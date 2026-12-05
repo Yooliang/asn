@@ -12,6 +12,7 @@ import { createMic } from '../../lib/voice/mic.mjs'
 import { browserAudio } from '../../lib/voice/tts-player.mjs'
 import { createVoiceUi } from '../../lib/voice/voice-ui.mjs'
 import { CALL_BEAT_MS } from '../../lib/call/call-beats.mjs'
+import { usageAccountFromShare } from '../../lib/usage/usage-account.mjs'
 import { RESIZE_DIRS, createWindowHub, ctl, emit, initFrame, invoke, photoApi, resizeFrom, shotApi, termViewApi, transport, usageApi } from '../../lib/core/tauri.mjs'
 import { installUiLog } from '../../lib/core/ui-log.mjs'
 // 這個視窗的 [ASN] 記錄也寫進 ui.log（#2106 ⑥），行裡帶視窗名
@@ -59,8 +60,9 @@ const app = createApp({
       if (active) callTimer = setInterval(() => emit('asn:call', { id, active: true }), CALL_BEAT_MS)
     }
     const selfNode = computed(() => snap.value?.selfNode ?? '')
-    // 用量列（#2708）：帳號信箱與自動交接次數上限由名單視窗算好、跟名單快照一起送來（同一份名冊查詢 usageAccountOf），這裡不另讀
-    const usageAccount = fr => snap.value?.usageAccounts?.[fr?.id] ?? null
+    // 用量列（#2708）：帳號信箱與自動交接次數上限由名單視窗算好、跟名單快照一起送來（同一份名冊查詢 usageAccountOf），這裡不另讀名冊；
+    // 本機自訂資料夾旗標只在視窗內合併後的夥伴上、快照看不到，所以交給 usageAccountFromShare 先看旗標再看快照
+    const usageAccount = fr => usageAccountFromShare(fr, snap.value?.usageAccounts)
     const compactLimit = computed(() => snap.value?.compactLimit ?? null)
     // 往上捲到頂載入更舊的信：請名單視窗的樞紐代跑，等它回報（它補進記錄的更新會先經 asn:log 到這裡）
     // opts.toSeq：群組訊息編號點了、往前補載到那一則（#1530）

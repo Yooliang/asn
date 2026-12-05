@@ -87,7 +87,7 @@ export const UsageSheet = {
       <p class="usage-sheet-small" v-if="view.calc === 'running'">{{ USAGE_TEXT.recalcBusy }}</p>
       <template v-if="view.tokens">
         <div class="usage-row" v-for="r in view.tokens.rows" :key="r.key" :class="{ 'is-sub': r.sub, 'is-total': r.key === 'total' }"><span>{{ r.label }}</span><b>{{ r.value }}</b></div>
-        <p class="usage-sheet-small" v-if="view.tokens.cache">{{ view.tokens.cache }}</p>
+        <p class="usage-sheet-foot" v-if="view.tokens.cache">{{ view.tokens.cache }}</p>
       </template>
       <p class="usage-sheet-bad" v-if="view.failText">{{ view.failText }}</p>
       <p class="usage-sheet-small" v-if="view.stale">{{ view.stale.title.replace('，按一下重新計算', '') }}</p>

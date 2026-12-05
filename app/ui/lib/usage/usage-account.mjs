@@ -11,16 +11,29 @@
 import { rosterAccountsOn } from '../account/account-roster.mjs'
 
 const UNKNOWN = { vendor: 'claude', email: '', unknown: true }
+const engineOf = f => String(f?.engine || 'claude').toLowerCase()
+// 自訂設定資料夾旗標：用量上的布林優先，舊的 friend.customConfig 作後備；缺或非布林＝不明（呼叫端只認 === true）
+const customFlagOf = f => (typeof f?.usage?.customConfig === 'boolean' ? f.usage.customConfig : f?.customConfig)
 
 export function usageAccountOf(friend, roster) {
   if (!friend) return null
-  const engine = String(friend.engine || 'claude').toLowerCase()
+  const engine = engineOf(friend)
   if (engine !== 'claude') {
     const own = friend.node ? rosterAccountsOn(roster, engine, friend.node).filter(a => a.current) : []
     return own.length === 1 && own[0].email ? { vendor: engine, email: own[0].email } : { vendor: engine, email: '', unknown: true }
   }
-  const flag = typeof friend.usage?.customConfig === 'boolean' ? friend.usage.customConfig : friend.customConfig   // 用量上的旗標優先，舊的 friend.customConfig 作後備
-  if (flag === true) return { ...UNKNOWN }
+  if (customFlagOf(friend) === true) return { ...UNKNOWN }
   const using = friend.node ? rosterAccountsOn(roster, 'claude', friend.node).filter(a => a.current) : []
   return using.length === 1 && using[0].email ? { vendor: 'claude', email: using[0].email } : { ...UNKNOWN }
+}
+
+/**
+ * 獨立對話視窗（沒有名冊）查帳號：以名單視窗算好、跟名單快照一起送來的對照（夥伴編號 → 帳號）為準。
+ * 但視窗內「合併後」的夥伴多了本機旗標（usage.customConfig，名單視窗算快照時看不到）：旗標是 true 的 Claude 視窗要蓋過快照＝帳號不明，
+ * 否則內嵌窗格顯示「帳號不明」、獨立視窗卻顯示該台使用中帳號（錯帳號）。快照沒有這位夥伴時走同一條規則（沒有名冊＝帳號不明），不留空。
+ */
+export function usageAccountFromShare(friend, shared) {
+  if (!friend) return null
+  if (engineOf(friend) === 'claude' && customFlagOf(friend) === true) return usageAccountOf(friend, null)
+  return shared?.[friend.id] ?? usageAccountOf(friend, null)
 }

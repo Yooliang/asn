@@ -137,7 +137,7 @@ test('手機抽屜：最上面帳號信箱，接著累積 token 明細，最底�
     assert.equal(kids[0], 'usage-sheet-grip', '頂端拖曳把手'); assert.equal(kids[1], 'usage-sheet-acct'); assert.equal(kids[kids.length - 1], 'usage-sheet-recalc')
     assert.ok(m.find('.usage-sheet-acct').textContent.includes(MAIL))
     assert.deepEqual(m.findAll('.usage-sheet .usage-row b').map(b => b.textContent), ['168 萬', '41 萬', '127 萬'])
-    assert.match(m.find('.usage-sheet-small').textContent, /不含重複讀取的 3,777 萬/)
+    assert.match(m.find('.usage-sheet-foot').textContent, /不含重複讀取的 3,777 萬/)
     await m.trigger(m.find('.usage-sheet-recalc'), 'click'); assert.equal(m.emitted('recalc').length, 1)
   } finally { m.unmount() }
   const b = mountComponent(UsageSheet, { view: view(F(), { isLocal: false }) })
@@ -284,7 +284,7 @@ test('自動交接次數：後台不帶就用本機設定值補；本機也沒�
 
 test('ChatPane：本機夥伴用 usage_get 的數字蓋過同步來的；重新計算回的新數字立刻換上；資料有標 kept_old 也不畫備註', async () => {
   const gets = []
-  const api = { usageGet: async id => { gets.push(id); return { total: 2_000_000, here: 700_000, before: 1_300_000, sub: 0, cache_read: 0, age_s: 5, kept_old: false } }, usageRecalc: async () => ({ total: 2_500_000, here: 900_000, before: 1_600_000, sub: 0, cache_read: 0, age_s: 0, kept_old: false }) }
+  const api = { usageGet: async id => { gets.push(id); return { total: 2_000_000, here: 700_000, before: 1_300_000, sub: 0, cache_read: 0, age_s: 5, kept_old: true } }, usageRecalc: async () => ({ total: 2_500_000, here: 900_000, before: 1_600_000, sub: 0, cache_read: 0, age_s: 0, kept_old: false }) }
   const f = F({ node: 'M1' })
   const m = await mountPane(V => V.reactive({ friend: f, log: [], noBar: true, selfNode: 'M1', usageApi: api }))
   try {
@@ -373,6 +373,17 @@ test('ChatPane：帳號查詢拿到的是合併本機結果後的夥伴（本機
   }
   assert.equal(await run(false), 'x@example.test')
   assert.equal(await run(true), '帳號不明')
+})
+
+test('ChatPane：獨立對話視窗的接法（名單快照有信箱）遇到本機自訂資料夾也顯示帳號不明，與內嵌窗格一致（不顯示該台使用中帳號＝錯帳號）', async () => {
+  const { usageAccountFromShare } = await import('../../ui/lib/usage/usage-account.mjs')
+  const share = { 'M1/p1': { vendor: 'claude', email: 'x@example.test' } }
+  const run = async custom => {
+    const api = { usageGet: async () => ({ total: 2_000_000, here: 700_000, before: 1_300_000, sub: 0, cache_read: 0, age_s: 5, kept_old: false, custom_config: custom }), usageRecalc: async () => null }
+    const m = await mountPane(V => V.reactive({ friend: F({ id: 'M1/p1', node: 'M1' }), log: [], noBar: false, selfNode: 'M1', usageApi: api, usageAccount: f => usageAccountFromShare(f, share) }))
+    try { await settle(m); return m.find('.usage-mail')?.textContent } finally { m.unmount() }
+  }
+  assert.equal(await run(false), 'x@example.test'); assert.equal(await run(true), '帳號不明', '快照有信箱也不能顯示')
 })
 
 test('接線守門：兩個電腦畫面與手機都把帳號查詢接進對話窗；電腦畫面接 usageApi 與本機交接次數', () => {

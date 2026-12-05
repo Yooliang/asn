@@ -569,7 +569,7 @@
 
     <!-- 用量抽屜（#2708）：按對話底部用量列任一處（重新計算除外）、或關掉用量列後從「⋯」的「用量」升起；最上面帳號信箱，接著累積 token 明細，最底全寬「重新計算」 -->
     <div class="m-ops" v-if="nav.sheet === 'usage' && usageSheetView" @click.self="closeUsage">
-      <section class="m-ops-panel" role="dialog" aria-modal="true" :aria-label="USAGE_TEXT.sheetTitle">
+      <section class="m-ops-panel usage-panel" role="dialog" aria-modal="true" :aria-label="USAGE_TEXT.sheetTitle">
         <usage-sheet :view="usageSheetView" @recalc="recalcUsage"></usage-sheet>
       </section>
     </div>

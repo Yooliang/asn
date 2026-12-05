@@ -60,7 +60,7 @@ test('欄寬固定：樣式原文——各欄都有固定寬度宣告、帳號�
   assert.match(base, /\.usage-recalc\{[^}]*flex:none[^}]*width:24px;height:24px/)
   assert.match(base, /\.usage-acct\{[^}]*flex:1 1 0;min-width:0/); assert.match(base, /\.usage-mail\{overflow:hidden;text-overflow:ellipsis/)
   assert.doesNotMatch(base, /usage-bad-desk/)
-  assert.match(base, /\.usage-compact b\{[^}]*border:1px solid transparent/, '琥珀底的框從頭就占著，亮不亮寬度都一樣')
+  assert.match(base, /\.usage-compact b\{[^}]*padding:0;border:0/, '一般狀態數字貼圖示（設計稿 5px），沒有內縮'); assert.match(base, /\.usage-compact\.is-hot b\{padding:0 7px;border:1px solid transparent;/, '到上限的膠囊內縮 8（框 1＋內距 7）＝設計稿 padding:0 8px；欄位寬度由 .usage-compact 固定，亮不亮右邊的欄位都不動')
   assert.match(base, /\.usage-tokens>\.usage-meter\.is-pending\{width:34px;height:9px/, '計算中累積欄只放一小段灰膠囊，不是會伸展的灰條')
   assert.match(css, /\.m-body \.usage-bar\{[^}]*--usage-w-compact:34px;--usage-w-tokens:10ch/); assert.match(css, /\.m-body \.usage-ctx\{flex:1 1 0;width:auto;min-width:112px\}/)
   assert.doesNotMatch(css, /\.usage-tokens\{flex:0 1 auto/, '手機累積欄不隨內容伸縮')
@@ -182,6 +182,20 @@ test('手機抽屜：非本機時重新計算鈕上方留同一句（鈕下方�
   assert.match(MOBILE.replace(/\s+/g, ' '), /\.usage-sheet-recalc\{[^}]*min-height:44px/); assert.match(MOBILE.replace(/\s+/g, ' '), /\.m-body \.usage-recalc\{width:44px;height:44px/)
 })
 
+test('手機抽屜列距照設計稿：沒有 flex gap（gap 會讓每列多 8px）；把手下 10、帳號下 8、標題下 4、列高 24、說明字上方一條線且上下各 6、按鈕上 12、面板上內距 10 圓角 18', () => {
+  const M = MOBILE.replace(/\s+/g, ' ')
+  const rule = sel => { const m = new RegExp(sel.replace(/[.[\]]/g, '\\$&') + '\\{([^}]*)\\}').exec(M); assert.ok(m, sel + ' 沒有規則'); return m[1] }
+  assert.doesNotMatch(rule('.usage-sheet'), /gap:/, '抽屜不用 gap')
+  assert.match(rule('.usage-sheet-grip'), /margin:0 auto 10px/); assert.match(rule('.usage-sheet-h'), /margin:0 0 4px/)
+  assert.match(rule('.usage-sheet-acct,.usage-sheet-none'), /margin:0 0 var\(--sp-2\)/, '帳號下 8')
+  assert.match(M, /\.usage-sheet \.usage-row\{[^}]*min-height:24px;line-height:24px/)
+  const note = rule('.usage-sheet-foot'); assert.match(note, /margin:6px 0 0/); assert.match(note, /padding-top:6px/); assert.match(note, /border-top:1px solid var\(--line\)/)
+  assert.match(rule('.usage-sheet-recalc'), /margin-top:12px/); assert.match(M, /\.m-ops-panel\.usage-panel\{padding-top:10px;border-radius:18px 18px 0 0\}/)
+  assert.match(read('ui/pages/m/m.html'), /class="m-ops-panel usage-panel"/)
+  const s = mountComponent(UsageSheet, { view: view() })
+  try { assert.match(s.find('.usage-sheet-foot').textContent, /不含重複讀取/, '說明字用 usage-sheet-foot（設計稿的樣式）') } finally { s.unmount() }
+})
+
 test('手機抽屜：壓縮到交接上限才多一行「已壓縮 N 次，請交接」，緊貼在重新計算鈕上方、琥珀底一行；字與電腦停住提示同一句、不另寫字串', () => {
   const kidsOf = v => { const m = mountComponent(UsageSheet, { view: v }); try { return [...m.find('.usage-sheet').children].map(e => `${e.className.split(' ').join('.')}:${e.textContent}`) } finally { m.unmount() } }
   const sentence = '已壓縮 3 次，請交接', hot = STATES.快滿
@@ -222,13 +236,32 @@ test('鍵盤聚焦（Tab）：內容用量、壓縮次數、累積 token、重�
   assert.doesNotMatch(base.split('}').filter(r => /\.usage-/.test(r)).join('}'), /outline:\s*(none|0)\b/, '條上的焦點框不能被拿掉，鍵盤的人要看得出停在哪')
 })
 
+test('獨立對話視窗查帳號（usageAccountFromShare）：本機旗標 true 的 Claude 視窗蓋過快照＝帳號不明；旗標 false／缺就用快照；快照沒有這位夥伴走同一條規則不留空', async () => {
+  const { usageAccountFromShare } = await import('../../ui/lib/usage/usage-account.mjs')
+  const MAILA = { vendor: 'claude', email: MAIL }, UNK = { vendor: 'claude', email: '', unknown: true }
+  const share = { 'M1/p1': MAILA, 'M1/c1': { vendor: 'codex', email: 'c@example.test' } }
+  const fr = (usage, o = {}) => ({ id: 'M1/p1', node: 'M1', engine: 'claude', ...(usage === undefined ? {} : { usage }), ...o })
+  assert.deepEqual(usageAccountFromShare(fr({ customConfig: true }), share), UNK, '快照有信箱、本機旗標 true：不能顯示該台使用中帳號（那是別的登入）')
+  assert.deepEqual(usageAccountFromShare(fr({ customConfig: false }), share), MAILA); assert.deepEqual(usageAccountFromShare(fr({}), share), MAILA, '旗標缺（遠端視窗）')
+  assert.deepEqual(usageAccountFromShare(fr(undefined, { customConfig: true }), share), UNK, '舊的 friend.customConfig 作後備'); assert.deepEqual(usageAccountFromShare(fr({ customConfig: false }, { customConfig: true }), share), MAILA, '用量上的布林優先於後備')
+  assert.deepEqual(usageAccountFromShare(fr({ customConfig: 'true' }), share), MAILA, '非布林當缺')
+  assert.deepEqual(usageAccountFromShare(fr({}, { id: 'M1/zz' }), share), UNK, '快照沒有這位夥伴：沒有名冊＝帳號不明，不留空')
+  assert.deepEqual(usageAccountFromShare(fr({}, { id: 'M1/zz' }), undefined), UNK); assert.deepEqual(usageAccountFromShare(fr({}, { id: 'M1/zz', engine: 'gemini' }), null), { vendor: 'gemini', email: '', unknown: true })
+  assert.deepEqual(usageAccountFromShare(fr({ customConfig: true }, { id: 'M1/c1', engine: 'codex' }), share), { vendor: 'codex', email: 'c@example.test' }, '旗標只對 Claude，Codex 照快照')
+  assert.equal(usageAccountFromShare(null, share), null); assert.equal(usageAccountFromShare(undefined, share), null)
+  assert.deepEqual(share['M1/p1'], MAILA, '不改傳入的快照')
+})
+
 test('無用量資料的夥伴（Codex、Gemini）的帳號：用同一份名冊同一規則——該台該廠商使用中帳號恰好一個才給信箱，否則帳號不明（不看自訂資料夾旗標）', async () => {
   const { usageAccountOf } = await import('../../ui/lib/usage/usage-account.mjs')
-  const acc = (vendor, account, nodes) => ({ vendor, account, plan: '', windows: [], nodes })
-  const roster = { accounts: [acc('codex', 'x@example.test', [{ node: 'M1', current: true }]), acc('codex', 'a@example.test', [{ node: 'M2', current: true }]), acc('codex', 'b@example.test', [{ node: 'M2', current: true }]), acc('gemini', 'g@example.test', [])] }
+  const acc = (vendor, account, nodes, seen) => ({ vendor, account, plan: '', windows: [], nodes, ...(seen ? { seen_node: seen } : {}) })
+  // 真實名冊：Gemini 沒有使用中資訊（nodes 空）但有 seen_node；Codex 也可能有「只被這台讀過、不是使用中」的舊帳號。這兩種都不能被當成使用中帳號
+  const roster = { accounts: [acc('codex', 'x@example.test', [{ node: 'M1', current: true }]), acc('codex', 'a@example.test', [{ node: 'M2', current: true }]), acc('codex', 'b@example.test', [{ node: 'M2', current: true }]), acc('codex', 'old@example.test', [], 'M1'), acc('codex', 'seen-only@example.test', [], 'M4'), acc('gemini', 'g@example.test', []), acc('gemini', 'g2@example.test', [], 'M1')] }
   assert.deepEqual(usageAccountOf({ node: 'M1', engine: 'codex' }, roster), { vendor: 'codex', email: 'x@example.test' })
   assert.deepEqual(usageAccountOf({ node: 'M2', engine: 'codex' }, roster), { vendor: 'codex', email: '', unknown: true }, '同一台兩個使用中＝不猜')
-  assert.deepEqual(usageAccountOf({ node: 'M1', engine: 'gemini' }, roster), { vendor: 'gemini', email: '', unknown: true }, 'Gemini 名冊沒有使用中資訊')
+  assert.deepEqual(usageAccountOf({ node: 'M1', engine: 'gemini' }, roster), { vendor: 'gemini', email: '', unknown: true }, 'Gemini 名冊沒有使用中資訊（就算這台讀過它，seen_node 也不算使用中）')
+  assert.deepEqual(usageAccountOf({ node: 'M4', engine: 'codex' }, roster), { vendor: 'codex', email: '', unknown: true }, '只被這台讀過、不是使用中的 Codex 帳號不算（拿掉「使用中」篩選就會顯示信箱）')
+  assert.deepEqual(usageAccountOf({ node: 'M1', engine: 'codex' }, roster), { vendor: 'codex', email: 'x@example.test' }, '同台另有只被讀過的舊帳號：只看使用中那一個，不因多一個而變帳號不明')
   assert.deepEqual(usageAccountOf({ node: 'M1', engine: 'codex', usage: { customConfig: true } }, roster), { vendor: 'codex', email: 'x@example.test' }, '自訂資料夾旗標只對 Claude')
   const v = usageView(F({ engine: 'codex' }), { account: usageAccountOf({ node: 'M1', engine: 'codex' }, roster) })
   assert.equal(v.mode, 'none'); assert.equal(v.account.email, 'x@example.test')
@@ -264,7 +297,7 @@ test('失敗後資料太舊的黃點與停住提示照舊保留（只有計算�
 
 test('獨立對話視窗接線：chat.html 也傳帳號查詢與交接次數上限，名單視窗把它們放進名單快照', () => {
   assert.match(read('ui/pages/chat/chat.html'), /:usage-api="usageApi" :usage-account="usageAccount" :compact-limit="compactLimit"/)
-  assert.match(read('ui/pages/chat/chat.js'), /snap\.value\?\.usageAccounts\?\.\[/); assert.match(read('ui/pages/chat/chat.js'), /snap\.value\?\.compactLimit/)
+  assert.match(read('ui/pages/chat/chat.js'), /usageAccountFromShare\(fr, snap\.value\?\.usageAccounts\)/); assert.doesNotMatch(read('ui/pages/chat/chat.js'), /snap\.value\?\.usageAccounts\?\.\[/, '不再直接讀快照（會漏掉本機旗標）'); assert.match(read('ui/pages/chat/chat.js'), /snap\.value\?\.compactLimit/)
   assert.match(read('ui/pages/list/core-roster.mjs'), /usageAccounts: usageShare\.value\.accounts, compactLimit: usageShare\.value\.compactLimit/)
   const listJs = read('ui/pages/list/list.js')
   assert.match(listJs, /const next = \{ accounts: Object\.fromEntries\(friends\.value\.map\(f => \[f\.id, usageAccountOf\(f, accounts\.state\.roster\)\]\)/)

@@ -543,8 +543,9 @@ html,body.m-body{background:linear-gradient(to bottom,rgba(255,255,255,0) 0,#fff
 .asn-look-usage-txt{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px}
 .asn-look-usage-txt b{font-size:14px;font-weight:700}
 .asn-look-usage-row input{order:3}
-.usage-sheet{display:flex;flex-direction:column;gap:var(--sp-2)}
-.usage-sheet-grip{display:block;width:36px;height:4px;margin:0 auto var(--sp-2);border-radius:2px;background:var(--line)}
+.usage-sheet{display:flex;flex-direction:column}   /* 列距照設計稿：各元素自己的外距，不再用 gap（gap 讓每列多 8px） */
+.m-ops-panel.usage-panel{padding-top:10px;border-radius:18px 18px 0 0}
+.usage-sheet-grip{display:block;width:36px;height:4px;margin:0 auto 10px;border-radius:2px;background:var(--line)}
 /* 抽屜字級與列高照設計稿：內文 12.5、列高 24、說明 11.5、按鈕字 13.5；只有「重新計算」鈕保留 44 點觸控目標 */
 .usage-sheet-acct,.usage-sheet-none{display:flex;align-items:center;gap:6px;margin:0 0 var(--sp-2);color:var(--muted);font-size:12px;overflow-wrap:anywhere}
 .usage-sheet-acct .usage-ic-claude{color:var(--usage-claude)}
@@ -552,10 +553,11 @@ html,body.m-body{background:linear-gradient(to bottom,rgba(255,255,255,0) 0,#fff
 .usage-sheet-h{display:flex;align-items:center;gap:6px;margin:0 0 4px;font-size:12.5px;font-weight:700}
 .usage-sheet .usage-row{align-items:center;min-height:24px;line-height:24px;font-size:12.5px}
 .usage-sheet .usage-ic{width:15px;height:15px}
-.usage-sheet-small{margin:0;color:var(--muted);font-size:11.5px;line-height:18px}
+.usage-sheet-small{margin:6px 0 0;color:var(--muted);font-size:11.5px;line-height:18px}
+.usage-sheet-foot{margin:6px 0 0;padding-top:6px;border-top:1px solid var(--line);color:var(--muted);font-size:11.5px;line-height:18px}   /* 設計稿的說明字：上方一條線、上下各 6 */
 .usage-sheet-hot{align-self:flex-start;max-width:100%;padding:0 var(--sp-2);border-radius:var(--usage-rb);background:var(--usage-hot-bg);color:var(--usage-hot-fg);font-weight:600}
-.usage-sheet-bad{margin:0;color:var(--kit-fail);font-size:11.5px;line-height:18px}
-.usage-sheet-recalc{display:flex;align-items:center;justify-content:center;gap:var(--sp-2);width:100%;min-height:44px;padding:0 var(--sp-3);border:1px solid var(--usage-btn-bd);border-radius:var(--usage-rb);background:var(--usage-btn-bg);color:var(--usage-btn-fg);font:inherit;font-size:13.5px;font-weight:600;cursor:pointer}
+.usage-sheet-bad{margin:6px 0 0;color:var(--kit-fail);font-size:11.5px;line-height:18px}
+.usage-sheet-recalc{display:flex;align-items:center;justify-content:center;gap:var(--sp-2);width:100%;min-height:44px;margin-top:12px;padding:0 var(--sp-3);border:1px solid var(--usage-btn-bd);border-radius:var(--usage-rb);background:var(--usage-btn-bg);color:var(--usage-btn-fg);font:inherit;font-size:13.5px;font-weight:600;cursor:pointer}
 .usage-sheet-recalc.is-stale{background:var(--usage-btnw-bg);border-color:var(--usage-btnw-bd);color:var(--usage-btnw-fg)}
 .usage-sheet-recalc[aria-disabled="true"]{background:var(--usage-btno-bg);border-color:var(--usage-btno-bd);color:var(--usage-btno-fg);cursor:default}
 .usage-sheet-recalc.is-busy .usage-ic{animation:asn-spin 1s linear infinite}
