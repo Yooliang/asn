@@ -6,7 +6,7 @@
 // Rust 或畫面端的句子改一個字 → 「逐字相同」變紅；partner-menu.mjs 的 briefWhy 把這句縮短 → 「不縮短」變紅。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { MENU_KEYS, NOT_PAIRED_YET_TEXT, ONLINE_OPS, buildOpRequest, isNoPartnerTarget, menuItems, opFormError, progressView, sharedWhy } from '../../ui/lib/partner/partner-ops.mjs'
+import { MENU_KEYS, NOT_PAIRED_YET_TEXT, ONLINE_OPS, PI_OPS, REASON, buildOpRequest, isNoPartnerTarget, menuItems, opFormError, progressView, sharedWhy } from '../../ui/lib/partner/partner-ops.mjs'
 import { briefWhy, buildPartnerMenu } from '../../ui/lib/partner/partner-menu.mjs'
 import { runBanner } from '../../ui/lib/mobile/mobile-ops.mjs'
 import { machinesByNode } from '../../ui/lib/mobile/mobile-launch.mjs'
@@ -75,6 +75,32 @@ test('#2727 電腦退回這一句：進度＋手機狀態列的組合，任何�
   }
   assert.equal(isNoPartnerTarget(`  ${NOT_PAIRED_YET_TEXT}\n`), true, '前後空白也算（與其他死路句同一份句首辨認）')
   assert.equal(isNoPartnerTarget('電腦端回報失敗'), false)
+  // 反例取 Rust 原始碼裡「認不得這位夥伴」那句（不是剛開不久、也不是死路句），不手抄
+  const unknown = /const UNKNOWN_PARTNER: &str = "([^"]+)";/.exec(srcModule('bridge/partner_ops/addressed.rs'))
+  assert.ok(unknown, '找得到 Rust 常數 UNKNOWN_PARTNER')
+  assert.equal(isNoPartnerTarget(unknown[1]), false, '認不得這位夥伴那句不是「剛開不久」，不能被當成死路句')
+})
+
+test('#2727 pi 視窗沒有代號：pi 能做的線上操作反灰成同一句；pi 本來就不做的照原本的說明', () => {
+  const pi = FRESH({ engine: 'pi', kind: 'pi' })
+  for (const i of menuItems(pi, ctx).filter(i => PI_OPS.includes(i.key))) assert.deepEqual([i.ok, i.reason], [false, NOT_PAIRED_YET_TEXT], i.key)
+  for (const i of menuItems(pi, ctx).filter(i => !PI_OPS.includes(i.key) && ONLINE_OPS.includes(i.key))) assert.notEqual(i.reason, NOT_PAIRED_YET_TEXT, `${i.key} 用 pi 自己的說明`)
+  assert.ok(menuItems(W('老pi', { engine: 'pi', kind: 'pi' }), ctx).filter(i => PI_OPS.includes(i.key)).every(i => i.ok), '有代號的 pi 照常能用')
+})
+
+// 反灰原因的優先序（實際行為，鎖住）：登入失效、電腦離線、電腦沒開放遠端管理、設定還沒查到，都排在「剛開不久」之前；
+// 詳情（info）不需要電腦開放遠端管理，所以電腦沒開放時詳情仍是「剛開不久」；視窗離線時走離線的說明，不講剛開不久
+test('#2727 反灰原因優先序：登入失效／電腦離線／沒開放／設定沒查到都先於剛開不久；詳情不看開放', () => {
+  const reasonOf = (friend, c, key) => menuItems(friend, c).find(i => i.key === key).reason
+  const signedOut = { ...ctx, signedIn: false }
+  for (const key of ONLINE_OPS) assert.equal(reasonOf(FRESH(), signedOut, key), REASON.needLogin, `登入失效 ${key}`)
+  const pcOffline = { ...ctx, machines: machinesByNode({ machines: [{ node: 'H', launcher: { profiles: [{ id: 'claude' }], cwd_allow: ['D:\\Github\\asn'] }, online: false }] }) }
+  for (const key of ONLINE_OPS) assert.equal(reasonOf(FRESH(), pcOffline, key), REASON.offline, `電腦離線 ${key}`)
+  const closed = { ...ctx, machines: machinesByNode({ machines: [{ node: 'H', launcher: null, online: true }] }) }
+  assert.equal(reasonOf(FRESH(), closed, 'close'), REASON.closed, '沒開放遠端管理：先講這個')
+  assert.equal(reasonOf(FRESH(), closed, 'info'), NOT_PAIRED_YET_TEXT, '詳情不需要開放遠端管理，只剩剛開不久')
+  assert.equal(reasonOf(FRESH(), { ...ctx, loaded: false, checking: true }, 'close'), REASON.checking, '設定還沒查到：先講查詢中')
+  assert.notEqual(reasonOf(FRESH({ status: 'offline' }), ctx, 'close'), NOT_PAIRED_YET_TEXT, '視窗離線走離線的說明')
 })
 
 test('#2727 對照：一般失敗還是接「再按一次就會重試」，只有這句是死路', () => {

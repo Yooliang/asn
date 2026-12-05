@@ -234,6 +234,7 @@ mod keyed_it;
 mod bad_copy_it;
 mod vet_it;
 mod launch_it;
+mod changed_it;
 
 /// #2708：名單同步帶用量列（欄位 usage）；沒有這個視窗的用量就不多這個欄位。兩件事放同一支測試，因為公布的列是全域的、不能和別支並行
 #[cfg(all(feature = "gui", desktop))]

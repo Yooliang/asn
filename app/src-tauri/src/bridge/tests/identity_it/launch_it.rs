@@ -5,7 +5,7 @@
 //! 視窗一律用程序編號、對話編號找，不拿名字比對。
 use super::*;
 
-const BACKEND_CODE: &str = "p_1f958e3141a740a6964c";
+const BACKEND_CODE: &str = "p_7c3a91e5d2b84f06a1d9";
 const OLD_PID: u32 = 5001;
 const FRESH_PID: u32 = 5002;
 const FRESH_SID: &str = "sess-0002-bbbb";

@@ -7,6 +7,7 @@ impl Core {
     pub async fn on_launched(&mut self, ev: Launched, now: u64) {
         self.now = now;
         self.refresh_roster(now).await;
+        self.note_launched_id(&ev);
         if let Some(body) = ev.first_message {
             let m = Mail { id: ev.id, from_node: ev.requested_by, from_agent: None, to_agent: Some(ev.name), body, trust: "owner".into(), expects_reply: None, attachments: vec![], ..Default::default() };
             self.handle_mail(m).await;

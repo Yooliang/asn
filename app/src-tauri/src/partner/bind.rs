@@ -181,6 +181,26 @@ pub fn has_usable_key(o: &Observation) -> bool {
     cleaned.has_key()
 }
 
+/// 這筆觀察（`usable` 之後）帶著哪幾把可認的鍵（給 log 看的英文名；沒有就是空字串）
+pub fn present_keys(o: &Observation) -> String {
+    let mut cleaned = o.clone();
+    usable(&mut cleaned);
+    let mut keys: Vec<&str> = Vec::new();
+    if cleaned.session.is_some() {
+        keys.push("session");
+    }
+    if cleaned.process.is_some() {
+        keys.push("process");
+    }
+    if cleaned.terminal.is_some() {
+        keys.push("terminal");
+    }
+    if cleaned.worker_id.is_some() {
+        keys.push("stable");
+    }
+    keys.join(",")
+}
+
 fn order_key(o: &Observation) -> OrderKey {
     let terminal = o.terminal.as_ref().map(|t| t.0.clone());
     let session = o.session.as_ref().map(|s| s.to_string());

@@ -9,6 +9,7 @@ use crate::partner::record::{Engine, Observation, Presence, ProcRef};
 use crate::partner::resolve::Resolve;
 use crate::partner::store::LoadNote;
 
+mod changed;
 mod stall;
 mod vet;
 mod withheld;
@@ -34,6 +35,8 @@ pub(super) struct Identity {
     fleeting: HashSet<PartnerId>,
     /// 這一輪暫不上報的視窗與連續輪數（只給 log 用，見 `identity/withheld.rs`）
     withheld: withheld::WithheldLog,
+    /// 上一輪每個視窗拿到的編號（只給「同一個視窗編號被換」的 log 用，見 `identity/changed.rs`）
+    changed: changed::ChangedLog,
     /// 上一輪因為代號核對不過而略過的答覆內容（同一句不重複記，見 `identity/vet.rs`）
     skipped_told: String,
     /// 上一份「後台給了目錄不認得的代號」的 log 內容（同一份不重複記，見 `identity/withheld.rs`）
@@ -46,7 +49,7 @@ impl Identity {
         let token = DirectoryToken(());
         let directory = PartnerDirectory::new(&token);
         let gen = directory.claim_generation(&token);
-        Identity { directory, token, gen, stall: Default::default(), health: Arc::default(), asn: None, synced: false, doubtful: false, fleeting: HashSet::new(), withheld: Default::default(), skipped_told: String::new(), unknown_told: String::new() }
+        Identity { directory, token, gen, stall: Default::default(), health: Arc::default(), asn: None, synced: false, doubtful: false, fleeting: HashSet::new(), withheld: Default::default(), changed: Default::default(), skipped_told: String::new(), unknown_told: String::new() }
     }
 
     /// 後台是不是收下過這一位：還沒同步成功過、存檔不完整、或沒有代號時回 None（不猜）
@@ -125,7 +128,7 @@ impl Core {
         identity.fleeting.clear();
         identity.withheld.now.clear();
         identity.withheld.keyed_now = keyed_now;
-        let Some(ids) = identity.directory.ingest(&identity.token, identity.gen, seen, now) else {
+        let Some(ids) = identity.directory.ingest(&identity.token, identity.gen, seen.clone(), now) else {
             list.iter_mut().for_each(|w| w.partner_id = None);
             identity.asn = None;
             return Vec::new();
@@ -136,6 +139,10 @@ impl Core {
         }
         identity.asn = asn.and_then(|_| ids.get(list.len()).cloned());
         identity.fleeting = ids.iter().zip(keyed).filter(|(_, keyed)| !keyed).map(|(id, _)| id.clone()).collect();
+        let changed = identity.changed.track(list, &seen, &ids);
+        for line in changed {
+            self.log.line(&line);
+        }
         self.save_directory(now);
         // 交給目錄的順序是名單、ASN 自己的視窗（有回報才有）、等確認的視窗
         ids.into_iter().skip(list.len() + usize::from(asn.is_some())).collect()

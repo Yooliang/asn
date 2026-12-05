@@ -148,7 +148,7 @@ mod tests {
         let generation = directory.claim_generation(&token);
         let work = tempfile::tempdir().unwrap();
         directory.load(&token, generation, work.path(), 1);
-        let backend_code = "p_1f958e3141a740a6964c";
+        let backend_code = "p_7c3a91e5d2b84f06a1d9";
         // 只有有鍵的視窗：照舊認不得
         directory.ingest(&token, generation, vec![seen("舊名", 1)], 10).unwrap();
         assert!(!directory.has_unpaired_online());
