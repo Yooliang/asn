@@ -182,6 +182,28 @@ test('手機抽屜：非本機時重新計算鈕上方留同一句（鈕下方�
   assert.match(MOBILE.replace(/\s+/g, ' '), /\.usage-sheet-recalc\{[^}]*min-height:44px/); assert.match(MOBILE.replace(/\s+/g, ' '), /\.m-body \.usage-recalc\{width:44px;height:44px/)
 })
 
+test('鍵盤聚焦（Tab）：內容用量、壓縮次數、累積 token、重新計算鈕都能 Tab 到，提示框跟滑鼠停住同一份樣式、開在上方不蓋住按鈕與數字、焦點框沒被拿掉（拿掉就紅）', () => {
+  const d = mountComponent(UsageBar, { view: view() })
+  try {
+    for (const sel of ['.usage-ctx', '.usage-compact', '.usage-tokens']) assert.equal(d.find(sel).getAttribute('tabindex'), '0', `${sel} 要能用 Tab 停上去`)
+    const rc = d.find('.usage-recalc'); assert.equal(rc.tagName, 'BUTTON', '原生按鈕本來就能 Tab'); assert.equal(rc.getAttribute('disabled'), null, '變灰用 aria-disabled，不用 disabled（停用的按鈕 Tab 不到、也收不到點擊）')
+    for (const sel of ['.usage-ctx', '.usage-compact', '.usage-recalc']) assert.ok(d.find(`${sel} .usage-hover`), `${sel} 的提示框存在`)
+    assert.ok(d.find('.usage-tokens .usage-pop'))
+  } finally { d.unmount() }
+  const base = styleCss().replace(/\s+/g, ' ')
+  // 每一條「停住就顯示」的選擇器，都要有同一個目標的聚焦版本（同一條規則裡），而且四個提示框的目標一個不少
+  const shows = [...base.matchAll(/([^{}]+)\{display:(?:block|flex)\}/g)].map(x => x[1].trim()).filter(sel => /\.usage-(hover|pop)\b/.test(sel))
+  const norm = sel => sel.replace(/:(hover|focus-within|focus-visible|focus)\b/g, '')
+  const hoverBases = [], focusBases = []
+  for (const group of shows) for (const sel of group.split(',').map(x => x.trim())) { (/:hover\b/.test(sel) ? hoverBases : /:focus/.test(sel) ? focusBases : []).push(norm(sel)) }
+  assert.deepEqual([...new Set(hoverBases)].sort(), ['.usage-item>.usage-hover', '.usage-recalc>.usage-hover', '.usage-tokens .usage-pop'], '停住會出現提示框的三處（內容用量與壓縮次數同一條 .usage-item、重新計算鈕、累積 token）')
+  for (const b of new Set(hoverBases)) assert.ok(focusBases.includes(b), `${b}：滑鼠停住有的提示框，鍵盤聚焦也要有`)
+  assert.match(base, /\.usage-item:focus-within>\.usage-hover/); assert.match(base, /\.usage-recalc:focus-visible>\.usage-hover/); assert.match(base, /\.usage-tokens:focus-within \.usage-pop/)
+  // 提示框都開在元件上方，不蓋住條上的按鈕與數字；提示框自己不收滑鼠事件
+  assert.match(base, /\.usage-hover\{display:none;position:absolute;[^}]*bottom:calc\(100% \+ 8px\)[^}]*pointer-events:none/); assert.match(base, /\.usage-pop\{display:none;position:absolute;[^}]*bottom:calc\(100% \+ 10px\)/)
+  assert.doesNotMatch(base.split('}').filter(r => /\.usage-/.test(r)).join('}'), /outline:\s*(none|0)\b/, '條上的焦點框不能被拿掉，鍵盤的人要看得出停在哪')
+})
+
 test('無用量資料的夥伴（Codex、Gemini）的帳號：用同一份名冊同一規則——該台該廠商使用中帳號恰好一個才給信箱，否則帳號不明（不看自訂資料夾旗標）', async () => {
   const { usageAccountOf } = await import('../../ui/lib/usage/usage-account.mjs')
   const acc = (vendor, account, nodes) => ({ vendor, account, plan: '', windows: [], nodes })
