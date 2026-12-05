@@ -152,6 +152,6 @@ async fn 固定編號撞鍵時遠端管理講撞鍵_不是找不到() {
     assert_eq!(admin.stop(&shared).unwrap_err(), KEY_SHARED);
     assert_eq!(admin.rename(&shared, "新名字").unwrap_err(), KEY_SHARED);
     assert_eq!(admin.remove(&key("no-such-key")).unwrap_err(), NOT_FOUND, "真的沒有這一位還是原來的說法");
-    assert!(KEY_SHARED.contains("兩位工作者用同一個固定編號") && KEY_SHARED.contains("在電腦上處理"));
+    assert!(KEY_SHARED.contains("兩位工作者的設定重複了") && KEY_SHARED.contains("告訴管理者") && !KEY_SHARED.contains("編號"));
     eng.stop();
 }

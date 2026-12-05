@@ -59,7 +59,7 @@ async fn _2702_補編號本身失敗_回白話原因_設定維持原樣() {
     let (eng, seen, _) = id_engine(work.path(), &env);
     std::fs::write(work.path().join("agents.json"), "{ 壞掉").unwrap();
     let err = eng.fill_keyless().unwrap_err();
-    assert!(err.starts_with("設定檔的格式有問題"), "{err}");
+    assert!(err.starts_with("ASN 的設定有格式問題"), "{err}");
     assert_eq!(std::fs::read_to_string(work.path().join("agents.json")).unwrap(), "{ 壞掉");
     let _ = seen;
     eng.stop();

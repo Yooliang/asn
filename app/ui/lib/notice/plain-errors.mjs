@@ -4,6 +4,10 @@
 // 手機「認得的電腦」操作沒成功的通用白話
 export const KNOWN_PEER_FAILED_TEXT = '操作沒有成功，請稍後再試。'
 
+/** 後台說「送出的內容不合格」（bad_request）：重按不會好（多半是電腦或手機的 ASN 太舊）。夥伴操作、帳號切換共用這一句，要說使用者做得了的事，且不接「再按一次就會重試」 */
+export const BAD_REQUEST_TEXT = '這個操作這次沒辦法送出，請把 ASN 更新到最新版再試；還是不行請告訴管理者。'
+export const isBadRequest = msg => /HTTP \d+\s*bad_request/.test(String(msg ?? ''))
+
 /**
  * 後端設定層的錯誤開頭有固定代號，invoke 出口（ui/lib/core/tauri.mjs）已把它拆到 err.code、message 只剩白話句，所以正常情況這裡用不到；
  * 留著當保險：萬一有字串沒經過出口，給人看的文字也不會冒出代號。log 保留原文。沒有代號的字串原樣回傳

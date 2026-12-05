@@ -371,7 +371,7 @@ impl AcpEngine {
         let (protocol, cwd) = (cfg.protocol.clone(), cfg.cwd.display().to_string());
         // 權限在 build_cfg 時就固定（Gemini 一律放行寫檔與執行指令），重開、換班接手、換模型都沿用同一份 cfg，不需另外重算
         let w = make_worker_with(&self.ctx, &self.approvals, &self.make_driver, Arc::new(cfg), store, pinned);
-        let slot = Slot::of(w.clone()).ok_or("這個工作者沒有固定編號鍵")?;
+        let slot = Slot::of(w.clone()).ok_or("這個工作者的設定不完整，沒辦法開起來")?;
         self.workers.lock().unwrap().push(slot);
         w.start();
         self.ctx.log(format!("acp: 動態啟動工作者 {name}（protocol={protocol} cwd={cwd}）"));
@@ -454,7 +454,7 @@ impl AcpEngine {
                     if let Err(e) = pq::remember(&self.ctx.work_dir.join(pq::PARTNERS_FILE), &req.name, &req.profile, &cwd, &worker_id, replaced.as_ref()) {
                         self.ctx.log(format!("acp: partner roster not saved, this worker will not survive a restart: {e}"));
                         // 手機等端看到的是白話；原因原文在上面那一行 log
-                        pq::record_failure(&self.ctx.work_dir, &req.name, &req.profile, "夥伴開起來了，但沒能存進名冊，重開 ASN 後它不會回來；重開後請再開一次。原因記在那台電腦的記錄裡");
+                        pq::record_failure(&self.ctx.work_dir, &req.name, &req.profile, "夥伴開起來了，但這台電腦沒能記住它，重開 ASN 後它不會回來；重開後請再開一次。原因記在那台電腦的記錄裡");
                     }
                     changed = true;
                 }

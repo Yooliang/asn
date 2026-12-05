@@ -315,12 +315,72 @@ fn _2702_備份後寫入前原檔被改過_放棄不蓋掉() {
 fn _2702_設定檔格式壞了_回能做的事_不叫人稍後再試() {
     let d = tempfile::tempdir().unwrap();
     let f = d.path().join("agents.json");
-    for (label, content) in [("非 JSON", b"{\xe5\xa3\x9e".to_vec()), ("非 UTF-8", vec![0xff, 0xfe, 0x00]), ("含註解", b"{\"workers\":[] // x\n}".to_vec()), ("尾逗號", b"{\"workers\":[],}".to_vec())] {
+    for (label, content) in [("非 JSON", b"{\xe5\xa3\x9e".to_vec()), ("非 UTF-8", vec![0xff, 0xfe, 0x00]), ("含註解", b"{\"workers\":[] // x\n}".to_vec()), ("尾逗號", b"{\"workers\":[],}".to_vec()), ("缺 workers 陣列", b"{\"note\":1}".to_vec())] {
         std::fs::write(&f, &content).unwrap();
         let e = fill_keyless_config(&f, d.path(), &quiet()).unwrap_err();
         assert_eq!(e, FILL_BAD_FORMAT, "{label}");
         assert!(!e.contains("稍後") && !e.contains("agents") && !e.contains(".json"), "{label}：{e}");
         assert_eq!(std::fs::read(&f).unwrap(), content, "{label}：不動原檔");
+    }
+}
+
+// 還原驗證：在任一句裡加回「設定檔」，這支會紅（三句口徑一致）
+#[test]
+fn _2702_三句畫面句不出現設定檔與檔名() {
+    for s in [FILL_BAD_FORMAT, FILL_CHANGED, FILL_HALF, FILL_FAILED, FILL_RESTORED] {
+        for bad in ["設定檔", "agents", ".json", "編號", "名冊"] {
+            assert!(!s.contains(bad), "{bad}：{s}");
+        }
+    }
+}
+
+// 還原驗證：把「再讀比對」的 Err 分支併回「被改過」（回 FILL_CHANGED），這支會紅
+#[test]
+fn _2702_備份後寫入前讀不到原檔_不說被改動過() {
+    let d = tempfile::tempdir().unwrap();
+    let f = d.path().join("agents.json");
+    std::fs::write(&f, agents_text("\n")).unwrap();
+    let logs = Mutex::new(vec![]);
+    let bk = |p: &Path, t: &str| {
+        let r = backup_agents(p, t);
+        std::fs::remove_file(p).unwrap();
+        r
+    };
+    let e = fill_with(&f, d.path(), &|m| logs.lock().unwrap().push(m), &real_write, &bk).unwrap_err();
+    assert_eq!(e, FILL_FAILED);
+    assert!(logs.lock().unwrap()[0].contains("讀不到"), "{:?}", logs.lock().unwrap());
+    assert!(bak_files(d.path()).is_empty());
+}
+
+// 還原驗證：把 is_own_backup_name 的「全數字」檢查拿掉，16 個英文字母的名字會被算進份數而被刪，這支會紅
+#[test]
+fn _2702_十六個非數字字元的備份名不算份數也不刪() {
+    let d = tempfile::tempdir().unwrap();
+    let odd = d.path().join(format!("{FILL_BACKUP_PREFIX}abcdefghijklmnop"));
+    std::fs::write(&odd, "別人的").unwrap();
+    for i in 1..=4u32 {
+        std::fs::write(d.path().join(format!("{FILL_BACKUP_PREFIX}{i:016}")), "舊").unwrap();
+    }
+    assert!(!is_own_backup_name(&format!("{FILL_BACKUP_PREFIX}abcdefghijklmnop")));
+    prune_old_backups(d.path(), &quiet());
+    assert!(odd.exists(), "不是全數字的不碰");
+    let mine = bak_files(d.path()).iter().filter(|p| is_own_backup_name(&p.file_name().unwrap().to_string_lossy())).count();
+    assert_eq!(mine, FILL_BACKUPS_KEEP, "只算全數字的");
+}
+
+// 還原驗證：把備份與主檔改走一般權限的寫入（SETTINGS），這支會紅
+#[cfg(unix)]
+#[test]
+fn _2702_補完後主檔與備份都是_0600() {
+    use std::os::unix::fs::PermissionsExt;
+    let d = tempfile::tempdir().unwrap();
+    let f = d.path().join("agents.json");
+    std::fs::write(&f, agents_text("\n")).unwrap();
+    std::fs::set_permissions(&f, std::fs::Permissions::from_mode(0o644)).unwrap();
+    fill_keyless_config(&f, d.path(), &quiet()).unwrap();
+    assert_eq!(std::fs::metadata(&f).unwrap().permissions().mode() & 0o777, 0o600);
+    for b in bak_files(d.path()) {
+        assert_eq!(std::fs::metadata(&b).unwrap().permissions().mode() & 0o777, 0o600);
     }
 }
 

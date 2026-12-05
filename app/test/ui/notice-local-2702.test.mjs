@@ -36,7 +36,7 @@ test('_2702_通知列_沒有編號的夥伴列出名字與電腦名_寫明影響
   assert.ok(row.text.includes('這幾位現在不在名單上，也不能對話。可能是它們所在電腦的 ASN 版本太舊：一般電腦請更新到最新版，雲端代理請管理者換成新版。'), '逐字')
   assert.match(row.text, /可能/, '原因是推測，不寫成事實（拿掉「可能」會紅）')
   assert.doesNotMatch(row.text, /原因是|處理不了/)
-  assert.equal(row.note, '關掉後，這幾位不會再提醒；之後有別的夥伴也不在名單上，才會再提醒。')
+  assert.equal(row.note, '關掉後，這幾位不會再提醒；之後有別的夥伴也不在名單上，或這幾位修好後又壞了，才會再提醒。')
   assert.doesNotMatch(row.note, /同一批/)
   assert.doesNotMatch(row.title + row.text + row.note + row.actions.map(a => a.label).join(''), INTERNAL)
   assert.match(row.title, /^有 3 位夥伴/)
@@ -86,7 +86,7 @@ test('_2702_關掉_舊內建通道也一樣_縮水不再出現_多一位才再�
   assert.deepEqual(buildLocalNotices({ keyless: { removable: [], config: ['乙', '丙'] }, dismissed }), [], '甲被移除了')
   assert.deepEqual(buildLocalNotices({ keyless: { removable: ['甲'], config: ['乙'] }, dismissed }), [], '丙補好了')
   assert.equal(buildLocalNotices({ keyless: { removable: ['甲'], config: ['乙'] , stuck: { names: ['丁'], text: '沒放回' } }, dismissed }).length, 1, '多了不在已關集合的一位')
-  assert.match(buildLocalNotices({ keyless: { removable: ['甲'], config: [] } })[0].note, /關掉後，這幾位不會再提醒/, '關掉的後果有說')
+  assert.match(buildLocalNotices({ keyless: { removable: ['甲'], config: [] } })[0].note, /關掉後，這一位不會再提醒.*修好後又壞了/, '關掉的後果有說（只有 1 位寫這一位）')
 })
 test('_2702_關掉_補好但還沒放回名單那則關得掉_prune之後仍關著', () => {
   const store = createLocalNoticeStore({ storage: memStore() })
@@ -350,7 +350,7 @@ test('_2702_守門_手機_頂端狀態列那行拿掉_通知分頁掛本機通�
 })
 test('_2702_守門_成功提示要等補好的人回到名單才說_按下去當下不說', () => {
   const roster = read('ui/pages/list/core-roster.mjs'), local = read('ui/lib/notice/notice-local.mjs')
-  assert.match(local, /已補好 \$\{r\.count\} 位，它們回到名單了/)
+  assert.match(local, /已補好 \$\{r\.count\} 位，\$\{r\.count === 1 \? '它' : '它們'\}回到名單了/)
   assert.doesNotMatch(roster + local, /重新載入後它們會回到名單上|已補好，重新載入後/)
   assert.match(roster, /roster: \(\) => listedHere\(core\.snapshot\(\)\.friends, info\.node\)/, '用現有名單 snapshot、限這台、看編號')
   assert.match(roster, /runLocalConfirm\(c, \{ watch: keylessWatch/, '確認後的動作走同一個真函式')

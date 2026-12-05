@@ -7,6 +7,7 @@ import { closedReasonOf } from './partner-launch-ui.mjs'
 import { TERM_STATE_TEXT } from '../term/term-entry.mjs'
 import { DETAIL_TEXT } from './partner-status.mjs'
 import { sameAsCurrentName } from '../partner-id.mjs'
+import { BAD_REQUEST_TEXT } from '../notice/plain-errors.mjs'
 
 export const OPS = ['info', 'rename', 'model', 'close', 'handover', 'resume', 'restart', 'remove']
 // Claude 視窗：在線的五項；離線的只有「喚醒」
@@ -353,7 +354,7 @@ const CODE_TEXT = {
   no_session: '這位夥伴沒有可接回的對話紀錄，只能開新的夥伴',
   not_claude: REASON.notClaude,
   device_offline: REASON.deviceOffline,
-  bad_request: '送出的內容不合格',
+  bad_request: BAD_REQUEST_TEXT,
   internal: 'ASN 暫時有問題，稍後再試',
 }
 // Rust／後台的錯誤字串（例如「partner_op HTTP 409 busy」）→ 給人看的中文
@@ -414,6 +415,10 @@ export const UNKNOWN_PARTNER_HEAD = '這台電腦找不到這位夥伴'   // 現
 const UNKNOWN_PARTNER_HEAD_OLD = '這台電腦認不得這位夥伴'      // 舊版電腦端的句首：還沒更新的電腦照樣接得住
 export const UNKNOWN_PARTNER_PLAIN = 'ASN 找不到這位夥伴，可能已經關閉了。如果它還在，稍後再操作一次。'
 export const isUnknownPartner = detail => { const d = String(detail ?? ''); return d.includes(UNKNOWN_PARTNER_HEAD) || d.includes(UNKNOWN_PARTNER_HEAD_OLD) }
+// 電腦端另外兩句「找不到對象」（Rust 端 NO_PARTNER_WINDOW／NO_PARTNER_ID，句首與它們同字，測試對照）：句尾已經寫了該怎麼做，畫面不再接「再按一次就會重試」
+export const NO_PARTNER_WINDOW_HEAD = '找不到這位夥伴的視窗'
+export const NO_PARTNER_ID_HEAD = '找不到這個操作要對哪一位夥伴做'
+export const isNoPartnerTarget = detail => { const d = String(detail ?? ''); return d.includes(NO_PARTNER_WINDOW_HEAD) || d.includes(NO_PARTNER_ID_HEAD) }
 export function isNoRecord(detail) {
   const d = String(detail ?? '').replace(/\s+/g, ' ').trim()
   return d === NO_RECORD_TEXT || d === NO_RECORD_CODE
@@ -466,6 +471,7 @@ export function progressView(row, { op = row?.op, sentAt = 0, now = Date.now() }
     }
     case 'failed':
       if (isUnknownPartner(row.detail)) return { phase: 'failed', done: true, text: `沒有成功：${UNKNOWN_PARTNER_PLAIN}`, noRetry: true }   // 任何動作：認不得／已不在，再按也沒用
+      if (isNoPartnerTarget(row.detail)) return { phase: 'failed', done: true, text: `沒有成功：${reasonText(row.detail)}`, noRetry: true }   // 句尾自己說了怎麼做，不再接重試句
       // 喚醒找不到對話紀錄：一樣只寫原因（#1907：狀態列不放按鈕，要開新夥伴請從名單的「新增」）
       if (op === 'resume' && isNoRecord(row.detail)) return { phase: 'failed', done: true, text: `沒有成功：${NO_RECORD_TEXT}`, noRetry: true }   // 再按一次也沒用，狀態列不接「再按一次就會重試」
       if (op === 'resume' && isSessionOwned(row.detail)) return { phase: 'failed', done: true, text: `沒有成功：${SESSION_OWNED_TEXT}`, noRetry: true }   // 對話屬於另一位：同樣再按也沒用

@@ -83,7 +83,7 @@ pub struct KeylessList {
 }
 
 /// 引擎不支援補編號時 [`Engine::fill_keyless`] 回的記號（引擎集合看到它就略過這個引擎）
-const FILL_UNSUPPORTED: &str = "這類引擎不支援補編號";
+const FILL_UNSUPPORTED: &str = "這類夥伴不能補設定";
 
 /// 一個引擎。deliver 同步失敗＝引擎沒起來（核心把信留在 inbox 不 ack）；其餘結果經事件通道非同步回來
 pub trait Engine: Send + Sync {
@@ -438,7 +438,7 @@ pub fn pi_unregistered_detail(pi_loaded: bool) -> &'static str {
 }
 // 畫面上的字不寫變數名（留在 log）：pi 那段沒載入＝ASN_ENGINES 沒列 pi
 pub const PI_DISABLED: &str = "這台的設定把 pi 關掉了，收不到信、不能改名";
-pub const PI_NOT_REGISTERED: &str = "這個 pi 沒有登記到 ASN：沒裝 ASN 的 pi 擴充，或 pi 版本和擴充不相容";
+pub const PI_NOT_REGISTERED: &str = "這個 pi 沒有接上 ASN：沒裝 ASN 的 pi 擴充，或 pi 版本和擴充不相容";
 
 /// 依設定建引擎集合；沒有任何非 Claude 引擎回 None
 pub fn build(ctx: &EngineCtx, spec: Option<&str>) -> Option<Arc<EngineSet>> {

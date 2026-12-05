@@ -338,7 +338,7 @@ pub(crate) const NATIVE_TERM_NOTE: &str = "（這次用系統終端開的）";
 pub(crate) const WAKE_UNCONFIRMED: &str = "視窗已送出，但一直沒看到同名的視窗出現（可能卡在「是否信任此資料夾」，請到電腦前看一下）";
 const NO_RECORD: &str = "找不到原本的對話紀錄，只能開新的夥伴";
 /// 喚醒時後台帶來的對話編號不能用（空的、格式不對）
-const NO_SESSION_ID: &str = "這位夥伴沒有可接回的對話編號，只能開新的夥伴";
+const NO_SESSION_ID: &str = "這位夥伴沒有可接回的對話，只能開新的夥伴";
 /// 喚醒的對話在這台電腦記在另一位夥伴名下（#2706）；畫面端的 `SESSION_OWNED_TEXT` 與它逐字相同，測試會對照
 const SESSION_OWNED: &str = "這位夥伴的對話在這台電腦上屬於另一位夥伴，不能接回，請改開一位新夥伴";
 const PI_NEVER_TALKED: &str = "這段對話還沒講過話，pi 沒有留下紀錄檔（pi 要等第一句話才會存檔），沒有東西可以接回；請開新的夥伴";

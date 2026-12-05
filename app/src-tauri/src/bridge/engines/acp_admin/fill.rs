@@ -3,6 +3,9 @@
 //! 保留原檔格式的做法：不重寫整份 JSON（會洗掉縮排、單行陣列與換行），而是在原文裡只插入／替換那一筆的 worker_id，
 //! 其餘位元組逐字不動（含 BOM、CRLF）。改完讀回驗證，不對就用「改前讀進記憶體的原始位元組」還原（備份檔只是給人手動救的後路）。
 //! 已知限制：原子寫入是「寫暫存檔再改名」，改名會丟掉原檔的權限與 Windows 自訂的存取權限（ACL）；備份與重寫後的主檔一律走 `SECRET_SETTINGS`（Unix 0600）。
+//! 0600 的後果：Unix 上主檔補完後由原本的 0644 變成 0600，別的帳號或容器裡不同 uid 的程序會讀不到這份設定（Windows 不受影響）。
+//! 殘窗：「寫入前再讀比對」到「改名完成」之間、或寫入後到讀回驗證之間，使用者若剛好另外存檔，讀回不符時還原會蓋掉對方；
+//! 這是單次由人按的操作，窗口很小，不再多做防護。
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 
@@ -16,10 +19,10 @@ const FILL_FAILED: &str = "沒有補成功，原本的設定沒有被改動，�
 const FILL_RESTORED: &str = "補設定時出了問題，已恢復成原本的樣子，請稍後再試。";
 /// 補編號後驗證不過又沒能還原
 const FILL_HALF: &str = "補設定做到一半出了問題，而且沒能完全恢復。請先關閉再重新開啟 ASN；還是不對的話請回報給管理者。";
-/// 設定檔本身壞了（不是 JSON、不是 UTF-8、含註解或尾逗號）：重試不會好，要講使用者能做的事（不出現檔名）
-const FILL_BAD_FORMAT: &str = "設定檔的格式有問題，ASN 不會去動它；請先修好格式，或把設定檔交給管理者處理。";
-/// 備份之後、寫入之前，設定檔被別人改過：放棄這次，不蓋掉對方的修改
-const FILL_CHANGED: &str = "設定檔剛剛被改動過，這次沒有寫入，請再按一次。";
+/// 設定本身壞了（不是 JSON、不是 UTF-8、含註解或尾逗號、缺少 workers 陣列）：重試不會好，要講使用者能做的事（不出現檔名與「設定檔」）
+const FILL_BAD_FORMAT: &str = "ASN 的設定有格式問題，ASN 不會去動它，請交給管理者處理。";
+/// 備份之後、寫入之前，設定被別人改過：放棄這次，不蓋掉對方的修改（再按一次會好）
+const FILL_CHANGED: &str = "ASN 的設定剛剛被改動過，這次沒有寫入，請再按一次。";
 /// 備份檔名前綴後面接的時間戳位數（`{ms:016}`）；只有「前綴＋這麼多位數字」才算 ASN 自己的備份
 const FILL_BACKUP_STAMP_LEN: usize = 16;
 
@@ -206,7 +209,7 @@ fn prune_old_backups(dir: &Path, log: &dyn Fn(String)) {
 
 /// 使用者確認後，替寫在設定檔（agents.json）、缺固定編號的內建通道夥伴補上固定編號；回補了哪幾位（名字, 新編號）（沒有缺的回空，不建備份、不動檔）。
 /// 不收名字：補全部「載入器接受、而且缺編號」的；已有編號的、載入器不接受的一個字都不動。編號一律用 `new_worker_id`（亂數，不由名字推導）。
-/// 流程：讀檔→產生新原文→改前備份→原子寫入→讀回驗證（解析結果必須剛好等於由原解析結果補上編號的預期）→不對就用備份還原。
+/// 流程：讀檔→產生新原文→改前備份→寫入前再讀一次比對（被別人改過就放棄）→原子寫入→讀回驗證（解析結果必須剛好等於由原解析結果補上編號的預期）→不對就用「改前讀進記憶體的位元組」還原（備份檔只是給人手動救的後路，程式不靠它還原）。
 /// 給畫面的是白話；原因與檔案路徑一律交給 `log`
 pub fn fill_keyless_config(agents_file: &Path, work_dir: &Path, log: &dyn Fn(String)) -> Result<Vec<(String, String)>, String> {
     fill_with(agents_file, work_dir, log, &|p, bytes| crate::settings::atomic::write(p, bytes, crate::settings::atomic::SECRET_SETTINGS), &backup_agents)
@@ -235,7 +238,7 @@ fn fill_with(agents_file: &Path, work_dir: &Path, log: &dyn Fn(String), write: W
     let bom = text.len() - body.len();
     let plan = match plan_fills(&parsed, work_dir, super::super::new_worker_id) {
         Ok(p) => p,
-        Err(e) => return fail(e, FILL_FAILED),
+        Err(e) => return fail(e, FILL_BAD_FORMAT),   // 目前 plan_fills 只會因缺 workers 陣列失敗：檔案本身的格式問題，重試不會好
     };
     if plan.is_empty() {
         return Ok(vec![]);
@@ -258,11 +261,17 @@ fn fill_with(agents_file: &Path, work_dir: &Path, log: &dyn Fn(String), write: W
         Err(e) => return fail(e, FILL_FAILED),
     };
     // 讀檔到這裡之間設定檔若被別人改過，寫下去就會蓋掉對方的修改：再讀一次比對，不同就放棄（備份也拿掉，免得留一份沒用的）
-    if std::fs::read(agents_file).ok().as_deref() != Some(&bytes[..]) {
+    // 讀不到（被占用、剛被刪）和內容被改過是兩回事：前者不知道有沒有被改，畫面講「沒有補成功」；後者才說被改動過
+    let (why, screen) = match std::fs::read(agents_file) {
+        Ok(now) if now == bytes => (None, FILL_FAILED),
+        Ok(_) => (Some("備份之後、寫入之前設定檔被改過（沒有寫檔）".to_string()), FILL_CHANGED),
+        Err(e) => (Some(format!("備份之後、寫入之前讀不到設定檔（沒有寫檔）：{e}")), FILL_FAILED),
+    };
+    if let Some(why) = why {
         if let Err(e) = std::fs::remove_file(&bak) {
             log(format!("acp: 放棄補編號後刪不掉剛留的備份（{}）：{e}", bak.display()));
         }
-        return fail("備份之後、寫入之前設定檔被改過（沒有寫檔）".into(), FILL_CHANGED);
+        return fail(why, screen);
     }
     prune_old_backups(agents_file.parent().unwrap_or(Path::new(".")), log);
     let restore = || crate::settings::atomic::write(agents_file, &bytes, crate::settings::atomic::SECRET_SETTINGS);

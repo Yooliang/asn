@@ -11,7 +11,7 @@ const FILL_FAIL_TEXT = '沒有補成功，請稍後再試'
 /** 補好編號後，最多等名單上出現補好的那幾位多久（毫秒）；逾時算「沒能放回名單」 */
 export const FILL_WAIT_MS = 35_000
 const FILL_POLL_MS = 1000
-/** 後端回「編號補好了、但沒能載入」的句首（畫面靠它認出這一種）；與 Rust 端 FILL_NOT_LOADED 同字 */
+/** 後端回「編號補好了、但沒能載入」的句首（畫面靠它認出這一種）；與 Rust 端 FILL_NOT_LISTED 同字 */
 export const FILL_NOT_LISTED_HEAD = '已補齊設定，但這次沒能放回名單'
 export const FILL_NOT_LISTED = `${FILL_NOT_LISTED_HEAD}，請重新開啟 ASN。`
 
@@ -23,7 +23,7 @@ export const listedHere = (friends, selfNode) => (Array.isArray(friends) ? frien
 const fillCount = r => (Array.isArray(r) ? r.length : Number.isFinite(Number(r)) ? Number(r) : 0)
 
 /** 狀態與觸發。status：() => Promise<橋狀態>；remove：() => Promise<橋狀態>；fill：() => Promise<補了幾位>；delay 測試可換 */
-export function createKeylessWatch({ status, remove, fill = async () => { throw new Error('這個版本還不能補好編號') }, roster = () => [], reactive = x => x, delay = ms => new Promise(r => setTimeout(r, ms)), log = (...a) => console.info(...a) }) {
+export function createKeylessWatch({ status, remove, fill = async () => { throw new Error('這個版本還不能補好設定，請更新到最新版再試') }, roster = () => [], reactive = x => x, delay = ms => new Promise(r => setTimeout(r, ms)), log = (...a) => console.info(...a) }) {
   const st = reactive({ removable: [], config: [], stuck: null, removing: false, filling: false, failed: false, loaded: false })
   let asking = false   // 這個畫面送出的移除還沒追完：定時讀取先不蓋掉按鈕狀態
   const apply = s => {

@@ -15,7 +15,12 @@ export const FILL_BUSY = '修好中…'
 export const REMOVE_ACTION = '移除舊夥伴'
 export const REMOVE_BUSY = '移除中…'
 export const DISMISS_ACTION = '關掉'
-export const DISMISS_NOTE = '關掉後，這幾位不會再提醒；之後有別的夥伴也不在名單上，才會再提醒。'
+export const DISMISS_NOTE = '關掉後，這幾位不會再提醒；之後有別的夥伴也不在名單上，或這幾位修好後又壞了，才會再提醒。'
+export const DISMISS_NOTE_ONE = '關掉後，這一位不會再提醒；之後有別的夥伴也不在名單上，或這一位修好後又壞了，才會再提醒。'
+/** 單複數分開寫：只有 1 位時不能說「這幾位」 */
+export const dismissNote = n => (n === 1 ? DISMISS_NOTE_ONE : DISMISS_NOTE)
+const UNNUMBERED_NOTE = '這幾位現在不在名單上，也不能對話。可能是它們所在電腦的 ASN 版本太舊：一般電腦請更新到最新版，雲端代理請管理者換成新版。'
+const UNNUMBERED_NOTE_ONE = '這一位現在不在名單上，也不能對話。可能是它所在電腦的 ASN 版本太舊：一般電腦請更新到最新版，雲端代理請管理者換成新版。'
 const KEYLESS_FAIL_LINE = '上次移除沒成功，可以再按一次。'
 const UNKNOWN_NODE = '另一台電腦'
 const SEP = '\u0002'
@@ -56,7 +61,7 @@ export function buildLocalNotices({ keyless = null, unnumberedList = [], nodeNam
     if (hasNewMember(dismissed?.[KEYLESS_KIND], batch.split(SEP))) {
       const lines = []
       if (config.length) lines.push(`這台電腦上，${names(config)} ${config.length > 1 ? `這 ${config.length} 位的` : '的'}設定不完整，所以沒有出現在名單上。按「${FILL_ACTION}」，ASN 會替${config.length > 1 ? '它們' : '它'}補齊設定並重新載入，讓${config.length > 1 ? '它們' : '它'}回到名單。`)
-      if (stuck?.text) lines.push(`${names(stuck.names)}：${stuck.text.replace(/。$/, '')}。`)
+      if (stuck?.text) lines.push(`${lines.length ? '' : '這台電腦上，'}${names(stuck.names)}：${stuck.text.replace(/。$/, '')}。`)
       if (removable.length) lines.push(`這台電腦上${lines.length ? '還有' : '有'} ${removable.length} 位舊的 ${names(removable)} 夥伴已經不能用了。按「${REMOVE_ACTION}」清掉${removable.length > 1 ? '它們' : '它'}，再另外開新夥伴。`)
       if (keyless?.failed) lines.push(KEYLESS_FAIL_LINE)
       const actions = []
@@ -65,7 +70,7 @@ export function buildLocalNotices({ keyless = null, unnumberedList = [], nodeNam
       rows.push({
         key: `local:${KEYLESS_KIND}`, kind: KEYLESS_KIND, level: 'A', batch,
         title: `這台電腦上有 ${all.length} 位內建通道夥伴現在不會出現在名單上`,
-        lines, text: lines.join('\n'), note: DISMISS_NOTE, actions, dismissible: true,
+        lines, text: lines.join('\n'), note: dismissNote(all.length), actions, dismissible: true,
       })
     }
   }
@@ -79,11 +84,11 @@ export function buildLocalNotices({ keyless = null, unnumberedList = [], nodeNam
       const nodes = [...byNode.keys()].sort()   // 排序：同一批不管名單順序怎麼變，寫出來的樣子都一樣
       const lines = nodes.map(n => `在「${label(n)}」：${names(byNode.get(n))}`)
       if (unknown.length) lines.push(`在${UNKNOWN_NODE}：${names(unknown.sort())}`)   // 查不到電腦名的合成一行
-      lines.push('這幾位現在不在名單上，也不能對話。可能是它們所在電腦的 ASN 版本太舊：一般電腦請更新到最新版，雲端代理請管理者換成新版。')
+      lines.push(unnumberedMembers(un).length === 1 ? UNNUMBERED_NOTE_ONE : UNNUMBERED_NOTE)
       rows.push({
         key: `local:${UNNUMBERED_KIND}`, kind: UNNUMBERED_KIND, level: 'C', batch,
         title: `有 ${un.length} 位夥伴暫時不在名單上`,
-        lines, text: lines.join('\n'), note: DISMISS_NOTE, actions: [], dismissible: true,
+        lines, text: lines.join('\n'), note: dismissNote(unnumberedMembers(un).length), actions: [], dismissible: true,
       })
     }
   }
@@ -124,12 +129,12 @@ export async function runLocalConfirm(c, { watch, keyless, show }) {
   if (c.id === 'remove') {
     const ran = await watch.remove()
     if (ran === false) show('fail', '還有一件事在做，請稍後再試。')   // 忙著時 remove 回 false、failed 也是 false，不能當成功
-    else if (keyless.failed) show('fail', '有些舊夥伴沒移除成功，可以再按一次「移除舊夥伴」。')
+    else if (keyless.failed) show('fail', `${(keyless.removable?.length ?? 0) === 1 ? '這位舊夥伴' : '有些舊夥伴'}沒移除成功，可以再按一次「移除舊夥伴」。`)
     else show('ok', '已移除舊夥伴，要用的話請另外開新夥伴。')
     return
   }
   const r = await watch.fill()
-  show(r.ok ? 'ok' : 'fail', r.ok ? (r.count > 0 ? `已補好 ${r.count} 位，它們回到名單了` : '已處理完，沒有需要補的') : r.text)
+  show(r.ok ? 'ok' : 'fail', r.ok ? (r.count > 0 ? `已補好 ${r.count} 位，${r.count === 1 ? '它' : '它們'}回到名單了` : '已處理完，沒有需要補的') : r.text)
 }
 
 /** 「關掉」的狀態與持久化（電腦、手機各建一個）：st 是畫面讀的 reactive；dismiss(row) 記下這一批並存起來；prune(輸入) 原因消失就清記錄 */

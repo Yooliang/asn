@@ -86,9 +86,9 @@ pub fn keyed<'a>(ws: &'a [Slot], key: &WorkerKey) -> Option<&'a Slot> {
 /// 找不到這個工作者
 pub const NOT_FOUND: &str = "找不到這個工作者";
 /// 清單裡有兩位以上用了同一個固定編號鍵（多半是手抄設定）：不猜是哪一位，請本人處理
-pub const KEY_SHARED: &str = "有兩位工作者用同一個固定編號，請在電腦上處理";
-/// 名冊暫時讀不到（被占用、權限）：這次什麼都沒動（細節記 log）
-pub const ROSTER_UNREADABLE: &str = "名冊暫時讀不到，什麼都沒動，請稍後再試";
+pub const KEY_SHARED: &str = "有兩位工作者的設定重複了，ASN 分不清是哪一位，請告訴管理者處理";
+/// 夥伴記錄暫時讀不到（被占用、權限）：這次什麼都沒動（細節記 log）
+pub const ROSTER_UNREADABLE: &str = "這台電腦暫時讀不到夥伴的記錄，什麼都沒動，請稍後再試";
 
 /// 清單裡找不到「恰好一位」時要回的原因：是真的沒有，還是兩位以上共用同一個固定編號鍵
 fn missing_in(ws: &[Slot], key: &WorkerKey) -> &'static str {
@@ -481,7 +481,7 @@ impl AcpAdmin for AcpAdminImpl {
         let cfg = Arc::new(super::grok_adopt::adopted_cfg(&base, &name, cwd));
         env.store.set(&cfg, session_id);
         let w = (env.make)(cfg.clone());
-        let slot = Slot::of(w.clone()).ok_or("這個工作者沒有固定編號鍵")?;
+        let slot = Slot::of(w.clone()).ok_or("這個工作者的設定不完整，沒辦法開起來")?;
         let key = slot.key.clone();
         w.mark_adopted();
         self.workers.lock().unwrap().push(slot);

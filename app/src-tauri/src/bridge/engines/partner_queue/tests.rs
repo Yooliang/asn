@@ -1399,7 +1399,7 @@ async fn _2479_c2_名冊讀不懂時不覆寫_工作者照跑_原因講出來() 
     assert_eq!(std::fs::read_to_string(&file).unwrap(), "{壞", "舊內容不能被洗掉");
     assert_eq!(eng.list().await.unwrap().len(), 1);
     let out = find_outcome(work.path(), "小格", 0);
-    assert!(matches!(&out, Some(Err(e)) if e.contains("沒能存進名冊") && e.contains("不會回來")), "{out:?}");
+    assert!(matches!(&out, Some(Err(e)) if e.contains("沒能記住它") && e.contains("不會回來")), "{out:?}");
     assert_eq!(logs.lock().unwrap().iter().filter(|l| l.contains("partner roster not saved") && l.contains("名冊讀不懂")).count(), 1);
     eng.stop();
 }

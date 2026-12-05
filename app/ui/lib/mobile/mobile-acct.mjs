@@ -136,7 +136,7 @@ export async function runAcctSwitch(transport, node, email, { onUpdate = () => {
   emit({ phase: 'sending', text: '送出中…', done: false })
   let sent
   try { sent = await transport.acctSwitch(node, email) } catch (e) { return emit({ phase: 'failed', text: acctErrorText(e), done: true, fail: { error: e } }) }
-  if (!sent?.id) return emit({ phase: 'failed', text: '後台沒有回指令編號，請稍後再試。', done: true, fail: { code: 'no_id' } })
+  if (!sent?.id) return emit({ phase: 'failed', text: '後台沒有收到這次切換，請稍後再試。', done: true, fail: { code: 'no_id' } })
   emit({ phase: 'waiting', text: remoteStatusText({ status: 'pending' }), done: false })
   for (let i = 0; i < pollMax; i++) {
     await sleep(pollMs)
