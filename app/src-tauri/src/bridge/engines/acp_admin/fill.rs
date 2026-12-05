@@ -268,11 +268,11 @@ fn fill_with(agents_file: &Path, work_dir: &Path, log: &dyn Fn(String), write: W
         Err(e) => (Some(format!("備份之後、寫入之前讀不到設定檔（沒有寫檔）：{e}")), FILL_FAILED),
     };
     if let Some(why) = why {
-        // 原檔不見了（NotFound）時，剛留的備份就是唯一一份原文，留著給人救；其他情形才拿掉
-        if !matches!(std::fs::metadata(agents_file), Err(e) if e.kind() == std::io::ErrorKind::NotFound) {
-            if let Err(e) = std::fs::remove_file(&bak) {
-                log(format!("acp: 放棄補編號後刪不掉剛留的備份（{}）：{e}", bak.display()));
-            }
+        // 原檔不見了（NotFound）時，剛留的備份就是唯一一份原文，留著給人救；其他情形（含讀不到但檔還在）才拿掉
+        if matches!(std::fs::metadata(agents_file), Err(e) if e.kind() == std::io::ErrorKind::NotFound) {
+            log(format!("acp: 原檔不見了，留下剛做的備份當唯一一份原文：{}", bak.display()));
+        } else if let Err(e) = std::fs::remove_file(&bak) {
+            log(format!("acp: 放棄補編號後刪不掉剛留的備份（{}）：{e}", bak.display()));
         }
         return fail(why, screen);
     }

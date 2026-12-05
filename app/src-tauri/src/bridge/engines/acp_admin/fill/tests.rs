@@ -348,28 +348,35 @@ fn _2702_備份後寫入前讀不到原檔_不說被改動過() {
     };
     let e = fill_with(&f, d.path(), &|m| logs.lock().unwrap().push(m), &real_write, &bk).unwrap_err();
     assert_eq!(e, FILL_FAILED);
-    assert!(logs.lock().unwrap()[0].contains("讀不到"), "{:?}", logs.lock().unwrap());
+    assert!(logs.lock().unwrap().iter().any(|m| m.contains("讀不到")), "{:?}", logs.lock().unwrap());
     assert!(!f.exists(), "前提：原檔真的不見了");
-    // 原檔不見時，剛留的備份是唯一一份原文，不能刪
+    // 原檔不見（NotFound）時，剛留的備份是唯一一份原文，不能刪；log 要有備份路徑（路徑只進 log）
     let baks = bak_files(d.path());
     assert_eq!(baks.len(), 1, "{baks:?}");
+    assert!(logs.lock().unwrap().iter().any(|m| m.contains(&baks[0].display().to_string())), "log 要有備份路徑：{:?}", logs.lock().unwrap());
     assert_eq!(std::fs::read_to_string(&baks[0]).unwrap(), agents_text("\n"));
 }
 
-// 還原驗證：把「原檔不見就留備份」的判斷拿掉（一律刪備份），唯一那份原文被刪而紅
+// 程式行為是「只有 NotFound（檔案真的不見）才留備份」；讀不到但檔案還在（這裡用「原檔位置變成資料夾」造出，
+// 讀取失敗但 metadata 查得到）照原本流程：備份拿掉、畫面講沒補成功。
+// 還原驗證：把留備份的條件改成「讀取失敗就留」，這支會紅（備份沒被拿掉）
 #[test]
-fn _2702_原檔讀不到但還在_放棄時才拿掉備份() {
+fn _2702_原檔讀不到但檔案還在_不留備份() {
     let d = tempfile::tempdir().unwrap();
     let f = d.path().join("agents.json");
     std::fs::write(&f, agents_text("\n")).unwrap();
+    let logs = Mutex::new(vec![]);
     let bk = |p: &Path, t: &str| {
         let r = backup_agents(p, t);
-        std::fs::write(p, "被改過").unwrap();
+        std::fs::remove_file(p).unwrap();
+        std::fs::create_dir(p).unwrap();
         r
     };
-    let e = fill_with(&f, d.path(), &|_| {}, &real_write, &bk).unwrap_err();
-    assert_eq!(e, FILL_CHANGED);
-    assert!(bak_files(d.path()).is_empty(), "原檔還在、只是被改過：備份才拿掉");
+    let e = fill_with(&f, d.path(), &|m| logs.lock().unwrap().push(m), &real_write, &bk).unwrap_err();
+    assert_eq!(e, FILL_FAILED);
+    assert!(logs.lock().unwrap()[0].contains("讀不到"), "{:?}", logs.lock().unwrap());
+    assert!(f.exists(), "前提：原位置還在（不是 NotFound）");
+    assert!(bak_files(d.path()).is_empty(), "檔案還在：備份拿掉，不是留著");
 }
 
 // 還原驗證：把 is_own_backup_name 的「全數字」檢查拿掉，這個 16 字元的名字（15 個 0 加 `!`，ASCII 的 `!` 小於 `0`，排在所有數字備份之前）
@@ -386,6 +393,7 @@ fn _2702_十六個非數字字元的備份名不算份數也不刪() {
     assert!(!is_own_backup_name(&odd_name));
     prune_old_backups(d.path(), &quiet());
     assert!(odd.exists(), "不是全數字的不碰");
+    // 注意：下面的 mine 用被測的 is_own_backup_name 計數，是循環的，只當輔助；真正有鑑別力的是上一行的 odd.exists()
     let mine = bak_files(d.path()).iter().filter(|p| is_own_backup_name(&p.file_name().unwrap().to_string_lossy())).count();
     assert_eq!(mine, FILL_BACKUPS_KEEP, "只算全數字的");
 }

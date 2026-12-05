@@ -90,6 +90,15 @@ pub const KEY_SHARED: &str = "有兩位工作者的設定重複了，ASN 分不�
 /// 夥伴記錄暫時讀不到（被占用、權限）：這次什麼都沒動（細節記 log）
 pub const ROSTER_UNREADABLE: &str = "這台電腦暫時讀不到夥伴的記錄，什麼都沒動，請稍後再試";
 
+/// 改名被擋：這位是另外設定的（不是 ASN 開的）。前端辨認、Rust 測試對照都用這一句（句首同 `OUTSIDE_CONFIG_HEAD`）
+const RENAME_OUTSIDE_CONFIG: &str = "這位是另外設定的，請告訴管理者改名";
+/// 移除被擋：同上
+const REMOVE_OUTSIDE_CONFIG: &str = "這位是另外設定的，不能從這裡移除，請告訴管理者處理";
+/// 移除做到一半失敗的三句畫面句（錯誤原文只進 log）。前端會把超過 80 字的換成「送出失敗，請稍後再試」，蓋掉「已結束程序」，所以都要在 80 字內
+const REMOVE_HALF_PARTNERS: &str = "已結束程序，但「開新夥伴」記錄沒刪掉，重啟 ASN 後它會回來";
+const REMOVE_HALF_ADOPTED: &str = "已結束程序，但接手夥伴記錄沒刪掉，重啟 ASN 後它會回來";
+const REMOVE_HALF_MODEL: &str = "已結束程序、刪掉夥伴記錄，但記下的模型沒刪掉";
+
 /// 清單裡找不到「恰好一位」時要回的原因：是真的沒有，還是兩位以上共用同一個固定編號鍵
 fn missing_in(ws: &[Slot], key: &WorkerKey) -> &'static str {
     if ws.iter().filter(|s| s.key == *key).count() > 1 { KEY_SHARED } else { NOT_FOUND }
@@ -289,7 +298,7 @@ impl AcpAdminImpl {
         } else if adopted.iter().any(|(_, _, _, id)| key.is(id)) {
             Roster::Adopted
         } else {
-            return Err("這位是另外設定的，請告訴管理者改名".into());
+            return Err(RENAME_OUTSIDE_CONFIG.into());
         };
         let w = &ws[i].handle;
         if w.admin_stopped() {
@@ -395,24 +404,31 @@ impl AcpAdmin for AcpAdminImpl {
         // 名冊讀不到要和「不在名冊裡」分開講：讀不到時什麼都還沒動
         let (in_partners, in_adopted) = self.memberships(key, "移除")?;
         if !in_partners && !in_adopted {
-            return Err("這位是另外設定的，不能從這裡移除，請告訴管理者處理".into());
+            return Err(REMOVE_OUTSIDE_CONFIG.into());
         }
         // 1. 結束程序（正在處理信件就整個不做）
         let pid = w.admin_remove()?;
         self.workers.lock().unwrap().retain(|s| s.key != *key);
         let _ = self.events.send(EngineEvent::RosterChanged);
         // 2. 刪名冊；3. 刪記下的模型。哪一步失敗就照實說做到哪裡
+        // 錯誤原文（作業系統／解析器的英文、帶路徑）只進 log，畫面用固定白話句
+        let half = |screen: &'static str, e: String| {
+            if let Some(env) = &self.adopt {
+                env.store.note(format!("acp: 移除時{screen}：{e}"));
+            }
+            screen.to_string()
+        };
         if in_partners {
-            super::partner_queue::forget(&self.partners_file, key).map_err(|e| format!("已結束程序，但「開新夥伴」記錄刪不掉（{e}），重啟 ASN 後它會回來"))?;
+            super::partner_queue::forget(&self.partners_file, key).map_err(|e| half(REMOVE_HALF_PARTNERS, e))?;
         }
         if in_adopted {
             edit_adopted(&self.adopted_file, |arr| {
                 drop_rows(arr, key);
                 Ok(())
             })
-            .map_err(|e| format!("已結束程序，但接手夥伴記錄刪不掉（{e}），重啟 ASN 後它會回來"))?;
+            .map_err(|e| half(REMOVE_HALF_ADOPTED, e))?;
         }
-        super::acp_models::remove(&self.models_file, key).map_err(|e| format!("已結束程序、刪掉夥伴記錄，但記下的模型刪不掉（{e}）"))?;
+        super::acp_models::remove(&self.models_file, key).map_err(|e| half(REMOVE_HALF_MODEL, e))?;
         Ok(json!({ "kind": "acp", "pid": pid, "removed": true }))
     }
 
@@ -687,6 +703,16 @@ mod tests {
     fn 改名的說明都在_20_字內() {
         for m in [BAD_NAME, RENAME_FAILED, RENAME_HALF] {
             assert!(m.chars().count() <= 20, "{m}");
+        }
+    }
+
+    // 還原驗證：把任一句改回內嵌錯誤原文的長句（加「（{e}）」長英文／路徑），或加到 80 字以上，這支會紅
+    #[test]
+    fn _2702_移除做到一半的畫面句_白話_不超過_80_字_保留已結束程序() {
+        for m in [REMOVE_HALF_PARTNERS, REMOVE_HALF_ADOPTED, REMOVE_HALF_MODEL] {
+            assert!(m.chars().count() <= 80, "超過 80 字會被前端換成「送出失敗」：{m}");
+            assert!(m.starts_with("已結束程序"), "{m}");
+            assert!(!m.replace("ASN", "").chars().any(|c| c.is_ascii_alphabetic() || c == '{' || c == '/' || c == '\\'), "不含英文原文與路徑：{m}");
         }
     }
 }
