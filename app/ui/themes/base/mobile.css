@@ -483,6 +483,12 @@ html,body.m-body{background:linear-gradient(to bottom,rgba(255,255,255,0) 0,#fff
 /* 設定 → 外觀（手機）：兩個選項直排，整列可點 */
 .m-form.skin-pick{flex-direction:column}
 .m-form .skin-opt{flex-direction:row;align-items:center;gap:12px;min-height:84px}
+/* 外觀三選一（手機）照設計稿：單一卡片、三列各 48 高、名稱靠左、單選圓鈕靠右、列間分隔線；縮圖不畫。只作用在手機版面（is-stack），電腦版的縮圖版面不動 */
+.m-form.skin-pick.is-stack{gap:0;padding:0;overflow:hidden}
+.m-form.skin-pick.is-stack .skin-opt{justify-content:space-between;gap:12px!important;min-height:48px;padding:0 16px;border:0;border-bottom:1px solid var(--line);border-radius:0;box-shadow:none;font-size:14px}
+.m-form.skin-pick.is-stack .skin-opt:last-child{border-bottom:0}
+.m-form.skin-pick.is-stack .skin-mini{display:none}
+.m-form.skin-pick.is-stack .skin-opt input{order:2}
 /* 現代外觀的對話頂端（#1421 B 之三）：名牌與「看終端」只在 modern.css 顯示；復古 Aero 照舊是頭像、名字、「⋯」 */
 .m-chathead .m-plate,.m-chathead .m-head-term,.m-chathead .m-head-offline{display:none}
 .m-row-dot{position:static;flex:none}
@@ -540,17 +546,16 @@ html,body.m-body{background:linear-gradient(to bottom,rgba(255,255,255,0) 0,#fff
 .asn-look-usage-row input{order:3}
 .usage-sheet{display:flex;flex-direction:column;gap:var(--sp-2)}
 .usage-sheet-grip{display:block;width:36px;height:4px;margin:0 auto var(--sp-2);border-radius:2px;background:var(--line)}
-.usage-sheet-acct,.usage-sheet-none{display:flex;align-items:center;gap:var(--sp-2);margin:0;color:var(--muted);font-size:var(--fs-2);overflow-wrap:anywhere}
+/* 抽屜字級與列高照設計稿：內文 12.5、列高 24、說明 11.5、按鈕字 13.5；只有「重新計算」鈕保留 44 點觸控目標 */
+.usage-sheet-acct,.usage-sheet-none{display:flex;align-items:center;gap:6px;margin:0 0 var(--sp-2);color:var(--muted);font-size:12px;overflow-wrap:anywhere}
 .usage-sheet-acct .usage-ic-claude{color:var(--usage-claude)}
 .usage-sheet-acct .usage-ic-vendor{color:var(--fg)}
-.usage-sheet-h{display:flex;align-items:center;gap:var(--sp-2);margin:var(--sp-2) 0 0;font-size:var(--fs-3)}
-.usage-sheet .usage-row{align-items:center;min-height:32px;font-size:var(--fs-3)}
-.usage-sheet .usage-row.is-incl{min-height:28px;font-size:var(--fs-2)}
-.usage-sheet .usage-ic{width:18px;height:18px}
-.usage-sheet-small{margin:0;color:var(--muted);font-size:var(--fs-2);line-height:1.5}
-.usage-sheet-hot{color:var(--usage-hot-fg)}
-.usage-sheet-bad{margin:0;color:var(--kit-fail);font-size:var(--fs-2);line-height:1.5}
-.usage-sheet-recalc{display:flex;align-items:center;justify-content:center;gap:var(--sp-2);width:100%;min-height:44px;padding:0 var(--sp-3);border:1px solid var(--usage-btn-bd);border-radius:var(--usage-rb);background:var(--usage-btn-bg);color:var(--usage-btn-fg);font:inherit;font-size:var(--fs-3);font-weight:600;cursor:pointer}
+.usage-sheet-h{display:flex;align-items:center;gap:6px;margin:0 0 4px;font-size:12.5px;font-weight:700}
+.usage-sheet .usage-row{align-items:center;min-height:24px;line-height:24px;font-size:12.5px}
+.usage-sheet .usage-ic{width:15px;height:15px}
+.usage-sheet-small{margin:0;color:var(--muted);font-size:11.5px;line-height:18px}
+.usage-sheet-bad{margin:0;color:var(--kit-fail);font-size:11.5px;line-height:18px}
+.usage-sheet-recalc{display:flex;align-items:center;justify-content:center;gap:var(--sp-2);width:100%;min-height:44px;padding:0 var(--sp-3);border:1px solid var(--usage-btn-bd);border-radius:var(--usage-rb);background:var(--usage-btn-bg);color:var(--usage-btn-fg);font:inherit;font-size:13.5px;font-weight:600;cursor:pointer}
 .usage-sheet-recalc.is-stale{background:var(--usage-btnw-bg);border-color:var(--usage-btnw-bd);color:var(--usage-btnw-fg)}
 .usage-sheet-recalc[aria-disabled="true"]{background:var(--usage-btno-bg);border-color:var(--usage-btno-bd);color:var(--usage-btno-fg);cursor:default}
 .usage-sheet-recalc.is-busy .usage-ic{animation:asn-spin 1s linear infinite}

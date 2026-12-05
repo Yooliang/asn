@@ -21,12 +21,10 @@ export const USAGE_TEXT = Object.freeze({
   total: '這位夥伴合計',
   here: '本視窗',
   before: '之前的視窗',
-  sub: '含子代理',
   cache: n => `不含重複讀取的 ${n}`,
-  keptOld: '部分舊記錄已不在這台電腦，數字沿用先前結果',
   acctUnknown: '帳號不明',
   recalc: '重新計算',
-  recalcBusy: '正在重新計算，請稍候',
+  recalcBusy: '計算中…',
   recalcTip: '請夥伴所在的電腦重新加總，算完會更新',
   ctxTip: pct => `已用 ${pct}%`,
   compactTip: n => `已壓縮 ${n} 次`,
@@ -34,7 +32,7 @@ export const USAGE_TEXT = Object.freeze({
   compactHot: n => `已壓縮 ${n} 次，請交接`,
   tokensTip: '累積 token：新送出的內容加模型回答，不含重複讀取',
   stale: (age, device) => `資料是 ${age}的${device ? `（${device}）` : ''}，按一下重新計算`,
-  recalcRemote: '這位夥伴在別台電腦，要到那台電腦重新計算',
+  recalcRemote: '要在這位夥伴所在的電腦上才能重新計算',
   failNoApi: '目前還不能重新計算',
   failNoPartner: '這位夥伴還沒有代號，暫時不能重新計算',
 })
@@ -55,13 +53,6 @@ export function ctxTone(pct) {
 export function fmtTokens(n) {
   if (countOf(n) === null) return ''
   return baseTokens(n).replace(/^(\d+)\.0 /, '$1 ').replace(/^(\d{4,})(\.\d)? /, (_, a, b = '') => `${withCommas(a)}${b} `)
-}
-
-/** 子代理那行的數字：一律寫「N 萬」跟其他行同單位（不足一萬照原數）；一位小數，整數不帶「.0」 */
-export function fmtWan(n) {
-  const v = countOf(n)
-  if (v === null) return ''
-  return v < 10000 ? withCommas(v) : `${withCommas(String(Math.round(v / 1000) / 10).replace(/\.0$/, ''))} 萬`
 }
 
 /** 距離上次更新多久，寫成「N 分鐘前」「N 小時前」「N 天前」 */
@@ -131,10 +122,8 @@ export function usageView(friend, { staleMs = USAGE_STALE_MS, local = null, acco
       { key: 'total', label: USAGE_TEXT.total, value: fmtTokens(t.total) },
       ...(countOf(t.here) !== null ? [{ key: 'here', label: USAGE_TEXT.here, value: fmtTokens(t.here), sub: true }] : []),
       ...(countOf(t.before) !== null ? [{ key: 'before', label: USAGE_TEXT.before, value: fmtTokens(t.before), sub: true }] : []),
-      ...(countOf(t.sub) !== null ? [{ key: 'sub', label: USAGE_TEXT.sub, value: fmtWan(t.sub), sub: true, incl: true }] : []),   // 含在合計裡的一部分：縮更深、灰字，不是第三個加項
     ],
     cache: countOf(t.cacheRead) !== null ? USAGE_TEXT.cache(fmtTokens(t.cacheRead)) : '',
-    keptOld: u.keptOld === true ? USAGE_TEXT.keptOld : '',
   }
   let recalc
   if (calc === 'running') recalc = { disabled: true, busy: true, stale: false, blocked: false, title: USAGE_TEXT.recalcBusy }

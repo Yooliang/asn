@@ -114,15 +114,16 @@ test('設計稿色碼：三外觀的長條、琥珀膠囊、重新計算鈕、�
   assert.match(b, /\.usage-bubble\{[^}]*border-radius:6px;background:var\(--usage-hover-bg\)/)
 })
 
-test('燒橘 Claude 圖示、抽屜頂端把手、含子代理縮更深、壓縮到上限在抽屜多一行', () => {
+test('燒橘 Claude 圖示、抽屜頂端把手、抽屜字級列高照設計稿；壓縮到上限在抽屜不多那一行、不畫子代理', () => {
   const hot = view(F({ contextPct: 91 }, U({ compact: 3 }))), s = mountComponent(UsageSheet, { view: hot }), plain = mountComponent(UsageSheet, { view: view() })
   try {
-    assert.ok(s.find('.usage-sheet-grip')); assert.equal(s.find('.usage-sheet-hot').textContent, '已壓縮 3 次，請交接'); assert.equal(plain.find('.usage-sheet-hot'), null, '沒到上限就沒有這一行')
-    assert.ok(s.find('.usage-sheet .usage-row.is-incl')); assert.equal(s.find('.usage-sheet .usage-row.is-incl span').textContent, '含子代理')
+    assert.ok(s.find('.usage-sheet-grip')); assert.equal(s.find('.usage-sheet-hot'), null); assert.doesNotMatch(s.find('.usage-sheet').textContent, /請交接|子代理/)
+    assert.deepEqual(s.findAll('.usage-sheet .usage-row span').map(e => e.textContent), ['這位夥伴合計', '本視窗', '之前的視窗'])
     const M = MOBILE.replace(/\s+/g, ' ')
     assert.match(M, /\.usage-sheet-grip\{[^}]*width:36px;height:4px/); assert.match(M, /\.usage-sheet-acct \.usage-ic-claude\{color:var\(--usage-claude\)\}/)
     assert.match(M, /\.usage-sheet-recalc\{[^}]*background:var\(--usage-btn-bg\)/)
     assert.match(M, /\.usage-menu-item\{min-height:44px\}/)
+    assert.match(M, /\.usage-sheet \.usage-row\{[^}]*min-height:24px[^}]*font-size:12\.5px/); assert.match(M, /\.usage-sheet-recalc\{[^}]*min-height:44px[^}]*font-size:13\.5px/, '只有重新計算鈕保留 44 觸控目標')
   } finally { s.unmount(); plain.unmount() }
 })
 
@@ -136,4 +137,39 @@ test('手機頁：「⋯」選單的「用量」排第一項、用錢幣圖示�
     assert.ok(m.find('.asn-look-usage-row input[type=checkbox]'))
     assert.match(MOBILE.replace(/\s+/g, ' '), /\.asn-look-usage-row\{[^}]*min-height:60px/); assert.match(MOBILE, /\.asn-look-usage-ic\{[^}]*width:30px;height:30px/)
   } finally { m.unmount() }
+})
+
+test('累積 token 數字貼著圖示（靠左），欄寬固定不變；手機設定外觀三選一：單一卡片、三列各 48、名稱靠左、圓鈕靠右、分隔線', () => {
+  const b = styleCss().replace(/\s+/g, ' '), M = MOBILE.replace(/\s+/g, ' ')
+  assert.match(b, /\.usage-tokens>b,\.usage-tokens>\.usage-ph\{[^}]*text-align:left\}/); assert.match(b, /\.usage-tokens\{width:calc\(/)
+  assert.match(M, /\.m-form\.skin-pick\.is-stack\{gap:0;padding:0;overflow:hidden\}/)
+  assert.match(M, /\.m-form\.skin-pick\.is-stack \.skin-opt\{[^}]*justify-content:space-between[^}]*min-height:48px[^}]*border-bottom:1px solid var\(--line\)/)
+  assert.match(M, /\.m-form\.skin-pick\.is-stack \.skin-opt input\{order:2\}/); assert.match(M, /\.m-form\.skin-pick\.is-stack \.skin-mini\{display:none\}/)
+  assert.doesNotMatch(M, /(^|[ }])\.m-form \.skin-opt:last-child/, '只動手機外觀頁，不碰別處共用規則')
+})
+
+test('灰鈕有說明：非本機「要在這位夥伴所在的電腦上才能重新計算」、計算中「計算中…」（電腦黑底提示框、手機就地提示）', async () => {
+  const remote = mountComponent(UsageBar, { view: STATES.非本機 }), run = mountComponent(UsageBar, { view: STATES.計算中 }), ph = mountComponent(UsageBar, { view: STATES.非本機, phone: true })
+  try {
+    assert.equal(remote.find('.usage-recalc .usage-hover').textContent, '要在這位夥伴所在的電腦上才能重新計算'); assert.equal(run.find('.usage-recalc .usage-hover').textContent, '計算中…')
+    await ph.trigger(ph.find('.usage-recalc'), 'click'); assert.equal(ph.find('.usage-bubble').textContent, '要在這位夥伴所在的電腦上才能重新計算', '手機按一下就地說明')
+  } finally { remote.unmount(); run.unmount(); ph.unmount() }
+})
+
+test('無用量資料的夥伴（Codex、Gemini）的帳號：用同一份名冊同一規則——該台該廠商使用中帳號恰好一個才給信箱，否則帳號不明（不看自訂資料夾旗標）', async () => {
+  const { usageAccountOf } = await import('../../ui/lib/usage/usage-account.mjs')
+  const acc = (vendor, account, nodes) => ({ vendor, account, plan: '', windows: [], nodes })
+  const roster = { accounts: [acc('codex', 'x@example.test', [{ node: 'M1', current: true }]), acc('codex', 'a@example.test', [{ node: 'M2', current: true }]), acc('codex', 'b@example.test', [{ node: 'M2', current: true }]), acc('gemini', 'g@example.test', [])] }
+  assert.deepEqual(usageAccountOf({ node: 'M1', engine: 'codex' }, roster), { vendor: 'codex', email: 'x@example.test' })
+  assert.deepEqual(usageAccountOf({ node: 'M2', engine: 'codex' }, roster), { vendor: 'codex', email: '', unknown: true }, '同一台兩個使用中＝不猜')
+  assert.deepEqual(usageAccountOf({ node: 'M1', engine: 'gemini' }, roster), { vendor: 'gemini', email: '', unknown: true }, 'Gemini 名冊沒有使用中資訊')
+  assert.deepEqual(usageAccountOf({ node: 'M1', engine: 'codex', usage: { customConfig: true } }, roster), { vendor: 'codex', email: 'x@example.test' }, '自訂資料夾旗標只對 Claude')
+  const v = usageView(F({ engine: 'codex' }), { account: usageAccountOf({ node: 'M1', engine: 'codex' }, roster) })
+  assert.equal(v.mode, 'none'); assert.equal(v.account.email, 'x@example.test')
+  const m = mountComponent(UsageBar, { view: v }); try { assert.ok(m.find('.usage-acct .usage-ic-vendor')); assert.equal(m.find('.usage-mail').textContent, 'x@example.test') } finally { m.unmount() }
+})
+
+test('預覽標記（「【本機視窗…】」「旗標 false」）只在預覽頁，不在正式畫面程式裡', () => {
+  for (const f of ['ui/lib/usage/usage-bar.mjs', 'ui/lib/usage/usage-model.mjs', 'ui/lib/usage/usage-account.mjs', 'ui/lib/chat/chatpane/pane-usage.mjs', 'ui/pages/m/m.html'])
+    assert.doesNotMatch(read(f), /【本機視窗|【遠端視窗|【自訂設定資料夾/, f)
 })

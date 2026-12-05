@@ -60,9 +60,8 @@ export const UsageBar = {
         <span class="usage-ph" v-else>—</span>
         <span class="usage-pop" v-if="!phone && view.tokens" role="tooltip">
           <span class="usage-pop-h"><usage-icon name="coin"></usage-icon>{{ USAGE_TEXT.tokenTitle }}</span>
-          <span class="usage-row" v-for="r in view.tokens.rows" :key="r.key" :class="{ 'is-sub': r.sub, 'is-incl': r.incl, 'is-total': r.key === 'total' }"><span>{{ r.label }}</span><b>{{ r.value }}</b></span>
+          <span class="usage-row" v-for="r in view.tokens.rows" :key="r.key" :class="{ 'is-sub': r.sub, 'is-total': r.key === 'total' }"><span>{{ r.label }}</span><b>{{ r.value }}</b></span>
           <span class="usage-pop-cache" v-if="view.tokens.cache">{{ view.tokens.cache }}</span>
-          <span class="usage-pop-cache usage-kept-old" v-if="view.tokens.keptOld">{{ view.tokens.keptOld }}</span>
         </span>
       </span>
       <button type="button" class="usage-recalc" :class="{ 'is-stale': view.recalc.stale, 'is-busy': view.recalc.busy, 'is-blocked': view.recalc.blocked }" :aria-disabled="view.recalc.disabled ? 'true' : 'false'" :aria-label="USAGE_TEXT.recalc" :title="phone ? view.recalc.title : null" :aria-describedby="phone ? null : uid + '-recalc'" @click.stop="onRecalc"><usage-icon name="refresh"></usage-icon><i class="usage-dot" v-if="view.recalc.stale" aria-hidden="true"></i><span class="usage-hover is-end" :id="uid + '-recalc'" role="tooltip" v-if="!phone">{{ view.recalc.title }}</span></button>
@@ -89,11 +88,9 @@ export const UsageSheet = {
       <h2 class="usage-sheet-h"><usage-icon name="coin"></usage-icon>{{ USAGE_TEXT.tokenTitle }}</h2>
       <p class="usage-sheet-small" v-if="view.calc === 'running'">{{ USAGE_TEXT.recalcBusy }}</p>
       <template v-if="view.tokens">
-        <div class="usage-row" v-for="r in view.tokens.rows" :key="r.key" :class="{ 'is-sub': r.sub, 'is-incl': r.incl, 'is-total': r.key === 'total' }"><span>{{ r.label }}</span><b>{{ r.value }}</b></div>
+        <div class="usage-row" v-for="r in view.tokens.rows" :key="r.key" :class="{ 'is-sub': r.sub, 'is-total': r.key === 'total' }"><span>{{ r.label }}</span><b>{{ r.value }}</b></div>
         <p class="usage-sheet-small" v-if="view.tokens.cache">{{ view.tokens.cache }}</p>
-        <p class="usage-sheet-small usage-kept-old" v-if="view.tokens.keptOld">{{ view.tokens.keptOld }}</p>
       </template>
-      <p class="usage-sheet-small usage-sheet-hot" v-if="view.compact && view.compact.hot">{{ view.compact.title }}</p>
       <p class="usage-sheet-bad" v-if="view.failText">{{ view.failText }}</p>
       <p class="usage-sheet-small" v-if="view.stale">{{ view.stale.title.replace('，按一下重新計算', '') }}</p>
       <button type="button" class="usage-sheet-recalc" :class="{ 'is-stale': view.recalc.stale, 'is-busy': view.recalc.busy, 'is-blocked': view.recalc.blocked }" :aria-disabled="view.recalc.disabled ? 'true' : 'false'" @click="onRecalc"><usage-icon name="refresh"></usage-icon>{{ USAGE_TEXT.recalc }}</button>

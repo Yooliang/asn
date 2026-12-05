@@ -80,10 +80,10 @@ test('計算中：按鈕轉圈變灰（aria-disabled 並說明）、token 數字
   const m = mountComponent(UsageBar, { view: view(F(), { local: { running: true, error: '' } }) })
   try {
     const b = m.find('.usage-recalc')
-    assert.ok(b.className.includes('is-busy')); assert.equal(b.getAttribute('aria-disabled'), 'true'); assert.match(m.find('.usage-recalc .usage-hover').textContent, /正在重新計算/)
+    assert.ok(b.className.includes('is-busy')); assert.equal(b.getAttribute('aria-disabled'), 'true'); assert.match(m.find('.usage-recalc .usage-hover').textContent, /計算中…/)
     assert.equal(m.find('.usage-tokens b'), null); assert.ok(m.find('.usage-tokens .is-pending'))
     await m.trigger(b, 'click'); assert.equal((m.emitted('recalc') ?? []).length, 0)
-    assert.match(m.find('.usage-bubble').textContent, /正在重新計算/, '按了變灰的鈕，就地說明，不靜默')
+    assert.match(m.find('.usage-bubble').textContent, /計算中…/, '按了變灰的鈕，就地說明，不靜默')
   } finally { m.unmount() }
 })
 
@@ -97,23 +97,23 @@ test('失敗：條上數字照舊、不放紅字（原因走結果提示，抽�
   } finally { m.unmount(); sh.unmount() }
 })
 
-test('非本機夥伴：重新計算鈕變灰，點了就地說明「要到那台電腦重新計算」，不發事件', async () => {
+test('非本機夥伴：重新計算鈕變灰，點了就地說明「要在這位夥伴所在的電腦上才能重新計算」，不發事件', async () => {
   const m = mountComponent(UsageBar, { view: view(F(), { isLocal: false }) })
   try {
     const b = m.find('.usage-recalc'); assert.ok(b.className.includes('is-blocked')); assert.equal(b.getAttribute('aria-disabled'), 'true')
     await m.trigger(b, 'click'); assert.equal((m.emitted('recalc') ?? []).length, 0)
-    assert.match(m.find('.usage-bubble').textContent, /別台電腦，要到那台電腦重新計算/)
+    assert.match(m.find('.usage-bubble').textContent, /要在這位夥伴所在的電腦上才能重新計算/)
   } finally { m.unmount() }
 })
 
-test('電腦：按重新計算發 recalc；停住在累積那格才有明細浮層（含其中子代理）；條上按其他地方什麼都不發', async () => {
+test('電腦：按重新計算發 recalc；停住在累積那格才有明細浮層（沒有子代理那一行）；條上按其他地方什麼都不發', async () => {
   const m = mountComponent(UsageBar, { view: view(), phone: false })
   try {
     await m.trigger(m.find('.usage-recalc'), 'click'); assert.equal(m.emitted('recalc').length, 1)
     await m.trigger(m.find('.usage-ctx'), 'click'); assert.equal((m.emitted('open') ?? []).length, 0, '電腦版按條上沒有抽屜')
     const pop = m.find('.usage-pop'); assert.ok(pop)
-    assert.deepEqual(m.findAll('.usage-pop .usage-row').map(r => r.querySelector('span').textContent), ['這位夥伴合計', '本視窗', '之前的視窗', '含子代理'])
-    assert.ok(m.find('.usage-pop .usage-row.is-incl'), '含子代理縮更深一層')
+    assert.deepEqual(m.findAll('.usage-pop .usage-row').map(r => r.querySelector('span').textContent), ['這位夥伴合計', '本視窗', '之前的視窗'])
+    assert.doesNotMatch(pop.textContent, /子代理/, '設計稿沒有這一行，不畫')
     assert.match(pop.textContent, /不含重複讀取的 3,777 萬/)
   } finally { m.unmount() }
 })
@@ -136,12 +136,12 @@ test('手機抽屜：最上面帳號信箱，接著累積 token 明細，最底�
     const kids = [...m.find('.usage-sheet').children].map(e => e.className.split(' ')[0])
     assert.equal(kids[0], 'usage-sheet-grip', '頂端拖曳把手'); assert.equal(kids[1], 'usage-sheet-acct'); assert.equal(kids[kids.length - 1], 'usage-sheet-recalc')
     assert.ok(m.find('.usage-sheet-acct').textContent.includes(MAIL))
-    assert.deepEqual(m.findAll('.usage-sheet .usage-row b').map(b => b.textContent), ['168 萬', '41 萬', '127 萬', '9 萬'])
+    assert.deepEqual(m.findAll('.usage-sheet .usage-row b').map(b => b.textContent), ['168 萬', '41 萬', '127 萬'])
     assert.match(m.find('.usage-sheet-small').textContent, /不含重複讀取的 3,777 萬/)
     await m.trigger(m.find('.usage-sheet-recalc'), 'click'); assert.equal(m.emitted('recalc').length, 1)
   } finally { m.unmount() }
   const b = mountComponent(UsageSheet, { view: view(F(), { isLocal: false }) })
-  try { await b.trigger(b.find('.usage-sheet-recalc'), 'click'); assert.equal((b.emitted('recalc') ?? []).length, 0); assert.match(b.find('.usage-sheet').textContent, /要到那台電腦重新計算/) } finally { b.unmount() }
+  try { await b.trigger(b.find('.usage-sheet-recalc'), 'click'); assert.equal((b.emitted('recalc') ?? []).length, 0); assert.match(b.find('.usage-sheet').textContent, /要在這位夥伴所在的電腦上才能重新計算/) } finally { b.unmount() }
 })
 
 test('手機抽屜：沒有用量資料時只有帳號與「無用量資料」，沒有按鈕', () => {
@@ -263,13 +263,12 @@ test('手機失敗狀態：條不變高、只有一列（沒有紅字那一行�
   } finally { m.unmount() }
 })
 
-test('沿用舊數字（kept_old）：電腦浮層與手機抽屜都多一行白話小字；沒標就沒有', () => {
-  const KEPT = '部分舊記錄已不在這台電腦，數字沿用先前結果'
+test('舊記錄已不在這台電腦（kept_old）：資料留著，但浮層與抽屜都不畫那句備註（設計稿沒有）', () => {
   const v = view(F({}, U({ keptOld: true })))
   const d = mountComponent(UsageBar, { view: v }), s = mountComponent(UsageSheet, { view: v }), n = mountComponent(UsageBar, { view: view() })
   try {
-    assert.equal(d.find('.usage-pop .usage-kept-old').textContent, KEPT); assert.equal(s.find('.usage-kept-old').textContent, KEPT)
-    assert.equal(n.find('.usage-kept-old'), null); assert.doesNotMatch(barText(d), /沿用/)
+    for (const m of [d, s, n]) { assert.equal(m.find('.usage-kept-old'), null); assert.doesNotMatch(m.find('.usage-pop, .usage-sheet')?.textContent ?? '', /舊記錄|沿用/) }
+    assert.equal(v.tokens.keptOld, undefined, '備註字從畫面資料拿掉')
   } finally { d.unmount(); s.unmount(); n.unmount() }
 })
 
@@ -289,7 +288,7 @@ test('ChatPane：本機夥伴用 usage_get 的數字蓋過同步來的；重新�
   try {
     await settle(m)
     assert.deepEqual(gets, [f.partnerId]); assert.match(m.find('.usage-tokens b').textContent, /200 萬/, "本機比後台大：用本機的合計")
-    assert.match(m.find('.usage-pop .usage-kept-old').textContent, /數字沿用先前結果/)
+    assert.equal(m.find('.usage-pop .usage-kept-old'), null, '資料有標 kept_old 也不畫備註')
     await m.trigger(m.find('.usage-recalc'), 'click'); await settle(m)
     assert.match(m.find('.usage-tokens b').textContent, /250 萬/); assert.equal(m.find('.usage-kept-old'), null)
   } finally { m.unmount() }
@@ -303,7 +302,7 @@ test('ChatPane：非本機夥伴不讀本機命令、用後台那份；重新計
     await settle(m)
     assert.equal(called, 0); assert.match(m.find('.usage-tokens b').textContent, /168 萬/)
     assert.equal(m.find('.usage-recalc').getAttribute('aria-disabled'), 'true')
-    assert.match(m.find('.usage-recalc .usage-hover').textContent, /這位夥伴在別台電腦，要到那台電腦重新計算/)
+    assert.match(m.find('.usage-recalc .usage-hover').textContent, /要在這位夥伴所在的電腦上才能重新計算/)
     await m.trigger(m.find('.usage-recalc'), 'click'); await settle(m); assert.equal(called, 0)
   } finally { m.unmount() }
 })
@@ -339,7 +338,7 @@ test('帳號信箱：用既有帳號列表查那台電腦使用中的帳號；�
   assert.deepEqual(usageAccountOf({ engine: 'claude' }, roster), UNKNOWN, '舊後台沒有節點資料')
   // 已知用了自訂設定資料夾（本機橋回報 true）：不猜
   assert.deepEqual(usageAccountOf({ node: 'M1', engine: 'claude', customConfig: true }, roster), UNKNOWN)
-  assert.equal(usageAccountOf({ node: 'M1', engine: 'codex' }, roster), null)
+  assert.deepEqual(usageAccountOf({ node: 'M1', engine: 'codex' }, roster), { vendor: 'codex', email: '', unknown: true }, '名冊裡沒有 Codex 的使用中帳號＝帳號不明（不再是 null）')
   const v = usageView(F(), { account: { vendor: 'claude', email: '', unknown: true } })
   assert.equal(v.account.email, '帳號不明'); assert.doesNotMatch(JSON.stringify(v), /example/)
 })

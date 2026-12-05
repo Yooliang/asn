@@ -326,7 +326,7 @@ textarea,input{user-select:text;-webkit-user-select:text}
 .usage-compact{width:calc(var(--usage-ic) + var(--usage-in) + var(--usage-w-compact))}
 .usage-compact b{flex:1 1 auto;box-sizing:border-box;min-width:0;padding:0 8px;border:1px solid transparent;border-radius:999px;line-height:18px;text-align:center}
 .usage-tokens{width:calc(var(--usage-ic) + var(--usage-in) + var(--usage-w-tokens))}
-.usage-tokens>b,.usage-tokens>.usage-ph{flex:1 1 auto;min-width:0;text-align:right}
+.usage-tokens>b,.usage-tokens>.usage-ph{flex:1 1 auto;min-width:0;text-align:left}
 .usage-item b{font-weight:600;color:var(--fg)}
 .usage-item b.usage-ph,.usage-ph{font-weight:400;color:var(--muted)}
 .usage-ic{flex:none;width:var(--usage-ic);height:var(--usage-ic);color:var(--muted)}
@@ -361,7 +361,6 @@ textarea,input{user-select:text;-webkit-user-select:text}
 .usage-row.is-total,.usage-row.is-total b{font-weight:700}
 .usage-row.is-sub{padding-left:var(--sp-3);color:var(--muted)}
 .usage-row.is-sub b{font-weight:400;color:var(--muted)}
-.usage-row.is-incl{padding-left:var(--sp-5);font-size:.92em}
 .usage-pop-cache{margin-top:6px;padding-top:6px;border-top:1px solid var(--line);color:var(--muted);font-size:11.5px;line-height:18px;white-space:normal}
 /* 停住提示（電腦）：黑底圓角、箭頭朝下指著該元件；滑鼠停住或鍵盤聚焦才出現（設計稿的畫法，不用原生 title） */
 .usage-hover{display:none;position:absolute;left:50%;bottom:calc(100% + 8px);transform:translateX(-50%);padding:4px 9px;border-radius:6px;background:var(--usage-hover-bg);color:var(--usage-hover-fg);font-size:11.5px;line-height:18px;font-weight:400;white-space:nowrap;z-index:6;pointer-events:none}
