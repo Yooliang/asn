@@ -33,8 +33,8 @@ export const USAGE_TEXT = Object.freeze({
   tokensTip: '累積 token：新送出的內容加模型回答，不含重複讀取',
   stale: (age, device) => `資料是 ${age}的${device ? `（${device}）` : ''}，按一下重新計算`,
   recalcRemote: '要在這位夥伴所在的電腦上才能重新計算',
-  failNoApi: '目前還不能重新計算',
-  failNoPartner: '這位夥伴還沒有代號，暫時不能重新計算',
+  failNoApi: USAGE_RECALC_TEXT.failNoApi,   // 失敗的白話句統一放在 notice/plain-errors.mjs
+  failNoPartner: USAGE_RECALC_TEXT.failNoPartner,
 })
 
 /** 後台給的百分比：0～100 的有限數字才算，其餘一律當沒有（null） */
@@ -115,7 +115,7 @@ export function usageView(friend, { staleMs = USAGE_STALE_MS, local = null, acco
   const failText = calc === 'failed' ? (local?.error ? local.error : calcFailText(u.calcError)) : ''
   const ageMs = typeof u.ageSec === 'number' && Number.isFinite(u.ageSec) && u.ageSec >= 0 ? u.ageSec * 1000 : null
   const device = nameOf(u.device)
-  const stale = calc === 'idle' && ageMs !== null && ageMs > staleMs ? { age: ageText(ageMs), device, title: USAGE_TEXT.stale(ageText(ageMs), device) } : null
+  const stale = calc !== 'running' && ageMs !== null && ageMs > staleMs ? { age: ageText(ageMs), device, title: USAGE_TEXT.stale(ageText(ageMs), device) } : null
   const tokens = !t || calc === 'running' ? null : {
     text: fmtTokens(t.total), title: USAGE_TEXT.tokensTip,
     rows: [

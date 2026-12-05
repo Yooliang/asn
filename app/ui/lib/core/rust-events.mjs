@@ -40,7 +40,7 @@ export const RUST_EVENTS = Object.freeze({
   'term-view-remote-input-stalled': { scope: 'window', platform: 'both', shape: '{id}', listeners: 0 },
   // 視窗之間的 JS 事件（#2038 PR-7）：由某個視窗的 emit（T.event.emit）廣播給所有視窗（含自己），不是 Rust 送的
   //   origin:'js'＝JS 發的（缺省＝Rust）；from＝送出的視窗；to＝接收的視窗（文件用，執行期不擋）
-  'asn:state': { origin: 'js', scope: 'all', platform: 'desktop', shape: '名單快照 { friends, me, ui, … }', from: 'list', to: 'chat,panel' },
+  'asn:state': { origin: 'js', scope: 'all', platform: 'desktop', shape: '名單快照 { friends, me, ui, usageAccounts, compactLimit, … }', from: 'list', to: 'chat,panel' },
   'asn:log': { origin: 'js', scope: 'all', platform: 'desktop', shape: '{ id, log }', from: 'list', to: 'chat' },
   'asn:room': { origin: 'js', scope: 'all', platform: 'desktop', shape: '{ id, cards, note }', from: 'list', to: 'chat' },
   'asn:avatars': { origin: 'js', scope: 'all', platform: 'desktop', shape: '節點→data URL 的物件', from: 'list', to: 'chat,panel' },

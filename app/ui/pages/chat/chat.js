@@ -59,6 +59,9 @@ const app = createApp({
       if (active) callTimer = setInterval(() => emit('asn:call', { id, active: true }), CALL_BEAT_MS)
     }
     const selfNode = computed(() => snap.value?.selfNode ?? '')
+    // 用量列（#2708）：帳號信箱與自動交接次數上限由名單視窗算好、跟名單快照一起送來（同一份名冊查詢 usageAccountOf），這裡不另讀
+    const usageAccount = fr => snap.value?.usageAccounts?.[fr?.id] ?? null
+    const compactLimit = computed(() => snap.value?.compactLimit ?? null)
     // 往上捲到頂載入更舊的信：請名單視窗的樞紐代跑，等它回報（它補進記錄的更新會先經 asn:log 到這裡）
     // opts.toSeq：群組訊息編號點了、往前補載到那一則（#1530）
     const loadOlder = (fid, opts) => new Promise(resolve => {
@@ -97,7 +100,7 @@ const app = createApp({
       cards,
       groupMenu: op => emit('asn:cmd', { op: 'group-menu', id, what: op }),
       groupDecide: (cardId, approve) => emit('asn:cmd', { op: 'group-decide', id, cardId, approve }),
-      skin, termViewApi, eventHub, callState, f, roster, me, transport, selfNode, loadOlder, log, look, friendAv, meAv, voice, photoApi, shotApi, usageApi, plain, ctl, RESIZE_DIRS, resizeFrom,
+      skin, termViewApi, eventHub, callState, f, roster, me, transport, selfNode, loadOlder, log, look, friendAv, meAv, voice, photoApi, shotApi, usageApi, usageAccount, compactLimit, plain, ctl, RESIZE_DIRS, resizeFrom,
       send: (text, opts) => emit('asn:cmd', { op: 'send', id, text, voice: opts?.voice === true, replySeq: opts?.replySeq }),
       nudge: () => emit('asn:cmd', { op: 'nudge', id }),
       attach,

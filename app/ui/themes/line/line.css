@@ -416,4 +416,4 @@
 
 /* 對話底部用量列（#2708）：LINE 風格——長條用主色綠、重新計算鈕與抽屜按鈕做成圓形 */
 /* 用量列（#2708）line 外觀的色碼與圓角，照設計稿 */
-:root[data-skin="line"]{--usage-rb:999px;--usage-pop-r:10px;--usage-ok:#17803f;--usage-ok-trk:#d4ecdc;--usage-btnw-bg:#fbf0d8;--usage-btnw-bd:#d9a63a;--usage-btnw-fg:#5a3a00;--usage-warn:#d79a1e;--usage-warn-trk:#f4e6c8;--usage-bad:#c4463d;--usage-bad-trk:#f1d6d3;--usage-hot-bg:#f6e9cf;--usage-skel:#dde1e7;--usage-bar-bg:#f4f6f9;--usage-btn-bg:#ffffff;--usage-btn-bd:#c9ced6;--usage-btn-fg:#22252a;--usage-btno-bg:#eef0f3;--usage-btno-bd:#dde1e7;--usage-btno-fg:#767b82}
+:root[data-skin="line"]{--usage-rb:999px;--usage-menu-bg:#9fe3a9;--usage-pop-r:10px;--usage-ok:#17803f;--usage-ok-trk:#d4ecdc;--usage-btnw-bg:#fbf0d8;--usage-btnw-bd:#d9a63a;--usage-btnw-fg:#5a3a00;--usage-warn:#d79a1e;--usage-warn-trk:#f4e6c8;--usage-bad:#c4463d;--usage-bad-trk:#f1d6d3;--usage-hot-bg:#f6e9cf;--usage-skel:#dde1e7;--usage-bar-bg:#f4f6f9;--usage-btn-bg:#ffffff;--usage-btn-bd:#c9ced6;--usage-btn-fg:#22252a;--usage-btno-bg:#eef0f3;--usage-btno-bd:#dde1e7;--usage-btno-fg:#767b82}

@@ -304,7 +304,7 @@ textarea,input{user-select:text;-webkit-user-select:text}
 
 /* 對話底部用量列（#2708）：閒著時佔用最下面那一條（.typing）；電腦與手機共用，手機的加大尺寸在 mobile.css。
    尺寸與色碼照設計稿（G:\Handoff\2026-12-04-asn-statusbar-design，gen_sb.py）；色碼只放在下面三組外觀變數（Aero 在這裡，現代在 modern.css、LINE 在 line.css），規則一律用變數 */
-:root{--usage-claude:#b8532f;--usage-hover-bg:#2b2f36;--usage-hover-fg:#ffffff;--usage-dot:#d98c00;--usage-rb:3px;--usage-pop-r:5px;
+:root{--usage-claude:#b8532f;--usage-menu-bg:#d6e8fb;--usage-hover-bg:#2b2f36;--usage-hover-fg:#ffffff;--usage-dot:#d98c00;--usage-rb:3px;--usage-pop-r:5px;
   --usage-ok:#2f9a1a;--usage-ok-trk:#d3e8cc;--usage-warn:#d98c00;--usage-warn-trk:#f8e2b8;--usage-bad:#c9302b;--usage-bad-trk:#f2cdcb;--usage-hot-bg:#fbe8c6;--usage-hot-fg:#7a4d00;--usage-skel:#cfdbe8;
   --usage-bar-bg:linear-gradient(#f6faff,#e2edf9);
   --usage-btn-bg:linear-gradient(#fdfeff 0 45%,#dfeaf6 50%,#eaf2fb);--usage-btn-bd:#7a9ec4;--usage-btn-fg:#0b2a4a;
@@ -319,12 +319,12 @@ textarea,input{user-select:text;-webkit-user-select:text}
 .usage-acct~.usage-grow{display:none}
 .usage-acct .usage-ic-claude{color:var(--usage-claude)}
 .usage-acct .usage-ic-vendor{color:var(--fg)}
-.usage-mail{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.usage-mail{overflow:hidden;text-overflow:ellipsis;min-width:0;max-width:220px}
 .usage-item{position:relative;display:inline-flex;align-items:center;gap:var(--usage-in);flex:none;box-sizing:border-box}
 .usage-ctx{width:calc(var(--usage-ic) + var(--usage-in) + var(--usage-w-meter) + var(--usage-in) + var(--usage-w-pct))}
 .usage-ctx b{flex:none;width:var(--usage-w-pct);text-align:right}
 .usage-compact{width:calc(var(--usage-ic) + var(--usage-in) + var(--usage-w-compact))}
-.usage-compact b{flex:1 1 auto;box-sizing:border-box;min-width:0;padding:0 8px;border:1px solid transparent;border-radius:999px;line-height:18px;text-align:center}
+.usage-compact b{flex:none;box-sizing:border-box;padding:0 8px;border:1px solid transparent;border-radius:999px;line-height:18px;text-align:center}
 .usage-tokens{width:calc(var(--usage-ic) + var(--usage-in) + var(--usage-w-tokens))}
 .usage-tokens>b,.usage-tokens>.usage-ph{flex:1 1 auto;min-width:0;text-align:left}
 .usage-item b{font-weight:600;color:var(--fg)}

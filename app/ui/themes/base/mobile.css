@@ -484,8 +484,8 @@ html,body.m-body{background:linear-gradient(to bottom,rgba(255,255,255,0) 0,#fff
 .m-form.skin-pick{flex-direction:column}
 .m-form .skin-opt{flex-direction:row;align-items:center;gap:12px;min-height:84px}
 /* 外觀三選一（手機）照設計稿：單一卡片、三列各 48 高、名稱靠左、單選圓鈕靠右、列間分隔線；縮圖不畫。只作用在手機版面（is-stack），電腦版的縮圖版面不動 */
-.m-form.skin-pick.is-stack{gap:0;padding:0;overflow:hidden}
-.m-form.skin-pick.is-stack .skin-opt{justify-content:space-between;gap:12px!important;min-height:48px;padding:0 16px;border:0;border-bottom:1px solid var(--line);border-radius:0;box-shadow:none;font-size:14px}
+.m-form.skin-pick.is-stack{gap:0;padding:0;overflow:hidden;align-items:stretch}
+.m-form.skin-pick.is-stack .skin-opt{width:100%;box-sizing:border-box;justify-content:space-between;gap:12px!important;min-height:48px;padding:0 16px;border:0;border-bottom:1px solid var(--line);border-radius:0;box-shadow:none;font-size:14px}
 .m-form.skin-pick.is-stack .skin-opt:last-child{border-bottom:0}
 .m-form.skin-pick.is-stack .skin-mini{display:none}
 .m-form.skin-pick.is-stack .skin-opt input{order:2}
@@ -526,7 +526,7 @@ html,body.m-body{background:linear-gradient(to bottom,rgba(255,255,255,0) 0,#fff
 
 /* 對話底部用量列（#2708）手機版：單列、長條吃剩餘寬度、觸控目標至少 44；整條可按（升起抽屜），重新計算鈕自己是一個 44 的觸控目標 */
 .m-body .usage-strip{min-height:44px;padding:0 10px}
-.m-body .usage-bar{min-height:44px;gap:12px;cursor:pointer;--usage-w-pct:4ch;--usage-w-compact:34px;--usage-w-tokens:10ch}
+.m-body .usage-bar{min-height:44px;gap:12px;cursor:pointer;font-size:12px;--usage-w-pct:4ch;--usage-w-compact:34px;--usage-w-tokens:10ch}
 .m-body .usage-grow{display:none}
 .m-body .usage-ctx{flex:1 1 0;width:auto;min-width:112px}
 .m-body .usage-ctx .usage-meter{flex:1 1 auto;width:auto;min-width:40px}
@@ -538,7 +538,7 @@ html,body.m-body{background:linear-gradient(to bottom,rgba(255,255,255,0) 0,#fff
 .m-body .usage-recalc[aria-disabled="true"] .usage-ic{background:var(--usage-btno-bg);border-color:var(--usage-btno-bd);color:var(--usage-btno-fg)}
 .m-body .usage-dot{top:7px;right:7px}
 .m-body .usage-bubble{bottom:calc(100% + 2px)}
-.usage-menu-item{min-height:44px}
+.usage-menu-item{min-height:44px;background:var(--usage-menu-bg);font-weight:700}
 .asn-look-usage-row{display:flex;align-items:center;gap:var(--sp-3);min-height:60px}
 .asn-look-usage-ic{display:flex;align-items:center;justify-content:center;width:30px;height:30px;flex:none;border-radius:50%;background:var(--panel-soft);color:var(--title-fg)}
 .asn-look-usage-txt{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px}

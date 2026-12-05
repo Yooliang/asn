@@ -122,7 +122,7 @@ test('燒橘 Claude 圖示、抽屜頂端把手、抽屜字級列高照設計稿
     const M = MOBILE.replace(/\s+/g, ' ')
     assert.match(M, /\.usage-sheet-grip\{[^}]*width:36px;height:4px/); assert.match(M, /\.usage-sheet-acct \.usage-ic-claude\{color:var\(--usage-claude\)\}/)
     assert.match(M, /\.usage-sheet-recalc\{[^}]*background:var\(--usage-btn-bg\)/)
-    assert.match(M, /\.usage-menu-item\{min-height:44px\}/)
+    assert.match(M, /\.usage-menu-item\{min-height:44px;/)
     assert.match(M, /\.usage-sheet \.usage-row\{[^}]*min-height:24px[^}]*font-size:12\.5px/); assert.match(M, /\.usage-sheet-recalc\{[^}]*min-height:44px[^}]*font-size:13\.5px/, '只有重新計算鈕保留 44 觸控目標')
   } finally { s.unmount(); plain.unmount() }
 })
@@ -142,7 +142,7 @@ test('手機頁：「⋯」選單的「用量」排第一項、用錢幣圖示�
 test('累積 token 數字貼著圖示（靠左），欄寬固定不變；手機設定外觀三選一：單一卡片、三列各 48、名稱靠左、圓鈕靠右、分隔線', () => {
   const b = styleCss().replace(/\s+/g, ' '), M = MOBILE.replace(/\s+/g, ' ')
   assert.match(b, /\.usage-tokens>b,\.usage-tokens>\.usage-ph\{[^}]*text-align:left\}/); assert.match(b, /\.usage-tokens\{width:calc\(/)
-  assert.match(M, /\.m-form\.skin-pick\.is-stack\{gap:0;padding:0;overflow:hidden\}/)
+  assert.match(M, /\.m-form\.skin-pick\.is-stack\{gap:0;padding:0;overflow:hidden;align-items:stretch\}/)
   assert.match(M, /\.m-form\.skin-pick\.is-stack \.skin-opt\{[^}]*justify-content:space-between[^}]*min-height:48px[^}]*border-bottom:1px solid var\(--line\)/)
   assert.match(M, /\.m-form\.skin-pick\.is-stack \.skin-opt input\{order:2\}/); assert.match(M, /\.m-form\.skin-pick\.is-stack \.skin-mini\{display:none\}/)
   assert.doesNotMatch(M, /(^|[ }])\.m-form \.skin-opt:last-child/, '只動手機外觀頁，不碰別處共用規則')
@@ -172,4 +172,46 @@ test('無用量資料的夥伴（Codex、Gemini）的帳號：用同一份名冊
 test('預覽標記（「【本機視窗…】」「旗標 false」）只在預覽頁，不在正式畫面程式裡', () => {
   for (const f of ['ui/lib/usage/usage-bar.mjs', 'ui/lib/usage/usage-model.mjs', 'ui/lib/usage/usage-account.mjs', 'ui/lib/chat/chatpane/pane-usage.mjs', 'ui/pages/m/m.html'])
     assert.doesNotMatch(read(f), /【本機視窗|【遠端視窗|【自訂設定資料夾/, f)
+})
+
+test('名冊鑑別力：使用中（current）才算——同一台有只被讀過、不是使用中的帳號不能被選上；舊後台 nodes 空＋seen_node 讀過的不猜', async () => {
+  const { usageAccountOf } = await import('../../ui/lib/usage/usage-account.mjs')
+  const e = (account, nodes, extra = {}) => ({ vendor: 'claude', account, plan: 'max', nodes, windows: [], ...extra })
+  const UNKNOWN = { vendor: 'claude', email: '', unknown: true }
+  // 舊後台（nodes 是空的）的帳號只靠 seen_node 認「這台讀過」，current 一律 false：不能因為它被讀過就當成使用中
+  const mixed = { accounts: [e('x@example.test', [{ node: 'M1', current: true }]), e('old@example.test', [], { seen_node: 'M1' })] }
+  assert.deepEqual(usageAccountOf({ node: 'M1', engine: 'claude' }, mixed), { vendor: 'claude', email: 'x@example.test' }, '只有使用中的 x 算，讀過的 old 不算（拿掉 current 篩選就會變成兩個＝帳號不明）')
+  const onlyOld = { accounts: [e('old@example.test', [], { seen_node: 'M1' })] }
+  assert.deepEqual(usageAccountOf({ node: 'M1', engine: 'claude' }, onlyOld), UNKNOWN, '舊後台 nodes 空：只讀過、不知道是不是使用中＝帳號不明，不猜')
+  const notCur = { accounts: [e('x@example.test', [{ node: 'M1', current: false }, { node: 'M2', current: true }])] }
+  assert.deepEqual(usageAccountOf({ node: 'M1', engine: 'claude' }, notCur), UNKNOWN, 'current:false 不能被選上')
+})
+
+test('失敗後資料太舊的黃點與停住提示照舊保留（只有計算中才排除）', () => {
+  const failed = usageView(F({}, U({ ageSec: 3 * 3600, calc: 'failed', calcError: 'x' })), { account: { vendor: 'claude', email: MAIL } })
+  assert.ok(failed.stale && failed.recalc.stale, '失敗不能讓資料看起來像新的'); assert.match(failed.recalc.title, /資料是 3 小時前的/)
+  const m = mountComponent(UsageBar, { view: failed })
+  try { assert.ok(m.find('.usage-recalc.is-stale .usage-dot')); assert.match(m.find('.usage-recalc .usage-hover').textContent, /資料是 3 小時前的/) } finally { m.unmount() }
+  const run = usageView(F({}, U({ ageSec: 3 * 3600 })), { local: { running: true, error: '' } })
+  assert.equal(run.stale, null, '計算中不顯示黃點')
+})
+
+test('獨立對話視窗接線：chat.html 也傳帳號查詢與交接次數上限，名單視窗把它們放進名單快照', () => {
+  assert.match(read('ui/pages/chat/chat.html'), /:usage-api="usageApi" :usage-account="usageAccount" :compact-limit="compactLimit"/)
+  assert.match(read('ui/pages/chat/chat.js'), /snap\.value\?\.usageAccounts\?\.\[/); assert.match(read('ui/pages/chat/chat.js'), /snap\.value\?\.compactLimit/)
+  assert.match(read('ui/pages/list/core-roster.mjs'), /usageAccounts: usageShare\.value\.accounts, compactLimit: usageShare\.value\.compactLimit/)
+  assert.match(read('ui/pages/list/list.js'), /usageShare\.value = \{ accounts: Object\.fromEntries\(friends\.value\.map\(f => \[f\.id, usageAccountOf\(f, accounts\.state\.roster\)\]\)/)
+})
+
+test('小項：壓縮膠囊貼著數字、帳號格上限 220、百分比與壓縮欄鍵盤可聚焦才看得到提示框、「用量」選單項有底色加粗、手機條字級照設計稿', () => {
+  const b = styleCss().replace(/\s+/g, ' '), M = MOBILE.replace(/\s+/g, ' ')
+  assert.match(b, /\.usage-compact b\{flex:none;/); assert.match(b, /\.usage-mail\{[^}]*max-width:220px/)
+  assert.match(M, /\.usage-menu-item\{[^}]*background:var\(--usage-menu-bg\);font-weight:700/); assert.match(b, /--usage-menu-bg:#d6e8fb/)
+  assert.match(M, /\.m-body \.usage-bar\{[^}]*font-size:12px/)
+  const d = mountComponent(UsageBar, { view: view() }), p = mountComponent(UsageBar, { view: view(), phone: true })
+  try {
+    for (const sel of ['.usage-ctx', '.usage-compact', '.usage-tokens', '.usage-recalc']) assert.ok(d.find(sel).getAttribute('tabindex') !== null || sel === '.usage-recalc', sel)
+    assert.equal(p.find('.usage-ctx').getAttribute('tabindex'), null)
+    assert.doesNotMatch(read('ui/lib/usage/usage-bar.mjs'), /'is-none' : '',/)
+  } finally { d.unmount(); p.unmount() }
 })

@@ -40,6 +40,8 @@ export const USAGE_RECALC_TEXT = Object.freeze({
   failMissing: '找不到這位夥伴的對話記錄',
   failTimeout: '算太久了，請稍後再試',
   failOffline: '夥伴所在的電腦現在連不上',
+  failNoApi: '目前還不能重新計算',
+  failNoPartner: '這位夥伴還沒登記好，暫時不能重新計算；稍後再試',   // 沿用封存那邊的說法（archive 的「還沒登記好」）
 })
 export function usageRecalcErrorText(raw) {
   const s = String(typeof raw === 'string' ? raw : raw?.message ?? raw ?? '')

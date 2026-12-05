@@ -280,9 +280,9 @@ test('自動交接次數：後台不帶就用本機設定值補；本機也沒�
   assert.equal(usageView(F({}, U({ compact: 3, compactLimit: 4 })), { compactLimit: 2 }).compact.hot, false, '後台有帶的以後台為準')
 })
 
-test('ChatPane：本機夥伴用 usage_get 的數字蓋過同步來的；重新計算回的新數字立刻換上；沿用舊數字多一行小字', async () => {
+test('ChatPane：本機夥伴用 usage_get 的數字蓋過同步來的；重新計算回的新數字立刻換上；資料有標 kept_old 也不畫備註', async () => {
   const gets = []
-  const api = { usageGet: async id => { gets.push(id); return { total: 2_000_000, here: 700_000, before: 1_300_000, sub: 0, cache_read: 0, age_s: 5, kept_old: true } }, usageRecalc: async () => ({ total: 2_500_000, here: 900_000, before: 1_600_000, sub: 0, cache_read: 0, age_s: 0, kept_old: false }) }
+  const api = { usageGet: async id => { gets.push(id); return { total: 2_000_000, here: 700_000, before: 1_300_000, sub: 0, cache_read: 0, age_s: 5, kept_old: false } }, usageRecalc: async () => ({ total: 2_500_000, here: 900_000, before: 1_600_000, sub: 0, cache_read: 0, age_s: 0, kept_old: false }) }
   const f = F({ node: 'M1' })
   const m = await mountPane(V => V.reactive({ friend: f, log: [], noBar: true, selfNode: 'M1', usageApi: api }))
   try {

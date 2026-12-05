@@ -102,7 +102,7 @@ import {
   friends, goLogin, hub, keyless, loadOlder, logs, lookNow, meAv, mineViewApi, nodeNames, openedRooms,
   partnerSync, pollOpenWindows, pushLog, refreshRooms, reloginBar, remoteBtn, removeKeyless,
   requestRemoteUpdate, retryPartnerSync, retryRoster, retrySysAlert, roomFriends, roomRows, roomsNote,
-  rosterFail, sess, setOnSignedIn, sizes, sync, sysAlert, ui
+  rosterFail, sess, setOnSignedIn, sizes, sync, sysAlert, ui, usageShare
 } from './core-roster.mjs'
 import {
   addLaunchCwd, addSuggestedCwd, beingViewed, cliStatus, cliStatusBusy, cliTools, closeLaunchNotice,
@@ -188,6 +188,11 @@ const app = createApp({
     void accounts.refreshRoster()
     const usageAccount = f => usageAccountOf(f, accounts.state.roster)
     const compactLimit = computed(() => (bridge.shown && bridge.compactHandoff ? bridge.compactN : null))
+    // 獨立對話視窗沒有名冊：名冊或名單或交接次數一變，就把每位夥伴的帳號與次數上限放進名單快照送過去
+    watch([friends, () => accounts.state.roster, compactLimit], () => {
+      usageShare.value = { accounts: Object.fromEntries(friends.value.map(f => [f.id, usageAccountOf(f, accounts.state.roster)]).filter(([, a]) => a)), compactLimit: compactLimit.value }
+      sync()
+    })
     const quotaReaders = createQuotaReaders({ invoke, onShareChanged: () => { void accounts.refreshRoster() }, reactive })
     void quotaReaders.load()
     // 帳號卡設備列的「切換」：不跳框，結果在那一列下方原位顯示；成功後重讀列表，卡片頂端與設備列一起變（#2111 ③）
