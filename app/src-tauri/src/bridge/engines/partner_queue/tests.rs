@@ -356,7 +356,7 @@ fn 名冊改名_只換名字_模型資料夾建立時間原樣_其他筆不動_�
     assert_eq!(read_partners(&f), vec![row("小新", "grok", "C:/x", "k1"), row("小雙", "gemini", "C:/y", "k2")]);
     let at2 = read_at_map(&f);
     assert_eq!((at2["小新"], at2["小雙"]), (at["小格"], at["小雙"]), "建立時間保留");
-    assert_eq!(rename(&f, &key("k9"), "別的").unwrap_err(), "名冊裡沒有這一筆");
+    assert_eq!(rename(&f, &key("k9"), "別的").unwrap_err(), "夥伴記錄裡沒有這一筆");
     rename(&f, &key("k1"), "Big").unwrap();
     rename(&f, &key("k1"), "小格").unwrap();
     assert_eq!(read_partners(&f)[0].0, "小格", "照固定編號鍵找，現在叫什麼不影響");
@@ -1400,7 +1400,7 @@ async fn _2479_c2_名冊讀不懂時不覆寫_工作者照跑_原因講出來() 
     assert_eq!(eng.list().await.unwrap().len(), 1);
     let out = find_outcome(work.path(), "小格", 0);
     assert!(matches!(&out, Some(Err(e)) if e.contains("沒能記住它") && e.contains("不會回來")), "{out:?}");
-    assert_eq!(logs.lock().unwrap().iter().filter(|l| l.contains("partner roster not saved") && l.contains("名冊讀不懂")).count(), 1);
+    assert_eq!(logs.lock().unwrap().iter().filter(|l| l.contains("partner roster not saved") && l.contains("記錄讀不懂")).count(), 1);
     eng.stop();
 }
 
@@ -1500,7 +1500,7 @@ async fn _2479_c2_整批移除舊筆_手寫設定檔與模型紀錄原樣_舊筆
     assert!(!admin.has_worker("開的舊") && admin.info("開的舊").is_none());
     assert_eq!(admin.remove("開的舊").unwrap_err(), "找不到這個工作者");
     // 只寫在手寫設定檔的舊筆不算撞名：走到名冊檢查（手寫新不在名冊裡）
-    assert_eq!(admin.rename("手寫新", "手寫舊").unwrap_err(), "設定檔裡的名字，請改設定檔");
+    assert_eq!(admin.rename("手寫新", "手寫舊").unwrap_err(), "這位是另外設定的，請告訴管理者改名");
     eng.remove_keyless().unwrap();
     assert_eq!(eng.keyless(), KeylessList { removable: vec![], config: vec!["手寫舊".to_string()] });
     assert!(read_partners(&work.path().join(PARTNERS_FILE)).is_empty());

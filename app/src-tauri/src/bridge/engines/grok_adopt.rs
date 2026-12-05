@@ -76,7 +76,7 @@ pub fn resolve(active_json: &str, pid: u32, session_exists: &dyn Fn(&str) -> boo
     }
     let (sid, cwd, opened) = ids[0];
     if !valid_session_id(sid) {
-        return Err("grok 登記的對話編號格式不對，所以不接手".into());
+        return Err("grok 登記的對話識別碼格式不對，所以不接手".into());
     }
     if cwd.trim().is_empty() {
         return Err("grok 沒有登記這段對話的工作資料夾，所以不接手".into());

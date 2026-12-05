@@ -4,8 +4,8 @@
 //! 其餘位元組逐字不動（含 BOM、CRLF）。改完讀回驗證，不對就用「改前讀進記憶體的原始位元組」還原（備份檔只是給人手動救的後路）。
 //! 已知限制：原子寫入是「寫暫存檔再改名」，改名會丟掉原檔的權限與 Windows 自訂的存取權限（ACL）；備份與重寫後的主檔一律走 `SECRET_SETTINGS`（Unix 0600）。
 //! 0600 的後果：Unix 上主檔補完後由原本的 0644 變成 0600，別的帳號或容器裡不同 uid 的程序會讀不到這份設定（Windows 不受影響）。
-//! 殘窗：「寫入前再讀比對」到「改名完成」之間、或寫入後到讀回驗證之間，使用者若剛好另外存檔，讀回不符時還原會蓋掉對方；
-//! 這是單次由人按的操作，窗口很小，不再多做防護。
+//! 殘窗有兩個：①「再讀比對」到「改名完成」之間使用者存檔，是改名直接蓋掉對方（讀回仍符合預期，不還原）；
+//! ②讀回不符時，還原才會蓋掉對方。這是單次由人按的操作，窗口很小，不再多做防護。
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 
@@ -18,9 +18,9 @@ const FILL_FAILED: &str = "沒有補成功，原本的設定沒有被改動，�
 /// 補編號寫進去了但驗證不過、已還原
 const FILL_RESTORED: &str = "補設定時出了問題，已恢復成原本的樣子，請稍後再試。";
 /// 補編號後驗證不過又沒能還原
-const FILL_HALF: &str = "補設定做到一半出了問題，而且沒能完全恢復。請先關閉再重新開啟 ASN；還是不對的話請回報給管理者。";
+const FILL_HALF: &str = "補設定做到一半出了問題，而且沒能完全恢復。請先關閉再重新開啟 ASN；還是不對的話請告訴管理者。";
 /// 設定本身壞了（不是 JSON、不是 UTF-8、含註解或尾逗號、缺少 workers 陣列）：重試不會好，要講使用者能做的事（不出現檔名與「設定檔」）
-const FILL_BAD_FORMAT: &str = "ASN 的設定有格式問題，ASN 不會去動它，請交給管理者處理。";
+const FILL_BAD_FORMAT: &str = "ASN 的設定有格式問題，ASN 不會去動它，請告訴管理者處理。";
 /// 備份之後、寫入之前，設定被別人改過：放棄這次，不蓋掉對方的修改（再按一次會好）
 const FILL_CHANGED: &str = "ASN 的設定剛剛被改動過，這次沒有寫入，請再按一次。";
 /// 備份檔名前綴後面接的時間戳位數（`{ms:016}`）；只有「前綴＋這麼多位數字」才算 ASN 自己的備份
@@ -268,8 +268,11 @@ fn fill_with(agents_file: &Path, work_dir: &Path, log: &dyn Fn(String), write: W
         Err(e) => (Some(format!("備份之後、寫入之前讀不到設定檔（沒有寫檔）：{e}")), FILL_FAILED),
     };
     if let Some(why) = why {
-        if let Err(e) = std::fs::remove_file(&bak) {
-            log(format!("acp: 放棄補編號後刪不掉剛留的備份（{}）：{e}", bak.display()));
+        // 原檔不見了（NotFound）時，剛留的備份就是唯一一份原文，留著給人救；其他情形才拿掉
+        if !matches!(std::fs::metadata(agents_file), Err(e) if e.kind() == std::io::ErrorKind::NotFound) {
+            if let Err(e) = std::fs::remove_file(&bak) {
+                log(format!("acp: 放棄補編號後刪不掉剛留的備份（{}）：{e}", bak.display()));
+            }
         }
         return fail(why, screen);
     }

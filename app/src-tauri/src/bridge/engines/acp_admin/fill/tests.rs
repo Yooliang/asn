@@ -349,19 +349,41 @@ fn _2702_備份後寫入前讀不到原檔_不說被改動過() {
     let e = fill_with(&f, d.path(), &|m| logs.lock().unwrap().push(m), &real_write, &bk).unwrap_err();
     assert_eq!(e, FILL_FAILED);
     assert!(logs.lock().unwrap()[0].contains("讀不到"), "{:?}", logs.lock().unwrap());
-    assert!(bak_files(d.path()).is_empty());
+    assert!(!f.exists(), "前提：原檔真的不見了");
+    // 原檔不見時，剛留的備份是唯一一份原文，不能刪
+    let baks = bak_files(d.path());
+    assert_eq!(baks.len(), 1, "{baks:?}");
+    assert_eq!(std::fs::read_to_string(&baks[0]).unwrap(), agents_text("\n"));
 }
 
-// 還原驗證：把 is_own_backup_name 的「全數字」檢查拿掉，16 個英文字母的名字會被算進份數而被刪，這支會紅
+// 還原驗證：把「原檔不見就留備份」的判斷拿掉（一律刪備份），唯一那份原文被刪而紅
+#[test]
+fn _2702_原檔讀不到但還在_放棄時才拿掉備份() {
+    let d = tempfile::tempdir().unwrap();
+    let f = d.path().join("agents.json");
+    std::fs::write(&f, agents_text("\n")).unwrap();
+    let bk = |p: &Path, t: &str| {
+        let r = backup_agents(p, t);
+        std::fs::write(p, "被改過").unwrap();
+        r
+    };
+    let e = fill_with(&f, d.path(), &|_| {}, &real_write, &bk).unwrap_err();
+    assert_eq!(e, FILL_CHANGED);
+    assert!(bak_files(d.path()).is_empty(), "原檔還在、只是被改過：備份才拿掉");
+}
+
+// 還原驗證：把 is_own_backup_name 的「全數字」檢查拿掉，這個 16 字元的名字（15 個 0 加 `!`，ASCII 的 `!` 小於 `0`，排在所有數字備份之前）
+// 會被算進份數、排最前而第一個被刪，odd.exists() 就紅
 #[test]
 fn _2702_十六個非數字字元的備份名不算份數也不刪() {
     let d = tempfile::tempdir().unwrap();
-    let odd = d.path().join(format!("{FILL_BACKUP_PREFIX}abcdefghijklmnop"));
+    let odd_name = format!("{FILL_BACKUP_PREFIX}!{}", "0".repeat(15));
+    let odd = d.path().join(&odd_name);
     std::fs::write(&odd, "別人的").unwrap();
     for i in 1..=4u32 {
         std::fs::write(d.path().join(format!("{FILL_BACKUP_PREFIX}{i:016}")), "舊").unwrap();
     }
-    assert!(!is_own_backup_name(&format!("{FILL_BACKUP_PREFIX}abcdefghijklmnop")));
+    assert!(!is_own_backup_name(&odd_name));
     prune_old_backups(d.path(), &quiet());
     assert!(odd.exists(), "不是全數字的不碰");
     let mine = bak_files(d.path()).iter().filter(|p| is_own_backup_name(&p.file_name().unwrap().to_string_lossy())).count();
@@ -379,7 +401,9 @@ fn _2702_補完後主檔與備份都是_0600() {
     std::fs::set_permissions(&f, std::fs::Permissions::from_mode(0o644)).unwrap();
     fill_keyless_config(&f, d.path(), &quiet()).unwrap();
     assert_eq!(std::fs::metadata(&f).unwrap().permissions().mode() & 0o777, 0o600);
-    for b in bak_files(d.path()) {
+    let baks = bak_files(d.path());
+    assert!(!baks.is_empty(), "前提：有留備份，下面的迴圈才不會空跑");
+    for b in baks {
         assert_eq!(std::fs::metadata(&b).unwrap().permissions().mode() & 0o777, 0o600);
     }
 }
@@ -391,5 +415,5 @@ fn _2702_補設定做到一半的畫面句子_是使用者做得了的事() {
     for bad in ["記錄", "檔", "設定檔", "agents.json", "備份", "log"] {
         assert!(!FILL_HALF.contains(bad), "{bad}：{FILL_HALF}");
     }
-    assert!(FILL_HALF.contains("重新開啟 ASN") && FILL_HALF.contains("回報給管理者"), "{FILL_HALF}");
+    assert!(FILL_HALF.contains("重新開啟 ASN") && FILL_HALF.contains("告訴管理者") && FILL_BAD_FORMAT.contains("告訴管理者"), "{FILL_HALF}");
 }

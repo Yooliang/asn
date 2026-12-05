@@ -85,7 +85,7 @@ pub fn keyed<'a>(ws: &'a [Slot], key: &WorkerKey) -> Option<&'a Slot> {
 
 /// 找不到這個工作者
 pub const NOT_FOUND: &str = "找不到這個工作者";
-/// 清單裡有兩位以上用了同一個固定編號鍵（多半是手抄設定）：不猜是哪一位，請本人處理
+/// 清單裡有兩位以上用了同一個固定編號鍵（多半是手抄設定）：不猜是哪一位，請告訴管理者處理
 pub const KEY_SHARED: &str = "有兩位工作者的設定重複了，ASN 分不清是哪一位，請告訴管理者處理";
 /// 夥伴記錄暫時讀不到（被占用、權限）：這次什麼都沒動（細節記 log）
 pub const ROSTER_UNREADABLE: &str = "這台電腦暫時讀不到夥伴的記錄，什麼都沒動，請稍後再試";
@@ -124,7 +124,7 @@ pub struct AdoptEnv {
 /// 接手名冊（重啟後把專屬工作者建回來）：[(name, session_id, cwd, worker_id)]。舊的那一筆沒有 worker_id 就是空字串，不補。
 /// 沒有檔案＝空名冊；檔在但讀不到（被占用、權限）或讀不懂回錯，讓呼叫端記 log、不把「讀不到」當成「沒有人」
 pub fn try_read_adopted(file: &Path) -> Result<Vec<(String, String, String, String)>, String> {
-    super::partner_queue::try_read_roster(file, "接手名冊", "adopted", "session_id")
+    super::partner_queue::try_read_roster(file, "接手夥伴記錄", "adopted", "session_id")
 }
 
 /// 同 [`try_read_adopted`]，讀不到就當空。只給沒有地方記 log 的呼叫端（每輪重算的提示清單、測試）用
@@ -136,19 +136,19 @@ pub fn read_adopted(file: &Path) -> Vec<(String, String, String, String)> {
 /// 沒有檔案＝空名冊；檔在但讀不到或讀不懂時不寫，免得把舊內容整份洗掉
 fn edit_adopted(file: &Path, edit: impl FnOnce(&mut Vec<Value>) -> Result<(), String>) -> Result<(), String> {
     let mut v = match std::fs::read_to_string(file) {
-        Ok(t) => serde_json::from_str::<Value>(&t).map_err(|e| format!("接手名冊讀不懂：{e}"))?,
+        Ok(t) => serde_json::from_str::<Value>(&t).map_err(|e| format!("接手夥伴記錄讀不懂：{e}"))?,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => json!({ "version": 1, "adopted": [] }),
-        Err(e) => return Err(format!("接手名冊讀不到：{e}")),
+        Err(e) => return Err(format!("接手夥伴記錄讀不到：{e}")),
     };
-    let arr = v.get_mut("adopted").and_then(Value::as_array_mut).ok_or("接手名冊格式不對")?;
+    let arr = v.get_mut("adopted").and_then(Value::as_array_mut).ok_or("接手夥伴記錄格式不對")?;
     edit(arr)?;
-    crate::settings::atomic::write(file, v.to_string().as_bytes(), crate::settings::atomic::SETTINGS).map_err(|e| format!("接手名冊寫不進去：{e}"))
+    crate::settings::atomic::write(file, v.to_string().as_bytes(), crate::settings::atomic::SETTINGS).map_err(|e| format!("接手夥伴記錄寫不進去：{e}"))
 }
 
 /// 接手名冊裡 `key` 那一位改名（對話編號、資料夾、固定編號鍵不變）
 fn rename_adopted(file: &Path, key: &WorkerKey, to: &str) -> Result<(), String> {
     edit_adopted(file, |arr| {
-        let e = arr.iter_mut().find(|e| key.is_row(e)).ok_or("接手名冊裡沒有這一筆")?;
+        let e = arr.iter_mut().find(|e| key.is_row(e)).ok_or("接手夥伴記錄裡沒有這一筆")?;
         e["name"] = json!(to);
         Ok(())
     })
@@ -186,7 +186,7 @@ pub fn keyless_list(agents_file: &Path, partners_file: &Path, adopted_file: &Pat
 /// 把兩份名冊裡缺固定編號鍵的舊筆整批移除（#2479）。只刪欄位齊、缺 `worker_id` 的筆（讀得出來、列在提示裡的那些）；
 /// 手寫設定檔與記下的模型都不動。兩份各做各的：一份讀不懂或寫不進去就回錯、那一份原樣，另一份照做
 pub fn remove_keyless(partners_file: &Path, adopted_file: &Path) -> Result<(), String> {
-    let partners = super::partner_queue::forget_keyless(partners_file).map_err(|e| format!("「開新夥伴」名冊沒清掉（{e}）"));
+    let partners = super::partner_queue::forget_keyless(partners_file).map_err(|e| format!("「開新夥伴」記錄沒清掉（{e}）"));
     let adopted = if adopted_file.exists() {
         edit_adopted(adopted_file, |arr| {
             arr.retain(|e| {
@@ -289,7 +289,7 @@ impl AcpAdminImpl {
         } else if adopted.iter().any(|(_, _, _, id)| key.is(id)) {
             Roster::Adopted
         } else {
-            return Err("設定檔裡的名字，請改設定檔".into());
+            return Err("這位是另外設定的，請告訴管理者改名".into());
         };
         let w = &ws[i].handle;
         if w.admin_stopped() {
@@ -395,7 +395,7 @@ impl AcpAdmin for AcpAdminImpl {
         // 名冊讀不到要和「不在名冊裡」分開講：讀不到時什麼都還沒動
         let (in_partners, in_adopted) = self.memberships(key, "移除")?;
         if !in_partners && !in_adopted {
-            return Err("這位寫在這台電腦的 agents.json，不能從這裡移除；請在電腦上改設定檔".into());
+            return Err("這位是另外設定的，不能從這裡移除，請告訴管理者處理".into());
         }
         // 1. 結束程序（正在處理信件就整個不做）
         let pid = w.admin_remove()?;
@@ -403,16 +403,16 @@ impl AcpAdmin for AcpAdminImpl {
         let _ = self.events.send(EngineEvent::RosterChanged);
         // 2. 刪名冊；3. 刪記下的模型。哪一步失敗就照實說做到哪裡
         if in_partners {
-            super::partner_queue::forget(&self.partners_file, key).map_err(|e| format!("已結束程序，但「開新夥伴」名冊刪不掉（{e}），重啟 ASN 後它會回來"))?;
+            super::partner_queue::forget(&self.partners_file, key).map_err(|e| format!("已結束程序，但「開新夥伴」記錄刪不掉（{e}），重啟 ASN 後它會回來"))?;
         }
         if in_adopted {
             edit_adopted(&self.adopted_file, |arr| {
                 drop_rows(arr, key);
                 Ok(())
             })
-            .map_err(|e| format!("已結束程序，但接手名冊刪不掉（{e}），重啟 ASN 後它會回來"))?;
+            .map_err(|e| format!("已結束程序，但接手夥伴記錄刪不掉（{e}），重啟 ASN 後它會回來"))?;
         }
-        super::acp_models::remove(&self.models_file, key).map_err(|e| format!("已結束程序、刪掉名冊，但記下的模型刪不掉（{e}）"))?;
+        super::acp_models::remove(&self.models_file, key).map_err(|e| format!("已結束程序、刪掉夥伴記錄，但記下的模型刪不掉（{e}）"))?;
         Ok(json!({ "kind": "acp", "pid": pid, "removed": true }))
     }
 
@@ -669,7 +669,7 @@ mod tests {
         let none = d.path().join("agents.json");
         let good_p = json!({ "version": 1, "partners": [{ "name": "開的舊", "profile": "grok", "cwd": "C:/p" }] }).to_string();
         let good_a = json!({ "version": 1, "adopted": [{ "name": "接手舊", "session_id": "sess-1", "cwd": "C:/a" }] }).to_string();
-        for (bad, good, other, other_text, label) in [(&p, &good_p, &a, &good_a, "「開新夥伴」名冊"), (&a, &good_a, &p, &good_p, "接手名冊")] {
+        for (bad, good, other, other_text, label) in [(&p, &good_p, &a, &good_a, "「開新夥伴」記錄"), (&a, &good_a, &p, &good_p, "接手夥伴記錄")] {
             std::fs::write(bad, "{壞").unwrap();
             std::fs::write(other, other_text).unwrap();
             assert_eq!(keyless_list(&none, &p, &a).removable.len(), 1, "前提：讀得懂的那一份有一筆舊筆");

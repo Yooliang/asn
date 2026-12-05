@@ -27,11 +27,11 @@ fn 名冊檔不在是空名冊_讀不到才回錯() {
     assert_eq!(try_read_partners(&p), Ok(vec![]), "沒有名冊檔＝空名冊");
     assert_eq!(try_read_adopted(&a), Ok(vec![]));
     std::fs::write(&p, "{壞").unwrap();
-    assert!(try_read_partners(&p).unwrap_err().contains("名冊讀不懂"));
+    assert!(try_read_partners(&p).unwrap_err().contains("記錄讀不懂"));
     make_unreadable(&p);
     make_unreadable(&a);
-    assert!(try_read_partners(&p).unwrap_err().contains("名冊讀不到"));
-    assert!(try_read_adopted(&a).unwrap_err().contains("接手名冊讀不到"));
+    assert!(try_read_partners(&p).unwrap_err().contains("記錄讀不到"));
+    assert!(try_read_adopted(&a).unwrap_err().contains("接手夥伴記錄讀不到"));
     assert!(read_partners(&p).is_empty(), "沒有地方記 log 的呼叫端照舊拿到空清單");
 }
 
@@ -45,7 +45,7 @@ fn 從名冊刪掉一位_存檔讀不到要回錯_沒有名冊檔才算成功() 
     assert_eq!(read_partners(&f).into_iter().map(|p| p.3).collect::<Vec<_>>(), vec!["k2".to_string()], "只刪那一位");
     make_unreadable(&f);
     let e = forget(&f, &key("k2")).unwrap_err();
-    assert!(e.contains("名冊讀不到"), "讀不到不能回成功：{e}");
+    assert!(e.contains("記錄讀不到"), "讀不到不能回成功：{e}");
 }
 
 #[tokio::test]
@@ -73,7 +73,7 @@ async fn 開機時名冊讀不到_記一行_之後每輪再試_讀到了才建�
     let file = work.path().join(PARTNERS_FILE);
     make_unreadable(&file);
     let (eng, seen, logs) = id_engine(work.path(), &env);
-    let unreadable = || logs.lock().unwrap().iter().filter(|l| l.contains("「開新夥伴」名冊讀不到")).count();
+    let unreadable = || logs.lock().unwrap().iter().filter(|l| l.contains("「開新夥伴」記錄讀不到")).count();
     assert_eq!(unreadable(), 1, "開機時記一行：{:?}", logs.lock().unwrap());
     assert!(eng.list().await.unwrap().is_empty() && seen.lock().unwrap().is_empty());
     for _ in 0..3 {
@@ -104,7 +104,7 @@ async fn 開機時接手名冊讀不到_之後讀到了補建回來() {
     make_unreadable(&file);
     let (eng, seen, logs) = id_engine(work.path(), &env);
     wait_for(|| !seen.lock().unwrap().is_empty()).await;
-    assert_eq!(logs.lock().unwrap().iter().filter(|l| l.contains("接手名冊讀不到")).count(), 1, "{:?}", logs.lock().unwrap());
+    assert_eq!(logs.lock().unwrap().iter().filter(|l| l.contains("接手夥伴記錄讀不到")).count(), 1, "{:?}", logs.lock().unwrap());
     std::fs::remove_dir(&file).unwrap();
     std::fs::write(&file, json!({ "version": 1, "adopted": [{ "name": "接手甲", "session_id": "sess-grok1", "cwd": c, "worker_id": "adopted-key" }] }).to_string()).unwrap();
     eng.poll();
