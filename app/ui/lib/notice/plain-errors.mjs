@@ -4,6 +4,10 @@
 // 手機「認得的電腦」操作沒成功的通用白話
 export const KNOWN_PEER_FAILED_TEXT = '操作沒有成功，請稍後再試。'
 
+/** 後台說「送出的內容不合格」（bad_request）：重按不會好（多半是電腦或手機的 ASN 太舊）。夥伴操作、帳號切換共用這一句，要說使用者做得了的事，且不接「再按一次就會重試」 */
+export const BAD_REQUEST_TEXT = '這個操作這次沒辦法送出，請把 ASN 更新到最新版再試；還是不行請告訴管理者。'
+export const isBadRequest = msg => /HTTP \d+\s*bad_request/.test(String(msg ?? ''))
+
 /**
  * 後端設定層的錯誤開頭有固定代號，invoke 出口（ui/lib/core/tauri.mjs）已把它拆到 err.code、message 只剩白話句，所以正常情況這裡用不到；
  * 留著當保險：萬一有字串沒經過出口，給人看的文字也不會冒出代號。log 保留原文。沒有代號的字串原樣回傳
@@ -54,11 +58,14 @@ export function usageRecalcErrorText(raw) {
 /** 帳號卡各操作失敗：字串或 Error 都原文顯示（以前 claude-accounts.mjs 自己的 errText） */
 export const accountsErrorText = e => (typeof e === 'string' ? e : e?.message || String(e))
 
-/** 改名失敗：後台（Rust）回的是中文說明就原樣顯示，其他一律說白話 */
-export function renameErrorText(e) {
-  const s = String(e?.message ?? e ?? '').trim()
-  return /[一-鿿]/.test(s) && s.length <= 120 ? s : KNOWN_PEER_FAILED_TEXT
+/** 後台（Rust）回的是中文說明（不超過 max 字）就原樣顯示，其他一律換成 fallback（改名、補好設定共用這一份） */
+export function plainChineseError(e, fallback = KNOWN_PEER_FAILED_TEXT, max = 120) {
+  const s = String(e?.message ?? e ?? '').replace(/\s+/g, ' ').trim()
+  return /[一-鿿]/.test(s) && s.length <= max ? s : fallback
 }
+
+/** 改名失敗：後台（Rust）回的是中文說明就原樣顯示，其他一律說白話 */
+export const renameErrorText = e => plainChineseError(e)
 
 /** 終端遠端（代答、代送手機確認）失敗：字串或 Error 都原文顯示（以前 list.js 自己寫的 String(e?.message ?? e)） */
 export const termRemoteErrorText = e => String(e?.message ?? e)

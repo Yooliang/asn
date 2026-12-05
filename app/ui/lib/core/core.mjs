@@ -110,7 +110,7 @@ export class AsnCore {
     this.connWhy = ''          // conn 為 off 時的簡短原因（connReason）
     this.itemFails = new Map() // 信件 id → 處理失敗次數
     this.rosterLoaded = false
-    this.unnumbered = []       // 名單上在線、卻沒有夥伴代號的條目 [{ node, name }]：沒辦法對話，畫面提示有幾位
+    this.unnumbered = []       // 名單上在線、卻沒有夥伴代號的條目 [{ node, name }]：沒辦法對話，通知分頁列出是哪幾位、在哪台電腦
     this.contextWatch = createContextWatch()   // 上下文升破 90％的提醒記錄（只在記憶體）
     this.hub = hub ?? createEventHub({ log: m => this.log(m), warn: m => console.warn('[ASN]', m) })   // 訂閱與扇出都委派給事件中心（#2038）；Rust 事件的橋由 tauri.mjs 的 bindRustEvents 接上
     this.timers = []
@@ -740,7 +740,7 @@ export class AsnCore {
   logOf(id) { return this.logs.get(id) ?? [] }
   // 畫面要顯示的範圍：最近 VIEW_BASE 列，加上往上載入而多出來的
   viewOf(id) { return this.logOf(id).slice(-(VIEW_BASE + (this.olderExtra.get(id) ?? 0))) }
-  snapshot() { return { conn: this.conn, connWhy: this.connWhy, unnumbered: this.unnumbered.length, windowName: this.windowName, selfNode: this.selfNode, nodeOrder: [...this.nodeOrder], nodeNames: { ...this.nodeNames }, nodeFacts: { ...this.nodeFacts }, asn: this.asn, friends: [...this.friends.values()].map(f => ({ ...f })) } }
+  snapshot() { return { conn: this.conn, connWhy: this.connWhy, unnumbered: this.unnumbered.length, unnumberedList: this.unnumbered.map(u => ({ node: u.node, name: u.name })), windowName: this.windowName, selfNode: this.selfNode, nodeOrder: [...this.nodeOrder], nodeNames: { ...this.nodeNames }, nodeFacts: { ...this.nodeFacts }, asn: this.asn, friends: [...this.friends.values()].map(f => ({ ...f })) } }
 
   // ---------- 存檔 ----------
   #scheduleSave() { if (!this.saveTimer) this.saveTimer = setTimeout(() => { this.saveTimer = null; void this.flush() }, 300) }

@@ -124,6 +124,6 @@ test('舊格式的存檔（鍵是節點/名字、沒有代號）不載入：名�
   assert.deepEqual(names(c.snapshot().friends), ['別位'])
   assert.ok(!c.logs.has('H/claude-07'))
   const r = await runArchive(notFound, { id: 'H/claude-07', node: 'H', agent: 'claude-07' }, true, (fr, a) => c.setLocalArchived(fr, a))
-  assert.deepEqual([r.ok, r.text], [false, '這位夥伴還沒登記好，暫時不能封存；稍後再試'])
+  assert.deepEqual([r.ok, r.text], [false, '這位夥伴還沒準備好，暫時不能封存'])
   await c.stop()
 })

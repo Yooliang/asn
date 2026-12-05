@@ -360,6 +360,14 @@ impl Manager {
         }
     }
 
+    /// 使用者確認後「補上編號」（#2702）：要求橋在下一次定時檢查替寫在設定檔、缺固定編號的夥伴補編號並讓它們回到名單，
+    /// 等結果（最多約 30 秒）；回補了幾位，失敗回白話原因。橋沒在跑就回錯；上一次還沒做完就不多觸發
+    pub async fn fill_keyless(&self) -> Result<usize, String> {
+        let state = self.inner.lock().unwrap().running.as_ref().map(|r| r.keyless.clone());
+        let Some(k) = state else { return Err("收發信功能目前沒有在運作，沒辦法補編號".into()) };
+        k.ask_fill(300).await
+    }
+
     fn try_start(&self) {
         let mut g = self.inner.lock().unwrap();
         if g.running.is_some() {

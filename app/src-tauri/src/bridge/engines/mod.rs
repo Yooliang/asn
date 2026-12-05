@@ -82,6 +82,9 @@ pub struct KeylessList {
     pub config: Vec<String>,
 }
 
+/// 引擎不支援補編號時 [`Engine::fill_keyless`] 回的記號（引擎集合看到它就略過這個引擎）
+const FILL_UNSUPPORTED: &str = "這類夥伴不能補設定";
+
 /// 一個引擎。deliver 同步失敗＝引擎沒起來（核心把信留在 inbox 不 ack）；其餘結果經事件通道非同步回來
 pub trait Engine: Send + Sync {
     fn id(&self) -> &'static str;
@@ -100,6 +103,10 @@ pub trait Engine: Send + Sync {
     /// 把名冊裡缺固定編號鍵的舊筆整批移除；手寫的設定檔不動
     fn remove_keyless(&self) -> Result<(), String> {
         Ok(())
+    }
+    /// 使用者確認後，替寫在設定檔、缺固定編號的夥伴補編號並讓它們回到名單（#2702）；回補了幾位。預設：不支援（[`FILL_UNSUPPORTED`]）
+    fn fill_keyless(&self) -> Result<usize, String> {
+        Err(FILL_UNSUPPORTED.into())
     }
     /// 遠端管理這個引擎的工作者（只有 ACP 有）
     fn acp_admin(&self) -> Option<Arc<dyn acp_admin::AcpAdmin>> {
@@ -341,6 +348,18 @@ impl EngineSet {
         let errors: Vec<String> = self.engines.iter().filter_map(|e| e.remove_keyless().err()).collect();
         if errors.is_empty() { Ok(()) } else { Err(errors.join("；")) }
     }
+    /// 各引擎各自補編號（不支援的略過）；回補了幾位，有失敗就回第一個白話原因
+    pub fn fill_keyless(&self) -> Result<usize, String> {
+        let mut total = 0;
+        for e in &self.engines {
+            match e.fill_keyless() {
+                Ok(n) => total += n,
+                Err(m) if m == FILL_UNSUPPORTED => {}
+                Err(m) => return Err(m),
+            }
+        }
+        Ok(total)
+    }
     /// ACP 工作者的遠端管理入口（沒載入 ACP 引擎回 None）
     pub fn acp_admin(&self) -> Option<Arc<dyn acp_admin::AcpAdmin>> {
         self.engines.iter().find_map(|e| e.acp_admin())
@@ -419,7 +438,7 @@ pub fn pi_unregistered_detail(pi_loaded: bool) -> &'static str {
 }
 // 畫面上的字不寫變數名（留在 log）：pi 那段沒載入＝ASN_ENGINES 沒列 pi
 pub const PI_DISABLED: &str = "這台的設定把 pi 關掉了，收不到信、不能改名";
-pub const PI_NOT_REGISTERED: &str = "這個 pi 沒有登記到 ASN：沒裝 ASN 的 pi 擴充，或 pi 版本和擴充不相容";
+pub const PI_NOT_REGISTERED: &str = "這個 pi 沒有接上 ASN：沒裝 ASN 的 pi 擴充，或 pi 版本和擴充不相容";
 
 /// 依設定建引擎集合；沒有任何非 Claude 引擎回 None
 pub fn build(ctx: &EngineCtx, spec: Option<&str>) -> Option<Arc<EngineSet>> {

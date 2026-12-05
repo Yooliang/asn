@@ -39,14 +39,14 @@ impl PartnerOps {
                 if op.op == "remove" {
                     self.stage(op, "closing");
                     return match acp.remove(key) {
-                        Ok(r) => ok("已移除：結束了工作者的程序，從名冊刪掉；工作資料夾的檔案留著", Some(r)),
+                        Ok(r) => ok("已移除：結束了工作者的程序，並從夥伴記錄刪掉；工作資料夾的檔案留著", Some(r)),
                         Err(e) => failed(e),
                     };
                 }
                 if op.op == "close" {
                     self.stage(op, "closing");
                     return match acp.stop(key) {
-                        Ok(r) => ok("已結束工作者的程序，本次不再收信；名單上顯示「已停止」，按「重開」或重啟 ASN 後恢復（沒有改任何設定檔）", Some(r)),
+                        Ok(r) => ok("已結束工作者的程序，本次不再收信；名單上顯示「已停止」，按「重開」或重啟 ASN 後恢復（沒有改任何設定）", Some(r)),
                         Err(e) => failed(e),
                     };
                 }
@@ -188,7 +188,7 @@ impl PartnerOps {
         // 身分核對（asn真 審 #433）：登記檔 5 分鐘內有心跳就算有效，pi 若在這段時間當掉、pid 又被別的 node 拿去用，
         // 只看程序名分不出來。程序的啟動時間一定要早於（或等於）最後一次心跳；查不到啟動時間也拒絕——寧可關不掉，也不要關錯
         if !os.started_ms(w.pid).is_some_and(|st| st <= w.updated_at) {
-            return failed("這個 pi 已經不在執行了（程序跟登記的對不上），所以沒有關閉");
+            return failed("這個 pi 已經不在執行了（程序跟名單上的對不上），所以沒有關閉");
         }
         let host = switch::asn_host_of(os, &table, w.pid);
         let allowed = switch::kill_set_with(&table, w.pid, host, os.own_pid(), &|p| os.started_ms(p));

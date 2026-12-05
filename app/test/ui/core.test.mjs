@@ -174,6 +174,7 @@ test('沒聊過但有夥伴代號、能喚醒的夥伴：掉線後留一列離�
   await core.start()
   assert.ok(![...core.friends.values()].map(f => f.agent).includes('W-沒代號'),'名單上沒有代號的視窗不列成好友（沒辦法對話，不用名字湊）')
   assert.equal(core.snapshot().unnumbered, 1, '沒有代號的在線視窗要被算進去，畫面才講得出「有幾位還沒登記好」')
+  assert.deepEqual(core.snapshot().unnumberedList, [{ node: 'W', name: 'W-沒代號' }], '通知分頁要寫出是哪一位、在哪台電腦（#2710）：清單不只個數')
   relay.members = roster()
   await core.refreshRoster()
   const byId = new Map(core.snapshot().friends.map(f => [f.id, f]))

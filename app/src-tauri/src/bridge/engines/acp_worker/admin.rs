@@ -245,7 +245,7 @@ impl Worker {
     /// 成功就以固定編號鍵記下模型（見 acp_models；重開 ASN 也照新模型）。回 (驅動 pid, 有沒有重開, 有沒有記下來)
     pub fn admin_set_model(self: &Arc<Self>, model: &str, models_file: &Path) -> Result<(u32, bool, bool), String> {
         if !crate::bridge::engines::acp_models::valid_model(model) {
-            return Err("模型代號只能用英數與 . _ -，開頭要是英數，最多 60 字".into());
+            return Err("模型名稱只能用英數與 . _ -，開頭要是英數，最多 60 字".into());
         }
         {
             let s = self.st.lock().unwrap();

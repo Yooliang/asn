@@ -7,6 +7,7 @@ import fs from 'node:fs'
 import * as mobileOps from '../../ui/lib/mobile/mobile-ops.mjs'
 import { OP_DONE_HIDE_MS, OP_POLL_MS, OP_UNCONFIRMED_HIDE_MS } from '../../ui/lib/partner/partner-ops.mjs'
 import { mountComponent } from '../helpers/render.mjs'
+import { currentResult, dismissResult } from '../../ui/lib/core/ui-kit.mjs'
 import { styleCss } from '../helpers/ui-css.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 // chatpane.mjs、annotator.mjs 在載入當下就解構全域 Vue，要用 mountComponent 共用的那一份真的 Vue（不然 ref 之類是空殼）
@@ -201,12 +202,12 @@ test('#2177 失敗訊息不會自動清掉；成功的在按住期間不消失�
     const m = await mount(V => basePane(V, friend('小文'), api(status)))
     try {
       await wake(m)
-      await until(m, () => /沒有成功/.test(text(m)), 8000)
-      assert.match(text(m), /沒有成功.*再按一次就會重試/)
-      assert.deepEqual(ft.armed, [], '失敗沒有排任何自動消失')
+      await until(m, () => currentResult().kind === 'fail', 8000)
+      assert.match(currentResult().text, /沒有成功.*再按一次就會重試/, '失敗走結果提示（#2704），不再留在最下面那條狀態列')
+      assert.doesNotMatch(text(m), /沒有成功/, '狀態列只留進行中的進度；失敗後恢復成「上次接收訊息」')
+      assert.deepEqual(ft.armed, [], '狀態列沒有排任何自動消失（提示自己的倒數在結果提示元件）')
       assert.equal(ft.pending.size, 0)
-      assert.match(text(m), /沒有成功/, '失敗留著，等下一個操作蓋掉')
-      assert.match(cls(m), /is-failed/)
+      dismissResult()
     } finally { m.unmount() }
     status.value = 'ok'
     const m2 = await mount(V => basePane(V, friend('小文'), api(status)))

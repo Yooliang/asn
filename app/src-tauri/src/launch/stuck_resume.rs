@@ -78,7 +78,7 @@ pub(crate) enum NotStuck {
 
 /// 動手前驗證不過、或已經在線上時給使用者的固定文案
 pub(crate) const ALREADY_ONLINE: &str = "這位夥伴已經在線上，請改用一般的關閉";
-pub(crate) const NO_LONGER_STUCK: &str = "這個視窗已經不是卡在接回中的狀態，請重新整理清單";
+pub(crate) const NO_LONGER_STUCK: &str = "這個視窗已經不是卡在接回中的狀態，名單上的現況才是準的";
 /// 自己開的視窗裡還有其他分頁或窗格時，不整個關掉
 pub(crate) const OTHER_TABS_IN_WINDOW: &str = "這個視窗裡還有其他分頁，請到那個視窗自己關掉";
 /// 手動喚醒被擋、而且符合卡住條件時的提示

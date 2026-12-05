@@ -31,7 +31,7 @@ pub(crate) const MIN_AGE_MS: u64 = 30_000;
 pub(crate) const MAIL_WHY: &str = "視窗開著，但還沒進到對話（可能在等你按確認）。信沒有送達，請到那台電腦的視窗看清楚後自己選，再寄一次";
 
 /// 停止前驗證不過時的固定文案
-pub(crate) const NO_LONGER_AWAITING: &str = "這個視窗已經不是「等你按確認」的狀態，請重新整理清單";
+pub(crate) const NO_LONGER_AWAITING: &str = "這個視窗已經不是「等你按確認」的狀態，名單上的現況才是準的";
 
 /// 名單條目上用的名字最多取幾個字
 const LABEL_MAX: usize = 30;

@@ -49,7 +49,7 @@ test('接回的名字也列出來（最多 10 位，其餘寫還有幾位）；�
 })
 
 test('終端服務中斷：原因寫在最前面；重開機沒有原因欄位時和以前一樣', () => {
-  const crash = autoResumeNotice({ state: 'done', cause: '共用的終端服務中斷了', resumed: ['甲'], failed: [{ name: '乙', reason: '沒有記到原本的對話編號，請手動喚醒' }] })
+  const crash = autoResumeNotice({ state: 'done', cause: '共用的終端服務中斷了', resumed: ['甲'], failed: [{ name: '乙', reason: '沒有記到原本的對話，請手動喚醒' }] })
   assert.equal(crash.title, '已自動接回 1 位夥伴')
   assert.ok(crash.body.startsWith('原因：共用的終端服務中斷了。'), crash.body)
   assert.match(crash.body, /「乙」：沒有記到/)
@@ -75,7 +75,7 @@ test('#1867 接回的夥伴開在系統終端：講明是哪幾位與怎麼放�
 test('#1895 終端服務中斷後的接回：電腦版不跳框，摘要寫進 log；結果交給通知頁', async () => {
   const shown = []
   const logs = []
-  const crash = { state: 'done', cause: '共用的終端服務中斷了', resumed: ['甲'], failed: [{ name: '乙', reason: '沒有記到原本的對話編號，請手動喚醒' }] }
+  const crash = { state: 'done', cause: '共用的終端服務中斷了', resumed: ['甲'], failed: [{ name: '乙', reason: '沒有記到原本的對話，請手動喚醒' }] }
   assert.equal(isMuxCrashResult(crash), true)
   const p = createAutoResumePoller({ fetch: async () => crash, show: x => shown.push(x), log: l => logs.push(l) })
   await p.tick()

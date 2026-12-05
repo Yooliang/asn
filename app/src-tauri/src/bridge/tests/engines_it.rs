@@ -23,7 +23,7 @@ fn eenv(extra: &[(&str, &str)]) -> Vec<(String, String)> {
     v
 }
 
-fn worker(name: &str, protocol: &str, extra: Value) -> Value {
+pub(super) fn worker(name: &str, protocol: &str, extra: Value) -> Value {
     let script = if protocol == "agy-stream" { fake("fake-agy.mjs") } else { fake("fake-acp-worker.mjs") };
     let mut w = json!({
         "name": name, "worker_id": format!("wid-{name}"), "engine": "acp", "roster_engine": "gemini", "protocol": protocol, "command": "node", "args": [script], "label": "工作者",
@@ -35,14 +35,14 @@ fn worker(name: &str, protocol: &str, extra: Value) -> Value {
     w
 }
 
-struct EH {
-    core: Core,
+pub(super) struct EH {
+    pub(super) core: Core,
     fr: FakeRelay,
     work: tempfile::TempDir,
     home: tempfile::TempDir,
     sessions: tempfile::TempDir,
     sink: Arc<FakeSink>,
-    set: Arc<EngineSet>,
+    pub(super) set: Arc<EngineSet>,
     rx: UnboundedReceiver<EngineEvent>,
     notices: Arc<Mutex<Vec<Notice>>>,
     logs: Arc<Mutex<Vec<String>>>,
@@ -84,7 +84,7 @@ async fn boot(fr: &FakeRelay, work: &Path, home: &Path, sessions: &Path, sink: A
     (core, set, rx, notices, logs)
 }
 
-async fn eh(agents: Option<Value>, env: &[(&str, &str)], spec: &str, claude: &[(&str, &str)]) -> EH {
+pub(super) async fn eh(agents: Option<Value>, env: &[(&str, &str)], spec: &str, claude: &[(&str, &str)]) -> EH {
     let fr = FakeRelay::start();
     let work = tempfile::tempdir().unwrap();
     let home = tempfile::tempdir().unwrap();
@@ -1786,7 +1786,7 @@ async fn acp_移除_寫在agents_json的拒絕並說明_不改檔_工作者照�
     let pid = wait_pid(&admin, "Gemini", |_| true).await;
     let before = std::fs::read_to_string(h.work.path().join("agents.json")).unwrap();
     let e = remove_blocking(&admin, "Gemini").await.unwrap_err();
-    assert!(e.contains("agents.json") && e.contains("請在電腦上改設定檔"), "{e}");
+    assert!(e.contains("另外設定的") && e.contains("告訴管理者") && !e.contains("agents.json"), "{e}");
     assert_eq!(std::fs::read_to_string(h.work.path().join("agents.json")).unwrap(), before, "設定檔一個字都沒改");
     assert_eq!(wait_pid(&admin, "Gemini", |_| true).await, pid, "程序沒被結束");
     h.put_pull(to_agent(1, "Gemini", "一")).await;
@@ -2344,10 +2344,10 @@ async fn acp_改名_設定檔裡的_沒對話的_已停止的_同名的_都擋�
         assert_eq!(rename_blocking(&admin, &old, new).await.unwrap_err(), want, "{new}");
     }
     let e = rename_blocking(&admin, "Gemini", "小新").await.unwrap_err();
-    assert_eq!(e, "設定檔裡的名字，請改設定檔");
+    assert_eq!(e, "這位是另外設定的，請告訴管理者改名");
     let bad = rename_blocking(&admin, &old, "-壞").await.unwrap_err();
     assert_eq!(bad, engines::acp_admin::BAD_NAME);
-    assert!(h.log_text().contains("擋下：設定檔裡的名字"), "擋下的原因也記 log");
+    assert!(h.log_text().contains("擋下：這位是另外設定的"), "擋下的原因也記 log");
     // 改名的每一句說明（含失敗、處理中）都在 20 字內（擁有者 #1227），細節記 log
     let all = [e.as_str(), bad.as_str(), "還沒有對話，請先寄一封信給它", "已停止，請先重開", "已有同名的夥伴，換個名字", "新名字和現在的一樣", "找不到這個工作者", "工作者正在處理信件，等它做完再試", "工作者正在啟動，稍後再試", "這個工作者正在關閉", "工作者管理還沒啟動", engines::acp_admin::RENAME_FAILED, engines::acp_admin::RENAME_HALF];
     for msg in all {

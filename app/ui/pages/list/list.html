@@ -64,7 +64,6 @@
     <roster-fail-bar :show="rosterFail.show" :retrying="rosterFail.retrying" @retry="retryRoster"></roster-fail-bar>
     <sys-alert-bar :show="sysAlert.show" :retrying="sysAlert.retrying" @retry="retrySysAlert"></sys-alert-bar>
     <partner-sync-bar :show="partnerSync.show" :retrying="partnerSync.retrying" :directory="partnerSync.directory" @retry="retryPartnerSync" @open-log="openLaunchLogFolder"></partner-sync-bar>
-    <keyless-bar :removable="keyless.removable" :config="keyless.config" :removing="keyless.removing" :failed="keyless.failed" @remove="removeKeyless"></keyless-bar>
     <div class="upd-bar" v-if="upd.phase !== 'idle'" role="status" :class="{ failed: upd.phase === 'failed', dl: upd.phase === 'installing' }">
       <span class="upd-text" v-if="upd.phase === 'available'">{{ updateNoticeText(upd.info) }}</span>
       <!-- 下載中（#1526）：直角進度條，依百分比往右填滿，文字（%、MB）疊在上面；左右和下方那排分頁對齊（樣式在 style.css 與各外觀） -->
@@ -190,6 +189,7 @@
             <span class="nt-title">通知</span><span class="unread" v-if="noticeUnreadN">{{ noticeUnreadN }}</span>
             <button class="gs-btn nt-all" type="button" :disabled="!noticeUnreadN" @click="markAllNotices">全部標為已讀</button>
           </div>
+          <asn-notice-list :rows="localNotices" :confirm="localConfirm" @action="askLocalNotice" @dismiss="dismissLocalNotice" @yes="confirmLocalNotice" @no="cancelLocalNotice"></asn-notice-list>
           <div class="nt-chips" role="group" aria-label="通知分類">
             <button v-for="c in NOTICE_CATS" :key="c.key" class="nt-chip" type="button" :class="{ on: noticeView.cat === c.key }" :aria-pressed="noticeView.cat === c.key" @click="noticeView.cat = c.key">{{ c.label }}</button>
           </div>
@@ -205,7 +205,7 @@
               </button>
             </li>
           </ul>
-          <div class="empty-list" v-if="!noticeShown.length">{{ noticeAll.length ? '這一類目前沒有通知。' : '目前沒有通知。' }}</div>
+          <div class="empty-list" v-if="!noticeShown.length && !localNotices.length">{{ noticeAll.length ? '這一類目前沒有通知。' : '目前沒有通知。' }}</div>
         </div>
         <div class="list guide-list" v-else-if="tab === 'guide'">
           <button class="pane-back guide-back" type="button" @click="tab = 'settings'">‹ 設定</button>
@@ -239,7 +239,6 @@
     </div>
     <div class="c-foot">
       <span class="conn" v-if="conn !== 'on'"><span class="dot" :class="conn === 'on' ? 'st-online' : conn === 'off' ? 'st-busy' : 'st-away'"></span>{{ CONN_LABEL[conn] }}<template v-if="conn === 'off' && connWhy">：{{ connWhy }}</template></span>
-      <span class="conn" v-if="unnumbered > 0" :title="UNNUMBERED_TIP"><span class="dot st-away"></span>{{ unnumberedText(unnumbered) }}</span>
     </div>
     <div class="ad-wrap">
       <button v-for="(a, i) in ads" :key="a.key" v-show="i === adI" class="ad" :class="{ link: a.url }" :style="{ '--h': a.hue }" :disabled="!a.url" :aria-label="a.title + '：' + a.sub" @click="openAd(a)">

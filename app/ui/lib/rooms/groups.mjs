@@ -5,6 +5,7 @@ import { isAsnWindow, isRelayRoom } from '../roster/roster.mjs'
 import { makeGroupActApi } from '../core/tauri.mjs'
 import { STATUS_RANK } from '../partner/partner-status.mjs'
 import { friendId, isPartnerId } from '../partner-id.mjs'
+import { BAD_REQUEST_TEXT } from '../notice/plain-errors.mjs'
 
 export const SEED_DEFAULT = 40            // 一對一升級成群組時，複製最後幾則當開頭紀錄（預設）
 export const SEED_MAX = 50
@@ -31,7 +32,7 @@ const ERR = {
   forbidden: '這個動作只有使用者本人能做。',
   not_member: '你不在這個群組裡。',
   not_found: '找不到（可能已被移除）。',
-  bad_request: '資料格式不對。',
+  bad_request: BAD_REQUEST_TEXT,
   bad_member: '只能帶自己名下、已上線的夥伴進群組。',
   bad_kind: '不認得的危險操作類別。',
   id_taken: '群組代號重複，請再試一次。',

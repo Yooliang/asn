@@ -155,9 +155,9 @@ fn resolve_arg(v: &str, cwd: Option<&str>, files: &[SessionFile], header: &dyn F
         }
         let hits: Vec<&SessionFile> = files.iter().filter(|f| f.file_id.to_lowercase().starts_with(&prefix)).collect();
         match hits.len() {
-            0 => return Err("找不到這個 pi 用的對話（--session 給的編號沒有對到任何對話檔）".into()),
+            0 => return Err("找不到這個 pi 用的對話（給的對話識別碼沒有對到任何對話記錄）".into()),
             1 => hits[0],
-            _ => return Err("有不只一段對話的編號都以這串開頭，無法確定是哪一段".into()),
+            _ => return Err("有不只一段對話都以這串字開頭，無法確定是哪一段".into()),
         }
     };
     let h = header(&picked.path).ok_or("這個對話檔的檔頭讀不懂（不是 pi 的對話檔，或已損壞），沒有接手")?;
