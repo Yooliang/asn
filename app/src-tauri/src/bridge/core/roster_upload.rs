@@ -200,6 +200,7 @@ impl Core {
             return;
         }
         self.note_sync_dups();
+        self.note_withheld();
         let own = self.asn_partner_id();
         let body = roster::partner_body(&self.reportable_windows(), asn.map(|n| (n, own.as_ref())));
         let sent = identity::sent_codes(&body);
@@ -208,6 +209,8 @@ impl Core {
                 self.partner_warned = false;
                 self.note_partner_ok();
                 self.note_partner_dropped(roster::parse_dropped(&v));
+                // 後台給了目錄不認得的代號：只記 log（#2727），不採用
+                self.note_unknown_answer_codes(&v, &sent);
                 // 套用後台回覆前先核對代號
                 let answer = self.vet_partner_answer(roster::parse_partner_answer(&v), &sent);
                 self.apply_partner_answer(answer, now);

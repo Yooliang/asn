@@ -7,7 +7,7 @@ import { REASON } from '../../ui/lib/partner/partner-ops.mjs'
 import { canOfferSubagents } from '../../ui/lib/tasks/subagents.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8')
-const F = (o = {}) => ({ id: 'H/a', node: 'H', agent: 'a', nick: 'a', status: 'idle', engine: 'claude', ...o })
+const F = (o = {}) => ({ id: 'H/a', partnerId: 'p_00000000000000000004', node: 'H', agent: 'a', nick: 'a', status: 'idle', engine: 'claude', ...o })
 const ops = { loaded: true, signedIn: true, machines: { H: { online: true, launcher: { profiles: [] } } } }
 const CTX = { selfNode: 'H', api: true, callable: true, console: { state: 'toggle', visible: true }, subagents: true, tasks: true, ops, manageCount: 5 }
 const view = (f, ctx = CTX) => Object.fromEntries(barSlots(f, ctx).map(s => [s.key, s]))

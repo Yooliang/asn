@@ -48,7 +48,7 @@ export function cases() {
     for (const status of STATUSES[kind] ?? ['idle', 'offline']) {
       for (const node of kind === 'claude' || kind === 'pi' || kind.startsWith('process') || kind === 'term' ? [SELF, 'Q'] : [SELF]) {
         for (const ctxName of FULL.includes(kind) ? Object.keys(CTXS) : ['ok', 'signedOut']) {
-          const friend = { id: `${node}/${kind}`, node, agent: kind, nick: kind, status, ...extra }
+          const friend = { id: `${node}/${kind}`, partnerId: 'p_00000000000000000008', node, agent: kind, nick: kind, status, ...extra }
           out.push({ name: `${kind}|${status}|${node}|${ctxName}`, friend, ctx: CTXS[ctxName] })
         }
       }
@@ -56,7 +56,7 @@ export function cases() {
   }
   for (const status of ['idle', 'offline']) {
     for (const [ctxName, ctx] of Object.entries(CLOSED_WHY_CTXS)) {
-      const friend = { id: `${SELF}/claude`, node: SELF, agent: 'claude', nick: 'claude', status }
+      const friend = { id: `${SELF}/claude`, partnerId: 'p_00000000000000000008', node: SELF, agent: 'claude', nick: 'claude', status }
       out.push({ name: `claude|${status}|${SELF}|${ctxName}`, friend, ctx })
     }
   }

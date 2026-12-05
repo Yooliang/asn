@@ -10,7 +10,7 @@ import { srcModule } from '../helpers/rs-module.mjs'
 
 const MACH = machinesByNode({ machines: [{ node: 'H', launcher: { profiles: [{ id: 'claude' }], cwd_allow: ['D:/x'] }, online: true }] })
 const ctx = { machines: MACH, loaded: true, signedIn: true, asn: {} }
-const P = (agent, engine, extra = {}) => ({ id: `H/${agent}`, node: 'H', agent, nick: agent, status: 'online', engine, kind: engine, device: '家用機', ...extra })
+const P = (agent, engine, extra = {}) => ({ id: `H/${agent}`, partnerId: 'p_00000000000000000002', node: 'H', agent, nick: agent, status: 'online', engine, kind: engine, device: '家用機', ...extra })
 const ok = (f, key) => menuItems(f, ctx).find(i => i.key === key)
 
 // 引擎 → { close, model, restart, handover }（現況）
@@ -86,7 +86,7 @@ test('pi 視窗的切換模型：離線反灰、送出內容把「提供者/模�
   assert.equal(opFormError(pi, 'model', { model: 'anthropic/claude-sonnet-5' }, ok(pi, 'model')), '')
   assert.equal(opFormError(pi, 'model', { model: 'claude-sonnet-5' }, ok(pi, 'model')), '')
   for (const bad of ['', 'a b', 'a/b/c', '/m', 'p/', 'x;calc', '../x']) assert.notEqual(opFormError(pi, 'model', { model: bad }, ok(pi, 'model')), '', bad)
-  assert.deepEqual(buildOpRequest(pi, 'model', { model: ' anthropic/claude-sonnet-5 ' }), { node: 'H', name: '小丙', op: 'model', model: 'anthropic[claude-sonnet-5]' })
+  assert.deepEqual(buildOpRequest(pi, 'model', { model: ' anthropic/claude-sonnet-5 ' }), { node: 'H', partner_id: pi.partnerId, op: 'model', model: 'anthropic[claude-sonnet-5]' })
   assert.equal(buildOpRequest(pi, 'model', { model: 'gpt-6' }).model, 'gpt-6')
   assert.ok(MODEL_RE.test(buildOpRequest(pi, 'model', { model: 'openai-codex/gpt-6.1' }).model), '後台的格式檢查收得下')
   assert.equal(buildOpRequest(P('小甲', 'claude'), 'model', { model: 'opus' }).model, 'opus', 'Claude 不變')

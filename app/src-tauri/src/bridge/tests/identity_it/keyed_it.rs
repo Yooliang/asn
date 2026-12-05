@@ -3,9 +3,9 @@
 //! 這種代號不回報給後台（免得後台每輪多建一位夥伴），也不記進認得的夥伴存檔。
 use super::*;
 
-/// 最近一次夥伴同步裡，帶著這段對話編號的那個視窗有沒有帶代號
-fn reported_with_id(rig: &Rig, session: &str) -> bool {
-    rig.posted().iter().find(|w| w["session_id"] == json!(session)).unwrap_or_else(|| panic!("同步裡沒有對話 {session}"))["partner_id"].is_string()
+/// 最近一次夥伴同步裡，帶著這段對話編號的那個視窗有沒有帶代號；整列沒報（#2727：沒有可認鍵的視窗暫不上報）回 None
+fn reported_with_id(rig: &Rig, session: &str) -> Option<bool> {
+    rig.posted().iter().find(|w| w["session_id"] == json!(session)).map(|w| w["partner_id"].is_string())
 }
 
 /// 名單上這個程序編號的視窗現在的代號
@@ -26,8 +26,8 @@ async fn 唯一的鍵是格式不合的對話編號_第二輪代號不回報給�
     core.refresh_roster(T0 + 10_000).await;
     let second = id_of_pid(&core, 5001).expect("5001 有代號");
     assert_ne!(first, second, "前提：目錄把這個鍵當沒有，每輪換新代號");
-    assert!(!reported_with_id(&rig, "abc"), "第二輪的代號不回報給後台");
-    assert!(reported_with_id(&rig, "sess-0002-bbbb"), "對照：鍵合格式的照常回報");
+    assert_eq!(reported_with_id(&rig, "abc"), None, "第二輪的代號不回報給後台：整列暫不上報（#2727），不是只拿掉代號");
+    assert_eq!(reported_with_id(&rig, "sess-0002-bbbb"), Some(true), "對照：鍵合格式的照常回報");
     let known = core.name_tables().known;
     assert!(!known.contains(&"T-乙".to_string()), "不記進認得的夥伴存檔：{known:?}");
     assert!(known.contains(&"T-丙".to_string()), "對照：鍵合格式的照常記：{known:?}");

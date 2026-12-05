@@ -11,7 +11,7 @@ import { canOfferModelSwitch, modelSwitchBlock } from '../../ui/lib/launch/model
 import { styleCss } from '../helpers/ui-css.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
-const F = (node, agent, o = {}) => ({ id: `${node}/${agent}`, node, agent, nick: agent, device: '家用機', status: 'online', engine: 'claude', ...o })
+const F = (node, agent, o = {}) => ({ id: `${node}/${agent}`, partnerId: 'p_00000000000000000005', node, agent, nick: agent, device: '家用機', status: 'online', engine: 'claude', ...o })
 const ctx = { machines: { H: { online: true, launcher: { profiles: [] } }, C: { online: true, launcher: null } }, loaded: true, signedIn: true }
 const KINDS = {
   'Claude 在線': F('H', 'a'), 'Claude 離線': F('H', 'b', { status: 'offline' }), '背景工作者在線': F('H', 'g', { engine: 'gemini' }), '背景工作者離線': F('H', 'g', { engine: 'gemini', status: 'offline' }),

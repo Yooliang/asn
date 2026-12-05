@@ -47,7 +47,7 @@ test('夥伴選單一律沒有「納入管理」（#1557 搬到工作管理員�
       assert.ok(!keys.includes('p:adopt') && !keys.includes('adopt'), `${c.name} ${s}`)
     }
   }
-  const f = { node: SELF, agent: 'c', nick: 'c', status: 'idle' }
+  const f = { partnerId: 'p_00000000000000000007', node: SELF, agent: 'c', nick: 'c', status: 'idle' }
   const ctx = { machines: { P: { online: true, launcher: {} } }, loaded: true, signedIn: true }
   assert.ok(!partnerMenuItems(f, ctx).some(i => i.key === 'p:adopt'), '名單右鍵沒有')
   assert.ok(!managePanelItems(f, ctx, []).some(i => i.key === 'p:adopt'), 'Aero「管理」沒有')

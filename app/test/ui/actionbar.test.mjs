@@ -97,7 +97,7 @@ test('群組列表：未讀徽章垂直置中、不被拉長；大頭像與個�
 
 test('一對一「管理」選單（#539 瘦身）：沒有前後景切換、切換模型與喚醒（喚醒在第 2 格）；分隔線後接邀請；反灰原因 20 字內', async () => {
   const { managePanelItems } = await import('../../ui/lib/chat/actionbar.mjs')
-  const f = { id: 'H/a', node: 'H', agent: 'asn-2', window: 'w1', status: 'online' }
+  const f = { id: 'H/a', partnerId: 'p_00000000000000000003', node: 'H', agent: 'asn-2', window: 'w1', status: 'online' }
   const ctx = { loaded: true, signedIn: true, machines: { H: { online: true, launcher: true } } }
   const inv = opsMenuItems(f)
   const it = managePanelItems(f, ctx, inv, { selfNode: 'H' })

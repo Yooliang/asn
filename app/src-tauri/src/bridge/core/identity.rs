@@ -11,6 +11,7 @@ use crate::partner::store::LoadNote;
 
 mod stall;
 mod vet;
+mod withheld;
 pub(super) use vet::sent_codes;
 #[cfg(test)]
 mod probe;
@@ -29,10 +30,14 @@ pub(super) struct Identity {
     synced: bool,
     /// 讀存檔時有壞檔、版本不認得或略過的筆：收下過的紀錄可能不完整，同樣不下結論
     doubtful: bool,
-    /// 這一輪沒有任何可認鍵的視窗拿到的代號（下一輪就換）：不回報給後台，免得每輪建一位新夥伴
+    /// 這一輪沒有任何可認鍵的視窗拿到的代號（下一輪就換）：整列不放進夥伴同步（#2727），等有鍵、代號穩定那一輪才帶代號上報，免得後台替它另發一個
     fleeting: HashSet<PartnerId>,
+    /// 這一輪暫不上報的視窗與連續輪數（只給 log 用，見 `identity/withheld.rs`）
+    withheld: withheld::WithheldLog,
     /// 上一輪因為代號核對不過而略過的答覆內容（同一句不重複記，見 `identity/vet.rs`）
     skipped_told: String,
+    /// 上一份「後台給了目錄不認得的代號」的 log 內容（同一份不重複記，見 `identity/withheld.rs`）
+    unknown_told: String,
 }
 
 impl Identity {
@@ -41,7 +46,7 @@ impl Identity {
         let token = DirectoryToken(());
         let directory = PartnerDirectory::new(&token);
         let gen = directory.claim_generation(&token);
-        Identity { directory, token, gen, stall: Default::default(), health: Arc::default(), asn: None, synced: false, doubtful: false, fleeting: HashSet::new(), skipped_told: String::new() }
+        Identity { directory, token, gen, stall: Default::default(), health: Arc::default(), asn: None, synced: false, doubtful: false, fleeting: HashSet::new(), withheld: Default::default(), skipped_told: String::new(), unknown_told: String::new() }
     }
 
     /// 後台是不是收下過這一位：還沒同步成功過、存檔不完整、或沒有代號時回 None（不猜）
@@ -112,13 +117,18 @@ impl Core {
         seen.extend(awaiting.iter().map(|a| partner_round::observe_awaiting(a, process(a.root_pid))));
         // 有沒有可認的鍵，照目錄認人的標準算（格式不合的對話編號不算）
         let keyed: Vec<bool> = seen.iter().map(crate::partner::bind::has_usable_key).collect();
+        // 名單上沒有可認鍵的視窗：這一輪暫不上報（記下視窗名與缺的鍵，同步前寫 log）
+        let unkeyed: Vec<withheld::Withheld> =
+            list.iter().zip(&seen).zip(&keyed).filter(|(_, keyed)| !**keyed).map(|((w, o), _)| withheld::Withheld { pid: w.pid, name: w.name.clone(), missing: withheld::missing_keys(o) }).collect();
         let identity = &mut self.identity;
         identity.fleeting.clear();
+        identity.withheld.now.clear();
         let Some(ids) = identity.directory.ingest(&identity.token, identity.gen, seen, now) else {
             list.iter_mut().for_each(|w| w.partner_id = None);
             identity.asn = None;
             return Vec::new();
         };
+        identity.withheld.now = unkeyed;
         for (w, id) in list.iter_mut().zip(&ids) {
             w.partner_id = Some(id.clone());
         }
@@ -217,13 +227,11 @@ impl Core {
         self.identity.directory.clone()
     }
 
-    /// 回報夥伴同步用的名單：下一輪就會換代號的那幾位不帶代號
+    /// 回報夥伴同步用的名單：沒有任何可認鍵的視窗（下一輪就會換代號）整列不放進去（#2727）。
+    /// 只拿掉代號、仍上報這一列的話，後台會替沒代號的列自己另發一個，之後手機拿後台的代號操作、電腦認不得。
+    /// 等它有鍵、代號穩定的那一輪才帶電腦發的代號上報；名單上傳（`roster`）不受影響，視窗照樣列出、本來就不帶代號
     pub(super) fn reportable_windows(&self) -> Vec<Window> {
-        let mut windows = self.roster.clone();
-        for w in windows.iter_mut().filter(|w| w.partner_id.as_ref().is_some_and(|id| self.identity.fleeting.contains(id))) {
-            w.partner_id = None;
-        }
-        windows
+        self.roster.iter().filter(|w| !w.partner_id.as_ref().is_some_and(|id| self.identity.fleeting.contains(id))).cloned().collect()
     }
 
     /// ASN 自己的視窗的代號
