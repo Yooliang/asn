@@ -705,8 +705,9 @@ mod tests {
         assert!(cached.contains_key("sess-aaaa"));
         refresh_targets(&mut sc, &mut book, &[root], &[], 2, &mut told, &mut cached, &mut newly);
         assert!(cached.is_empty(), "視窗不在了：快取記錄清掉");
+        assert_eq!(sc.cached_files(), 0, "掃描器裡的快取也要清掉");
         assert_eq!(book.windows.len(), 1, "之前的視窗的合計要留著");
-        assert!(sc.file_tokens(&f).is_ok());
+        assert!(sc.file_tokens(&f).is_ok(), "清掉快取後還能重新讀");
     }
 
     #[test]

@@ -490,6 +490,12 @@ impl Scanner {
         out
     }
 
+    /// 掃描器現在快取了幾個檔（測試用：看視窗結束後有沒有清掉）
+    #[cfg(test)]
+    pub(crate) fn cached_files(&self) -> usize {
+        self.files.len()
+    }
+
     /// 丟掉這個檔的快取（「重新計算」用：下一次整檔重讀）
     pub fn forget(&mut self, path: &Path) {
         self.files.remove(path);
