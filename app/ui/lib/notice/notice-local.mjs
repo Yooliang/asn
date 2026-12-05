@@ -55,16 +55,16 @@ export function buildLocalNotices({ keyless = null, unnumberedList = [], nodeNam
     const batch = keylessBatchKey(removable, [...config, ...(stuck?.names ?? [])])
     if (hasNewMember(dismissed?.[KEYLESS_KIND], batch.split(SEP))) {
       const lines = []
-      if (config.length) lines.push(`${names(config)} ${config.length > 1 ? `這 ${config.length} 位的` : '的'}設定不完整，所以沒有出現在名單上。按「${FILL_ACTION}」，ASN 會替${config.length > 1 ? '它們' : '它'}補齊設定並重新載入，讓${config.length > 1 ? '它們' : '它'}回到名單。`)
+      if (config.length) lines.push(`這台電腦上，${names(config)} ${config.length > 1 ? `這 ${config.length} 位的` : '的'}設定不完整，所以沒有出現在名單上。按「${FILL_ACTION}」，ASN 會替${config.length > 1 ? '它們' : '它'}補齊設定並重新載入，讓${config.length > 1 ? '它們' : '它'}回到名單。`)
       if (stuck?.text) lines.push(`${names(stuck.names)}：${stuck.text.replace(/。$/, '')}。`)
-      if (removable.length) lines.push(`${lines.length ? '還有' : '有'} ${removable.length} 位舊的 ${names(removable)} 夥伴已經不能用了。按「${REMOVE_ACTION}」清掉${removable.length > 1 ? '它們' : '它'}，再另外開新夥伴。`)
+      if (removable.length) lines.push(`這台電腦上${lines.length ? '還有' : '有'} ${removable.length} 位舊的 ${names(removable)} 夥伴已經不能用了。按「${REMOVE_ACTION}」清掉${removable.length > 1 ? '它們' : '它'}，再另外開新夥伴。`)
       if (keyless?.failed) lines.push(KEYLESS_FAIL_LINE)
       const actions = []
       if (config.length) actions.push({ id: 'fill', label: keyless?.filling ? FILL_BUSY : FILL_ACTION, disabled: keyless?.filling === true || keyless?.removing === true })
       if (removable.length) actions.push({ id: 'remove', label: keyless?.removing ? REMOVE_BUSY : REMOVE_ACTION, disabled: keyless?.removing === true || keyless?.filling === true })
       rows.push({
         key: `local:${KEYLESS_KIND}`, kind: KEYLESS_KIND, level: 'A', batch,
-        title: `有 ${all.length} 位內建通道夥伴現在不會出現在名單上`,
+        title: `這台電腦上有 ${all.length} 位內建通道夥伴現在不會出現在名單上`,
         lines, text: lines.join('\n'), note: DISMISS_NOTE, actions, dismissible: true,
       })
     }
@@ -95,8 +95,16 @@ export function buildLocalNotices({ keyless = null, unnumberedList = [], nodeNam
 export function pruneDismissed(dismissed, { keyless = null, unnumberedList = null } = {}) {
   const out = { ...readEmpty(), ...dismissed }
   if (keyless && !(keyless.removable?.length || keyless.config?.length) && !keyless.stuck) out[KEYLESS_KIND] = ''   // 補好但還沒放回名單（stuck）的那則還在，關掉的記錄不能清
+  else if (keyless) out[KEYLESS_KIND] = shrinkRecord(out[KEYLESS_KIND], [...(keyless.removable ?? []), ...(keyless.config ?? []), ...(keyless.stuck?.names ?? [])])
   if (Array.isArray(unnumberedList) && !unnumberedList.length) out[UNNUMBERED_KIND] = ''
+  else if (Array.isArray(unnumberedList)) out[UNNUMBERED_KIND] = shrinkRecord(out[UNNUMBERED_KIND], unnumberedMembers(unnumberedList))
   return out
+}
+/** 名單縮水（有人補好、拿到編號）時，把記錄收成「記錄 ∩ 現有成員」：修好又壞的同一位不會被當成舊成員而不再提醒 */
+const shrinkRecord = (recorded, members) => {
+  if (!recorded) return ''
+  const now = new Set(members)
+  return String(recorded).split(SEP).filter(m => now.has(m)).join(SEP)
 }
 const readEmpty = () => ({ [KEYLESS_KIND]: '', [UNNUMBERED_KIND]: '' })
 
@@ -160,7 +168,7 @@ export const AsnNoticeList = {
         <p class="ln-sub" v-if="r.note">{{ r.note }}</p>
         <div class="ln-acts">
           <asn-button v-for="a in r.actions" :key="a.id" level="primary" :disabled="a.disabled" @click="$emit('action', r, a.id)">{{ a.label }}</asn-button>
-          <asn-button v-if="r.dismissible" level="secondary" @click="$emit('dismiss', r)">{{ DISMISS_ACTION }}</asn-button>
+          <asn-button v-if="r.dismissible" level="secondary" :aria-label="DISMISS_ACTION + '：' + r.title" @click="$emit('dismiss', r)">{{ DISMISS_ACTION }}</asn-button>
         </div>
       </template>
     </li>

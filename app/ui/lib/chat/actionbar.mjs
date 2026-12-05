@@ -15,7 +15,7 @@ import { idleCountOf, taskCountOf, taskView } from '../tasks/tasks.mjs'
 import { CONSOLE_QUERY_TIMEOUT_MS, consoleReq, engineForProfile, withTimeout } from '../partner/partner-launch-ui.mjs'
 import { opLineNote, runFor } from '../mobile/mobile-ops.mjs'
 import { WAKE_ENGINES, initialOpsCtx, menuItems, partnerEngine, sharedWhy } from '../partner/partner-ops.mjs'
-import { runArchive } from '../partner/archive.mjs'
+import { archiveResultText, runArchive } from '../partner/archive.mjs'
 import { showResult } from '../core/ui-kit.mjs'
 import { WHY_MAX, briefWhy, buildPartnerMenu } from '../partner/partner-menu.mjs'
 export { WHY_MAX, briefWhy }   // 反灰原因縮短搬到 partner-menu.mjs（#1559），這裡照舊轉出
@@ -522,7 +522,7 @@ export const ActionBar = {
       const op = key.slice(2)
       if (op === 'archive' || op === 'unarchive') {
         const r = await runArchive(props.api, props.friend, op === 'archive')
-        showResult(r.ok ? 'ok' : 'fail', r.text, { at: 'chat' })   // 對話視窗：放在訊息區下緣、輸入區上方
+        showResult(r.ok ? 'ok' : 'fail', archiveResultText(props.friend, r), { at: 'chat' })   //對話視窗：放在訊息區下緣、輸入區上方
         return
       }
       Object.assign(opDlg, { open: true, item: { key: op, ok: true, reason: '' } })

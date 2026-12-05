@@ -70,6 +70,7 @@ export const makeOpRun = ({ onArchived = async () => {}, archive = runArchive } 
   if (!r.ok) console.info('[ASN] 封存失敗', op, r.text)
   await onArchived(r)
   const v = { phase: r.ok ? 'done' : 'failed', done: true, text: r.text }
+  if (!r.ok) v.noRetry = true // 與電腦同一種句子：夥伴名＋原因，不叫人再按一次（原因多半不是按一次就會好）
   h.onUpdate?.(v)
   return v
 }
@@ -222,8 +223,8 @@ export function opDialogText(op, name, device = '', engine = 'claude', { hasList
     }
     case 'restart': return { title, lead: `要重開「${name}」${where}內建通道的工作者嗎？會先結束它的程序，再由 ASN 重新啟動，對話會保留。`, points: [], ok: '重開', auto: false }
     case 'handover': if (engine === 'self_pull') return {
-      title: SELF_PULL_LABEL, lead: `要把${where}「${name}」這個 agy 接進收發室嗎？請給它一個名字。`, ok: SELF_PULL_LABEL, auto: false,
-      points: ['接進來後，在這個 agy 裡跑 asn-cli 就能用這個名字寄信、收信', '別人寄給它的信不會自動送進去，要它自己收；寄件人會收到「對方要自己收信，可能比較晚看到」', '關掉這個 agy 就不算了，下次開要再接一次'],
+      title: SELF_PULL_LABEL, lead: `要把${where}「${name}」這個 Gemini 視窗接進收發室嗎？請給它一個名字。`, ok: SELF_PULL_LABEL, auto: false,
+      points: ['接進來後，在這個 Gemini 視窗裡跑 asn-cli 就能用這個名字寄信、收信', '別人寄給它的信不會自動送進去，要它自己收；寄件人會收到「對方要自己收信，可能比較晚看到」', '關掉這個 Gemini 視窗就不算了，下次開要再接一次'],
     }
     if (engine === 'pi_adopt') return {
       title: '接手', lead: `要讓 ASN 接手${where}「${name}」這個 pi 的對話嗎？之後可以從名單收信、改名、切換模型。`, ok: '接手', auto: false, ack: PI_ADOPT_ACK, danger: true,
@@ -297,13 +298,13 @@ export const PartnerOpDialog = {
       if (props.selfNode && props.friend.node !== props.selfNode) { st.error = '只能在那台電腦的 ASN 上接進收發室'; return }
       const pid = selfPullPid(props.friend)
       const newName = String(form.newName ?? '').trim()
-      if (!pid) { st.error = '看不出這個 agy 是哪一個程序，請稍後再操作一次'; return }
+      if (!pid) { st.error = '看不出這是哪一個 Gemini 視窗，請關掉它重開後再接'; return }
       if (!newName) { st.error = '請給它一個名字'; return }
       st.error = ''; st.busy = true
       try {
         const r = await props.api.selfWindowRegister({ pid, name: newName, taken: props.taken.map(String) })
         st.phase = 'progress'
-        st.view = { phase: 'done', done: true, text: `已接進收發室，名字是「${r?.name ?? newName}」。在那個 agy 裡跑 asn-cli 就能寄信、收信。` }
+        st.view = { phase: 'done', done: true, text: `已接進收發室，名字是「${r?.name ?? newName}」。在那個 Gemini 視窗裡跑 asn-cli 就能寄信、收信。` }
         emit('done', { op: props.op, view: st.view })
       } catch (e) { st.error = String(e?.message ?? e) || '接不進來，請稍後再試' }
       st.busy = false

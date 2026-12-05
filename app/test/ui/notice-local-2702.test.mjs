@@ -140,19 +140,19 @@ const KL = { removable: ['Gemini'], config: ['Gemini', 'Grok'] }
 test('_2702_通知列_舊內建通道夥伴_白話_不出現檔名與內部名詞_有補編號與移除兩個按鈕', () => {
   const [row] = buildLocalNotices({ keyless: KL })
   assert.equal(row.kind, 'keyless'); assert.equal(row.level, 'A'); assert.equal(row.dismissible, true)
-  assert.match(row.title, /^有 2 位內建通道夥伴現在不會出現在名單上$/, '去重後兩位')
-  assert.match(row.text, /Gemini、Grok 這 2 位的設定不完整，所以沒有出現在名單上/); assert.match(row.text, /按「修好並重新載入」，ASN 會替它們補齊設定並重新載入，讓它們回到名單。/); assert.doesNotMatch(row.text, /補完就會回到名單/)
-  assert.match(row.text, /還有 1 位舊的 Gemini 夥伴已經不能用了。按「移除舊夥伴」清掉它，再另外開新夥伴/)
+  assert.match(row.title, /^這台電腦上有 2 位內建通道夥伴現在不會出現在名單上$/, '去重後兩位')
+  assert.match(row.text, /^這台電腦上，Gemini、Grok 這 2 位的設定不完整，所以沒有出現在名單上/); assert.match(row.text, /按「修好並重新載入」，ASN 會替它們補齊設定並重新載入，讓它們回到名單。/); assert.doesNotMatch(row.text, /補完就會回到名單/)
+  assert.match(row.text, /這台電腦上還有 1 位舊的 Gemini 夥伴已經不能用了。按「移除舊夥伴」清掉它，再另外開新夥伴/)
   assert.doesNotMatch(row.title + row.text, INTERNAL)
   assert.doesNotMatch(row.title + row.text, /資料不完整|固定編號|略過|名冊|舊筆|設定檔|agents/, '舊的內部用語不再出現')
   assert.deepEqual(row.actions.map(a => [a.id, a.label, a.disabled]), [['fill', '修好並重新載入', false], ['remove', '移除舊夥伴', false]])
 })
 test('_2702_通知列_單數說法_只剩舊夥伴時第一行不以還有開頭', () => {
   const one = buildLocalNotices({ keyless: { removable: [], config: ['Gemini'] } })[0]
-  assert.match(one.lines[0], /^Gemini 的設定不完整/); assert.doesNotMatch(one.text, /這 1 位/)
+  assert.match(one.lines[0], /^這台電腦上，Gemini 的設定不完整/); assert.doesNotMatch(one.text, /這 1 位/)
   assert.match(one.text, /替它補齊設定並重新載入，讓它回到名單/)
   const old = buildLocalNotices({ keyless: { removable: ['甲'], config: [] } })[0]
-  assert.match(old.lines[0], /^有 1 位舊的 甲 夥伴/); assert.doesNotMatch(old.lines[0], /^還有/)
+  assert.match(old.lines[0], /^這台電腦上有 1 位舊的 甲 夥伴/); assert.doesNotMatch(old.lines[0], /^還有/)
 })
 test('_2702_通知列_只有名冊舊筆時沒有補編號鈕_只有設定檔舊筆時沒有移除鈕', () => {
   assert.deepEqual(buildLocalNotices({ keyless: { removable: ['甲'], config: [] } })[0].actions.map(a => a.id), ['remove'])
@@ -426,7 +426,7 @@ const existsSync_ = f => existsSync(new URL(`../../${f}`, import.meta.url))
 
 // ---------- #2704：夥伴操作失敗走位置 D ----------
 const F = (node, agent) => ({ id: fid(node, agent), node, partnerId: PID(node, agent), agent, nick: agent, status: 'online', engine: 'claude', device: '設備' })
-const RUST_UNKNOWN = '這台電腦認不得這位夥伴（可能已經關了很久），請重新整理名單再試'
+const RUST_UNKNOWN = '這台電腦認不得這位夥伴（可能已經關了很久），請重新整理名單再試'   // 舊版電腦端的原句：還沒更新的電腦照樣接得住（新句見 ops-2702-fix.test.mjs）
 const quiet = async fn => { const o = console.info; console.info = () => {}; try { await fn() } finally { console.info = o; dismissResult() } }
 const clock = () => { let t = 1_000_000; return { now: () => t, sleep: async ms => { t += ms } } }
 const runnerFor = (api, state) => { const c = clock(); return createOpRunner({ api, state, failAt: 'list', run: (a, f, op, input, o) => runPartnerOp(a, f, op, input, { ...o, ...c }), setTimer: () => 0, clearTimer: () => {} }) }

@@ -272,8 +272,8 @@ test('#2425 AsnToast 依 at 寫行內位置：給 at 才有，手機（沒給）
 test('#2425 電腦版位置的接線：訊息區與名單區各有錨點；封存／釘選滿的呼叫端各自說 at；CSS 預設只給手機與找不到錨點時用（底部）', () => {
   assert.match(jsSource('ui/lib/chat/chatpane.mjs'), /<div class="msgs" data-toast-anchor="chat"/, '訊息區（輸入區正上方）是對話錨點')
   assert.match(read('pages/list/list.html'), /<div class="content" role="tabpanel" data-toast-anchor="list">/, '名單區（搜尋框與分頁列下面）是名單錨點')
-  assert.match(read('lib/chat/actionbar.mjs'), /showResult\(r\.ok \? 'ok' : 'fail', r\.text, \{ at: 'chat' \}\)/, '功能列的封存：對話視窗')
-  assert.match(jsSource('ui/pages/list/list.js'), /showResult\(r\.ok \? 'ok' : 'fail', r\.text, \{ at: 'list' \}\)/, '名單的封存：名單區')
+  assert.match(read('lib/chat/actionbar.mjs'), /showResult\(r\.ok \? 'ok' : 'fail', archiveResultText\(props\.friend, r\), \{ at: 'chat' \}\)/, '功能列的封存：對話視窗')
+  assert.match(jsSource('ui/pages/list/list.js'), /showResult\(r\.ok \? 'ok' : 'fail', archiveResultText\(f, r\), \{ at: 'list' \}\)/, '名單的封存：名單區')
   assert.match(jsSource('ui/pages/list/list.js'), /showResult\('fail', r\.text, \{ at: 'list' \}\)/, '名單的釘選滿：名單區')
   assert.doesNotMatch(jsSource('ui/pages/m/m.js'), /\bat: '(?:chat|list)'/, '手機不給 at，維持底部')
   const css = read('themes/base/kit.css')
@@ -325,7 +325,7 @@ test('#2425 第 1 處 電腦釘選滿：togglePin 失敗（滿 50 個）才提�
 test('#2425 第 2 處 電腦封存結果：封存／取消封存做完都提示，成功 ok、失敗 fail，字用 runArchive 回的原文', () => {
   const src = jsSource('ui/pages/list/list.js')
   const fn = src.slice(src.indexOf('async function setArchived'), src.indexOf('function closeOpDlg'))
-  assert.match(fn, /const r = await runArchive\(transport, f, archived\)\s*\n\s*if \(r\.ok\) await core\.refreshRoster\(\)\s*\n\s*showResult\(r\.ok \? 'ok' : 'fail', r\.text, \{ at: 'list' \}\)/)
+  assert.match(fn, /const r = await runArchive\(transport, f, archived\)\s*\n\s*if \(r\.ok\) await core\.refreshRoster\(\)\s*\n\s*showResult\(r\.ok \? 'ok' : 'fail', archiveResultText\(f, r\), \{ at: 'list' \}\)/)
   assert.doesNotMatch(src, /archiveNote/)
   // env-notice 已在 PR-4 搬去設定頁終端區（見 list-notes-pr4.test.mjs）；名單上不再有它
   assert.doesNotMatch(read('pages/list/list.html'), /env-notice|archive-note/)
@@ -334,7 +334,7 @@ test('#2425 第 2 處 電腦封存結果：封存／取消封存做完都提示�
 test('#2425 第 3 處 對話視窗功能列封存結果：封存／取消封存做完提示，ok／fail 照結果；功能列不再有 ab-note', () => {
   const src = read('lib/chat/actionbar.mjs')
   const fn = src.slice(src.indexOf("if (op === 'archive' || op === 'unarchive') {"), src.indexOf("Object.assign(opDlg, { open: true, item: { key: op"))
-  assert.match(fn, /const r = await runArchive\(props\.api, props\.friend, op === 'archive'\)\s*\n\s*showResult\(r\.ok \? 'ok' : 'fail', r\.text, \{ at: 'chat' \}\)[^\n]*\n\s*return/)
+  assert.match(fn, /const r = await runArchive\(props\.api, props\.friend, op === 'archive'\)\s*\n\s*showResult\(r\.ok \? 'ok' : 'fail', archiveResultText\(props\.friend, r\), \{ at: 'chat' \}\)[^\n]*\n\s*return/)
 })
 
 test('#2425 第 4 處 手機封存結果：onArchived 做完提示，ok／fail 照結果；m.html 不再有 m-archive-note', () => {

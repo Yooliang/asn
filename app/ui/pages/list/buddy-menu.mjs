@@ -13,7 +13,7 @@ import { placeMenu, placeSubmenu, submenuNext } from '../../lib/roster/menu-plac
 import { createOpRunner, loadOpsContext } from '../../lib/partner/partner-ops-ui.mjs'
 import { LAUNCH_TRACK_POLL_MS } from '../../lib/launch/launcher-poll.mjs'
 import { initialOpsCtx, sharedWhy } from '../../lib/partner/partner-ops.mjs'
-import { runArchive, setLocalArchiver } from '../../lib/partner/archive.mjs'
+import { archiveResultText, runArchive, setLocalArchiver } from '../../lib/partner/archive.mjs'
 import {
   backgroundRestoreNoticeText, collectLaunchFailures, collectLaunchModelUsed, findBackgroundTimeouts,
   launchFailedNoticeText, shouldRestoreForeground
@@ -95,7 +95,7 @@ setLocalArchiver((f, a) => core.setLocalArchived(f, a))
 async function setArchived(f, archived) {
   const r = await runArchive(transport, f, archived)
   if (r.ok) await core.refreshRoster()
-  showResult(r.ok ? 'ok' : 'fail', r.text, { at: 'list' })
+  showResult(r.ok ? 'ok' : 'fail', archiveResultText(f, r), { at: 'list' })
 }
 export function closeOpDlg() { opDlg.open = false }
 // 夥伴操作的進度：對話框送出後收起，進度就地顯示在名單上方的提示列（#1800）；改名完成要讓釘選跟著換位址
