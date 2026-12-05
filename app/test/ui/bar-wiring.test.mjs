@@ -1,0 +1,155 @@
+// 對話底部那一條接上 ChatPane 以後（開發紀律四之二）：真的掛載，驗各個來源經固定函式說話的結果——
+// 先後（遠端打字 > 語音 > 其他）、5 秒自己消失、手機關掉額度列時的規矩、失敗留記錄、換夥伴清掉、條上沒有按鈕。
+// 時間用換掉全域 setTimeout 的假時鐘（只收 5 秒那一種），不真的等；文字用真的夥伴名與檔名。
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { mountComponent } from '../helpers/render.mjs'
+
+const hadVue = Object.getOwnPropertyDescriptor(globalThis, 'Vue')
+const probe = mountComponent({ render() { return globalThis.Vue.h('i') } })
+globalThis.Vue = probe.Vue
+const { ChatPane } = await import('../../ui/lib/chat/chatpane.mjs')
+probe.unmount()
+if (hadVue) Object.defineProperty(globalThis, 'Vue', hadVue); else delete globalThis.Vue
+
+const settle = async m => { for (let i = 0; i < 6; i++) { await new Promise(r => setTimeout(r, 0)); await m.nextTick() } }
+const NAME = 'asn西川'
+const FAR = '2099-01-01T00:00:00Z'
+const FILE = { id: '11111111-1111-4111-8111-111111111111', kind: 'file', name: '十二月電費單.pdf', mime: 'application/pdf', bytes: 120_000, expires_at: FAR }
+const F = (o = {}) => ({ id: 'M1/p1', node: 'M1', agent: 'a', nick: NAME, engine: 'claude', status: 'idle', partnerId: 'p_' + 'a'.repeat(20), ...o })
+const SAVED = 'C:\\Users\\asn西川\\Downloads\\ASN\\十二月電費單.pdf'
+const bar = m => m.find('.typing')
+const barText = m => bar(m).textContent.replace(/\s+/g, ' ').trim()
+
+// 假時鐘：條的預設 5 秒收進 pending，測試決定何時到期
+function fakeFive() {
+  const real = { st: globalThis.setTimeout, ct: globalThis.clearTimeout }
+  const pending = new Map(); let seq = 0
+  globalThis.setTimeout = (f, ms, ...a) => { if (ms > 0 && ms <= 5000 && ms > 4000) { const id = `five-${++seq}`; pending.set(id, f); return id } return real.st(f, ms, ...a) }
+  globalThis.clearTimeout = id => { if (typeof id === 'string' && pending.has(id)) pending.delete(id); else real.ct(id) }
+  return { pending, fire() { const fs = [...pending.values()]; pending.clear(); fs.forEach(f => f()) }, restore() { globalThis.setTimeout = real.st; globalThis.clearTimeout = real.ct } }
+}
+
+// 看別台畫面時，遠端狀態由子元件經 setRemoteBar 回報；用外殼元件拿到實例直接呼叫。
+// 外殼不轉發 emit，留記錄的事件（bar-record）由外殼傳 onBarRecord 收進 records
+let cp = null
+const records = []
+const Shell = { inheritAttrs: false, render() { return globalThis.Vue.h(ChatPane, { ...this.$attrs, onBarRecord: e => records.push(e), ref: el => { cp = el } }) } }
+const mountShell = async propsFn => { records.length = 0; const m = mountComponent(Shell, propsFn); await settle(m); return m }
+const fileLog = () => [{ k: 'them', text: '', t: 1, id: 'm1', photos: [FILE] }]
+const clickSave = async m => { await m.trigger(m.find('.att .filecard'), 'click'); await settle(m) }
+
+test('存檔成功：條上寫存到哪裡（成功綠邊）、5 秒後恢復成額度列；條上沒有按鈕', async () => {
+  const t = fakeFive()
+  const m = await mountShell(V => V.reactive({ friend: F(), log: fileLog(), noBar: true, photoApi: { save: async () => SAVED, reveal: async () => {} } }))
+  try {
+    assert.ok(m.find('.typing .usage-bar'), '一開始是額度列')
+    await clickSave(m)
+    assert.equal(barText(m), `已存到：${SAVED}`)
+    assert.match(bar(m).className, /typing-op/); assert.match(bar(m).className, /is-done/)
+    assert.equal(bar(m).querySelector('button'), null, '條上沒有按鈕')
+    assert.equal(t.pending.size, 1, '排了 5 秒')
+    t.fire(); await settle(m)
+    assert.ok(m.find('.typing .usage-bar'), '5 秒後切回額度列')
+    assert.equal(records.length, 1, '路徑太長、一行放不下會被截掉，所以留一行記錄（短的成功不留，見 bar-status.test.mjs）')
+    assert.deepEqual(records[0], { friendId: 'M1/p1', text: `已存到：${SAVED}`, tone: 'ok', key: 'save' })
+  } finally { t.restore(); m.unmount() }
+})
+
+test('存檔失敗：紅邊；同時在對話尾端留記錄（bar-record，帶夥伴代號）；有額度列可回時也照 5 秒切回去', async () => {
+  const t = fakeFive()
+  const m = await mountShell(V => V.reactive({ friend: F(), log: fileLog(), noBar: true, photoApi: { save: async () => { throw new Error('磁碟已滿，沒有存好') }, reveal: async () => {} } }))
+  try {
+    await clickSave(m)
+    assert.match(barText(m), /磁碟已滿/)
+    assert.match(bar(m).className, /is-failed/)
+    assert.equal(records.length, 1, '失敗留記錄一次')
+    assert.equal(records[0].friendId, 'M1/p1'); assert.equal(records[0].tone, 'fail'); assert.equal(records[0].key, 'save'); assert.match(records[0].text, /磁碟已滿/)
+    assert.equal(t.pending.size, 1, '排了 5 秒')
+    t.fire(); await settle(m)
+    assert.ok(m.find('.typing .usage-bar'), '5 秒後切回額度列（話已經留在對話裡）')
+  } finally { t.restore(); m.unmount() }
+})
+
+test('手機關掉額度列：成功 5 秒仍消失、條收起；失敗留著（蓋掉、撤回、離開這位夥伴才清）', async () => {
+  const t = fakeFive()
+  let ok = true
+  let props
+  const m = await mountShell(V => (props = V.reactive({ friend: F(), log: fileLog(), noBar: true, usageBar: false, photoApi: { save: async () => { if (ok) return SAVED; throw new Error('磁碟已滿，沒有存好') }, reveal: async () => {} } })))
+  try {
+    assert.match(bar(m).className, /usage-strip-off/, '閒著時整條不顯示')
+    await clickSave(m)
+    assert.equal(barText(m), `已存到：${SAVED}`)
+    t.fire(); await settle(m)
+    assert.match(bar(m).className, /usage-strip-off/); assert.equal(barText(m), '', '成功 5 秒後條收起')
+    ok = false
+    await clickSave(m)
+    assert.match(barText(m), /磁碟已滿/)
+    assert.equal(t.pending.size, 0, '失敗不排自己消失的計時')
+    props.friend = F({ id: 'M1/p2', partnerId: 'p_' + 'b'.repeat(20), nick: '小文' }); await settle(m)
+    assert.equal(barText(m), '', '離開這位夥伴的對話才清')
+    assert.match(bar(m).className, /usage-strip-off/)
+  } finally { t.restore(); m.unmount() }
+})
+
+test('先後：遠端打字警示（90）蓋住語音提示（70）、語音提示蓋住其他遠端提示（60）；撤回後底下的露出來', async () => {
+  const voice = V => V.reactive({ note: '', install: { needed: false, busy: false, text: '' }, mic: { phase: 'idle' }, tts: { error: '' } })
+  let vs
+  const m = await mountShell(V => { vs = voice(V); return V.reactive({ friend: F(), log: [], noBar: true, voice: { state: vs, toggleMic: async () => {}, cancelMic: async () => {}, dismissInstall() {}, installStt: async () => {}, speak() {}, stopSpeak() {} } }) })
+  try {
+    cp.setRemoteBar('view', { level: 'warn', text: '看畫面的時間快到了' }); await settle(m)
+    assert.equal(barText(m), '看畫面的時間快到了')
+    vs.note = '通話中，不能同時用語音輸入。'; await settle(m)
+    assert.equal(barText(m), '通話中，不能同時用語音輸入。', '語音提示蓋住其他遠端提示')
+    assert.match(bar(m).className, /is-failed/, '語音失敗用失敗的樣式')
+    cp.setRemoteBar('input', { level: 'danger', text: `遠端打字・${NAME}（30家用）・含回答權限框` }); await settle(m)
+    assert.equal(barText(m), `遠端打字・${NAME}（30家用）・含回答權限框`)
+    assert.match(bar(m).className, /typing-danger/)
+    assert.equal(bar(m).querySelector('button'), null, '打字警示旁沒有「結束打字」鈕')
+    cp.setRemoteBar('input', null); await settle(m)
+    assert.equal(barText(m), '通話中，不能同時用語音輸入。')
+    vs.note = ''; await settle(m)
+    assert.equal(barText(m), '看畫面的時間快到了')
+    cp.setRemoteBar('view', null); await settle(m)
+    assert.ok(m.find('.typing .usage-bar'))
+    assert.equal(records.length, 1, '只有語音失敗留記錄一次；遠端提示不留')
+    assert.deepEqual(records[0], { friendId: 'M1/p1', text: '通話中，不能同時用語音輸入。', tone: 'fail', key: 'voice' })
+  } finally { m.unmount() }
+})
+
+test('換夥伴：前一位的訊息不殘留（記錄已寫進他自己的對話）', async () => {
+  let props
+  const m = await mountShell(V => (props = V.reactive({ friend: F({ waiting: true }), log: [], noBar: true })))
+  try {
+    assert.equal(barText(m), '✎ 已送出，等對方回信…')
+    props.friend = F({ id: 'M1/p2', partnerId: 'p_' + 'b'.repeat(20), nick: '小文' }); await settle(m)
+    assert.ok(m.find('.typing .usage-bar'), '另一位夥伴沒有在等回信，不殘留')
+    props.friend = F({ waiting: true }); await settle(m)
+    assert.equal(barText(m), '✎ 已送出，等對方回信…', '換回來，那位還在等就再說一次')
+  } finally { m.unmount() }
+})
+
+test('終端切換結束遠端打字與觀看（電腦：功能列的「終端」；手機：訊息／終端切換）：卸載遠端打字時通知那台結束', async () => {
+  const stops = []
+  const remoteViewApi = { available: async () => true, start: async () => ({ id: 'rv1', expires_s: 9999 }), stop: async id => { stops.push(['view', id]) }, pause: async () => {} }
+  const remoteInputApi = { start: async () => ({ id: 'ri1', expires_s: 9999 }), stop: async id => { stops.push(['input', id]) }, send: async () => {}, pause: async () => {} }
+  const hub = { subscribe: () => () => {}, readyFor: async () => {}, emit() {} }
+  globalThis.Terminal = class { attachCustomWheelEventHandler() {} open() {} onData() {} write() {} dispose() {} }   // 假 xterm：真的載入器在測試環境載不到
+  for (const phone of [false, true]) {
+    stops.length = 0
+    const m = await mountShell(V => V.reactive({ friend: F({ node: 'M2', device: '30家用' }), log: [], selfNode: 'M1', noBar: phone, remoteViewApi, remoteInputApi, eventHub: hub, viewActive: phone ? true : null }))
+    try {
+      await settle(m)
+      cp.remoteOn = true; await settle(m)
+      cp.remoteTyping = true; await settle(m)
+      assert.equal(cp.typingShown, true, (phone ? '手機' : '電腦') + '：進到打字')
+      assert.equal(m.find('.typing button'), null, '條上沒有按鈕')
+      if (phone) cp.showMsgs(); else cp.toggleTerm()
+      await settle(m)
+      assert.equal(cp.typingShown, false, (phone ? '手機' : '電腦') + '：打字結束')
+      assert.equal(cp.remoteShown, false, (phone ? '手機' : '電腦') + '：觀看也結束')
+      assert.ok(stops.some(s => s[0] === 'input'), (phone ? '手機' : '電腦') + '：有通知那台結束打字')
+    } finally { m.unmount() }
+  }
+  delete globalThis.Terminal
+})

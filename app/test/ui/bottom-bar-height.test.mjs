@@ -55,7 +55,7 @@ test('被看與被打字的紅條（視窗上方）：新句子，不再有舊�
 const cssFiles = () => walk(UI).filter(f => f.endsWith('.css'))
 // 去掉註解後切成 [{ sel, body }]；巢狀的 @media 裡的規則也會被切出來
 const rulesOf = css => [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(m => ({ sel: m[1].trim().replace(/^@media[^{]*\{\s*/, ''), body: m[2] }))
-const BAR_CLASSES = new Set(['typing', 'typing-op', 'typing-remote', 'typing-danger', 'typing-extra', 'typing-info', 'typing-ask', 'typing-warn', 'usage-strip', 'usage-strip-off', 'usage-bar', 'bar-text'])
+const BAR_CLASSES = new Set(['typing', 'typing-op', 'typing-remote', 'typing-danger', 'typing-info', 'typing-ask', 'typing-warn', 'usage-strip', 'usage-strip-off', 'usage-bar', 'bar-text'])
 // 規則的「主角」：逗號分開的每一段選擇器，最後一個複合選擇器上的 class 裡有底部列的 class
 const aboutBar = sel => sel.split(',').some(s => { const last = s.trim().split(/[\s>+~]+/).pop(); return [...last.matchAll(/\.([\w-]+)/g)].some(m => BAR_CLASSES.has(m[1])) })
 const barRules = () => cssFiles().flatMap(f => rulesOf(fs.readFileSync(f, 'utf8')).filter(r => aboutBar(r.sel)).map(r => ({ ...r, file: path.relative(UI, f).replace(/\\/g, '/') })))
@@ -87,35 +87,27 @@ test('底部列的樣式：--bar-h 只在 :root 定義一次、是 32px；.typin
   assert.equal(decl(one('.usage-strip-off'), 'display'), 'none', '額度列關掉時整條不佔位')
 })
 
-test('底部列的樣式：文字放不下用「…」截尾（.bar-text 可收縮），按鈕不縮（flex:none）、附加字比主要文字先縮', () => {
+test('底部列的樣式：文字放不下用「…」截尾（.bar-text 可收縮）；已經沒有附加字與按鈕的樣式', () => {
   const all = barRules()
   const t = all.find(r => r.sel === '.bar-text').body
   assert.equal(decl(t, 'flex'), '0 1 auto'); assert.equal(decl(t, 'min-width'), '0'); assert.equal(decl(t, 'overflow'), 'hidden')
   assert.equal(decl(t, 'text-overflow'), 'ellipsis'); assert.equal(decl(t, 'white-space'), 'nowrap')
-  // 附在後面的字（語音提示、夥伴操作進度）只拿剩下的位置（基底寬 0、有空位才長）、自己也用「…」截尾；否則它會把打字中的警示擠成零寬（360 寬的電腦視窗實測發生過）
-  const extra = all.find(r => r.sel === '.typing-extra').body
-  assert.equal(decl(extra, 'flex'), '1 1 0px'); assert.equal(decl(extra, 'min-width'), '0'); assert.equal(decl(extra, 'overflow'), 'hidden')
-  assert.equal(decl(extra, 'text-overflow'), 'ellipsis'); assert.equal(decl(extra, 'white-space'), 'nowrap')
-  assert.equal(decl(rulesOf(read('themes/base/style.css')).find(r => r.sel === '.aero-btn').body, 'flex'), 'none', '按鈕本來就是 flex:none')
   const remote = all.find(r => r.sel === '.typing.typing-remote').body
   assert.doesNotMatch(remote, /white-space\s*:\s*normal|overflow\s*:\s*visible/, '遠端狀態列不再折行或溢出')
+  assert.ok(!all.some(r => r.sel === '.typing-extra' || /\.typing-remote\s+\.aero-btn/.test(r.sel)), '條上沒有附加字，也沒有為條上按鈕留的樣式')
 })
 
-// ---- 範本：每一種一行的內容，文字包在 .bar-text 裡，按鈕在文字旁邊（不在裡面）；操作進度不包 ----
+// ---- 範本：條上只有兩種內容——訊息（一個 .bar-text，一行字）與額度列；沒有按鈕、沒有點擊 ----
 const typingDiv = () => { const src = read('lib/chat/chatpane/template.mjs'); const i = src.indexOf('<div class="typing"'); return src.slice(i, src.indexOf('\n  </div>', i)).split('\n').slice(1) }
 
-test('範本：.typing 的每一種內容——文字（含夥伴操作進度）都在 .bar-text 裡、按鈕不在裡面', () => {
-  const branches = typingDiv().map(l => l.trim()).filter(l => l.startsWith('<template v-'))
-  assert.equal(branches.length, 9, '九種內容（危險、語音、barFirst、操作進度、遠端、跳轉、照片、等回信、額度列）一種都沒少')
-  for (const b of branches) {
-    const inner = b.replace(/^<template [^>]*>/, '').replace(/<\/template>$/, '')
-    if (b.includes('usageShown')) { assert.match(inner, /^<usage-bar /); continue }
-    assert.match(inner, /^<span class="bar-text">[^<]*<\/span>/, `文字要包在 .bar-text：${b.slice(0, 60)}`)
-    const textSpan = inner.match(/^<span class="bar-text">([^<]*)<\/span>/)[1]
-    assert.doesNotMatch(textSpan, /button/, '按鈕不在 .bar-text 裡')
-    const rest = inner.replace(/^<span class="bar-text">[^<]*<\/span>/, '')
-    assert.doesNotMatch(rest.replace(/<button[\s\S]*?<\/button>/g, '').replace(/<span class="typing-extra"[^>]*>[^<]*<\/span>/g, ''), /\{\{/, `文字以外的只能是按鈕與附加字：${b.slice(0, 60)}`)
-  }
+test('範本：.typing 只有兩種內容——訊息（文字包在 .bar-text 裡）與額度列；沒有按鈕、沒有點擊', () => {
+  const lines = typingDiv().map(l => l.trim()).filter(Boolean)
+  const branches = lines.filter(l => l.startsWith('<template v-'))
+  assert.equal(branches.length, 2, '兩種內容：訊息、額度列')
+  assert.match(branches[0], /^<template v-if="barMsg"><span class="bar-text" :title="barMsg\.title">\{\{ barMsg\.text \}\}<\/span><\/template>$/)
+  assert.match(branches[1], /^<template v-else-if="usageShown"><usage-bar /)
+  const all = lines.join('\n')
+  assert.doesNotMatch(all, /<button|<a\s|role="button"|@click/, '條上沒有按鈕、沒有點擊（只有滑鼠停住與按著暫停倒數的指標事件）')
 })
 
 const F = (o = {}) => ({ id: 'M1/p1', node: 'M1', agent: 'a', nick: 'a', engine: 'claude', status: 'idle', partnerId: 'p_' + 'a'.repeat(20), ...o })

@@ -16,11 +16,9 @@ export const INPUT_TEXT = {
   waiting: '正在連到那台電腦……',
   typing: (machine, name) => `遠端打字・${name}（${machine}）・含回答權限框`,
   soon: '1 分鐘後結束',
-  stop: '結束打字',
   back: '只看畫面',
   waitReply: '正在連到那台電腦',
   refused: reason => (reason ? `沒有開始打字：${reason}` : '沒有開始打字，字已放回輸入框'),
-  again: '再開一次',
   sendFailed: '這段沒有送出，請再試一次。',
 }
 
@@ -50,14 +48,14 @@ export const RemoteInput = {
     machine: { type: String, default: '' },
     active: { type: Boolean, default: true },
     snap: { type: String, default: null },       // 送出後、連上那台前：最後一幅畫面的原文（帶顏色的跳脫序列）直接寫進這個 xterm 當底，上面疊「正在連到那台電腦」（#1647、#1762）；沒給＝不疊
-    barInline: { type: Boolean, default: true },  // 同 RemoteView：false＝狀態文字交給外層的狀態列（status 事件）；結束打字的鈕也由外層放（呼叫 stop）
+    barInline: { type: Boolean, default: true },  // 同 RemoteView：false＝狀態文字交給外層的狀態列（status 事件）。沒有「結束打字」「再開一次」的鈕：要結束或重來，用外層的「終端」切換（卸載時會通知那台結束）
   },
   emits: ['back', 'status', 'unsent', 'screen', 'phase', 'refused'],   // unsent：輸入框送來的那句沒送出去（多行按了取消、還沒開始就結束），交還給外層；screen：最新一幅的字與欄數（複製畫面文字、找登入網址用）
   setup(props, { emit }) {
     // 掛上時 active 就是 false：不啟動，停在「已結束」的樣子（有再開一次、改回只能看），不會一直顯示等待（#1760）
     const host = ref(null), phase = ref(props.active ? 'starting' : 'ended'), note = ref(''), soon = ref(false), warn = ref(''), askPaste = ref(null)
     const bar = computed(() => remoteBarState({ phase: phase.value, soon: soon.value, note: note.value, warn: warn.value, main: { waiting: INPUT_TEXT.waiting, active: phase.value === 'typing' ? INPUT_TEXT.typing(props.machine || props.node, props.name) : '' }, danger: true }))
-    watch(() => (bar.value ? bar.value.level + '|' + bar.value.text + '|' + phase.value : ''), () => { if (!props.barInline) emit('status', bar.value ? { ...bar.value, stoppable: phase.value === 'typing' } : null) }, { immediate: true })
+    watch(() => (bar.value ? bar.value.level + '|' + bar.value.text + '|' + phase.value : ''), () => { if (!props.barInline) emit('status', bar.value ? { ...bar.value } : null) }, { immediate: true })
     let id = '', term = null, offFrame = null, offEnd = null, warnTimer = 0, alive = true
     // 收到畫面時 xterm 還沒建好：只留最新一幅（不排隊），建好立刻補畫（#1760）
     let pendingFrame = null
@@ -212,9 +210,7 @@ export const RemoteInput = {
   template: `
 <div class="term-view term-remote term-remote-input" :class="{ 'term-desk': !barInline }" :data-toast-anchor="phase === 'ended' ? 'chat' : null">
   <p class="term-view-ask" role="status" v-if="barInline && (phase === 'starting' || phase === 'waiting')">{{ TEXT.waiting }}</p>
-  <p class="term-remote-bar term-remote-typing" role="status" v-else-if="barInline && phase === 'typing'">{{ TEXT.typing(machine || node, name) }}
-    <button class="aero-btn" type="button" @click="stop">{{ TEXT.stop }}</button>
-  </p>
+  <p class="term-remote-bar term-remote-typing" role="status" v-else-if="barInline && phase === 'typing'">{{ TEXT.typing(machine || node, name) }}</p>
   <p class="term-view-lost" role="status" v-if="barInline && soon && phase !== 'ended'">{{ TEXT.soon }}</p>
   <p class="term-view-lost" role="alert" v-if="barInline && warn">{{ warn }}</p>
   <p class="term-view-ask" role="alert" v-if="askPaste">{{ pasteSummary(askPaste, name) }}
@@ -224,7 +220,6 @@ export const RemoteInput = {
   <div class="term-wait-cover" role="status" v-if="snap !== null && (phase === 'starting' || phase === 'waiting')"><p class="term-wait-note">{{ TEXT.waitReply }}</p></div>
   <div class="term-view-screen" data-toast-anchor="chat" data-toast-edge="top" ref="host" aria-label="別台電腦上的畫面（可以打字）" v-show="hostShown"></div>
   <p class="term-view-lost" role="status" v-if="phase === 'ended'">{{ barInline ? note : '' }}
-    <button class="aero-btn" type="button" @click="again">{{ TEXT.again }}</button>
     <button class="aero-btn" type="button" @click="back">{{ TEXT.back }}</button>
   </p>
 </div>`,

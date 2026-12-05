@@ -202,15 +202,9 @@ export const CHATPANE_TEMPLATE = `
     <button class="dp-fold-strip" type="button" v-if="collapsed" @click="$emit('toggle-dp')" :disabled="foldLocked" :aria-label="foldTip" :aria-expanded="false" :title="foldTip">{{ barArrow }}</button>
   </aside>
   </div>
-  <div class="typing" :class="barClass" role="status" @pointerenter="opHold" @pointerleave="opRelease" @pointerdown="opPressHold" @pointerup="opPressRelease" @pointercancel="opPressRelease">
-    <template v-if="remoteBar && remoteBar.level === 'danger'"><span class="bar-text">{{ remoteBar.text }}</span><button v-if="remoteBar.stoppable" class="aero-btn" type="button" @click="stopTyping">{{ INPUT_TEXT.stop }}</button><span class="typing-extra" v-if="voiceNote"> {{ voiceNote }}</span><span class="typing-extra" v-if="opLine"> {{ opLine.text }}</span></template>
-    <template v-else-if="voiceNote"><span class="bar-text">{{ voiceNote }}</span><span class="typing-extra" v-if="opLine"> {{ opLine.text }}</span></template>
-    <template v-else-if="barFirst"><span class="bar-text">{{ remoteBar.text }}</span><button v-if="remoteBar.restartable" class="aero-btn" type="button" @click="restartView">{{ GRACE_AGAIN_LABEL }}</button><span class="typing-extra" v-if="opLine"> {{ opLine.text }}</span></template>
-    <template v-else-if="opLine"><span class="bar-text">{{ opLine.text }}</span></template>
-    <template v-else-if="remoteBar"><span class="bar-text">{{ remoteBar.text }}</span></template>
-    <template v-else-if="jumpNote"><span class="bar-text">{{ jumpNote }}</span></template>
-    <template v-else-if="photoMsg"><span class="bar-text">{{ photoMsg }}</span></template>
-    <template v-else-if="showWaiting"><span class="bar-text">✎ 已送出，等對方回信…</span></template>
+  <!-- 對話底部那一條（開發紀律四之二）：只有兩種內容，有訊息畫訊息（一行、字多了截斷、沒有按鈕），沒有就畫額度列。訊息的先後與時間由 createBarStatus 決定 -->
+  <div class="typing" :class="barLook.classes" role="status" @pointerenter="opHold" @pointerleave="opRelease" @pointerdown="opPressHold" @pointerup="opPressRelease" @pointercancel="opPressRelease">
+    <template v-if="barMsg"><span class="bar-text" :title="barMsg.title">{{ barMsg.text }}</span></template>
     <template v-else-if="usageShown"><usage-bar :view="usageV" :phone="phone" @since="usageSince" @recalc="usageRecalc" @open="$emit('usage-open')"></usage-bar></template>
   </div>
   <teleport to="body" :disabled="!callApi">

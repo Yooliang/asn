@@ -18,7 +18,6 @@ export const WARN_BEFORE_MS = 60_000
 export const REMOTE_TEXT = {
   waiting: '等那台電腦回應……',
   soon: '1 分鐘後結束',
-  stop: '結束',
   again: '再看一次',
   failed: '沒有開始。',
 }
@@ -29,7 +28,7 @@ export const REMOTE_STATE_TEXT = {
   pendingTitle: '正在連到那台……',
   pendingHint: '連上後畫面就會出來。',
   endedHint: '要再看，請按「再看一次」。',
-  restartHint: '要再看，請按視窗最下面的「重新看」。',   // 電腦版離開太久而結束：按鈕在狀態列
+  restartHint: '要再看，請把上面的「終端」關掉再打開。',   // 電腦版離開太久而結束：沒有另外的鈕，用「終端」切換（關掉再打開就重新看）
 }
 
 /**

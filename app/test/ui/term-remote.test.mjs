@@ -183,7 +183,7 @@ test('終端那一格的說明：等待寫「正在連到那台」（看畫面�
   assert.equal(e.hint, REMOTE_STATE_TEXT.endedHint)
   assert.match(e.hint, /再看一次/)
   assert.equal(remoteStateView({ phase: 'ended', note: '' }).title, REMOTE_TEXT.failed, '沒有原因也不留空白')
-  assert.match(remoteStateView({ phase: 'ended', note: '已結束觀看（離開超過 5 分鐘）', restartInBar: true }).hint, /重新看/, '電腦版離開太久：按鈕在狀態列')
+  assert.match(remoteStateView({ phase: 'ended', note: '已結束觀看（離開超過 5 分鐘）', restartInBar: true }).hint, /「終端」關掉再打開/, '電腦版離開太久：沒有另外的鈕，用「終端」切換')
   // 畫面上的字不能出現內部代號
   for (const t of [REMOTE_STATE_TEXT.pendingTitle, REMOTE_STATE_TEXT.pendingHint, REMOTE_STATE_TEXT.endedHint, REMOTE_STATE_TEXT.restartHint]) assert.doesNotMatch(t, /rejected|phase|waiting|gone|undefined/i)
 })
