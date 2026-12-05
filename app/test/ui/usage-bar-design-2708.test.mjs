@@ -248,7 +248,13 @@ test('獨立對話視窗接線：chat.html 也傳帳號查詢與交接次數上�
   assert.match(read('ui/pages/chat/chat.html'), /:usage-api="usageApi" :usage-account="usageAccount" :compact-limit="compactLimit"/)
   assert.match(read('ui/pages/chat/chat.js'), /snap\.value\?\.usageAccounts\?\.\[/); assert.match(read('ui/pages/chat/chat.js'), /snap\.value\?\.compactLimit/)
   assert.match(read('ui/pages/list/core-roster.mjs'), /usageAccounts: usageShare\.value\.accounts, compactLimit: usageShare\.value\.compactLimit/)
-  assert.match(read('ui/pages/list/list.js'), /usageShare\.value = \{ accounts: Object\.fromEntries\(friends\.value\.map\(f => \[f\.id, usageAccountOf\(f, accounts\.state\.roster\)\]\)/)
+  const listJs = read('ui/pages/list/list.js')
+  assert.match(listJs, /const next = \{ accounts: Object\.fromEntries\(friends\.value\.map\(f => \[f\.id, usageAccountOf\(f, accounts\.state\.roster\)\]\)/)
+  // 無限迴圈守門：sync() 自己會重新指派 friends，監看 friends 的這段只能在算出來的內容真的變了才呼叫 sync（#2714 的 build 因此全部名單頁端到端逾時）
+  const w = listJs.slice(listJs.indexOf('watch([friends, () => accounts.state.roster, compactLimit]'))
+  const guard = w.indexOf('if (key === usageShareKey) return'), call = w.indexOf('sync()')
+  assert.ok(guard > 0 && call > guard, '先比對內容沒變就 return，之後才 sync()')
+  assert.match(w.slice(0, call), /usageShareKey = key/, '比對用的鍵要在送出前更新')
 })
 
 test('小項：壓縮膠囊貼著數字、帳號格上限 220、百分比與壓縮欄鍵盤可聚焦才看得到提示框、「用量」選單項有底色加粗、手機條字級照設計稿', () => {
