@@ -6,6 +6,7 @@
 // 呼叫端只傳：訊息（一行字）、秒數、優先級（0～99 的整數），再加識別鍵、屬於哪位夥伴、樣式（只管顏色）、選項（留記錄、只留記錄不上條）。
 // 內部只有一條規則：優先級大的先顯示；同優先級最新的先顯示；被蓋住的訊息，等上面那則撤回或到期後依同一規則接著顯示。
 // 沒有「依種類查順位表」：優先級的數字集中在 BAR_PRIORITY，來源只引用名字。
+import { toastDuration } from '../core/ui-kit.mjs'
 
 /** 優先級的合法範圍（整數）。超出範圍或不是整數的值會被夾回來並寫進 console，不會靜默 */
 export const BAR_PRIORITY_MIN = 0
@@ -27,7 +28,7 @@ export const BAR_PRIORITY = Object.freeze({
   other: 20,
 })
 
-/** 沒傳秒數時顯示幾秒就切回額度列 */
+/** 沒傳秒數時顯示幾秒就切回額度列（失敗例外：沒傳秒數時用結果提示的 toastDuration，6～12 秒，要給足時間讀） */
 export const BAR_SECONDS_DEFAULT = 5
 
 /**
@@ -175,7 +176,9 @@ export function createBarStatus({
     if (opts.tone !== undefined && tone !== opts.tone) log('[ASN] 對話底部：不認得的樣式，當一般訊息', String(opts.tone))
     const pr = normalizePriority(opts.priority)
     if (pr.fixed) log('[ASN] 對話底部：優先級要是 0～99 的整數，已改成', pr.value, '（原本是', String(opts.priority), '）')
-    const sec = normalizeSeconds(opts.seconds)
+    // 沒傳秒數：失敗要給足時間讀（跟結果提示同一個算法，toastDuration：6 秒起、依字數最多 12 秒）；其他一律 5 秒
+    const asked = opts.seconds === undefined && tone === 'fail' ? toastDuration('fail', text) / 1000 : opts.seconds
+    const sec = normalizeSeconds(asked)
     if (sec.fixed) log('[ASN] 對話底部：秒數要是 0 或正數，已改用預設', BAR_SECONDS_DEFAULT, '秒（原本是', String(opts.seconds), '）')
     const fid = typeof opts.friendId === 'string' ? opts.friendId : ''
     log('[ASN] 對話底部：', text)

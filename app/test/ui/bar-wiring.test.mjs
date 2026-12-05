@@ -21,13 +21,13 @@ const SAVED = 'C:\\Users\\asn西川\\Downloads\\ASN\\十二月電費單.pdf'
 const bar = m => m.find('.typing')
 const barText = m => bar(m).textContent.replace(/\s+/g, ' ').trim()
 
-// 假時鐘：條的預設 5 秒收進 pending，測試決定何時到期
+// 假時鐘：條自己排的倒數（成功類預設 5 秒、失敗 6～12 秒）收進 pending，測試決定何時到期；夥伴操作自己的 4 秒不收
 function fakeFive() {
   const real = { st: globalThis.setTimeout, ct: globalThis.clearTimeout }
-  const pending = new Map(); let seq = 0
-  globalThis.setTimeout = (f, ms, ...a) => { if (ms > 0 && ms <= 5000 && ms > 4000) { const id = `five-${++seq}`; pending.set(id, f); return id } return real.st(f, ms, ...a) }
+  const pending = new Map(), armed = []; let seq = 0
+  globalThis.setTimeout = (f, ms, ...a) => { if (ms > 4000 && ms <= 12000) { const id = `five-${++seq}`; pending.set(id, f); armed.push(ms); return id } return real.st(f, ms, ...a) }
   globalThis.clearTimeout = id => { if (typeof id === 'string' && pending.has(id)) pending.delete(id); else real.ct(id) }
-  return { pending, fire() { const fs = [...pending.values()]; pending.clear(); fs.forEach(f => f()) }, restore() { globalThis.setTimeout = real.st; globalThis.clearTimeout = real.ct } }
+  return { pending, armed, fire() { const fs = [...pending.values()]; pending.clear(); fs.forEach(f => f()) }, restore() { globalThis.setTimeout = real.st; globalThis.clearTimeout = real.ct } }
 }
 
 // 看別台畫面時，遠端狀態由子元件經 setRemoteBar 回報；用外殼元件拿到實例直接呼叫。
@@ -56,7 +56,7 @@ test('存檔成功：條上寫存到哪裡（成功綠邊）、5 秒後恢復成
   } finally { t.restore(); m.unmount() }
 })
 
-test('存檔失敗：紅邊；同時在對話尾端留記錄（bar-record，帶夥伴代號）；有額度列可回時也照 5 秒切回去', async () => {
+test('存檔失敗：紅邊；同時在對話尾端留記錄（bar-record，帶夥伴代號）；有額度列可回時照結果提示的秒數（6 秒起）切回去', async () => {
   const t = fakeFive()
   const m = await mountShell(V => V.reactive({ friend: F(), log: fileLog(), noBar: true, photoApi: { save: async () => { throw new Error('磁碟已滿，沒有存好') }, reveal: async () => {} } }))
   try {
@@ -65,9 +65,9 @@ test('存檔失敗：紅邊；同時在對話尾端留記錄（bar-record，帶�
     assert.match(bar(m).className, /is-failed/)
     assert.equal(records.length, 1, '失敗留記錄一次')
     assert.equal(records[0].friendId, 'M1/p1'); assert.equal(records[0].tone, 'fail'); assert.equal(records[0].key, 'save'); assert.match(records[0].text, /磁碟已滿/)
-    assert.equal(t.pending.size, 1, '排了 5 秒')
+    assert.deepEqual(t.armed, [6000], '失敗的字短，排 6 秒（toastDuration）；成功才是 5 秒')
     t.fire(); await settle(m)
-    assert.ok(m.find('.typing .usage-bar'), '5 秒後切回額度列（話已經留在對話裡）')
+    assert.ok(m.find('.typing .usage-bar'), '時間到切回額度列（話已經留在對話裡）')
   } finally { t.restore(); m.unmount() }
 })
 

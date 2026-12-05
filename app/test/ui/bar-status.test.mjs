@@ -294,6 +294,20 @@ test('訂閱：每次變動通知一次；退訂後不再通知；訂閱者出�
   bar.dispose(); assert.equal(bar.current(), null); assert.equal(clock.pending(), 0)
 })
 
+test('沒傳秒數：成功與一般訊息 5 秒；失敗用結果提示的算法（toastDuration：6 秒起，依字數最多 12 秒）；呼叫端傳了就照呼叫端的', () => {
+  const { bar, clock } = make()
+  bar.show({ key: 'ok', text: '已存到：十二月電費單.pdf', tone: 'ok' })
+  clock.advance(BAR_SECONDS_DEFAULT * 1000 - 1); assert.ok(bar.current()); clock.advance(1); assert.equal(bar.current(), null, '成功 5 秒')
+  bar.show({ key: 'f', text: '這張照片超過 5 MB，沒有送出。', tone: 'fail' })
+  clock.advance(5999); assert.ok(bar.current(), '失敗不到 6 秒還在'); clock.advance(1); assert.equal(bar.current(), null, '字短的失敗 6 秒')
+  bar.show({ key: 'long', text: '沒有成功：' + '這是一段很長的原因說明，'.repeat(8), tone: 'fail' })
+  clock.advance(11_999); assert.ok(bar.current(), '很長的失敗最多 12 秒'); clock.advance(1); assert.equal(bar.current(), null)
+  bar.show({ key: 'f2', text: '沒有成功', tone: 'fail', seconds: 2 })
+  clock.advance(2000); assert.equal(bar.current(), null, '呼叫端指定的秒數優先')
+  bar.show({ key: 'f3', text: '沒有成功', tone: 'fail', seconds: 0 })
+  clock.advance(10 * 60_000); assert.ok(bar.current(), '傳 0＝不自己消失')
+})
+
 test('預設的時鐘與計時器可以直接用（不能把 setTimeout 原樣放進預設值，WebView2 會丟 Illegal invocation）', async () => {
   const bar = createBarStatus({ log: () => {} })
   bar.show({ key: 'a', text: '真計時器', seconds: 0.02 })
