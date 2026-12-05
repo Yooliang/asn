@@ -105,6 +105,7 @@ const app = createApp({
       skin, termViewApi, eventHub, callState, f, roster, me, transport, selfNode, loadOlder, log, look, friendAv, meAv, voice, photoApi, shotApi, usageApi, usageAccount, compactLimit, plain, ctl, RESIZE_DIRS, resizeFrom,
       send: (text, opts) => emit('asn:cmd', { op: 'send', id, text, voice: opts?.voice === true, replySeq: opts?.replySeq }),
       nudge: () => emit('asn:cmd', { op: 'nudge', id }),
+      barRecord: e => emit('asn:cmd', { op: 'bar-record', id: e?.friendId || id, text: e?.text }),   // 底部那一條要留的記錄：請名單視窗寫進這位夥伴對話尾端
       attach,
       toggleDp: () => emit('asn:cmd', { op: 'dp' }),
     }

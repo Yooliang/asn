@@ -127,7 +127,7 @@ export default {
   'app/ui/lib/core/core.mjs': [
     { op: 'match', pat: /mergeHistory\(.*selfNode: this\.selfNode, deviceOf/, why: '守門：對話版面有「從 …」標記、只標自己寄的；core 把本機節點與名單傳給合併', from: 'account-me.test.mjs:219' },
     { op: 'has', pat: '訊息沒有送到：${friendlySendError(e.message)}', why: '守門：ChatPane 用僅顯示判斷禁用輸入與傳送；core 的 #fail 走白話轉換；m.html 頁首色調傳好友', from: 'display-only.test.mjs:68' },
-    { op: 'match', pat: /k: 'sys', nudge: true/, why: '守門：對話區只有一般訊息內文走 Markdown；震動、系統提示、照片、檔案不走', from: 'markdown.test.mjs:152' },
+    { op: 'match', pat: /barRecordEntry\(\{ nudge: true/, why: '守門：對話區只有一般訊息內文走 Markdown；震動、系統提示、照片、檔案不走（震動列改由 barRecordEntry 出，仍是 k:sys＋nudge:true）', from: 'markdown.test.mjs:152' },
   ],
   'app/ui/lib/device/device-known.mjs': [
     { op: 'notMatch', pat: /[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/, why: '守門：檔案裡沒有看不見的字元（零寬、雙向）直接寫進來', from: 'device-known.test.mjs:69' },

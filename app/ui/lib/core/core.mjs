@@ -18,6 +18,7 @@ import { routeMail, stubFriend } from '../partner/routing.mjs'
 import { NOTICE_ID, isLegacyNoticeFriend, isMergedAway, isNoticeFriend, isNoticeKind, isSystemNotice, noticeFriend } from '../notice/notice.mjs'
 import { hasNudge, hueOf, initial, noReplyNoticeOf, plain, stripNudge, stripReplyHead, unwrapShell } from '../chat/text.mjs'
 import { friendlySendError } from '../partner/display-only.mjs'
+import { BAR_RECORD_MAX_CHARS, barRecordEntry } from '../status/bar-status.mjs'
 import { noticeOf, expiresAt, fileMimeOf, friendlyPhotoError, normalizePhotos, stripPhotoLines } from '../photo/photo.mjs'
 import { applyStatusRow, chunkIds, collectPollIds } from '../chat/sent-status.mjs'
 import { OLDER_PAGE, historyUnsupported, judgeOlder, mergeHistory, olderBeforeIso, olderCursor } from '../chat/history.mjs'
@@ -474,7 +475,7 @@ export class AsnCore {
     // 這封信的時間不晚於帳號的已讀位置（別台設備已經讀過）：不算未讀
     const already = (this.readMarks[readKey(f) ?? ''] ?? 0) >= t
     if (nudge) {
-      if (!dup) lg.push({ k: 'sys', nudge: true, rid, text: `${plain(f.nick)} 傳送了一個震動。`, t })
+      if (!dup) lg.push(barRecordEntry({ nudge: true, rid, text: `${plain(f.nick)} 傳送了一個震動。`, t }))
       if (!shown && !visible && !already) f.unread++
     }
     if (shown && !visible && !already) f.unread++
@@ -560,11 +561,20 @@ export class AsnCore {
     catch (e) { return this.#fail(id, e) }
     // 帶上寄出的信件 id（rid）：之後往來記錄回來同一則才認得是它，不會再多一行
     const rid = typeof sent?.id === 'string' ? sent.id : null
-    this.#log(id).push({ k: 'sys', nudge: true, mine: true, text: '你已傳送震動。', t: this.now(), ...(rid ? { rid } : {}) })
+    this.#log(id).push(barRecordEntry({ nudge: true, mine: true, text: '你已傳送震動。', t: this.now(), rid: rid || undefined }))
     f.known = true
     this.#scheduleSave()
     this.emit('log', id)
     return { ok: true }
+  }
+
+  // 對話底部那一條留下的記錄（失敗、被截掉的長訊息、換班接手的結果）：在那位夥伴對話尾端加一行小字（k:'sys'，同「沒有傳出去：…」）。
+  // 不算未讀、不跳提示、不動已讀位置；不在名單（已移除、群組）或沒有字就不寫。回有沒有寫進去
+  addBarRecord(id, text) {
+    const line = String(text ?? '').replace(/\s+/g, ' ').trim().slice(0, BAR_RECORD_MAX_CHARS)
+    if (!this.friends.has(id) || !line) return false
+    this.#log(id).push(barRecordEntry({ text: line, t: this.now() })); this.#scheduleSave(); this.emit('log', id)
+    return true
   }
 
   // 以「人」寄出（#108）：登入時由 Rust 端帶憑證才會生效（沒登入＝照舊以這台設備的視窗名寄出）。寄給自己帳號另一台 ASN 的設備互聊不套用（對方要看到是哪台設備）

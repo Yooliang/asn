@@ -36,6 +36,9 @@ export const BAR_SECONDS_DEFAULT = 5
  */
 export const BAR_LONG_CHARS = 30
 
+/** 寫進對話尾端的一行記錄最多幾個字（再長的原因說明只留前面這一段；原文照舊進 console） */
+export const BAR_RECORD_MAX_CHARS = 300
+
 /**
  * 樣式（只管顏色，不影響先後）→ 條上要掛的 class。只用現有的樣式，不新增顏色與元件：
  * 遠端狀態用 typing-remote＋typing-info／ask／warn／danger，夥伴操作用 typing-op＋is-working／done／failed，一般訊息不掛。
