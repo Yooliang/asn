@@ -1,6 +1,6 @@
 // #2479 名字根治（畫面端）：好友、對話記錄以夥伴代號為鍵，三件行為真的變了才加的測試：
 //   ① 兩位夥伴互換名字，往來記錄不混在一起（舊程式以名字為鍵，換名後新信會寫進對方的記錄）
-//   ② 舊格式（鍵是「節點/名字」）的本機存檔整筆忽略，不搬、不崩潰
+//   ② 舊格式（鍵是「節點/名字」）、沒有夥伴代號的本機存檔整筆忽略，不崩潰（帶代號的舊格式會搬成新格式，見 offline-partners-2729.test.mjs）
 //   ③ 同一台電腦上兩位同名夥伴是兩位好友、各有各的對話（舊程式同名會併成一位）
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -45,7 +45,7 @@ test('兩位夥伴互換名字：往來記錄各留在自己的鍵，不混在�
   await core.stop(); await relay.close()
 })
 
-test('舊格式（鍵是「節點/名字」）的本機存檔整筆忽略：不搬、不崩潰，新格式的照讀', async () => {
+test('舊格式（鍵是「節點/名字」）且沒有夥伴代號的本機存檔整筆忽略：不崩潰，新格式的照讀', async () => {
   const store = memStore({
     friends: [
       { id: 'W/Alice', node: 'W', agent: 'Alice', nick: 'Alice', psm: '', lastAt: 1, known: true },   // 舊格式：沒有 partnerId、鍵是名字

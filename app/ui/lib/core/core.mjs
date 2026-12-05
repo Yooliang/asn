@@ -11,7 +11,7 @@ import { deviceNameOf, nodeNamesOf, nodeFactsOf, unnamedLabelOf } from '../devic
 import { WAKE_ENGINES, partnerEngine } from '../partner/partner-ops.mjs'
 import { coalesced, overlayLocal } from '../partner/local-status.mjs'
 import { isProcessName, archivedKeysOf, buildFriends, cleanPsm, expectsReplyTo, isAsnWindow, mergeFriends } from '../roster/roster.mjs'
-import { friendId, isChatKey, isCurrentSavedFriend, isPartnerId } from '../partner-id.mjs'
+import { friendId, isPartnerId, readSavedArchive } from '../partner-id.mjs'
 import { contextAlertText, createContextWatch } from '../account/context-usage.mjs'
 import { announcesLogin } from '../partner/partner-status.mjs'
 import { routeMail, stubFriend } from '../partner/routing.mjs'
@@ -30,6 +30,8 @@ const LOG_KEEP = 2000   // 存檔最多留幾列（往上捲載入的也算）
 export const SAVE_BUDGET = 6_000_000
 export const LOG_KEEP_MIN = 50
 const byteLength = s => new TextEncoder().encode(s).length   // 中文一字 3 位元組，不能用字串長度
+// 「沒有夥伴編號的條目」這一批與上一批是不是同一批（只決定記錄要不要再寫一次，不拿來認人、不組成鍵）：逐筆比節點與名字。在線與離線兩種共用這一個比法
+const sameUnnumbered = (a, b) => a.length === b.length && a.every((s, i) => s.node === b[i]?.node && s.name === b[i]?.name)
 export const VIEW_BASE = 200   // 畫面預設顯示最近幾列；往上載入更舊的之後，依載入範圍加寬
 const STATUS_POLL_MS = 15_000
 const STATUS_MIN_GAP_MS = 10_000   // 非強制的寄出狀態查詢，距上次完成不到這麼久就略過（#2161）
@@ -84,6 +86,7 @@ export const keepsOfflineForWake = f => Boolean(f?.partnerId) && f.archived !== 
 
 export class AsnCore {
   #lastStatusAt = null   // 上次寄出狀態查詢完成的時間（this.now()）
+  #unnumberedOffline = []   // 上一批「離線但沒有編號」的列（同一批只記一次記錄）
   #polledAt = new Map()  // 訊息 id → 上次被查的時間（年齡分級用）
   #onVisible = null
   constructor({ transport, store, selfNode, windowName, isChatVisible = async () => false, isActive = () => typeof document === 'undefined' || document.visibilityState !== 'hidden', now = () => Date.now(), log = () => {}, pollMs = 120_000, rosterMs = 60_000, localMs = 2_000, soonGapMs = 1_000, statusPollMs = STATUS_POLL_MS, aliases = [], backlogAfterMs = 0, stepMs = STEP_MS, hub = null }) {
@@ -139,12 +142,14 @@ export class AsnCore {
   // ---------- 啟動／停止 ----------
   async start() {
     const saved = await withTimeout(this.store.load(), this.stepMs, 'load').catch(e => { this.log(`load failed: ${e.message}`); return null })
-    // 本機存檔只認新格式（好友與往來記錄的鍵是「節點/代號」）；舊格式（鍵是「節點/名字」）一律忽略、不搬，讀到也不當掉
-    const currentFriends = (Array.isArray(saved?.friends) ? saved.friends : []).filter(isCurrentSavedFriend)
-    const ignored = (Array.isArray(saved?.friends) ? saved.friends.length : 0) - currentFriends.length
-    if (ignored > 0) this.log(`save: 忽略 ${ignored} 筆舊格式的好友存檔`)
+    // 本機存檔：新格式（好友與往來記錄的鍵是「節點/代號」）照收；舊格式（鍵是「節點/名字」）的好友帶有夥伴代號就搬成新格式、往來記錄一併改鍵，
+    // 沒有代號的才丟並寫記錄（#2729：以前整筆丟掉，升級後手機名單只剩開著的夥伴）。讀到壞資料也不當掉
+    const { friends: currentFriends, logs: savedLogs, moved, dropped, droppedLogs } = readSavedArchive(saved)
+    if (moved > 0) this.log(`save: 把 ${moved} 筆舊格式的好友存檔搬成新格式（鍵改成節點/代號，往來記錄一併改鍵）`)
+    if (dropped > 0 || droppedLogs > 0) this.log(`save: 丟掉 ${dropped} 筆沒有夥伴代號（或已併進別處）的舊格式好友存檔、${droppedLogs} 份對不到好友的往來記錄`)
     for (const f of currentFriends) this.friends.set(f.id, this.#decorate({ ...restoredFriendOf(f), psm: cleanPsm(f.psm, f.node), status: 'offline', unread: 0, waiting: false, replyTo: null }))
-    for (const [id, l] of Object.entries(saved?.logs && typeof saved.logs === 'object' ? saved.logs : {})) if (isChatKey(id) && Array.isArray(l)) this.logs.set(id, l)
+    for (const [id, l] of savedLogs) this.logs.set(id, l)
+    if (moved > 0) this.#scheduleSave()   // 搬過就把新格式寫回存檔，下次啟動不用再搬
     { const nf = this.friends.get(NOTICE_ID); if (nf) nf.status = 'none' }   // 通知對話沒有上線狀態（舊列的合併等名單載入、知道哪些節點是同帳號之後才做）
     this.readDirty = cleanMarks(saved?.readDirty)   // 上次離線時沒送出的已讀位置，連線後補送
     this.emit('state')
@@ -198,8 +203,10 @@ export class AsnCore {
     this.nodeNames = nodeNamesOf(members)
     this.nodeFacts = nodeFactsOf(members)
     const skipped = []
-    const live = buildFriends(members, { selfNode: this.selfNode, selfName: this.windowName }, skipped)
+    const skippedOffline = []
+    const live = buildFriends(members, { selfNode: this.selfNode, selfName: this.windowName }, skipped, skippedOffline)
     this.#noteUnnumbered(skipped)
+    this.#noteUnnumberedOffline(skippedOffline)
     const prev = new Map([...this.friends].map(([id, f]) => [id, f.status]))
     const known = [...this.friends.values()].filter(f => !isNoticeFriend(f) && !isMergedAway(f) && (this.logs.has(f.id) || f.known || keepsOfflineForWake(f)) && !(f.entryKind === 'process' || isProcessName(f.agent)))   // 程序條目（「pi #pid」這類）不當離線好友記住，有沒有對話記錄都一樣（#447）；對話記錄本身不刪
     const merged = mergeFriends(known, live, archivedKeysOf(members))
@@ -292,9 +299,17 @@ export class AsnCore {
   // 名單上沒有夥伴代號的條目（在線的）：不列成好友，也不能對話。記下有幾位、是誰（只進記錄），畫面提示「有幾位暫時還沒有編號」，
   // 後台補上代號後下一輪名單就會出現。改名不再需要搬資料：好友的鍵是代號，改名不換鍵。
   #noteUnnumbered(skipped) {
-    const same = skipped.length === this.unnumbered.length && skipped.every((s, i) => s.node === this.unnumbered[i]?.node && s.name === this.unnumbered[i]?.name)
+    const same = sameUnnumbered(skipped, this.unnumbered)
     this.unnumbered = skipped
     if (!same && skipped.length) this.log(`roster: ${skipped.length} 位夥伴沒有編號，先不列入名單：${skipped.map(s => `${s.name}（${s.node}）`).join('、')}`)
+  }
+
+  // 離線、名單上卻沒有夥伴代號的條目：一樣不列成好友（沒有代號沒辦法對話與喚醒），但不能無聲消失（#2729）——記一筆，同一批只記一次；
+  // 畫面不提示（離線的沒有人能為它做什麼），後台補上代號後下一輪名單就會出現。最多列前 10 位名字，免得一長串。
+  #noteUnnumberedOffline(skipped) {
+    if (sameUnnumbered(skipped, this.#unnumberedOffline)) return
+    this.#unnumberedOffline = skipped
+    if (skipped.length) this.log(`roster: ${skipped.length} 位離線夥伴沒有編號，沒有列入名單：${skipped.slice(0, 10).map(s => `${s.name}（${s.node}）`).join('、')}${skipped.length > 10 ? '…' : ''}`)
   }
 
   // ---------- 設備大頭貼 ----------

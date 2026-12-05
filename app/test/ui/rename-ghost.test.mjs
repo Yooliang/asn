@@ -1,5 +1,5 @@
 // 改名後名單不該出現兩筆：同一個夥伴代號只留目前名字那筆，往來記錄／未讀／最後時間都在同一個鍵底下（鍵是「節點/代號」，改名不換鍵，#2479）。
-// 沒有代號的條目不列成好友（只算進 unnumbered）；本機存檔舊格式（鍵是「節點/名字」）整筆忽略、不搬、不崩潰。
+// 沒有代號的條目不列成好友（在線的算進 unnumbered、離線的另記）；本機存檔舊格式（鍵是「節點/名字」）：沒有代號的丟、帶代號的搬成新鍵（#2729），都不崩潰。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { AsnCore } from '../../ui/lib/core/core.mjs'
@@ -17,11 +17,12 @@ test('buildFriends：後台離線成員還掛著舊名、同夥伴代號已用�
   assert.deepEqual(f.map(x => x.id), [KEY])
 })
 
-test('buildFriends：沒有夥伴代號的條目不列成好友（在線的記進 skipped，離線的不記）；名字相同也不拿來合併', () => {
-  const skipped = []
-  const f = buildFriends(memberWith([{ name: 'VM管理', online: true }, { name: 'error', online: false }]).members, {}, skipped)
+test('buildFriends：沒有夥伴代號的條目不列成好友（在線的記進 skipped，離線的另記進 skippedOffline）；名字相同也不拿來合併', () => {
+  const [skipped, skippedOffline] = [[], []]
+  const f = buildFriends(memberWith([{ name: 'VM管理', online: true }, { name: 'error', online: false }]).members, {}, skipped, skippedOffline)
   assert.deepEqual(f, [])
   assert.deepEqual(skipped, [{ node: 'N1', name: 'VM管理' }])
+  assert.deepEqual(skippedOffline, [{ node: 'N1', name: 'error' }], '離線的不再無聲消失（#2729），但不混進畫面上「幾位沒有編號」的在線提示')
 })
 
 test('refreshRoster：本機記住的舊名（有記錄、未讀）與名單上換名後的同一位是同一個鍵：只有一筆、記錄與最後時間都還在、存檔鍵不變', async () => {
@@ -42,18 +43,21 @@ test('refreshRoster：本機記住的舊名（有記錄、未讀）與名單上�
   assert.equal(store.data.logs[KEY].length, 2)
 })
 
-test('refreshRoster：本機舊格式的存檔（鍵是節點/名字、沒有代號）整筆忽略、不搬、不崩潰；名單上的新鍵照常出現', async () => {
+test('refreshRoster：本機舊格式的存檔（鍵是節點/名字）：帶代號的搬成新鍵、往來記錄跟著搬、與名單上同一位合成一筆；沒有代號的丟；不崩潰（#2729）', async () => {
   const store = memStore({
     friends: [{ id: 'N1/error', node: 'N1', agent: 'error', nick: 'error', partnerId: PID, lastAt: 500, known: true }, { id: 'N1/無關', node: 'N1', agent: '無關', nick: '無關', known: true }],
     logs: { 'N1/error': [{ k: 'me', text: '早', t: 100, id: 'a' }, { k: 'them', text: '你好', t: 500, id: 'b' }], 'N1/無關': [{ k: 'me', text: 'x', t: 1 }] },
   })
   const c = mk(() => memberWith([{ name: 'VM管理', online: true, status: 'idle', partner_id: PID }]), store)
   await c.start()
-  assert.deepEqual([...c.friends.keys()].filter(k => k.startsWith('N1/')), [KEY], '舊鍵（含有代號但鍵是舊格式的那筆）一律不載入')
+  assert.deepEqual([...c.friends.keys()].filter(k => k.startsWith('N1/')), [KEY], '舊鍵（含有代號、鍵是舊格式的那筆）搬成新鍵，與名單上同一位合成一筆；沒有代號的「無關」丟掉')
   assert.equal(c.friends.get(KEY).status, 'online')
-  assert.deepEqual(c.logOf(KEY), [], '舊格式的往來記錄不搬到新鍵')
+  assert.equal(c.friends.get(KEY).agent, 'VM管理', '名字以名單為準')
+  assert.deepEqual(c.logOf(KEY).map(m => m.id), ['a', 'b'], '舊格式的往來記錄跟著搬到新鍵')
+  assert.equal(c.friends.get(KEY).lastAt, 500)
   assert.ok(!c.logs.has('N1/error') && !c.logs.has('N1/無關'))
   await c.stop()
-  assert.ok(!store.data.friends.some(f => f.id === 'N1/error' || f.id === 'N1/無關'), '存檔裡不再有舊格式的好友')
-  assert.ok(!('N1/error' in store.data.logs) && !('N1/無關' in store.data.logs), '存檔裡不再有舊格式的往來記錄')
+  assert.deepEqual(store.data.friends.filter(f => f.node === 'N1').map(f => f.id), [KEY], '存檔只剩新格式的好友')
+  assert.deepEqual(Object.keys(store.data.logs).filter(k => k.startsWith('N1/')), [KEY], '存檔裡只剩新格式的往來記錄')
+  assert.equal(store.data.logs[KEY].length, 2)
 })
