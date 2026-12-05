@@ -39,8 +39,10 @@ test('#2111 #1879 狀態只有一個判斷函式：登入失效 > 訂閱失效 >
   assert.equal(accountStatusOf({ exhausted: true }), 'out')
   assert.equal(accountStatusOf({ exhausted: true, subLapsed: true }), 'lapsed')
   assert.equal(accountStatusOf({ exhausted: true, subLapsed: true, loginLost: true }), 'lost')
-  const panel = read('ui/lib/settings/settings-panel.mjs'), mhtml = read('ui/pages/m/m.html')
-  for (const src of [panel, mhtml]) assert.ok(src.includes('accountStatusOf('), '帳號頁卡片用同一個函式')
+  // #2698：電腦與手機的帳號卡是同一個元件（parts/account-card.mjs），狀態判斷只在元件裡呼叫一次；兩個頁面不再各自判斷
+  const card = read('ui/parts/account-card.mjs'), panel = read('ui/lib/settings/settings-panel.mjs'), mhtml = read('ui/pages/m/m.html')
+  assert.ok(card.includes('accountStatusOf('), '帳號頁卡片用同一個函式')
+  for (const src of [panel, mhtml]) assert.ok(!src.includes('accountStatusOf('), '頁面不自己判斷狀態，交給帳號卡元件')
 })
 
 test('#2111 帳號頁每張卡都有識別（data-acct-card）與狀態（data-status），識別不分大小寫', async () => {

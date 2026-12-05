@@ -20,10 +20,13 @@ test('情境：電腦「我的帳號」兩條各自重置時間；已過的那�
   const c = r.accounts.find(a => a.vendor === 'claude')
   assert.equal(resetWhen(c.windows[0].resets_at, now), '約 3 小時後重置')
   assert.match(resetWhen(c.windows[1].resets_at, now), /^週[日一二三四五六] \d\d:\d\d 重置$/)
-  assert.deepEqual(ok.probe.want.claude.slice(0, 4), ['Claude', '5 小時', '剩 40%', '約 3 小時後重置'])
-  assert.equal(ok.probe.want.claude[6], resetWhen(c.windows[1].resets_at, now))
-  assert.deepEqual(past.probe.want.claude, ['Claude', '每週', '剩 72%'])
-  assert.deepEqual(past.probe.absent.claude, ['剩 40%'])
+  // #2698：先看圓環（每週、72%、週重置時間），再看圓環下方的 5 小時橫條（40%、約 3 小時後重置）；橫條占格寬 80%
+  assert.deepEqual(ok.probe.want.claude.slice(0, 3), ['Claude', '72%', '每週'])
+  assert.equal(ok.probe.want.claude[3], resetWhen(c.windows[1].resets_at, now))
+  assert.deepEqual(ok.probe.want.claude.slice(4), ['5 小時', '40%', '約 3 小時後重置'])
+  assert.equal(ok.probe.fiveShare, 0.8)
+  assert.deepEqual(past.probe.want.claude, ['Claude', '72%', '每週'])
+  assert.deepEqual(past.probe.absent.claude, ['5 小時', '40%'])
   for (const s of [ok, past]) {
     assert.equal(probeKind(s.probe), '額度畫面檢查')
     assert.doesNotThrow(() => new vm.Script(probeSource(s.probe)))

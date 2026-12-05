@@ -8,7 +8,6 @@ import { rosterView, nodeLabelOf } from '../../ui/lib/account/account-roster.mjs
 import { acctRosterView } from '../../ui/lib/mobile/mobile-acct.mjs'
 import { QUOTA_TEXT } from '../../ui/lib/account/quota-readers.mjs'
 import { SettingsPanel } from '../../ui/lib/settings/settings-panel.mjs'
-import { styleCss } from '../helpers/ui-css.mjs'
 
 const read = f => fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const NOW = Date.parse('2026-10-29T12:00:00Z')
@@ -51,14 +50,14 @@ test('#2111 (b) 過期時額度區有淡色 class、沒有「舊資料」字樣�
   assert.equal(half.quota.stale, true, '過期門檻沿用：每週 11 小時前就算過期')
   const html = await render({ devices: [], accounts: ACCT, myAccounts: desk })
   const card = k => html.slice(html.indexOf(`${k}@x.test`), html.indexOf('</li>', html.indexOf(`${k}@x.test`)) + 1)
-  assert.match(card('fresh'), /class="dv-quota"/)
-  assert.doesNotMatch(card('fresh'), /stale dv-quota/, '未過期：沒有淡色 class')
-  assert.match(card('old'), /class="stale dv-quota"/)
+  // #2698：左欄額度區換成圓環；過期的旗標改叫 is-stale，掛在左欄上，樣式把圓環與 5 小時橫條（含百分比與重置時間）一起淡掉
+  assert.match(card('fresh'), /class="asn-acct-quota"/)
+  assert.doesNotMatch(card('fresh'), /is-stale/, '未過期：沒有淡色 class')
+  assert.match(card('old'), /class="asn-acct-quota is-stale"/)
   assert.ok(!html.includes('舊資料'))
-  // 手機同一條規則：同一個 stale 旗標掛成 .m-dv-quota.stale，樣式把整個額度條（含百分比與重置時間）淡掉
-  assert.match(read('ui/pages/m/m.html'), /class="m-dv-quota" :class="\{ stale: a\.quota\.stale/)
-  assert.match(read('ui/themes/base/mobile.css'), /\.m-dv-quota\.stale \.m-dv-bars\{opacity:/)
-  assert.match(styleCss(), /\.dv-quota\.stale \.dv-bars\{opacity:/)
+  // 手機同一條規則：同一個元件、同一個旗標（樣式在共用的 parts/account-card.css）
+  assert.match(read('ui/pages/m/m.html'), /<asn-account-card[^>]*layout="stack"/)
+  assert.match(read('ui/parts/account-card.css'), /\.asn-acct-quota\.is-stale \.asn-ring,[^{]*\{opacity:/)
 })
 
 test('#2111 (c) 帳號後面的時間只有「N 天前」之類', async () => {
@@ -67,12 +66,17 @@ test('#2111 (c) 帳號後面的時間只有「N 天前」之類', async () => {
   assert.equal(old.quota.ageLabel, '2 天前')
   assert.equal(half.quota.ageLabel, '11 小時前')
   for (const a of accountsOf(desk)) assert.match(a.quota.ageLabel, /^\d+ (分鐘|小時|天)前$/)
-  const html = await render({ devices: [], accounts: ACCT, myAccounts: desk })
-  assert.ok(html.includes('<span class="dv-age">2 天前</span>'))
+  // #2698：「N 天前」不再放在帳號後面，改放在負責回報額度的那台設備旁（取代原本的「額度回報」標籤）；那台要在設備列裡才看得到
+  const reporter = { key: W, label: '工作機', self: false, kind: '電腦', online: true, hidden: false, removed: false, vendors: [] }
+  const html = await render({ devices: [reporter], accounts: ACCT, myAccounts: desk })
+  assert.match(html, /<span class="asn-acct-age"[^>]*>2 天前<\/span>/)
+  assert.ok(!html.includes('<span class="dv-age">'), '帳號後面不再有時間')
 })
 
-test('#2111 額度條固定長度：電腦 200px、手機 130px，兩邊樣式都沒有可伸縮的軌道', () => {
-  const css = styleCss(), mcss = read('ui/themes/base/mobile.css')
-  assert.match(css, /\.dv-track\{flex:0 1 200px;/)
-  assert.doesNotMatch(css, /\.dv-track\{[^}]*(flex:1|max-width:220px)/)
+test('#2111 額度條固定長度 → #2698：5 小時橫條固定占 80% 寬並置中、圓環固定尺寸（電腦 76、手機 68），沒有可伸縮的軌道', () => {
+  const css = read('ui/parts/account-card.css')
+  assert.match(css, /\.asn-acct-five-track\{width:80%;/)
+  assert.doesNotMatch(css, /\.asn-acct-five-track\{[^}]*(flex:1|max-width)/)
+  assert.match(css, /\.asn-acct\.is-split\{--acct-left:148px;--acct-ring:76px\}/)
+  assert.match(css, /\.asn-acct\.is-stack\{--acct-left:104px;--acct-ring:68px\}/)
 })

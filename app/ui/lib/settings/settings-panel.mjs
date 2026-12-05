@@ -23,16 +23,16 @@ import { LOOK_CUSTOM } from './look-info.mjs'
 import { AsnReleaseLog, AsnUpdatePanel, updateItems } from '../../parts/update-panel.mjs'
 import { AsnProfilePanel } from '../../parts/profile-panel.mjs'
 import { AsnDeviceList } from '../../parts/device-list.mjs'
+import { AsnAccountCard } from '../../parts/account-card.mjs'
 import { AsnDeviceDetail, AsnDeviceReplace } from '../../parts/device-detail.mjs'
 import { AsnPeerBlocked, AsnForgetConfirm } from '../../parts/known-peers.mjs'
 import { capsDesktop } from '../../shells/caps-desktop.mjs'
 import { ATTRS_DESKTOP } from '../../shells/platform-attrs.mjs'
-import { NO_QUOTA_TEXT, planLabel } from '../account/account-quota.mjs'
+import { NO_QUOTA_TEXT } from '../account/account-quota.mjs'
 import { REPLACE_TEXT } from '../device/device-replace.mjs'
 import { DEVICE_TEXT, canRemoveRow, canShowBackRow, deviceRowLine, dropAfter, visibleRows } from '../device/device-order.mjs'
 import { switchRowKey, switchResultOf } from '../account/switch-result.mjs'
-import { accountCardKey, accountStatusOf } from '../device/device-account-lines.mjs'
-import { DEVICE_BUTTON_TEXT, DEVICE_ROW_TEXT, LOGIN_LOST_TEXT, ROSTER_TEXT, SUB_LAPSED_TEXT, accountDeviceRows, accountInUse, accountLoginLost, loginLostNotices, usedOnText } from '../account/account-roster.mjs'
+import { ROSTER_TEXT, accountDeviceRows, accountLoginLost, loginLostNotices, usedOnText } from '../account/account-roster.mjs'
 import { DESK_RELOGIN_TEXT } from '../account/relogin-flow.mjs'
 import { QUOTA_TEXT, accountMenuItems, quotaGuideFor, shareConfirmOf, shareKey, vendorSections } from '../account/quota-readers.mjs'
 import { TEXT as TM } from '../tasks/task-manager.mjs'
@@ -50,7 +50,7 @@ export const SETTING_OPS = [
 ]
 
 export const SettingsPanel = {
-  components: { ...UI_KIT, AsnAboutPanel, AsnNotifyPanel, AsnLookPanel, AsnUpdatePanel, AsnReleaseLog, AsnProfilePanel, AsnDeviceList, AsnDeviceDetail, AsnDeviceReplace, AsnPeerBlocked, AsnForgetConfirm, AsnDialog, LoginPanel, LogoutPanel, CloudInvitePanel, FpMark, TaskTree },
+  components: { ...UI_KIT, AsnAboutPanel, AsnNotifyPanel, AsnLookPanel, AsnUpdatePanel, AsnReleaseLog, AsnProfilePanel, AsnDeviceList, AsnAccountCard, AsnDeviceDetail, AsnDeviceReplace, AsnPeerBlocked, AsnForgetConfirm, AsnDialog, LoginPanel, LogoutPanel, CloudInvitePanel, FpMark, TaskTree },
   props: { title: { type: String, default: '' }, st: { type: Object, required: true }, catKey: { type: String, required: true }, meAv: { type: String, default: '' }, dev: { type: String, default: '' }, askRemove: { type: Boolean, default: false } },
   emits: ['act', 'avatar-file'],
   setup(props, { emit }) {
@@ -154,7 +154,7 @@ export const SettingsPanel = {
       return accountDeviceRows(allDevs.value, vendor, a?.account, a?.usedOn, { switchingNode: busy ? busy.slice(prefix.length) : '' })
     }
     const rowResult = (vendor, a, node) => switchResultOf(rowState.value, switchRowKey(vendor, a?.account, node))
-    const accountInUseOf = (vendor, a) => accountInUse(devRows(vendor, a), a?.current)
+    const accountLayout = ATTRS_DESKTOP.layout   // 帳號卡（parts/account-card.mjs）的版面：電腦是 split（左欄額度圓環、右欄設備列）
     // 登入失效（#1960）：卡片頂端標籤、額度區、名單上方提示都從設備列算，手機用同一組函式
     const loginLostOf = (vendor, a) => accountLoginLost(devRows(vendor, a))
     const loginNotices = computed(() => loginLostNotices(vendorSections(props.st.myAccounts, props.st.quotaReaders), devRows))
@@ -218,9 +218,9 @@ export const SettingsPanel = {
     }
     const pickFile = ev => { const f = ev.target.files?.[0]; ev.target.value = ''; if (f) emit('avatar-file', f) }
     return { peerBlockedLayout, LAUNCH_MAX_NOTE, TM, openTasks, KNOWN, deskFpMark, groupFp, shortFp, NAME_MAX, deviceNameError, view, setView, curBlocked, blockedKey, deskRowFp, deskRowBlocked, deviceListLayout, deviceDetailLayout, deviceFp, openInfo, renaming, renameText, renameErr, renameStart, renameCancel, renameSave, joined, removed, curKnown, forgetBox, forget, gripKey, rowLine,
-      accountCardKey, accountStatusOf, QUOTA_TEXT, quotaGuideFor, shareKey, vendorSections, mmEmail, mmKey, mmOpen, addMinimax, devRows, rowResult, pickMenu, pressShareYes, accountMenuItems, shareConfirmOf, accountInUseOf, loginLostOf, SUB_LAPSED_TEXT, loginNotices, reloginHere, LOGIN_LOST_TEXT, busyNow, pressDev, DEVICE_BUTTON_TEXT, DEVICE_ROW_TEXT,
+      accountLayout, QUOTA_TEXT, quotaGuideFor, shareKey, vendorSections, mmEmail, mmKey, mmOpen, addMinimax, devRows, rowResult, pickMenu, pressShareYes, accountMenuItems, shareConfirmOf, loginLostOf, loginNotices, reloginHere, busyNow, pressDev,
       act, profileLayout, updateList, updateLayout, notifyList, notifyLayout, about, aboutLayout, aboutLogViewer, modLine: modStatusLine, pickFile, USAGE_NOTE, accountLine, termServerNote, termFetchLine, TERM_SERVER_MISSING_NOTE, termServerWhyLine, keyProtectionNote,
-      rp, REPLACE_TEXT, cat, catIcon, ROSTER_TEXT, usedOnText, DESK_RELOGIN_TEXT, switchTargets, devs, curDev, askRemove, backToList, removeNow, dragKey, overKey, overAfter, clearDrag, dragStart, dragOver, drop, DEVICE_TEXT, canRemoveRow, vendorIcon: vendorIconSvg, NO_QUOTA_TEXT, planLabel, isIncomplete: loginIncomplete, INCOMPLETE_LABEL, INCOMPLETE_REASON, usableAt: a => usableAtText(a),
+      rp, REPLACE_TEXT, cat, catIcon, ROSTER_TEXT, usedOnText, DESK_RELOGIN_TEXT, switchTargets, devs, curDev, askRemove, backToList, removeNow, dragKey, overKey, overAfter, clearDrag, dragStart, dragOver, drop, DEVICE_TEXT, canRemoveRow, vendorIcon: vendorIconSvg, NO_QUOTA_TEXT, isIncomplete: loginIncomplete, INCOMPLETE_LABEL, INCOMPLETE_REASON, usableAt: a => usableAtText(a),
       AUTO_CHOICES, AUTO_LABEL, STT_LANGS, STT_LANG_LABEL, STT_MODELS, STT_MODEL_LABEL,
       lookList, lookLayout,
       CLOSE_CHOICES, CLOSE_LABEL,
@@ -278,39 +278,13 @@ export const SettingsPanel = {
                 <!-- 沒開額度上報：指到「設備 → 這台」的開關（讀額度的開關不放在帳號頁） -->
                 <div class="dv-vq" v-if="quotaGuideFor(v.key, st.quotaReaders)"><small class="dv-guide">{{ quotaGuideFor(v.key, st.quotaReaders) }}</small></div>
                 <ul class="dv-accts">
-                  <li :class="['dv-acct', { cur: accountInUseOf(v.key, a) }]" :data-acct-card="accountCardKey(v.key, a.account)" :data-status="accountStatusOf({ loginLost: loginLostOf(v.key, a), subLapsed: a.subLapsed, exhausted: a.quota.exhausted })" v-for="a in v.accounts" :key="a.account">
-                    <span class="dv-who"><span class="dv-mail">{{ a.account }}</span><span class="dv-age" v-if="a.quota.ageLabel">{{ a.quota.ageLabel }}</span></span>
-                    <span class="dv-side">
-                      <span class="asn-tag-fail" v-if="a.subLapsed">{{ SUB_LAPSED_TEXT.tag }}</span>
-                      <span class="dv-plan" v-else-if="a.plan">{{ planLabel(a.plan) }}</span>
-                      <span class="dv-lost" v-if="loginLostOf(v.key, a)">{{ LOGIN_LOST_TEXT.tag }}</span>
-                      <span class="dv-cur" v-if="accountInUseOf(v.key, a)">使用中</span>
-                      <span class="dv-plan dv-shared" v-if="a.shared">{{ QUOTA_TEXT.shareOn }}</span>
+                  <!-- 帳號卡（#2698）：畫面在共用元件 AsnAccountCard（左欄額度圓環、右欄設備列；手機同一個元件）。這裡只接資料與插槽：
+                       「⋯」選單放標頭右端；重新登入的確認與進度接在那台設備列下方；查詢代碼的確認、結果與代碼接在卡片最下面 -->
+                  <asn-account-card v-for="a in v.accounts" :key="a.account" :vendor="v.key" :acct="a" :rows="devRows(v.key, a)" :login-lost="loginLostOf(v.key, a)" :busy="busyNow" :layout="accountLayout" :result-of="node => rowResult(v.key, a, node)" :relogin-disabled="b => reloginHere(b.node)" @switch="b => pressDev(v.key, a, b)" @relogin="b => pressDev(v.key, a, b)">
+                    <template #menu>
                       <asn-more-menu v-if="st.quotaReaders" :items="accountMenuItems(a.shared)" :disabled="st.quotaReaders.busy" :label="'更多動作 ' + a.account" @pick="pickMenu(v.key, a, $event)"></asn-more-menu>
-                    </span>
-                    <span class="dv-quota" :class="{ stale: a.quota.stale, out: a.quota.exhausted && !a.subLapsed }">
-                      <span v-if="loginLostOf(v.key, a)">{{ LOGIN_LOST_TEXT.quota }}</span>
-                      <span class="asn-note-fail" role="status" v-else-if="a.subLapsed">{{ SUB_LAPSED_TEXT.note }}</span>
-                      <span class="dv-bars" v-else-if="a.quota.bars && a.quota.bars.length">
-                        <span class="dv-bar" v-for="b in a.quota.bars" :key="b.key" :class="{ done: b.expired }">
-                          <span class="dv-bl">{{ b.label }}</span>
-                          <span class="dv-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="b.pct" :aria-label="b.label + '剩餘額度'"><span class="dv-fill" :class="{ low: b.low }" :style="{ width: (b.expired ? 0 : b.pct) + '%' }"></span></span>
-                          <span class="dv-bp">{{ b.expired ? '' : '剩 ' + b.pct + '%' }}</span>
-                          <span class="dv-br" v-if="b.reset">{{ b.reset }}</span>
-                        </span>
-                      </span>
-                      <span v-else>{{ a.quota.text }}</span>
-                      <span class="dv-old" v-if="a.quota.fiveNote">{{ a.quota.fiveNote }}</span>
-                    </span>
-                    <!-- 設備列：一台一列。左邊設備名，原因寫在設備名下方；右邊的鈕固定靠右、同一欄、同尺寸。
-                         使用中＝深灰不能按；可切換＝「切換」；切換中＝淡色不能按；不能切換＝虛線淡色不能按＋原因。讀這筆額度的那台，設備名後面有一個小標籤「額度回報」 -->
-                    <span class="dv-devs" v-if="devRows(v.key, a).length" role="group" :aria-label="DEVICE_BUTTON_TEXT.group + ' ' + a.account">
-                      <template v-for="b in devRows(v.key, a)" :key="b.node">
-                      <span class="dv-devrow">
-                        <span class="dv-devname"><span class="dv-devn">{{ b.label }}<span class="dv-plan dv-devread" v-if="(a.quota.readNodes || []).includes(b.node)">{{ DEVICE_ROW_TEXT.read }}</span></span><small class="dv-devwhy" v-if="b.reason" :id="'dv-why-' + v.key + '-' + a.account + '-' + b.node">{{ b.reason }}</small></span>
-                        <asn-button fixed class="dv-devbtn" v-if="b.state !== 'expired' && b.state !== 'relogin'" :state="b.look === 'switch' ? '' : b.look" :disabled="b.state !== 'switch' || busyNow" :aria-describedby="b.reason ? 'dv-why-' + v.key + '-' + a.account + '-' + b.node : null" @click="pressDev(v.key, a, b)">{{ DEVICE_ROW_TEXT[b.state] }}</asn-button>
-                        <asn-button fixed class="dv-devbtn dv-relogin-btn" :state="b.state" v-else-if="b.state === 'relogin'" :disabled="busyNow || reloginHere(b.node)" @click="pressDev(v.key, a, b)">{{ LOGIN_LOST_TEXT.button }}</asn-button>
-                      </span>
+                    </template>
+                    <template #dev-extra="{ b }">
                       <div class="dv-confirm dv-devconfirm" role="alertdialog" v-if="b.state === 'relogin' && reloginHere(b.node) && st.relogin.stage === 'confirm'">
                         <b>{{ st.relogin.kind === 'local' ? DESK_RELOGIN_TEXT.localTitle : DESK_RELOGIN_TEXT.remoteTitle(b.label) }}</b>
                         <p>{{ st.relogin.kind === 'local' ? DESK_RELOGIN_TEXT.localBody : DESK_RELOGIN_TEXT.remoteBody }}</p>
@@ -326,9 +300,8 @@ export const SettingsPanel = {
                         <p class="note" v-if="st.relogin.note">{{ st.relogin.note }}</p>
                         <span class="dv-ibtns" v-if="st.relogin.stage === 'done'"><asn-button @click="act('relogin-close')">{{ DESK_RELOGIN_TEXT.close }}</asn-button></span>
                       </div>
-                      <span :class="['dv-devres', rowResult(v.key, a, b.node).phase]" role="status" v-if="rowResult(v.key, a, b.node)">{{ rowResult(v.key, a, b.node).text }}</span>
-                      </template>
-                    </span>
+                    </template>
+                    <template #foot>
                     <asn-confirm class="dv-shareconfirm" v-if="st.quotaReaders && shareConfirmOf(st.quotaReaders.confirm, shareKey(v.key, a.account))" :danger="shareConfirmOf(st.quotaReaders.confirm, shareKey(v.key, a.account)).danger" :busy="st.quotaReaders.busy" :text="shareConfirmOf(st.quotaReaders.confirm, shareKey(v.key, a.account)).text" :yes="shareConfirmOf(st.quotaReaders.confirm, shareKey(v.key, a.account)).yes" :no="QUOTA_TEXT.shareCancel" @yes="pressShareYes(v.key, a)" @no="act('quota-cancel')"></asn-confirm>
                     <small class="dv-sharemsg" role="status" v-if="st.quotaReaders && st.quotaReaders.shareMsg && st.quotaReaders.shareMsg.key === shareKey(v.key, a.account)">{{ st.quotaReaders.shareMsg.text }}</small>
                     <div class="dv-code" role="status" v-if="st.quotaReaders && st.quotaReaders.code && st.quotaReaders.code.key === shareKey(v.key, a.account)">
@@ -340,7 +313,8 @@ export const SettingsPanel = {
                         <asn-button level="text" @click="act('quota-close')">{{ QUOTA_TEXT.close }}</asn-button>
                       </span>
                     </div>
-                  </li>
+                    </template>
+                  </asn-account-card>
                 </ul>
               </div>
             </section>

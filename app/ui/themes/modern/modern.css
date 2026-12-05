@@ -11,6 +11,7 @@
   --accent:#2f7a70; --msg-st-read:#2f7a70; --msg-st-muted:#9aa0a6;
   --modern-hover:#f0eee9; --modern-me:#e3efec; --modern-them:#efeeea; --modern-soft:#d8ebe7;
   --online:#3aa76d;
+  --quota-warn:#e0a030; --quota-low:#c4463d;   /* 額度圓環／橫條：剩不到三成橘、不到一成紅（設計稿 #2698）；綠沿用 --online（#3aa76d） */
   /* 字體以微軟正黑體為首（設計稿） */
   --font-ui:"Microsoft JhengHei UI","Microsoft JhengHei","Noto Sans TC","PingFang TC",system-ui,sans-serif;
 }

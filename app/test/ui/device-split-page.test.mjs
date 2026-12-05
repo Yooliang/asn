@@ -51,8 +51,9 @@ const my = () => rosterView(roster([
 ]), { nodeLabel: label, now: NOW })
 
 /** 帳號頁的設備列：[{ name, text, state, disabled, why }]（依畫面順序；#2111 ② 一台一列） */
-const devBtns = html => [...html.matchAll(/<span class="dv-devrow[^"]*"><span class="dv-devname"><span class="dv-devn">([^<]*)(?:<span class="dv-plan dv-devread">[^<]*<\/span>|<!---->)?<\/span>(?:<small class="dv-devwhy"[^>]*>([^<]*)<\/small>|<!---->)?<\/span><button([^>]*)>([\s\S]*?)<\/button>/g)].map(m => ({
-  name: m[1], why: m[2] ?? '', text: m[4].replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, ''), state: /st-(current|busy|blocked)/.exec(m[3])?.[1] ?? (/dv-devbtn/.test(m[3]) ? 'switch' : ''), disabled: /\sdisabled/.test(m[3]),
+// #2698：設備列搬進共用的帳號卡元件（parts/account-card.mjs），標記換成 asn-acct-*；「N 天前」小標籤在設備名後面（可有可無）
+const devBtns = html => [...html.replace(/<!--[\s\S]*?-->/g, '').matchAll(/<div class="asn-acct-devrow[^"]*"><div class="asn-acct-dev"><span class="asn-acct-devname"><span class="asn-acct-devn"><span class="asn-acct-devlabel">([^<]*)<\/span>(?:<span class="asn-acct-age"[^>]*>[^<]*<\/span>(?:<span class="asn-acct-bubble"[^>]*>[^<]*<\/span>)?)?<\/span>(?:<small class="asn-acct-reason"[^>]*>([^<]*)<\/small>)?<\/span><button([^>]*)>([\s\S]*?)<\/button>/g)].map(m => ({
+  name: m[1], why: m[2] ?? '', text: m[4].replace(/<[^>]+>/g, ''), state: /st-(current|busy|blocked)/.exec(m[3])?.[1] ?? (/dv-devbtn/.test(m[3]) ? 'switch' : ''), disabled: /\sdisabled/.test(m[3]),
 }))
 
 test('帳號頁：每個帳號一台一列；使用中＝深灰不能按；沒在用的寫「切換」可以按；按鈕上不再寫設備名', async () => {
@@ -158,18 +159,18 @@ test('守門：分類鍵在 list.js 兩個都認；畫面上沒有「設備與�
   assert.ok(!/設備與帳號/.test(read('ui/lib/settings/settings-cats.mjs').replace(/\/\/.*$/gm, '')))
 })
 
-test('帳號卡片：「開放查詢」是右上 tag 列（和方案、使用中同一排）的標示，不在下方按鈕列；沒開放就不出現', async () => {
+test('帳號卡片：#2698 起右上只有方案與「⋯」，沒有「開放查詢」「使用中」標籤；開放與否只反映在「⋯」選單的項目', async () => {
   const devices = [dev('H', '家用機', true, [vend('claude', [acct('a@b.c', true)])])]
   const mine = shared => rosterView(roster([{ ...entry('claude', 'a@b.c', [{ node: 'H', current: true }]), shared }]), { nodeLabel: label, now: NOW })
   const qr = { grok: false, agy: false, busy: false, msg: '', confirm: '', code: null, extra: false, extraDirs: [], minimaxSupported: false }
   const on = await render('accounts', { ...state(devices, mine(true)), quotaReaders: qr })
-  const between = (a, b) => { const i = on.indexOf(a); return i < 0 ? '' : on.slice(i, on.indexOf(b, i)) }
-  const side = between('class="dv-side"', 'class="dv-quota"')
-  assert.ok(on.includes('<span class="dv-plan dv-shared">開放查詢</span>'), 'tag 文字是「開放查詢」')
-  assert.ok(side.includes('開放查詢') && side.includes('dv-cur'), 'tag 在右上 tag 列')
+  const head = html => { const i = html.indexOf('<header class="asn-acct-head">'); return html.slice(i, html.indexOf('</header>', i)) }
+  assert.ok(!on.includes('開放查詢') && !on.includes('dv-shared'), '標籤拿掉了（#2698）')
+  assert.match(head(on), /<span class="asn-acct-tags"><span class="asn-acct-plan">[^<]*<\/span>[^]*class="asn-more-btn"/, '右上只有方案與「⋯」')
+  assert.ok(!/使用中/.test(head(on)), '標頭沒有「使用中」')
   assert.ok(!on.includes('class="dv-share"'), '#2111 ⑥ 卡片上沒有獨立的重新產生／撤銷鈕，收進「⋯」選單')
   assert.ok(on.includes('class="asn-more-btn"'), '右上角有「⋯」')
   assert.ok(!on.includes('已開放查詢'))
   const off = await render('accounts', { ...state(devices, mine(false)), quotaReaders: qr })
-  assert.ok(!off.includes('開放查詢') && !off.includes('dv-shared'), '沒開放就沒有 tag')
+  assert.ok(!off.includes('開放查詢') && !off.includes('dv-shared'), '沒開放也沒有 tag')
 })
