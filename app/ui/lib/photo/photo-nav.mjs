@@ -82,3 +82,9 @@ export function fetchLogLine(ok, ms, e = null) {
   const t = Math.max(0, Math.round(Number(ms) || 0))
   return ok ? `[ASN] 看圖抓圖 成功 ${t}ms` : `[ASN] 看圖抓圖 失敗 ${t}ms 類別=${fetchErrClass(e)}`
 }
+
+/**
+ * 存檔成功那一行（#2750）：只記附件編號與結果（編號是為了對上 Rust 存檔位置表的那一筆）。
+ * 不記存到哪（電腦是含使用者家目錄名的完整路徑、手機是「下載/ASN/檔名」）、不記檔名；位置在使用者自己看得到的動作列「開啟資料夾」
+ */
+export const saveLogLine = id => `[ASN] 存檔 成功 附件=${String(id ?? '').replace(/[^0-9A-Za-z_-]/g, '').slice(0, 64)}`

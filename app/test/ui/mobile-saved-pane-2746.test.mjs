@@ -31,8 +31,8 @@ test('四步驗收（手機）：存一個 → 開啟資料夾；刪掉再開對
     await clickCard(m, FILE_A); await settle(m)
     assert.deepEqual(acts(m, FILE_A), ['reveal'], '重新存好：又變回開啟資料夾')
     assert.deepEqual(s.table.get(FILE_A.id), { label: LABEL, uri: itemUri(1002) }, '記錄換成新的項目位址')
-    assert.ok(m.find('.typing').textContent.includes('已存到：' + LABEL), '底部只寫給人看的位置')
-    assert.ok(!m.find('.typing').textContent.includes('content://'), '畫面上看不到位址')
+    assert.ok(m.find('.typing').textContent.includes('已存好'), '底部只寫結果（#2750：不寫存到哪，位置由動作列的「開啟資料夾」給）')
+    assert.ok(!m.find('.typing').textContent.includes(LABEL) && !m.find('.typing').textContent.includes('content://'), '畫面上看不到位置與位址')
   } finally { m.unmount() }
   // 4. 搬到別的資料夾：系統清單裡仍是同一個項目
   s.moveInFiles(FILE_A.name)
@@ -100,7 +100,7 @@ test('存檔位置記不下來也不能讓存檔失敗；位址暫放不外洩�
   const m = await open(s, [FILE_A])
   try {
     await clickCard(m, FILE_A); await settle(m)
-    assert.ok(m.find('.typing').textContent.includes('已存到：' + LABEL), '存檔本身照常成功')
+    assert.ok(m.find('.typing').textContent.includes('已存好'), '存檔本身照常成功')
     assert.ok(!m.find('.typing').textContent.includes('寫不進去'))
   } finally { m.unmount() }
 })
