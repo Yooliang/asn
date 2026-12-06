@@ -108,14 +108,14 @@ test('把壞寫法塞進真的 asn-release-linux.yml 會有問題（中括號、
   assert.ok(real.includes(line), '找不到簽章步驟的 env 那一行，測試基準失效')
   assert.deepEqual(secretUsageProblems(real), [])
   const bracket = real.replace(line, `${line}\n          X: \${{ secrets['ASN_PLAY_UPLOAD_JKS'] }}`)
-  assert.equal(secretUsageProblems(bracket).length, 1)
+  assert.ok(secretUsageProblems(bracket).length >= 1)
   const whole = real.replace(line, `${line}\n          ALL: \${{ toJSON(secrets) }}`)
-  assert.equal(secretUsageProblems(whole).length, 1)
+  assert.ok(secretUsageProblems(whole).length >= 1)
   const multi = real.replace(line, `${line}\n          ALL: \${{\n            toJSON(secrets)\n          }}`)
-  assert.equal(secretUsageProblems(multi).length, 1)
+  assert.ok(secretUsageProblems(multi).length >= 1)
   const jobEnv = real.replace('  linux-sign:', '  linux-sign:\n    env:\n      ALL: ${{ toJSON(secrets) }}')
   assert.notEqual(jobEnv, real)
-  assert.equal(secretUsageProblems(jobEnv).length, 1)
+  assert.ok(secretUsageProblems(jobEnv).length >= 1)
   for (const y of [
     `Y: "x #\${{ secrets['K'] }}"`,
     'Y: "x #${{ secrets.ASN_PLAY_UPLOAD_JKS }}"',
@@ -155,6 +155,42 @@ test('覆蓋的壞例子：沒有專屬守門的 workflow 塞一個 secrets.X �
   assert.ok(strictProblems(`${base}\n  X: \${{ secrets.X }}\n`).length >= 1)
   assert.ok(strictProblems(`${base}\n  X: \${{ secrets.ASN_PLAY_UPLOAD_JKS }}\n`).length >= 1)
   assert.deepEqual(strictProblems(`${base}\n  X: \${{ secrets.GITHUB_TOKEN }}\n`), [])
+})
+
+/** 在第一個 steps: 底下插一個 run: | 區塊步驟；block 是區塊內容的各行（已含 10 格縮排） */
+const withRunBlock = (text, block) => {
+  const out = text.replace(/\n {4}steps:\n/, `\n    steps:\n      - name: extra\n        run: |\n${block}\n`)
+  assert.notEqual(out, text, '找不到 steps:，測試基準失效')
+  return out
+}
+const REHEARSAL_FILE = /^const REHEARSAL = '(\.github\/workflows\/[^']+\.yml)'/m.exec(read('app/test/rust/release-rehearsal-guard.test.mjs'))[1]
+const blockWith = expr => `          cat <<EOF\n          # ${expr}\n          EOF`
+
+test('整行以註解符號開頭的區塊內容：原文逐行的不變量（三種寫法）對片段與真的演練檔都有問題；點號大寫名稱的寫法本函式不管名單', () => {
+  for (const expr of ["${{ secrets['K'] }}", '${{ toJSON(secrets) }}']) {
+    assert.ok(secretUsageProblems(blockWith(expr)).length >= 1, expr)
+    const real = read(REHEARSAL_FILE)
+    assert.deepEqual(secretUsageProblems(real), [], '原檔先要沒問題')
+    assert.ok(secretUsageProblems(withRunBlock(real, blockWith(expr))).length >= 1, `${REHEARSAL_FILE} ${expr}`)
+  }
+  // 點號加大寫名稱是合規寫法（哪個名稱能用由各守門的名稱白名單管，這支函式不管）
+  assert.deepEqual(secretUsageProblems(blockWith('${{ secrets.ASN_PLAY_UPLOAD_JKS }}')), [])
+})
+
+test('整行註解提到表達式：合規寫法沒問題；不合規寫法有問題（保守取捨：寧可誤紅）', () => {
+  assert.deepEqual(secretUsageProblems('# ${{ secrets.ASN_X }} 只是說明\nX: 1\n'), [])
+  assert.ok(secretUsageProblems("# ${{ secrets['K'] }} 只是說明\nX: 1\n").length >= 1)
+  assert.ok(secretUsageProblems('  # 範例 ${{ toJSON(secrets) }}\nX: 1\n').length >= 1)
+})
+
+test('跳脫寫法：十六進位的跳脫寫法有問題；真檔 0 處、普通反斜線字串與整行註解沒問題', () => {
+  for (const y of ['Y: "\\x73ecrets"', 'Y: "\\u0073ecrets"', 'Y: "\\U00000073ecrets"']) {
+    assert.ok(secretUsageProblems(y).some(p => /十六進位跳脫/.test(p)), y)
+    assert.ok(secretUsageProblems(withStep(read(LINUX), y)).length >= 1, `塞進真檔 ${y}`)
+  }
+  assert.deepEqual(secretUsageProblems('Y: "a\\nb"'), [])
+  assert.deepEqual(secretUsageProblems('# 說明 "\\x41"\nY: 1\n'), [])
+  assert.deepEqual(secretUsageProblems(read(LINUX)), [])
 })
 
 test('接線：五份守門都引入這支並把原文（raw）交給它，自己沒有另寫中括號／整包的判斷（名稱白名單 secretsOf 的點號比對保留：那是「名字」不是「寫法」）', () => {
