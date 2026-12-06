@@ -1,12 +1,13 @@
 // #2737／#2738 手機看遠端終端：按鍵區網址長鈕的「多個連結」抽屜，開著是一筆瀏覽記錄、系統返回鍵只關抽屜（照用量條 #2708 的做法）。
 // 真的掛載：真的 ChatPane（按鍵區與 urlRow 是它算的）＋真的 use-urls-sheet.mjs＋真的導覽（createMobileNav，假的瀏覽記錄、返回鍵要手動放行 popstate）＋
 // m.html 裡真的抽屜標記（從原文切下來當樣板，不另抄一份）。開網址走主機接縫（假的 invoke 收 open_link），不開真瀏覽器。
+// 導覽忙（正在退記錄、等 popstate）時的行為見 ⑦、⑧：忙是手動撥的（makeRig 的 hold／release，原因寫在那裡），其餘都是真的導覽。
 // 真機（Android 系統返回鍵、手勢返回）不在這裡驗；真瀏覽器的 history.back 在冒煙探測 termKeys。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { mountComponent } from '../helpers/render.mjs'
-import { HOME_TAB, chatNav, initialNav, opsNav, urlsNav } from '../../ui/lib/mobile/mobile.mjs'
+import { chatNav, initialNav, opsNav, urlsNav } from '../../ui/lib/mobile/mobile.mjs'
 import { createMobileNav } from '../../ui/lib/mobile/mobile-nav.mjs'
 import { makeHost, setHost, host as originalHost } from '../../ui/lib/core/host.mjs'
 
@@ -15,7 +16,7 @@ const hadVue = Object.getOwnPropertyDescriptor(globalThis, 'Vue')
 const probe = mountComponent({ render() { return globalThis.Vue.h('i') } })
 globalThis.Vue = probe.Vue
 const { ChatPane } = await import('../../ui/lib/chat/chatpane.mjs')
-const { useUrlsSheet, URLS_TEXT } = await import('../../ui/pages/m/use-urls-sheet.mjs')
+const { useUrlsSheet, URLS_TEXT, AUTO_CLOSE_WAITS } = await import('../../ui/pages/m/use-urls-sheet.mjs')
 const { CONFIRM_NO_DEFAULT } = await import('../../ui/lib/core/ui-kit.mjs')
 probe.unmount()
 if (hadVue) Object.defineProperty(globalThis, 'Vue', hadVue); else delete globalThis.Vue
@@ -33,7 +34,9 @@ const F = (o = {}) => ({ id: 'M2/p1', node: 'M2', agent: 'a', nick: '小乙', en
 const html = read('ui/pages/m/m.html')
 const DRAWER = (() => { const i = html.indexOf(`<div class="m-ops" v-if="nav.sheet === 'urls' && urlsSheetView"`); return html.slice(i, html.indexOf('<!-- 重新登入 Claude 的專屬抽屜', i)) })()
 
-// 假的瀏覽記錄＋真的導覽：back() 先排進佇列，flush() 才算 popstate 回來（跟瀏覽器一樣非同步）
+// 假的瀏覽記錄＋真的導覽：back() 先排進佇列，flush() 才算 popstate 回來（跟瀏覽器一樣非同步）。
+// 導覽的「忙」（pending，正在退記錄、等 popstate）是真導覽的狀態；但真導覽在抽屜開著時進不了忙（goTab／openChat／openPage 遇到 nav.sheet 都直接不動），
+// 所以要測「忙的時候發生的事」只能讓忙可以手動撥：hold() 開始忙、release() 結束並叫醒等著的人（跟 whenSettled 的約定一樣）；waits＝一共問過幾次 whenSettled
 function makeRig(V) {
   const entries = [{ state: initialNav() }]; let idx = 0; const queue = []
   const history = {
@@ -43,10 +46,14 @@ function makeRig(V) {
     go(d) { if (d) queue.push(d) },
   }
   const nav = V.reactive(initialNav()), st = { fourth: null }
-  const fourthNav = createMobileNav({ history, nav, st })
+  const real = createMobileNav({ history, nav, st })
+  let held = false, waits = 0; const waiters = []
+  const fourthNav = { ...real, busy: () => held || real.busy(), whenSettled: () => { waits++; if (!held) return real.whenSettled(); return new Promise(r => waiters.push(r)) } }
+  const hold = () => { held = true }
+  const release = () => { held = false; for (const f of waiters.splice(0)) f() }
   const flush = () => { while (queue.length) { const d = queue.shift(); const to = Math.max(0, Math.min(entries.length - 1, idx + d)); if (to === idx) continue; idx = to; fourthNav.onPop(structuredClone(entries[idx].state)) } }
   fourthNav.go(chatNav())   // 進到一則對話
-  return { nav, fourthNav, go: fourthNav.go, history, flush, pending: () => queue.length, press: () => { history.back(); flush() }, depth: () => idx, stack: () => entries.slice(0, idx + 1).map(e => e.state) }
+  return { nav, fourthNav, go: fourthNav.go, history, flush, hold, release, waits: () => waits, pending: () => queue.length, press: () => { history.back(); flush() }, depth: () => idx, stack: () => entries.slice(0, idx + 1).map(e => e.state) }
 }
 
 // 外殼：跟 m.js 接法一樣——窗格用 ref 拿、@urls-open 接 openUrls、抽屜用 m.html 原文標記
@@ -121,8 +128,14 @@ test('② 返回鍵：只關抽屜、記錄退一筆、還在同一個對話；�
     assert.ok(m.find('.m-term-keys'), '按鍵區還在'); assert.deepEqual(t.opens, [], '沒有開任何網址')
     await press(t)
     assert.equal(R.nav.chat, false, '第二次返回鍵才離開對話（回對話清單）'); assert.equal(R.depth(), 0)
-    // 離開對話後重新進來再開，照樣一筆記錄、不殘留
+    // 離開對話後重新進來再開：照樣只多一筆記錄、一次返回就收乾淨，沒有殘留（nav.sheet 回到空的）
     R.go(chatNav()); await settle(m)
+    assert.equal(R.nav.chat, true); assert.equal(R.nav.sheet, ''); assert.equal(R.depth(), 1)
+    await tapLong(m)
+    assert.equal(R.nav.sheet, 'urls'); assert.equal(R.depth(), 2, '重新進來再開：記錄只多一筆'); assert.equal(R.stack().filter(s => s.sheet === 'urls').length, 1); assert.ok(drawer(m), '抽屜升起')
+    await press(t)
+    assert.equal(drawer(m), null); assert.deepEqual([R.nav.tab, R.nav.sheet, R.nav.chat], ['chats', '', true], '一次返回就收起、還在同一個對話'); assert.equal(R.depth(), 1)
+    assert.equal(R.stack().filter(s => s.sheet === 'urls').length, 0, '沒有殘留的網址清單記錄')
   } finally { t.end() }
 })
 
@@ -227,6 +240,74 @@ test('⑦ 抽屜已經開著再叫 openUrls（連點長鈕、事件重複）不�
     await tapLong(t.m); await press(t); await tapLong(t.m)
     assert.equal(t.R.depth(), 2); assert.ok(drawer(t.m)); await press(t); assert.equal(drawer(t.m), null)
   } finally { t.end() }
+  // 導覽忙：長鈕按了不開（不推記錄），忙完再按才開
+  t = await setup(A, B)
+  try {
+    t.R.hold(); await tapLong(t.m)
+    assert.equal(t.R.depth(), 1, '忙的時候不推記錄'); assert.equal(t.R.nav.sheet, ''); assert.equal(drawer(t.m), null)
+    t.R.release(); await tapLong(t.m)
+    assert.equal(t.R.depth(), 2); assert.equal(t.R.nav.sheet, 'urls'); assert.ok(drawer(t.m))
+    // 抽屜開著、導覽忙：closeUrls／取消鈕／點某一列都不動作（不叫退、不開網址），抽屜照樣開著；忙完再按才收
+    t.R.hold()
+    assert.equal(sheet.closeUrls(), false, '忙的時候 closeUrls 回 false')
+    await t.m.trigger(t.m.find('.m-ops-cancel'), 'click'); await t.m.trigger(rows(t.m)[0], 'click')
+    assert.equal(t.R.pending(), 0, '忙的時候不叫退'); assert.deepEqual(t.opens, [], '沒能收起就不開網址'); assert.ok(drawer(t.m), '抽屜還開著（來源還在，看得見、按得到）')
+    t.R.release(); await t.m.trigger(t.m.find('.m-ops-cancel'), 'click')
+    assert.equal(t.R.pending(), 1); t.R.flush(); await settle(t.m)
+    assert.equal(drawer(t.m), null); assert.equal(t.R.depth(), 1)
+  } finally { t.end() }
+})
+
+// #2738 一審：抽屜來源消失（網址變少、換對象、按鍵區收起）時恰好導覽忙，closeUrls 不動作，抽屜因為來源沒了早已看不見、沒人會再去點它，
+// 那一筆 'urls' 記錄就留成幽靈（要多按一次返回鍵才消）。現在忙的時候等導覽結束再收一次（whenSettled，不輪詢）
+test('⑧ 來源消失時導覽剛好忙：忙完補收、不留幽靈記錄；補收前被合法重新打開的不誤收；最多等 AUTO_CLOSE_WAITS 輪', async () => {
+  // 網址變少
+  let t = await setup(A, B, C)
+  try {
+    await tapLong(t.m); assert.equal(t.R.depth(), 2)
+    t.R.hold(); paneRef.value.onRemoteScreen(screen(A)); await settle(t.m)
+    assert.equal(drawer(t.m), null, '來源沒了，抽屜已經看不見'); assert.equal(t.R.nav.sheet, 'urls', '忙的時候收不掉'); assert.equal(t.R.pending(), 0, '忙的時候不叫退')
+    assert.equal(t.R.waits(), 1, '掛了一次等導覽結束')
+    t.R.release(); await settle(t.m)
+    assert.equal(t.R.pending(), 1, '忙完補收：叫了退一筆')
+    t.R.flush(); await settle(t.m)
+    assert.deepEqual([t.R.nav.sheet, t.R.nav.chat], ['', true], '沒有殘留，還在同一個對話'); assert.equal(t.R.depth(), 1); assert.equal(t.R.stack().filter(s => s.sheet === 'urls').length, 0)
+    assert.deepEqual(t.opens, [])
+  } finally { t.end() }
+  // 遠端畫面結束（按鍵區收起）
+  t = await setup(A, B)
+  try {
+    await tapLong(t.m); t.R.hold(); paneRef.value.remoteOn = false; await settle(t.m)
+    assert.equal(paneRef.value.keyRowShown, false); assert.equal(t.R.nav.sheet, 'urls'); assert.equal(t.R.pending(), 0)
+    t.R.release(); await settle(t.m); assert.equal(t.R.pending(), 1); t.R.flush(); await settle(t.m)
+    assert.equal(t.R.nav.sheet, ''); assert.equal(t.R.depth(), 1)
+  } finally { t.end() }
+  // 換了對話對象
+  t = await setup(A, B)
+  try {
+    await tapLong(t.m); t.R.hold(); t.props.friend = F({ id: 'M2/p2', partnerId: PID('b'), nick: '小丙' }); await settle(t.m)
+    assert.equal(t.R.nav.sheet, 'urls'); assert.equal(t.R.pending(), 0)
+    t.R.release(); await settle(t.m); assert.equal(t.R.pending(), 1); t.R.flush(); await settle(t.m)
+    assert.equal(t.R.nav.sheet, ''); assert.equal(t.R.depth(), 1); assert.equal(t.R.nav.chat, true)
+  } finally { t.end() }
+  // 補收前被合法重新打開的不誤收：來源沒了（忙，掛著等）→ 本人按返回鍵退掉那筆 → 來源回來 → 忙完的同一刻本人又開了抽屜
+  t = await setup(A, B, C)
+  try {
+    await tapLong(t.m); t.R.hold(); paneRef.value.onRemoteScreen(screen(A)); await settle(t.m)
+    t.R.press(); await settle(t.m); assert.equal(t.R.nav.sheet, ''); assert.equal(t.R.depth(), 1, '返回鍵先把幽靈記錄退掉了')
+    paneRef.value.onRemoteScreen(screen(A, B, C)); await settle(t.m)
+    t.R.release(); sheet.openUrls(); await settle(t.m)
+    assert.equal(t.R.nav.sheet, 'urls', '新開的抽屜沒被補收誤收'); assert.equal(t.R.pending(), 0); assert.equal(t.R.depth(), 2); assert.ok(drawer(t.m))
+    await press(t); assert.equal(t.R.depth(), 1); assert.equal(drawer(t.m), null)
+  } finally { t.end() }
+  // 有上限：一直忙（忙完又馬上忙），只等 AUTO_CLOSE_WAITS 輪，不無限等；用完之後仍收不掉（本人下一次按返回鍵會把它退掉）
+  t = await setup(A, B)
+  try {
+    await tapLong(t.m); t.R.hold(); paneRef.value.onRemoteScreen(screen(A)); await settle(t.m)
+    for (let i = 0; i < AUTO_CLOSE_WAITS + 3; i++) { t.R.release(); t.R.hold(); await settle(t.m) }
+    assert.equal(t.R.waits(), AUTO_CLOSE_WAITS, '一共只問了 AUTO_CLOSE_WAITS 次'); assert.equal(t.R.pending(), 0); assert.equal(t.R.nav.sheet, 'urls')
+    t.R.press(); await settle(t.m); assert.equal(t.R.nav.sheet, ''); assert.equal(t.R.depth(), 1, '本人按一次返回鍵就清乾淨')
+  } finally { t.end() }
 })
 
 test('接線（讀原文）：m.js 把 nav／go／fourthNav 傳給 use-urls-sheet 並回傳給 m.html；窗格 @urls-open 接 openUrls；返回鍵靠 history.back 退記錄', () => {
@@ -238,6 +319,7 @@ test('接線（讀原文）：m.js 把 nav／go／fourthNav 傳給 use-urls-shee
   assert.match(tag, /ref="chatPaneEl"/); assert.match(tag, /@usage-open="openUsage" @urls-open="openUrls"/)
   assert.doesNotMatch(html.slice(html.indexOf('<chat-pane v-if="noticeChat"')).split('</chat-pane>')[0], /urls-open/, '通知分頁不看終端，不接')
   assert.match(sheetSrc, /go\(urlsNav\(\)\)/); assert.match(sheetSrc, /history\.back\(\)/)
-  assert.match(sheetSrc, /watch\(urlsSheetView, v => \{ if \(!v\) closeUrls\(\) \}\)/); assert.match(sheetSrc, /watch\(\(\) => chatFriend\.value\?\.id, \(\) => closeUrls\(\)\)/)
-  assert.equal(HOME_TAB, 'chats')
+  assert.match(sheetSrc, /watch\(\[urlsSheetView, \(\) => chatFriend\.value\?\.id\], \(\) => autoClose\(\)\)/, '來源沒了或換了對象都走同一個自動收起')
+  assert.match(sheetSrc, /fourthNav\.whenSettled\(\)\.then\(\(\) => autoClose\(left - 1\)\)/, '導覽忙時等導覽結束再收，不用計時輪詢')
+  assert.doesNotMatch(sheetSrc, /setTimeout|setInterval/, '補收不靠計時器輪詢')
 })

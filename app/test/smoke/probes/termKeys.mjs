@@ -7,6 +7,7 @@
 // 網址長鈕（#2737）：第二列左邊四格合併、高度至少 40px；字靠左、後面的東西靠最右邊；一個網址＝簡短網域加開新視窗圖示、點了直接在這台開；
 // 兩個以上＝「多個連結」加網址個數（小圓框數字，2、3、4、8 個都驗；超過上限只算八個）、點了不直接開而是從下方滑出清單（每個網址一列，寫完整網域與路徑）、點哪一列才開哪個並收起清單，取消、點遮罩、系統返回鍵都能收（清單開著是一筆瀏覽記錄，返回鍵只關清單、記錄退回原本深度、還在同一個對話；這個情境的對話頁就是記錄的底，沒有名單那一層可以退，所以「再按一次才離開對話」不在這裡驗，由 test/ui/urls-sheet-back-2738.test.mjs 用真的導覽驗）；
 // 完整網域加路徑放長按提示與讀屏說法、不顯示問號後面的內容、字裡沒有「登入」。寬度 390／360／320 各跑一輪（場景 m-term-keys、-360、-320）
+// 超長又沒有空白的路徑（截到 80 字、結尾「…」後仍沒有空白）：清單那一列要換行，清單與列都不橫向溢出、字不超出列（320 寬也一樣）
 // 探測原始碼是字串，裡面不寫反斜線（ESC、Enter 用 String.fromCharCode；規則運算式不用跳脫字元）
 import { AT_JS, HISTORY_IDX_JS, M_COMPOSER_JS, NO_TA_GUARD_JS, NO_TERM_SWITCH_GUARD_JS, OK_END_JS, PAGE_OVERFLOW_JS, SLEEP_JS, VIS_JS, pollJs, realJs } from '../smoke-probe-js.mjs'
 
@@ -17,6 +18,8 @@ export const TERMKEYS_MORE_URLS = [
   'https://platform.claude.com/code/session_01AbCdEf', 'https://console.anthropic.com/settings/keys', 'https://claude.com/docs',
   ...Array.from({ length: 6 }, (_, i) => `https://claude.ai/code/session_0${i + 5}`),
 ]
+// 路徑一百二十字、沒有空白也沒有可斷行的符號（連字號、斜線、點）：網域加路徑截成 80 字（最後一個是「…」）後，清單那一列仍是一長串沒有空白的字
+export const TERMKEYS_LONG_PATH_URL = 'https://claude.ai/' + 'abcdefghij0123456789'.repeat(6)
 
 export const termKeysProbeSource = () => `(async () => {
   ${SLEEP_JS}
@@ -30,6 +33,7 @@ export const termKeysProbeSource = () => `(async () => {
   const COLS = ${COLS};
   const LOGIN = ${JSON.stringify(TERMKEYS_LOGIN_URL)};
   const ALL = [LOGIN, ...${JSON.stringify(TERMKEYS_MORE_URLS)}];
+  const LONGP = ${JSON.stringify(TERMKEYS_LONG_PATH_URL)};
   const fullOf = u => u.replace('https://', '').split('?')[0];
   // 打字開始前的本人確認（外殼）：直接通過
   globalThis.AsnAndroid = Object.assign(globalThis.AsnAndroid || {}, { confirmWithToken(id) { setTimeout(() => globalThis.__asnConfirmViewer && globalThis.__asnConfirmViewer(id, 'ok'), 30) } });
@@ -116,7 +120,7 @@ export const termKeysProbeSource = () => `(async () => {
     return '';
   };
   // 畫面上出現 n 個網址（每個一列，登入網址太長會被折成好幾列）
-  const urlRows = u => { if (u !== LOGIN) return [u]; const p = []; for (let i = 0; i < u.length; i += COLS) p.push(u.slice(i, i + COLS)); return p };
+  const urlRows = u => { if (u.length <= COLS) return [u]; const p = []; for (let i = 0; i < u.length; i += COLS) p.push(u.slice(i, i + COLS)); return p };
   const showUrls = async n => { frame(['Links:', ...ALL.slice(0, n).flatMap(urlRows), '', 'Paste code here if prompted >']); return await wait(() => { const b = longBtn(); return b && (n === 1 ? !b.querySelector('.m-term-count') : (b.querySelector('.m-term-count')?.textContent || '').trim() === String(Math.min(n, 8))) ? b : null }) };
   const closed = async () => await wait(() => !sheet());
   // 清單開著是一筆瀏覽記錄（#2738，同用量抽屜）：開＝記錄多一筆且那筆是網址清單層；收起（取消、點遮罩、系統返回鍵、點某一列、網址變少）都把那一筆退掉，還停在同一個對話
@@ -278,6 +282,28 @@ export const termKeysProbeSource = () => `(async () => {
   if (opens()[open3][1].url !== ALL[7]) return { ok: false, why: '點清單第八列開錯網址：' + opens()[open3][1].url + ' 對 ' + ALL[7] };
   if (!(await closed())) return { ok: false, why: '點第八列後清單要收起' };
   const row8Bad = await sheetClosedBad(base, '點第八列後'); if (row8Bad) return { ok: false, why: row8Bad };
+  // 超長又沒有空白的路徑（截到 80 字、結尾「…」後仍沒有空白）：清單那一列要換行；清單與列都不橫向溢出、字不超出列（320 寬也一樣）
+  frame(['Links:', ...urlRows(LONGP), ALL[1], '', 'Paste code here if prompted >']);
+  if (!(await wait(() => (longBtn()?.querySelector('.m-term-count')?.textContent || '').trim() === '2'))) return { ok: false, why: '超長路徑：畫面上應該有兩個網址：' + (longBtn()?.textContent || '沒有長鈕') };
+  await tap(longBtn());
+  const shL = await wait(() => sheet());
+  if (!shL) return { ok: false, why: '超長路徑：點長鈕沒有滑出清單' };
+  const rowsL = [...shL.querySelectorAll('.m-ops-item')];
+  if (rowsL.length !== 2) return { ok: false, why: '超長路徑：清單應該有兩列，實際 ' + rowsL.length };
+  const longTxt = rowsL[0].querySelector('.m-opt-t').textContent.trim();
+  if (longTxt.length !== 80 || longTxt.slice(-1) !== String.fromCharCode(8230) || longTxt.indexOf(' ') >= 0) return { ok: false, why: '超長路徑：第一列要是截到 80 字、結尾「…」、沒有空白的一長串字，實際 ' + longTxt.length + ' 字：' + longTxt };
+  const slr = rect(shL), li = rect(rowsL[0]), lt = rect(rowsL[0].querySelector('.m-opt-t')), shortRow = rect(rowsL[1]);
+  const where = '清單 ' + Math.round(slr.left) + '～' + Math.round(slr.right) + '、列 ' + Math.round(li.left) + '～' + Math.round(li.right) + '、字 ' + Math.round(lt.left) + '～' + Math.round(lt.right) + '、畫面寬 ' + innerWidth;
+  if (shL.scrollWidth > shL.clientWidth + 1) return { ok: false, why: '超長路徑：清單被撐得橫向溢出：' + shL.scrollWidth + ' 對 ' + shL.clientWidth };
+  for (const r of rowsL) if (r.scrollWidth > r.clientWidth + 1) return { ok: false, why: '超長路徑：清單的列橫向溢出（內容比列寬）：' + r.scrollWidth + ' 對 ' + r.clientWidth };
+  if (lt.right > li.right + 0.5 || lt.left < li.left - 0.5 || li.right > slr.right + 0.5 || li.left < slr.left - 0.5 || slr.right > innerWidth + 0.5 || slr.left < -0.5) return { ok: false, why: '超長路徑：字或列超出了清單或畫面：' + where };
+  // 字真的換成了兩行以上（用文字框的行數數，不比高度）：不然這條斷言沒有測到東西
+  const lineRange = document.createRange(); lineRange.selectNodeContents(rowsL[0].querySelector('.m-opt-t'));
+  const lineCount = new Set([...lineRange.getClientRects()].map(r => Math.round(r.top))).size;
+  if (lineCount < 2) return { ok: false, why: '超長路徑沒有換成兩行以上（只有 ' + lineCount + ' 行），這條斷言沒有測到東西' };
+  await tap(shL.querySelector('.m-ops-cancel'));
+  if (!(await closed())) return { ok: false, why: '超長路徑：按取消清單沒有收起' };
+  const longBad = await sheetClosedBad(base, '超長路徑的清單按取消後'); if (longBad) return { ok: false, why: longBad };
   // 數字與網址同時在畫面上：數字優先，第二列只放數字、網址不放
   frame(['Open https://claude.ai/code/session_01AbCd ?', ' ' + CURSOR + ' 1. Yes', '   2. No', '', 'Esc to cancel']);
   if (!(await wait(() => q('.m-term-keys .m-term-sub').length === 2 && q('.m-term-keys .m-term-login').length === 0))) return { ok: false, why: '數字與網址同時有時要只放數字：數字 ' + q('.m-term-keys .m-term-key.m-term-sub').length + '、網址 ' + q('.m-term-keys .m-term-login').length };
