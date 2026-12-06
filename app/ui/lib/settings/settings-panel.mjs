@@ -24,6 +24,7 @@ import { AsnProfilePanel } from '../../parts/profile-panel.mjs'
 import { AsnDeviceList } from '../../parts/device-list.mjs'
 import { AsnAccountCard } from '../../parts/account-card.mjs'
 import { AsnAccountList } from '../../parts/account-list.mjs'
+import { AsnAccountAction } from '../../parts/account-action.mjs'
 import { AsnDeviceDetail, AsnDeviceReplace } from '../../parts/device-detail.mjs'
 import { AsnPeerBlocked, AsnForgetConfirm } from '../../parts/known-peers.mjs'
 import { capsDesktop } from '../../shells/caps-desktop.mjs'
@@ -50,7 +51,7 @@ export const SETTING_OPS = [
 ]
 
 export const SettingsPanel = {
-  components: { ...UI_KIT, AsnAboutPanel, AsnNotifyPanel, AsnLookPanel, AsnUpdatePanel, AsnReleaseLog, AsnProfilePanel, AsnDeviceList, AsnAccountList, AsnAccountCard, AsnDeviceDetail, AsnDeviceReplace, AsnPeerBlocked, AsnForgetConfirm, AsnDialog, LoginPanel, LogoutPanel, CloudInvitePanel, FpMark, TaskTree },
+  components: { ...UI_KIT, AsnAboutPanel, AsnNotifyPanel, AsnLookPanel, AsnUpdatePanel, AsnReleaseLog, AsnProfilePanel, AsnDeviceList, AsnAccountList, AsnAccountCard, AsnAccountAction, AsnDeviceDetail, AsnDeviceReplace, AsnPeerBlocked, AsnForgetConfirm, AsnDialog, LoginPanel, LogoutPanel, CloudInvitePanel, FpMark, TaskTree },
   props: { title: { type: String, default: '' }, st: { type: Object, required: true }, catKey: { type: String, required: true }, meAv: { type: String, default: '' }, dev: { type: String, default: '' }, askRemove: { type: Boolean, default: false } },
   emits: ['act', 'avatar-file'],
   setup(props, { emit }) {
@@ -280,21 +281,8 @@ export const SettingsPanel = {
                       <asn-more-menu v-if="st.quotaReaders" :items="accountMenuItems(a.shared)" :disabled="st.quotaReaders.busy" :label="'更多動作 ' + a.account" @pick="pickMenu(v.key, a, $event)"></asn-more-menu>
                     </template>
                     <template #dev-extra="{ b }">
-                      <div class="dv-confirm dv-devconfirm" role="alertdialog" v-if="b.state === 'relogin' && reloginHere(b.node) && st.relogin.stage === 'confirm'">
-                        <b>{{ st.relogin.kind === 'local' ? DESK_RELOGIN_TEXT.localTitle : DESK_RELOGIN_TEXT.remoteTitle(b.label) }}</b>
-                        <p>{{ st.relogin.kind === 'local' ? DESK_RELOGIN_TEXT.localBody : DESK_RELOGIN_TEXT.remoteBody }}</p>
-                        <small v-if="st.relogin.kind !== 'local'">{{ DESK_RELOGIN_TEXT.remoteNeed }}</small>
-                        <asn-actions class="dv-ibtns">
-                          <asn-button @click="act('relogin-no')">{{ DESK_RELOGIN_TEXT.no }}</asn-button>
-                          <asn-button level="primary" @click="act('relogin-yes')">{{ st.relogin.kind === 'local' ? DESK_RELOGIN_TEXT.localYes : DESK_RELOGIN_TEXT.remoteYes }}</asn-button>
-                        </asn-actions>
-                      </div>
-                      <div class="dv-prog dv-devconfirm" :role="st.relogin.stage === 'done' && !st.relogin.ok ? 'alert' : 'status'" aria-live="polite" v-else-if="b.state === 'relogin' && reloginHere(b.node)">
-                        <p v-if="st.relogin.lead">{{ st.relogin.lead }}</p>
-                        <p>{{ st.relogin.text }}</p>
-                        <p class="note" v-if="st.relogin.note">{{ st.relogin.note }}</p>
-                        <span class="dv-ibtns" v-if="st.relogin.stage === 'done'"><asn-button @click="act('relogin-close')">{{ DESK_RELOGIN_TEXT.close }}</asn-button></span>
-                      </div>
+                      <!-- 重新登入的確認與進度（#1763 C8b）：畫面在共用元件 AsnAccountAction（手機的安裝並登入、登入確認同一個元件）；這裡只接資料與事件 -->
+                      <asn-account-action v-if="b.state === 'relogin' && reloginHere(b.node)" layout="split" alert-on-fail :stage="st.relogin.stage" :ok="st.relogin.ok" :title="st.relogin.kind === 'local' ? DESK_RELOGIN_TEXT.localTitle : DESK_RELOGIN_TEXT.remoteTitle(b.label)" :body="st.relogin.kind === 'local' ? DESK_RELOGIN_TEXT.localBody : DESK_RELOGIN_TEXT.remoteBody" :need="st.relogin.kind === 'local' ? '' : DESK_RELOGIN_TEXT.remoteNeed" :yes="st.relogin.kind === 'local' ? DESK_RELOGIN_TEXT.localYes : DESK_RELOGIN_TEXT.remoteYes" :no="DESK_RELOGIN_TEXT.no" :lead="st.relogin.lead" :text="st.relogin.text" :note="st.relogin.note" :close="DESK_RELOGIN_TEXT.close" @yes="act('relogin-yes')" @no="act('relogin-no')" @close="act('relogin-close')"></asn-account-action>
                     </template>
                     <template #foot>
                     <asn-confirm class="dv-shareconfirm" v-if="st.quotaReaders && shareConfirmOf(st.quotaReaders.confirm, shareKey(v.key, a.account))" :danger="shareConfirmOf(st.quotaReaders.confirm, shareKey(v.key, a.account)).danger" :busy="st.quotaReaders.busy" :text="shareConfirmOf(st.quotaReaders.confirm, shareKey(v.key, a.account)).text" :yes="shareConfirmOf(st.quotaReaders.confirm, shareKey(v.key, a.account)).yes" :no="QUOTA_TEXT.shareCancel" @yes="pressShareYes(v.key, a)" @no="act('quota-cancel')"></asn-confirm>

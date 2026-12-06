@@ -10,6 +10,8 @@ const UI = new URL('../../ui/', import.meta.url)
 const read = p => fs.readFileSync(new URL(p, UI), 'utf8').replace(/\r\n/g, '\n')
 const html = read('pages/m/m.html')
 const js = jsSource('ui/pages/m/m.js')
+// #1763 C8b：登入顯示區的「開啟登入頁」鈕畫在共用元件裡（發出 open 事件），m.html 的元件標籤用 @open 接到 loginOpenPage
+const part = read('parts/account-action.mjs')
 
 // 取出含某段文字的那個標籤（從 < 到 >，不跨行）
 const tagWith = (src, needle) => {
@@ -20,7 +22,7 @@ const tagWith = (src, needle) => {
 }
 
 test('① 重新登入頁與密碼請求框的「開啟登入頁」是按鈕，不是 target=_blank 的連結', () => {
-  const login = tagWith(html, 'loginOpenPage')
+  const login = tagWith(part, `$emit('open')`)
   const secret = tagWith(html, 'secOpenPage')
   for (const t of [login, secret]) {
     assert.match(t, /^<button type="button"/)
@@ -28,6 +30,7 @@ test('① 重新登入頁與密碼請求框的「開啟登入頁」是按鈕，�
     assert.doesNotMatch(t, /target=/)
     assert.doesNotMatch(t, /href=/)
   }
+  assert.match(tagWith(html, '@open="loginOpenPage"'), /^<asn-account-action /, 'm.html 把元件的 open 事件接到 loginOpenPage')
 })
 
 test('② 點了用正確的網址呼叫 openLink（重新登入頁用 loginSt.url、密碼請求框用 sec.cur.link）', () => {
@@ -42,7 +45,7 @@ test('③ 開失敗：框裡顯示白話、原文進 console.info、按鈕仍在
   assert.match(js, /openErr = await openLoginPage\(url, LOGIN_TEXT\.openFail\)/)
   assert.match(js, /openErr = await openLoginPage\(url, SECRET_TEXT\.openFail\)/)
   // 按鈕不因失敗而消失或停用
-  assert.doesNotMatch(tagWith(html, 'loginOpenPage'), /v-if|:disabled/)
+  assert.doesNotMatch(tagWith(part, `$emit('open')`), /v-if|:disabled/)
   assert.doesNotMatch(tagWith(html, 'secOpenPage'), /:disabled/)
   for (const t of [LOGIN_TEXT.openFail, SECRET_TEXT.openFail]) {
     assert.match(t, /開不了登入頁/)

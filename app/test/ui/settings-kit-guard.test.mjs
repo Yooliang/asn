@@ -47,9 +47,12 @@ assert.ok(accountCard.includes('dv-relogin-btn') && accountCard.includes('asn-ac
 const accountList = read('../../ui/parts/account-list.mjs')   // 「帳號清單」（#1763 C8a）：帳號頁按廠牌分區的整塊從 settings-panel 搬進共用元件；整塊沒有按鈕（帳號卡的 2 顆已算在上面的 accountCard），這裡只掃舊 class 與裸 <button>，按鈕數與門檻 57 不變
 assert.ok(accountList.includes('class="dv-my"') && accountList.includes('class="dv-accts"'), '前提：讀到的是帳號清單元件')
 assert.ok(!/<asn-button[\s>]/.test(accountList), '前提：帳號清單元件本身沒有按鈕（按鈕在殼放進 card 插槽的帳號卡裡）')
+const accountActionPart = read('../../ui/parts/account-action.mjs')   // 「帳號動作」（#1763 C8b）：設備列下面重新登入的確認與進度從 settings-panel 搬進共用元件；電腦版面那一段（到手機的 m-dv-setup 之前）有 3 顆共用按鈕（先不要、確認、關閉），只是換地方算
+const accountActionSplit = accountActionPart.slice(accountActionPart.indexOf('<div class="dv-confirm dv-devconfirm"'), accountActionPart.indexOf('<div class="m-dv-setup"'))
+assert.ok(accountActionSplit.includes('dv-prog') && accountActionSplit.includes("$emit('close')") && !accountActionSplit.includes('m-dv-'), '前提：切得到帳號動作元件的電腦版面那一段')
 const DEV_ROW = { key: 'G', label: '舊電腦', self: false, online: true, hidden: false, phone: false }
 const DEV_REMOVED = { count: 2, items: [{ key: 'R1', label: '可恢復', kind: 'restore' }, { key: 'R2', label: '只剩紀錄', kind: 'forget', peer: {} }] }
-const panelAll =`${panel}\n${aboutSplit}\n${notifyPanel}\n${lookPanel}\n${updateSplit}\n${profileSplit}\n${deviceListSplit}\n${deviceDetailSplit}\n${deviceReplaceSplit}\n${accountCard}\n${accountList}`   // 設定頁實際用到的畫面原始碼：settings-panel 加上共用的「關於」「提醒與聲音」「外觀」「更新」「個人」「設備列表」「設備詳情」「換新電腦」「帳號卡」「帳號清單」元件（電腦版面）
+const panelAll =`${panel}\n${aboutSplit}\n${notifyPanel}\n${lookPanel}\n${updateSplit}\n${profileSplit}\n${deviceListSplit}\n${deviceDetailSplit}\n${deviceReplaceSplit}\n${accountCard}\n${accountList}\n${accountActionSplit}`   // 設定頁實際用到的畫面原始碼：settings-panel 加上共用的「關於」「提醒與聲音」「外觀」「更新」「個人」「設備列表」「設備詳情」「換新電腦」「帳號卡」「帳號清單」「帳號動作」元件（電腦版面）
 
 test('#2105 設定頁：舊按鈕（aero-btn）與裸 <button> 都不得再出現，全部走共用按鈕', () => {
   assert.ok(aboutSplit.includes('<asn-button') && aboutStack.includes('m-row-btn'), '前提：切得到「關於」元件的兩段（電腦、手機）')
@@ -88,7 +91,10 @@ test('#2105 設定頁：舊按鈕（aero-btn）與裸 <button> 都不得再出�
   // 「帳號卡」搬進 AsnAccountCard（#2698）：原本在 settings-panel 設備列的 2 顆（切換、重新登入）只是換地方算，門檻 57 不放寬
   const cardBtns = (accountCard.match(/<asn-button[\s>]/g) ?? []).length
   assert.equal(cardBtns, 2, '帳號卡共 2 顆共用按鈕（切換、重新登入；搬家前後同數）')
-  const inPanel = (panel.match(/<asn-button[\s>]/g) ?? []).length + updBtns + profBtns + devBtns + moved + peerBtns + cardBtns
+  // 「帳號動作」搬進 AsnAccountAction（#1763 C8b）：原本在 settings-panel 設備列下面的 3 顆（重新登入確認的先不要與確認、進度的關閉）只是換地方算，門檻 57 不放寬
+  const actionBtns = (accountActionSplit.match(/<asn-button[\s>]/g) ?? []).length
+  assert.equal(actionBtns, 3, '帳號動作電腦版面共 3 顆共用按鈕（先不要、確認、關閉；搬家前後同數）')
+  const inPanel = (panel.match(/<asn-button[\s>]/g) ?? []).length + updBtns + profBtns + devBtns + moved + peerBtns + cardBtns + actionBtns
   // 下限 57（#2455 二審收緊）：搬完 52＋5＝57 顆；下限留 55 的話從設定頁拿掉 2 顆還是綠。二審建議 56，但 56 只擋得住拿掉 2 顆，
   // 要做到「拿掉 1 顆就紅」得是 57（目前實際顆數）。之後真的有意減按鈕要連這個數字一起改。
   assert.ok(inPanel + aboutBtns >= 57, `原本約 75 顆按鈕都換成共用按鈕（#1860 拿掉設備詳情的帳號區之後剩約 59 顆）；現在 settings-panel ${inPanel} 顆＋「關於」元件 ${aboutBtns} 顆`)
@@ -217,10 +223,14 @@ test('#2105 移除／刪除／結束／忘記／撤銷這類不可復原的動�
   // #2111 ⑥：撤銷代碼收進「⋯」選單，選單項目與原位確認的同意鈕都是危險狀態（見 account-card-2111f.test.mjs）
   assert.equal(accountMenuItems(true).find(i => i.key === 'unshare').danger, true)
   // 反向：取消、一般動作不是危險鈕
-  for (const h of ["act('tm-cancel')", "act('pi-setup-remove')", "act('relogin-no')", "$emit('rename-cancel')"]) {
+  for (const h of ["act('tm-cancel')", "act('pi-setup-remove')", "$emit('rename-cancel')"]) {
     const tag = [...`${panel}\n${deviceDetailSplit}`.matchAll(/<asn-button\b[^>]*>/g)].map(m => m[0]).find(t => t.includes(h))
     assert.ok(tag && !/state="danger"/.test(tag), `${h} 不是危險鈕`)
   }
+  // 重新登入的「先不要」搬進 AsnAccountAction（#1763 C8b）：改看元件電腦版面裡發 no 的那顆，仍不是危險鈕；殼把元件的 no 接回 act('relogin-no')
+  const noTag = [...accountActionSplit.matchAll(/<asn-button\b[^>]*>/g)].map(m => m[0]).find(t => t.includes("$emit('no')"))
+  assert.ok(noTag && !/state="danger"/.test(noTag), "帳號動作的 $emit('no') 不是危險鈕")
+  assert.ok(panel.includes(`@no="act('relogin-no')"`), "殼把元件的 no 接回 act('relogin-no')")
 })
 
 test('#2105 黃色只給「重新登入」：重新登入鈕是 relogin 狀態，其他按鈕不用', () => {
