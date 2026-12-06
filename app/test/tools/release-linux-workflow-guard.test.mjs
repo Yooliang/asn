@@ -25,13 +25,13 @@ const jobsOf = src => {
   const lines = src.split('\n')
   const i = lines.findIndex(l => l.startsWith('jobs:'))
   const out = {}
-  let name = null
+  let jobId = null
   for (let j = i + 1; j < lines.length; j++) {
     const l = lines[j]
     if (l.trim() !== '' && !/^\s/.test(l)) break
     const m = /^ {2}([A-Za-z0-9_-]+):\s*$/.exec(l)
-    if (m) { name = m[1]; out[name] = []; continue }
-    if (name) out[name].push(l)
+    if (m) { jobId = m[1]; out[jobId] = []; continue }
+    if (jobId) out[jobId].push(l)
   }
   return Object.fromEntries(Object.entries(out).map(([k, v]) => [k, v.join('\n')]))
 }
@@ -75,16 +75,16 @@ const checkSign = (src, jobs) => {
   // environment：整檔剛好 1 次、值是 release、只在 linux-sign
   const envCount = [...src.matchAll(/^\s*environment\s*:/gm)].length
   if (envCount !== 1) bad.push(`environment 整檔要剛好 1 次，現在是 ${envCount} 次`)
-  for (const [name, t] of Object.entries(jobs)) {
+  for (const [jobId, t] of Object.entries(jobs)) {
     const envs = [...t.matchAll(/^\s*environment\s*:.*$/gm)].map(m => m[0].trim())
-    if (name === SIGN_JOB) { if (envs.join('|') !== 'environment: release' || envOf(t) !== 'release') bad.push(`linux-sign 要剛好有 environment: release，現在是 [${envs.join(' | ')}]`) }
-    else if (envs.length) bad.push(`只有 linux-sign 可以掛 environment，但 ${name} 有（${envs.join(' | ')}）`)
+    if (jobId === SIGN_JOB) { if (envs.join('|') !== 'environment: release' || envOf(t) !== 'release') bad.push(`linux-sign 要剛好有 environment: release，現在是 [${envs.join(' | ')}]`) }
+    else if (envs.length) bad.push(`只有 linux-sign 可以掛 environment，但 ${jobId} 有（${envs.join(' | ')}）`)
   }
   // secrets：只有 linux-sign 的簽章步驟，只准那兩個名字
-  for (const [name, t] of Object.entries(jobs)) {
-    if (name === SIGN_JOB) continue
+  for (const [jobId, t] of Object.entries(jobs)) {
+    if (jobId === SIGN_JOB) continue
     for (const x of secretsOf(t)) bad.push(`不准出現 secrets.${x}（只有 linux-sign 的簽章步驟可以）`)
-    if (/TAURI_SIGNING/.test(t)) bad.push(`TAURI_SIGNING_* 只能出現在 linux-sign（${name} 有）`)
+    if (/TAURI_SIGNING/.test(t)) bad.push(`TAURI_SIGNING_* 只能出現在 linux-sign（${jobId} 有）`)
   }
   const sj = jobs[SIGN_JOB]
   if (sj === undefined) return bad
@@ -137,15 +137,15 @@ export const checkLinux = raw => {
   if (/\bset\s+-[A-Za-z]*x/.test(src)) bad.push('不准 set -x')
   const jobs = jobsOf(src)
   if (Object.keys(jobs).join() !== JOBS_WANT.join()) bad.push(`job 清單不對：[${Object.keys(jobs).join(', ')}]`)
-  for (const name of JOBS_WANT) {
-    const t = jobs[name]
+  for (const jobId of JOBS_WANT) {
+    const t = jobs[jobId]
     if (t === undefined) continue
     const p = permsOf(t)
-    if (!p || sorted(p) !== sorted(TABLE[name])) bad.push(`job ${name} 的 permissions 要是 {${sorted(TABLE[name])}}`)
-    if (!/^ {4}timeout-minutes:\s*\d+\s*$/m.test(t)) bad.push(`job ${name} 缺 timeout-minutes`)
+    if (!p || sorted(p) !== sorted(TABLE[jobId])) bad.push(`job ${jobId} 的 permissions 要是 {${sorted(TABLE[jobId])}}`)
+    if (!/^ {4}timeout-minutes:\s*\d+\s*$/m.test(t)) bad.push(`job ${jobId} 缺 timeout-minutes`)
   }
   for (const [k, only] of [['id-token', 'attest-linux'], ['attestations', 'attest-linux'], ['issues', 'notify'], ['actions', 'guard']]) {
-    for (const [name, t] of Object.entries(jobs)) if (name !== only && new RegExp(`^\\s+${k}:`, 'm').test(t)) bad.push(`${k} 只能在 ${only}，但 ${name} 有`)
+    for (const [jobId, t] of Object.entries(jobs)) if (jobId !== only && new RegExp(`^\\s+${k}:`, 'm').test(t)) bad.push(`${k} 只能在 ${only}，但 ${jobId} 有`)
   }
   for (const m of src.matchAll(/^\s*-?\s*uses:\s*(\S+)/gm)) if (!/^[\w.-]+\/[\w.\/-]+@[0-9a-f]{40}$/.test(m[1])) bad.push(`action 沒鎖到 40 位 commit：${m[1]}`)
   // 每個 checkout 都關掉憑證留存
