@@ -3,16 +3,20 @@
 // ② 正例（點號大寫、GITHUB_TOKEN、run 字串的 --components=secrets、整行註解、別的 context）不誤紅；
 // ③ 真 workflow 全部通過，把壞寫法塞進真的 asn-release-linux.yml 會紅；
 // ④ 沒有專屬守門的 workflow 與共用 action，除 secrets.GITHUB_TOKEN 外不准有任何 secrets 字樣；
-// ⑤ 五份守門都把原文交給這支，而且自己沒有另寫中括號／整包的判斷。
+// ⑤ 五份守門都把原文交給這支，而且自己沒有另寫中括號／整包的判斷；
+// ⑥ #2782：名稱白名單統一由這支判斷（登記表 SECRET_NAMES 是唯一一份名單），十六進位跳脫寫法連整行註解也要擋。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { secretUsageProblems } from '../helpers/workflow-secrets.mjs'
+import { secretUsageProblems as rawProblems, SECRET_NAMES, allowedSecrets } from '../helpers/workflow-secrets.mjs'
 
 const root = new URL('../../../', import.meta.url)
 const read = rel => fs.readFileSync(new URL(rel, root), 'utf8').replace(/\r\n/g, '\n')
 const strip = src => src.split('\n').map(l => l.replace(/(^|\s)#.*$/, '')).join('\n')
 const LINUX = '.github/workflows/asn-release-linux.yml'
+// 寫法測試（①②）用的放行名單：名稱白名單另有專屬測試（⑥），這裡讓名稱不成為變數
+const WRITING_OK = ['ASN_X', 'TAURI_SIGNING_PRIVATE_KEY_PASSWORD', 'ASN_PLAY_UPLOAD_JKS']
+const secretUsageProblems = (text, allowed = WRITING_OK) => rawProblems(text, allowed)
 const GUARDS = [
   'app/test/tools/release-linux-workflow-guard.test.mjs',
   'app/test/tools/release-workflow-guard.test.mjs',
@@ -91,14 +95,14 @@ test('真 workflow：每個 .github/workflows 與 .github/actions 的檔（原�
     ...fs.readdirSync(new URL('.github/actions/', root), { recursive: true }).map(String).filter(f => /\.ya?ml$/.test(f)).map(f => `.github/actions/${f.replaceAll('\\', '/')}`),
   ]
   assert.ok(files.length >= 5, `只找到 ${files.length} 個檔，規則可能失效`)
-  for (const f of files) assert.deepEqual(secretUsageProblems(read(f)), [], f)
+  for (const f of files) assert.deepEqual(rawProblems(read(f), allowedSecrets(f)), [], f)
 })
 
 test('真 workflow 的正例：asn-release-linux.yml 與 asn-linux-build.yml 的 run 字串有 --components=secrets，不誤紅', () => {
   for (const f of [LINUX, '.github/workflows/asn-linux-build.yml']) {
     const s = read(f)
     assert.match(strip(s), /--components=secrets/, f)
-    assert.deepEqual(secretUsageProblems(s), [], f)
+    assert.deepEqual(rawProblems(s, allowedSecrets(f)), [], f)
   }
 })
 
@@ -106,7 +110,7 @@ test('把壞寫法塞進真的 asn-release-linux.yml 會有問題（中括號、
   const real = read(LINUX)
   const line = '          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}'
   assert.ok(real.includes(line), '找不到簽章步驟的 env 那一行，測試基準失效')
-  assert.deepEqual(secretUsageProblems(real), [])
+  assert.deepEqual(rawProblems(real, allowedSecrets(LINUX)), [])
   const bracket = real.replace(line, `${line}\n          X: \${{ secrets['ASN_PLAY_UPLOAD_JKS'] }}`)
   assert.ok(secretUsageProblems(bracket).length >= 1)
   const whole = real.replace(line, `${line}\n          ALL: \${{ toJSON(secrets) }}`)
@@ -170,11 +174,11 @@ test('整行以註解符號開頭的區塊內容：原文逐行的不變量（�
   for (const expr of ["${{ secrets['K'] }}", '${{ toJSON(secrets) }}']) {
     assert.ok(secretUsageProblems(blockWith(expr)).length >= 1, expr)
     const real = read(REHEARSAL_FILE)
-    assert.deepEqual(secretUsageProblems(real), [], '原檔先要沒問題')
+    assert.deepEqual(rawProblems(real, []), [], '原檔先要沒問題')
     assert.ok(secretUsageProblems(withRunBlock(real, blockWith(expr))).length >= 1, `${REHEARSAL_FILE} ${expr}`)
   }
-  // 點號加大寫名稱是合規寫法（哪個名稱能用由各守門的名稱白名單管，這支函式不管）
-  assert.deepEqual(secretUsageProblems(blockWith('${{ secrets.ASN_PLAY_UPLOAD_JKS }}')), [])
+  // 點號加大寫名稱是合規寫法；整行註解本來就不判名稱（名稱白名單只看剝註解後的內容，見 ⑥）
+  assert.deepEqual(rawProblems(blockWith('${{ secrets.ASN_PLAY_UPLOAD_JKS }}'), []), [])
 })
 
 test('整行註解提到表達式：合規寫法沒問題；不合規寫法有問題（保守取捨：寧可誤紅）', () => {
@@ -183,22 +187,74 @@ test('整行註解提到表達式：合規寫法沒問題；不合規寫法有�
   assert.ok(secretUsageProblems('  # 範例 ${{ toJSON(secrets) }}\nX: 1\n').length >= 1)
 })
 
-test('跳脫寫法：十六進位的跳脫寫法有問題；真檔 0 處、普通反斜線字串與整行註解沒問題', () => {
+test('跳脫寫法：十六進位的跳脫寫法有問題；真檔 0 處、普通反斜線字串沒問題', () => {
   for (const y of ['Y: "\\x73ecrets"', 'Y: "\\u0073ecrets"', 'Y: "\\U00000073ecrets"']) {
     assert.ok(secretUsageProblems(y).some(p => /十六進位跳脫/.test(p)), y)
     assert.ok(secretUsageProblems(withStep(read(LINUX), y)).length >= 1, `塞進真檔 ${y}`)
   }
   assert.deepEqual(secretUsageProblems('Y: "a\\nb"'), [])
-  assert.deepEqual(secretUsageProblems('# 說明 "\\x41"\nY: 1\n'), [])
-  assert.deepEqual(secretUsageProblems(read(LINUX)), [])
+  assert.deepEqual(rawProblems(read(LINUX), allowedSecrets(LINUX)), [])
 })
 
-test('接線：五份守門都引入這支並把原文（raw）交給它，自己沒有另寫中括號／整包的判斷（名稱白名單 secretsOf 的點號比對保留：那是「名字」不是「寫法」）', () => {
+// #2782 ④：丁（十六進位跳脫寫法）要檢查整份原文，整行註解也不例外（以前排除整行註解；真檔 0 處命中，所以收緊不會誤紅真檔）。
+// 「拿掉修正會紅」：若把這條改回排除整行註解，下面的整行註解壞例子就不會紅（驗證結果見交件報告）。
+test('#2782 跳脫寫法連整行註解也要擋：註解裡出現十六進位跳脫會紅；真檔每一份（含註解）都是 0 處', () => {
+  for (const c of ['# 說明 "\\x41"\nY: 1\n', '    # \\u0041 只是說明\nY: 1\n', '# \\U00000041\nY: 1\n', 'Y: 1 # 尾註解 \\x41\n']) {
+    assert.ok(secretUsageProblems(c).some(p => /十六進位跳脫/.test(p)), c)
+  }
+  assert.ok(secretUsageProblems(withStep(read(LINUX), 'Y: 1').replace('\njobs:', '\n# 註解 \\x73ecrets\njobs:')).some(p => /十六進位跳脫/.test(p)), '塞進真檔的整行註解')
+  const all = [
+    ...fs.readdirSync(new URL('.github/workflows/', root)).filter(f => /\.ya?ml$/.test(f)).map(f => `.github/workflows/${f}`),
+    ...fs.readdirSync(new URL('.github/actions/', root), { recursive: true }).map(String).filter(f => /\.ya?ml$/.test(f)).map(f => `.github/actions/${f.replaceAll('\\', '/')}`),
+  ]
+  assert.ok(all.length >= 5)
+  for (const f of all) assert.doesNotMatch(read(f), /\\(?:x[0-9A-Fa-f]{2}|u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{8})/, `${f} 含（註解或非註解的）十六進位跳脫`)
+})
+
+// #2782 ③：名稱白名單統一由 secretUsageProblems(raw, 允許名單) 判斷，名單只有 SECRET_NAMES 一份。
+test('#2782 名稱白名單：不在名單的名稱有問題（大小寫都算）、GITHUB_TOKEN 與名單內的沒問題；沒登記的檔一個都不准；整行註解不判名稱', () => {
+  assert.ok(rawProblems('X: ${{ secrets.ASN_X }}', ['ASN_Y']).some(p => /不准引用 secrets\.ASN_X/.test(p)))
+  assert.ok(rawProblems('X: ${{ secrets.asn_x }}', ['ASN_Y']).some(p => /不准引用 secrets\.asn_x/.test(p)))
+  assert.ok(rawProblems('X: ${{ secrets.ASN_X }}', []).some(p => /這份 workflow 不准用任何 secret/.test(p)))
+  assert.ok(rawProblems('X: ${{ secrets.ASN_X }}', ['ASN_Y']).some(p => /只准 ASN_Y/.test(p)))
+  assert.deepEqual(rawProblems('X: ${{ secrets.ASN_X }}', ['ASN_X']), [])
+  assert.deepEqual(rawProblems('X: ${{ secrets.GITHUB_TOKEN }}', []), [])
+  assert.deepEqual(rawProblems('# ${{ secrets.ASN_X }} 只是說明\nY: 1\n', []), [])
+  assert.deepEqual(allowedSecrets('.github/workflows/不存在.yml'), [])
+  // 把名單外的名稱塞進每一份有登記的真檔都會紅
+  for (const f of Object.keys(SECRET_NAMES)) {
+    assert.deepEqual(rawProblems(read(f), allowedSecrets(f)), [], f)
+    assert.ok(rawProblems(`${read(f)}\n# end\n`.replace('\njobs:', '\n  X: ${{ secrets.ASN_NOT_REGISTERED }}\njobs:'), allowedSecrets(f)).some(p => /不准引用 secrets\.ASN_NOT_REGISTERED/.test(p)), f)
+  }
+})
+
+test('#2782 登記表：每個登記的檔都存在、登記的名稱每個都真的被用到（沒有過期名稱）、沒登記的檔一個都沒用', () => {
+  const all = [
+    ...fs.readdirSync(new URL('.github/workflows/', root)).filter(f => /\.ya?ml$/.test(f)).map(f => `.github/workflows/${f}`),
+    ...fs.readdirSync(new URL('.github/actions/', root), { recursive: true }).map(String).filter(f => /\.ya?ml$/.test(f)).map(f => `.github/actions/${f.replaceAll('\\', '/')}`),
+  ]
+  assert.ok(Object.keys(SECRET_NAMES).length >= 4)
+  for (const f of Object.keys(SECRET_NAMES)) assert.ok(all.includes(f), `${f} 登記了但檔案不存在`)
+  for (const f of all) {
+    const used = [...new Set([...strip(read(f)).matchAll(/\bsecrets\.([A-Za-z0-9_]+)/g)].map(m => m[1]).filter(n => n !== 'GITHUB_TOKEN'))].sort()
+    assert.deepEqual(used, [...allowedSecrets(f)].sort(), `${f} 實際用到的 secret 名稱要剛好等於登記表`)
+  }
+})
+
+test('接線：五份守門都引入這支並把原文（raw）與允許名單交給它（有名單的用 allowedSecrets(登記的檔)，演練檔是空名單），自己沒有另寫中括號／整包的判斷', () => {
+  const want = {
+    'app/test/tools/release-linux-workflow-guard.test.mjs': /secretUsageProblems\(raw, allowedSecrets\(FILE\)\)/,
+    'app/test/tools/release-workflow-guard.test.mjs': /secretUsageProblems\(raw, allowedSecrets\(RELEASE\)\)/,
+    'app/test/tools/release-android-workflow-guard.test.mjs': /secretUsageProblems\(raw, allowedSecrets\(FILE\)\)/,
+    'app/test/rust/release-rehearsal-guard.test.mjs': /secretUsageProblems\(raw, \[\]\)/,
+    'app/test/logic/site-deploy-workflow-guard.test.mjs': /secretUsageProblems\(raw, allowedSecrets\(FILE\)\)/,
+  }
+  assert.deepEqual(Object.keys(want).sort(), [...GUARDS].sort())
   for (const g of GUARDS) {
     const s = read(g)
-    assert.match(s, /import \{ secretUsageProblems \} from '\.\.\/helpers\/workflow-secrets\.mjs'/, `${g} 沒有引入共用判斷`)
-    assert.match(s, /secretUsageProblems\(raw\)/, `${g} 要把原文 raw 交給共用判斷`)
-    assert.doesNotMatch(s, /secretUsageProblems\((?!raw\))/, `${g} 不准傳別的東西（例如已剝註解的 src）`)
+    assert.match(s, /import \{ secretUsageProblems(?:, allowedSecrets)? \} from '\.\.\/helpers\/workflow-secrets\.mjs'/, `${g} 沒有引入共用判斷`)
+    assert.match(s, want[g], `${g} 要把原文 raw 與允許名單交給共用判斷`)
+    assert.doesNotMatch(s, /secretUsageProblems\((?!raw, (?:allowedSecrets\(|\[\]\)))/, `${g} 不准傳別的東西（例如已剝註解的 src、自己手寫的名單）`)
     assert.doesNotMatch(s, /toJSON\(secrets|secrets\\?\[/, `${g} 不准自己另寫中括號／整包的判斷`)
   }
 })
