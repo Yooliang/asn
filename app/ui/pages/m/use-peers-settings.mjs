@@ -15,7 +15,7 @@ import { createModelLoader, viewsSetter } from '../../lib/launch/local-models.mj
 import { launchModelView, pickedModel, remoteLaunchModelChoice } from '../../lib/launch/remote-launch-models.mjs'
 import { defaultPartnerName } from '../../lib/partner/partner.mjs'
 import { noticeGoRows } from '../../lib/notice/notice.mjs'
-import { claudeLoginLostOf } from '../../lib/account/account-roster.mjs'
+import { claudeLoginLostFromRoster, claudeLoginLostOf } from '../../lib/account/account-roster.mjs'
 import { createReplaceFlow, newReplaceState, syncAfterReplace } from '../../lib/device/device-replace.mjs'
 import {
   authApi, cloudApi, deviceReplaceApi, makeFpShowApi, mobileLaunchApi, mobileSiteApi, openLink
@@ -55,7 +55,7 @@ import {
 const { reactive, ref, computed, watch } = Vue
 
 export function usePeersSettings({ playNewVersion, noticeLog, fourthPage }) {
-    let acctMy, acctAllDevs, acctDevs, openAcct, selfHasUpload, acct, myName
+    let acctMy, acctAllDevs, acctDevs, acctRoster, openAcct, selfHasUpload, acct, myName
     // ---------- 使用指引：設定分頁的一個項目，點進去是暫佔第四格的內頁（先列篇目，再看內文），內容沿用電腦版的篇目 ----------
     const guides = phoneGuideList()
     const guideOpen = computed(() => (fourthPage.value?.kind === 'guide' ? phoneGuide(fourthPage.value.guide) : null))
@@ -199,7 +199,8 @@ export function usePeersSettings({ playNewVersion, noticeLog, fourthPage }) {
     void replaceFlow.load()
     // 通知上的「查看設備」（#1860 H；去哪由 notice.mjs 的 noticeGoOf 決定，電腦同一份規則）：
     // 每一則新設備通知各自一列（標題＋按鈕），不看最後一則是什麼，也不會因為後面來了別種通知就消失
-    const noticeGos = computed(() => noticeGoRows(noticeLog.value, { now: Date.now(), loginLost: node => claudeLoginLostOf(acctDevs.value, node) }))   // 現況＝設備樹（#2730）
+    // 現況＝設備樹；剛開啟時設備樹還沒讀到別台的帳號回報（不知道），改問帳號列表（啟動就讀了），兩邊都不知道才照列（#2730）
+    const noticeGos = computed(() => noticeGoRows(noticeLog.value, { now: Date.now(), loginLost: node => claudeLoginLostOf(acctDevs.value, node) ?? claudeLoginLostFromRoster(acctRoster.value, node) }))
     // 登入失效、夥伴要重新登入、額度：開「設備與帳號」那台電腦的細部頁（「重新登入」在那裡）；那台不在清單裡就停在設備列表
     const goNotice = go => { if (go?.page === 'devices') openSetting('devices'); else if (go?.page === 'acct') void openAcct({ tab: 'devices', node: go.node }) }
     const settingRows = computed(() => mobileSettingRows({ skin: prefs.skin, name: myName.value, hasUpload: selfHasUpload.value, vibrateNudge: prefs.vibrateNudge, vibrateMsg: prefs.vibrateMsg, updateEnabled: upd.enabled, playView: playView.value, autoUpdate: prefs.autoUpdate, version: info.version, devices: acctDevs.value, accountCount: (acctMy.value?.vendors ?? []).reduce((n, v) => n + v.accounts.length, 0) }))
@@ -365,7 +366,7 @@ export function usePeersSettings({ playNewVersion, noticeLog, fourthPage }) {
     const closeLaunch = () => fourthNav.closePage()
     const bindLate = v => {
       ({
-        acctMy = acctMy, acctAllDevs = acctAllDevs, acctDevs = acctDevs, openAcct = openAcct,
+        acctMy = acctMy, acctAllDevs = acctAllDevs, acctDevs = acctDevs, acctRoster = acctRoster, openAcct = openAcct,
         selfHasUpload = selfHasUpload, acct = acct, myName = myName
       } = v)
     }

@@ -69,8 +69,8 @@ test('戊：waiting_login 與 login 同規則（已恢復不列、同台同主�
   assert.equal(rows[0].t, NOW - HOUR)
 })
 
-test('接線：手機把設備樹的現況與現在時間交給 noticeGoRows', () => {
-  assert.match(jsSource('ui/pages/m/use-peers-settings.mjs'), /noticeGoRows\(noticeLog\.value, \{ now: Date\.now\(\), loginLost: node => claudeLoginLostOf\(acctDevs\.value, node\) \}\)/)
+test('接線：手機把設備樹的現況（設備樹不知道才問帳號列表，#2730 補）與現在時間交給 noticeGoRows', () => {
+  assert.match(jsSource('ui/pages/m/use-peers-settings.mjs'), /noticeGoRows\(noticeLog\.value, \{ now: Date\.now\(\), loginLost: node => claudeLoginLostOf\(acctDevs\.value, node\) \?\? claudeLoginLostFromRoster\(acctRoster\.value, node\) \}\)/)
 })
 
 test('現況取自真的 buildDeviceTree 產出：登入失效＝true、已回報且正常＝false、沒回報＝不知道', () => {

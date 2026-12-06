@@ -392,6 +392,21 @@ export function claudeLoginLostOf(devices, node) {
   return accounts.some(a => a?.loginFailed === true)
 }
 
+/**
+ * 同一個問題（那台電腦現在的 Claude 登入有沒有失效，#2730），改問後台帳號列表：手機剛開啟時設備樹還沒讀到別台的帳號回報，
+ * 帳號列表啟動時就讀了，所以設備樹說不知道（undefined）的時候由這個函式補答案。回傳值的意思同 claudeLoginLostOf。
+ * roster＝後台帳號列表（見檔頭，可為 null）；回 true＝這台有 Claude 帳號登入失效；false＝列表裡有這台的 Claude 帳號、都沒失效；
+ * undefined＝不知道（列表不能用，或列表裡沒有這台的 Claude 帳號——沒有資料就不能說「已恢復」）。
+ */
+export function claudeLoginLostFromRoster(roster, node) {
+  if (!rosterOk(roster) || !node) return undefined
+  const mine = roster.accounts
+    .filter(e => String(e?.vendor ?? '').toLowerCase() === 'claude' && Array.isArray(e.nodes))
+    .flatMap(e => e.nodes.filter(n => n && n.node === node))
+  if (!mine.length) return undefined
+  return mine.some(n => n.login_failed === true)
+}
+
 /** 這個帳號有沒有哪一台登入失效（卡片頂端標籤、額度區改寫「額度暫時看不到」都看這一個） */
 export const accountLoginLost = rows => Array.isArray(rows) && rows.some(r => r?.loginFailed === true)
 
