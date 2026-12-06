@@ -96,13 +96,14 @@ test('同一個識別鍵再顯示：取代上一則並算最新；文字空白�
   assert.deepEqual(texts(bar), ['別的'], '空白文字＝撤回')
 })
 
-test('訊息一律壓成一行；原文進 console（完整文字另放 title）', () => {
+test('訊息一律壓成一行；完整文字另放 title；console 只記識別鍵、樣式、優先級、字數，不記整句（#2811）', () => {
   const { bar, logs } = make()
   bar.show({ key: 'a', text: '這張照片超過 5 MB，\n沒有送出。  請縮小後再傳。', seconds: 0 })
   const cur = bar.current()
   assert.equal(cur.text, '這張照片超過 5 MB， 沒有送出。 請縮小後再傳。')
   assert.equal(cur.title, cur.text, '完整文字放 title（電腦）')
-  assert.ok(logs.some(l => l.includes('這張照片超過 5 MB')), '原文同時進 console')
+  assert.ok(logs.some(l => l.includes('識別鍵=a') && l.includes(`字數=${[...cur.text].length}`)), `console 要記是哪一則、多長：${JSON.stringify(logs)}`)
+  assert.ok(!logs.some(l => l.includes('這張照片') || l.includes('5 MB')), `整句不能進 console：${JSON.stringify(logs)}`)
 })
 
 // ---------- 秒數 ----------
@@ -259,7 +260,7 @@ test('固定頭尾：barTextParts 把整句拆成頭、中間、尾；頭尾對�
   assert.deepEqual(barTextParts(head + tail, head, tail), { head, mid: '', tail }, '中間是空的也行')
 })
 
-test('固定頭尾：show 帶 head、tail 時 current() 回三段，title 與 text 仍是整句；記錄、console 用整句；沒給時 head、tail 是空字串', () => {
+test('固定頭尾：show 帶 head、tail 時 current() 回三段，title 與 text 仍是整句；記錄用整句、console 不記整句（#2811）；沒給時 head、tail 是空字串', () => {
   const { bar, logs, records } = make()
   const head = '前綴・', tail = '正在遠端操控', who = '辦公室三樓會議室旁邊那台很久沒重開的舊電腦 '   // 尾巴與名字取自別台連線；頭是假想的
   const text = `${head}${who}${tail}`
@@ -268,7 +269,7 @@ test('固定頭尾：show 帶 head、tail 時 current() 回三段，title 與 te
   assert.equal(c.head, head); assert.equal(c.tail, tail); assert.equal(c.mid, who)
   assert.equal(c.text, text); assert.equal(c.title, text, '完整字電腦放 tooltip')
   assert.equal(c.head + c.mid + c.tail, text, '三段接起來就是整句')
-  assert.ok(logs.some(l => l.includes(text)), '原文進 console')
+  assert.ok(!logs.some(l => l.includes(who.trim())), `別台電腦的名字不能進 console：${JSON.stringify(logs)}`)
   assert.deepEqual(records, [])
   bar.show({ key: 'jump', text: '找不到原訊息，可能在更早的紀錄。' })
   const p = bar.current()
