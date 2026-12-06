@@ -36,11 +36,12 @@ test('對不到那台（沒有節點、空字串、非字串）或不是這幾�
 })
 
 test('noticeGoRows：每一則各自一列、帶自己的節點；舊通知（沒有節點）不列', () => {
+  const T = Date.now()
   const log = [
-    { k: 'them', t: 1, id: 'old', kind: 'notice:login', text: '舊的登入失效\n沒有節點' },
-    { k: 'them', t: 2, id: 'a', kind: 'notice:login', node: 'NODE-A', text: '辦公室：Claude 登入失效\n請重新登入' },
-    { k: 'them', t: 3, id: 'b', kind: 'notice:waiting_login', node: 'NODE-B', text: '夥伴要重新登入\n…' },
-    { k: 'them', t: 4, id: 'c', kind: 'notice:quota', node: 'NODE-C', text: '額度用完\n…' },
+    { k: 'them', t: T - 4, id: 'old', kind: 'notice:login', text: '舊的登入失效\n沒有節點' },
+    { k: 'them', t: T - 3, id: 'a', kind: 'notice:login', node: 'NODE-A', text: '辦公室：Claude 登入失效\n請重新登入' },
+    { k: 'them', t: T - 2, id: 'b', kind: 'notice:waiting_login', node: 'NODE-B', text: '夥伴要重新登入\n…' },
+    { k: 'them', t: T - 1, id: 'c', kind: 'notice:quota', node: 'NODE-C', text: '額度用完\n…' },
   ]
   const rows = noticeGoRows(log)
   assert.deepEqual(rows.map(r => [r.key, r.go.node, r.go.label]), [['c', 'NODE-C', '查看那台電腦'], ['b', 'NODE-B', '去重新登入'], ['a', 'NODE-A', '去重新登入']])

@@ -160,12 +160,36 @@ export function noticeRows(log, { unread = 0, opened = [], hideDev = [] } = {}) 
     const { title, summary } = noticeLines(m.text)
     return {
       key, title, summary, text: String(m.text ?? ''), rest: noticeRest(m.text), t: Number(m.t) || 0, dev: devOf(m),
-      cat: noticeCategory(m.kind), go: noticeGoOf(m.kind, m.node), unread: pos < n && !seen.has(key),
+      kind: typeof m.kind === 'string' ? m.kind : '', cat: noticeCategory(m.kind), go: noticeGoOf(m.kind, m.node), unread: pos < n && !seen.has(key),
     }
   })
 }
-// 帶有去處按鈕的通知（手機用）：每一則各自一列，新的在前，最多 max 則；按鈕屬於那一則通知，跟最後一則是什麼無關
-export const noticeGoRows = (log, max = 3) => noticeRows(log).filter(r => r.go).slice(0, max)
+// 帶有去處按鈕的通知（手機通知分頁底部那一列，#2730）：新的在前，最多 max 則；按鈕屬於那一則通知，跟最後一則是什麼無關。
+// 原因消失的通知不再卡著：
+// ① 同一台電腦、同一個主題只留最新一則（反覆通知不會把幾列都填滿）；
+// ② 登入失效、夥伴要重新登入：呼叫端用 loginLost(節點) 告知那台現在還有沒有登入失效——false＝已恢復就不列；
+//    true 或 undefined（還不知道，例如那台還沒回報）照列，不拿「不知道」當「已恢復」；
+// ③ 額度：前端沒有「那台現在是否仍被限額」的現況，所以不假裝讀現況，只用時效：信的時間（t，毫秒）超過 maxAgeMs 就不列。
+// now 由呼叫端傳入（測試可注入）；沒有時間戳（t 為 0）的信無從判斷，照列。
+export const NOTICE_GO_QUOTA_MAX_AGE_MS = 24 * 60 * 60 * 1000
+const GO_LOGIN_TOPICS = ['login', 'waiting_login']
+export function noticeGoRows(log, { max = 3, now = Date.now(), loginLost = () => undefined, quotaMaxAgeMs = NOTICE_GO_QUOTA_MAX_AGE_MS } = {}) {
+  const seen = new Set()
+  const out = []
+  for (const r of noticeRows(log)) {
+    if (!r.go) continue
+    const topic = r.kind.slice(NOTICE_KIND_PREFIX.length)
+    if (r.go.node) {   // 沒有節點的種類（新設備）不是「某台電腦」的狀況，每一則各自一列
+      const id = `${r.go.node}|${topic}`
+      if (seen.has(id)) continue
+      seen.add(id)
+    }
+    if (GO_LOGIN_TOPICS.includes(topic) && loginLost(r.go.node) === false) continue
+    if (topic === 'quota' && r.t > 0 && now - r.t > quotaMaxAgeMs) continue
+    out.push(r)
+  }
+  return out.slice(0, max)
+}
 export const filterNoticeRows =(rows, cat = NOTICE_CAT_ALL) => (cat === NOTICE_CAT_ALL || !NOTICE_CAT_LABEL[cat] ? rows : rows.filter(r => r.cat === cat))
 export const noticeUnreadCount = rows => rows.reduce((n, r) => n + (r.unread ? 1 : 0), 0)
 // 各分類的小圖示（24×24 的線條路徑，畫面上用 stroke 畫）

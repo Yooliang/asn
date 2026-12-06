@@ -380,6 +380,18 @@ export function deviceLoginLost(device) {
   return { relogin, reason: relogin ? LOGIN_LOST_TEXT.row : LOGIN_LOST_TEXT.rowElsewhere, account }
 }
 
+/**
+ * 那台電腦現在的 Claude 登入有沒有失效（#2730，手機通知分頁底部的去處列用）：
+ * true＝有帳號登入失效；false＝已回報 Claude 帳號、都沒失效；undefined＝不知道（設備樹沒有那台、還沒收到回報、或沒有任何帳號）。
+ */
+export function claudeLoginLostOf(devices, node) {
+  const d = (Array.isArray(devices) ? devices : []).find(x => x && x.key === node)
+  const v = (d?.vendors ?? []).find(x => x.key === 'claude')
+  const accounts = Array.isArray(v?.accounts) ? v.accounts : []
+  if (!v || v.reported !== true || !accounts.length) return undefined   // 沒帳號＝登出或還沒回報，不能說「已恢復」
+  return accounts.some(a => a?.loginFailed === true)
+}
+
 /** 這個帳號有沒有哪一台登入失效（卡片頂端標籤、額度區改寫「額度暫時看不到」都看這一個） */
 export const accountLoginLost = rows => Array.isArray(rows) && rows.some(r => r?.loginFailed === true)
 
