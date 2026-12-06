@@ -113,10 +113,10 @@ test('安卓專案：套件名、權限、關閉備份、登入回來的網址�
 test('外殼橋：匯出只收「收到的檔案」資料夾（白名單），和 Rust 存檔的位置一致', () => {
   const kt = read('src-tauri', 'gen', 'android', 'app', 'src', 'main', 'java', 'tw', 'yooliang', 'asn', 'AsnBridge.kt').replace(/\r\n/g, '\n')
   const fn = kt.slice(kt.indexOf('fun exportFile('), kt.indexOf('fun openDownloads('))
-  assert.match(fn, /val src = ExportPath\.resolveChecked\(filesRoot, exportRoot, path\) \?: return ""/, '每次先確認根資料夾位置，再解開路徑')
+  assert.match(fn, /val src = ExportPath\.resolveChecked\(filesRoot, exportRoot, path\) \?: return fail\(ExportedItem\.SOURCE_MISSING\)/, '每次先確認根資料夾位置，再解開路徑')
   assert.match(fn, /Os\.open\(src\.path, OsConstants\.O_RDONLY or OsConstants\.O_NOFOLLOW or OsConstants\.O_NONBLOCK, 0\)/, '開檔不跟隨符號連結')
   assert.match(fn, /FileInputStream\(fd\)\.use[\s\S]*!openedIsPathFile\(fd, src\)[\s\S]*!openedIsPathFile\(fd, src\)/, '開檔後與複製完各比對一次已開的檔和路徑上的檔')
-  assert.match(fn, /ExportPath\.resolveChecked\(filesRoot, exportRoot, path\) != src\) return ""/, '再重新解開一次')
+  assert.match(fn, /ExportPath\.resolveChecked\(filesRoot, exportRoot, path\) != src\) return fail\(ExportedItem\.SOURCE_CHANGED\)/, '再重新解開一次')
   assert.match(fn, /contentResolver\.delete\(u, null, null\)/, '失敗要刪掉下載項目')
   assert.doesNotMatch(fn, /File\(path\)/, '不在橋上自己解路徑')
   assert.doesNotMatch(fn, /startsWith\(filesRoot/, '不能用整個私有資料夾當範圍')
