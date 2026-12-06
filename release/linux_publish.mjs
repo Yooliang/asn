@@ -17,7 +17,9 @@ import { onlineAheadOfMain } from './abort_notice.mjs'
 export const LINUX_WORKFLOW = '.github/workflows/asn-release-linux.yml'
 export const LINUX_WORKFLOW_FILE = 'asn-release-linux.yml'
 export const LINUX_ARTIFACT = 'asn-linux-unsigned'
-export const LINUX_ARTIFACT_WHITELIST = [LINUX_ARTIFACT]
+// asn-linux-signed：#2022 ②-1 起 CI 的 linux-sign 會多產這一包（GitHub 上簽好的 AppImage）。這裡只允許它存在、不使用，
+// 本機照舊下載 asn-linux-unsigned 自己簽（比照電腦版 #2061）
+export const LINUX_ARTIFACT_WHITELIST = [LINUX_ARTIFACT, 'asn-linux-signed']
 export const LINUX_PLATFORM = 'linux-x86_64'
 export const LATEST_PATH = 'site/public/update/latest.json'
 export const INDEX_PATH = 'site/public/index.html'

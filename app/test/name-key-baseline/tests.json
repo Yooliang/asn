@@ -57,7 +57,6 @@
    "app/test/smoke/smoke-lib.mjs": 1,
    "app/test/smoke/smoke-probe-js.mjs": 2,
    "app/test/tools/release-android-workflow-guard.test.mjs": 1,
-   "app/test/tools/release-linux-workflow-guard.test.mjs": 1,
    "app/test/tools/release-workflow-guard.test.mjs": 6,
    "app/test/tools/smoke-registry.test.mjs": 1,
    "app/test/ui/account-roster.test.mjs": 2,
