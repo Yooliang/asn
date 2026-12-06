@@ -20,6 +20,18 @@ fn lines_into(s: &RefCell<Vec<String>>) -> impl Fn(&str) + '_ {
     move |m| s.borrow_mut().push(m.to_string())
 }
 
+/// log 裡不能有路徑：沒有暫存資料夾的完整路徑（含家目錄名）、沒有資料夾名與檔名、沒有路徑分隔字元（#2809）
+#[cfg(windows)]
+fn assert_no_path(lines: &[String], dir: &Path) {
+    let full = dir.to_string_lossy().to_string();
+    let leaf = dir.file_name().unwrap().to_string_lossy().to_string();
+    for l in lines {
+        assert!(!l.contains(&full) && !l.contains(&leaf), "log 不能有資料夾路徑：{l}");
+        assert!(!l.contains("不存在") && !l.contains("沒有這個資料夾") && !l.contains("相對路徑") && !l.contains("Users"), "log 不能有檔名、資料夾名或家目錄名：{l}");
+        assert!(!l.contains('\\') && !l.contains('/'), "log 不能有路徑分隔字元：{l}");
+    }
+}
+
 // ---------- 標記內容與備用資料流的路徑 ----------
 
 #[test]
@@ -298,6 +310,7 @@ fn 唯讀的檔寫不了標記_只留一行log_不當掉_不多出檔() {
     std::fs::set_permissions(&f, perm).unwrap();
     assert!(!marked, "唯讀的檔寫不進流");
     assert_eq!(s.borrow().len(), 1, "寫不進去留一行 log：{:?}", s.borrow());
+    assert_no_path(&s.borrow(), d.path());
     assert_eq!(std::fs::read_dir(d.path()).unwrap().count(), 1, "沒有多出檔");
     assert_eq!(std::fs::read(&f).unwrap(), b"x");
 }
@@ -341,6 +354,22 @@ fn 非windows_不寫不讀_就算有檔名長得像標記的一般檔案() {
 
 // ---------- 存檔後補標記：永遠不會讓存檔失敗 ----------
 
+// log 只說「是哪一類檔」：副檔名。路徑與檔名都可能是個人資訊（#2809），純函式，每個作業系統都跑
+#[test]
+fn log用的字_只留英數副檔名_路徑與檔名一個字都不出現() {
+    for (leaf, want) in [("a.docx", ".docx"), ("b.XLSX", ".xlsx"), ("c.tar.gz", ".gz"), ("王小明的十二月電費單.docx", ".docx")] {
+        assert_eq!(ext_label(Path::new(leaf)), want, "{leaf}");
+    }
+    let home = Path::new(r"C:\Users\王小明\Documents\十二月電費單.xlsx");
+    let from_home = ext_label(home);
+    assert!(!from_home.contains("王小明") && !from_home.contains("Users") && !from_home.contains("十二月") && !from_home.contains('\\'), "完整路徑只剩副檔名：{from_home}");
+    assert_eq!(ext_label(Path::new("noext")), "沒有副檔名");
+    assert_eq!(ext_label(Path::new(".docx")), "沒有副檔名", "只有點開頭的隱藏檔名沒有副檔名");
+    for odd in ["合約.文件", "a.verylongext", "a.d ocx", "a.王小明"] {
+        assert_eq!(ext_label(Path::new(odd)), "副檔名不明", "奇怪的副檔名不原樣進 log：{odd}");
+    }
+}
+
 #[test]
 fn 補標記沒有回傳值_寫不進去只留一行白話_不當掉() {
     let d = tempfile::tempdir().unwrap();
@@ -355,7 +384,8 @@ fn 補標記沒有回傳值_寫不進去只留一行白話_不當掉() {
         let lines = s.borrow().clone();
         assert_eq!(lines.len(), 4, "每個寫不進去的都留一行：{lines:?}");
         assert!(lines.iter().all(|l| l.contains("標記") && l.contains("存檔本身已經成功")), "白話說明：{lines:?}");
-        assert!(lines[0].contains("不存在.docx"), "log 要有是哪個檔：{}", lines[0]);
+        assert!(lines[0].contains(".docx"), "log 要看得出是哪一類檔（副檔名）：{}", lines[0]);
+        assert_no_path(&lines, d.path());
         assert_eq!(std::fs::read_dir(d.path()).unwrap().count(), 0, "沒有憑空建出任何檔");
     }
     #[cfg(not(windows))]

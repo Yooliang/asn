@@ -60,7 +60,7 @@ for (const sc of SCENES) {
       assert.equal(barText(m), SAVED_OK_TEXT, `條上只寫結果，實際是「${barText(m)}」`)
       assert.deepEqual(leaks(barText(m)), [], '條上沒有路徑、位置、檔名')
       assert.deepEqual(acts(m, FILE_A), ['reveal'], '位置改由動作列給：存好後出現「開啟資料夾」')
-      assert.ok(lines.some(l => l.endsWith(` info [ASN] 對話底部： ${SAVED_OK_TEXT}`)), `條說話的那一行是「已儲存」，實際的記錄是 ${JSON.stringify(lines)}`)
+      assert.ok(lines.some(l => /info \[ASN\] 對話底部： 識別鍵=save 樣式=ok 優先級=\d+ 字數=3$/.test(l)), `條說話只記是哪一則（存檔、ok、3 字），實際的記錄是 ${JSON.stringify(lines)}`)
       noSaveRecord(lines, FILE_A.id)
       for (const l of lines) assert.deepEqual(leaks(l), [], `ui.log 的行裡不能有路徑、位置、檔名：${l}`)
     } finally { m.unmount() }

@@ -42,6 +42,13 @@ test('存檔補下載標記：attach::save_as 寫檔成功之後、回傳之前�
   assert.doesNotMatch(prod(read('media/download_mark.rs')), /pub fn mark_after_save\([^\n]*\)\s*->/, 'mark_after_save 沒有回傳值（永遠不失敗）')
 })
 
+test('存檔補下載標記失敗的 log 不寫存好的檔的路徑（#2809）：download_mark.rs 的正式程式碼不把路徑放進字串，log 用的只有副檔名', () => {
+  const src = prod(read('media/download_mark.rs'))
+  assert.doesNotMatch(src, /\.display\(\)/, '路徑含使用者的家目錄名（本機 log 只遮 email），不能用 display() 放進 log 字串')
+  assert.match(src, /ext_label\(file\)/, 'mark_after_save 的 log 只放副檔名')
+  assert.doesNotMatch(src, /\{file[:?}]|file\.to_string_lossy|file\.to_str\(\)\.unwrap/, 'log 字串裡不帶存好的檔')
+})
+
 test('存檔補下載標記：標記只在 save_as 做一次，relay_attachment_save 只留記錄存檔位置', () => {
   const cmds = srcModule('lib/relay_ui_cmds.rs')
   const start = cmds.indexOf('fn relay_attachment_save(')
