@@ -1,9 +1,9 @@
 // 官網部署 workflow（site-deploy.yml，#1947 ②④）的守門：演練 job 不碰金鑰；真部署 job 只在 main、只有它掛 environment 與用 secret（只經 env:）；
-// 權限最小（全檔只有 contents: read；失敗不另寫通知，擁有者 11-21）、action 釘 SHA、憑證暫存檔 always() 刪除。
-// 風格比照 release-linux-workflow-guard（字串與正則、先剝註解）；每條規則附壞例子，證明會紅。
+// 權限最小（全檔只有 contents: read；失敗不另寫通知，擁有者 11-21）、action 釘 SHA、憑證暫存檔 always() 刪除。風格比照 release-linux-workflow-guard（字串與正則、先剝註解）；每條規則附壞例子，證明會紅。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { secretUsageProblems } from '../helpers/workflow-secrets.mjs'
 
 const root = new URL('../../../', import.meta.url)
 const FILE = '.github/workflows/site-deploy.yml'
@@ -77,8 +77,7 @@ export const checkSite = raw => {
   const dry = jobBlock(src, 'site-dryrun'), dep = jobBlock(src, 'site-deploy')
   const jobsText = (topBlock(src, 'jobs') ?? []).join('\n')
   if (jobNames(src).join() !== 'site-dryrun,site-deploy') bad.push(`job 清單只能是 site-dryrun,site-deploy（失敗不另寫通知），現在是 [${jobNames(src).join()}]`)
-  // 權限：job 層一律不另設，全部繼承頂層 contents: read；不准任何 write
-  const jobPerms = [...jobsText.matchAll(/^\s+permissions:/gm)].length
+  const jobPerms = [...jobsText.matchAll(/^\s+permissions:/gm)].length // 權限：job 層一律不另設，全部繼承頂層 contents: read；不准任何 write
   if (jobPerms !== 0) bad.push('job 層 permissions 不准另設')
   if (/write-all/.test(src) || /:\s*write\b/.test(src)) bad.push('不准任何 write 權限')
   if (/gh issue comment|ASN_RELEASE_ISSUE/.test(src)) bad.push('失敗不另寫通知（擁有者 11-21：看 GitHub 日誌）')
@@ -95,6 +94,7 @@ export const checkSite = raw => {
     if (!/^\s+SA_JSON: \$\{\{ secrets\.FIREBASE_SERVICE_ACCOUNT_ASNMESSENGER \}\}$/.test(x.l) || !/^\s+env:$/.test(allLines[k] ?? '') || !dep.includes(x.l)) bad.push(`secret 只能寫在 site-deploy 步驟的 env: 底下（SA_JSON: ${SECRET}）：${x.l.trim()}`)
   }
   if (/secrets\s*:\s*inherit/.test(src)) bad.push('不准 secrets: inherit')
+  bad.push(...secretUsageProblems(src))
   // environment：整份只有 site-deploy 掛，值是 site-deploy
   const envs = [...src.matchAll(/^\s*environment\s*:\s*(.*)$/gm)]
   if (envs.length !== 1 || envs[0][1].trim() !== 'site-deploy' || !/^ {4}environment: site-deploy$/m.test(dep)) bad.push('environment: 整份只准 site-deploy 這個 job 掛，值是 site-deploy')

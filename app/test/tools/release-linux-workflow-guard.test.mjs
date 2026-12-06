@@ -1,8 +1,8 @@
-// Linux 發版 workflow（asn-release-linux.yml）的守門：只吃 linux-v 標籤、secrets／environment 只准 linux-sign 的簽章步驟（#2022 ②-1）、權限最小、action 釘 SHA。
-// 風格比照 release-workflow-guard（字串與正則、先正規化換行與剝註解）；每條規則附壞例子，證明會紅。
+// Linux 發版 workflow（asn-release-linux.yml）的守門：只吃 linux-v 標籤、secrets／environment 只准 linux-sign 的簽章步驟（#2022 ②-1）、權限最小、action 釘 SHA。風格比照 release-workflow-guard（字串與正則、先正規化換行與剝註解）；每條規則附壞例子，證明會紅。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { secretUsageProblems } from '../helpers/workflow-secrets.mjs'
 import { GUARD_STEPS, ALL_JOBS } from '../../../release/notify_status.mjs'
 
 const root = new URL('../../../', import.meta.url)
@@ -64,8 +64,7 @@ const envOf = text => /^ {4}environment:\s*(\S+)\s*$/m.exec(text)?.[1] ?? null
 const secretsOf = text => [...new Set([...text.matchAll(/secrets\.(?!GITHUB_TOKEN\b)([A-Za-z0-9_]+)/g)].map(m => m[1]))].sort()
 /** job 文字切成步驟（以 6 空白的 "- " 開頭）；第 0 段是步驟之前的 job 欄位 */
 const stepsOf = text => text.split(/\n(?= {6}- )/)
-/** 含 secrets. 的步驟 */
-const signStepsOf = text => stepsOf(text).filter(st => /secrets\./.test(st))
+const signStepsOf = text => stepsOf(text).filter(st => /secrets\./.test(st)) // 含 secrets. 的步驟（別種寫法由 secretUsageProblems 擋）
 /** 這個 job 有沒有把私鑰落地成檔案（比照電腦版：Linux 版一律不准） */
 const usesKeyFile = t => /signer\s+sign\b[^\n]*\s(?:-f|--private-key-path)\b/.test(t) || /(?:echo|printf|cat)[^\n]*TAURI_SIGNING_PRIVATE_KEY[^\n]*>/.test(t) || /RUNNER_TEMP[^\n]*\.key\b/.test(t)
 
@@ -132,6 +131,7 @@ export const checkLinux = raw => {
   if (/workflow_dispatch/.test(src)) bad.push('不准 workflow_dispatch')
   for (const x of secretsOf(src)) if (!SIGN_SECRETS.includes(x)) bad.push(`不准有 secrets.${x}（只准 ${SIGN_SECRETS.join('、')}）`)
   if (/secrets\s*:\s*inherit/.test(src)) bad.push('不准 secrets: inherit')
+  bad.push(...secretUsageProblems(src))
   if (/contents:\s*write|write-all/.test(src)) bad.push('不准 contents: write')
   if (topBlock(src, 'permissions')?.map(l => l.trim()).join('|') !== 'contents: read') bad.push('頂層 permissions 只能是 contents: read')
   if (/\bset\s+-[A-Za-z]*x/.test(src)) bad.push('不准 set -x')

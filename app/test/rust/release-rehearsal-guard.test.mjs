@@ -1,12 +1,11 @@
 // #1892 演練 workflow 的守門：只吃手動觸發、沒有 environment、沒有 secrets、權限只讀、不准略過冒煙／WezTerm、不開除錯記錄。
 // 風格比照 ci-workflow-guard（字串與正則，不引入 yaml 套件）。通則：
-//   1. 先剝註解再比對（註解裡提到禁字不算違規，也不能拿註解充當正文）；
-//   2. flow-style 的 on／permissions／needs（[a, b]、{…}）一律判失敗——解析器不支援，不猜；
-//   3. 每條規則附「至少命中 N 次」計數，避免規則靜默失效（一律用 >=）；
-//   4. 每條規則附「壞例子」，證明規則會紅。
+//   1. 先剝註解再比對（註解裡提到禁字不算違規，也不能拿註解充當正文）；2. flow-style 的 on／permissions／needs（[a, b]、{…}）一律判失敗——解析器不支援，不猜；
+//   3. 每條規則附「至少命中 N 次」計數，避免規則靜默失效（一律用 >=）；4. 每條規則附「壞例子」，證明規則會紅。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { secretUsageProblems } from '../helpers/workflow-secrets.mjs'
 
 const root = new URL('../../../', import.meta.url)
 const REHEARSAL = '.github/workflows/asn-release-rehearsal.yml'
@@ -94,6 +93,7 @@ export const checkRehearsal = (raw, { kind = 'workflow' } = {}) => {
   if (/^\s*environment\s*:/m.test(src)) bad.push('不准掛 environment')
   for (const m of src.matchAll(/secrets\.(?!GITHUB_TOKEN\b)[A-Za-z0-9_]+/g)) bad.push(`不准引用 ${m[0]}`)
   if (/secrets\s*:\s*inherit/.test(src)) bad.push('不准 secrets: inherit')
+  bad.push(...secretUsageProblems(src))
   for (const m of src.matchAll(/^\s*([a-z-]+):\s*write\b/gm)) bad.push(`不准寫入權限：${m[1]}: write`)
   if (/write-all/.test(src)) bad.push('不准 write-all')
   if (kind !== 'workflow') return bad
