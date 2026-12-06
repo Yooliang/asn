@@ -1,7 +1,7 @@
 {
  "note": "提示種類清單的基準（#2425 擴大，棘輪）。只准往下降：清單種類數、舊 class 總數、不帶關鍵字的 class（.sys .typing .unread .dlg m-banner）的名單與用處數、原生提示呼叫點（Rust 對話框、系統通知、系統匣提示、獨立 toast 視窗、震動；Kotlin 系統通知、生物辨識、震動）各檔處數，往上加就紅。新增一種提示要在同一張 PR 先登記 docs/提示清單.md，再用 AsnStatus／AsnNote／AsnToast，不要加進這份。變少時把數字改成現在的數字。測試：node --test test/ui/hint-registry.test.mjs",
  "kinds": 32,
- "oldClasses": 137,
+ "oldClasses": 136,
  "classKinds": {
   "dlg": {"classes": ["dlg","dlg-back","dlg-body","dlg-head","dlg-x","partner-dlg","partner-dlg-back","term-list-dlg"], "uses": 36},
   "m-banner": {"classes": ["m-banner","m-banner-act","m-banner-tx"], "uses": 12},

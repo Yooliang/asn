@@ -11,6 +11,16 @@ export default {
     { op: 'match', pat: /<asn-button fixed class="dv-devbtn dv-relogin-btn" :state="b\.state" v-else-if="b\.state === 'relogin'"/, why: '#2105 黃色只給「重新登入」：重新登入鈕是 relogin 狀態，其他按鈕不用', from: 'settings-kit-guard.test.mjs:228', lf: true },
     { op: 'match', pat: /SUB_LAPSED_TEXT/, why: '#2111 #1646 電腦與手機一致：同一份判斷（rosterView 的 subLapsed）、同一份文字、同一組樣式；畫面層不自己判斷', from: 'sub-expired-2111.test.mjs:82', lf: true },
   ],
+  // 帳號動作共用元件（#1763 C8b）：手機「安裝並登入」「登入 Codex」的確認、進度、登入顯示原本寫在 m.html，搬進這個元件後，原測試守的標記改在這裡守（被搜的字改成元件裡的寫法，意思不變）
+  'app/ui/parts/account-action.mjs': [
+    { op: 'match', pat: /v-else-if="stage === 'show'"[\s\S]{0,800}<button type="button" class="m-btn m-btn-big" @click="\$emit\('open'\)">/, why: '登入網址：畫面的連結只綁 fetchView 驗過的網址；Rust 交出去之前也再驗一次', from: 'mobile-device-login.test.mjs:76', lf: true },
+    { op: 'match', pat: /:role="fail \? 'alert' : 'status'" :aria-live="fail \? 'assertive' : 'polite'"/, why: '失敗要醒目：結果用 role="alert"，失敗時把設備卡捲到看得見；安裝不帶 mode；進行中的說明在畫面上', from: 'mobile-setup.test.mjs:154', lf: true },
+    { op: 'match', pat: /fail: computed\(\(\) => props\.alertOnFail && done\.value && !props\.ok\)/, why: '失敗要醒目：失敗＝結束了而且沒成功（要用 alert 提示的才算），和搬家前 setupSt.stage === \'done\' && !setupSt.ok 同一個條件', from: 'mobile-setup.test.mjs:154', lf: true },
+    { op: 'match', pat: /<p class="m-fine" v-if="lead">\{\{ lead \}\}<\/p>/, why: '失敗要醒目：結果用 role="alert"，失敗時把設備卡捲到看得見；安裝不帶 mode；進行中的說明在畫面上', from: 'mobile-setup.test.mjs:155', lf: true },
+    { op: 'match', pat: /<p class="m-err" v-if="error" role="alert">\{\{ error \}\}<\/p>/, why: '③ 開失敗：框裡顯示白話、原文進 console.info、按鈕仍在', from: 'open-login-link.test.mjs:44', lf: true },
+    { op: 'match', pat: /<button type="button" class="m-btn" @click="\$emit\('yes'\)">\{\{ yes \}\}<\/button>/, why: '接線守門：先確認才送出、送出只在「確認安裝」、離開頁面就停止輪詢、手機註冊了兩個指令、文字是人話', from: 'mobile-setup.test.mjs:177', lf: true },
+    { op: 'notMatch', pat: /__TAURI__|invoke\(|caps-|localStorage|fetch\(|clipboard|copy/i, why: '元件只畫與發事件：不碰 Tauri、不存、不呼叫後端，登入代碼不給複製', from: 'mobile-device-login.test.mjs:118', msg: '帳號動作元件不准碰 Tauri、儲存、後端、剪貼簿', lf: true },
+  ],
   'app/ui/parts/cloud-panel.mjs': [
     { op: 'match', pat: /components: \{ AsnButton, AsnActions \}/, why: '#2105 三個元件都有註冊共用元件（否則共用按鈕畫不出來）', from: 'panels-kit-guard.test.mjs:41', msg: '共用元件自己註冊按鈕與動作列', lf: true },
   ],

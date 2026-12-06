@@ -321,40 +321,9 @@
                 <div class="ng-reshow-wrap" v-else-if="guideReshow"><button type="button" class="ng-reshow" @click="setGuideHidden(false)">{{ GUIDE_TEXT.show }}</button></div>
                 <div class="m-dv-body" :class="{ off: !acctCur.online }">
                       <div class="m-dv-vb">
-                        <div class="m-dv-setup" v-if="setupSt.node === acctCur.key && setupSt.stage !== 'idle'">
-                          <div class="m-dv-confirm" role="alertdialog" :aria-label="SETUP_TEXT.confirmTitle(acctCur.label)" v-if="setupSt.stage === 'confirm'">
-                            <b>{{ SETUP_TEXT.confirmTitle(acctCur.label) }}</b>
-                            <p>{{ SETUP_TEXT.confirmBody }}</p>
-                            <p class="m-fine">{{ SETUP_TEXT.confirmNeed }}</p>
-                            <div class="m-dv-sbtns"><button type="button" class="m-btn" @click="setupYes">{{ SETUP_TEXT.yes }}</button><button type="button" class="m-btn" @click="setupNo">{{ SETUP_TEXT.no }}</button></div>
-                          </div>
-                          <div class="m-dv-prog" :class="{ fail: setupSt.stage === 'done' && !setupSt.ok }" :role="setupSt.stage === 'done' && !setupSt.ok ? 'alert' : 'status'" :aria-live="setupSt.stage === 'done' && !setupSt.ok ? 'assertive' : 'polite'" v-else>
-                            <p class="m-fine" v-if="setupSt.lead">{{ setupSt.lead }}</p>
-                            <b :class="{ ok: setupSt.stage === 'done' && setupSt.ok, bad: setupSt.stage === 'done' && !setupSt.ok }">{{ setupSt.text }}</b>
-                            <p class="m-fine" v-if="setupSt.note">{{ SETUP_TEXT.replaced }}：{{ setupSt.note }}</p>
-                            <div class="m-dv-sbtns" v-if="setupSt.stage === 'done'"><button type="button" class="m-btn" @click="setupClose">{{ SETUP_TEXT.close }}</button></div>
-                          </div>
-                        </div>
-                        <div class="m-dv-setup" v-if="LOGIN_VENDORS[loginSt.vendor] && loginSt.node === acctCur.key && loginSt.stage !== 'idle'">
-                          <div class="m-dv-confirm" role="alertdialog" :aria-label="LOGIN_TEXT.confirmTitle(acctCur.label, LOGIN_VENDORS[loginSt.vendor])" v-if="loginSt.stage === 'confirm'">
-                            <b>{{ LOGIN_TEXT.confirmTitle(acctCur.label, LOGIN_VENDORS[loginSt.vendor]) }}</b>
-                            <p>{{ LOGIN_TEXT.confirmBody(LOGIN_VENDORS[loginSt.vendor]) }}</p>
-                            <p class="m-fine">{{ LOGIN_TEXT.confirmNeed }}</p>
-                            <div class="m-dv-sbtns"><button type="button" class="m-btn" @click="loginYes">{{ LOGIN_TEXT.yes }}</button><button type="button" class="m-btn" @click="loginNo">{{ LOGIN_TEXT.no }}</button></div>
-                          </div>
-                          <div class="m-dv-login" role="region" :aria-label="LOGIN_TEXT.forWhom(loginSt.name || acctCur.label, LOGIN_VENDORS[loginSt.vendor])" v-else-if="loginSt.stage === 'show'">
-                            <b>{{ LOGIN_TEXT.forWhom(loginSt.name || acctCur.label, LOGIN_VENDORS[loginSt.vendor]) }}</b>
-                            <button type="button" class="m-btn m-btn-big" @click="loginOpenPage">{{ LOGIN_TEXT.open }}</button>
-                            <p class="m-err" v-if="loginSt.openErr" role="alert">{{ loginSt.openErr }}</p>
-                            <p class="m-fine">{{ LOGIN_TEXT.howTo }}</p>
-                            <p class="m-dv-code" translate="no">{{ loginSt.code }}</p>
-                            <p class="m-fine" aria-live="polite">{{ LOGIN_TEXT.left(loginSt.left) }}</p>
-                          </div>
-                          <div class="m-dv-prog" role="status" aria-live="polite" v-else>
-                            <b :class="{ ok: loginSt.stage === 'done' && loginSt.ok, bad: loginSt.stage === 'done' && !loginSt.ok }">{{ loginSt.text }}</b>
-                            <div class="m-dv-sbtns" v-if="loginSt.stage === 'done'"><button type="button" class="m-btn" @click="loginClose">{{ LOGIN_TEXT.close }}</button></div>
-                          </div>
-                        </div>
+                        <!-- 「安裝並登入」與「登入 Codex」的確認、進度、登入顯示（#1763 C8b）：畫面在共用元件 AsnAccountAction（電腦的重新登入確認與進度同一個元件）；這裡只接資料與事件 -->
+                        <asn-account-action v-if="setupSt.node === acctCur.key && setupSt.stage !== 'idle'" layout="stack" alert-on-fail :stage="setupSt.stage" :ok="setupSt.ok" :title="SETUP_TEXT.confirmTitle(acctCur.label)" :body="SETUP_TEXT.confirmBody" :need="SETUP_TEXT.confirmNeed" :yes="SETUP_TEXT.yes" :no="SETUP_TEXT.no" :lead="setupSt.lead" :text="setupSt.text" :note="setupSt.note ? SETUP_TEXT.replaced + '：' + setupSt.note : ''" :close="SETUP_TEXT.close" @yes="setupYes" @no="setupNo" @close="setupClose"></asn-account-action>
+                        <asn-account-action v-if="LOGIN_VENDORS[loginSt.vendor] && loginSt.node === acctCur.key && loginSt.stage !== 'idle'" layout="stack" :stage="loginSt.stage" :ok="loginSt.ok" :title="loginSt.stage === 'show' ? LOGIN_TEXT.forWhom(loginSt.name || acctCur.label, LOGIN_VENDORS[loginSt.vendor]) : LOGIN_TEXT.confirmTitle(acctCur.label, LOGIN_VENDORS[loginSt.vendor])" :body="loginSt.stage === 'show' ? LOGIN_TEXT.howTo : LOGIN_TEXT.confirmBody(LOGIN_VENDORS[loginSt.vendor])" :need="LOGIN_TEXT.confirmNeed" :yes="LOGIN_TEXT.yes" :no="LOGIN_TEXT.no" :text="loginSt.text" :close="LOGIN_TEXT.close" :open="LOGIN_TEXT.open" :error="loginSt.openErr" :code="loginSt.code" :left="LOGIN_TEXT.left(loginSt.left)" @yes="loginYes" @no="loginNo" @close="loginClose" @open="loginOpenPage"></asn-account-action>
                       </div>
                 </div>
                 </template>
