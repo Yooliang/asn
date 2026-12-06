@@ -128,7 +128,7 @@ test('守門：ChatPane 有寄件狀態圖示與 sent-status 模組', () => {
 
 test('守門：所有 v-html 都只用 emo(...)', () => {
   const pages = fs.readdirSync(path.join(UI, 'pages'))   // 頁面搬進 pages/<頁>/（#2479 畫面批）：搬前掃的是 ui/ 根上的 .html 與 .js
-  const files = [...pages.map(p => `pages/${p}/${p}.html`), 'lib/chat/chatpane.mjs']   // 對話區的模板在 lib/chat/chatpane.mjs
+  const files = [...pages.map(p => `pages/${p}/${p}.html`), 'lib/chat/chatpane.mjs', 'parts/account-list.mjs']   // 對話區的模板在 lib/chat/chatpane.mjs；手機帳號頁的廠牌圖示 v-html 原本在 m.html，搬進帳號清單元件（#1763 C8a）後改掃元件
   assert.ok(files.length >= 4, `找不到介面檔：${files}`)
   let count = 0
   for (const f of files) {

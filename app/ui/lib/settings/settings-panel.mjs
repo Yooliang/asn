@@ -13,7 +13,6 @@ import { CloudInvitePanel } from '../account/cloud-invite.mjs'
 import { modStatusLine } from './mod-line.mjs'
 import { accountLine, INCOMPLETE_LABEL, INCOMPLETE_REASON, loginIncomplete, usableAtText } from '../account/claude-accounts.mjs'
 import { catByKey, normalizeCatKey } from './settings-cats.mjs'
-import { vendorIconSvg } from '../roster/vendor-icons.mjs'
 import { USAGE_NOTE } from '../account/usage.mjs'
 import { ABOUT_LOG_VIEWER, aboutView } from '../update/about-info.mjs'
 import { AsnAboutPanel } from '../../parts/about-panel.mjs'
@@ -24,6 +23,7 @@ import { AsnReleaseLog, AsnUpdatePanel, updateItems } from '../../parts/update-p
 import { AsnProfilePanel } from '../../parts/profile-panel.mjs'
 import { AsnDeviceList } from '../../parts/device-list.mjs'
 import { AsnAccountCard } from '../../parts/account-card.mjs'
+import { AsnAccountList } from '../../parts/account-list.mjs'
 import { AsnDeviceDetail, AsnDeviceReplace } from '../../parts/device-detail.mjs'
 import { AsnPeerBlocked, AsnForgetConfirm } from '../../parts/known-peers.mjs'
 import { capsDesktop } from '../../shells/caps-desktop.mjs'
@@ -50,7 +50,7 @@ export const SETTING_OPS = [
 ]
 
 export const SettingsPanel = {
-  components: { ...UI_KIT, AsnAboutPanel, AsnNotifyPanel, AsnLookPanel, AsnUpdatePanel, AsnReleaseLog, AsnProfilePanel, AsnDeviceList, AsnAccountCard, AsnDeviceDetail, AsnDeviceReplace, AsnPeerBlocked, AsnForgetConfirm, AsnDialog, LoginPanel, LogoutPanel, CloudInvitePanel, FpMark, TaskTree },
+  components: { ...UI_KIT, AsnAboutPanel, AsnNotifyPanel, AsnLookPanel, AsnUpdatePanel, AsnReleaseLog, AsnProfilePanel, AsnDeviceList, AsnAccountList, AsnAccountCard, AsnDeviceDetail, AsnDeviceReplace, AsnPeerBlocked, AsnForgetConfirm, AsnDialog, LoginPanel, LogoutPanel, CloudInvitePanel, FpMark, TaskTree },
   props: { title: { type: String, default: '' }, st: { type: Object, required: true }, catKey: { type: String, required: true }, meAv: { type: String, default: '' }, dev: { type: String, default: '' }, askRemove: { type: Boolean, default: false } },
   emits: ['act', 'avatar-file'],
   setup(props, { emit }) {
@@ -220,7 +220,7 @@ export const SettingsPanel = {
     return { peerBlockedLayout, LAUNCH_MAX_NOTE, TM, openTasks, KNOWN, deskFpMark, groupFp, shortFp, NAME_MAX, deviceNameError, view, setView, curBlocked, blockedKey, deskRowFp, deskRowBlocked, deviceListLayout, deviceDetailLayout, deviceFp, openInfo, renaming, renameText, renameErr, renameStart, renameCancel, renameSave, joined, removed, curKnown, forgetBox, forget, gripKey, rowLine,
       accountLayout, QUOTA_TEXT, quotaGuideFor, shareKey, vendorSections, mmEmail, mmKey, mmOpen, addMinimax, devRows, rowResult, pickMenu, pressShareYes, accountMenuItems, shareConfirmOf, loginLostOf, loginNotices, reloginHere, busyNow, pressDev,
       act, profileLayout, updateList, updateLayout, notifyList, notifyLayout, about, aboutLayout, aboutLogViewer, modLine: modStatusLine, pickFile, USAGE_NOTE, accountLine, termServerNote, termFetchLine, TERM_SERVER_MISSING_NOTE, termServerWhyLine, keyProtectionNote,
-      rp, REPLACE_TEXT, cat, catIcon, ROSTER_TEXT, usedOnText, DESK_RELOGIN_TEXT, switchTargets, devs, curDev, askRemove, backToList, removeNow, dragKey, overKey, overAfter, clearDrag, dragStart, dragOver, drop, DEVICE_TEXT, canRemoveRow, vendorIcon: vendorIconSvg, NO_QUOTA_TEXT, isIncomplete: loginIncomplete, INCOMPLETE_LABEL, INCOMPLETE_REASON, usableAt: a => usableAtText(a),
+      rp, REPLACE_TEXT, cat, catIcon, ROSTER_TEXT, usedOnText, DESK_RELOGIN_TEXT, switchTargets, devs, curDev, askRemove, backToList, removeNow, dragKey, overKey, overAfter, clearDrag, dragStart, dragOver, drop, DEVICE_TEXT, canRemoveRow, NO_QUOTA_TEXT, isIncomplete: loginIncomplete, INCOMPLETE_LABEL, INCOMPLETE_REASON, usableAt: a => usableAtText(a),
       AUTO_CHOICES, AUTO_LABEL, STT_LANGS, STT_LANG_LABEL, STT_MODELS, STT_MODEL_LABEL,
       lookList, lookLayout,
       CLOSE_CHOICES, CLOSE_LABEL,
@@ -270,17 +270,12 @@ export const SettingsPanel = {
             <small v-if="st.accounts.autoNote" role="status">{{ st.accounts.autoNote }}</small>
             <small v-if="st.accounts.msg" role="status">{{ st.accounts.msg }}</small>
           </div>
-          <section class="dv-my"v-if="st.myAccounts || st.quotaReaders" :aria-label="st.myAccounts ? st.myAccounts.title : QUOTA_TEXT.accountsTitle">
-              <small v-if="st.myAccounts && st.myAccounts.empty">{{ st.myAccounts.empty }}</small>
-              <ul class="dv-lostnotes" role="status" v-if="loginNotices.length"><li v-for="n in loginNotices" :key="n.key">{{ n.text }}</li></ul>
-              <div class="dv-my-v" v-for="v in vendorSections(st.myAccounts, st.quotaReaders)" :key="v.key" :data-vendor="v.key">
-                <header class="dv-vh"><span class="dv-vicon" aria-hidden="true" v-html="vendorIcon(v.key)"></span><b>{{ v.label }}</b></header>
-                <!-- 沒開額度上報：指到「設備 → 這台」的開關（讀額度的開關不放在帳號頁） -->
-                <div class="dv-vq" v-if="quotaGuideFor(v.key, st.quotaReaders)"><small class="dv-guide">{{ quotaGuideFor(v.key, st.quotaReaders) }}</small></div>
-                <ul class="dv-accts">
-                  <!-- 帳號卡（#2698）：畫面在共用元件 AsnAccountCard（左欄額度圓環、右欄設備列；手機同一個元件）。這裡只接資料與插槽：
-                       「⋯」選單放標頭右端；重新登入的確認與進度接在那台設備列下方；查詢代碼的確認、結果與代碼接在卡片最下面 -->
-                  <asn-account-card v-for="a in v.accounts" :key="a.account" :vendor="v.key" :acct="a" :rows="devRows(v.key, a)" :login-lost="loginLostOf(v.key, a)" :busy="busyNow" :layout="accountLayout" :result-of="node => rowResult(v.key, a, node)" :relogin-disabled="b => reloginHere(b.node)" @switch="b => pressDev(v.key, a, b)" @relogin="b => pressDev(v.key, a, b)">
+          <!-- 帳號清單（#1763 C8a）：按廠牌分區、登入失效條、額度指引（沒開額度上報時，指到「設備 → 這台」的開關；讀額度的開關不放在帳號頁）的畫面在共用元件 AsnAccountList；這裡只接資料與插槽。
+               帳號卡（#2698）：畫面在共用元件 AsnAccountCard（左欄額度圓環、右欄設備列；手機同一個元件）。這裡只接資料與插槽：
+               「⋯」選單放標頭右端；重新登入的確認與進度接在那台設備列下方；查詢代碼的確認、結果與代碼接在卡片最下面 -->
+          <asn-account-list v-if="st.myAccounts || st.quotaReaders" :layout="accountLayout" :title="st.myAccounts ? st.myAccounts.title : QUOTA_TEXT.accountsTitle" :empty="(st.myAccounts && st.myAccounts.empty) || ''" :notices="loginNotices" :vendors="vendorSections(st.myAccounts, st.quotaReaders)" :guide-of="key => quotaGuideFor(key, st.quotaReaders)">
+                <template #card="{ vendor: v, acct: a }">
+                  <asn-account-card :vendor="v.key" :acct="a" :rows="devRows(v.key, a)" :login-lost="loginLostOf(v.key, a)" :busy="busyNow" :layout="accountLayout" :result-of="node => rowResult(v.key, a, node)" :relogin-disabled="b => reloginHere(b.node)" @switch="b => pressDev(v.key, a, b)" @relogin="b => pressDev(v.key, a, b)">
                     <template #menu>
                       <asn-more-menu v-if="st.quotaReaders" :items="accountMenuItems(a.shared)" :disabled="st.quotaReaders.busy" :label="'更多動作 ' + a.account" @pick="pickMenu(v.key, a, $event)"></asn-more-menu>
                     </template>
@@ -315,9 +310,8 @@ export const SettingsPanel = {
                     </div>
                     </template>
                   </asn-account-card>
-                </ul>
-              </div>
-            </section>
+                </template>
+          </asn-account-list>
           <small class="dv-none" v-else>{{ ROSTER_TEXT.noList }}</small>
         </div>
       </template>
