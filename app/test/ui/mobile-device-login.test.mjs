@@ -113,9 +113,12 @@ test('守門（手機 Rust）：取回時驗章只用手機本機記住的電腦
 })
 
 test('守門（手機畫面）：代碼不給複製、不能選取；離開頁面與進背景就清；送出只在確認階段；不寫 log', () => {
+  // #1763 C8b：登入顯示區的標記搬進共用元件 parts/account-action.mjs，m.html 只剩一行元件標籤把代碼與「開啟登入頁」接上
   const html = read('../../ui/pages/m/m.html')
-  const blk = html.slice(html.indexOf('<div class="m-dv-login"'), html.indexOf('</div>', html.indexOf('<div class="m-dv-login"')))
-  assert.ok(blk.includes('{{ loginSt.code }}') && blk.includes('@click="loginOpenPage"'))
+  const part = read('../../ui/parts/account-action.mjs')
+  const blk = part.slice(part.indexOf('<div class="m-dv-login"'), part.indexOf('</div>', part.indexOf('<div class="m-dv-login"')))
+  assert.ok(blk.includes('{{ code }}') && blk.includes(`@click="$emit('open')"`))
+  assert.ok(html.includes(':code="loginSt.code"') && html.includes('@open="loginOpenPage"'), 'm.html 把登入代碼與「開啟登入頁」接上元件')
   assert.doesNotMatch(blk, /copy|複製|clipboard/i, '沒有複製')
   assert.match(read('../../ui/themes/base/mobile.css'), /\.m-dv-code\{[^}]*user-select:none/)
   const js = jsSource('ui/pages/m/m.js')
