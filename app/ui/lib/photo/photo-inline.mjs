@@ -31,7 +31,7 @@ export const TEXT = {
 }
 
 // 存檔成功後底部那一條寫的字（#2750）：只寫結果，不寫存到哪。電腦的位置是含使用者家目錄名的完整路徑（個人資訊），
-// 手機是「下載/ASN/檔名」；條上的字會原文寫進 ui.log，所以這句裡不能有路徑。位置由附件下面的「開啟資料夾」給（#2746）
+// 手機是「下載/ASN/檔名」；路徑不放在畫面上，所以這句裡不能有路徑。位置由附件下面的「開啟資料夾」給（#2746）
 export const SAVED_OK_TEXT = '已儲存'
 
 export const autoBytesOf = phone => (phone ? AUTO_BYTES_PHONE : AUTO_BYTES_DESK)

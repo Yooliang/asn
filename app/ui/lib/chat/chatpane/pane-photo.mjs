@@ -144,7 +144,7 @@ export function usePanePhoto({ props, emit, draft, pickerOpen, msgsEl, composeEl
       try {
         const path = await props.photoApi.save(p.id, p.name)
         // 存檔成功只上條 5 秒、不在對話尾端留記錄（擁有者 12-06）；失敗走 failBar，照留。
-        // 條上只寫結果、不寫存到哪（#2750）：電腦的位置含使用者家目錄名，而條上的字會原文進 ui.log；位置由動作列的「開啟資料夾」給。成功不另寫記錄行（條上那句已進 ui.log）
+        // 條上只寫結果、不寫存到哪（#2750）：電腦的位置含使用者家目錄名，不放在畫面上；位置由動作列的「開啟資料夾」給。成功不另寫記錄行（ui.log 只記有這一則「已儲存」，不記條上的字，#2811）
         if (path) { say({ key: 'save', text: SAVED_OK_TEXT, tone: 'ok', priority: BAR_PRIORITY.save, friendId: owner, record: false }); await afterSaved(p.id, path) }
       } catch (e) { failBar('save', e, owner) }
     }
