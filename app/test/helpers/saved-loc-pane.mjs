@@ -30,7 +30,7 @@ export const OLD_FILE = file('66666666-6666-4666-8666-666666666666', '去年的�
 export const OLD_IMG = image('77777777-7777-4777-8777-777777777777', '去年的照片.webp', { expires_at: PAST })
 const F = (o = {}) => ({ id: 'M1/p1', node: 'M1', agent: 'a', nick: NAME, engine: 'claude', status: 'idle', partnerId: 'p_' + 'a'.repeat(20), ...o })
 export const DESK_DIR = 'C:\\Users\\asn西川\\Downloads\\ASN\\'
-const OPENABLE = /\.(webp|png|jpe?g|gif|bmp|pdf|txt|md|json|csv|log|docx|xlsx|pptx|zip)$/i   // 假的放行清單（Rust 那份才是真的，這裡只模擬它的答案）
+const OPENABLE = /\.(webp|png|jpe?g|gif|bmp|pdf|txt|md|json|log)$/i   // 假的放行清單（Rust 那份才是真的，這裡只模擬它的答案）
 
 // openable＝false：假的 Rust 對每個檔案都回 can_open: false（專測「只能開資料夾」）。
 // mode.state：real（照磁碟）｜unknown（查不準）｜throw（查詢逾時）；mode.cancel：存檔時按取消；mode.rename：{ 附件編號: 使用者在另存對話框改的檔名 }

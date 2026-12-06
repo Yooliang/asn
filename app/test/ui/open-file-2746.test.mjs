@@ -44,6 +44,22 @@ test('電腦檔案卡三種長相：可直接開 →「點一下開啟」＋兩�
   } finally { m.unmount() }
 })
 
+test('放行清單先收窄：存好的 Office、csv、zip 檔還在原位，也只有「開啟資料夾」，卡片字講資料夾', async () => {
+  const names = ['報價單.docx', '現場照片清單.xlsx', '簡報.pptx', '電表資料.csv', '照片包.zip']
+  const files = names.map((n, i) => file(`aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa${i}`, n))
+  const b = backend()
+  const m = await mountPane(b, [FILE_A, ...files])
+  try {
+    for (const f of [FILE_A, ...files]) { await clickCard(m, f); await settle(m) }
+    assert.equal(cardSub(m, FILE_A), SUB_OPEN, '對照：pdf 還是可以直接開')
+    for (const f of files) {
+      assert.equal(cardSub(m, f), SUB_REVEAL, `${f.name}：只能開資料夾`)
+      assert.deepEqual(labels(m, f), ['開啟資料夾'], `${f.name}：沒有「開啟檔案」`)
+    }
+    assert.equal(b.calls.open.length, 0, '一次都沒有請後端開檔案')
+  } finally { m.unmount() }
+})
+
 test('點檔案卡：可開 → 開啟檔案；只能開資料夾 → 開資料夾；其餘 → 另存；送給後端的都只有附件編號', async () => {
   const b = backend()
   b.preSaved(FILE_A); b.preSaved(FILE_X, '設備清冊.bat')

@@ -66,8 +66,9 @@ pub struct SavedState {
     pub can_open: bool,
 }
 
-/// 安全放行清單：新增或放寬任何副檔名前要先過審（一審、二審）
-pub const OPENABLE_EXTS: &[&str] = &["webp", "png", "jpg", "jpeg", "gif", "bmp", "pdf", "txt", "md", "json", "csv", "log", "docx", "xlsx", "pptx", "zip"];
+/// 安全放行清單：新增或放寬任何副檔名前要先過審（一審、二審）。
+/// Office（docx、xlsx、pptx）、csv、zip 先不在清單內，之後再議（另有評估中）。
+pub const OPENABLE_EXTS: &[&str] = &["webp", "png", "jpg", "jpeg", "gif", "bmp", "pdf", "txt", "md", "json", "log"];
 
 /// 路徑除了開頭的磁碟機代號（如 `C:`）以外還有冒號：NTFS 備用資料流（`a.pdf:x.exe`、`a.pdf::$DATA`）會把「看起來是放行的檔名」接到別的東西上
 fn has_stray_colon(s: &str) -> bool {

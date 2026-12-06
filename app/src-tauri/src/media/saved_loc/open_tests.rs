@@ -17,14 +17,14 @@ fn ok(leaf: &str) -> bool {
     openable(&abs(leaf))
 }
 
-const LISTED: [&str; 16] = ["webp", "png", "jpg", "jpeg", "gif", "bmp", "pdf", "txt", "md", "json", "csv", "log", "docx", "xlsx", "pptx", "zip"];
-const REFUSED: [&str; 30] = [
+const LISTED: [&str; 11] = ["webp", "png", "jpg", "jpeg", "gif", "bmp", "pdf", "txt", "md", "json", "log"];
+const REFUSED: [&str; 35] = [
     "exe", "msi", "bat", "cmd", "ps1", "vbs", "js", "jar", "lnk", "scr", "com", "sh", "apk", "dmg", "app", "hta", "wsf", "reg", "chm", "docm", "xlsm", "iso", "msc", "scf", "url", "py", "html",
-    "htm", "svg", "pif",
+    "htm", "svg", "pif", "docx", "xlsx", "pptx", "csv", "zip",   // 後五個：先收窄，之後再議
 ];
 
 #[test]
-fn 放行清單就是合約寫的十六個副檔名_小寫不含點() {
+fn 放行清單就是合約寫的十一個副檔名_小寫不含點() {
     assert_eq!(OPENABLE_EXTS, &LISTED[..], "新增或放寬任何副檔名前要先過審");
     assert!(OPENABLE_EXTS.iter().all(|e| !e.starts_with('.') && *e == e.to_ascii_lowercase()));
 }
@@ -46,8 +46,17 @@ fn 清單以外的副檔名每個都拒絕_大小寫都一樣() {
 
 #[test]
 fn 副檔名不分大小寫() {
-    assert!(ok("A.PDF") && ok("a.PdF") && ok("報告.XLSX") && ok("a.Jpeg"));
+    assert!(ok("A.PDF") && ok("a.PdF") && ok("報告.JSON") && ok("a.Jpeg"));
     assert!(!ok("A.EXE") && !ok("a.ExE") && !ok("a.Ps1"));
+}
+
+#[cfg(windows)]
+#[test]
+fn 網路路徑只看副檔名_放行清單內的放行_verbatim前綴不給() {
+    // 取捨（一審建議釘住）：\\伺服器\共用\… 沒有冒號、是完整路徑，照副檔名判斷；\\?\C:\… 的冒號不在開頭的「X:」，保守不給
+    assert!(openable(Path::new(r"\\server\share\dir\a.pdf")));
+    assert!(!openable(Path::new(r"\\server\share\dir\a.exe")));
+    assert!(!openable(Path::new(r"\\?\C:\a.pdf")), "verbatim 前綴保守不給");
 }
 
 #[test]
@@ -64,7 +73,7 @@ fn 結尾的點與空白先去掉再比對_不能繞過() {
     for bad in ["a.exe.", "a.exe ", "a.exe. .", "a.exe ..", "a.bat  ", "a.lnk.", "a.EXE."] {
         assert!(!ok(bad), "{bad:?} 去掉結尾點與空白後是 exe 類，要拒絕");
     }
-    for good in ["a.pdf ", "a.pdf.", "a.pdf. .", "a.PDF.", "a.zip  "] {
+    for good in ["a.pdf ", "a.pdf.", "a.pdf. .", "a.PDF.", "a.log  "] {
         assert!(ok(good), "{good:?} 去掉結尾點與空白後是放行的副檔名");
     }
     for empty in ["a.", "a. ", "...", "   ", "a ."] {
@@ -134,11 +143,11 @@ fn 可開啟只在檔案還在原位且副檔名放行才是真() {
     let file = table_path(d.path()).unwrap();
     let pdf = real_file(d.path(), "a.pdf");
     let html = real_file(d.path(), "b.html");
-    let zip = real_file(d.path(), "c.zip");
-    for (n, p) in [(1, &pdf), (2, &html), (3, &zip)] {
+    let gone = real_file(d.path(), "c.txt");
+    for (n, p) in [(1, &pdf), (2, &html), (3, &gone)] {
         record_path(&file, &id(n), p, NOW, &|_| {}).unwrap();
     }
-    std::fs::remove_file(&zip).unwrap();
+    std::fs::remove_file(&gone).unwrap();
     let want = vec![here(1), SavedState { id: id(2), state: State::Here, can_open: false }, SavedState { id: id(3), state: State::Moved, can_open: false }];
     assert_eq!(saved_states(&file, &[id(1), id(2), id(3)], &|_| {}), want, "在原位且放行才可開；在原位但不放行只能開資料夾；不在就都不行");
 }
