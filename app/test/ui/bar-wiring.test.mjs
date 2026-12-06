@@ -51,8 +51,8 @@ test('存檔成功：條上寫存到哪裡（成功綠邊）、5 秒後恢復成
     assert.equal(t.pending.size, 1, '排了 5 秒')
     t.fire(); await settle(m)
     assert.ok(m.find('.typing .usage-bar'), '5 秒後切回額度列')
-    assert.equal(records.length, 1, '路徑太長、一行放不下會被截掉，所以留一行記錄（短的成功不留，見 bar-status.test.mjs）')
-    assert.deepEqual(records[0], { friendId: 'M1/p1', text: `已存到：${SAVED}`, tone: 'ok', key: 'save' })
+    assert.ok([...`已存到：${SAVED}`].length > 30, '這條路徑超過一行的字數門檻 30（照一般規則會留記錄）')
+    assert.equal(records.length, 0, '存檔成功不留記錄：路徑再長也不留（擁有者 12-06 定案）；失敗仍留，見下一個測試')
   } finally { t.restore(); m.unmount() }
 })
 
@@ -82,9 +82,12 @@ test('手機關掉額度列：成功 5 秒仍消失、條收起；失敗留著�
     assert.equal(barText(m), `已存到：${SAVED}`)
     t.fire(); await settle(m)
     assert.match(bar(m).className, /usage-strip-off/); assert.equal(barText(m), '', '成功 5 秒後條收起')
+    assert.equal(records.length, 0, '同一個窗格先存成功：不留記錄（路徑再長也不留）')
     ok = false
     await clickSave(m)
     assert.match(barText(m), /磁碟已滿/)
+    assert.equal(records.length, 1, '接著存失敗：只多這一筆，照留（成功不留、失敗留，兩邊都成立）')
+    assert.equal(records[0].tone, 'fail'); assert.equal(records[0].key, 'save'); assert.match(records[0].text, /磁碟已滿/)
     assert.equal(t.pending.size, 0, '失敗不排自己消失的計時')
     props.friend = F({ id: 'M1/p2', partnerId: 'p_' + 'b'.repeat(20), nick: '小文' }); await settle(m)
     assert.equal(barText(m), '', '離開這位夥伴的對話才清')

@@ -126,7 +126,8 @@ export function usePanePhoto({ props, emit, draft, pickerOpen, msgsEl, composeEl
       const owner = fid()
       try {
         const path = await props.photoApi.save(p.id, p.name)
-        if (path) { say({ key: 'save', text: `已存到：${path}`, tone: 'ok', priority: BAR_PRIORITY.save, friendId: owner }); savedId.value = p.id }
+        // 存檔成功只上條 5 秒、不在對話尾端留記錄（路徑再長也不留，擁有者 12-06）；失敗走 failBar，照留
+        if (path) { say({ key: 'save', text: `已存到：${path}`, tone: 'ok', priority: BAR_PRIORITY.save, friendId: owner, record: false }); savedId.value = p.id }
       } catch (e) { failBar('save', e, owner) }
     }
     async function revealSaved() {
