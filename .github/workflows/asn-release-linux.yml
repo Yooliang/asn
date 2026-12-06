@@ -2,8 +2,8 @@ name: ASN Linux 發版（標籤觸發）
 
 # 第三條獨立管線（電腦版是 asn-release.yml 的 v*.*.*、手機是 android-v*）：Linux 版只接 deb 與 AppImage。
 # 只吃 linux-v<主>.<次>.<修訂> 標籤（例如 linux-v0.2.38）；不加 workflow_dispatch（重跑用 Re-run failed jobs）。
-# 做法比照電腦版：CI 不簽章、不發 Release、不部署；簽章與發 Release 在本機腳本（Linux 檔附加到同版的 GitHub Release）。
-# 這份 workflow 沒有 secrets、沒有 environment（只用 github.token）。
+# 做法比照電腦版：CI 簽 AppImage（linux-sign，#2022 ②-1），但不發 Release、不部署；發 Release 仍在本機腳本（Linux 檔附加到同版的 GitHub Release）。
+# 只有 linux-sign 有 environment（release）與 secrets（簽章那一步的 env 裡兩個 TAURI_SIGNING_*）；其餘 job 都沒有 secrets、沒有 environment（只用 github.token）。
 # 開關：repo variable ASN_RELEASE_AUTO（與電腦版共用），只有值恰為 true 才開；未設定一律視為 false，下游全略過。
 #
 # 與電腦版的差異：
@@ -274,6 +274,88 @@ jobs:
           subject-path: |
             linux-in/*.deb
             linux-in/*.AppImage
+
+  # ---- 2b. Linux 簽章（#2022 ②-1）：整份 workflow 唯一有 environment 與 secrets 的 job；只簽 AppImage（deb 不簽）、驗、上傳 artifact，不建 Release、不動官網、不動 latest.json ----
+  # 私鑰與密碼只從「簽章」那一步的 env: 進來（tauri 直接讀 TAURI_SIGNING_PRIVATE_KEY／TAURI_SIGNING_PRIVATE_KEY_PASSWORD 環境變數，不寫成檔案、不放參數）。
+  # tauri cli 用 app 的 package-lock 鎖定的版本（npm ci --ignore-scripts），不用 npx 臨時抓最新版。
+  # notify 不接這個 job（跟電腦版 desktop-sign 一樣）；簽章失敗只會讓該次標籤的 run 變紅，不影響正式服務（Linux 發佈仍走本機腳本）。
+  linux-sign:
+    needs:
+      - linux
+      - attest-linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: release
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: 安裝 tauri cli（版本跟著 package-lock，不跑安裝腳本）
+        working-directory: app
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: asn-linux-unsigned
+          path: linux-in
+
+      - name: 再核對一次 SHA256SUMS.txt 並記下簽章前的雜湊
+        id: pre
+        working-directory: linux-in
+        run: |
+          set -euo pipefail
+          sha256sum -c SHA256SUMS.txt
+          shopt -s nullglob
+          files=(ASN_*_amd64.AppImage)
+          if [ "${#files[@]}" -ne 1 ]; then echo "AppImage 要剛好一個，實際 ${#files[@]} 個" >&2; exit 1; fi
+          echo "name=${files[0]}" >> "$GITHUB_OUTPUT"
+          echo "sha=$(sha256sum "${files[0]}" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+      - name: 簽章（私鑰只在這一步的 env）
+        working-directory: linux-in
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          APPIMAGE: ${{ steps.pre.outputs.name }}
+        run: |
+          set -euo pipefail
+          if [ -z "${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then echo "沒有拿到簽章私鑰（environment release 的 secret）" >&2; exit 1; fi
+          node ../app/node_modules/@tauri-apps/cli/tauri.js signer sign "$APPIMAGE" > /dev/null
+          test -s "$APPIMAGE.sig"
+
+      - name: 驗簽、反向驗證、簽章前後雜湊
+        env:
+          APPIMAGE: ${{ steps.pre.outputs.name }}
+          BEFORE_SHA: ${{ steps.pre.outputs.sha }}
+        run: |
+          set -euo pipefail
+          node release/ci_verify_sig.mjs --conf app/src-tauri/tauri.conf.json --exe "linux-in/$APPIMAGE" --before-sha "$BEFORE_SHA"
+
+      - name: 上傳已簽章的 AppImage、.sig 與 SHA256SUMS.txt
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: asn-linux-signed
+          path: |
+            linux-in/ASN_*_amd64.AppImage
+            linux-in/ASN_*_amd64.AppImage.sig
+            linux-in/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14
+          overwrite: true
 
   # ---- 3. 通知：無 environment、無 secrets；成功失敗都留一行（只寫哪一步與連結，不貼 log） ----
   notify:

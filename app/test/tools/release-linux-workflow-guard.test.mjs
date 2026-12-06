@@ -1,4 +1,4 @@
-// Linux 發版 workflow（asn-release-linux.yml）的守門：只吃 linux-v 標籤、無 secrets／environment、權限最小、action 釘 SHA。
+// Linux 發版 workflow（asn-release-linux.yml）的守門：只吃 linux-v 標籤、secrets／environment 只准 linux-sign 的簽章步驟（#2022 ②-1）、權限最小、action 釘 SHA。
 // 風格比照 release-workflow-guard（字串與正則、先正規化換行與剝註解）；每條規則附壞例子，證明會紅。
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -49,12 +49,75 @@ const permsOf = text => {
 }
 const sorted = o => Object.entries(o).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => `${k}: ${v}`).join(', ')
 
-const JOBS_WANT = ['guard', 'linux', 'attest-linux', 'notify']
+const JOBS_WANT = ['guard', 'linux', 'attest-linux', 'linux-sign', 'notify']
 const TABLE = {
   guard: { contents: 'read', actions: 'read' },
   linux: { contents: 'read' },
   'attest-linux': { contents: 'read', 'id-token': 'write', attestations: 'write' },
+  'linux-sign': { contents: 'read' },
   notify: { contents: 'read', issues: 'write' },
+}
+const SIGN_JOB = 'linux-sign'
+const SIGN_SECRETS = ['TAURI_SIGNING_PRIVATE_KEY', 'TAURI_SIGNING_PRIVATE_KEY_PASSWORD']
+
+const envOf = text => /^ {4}environment:\s*(\S+)\s*$/m.exec(text)?.[1] ?? null
+const secretsOf = text => [...new Set([...text.matchAll(/secrets\.(?!GITHUB_TOKEN\b)([A-Za-z0-9_]+)/g)].map(m => m[1]))].sort()
+/** job 文字切成步驟（以 6 空白的 "- " 開頭）；第 0 段是步驟之前的 job 欄位 */
+const stepsOf = text => text.split(/\n(?= {6}- )/)
+/** 含 secrets. 的步驟 */
+const signStepsOf = text => stepsOf(text).filter(st => /secrets\./.test(st))
+/** 這個 job 有沒有把私鑰落地成檔案（比照電腦版：Linux 版一律不准） */
+const usesKeyFile = t => /signer\s+sign\b[^\n]*\s(?:-f|--private-key-path)\b/.test(t) || /(?:echo|printf|cat)[^\n]*TAURI_SIGNING_PRIVATE_KEY[^\n]*>/.test(t) || /RUNNER_TEMP[^\n]*\.key\b/.test(t)
+
+/** #2022 ②-1 linux-sign 的專屬規則（secrets、environment、金鑰檔、needs、權限、步驟順序、AppImage 剛好一個）；回違規訊息陣列 */
+const checkSign = (src, jobs) => {
+  const bad = []
+  // environment：整檔剛好 1 次、值是 release、只在 linux-sign
+  const envCount = [...src.matchAll(/^\s*environment\s*:/gm)].length
+  if (envCount !== 1) bad.push(`environment 整檔要剛好 1 次，現在是 ${envCount} 次`)
+  for (const [name, t] of Object.entries(jobs)) {
+    const envs = [...t.matchAll(/^\s*environment\s*:.*$/gm)].map(m => m[0].trim())
+    if (name === SIGN_JOB) { if (envs.join('|') !== 'environment: release' || envOf(t) !== 'release') bad.push(`linux-sign 要剛好有 environment: release，現在是 [${envs.join(' | ')}]`) }
+    else if (envs.length) bad.push(`只有 linux-sign 可以掛 environment，但 ${name} 有（${envs.join(' | ')}）`)
+  }
+  // secrets：只有 linux-sign 的簽章步驟，只准那兩個名字
+  for (const [name, t] of Object.entries(jobs)) {
+    if (name === SIGN_JOB) continue
+    for (const x of secretsOf(t)) bad.push(`不准出現 secrets.${x}（只有 linux-sign 的簽章步驟可以）`)
+    if (/TAURI_SIGNING/.test(t)) bad.push(`TAURI_SIGNING_* 只能出現在 linux-sign（${name} 有）`)
+  }
+  const sj = jobs[SIGN_JOB]
+  if (sj === undefined) return bad
+  const used = secretsOf(sj)
+  if (used.join() !== [...SIGN_SECRETS].sort().join()) bad.push(`linux-sign 用到的 secrets 要剛好是 ${SIGN_SECRETS.join('、')}，現在是 [${used.join(', ')}]`)
+  const steps = signStepsOf(sj)
+  if (steps.length !== 1) bad.push(`含 secrets 的步驟要剛好 1 個（簽章），現在是 ${steps.length} 個`)
+  for (const st of steps) {
+    const lines = st.split('\n')
+    const ei = lines.findIndex(l => /^ {8}env:\s*$/.test(l))
+    const envBody = []
+    if (ei >= 0) for (let j = ei + 1; j < lines.length && /^ {10}\S/.test(lines[j]); j++) envBody.push(lines[j])
+    for (const l of lines) if (/secrets\./.test(l) && !envBody.includes(l)) bad.push(`secrets 只能在簽章步驟的 env: 底下：${l.trim().slice(0, 60)}`)
+    for (const k of SIGN_SECRETS) if (!envBody.some(l => new RegExp(`^ {10}${k}:\\s*\\$\\{\\{\\s*secrets\\.${k}\\s*\\}\\}\\s*$`).test(l))) bad.push(`簽章步驟的 env: 缺 ${k}`)
+    if (!/signer\s+sign\b/.test(st)) bad.push('含 secrets 的步驟要是 tauri signer sign')
+    if (/signer\s+sign\b[^\n]*\s(?:-k|--private-key|-p|--password)(?:\s|=)/.test(st)) bad.push('私鑰與密碼不准放在命令列參數（行程列表看得到）；改走環境變數')
+  }
+  if (usesKeyFile(sj)) bad.push('linux-sign 不准用金鑰檔（不 -f、不 --private-key-path、不 echo 寫檔）')
+  // 步驟順序：驗簽之後才上傳
+  const idx = k => sj.indexOf(k)
+  const order = ['actions/checkout@', 'npm ci --ignore-scripts', 'name: asn-linux-unsigned', 'sha256sum -c SHA256SUMS.txt', 'signer sign', 'release/ci_verify_sig.mjs', 'name: asn-linux-signed']
+  order.forEach((k, i) => { if (idx(k) < 0) bad.push(`linux-sign 缺 ${k}`); else if (i > 0 && idx(order[i - 1]) >= 0 && idx(k) < idx(order[i - 1])) bad.push(`linux-sign 的順序不對：${k} 要在 ${order[i - 1]} 之後`) })
+  if (!/persist-credentials:\s*false/.test(sj)) bad.push('linux-sign 的 checkout 要 persist-credentials: false')
+  const signed = sj.slice(Math.max(0, idx('name: asn-linux-signed')))
+  if (!/retention-days:\s*14\b/.test(signed)) bad.push('asn-linux-signed 的保留天數要跟 unsigned 一樣是 14')
+  if (!/if-no-files-found:\s*error/.test(signed)) bad.push('asn-linux-signed 找不到檔要紅（if-no-files-found: error）')
+  if (/contents:\s*write|write-all|id-token|attestations/.test(sj)) bad.push('linux-sign 的權限只有 contents: read')
+  if (needsOf(sj).slice().sort().join() !== 'attest-linux,linux') bad.push('linux-sign 的 needs 要剛好是 linux、attest-linux')
+  if (/gh release|create-release|action-gh-release|site\/public|firebase/.test(sj)) bad.push('linux-sign 不建 Release、不動官網')
+  // 只簽 AppImage：glob 要「剛好 1 個」，0 個或多個都明確失敗
+  if (!/files=\(ASN_\*_amd64\.AppImage\)/.test(sj) || !/\[ "\$\{#files\[@\]\}" -ne 1 \]; then[^\n]*exit 1/.test(sj)) bad.push('linux-sign 要檢查 AppImage 剛好 1 個（0 個或多個都要失敗並說明）')
+  if (/\.deb\b/.test(sj)) bad.push('linux-sign 只簽 AppImage，不碰 deb')
+  return bad
 }
 
 /** 回違規訊息陣列，空陣列＝通過 */
@@ -67,9 +130,8 @@ export const checkLinux = raw => {
   if (on.filter(l => /^ {4}\S/.test(l)).map(l => l.trim()).join() !== 'tags:') bad.push('on.push 底下只能有 tags:')
   if (on.filter(l => /^ {6}- /.test(l)).map(l => l.trim().slice(2)).join() !== "'linux-v*.*.*'") bad.push("標籤規則只能是 'linux-v*.*.*'")
   if (/workflow_dispatch/.test(src)) bad.push('不准 workflow_dispatch')
-  if (/secrets\.(?!GITHUB_TOKEN\b)\w+/.test(src)) bad.push('不准有 secrets.')
+  for (const x of secretsOf(src)) if (!SIGN_SECRETS.includes(x)) bad.push(`不准有 secrets.${x}（只准 ${SIGN_SECRETS.join('、')}）`)
   if (/secrets\s*:\s*inherit/.test(src)) bad.push('不准 secrets: inherit')
-  if (/^\s*environment\s*:/m.test(src)) bad.push('不准有 environment:')
   if (/contents:\s*write|write-all/.test(src)) bad.push('不准 contents: write')
   if (topBlock(src, 'permissions')?.map(l => l.trim()).join('|') !== 'contents: read') bad.push('頂層 permissions 只能是 contents: read')
   if (/\bset\s+-[A-Za-z]*x/.test(src)) bad.push('不准 set -x')
@@ -88,7 +150,7 @@ export const checkLinux = raw => {
   for (const m of src.matchAll(/^\s*-?\s*uses:\s*(\S+)/gm)) if (!/^[\w.-]+\/[\w.\/-]+@[0-9a-f]{40}$/.test(m[1])) bad.push(`action 沒鎖到 40 位 commit：${m[1]}`)
   // 每個 checkout 都關掉憑證留存
   const co = [...src.matchAll(/uses:\s*actions\/checkout@[^\n]*\n((?: {8,}\S.*\n)+)/g)]
-  if (co.length < 3) bad.push('checkout 命中數太少')
+  if (co.length < 4) bad.push('checkout 命中數太少')
   for (const m of co) if (!/persist-credentials:\s*false/.test(m[1])) bad.push('checkout 沒有 persist-credentials: false')
   // 下游看 auto、順序
   if (jobs.linux !== undefined && !/^ {4}if: needs\.guard\.outputs\.auto == 'true'\s*$/m.test(jobs.linux)) bad.push("job linux 要有 if: needs.guard.outputs.auto == 'true'")
@@ -97,7 +159,10 @@ export const checkLinux = raw => {
   if (jobs.notify !== undefined) {
     if (!/^ {4}if:\s*always\(\)\s*$/m.test(jobs.notify)) bad.push('notify 要有 if: always()')
     for (const j of ['guard', 'linux', 'attest-linux']) if (!needsOf(jobs.notify).includes(j)) bad.push(`notify 的 needs 缺 ${j}`)
+    // 比照電腦版 desktop-sign：linux-sign 刻意不接進通知
+    if (needsOf(jobs.notify).includes(SIGN_JOB)) bad.push('notify 不接 linux-sign（notify_status 還不認得它）')
   }
+  bad.push(...checkSign(src, jobs))
   const g = jobs.guard ?? ''
   if (!/ASN_RELEASE_AUTO:\s*\$\{\{\s*vars\.ASN_RELEASE_AUTO\s*\}\}/.test(g)) bad.push('guard 要從 vars.ASN_RELEASE_AUTO 讀開關')
   if (!g.includes('[ "${ASN_RELEASE_AUTO:-}" = "true" ]')) bad.push('開關判斷要是「恰為 true」')
@@ -134,12 +199,54 @@ test('1 只吃 linux-v 標籤：壞例子（加 workflow_dispatch／branches／�
   assert.ok(flagged(mutate('    tags:\n', '    branches:\n      - main\n    tags:\n'), /只能有 tags/))
 })
 
-test('2 沒有 secrets／environment：壞例子會紅，註解與 GITHUB_TOKEN 不算', () => {
+test('2 secrets／environment：別的 job 加 secret 或 environment、linux-sign 多一個 secret 都會紅，註解與 GITHUB_TOKEN 不算', () => {
   assert.ok(flagged(mutate('          RUN_ID: ${{ github.run_id }}', '          RUN_ID: ${{ github.run_id }}\n          X: ${{ secrets.ASN_X }}'), /secrets\./))
+  // 別的 job（linux、notify）加那兩個 TAURI secret 也紅
+  assert.ok(flagged(mutate("          ASN_SHIPPING_BUILD: '1'", "          ASN_SHIPPING_BUILD: '1'\n          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}"), /只有 linux-sign|TAURI_SIGNING_\* 只能/))
+  assert.ok(flagged(mutate('          GUARD_STEP: ${{ needs.guard.outputs.failed_step }}', '          GUARD_STEP: ${{ needs.guard.outputs.failed_step }}\n          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}'), /只有 linux-sign|TAURI_SIGNING_\* 只能/))
+  // 別的 job 掛 environment 紅（linux、notify）
   assert.ok(flagged(mutate('    timeout-minutes: 90\n', '    environment: release\n    timeout-minutes: 90\n'), /environment/))
+  assert.ok(flagged(mutate('    if: always()\n', '    if: always()\n    environment: release\n'), /只有 linux-sign 可以掛 environment|剛好 1 次/))
+  // linux-sign 的 environment 值不是 release 紅
+  assert.ok(flagged(mutate('    environment: release\n', '    environment: staging\n'), /environment: release/))
+  // linux-sign 多一個別的 secret 紅
+  assert.ok(flagged(mutate('          APPIMAGE: ${{ steps.pre.outputs.name }}\n        run: |\n          set -euo pipefail\n          if [ -z', '          APPIMAGE: ${{ steps.pre.outputs.name }}\n          X: ${{ secrets.ASN_X }}\n        run: |\n          set -euo pipefail\n          if [ -z'), /不准有 secrets\.ASN_X|要剛好是/))
   assert.ok(flagged(`${wf}\n    secrets: inherit\n`, /inherit/))
   assert.ok(!flagged(`${wf}\n# secrets.ASN_X environment: release\n`, /secrets|environment/))
   assert.ok(!flagged(mutate('GH_TOKEN: ${{ github.token }}', 'GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}'), /secrets\./))
+})
+
+test('2b linux-sign 的專屬規則：secret 只在簽章步驟 env、不用金鑰檔、needs／權限／步驟順序／上傳／AppImage 剛好 1 個；壞例子會紅', () => {
+  const jobs = jobsOf(strip(wf))
+  assert.deepEqual(checkSign(strip(wf), jobs), [])
+  const has = (src, re) => checkLinux(src).some(m => re.test(m))
+  // secret 搬到 run: 裡
+  assert.ok(has(mutate('          test -s "$APPIMAGE.sig"', '          echo "${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}" > /dev/null\n          test -s "$APPIMAGE.sig"'), /只能在簽章步驟的 env/))
+  // 金鑰檔、命令列參數
+  assert.ok(has(mutate('signer sign "$APPIMAGE" > /dev/null', 'signer sign -f key.txt "$APPIMAGE" > /dev/null'), /金鑰檔/))
+  assert.ok(has(mutate('signer sign "$APPIMAGE" > /dev/null', 'signer sign -k abc "$APPIMAGE" > /dev/null'), /命令列參數/))
+  // 權限
+  assert.ok(has(mutate('    environment: release\n    permissions:\n      contents: read', '    environment: release\n    permissions:\n      contents: write'), /linux-sign 的權限|job linux-sign 的 permissions/))
+  // needs
+  assert.ok(has(mutate('      - linux\n      - attest-linux\n    runs-on', '      - linux\n    runs-on'), /linux-sign 的 needs/))
+  // 拿掉 npm ci --ignore-scripts
+  assert.ok(has(mutate('          npm ci --ignore-scripts\n', '          npm ci\n'), /缺 npm ci --ignore-scripts/))
+  // 上傳名稱改回 unsigned
+  assert.ok(has(mutate('name: asn-linux-signed', 'name: asn-linux-unsigned'), /缺 name: asn-linux-signed|順序不對/))
+  // 保留天數
+  assert.ok(has(mutate('          retention-days: 14\n          overwrite: true\n\n  # ---- 3', '          retention-days: 90\n          overwrite: true\n\n  # ---- 3'), /保留天數/))
+  // 驗簽被拿掉
+  assert.ok(has(mutate('release/ci_verify_sig.mjs', 'release/other.mjs'), /缺 release\/ci_verify_sig/))
+  // 發 Release／動官網
+  assert.ok(has(mutate('          test -s "$APPIMAGE.sig"', '          test -s "$APPIMAGE.sig"\n          gh release create x'), /不建 Release/))
+  // checkout 憑證留存
+  assert.ok(has(mutate('      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0\n        with:\n          persist-credentials: false\n\n      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0\n        with:\n          node-version: \'22\'\n          cache: npm\n          cache-dependency-path: app/package-lock.json\n\n      - name: 安裝 tauri cli', '      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0\n        with:\n          fetch-depth: 1\n\n      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0\n        with:\n          node-version: \'22\'\n          cache: npm\n          cache-dependency-path: app/package-lock.json\n\n      - name: 安裝 tauri cli'), /persist-credentials/))
+  // AppImage 剛好 1 個的檢查拿掉
+  assert.ok(has(mutate('          if [ "${#files[@]}" -ne 1 ]; then echo "AppImage 要剛好一個，實際 ${#files[@]} 個" >&2; exit 1; fi\n', ''), /AppImage 剛好 1 個/))
+  // notify 接 linux-sign 也紅
+  assert.ok(has(mutate('      - attest-linux\n    if: always()', '      - attest-linux\n      - linux-sign\n    if: always()'), /notify 不接 linux-sign/))
+  // on 加 pull_request
+  assert.ok(has(mutate('on:\n  push:', 'on:\n  pull_request:\n  push:'), /只能有 push/))
 })
 
 test('3 權限：頂層 contents: read；id-token／attestations 只在 attest-linux；無 contents: write；壞例子會紅', () => {
@@ -158,7 +265,7 @@ test('4 action 全釘 40 碼 SHA：uses 至少 10 個；壞例子（@v4、短 SH
   assert.ok(flagged(mutate('actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be', 'actions/attest-build-provenance@e8998f9'), /沒鎖到 40 位/))
 })
 
-test('5 checkout 都 persist-credentials: false（至少 3 個）；壞例子會紅', () => {
+test('5 checkout 都 persist-credentials: false（至少 4 個）；壞例子會紅', () => {
   assert.ok(flagged(mutate('        with:\n          persist-credentials: false\n\n      # apt', '        with:\n          fetch-depth: 1\n\n      # apt'), /persist-credentials/))
 })
 
@@ -181,7 +288,8 @@ test('8 guard 步驟名與 GUARD_STEPS 一一對應：workflow 輸出的每個�
   assert.deepEqual([...new Set(names)].sort(), ['其他', '別的發版 run 在跑', '標籤與版本檔'].sort())
   for (const n of names) assert.ok(GUARD_STEPS.includes(n), `「${n}」不在 GUARD_STEPS`)
   assert.ok(![...wf.replace('name="標籤與版本檔"', 'name="標籤檢查"').matchAll(/name="([^"]+)"/g)].every(m => GUARD_STEPS.includes(m[1])))
-  const real = JOBS_WANT.filter(j => j !== 'guard' && j !== 'notify')
+  // linux-sign 刻意不接進通知（比照電腦版 desktop-sign），所以不要求 ALL_JOBS 認得它
+  const real = JOBS_WANT.filter(j => j !== 'guard' && j !== 'notify' && j !== SIGN_JOB)
   assert.deepEqual(real.filter(j => !ALL_JOBS.includes(j)), [], 'notify_status 認不得 workflow 的 job')
 })
 

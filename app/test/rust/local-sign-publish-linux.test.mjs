@@ -184,6 +184,15 @@ test('全流程：簽章→附加 Release→部署→提交推送→貼群組；
   assert.equal(x.w.committed['site/public/update/latest.json'], read(x, 'site/public/update/latest.json'))
 })
 
+test('#2022 ②-1 CI 多了 asn-linux-signed（linux-sign 的產物）：允許存在、照常發佈，而且不下載它（本機照舊用未簽章那包自己簽）', async () => {
+  const x = await run(w => { w.artifacts.push({ ...w.art, id: 5, name: 'asn-linux-signed' }) })
+  assert.equal(x.r.ok, true, x.r.error)
+  const downloaded = x.w.events.filter(e => e.k === 'gh artifact').map(e => e.a[0])
+  assert.ok(!downloaded.includes(5), `不該下載已簽章那包：${downloaded}`)
+  assert.ok(downloaded.includes(1), '還是要下載未簽章那包')
+  assert.ok(kinds(x.w).includes('sign'), '本機照舊簽章')
+})
+
 test('latest.json 只新增 linux-x86_64，windows 項與其他欄位逐字不變；.sig 原文就是 signature', async () => {
   const x = await run()
   const j = JSON.parse(read(x, 'site/public/update/latest.json'))
