@@ -1,7 +1,17 @@
 // 名字當鍵守門（#2479）的 R2：拿名字比對（==、===、!=、!==、eq_ignore_ascii_case、equals）。
 // 寫死排除的幾類（指的不是夥伴名）：空值與真假值、帶副檔名的字面、typeof、錯誤類別名、目錄項目名、
 // 瀏覽器事件的 target 對 currentTarget（js、html）、畫面與官網資料夾裡的全域 window。
+// 另外整個檔不掃 R2 的：R2_NON_PARTNER_FILES（workflow 守門測試檔，#2769）。
 import { NAME_WORD } from './name-key-words.mjs'
+
+// 只處理 workflow 的 job 名稱與 GitHub 事件名稱（jobs 的鍵就叫 name、github.event_name）、不處理夥伴名的測試檔：
+// R2 不掃它們（只排 R2，其他規則照掃）。#2766、#2767 的誤判都出在這類檔；用樣式涵蓋，新的 workflow 守門測試自動適用。
+// 不做識別字排除：job 變數就叫 name，詞表又被 R2、R3、R5、R6、R7 共用，排了會漏掉真的夥伴名。
+export const R2_NON_PARTNER_FILES = Object.freeze([
+  /^app\/test\/(?:[^/]+\/)*[^/]*workflow-guard[^/]*\.test\.mjs$/,
+  /^app\/test\/rust\/release-rehearsal-guard\.test\.mjs$/,
+])
+export const isR2NonPartnerFile = file => R2_NON_PARTNER_FILES.some(re => re.test(file))
 
 // 比對前後允許的「不改變它是名字」的呼叫；.len() 之類不在內，比的就不是名字了
 const KEEP = '(?:\\??\\.(?:as_str|as_deref|as_ref|trim|to_lowercase|to_string|clone|toLowerCase|toUpperCase|normalize)\\([^()\\n]*\\))*'

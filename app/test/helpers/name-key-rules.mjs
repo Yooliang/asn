@@ -3,7 +3,7 @@
 // 名字詞表在 name-key-words.mjs（各規則共用）；R2 在 name-key-r2.mjs。
 import { rustShape } from './hint-registry-scan.mjs'
 import { NAME_WORD, P_PARAMS, LOOKUP_ENDINGS } from './name-key-words.mjs'
-import { findR2, isPageFile } from './name-key-r2.mjs'
+import { findR2, isPageFile, isR2NonPartnerFile } from './name-key-r2.mjs'
 import { paramRange } from './name-key-parens.mjs'
 
 const at = (code, re) => [...code.matchAll(re)].map(m => m.index)
@@ -100,7 +100,7 @@ const findR2Dom = (code, file) => findR2(code, { dom: true, page: isPageFile(fil
 /** lang：rs、js（含 ts）、html、sql、kt。find 依語言分，收 (程式碼, 檔案路徑)；applies 再依路徑限縮 */
 export const RULES = Object.freeze([
   { id: 'R1', title: 'same_name( 呼叫', find: { rs: c => at(c, R1) } },
-  { id: 'R2', title: '拿名字比對（.name ==、.agent ===、eq_ignore_ascii_case 這類）', find: { rs: findR2Plain, js: findR2Dom, html: findR2Dom, kt: findR2Plain } },
+  { id: 'R2', title: '拿名字比對（.name ==、.agent ===、eq_ignore_ascii_case 這類）', find: { rs: findR2Plain, js: findR2Dom, html: findR2Dom, kt: findR2Plain }, applies: f => !isR2NonPartnerFile(f) },
   { id: 'R3', title: '用名字找東西的函式或表（*_named、by_name、pick_*(…name）', find: { rs: findR3, js: findR3, html: findR3, kt: findR3 } },
   { id: 'R4', title: '以字串當鍵的表（bridge、launch、cli）', find: { rs: c => at(c, R4) }, applies: isBridgeLaunchCli },
   { id: 'R5', title: '參數用字串收夥伴名字（name、agent、target、*_name、*_agent 這類）', find: { rs: findR5Rust, kt: findR5Kotlin } },
