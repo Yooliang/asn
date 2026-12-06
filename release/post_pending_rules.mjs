@@ -24,6 +24,9 @@ export const POST_FAILED_FIXED = '群組通知沒貼出去，發版收尾時請�
 export const PENDING_WRITE_FAILED_FIXED = '有一筆群組通知沒貼成、也沒能寫進待貼佇列，--post-pending 補貼不到它，請人工補貼'
 export const BAD_CLAIM_FIXED = '有待貼項目的認領時間比現在還晚，已當成認領逾時處理，請人工確認'
 export const EXPIRED_FIXED = '有待貼項目超過 48 小時沒貼出去，已移到 .expired 檔、不再代貼，請人工確認'
+// 已過時而直接丟棄的項目（#2790）：輸出的固定句，只接在「平台 版號 種類」後面；不留告警
+export const STALE_SUPERSEDED_LINE = '已被更新的版本取代，不再代貼，已從佇列移除'
+export const STALE_TAG_MOVED_LINE = '標籤已指向別的提交，不再代貼，已從佇列移除'
 
 export const PLATFORM_NAME = { desktop: '電腦版', linux: 'Linux 版' }
 const KIND_LABEL = { published: '已發佈通知', 'ci-failed': '打包失敗回報', blocked: '等人工處理回報', 'dryrun-failed': '試跑失敗回報', 'publish-failed': '正式發佈失敗回報' }
@@ -118,18 +121,31 @@ function tagCommit(deps, tag) {
   return p.sha
 }
 
-// 回 { ok:true } 或 { ok:false, why }（why 是固定句）
+// 失敗時的 reason（固定值，給呼叫端分辨；why 才是給人看的固定句）：
+//   TAG_MISMATCH：GitHub 上標籤存在、而且指向的 commit 開頭不等於這一筆的 commit（明確確認，不是猜的）
+//   CHECK_OTHER：其餘全部（查不到標籤、gh 出錯或逾時、標籤型別不認得、Release 或資產還沒到位）都是「不確定」，呼叫端不可當成已過時
+export const TAG_MISMATCH = 'tag-mismatch'
+export const CHECK_OTHER = 'other'
+
+// 只查標籤：回 { ok:true } 或 { ok:false, why, reason }
+export function checkTag(item, deps) {
+  const sha = tagCommit(deps, tagOfItem(item))
+  if (!sha) return { ok: false, why: 'GitHub 上找不到對應的標籤', reason: CHECK_OTHER }
+  if (!sha.startsWith(item.commit)) return { ok: false, why: '標籤指向的 commit 與紀錄不符', reason: TAG_MISMATCH }
+  return { ok: true }
+}
+
+// 回 { ok:true } 或 { ok:false, why, reason }（why 是固定句）
 // 已發佈通知：標籤、Release（公開、非草稿、非預發行）、資產都要在；失敗回報：只確認標籤與 commit（那一版本來就沒有 Release）
 export function checkGithub(item, deps) {
-  const sha = tagCommit(deps, tagOfItem(item))
-  if (!sha) return { ok: false, why: 'GitHub 上找不到對應的標籤' }
-  if (!sha.startsWith(item.commit)) return { ok: false, why: '標籤指向的 commit 與紀錄不符' }
+  const tag = checkTag(item, deps)
+  if (!tag.ok) return tag
   if (item.kind !== 'published') return { ok: true }
   const rel = ghJson(deps, ['release', 'view', releaseTagOf(item), '--repo', REPO, '--json', 'tagName,isDraft,isPrerelease,assets'])
-  if (!rel || rel.tagName !== releaseTagOf(item)) return { ok: false, why: 'GitHub 上找不到對應的 Release' }
-  if (rel.isDraft !== false || rel.isPrerelease !== false) return { ok: false, why: 'Release 還不是正式公開的狀態' }
+  if (!rel || rel.tagName !== releaseTagOf(item)) return { ok: false, why: 'GitHub 上找不到對應的 Release', reason: CHECK_OTHER }
+  if (rel.isDraft !== false || rel.isPrerelease !== false) return { ok: false, why: 'Release 還不是正式公開的狀態', reason: CHECK_OTHER }
   const names = new Set(Array.isArray(rel.assets) ? rel.assets.map((a) => a?.name) : [])
-  if (!requiredAssets(item).every((n) => names.has(n))) return { ok: false, why: 'Release 裡缺這個平台的安裝檔' }
+  if (!requiredAssets(item).every((n) => names.has(n))) return { ok: false, why: 'Release 裡缺這個平台的安裝檔', reason: CHECK_OTHER }
   return { ok: true }
 }
 

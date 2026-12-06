@@ -217,7 +217,7 @@ export function isManageable(friend, ctx = {}) {
 // 選單項目 { key, label, ok, reason }：項目固定。任何 AI 夥伴（Claude 視窗、背景工作者、雲端代理、其他引擎、在線或離線）都給同一套、同一個順序（MENU_KEYS）；
 // 用不到的項目不隱藏，一律 ok:false，reason 寫明這一項為什麼不能用（逐案不同，只寫程式真的判斷得出的條件）。不是 AI 夥伴（人、手機、收發室）回空陣列。
 // 可用時的條件與原本完全相同：Claude 視窗在線＝詳情、改名、切換模型、關閉視窗、換班接手；Claude 視窗離線＝喚醒；背景工作者＝詳情、重開、換班接手。
-// ctx：{ machines（節點→設定）, loaded, signedIn, friends, asn, nonWindowNodes, supported（後台有沒有 partner_op；false＝舊後台） }
+// ctx：{ machines（節點→設定）, loaded, signedIn, friends, asn, nonWindowNodes, supported（後台有沒有 partner_op；false＝舊後台）, phone（手機的選單才帶 true；剛開不久那句依它取字，#2735） }
 export const MENU_KEYS = ['info', 'rename', 'model', 'close', 'handover', 'resume', 'restart', 'remove']
 export function menuItems(friend, ctx = {}) {
   if (!isAiPartner(friend, ctx)) return []
@@ -242,7 +242,7 @@ function itemReason(key, friend, engine, offline, ctx) {
     if (key === 'resume') return offline ? resumeReason(friend, ctx) : REASON.alreadyOnline   // 喚醒（#468）：關掉的 pi 用同一段對話重開
     if (!PI_OPS.includes(key)) return PI_WHY[key]
     if (offline) return `這個 pi 視窗已離線，現在不能「${label}」`
-    return gateReason(key, friend, ctx) || unpairedReason(key, friend)
+    return gateReason(key, friend, ctx) || unpairedReason(key, friend, ctx)
   }
   if (engine === 'acp') {
     if (!ACP_OPS.includes(key)) return ACP_WHY[key]
@@ -254,7 +254,7 @@ function itemReason(key, friend, engine, offline, ctx) {
   if (key === 'restart') return REASON.restartOnlyAcp
   if (key === 'remove') return REASON.removeOnlyAcp
   if (offline) return `這個視窗已離線，要先喚醒才能「${label}」`
-  return gateReason(key, friend, ctx) || unpairedReason(key, friend)
+  return gateReason(key, friend, ctx) || unpairedReason(key, friend, ctx)
 }
 
 // 畫面上有這個在線視窗、卻沒有夥伴代號（#2727：剛開不久，電腦還沒和後台對上號）：認人只認代號、不拿名字去送，所以現在不能從手機操作。
@@ -262,8 +262,8 @@ function itemReason(key, friend, engine, offline, ctx) {
 // 電腦版名單的「啟動中」暫時列（pendingFriend 只在電腦版「新增夥伴」對話框與名單用，手機名單沒有這種列），
 // 以及沒帶 kind、名字是程序名樣子、引擎是 claude 或 pi 的舊程序名條目（手機只有這一種）。手機的主要保護是電腦端退回這一句（NO_RETRY_HEADS）
 // 排在登入、電腦在線、開放遠端管理這些條件之後：那些條件擋住時先講那些
-function unpairedReason(key, friend) {
-  return ONLINE_OPS.includes(key) && !friend.partnerId ? NOT_PAIRED_YET_TEXT : ''
+function unpairedReason(key, friend, ctx) {
+  return ONLINE_OPS.includes(key) && !friend.partnerId ? notPairedYetText(ctx) : ''
 }
 
 // 在線夥伴的共同條件：要登入、後台支援、電腦在線；詳情是唯讀，不需要那台電腦開放遠端管理，其餘要開放（launcher 不為空）
@@ -351,6 +351,13 @@ export function isDirectoryTooNew(detail) {
 // 電腦端收到認不得的代號、而且這台電腦上有剛開還認不出是哪一位的視窗時，回報的也是這一句（與 src-tauri/src/bridge/partner_ops/addressed.rs 的 NOT_PAIRED_YET 逐字相同，測試會對照）。
 // 死路句：等到視窗對上號之後才會好，再按、稍後再試都沒用，所以後面不接重試句
 export const NOT_PAIRED_YET_TEXT = '這個視窗剛開不久，這台電腦還沒和後台對上號，暫時不能從手機操作，請先在電腦上處理'
+// 電腦版看到的同一件事（#2735，隊伍決定的字句）：使用者本來就在電腦上，不提手機、不叫人去電腦處理；一樣是死路句，不叫人稍後再試。
+// 只是電腦版選單的反灰原因；Rust 退回的原句（上面那句）不變，所以退回句仍照上面那句辨認
+export const NOT_PAIRED_YET_DESKTOP_TEXT = '這個視窗剛開不久，還沒和後台對上號，暫時不能操作'
+/** 剛開不久那句依平台取字：ctx.phone === true（手機的選單設定）＝手機句，其餘（電腦版）＝電腦句。同一份判斷，不另抄 */
+export const notPairedYetText = ctx => (ctx?.phone === true ? NOT_PAIRED_YET_TEXT : NOT_PAIRED_YET_DESKTOP_TEXT)
+/** 是不是剛開不久那句（手機句或電腦句；選單縮短規則放行用） */
+export const isNotPairedYetText = s => s === NOT_PAIRED_YET_TEXT || s === NOT_PAIRED_YET_DESKTOP_TEXT
 
 const CODE_TEXT = {
   unauthorized: REASON.needLogin,
@@ -439,7 +446,7 @@ export const OUTSIDE_CONFIG_HEAD = '這位是另外設定的'
 export const REMOVE_HALF_HEAD = '這位已經停掉了'
 export const KEY_SHARED_HEAD = '有兩位工作者的設定重複了'
 export const MODEL_NOT_SAVED_HEAD = '這位夥伴的設定不完整或和別位重複'
-const NO_RETRY_HEADS = [NO_PARTNER_WINDOW_HEAD, NO_PARTNER_ID_HEAD, OUTSIDE_CONFIG_HEAD, REMOVE_HALF_HEAD, KEY_SHARED_HEAD, MODEL_NOT_SAVED_HEAD, NOT_PAIRED_YET_TEXT]   // 最後一句是 #2727 剛開不久（Rust 端 addressed.rs 的 NOT_PAIRED_YET，逐字相同，測試對照）；句首辨認，與其他死路句同一份判斷
+const NO_RETRY_HEADS = [NO_PARTNER_WINDOW_HEAD, NO_PARTNER_ID_HEAD, OUTSIDE_CONFIG_HEAD, REMOVE_HALF_HEAD, KEY_SHARED_HEAD, MODEL_NOT_SAVED_HEAD, NOT_PAIRED_YET_TEXT, NOT_PAIRED_YET_DESKTOP_TEXT]   // 電腦句（#2735）只是反灰原因，正常不會從電腦端退回；萬一電腦版的操作也撞到，同樣是死路句； 最後一句是 #2727 剛開不久（Rust 端 addressed.rs 的 NOT_PAIRED_YET，逐字相同，測試對照）；句首辨認，與其他死路句同一份判斷
 export const isNoPartnerTarget = detail => { const d = String(detail ?? ''); return NO_RETRY_HEADS.some(h => d.includes(h)) }
 export function isNoRecord(detail) {
   const d = String(detail ?? '').replace(/\s+/g, ' ').trim()

@@ -2,7 +2,7 @@
 // 能不能按、為什麼變灰照舊由 partner-ops.mjs（menuItems）與 archive.mjs（封存）判斷；這裡只決定「這個入口放哪幾項、什麼順序、
 // 用不到的藏起來還是變灰、說明寫長句還是 20 字內」。各入口只負責畫出來。
 // 「把這台電腦上開著的終端納入管理」不是夥伴自己的操作，不在任何夥伴選單裡（#1557 搬到工作管理員，task-manager.mjs）。
-import { REASON, CLOSED_REASONS, NOT_PAIRED_YET_TEXT } from './partner-ops.mjs'
+import { REASON, CLOSED_REASONS, isNotPairedYetText } from './partner-ops.mjs'
 import { manageItems } from './archive.mjs'
 import { phoneOpApplies, phoneOpsRows } from '../mobile/mobile-ops.mjs'
 
@@ -31,7 +31,7 @@ const BRIEF_RE = [
 /** 反灰的說明縮成 20 字內（大按鈕提示、管理選單、名單右鍵共用）；已經夠短的原樣，認得的長句換成短說法，其餘截斷。 */
 export function briefWhy(reason) {
   const s = String(reason ?? '').trim()
-  if (s.length <= WHY_MAX || s === NOT_PAIRED_YET_TEXT) return s   // 剛開不久那句（#2727）是使用者唯一的線索，不縮短；手機選單把相同原因合成最上方一行
+  if (s.length <= WHY_MAX || isNotPairedYetText(s)) return s   // 剛開不久那句（#2727）是使用者唯一的線索，不縮短；手機選單把相同原因合成最上方一行
   const hit = BRIEF.get(s) ?? BRIEF_RE.find(([re]) => re.test(s))?.[1]
   return hit ?? `${s.slice(0, WHY_MAX - 1)}…`
 }
@@ -72,7 +72,7 @@ function deskRows(friend, ctx) {
 export function buildPartnerMenu(friend, ctx = {}, surface, opts = {}) {
   if (surface === 'context') return deskRows(friend, ctx)
   if (surface === 'panel') return deskRows(friend, ctx).filter(i => i.key !== 'p:resume')
-  if (surface === 'phone') return phoneOpsRows(manageItems(friend, ctx), friend)
+  if (surface === 'phone') return phoneOpsRows(manageItems(friend, { ...ctx, phone: true }), friend)   // 手機入口：剛開不久那句取手機句（#2735）
   if (surface === 'more') return phoneOpsRows(manageItems(friend, ctx), friend).map(i => moreRow(i, opts.slots ?? {}))
   throw new Error(`不認得的選單入口：${surface}`)
 }
