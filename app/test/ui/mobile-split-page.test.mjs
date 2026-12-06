@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { ACCT_SETTING_KEYS, MOBILE_SETTING_KEYS, SETTING_SHEET_KEYS, mobileCatSummary, mobileSettingRows } from '../../ui/lib/mobile/mobile-settings.mjs'
+import { ACCT_SETTING_KEYS, MOBILE_SETTING_KEYS, SETTING_SHEET_KEYS, mobileSettingRows } from '../../ui/lib/mobile/mobile-settings.mjs'
 import { ACCT_SWITCH_REASON, ACCT_TABS, acctSwitchTargets as targetsOf, acctTabOf, isListedSwitchTarget, isSwitchTarget } from '../../ui/lib/mobile/mobile-acct.mjs'
 const SELF = 'PHONE'
 // 手機上一定知道自己是哪一台；原本的測試都在「認得出本機」的情況下
@@ -21,7 +21,7 @@ test('設定清單：「設備」「帳號」兩列，各帶預設分頁進同�
   assert.deepEqual(normalizePage({ kind: 'acct', node: '' }), acctPage(''))
   const rows = mobileSettingRows({ devices: [{ online: true }, { online: false }], accountCount: 4 })
   assert.deepEqual(rows.filter(r => ['devices', 'accounts'].includes(r.key)).map(r => [r.title, r.summary]), [['設備', '2 台設備，1 台在線'], ['帳號', '4 個 Claude 帳號']])
-  assert.equal(mobileCatSummary('accounts', {}), '各家 AI 的帳號與額度')
+  assert.equal(mobileSettingRows({}).find(r => r.key === 'accounts').summary, '各家 AI 的帳號與額度')
   assert.ok(!rows.some(r => r.title === '設備與帳號'))
 })
 

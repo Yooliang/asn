@@ -3,7 +3,7 @@
 import { FRAME_LABEL, CLOSE_LABEL, notifySummary } from './prefs.mjs'
 import { MODE_LABEL, DP_LABEL, TOOLBAR_LABEL, BUBBLE_LABEL } from '../roster/merge.mjs'
 import { DIMS } from '../roster/dims.mjs'
-import { SKIN_SHORT } from './skin.mjs'
+import { SKIN_SHORT, normalizeSkin } from './skin.mjs'
 import { deviceSummary } from '../device/device-tree.mjs'
 import { AUTO_LABEL, STT_LANG_LABEL } from '../voice/voice-prefs.mjs'
 
@@ -50,17 +50,22 @@ function accountSummary(s) {
 }
 
 // 一行目前值摘要。s＝目前設定的快照（欄位缺少時用保守的預設，不丟錯）。
-export function catSummary(key, s = {}) {
+// opts.mobile＝手機的列（#1763-12：手機與電腦共用這一個函式，手機只在下列幾類說法不同，其餘同字）：
+//   帳號 0 個維持「各家 AI 的帳號與額度」（不列使用中的帳號）、外觀只列外觀名、提醒與聲音列震動、更新「不能自己更新」時用呼叫端傳入的 s.updateText（Play 三句，免得這裡匯入 play-update 繞圈）
+export function catSummary(key, s = {}, opts = {}) {
+  const mobile = opts.mobile === true
   switch (normalizeCatKey(key)) {
     case 'me':
       return (s.hasUpload ? '已上傳大頭貼' : '自動產生的大頭貼') + (s.nowPlayingOn ? '、顯示正在聽的歌' : '')
     case 'devices':
       return deviceSummary(s.devices)
     case 'accounts':
+      if (mobile) return Number.isInteger(s.accountCount) && s.accountCount ? accountSummary({ accountCount: s.accountCount }) : '各家 AI 的帳號與額度'
       return accountSummary(s)
     case 'cloud':
       return '讓雲端 AI 代理加入好友名單'
     case 'look': {
+      if (mobile) return SKIN_SHORT[normalizeSkin(s.skin)]
       // 摘要只列畫面上看得到的選項；被當前外觀藏起來的不顯示原值（#1547）
       const sk = s.skin
       const show = k => lookShows(sk, k)
@@ -69,6 +74,7 @@ export function catSummary(key, s = {}) {
         show('tabDim') && `分頁依${dimLabel(s.tabDim)}`, show('groupDim') && `分組依${dimLabel(s.groupDim)}`])
     }
     case 'notify':
+      if (mobile) return `對方傳震動時震動：${onOff(s.vibrateNudge)}、新訊息輕震：${onOff(s.vibrateMsg)}`
       return notifySummary(s.notify)
     case 'voice': {
       if (s.voiceEnabled === false) return '念出訊息尚未啟用'
@@ -85,6 +91,7 @@ export function catSummary(key, s = {}) {
     case 'usage':
       return s.usageLine || '本機 Claude 用量估算'
     case 'update':
+      if (mobile && s.updateEnabled === false) return s.updateText ?? '這個版本不提供自動檢查'
       return `自動檢查：${onOff(s.autoCheck)}`
     case 'about':
       return s.version ? `版本 ${s.version}` : '版本'

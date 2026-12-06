@@ -1,9 +1,14 @@
 // 手機「設定」分類列表（#262，對應電腦版 #67）：分類、摘要文字、導覽狀態。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { MOBILE_CAT_TITLE, MOBILE_SETTING_KEYS, SETTING_SHEET_KEYS, mobileCatSummary, mobileSettingRows, mobileSettingTitle } from '../../ui/lib/mobile/mobile-settings.mjs'
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { MOBILE_CAT_TITLE, MOBILE_SETTING_KEYS, SETTING_SHEET_KEYS, mobileSettingRows, mobileSettingTitle } from '../../ui/lib/mobile/mobile-settings.mjs'
 import { settingPage } from '../../ui/lib/mobile/mobile-fourth.mjs'
-import { SETTING_CATS } from '../../ui/lib/settings/settings-cats.mjs'
+import { SETTING_CATS, catSummary } from '../../ui/lib/settings/settings-cats.mjs'
+import { notifySummary } from '../../ui/lib/settings/prefs.mjs'
+const THIS = fileURLToPath(import.meta.url), NAME = 'mobile' + 'CatSummary'
 import { normalizeNav, pageNav, tabNav } from '../../ui/lib/mobile/mobile.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 test('分類：只放手機有的設定，鍵、名稱、圖示都沿用電腦版的分類定義', () => {
@@ -23,19 +28,56 @@ test('分類：只放手機有的設定，鍵、名稱、圖示都沿用電腦�
   assert.equal(mobileSettingTitle('nope'), '')
 })
 
+// 手機的一列摘要（和電腦版同一個 catSummary，#1763-12）
+const rowSummary = (key, s) => mobileSettingRows(s).find(r => r.key === key).summary
+
 test('摘要：每列一行目前值；欄位缺少不丟錯', () => {
-  assert.equal(mobileCatSummary('me', { name: '擁有者', hasUpload: true }), '擁有者、已上傳大頭貼')
-  assert.equal(mobileCatSummary('me', { name: '  ', hasUpload: false }), '自動產生的大頭貼')
-  assert.equal(mobileCatSummary('notify', { vibrateNudge: true, vibrateMsg: false }), '對方傳震動時震動：開、新訊息輕震：關')
-  assert.equal(mobileCatSummary('update', { updateEnabled: true, autoUpdate: true }), '自動檢查：開')
-  assert.equal(mobileCatSummary('update', { updateEnabled: true, autoUpdate: false }), '自動檢查：關')
-  assert.equal(mobileCatSummary('update', { updateEnabled: false, autoUpdate: true }), '這個版本不提供自動檢查')
-  assert.equal(mobileCatSummary('about', { version: '0.1.72' }), '版本 0.1.72')
-  assert.equal(mobileCatSummary('about', {}), '版本')
-  assert.equal(mobileCatSummary('devices', { devices: [{ online: true }, { online: false }, { online: true }] }), '3 台設備，2 台在線')
-  assert.equal(mobileCatSummary('devices', {}), '還沒有設備')
-  assert.equal(mobileCatSummary('nope', {}), '')
+  assert.equal(rowSummary('me', { name: '擁有者', hasUpload: true }), '擁有者、已上傳大頭貼')
+  assert.equal(rowSummary('me', { name: '  ', hasUpload: false }), '自動產生的大頭貼')
+  assert.equal(rowSummary('notify', { vibrateNudge: true, vibrateMsg: false }), '對方傳震動時震動：開、新訊息輕震：關')
+  assert.equal(rowSummary('update', { updateEnabled: true, autoUpdate: true }), '自動檢查：開')
+  assert.equal(rowSummary('update', { updateEnabled: true, autoUpdate: false }), '自動檢查：關')
+  assert.equal(rowSummary('update', { updateEnabled: false, autoUpdate: true }), '這個版本不提供自動檢查')
+  assert.equal(rowSummary('about', { version: '0.1.72' }), '版本 0.1.72')
+  assert.equal(rowSummary('about', {}), '版本')
+  assert.equal(rowSummary('devices', { devices: [{ online: true }, { online: false }, { online: true }] }), '3 台設備，2 台在線')
+  assert.equal(rowSummary('devices', {}), '還沒有設備')
   for (const r of mobileSettingRows()) assert.equal(typeof r.summary, 'string')
+})
+
+test('手機與電腦共用同一個摘要函式：同一輸入的手機列與電腦摘要一字不差（設備、雲端代理、關於、個人不含名字、更新開關）', () => {
+  const devs = [{ online: true }, { online: false }]
+  assert.equal(rowSummary('devices', { devices: devs }), catSummary('devices', { devices: devs }))
+  assert.equal(rowSummary('cloud', {}), catSummary('cloud', {}))
+  assert.equal(rowSummary('about', { version: '0.2.40' }), catSummary('about', { version: '0.2.40' }))
+  assert.equal(rowSummary('me', { hasUpload: true }), catSummary('me', { hasUpload: true }))
+  assert.equal(rowSummary('accounts', { accountCount: 3 }), catSummary('accounts', { accountCount: 3 }))
+  for (const on of [true, false]) assert.equal(rowSummary('update', { updateEnabled: true, autoUpdate: on }), catSummary('update', { autoCheck: on }))
+})
+
+test('手機專屬的說法：帳號 0 個、外觀只列外觀名、震動、更新三句（Play 版）；電腦版不受影響', () => {
+  assert.equal(rowSummary('accounts', { accountCurrent: 'a@b.c' }), '各家 AI 的帳號與額度', '手機帳號 0 個不列使用中的帳號')
+  assert.equal(catSummary('accounts', { accountCurrent: 'a@b.c' }), '使用中：a@b.c（還沒加入帳號庫）', '電腦版照舊')
+  assert.equal(rowSummary('accounts', { accountCount: 2, accountCurrent: 'a@b.c' }), '2 個 Claude 帳號')
+  assert.equal(rowSummary('look', { skin: 'modern', mode: 'merged' }), '現代')
+  assert.equal(rowSummary('look', {}), '復古 Aero')
+  assert.ok(catSummary('look', { skin: 'modern', mode: 'merged' }).includes('自訂（Aero 風）'))
+  assert.equal(rowSummary('notify', { vibrateNudge: false, vibrateMsg: true }), '對方傳震動時震動：關、新訊息輕震：開')
+  assert.equal(catSummary('notify', { notify: { toast: true }, vibrateNudge: true }), notifySummary({ toast: true }), '電腦版不讀手機的震動欄位')
+  assert.equal(catSummary('update', { autoCheck: true, updateEnabled: false, updateText: '不應出現' }), '自動檢查：開', '電腦版不讀手機的更新欄位')
+  assert.equal(catSummary('update', { updateEnabled: false, updateText: '給手機的句子' }, { mobile: true }), '給手機的句子')
+})
+
+test('#1763-12：手機另寫的那份摘要函式已併進 catSummary，原始碼不准再有第二份', () => {
+  const found = []
+  const walk = dir => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, e.name)
+      if (e.isDirectory()) { if (e.name !== 'node_modules' && e.name !== 'vendor') walk(p) } else if (p !== THIS && /\.(m?js|html|md)$/.test(e.name) && fs.readFileSync(p, 'utf8').includes(NAME)) found.push(p)
+    }
+  }
+  walk(fileURLToPath(new URL('../../ui', import.meta.url))); walk(path.resolve(path.dirname(THIS), '..'))
+  assert.deepEqual(found, [])
 })
 
 test('導覽：分類頁是內頁（#461，蓋在設定分頁上）；沒有的分類、壞資料退回設定分頁', () => {
