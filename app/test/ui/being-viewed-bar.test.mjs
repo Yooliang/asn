@@ -90,7 +90,7 @@ test('名字與「正在遠端…」之間的空白算在名字那一段，固�
   assert.match(css, /\.bar-text\{[^}]*white-space:pre(?![-\w])/, '.bar-text 是 white-space:pre：結尾的空白不被吃掉（仍然一行、不折行）')
 })
 
-test('優先級：高過遠端打字警示，在 0～99 之內；引用 BAR_PRIORITY 的名字，呼叫端不寫數字', () => {
+test('優先級：高過遠端打字送不出去的紅字，在 0～99 之內；引用 BAR_PRIORITY 的名字，呼叫端不寫數字', () => {
   assert.equal(BAR_PRIORITY.beingViewed, 95)
   assert.ok(BAR_PRIORITY.beingViewed > BAR_PRIORITY.remoteTyping && BAR_PRIORITY.beingViewed <= BAR_PRIORITY_MAX)
   for (const [k, v] of Object.entries(BAR_PRIORITY)) if (k !== 'beingViewed') assert.ok(v < BAR_PRIORITY.beingViewed, `${k} 比別台連線低`)
@@ -107,7 +107,7 @@ test('一位在看：條上寫那一句（現有的紅色樣式 danger）、固�
     assert.deepEqual(spans.map(s => s.tagName), ['SPAN', 'SPAN'], '沒有固定頭：中間＋固定尾巴')
     assert.ok(spans[0].classList.contains('bar-text')); assert.equal(spans[0].textContent, '30家用（指紋 1a2b3c4d） ', '名字後面的空白算在名字這一段（尾巴開頭的空白在 flex 條裡會被吃掉）')
     assert.equal(spans[1].textContent, '正在遠端查看'); assert.equal(spans[1].classList.contains('bar-text'), false, '固定尾巴不是會被截的那一段')
-    assert.equal(spans.every(s => s.getAttribute('title') === '30家用（指紋 1a2b3c4d） 正在遠端查看'), true, 'tooltip 就是整句（跟遠端打字那條一樣，沒有另外的名冊）')
+    assert.equal(spans.every(s => s.getAttribute('title') === '30家用（指紋 1a2b3c4d） 正在遠端查看'), true, 'tooltip 就是整句（沒有另外的名冊）')
     assert.equal(bar(m).querySelector('button'), null, '條上沒有按鈕')
     assert.equal(records.length, 0, '不留記錄')
     assert.equal(t.pending.size, 0, '不排自己消失的計時（seconds: 0）'); assert.deepEqual(t.armed, [])
@@ -132,17 +132,21 @@ test('名字再長：條上分兩段，名字在會被截的 .bar-text、「正�
   } finally { try { m.unmount() } catch { /* 已經卸載 */ } }
 })
 
-test('先後：別台連線（95）蓋住遠端打字警示（90）；連線結束就撤回、底下的遠端打字露出來；全部沒了回到額度列', async () => {
+test('先後：別台連線（95）蓋住遠端打字送不出去的紅字（90）；連線結束就撤回、底下的紅字露出來；全部沒了回到額度列', async () => {
   let props
   const m = await mountShell(Vue => (props = Vue.reactive({ friend: F(), log: [], noBar: true })))
   try {
     assert.ok(m.find('.typing .usage-bar'), '沒有人連線：額度列')
-    cp.setRemoteBar('input', { level: 'danger', text: '遠端打字・asn西川（30家用）・含回答權限框', head: '遠端打字・', tail: '・含回答權限框' }); await settle(m)
-    assert.match(barText(m), /^遠端打字・/)
+    // 底下那條紅字：真的 remoteBarState 對「打字送不出去」算出來的狀態（Rust 端回的白話，view_input.rs 的 TOO_FAST）
+    const { remoteBarState } = await import('../../ui/lib/term/term-remote.mjs')
+    const SEND_FAIL = '打太快了，這段沒有送出，請再試一次'
+    cp.setRemoteBar('input', remoteBarState({ phase: 'typing', soon: false, note: '', warn: SEND_FAIL, main: { waiting: '' } })); await settle(m)
+    assert.equal(barText(m), SEND_FAIL)
     props.beingViewed = [V({ input: true })]; await settle(m)
-    assert.equal(barText(m), '30家用（指紋 1a2b3c4d） 正在遠端操控', '別台連線最上面')
+    assert.equal(barText(m), '30家用（指紋 1a2b3c4d） 正在遠端操控', '別台連線最上面（這一條不受打字紅字影響，照舊 95）')
+    assert.equal(cp.bar.list()[0].priority, BAR_PRIORITY.beingViewed)
     props.beingViewed = []; await settle(m)
-    assert.match(barText(m), /^遠端打字・/, '撤回後底下的露出來')
+    assert.equal(barText(m), SEND_FAIL, '撤回後底下的露出來')
     cp.setRemoteBar('input', null); await settle(m)
     assert.ok(m.find('.typing .usage-bar'))
   } finally { m.unmount() }

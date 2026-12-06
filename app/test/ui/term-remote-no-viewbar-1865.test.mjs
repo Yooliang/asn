@@ -12,12 +12,12 @@ const visible = src => src.split(/\r?\n/).map(l => l.replace(/\s\/\/.*$/, '').re
 
 test('看畫面的狀態列：沒有「正在看…（只能看）」，正在看時沒有任何狀態條', () => {
   assert.equal(REMOTE_TEXT.watching, undefined)
-  const main = { waiting: REMOTE_TEXT.waiting, active: '' }
-  assert.equal(remoteBarState({ phase: 'watching', soon: false, note: '', warn: '', main, danger: false }), null)
+  const main = { waiting: REMOTE_TEXT.waiting }
+  assert.equal(remoteBarState({ phase: 'watching', soon: false, note: '', warn: '', main }), null)
   // 快到期、等待、結束照舊
-  assert.equal(remoteBarState({ phase: 'watching', soon: true, note: '', warn: '', main, danger: false }).text, REMOTE_TEXT.soon)
-  assert.equal(remoteBarState({ phase: 'waiting', soon: false, note: '', warn: '', main, danger: false }).level, 'ask')
-  assert.equal(remoteBarState({ phase: 'ended', soon: false, note: '時間到了', warn: '', main, danger: false }).text, '時間到了')
+  assert.equal(remoteBarState({ phase: 'watching', soon: true, note: '', warn: '', main }).text, REMOTE_TEXT.soon)
+  assert.equal(remoteBarState({ phase: 'waiting', soon: false, note: '', warn: '', main }).level, 'ask')
+  assert.equal(remoteBarState({ phase: 'ended', soon: false, note: '時間到了', warn: '', main }).text, '時間到了')
 })
 
 test('看畫面的畫面範本：沒有藍條那一行，也沒有「只能看」', () => {
@@ -37,7 +37,8 @@ test('打字框旁的按鈕與提示字：不寫「只能看」；原本藍條�
   assert.equal(hint, '看辦公室「demo」，送出即打字')
   assert.ok([...hint].length <= 16, '360 寬的手機也放得下（實測約 17 個字會被截）')
   // chatpane 要把那台的名字傳進去
-  assert.match(jsSource('ui/lib/chat/chatpane.mjs'), /composeRemoteHint\(termViewName\.value, props\.friend\?\.device/)
+  assert.match(jsSource('ui/lib/chat/chatpane.mjs'), /const termMachine = computed\(\(\) => props\.friend\?\.device/)   // 機器名在 pane-compose.mjs 只取一份（#2762），下面兩句提示字都用它
+  assert.match(jsSource('ui/lib/chat/chatpane.mjs'), /composeRemoteHint\(termViewName\.value, termMachine\.value\)/)
 })
 
 test('遠端終端相關檔案，畫面上的字都不再出現「只能看」', () => {

@@ -83,7 +83,8 @@ export const resultToastProbeSource = mode => `(async () => {
         await sleep(50);
         go.click();
         if (c.prelude === 'paste' && !(await wait(() => visAll('.term-remote-input .term-view-ask button').length >= 2))) return { ok: false, why: '多行沒有先出現貼上確認列' };
-        if (c.prelude === 'typing' && !(await wait(() => (visAll('.chatpane .typing')[0] || {}).textContent?.includes('遠端打字・')))) return { ok: false, why: '送出後沒有出現打字中的狀態列' };
+        // 打字中底部條不寫字（#2762）：用「字已經送進終端（句子加 Enter 兩筆）」證明進到打字了
+        if (c.prelude === 'typing' && !(await wait(() => (globalThis.__smokeCalls || []).filter(x => x[0] === 'term_view_remote_input').length >= 2))) return { ok: false, why: '送出後打字沒有開始：字沒有送進終端' };
       }
     }
     kit.showResult(c.kind, c.text, c.at ? { at: c.at } : undefined);

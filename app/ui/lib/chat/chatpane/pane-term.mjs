@@ -108,7 +108,7 @@ export function usePaneTerm({ props, emit, bar, say }) {
     // 打字（0.2.10）：在看畫面時才有，按了換成可以打字的畫面；關掉看畫面就一起收掉
     const remoteTyping = ref(false)
     // 電腦版看／打字別台畫面的狀態：放在視窗最下面的狀態列（.typing），不在終端上方；手機也一樣（0.2.17），共用同一個 remoteBarState。
-    // 畫面上的字只走底部條的固定函式（遠端打字最優先、其他提示次之、純資訊最低）；來源說「沒了」就撤回。
+    // 畫面上的字只走底部條的固定函式（打字送不出去的紅字最優先、其他提示次之、純資訊最低）；來源說「沒了」就撤回。
     // 條上沒有鈕：要結束打字或重新看，都用現有的「終端」切換（電腦＝功能列，手機＝對話頁的訊息／終端切換），切換會結束打字與觀看
     // remoteBar 只剩資料（哪一邊在說、看畫面是不是因離開太久而結束），給輸入框判斷「現在能不能直接打字」，不再畫在畫面上
     const remoteBar = ref(null), rinEl = ref(null)
@@ -116,8 +116,8 @@ export function usePaneTerm({ props, emit, bar, say }) {
       const key = 'remote:' + src
       if (!s) { if (remoteBar.value?.src === src) remoteBar.value = null; bar.withdraw(key); return }
       remoteBar.value = { src, restartable: s.restartable === true }
-      // head／tail：一行放不下時不截的固定頭尾（遠端打字的「含回答權限框」是唯一的危險警告，不能被截掉），只截中間的名字與機器名
-      say({ key, text: s.text, head: s.head, tail: s.tail, tone: s.level, priority: s.level === 'danger' ? BAR_PRIORITY.remoteTyping : s.level === 'info' ? BAR_PRIORITY.remoteInfo : BAR_PRIORITY.remoteHint, seconds: 0, record: false })
+      // tail：一行放不下時不截的固定尾巴（等待中快到期的「・1 分鐘後結束」），只截前面的字；正在打字時這一條不寫字（#2762），紅字只剩打字送不出去
+      say({ key, text: s.text, tail: s.tail, tone: s.level, priority: s.level === 'danger' ? BAR_PRIORITY.remoteTyping : s.level === 'info' ? BAR_PRIORITY.remoteInfo : BAR_PRIORITY.remoteHint, seconds: 0, record: false })
     }
     const canRemoteInput = computed(() => remoteShown.value && Boolean(props.remoteInputApi))
     const typingShown = computed(() => remoteTyping.value && canRemoteInput.value)
