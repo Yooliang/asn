@@ -34,6 +34,8 @@ export function env({ desktopRows = [], linuxRows = [], files = {}, alive = [], 
       const k = args.join(' ')
       calls.git.push(k)
       for (const [pat, fn] of Object.entries(gitOver)) if (k.startsWith(pat)) return fn(k)
+      // 電腦版準備工作樹時要先解出標籤的提交（#2817）：假環境預設回一個固定的 40 位十六進位
+      if (k.startsWith('rev-parse --verify')) return { status: 0, stdout: `${'c'.repeat(40)}\n`, stderr: '' }
       return { status: 0, stdout: '', stderr: '' }
     },
     spawn: (bin, args, o) => { calls.spawn.push([bin, args, o]); return { status: spawnStatus, stdout: SECRET, stderr: SECRET } },
