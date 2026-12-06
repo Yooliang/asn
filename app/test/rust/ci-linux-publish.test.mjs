@@ -15,14 +15,16 @@ const DEB = `ASN_${V}_amd64.deb`
 const sha = b => crypto.createHash('sha256').update(b).digest('hex')
 const BUFS = { [APP]: Buffer.from('appimage-bytes'), [DEB]: Buffer.from('deb-bytes'), [`${APP}.sig`]: Buffer.from('sig-text\n') }
 const INDEX = '<section id="download">\n  <a href="x">下載 Windows 版</a>\n</section>\n'
-const sums = names => `${names.map(n => `${sha(BUFS[n])}  ${n}`).join('\n')}\n`
+const sums = (names, bufs = BUFS) => `${names.map(n => `${sha(bufs[n])}  ${n}`).join('\n')}\n`
 
-/** 在暫存資料夾擺好 signed／unsigned 兩包與 main 上的 latest.json、index.html */
-function fixture({ latest = { version: V, platforms: { 'windows-x86_64': { signature: 'w', url: 'u' } } }, tamperDeb = false } = {}) {
+/** 在暫存資料夾擺好 signed／unsigned 兩包與 main 上的 latest.json、index.html；over 可換掉某個檔的內容（SHA256SUMS 一律配成實際內容的雜湊，確保擋住的是空檔／內容比對而不是雜湊不符）：signedApp、unsignedApp、deb、sig */
+function fixture({ latest = { version: V, platforms: { 'windows-x86_64': { signature: 'w', url: 'u' } } }, tamperDeb = false, over = {} } = {}) {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'ci-linux-publish-'))
   const w = (rel, data) => { fs.mkdirSync(path.dirname(path.join(d, rel)), { recursive: true }); fs.writeFileSync(path.join(d, rel), data) }
-  w(`signed/${APP}`, BUFS[APP]); w(`signed/${APP}.sig`, BUFS[`${APP}.sig`]); w('signed/SHA256SUMS.txt', sums([APP, DEB]))
-  w(`unsigned/${APP}`, BUFS[APP]); w(`unsigned/${DEB}`, tamperDeb ? 'tampered' : BUFS[DEB]); w('unsigned/SHA256SUMS.txt', sums([APP, DEB]))
+  const sg = { ...BUFS, [APP]: over.signedApp ?? BUFS[APP], [`${APP}.sig`]: over.sig ?? BUFS[`${APP}.sig`] }
+  const un = { ...BUFS, [APP]: over.unsignedApp ?? BUFS[APP], [DEB]: over.deb ?? BUFS[DEB] }
+  w(`signed/${APP}`, sg[APP]); w(`signed/${APP}.sig`, sg[`${APP}.sig`]); w('signed/SHA256SUMS.txt', sums([APP, DEB], sg))
+  w(`unsigned/${APP}`, un[APP]); w(`unsigned/${DEB}`, tamperDeb ? 'tampered' : un[DEB]); w('unsigned/SHA256SUMS.txt', sums([APP, DEB], un))
   w('main/latest.json', JSON.stringify(latest)); w('main/index.html', INDEX)
   return { d, opts: { version: V, signedDir: path.join(d, 'signed'), unsignedDir: path.join(d, 'unsigned'), index: path.join(d, 'main/index.html'), latest: path.join(d, 'main/latest.json'), out: path.join(d, 'out') } }
 }
@@ -93,3 +95,29 @@ test('signed 包缺 .sig → 停、不上傳；參數缺漏與不認得的參數
   assert.throws(() => parseArgs(['--version', V]), /要給/)
   assert.throws(() => parseArgs(['--nope', 'x']), /不認得/)
 })
+
+test('簽章前後 AppImage 不同（signed 與 unsigned 兩包各自對得上自己的 SHA256SUMS）→ 停、不上傳', async () => {
+  const { opts } = fixture({ over: { unsignedApp: Buffer.from('another-appimage') } })
+  const gh = fakeGh(PUBLIC)
+  await assert.rejects(run(opts, { gh, fetchFn: fakeFetch }), /signed 與 unsigned 兩包內容不同/)
+  assert.equal(gh.uploads(), 0)
+})
+
+test('上傳丟錯要往外丟、原錯誤訊息保留（不被吞掉）', async () => {
+  const { opts } = fixture()
+  const attach = async () => { throw new Error('上傳炸了：HTTP 502') }
+  await assert.rejects(run(opts, { gh: fakeGh(PUBLIC), fetchFn: fakeFetch, attach }), /上傳炸了：HTTP 502/)
+})
+
+for (const [name, over, want] of [
+  ['AppImage 是空檔', { signedApp: Buffer.alloc(0), unsignedApp: Buffer.alloc(0) }, /是空的/],
+  ['deb 是空檔', { deb: Buffer.alloc(0) }, /是空的/],
+  ['.sig 是空檔', { sig: Buffer.alloc(0) }, /簽章是空的/],
+]) {
+  test(`空檔：${name}（SHA256SUMS 配成空檔的雜湊）→ 停、不上傳`, async () => {
+    const { opts } = fixture({ over })
+    const gh = fakeGh(PUBLIC)
+    await assert.rejects(run(opts, { gh, fetchFn: fakeFetch }), want)
+    assert.equal(gh.uploads(), 0)
+  })
+}

@@ -14,7 +14,7 @@ import { READ_VISIBLE_POLL_MS } from '../../lib/chat/read-sync.mjs'
 import { canStart, errorText, phaseText } from '../../lib/account/login.mjs'
 import {
   BANNER_MS, DEFAULT_PREFS, tabNav, UPDATE_CHECK_MS, afterBind, androidBridge, initialNav, initialUpdate,
-  installOutcome, normalizePrefs, notifyPlan, savePhotoOnPhone, PULL_TEXT, shouldAutoCheck, lastWords,
+  installOutcome, normalizePrefs, notifyPlan, openDownloadsOnPhone, savePhotoOnPhone, PULL_TEXT, shouldAutoCheck, lastWords,
   updateCheckErrorText, withAvailable, withFailure, withProgress
 } from '../../lib/mobile/mobile.mjs'
 import { sharePhoto } from '../../lib/photo/photo-inline.mjs'
@@ -88,7 +88,7 @@ const phoneSaved = createPhoneSaved({
 export const photoApi = {
   fetch: (id, expiresAt = null) => mobilePhotoApi.fetch(id, expiresAt),
   save: phoneSaved.save,   // 回給人看的位置字串
-  reveal: async () => bridge?.openDownloads(),   // 手機開的是系統的「下載」清單，不是那個檔案本身，所以不管哪個附件編號都一樣開（項目搬到別的資料夾仍在，一樣是開「下載」清單）
+  reveal: async () => openDownloadsOnPhone(bridge),   // 手機開的是系統的「下載」清單，不是那個檔案本身，所以不管哪個附件編號都一樣開（項目搬到別的資料夾仍在，一樣是開「下載」清單）；打不開會丟白話錯誤，由對話區底部那一條顯示（#2751）
   savedState: phoneSaved.savedState,   // Rust 的記錄＋外殼對項目位址的確認：here／moved／unknown（can_open 一律 false）
   savedRecord: phoneSaved.savedRecord,   // 存檔成功、外殼也匯出之後，連同暫放的項目位址一起記下
   share: (id, name) => sharePhoto({ fetchFull: i => mobilePhotoApi.fetch(i, null), id, name }),   // 「分享」：交給系統的分享面板（#1911）

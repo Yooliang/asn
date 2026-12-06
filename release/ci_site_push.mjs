@@ -1,5 +1,4 @@
-// CI 發版（#2022 ②-3）：把官網檔（latest.json、index.html）提交並推回 main。觸發官網部署由 workflow 的下一步做（gh workflow run site-deploy.yml）。
-// 為什麼要另外觸發：用 GITHUB_TOKEN 推上去的提交不會觸發其他 workflow。
+// CI 發版（#2022 ②-3）：把官網檔（latest.json、index.html）提交並推回 main；官網部署由 workflow 下一步觸發（GITHUB_TOKEN 推的提交不會觸發其他 workflow）。可選 transform(檔名, artifact 內容, readFile)：預設整檔覆蓋；Linux 版（ci_linux_site_push.mjs）每輪在 main 最新內容上改。
 // 流程（每一輪都重做，最多 MAX_TRIES＝3 輪）：fetch main → 讓工作樹等於 origin/main → 版本不退檢查（不低於 main 上的、不低於線上的）
 //   → 覆蓋兩個檔 → 內容沒變就不提交（重跑情形，回 pushed:false，由 workflow 照常觸發部署）→ 提交 → 推 main。
 //   推被拒（non-fast-forward）就進下一輪：重新 fetch、重新覆蓋、重做版本檢查。3 輪都被拒就丟錯，不強推。
@@ -48,13 +47,14 @@ const mainVersion = (readFile, exists, file) => {
  * git 回標準輸出字串；失敗丟錯。auth:true 的呼叫由真正的 git 實作帶上 token。
  * 回 { pushed, attempts, reason? }；任何一項不對（版本退步、推 3 次都被拒）丟錯。
  */
-export async function run(opts, { git, fetchFn = fetch, readFile = p => fs.readFileSync(p, 'utf8'), writeFile = (p, t) => fs.writeFileSync(p, t), exists = p => fs.existsSync(p), now = () => Date.now(), log = () => {} }) {
+export async function run(opts, { git, fetchFn = fetch, readFile = p => fs.readFileSync(p, 'utf8'), writeFile = (p, t) => fs.writeFileSync(p, t), exists = p => fs.existsSync(p), now = () => Date.now(), log = () => {}, transform = (f, text) => text }) {
   const { version, files } = opts
   const src = {}
   for (const f of SITE_FILES) {
     const p = path.join(files, SRC_NAMES[f])
     if (!exists(p)) throw new SiteFilesError(`artifact 裡少了 ${SRC_NAMES[f]}`)
     src[f] = readFile(p)
+    if (!src[f].trim()) throw new SiteFilesError(`artifact 裡的 ${SRC_NAMES[f]} 是空的：不推`)
   }
   let incoming
   try { incoming = JSON.parse(src[SITE_FILES[0]])?.version } catch { throw new SiteFilesError('artifact 的 latest.json 不是合法 JSON') }
@@ -70,7 +70,7 @@ export async function run(opts, { git, fetchFn = fetch, readFile = p => fs.readF
     const problem = versionNotBackProblem({ version, online: online.version, allowSame: true })
     if (problem) throw new SiteFilesError(problem)
 
-    for (const f of SITE_FILES) writeFile(f, src[f])
+    for (const f of SITE_FILES) writeFile(f, transform(f, src[f], readFile))
     git(['add', '--', ...SITE_FILES])
     if (!git(['diff', '--cached', '--name-only']).trim()) {
       log(`main 上的兩個網站檔已是 v${version} 的內容，不需要提交（照常觸發官網部署）`)
