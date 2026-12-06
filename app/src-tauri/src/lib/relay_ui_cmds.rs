@@ -226,6 +226,7 @@ pub(super) struct SaveDir(pub(super) std::sync::Mutex<Option<PathBuf>>);
 /// 另存：跳出系統「另存新檔」對話框（預設＝上次存的資料夾，第一次是「下載\ASN」；預設檔名＝附件原檔名），
 /// 使用者選好才下載、存到他選的那個路徑；按取消就不下載。回存檔路徑，取消回 null。
 /// `name` 只是預設檔名的建議（外部資料，Rust 端清理過）；寫檔位置只來自對話框。
+/// 存好後把（附件編號, 路徑）記進存檔位置表（#2746）；記不下來只寫 log，不影響存檔。
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]
@@ -258,15 +259,72 @@ pub(super) async fn relay_attachment_save(
         if let (Some(parent), Ok(mut g)) = (p.parent(), dir_state.0.lock()) {
             *g = Some(parent.to_path_buf());
         }
+        remember_saved(&app.work_dir, &id, &p);
         p.display().to_string()
     }))
 }
 
-/// 開啟資料夾：只開「上次存檔的那個資料夾」，路徑由 Rust 記著、前端不能帶參數
+/// 存檔成功後記一筆「附件編號 → 存到哪」（#2746，只走 saved_loc 模組）。檔案已經存好了：記不下來只寫 log，不能讓存檔失敗
+#[cfg(feature = "gui")]
+#[cfg(desktop)]
+fn remember_saved(work_dir: &Path, id: &str, path: &Path) {
+    let Some(file) = saved_loc::table_path(work_dir) else {
+        elog!("[存檔位置] 沒有機器資料夾，這次存檔不記錄");
+        return;
+    };
+    if let Err(e) = saved_loc::record_path(&file, id, path, saved_loc::now_secs(), &|m| elog!("{m}")) {
+        elog!("{e}");
+    }
+}
+
+/// 這些附件存過的檔現在還在不在（#2746）：只回「有記錄」的附件（沒記錄＝從沒存過），狀態是 here（還在原位）、moved（已被移動或刪除）、
+/// unknown（查不準：逾時、讀不到）。前端只帶附件編號、拿不到路徑；每批最多 50 筆、整個查詢 2 秒總逾時（細節在 saved_loc）
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]
-pub(super) fn relay_attachment_reveal(dir_state: State<'_, SaveDir>) -> Result<(), String> {
-    let dir = dir_state.0.lock().ok().and_then(|g| g.clone()).ok_or("還沒有存過檔案")?;
-    open_in_file_manager(&dir)
+pub(super) async fn relay_attachment_saved_state(app: State<'_, App>, ids: Vec<String>) -> Result<Vec<saved_loc::SavedState>, String> {
+    let Some(file) = saved_loc::table_path(&app.work_dir) else { return Ok(Vec::new()) };
+    tokio::task::spawn_blocking(move || saved_loc::saved_states(&file, &ids, &|m| elog!("{m}"))).await.map_err(|e| {
+        elog!("[存檔位置] 背景查詢失敗：{e}");
+        "暫時查不到存檔位置".to_string()
+    })
+}
+
+/// 「開啟資料夾」與「開啟檔案」共用：用附件編號在存檔位置表查出要交給系統開的路徑（`pick` 是 saved_loc 的 `reveal_dir` 或 `open_target`）。
+/// 在背景執行緒做（網路磁碟可能卡）；錯誤都是白話、不含路徑，原因寫 log
+#[cfg(feature = "gui")]
+#[cfg(desktop)]
+async fn saved_target(app: &App, id: String, pick: fn(&Path, &str, &dyn Fn(&str)) -> Result<PathBuf, String>) -> Result<PathBuf, String> {
+    let file = saved_loc::table_path(&app.work_dir).ok_or("還沒有存過這個檔案")?;
+    tokio::task::spawn_blocking(move || pick(&file, &id, &|m| elog!("{m}"))).await.map_err(|e| {
+        elog!("[存檔位置] 背景查詢失敗：{e}");
+        "暫時查不到這個檔案，請稍後再試".to_string()
+    })?
+}
+
+/// 開啟資料夾（#2746）：前端只帶附件編號，路徑由 Rust 用編號查「存到哪」的記錄；檔案還在原位才開它的上一層資料夾
+/// （只開資料夾，不選取、不執行檔案）。檔案不在或沒記錄回白話錯誤，原因寫 log
+#[cfg(feature = "gui")]
+#[cfg(desktop)]
+#[tauri::command]
+pub(super) async fn relay_attachment_reveal(app: State<'_, App>, id: String) -> Result<(), String> {
+    let dir = saved_target(&app, id, saved_loc::reveal_dir).await?;
+    open_in_file_manager(&dir).map_err(|e| {
+        elog!("[存檔位置] 開不了資料夾：{e}");
+        "開不了資料夾，請稍後再試".to_string()
+    })
+}
+
+/// 開啟檔案（#2746 第二版，只有電腦）：和 `relay_attachment_reveal` 同一套——前端只帶附件編號，路徑由 Rust 用編號查記錄；
+/// 只有「檔案還在原位、是一般檔案（不是資料夾或連結）、副檔名在放行清單」才交給系統用預設程式開（`open_with_system`，不經 shell）。
+/// 不放行或不在原位回白話錯誤，原因寫 log
+#[cfg(feature = "gui")]
+#[cfg(desktop)]
+#[tauri::command]
+pub(super) async fn relay_attachment_open(app: State<'_, App>, id: String) -> Result<(), String> {
+    let path = saved_target(&app, id, saved_loc::open_target).await?;
+    open_with_system(&path).map_err(|e| {
+        elog!("[存檔位置] 開不了檔案：{e}");
+        "開不了這個檔案，請稍後再試".to_string()
+    })
 }

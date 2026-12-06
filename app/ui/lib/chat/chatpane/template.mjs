@@ -86,9 +86,9 @@ export const CHATPANE_TEMPLATE = `
                   </div>
                 </template>
                 <div class="att" v-for="p in filesOf(m)" :key="p.id">
-                  <button type="button" class="filecard" :class="{ gone: expired(p) }" :title="photoTitle(p)" :aria-label="'檔案：' + photoTitle(p) + (expired(p) ? '（已過期）' : '，點一下下載並另存')" :disabled="expired(p) || !photoApi" @click="openPhoto(p)">
+                  <button type="button" class="filecard" :class="{ gone: expired(p) }" :title="photoTitle(p)" :aria-label="'檔案：' + photoTitle(p) + (expired(p) ? '（已過期）' : '，' + fileHint(p))" :disabled="expired(p) || !photoApi" @click="openPhoto(p)">
                     <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M6 2.5h8.5L19 7v14.5H6z" fill="#fff" stroke="#4a5d73" stroke-width="1.4" stroke-linejoin="round"/><path d="M14.5 2.5V7H19" fill="none" stroke="#4a5d73" stroke-width="1.4" stroke-linejoin="round"/></svg>
-                    <span class="fc-text"><span class="fc-name">{{ p.name }}</span><span class="fc-sub">{{ expired(p) ? '已過期，檔案已刪除' : formatBytes(p.bytes) + '　點一下下載並另存' }}</span></span>
+                    <span class="fc-text"><span class="fc-name">{{ p.name }}</span><span class="fc-sub">{{ expired(p) ? '已過期，檔案已刪除' : formatBytes(p.bytes) + '　' + fileHint(p) }}</span></span>
                   </button>
                   <att-actions v-if="photoApi && fileItems(p).length" :items="fileItems(p)" :label="'檔案：' + p.name" @act="k => actPhoto(p, k)"></att-actions>
                 </div>
@@ -220,7 +220,7 @@ export const CHATPANE_TEMPLATE = `
         <span class="pv-sub" v-if="viewer.at">{{ viewer.at }}</span>
       </div>
       <span class="pv-count" v-if="viewer.total > 1" role="status">第 {{ viewer.n }}／{{ viewer.total }} 張</span>
-      <button class="aero-btn pv-btn pv-save" type="button" @click="saveViewer" :disabled="viewer.busy || !viewer.src" aria-label="另存" title="另存">
+      <button v-if="!viewerHere" class="aero-btn pv-btn pv-save" type="button" @click="saveViewer" :disabled="viewer.busy || !viewer.src" aria-label="另存" title="另存">
         <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><defs><linearGradient id="pvgb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8ec5f2"/><stop offset="1" stop-color="#2f78bd"/></linearGradient></defs><circle cx="12" cy="12" r="10" fill="url(#pvgb)" stroke="#245f96" stroke-width="1.2"/><path d="M12 6.2v7.4M8.6 10.6l3.4 3.4 3.4-3.4M7.4 17h9.2" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         <line-icon name="save" :size="22"></line-icon>
       </button>
@@ -232,7 +232,7 @@ export const CHATPANE_TEMPLATE = `
     <div class="pv-body" @click.self="closeViewer" @pointerdown="swipeDown" @pointerup="swipeUp" @pointercancel="swipeCancel">
       <img v-if="viewer.src" class="pv-img" :class="{ zoomed: zoom.s > 1 }" :style="pvStyle" :src="viewer.src" :alt="viewer.title" draggable="false" title="滾輪或雙指縮放，放大後可以拖曳；雙擊放大或還原" @wheel="zoomer.onWheel" @dblclick="zoomer.onDblClick" @pointerdown="zoomer.onPointerDown" @pointermove="zoomer.onPointerMove" @pointerup="zoomer.onPointerUp" @pointercancel="zoomer.onPointerUp">
       <img v-else-if="viewer.thumb" class="pv-thumb" :src="viewer.thumb" alt="">
-      <div class="pv-msg" v-if="viewer.msg" role="status">{{ viewer.msg }}<button v-if="viewer.saved" class="aero-btn" type="button" @click="revealSaved">開啟資料夾</button></div>
+      <div class="pv-msg" v-if="viewer.msg || viewerHere" role="status">{{ viewer.msg }}<button v-if="viewerOpen" class="aero-btn" type="button" @click="openSaved(viewer.id)">開啟檔案</button> <button v-if="viewerHere" class="aero-btn" type="button" @click="revealSaved(viewer.id)">開啟資料夾</button></div>
     </div>
     <button class="pv-nav pv-prev" type="button" v-if="viewer.total > 1" :disabled="viewer.n <= 1" @click="stepViewer(-1)" aria-label="上一張" title="上一張（←）">
       <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><defs><linearGradient id="pvgb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8ec5f2"/><stop offset="1" stop-color="#2f78bd"/></linearGradient></defs><circle cx="12" cy="12" r="10.5" fill="url(#pvgb)" stroke="#245f96" stroke-width="1.2"/><path d="M14 7.5L9.5 12l4.5 4.5" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>

@@ -79,7 +79,9 @@ export const acctTransport = {   // 指令名與參數形狀在 lib/core/tauri.m
 export const photoApi = {
   fetch: (id, expiresAt = null) => mobilePhotoApi.fetch(id, expiresAt),
   save: async (id, name) => savePhotoOnPhone(await mobilePhotoApi.save(id, name), bridge),
-  reveal: async () => bridge?.openDownloads(),
+  reveal: async () => bridge?.openDownloads(),   // 手機開的是系統的「下載」清單，不是那個檔案本身，所以不管哪個附件編號都一樣開
+  savedState: ids => mobilePhotoApi.savedState(ids),   // 手機查不了檔案還在不在（外殼已丟掉 URI）：有記錄的一律 here；「檔案被搬走」是另一張單
+  savedRecord: (id, label) => mobilePhotoApi.savedRecord(id, label),   // 存檔成功、外殼也匯出之後，記下給人看的位置
   share: (id, name) => sharePhoto({ fetchFull: i => mobilePhotoApi.fetch(i, null), id, name }),   // 「分享」：交給系統的分享面板（#1911）
 }
 

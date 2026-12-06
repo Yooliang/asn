@@ -418,11 +418,11 @@ test('守門：對話區的縮圖用 <img :src>（資料網址）與按鈕，沒
 
 // ---- 另存新檔對話框 ----
 
-test('守門：另存走 Rust 的系統對話框——前端沒有 fs／dialog 權限、reveal 不帶路徑、save 只多帶一個建議檔名', () => {
+test('守門：另存走 Rust 的系統對話框——前端沒有 fs／dialog 權限、reveal 只帶附件編號（#2746，簽章見 saved-location-wiring-2746.test.mjs）、save 只多帶一個建議檔名', () => {
   const api = read('ui/lib/core/tauri.mjs')
-  assert.ok(api.includes("invoke('relay_attachment_reveal')") && !/relay_attachment_reveal'\s*,/.test(api), 'reveal 不帶參數')
+  assert.ok(api.includes("invoke('relay_attachment_reveal', { id })") && !/relay_attachment_reveal'\s*\)/.test(api), 'reveal 只帶附件編號，不帶路徑')
   const lib = srcModule('lib.rs')
-  assert.match(lib, /fn relay_attachment_reveal\(dir_state: State<'_, SaveDir>\)/)
+  assert.match(lib, /fn relay_attachment_reveal\([^)]*\bid: String\s*\)/)
   assert.ok(lib.includes('blocking_save_file') && lib.includes('attach::save_as'))
   const handler = lib.slice(lib.indexOf('generate_handler!['), lib.indexOf(']', lib.indexOf('generate_handler![')))
   assert.match(handler, /relay_attachment_reveal/)
