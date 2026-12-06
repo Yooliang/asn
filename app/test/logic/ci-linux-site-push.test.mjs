@@ -48,6 +48,16 @@ test('首次：main 有 windows 項、沒有 linux 項 → 推上 linux 項，wi
   s.done()
 })
 
+test('寫進 main 的 linux 項只有 signature 與 url 兩欄（artifact 多帶的欄位不進 main）；電腦版項與頂層欄位原樣保留', async () => {
+  const art = latest(V, { 'windows-x86_64': WIN('w1'), 'linux-x86_64': { ...LIN('l1'), extra: '外來欄位' } })
+  const s = setup({ artLatest: art })
+  await run(s.opts, s.deps(s.real))
+  const got = JSON.parse(s.show(SITE_FILES[0]))
+  assert.deepEqual(Object.keys(got.platforms['linux-x86_64']).sort(), ['signature', 'url'])
+  assert.deepEqual(got, { version: V, notes: 'n', platforms: { 'windows-x86_64': WIN('w1'), 'linux-x86_64': LIN('l1') } })
+  s.done()
+})
+
 test('競態：推送被拒、這時電腦版同版重跑改了 windows 項 → 第 2 輪結果同時有新的 windows 項與 linux 項', async () => {
   const s = setup()
   let raced = false
