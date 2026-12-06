@@ -6,7 +6,8 @@
 // Rust 或畫面端的句子改一個字 → 「逐字相同」變紅；partner-menu.mjs 的 briefWhy 把這句縮短 → 「不縮短」變紅。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { MENU_KEYS, NOT_PAIRED_YET_TEXT, ONLINE_OPS, PI_OPS, REASON, buildOpRequest, isNoPartnerTarget, menuItems, opFormError, progressView, sharedWhy } from '../../ui/lib/partner/partner-ops.mjs'
+import { readFileSync } from 'node:fs'
+import { MENU_KEYS, NOT_PAIRED_YET_DESKTOP_TEXT, NOT_PAIRED_YET_TEXT, notPairedYetText, ONLINE_OPS, PI_OPS, REASON, buildOpRequest, isNoPartnerTarget, menuItems, opFormError, progressView, sharedWhy } from '../../ui/lib/partner/partner-ops.mjs'
 import { archiveNoCodeText } from '../../ui/lib/partner/archive.mjs'
 import { briefWhy, buildPartnerMenu } from '../../ui/lib/partner/partner-menu.mjs'
 import { runBanner } from '../../ui/lib/mobile/mobile-ops.mjs'
@@ -17,7 +18,9 @@ import { pendingFriend } from '../../ui/lib/partner/partner.mjs'
 import { PID, fid } from '../fake-relay.mjs'
 
 const MACH = machinesByNode({ machines: [{ node: 'H', launcher: { profiles: [{ id: 'claude' }], cwd_allow: ['D:\\Github\\asn'] }, online: true }] })
-const ctx = { machines: MACH, loaded: true, signedIn: true, asn: { H: [{ window_name: 'H-ASN' }] } }
+// ctx＝手機的選單設定（use-ops-requests 的 opsCtx 帶 phone: true）；deskCtx＝電腦版（沒帶 phone，#2735 起剛開不久那句依平台取字）
+const ctx = { machines: MACH, loaded: true, signedIn: true, phone: true, asn: { H: [{ window_name: 'H-ASN' }] } }
+const deskCtx = { machines: MACH, loaded: true, signedIn: true, asn: { H: [{ window_name: 'H-ASN' }] } }
 const W = (agent, extra = {}) => ({ id: fid('H', agent), node: 'H', partnerId: PID('H', agent), agent, nick: agent, status: 'online', engine: 'claude', kind: 'claude', device: '設備H', ...extra })
 // 真實名單裡「沒有夥伴代號、卻列在畫面上」的只有兩種（buildFriends 會把在線、非程序條目、沒有合法代號的列丟掉，只進 skipped）：
 // 1. 電腦版名單的「啟動中」暫時列（pendingFriend 產生，還沒有代號；只在電腦版名單，手機名單沒有這種列）；
@@ -89,8 +92,47 @@ test('#2727 手機「⋯」選單：五項共用的原因合成最上方一行�
   assert.equal(view.rows.find(r => r.key === 'archive').why, archiveNoCodeText('archive'), '封存那一列真的留著自己的原因句')
   assert.ok(!view.notes.includes(archiveNoCodeText('archive')), '封存的句子只有一列用，不會混進最上方合成的那一行')
   assert.equal(briefWhy(NOT_PAIRED_YET_TEXT), NOT_PAIRED_YET_TEXT, '電腦版右鍵、更多選單的 20 字縮短不能把這句截掉')
-  const desk = buildPartnerMenu(FRESH(), ctx, 'context')
-  assert.ok(desk.some(r => r.reason === NOT_PAIRED_YET_TEXT), '電腦版名單右鍵也是同一句')
+})
+
+// #2735（#2732 的後續）：電腦版使用者本來就在電腦上，「不能從手機操作、請先在電腦上處理」文意不通；電腦版與手機各取各的句子（同一份常數、依平台取字）。
+// 還原驗證：partner-ops.mjs 的 notPairedYetText 改回一律回手機句 → 電腦版那幾支變紅；改成一律回電腦句 → 手機那幾支變紅
+test('#2735 電腦版取電腦句（逐字）：名單右鍵、管理、更多選單、詳情與表單檢查都是同一句，不提手機、不叫人稍後再試', () => {
+  assert.equal(NOT_PAIRED_YET_DESKTOP_TEXT, '這個視窗剛開不久，還沒和後台對上號，暫時不能操作')
+  assert.doesNotMatch(NOT_PAIRED_YET_DESKTOP_TEXT, /手機|稍後|重新整理|再按一次|再試|請先在電腦上處理/)
+  for (const i of menuItems(FRESH(), deskCtx).filter(i => ONLINE_OPS.includes(i.key))) assert.deepEqual([i.ok, i.reason], [false, NOT_PAIRED_YET_DESKTOP_TEXT], i.key)
+  for (const surface of ['context', 'panel', 'more']) {
+    const rows = buildPartnerMenu(FRESH(), deskCtx, surface).filter(r => ['p:info', 'p:rename', 'p:close', 'p:handover'].includes(r.key))
+    assert.equal(rows.length, 4, surface)
+    for (const r of rows) assert.deepEqual([r.ok, r.reason], [false, NOT_PAIRED_YET_DESKTOP_TEXT], `${surface} ${r.key}`)
+  }
+  assert.equal(briefWhy(NOT_PAIRED_YET_DESKTOP_TEXT), NOT_PAIRED_YET_DESKTOP_TEXT, '電腦句也不被 20 字縮短截掉')
+  assert.ok(NOT_PAIRED_YET_DESKTOP_TEXT.length > 20, '前提：這句超過 20 字，例外才有意義')
+  const items = menuItems(FRESH(), deskCtx)
+  assert.equal(opFormError(FRESH(), 'close', {}, items.find(i => i.key === 'close')), NOT_PAIRED_YET_DESKTOP_TEXT)
+})
+
+test('#2735 手機維持原句（逐字，也是 Rust 退回的那句）：手機的選單入口不論 ctx 有沒有帶 phone 都取手機句', () => {
+  assert.equal(notPairedYetText({ phone: true }), NOT_PAIRED_YET_TEXT)
+  assert.equal(notPairedYetText({}), NOT_PAIRED_YET_DESKTOP_TEXT)
+  assert.equal(notPairedYetText(undefined), NOT_PAIRED_YET_DESKTOP_TEXT)
+  for (const i of menuItems(FRESH(), ctx).filter(i => ONLINE_OPS.includes(i.key))) assert.equal(i.reason, '這個視窗剛開不久，這台電腦還沒和後台對上號，暫時不能從手機操作，請先在電腦上處理', i.key)
+  const rows = buildPartnerMenu(FRESH(), deskCtx, 'phone').filter(r => ONLINE_OPS.includes(r.key))
+  assert.ok(rows.length >= 4)
+  for (const r of rows) assert.equal(r.reason, NOT_PAIRED_YET_TEXT, `phone ${r.key}`)
+})
+
+test('#2735 手機的選單設定（opsCtx）真的帶 phone: true；沒帶就會取到電腦句', () => {
+  const src = readFileSync(new URL('../../ui/pages/m/use-ops-requests.mjs', import.meta.url), 'utf8')
+  const line = src.split('\n').find(l => l.includes('const opsCtx = computed('))
+  assert.ok(line, '找得到手機的 opsCtx')
+  assert.match(line, /phone: true/)
+})
+
+test('#2735 電腦句也是死路句：真的退回到電腦版（極少見的競態）時一樣標不可重試、不接重試句', () => {
+  const v = progressView({ status: 'failed', detail: NOT_PAIRED_YET_DESKTOP_TEXT }, { op: 'close' })
+  assert.equal(v.noRetry, true)
+  assert.equal(v.text, `沒有成功：${NOT_PAIRED_YET_DESKTOP_TEXT}`)
+  assert.equal(isNoPartnerTarget(NOT_PAIRED_YET_DESKTOP_TEXT), true)
 })
 
 test('#2727 電腦退回這一句：進度＋手機狀態列的組合，任何操作都標不可重試，不接重試句也不叫人重新整理', () => {

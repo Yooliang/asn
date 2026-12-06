@@ -104,14 +104,16 @@ test('一對一「管理」選單（#539 瘦身）：沒有前後景切換、切
   assert.deepEqual(it.map(i => i.key), ['p:info', 'p:rename', 'p:close', 'p:handover', 'p:restart', 'p:remove', 'p:archive', 'invite'])   // #1557：納入管理搬到工作管理員
   assert.deepEqual(it.map(i => i.ok), [true, true, true, true, false, false, true, true], '在線：重開、移除不適用')
   for (const i of it) { assert.equal(Boolean(i.reason), !i.ok, i.key); assert.ok(i.reason.length <= 20, `${i.key}：${i.reason}`) }
-  // 無代號的在線視窗（#2727，保留這一個無代號案例）：「20 字內」規則的唯一例外是 NOT_PAIRED_YET_TEXT（它是使用者唯一的線索，不縮短）；其餘反灰仍然 20 字內
-  const { NOT_PAIRED_YET_TEXT } = await import('../../ui/lib/partner/partner-ops.mjs')
-  assert.ok(NOT_PAIRED_YET_TEXT.length > 20, '前提：這句本來就超過 20 字，才需要列為例外')
+  // 無代號的在線視窗（#2727，保留這一個無代號案例）：「20 字內」規則的唯一例外是剛開不久那句（電腦版取電腦句 NOT_PAIRED_YET_DESKTOP_TEXT，#2735；它是使用者唯一的線索，不縮短）；其餘反灰仍然 20 字內
+  const { NOT_PAIRED_YET_DESKTOP_TEXT, NOT_PAIRED_YET_TEXT } = await import('../../ui/lib/partner/partner-ops.mjs')
+  assert.ok(NOT_PAIRED_YET_DESKTOP_TEXT.length > 20, '前提：這句本來就超過 20 字，才需要列為例外')
   for (const i of managePanelItems({ ...f, partnerId: undefined }, ctx, inv, { selfNode: 'H' })) {
-    if (i.reason === NOT_PAIRED_YET_TEXT) continue   // 例外
+    if (i.reason === NOT_PAIRED_YET_DESKTOP_TEXT) continue   // 例外
     assert.ok(i.reason.length <= 20, `${i.key}：${i.reason}`)
   }
-  assert.ok(managePanelItems({ ...f, partnerId: undefined }, ctx, inv, { selfNode: 'H' }).some(i => i.reason === NOT_PAIRED_YET_TEXT), '無代號的視窗有例外那一句')
+  const noCode = managePanelItems({ ...f, partnerId: undefined }, ctx, inv, { selfNode: 'H' })
+  assert.ok(noCode.some(i => i.reason === NOT_PAIRED_YET_DESKTOP_TEXT), '無代號的視窗有例外那一句（電腦版的句子）')
+  assert.ok(noCode.every(i => i.reason !== NOT_PAIRED_YET_TEXT), '電腦版不出現手機那句（不提手機）')
   const off = managePanelItems({ ...f, status: 'offline' }, ctx, inv, { selfNode: 'H' })
   assert.equal(off.some(i => i.key === 'p:resume'), false, '離線時喚醒在第 2 格，不在管理')
   assert.match(off.find(i => i.key === 'p:rename').reason, /已離線/)
