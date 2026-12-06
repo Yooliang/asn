@@ -129,7 +129,9 @@ export const transport = {
 export const photoApi = {
   fetch: (id, expiresAt = null) => invoke('relay_attachment_fetch', { id, expiresAt }),   // → { name, mime, data_url }；expiresAt＝附件到期（毫秒），快取只存到那時
   save: (id, name) => invoke('relay_attachment_save', { id, name }),   // Rust 端跳出「另存新檔」對話框：→ 存檔路徑；使用者按取消 → null（不下載）
-  reveal: () => invoke('relay_attachment_reveal'),          // 開啟「剛存檔的那個資料夾」（路徑 Rust 記著，前端不帶參數）
+  reveal: id => invoke('relay_attachment_reveal', { id }),   // 開啟這個附件存檔的資料夾（#2746）：只帶附件編號，路徑由 Rust 用編號查存檔位置表，前端從不傳路徑；檔案不在了丟白話原因
+  open: id => invoke('relay_attachment_open', { id }),   // 用系統預設的程式開這個附件存好的檔案（#2746 第二版）：只帶附件編號；只有後端說 can_open 的才會成功，其餘丟白話原因。只有電腦有，手機沒有這個函式
+  savedState: ids => invoke('relay_attachment_saved_state', { ids }),   // 這批附件存過的、檔案還在不在：→ [{ id, state: 'here'|'moved'|'unknown', can_open }]，從沒存過的不會出現；can_open＝還在、而且可以直接開啟；一次最多 50 個（對話區分批）
 }
 // 夥伴累積 token（#2708，只在電腦版）：本機夥伴的用量走這兩條命令，不等後台來回
 export const usageApi = {
@@ -553,6 +555,8 @@ export const mobileOpsApi = makeMobileOpsApi()
 export const makeMobilePhotoApi = (call = invoke) => ({
   fetch: (id, expiresAt = null) => call('relay_attachment_fetch', { id, expiresAt }),
   save: (id, name) => call('relay_attachment_save', { id, name }),
+  savedState: ids => call('relay_attachment_saved_state', { ids }),   // 同電腦版的 photoApi.savedState：手機查不了檔案還在不在，有記錄的一律是 here
+  savedRecord: (id, label) => call('relay_attachment_saved_record', { id, label }),   // 外殼把檔案放進「下載」之後記下給人看的位置（只拿來顯示，不會拿去開任何東西）；手機專用，電腦的位置在存檔當下由 Rust 自己記
 })
 export const mobilePhotoApi = makeMobilePhotoApi()
 // 手機端的三種「電腦在等本人」請求：密碼詢問、權限詢問、終端請求。清單與回覆都由 Rust 簽章與加密

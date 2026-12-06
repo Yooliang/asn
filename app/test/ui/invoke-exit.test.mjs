@@ -217,7 +217,7 @@ test('手機出口：指令名與參數形狀不變', async () => {
   await r.list(); await r.inbox(); await r.ack(['a']); await r.send({ p: 1 }); await r.history('N', 'ag', 'pid', 5, 20); await r.history('N')
   await r.readSync({ b: 1 }); await r.avatar('N'); await r.partnerAvatar('P'); await r.setAvatar(null); await r.sendAttachment({ f: 1 })
   const o = m.makeMobileOpsApi(m.invoke); await o.partnerOp({ b: 1 }); await o.partnerOps(['i']); await o.partnerArchive({ b: 2 })
-  const p = m.makeMobilePhotoApi(m.invoke); await p.fetch('id1'); await p.fetch('id2', 99); await p.save('id3', 'n.png')
+  const p = m.makeMobilePhotoApi(m.invoke); await p.fetch('id1'); await p.fetch('id2', 99); await p.save('id3', 'n.png'); await p.savedState(['id4', 'id5']); await p.savedRecord('id6', '下載/ASN/n.png')
   const a = m.makeMobileAskApi(m.invoke)
   await a.secretPending(); await a.secretReply('s1', 'pw'); await a.secretReply('s2', null)
   await a.permReqList(); await a.permReqDecide({ id: 'q1', choiceN: 2, hash: 'h', extra: 'x' })
@@ -231,19 +231,38 @@ test('手機出口：指令名與參數形狀不變', async () => {
     ['relay_send_attachment', { payload: { f: 1 } }],
     ['android_partner_op', { body: { b: 1 } }], ['android_partner_ops', { ids: ['i'] }], ['android_partner_archive', { body: { b: 2 } }],
     ['relay_attachment_fetch', { id: 'id1', expiresAt: null }], ['relay_attachment_fetch', { id: 'id2', expiresAt: 99 }], ['relay_attachment_save', { id: 'id3', name: 'n.png' }],
+    ['relay_attachment_saved_state', { ids: ['id4', 'id5'] }], ['relay_attachment_saved_record', { id: 'id6', label: '下載/ASN/n.png' }],
     ['android_secret_pending', undefined], ['android_secret_reply', { id: 's1', secret: 'pw' }], ['android_secret_reply', { id: 's2', secret: null }],
     ['android_perm_req_list', undefined], ['android_perm_req_decide', { id: 'q1', choiceN: 2, hash: 'h' }],
     ['android_term_req_list', undefined], ['android_term_req_decide', { id: 't1', decision: 'allow', choiceN: 1, hash: 'h2' }],
   ])
 })
 
+test('#2746 電腦版的照片出口：開資料夾只帶附件編號、查存檔位置一次帶一批編號；沒有手機專用的記位置', async () => {
+  const calls = []
+  const m = await load(async (cmd, args) => { calls.push([cmd, args]); return null })
+  await m.photoApi.reveal('11111111-1111-4111-8111-111111111111')
+  await m.photoApi.savedState(['a', 'b'])
+  await m.photoApi.open('22222222-2222-4222-8222-222222222222')
+  assert.deepEqual(calls, [
+    ['relay_attachment_reveal', { id: '11111111-1111-4111-8111-111111111111' }],
+    ['relay_attachment_saved_state', { ids: ['a', 'b'] }],
+    ['relay_attachment_open', { id: '22222222-2222-4222-8222-222222222222' }],
+  ])
+  assert.deepEqual(Object.keys(calls[0][1]), ['id'], '前端從不傳路徑')
+  assert.deepEqual(Object.keys(calls[2][1]), ['id'], '開啟檔案也只帶附件編號，路徑由 Rust 查表（#2746 第二版）')
+  assert.equal(m.photoApi.savedRecord, undefined, '電腦的位置在存檔當下由 Rust 自己記，前端沒有 savedRecord')
+  assert.equal(m.makeMobilePhotoApi(() => null).reveal, undefined, '手機的開啟資料夾走外殼（openDownloads），不經 Rust 指令')
+  assert.equal(m.makeMobilePhotoApi(() => null).open, undefined, '手機沒有開啟檔案（#2746 第二版：relay_attachment_open 手機不登記）')
+})
+
 test('m.js 第一批：已搬的指令不再直接 invoke、走具名出口', () => {
   const s = jsSource('ui/pages/m/m.js')
   const moved = ['relay_list', 'relay_inbox', 'relay_ack', 'relay_send', 'relay_chat_history', 'relay_sent_status', 'relay_read_sync', 'relay_avatar', 'relay_partner_avatar',
-    'relay_set_avatar', 'relay_send_attachment', 'android_partner_op', 'android_partner_ops', 'android_partner_archive', 'relay_attachment_fetch', 'relay_attachment_save',
+    'relay_set_avatar', 'relay_send_attachment', 'android_partner_op', 'android_partner_ops', 'android_partner_archive', 'relay_attachment_fetch', 'relay_attachment_save', 'relay_attachment_saved_state', 'relay_attachment_saved_record',
     'android_secret_pending', 'android_secret_reply', 'android_perm_req_list', 'android_perm_req_decide', 'android_term_req_list', 'android_term_req_decide']
   for (const c of moved) assert.ok(!s.includes(`'${c}'`), `${c} 還在 m.js 直接呼叫`)
-  for (const api of ['const transport = mobileRelayApi', 'const opsTransport = mobileOpsApi', 'mobilePhotoApi.fetch(id, expiresAt)', 'mobilePhotoApi.save(id, name)',
+  for (const api of ['const transport = mobileRelayApi', 'const opsTransport = mobileOpsApi', 'mobilePhotoApi.fetch(id, expiresAt)', 'mobilePhotoApi.save(id, name)', 'mobilePhotoApi.savedState(ids)', 'mobilePhotoApi.savedRecord(id, label)',
     'mobileAskApi.secretPending()', 'mobileAskApi.secretReply(cur.id, value)', 'mobileAskApi.permReqDecide(args)', 'mobileAskApi.termReqDecide(args)']) assert.ok(s.includes(api), api)
   assert.equal((s.match(/mobileAskApi\.permReqList\(\)/g) ?? []).length, 3)
   assert.equal((s.match(/mobileAskApi\.termReqList\(\)/g) ?? []).length, 1)
