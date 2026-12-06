@@ -24,7 +24,8 @@ test('exportFile 的回報看不懂＝匯出失敗（空字串、壞 JSON、沒�
   const logs = []
   assert.equal(parseExportResult('', m => logs.push(m)), null)
   assert.equal(parseExportResult(undefined, m => logs.push(m)), null)
-  assert.deepEqual(logs, [], '外殼本來就回空字串（失敗）時不另外記')
+  assert.equal(logs.length, 2, '空字串、沒有回應也各留一行（#2751：不再靜默）')
+  logs.length = 0
   for (const bad of ['下載/ASN/a.pdf', '{"label":', '{"uri":"x"}', '{"label":"  "}', '{"label":3}', 'null', '[]', '"abc"']) {
     assert.equal(parseExportResult(bad, m => logs.push(m)), null, bad)
   }

@@ -1,0 +1,175 @@
+// #2782 ①：發版守門用的 YAML 解析器（helpers/workflow-yaml.mjs）的單元測試。
+// 只支援 .github/workflows 與 .github/actions 實際用到的語法；支援的寫法要解出正確的結構，不支援的寫法一律「失敗關閉」——
+// 丟 WorkflowYamlError，訊息帶檔名（label）與行號，守門因此紅燈，不會略過、不會猜。
+// 另外：真的每一份 .github/workflows/*.yml 與 .github/actions/**/*.yml 都要逐檔解析成功（以後有人寫了解析器不支援的語法，這裡會點名是哪個檔哪一行）。
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import { parseWorkflowYaml, WorkflowYamlError } from '../helpers/workflow-yaml.mjs'
+import { loadWorkflow, parseFailure, isMap, stepsOf } from '../helpers/workflow-model.mjs'
+
+const root = new URL('../../../', import.meta.url)
+const read = rel => fs.readFileSync(new URL(rel, root), 'utf8').replace(/\r\n/g, '\n')
+const doc = (src, label) => parseWorkflowYaml(src, label).doc
+
+test('支援：區塊 mapping／清單、純量一律是字串、空值是 null、引號只影響怎麼讀', () => {
+  assert.deepEqual(doc('a: 1\nb: true\nc:\nd: \'x y\'\ne: "x\\ty"\nf: it\'s\ng: \'it\'\'s\'\n'), { a: '1', b: 'true', c: null, d: 'x y', e: 'x\ty', f: "it's", g: "it's" })
+  assert.deepEqual(doc('jobs:\n  a:\n    steps:\n      - run: echo hi\n      - uses: x/y@abc\n        with:\n          k: v\n'), { jobs: { a: { steps: [{ run: 'echo hi' }, { uses: 'x/y@abc', with: { k: 'v' } }] } } })
+  assert.deepEqual(doc('needs:\n  - a\n  - b\n'), { needs: ['a', 'b'] })
+  assert.deepEqual(doc('needs:\n- a\n- b\nnext: 1\n'), { needs: ['a', 'b'], next: '1' }, 'key 底下與 key 同縮排的清單')
+  assert.deepEqual(doc("'quoted key': 1\n\"dq\": 2\n"), { 'quoted key': '1', dq: '2' })
+  assert.deepEqual(doc('on:\n  push:\n    tags:\n      - \'v*.*.*\'\n'), { on: { push: { tags: ['v*.*.*'] } } })
+})
+
+test('支援：整行註解與行尾註解（空白＋#）；井字號貼在文字中間或在引號裡不算註解', () => {
+  assert.deepEqual(doc('# 頭\na: 1 # 尾\n  # 縮排的註解\nb: "x # y"\nc: x#y\nd: url#frag\n'), { a: '1', b: 'x # y', c: 'x#y', d: 'url#frag' })
+  assert.deepEqual(doc('a: # 只有註解\n  b: 1\n'), { a: { b: '1' } })
+})
+
+test('支援：| 區塊純量（clip／strip／keep、縮排指示符），內容原樣保留、不剝註解', () => {
+  assert.deepEqual(doc('r: |\n  a\n  # 不是註解\n    b\n\nnext: 1\n'), { r: 'a\n# 不是註解\n  b\n', next: '1' })
+  assert.deepEqual(doc('r: |-\n  a\n  b\n'), { r: 'a\nb' })
+  assert.deepEqual(doc('r: |+\n  a\n\n\nnext: 1\n'), { r: 'a\n\n\n', next: '1' })
+  assert.deepEqual(doc('r: |2\n    a\n  b\n'), { r: '  a\nb\n' })
+  assert.deepEqual(doc('r: |\n'), { r: '' })
+  assert.deepEqual(doc('steps:\n  - run: |\n      set -euo pipefail\n      echo "${{ x }}" || true\n    shell: bash\n'), { steps: [{ run: 'set -euo pipefail\necho "${{ x }}" || true\n', shell: 'bash' }] })
+})
+
+test('支援：單行 flow 清單與 flow 對照（只收純量），並記下是哪個 key 用了 flow 寫法', () => {
+  const r = parseWorkflowYaml("branches: [main, 'dev x']\nshard: [1, 2]\nm:\n  - { image: a, label: 'b c' }\non: [push]\nneeds: []\n")
+  assert.deepEqual(r.doc, { branches: ['main', 'dev x'], shard: ['1', '2'], m: [{ image: 'a', label: 'b c' }], on: ['push'], needs: [] })
+  assert.deepEqual([...r.flowKeys].sort(), ['branches', 'm', 'needs', 'on', 'shard'].map(k => (k === 'm' ? '（清單項目）' : k)).sort())
+  assert.deepEqual(parseWorkflowYaml('permissions: {contents: read}\n').flowKeys, ['permissions'])
+})
+
+test('支援：空文件、只有註解的文件回 null；CRLF 與 BOM 照讀', () => {
+  assert.equal(doc(''), null)
+  assert.equal(doc('# 只有註解\n\n'), null)
+  assert.deepEqual(doc('\uFEFFa: 1\r\nb:\r\n  - x\r\n'), { a: '1', b: ['x'] })
+})
+
+/** 不支援的寫法：[說明, 原文, 預期出錯的行號, 訊息要含的字]；每一條都要丟 WorkflowYamlError（帶檔名與行號），不能回結果 */
+const UNSUPPORTED = [
+  ['錨點', 'a: &x 1\n', 1, '錨點'],
+  ['別名', 'a: &x 1\nb: *x\n', 1, '錨點'],
+  ['標籤', 'a: !!str 1\n', 1, '標籤'],
+  ['合併鍵', 'base:\n  k: 1\nb:\n  <<: *base\n', 4, '不認得'],
+  ['引號寫的合併鍵', 'b:\n  "<<": x\n', 2, '<<'],
+  ['多文件（---）', 'a: 1\n---\nb: 2\n', 2, '文件標記'],
+  ['文件結束標記（...）', 'a: 1\n...\n', 2, '文件標記'],
+  ['%指令', '%YAML 1.2\na: 1\n', 1, '文件標記'],
+  ['摺疊純量 >', 'a: >\n  x\n', 1, '摺疊純量'],
+  ['跨行的引號字串', 'a: "x\n  y"\n', 1, '跨行'],
+  ['跨行的純文字', 'a: x\n  y\n', 2, '縮排'],
+  ['縮排用 tab', 'a:\n\tb: 1\n', 2, 'tab'],
+  ['重複的 key', 'a: 1\nb: 2\na: 3\n', 3, '重複'],
+  ['巢狀 flow', 'a: [[1], 2]\n', 1, '巢狀'],
+  ['跨行的 flow', 'a: [1,\n  2]\n', 1, '同一行結束'],
+  ['雙引號裡的 \\x 跳脫', 'a: "\\x41"\n', 1, '跳脫'],
+  ['雙引號裡的 \\u 跳脫', 'a: "\\u0041"\n', 1, '跳脫'],
+  ['純文字裡的「: 」', 'a: b: c\n', 1, '純文字'],
+  ['引號後面還有東西', "a: 'x' y\n", 1, '多的內容'],
+  ['清單裡直接接清單', 'a:\n  - - x\n', 2, '清單'],
+  ['清單項目直接用區塊純量', 'a:\n  - |\n    x\n', 2, '區塊純量'],
+  ['不認得的區塊純量標頭', 'a: |x\n  y\n', 1, '標頭'],
+  ['第一行縮排', '  a: 1\n', 1, '第一行'],
+  ['縮排對不上', 'a:\n    b: 1\n  c: 2\n', 3, '縮排'],
+  ['不是 key 也不是清單', 'just text\n', 1, '不認得'],
+  ['清單項目夾在 key 之間', 'a: 1\n- b\n', 2, '清單項目夾在'],
+  ['flow 對照的項目不是 key: 值', 'a: { x }\n', 1, 'flow 的 mapping'],
+  ['flow 空項目', 'a: [1,, 2]\n', 1, '空項目'],
+  ['__proto__ 當 key', '__proto__: 1\n', 1, '__proto__'],
+]
+
+test('不支援的寫法一律失敗關閉：丟 WorkflowYamlError，訊息與屬性都帶檔名與行號（至少 25 種）', () => {
+  assert.ok(UNSUPPORTED.length >= 25)
+  for (const [why, src, line, word] of UNSUPPORTED) {
+    assert.throws(() => parseWorkflowYaml(src, 'x/demo.yml'), e => {
+      assert.ok(e instanceof WorkflowYamlError, `${why}：要丟 WorkflowYamlError`)
+      assert.equal(e.label, 'x/demo.yml', why)
+      assert.equal(e.line, line, `${why}：行號`)
+      assert.ok(e.message.includes('x/demo.yml') && e.message.includes(`第 ${line} 行`), `${why}：訊息要帶檔名與行號：${e.message}`)
+      assert.ok(e.message.includes(word), `${why}：訊息要提到「${word}」：${e.message}`)
+      return true
+    }, why)
+  }
+})
+
+test('巢狀太深也失敗關閉，不會堆疊溢位', () => {
+  const deep = Array.from({ length: 60 }, (_, i) => `${' '.repeat(i * 2)}k${i}:`).join('\n') + ' v\n'
+  assert.throws(() => parseWorkflowYaml(deep, 'deep.yml'), e => e instanceof WorkflowYamlError && /巢狀太深/.test(e.message))
+})
+
+test('loadWorkflow：解析失敗不丟錯、回 error 訊息（守門把它當違規）；成功回 wf；最上層不是 mapping 也算失敗', () => {
+  const bad = loadWorkflow('a: &x 1\n', 'w.yml')
+  assert.equal(bad.wf, undefined)
+  assert.match(bad.error, /YAML 解析失敗（w\.yml，第 1 行）/)
+  assert.match(parseFailure([bad.error]), /YAML 解析失敗/)
+  assert.equal(parseFailure(['別的違規']), undefined)
+  assert.match(loadWorkflow('- a\n- b\n', 'list.yml').error, /最上層不是 mapping/)
+  const ok = loadWorkflow('on:\n  push:\njobs:\n  a:\n    steps:\n      - run: x\n', 'ok.yml')
+  assert.equal(ok.error, undefined)
+  assert.deepEqual(Object.keys(ok.wf.jobs), ['a'])
+  assert.equal(stepsOf(ok.wf.jobs.a).length, 1)
+})
+
+/** 真的 workflow 與共用 action 檔 */
+const realFiles = () => [
+  ...fs.readdirSync(new URL('.github/workflows/', root)).filter(f => /\.ya?ml$/.test(f)).map(f => `.github/workflows/${f}`),
+  ...fs.readdirSync(new URL('.github/actions/', root), { recursive: true }).map(String).filter(f => /\.ya?ml$/.test(f)).map(f => `.github/actions/${f.replaceAll('\\', '/')}`),
+]
+
+test('真的檔：每一份 .github/workflows/*.yml 與 .github/actions 的 yml 都逐檔解析成功（至少 10 個檔）；失敗時點名檔與行號', () => {
+  const files = realFiles()
+  assert.ok(files.length >= 10, `只找到 ${files.length} 個檔，規則可能失效`)
+  for (const f of files) {
+    const r = loadWorkflow(read(f), f)
+    assert.equal(r.error, undefined, `${f}：${r.error}`)
+    assert.ok(isMap(r.wf.doc), f)
+    if (f.startsWith('.github/workflows/')) {
+      assert.ok(Object.keys(r.wf.jobs).length >= 1, `${f} 解析後沒有 job`)
+      assert.ok(isMap(r.wf.doc.on) || Array.isArray(r.wf.doc.on) || typeof r.wf.doc.on === 'string', `${f} 沒有 on:`)
+    } else {
+      assert.ok(isMap(r.wf.doc.runs), `${f} 沒有 runs:`)
+    }
+  }
+})
+
+/** 獨立的數法（不經解析器）：每個 `steps:` 底下、縮排比它多 2（或同縮排的簡寫清單）的「- 」行各算一個步驟 */
+const rawStepCount = raw => {
+  const lines = raw.split('\n')
+  let n = 0
+  lines.forEach((l, i) => {
+    const m = /^( *)steps:\s*(#.*)?$/.exec(l)
+    if (!m) return
+    const base = m[1].length
+    for (let j = i + 1; j < lines.length; j++) {
+      const s = lines[j]
+      if (s.trim() === '' || /^\s*#/.test(s)) continue
+      const ind = /^ */.exec(s)[0].length
+      const item = s.trimStart().startsWith('- ')
+      if (ind <= base && !(ind === base && item)) break
+      if (item && (ind === base + 2 || ind === base)) n++
+    }
+  })
+  return n
+}
+
+test('真的檔：解析後的步驟數與原文獨立數出來的一致（每個步驟都讀到，沒有被吃掉），全部至少 100 個步驟', () => {
+  let total = 0
+  for (const f of realFiles()) {
+    const raw = read(f)
+    const { wf } = loadWorkflow(raw, f)
+    const parsed = Object.values(wf.jobs).reduce((a, j) => a + stepsOf(j).length, 0) + stepsOf(wf.doc.runs).length
+    total += parsed
+    assert.equal(parsed, rawStepCount(raw), `${f}：解析出 ${parsed} 個步驟，原文數出 ${rawStepCount(raw)} 個`)
+  }
+  assert.ok(total >= 100, `全部只讀到 ${total} 個步驟，規則可能失效`)
+})
+
+test('壞例子：獨立數法本身抓得到差異（解析器少讀一個步驟時這條測試會紅）', () => {
+  const src = 'jobs:\n  a:\n    steps:\n      - run: x\n      - run: y\n'
+  assert.equal(rawStepCount(src), 2)
+  assert.equal(stepsOf(doc(src).jobs.a).length, 2)
+  assert.notEqual(stepsOf(doc('jobs:\n  a:\n    steps:\n      - run: x\n').jobs.a).length, rawStepCount(src))
+})

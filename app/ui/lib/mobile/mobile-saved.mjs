@@ -15,16 +15,65 @@ const STATE_OF = { here: 'here', gone: 'moved' }   // 外殼的答案 → 畫面
 const chunks = (list, n) => Array.from({ length: Math.ceil(list.length / n) }, (_, i) => list.slice(i * n, (i + 1) * n))
 const uniqueStrings = list => [...new Set((Array.isArray(list) ? list : []).filter(x => typeof x === 'string' && x))]
 
-/** 外殼 exportFile 的回報（JSON 字串）→ { label, uri }；空字串、壞 JSON、沒有給人看的位置一律 null（視為匯出失敗）。uri 沒給就是 ''（舊記錄式的 here） */
+// ---------- 外殼失敗的回報（#2751）：{"error":"原因代碼","detail":"例外類別與去掉路徑檔名的訊息"} ----------
+// 代碼只進記錄（ui.log，「送記錄給開發者」帶得出來）與這裡的分流，畫面上只出現下面的白話。要和 Kotlin 的 ExportedItem 常數一模一樣（守門測試逐個對照）。
+export const BRIDGE_FAIL_CODES = Object.freeze(['old_android', 'source_missing', 'source_changed', 'not_created', 'no_output', 'not_published', 'no_space', 'denied', 'no_app', 'bad_input', 'failed'])
+
+/** 匯出到「下載」失敗的白話：沒有特別寫的原因（拒絕、系統不肯建立項目、來源檔被換掉…）一律這一句 */
+export const EXPORT_FAIL_DEFAULT = '檔案已下載，但沒辦法放進「下載」資料夾'
+const EXPORT_FAIL_TEXT = Object.freeze({
+  old_android: '檔案已下載，但這支手機的安卓版本太舊（要 10 以上），沒辦法放進「下載」資料夾',
+  source_missing: '找不到剛下載的檔案，請再下載一次',
+  no_space: '手機的儲存空間不夠，清出一些空間後再存一次',
+})
+export const exportFailText = code => EXPORT_FAIL_TEXT[code] ?? EXPORT_FAIL_DEFAULT
+
+/** 打開系統「下載」清單失敗的白話（原因不分：都是請使用者自己去找）。條上要給使用者能做的事：到哪裡找檔案 */
+export const OPEN_FAIL_TEXT = '沒辦法打開「下載」資料夾，請到手機的「檔案」裡找「下載/ASN」'
+
+// 原因代碼只收上面那張表裡的；表外的（外殼比前端新、或寫壞了）一律當 failed 分流，記錄裡仍寫外殼原本給的代碼
+const failCode = raw => (BRIDGE_FAIL_CODES.includes(raw) ? raw : 'failed')
+const shownCode = raw => String(raw).slice(0, 40)
+const failDetail = o => (typeof o?.detail === 'string' && o.detail ? `（${o.detail.slice(0, 200)}）` : '')
+
+/**
+ * 外殼 exportFile 的回報（JSON 字串）：
+ * - 成功 → { label, uri }（uri 沒給就是 ''，舊記錄式的 here）
+ * - 外殼說失敗 → { error: 原因代碼 }，原因代碼與外殼給的原文（已去掉路徑檔名）寫一行記錄；畫面的白話由 [exportFailText] 依代碼挑
+ * - 沒有回應、空字串、壞 JSON、沒有給人看的位置 → null（也當匯出失敗），一樣寫一行記錄
+ */
 export function parseExportResult(raw, log = () => {}) {
-  if (typeof raw !== 'string' || !raw) return null
+  if (typeof raw !== 'string' || !raw) {
+    log(raw === undefined ? '外殼沒有回應「匯出到下載」（沒有這個方法，或呼叫時出錯），當作匯出失敗' : '外殼匯出到下載沒有回報原因，當作匯出失敗')
+    return null
+  }
   let o = null
   try { o = JSON.parse(raw) } catch { /* 下一行統一處理並寫記錄 */ }
+  if (o && typeof o === 'object' && typeof o.error === 'string' && o.error) {
+    log(`外殼匯出到下載失敗：${shownCode(o.error)}${failDetail(o)}`)
+    return { error: failCode(o.error) }
+  }
   if (!o || typeof o !== 'object' || typeof o.label !== 'string' || !o.label.trim()) {
     log(`外殼匯出的回報看不懂，當作匯出失敗：${raw.slice(0, 200)}`)
     return null
   }
   return { label: o.label, uri: typeof o.uri === 'string' ? o.uri : '' }
+}
+
+/**
+ * 外殼 openDownloads 的回報（JSON 字串）：成功 → { ok: true }；失敗 → { error: 原因代碼 }（寫一行記錄，原因與原文都在裡面）；
+ * 沒有回應、不是 JSON、既不是成功也沒說原因 → 也當失敗（{ error: 'failed' }），一樣寫記錄
+ */
+export function parseOpenResult(raw, log = () => {}) {
+  let o = null
+  try { o = typeof raw === 'string' ? JSON.parse(raw) : null } catch { /* 下一行統一處理並寫記錄 */ }
+  if (o && typeof o === 'object' && o.ok === true && !o.error) return { ok: true }
+  if (o && typeof o === 'object' && typeof o.error === 'string' && o.error) {
+    log(`外殼打開系統「下載」清單失敗：${shownCode(o.error)}${failDetail(o)}`)
+    return { error: failCode(o.error) }
+  }
+  log(raw === undefined ? '外殼沒有回應「打開下載清單」（沒有這個方法，或呼叫時出錯），當作失敗' : `外殼回報「打開下載清單」的格式看不懂，當作失敗：${String(raw).slice(0, 200)}`)
+  return { error: 'failed' }
 }
 
 /** 外殼 exportedStillThere 的回報（JSON 字串）→ [{ uri, state }]；不是陣列、壞 JSON 都是 null（整批當作查不準） */
