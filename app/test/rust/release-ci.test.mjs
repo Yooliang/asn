@@ -2,8 +2,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { NOSIGN_CONFIG, installerProblem, parseCiArgs, sha256SumsText, tauriBuildArgs } from '../../../release/release-ci.mjs'
-import { wezTermReleaseGuard } from '../../../build/fetch-wezterm.mjs'
+import cp from 'node:child_process'
+import { syncBuiltinESMExports } from 'node:module'
+import { NOSIGN_CONFIG, installerProblem, main, parseCiArgs, sha256SumsText, tauriBuildArgs } from '../../../release/release-ci.mjs'
+import * as wz from '../../../build/fetch-wezterm.mjs'
+const { wezTermReleaseGuard } = wz
 
 test('parseCiArgs：--skip-smoke 一律拒絕，不認得的旗標拒絕，--out 要有值', () => {
   assert.match(parseCiArgs(['--skip-smoke']).error, /--skip-smoke/)
@@ -48,4 +51,39 @@ test('release-ci.mjs 不 import release.mjs、不讀簽章金鑰、不寫官網�
   assert.doesNotMatch(src, /from\s+['"]\.\/release\.mjs['"]/)
   assert.doesNotMatch(src, /TAURI_SIGNING_PRIVATE_KEY|asn\.key|ASN_UPDATER_KEY/)
   assert.doesNotMatch(src, /latest\.json|index\.html/)
+})
+
+// 真的跑 main()：把開子行程、結束、WezTerm 就緒檢查換成記錄用的假的，其餘（參數、環境、順序）走真程式
+function runMain(argv, env) {
+  const real = { spawn: cp.spawnSync, exit: process.exit, stat: fs.statSync, read: fs.readFileSync, log: console.log, warn: console.warn, err: console.error }
+  const src = real.read(new URL('../../../build/fetch-wezterm.mjs', import.meta.url), 'utf8')
+  const source = src.match(/const SOURCE_TEXT = `([^`]*)`/)[1].replace(/\r\n/g, '\n').replace(/\$\{(\w+)\}/g, (_, k) => wz[k])
+  const calls = []
+  let exit = null
+  cp.spawnSync = (cmd, args, opts) => { calls.push({ cmd, args, opts }); return { status: 0 } }
+  syncBuiltinESMExports()
+  process.exit = c => { throw new Error(`exit ${c}`) }
+  fs.statSync = (p, ...r) => (/resources[\\/]wezterm/.test(String(p)) ? { size: 1 } : real.stat(p, ...r))
+  fs.readFileSync = (p, ...r) => (/resources[\\/]wezterm[\\/]SOURCE\.txt$/.test(String(p)) ? source : real.read(p, ...r))
+  console.log = console.warn = console.error = () => {}
+  try { main(argv, env) } catch (e) { exit = e.message } finally {
+    cp.spawnSync = real.spawn; syncBuiltinESMExports(); process.exit = real.exit
+    fs.statSync = real.stat; fs.readFileSync = real.read
+    console.log = real.log; console.warn = real.warn; console.error = real.err
+  }
+  return { calls, exit }
+}
+
+test('main：冒煙閘一定先跑、正式建置一定套用 shippingEnv；--skip-smoke 與略過 WezTerm 都在開任何子行程前就中止', () => {
+  const { calls, exit } = runMain([], { PATH: 'p', KEEP_ME: 'k' })
+  assert.match(exit, /exit 1/) // 假的 spawn 不會真的產出安裝檔，走到「沒產出安裝檔」就結束，剛好在正式建置之後
+  const iSmoke = calls.findIndex(c => c.args.some(a => /smoke-ui\.mjs$/.test(a)))
+  const iTauri = calls.findIndex(c => /tauri\.js$/.test(c.args[0]) && c.args[1] === 'build')
+  assert.ok(iSmoke >= 0, '冒煙測試沒有被執行')
+  assert.ok(iTauri > iSmoke, '正式建置要排在冒煙測試之後')
+  const env = calls[iTauri].opts.env
+  assert.equal(env.ASN_SHIPPING_BUILD, '1')
+  assert.equal(env.KEEP_ME, 'k')
+  assert.deepEqual(runMain(['--skip-smoke'], {}).calls, [])
+  assert.deepEqual(runMain([], { ASN_SKIP_WEZTERM: '1' }).calls, [])
 })
