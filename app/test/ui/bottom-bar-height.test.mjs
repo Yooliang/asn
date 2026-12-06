@@ -101,7 +101,8 @@ test('底部列的樣式：文字放不下用「…」截尾（.bar-text 可收�
   const all = barRules()
   const t = all.find(r => r.sel === '.bar-text').body
   assert.equal(decl(t, 'flex'), '0 1 auto'); assert.equal(decl(t, 'min-width'), '0'); assert.equal(decl(t, 'overflow'), 'hidden')
-  assert.equal(decl(t, 'text-overflow'), 'ellipsis'); assert.equal(decl(t, 'white-space'), 'nowrap')
+  assert.equal(decl(t, 'text-overflow'), 'ellipsis')
+  assert.equal(decl(t, 'white-space'), 'pre', '一行不折行；用 pre 而不是 nowrap，名字那段結尾的空白才不被吃掉（別台連線那句「名字 」+「正在遠端…」，見 being-viewed-bar.test.mjs）')
   const remote = all.find(r => r.sel === '.typing.typing-remote').body
   assert.doesNotMatch(remote, /white-space\s*:\s*normal|overflow\s*:\s*visible/, '遠端狀態列不再折行或溢出')
   assert.ok(!all.some(r => r.sel === '.typing-extra' || /\.typing-remote\s+\.aero-btn/.test(r.sel)), '條上沒有附加字，也沒有為條上按鈕留的樣式')

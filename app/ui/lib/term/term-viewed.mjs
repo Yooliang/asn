@@ -17,7 +17,9 @@ const asList = list => (Array.isArray(list) ? list : []).filter(v => v && typeof
  *   一位在看：「{名} 正在遠端查看」；一位在打字：「{名} 正在遠端操控」
  *   多位：「{第一位名}等 {n} 人正在遠端操控」；有人打字就寫操控、打字的排前面，全部只看才寫查看
  * 同一台電腦同時連這台的幾位夥伴只算一個人（有任何一條在打字就算在打字）。順序先打字的、再看的；同組照連線編號排，字不會因為事件順序跳動。
- * 回 { text, tail }：tail 是一行放不下時不截的固定尾巴（只截名字，見 bar-status.mjs 的 barTextParts）
+ * 回 { text, tail }：tail 是一行放不下時不截的固定尾巴（只截名字，見 bar-status.mjs 的 barTextParts）。
+ * 一位時名字與「正在遠端…」之間的那個空白算在名字那一段，不放在 tail 開頭：條是 flex，每一段都是獨立的區塊，區塊開頭的空白會被瀏覽器吃掉，
+ * 名字就會貼著「正在遠端…」；名字那一段（.bar-text）的樣式是 white-space:pre，行尾的空白才留得住。
  */
 export function viewedBarLine(list) {
   const rows = asList(list).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
@@ -30,8 +32,8 @@ export function viewedBarLine(list) {
   const all = [...people.values()]
   const ordered = [...all.filter(p => p.typing), ...all.filter(p => !p.typing)]
   const verb = ordered[0].typing ? VIEWED_VERB.type : VIEWED_VERB.view
-  const tail = ordered.length === 1 ? ` ${verb}` : `等 ${ordered.length} 人${verb}`
-  return { text: ordered[0].who + tail, tail }
+  const tail = ordered.length === 1 ? verb : `等 ${ordered.length} 人${verb}`
+  return { text: ordered[0].who + (ordered.length === 1 ? ' ' : '') + tail, tail }
 }
 
 /** 連到這位夥伴（夥伴代號）的連線編號；沒有代號就一條都不認（不靠名字猜） */
@@ -41,9 +43,11 @@ export function viewedIdsOf(list, partnerId) {
 }
 
 /**
- * 這次事件裡新出現的連線所指的夥伴（要自動打開對話的對象）。
+ * 這次事件裡新出現的連線所指的夥伴（連線來時要自動打開對話的對象）。
  * prev＝上一份名單、next＝這一份；friendIdOf(夥伴代號)＝名單上這位夥伴的對話代號（沒有就回空字串）。
- * 只看「這次才出現」的連線：本來就連著的、別台只是又多連一位，不重複叫出視窗。回對話代號，沒有就回空字串
+ * 只看「這次才出現」的連線（連線編號不在上一份）：本來就連著的不再算；別台又多連一位也算新出現，照樣回那位夥伴的對話代號。
+ * 同時出現好幾條時依連線編號排序，取第一條認得的夥伴。回對話代號，沒有就回空字串。
+ * 「已經有窗格看得到就不開」「同一位正在開就不重複開」不在這裡，由 createViewedOpener 負責。
  */
 export function viewedOpenTarget(prev, next, friendIdOf) {
   const had = new Set(asList(prev).map(v => v.id))
@@ -62,4 +66,33 @@ export function viewedOpenTarget(prev, next, friendIdOf) {
  */
 export function viewedBarShown({ merged, mainVisible, activeIsChat, listOnly, chatsVisible }) {
   return merged ? Boolean(mainVisible) && Boolean(activeIsChat) && !listOnly : Number(chatsVisible) > 0
+}
+
+/** 名單上現在還有沒有連到這位夥伴（對話代號）的連線；沒帶夥伴代號、名單上沒有這位的都不算 */
+function viewedStillOn(list, id, friendIdOf) {
+  return asList(list).some(v => typeof v.partnerId === 'string' && v.partnerId !== '' && friendIdOf(v.partnerId) === id)
+}
+
+/**
+ * 連線來時「要不要把被連那位夥伴的對話叫出來」的整個流程（名單頁只負責把真的名單、問視窗、開對話的函式交進來）。回 async (prev, next)：
+ *   1. 這次新出現的連線指到名單上哪位夥伴（viewedOpenTarget）；沒有就什麼都不做；
+ *   2. 同一位夥伴已經在開了（同一台電腦又連進來一條、事件幾乎同時到）就不再開；開完或失敗才算結束，之後再有新連線照常處理；
+ *   3. 問「有沒有窗格看得到底部條」，看得到就不開（紅字已經看得到）；
+ *   4. 上一步要等視窗回答，回來時連線可能已經結束：回來後再確認名單上這位夥伴現在還有連線，沒有就不開；
+ *   5. 開對話。任何一步丟例外都不往外丟、寫一行 log（原文），不讓別台連線的事件處理壞掉。
+ * current()＝現在的連線名單；friendIdOf、shown()（有沒有窗格看得到，可以是 async）、open(id)（開對話，可以是 async）、log(說明, 原文)
+ */
+export function createViewedOpener({ current, friendIdOf, shown, open, log }) {
+  const opening = new Set()
+  return async function openViewedChat(prev, next) {
+    const id = viewedOpenTarget(prev, next, friendIdOf)
+    if (!id || opening.has(id)) return
+    opening.add(id)
+    try {
+      if (await shown()) return
+      if (!viewedStillOn(current(), id, friendIdOf)) return
+      await open(id)
+    } catch (e) { log('[ASN] 別台連線時沒能打開那位夥伴的對話', String(e?.message ?? e)) }
+    finally { opening.delete(id) }
+  }
 }

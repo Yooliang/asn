@@ -10,7 +10,7 @@ import { isRoomChat, roomIdOf } from '../../lib/mobile/mobile-rooms.mjs'
 import { avatarFor } from '../../lib/avatar/avatar.mjs'
 import { normalizeMode, normalizeSize, sideAutoFolded, singlePane, switchMode, toggleCollapsed } from '../../lib/roster/merge.mjs'
 import { friendId } from '../../lib/partner-id.mjs'
-import { viewedBarShown, viewedOpenTarget } from '../../lib/term/term-viewed.mjs'
+import { createViewedOpener, viewedBarShown } from '../../lib/term/term-viewed.mjs'
 import { trailingThrottle } from '../../lib/chat/session.mjs'
 import { closeChatTab, openChatTab, orderTabs } from '../../lib/roster/ctabs.mjs'
 import { totalUnread, notifyPlan } from '../../lib/settings/prefs.mjs'
@@ -278,6 +278,16 @@ window.addEventListener('resize', () => {
 })
 if (ui.mode === 'merged') await windowApi.mainLayout(true, sizes.merged.w, sizes.merged.h, true)
 
+// 這台沒有任何對話窗格看得到底部訊息列（名單首頁、通知頁、設定頁、主視窗最小化、窄視窗停在名單，或分開模式沒開著對話視窗）：連線來的當下把被連的那位夥伴的對話打開，紅字才看得到。
+// 照從名單點進去一樣開（整合模式開分頁、分開模式開那位的視窗）；找不到那位夥伴（沒帶代號、不在名單）就不開，紅字照常在已開的窗格上。
+// 流程與守則（已經看得到就不開、同一位正在開不重複開、等視窗回答時連線結束就不開）寫在 createViewedOpener，有測試真的執行它
+const openViewedChat = createViewedOpener({
+  current: () => beingViewed.value,
+  friendIdOf: pid => { const fid = friendId(info.node, pid); return fid && core.friends.has(fid) ? fid : '' },
+  shown: barPaneShown,
+  open: openChat,
+  log: (what, why) => console.info(what, why),
+})
 // 別台電腦連到這台的終端（#597、#2038 PR-4）：只有名單視窗訂閱，存起來、跟著名單快照送給獨立對話視窗；底部的紅字由各對話窗格自己寫（lib/term/term-viewed.mjs）
 watchBeingViewed(core.hub, list => {
   const prev = beingViewed.value
@@ -285,16 +295,6 @@ watchBeingViewed(core.hub, list => {
   sync()
   void openViewedChat(prev, list)
 })
-// 這台沒有任何對話窗格看得到底部訊息列（名單首頁、通知頁、設定頁，或分開模式沒開著對話視窗）：連線來的當下把被連的那位夥伴的對話打開，紅字才看得到。
-// 照從名單點進去一樣開（整合模式開分頁、分開模式開那位的視窗）；找不到那位夥伴（沒帶代號、不在名單）就不開，紅字照常在已開的窗格上
-async function openViewedChat(prev, next) {
-  const id = viewedOpenTarget(prev, next, pid => { const fid = friendId(info.node, pid); return fid && core.friends.has(fid) ? fid : '' })
-  if (!id) return
-  try {
-    if (await barPaneShown()) return
-    await openChat(id)
-  } catch (e) { console.info('[ASN] 別台連線時沒能打開那位夥伴的對話', String(e?.message ?? e)) }
-}
 async function barPaneShown() {
   if (ui.mode === 'merged') {
     const activeIsChat = Boolean(ui.active) && (core.friends.has(ui.active) || isRoomChat(ui.active))
