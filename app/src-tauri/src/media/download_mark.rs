@@ -31,8 +31,19 @@ pub fn write_mark(file: &Path) -> Result<(), String> {
     #[cfg(windows)]
     {
         use std::io::Write;
+        use std::os::windows::fs::OpenOptionsExt;
         let stream = stream_path(file).ok_or("存檔位置不是完整的文字路徑")?;
-        let meta = std::fs::symlink_metadata(file).map_err(|e| format!("找不到存好的檔案：{e}"))?;
+        // 先把主檔開著（共用讀寫、不共用刪除與改名，並且不跟連結）：握著的這段時間別人刪不掉也改不了名，
+        // 主檔不在就在這一步失敗，不會因為開備用資料流而憑空建出空的主檔
+        const SHARE_READ_WRITE: u32 = 1 | 2;
+        const OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+        let held = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(SHARE_READ_WRITE)
+            .custom_flags(OPEN_REPARSE_POINT)
+            .open(file)
+            .map_err(|e| format!("找不到存好的檔案：{e}"))?;
+        let meta = held.metadata().map_err(|e| format!("讀不到存好的檔案資訊：{e}"))?;
         if !meta.file_type().is_file() {
             return Err("存好的位置不是一般檔案".into());
         }
