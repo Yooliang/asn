@@ -49,6 +49,49 @@ test('#2744 冒煙：開始等之前就發生的停頓不計入額度', async ()
   assert.equal(r.stalledMs, 0, '5000 是等之前就累積的，這一次等的期間沒有新增')
 })
 
+// 舊版 waitMounted 的原文（#2744 之前）：期限在開始等的那一刻就定死、每 200 毫秒量一次；這裡只把 Date.now／sleep 換成假時鐘的 now／nap
+const oldWaitMounted = async (check, timeoutMs, { now, nap }) => {
+  const deadline = now() + timeoutMs
+  let c = await check()
+  while (!c.ok && now() < deadline) { await nap(200); c = await check() }
+  return c
+}
+// 固定種子的偽亂數（mulberry32）：每次跑出同一批組合，紅燈時可重現
+const seeded = seed => () => {
+  seed = (seed + 0x6D2B79F5) | 0
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+}
+// 跑一組：額度 timeoutMs、頁面在假時間 mountAt 毫秒掛上、每次量測耗時依序取 costs（循環）；回量測次數、結束的假時間、最後一次量到的結果
+const runCase = async (waiter, { timeoutMs, mountAt, costs }) => {
+  const c = makeFakeClock()
+  let calls = 0
+  const check = async () => { calls++; c.jump(costs[calls % costs.length]); return c.now() >= mountAt ? { ok: true, why: '' } : { ok: false, why: `第 ${calls} 次沒掛上` } }
+  const r = await waiter(check, timeoutMs, { now: c.now, nap: c.nap })
+  return { calls, endedAt: c.now(), ok: r.ok, why: r.why }
+}
+
+test('#2744 冒煙：沒有停頓時，新算法與舊版 waitMounted 逐位元相同（量測次數、結束時間、結果）：邊界值與 400 組固定種子亂數', async () => {
+  const cases = []
+  for (const timeoutMs of [0, 200, 1000, 3000]) for (const mountAt of [0, 199, 200, 201, 999, 1000, 1001, 3000]) cases.push({ timeoutMs, mountAt, costs: [0] })   // 量測不耗時：結束時間剛好落在期限上
+  const rnd = seeded(2744)
+  for (let i = 0; i < 400; i++) cases.push({ timeoutMs: Math.floor(rnd() * 3001), mountAt: Math.floor(rnd() * 4000), costs: Array.from({ length: 5 }, () => Math.floor(rnd() * 400)) })
+  for (const [i, args] of cases.entries()) assert.deepEqual(await runCase(waitMounted, args), await runCase(oldWaitMounted, args), `第 ${i} 組與舊算法不同：${JSON.stringify(args)}`)
+})
+
+test('#2744 冒煙：判逾時前先讓停頓計時器入帳（停頓剛好發生在量測的等待裡，額度還沒入帳就判逾時是誤判）', async () => {
+  const c = makeFakeClock()
+  let stalled = 0, unbooked = 0, calls = 0
+  // 第 3 次量測的等待裡測試行程停了 800 毫秒：量測停頓的計時器還沒機會跑（unbooked）；下一次睡覺時計時器才跑、停頓才入帳
+  const check = async () => { calls++; if (calls === 3) { c.jump(800); unbooked = 800 } return c.now() >= 1500 ? { ok: true, why: '' } : { ok: false, why: '還沒掛上' } }
+  const nap = async ms => { c.jump(ms); stalled += unbooked; unbooked = 0 }
+  const r = await waitMounted(check, 1000, { now: c.now, nap, stalledMs: () => stalled })
+  assert.equal(r.ok, true, '第 3 次量測回來時假時間已過 1000，但那 800 毫秒的停頓還沒入帳：要先讓計時器跑一次再判')
+  assert.equal(r.stalledMs, 800)
+  assert.deepEqual({ calls, waitedMs: r.waitedMs }, { calls: 5, waitedMs: 1600 })
+})
+
 // ---- 事件迴圈停頓量測 ----
 const fakeTimers = () => {
   const s = { tick: null, cleared: [] }
@@ -117,7 +160,7 @@ test('#2744 冒煙：watchStall 先開網路事件再回傳，stop 把事件訂�
 // ---- 卡住現場的白話說明 ----
 test('#2744 冒煙：卡住現場的白話說明（用實驗抓到的真現場）', () => {
   const r = describeMountStall({ why: REAL.why, snap: SNAP, pending: PENDING, stalledMs: 0, waitedMs: REAL.ms })
-  assert.equal(r.text, '頁面開頭有 1 個檔案一直沒載完（lib/core/ui-kit.mjs），頁面程式還沒開始執行；多半是這台機器或本機連線暫時卡住，不是頁面程式出錯')
+  assert.equal(r.text, '頁面開頭有 1 個檔案一直沒載完（lib/core/ui-kit.mjs），頁面程式還沒開始執行')
   noEnglish(r.text)
   assert.equal(r.detail, `readyState=interactive cloak=true __smokeCalls=0 resources=250 pending=[${PENDING[0]}] failed=[] loopStalledMs=0 waitedMs=15282`)
 })
@@ -130,7 +173,7 @@ test('#2744 冒煙：卡住現場的白話說明（其餘各種情況，每句�
     [{}, '頁面載入後 15 秒內沒有掛上，也找不到沒載完的檔案（頁面狀態：解析完成）'],
     [{ snap: { ...SNAP, readyState: 'loading' } }, '頁面載入後 15 秒內沒有掛上，也找不到沒載完的檔案（頁面狀態：載入中）'],
     [{ snap: null }, '頁面已經沒有回應，抓不到現場（可能是分頁被關掉或瀏覽器當掉）'],
-    [{ pending: ['http://127.0.0.1:54321/lib/a.mjs', 'http://127.0.0.1:54321/lib/b.mjs', 'http://127.0.0.1:54321/lib/c.mjs'] }, '頁面開頭有 3 個檔案一直沒載完（lib/a.mjs 等），頁面程式還沒開始執行；多半是這台機器或本機連線暫時卡住，不是頁面程式出錯'],
+    [{ pending: ['http://127.0.0.1:54321/lib/a.mjs', 'http://127.0.0.1:54321/lib/b.mjs', 'http://127.0.0.1:54321/lib/c.mjs'] }, '頁面開頭有 3 個檔案一直沒載完（lib/a.mjs 等），頁面程式還沒開始執行'],
     [{ stalledMs: 2000, waitedMs: 17000 }, '測試程式自己中途停了約 2.0 秒（這段時間不計入等待）；頁面載入後 15 秒內沒有掛上，也找不到沒載完的檔案（頁面狀態：解析完成）'],
   ]
   for (const [over, expected] of cases) {
@@ -203,6 +246,8 @@ test('#2744 冒煙：smoke-ui 建監看、傳給 loadScenarioPage、失敗訊息
   const ui = read('smoke-ui.mjs')
   assert.match(ui, /await watchStall\(cdp, sessionId, S\)/)
   assert.match(ui, /loadScenarioPage\(S, sc, \{[^}]*\bwatch\b[^}]*\}\)/)
+  assert.match(ui, /let loaded\r?\n\s*try \{ loaded = await loadScenarioPage\([^\r\n]*\} finally \{ watch\.stop\(\) \}/, '載入頁面中途丟錯也要解掉監看（計時器與網路事件訂閱）')
+  assert.match(ui, /const \{ evalCheck, check: mounted, scene \} = loaded/)
   assert.match(ui, /沒有掛上：\$\{scene\?\.text \?\? check\.why\}/)
   assert.match(ui, /卡住現場：\$\{scene\.detail\}/)
   for (const f of ['shots/ui-shots.mjs', 'shots/hit-targets.mjs', 'shots/settings-effects.mjs']) assert.doesNotMatch(read(f), /watchStall|stalledMs/, `${f} 不該動到`)

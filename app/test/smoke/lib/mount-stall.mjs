@@ -31,7 +31,7 @@ const sentenceFor = ({ snap, pending, stalledMs, waitedMs }) => {
     const started = `頁面程式已經開始執行（已向後台要了 ${snap.calls} 次資料），但畫面一直沒有掛上，請看上面的主控台訊息`
     return files ? `${started}；另外還有 ${files} 個檔案沒載完（${pathsText(pending)}）` : started
   }
-  if (files) return `頁面開頭有 ${files} 個檔案一直沒載完（${pathsText(pending)}），頁面程式還沒開始執行；多半是這台機器或本機連線暫時卡住，不是頁面程式出錯`
+  if (files) return `頁面開頭有 ${files} 個檔案一直沒載完（${pathsText(pending)}），頁面程式還沒開始執行`
   const seconds = Math.round(Math.max(0, waitedMs - stalledMs) / 1000)
   return `頁面載入後 ${seconds} 秒內沒有掛上，也找不到沒載完的檔案（頁面狀態：${STATE_NAME[snap.readyState] ?? '未知'}）`
 }

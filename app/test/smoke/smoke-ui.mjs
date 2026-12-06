@@ -46,8 +46,9 @@ async function runScenario(cdp, sc, base) {
   await S('Emulation.setEmulatedMedia', motionMedia(sc))
   // #2744：等掛上期間監看測試行程自己的停頓與還沒載完的檔案；停頓不算進等待額度，沒掛上時把當場狀況留在紀錄裡（失敗訊息仍只印白話那句）
   const watch = await watchStall(cdp, sessionId, S)
-  const { evalCheck, check: mounted, scene } = await loadScenarioPage(S, sc, { base, source: injectSource(tableFor(sc)), timeoutMs: opts.timeoutMs, watch })
-  watch.stop()
+  let loaded
+  try { loaded = await loadScenarioPage(S, sc, { base, source: injectSource(tableFor(sc)), timeoutMs: opts.timeoutMs, watch }) } finally { watch.stop() }   // 載入中途丟錯也要解掉計時器與網路事件訂閱
+  const { evalCheck, check: mounted, scene } = loaded
   if (scene) console.info(`[冒煙] ${sc.name} 卡住現場：${scene.detail}`)
   const pollSnapshot = async () => { try { return await evalValue(S, settleSnapshotSource()) } catch { return null } }
   let check = mounted
