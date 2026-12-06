@@ -145,12 +145,16 @@ const SUPERSEDED = [
   ['數字比大小：0.3.10 已發佈，0.3.9 過時', { 'desktop@0.3.10': 'published' }, ['published', 'desktop', '0.3.9']],
   ['Linux 自己的新版取代 Linux 的舊版', { 'linux@0.3.4': 'published' }, ['published', 'linux', '0.3.2']],
   ['最新版取所有已發佈中最大的（不是最後一筆）', { 'desktop@0.3.4': 'published', 'desktop@0.3.2': 'published' }, ['published', 'desktop', '0.3.3']],
+  // done 同時有 0.3.9 與 0.3.10 都已發佈：真正最新是 0.3.10，所以 0.3.9 的通知過時（挑最新版若改成字串比大小會選到 0.3.9，這兩條就紅；兩種順序都要有）
+  ['數字比大小：done 同時有 0.3.9 與 0.3.10，最新是 0.3.10（先寫 0.3.9）', { 'desktop@0.3.9': 'published', 'desktop@0.3.10': 'published' }, ['published', 'desktop', '0.3.9']],
+  ['數字比大小：done 同時有 0.3.10 與 0.3.9，最新是 0.3.10（先寫 0.3.10）', { 'desktop@0.3.10': 'published', 'desktop@0.3.9': 'published' }, ['published', 'desktop', '0.3.9']],
 ]
 const KEPT = [
   ['同版已發佈：這一筆就是已發佈通知，要貼', D4, ['published', 'desktop', '0.3.4']],
   ['比最新已發佈的版本還新的打包失敗，要貼', D4, ['ci-failed', 'desktop', '0.3.5']],
   ['比最新已發佈的版本還新的已發佈通知，要貼', D4, ['published', 'desktop', '0.3.5']],
   ['數字比大小：0.3.9 已發佈，0.3.10 不過時（字串比大小會誤丟）', { 'desktop@0.3.9': 'published' }, ['published', 'desktop', '0.3.10']],
+  ['數字比大小：done 同時有 0.3.9 與 0.3.10，0.3.10 就是最新已發佈版，要貼', { 'desktop@0.3.9': 'published', 'desktop@0.3.10': 'published' }, ['published', 'desktop', '0.3.10']],
   ['不同平台互不影響：電腦版有新版，Linux 舊版照貼', D4, ['published', 'linux', '0.3.1']],
   ['不同平台互不影響：電腦版同版已發佈，Linux 同版的失敗回報照貼', D4, ['ci-failed', 'linux', '0.3.4']],
   ['不同平台互不影響：Linux 有新版，電腦版舊版照貼', { 'linux@0.3.4': 'published' }, ['published', 'desktop', '0.3.1']],
