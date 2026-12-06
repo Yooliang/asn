@@ -10,6 +10,7 @@ import {
   tabNav, offlineNav, photoNav, tabLabel as tabLabelOf, rosterGroups, HOME_TAB, isNewNotice,
   noticeLastAt, noticeUnread, tabDot
 } from '../../lib/mobile/mobile.mjs'
+import { createSheetCloser } from '../../lib/mobile/sheet-closer.mjs'
 import { showResult } from '../../lib/core/ui-kit.mjs'
 import { MOBILE_PHASE_TEXT, createMobileCall } from '../../lib/mobile/mobile-call.mjs'
 import { canDictate, createMobileDictation } from '../../lib/mobile/mobile-dictation.mjs'
@@ -182,13 +183,14 @@ export function useChats() {
     // LINE 外觀：進到對話頁時底部導覽收起來（只在 LINE 才設 data-line-chat，其他外觀的畫面不變）
     const lineChat = computed(() => prefs.skin === 'line' && nav.tab === 'chats' && !!chatFriend.value)
     // 名單是蓋在對話上的一層浮層（nav.sheet === 'offline'，同「⋯」選單）：開＝推一筆記錄，系統返回鍵／點外面／Esc／切分頁／人數變了＝退掉那一筆（#1466）
-    let offlineClosing = false
+    // 收起（已在收不連退、名單沒了或換了對象就自動收、導覽忙時補收）走 lib/mobile/sheet-closer.mjs（#2799）
+    const offline = createSheetCloser({ sheet: 'offline', nav, fourthNav, who: () => chatFriend.value?.id, gone: () => !chatOffline.value })
     const offlineOpen = computed(() => nav.sheet === 'offline')
-    function closeOffline() { if (nav.sheet !== 'offline' || offlineClosing || fourthNav.busy()) return; offlineClosing = true; history.back() }
+    const closeOffline = offline.close
     function toggleOffline() { if (offlineOpen.value) closeOffline(); else if (!nav.sheet && !fourthNav.busy()) go(offlineNav()) }
     let afterOffline = null   // 名單裡點了人：等名單那一筆記錄退掉（popstate 回來）再跳，不留多餘的記錄（#1515）
-    watch(() => nav.sheet, s => { if (s !== 'offline') { offlineClosing = false; if (afterOffline) { const f = afterOffline; afterOffline = null; f() } } })
-    watch([() => !!chatOffline.value, () => chatFriend.value?.id], () => closeOffline())
+    watch(() => nav.sheet, s => { if (s !== 'offline') { if (afterOffline) { const f = afterOffline; afterOffline = null; f() } } })
+    watch([() => !!chatOffline.value, () => chatFriend.value?.id], () => offline.autoClose())
     // 看大圖（#1537）：跟名單同一套浮層（nav.sheet === 'photo'）。開＝推一筆記錄；系統返回鍵退掉那一筆＝關掉看圖、留在同一個對話；
     // 用「關閉」鈕、點背景、Esc 關掉＝把那一筆退掉，不留多的記錄（之後再按返回照原本的行為）。縮放中按返回也是直接關掉
     let photoShown = false
@@ -218,7 +220,7 @@ export function useChats() {
         go(tabNav(HOME_TAB))
       }
       if (nav.sheet === 'offline') {
-        if (offlineClosing || fourthNav.busy()) return true   // 名單正在收（或導覽中）：這一下不跳，也不留著等
+        if (offline.isClosing() || fourthNav.busy()) return true   // 名單正在收（或導覽中）：這一下不跳，也不留著等
         afterOffline = jump; closeOffline()
       } else jump()
       return true
