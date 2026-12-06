@@ -18,7 +18,8 @@ export const TERMKEYS_MORE_URLS = [
   'https://platform.claude.com/code/session_01AbCdEf', 'https://console.anthropic.com/settings/keys', 'https://claude.com/docs',
   ...Array.from({ length: 6 }, (_, i) => `https://claude.ai/code/session_0${i + 5}`),
 ]
-// 路徑一百二十字、沒有空白也沒有可斷行的符號（連字號、斜線、點）：網域加路徑截成 80 字（最後一個是「…」）後，清單那一列仍是一長串沒有空白的字
+// 路徑一百二十字、全是字母與數字（沒有空白，也沒有連字號、斜線、點）：清單那一列寫「網域加路徑」，截成 80 字（最後一個是「…」）。
+// 這一長串裡只有開頭 claude.ai/ 那十個字的斜線後面可以斷行，其餘七十字（含結尾的「…」）沒有任何可斷行的地方，要靠 overflow-wrap:anywhere 才換得了行
 export const TERMKEYS_LONG_PATH_URL = 'https://claude.ai/' + 'abcdefghij0123456789'.repeat(6)
 
 export const termKeysProbeSource = () => `(async () => {
@@ -292,14 +293,22 @@ export const termKeysProbeSource = () => `(async () => {
   if (rowsL.length !== 2) return { ok: false, why: '超長路徑：清單應該有兩列，實際 ' + rowsL.length };
   const longTxt = rowsL[0].querySelector('.m-opt-t').textContent.trim();
   if (longTxt.length !== 80 || longTxt.slice(-1) !== String.fromCharCode(8230) || longTxt.indexOf(' ') >= 0) return { ok: false, why: '超長路徑：第一列要是截到 80 字、結尾「…」、沒有空白的一長串字，實際 ' + longTxt.length + ' 字：' + longTxt };
-  const slr = rect(shL), li = rect(rowsL[0]), lt = rect(rowsL[0].querySelector('.m-opt-t')), shortRow = rect(rowsL[1]);
+  const longEl = rowsL[0].querySelector('.m-opt-t');
+  const slr = rect(shL), li = rect(rowsL[0]), lt = rect(longEl);
   const where = '清單 ' + Math.round(slr.left) + '～' + Math.round(slr.right) + '、列 ' + Math.round(li.left) + '～' + Math.round(li.right) + '、字 ' + Math.round(lt.left) + '～' + Math.round(lt.right) + '、畫面寬 ' + innerWidth;
   if (shL.scrollWidth > shL.clientWidth + 1) return { ok: false, why: '超長路徑：清單被撐得橫向溢出：' + shL.scrollWidth + ' 對 ' + shL.clientWidth };
   for (const r of rowsL) if (r.scrollWidth > r.clientWidth + 1) return { ok: false, why: '超長路徑：清單的列橫向溢出（內容比列寬）：' + r.scrollWidth + ' 對 ' + r.clientWidth };
+  if (longEl.scrollWidth > longEl.clientWidth + 1) return { ok: false, why: '超長路徑：字的元素自己被撐出去（內容比元素寬）：' + longEl.scrollWidth + ' 對 ' + longEl.clientWidth };
   if (lt.right > li.right + 0.5 || lt.left < li.left - 0.5 || li.right > slr.right + 0.5 || li.left < slr.left - 0.5 || slr.right > innerWidth + 0.5 || slr.left < -0.5) return { ok: false, why: '超長路徑：字或列超出了清單或畫面：' + where };
-  // 字真的換成了兩行以上（用文字框的行數數，不比高度）：不然這條斷言沒有測到東西
-  const lineRange = document.createRange(); lineRange.selectNodeContents(rowsL[0].querySelector('.m-opt-t'));
-  const lineCount = new Set([...lineRange.getClientRects()].map(r => Math.round(r.top))).size;
+  // 用文字框的行框看（Range 的矩形）：丟掉寬或高是 0 的（換行處的空框），每一行的右緣都不能超出列，而且字真的換成了兩行以上（不然上面的斷言沒有測到東西）。
+  // 行數用最上與最下兩個行框的上緣差除以行高、四捨五入再加一算：結尾的「…」若走不同的字型，上緣可能差 1px，不能因此被當成多一行
+  const lineRange = document.createRange(); lineRange.selectNodeContents(longEl);
+  const boxes = [...lineRange.getClientRects()].filter(r => r.width > 0 && r.height > 0);
+  if (boxes.length === 0) return { ok: false, why: '超長路徑：量不到字的行框，這條斷言沒有測到東西' };
+  const outBox = boxes.find(r => r.right > li.right + 0.5);
+  if (outBox) return { ok: false, why: '超長路徑：有一行字超出了列的右緣：行框右緣 ' + Math.round(outBox.right) + ' 對列 ' + Math.round(li.right) };
+  const tops = boxes.map(r => r.top), lineH = Math.min(...boxes.map(r => r.height));
+  const lineCount = Math.round((Math.max(...tops) - Math.min(...tops)) / lineH) + 1;
   if (lineCount < 2) return { ok: false, why: '超長路徑沒有換成兩行以上（只有 ' + lineCount + ' 行），這條斷言沒有測到東西' };
   await tap(shL.querySelector('.m-ops-cancel'));
   if (!(await closed())) return { ok: false, why: '超長路徑：按取消清單沒有收起' };

@@ -22,9 +22,10 @@ export function useUrlsSheet({ chatFriend, chatPaneEl, nav, go, fourthNav }) {
   // history.back 是非同步的：退那一筆之前 nav.sheet 還是 'urls'。closing＝已經叫了退、等記錄退完（nav.sheet 離開 'urls'）才算收起，
   // 這中間再按（連點某一列、點遮罩又點取消、自動收起撞上手點）不能再退一次，否則會多退一筆、把人退出對話，也不能把網址開兩次
   let closing = false
-  // 這個抽屜是替哪一位開的（開的當下記下來）：換了對話對象，抽屜就過時了
+  // 這個抽屜是替哪一位開的（從 openUrls 開的當下記下來，抽屜離開 'urls' 就清回 null）：換了對話對象，抽屜就過時了。
+  // null＝不是從 openUrls 進來的狀態（例如瀏覽記錄前進／重整後還原的那一筆），沒有「替誰開的」可比，不用對象判過時
   let openedFor = null
-  watch(() => nav.sheet, s => { if (s !== 'urls') closing = false })
+  watch(() => nav.sheet, s => { if (s !== 'urls') { closing = false; openedFor = null } })
   function openUrls() { if (nav.sheet || fourthNav.busy() || !urlsSheetView.value) return; closing = false; openedFor = chatFriend.value?.id; go(urlsNav()) }
   // 回 true＝這次真的叫了退記錄；false＝抽屜沒開著、已經在收、或導覽還在忙（不動作）
   function closeUrls() {
@@ -37,13 +38,15 @@ export function useUrlsSheet({ chatFriend, chatPaneEl, nav, go, fourthNav }) {
   // 沒能收起（已經在收、導覽忙）就不開，避免連點開兩次
   function pickUrlsRow(it) { if (closeUrls()) chatPaneEl.value?.openLogin?.(it) }
   // 抽屜開著、但它的來源沒了或換了對象＝過時：畫面上的網址變成不到兩個、遠端畫面結束（按鍵區收起）、換了對話對象
-  const stale = () => nav.sheet === 'urls' && (!urlsSheetView.value || chatFriend.value?.id !== openedFor)
+  const stale = () => nav.sheet === 'urls' && (!urlsSheetView.value || (openedFor !== null && chatFriend.value?.id !== openedFor))
   // 過時就自動收起。導覽正忙時 closeUrls 不動作，這時抽屜因為來源沒了早已看不見，沒有人會再來點它，那一筆 'urls' 記錄就會留著（要多按一次返回鍵才消）；
   // 所以忙的時候等導覽結束（whenSettled，不是計時輪詢）再看一次，最多等 AUTO_CLOSE_WAITS 輪。
-  // 等的期間抽屜被合法重新打開、或已經被別條路收掉，stale 就不成立，不會誤收那個新開的
+  // 等的期間抽屜被合法重新打開、或已經被別條路收掉，stale 就不成立，不會誤收那個新開的。
+  // autoWaiting＝已經有一個等待掛著：來源連續變動（watch 連續觸發）時不再疊新的一條，不然 whenSettled 的次數會超過 AUTO_CLOSE_WAITS
+  let autoWaiting = false
   function autoClose(left = AUTO_CLOSE_WAITS) {
     if (!stale() || closing || closeUrls()) return
-    if (left > 0) void fourthNav.whenSettled().then(() => autoClose(left - 1))
+    if (left > 0 && !autoWaiting) { autoWaiting = true; void fourthNav.whenSettled().then(() => { autoWaiting = false; autoClose(left - 1) }) }
   }
   watch([urlsSheetView, () => chatFriend.value?.id], () => autoClose())
   return { urlsSheetView, openUrls, closeUrls, pickUrlsRow, URLS_TEXT }
