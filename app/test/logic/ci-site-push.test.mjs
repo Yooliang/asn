@@ -126,6 +126,22 @@ test('壞輸入：artifact 缺檔、版本與這次不符、main 上的 latest.j
   await assert.rejects(run(opts(), e3.deps), /main 上的 latest\.json 不是合法 JSON/)
 })
 
+test('空檔：artifact 的 latest.json 或 index.html 是 0 位元組 → 丟錯、不 fetch、不推（index.html 為空不准寫進 main）', async () => {
+  for (const [emptyPath, want] of [['in/index.html', /index\.html 是空的/], ['in/latest.json', /latest\.json 是空的/]]) {
+    const e = makeEnv(), orig = e.deps.readFile
+    e.deps.readFile = p => (norm(p) === emptyPath ? '' : orig(p))
+    await assert.rejects(run(opts(), e.deps), want)
+    assert.equal(e.fetches, 0)
+    assert.equal(e.pushes, 0)
+  }
+})
+
+test('transform：有給就用它改檔（收到檔名、artifact 內容、readFile），沒給就整檔覆蓋', async () => {
+  const e = makeEnv()
+  await run(opts(), { ...e.deps, transform: (f, text, readFile) => `${f}|${text}|${readFile(f)}` })
+  assert.equal(e.disk.get(SITE_FILES[1]), `${SITE_FILES[1]}|NEW|OLD`)
+})
+
 test('main 上還沒有 latest.json：不比 main，只比線上', async () => {
   const e = makeEnv({ mainVersion: null })
   const r = await run(opts(), e.deps)
