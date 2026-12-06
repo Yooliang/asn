@@ -53,14 +53,12 @@ test('遠端打字的固定頭尾：頭「遠端打字・」尾「・含回答�
   assert.equal(remoteBarState({ phase: 'ended', soon: false, note: '對方沒有允許', warn: '', main, danger: true }).tail, undefined)
 })
 
-test('被看與被打字的紅條（視窗上方）：新句子，不再有舊句子，「結束」鈕還在', () => {
+test('別台連到這台：視窗上方的紅條（含「結束」鈕）拿掉了，名單頁與所有樣式檔都沒有 .viewed-bar；字改寫在底部條（寫法見 being-viewed-bar.test.mjs）', () => {
   const html = read('pages/list/list.html')
-  const bar = html.split('\n').find(l => l.includes('class="viewed-bar"'))
-  assert.ok(bar, '找得到紅條那一行')
-  assert.ok(bar.includes('⚠ 遠端打字・{{ v.who }} → {{ v.window }}・含回答權限框｜不是你請按結束'), '打字的紅條')
-  assert.ok(bar.includes('遠端看畫面・{{ v.who }} → {{ v.window }}｜不是你請按結束'), '看畫面的紅條')
-  assert.doesNotMatch(bar, /可以回答權限框|如果不是你|正在這台的夥伴|正在看夥伴/)
-  assert.match(bar, /<button class="aero-btn" type="button" @click="stopBeingViewed\(v\.id\)">結束<\/button>/)
+  assert.doesNotMatch(html, /viewed-bar|不是你請按結束|stopBeingViewed\(v\.id\)/, '名單頁沒有紅條那一行')
+  for (const f of walk(UI).filter(p => p.endsWith('.css'))) assert.doesNotMatch(fs.readFileSync(f, 'utf8'), /viewed-bar/, `${path.relative(UI, f)}：紅條的樣式一起拿掉`)
+  // 底部條的範本還是只有那三段（固定頭、中間、固定尾），沒有為別台連線多出元件或按鈕
+  assert.doesNotMatch(read('lib/chat/chatpane/template.mjs'), /viewed|beingViewed/, '範本不為這件事多一個節點，字走 createBarStatus')
 })
 
 // ---- 樣式：高度只引用 --bar-h，不再寫死 22／32／44 ----
@@ -103,7 +101,8 @@ test('底部列的樣式：文字放不下用「…」截尾（.bar-text 可收�
   const all = barRules()
   const t = all.find(r => r.sel === '.bar-text').body
   assert.equal(decl(t, 'flex'), '0 1 auto'); assert.equal(decl(t, 'min-width'), '0'); assert.equal(decl(t, 'overflow'), 'hidden')
-  assert.equal(decl(t, 'text-overflow'), 'ellipsis'); assert.equal(decl(t, 'white-space'), 'nowrap')
+  assert.equal(decl(t, 'text-overflow'), 'ellipsis')
+  assert.equal(decl(t, 'white-space'), 'pre', '一行不折行；用 pre 而不是 nowrap，名字那段結尾的空白才不被吃掉（別台連線那句「名字 」+「正在遠端…」，見 being-viewed-bar.test.mjs）')
   const remote = all.find(r => r.sel === '.typing.typing-remote').body
   assert.doesNotMatch(remote, /white-space\s*:\s*normal|overflow\s*:\s*visible/, '遠端狀態列不再折行或溢出')
   assert.ok(!all.some(r => r.sel === '.typing-extra' || /\.typing-remote\s+\.aero-btn/.test(r.sel)), '條上沒有附加字，也沒有為條上按鈕留的樣式')

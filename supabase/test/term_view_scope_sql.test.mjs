@@ -134,10 +134,13 @@ test('通知文字分 scope：打字要寫清楚可以回答權限框；不再�
   assert.equal((await notice(v.id)).notify, 'sent')
   const vb = await last()
   assert.ok(vb.includes('正在看') && vb.includes('如果不是你') && !vb.includes('打字'), vb)
+  // 20261206120000：頂端紅條與「結束」鈕拿掉了，信裡改寫成在被連的那台打開那位夥伴的「終端」結束連線
+  assert.ok(vb.includes('打開那位夥伴的「終端」結束連線') && vb.includes('設定頁關掉遠端') && !vb.includes('按結束'), vb)
   const i = await start(db, 'input', { p_window_name: '小丙' }); await accept(db, i.id)
   assert.equal((await notice(i.id)).notify, 'sent')
   const ib = await last()
   assert.ok(ib.includes('正在操作') && ib.includes('打任何字') && ib.includes('權限框') && ib.includes('小丙') && ib.includes('如果不是你'), ib)
+  assert.ok(ib.includes('打開那位夥伴的「終端」結束連線') && ib.includes('設定頁關掉遠端') && !ib.includes('按結束'), ib)
   for (const b of [vb, ib]) assert.ok(!b.includes('配對'), '0.2.8 改版後沒有配對')
 })
 

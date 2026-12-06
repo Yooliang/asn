@@ -82,3 +82,18 @@ fn machine_log_dir_只准_relay_home_底下的_machine_節點() {
     assert!(machine_log_dir_for(&relay.join("machine-bad!"), &relay).is_err());
     assert!(machine_log_dir_for(&relay.join("other-H"), &relay).is_err());
 }
+
+#[cfg(feature = "gui")]
+#[cfg(desktop)]
+#[test]
+fn 正在被看的事件_帶夥伴代號給畫面認人_舊列沒有就是_null() {
+    let pid: partner::id::PartnerId = format!("p_{}", "a".repeat(20)).parse().expect("格式對的夥伴代號");
+    let stop = || Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let row = view_backend::being_viewed_row("v1", &("30家用（指紋 1a2b3c4d）".to_string(), "asn西川".to_string(), stop(), true, Some(pid.clone())));
+    assert_eq!(row, serde_json::json!({ "id": "v1", "who": "30家用（指紋 1a2b3c4d）", "window": "asn西川", "input": true, "partnerId": pid.to_string() }), "partnerId 是代號字串，其餘欄位照舊");
+    let old = view_backend::being_viewed_row("v2", &("筆電".to_string(), "小文".to_string(), stop(), false, None));
+    assert_eq!(old["partnerId"], serde_json::Value::Null, "後台沒帶夥伴代號的舊列是 null，畫面照「沒有夥伴」處理");
+    let mut keys: Vec<&str> = old.as_object().unwrap().keys().map(String::as_str).collect();
+    keys.sort_unstable();
+    assert_eq!(keys, ["id", "input", "partnerId", "who", "window"], "事件的欄位與 rust-events.mjs 記的一致");
+}

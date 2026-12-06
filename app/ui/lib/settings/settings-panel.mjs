@@ -413,7 +413,7 @@ export const SettingsPanel = {
           <label class="chk"><input type="checkbox" :checked="st.bridge.mobileView" :disabled="st.bridge.busy" @change="act('bridge-mobile-view', $event.target.checked)" aria-label="允許移動設備查看終端" /><span>允許移動設備查看終端</span></label>
           <small>關掉後，手機就不能看這台電腦上夥伴的終端。</small>
           <label class="chk"><input type="checkbox" :checked="st.bridge.remoteInput" :disabled="st.bridge.busy" @change="act('bridge-remote-input', $event.target.checked)" aria-label="允許遠端在這台打字" /><span>允許遠端在這台打字</span></label>
-          <small>你登入的其他設備可以直接在這台電腦的夥伴視窗打字，不會再跳出確認；紅條會顯示誰在打字，你隨時可以按「結束」。關掉後，別台就不能在這台打字，看畫面不受影響。</small>
+          <small>你登入的其他設備可以直接在這台電腦的夥伴視窗打字，不會再跳出確認；對話底部會顯示誰在遠端操控，你在這台打開那位夥伴的「終端」就能結束。關掉後，別台就不能在這台打字，看畫面不受影響。</small>
           <label>沒指定收件人的信交給
             <input class="set-sel" type="text" maxlength="100" :value="st.bridge.unaddressedTo" :disabled="st.bridge.busy" placeholder="留空＝交給我本人" @change="act('bridge-unaddressed', $event.target.value)" aria-label="沒指定收件人的信交給哪個視窗" />
           </label>

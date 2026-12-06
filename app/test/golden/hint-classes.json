@@ -137,8 +137,6 @@
   "typing-warn": ["ui/parts/style-settings.css"],
   "upd-bar": ["ui/lib/account/relogin-bar.mjs","ui/pages/list/list.html"],
   "upd-status": ["ui/parts/update-panel.mjs"],
-  "viewed-bar": ["ui/pages/list/list.html"],
-  "viewed-bar-input": ["ui/pages/list/list.html"],
   "voice-install": ["ui/lib/chat/chatpane/template.mjs"],
   "voice-note": ["ui/parts/style-chat-media.css"],
   "warn": ["ui/lib/chat/chatpane/template.mjs","ui/themes/base/mobile.css","ui/parts/device-list.mjs","ui/parts/style-settings.css","ui/themes/base/style.css"]

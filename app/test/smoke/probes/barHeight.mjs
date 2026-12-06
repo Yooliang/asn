@@ -2,6 +2,7 @@
 // 擁有者：「我可以接受內容變換來變換去，但是不要高度跟著變化」。額度列、等回信、跳轉、存檔、照片、語音、夥伴操作、遠端看／打字的那一條（.typing）
 // 在電腦與手機都要是同一個高度（--bar-h，含上邊線）；一律一行、字多了用「…」截尾、條上沒有任何按鈕（開發紀律四之二）。
 // 做法：掛上真的對話窗後，直接用底部條的固定函式（setup 裡的 say／bar）與各來源的現有入口讓那一條輪流換成各種內容，每換一次量一次真的版面（getBoundingClientRect），不是只看樣式字。
+// 電腦版另加「別台連線」（beingViewed）幾種內容，並用真排版量名字與「正在遠端…」之間的空隙（jsdom 量不到空白被吃掉，見 term-viewed.mjs）。
 // 手機另外量額度列的點擊範圍：視覺高度 32px，上下各補 4px 的 ::before（宣告共 40px，由 bar-guard.test.mjs 守）；真瀏覽器用 elementFromPoint 一格一格探。
 // 已知取捨（領隊與擁有者知情）：條貼著螢幕底邊，下方那 4px 在畫面外點不到，所以實際量到的可點範圍是 35px，低於畫面規範「手機最小觸控目標 40px」；
 // 要再多只能往上吃掉輸入列工具鈕（44px 高）的底部（會搶走工具鈕的點擊），沒有做。下面的 35 是實測值，不是規範值。
@@ -45,11 +46,13 @@ export const barHeightProbeSource = ({ mode }) => `(async () => {
   const origVoice = inst.props.voice, origSpeak = inst.props.speakApi;
   const setVoice = text => { if (origVoice && origVoice.state) origVoice.state.note = text; else inst.props.speakApi = text ? { state: { tts: { key: '', phase: 'idle', error: text } } } : origSpeak };
   const friend = inst.props.friend;
+  let viewedRef = null;   // 電腦版：名單頁收「別台連線」名單的那個 ref（手機不給）
   const reset = async () => {
     for (const it of S.bar.list()) S.bar.withdraw(it.key);
     S.onOpNote(null);
     setVoice('');
     if (friend) friend.waiting = false;
+    if (viewedRef) viewedRef.value = [];
     await settle();
   };
   // 模組：用頁面已載入的那一份（同一個網址，不會再載一次），遠端狀態列的字照真的常數
@@ -88,7 +91,24 @@ export const barHeightProbeSource = ({ mode }) => `(async () => {
     { name: '遠端打字（機器名很長＋快到期，字截掉）', cls: 'typing-danger', clipped: true, fixed: { head: HEAD, tail: SOON_TAIL }, set: remote(typingState(LONG_MACHINE, LONG_NAME, true)) },
     { name: '遠端打字＋夥伴操作＋語音（只顯示最優先的打字警示）', cls: 'typing-danger', only: typingText, set: async () => { S.setRemoteBar('probe', typingState('30家用', 'asn西川', false)); S.onOpNote({ friendId: ID, b: { text: 'asn西川：已關閉', phase: 'done' } }); setVoice('麥克風沒有授權。請到 Windows「設定」開啟麥克風權限，再按一次麥克風。') } },
   ];
-  const rows = [], bad = [];
+  // 別台電腦連到這台（只有電腦版有 beingViewed，手機不給）：條上寫「名字 正在遠端查看／操控」，紅色（danger）、一行、沒有按鈕。
+  // 名單換在名單頁收事件的那個 ref（Rust 事件寫的那一份，名單頁再傳給對話窗）：直接改對話窗的 props，名單頁一重畫就被蓋回去（實測連做 40 次會有 1 次）。
+  // 條上分兩段：名字（.bar-text）＋固定尾巴，名字與尾巴之間的空白算在名字那一段（見 term-viewed.mjs）
+  if (!phone) {
+    try { ({ beingViewed: viewedRef } = await import('/pages/list/core-roster.mjs')) } catch (e) { return { ok: false, why: '載不到名單頁的別台連線名單：' + (e && e.message || e) } }
+    if (!viewedRef || !Array.isArray(viewedRef.value)) return { ok: false, why: '名單頁的別台連線名單不是預期的形狀（要是裝著陣列的 ref）' };
+  }
+  const viewer = (id, who, input) => ({ id, who, window: 'asn西川', input, partnerId: null });
+  const setViewed = list => async () => { viewedRef.value = list };
+  const VIEWED_WHO = '30家用（指紋 1a2b3c4d）', VIEWED_LONG_WHO = '辦公室三樓會議室旁邊那台很久沒重開的舊電腦'.repeat(3) + '（指紋 1a2b3c4d，第一次連線）';
+  if (!phone) variants.push(
+    { name: '別台連線：只看畫面', cls: 'typing-danger', gap: true, tailFixed: '正在遠端查看', only: VIEWED_WHO + ' 正在遠端查看', set: setViewed([viewer('v1', VIEWED_WHO, false)]) },
+    { name: '別台連線：打字', cls: 'typing-danger', gap: true, tailFixed: '正在遠端操控', only: VIEWED_WHO + ' 正在遠端操控', set: setViewed([viewer('v1', VIEWED_WHO, true)]) },
+    // 多位：名字後面直接接「等 3 人…」，名字那一段結尾沒有空白（打字的排前面：手機）
+    { name: '別台連線：3 人', cls: 'typing-danger', tailFixed: '等 3 人正在遠端操控', midIs: '手機', only: '手機等 3 人正在遠端操控', set: setViewed([viewer('v1', '筆電', false), viewer('v2', '手機', true), viewer('v3', '平板', false)]) },
+    { name: '別台連線：名字很長，字截掉', cls: 'typing-danger', clipped: true, tailFixed: '正在遠端操控', set: setViewed([viewer('v1', VIEWED_LONG_WHO, true)]) },
+  );
+  const rows = [], bad = [], gaps = [];
   for (const v of variants) {
     await reset();
     try { await v.set() } catch (e) { return { ok: false, why: '「' + v.name + '」換不上去：' + (e && e.message || e) } }
@@ -118,6 +138,37 @@ export const barHeightProbeSource = ({ mode }) => `(async () => {
         if (k.scrollWidth > k.clientWidth + 1 || r.left < bt.left - 0.5 || r.right > innerRight + 0.5) fail('固定的「' + k.textContent + '」被截掉或擠出條外（右緣 ' + Math.round(r.right) + '，條內右緣 ' + Math.round(innerRight) + '）');
       }
     }
+    // 別台連線：固定尾巴（沒有固定頭）要完整、不被截、不被擠出條外；多位時名字那一段結尾不能有空白（直接接「等 n 人…」）
+    if (v.tailFixed) {
+      const kids = [...b.children], bt = b.getBoundingClientRect(), cs = getComputedStyle(b);
+      const innerRight = bt.right - parseFloat(cs.paddingRight) - parseFloat(cs.borderRightWidth), k = kids[kids.length - 1];
+      if (kids.length !== 2 || kids[0].className !== 'bar-text' || k.textContent !== v.tailFixed) fail('條上的段落不對：應該剛好是「中間」「' + v.tailFixed + '」（尾巴開頭不帶空白），實際是 ' + kids.length + ' 段：' + kids.map(x => '「' + x.textContent.slice(0, 12) + '」').join(''));
+      else {
+        const r = k.getBoundingClientRect();
+        if (k.scrollWidth > k.clientWidth + 1 || r.right > innerRight + 0.5) fail('固定的「' + k.textContent + '」被截掉或擠出條外（右緣 ' + Math.round(r.right) + '，條內右緣 ' + Math.round(innerRight) + '）');
+      }
+    }
+    if (v.midIs !== undefined) {
+      const t = b.querySelector('.bar-text');
+      if (!t || t.textContent !== v.midIs) fail('名字那一段應該剛好是「' + v.midIs + '」（結尾沒有空白），實際是「' + (t ? t.textContent : '沒有 .bar-text') + '」');
+    }
+    // 名字與「正在遠端…」之間要有空隙：量真排版，名字最後一個字的右緣到固定尾巴第一個字的左緣，至少 2px（12px 字級一個空白約 3～4px）。
+    // 兩段的文字節點各取「最後／第一個非空白字」：尾巴開頭的空白被瀏覽器吃掉時（沒修的版本）量到約 0
+    if (v.gap) {
+      const kids = [...b.children];
+      const ink = (el, last) => {
+        const n = el && el.firstChild; if (!n || n.nodeType !== 3) return null;
+        const i = last ? n.textContent.search(/\\S\\s*$/) : n.textContent.search(/\\S/); if (i < 0) return null;
+        const g = document.createRange(); g.setStart(n, i); g.setEnd(n, i + 1); return g.getBoundingClientRect();
+      };
+      const a = kids.length === 2 ? ink(kids[0], true) : null, c = kids.length === 2 ? ink(kids[1], false) : null;
+      if (!a || !c) fail('量不到名字或固定尾巴的字（條上 ' + kids.length + ' 段）');
+      else {
+        const gap = Math.round((c.left - a.right) * 100) / 100;
+        gaps.push(v.name + '＝' + gap + 'px');
+        if (gap < 2) fail('名字與「正在遠端…」之間沒有空隙（量到 ' + gap + 'px）');
+      }
+    }
     if (b.scrollWidth > b.clientWidth + 1) fail('內容橫向溢出（scrollWidth ' + b.scrollWidth + ' > ' + b.clientWidth + '）');
   }
   // 額度列整條都是用量列：手機整條可按（升起抽屜）；視覺高度 32px，手機點得到的範圍要 ≥ 實測下限 35px（低於規範 40px，已知取捨）
@@ -145,8 +196,8 @@ export const barHeightProbeSource = ({ mode }) => `(async () => {
   if (getComputedStyle(off).display !== 'none' || offR.height !== 0) bad.push('額度列關掉時應該整條不佔位（display:none），實際 display ' + getComputedStyle(off).display + '、高 ' + offR.height);
   inst.props.usageBar = hadUsageBar; await settle();
   await reset();
-  if (bad.length) return { ok: false, why: bad.join('；') + '｜量到：' + rows.join('、') };
-  return { ok: true, why: rows.join('、') + (tapNote ? '、' + tapNote : '') };
+  if (bad.length) return { ok: false, why: bad.join('；') + '｜量到：' + rows.join('、') + (gaps.length ? '、名字與尾巴的間距：' + gaps.join('、') : '') };
+  return { ok: true, why: rows.join('、') + (tapNote ? '、' + tapNote : '') + (gaps.length ? '、名字與尾巴的間距：' + gaps.join('、') : '') };
   } catch (e) { return { ok: false, why: '檢查出錯：' + (e && e.message || e) } }
 })()`
 

@@ -53,6 +53,10 @@ test('送不出去要說，不默默丟掉：整段沒送就照實講', () => {
   for (const k of ['TOO_FAST', 'TOO_LONG', 'TOO_MUCH']) assert.match(rs, new RegExp(`pub const ${k}: &str = "[^"]*這段沒有送出`), k + ' 要講清楚這段沒有送出')
 })
 
-test('被打字的紅條比被看醒目，而且寫可以回答權限框', () => {
-  assert.match(styleCss(), /\.viewed-bar-input\{/)
+test('被打字比被看醒目：條上寫「操控」（被看寫「查看」），用現有的紅色樣式 danger；頂端紅條與它專屬的樣式拿掉了', async () => {
+  assert.doesNotMatch(styleCss(), /\.viewed-bar/)
+  const { viewedBarLine, VIEWED_VERB } = await import('../../ui/lib/term/term-viewed.mjs')
+  assert.equal(viewedBarLine([{ id: 'a', who: '筆電', input: true }]).text, '筆電 正在遠端操控')
+  assert.equal(viewedBarLine([{ id: 'a', who: '筆電', input: false }]).text, '筆電 正在遠端查看')
+  assert.deepEqual(Object.values(VIEWED_VERB), ['正在遠端查看', '正在遠端操控'])
 })

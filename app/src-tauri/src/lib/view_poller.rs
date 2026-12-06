@@ -13,6 +13,8 @@ pub(super) struct LiveTPort {
     pub(super) id: String,
     pub(super) who: String,
     pub(super) window: String,
+    /// 被看的夥伴代號（後台那一筆記的；舊列沒有就是 None）：只給畫面認是哪位夥伴，不參與任何判斷
+    pub(super) partner_id: Option<partner::id::PartnerId>,
     pub(super) stop: Arc<std::sync::atomic::AtomicBool>,
     /// 送畫面的頻道（要回條）。丟掉它頻道就收掉；沒有即時頻道時是 None，一律送不出去
     pub(super) out: Option<tokio::sync::mpsc::Sender<bell::Outbound>>,
@@ -46,7 +48,7 @@ impl view_stream::TPort for LiveTPort {
         {
             let mut open = views.open.lock().unwrap_or_else(|e| e.into_inner());
             if on {
-                open.insert(self.id.clone(), (self.who.clone(), self.window.clone(), self.stop.clone(), self.input.is_some()));
+                open.insert(self.id.clone(), (self.who.clone(), self.window.clone(), self.stop.clone(), self.input.is_some(), self.partner_id.clone()));
             } else {
                 open.remove(&self.id);
             }
@@ -312,7 +314,8 @@ pub(super) fn start_view_poller(app: AppHandle, relay: Arc<Relay>, terms: Arc<la
                             }
                             _ => None,
                         };
-                        let mut port = LiveTPort { app: app.clone(), relay: relay.clone(), terms: terms.clone(), data_dir: data_dir.clone(), id: id.clone(), who, window: session.window.clone(), stop, out, input, typed: 0, mobile, last_text_at: None, keys_dropped: 0 };
+                        let partner_id = row.get("partner_id").and_then(Value::as_str).and_then(|s| s.parse::<partner::id::PartnerId>().ok());
+                        let mut port = LiveTPort { app: app.clone(), relay: relay.clone(), terms: terms.clone(), data_dir: data_dir.clone(), id: id.clone(), who, window: session.window.clone(), partner_id, stop, out, input, typed: 0, mobile, last_text_at: None, keys_dropped: 0 };
                         let relay2 = relay.clone();
                         std::thread::spawn(move || {
                             let end = view_stream::run_t(&session, session_key, &mut port);
@@ -336,7 +339,7 @@ pub(super) fn start_view_poller(app: AppHandle, relay: Arc<Relay>, terms: Arc<la
 #[cfg(desktop)]
 #[tauri::command]
 pub(super) fn term_viewed_stop(views: State<'_, Arc<BeingViewed>>, id: String) {
-    if let Some((_, _, stop, _)) = views.open.lock().unwrap_or_else(|e| e.into_inner()).get(&id) {
+    if let Some((_, _, stop, _, _)) = views.open.lock().unwrap_or_else(|e| e.into_inner()).get(&id) {
         stop.store(true, std::sync::atomic::Ordering::SeqCst);
     }
 }

@@ -44,4 +44,5 @@ export const CHATPANE_PROPS = {
     usageApi: { type: Object, default: null },     // 校準數字用：{ usageGet(夥伴代號), usageRecalc(夥伴代號) }（本機夥伴用 usageGet 的結果蓋過同步來的）；沒給就退回 agentApi，兩個都沒有時按下去在原處說明目前不能算。重新起算用 partnerUsageSince(body)：先找 usageApi、再找 agentApi（電腦是 transport、手機是抽屜接的那一組），都沒有就說要先更新
     compactLimit: { type: Number, default: null },    // 本機設定的「壓縮幾次自動交接」（只對本機夥伴用；後台不帶這個數字）；沒有就不亮琥珀
     usageAccount: { type: Function, default: null },   // 這位夥伴目前的帳號（收夥伴，回 { vendor, email } 或 null）：從既有帳號對照查；沒給或查不到就不顯示帳號，不寫死
+    beingViewed: { type: Array, default: () => [] },   // 別台電腦正連到這台的夥伴終端（Rust 的 term-being-viewed 事件，形狀見 lib/term/term-viewed.mjs）：底部訊息列寫「誰正在遠端查看／操控」；電腦版名單視窗與對話視窗給，手機不給
 }

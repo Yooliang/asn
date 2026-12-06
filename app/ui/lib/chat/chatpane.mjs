@@ -17,6 +17,7 @@ import { RemoteView } from '../term/term-remote.mjs'
 import { RemoteInput, INPUT_LABEL, INPUT_TIP } from '../term/term-remote-input.mjs'
 import { TERM_KEYS, KEYS_TEXT } from '../term/term-keys.mjs'
 import { TERM_BTN_MSG, TERM_BTN_TERM } from '../term/term-entry.mjs'
+import { viewedBarLine } from '../term/term-viewed.mjs'
 import { headerPsm } from '../tasks/tasks.mjs'
 import { CallView } from '../call/call-view.mjs'
 import { ConfirmCards } from '../rooms/group-sheet.mjs'
@@ -47,7 +48,7 @@ export const ChatPane = {
   name: 'ChatPane',
   components: { ...UI_KIT, UsageBar, Annotator, ActionBar, CallView, ConfirmCards, AsnAvatar, TermView, RemoteView, RemoteInput, AttActions, AttPhoto },
   props: CHATPANE_PROPS,
-  emits: ['send', 'nudge', 'toggle-dp', 'attach', 'call-state', 'group-decide', 'group-menu', 'remote-started', 'remote-ended', 'back', 'op-hold', 'op-release', 'usage-open', 'bar-record', 'viewer'],
+  emits: ['send', 'nudge', 'toggle-dp', 'attach', 'call-state', 'group-decide', 'group-menu', 'remote-started', 'remote-ended', 'back', 'op-hold', 'op-release', 'usage-open', 'bar-record', 'viewed-stop', 'viewer'],
   setup(props, { emit }) {
     // 對話底部那一條：訊息管理員先建好，各區塊只用 say／bar.withdraw 說話（lib/status/bar-status.mjs）
     const { bar, say, barMsg, fid } = usePaneBar({ props, emit })
@@ -103,7 +104,8 @@ export const ChatPane = {
     function onSpk(m, ev) { if (!canJump(m)) return; ev?.stopPropagation(); ev?.preventDefault(); jumpMember(m.fk) }
     // 用量列（#2708）：閒著時（沒有任何訊息要說）佔用最下面那一條；手機關掉開關時閒著就整條不顯示
     const { usageV, usageShown, usageRecalc, usageSince, usageSinceReset } = usePaneUsage({ props, isRoom, isNotice })
-    useBarSources({ bar, say, fid, opLine, voiceNote, showWaiting, visible: remoteLive })   // 會自己變化的來源（夥伴操作進度、語音提示、等回信）：字串變了就說、沒了就撤回
+    const viewedLine = computed(() => viewedBarLine(props.beingViewed))   // 別台電腦連到這台的終端：誰、看還是打字（沒人連回 null）
+    useBarSources({ bar, say, fid, opLine, voiceNote, showWaiting, visible: remoteLive, viewedLine })   // 會自己變化的來源（夥伴操作進度、語音提示、等回信、別台連到這台）：字串變了就說、沒了就撤回
     const barLook = useBarLook({ props, barMsg, usageShown })
     const toPsm = computed(() => (props.friend?.room === true || props.noBar ? props.friend?.psm ?? '' : headerPsm(props.friend?.psm)))
     return { usageV, usageShown, usageRecalc, usageSince, usageSinceReset, barMsg, barLook, bar, say, abEl, canReopen, reopenPartner, opHold, opRelease, opPressHold, opPressRelease, onOpNote, confirmNote, stuckNoteText, TERM_KEYS, KEYS_TEXT, keyRowShown, keysUsable, pressKey, copyScreen, copyNote, loginUrls, openLogin, onRemoteScreen, lineRow, composeFocus, lcToolsOpen, lcTyping, openLcTools, onComposeFocus, onComposeBlur, camEl, openCamera, pickCamera, cameraMissed, canJump, jumpLabel, jumpMember, onSpk, isLine, lrows, clockLabel, sentStateText, plusOpen, onToolbarClick, sendLabel, termCompose, inputPhase, waitSnap, onInputRefused, restoreDraft, tvEl, rvEl, typingEndedNote, rinEl, setRemoteBar, remoteLive, mSwitch, mToggle, showMsgs, showTerm, TERM_BTN_MSG, TERM_BTN_TERM, paneTermShown, remoteTyping, canRemoteInput, typingShown, INPUT_LABEL, INPUT_TIP, canRemote, remoteOn, remoteShown, termBar, canTermView, termViewOn, termShown, termEntryView, toggleTerm, termViewName, termPartnerId, dupCloseLabel, closeDup, dupPressed, toPsm, displayOnly, composeLocked, DISPLAY_ONLY_TAG, actAt, tapMsg, replying, canReply, startReply, cancelReply, msgQuote, jumpTo, mention, menuEl, mentionMore, syncMore, MENTION_MORE_HINT, bodyHtml, onDraftInput, pickMention, onComposeKey, speakerAv, spkOff, spkVendorKey, isRoom, opsItems, groupItems, pickMenu, isVoiceMsg, showDictBtn, dictPhase, dictLabel, dictTip, dictClick, shownBody, CALL_END_NOTE, showCallBtn, isAsn, isNotice, noticeDevOf, warn, loginText, renderMarkdown, onBodyClick, onRefDown, onRefMove, onRefUp, onRefMenu, onRefKey, onEnter, call, callActive, startCall, hangUp, micClick, msgKey, msgTier, msgStatusTip, readLabel, readTitle, spk, speaking, speakTip, speak, micTip, docEl, FILE_ACCEPT, formatBytes, STATUS, EMO, sideCol, side, composeHint, composeTitle, collapsed, classes, lay, barArrow, foldTip, draft, pickerOpen, nudgeCooling, msgsEl, composeEl, noteText, onScroll, emo, plain, initial, fmt, fmtDate, send, nudge, insertEmo, fileEl, shotOk, annot, startShot, annotDone, annotCancel, photoBusy, savedId, revealSaved, pickPhoto, onPaste, viewer, expired, openPhoto, saveViewer, closeViewer, stepViewer, swipeDown, swipeUp, swipeCancel, photoTitle, foldLocked, zoom, zoomer, pvStyle, imgsOf, filesOf, picState, picSrc, picBox, picActs, picNote, picBig, gridCellPx, attItems, fileItems, actPhoto, useGrid, wantInline }
