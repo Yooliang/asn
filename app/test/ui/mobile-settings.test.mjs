@@ -68,7 +68,24 @@ test('手機專屬的說法：帳號 0 個、外觀只列外觀名、震動、�
   assert.equal(catSummary('update', { updateEnabled: false, updateText: '給手機的句子' }, { mobile: true }), '給手機的句子')
 })
 
-test('#1763-12：手機另寫的那份摘要函式已併進 catSummary，原始碼不准再有第二份', () => {
+test('手機的邊角輸入與守門（#1763-12 加固）：帳號數壞值、個人不漏電腦句、更新預設句、未知鍵、autoUpdate 優先', () => {
+  // 帳號數：不是整數一律當 0 個（既有行為）
+  for (const bad of [1.5, NaN, '2']) assert.equal(rowSummary('accounts', { accountCount: bad }), '各家 AI 的帳號與額度', String(bad))
+  assert.equal(rowSummary('accounts', { accountCount: -1 }), '-1 個 Claude 帳號', '-1 是整數且非 0，照舊行為直接帶進句子（既有行為，不在這張修）')
+  assert.ok(!catSummary('me', { nowPlayingOn: true }, { mobile: true }).includes('顯示正在聽的歌'), '手機不漏電腦才有的那一句')
+  assert.ok(catSummary('me', { nowPlayingOn: true }).includes('顯示正在聽的歌'), '電腦版照舊')
+  assert.equal(catSummary('update', { updateEnabled: false }, { mobile: true }), '這個版本不提供自動檢查')
+  assert.equal(catSummary('update', { updateEnabled: false, updateText: '' }, { mobile: true }), '這個版本不提供自動檢查', '空字串也退回預設句')
+  assert.equal(catSummary('me', {}, null), '自動產生的大頭貼', 'opts 傳 null 不丟錯')
+  // 舊的 mobileCatSummary 對未知鍵回空字串；手機列只走固定八類，不會走到未知鍵，這裡鎖住共用函式的現行行為
+  assert.equal(catSummary('nope', {}, { mobile: true }), '')
+  // 手機的 autoUpdate 蓋過 autoCheck
+  assert.equal(rowSummary('update', { updateEnabled: true, autoUpdate: true, autoCheck: false }), '自動檢查：開')
+  assert.equal(rowSummary('update', { updateEnabled: true, autoUpdate: false, autoCheck: true }), '自動檢查：關')
+})
+
+// 這支只防「舊函式名回來」（只 grep 名字）；不宣稱防第二份實作——那由上面「同一輸入手機與電腦同字」那支守
+test('#1763-12：手機另寫的那份摘要函式已併進 catSummary，舊函式名不准回來', () => {
   const found = []
   const walk = dir => {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {

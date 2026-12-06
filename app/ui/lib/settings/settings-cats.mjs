@@ -52,11 +52,11 @@ function accountSummary(s) {
 // 一行目前值摘要。s＝目前設定的快照（欄位缺少時用保守的預設，不丟錯）。
 // opts.mobile＝手機的列（#1763-12：手機與電腦共用這一個函式，手機只在下列幾類說法不同，其餘同字）：
 //   帳號 0 個維持「各家 AI 的帳號與額度」（不列使用中的帳號）、外觀只列外觀名、提醒與聲音列震動、更新「不能自己更新」時用呼叫端傳入的 s.updateText（Play 三句，免得這裡匯入 play-update 繞圈）
-export function catSummary(key, s = {}, opts = {}) {
-  const mobile = opts.mobile === true
+export function catSummary(key, s = {}, opts) {
+  const mobile = opts?.mobile === true
   switch (normalizeCatKey(key)) {
     case 'me':
-      return (s.hasUpload ? '已上傳大頭貼' : '自動產生的大頭貼') + (s.nowPlayingOn ? '、顯示正在聽的歌' : '')
+      return (s.hasUpload ? '已上傳大頭貼' : '自動產生的大頭貼') + (!mobile && s.nowPlayingOn ? '、顯示正在聽的歌' : '')
     case 'devices':
       return deviceSummary(s.devices)
     case 'accounts':
@@ -91,7 +91,7 @@ export function catSummary(key, s = {}, opts = {}) {
     case 'usage':
       return s.usageLine || '本機 Claude 用量估算'
     case 'update':
-      if (mobile && s.updateEnabled === false) return s.updateText ?? '這個版本不提供自動檢查'
+      if (mobile && s.updateEnabled === false) return s.updateText || '這個版本不提供自動檢查'
       return `自動檢查：${onOff(s.autoCheck)}`
     case 'about':
       return s.version ? `版本 ${s.version}` : '版本'
