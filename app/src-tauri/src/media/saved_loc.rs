@@ -7,6 +7,8 @@
 //! - 讀不到或壞掉：當空表繼續，原文交給呼叫端傳進來的 log（不靜默吞掉）。
 //! - 全部用「回傳新值」的寫法，不改傳進來的表。
 //! - 電腦存的是完整路徑（只拿來查在不在、開上一層資料夾）；手機只存顯示用文字，絕不拿來開任何東西。
+//! - 手機另外記外殼匯出時拿到的「項目位址」（`uri`，系統下載清單裡那個項目的位址）：只原樣交還給畫面，由畫面請外殼查「這個項目還在不在」；
+//!   Rust 端**絕不拿它開任何東西、也不自己查**。位址的格式檢查只有 `is_download_uri` 這一份（外殼那邊 `ExportedItem.isItemUri` 是另一份，兩邊寫同一條）。
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -32,7 +34,8 @@ const UNSURE: &str = "暫時查不到這個檔案，請稍後再試";
 const NO_OPEN: &str = "這種檔案不能直接開啟，請改按「開啟資料夾」";
 const NO_MARK: &str = "這個檔案不能直接開啟，請改按「開啟資料夾」";
 
-/// 一筆記錄。電腦：`path`＝存檔的完整路徑；手機：`label`＝只給人看的字串。`at`＝存檔時間（unix 秒）
+/// 一筆記錄。電腦：`path`＝存檔的完整路徑；手機：`label`＝只給人看的字串、`uri`＝外殼匯出時拿到的項目位址（沒有＝舊記錄或外殼沒給）。
+/// `at`＝存檔時間（unix 秒）
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Entry {
     pub id: String,
@@ -40,6 +43,8 @@ pub struct Entry {
     pub path: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uri: Option<String>,
     #[serde(default)]
     pub at: i64,
 }
@@ -60,12 +65,16 @@ pub enum State {
 }
 
 /// 給畫面的一列：附件編號與狀態。只有「有記錄」的附件會出現。
-/// `can_open`＝可以直接開檔案（只有檔案還在原位、而且副檔名在放行清單才是 true；手機一律 false）
+/// `can_open`＝可以直接開檔案（只有檔案還在原位、而且副檔名在放行清單才是 true；手機一律 false）。
+/// `uri`＝只有手機、而且那筆記錄有項目位址才有；電腦永遠是 None、序列化時整個欄位省略（電腦版回應的形狀不變）。
+/// 它只是原樣交還給手機的畫面，由畫面請外殼查那個項目還在不在；Rust 端不拿它開任何東西
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct SavedState {
     pub id: String,
     pub state: State,
     pub can_open: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub uri: Option<String>,
 }
 
 /// 安全放行清單：新增或放寬任何副檔名前要先過審（一審、二審）。直接放行，不看標記。
@@ -175,6 +184,19 @@ pub fn clean_label(s: &str) -> String {
     kept.trim().chars().take(LABEL_MAX_CHARS).collect::<String>().trim_end().to_string()
 }
 
+/// 外殼匯出到系統「下載」清單的項目位址的開頭（Android 的 MediaStore；後面接項目編號）
+pub const DOWNLOAD_URI_PREFIX: &str = "content://media/external/downloads/";
+/// 項目編號的位數上限（64 位整數最多 19 位，留一位餘裕）
+const URI_DIGITS_MAX: usize = 20;
+
+/// 項目位址的格式檢查，**只此一份**（Rust 這邊；外殼那邊 `ExportedItem.isItemUri` 是另一份，兩邊都要和這條一樣）：
+/// `^content://media/external/downloads/[0-9]{1,20}$`——開頭固定、後面只有 1 到 20 個阿拉伯數字，
+/// 不收空白、換行、路徑（`..`、`/`）、查詢字串、別的 authority（`content://other/...`）。
+/// 寫進記錄之前一定先過這一關；不合格的當作沒有位址（`Entry::with_label` 會丟掉）
+pub fn is_download_uri(s: &str) -> bool {
+    s.strip_prefix(DOWNLOAD_URI_PREFIX).is_some_and(|rest| (1..=URI_DIGITS_MAX).contains(&rest.len()) && rest.bytes().all(|b| b.is_ascii_digit()))
+}
+
 impl Entry {
     /// 電腦：存到某個完整路徑。路徑要是完整路徑、而且是有效文字；編號先正規化
     pub fn at_path(id: &str, path: &Path, at: i64) -> Result<Entry, String> {
@@ -183,17 +205,18 @@ impl Entry {
             return Err("存檔位置不是完整路徑".into());
         }
         let p = path.to_str().ok_or("存檔位置不是有效的文字")?;
-        Ok(Entry { id, path: Some(p.to_string()), label: None, at })
+        Ok(Entry { id, path: Some(p.to_string()), label: None, uri: None, at })
     }
 
-    /// 手機：只記顯示用文字（清理後不能是空的）
-    pub fn with_label(id: &str, label: &str, at: i64) -> Result<Entry, String> {
+    /// 手機：記顯示用文字（清理後不能是空的）與外殼給的項目位址（可以沒有；格式不合格的丟掉、當作沒有，不讓存檔失敗）
+    pub fn with_label(id: &str, label: &str, uri: Option<&str>, at: i64) -> Result<Entry, String> {
         let id = norm_id(id).ok_or(BAD_ID)?;
         let label = clean_label(label);
         if label.is_empty() {
             return Err("沒有可記錄的存檔位置".into());
         }
-        Ok(Entry { id, path: None, label: Some(label), at })
+        let uri = uri.filter(|u| is_download_uri(u)).map(str::to_string);
+        Ok(Entry { id, path: None, label: Some(label), uri, at })
     }
 }
 
@@ -268,9 +291,13 @@ pub fn record_path(file: &Path, id: &str, path: &Path, now: i64, log: &dyn Fn(&s
     record(file, entry, now, log)
 }
 
-/// 手機：附件存好並匯出了，位置的顯示用文字是 `label`
-pub fn record_label(file: &Path, id: &str, label: &str, now: i64, log: &dyn Fn(&str)) -> Result<(), String> {
-    let entry = Entry::with_label(id, label, now).map_err(|e| format!("[存檔位置] 這筆不記：{e}"))?;
+/// 手機：附件存好並匯出了，位置的顯示用文字是 `label`、外殼給的項目位址是 `uri`（可以沒有）。
+/// 位址格式不合格就當作沒有（寫一行 log、只留前 80 個字，不讓存檔失敗）：那一筆之後查詢時當作「在」，和舊記錄一樣
+pub fn record_label(file: &Path, id: &str, label: &str, uri: Option<&str>, now: i64, log: &dyn Fn(&str)) -> Result<(), String> {
+    let entry = Entry::with_label(id, label, uri, now).map_err(|e| format!("[存檔位置] 這筆不記：{e}"))?;
+    if let (Some(raw), None) = (uri, entry.uri.as_ref()) {
+        log(&format!("[存檔位置] 外殼給的項目位址格式不對，這筆當作沒有位址（{} 個字）：{:?}", raw.chars().count(), raw.chars().take(80).collect::<String>()));
+    }
     record(file, entry, now, log)
 }
 
@@ -364,7 +391,7 @@ fn probe_entry(entry: &Entry, exists: &Exists, marked: Option<&Marked>, timeout:
 /// 查每一筆的檔案在不在、能不能直接開（細節見 `probe_all`、`can_open`）。回傳與傳入同樣的順序
 pub fn check_exists_with(entries: &[Entry], exists: Exists, marked: Marked, timeout: Duration, log: &dyn Fn(&str)) -> Vec<SavedState> {
     let probes = probe_all(entries, &exists, Some(&marked), timeout, log);
-    entries.iter().zip(probes).map(|(e, p)| SavedState { id: e.id.clone(), state: state_of(p), can_open: can_open(e, p) }).collect()
+    entries.iter().zip(probes).map(|(e, p)| SavedState { id: e.id.clone(), state: state_of(p), can_open: can_open(e, p), uri: None }).collect()
 }
 
 /// 這筆現在可以直接開檔案：檔案還在原位，而且存的路徑是放行的副檔名（`Free`），或是要標記的那五種（`NeedsMark`）而且確認已標記為網路下載。
@@ -394,9 +421,14 @@ pub fn saved_states(file: &Path, ids: &[String], log: &dyn Fn(&str)) -> Vec<Save
     check_exists(&select(&load_or_empty(file, log), ids), log)
 }
 
-/// 手機：查不了檔案還在不在（外殼已丟掉位置），有記錄的一律「在」、一律不能直接開檔案（`can_open` false）。沒記錄的不出現
+/// 手機：Rust 端查不了「項目還在不在」（那是外殼的事），所以有記錄的一律先回「在」、一律不能直接開檔案（`can_open` false）；
+/// 記錄裡有項目位址的放進 `uri`（讀出來時再過一次格式檢查，記錄檔被手改成怪東西就當作沒有），由畫面請外殼查、再用查到的結果蓋掉這個「在」；
+/// 沒有位址的（舊記錄）就維持「在」。沒記錄的不出現
 pub fn assumed_here(file: &Path, ids: &[String], log: &dyn Fn(&str)) -> Vec<SavedState> {
-    select(&load_or_empty(file, log), ids).into_iter().map(|e| SavedState { id: e.id, state: State::Here, can_open: false }).collect()
+    select(&load_or_empty(file, log), ids)
+        .into_iter()
+        .map(|e| SavedState { id: e.id, state: State::Here, can_open: false, uri: e.uri.filter(|u| is_download_uri(u)) })
+        .collect()
 }
 
 /// 照附件編號取出記錄與它的完整路徑：沒記錄＝還沒存過；路徑不是完整路徑（記錄被改過，或手機只有顯示用文字）就不信。

@@ -264,7 +264,7 @@ fn 正式路徑_沒標記不給開_補了標記才給() {
     for e in MARKED {
         let d = tempfile::tempdir().unwrap();
         let (file, saved) = saved_file(d.path(), &format!("a.{e}"));
-        let off = SavedState { id: id(1), state: State::Here, can_open: false };
+        let off = SavedState { id: id(1), state: State::Here, can_open: false, uri: None };
         assert_eq!(saved_states(&file, &[id(1)], &|_| {}), vec![off], "{e}：舊檔沒有標記");
         assert_eq!(open_target(&file, &id(1), &|_| {}).unwrap_err(), NO_MARK, "{e}");
         download_mark::mark_after_save(&saved, &|m| panic!("補標記不該失敗：{m}"));
@@ -292,7 +292,7 @@ fn 正式路徑_標記被拿掉_主檔還在_只剩開啟資料夾() {
         download_mark::mark_after_save(&saved, &|m| panic!("標記不該失敗：{m}"));
         assert_eq!(saved_states(&file, &[id(1)], &|_| {}), vec![here(1)], "{e}：先確認有標記時可以開");
         std::fs::remove_file(download_mark::stream_path(&saved).unwrap()).unwrap(); // 只拿掉標記，主檔還在
-        let off = SavedState { id: id(1), state: State::Here, can_open: false };
+        let off = SavedState { id: id(1), state: State::Here, can_open: false, uri: None };
         assert_eq!(saved_states(&file, &[id(1)], &|_| {}), vec![off], "{e}：標記被拿掉：還在原位，但不能直接開");
         let err = open_target(&file, &id(1), &|_| {}).unwrap_err();
         assert_eq!(err, NO_MARK, "{e}");
@@ -316,7 +316,7 @@ fn 非windows_五種永遠不給開啟檔案_十一種不受影響() {
         let (file, saved) = saved_file(d.path(), &format!("a.{e}"));
         let lookalike = PathBuf::from(format!("{}:Zone.Identifier", saved.display())); // Linux 檔名可以有冒號：長得像標記的一般檔案
         std::fs::write(&lookalike, download_mark::MARK_BODY).unwrap();
-        let off = SavedState { id: id(1), state: State::Here, can_open: false };
+        let off = SavedState { id: id(1), state: State::Here, can_open: false, uri: None };
         assert_eq!(saved_states(&file, &[id(1)], &|_| {}), vec![off], "{e}：非 Windows 沒有標記可言，保守不給");
         assert_eq!(open_target(&file, &id(1), &|_| {}).unwrap_err(), NO_MARK, "{e}");
     }

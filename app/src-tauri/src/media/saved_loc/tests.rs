@@ -16,7 +16,7 @@ fn fake_path(n: usize) -> String {
 }
 
 fn ent(n: usize, at: i64) -> Entry {
-    Entry { id: id(n), path: Some(fake_path(n)), label: None, at }
+    Entry { id: id(n), path: Some(fake_path(n)), label: None, uri: None, at }
 }
 
 fn table_of(entries: Vec<Entry>) -> Table {
@@ -46,7 +46,7 @@ fn marks(answer: bool) -> Marked {
 
 /// 電腦上「還在原位、副檔名放行」的一列（可直接開啟）
 fn here(n: usize) -> SavedState {
-    SavedState { id: id(n), state: State::Here, can_open: true }
+    SavedState { id: id(n), state: State::Here, can_open: true, uri: None }
 }
 
 // ---------- 記錄與修剪 ----------
@@ -217,7 +217,7 @@ fn 絕不因為檔案不見而刪筆_搬回來又是在原位() {
     assert_eq!(saved_states(&file, &[id(1)], &log), vec![here(1)]);
     let away = d.path().join("別處.pdf");
     std::fs::rename(&saved, &away).unwrap();
-    assert_eq!(saved_states(&file, &[id(1)], &log), vec![SavedState { id: id(1), state: State::Moved, can_open: false }]);
+    assert_eq!(saved_states(&file, &[id(1)], &log), vec![SavedState { id: id(1), state: State::Moved, can_open: false, uri: None }]);
     record_path(&file, &id(2), &away, NOW + 1, &log).unwrap(); // 之後別的存檔也不會把它修掉
     assert!(find(&read_table(&file).unwrap(), &id(1)).is_some(), "記錄還在");
     std::fs::rename(&away, &saved).unwrap();
@@ -241,7 +241,7 @@ fn 只回有記錄的_照傳入順序_重複與大小寫只算一次() {
 fn 沒有路徑的記錄查不準() {
     let es = vec![Entry { path: None, label: Some("下載/ASN/a.pdf".into()), ..ent(1, NOW) }];
     let r = check_exists_with(&es, Arc::new(|_: &Path| true), marks(false), Duration::from_secs(1), &|_| {});
-    assert_eq!(r, vec![SavedState { id: id(1), state: State::Unknown, can_open: false }]);
+    assert_eq!(r, vec![SavedState { id: id(1), state: State::Unknown, can_open: false, uri: None }]);
 }
 
 /// 會卡住的假檢查：路徑裡有 hang 的一律卡到閘門打開；其他的馬上說「在」。記下每個檢查是哪條執行緒做的
@@ -383,10 +383,10 @@ fn 記錄檔被改成相對路徑_不開() {
 fn 手機有記錄的一律在_沒有檔案可查() {
     let d = tempfile::tempdir().unwrap();
     let file = table_path(d.path()).unwrap();
-    record_label(&file, &id(1), "下載/ASN/報告.pdf", NOW, &|_| {}).unwrap();
+    record_label(&file, &id(1), "下載/ASN/報告.pdf", None, NOW, &|_| {}).unwrap();
     let t = read_table(&file).unwrap();
     assert_eq!((t.entries[0].path.clone(), t.entries[0].label.as_deref()), (None, Some("下載/ASN/報告.pdf")));
-    let mobile = SavedState { id: id(1), state: State::Here, can_open: false };
+    let mobile = SavedState { id: id(1), state: State::Here, can_open: false, uri: None };
     assert_eq!(assumed_here(&file, &[id(2), id(1), id(1)], &|_| {}), vec![mobile], "手機一律不能直接開檔案（顯示文字看起來像 pdf 也一樣）");
     assert!(reveal_dir(&file, &id(1), &|_| {}).is_err(), "文字不拿來開任何東西");
 }
@@ -398,15 +398,15 @@ fn 顯示用文字在這裡清理_去控制字元_截斷() {
     assert_eq!(clean_label("  前後空白  "), "前後空白");
     let long = clean_label(&"字".repeat(500));
     assert_eq!(long.chars().count(), LABEL_MAX_CHARS, "依字數截斷，不會切到字中間");
-    assert!(Entry::with_label(&id(1), " \n\u{0} ", NOW).is_err(), "清完是空的不記");
-    assert_eq!(Entry::with_label(&id(1), "x\ny", NOW).unwrap().label.as_deref(), Some("xy"));
+    assert!(Entry::with_label(&id(1), " \n\u{0} ", None, NOW).is_err(), "清完是空的不記");
+    assert_eq!(Entry::with_label(&id(1), "x\ny", None, NOW).unwrap().label.as_deref(), Some("xy"));
 }
 
 #[test]
 fn 編號與路徑進表前先檢查() {
     for bad in ["", "   ", "a/b", "..", "a b", &"a".repeat(65), "編號"] {
         assert!(norm_id(bad).is_none(), "{bad}");
-        assert!(Entry::with_label(bad, "x", NOW).is_err(), "{bad}");
+        assert!(Entry::with_label(bad, "x", None, NOW).is_err(), "{bad}");
     }
     assert_eq!(norm_id(" ABC-123 ").as_deref(), Some("abc-123"));
     assert!(Entry::at_path(&id(1), Path::new("relative/a.txt"), NOW).is_err(), "相對路徑不收");
@@ -417,3 +417,5 @@ fn 編號與路徑進表前先檢查() {
 
 #[path = "open_tests.rs"]
 mod open_tests;
+#[path = "uri_tests.rs"]
+mod uri_tests;

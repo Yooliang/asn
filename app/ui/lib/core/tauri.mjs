@@ -555,8 +555,8 @@ export const mobileOpsApi = makeMobileOpsApi()
 export const makeMobilePhotoApi = (call = invoke) => ({
   fetch: (id, expiresAt = null) => call('relay_attachment_fetch', { id, expiresAt }),
   save: (id, name) => call('relay_attachment_save', { id, name }),
-  savedState: ids => call('relay_attachment_saved_state', { ids }),   // 同電腦版的 photoApi.savedState：手機查不了檔案還在不在，有記錄的一律是 here
-  savedRecord: (id, label) => call('relay_attachment_saved_record', { id, label }),   // 外殼把檔案放進「下載」之後記下給人看的位置（只拿來顯示，不會拿去開任何東西）；手機專用，電腦的位置在存檔當下由 Rust 自己記
+  savedState: ids => call('relay_attachment_saved_state', { ids }),   // 同電腦版的 photoApi.savedState：Rust 查不了項目還在不在，有記錄的一律先回 here；記錄有外殼給的項目位址的，每筆多帶選用的 uri（由 lib/mobile/mobile-saved.mjs 請外殼確認，電腦版沒有這個欄位）
+  savedRecord: (id, label, uri) => call('relay_attachment_saved_record', { id, label, uri: uri || null }),   // 外殼把檔案放進「下載」之後記下給人看的位置與項目位址（都只記下來、不會拿去開任何東西）；手機專用，電腦的位置在存檔當下由 Rust 自己記
 })
 export const mobilePhotoApi = makeMobilePhotoApi()
 // 手機端的三種「電腦在等本人」請求：密碼詢問、權限詢問、終端請求。清單與回覆都由 Rust 簽章與加密

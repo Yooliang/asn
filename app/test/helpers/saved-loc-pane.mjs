@@ -1,7 +1,7 @@
 // #2746 存檔位置：把「真的掛載 ChatPane、後端用假的 Rust 存檔位置表」這一套共用起來
 // （save-reveal-in-att-actions.test.mjs 測開啟資料夾，open-file-2746.test.mjs 測開啟檔案；兩支不各寫一份）。
 // 假的 Rust：rec＝存檔位置表（附件編號 → 存到哪）、disk＝磁碟上現有的檔案；電腦的 can_open 照存檔路徑的副檔名（跟 Rust 的放行清單同一個意思：清單內才可以直接開），
-// 手機查不了檔案還在不在，有記錄一律 here、一律不能直接開，也沒有 open 這個函式。
+// 手機（phone）這個假的只模擬 Rust 那一半：有記錄一律 here、一律不能直接開，也沒有 open 這個函式；外殼確認「項目還在不在」那一半見 phone-shell.mjs。
 import { mountComponent } from './render.mjs'
 
 // chatpane.mjs 在載入當下就解構全域 Vue，要用 mountComponent 共用的那一份真的 Vue（做法同 bottom-bar-height.test.mjs）

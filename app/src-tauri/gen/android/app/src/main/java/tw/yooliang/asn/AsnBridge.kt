@@ -20,6 +20,7 @@ import android.webkit.MimeTypeMap
 import java.io.File
 import java.io.FileDescriptor
 import java.io.FileInputStream
+import org.json.JSONArray
 
 // 網頁（ui/pages/m/m.js）能呼叫的系統功能。方法都在 WebView 的背景執行緒上被叫到，要碰畫面的一律丟回主執行緒。
 // 這個物件只交給本 App 內建的頁面；收到的檔案路徑一律先檢查是在 App 私有資料夾底下才動。
@@ -47,7 +48,8 @@ class AsnBridge(private val activity: MainActivity) {
     v.vibrate(VibrationEffect.createWaveform(longArrayOf(0, d, 80, d), -1))
   }
 
-  /** 把「收到的檔案」資料夾裡的檔案複製到系統「下載/ASN」。成功回給人看的位置，失敗回空字串。
+  /** 把「收到的檔案」資料夾裡的檔案複製到系統「下載/ASN」。成功回 JSON 字串 {"label":"下載/ASN/實際檔名","uri":"系統下載清單裡那個項目的位址"}，失敗回空字串。
+   *  label 的檔名是系統實際存下的顯示名稱（同名時系統會改成「檔名 (1)」），查不到才用原檔名；uri 讓畫面之後能問 [exportedStillThere]「這個項目還在不在」。
    *  路徑判斷在 [ExportPath.resolveChecked]：先確認匯出根資料夾本身就是 `<filesDir>/.irori-asn/received`，
    *  再把輸入路徑解開（canonicalFile：消掉 ..、解開符號連結）後比對，只收根資料夾底下的一般檔。
    *  開檔用 O_NOFOLLOW 直接取得 descriptor，之後再驗：比對已開的檔（fstat）和 canonical 路徑上的檔（lstat，不跟隨符號連結）
@@ -83,8 +85,10 @@ class AsnBridge(private val activity: MainActivity) {
         values.put(MediaStore.Downloads.IS_PENDING, 0)
         if (resolver.update(created, values, null, null) < 1) return ""
       }
+      val item = uri ?: return ""
+      val result = ExportedItem.exportResultJson(ExportedItem.shownLocation(displayNameOf(item), src.name), item.toString())
       done = true
-      return "下載/ASN/" + src.name
+      return result
     } catch (e: Exception) {
       return ""
     } finally {
@@ -109,6 +113,16 @@ class AsnBridge(private val activity: MainActivity) {
       false
     }
 
+  /** 系統實際存下的顯示名稱；查不到、或查詢出錯回 null（呼叫端退回原檔名）。查名字只影響給人看的字，不能拖垮已經成功的匯出 */
+  private fun displayNameOf(item: Uri): String? =
+    try {
+      activity.contentResolver.query(item, arrayOf(MediaStore.Downloads.DISPLAY_NAME), null, null, null)?.use { c ->
+        if (c.moveToFirst()) c.getString(0) else null
+      }
+    } catch (e: Exception) {
+      null
+    }
+
   /** 開啟系統的「下載」清單 */
   @JavascriptInterface
   fun openDownloads() {
@@ -118,6 +132,31 @@ class AsnBridge(private val activity: MainActivity) {
       } catch (e: Exception) {
       }
     }
+  }
+
+  /**
+   * 這幾個匯出過的項目還在不在（#2746）。輸入是 JSON 字串陣列（[exportFile] 回的 uri），輸出是 JSON 陣列
+   * [{"uri":"…","state":"here"|"gone"|"unknown"}]，與輸入同順序。
+   * 只查「這個 App 自己匯出到系統下載清單」的項目：位址先過 [ExportedItem.isItemUri]（不合格的不查、回 unknown），一次最多 50 個（超過的回 unknown）。
+   * gone 只有一種情況：系統明確回答沒有這個項目（零列）。權限、系統忙、SDK 太舊、查詢丟例外、查詢拿不到結果，一律是 unknown，絕不當成 gone。
+   * 項目被搬到別的資料夾仍是同一個項目、仍是 here（不追蹤位置）。這裡只讀、不開任何東西
+   */
+  @JavascriptInterface
+  fun exportedStillThere(uris: String): String {
+    val list = try {
+      val arr = JSONArray(uris)
+      (0 until arr.length()).map { arr.opt(it) as? String ?: "" }
+    } catch (e: Exception) {
+      return "[]"
+    }
+    return ExportedItem.stillThereJson(list) { u -> itemState(Uri.parse(u)) }
+  }
+
+  /** 問系統這個項目在不在：有一列＝在、零列＝不在；拿不到結果（null）、SDK 太舊都是 unknown。丟例外由 [ExportedItem.stillThere] 接成 unknown */
+  private fun itemState(item: Uri): String {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return ExportedItem.UNKNOWN
+    val cursor = activity.contentResolver.query(item, arrayOf(MediaStore.Downloads._ID), null, null, null) ?: return ExportedItem.UNKNOWN
+    return cursor.use { if (it.moveToFirst()) ExportedItem.HERE else ExportedItem.GONE }
   }
 
   /** 自行安裝版的自動更新：這個版本有沒有（Play 版回 false） */
