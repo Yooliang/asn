@@ -394,7 +394,7 @@ export function claudeLoginLostOf(devices, node) {
 
 /**
  * 同一個問題（那台電腦現在的 Claude 登入有沒有失效，#2730），改問後台帳號列表：手機剛開啟時設備樹還沒讀到別台的帳號回報，
- * 帳號列表啟動時就讀了，所以設備樹說不知道（undefined）的時候由這個函式補答案。回傳值的意思同 claudeLoginLostOf。
+ * 帳號列表啟動時就讀了，設備樹的帳號回報卻只在開著「設備與帳號」頁時才更新，所以兩邊要一起看（見 claudeLoginLostEither）。回傳值的意思同 claudeLoginLostOf。
  * roster＝後台帳號列表（見檔頭，可為 null）；回 true＝這台有 Claude 帳號登入失效；false＝列表裡有這台的 Claude 帳號、都沒失效；
  * undefined＝不知道（列表不能用，或列表裡沒有這台的 Claude 帳號——沒有資料就不能說「已恢復」）。
  */
@@ -405,6 +405,20 @@ export function claudeLoginLostFromRoster(roster, node) {
     .flatMap(e => e.nodes.filter(n => n && n.node === node))
   if (!mine.length) return undefined
   return mine.some(n => n.login_failed === true)
+}
+
+/**
+ * 通知去處列問「那台電腦現在的 Claude 登入有沒有失效」的唯一出口（#2730）：設備樹（claudeLoginLostOf）與後台帳號列表（claudeLoginLostFromRoster）兩個來源一起看。
+ * 設備樹的帳號回報只在使用者開著「設備與帳號」頁時才更新，離開後會停在舊值；帳號列表進通知分頁時會重讀。所以不能以任何一邊為準：
+ * 任何一邊說失效（true）就是 true（不能讓舊的「正常」把真的失效藏掉）；都沒說失效時，任何一邊說已恢復（false）才是 false；兩邊都不知道（undefined）才是 undefined。
+ * 回傳值的意思同 claudeLoginLostOf：true＝失效、false＝已回報且正常、undefined＝不知道。
+ */
+export function claudeLoginLostEither(devices, roster, node) {
+  const fromTree = claudeLoginLostOf(devices, node)
+  const fromRoster = claudeLoginLostFromRoster(roster, node)
+  if (fromTree === true || fromRoster === true) return true
+  if (fromTree === false || fromRoster === false) return false
+  return undefined
 }
 
 /** 這個帳號有沒有哪一台登入失效（卡片頂端標籤、額度區改寫「額度暫時看不到」都看這一個） */
