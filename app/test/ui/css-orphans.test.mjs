@@ -165,6 +165,34 @@ test('#1763 C10 註解：整行註解裡的名字不算用到；行尾註解與�
   assert.equal(dropCommentLines('/* x */ keep', '.mjs'), ' keep', '行首區塊註解後面還有程式就留著')
 })
 
+// ── 已知限制（ci/css-orphans.mjs 開頭第 7 點）：把「現在的行為」鎖住。這兩支哪天變紅，代表有人修了限制，到時把期望改成修好後的樣子並更新開頭那段說明 ──
+test('#1763 C10 已知限制(a)：多行模板字串裡「行首 /* 但沒收尾」會被當成區塊註解，吞掉同一個檔案後面的程式——只會多報孤兒（紅燈），影響範圍只有那一個檔案', () => {
+  const swallowing = ['const t = `', '/* 這行在模板字串裡，沒有收尾', "el.className = 'swallowed-c'", '`'].join('\n')
+  assert.equal(usageOf(swallowing, '.mjs').tokens.has('swallowed-c'), false, '現況：被吞掉的那一行不算用到（限制本身；修好時這裡改成 true）')
+  // 方向是多報、不是少報；別的檔案不受影響；同一行就收尾的 /* … */ 不是這個問題
+  const sheet = { 'ui/x.css': '.swallowed-c{} .other-file-c{} .closed-c{}' }
+  const use = {
+    'ui/a.mjs': swallowing,
+    'ui/b.mjs': "el.className = 'other-file-c'",
+    'ui/c.mjs': ['/* 同一行收尾 */', "el.className = 'closed-c'"].join('\n'),
+  }
+  assert.deepEqual(orphansOf(sheet, use), ['swallowed-c'], '只有被吞掉那個檔案裡用到的 class 被多報；別的檔案、行內收尾的區塊註解都正常')
+  // 後面有 */ 的話，吃到那裡為止（不是一路吃到檔尾）
+  const closedLater = ['/* 沒收尾的第一行', "el.className = 'swallowed-c'", '*/ 後面的程式', "el.className = 'after-c'"].join('\n')
+  assert.deepEqual([...usageOf(closedLater, '.mjs').tokens].filter(t => /-c$/.test(t)).sort(), ['after-c'], '吃到下一個 */ 為止，後面的行照常算')
+})
+
+test('#1763 C10 已知限制(b)：樣式表裡帶跳脫字元的 class（.sm\\:flex）還原成含冒號的名字，用到的 token 不含冒號，永遠被當成孤兒——現況；目前 app/ui 沒有這種 class', () => {
+  const sheet = { 'ui/x.css': '.sm\\:flex{} .ok-c{}' }
+  const use = { 'ui/a.mjs': "el.className = 'sm:flex ok-c'" }
+  assert.deepEqual([...definedClasses(sheet['ui/x.css'])].sort(), ['ok-c', 'sm:flex'], '定義端會還原成含冒號的名字')
+  assert.equal(usageOf(use['ui/a.mjs'], '.mjs').tokens.has('sm:flex'), false, '用到端的 token 不含冒號（限制本身；修好時這裡改成 true）')
+  assert.deepEqual(orphansOf(sheet, use), ['sm:flex'], '現況：實際有在用也被多報成孤兒（ok-c 正常）')
+  // 這種名字進不了基準（基準檔只收字母數字 _ -），所以真的出現時守門會紅，不會被默默放行
+  assert.ok(![...baseline].some(n => n.includes(':')), '目前基準裡沒有含冒號的名字')
+  assert.ok(![...scan.defined.keys()].some(n => n.includes(':')), '目前 app/ui 的樣式表沒有含冒號的 class')
+})
+
 test('#1763 C10 第三方函式庫自己加的 class（xterm.js）：不算孤兒', () => {
   assert.deepEqual(orphansOf({ 'ui/x.css': '.term .xterm-viewport{} .xterm{} .xtermish{}' }, { 'ui/a.mjs': 'x' }), ['term', 'xtermish'])
 })
