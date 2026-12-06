@@ -66,6 +66,9 @@ test('#2751 exportFile：失敗一律回帶原因代碼的 JSON，不再有 retu
   assert.match(fn, /safeDetail|failWith/, '原文要經過 safeDetail 才出去')
   assert.match(bridgeKt, /fun openDownloads\(\): String/, 'openDownloads 要回成功與否')
   assert.doesNotMatch(bridgeKt, /fun openDownloads\(\) \{/, '不能退回沒有回傳值的寫法')
+  const open = stripComments(fnSlice(bridgeKt, 'fun openDownloads(', 'fun exportedStillThere('))
+  assert.match(open, /task\.get\(OPEN_WAIT_SECONDS, TimeUnit\.SECONDS\)/, '等主執行緒有時限，不無限等')
+  assert.match(open, /catch \(e: Exception\) \{[\s\S]*?task\.cancel\(false\)[\s\S]*?failureJson\(ExportedItem\.FAILED/, '逾時回失敗，而且把還沒輪到的動作取消（不在說失敗之後才補開）')
   assert.doesNotMatch(stripComments(fnSlice(bridgeKt, 'fun exportedStillThere(', 'private fun itemState(')), /return "\[\]"/, '輸入壞掉不再靜靜回空陣列')
 })
 

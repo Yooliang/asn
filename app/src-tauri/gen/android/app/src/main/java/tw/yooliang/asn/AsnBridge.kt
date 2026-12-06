@@ -180,6 +180,8 @@ class AsnBridge(private val activity: MainActivity) {
       task.get(OPEN_WAIT_SECONDS, TimeUnit.SECONDS)
     } catch (e: Exception) {
       if (e is InterruptedException) Thread.currentThread().interrupt()
+      // 已經要回失敗了：還沒輪到的動作取消掉，免得之後才補開「下載」清單（畫面已經說打不開）
+      task.cancel(false)
       warn("等主執行緒打開「下載」清單沒等到結果", e)
       ExportedItem.failureJson(ExportedItem.FAILED, ExportedItem.safeDetail(e))
     }
