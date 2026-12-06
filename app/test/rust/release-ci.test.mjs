@@ -57,18 +57,29 @@ test('release-ci.mjs 不 import release.mjs、不讀簽章金鑰、不寫官網�
 function runMain(argv, env) {
   const real = { spawn: cp.spawnSync, exit: process.exit, stat: fs.statSync, read: fs.readFileSync, log: console.log, warn: console.warn, err: console.error }
   const src = real.read(new URL('../../../build/fetch-wezterm.mjs', import.meta.url), 'utf8')
-  const source = src.match(/const SOURCE_TEXT = `([^`]*)`/)[1].replace(/\r\n/g, '\n').replace(/\$\{(\w+)\}/g, (_, k) => wz[k])
+  const found = src.match(/const SOURCE_TEXT = `([^`]*)`/)
+  assert.ok(found, '前提：fetch-wezterm.mjs 找得到 SOURCE_TEXT')
+  const source = found[1].replace(/\r\n/g, '\n').replace(/\$\{(\w+)\}/g, (_, k) => wz[k])
   const calls = []
   let exit = null
+  // 不碰真資料夾：安裝檔所在（bundle/nsis）一律當成不存在，輸出資料夾（release-ci*）的寫入類函式換成不動作的假的；其餘路徑走真的
+  const guarded = /release-ci|bundle[\\/]nsis/
+  const writers = ['rmSync', 'mkdirSync', 'copyFileSync', 'writeFileSync']
+  const realWriters = Object.fromEntries(writers.map(n => [n, fs[n]]))
   cp.spawnSync = (cmd, args, opts) => { calls.push({ cmd, args, opts }); return { status: 0 } }
   syncBuiltinESMExports()
   process.exit = c => { throw new Error(`exit ${c}`) }
-  fs.statSync = (p, ...r) => (/resources[\\/]wezterm/.test(String(p)) ? { size: 1 } : real.stat(p, ...r))
+  fs.statSync = (p, ...r) => {
+    if (/bundle[\\/]nsis/.test(String(p))) throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' })
+    return /resources[\\/]wezterm/.test(String(p)) ? { size: 1 } : real.stat(p, ...r)
+  }
+  for (const n of writers) fs[n] = (...a) => (a.some(x => guarded.test(String(x))) ? undefined : realWriters[n](...a))
   fs.readFileSync = (p, ...r) => (/resources[\\/]wezterm[\\/]SOURCE\.txt$/.test(String(p)) ? source : real.read(p, ...r))
   console.log = console.warn = console.error = () => {}
   try { main(argv, env) } catch (e) { exit = e.message } finally {
     cp.spawnSync = real.spawn; syncBuiltinESMExports(); process.exit = real.exit
     fs.statSync = real.stat; fs.readFileSync = real.read
+    for (const n of writers) fs[n] = realWriters[n]
     console.log = real.log; console.warn = real.warn; console.error = real.err
   }
   return { calls, exit }
