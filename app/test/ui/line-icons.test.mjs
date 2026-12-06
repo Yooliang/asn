@@ -27,6 +27,30 @@ test('圖示本體：只有 path、circle、rect，屬性是 24×24 的數字或
   }
 })
 
+test('複製圖示（#2738）：兩張疊起來的紙；和別的圖一樣只用 path 與 rect、不填色，畫在 24×24 內、離邊至少 2；線寬、線端、顏色由 LineIcon 統一給，不另設', () => {
+  const copy = ICONS.copy
+  assert.deepEqual(copy.map(([tag]) => tag), ['rect', 'path'], '前面一張（圓角方塊）加後面一張露出來的兩條邊')
+  const [, r] = copy[0]
+  for (const k of ['x', 'y', 'width', 'height']) assert.ok(Number(r[k]) >= 0)
+  assert.ok(Number(r.x) >= 2 && Number(r.y) >= 2 && Number(r.x) + Number(r.width) <= 22 && Number(r.y) + Number(r.height) <= 22, '前面那張在 2～22 內')
+  const nums = copy[1][1].d.match(/-?\d+(\.\d+)?/g).map(Number)
+  assert.ok(nums.every(n => Math.abs(n) <= 24), '後面那張的數字都不超過 24×24 的範圍（路徑有相對座標，會出現負數）')
+  assert.deepEqual(copy.flatMap(([, a]) => Object.keys(a)).filter(k => ['fill', 'stroke', 'stroke-width', 'style', 'class'].includes(k)), [], '不另設顏色、線寬、樣式')
+  for (const [k, shapes] of Object.entries(ICONS)) if (k !== 'copy') assert.notDeepEqual(shapes, copy, `${k} 不是複製圖示的重複`)
+})
+
+test('開新視窗圖示（#2737）：一個缺右上角的方框加一支朝右上的箭頭；只用 path、不填色，畫在 24×24 內；線寬、線端、顏色由 LineIcon 統一給，不另設', () => {
+  const ext = ICONS.external
+  assert.ok(ext && hasIcon('external'))
+  assert.deepEqual(ext.map(([tag]) => tag), ['path', 'path'], '方框（缺右上角）加箭頭，都是 path')
+  for (const [, a] of ext) assert.deepEqual(Object.keys(a), ['d'], '只有 d 一個屬性')
+  const nums = ext.flatMap(([, a]) => a.d.match(/-?\d+(\.\d+)?/g).map(Number))
+  assert.ok(nums.every(n => Math.abs(n) <= 24), '數字都不超過 24×24 的範圍（路徑有相對座標，會出現負數）')
+  assert.match(ext[1][1].d, /^M15 3h6v6M10 14 21 3$/, '箭頭：右上角的直角加一條斜線指向右上')
+  assert.deepEqual(ext.flatMap(([, a]) => Object.keys(a)).filter(k => ['fill', 'stroke', 'stroke-width', 'style', 'class'].includes(k)), [], '不另設顏色、線寬、樣式')
+  for (const [k, shapes] of Object.entries(ICONS)) if (k !== 'external') assert.notDeepEqual(shapes, ext, `${k} 不是開新視窗圖示的重複`)
+})
+
 test('別名與「更多」的三個點：同一個圖不畫兩份；不認得的 key 不畫、不報錯', () => {
   for (const [a, k] of Object.entries(ALIAS)) assert.deepEqual(iconShapes(a), ICONS[k], a)
   const dots = iconShapes('more')

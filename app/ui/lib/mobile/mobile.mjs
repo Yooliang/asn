@@ -54,6 +54,7 @@ export const meNav = () => tabNav('me')
 export const opsNav = () => ({ tab: 'chats', sheet: 'ops', chat: true })
 export const offlineNav = () => ({ tab: 'chats', sheet: 'offline', chat: true })   // 群組的「N 人離線」名單（#1460）
 export const usageNav = () => ({ tab: 'chats', sheet: 'usage', chat: true })   // 用量抽屜（#2708）：系統返回鍵只關掉抽屜
+export const urlsNav = () => ({ tab: 'chats', sheet: 'urls', chat: true })   // 看遠端終端時按鍵區「多個連結」的網址清單抽屜（#2737）：系統返回鍵只關掉抽屜
 export const photoNav = () => ({ tab: 'chats', sheet: 'photo', chat: true })   // 對話裡看大圖（#1537）：系統返回鍵只關掉看圖
 export const secretNav = () => ({ tab: 'chats', sheet: 'secret', chat: true })
 export const termReqNav = () => ({ tab: 'chats', sheet: 'termreq', chat: true })
@@ -66,6 +67,7 @@ export function normalizeNav(raw) {
   if (raw?.sheet === 'offline') return offlineNav()
   if (raw?.sheet === 'photo') return photoNav()
   if (raw?.sheet === 'usage') return usageNav()
+  if (raw?.sheet === 'urls') return urlsNav()
   if (raw?.sheet === 'secret') return secretNav()
   if (raw?.sheet === 'termreq') return termReqNav()
   if (raw?.sheet === 'permreq') return permReqNav()
