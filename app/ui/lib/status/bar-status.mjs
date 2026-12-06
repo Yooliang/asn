@@ -129,7 +129,7 @@ export function barView({ message = null, usageShown = false, usageOn = true } =
  *   record(e)：留記錄的出口，e＝{ friendId, text, tone, key }（friendId＝那位夥伴的對話代號），由外面寫進那位夥伴的對話尾端
  *   usageOn()：有沒有額度列可以回去（手機的「對話底部顯示用量列」開關）。沒有額度列可回時，只有成功類（樣式 ok）訊息仍會自己消失，
  *              其他訊息留到下一則訊息蓋掉、來源撤回、或離開這位夥伴的對話才清
- *   log：原文進 console 的出口（完整文字電腦放 title，原文同時進 console）
+ *   log：console 的出口。只記識別鍵、樣式、優先級、字數，不記整句（整句可能帶個資，#2811）；完整文字電腦放 title
  */
 export function createBarStatus({
   now = () => Date.now(),
@@ -197,14 +197,16 @@ export function createBarStatus({
     const sec = normalizeSeconds(asked)
     if (sec.fixed) log('[ASN] 對話底部：秒數要是 0 或正數，已改用預設', BAR_SECONDS_DEFAULT, '秒（原本是', String(opts.seconds), '）')
     const fid = typeof opts.friendId === 'string' ? opts.friendId : ''
-    log('[ASN] 對話底部：', text)
+    // 不記整句（#2811）：每一個走底部條的呼叫端都會被連帶寫進 ui.log，整句可能帶路徑、檔名、夥伴名、機器名；只記是哪一則、什麼樣式、多長。
+    // 要原文的失敗，由來源在自己那邊記（完整文字電腦仍放 title）
+    log('[ASN] 對話底部：', `識別鍵=${key || '（無）'} 樣式=${tone} 優先級=${pr.value} 字數=${[...text].length}`)
     const recorded = wantsRecord({ tone, text, record: opts.record })
     if (recorded) record({ friendId: fid, text, tone, key })
     if (!key) { log('[ASN] 對話底部：沒有識別鍵，這則不上條（要上條請給 key）'); return recorded }
     if (fid && here && fid !== here) return recorded   // 屬於別位夥伴的對話：只在那邊顯示，這裡不留（記錄照留給那位夥伴）
     if (armed && armed.key === key) disarm()
     const parts = barTextParts(text, opts.head, opts.tail)
-    if ((opts.head || opts.tail) && !parts.head && !parts.tail) log('[ASN] 對話底部：固定頭尾跟整句對不上，整句當一般文字', String(opts.head ?? ''), String(opts.tail ?? ''))
+    if ((opts.head || opts.tail) && !parts.head && !parts.tail) log('[ASN] 對話底部：固定頭尾跟整句對不上，整句當一般文字', `頭 ${[...String(opts.head ?? '')].length} 字、尾 ${[...String(opts.tail ?? '')].length} 字`)
     items.set(key, { key, text, head: parts.head, mid: parts.mid, tail: parts.tail, tone, priority: pr.value, friendId: fid, seq: ++seq, left: sec.ms })
     settle()
     emit()
