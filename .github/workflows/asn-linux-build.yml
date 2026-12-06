@@ -374,7 +374,7 @@ jobs:
           exit "$fail"
 
   # 電腦版（Windows）：只有 Windows 才編的程式（#[cfg(windows)]，例如 Windows Hello、DPAPI）其他工作都編不到（#945 發現）。
-  # 這裡檢查 Rust 能不能編，另外跑共用設定層（settings::，含統一寫入 atomic 與 settings::tests）的測試（含 Windows 才有的「目標檔被占住時重試」那支）；與金鑰憑證測試（quota_readers::，含只有 Windows 才編的守門測試）；不打包、不碰任何 secrets；權限只讀。
+  # 這裡檢查 Rust 能不能編，另外跑共用設定層（settings::，含統一寫入 atomic 與 settings::tests）的測試（含 Windows 才有的「目標檔被占住時重試」那支）；與金鑰憑證測試（quota_readers::，含只有 Windows 才編的守門測試）；存檔補下載標記與存檔位置表（download_mark::、saved_loc::、attach::mark_tests，Windows 才真的讀寫 NTFS 備用資料流）；不打包、不碰任何 secrets；權限只讀。
   windows-check:
     runs-on: windows-latest
     permissions:
@@ -399,7 +399,7 @@ jobs:
         run: cargo check --locked --lib
 
       - name: 跑 Windows 才有的測試（統一寫入重試、金鑰憑證守門、讀寫政策的路徑判定與接合點）
-        run: "cargo test --locked --lib -j 2 -- settings:: quota_readers:: bridge::engines::acp_"
+        run: "cargo test --locked --lib -j 2 -- settings:: quota_readers:: bridge::engines::acp_ download_mark:: saved_loc:: attach::mark_tests"
 
       # #1860 F PR3：工作管理員「重啟終端服務」在 Windows 上用真的 mux 驗過一輪（取代測試機實按）。
       # 取得的是安裝檔用的同一份自建 release（版本與雜湊讀 wezterm-pins.json，驗建置來源證明要 gh）；放進 resources/wezterm（工作樹裡的占位檔會被換成真的，只在這台 runner 上）

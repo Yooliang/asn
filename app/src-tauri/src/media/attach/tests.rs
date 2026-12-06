@@ -3,7 +3,7 @@ use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::sync::{Arc, Mutex};
 
-const ID: &str = "00000000-0000-0000-0000-000000000042";
+pub(super) const ID: &str = "00000000-0000-0000-0000-000000000042";
 
 fn webp(n: usize) -> Vec<u8> {
     let mut v = b"RIFF".to_vec();
@@ -303,10 +303,10 @@ fn 另存_實際路徑_副檔名對齊型別_控制字元去掉_可執行檔擋�
 // ---- 整段流程對本機假伺服器（只聽 127.0.0.1，不碰真實後端） ----
 
 #[derive(Debug, Clone)]
-struct Req { method: String, path: String, key: Option<String>, user: Option<String>, ctype: Option<String>, body: Vec<u8> }
+pub(super) struct Req { method: String, pub(super) path: String, key: Option<String>, user: Option<String>, ctype: Option<String>, body: Vec<u8> }
 
 /// 極簡 HTTP 假伺服器：每個連線讀一個請求、回一個回應；handler 決定內容
-fn serve(handler: impl Fn(&Req, u16) -> (u16, Vec<u8>, &'static str) + Send + Sync + 'static) -> (u16, Arc<Mutex<Vec<Req>>>) {
+pub(super) fn serve(handler: impl Fn(&Req, u16) -> (u16, Vec<u8>, &'static str) + Send + Sync + 'static) -> (u16, Arc<Mutex<Vec<Req>>>) {
     let l = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = l.local_addr().unwrap().port();
     let log: Arc<Mutex<Vec<Req>>> = Arc::new(Mutex::new(vec![]));
@@ -348,7 +348,7 @@ fn serve(handler: impl Fn(&Req, u16) -> (u16, Vec<u8>, &'static str) + Send + Sy
     (port, log)
 }
 
-fn relay_at(port: u16) -> Relay {
+pub(super) fn relay_at(port: u16) -> Relay {
     Relay::new(format!("http://127.0.0.1:{port}/relay"), "fake-key".into(), "T".into(), "T-ASN".into())
 }
 
