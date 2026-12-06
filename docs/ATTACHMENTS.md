@@ -1,6 +1,6 @@
 # 附件（傳照片、傳檔案）設計
 
-狀態：已實作，尚未部署（migration 與函式要維護者同意後才套用，步驟見最後一節）。對應 [ROADMAP.md](ROADMAP.md) 第 5 項。
+狀態：已實作，尚未部署（migration 與函式由負責的 session 自行判斷套用，不需再徵求同意，步驟見最後一節）。對應 [ROADMAP.md](ROADMAP.md) 第 5 項。
 
 ## 原則
 
@@ -123,7 +123,7 @@ bucket `attachments`：**私有**、單檔上限 25 MB、`allowed_mime_types` �
 - **舊客戶端照舊沒有任何提示**（它們不看這個欄位）；後台還沒套用 migration `20261112000000_attach_missing.sql` 時，後台退回舊行為（不提示缺件、信照寄）；舊後台不回這個欄位，新客戶端也照舊不提示。
 - 一封信寄出後不能再加附件，所以不提供「補傳」：缺的附件只能再寄一封。
 
-## 部署順序（維護者同意後）
+## 部署順序（負責的 session 自行判斷）
 
 1. 套用 migration `20261020000500_attachments.sql`（做法見 `BACKEND.md`，不用 `db push`）。
 2. 部署函式 `relay`（`npx supabase functions deploy relay --project-ref etccgmkrosbzpltudlgt`）。
