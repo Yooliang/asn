@@ -6,15 +6,14 @@
 //   4. skill/version.json 與預期一致，且線上技能說明檔換成 LF 之後的雜湊就是 version.json 記的
 // CDN 慢：全部項目重試 attempts 次（預設 10）、每次隔 intervalMs（預設 15 秒）；sleep 與 fetch 都注入，測試不真的等。
 // 純函式：不碰檔案系統（CLI 另外讀本機檔）；訊息只寫哪一項不符，不貼金鑰。
+// 取檔、.sig 比對、大小與雜湊比對、技能說明檔核對，都在 online_checks.mjs（官網部署後的 site_verify_online.mjs 共用同一份）。
 import fs from 'node:fs'
 import path from 'node:path'
-import crypto from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { INSTALLER_HREF_RE, PLATFORM, installerName, installerUrl } from './release-lib.mjs'
-import { skillVersionInfo } from '../site/make-skill-version.mjs'
+import { sha256, getOnline, sigProblems, digestProblems, skillProblems } from './online_checks.mjs'
 
 export const DEFAULT_BASE = 'https://asnmessenger.web.app'
-const sha256 = buf => crypto.createHash('sha256').update(buf).digest('hex')
 
 /**
  * expected：{ version, notes, signature（latest.json 的 signature 欄）, sigText（.sig 原文）, exeSha256, exeSize, skill: { version, sha256 } }
@@ -31,14 +30,6 @@ export async function verifyOnline({ expected, base = DEFAULT_BASE, fetchFn = fe
   return { ok: false, attempts, problems }
 }
 
-async function get(fetchFn, url, t, as) {
-  const u = `${url}${url.includes('?') ? '&' : '?'}t=${t}`
-  let res
-  try { res = await fetchFn(u, { redirect: 'follow', headers: { 'accept-encoding': 'identity', 'cache-control': 'no-cache' } }) } catch (e) { return { err: `連不上 ${url}（${e.message}）` } }
-  if (!res.ok) { await res.body?.cancel?.(); return { err: `${url} 回 HTTP ${res.status}` } }
-  return as === 'text' ? { value: await res.text() } : { value: Buffer.from(await res.arrayBuffer()) }
-}
-
 export async function checkOnce({ expected: e, base, fetchFn, t }) {
   const problems = []
   const url = installerUrl(e.version)
@@ -46,7 +37,7 @@ export async function checkOnce({ expected: e, base, fetchFn, t }) {
   const push = m => problems.push(m)
 
   // 1. latest.json
-  const lj = await get(fetchFn, `${base}/update/latest.json`, t, 'text')
+  const lj = await getOnline(fetchFn, `${base}/update/latest.json`, t, 'text')
   if (lj.err) push(lj.err)
   else {
     let j = null
@@ -60,17 +51,12 @@ export async function checkOnce({ expected: e, base, fetchFn, t }) {
     }
   }
   // 2. 安裝檔與 .sig（官網路徑，fetch 跟著 302 走）
-  const exe = await get(fetchFn, siteUrl, t, 'buffer')
+  const exe = await getOnline(fetchFn, siteUrl, t, 'buffer')
   if (exe.err) push(exe.err)
-  else {
-    if (exe.value.length !== e.exeSize) push(`線上安裝檔大小 ${exe.value.length}，預期 ${e.exeSize}`)
-    if (sha256(exe.value) !== e.exeSha256) push('線上安裝檔的 sha256 與預期不同')
-  }
-  const sig = await get(fetchFn, `${siteUrl}.sig`, t, 'text')
-  if (sig.err) push(sig.err)
-  else if (sig.value.trim() !== String(e.sigText).trim()) push('線上 .sig 與預期不同')
+  else problems.push(...digestProblems({ subject: '線上安裝檔', actual: { sha256: sha256(exe.value), size: exe.value.length }, want: { sha256: e.exeSha256, size: e.exeSize } }))
+  problems.push(...await sigProblems({ fetchFn, url: `${siteUrl}.sig`, t, expected: e.sigText, label: '.sig' }))
   // 3. 首頁連結
-  const home = await get(fetchFn, `${base}/`, t, 'text')
+  const home = await getOnline(fetchFn, `${base}/`, t, 'text')
   if (home.err) push(home.err)
   else {
     const hrefs = [...home.value.matchAll(INSTALLER_HREF_RE)].map(m => m[0])
@@ -78,20 +64,7 @@ export async function checkOnce({ expected: e, base, fetchFn, t }) {
     else for (const h of hrefs) if (h !== `href="${url}"`) push(`線上首頁有連結沒指向這一版：${h}`)
   }
   // 4. 技能說明檔
-  const sv = await get(fetchFn, `${base}/skill/version.json`, t, 'text')
-  if (sv.err) push(sv.err)
-  else {
-    let j = null
-    try { j = JSON.parse(sv.value) } catch { push('線上 skill/version.json 不是合法的 JSON') }
-    if (j && (j.version !== e.skill.version || j.sha256 !== e.skill.sha256)) push('線上 skill/version.json 與預期不同')
-  }
-  const md = await get(fetchFn, `${base}/skill/asn-cloud-agent.md`, t, 'text')
-  if (md.err) push(md.err)
-  else {
-    let info = null
-    try { info = skillVersionInfo(md.value) } catch (x) { push(`線上技能說明檔讀不出版本：${x.message}`) }
-    if (info && info.sha256 !== e.skill.sha256) push('線上技能說明檔的雜湊與 version.json 記的不同')
-  }
+  problems.push(...await skillProblems({ fetchFn, base, t, skill: e.skill }))
   return problems
 }
 
@@ -113,7 +86,7 @@ export async function checkLinuxOnce({ expected: e, base, fetchFn, t }) {
   const push = m => problems.push(m)
   const L = e.linux
   const siteUrl = name => `${base}/update/${encodeURIComponent(name)}`
-  const lj = await get(fetchFn, `${base}/update/latest.json`, t, 'text')
+  const lj = await getOnline(fetchFn, `${base}/update/latest.json`, t, 'text')
   if (lj.err) push(lj.err)
   else {
     let j = null
@@ -128,17 +101,12 @@ export async function checkLinuxOnce({ expected: e, base, fetchFn, t }) {
     }
   }
   for (const f of [L.appImage, L.deb]) {
-    const r = await get(fetchFn, siteUrl(f.name), t, 'buffer')
+    const r = await getOnline(fetchFn, siteUrl(f.name), t, 'buffer')
     if (r.err) push(r.err)
-    else {
-      if (r.value.length !== f.size) push(`線上 ${f.name} 大小 ${r.value.length}，預期 ${f.size}`)
-      if (sha256(r.value) !== f.sha256) push(`線上 ${f.name} 的 sha256 與預期不同`)
-    }
+    else problems.push(...digestProblems({ subject: `線上 ${f.name} `, actual: { sha256: sha256(r.value), size: r.value.length }, want: f }))
   }
-  const sig = await get(fetchFn, `${siteUrl(L.appImage.name)}.sig`, t, 'text')
-  if (sig.err) push(sig.err)
-  else if (sig.value.trim() !== String(L.sigText).trim()) push('線上 AppImage 的 .sig 與預期不同')
-  const home = await get(fetchFn, `${base}/`, t, 'text')
+  problems.push(...await sigProblems({ fetchFn, url: `${siteUrl(L.appImage.name)}.sig`, t, expected: L.sigText, label: 'AppImage 的 .sig' }))
+  const home = await getOnline(fetchFn, `${base}/`, t, 'text')
   if (home.err) push(home.err)
   else {
     for (const f of [L.appImage, L.deb]) if (!home.value.includes(`href="${siteUrl(f.name)}"`)) push(`線上首頁找不到 ${f.name} 的連結`)
