@@ -154,12 +154,22 @@ export const capturePng = async S => Buffer.from((await S('Page.captureScreensho
 // 「頁面掛上了沒」的檢查：回傳一個每次重量的函式，結果 { ok, why }；量不到（頁面還沒就緒、評估丟錯）一律當沒掛上
 export const makeMountCheck = (S, expr) => async () => { try { return (await evalValue(S, expr)) ?? { ok: false, why: '頁面還沒就緒' } } catch { return { ok: false, why: '頁面還沒就緒' } } }
 
-// 等頁面掛上：check 是 makeMountCheck 的函式；每 200 毫秒量一次、最多等 timeoutMs，回傳最後一次量到的 { ok, why }
-export const waitMounted = async (check, timeoutMs) => {
-  const deadline = Date.now() + timeoutMs
+// 等頁面掛上：check 是 makeMountCheck 的函式；每 pollMs（預設 200）毫秒量一次、最多等 timeoutMs，
+// 回傳最後一次量到的 { ok, why }，另帶 waitedMs（實際等了多久）與 stalledMs（等的期間測試行程自己停掉的毫秒）。
+// #2744：stalledMs 選項是「回傳測試行程累計停頓毫秒」的函式（見 stall-watch.mjs）；等的期間新增的停頓不算進 timeoutMs（期限順延同樣毫秒）。
+// 沒傳、或沒有停頓時，期限與原本逐位元相同。now、nap 可注入（測試用假時鐘）
+// 判逾時前先 nap(0) 讓停頓計時器跑一次再判：停頓若剛好發生在最後一次量測的等待裡，計時器要等這一輪處理完才輪得到，額度還沒入帳就判逾時會誤判；
+// 沒有停頓時 nap(0) 不推進時間（假時鐘）、也不多量一次，次數與結束時間不變
+export const waitMounted = async (check, timeoutMs, { now = Date.now, nap = sleep, stalledMs = () => 0, pollMs = 200 } = {}) => {
+  const start = now(), stalledAtStart = stalledMs()
+  const credit = () => stalledMs() - stalledAtStart
+  const expired = () => now() >= start + timeoutMs + credit()
   let c = await check()
-  while (!c.ok && Date.now() < deadline) { await sleep(200); c = await check() }
-  return c
+  while (!c.ok) {
+    if (expired()) { await nap(0); if (expired()) break }
+    await nap(pollMs); c = await check()
+  }
+  return { ...c, waitedMs: now() - start, stalledMs: credit() }
 }
 
 // 假後台表有些時間是組表當下的真實時間（訊息時間「13:03」之類）：組表時把這個行程的 Date 暫時換成固定值 now（跟頁面的假時間同一個），
