@@ -17,6 +17,7 @@ import { localSignPublish, parseArgs as parseSignArgs } from '../../../release/l
 const TAG_DESKTOP = 'v9.9.9'
 const TAG_LINUX = 'linux-v9.9.9'
 const TAG_SIDE = 'v9.9.7'   // 指到沒進 main 的分支提交
+const TAG_NEWER = 'v9.9.10' // 指到 B（比工作樹目前的 HEAD 新）
 const GIT_TEST_FLAGS = ['-c', 'user.name=asn-test', '-c', 'user.email=asn-test@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'tag.gpgsign=false', '-c', 'core.autocrlf=false']
 const gitRun = (cwd, args) => {
   const r = spawnSync('git', [...GIT_TEST_FLAGS, ...args], { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
@@ -68,6 +69,9 @@ function makeReleaseRepo() {
     gitOut(authorDir, ['commit', '-m', '提交 B：標籤之後主線又進了一個提交'])
     const shaB = gitOut(authorDir, ['rev-parse', 'HEAD']).trim()
     gitOut(authorDir, ['push', 'origin', 'main'])
+    // 新標籤：打在 B（比工作樹目前的 HEAD 更新，每次新發版都是這樣）
+    gitOut(authorDir, ['tag', TAG_NEWER])
+    gitOut(authorDir, ['push', 'origin', `refs/tags/${TAG_NEWER}`])
     // 沒進 main 的提交：從 A 另開一條分支多一個提交、打標籤、只把標籤推上去（分支本身不推），所以它不是 origin/main 的祖先
     gitOut(authorDir, ['checkout', '-q', '-b', 'side', shaA])
     fs.writeFileSync(path.join(authorDir, 'side.txt'), '沒進 main 的提交\n')
@@ -78,7 +82,8 @@ function makeReleaseRepo() {
     gitOut(authorDir, ['push', 'origin', `refs/tags/${TAG_SIDE}`])
     gitOut(authorDir, ['checkout', '-q', 'main'])
     const headOf = () => gitOut(wtDir, ['rev-parse', 'HEAD']).trim()
-    const prep = (platform, tag) => prepareWorktree({ git: (a) => gitRun(wtDir, a), readFile: (p) => fs.readFileSync(p, 'utf8'), repoRoot: wtDir, log: () => {} }, { platform, tag })
+    // over：選用，給了就先讓它回答（回 null 才走真的 git）；用來造「git 出錯」這種真 git 造不出來的情形
+    const prep = (platform, tag, over) => prepareWorktree({ git: (a) => over?.(a) ?? gitRun(wtDir, a), readFile: (p) => fs.readFileSync(p, 'utf8'), repoRoot: wtDir, log: () => {} }, { platform, tag })
     // 真正的起手檢查（local_sign_publish 的第 0 步與第 1 步；--platform linux 時由它轉進 linux_publish）：git 全是真的，
     // 只有 gh、firebase、簽章金鑰、貼群組是假的。gh 查 run 一律回「沒有」，所以順利的結果是停在第 1 步「找不到成功 run」，
     // 也就是 HEAD 對標籤、標籤是 main 祖先、workflow 位元組相同這些 git 比對都過了。
@@ -137,6 +142,10 @@ test('#2817 電腦版切到的是標籤那個提交、Linux 切到的是最新 o
     assert.equal(miss.ok, false)
     assert.equal(miss.cat, '找不到標籤 v9.9.8，請確認標籤已推上並抓到本機')
     assert.equal(fx.headOf(), fx.shaA, '找不到標籤時不動工作樹')
+    // 新標籤比工作樹目前的 HEAD 更新（每次新發版都是這樣）：祖先要對 origin/main 看，不是對目前的 HEAD，所以照常成功、HEAD 到標籤的提交
+    const newer = fx.prep('desktop', TAG_NEWER)
+    assert.equal(newer.ok, true, `新標籤要成功：${newer.cat}`)
+    assert.equal(fx.headOf(), fx.shaB, '電腦版 HEAD 要到新標籤的提交')
     // Linux：HEAD 是最新的 origin/main（標籤之後才進的那個提交）
     const pl = fx.prep('linux', TAG_LINUX)
     assert.equal(pl.ok, true, `Linux 準備工作樹：${pl.cat}`)
@@ -159,6 +168,11 @@ test('#2817 電腦版切標籤前先確認該提交在 origin/main 上：標籤�
     const second = fx.prep('desktop', TAG_SIDE)
     assert.equal(second.ok, false)
     assert.equal(fx.headOf(), fx.shaB, '從最新 main 出發時也原地不動')
+    // git 自己出錯（結束碼 128，不是「不是祖先」的 1）也一律失敗、不放行：真 git 造不出這種情形，這一案用假的回答
+    const broken = fx.prep('desktop', TAG_DESKTOP, (a) => a[0] === 'merge-base' ? { status: 128, stdout: '', stderr: 'fatal: Not a valid object name origin/main' } : null)
+    assert.equal(broken.ok, false, 'git 出錯不能放行')
+    assert.equal(broken.cat, `標籤 ${TAG_DESKTOP} 的提交不在 main 上，不自動發佈`)
+    assert.equal(fx.headOf(), fx.shaB, 'git 出錯時工作樹原地不動')
     // 對照：同一個倉庫裡，標籤在 main 上的電腦版照常準備成功
     assert.equal(fx.prep('desktop', TAG_DESKTOP).ok, true)
     assert.equal(fx.headOf(), fx.shaA)
