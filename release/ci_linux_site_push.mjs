@@ -7,7 +7,7 @@
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs, realGit, run, SITE_FILES } from './ci_site_push.mjs'
-import { bad, patchLinuxLinks, LINUX_PLATFORM } from './linux_latest_lib.mjs'
+import { bad, patchLinuxLinks, LINUX_PLATFORM, linuxUrl, appImageName } from './linux_latest_lib.mjs'
 
 const parse = (text, what) => { try { return JSON.parse(text) } catch { return bad(`${what} 不是合法的 JSON`) } }
 
@@ -19,8 +19,12 @@ export const linuxTransform = version => (file, srcText, readFile) => {
   const main = parse(mainText, 'main 上的 latest.json')
   if (main?.version !== version) bad(`main 上的 latest.json 版本是 ${main?.version}，不是這次的 ${version}：Linux 版要接在同版的電腦版之後，請先發電腦版`)
   if (!main.platforms?.['windows-x86_64']) bad('main 上的 latest.json 沒有 windows-x86_64 項：請先發電腦版')
-  const mine = parse(srcText, 'artifact 的 latest.json').platforms?.[LINUX_PLATFORM]
-  if (!mine?.signature || !mine?.url) bad(`artifact 的 latest.json 沒有完整的 ${LINUX_PLATFORM} 項`)
+  const art = parse(srcText, 'artifact 的 latest.json').platforms?.[LINUX_PLATFORM]
+  if (!art) bad(`artifact 的 latest.json 沒有 ${LINUX_PLATFORM} 項`)
+  const wantUrl = linuxUrl(version, appImageName(version)), sig = String(art.signature ?? '').trim()
+  if (art.url !== wantUrl) bad(`artifact 的 ${LINUX_PLATFORM} 項下載網址不對：期望 ${wantUrl.slice(0, 80)}，實際 ${String(art.url).slice(0, 80)}`)
+  if (!sig) bad(`artifact 的 ${LINUX_PLATFORM} 項簽章是空的：期望非空白字串，實際 ${JSON.stringify(art.signature ?? null).slice(0, 80)}`)
+  const mine = { signature: sig, url: wantUrl }
   const have = main.platforms[LINUX_PLATFORM]
   if (have) {
     if (have.signature === mine.signature && have.url === mine.url) return mainText

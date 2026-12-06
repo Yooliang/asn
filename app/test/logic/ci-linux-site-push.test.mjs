@@ -11,7 +11,7 @@ import { linuxTransform } from '../../../release/ci_linux_site_push.mjs'
 
 const V = '0.2.48'
 const WIN = sig => ({ signature: sig, url: 'https://x/win.exe' })
-const LIN = sig => ({ signature: sig, url: 'https://x/ASN_0.2.48_amd64.AppImage' })
+const LIN = (sig, url = 'https://asnmessenger.web.app/update/ASN_0.2.48_amd64.AppImage') => ({ signature: sig, url })
 const latest = (version, platforms) => `${JSON.stringify({ version, notes: 'n', platforms }, null, 2)}\n`
 const INDEX = '<section id="download">\n  <a href="w">下載 Windows 版</a>\n</section>\n'
 const sh = (cwd, ...a) => execFileSync('git', a, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
@@ -90,6 +90,21 @@ test('重跑：main 已有相同的 linux 項 → pushed:false、不產生新提
   await assert.rejects(run(d.opts, d.deps(d.real)), /已有不同的 linux-x86_64 項：不覆蓋/)
   assert.equal(d.head(), before)
   d.done()
+})
+
+test('外來內容不上 main：artifact 的 linux 項網址指到別的檔名／別的網域／別的版本、簽章是空白 → 丟錯、main 不變', async () => {
+  const ok = 'https://asnmessenger.web.app/update/'
+  for (const [linux, want] of [
+    [LIN('l1', `${ok}ASN_0.2.48_amd64.deb`), /下載網址不對/],
+    [LIN('l1', 'https://evil.example/update/ASN_0.2.48_amd64.AppImage'), /下載網址不對/],
+    [LIN('l1', `${ok}ASN_0.2.47_amd64.AppImage`), /下載網址不對/],
+    [LIN('   '), /簽章是空的/],
+  ]) {
+    const s = setup({ artLatest: latest(V, { 'windows-x86_64': WIN('w1'), 'linux-x86_64': linux }) }), before = s.head()
+    await assert.rejects(run(s.opts, s.deps(s.real)), want)
+    assert.equal(s.head(), before)
+    s.done()
+  }
 })
 
 test('空檔：artifact 的 latest.json 或 index.html 是 0 位元組 → 丟錯、不推', async () => {
