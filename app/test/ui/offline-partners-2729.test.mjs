@@ -8,6 +8,8 @@ import { AsnCore } from '../../ui/lib/core/core.mjs'
 import { friendId, readSavedArchive, upgradedSavedFriend } from '../../ui/lib/partner-id.mjs'
 import { buildFriends } from '../../ui/lib/roster/roster.mjs'
 import { barSlots } from '../../ui/lib/chat/actionbar.mjs'
+import { activeFriends } from '../../ui/lib/partner/archive.mjs'
+import { rosterGroups } from '../../ui/lib/mobile/mobile.mjs'
 import { memStore } from '../helpers.mjs'
 import { PID, fid, withCodes } from '../fake-relay.mjs'
 
@@ -157,4 +159,37 @@ test('丙：AsnCore 對離線沒編號的列記一筆（同一批只記一次，
   assert.equal(noted().length, 2, '清空了不再記')
   assert.equal(c.snapshot().unnumbered ?? 0, 0, '離線的不算進畫面上「有幾位暫時沒有編號」')
   await c.stop()
+})
+
+// 端到端（手機名單畫面層）：後台名單 → AsnCore 真路徑（buildFriends → mergeFriends）→ activeFriends → rosterGroups
+const rosterOf = async list => {
+  const c = mk(memStore(null), () => ({ members: [{ id: 'H', name: '家用機', agents: [{ name: '乙在線', status: 'idle', partner_id: P2 }], offline_agents: list, archived_keys: [] }] }), [])
+  await c.start()
+  const friends = c.snapshot().friends
+  await c.stop()
+  return friends
+}
+const groupsOf = (friends, o = {}) => rosterGroups(activeFriends(friends), { selfNode: 'ME', ...o })
+
+test('_2729_ 手機名單：補回的離線夥伴列出現在自己設備那組，排在線列之後，沒搜尋字也不被濾掉', async () => {
+  const friends = await rosterOf([OFF('甲已關', { partner_id: P1 })])
+  const off = friends.find(f => f.partnerId === P1)
+  assert.ok(off, '核心合併後名單有離線列')
+  assert.deepEqual([off.status, off.archived], ['offline', false])
+  const groups = groupsOf(friends)
+  const g = groups.find(x => x.node === 'H')
+  assert.ok(g, '自己設備那一組存在')
+  assert.deepEqual(g.items.map(f => [f.nick, f.status]), [['乙在線', 'online'], ['甲已關', 'offline']], '與在線列並列、離線排在後')
+  assert.equal(groups.flatMap(x => x.items).filter(f => f.partnerId === P1).length, 1, '只出現在一組、一次')
+  assert.deepEqual(groupsOf(friends, { query: '甲已關' }).find(x => x.node === 'H').items.map(f => f.nick), ['甲已關'], '搜尋離線列名字找得到')
+})
+
+test('_2729_ 手機名單反例：已封存的補回列不在一般設備組；同代號已有在線列時離線列被略過', async () => {
+  const archivedRow = await rosterOf([OFF('丙封存', { partner_id: P1, archived: true })])
+  assert.equal(archivedRow.find(f => f.partnerId === P1)?.archived, true, '核心合併後帶封存旗標')
+  const g = groupsOf(archivedRow).find(x => x.node === 'H')
+  assert.deepEqual(g.items.map(f => f.nick), ['乙在線'], '封存的不在一般組')
+  // 同一代號：在線列（乙在線，P2）與改名前留下的離線列
+  const dup = await rosterOf([OFF('舊名', { partner_id: P2 })])
+  assert.deepEqual(groupsOf(dup).find(x => x.node === 'H').items.map(f => [f.nick, f.status]), [['乙在線', 'online']], '離線的舊名列不重複出現')
 })
