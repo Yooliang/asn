@@ -23,9 +23,10 @@ on:
 permissions:
   contents: read
 
+# #1947-2：main 上的真部署不被後到的 run 取消（後到的排隊）；只有 PR 的演練才取消舊的
 concurrency:
   group: site-deploy-dryrun-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   site-dryrun:

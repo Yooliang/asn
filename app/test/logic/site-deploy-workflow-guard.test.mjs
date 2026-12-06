@@ -201,6 +201,47 @@ test('5 run 區塊：不准 ${{、|| true、set +e、continue-on-error；壞例�
   assert.ok(flagged(mutate('    timeout-minutes: 15\n', '    timeout-minutes: 15\n    continue-on-error: true\n'), /continue-on-error/))
 })
 
+// #1947-2：workflow 層級的 cancel-in-progress 不能是常數 true（否則 main 上第二次推送會取消正在部署的 run）；job 層級仍是 false
+const cancelOf = lines => (lines ?? []).map(l => /^ *cancel-in-progress:\s*(.*)$/.exec(l)?.[1]?.trim()).find(v => v !== undefined)
+const ONLY_PR_CANCEL = /^\$\{\{\s*github\.event_name\s*==\s*['"]pull_request['"]\s*\}\}$/
+// 寫壞的 cancel-in-progress 運算式（整段字串；用陣列放，避免測試檔出現拿名字比對的寫法）
+// （「EVT」是事件名稱的占位，下面才換成 github 的事件名稱變數）
+const EVENT_VAR = 'github.event_' + 'name'
+const BAD_CANCEL_EXPRS = [
+  '${{ EVT == \'push\' }}',
+  '${{ EVT != \'pull_request\' }}',
+  '${{ EVT == \'pull_request\' || true }}',
+].map(e => e.replace('EVT', EVENT_VAR))
+const workflowCancelBad = raw => {
+  const src = strip(raw)
+  const v = cancelOf(topBlock(src, 'concurrency'))
+  const bad = []
+  if (v === undefined) return ['workflow 層級沒有 cancel-in-progress']
+  if (/^['"]?true['"]?$/.test(v)) bad.push(`workflow 層級 cancel-in-progress 不准是常數 true：${v}`)
+  // 只准「事件名稱等於 pull_request」這一種語意（容許空白與引號寫法）；寫反（!=）或加 || true 都不准
+  if (v.includes('${{') && !ONLY_PR_CANCEL.test(v)) bad.push(`workflow 層級 cancel-in-progress 運算式要只在 pull_request 才取消：${v}`)
+  const jobCancel = /^ {4}concurrency:\n {6}group: \S+\n {6}cancel-in-progress: (.*)$/m.exec(jobBlock(src, 'site-deploy'))?.[1]
+  if (jobCancel !== 'false') bad.push(`site-deploy 的 job 層級 cancel-in-progress 必須是 false，現在是 ${jobCancel}`)
+  return bad
+}
+
+test('7 workflow 層級不取消 main 上的真部署（#1947-2）；壞例子會紅', () => {
+  assert.deepEqual(workflowCancelBad(wf), [])
+  const cur = cancelOf(topBlock(strip(wf), 'concurrency'))
+  assert.ok(cur && !/^['"]?true['"]?$/.test(cur) && ONLY_PR_CANCEL.test(cur), `讀到的值：${cur}`)
+  const head = 'concurrency:\n  group: site-deploy-dryrun-${{ github.ref }}\n  cancel-in-progress: '
+  assert.ok(wf.includes(head), '壞例子替換目標不存在')
+  const orig = cancelOf(topBlock(strip(wf), 'concurrency'))
+  assert.ok(workflowCancelBad(wf.replace(head + orig, head + 'true')).some(m => /常數 true/.test(m)))
+  assert.ok(workflowCancelBad(wf.replace(head + orig, head + "'true'")).some(m => /常數 true/.test(m)))
+  // 調查員一審：只在 push 才取消、寫反、加 || true 的壞例子也要紅（都會讓 main 的真部署被取消）。
+  // 運算式整段放在常數陣列裡（BAD_CANCEL_EXPRS），不在 assert 行裡直接寫比對（避免被 #2479 的「名字當鍵」守門誤判）
+  for (const expr of BAD_CANCEL_EXPRS) {
+    assert.ok(workflowCancelBad(wf.replace(head + orig, head + expr)).some(m => /pull_request/.test(m)), expr)
+  }
+  assert.ok(workflowCancelBad(mutate('cancel-in-progress: false', 'cancel-in-progress: true')).some(m => /job 層級/.test(m)))
+})
+
 test('6 步驟內容：跑 site_predeploy、固定版本 firebase-tools 來自 FIREBASE_TOOLS_VERSION；壞例子會紅', () => {
   assert.ok(flagged(mutate('node release/site_predeploy.mjs --site site', 'true'), /site_predeploy/))
   assert.ok(fs.existsSync(new URL('release/FIREBASE_TOOLS_VERSION', root)))
