@@ -62,10 +62,22 @@ pub fn write_mark(file: &Path) -> Result<(), String> {
     }
 }
 
-/// 存檔成功後呼叫：標記為網路下載。**永遠不會讓存檔失敗**——寫不進去只留一行 log，沒有回傳值可以往上傳
+/// log 裡用來說「是哪一類檔」的字：只放副檔名，不放路徑與檔名（#2809）。
+/// 路徑含使用者的家目錄名、檔名也可能是個人資訊，而本機 log 只遮 email；副檔名已夠看出是 Office、csv、zip 這幾類。
+/// 只認 8 個字以內的英數副檔名（轉小寫），其他一律說不明，免得奇怪的字串原樣進 log
+fn ext_label(file: &Path) -> String {
+    let Some(ext) = file.extension() else { return "沒有副檔名".into() };
+    match ext.to_str() {
+        Some(e) if !e.is_empty() && e.len() <= 8 && e.chars().all(|c| c.is_ascii_alphanumeric()) => format!(".{}", e.to_ascii_lowercase()),
+        _ => "副檔名不明".into(),
+    }
+}
+
+/// 存檔成功後呼叫：標記為網路下載。**永遠不會讓存檔失敗**——寫不進去只留一行 log，沒有回傳值可以往上傳。
+/// log 只寫哪一類檔（副檔名）與失敗原因，不寫存好的檔的路徑（#2809）
 pub fn mark_after_save(file: &Path, log: &dyn Fn(&str)) {
     if let Err(e) = write_mark(file) {
-        log(&format!("[下載標記] 沒能把存好的檔標記為網路下載（存檔本身已經成功；Office、csv、zip 這幾種檔之後只能用「開啟資料夾」，不能直接開啟）：{}：{e}", file.display()));
+        log(&format!("[下載標記] 沒能把存好的檔標記為網路下載（存檔本身已經成功；Office、csv、zip 這幾種檔之後只能用「開啟資料夾」，不能直接開啟）：{}：{e}", ext_label(file)));
     }
 }
 
