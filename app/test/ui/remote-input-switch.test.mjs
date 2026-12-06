@@ -10,7 +10,7 @@ const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/
 const panel = read('../../ui/lib/settings/settings-panel.mjs'), list = jsSource('ui/pages/list/list.js'), bridgeRs = srcModule('bridge/mod.rs'), lib = srcModule('lib.rs')
 
 
-test('設定頁：有「允許遠端在這台打字」勾選，說明寫清楚紅條與關掉的效果，沒有內部名詞', () => {
+test('設定頁：有「允許遠端在這台打字」勾選，說明寫清楚對話底部的提示與關掉的效果，沒有內部名詞', () => {
   assert.ok(SETTING_OPS.includes('bridge-remote-input'), '動作清單有登記')
 })
 

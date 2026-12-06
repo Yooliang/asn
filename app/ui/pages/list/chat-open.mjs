@@ -8,7 +8,9 @@ import { createSendAttachTo } from '../../lib/photo/attach-send.mjs'
 import { copyText, memberFriendId } from '../../lib/rooms/groups.mjs'
 import { isRoomChat, roomIdOf } from '../../lib/mobile/mobile-rooms.mjs'
 import { avatarFor } from '../../lib/avatar/avatar.mjs'
-import { normalizeMode, normalizeSize, sideAutoFolded, switchMode, toggleCollapsed } from '../../lib/roster/merge.mjs'
+import { normalizeMode, normalizeSize, sideAutoFolded, singlePane, switchMode, toggleCollapsed } from '../../lib/roster/merge.mjs'
+import { friendId } from '../../lib/partner-id.mjs'
+import { viewedBarShown, viewedOpenTarget } from '../../lib/term/term-viewed.mjs'
 import { trailingThrottle } from '../../lib/chat/session.mjs'
 import { closeChatTab, openChatTab, orderTabs } from '../../lib/roster/ctabs.mjs'
 import { totalUnread, notifyPlan } from '../../lib/settings/prefs.mjs'
@@ -34,10 +36,10 @@ import {
   nowPlaying, savedMe, showNowPlaying, skin
 } from './startup-prefs.mjs'
 import {
-  avatars, core, currentSession, dims, friends, groupApi, hub, loadOlder, logs, openedRooms, pane,
+  avatars, beingViewed, core, currentSession, dims, friends, groupApi, hub, loadOlder, logs, openedRooms, pane,
   pushLog, refreshRooms, roomBells, roomFriends, sess, sizes, sync, ui, winSize
 } from './core-roster.mjs'
-import { beingViewed, refreshLaunchersOnBell } from './launch-state.mjs'
+import { refreshLaunchersOnBell, stopBeingViewed } from './launch-state.mjs'
 import {
   buddyOpsCtx, closeRoomMenu, onBuddyMenuPick, refreshOpsCtx, roomMenu
 } from './buddy-menu.mjs'
@@ -224,6 +226,7 @@ core.hub.on('asn:cmd', async c => {
   else if (c.op === 'nudge') { if (!isRoomChat(c.id)) await core.nudge(c.id) }
   else if (c.op === 'bar-record') { if (!isRoomChat(c.id)) core.addBarRecord(c.id, c.text) }   // 對話視窗底部那一條要留的記錄：寫進這位夥伴對話尾端
   else if (c.op === 'attach') await sendAttachTo(c.id, c.photo, c.caption, r => { if (c.token) emit('asn:attach-done', { id: c.id, token: c.token, ...r }) })
+  else if (c.op === 'viewed-stop') { if (typeof c.id === 'string' && c.id) await stopBeingViewed(c.id) }   // 獨立對話視窗：本人在這台切到那位夥伴的「終端」，請名單視窗結束別台的連線（跟整合模式的分頁同一條路）
   else if (c.op === 'open-chat') { if (typeof c.id === 'string' && core.friends.has(c.id)) await openChat(c.id) }   // 分離模式的對話視窗點了群組成員（#1515）；id 已在對話視窗換好，這裡再確認在名單裡
   else if (c.op === 'older') { const r = await loadOlder(c.id, Number.isInteger(c.toSeq) ? { toSeq: c.toSeq } : undefined); emit('asn:older', { id: c.id, ...r }) }
 })
@@ -275,7 +278,33 @@ window.addEventListener('resize', () => {
 })
 if (ui.mode === 'merged') await windowApi.mainLayout(true, sizes.merged.w, sizes.merged.h, true)
 
-watchBeingViewed(core.hub, list => { beingViewed.value = list })   // #2038 PR-4
+// 別台電腦連到這台的終端（#597、#2038 PR-4）：只有名單視窗訂閱，存起來、跟著名單快照送給獨立對話視窗；底部的紅字由各對話窗格自己寫（lib/term/term-viewed.mjs）
+watchBeingViewed(core.hub, list => {
+  const prev = beingViewed.value
+  beingViewed.value = list
+  sync()
+  void openViewedChat(prev, list)
+})
+// 這台沒有任何對話窗格看得到底部訊息列（名單首頁、通知頁、設定頁，或分開模式沒開著對話視窗）：連線來的當下把被連的那位夥伴的對話打開，紅字才看得到。
+// 照從名單點進去一樣開（整合模式開分頁、分開模式開那位的視窗）；找不到那位夥伴（沒帶代號、不在名單）就不開，紅字照常在已開的窗格上
+async function openViewedChat(prev, next) {
+  const id = viewedOpenTarget(prev, next, pid => { const fid = friendId(info.node, pid); return fid && core.friends.has(fid) ? fid : '' })
+  if (!id) return
+  try {
+    if (await barPaneShown()) return
+    await openChat(id)
+  } catch (e) { console.info('[ASN] 別台連線時沒能打開那位夥伴的對話', String(e?.message ?? e)) }
+}
+async function barPaneShown() {
+  if (ui.mode === 'merged') {
+    const activeIsChat = Boolean(ui.active) && (core.friends.has(ui.active) || isRoomChat(ui.active))
+    const listOnly = singlePane({ mode: ui.mode, width: window.innerWidth, hasTabs: ui.tabs.length > 0, showList: pane.showList }) === 'list'
+    return viewedBarShown({ merged: true, mainVisible: await windowApi.mainVisible(), activeIsChat, listOnly })
+  }
+  const [chats] = await windowApi.openWindows()
+  const seen = await Promise.all(chats.map(cid => windowApi.chatVisible(cid)))
+  return viewedBarShown({ merged: false, chatsVisible: seen.filter(Boolean).length })
+}
 core.on('relay-bell', p => { void core.pull('bell'); core.refreshRosterSoon(); roomBells.ring(p); refreshLaunchersOnBell() })   // #2038 PR-5；Rust 端的 Realtime 門鈴：收信，也立刻重拉名單（別台設備的忙碌／閒置變了也是敲這個鈴）
 window.addEventListener('focus', () => core.refreshRosterSoon())   // 回到前景立刻更新名單
 core.on('asn:open', c => void openChat(c.cid))   // 提示被點了

@@ -287,9 +287,6 @@
 .fp-qr-box{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:4px 0}
 .fp-qr{display:block;image-rendering:pixelated;border:1px solid var(--line,#c8d4e0)}
 .pair-warn{margin:0;color:var(--danger,#b3261e)}
-.viewed-bar{flex:none;display:flex;align-items:center;gap:8px;justify-content:space-between;padding:6px 10px;background:#b3261e;color:#fff;font-size:13px}
-/* 被打字（0.2.10）：比被看更醒目 */
-.viewed-bar-input{background:#7a0d0d;font-size:15px;font-weight:700;padding:10px 12px;border-bottom:3px solid #ffcc00}
 .term-remote-switch{margin:4px 0 0;padding:0 var(--chat-gap)}
 /* 電腦版看別台終端：黑色畫面和下面的訊息框（.compose-main）左右對齊、四周留同樣的間距（--chat-gap）；狀態文字在最下面的狀態列 */
 .term-view.term-desk{padding:var(--chat-gap) var(--chat-gap) 0;border-bottom:0}

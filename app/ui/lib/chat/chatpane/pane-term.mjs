@@ -5,6 +5,7 @@ import { canOfferConsole, groupMenuItems, opsMenuItems, sameFriend } from '../ac
 import { REMOTE_LABEL, REMOTE_TIP, askRemote, remoteEntry } from '../../term/term-remote.mjs'
 import { TYPING_ENDED_TEXT, createGrace } from '../../term/term-grace.mjs'
 import { INPUT_TEXT } from '../../term/term-remote-input.mjs'
+import { viewedIdsOf } from '../../term/term-viewed.mjs'
 import {
   STUCK_POLL_MS, createWaitPoll, askTermService, mTermToggle, nextTermState, restoreTop, scrollMemo,
   stuckCodeOf, stuckNote, termBaseOk, termEntry
@@ -162,6 +163,9 @@ export function usePaneTerm({ props, emit, bar, say }) {
     watch(remoteLive, a => { if (a) void probeRemote() })
     onMounted(() => { void probeRemote() })
     watch(() => props.friend?.id, () => { termViewOn.value = false; termInService.value = null })
+    // 別台正連到這位夥伴的終端時，本人在這台按「終端」切過來＝接手：結束那些連線（底部的紅字跟著撤回）。只看「切到終端」這一下：
+    // 別台連進來時本機終端本來就開著，不踢本人（#597：被連的這台一定要看得到畫面），要結束就切走再切回來
+    watch(termViewOn, on => { if (on) for (const id of viewedIdsOf(props.beingViewed, termPartnerId.value)) emit('viewed-stop', id) })
     watch(() => [props.friend?.id, props.friend?.status, termPartnerId.value, termBase.value, props.active].join('\n'), () => void probeTerm(), { immediate: true })
     // 訊息列表收起再回來，停在原本看的位置（原本在底部就回到底部，新訊息看得到）
     let termScroll = null

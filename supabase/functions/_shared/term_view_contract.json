@@ -21,6 +21,7 @@
     "from_pub",
     "from_platform",
     "window_name",
+    "partner_id",
     "topic",
     "expires_s",
     "d_eph_pub",

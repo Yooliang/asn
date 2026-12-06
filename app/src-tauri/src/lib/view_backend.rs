@@ -183,8 +183,21 @@ pub(super) fn start_device_key_publish(relay: std::sync::Arc<Relay>, data_dir: s
 #[cfg(desktop)]
 #[derive(Default)]
 pub(super) struct BeingViewed {
-    /// 觀看編號 → （誰、哪個視窗、本人按結束、是不是打字）
-    pub(super) open: std::sync::Mutex<std::collections::HashMap<String, (String, String, Arc<std::sync::atomic::AtomicBool>, bool)>>,
+    /// 觀看編號 → 那一條連線。夥伴代號讓畫面認出是哪位夥伴（不靠視窗名）；後台沒帶（舊列）就是 None
+    pub(super) open: std::sync::Mutex<std::collections::HashMap<String, ViewedEntry>>,
+}
+
+/// 一條被看的連線：（誰、哪個視窗、本人按結束、是不是打字、夥伴代號）
+#[cfg(feature = "gui")]
+#[cfg(desktop)]
+pub(super) type ViewedEntry = (String, String, Arc<std::sync::atomic::AtomicBool>, bool, Option<partner::id::PartnerId>);
+
+/// 「正在被看」事件裡的一筆（畫面讀 id、who、window、input、partnerId；後台沒帶夥伴代號的舊列，partnerId 是 null）
+#[cfg(feature = "gui")]
+#[cfg(desktop)]
+pub(super) fn being_viewed_row(id: &str, entry: &ViewedEntry) -> Value {
+    let (who, win, _, input, partner_id) = entry;
+    serde_json::json!({ "id": id, "who": who, "window": win, "input": input, "partnerId": partner_id })
 }
 
 #[cfg(feature = "gui")]
@@ -192,7 +205,7 @@ pub(super) struct BeingViewed {
 impl BeingViewed {
     /// 通知畫面，並把視窗叫出來：「正在被看」不能被藏住
     pub(super) fn publish(&self, app: &AppHandle) {
-        let list: Vec<Value> = self.open.lock().unwrap_or_else(|e| e.into_inner()).iter().map(|(id, (who, win, _, input))| serde_json::json!({ "id": id, "who": who, "window": win, "input": input })).collect();
+        let list: Vec<Value> = self.open.lock().unwrap_or_else(|e| e.into_inner()).iter().map(|(id, entry)| being_viewed_row(id, entry)).collect();
         let _ = app.emit("term-being-viewed", &list);
         if !list.is_empty() {
             if let Some(w) = app.get_webview_window("list") {

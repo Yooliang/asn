@@ -53,14 +53,12 @@ test('遠端打字的固定頭尾：頭「遠端打字・」尾「・含回答�
   assert.equal(remoteBarState({ phase: 'ended', soon: false, note: '對方沒有允許', warn: '', main, danger: true }).tail, undefined)
 })
 
-test('被看與被打字的紅條（視窗上方）：新句子，不再有舊句子，「結束」鈕還在', () => {
+test('別台連到這台：視窗上方的紅條（含「結束」鈕）拿掉了，名單頁與所有樣式檔都沒有 .viewed-bar；字改寫在底部條（寫法見 being-viewed-bar.test.mjs）', () => {
   const html = read('pages/list/list.html')
-  const bar = html.split('\n').find(l => l.includes('class="viewed-bar"'))
-  assert.ok(bar, '找得到紅條那一行')
-  assert.ok(bar.includes('⚠ 遠端打字・{{ v.who }} → {{ v.window }}・含回答權限框｜不是你請按結束'), '打字的紅條')
-  assert.ok(bar.includes('遠端看畫面・{{ v.who }} → {{ v.window }}｜不是你請按結束'), '看畫面的紅條')
-  assert.doesNotMatch(bar, /可以回答權限框|如果不是你|正在這台的夥伴|正在看夥伴/)
-  assert.match(bar, /<button class="aero-btn" type="button" @click="stopBeingViewed\(v\.id\)">結束<\/button>/)
+  assert.doesNotMatch(html, /viewed-bar|不是你請按結束|stopBeingViewed\(v\.id\)/, '名單頁沒有紅條那一行')
+  for (const f of walk(UI).filter(p => p.endsWith('.css'))) assert.doesNotMatch(fs.readFileSync(f, 'utf8'), /viewed-bar/, `${path.relative(UI, f)}：紅條的樣式一起拿掉`)
+  // 底部條的範本還是只有那三段（固定頭、中間、固定尾），沒有為別台連線多出元件或按鈕
+  assert.doesNotMatch(read('lib/chat/chatpane/template.mjs'), /viewed|beingViewed/, '範本不為這件事多一個節點，字走 createBarStatus')
 })
 
 // ---- 樣式：高度只引用 --bar-h，不再寫死 22／32／44 ----

@@ -213,6 +213,7 @@ test('通知：只有被看的那台、接受之後；文字固定；同一筆�
   const box = (await db.query(`select body, from_agent from relay.messages where from_node = '${Z}' order by created_at desc limit 1`)).rows[0]
   assert.equal(box.from_agent, 'ASN 通知')
   assert.ok(box.body.includes('工作機') && box.body.includes('小乙') && box.body.includes('如果不是你'))
+  assert.ok(box.body.includes('打開那位夥伴的「終端」結束連線') && !box.body.includes('按結束'), box.body)   // 20261206120000：結束的方式改成打開那位夥伴的「終端」
   const count = async () => (await db.query(`select count(distinct coalesce(fanout_id, id))::int n from relay.messages where kind = 'notice:view'`)).rows[0].n
   const before = await count()
   assert.equal((await notice(s.id)).notify, 'sent')

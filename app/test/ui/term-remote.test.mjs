@@ -122,11 +122,12 @@ test('#1029 收到的畫面直接是內容（拆 payload 在 lib/core/host.mjs�
   }
 })
 
-test('#1029 被看的那台的紅條放在左右並排的區塊外面：只佔上方一條，不會被撐成整條高', () => {
+test('#1029 被看的那台不再有頂端紅條（不會再有撐高 .shell 的問題）：連線名單交給對話窗格，名單頁、獨立對話視窗都接上', () => {
   const html = read('../../ui/pages/list/list.html')
-  const bar = html.indexOf('<div class="viewed-bar"'), shell = html.indexOf('<div class="shell"')
-  assert.ok(bar > 0 && shell > 0 && bar < shell, '紅條在 .shell 前面（.win 是上下排的）')
-  assert.match(styleCss(), /\.viewed-bar\{flex:none;/, '紅條不伸縮')
+  assert.ok(!html.includes('viewed-bar'), '名單頁沒有紅條')
+  assert.doesNotMatch(styleCss(), /\.viewed-bar/, '樣式也沒有')
+  assert.match(html, /<chat-pane [^>]*:being-viewed="beingViewed" @viewed-stop="stopBeingViewed"/, '名單頁的對話窗格拿到名單、本人切到「終端」時結束連線')
+  assert.match(read('../../ui/pages/chat/chat.html'), /<chat-pane [^>]*:being-viewed="beingViewed" @viewed-stop="viewedStop"/, '獨立對話視窗也一樣')
 })
 
 test('看別台時上方寫設備名稱，不是節點代號（「正在看「H」」）：先用名單上的設備名', () => {

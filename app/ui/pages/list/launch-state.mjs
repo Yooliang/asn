@@ -26,7 +26,7 @@ import { createReplaceFlow, newReplaceState, syncAfterReplace } from '../../lib/
 import { followSelfRename, renameDeviceFromPage } from '../../lib/device/device-rename.mjs'
 import { reactive, ref, watch } from './boot.mjs'
 import { devSync, info, me, nickNotice, notifyPrefs, reloadReleases } from './startup-prefs.mjs'
-import { core } from './core-roster.mjs'
+import { beingViewed, core } from './core-roster.mjs'
 
 // ---------- 開新夥伴 ----------
 export const cliTools = ref({})
@@ -58,8 +58,8 @@ export function showLaunchOkToast(ok) {
   void windowApi.showToast({ cid, title: t.title, line: t.line, status: f?.status ?? 'online', hue: hueOf(cid || ok.name), dp: initial(ok.name), av: null })
     .catch(e => console.info('[ASN] 開好的提示開不起來', String(e?.message ?? e)))
 }
-// 別台正在看這台（#597）：一定顯示，不能關，只能按結束。Rust 在傳第一幅之前就會通知這裡
-export const beingViewed = ref([])
+// 別台正在看這台（#597）：一定顯示（對話底部的紅字），只能結束。Rust 在傳第一幅之前就會通知這裡；名單放在 core-roster.mjs（跟著名單快照送給獨立對話視窗）
+export { beingViewed }
 export const stopBeingViewed = id => termRemoteApi.viewedStop(id).catch(e => console.info('[ASN] 結束觀看失敗', String(e?.message ?? e)))
 // 設定頁「認得的電腦」（#597）：判斷都在 Rust，這裡只讀本機紀錄。第一次記住和金鑰換了的通知由 Rust 寄信，不在這裡
 export const known = reactive({ peers: [], busy: false, error: '', renameError: '', shown: false, ownFp: '' })
