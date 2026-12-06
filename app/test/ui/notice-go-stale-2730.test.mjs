@@ -3,6 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { AsnCore } from '../../ui/lib/core/core.mjs'
+import { buildDeviceTree } from '../../ui/lib/device/device-tree.mjs'
 import { claudeLoginLostOf } from '../../ui/lib/account/account-roster.mjs'
 import { NOTICE_GO_QUOTA_MAX_AGE_MS, NOTICE_ID, noticeGoRows } from '../../ui/lib/notice/notice.mjs'
 import { memStore } from '../helpers.mjs'; import { jsSource } from '../helpers/js-module.mjs'
@@ -46,6 +47,11 @@ test('丙：quota 超過 24 小時不列；剛好 24 小時內仍列', async () 
   assert.deepEqual(nodes(rowsOf(await logOf([note('A', 'login', 48 * HOUR)]))), ['A'], '登入通知不看時效')
 })
 
+test('沒有時間戳（t 為 0）的 quota 通知無從判斷時效，照列', () => {
+  const log = [{ k: 'them', t: 0, id: 'q0', kind: 'notice:quota', node: 'A', text: '額度用完\n…' }]
+  assert.deepEqual(nodes(rowsOf(log)), ['A'])
+})
+
 test('丁：另一台電腦、另一個主題的通知不受影響', async () => {
   const log = await logOf([note('A', 'quota', 3 * HOUR), note('B', 'quota', 2 * HOUR), note('A', 'login', HOUR), note('A', 'quota', 30 * 60 * 1000)])
   const rows = rowsOf(log, { loginLost: node => node === 'A', max: 10 })
@@ -65,6 +71,21 @@ test('戊：waiting_login 與 login 同規則（已恢復不列、同台同主�
 
 test('接線：手機把設備樹的現況與現在時間交給 noticeGoRows', () => {
   assert.match(jsSource('ui/pages/m/use-peers-settings.mjs'), /noticeGoRows\(noticeLog\.value, \{ now: Date\.now\(\), loginLost: node => claudeLoginLostOf\(acctDevs\.value, node\) \}\)/)
+})
+
+test('現況取自真的 buildDeviceTree 產出：登入失效＝true、已回報且正常＝false、沒回報＝不知道', () => {
+  const S = 'aaaaaaaa-0000-4000-8000-000000000001', BAD = 'bbbbbbbb-0000-4000-8000-000000000002', OK = 'cccccccc-0000-4000-8000-000000000003', NONE = 'dddddddd-0000-4000-8000-000000000004'
+  const fr = (node, device, agent) => ({ node, device, agent, engine: 'claude', status: 'online', kind: null, partnerId: 'eeeeeeee-0000-4000-8000-0000000000aa' })
+  const rep = accounts => ({ error: '', asnOnline: true, reportedAt: new Date(NOW - 60 * 1000).toISOString(), accounts })
+  const acct = (email, extra = {}) => ({ vendor: 'claude', email, plan: 'pro', current: true, ...extra })
+  const tree = buildDeviceTree({
+    friends: [fr(S, '家用機', 'a1'), fr(BAD, '工作機', 'w1'), fr(OK, '辦公室', 'o1'), fr(NONE, '新電腦', 'n1')], nodeOrder: [S, BAD, OK, NONE], selfNode: S, now: NOW,
+    asn: { [BAD]: [{ status: 'online' }], [OK]: [{ status: 'online' }], [NONE]: [{ status: 'online' }] },
+    launchers: { [S]: { profiles: [{ id: 'claude' }] }, [BAD]: { profiles: [{ id: 'claude' }] }, [OK]: { profiles: [{ id: 'claude' }] } },
+    reports: { [BAD]: rep([acct('bad@x.test', { login_failed: true })]), [OK]: rep([acct('ok@x.test')]), [NONE]: rep([]) },
+    self: { claude: [], codex: { loggedIn: false, text: '' } },
+  })
+  assert.deepEqual([BAD, OK, NONE, 'not-in-tree'].map(n => claudeLoginLostOf(tree, n)), [true, false, undefined, undefined])
 })
 
 test('現況取自設備樹：有登入失效的帳號＝true、都正常＝false、沒回報或沒帳號＝不知道', () => {
