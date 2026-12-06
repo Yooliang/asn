@@ -1,6 +1,6 @@
 // 群組的對話框畫面（建立群組、邀請別人、加入群組、成員與設定）與「待主持人確認」卡片。電腦版與手機版共用。
 // 只顯示、只呼叫 flow（lib/rooms/group-flow.mjs）的方法；不碰網路與 Tauri。畫面上不出現任何節點代號、成員鍵或 x: 代號。
-import { INVITE_NOTE, PRIVACY_NOTE, SEED_MAX, GROUP_NAME_MAX } from './groups.mjs'
+import { INVITE_NOTE, PRIVACY_NOTE, SEED_MAX, GROUP_NAME_MAX, aiRowInfo } from './groups.mjs'
 
 const { computed } = Vue
 const TITLE = { create: '建立群組', invite: '邀請別人加入', join: '加入群組', manage: '成員與設定' }
@@ -13,7 +13,7 @@ export const GroupSheet = {
     const title = computed(() => (s.view === 'manage' && s.roomName ? `${s.roomName}：成員與設定` : TITLE[s.view] ?? ''))
     const fmtTime = t => (t ? new Date(t).toLocaleString('zh-TW', { hour12: false, month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '')
     const onSeed = ev => props.flow.setSeed(ev.target.value)
-    return { s, title, fmtTime, onSeed, INVITE_NOTE, PRIVACY_NOTE, SEED_MAX, GROUP_NAME_MAX }
+    return { s, title, fmtTime, onSeed, aiRowInfo, INVITE_NOTE, PRIVACY_NOTE, SEED_MAX, GROUP_NAME_MAX }
   },
   template: `
 <div class="gs-back" v-if="s.view" @click.self="flow.close()" @keydown.esc="flow.close()">
@@ -29,7 +29,7 @@ export const GroupSheet = {
           <legend>要帶進群組的我的夥伴（可以不選）</legend>
           <label class="gs-pick" v-for="c in s.choices" :key="c.key">
             <input type="checkbox" :checked="s.picks.includes(c.key)" @change="flow.togglePick(c.key)">
-            <span class="gs-pick-name">{{ c.label }}</span><small class="gs-sub" v-if="c.device">{{ c.device }}</small><small class="gs-sub off" v-if="c.status === 'offline'">離線</small>
+            <span class="gs-pick-name">{{ c.label }}</span><small class="gs-sub" v-if="aiRowInfo(c).device">{{ aiRowInfo(c).device }}</small><small class="gs-sub off" v-if="aiRowInfo(c).offline">{{ aiRowInfo(c).offlineText }}</small>
           </label>
         </fieldset>
         <p class="gs-note" v-else>名單上還沒有你的夥伴，先建立空群組也可以，之後再邀請別人或帶夥伴進來。</p>
@@ -86,17 +86,17 @@ export const GroupSheet = {
         </ul>
         <h3 class="gs-h" :class="{ 'gs-focus': s.focusAdd }">加我的另一個 AI</h3>
         <ul class="gs-members">
-          <li v-for="a in s.addable" :key="a.key"><span class="gs-av ai" aria-hidden="true">{{ a.label.slice(0, 1) }}</span><span class="gs-name">{{ a.label }}</span><button class="gs-btn small" type="button" :disabled="s.busy" @click="flow.addAi(a.key)">帶進來</button></li>
-          <li class="gs-empty" v-if="!s.addable.length">你名下沒有其他在線的夥伴可以帶進來。</li>
+          <li v-for="a in s.addable" :key="a.key"><span class="gs-av ai" aria-hidden="true">{{ a.label.slice(0, 1) }}</span><span class="gs-name">{{ a.label }}</span><small class="gs-sub" v-if="aiRowInfo(a).device">{{ aiRowInfo(a).device }}</small><small class="gs-sub off" v-if="aiRowInfo(a).offline">{{ aiRowInfo(a).offlineText }}</small><button class="gs-btn small" type="button" :disabled="s.busy" @click="flow.addAi(a.key)">帶進來</button></li>
+          <li class="gs-empty" v-if="!s.addable.length">你名下沒有其他夥伴可以帶進來。</li>
         </ul>
         <p class="gs-note">{{ PRIVACY_NOTE }}</p>
         <p class="gs-warn" v-if="s.leaving">確定要退出這個群組嗎？你和你帶進來的夥伴都會一起退出。</p>
       </template>
 
-      <p class="gs-err" v-if="s.error" role="alert">{{ s.error }}</p>
       <p class="gs-note" v-if="s.note" role="status">{{ s.note }}</p>
     </div>
 
+    <p class="gs-err" v-if="s.error" role="alert">{{ s.error }}</p>
     <footer class="gs-foot">
       <template v-if="s.view === 'create'">
         <button class="gs-btn" type="button" @click="flow.close()">取消</button>

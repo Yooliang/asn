@@ -3,7 +3,7 @@
 // node 與瀏覽器都能跑，不碰 DOM、不碰 Tauri。給人看的文字純繁體中文；一律不顯示節點代號、視窗成員鍵與 x: 代號。
 import { isAsnWindow, isRelayRoom } from '../roster/roster.mjs'
 import { makeGroupActApi } from '../core/tauri.mjs'
-import { STATUS_RANK } from '../partner/partner-status.mjs'
+import { STATUS_NOTE, STATUS_RANK } from '../partner/partner-status.mjs'
 import { friendId, isPartnerId } from '../partner-id.mjs'
 import { BAD_REQUEST_TEXT } from '../notice/plain-errors.mjs'
 
@@ -33,7 +33,7 @@ const ERR = {
   not_member: '你不在這個群組裡。',
   not_found: '找不到（可能已被移除）。',
   bad_request: BAD_REQUEST_TEXT,
-  bad_member: '只能帶自己名下、已上線的夥伴進群組。',
+  bad_member: '這位夥伴不在你的名單裡，帶不進來。',
   bad_kind: '不認得的危險操作類別。',
   id_taken: '群組代號重複，請再試一次。',
   room_limit: '你建立或參加的群組已達上限。',
@@ -77,6 +77,12 @@ export function aiChoices(friends) {
     out.push({ key, label: String(f.nick || f.agent), device: String(f.device ?? ''), status: f.status || 'offline' })
   }
   return out.sort((a, b) => (STATUS_RANK[a.status] ?? 9) - (STATUS_RANK[b.status] ?? 9) || a.label.localeCompare(b.label, 'zh-Hant'))
+}
+// 挑夥伴的那一列名字後面要顯示的小字：所在設備名，離線的再加「離線」。建立群組的勾選清單與成員與設定的「帶進來」清單共用這一份；
+// 離線字取夥伴狀態表（STATUS_NOTE），不在這裡另寫字面值。c 是 aiChoices 的一列
+export function aiRowInfo(c) {
+  const offline = c?.status === 'offline'
+  return { device: String(c?.device ?? ''), offline, offlineText: offline ? STATUS_NOTE.offline : '' }
 }
 // 這位夥伴的一對一對話能不能「邀請別人加入」（要有節點與視窗名，不是群組、不是 ASN 程式本身）
 export const canInviteFrom = f => Boolean(f && !f.room && windowKeyOf(f) && !isAsnWindow(f) && !String(f.id ?? '').startsWith('pending:'))
