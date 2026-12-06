@@ -167,6 +167,8 @@ jobs:
       - name: 建置未簽章安裝檔
         working-directory: app
         env:
+          # #2744：冒煙失敗時把畫面存在這個資料夾，下面「冒煙失敗時上傳截圖」那一步只傳這裡的 png（與演練流程同一個寫法）
+          ASN_SMOKE_SHOTS: ${{ runner.temp }}/asn-smoke-shots
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
@@ -208,6 +210,17 @@ jobs:
         with:
           name: asn-e2e-shots-${{ github.run_attempt }}
           path: ${{ runner.temp }}/asn-e2e-keep/*
+          if-no-files-found: ignore
+          retention-days: 7
+          overwrite: true
+
+      # 冒煙失敗時留畫面（#2744）：只傳截圖 png、固定目錄、只留 7 天（畫面是冒煙測試的假資料，沒有真實帳號或金鑰）
+      - name: 冒煙失敗時上傳截圖
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: asn-smoke-shots-desktop-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/asn-smoke-shots/*.png
           if-no-files-found: ignore
           retention-days: 7
           overwrite: true
