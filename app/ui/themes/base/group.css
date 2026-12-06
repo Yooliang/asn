@@ -20,7 +20,7 @@
 .gs-sub{color:var(--muted);font-size:11px}.gs-sub.off{color:var(--offline)}
 .gs-lead{margin:0;font-size:14px;line-height:1.55}
 .gs-note{margin:0;font-size:12px;line-height:1.5;color:var(--muted)}
-.gs-err{margin:0;font-size:13px;color:var(--close);font-weight:600}
+.gs-err{flex:none;margin:0;padding:8px 14px;font-size:13px;color:var(--close);font-weight:600}
 .gs-warn{margin:0;font-size:13px;color:#8a5a00;background:var(--warn-bg);border:1px solid var(--warn-line);border-radius:6px;padding:6px 8px}
 .gs-h{margin:4px 0 0;font-size:12px;color:var(--muted);font-weight:700}
 .gs-code{font-family:Consolas,monospace;font-size:12px;word-break:break-all;background:var(--panel-soft);padding:1px 4px;border-radius:3px}
