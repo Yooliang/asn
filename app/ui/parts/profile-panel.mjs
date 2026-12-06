@@ -83,11 +83,11 @@ export const AsnProfilePanel = {
       <label v-if="signedIn">{{ AI_WAKE_LIMIT_LABEL }}<input class="set-input" type="number" inputmode="numeric" min="0" max="200" step="1" v-model="wakeModel" enterkeyhint="done" @change="$emit('commit-wake')" @keydown.enter="$event.target.blur()"><small class="m-fine">{{ AI_WAKE_LIMIT_NOTE }}</small></label>
       <p class="m-err" v-if="wakeErr" role="alert">{{ wakeErr }}</p>
       <p class="m-acct">{{ accountText }}</p>
-      <label>狀態<select class="set-sel" v-model="statusModel"><option v-for="(label, key) in statusOptions" :key="key" :value="key">{{ label }}</option></select></label>
-      <label>個人訊息<input class="set-input" v-model="psmModel" maxlength="60" placeholder="輸入個人訊息" enterkeyhint="done" @keydown.enter="$event.target.blur()"></label>
+      <label data-toast-anchor="foot">狀態<select class="set-sel" v-model="statusModel"><option v-for="(label, key) in statusOptions" :key="key" :value="key">{{ label }}</option></select></label>
+      <label data-toast-anchor="foot">個人訊息<input class="set-input" v-model="psmModel" maxlength="60" placeholder="輸入個人訊息" enterkeyhint="done" @keydown.enter="$event.target.blur()"></label>
     </div>
-    <!-- 登出在「個人」內頁最下面（#1093：不放在設定列表） -->
-    <div class="m-logout">
+    <!-- 登出在「個人」內頁最下面（#1093：不放在設定列表）。狀態、個人訊息、登出三處同名的 foot 錨點，結果提示當成一組（上緣取最高的）放在它們上方 -->
+    <div class="m-logout" data-toast-anchor="foot">
       <asn-button state="danger" :disabled="loggingOut" @click="$emit('logout')">登出</asn-button>
     </div>
   </template>`,

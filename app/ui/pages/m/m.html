@@ -252,7 +252,7 @@
             <chat-pane v-if="noticeChat" :friend="noticeChat" :me="meForChat" :log="noticeLog" :friend-av="avOf(noticeChat)" :me-av="meAv"
               :no-bar="true" :dp-mode="fixedLook.dpMode" :bubble="fixedLook.bubble" :toolbar="fixedLook.toolbar" win-mode="merged" :hide-busy-warn="true" :active="false" :enter-sends="false" :photo-api="photoApi" :hint-names="friends" :load-older="loadOlder"></chat-pane>
             <div class="m-scroll" v-else-if="!localNotices.length"><div class="empty-list">還沒有通知。</div></div>
-            <ul class="m-notice-go" v-if="noticeGos.length" aria-label="待處理的通知">
+            <ul class="m-notice-go" data-toast-anchor="foot" v-if="noticeGos.length" aria-label="待處理的通知">
               <li v-for="r in noticeGos" :key="r.key"><span class="m-notice-go-tx">{{ r.title }}</span><button type="button" class="m-btn" @click="goNotice(r.go)">{{ r.go.label }}</button></li>
             </ul>
           </section>
@@ -296,7 +296,7 @@
                 @open="openAcctInfo" @grip-down="gripDown" @grip-move="gripMove" @grip-up="gripUp" @grip-key="gripKey" @restore="r => acctRestore(r.key)" @forget="r => forgetKnown(r.key)"></asn-device-list>
               <p class="m-err" v-if="kp.error" role="alert">{{ kp.error }}</p>
               </template>
-              <button type="button" class="m-btn m-ops-cancel" @click="closePage">{{ ACCT_TEXT.close }}</button>
+              <button type="button" class="m-btn m-ops-cancel" data-toast-anchor="foot" @click="closePage">{{ ACCT_TEXT.close }}</button>
               <p class="m-fine m-dv-foot" v-if="acctSw.tab === 'accounts'">{{ ACCT_TEXT.quotaNote }}</p>
             </template>
             <template v-else-if="acctSw.phase === 'pick'">
@@ -329,7 +329,7 @@
                 </template>
                 </template>
               </asn-device-detail>
-              <button type="button" class="m-btn m-ops-cancel" @click="closePage">{{ ACCT_TEXT.close }}</button>
+              <button type="button" class="m-btn m-ops-cancel" data-toast-anchor="foot" @click="closePage">{{ ACCT_TEXT.close }}</button>
             </template>
             <template v-else-if="acctSw.phase === 'rm'">
               <p class="m-ops-lead" role="alert">{{ acctRemoveText }}</p>
@@ -345,7 +345,7 @@
             <template v-else>
               <p class="m-prog" :class="acctSw.view ? 'is-' + acctSw.view.phase : ''" role="status">{{ acctSw.view ? acctSw.view.text : '' }}</p>
               <div class="m-bar" v-if="acctSw.view && !acctSw.view.done" aria-hidden="true"><i></i></div>
-              <button type="button" class="m-btn m-ops-cancel" @click="closePage">{{ acctSw.view && acctSw.view.done ? ACCT_TEXT.close : ACCT_TEXT.backToList }}</button>
+              <button type="button" class="m-btn m-ops-cancel" data-toast-anchor="foot" @click="closePage">{{ acctSw.view && acctSw.view.done ? ACCT_TEXT.close : ACCT_TEXT.backToList }}</button>
             </template>
           </div>
             </template>
@@ -461,7 +461,7 @@
 
     <!-- 換內頁前先問一句（開新夥伴第 2 步還沒送出時要換成別的內頁）：底部浮層，樣式沿用「⋯」選單；點外面或系統返回鍵＝留下 -->
     <div class="m-ops" v-if="nav.sheet === 'leave' && leaveAsk" @click.self="answerLeave(false)">
-      <section class="m-ops-panel" role="alertdialog" aria-modal="true" :aria-label="leaveText.title">
+      <section class="m-ops-panel" data-toast-anchor="sheet" role="alertdialog" aria-modal="true" :aria-label="leaveText.title">
         <h2 class="m-ops-h">{{ leaveText.title }}</h2>
         <p class="m-ops-lead">{{ leaveText.lead }}</p>
         <button type="button" class="m-btn m-btn-big" @click="answerLeave(false)">{{ leaveText.stay }}</button>
@@ -471,7 +471,7 @@
 
     <!-- 「⋯」選單：底部浮層，放在三個分頁之外（分頁排有 transform 與裁切，放裡面會被裁掉）；項目與可按條件全部來自 menuItems -->
     <div class="m-ops" v-if="nav.sheet === 'ops'" @click.capture="opsClickGuard" @click.self="back">
-      <section class="m-ops-panel" role="dialog" aria-modal="true" :aria-label="opsTitle">
+      <section class="m-ops-panel" data-toast-anchor="sheet" role="dialog" aria-modal="true" :aria-label="opsTitle">
         <h2 class="m-ops-h">{{ opsTitle }}</h2>
         <template v-if="ops.phase === 'menu'">
           <!-- 關掉用量列後的「用量」：選單第一項（設計稿），錢幣圖示、列高 44 -->
@@ -535,7 +535,7 @@
 
     <!-- 用量抽屜（#2708）：按對話底部用量列任一處、或關掉用量列後從「⋯」的「用量」升起；最上面帳號信箱，接著累積 token 明細，然後整寬的「重新起算」（#2731，條上不放鈕）、最底小一點的「校準數字」 -->
     <div class="m-ops" v-if="nav.sheet === 'usage' && usageSheetView" @click.self="closeUsage">
-      <section class="m-ops-panel usage-panel" role="dialog" aria-modal="true" :aria-label="USAGE_TEXT.sheetTitle">
+      <section class="m-ops-panel usage-panel" data-toast-anchor="sheet" role="dialog" aria-modal="true" :aria-label="USAGE_TEXT.sheetTitle">
         <usage-sheet :view="usageSheetView" @since="sinceUsage" @recalc="recalcUsage"></usage-sheet>
       </section>
     </div>
@@ -543,7 +543,7 @@
     <!-- 「多個連結」的網址清單抽屜（#2737）：看遠端終端時，按鍵區第二列的網址長鈕在畫面上有兩個以上網址時升起；一列一個網址（完整網域加路徑），點哪一列才開那個、開了就收起。
          開著是一筆瀏覽記錄（nav.sheet === 'urls'），系統返回鍵只關掉抽屜、留在同一個對話；標記全是上面現有的 .m-ops 外觀，沒有新增 class -->
     <div class="m-ops" v-if="nav.sheet === 'urls' && urlsSheetView" @click.self="closeUrls">
-      <section class="m-ops-panel" role="dialog" aria-modal="true" :aria-label="URLS_TEXT.title">
+      <section class="m-ops-panel" data-toast-anchor="sheet" role="dialog" aria-modal="true" :aria-label="URLS_TEXT.title">
         <h2 class="m-ops-h">{{ URLS_TEXT.title }}</h2>
         <button v-for="it in urlsSheetView.items" :key="it.url" type="button" class="m-ops-item" :title="it.full" @click="pickUrlsRow(it)"><span class="m-opt-t">{{ it.full }}</span></button>
         <button type="button" class="m-btn m-ops-cancel" @click="closeUrls">{{ URLS_TEXT.cancel }}</button>
@@ -554,7 +554,7 @@
     <asn-relogin-drawer :flow="reloginDrawer"></asn-relogin-drawer>
     <!-- 別台電腦／雲端代理要密碼（#26 第二期）：底部浮層，樣式沿用「⋯」選單。哪台電腦由後台查出，程式與用途是對方自報（標示出來）；密碼在手機上加密才送出 -->
     <div class="m-ops" v-if="nav.sheet === 'secret' && sec.cur" @click.self="laterSecret">
-      <section class="m-ops-panel" role="dialog" aria-modal="true" :aria-label="SECRET_TEXT.title">
+      <section class="m-ops-panel" data-toast-anchor="sheet" role="dialog" aria-modal="true" :aria-label="SECRET_TEXT.title">
         <h2 class="m-ops-h">{{ SECRET_TEXT.title }}</h2>
         <p class="m-ops-lead">{{ sec.cur.link ? SECRET_TEXT.linkLead : SECRET_TEXT.lead }}</p>
         <dl class="m-ops-rows">
@@ -576,7 +576,7 @@
     </div>
     <!-- 電腦要往終端送字／代答提問（#285、#296）：底部浮層，樣式沿用「⋯」選單。哪台電腦由設備名稱對來；預覽只放前 200 字且已去掉控制字元。確認或拒絕都在手機上，不必去遠端桌面 -->
     <div class="m-ops" v-if="nav.sheet === 'termreq' && tq.cur" @click.self="laterTermReq">
-      <section class="m-ops-panel" role="dialog" aria-modal="true" :aria-label="tq.cur.kind === 'answer' ? TERMREQ_TEXT.titleAnswer : TERMREQ_TEXT.titleSend">
+      <section class="m-ops-panel" data-toast-anchor="sheet" role="dialog" aria-modal="true" :aria-label="tq.cur.kind === 'answer' ? TERMREQ_TEXT.titleAnswer : TERMREQ_TEXT.titleSend">
         <h2 class="m-ops-h">{{ tq.cur.kind === 'answer' ? TERMREQ_TEXT.titleAnswer : TERMREQ_TEXT.titleSend }}</h2>
         <p class="m-ops-lead">{{ tq.cur.kind === 'answer' ? TERMREQ_TEXT.leadAnswer : TERMREQ_TEXT.leadSend }}</p>
         <dl class="m-ops-rows">
@@ -598,7 +598,7 @@
     </div>
     <!-- 手機回答權限框（#853）：全文用文字節點顯示，不走 v-html；只有電腦給的選項，按一個就送那個數字 -->
     <div class="m-ops" v-if="nav.sheet === 'permreq' && pq.cur">
-      <section class="m-ops-panel" role="dialog" aria-modal="true" :aria-label="permShownTitle">
+      <section class="m-ops-panel" data-toast-anchor="sheet" role="dialog" aria-modal="true" :aria-label="permShownTitle">
         <h2 class="m-ops-h">{{ permShownTitle }}</h2>
         <!-- #1445 危險提示：放在本文框外面、標題下面的固定位置；字只從電腦端給的代碼查表，絕不從本文推斷；沒比中就什麼都不顯示（不寫「安全」） -->
         <div class="m-perm-warn" v-if="permRisk" role="alert"><b class="m-perm-warn-h">{{ permRisk.title }}</b><ul v-if="permRisk.lines.length"><li v-for="l in permRisk.lines" :key="l">{{ l }}</li></ul><p v-for="n in permRisk.notes" :key="n">{{ n }}</p></div>
@@ -627,7 +627,7 @@
     </div>
     <!-- 確認電腦的指紋：名字、指紋都只用文字節點顯示 -->
     <div class="m-ops" v-if="vp.method && vp.cur && !vp.sheet && fs.phase === 'idle'" @click.self="closeMethodSheet">
-      <section class="m-ops-panel" role="dialog" aria-modal="true" :aria-label="peerSheetTitle">
+      <section class="m-ops-panel" data-toast-anchor="sheet" role="dialog" aria-modal="true" :aria-label="peerSheetTitle">
         <h2 class="m-ops-h">{{ peerSheetTitle }}</h2>
         <p class="m-note m-peer-body">{{ KNOWN_TEXT.methodBody }}</p>
         <button type="button" class="m-btn m-btn-big m-fps-go" :disabled="vp.busy" @click="fpShowStart">{{ KNOWN_TEXT.scanButton }}</button>
@@ -637,7 +637,7 @@
     </div>
     <!-- #1863：請那台電腦自動跳出 QR Code（等待中、出現了、沒有回應、電腦端取消、要更新）；字都在 fp-show.mjs，只用文字節點 -->
     <div class="m-ops" v-if="vp.method && vp.cur && !vp.sheet && fs.phase !== 'idle'">
-      <section :class="['m-ops-panel', 'm-fps', 'm-fps-' + fs.phase]" role="dialog" aria-modal="true" :aria-label="peerSheetTitle">
+      <section :class="['m-ops-panel', 'm-fps', 'm-fps-' + fs.phase]" data-toast-anchor="sheet" role="dialog" aria-modal="true" :aria-label="peerSheetTitle">
         <h2 class="m-ops-h">{{ peerSheetTitle }}</h2>
         <template v-if="fs.phase === 'wait'">
           <span class="m-fps-spin" aria-hidden="true"></span>
@@ -667,7 +667,7 @@
       </section>
     </div>
     <div class="m-ops" v-if="vp.sheet && vp.cur && vp.ch" @click.self="closePeerSheet">
-      <section class="m-ops-panel" role="dialog" aria-modal="true" :aria-label="peerSheetTitle">
+      <section class="m-ops-panel" data-toast-anchor="sheet" role="dialog" aria-modal="true" :aria-label="peerSheetTitle">
         <h2 class="m-ops-h">{{ peerSheetTitle }}</h2>
         <p class="m-note m-peer-body">{{ peerSheetBody }}</p>
         <p class="m-err" v-if="vp.error" role="alert">{{ vp.error }}</p>

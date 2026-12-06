@@ -9,7 +9,7 @@ export const CHATPANE_TEMPLATE = `
   <term-view v-if="termShown" ref="tvEl" @unsent="restoreDraft" :api="termViewApi" :event-hub="eventHub" :partner-id="termPartnerId" :name="termViewName" :active="active" :keep="viewActive === null"></term-view>
   <remote-view v-if="remoteShown && !typingShown" ref="rvEl" :ended-note="typingEndedNote" :api="remoteViewApi" :event-hub="eventHub" :node="friend.node" :name="termViewName" :machine="friend.device || friend.machine || friend.nodeName || ''" :active="remoteLive" :bar-inline="false" @cancel="showMsgs" @status="s => setRemoteBar('view', s)" @started="$emit('remote-started', $event)" @ended="$emit('remote-ended')" @screen="onRemoteScreen"></remote-view>
   <remote-input v-if="typingShown" ref="rinEl" @unsent="restoreDraft" :bar-inline="false" @status="s => setRemoteBar('input', s)" :api="remoteInputApi" :event-hub="eventHub" :node="friend.node" :name="termViewName" :machine="friend.device || friend.machine || friend.nodeName || ''" :active="remoteLive" @back="remoteTyping = false" @screen="onRemoteScreen" :snap="waitSnap" @phase="p => { inputPhase = p }" @refused="onInputRefused"></remote-input>
-  <div class="m-term-keys" v-if="keyRowShown" role="group" :aria-label="KEYS_TEXT.row">
+  <div class="m-term-keys" :data-toast-anchor="phone ? 'foot' : null" v-if="keyRowShown" role="group" :aria-label="KEYS_TEXT.row">
     <button v-for="k in TERM_KEYS" :key="k.id" type="button" class="m-term-key" :class="'k-' + k.id" :aria-label="k.aria" :disabled="!keysUsable" @click="pressKey(k)">{{ k.label }}</button>
     <button type="button" class="m-term-copy" :aria-label="KEYS_TEXT.copy" :title="KEYS_TEXT.copy" @click="copyScreen"><line-icon name="copy" :size="22"></line-icon>{{ KEYS_TEXT.copyLabel }}</button>
     <span class="m-term-copied" role="status" v-if="copyNote">{{ copyNote }}</span>
@@ -96,7 +96,7 @@ export const CHATPANE_TEMPLATE = `
       </div>
     </div>
   </div>
-  <div class="compose-row" :class="{ 'is-term': mSwitch && remoteShown }" v-if="!isNotice">
+  <div class="compose-row" :data-toast-anchor="phone ? 'foot' : null" :class="{ 'is-term': mSwitch && remoteShown }" v-if="!isNotice">
     <div class="compose-main" :class="{ 'lc-typing': lcTyping, 'lc-row': lineRow }">
       <div class="toolbar" :class="{ 'mc-open': plusOpen, 'mc-has-dict': showDictBtn }" @click="onToolbarClick" @keydown.esc="plusOpen = false">
         <span class="tool-group" v-show="!termCompose">

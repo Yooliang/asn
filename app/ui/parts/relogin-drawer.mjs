@@ -15,7 +15,7 @@ export const AsnReloginDrawer = {
     return { st, buttons, lit, T: DRAWER_TEXT, HEALTHY_TEXT }
   },
   template: `<div class="m-ops m-rl-mask" v-if="st.active">
-    <section class="m-ops-panel m-rl" role="dialog" aria-modal="true" :aria-label="T.title(st.label)" :data-step="st.step">
+    <section class="m-ops-panel m-rl" data-toast-anchor="sheet" role="dialog" aria-modal="true" :aria-label="T.title(st.label)" :data-step="st.step">
       <div class="m-rl-grip" aria-hidden="true"></div>
       <h2 class="m-ops-h">{{ T.title(st.label) }}</h2>
       <div class="m-rl-steps" aria-hidden="true"><i v-for="n in 4" :key="n" :class="{ on: n <= lit, bad: st.step === 'fail' && n === 4 }"></i></div>

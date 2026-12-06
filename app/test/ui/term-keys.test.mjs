@@ -123,7 +123,7 @@ test('#2737 網址長鈕的樣板：一顆長鈕（一個網址＝簡短網域�
   assert.ok(i > 0, '清單在 m.html，由 nav.sheet === \'urls\' 開著')
   const sheet = html.slice(i, html.indexOf('<!-- 重新登入 Claude 的專屬抽屜', i))   // 到下一個抽屜的註解為止（換行不論 LF 或 CRLF）
   assert.ok(sheet.length > 100, '抽屜標記有取到')
-  assert.match(sheet, /<section class="m-ops-panel" role="dialog" aria-modal="true" :aria-label="URLS_TEXT\.title">/)
+  assert.match(sheet, /<section class="m-ops-panel" data-toast-anchor="sheet" role="dialog" aria-modal="true" :aria-label="URLS_TEXT\.title">/)
   assert.match(sheet, /<h2 class="m-ops-h">\{\{ URLS_TEXT\.title \}\}<\/h2>/)
   assert.match(sheet, /<button v-for="it in urlsSheetView\.items" :key="it\.url" type="button" class="m-ops-item" :title="it\.full" @click="pickUrlsRow\(it\)"><span class="m-opt-t">\{\{ it\.full \}\}<\/span><\/button>/)
   assert.match(sheet, /<button type="button" class="m-btn m-ops-cancel" @click="closeUrls">\{\{ URLS_TEXT\.cancel \}\}<\/button>/)

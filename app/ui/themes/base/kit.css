@@ -14,7 +14,7 @@
 .m-body{
   --fs-1:12px; --fs-2:14px; --fs-3:16px; --fs-4:18px;
   --btn-h:40px; --menu-h:44px; --btn-px:14px;
-  --toast-bottom:calc(env(safe-area-inset-bottom,0px) + 72px);   /* 手機：浮在底部分頁列上方 */
+  --toast-bottom:calc(env(safe-area-inset-bottom,0px) + var(--sp-5));   /* 手機：找不到底部控制項（錨點）時才用的預設位置，貼著底邊；底部有分頁列（line 外觀）時另外加高，見 line.css */
 }
 
 /* ---- 按鈕：三級（primary／secondary／text），尺寸固定，不依所在位置覆寫 ---- */
