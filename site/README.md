@@ -59,10 +59,20 @@ npx --yes http-server site/public -p 5179
 
 ## 部署
 
+**平常不用手動部署。** 官網檔（`site/` 底下）進 main 之後，GitHub 的 `site-deploy` 流程（`.github/workflows/site-deploy.yml`）會自動做部署前檢查、部署、線上核對；失敗怎麼看、怎麼重跑，寫在 `docs/release/自動發佈運行手冊.md` 第 10 節。發版腳本目前仍會在本機多部署一次，隨 #2022 的 2022-8 拆掉。
+
+只有 GitHub 的流程跑不起來、又必須馬上更新官網時，才在本機手動部署：
+
 ```
 cd site
 firebase deploy --only hosting --project asnmessenger
 ```
 
-**部署前要擁有者確認**；不要放 exe 等執行檔（免費方案不適合），下載區等開放時另行處理。
+手動部署的前提：
+- `site/` 的內容要和 main 一致（先 `git pull`、沒有未提交的官網改動）；Firebase 每次部署都把整個網站換成這台電腦上的內容，內容比 main 舊或多了沒進 main 的東西，會把線上洗成那個樣子。
+- 部署前檢查（`release/site_predeploy.mjs`）會自動跑；沒過就是有問題，不要繞過。
+- 部署完要補一次線上核對：`node release/site_verify_online.mjs`；手動部署的改動也要提交進 main，否則下一次自動部署會蓋掉。
+- 部署前要擁有者確認（本節原本的規矩）。注意：這和專案守則 `CLAUDE.md` 所說「官網部署由負責的 session 自行判斷」不同，以哪個為準交給領隊與擁有者決定，本節先保留原文。
+
+不要放 exe 等執行檔（安裝檔放 GitHub Release，官網路徑由 `firebase.json` 轉址；部署前檢查會擋），下載區等開放時另行處理。
 `shots/` 是本機截圖，已列入 .gitignore。

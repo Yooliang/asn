@@ -8,7 +8,7 @@ import {
 import { foldBarArrow, SIDE_FOLD_LOCK_TIP, isCollapsed, msgLayout, paneClasses, sideOf } from '../../roster/merge.mjs'
 import { composeReply } from '../reply-quote.mjs'
 import { applyMention, markMentions, mentionOptions, mentionQuery } from '../mention.mjs'
-import { KEYS_TEXT, joinWrapped, findLoginUrls } from '../../term/term-keys.mjs'
+import { KEYS_TEXT, joinWrapped, findLoginUrls, findNumberedOptions, numberKeys, urlRowView } from '../../term/term-keys.mjs'
 import { confirmKindOf, confirmNoteOf } from '../../notice/confirm-kind.mjs'
 import { loginNote, warnKind } from '../../call/head-tone.mjs'
 import { displayOnlyHint, isDisplayOnly, remoteComposeOn } from '../../partner/display-only.mjs'
@@ -120,7 +120,10 @@ export function usePaneCompose({
     // 畫面停在 Claude 第一次的確認畫面（#1637）：只標出是哪一種、要選哪一項；原畫面照樣顯示，不代按
     const confirmNote = computed(() => (remoteShown.value ? confirmNoteOf(confirmKindOf(screenPlain.value)) : ''))
     const waitSnap = computed(() => remoteScreen.value.text)   // 送出後等那台連上時當底圖（#1647、#1762）：最後一幅畫面的原文（帶顏色）直接寫進打字用的 xterm，不轉純文字，等待時顏色不會不見
-    const loginUrls = computed(() => findLoginUrls(screenPlain.value))
+    // 按鍵區第二列（#2738）：畫面上有編號選項就放數字鈕（前四個）；沒有才放網址長鈕（四格合併，一個網址直接開、兩個以上從下方滑出清單）。
+    // 兩種同時有時數字優先、網址不放
+    const numberKeyList = computed(() => numberKeys(findNumberedOptions(screenPlain.value)))
+    const urlRow = computed(() => urlRowView(numberKeyList.value.length ? [] : findLoginUrls(screenPlain.value)))
     const copyNote = ref('')
     let copyTimer = 0
     const copyScreen = async () => {
@@ -128,8 +131,15 @@ export function usePaneCompose({
       try { await navigator.clipboard.writeText(screenPlain.value); copyNote.value = KEYS_TEXT.copied } catch (e) { console.info('[ASN] 複製畫面文字失敗', String(e?.message ?? e)); copyNote.value = KEYS_TEXT.copyFailed }
       copyTimer = setTimeout(() => { copyNote.value = '' }, 2500)
     }
-    // 登入網址在這台開（手機走系統瀏覽器的 Intent、電腦走預設瀏覽器）；Rust 端 open_link 再驗一次協定
-    const openLogin = u => { if (findLoginUrls(u?.url).length) openLink(u.url)?.catch?.(e => console.info('[ASN] 開啟登入網址失敗', String(e?.message ?? e))) }
+    // 畫面上認得的網址在這台開（手機走系統瀏覽器的 Intent、電腦走預設瀏覽器）；Rust 端 open_link 再驗一次協定
+    const openLogin = u => { if (findLoginUrls(u?.url).length) openLink(u.url)?.catch?.(e => console.info('[ASN] 開啟網址失敗', String(e?.message ?? e))) }
+    // 網址長鈕：一個網址直接開；兩個以上不在這裡開清單，告訴外面（'urls-open'），由手機頁升起 m.html 的 .m-ops 底部抽屜
+    // （同用量條的 'usage-open'：抽屜開著是一筆瀏覽記錄，系統返回鍵只關掉抽屜；清單內容讀這裡的 urlRow，點某一列再回來呼叫 openLogin）
+    const onUrlRow = () => {
+      const row = urlRow.value
+      if (row.kind === 'one') openLogin(row.items[0])
+      else if (row.kind === 'many') emit('urls-open')
+    }
     onBeforeUnmount(() => clearTimeout(copyTimer))
     // 沒送進終端的字放回輸入框（輸入框已經有新的字就接在後面，不蓋掉）
     function restoreDraft(text) {
@@ -229,7 +239,7 @@ export function usePaneCompose({
       composeLocked, tvEl, abEl, canReopen, reopenPartner, termCompose, composeHint, composeTitle, sendLabel,
       collapsed, classes, side, displayOnly, loginText, isNotice, warn, barArrow, foldLocked, foldTip, lay,
       isLine, lineRow, lrows, scrollDown, getKeep, setKeep, setHoldUntil, noteText, onScroll, onRemoteScreen,
-      keyRowShown, keysUsable, pressKey, confirmNote, waitSnap, loginUrls, copyNote, copyScreen, openLogin,
+      keyRowShown, keysUsable, pressKey, confirmNote, waitSnap, numberKeyList, urlRow, onUrlRow, copyNote, copyScreen, openLogin,
       restoreDraft, send, mention, menuEl, mentionMore, syncMore, bodyHtml, composeFocus, lcToolsOpen,
       lcTyping, openLcTools, onComposeFocus, onComposeBlur, onDraftInput, pickMention, onComposeKey, onEnter,
       nudge

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { FOURTH_KEEP_MS, PAGE_TAB, acctPage, fourthOnNotice, launchPage, needsLeaveAsk, fourthExpired, fourthMsLeft, fourthOnTab, guidePage, normalizePage, openFourth, pageLayers, settingPage } from '../../ui/lib/mobile/mobile-fourth.mjs'
 import { createMobileNav, pageTitle } from '../../ui/lib/mobile/mobile-nav.mjs'
-import { HOME_TAB, TABS, chatNav, chatsUnread, initialNav, isNewNotice, noticeLastAt, offlineNav, opsNav, photoNav, noticeUnread, normalizeNav, pageNav, tabDot, tabIndex, tabLabel, tabList, tabNav, viewedChatId } from '../../ui/lib/mobile/mobile.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { HOME_TAB, TABS, chatNav, chatsUnread, initialNav, isNewNotice, noticeLastAt, offlineNav, opsNav, photoNav, urlsNav, noticeUnread, normalizeNav, pageNav, tabDot, tabIndex, tabLabel, tabList, tabNav, viewedChatId } from '../../ui/lib/mobile/mobile.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 const read = (...p) => fs.readFileSync(new URL(`../../${p.join('/')}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
@@ -358,6 +358,22 @@ test('手機看大圖（#1537）：跟離線名單同一套浮層；開＝多一
   assert.match(pane, /onBeforeUnmount\(\(\) => \{ if \(viewer\.value\) emit\('viewer', false\) \}\)/, '看圖開著時窗格被拆掉也要送「關」，不留多的記錄')
   assert.match(js, /function onPhotoViewer\(open\) \{[\s\S]*?if \(open\) \{ if \(nav\.tab === HOME_TAB && !nav\.sheet && !fourthNav\.busy\(\)\) go\(photoNav\(\)\) \}[\s\S]*?else if \(nav\.sheet === 'photo' && !fourthNav\.busy\(\)\) history\.back\(\)/)
   assert.match(js, /watch\(\(\) => nav\.sheet, s => \{ if \(s !== 'photo' && photoShown\) chatPaneEl\.value\?\.closeViewer\?\.\(\) \}\)/)
+})
+
+test('手機網址清單抽屜（#2737）：跟用量抽屜、看大圖同一套浮層；開＝多一筆記錄，返回鍵退那一筆＝只關抽屜、留在同一個對話，再按一次才離開對話', () => {
+  const h = harness()
+  h.r.go(chatNav())
+  assert.equal(h.depth(), 1)
+  h.r.go(urlsNav())
+  assert.equal(h.nav.sheet, 'urls'); assert.equal(h.nav.chat, true); assert.equal(h.depth(), 2, '開抽屜＝多推一筆記錄')
+  assert.deepEqual(normalizeNav({ sheet: 'urls', tab: 'list' }), urlsNav(), '記錄裡讀回來的網址清單層照樣認得')
+  h.press()
+  assert.equal(h.nav.sheet, ''); assert.equal(h.nav.tab, 'chats'); assert.equal(h.nav.chat, true, '返回鍵只關抽屜、還在同一個對話'); assert.equal(h.depth(), 1)
+  h.press()
+  assert.equal(h.nav.chat, false, '再按一次才離開對話'); assert.equal(h.depth(), 0)
+  // 抽屜開著時點分頁列：照其他浮層的規矩不動（抽屜蓋滿畫面）
+  const o = harness(); o.r.go(chatNav()); o.r.go(urlsNav()); o.r.goTab('me'); o.flush()
+  assert.equal(o.nav.sheet, 'urls'); assert.equal(o.depth(), 2)
 })
 
 test('群組「N 人離線」名單（#1466）：是蓋在對話上的一層浮層（同「⋯」選單），返回鍵退那一筆就收起；對話分頁是底，記錄只多一層、退完回到原深度', () => {

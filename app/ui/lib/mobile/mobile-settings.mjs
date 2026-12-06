@@ -1,8 +1,6 @@
 // 手機「設定」分頁的分類列表（對應電腦版 #67 的設定分類）：先列各分類（圖示、名稱、一行目前值），點一列進該項的內頁（蓋在設定分頁上）。
 // 分類的鍵、名稱、圖示、摘要文字沿用電腦版的 settings-cats.mjs；手機只放手機有的設定，存檔格式不動。
 import { SETTING_CATS, catSummary } from '../settings/settings-cats.mjs'
-import { SKIN_SHORT, normalizeSkin } from '../settings/skin.mjs'
-import { deviceSummary } from '../device/device-tree.mjs'
 import { PLAY_LATEST_TEXT, playNewText } from '../update/play-update.mjs'
 import { capsAndroid } from '../../shells/caps-android.mjs'
 import { catsFor } from '../settings/setting-needs.mjs'
@@ -21,38 +19,18 @@ export const settingIcon = key => (MOBILE_SETTING_KEYS.includes(key) ? key : '')
 export const SETTING_SHEET_KEYS = MOBILE_SETTING_KEYS.filter(k => !ACCT_SETTING_KEYS.includes(k))
 // 這些分類點進去是內頁（內頁描述見 lib/mobile/mobile-fourth.mjs 的 settingPage）
 
-const onOff = v => (v ? '開' : '關')
-
 // 不能自己更新的版本（Play 安裝）：「更新」列的摘要與更新頁讀同一個判斷（playUpdateView）；讀不到或沒有 Play 版本維持原句
 function playUpdateSummary(v) {
   if (v?.kind === 'new' && v.version) return playNewText(v.version)
   return v?.kind === 'latest' ? PLAY_LATEST_TEXT : '這個版本不提供自動檢查'
 }
 
-// 一行目前值摘要。s＝目前設定的快照（欄位缺少時用保守的預設，不丟錯）
-export function mobileCatSummary(key, s = {}) {
-  switch (key) {
-    case 'me':
-      return [String(s.name ?? '').trim(), catSummary('me', { hasUpload: s.hasUpload })].filter(Boolean).join('、')
-    case 'devices':
-      return deviceSummary(s.devices)
-    case 'accounts': {
-      const n = Number.isInteger(s.accountCount) ? s.accountCount : 0
-      return n ? catSummary('accounts', { accountCount: n }) : '各家 AI 的帳號與額度'
-    }
-    case 'cloud':
-      return catSummary('cloud')
-    case 'look':
-      return SKIN_SHORT[normalizeSkin(s.skin)]
-    case 'notify':
-      return `對方傳震動時震動：${onOff(s.vibrateNudge)}、新訊息輕震：${onOff(s.vibrateMsg)}`
-    case 'update':
-      return s.updateEnabled === false ? playUpdateSummary(s.playView) : catSummary('update', { autoCheck: s.autoUpdate })
-    case 'about':
-      return catSummary('about', { version: s.version })
-    default:
-      return ''
-  }
+// 一行目前值摘要：和電腦版同一個函式（catSummary，#1763-12），手機只多傳 { mobile: true }、名字前綴與 Play 三句由這裡組好傳進去。
+// s＝目前設定的快照（欄位缺少時用保守的預設，不丟錯）
+function mobileSummary(key, s = {}) {
+  if (key === 'me') return [String(s.name ?? '').trim(), catSummary('me', { hasUpload: s.hasUpload }, { mobile: true })].filter(Boolean).join('、')
+  const snap = { ...s, autoCheck: s.autoUpdate, updateText: s.updateEnabled === false ? playUpdateSummary(s.playView) : undefined }
+  return catSummary(key, snap, { mobile: true })
 }
 
 export const mobileSettingTitle = key => catOf(key)?.title ?? ''
@@ -61,6 +39,6 @@ export const mobileSettingTitle = key => catOf(key)?.title ?? ''
 export function mobileSettingRows(s = {}) {
   return MOBILE_SETTING_KEYS.map(key => {
     const c = catOf(key)
-    return { key, title: c?.title ?? key, icon: c?.icon ?? '', lic: settingIcon(key), summary: mobileCatSummary(key, s) }
+    return { key, title: c?.title ?? key, icon: c?.icon ?? '', lic: settingIcon(key), summary: mobileSummary(key, s) }
   })
 }

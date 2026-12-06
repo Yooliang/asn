@@ -188,7 +188,7 @@ npm run release -- --notes "這版改了什麼（第一行會顯示在通知列�
 之後：
 
 1. 提交版本號（`package.json`、`tauri.conf.json`、`Cargo.toml`）與 `site/public/update/latest.json`（安裝檔與 `.sig` 已被 `.gitignore` 擋住，不進 git）。
-2. 由人部署官網：在 `site/` 底下 `firebase deploy --only hosting`。**先確認安裝檔已一起上傳**，使用者的 ASN 才下載得到；`latest.json` 已設 `no-cache`。
+2. 官網部署：`latest.json` 提交進 main 之後，`site-deploy` 流程會自動部署並做線上核對（失敗怎麼重跑看 `docs/release/自動發佈運行手冊.md` 第 10 節）。安裝檔不放官網，放在 GitHub Release，官網路徑由 `site/firebase.json` 轉址，所以 **先確認 GitHub 上這一版 Release 已有安裝檔與 `.sig`**，使用者的 ASN 才下載得到；`latest.json` 已設 `no-cache`。緊急時才在 `site/` 手動部署，前提見 `site/README.md` 的「部署」一節。
 3. 想先演練：`npm run release -- --dry-run`（不改版本號、不動官網目錄，產物放 `src-tauri/target/release-dry/`）；`--no-bump` 則沿用目前版本號但照常寫進官網目錄。
 
 平常的 `npm run build`（含 CI）不簽章、不產 `.sig`（用 `src-tauri/tauri.nosign.conf.json` 關掉 `createUpdaterArtifacts`），所以不需要私鑰。

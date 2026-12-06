@@ -5,86 +5,52 @@
 //      path 只有「ASN_SMOKE_SHOTS 那個目錄」底下的 *.png（不是整個資料夾、不是別的目錄）、if-no-files-found: ignore、
 //      保留不超過 7 天、overwrite: true、名稱帶 run_attempt；
 //   3. 順序：建置 → e2e 截圖上傳 → 冒煙截圖上傳 → 安裝檔上傳。
-// 開頭的 stripComments／jobsOf／stepsOf／uploadPaths 是 release-rehearsal-guard.test.mjs 同名函式的副本（解析方式一致）：
-// 那支沒有匯出它們，而 import 一支測試檔會把它的測試再跑一遍；release-workflow-guard.test.mjs 已經超過檔案長度上限，不能再加行，所以另開新檔。
-// 風格比照那兩支（字串與正則，不引入 yaml 套件）：先剝註解再比對；每條規則附「壞例子」，證明規則會紅。
+// #2782：先用 helpers/workflow-yaml.mjs 真正解析 YAML，再看解析後的結構（desktop 工作的步驟、env、with、if、uses），不再逐行比對文字。
+// release-workflow-guard.test.mjs 已經超過檔案長度上限，不能再加行，所以另開新檔。每條規則附「壞例子」，證明規則會紅。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { loadWorkflow, parseFailure, stepsOf, textOf } from '../helpers/workflow-model.mjs'
 
 const root = new URL('../../../', import.meta.url)
 const RELEASE = '.github/workflows/asn-release.yml'
 // 讀進來先把 CRLF 換成 LF：本機工作樹（autocrlf=true）是 CRLF，壞例子的多行 LF 字串才找得到
 const read = rel => fs.readFileSync(new URL(rel, root), 'utf8').replace(/\r\n/g, '\n')
 
-/** 剝掉 # 註解：整行註解與「空白＋#」之後的尾註解（YAML 的 # 前面一定有空白） */
-const stripComments = src => src.split('\n').map(l => l.replace(/(^|\s)#.*$/, '')).join('\n')
-
-/** 取 jobs 底下每個 job 的文字：{ 名稱: 整段 } */
-const jobsOf = src => {
-  const lines = src.split('\n')
-  const i = lines.findIndex(l => l.startsWith('jobs:'))
-  if (i < 0) return {}
-  const out = {}
-  let name = null
-  for (let j = i + 1; j < lines.length; j++) {
-    const l = lines[j]
-    if (l.trim() !== '' && !/^\s/.test(l)) break
-    const m = /^ {2}([A-Za-z0-9_-]+):\s*$/.exec(l)
-    if (m) { name = m[1]; out[name] = []; continue }
-    if (name) out[name].push(l)
-  }
-  return Object.fromEntries(Object.entries(out).map(([k, v]) => [k, v.join('\n')]))
-}
-
-/** 取一個 job 文字裡的每個步驟（6 格縮排的 "- " 開頭到下一個步驟前） */
-const stepsOf = jobText => jobText.split(/^(?= {6}- )/m).filter(s => /^ {6}- /.test(s))
-
 /** 取步驟裡 with.path 的每一行（單行或 | 區塊）；沒有回 [] */
-const uploadPaths = step => {
-  const lines = step.split('\n')
-  const i = lines.findIndex(l => /^\s+path:/.test(l))
-  if (i < 0) return []
-  const v = lines[i].replace(/^\s+path:\s*/, '').trim()
-  if (!/^[|>][+-]?$/.test(v)) return [v]
-  const indent = /^\s*/.exec(lines[i])[0].length
-  const out = []
-  for (let j = i + 1; j < lines.length; j++) {
-    if (lines[j].trim() === '') continue
-    if (/^\s*/.exec(lines[j])[0].length <= indent) break
-    out.push(lines[j].trim())
-  }
-  return out
-}
+const uploadPaths = step => (typeof step.with?.path === 'string' ? step.with.path.split('\n').map(x => x.trim()).filter(Boolean) : [])
 
 const SHOTS_DIR = '${{ runner.temp }}/asn-smoke-shots'
 const SHOTS_NAME = 'asn-smoke-shots-desktop-${{ github.run_attempt }}'
 const BUILD_CMD = 'node ../release/release-ci.mjs'
 const MAX_DAYS = 7
-/** 上傳步驟 with: 底下的欄位（10 格縮排） */
-const withField = (step, key) => new RegExp(`^ {10}${key}:[ \\t]*(\\S.*?)[ \\t]*$`, 'm').exec(step)?.[1] ?? null
-const usesOf = step => /^(?: {6}- | {8})uses:[ \t]*(\S+)/m.exec(step)?.[1] ?? null
+/** 上傳步驟 with: 底下的欄位 */
+const withField = (step, key) => step.with?.[key] ?? null
+const usesOf = step => step.uses ?? null
+const isUpload = step => (step.uses ?? '').includes('actions/upload-artifact@')
 const isShotsStep = step => uploadPaths(step).some(p => p.includes('asn-smoke-shots')) || /smoke-shots/.test(withField(step, 'name') ?? '')
 
 /** 檢查發版 workflow 的 desktop 工作；回違規訊息陣列，空陣列＝通過 */
 export const checkSmokeShots = raw => {
-  const desktop = jobsOf(stripComments(raw)).desktop
+  const { wf, error } = loadWorkflow(raw, RELEASE)
+  if (error) return [error]
+  const desktop = wf.jobs.desktop
   if (!desktop) return ['找不到 desktop 工作']
   const steps = stepsOf(desktop)
   const bad = []
   // 1. 建置步驟帶 ASN_SMOKE_SHOTS
-  const builds = steps.filter(s => s.includes(BUILD_CMD))
+  const builds = steps.filter(s => textOf(s).includes(BUILD_CMD))
   if (builds.length !== 1) return [`desktop 要剛好有一個跑 ${BUILD_CMD} 的建置步驟，現在有 ${builds.length} 個`]
-  const envDir = /^\s+ASN_SMOKE_SHOTS:[ \t]*(\S.*?)[ \t]*$/m.exec(builds[0])?.[1] ?? null
+  const envDir = builds[0].env?.ASN_SMOKE_SHOTS ?? null
   if (envDir !== SHOTS_DIR) bad.push(`建置步驟的 ASN_SMOKE_SHOTS 要是 ${SHOTS_DIR}，現在是 ${envDir ?? '沒有設'}`)
   // 2. 冒煙截圖上傳：有且只有一個
-  const ups = steps.filter(s => s.includes('actions/upload-artifact@'))
+  const ups = steps.filter(isUpload)
   const shots = ups.filter(isShotsStep)
   if (shots.length !== 1) return [...bad, `desktop 要剛好有一個冒煙截圖上傳步驟，現在有 ${shots.length} 個`]
   const step = shots[0]
   const paths = uploadPaths(step)
   if (paths.length !== 1 || paths[0] !== `${envDir ?? SHOTS_DIR}/*.png`) bad.push(`冒煙截圖上傳的 path 只能是 ASN_SMOKE_SHOTS 那個目錄底下的 *.png（${envDir ?? SHOTS_DIR}/*.png），現在是 [${paths.join(', ')}]`)
-  if (!/^ {8}if:[ \t]*failure\(\)[ \t]*$/m.test(step)) bad.push('冒煙截圖上傳只能在 if: failure() 時')
+  if (step.if !== 'failure()') bad.push('冒煙截圖上傳只能在 if: failure() 時')
   const ref = usesOf(step)
   if (!/^actions\/upload-artifact@[0-9a-f]{40}$/.test(ref ?? '')) bad.push(`冒煙截圖上傳的 upload-artifact 要釘到 40 位 commit，現在是 ${ref}`)
   const others = new Set(ups.filter(s => s !== step).map(usesOf))
@@ -95,7 +61,7 @@ export const checkSmokeShots = raw => {
   const days = Number(withField(step, 'retention-days'))
   if (!(days >= 1 && days <= MAX_DAYS)) bad.push(`冒煙截圖上傳要保留 1～${MAX_DAYS} 天，現在是 ${withField(step, 'retention-days')}`)
   // 3. 順序：建置 → e2e 截圖 → 冒煙截圖 → 安裝檔
-  const at = name => steps.findIndex(s => s.includes('actions/upload-artifact@') && (withField(s, 'name') ?? '').startsWith(name))
+  const at = name => steps.findIndex(s => isUpload(s) && (withField(s, 'name') ?? '').startsWith(name))
   const order = [steps.indexOf(builds[0]), at('asn-e2e-shots'), steps.indexOf(step), at('asn-installer-unsigned')]
   if (order.some(i => i < 0) || order.some((v, i) => i > 0 && v <= order[i - 1])) bad.push(`步驟順序要是 建置 → e2e 截圖上傳 → 冒煙截圖上傳 → 安裝檔上傳，現在的位置是 [${order.join(', ')}]`)
   return bad
@@ -106,7 +72,11 @@ const mutate = (from, to) => {
   assert.ok(release.includes(from), `壞例子的替換目標不存在：${from}`)
   return release.replace(from, () => to)
 }
-const flagged = (src, re) => checkSmokeShots(src).some(m => re.test(m))
+const flagged = (src, re) => {
+  const p = checkSmokeShots(src)
+  assert.equal(parseFailure(p), undefined, '壞例子本身要是合法的 YAML（否則只是被解析失敗擋下，沒測到那條規則）')
+  return p.some(m => re.test(m))
+}
 
 const ENV_LINE = '          ASN_SMOKE_SHOTS: ${{ runner.temp }}/asn-smoke-shots\n'
 const PATH_LINE = 'path: ${{ runner.temp }}/asn-smoke-shots/*.png'
@@ -119,12 +89,12 @@ test('#2744 發版 desktop：冒煙失敗時留畫面的設定通過全部守門
 })
 
 test('#2744 至少命中數：desktop 讀得到 8 個以上步驟、1 個建置、4 個上傳（e2e 截圖、冒煙截圖、安裝檔、除錯檔），規則不會因解析不到而靜默失效', () => {
-  const steps = stepsOf(jobsOf(stripComments(release)).desktop ?? '')
+  const steps = stepsOf(loadWorkflow(release, RELEASE).wf.jobs.desktop)
   assert.ok(steps.length >= 8, `desktop 只讀到 ${steps.length} 個步驟，解析可能失效`)
-  const ups = steps.filter(s => s.includes('actions/upload-artifact@'))
+  const ups = steps.filter(isUpload)
   assert.equal(ups.length, 4, 'desktop 的上傳步驟數不對（e2e 截圖、冒煙截圖、安裝檔、除錯檔）')
   assert.equal(ups.filter(isShotsStep).length, 1)
-  assert.equal(steps.filter(s => s.includes(BUILD_CMD)).length, 1)
+  assert.equal(steps.filter(s => textOf(s).includes(BUILD_CMD)).length, 1)
 })
 
 test('#2744 壞例子：建置步驟沒有 ASN_SMOKE_SHOTS、改成別的目錄、只寫在註解裡都會紅', () => {
