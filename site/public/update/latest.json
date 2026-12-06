@@ -1,15 +1,15 @@
 {
-  "version": "0.3.4",
-  "notes": "- 新功能：電腦版存好的附件，檔案還在原位時，卡片與單張圖多了「開啟檔案」，可以直接用預設程式開，旁邊還是「開啟資料夾」；圖片、pdf、文字類檔案（txt、md、json、log）都可以直接開，其他種類先只提供「開啟資料夾」\n- 新功能：電腦版附件存好之後如果被搬走或刪掉（還沒過期），卡片會回到「點一下下載並另存」，可以再下載一次；檔案卡上的字也跟著狀態變（開啟、開啟資料夾、下載並另存）\n- 新功能：群組「帶進來」可以選已經關閉的夥伴，名單上標「離線」；帶進來失敗的訊息固定顯示在按鈕列上方\n- 改善：對話視窗底下的訊息列，現在會顯示別台電腦的連線狀況，取代頂端那條紅色提示；底部狀態列只剩額度列與訊息\n- 改善：用量列會隨用量帶出自動交接的次數，手機與別台電腦的夥伴也會亮出琥珀色與「請交接」\n- 修正：手機通知分頁底部不再卡著舊通知（重複的合併、已重新登入的不再列、超過一天沒處理的信不再列）\n- 修正：沒有夥伴代號的那一列，選單的「封存」會反灰並說明原因",
-  "pub_date": "2026-12-06T09:56:24.315Z",
+  "version": "0.3.5",
+  "notes": "- 新功能：手機看別台電腦的終端時，下面的按鍵區改成整齊的六欄：「複製」鈕加了圖示，網址合併成一顆長鈕，有多個網址時按一下從下方滑出清單、點哪一個才開哪一個，手機返回鍵先關清單\n- 新功能：手機版存好的附件，如果在手機的「下載」裡被刪掉，卡片會回到「點一下下載並另存」，可以再下載一次\n- 新功能：電腦版存下來的 Word、Excel、簡報、csv、zip 檔，又可以用「開啟檔案」直接開了（Word、Excel、簡報會先進 Office 的唯讀保護，按「啟用編輯」才能改）\n- 改善：自己在看或打別台電腦的終端時，底部不再出現深紅色的「遠端打字」警告；字會打到哪一台，改由輸入框的提示字說明\n- 改善：電腦版選單裡「這個視窗剛開不久」的反灰說明，不再提到手機\n- 修正：手機剛開 App 時，已經重新登入的舊「登入失效」通知不再卡在通知分頁底部",
+  "pub_date": "2026-12-06T15:21:29.607Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybitKWDBlNEFqeXZtM0xkTENHQmJSYmxIWnFjdDdjL2M0YlZWM2ZPMnY0cG55Z3hOZXU0Vjd5ZGtybTcwLzIyYUpUcEFtMklnQXRHd0taeC9UQnV3YUEwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NTUwOTgzCWZpbGU6QVNOXzAuMy40X3g2NC1zZXR1cC5leGUKcnNsQ0FPcFhML0xqeEdOdTRDWFpHZDhWeENndUNLY3l0VVlZeW8xUjdRMzZKU3BzWThvcTNVUUtCQjhKUyt2aXpUejdhSFBNYWpGNUJNNGhIT3JEQlE9PQo=",
-      "url": "https://asnmessenger.web.app/update/ASN_0.3.4_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0Nybnc2QXJ6Y0N5ZlNvZHlET1VqYXJWUm5vdGp4bUVQZ2gxVFIzZGFBMHVUVHUxazRBekpSR3FKbnJ4dkRHSFJveWowMktveWM5SVhNdjhEZngrb3QwQlFFPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NTcwNDg5CWZpbGU6QVNOXzAuMy41X3g2NC1zZXR1cC5leGUKVk5UaXo5S2ZPNzVHeVRUUDlKeUh6UFZEZWgvN282TmFBbitJRzZ3Zk1oSXJEbnNoT2RuUzhzcTJjNklXM3hXWnEvandadDZWUFd0SCtJdExyMjduQ1E9PQo=",
+      "url": "https://asnmessenger.web.app/update/ASN_0.3.5_x64-setup.exe"
     },
     "linux-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybnpoenJjZHZ6SmtxTzlkZHFvdVN4WFFyVkk2T3MxRnpHWm5UOStmWFV0SzhNaTRUVXBMVFZLWkJVK1NHZjBlb0dpRWpYZEFCeGVBNFBwa1NRSjF6ZWdVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NTU0OTI3CWZpbGU6QVNOXzAuMy40X2FtZDY0LkFwcEltYWdlCk1Dc2ZrMDFSdUVmNXhIT3B1ejNuTGQzNzl6TDg3RUdqdGZmSzVSQnc5MTlzS08vTjZTUnFkOG8vdExYUnpsTzMvcFpZZlNjRWpvYy9hNkxhOGx4VEFRPT0K",
-      "url": "https://asnmessenger.web.app/update/ASN_0.3.4_amd64.AppImage"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybjEvMmo3L09pcTZERlVqNUVDemhSbXlDMXlza3VxK25sNmE5YUQxcUQ4b0tRb2toa0ZzMU9ESlR5QUQrWE1VMjU0a3JacUJibTFFL0doVENOY2wrUEFnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NTcxMjMxCWZpbGU6QVNOXzAuMy41X2FtZDY0LkFwcEltYWdlCkRTY2kyTGRTZmxhTDZMUDEwanVQUkdmalNYYmlMaVFtM0dkZHNobFc2MTgrUmtRT28rbTFYYjVDdS83RVdFYTFKUy9ISUhLMDVMQVRmelpmQmp4ZUFRPT0K",
+      "url": "https://asnmessenger.web.app/update/ASN_0.3.5_amd64.AppImage"
     }
   }
 }

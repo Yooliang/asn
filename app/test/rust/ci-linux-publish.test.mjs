@@ -1,0 +1,123 @@
+// release/ci_linux_publish.mjs（#2022 ③④）：Linux 版附加到既有 Release、產官網檔。全部注入假 gh 與假 fetch，不連網、不碰真金鑰。
+// 重點：前提不成立（電腦版沒發）時，在任何上傳之前就停，假 gh 的上傳呼叫次數必須是 0。
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import crypto from 'node:crypto'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { run, parseArgs } from '../../../release/ci_linux_publish.mjs'
+import { StepError } from '../../../release/linux_latest_lib.mjs'
+
+const V = '0.2.38'
+const APP = `ASN_${V}_amd64.AppImage`
+const DEB = `ASN_${V}_amd64.deb`
+const sha = b => crypto.createHash('sha256').update(b).digest('hex')
+const BUFS = { [APP]: Buffer.from('appimage-bytes'), [DEB]: Buffer.from('deb-bytes'), [`${APP}.sig`]: Buffer.from('sig-text\n') }
+const INDEX = '<section id="download">\n  <a href="x">下載 Windows 版</a>\n</section>\n'
+const sums = (names, bufs = BUFS) => `${names.map(n => `${sha(bufs[n])}  ${n}`).join('\n')}\n`
+
+/** 在暫存資料夾擺好 signed／unsigned 兩包與 main 上的 latest.json、index.html；over 可換掉某個檔的內容（SHA256SUMS 一律配成實際內容的雜湊，確保擋住的是空檔／內容比對而不是雜湊不符）：signedApp、unsignedApp、deb、sig */
+function fixture({ latest = { version: V, platforms: { 'windows-x86_64': { signature: 'w', url: 'u' } } }, tamperDeb = false, over = {} } = {}) {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'ci-linux-publish-'))
+  const w = (rel, data) => { fs.mkdirSync(path.dirname(path.join(d, rel)), { recursive: true }); fs.writeFileSync(path.join(d, rel), data) }
+  const sg = { ...BUFS, [APP]: over.signedApp ?? BUFS[APP], [`${APP}.sig`]: over.sig ?? BUFS[`${APP}.sig`] }
+  const un = { ...BUFS, [APP]: over.unsignedApp ?? BUFS[APP], [DEB]: over.deb ?? BUFS[DEB] }
+  w(`signed/${APP}`, sg[APP]); w(`signed/${APP}.sig`, sg[`${APP}.sig`]); w('signed/SHA256SUMS.txt', sums([APP, DEB], sg))
+  w(`unsigned/${APP}`, un[APP]); w(`unsigned/${DEB}`, tamperDeb ? 'tampered' : un[DEB]); w('unsigned/SHA256SUMS.txt', sums([APP, DEB], un))
+  w('main/latest.json', JSON.stringify(latest)); w('main/index.html', INDEX)
+  return { d, opts: { version: V, signedDir: path.join(d, 'signed'), unsignedDir: path.join(d, 'unsigned'), index: path.join(d, 'main/index.html'), latest: path.join(d, 'main/latest.json'), out: path.join(d, 'out') } }
+}
+/** release＝null 表示 Release 不存在（gh 回 not found） */
+function fakeGh(release) {
+  const calls = []
+  const gh = args => {
+    calls.push(args)
+    if (args[0] === 'release' && args[1] === 'view') { if (!release) throw new Error('release not found'); return JSON.stringify(release) }
+    if (args[0] === 'release' && args[1] === 'upload') return ''
+    throw new Error(`沒預期的 gh 呼叫：${args.join(' ')}`)
+  }
+  gh.uploads = () => calls.filter(a => a[0] === 'release' && a[1] === 'upload').length
+  return gh
+}
+const fakeFetch = async url => { const buf = BUFS[decodeURIComponent(url.split('/').pop())]; return { ok: !!buf, status: buf ? 200 : 404, arrayBuffer: async () => buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.length) } }
+const PUBLIC = { tagName: `v${V}`, isDraft: false, assets: [{ name: `ASN_${V}_x64-setup.exe`, size: 1 }] }
+
+test('全綠：附加 deb（取自 unsigned 包）、AppImage、.sig 三個檔，並產 latest.json 與 index.html', async () => {
+  const { opts } = fixture()
+  assert.ok(!fs.existsSync(path.join(opts.signedDir, DEB)), 'signed 包沒有 deb')
+  const gh = fakeGh(PUBLIC)
+  const r = await run(opts, { gh, fetchFn: fakeFetch })
+  assert.equal(gh.uploads(), 3)
+  const latest = JSON.parse(fs.readFileSync(path.join(opts.out, 'latest.json'), 'utf8'))
+  assert.equal(latest.platforms['linux-x86_64'].signature, 'sig-text')
+  assert.ok(latest.platforms['linux-x86_64'].url.endsWith(APP))
+  assert.ok(latest.platforms['windows-x86_64'])
+  assert.ok(fs.readFileSync(path.join(opts.out, 'index.html'), 'utf8').includes(DEB))
+  assert.equal(r.latest.version, V)
+})
+
+for (const [name, mk, want] of [
+  ['版本不符（官網還是舊版）', () => ({ fx: fixture({ latest: { version: '0.2.37', platforms: { 'windows-x86_64': { signature: 'w', url: 'u' } } } }), rel: PUBLIC }), /請先發電腦版/],
+  ['latest.json 沒有 windows 項', () => ({ fx: fixture({ latest: { version: V, platforms: {} } }), rel: PUBLIC }), /先發電腦版/],
+  ['Release 不存在', () => ({ fx: fixture(), rel: null }), /不存在.*請先發電腦版/],
+  ['Release 仍是草稿', () => ({ fx: fixture(), rel: { ...PUBLIC, isDraft: true } }), /草稿/],
+]) {
+  test(`電腦版沒發：${name} → 丟白話錯誤，沒有任何上傳、也沒產任何檔`, async () => {
+    const { fx, rel } = mk()
+    const gh = fakeGh(rel)
+    await assert.rejects(run(fx.opts, { gh, fetchFn: fakeFetch }), e => e instanceof StepError && want.test(e.message))
+    assert.equal(gh.uploads(), 0)
+    assert.ok(!fs.existsSync(fx.opts.out))
+  })
+}
+
+test('SHA256SUMS 不符（unsigned 包的 deb 被改過）→ 停、不上傳', async () => {
+  const { opts } = fixture({ tamperDeb: true })
+  const gh = fakeGh(PUBLIC)
+  await assert.rejects(run(opts, { gh, fetchFn: fakeFetch }), /sha256 與 SHA256SUMS\.txt 不符/)
+  assert.equal(gh.uploads(), 0)
+})
+
+test('Release 上已有同名檔 → 停、不覆蓋、不上傳', async () => {
+  const { opts } = fixture()
+  const gh = fakeGh({ ...PUBLIC, assets: [{ name: DEB, size: 9 }] })
+  await assert.rejects(run(opts, { gh, fetchFn: fakeFetch }), /已經有 .*deb.*不覆蓋/)
+  assert.equal(gh.uploads(), 0)
+})
+
+test('signed 包缺 .sig → 停、不上傳；參數缺漏與不認得的參數會報錯', async () => {
+  const { opts } = fixture()
+  fs.rmSync(path.join(opts.signedDir, `${APP}.sig`))
+  const gh = fakeGh(PUBLIC)
+  await assert.rejects(run(opts, { gh, fetchFn: fakeFetch }))
+  assert.equal(gh.uploads(), 0)
+  assert.throws(() => parseArgs(['--version', V]), /要給/)
+  assert.throws(() => parseArgs(['--nope', 'x']), /不認得/)
+})
+
+test('簽章前後 AppImage 不同（signed 與 unsigned 兩包各自對得上自己的 SHA256SUMS）→ 停、不上傳', async () => {
+  const { opts } = fixture({ over: { unsignedApp: Buffer.from('another-appimage') } })
+  const gh = fakeGh(PUBLIC)
+  await assert.rejects(run(opts, { gh, fetchFn: fakeFetch }), /signed 與 unsigned 兩包內容不同/)
+  assert.equal(gh.uploads(), 0)
+})
+
+test('上傳丟錯要往外丟、原錯誤訊息保留（不被吞掉）', async () => {
+  const { opts } = fixture()
+  const attach = async () => { throw new Error('上傳炸了：HTTP 502') }
+  await assert.rejects(run(opts, { gh: fakeGh(PUBLIC), fetchFn: fakeFetch, attach }), /上傳炸了：HTTP 502/)
+})
+
+for (const [name, over, want] of [
+  ['AppImage 是空檔', { signedApp: Buffer.alloc(0), unsignedApp: Buffer.alloc(0) }, /是空的/],
+  ['deb 是空檔', { deb: Buffer.alloc(0) }, /是空的/],
+  ['.sig 是空檔', { sig: Buffer.alloc(0) }, /簽章是空的/],
+]) {
+  test(`空檔：${name}（SHA256SUMS 配成空檔的雜湊）→ 停、不上傳`, async () => {
+    const { opts } = fixture({ over })
+    const gh = fakeGh(PUBLIC)
+    await assert.rejects(run(opts, { gh, fetchFn: fakeFetch }), want)
+    assert.equal(gh.uploads(), 0)
+  })
+}

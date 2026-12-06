@@ -357,6 +357,120 @@ jobs:
           retention-days: 14
           overwrite: true
 
+  # ---- 2c. Linux 發佈（#2022 ③④，休眠）：把已簽章的 AppImage、.sig 與 deb 附加到既有 Release v<版本>，並產 latest.json／index.html（artifact asn-linux-site-files） ----
+  # 休眠開關：vars.ASN_CI_PUBLISH 恰為 true 才跑（變數不存在＝略過）。整份 workflow 只有這個 job 有 contents: write；沒有 environment、沒有 secrets（只用 github.token）。
+  # 不推 main、不部署官網（那是下一個 job linux-site-publish）。先後：電腦版要先發；沒發就在上傳之前失敗、沒有副作用，電腦版發好後在這次 run 按 Re-run failed jobs。
+  # notify 不接這個 job（跟 linux-sign、電腦版 desktop-publish 一樣）：失敗沒有通知，發版後要看這個 job 的結論。
+  linux-publish:
+    needs: linux-sign
+    if: vars.ASN_CI_PUBLISH == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # 取最新 main 的網站檔（latest.json 要已是電腦版這一版）；重跑時也會拿到新的
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: main
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22'
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: asn-linux-signed
+          path: signed-in
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: asn-linux-unsigned
+          path: unsigned-in
+
+      - name: 附加到 Release 並產官網檔（前提不成立就在上傳前停下）
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          version="${TAG#linux-v}"
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then echo "標籤格式不對：$TAG" >&2; exit 1; fi
+          node release/ci_linux_publish.mjs --version "$version" --signed-dir signed-in --unsigned-dir unsigned-in --index site/public/index.html --latest site/public/update/latest.json --out "$RUNNER_TEMP/linux-site-files"
+
+      - name: 上傳官網檔（latest.json、index.html）
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: asn-linux-site-files
+          path: |
+            ${{ runner.temp }}/linux-site-files/latest.json
+            ${{ runner.temp }}/linux-site-files/index.html
+          if-no-files-found: error
+          retention-days: 14
+          overwrite: true
+
+  # ---- 2d. Linux 官網檔推回 main 並觸發官網部署（#2022 2022-5，休眠） ----
+  # 同一個休眠開關（vars.ASN_CI_PUBLISH），needs linux-publish：它被略過，這個 job 也跟著略過。
+  # 權限只有 contents: write（推 main）與 actions: write（觸發官網部署）；不掛 environment、不用任何機密，token 只用 github.token，只放在需要的那一步的 env:。
+  # 為什麼要另外觸發：用 GITHUB_TOKEN 推上去的提交不會觸發其他 workflow。
+  # 推送在 release/ci_linux_site_push.mjs：每輪在 main 最新內容上只放入 Linux 項（不整檔覆蓋，不洗掉電腦版的項），最多 3 次、不強推、只推 HEAD:main。
+  # 只吃標籤推送，不能被別的 workflow 呼叫。notify 不接這個 job：失敗沒有通知，發版後要看這個 job 的結論。
+  linux-site-publish:
+    needs: linux-publish
+    if: vars.ASN_CI_PUBLISH == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      actions: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: main
+          persist-credentials: false
+          fetch-depth: 0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22'
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: asn-linux-site-files
+          path: linux-site-in
+
+      - name: 確認標籤格式
+        id: ver
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          version="${TAG#linux-v}"
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then echo "標籤格式不對：$TAG" >&2; exit 1; fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: 放入 Linux 項並推回 main（最多 3 次）
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.ver.outputs.version }}
+        run: |
+          set -euo pipefail
+          node release/ci_linux_site_push.mjs --version "$VERSION" --files linux-site-in
+
+      - name: 觸發官網部署
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh workflow run site-deploy.yml --ref main
+
   # ---- 3. 通知：無 environment、無 secrets；成功失敗都留一行（只寫哪一步與連結，不貼 log） ----
   notify:
     needs:

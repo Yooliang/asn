@@ -28,7 +28,9 @@ const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
 const U1 = '11111111-1111-1111-1111-111111111111'
 const T1 = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
 
-test('實跑（pglite）：remove 收得下並寫進資料表；restart、close 照常；不認得的動作照樣擋', { skip }, async () => {
+const U2 = '22222222-2222-2222-2222-222222222222'
+
+async function boot() {
   const db = track(new PGlite())
   await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.nodes(id text primary key, tenant_id uuid, status text default 'active', owner_user uuid, name text, launcher jsonb, bell_topic text, last_seen_at timestamptz default now());
@@ -46,7 +48,13 @@ test('實跑（pglite）：remove 收得下並寫進資料表；restart、close 
     insert into relay.roster(node, name, engine) values ('H','Grok','grok'), ('H','Gemini','gemini'), ('H','小文','claude');`)
   await db.exec(base)
   await db.exec(sql)
-  const op = async (name, o) => (await db.query('select public.asn_relay_partner_op($1,$2,$3,$4,$5,$6,$7,$8) r', ['P', U1, 'H', name, o, null, null, null])).rows[0].r
+  const call = async (node, name, o) => (await db.query('select public.asn_relay_partner_op($1,$2,$3,$4,$5,$6,$7,$8) r', ['P', U1, node, name, o, null, null, null])).rows[0].r
+  return { db, call }
+}
+
+test('實跑（pglite）：remove 收得下並寫進資料表；restart、close 照常；不認得的動作照樣擋', { skip }, async () => {
+  const { db, call } = await boot()
+  const op = (name, o) => call('H', name, o)
   const r = await op('Grok', 'remove')
   assert.equal(r.bell_topic, 'bell-H'); assert.ok(r.id)
   const row = (await db.query('select op, status, model, note, new_name from relay.partner_ops where id = $1', [r.id])).rows[0]
@@ -55,6 +63,19 @@ test('實跑（pglite）：remove 收得下並寫進資料表；restart、close 
   assert.ok((await op('小文', 'close')).id, '舊動作 close 照常')
   assert.equal((await op('小文', 'bogus')).error, 'bad_request')
   await assert.rejects(db.query("insert into relay.partner_ops(tenant_id, requested_by, node, name, op) values ($1,'P','H','x','bogus')", [T1]), /partner_ops_op_check/, '資料表的檢查條件也擋')
+})
+
+test('實跑（pglite）：目標節點不是呼叫者的，remove 被拒絕且目標資料沒被動到', { skip }, async () => {
+  const { db, call } = await boot()
+  await db.exec(`insert into relay.nodes(id, tenant_id, owner_user, name, launcher, bell_topic) values ('X','${T1}','${U2}','別人的電腦','{"profiles":[{"id":"grok"}]}','bell-X');
+    insert into relay.roster(node, name, engine) values ('X','Victim','grok');`)
+  const before = (await db.query('select * from relay.nodes order by id')).rows
+  const rosterBefore = (await db.query('select * from relay.roster order by node, name')).rows
+  assert.equal((await call('X', 'Victim', 'remove')).error, 'not_found')
+  assert.equal((await db.query('select count(*)::int n from relay.partner_ops')).rows[0].n, 0, '沒有留下任何操作')
+  assert.deepEqual((await db.query('select * from relay.nodes order by id')).rows, before)
+  assert.deepEqual((await db.query('select * from relay.roster order by node, name')).rows, rosterBefore)
+  assert.ok((await call('H', 'Grok', 'remove')).id, '自己的節點照常收')
 })
 
 // 全部測試都登記完才掛收尾（檔案前面若有 top-level await，太早掛會在測試開跑前就執行）

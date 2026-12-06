@@ -1,7 +1,7 @@
 // 手機版（安卓）的純邏輯：單欄導覽、名單分組、提示規則、外殼橋、登入後的下一步。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { EDGE_PX, TABS, chatNav, TAB_LABEL, indicatorPos, pagerShift, swipeLock, swipeStartOk, swipeTarget, tabIndex, tabNav, SWIPE_BLOCK_SELECTOR, COMMIT_FRAC, ASN_BADGE, BACKFILL_MAX, LAST_WORDS_MAX, accountDisplayName, backfillQueue, lastWords, vendorBadgeHtml, PTR_LOADING_H, PTR_MAX, PTR_THRESHOLD, PULL_TEXT, UPDATE_LATEST, UPDATE_UNAVAILABLE, pageNav, opsNav, pullHeight, pullPhase, pullRatio, shouldRefreshOnRelease, updateCheckErrorText } from '../../ui/lib/mobile/mobile.mjs'
+import { EDGE_PX, TABS, chatNav, TAB_LABEL, indicatorPos, pagerShift, swipeLock, swipeStartOk, swipeTarget, tabIndex, tabNav, SWIPE_BLOCK_SELECTOR, COMMIT_FRAC, ASN_BADGE, BACKFILL_MAX, LAST_WORDS_MAX, accountDisplayName, backfillQueue, lastWords, vendorBadgeHtml, PTR_LOADING_H, PTR_MAX, PTR_THRESHOLD, PULL_TEXT, UPDATE_LATEST, UPDATE_UNAVAILABLE, pageNav, opsNav, urlsNav, pullHeight, pullPhase, pullRatio, shouldRefreshOnRelease, updateCheckErrorText } from '../../ui/lib/mobile/mobile.mjs'
 import { BANNER_MS, DEFAULT_PREFS, MSG_VIBRATE_MS, NUDGE_VIBRATE_MS, UPDATE_CHECK_MS, afterBind, bannerText, sideloadLastText, SIDELOAD_LAST_TEXT, buttonLabel, initialUpdate, installOutcome, progressText, shouldAutoCheck, withAvailable, withFailure, withProgress, androidBridge, initialNav, meNav, normalizeNav, normalizePrefs, notifyPlan, rosterGroups, savePhotoOnPhone, totalUnread } from '../../ui/lib/mobile/mobile.mjs'
 import { groupHeading } from '../../ui/lib/roster/tabs.mjs'
 import { launchPage } from '../../ui/lib/mobile/mobile-fourth.mjs'
@@ -20,9 +20,12 @@ test('導覽：對話／夥伴／通知／設定四個分頁、「⋯」選單�
   assert.deepEqual(initialNav(), { tab: 'chats', sheet: '', chat: false }, '開 App 先看對話清單')
   assert.deepEqual(meNav(), { tab: 'me', sheet: '', chat: false })
   assert.deepEqual(opsNav(), { tab: 'chats', sheet: 'ops', chat: true }, '「⋯」選單蓋在點進去的那一則對話上')
+  assert.deepEqual(urlsNav(), { tab: 'chats', sheet: 'urls', chat: true }, '「多個連結」的網址清單抽屜（#2737）蓋在點進去的那一則對話上')
   assert.deepEqual(chatNav(), { tab: 'chats', sheet: '', chat: true })
   assert.deepEqual(normalizeNav({ sheet: 'launch', tab: 'me' }), pageNav(launchPage()))
   assert.deepEqual(normalizeNav({ sheet: 'ops', tab: 'list' }), opsNav())
+  assert.deepEqual(normalizeNav({ sheet: 'urls', tab: 'list' }), urlsNav(), '瀏覽記錄裡讀回來的網址清單抽屜照樣認得')
+  assert.deepEqual(normalizeNav({ sheet: 'urls', step: 2, chat: false }), urlsNav(), '別的浮層不帶 step、也不管記錄裡的 chat')
   assert.deepEqual(normalizeNav({ sheet: 'other' }), initialNav())
   assert.deepEqual(normalizeNav({ tab: 'me' }), meNav())
   assert.deepEqual(normalizeNav({ chat: 'A/x', tab: 'chats' }), tabNav('chats'), '更舊的對話層（chat 是對象 id）不還原：只留分頁')
@@ -80,14 +83,15 @@ test('外殼橋：沒有 AsnAndroid 就是 null；有的話包一層，呼叫出
   assert.equal(androidBridge({ AsnAndroid: { exportFile() {} } }), null, '缺 vibrate 不算外殼')
   const calls = []
   const exported = JSON.stringify({ label: '下載/ASN/a.pdf', uri: 'content://media/external/downloads/1234' })   // 外殼 exportFile 的回報：JSON 字串（#2746）
-  const b = androidBridge({ AsnAndroid: { vibrate: ms => calls.push(['v', ms]), exportFile: p => (calls.push(['e', p]), exported), openDownloads: () => calls.push(['o']), relaunch: () => { throw new Error('boom') } } })
+  const b = androidBridge({ AsnAndroid: { vibrate: ms => calls.push(['v', ms]), exportFile: p => (calls.push(['e', p]), exported), openDownloads: () => (calls.push(['o']), '{"ok":true}'), relaunch: () => { throw new Error('boom') } } })
   b.vibrate(300)
   assert.deepEqual(b.exportFile('/data/x/a.pdf'), { label: '下載/ASN/a.pdf', uri: 'content://media/external/downloads/1234' })
-  b.openDownloads()
+  assert.deepEqual(b.openDownloads(), { ok: true }, '打開「下載」清單成功（#2751：外殼回 JSON，不再是沒有回傳值）')
   assert.doesNotThrow(() => b.relaunch())
   assert.deepEqual(calls, [['v', 300], ['e', '/data/x/a.pdf'], ['o']])
-  const half = androidBridge({ AsnAndroid: { vibrate() {} } })
+  const half = androidBridge({ AsnAndroid: { vibrate() {} } }, { log: () => {} })
   assert.equal(half.exportFile('/x'), null, '外殼沒有這個方法＝匯出失敗')
+  assert.deepEqual(half.openDownloads(), { error: 'failed' }, '外殼沒有這個方法＝打不開，不再假裝成功（#2751）')
 })
 
 test('收到的檔案另存：外殼匯出成功回位置與項目位址；沒有外殼或失敗要明講，不假裝存好了', async () => {
@@ -96,7 +100,7 @@ test('收到的檔案另存：外殼匯出成功回位置與項目位址；沒�
   assert.deepEqual(await savePhotoOnPhone('/data/user/0/tw.yooliang.asn/files/a.pdf', ok), { label: '下載/ASN/a.pdf', uri: 'content://media/external/downloads/1234' })
   assert.equal(await savePhotoOnPhone(null, ok), null, '使用者取消／沒有檔案')
   await assert.rejects(() => savePhotoOnPhone('/x/a.pdf', null), /下載/)
-  const fail = androidBridge({ AsnAndroid: { vibrate() {}, exportFile: () => '' } })
+  const fail = androidBridge({ AsnAndroid: { vibrate() {}, exportFile: () => '' } }, { log: () => {} })
   await assert.rejects(() => savePhotoOnPhone('/x/a.pdf', fail), /下載/)
 })
 

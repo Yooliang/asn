@@ -1,12 +1,15 @@
 // --post-pending 子命令（#2345）：由發版視窗跑，把待貼佇列裡的通知貼到群組。
-// 運行手冊：docs/release/自動發佈運行手冊.md。待貼佇列的格式與驗證在 post_pending.mjs，固定規則在 post_pending_rules.mjs。
+// 運行手冊：docs/release/自動發佈運行手冊.md。待貼佇列的格式與驗證在 post_pending.mjs，固定規則在 post_pending_rules.mjs，
+// 「已過時、直接丟棄」（#2790）的判斷在 post_pending_stale.mjs。
 // 輸出（回傳的 lines）只由固定句、平台、版號、kind、結果組成：不印待貼檔內容、lastError、群組內容或外部指令的輸出。
 import { atomicWrite, releaseLock, makeAlerts } from './auto_publish.mjs'
 import { readPending, acquirePendingLock, pendingPathOf, quarantine, saveRejected, stampOf, cleanLastError, MAX_ATTEMPTS, FUTURE_TIME_MS } from './post_pending.mjs'
-import { MAX_AGE_MS, MAX_PER_RUN, CLAIM_TIMEOUT_MS, POST_FAILED_FIXED, EXPIRED_FIXED, BAD_CLAIM_FIXED, labelOf, composeMessage, loadRoom, defaultConfigPath, checkGithub, roomHas, selfFrom } from './post_pending_rules.mjs'
+import { MAX_AGE_MS, MAX_PER_RUN, CLAIM_TIMEOUT_MS, POST_FAILED_FIXED, EXPIRED_FIXED, BAD_CLAIM_FIXED, STALE_SUPERSEDED_LINE, STALE_TAG_MOVED_LINE, labelOf, composeMessage, loadRoom, defaultConfigPath, checkGithub, roomHas, selfFrom } from './post_pending_rules.mjs'
+import { findStale, STALE_SUPERSEDED } from './post_pending_stale.mjs'
 
 const iso = (ms) => new Date(ms).toISOString()
 const refOf = (item) => `${item.platform}@${item.version}`
+const BUSY_LINE = '待貼佇列正在被另一個程序使用，請稍後再試'
 
 // 在待貼鎖內讀、改、寫佇列。fn(items) 回 { items: 新的陣列或 null（不改）, value }。
 // 壞檔、不合格的單筆照 PR-1 的規則隔離並發告警。回 { ok:true, items, value } 或 { ok:false }（拿不到鎖）
@@ -28,6 +31,27 @@ function withQueue(opts, deps, fn) {
 // 認領還有效：認領時間不能比現在晚超過 FUTURE_TIME_MS（太晚的是壞的認領，當成逾時）
 const claimFuture = (x, now) => x.claimedAt !== null && Date.parse(x.claimedAt) - now > FUTURE_TIME_MS
 const claimLive = (x, now) => x.claimedBy !== null && x.claimedAt !== null && !claimFuture(x, now) && now - Date.parse(x.claimedAt) < CLAIM_TIMEOUT_MS
+
+// 已過時的直接丟棄（#2790，判斷規則在 post_pending_stale.mjs）：先在鎖內讀一份快照，問 GitHub 與讀 state 都在鎖外，
+// 最後再開一次鎖、一個動作把這一輪確認過時的全部移掉。比對一律用 id 加 commit：同 id 被換成別的 commit 的不動；
+// 認領還有效的（別人正在貼）不看、也不丟。回 { ok, value: [{ item, why }] }（value 是真的移掉的項目）
+function discardStale(opts, deps) {
+  const snap = withQueue(opts, deps, (items) => ({ items: null, value: items }))
+  if (!snap.ok) return snap
+  const stale = findStale(snap.value, opts, deps, (x) => claimLive(x, deps.now()))
+  if (stale.length === 0) return { ok: true, value: [] }
+  return withQueue(opts, deps, (items) => {
+    const gone = []
+    for (const s of stale) {
+      const cur = items.find((x) => sameItem(x, s.item))
+      if (!cur) {
+        if (swapped(items, s.item)) deps.log(`待貼項目的 commit 已換成新的，不丟棄新的那筆：${refOf(s.item)}#${s.item.kind}`)
+      } else if (!claimLive(cur, deps.now())) gone.push({ item: cur, why: s.why })
+    }
+    if (gone.length === 0) return { items: null, value: [] }
+    return { items: items.filter((x) => !gone.some((g) => sameItem(x, g.item))), value: gone }
+  })
+}
 
 // 超過期限的移到 .expired 檔（佇列裡不再有）
 function expireOld(opts, deps) {
@@ -89,8 +113,17 @@ export function runPostPending(opts, deps) {
   const cfg = loadRoom(deps.postConfigPath ?? defaultConfigPath(deps.env), pendingPathOf(opts), deps)
   if (!cfg.ok) return { code: 2, lines: [cfg.msg] }
 
+  // 順序：先丟已過時的、再處理超過 48 小時的、最後才貼剩下的（過時的不會被當成逾期去留 pending-bad；丟棄不佔 MAX_PER_RUN）
+  const dropped = discardStale(opts, deps)
+  if (!dropped.ok) return { code: 3, lines: [BUSY_LINE] }
+  for (const { item, why } of dropped.value) {
+    deps.log(`待貼項目已過時，已從佇列移除（${why === STALE_SUPERSEDED ? '已被更新的版本取代' : '標籤已指向別的提交'}）：${refOf(item)}#${item.kind}`)
+    out(`${labelOf(item)}：${why === STALE_SUPERSEDED ? STALE_SUPERSEDED_LINE : STALE_TAG_MOVED_LINE}`)
+  }
+  const droppedRefs = dropped.value.map((g) => refOf(g.item))
+
   const scan = expireOld(opts, deps)
-  if (!scan.ok) return { code: 3, lines: ['待貼佇列正在被另一個程序使用，請稍後再試'] }
+  if (!scan.ok) return { code: 3, lines: [...lines, BUSY_LINE] }
   for (const x of scan.value) {
     deps.log(`待貼項目超過期限，已移到 .expired 檔：${refOf(x)}#${x.kind}`)
     out(`${labelOf(x)}：超過 48 小時，不再代貼，已移到 .expired 檔`)
@@ -145,13 +178,15 @@ export function runPostPending(opts, deps) {
     clear('已貼到群組')
   }
 
-  // 恢復的條件要同時成立：這一輪至少處理完一筆、佇列已空、而且 post-failed 的每個來源都是這一輪處理完的。
+  // 恢復的條件要同時成立：這一輪至少處理完一筆（貼出、群組已有而清掉、或已過時而丟棄）、佇列已空、而且 post-failed 的每個來源都是這一輪處理完的。
   // 沒進佇列的失敗（寫佇列失敗、來源不明）與這一輪沒處理到的來源，告警一律維持
   // 在待貼鎖內、同一個讀改寫動作裡：重讀告警的來源清單、確認佇列真的空了才標恢復（拿掉來源到標恢復之間新記的失敗不會被蓋掉）
-  const fin = withQueue(opts, deps, (items) => ({
-    items: null,
-    value: cleared.length > 0 ? alerts.resolveIfDrained('post-failed', cleared, () => items.length === 0) : null,
-  }))
+  // 丟棄的項目算處理完，但「平台@版號」在佇列裡還有別筆、或剛被移到 .expired 的，這個來源還沒處理完，不能拿掉
+  const fin = withQueue(opts, deps, (items) => {
+    const open = new Set([...items, ...scan.value].map(refOf))
+    const covered = [...cleared, ...droppedRefs.filter((r) => !open.has(r))]
+    return { items: null, value: covered.length > 0 ? alerts.resolveIfDrained('post-failed', covered, () => items.length === 0) : null }
+  })
   if (fin.ok && fin.items.length > 0) out(`佇列還有 ${fin.items.length} 筆沒處理完，告警維持`)
   else if (fin.ok && fin.value !== null && fin.value.remain > 0) out('還有不在佇列裡或這一輪沒處理到的失敗，告警維持')
   return { code: 0, lines }

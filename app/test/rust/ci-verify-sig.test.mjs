@@ -35,6 +35,12 @@ test('簽章前後 sha256 不一致、或格式不對：驗不過', () => {
   fails(ciVerify({ ...base, beforeSha: undefined }), /64 位/)
 })
 
+test('獨立反向驗證真的執行：驗簽函式放過被改的檔時，這裡自己的反向驗證要抓到', () => {
+  const real = crypto.verify
+  crypto.verify = () => true
+  try { fails(ciVerify(base), /安裝檔改了一個位元組/) } finally { crypto.verify = real }
+})
+
 test('檔名與 trusted comment 的 file: 不符：驗不過', () => {
   fails(ciVerify({ ...base, expectedFileName: 'ASN_0.0.2_x64-setup.exe' }), /file:/)
 })

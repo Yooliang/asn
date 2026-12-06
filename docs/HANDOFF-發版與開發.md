@@ -21,7 +21,7 @@
 2. `npm run release -- --notes "<中文更新說明>"`（桌面版；會自動升版號、打包、簽章）。如果手機端有改，再跑 `npm run release:android -- --notes "…"` 與 `npm run release:play -- --upload`（安卓需要環境變數：`JAVA_HOME`＝Android Studio 的 jbr、`ANDROID_HOME`＝Sdk、`NDK_HOME`＝Sdk\ndk\28.2.13676358）。
    - 版號改了以後、推任何東西之前，再跑一次 `npm test`。main 的 CI 測的是舊版號，看不到版號本身造成的紅（0.2.0 踩過：changelog 測試只認 0.1.x，安裝檔發了才發現合回 main 的 PR 紅了）。要換次版號（例如 0.2.x → 0.3.0）時，先用 `node ../release/bump.mjs minor` 改版號，再跑 `npm run release -- --no-bump --notes "…"`。
 3. 官網內容：藍圖、待辦、支援總表、發版與會議記錄都在資料庫（`public.asn_site_*`，寫法見 `site/README.md`），**發版不用再改官網頁面**。發完用 `asn-cli site release --version <版本> --date <YYYY-MM-DD> --commit <短碼> --item "…" --platform 官網 --platform 家用機` 加這一版，再用 `asn-cli site item --key <項目代號> --status released --version <版本>` 把待辦的狀態更新（`npm run release` 結束時會印出這行指令；用法見 `site/README.md`）。只有在官網寫入名單（`relay.site_writers`，以帳號／租戶為單位）上的帳號能寫，名單要有專案負責人的租戶。支援總表這一期還沒有指令，仍由維護者下 SQL。只有改了選單或版面才需要 `node site/make-layout.mjs` 與 `node --test supabase/test/site_layout.test.mjs`。
-4. 提交版本檔與 `site/public/update/*`，推上去；`cd site && npx firebase-tools deploy --only hosting`（很慢，丟背景跑，跑完用 `curl https://asnmessenger.web.app/update/latest.json` 確認版本）。
+4. 提交版本檔與 `site/public/update/*`，推上去。官網檔進 main 之後，`site-deploy` 流程（`.github/workflows/site-deploy.yml`）會自動部署並做線上核對，不用再手動 `firebase deploy`。跑完用 `curl https://asnmessenger.web.app/update/latest.json` 確認版本；部署或核對失敗怎麼重跑看 [自動發佈運行手冊](release/自動發佈運行手冊.md) 第 10 節；緊急手動部署的前提看 `site/README.md` 的「部署」一節。
 5. 在自己這台安裝：先**只關自己記下的 ASN 程序**，再 `MSYS_NO_PATHCONV=1 ./ASN_<版本>_x64-setup.exe /S`（Git Bash 會把 `/S` 當路徑，必須加那個環境變數），然後用 PowerShell `Start-Process "$env:LOCALAPPDATA\ASN\asn.exe"` 啟動。
 6. 在群組貼：版本、主線 commit、合併了哪些 PR（含 SHA）、測試數、沒驗證的事。
 
@@ -49,12 +49,13 @@
 3. CI（`asn-release.yml`）自動跑：標籤檢查 → Play 版號預檢 → 電腦版建置與測試（未簽章安裝檔，保留 14 天）→ 來源證明 → Android AAB 建置並上傳 Play internal → 官網紀錄草稿。全程不簽章、不發 Release、不部署官網。結果由通知 job 在「發版紀錄」issue 留一行。
 4. CI 全綠後（**14 天內**），在發版機器跑 `node release/local_sign_publish.mjs --tag v<版本> --room <群組代號>`（群組代號也可放環境變數 `ASN_RELEASE_ROOM`）。第一次先加 `--dry-run` 演練：只跑到「版本不退」，全部寫暫存資料夾，不發布、不貼群組。
 5. 本機腳本依序做：起手檢查（非淺複製、工作樹只有兩個網站檔可以有改動、HEAD＝標籤）→ 來源綁定（標籤在 main 上、workflow 檔與 main 相同、run 與 artifact 核對）→ 下載到全新空資料夾並核對 sha256、驗來源證明 → 本機簽章（金鑰只在發版機器，腳本不讀不印）→ 驗簽＋反向驗證 → 產 latest.json 與 index.html → 版本不退 →（以上全過才）寫入網站檔並發 GitHub Release → firebase 部署（版本固定）→ 線上核對（重試 10 次、間隔 15 秒）→ 官網版本紀錄 → 貼群組 → 提交兩個網站檔回 main。失敗就停並貼群組「卡在第 N 步、已完成：…」。
+   - **官網部署的現況**：上面的「firebase 部署」與「線上核對」現在仍在發版機器上跑；提交回 main 之後，`site-deploy` 流程會再部署、再核對一次（內容相同，無害）。本機部署之後隨 #2022 的 2022-8 拆掉（#1947 的 ⑤ 併入那裡）。部署與核對失敗怎麼重跑看 [自動發佈運行手冊](release/自動發佈運行手冊.md) 第 10 節。
 6. 同一標籤有多個成功的 run 時加 `--run-id`；Play 有沒有上，由腳本看該 run 最新一次嘗試的 `android-upload`，要強制寫 Play 用 `--with-play yes`；官網紀錄草稿沒產出、或要改字，用 `--items-file`（仍過同一組檢查）。
 
 **Linux 版（電腦版發好之後）**
 - 前提：同一版的電腦版已用 `v<版本>` 發好（Release 已公開、官網 latest.json 已是這一版）。在 main 上打 `linux-v<版本>` 標籤並推上去，CI（`asn-release-linux.yml`）建 .deb 與 .AppImage（artifact `asn-linux-unsigned`，保留 14 天）並做來源證明。
 - CI 全綠後，在發版機器（HEAD 要在最新 origin/main、工作樹完全乾淨）跑 `node release/local_sign_publish.mjs --platform linux --tag linux-v<版本> --room <群組代號>`；先加 `--dry-run` 演練：只到簽章與驗簽，產物寫暫存資料夾，不發布。
-- 腳本做的事：同電腦版的來源綁定與簽章前檢查 → 用同一把更新金鑰簽 AppImage → 驗簽＋反向驗證 → 把 deb、AppImage、AppImage.sig **附加**到既有的 `v<版本>` Release（Release 已公開是預期；同名檔已存在就停、不覆蓋）→ latest.json 只新增 `linux-x86_64`（電腦版項不動）、首頁下載區加 Linux 連結 → firebase 部署 → 線上核對 → 提交兩個網站檔回 main。不寫官網版本紀錄（電腦版已寫）。
+- 腳本做的事：同電腦版的來源綁定與簽章前檢查 → 用同一把更新金鑰簽 AppImage → 驗簽＋反向驗證 → 把 deb、AppImage、AppImage.sig **附加**到既有的 `v<版本>` Release（Release 已公開是預期；同名檔已存在就停、不覆蓋）→ latest.json 只新增 `linux-x86_64`（電腦版項不動）、首頁下載區加 Linux 連結 → firebase 部署 → 線上核對 → 提交兩個網站檔回 main。不寫官網版本紀錄（電腦版已寫）。同電腦版：這裡的 firebase 部署與線上核對現況仍在本機跑，提交回 main 後 `site-deploy` 流程再部署核對一次，本機部署隨 #2022 的 2022-8 拆掉。
 - 檔名固定 `ASN_<版本>_amd64.AppImage`／`.deb`；官網路徑 `/update/ASN_<版本>_amd64.*` 由 `site/firebase.json` 302 轉到 Release。附加之後才失敗要重跑時，同名檔已存在會被擋：先人工確認 Release 上的檔再決定。
 
 **失敗處理（規格 2.6）**
@@ -67,7 +68,7 @@
 **備援切換（`ASN_RELEASE_AUTO`）**
 - repo variable `ASN_RELEASE_AUTO`：**只有值恰為 `true` 才是自動**；未設定、空字串、`false`、`TRUE` 都視為手動。
 - 手動備援：把它設成 `false`，推標籤只會跑標籤檢查與通知，由人照上面「二、發版流程」的舊腳本（`npm run release` 等，仍保留）跑。**手動期間務必關開關**，否則 CI 也會上傳 Play。
-- 簽章金鑰只有發版機器那一把。firebase-tools 版本寫死在 `release/FIREBASE_TOOLS_VERSION`（只用發布超過 14 天的版本，換版時重查並更新檔內註明）。
+- 簽章金鑰只有發版機器那一把。firebase-tools 版本寫死在 `release/FIREBASE_TOOLS_VERSION`（只用發布超過 14 天的版本，換版時重查並更新檔內註明）；發版機器的本機部署與 `site-deploy` 流程都讀這一個檔。兩邊用的登入是分開的：本機部署用發版機器上自己的 firebase 登入；`site-deploy` 流程的部署工作掛在 GitHub 的 environment `site-deploy` 底下取用部署憑證，憑證不在 repo、不進任何單與留言。
 
 ## 三、這一輪做完的（0.1.80～0.1.92）
 手機遠端確認送字（#317/#318，含撤回、收確認列、防重送）、終端放進名單與對話分頁（#331）、開新夥伴兩頁流程與「運行」四選一（內建通道 ＞ 經 pi ＞ ASN 開的終端 ＞ 自己開的 CLI，自己開的永遠不能選）、經 pi 帶提供者與模型、pi 模型清單後端、額度一鍵接上 Claude 狀態列（#228）、活躍度分組（#347）、頭像並排廠商小圖第一期（#356）、納入管理進對話窗「管理」選單、ACP 權限 `write_dirs`、收信更耐壞（#375/#376）、README 支援表。
