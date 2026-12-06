@@ -122,12 +122,10 @@ export const isJunkUntracked = (line) => line.startsWith('?? ') && JUNK_UNTRACKE
 // ⚠ 禁止用 git clean：專用 worktree 的 node_modules 可能是 junction，git clean 會順著刪掉主 checkout 的 node_modules
 //
 // 工作樹最後切到哪裡，依平台由這裡自己決定（#2817，呼叫端不要事後再切）：
-//   desktop（電腦版）：切到「標籤那個提交」。local_sign_publish.mjs 起手檢查要求 HEAD 等於標籤的提交，
-//     而且標籤打完之後主線可能又進了提交，所以不能切 origin/main（0.2.117 試跑就是這樣失敗的）。
-//   linux：切最新的 origin/main。linux_publish.mjs 起手檢查要求 HEAD 等於最新 origin/main 且工作樹乾淨
-//     （Linux 版要改網站檔，以最新主線的網站檔為底；標籤可以落後 main）。
-// 沒給平台就當 linux（與改動前一致，維持舊行為）；給了不認得的平台、或電腦版沒給標籤，直接失敗，不猜。
-// 網站檔髒檔的比對一律對 origin/main：髒檔是前一次發佈留下的，已經提交回 main，與這一輪要切的目標無關。
+//   desktop：切到「標籤那個提交」（local_sign_publish 起手檢查要求 HEAD 等於標籤的提交；標籤之後主線再進提交也不能切 origin/main，0.2.117 試跑就是這樣失敗）。
+//     切之前先確認該提交是 origin/main 的祖先，不是就失敗、工作樹不動。跑完工作樹停在標籤的提交（磁碟上的本檔也是那一版，重啟會載入該版），Linux 那一步會切回最新 main。
+//   linux：切最新的 origin/main（linux_publish 起手檢查要求 HEAD 等於最新 origin/main 且工作樹乾淨；標籤可以落後 main）。
+// 沒給平台就當 linux（與改動前一致）；不認得的平台、電腦版沒給標籤直接失敗，不猜。網站檔髒檔的比對一律對 origin/main（髒檔是前一次發佈已提交回 main 的內容）。
 export function prepareWorktree(deps, { platform = 'linux', tag } = {}) {
   const { git, readFile } = deps
   const fail = (cat, why) => ({ ok: false, cat, why: why ?? cat })
@@ -143,9 +141,10 @@ export function prepareWorktree(deps, { platform = 'linux', tag } = {}) {
   if (platform === 'desktop') {
     const rp = git(['rev-parse', '--verify', '--quiet', `refs/tags/${tag}^{commit}`])
     const sha = String(rp.stdout ?? '').trim()
-    if (rp.status !== 0 || !/^[0-9a-f]{40}$/.test(sha)) {
-      return fail(`找不到標籤 ${tag}，請確認標籤已推上並抓到本機`, `解不出標籤 ${tag} 的提交（結束碼 ${rp.status}，${String(rp.stderr).trim().slice(0, 200)}）`)
-    }
+    if (rp.status !== 0 || !/^[0-9a-f]{40}$/.test(sha)) return fail(`找不到標籤 ${tag}，請確認標籤已推上並抓到本機`, `解不出標籤 ${tag} 的提交（結束碼 ${rp.status}，${String(rp.stderr).trim().slice(0, 200)}）`)
+    // 動工作樹之前先確認標籤的提交是 origin/main 的祖先：結束碼 0 才放行；1（不是）與其他（git 出錯）一律當失敗
+    const anc = git(['merge-base', '--is-ancestor', sha, 'origin/main'])
+    if (anc.status !== 0) return fail(`標籤 ${tag} 的提交不在 main 上，不自動發佈`, `標籤 ${tag} 的提交 ${sha.slice(0, 8)} 不是 origin/main 的祖先（結束碼 ${anc.status}，${String(anc.stderr).trim().slice(0, 200)}），不切換工作樹`)
     target = sha
     checkoutFailCat = `切到標籤 ${tag} 失敗`
   }

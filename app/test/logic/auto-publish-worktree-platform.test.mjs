@@ -16,6 +16,7 @@ import { localSignPublish, parseArgs as parseSignArgs } from '../../../release/l
 
 const TAG_DESKTOP = 'v9.9.9'
 const TAG_LINUX = 'linux-v9.9.9'
+const TAG_SIDE = 'v9.9.7'   // 指到沒進 main 的分支提交
 const GIT_TEST_FLAGS = ['-c', 'user.name=asn-test', '-c', 'user.email=asn-test@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'tag.gpgsign=false', '-c', 'core.autocrlf=false']
 const gitRun = (cwd, args) => {
   const r = spawnSync('git', [...GIT_TEST_FLAGS, ...args], { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
@@ -67,6 +68,15 @@ function makeReleaseRepo() {
     gitOut(authorDir, ['commit', '-m', '提交 B：標籤之後主線又進了一個提交'])
     const shaB = gitOut(authorDir, ['rev-parse', 'HEAD']).trim()
     gitOut(authorDir, ['push', 'origin', 'main'])
+    // 沒進 main 的提交：從 A 另開一條分支多一個提交、打標籤、只把標籤推上去（分支本身不推），所以它不是 origin/main 的祖先
+    gitOut(authorDir, ['checkout', '-q', '-b', 'side', shaA])
+    fs.writeFileSync(path.join(authorDir, 'side.txt'), '沒進 main 的提交\n')
+    gitOut(authorDir, ['add', 'side.txt'])
+    gitOut(authorDir, ['commit', '-m', '提交 S：只在分支上、沒進 main'])
+    const shaSide = gitOut(authorDir, ['rev-parse', 'HEAD']).trim()
+    gitOut(authorDir, ['tag', TAG_SIDE])
+    gitOut(authorDir, ['push', 'origin', `refs/tags/${TAG_SIDE}`])
+    gitOut(authorDir, ['checkout', '-q', 'main'])
     const headOf = () => gitOut(wtDir, ['rev-parse', 'HEAD']).trim()
     const prep = (platform, tag) => prepareWorktree({ git: (a) => gitRun(wtDir, a), readFile: (p) => fs.readFileSync(p, 'utf8'), repoRoot: wtDir, log: () => {} }, { platform, tag })
     // 真正的起手檢查（local_sign_publish 的第 0 步與第 1 步；--platform linux 時由它轉進 linux_publish）：git 全是真的，
@@ -84,7 +94,7 @@ function makeReleaseRepo() {
       }
       return localSignPublish(parseSignArgs(argv), deps).then((r) => ({ r, ghCalls }))
     }
-    return { shaA, shaB, headOf, prep, startCheck, cleanup }
+    return { shaA, shaB, shaSide, headOf, prep, startCheck, cleanup }
   } catch (e) {
     cleanup()
     throw e
@@ -131,5 +141,40 @@ test('#2817 電腦版切到的是標籤那個提交、Linux 切到的是最新 o
     const pl = fx.prep('linux', TAG_LINUX)
     assert.equal(pl.ok, true, `Linux 準備工作樹：${pl.cat}`)
     assert.equal(fx.headOf(), fx.shaB, 'Linux HEAD 要等於最新的 origin/main')
+  } finally { fx.cleanup() }
+})
+
+test('#2817 電腦版切標籤前先確認該提交在 origin/main 上：標籤指到沒進 main 的提交就失敗，工作樹原地不動', () => {
+  const fx = makeReleaseRepo()
+  try {
+    assert.notEqual(fx.shaSide, fx.shaA)
+    // 從工作樹一開始的位置（標籤那個提交）出發
+    const first = fx.prep('desktop', TAG_SIDE)
+    assert.equal(first.ok, false, '標籤的提交不在 main 上，不能準備成功')
+    assert.equal(first.cat, `標籤 ${TAG_SIDE} 的提交不在 main 上，不自動發佈`)
+    assert.equal(fx.headOf(), fx.shaA, '失敗時工作樹原地不動，不能被切到那個提交')
+    // 從最新 main 出發（Linux 剛跑完）：一樣失敗、一樣不動
+    assert.equal(fx.prep('linux', TAG_LINUX).ok, true)
+    assert.equal(fx.headOf(), fx.shaB)
+    const second = fx.prep('desktop', TAG_SIDE)
+    assert.equal(second.ok, false)
+    assert.equal(fx.headOf(), fx.shaB, '從最新 main 出發時也原地不動')
+    // 對照：同一個倉庫裡，標籤在 main 上的電腦版照常準備成功
+    assert.equal(fx.prep('desktop', TAG_DESKTOP).ok, true)
+    assert.equal(fx.headOf(), fx.shaA)
+  } finally { fx.cleanup() }
+})
+
+test('#2817 Linux 剛跑完（HEAD 在最新 main）時，電腦版要切回標籤那個提交；不認得的平台與沒給標籤的電腦版直接失敗、不動工作樹', () => {
+  const fx = makeReleaseRepo()
+  try {
+    assert.equal(fx.prep('linux', TAG_LINUX).ok, true)
+    assert.equal(fx.headOf(), fx.shaB, '前提：Linux 跑完 HEAD 在最新 main')
+    assert.equal(fx.prep('desktop', TAG_DESKTOP).ok, true)
+    assert.equal(fx.headOf(), fx.shaA, '電腦版要從最新 main 切回標籤的提交（最常見的方向）')
+    assert.equal(fx.prep('linux', TAG_LINUX).ok, true)
+    assert.equal(fx.prep('android', 'android-v9.9.9').ok, false, '不認得的平台不猜')
+    assert.equal(fx.prep('desktop', undefined).ok, false, '電腦版沒給標籤不猜')
+    assert.equal(fx.headOf(), fx.shaB, '兩種失敗都沒動工作樹')
   } finally { fx.cleanup() }
 })
