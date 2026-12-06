@@ -236,7 +236,7 @@ test('手機：位置記不下來也不能讓存檔失敗；電腦沒有 savedRe
   const m = await mountPane(b, [FILE_A], { phone: true })
   try {
     await clickCard(m, FILE_A); await settle(m)
-    assert.ok(m.find('.typing').textContent.includes('已存好'), '存檔本身照常成功')
+    assert.ok(m.find('.typing').textContent.includes('已儲存'), '存檔本身照常成功')
     assert.ok(!m.find('.typing').textContent.includes('寫不進去'), '記不下來的原文不上畫面')
   } finally { m.unmount() }
   const d = backend()
@@ -251,7 +251,7 @@ test('對話底部那一條：存好時只寫結果、不寫存到哪（#2750）
   try {
     await clickCard(m, FILE_A); await settle(m)
     const bar = m.find('.typing')
-    assert.ok(bar.textContent.includes('已存好') && !bar.textContent.includes(DESK_DIR) && !bar.textContent.includes(FILE_A.name), '條上只寫結果，沒有路徑與檔名（位置由動作列的「開啟資料夾」給；細節見 save-no-path-pane-2750.test.mjs）')
+    assert.ok(bar.textContent.includes('已儲存') && !bar.textContent.includes(DESK_DIR) && !bar.textContent.includes(FILE_A.name), '條上只寫結果，沒有路徑與檔名（位置由動作列的「開啟資料夾」給；細節見 save-no-path-pane-2750.test.mjs）')
     assert.ok(!bar.textContent.includes('開啟資料夾') && !bar.querySelector('[data-act="reveal"]'), '「開啟資料夾」不在條上')
   } finally { m.unmount() }
 })

@@ -39,13 +39,13 @@ const mountShell = async propsFn => { records.length = 0; const m = mountCompone
 const fileLog = () => [{ k: 'them', text: '', t: 1, id: 'm1', photos: [FILE] }]
 const clickSave = async m => { await m.trigger(m.find('.att .filecard'), 'click'); await settle(m) }
 
-test('存檔成功：條上只寫結果「已存好」、不寫存到哪（成功綠邊）、5 秒後恢復成額度列；條上沒有按鈕', async () => {
+test('存檔成功：條上只寫結果「已儲存」、不寫存到哪（成功綠邊）、5 秒後恢復成額度列；條上沒有按鈕', async () => {
   const t = fakeFive()
   const m = await mountShell(V => V.reactive({ friend: F(), log: fileLog(), noBar: true, photoApi: { save: async () => SAVED, reveal: async () => {} } }))
   try {
     assert.ok(m.find('.typing .usage-bar'), '一開始是額度列')
     await clickSave(m)
-    assert.equal(barText(m), '已存好', '只寫結果，不寫存到哪（#2750：電腦的位置含家目錄名；位置由附件下面的「開啟資料夾」給）')
+    assert.equal(barText(m), '已儲存', '只寫結果，不寫存到哪（#2750：電腦的位置含家目錄名；位置由附件下面的「開啟資料夾」給）')
     assert.ok(!barText(m).includes('Users') && !barText(m).includes(FILE.name), '條上沒有路徑與檔名')
     assert.match(bar(m).className, /typing-op/); assert.match(bar(m).className, /is-done/)
     assert.equal(bar(m).querySelector('button'), null, '條上沒有按鈕')
@@ -79,7 +79,7 @@ test('手機關掉額度列：成功 5 秒仍消失、條收起；失敗留著�
   try {
     assert.match(bar(m).className, /usage-strip-off/, '閒著時整條不顯示')
     await clickSave(m)
-    assert.equal(barText(m), '已存好')
+    assert.equal(barText(m), '已儲存')
     t.fire(); await settle(m)
     assert.match(bar(m).className, /usage-strip-off/); assert.equal(barText(m), '', '成功 5 秒後條收起')
     assert.equal(records.length, 0, '同一個窗格先存成功：不留記錄')

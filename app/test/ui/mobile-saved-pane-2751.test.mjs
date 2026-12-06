@@ -33,7 +33,7 @@ test('#2751 手機存檔：外殼匯出失敗，底部那一條依原因說白�
       assert.ok(bar.includes(exportFailText(c.code)), `${c.code}：底部那一條是這個原因的白話句，實際是「${bar}」`)
       for (const w of c.says) assert.ok(bar.includes(w), `${c.code}：白話句要有「${w}」`)
       assert.ok(!bar.includes(c.code) && !bar.includes('ENOSPC') && !bar.includes('IOException') && !bar.includes('SecurityException'), `${c.code}：畫面上不放代碼與外殼原文`)
-      assert.ok(!bar.includes('已存好'), `${c.code}：沒存好就不能說已存好`)
+      assert.ok(!bar.includes('已儲存'), `${c.code}：沒存好就不能說已儲存`)
       assert.deepEqual(acts(m, FILE_A), [], `${c.code}：沒存好，不能出現「開啟資料夾」`)
       assert.equal(s.table.has(FILE_A.id), false, `${c.code}：Rust 沒有記下存檔位置`)
       assert.equal(s.calls.export.length, 1)
@@ -53,7 +53,7 @@ test('#2751 手機存檔：失敗之後不會卡住，空間清出來再按一�
     assert.ok(barOf(m).includes('儲存空間不夠'))
     s.mode.exportFail = false
     await saveFileA(m)
-    assert.ok(barOf(m).includes('已存好'), '再按一次就存好')
+    assert.ok(barOf(m).includes('已儲存'), '再按一次就存好')
     assert.ok(!barOf(m).includes('下載/ASN') && !barOf(m).includes(FILE_A.name), '存好之後底部只說結果，不放位置與檔名（#2750）')
     assert.ok(!barOf(m).includes('儲存空間不夠'), '舊的失敗句被新的結果取代')
     assert.deepEqual(acts(m, FILE_A), ['reveal'])

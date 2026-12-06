@@ -1,4 +1,4 @@
-// #2750 存檔成功後，對話底部那一條與看大圖那一處只寫結果「已存好」，不寫存到哪；ui.log 裡也沒有路徑、沒有「存檔 成功」那一行、沒有附件編號。
+// #2750 存檔成功後，對話底部那一條與看大圖那一處只寫結果「已儲存」，不寫存到哪；ui.log 裡也沒有路徑、沒有「存檔 成功」那一行、沒有附件編號。
 // 為什麼：電腦的位置是含使用者家目錄名的完整路徑（個人資訊，本機 ui.log 只遮 email）；底部條顯示的字會原文進 ui.log（bar-status.mjs 的 log），
 // 所以只要條上的字不帶路徑，ui.log 就不會有。位置由附件下面的「開啟資料夾」給（#2746）。
 // 領隊決定不另寫存檔成功的記錄行：#1910 對看圖的記錄立過「不記照片編號」，兩條規矩衝突時走嚴的；條上那一句本來就會進 ui.log，夠了。
@@ -19,7 +19,7 @@ const ID = '11111111-1111-4111-8111-111111111111'
 const hasPath = s => /Users|Downloads|C:\\|下載\/ASN|十二月電費單/.test(s)
 
 test('#2750 存好的句子：只有結果，沒有路徑或位置', () => {
-  assert.equal(SAVED_OK_TEXT, '已存好')
+  assert.equal(SAVED_OK_TEXT, '已儲存')
   assert.ok(!hasPath(SAVED_OK_TEXT) && !/[\\/:：]/.test(SAVED_OK_TEXT))
 })
 
@@ -34,12 +34,12 @@ async function uiLogOf(run) {
   return sent[0][1].lines
 }
 
-test('#2750 條上說「已存好」：進 ui.log 的就這一行，沒有路徑（電腦的完整路徑、手機的「下載/ASN/檔名」都不在裡面）、沒有「存檔 成功」、沒有附件編號', async () => {
+test('#2750 條上說「已儲存」：進 ui.log 的就這一行，沒有路徑（電腦的完整路徑、手機的「下載/ASN/檔名」都不在裡面）、沒有「存檔 成功」、沒有附件編號', async () => {
   const lines = await uiLogOf(fake => {
     const bar = createBarStatus({ log: (...a) => fake.info(...a) })   // 條說話時把原文寫進 console（bar-status.mjs），所以條上的字不能帶路徑
     bar.show({ key: 'save', text: SAVED_OK_TEXT, tone: 'ok', priority: BAR_PRIORITY.save, friendId: 'M1/p1', record: false })
   })
-  assert.deepEqual(lines, ['2026-12-06T10:00:00.000Z info [ASN] 對話底部： 已存好'])
+  assert.deepEqual(lines, ['2026-12-06T10:00:00.000Z info [ASN] 對話底部： 已儲存'])
   assert.ok(lines.every(l => !hasPath(l)), `ui.log 的行裡不能有路徑：${lines.join(' | ')}`)
   assert.ok(lines.every(l => !l.includes('存檔 成功') && !l.includes(ID)), `ui.log 不另寫存檔成功那一行、也沒有附件編號：${lines.join(' | ')}`)
 })
