@@ -84,7 +84,7 @@ test('#2727 手機「⋯」選單：五項共用的原因合成最上方一行�
   const rows = buildPartnerMenu(FRESH(), ctx, 'phone')
   const view = sharedWhy(rows)
   assert.deepEqual(view.notes.filter(n => n === NOT_PAIRED_YET_TEXT), [NOT_PAIRED_YET_TEXT], '選單最上方的說明就是那一句')
-  assert.ok(view.rows.filter(r => !r.ok).every(r => r.why === ''), '各項不重複寫')
+  assert.ok(view.rows.filter(r => !r.ok && r.key !== 'archive').every(r => r.why === ''), '各項不重複寫（封存的原因不同，#2742 另有自己那一句，留在它那一列）')
   assert.equal(briefWhy(NOT_PAIRED_YET_TEXT), NOT_PAIRED_YET_TEXT, '電腦版右鍵、更多選單的 20 字縮短不能把這句截掉')
   const desk = buildPartnerMenu(FRESH(), ctx, 'context')
   assert.ok(desk.some(r => r.reason === NOT_PAIRED_YET_TEXT), '電腦版名單右鍵也是同一句')

@@ -23,7 +23,8 @@ const KINDS = {
   archived: { archived: true },
   pending: { pending: true },
   // #2727：啟動中的暫時列、還沒有夥伴代號。其他情境一律固定帶 partnerId（見下），原本這一列也因此是「有代號」；
-  // 沒有代號的在線列現在會吃到 NOT_PAIRED_YET_TEXT（五個線上操作反灰），這一格把這個變化明講、鎖住
+  // 沒有代號的在線列現在會吃到 NOT_PAIRED_YET_TEXT（五個線上操作反灰），這一格把這個變化明講、鎖住；
+  // #2742：同一列的「封存」也反灰（archiveMenuItem 沒代號就說「這個視窗剛開不久，等它準備好才能封存」），登入沒過時仍先講登入
   pendingNoCode: { pending: true, partnerId: undefined },
   person: { person: true },
   room: { room: true, agent: 'room:g1' },

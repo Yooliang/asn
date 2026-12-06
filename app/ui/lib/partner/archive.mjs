@@ -34,12 +34,16 @@ export const isGroupCollapsed = (collapsed, key) => (key in (collapsed ?? {}) ? 
 
 // 選單項目（接在 lib/partner/partner-ops.mjs 的 menuItems 後面）：已封存的顯示「取消封存」，其餘顯示「封存」。
 // 不需要那台電腦在線，也不需要開放遠端管理；只要登入（要本人簽章）與後台支援。ctx：{ signedIn, supported }
+// 沒有夥伴代號（#2742：剛開不久、電腦還沒和後台對上號）：封存記在帳號層、認人只認代號，不能拿名字去猜，所以現在封存不了。
+// 說了發生什麼、能做什麼（等它登記好）；20 字內，名單右鍵、「管理」、「更多」不會被縮短，手機是同一句。選單反灰與執行端的防線共用這一句
+export const archiveNoCodeText = key => `這個視窗剛開不久，等它準備好才能${ARCHIVE_LABEL[key] ?? ARCHIVE_LABEL.archive}`
 export function archiveMenuItem(friend, ctx = {}) {
   const key = isArchived(friend) ? 'unarchive' : 'archive'
   let reason = ''
   if (ctx.signedIn === false) reason = '要先登入，才能封存夥伴'
   else if (loginBlock(ctx)) reason = loginBlock(ctx)
   else if (ctx.supported === false) reason = '電腦端或 ASN 服務還不支援，請先更新'
+  else if (!friend?.partnerId) reason = archiveNoCodeText(key)   // 排在登入、後台支援之後：那些條件擋住時先講那些
   return { key, label: ARCHIVE_LABEL[key], ok: !reason, reason }
 }
 
@@ -71,7 +75,7 @@ export const archiveResultText = (friend, r) => {
 // 後台說名單上沒有這位（not_found）：改在本機標記（封存進「已封存」、取消封存拿掉標記），往來記錄不動；成功就照常說已封存／已取消封存
 export async function runArchive(api, friend, archived, local = localArchiver) {
   if (typeof api?.partnerArchive !== 'function') return { ok: false, text: '這個版本還不能封存，請先更新' }
-  if (!friend?.partnerId) return { ok: false, text: '這位夥伴還沒準備好，暫時不能封存' }
+  if (!friend?.partnerId) return { ok: false, text: archiveNoCodeText(archived === true ? 'archive' : 'unarchive') }   // 防線：選單已反灰，擋不住時（舊畫面、直接呼叫）回同一句，死路句不接「再按一次」
   try {
     const r = await api.partnerArchive(buildArchiveRequest(friend, archived))
     if (r && r.ok === false) { console.warn('[ASN]', `封存${archived === true ? '' : '（取消）'}失敗：${friend?.agent ?? ''}`, JSON.stringify(r)); return { ok: false, text: '封存失敗，請稍後再試' } }

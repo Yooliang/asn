@@ -176,7 +176,7 @@ test('#2479 封存：還沒有夥伴代號的好友不送請求，直接說還�
   const api = { partnerArchive: async b => { calls.push(b); return { ok: true } } }
   const noCode = { ...F('H', '小文'), partnerId: undefined }
   const r = await runArchive(api, noCode, true)
-  assert.deepEqual(r, { ok: false, text: '這位夥伴還沒準備好，暫時不能封存' })
+  assert.deepEqual(r, { ok: false, text: '這個視窗剛開不久，等它準備好才能封存' })
   assert.deepEqual(calls, [], '沒有代號就不打後台')
   assert.deepEqual(buildArchiveRequest(F('H', '小文'), true), { node: 'H', partner_id: PID('H', '小文'), archived: true })
   assert.deepEqual(buildArchiveRequest(F('H', '小文'), false), { node: 'H', partner_id: PID('H', '小文'), archived: false })

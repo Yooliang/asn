@@ -86,7 +86,7 @@ test('送出：內容只含節點、夥伴代號與旗標（不送名字）；�
   assert.deepEqual(seen, [{ node: 'H', partner_id: PID('H', '小文'), archived: true }])
   const noCode = []
   const unreg = await runArchive({ partnerArchive: async b => { noCode.push(b); return { ok: true } } }, F('H', '小文', { partnerId: undefined }), true)
-  assert.deepEqual([unreg.ok, unreg.text], [false, '這位夥伴還沒準備好，暫時不能封存'], '還沒有代號：直接回說還沒準備好')
+  assert.deepEqual([unreg.ok, unreg.text], [false, '這個視窗剛開不久，等它準備好才能封存'], '還沒有代號：防線回說剛開不久（與選單反灰同一句，#2742）')
   assert.deepEqual(noCode, [], '沒有代號就不送出')
   assert.match((await runArchive({ partnerArchive: async () => ({ ok: true }) }, F('H', 'a'), false)).text, /取消封存/)
   const bad = async msg => await runArchive({ partnerArchive: async () => { throw new Error(msg) } }, F('H', 'a'), true)
