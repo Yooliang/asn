@@ -139,23 +139,20 @@ test('看別台時上方寫設備名稱，不是節點代號（「正在看「H�
   assert.match(read('../../ui/lib/core/core.mjs'), /optStr\('device', f\.device\)/, '名單上的設備名放在 friend.device')
 })
 
-test('電腦版狀態列：等待、正在看、打字（醒目）、快到期、結束的文字與等級', async () => {
+test('電腦版狀態列：等待、正在看、正在打字（都不寫字）、送不出去（醒目）、快到期、結束的文字與等級', async () => {
   const { remoteBarState } = await import('../../ui/lib/term/term-remote.mjs')
-  const main = { waiting: '等', active: '正在看' }
-  assert.deepEqual(remoteBarState({ phase: 'waiting', soon: false, note: '', warn: '', main, danger: false }), { text: '等', level: 'ask' })
-  assert.deepEqual(remoteBarState({ phase: 'watching', soon: false, note: '', warn: '', main, danger: false }), { text: '正在看', level: 'info' })
-  assert.equal(remoteBarState({ phase: 'watching', soon: false, note: '', warn: '', main, danger: true }).level, 'danger')
-  const soon = remoteBarState({ phase: 'watching', soon: true, note: '', warn: '', main, danger: false })
-  assert.equal(soon.level, 'warn')
-  assert.equal(soon.text, `正在看・${REMOTE_TEXT.soon}`, '快到期的提醒用「・」接在目前狀態後面（不是空格）')
-  // #1865：只看畫面時沒有狀態文字（active 空）→ 沒有藍條；快到期的提醒仍要出現
-  const none = { waiting: '等', active: '' }
-  assert.equal(remoteBarState({ phase: 'watching', soon: false, note: '', warn: '', main: none, danger: false }), null)
-  assert.deepEqual(remoteBarState({ phase: 'watching', soon: true, note: '', warn: '', main: none, danger: false }), { text: REMOTE_TEXT.soon, level: 'warn' })
-  assert.equal(remoteBarState({ phase: 'typing', soon: true, note: '', warn: '', main, danger: true }).level, 'danger')
-  assert.deepEqual(remoteBarState({ phase: 'ended', soon: true, note: '被拒絕了', warn: '', main, danger: false }), { text: '被拒絕了', level: 'warn' })
-  assert.equal(remoteBarState({ phase: 'ended', soon: false, note: '', warn: '', main, danger: false }), null)
-  assert.deepEqual(remoteBarState({ phase: 'typing', soon: false, note: '', warn: '送不出去', main, danger: true }), { text: '送不出去', level: 'danger' })
+  const main = { waiting: '等' }
+  assert.deepEqual(remoteBarState({ phase: 'waiting', soon: false, note: '', warn: '', main }), { text: '等', level: 'ask' })
+  // #1865、#2762：正在看、正在打字（畫面已經出來了）都沒有狀態文字：沒有藍條，也沒有紅條
+  for (const phase of ['watching', 'typing']) assert.equal(remoteBarState({ phase, soon: false, note: '', warn: '', main }), null, `${phase}：不佔狀態列`)
+  // 等待中快到期：「・1 分鐘後結束」用「・」接在後面（不是空格），而且是不截的固定尾巴
+  assert.deepEqual(remoteBarState({ phase: 'waiting', soon: true, note: '', warn: '', main }), { text: `等・${REMOTE_TEXT.soon}`, level: 'warn', tail: `・${REMOTE_TEXT.soon}` })
+  // 正在看、正在打字時快到期的提醒仍要出現（只剩這一句，整句就是它，不拆）
+  for (const phase of ['watching', 'typing']) assert.deepEqual(remoteBarState({ phase, soon: true, note: '', warn: '', main }), { text: REMOTE_TEXT.soon, level: 'warn' }, `${phase}：快到期`)
+  assert.deepEqual(remoteBarState({ phase: 'ended', soon: true, note: '被拒絕了', warn: '', main }), { text: '被拒絕了', level: 'warn' })
+  assert.equal(remoteBarState({ phase: 'ended', soon: false, note: '', warn: '', main }), null)
+  assert.deepEqual(remoteBarState({ phase: 'typing', soon: false, note: '', warn: '送不出去', main }), { text: '送不出去', level: 'danger' })
+  assert.deepEqual(remoteBarState({ phase: 'typing', soon: true, note: '', warn: '送不出去', main }), { text: '送不出去', level: 'danger' }, '送不出去優先於快到期')
 })
 
 test('狀態列與畫面上的固定句不含英文（給人看的字）', async () => {
@@ -163,7 +160,7 @@ test('狀態列與畫面上的固定句不含英文（給人看的字）', async
   const sentences = []
   for (const T of [REMOTE_TEXT, INPUT_TEXT]) for (const v of Object.values(T)) sentences.push(typeof v === 'function' ? v('家用機', '小乙', 3) : v)
   sentences.push(REMOTE_LABEL, INPUT_LABEL)
-  assert.ok(sentences.length > 12)
+  assert.ok(sentences.length >= 12, `句子數 ${sentences.length}`)   // 打字那一句（含固定頭尾）#2762 拿掉了，原本是 > 12，現在剩 12 句
   for (const s of sentences) assert.ok(!/[A-Za-z]/.test(s), `固定句不該有英文：${s}`)
 })
 

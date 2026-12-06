@@ -1,5 +1,5 @@
 // 對話底部那一條接上 ChatPane 以後（開發紀律四之二）：真的掛載，驗各個來源經固定函式說話的結果——
-// 先後（遠端打字 > 語音 > 其他）、5 秒自己消失、手機關掉額度列時的規矩、失敗留記錄、換夥伴清掉、條上沒有按鈕。
+// 先後（遠端打字送不出去的紅字 > 語音 > 其他）、5 秒自己消失、手機關掉額度列時的規矩、失敗留記錄、換夥伴清掉、條上沒有按鈕。
 // 時間用換掉全域 setTimeout 的假時鐘（只收 5 秒那一種），不真的等；文字用真的夥伴名與檔名。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -95,8 +95,14 @@ test('手機關掉額度列：成功 5 秒仍消失、條收起；失敗留著�
   } finally { t.restore(); m.unmount() }
 })
 
-test('先後：遠端打字警示（90）蓋住語音提示（70）、語音提示蓋住其他遠端提示（60）；撤回後底下的露出來', async () => {
+test('先後：遠端打字送不出去的紅字（90）蓋住語音提示（70）、語音提示蓋住其他遠端提示（60）；撤回後底下的露出來', async () => {
   const voice = V => V.reactive({ note: '', install: { needed: false, busy: false, text: '' }, mic: { phase: 'idle' }, tts: { error: '' } })
+  // 打字送不出去的紅字：Rust 端回的白話（view_input.rs 的 TOO_FAST），經真的 sendError、remoteBarState 算出條上的狀態，不手寫
+  const { remoteBarState } = await import('../../ui/lib/term/term-remote.mjs')
+  const { sendError, INPUT_TEXT } = await import('../../ui/lib/term/term-remote-input.mjs')
+  const SEND_FAIL = sendError(new Error('打太快了，這段沒有送出，請再試一次'))
+  const sendFailState = remoteBarState({ phase: 'typing', soon: false, note: '', warn: SEND_FAIL, main: { waiting: INPUT_TEXT.waiting } })
+  assert.deepEqual(sendFailState, { text: '打太快了，這段沒有送出，請再試一次', level: 'danger' })
   let vs
   const m = await mountShell(V => { vs = voice(V); return V.reactive({ friend: F(), log: [], noBar: true, voice: { state: vs, toggleMic: async () => {}, cancelMic: async () => {}, dismissInstall() {}, installStt: async () => {}, speak() {}, stopSpeak() {} } }) })
   try {
@@ -105,10 +111,11 @@ test('先後：遠端打字警示（90）蓋住語音提示（70）、語音提�
     vs.note = '通話中，不能同時用語音輸入。'; await settle(m)
     assert.equal(barText(m), '通話中，不能同時用語音輸入。', '語音提示蓋住其他遠端提示')
     assert.match(bar(m).className, /is-failed/, '語音失敗用失敗的樣式')
-    cp.setRemoteBar('input', { level: 'danger', text: `遠端打字・${NAME}（30家用）・含回答權限框` }); await settle(m)
-    assert.equal(barText(m), `遠端打字・${NAME}（30家用）・含回答權限框`)
+    cp.setRemoteBar('input', sendFailState); await settle(m)
+    assert.equal(barText(m), SEND_FAIL)
     assert.match(bar(m).className, /typing-danger/)
-    assert.equal(bar(m).querySelector('button'), null, '打字警示旁沒有「結束打字」鈕')
+    assert.equal(cp.bar.list()[0].priority, 90, '送不出去的紅字是 remoteTyping 的 90')
+    assert.equal(bar(m).querySelector('button'), null, '打字送不出去的紅字旁沒有「結束打字」鈕')
     cp.setRemoteBar('input', null); await settle(m)
     assert.equal(barText(m), '通話中，不能同時用語音輸入。')
     vs.note = ''; await settle(m)
@@ -281,18 +288,22 @@ test('手機：存檔進行中切到另一位夥伴，失敗與記錄落在當�
   } finally { m.unmount() }
 })
 
-test('遠端打字的固定頭尾：條上分三段，名字或機器名再長也是中間那段被截，「遠端打字・」「・含回答權限框」「・1 分鐘後結束」不動；完整字放 tooltip；沒有按鈕', async () => {
+test('遠端等待中快到期的固定尾巴：條上分兩段，等待那一句＋不截的「・1 分鐘後結束」；完整字放 tooltip；沒有按鈕；沒有固定頭', async () => {
   const m = await mountShell(V => V.reactive({ friend: F(), log: [], noBar: true }))
   try {
-    const head = '遠端打字・', tail = '・含回答權限框・1 分鐘後結束'
-    const text = `${head}${NAME}（辦公室三樓會議室旁邊那台很久沒重開的舊電腦）${tail}`
-    cp.setRemoteBar('input', { level: 'danger', text, head, tail }); await settle(m)
+    // 條上的狀態由真的 remoteBarState 算出來（遠端打字的那一句 #2762 拿掉了，固定尾巴目前只剩這一種遠端狀態在用；別台連線的尾巴見 being-viewed-bar.test.mjs）
+    const { remoteBarState } = await import('../../ui/lib/term/term-remote.mjs')
+    const { INPUT_TEXT } = await import('../../ui/lib/term/term-remote-input.mjs')
+    const s = remoteBarState({ phase: 'waiting', soon: true, note: '', warn: '', main: { waiting: INPUT_TEXT.waiting } })
+    const text = `${INPUT_TEXT.waiting}・1 分鐘後結束`, tail = '・1 分鐘後結束'
+    assert.deepEqual(s, { text, level: 'warn', tail })
+    cp.setRemoteBar('input', s); await settle(m)
     const b = bar(m), spans = [...b.children]
-    assert.deepEqual(spans.map(s => s.tagName), ['SPAN', 'SPAN', 'SPAN'])
-    assert.deepEqual(spans.map(s => s.textContent), [head, `${NAME}（辦公室三樓會議室旁邊那台很久沒重開的舊電腦）`, tail])
-    assert.ok(spans[1].classList.contains('bar-text'), '只有中間那段是會被截尾的 .bar-text')
-    assert.equal(spans.every(s => s.getAttribute('title') === text), true, '完整字放 tooltip')
-    assert.match(b.className, /typing-danger/); assert.equal(b.querySelector('button'), null)
+    assert.deepEqual(spans.map(x => x.tagName), ['SPAN', 'SPAN'])
+    assert.deepEqual(spans.map(x => x.textContent), [INPUT_TEXT.waiting, tail], '沒有固定頭：前面只有 .bar-text，後面是固定尾')
+    assert.ok(spans[0].classList.contains('bar-text'), '只有前面那段是會被截尾的 .bar-text')
+    assert.equal(spans.every(x => x.getAttribute('title') === text), true, '完整字放 tooltip')
+    assert.match(b.className, /typing-warn/); assert.equal(b.querySelector('button'), null)
     // 沒有固定頭尾的訊息：只有 .bar-text 一段
     cp.setRemoteBar('input', null); await settle(m)
     cp.setRemoteBar('view', { level: 'warn', text: '看畫面的時間快到了' }); await settle(m)

@@ -37,7 +37,7 @@ const texts = bar => bar.list().map(x => x.text)
 const NAME = 'asn西川'
 
 // ---------- 優先級的數字 ----------
-test('優先級：集中在 BAR_PRIORITY，全部是 0～99 的整數，先後關係保留 #2177（遠端打字警示 > 語音 > 遠端提示 > 存檔＝失敗 > 進度 > 其他）', () => {
+test('優先級：集中在 BAR_PRIORITY，全部是 0～99 的整數，先後關係保留 #2177（遠端打字送不出去的紅字 > 語音 > 遠端提示 > 存檔＝失敗 > 進度 > 其他）', () => {
   for (const [k, v] of Object.entries(BAR_PRIORITY)) assert.ok(Number.isInteger(v) && v >= BAR_PRIORITY_MIN && v <= BAR_PRIORITY_MAX, `${k}=${v} 要是 0～99 的整數`)
   assert.equal(BAR_PRIORITY_MIN, 0); assert.equal(BAR_PRIORITY_MAX, 99)
   const P = BAR_PRIORITY
@@ -230,7 +230,7 @@ test('留記錄：失敗與一行放不下的長訊息留；短暫的成功、�
   bar.show({ key: 'photo', text: '這張照片超過 5 MB，沒有送出。', tone: 'fail', friendId: 'M1/p_aaa', priority: BAR_PRIORITY.failure })
   bar.show({ key: 'jump', text: '找不到原訊息。', friendId: 'M1/p_aaa' })
   bar.show({ key: 'voice', text: long, tone: 'warn', friendId: 'M1/p_aaa', priority: BAR_PRIORITY.voice, seconds: 0 })
-  bar.show({ key: 'typing', text: `遠端打字・${NAME}（30家用）・含回答權限框・1 分鐘後結束`, tone: 'danger', record: false, seconds: 0, priority: BAR_PRIORITY.remoteTyping })
+  bar.show({ key: 'typing', text: `${NAME}：這次打字的字數到上限了，這段沒有送出，請結束後再開一次`, tone: 'danger', record: false, seconds: 0, priority: BAR_PRIORITY.remoteTyping })   // 打字送不出去的紅字（Rust 端的白話，view_input.rs 的 TOO_MUCH）前面加夥伴名，超過 30 字，呼叫端說不留
   assert.deepEqual(records.map(r => r.text), ['這張照片超過 5 MB，沒有送出。', long])
   assert.deepEqual(records[0], { friendId: 'M1/p_aaa', text: '這張照片超過 5 MB，沒有送出。', tone: 'fail', key: 'photo' })
 })
@@ -247,42 +247,42 @@ test('跳轉類長提示不留記錄：長按編號的「開啟 GitHub 倉庫#�
 
 // ---------- 固定頭尾（一行放不下時只截中間） ----------
 test('固定頭尾：barTextParts 把整句拆成頭、中間、尾；頭尾對不上整句就整句當中間（不憑空出字）', () => {
-  const head = '遠端打字・', tail = '・含回答權限框'
-  const text = `${head}${NAME}（30家用）${tail}`
-  assert.deepEqual(barTextParts(text, head, tail), { head, mid: `${NAME}（30家用）`, tail })
-  assert.deepEqual(barTextParts(text + '・1 分鐘後結束', head, tail + '・1 分鐘後結束'), { head, mid: `${NAME}（30家用）`, tail: tail + '・1 分鐘後結束' })
-  assert.deepEqual(barTextParts('等那台電腦回應……・1 分鐘後結束', '', '・1 分鐘後結束'), { head: '', mid: '等那台電腦回應……', tail: '・1 分鐘後結束' }, '只有尾巴也行')
+  // 固定尾取自別台連線的真句子（「名字 」＋「正在遠端操控」）；固定頭目前沒有來源在用（遠端打字那一句 #2762 拿掉了），函式仍支援，這裡用假想的「前綴・」測
+  const head = '前綴・', tail = '正在遠端操控'
+  const text = `${head}30家用 ${tail}`
+  assert.deepEqual(barTextParts(text, head, tail), { head, mid: '30家用 ', tail })
+  assert.deepEqual(barTextParts('等那台電腦回應……・1 分鐘後結束', '', '・1 分鐘後結束'), { head: '', mid: '等那台電腦回應……', tail: '・1 分鐘後結束' }, '只有尾巴也行（等待中快到期）')
   assert.deepEqual(barTextParts('一般訊息', undefined, undefined), { head: '', mid: '一般訊息', tail: '' }, '沒給頭尾＝整句是中間')
   assert.deepEqual(barTextParts(text, '別的開頭', tail), { head: '', mid: text, tail: '' }, '頭對不上')
   assert.deepEqual(barTextParts(text, head, '別的結尾'), { head: '', mid: text, tail: '' }, '尾對不上')
-  assert.deepEqual(barTextParts('短', '遠端打字・', '・含回答權限框'), { head: '', mid: '短', tail: '' }, '頭尾加起來比整句長')
+  assert.deepEqual(barTextParts('短', head, tail), { head: '', mid: '短', tail: '' }, '頭尾加起來比整句長')
   assert.deepEqual(barTextParts(head + tail, head, tail), { head, mid: '', tail }, '中間是空的也行')
 })
 
 test('固定頭尾：show 帶 head、tail 時 current() 回三段，title 與 text 仍是整句；記錄、console 用整句；沒給時 head、tail 是空字串', () => {
   const { bar, logs, records } = make()
-  const head = '遠端打字・', tail = '・含回答權限框・1 分鐘後結束'
-  const text = `${head}${NAME}（辦公室三樓會議室旁邊那台很久沒重開的舊電腦）${tail}`
-  bar.show({ key: 'remote:input', text, head, tail, tone: 'danger', priority: BAR_PRIORITY.remoteTyping, seconds: 0, record: false })
+  const head = '前綴・', tail = '正在遠端操控', who = '辦公室三樓會議室旁邊那台很久沒重開的舊電腦 '   // 尾巴與名字取自別台連線；頭是假想的
+  const text = `${head}${who}${tail}`
+  bar.show({ key: 'viewed', text, head, tail, tone: 'danger', priority: BAR_PRIORITY.beingViewed, seconds: 0, record: false })
   const c = bar.current()
-  assert.equal(c.head, head); assert.equal(c.tail, tail); assert.equal(c.mid, `${NAME}（辦公室三樓會議室旁邊那台很久沒重開的舊電腦）`)
+  assert.equal(c.head, head); assert.equal(c.tail, tail); assert.equal(c.mid, who)
   assert.equal(c.text, text); assert.equal(c.title, text, '完整字電腦放 tooltip')
   assert.equal(c.head + c.mid + c.tail, text, '三段接起來就是整句')
   assert.ok(logs.some(l => l.includes(text)), '原文進 console')
   assert.deepEqual(records, [])
   bar.show({ key: 'jump', text: '找不到原訊息，可能在更早的紀錄。' })
   const p = bar.current()
-  assert.equal(p.key, 'remote:input', '打字警示優先，不被一般訊息蓋掉')
-  bar.withdraw('remote:input')
+  assert.equal(p.key, 'viewed', '別台連線的紅字優先，不被一般訊息蓋掉')
+  bar.withdraw('viewed')
   const plain = bar.current()
   assert.deepEqual([plain.head, plain.mid, plain.tail], ['', '找不到原訊息，可能在更早的紀錄。', ''])
 })
 
 test('固定頭尾對不上整句：整句照畫、不拆，並寫進 console 提醒呼叫端', () => {
   const { bar, logs } = make()
-  bar.show({ key: 'x', text: '遠端打字・asn西川（30家用）', head: '別的開頭', tail: '別的結尾', seconds: 0 })
+  bar.show({ key: 'x', text: '30家用 正在遠端操控', head: '別的開頭', tail: '別的結尾', seconds: 0 })
   const c = bar.current()
-  assert.deepEqual([c.head, c.mid, c.tail], ['', '遠端打字・asn西川（30家用）', ''])
+  assert.deepEqual([c.head, c.mid, c.tail], ['', '30家用 正在遠端操控', ''])
   assert.ok(logs.some(l => l.includes('固定頭尾')))
 })
 

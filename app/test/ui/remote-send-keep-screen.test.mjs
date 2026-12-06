@@ -9,12 +9,12 @@ import { styleCss } from '../helpers/ui-css.mjs'; import { jsSource } from '../h
 const read = p => fs.readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const pane = jsSource('ui/lib/chat/chatpane.mjs'), input = read('ui/lib/term/term-remote-input.mjs'), css = styleCss()
 
-test('提示字：還沒開始打字寫「看…，送出即打字」並帶上哪台哪位（不再說要權限，0.2.33；原藍條併進來，#1865）；沒給名字用通用說法；已在打字的提示不變', () => {
+test('提示字：還沒開始打字寫「看…，送出即打字」並帶上哪台哪位（不再說要權限，0.2.33；原藍條併進來，#1865）；沒給名字用通用說法；已在打字的提示改成新句型（#2762）', () => {
   assert.equal(composeRemoteHint('小乙', '辦公室'), '看辦公室「小乙」，送出即打字')
   assert.equal(composeRemoteHint('小乙'), '看「小乙」，送出即打字')
   assert.match(composeRemoteHint(''), /^看「這位夥伴」/)
   assert.ok(composeRemoteHint('小乙', '辦公室').length <= 16, '提示字要短，360 寬的手機看得完整')
-  assert.equal(composeTermHint('小乙'), '輸入的字會直接打進 小乙 的終端')
+  assert.equal(composeTermHint('小乙', '辦公室'), '直接輸入至終端 小乙（辦公室）')   // 已在打字的提示：#2762 起改寫新句型並帶機器名（原本「輸入的字會直接打進 小乙 的終端」）
 })
 
 test('等待與拒絕的字：等待那行、沒開始的原因（有原因照寫，沒有就說字已放回）', () => {

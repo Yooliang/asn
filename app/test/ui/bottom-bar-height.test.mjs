@@ -1,6 +1,6 @@
-// 對話最下面那一條（.typing）：高度一律 --bar-h、文字放不下用「…」截尾、條上沒有按鈕、遠端打字的字精簡且固定頭尾不截（#2731 之後）。
+// 對話最下面那一條（.typing）：高度一律 --bar-h、文字放不下用「…」截尾、條上沒有按鈕、固定頭尾不截（#2731 之後；#2762 起正在打字時條上不寫字）。
 // 擁有者：「我可以接受內容變換來變換去，但是不要高度跟著變化」。真的版面高度由瀏覽器探測量（test/smoke/probes/barHeight.mjs，電腦與手機各三套外觀）；
-// 這支守住它量不到的東西：樣式裡沒有寫死的高度數字、範本每一種內容的結構（.typing 內容行剛好兩行、標籤只准那幾種）、遠端打字那幾句的字與固定頭尾（用真的機器名與夥伴名算出來）。
+// 這支守住它量不到的東西：樣式裡沒有寫死的高度數字、範本每一種內容的結構（.typing 內容行剛好兩行、標籤只准那幾種）、遠端狀態那幾句的字與固定尾巴（用真的狀態函式算出來）。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -23,34 +23,35 @@ const read = f => fs.readFileSync(path.join(UI, f), 'utf8').replace(/\r\n/g, '\n
 const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => (e.isDirectory() ? (e.name === 'vendor' ? [] : walk(path.join(d, e.name))) : [path.join(d, e.name)]))
 const settle = async m => { for (let i = 0; i < 6; i++) { await new Promise(r => setTimeout(r, 0)); await m.nextTick() } }
 
-const MACHINE = '30家用', NAME = 'asn西川'   // 真實的機器名與夥伴名
+const NAME = 'asn西川'   // 真實的夥伴名
 
 // ---- 文字 ----
-test('遠端打字那一句：「遠端打字・夥伴（機器）・含回答權限框」，舊的長句子不在了', () => {
-  const t = INPUT_TEXT.typing(MACHINE, NAME)
-  assert.equal(t, '遠端打字・asn西川（30家用）・含回答權限框')
-  assert.doesNotMatch(t, /你打的字會直接送進那個視窗|正在「/)
+test('正在打字時底部條不寫字（#2762）：打字那一句與固定頭尾都拿掉了，舊的長句子也不在', () => {
+  for (const k of ['typing', 'typingHead', 'typingTail']) assert.equal(INPUT_TEXT[k], undefined, `INPUT_TEXT.${k} 已拿掉`)
+  const main = { waiting: INPUT_TEXT.waiting }
+  assert.equal(remoteBarState({ phase: 'typing', soon: false, note: '', warn: '', main }), null, '打字中沒有警告：條上不寫字，回到額度列')
+  for (const phase of ['starting', 'waiting', 'typing', 'ended']) {
+    const s = remoteBarState({ phase, soon: false, note: '對方沒有允許', warn: '', main })
+    assert.doesNotMatch(JSON.stringify(s), /遠端打字|含回答權限框|你打的字會直接送進那個視窗|正在「/, `${phase}：沒有舊句子`)
+  }
 })
 
-test('快到期：兩個常數都是「1 分鐘後結束」；接在目前狀態後面用「・」連接，不是空格', () => {
+test('快到期：兩個常數都是「1 分鐘後結束」；接在等待那一句後面用「・」連接（固定尾巴）；正在看、正在打字時只剩這一句', () => {
   assert.equal(REMOTE_TEXT.soon, '1 分鐘後結束')
   assert.equal(INPUT_TEXT.soon, '1 分鐘後結束')
-  const main = { waiting: INPUT_TEXT.waiting, active: INPUT_TEXT.typing(MACHINE, NAME), head: INPUT_TEXT.typingHead, tail: INPUT_TEXT.typingTail }
-  const typing = remoteBarState({ phase: 'typing', soon: true, note: '', warn: '', main, danger: true })
-  assert.deepEqual(typing, { text: '遠端打字・asn西川（30家用）・含回答權限框・1 分鐘後結束', level: 'danger', head: '遠端打字・', tail: '・含回答權限框・1 分鐘後結束' })
-  const waiting = remoteBarState({ phase: 'waiting', soon: true, note: '', warn: '', main: { waiting: REMOTE_TEXT.waiting, active: '' }, danger: false })
-  assert.deepEqual(waiting, { text: '等那台電腦回應……・1 分鐘後結束', level: 'warn', tail: '・1 分鐘後結束' }, '等待中快到期：「・1 分鐘後結束」也是固定的尾巴')
-  assert.deepEqual(remoteBarState({ phase: 'watching', soon: true, note: '', warn: '', main: { waiting: '', active: '' }, danger: false }), { text: '1 分鐘後結束', level: 'warn' }, '只剩這一句時整句就是它，不拆')
+  const waiting = remoteBarState({ phase: 'waiting', soon: true, note: '', warn: '', main: { waiting: REMOTE_TEXT.waiting } })
+  assert.deepEqual(waiting, { text: '等那台電腦回應……・1 分鐘後結束', level: 'warn', tail: '・1 分鐘後結束' }, '等待中快到期：「・1 分鐘後結束」是固定的尾巴')
+  for (const phase of ['watching', 'typing']) assert.deepEqual(remoteBarState({ phase, soon: true, note: '', warn: '', main: { waiting: INPUT_TEXT.waiting } }), { text: '1 分鐘後結束', level: 'warn' }, `${phase}：只剩這一句時整句就是它，不拆`)
 })
 
-test('遠端打字的固定頭尾：頭「遠端打字・」尾「・含回答權限框」（快到期再接「・1 分鐘後結束」），接起來中間夾名字（機器）就是整句；沒有快到期時不帶「1 分鐘」', () => {
-  assert.equal(INPUT_TEXT.typingHead, '遠端打字・'); assert.equal(INPUT_TEXT.typingTail, '・含回答權限框')
-  const main = { waiting: INPUT_TEXT.waiting, active: INPUT_TEXT.typing(MACHINE, NAME), head: INPUT_TEXT.typingHead, tail: INPUT_TEXT.typingTail }
-  const s = remoteBarState({ phase: 'typing', soon: false, note: '', warn: '', main, danger: true })
-  assert.deepEqual(s, { text: '遠端打字・asn西川（30家用）・含回答權限框', level: 'danger', head: '遠端打字・', tail: '・含回答權限框' })
-  assert.equal(s.head + `${NAME}（${MACHINE}）` + s.tail, s.text)
-  assert.equal(remoteBarState({ phase: 'typing', soon: false, note: '', warn: '送不出去', main, danger: true }).head, undefined, '送不出去的警告不帶固定頭尾（整句是它自己的）')
-  assert.equal(remoteBarState({ phase: 'ended', soon: false, note: '對方沒有允許', warn: '', main, danger: true }).tail, undefined)
+test('打字送不出去的紅字：整句是它自己的（danger），不帶固定頭尾，快到期也不改它；結束的說明也不帶', () => {
+  const main = { waiting: INPUT_TEXT.waiting }
+  for (const soon of [false, true]) {
+    const s = remoteBarState({ phase: 'typing', soon, note: '', warn: '打太快了，這段沒有送出，請再試一次', main })
+    assert.deepEqual(s, { text: '打太快了，這段沒有送出，請再試一次', level: 'danger' })
+    assert.equal(s.head, undefined); assert.equal(s.tail, undefined)
+  }
+  assert.equal(remoteBarState({ phase: 'ended', soon: false, note: '對方沒有允許', warn: '', main }).tail, undefined)
 })
 
 test('別台連到這台：視窗上方的紅條（含「結束」鈕）拿掉了，名單頁與所有樣式檔都沒有 .viewed-bar；字改寫在底部條（寫法見 being-viewed-bar.test.mjs）', () => {
@@ -106,7 +107,7 @@ test('底部列的樣式：文字放不下用「…」截尾（.bar-text 可收�
   const remote = all.find(r => r.sel === '.typing.typing-remote').body
   assert.doesNotMatch(remote, /white-space\s*:\s*normal|overflow\s*:\s*visible/, '遠端狀態列不再折行或溢出')
   assert.ok(!all.some(r => r.sel === '.typing-extra' || /\.typing-remote\s+\.aero-btn/.test(r.sel)), '條上沒有附加字，也沒有為條上按鈕留的樣式')
-  // 固定頭尾（遠端打字的「遠端打字・」「・含回答權限框」「・1 分鐘後結束」）不縮不截：範本裡用 style="flex:none"，不新增 class、也不多一條 .typing 的樣式規則
+  // 固定頭尾（別台連線的「正在遠端查看」「正在遠端操控」、等待中快到期的「・1 分鐘後結束」）不縮不截：範本裡用 style="flex:none"，不新增 class、也不多一條 .typing 的樣式規則
   assert.ok(!all.some(r => /\.typing>?\s*span/.test(r.sel)), '沒有另外為頭尾寫 .typing 底下的規則（提示清單 .typing 用處數只准減不准增）')
   assert.match(read('lib/chat/chatpane/template.mjs'), /<span v-if="barMsg\.head" style="flex:none"/)
 })

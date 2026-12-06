@@ -90,7 +90,7 @@ test('預設的計時器每次呼叫時才去拿全域的 setTimeout（探測可
 })
 
 test('狀態列：結束的說明是 warn（條上沒有按鈕；要重新看，用「終端」切換關掉再打開）', () => {
-  assert.deepEqual(remoteBarState({ phase: 'ended', soon: false, note: GRACE_ENDED_TEXT, warn: '', main: { waiting: '', active: '' }, danger: false }), { text: GRACE_ENDED_TEXT, level: 'warn' })
+  assert.deepEqual(remoteBarState({ phase: 'ended', soon: false, note: GRACE_ENDED_TEXT, warn: '', main: { waiting: '' } }), { text: GRACE_ENDED_TEXT, level: 'warn' })
 })
 
 test('接線：只有電腦版（viewActive 沒給）走寬限，手機照舊離開就結束', () => {

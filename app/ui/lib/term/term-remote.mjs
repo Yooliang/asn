@@ -43,22 +43,18 @@ export function remoteStateView({ phase, note, restartInBar = false } = {}) {
 
 /**
  * 電腦版把狀態放在視窗最下面的狀態列（手機照舊在終端上方一條）：這裡算出狀態列要顯示的 { text, level }，沒有就回 null。
- * level：info（正在看）、ask（等對方回應）、warn（快到期、結束）、danger（正在打字、送不出去，要醒目）。
+ * level：ask（等對方回應）、warn（快到期、結束）、danger（打字送不出去，要醒目）。
  * 優先順序：結束的說明 > 送不出去 > 目前狀態；快到期的提醒接在目前狀態後面。
- * 固定頭尾：一行放不下時只截中間，這幾段不截（底部條的 head／tail 選項，見 bar-status.mjs 的 barTextParts）——
- * main.head／main.tail 是目前狀態自己的固定段（遠端打字：頭「遠端打字・」、尾「・含回答權限框」）；快到期的「・1 分鐘後結束」永遠算尾巴的一部分。
- * 沒有固定段的狀態不帶 head／tail 欄位。
+ * 正在看、正在打字（畫面已經出來了）都不佔狀態列：看的是哪台哪位寫在輸入框的提示字（#1865），自己正在打字本人知道（#2762）；
+ * 這兩種狀態只剩快到期的提醒會出現。
+ * 固定尾巴：等待中快到期時，「・1 分鐘後結束」是不截的尾巴（一行放不下時只截前面，見 bar-status.mjs 的 barTextParts）；其他狀態沒有固定段，不帶 tail 欄位。
  */
-export function remoteBarState({ phase, soon, note, warn, main, danger }) {
+export function remoteBarState({ phase, soon, note, warn, main }) {
   if (phase === 'ended') return note ? { text: note, level: 'warn' } : null
   if (warn) return { text: warn, level: 'danger' }
-  const fixed = o => ({ ...(o.head ? { head: o.head } : {}), ...(o.tail ? { tail: o.tail } : {}) })
-  const base = (phase === 'starting' || phase === 'waiting') ? { text: main.waiting, level: 'ask' } : (main.active ? { text: main.active, level: danger ? 'danger' : 'info', ...fixed(main) } : null)
-  // 正在看（只看畫面）不佔狀態列：看的是哪台哪位寫在輸入框的提示字（#1865）；快到期的提醒照舊出現
-  if (!base) return soon ? { text: REMOTE_TEXT.soon, level: 'warn' } : null
-  if (!soon) return base
-  const tail = `${base.tail ?? ''}・${REMOTE_TEXT.soon}`
-  return { text: `${base.text}・${REMOTE_TEXT.soon}`, level: base.level === 'danger' ? 'danger' : 'warn', ...(base.head ? { head: base.head } : {}), tail }
+  if (phase !== 'starting' && phase !== 'waiting') return soon ? { text: REMOTE_TEXT.soon, level: 'warn' } : null
+  if (!soon) return { text: main.waiting, level: 'ask' }
+  return { text: `${main.waiting}・${REMOTE_TEXT.soon}`, level: 'warn', tail: `・${REMOTE_TEXT.soon}` }
 }
 
 /** 這位夥伴能不能從這台看：電腦版、別台電腦的、不是離線、那台在本人帳號底下而且這台能發起（avail＝電腦端回的 true／false／null） */
@@ -185,7 +181,7 @@ export const RemoteView = {
     const host = ref(null), phase = ref(props.endedNote ? 'ended' : 'starting'), note = ref(props.endedNote), soon = ref(false)
     const expired = ref(Boolean(props.endedNote))   // 電腦版：離開分頁而結束（終端那一格改寫「要再看，請把上面的『終端』關掉再打開」，條上沒有鈕）
     const stateView = computed(() => remoteStateView({ phase: phase.value, note: note.value, restartInBar: !props.barInline && expired.value }))
-    const bar = computed(() => remoteBarState({ phase: phase.value, soon: soon.value, note: note.value, warn: '', main: { waiting: REMOTE_TEXT.waiting, active: '' }, danger: false }))
+    const bar = computed(() => remoteBarState({ phase: phase.value, soon: soon.value, note: note.value, warn: '', main: { waiting: REMOTE_TEXT.waiting } }))
     watch(() => (bar.value ? bar.value.level + '|' + bar.value.text + '|' + expired.value : ''), () => { if (!props.barInline) emit('status', bar.value ? { ...bar.value, restartable: expired.value } : null) }, { immediate: true })
     let id = '', term = null, offFrame = null, offEnd = null, warnTimer = 0, alive = true
     // 手機：游標那一列要看得到。follow＝使用者沒自己捲離底部；程式自己設的捲動位置不算使用者捲的（createFollow 內處理）
