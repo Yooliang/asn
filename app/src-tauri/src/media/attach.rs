@@ -401,7 +401,8 @@ pub fn final_path(chosen: &Path, mime: &str) -> Result<PathBuf, String> {
 
 /// 另存新檔：先問使用者存哪（pick 收「預設檔名、篩選副檔名」，回選好的路徑；按取消回 None），
 /// 選好才換網址、下載、檢查、寫檔；取消＝完全不連線、不寫檔，回 Ok(None)。
-/// 只會寫 pick 回的那一個路徑（final_path 只修正檔名與副檔名）。cache＝附件快取（#1493），有副本就不再下載
+/// 只會寫 pick 回的那一個路徑（final_path 只修正檔名與副檔名）。寫好之後把最終路徑的檔案標記為網路下載（`download_mark`，只有 Windows 真的寫）。
+/// cache＝附件快取（#1493），有副本就不再下載
 pub async fn save_as(
     cache: Option<&crate::attach_cache::AttachCache>,
     relay: &Relay,
@@ -418,6 +419,8 @@ pub async fn save_as(
     let d = crate::attach_cache::fetch(cache, relay, http, id, None).await?;
     let path = final_path(&chosen, &d.mime)?;
     std::fs::write(&path, &d.bytes).map_err(|e| format!("存檔失敗：{e}"))?;
+    // 寫好之後把最終路徑的檔案標記為網路下載（與瀏覽器下載相同）；失敗只寫 log，不能讓存檔失敗
+    crate::download_mark::mark_after_save(&path, &|m| elog!("{m}"));
     Ok(Some(path))
 }
 
@@ -429,3 +432,6 @@ pub fn data_url(bytes: &[u8]) -> String {
 #[path = "attach/tests.rs"]
 #[cfg(test)]
 mod tests;
+#[path = "attach/mark_tests.rs"]
+#[cfg(test)]
+mod mark_tests;

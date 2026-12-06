@@ -39,6 +39,11 @@ fn real_file(dir: &Path, rel: &str) -> PathBuf {
     p
 }
 
+/// 測試用的假「是否已標記為網路下載」：一律回 answer
+fn marks(answer: bool) -> Marked {
+    Arc::new(move |_: &Path| answer)
+}
+
 /// 電腦上「還在原位、副檔名放行」的一列（可直接開啟）
 fn here(n: usize) -> SavedState {
     SavedState { id: id(n), state: State::Here, can_open: true }
@@ -235,7 +240,7 @@ fn 只回有記錄的_照傳入順序_重複與大小寫只算一次() {
 #[test]
 fn 沒有路徑的記錄查不準() {
     let es = vec![Entry { path: None, label: Some("下載/ASN/a.pdf".into()), ..ent(1, NOW) }];
-    let r = check_exists_with(&es, Arc::new(|_: &Path| true), Duration::from_secs(1), &|_| {});
+    let r = check_exists_with(&es, Arc::new(|_: &Path| true), marks(false), Duration::from_secs(1), &|_| {});
     assert_eq!(r, vec![SavedState { id: id(1), state: State::Unknown, can_open: false }]);
 }
 
@@ -274,7 +279,7 @@ fn many(n: usize, hang: impl Fn(usize) -> bool) -> Vec<Entry> {
 fn 每批最多五十筆_各用一條背景執行緒() {
     for (n, batches) in [(1usize, 1usize), (50, 1), (51, 2), (120, 3)] {
         let seen = Arc::new(Mutex::new(vec![]));
-        let r = check_exists_with(&many(n, |_| false), Gate::new().exists_fn(seen.clone()), Duration::from_secs(5), &|_| {});
+        let r = check_exists_with(&many(n, |_| false), Gate::new().exists_fn(seen.clone()), marks(false), Duration::from_secs(5), &|_| {});
         assert_eq!(r.len(), n);
         assert!(r.iter().all(|s| s.state == State::Here));
         let seen = seen.lock().unwrap().clone();
@@ -294,7 +299,7 @@ fn 有一筆卡住_回得來的照回_沒回來的是不確定_不等太久() {
     let es = many(60, |i| i == 1);
     let s = RefCell::new(vec![]);
     let t0 = Instant::now();
-    let r = check_exists_with(&es, gate.exists_fn(Arc::new(Mutex::new(vec![]))), Duration::from_millis(300), &pusher(&s));
+    let r = check_exists_with(&es, gate.exists_fn(Arc::new(Mutex::new(vec![]))), marks(false), Duration::from_millis(300), &pusher(&s));
     let spent = t0.elapsed();
     gate.open(); // 放掉卡住的執行緒，測試結束時不留著
     assert!(spent < Duration::from_millis(1500), "整個查詢 2 秒總逾時，不能被卡住的拖著等：{spent:?}");
@@ -310,7 +315,7 @@ fn 有一筆卡住_回得來的照回_沒回來的是不確定_不等太久() {
 fn 全部都卡住_也只等一次總逾時() {
     let gate = Gate::new();
     let t0 = Instant::now();
-    let r = check_exists_with(&many(150, |_| true), gate.exists_fn(Arc::new(Mutex::new(vec![]))), Duration::from_millis(300), &|_| {});
+    let r = check_exists_with(&many(150, |_| true), gate.exists_fn(Arc::new(Mutex::new(vec![]))), marks(false), Duration::from_millis(300), &|_| {});
     let spent = t0.elapsed();
     gate.open();
     assert!(spent < Duration::from_millis(1500), "三批都卡住，總共也只等一次逾時：{spent:?}");
