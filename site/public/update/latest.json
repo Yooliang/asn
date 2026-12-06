@@ -1,15 +1,11 @@
 {
-  "version": "0.3.5",
-  "notes": "- 新功能：手機看別台電腦的終端時，下面的按鍵區改成整齊的六欄：「複製」鈕加了圖示，網址合併成一顆長鈕，有多個網址時按一下從下方滑出清單、點哪一個才開哪一個，手機返回鍵先關清單\n- 新功能：手機版存好的附件，如果在手機的「下載」裡被刪掉，卡片會回到「點一下下載並另存」，可以再下載一次\n- 新功能：電腦版存下來的 Word、Excel、簡報、csv、zip 檔，又可以用「開啟檔案」直接開了（Word、Excel、簡報會先進 Office 的唯讀保護，按「啟用編輯」才能改）\n- 改善：自己在看或打別台電腦的終端時，底部不再出現深紅色的「遠端打字」警告；字會打到哪一台，改由輸入框的提示字說明\n- 改善：電腦版選單裡「這個視窗剛開不久」的反灰說明，不再提到手機\n- 修正：手機剛開 App 時，已經重新登入的舊「登入失效」通知不再卡在通知分頁底部",
-  "pub_date": "2026-12-06T15:21:29.607Z",
+  "version": "0.3.6",
+  "notes": "- 改善：存檔成功後，畫面只寫「已儲存」，不再把檔案的完整位置放在畫面與記錄裡\n- 改善：手機上跳出的結果提示（成功、失敗的一小條）改浮在底部控制項的上方，不再蓋住登出、關閉、輸入列這些按鈕\n- 修正：手機版存檔失敗時，底部那一條會依原因說明（安卓版本太舊、儲存空間不夠、找不到剛下載的檔案），按「開啟資料夾」打不開時也會告訴你去哪裡找，不再沒有反應",
+  "pub_date": "2026-12-06T22:37:42.841Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0Nybnc2QXJ6Y0N5ZlNvZHlET1VqYXJWUm5vdGp4bUVQZ2gxVFIzZGFBMHVUVHUxazRBekpSR3FKbnJ4dkRHSFJveWowMktveWM5SVhNdjhEZngrb3QwQlFFPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NTcwNDg5CWZpbGU6QVNOXzAuMy41X3g2NC1zZXR1cC5leGUKVk5UaXo5S2ZPNzVHeVRUUDlKeUh6UFZEZWgvN282TmFBbitJRzZ3Zk1oSXJEbnNoT2RuUzhzcTJjNklXM3hXWnEvandadDZWUFd0SCtJdExyMjduQ1E9PQo=",
-      "url": "https://asnmessenger.web.app/update/ASN_0.3.5_x64-setup.exe"
-    },
-    "linux-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybjEvMmo3L09pcTZERlVqNUVDemhSbXlDMXlza3VxK25sNmE5YUQxcUQ4b0tRb2toa0ZzMU9ESlR5QUQrWE1VMjU0a3JacUJibTFFL0doVENOY2wrUEFnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NTcxMjMxCWZpbGU6QVNOXzAuMy41X2FtZDY0LkFwcEltYWdlCkRTY2kyTGRTZmxhTDZMUDEwanVQUkdmalNYYmlMaVFtM0dkZHNobFc2MTgrUmtRT28rbTFYYjVDdS83RVdFYTFKUy9ISUhLMDVMQVRmelpmQmp4ZUFRPT0K",
-      "url": "https://asnmessenger.web.app/update/ASN_0.3.5_amd64.AppImage"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0Nybi9ybSs2Q0hzQ3ZuN0M1cW5MTmNjYWNrdm40U2dQb3NWc1NuekFKdVp3QTJkWjZjR2lWbDhmRFN4a3lPR3hYWmQ5aEZEN3h2ZjlOc3BtYjlrOWk4Q1FvPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NTk2NjYyCWZpbGU6QVNOXzAuMy42X3g2NC1zZXR1cC5leGUKeDFCUElxUzVjQkhHTUlQbGIyZmRjbkdrUlpCVWVoN2NOTTdWM243RElab3E3MG11anFQYU16eTlrM0xLN2trR0wrVEY1K21Jc29JU0pxcm9ZM2llRFE9PQo=",
+      "url": "https://asnmessenger.web.app/update/ASN_0.3.6_x64-setup.exe"
     }
   }
 }
