@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
-  AUTO_BYTES_DESK, AUTO_BYTES_PHONE, MAX_PARALLEL, MB, REVEAL_ITEM, actionItems, actsMode, autoFetchOk, bigButtonText, createFetchQueue, daysLeft, gridCell, inlineBox, inlineState, remainText, revealOnlyItems, sharePhoto, useGrid,
+  AUTO_BYTES_DESK, AUTO_BYTES_PHONE, MAX_PARALLEL, MB, OPEN_ITEM, REVEAL_ITEM, actionItems, actsMode, autoFetchOk, bigButtonText, createFetchQueue, daysLeft, fileCardHint, fileCardMode, gridCell, inlineBox, inlineState, remainText, revealOnlyItems, sharePhoto, useGrid,
 } from '../../ui/lib/photo/photo-inline.mjs'
 import { formatBytes, recentPhotos } from '../../ui/lib/photo/photo.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
@@ -58,17 +58,46 @@ test('動作列項目：電腦「儲存｜另存新檔」沒有分享；手機�
   assert.deepEqual(actionItems().map(i => i.key), ['saveas'])
 })
 
-test('存檔後的「開啟資料夾」放在附件下面的動作列（#1912、#2731 條上沒有鈕）：只有最近存好的那一個附件才有', () => {
-  // 圖片：原本的項目後面多一個「開啟資料夾」；不是最近存的那張不多
-  assert.deepEqual(actionItems({ phone: false, reveal: true }).map(i => i.label), ['另存新檔', '開啟資料夾'])
-  assert.deepEqual(actionItems({ phone: true, reveal: true }).map(i => i.label), ['儲存', '分享', '開啟資料夾'])
+test('存檔後的「開啟資料夾」放在附件下面的動作列（#1912、#2731 條上沒有鈕）：每個存過、檔案還在原位的附件各自有（#2746）', () => {
+  // 圖片：存過而且檔案還在 → 下載／另存換成「開啟資料夾」（手機的「分享」不是下載，留著）；沒存過或檔案被搬走 → 原樣
+  assert.deepEqual(actionItems({ phone: false, reveal: true }).map(i => i.label), ['開啟資料夾'])
+  assert.deepEqual(actionItems({ phone: true, reveal: true }).map(i => i.label), ['分享', '開啟資料夾'])
   assert.deepEqual(actionItems({ phone: false, reveal: false }).map(i => i.label), ['另存新檔'])
+  assert.deepEqual(actionItems({ phone: true, reveal: false }).map(i => i.label), ['儲存', '分享'])
   assert.equal(actionItems({ reveal: true }).at(-1).key, 'reveal')
+  assert.ok(!actionItems({ phone: true, reveal: true }).some(i => i.key === 'save' || i.key === 'saveas'), '有開啟資料夾的時候沒有存檔鈕')
   // 檔案卡：本身就是「點了另存」，存好之後下面只多這一個
   assert.deepEqual(revealOnlyItems().map(i => [i.key, i.label]), [['reveal', '開啟資料夾']])
   // 回傳的是新物件，改它不會動到共用的那一份
   const a = revealOnlyItems(); a[0].label = 'x'
   assert.equal(REVEAL_ITEM.label, '開啟資料夾')
+})
+
+test('#2746 第二版：電腦檔案還在而且可以直接開 →「開啟檔案｜開啟資料夾」；只能開資料夾 → 一顆；其餘照舊；手機一個字都不改', () => {
+  const labels = o => actionItems(o).map(i => i.label)
+  assert.deepEqual(labels({ phone: false, reveal: true, open: true }), ['開啟檔案', '開啟資料夾'])
+  assert.deepEqual(actionItems({ reveal: true, open: true }).map(i => i.key), ['open', 'reveal'])
+  assert.deepEqual(labels({ phone: false, reveal: true, open: false }), ['開啟資料夾'], '還在但不可直接開：只有資料夾')
+  assert.deepEqual(labels({ phone: false, reveal: false, open: false }), ['另存新檔'], '沒存過或被搬走：另存新檔')
+  assert.deepEqual(labels({ phone: false, reveal: false, open: true }), ['另存新檔'], '沒有「還在」就不會有開啟檔案（open 只在 reveal 成立時有意義）')
+  assert.deepEqual(labels({ phone: true, reveal: true, open: true }), ['分享', '開啟資料夾'], '手機不給開啟檔案')
+  assert.deepEqual(labels({ phone: true, reveal: false, open: true }), ['儲存', '分享'])
+  assert.deepEqual(OPEN_ITEM, { key: 'open', label: '開啟檔案' })
+  const a = actionItems({ reveal: true, open: true }); a[0].label = 'x'
+  assert.equal(OPEN_ITEM.label, '開啟檔案', '回傳的是新物件，改它不會動到共用的那一份')
+})
+
+test('#2746 第二版：電腦的檔案卡三種長相（可開／只能開資料夾／下載並另存）由同一個函式決定，字與點擊行為對得上', () => {
+  assert.equal(fileCardMode({ desk: true, reveal: true, open: true }), 'open')
+  assert.equal(fileCardMode({ desk: true, reveal: true, open: false }), 'reveal')
+  assert.equal(fileCardMode({ desk: true, reveal: false, open: false }), 'save')
+  assert.equal(fileCardMode({ desk: true, reveal: false, open: true }), 'save', '沒有「還在」就不會有開啟（open 只在 reveal 成立時有意義）')
+  assert.equal(fileCardMode({ desk: false, reveal: true, open: true }), 'save', '手機（沒有開檔案的能力）：點卡片仍是另存')
+  assert.equal(fileCardMode(), 'save')
+  assert.equal(fileCardHint({ desk: true, reveal: true, open: true }), '點一下開啟')
+  assert.equal(fileCardHint({ desk: true, reveal: true, open: false }), '點一下開啟資料夾')
+  assert.equal(fileCardHint({ desk: true, reveal: false }), '點一下下載並另存')
+  assert.equal(fileCardHint({ desk: false, reveal: true, open: true }), '點一下下載並另存', '手機字不變')
 })
 
 test('框大小：電腦最大 280×320、手機 250×300，保持比例、不放大；不知道長寬用固定比例', () => {
@@ -177,7 +206,7 @@ test('守門：圖片下方有動作列；過期沒有任何動作；電腦沒�
   assert.equal(actsMode('expired'), 'none')
   // 分享只在手機且外殼給了 share 才出現
   assert.match(pane, /const canShare = computed\(\(\) => !!\(props\.phone && props\.photoApi && typeof props\.photoApi\.share === 'function'\)\)/)
-  assert.match(pane, /actionItems\(\{ phone: canShare\.value, reveal: revealHere\(p\) \}\)/)
+  assert.match(pane, /actionItems\(\{ phone: canShare\.value, reveal: revealHere\(p\), open: openHere\(p\) \}\)/)
   assert.match(read('ui/pages/m/m.html'), /:camera="true" :phone="true"/)
   assert.doesNotMatch(read('ui/pages/list/list.js') + read('ui/pages/chat/chat.js') + read('ui/pages/list/list.html') + read('ui/pages/chat/chat.html'), /:phone=|photoApi[^\n]*share/, '電腦版不傳 phone、也沒有 share')
   assert.match(jsSource('ui/pages/m/m.js'), /share: \(id, name\) => sharePhoto\(/)

@@ -24,6 +24,10 @@ export const fakeTable = ({ signedIn = true, needsLogin = false } = {}) => ({
   relay_rooms: { rooms: [] },
   relay_sent_status: { status: [] },
   relay_chat_history: { messages: [] },
+  relay_attachment_saved_state: [],   // 存檔位置表（#2746）：沒有任何附件存過；電腦與手機同一個形狀 [{ id, state }]
+  relay_attachment_reveal: null,      // 開啟資料夾（電腦版，只帶附件編號）
+  relay_attachment_open: null,        // 開啟檔案（電腦版，只帶附件編號；#2746 第二版）
+  relay_attachment_saved_record: null,   // 手機存好之後記位置
   relay_launchers: { machines: [] },
   relay_avatar: null,
   local_windows: [],

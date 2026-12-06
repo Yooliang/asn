@@ -1,7 +1,7 @@
 //! 安卓版專屬：App 私有資料夾、開系統瀏覽器、收到的檔案存放。
 //! 整個模組只在安卓建置編進去（lib.rs 的 `#[cfg(target_os = "android")] mod android;`）。
 //! 登入的回呼網址與電腦版同一套（本機回送位址，見 auth.rs），所以後台的轉址白名單不用改。
-use crate::{attach, relay_of, App};
+use crate::{attach, relay_of, saved_loc, App};
 use std::path::PathBuf;
 use tauri::{AppHandle, State};
 use tauri_plugin_opener::OpenerExt;
@@ -45,6 +45,27 @@ pub async fn relay_attachment_save(app: State<'_, App>, auth: State<'_, crate::a
     std::fs::create_dir_all(&dir).map_err(|e| format!("建不了資料夾：{e}"))?;
     let saved = attach::save_as(cache.as_ref(), &r, &reqwest::Client::new(), &id, name.as_deref().unwrap_or(""), |fname, _ext| Some(unique_in(&dir, fname))).await?;
     Ok(saved.map(|p| p.display().to_string()))
+}
+
+/// 存好並由外殼匯出到「下載/ASN」之後，畫面呼叫這裡記一筆「附件編號 → 存到哪」（#2746）。
+/// `label` 只是給人看的顯示用字串（例如「下載/ASN/檔名」），在這裡清理（去控制字元、截斷），**絕不拿來開任何東西**；
+/// 表放在 App 資料夾（data_dir，與 received 同層）。記不下來：原文寫 log、回白話錯誤，那個附件只是不會出現「開啟資料夾」
+#[tauri::command]
+pub async fn relay_attachment_saved_record(app: State<'_, App>, id: String, label: String) -> Result<(), String> {
+    if !attach::is_uuid(&id) {
+        return Err("附件編號格式不對".into());
+    }
+    let file = saved_loc::table_path(&app.data_dir).ok_or("暫時記不下存檔位置")?;
+    saved_loc::record_label(&file, &id, &label, saved_loc::now_secs(), &|m| elog!("{m}")).map_err(|e| {
+        elog!("{e}");
+        "暫時記不下存檔位置".to_string()
+    })
+}
+
+/// 這些附件存過了沒（#2746）：手機查不了「檔案還在不在」（外殼已丟掉位置），有記錄的一律回 here；沒記錄（從沒存過）的不出現
+#[tauri::command]
+pub async fn relay_attachment_saved_state(app: State<'_, App>, ids: Vec<String>) -> Result<Vec<saved_loc::SavedState>, String> {
+    Ok(saved_loc::table_path(&app.data_dir).map(|file| saved_loc::assumed_here(&file, &ids, &|m| elog!("{m}"))).unwrap_or_default())
 }
 
 // ---------- 手機推播（#797，FCM）：權杖由外殼（Kotlin）向 Firebase 取得、經畫面交給這裡，這裡再交給後台 ----------

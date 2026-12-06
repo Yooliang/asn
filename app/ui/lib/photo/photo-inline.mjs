@@ -24,6 +24,10 @@ export const TEXT = {
   bigBtn: '下載照片',
   expiredTitle: '照片已過期',
   expiredHint: `超過 30 天保存期限，已刪除`,
+  // 檔案卡第二行的提示（#2746 第二版，只有電腦會變）：存過、檔案還在、可直接開 → 開啟；還在但不能直接開 → 開資料夾；其餘 → 下載並另存
+  fileOpen: '點一下開啟',
+  fileReveal: '點一下開啟資料夾',
+  fileSave: '點一下下載並另存',
 }
 
 export const autoBytesOf = phone => (phone ? AUTO_BYTES_PHONE : AUTO_BYTES_DESK)
@@ -98,17 +102,36 @@ export function bigButtonText(p, fmt) {
  * 動作列的項目。#1912 的檔案卡沿用同一份。
  * 現在只有一種存法（電腦跳另存對話框、手機存進「下載/ASN」），兩顆行為一樣的鈕同時放會讓人以為有差別（領隊 #2299）：
  * 電腦只放「另存新檔」，手機放「儲存」「分享」。#1912 做出「直接存進預設資料夾」之後，再把「儲存」加回電腦。
- * reveal＝這個附件正是最近存好的那一個：後面多一個「開啟資料夾」（原本放在對話底部那一條上，條上不放鈕，#2731）。
+ * reveal＝這個附件存過、而且檔案還在原位（#2746，每個附件各自判斷）：下載／另存換成「開啟資料夾」（原本放在對話底部那一條上，條上不放鈕，#2731）；
+ * 手機的「分享」不是下載，留著。檔案被搬走或刪掉就不是 reveal，原本的下載／另存鈕回來，可以再存。
+ * open＝（第二版，只有電腦）reveal 成立、而且後端說可以直接開啟檔案：前面多一顆「開啟檔案」；還在但不能直接開就只有「開啟資料夾」。open 不單獨成立（沒有 reveal 就沒有檔案可開）；手機不給。
+ * 電腦的檔案卡也走這一個函式（和單張圖一樣的動作列：可開 → 開啟檔案｜開啟資料夾、只能開資料夾 → 開啟資料夾、搬走或沒存過 → 另存新檔）。
  */
 export const REVEAL_ITEM = Object.freeze({ key: 'reveal', label: '開啟資料夾' })
-export function actionItems({ phone = false, reveal = false } = {}) {
-  const base = phone
+export const OPEN_ITEM = Object.freeze({ key: 'open', label: '開啟檔案' })
+export function actionItems({ phone = false, reveal = false, open = false } = {}) {
+  if (reveal) {
+    if (phone) return [{ key: 'share', label: '分享' }, { ...REVEAL_ITEM }]
+    return open ? [{ ...OPEN_ITEM }, { ...REVEAL_ITEM }] : [{ ...REVEAL_ITEM }]
+  }
+  return phone
     ? [{ key: 'save', label: '儲存' }, { key: 'share', label: '分享' }]
     : [{ key: 'saveas', label: '另存新檔' }]
-  return reveal ? [...base, { ...REVEAL_ITEM }] : base
 }
-// 檔案卡本身就是「點了另存」，存好之後下面只多一個「開啟資料夾」
+// 手機的檔案卡本身就是「點了另存」，存過而且檔案還在原位時下面只有這一個「開啟資料夾」；檔案不在了就沒有動作列，卡片本身照樣可以點了再存
 export const revealOnlyItems = () => [{ ...REVEAL_ITEM }]
+
+/**
+ * 電腦檔案卡現在是哪一種（卡片第二行的字與點一下做什麼都由它決定，兩邊不各寫一份）：
+ * open＝點了開啟檔案｜reveal＝點了開啟資料夾｜save＝點了下載並另存（沒存過、被搬走、查詢還沒回來，以及手機一律如此）
+ * desk＝這個外殼有「開啟檔案」的能力（電腦）、reveal＝存過而且檔案還在原位、open＝後端說可以直接開
+ */
+export function fileCardMode({ desk = false, reveal = false, open = false } = {}) {
+  if (!desk || !reveal) return 'save'
+  return open ? 'open' : 'reveal'
+}
+const FILE_HINTS = { open: TEXT.fileOpen, reveal: TEXT.fileReveal, save: TEXT.fileSave }
+export const fileCardHint = o => FILE_HINTS[fileCardMode(o)]
 
 export const SHARE_NO_SUPPORT = '這支手機不能直接分享照片，請改按「儲存」。'
 

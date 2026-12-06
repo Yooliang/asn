@@ -8,9 +8,10 @@ import {
 import { attachmentFromFile, imageFromBlob } from '../../photo/photo-canvas.mjs'
 import { createZoom, zoomStyle } from '../../photo/photo-zoom.mjs'
 import {
-  actionItems, actsMode, autoFetchOk, bigButtonText, createFetchQueue, gridCell, inlineBox, inlineState,
-  remainText, revealOnlyItems
+  actionItems, actsMode, autoFetchOk, bigButtonText, createFetchQueue, fileCardHint, fileCardMode, gridCell, inlineBox, inlineState,
+  remainText, revealOnlyItems, useGrid
 } from '../../photo/photo-inline.mjs'
+import { createSavedStates } from '../../photo/saved-state.mjs'
 import { fetchLogLine, locate, navState, photoSeq, stepIndex, stepLogLine, swipeDir } from '../../photo/photo-nav.mjs'
 import { shotFileName } from '../../photo/shot.mjs'
 import { clearAndFocus, focusCompose } from './focus.mjs'
@@ -42,7 +43,7 @@ export function usePanePhoto({ props, emit, draft, pickerOpen, msgsEl, composeEl
     async function sendFiles(files) {
       const list = [...(files ?? [])].filter(Boolean)
       if (!list.length || photoBusy.value) return
-      photoBusy.value = true; savedId.value = ''
+      photoBusy.value = true
       const owner = fid()
       let caption = draft.value.trim()
       draft.value = ''; pickerOpen.value = false
@@ -116,24 +117,43 @@ export function usePanePhoto({ props, emit, draft, pickerOpen, msgsEl, composeEl
     const zoomer = createZoom(zoom)
     const pvStyle = computed(() => zoomStyle(zoom))
     const expired = p => photoExpired(p)
+    // ---- 存檔位置（#2746）：每個存過的附件各自記著「存到哪」（Rust 的存檔位置表），畫面只問「檔案還在不在原位」：
+    // here → 動作列換成「開啟資料夾」（條上不放鈕，#2731）；moved（被搬走或刪掉）→ 原本的下載／另存鈕回來、可以再存；沒存過 → 原樣；查不準 → 維持上一次的樣子。
+    // 第二版（電腦）：here 而且後端說可以直接開（canOpen）→ 再多一顆「開啟檔案」，檔案卡的字與點擊也跟著變；手機沒有 photoApi.open，行為與第一版完全一樣。
+    // 單張圖、檔案卡、看大圖三處共用 savedMap 這一份結果（擁有者 12-06：「如果東西存在那就是變成可以開啟資料夾」）
+    const savedMap = reactive({})   // 附件編號 → { state: 'here'｜'moved', canOpen }；沒存過的沒有鍵
+    const saved = createSavedStates({
+      query: ids => props.photoApi.savedState(ids),
+      onChange(id, state, canOpen) { if (state) savedMap[id] = { state, canOpen }; else delete savedMap[id] },
+    })
+    // 這個外殼能不能開檔案：只有電腦給了 open；手機沒有，畫面靠它自然區分兩邊
+    const isDesk = computed(() => typeof props.photoApi?.open === 'function')
+    // 存好之後：電腦的位置由 Rust 在存檔當下記好了（沒有 savedRecord），接著重問一次這個附件，才知道存好的路徑能不能直接開；
+    // 手機等外殼把檔案放進「下載」之後，把給人看的位置交給 Rust 記，再標成 here（不重問，有記錄一律 here）。
+    async function afterSaved(id, shown) {
+      const record = props.photoApi?.savedRecord
+      // 記不下來不能讓已經存好的檔案變成失敗（原文已由出口寫進 ui.log）；下一次查詢沒有這筆記錄，另存鈕就會回來
+      if (typeof record === 'function') { try { await record(id, shown) } catch { /* 理由見上一行 */ } }
+      saved.mark(id)
+      if (isDesk.value && canQuerySaved.value) void saved.recheck([id])
+    }
     // 一般檔案不預覽：點了先跳出「另存新檔」選位置（取消就不下載），結果顯示在底下那一行
-    // savedId：最近一次存好的附件編號。「開啟資料夾」放在那個附件下面的動作列（條上不放鈕，#2731）；
-    // reveal 只會開「最近存的那個資料夾」（Rust 記著、不帶參數），所以同一時間只有最近存好的那一個附件有這個動作。
-    // 下一次存檔開始、存檔失敗、分享、開資料夾失敗都清掉
-    const savedId = ref('')
     async function saveFile(p) {
-      savedId.value = ''; bar.withdraw('save')
+      bar.withdraw('save')
       const owner = fid()
       try {
         const path = await props.photoApi.save(p.id, p.name)
         // 存檔成功只上條 5 秒、不在對話尾端留記錄（路徑再長也不留，擁有者 12-06）；失敗走 failBar，照留
-        if (path) { say({ key: 'save', text: `已存到：${path}`, tone: 'ok', priority: BAR_PRIORITY.save, friendId: owner, record: false }); savedId.value = p.id }
+        if (path) { say({ key: 'save', text: `已存到：${path}`, tone: 'ok', priority: BAR_PRIORITY.save, friendId: owner, record: false }); await afterSaved(p.id, path) }
       } catch (e) { failBar('save', e, owner) }
     }
-    async function revealSaved() {
+    // 開資料夾、開檔案共用：只送附件編號，路徑由 Rust 查表；失敗走底部條的失敗出口，接著重查一次：檔案真的不見了，另存鈕就回來
+    const viaSaved = call => async id => {
       const owner = fid()
-      try { await props.photoApi.reveal() } catch (e) { failBar('save', e, owner); savedId.value = '' }
+      try { await call(id) } catch (e) { failBar('save', e, owner); void saved.recheck([id]) }
     }
+    const revealSaved = viaSaved(id => props.photoApi.reveal(id))
+    const openSaved = viaSaved(id => props.photoApi.open(id))
     // ---- 對話裡的圖片直接顯示（#1911）：縮圖先放著，捲進畫面才自動下載大圖（同時最多 2 張、其餘排隊；超過大小門檻要人按） ----
     // 大圖放在 shownPhotos（photo.mjs）：看得到的圖釘住不丟，捲出畫面後依「最久沒看」與總量上限才丟；點開大圖與這裡共用同一份
     const picTick = ref(0)                           // 大圖記憶體有變就加一，畫面重畫
@@ -193,14 +213,46 @@ export function usePanePhoto({ props, emit, draft, pickerOpen, msgsEl, composeEl
     const picBig = p => bigButtonText(p, formatBytes)
     const gridCellPx = computed(() => gridCell({ phone: props.phone }))
     const canShare = computed(() => !!(props.phone && props.photoApi && typeof props.photoApi.share === 'function'))
-    // 開資料夾的動作：外殼給了 reveal 才有（電腦開最近存的資料夾；手機開「下載」資料夾，不是那個檔案本身）
+    // 開資料夾的動作：外殼給了 reveal 才有（電腦開那個附件存檔的資料夾；手機開「下載」資料夾，不是那個檔案本身）
     const canReveal = computed(() => typeof props.photoApi?.reveal === 'function')
-    const revealHere = p => canReveal.value && !!savedId.value && savedId.value === p?.id
-    // 圖片下面那一排動作：項目只從 photo-inline.mjs 的 actionItems 來；最近存好的那一張多一個「開啟資料夾」
-    const attItems = p => actionItems({ phone: canShare.value, reveal: revealHere(p) })
-    const fileItems = p => (revealHere(p) ? revealOnlyItems() : [])
+    const revealHere = p => canReveal.value && savedMap[p?.id]?.state === 'here'
+    // 還在原位、而且後端說可以直接開啟檔案（只有電腦）
+    const openHere = p => isDesk.value && revealHere(p) && savedMap[p?.id]?.canOpen === true
+    // 圖片下面那一排動作：項目只從 photo-inline.mjs 的 actionItems 來；存過、檔案還在原位的附件換成「開啟資料夾」（可以直接開的前面再多「開啟檔案」）
+    const attItems = p => actionItems({ phone: canShare.value, reveal: revealHere(p), open: openHere(p) })
+    // 檔案卡下面那一排：電腦和單張圖同一份項目（沒存過、搬走的也有「另存新檔」）；手機只有存過、還在原位時多一顆「開啟資料夾」，沒存過沒有動作列；過期的都沒有
+    const fileItems = p => {
+      if (photoExpired(p)) return []
+      if (isDesk.value) return actionItems({ phone: false, reveal: revealHere(p), open: openHere(p) })
+      return revealHere(p) ? revealOnlyItems() : []
+    }
+    // 檔案卡第二行的提示與點一下的行為，同一個函式決定（photo-inline.mjs 的 fileCardMode）
+    const fileFlags = p => ({ desk: isDesk.value, reveal: revealHere(p), open: openHere(p) })
+    const fileHint = p => fileCardHint(fileFlags(p))
+    // 看大圖正開著的那一張（和單張圖、檔案卡同一份 savedMap，不另查）
+    const viewerHere = computed(() => !!viewer.value && revealHere(viewer.value))
+    const viewerOpen = computed(() => !!viewer.value && openHere(viewer.value))
+    // 要查的附件：沒過期的檔案卡、載入完成（ready）的單張圖，加上正開著的看大圖；方格裡的圖與已過期的不變、不查（#2299）
+    const askIds = computed(() => {
+      const ids = []
+      for (const m of props.log) {
+        const grid = useGrid(imgsOf(m).length)
+        for (const p of m?.photos ?? []) {
+          if (!p?.id || photoExpired(p)) continue
+          if (p.kind === 'file' || (!grid && picState(p) === 'ready')) ids.push(p.id)
+        }
+      }
+      if (viewer.value?.id) ids.push(viewer.value.id)
+      return ids
+    })
+    const canQuerySaved = computed(() => typeof props.photoApi?.savedState === 'function')
+    watch(askIds, ids => { if (canQuerySaved.value) void saved.sync(ids) }, { immediate: true })
+    // 視窗取得焦點：檔案可能在視窗外被搬走或搬回來，整批重查（Rust 不發事件，#2746）
+    const onWindowFocus = () => { if (canQuerySaved.value) void saved.refresh() }
+    onMounted(() => window.addEventListener('focus', onWindowFocus))
+    onBeforeUnmount(() => window.removeEventListener('focus', onWindowFocus))
     async function shareFile(p) {
-      savedId.value = ''; bar.withdraw('save')
+      bar.withdraw('save')
       const owner = fid()
       try { await props.photoApi.share(p.id, p.name) } catch (e) { failBar('save', e, owner) }
     }
@@ -208,15 +260,22 @@ export function usePanePhoto({ props, emit, draft, pickerOpen, msgsEl, composeEl
     function actPhoto(p, key) {
       if (!props.photoApi) return
       if (key === 'share') return shareFile(p)
-      if (key === 'reveal') return revealSaved()
+      if (key === 'reveal') return revealSaved(p.id)
+      if (key === 'open') return openSaved(p.id)
       return saveFile(p)
+    }
+    // 點檔案卡：電腦存過、還在、可直接開 → 開啟檔案；還在但不能直接開 → 開資料夾；其餘（沒存過、搬走了、手機）→ 下載並另存
+    function tapFile(p) {
+      const mode = fileCardMode(fileFlags(p))
+      if (mode === 'open') return openSaved(p.id)
+      return mode === 'reveal' ? revealSaved(p.id) : saveFile(p)
     }
     async function openPhoto(p) {
       if (!props.photoApi || photoExpired(p)) return
-      if (p.kind === 'file') return saveFile(p)
+      if (p.kind === 'file') return tapFile(p)
       zoomer.reset()
       const seen = recentShown.get(p.id)
-      viewer.value = { id: p.id, name: p.name, saved: false, title: photoTitle(p), thumb: p.thumb, src: seen || '', msg: seen ? '' : '載入中…', busy: false, n: 1, total: 1, who: '', at: '' }
+      viewer.value = { id: p.id, name: p.name, title: photoTitle(p), thumb: p.thumb, src: seen || '', msg: seen ? '' : '載入中…', busy: false, n: 1, total: 1, who: '', at: '' }
       syncNav()
       if (seen) return
       const t0 = Date.now()
@@ -268,10 +327,9 @@ export function usePanePhoto({ props, emit, draft, pickerOpen, msgsEl, composeEl
     async function saveViewer() {
       const v = viewer.value; if (!v || v.busy || !v.src) return
       v.busy = true
-      v.saved = false; savedId.value = ''
       try {
         const path = await props.photoApi.save(v.id, v.name)
-        if (path) { v.msg = `已存到：${path}`; v.saved = true; savedId.value = v.id } else v.msg = ''
+        if (path) { v.msg = `已存到：${path}`; await afterSaved(v.id, path) } else v.msg = ''
       } catch (e) { v.msg = plainMessage(e) } finally { v.busy = false }
     }
     const closeViewer = () => { viewer.value = null; zoomer.reset() }
@@ -281,8 +339,8 @@ export function usePanePhoto({ props, emit, draft, pickerOpen, msgsEl, composeEl
     onBeforeUnmount(() => { if (viewer.value) emit('viewer', false) })
     return {
       fileEl, photoBusy, pickPhoto, camEl, openCamera, pickCamera, cameraMissed, onPaste, shotOk,
-      annot, startShot, annotDone, annotCancel, viewer, zoom, zoomer, pvStyle, expired, savedId, revealSaved,
-      wantInline, imgsOf, filesOf, picState, picSrc, picBox, picActs, picNote, picBig, gridCellPx, attItems, fileItems,
+      annot, startShot, annotDone, annotCancel, viewer, viewerHere, viewerOpen, zoom, zoomer, pvStyle, expired, revealSaved, openSaved,
+      wantInline, imgsOf, filesOf, picState, picSrc, picBox, picActs, picNote, picBig, gridCellPx, attItems, fileItems, fileHint,
       actPhoto, openPhoto, stepViewer, swipeDown, swipeUp, swipeCancel, saveViewer, closeViewer
     }
 }
