@@ -77,7 +77,7 @@ node --test tests/*.test.mjs
 npx --yes http-server site/public -p 5179
 ```
 
-後端部署、migration 套用、官網部署都是**對外有影響的動作**，先取得維護者同意再做（指令見 [BACKEND.md](BACKEND.md)）。
+後端部署、migration 套用、官網部署由負責的 session 自行判斷執行，不需再徵求同意（2026-10-22 擁有者授權；指令見 [BACKEND.md](BACKEND.md)）；部署前先跑完全套測試並確認舊版用戶端不會壞。花錢與不可回復的資料刪除仍要先問。
 
 ## 注意事項（紅線）
 
@@ -85,7 +85,7 @@ npx --yes http-server site/public -p 5179
 - **只關自己啟動並記下 PID 的程序**；不要用程序名稱整批結束。橋的鎖檔 `bridge.pid` 不要手動刪。
 - 同一把節點金鑰同時只能有**一個**收信者（橋、ASN 以視窗名收信、channel 外掛不要搶同一個信箱）。
 - 在 Linux 上直接執行的腳本與單元範本一律 LF（見 `.gitattributes`）。
-- 切換完成前，未經維護者同意不對舊後台做寫入性變更；對新後台套用 migration、部署函式前也要同意。
+- 舊後台（Irori 的 Supabase 專案）保留中：任何寫入（資料、migration、函式部署）未經維護者同意不做；停用前先確認 Irori 節點已切換。新後台（asn 專案）的 migration 與函式部署照上面『常用指令』節末「後端部署、migration 套用、官網部署」那一段，由負責的 session 自行判斷。
 - 測試只連 `127.0.0.1` 的假後端，不要把測試指向真實後端。
 - 給人看的文字一律繁體中文、不中英夾雜（英文名稱只留在註解與 log）。
 
