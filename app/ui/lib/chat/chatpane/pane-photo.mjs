@@ -12,7 +12,7 @@ import {
   remainText, revealOnlyItems, useGrid
 } from '../../photo/photo-inline.mjs'
 import { createSavedStates } from '../../photo/saved-state.mjs'
-import { fetchLogLine, locate, navState, photoSeq, saveLogLine, stepIndex, stepLogLine, swipeDir } from '../../photo/photo-nav.mjs'
+import { fetchLogLine, locate, navState, photoSeq, stepIndex, stepLogLine, swipeDir } from '../../photo/photo-nav.mjs'
 import { shotFileName } from '../../photo/shot.mjs'
 import { clearAndFocus, focusCompose } from './focus.mjs'
 import { BAR_PRIORITY } from '../../status/bar-status.mjs'
@@ -144,8 +144,8 @@ export function usePanePhoto({ props, emit, draft, pickerOpen, msgsEl, composeEl
       try {
         const path = await props.photoApi.save(p.id, p.name)
         // 存檔成功只上條 5 秒、不在對話尾端留記錄（擁有者 12-06）；失敗走 failBar，照留。
-        // 條上只寫結果、不寫存到哪（#2750）：電腦的位置含使用者家目錄名，而條上的字會原文進 ui.log；位置由動作列的「開啟資料夾」給。log 只記附件編號與結果
-        if (path) { say({ key: 'save', text: SAVED_OK_TEXT, tone: 'ok', priority: BAR_PRIORITY.save, friendId: owner, record: false }); console.info(saveLogLine(p.id)); await afterSaved(p.id, path) }
+        // 條上只寫結果、不寫存到哪（#2750）：電腦的位置含使用者家目錄名，而條上的字會原文進 ui.log；位置由動作列的「開啟資料夾」給。成功不另寫記錄行（條上那句已進 ui.log）
+        if (path) { say({ key: 'save', text: SAVED_OK_TEXT, tone: 'ok', priority: BAR_PRIORITY.save, friendId: owner, record: false }); await afterSaved(p.id, path) }
       } catch (e) { failBar('save', e, owner) }
     }
     // 開資料夾、開檔案共用：只送附件編號，路徑由 Rust 查表；失敗走底部條的失敗出口，接著重查一次：檔案真的不見了，另存鈕就回來
@@ -330,7 +330,7 @@ export function usePanePhoto({ props, emit, draft, pickerOpen, msgsEl, composeEl
       v.busy = true
       try {
         const path = await props.photoApi.save(v.id, v.name)
-        if (path) { v.msg = SAVED_OK_TEXT; console.info(saveLogLine(v.id)); await afterSaved(v.id, path) } else v.msg = ''   // 看大圖也只寫結果（#2750），位置看旁邊的「開啟資料夾」
+        if (path) { v.msg = SAVED_OK_TEXT; await afterSaved(v.id, path) } else v.msg = ''   // 看大圖也只寫結果（#2750），位置看旁邊的「開啟資料夾」
       } catch (e) { v.msg = plainMessage(e) } finally { v.busy = false }
     }
     const closeViewer = () => { viewer.value = null; zoomer.reset() }
