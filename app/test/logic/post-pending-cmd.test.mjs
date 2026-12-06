@@ -112,7 +112,7 @@ for (const [name, mutate] of [
   ['Release 是草稿', (g, it) => { g.releases[`v${it.version}`].isDraft = true }],
   ['Release 是預發行', (g, it) => { g.releases[`v${it.version}`].isPrerelease = true }],
   ['Release 不存在', (g, it) => { delete g.releases[`v${it.version}`] }],
-  ['tag 的 SHA 不符', (g, it) => { g.refs[tagOf(it)] = { type: 'commit', sha: 'f'.repeat(40) } }],
+  // 「tag 的 SHA 不符」是明確確認的過時，改成直接丟棄（#2790）：見 post-pending-discard-2790.test.mjs
   ['資產不在', (g, it) => { g.releases[`v${it.version}`].assets.pop() }],
   ['tag 型別不認得', (g, it) => { g.refs[tagOf(it)] = { type: 'blob', sha: full(1) } }],
 ]) {
@@ -164,8 +164,8 @@ test('#2345 PR-2 倉庫寫死 Yooliang/asn：每個 gh 呼叫都指向它，不�
   }
 })
 
-test('#2345 PR-2 註解標籤指到的不是 commit（再包一層 tag）或 tag 物件的 SHA 對不上：不貼', () => {
-  for (const inner of [{ type: 'tag', sha: full(1) }, { type: 'commit', sha: 'f'.repeat(40) }, null]) {
+test('#2345 PR-2 註解標籤指到的不是 commit（再包一層 tag）或查不到 tag 物件（不確定）：不貼、留在佇列（SHA 明確對不上的見 #2790 新測試）', () => {
+  for (const inner of [{ type: 'tag', sha: full(1) }, null]) {
     const e = setup([mk('published', 'desktop', '0.2.99', 1)])
     fakeGh(e, { refs: { 'v0.2.99': { type: 'tag', sha: 'a'.repeat(40) } }, annotated: inner ? { ['a'.repeat(40)]: inner } : {}, releases: { 'v0.2.99': goodRelease('desktop', '0.2.99') } })
     run(e)
