@@ -13,6 +13,7 @@ import { verifyOnlineLinux } from './verify_online.mjs'
 import { listZip } from './zip_lite.mjs'
 import { asnCliFail } from './asn_cli.mjs'
 import { onlineAheadOfMain } from './abort_notice.mjs'
+import { LINUX_PLATFORM, LATEST_PATH, INDEX_PATH, SITE_BASE, linuxTag, appImageName, debName, linuxUrl, mergeLinuxLatest, patchLinuxLinks, StepError, bad } from './linux_latest_lib.mjs'
 
 export const LINUX_WORKFLOW = '.github/workflows/asn-release-linux.yml'
 export const LINUX_WORKFLOW_FILE = 'asn-release-linux.yml'
@@ -20,55 +21,13 @@ export const LINUX_ARTIFACT = 'asn-linux-unsigned'
 // asn-linux-signed：#2022 ②-1 起 CI 的 linux-sign 會多產這一包（GitHub 上簽好的 AppImage）。這裡只允許它存在、不使用，
 // 本機照舊下載 asn-linux-unsigned 自己簽（比照電腦版 #2061）
 export const LINUX_ARTIFACT_WHITELIST = [LINUX_ARTIFACT, 'asn-linux-signed']
-export const LINUX_PLATFORM = 'linux-x86_64'
-export const LATEST_PATH = 'site/public/update/latest.json'
-export const INDEX_PATH = 'site/public/index.html'
+// 純邏輯（latest.json 合併、首頁連結、名字與常數）搬到 linux_latest_lib.mjs，本機與 CI 共用；這裡照舊匯出原名字
+export { LINUX_PLATFORM, LATEST_PATH, INDEX_PATH, SITE_BASE, linuxTag, appImageName, debName, linuxUrl, mergeLinuxLatest, patchLinuxLinks }
 export const LINUX_SITE_FILES = [LATEST_PATH, INDEX_PATH]
-export const SITE_BASE = 'https://asnmessenger.web.app'
 const FIREBASE_PROJECT = 'asnmessenger'
 
-export const linuxTag = version => `linux-v${version}`
-export const appImageName = version => `ASN_${version}_amd64.AppImage`
-export const debName = version => `ASN_${version}_amd64.deb`
-export const linuxUrl = (version, name) => `${SITE_BASE}/update/${encodeURIComponent(name)}`
-
 const sha256 = buf => crypto.createHash('sha256').update(buf).digest('hex')
-class StepError extends Error {}
-const bad = msg => { throw new StepError(msg) }
 const first = s => String(s ?? '').trim()
-
-/** latest.json：既有內容原樣保留，只新增 platforms["linux-x86_64"]；版本不對、沒有電腦版項、已有 Linux 項都擋 */
-export function mergeLinuxLatest({ latestText, version, signature, url }) {
-  let old
-  try { old = JSON.parse(latestText) } catch { bad('官網 latest.json 不是合法的 JSON') }
-  if (old?.version !== version) bad(`官網 latest.json 的版本是 ${old?.version}，不是 ${version}：Linux 版要接在同版的電腦版之後，請先發電腦版`)
-  if (!old.platforms?.['windows-x86_64']) bad('官網 latest.json 沒有 windows-x86_64 項：先發電腦版')
-  if (old.platforms[LINUX_PLATFORM]) bad(`官網 latest.json 已經有 ${LINUX_PLATFORM} 項：不覆蓋，請人工確認`)
-  const sig = String(signature ?? '').trim()
-  if (!sig) bad('簽章是空的')
-  const next = { ...old, platforms: { ...old.platforms, [LINUX_PLATFORM]: { signature: sig, url } } }
-  return { latest: next, text: `${JSON.stringify(next, null, 2)}\n` }
-}
-
-const LINUX_HREF_RE = /href="[^"]*\/update\/ASN_\d+\.\d+\.\d+_amd64\.(?:AppImage|deb)"/g
-/** 首頁：下載區（id="download"）的「下載 Windows 版」按鈕後面加一行 Linux 連結；已有舊版 Linux 連結（第二次 Linux 發版起）就只把那兩個連結換成這一版，其餘原樣 */
-export function patchLinuxLinks(html, version) {
-  const app = linuxUrl(version, appImageName(version)), deb = linuxUrl(version, debName(version))
-  const have = [...html.matchAll(LINUX_HREF_RE)].map(m => m[0])
-  if (have.length) {
-    // 已有舊版連結：AppImage 與 deb 各一個才換，缺一或重複就停（不猜）
-    if (have.filter(h => h.endsWith('.AppImage"')).length !== 1 || have.filter(h => h.endsWith('.deb"')).length !== 1 || have.length !== 2) bad('首頁的 Linux 下載連結不是 AppImage 與 deb 各一個：不自動換，請人工確認')
-    return html.replace(LINUX_HREF_RE, h => (h.endsWith('.AppImage"') ? `href="${app}"` : `href="${deb}"`))
-  }
-  const sec = html.indexOf('<section id="download">')
-  if (sec < 0) bad('index.html 裡找不到下載區（<section id="download">），不知道要加在哪裡')
-  const mark = '下載 Windows 版</a>'
-  const at = html.indexOf(mark, sec)
-  if (at < 0) bad('index.html 下載區裡找不到「下載 Windows 版」按鈕，不知道要加在哪裡')
-  const end = at + mark.length
-  const line = `\n        <p>Linux（64 位元）：<a href="${app}">下載 AppImage</a>、<a href="${deb}">下載 deb</a></p>`
-  return html.slice(0, end) + line + html.slice(end)
-}
 
 /**
  * opts＝parseArgs 的結果（platform:'linux'）；deps 與電腦版同一組，另加 attachRelease（附加到既有 Release）。
