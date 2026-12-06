@@ -40,7 +40,7 @@ function env({ desktopRows = [], linuxRows = [], files = {}, alive = [], gitOver
       const k = args.join(' ')
       calls.git.push(k)
       for (const [pat, fn] of Object.entries(gitOver)) if (k.startsWith(pat)) return fn(k)
-      return { status: 0, stdout: '', stderr: '' }
+      return { status: 0, stdout: k.startsWith('rev-parse --verify') ? `${'c'.repeat(40)}\n` : '', stderr: '' } // #2817：電腦版要先解標籤的提交，假環境回固定的 40 位十六進位（真 git 見 auto-publish-worktree-platform.test.mjs）
     },
     spawn: (bin, args, o) => { calls.spawn.push([bin, args, o]); return { status: spawnStatus, stdout: SECRET, stderr: SECRET } },
     asnCli: (args) => { calls.posts.push(args[args.indexOf('--body') + 1]); return { status: 0, stdout: '', stderr: '' } },
@@ -161,7 +161,7 @@ test('site 只有換行不同：restore 之後照常跑', async () => {
   const r = await runOnce(opts, e.deps)
   assert.equal(r.outcome, 'dryRun')
   const iR = e.calls.git.indexOf('restore site')
-  const iC = e.calls.git.indexOf('checkout --detach origin/main')
+  const iC = e.calls.git.indexOf(`checkout --detach ${'c'.repeat(40)}`) // #2817：電腦版切標籤的提交（不再是 origin/main），順序照舊：先 restore 再切
   assert.ok(iR >= 0 && iC > iR)
   assert.equal(e.calls.spawn.length, 1)
 })

@@ -120,13 +120,34 @@ export const isJunkUntracked = (line) => line.startsWith('?? ') && JUNK_UNTRACKE
 // 跑 local_sign_publish 之前把工作樹整理乾淨；回 { ok, why, cat }
 // why 含 git 原文（可能帶 remote URL／token），只能進 log；cat 是固定的類別文案，群組只准貼這個
 // ⚠ 禁止用 git clean：專用 worktree 的 node_modules 可能是 junction，git clean 會順著刪掉主 checkout 的 node_modules
-export function prepareWorktree(deps) {
+//
+// 工作樹最後切到哪裡，依平台由這裡自己決定（#2817，呼叫端不要事後再切）：
+//   desktop：切到「標籤那個提交」（local_sign_publish 起手檢查要求 HEAD 等於標籤的提交；標籤之後主線再進提交也不能切 origin/main，0.2.117 試跑就是這樣失敗）。
+//     切之前先確認該提交是 origin/main 的祖先，不是就失敗、工作樹不動。跑完工作樹停在標籤的提交（磁碟上的本檔也是那一版，重啟會載入該版），Linux 那一步會切回最新 main。
+//   linux：切最新的 origin/main（linux_publish 起手檢查要求 HEAD 等於最新 origin/main 且工作樹乾淨；標籤可以落後 main）。
+// 沒給平台就當 linux（與改動前一致）；不認得的平台、電腦版沒給標籤直接失敗，不猜。網站檔髒檔的比對一律對 origin/main（髒檔是前一次發佈已提交回 main 的內容）。
+export function prepareWorktree(deps, { platform = 'linux', tag } = {}) {
   const { git, readFile } = deps
   const fail = (cat, why) => ({ ok: false, cat, why: why ?? cat })
+  if (platform !== 'desktop' && platform !== 'linux') return fail('不認得的發佈平台，不自動準備工作樹', `不認得的發佈平台：${String(platform)}`)
+  if (platform === 'desktop' && !tag) return fail('電腦版缺少標籤，不自動準備工作樹', '電腦版要切到標籤的提交，但呼叫端沒有給標籤')
   const f = git(['fetch', 'origin'])
   if (f.status !== 0) return fail('git fetch 失敗', `git fetch origin 失敗（${String(f.stderr).trim().slice(0, 200)}）`)
   const t = git(['fetch', '--tags', 'origin'])
   if (t.status !== 0) return fail('標籤衝突（本機可能有衝突的舊標籤），不強制覆蓋，請人工處理', `git fetch --tags 被拒絕，不強制覆蓋（${String(t.stderr).trim().slice(0, 200)}）`)
+  // 電腦版：fetch 標籤之後、動工作樹之前先解出標籤的提交（peel 成 commit，附註標籤也能用）；找不到就在這裡停，什麼都還沒動
+  let target = 'origin/main'
+  let checkoutFailCat = '切到 origin/main 失敗'
+  if (platform === 'desktop') {
+    const rp = git(['rev-parse', '--verify', '--quiet', `refs/tags/${tag}^{commit}`])
+    const sha = String(rp.stdout ?? '').trim()
+    if (rp.status !== 0 || !/^[0-9a-f]{40}$/.test(sha)) return fail(`找不到標籤 ${tag}，請確認標籤已推上並抓到本機`, `解不出標籤 ${tag} 的提交（結束碼 ${rp.status}，${String(rp.stderr).trim().slice(0, 200)}）`)
+    // 動工作樹之前先確認標籤的提交是 origin/main 的祖先：結束碼 0 才放行；1（不是）與其他（git 出錯）一律當失敗
+    const anc = git(['merge-base', '--is-ancestor', sha, 'origin/main'])
+    if (anc.status !== 0) return fail(`標籤 ${tag} 的提交不在 main 上，不自動發佈`, `標籤 ${tag} 的提交 ${sha.slice(0, 8)} 不是 origin/main 的祖先（結束碼 ${anc.status}，${String(anc.stderr).trim().slice(0, 200)}），不切換工作樹`)
+    target = sha
+    checkoutFailCat = `切到標籤 ${tag} 失敗`
+  }
   const st = git(['status', '--porcelain'])
   if (st.status !== 0) return fail('git status 失敗')
   const lines = String(st.stdout).split('\n').map((l) => l.trimEnd()).filter(Boolean)
@@ -150,8 +171,8 @@ export function prepareWorktree(deps) {
     const r = git(['restore', 'site'])
     if (r.status !== 0) return fail('git restore site 失敗')
   }
-  const c = git(['checkout', '--detach', 'origin/main'])
-  if (c.status !== 0) return fail('切到 origin/main 失敗', `切到 origin/main 失敗（${String(c.stderr).trim().slice(0, 200)}）`)
+  const c = git(['checkout', '--detach', target])
+  if (c.status !== 0) return fail(checkoutFailCat, `${checkoutFailCat}（${target}）（${String(c.stderr).trim().slice(0, 200)}）`)
   const exists = deps.exists ?? ((p) => fs.existsSync(p))
   const missing = REQUIRED_DEPS.filter((p) => !exists(path.join(rootOf(deps), p)))
   if (missing.length) return fail('專用工作樹缺相依，請先在 app 跑 npm ci（dry-run 不會用到所以要先擋）', `專用工作樹缺相依（${missing.join('、')}）`)
@@ -513,7 +534,7 @@ export async function runOnce(opts, deps) {
     }
     ref = d.key
     const refLabel = `${d.key}（${d.tag}）`
-    const prep = prepareWorktree(deps)
+    const prep = prepareWorktree(deps, { platform: d.platform, tag: d.tag })
     if (!prep.ok) {
       alerts.raise('prep-failed', prep.cat, `${refLabel} 還沒發佈：${prep.cat}。處理好之後會自動重試`, ref)
       // 準備階段失敗（還沒開始發佈）：不記進 done，清掉 inflight，下一輪再試；同一類別只貼一次
