@@ -1,0 +1,52 @@
+name: ASN 主線失敗通知
+
+# #2834：主線（push 到 main）的檢查失敗時，在發版紀錄議題留一則（只寫哪一支檢查、哪個提交、連結）。
+# 為什麼要有：分層之後整套檢查放在合併到主線之後跑，主線紅了要有人知道（原本只有發版流程會通知）。
+# 不用祕密、不動既有檢查的 workflow：用 workflow_run 在它們跑完時被叫起來。
+# 只認 push 到 main 的失敗（排除 PR 與 fork）；PR 的失敗不通知（PR 上本來就看得到）。
+# 留言開頭固定「【主線失敗】」，和發版通知分得開；只放檢查名稱、提交前 8 碼與連結，
+# 不貼 run 標題、分支名、提交訊息與 log（議題是公開的；這支用的是有寫入權限的 token，不 checkout 任何程式碼）。
+on:
+  workflow_run:
+    workflows:
+      - ASN Node 測試
+      - ASN 後端測試
+      - ASN Linux 建置
+      - site-deploy
+    types:
+      - completed
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  alert:
+    if: ${{ github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository && (github.event.workflow_run.conclusion == 'failure' || github.event.workflow_run.conclusion == 'timed_out') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # 留言失敗不讓這個 job 紅：只剩 step summary，並在裡面寫明
+      - name: 在發版紀錄議題留言
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ vars.ASN_RELEASE_ISSUE }}
+          CHECK_NAME: ${{ github.event.workflow_run.name }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          RESULT: ${{ github.event.workflow_run.conclusion }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+        run: |
+          set -euo pipefail
+          sha8="${SHA:0:8}"
+          text="【主線失敗】${CHECK_NAME}（結果：${RESULT}），提交 ${sha8}。${RUN_URL}"
+          echo "$text" >> "$GITHUB_STEP_SUMMARY"
+          if ! [[ "${ISSUE:-}" =~ ^[0-9]+$ ]]; then
+            echo "沒有設定 ASN_RELEASE_ISSUE：這次沒有留言，只有 step summary。" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if ! gh issue comment "$ISSUE" --repo "$GITHUB_REPOSITORY" --body "$text"; then
+            echo "留言到發版紀錄議題失敗：通知只剩這份 step summary。" >> "$GITHUB_STEP_SUMMARY"
+          fi
