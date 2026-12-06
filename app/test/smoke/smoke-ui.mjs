@@ -11,6 +11,7 @@ import { spawnSync } from 'node:child_process'
 import { capturePng, closeTarget, evalValue, makeBrowserSession, openTarget, sleep } from './lib/cdp-lib.mjs'
 import { writeFileDeep } from '../../../build/lib/file-out.mjs'
 import { applyScenarioViewport, loadScenarioPage, pagerSettleResult, widenProbe } from './lib/scenario-page.mjs'
+import { watchStall } from './lib/stall-watch.mjs'
 import { enableSmokePage, listenSmokePage, makeSmokeFiles } from './smoke-input.mjs'
 import { motionMedia, findBrowser, injectSource, makeStableTracker, quietMsFor, settleSnapshotSource, waitUntil, probeKind, probeSource, parseSmokeArgs, selectScenarios, shardScenarios, shotPath, tableFor } from './smoke-lib.mjs'
 import { root, uiDir as ui } from '../../../build/lib/root.mjs'
@@ -43,7 +44,11 @@ async function runScenario(cdp, sc, base) {
   // 情境帶 reducedMotion（#1592）：用偵錯協定把「減少動態」開起來，交替動畫停住、畫面固定，截圖才每次一樣
   // 沒帶的情境也要明確設成 no-preference，免得 runner 上的 Chrome 預設回報 reduce 讓動畫檢查全部讀到 none
   await S('Emulation.setEmulatedMedia', motionMedia(sc))
-  const { evalCheck, check: mounted } = await loadScenarioPage(S, sc, { base, source: injectSource(tableFor(sc)), timeoutMs: opts.timeoutMs })
+  // #2744：等掛上期間監看測試行程自己的停頓與還沒載完的檔案；停頓不算進等待額度，沒掛上時把當場狀況留在紀錄裡（失敗訊息仍只印白話那句）
+  const watch = await watchStall(cdp, sessionId, S)
+  const { evalCheck, check: mounted, scene } = await loadScenarioPage(S, sc, { base, source: injectSource(tableFor(sc)), timeoutMs: opts.timeoutMs, watch })
+  watch.stop()
+  if (scene) console.info(`[冒煙] ${sc.name} 卡住現場：${scene.detail}`)
   const pollSnapshot = async () => { try { return await evalValue(S, settleSnapshotSource()) } catch { return null } }
   let check = mounted
   // 掛上後等版面穩定再留一小段靜默窗，讓首次渲染與啟動後的非同步例外跑完（#1974：取代每情境固定睡一秒）
@@ -84,7 +89,7 @@ async function runScenario(cdp, sc, base) {
   }
   await closeTarget(cdp, targetId)
   const problems = [...errors]
-  if (!check.ok) problems.unshift(`沒有掛上：${check.why}`)
+  if (!check.ok) problems.unshift(`沒有掛上：${scene?.text ?? check.why}`)
   if (probeWhy) problems.push(`${probeKind(sc.probe)}：${probeWhy}`)
   if (settleWhy) problems.push(`截圖前：${settleWhy}`)
   return { problems, missing, shot }

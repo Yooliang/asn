@@ -4,6 +4,7 @@
 import { closeTarget, emulateReproducible, evalValue, makeMountCheck, makeTableAt, openTarget, waitMounted } from './cdp-lib.mjs'
 import { SMOKE_NOW, injectSource, mountCheckSource, mpaneWidenProbeSource, pagerSettleSource, pathOf, tableFor } from '../smoke-lib.mjs'
 import { clockSource, scenarioWidth } from '../shots/ui-shots-lib.mjs'
+import { describeMountStall, mountStallSnapshotSource } from './mount-stall.mjs'
 
 // 假後台表固定時間（組表時間＝SMOKE_NOW）、每個情境只組一次：見 cdp-lib.mjs 的 makeTableAt（每支腳本是獨立行程，共用一份快取沒有差別）
 export const tableAt = makeTableAt({ tableFor, now: SMOKE_NOW })
@@ -16,13 +17,22 @@ export const applyScenarioViewport = (S, sc) => setViewport(S, { width: scenario
 // 假時鐘＋假後台（＋extra：要一起先跑的腳本，例如設定效果紀錄的錄製器）串成「新文件一開始就執行」的腳本
 export const scenarioSource = (sc, extra = []) => [clockSource(SMOKE_NOW), injectSource(tableAt(sc)), ...extra].join('\n')
 
-// 注入腳本 → 導到情境的頁面 → 等 Vue 掛上；回 { evalCheck（可再量一次的函式）, check（最後一次量到的 { ok, why }） }
-export const loadScenarioPage = async (S, sc, { base, source, timeoutMs }) => {
+// 等不到掛上時當場抓現場（#2744）：頁面裡的狀況＋監看到的還沒回來的請求，組成 { text（白話）, detail（原文，印主控台）}
+const captureMountStall = async (S, check, watch) => {
+  const snap = await evalValue(S, mountStallSnapshotSource()).catch(() => null)
+  return describeMountStall({ why: check.why, snap: snap ?? null, pending: watch.pending(), failed: watch.failed(), stalledMs: check.stalledMs, waitedMs: check.waitedMs })
+}
+
+// 注入腳本 → 導到情境的頁面 → 等 Vue 掛上；回 { evalCheck（可再量一次的函式）, check（最後一次量到的 { ok, why }）, scene（沒掛上且帶了 watch 才有：卡住現場，否則 null） }
+// watch（選用，stall-watch.mjs 的 watchStall 結果，要在導頁前開好）：測試行程自己停頓的時間不算進 timeoutMs，沒掛上時留下現場；其他腳本不帶＝行為與原本相同
+// now、nap 是測試用的注入點（假時鐘）
+export const loadScenarioPage = async (S, sc, { base, source, timeoutMs, watch, now, nap }) => {
   await S('Page.addScriptToEvaluateOnNewDocument', { source })
   await S('Page.navigate', { url: `${base}/${sc.page}` })
   const expr = mountCheckSource(sc.ready, pathOf(sc.page))
   const evalCheck = makeMountCheck(S, expr)
-  return { evalCheck, check: await waitMounted(evalCheck, timeoutMs) }
+  const check = await waitMounted(evalCheck, timeoutMs, { now, nap, stalledMs: watch?.stalledMs })
+  return { evalCheck, check, scene: check.ok || !watch ? null : await captureMountStall(S, check, watch) }
 }
 
 // 量測類腳本（hit-targets、settings-effects）開頁的共同前半：開分頁 → Runtime／Page 事件 → 視窗大小 → 固定時區與減少動態 → 注入 → 導頁 → 等掛上。
