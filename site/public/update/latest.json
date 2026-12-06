@@ -1,15 +1,15 @@
 {
-  "version": "0.3.3",
-  "notes": "- 新功能：用量列的累積數字可以從你想要的時間點重新起算：按累積那格看明細，按「重新起算」再按一次確認；電腦與手機看到同一個起算點，明細第一行會寫「自幾月幾日幾點起」\n- 改善：用量列整條只留圖示與數字，條上不再放按鈕；原本條尾的重新計算改名為「校準數字」，放進明細裡\n- 改善：剛開不久、還沒和後台對上號的視窗，手機選單的操作會反灰並說明原因（請先在電腦上處理）；另外加了記錄，用來找出手機關不掉新視窗的原因",
-  "pub_date": "2026-12-05T15:20:24.459Z",
+  "version": "0.3.4",
+  "notes": "- 新功能：電腦版存好的附件，檔案還在原位時，卡片與單張圖多了「開啟檔案」，可以直接用預設程式開，旁邊還是「開啟資料夾」；圖片、pdf、文字類檔案（txt、md、json、log）都可以直接開，其他種類先只提供「開啟資料夾」\n- 新功能：電腦版附件存好之後如果被搬走或刪掉（還沒過期），卡片會回到「點一下下載並另存」，可以再下載一次；檔案卡上的字也跟著狀態變（開啟、開啟資料夾、下載並另存）\n- 新功能：群組「帶進來」可以選已經關閉的夥伴，名單上標「離線」；帶進來失敗的訊息固定顯示在按鈕列上方\n- 改善：對話視窗底下的訊息列，現在會顯示別台電腦的連線狀況，取代頂端那條紅色提示；底部狀態列只剩額度列與訊息\n- 改善：用量列會隨用量帶出自動交接的次數，手機與別台電腦的夥伴也會亮出琥珀色與「請交接」\n- 修正：手機通知分頁底部不再卡著舊通知（重複的合併、已重新登入的不再列、超過一天沒處理的信不再列）\n- 修正：沒有夥伴代號的那一列，選單的「封存」會反灰並說明原因",
+  "pub_date": "2026-12-06T09:56:24.315Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybjVsU2lEZ3BCM2NYVmdYcnVETjdSQTNad0ZDNmt0bkFNMk5GTVUxQVdyMGlVSTZjZUF3enVDdTI2eVQrOUJZK1JQYTJGUHllcnkwT2MyVlhlNEJJRVFRPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NDg0MDI0CWZpbGU6QVNOXzAuMy4zX3g2NC1zZXR1cC5leGUKdUkxVFMzRWluNEdxSDR0MGZBZkdldnBmRml1Q3VtbE0xNUFWUytobzcwNjZjY2JpT2hkZkt1cDg0cmhBNXpRUExyUFd4M3g3elF4SldXZ3dMQksvRGc9PQo=",
-      "url": "https://asnmessenger.web.app/update/ASN_0.3.3_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybitKWDBlNEFqeXZtM0xkTENHQmJSYmxIWnFjdDdjL2M0YlZWM2ZPMnY0cG55Z3hOZXU0Vjd5ZGtybTcwLzIyYUpUcEFtMklnQXRHd0taeC9UQnV3YUEwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NTUwOTgzCWZpbGU6QVNOXzAuMy40X3g2NC1zZXR1cC5leGUKcnNsQ0FPcFhML0xqeEdOdTRDWFpHZDhWeENndUNLY3l0VVlZeW8xUjdRMzZKU3BzWThvcTNVUUtCQjhKUyt2aXpUejdhSFBNYWpGNUJNNGhIT3JEQlE9PQo=",
+      "url": "https://asnmessenger.web.app/update/ASN_0.3.4_x64-setup.exe"
     },
     "linux-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0Nybi9OV1JuMzhPZzVOanFsT1haN2tBN0pkZWw2UFpVdVo1YzZvMnVUN2lzcDRFdzUyd21vSW4zUU16SjhnWWlGVWFkYy9aaGtRZ3ViaE5QbjdqSEgyQ0FJPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NDg0NjAwCWZpbGU6QVNOXzAuMy4zX2FtZDY0LkFwcEltYWdlCkRhK0FBT0pIQ0ZKR2hOeGYxM1FENUhHRTcwelZqOTJPYnhnSEQ3a1VES0MySU11a2FGaHZORjBzajdjem9GdHZoanZjWmNxS3FCUnFPU2lEdXY3ckJRPT0K",
-      "url": "https://asnmessenger.web.app/update/ASN_0.3.3_amd64.AppImage"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybnpoenJjZHZ6SmtxTzlkZHFvdVN4WFFyVkk2T3MxRnpHWm5UOStmWFV0SzhNaTRUVXBMVFZLWkJVK1NHZjBlb0dpRWpYZEFCeGVBNFBwa1NRSjF6ZWdVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NTU0OTI3CWZpbGU6QVNOXzAuMy40X2FtZDY0LkFwcEltYWdlCk1Dc2ZrMDFSdUVmNXhIT3B1ejNuTGQzNzl6TDg3RUdqdGZmSzVSQnc5MTlzS08vTjZTUnFkOG8vdExYUnpsTzMvcFpZZlNjRWpvYy9hNkxhOGx4VEFRPT0K",
+      "url": "https://asnmessenger.web.app/update/ASN_0.3.4_amd64.AppImage"
     }
   }
 }

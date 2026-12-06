@@ -236,7 +236,7 @@ export default {
     { op: 'match', pat: /@open-guide="openGuides\(\)"/, why: '使用指引、版本紀錄：開 App 內的頁，不開外部瀏覽器', from: 'about-info.test.mjs:49', msg: '手機：使用指引開內頁' },
     { op: 'hasNot', pat: 'm-dv-my-h', why: '#2111 帳號頁沒有「我的帳號」那行標題（電腦、手機都沒有）；區塊仍有給讀屏用的名字', from: 'account-card-2111f.test.mjs:52', msg: '手機也拿掉標題', lf: true },
     { op: 'notMatch', pat: /idleText/, why: '#1883 手機與電腦同一份文字：額度的說法都從 QUOTA_LINES 引用，頁面不各寫一次', from: 'account-quota.test.mjs:116', msg: '手機不畫「沒有設備在用」', lf: true },
-    { op: 'match', pat: /class="m-dv-my"/, why: '接線：電腦打開「設備」或「帳號」讀一次、開著時跟 5 分鐘排程一起讀；手機用 android_acct_roster、進頁讀一次', from: 'account-roster.test.mjs:452', lf: true },
+    { op: 'match', pat: /<asn-account-list[^>]*layout="stack"/, why: '接線：電腦打開「設備」或「帳號」讀一次、開著時跟 5 分鐘排程一起讀；手機用 android_acct_roster、進頁讀一次（#1763 C8a：「我的帳號」整塊 class="m-dv-my" 搬進共用元件，殼改用 asn-account-list 的手機版面）', from: 'account-roster.test.mjs:452', lf: true },
     { op: 'match', pat: /<asn-profile-panel[^>]*v-model:wake-draft="wakeDraft"[^>]*@commit-wake="commitWake"/, why: '電腦版、手機版設定頁與外殼指令都接上同一個設定', from: 'ai-wake-limit.test.mjs:31', lf: true },
     { op: 'match', pat: /<asn-notify-panel [^>]*:push="pushView"[^>]*@push="setPush"/, why: '設定頁（PR④）：開關接到 prefs.push 與同步；預設開；沒有 Firebase 整列不顯示', from: 'android-push.test.mjs:161', lf: true },
     { op: 'match', pat: /viewport-fit=cover/, why: '手機頁面：不載電腦端的樣式與腳本；觸控目標有放大；電腦版頁面沒被改成手機版', from: 'android.test.mjs:197', lf: true },

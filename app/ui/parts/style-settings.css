@@ -277,7 +277,6 @@
 .term-view-paste{margin:6px 8px;font-size:12px;padding:6px 8px;border:1px solid var(--line,#c8d4e0);background:#fff8dc}
 .term-view-paste .aero-btn{margin-left:8px}
 .term-view-lost .aero-btn{margin-left:8px}
-.term-remote-bar{margin:4px 8px;padding:4px 8px;font-size:13px;font-weight:600;background:#e8f0fe;color:#1a3d7c;border-radius:3px}
 .term-view-ask{margin:4px 8px;padding:4px 8px;font-size:13px;font-weight:600;background:#fff4ce;color:#5c4400;border-radius:3px}
 .set-h{margin:0;font-size:var(--fs-3)}
 .pair-row{display:flex;flex-direction:column;gap:6px;padding:8px 0;border-top:1px solid var(--line,#c8d4e0)}
@@ -306,7 +305,6 @@
   .typing.typing-remote{border-top:2px solid CanvasText;forced-color-adjust:auto}
   .typing-danger{border:3px solid Highlight;font-weight:700}
 }
-.term-remote-typing{background:#7a0d0d;color:#fff;font-weight:700}
 .m-dev{font-size:12px;opacity:.7;margin:0 0 2px}
 
 /* ---------- 「通知」（方案 A；0.2.18 起是上方第三個大分頁）：右上角是未讀數；清單、分類、右邊的通知內容 ---------- */

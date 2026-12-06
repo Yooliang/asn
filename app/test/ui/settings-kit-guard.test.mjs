@@ -44,9 +44,12 @@ const peerSplit = peerPart.slice(peerPart.indexOf('<div class="dv-block"'), peer
 assert.ok(peerSplit.includes('dv-reaccept') && peerSplit.includes('forget-cancel'), '前提：切得到被擋下與忘記確認框的電腦版面那一段')
 const accountCard = read('../../ui/parts/account-card.mjs')   // 「帳號卡」（#2698）：帳號頁每台設備那一列的「切換」「重新登入」兩顆鈕從 settings-panel 搬進共用元件（電腦與手機同一份標記）
 assert.ok(accountCard.includes('dv-relogin-btn') && accountCard.includes('asn-acct-devrow'), '前提：讀到的是帳號卡元件')
+const accountList = read('../../ui/parts/account-list.mjs')   // 「帳號清單」（#1763 C8a）：帳號頁按廠牌分區的整塊從 settings-panel 搬進共用元件；整塊沒有按鈕（帳號卡的 2 顆已算在上面的 accountCard），這裡只掃舊 class 與裸 <button>，按鈕數與門檻 57 不變
+assert.ok(accountList.includes('class="dv-my"') && accountList.includes('class="dv-accts"'), '前提：讀到的是帳號清單元件')
+assert.ok(!/<asn-button[\s>]/.test(accountList), '前提：帳號清單元件本身沒有按鈕（按鈕在殼放進 card 插槽的帳號卡裡）')
 const DEV_ROW = { key: 'G', label: '舊電腦', self: false, online: true, hidden: false, phone: false }
 const DEV_REMOVED = { count: 2, items: [{ key: 'R1', label: '可恢復', kind: 'restore' }, { key: 'R2', label: '只剩紀錄', kind: 'forget', peer: {} }] }
-const panelAll =`${panel}\n${aboutSplit}\n${notifyPanel}\n${lookPanel}\n${updateSplit}\n${profileSplit}\n${deviceListSplit}\n${deviceDetailSplit}\n${deviceReplaceSplit}\n${accountCard}`   // 設定頁實際用到的畫面原始碼：settings-panel 加上共用的「關於」「提醒與聲音」「外觀」「更新」「個人」「設備列表」「設備詳情」「換新電腦」「帳號卡」元件（電腦版面）
+const panelAll =`${panel}\n${aboutSplit}\n${notifyPanel}\n${lookPanel}\n${updateSplit}\n${profileSplit}\n${deviceListSplit}\n${deviceDetailSplit}\n${deviceReplaceSplit}\n${accountCard}\n${accountList}`   // 設定頁實際用到的畫面原始碼：settings-panel 加上共用的「關於」「提醒與聲音」「外觀」「更新」「個人」「設備列表」「設備詳情」「換新電腦」「帳號卡」「帳號清單」元件（電腦版面）
 
 test('#2105 設定頁：舊按鈕（aero-btn）與裸 <button> 都不得再出現，全部走共用按鈕', () => {
   assert.ok(aboutSplit.includes('<asn-button') && aboutStack.includes('m-row-btn'), '前提：切得到「關於」元件的兩段（電腦、手機）')

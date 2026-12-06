@@ -155,7 +155,8 @@ test('守門：分類鍵在 list.js 兩個都認；畫面上沒有「設備與�
   assert.equal((panel.match(/<cloud-invite-panel>/g) || []).length, 1, '整個設定只有一處')
   assert.ok(!read('ui/parts/cloud-panel.mjs').includes('上面的「登入狀態」'), '拆頁後上面沒有登入狀態，改請先在「個人」登入（畫面搬進共用元件，#1763 C6）')
   assert.ok(read('ui/parts/cloud-panel.mjs').includes('請先在「個人」登入'))
-  assert.ok(acc.includes('dv-my') && !dev.includes('dv-my'))
+  // 「我的帳號」整塊（dv-my）搬進 AsnAccountList（#1763 C8a）：殼裡只剩 <asn-account-list> 標籤；仍只在帳號頁、設備頁沒有（意圖不變）
+  assert.ok(acc.includes('<asn-account-list') && !dev.includes('<asn-account-list'))
   assert.ok(!/設備與帳號/.test(read('ui/lib/settings/settings-cats.mjs').replace(/\/\/.*$/gm, '')))
 })
 

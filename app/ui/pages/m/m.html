@@ -273,25 +273,21 @@
               </div>
               <!-- 我的帳號（#374）：按廠牌列出本人全部帳號；後台讀不到（acctMy 是 null）就寫提示 -->
               <p class="m-fine" v-if="acctSw.tab === 'accounts' && !acctMy">{{ ROSTER_TEXT.noList }}</p>
-              <section class="m-dv-my" v-if="acctSw.tab === 'accounts' && acctMy" role="region" :aria-label="acctMy.title">
-                <p class="m-fine" v-if="acctMy.empty">{{ acctMy.empty }}</p>
-                <ul class="m-dv-lostnotes" role="status" v-if="acctLoginNotices.length"><li v-for="n in acctLoginNotices" :key="n.key">{{ n.text }}</li></ul>
-                <div class="m-dv-my-v" v-for="v in acctMy.vendors" :key="v.key" :data-vendor="v.key">
-                  <header class="m-dv-vh"><span class="m-dv-vi" aria-hidden="true" v-html="vendorIconSvg(v.key)"></span><b>{{ v.label }}</b></header>
-                  <ul class="m-dv-accts">
-                    <!-- 帳號卡（#2698）：畫面在共用元件 AsnAccountCard（和電腦同一個元件，這裡傳 stack）：標頭只有信箱與方案，左欄額度圓環、右欄設備列（一台一列、鈕在右端）；
-                         按鈕行為不變：「切換」走 acctDevPress、「重新登入」走 acctReloginPress，結果在那一列下方原位顯示 -->
-                    <asn-account-card v-for="a in v.accounts" :key="a.account" :vendor="v.key" :acct="a" :rows="acctDevRows(v.key, a)" :login-lost="acctLoginLostOf(v.key, a)" layout="stack" :result-of="node => acctRowResult(v.key, a, node)" @switch="b => acctDevPress(b, a)" @relogin="b => acctReloginPress(b, a.account)"></asn-account-card>
-                  </ul>
-                </div>
-                <!-- 還沒登入 Codex 的電腦：從這裡替它登入（#1860：原本在設備詳情裡的常駐按鈕搬到帳號頁）。按下去進那台的詳情，確認與進度在那裡原位顯示 -->
+              <!-- 帳號清單（#1763 C8a）：按廠牌分區與登入失效條的畫面在共用元件 AsnAccountList（和電腦同一個元件，這裡傳 stack）；這裡只接資料與插槽。
+                   帳號卡（#2698）：畫面在共用元件 AsnAccountCard（和電腦同一個元件，這裡傳 stack）：標頭只有信箱與方案，左欄額度圓環、右欄設備列（一台一列、鈕在右端）；
+                   按鈕行為不變：「切換」走 acctDevPress、「重新登入」走 acctReloginPress，結果在那一列下方原位顯示 -->
+              <asn-account-list v-if="acctSw.tab === 'accounts' && acctMy" layout="stack" :title="acctMy.title" :empty="acctMy.empty" :notices="acctLoginNotices" :vendors="acctMy.vendors">
+                <template #card="{ vendor: v, acct: a }">
+                  <asn-account-card :vendor="v.key" :acct="a" :rows="acctDevRows(v.key, a)" :login-lost="acctLoginLostOf(v.key, a)" layout="stack" :result-of="node => acctRowResult(v.key, a, node)" @switch="b => acctDevPress(b, a)" @relogin="b => acctReloginPress(b, a.account)"></asn-account-card>
+                </template>
+                <!-- 還沒登入 Codex 的電腦：從這裡替它登入（#1860：原本在設備詳情裡的常駐按鈕搬到帳號頁）。按下去進那台的詳情，確認與進度在那裡原位顯示（放在元件的預設插槽：所有廠牌區段後面、還在整塊裡面） -->
                 <ul class="m-dv-logins" v-if="acctLoginTargets.length">
                   <li class="m-dv-loginrow" v-for="t in acctLoginTargets" :key="t.node + t.vendor" :data-login="t.node + '|' + t.vendor">
                     <span class="m-dv-devname"><span class="m-dv-devn">{{ t.label }}</span><small class="m-fine">{{ LOGIN_TEXT.pending(LOGIN_VENDORS[t.vendor]) }}</small></span>
                     <button type="button" class="m-btn" @click="acctLoginPress(t)">{{ LOGIN_TEXT.button(LOGIN_VENDORS[t.vendor]) }}</button>
                   </li>
                 </ul>
-              </section>
+              </asn-account-list>
               <template v-if="acctSw.tab === 'devices'">
               <!-- 新設備「是不是取代舊的」卡片（#1860 H）：清單最上面；文字與流程跟電腦版同一份（lib/device/device-replace.mjs） -->
               <asn-device-replace :layout="deviceDetailLayout" :cards="replaceCards" :state="replaceSt" @pick="replacePick" @keep="replaceKeep" @replace="replaceDo"></asn-device-replace>
