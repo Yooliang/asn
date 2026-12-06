@@ -10,6 +10,7 @@ import { DEFAULT_SKIN, normalizeSkin } from '../settings/skin.mjs'
 import { EMPTY_PINS, normalizePins } from '../chat/chat-pins.mjs'
 import { normalizeCfg } from '../voice/voice-prefs.mjs'
 import { subscribeTo } from '../core/subscribers.mjs'
+import { parseExportResult, parseStillThere } from './mobile-saved.mjs'
 
 // ---------- 單欄導覽 ----------
 // 狀態：{ tab: 'chats' | 'list' | 'notice' | 'me' | 'page', sheet: '' | 'ops' | …, chat: true | false }。sheet＝蓋在分頁上的一層：「⋯」選單（底部浮層）、要密碼、終端請求、群組對話框、換內頁前的確認（leave）。
@@ -218,13 +219,14 @@ const bridgeEvents = (win, key) => fn => {
 }
 
 // ---------- 安卓外殼橋（MainActivity 掛上的 window.AsnAndroid；沒有就是在一般瀏覽器或測試裡） ----------
-export function androidBridge(win) {
+export function androidBridge(win, { log = m => console.info('[ASN]', m) } = {}) {
   const b = win?.AsnAndroid
   if (!b || typeof b.vibrate !== 'function') return null
   const call = bridgeCaller(b)
   return {
     vibrate: ms => call('vibrate', ms),
-    exportFile: path => String(call('exportFile', path) ?? ''),
+    exportFile: path => parseExportResult(call('exportFile', path), log),   // → { label, uri }（外殼回 JSON 字串）；失敗、看不懂、外殼沒有這個方法都是 null
+    exportedStillThere: uris => parseStillThere(call('exportedStillThere', JSON.stringify(uris)), log),   // 問外殼這些項目還在不在 → [{ uri, state }]；外殼太舊（沒有這個方法）、看不懂都是 null
     openDownloads: () => call('openDownloads'),
     relaunch: () => call('relaunch'),
     selfUpdateEnabled: () => call('selfUpdateEnabled') === true,   // 自行安裝版才有（Google Play 版是 false）
@@ -302,12 +304,13 @@ function readBridge(win, b, { log = m => console.info('[ASN]', m) } = {}) {
   }
 }
 
-// 收到的檔案另存：Rust 端先存進 App 私有資料夾，外殼再複製到「下載/ASN」。回給畫面的是給人看的位置。
+// 收到的檔案另存：Rust 端先存進 App 私有資料夾，外殼再複製到「下載/ASN」。回 { label（給人看的位置）, uri（外殼匯出的項目位址，可能是空字串）}；
+// 使用者取消（沒有檔案）回 null；外殼匯出失敗、回報看不懂，一律丟這句白話錯誤（原文已由 androidBridge 寫進記錄）。存檔位置怎麼記、怎麼查見 mobile-saved.mjs
 export async function savePhotoOnPhone(path, bridge) {
   if (!path) return null
-  const shown = bridge ? bridge.exportFile(path) : ''
-  if (!shown) throw new Error('檔案已下載，但沒辦法放進「下載」資料夾')
-  return shown
+  const out = bridge ? bridge.exportFile(path) : null
+  if (!out) throw new Error('檔案已下載，但沒辦法放進「下載」資料夾')
+  return out
 }
 
 // 第一次登入替這支手機建好節點後：要重新啟動才會用新身分。有外殼就請它重開；沒有就請使用者自己重開。

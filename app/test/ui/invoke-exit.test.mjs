@@ -217,7 +217,7 @@ test('手機出口：指令名與參數形狀不變', async () => {
   await r.list(); await r.inbox(); await r.ack(['a']); await r.send({ p: 1 }); await r.history('N', 'ag', 'pid', 5, 20); await r.history('N')
   await r.readSync({ b: 1 }); await r.avatar('N'); await r.partnerAvatar('P'); await r.setAvatar(null); await r.sendAttachment({ f: 1 })
   const o = m.makeMobileOpsApi(m.invoke); await o.partnerOp({ b: 1 }); await o.partnerOps(['i']); await o.partnerArchive({ b: 2 })
-  const p = m.makeMobilePhotoApi(m.invoke); await p.fetch('id1'); await p.fetch('id2', 99); await p.save('id3', 'n.png'); await p.savedState(['id4', 'id5']); await p.savedRecord('id6', '下載/ASN/n.png')
+  const p = m.makeMobilePhotoApi(m.invoke); await p.fetch('id1'); await p.fetch('id2', 99); await p.save('id3', 'n.png'); await p.savedState(['id4', 'id5']); await p.savedRecord('id6', '下載/ASN/n.png'); await p.savedRecord('id7', '下載/ASN/m.png', 'content://media/external/downloads/77')
   const a = m.makeMobileAskApi(m.invoke)
   await a.secretPending(); await a.secretReply('s1', 'pw'); await a.secretReply('s2', null)
   await a.permReqList(); await a.permReqDecide({ id: 'q1', choiceN: 2, hash: 'h', extra: 'x' })
@@ -231,7 +231,8 @@ test('手機出口：指令名與參數形狀不變', async () => {
     ['relay_send_attachment', { payload: { f: 1 } }],
     ['android_partner_op', { body: { b: 1 } }], ['android_partner_ops', { ids: ['i'] }], ['android_partner_archive', { body: { b: 2 } }],
     ['relay_attachment_fetch', { id: 'id1', expiresAt: null }], ['relay_attachment_fetch', { id: 'id2', expiresAt: 99 }], ['relay_attachment_save', { id: 'id3', name: 'n.png' }],
-    ['relay_attachment_saved_state', { ids: ['id4', 'id5'] }], ['relay_attachment_saved_record', { id: 'id6', label: '下載/ASN/n.png' }],
+    ['relay_attachment_saved_state', { ids: ['id4', 'id5'] }], ['relay_attachment_saved_record', { id: 'id6', label: '下載/ASN/n.png', uri: null }],
+    ['relay_attachment_saved_record', { id: 'id7', label: '下載/ASN/m.png', uri: 'content://media/external/downloads/77' }],
     ['android_secret_pending', undefined], ['android_secret_reply', { id: 's1', secret: 'pw' }], ['android_secret_reply', { id: 's2', secret: null }],
     ['android_perm_req_list', undefined], ['android_perm_req_decide', { id: 'q1', choiceN: 2, hash: 'h' }],
     ['android_term_req_list', undefined], ['android_term_req_decide', { id: 't1', decision: 'allow', choiceN: 1, hash: 'h2' }],
@@ -262,7 +263,7 @@ test('m.js 第一批：已搬的指令不再直接 invoke、走具名出口', ()
     'relay_set_avatar', 'relay_send_attachment', 'android_partner_op', 'android_partner_ops', 'android_partner_archive', 'relay_attachment_fetch', 'relay_attachment_save', 'relay_attachment_saved_state', 'relay_attachment_saved_record',
     'android_secret_pending', 'android_secret_reply', 'android_perm_req_list', 'android_perm_req_decide', 'android_term_req_list', 'android_term_req_decide']
   for (const c of moved) assert.ok(!s.includes(`'${c}'`), `${c} 還在 m.js 直接呼叫`)
-  for (const api of ['const transport = mobileRelayApi', 'const opsTransport = mobileOpsApi', 'mobilePhotoApi.fetch(id, expiresAt)', 'mobilePhotoApi.save(id, name)', 'mobilePhotoApi.savedState(ids)', 'mobilePhotoApi.savedRecord(id, label)',
+  for (const api of ['const transport = mobileRelayApi', 'const opsTransport = mobileOpsApi', 'mobilePhotoApi.fetch(id, expiresAt)', 'createPhoneSaved({\n  api: mobilePhotoApi,',   // 存檔位置的 save／savedState／savedRecord 經 createPhoneSaved（lib/mobile/mobile-saved.mjs）才打到 mobilePhotoApi
     'mobileAskApi.secretPending()', 'mobileAskApi.secretReply(cur.id, value)', 'mobileAskApi.permReqDecide(args)', 'mobileAskApi.termReqDecide(args)']) assert.ok(s.includes(api), api)
   assert.equal((s.match(/mobileAskApi\.permReqList\(\)/g) ?? []).length, 3)
   assert.equal((s.match(/mobileAskApi\.termReqList\(\)/g) ?? []).length, 1)

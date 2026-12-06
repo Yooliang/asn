@@ -138,7 +138,7 @@ const app = createApp({
       lchData, lchCtx, loadLaunchers, openLaunch
     })
     bindLate1({ acctSw, acctTitle, acctCur })
-    bindLate2({ acctMy, acctAllDevs, acctDevs, openAcct })
+    bindLate2({ acctMy, acctAllDevs, acctDevs, acctRoster, openAcct })
     const {
       submitLaunch, openLaunched, opsTargetId, opsFriend, headWake, opsItems, opsRows, opsView, ops,
       opsAcpReading, opsAcp, opsAcpNote, opsAcpCanRetry, opsAcpRetryLabel, reloadOpsAcp, opsText, opsTitle,

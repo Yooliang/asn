@@ -18,21 +18,24 @@ fn ok(leaf: &str) -> bool {
 }
 
 const LISTED: [&str; 11] = ["webp", "png", "jpg", "jpeg", "gif", "bmp", "pdf", "txt", "md", "json", "log"];
-const REFUSED: [&str; 35] = [
+const MARKED: [&str; 5] = ["docx", "xlsx", "pptx", "csv", "zip"];
+const REFUSED: [&str; 30] = [
     "exe", "msi", "bat", "cmd", "ps1", "vbs", "js", "jar", "lnk", "scr", "com", "sh", "apk", "dmg", "app", "hta", "wsf", "reg", "chm", "docm", "xlsm", "iso", "msc", "scf", "url", "py", "html",
-    "htm", "svg", "pif", "docx", "xlsx", "pptx", "csv", "zip",   // 後五個：先收窄，之後再議
+    "htm", "svg", "pif",
 ];
 
 #[test]
-fn 放行清單就是合約寫的十一個副檔名_小寫不含點() {
+fn 放行清單就是合約寫的十一個直接放行加五個要標記的_小寫不含點() {
     assert_eq!(OPENABLE_EXTS, &LISTED[..], "新增或放寬任何副檔名前要先過審");
-    assert!(OPENABLE_EXTS.iter().all(|e| !e.starts_with('.') && *e == e.to_ascii_lowercase()));
+    assert_eq!(MARKED_EXTS, &MARKED[..], "要標記的五種：新增或放寬前同樣要先過審");
+    assert!(OPENABLE_EXTS.iter().chain(MARKED_EXTS).all(|e| !e.starts_with('.') && *e == e.to_ascii_lowercase()));
+    assert!(OPENABLE_EXTS.iter().all(|e| !MARKED_EXTS.contains(e)), "同一個副檔名不能兩邊都在");
 }
 
 #[test]
 fn 清單內的副檔名每個都放行() {
-    for e in LISTED {
-        assert!(ok(&format!("a.{e}")), "{e} 應該放行");
+    for e in LISTED.iter().chain(&MARKED) {
+        assert!(ok(&format!("a.{e}")), "{e} 應該放行（要標記的五種在路徑這一層也算放行，標記另外查）");
     }
 }
 
@@ -132,7 +135,7 @@ fn 結尾是分隔字元的是資料夾寫法_不給() {
 
 #[test]
 fn 給畫面的欄位是id_state_can_open() {
-    let rows = vec![SavedState { id: id(1), state: State::Here, can_open: true }, SavedState { id: id(2), state: State::Moved, can_open: false }];
+    let rows = vec![SavedState { id: id(1), state: State::Here, can_open: true, uri: None }, SavedState { id: id(2), state: State::Moved, can_open: false, uri: None }];
     let want = serde_json::json!([{ "id": id(1), "state": "here", "can_open": true }, { "id": id(2), "state": "moved", "can_open": false }]);
     assert_eq!(serde_json::to_value(&rows).unwrap(), want);
 }
@@ -148,7 +151,7 @@ fn 可開啟只在檔案還在原位且副檔名放行才是真() {
         record_path(&file, &id(n), p, NOW, &|_| {}).unwrap();
     }
     std::fs::remove_file(&gone).unwrap();
-    let want = vec![here(1), SavedState { id: id(2), state: State::Here, can_open: false }, SavedState { id: id(3), state: State::Moved, can_open: false }];
+    let want = vec![here(1), SavedState { id: id(2), state: State::Here, can_open: false, uri: None }, SavedState { id: id(3), state: State::Moved, can_open: false, uri: None }];
     assert_eq!(saved_states(&file, &[id(1), id(2), id(3)], &|_| {}), want, "在原位且放行才可開；在原位但不放行只能開資料夾；不在就都不行");
 }
 
@@ -160,7 +163,7 @@ fn 查不準的與搬走的不給開檔案_就算副檔名放行() {
     let blocked = gate.exists_fn(Arc::new(Mutex::new(vec![])));
     let exists: Exists = Arc::new(move |p: &Path| !p.to_string_lossy().contains("gone") && blocked(p));
     let es = vec![mk(1, "ok-1.pdf"), mk(2, "gone-2.pdf"), mk(3, "hang-3.pdf")];
-    let r = check_exists_with(&es, exists, Duration::from_millis(300), &|_| {});
+    let r = check_exists_with(&es, exists, marks(false), Duration::from_millis(300), &|_| {});
     gate.open();
     assert_eq!((r[0].state, r[0].can_open), (State::Here, true));
     assert_eq!((r[1].state, r[1].can_open), (State::Moved, false), "搬走了：不給開檔案");
@@ -210,7 +213,7 @@ fn 開啟檔案給的是檔案本身的完整路徑_不是上一層() {
         probe.lock().unwrap().push(p.to_path_buf());
         true
     });
-    assert_eq!(open_target_with(&file, &id(1), spy, Duration::from_secs(1), &|_| {}).unwrap(), saved);
+    assert_eq!(open_target_with(&file, &id(1), spy, marks(false), Duration::from_secs(1), &|_| {}).unwrap(), saved);
     assert_eq!(*seen.lock().unwrap(), vec![saved], "查的就是記錄的那個完整路徑");
 }
 
@@ -222,7 +225,7 @@ fn 副檔名不在放行清單_不開_連檔案都不查() {
         let saved = d.path().join(format!("a.{ext}")); // 不必真的建檔：不放行的連查都不該查
         record_path(&file, &id(1), &saved, NOW, &|_| {}).unwrap();
         let (hits, s) = (Arc::new(AtomicUsize::new(0)), RefCell::new(vec![]));
-        let e = open_target_with(&file, &id(1), counting(&hits, true), Duration::from_secs(1), &pusher(&s)).unwrap_err();
+        let e = open_target_with(&file, &id(1), counting(&hits, true), marks(true), Duration::from_secs(1), &pusher(&s)).unwrap_err();
         assert_eq!(e, NO_OPEN, "{ext}");
         plain(&e, d.path());
         assert_eq!(hits.load(Ordering::SeqCst), 0, "{ext}：不放行的連檔案在不在都不能去查");
@@ -237,7 +240,7 @@ fn 記錄被改成相對路徑_不開_留log() {
     std::fs::write(&file, format!(r#"{{"entries":[{{"id":"{}","path":"a.pdf","at":{NOW}}}]}}"#, id(1))).unwrap();
     std::fs::write(d.path().join("a.pdf"), "x").unwrap();
     let (hits, s) = (Arc::new(AtomicUsize::new(0)), RefCell::new(vec![]));
-    let e = open_target_with(&file, &id(1), counting(&hits, true), Duration::from_secs(1), &pusher(&s)).unwrap_err();
+    let e = open_target_with(&file, &id(1), counting(&hits, true), marks(true), Duration::from_secs(1), &pusher(&s)).unwrap_err();
     assert_eq!(e, "找不到這個檔案，可能已被移動或刪除", "相對路徑會依目前資料夾解讀，不能開");
     assert_eq!((hits.load(Ordering::SeqCst), s.borrow().len()), (0, 1), "不查檔案、原因留 log");
 }
@@ -301,7 +304,7 @@ fn 檔案卡住查不準_回稍後再試_不等太久() {
     let (file, _) = saved_file(d.path(), "hang/a.pdf");
     let gate = Gate::new();
     let t0 = Instant::now();
-    let e = open_target_with(&file, &id(1), gate.exists_fn(Arc::new(Mutex::new(vec![]))), Duration::from_millis(200), &|_| {}).unwrap_err();
+    let e = open_target_with(&file, &id(1), gate.exists_fn(Arc::new(Mutex::new(vec![]))), marks(false), Duration::from_millis(200), &|_| {}).unwrap_err();
     let spent = t0.elapsed();
     gate.open();
     assert_eq!(e, "暫時查不到這個檔案，請稍後再試");
@@ -312,7 +315,7 @@ fn 檔案卡住查不準_回稍後再試_不等太久() {
 fn 沒存過_編號壞_手機的顯示文字_都不能開() {
     let d = tempfile::tempdir().unwrap();
     let file = table_path(d.path()).unwrap();
-    record_label(&file, &id(2), "下載/ASN/報告.pdf", NOW, &|_| {}).unwrap();
+    record_label(&file, &id(2), "下載/ASN/報告.pdf", None, NOW, &|_| {}).unwrap();
     for bad in [id(1), "../../x".to_string(), "".to_string(), id(2)] {
         let e = open_target(&file, &bad, &|_| {}).unwrap_err();
         assert!(e == "還沒有存過這個檔案" || e == "找不到這個檔案，可能已被移動或刪除", "{bad:?}：{e}");
@@ -330,3 +333,6 @@ fn 正式的檢查只認一般檔案() {
     assert!(!is_regular_file(d.path()), "資料夾不是一般檔案");
     assert!(!is_regular_file(&d.path().join("不存在.pdf")));
 }
+
+#[path = "mark_tests.rs"]
+mod mark_tests;
