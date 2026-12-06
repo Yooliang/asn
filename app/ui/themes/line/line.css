@@ -276,6 +276,9 @@
 :root[data-skin="line"] .m-tabs .red{top:7px;right:calc(50% - 22px)}
 :root[data-skin="line"] .m-ind{top:0;bottom:auto;height:3px;border:0;border-radius:0 0 3px 3px;background:var(--accent);background-clip:border-box;clip-path:inset(0 30% 0 30%)}
 :root[data-skin="line"] .m-page[data-line-chat] .m-tabs{display:none}
+/* 結果提示的預設位置（找不到底部控制項時才用，#2604）：底部有 58px 的分頁列就浮在它上方（72 = 58 + 14）；對話頁分頁列收起來時不加 */
+:root[data-skin="line"] body.m-body{--toast-bottom:calc(env(safe-area-inset-bottom,0px) + 72px)}
+:root[data-skin="line"] body.m-body:has(.m-page[data-line-chat]){--toast-bottom:calc(env(safe-area-inset-bottom,0px) + var(--sp-5))}
 
 /* ---------- 對話區：日期膠囊、名字在泡泡上方、時間與已讀在泡泡旁、連續訊息省略頭像與名字 ---------- */
 :root[data-skin="line"] .l-day{display:block;width:fit-content;max-width:92%;margin:6px auto;padding:3px 14px;border-radius:999px;background:#5d7399;color:#fff;font-size:12.5px;text-align:center}

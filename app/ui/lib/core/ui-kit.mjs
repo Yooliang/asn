@@ -142,9 +142,11 @@ export const AsnNote = {
 // 剛做完的動作結果（封存、釘選滿、切換帳號…）：成功 4 秒、失敗 6 秒起（依字數延長到最多 12 秒，見 toastDuration）後自己消失，滑鼠停在上面暫停倒數，同一時間只有一則（新的取代舊的），也可以按「×」關掉。
 // 種類沿用 AsnStatus 的 ok／fail；純資訊不用這個。電腦與手機都呼叫 showResult(kind, text, { at })，頁面根部各掛一個 <asn-toast>（單一元件）。
 // 位置（asn真 二審原則：不准蓋到任何按得到的東西，只准蓋純文字）：
-//   手機：底部置中，浮在分頁列上方（沒給 at）。
 //   電腦：呼叫端用 at 說這個動作發生在哪一區——'chat'＝對話視窗，放在訊息區下緣、輸入區正上方（錨點是 data-toast-anchor="chat"）；
 //   'list'＝名單頁，放在名單區下緣（錨點是 data-toast-anchor="list"，離搜尋框與分頁列最遠）。指定的那區看不到就改用另一區；都沒有就退回底部置中。
+//   手機（#2604）：沒有「哪一區」可說（呼叫端不給 at），改找底部的控制項、把提示放在它的上方：
+//   data-toast-anchor="sheet"＝底部浮層（抽屜、選單，整個浮層都是控制項，開著時優先）；"foot"＝頁面底部的控制項（輸入列、終端按鍵列、去處列、個人頁的狀態與登出、帳號頁的關閉鈕）。
+//   看得到的才算（畫面外的分頁、藏起來的不算），好幾個取第一個；一個都沒有才退回 kit.css 的 --toast-bottom（貼著底邊，line 外觀底部有分頁列時浮在它上方）。
 // 失敗的原文由呼叫端先進 log，這裡只放白話一句。
 export const TOAST_KINDS = Object.freeze(['ok', 'fail'])
 export const TOAST_MS = Object.freeze({ ok: 4000, fail: 6000 })
@@ -167,32 +169,57 @@ export function toastView(kind = 'ok') {
 }
 
 export const TOAST_AT = Object.freeze(['chat', 'list'])
+export const TOAST_FOOT = Object.freeze(['sheet', 'foot'])   // 手機的底部控制項錨點（上面的說明）：先看浮層，再看頁面底部
 const TOAST_GAP = 8   // 貼著錨點下緣往上留的距離（像素）
+const TOAST_ROOM = 64   // 提示上方至少留給它的高度（一行提示 56 加 8）：錨點太高（浮層幾乎占滿畫面）時，提示不跑出畫面頂端
+const TOAST_REACH = 240   // 錨點下緣離視窗底邊超過這個距離＝它不在底部（例如內容很短的頁，關閉鈕停在畫面中間）：提示留在預設位置，不往上跳去蓋住內容。預設位置的帶子最高約 136（line 外觀 72 + 56 + 8），再加上頁面底部那一組控制項的上緣（個人頁的「狀態」）
 /**
- * 電腦版的位置：給錨點的方框與視窗高度，回 { left, bottom, maxWidth }（都是 px 字串）；方框看不到（寬高 0）回 null。
- * 提示的下緣貼在錨點下緣往上 TOAST_GAP，水平置中在錨點內，寬度不超出錨點。純函式，測試直接用
+ * 位置：給錨點的方框與視窗高度，回 { left, bottom, maxWidth }（都是 px 字串）；方框看不到（寬高 0）回 null。
+ * 電腦（edge 'bottom'）：提示的下緣貼在錨點下緣往上 TOAST_GAP，水平置中在錨點內，寬度不超出錨點；'top'：貼上緣。
+ * 手機（edge 'above'，#2604）：錨點是底部的控制項，提示放在它上方——只給 bottom（提示的下緣離錨點上緣 TOAST_GAP），左右與寬度照 kit.css
+ * （置中、不超出畫面）；要再給視窗寬度 viewW，錨點在畫面外（手機的分頁是橫向排開的，別頁的錨點在畫面右邊）也算看不到。
+ * 錨點不在底部（下緣離視窗底邊超過 TOAST_REACH，例如內容很短的頁、關閉鈕停在畫面中間）也回 null：提示留在預設位置，不往上跳去蓋住內容。純函式，測試直接用
  */
-export function toastPlace(rect, viewH, edge = 'bottom') {
+export function toastPlace(rect, viewH, edge = 'bottom', viewW = Infinity) {
   if (!rect || !(rect.width >= 1) || !(rect.height >= 1) || !(viewH > 0)) return null
+  if (edge === 'above') {
+    if (!(rect.top < viewH && rect.bottom > viewH - TOAST_REACH && rect.left < (viewW > 0 ? viewW : Infinity) && rect.right > 0)) return null
+    return { bottom: `${Math.max(0, Math.min(viewH - TOAST_ROOM, Math.round(viewH - rect.top + TOAST_GAP)))}px` }
+  }
   const left = `${Math.round(rect.left + rect.width / 2)}px`, maxWidth = `${Math.max(120, Math.round(rect.width - 2 * TOAST_GAP))}px`
   // 貼上緣（終端或對方畫面：上緣是較舊的輸出，不擋正在打字的那一行）：提示的上緣貼在錨點上緣往下 TOAST_GAP，往下長
   if (edge === 'top') return { left, top: `${Math.round(rect.top + TOAST_GAP)}px`, bottom: 'auto', maxWidth }
   return { left, bottom: `${Math.max(0, Math.round(viewH - rect.bottom + TOAST_GAP))}px`, maxWidth }
 }
 /**
- * 依 at 在目前畫面找錨點（指定的那區看不到就改找另一區）；找不到回 null。
- * 同一個名稱可能有好幾個（整合模式每個對話分頁各一個，沒作用中的藏起來），所以逐一看、取第一個看得到的（方框有寬高）。
- * 錨點上的 data-toast-edge="top" 表示貼上緣（終端與對方畫面），沒有就貼下緣（訊息區、名單區）
+ * 依 at 在目前畫面找錨點，回行內位置；找不到回 null（走 kit.css 的預設位置）。順序：
+ *   ① 手機的底部浮層 sheet（開著時它蓋住底部，優先；電腦沒有這種錨點）
+ *   ② 電腦：at 指定的那區（看不到就改找另一區）；手機沒給 at 就略過
+ *   ③ 手機頁面底部的控制項 foot
+ * 同一個名稱可能有好幾個（整合模式每個對話分頁各一個，沒作用中的藏起來；手機的分頁橫向排開，別頁的在畫面外），所以逐一看、取第一個看得到的（方框有寬高；手機的兩種還要在畫面內）。
+ * 區錨點上的 data-toast-edge="top" 表示貼上緣（終端與對方畫面），沒有就貼下緣（訊息區、名單區）
  */
-export function toastAnchorStyle(at, doc = globalThis.document, viewH = globalThis.innerHeight) {
-  if (!TOAST_AT.includes(at) || !doc?.querySelectorAll) return null
-  for (const name of [at, ...TOAST_AT.filter(a => a !== at)]) {
+export function toastAnchorStyle(at, doc = globalThis.document, viewH = globalThis.innerHeight, viewW = globalThis.innerWidth) {
+  if (!doc?.querySelectorAll) return null
+  const above = name => {
     for (const el of doc.querySelectorAll(`[data-toast-anchor="${name}"]`)) {
-      const p = toastPlace(el.getBoundingClientRect(), viewH, el.getAttribute?.('data-toast-edge') === 'top' ? 'top' : 'bottom')
+      const p = toastPlace(el.getBoundingClientRect(), viewH, 'above', viewW)
       if (p) return p
     }
+    return null
   }
-  return null
+  const [sheet, foot] = TOAST_FOOT
+  const sheetPlace = above(sheet)
+  if (sheetPlace) return sheetPlace
+  if (TOAST_AT.includes(at)) {
+    for (const name of [at, ...TOAST_AT.filter(a => a !== at)]) {
+      for (const el of doc.querySelectorAll(`[data-toast-anchor="${name}"]`)) {
+        const p = toastPlace(el.getBoundingClientRect(), viewH, el.getAttribute?.('data-toast-edge') === 'top' ? 'top' : 'bottom')
+        if (p) return p
+      }
+    }
+  }
+  return above(foot)
 }
 
 let toastCur = { kind: 'ok', text: '', seq: 0, at: '' }
@@ -247,7 +274,7 @@ export const AsnToast = {
     onMounted(() => { cur.value = currentResult(); off = watchResult(v => { cur.value = v }) })
     onBeforeUnmount(() => { if (off) off() })
     const view = computed(() => toastView(cur.value.kind))
-    // 電腦版：出現時（與視窗大小改變時）依 at 量錨點的位置；手機沒給 at，沒有行內位置，走 kit.css 的底部置中
+    // 出現時（與視窗大小改變時）量錨點的位置：電腦依 at 找區，手機找底部的控制項（toastAnchorStyle）；一個錨點都找不到就沒有行內位置，走 kit.css 的預設位置（底部置中）
     const place = ref(null)
     const replace = () => { place.value = cur.value.text ? toastAnchorStyle(cur.value.at) : null }
     const { watch, nextTick } = globalThis.Vue
