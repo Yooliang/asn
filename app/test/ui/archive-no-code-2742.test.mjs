@@ -54,4 +54,7 @@ test('#2742 執行端防線：反灰擋不住時（沒有代號）不送請求�
   assert.deepEqual(r, { ok: false, text: SENTENCE })
   assert.deepEqual(calls, [], '沒有代號就不打後台')
   assert.doesNotMatch(r.text, /再按一次|重試|稍後再|重新整理/)
+  const back = await runArchive(api, FRESH(), false)   // 取消封存方向
+  assert.deepEqual(back, { ok: false, text: '這個視窗剛開不久，等它準備好才能取消封存' })
+  assert.deepEqual(calls, [], '取消封存方向也不打後台')
 })

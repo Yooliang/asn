@@ -35,7 +35,7 @@ export const isGroupCollapsed = (collapsed, key) => (key in (collapsed ?? {}) ? 
 // 選單項目（接在 lib/partner/partner-ops.mjs 的 menuItems 後面）：已封存的顯示「取消封存」，其餘顯示「封存」。
 // 不需要那台電腦在線，也不需要開放遠端管理；只要登入（要本人簽章）與後台支援。ctx：{ signedIn, supported }
 // 沒有夥伴代號（#2742：剛開不久、電腦還沒和後台對上號）：封存記在帳號層、認人只認代號，不能拿名字去猜，所以現在封存不了。
-// 說了發生什麼、能做什麼（等它登記好）；20 字內，名單右鍵、「管理」、「更多」不會被縮短，手機是同一句。選單反灰與執行端的防線共用這一句
+// 說了發生什麼、能做什麼（等它準備好）；20 字內，名單右鍵、「管理」、「更多」不會被縮短，手機是同一句。選單反灰與執行端的防線共用這一句
 export const archiveNoCodeText = key => `這個視窗剛開不久，等它準備好才能${ARCHIVE_LABEL[key] ?? ARCHIVE_LABEL.archive}`
 export function archiveMenuItem(friend, ctx = {}) {
   const key = isArchived(friend) ? 'unarchive' : 'archive'

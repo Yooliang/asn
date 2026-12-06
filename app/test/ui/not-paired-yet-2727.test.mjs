@@ -7,6 +7,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { MENU_KEYS, NOT_PAIRED_YET_TEXT, ONLINE_OPS, PI_OPS, REASON, buildOpRequest, isNoPartnerTarget, menuItems, opFormError, progressView, sharedWhy } from '../../ui/lib/partner/partner-ops.mjs'
+import { archiveNoCodeText } from '../../ui/lib/partner/archive.mjs'
 import { briefWhy, buildPartnerMenu } from '../../ui/lib/partner/partner-menu.mjs'
 import { runBanner } from '../../ui/lib/mobile/mobile-ops.mjs'
 import { machinesByNode } from '../../ui/lib/mobile/mobile-launch.mjs'
@@ -85,6 +86,8 @@ test('#2727 手機「⋯」選單：五項共用的原因合成最上方一行�
   const view = sharedWhy(rows)
   assert.deepEqual(view.notes.filter(n => n === NOT_PAIRED_YET_TEXT), [NOT_PAIRED_YET_TEXT], '選單最上方的說明就是那一句')
   assert.ok(view.rows.filter(r => !r.ok && r.key !== 'archive').every(r => r.why === ''), '各項不重複寫（封存的原因不同，#2742 另有自己那一句，留在它那一列）')
+  assert.equal(view.rows.find(r => r.key === 'archive').why, archiveNoCodeText('archive'), '封存那一列真的留著自己的原因句')
+  assert.ok(!view.notes.includes(archiveNoCodeText('archive')), '封存的句子只有一列用，不會混進最上方合成的那一行')
   assert.equal(briefWhy(NOT_PAIRED_YET_TEXT), NOT_PAIRED_YET_TEXT, '電腦版右鍵、更多選單的 20 字縮短不能把這句截掉')
   const desk = buildPartnerMenu(FRESH(), ctx, 'context')
   assert.ok(desk.some(r => r.reason === NOT_PAIRED_YET_TEXT), '電腦版名單右鍵也是同一句')
