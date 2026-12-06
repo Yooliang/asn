@@ -193,16 +193,23 @@ const toastSeen = (r, viewH, viewW) => !!r && r.width >= 1 && r.height >= 1 && r
  *      沒給或量不到就用一行高加 line 外觀的 72 估（偏保守：寧可多移位，也不蓋住控制項）。
  *   ② 放不放得下：提示（實際高度）的上緣至少離畫面頂端 TOAST_GAP。錨點上方放不下（錨點上緣離頂端不到 height 加 2 個間距，例如橫放時占 85% 高的浮層、
  *      或很長的失敗訊息）就貼著畫面頂端，蓋住錨點最上面的一小段——失敗訊息要整則讀得到、按得到「×」，比不蓋住更要緊；絕不退回預設位置去蓋住底部的控制項。
+ *      提示比畫面還高（連貼頂端都放不下）時改成上緣貼頂端（top），不再算 bottom，超出的是下面的字，上面的「×」仍看得到。
+ *   ③ 只准往上、不准往下：已知預設位置時，算出的 bottom 至少等於預設位置的 bottom。錨點方框可能落在畫面底端（例如登出被底部分頁列遮住、方框 top 780、bottom 830），
+ *      照錨點算會得到比預設位置更低的 bottom，提示反而往下掉去蓋住分頁列（agy 一審）；這種情況提示留在預設位置。①②之後的順序：先不低於預設，再不超出頂端（頂端優先，
+ *      因為預設位置的提示本身若已超出頂端，就拉回畫面內）。
  * 純函式，測試直接用
  */
 export function toastPlace(rect, viewH, edge = 'bottom', viewW = Infinity, toast = null) {
   if (!rect || !(rect.width >= 1) || !(rect.height >= 1) || !(viewH > 0)) return null
   if (edge === 'above') {
-    const known = toast?.height >= 1
+    const known = toast?.height >= 1 && Number.isFinite(toast.top)
     const h = known ? toast.height : TOAST_LINE
     const top = known ? toast.top : viewH - TOAST_DEFAULT_BOTTOM - TOAST_LINE
     if (!toastSeen(rect, viewH, viewW) || !(rect.bottom > top - h)) return null
-    return { bottom: `${Math.max(0, Math.min(viewH - h - TOAST_GAP, Math.round(viewH - rect.top + TOAST_GAP)))}px` }
+    const room = viewH - h - TOAST_GAP   // bottom 的上限：再高上緣就離頂端不到 TOAST_GAP
+    if (room < 0) return { top: `${TOAST_GAP}px`, bottom: 'auto' }
+    const floor = known ? Math.max(0, Math.round(viewH - (top + h))) : 0   // 預設位置的 bottom：移位只准往上
+    return { bottom: `${Math.min(room, Math.max(floor, Math.round(viewH - rect.top + TOAST_GAP)))}px` }
   }
   const left = `${Math.round(rect.left + rect.width / 2)}px`, maxWidth = `${Math.max(120, Math.round(rect.width - 2 * TOAST_GAP))}px`
   // 貼上緣（終端或對方畫面：上緣是較舊的輸出，不擋正在打字的那一行）：提示的上緣貼在錨點上緣往下 TOAST_GAP，往下長
@@ -217,17 +224,17 @@ export function toastPlace(rect, viewH, edge = 'bottom', viewW = Infinity, toast
  * 同一個名稱可能有好幾個（整合模式每個對話分頁各一個，沒作用中的藏起來；手機的分頁橫向排開，別頁的在畫面外），所以逐一看、只算看得到的（方框有寬高；手機的兩種還要在畫面內）。
  * 電腦的區錨點取第一個看得到的；手機的 sheet、foot 把看得到的合起來當一個——上緣取最高的（不是 DOM 裡第一個）、下緣取最低的：
  * 個人頁的「狀態、個人訊息、登出」分在表單卡裡外三處，提示要放在這一整組的上面，只掛第一個會蓋到下面兩個。
- * toast 是個函式，回提示在預設位置的方框（給 toastPlace 的第 5 個參數）；手機才會用到，要用才量、只量一次。
+ * toast 是個函式，回提示在預設位置的方框（給 toastPlace 的第 5 個參數）；手機才會用到，要用才量、只量一次（量不到也算量過，不重量）。
  * 區錨點上的 data-toast-edge="top" 表示貼上緣（終端與對方畫面），沒有就貼下緣（訊息區、名單區）
  */
 export function toastAnchorStyle(at, doc = globalThis.document, viewH = toastViewH(), viewW = globalThis.innerWidth, toast = null) {
   if (!doc?.querySelectorAll) return null
-  let box = null
+  let box   // undefined＝還沒量；量過（含量不到而得 null）就不再量，sheet 與 foot 各看一次也只量一次
   const above = name => {
     const seen = [...doc.querySelectorAll(`[data-toast-anchor="${name}"]`)].map(el => el.getBoundingClientRect()).filter(r => toastSeen(r, viewH, viewW))
     if (!seen.length) return null
     const [left, right, top, bottom] = [Math.min(...seen.map(r => r.left)), Math.max(...seen.map(r => r.right)), Math.min(...seen.map(r => r.top)), Math.max(...seen.map(r => r.bottom))]
-    return toastPlace({ left, right, top, bottom, width: right - left, height: bottom - top }, viewH, 'above', viewW, box ??= toast?.() ?? null)
+    return toastPlace({ left, right, top, bottom, width: right - left, height: bottom - top }, viewH, 'above', viewW, box === undefined ? (box = toast?.() ?? null) : box)
   }
   const [sheet, foot] = TOAST_ABOVE
   const sheetPlace = above(sheet)

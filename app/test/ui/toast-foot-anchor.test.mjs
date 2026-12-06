@@ -68,6 +68,20 @@ test('#2604 toastPlace "above"：要不要移位看「預設位置的提示」�
   // 沒給或量不到提示（高度 0）：用一行高加 line 外觀的 72 估，門檻 616——偏保守
   assert.equal(toastPlace(at(616), VIEW_H, 'above', VIEW_W), null)
   assert.notEqual(toastPlace(at(617), VIEW_H, 'above', VIEW_W, { top: 0, height: 0 }), null)
+  assert.deepEqual(toastPlace(at(617), VIEW_H, 'above', VIEW_W, { top: NaN, height: 56 }), toastPlace(at(617), VIEW_H, 'above', VIEW_W), '量到的上緣不是有限的數字＝量不到，照估的算（不是拿 NaN 去比、讓判斷全部失效）')
+})
+
+test('#2604 toastPlace "above"：移位只准往上、不准往下——錨點方框落在預設位置下方（登出被底部分頁列遮住，方框 top 780、bottom 830）時，提示留在預設位置，不往下掉去蓋分頁列', () => {
+  const half = { left: 16, right: 396, top: 780, bottom: 830, width: 380, height: 50 }   // 半露在畫面底端
+  assert.deepEqual(toastPlace(half, VIEW_H, 'above', VIEW_W, LINE), { bottom: '72px' }, 'line 外觀預設上緣 672、下緣 728（離底 72）：照錨點算會得到 28＝提示掉到 716～772 蓋住分頁列，改成不低於預設')
+  assert.deepEqual(toastPlace(half, VIEW_H, 'above', VIEW_W, ONE), { bottom: '28px' }, '一般外觀預設離底 16：照錨點算的 28 本來就比預設高，照算')
+  // 掃過錨點位置與各種預設位置：只要移位，提示的下緣離底邊的距離一定不小於預設位置的
+  for (const def of [ONE, LINE, FOUR]) {
+    for (const top of [400, 560, 640, 700, 740, 780, 799]) {
+      const p = toastPlace({ left: 16, right: 396, top, bottom: top + 50, width: 380, height: 50 }, VIEW_H, 'above', VIEW_W, def)
+      if (p) assert.ok(parseFloat(p.bottom) >= VIEW_H - (def.top + def.height), `預設上緣 ${def.top}、高 ${def.height}、錨點上緣 ${top}：提示往下掉到 bottom ${p.bottom}`)
+    }
+  }
 })
 
 test('#2604 toastPlace "above"：提示（含多行長提示）不跑出畫面頂端；錨點太高放不下就貼頂端，不退回預設位置去蓋底部的控制項；沒給視窗寬度時不看左右', () => {
@@ -77,6 +91,7 @@ test('#2604 toastPlace "above"：提示（含多行長提示）不跑出畫面�
   assert.deepEqual(toastPlace({ ...tall, top: 700 }, VIEW_H, 'above', VIEW_W), { bottom: '108px' })
   assert.deepEqual(toastPlace({ ...tall, left: 5000, right: 5412, top: 700 }, VIEW_H, 'above'), { bottom: '108px' }, '沒給寬度＝不看左右')
   assert.deepEqual(toastPlace({ ...tall, top: 799.6 }, VIEW_H, 'above', VIEW_W), { bottom: '8px' }, '四捨五入、不出負值')
+  assert.deepEqual(toastPlace(tall, VIEW_H, 'above', VIEW_W, { top: 0, height: 900 }), { top: '8px', bottom: 'auto' }, '提示比畫面還高：改成上緣貼頂端，不夾成 bottom 0（那會讓上緣跑出畫面）')
   // 掃過各種提示高度與錨點位置：提示上緣永遠 ≥ 8；放得下時（錨點上緣離頂端 ≥ 高度 + 16）提示的下緣一定在錨點上緣之上、不蓋到錨點
   for (const height of [56, 80, 104, 128, 152]) {
     for (const top of [0, 40, 100, 160, 300, 700]) {
@@ -133,6 +148,17 @@ test('#2604 toastAnchorStyle：好幾個 foot 錨點只算「看得到」的（�
     assert.deepEqual(toastAnchorStyle('', m.document, VIEW_H, VIEW_W), { bottom: '158px' }, '上緣最高的 650，不是第一個的 720（那會是 88）')
     box(m.find('#a'), { left: 0, right: 412, top: 600, bottom: 640 })        // #a 比 #c 高：取 #a
     assert.deepEqual(toastAnchorStyle('', m.document, VIEW_H, VIEW_W), { bottom: '208px' })
+  } finally { m.unmount() }
+})
+
+test('#2604 toastAnchorStyle：量提示在預設位置的方框最多量一次（量不到得 null 也不重量），sheet 與 foot 各看一次也一樣', () => {
+  const m = mountAnchors('<div id="s" data-toast-anchor="sheet"></div><div id="f" data-toast-anchor="foot"></div>')
+  try {
+    box(m.find('#s'), { left: 0, right: VIEW_W, top: 100, bottom: 150 })   // 離底部很遠：浮層不用移位，接著才輪到 foot
+    box(m.find('#f'), { left: 0, right: VIEW_W, top: 700, bottom: 760 })
+    let n = 0
+    assert.notEqual(toastAnchorStyle('', m.document, VIEW_H, VIEW_W, () => { n++; return null }), null)
+    assert.equal(n, 1, '量不到（null）也算量過；用 ??= 會在 foot 再量一次')
   } finally { m.unmount() }
 })
 
