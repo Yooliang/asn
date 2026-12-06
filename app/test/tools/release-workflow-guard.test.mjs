@@ -1,13 +1,12 @@
 // #1892 正式發版 workflow（asn-release.yml）的守門，規格第 6 節。這一版只接電腦版與官網（Play 拆到後續）。#2022：只有 desktop-sign 一個 job 可以掛 environment: release、可以用 TAURI_SIGNING_* 兩個 secret（且只在簽章那一步的 env:）；其餘 job 沒有 secrets、沒有 environment。風格比照 ci-workflow-guard／release-rehearsal-guard（字串與正則，不引入 yaml 套件）。通則：
-//   1. 先正規化換行（本機 autocrlf）、再剝註解才比對；
-//   2. flow-style 的 on／permissions／needs（[a, b]、{…}）一律判失敗——解析器不支援，不猜；
-//   3. 每條規則附「至少命中 N 次」計數，避免規則靜默失效（一律用 >=）；
-//   4. 每條規則附「壞例子」，證明規則會紅（還原驗證）。
+//   1. 先正規化換行（本機 autocrlf）、再剝註解才比對；2. flow-style 的 on／permissions／needs（[a, b]、{…}）一律判失敗——解析器不支援，不猜；
+//   3. 每條規則附「至少命中 N 次」計數，避免規則靜默失效（一律用 >=）；4. 每條規則附「壞例子」，證明規則會紅（還原驗證）。
 // 純函式（tag_check、site_record_check、notify_status）的單元測試在各自的測試檔；這裡只管 workflow 的接線與備援。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { spawnSync } from 'node:child_process'
+import { secretUsageProblems } from '../helpers/workflow-secrets.mjs'
 import { statusFromNeeds } from '../../../release/notify_run.mjs'
 import { JOBS, GUARD_STEPS } from '../../../release/notify_status.mjs'
 
@@ -235,6 +234,7 @@ export const checkRelease = raw => {
   for (const s of ['--skip-smoke', 'ASN_SKIP_WEZTERM', 'ACTIONS_STEP_DEBUG', 'pull_request', 'workflow_dispatch']) if (src.includes(s)) bad.push(`不准出現 ${s}`)
   if (/\bset\s+-[A-Za-z]*x/.test(src) || /\bbash\s+-[A-Za-z]*x/.test(src)) bad.push('不准 set -x')
   if (/secrets\s*:\s*inherit/.test(src)) bad.push('不准 secrets: inherit')
+  bad.push(...secretUsageProblems(raw))
   if (/write-all/.test(src)) bad.push('不准 write-all')
   // contents: write 只准 desktop-publish（逐 job 檢查，頂層與其他 job 一律不准）
   const jobsForWrite = jobsOf(src)

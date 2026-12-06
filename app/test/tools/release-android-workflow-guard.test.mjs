@@ -1,12 +1,11 @@
 // #1944 手機版發版 workflow（asn-release-android.yml）的守門：只吃 android-v 標籤、Play 的 3 個 job 依 3.2 表帶 environment: release 與指定 secrets、其餘 job 沒有。
 // 風格比照 release-workflow-guard（字串與正則，不引入 yaml 套件）。通則：
-//   1. 先正規化換行、再剝註解才比對；
-//   2. flow-style 的 on／permissions／needs 一律判失敗；
-//   3. 每條規則附「至少命中 N 次」計數；
-//   4. 每條規則附「壞例子」，證明規則會紅（還原驗證）。
+//   1. 先正規化換行、再剝註解才比對；2. flow-style 的 on／permissions／needs 一律判失敗；
+//   3. 每條規則附「至少命中 N 次」計數；4. 每條規則附「壞例子」，證明規則會紅（還原驗證）。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { secretUsageProblems } from '../helpers/workflow-secrets.mjs'
 import { statusFromNeeds } from '../../../release/notify_run.mjs'
 import { JOBS, GUARD_STEPS } from '../../../release/notify_status.mjs'
 
@@ -95,6 +94,7 @@ export const checkAndroidRelease = raw => {
   for (const s of ['--skip-smoke', 'ASN_SKIP_WEZTERM', 'ACTIONS_STEP_DEBUG', 'pull_request_target', 'workflow_dispatch']) if (src.includes(s)) bad.push(`不准出現 ${s}`)
   if (/\bset\s+-[A-Za-z]*x/.test(src) || /\bbash\s+-[A-Za-z]*x/.test(src)) bad.push('不准 set -x')
   if (/secrets\s*:\s*inherit/.test(src)) bad.push('不准 secrets: inherit')
+  bad.push(...secretUsageProblems(raw))
   if (/write-all/.test(src)) bad.push('不准 write-all')
   for (const m of src.matchAll(/^\s*contents:\s*write\b/gm)) bad.push(`不准 ${m[0].trim()}`)
   const perms = topBlock(src, 'permissions')

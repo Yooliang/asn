@@ -1,5 +1,5 @@
 name: ASN Node 環境
-description: 裝 Node 22 並在 app 跑 npm ci（演練 workflow 的共用步驟；不碰任何 secrets）
+description: 裝 Node 22 並在 app 跑 npm ci（演練 workflow 的共用步驟；不碰任何機密）
 
 runs:
   using: composite
