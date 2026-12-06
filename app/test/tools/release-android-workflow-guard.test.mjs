@@ -94,7 +94,7 @@ export const checkAndroidRelease = raw => {
   for (const s of ['--skip-smoke', 'ASN_SKIP_WEZTERM', 'ACTIONS_STEP_DEBUG', 'pull_request_target', 'workflow_dispatch']) if (src.includes(s)) bad.push(`不准出現 ${s}`)
   if (/\bset\s+-[A-Za-z]*x/.test(src) || /\bbash\s+-[A-Za-z]*x/.test(src)) bad.push('不准 set -x')
   if (/secrets\s*:\s*inherit/.test(src)) bad.push('不准 secrets: inherit')
-  bad.push(...secretUsageProblems(src))
+  bad.push(...secretUsageProblems(raw))
   if (/write-all/.test(src)) bad.push('不准 write-all')
   for (const m of src.matchAll(/^\s*contents:\s*write\b/gm)) bad.push(`不准 ${m[0].trim()}`)
   const perms = topBlock(src, 'permissions')

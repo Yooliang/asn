@@ -93,7 +93,7 @@ export const checkRehearsal = (raw, { kind = 'workflow' } = {}) => {
   if (/^\s*environment\s*:/m.test(src)) bad.push('不准掛 environment')
   for (const m of src.matchAll(/secrets\.(?!GITHUB_TOKEN\b)[A-Za-z0-9_]+/g)) bad.push(`不准引用 ${m[0]}`)
   if (/secrets\s*:\s*inherit/.test(src)) bad.push('不准 secrets: inherit')
-  bad.push(...secretUsageProblems(src))
+  bad.push(...secretUsageProblems(raw))
   for (const m of src.matchAll(/^\s*([a-z-]+):\s*write\b/gm)) bad.push(`不准寫入權限：${m[1]}: write`)
   if (/write-all/.test(src)) bad.push('不准 write-all')
   if (kind !== 'workflow') return bad

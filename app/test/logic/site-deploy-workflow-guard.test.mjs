@@ -94,7 +94,7 @@ export const checkSite = raw => {
     if (!/^\s+SA_JSON: \$\{\{ secrets\.FIREBASE_SERVICE_ACCOUNT_ASNMESSENGER \}\}$/.test(x.l) || !/^\s+env:$/.test(allLines[k] ?? '') || !dep.includes(x.l)) bad.push(`secret 只能寫在 site-deploy 步驟的 env: 底下（SA_JSON: ${SECRET}）：${x.l.trim()}`)
   }
   if (/secrets\s*:\s*inherit/.test(src)) bad.push('不准 secrets: inherit')
-  bad.push(...secretUsageProblems(src))
+  bad.push(...secretUsageProblems(raw))
   // environment：整份只有 site-deploy 掛，值是 site-deploy
   const envs = [...src.matchAll(/^\s*environment\s*:\s*(.*)$/gm)]
   if (envs.length !== 1 || envs[0][1].trim() !== 'site-deploy' || !/^ {4}environment: site-deploy$/m.test(dep)) bad.push('environment: 整份只准 site-deploy 這個 job 掛，值是 site-deploy')

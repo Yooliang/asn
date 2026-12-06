@@ -234,7 +234,7 @@ export const checkRelease = raw => {
   for (const s of ['--skip-smoke', 'ASN_SKIP_WEZTERM', 'ACTIONS_STEP_DEBUG', 'pull_request', 'workflow_dispatch']) if (src.includes(s)) bad.push(`不准出現 ${s}`)
   if (/\bset\s+-[A-Za-z]*x/.test(src) || /\bbash\s+-[A-Za-z]*x/.test(src)) bad.push('不准 set -x')
   if (/secrets\s*:\s*inherit/.test(src)) bad.push('不准 secrets: inherit')
-  bad.push(...secretUsageProblems(src))
+  bad.push(...secretUsageProblems(raw))
   if (/write-all/.test(src)) bad.push('不准 write-all')
   // contents: write 只准 desktop-publish（逐 job 檢查，頂層與其他 job 一律不准）
   const jobsForWrite = jobsOf(src)

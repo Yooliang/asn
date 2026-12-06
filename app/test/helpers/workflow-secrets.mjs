@@ -1,25 +1,23 @@
 // 發版 workflow 守門共用的 secret 寫法判斷（#2770）。五份守門（Linux、電腦版、手機版、演練檔、官網部署）都只呼叫這一支，不各抄正則。
-// 由來：守門原本只認 secrets.NAME 的點號寫法；GitHub 還有 secrets['NAME']（中括號）與 toJSON(secrets)（整包）兩種寫法能取到 secret，正則看不到。
-// 規則：只檢 ${{ … }} 表達式裡面（可以跨行），以及不帶花括號的 if: 那一行；裡面出現 secrets 這個字（不分大小寫），後面一定要緊接「.」加大寫名稱
-// （[A-Z][A-Z0-9_]*）才算合規，其餘（中括號、整包、secrets 後面直接結束、點號前後有空白、小寫名稱）一律算違規。
-// 不是「整份文字裡的 secrets 都限定」：run 字串裡的 --components=secrets 不在表達式裡，不算。
-// 不管的事：secrets: inherit（各守門自己有規則）、哪幾個名稱可以用（名稱白名單由各守門自己決定）、GITHUB_TOKEN 照舊算合規。
-// 吃的是「已去掉註解」的文字（各守門自己的 strip）；回違規訊息陣列，空陣列＝通過。
-const EXPR = /\$\{\{([\s\S]*?)\}\}/g
-const IF_LINE = /^[ \t]*(?:-[ \t]+)?if[ \t]*:[ \t]*(\S.*)$/gm
-const WORD = /\bsecrets\b/gi
+// 吃「原文」（不是已剝註解的文字），自己正規化換行、剝註解（與各守門的 strip 同一條：空白加井字號之後整段丟掉），不解析 ${{ }} 表達式；改用兩條不變量：
+//   甲：剝註解不准吃掉任何 secrets 字樣（整行註解本來就不算，其餘被剝掉的字樣一律當有問題）；
+//   乙：剝註解後，每個 secrets 字樣（不分大小寫）後面一定要緊接「.」加大寫名稱（[A-Z][A-Z0-9_]*）。
+// 唯一例外：run 字串裡的 --components=secrets（金鑰環啟動參數，不是 secret 用法）。
+// 不管的事：哪幾個名稱可以用（名稱白名單由各守門自己決定）、GITHUB_TOKEN 照舊算合規；secrets: inherit 這類寫法在這裡也會有問題（各守門另有專屬訊息）。
+const NO_FULL_COMMENT = s => s.split('\n').filter(l => !/^\s*#/.test(l)).join('\n')
+const STRIP = s => s.split('\n').map(l => l.replace(/(^|\s)#.*$/, '')).join('\n')
+const COUNT = t => (t.match(/\bsecrets\b/gi) ?? []).length
 const GOOD_TAIL = /^\.[A-Z][A-Z0-9_]*(?![A-Za-z0-9_])/
 
-const bad = code => {
-  for (const m of code.matchAll(WORD)) if (!GOOD_TAIL.test(code.slice(m.index + m[0].length))) return true
-  return false
-}
-
-/** 去掉註解的 workflow 文字裡，secrets 的寫法不合規的片段（訊息陣列） */
-export function secretUsageProblems(strippedText) {
-  const text = String(strippedText)
-  const out = new Set()
-  for (const m of text.matchAll(EXPR)) if (bad(m[1])) out.add(m[1])
-  for (const m of text.matchAll(IF_LINE)) if (bad(m[1])) out.add(m[1])
-  return [...out].map(f => `secrets 只准寫成 secrets.大寫名稱：${f.replace(/\s+/g, ' ').trim().slice(0, 80)}`)
+/** workflow 原文裡 secrets 的寫法不合規的片段（訊息陣列），空陣列＝通過 */
+export function secretUsageProblems(raw) {
+  const text = String(raw).replace(/\r\n/g, '\n')
+  const out = []
+  const eaten = COUNT(NO_FULL_COMMENT(text)) - COUNT(STRIP(text))
+  if (eaten) out.push(`註解剝除吃掉了 ${eaten} 個 secrets 字樣`)
+  const code = STRIP(text).replace(/--components=secrets/g, '--components=')
+  for (const m of code.matchAll(/\bsecrets\b/gi)) {
+    if (!GOOD_TAIL.test(code.slice(m.index + m[0].length))) out.push(`secrets 不是 secrets.大寫名稱：${code.slice(Math.max(0, m.index - 20), m.index + 30).replace(/\s+/g, ' ')}`)
+  }
+  return out
 }

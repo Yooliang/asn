@@ -131,7 +131,7 @@ export const checkLinux = raw => {
   if (/workflow_dispatch/.test(src)) bad.push('不准 workflow_dispatch')
   for (const x of secretsOf(src)) if (!SIGN_SECRETS.includes(x)) bad.push(`不准有 secrets.${x}（只准 ${SIGN_SECRETS.join('、')}）`)
   if (/secrets\s*:\s*inherit/.test(src)) bad.push('不准 secrets: inherit')
-  bad.push(...secretUsageProblems(src))
+  bad.push(...secretUsageProblems(raw))
   if (/contents:\s*write|write-all/.test(src)) bad.push('不准 contents: write')
   if (topBlock(src, 'permissions')?.map(l => l.trim()).join('|') !== 'contents: read') bad.push('頂層 permissions 只能是 contents: read')
   if (/\bset\s+-[A-Za-z]*x/.test(src)) bad.push('不准 set -x')
