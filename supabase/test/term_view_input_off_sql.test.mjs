@@ -58,4 +58,19 @@ test('實跑：input_off 結束得了、別的亂寫照舊擋；回復檔把標�
   assert.deepEqual(await stop('busy'), { ok: true }, '回復後 busy 仍可用')
 })
 
+test('實跑：舊值 expired 的處理——已有 expired 的列套用後原樣保留，結束它回找不到，檢查式仍收 expired', { skip }, async () => {
+  const { db, q, stop } = await boot()
+  await db.exec(prev)
+  const OLD = '99999999-8888-7777-6666-555555555555'
+  await db.exec(`insert into relay.term_views(id, to_node, status, end_reason, ended_at) values ('${OLD}', 'T', 'ended', 'expired', now())`)
+  await db.exec(mig)
+  assert.deepEqual(await q('select end_reason from relay.term_views where id = $1', [OLD]), [{ end_reason: 'expired' }])
+  const pending = await db.query('select pg_get_constraintdef(oid) d from pg_constraint where conname = $1', ['term_views_reason_check'])
+  assert.match(pending.rows[0].d, /'expired'/)
+  assert.equal((await q('select public.asn_relay_term_view_stop($1, $2, $3) r', ['T', OLD, 'busy']))[0].r.error, 'not_found')
+  assert.deepEqual(await q('select end_reason from relay.term_views where id = $1', [OLD]), [{ end_reason: 'expired' }])
+  assert.deepEqual(await stop('input_off'), { ok: true }, '其他列照常結束')
+  await db.exec(`update relay.term_views set end_reason = 'expired' where id = '${ID}'`)
+})
+
 closeAtEnd()
