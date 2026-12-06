@@ -24,6 +24,8 @@ export function fmtCount(n) {
   return COUNT_CAP_TEXT
 }
 
+/** 後台給的次數、token 數：有限且不小於 0 的數字取整數，其餘一律當沒有（null）。用量的資料整理（usage-model、usage-since-view）共用這一份（#2785） */
+export const countOf = v => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : null)
 const validMs = ms => typeof ms === 'number' && Number.isFinite(ms) && ms > 0
 const pad2 = n => String(n).padStart(2, '0')
 const partsOf = ms => { const d = new Date(ms); return { y: d.getFullYear(), m: d.getMonth() + 1, d: d.getDate(), hh: pad2(d.getHours()), mm: pad2(d.getMinutes()) } }
