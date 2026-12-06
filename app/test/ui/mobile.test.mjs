@@ -79,19 +79,21 @@ test('外殼橋：沒有 AsnAndroid 就是 null；有的話包一層，呼叫出
   assert.equal(androidBridge(null), null)
   assert.equal(androidBridge({ AsnAndroid: { exportFile() {} } }), null, '缺 vibrate 不算外殼')
   const calls = []
-  const b = androidBridge({ AsnAndroid: { vibrate: ms => calls.push(['v', ms]), exportFile: p => (calls.push(['e', p]), '下載/ASN/a.pdf'), openDownloads: () => calls.push(['o']), relaunch: () => { throw new Error('boom') } } })
+  const exported = JSON.stringify({ label: '下載/ASN/a.pdf', uri: 'content://media/external/downloads/1234' })   // 外殼 exportFile 的回報：JSON 字串（#2746）
+  const b = androidBridge({ AsnAndroid: { vibrate: ms => calls.push(['v', ms]), exportFile: p => (calls.push(['e', p]), exported), openDownloads: () => calls.push(['o']), relaunch: () => { throw new Error('boom') } } })
   b.vibrate(300)
-  assert.equal(b.exportFile('/data/x/a.pdf'), '下載/ASN/a.pdf')
+  assert.deepEqual(b.exportFile('/data/x/a.pdf'), { label: '下載/ASN/a.pdf', uri: 'content://media/external/downloads/1234' })
   b.openDownloads()
   assert.doesNotThrow(() => b.relaunch())
   assert.deepEqual(calls, [['v', 300], ['e', '/data/x/a.pdf'], ['o']])
   const half = androidBridge({ AsnAndroid: { vibrate() {} } })
-  assert.equal(half.exportFile('/x'), '', '外殼沒有這個方法＝空字串')
+  assert.equal(half.exportFile('/x'), null, '外殼沒有這個方法＝匯出失敗')
 })
 
-test('收到的檔案另存：外殼匯出成功回位置；沒有外殼或失敗要明講，不假裝存好了', async () => {
-  const ok = androidBridge({ AsnAndroid: { vibrate() {}, exportFile: () => '下載/ASN/a.pdf' } })
-  assert.equal(await savePhotoOnPhone('/data/user/0/tw.yooliang.asn/files/a.pdf', ok), '下載/ASN/a.pdf')
+test('收到的檔案另存：外殼匯出成功回位置與項目位址；沒有外殼或失敗要明講，不假裝存好了', async () => {
+  const json = JSON.stringify({ label: '下載/ASN/a.pdf', uri: 'content://media/external/downloads/1234' })
+  const ok = androidBridge({ AsnAndroid: { vibrate() {}, exportFile: () => json } })
+  assert.deepEqual(await savePhotoOnPhone('/data/user/0/tw.yooliang.asn/files/a.pdf', ok), { label: '下載/ASN/a.pdf', uri: 'content://media/external/downloads/1234' })
   assert.equal(await savePhotoOnPhone(null, ok), null, '使用者取消／沒有檔案')
   await assert.rejects(() => savePhotoOnPhone('/x/a.pdf', null), /下載/)
   const fail = androidBridge({ AsnAndroid: { vibrate() {}, exportFile: () => '' } })

@@ -132,7 +132,7 @@ fn 結尾是分隔字元的是資料夾寫法_不給() {
 
 #[test]
 fn 給畫面的欄位是id_state_can_open() {
-    let rows = vec![SavedState { id: id(1), state: State::Here, can_open: true }, SavedState { id: id(2), state: State::Moved, can_open: false }];
+    let rows = vec![SavedState { id: id(1), state: State::Here, can_open: true, uri: None }, SavedState { id: id(2), state: State::Moved, can_open: false, uri: None }];
     let want = serde_json::json!([{ "id": id(1), "state": "here", "can_open": true }, { "id": id(2), "state": "moved", "can_open": false }]);
     assert_eq!(serde_json::to_value(&rows).unwrap(), want);
 }
@@ -148,7 +148,7 @@ fn 可開啟只在檔案還在原位且副檔名放行才是真() {
         record_path(&file, &id(n), p, NOW, &|_| {}).unwrap();
     }
     std::fs::remove_file(&gone).unwrap();
-    let want = vec![here(1), SavedState { id: id(2), state: State::Here, can_open: false }, SavedState { id: id(3), state: State::Moved, can_open: false }];
+    let want = vec![here(1), SavedState { id: id(2), state: State::Here, can_open: false, uri: None }, SavedState { id: id(3), state: State::Moved, can_open: false, uri: None }];
     assert_eq!(saved_states(&file, &[id(1), id(2), id(3)], &|_| {}), want, "在原位且放行才可開；在原位但不放行只能開資料夾；不在就都不行");
 }
 
@@ -312,7 +312,7 @@ fn 檔案卡住查不準_回稍後再試_不等太久() {
 fn 沒存過_編號壞_手機的顯示文字_都不能開() {
     let d = tempfile::tempdir().unwrap();
     let file = table_path(d.path()).unwrap();
-    record_label(&file, &id(2), "下載/ASN/報告.pdf", NOW, &|_| {}).unwrap();
+    record_label(&file, &id(2), "下載/ASN/報告.pdf", None, NOW, &|_| {}).unwrap();
     for bad in [id(1), "../../x".to_string(), "".to_string(), id(2)] {
         let e = open_target(&file, &bad, &|_| {}).unwrap_err();
         assert!(e == "還沒有存過這個檔案" || e == "找不到這個檔案，可能已被移動或刪除", "{bad:?}：{e}");

@@ -49,20 +49,22 @@ pub async fn relay_attachment_save(app: State<'_, App>, auth: State<'_, crate::a
 
 /// 存好並由外殼匯出到「下載/ASN」之後，畫面呼叫這裡記一筆「附件編號 → 存到哪」（#2746）。
 /// `label` 只是給人看的顯示用字串（例如「下載/ASN/檔名」），在這裡清理（去控制字元、截斷），**絕不拿來開任何東西**；
+/// `uri` 是外殼匯出時拿到的項目位址（可以沒有，例如外殼比較舊）：格式不合就丟掉（只此一份的檢查在 saved_loc），**同樣絕不拿來開任何東西**，只記下來、之後原樣交還畫面；
 /// 表放在 App 資料夾（data_dir，與 received 同層）。記不下來：原文寫 log、回白話錯誤，那個附件只是不會出現「開啟資料夾」
 #[tauri::command]
-pub async fn relay_attachment_saved_record(app: State<'_, App>, id: String, label: String) -> Result<(), String> {
+pub async fn relay_attachment_saved_record(app: State<'_, App>, id: String, label: String, uri: Option<String>) -> Result<(), String> {
     if !attach::is_uuid(&id) {
         return Err("附件編號格式不對".into());
     }
     let file = saved_loc::table_path(&app.data_dir).ok_or("暫時記不下存檔位置")?;
-    saved_loc::record_label(&file, &id, &label, saved_loc::now_secs(), &|m| elog!("{m}")).map_err(|e| {
+    saved_loc::record_label(&file, &id, &label, uri.as_deref(), saved_loc::now_secs(), &|m| elog!("{m}")).map_err(|e| {
         elog!("{e}");
         "暫時記不下存檔位置".to_string()
     })
 }
 
-/// 這些附件存過了沒（#2746）：手機查不了「檔案還在不在」（外殼已丟掉位置），有記錄的一律回 here；沒記錄（從沒存過）的不出現
+/// 這些附件存過了沒（#2746）：Rust 端查不了「項目還在不在」，有記錄的一律先回 here；記錄裡有項目位址的多帶一個 `uri`，
+/// 由畫面請外殼查（回 gone 才改成 moved）；沒有位址的舊記錄就維持 here。沒記錄（從沒存過）的不出現
 #[tauri::command]
 pub async fn relay_attachment_saved_state(app: State<'_, App>, ids: Vec<String>) -> Result<Vec<saved_loc::SavedState>, String> {
     Ok(saved_loc::table_path(&app.data_dir).map(|file| saved_loc::assumed_here(&file, &ids, &|m| elog!("{m}"))).unwrap_or_default())

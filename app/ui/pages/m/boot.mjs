@@ -20,6 +20,7 @@ import {
 import { sharePhoto } from '../../lib/photo/photo-inline.mjs'
 import { showResult } from '../../lib/core/ui-kit.mjs'
 import { createPushSync } from '../../lib/mobile/mobile-push.mjs'
+import { createPhoneSaved } from '../../lib/mobile/mobile-saved.mjs'
 import { autoSpeakPlan, createMobileSpeaker } from '../../lib/mobile/mobile-speak.mjs'
 import { startCallPoll } from '../../lib/call/call-poll.mjs'
 import { ONBOARD_STORE, markOnboarded, planOnboarding } from '../../lib/onboard/onboard.mjs'
@@ -75,13 +76,21 @@ export const acctTransport = {   // 指令名與參數形狀在 lib/core/tauri.m
   acctStatus: ids => mobileAccountApi.status(ids),
   acctRoster: () => mobileAccountApi.roster(),   // 帳號列表（#374）：跟電腦版同一個後台動作
 }
+// 存檔位置（#2746）：存好時外殼回「給人看的位置＋系統下載清單裡那個項目的位址」，位址由 createPhoneSaved 暫放、記進 Rust 的存檔位置表；
+// 顯示附件時批次問外殼「這幾個項目還在不在」（gone → 回到下載鈕、查不準 → 維持上一次的樣子、沒有位址的舊記錄 → 當作還在）。對話區只看得到位置字串與結果，不知道位址
+const phoneSaved = createPhoneSaved({
+  api: mobilePhotoApi,
+  exportSaved: path => savePhotoOnPhone(path, bridge),
+  stillThere: uris => bridge?.exportedStillThere(uris) ?? null,
+  log: m => console.info('[ASN]', m),
+})
 // 照片放大與收到的檔案：另存＝存進 App 私有資料夾，再請外殼複製到「下載/ASN」
 export const photoApi = {
   fetch: (id, expiresAt = null) => mobilePhotoApi.fetch(id, expiresAt),
-  save: async (id, name) => savePhotoOnPhone(await mobilePhotoApi.save(id, name), bridge),
-  reveal: async () => bridge?.openDownloads(),   // 手機開的是系統的「下載」清單，不是那個檔案本身，所以不管哪個附件編號都一樣開
-  savedState: ids => mobilePhotoApi.savedState(ids),   // 手機查不了檔案還在不在（外殼已丟掉 URI）：有記錄的一律 here；「檔案被搬走」是另一張單
-  savedRecord: (id, label) => mobilePhotoApi.savedRecord(id, label),   // 存檔成功、外殼也匯出之後，記下給人看的位置
+  save: phoneSaved.save,   // 回給人看的位置字串
+  reveal: async () => bridge?.openDownloads(),   // 手機開的是系統的「下載」清單，不是那個檔案本身，所以不管哪個附件編號都一樣開（項目搬到別的資料夾仍在，一樣是開「下載」清單）
+  savedState: phoneSaved.savedState,   // Rust 的記錄＋外殼對項目位址的確認：here／moved／unknown（can_open 一律 false）
+  savedRecord: phoneSaved.savedRecord,   // 存檔成功、外殼也匯出之後，連同暫放的項目位址一起記下
   share: (id, name) => sharePhoto({ fetchFull: i => mobilePhotoApi.fetch(i, null), id, name }),   // 「分享」：交給系統的分享面板（#1911）
 }
 
