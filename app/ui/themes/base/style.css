@@ -295,14 +295,18 @@ textarea,input{user-select:text;-webkit-user-select:text}
 .composer .aero-btn{align-self:stretch;padding:0 18px;font-weight:600}
 /* 現代外觀輸入框膠囊的「＋」與語音輸入鈕（#1421 B2）：復古 Aero 沒有，樣式在 modern.css */
 .mc-plus,.mc-dict{display:none}
-.typing{height:22px;flex:none;padding:3px 14px;font-size:12px;color:var(--muted);border-top:1px solid var(--line);background:var(--panel-soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* 對話最下面那一條（.typing）：只有額度列與訊息兩種內容，高度一律 --bar-h（含上邊線），電腦與手機一樣，換內容時不跳。
+   訊息放在 .bar-text：一行、放不下就「…」截尾（完整文字在 title）；條上沒有按鈕（#2731） */
+:root{--bar-h:32px}
+.typing{height:var(--bar-h);flex:none;display:flex;align-items:center;padding:0 14px;font-size:12px;color:var(--muted);border-top:1px solid var(--line);background:var(--panel-soft);white-space:nowrap;overflow:hidden}
+.bar-text{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .empty-chat{flex:1;display:grid;place-items:center;color:var(--muted);padding:24px;text-align:center}
 
 
 /* 這支檔案切成四份（#2479 清債，只搬不改）：後面的規則在 parts/style-shell.css、parts/style-chat-media.css、parts/style-settings.css，
    各頁用 <link> 依序載入（style.css → 這三份 → 其他樣式檔），層疊順序跟切開前相同。 */
 
-/* 對話底部用量列（#2708）：閒著時佔用最下面那一條（.typing）；電腦與手機共用，手機的加大尺寸在 mobile.css。
+/* 對話底部用量列（#2708）：閒著時佔用最下面那一條（.typing）；電腦與手機共用，高度跟其他內容一樣是 --bar-h（手機只調左右間距與字，在 mobile.css）。
    尺寸與色碼照設計稿（G:\Handoff\2026-12-04-asn-statusbar-design，gen_sb.py）；色碼只放在下面三組外觀變數（Aero 在這裡，現代在 modern.css、LINE 在 line.css），規則一律用變數 */
 :root{--usage-claude:#b8532f;--usage-menu-bg:#d6e8fb;--usage-hover-bg:#2b2f36;--usage-hover-fg:#ffffff;--usage-dot:#d98c00;--usage-rb:3px;--usage-pop-r:5px;
   --usage-ok:#2f9a1a;--usage-ok-trk:#d3e8cc;--usage-warn:#d98c00;--usage-warn-trk:#f8e2b8;--usage-bad:#c9302b;--usage-bad-trk:#f2cdcb;--usage-hot-bg:#fbe8c6;--usage-hot-fg:#7a4d00;--usage-skel:#cfdbe8;
@@ -310,10 +314,10 @@ textarea,input{user-select:text;-webkit-user-select:text}
   --usage-btn-bg:linear-gradient(#fdfeff 0 45%,#dfeaf6 50%,#eaf2fb);--usage-btn-bd:#7a9ec4;--usage-btn-fg:#0b2a4a;
   --usage-btnw-bg:linear-gradient(#fff7e0 0 45%,#fbe3a8 50%,#fdecc2);--usage-btnw-bd:#c98a12;--usage-btnw-fg:#5a3a00;
   --usage-btno-bg:#eef1f5;--usage-btno-bd:#b9c4d0;--usage-btno-fg:#6f7d8c}
-.usage-strip{height:auto;min-height:32px;padding:0 12px;overflow:visible;white-space:nowrap;font-size:var(--fs-2);color:var(--fg);display:flex;align-items:center;background:var(--usage-bar-bg)}
+.usage-strip{padding:0 12px;overflow:visible;white-space:nowrap;font-size:var(--fs-2);color:var(--fg);display:flex;align-items:center;background:var(--usage-bar-bg)}
 .usage-strip-off{display:none}
 /* 各欄固定寬度（列與列對齊、狀態改變不跳動）：條 96px、百分比 4 個數字寬、壓縮次數 34px、累積 token 10 個數字寬；帳號欄吃剩下的寬度 */
-.usage-bar{--usage-ic:15px;--usage-in:5px;--usage-w-meter:96px;--usage-w-pct:4ch;--usage-w-compact:34px;--usage-w-tokens:10ch;position:relative;display:flex;align-items:center;gap:14px;width:100%;min-width:0;min-height:32px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.usage-bar{--usage-ic:15px;--usage-in:5px;--usage-w-meter:96px;--usage-w-pct:4ch;--usage-w-compact:34px;--usage-w-tokens:10ch;position:relative;display:flex;align-items:center;gap:14px;width:100%;min-width:0;height:100%;white-space:nowrap;font-variant-numeric:tabular-nums}
 .usage-grow{flex:1 1 0;min-width:0}
 .usage-acct{display:inline-flex;align-items:center;gap:var(--usage-in);flex:1 1 0;min-width:0;color:var(--fg)}
 .usage-acct~.usage-grow{display:none}

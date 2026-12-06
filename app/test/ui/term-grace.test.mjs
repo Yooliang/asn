@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { GRACE_AGAIN_LABEL, GRACE_ENDED_TEXT, TERM_GRACE_MS, TYPING_ENDED_TEXT, createGrace } from '../../ui/lib/term/term-grace.mjs'
+import { GRACE_ENDED_TEXT, TERM_GRACE_MS, TYPING_ENDED_TEXT, createGrace } from '../../ui/lib/term/term-grace.mjs'
 import { remoteBarState } from '../../ui/lib/term/term-remote.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8')
@@ -28,7 +28,6 @@ test('寬限是 5 分鐘，文字固定', () => {
   assert.equal(TERM_GRACE_MS, 300_000)
   assert.match(TYPING_ENDED_TEXT, /^已結束打字/)
   assert.equal(GRACE_ENDED_TEXT, '已結束觀看（離開超過 5 分鐘）')
-  assert.equal(GRACE_AGAIN_LABEL, '重新看')
 })
 
 test('寬限內切回來：不結束、回 kept', () => {
@@ -90,7 +89,7 @@ test('預設的計時器每次呼叫時才去拿全域的 setTimeout（探測可
   assert.deepEqual(seen, [TERM_GRACE_MS])
 })
 
-test('狀態列：結束的說明是 warn；離開超過寬限的那一條帶「重新看」', () => {
+test('狀態列：結束的說明是 warn（條上沒有按鈕；要重新看，用「終端」切換關掉再打開）', () => {
   assert.deepEqual(remoteBarState({ phase: 'ended', soon: false, note: GRACE_ENDED_TEXT, warn: '', main: { waiting: '', active: '' }, danger: false }), { text: GRACE_ENDED_TEXT, level: 'warn' })
 })
 
@@ -102,11 +101,11 @@ test('接線：只有電腦版（viewActive 沒給）走寬限，手機照舊離
   assert.match(pane, /graceView\.back\(\) === 'kept'\) nextTick\(\(\) => rvEl\.value\?\.refit\?\.\(\)\)/, '寬限內切回來重畫一次')
   assert.match(pane, /<remote-view v-if="remoteShown && !typingShown" ref="rvEl"/)
   assert.match(pane, /<term-view v-if="termShown"[^>]*:keep="viewActive === null"/, '本機終端只有電腦版保留')
-  assert.match(pane, /remoteBar\.restartable[^>]*>[\s\S]*?GRACE_AGAIN_LABEL/, '狀態列有「重新看」')
-  assert.match(pane, /watch\(remoteShown, on => \{ if \(!on\) \{ remoteBar\.value = null; typingEndedNote\.value = ''; graceView\.cancel\(\) \} \}\)/, '觀看收掉時狀態列與計時一起清')
+  assert.doesNotMatch(pane, /GRACE_AGAIN_LABEL|restartView|重新看<\/button>/, '條上不再有「重新看」鈕')
+  assert.match(pane, /watch\(remoteShown, on => \{ if \(!on\) \{ remoteBar\.value = null; bar\.withdraw\('remote:view'\); bar\.withdraw\('remote:input'\); typingEndedNote\.value = ''; graceView\.cancel\(\) \} \}\)/, '觀看收掉時狀態列與計時一起清')
 })
 
-test('電腦版離開分頁而結束：只留狀態列的「重新看」，終端區不再放「再看一次」；關掉分頁時寬限計時一起收掉', () => {
+test('電腦版離開分頁而結束：終端區不放「再看一次」（也沒有「重新看」，用「終端」切換）；關掉分頁時寬限計時一起收掉', () => {
   const rd = read
   assert.match(rd('../../ui/lib/term/term-remote.mjs'), /v-if="barInline \|\| !expired" @click="again"/)
   assert.match(jsSource('ui/lib/chat/chatpane.mjs'), /onBeforeUnmount\(\(\) => graceView\.cancel\(\)\)/)

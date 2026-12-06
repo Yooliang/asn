@@ -194,7 +194,7 @@ export default {
     { op: 'has', pat: 'aria-label="要送進終端的文字"', why: '接線：term_send 只在 termSendConfirm 裡呼叫一次；只有「確認送出」按鈕觸發；「送出」只跳確認框，不送', from: 'term-panel.test.mjs:238', lf: true },
     { op: 'has', pat: 'class="term-held" v-if="r.held"', why: '卡太久的提示：只有狀態與時間，不帶終端畫面文字；接線在輪詢更新裡', from: 'term-panel.test.mjs:267', lf: true },
     { op: 'match', pat: /'viewed-bar-input': v\.input/, why: '被打字的紅條比被看醒目，而且寫可以回答權限框', from: 'term-remote-input.test.mjs:61' },
-    { op: 'match', pat: /正在這台的夥伴「\{\{ v\.window \}\}」打字，可以回答權限框/, why: '被打字的紅條比被看醒目，而且寫可以回答權限框', from: 'term-remote-input.test.mjs:62' },
+    { op: 'match', pat: /遠端打字・\{\{ v\.who \}\} → \{\{ v\.window \}\}・含回答權限框｜不是你請按結束/, why: '被打字的紅條比被看醒目，而且寫含回答權限框', from: 'term-remote-input.test.mjs:62' },
     { op: 'match', pat: /@click\.stop="installUpdate"/, why: '接線：設定頁開關與立即檢查、存檔欄位、--shot 不檢查、Rust 指令註冊', from: 'update.test.mjs:125', msg: '只有按「更新」才安裝' },
     { op: 'match', pat: /class="brand">[^<]*<span class="ver">\(\{\{ version \}\}\)<\/span>/, why: '版本號：標題列與設定頁都有顯示', from: 'version.test.mjs:18' },
   ],

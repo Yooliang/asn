@@ -76,12 +76,19 @@ export const makeOpRun = ({ onArchived = async () => {}, archive = runArchive } 
   return v
 }
 
+// 封存與取消封存是名單層級的結果（位置 D），失敗一律走結果提示，不進對話底部那一條
+const TOAST_ONLY_OPS = ['archive', 'unarchive']
+
 // 夥伴操作的「就地進度」（#1800、#1907、#2704）：送出後對話框收起，進行中的進度用一行字顯示在狀態列，不放任何按鈕；成功 4 秒、「已送出還沒確認」15 秒後自己消失。
-// 失敗不留在狀態列：改走位置 D 的結果提示（showResult，可按 ×、依字數自己消失、滑鼠停上去暫停），白話說發生什麼、怎麼辦（再按也沒用的原因不接重試句）。
+// 失敗有兩種去處：
+//   - 名單頁、終端分頁條（不給 failInBar）：走位置 D 的結果提示（showResult，可按 ×、依字數自己消失、滑鼠停上去暫停），白話說發生什麼、怎麼辦（再按也沒用的原因不接重試句）。
+//   - 對話視窗與手機對話頁（failInBar(friend, op) 回 true，也就是那位夥伴的對話正開著、底部那一條看得到）：失敗那一行留在狀態列，
+//     直到下一個結果蓋掉它，不再另外跳提示（對話尾端的記錄由 ChatPane 經固定函式留）。封存與取消封存、或那一條看不到時，仍走結果提示，不會無聲失敗。
 // 狀態列只有一格。手機與電腦用同一份狀態形狀、同一份文字。failAt＝結果提示掛哪個位置（電腦 list／chat，手機不給）。
 // 滑鼠停在狀態列上、手指按著時：hold(id) 暫停倒數，release(id) 從剩下的時間繼續。
-// state＝{ runs }（電腦版傳 reactive 物件）；runs 的形狀與手機相同：{ [夥伴位址]: { op, name, view } }
-export function createOpRunner({ api, state, onDone = () => {}, failAt = '', run = runPartnerOp, setTimer = (f, ms) => setTimeout(f, ms), clearTimer = t => clearTimeout(t), now = Date.now } = {}) {
+// state＝{ runs }（電腦版傳 reactive 物件）；runs 的形狀與手機相同：{ [夥伴位址]: { op, name, view, seq } }（seq＝這是第幾次送出，留記錄時用來避免重複寫）
+export function createOpRunner({ api, state, onDone = () => {}, failAt = '', failInBar = null, run = runPartnerOp, setTimer = (f, ms) => setTimeout(f, ms), clearTimer = t => clearTimeout(t), now = Date.now } = {}) {
+  const barOk = (friend, op) => typeof failInBar === 'function' && !TOAST_ONLY_OPS.includes(op) && failInBar(friend, op) === true
   const reqs = new Map()     // 夥伴位址 → 上一次送出的內容（retry 用）
   const timers = new Map()
   const due = new Map()      // 夥伴位址 → { at: 預定消失的時間, held: 被暫停時剩下的毫秒 }
@@ -102,11 +109,14 @@ export function createOpRunner({ api, state, onDone = () => {}, failAt = '', run
     const mine = (token.get(id) ?? 0) + 1
     token.set(id, mine)
     const name = friend.nick || friend.agent || ''
-    const put = view => { if (view?.phase !== 'failed' && token.get(id) === mine && current === id) state.runs = setRun(state.runs, id, { op, name, view }) }
+    const put = view => { if (view?.phase !== 'failed' && token.get(id) === mine && current === id) state.runs = setRun(state.runs, id, { op, name, view, seq: mine }) }
     put(progressView(null, { op }))
     const v = await run(api, friend, op, input, { onUpdate: put, cancelled: () => token.get(id) !== mine })
     if (token.get(id) !== mine || !v) return v
-    if (v.phase === 'failed') {   // 失敗：清掉狀態列、改用結果提示（位置 D）；蓋掉這一位的狀態列只是不再顯示，提示照出
+    if (v.phase === 'failed') {
+      // 對話開著、底部那一條看得到：失敗那一行留在狀態列（不排消失倒數，直到下一個結果蓋掉），不跳提示
+      if (current === id && barOk(friend, op)) { state.runs = setRun(state.runs, id, { op, name, view: v, seq: mine }); return v }
+      // 其他地方：清掉狀態列、改用結果提示（位置 D）；蓋掉這一位的狀態列只是不再顯示，提示照出
       if (current === id) state.runs = clearRun(state.runs, id)
       const b = runBanner({ view: v })
       showResult('fail', name ? `${name}：${b.text}` : b.text, { at: failAt })

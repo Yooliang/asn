@@ -44,6 +44,6 @@ test('寄給 ASN 視窗：expects_reply＝false、waiting＝false；一般視窗
 
 test('畫面接線：chatpane 的等待提示與未回都以 ASN 判斷把關', () => {
   const src = jsSource('ui/lib/chat/chatpane.mjs')
-  assert.ok(src.includes('<template v-else-if="showWaiting">'))
+  assert.ok(src.includes("say({ key: 'waiting', text: '✎ 已送出，等對方回信…'") && src.includes('const showWaiting = computed(() => showsWaiting(props.friend))'), '等回信的提示由 showsWaiting 把關，經底部條的固定函式說')
   assert.ok(src.includes("m.unanswered != null && !isAsn"))
 })

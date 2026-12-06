@@ -337,8 +337,8 @@ test('#1907 守門：狀態列（PartnerOpStrip 範本、list.html／actionbar �
   assert.match(read('ui/lib/chat/actionbar.mjs'), /<partner-op-strip [^>]*><\/partner-op-strip>/)
   // #2177：手機也不再有獨立橫幅，進度是 chat-pane 最下面那條狀態列；那一行沒有按鈕，按住暫停倒數接到 holdRun／releaseRun
   const m = read('ui/pages/m/m.html')
-  const line = jsSource('ui/lib/chat/chatpane.mjs').match(/<template v-else-if="opLine">([^<]*)<\/template>/)
-  assert.ok(line); assert.equal(line[1], '{{ opLine.text }}', '只剩一行字，沒有按鈕')
+  const line = jsSource('ui/lib/chat/chatpane.mjs').match(/<template v-if="barMsg">(?:<span v-if="barMsg\.head"[^>]*>[^<]*<\/span>)?<span class="bar-text" :title="barMsg\.title">([^<]*)<\/span>/)
+  assert.ok(line); assert.equal(line[1], '{{ barMsg.mid }}', '只剩一行字（可選的固定頭尾在它前後），沒有按鈕（進度也是這條訊息，由固定函式決定顯示）')
 })
 
 test('#1907 換班接手成功的那一行字：沒有路徑（斜線、反斜線）也沒有模型名稱；這些都在 log', () => {

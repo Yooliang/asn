@@ -35,7 +35,7 @@ test('守門：遠端打字沒有確認框也沒有每台的「不用問」設�
 test('打字的畫面：只有這支有按鍵的路；xterm 不關輸入；看畫面那支照舊只能看', () => {
   assert.equal(inputXtermOptions({ cols: 80, rows: 24 }).disableStdin, false)
   assert.ok(!read('../../ui/lib/term/term-remote.mjs').includes('onData'), '看畫面那支沒有打字')
-  assert.match(INPUT_TEXT.typing('家用機', '小乙'), /包括回答權限框/, '要寫清楚能做什麼')
+  assert.match(INPUT_TEXT.typing('家用機', '小乙'), /含回答權限框/, '要寫清楚打的字連權限框也會答（精簡後只剩「含回答權限框」）')
 })
 
 test('多行貼上要先問；一行不用', () => {

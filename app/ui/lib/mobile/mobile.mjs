@@ -41,6 +41,9 @@ export const chatsUnread = friends => Math.max(0, totalUnread(friends) - noticeU
 export const tabDot = (t, { chats = 0, notice = 0, update = false } = {}) => (t === 'list' ? chats > 0 : t === 'notice' || t === PAGE_TAB ? notice > 0 : t === 'me' ? update === true : false)
 // 正在看的對話（標已讀、算「看得到」用）：對話分頁就是最後那一則（#1438 改回 0.2.17：不再先列清單）；通知分頁看的是通知。chat 參數留著不用
 export const viewedChatId = ({ tab, lastChat }) => (tab === 'chats' ? lastChat || '' : tab === 'notice' ? NOTICE_ID : '')
+// 夥伴操作失敗能不能留在對話底部那一條：只有人正在「對話」分頁看著這位的對話才算。夥伴分頁（lastChat 在那裡也有值）、設定、通知與內頁
+// 上看不到那一條，這時失敗要走結果提示，不然就是無聲失敗（從夥伴名單長按列叫出選單操作就是這種情況）
+export const opFailInChatBar = (friendId, { tab, lastChat } = {}) => Boolean(friendId) && tab === HOME_TAB && friendId === viewedChatId({ tab, lastChat })
 export const tabIndex = (t, tabs = TABS) => Math.max(0, (Array.isArray(tabs) ? tabs : TABS).indexOf(t))   // 當 map 的回呼用時第二個參數是索引，不是清單
 export const normalizeTab = t => (TABS.includes(t) ? t : HOME_TAB)
 export const initialNav = () => ({ tab: HOME_TAB, sheet: '', chat: false })

@@ -431,7 +431,7 @@ test('守門：另存走 Rust 的系統對話框——前端沒有 fs／dialog �
 test('另存：取消不顯示已存、存好顯示位置並出現「開啟資料夾」', () => {
   const pane = jsSource('ui/lib/chat/chatpane.mjs')
   assert.ok(pane.includes('if (path) {'), '取消（null）不顯示已存到')
-  assert.ok(pane.includes('開啟資料夾') && pane.includes('revealSaved'))
+  assert.ok(pane.includes('revealSaved') && read('ui/lib/photo/photo-inline.mjs').includes("label: '開啟資料夾'"), '「開啟資料夾」在附件下面的動作列（細節見 save-reveal-in-att-actions.test.mjs）')
   assert.ok(!pane.includes('下載\\ASN'), '介面文字不再說自動存到下載\\ASN')
 })
 

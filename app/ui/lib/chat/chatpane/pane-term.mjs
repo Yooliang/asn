@@ -12,10 +12,11 @@ import {
 import { isAsnWindow, showsWaiting } from '../../roster/roster.mjs'
 import { isBackgroundPartner } from '../../partner/partner-ops.mjs'
 import { AWAITING_NOTE, AWAITING_NOTE_NO_TERM } from '../../partner/awaiting.mjs'
+import { BAR_PRIORITY } from '../../status/bar-status.mjs'
 
 const { ref, watch, onBeforeUnmount, computed, onMounted, nextTick } = Vue
 
-export function usePaneTerm({ props, emit }) {
+export function usePaneTerm({ props, emit, bar, say }) {
     const draft = ref(''), pickerOpen = ref(false), nudgeCooling = ref(false)
     // 現代外觀：輸入框的「＋」展開上方工具列（復古 Aero 下沒有這個選單）；點了裡面的工具就收起來（表情符號例外：它要接著選）
     const plusOpen = ref(false)
@@ -45,8 +46,9 @@ export function usePaneTerm({ props, emit }) {
       const n = barNote.value
       return n && n.friendId === props.friend?.id ? n.b : null
     })
-    const opHold = () => { if (props.opNote) emit('op-hold'); else barNote.value?.hold?.() }
-    const opRelease = () => { if (props.opNote) emit('op-release'); else barNote.value?.release?.() }
+    // 滑鼠停在條上、手指按著：條上的倒數暫停，夥伴操作自己的倒數（成功 4 秒）也一起暫停
+    const opHold = () => { bar.hold(); if (props.opNote) emit('op-hold'); else barNote.value?.hold?.() }
+    const opRelease = () => { bar.release(); if (props.opNote) emit('op-release'); else barNote.value?.release?.() }
     // 指標事件：滑鼠進出、觸控／手寫筆按下放開都走同一組（觸控螢幕的電腦可能只有模擬的 mouseenter、沒有 mouseleave）；
     // 滑鼠按下放開不動倒數（滑鼠還停在列上）。
     const opPressHold = e => { if (e?.pointerType !== 'mouse') opHold() }
@@ -104,10 +106,18 @@ export function usePaneTerm({ props, emit }) {
     const remoteShown = computed(() => remoteOn.value && canRemote.value)
     // 打字（0.2.10）：在看畫面時才有，按了換成可以打字的畫面；關掉看畫面就一起收掉
     const remoteTyping = ref(false)
-    // 電腦版看／打字別台畫面的狀態：放在視窗最下面的狀態列（.typing），不在終端上方；手機也一樣（0.2.17），共用同一個 remoteBarState
+    // 電腦版看／打字別台畫面的狀態：放在視窗最下面的狀態列（.typing），不在終端上方；手機也一樣（0.2.17），共用同一個 remoteBarState。
+    // 畫面上的字只走底部條的固定函式（遠端打字最優先、其他提示次之、純資訊最低）；來源說「沒了」就撤回。
+    // 條上沒有鈕：要結束打字或重新看，都用現有的「終端」切換（電腦＝功能列，手機＝對話頁的訊息／終端切換），切換會結束打字與觀看
+    // remoteBar 只剩資料（哪一邊在說、看畫面是不是因離開太久而結束），給輸入框判斷「現在能不能直接打字」，不再畫在畫面上
     const remoteBar = ref(null), rinEl = ref(null)
-    const setRemoteBar = (src, s) => { if (s) remoteBar.value = { ...s, src }; else if (remoteBar.value?.src === src) remoteBar.value = null }
-    const stopTyping = () => rinEl.value?.stop?.()
+    const setRemoteBar = (src, s) => {
+      const key = 'remote:' + src
+      if (!s) { if (remoteBar.value?.src === src) remoteBar.value = null; bar.withdraw(key); return }
+      remoteBar.value = { src, restartable: s.restartable === true }
+      // head／tail：一行放不下時不截的固定頭尾（遠端打字的「含回答權限框」是唯一的危險警告，不能被截掉），只截中間的名字與機器名
+      say({ key, text: s.text, head: s.head, tail: s.tail, tone: s.level, priority: s.level === 'danger' ? BAR_PRIORITY.remoteTyping : s.level === 'info' ? BAR_PRIORITY.remoteInfo : BAR_PRIORITY.remoteHint, seconds: 0, record: false })
+    }
     const canRemoteInput = computed(() => remoteShown.value && Boolean(props.remoteInputApi))
     const typingShown = computed(() => remoteTyping.value && canRemoteInput.value)
     // 終端畫面開著（本機或別台）：占滿訊息區，訊息列表收起來，兩種一模一樣
@@ -118,13 +128,12 @@ export function usePaneTerm({ props, emit }) {
     // 超過寬限在到期當下結束（term-grace.mjs）；打字中離開馬上結束打字（打字不適用寬限），切回來換回只看
     const rvEl = ref(null)
     const graceView = createGrace({ onExpire: () => rvEl.value?.expire?.() })
-    // 打字中離開分頁：打字結束，切回來停在「已結束打字」，不自動重新發起（要本人按「重新看」，不替本人去打擾對方）
+    // 打字中離開分頁：打字結束，切回來停在「已結束打字」，不自動重新發起（要本人用「終端」切換關掉再打開，不替本人去打擾對方）
     const typingEndedNote = ref('')
     // #1647：送出後、對方允許前，保留原本的畫面疊一行等待；對方不允許或逾時就自動回到只能看、寫明原因（字由 unsent 放回輸入框）
     const inputPhase = ref('')
     const onInputRefused = reason => { remoteTyping.value = false; typingEndedNote.value = INPUT_TEXT.refused(reason) }
     watch(typingShown, on => { if (!on) inputPhase.value = '' })
-    const restartView = () => { typingEndedNote.value = ''; rvEl.value?.again?.() }
     watch(remoteTyping, on => { if (on) typingEndedNote.value = '' })
     watch(remoteLive, a => {
       if (props.viewActive !== null) { if (!a) { remoteOn.value = false; remoteTyping.value = false } return }   // 手機：打字一起結束，回來不自動重新開始打字
@@ -134,7 +143,7 @@ export function usePaneTerm({ props, emit }) {
     const mSwitch = computed(() => props.noBar && canRemote.value)
     const mToggle = computed(() => mTermToggle(remoteShown.value))
     const showMsgs = () => { remoteOn.value = false }
-    watch(remoteShown, on => { if (!on) { remoteBar.value = null; typingEndedNote.value = ''; graceView.cancel() } })
+    watch(remoteShown, on => { if (!on) { remoteBar.value = null; bar.withdraw('remote:view'); bar.withdraw('remote:input'); typingEndedNote.value = ''; graceView.cancel() } })
     onBeforeUnmount(() => graceView.cancel())   // 關掉分頁時寬限計時一起收掉，不留到期後才跑的回呼
     const showTerm = () => { remoteOn.value = true; remoteTyping.value = false }   // 每次切到終端都先只看；要打字由本人從輸入框送出才開始
     async function probeRemote() {
@@ -168,8 +177,8 @@ export function usePaneTerm({ props, emit }) {
       draft, pickerOpen, nudgeCooling, plusOpen, onToolbarClick, replying, msgsEl, composeEl, onOpNote, opLine,
       opHold, opRelease, opPressHold, opPressRelease, isRoom, opsItems, groupItems, pickMenu, isAsn,
       termViewName, termPartnerId, termEntryView, canTermView, stuckNoteText, termViewOn, termShown, canRemote,
-      remoteOn, remoteShown, remoteTyping, remoteBar, rinEl, setRemoteBar, stopTyping, canRemoteInput,
-      typingShown, paneTermShown, remoteLive, rvEl, typingEndedNote, inputPhase, onInputRefused, restartView,
+      remoteOn, remoteShown, remoteTyping, remoteBar, rinEl, setRemoteBar, canRemoteInput,
+      typingShown, paneTermShown, remoteLive, rvEl, typingEndedNote, inputPhase, onInputRefused,
       mSwitch, mToggle, showMsgs, showTerm, termBar, toggleTerm, showWaiting, sideCol
     }
 }

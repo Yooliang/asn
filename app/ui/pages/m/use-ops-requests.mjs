@@ -2,7 +2,7 @@
 // 原本在 m.js 第 1095～1449 行；順序不變，前面段落宣告的名字由參數傳進來，後面段落用到的名字從回傳值拿。
 // 這段的函式執行時才會用到、但在後面段落才宣告的名字，原本同在一個 setup 裡；這裡先宣告成 let，主檔在那些名字宣告完之後呼叫 bindLate 補上。
 import { pinMenuLabel } from '../../lib/chat/chat-pins.mjs'
-import { opsNav, secretNav, termReqNav, permReqNav, HOME_TAB } from '../../lib/mobile/mobile.mjs'
+import { opsNav, secretNav, termReqNav, permReqNav, HOME_TAB, opFailInChatBar } from '../../lib/mobile/mobile.mjs'
 import {
   LAUNCH_GIVE_UP_MS, LAUNCH_POLL_MS, modelUsedOf, appearedIn, appearedModel, launchErrorText,
   progressView
@@ -236,7 +236,8 @@ export function useOpsRequests({
       await core.refreshRoster()
       showResult('ok', r.text)
     }
-    const opRunner = createOpRunner({ api: opsTransport, state: opsRunState, run: makeOpRun({ onArchived }), onDone: d => { void afterOpDone(d) } })
+    // 失敗：人正在「對話」分頁看著那位夥伴的對話（底部那一條看得到）才留在那一條上；從夥伴分頁的名單長按叫出選單、對話沒開著時，仍跳結果提示（不會無聲失敗）
+    const opRunner = createOpRunner({ api: opsTransport, state: opsRunState, run: makeOpRun({ onArchived }), failInBar: f => opFailInChatBar(f?.id, { tab: nav.tab, lastChat: lastChat.value }), onDone: d => { void afterOpDone(d) } })
     async function afterOpDone({ op }) {
       if (op === 'archive' || op === 'unarchive') return
       await core.refreshRoster()   // 狀態與名字變了：重新拉名單；對話鍵是夥伴代號，改名不換鍵，進度、釘選與正在看的對話都不用搬

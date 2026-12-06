@@ -25,7 +25,7 @@ export function usePaneCompose({
   inputPhase
 }) {
     // 看別台的終端時（電腦版）：輸入框直接打進那個終端（#1288），提示字與按鈕字跟著換
-    // 打字或觀看已經因為離開分頁而結束（狀態列有「重新看」）時退回「傳送」：要不要重新開始由本人按「重新看」決定，不由輸入框代按
+    // 打字或觀看已經因為離開分頁而結束（可重新開始）時退回「傳送」：要不要重新開始由本人用「終端」切換決定，不由輸入框代按
     const viewRestartable = computed(() => Boolean(typingEndedNote.value) || (remoteBar.value?.src === 'view' && remoteBar.value.restartable === true))
     // 等你按確認的夥伴（#1638）不能收信，但別台／手機的終端打字與按鍵列照常能用
     const remoteCompose = computed(() => remoteComposeOn({ canInput: canRemoteInput.value, isRoom: isRoom.value, friend: props.friend, restartable: viewRestartable.value }))

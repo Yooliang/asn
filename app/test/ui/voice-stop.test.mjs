@@ -227,14 +227,12 @@ test('計時器預設值不能直接放 setTimeout／clearTimeout（WebView2 當
   assert.doesNotThrow(() => clearTimeout(holder.setTimer(() => {}, 1)))
 })
 
-test('語音狀態文字放在底下狀態列，不放在輸入框上方', () => {
+test('語音狀態文字放在底下狀態列（走底部條的固定函式），不放在輸入框上方；打字警示（90）排在語音提示（70）前面', async () => {
   const s = jsSource('ui/lib/chat/chatpane.mjs')
   assert.ok(!s.includes('class="voice-note"'), '輸入框上方不再有 voice-note')
-  // 打字中、送不出去（danger）的警示排在語音提示前面（語音提示並列在後面，不蓋掉警示與「結束打字」）；其他等級在語音提示之後
   const bar = s.slice(s.indexOf('<div class="typing"'), s.indexOf('<teleport'))
-  const iDanger = bar.indexOf("v-if=\"remoteBar && remoteBar.level === 'danger'\""), iVoice = bar.indexOf('v-else-if="voiceNote"'), iOther = bar.indexOf('v-else-if="remoteBar"')
-  assert.ok(iDanger >= 0 && iDanger < iVoice && iVoice < iOther, '警示 → 語音提示 → 其他遠端狀態')
-  assert.match(bar, /v-if="remoteBar\.stoppable"[^>]*@click="stopTyping"/, '警示裡有結束打字')
-  assert.match(bar, /v-if="voiceNote">\s*\{\{ voiceNote \}\}<\/span>/, '警示與語音提示並列')
-  assert.match(bar, /<template v-else-if="voiceNote">\{\{ voiceNote \}\}<span class="typing-extra" v-if="opLine"> \{\{ opLine\.text \}\}<\/span><\/template>/, '語音狀態文字放在底下狀態列；夥伴操作的進度字（#2177）附在後面，不被蓋掉')
+  assert.ok(!bar.includes('voiceNote') && !bar.includes('remoteBar') && !bar.includes('stopTyping'), '條上的範本不自己判斷語音提示與遠端狀態，也沒有結束打字的鈕')
+  assert.match(s, /say\(\{ key: 'voice', text, tone: voiceNoteTone\(text\), priority: BAR_PRIORITY\.voice, seconds: 0, record: fresh \? undefined : false \}\)/, '語音提示用語音的優先級說（只有這個窗格看得到、且是新發生的才留記錄）')
+  const { BAR_PRIORITY } = await import('../../ui/lib/status/bar-status.mjs')
+  assert.ok(BAR_PRIORITY.remoteTyping > BAR_PRIORITY.voice && BAR_PRIORITY.voice > BAR_PRIORITY.remoteHint, '打字警示 → 語音提示 → 其他遠端提示')
 })

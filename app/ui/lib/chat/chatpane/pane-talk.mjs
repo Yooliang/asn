@@ -13,12 +13,13 @@ import { buildNameHints } from '../../voice/stt-text.mjs'
 import { statusTip, tierOf } from '../sent-status.mjs'
 import { githubUrl, refOf, refRange, refTip } from '../msg-ref.mjs'
 import { clearAndFocus, focusCompose, focusComposeNow } from './focus.mjs'
+import { BAR_PRIORITY } from '../../status/bar-status.mjs'
 
 const { nextTick, ref, watch, computed, onBeforeUnmount, onMounted } = Vue
 
 export function usePaneTalk({
   props, emit, draft, pickerOpen, replying, msgsEl, composeEl, isRoom, displayOnly, isNotice, scrollDown,
-  getKeep, setKeep, setHoldUntil, shotOk, viewer, stepViewer, closeViewer
+  getKeep, setKeep, setHoldUntil, shotOk, viewer, stepViewer, closeViewer, bar, say, fid
 }) {
     function insertEmo(code) {
       draft.value = (draft.value ? draft.value + ' ' : '') + code
@@ -47,29 +48,29 @@ export function usePaneTalk({
     }
     const cancelReply = () => clearAndFocus(replying, composeEl)
     const msgQuote = m => m?.reply ?? splitQuote(m?.text).quote
-    const jumpNote = ref('')
+    // 跳轉的提示（找不到、載不到、往前載入中、長按編號的「開啟 GitHub …」）走底部條的固定函式：說完預設 5 秒自己消失，載入中的那一句由來源撤回。
+    // 跳轉類一律不留記錄（record:false）：長按編號的提示 repo 名一長就會超過一行的字數門檻，不能因此寫進對話尾端
+    const noteFor = text => say({ key: 'jump', text, priority: BAR_PRIORITY.other, record: false })
     function jumpTo(m, i) {
       const q = msgQuote(m)
       const at = findQuoted(props.log, i, q, { meName: props.me.nick })
       const el = at >= 0 ? msgsEl.value?.querySelector(`[data-i="${at}"]`) : null
-      clearTimeout(jumpTimer)
-      if (!el) { jumpNote.value = '找不到原訊息，可能在更早的紀錄。'; jumpTimer = setTimeout(() => { jumpNote.value = '' }, 3500); return }
-      jumpNote.value = ''
+      if (!el) { noteFor('找不到原訊息，可能在更早的紀錄。'); return }
+      bar.withdraw('jump')
       el.scrollIntoView({ block: 'center', behavior: 'smooth' })
       el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1400)
     }
-    let jumpTimer = null
-    const noteFor = (text, ms = 3500) => { clearTimeout(jumpTimer); jumpNote.value = text; jumpTimer = setTimeout(() => { jumpNote.value = '' }, ms) }
     const flashEl = el => { setHoldUntil(Date.now() + 1500); el.scrollIntoView({ block: 'center', behavior: 'smooth' }); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1400) }
     // ---- 訊息裡的編號（#1530）：GitHub 開網頁；群組訊息跳到那一則並標亮，還沒載入就先往前載入 ----
     const seqEl = n => { const at = props.log.findIndex(m => m?.seq === n); return at >= 0 ? msgsEl.value?.querySelector(`[data-i="${at}"]`) : null }
     async function jumpToSeq(n) {
+      const owner = fid()   // 往前載入要等：手機的窗格跨夥伴重用，載入回來時人可能已經切到另一位，那就不要去標亮新那位的同號訊息
       let el = seqEl(n)
-      if (el) { clearTimeout(jumpTimer); jumpNote.value = ''; flashEl(el); return }
+      if (el) { bar.withdraw('jump'); flashEl(el); return }
       const { hi } = refRange(props.log, props.friend?.lastSeq)
       if (hi && n > hi) { noteFor(`群組裡還沒有第 ${n} 則。`); return }
       if (!props.loadOlder || !props.friend) { noteFor('這則太舊，載不到。'); return }
-      clearTimeout(jumpTimer); jumpNote.value = `正在往前載入第 ${n} 則…`
+      say({ key: 'jump', text: `正在往前載入第 ${n} 則…`, tone: 'working', priority: BAR_PRIORITY.progress, seconds: 0, record: false })
       // 補載進來的記錄更新不要把畫面拉到底（跟往上捲載入一樣借用 keep；別的載入正在用就不動它）
       const box = msgsEl.value, mine = !getKeep() && !!box
       if (mine) setKeep({ top: box.scrollTop, h: box.scrollHeight })
@@ -77,8 +78,9 @@ export function usePaneTalk({
       try { r = await props.loadOlder(props.friend.id, { toSeq: n }) } catch { r = { error: true } }
       await nextTick(); await new Promise(res => requestAnimationFrame(() => res()))
       if (mine) setKeep(null)
+      if (fid() !== owner) return
       el = seqEl(n)
-      if (el) { clearTimeout(jumpTimer); jumpNote.value = ''; flashEl(el) } else noteFor(r?.error ? '載入失敗，請稍後再試。' : '這則太舊，載不到。')
+      if (el) { bar.withdraw('jump'); flashEl(el) } else noteFor(r?.error ? '載入失敗，請稍後再試。' : '這則太舊，載不到。')
     }
     const openRef = ref => {
       if (ref.kind === 'github') {
@@ -93,13 +95,13 @@ export function usePaneTalk({
       clearTimeout(pressTimer); pressed = false
       if (!r || ev.pointerType !== 'touch') return
       pressAt = [ev.clientX, ev.clientY]
-      pressTimer = setTimeout(() => { pressed = true; noteFor(refTip(r.kind, r.n, r.repo), 3000) }, 500)
+      pressTimer = setTimeout(() => { pressed = true; noteFor(refTip(r.kind, r.n, r.repo)) }, 500)
     }
     const onRefMove = ev => { if (pressAt && Math.hypot(ev.clientX - pressAt[0], ev.clientY - pressAt[1]) > 10) { clearTimeout(pressTimer); pressAt = null } }
     const onRefUp = () => { clearTimeout(pressTimer); pressAt = null }
     const onRefMenu = ev => { if (refOf(ev?.target)) ev.preventDefault() }
     const onRefKey = ev => { const r = refOf(ev?.target); if (r) { ev.preventDefault(); openRef(r) } }
-    watch(() => props.friend?.id, () => { replying.value = null; jumpNote.value = '' })
+    watch(() => props.friend?.id, () => { replying.value = null })
     const spkOf = m => props.friend?.spk?.[m.fk] ?? null   // 後台給的成員狀態 { vendor, off }；舊後台沒有就是 null（當在線、廠商不明）
     const spkOff = m => spkOf(m)?.off === true
     const spkVendorKey = m => String(spkOf(m)?.vendor ?? '') || 'other'   // 發言者的廠商鍵（舊後台沒帶就用通用圖）；圖示由 <asn-avatar> 換成內建固定字串
@@ -182,7 +184,7 @@ export function usePaneTalk({
       handleLinkClick(ev, url => openLink(url))
     }
     return {
-      insertEmo, micClick, canReply, startReply, actAt, tapMsg, cancelReply, msgQuote, jumpNote, jumpTo,
+      insertEmo, micClick, canReply, startReply, actAt, tapMsg, cancelReply, msgQuote, jumpTo,
       onRefDown, onRefMove, onRefUp, onRefMenu, onRefKey, spkOff, spkVendorKey, speakerAv, msgKey, msgTier,
       msgStatusTip, spk, speaking, speakTip, speak, micTip, call, showCallBtn, callActive, startCall, hangUp,
       showDictBtn, dictPhase, dictLabel, dictTip, dictClick, shownBody, voiceNote, closeDup, dupPressed, docEl,
