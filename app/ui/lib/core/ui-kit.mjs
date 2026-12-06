@@ -145,8 +145,9 @@ export const AsnNote = {
 //   電腦：呼叫端用 at 說這個動作發生在哪一區——'chat'＝對話視窗，放在訊息區下緣、輸入區正上方（錨點是 data-toast-anchor="chat"）；
 //   'list'＝名單頁，放在名單區下緣（錨點是 data-toast-anchor="list"，離搜尋框與分頁列最遠）。指定的那區看不到就改用另一區；都沒有就退回底部置中。
 //   手機（#2604）：沒有「哪一區」可說（呼叫端不給 at），改找底部的控制項、把提示放在它的上方：
-//   data-toast-anchor="sheet"＝底部浮層（抽屜、選單，整個浮層都是控制項，開著時優先）；"foot"＝頁面底部的控制項（輸入列、終端按鍵列、去處列、個人頁的狀態與登出、帳號頁的關閉鈕）。
-//   看得到的才算（畫面外的分頁、藏起來的不算），好幾個取第一個；一個都沒有才退回 kit.css 的 --toast-bottom（貼著底邊，line 外觀底部有分頁列時浮在它上方）。
+//   data-toast-anchor="sheet"＝底部浮層（抽屜、選單，整個浮層都是控制項，開著時優先）；"foot"＝頁面底部的控制項（輸入列、終端按鍵列、去處列、個人頁的狀態與個人訊息與登出、帳號頁的關閉鈕）。
+//   看得到的才算（畫面外的分頁、藏起來的不算）；同名的好幾個合起來當一個（上緣取最高的，個人頁的狀態、個人訊息、登出就是這樣合成一組）。
+//   只有預設位置的提示會蓋到（或貼近）它時才移到它上方，錨點離預設位置很遠就不動（見 toastPlace）；一個都沒有才退回 kit.css 的 --toast-bottom（貼著底邊，line 外觀底部有分頁列時浮在它上方）。
 // 失敗的原文由呼叫端先進 log，這裡只放白話一句。
 export const TOAST_KINDS = Object.freeze(['ok', 'fail'])
 export const TOAST_MS = Object.freeze({ ok: 4000, fail: 6000 })
@@ -169,22 +170,39 @@ export function toastView(kind = 'ok') {
 }
 
 export const TOAST_AT = Object.freeze(['chat', 'list'])
-export const TOAST_FOOT = Object.freeze(['sheet', 'foot'])   // 手機的底部控制項錨點（上面的說明）：先看浮層，再看頁面底部
+export const TOAST_ABOVE = Object.freeze(['sheet', 'foot'])   // 手機的底部控制項錨點（上面的說明）：先看浮層，再看頁面底部
 const TOAST_GAP = 8   // 貼著錨點下緣往上留的距離（像素）
-const TOAST_ROOM = 64   // 提示上方至少留給它的高度（一行提示 56 加 8）：錨點太高（浮層幾乎占滿畫面）時，提示不跑出畫面頂端
-const TOAST_REACH = 240   // 錨點下緣離視窗底邊超過這個距離＝它不在底部（例如內容很短的頁，關閉鈕停在畫面中間）：提示留在預設位置，不往上跳去蓋住內容。預設位置的帶子最高約 136（line 外觀 72 + 56 + 8），再加上頁面底部那一組控制項的上緣（個人頁的「狀態」）
+const TOAST_LINE = 56   // 一行提示的高度（kit.css：上下留白加一行字與關閉鈕的最小高度）：量不到提示本身時的估計
+const TOAST_DEFAULT_BOTTOM = 72   // 量不到提示在預設位置的方框時，假設它離底邊 72（kit.css 預設位置最高的情況：line 外觀浮在 58px 分頁列上方）
+/** 手機現在看得到的高度：有 visualViewport 用它（鍵盤、縮放會讓它變小），沒有退回 innerHeight。提示與錨點的算法共用這一個，不各自讀 */
+export function toastViewH(win = globalThis) {
+  const h = win.visualViewport?.height
+  return h > 0 ? h : win.innerHeight
+}
+/** 錨點方框看得到：有寬高，而且（手機）至少有一部分在畫面內——橫向排開的別頁、還沒捲到的、已經捲過的都不算 */
+const toastSeen = (r, viewH, viewW) => !!r && r.width >= 1 && r.height >= 1 && r.top < viewH && r.bottom > 0 && r.left < (viewW > 0 ? viewW : Infinity) && r.right > 0
 /**
  * 位置：給錨點的方框與視窗高度，回 { left, bottom, maxWidth }（都是 px 字串）；方框看不到（寬高 0）回 null。
  * 電腦（edge 'bottom'）：提示的下緣貼在錨點下緣往上 TOAST_GAP，水平置中在錨點內，寬度不超出錨點；'top'：貼上緣。
  * 手機（edge 'above'，#2604）：錨點是底部的控制項，提示放在它上方——只給 bottom（提示的下緣離錨點上緣 TOAST_GAP），左右與寬度照 kit.css
  * （置中、不超出畫面）；要再給視窗寬度 viewW，錨點在畫面外（手機的分頁是橫向排開的，別頁的錨點在畫面右邊）也算看不到。
- * 錨點不在底部（下緣離視窗底邊超過 TOAST_REACH，例如內容很短的頁、關閉鈕停在畫面中間）也回 null：提示留在預設位置，不往上跳去蓋住內容。純函式，測試直接用
+ * 第 5 個參數 toast＝提示放在預設位置（kit.css 的 --toast-bottom）時的方框 { top, height }，AsnToast 量提示本身得來，多行的長提示 height 就是多行的高度：
+ *   ① 要不要移位：預設位置的提示會蓋到錨點、或離錨點不到一個提示高度（錨點下緣比提示上緣高出的距離 < height）才移到錨點上方；
+ *      錨點整個在那一帶的上面（例如內容很短的頁，關閉鈕停在畫面中間）就回 null，提示留在預設位置，不往上跳去蓋住內容。
+ *      量提示本身而不寫死一個距離，是因為預設位置依外觀不同（line 外觀 72、其他貼底邊）、提示幾行也不同，用它自己的方框才會跟著走；
+ *      沒給或量不到就用一行高加 line 外觀的 72 估（偏保守：寧可多移位，也不蓋住控制項）。
+ *   ② 放不放得下：提示（實際高度）的上緣至少離畫面頂端 TOAST_GAP。錨點上方放不下（錨點上緣離頂端不到 height 加 2 個間距，例如橫放時占 85% 高的浮層、
+ *      或很長的失敗訊息）就貼著畫面頂端，蓋住錨點最上面的一小段——失敗訊息要整則讀得到、按得到「×」，比不蓋住更要緊；絕不退回預設位置去蓋住底部的控制項。
+ * 純函式，測試直接用
  */
-export function toastPlace(rect, viewH, edge = 'bottom', viewW = Infinity) {
+export function toastPlace(rect, viewH, edge = 'bottom', viewW = Infinity, toast = null) {
   if (!rect || !(rect.width >= 1) || !(rect.height >= 1) || !(viewH > 0)) return null
   if (edge === 'above') {
-    if (!(rect.top < viewH && rect.bottom > viewH - TOAST_REACH && rect.left < (viewW > 0 ? viewW : Infinity) && rect.right > 0)) return null
-    return { bottom: `${Math.max(0, Math.min(viewH - TOAST_ROOM, Math.round(viewH - rect.top + TOAST_GAP)))}px` }
+    const known = toast?.height >= 1
+    const h = known ? toast.height : TOAST_LINE
+    const top = known ? toast.top : viewH - TOAST_DEFAULT_BOTTOM - TOAST_LINE
+    if (!toastSeen(rect, viewH, viewW) || !(rect.bottom > top - h)) return null
+    return { bottom: `${Math.max(0, Math.min(viewH - h - TOAST_GAP, Math.round(viewH - rect.top + TOAST_GAP)))}px` }
   }
   const left = `${Math.round(rect.left + rect.width / 2)}px`, maxWidth = `${Math.max(120, Math.round(rect.width - 2 * TOAST_GAP))}px`
   // 貼上緣（終端或對方畫面：上緣是較舊的輸出，不擋正在打字的那一行）：提示的上緣貼在錨點上緣往下 TOAST_GAP，往下長
@@ -196,19 +214,22 @@ export function toastPlace(rect, viewH, edge = 'bottom', viewW = Infinity) {
  *   ① 手機的底部浮層 sheet（開著時它蓋住底部，優先；電腦沒有這種錨點）
  *   ② 電腦：at 指定的那區（看不到就改找另一區）；手機沒給 at 就略過
  *   ③ 手機頁面底部的控制項 foot
- * 同一個名稱可能有好幾個（整合模式每個對話分頁各一個，沒作用中的藏起來；手機的分頁橫向排開，別頁的在畫面外），所以逐一看、取第一個看得到的（方框有寬高；手機的兩種還要在畫面內）。
+ * 同一個名稱可能有好幾個（整合模式每個對話分頁各一個，沒作用中的藏起來；手機的分頁橫向排開，別頁的在畫面外），所以逐一看、只算看得到的（方框有寬高；手機的兩種還要在畫面內）。
+ * 電腦的區錨點取第一個看得到的；手機的 sheet、foot 把看得到的合起來當一個——上緣取最高的（不是 DOM 裡第一個）、下緣取最低的：
+ * 個人頁的「狀態、個人訊息、登出」分在表單卡裡外三處，提示要放在這一整組的上面，只掛第一個會蓋到下面兩個。
+ * toast 是個函式，回提示在預設位置的方框（給 toastPlace 的第 5 個參數）；手機才會用到，要用才量、只量一次。
  * 區錨點上的 data-toast-edge="top" 表示貼上緣（終端與對方畫面），沒有就貼下緣（訊息區、名單區）
  */
-export function toastAnchorStyle(at, doc = globalThis.document, viewH = globalThis.innerHeight, viewW = globalThis.innerWidth) {
+export function toastAnchorStyle(at, doc = globalThis.document, viewH = toastViewH(), viewW = globalThis.innerWidth, toast = null) {
   if (!doc?.querySelectorAll) return null
+  let box = null
   const above = name => {
-    for (const el of doc.querySelectorAll(`[data-toast-anchor="${name}"]`)) {
-      const p = toastPlace(el.getBoundingClientRect(), viewH, 'above', viewW)
-      if (p) return p
-    }
-    return null
+    const seen = [...doc.querySelectorAll(`[data-toast-anchor="${name}"]`)].map(el => el.getBoundingClientRect()).filter(r => toastSeen(r, viewH, viewW))
+    if (!seen.length) return null
+    const [left, right, top, bottom] = [Math.min(...seen.map(r => r.left)), Math.max(...seen.map(r => r.right)), Math.min(...seen.map(r => r.top)), Math.max(...seen.map(r => r.bottom))]
+    return toastPlace({ left, right, top, bottom, width: right - left, height: bottom - top }, viewH, 'above', viewW, box ??= toast?.() ?? null)
   }
-  const [sheet, foot] = TOAST_FOOT
+  const [sheet, foot] = TOAST_ABOVE
   const sheetPlace = above(sheet)
   if (sheetPlace) return sheetPlace
   if (TOAST_AT.includes(at)) {
@@ -276,7 +297,18 @@ export const AsnToast = {
     const view = computed(() => toastView(cur.value.kind))
     // 出現時（與視窗大小改變時）量錨點的位置：電腦依 at 找區，手機找底部的控制項（toastAnchorStyle）；一個錨點都找不到就沒有行內位置，走 kit.css 的預設位置（底部置中）
     const place = ref(null)
-    const replace = () => { place.value = cur.value.text ? toastAnchorStyle(cur.value.at) : null }
+    // 提示放在預設位置（kit.css）時的方框：暫時拿掉行內位置量一下再放回去（同一個同步動作，畫面不會閃）；還沒畫出來或量不到回 null，由 toastPlace 用估的
+    const el = ref(null)
+    const defaultBox = () => {
+      const e = el.value
+      if (!e?.getBoundingClientRect) return null
+      const keep = e.style.cssText
+      e.style.cssText = ''
+      const r = e.getBoundingClientRect()
+      e.style.cssText = keep
+      return r.height >= 1 ? { top: r.top, height: r.height } : null
+    }
+    const replace = () => { place.value = cur.value.text ? toastAnchorStyle(cur.value.at, globalThis.document, toastViewH(), globalThis.innerWidth, defaultBox) : null }
     const { watch, nextTick } = globalThis.Vue
     watch(() => cur.value.seq, () => { replace(); void nextTick(replace) }, { immediate: true })
     onMounted(() => globalThis.addEventListener?.('resize', replace))
@@ -284,9 +316,9 @@ export const AsnToast = {
     // 滑鼠停在提示上就暫停倒數、移開接著剩下的時間；觸控沒有 hover（點一下也會送 pointerenter，所以只認滑鼠），不管
     const hoverIn = e => { if (e?.pointerType === 'mouse') pauseResult() }
     const hoverOut = e => { if (e?.pointerType === 'mouse') resumeResult() }
-    return { cur, view, place, dismissResult, TOAST_CLOSE, hoverIn, hoverOut }
+    return { cur, view, place, el, dismissResult, TOAST_CLOSE, hoverIn, hoverOut }
   },
-  template: `<div v-if="cur.text" :key="cur.seq" :class="view.classes" :role="view.role" :style="place" @pointerenter="hoverIn" @pointerleave="hoverOut"><span class="asn-toast-text">{{ cur.text }}</span><button type="button" class="asn-toast-close" :aria-label="TOAST_CLOSE" @click="dismissResult()">×</button></div>`,
+  template: `<div v-if="cur.text" :key="cur.seq" ref="el" :class="view.classes" :role="view.role" :style="place" @pointerenter="hoverIn" @pointerleave="hoverOut"><span class="asn-toast-text">{{ cur.text }}</span><button type="button" class="asn-toast-close" :aria-label="TOAST_CLOSE" @click="dismissResult()">×</button></div>`,
 }
 
 // ---------- 「⋯」選單（#2111 ⑥） ----------

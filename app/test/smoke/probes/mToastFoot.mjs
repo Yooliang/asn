@@ -12,11 +12,15 @@
 //   cloud   設定 → 雲端代理
 //   devs    設定 → 設備：內容很短，底部的「關閉」停在畫面中間——提示不准往上跳去蓋住設備列的「詳情」
 //   sweep   設定裡的每一個內頁逐一打開、各推一則提示、量有沒有蓋到控制項（防「新加的頁面沒人量」）
-// 每個情境三套外觀（aero、modern、line）× 手機 412／360 寬。量完把提示停住（不倒數），截圖才留得到。
+// 每個情境三套外觀（aero、modern、line）× 手機 412／360 寬；每個情境各推兩則——一則 80 字的長失敗訊息（規格上限，360 寬折成 4～5 行，提示高 100～150）、
+// 一句短的——都要過。主流程與 sweep 共用同一個量法（探測原始碼裡的 check）。量完把提示停住（不倒數），截圖才留得到。
+// 短提示：不准蓋到該頁任何控制項。長提示：一定要完整在畫面內、不准蓋到錨點那一組控制項（底部的輸入列、登出、關閉鈕、抽屜）與分頁列；
+// 錨點上方頁面本身的控制項（個人頁的「上限」輸入框、帳號頁的設備列按鈕）不算——提示高 100～150，放在整組上方就是會蓋到一部分，沒有哪個位置不蓋（規範的退路，見 ui-kit 的 toastPlace）。
 // 探測原始碼是字串，裡面不寫反斜線
 import { CATCH_END_JS, SLEEP_JS, VIS_JS, pollJs } from '../smoke-probe-js.mjs'
 
 const TEXT = '帳號切換沒有完成，請稍後再試。'
+const LONG = '帳號切換沒有完成：這台設備目前連不上伺服器，可能是網路暫時不穩，也可能是登入已經過期。請先確認網路連線正常，再回到帳號頁按一次「重新登入」，仍然不行請稍後再試。'
 export const TOAST_FOOT_KINDS = Object.freeze(['me', 'relogin', 'chat', 'list', 'notice', 'acct', 'cloud', 'devs', 'sweep'])
 export const TOAST_FOOT_SKINS = Object.freeze(['aero', 'modern', 'line'])
 export const TOAST_FOOT_WIDTHS = Object.freeze([412, 360])
@@ -31,6 +35,7 @@ const CONTROLS = {
   acct: '.m-fourth button, .m-fourth input, .m-fourth select',
   cloud: '.m-fourth button, .m-fourth input, .m-fourth select',
   devs: '.m-fourth button, .m-fourth input, .m-fourth select',
+  sweep: '.m-fourth button, .m-fourth input, .m-fourth select, .m-fourth textarea',
 }
 // 不算控制項：訊息串裡的按鈕（內容列）、對話頁頂端的標題列
 const CONTENT = '.msgs, .m-chathead'
@@ -38,8 +43,8 @@ const CONTENT = '.msgs, .m-chathead'
 export const mToastFootProbeSource = kind => `(async () => {
   try {
   const KIND = ${JSON.stringify(kind)};
-  const TEXT = ${JSON.stringify(TEXT)};
-  const CONTROLS = ${JSON.stringify(CONTROLS)};
+  const TEXTS = ${JSON.stringify([[LONG, false], [TEXT, true]])};
+  const SEL = ${JSON.stringify(CONTROLS[kind] ?? '')} + ', .m-tabs button';
   const CONTENT = ${JSON.stringify(CONTENT)};
   ${SLEEP_JS}
   ${VIS_JS}
@@ -49,6 +54,32 @@ export const mToastFootProbeSource = kind => `(async () => {
   const goTab = async label => { const b = await wait(() => tabBtn(label)); if (!b) return false; b.click(); await sleep(500); return true };
   const rowBtn = label => [...document.querySelectorAll('.m-row-btn')].find(b => vis(b) && (b.querySelector('b')?.textContent ?? '').trim() === label);
   const openRow = async label => { if (!(await goTab('設定'))) return '找不到「設定」分頁'; const b = await wait(() => rowBtn(label)); if (!b) return '設定裡找不到「' + label + '」'; b.click(); await sleep(600); return '' };
+  // 推一則失敗提示（手機呼叫端都不給 at，提示自己找底部控制項的位置）並量它：回空字串＝沒問題，否則是原因。主流程與 sweep 共用
+  const rectText = r => [r.left, r.top, r.right, r.bottom].map(Math.round).join(',');
+  const check = async (text, strict) => {
+    kit.showResult('fail', text);
+    await sleep(300);
+    kit.pauseResult();   // 停住倒數，截圖才留得到
+    const t = [...document.querySelectorAll('.asn-toast')].find(vis);
+    if (!t) return '沒有出現結果提示';
+    if ((t.querySelector('.asn-toast-text')?.textContent || '') !== text) return '提示的字不對';
+    const tr = t.getBoundingClientRect();
+    if (tr.top < 0 || tr.left < 0 || tr.right > innerWidth + 1 || tr.bottom > innerHeight + 1) return '提示沒有完整在畫面內：' + rectText(tr) + '（畫面 ' + innerWidth + 'x' + innerHeight + '）';
+    const name = e => ((e.getAttribute('aria-label') || e.textContent || e.placeholder || '').trim().slice(0, 12)) || e.tagName.toLowerCase();
+    const bad = [];
+    for (const e of document.querySelectorAll(SEL)) {
+      if (t.contains(e) || !vis(e) || e.closest(CONTENT) || (!strict && !e.closest('[data-toast-anchor], .m-tabs'))) continue;
+      const r = e.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0 && r.left < tr.right && r.right > tr.left && r.top < tr.bottom && r.bottom > tr.top) bad.push(name(e));
+    }
+    if (bad.length) return '提示蓋到了控制項：' + [...new Set(bad)].join('、') + '（提示 ' + rectText(tr) + '）';
+    if (KIND === 'relogin') {
+      const d = [...document.querySelectorAll('.m-rl')].find(vis).getBoundingClientRect();
+      if (tr.bottom > d.top + 1) return '提示要在整個抽屜上方：提示下緣 ' + Math.round(tr.bottom) + '，抽屜上緣 ' + Math.round(d.top);
+    }
+    return '';
+  };
+  const checkAll = async () => { for (const [text, strict] of TEXTS) { const r = await check(text, strict); if (r) return (strict ? '' : '長提示（' + text.length + ' 字）：') + r } return '' };
   let why = '';
   if (KIND === 'list') { if (!(await goTab('夥伴'))) why = '找不到「夥伴」分頁' }
   else if (KIND === 'notice') {
@@ -88,48 +119,19 @@ export const mToastFootProbeSource = kind => `(async () => {
       if (!b) return { ok: false, why: '設定裡找不到第 ' + (i + 1) + ' 列' };
       const title = (b.querySelector('b')?.textContent ?? '').trim(); titles.push(title);
       b.click(); await sleep(700);
-      kit.showResult('fail', TEXT); await sleep(300); kit.pauseResult();
-      const t = [...document.querySelectorAll('.asn-toast')].find(vis);
-      if (!t) { failed.push(title + '（沒有出現提示）'); continue }
-      const tr = t.getBoundingClientRect();
-      const bad = [];
-      for (const e of document.querySelectorAll('.m-fourth button, .m-fourth input, .m-fourth select, .m-fourth textarea, .m-tabs button')) {
-        if (t.contains(e) || !vis(e)) continue;
-        const r = e.getBoundingClientRect();
-        if (r.width > 0 && r.height > 0 && r.left < tr.right && r.right > tr.left && r.top < tr.bottom && r.bottom > tr.top && r.left >= 0 && r.right <= innerWidth) bad.push((e.getAttribute('aria-label') || e.textContent || e.placeholder || '').trim().slice(0, 10) || e.tagName.toLowerCase());
-      }
-      if (bad.length) failed.push(title + '：' + [...new Set(bad)].join('、'));
+      const r = await checkAll();
+      if (r) failed.push(title + '：' + r);
       kit.dismissResult();
       const back = [...document.querySelectorAll('.m-fourth .m-icon-btn')].find(e => vis(e) && e.getAttribute('aria-label') === '返回');
       if (back) { back.click(); await sleep(500) }
     }
-    if (failed.length) return { ok: false, why: '這些設定內頁的提示蓋到了控制項：' + failed.join('；') };
+    if (failed.length) return { ok: false, why: '這些設定內頁的提示有問題：' + failed.join('；') };
     return { ok: true, why: '設定內頁 ' + total + ' 個都沒有被蓋到：' + titles.join('、') };
   }
   await sleep(300);
-  // 手機呼叫端都不給 at；提示自己找底部控制項的位置
-  kit.showResult('fail', TEXT);
-  await sleep(300);
-  kit.pauseResult();   // 停住倒數，截圖才留得到
-  const t = [...document.querySelectorAll('.asn-toast')].find(vis);
-  if (!t) return { ok: false, why: '沒有出現結果提示' };
-  if ((t.querySelector('.asn-toast-text')?.textContent || '') !== TEXT) return { ok: false, why: '提示的字不對' };
-  const tr = t.getBoundingClientRect();
-  if (tr.top < 0 || tr.left < 0 || tr.right > innerWidth + 1 || tr.bottom > innerHeight + 1) return { ok: false, why: '提示沒有完整在畫面內：' + [tr.left, tr.top, tr.right, tr.bottom].map(Math.round).join(',') + '（畫面 ' + innerWidth + 'x' + innerHeight + '）' };
-  const hit = r => r.width > 0 && r.height > 0 && r.left < tr.right && r.right > tr.left && r.top < tr.bottom && r.bottom > tr.top;
-  const name = e => ((e.getAttribute('aria-label') || e.textContent || e.placeholder || '').trim().slice(0, 12)) || e.tagName.toLowerCase();
-  const bad = [];
-  const sel = CONTROLS[KIND] + ', .m-tabs button';
-  for (const e of document.querySelectorAll(sel)) {
-    if (t.contains(e) || !vis(e) || e.closest(CONTENT)) continue;
-    if (hit(e.getBoundingClientRect())) bad.push(name(e));
-  }
-  if (bad.length) return { ok: false, why: '提示蓋到了控制項：' + [...new Set(bad)].join('、') + '（提示 ' + [tr.left, tr.top, tr.right, tr.bottom].map(Math.round).join(',') + '）' };
-  if (KIND === 'relogin') {
-    const d = [...document.querySelectorAll('.m-rl')].find(vis).getBoundingClientRect();
-    if (tr.bottom > d.top + 1) return { ok: false, why: '提示要在整個抽屜上方：提示下緣 ' + Math.round(tr.bottom) + '，抽屜上緣 ' + Math.round(d.top) };
-  }
-  return { ok: true, why: '提示 ' + [tr.left, tr.top, tr.right, tr.bottom].map(Math.round).join(',') };
+  const r = await checkAll();
+  if (r) return { ok: false, why: r };
+  return { ok: true, why: '提示 ' + rectText([...document.querySelectorAll('.asn-toast')].find(vis).getBoundingClientRect()) };
   ${CATCH_END_JS}`
 
 // sweep 要逐一打開每個設定內頁（每個情境約 18 秒），只在 412 寬跑三套外觀；其餘情境都是 三套外觀 × 兩種寬度

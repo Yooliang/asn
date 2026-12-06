@@ -1,18 +1,18 @@
 // 守門：手機結果提示避開底部控制項（#2604／1763-17，畫面規範〈四之一〉位置 D 的手機規則）。
 // 手機沒有「哪一區」可說（呼叫端不給 at），提示改找底部的控制項、放在它的上方：
-//   data-toast-anchor="sheet"＝底部浮層（抽屜、選單），開著時優先；"foot"＝頁面底部的控制項（輸入列、終端按鍵列、個人頁的狀態與登出、帳號頁的關閉鈕）。
+//   data-toast-anchor="sheet"＝底部浮層（抽屜、選單），開著時優先；"foot"＝頁面底部的控制項（輸入列、終端按鍵列、個人頁的狀態與個人訊息與登出、帳號頁的關閉鈕）。
 // 這支分三段：
-//   ① 純函式 toastPlace 的 'above' 模式、toastAnchorStyle 的找錨點順序（happy-dom 不排版，方框用假的）
+//   ① 純函式 toastPlace 的 'above' 模式（要不要移位、多行長提示不出畫面頂端）、toastAnchorStyle 的找錨點（順序、同名合成一組）、toastViewH（happy-dom 不排版，方框用假的）
 //   ② 結構守門：每個手機的底部浮層、對話輸入列、個人頁、帳號頁都掛了錨點；錨點名稱不打錯；電腦版的畫面不多出錨點
 //   ③ kit.css 的預設值只在找不到錨點時用（72px 只有 line 外觀的底部分頁列才有）
-// 真的掛起來量矩形、三套外觀 × 兩種寬度不重疊，在 test/smoke/probes/mToastFoot.mjs（m-toast-* 情境）。
+// 真的掛起來量矩形、三套外觀 × 兩種寬度不重疊（短提示與 80 字長提示各一次），在 test/smoke/probes/mToastFoot.mjs（m-toast-* 情境）。
 // 還原驗證：把錨點拿掉、或把 'above' 的算法改壞，這裡與冒煙都會紅（做法與結果寫在 PR 說明）。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { AsnToast, TOAST_AT, TOAST_FOOT, dismissResult, showResult, toastAnchorStyle, toastPlace } from '../../ui/lib/core/ui-kit.mjs'
+import { AsnToast, TOAST_AT, TOAST_ABOVE, dismissResult, showResult, toastAnchorStyle, toastPlace, toastViewH } from '../../ui/lib/core/ui-kit.mjs'
 import { mountComponent } from '../helpers/render.mjs'
 
 const UI = fileURLToPath(new URL('../../ui/', import.meta.url))
@@ -32,6 +32,8 @@ function* uiFiles(dir = UI) {
 const rel = p => path.relative(UI, p).replace(/\\/g, '/')
 const HIDDEN = { left: 0, right: 0, top: 0, bottom: 0 }
 const VIEW_W = 412, VIEW_H = 800
+// 提示放在預設位置（kit.css）時的方框 { top, height }：一般外觀離底邊 16、line 外觀 72（浮在分頁列上方）、長提示折成四行（104 高）
+const ONE = { top: 728, height: 56 }, LINE = { top: 672, height: 56 }, FOUR = { top: 680, height: 104 }
 
 // ---- ① 純函式 ----
 test('#2604 toastPlace "above"：提示的下緣離錨點上緣 8、只給 bottom（左右與寬度照 CSS 置中）；錨點在畫面外或看不到回 null', () => {
@@ -48,20 +50,42 @@ test('#2604 toastPlace "above"：提示的下緣離錨點上緣 8、只給 botto
   assert.notEqual(toastPlace({ ...r, left: 411, right: 791 }, VIEW_H, 'above', VIEW_W), null, '還有一條邊在畫面內就算看得到')
 })
 
-test('#2604 toastPlace "above"：錨點不在底部（下緣離視窗底邊超過 240，例如內容很短的頁、關閉鈕停在畫面中間）回 null，提示留在預設位置不往上跳', () => {
-  const mid = { left: 16, right: 396, top: 400, bottom: 448, width: 380, height: 48 }   // 設備頁：三台設備下面的「關閉」
-  assert.equal(toastPlace(mid, VIEW_H, 'above', VIEW_W), null)
-  assert.equal(toastPlace({ ...mid, top: 512, bottom: 560 }, VIEW_H, 'above', VIEW_W), null, '下緣剛好離底邊 240＝不算在底部')
-  assert.deepEqual(toastPlace({ ...mid, top: 513, bottom: 561 }, VIEW_H, 'above', VIEW_W), { bottom: '295px' }, '再低 1 像素就算（個人頁的「狀態」那一組在這一帶）')
-  assert.deepEqual(toastPlace(mid, 460, 'above', VIEW_W), { bottom: '68px' }, '視窗縮到 460 高（例如跳出鍵盤）時，同一個錨點就在底部了')
+test('#2604 toastPlace "above"：要不要移位看「預設位置的提示」——蓋到或離不到一個提示高度才移到錨點上方，錨點離得遠回 null（提示不往上跳去蓋住內容）', () => {
+  const at = (bottom, h = 48) => ({ left: 16, right: 396, top: bottom - h, bottom, width: 380, height: h })
+  // 一般外觀：提示上緣 728，錨點下緣高過 728 - 56 = 672 以上才算離得遠
+  assert.equal(toastPlace(at(448), VIEW_H, 'above', VIEW_W, ONE), null, '設備頁：三台設備下面的「關閉」停在畫面中間')
+  assert.equal(toastPlace(at(672), VIEW_H, 'above', VIEW_W, ONE), null, '剛好離一個提示高度＝還不用移')
+  assert.deepEqual(toastPlace(at(673), VIEW_H, 'above', VIEW_W, ONE), { bottom: '183px' }, '再低 1 像素就移：800 - 625 + 8')
+  // 預設位置跟著外觀走：line 外觀提示上緣 672（浮在 58px 分頁列上方），門檻跟著升到 616——寫死一個距離做不到
+  assert.equal(toastPlace(at(616), VIEW_H, 'above', VIEW_W, LINE), null)
+  assert.notEqual(toastPlace(at(617), VIEW_H, 'above', VIEW_W, LINE), null)
+  assert.equal(toastPlace(at(617), VIEW_H, 'above', VIEW_W, ONE), null, '同一個錨點在一般外觀不用移（門檻 672），在 line 外觀要移：門檻不是同一條線')
+  // 多行的長提示：高度 104、預設上緣 680，門檻升到 576
+  assert.equal(toastPlace(at(600), VIEW_H, 'above', VIEW_W, ONE), null, '一行提示碰不到')
+  assert.deepEqual(toastPlace(at(600), VIEW_H, 'above', VIEW_W, FOUR), { bottom: '256px' }, '四行提示的預設位置高了，會蓋到＝要移：800 - 552 + 8')
+  // 視窗縮到 460 高（例如跳出鍵盤）：提示上緣跟著到 388，同一個錨點就在底部了
+  assert.deepEqual(toastPlace(at(448), 460, 'above', VIEW_W, { top: 388, height: 56 }), { bottom: '68px' })
+  // 沒給或量不到提示（高度 0）：用一行高加 line 外觀的 72 估，門檻 616——偏保守
+  assert.equal(toastPlace(at(616), VIEW_H, 'above', VIEW_W), null)
+  assert.notEqual(toastPlace(at(617), VIEW_H, 'above', VIEW_W, { top: 0, height: 0 }), null)
 })
 
-test('#2604 toastPlace "above"：錨點太高（浮層幾乎占滿畫面）時，提示不跑出畫面頂端；沒給視窗寬度時不看左右', () => {
+test('#2604 toastPlace "above"：提示（含多行長提示）不跑出畫面頂端；錨點太高放不下就貼頂端，不退回預設位置去蓋底部的控制項；沒給視窗寬度時不看左右', () => {
   const tall = { left: 0, right: 412, top: 40, bottom: 800, width: 412, height: 760 }
-  assert.deepEqual(toastPlace(tall, VIEW_H, 'above', VIEW_W), { bottom: '736px' }, '最多升到離頂端 64（一行提示加間距）')
+  assert.deepEqual(toastPlace(tall, VIEW_H, 'above', VIEW_W), { bottom: '736px' }, '一行：最多升到離頂端 8，提示上緣在 8')
+  assert.deepEqual(toastPlace(tall, VIEW_H, 'above', VIEW_W, FOUR), { bottom: '688px' }, '四行（104 高）：升得更少，上緣仍在 8')
   assert.deepEqual(toastPlace({ ...tall, top: 700 }, VIEW_H, 'above', VIEW_W), { bottom: '108px' })
   assert.deepEqual(toastPlace({ ...tall, left: 5000, right: 5412, top: 700 }, VIEW_H, 'above'), { bottom: '108px' }, '沒給寬度＝不看左右')
   assert.deepEqual(toastPlace({ ...tall, top: 799.6 }, VIEW_H, 'above', VIEW_W), { bottom: '8px' }, '四捨五入、不出負值')
+  // 掃過各種提示高度與錨點位置：提示上緣永遠 ≥ 8；放得下時（錨點上緣離頂端 ≥ 高度 + 16）提示的下緣一定在錨點上緣之上、不蓋到錨點
+  for (const height of [56, 80, 104, 128, 152]) {
+    for (const top of [0, 40, 100, 160, 300, 700]) {
+      const p = toastPlace({ left: 0, right: 412, top, bottom: 800, width: 412, height: 800 - top }, VIEW_H, 'above', VIEW_W, { top: VIEW_H - 16 - height, height })
+      const bottom = parseFloat(p.bottom)
+      assert.ok(VIEW_H - bottom - height >= 8, `高 ${height}、錨點上緣 ${top}：提示上緣 ${VIEW_H - bottom - height} 跑出頂端`)
+      if (top >= height + 16) assert.ok(VIEW_H - bottom <= top, `高 ${height}、錨點上緣 ${top}：放得下卻蓋到錨點`)
+    }
+  }
 })
 
 test('#2604 toastPlace 其他模式不變：電腦的下緣、上緣照舊（回傳的欄位與數字都沒動）', () => {
@@ -71,10 +95,16 @@ test('#2604 toastPlace 其他模式不變：電腦的下緣、上緣照舊（回
   assert.deepEqual(toastPlace(r, 640, 'top'), { left: '670px', top: '148px', bottom: 'auto', maxWidth: '424px' })
 })
 
-test('#2604 TOAST_FOOT 只有 sheet 與 foot，跟電腦的 TOAST_AT（chat、list）不重名', () => {
-  assert.deepEqual([...TOAST_FOOT], ['sheet', 'foot'])
+test('#2604 TOAST_ABOVE 只有 sheet 與 foot，跟電腦的 TOAST_AT（chat、list）不重名', () => {
+  assert.deepEqual([...TOAST_ABOVE], ['sheet', 'foot'])
   assert.deepEqual([...TOAST_AT], ['chat', 'list'])
-  assert.deepEqual(TOAST_FOOT.filter(n => TOAST_AT.includes(n)), [])
+  assert.deepEqual(TOAST_ABOVE.filter(n => TOAST_AT.includes(n)), [])
+})
+
+test('#2604 toastViewH：有 visualViewport 用它的高度（鍵盤、縮放會讓它變小），沒有或讀到 0 退回 innerHeight', () => {
+  assert.equal(toastViewH({ visualViewport: { height: 520 }, innerHeight: 800 }), 520)
+  assert.equal(toastViewH({ innerHeight: 800 }), 800)
+  assert.equal(toastViewH({ visualViewport: { height: 0 }, innerHeight: 800 }), 800)
 })
 
 // ---- toastAnchorStyle 找錨點的順序 ----
@@ -92,15 +122,28 @@ test('#2604 toastAnchorStyle 手機（沒給 at）：找 foot 錨點，放在它
   try { assert.equal(toastAnchorStyle('', none.document, VIEW_H, VIEW_W), null, '畫面上沒有任何錨點') } finally { none.unmount() }
 })
 
-test('#2604 toastAnchorStyle：好幾個 foot 錨點取第一個「看得到」的（藏起來的、在畫面外的分頁略過），不是第一個', () => {
+test('#2604 toastAnchorStyle：好幾個 foot 錨點只算「看得到」的（藏起來的、在畫面外的分頁略過），取上緣最高的，不是 DOM 裡第一個', () => {
   const m = mountAnchors('<div id="a" data-toast-anchor="foot"></div><div id="b" data-toast-anchor="foot"></div><div id="c" data-toast-anchor="foot"></div>')
   try {
     box(m.find('#a'), HIDDEN)                                              // 藏起來
-    box(m.find('#b'), { left: 412, right: 792, top: 700, bottom: 760 })      // 別頁（在畫面右邊）
+    box(m.find('#b'), { left: 412, right: 792, top: 600, bottom: 760 })      // 別頁（在畫面右邊，上緣更高也不算）
     box(m.find('#c'), { left: 0, right: 412, top: 650, bottom: 700 })        // 目前這頁
     assert.deepEqual(toastAnchorStyle('', m.document, VIEW_H, VIEW_W), { bottom: '158px' }, '選到第三個')
-    box(m.find('#a'), { left: 0, right: 412, top: 720, bottom: 760 })        // 第一個看得到就用第一個
-    assert.deepEqual(toastAnchorStyle('', m.document, VIEW_H, VIEW_W), { bottom: '88px' })
+    box(m.find('#a'), { left: 0, right: 412, top: 720, bottom: 760 })        // DOM 裡第一個看得到，但比 #c 低：取 #c（上緣 650）
+    assert.deepEqual(toastAnchorStyle('', m.document, VIEW_H, VIEW_W), { bottom: '158px' }, '上緣最高的 650，不是第一個的 720（那會是 88）')
+    box(m.find('#a'), { left: 0, right: 412, top: 600, bottom: 640 })        // #a 比 #c 高：取 #a
+    assert.deepEqual(toastAnchorStyle('', m.document, VIEW_H, VIEW_W), { bottom: '208px' })
+  } finally { m.unmount() }
+})
+
+test('#2604 toastAnchorStyle：同名的錨點合起來當一組——個人頁的狀態、個人訊息、登出分在表單卡裡外，只有下面的在底部也要放在整組上面；整組離底部很遠就不動', () => {
+  const m = mountAnchors('<div id="s" data-toast-anchor="foot"></div><div id="p" data-toast-anchor="foot"></div><div id="o" data-toast-anchor="foot"></div>')
+  const place = (s, p, o) => { box(m.find('#s'), s); box(m.find('#p'), p); box(m.find('#o'), o); return toastAnchorStyle('', m.document, VIEW_H, VIEW_W, () => ONE) }
+  try {
+    const status = { left: 16, right: 396, top: 300, bottom: 380 }, psm = { left: 16, right: 396, top: 390, bottom: 470 }, logout = { left: 16, right: 396, top: 700, bottom: 760 }
+    assert.deepEqual(place(status, psm, logout), { bottom: '508px' }, '登出在底部：整組算進來，放在「狀態」上方（800 - 300 + 8）')
+    assert.equal(place(status, psm, HIDDEN), null, '登出還在畫面下面（沒捲到）、其餘離底部很遠：不動')
+    assert.deepEqual(place(status, { ...psm, top: 600, bottom: 690 }, { ...logout, top: 800, bottom: 860 }), { bottom: '508px' }, '個人訊息已在底部、登出還沒捲到：照樣放在「狀態」上方，不蓋到上面的下拉選單')
   } finally { m.unmount() }
 })
 
@@ -140,7 +183,52 @@ test('#2604 AsnToast：手機（沒給 at）依 foot 錨點只寫 bottom，不�
     showResult('fail', '再來一則')
     await settle(m)
     assert.doesNotMatch(m.find('.asn-toast').getAttribute('style') || '', /bottom/, '錨點不見＝預設位置（kit.css）')
+    // 鍵盤跳出來：看得到的高度（visualViewport）縮成 600，量位置要用它，不是 innerHeight 的 800
+    Object.defineProperty(globalThis, 'visualViewport', { value: { height: 600 }, configurable: true, writable: true })
+    box(el, { left: 0, right: VIEW_W, top: 500, bottom: 560 })
+    assert.deepEqual(toastAnchorStyle('', anchor.document), { bottom: '108px' }, '600 - 500 + 8（改用 innerHeight 的 800 算，錨點下緣 560 離預設位置還有一個提示高度以上，不會移位、回 null）')
   } finally {
+    dismissResult()
+    delete globalThis.visualViewport
+    if (old.h) Object.defineProperty(globalThis, 'innerHeight', old.h); else delete globalThis.innerHeight
+    if (old.w) Object.defineProperty(globalThis, 'innerWidth', old.w); else delete globalThis.innerWidth
+    m.unmount(); anchor.unmount()
+  }
+})
+
+test('#2604 AsnToast：量提示在預設位置的方框（先拿掉行內位置再量）；80 字長提示折成多行，依實際高度決定移不移、不跑出畫面頂端', async () => {
+  const LONG = '帳號切換沒有完成：這台設備目前連不上伺服器，可能是網路暫時不穩，也可能是登入已經過期。請先確認網路連線正常，再回到帳號頁按一次「重新登入」，仍然不行請稍後再試。'
+  assert.equal([...LONG].length, 80, '規格上限約 80 字')
+  const anchor = mountAnchors('<div id="f" data-toast-anchor="foot"></div>')
+  const el = anchor.find('#f')
+  const old = { h: Object.getOwnPropertyDescriptor(globalThis, 'innerHeight'), w: Object.getOwnPropertyDescriptor(globalThis, 'innerWidth') }
+  Object.defineProperty(globalThis, 'innerHeight', { value: VIEW_H, configurable: true, writable: true })
+  Object.defineProperty(globalThis, 'innerWidth', { value: VIEW_W, configurable: true, writable: true })
+  const m = mountComponent(AsnToast, {})
+  // happy-dom 不排版：假裝提示的高度依字數（一行 56、長的折四行 104），預設離底邊 16；有行內 bottom 就照它放——
+  // 量的時候若沒先拿掉行內位置，量到的就不是預設位置，下面短提示那一條會紅
+  const proto = globalThis.Element.prototype, real = proto.getBoundingClientRect
+  proto.getBoundingClientRect = function () {
+    if (!this.classList?.contains('asn-toast')) return real.call(this)
+    const height = this.textContent.length > 30 ? 104 : 56, bottom = this.style.bottom ? parseFloat(this.style.bottom) : 16
+    return { left: 0, right: VIEW_W, width: VIEW_W, height, top: VIEW_H - bottom - height, bottom: VIEW_H - bottom }
+  }
+  const style = () => m.find('.asn-toast').getAttribute('style') || ''
+  try {
+    await settle(m)
+    box(el, { left: 0, right: VIEW_W, top: 600, bottom: 650 })
+    showResult('fail', '帳號切換沒有完成，請稍後再試。')
+    await settle(m)
+    assert.doesNotMatch(style(), /bottom/, '一行提示：預設位置離錨點還有一個提示高度以上，不移')
+    showResult('fail', LONG)
+    await settle(m)
+    assert.match(style(), /bottom:\s*208px/, '同一個錨點，長提示折成多行、預設位置高了，會蓋到＝移到錨點上方（800 - 600 + 8）')
+    box(el, { left: 0, right: VIEW_W, top: 40, bottom: 800 })
+    showResult('fail', LONG)
+    await settle(m)
+    assert.match(style(), /bottom:\s*688px/, '錨點占滿畫面：長提示上緣停在離頂端 8（800 - 104 - 8），不跑出頂端')
+  } finally {
+    proto.getBoundingClientRect = real
     dismissResult()
     if (old.h) Object.defineProperty(globalThis, 'innerHeight', old.h); else delete globalThis.innerHeight
     if (old.w) Object.defineProperty(globalThis, 'innerWidth', old.w); else delete globalThis.innerWidth
@@ -173,11 +261,14 @@ test('#2604 結構：對話輸入列與終端按鍵列只在手機掛 foot 錨�
   assert.match(t, /data-toast-anchor="chat"|ref="msgs"/, '訊息區的 chat 錨點在 chatpane.mjs，沒搬動')
 })
 
-test('#2604 結構：個人頁（手機版面）的「狀態」那一組掛 foot 錨點，電腦版面（split）沒有', () => {
+test('#2604 結構：個人頁（手機版面）的「狀態、個人訊息、登出」三處都掛 foot 錨點（程式把它們合成一組），電腦版面（split）沒有', () => {
   const src = read('parts/profile-panel.mjs')
   const [split, stack] = src.split('<template v-else>')
   assert.ok(stack, '找得到手機（stack）版面')
   assert.match(stack, /<label data-toast-anchor="foot">狀態<select/, '狀態、個人訊息、登出是個人頁最下面的一組控制項，提示放在它們上方')
+  assert.match(stack, /<label data-toast-anchor="foot">個人訊息<input/)
+  assert.match(stack, /<div class="m-logout" data-toast-anchor="foot">/, '登出在表單卡外面，另掛一個（表單卡的框線與間距不動，所以不用一個容器包起來）')
+  assert.equal(stack.match(/data-toast-anchor="foot"/g).length, 3, '這一組就是這三處，多掛或少掛都要有意識地改')
   assert.doesNotMatch(split, /data-toast-anchor/, '電腦（split）版面沒有錨點')
 })
 
@@ -193,7 +284,7 @@ test('#2604 結構：帳號頁底部的「關閉／返回」鈕（三種畫面�
 })
 
 test('#2604 結構：data-toast-anchor 的名稱只准是 chat、list、sheet、foot（打錯字就沒有人找得到）', () => {
-  const allowed = new Set([...TOAST_AT, ...TOAST_FOOT])
+  const allowed = new Set([...TOAST_AT, ...TOAST_ABOVE])
   const bad = []
   for (const p of uiFiles()) {
     for (const m of fs.readFileSync(p, 'utf8').matchAll(/data-toast-anchor="([^"]*)"/g)) {
