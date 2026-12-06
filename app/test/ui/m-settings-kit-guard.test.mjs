@@ -148,3 +148,16 @@ test('#2105 手機設備列表（AsnDeviceList／AsnDeviceRow 的手機版面）
   assert.match(find("$emit('forget', r)", src).attrs, /state="danger"/)
   for (const click of ["$emit('open', d.key)", "$emit('restore', r)"]) assert.ok(!/state="danger"/.test(find(click, src).attrs), `${click} 不該是危險鈕`)
 })
+
+// 「帳號清單」搬進 AsnAccountList（#1763 C8a）：帳號頁（kind === 'acct'）本來就不在上面算的「設定頁」那一段（SET），門檻 18 不變、不放寬。
+// 這一段另外守：手機版面（stack）整塊沒有按鈕（帳號卡的「切換」「重新登入」在 AsnAccountCard；還沒登入 Codex 的那一列 m-btn 本來就在 m.html 的預設插槽裡、沒動）、
+// 沒有舊 m-btn、沒有裸 <button>；m.js 註冊元件；m.html 的標籤傳 stack。
+test('#2105 手機帳號清單（AsnAccountList 的手機版面）：整塊沒有按鈕、沒有 m-btn；m.js 註冊元件、m.html 傳 stack', () => {
+  const src = read('../../ui/parts/account-list.mjs')
+  const stack = src.slice(src.indexOf('<section v-else class="m-dv-my"'))
+  assert.ok(stack.includes('m-dv-my-v') && stack.includes('m-dv-accts'), '前提：切得到手機版面')
+  assert.equal(buttons(stack).length, 0, '手機帳號清單沒有共用按鈕')
+  assert.ok(!/<button[\s>]/.test(stack) && !/\bm-btn\b/.test(stack), '沒有裸 <button>、沒有舊 m-btn')
+  assert.match(MJS, /app\.component\('AsnAccountList', AsnAccountList\)/)
+  assert.match(HTML, /<asn-account-list[^>]*layout="stack"/)
+})

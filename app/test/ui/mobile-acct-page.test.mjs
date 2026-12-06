@@ -90,8 +90,12 @@ test('整頁畫面接線（細部頁）：廠商卡片、帳號列、虛線未�
   assert.match(rowStack, /class="m-dv-detail"/)
   assert.match(rowStack, /m-dv-dot/)
   assert.doesNotMatch(pane, /v-for="v in acctCur\.vendors"/, '#1860：細部頁沒有廠商卡片')
-  assert.match(pane, /vendorIconSvg\(v\.key\)/)
-  assert.match(pane, /v-for="a in v\.accounts"/)   // 帳號頁的卡片
+  // 帳號清單搬進 AsnAccountList（#1763 C8a）：廠牌圖示與「每個帳號一張卡」的迴圈在元件的手機版面（stack），殼只剩 asn-account-list 標籤與 card 插槽；意圖不變
+  const listSrc = read('ui', 'parts', 'account-list.mjs')
+  const listStack = listSrc.slice(listSrc.indexOf('<section v-else class="m-dv-my"'))
+  assert.match(listStack, /vendorIconSvg\(v\.key\)/)
+  assert.match(listStack, /v-for="a in v\.accounts"/)   // 帳號頁的卡片
+  assert.match(pane, /<asn-account-list[^>]*layout="stack"[^>]*:vendors="acctMy\.vendors"[^>]*>\s*<template #card="\{ vendor: v, acct: a \}">\s*<asn-account-card/, '殼只剩帳號清單標籤、card 插槽與帳號卡')
   assert.doesNotMatch(pane, /acctLines|acctCardGo/, '#1860：設備頁沒有帳號行，也沒有點進帳號頁的跳轉')
   assert.match(pane, /<asn-account-card[^>]*layout="stack"/, '#2698：帳號頁的卡片是共用的帳號卡元件（手機版面 stack），「使用中」只在設備列的鈕上')
   assert.match(pane, /class="m-dv-body" :class="{ off:/, '新電腦引導卡與確認／進度的容器')
