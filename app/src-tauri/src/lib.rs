@@ -22,7 +22,7 @@ mod android_update;
 #[path = "media/attach.rs"] mod attach;
 #[path = "media/attach_cache.rs"] #[cfg_attr(not(feature = "gui"), allow(dead_code))]
 mod attach_cache;
-#[path = "media/saved_loc.rs"] #[allow(dead_code)] mod saved_loc;   // 附件存檔位置表（#2746，純邏輯）：電腦與手機共用，各有一半函式在另一邊用不到
+#[path = "media/download_mark.rs"] mod download_mark; #[path = "media/saved_loc.rs"] #[allow(dead_code)] mod saved_loc;   // 標記為網路下載（download_mark）＋附件存檔位置表（saved_loc，#2746）：純邏輯，電腦與手機共用；saved_loc 各有一半函式在另一邊用不到
 #[path = "accounts/auth.rs"] mod auth;
 #[path = "accounts/auth_notice.rs"] mod auth_notice;   // 登入失效要看得見（#1764）
 #[path = "media/avatar.rs"] mod avatar;
