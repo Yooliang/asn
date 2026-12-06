@@ -123,6 +123,23 @@ test('「聲音」不另外加能力：通知聲音、震動聲音、收到檔�
   assert.ok(!Object.keys(capsDesktop).some(k => /sound|聲音/i.test(k)), '聲音不另外加能力')
 })
 
+test('只關掉 desktopToast（其餘能力照開）：右下角通知那一組四項全部消失，震動與推播仍在（#2456 二審）', () => {
+  const need = settingNeeds('notify')
+  assert.deepEqual(need, ['desktopToast'], '右下角通知那一組只看 desktopToast')
+  // 基底用真的能力表：安卓表加開 desktopToast，兩組都在；再只把 desktopToast 關掉
+  const on = { ...capsAndroid, desktopToast: true }
+  const off = { ...on, desktopToast: false }
+  assert.deepEqual(notifyItems(on).filter(i => i.token === 'notify').map(i => i.label), NOTIFY_ITEMS.map(i => i.label), '開著時四項都在')
+  assert.equal(NOTIFY_ITEMS.length, 4)
+  assert.equal(on.vibrate, true); assert.equal(on.push, true)
+  const left = notifyItems(off)
+  for (const n of need) assert.equal(off[n], false, `只關了 ${n}`)
+  assert.equal(left.filter(i => i.token === 'notify').length, 0, '四項右下角通知全部消失')
+  assert.deepEqual(left.map(i => i.token), ['prefs.vibrateNudge', 'prefs.vibrateMsg', 'prefs.push'], '震動與推播還在')
+  // 電腦表只關 desktopToast：整組沒了
+  assert.deepEqual(notifyItems({ ...capsDesktop, desktopToast: false }).filter(i => i.token === 'notify'), [])
+})
+
 // ---- 版面接線：手機一定畫 stack、電腦一定畫 split；元件預設是 split，所以手機漏傳 :layout 會靜默畫成電腦版面 ----
 test('版面接線：電腦殼真的掛載，「提醒與聲音」畫成 split（is-split）', async () => {
   const { SettingsPanel } = await import('../../ui/lib/settings/settings-panel.mjs')
