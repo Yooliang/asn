@@ -22,7 +22,8 @@ import {
   bannerText, sideloadLastText, buttonLabel, PTR_LOADING_H, pullHeight, pullPhase, pullRatio,
   shouldRefreshOnRelease, BACKFILL_GAP_MS, backfillQueue
 } from '../../lib/mobile/mobile.mjs'
-import { PARTNER_NAME_MAX, PI_REMOTE_VERSION_NOTE } from '../../lib/mobile/mobile-launch.mjs'
+import { PI_REMOTE_VERSION_NOTE } from '../../lib/mobile/mobile-launch.mjs'
+import { PARTNER_NAME_MAX } from '../../lib/partner/partner-name.mjs'
 import { OnboardCard } from '../../lib/onboard/onboard-card.mjs'
 import { UI_KIT } from '../../lib/core/ui-kit.mjs'
 import { AsnReloginDrawer } from '../../parts/relogin-drawer.mjs'

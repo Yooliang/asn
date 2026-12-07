@@ -3,7 +3,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { buildDeviceTree } from '../../ui/lib/device/device-tree.mjs'
 import { launchDeviceRows } from '../../ui/lib/partner/partner-launch-ui.mjs'
-import { dateText, removedDevices } from '../../ui/lib/device/device-known.mjs'
+import { dateText } from '../../ui/lib/device/device-identity.mjs'
+import { removedDevices } from '../../ui/lib/device/device-known.mjs'
 import { createReportScheduler, reportsDue } from '../../ui/lib/core/report-reload.mjs'
 
 const S = 'aaaaaaaa-0000-4000-8000-000000000001'   // 本機
