@@ -107,6 +107,12 @@ impl OpsEnv for LocalEnv {
     fn launch_parked(&self) -> bool {
         self.0.launch_parked()
     }
+    fn relaunch_blocked(&self) -> Option<String> {
+        self.0.relaunch_blocked()
+    }
+    fn allow_folder_hint(&self) -> &'static str {
+        self.0.allow_folder_hint()
+    }
     fn now_ms(&self) -> u64 {
         self.0.now_ms()
     }

@@ -258,6 +258,9 @@ impl PartnerOps {
         if !allowed.contains(&pid) {
             return failed("守門：這個程序不允許結束，所以沒有接手");
         }
+        if let Err(e) = self.reopen_preflight() {
+            return failed(e);
+        }
         self.stage(op, "closing");
         if let Err(e) = switch::close_session(os, &self.env.timing(), pid, &allowed, host, host.is_some()) {
             return failed(format!("原本的 pi 沒能關掉，沒有接手：{e}"));

@@ -195,4 +195,49 @@ mod headless {
         let gone = ask(&asked);
         assert_eq!((alive, other, gone), (Some(pid), None, None));
     }
+
+    /// #2863 3c：「先關舊的再開新的」之前問的那一支，和真正開窗用同一套判斷；正式的遠端操作環境接的就是它
+    #[test]
+    fn _2863_3c_關舊視窗前問得到開不開得了() {
+        use crate::bridge::partner_ops::{OpsEnv, SystemOpsEnv};
+        let relay = std::sync::Arc::new(crate::relay::Relay::new("http://127.0.0.1:9".into(), "k".into(), "T".into(), "T-ASN".into()));
+        let env = SystemOpsEnv { data_dir: std::env::temp_dir(), relay };
+        assert_eq!(env.relaunch_blocked().as_deref(), Some(win_term::HEADLESS_NOT_READY), "服務沒啟動");
+        let (rig, _paths) = rig();
+        let _i = install(&rig);
+        assert_eq!(env.relaunch_blocked(), None, "開得成");
+        assert!(env.allow_folder_hint().contains("執行一次 claude"), "{}", env.allow_folder_hint());
+    }
+
+    /// #2937 一審：另一個收信者拿著鎖時，不接終端服務（不動它的終端對照表）
+    #[test]
+    fn _2937_拿不到收信鎖就不接終端服務() {
+        use crate::bridge::lock::BridgeLock;
+        let d = tempfile::tempdir().unwrap();
+        let other = std::os::unix::process::parent_id();
+        let held = BridgeLock::acquire(d.path(), other, |_| true).ok().expect("先讓別人拿著鎖");
+        let calls = std::cell::Cell::new(0);
+        crate::headless::connect_terminal_with(d.path(), |_| calls.set(calls.get() + 1));
+        assert_eq!(calls.get(), 0, "鎖在別人手上");
+        held.release();
+        crate::headless::connect_terminal_with(d.path(), |_| calls.set(calls.get() + 1));
+        assert_eq!(calls.get(), 1, "拿得到鎖就接");
+        assert!(BridgeLock::acquire(d.path(), other, |_| true).is_ok(), "接完把鎖還回去，start_with 才拿得到");
+    }
+
+    /// #2937 一審：ASN_TERM_WEZTERM=0 或 ASN_TERM_MUX=0 時，真的開窗入口在動手前就擋下並點名變數
+    #[test]
+    fn _2937_環境變數關掉內建終端_開窗入口直接擋下() {
+        use crate::launch::local::headless_open::TEST_ENV;
+        let (rig, _paths) = rig();
+        let _i = install(&rig);
+        let d = tempfile::tempdir().unwrap();
+        for name in [win_term::ENV_WEZTERM, win_term::ENV_MUX] {
+            TEST_ENV.with(|e| *e.borrow_mut() = vec![(name, "0")]);
+            let got = crate::launch::local::start_window("夥伴", "/bin/true", &[], d.path(), true);
+            TEST_ENV.with(|e| e.borrow_mut().clear());
+            assert_eq!(got, Err(format!("內建終端被環境變數 {name}=0 關掉了，這次沒有開窗。請拿掉它再重新啟動 asn-bridge run")), "{name}");
+        }
+        HIDDEN.with(|h| assert!(h.borrow().is_empty(), "沒有交給終端服務"));
+    }
 }

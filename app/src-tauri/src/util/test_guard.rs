@@ -319,6 +319,7 @@ mod tests {
     /// 鉤子清單：(檔案結尾, 變數名, 性質, 理由)
     const HOOKS: &[(&str, &str, Hook, &str)] = &[
         ("src/launch/local/headless_open.rs", "TEST_HOST", Hook::Inject, "只取代 host() 拿到的終端服務（測試沒有全域服務）；開不開得成、走哪條路照正式版（#2863）"),
+        ("src/launch/local/headless_open.rs", "TEST_ENV", Hook::Inject, "只給 env_off() 開關環境變數的值（不改程序環境）；點名哪個變數、要不要擋照正式版（#2937 一審）"),
         ("src/launch/term_reclaim.rs", "KICKS", Hook::Record, "只在 kick_retry 裡加一，數「叫了幾次背景重試」；不影響是否要叫（#2424 B）"),
         ("src/launch/term.rs", "TEST_TERM_STATE", Hook::Inject, "只取代 partner_term_state_of 查到的終端狀態；詳情後面怎麼判斷、怎麼顯示照正式版走（#2424 C）"),
         ("src/launch/term.rs", "TEST_TERM_PID", Hook::Inject, "只決定「拿哪個程序問才查得到」：程序對不上就給 Gone，對上就給 TEST_TERM_STATE 指定的狀態；詳情後面照正式版走（#2479）"),

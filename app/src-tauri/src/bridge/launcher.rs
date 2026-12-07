@@ -86,6 +86,10 @@ pub trait LaunchEnv: Send + Sync {
     fn remote_consent(&self) -> bool {
         false
     }
+    /// 沒有視窗的建置（asn-bridge）：開不了 asn終端，也沒有設定頁（#2863 3c）。預設不是
+    fn windowless(&self) -> bool {
+        false
+    }
     /// asn終端服務這次啟動有在使用嗎。預設沒有
     fn term_service_active(&self) -> bool {
         false
@@ -292,6 +296,9 @@ impl LaunchEnv for SystemEnv {
     fn remote_consent(&self) -> bool {
         super::read_settings(&self.data_dir).allow_remote_launch
     }
+    fn windowless(&self) -> bool {
+        cfg!(not(feature = "gui"))
+    }
     fn term_service_active(&self) -> bool {
         crate::launch::win_term::term_server_active()
     }
@@ -380,7 +387,7 @@ impl Launcher {
 
     /// 不開放遠端開新視窗的原因句（開放中或原因不明回 None）；讀同一份 30 秒快取的設定，與 summary 一致
     pub fn closed_reason(&self) -> Option<&'static str> {
-        closed_reason_of(&self.env.config(false))
+        closed_reason_of(&self.env.config(false)).map(|r| if self.env.windowless() { headless_closed_reason(r) } else { r })
     }
 
     /// 名單回報附的摘要；沒有可用設定回 null（仲介會清掉，別台就不顯示「開新夥伴」）
@@ -499,6 +506,10 @@ impl Launcher {
     fn term_gate(&self, cfg: &LaunchConfig, tool: &str) -> Result<(), String> {
         if !self.env.remote_consent() {
             return Err(TERM_NO_CONSENT.into());
+        }
+        // 摘要用同一個閘門：沒有視窗版就不把 asn終端放進可選項目（按了必失敗）
+        if self.env.windowless() {
+            return Err(HEADLESS_NO_TERM.into());
         }
         if !self.env.term_service_active() {
             return Err(TERM_NO_SERVICE.into());
@@ -757,7 +768,7 @@ mod fresh;
 mod hints;
 mod remote_model;
 #[allow(unused_imports)]
-pub use self::hints::{AGY_LIST_UNREADABLE, BG_HINT, CLOSED_NO_CONSENT, CLOSED_NO_CWD, CLOSED_NO_PROFILE, MODEL_BG_FORMAT, MODEL_BG_UNSUPPORTED, MODEL_TERM, MODEL_WITH_PI, NO_CONFIG, NO_CWD, NO_REMOTE_PROFILE, PI_HINT, TERM_EXTRA, TERM_NO_CONSENT, TERM_NO_SERVICE, TRUST_HINT};
+pub use self::hints::{headless_closed_reason, AGY_LIST_UNREADABLE, HEADLESS_CLOSED_NO_CONSENT, HEADLESS_CLOSED_NO_CWD, HEADLESS_NO_TERM, BG_HINT, CLOSED_NO_CONSENT, CLOSED_NO_CWD, CLOSED_NO_PROFILE, MODEL_BG_FORMAT, MODEL_BG_UNSUPPORTED, MODEL_TERM, MODEL_WITH_PI, NO_CONFIG, NO_CWD, NO_REMOTE_PROFILE, PI_HINT, TERM_EXTRA, TERM_NO_CONSENT, TERM_NO_SERVICE, TRUST_HINT};
 #[allow(unused_imports)]
 use self::remote_model::{bg_model_valid};
 #[allow(unused_imports)]

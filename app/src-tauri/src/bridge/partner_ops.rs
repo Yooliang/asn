@@ -115,6 +115,15 @@ pub(crate) trait OpsEnv: Send + Sync {
     fn launch_parked(&self) -> bool {
         false
     }
+    /// 現在開不了新視窗的白話原因（#2863 3c）：「先關舊的再開新的」這類操作要在關**之前**問。
+    /// 只有沒有視窗版會有（它只能開在內建終端，沒有退路）；視窗版開不成會退回原生主控台，預設開得成
+    fn relaunch_blocked(&self) -> Option<String> {
+        None
+    }
+    /// 工作資料夾不在允許清單時，接在原因後面的「怎麼辦」
+    fn allow_folder_hint(&self) -> &'static str {
+        "要先在電腦的設定加入，或到電腦前自己開"
+    }
     fn now_ms(&self) -> u64;
     fn timing(&self) -> Timing;
     /// 等外掛回報的最長時間（外掛會排隊到視窗閒置才執行，預設 10 分鐘）
@@ -196,6 +205,13 @@ impl OpsEnv for SystemOpsEnv {
     }
     fn launch(&self, plan: &Plan) -> Result<(), String> {
         switch::real_launch(plan)
+    }
+    fn relaunch_blocked(&self) -> Option<String> {
+        crate::launch::local::relaunch_blocked()
+    }
+    #[cfg(headless_term)]
+    fn allow_folder_hint(&self) -> &'static str {
+        "到那台進這個資料夾執行一次 claude 並按信任，再試一次"
     }
     fn launched_native(&self) -> Option<&'static str> {
         crate::launch::win_term::take_native_why()

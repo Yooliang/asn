@@ -507,8 +507,21 @@ GitHub Actions 停擺時，可在 Windows／macOS／Linux 本機直接編出 Lin
 - 開夥伴視窗（含喚醒、重開、換班）一律開在終端服務（`launch/local/headless_open.rs`）。開不成回白話錯誤、原文寫 bridge.log；不找圖形終端，也不在沒有終端的情況下直接啟動程式。
 - 沒有「共用終端服務」開關：一律開啟。`ASN_TERM_WEZTERM=0`／`ASN_TERM_MUX=0` 照舊能關（關了就不開窗）。
 - 缺 WezTerm 時，只有遠端管理開著，才在 `run` 啟動時背景下載（沿用 `wezterm_fetch`，失敗一天內不重下）；下載好不用重啟。啟動後才 `remote on` 的，要重新啟動 `run` 才會下載。
-- 沒做：遠端開新視窗（3c）、終端服務掛掉自動接回、開機接回、看畫面。
-- 已知限制：`deploy/linux-bridge` 的服務單元用 `ProtectSystem=strict`，`ReadWritePaths` 沒有 `~/.local/share/ASN`（終端服務與下載放的位置），照那份單元跑會開不了窗；停服務時 systemd 預設也會一併結束終端服務。要在接遠端開窗前處理。
+- 3b 沒做：終端服務掛掉自動接回、開機接回、看畫面。
+
+## 無視窗版接上遠端開窗（#2863 3c）
+
+這個服務開出的夥伴，權限等於執行它的帳號。那個帳號能讀、能改、能刪的東西，夥伴都做得到；要縮小範圍，就用一個權限較少的專用帳號跑。
+
+- `asn-bridge run`（含 `--engine-only`）把本機啟動環境交給橋核心，遠端的詳情、開新夥伴、關閉、喚醒、改名、換模型、換班才有人執行；`--respond`、`--inbox` 不接。
+- 遠端管理（`asn-bridge remote on|off`）關著時，除詳情外一律拒絕。
+- 開不了新視窗（缺 WezTerm、下載中、被環境變數關掉、終端服務沒啟動）時，改名與換模型的重開、換班、接手 pi 都在關掉舊視窗之前就停下，舊視窗原樣留著。
+- asn終端（agy、grok 的終端版）無視窗版開不了，名單不放這兩項。
+- 可開新夥伴的資料夾：家目錄下的常用專案資料夾、claude 信任過或最近開過的資料夾。清單是空的時候，進到要用的資料夾執行一次 claude 並按信任。沒有設定用的子命令。
+- 壓縮次數到上限的自動交接和電腦版一樣預設開啟，也包括使用者自己開的 Claude 視窗（換班後的新視窗開在內建終端）；無視窗版目前沒有指令可以關。
+- 服務單元：`deploy/linux-bridge/asn-bridge.service`。保留非 root 帳號與 `NoNewPrivileges`；不用 `ProtectSystem=strict`、`ReadWritePaths`、`PrivateTmp`（夥伴會繼承）。`KillMode=process`：停止或重啟橋不收掉終端服務與夥伴，橋再起來會認回；代價是停服務後它們仍在跑，要一起收掉得在服務執行中下 `sudo systemctl kill --kill-who=all asn-bridge.service`。
+- 另外兩個單元（`asn-inbox`、`asn-respond`）跑的模式不接終端服務，不需要為終端服務加可寫路徑。
+- 沒做：看畫面（所以卡在 claude 第一次確認畫面時，遠端看不到也按不了）、終端服務掛掉自動接回、開機接回。
 
 ## 內建終端服務 term-server 的通道與協定（#2863 PR2-1a，尚未接線）
 

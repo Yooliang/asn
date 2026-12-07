@@ -1,0 +1,35 @@
+//! #2863 3c：沒有視窗版的名單摘要與拒絕訊息。沿用上層的假環境與假後台。
+use super::*;
+
+
+/// 四個條件都成立也開不了 asn終端：名單摘要不放那兩項（按了必失敗），硬送過來回白話拒絕
+#[tokio::test]
+async fn _2863_3c_沒有視窗版_摘要不帶_asn終端_硬送過來就拒絕() {
+    let mut l = lharness(|s, p| term_env(s, p, |e| e.windowless = true), (30_000, 60_000, 20)).await;
+    let cwd = l.proj.path().to_path_buf();
+    l.h.core.refresh_roster(T0).await;
+    assert!(term_ids(&l.h).is_empty(), "{:?}", term_ids(&l.h));
+    assert!(l.h.fr.rosters().last().unwrap()["launcher"]["profiles"].as_array().is_some_and(|a| !a.is_empty()), "其他項目照舊");
+    l.h.fr.st.lock().unwrap().launches.push(lreq(1, "T-終端1", &cwd, json!({"profile": "gemini-term"})));
+    l.h.core.pull("bell", T0).await;
+    assert_eq!(results(&l.h), vec![json!({"id": uid(1), "status": "failed", "detail": launcher::HEADLESS_NO_TERM})]);
+    assert!(l.env.term_started.lock().unwrap().is_empty());
+}
+
+/// 沒有設定頁：「不開放」的原因要講在那台能做的事
+#[tokio::test]
+async fn _2863_3c_沒有視窗版_不開放的原因講在那台能做的事() {
+    for (err, want) in [(launcher::NO_CONFIG, launcher::HEADLESS_CLOSED_NO_CONSENT), (launcher::NO_CWD, launcher::HEADLESS_CLOSED_NO_CWD)] {
+        let mut l = lharness(|s, p| FakeEnv::with(s, p, |e| { e.windowless = true; e.config_err = Mutex::new(Some(err.to_string())); }), (30_000, 60_000, 20)).await;
+        l.h.core.refresh_roster(T0).await;
+        let last = l.h.fr.rosters().last().unwrap().clone();
+        assert_eq!((&last["launcher"], &last["launch_closed_reason"]), (&Value::Null, &json!(want)), "{err}");
+    }
+}
+
+/// 正式環境的宣告：沒有 gui 的建置才算沒有視窗版
+#[test]
+fn _2863_3c_正式環境的宣告跟建置一致() {
+    let d = tempfile::tempdir().unwrap();
+    assert_eq!(launcher::SystemEnv::new(d.path().to_path_buf()).windowless(), cfg!(not(feature = "gui")));
+}

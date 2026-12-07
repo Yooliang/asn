@@ -54,6 +54,8 @@ test('長句講去哪裡改；短句 20 字內', () => {
     assert.equal(briefWhy(CLOSED_REASONS[k]), short)
     assert.ok([...short].length <= WHY_MAX)
   }
+  assert.equal(briefWhy(CLOSED_REASONS.headlessNoConsent), '那台沒開遠端管理', '沒有視窗版的短句（#2863 3c）')
+  assert.equal(briefWhy(CLOSED_REASONS.headlessNoCwd), '那台白名單是空的')
   assert.equal(briefWhy(REASON.closed), '這台電腦沒開放遠端管理', '泛用說法的短句照舊')
 })
 
@@ -67,6 +69,8 @@ test('跨語言一致：launcher.rs 的原因句常數與前端常數表逐字�
   assert.equal(grab('CLOSED_NO_CONSENT'), CLOSED_REASONS.noConsent)
   assert.equal(grab('CLOSED_NO_PROFILE'), CLOSED_REASONS.noProfile)
   assert.equal(grab('CLOSED_NO_CWD'), CLOSED_REASONS.noCwd)
+  assert.equal(grab('HEADLESS_CLOSED_NO_CONSENT'), CLOSED_REASONS.headlessNoConsent)
+  assert.equal(grab('HEADLESS_CLOSED_NO_CWD'), CLOSED_REASONS.headlessNoCwd)
   // 電腦端三種失敗要真的對到這三句（分類函式沒被改壞）
   assert.match(rs, /Some\(NO_CONFIG\) => Some\(CLOSED_NO_CONSENT\)/)
   assert.match(rs, /Some\(NO_REMOTE_PROFILE\) \| Some\(crate::launch::config::ERR_NO_SETUP\) => Some\(CLOSED_NO_PROFILE\)/)

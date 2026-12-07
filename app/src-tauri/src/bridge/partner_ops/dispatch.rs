@@ -277,6 +277,14 @@ impl PartnerOps {
         }
     }
 
+    /// 要「先關舊的再開新的」之前：開不了新視窗就回失敗，舊的不動（#2863 3c）
+    pub(super) fn reopen_preflight(&self) -> Result<(), String> {
+        match self.env.relaunch_blocked() {
+            None => Ok(()),
+            Some(why) => Err(format!("原本的視窗沒有關閉。{why}")),
+        }
+    }
+
     /// 動手前的共同檢查：重新確認目標還是同一個、還允許遠端管理，回（承載殼、可結束清單、是否在 WT 分頁）
     pub(super) fn guard(&self, t: &switch::Target) -> Result<(Option<u32>, Vec<u32>, bool), String> {
         let os = self.env.os();

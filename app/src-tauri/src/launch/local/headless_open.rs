@@ -13,6 +13,8 @@ const FETCH_FAILED: &str = "內建終端需要的 WezTerm 下載失敗，這次�
 thread_local! {
     /// 測試換上假的終端服務（正式的全域服務在測試一律沒有）
     pub(crate) static TEST_HOST: std::cell::RefCell<Option<Arc<dyn WinTermHost>>> = const { std::cell::RefCell::new(None) };
+    /// 測試給的開關環境變數（只在建立它的執行緒看得到，不碰程序環境）
+    pub(crate) static TEST_ENV: std::cell::RefCell<Vec<(&'static str, &'static str)>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
 fn host() -> Option<Arc<dyn WinTermHost>> {
@@ -50,13 +52,31 @@ fn blocked(host: Option<&dyn WinTermHost>, env_off: Option<&str>) -> Option<Stri
 /// 哪個環境變數把內建終端關掉了
 fn env_off() -> Option<&'static str> {
     let off = |v: Option<String>| v.as_deref() == Some("0");
-    if off(crate::flags::switch_raw(win_term::ENV_WEZTERM)) {
+    if off(injected(win_term::ENV_WEZTERM).or_else(|| crate::flags::switch_raw(win_term::ENV_WEZTERM))) {
         Some(win_term::ENV_WEZTERM)
-    } else if off(crate::flags::switch_raw(win_term::ENV_MUX)) {
+    } else if off(injected(win_term::ENV_MUX).or_else(|| crate::flags::switch_raw(win_term::ENV_MUX))) {
         Some(win_term::ENV_MUX)
     } else {
         None
     }
+}
+
+/// 測試給的開關值（不碰程序環境，才不會影響並行的其他測試）；正式版沒有
+fn injected(_var: &str) -> Option<String> {
+    #[cfg(test)]
+    {
+        TEST_ENV.with(|e| e.borrow().iter().find(|(k, _)| *k == _var).map(|(_, v)| v.to_string()))
+    }
+    #[cfg(not(test))]
+    {
+        None
+    }
+}
+
+/// 不開窗，只問現在開不開得成（先關舊的再開新的之前用，#2863 3c）
+pub(super) fn preflight() -> Option<String> {
+    let host = host();
+    blocked(host.as_deref(), env_off()).or_else(|| host.is_none().then(|| win_term::HEADLESS_NOT_READY.to_string()))
 }
 
 /// pi 的退路走到這裡：沒有「一般視窗」可退
