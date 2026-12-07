@@ -25,6 +25,20 @@ test('extract：函式宣告、單行箭頭、多行箭頭、Rust fn 都取得�
   assert.equal(extractFn(dir, { file: 'a.rs', name: 'rust_one' }).source, 'pub fn rust_one(x: i32) -> i32 {\n    x + 1\n}')
 })
 
+test('extract：只讀 repo 內的原始碼檔——../ 跳出去、絕對路徑、點開頭的檔（.env）、非原始碼副檔名一律拒絕，且不讀檔', () => {
+  const dir = tmp()
+  const repo = path.join(dir, 'repo')
+  fs.mkdirSync(path.join(repo, 'tools', 'dupcheck'), { recursive: true })
+  fs.writeFileSync(path.join(repo, 'ok.mjs'), 'export const ok = x => x\n')
+  fs.writeFileSync(path.join(repo, 'tools', 'dupcheck', '.env'), 'DUPCHECK_RELAY_KEY=FAKE-NOT-REAL\n')
+  fs.writeFileSync(path.join(repo, 'notes.txt'), 'x')
+  fs.writeFileSync(path.join(dir, 'outside.mjs'), 'export const out = 1\n')
+  assert.equal(extractFn(repo, { file: 'ok.mjs', name: 'ok' }).source, 'export const ok = x => x')
+  for (const file of ['../outside.mjs', path.join(dir, 'outside.mjs'), 'tools/dupcheck/.env', 'notes.txt', '.hidden/a.mjs', 'ok.mjs/../../outside.mjs', '../不存在的檔.mjs']) {
+    assert.throws(() => extractFn(repo, { file, name: 'out' }), /不在 repo 內|點開頭|只讀/, file)
+  }
+})
+
 test('extract：找不到丟錯；括號深度回到 0 才停', () => {
   const dir = tmp()
   fs.writeFileSync(path.join(dir, 'a.mjs'), 'function f() {\n  if (x) {\n    y()\n  }\n}\nfunction g() {}\n')

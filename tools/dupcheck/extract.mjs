@@ -58,12 +58,30 @@ export function sameFileConsts(lines, fnText, fnStart) {
   return { text: chunks.length ? `\n// ── 同檔最上層常數（供對照，不是函式本體）──\n${chunks.join('\n')}` : '', names }
 }
 
+const ALLOWED_EXT = new Set(['.mjs', '.js', '.ts', '.rs'])
+
+/**
+ * 只准讀 repo 裡的原始碼檔：解析後必須在 repo 之內（擋 ../、絕對路徑、符號連結繞出去），副檔名只准 .mjs／.js／.ts／.rs，
+ * 檔名或任何一層資料夾不准以點開頭（.env 這類檔會把金鑰當成原始碼送去後台）。不合就丟錯，不去讀。
+ */
+export function safePath(repo, file) {
+  const root = fs.realpathSync(path.resolve(repo))
+  const full = path.resolve(root, String(file ?? ''))
+  const rel = path.relative(root, full)
+  if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) throw new Error(`不在 repo 內，不讀：${file}`)
+  if (rel.split(path.sep).some(seg => seg.startsWith('.'))) throw new Error(`不讀點開頭的檔或資料夾：${file}`)
+  if (!ALLOWED_EXT.has(path.extname(full).toLowerCase())) throw new Error(`只讀 .mjs／.js／.ts／.rs 原始碼：${file}`)
+  const real = fs.existsSync(full) ? fs.realpathSync(full) : full
+  if (path.relative(root, real).startsWith('..')) throw new Error(`不在 repo 內，不讀：${file}`)
+  return full
+}
+
 /**
  * spec：{ file, name, line? }，file 相對 repo 根；有 line（1 起算）就直接從那行取，沒有就依名字找。
  * 回 { name, file, source, line, truncated, deps }；找不到丟錯。JS／TS 會附同檔常數（deps 是常數名稱）。
  */
 export function extractFn(repo, spec) {
-  const full = path.join(repo, spec.file)
+  const full = safePath(repo, spec.file)
   const lines = fs.readFileSync(full, 'utf8').replace(/\r\n/g, '\n').split('\n')
   const start = spec.line ? spec.line - 1 : findStart(lines, spec.name)
   if (start < 0 || start >= lines.length) throw new Error(`找不到 ${spec.name}：${spec.file}`)
