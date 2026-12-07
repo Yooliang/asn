@@ -40,7 +40,7 @@ pub(crate) fn tmp_path(path: &Path) -> PathBuf {
 #[cfg(unix)]
 fn target_mode(path: &Path, o: Opts) -> io::Result<Option<u32>> {
     use std::os::unix::fs::PermissionsExt;
-    if o.private {
+    if o.private || path.as_os_str().len() > 0 {
         return Ok(None);
     }
     match std::fs::metadata(path) {
