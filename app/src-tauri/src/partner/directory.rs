@@ -4,7 +4,8 @@
 //! 世代作廢（`invalidate_generation`）正式程式沒有呼叫，只有測試在用；實際的防護是 `BridgeLock`（同一個工作目錄同一時間只有一個橋）
 //! 加上停橋時直接 abort（寫檔是同步程式碼，abort 只在 await 點生效，不會寫到一半）。要不要把世代作廢接到停橋流程另案決定。
 //!
-//! 代號由這台電腦發、發出來就是永久的：沒有暫時代號，也沒有新舊代號對照。
+//! 正式編號由後台發（`partner_claim`，#2903）：這台電腦新發的只是暫時編號，只在本機（待編號，見 `claim.rs`），不上報；
+//! 向後台要到正式編號才整列換過去、才開始上報。舊版自己發、後台收下過的編號照用，也沒有新舊代號對照表。
 //! 觀察的寫入口在 `bind.rs`，存檔的讀寫在 `store.rs`，世代的領取與作廢在本檔：
 //!
 //! ```text
@@ -62,6 +63,9 @@ pub(super) struct State {
     /// 還沒用掉的接替宣告：（認哪個視窗, 接哪一位, 期限）
     #[cfg(desktop)]
     pub(super) successors: Vec<(super::bind::SuccessorKey, PartnerId, u64)>,
+    /// 待編號：本機新發的暫時編號 → 要號鍵（見 `claim.rs`）。不在裡面的列都是舊號（存檔讀進來、後台收下過）
+    #[cfg(desktop)]
+    pub(super) claims: HashMap<PartnerId, String>,
     /// 這一世代存檔讀寫到哪裡；`None`＝還沒讀
     #[cfg(desktop)]
     pub(super) disk: Option<super::store::Disk>,
@@ -225,7 +229,7 @@ impl PartnerDirectory {
         self.read().workers.iter().filter(|((e, _), owner)| e == engine && *owner == id).map(|((_, w), _)| w.clone()).collect()
     }
 
-    /// 現在有沒有在線的視窗一把可認的鍵都沒有（剛開不久，下一輪才認得出是哪一位，#2727）。
+    /// 現在有沒有在線的視窗一把可認的鍵都沒有（剛開不久，下一輪才認得出是哪一位，#2727），或還在待編號（還沒向後台要到正式編號，#2903）。
     /// 遠端操作帶來的代號目錄認不得時，用它分辨「剛開的視窗還沒對上號」與「真的不認得」；只看目錄的列，不比名字
     #[cfg(desktop)]
     pub fn has_unpaired_online(&self) -> bool {
@@ -233,7 +237,8 @@ impl PartnerDirectory {
         let working: std::collections::HashSet<&PartnerId> = state.workers.values().collect();
         state.rows.values().any(|r| {
             let p = &r.partner;
-            matches!(p.presence, super::record::Presence::Online) && p.session.is_none() && p.process.is_none() && p.terminal.is_none() && !working.contains(&p.id)
+            let keyless = p.session.is_none() && p.process.is_none() && p.terminal.is_none() && !working.contains(&p.id);
+            matches!(p.presence, super::record::Presence::Online) && (keyless || state.claims.contains_key(&p.id))
         })
     }
 

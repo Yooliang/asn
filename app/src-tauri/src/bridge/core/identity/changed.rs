@@ -17,6 +17,15 @@ pub(super) struct ChangedLog {
 }
 
 impl ChangedLog {
+    /// 編號是被後台（併號、不收）或向後台要到正式編號換掉的，不是目錄自己換的：記的上一輪編號跟著換，不誤記「同一個視窗被換號」
+    pub(super) fn rekey(&mut self, from: &PartnerId, to: &PartnerId) {
+        for entry in self.last.values_mut() {
+            if entry.0 == *from {
+                entry.0 = to.clone();
+            }
+        }
+    }
+
     /// 這一輪名單（`seen` 前 `list.len()` 筆對應名單）認完的結果跟上一輪比：同一個視窗編號變了就回一行 log。
     /// 前後兩輪都沒有任何可認的鍵時不記（沒鍵的視窗每輪都重發，是預期的，記了會洗版）
     pub(super) fn track(&mut self, list: &[Window], seen: &[Observation], ids: &[PartnerId]) -> Vec<String> {

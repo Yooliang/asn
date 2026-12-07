@@ -133,8 +133,11 @@ async fn 後台不收的編號換一個新的() {
     core.refresh_roster(T0).await;
     let fresh = id_of(&core).expect("換了新的");
     assert_ne!(fresh, PID_B);
+    // #2903：換出來的新號是暫時號，下一輪向後台要到正式編號之後才上報
     core.refresh_roster(T0 + 10_000).await;
-    assert_eq!(rig.posted()[0]["partner_id"], json!(fresh));
+    let real = id_of(&core).expect("要到了正式編號");
+    assert_ne!(real, fresh);
+    assert_eq!(rig.posted()[0]["partner_id"], json!(real));
 }
 
 #[tokio::test]

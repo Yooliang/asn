@@ -46,6 +46,8 @@ pub enum LoadNote {
     Unreadable(String),
     /// 有幾筆格式不對被略過
     SkippedEntries(usize),
+    /// 有幾筆待編號的要號鍵格式不對，當成沒有（那幾位當舊號照舊上報）
+    BadClaimKeys(usize),
 }
 
 /// 本世代目錄檔讀寫到哪裡
@@ -96,6 +98,9 @@ struct SavedPartner {
     /// 後台收下過
     #[serde(default)]
     confirmed: bool,
+    /// 待編號（本機新發的暫時編號）的要號鍵；沒有＝舊號或已有正式編號。舊版讀得懂（多餘欄位忽略），所以不升 `VERSION`（#2903）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    claim_key: Option<String>,
 }
 
 /// 檔裡的一段對話
@@ -122,6 +127,8 @@ struct Saved {
     workers: Vec<SavedWorker>,
     /// 沒有列、只有對話指著的那幾位裡，後台收下過的
     confirmed: Vec<PartnerId>,
+    /// 要號鍵格式不對、被當成沒有的筆數
+    bad_claims: usize,
 }
 
 /// 讀目錄檔的結果
@@ -203,6 +210,9 @@ impl State {
                 if skipped > 0 {
                     notes.push((PARTNER_DIRECTORY_FILE, LoadNote::SkippedEntries(skipped)));
                 }
+                if saved.bad_claims > 0 {
+                    notes.push((PARTNER_DIRECTORY_FILE, LoadNote::BadClaimKeys(saved.bad_claims)));
+                }
                 self.merge(saved);
                 true
             }
@@ -243,6 +253,8 @@ impl State {
         for (id, p) in saved.partners {
             if p.confirmed {
                 self.confirmed.insert(id.clone());
+            } else if let Some(key) = p.claim_key.clone() {
+                self.claims.entry(id.clone()).or_insert(key);
             }
             self.rows.entry(id.clone()).or_insert_with(|| {
                 let partner = Partner {
@@ -290,6 +302,7 @@ impl State {
                         _ => now,
                     },
                     confirmed: self.confirmed.contains(id),
+                    claim_key: self.claims.get(id).cloned(),
                 };
                 (id.to_string(), json!(saved))
             })
@@ -358,7 +371,13 @@ fn parse(text: &str) -> Read {
     let mut skipped = 0;
     for (code, entry) in partners {
         match (code.parse::<PartnerId>(), one::<SavedPartner>(entry)) {
-            (Ok(id), Some(partner)) => saved.partners.push((id, partner)),
+            (Ok(id), Some(mut partner)) => {
+                if partner.claim_key.as_deref().is_some_and(|k| !super::claim::valid_claim_key(k)) {
+                    partner.claim_key = None;
+                    saved.bad_claims += 1;
+                }
+                saved.partners.push((id, partner));
+            }
             _ => skipped += 1,
         }
     }

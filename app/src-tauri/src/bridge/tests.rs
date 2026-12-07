@@ -46,7 +46,7 @@ struct FState {
     /// 夥伴 ID（#109）：收到的 partner_sync 請求；partner_resp 為 None＝後台沒這個動作（404）；partner_fail＝回 500
     partner_posts: Vec<Value>,
     partner_resp: Option<Value>,
-    partner_fail: bool,
+    partner_fail: bool, claims: claim_it::ClaimFake, // 夥伴編號的發放（partner_claim，#2903）
     /// partner_sync 回 400（這一批內容被後台擋下；#2505：不能當成「後台不支援」）
     partner_bad: bool,
     /// 節點信箱一次最多回幾封（0＝不限；真後台是 50，由舊到新）
@@ -392,7 +392,7 @@ fn route(st: &Arc<Mutex<FState>>, head: &str, body: Value) -> (u16, Value, Strin
                 }
             }
         }
-        _ => (404, json!({"error": "not_found"})),
+        "partner_claim" => claim_it::answer(&mut s.claims, body), _ => (404, json!({"error": "not_found"})),
     };
     drop(s);
     (code, out, action)
@@ -2877,7 +2877,7 @@ mod awaiting_it;
 mod rename_it;
 mod name_gate_it;
 mod directory_snapshot_it;
-mod identity_it; mod reply_same_name_it; mod pending_unbound_it; mod corrlog_header_it; mod room_notice_absent_it; mod keyless_fill_it;
+mod identity_it; mod claim_it; mod reply_same_name_it; mod pending_unbound_it; mod corrlog_header_it; mod room_notice_absent_it; mod keyless_fill_it;
 
 
 // ---- 信箱行頭堵塞（寄給別人的新信被一整頁「橋不處理」的舊信擋在後面）----------------------------------------

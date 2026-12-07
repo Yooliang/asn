@@ -196,6 +196,8 @@ impl Core {
     /// 後台沒有這個動作（只有 404）就靜默停用、一切照舊；400 與其他失敗只記一次 log，下一輪再試（#2505）。
     /// 後台只丟名字有問題的那一筆、其餘照收，回應帶 dropped 時記一行 log。
     pub(super) async fn sync_partners(&mut self, asn: Option<&str>, now: u64) {
+        // 要號和夥伴同步各有各的停用旗標：夥伴同步被停用也照要
+        self.claim_partners(now).await;
         if self.partner_off {
             return;
         }

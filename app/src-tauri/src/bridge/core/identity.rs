@@ -10,6 +10,7 @@ use crate::partner::resolve::Resolve;
 use crate::partner::store::LoadNote;
 
 mod changed;
+mod claim;
 mod stall;
 mod vet;
 mod withheld;
@@ -41,6 +42,8 @@ pub(super) struct Identity {
     skipped_told: String,
     /// 上一份「後台給了目錄不認得的代號」的 log 內容（同一份不重複記，見 `identity/withheld.rs`）
     unknown_told: String,
+    /// 向後台要正式編號的旗標與 log 記錄（見 `identity/claim.rs`）
+    claim: claim::ClaimState,
 }
 
 impl Identity {
@@ -49,7 +52,7 @@ impl Identity {
         let token = DirectoryToken(());
         let directory = PartnerDirectory::new(&token);
         let gen = directory.claim_generation(&token);
-        Identity { directory, token, gen, stall: Default::default(), health: Arc::default(), asn: None, synced: false, doubtful: false, fleeting: HashSet::new(), withheld: Default::default(), changed: Default::default(), skipped_told: String::new(), unknown_told: String::new() }
+        Identity { directory, token, gen, stall: Default::default(), health: Arc::default(), asn: None, synced: false, doubtful: false, fleeting: HashSet::new(), withheld: Default::default(), changed: Default::default(), skipped_told: String::new(), unknown_told: String::new(), claim: Default::default() }
     }
 
     /// 後台是不是收下過這一位：還沒同步成功過、存檔不完整、或沒有代號時回 None（不猜）
@@ -62,6 +65,12 @@ impl Identity {
     pub(super) fn is_fleeting(&self, id: &PartnerId) -> bool {
         self.fleeting.contains(id)
     }
+
+    /// 這個代號還不能上報、也不寫進存檔：下一輪就換（`is_fleeting`），或是還在待編號（向後台要到正式編號之後整列換號，#2903）。
+    /// 待編號的代號跨輪不變，記在代號上的事照記，換號時 `move_to_new_ids` 一起搬；所以「記跨輪的事」用 `is_fleeting`，只有上報與寫進存檔的才用這支
+    pub(super) fn is_unreported(&self, id: &PartnerId) -> bool {
+        self.is_fleeting(id) || self.directory.is_pending(id)
+    }
 }
 
 impl Core {
@@ -69,7 +78,7 @@ impl Core {
     pub(super) fn load_directory(&mut self, now: u64) {
         let identity = &mut self.identity;
         for (file, note) in identity.directory.load(&identity.token, identity.gen, &self.cfg.work_dir, now) {
-            identity.doubtful |= !matches!(note, LoadNote::Unreadable(_));
+            identity.doubtful |= !matches!(note, LoadNote::Unreadable(_) | LoadNote::BadClaimKeys(_));
             self.log.line(&match note {
                 LoadNote::Bad => format!("{file} unreadable: not used"),
                 LoadNote::BadKept(Some(kept)) => format!("{file} unreadable: not used, kept as {kept}"),
@@ -77,6 +86,7 @@ impl Core {
                 LoadNote::UnknownVersion(v) => format!("{file} has unknown version {v}: not used, not overwritten"),
                 LoadNote::SkippedEntries(n) => format!("{file}: skipped {n} malformed entr(ies)"),
                 LoadNote::Unreadable(e) => format!("{file} temporarily unreadable ({e}): will retry"),
+                LoadNote::BadClaimKeys(n) => format!("{file}: {n} claim key(s) malformed, treated as already-numbered"),
             });
         }
         self.note_directory_load(now);
@@ -214,7 +224,17 @@ impl Core {
         let now = self.now;
         self.bind_partners(&mut list, None, &[], now);
         self.roster = list;
+        self.test_settle_claims();
         self.note_withheld();
+    }
+
+    /// 測試用：模擬後台已經替待編號的視窗都發了編號（編號取要號鍵前 20 字，和 `claim_it` 的假後台一樣），換號照正式的流程
+    #[cfg(test)]
+    pub(in crate::bridge) fn test_settle_claims(&mut self) {
+        let done = self.identity.directory.test_settle_claims(&self.identity.token, self.identity.gen);
+        self.move_to_new_ids(&done);
+        let now = self.now;
+        self.save_directory(now);
     }
 
     /// 測試用：名單多塞一個視窗，和正式的名單一樣交給目錄發代號（直接改 `roster` 的視窗沒有代號，收信路徑認不到）
@@ -225,6 +245,7 @@ impl Core {
         let now = self.now;
         self.bind_partners(&mut list, None, &[], now);
         self.roster = list;
+        self.test_settle_claims();
     }
 
     /// 測試用：讓目錄認得這個視窗、而且它現在不在名單上（升級後目錄裡有離線紀錄的情形）。目錄已經認得就不動。
@@ -252,7 +273,7 @@ impl Core {
     /// 只拿掉代號、仍上報這一列的話，後台會替沒代號的列自己另發一個，之後手機拿後台的代號操作、電腦認不得。
     /// 等它有鍵、代號穩定的那一輪才帶電腦發的代號上報；名單上傳（`roster`）不受影響，視窗照樣列出、本來就不帶代號
     pub(super) fn reportable_windows(&self) -> Vec<Window> {
-        self.roster.iter().filter(|w| !w.partner_id.as_ref().is_some_and(|id| self.identity.fleeting.contains(id))).cloned().collect()
+        self.roster.iter().filter(|w| !w.partner_id.as_ref().is_some_and(|id| self.identity.is_unreported(id))).cloned().collect()
     }
 
     /// ASN 自己的視窗的代號
@@ -276,13 +297,20 @@ impl Core {
             }
         }
         identity.directory.confirm(&identity.token, identity.gen, &answer.accepted);
-        for (from, to) in &changed {
+        self.move_to_new_ids(&changed);
+        self.save_directory(now);
+    }
+
+    /// 編號換了（後台併號、不收換新號、向後台要到正式編號）：名單、ASN 自己的代號與記在代號上的每一張表都跟著換
+    pub(super) fn move_to_new_ids(&mut self, changed: &[(PartnerId, PartnerId)]) {
+        for (from, to) in changed {
             for w in self.roster.iter_mut().filter(|w| w.partner_id.as_ref() == Some(from)) {
                 w.partner_id = Some(to.clone());
             }
-            if identity.asn.as_ref() == Some(from) {
-                identity.asn = Some(to.clone());
+            if self.identity.asn.as_ref() == Some(from) {
+                self.identity.asn = Some(to.clone());
             }
+            self.identity.changed.rekey(from, to);
             // 記在代號上的狀態跟著換號
             if let Some(t) = self.active.remove(from) {
                 self.active.insert(to.clone(), t);
@@ -318,14 +346,13 @@ impl Core {
                 p.target_id = Some(to.clone());
             }
         }
-        for (from, to) in &changed {
+        for (from, to) in changed {
             self.rekey_told(from, to);
         }
-        self.save_directory(now);
     }
 
     /// 橋裡的狀態表與目錄裡的事件、寫檔
-    fn save_directory(&mut self, now: u64) {
+    pub(super) fn save_directory(&mut self, now: u64) {
         let identity = &self.identity;
         for note in identity.directory.take_notes(&identity.token) {
             self.log.line(&note.to_string());
