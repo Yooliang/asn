@@ -70,7 +70,7 @@ mod tests {
 
     #[test]
     fn 守門_ctl串流中的查詢不用輪詢常數() {
-        let lib = crate::settings::src_scan::module_source("lib.rs").replace("\r\n", "\n");
+        let lib = include_str!("live_port.rs").replace("\r\n", "\n");
         let f = lib.split("fn ctl(&mut self)").nth(1).expect("有 ctl").split("\n    }\n").next().unwrap();
         assert!(f.contains("term_view_pending"), "ctl 串流中仍要查 term_view_pending");
         assert!(!f.contains("POLL_INTERVAL_SECS") && !f.contains("wait_next"), "ctl 不受門鈴與輪詢常數影響");

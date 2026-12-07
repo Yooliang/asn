@@ -240,7 +240,10 @@ async fn roster_once<A: MailApi>(api: &A, cfg: &InboxCfg, blocked_until: &mut u6
     let windows = tokio::task::spawn_blocking(move || roster_windows(&name, &engine, &sd, &st, |p| crate::heartbeat::pid_alive(p) && crate::launch::live_process::real_is_claude(p), now_ms())).await.unwrap_or_default();
     // 本機執行中的代理（僅顯示、不可收信；開關見 procscan::enabled）
     let procs = tokio::task::spawn_blocking(crate::bridge::procscan::scan_system).await.unwrap_or_default();
-    let body = crate::bridge::roster::roster_body_with_procs(&windows, None, Value::Null, &procs);
+    let mut body = crate::bridge::roster::roster_body_with_procs(&windows, None, Value::Null, &procs);
+    // 收件匣模式沒有內建終端也沒有看畫面輪詢：照實報不能看、不能打字，免得後台留著上一次一般模式報的「開」
+    body["remote_view"] = Value::Bool(false);
+    body["remote_input"] = Value::Bool(false);
     // 靠舊環境變數名才拿到設定的舊名（只送名字；新版一律帶，沒用到是空陣列）
     let body = crate::bridge::roster::with_legacy_env(body, (cfg.legacy_env)());
     match api.call("roster", Some(body)).await {

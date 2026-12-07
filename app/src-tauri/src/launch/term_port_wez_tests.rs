@@ -38,3 +38,182 @@ fn _2863_經trait用夥伴名字找編號_與既有方法同一個結果() {
     assert!(port.term_id_of("別人").is_err());
 }
 
+
+// ---- #2863 (4)：TermPort::text／send 實際下給 wezterm cli 的參數與內容 ----
+
+/// 畫面出口之後下的 cli（去掉最前面的 cli --no-auto-start）
+fn cli_since(rig: &Rig, from: usize) -> Vec<Vec<String>> {
+    rig.runner.args()[from..].iter().filter(|a| a.first().map(String::as_str) == Some("cli")).map(|a| a[1..].iter().filter(|x| *x != "--no-auto-start").cloned().collect()).collect()
+}
+
+fn sends(rig: &Rig, from: usize) -> Vec<Vec<String>> {
+    cli_since(rig, from).into_iter().filter(|a| a[0] == "send-text").collect()
+}
+
+fn v(a: &[&str]) -> Vec<String> {
+    a.iter().map(|s| s.to_string()).collect()
+}
+
+#[test]
+fn _2863_4_經trait讀畫面_下的是帶顏色的_get_text_對準那個窗格() {
+    use crate::launch::term_port::TermPort;
+    let (rig, _) = mux_rig();
+    let id = open_partner(&rig);
+    let from = rig.runner.args().len();
+    *rig.runner.inner.screen.borrow_mut() = "\x1b[32m綠".into();
+    assert_eq!(TermPort::text(&rig.svc, &id).unwrap(), "\x1b[32m綠");
+    let got: Vec<_> = cli_since(&rig, from).into_iter().filter(|a| a[0] == "get-text").collect();
+    assert_eq!(got.len(), 1, "{got:?}");
+    assert_eq!(got[0], v(&["get-text", "--escapes", "--pane-id", "9"]));
+}
+
+#[test]
+fn _2863_4_經trait送字_按鍵原樣_貼上清掉控制字元_特殊字元不被當參數_長的分段() {
+    use crate::launch::term_port::TermPort;
+    let (rig, _) = mux_rig();
+    let id = open_partner(&rig);
+    let from = rig.runner.args().len();
+    let port: &dyn TermPort = &rig.svc;
+    port.send(&id, "-h \"引號\" $(x) ; 中文", false).unwrap();
+    port.send(&id, "\x1b[A", false).unwrap();
+    port.send(&id, "\r", false).unwrap();
+    port.send(&id, "甲\x1b[201~乙\n丙", true).unwrap();
+    assert_eq!(
+        sends(&rig, from),
+        vec![
+            v(&["send-text", "--pane-id", "9", "--no-paste", "--", "-h \"引號\" $(x) ; 中文"]),
+            v(&["send-text", "--pane-id", "9", "--no-paste", "--", "\x1b[A"]),
+            v(&["send-text", "--pane-id", "9", "--no-paste", "--", "\r"]),
+            v(&["send-text", "--pane-id", "9", "--", "甲[201~乙\n丙"]),
+        ]
+    );
+    // 長度上限：一次下給命令列的字不超過上限，分段接回去與原文相同
+    let from = rig.runner.args().len();
+    let long = "字".repeat(super::super::term_view::INPUT_CHUNK_BYTES);
+    port.send(&id, &long, true).unwrap();
+    let parts = sends(&rig, from);
+    assert!(parts.len() > 1 && parts.iter().all(|a| a.last().unwrap().len() <= super::super::term_view::INPUT_CHUNK_BYTES), "{}", parts.len());
+    assert_eq!(parts.iter().map(|a| a.last().unwrap().as_str()).collect::<String>(), long);
+    // 不是按鍵的序列、清完沒有字的貼上：一個字都不下
+    let from = rig.runner.args().len();
+    assert!(port.send(&id, "\x1b]0;x\x07", false).is_err());
+    assert!(port.send(&id, "\x1b", true).is_err());
+    assert!(sends(&rig, from).is_empty());
+}
+
+// ---- #2863 (4)：被看那台的 port（視窗版與無視窗版同一份）：開關每次重讀、紀錄不含打的字 ----
+
+#[derive(Default, Clone)]
+struct LogShell(std::rc::Rc<std::cell::RefCell<Vec<String>>>);
+impl crate::live_port::PortShell for LogShell {
+    fn block_on<F: std::future::Future>(&self, _f: F) -> F::Output {
+        unreachable!("這幾支測試不問後台")
+    }
+    fn set_watching(&self, _on: bool, _id: &str, _entry: crate::live_port::Watch) {}
+    fn log(&self, line: &str) {
+        self.0.borrow_mut().push(line.to_string());
+    }
+}
+
+type TestPort = crate::live_port::LiveTPort<LogShell, FakeRunner, FakeFs>;
+
+fn live_port_of(rig: Rig, data: &Path, title: &str, typing: bool, mobile: bool) -> (TestPort, LogShell, FakeRunner, Option<std::sync::Arc<std::sync::Mutex<crate::view_input::TInput>>>, tempfile::TempDir) {
+    let input = typing.then(|| std::sync::Arc::new(std::sync::Mutex::new(crate::view_input::TInput::new(crate::view_handshake::test_key(7), "s1", 0))));
+    let shell = LogShell::default();
+    let runner = rig.runner.clone();
+    let relay = std::sync::Arc::new(crate::relay::Relay::new("http://127.0.0.1:9/relay".into(), "k".into(), "t".into(), "w".into()));
+    let args = crate::view_poll::PortArgs { id: "s1".into(), who: "誰".into(), window: title.into(), partner_id: None, stop: Default::default(), out: None, input: input.clone(), mobile };
+    let (svc, keep) = (rig.svc, rig._dir);
+    (crate::live_port::LiveTPort::new(shell.clone(), relay, std::sync::Arc::new(svc), data.to_path_buf(), args), shell, runner, input, keep)
+}
+
+fn typed(input: &std::sync::Arc<std::sync::Mutex<crate::view_input::TInput>>, seq: u64, d: &str, p: bool) {
+    let w = crate::view_input::seal(&crate::view_handshake::test_key(7), "s1", seq, &crate::view_input::Keys { d: d.into(), p }).unwrap();
+    input.lock().unwrap().push(&w, 0);
+}
+
+fn set(data: &Path, manage: bool, input_off: bool, mobile_off: bool) {
+    crate::bridge::update_settings(data, |s| {
+        s.allow_remote_launch = manage;
+        s.remote_input_off = input_off;
+        s.mobile_view_off = mobile_off;
+    })
+    .unwrap();
+}
+
+#[test]
+fn _2863_4_allowed每次重讀設定_同一個觀看關掉就不再允許() {
+    use crate::view_stream::TPort;
+    let (rig, _) = mux_rig();
+    open_partner(&rig);
+    let data = tempfile::tempdir().unwrap();
+    set(data.path(), true, false, false);
+    let (mut port, ..) = live_port_of(rig, data.path(), "小乙", false, true);
+    assert!(port.allowed());
+    set(data.path(), false, false, false);
+    assert!(!port.allowed(), "remote off");
+    set(data.path(), true, false, true);
+    assert!(!port.allowed(), "mobile off（看的是手機）");
+    set(data.path(), true, true, false);
+    assert!(port.allowed(), "只關打字：看畫面不受影響");
+    let (rig, _) = mux_rig();
+    open_partner(&rig);
+    set(data.path(), true, false, false);
+    let (mut typing, ..) = live_port_of(rig, data.path(), "小乙", true, false);
+    assert!(typing.allowed());
+    set(data.path(), true, true, false);
+    assert!(!typing.allowed(), "input off：打字的工作階段結束");
+}
+
+#[test]
+fn _2863_4_打字每批重讀開關_紀錄只有次數不含打的字() {
+    use crate::view_stream::{End, TPort};
+    let (rig, _) = mux_rig();
+    open_partner(&rig);
+    *rig.runner.inner.screen.borrow_mut() = "畫面上的秘密".into();
+    let data = tempfile::tempdir().unwrap();
+    set(data.path(), true, false, false);
+    let from = rig.runner.args().len();
+    let (mut port, shell, runner, input, _keep) = live_port_of(rig, data.path(), "小乙", true, false);
+    let input = input.unwrap();
+    let after = |r: &FakeRunner| r.args()[from..].iter().filter(|a| a.iter().any(|x| x == "send-text")).count();
+    typed(&input, 1, "密碼HUNTER2", false);
+    assert_eq!(port.input(1), Ok(Some(1)));
+    assert_eq!(after(&runner), 1);
+    // 下一批之前本人關掉打字：這批一個字都不交
+    set(data.path(), true, true, false);
+    typed(&input, 2, "SECOND9", false);
+    assert_eq!(port.input(2), Err(End::NotAllowed));
+    assert_eq!(after(&runner), 1, "關掉之後的字不交");
+    // 遠端管理整個關掉也一樣
+    set(data.path(), false, false, false);
+    typed(&input, 3, "THIRD8", false);
+    assert_eq!(port.input(3), Err(End::NotAllowed));
+    assert_eq!(after(&runner), 1);
+    // 終端收不下（假失敗，錯誤句裡帶著字）：紀錄仍然只有次數
+    set(data.path(), true, false, false);
+    *runner.inner.fail_substr.borrow_mut() = Some("FOURTH7".into());
+    typed(&input, 4, "FOURTH7", false);
+    assert_eq!(port.input(4), Err(End::InputStopped));
+    let log = shell.0.borrow().join("\n");
+    assert!(log.contains("typed=9"), "{log}");
+    for secret in ["HUNTER2", "密碼", "SECOND9", "THIRD8", "FOURTH7", "秘密"] {
+        assert!(!log.contains(secret), "紀錄帶出了打的字或畫面：{log}");
+    }
+}
+
+#[test]
+fn _2863_4_不是ASN內建終端裡的夥伴_看不到也打不進() {
+    use crate::view_stream::{End, TPort};
+    let (rig, _) = mux_rig();
+    open_partner(&rig);
+    let data = tempfile::tempdir().unwrap();
+    set(data.path(), true, false, false);
+    let from = rig.runner.args().len();
+    let (mut port, _shell, runner, input, _keep) = live_port_of(rig, data.path(), "自己在tmux開的", true, false);
+    assert!(!port.window_ok());
+    assert!(port.frame().is_err());
+    typed(&input.unwrap(), 1, "a", false);
+    assert_eq!(port.input(1), Err(End::Failed));
+    assert!(!runner.args()[from..].iter().any(|a| a.iter().any(|x| x == "send-text" || x == "get-text")));
+}

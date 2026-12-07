@@ -234,6 +234,7 @@ pub fn start_with(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>, laun
     match anon_url {
         Some(url) => {
             let (w2, l2) = (wake, log.clone());
+            let view_wake = cfg.view_wake.clone();
             tasks.push(crate::rt::spawn(async move {
                 let topic = loop {
                     match relay.api("whoami", None).await {
@@ -247,7 +248,15 @@ pub fn start_with(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>, laun
                         }
                     }
                 };
-                crate::bell::run(url, topic, move |ring| if crate::bell::wakes_mail(ring) { w2.notify_one() }).await;
+                crate::bell::run(url, topic, move |ring| {
+                    if let Some(v) = &view_wake {
+                        crate::bell::wake_view(ring, v);
+                    }
+                    if crate::bell::wakes_mail(ring) {
+                        w2.notify_one()
+                    }
+                })
+                .await;
             }));
         }
         None => log.line("no anon key: doorbell off, polling only"),

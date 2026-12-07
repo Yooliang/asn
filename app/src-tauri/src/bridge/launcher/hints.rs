@@ -50,3 +50,71 @@ pub fn headless_closed_reason(r: &'static str) -> &'static str {
         other => other,
     }
 }
+
+// ---- 沒有視窗版：叫人「打開終端／到電腦前」的句子換成在那台做得到的事（#2863 (4)） ----
+
+pub const HEADLESS_NO_CONFIG: &str = "這台還沒有開啟遠端管理，請到那台執行 asn-bridge remote on 後再試";
+
+pub const HEADLESS_TRUST_HINT: &str = "視窗已開，但 30 秒內沒出現在名單上：可能卡在 Claude 第一次的確認畫面（例如「是否信任這個資料夾」）。請從手機或另一台電腦的 ASN 看這個夥伴的終端畫面，看清楚後自己選（直接按 Enter 會選到預設的「No, exit」）";
+
+pub const HEADLESS_TRUST_HINT_NO_VIEW: &str = "視窗已開，但 30 秒內沒出現在名單上：可能卡在 Claude 第一次的確認畫面（例如「是否信任這個資料夾」）。這台現在不能從遠端看畫面，請到那台進這個資料夾執行一次 claude 並按信任，再開一次";
+
+pub const HEADLESS_PI_HINT: &str = "pi 視窗已開，但 30 秒內沒出現在名單上：pi 可能在問要不要信任這個資料夾，或要登入、選模型，請從手機或另一台電腦的 ASN 看它的終端畫面選一次；也可能是 pi 的 ASN 擴充沒載入";
+
+pub const HEADLESS_PI_HINT_NO_VIEW: &str = "pi 視窗已開，但 30 秒內沒出現在名單上：pi 可能在問要不要信任這個資料夾，或要登入、選模型。這台現在不能從遠端看畫面，請到那台進這個資料夾執行一次 pi 選好，再開一次；也可能是 pi 的 ASN 擴充沒載入";
+
+pub const HEADLESS_WAKE_UNCONFIRMED: &str = "視窗已送出，但一直沒看到同名的視窗出現（可能卡在「是否信任此資料夾」，請從手機或另一台電腦的 ASN 看它的終端畫面）";
+
+pub const HEADLESS_WAKE_UNCONFIRMED_NO_VIEW: &str = "視窗已送出，但一直沒看到同名的視窗出現（可能卡在「是否信任此資料夾」；這台現在不能從遠端看畫面，請到那台進這個資料夾執行一次 claude 並按信任，再試一次）";
+
+/// 沒有視窗版的說明句換法。`viewable`＝這台現在能不能被看畫面；沒有對應的原樣
+pub fn headless_hint(text: &'static str, viewable: bool) -> &'static str {
+    let pick = |yes, no| if viewable { yes } else { no };
+    match text {
+        TRUST_HINT => pick(HEADLESS_TRUST_HINT, HEADLESS_TRUST_HINT_NO_VIEW),
+        PI_HINT => pick(HEADLESS_PI_HINT, HEADLESS_PI_HINT_NO_VIEW),
+        crate::bridge::partner_ops::WAKE_UNCONFIRMED => pick(HEADLESS_WAKE_UNCONFIRMED, HEADLESS_WAKE_UNCONFIRMED_NO_VIEW),
+        other => other,
+    }
+}
+
+/// 啟動設定讀不出來時回給對方的話。`headless`＝沒有視窗版
+pub fn setup_error(headless: bool, e: &str) -> String {
+    match e {
+        "" | NO_CONFIG if headless => HEADLESS_NO_CONFIG.into(),
+        "" => NO_CONFIG.into(),
+        other => other.into(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::bridge::partner_ops::WAKE_UNCONFIRMED;
+
+    #[test]
+    fn _2863_4_沒有視窗版的說明句_不叫人打開那台的視窗_不能看畫面就不叫人看() {
+        for desktop in [TRUST_HINT, PI_HINT, WAKE_UNCONFIRMED] {
+            let (yes, no) = (headless_hint(desktop, true), headless_hint(desktop, false));
+            assert!(yes != desktop && no != desktop && yes != no, "{desktop}");
+            assert!(yes.contains("從手機或另一台電腦的 ASN 看"), "{yes}");
+            assert!(no.contains("不能從遠端看畫面") && no.contains("到那台"), "{no}");
+            for t in [yes, no] {
+                assert!(!t.contains("到 ASN 打開") && !t.contains("到電腦前") && !t.contains("到那台電腦選"), "{t}");
+            }
+        }
+        assert_eq!(headless_hint(BG_HINT, true), BG_HINT, "沒有對應的原樣");
+        // 視窗版的原句不變
+        assert!(TRUST_HINT.contains("請到 ASN 打開這個夥伴的終端") && WAKE_UNCONFIRMED.contains("請到電腦前看一下") && PI_HINT.contains("請到那台電腦選一次"));
+    }
+
+    #[test]
+    fn _2863_4_啟動設定讀不出來_沒有視窗版講怎麼辦() {
+        for e in ["", NO_CONFIG] {
+            assert_eq!(setup_error(true, e), HEADLESS_NO_CONFIG);
+            assert!(setup_error(true, e).contains("asn-bridge remote on"));
+            assert_eq!(setup_error(false, e), NO_CONFIG, "視窗版不變");
+        }
+        assert_eq!(setup_error(true, NO_CWD), NO_CWD, "別的原因原樣");
+    }
+}

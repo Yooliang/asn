@@ -1,10 +1,10 @@
 // #2725：換帳號的選單上，手機打一句話、字和 Enter 分兩批到，Enter 不能交出去（會按到「離開」關掉視窗）。
-// 靠的是上一批留下的狀態帶進守門、再記回來。接這條線的幾行只在電腦版（gui）編譯，Rust 測試碰不到，所以讀原始碼守。
+// 靠的是上一批留下的狀態帶進守門、再記回來。接這條線的幾行在共用的 port（live_port.rs），讀原始碼守。
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { srcModule } from '../helpers/rs-module.mjs'
+import fs from 'node:fs'
 
-const lib = srcModule('lib.rs')
+const lib = fs.readFileSync(new URL('../../src-tauri/src/view/live_port.rs', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
 const wiring = src => ({
   carried: src.includes('launch::term::guard_batch(guard, &batch, self.after_text)'),

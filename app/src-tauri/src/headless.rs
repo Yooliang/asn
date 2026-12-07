@@ -268,6 +268,11 @@ fn run(o: RunOpts) -> i32 {
     }
 
     let launch = launch_env_for(&o, &work_dir);
+    // 看畫面與遠端打字（#2863）：有內建終端的模式才輪詢；自動回信沒有，名單上也照實回報不能看
+    cfg.view_wake = view_wake_for(&o);
+    cfg.view_gate = Some(view_gate_for(&o));
+    let view_wake = cfg.view_wake.clone();
+    let (view_dir, view_node, view_url) = (work_dir.clone(), id.node.clone(), anon_url.clone());
     crate::rt::block_on(async move {
         let running = match crate::bridge::start_with(cfg, relay.clone(), anon_url, launch) {
             Ok(r) => r,
@@ -286,10 +291,14 @@ fn run(o: RunOpts) -> i32 {
         let acct = crate::rt::spawn(crate::headless_acct::run(relay.clone(), acct_log));
         // 在線與版本回報（#2865）：與電腦版同一個迴圈；更新與安裝請求一律回報「不能」
         let presence = crate::relay::spawn_headless(relay.clone());
+        let view = view_wake.and_then(|wake| start_view(&relay, view_dir, view_node, view_url, wake));
         wait_for_stop().await;
         acct.abort();
         say("asn-bridge：收到停止訊號，收尾中");
         presence.abort();
+        if let Some(v) = view {
+            v.abort();
+        }
         relay.set_bridge_running(false);
         running.stop();
         0
@@ -300,6 +309,34 @@ fn run(o: RunOpts) -> i32 {
 /// 給了橋核心才會建遠端開窗與夥伴遠端操作。`data_dir`＝橋的工作資料夾（bridge.json、啟動偏好都在這裡），與 `Config::data_dir` 同一個
 fn launch_env_for(o: &RunOpts, data_dir: &std::path::Path) -> Option<Arc<dyn crate::bridge::launcher::LaunchEnv>> {
     (cfg!(headless_term) && wants_terminal(o)).then(|| Arc::new(crate::bridge::launcher::SystemEnv::new(data_dir.to_path_buf())) as Arc<dyn crate::bridge::launcher::LaunchEnv>)
+}
+
+/// 要不要輪詢別台的看畫面要求：和接內建終端同一個判斷（沒有內建終端就沒有看得到的東西）。回輪詢的叫醒鈴
+fn view_wake_for(o: &RunOpts) -> Option<Arc<tokio::sync::Notify>> {
+    (cfg!(headless_term) && wants_terminal(o)).then(Default::default)
+}
+
+/// 名單回報用的「能不能被看」：沒有輪詢的模式一律不能，其餘與電腦版同一個判斷
+fn view_gate_for(o: &RunOpts) -> fn(&std::path::Path) -> bool {
+    if view_wake_for(o).is_some() {
+        crate::device_id::can_be_viewed_here
+    } else {
+        |_| false
+    }
+}
+
+/// 起看畫面輪詢。內建終端沒接上（拿不到收信鎖等）就不起
+fn start_view(relay: &Arc<crate::relay::Relay>, data_dir: std::path::PathBuf, node: String, url: Option<String>, wake: Arc<tokio::sync::Notify>) -> Option<crate::rt::JoinHandle<()>> {
+    let log = Arc::new(crate::bridge::core::BridgeLog::new(Some(data_dir.join("bridge.log"))));
+    let Some(terms) = crate::launch::term::global() else {
+        log.line("view: 內建終端沒有接上，這次不能讓別台看畫面或打字");
+        return None;
+    };
+    let relay = relay.clone();
+    Some(crate::rt::spawn(async move {
+        let host = Arc::new(crate::headless_view::HeadlessPollHost { log, rt: tokio::runtime::Handle::current(), relay: relay.clone(), terms, data_dir: data_dir.clone(), net: url, key: crate::device_id::live::key });
+        crate::headless_view::serve(host, relay, data_dir, node, wake, crate::device_id::can_be_viewed_here).await;
+    }))
 }
 
 /// 自動回信模式給沒有互動視窗的主機用：不接終端服務，也就不會下載終端程式（#2863）
@@ -431,6 +468,22 @@ mod tests {
         assert_eq!(parse_args(&a(&[]), None).unwrap(), Cmd::Help);
         assert_eq!(parse_args(&a(&["--help"]), None).unwrap(), Cmd::Help);
         assert_eq!(parse_args(&a(&["-h"]), None).unwrap(), Cmd::Help);
+    }
+
+    /// 看畫面輪詢只在有內建終端的模式起；自動回信不起、名單上也照實報不能看。收件匣模式在 run() 更早就分出去了
+    #[test]
+    fn _2863_4_自動回信不輪詢看畫面_也不回報能看() {
+        let respond = RunOpts { respond: true, ..Default::default() };
+        assert!(view_wake_for(&respond).is_none(), "--respond 不啟動輪詢");
+        assert_eq!(view_wake_for(&RunOpts::default()).is_some(), cfg!(headless_term), "run");
+        assert_eq!(view_wake_for(&RunOpts { engine_only: true, ..Default::default() }).is_some(), cfg!(headless_term), "--engine-only");
+        let d = tempfile::tempdir().unwrap();
+        assert!(!view_gate_for(&respond)(d.path()));
+        // 接線：run() 起輪詢只靠這個叫醒鈴；收件匣那條路不碰輪詢
+        let src = include_str!("headless.rs");
+        let prod = &src[..src.find("#[cfg(test)]\nmod tests").unwrap_or(src.len())];
+        assert!(prod.contains("cfg.view_wake = view_wake_for(&o);") && prod.contains("view_wake.and_then(|wake| start_view("));
+        assert_eq!(prod.matches("start_view(").count(), 2, "定義一次、呼叫一次");
     }
 
     #[test]

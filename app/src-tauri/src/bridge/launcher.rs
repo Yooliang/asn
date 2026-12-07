@@ -90,6 +90,10 @@ pub trait LaunchEnv: Send + Sync {
     fn windowless(&self) -> bool {
         false
     }
+    /// 沒有視窗版：這台現在能不能被看畫面（說明句要不要叫人去看）。預設不能
+    fn screen_viewable(&self) -> bool {
+        false
+    }
     /// asn終端服務這次啟動有在使用嗎。預設沒有
     fn term_service_active(&self) -> bool {
         false
@@ -281,6 +285,9 @@ impl LaunchEnv for SystemEnv {
     }
     fn start_fresh(&self, config: &LaunchConfig, profile: &str, title: &str, cwd: &str, pi_args: &[String], model: Option<&str>, session: &str) -> Result<u32, String> {
         self.open(config, profile, title, cwd, pi_args, model, Some(session))
+    }
+    fn screen_viewable(&self) -> bool {
+        crate::headless_view::screen_viewable(&self.data_dir)
     }
     fn live_window(&self, engine: &str, name: &str) -> bool {
         crate::launch::console::live_partner_pid(engine, name).is_some()
@@ -553,7 +560,7 @@ impl Launcher {
         let env0 = self.env.clone();
         let cfg = match tokio::task::spawn_blocking(move || env0.config(true)).await.map_err(|e| format!("背景工作失敗：{e}")).and_then(|r| r) {
             Ok(c) => c,
-            Err(e) => return self.report(&l, "failed", if e.is_empty() { NO_CONFIG } else { &e }).await,
+            Err(e) => return self.report(&l, "failed", &setup_error(self.env.windowless(), &e)).await,
         };
         if let Some(tool) = remote_term_tool(l.get("profile").and_then(Value::as_str).unwrap_or("")) {
             return self.begin_term(l, tool, cfg, names).await;
@@ -652,7 +659,9 @@ impl Launcher {
         self.record(&l, "spawned", &format!("pid={pid}"));
         let me = self.clone();
         tokio::spawn(async move {
-            me.wait_for_window(l, if is_pi { PI_HINT } else { TRUST_HINT }, used).await;
+            let hint = if is_pi { PI_HINT } else { TRUST_HINT };
+            let hint = if me.env.windowless() { headless_hint(hint, me.env.screen_viewable()) } else { hint };
+            me.wait_for_window(l, hint, used).await;
             me.inflight.lock().unwrap().remove(&lower);
         });
     }
@@ -774,7 +783,7 @@ mod fresh;
 mod hints;
 mod remote_model;
 #[allow(unused_imports)]
-pub use self::hints::{headless_closed_reason, AGY_LIST_UNREADABLE, HEADLESS_CLOSED_NO_CONSENT, HEADLESS_CLOSED_NO_CWD, HEADLESS_NO_TERM, BG_HINT, CLOSED_NO_CONSENT, CLOSED_NO_CWD, CLOSED_NO_PROFILE, MODEL_BG_FORMAT, MODEL_BG_UNSUPPORTED, MODEL_TERM, MODEL_WITH_PI, NO_CONFIG, NO_CWD, NO_REMOTE_PROFILE, PI_HINT, TERM_EXTRA, TERM_NO_CONSENT, TERM_NO_SERVICE, TRUST_HINT};
+pub use self::hints::{headless_closed_reason, headless_hint, setup_error, HEADLESS_NO_CONFIG, AGY_LIST_UNREADABLE, HEADLESS_CLOSED_NO_CONSENT, HEADLESS_CLOSED_NO_CWD, HEADLESS_NO_TERM, BG_HINT, CLOSED_NO_CONSENT, CLOSED_NO_CWD, CLOSED_NO_PROFILE, MODEL_BG_FORMAT, MODEL_BG_UNSUPPORTED, MODEL_TERM, MODEL_WITH_PI, NO_CONFIG, NO_CWD, NO_REMOTE_PROFILE, PI_HINT, TERM_EXTRA, TERM_NO_CONSENT, TERM_NO_SERVICE, TRUST_HINT};
 #[allow(unused_imports)]
 use self::remote_model::{bg_model_valid};
 #[allow(unused_imports)]

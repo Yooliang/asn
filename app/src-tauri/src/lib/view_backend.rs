@@ -167,15 +167,7 @@ pub(super) async fn device_own_fingerprint_qr(app: State<'_, App>) -> Result<Val
 /// 啟動時上傳這台的設備公鑰，別台才能看這台（別台第一次連就記住它）。失敗就隔 10 分鐘再試，成功就停
 #[cfg(feature = "gui")]
 pub(super) fn start_device_key_publish(relay: std::sync::Arc<Relay>, data_dir: std::path::PathBuf) {
-    tauri::async_runtime::spawn(async move {
-        loop {
-            match device_id::live::publish(relay.as_ref(), &data_dir).await {
-                Ok(()) => break,
-                Err(e) => elog!("上傳設備公鑰失敗：{e}"),
-            }
-            tokio::time::sleep(std::time::Duration::from_secs(600)).await;
-        }
-    });
+    tauri::async_runtime::spawn(async move { device_id::live::publish_until_ok(relay.as_ref(), &data_dir).await });
 }
 
 /// 別台正在看這台的觀看（#597）：編號 → （哪台、哪個夥伴、要不要停）

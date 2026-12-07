@@ -3147,7 +3147,7 @@ mod mux_mode {
     fn 看畫面_快取間隔_原始碼守則() {
         let lib = crate::settings::src_scan::module_source("lib.rs");
         assert!(lib.contains("view_meta_cached(&self.id, launch::term::LOCAL_META_MAX_AGE)"), "本機看用 500ms");
-        assert!(lib.contains("read_screen(&*self.terms, &self.window, launch::term::REMOTE_META_MAX_AGE)"), "遠端看用 2s");
+        assert!(include_str!("../../view/live_port.rs").contains("read_screen(&*self.terms, &self.window, launch::term::REMOTE_META_MAX_AGE)"), "遠端看用 2s");
         assert_eq!(LOCAL_META_MAX_AGE, Duration::from_millis(500));
         assert_eq!(REMOTE_META_MAX_AGE, Duration::from_secs(2));
     }

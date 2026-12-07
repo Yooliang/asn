@@ -184,6 +184,10 @@ pub struct Config {
     /// 自動回信模式（Linux 無視窗主機）：收發室 worker 自己當一個對外可收信的視窗，值＝這個視窗的名字。
     /// 寄給它的信、沒指定收件人的信、群組裡被叫醒的訊息都交給 worker 回答並寄回；名單上以 claude 引擎、idle／busy 狀態回報
     pub respond: Option<String>,
+    /// 無視窗版才給：這台現在能不能被看畫面（回 false 時名單回報的兩個遠端開關都報關）。電腦版是 None，照本機開關回報
+    pub view_gate: Option<fn(&std::path::Path) -> bool>,
+    /// 無視窗版看畫面輪詢的叫醒鈴：後台敲這台的看畫面門鈴時叫它。沒有輪詢就是 None
+    pub view_wake: Option<std::sync::Arc<tokio::sync::Notify>>,
 }
 
 /// Claude 記工作階段的資料夾：橋與重開自動接回（launch::auto_resume）共用這一個來源，兩邊永遠看同一個地方
@@ -246,6 +250,8 @@ impl Config {
             handoff_dir: if cfg!(test) { test_handoff } else { corrlog::default_dir() },
             // 測試時絕不碰真實的設定與 ~/.codex：只載 Claude，路徑都放進工作資料夾底下
             engines: engines.spec,
+            view_gate: None,
+            view_wake: None,
             engines_pi_added: engines.pi_added,
             engine_env: std::env::vars().collect(),
             agents_file: if cfg!(test) { work_dir_agents } else { crate::envc::get_os("ASN_AGENTS_FILE").filter(|s| !s.is_empty()).map(PathBuf::from).unwrap_or_else(|| crate::identity::relay_home().join("agents.json")) },

@@ -35,7 +35,16 @@ impl Core {
 
     /// 本機兩個開關的現值（讀 bridge.json）；沒有資料夾（測試、只有引擎模式）＝None，名單就不帶這兩個欄位
     pub(super) fn remote_flags(&self) -> Option<(bool, bool)> {
-        self.cfg.data_dir.as_ref().map(|d| roster::remote_flags(&super::read_settings(d)))
+        self.cfg.data_dir.as_ref().map(|d| match self.cfg.view_gate {
+            // 無視窗版：沒有看畫面輪詢（自動回信）或設備金鑰沒有系統保護時，開關開著也沒有作用，照實報關
+            Some(can) if !can(d) => (false, false),
+            _ => roster::remote_flags(&super::read_settings(d)),
+        })
+    }
+
+    /// 無視窗版回「這台現在能不能被看畫面」（說明句照它換）；視窗版是 None
+    pub(in crate::bridge) fn headless_viewable(&self) -> Option<bool> {
+        self.cfg.view_gate.map(|_| self.remote_flags().is_some_and(|(view, _)| view))
     }
 
     pub async fn refresh_roster(&mut self, now: u64) {

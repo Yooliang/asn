@@ -78,7 +78,7 @@ impl PartnerOps {
         // 4. 資料夾必須在本機啟動設定允許的清單內
         let cfg = match self.env.launch_config() {
             Ok(c) => c,
-            Err(e) => return failed(if e.is_empty() { "這台電腦還沒有可用的啟動設定".to_string() } else { e }),
+            Err(e) => return failed(crate::bridge::launcher::setup_error(self.env.headless_viewable().is_some(), &e)),
         };
         let canon = match canonical_launch_cwd(&cwd) {
             Ok(c) => c,
@@ -174,7 +174,7 @@ impl PartnerOps {
             },
             _ => {
                 self.env.release_opening(sid, &partner);
-                unconfirmed(crate::launch::stuck_notice::with_screen(&DisplayName::new(name), self.env.screen_code(&partner), WAKE_UNCONFIRMED))
+                unconfirmed(crate::launch::stuck_notice::with_screen(&DisplayName::new(name), self.env.screen_code(&partner), self.env.headless_viewable().map_or(WAKE_UNCONFIRMED, |v| crate::bridge::launcher::headless_hint(WAKE_UNCONFIRMED, v))))
             }
         }
     }
@@ -217,7 +217,7 @@ impl PartnerOps {
         let manual = super::engines::pi_adopt::manual_command(&found);
         let config = match self.env.launch_config() {
             Ok(c) => c,
-            Err(e) => return failed(if e.is_empty() { "這台電腦還沒有可用的啟動設定".to_string() } else { e }),
+            Err(e) => return failed(crate::bridge::launcher::setup_error(self.env.headless_viewable().is_some(), &e)),
         };
         if !config.profiles.contains_key("pi") {
             return failed("這台電腦的啟動設定裡沒有 pi，無法喚醒");

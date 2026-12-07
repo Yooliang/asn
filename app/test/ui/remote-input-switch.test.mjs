@@ -7,7 +7,7 @@ import { normalizeView } from '../../ui/lib/device/known-peers.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
-const panel = read('../../ui/lib/settings/settings-panel.mjs'), list = jsSource('ui/pages/list/list.js'), bridgeRs = srcModule('bridge/mod.rs'), lib = srcModule('lib.rs'), poll = read('../../src-tauri/src/view/view_poll.rs')
+const panel = read('../../ui/lib/settings/settings-panel.mjs'), list = jsSource('ui/pages/list/list.js'), bridgeRs = srcModule('bridge/mod.rs'), lib = srcModule('lib.rs') + read('../../src-tauri/src/view/live_port.rs'), poll = read('../../src-tauri/src/view/view_poll.rs')
 
 
 test('設定頁：有「允許遠端在這台打字」勾選，說明寫清楚對話底部的提示與關掉的效果，沒有內部名詞', () => {
