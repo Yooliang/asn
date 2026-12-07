@@ -74,7 +74,7 @@ fn 私人類_不帶原檔權限_一律只有本人能讀寫() {
 }
 
 #[test]
-fn 讀原檔權限_有檔就是它的權限_沒有檔是_None_私人類不讀() {
+fn 讀原檔權限_有檔就是它的權限_沒有檔是沒有值_私人類不讀() {
     let d = tempfile::tempdir().unwrap();
     let p = put(d.path(), 0o640);
     assert_eq!(target_mode(&p, SETTINGS).unwrap(), Some(0o640));
