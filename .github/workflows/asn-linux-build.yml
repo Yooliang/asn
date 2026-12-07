@@ -51,6 +51,7 @@ jobs:
   # 任何一步出錯（API 失敗、檔案太多）都當成要跑，寧可多跑不漏檢。
   #   windows：動到 Rust／Tauri（app/src-tauri，不含只動手機的 gen/android）、build/、本檔 → Windows 才有的編譯與測試要跑
   #   android：動到手機專案（app/src-tauri/gen/android）、Cargo 設定、本檔 → Kotlin／gradle 要跑
+  #   smoke：動到畫面（app/ui）、冒煙工具與測試資料（app/test/smoke、relay/asn/scripts 的 smoke／ui-shots／settings-effects）、prep.mjs、本檔 → 冒煙 4 片要跑
   scope:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -60,6 +61,7 @@ jobs:
     outputs:
       windows: ${{ steps.s.outputs.windows }}
       android: ${{ steps.s.outputs.android }}
+      smoke: ${{ steps.s.outputs.smoke }}
     steps:
       - id: s
         env:
@@ -68,17 +70,19 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
         run: |
           set -u
-          win=true; adr=true
+          win=true; adr=true; smk=true
           if [ "$EVENT" = "pull_request" ]; then
             if files="$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[].filename')" && [ -n "$files" ]; then
-              win=false; adr=false
+              win=false; adr=false; smk=false
               if printf '%s\n' "$files" | grep -Ev '^app/src-tauri/gen/android/' | grep -Eq '^(app/src-tauri/|build/|\.github/workflows/asn-linux-build\.yml$)'; then win=true; fi
               if printf '%s\n' "$files" | grep -Eq '^(app/src-tauri/gen/android/|app/src-tauri/(Cargo\.toml|Cargo\.lock|build\.rs|tauri[^/]*\.json)$|\.github/workflows/asn-linux-build\.yml$)'; then adr=true; fi
+              if printf '%s\n' "$files" | grep -Eq '^(app/ui/|app/test/smoke/|relay/asn/scripts/(smoke|ui-shots|settings-effects)|release/prep\.mjs$|\.github/workflows/asn-linux-build\.yml$)'; then smk=true; fi
             fi
           fi
           echo "windows=$win" >> "$GITHUB_OUTPUT"
           echo "android=$adr" >> "$GITHUB_OUTPUT"
-          echo "這一輪：windows=$win、android=$adr" >> "$GITHUB_STEP_SUMMARY"
+          echo "smoke=$smk" >> "$GITHUB_OUTPUT"
+          echo "這一輪：windows=$win、android=$adr、smoke=$smk" >> "$GITHUB_STEP_SUMMARY"
 
   # SQL 測試（supabase/test/*_sql.test.mjs）：裝 pglite（記憶體內 Postgres）真的套用 migration 實跑。
   # 版本固定 0.5.13（本機實際跑過的版本）；--no-save --no-package-lock：不產生、不改任何 package 檔。
@@ -465,7 +469,8 @@ jobs:
   # fail-fast: false：某一片紅了其他片照跑完，一次看到全部問題。切片是否不漏不重由下面的 smoke-ui-gate 彙總把關。
   smoke-ui:
     name: smoke-ui (${{ matrix.shard }}/${{ strategy.job-total }})
-    if: ${{ github.event_name != 'pull_request' }}   # #2834：整套放主線層，PR 層不跑
+    needs: scope
+    if: ${{ needs.scope.outputs.smoke == 'true' }}   # #2834：push main 一律跑；PR 只在動到畫面或冒煙工具時跑（scope 判斷）
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     strategy:
@@ -517,8 +522,8 @@ jobs:
   # 冒煙分片的總數守門（#1975）：四片加起來要剛好是全部情境，無重複、無遺漏、四片都有回報。
   # if: always()：分片紅、被取消也照跑；分片本身不是 success 就讓這個 job 也紅，整體不會因為「清單看起來對」就綠。
   smoke-ui-gate:
-    needs: smoke-ui
-    if: ${{ always() && github.event_name != 'pull_request' }}   # #2834：PR 層不跑冒煙，這道閘跟著不跑
+    needs: [scope, smoke-ui]
+    if: ${{ always() && needs.scope.outputs.smoke == 'true' }}   # #2834：冒煙不跑時這道閘跟著不跑；冒煙跑了就一定要檢查
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     defaults:
