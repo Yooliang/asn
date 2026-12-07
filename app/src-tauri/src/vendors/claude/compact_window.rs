@@ -95,10 +95,15 @@ impl Config {
     }
 }
 
-/// 環境變數的值：純數字，或數字加 `k`（`200k`＝20 萬）；低於下限當下限；解析不了回 None（官方是忽略它）
+/// 環境變數的值：純數字，或數字加 `k`（千，`200k`＝20 萬）或 `m`（百萬，`1M`＝100 萬），大小寫都收（官方 v2.1.304 起）；
+/// 小數（`0.5M`）官方沒說收，維持忽略；低於下限當下限；解析不了回 None（官方是忽略它）
 pub fn parse_env(raw: &str) -> Option<u64> {
     let s = raw.trim().to_ascii_lowercase();
-    let (digits, mult) = s.strip_suffix('k').map_or((s.as_str(), 1u64), |d| (d, 1_000));
+    let (digits, mult) = match s.chars().last() {
+        Some('k') => (&s[..s.len() - 1], 1_000u64),
+        Some('m') => (&s[..s.len() - 1], 1_000_000),
+        _ => (s.as_str(), 1),
+    };
     let n: u64 = digits.trim().parse().ok()?;
     Some(n.checked_mul(mult)?.max(MIN_WINDOW))
 }

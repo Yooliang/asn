@@ -35,9 +35,18 @@ fn 取值順序_環境變數_模型底下_頂層_預設() {
 }
 
 #[test]
-fn 環境變數的值_數字或_k_結尾_低於下限當下限_讀不懂就忽略() {
+fn 環境變數的值_數字或_k_m_結尾_低於下限當下限_讀不懂就忽略() {
     assert_eq!(parse_env("400000"), Some(400_000));
     assert_eq!(parse_env(" 200K "), Some(200_000));
+    assert_eq!(parse_env("500k"), Some(500_000));
+    // M＝百萬（官方 v2.1.304 起），大小寫都收；官方沒說收的小數維持忽略
+    assert_eq!(parse_env("1M"), Some(1_000_000));
+    assert_eq!(parse_env("1m"), Some(1_000_000));
+    assert_eq!(parse_env(" 2M "), Some(2_000_000));
+    assert_eq!(parse_env("0.5M"), None);
+    assert_eq!(parse_env("M"), None);
+    assert_eq!(parse_env("1mk"), None);
+    assert_eq!(parse_env("99999999999999M"), None, "乘起來會溢位：當讀不懂");
     assert_eq!(parse_env("50000"), Some(MIN_WINDOW));
     assert_eq!(parse_env("abc"), None);
     assert_eq!(parse_env(""), None);
@@ -139,8 +148,11 @@ fn 補寫_已有值一律不碰_位元組不變_沒有備份() {
 #[test]
 fn 補寫_環境變數有效就是明確設定_不建檔不改檔_讀不懂的環境變數不算() {
     let d = tempfile::tempdir().unwrap();
-    assert_eq!(ensure_written(d.path(), Some("200k")).unwrap(), Outcome::Explicit);
-    assert!(!settings_file(d.path()).exists());
+    for v in ["200k", "1M", "1m"] {
+        assert_eq!(ensure_written(d.path(), Some(v)).unwrap(), Outcome::Explicit, "{v}");
+        assert!(!settings_file(d.path()).exists(), "{v}：不建檔");
+    }
+    assert_eq!(resolve(Some("1M"), &Config::default(), None), (1_000_000, Source::Env), "設 1M 時 ASN 也照 100 萬算，和 Claude 一致");
     assert_eq!(ensure_written(d.path(), Some("abc")).unwrap(), Outcome::Written, "讀不懂的環境變數官方是忽略，等於沒設");
 }
 
@@ -228,6 +240,25 @@ fn 補寫_是換上暫存檔不是原地改寫_硬連結的另一端還是舊內
     assert_eq!(ensure_written(d.path(), None).unwrap(), Outcome::Written);
     assert!(fs::read_to_string(&p).unwrap().contains(KEY));
     assert_eq!(fs::read_to_string(&other).unwrap(), old, "原地改寫的話連結的另一端也會變；換上暫存檔則舊檔原封不動");
+}
+
+#[cfg(unix)]
+#[test]
+fn 補寫_保留原檔權限_只有本人能讀的補完還是只有本人能讀() {
+    use std::os::unix::fs::PermissionsExt;
+    let mode_of = |p: &Path| fs::metadata(p).unwrap().permissions().mode() & 0o7777;
+    for mode in [0o600, 0o640, 0o644, 0o664] {
+        let d = tempfile::tempdir().unwrap();
+        let p = write_settings(d.path(), "{\n  \"model\": \"sonnet\"\n}\n");
+        fs::set_permissions(&p, fs::Permissions::from_mode(mode)).unwrap();
+        assert_eq!(ensure_written(d.path(), None).unwrap(), Outcome::Written, "{mode:o}");
+        assert_eq!(mode_of(&p), mode, "補寫後權限和原檔一樣：{mode:o}");
+        assert_eq!(mode_of(&d.path().join(BACKUP_NAME)), mode, "備份的權限也一樣：{mode:o}");
+    }
+    // 原檔不存在、新建：只有本人能讀寫
+    let d = tempfile::tempdir().unwrap();
+    assert_eq!(ensure_written(d.path(), None).unwrap(), Outcome::Written);
+    assert_eq!(mode_of(&settings_file(d.path())), 0o600, "新建的設定檔是 0600");
 }
 
 #[cfg(unix)]
