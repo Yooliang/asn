@@ -26,7 +26,7 @@ const ABSENT_GRACE: u32 = 3;
 /// 同一扇視窗出現新的內容，要連續幾輪都是同一個才算換了一個框：換題的過渡畫面每輪都在變，湊不滿（#921）
 const SWITCH_STABLE: u32 = 2;
 
-// 使用者關掉了「權限框傳到手機」（存在 bridge.json 的 perm_phone_off）
+// 使用者關掉了「權限框傳到其他設備」（存在 bridge.json 的 perm_phone_off）
 user_off_switch!();
 
 #[derive(Debug, Clone, PartialEq)]

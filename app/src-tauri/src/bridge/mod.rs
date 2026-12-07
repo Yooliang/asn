@@ -84,7 +84,7 @@ pub struct BridgeSettings {
     pub term_server_on: bool,
     /// 使用者關掉了「夥伴卡住時跳提示」（todo-next-162）。預設是開的，所以記「關」
     pub screen_watch_off: bool,
-    /// 使用者關掉了「權限框傳到手機」（#853）。預設是開的，所以記「關」
+    /// 使用者關掉了「權限框傳到其他設備」（#853）。預設是開的，所以記「關」
     pub perm_phone_off: bool,
     /// 使用者關掉了「允許移動設備查看終端」。預設是開的，所以記「關」。關掉後，手機看這台的請求一律拒絕，進行中的也會結束
     pub mobile_view_off: bool,
@@ -468,7 +468,7 @@ impl Manager {
     }
 
     /// 打開／關閉「夥伴卡住時跳提示」（todo-next-162）。這裡只存檔，馬上生效由呼叫端通知背景工作
-    /// 打開／關閉「權限框傳到手機」（#853）。這裡只存檔，馬上生效由呼叫端通知背景工作
+    /// 打開／關閉「權限框傳到其他設備」（#853）。這裡只存檔，馬上生效由呼叫端通知背景工作
     pub fn set_perm_phone(&self, on: bool) -> Result<Status, String> {
         self.save_setting(|s| s.perm_phone_off = !on)
     }
