@@ -8,7 +8,7 @@
 // Rust 或畫面端的句子改一個字 → 「逐字相同」變紅；Rust 把這句改回「請稍後再試」→ 「先更新」那支變紅。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { DIRECTORY_TOO_NEW_TEXT, isDirectoryTooNew, progressView } from '../../ui/lib/partner/partner-ops.mjs'
+import { DIRECTORY_TOO_NEW_TEXT, isDirectoryTooNew, opProgressView } from '../../ui/lib/partner/partner-ops.mjs'
 import { runBanner } from '../../ui/lib/mobile/mobile-ops.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'
 
@@ -26,21 +26,21 @@ test('名單還在整理的那一句：白話、講得出怎麼辦，沒有檔�
 
 test('喚醒遇到名單還在整理：失敗、一行字、不標不可重試、沒有 action', () => {
   const text = rustSentence()
-  const v = progressView({ status: 'failed', detail: text }, { op: 'resume' })
+  const v = opProgressView({ status: 'failed', detail: text }, { op: 'resume' })
   assert.deepEqual(v, { phase: 'failed', done: true, text: '沒有成功：' + text })
   assert.equal(v.noRetry, undefined)
 })
 
 test('手機狀態列：接「再按一次就會重試」', () => {
   const text = rustSentence()
-  const b = runBanner({ op: 'resume', view: progressView({ status: 'failed', detail: text }, { op: 'resume' }) })
+  const b = runBanner({ op: 'resume', view: opProgressView({ status: 'failed', detail: text }, { op: 'resume' }) })
   assert.equal(b.text, '沒有成功：' + text + '，再按一次就會重試')
 })
 
 test('對照：對話屬於另一位、找不到對話紀錄那兩句是不可重試的，這句不是', () => {
-  const owned = progressView({ status: 'failed', detail: '這位夥伴的對話在這台電腦上屬於另一位夥伴，不能接回，請改開一位新夥伴' }, { op: 'resume' })
+  const owned = opProgressView({ status: 'failed', detail: '這位夥伴的對話在這台電腦上屬於另一位夥伴，不能接回，請改開一位新夥伴' }, { op: 'resume' })
   assert.equal(owned.noRetry, true)
-  const ready = progressView({ status: 'failed', detail: rustSentence() }, { op: 'resume' })
+  const ready = opProgressView({ status: 'failed', detail: rustSentence() }, { op: 'resume' })
   assert.equal(ready.noRetry, undefined)
 })
 
@@ -60,7 +60,7 @@ test('喚醒遇到名單存檔是較新版本寫的：失敗、一行字、標�
   const text = rustSentence('DIRECTORY_TOO_NEW')
   for (const detail of [text, ` ${text} `]) {
     assert.equal(isDirectoryTooNew(detail), true, detail)
-    const v = progressView({ status: 'failed', detail }, { op: 'resume' })
+    const v = opProgressView({ status: 'failed', detail }, { op: 'resume' })
     assert.deepEqual(v, { phase: 'failed', done: true, text: '沒有成功：' + text, noRetry: true }, detail)
     assert.equal(v.action, undefined, detail)
   }
@@ -68,14 +68,14 @@ test('喚醒遇到名單存檔是較新版本寫的：失敗、一行字、標�
 
 test('只對喚醒生效：別的動作不帶不可重試；別的失敗句不算較新版本', () => {
   const text = rustSentence('DIRECTORY_TOO_NEW')
-  assert.equal(progressView({ status: 'failed', detail: text }, { op: 'handover' }).noRetry, undefined)
+  assert.equal(opProgressView({ status: 'failed', detail: text }, { op: 'handover' }).noRetry, undefined)
   assert.equal(isDirectoryTooNew(rustSentence()), false)
   assert.equal(isDirectoryTooNew(''), false)
 })
 
 test('手機狀態列：較新版本那一句不接「再按一次就會重試」', () => {
   const text = rustSentence('DIRECTORY_TOO_NEW')
-  const b = runBanner({ op: 'resume', view: progressView({ status: 'failed', detail: text }, { op: 'resume' }) })
+  const b = runBanner({ op: 'resume', view: opProgressView({ status: 'failed', detail: text }, { op: 'resume' }) })
   assert.equal(b.text, '沒有成功：' + text)
   assert.doesNotMatch(b.text, /再按一次/)
 })

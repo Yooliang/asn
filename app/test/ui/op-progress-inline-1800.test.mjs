@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { createOpRunner, makeOpRun, runPartnerOp } from '../../ui/lib/partner/partner-ops-ui.mjs'
 import { currentResult, dismissResult } from '../../ui/lib/core/ui-kit.mjs'
-import { OP_DONE_HIDE_MS, OP_GIVE_UP_MS, OP_PROGRESS_TEXT, OP_UNCONFIRMED_HIDE_MS, progressView } from '../../ui/lib/partner/partner-ops.mjs'
+import { OP_DONE_HIDE_MS, OP_GIVE_UP_MS, OP_PROGRESS_TEXT, OP_UNCONFIRMED_HIDE_MS, opProgressView } from '../../ui/lib/partner/partner-ops.mjs'
 import { hideAfterMs, runBanner } from '../../ui/lib/mobile/mobile-ops.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 import { buildArchiveRequest, runArchive } from '../../ui/lib/partner/archive.mjs'
 import { PID, fid } from '../fake-relay.mjs'
@@ -343,7 +343,7 @@ test('#1907 守門：狀態列（PartnerOpStrip 範本、list.html／actionbar �
 
 test('#1907 換班接手成功的那一行字：沒有路徑（斜線、反斜線）也沒有模型名稱；這些都在 log', () => {
   const result = { handoff_path: 'C:\\Users\\x\\.asn\\handoff\\p_1\\a.md', handoff_done: true, model: 'claude-opus-5-5', model_basis: 'launch_same' }
-  const v = progressView({ status: 'ok', result }, { op: 'handover' })
+  const v = opProgressView({ status: 'ok', result }, { op: 'handover' })
   assert.equal(v.text, '已換班，新視窗接手了')
   assert.doesNotMatch(v.text, /[/\\]|opus|claude|\.md/)
   assert.ok(v.log.some(l => l.includes(result.handoff_path)), 'log 有交接檔路徑')

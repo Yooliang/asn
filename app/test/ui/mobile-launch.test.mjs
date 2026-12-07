@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { LAUNCH_GIVE_UP_MS, REASON, appearedIn, buildLaunchRequest, initialLaunch, launchChoices, launchDevices, launchEligibility, launchErrorText, launchFormError, machinesByNode, progressView } from '../../ui/lib/mobile/mobile-launch.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { LAUNCH_GIVE_UP_MS, REASON, appearedIn, buildLaunchRequest, initialLaunch, launchChoices, launchDevices, launchEligibility, launchErrorText, launchFormError, launchProgressView, machinesByNode } from '../../ui/lib/mobile/mobile-launch.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 import { PID, fid } from '../fake-relay.mjs'
 
 const LAUNCHER = { profiles: [{ id: 'claude', label: 'Claude' }, { id: 'gemini', label: 'Gemini' }], cwd_allow: ['D:\\Github\\asn', 'D:\\Github\\irori'], max_per_hour: 6 }
@@ -71,16 +71,16 @@ test('錯誤翻成中文：後台代碼、沒登入、斷線；看不懂的給�
 })
 
 test('進度：送出→接手→開視窗→出現在名單；失敗顯示原因；出現在名單就算成功', () => {
-  assert.equal(progressView({ status: 'pending' }, false).phase, 'sending')
-  assert.equal(progressView({ status: 'taken' }, false).phase, 'opening')
-  assert.equal(progressView({ status: 'ok' }, false).phase, 'waiting')
-  assert.equal(progressView({ status: 'unconfirmed' }, false).phase, 'waiting')
-  const f = progressView({ status: 'failed', detail: '機器橋 2 分鐘內沒有取走（電腦可能沒開或橋沒在跑）' }, false)
+  assert.equal(launchProgressView({ status: 'pending' }, false).phase, 'sending')
+  assert.equal(launchProgressView({ status: 'taken' }, false).phase, 'opening')
+  assert.equal(launchProgressView({ status: 'ok' }, false).phase, 'waiting')
+  assert.equal(launchProgressView({ status: 'unconfirmed' }, false).phase, 'waiting')
+  const f = launchProgressView({ status: 'failed', detail: '機器橋 2 分鐘內沒有取走（電腦可能沒開或橋沒在跑）' }, false)
   assert.equal(f.phase, 'failed'); assert.match(f.text, /沒有取走/)
-  assert.match(progressView({ status: 'failed' }, false).text, /沒有說明原因/)
-  const d = progressView({ status: 'ok' }, true, '夥伴-2')
+  assert.match(launchProgressView({ status: 'failed' }, false).text, /沒有說明原因/)
+  const d = launchProgressView({ status: 'ok' }, true, '夥伴-2')
   assert.equal(d.phase, 'done'); assert.match(d.text, /夥伴-2/)
-  assert.equal(progressView(undefined, false).phase, 'sending')
+  assert.equal(launchProgressView(undefined, false).phase, 'sending')
   assert.ok(LAUNCH_GIVE_UP_MS >= 2 * 60 * 1000)
   const fl = [F('H', '夥伴-2'), F('H', '另一個', 'offline'), { ...F('H', '夥伴-3'), pending: true }]
   assert.equal(appearedIn(fl, 'H', '夥伴-2'), true); assert.equal(appearedIn(fl, 'H', '另一個'), false); assert.equal(appearedIn(fl, 'H', '夥伴-3'), false); assert.equal(appearedIn(fl, 'W', '夥伴-2'), false)
@@ -107,10 +107,10 @@ test('新版清單：Grok、Gemini 背景與 pi 視窗都列得出來，模型�
 test('失敗與進度的文字是純中文、沒有「收發室」，並講下一步', () => {
   for (const t of [...Object.values(REASON), launchErrorText('launch HTTP 500 internal'), launchErrorText('連線失敗：x'), launchErrorText('launch HTTP 400 bad_profile')]) assert.doesNotMatch(t, /收發室/)
   assert.match(REASON.closed, /設定/)
-  const p = progressView({ status: 'failed', detail: '開不起來：這台電腦找不到「grok」的執行檔（grok.exe），請先安裝後再試' }, false)
+  const p = launchProgressView({ status: 'failed', detail: '開不起來：這台電腦找不到「grok」的執行檔（grok.exe），請先安裝後再試' }, false)
   assert.equal(p.phase, 'failed'); assert.match(p.text, /請先安裝/)
-  assert.match(progressView({ status: 'unconfirmed', detail: '背景夥伴已排入' }, false).text, /名單/)
-  assert.equal(progressView({ status: 'ok' }, true, '小格').phase, 'done')
+  assert.match(launchProgressView({ status: 'unconfirmed', detail: '背景夥伴已排入' }, false).text, /名單/)
+  assert.equal(launchProgressView({ status: 'ok' }, true, '小格').phase, 'done')
 })
 
 test('手機開新夥伴的電腦清單不列「永久移除」的設備', () => {

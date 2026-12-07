@@ -1,9 +1,9 @@
-// 喚醒找不到對話紀錄（#1614，#1907 改）：狀態列只有一行字、不放按鈕，所以 progressView 不再給 action、手機橫幅與電腦提示列都沒有「開新夥伴」鈕；
+// 喚醒找不到對話紀錄（#1614，#1907 改）：狀態列只有一行字、不放按鈕，所以 opProgressView 不再給 action、手機橫幅與電腦提示列都沒有「開新夥伴」鈕；
 // 操作對話框（partner-op-dialog）原本的「開新夥伴」不受影響。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { NO_RECORD_TEXT, progressView } from '../../ui/lib/partner/partner-ops.mjs'
+import { NO_RECORD_TEXT, opProgressView } from '../../ui/lib/partner/partner-ops.mjs'
 import { runPartnerOp } from '../../ui/lib/partner/partner-ops-ui.mjs'
 import { runBanner } from '../../ui/lib/mobile/mobile-ops.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'; import { jsSource } from '../helpers/js-module.mjs'
@@ -12,7 +12,7 @@ const read = f => fs.readFileSync(new URL('../../' + f, import.meta.url), 'utf8'
 
 test('喚醒找不到對話紀錄（電腦端原句或後台代號）：view 只有一行字（含找不到紀錄的白話），沒有 action', () => {
   for (const detail of [NO_RECORD_TEXT, 'no_session', ' ' + NO_RECORD_TEXT + ' ']) {
-    const v = progressView({ status: 'failed', detail }, { op: 'resume' })
+    const v = opProgressView({ status: 'failed', detail }, { op: 'resume' })
     assert.deepEqual(v, { phase: 'failed', done: true, text: '沒有成功：' + NO_RECORD_TEXT, noRetry: true }, detail)
     assert.equal(v.action, undefined, detail)
     assert.match(v.text, new RegExp(NO_RECORD_TEXT))
@@ -20,10 +20,10 @@ test('喚醒找不到對話紀錄（電腦端原句或後台代號）：view 只
 })
 
 test('其他失敗、其他動作也都沒有 action（一律只有一行字）', () => {
-  assert.equal(progressView({ status: 'failed', detail: '這位夥伴已經在線上' }, { op: 'resume' }).action, undefined)
-  assert.equal(progressView({ status: 'failed', detail: 'expired' }, { op: 'resume' }).action, undefined)
-  assert.equal(progressView({ status: 'failed', detail: NO_RECORD_TEXT }, { op: 'handover' }).action, undefined)
-  assert.equal(progressView({ status: 'ok' }, { op: 'resume' }).action, undefined)
+  assert.equal(opProgressView({ status: 'failed', detail: '這位夥伴已經在線上' }, { op: 'resume' }).action, undefined)
+  assert.equal(opProgressView({ status: 'failed', detail: 'expired' }, { op: 'resume' }).action, undefined)
+  assert.equal(opProgressView({ status: 'failed', detail: NO_RECORD_TEXT }, { op: 'handover' }).action, undefined)
+  assert.equal(opProgressView({ status: 'ok' }, { op: 'resume' }).action, undefined)
 })
 
 test('常數和 Rust 的 NO_RECORD 逐字相同', () => {
@@ -48,7 +48,7 @@ test('送出時後台就回 no_session：失敗畫面是對話紀錄白話、沒
 })
 
 test('手機橫幅：只有 phase／done／text／hideMs，沒有 action', () => {
-  const v = progressView({ status: 'failed', detail: NO_RECORD_TEXT }, { op: 'resume' })
+  const v = opProgressView({ status: 'failed', detail: NO_RECORD_TEXT }, { op: 'resume' })
   const b = runBanner({ op: 'resume', view: v })
   assert.equal(b.action, undefined)
   assert.deepEqual(Object.keys(b).sort(), ['done', 'hideMs', 'phase', 'text'])

@@ -1,12 +1,12 @@
 // 電腦版「管理夥伴視窗」介面（名單右鍵、對話上方「喚醒」大按鈕共用）：查設定、送出並輪詢進度、各動作的對話框文字，以及對話框元件。
-// 判斷全部用 lib/partner/partner-ops.mjs 的 menuItems／buildOpRequest／opFormError／progressView／infoRows，這裡不另寫一套。
+// 判斷全部用 lib/partner/partner-ops.mjs 的 menuItems／buildOpRequest／opFormError／opProgressView／infoRows，這裡不另寫一套。
 // 純繁體中文；不顯示節點代號與夥伴 ID。node 也要能載入（測試），所以 Vue 只在元件 setup 裡才取用。
 import { AsnDialog } from '../core/dialog.mjs'
 import { showResult } from '../core/ui-kit.mjs'
 import { PARTNER_NAME_MAX, machinesByNode } from '../mobile/mobile-launch.mjs'
 import { launchersErrorText } from '../launch/launcher-poll.mjs'
 import { isBadRequest } from '../notice/plain-errors.mjs'
-import { NO_RECORD_CODE, isUnknownPartner, isNoPartnerTarget, ACP_NEWCONV_LABEL, ADOPT_ACK, PI_ADOPT_ACK, OP_LABEL, OP_POLL_MS, OP_PROGRESS_TEXT, PI_MODEL_PICK_ERR, PI_MODEL_REMOTE_NOTE, SELF_PULL_LABEL, buildOpRequest, dialogEngine, infoRows, opErrorText, opFormError, piModelChoices, progressView, selfPullPid } from './partner-ops.mjs'
+import { NO_RECORD_CODE, isUnknownPartner, isNoPartnerTarget, ACP_NEWCONV_LABEL, ADOPT_ACK, PI_ADOPT_ACK, OP_LABEL, OP_POLL_MS, OP_PROGRESS_TEXT, PI_MODEL_PICK_ERR, PI_MODEL_REMOTE_NOTE, SELF_PULL_LABEL, buildOpRequest, dialogEngine, infoRows, opErrorText, opFormError, opProgressView, piModelChoices, selfPullPid } from './partner-ops.mjs'
 import { cleanPiModels } from '../launch/pi-models.mjs'
 import { runArchive } from './archive.mjs'
 import { clearRun, moveRun, runBanner, runFor, setRun } from '../mobile/mobile-ops.mjs'
@@ -46,13 +46,13 @@ export async function runPartnerOp(api, friend, op, input, { onUpdate = () => {}
     onUpdate(v); return v
   }
   if (!id) { const v = failView('送出失敗，請稍後再試'); onUpdate(v); return v }
-  onUpdate(progressView(null, { op, sentAt, now: now() }))
+  onUpdate(opProgressView(null, { op, sentAt, now: now() }))
   for (;;) {
     await sleep(pollMs)
     if (cancelled()) return null
     let row = null
-    try { row = ((await api.partnerOps([id]))?.ops ?? []).find(o => o?.id === id) ?? null } catch { /* 暫時連不上：繼續等，太久由 progressView 判逾時 */ }
-    const v = progressView(row ?? { status: 'pending' }, { op, sentAt, now: now() })
+    try { row = ((await api.partnerOps([id]))?.ops ?? []).find(o => o?.id === id) ?? null } catch { /* 暫時連不上：繼續等，太久由 opProgressView 判逾時 */ }
+    const v = opProgressView(row ??{ status: 'pending' }, { op, sentAt, now: now() })
     if (op === 'info' && row?.status === 'ok') v.rows = infoRows(row.result, friend)
     // 後台回報失敗、沒確認、等太久：原文（row.detail）進 log，畫面只講白話
     if (v.done && v.phase !== 'done') console.info('[ASN] 夥伴操作失敗', op, v.phase, rawText(row?.detail ?? row?.status ?? '等太久沒有結果'))
@@ -110,7 +110,7 @@ export function createOpRunner({ api, state, onDone = () => {}, failAt = '', fai
     token.set(id, mine)
     const name = friend.nick || friend.agent || ''
     const put = view => { if (view?.phase !== 'failed' && token.get(id) === mine && current === id) state.runs = setRun(state.runs, id, { op, name, view, seq: mine }) }
-    put(progressView(null, { op }))
+    put(opProgressView(null, { op }))
     const v = await run(api, friend, op, input, { onUpdate: put, cancelled: () => token.get(id) !== mine })
     if (token.get(id) !== mine || !v) return v
     if (v.phase === 'failed') {
@@ -330,7 +330,7 @@ export const PartnerOpDialog = {
       // 查詳情要在這裡把結果列出來；其他動作送出就收起對話框，進度由畫面上的提示列就地顯示（#1800）
       if (props.op !== 'info') { st.error = ''; closed = true; emit('run', { op: props.op, input: { newName: form.newName, model: form.model, note: form.note, ack: form.ack } }); emit('close'); return }
       st.error = ''; st.busy = true; st.phase = 'progress'
-      st.view = progressView(null, { op: props.op })
+      st.view = opProgressView(null, { op: props.op })
       const v = await runPartnerOp(props.api, props.friend, props.op, form, { onUpdate: x => { if (!closed) st.view = x }, cancelled: () => closed })
       st.busy = false
       if (v?.phase === 'done') emit('done', { op: props.op, view: v, newName: form.newName })

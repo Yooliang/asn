@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { buildLocalNotices, runLocalConfirm, dismissNote, DISMISS_NOTE, DISMISS_NOTE_ONE } from '../../ui/lib/notice/notice-local.mjs'
 import { FILL_NOT_LISTED } from '../../ui/lib/partner/keyless-watch.mjs'
 import { BAD_REQUEST_TEXT, isBadRequest } from '../../ui/lib/notice/plain-errors.mjs'
-import { opErrorText, progressView, isNoPartnerTarget, NO_PARTNER_WINDOW_HEAD, NO_PARTNER_ID_HEAD, OUTSIDE_CONFIG_HEAD, REMOVE_HALF_HEAD, KEY_SHARED_HEAD, MODEL_NOT_SAVED_HEAD } from '../../ui/lib/partner/partner-ops.mjs'
+import { opErrorText, opProgressView, isNoPartnerTarget, NO_PARTNER_WINDOW_HEAD, NO_PARTNER_ID_HEAD, OUTSIDE_CONFIG_HEAD, REMOVE_HALF_HEAD, KEY_SHARED_HEAD, MODEL_NOT_SAVED_HEAD } from '../../ui/lib/partner/partner-ops.mjs'
 import { runBanner } from '../../ui/lib/mobile/mobile-ops.mjs'
 import { runPartnerOp } from '../../ui/lib/partner/partner-ops-ui.mjs'
 import { acctErrorText } from '../../ui/lib/account/acct-error.mjs'
@@ -103,32 +103,32 @@ test('_2702_叫醒與曾經開過的舊版視窗_句子不叫人去關掉（視�
   return none.wake('').then(() => assert.equal(none.state.wakeNote, TEXT.noCodeWake))
 })
 
-// 還原驗證：拿掉 progressView 裡 isNoPartnerTarget 那一行，組合後的畫面會多出「，再按一次就會重試」而紅
-test('_2702_找不到夥伴視窗與找不到對象_走完 progressView 加 runBanner 不再接重試句', () => {
+// 還原驗證：拿掉 opProgressView 裡 isNoPartnerTarget 那一行，組合後的畫面會多出「，再按一次就會重試」而紅
+test('_2702_找不到夥伴視窗與找不到對象_走完 opProgressView 加 runBanner 不再接重試句', () => {
   const rs = read('src-tauri/src/bridge/partner_ops.rs')
   for (const [name, head] of [['NO_PARTNER_WINDOW', NO_PARTNER_WINDOW_HEAD], ['NO_PARTNER_ID', NO_PARTNER_ID_HEAD]]) {
     const m = new RegExp(`const ${name}: &str = "([^"]+)";`).exec(rs)
     assert.ok(m && m[1].startsWith(head), `${name} 與前端句首同字：${m?.[1]}`)
-    const v = progressView({ status: 'failed', detail: m[1] }, { op: 'rename' })
+    const v = opProgressView({ status: 'failed', detail: m[1] }, { op: 'rename' })
     assert.equal(v.noRetry, true)
     const b = runBanner({ op: 'rename', name: '小文', view: v })
     assert.equal(b.text, `沒有成功：${m[1]}`); assert.doesNotMatch(b.text, /再按一次就會重試/)
   }
   // 對照：一般失敗（會好的）照舊接重試句，證明上面不是 runBanner 永遠不接
-  assert.match(runBanner({ view: progressView({ status: 'failed', detail: '電腦忙著' }, { op: 'rename' }) }).text, /再按一次就會重試/)
+  assert.match(runBanner({ view: opProgressView({ status: 'failed', detail: '電腦忙著' }, { op: 'rename' }) }).text, /再按一次就會重試/)
   // 送出當下就丟出同一句的路徑
   assert.ok(isNoPartnerTarget('找不到這位夥伴的視窗，可能已經關閉了。'))
 })
 
 // 還原驗證：把 OUTSIDE_CONFIG_HEAD 從 isNoPartnerTarget 拿掉，改名與移除被擋那兩句會多出「，再按一次就會重試」而紅
-test('_2702_另外設定的夥伴改名與移除被擋_走完 progressView 加 runBanner 不接重試句、仍叫人告訴管理者', () => {
+test('_2702_另外設定的夥伴改名與移除被擋_走完 opProgressView 加 runBanner 不接重試句、仍叫人告訴管理者', () => {
   const rs = read('src-tauri/src/bridge/engines/acp_admin.rs')
   const sentences = [...rs.matchAll(/const (?:RENAME|REMOVE)_OUTSIDE_CONFIG: &str = "(這位是另外設定的[^"]*)";/g)].map(m => m[1])
   assert.equal(sentences.length, 2, `Rust 端兩句都找得到：${sentences}`)
   assert.ok(sentences.every(s => s.startsWith(OUTSIDE_CONFIG_HEAD)), '與前端句首同字')
   for (const [op, s] of [['rename', sentences.find(x => x.includes('改名'))], ['remove', sentences.find(x => x.includes('移除'))]]) {
     assert.ok(s, op)
-    const v = progressView({ status: 'failed', detail: s }, { op })
+    const v = opProgressView({ status: 'failed', detail: s }, { op })
     assert.equal(v.noRetry, true, op)
     const b = runBanner({ op, name: '小文', view: v })
     assert.match(b.text, /請告訴管理者/, op)
@@ -137,7 +137,7 @@ test('_2702_另外設定的夥伴改名與移除被擋_走完 progressView 加 r
 })
 
 // 還原驗證：把 REMOVE_HALF_HEAD／KEY_SHARED_HEAD／MODEL_NOT_SAVED_HEAD 從 NO_RETRY_HEADS 拿掉，這些句子會多出「，再按一次就會重試」而紅
-test('_2702_移除半途失敗與設定重複與記不下模型_走完 progressView 加 runBanner 不接重試句、仍叫人告訴管理者', () => {
+test('_2702_移除半途失敗與設定重複與記不下模型_走完 opProgressView 加 runBanner 不接重試句、仍叫人告訴管理者', () => {
   const admin = read('src-tauri/src/bridge/engines/acp_admin.rs')
   const half = [...admin.matchAll(/const REMOVE_HALF_\w+: &str = "([^"]+)";/g)].map(m => m[1])
   const shared = /pub const KEY_SHARED: &str = "([^"]+)";/.exec(admin)?.[1]
@@ -147,7 +147,7 @@ test('_2702_移除半途失敗與設定重複與記不下模型_走完 progressV
   assert.ok(shared?.startsWith(KEY_SHARED_HEAD) && model?.startsWith(MODEL_NOT_SAVED_HEAD), `${shared}｜${model}`)
   for (const s of [...half, shared, model]) {
     assert.ok(s.length <= 80, s)
-    const v = progressView({ status: 'failed', detail: s }, { op: 'remove' })
+    const v = opProgressView({ status: 'failed', detail: s }, { op: 'remove' })
     assert.equal(v.noRetry, true, s)
     const b = runBanner({ op: 'remove', name: '小文', view: v })
     assert.match(b.text, /請告訴管理者/, s)

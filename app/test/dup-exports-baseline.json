@@ -523,13 +523,6 @@
       "ui/lib/update/update.mjs"
     ]
   },
-  "progressView": {
-    "copies": 2,
-    "files": [
-      "ui/lib/mobile/mobile-launch.mjs",
-      "ui/lib/partner/partner-ops.mjs"
-    ]
-  },
   "pushLog": {
     "copies": 2,
     "files": [

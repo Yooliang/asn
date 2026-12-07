@@ -67,15 +67,15 @@ test('送出前檢查：沒有能用的開法、經 pi 沒選到清單裡的模�
 })
 
 test('舊版電腦提醒與開好時寫出實際模型（asn真 審 #471）', async () => {
-  const { PI_REMOTE_VERSION_NOTE, appearedModel, progressView } = await import('../../ui/lib/mobile/mobile-launch.mjs')
+  const { PI_REMOTE_VERSION_NOTE, appearedModel, launchProgressView } = await import('../../ui/lib/mobile/mobile-launch.mjs')
   assert.match(PI_REMOTE_VERSION_NOTE, /預設模型/)
   assert.doesNotMatch(PI_REMOTE_VERSION_NOTE, /\d+\.\d+\.\d+/, '畫面上不寫版本號')
   // 好友帶夥伴代號（#2479）：開好後等名單出現，是拿使用者打的名字對名單上有代號的好友
   const friends = [{ node: 'H', agent: '小皮', partnerId: PID('H', '小皮'), status: 'online', model: 'minimax/MiniMax-M3' }, { node: 'H', agent: '舊的', partnerId: PID('H', '舊的'), status: 'offline', model: 'x' }]
   assert.equal(appearedModel(friends, 'H', '小皮'), 'minimax/MiniMax-M3')
   assert.equal(appearedModel(friends, 'H', '舊的'), '', '離線的不算')
-  assert.equal(progressView(null, true, '小皮', 'minimax/MiniMax-M3').text, '「小皮」已經開好了（型號：minimax/MiniMax-M3），可以直接對話。')
-  assert.equal(progressView(null, true, '小皮').text, '「小皮」已經開好了，可以直接對話。', '沒回報模型：照舊')
+  assert.equal(launchProgressView(null, true, '小皮', 'minimax/MiniMax-M3').text, '「小皮」已經開好了（型號：minimax/MiniMax-M3），可以直接對話。')
+  assert.equal(launchProgressView(null, true, '小皮').text, '「小皮」已經開好了，可以直接對話。', '沒回報模型：照舊')
   const fs = await import('node:fs')
   const m = fs.readFileSync(new URL('../../ui/pages/m/m.html', import.meta.url), 'utf8')
   const l = fs.readFileSync(new URL('../../ui/pages/list/list.html', import.meta.url), 'utf8')

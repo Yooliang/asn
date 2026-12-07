@@ -7,7 +7,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { MENU_KEYS, NOT_PAIRED_YET_DESKTOP_TEXT, NOT_PAIRED_YET_TEXT, notPairedYetText, ONLINE_OPS, PI_OPS, REASON, buildOpRequest, isNoPartnerTarget, menuItems, opFormError, progressView, sharedWhy } from '../../ui/lib/partner/partner-ops.mjs'
+import { MENU_KEYS, NOT_PAIRED_YET_DESKTOP_TEXT, NOT_PAIRED_YET_TEXT, notPairedYetText, ONLINE_OPS, PI_OPS, REASON, buildOpRequest, isNoPartnerTarget, menuItems, opFormError, opProgressView, sharedWhy } from '../../ui/lib/partner/partner-ops.mjs'
 import { archiveNoCodeText } from '../../ui/lib/partner/archive.mjs'
 import { briefWhy, buildPartnerMenu } from '../../ui/lib/partner/partner-menu.mjs'
 import { runBanner } from '../../ui/lib/mobile/mobile-ops.mjs'
@@ -129,7 +129,7 @@ test('#2735 手機的選單設定（opsCtx）真的帶 phone: true；沒帶就�
 })
 
 test('#2735 電腦句也是死路句：真的退回到電腦版（極少見的競態）時一樣標不可重試、不接重試句', () => {
-  const v = progressView({ status: 'failed', detail: NOT_PAIRED_YET_DESKTOP_TEXT }, { op: 'close' })
+  const v = opProgressView({ status: 'failed', detail: NOT_PAIRED_YET_DESKTOP_TEXT }, { op: 'close' })
   assert.equal(v.noRetry, true)
   assert.equal(v.text, `沒有成功：${NOT_PAIRED_YET_DESKTOP_TEXT}`)
   assert.equal(isNoPartnerTarget(NOT_PAIRED_YET_DESKTOP_TEXT), true)
@@ -137,7 +137,7 @@ test('#2735 電腦句也是死路句：真的退回到電腦版（極少見的�
 
 test('#2727 電腦退回這一句：進度＋手機狀態列的組合，任何操作都標不可重試，不接重試句也不叫人重新整理', () => {
   for (const op of ['close', 'rename', 'remove', 'info', 'model', 'handover']) {
-    const v = progressView({ status: 'failed', detail: rustSentence() }, { op })
+    const v = opProgressView({ status: 'failed', detail: rustSentence() }, { op })
     assert.equal(v.noRetry, true, op)
     const b = runBanner({ op, view: v })
     assert.match(b.text, /請先在電腦上處理/, op)
@@ -175,6 +175,6 @@ test('#2727 反灰原因優先序：登入失效／電腦離線／沒開放／�
 })
 
 test('#2727 對照：一般失敗還是接「再按一次就會重試」，只有這句是死路', () => {
-  const b = runBanner({ op: 'close', view: progressView({ status: 'failed', detail: '電腦端沒做成這個操作' }, { op: 'close' }) })
+  const b = runBanner({ op: 'close', view: opProgressView({ status: 'failed', detail: '電腦端沒做成這個操作' }, { op: 'close' }) })
   assert.match(b.text, /再按一次就會重試$/)
 })

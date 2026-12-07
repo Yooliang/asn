@@ -5,7 +5,7 @@ import { pinMenuLabel } from '../../lib/chat/chat-pins.mjs'
 import { opsNav, secretNav, termReqNav, permReqNav, HOME_TAB, opFailInChatBar } from '../../lib/mobile/mobile.mjs'
 import {
   LAUNCH_GIVE_UP_MS, LAUNCH_POLL_MS, modelUsedOf, appearedIn, appearedModel, launchErrorText,
-  progressView
+  launchProgressView
 } from '../../lib/mobile/mobile-launch.mjs'
 import { showResult } from '../../lib/core/ui-kit.mjs'
 import {
@@ -78,7 +78,7 @@ export function useOpsRequests({
         used = modelUsedOf(row, used)
         if (used !== before) label = usedModelLabel(lchData.machines[t.node]?.launcher, used)   // 只在拿到新的型號時查一次（查不到的 console 記錄不會每 3 秒重複）
         const appeared = appearedIn(friends.value, t.node, t.name)
-        const v = progressView(row, appeared, t.name, appeared ? appearedModel(friends.value, t.node, t.name) : '', { used, picked: t.model, label })
+        const v = launchProgressView(row, appeared, t.name, appeared ? appearedModel(friends.value, t.node, t.name) : '', { used, picked: t.model, label })
         if (lch.id !== t.id) return
         Object.assign(lch, { vphase: v.phase, text: v.text })
         if (appeared) {
@@ -100,7 +100,7 @@ export function useOpsRequests({
         if (!body) throw new Error('請選一個 pi 的模型')
         const r = await mobileLaunchApi.launch(body)
         if (!r?.id) throw new Error('送出失敗')
-        Object.assign(lch, { phase: 'progress', id: r.id, since: Date.now(), friendId: '', detail: '', ...(({ phase, text }) => ({ vphase: phase, text }))(progressView(null, false)) })
+        Object.assign(lch, { phase: 'progress', id: r.id, since: Date.now(), friendId: '', detail: '', ...(({ phase, text }) => ({ vphase: phase, text }))(launchProgressView(null, false)) })
         void trackLaunch({ id: r.id, node: lch.node, name, model: body.model ?? '' })
       } catch (e) { lch.error = launchErrorText(e.message) } finally { lch.busy = false }
     }
@@ -113,7 +113,7 @@ export function useOpsRequests({
       fourthNav.closePage(HOME_TAB)
     }
     // ---------- 「⋯」選單：管理這位夥伴的視窗（詳情、改名、切換模型、關閉視窗、換班接手；離線的只有喚醒） ----------
-    // 判斷全部用 lib/partner/partner-ops.mjs 的 menuItems／opFormError／progressView，手機不另寫一套。手機只下指令，視窗在那台電腦上
+    // 判斷全部用 lib/partner/partner-ops.mjs 的 menuItems／opFormError／opProgressView，手機不另寫一套。手機只下指令，視窗在那台電腦上
     const opsCtx = computed(() => ({ machines: lchData.machines, loaded: lchData.loaded, signedIn: acctSigned(), authError: acct.value.error, friends: friends.value, nonWindowNodes: [info.node], phone: true }))   // phone：剛開不久那句取手機句（#2735）
     // 選單對象：預設是對話頁上那一位；從名單長按叫出來時是被按的那一列（opsTargetId，選單收起就清掉）
     const opsTargetId = ref('')

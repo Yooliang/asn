@@ -168,7 +168,7 @@ migration → relay 函式 → 發 ASN（電腦版與安卓同一版）。順序
 
 ## 九、電腦版名單右鍵與對話上方「喚醒」按鈕（`ui/pages/list/list.html`、`ui/pages/list/list.js`、`ui/lib/partner/partner-ops-ui.mjs`、`ui/lib/chat/actionbar.mjs`）
 
-判斷、請求內容、進度文字全部用手機同一個模組 `ui/lib/partner/partner-ops.mjs`（`menuItems`／`buildOpRequest`／`opFormError`／`progressView`／`infoRows`），電腦版不另寫一套。
+判斷、請求內容、進度文字全部用手機同一個模組 `ui/lib/partner/partner-ops.mjs`（`menuItems`／`buildOpRequest`／`opFormError`／`opProgressView`／`infoRows`），電腦版不另寫一套。
 
 | 對象 | 名單右鍵多出的項目 |
 |---|---|
