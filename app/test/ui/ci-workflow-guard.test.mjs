@@ -167,10 +167,17 @@ const PR_SKIP_HEAD = "    if: ${{ github.event_name != 'pull_request' }}   # #28
 const splitJobProblems = src => {
   const problems = []
   // #2834：被拿出 PR 層的整套 job，job 層級的 if: 只准是「PR 不跑」這一種（寫成別的條件，主線層也可能被略過）
+  // windows-check／android-kotlin 在 PR 只在動到各自的檔時跑：條件只准讀 scope 的輸出；scope 預設 true、只有 PR 才會變 false（push main 一律跑）
+  const SCOPED = { 'windows-check': /^\s+if: \$\{\{ needs\.scope\.outputs\.windows == 'true' \}\}\s*(#.*)?$/, 'android-kotlin': /^\s+if: \$\{\{ needs\.scope\.outputs\.android == 'true' \}\}\s*(#.*)?$/ }
   for (const j of ['smoke-ui', 'windows-check', 'android-kotlin', 'build']) {
     const t = jobText(src, j)
-    if (t !== null && (t.match(/^    if:.*$/gm) ?? []).some(l => !PR_SKIP.test(l))) problems.push(`${j} job 層級的 if: 只准是「PR 不跑」（${j} 在主線層必須照跑）`)
+    const okIf = SCOPED[j] ?? PR_SKIP
+    if (t !== null && (t.match(/^    if:.*$/gm) ?? []).some(l => !okIf.test(l))) problems.push(`${j} job 層級的 if: 只准是「PR 不跑」或讀 scope（${j} 在主線層必須照跑）`)
+    if (t !== null && SCOPED[j] && !/^    needs: scope\s*$/m.test(t)) problems.push(`${j} 要 needs: scope`)
   }
+  const scope = jobText(src, 'scope')
+  if (scope === null) problems.push('沒有 scope job（決定平台專屬 job 要不要在 PR 跑）')
+  else if (!/^\s+win=true; adr=true\s*$/m.test(scope) || !/if \[ "\$EVENT" = "pull_request" \]; then/.test(scope)) problems.push('scope 預設必須是 windows／android 都 true，只有 PR 才會改成 false（push main 要全跑）')
   const rt = jobText(src, 'rust-test')
   if (rt !== null && !/^\s+if: \$\{\{ github\.event_name == 'pull_request' \}\}\n\s+run: \|\n\s+node \.\.\/release\/prep\.mjs\n\s+cargo check --tests --manifest-path src-tauri\/Cargo\.toml/m.test(rt)) problems.push('rust-test 沒有 PR 層的 Rust 編譯檢查（prep.mjs ＋ cargo check --tests）')
   const rust = jobText(src, 'rust-test')
@@ -227,6 +234,9 @@ test('#1977 守門本身會紅：拿掉 rust-test、串起兩個 job、少一步
   assert.ok(splitJobProblems(src.replace(buildHead, `  build:\n    needs: rust-test\n${PR_SKIP_HEAD}    runs-on: ubuntu-24.04\n`)).some(p => /needs/.test(p)))
   // #2834：整套 job 的 if: 改成別的條件、或 rust-test 少了 PR 層編譯檢查，都要被抓到
   assert.ok(splitJobProblems(src.replace(PR_SKIP_HEAD, '    if: ${{ github.ref != \'refs/heads/main\' }}\n')).some(p => /只准是「PR 不跑」/.test(p)), '整套 job 的 if: 被改成別的條件')
+  assert.ok(splitJobProblems(src.replace("needs.scope.outputs.windows == 'true'", "needs.scope.outputs.android == 'true'")).some(p => /windows-check job 層級/.test(p)), 'windows-check 讀錯 scope 輸出')
+  assert.ok(splitJobProblems(src.replace('win=true; adr=true', 'win=false; adr=false')).some(p => /scope 預設/.test(p)), 'scope 預設被改成 false')
+  assert.ok(splitJobProblems(src.replace('    needs: scope\n    if: ${{ needs.scope.outputs.android', '    if: ${{ needs.scope.outputs.android')).some(p => /android-kotlin 要 needs: scope/.test(p)), 'android-kotlin 沒有 needs: scope')
   assert.ok(splitJobProblems(src.replace('cargo check --tests', 'cargo check')).some(p => /PR 層的 Rust 編譯檢查/.test(p)), 'rust-test 少了 cargo check --tests')
   assert.ok(splitJobProblems(src.replace('run: npm run test:rust', 'run: echo skip')).some(p => /少了/.test(p)))
   assert.ok(splitJobProblems(src.replace('keystore::linux -- --ignored', 'keystore::linux --')).some(p => /少了/.test(p)))

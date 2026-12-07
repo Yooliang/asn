@@ -46,6 +46,40 @@ permissions:
   contents: read
 
 jobs:
+  # #2834 分層：這一支決定「平台專屬」的整套 job 要不要在 PR 層跑（push main 一律都跑）。
+  # PR 只列出改到哪些檔（API 讀檔名，不 checkout、不執行任何來自 PR 的內容），檔名只用來比對路徑，結果只有 true／false；
+  # 任何一步出錯（API 失敗、檔案太多）都當成要跑，寧可多跑不漏檢。
+  #   windows：動到 Rust／Tauri（app/src-tauri，不含只動手機的 gen/android）、build/、本檔 → Windows 才有的編譯與測試要跑
+  #   android：動到手機專案（app/src-tauri/gen/android）、Cargo 設定、本檔 → Kotlin／gradle 要跑
+  scope:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      windows: ${{ steps.s.outputs.windows }}
+      android: ${{ steps.s.outputs.android }}
+    steps:
+      - id: s
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -u
+          win=true; adr=true
+          if [ "$EVENT" = "pull_request" ]; then
+            if files="$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[].filename')" && [ -n "$files" ]; then
+              win=false; adr=false
+              if printf '%s\n' "$files" | grep -Ev '^app/src-tauri/gen/android/' | grep -Eq '^(app/src-tauri/|build/|\.github/workflows/asn-linux-build\.yml$)'; then win=true; fi
+              if printf '%s\n' "$files" | grep -Eq '^(app/src-tauri/gen/android/|app/src-tauri/(Cargo\.toml|Cargo\.lock|build\.rs|tauri[^/]*\.json)$|\.github/workflows/asn-linux-build\.yml$)'; then adr=true; fi
+            fi
+          fi
+          echo "windows=$win" >> "$GITHUB_OUTPUT"
+          echo "android=$adr" >> "$GITHUB_OUTPUT"
+          echo "這一輪：windows=$win、android=$adr" >> "$GITHUB_STEP_SUMMARY"
+
   # SQL 測試（supabase/test/*_sql.test.mjs）：裝 pglite（記憶體內 Postgres）真的套用 migration 實跑。
   # 版本固定 0.5.13（本機實際跑過的版本）；--no-save --no-package-lock：不產生、不改任何 package 檔。
   # --require-pglite：pglite 載不到就直接失敗；任何一支有子測試「因為 pglite」被略過也算失敗，不讓「略過」看起來像「通過」。
@@ -202,7 +236,8 @@ jobs:
   # Tauri 的 gradle 檔（tauri.settings.gradle / tauri.build.gradle.kts）是 tauri-build 在 cargo 建置時產生的，不進 repo，
   # 所以先跑一次 cargo check（沿用 android-check 的快取）讓它產生；compileKotlin 不依賴 rustBuild* 任務，gradle 不會呼叫 npm / tauri。
   android-kotlin:
-    if: ${{ github.event_name != 'pull_request' }}   # #2834：整套放主線層，PR 層不跑
+    needs: scope
+    if: ${{ needs.scope.outputs.android == 'true' }}   # #2834：push main 一律跑；PR 只在動到手機專案時跑（scope 判斷）
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -377,7 +412,8 @@ jobs:
   # 電腦版（Windows）：只有 Windows 才編的程式（#[cfg(windows)]，例如 Windows Hello、DPAPI）其他工作都編不到（#945 發現）。
   # 這裡檢查 Rust 能不能編，另外跑共用設定層（settings::，含統一寫入 atomic 與 settings::tests）的測試（含 Windows 才有的「目標檔被占住時重試」那支）；與金鑰憑證測試（quota_readers::，含只有 Windows 才編的守門測試）；存檔補下載標記與存檔位置表（download_mark::、saved_loc::、attach::mark_tests，Windows 才真的讀寫 NTFS 備用資料流）；不打包、不碰任何 secrets；權限只讀。
   windows-check:
-    if: ${{ github.event_name != 'pull_request' }}   # #2834：整套放主線層，PR 層不跑
+    needs: scope
+    if: ${{ needs.scope.outputs.windows == 'true' }}   # #2834：push main 一律跑；PR 只在動到 Rust／Tauri 時跑（scope 判斷）
     runs-on: windows-latest
     permissions:
       contents: read
