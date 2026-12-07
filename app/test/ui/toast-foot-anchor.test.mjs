@@ -302,11 +302,21 @@ test('#2604 結構：通知頁底部的去處列是 foot 錨點', () => {
   assert.match(read('pages/m/m.html'), /<ul class="m-notice-go" data-toast-anchor="foot"/)
 })
 
-test('#2604 結構：帳號頁底部的「關閉／返回」鈕（三種畫面）都是 foot 錨點', () => {
+test('#2604 結構：帳號頁底部的「關閉／返回」鈕（兩種畫面）都是 foot 錨點', () => {
   const html = read('pages/m/m.html')
   const closes = [...html.matchAll(/<button[^>]*\bm-ops-cancel\b[^>]*@click="closePage"[^>]*>/g)].map(m => m[0])
-  assert.equal(closes.length, 3, '帳號頁的帳號列表、設備詳情、切換進度各一個')
+  assert.equal(closes.length, 2, '設備詳情、切換進度各一個（清單那一頁沒有）')
   assert.deepEqual(closes.filter(b => !/data-toast-anchor="foot"/.test(b)), [], '每一個都要是 foot 錨點')
+})
+
+test('設備與帳號的清單頁底部沒有「關閉」鈕（左上有返回）；帳號分頁最下面的開關仍是 foot 錨點', () => {
+  const html = read('pages/m/m.html')
+  const from = html.indexOf(`v-if="acctSw.phase === 'pick' && !acctCur"`), to = html.indexOf(`<template v-else-if="acctSw.phase === 'pick'">`)
+  assert.ok(from > 0 && to > from, '找得到清單那一段')
+  const list = html.slice(from, to)
+  assert.equal(/@click="closePage"/.test(list), false)
+  assert.match(list, /<asn-other-account-auto\b[^>]*data-toast-anchor="foot"/)
+  assert.match(html.slice(0, from), /aria-label="返回" @click="back"/, '左上的返回要留著')
 })
 
 test('#2604 結構：data-toast-anchor 的名稱只准是 chat、list、sheet、foot（打錯字就沒有人找得到）', () => {
