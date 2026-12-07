@@ -20,7 +20,8 @@ const NEXT_CONTINUES = ',.?:|&'
 // 這些記號後面的 `/` 是正規表示式的開頭，其餘（運算元後面）是除號
 const REGEX_AFTER = '(,=:[!&|?{};+-*%<>~^'
 
-function walk(dir, out) {
+/** dir 底下每支 .mjs／.js（略過 node_modules、vendor、dist）累加進 out；現成匯出索引（export-index.mjs）也用它 */
+export function walk(dir, out) {
   if (!fs.existsSync(dir)) return out
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     const full = path.join(dir, e.name)
@@ -113,22 +114,32 @@ function laterDeclarators(t, from) {
   return names
 }
 
-/** 一個檔的文字裡「宣告在這個檔」的匯出名字（不重複） */
-export function exportedNames(text) {
+/**
+ * 一個檔的文字裡「宣告在這個檔」的匯出：[{ name, kind, index, local }]（可能同名出現兩次，要不重複請用 exportedNames）。
+ * kind＝function／const／let／var／class，清單寫法 `export { a as b }` 是 list（local＝本名 a）；
+ * index＝宣告那一行開頭在「換行統一成 \n 之後」的文字裡的位置（呼叫端要拿位置去切文字，先自己統一換行再傳進來）。
+ */
+export function exportedDecls(text) {
   const t = text.replace(/\r\n/g, '\n')
-  const names = new Set()
+  const out = []
   for (const m of t.matchAll(DECL)) {
-    names.add(m[2])
-    if (m[1] === 'const' || m[1] === 'let' || m[1] === 'var') for (const n of laterDeclarators(t, m.index + m[0].length)) names.add(n)
+    const kind = m[1].replace('*', '')
+    out.push({ name: m[2], kind, index: m.index, local: m[2] })
+    if (kind === 'const' || kind === 'let' || kind === 'var') for (const n of laterDeclarators(t, m.index + m[0].length)) out.push({ name: n, kind, index: m.index, local: n })
   }
   for (const m of t.matchAll(LIST)) {
     if (m[2]) continue   // `export { x } from './y'`：轉手匯出
     for (const part of m[1].split(',')) {
-      const alias = part.trim().split(/\s+as\s+/).pop().trim()
-      if (alias && alias !== 'default') names.add(alias)   // `export { x as default }`：default 不是一個名字   // `export { x as default }`：default 不是一個名字
+      const [local, alias = local] = part.trim().split(/\s+as\s+/).map(s => s.trim())
+      if (alias && alias !== 'default') out.push({ name: alias, kind: 'list', index: m.index, local })   // `export { x as default }`：default 不是一個名字
     }
   }
-  return names
+  return out
+}
+
+/** 一個檔的文字裡「宣告在這個檔」的匯出名字（不重複） */
+export function exportedNames(text) {
+  return new Set(exportedDecls(text).map(d => d.name))
 }
 
 /** 名字 → 匯出它的檔（相對 root，用 /，排序）；只留兩個以上的檔都匯出的 */
