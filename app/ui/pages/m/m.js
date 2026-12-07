@@ -73,6 +73,7 @@ import { AsnPeerBlocked, AsnPeerFingerprint } from '../../parts/known-peers.mjs'
 import { GUIDE_ENTRY_LABEL, GUIDE_ENTRY_SUB } from '../../lib/mobile/mobile-guides.mjs'
 import { PAGE_TAB, LEAVE_ASK_TEXT } from '../../lib/mobile/mobile-fourth.mjs'
 import { checkAiWakeLimit } from '../../lib/settings/ai-wake-limit.mjs'
+import { otherAccountAutoState } from '../../lib/settings/other-account-auto.mjs'
 import { GuideDoc } from '../../lib/settings/guide-doc.mjs'
 import { MY_STATUS_OPTIONS, friendStatusText } from '../../lib/partner/partner-status.mjs'   // 對話標題副標與「我的狀態」下拉的字都來自唯一的對照表（#2441）
 import {
@@ -292,6 +293,8 @@ const app = createApp({
     }
     const loadWake = () => authApi.getAiWakeLimit().then(n => { wakeDraft.value = String(n) }).catch(() => {})
     void loadWake()
+    const autoContinue = otherAccountAutoState(ref, authApi, plainMessage)   // 換帳號後自動選繼續（帳號層設定，#2725）
+    void autoContinue.load()
     const acct = ref({ signed_in: false, email: '', known: false, error: '' })
     bindLate2({ acct })
     bindLate4({ acct })
@@ -317,6 +320,7 @@ const app = createApp({
       itemIcon, isDangerItem, tabIcon, tabIconOf,
       mobileRemoteViewApi, mobileRemoteInputApi, selfNode: computed(() => info.node),   // 看別台電腦夥伴的終端（案 A：對話頁「訊息／終端」切換）、在下方輸入框打字（#1378）；發起先過生物辨識，不能用電腦版的 remoteViewApi／remoteInputApi
       onboard, onboardApi, finishOnboard, ONBOARD_TEXT, acct, nameDraft, nameErr, commitName, wakeDraft, wakeErr, commitWake,
+      autoOn: autoContinue.on, autoBusy: autoContinue.busy, autoMsg: autoContinue.msg, toggleAuto: autoContinue.toggle,
       screen, fatal, login, loginNote, PROVIDERS, canStart, startLogin, cancelLogin, reloginBar, LOGIN_NOT_SAVED_TEXT, LOGIN_NOT_SAVED_ACTION, LOGIN_NOT_SAVED_DISMISS, dismissNotSaved, dismissReloginBar, goLogin, backFromLogin,
       upd, updText: computed(() => bannerText(upd)), updButton: computed(() => buttonLabel(upd)), startUpdate, checkUpdate, sideloadLast: sideloadLastText(bridge),
       pf, sw, pagerStyle, pagerMoved, indicator, swipeStart, swipeMove, swipeEnd, goTab, tabs, curTab, pages, TAB_LABEL, tabLabel, fourthPage, pageSlot, fourthTitle, closePage, myName, meForChat, lastOf,
