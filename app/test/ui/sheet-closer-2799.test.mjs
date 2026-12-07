@@ -146,3 +146,29 @@ test('⑦ 共用函式：來源連續變動（連續觸發）只掛一條等待�
   assert.equal(R.pending(), 1, '忙完補收一次'); assert.equal(R.waits(), 1, '補收之後沒有再多問')
   R.flush(); await settle(); assert.equal(R.depth(), 1); assert.equal(R.nav.chat, true); noGhost(R, 'offline')
 })
+
+test('⑨ 共用函式：建構時抽屜就已經開著（重整後還原的那一筆），當時還沒有對象，之後對象出現就收起', async () => {
+  const R = makeRig()
+  R.go(offlineNav()); await settle()   // 抽屜先開著，共用函式後建立（跟重整後頁面重新載入的順序一樣）
+  assert.equal(R.nav.sheet, 'offline'); assert.equal(R.depth(), 2)
+  const who = V.ref(''), gone = V.ref(false)   // 當時對話還沒載入，沒有對象
+  const closer = createSheetCloser({ sheet: 'offline', nav: R.nav, fourthNav: R.fourthNav, who: () => who.value, gone: () => gone.value })
+  V.watch([who, gone], () => closer.autoClose())
+  await settle(); assert.equal(R.pending(), 0, '對象還是空的：不動作'); assert.equal(R.nav.sheet, 'offline')
+  who.value = 'M2/p1'; await settle()   // 之後對象載入了：這一筆還原的抽屜不是替這位開的，要收
+  assert.equal(R.pending(), 1, '建構時就開著的抽屜也記下了「當時沒有對象」，對象出現就收')
+  R.flush(); await settle()
+  assert.deepEqual([R.nav.sheet, R.nav.chat], ['', true], '回到對話那一筆'); assert.equal(R.depth(), 1); noGhost(R, 'offline')
+})
+
+test('⑩ 共用函式：isClosing() 叫了退之後為 true，記錄退完後回 false（群組點成員要跳時靠它判斷名單正在收）', async () => {
+  const { R, closer, open } = mountCloser()
+  assert.equal(closer.isClosing(), false, '還沒開、沒叫退')
+  open(); assert.equal(closer.isClosing(), false, '開著但沒叫退')
+  assert.equal(closer.close(), true); assert.equal(R.pending(), 1)
+  assert.equal(closer.isClosing(), true, '返回已經叫了、記錄還沒退完')
+  R.flush(); await settle()
+  assert.equal(R.nav.sheet, ''); assert.equal(closer.isClosing(), false, '記錄退完，旗標清掉；再開再關又能叫退')
+  open(); assert.equal(closer.close(), true); assert.equal(closer.isClosing(), true)
+  R.flush(); await settle(); assert.equal(closer.isClosing(), false); assert.equal(R.depth(), 1)
+})
