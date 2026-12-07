@@ -42,3 +42,9 @@ jobs:
         env:
           ASN_HINT_BASE: ${{ github.event.pull_request.base.sha }}   # #2425：pull_request 時是 base 的 sha（子集比對一定要真的跑）；推 main 時是空的
         run: npm test
+
+      # #2820：supabase/test 底下不是 SQL 的測試（網站頁面、下載轉址、GitHub 發佈、守門…）原本沒有任何 CI 會跑。
+      # SQL 測試（_sql、login_domains）要 pglite，由 asn-linux-build.yml 的 sql-tests 跑，這裡排除；其餘全跑（約 1 分鐘）。
+      # 新增的 supabase/test 測試檔只要不是 _sql，自動被這一步選到；守門在 app/test/ui/ci-workflow-guard.test.mjs
+      - name: 非 SQL 的後端測試（supabase/test）
+        run: node ci/run-root-tests.mjs --exclude=_sql,login_domains --timeout=60

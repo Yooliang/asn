@@ -14,7 +14,12 @@ const FETCH = rd('build/fetch-wezterm.mjs')
 const BUILD_WF = rd('.github/workflows/wezterm-build.yml')
 const MUX = rd('app/src-tauri/src/launch/mux.rs')
 const TERM = rd('app/src-tauri/src/launch/term.rs')
+// 12-04 目錄整理（#2479）後監看與探測的程式分散在幾個檔：RECENT_PROBE／probed 欄位在 term.rs、probed.retain 在 term/mux_ops.rs；
+// 看不到服務的常數與通知排隊在 mux_watch/blind_notice.rs，事故判斷與寫紀錄留在 mux_watch.rs，每輪的事故處理在 mux_round.rs
+const TERM_OPS = rd('app/src-tauri/src/launch/term/mux_ops.rs')
 const WATCH = rd('app/src-tauri/src/launch/mux_watch.rs')
+const BLIND = rd('app/src-tauri/src/launch/mux_watch/blind_notice.rs')
+const ROUND = rd('app/src-tauri/src/launch/mux_round.rs')
 
 test('#1257 Windows 附的 WezTerm 釘在本 repo 自建的 release（asn 後綴、雜湊與大小、簽署 workflow）', () => {
   const b = PINS.windows_bundle
@@ -57,17 +62,24 @@ test('#897 mux 設定明寫捲動紀錄上限，上限寫進產生的設定檔',
 test('#897 監看在 RECENT_PROBE 內不重讀剛認領的窗格，過期記錄會丟掉', () => {
   assert.match(TERM, /pub\(crate\) const RECENT_PROBE: Duration = Duration::from_secs\(\d+\);/)
   assert.match(TERM, /probed:/)
-  assert.match(TERM, /g\.probed\.retain\(\|_, at\| at\.elapsed\(\) < RECENT_PROBE\)/)
+  assert.match(TERM_OPS, /g\.probed\.retain\(\|_, at\| at\.elapsed\(\) < RECENT_PROBE\)/, '過期記錄要在 term/mux_ops.rs 的 sweep_exited 丟掉')
+  assert.match(TERM_OPS, /\.filter\(\|s\| !g\.probed\.contains_key\(&s\.id\)\)/, '剛認領的窗格這一輪要跳過')
 })
 
 test('#1253 服務停了：沒有夥伴也要記一次事故；監看連續看不到服務要寫紀錄並發通知', () => {
-  assert.match(WATCH, /pub const BLIND_ROUNDS: u32 = \d+;/)
-  assert.match(WATCH, /pub enum BlindEvent/)
-  assert.match(WATCH, /fn empty_normal_exit/, '正常結束（碼 0）才略過')
-  // mux 活著就記，不再要求裡面有夥伴
-  assert.doesNotMatch(WATCH, /\.filter\(\|_\| !o\.partners\.is_empty\(\)\)/, '沒有夥伴就不記＝崩潰沒有任何訊號（11-10 事故）')
-  assert.match(WATCH, /BlindEvent::Became[\s\S]{0,400}queue_blind\(/, '看不到要排通知')
-  assert.match(WATCH, /ui_log::append/, '要寫進使用者看得到的紀錄')
+  assert.match(BLIND, /pub const BLIND_ROUNDS: u32 = \d+;/)
+  assert.match(BLIND, /pub enum BlindEvent\b/)
+  assert.match(WATCH, /fn empty_normal_exit\(/, '正常結束（碼 0）才略過')
+  // 每輪事故處理（mux_round.rs）也要真的呼叫它，只定義不用等於沒守
+  assert.match(ROUND, /if empty_normal_exit\(&inc, &reason\) \{/, 'mux_round.rs 要用 empty_normal_exit 判斷略過')
+  // mux 活著就記，不再要求裡面有夥伴（監看與每輪事故處理兩個檔都不准有）
+  for (const [name, src] of [['mux_watch.rs', WATCH], ['mux_round.rs', ROUND]]) {
+    assert.doesNotMatch(src, /\.filter\(\|_\| !o\.partners\.is_empty\(\)\)/, `${name}：沒有夥伴就不記＝崩潰沒有任何訊號（11-10 事故）`)
+  }
+  // 同一個 if 區塊（到縮排 20 格的 `}` 為止）裡要有 queue_blind；比原本的「後面 400 字內」更嚴，因為搬家後區塊裡多了幾行紀錄，距離超過 400 字
+  assert.match(WATCH, /BlindEvent::Became \{(?:(?!\n {20}\})[\s\S])*?queue_blind\(/, '看不到要排通知')
+  assert.match(BLIND, /pub fn queue_blind\(/, 'queue_blind 的定義在 blind_notice.rs')
+  assert.match(WATCH, /BlindEvent::Became \{(?:(?!\n {20}\})[\s\S])*?ui_log::append\(/,'要寫進使用者看得到的紀錄')
 })
 
 test('#1253 通知種類 mux_down／mux_blind 在介面通知中心與後台 relay 都有接', () => {

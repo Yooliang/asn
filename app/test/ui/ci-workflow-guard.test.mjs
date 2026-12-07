@@ -5,6 +5,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { parseArgs, pickFiles } from '../../../ci/run-root-tests.mjs'
 
 const root = new URL('../../../', import.meta.url)
 const wfDir = new URL('.github/workflows/', root)
@@ -435,4 +436,46 @@ test('#2479 4b 路徑守門自我測試：假 workflow 缺檔、paths 對不到�
     assert.ok(workflowPathProblems('asn-linux-build.yml', real.replace('node ../release/prep.mjs', 'node scripts/prep.mjs')).bad.length > 0, '改回舊路徑要紅')
     assert.ok(workflowPathProblems('asn-linux-build.yml', real.replace("      - 'ci/**'\n", "      - 'ci-old/**'\n")).bad.length > 0, 'paths 指到不存在的資料夾要紅')
   } finally { fs.rmSync(dir, { recursive: true, force: true }) }
+})
+
+// ---- #2820 supabase/test 的每一支 *.test.mjs 都要被某個 CI 選到 ----
+// 14 支測試曾經沒有任何 CI 會跑、壞了也沒人知道。這裡用 run-root-tests.mjs 自己匯出的 parseArgs／pickFiles 算（不複製挑檔規則），
+// 再加上 node 指令逐支點名的 supabase/test/<檔>。release/local_sign_publish.mjs 的 runTests 是發版當下才跑、不是 CI，不算。
+const supaTestNames = () => fs.readdirSync(new URL('supabase/test/', root)).filter(f => f.endsWith('.test.mjs'))
+const wfLines = src => src.replace(/\r\n/g, '\n').split('\n').filter(l => !/^\s*#/.test(l) && /\bnode\b/.test(l))
+function unselectedSupabaseTests(sources, names) {
+  const picked = new Set()
+  for (const src of sources) {
+    for (const line of wfLines(src)) {
+      const call = /ci\/run-root-tests\.mjs((?:\s+\S+)*)\s*$/.exec(line.replace(/\$\{\{.*?\}\}/g, 'X'))
+      if (call) { const a = parseArgs(call[1].split(/\s+/).filter(Boolean)); pickFiles(names, a.filters, a.excludes).forEach(f => picked.add(f)) }
+      for (const m of line.matchAll(/supabase\/test\/([\w.-]+\.test\.mjs)/g)) picked.add(m[1])
+    }
+  }
+  return names.filter(f => !picked.has(f))
+}
+const NOT_IN_CI_BEFORE_2820 = ['approve_page', 'device_name_one_source_1881_1882', 'edge_tts_drm', 'github_legacy', 'github_release', 'guard_1808_ci_downloads', 'guard_1808_wezterm', 'roadmap_page', 'site_download_keep', 'site_layout', 'site_play_link_2203', 'site_predeploy', 'update_urls_guard', 'zip_lite'].map(n => `${n}.test.mjs`)
+
+test('#2820 supabase/test 底下每一支 *.test.mjs 都被某個 CI 選到', () => {
+  const names = supaTestNames()
+  assert.ok(names.length >= 100, `只找到 ${names.length} 支，掃描範圍可能失效`)
+  const missing = unselectedSupabaseTests(workflows.map(([, s]) => s), names)
+  assert.deepEqual(missing, [], `這幾支測試沒有任何 CI 會跑：${missing.join('、')}。補法：檔名不含 _sql 的會被 asn-node-tests.yml 的「非 SQL 的後端測試」自動選到；若是被別的片段排除了，就在某個 workflow 用 node --test supabase/test/<檔名> 逐支點名`)
+})
+
+test('#2820 守門自我測試：那一步被拿掉或改窄、或多了沒人跑的新檔，都要被抓到', () => {
+  const names = supaTestNames()
+  const node = workflows.find(([f]) => f === NODE_WF)[1].replace(/\r\n/g, '\n')
+  const withNode = text => workflows.map(([f, s]) => (f === NODE_WF ? text : s))
+  assert.ok(node.includes('--exclude=_sql,login_domains'), '找不到要改的那一步')
+  assert.deepEqual(unselectedSupabaseTests(withNode(node), names), [])
+  const narrowed = unselectedSupabaseTests(withNode(node.replace('--exclude=_sql,login_domains', '_sql')), names)
+  for (const f of NOT_IN_CI_BEFORE_2820) assert.ok(narrowed.includes(f), `--exclude 改成只剩 _sql 時 ${f} 要被點名`)
+  const removed = unselectedSupabaseTests(withNode(node.split('\n').filter(l => !l.includes('ci/run-root-tests.mjs')).join('\n')), names)
+  for (const f of NOT_IN_CI_BEFORE_2820) assert.ok(removed.includes(f), `整步拿掉時 ${f} 要被點名`)
+  assert.deepEqual(unselectedSupabaseTests(withNode(node), [...names, 'zz_new_thing.test.mjs']), [], '新的非 SQL 檔自動被那一步選到')
+  assert.ok(unselectedSupabaseTests(withNode(node.replace('--exclude=_sql,login_domains', '--exclude=_sql,login_domains,zz_')), [...names, 'zz_new_thing.test.mjs']).includes('zz_new_thing.test.mjs'), '被多排除一個片段的新檔要被抓到')
+  assert.deepEqual(unselectedSupabaseTests(withNode(node), [...names, 'zz_new_sql.test.mjs']), [], '_sql 檔由 sql-tests 跑，不算漏')
+  const named = node.replace('--exclude=_sql,login_domains', '--exclude=_sql,login_domains,zz_') + '      - run: node --test supabase/test/zz_new_thing.test.mjs\n'
+  assert.deepEqual(unselectedSupabaseTests(withNode(named), [...names, 'zz_new_thing.test.mjs']), [], '逐支點名的算被選到')
 })
