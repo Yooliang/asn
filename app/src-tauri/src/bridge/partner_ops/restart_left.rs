@@ -1,5 +1,6 @@
 //! 遠端下的換班做到一半時 ASN 被重啟（#2284）：後台那筆停在處理中，手機要等三個多小時才放棄。
-//! 換班一取走就記一筆（操作編號、開始時間、有沒有動手關舊開新），回報完就刪；開機後第一次收信時把上一次留下的回報掉。
+//! 換班一取走就記一筆（操作編號、開始時間、有沒有動手關舊開新、哪一次程序記的），回報完就刪；開機後把以前的程序留下的回報掉。
+//! 只認「不是這一次程序記的」：收發室在同一個程序裡重開時，舊的換班可能還在跑，當成遺留會回「舊視窗沒被關」而它之後照關。
 //! 本機發起的交接後台沒有那筆，環境不給記錄檔（`OpsEnv::handover_record` 回 None），整套不作用。
 use super::*;
 
@@ -15,17 +16,26 @@ pub(super) struct Left {
     id: String,
     started_ms: u64,
     acting: bool,
+    /// 記它的那一次程序（`this_run`）
+    #[serde(default)]
+    run: String,
 }
 
 #[derive(Default)]
 pub(super) struct Record {
-    loaded: bool,
+    /// 以前的程序留下的都處理完了：之後不用再讀檔（這一次程序只會寫自己的）
+    clear: bool,
     /// 回報失敗的 log 只記一次（收信很頻繁）
     warned: bool,
-    /// 上一次啟動留下、還沒回報掉的
-    stale: Vec<Left>,
-    /// 這次啟動正在做的
-    live: Vec<Left>,
+}
+
+/// 這一次程序的記號（程序編號加第一次用到的時刻；重開機後編號重複也分得開）
+fn this_run() -> &'static str {
+    static RUN: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    RUN.get_or_init(|| {
+        let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+        format!("{}-{at}", std::process::id())
+    })
 }
 
 fn load(file: &Path) -> Vec<Left> {
@@ -33,29 +43,30 @@ fn load(file: &Path) -> Vec<Left> {
 }
 
 impl PartnerOps {
-    /// 動記錄的唯一入口：第一次用到時先把上一次留下的讀進來；`change` 回 true 才存檔
-    fn with_record(&self, change: impl FnOnce(&mut Record) -> bool) {
+    /// 動記錄檔的唯一入口：整個程序一把鎖，每次讀檔、改、寫回（收發室重開後新舊兩份操作器會同時動它）。`change` 回 true 才存
+    fn with_record(&self, change: impl FnOnce(&mut Vec<Left>) -> bool) {
+        static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
         let Some(file) = self.env.handover_record() else { return };
-        let mut r = self.record_left.lock().unwrap_or_else(|e| e.into_inner());
-        if !r.loaded {
-            r.stale = load(&file);
-            r.loaded = true;
-        }
-        if !change(&mut *r) {
+        let _held = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+        let mut all = load(&file);
+        if !change(&mut all) {
             return;
         }
-        let all: Vec<&Left> = r.stale.iter().chain(r.live.iter()).collect();
         let text = serde_json::to_string(&all).unwrap_or_else(|_| "[]".to_string());
         if let Err(e) = crate::settings::atomic::write(&file, text.as_bytes(), crate::settings::atomic::QUEUE) {
             self.log.line(&format!("handover record save failed: {e}"));
         }
     }
 
+    fn left_state(&self) -> std::sync::MutexGuard<'_, Record> {
+        self.record_left.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
     /// 取走一筆換班
     pub(super) fn handover_started(&self, id: &str) {
-        let started_ms = self.env.now_ms();
-        self.with_record(|r| {
-            r.live.push(Left { id: id.to_string(), started_ms, acting: false });
+        let left = Left { id: id.to_string(), started_ms: self.env.now_ms(), acting: false, run: this_run().to_string() };
+        self.with_record(|all| {
+            all.push(left);
             true
         });
     }
@@ -65,7 +76,7 @@ impl PartnerOps {
         if stage != "closing" && stage != "opening" {
             return;
         }
-        self.with_record(|r| match r.live.iter_mut().find(|x| x.id == id && !x.acting) {
+        self.with_record(|all| match all.iter_mut().find(|x| x.id == id && !x.acting) {
             Some(x) => {
                 x.acting = true;
                 true
@@ -76,20 +87,27 @@ impl PartnerOps {
 
     /// 這一筆做完了（回報送沒送到都算：重啟後不能拿「沒做成」去蓋掉已經做完的事）
     pub(super) fn handover_done(&self, id: &str) {
-        self.with_record(|r| {
-            let before = r.live.len();
-            r.live.retain(|x| x.id != id);
-            r.live.len() != before
+        self.with_record(|all| {
+            let before = all.len();
+            all.retain(|x| x.id != id);
+            all.len() != before
         });
     }
 
-    /// 把上一次留下的回報掉。後台收下、或說那筆已經結了／不認得（400、404）就刪；連不上或其他狀態碼留著下次再試
+    /// 把以前的程序留下的回報掉。後台收下、或說那筆已經結了／不認得（400、404）就刪；連不上或其他狀態碼留著下次再試
     pub(super) async fn report_left(&self) {
+        if self.left_state().clear {
+            return;
+        }
         let mut stale: Vec<Left> = Vec::new();
-        self.with_record(|r| {
-            stale = r.stale.clone();
+        self.with_record(|all| {
+            stale = all.iter().filter(|x| x.run != this_run()).cloned().collect();
             false
         });
+        if stale.is_empty() {
+            self.left_state().clear = true;
+            return;
+        }
         for left in stale {
             let (status, detail) = if left.acting { ("unconfirmed", RESTARTED_MIDWAY) } else { ("failed", RESTARTED) };
             let body = json!({ "id": left.id, "status": status, "detail": detail });
@@ -97,22 +115,14 @@ impl PartnerOps {
             match answer {
                 Ok((code @ (200 | 400 | 404), _)) => {
                     self.log.line(&format!("partner_op {} left over from before restart (started {}) -> {status}, backend {code}", clean(&left.id, 40), left.started_ms));
-                    self.with_record(|r| {
-                        r.stale.retain(|x| x.id != left.id);
-                        true
-                    });
+                    self.handover_done(&left.id);
                 }
                 other => {
                     let why = match other {
                         Ok((code, _)) => format!("backend {code}"),
                         Err(e) => e,
                     };
-                    let mut first = false;
-                    self.with_record(|r| {
-                        first = !r.warned;
-                        r.warned = true;
-                        false
-                    });
+                    let first = !std::mem::replace(&mut self.left_state().warned, true);
                     if first {
                         self.log.line(&format!("partner_op {} left over, report failed: {why} (will keep trying quietly)", clean(&left.id, 40)));
                     }

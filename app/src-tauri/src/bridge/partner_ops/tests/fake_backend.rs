@@ -66,12 +66,17 @@ fn start_srv(st: Arc<Mutex<Srv>>) -> String {
     url
 }
 
-pub(super) fn rig_with_server(o: Opt, st: Arc<Mutex<Srv>>) -> Rig {
-    let mut r = rig(o);
+/// 同一份假環境與資料夾上、接假後端的操作器；對同一個 rig 再叫一次＝收發室在同一個程序裡重開
+pub(super) fn ops_on(r: &Rig, st: Arc<Mutex<Srv>>) -> Arc<PartnerOps> {
     let url = start_srv(st);
     let relay = Arc::new(Relay::new(url, "fake-test-key".into(), "T".into(), "T-ASN".into()));
     let protect: Arc<dyn Fn(&str, u32) -> bool + Send + Sync> = Arc::new(|name, _| name == "T-收發室");
-    r.ops = PartnerOps::new(relay, r.log.clone(), r.handoff.clone(), r.env.clone(), OpsDirs { sessions: r.sessions.clone(), status: r.status.clone(), control: r.control.clone(), projects: r.projects.clone() }, protect);
+    PartnerOps::new(relay, r.log.clone(), r.handoff.clone(), r.env.clone(), OpsDirs { sessions: r.sessions.clone(), status: r.status.clone(), control: r.control.clone(), projects: r.projects.clone() }, protect)
+}
+
+pub(super) fn rig_with_server(o: Opt, st: Arc<Mutex<Srv>>) -> Rig {
+    let mut r = rig(o);
+    r.ops = ops_on(&r, st);
     r
 }
 

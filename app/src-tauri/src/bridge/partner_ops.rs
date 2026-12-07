@@ -555,7 +555,7 @@ pub(crate) struct PartnerOps {
     launch_armed: Mutex<Vec<crate::partner::id::SessionId>>,
     /// 壓縮 N 次自動交接的巡檢狀態（#1852，見 partner_ops/compact.rs）
     compact: Mutex<compact::CompactState>,
-    /// 進行中與上一次啟動留下的遠端換班（#2284，見 partner_ops/restart_left.rs）
+    /// 以前的程序留下的遠端換班回報到哪了（#2284，見 partner_ops/restart_left.rs）
     record_left: Mutex<restart_left::Record>,
 }
 

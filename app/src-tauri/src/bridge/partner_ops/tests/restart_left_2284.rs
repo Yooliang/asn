@@ -1,6 +1,8 @@
 //! #2284：遠端下的換班做到一半時 ASN 被重啟，開機後要把後台那筆結掉。假後台、假環境沿用上層。
-//! 還原驗證：拿掉 `pull` 的 `report_left` → 回報那三支紅；拿掉 `stage` 的 `handover_stage` 或 `finish` 的 `handover_done` → 進行中那支紅。
+//! 還原驗證：拿掉 `pull` 的 `report_left` → 回報那兩支紅；拿掉 `stage` 的 `handover_stage` 或 `finish` 的 `handover_done` → 進行中那支紅；
+//! `handover_stage` 少認「closing」或「opening」任一個 → 各自算動手那支紅；`report_left` 不看是哪一次程序記的 → 重開那支紅。
 use super::*;
+use super::fake_backend::ops_on;
 use super::super::restart_left::RESTARTED;
 
 fn record_file(r: &Rig) -> PathBuf {
@@ -11,7 +13,7 @@ fn record(r: &Rig) -> String {
     std::fs::read_to_string(record_file(r)).unwrap_or_default()
 }
 
-/// 上一次啟動留下的一筆
+/// 以前的程序留下的一筆（沒有這次程序的記號）
 fn leave(r: &Rig, id: &str, acting: bool) {
     std::fs::write(record_file(r), json!([{ "id": id, "started_ms": 1, "acting": acting }]).to_string()).unwrap();
 }
@@ -36,11 +38,13 @@ async fn _2284_上次留下的換班_開機後回報掉_一次就好() {
 
 #[tokio::test]
 async fn _2284_後台說那筆已經結了就刪掉_暫時壞掉就留著下次再試() {
-    let st = Arc::new(Mutex::new(Srv { result_code: 404, ..Default::default() }));
-    let r = rig_with_server(Opt::default(), st.clone());
-    leave(&r, "left-2", false);
-    r.ops.pull().await;
-    assert_eq!(record(&r), "[]", "後台不認得：刪掉，不一直重試");
+    for code in [400, 404] {
+        let st = Arc::new(Mutex::new(Srv { result_code: code, ..Default::default() }));
+        let r = rig_with_server(Opt::default(), st.clone());
+        leave(&r, "left-2", false);
+        r.ops.pull().await;
+        assert_eq!(record(&r), "[]", "{code}：刪掉，不一直重試");
+    }
 
     let st = Arc::new(Mutex::new(Srv { result_code: 500, ..Default::default() }));
     let r = rig_with_server(Opt::default(), st.clone());
@@ -78,11 +82,33 @@ async fn _2284_換班進行中有記_動手關舊視窗後記成已動手_做完
 }
 
 #[test]
-fn _2284_還沒動手的記成未動手_本機發起的交接不記() {
+fn _2284_關舊與開新各自都算動手_之前的階段不算() {
+    for (stage, acting) in [("handoff", false), ("queued", false), ("agents:2", false), ("closing", true), ("opening", true)] {
+        let r = rig(Opt::default());
+        r.ops.handover_started("h2");
+        r.ops.handover_stage("h2", stage);
+        assert!(record(&r).contains(&format!("\"acting\":{acting}")), "{stage}：{}", record(&r));
+    }
+}
+
+#[test]
+fn _2284_本機發起的交接不記() {
     let r = rig(Opt::default());
-    r.ops.handover_started("h2");
-    r.ops.handover_stage("h2", "handoff");
-    assert!(record(&r).contains("\"acting\":false"), "{}", record(&r));
     r.ops.local_twin().handover_started("compact-x");
     assert!(!record(&r).contains("compact-x"));
+}
+
+/// 收發室在同一個程序裡重開（例如更新後重啟失敗、恢復收發）：舊的換班還在跑
+#[tokio::test]
+async fn _2284_同一程序裡收發室重開_還在跑的換班不當遺留() {
+    let st = Arc::new(Mutex::new(Srv::default()));
+    let r = rig_with_server(Opt::default(), st.clone());
+    r.ops.handover_started("h3");
+    let again = ops_on(&r, st.clone());
+    again.pull().await;
+    assert!(st.lock().unwrap().results.is_empty(), "還在跑的不回報：{:?}", st.lock().unwrap().results);
+    // 新舊兩份各做各的，誰寫檔都不能把對方那筆弄丟
+    again.handover_started("h4");
+    r.ops.handover_done("h3");
+    assert!(record(&r).contains("h4") && !record(&r).contains("h3"), "{}", record(&r));
 }
