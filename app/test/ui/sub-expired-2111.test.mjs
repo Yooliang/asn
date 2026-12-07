@@ -78,7 +78,7 @@ test('#2111 #1646 電腦與手機一致：同一份判斷（rosterView 的 subLa
   assert.match(card, /class="asn-tag-fail" v-if="acct\.subLapsed"/)
   for (const src of [m, panel]) assert.match(src, /<asn-account-card/, '兩個頁面都用同一個帳號卡元件')
   // 用完的圓環不和失效說明疊在一起：訂閱失效時一律畫成「讀不到」的灰色虛線圓環，不管額度剩多少
-  const full = { bars: [{ key: 'weekly', label: '每週', pct: 0, low: true, reset: '', expired: false }], exhausted: true }
+  const full = { bars: [{ key: 'weekly', label: '每週', pct: 0, reset: '', expired: false }], exhausted: true }
   assert.equal(quotaRingView(full, { subLapsed: true }).kind, 'blank')
   assert.equal(quotaRingView(full, { subLapsed: true }).sub, SUB_LAPSED_TEXT.note)
   assert.ok(!/訂閱已失效|訂閱已停止/.test(m + mjs + panel + card), '文字只在共用常數裡')

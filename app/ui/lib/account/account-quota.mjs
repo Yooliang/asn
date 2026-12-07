@@ -22,11 +22,11 @@ export function resetWhen(resetAt, now = Date.now()) {
   return `${WEEKDAYS[d.getDay()]} ${two(d.getHours())}:${two(d.getMinutes())} 重置`
 }
 
-/** 一條額度條：{ key, label, pct, low, reset, expired }。reset＝這條自己的重置時間（空＝不寫）；expired＝重置時間已過（畫面不寫舊百分比） */
+/** 一條額度條：{ key, label, pct, reset, expired }。reset＝這條自己的重置時間（空＝不寫）；expired＝重置時間已過（畫面不寫舊百分比） */
 export function quotaBar(key, label, p, resetAt, now = Date.now()) {
   const reset = resetWhen(resetAt, now)
   const t = Date.parse(typeof resetAt === 'string' ? resetAt : '')
-  return { key, label, pct: p, low: p <= LOW_PCT, reset, expired: Number.isFinite(t) && t <= now }
+  return { key, label, pct: p, reset, expired: Number.isFinite(t) && t <= now }
 }
 
 /** 方案 → 給人看的名字：claude_max「Max」、pro「Pro」、claude_max_20x「Max 20x」；有空白或大寫的（例如「Google AI Pro」）照舊 */
@@ -39,7 +39,6 @@ export function planLabel(plan) {
 
 // ---- 電腦版設定頁的額度條（#374）：5 小時、每週兩條剩餘百分比，重置時間寫「約 N 小時後」 ----
 export const NO_QUOTA_TEXT = '沒有額度資料'   // Codex、Grok 沒有額度回報
-export const LOW_PCT = 20   // 剩這麼多以下，條改成警示色
 
 /** 重置時間 → 「約 N 小時後重置」（不到 1 小時寫「不到 1 小時後重置」；已過或沒有就空字串）。who＝哪一條的（例如「5 小時額度」），放在最前面 */
 export function resetIn(resetAt, now = Date.now(), who = '') {
