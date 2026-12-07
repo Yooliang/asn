@@ -516,13 +516,6 @@
       "ui/lib/term/term-remote-input.mjs"
     ]
   },
-  "pctOf": {
-    "copies": 2,
-    "files": [
-      "ui/lib/account/context-usage.mjs",
-      "ui/lib/usage/usage-model.mjs"
-    ]
-  },
   "photoApi": {
     "copies": 2,
     "files": [
