@@ -6,6 +6,7 @@
 //   - rev：每改一次加一
 // 同一個 id 只會在 pins 或 unpinned 其中一邊（normalize 會收斂）。
 import { isChatKey } from '../partner-id.mjs'
+import { isPositive as validAt } from '../core/value.mjs'
 
 export const MAX_PINS = 50
 export const MAX_UNPINNED = 200   // 取消紀錄只留最近的這麼多筆，免得越存越大
@@ -14,7 +15,6 @@ export const EMPTY_PINS = Object.freeze({ pins: Object.freeze([]), unpinned: Obj
 
 // 對話鍵：新格式（夥伴「節點/代號」、群組 room:…、通知）；舊格式（節點/名字）不認
 export const validChatId = isChatKey
-const validAt = at => typeof at === 'number' && Number.isFinite(at) && at > 0
 const revOf = v => (Number.isInteger(v) && v >= 0 ? v : 0)
 
 // 一筆 { id, at }：壞資料回 null

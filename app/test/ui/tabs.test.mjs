@@ -327,7 +327,7 @@ test('電腦版「對話」分頁（0.2.18）：活動中的對話＋所有群�
   // 「夥伴」的放大鏡在搜尋框裡，點了一樣是把游標放進搜尋框（#1531）
   assert.match(js, /function focusSearch\(\) \{ searchInput\.value\?\.focus\?\.\(\) \}/)
   // 「＋」選單右邊放不下就往左展開、夾在視窗內（#1531：選單成了建立／加入群組唯一的入口）
-  assert.match(js, /async function openLaunchPicker\(e\) \{[\s\S]*?placeMenu\(origin, \{ w: m\.width, h: m\.height \}, \{ w: window\.innerWidth, h: window\.innerHeight \}\)/)
+  assert.match(js, /async function openLaunchPicker\(e\) \{[\s\S]*?placeMenu\(origin, \{ w: m\.width, h: m\.height \}, winSize\(\)\)/)
 })
 
 test('電腦版設定的「使用指引」列和手機用同一組字（GUIDE_ENTRY_LABEL／GUIDE_ENTRY_SUB）；指引裡不再提左邊的群組頁籤，設定分類叫「提醒與聲音」', async () => {

@@ -1,5 +1,6 @@
 // 自己寄出訊息的送達／已讀／已回覆狀態（純邏輯，瀏覽器與 node 共用）。
 import { fmt } from './text.mjs'
+import { textOrNull as pick } from '../core/value.mjs'
 
 export const STATUS_LABEL = { sent: '已送出', delivered: '已送達', read: '已讀', replied: '已回覆' }
 
@@ -23,8 +24,6 @@ export function statusTip(msg) {
   if (msg.repliedAt) parts.push(`回覆 ${fmt(msg.repliedAt)}`)
   return parts.join(' · ')
 }
-
-const pick = (v) => (typeof v === 'string' && v ? v : null)
 
 /** 套用 sent_status 單筆；id 須吻合。有變更回 true。 */
 export function applyStatusRow(msg, row) {

@@ -2,6 +2,7 @@
 import { dragRect, physicalToCss, selectionToPhysical, sizeLabelPos, validSelection } from '../../lib/photo/shot.mjs'
 import { shotOverlayApi as api } from '../../lib/core/tauri.mjs'
 import { installUiLog } from '../../lib/core/ui-log.mjs'
+import { winSize as view } from '../../lib/core/win-size.mjs'
 // 這個視窗的 [ASN] 記錄也寫進 ui.log（#2106 ⑥），行裡帶視窗名
 installUiLog({ source: 'shot' })
 
@@ -10,7 +11,6 @@ const cv = document.getElementById('cv'), hint = document.getElementById('hint')
 const g = cv.getContext('2d')
 let bmp = null, start = null, sel = null, done = false
 
-const view = () => ({ w: window.innerWidth, h: window.innerHeight })
 const cancel = () => { if (done) return; done = true; void api.cancel().catch(() => { /* 取消沒送到：Rust 端會自己收掉覆蓋視窗；失敗出口已寫進 log */ }) }
 
 function draw() {
