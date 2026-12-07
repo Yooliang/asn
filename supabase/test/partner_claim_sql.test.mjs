@@ -107,6 +107,21 @@ test('權限：一般角色不能直接呼叫要號函式（只有 service_role�
   assert.deepEqual(r[0], { a: false, b: false, c: true })
 })
 
+test('要號對照表：列級安全開著，anon／authenticated 沒有任何表權限；migration 沒有替 service_role 另外授權', { skip }, async () => {
+  const db = await dbAt()
+  const [t] = await rows(db, `select relrowsecurity from pg_class where oid = 'relay.partner_claims'::regclass`)
+  assert.equal(t.relrowsecurity, true)
+  for (const role of ['anon', 'authenticated']) {
+    for (const priv of ['select', 'insert', 'update', 'delete', 'truncate', 'references', 'trigger']) {
+      const [r] = await rows(db, `select has_table_privilege($1, 'relay.partner_claims', $2) ok`, [role, priv])
+      assert.equal(r.ok, false, `${role} ${priv}`)
+    }
+  }
+  // migration 的寫法：只對 public、anon、authenticated 收回，沒有任何 grant；資料只經 service_role 執行的函式存取
+  assert.match(code(mig), /revoke all on relay\.partner_claims from public, anon, authenticated;/)
+  assert.doesNotMatch(code(mig), /grant [^;]* on (table )?relay\.partner_claims/i)
+})
+
 test('回復檔：套用後再回復，表與函式都不在；要過的夥伴列留著', { skip }, async () => {
   const db = await dbAt()
   const r = await claim(db, K1)

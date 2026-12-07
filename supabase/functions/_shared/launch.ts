@@ -83,18 +83,30 @@ const isReply = (x: { data: Json } | Reply): x is Reply => "status" in x;
 export async function requestLaunch(deps: LaunchDeps, actor: string, raw: Json, signedUser: string | null = null): Promise<Reply> {
   const req = parseLaunch(raw);
   if ("error" in req) return fail(req.error);
-  // 帶了 model 才呼叫 10 參數版；只帶 pi 的提供者與模型呼叫 9 參數版（D2）；都沒帶照舊呼叫原本的，行為完全不變
-  const withModel = req.model !== null;
-  const withPi = req.pi_provider !== null;
+  // 一律呼叫 10 參數版（#2903：預留夥伴編號只在這一版；沒帶型號與 pi 時三個參數都傳 null，檢查與以前相同）
   const r = await call(deps, "asn_relay_launch", {
     p_actor: actor, p_node: req.node, p_profile: req.profile, p_name: req.name, p_cwd: req.cwd, p_first: req.first_message,
-    ...(withModel ? { p_signed_user: signedUser, p_pi_provider: null, p_pi_model: null, p_model: req.model }
-      : withPi ? { p_signed_user: signedUser, p_pi_provider: req.pi_provider, p_pi_model: req.pi_model }
-      : signedUser ? { p_signed_user: signedUser } : {}),
+    p_signed_user: signedUser, p_pi_provider: req.pi_provider, p_pi_model: req.pi_model, p_model: req.model,
   });
   if (isReply(r)) return r;
   await deps.ring(r.data.bell_topic);
-  return { status: 200, body: { id: r.data.id } };
+  // 後台替這個視窗預留的夥伴編號（只有 claude 視窗才有）：格式合格才轉出，其餘丟掉
+  const pid = validLaunchPartnerId(r.data.partner_id);
+  return { status: 200, body: pid ? { id: r.data.id, partner_id: pid } : { id: r.data.id } };
+}
+
+// 預留的夥伴編號格式：p_ 加 20 個小寫十六進位字元（與電腦端、後台發的相同）
+export const LAUNCH_PARTNER_ID_RE = /^p_[0-9a-f]{20}$/;
+const validLaunchPartnerId = (v: unknown): string | null => (typeof v === "string" && LAUNCH_PARTNER_ID_RE.test(v) ? v : null);
+// 取件清單：每筆的 partner_id 格式不合就丟掉那個欄位，其餘原樣；舊電腦忽略多出來的欄位
+function cleanPending(list: Json): Json {
+  const one = (l: Json): Json => {
+    if (typeof l !== "object" || l === null || !("partner_id" in l)) return l;
+    const { partner_id, ...rest } = l;
+    const pid = validLaunchPartnerId(partner_id);
+    return pid ? { ...rest, partner_id: pid } : rest;
+  };
+  return typeof list === "object" && list !== null && "map" in list ? (list as Json[]).map(one) : list;
 }
 
 // 各機器的啟動設定與最近紀錄（owner 限定）；ids 給了就只回那幾筆（查進度）
@@ -218,7 +230,7 @@ export async function handleNodeLaunchAction(deps: LaunchDeps, me: { id: string 
   if (action === "launch_pending") {
     const r = await call(deps, "asn_relay_launch_pending", { p_node: me.id });
     if (isReply(r)) return r;
-    return { status: 200, body: { launches: r.data ?? [] } };
+    return { status: 200, body: { launches: cleanPending(r.data ?? []) } };
   }
   if (action === "launch_result") {
     const { id, status, detail, model_used } = params ?? {};
