@@ -126,6 +126,36 @@ export async function handlePartnerSync(
   return { status: 200, body: { ok: true, partners, ...(dropped.length ? { dropped } : {}), ...(refused.length ? { refused } : {}) } };
 }
 
+export const CLAIM_KEY_RE = /^[0-9a-f]{32}$/;
+
+/**
+ * 要號（#2903）：電腦端認不出視窗是哪一位時，向後台要一個新夥伴編號。節點取自金鑰（me.id），body 不收節點。
+ * body：{ claim_key（32 個小寫十六進位字元，電腦端自己產、先存檔再送）, engine?, model? }。同一把鍵重送回同一個編號。
+ * 回 { ok, partner_id, existing }；鍵格式不對 400；資料庫還沒套用函式 404（不連坐其他夥伴動作，由電腦端自己決定怎麼處理）。
+ */
+export async function handlePartnerClaim(
+  deps: { rpc: RpcFn },
+  me: { id: string },
+  body: unknown,
+): Promise<{ status: number; body: unknown }> {
+  if (!body || typeof body !== "object" || Array.isArray(body)) return { status: 400, body: { error: "bad_request" } };
+  const b = body as Record<string, unknown>;
+  if (typeof b.claim_key !== "string" || !CLAIM_KEY_RE.test(b.claim_key)) return { status: 400, body: { error: "bad_request" } };
+  const engine = typeof b.engine === "string" && ENGINE_RE.test(b.engine) ? b.engine : null;
+  const model = typeof b.model === "string" && b.model.length <= MODEL_MAX ? b.model : null;
+  const { data, error } = await deps.rpc("asn_relay_partner_claim", { p_node: me.id, p_claim_key: b.claim_key, p_engine: engine, p_model: model });
+  if (error) {
+    if (rpcMissing(error)) return { status: 404, body: { error: "not_found" } };
+    console.error(error);
+    return { status: 500, body: { error: "internal" } };
+  }
+  const d = data as { error?: string; partner_id?: unknown; existing?: unknown } | null;
+  if (d?.error === "not_found") return { status: 404, body: { error: "not_found" } };
+  if (d?.error) return { status: 400, body: { error: d.error } };
+  if (typeof d?.partner_id !== "string") { console.error("partner_claim: 回應沒有 partner_id"); return { status: 500, body: { error: "internal" } }; }
+  return { status: 200, body: { ok: true, partner_id: d.partner_id, existing: d.existing === true } };
+}
+
 /** 附帶寫入用量：任何失敗只記警告（不帶用量內容），絕不丟例外 */
 async function putUsageBestEffort(rpc: RpcFn, node: string, rows: PartnerUsageRow[]): Promise<void> {
   try {

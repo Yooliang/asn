@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert@1";
-import { handlePartnerList, handlePartnerSucceed, handlePartnerSync, parsePartnerSync, parseSucceed, type RpcFn } from "./partners.ts";
+import { handlePartnerClaim, handlePartnerList, handlePartnerSucceed, handlePartnerSync, parsePartnerSync, parseSucceed, type RpcFn } from "./partners.ts";
 
 const S1 = "sess-0001-aaaa";
 const S2 = "sess-0002-bbbb";
@@ -232,4 +232,33 @@ Deno.test("relay/index.ts：partner_succeed／partner_list 排在金鑰驗證之
     const block = src.slice(at, src.indexOf("return json(r.status", at));
     if (!block.includes(fn) || !block.includes("me,") || !block.includes("SIGN_HEADER")) throw new Error(`${act} 要用 me 與 SIGN_HEADER`);
   }
+});
+
+// #2903 要號：節點取自 me.id、鍵格式先擋掉不打資料庫、資料庫沒這支函式回 404、成功只回 ok／partner_id／existing
+const CK = "c".repeat(32);
+Deno.test("handlePartnerClaim：節點取自 me.id；成功回 partner_id 與 existing；引擎模型不合只當沒帶", async () => {
+  const calls: Array<[string, Record<string, unknown>]> = [];
+  const rpc: RpcFn = (fn, args) => { calls.push([fn, args]); return Promise.resolve({ data: { ok: true, partner_id: "p_" + "1".repeat(20), existing: false, extra: 1 }, error: null }); };
+  const r = await handlePartnerClaim({ rpc }, { id: "T" }, { node: "別人", claim_key: CK, engine: "Bad", model: "opus" });
+  assertEquals(r, { status: 200, body: { ok: true, partner_id: "p_" + "1".repeat(20), existing: false } });
+  assertEquals(calls, [["asn_relay_partner_claim", { p_node: "T", p_claim_key: CK, p_engine: null, p_model: "opus" }]]);
+});
+
+Deno.test("handlePartnerClaim：鍵或 body 格式不對 400 且不打資料庫", async () => {
+  let n = 0;
+  const rpc: RpcFn = () => { n++; return Promise.resolve({ data: null, error: null }); };
+  for (const b of [null, [], "x", {}, { claim_key: 5 }, { claim_key: "C".repeat(32) }, { claim_key: "c".repeat(31) }, { claim_key: "c".repeat(33) }]) {
+    assertEquals(await handlePartnerClaim({ rpc }, { id: "T" }, b), { status: 400, body: { error: "bad_request" } });
+  }
+  assertEquals(n, 0);
+});
+
+Deno.test("handlePartnerClaim：資料庫沒有這支函式 404、其他錯 500、回應缺編號 500、資料庫回錯誤碼照對應", async () => {
+  const mk = (data: unknown, error: unknown): RpcFn => () => Promise.resolve({ data, error });
+  const b = { claim_key: CK };
+  assertEquals((await handlePartnerClaim({ rpc: mk(null, { code: "PGRST202" }) }, { id: "T" }, b)).status, 404);
+  assertEquals((await handlePartnerClaim({ rpc: mk(null, { code: "XX000", message: "boom" }) }, { id: "T" }, b)).status, 500);
+  assertEquals((await handlePartnerClaim({ rpc: mk({ ok: true }, null) }, { id: "T" }, b)).status, 500);
+  assertEquals((await handlePartnerClaim({ rpc: mk({ error: "not_found" }, null) }, { id: "T" }, b)).status, 404);
+  assertEquals((await handlePartnerClaim({ rpc: mk({ error: "bad_request" }, null) }, { id: "T" }, b)).status, 400);
 });

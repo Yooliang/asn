@@ -10,7 +10,7 @@ import { expectsReplyArgs } from "../_shared/expects_reply.ts";
 import { parseSelfName } from "../_shared/node_name.ts";
 import { parseAsnPresence } from "../_shared/asn_presence.ts";
 import { handleJevPair, pairAllowed } from "../_shared/jev_pair.ts";
-import { handlePartnerList, handlePartnerSucceed, handlePartnerSync } from "../_shared/partners.ts";
+import { handlePartnerClaim, handlePartnerList, handlePartnerSucceed, handlePartnerSync } from "../_shared/partners.ts";
 import { handleDeviceRename } from "../_shared/device_rename.ts";
 import { handleDeviceReplace, handleDeviceReplaceCandidates, handleDeviceReplaceDismiss } from "../_shared/device_replace.ts";
 import { findSentByClientId, parseClientId, sendWithClientId } from "../_shared/send_client_id.ts";
@@ -643,6 +643,11 @@ async function handle(req: Request): Promise<Response> {
   // 夥伴 ID（#109）：ASN 內建橋回報視窗名單時順便送「名字＋session」，後端判斷是哪位夥伴並回夥伴 ID。節點一律是金鑰所屬的 me.id
   if (action === "partner_sync" && req.method === "POST") {
     const r = await handlePartnerSync({ rpc }, me, await req.json().catch(() => null));
+    return json(r.status, r.body);
+  }
+  // 夥伴編號改由後台發（#2903）：電腦端認不出視窗是哪一位時要新編號；claim_key 重送回同一個編號。節點一律是金鑰所屬的
+  if (action === "partner_claim" && req.method === "POST") {
+    const r = await handlePartnerClaim({ rpc }, me, await req.json().catch(() => null));
     return json(r.status, r.body);
   }
   // 夥伴 ID 第二期（#153）：指定「這是某某的接班」、列出可被接班的夥伴。都要本人簽章（x-asn-user），節點一律是金鑰所屬的 me.id

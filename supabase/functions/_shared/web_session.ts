@@ -52,7 +52,7 @@ export const WEB_DENIED_ACTIONS: ReadonlySet<string> = new Set([
   "group_confirm_decide", "group_confirm_list", "acct_login_alert",
   // 電腦端取件與回報、遠端開視窗與管理夥伴
   "launch", "launchers", "launch_pending", "launch_result",
-  "partner_op", "partner_ops", "partner_archive", "partner_usage_since", "partner_op_pending", "partner_op_result", "partner_op_progress", "partner_sync", "partner_list", "partner_succeed",
+  "partner_op", "partner_ops", "partner_archive", "partner_usage_since", "partner_op_pending", "partner_op_result", "partner_op_progress", "partner_sync", "partner_claim", "partner_list", "partner_succeed",
   "acct_report", "acct_list", "acct_switch", "acct_switch_pending", "acct_switch_result", "acct_switch_status", "acct_roster",
   "term_view_start", "term_view_report", "term_view_pending", "term_view_accept", "term_view_notice", "term_view_stop",
   "asn_setup_result", "asn_setup_code_put", "asn_update_result",
