@@ -164,20 +164,6 @@
       "ui/lib/term/term-ask.mjs"
     ]
   },
-  "USAGE_RECALC_TEXT": {
-    "copies": 2,
-    "files": [
-      "ui/lib/notice/plain-errors.mjs",
-      "ui/lib/usage/usage-model.mjs"
-    ]
-  },
-  "USAGE_SINCE_TEXT": {
-    "copies": 2,
-    "files": [
-      "ui/lib/notice/plain-errors.mjs",
-      "ui/lib/usage/usage-model.mjs"
-    ]
-  },
   "WHY_MAX": {
     "copies": 2,
     "files": [
@@ -264,11 +250,10 @@
     ]
   },
   "countdownText": {
-    "copies": 3,
+    "copies": 2,
     "files": [
       "ui/lib/notice/askpass-dialog.mjs",
-      "ui/lib/notice/secret-ask.mjs",
-      "ui/lib/term/term-ask.mjs"
+      "ui/lib/notice/secret-ask.mjs"
     ]
   },
   "createWindowHub": {
@@ -422,14 +407,6 @@
       "ui/lib/core/ui-kit.mjs"
     ]
   },
-  "nextToAsk": {
-    "copies": 3,
-    "files": [
-      "ui/lib/notice/perm-ask.mjs",
-      "ui/lib/notice/secret-ask.mjs",
-      "ui/lib/term/term-ask.mjs"
-    ]
-  },
   "nodeFacts": {
     "copies": 2,
     "files": [
@@ -528,13 +505,6 @@
     "files": [
       "ui/lib/device/device-rename.mjs",
       "ui/pages/list/launch-state.mjs"
-    ]
-  },
-  "renameErrorText": {
-    "copies": 2,
-    "files": [
-      "ui/lib/mobile/mobile-known-peers.mjs",
-      "ui/lib/notice/plain-errors.mjs"
     ]
   },
   "roomBells": {

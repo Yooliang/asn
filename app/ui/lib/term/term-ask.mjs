@@ -2,7 +2,7 @@
 // 只有桌面能建立請求，手機只能「確認／拒絕」；內容雜湊由桌面算、這裡原樣帶回，後台比對，不一樣就不會執行。
 // 預覽文字只用來給本人看（不寫儲存、不放網址、不進 console）；通知只敲門鈴、不帶內容。手機確認不等於授權資料夾，也不能解鎖接手窗格的寫入。
 
-import { countdownText, makeErrorText, nextToAsk } from '../notice/secret-ask.mjs'
+import { makeErrorText } from '../notice/secret-ask.mjs'
 
 export const POLL_MS = 30_000
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -48,8 +48,6 @@ export function normalizeList(raw, nameOf = () => '', nowMs = Date.now()) {
   }
   return out
 }
-
-export { countdownText, nextToAsk }   // 和 secret-ask.mjs 同一份：倒數字樣（手機上兩種確認一致）、下一筆要問本人的（跳過「先不處理」的，#2785）
 
 /**
  * 本人按了「確認」或「拒絕」：回給 android_term_req_decide 的參數；不合格回 null（不送）。

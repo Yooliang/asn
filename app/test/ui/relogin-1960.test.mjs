@@ -127,7 +127,7 @@ test('#2557 設備細部頁那一列：失效才有；能遠端重新登入就�
 test('#2557 手機畫面接線：失效列整列標黃；抽屜裝上去；它管的請求不另外跳密碼框；返回鍵接得到', () => {
   const m = jsSource('ui/pages/m/m.js'), mh = read('ui/pages/m/m.html'), css = read('ui/themes/base/mobile.css')
   assert.match(m, /app\.component\('asn-relogin-drawer', AsnReloginDrawer\)/)
-  assert.match(m, /secretNext\(list\.filter\(r => !reloginDrawer\.claims\(r\)\), secDismissed\)/)
+  assert.match(m, /nextToAsk\(list\.filter\(r => !reloginDrawer\.claims\(r\)\), secDismissed\)/)
   assert.match(m, /go\(\{ tab: nav\.tab, sheet: 'relogin' \}\)/)
   assert.match(m, /watch\(\(\) => nav\.sheet, s => \{ if \(s !== 'relogin'\) void reloginDrawer\.dismiss\(\) \}\)/)
   assert.match(m, /if \(!on && nav\.sheet === 'relogin'\) history\.back\(\)/)

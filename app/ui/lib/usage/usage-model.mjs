@@ -8,7 +8,7 @@
 // 累積 token 以「N 萬」「N 億」顯示（寫法在 usage-format.mjs）；超過暫定 30 分鐘沒更新只在累積圖示角落加小黃點、明細裡「校準數字」旁寫資料多舊；沒有用量資料（Codex、Gemini）不放空欄位、不放 0。
 // #2731：「重新起算」（起算點存在後台）與「校準數字」（原名「重新計算」，請夥伴所在的電腦重讀對話記錄）是兩顆鈕；起算相關的畫面資料在 usage-since-view.mjs，操作的狀態機在 usage-since.mjs。
 
-import { USAGE_RECALC_TEXT, USAGE_SINCE_TEXT, usageRecalcErrorText } from '../notice/plain-errors.mjs'
+import { USAGE_RECALC_TEXT, usageRecalcErrorText } from '../notice/plain-errors.mjs'
 import { CONTEXT_WARN_PCT, pctOf } from '../account/context-usage.mjs'   // pctOf：後台給的百分比（0～100 的有限數字才算，其餘當沒有）全專案只有這一份
 import { countOf, fmtCount } from './usage-format.mjs'
 import { sinceBar, sincePoint, sinceRows, sinceViewOf } from './usage-since-view.mjs'
@@ -86,7 +86,6 @@ export function ageText(ms) {
 
 /** 重新計算失敗的原文 → 給人看的一句話（集中在 notice/plain-errors.mjs）；原文由呼叫端寫進記錄，不上畫面 */
 export const calcFailText = usageRecalcErrorText
-export { USAGE_RECALC_TEXT, USAGE_SINCE_TEXT }
 
 /**
  * 本機夥伴的用量（Tauri 命令 usage_get／usage_recalc 回的 { total, here, before, sub, cache_read, age_s, kept_old }）蓋過後台同步來的數字。

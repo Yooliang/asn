@@ -6,7 +6,7 @@
 // 格式、節點與指紋由 Rust 判斷（android_known_scan_confirm 只收節點與憑證）。
 import { confirmWithToken, scanFingerprint } from './mobile-confirm.mjs'
 import { invoke as tauriInvoke, makeKnownPeerApi, store as tauriStore } from '../core/tauri.mjs'
-import { KNOWN_PEER_FAILED_TEXT, knownPeerErrorText, renameErrorText } from '../notice/plain-errors.mjs'
+import { KNOWN_PEER_FAILED_TEXT, knownPeerErrorText } from '../notice/plain-errors.mjs'
 import { ONBOARD_STORE } from '../onboard/onboard.mjs'
 import { displayDeviceName, unnamedLabelOf } from '../device/device-known.mjs'
 import { renameDeviceFromPage } from '../device/device-rename.mjs'
@@ -103,7 +103,6 @@ export function normalizeList(raw) {
 }
 
 // 轉白話集中在 plain-errors.mjs；這裡照舊匯出原名字
-export { renameErrorText }
 export const errorText = knownPeerErrorText
 
 /**
