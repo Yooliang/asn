@@ -75,7 +75,9 @@ fn 第一層認不準照舊只交文字() {
     let m = menu();
     assert_closed("標題換成組織", &m.replace("another account", "another organization"));
     assert_closed("少一項", &m.replace("    Change login\n", ""));
-    assert_closed("中間多一項", &m.replace("    Change login\n", "    Change login\n    Delete this session\n"));
+    assert_closed("第一項改字", &m.replace("Exit Claude Code", "Delete this session"));
+    assert_closed("第二項改字", &m.replace("Change login", "Upgrade your plan"));
+    assert_closed("中間多一項",&m.replace("    Change login\n", "    Change login\n    Delete this session\n"));
     assert_closed("最後多一項", &m.replace("→ <email>\n", "→ <email>\n    Upgrade your plan\n"));
     assert_closed("最上面多一項", &m.replace("  ❯ Exit", "    Delete this session\n  ❯ Exit"));
     assert_closed("第三第四項之間插一項", &m.replace("    Continue, and", "    Upgrade to Max and continue\n    Continue, and"));
@@ -118,8 +120,8 @@ fn 別的守門不受影響() {
 fn 選單上只交上下鍵與單獨按的_enter() {
     assert_eq!(passed(&[(DOWN, false), (DOWN, false), (UP, false)], false).0, [DOWN, DOWN, UP]);
     assert_eq!(passed(&[(ENTER, false)], false).0, [ENTER]);
-    let others = [("\x1b", false), ("\t", false), ("1", false), ("\x03", false), ("hello", false), (DOWN, true)];
-    assert!(passed(&others, false).0.is_empty(), "Esc、Tab、數字、Ctrl-C、文字、貼上都不交");
+    let others = [("\x1b", false), ("\x1b[C", false), ("\x1b[D", false), ("\t", false), ("1", false), ("\x03", false), ("hello", false), (DOWN, true)];
+    assert!(passed(&others, false).0.is_empty(), "Esc、左右鍵、Tab、數字、Ctrl-C、文字、貼上都不交");
     assert!(guard_batch(RemoteGuard::MenuKeys, &others, false).stripped);
     assert!(!guard_batch(RemoteGuard::MenuKeys, &[(DOWN, false)], false).stripped);
 }
