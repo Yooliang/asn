@@ -4,6 +4,7 @@
 // 沒有畫面內容，也沒有自由欄位：多餘的欄位一律丟掉。信任由兩端用本機記的公鑰判斷，後台不驗簽章。
 import { optionalPartnerId } from "./partners.ts";
 import { fail, type Json, type Reply, UUID_RE } from "./term_request.ts";
+import { rpcCall } from "./rpc_call.ts";
 
 export type TermViewDeps = {
   rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: Json | null; error: unknown }>;
@@ -22,15 +23,7 @@ const REPORT_STATES = ["watching", "paused", "ended"];
 // 打字帶 p_scope，帶夥伴編號的再多帶 p_partner_id（20261130740000 之後才有）
 const SCOPES = ["view", "input"];
 
-async function call(deps: TermViewDeps, fn: string, args: Record<string, unknown>): Promise<{ data: Json } | Reply> {
-  const { data, error } = await deps.rpc(fn, args);
-  if (error) {
-    console.error(fn, error);
-    return fail("internal");
-  }
-  if (data && typeof data === "object" && !Array.isArray(data) && typeof (data as Json).error === "string") return fail((data as Json).error);
-  return { data: data ?? {} };
-}
+const call = rpcCall(fail, true);
 const isReply = (x: { data: Json } | Reply): x is Reply => "status" in x;
 
 export async function handleTermViewAction(deps: TermViewDeps, me: { id: string }, action: string, params: Json, signedUser: string | null): Promise<Reply> {

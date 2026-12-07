@@ -4,6 +4,7 @@
 // deno-lint-ignore no-explicit-any
 type Json = any;
 import type { LaunchDeps, Reply } from "./launch.ts";
+import { dbDropped, reasonCounts } from "./read_sync.ts";
 
 export const USAGE_ACTIONS = new Set(["usage_report", "usage_list"]);
 export const USAGE_REPORT_MAX = 48;
@@ -52,15 +53,6 @@ export function parseUsageReport(b: Json, now = Date.now()): ParsedUsageReport |
   }
   return { rows, dropped };
 }
-
-// 解析資料庫回的 dropped（筆數）與 dropped_reasons（原因代碼）：資料庫回應，不是外來輸入；形狀不對就當沒有
-function dbDropped(d: Json): { count: number; reasons: string[] } {
-  const n = d?.dropped, r = d?.dropped_reasons;
-  const count = typeof n === "number" && Number.isInteger(n) && n > 0 ? n : 0;
-  const reasons = Array.isArray(r) ? r.filter((x): x is string => typeof x === "string").map((x) => [...x].slice(0, 30).join("")) : [];
-  return { count, reasons };
-}
-const reasonCounts = (rs: string[]): Record<string, number> => rs.reduce((m: Record<string, number>, x) => ({ ...m, [x]: (m[x] ?? 0) + 1 }), {});
 
 export function parseUsageList(params: Json): { since: string | null } | { error: string } {
   const s = params?.since;

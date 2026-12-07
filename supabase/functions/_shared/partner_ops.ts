@@ -8,6 +8,7 @@ type Json = any;
 import { LAUNCH_NAME_RE, NODE_ID_RE, type LaunchDeps, type Reply } from "./launch.ts";
 import { isReservedSender } from "./reserved_sender.ts";
 import { PARTNER_NAME_MAX } from "./partner_name.ts";
+import { rpcCall } from "./rpc_call.ts";
 
 export const PARTNER_OPS = ["info", "rename", "model", "close", "handover", "resume", "restart", "remove"] as const;
 export const NOTE_MAX = 1000;
@@ -89,15 +90,7 @@ export function parsePartnerOp(b: Json): PartnerOpRequest | { error: string } {
   return out;
 }
 
-async function call(deps: LaunchDeps, fn: string, args: Record<string, unknown>): Promise<{ data: Json } | Reply> {
-  const { data, error } = await deps.rpc(fn, args);
-  if (error) {
-    console.error(fn, error);
-    return fail("internal");
-  }
-  if (data && typeof data === "object" && !Array.isArray(data) && typeof data.error === "string") return fail(data.error);
-  return { data };
-}
+const call = rpcCall(fail);
 const isReply = (x: { data: Json } | Reply): x is Reply => "status" in x;
 
 // 下令：一定要本人簽章（沒有就 401，不打資料庫）。成功敲目標電腦的門鈴

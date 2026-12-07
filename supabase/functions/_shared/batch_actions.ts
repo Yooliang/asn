@@ -31,7 +31,7 @@ export const BATCH_SITES: readonly BatchSite[] = [
   { file: "_shared/partners.ts", expr: "!Array.isArray(ws)", times: 1, action: "partner_sync", label: "夥伴編號同步", rule: "drop_one", note: "名單本身不是陣列或超過 100 筆才整份拒絕；名字壞的那筆只丟那筆，回 dropped（#2505）" },
   { file: "_shared/partner_usage.ts", expr: "!Array.isArray(raw)", times: 1, action: "partner_sync", label: "夥伴用量（用量列）", rule: "drop_one", note: "usage 不是陣列或超過 100 列只放棄用量、夥伴同步照常；某一列的對話編號／六個數字格式壞只丟那一列，其餘照收（#2708；後台 asn_relay_partner_usage_put 也是壞列只丟那一列並回 dropped 與 dropped_reasons）" },
   { file: "_shared/partners.ts", expr: "!Array.isArray(l)", times: 2, action: null, label: "解析資料庫回的 dropped 與 refused", rule: "not_input", note: "資料庫回應" },
-  { file: "_shared/roster.ts", expr: "!Array.isArray(l)", times: 2, action: null, label: "解析資料庫回的門鈴主題與 dropped", rule: "not_input", note: "資料庫回應" },
+  { file: "_shared/roster.ts", expr: "!Array.isArray(l)", times: 1, action: null, label: "解析資料庫回的門鈴主題", rule: "not_input", note: "資料庫回應" },
   { file: "_shared/account_switch.ts", expr: "!Array.isArray(b.accounts)", times: 1, action: "acct_report", label: "帳號回報", rule: "drop_one", note: "名單本身不是陣列或超過 20 筆才整份拒絕；某個帳號的 vendor／email／plan／旗標格式壞只丟那一個，回 dropped 與 dropped_reasons（#2510；Edge 與資料庫的 asn_relay_acct_report、asn_relay_acct_roster_report 都是）" },
   { file: "_shared/account_switch.ts", expr: "!Array.isArray(ids)", times: 1, action: null, label: "解析資料庫回的 dropped", rule: "not_input", note: "資料庫回應" },
   { file: "_shared/account_switch.ts", expr: "!Array.isArray(v)", times: 1, action: "acct_report", label: "帳號額度視窗", rule: "drop_one", note: "壞的那一窗略過，其餘留下" },

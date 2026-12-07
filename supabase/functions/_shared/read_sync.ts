@@ -43,14 +43,14 @@ export function parseReadSync(b: Json): ParsedReadSync | { error: string } {
   return { marks, dropped };
 }
 
-// 解析資料庫回的 dropped（筆數）與 dropped_reasons（原因代碼）：資料庫回應，不是外來輸入；形狀不對就當沒有
-function dbDropped(d: Json): { count: number; reasons: string[] } {
+// 解析資料庫回的 dropped（筆數）與 dropped_reasons（原因代碼）：資料庫回應，不是外來輸入；形狀不對就當沒有。用量回報（usage.ts）也用這兩支
+export function dbDropped(d: Json): { count: number; reasons: string[] } {
   const n = d?.dropped, r = d?.dropped_reasons;
   const count = typeof n === "number" && Number.isInteger(n) && n > 0 ? n : 0;
   const reasons = Array.isArray(r) ? r.filter((x): x is string => typeof x === "string").map((x) => [...x].slice(0, 30).join("")) : [];
   return { count, reasons };
 }
-const reasonCounts = (rs: string[]): Record<string, number> => rs.reduce((m: Record<string, number>, x) => ({ ...m, [x]: (m[x] ?? 0) + 1 }), {});
+export const reasonCounts = (rs: string[]): Record<string, number> => rs.reduce((m: Record<string, number>, x) => ({ ...m, [x]: (m[x] ?? 0) + 1 }), {});
 
 export async function requestReadSync(deps: LaunchDeps, actor: string, raw: Json, signedUser: string | null): Promise<Reply> {
   if (!signedUser) return fail("unauthorized");

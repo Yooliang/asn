@@ -4,6 +4,7 @@
 //   沒帶的照對話編號認、認不到才由後台發；兩樣都沒帶的略過。名字不拿來認人。
 // 這個檔案做：格式整理（先擋掉、少打一次資料庫）與錯誤對應；SQL 本身另有 tests/ 底下的實跑測試。
 import type { AuthUser } from "./account.ts";
+import { rpcMissing } from "./account_me.ts";
 import { signedUserId } from "./owner_sign.ts";
 
 import { PARTNER_NAME_MAX } from "./partner_name.ts";
@@ -76,8 +77,8 @@ export function parsePartnerSync(b: unknown, nodeId: string | null = null): { wi
   return { windows: out, dropped, released: [...released].filter((s) => !kept.has(s)), ...(usage ? { usage } : {}) };
 }
 
-/** 資料庫回的 dropped（字串陣列）整理：非字串略過、最多 20 筆、每筆 80 字；沒有或格式不對＝空 */
-function dbDropped(data: unknown): string[] {
+/** 資料庫回的 dropped（字串陣列）整理：非字串略過、最多 20 筆、每筆 80 字；沒有或格式不對＝空。名單回報（roster.ts）也用這支 */
+export function droppedNames(data: unknown): string[] {
   const l = (data as { dropped?: unknown } | null)?.dropped;
   if (!Array.isArray(l)) return [];
   return l.filter((d): d is string => typeof d === "string").slice(0, DROPPED_MAX).map((d) => [...d].slice(0, DROPPED_NAME_MAX).join(""));
@@ -88,14 +89,6 @@ function dbRefused(data: unknown): string[] {
   const l = (data as { refused?: unknown } | null)?.refused;
   if (!Array.isArray(l)) return [];
   return l.filter((r): r is string => typeof r === "string" && PARTNER_ID_RE.test(r)).slice(0, WINDOWS_MAX);
-}
-
-/** 資料庫還沒套用這支函式（PostgREST 找不到函式／Postgres 42883）：當作後端不支援，對外是 404（橋會靜默停用） */
-function rpcMissing(e: unknown): boolean {
-  const o = e as { code?: unknown; message?: unknown } | null;
-  if (!o) return false;
-  if (o.code === "PGRST202" || o.code === "42883") return true;
-  return typeof o.message === "string" && /could not find the function/i.test(o.message);
 }
 
 export async function handlePartnerSync(
@@ -109,6 +102,7 @@ export async function handlePartnerSync(
   // 被丟條目的對話編號（只有編號，不帶名字）一併交給資料庫讓出現名；沒有就送跟以前一樣的內容。名單上限 100 筆：每個輸入條目最多變成一筆，不會超過
   const p_windows = released.length ? [...windows, ...released.map((session_id) => ({ released: true, session_id }))] : windows;
   const { data, error } = await deps.rpc("asn_relay_partner_sync", { p_node: me.id, p_windows });
+  // 資料庫還沒套用這支函式：當作後端不支援，對外是 404（橋會靜默停用）
   if (error) {
     if (rpcMissing(error)) return { status: 404, body: { error: "not_found" } };
     console.error(error);
@@ -118,7 +112,7 @@ export async function handlePartnerSync(
   if (d?.error === "not_found") return { status: 404, body: { error: "not_found" } };
   if (d?.error) return { status: 400, body: { error: d.error } };
   // #2505：有丟才多一個 dropped 鍵（Edge 先丟的加上資料庫又丟的；Edge 的規則與資料庫相同，正常情況資料庫不會再丟）；沒丟的回應與以前相同，舊版用戶端只讀 ok／partners
-  const dropped = [...parsed.dropped, ...dbDropped(d)].slice(0, DROPPED_MAX);
+  const dropped = [...parsed.dropped, ...droppedNames(d)].slice(0, DROPPED_MAX);
   const partners = Array.isArray(d?.partners) ? d!.partners : [];
   const refused = dbRefused(d);
   // #2708 用量列：主函式成功之後才附帶寫入。用量是附帶資料，後台沒有這支函式、回錯、丟例外都只記警告，不影響夥伴同步的回應

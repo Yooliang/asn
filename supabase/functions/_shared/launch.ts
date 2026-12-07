@@ -9,6 +9,7 @@ type Json = any;
 import { isReservedSender } from "./reserved_sender.ts";
 import { isValidModelId } from "./model_id.ts";
 import { PARTNER_NAME_MAX } from "./partner_name.ts";
+import { rpcCall } from "./rpc_call.ts";
 export const LAUNCH_NAME_RE = new RegExp(`^[A-Za-z0-9一-鿿][A-Za-z0-9一-鿿-]{0,${PARTNER_NAME_MAX - 1}}$`);
 export const FIRST_MESSAGE_MAX = 4000;
 export const NODE_ID_RE = /^[A-Za-z0-9_-]{1,32}$/;
@@ -66,15 +67,7 @@ export function parseLaunch(b: Json): LaunchRequest | { error: string } {
   return { node, profile, name, cwd, first_message: first, pi_provider: pp, pi_model: pm, model };
 }
 
-async function call(deps: LaunchDeps, fn: string, args: Record<string, unknown>): Promise<{ data: Json } | Reply> {
-  const { data, error } = await deps.rpc(fn, args);
-  if (error) {
-    console.error(fn, error);
-    return fail("internal");
-  }
-  if (data && typeof data === "object" && !Array.isArray(data) && typeof data.error === "string") return fail(data.error);
-  return { data };
-}
+const call = rpcCall(fail);
 const isReply = (x: { data: Json } | Reply): x is Reply => "status" in x;
 
 // 下令開視窗（actor 是 owner 節點；不是的話 SQL 回 forbidden）。成功就敲那台機器的門鈴
