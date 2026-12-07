@@ -114,7 +114,7 @@ test('#2915 手機帳號分頁：帳號清單讀不到（acctMy 是 null）時�
     assert.equal(m.find('small.m-fine').textContent, OTHER_ACCOUNT_AUTO_NOTE)
     assert.equal(m.find('p.asn-status.k-fail').textContent, '這項設定沒有存成，請稍後再試')
     await m.trigger(box, 'change', { checked: false })
-    assert.equal(pressed[0], box)
+    assert.equal(pressed[0] === box, true, '交給殼的是勾選框本身')
   } finally { m.unmount() }
 })
 
