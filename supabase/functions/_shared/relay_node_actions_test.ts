@@ -90,6 +90,13 @@ Deno.test("invite：備註超過 200 字只存前 200 字；空字串當沒寫",
   assertEquals(f.of("asn_relay_invite")[1].args.p_note, null);
 });
 
+Deno.test("回應的內容型別是 UTF-8 的 JSON（成功和錯誤都是）", async () => {
+  const f = fake({ asn_relay_list: () => [] });
+  const want = "application/json; charset=utf-8";
+  assertEquals((await relayCall(f.deps, WHO, "list")).contentType, want);
+  assertEquals((await relayCall(f.deps, null, "list")).contentType, want);
+});
+
 Deno.test("資料庫錯誤回 500 internal（不外洩細節）", async () => {
   const f = fake({});
   const r = await relayCall(f.deps, WHO, "list");

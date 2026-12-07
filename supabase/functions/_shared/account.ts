@@ -5,6 +5,7 @@
 import { parseSelfName } from "./node_name.ts";
 import { isReservedSender } from "./reserved_sender.ts";
 import { CONTROL_CHARS } from "./control_chars.ts";
+import { NODE_ID_RE, UUID_RE as UUID } from "./id_format.ts";
 
 export const ACCOUNT_ACTIONS = new Set(["account_bootstrap", "node_create", "node_claim", "node_update_request", "node_update_status", "node_setup_request", "node_setup_status", "node_setup_code_fetch", "cloud_node_create", "cloud_node_list", "cloud_node_revoke", "cloud_node_rename", "account_name", "account_settings", "account_device_prefs", "account_chat_pins"]);
 
@@ -30,7 +31,6 @@ export interface Reply {
   body: Record<string, unknown>;
 }
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DEVICE_ID = /^[A-Za-z0-9_-]{16,64}$/;
 
 /** 取 Authorization 標頭的 Bearer 憑證；格式不對回 null */
@@ -81,12 +81,11 @@ const ERR_STATUS: Record<string, number> = {
   too_large: 413,
 };
 
-const NODE_KEY = /^[A-Za-z0-9_-]{1,32}$/;
 function cleanKeyList(v: unknown): string[] | null {
   if (!Array.isArray(v) || v.length > 200) return null;
   const out: string[] = [];
   for (const k of v) {
-    if (typeof k !== "string" || !NODE_KEY.test(k) || out.includes(k)) return null;
+    if (typeof k !== "string" || !NODE_ID_RE.test(k) || out.includes(k)) return null;
     out.push(k);
   }
   return out;
@@ -263,7 +262,7 @@ export async function handleAccountAction(
   // 遠端更新（見 supabase/migrations/20261021070000_asn_remote_update.sql）：只有自己帳號名下的節點；對別人的節點一律 not_found
   if (action === "node_update_request") {
     const node = body && typeof body === "object" && !Array.isArray(body) ? (body as Record<string, unknown>).node : null;
-    if (typeof node !== "string" || !/^[A-Za-z0-9_-]{1,32}$/.test(node)) return { status: 400, body: { error: "bad_request" } };
+    if (typeof node !== "string" || !NODE_ID_RE.test(node)) return { status: 400, body: { error: "bad_request" } };
     const { data, error } = await deps.rpc("asn_update_request", { p_user: user.id, p_node: node });
     if (error) { console.error("node_update_request", error); return { status: 500, body: { error: "internal" } }; }
     const d = data as Record<string, unknown>;
@@ -278,7 +277,7 @@ export async function handleAccountAction(
   if (action === "node_setup_request") {
     const b = body && typeof body === "object" && !Array.isArray(body) ? (body as Record<string, unknown>) : {};
     const node = b.node;
-    if (typeof node !== "string" || !/^[A-Za-z0-9_-]{1,32}$/.test(node)) return { status: 400, body: { error: "bad_request" } };
+    if (typeof node !== "string" || !NODE_ID_RE.test(node)) return { status: 400, body: { error: "bad_request" } };
     const kind = b.kind ?? "claude";
     if (typeof kind !== "string" || !["claude", "codex", "agy", "grok"].includes(kind)) return { status: 400, body: { error: "bad_request" } };
     // #1592：模式只有 install（安裝並登入，沒帶＝這個）與 relogin（只重新登入，電腦不會安裝任何東西）；重新登入只對 claude
@@ -288,7 +287,7 @@ export async function handleAccountAction(
     const opt = (v: unknown, re: RegExp, max: number) => v == null ? null : (typeof v === "string" && v.length <= max && re.test(v) ? v : undefined);
     const payload = opt(b.payload, /^[\x20-\x7e]+$/, 1024);
     const sig = opt(b.sig, /^[A-Za-z0-9_-]{86}$/, 86);
-    const pNode = opt(b.p_node, /^[A-Za-z0-9_-]{1,32}$/, 32);
+    const pNode = opt(b.p_node, NODE_ID_RE, 32);
     if (payload === undefined || sig === undefined || pNode === undefined) return { status: 400, body: { error: "bad_request" } };
     const args: Record<string, unknown> = { p_user: user.id, p_node: node };
     if (kind !== "claude" || payload !== null || sig !== null || pNode !== null) Object.assign(args, { p_kind: kind, p_payload: payload, p_sig: sig, p_p_node: pNode });
@@ -299,7 +298,7 @@ export async function handleAccountAction(
     if (kind === "claude" && typeof relayKey === "string" && relayKey.length >= 8 && relayKey.length <= 200) {
       const auth = await deps.rpc("asn_relay_auth", { p_key_hash: await deps.sha256Hex(relayKey) });
       const me = !auth.error && Array.isArray(auth.data) ? (auth.data[0] as { id?: unknown } | undefined) : undefined;
-      if (typeof me?.id === "string" && /^[A-Za-z0-9_-]{1,32}$/.test(me.id)) Object.assign(args, { p_requester_phone: me.id });
+      if (typeof me?.id === "string" && NODE_ID_RE.test(me.id)) Object.assign(args, { p_requester_phone: me.id });
     }
     const { data, error } = await deps.rpc("asn_setup_request", args);
     if (error) { console.error("node_setup_request", error); return { status: 500, body: { error: "internal" } }; }
@@ -357,7 +356,7 @@ export async function handleAccountAction(
 
   if (action === "cloud_node_revoke") {
     const node = body && typeof body === "object" && !Array.isArray(body) ? (body as Record<string, unknown>).node : null;
-    if (typeof node !== "string" || !/^[A-Za-z0-9_-]{1,32}$/.test(node)) return { status: 400, body: { error: "bad_request" } };
+    if (typeof node !== "string" || !NODE_ID_RE.test(node)) return { status: 400, body: { error: "bad_request" } };
     const { data, error } = await deps.rpc("asn_cloud_node_revoke", { p_user: user.id, p_node: node });
     if (error) { console.error("cloud_node_revoke", error); return { status: 500, body: { error: "internal" } }; }
     const d = data as Record<string, unknown>;
@@ -369,7 +368,7 @@ export async function handleAccountAction(
   if (action === "cloud_node_rename") {
     const b = body && typeof body === "object" && !Array.isArray(body) ? body as Record<string, unknown> : {};
     const name = cleanDisplayName(b.name);
-    if (typeof b.node !== "string" || !/^[A-Za-z0-9_-]{1,32}$/.test(b.node) || name === null) return { status: 400, body: { error: "bad_request" } };
+    if (typeof b.node !== "string" || !NODE_ID_RE.test(b.node) || name === null) return { status: 400, body: { error: "bad_request" } };
     const { data, error } = await deps.rpc("asn_cloud_node_rename", { p_user: user.id, p_node: b.node, p_name: name });
     if (error) { console.error("cloud_node_rename", error); return { status: 500, body: { error: "internal" } }; }
     const d = data as Record<string, unknown>;

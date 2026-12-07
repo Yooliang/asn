@@ -9,6 +9,7 @@ import type { AuthUser } from "./account.ts";
 import { signedUserId } from "./owner_sign.ts";
 import { PARTNER_ID_RE } from "./partner_name.ts";
 import { hasControl } from "./control_chars.ts";
+import { NODE_ID_RE as NODE_RE } from "./id_format.ts";
 
 export type RpcFn = (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }>;
 
@@ -56,7 +57,6 @@ export function bellTopicsOf(data: unknown): string[] {
   return [...new Set(list.filter((t): t is string => typeof t === "string" && t.length > 0))];
 }
 
-const NODE_RE = /^[A-Za-z0-9_-]{1,32}$/;
 export const HISTORY_DEFAULT = 100;
 export const HISTORY_MAX = 200;
 

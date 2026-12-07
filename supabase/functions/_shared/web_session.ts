@@ -13,11 +13,11 @@
 import { type AuthUser, bearerToken, type Reply } from "./account.ts";
 import { SIGN_HEADER } from "./owner_sign.ts";
 import { notifyPush, type PushDeps } from "./push_ctl.ts";
+import { UUID_RE as UUID } from "./id_format.ts";
 
 export const WEB_HEADER = "x-asn-web";
 export const WEB_FORBIDDEN = "web_forbidden";
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const WEB_DEVICE = /^[A-Za-z0-9_-]{16,64}$/;
 
 /** 網頁節點可以做的動作。第 0 階段只放讀取類；回信、附件、群組等之後各階段再逐項加入 */

@@ -10,10 +10,10 @@ import { isReservedSender } from "./reserved_sender.ts";
 import { isValidModelId } from "./model_id.ts";
 import { PARTNER_ID_RE, PARTNER_NAME_MAX } from "./partner_name.ts";
 import { rpcCall } from "./rpc_call.ts";
+import { NODE_ID_RE, UUID_RE } from "./id_format.ts";
 export const LAUNCH_NAME_RE = new RegExp(`^[A-Za-z0-9一-鿿][A-Za-z0-9一-鿿-]{0,${PARTNER_NAME_MAX - 1}}$`);
 export const FIRST_MESSAGE_MAX = 4000;
-export const NODE_ID_RE = /^[A-Za-z0-9_-]{1,32}$/;
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export { NODE_ID_RE };
 
 export type LaunchDeps = {
   rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: Json; error: unknown }>;

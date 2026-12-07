@@ -15,6 +15,12 @@ const RULES: Array<{ what: string; pattern: RegExp; only: string[]; use: string 
   { what: "百分比取整", pattern: /<= 100 \? Math\.round\(/, only: ["_shared/roster.ts"], use: "roster.ts 的 contextPct" },
   { what: "資料庫沒有這支函式", pattern: /PGRST202/, only: ["_shared/account_me.ts"], use: "account_me.ts 的 rpcMissing" },
   { what: "丟棄原因計數", pattern: /(function|const) reasonCounts\b/, only: ["_shared/read_sync.ts"], use: "read_sync.ts 的 reasonCounts" },
+  { what: "節點代號、群組編號格式", pattern: /\[A-Za-z0-9_-\]\{1,32\}/, only: ["_shared/id_format.ts"], use: "id_format.ts 的 NODE_ID_RE／ROOM_ID_RE" },
+  { what: "UUID 格式", pattern: /\[0-9a-f\]\{8\}-/, only: ["_shared/id_format.ts"], use: "id_format.ts 的 UUID_RE" },
+  // account_switch.ts 那份是另一種形狀（每一筆都要帶帳號編號），不是同一條規則
+  { what: "丟棄筆數解析", pattern: /(function|const) dbDropped\b|\?\.dropped_reasons/, only: ["_shared/read_sync.ts", "_shared/account_switch.ts"], use: "read_sync.ts 的 dbDropped" },
+  { what: "丟棄名單整理", pattern: /(function|const) droppedNames\b|\{ dropped\?: unknown \}/, only: ["_shared/partners.ts"], use: "partners.ts 的 droppedNames" },
+  { what: "選填字串截短", pattern: /typeof \w+ === "string" && \w+ \? \w+\.slice\(0, \w+\) : null/, only: ["relay/index.ts"], use: "relay/index.ts 的 optStr（第二個地方要用時搬到 _shared）" },
 ];
 
 function* sources(dir: URL, prefix = ""): Generator<[string, string]> {

@@ -5,10 +5,11 @@
 // 身分：handler 只信呼叫端傳進來的 me（index.ts 先用金鑰解出節點；沒金鑰或金鑰無效在到這裡之前就回 401），所以這裡沒有 401 分支。
 import { rpcMissing } from "./account_me.ts";
 import type { RpcFn } from "./partners.ts";
+import { NODE_ID_RE as NODE_RE } from "./id_format.ts";
 
 export const REPORT_ACTIONS = new Set(["report", "report_get"]);
 export const KIND_RE = /^[a-z][a-z0-9_]{0,31}$/;
-export const NODE_RE = /^[A-Za-z0-9_-]{1,32}$/;
+export { NODE_RE };
 /** payload 序列化後的位元組上限（資料庫另有每種 kind 自己的 max_bytes） */
 export const REPORT_MAX_BYTES = 65_536;
 export const REPORT_GET_MAX_NODES = 50;

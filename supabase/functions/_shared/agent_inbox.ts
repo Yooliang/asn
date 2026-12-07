@@ -5,10 +5,9 @@
 // 這個編號要是呼叫節點的夥伴，由 SQL 核對（20261130300000_inbox_partner_id.sql）；不是（含不存在）回 404 partner_not_found。
 import { PARTNER_ID_RE } from "./partners.ts";
 import { hasControl } from "./control_chars.ts";
+import { UUID_RE as UUID } from "./id_format.ts";
 
 export type AgentInboxDeps = { rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }> };
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // 不叫 not_found：舊後台對不認得的動作回 not_found（同 partner_avatar.ts 的理由）
 const NO_PARTNER = { status: 404, body: { error: "partner_not_found" } };

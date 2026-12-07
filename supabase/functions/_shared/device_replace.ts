@@ -4,8 +4,7 @@
 import { rpcMissing } from "./account_me.ts";
 import { signedUserId } from "./owner_sign.ts";
 import type { SignedDeps } from "./partners.ts";
-
-const NODE_RE = /^[A-Za-z0-9_-]{1,32}$/;
+import { NODE_ID_RE as NODE_RE } from "./id_format.ts";
 
 type Result = { status: number; body: unknown };
 

@@ -4,10 +4,9 @@
 //   - 驗證過：回使用者 id，由資料庫函式再核對「這個節點與租戶都是這個人的」才標 owner（見 migrations/20261021060000_owner_signed.sql）。
 // 另用一個標頭而不用 Authorization，是因為 Authorization 要留給平台閘道的 anon 金鑰。
 import { type AuthUser, bearerToken } from "./account.ts";
+import { UUID_RE as UUID } from "./id_format.ts";
 
 export const SIGN_HEADER = "x-asn-user";
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type SigState = "absent" | "invalid" | "valid";
 

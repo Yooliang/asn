@@ -10,6 +10,7 @@ import { isReservedSender } from "./reserved_sender.ts";
 import { PARTNER_ID_RE, PARTNER_NAME_MAX } from "./partner_name.ts";
 import { rpcCall } from "./rpc_call.ts";
 import { hasControl } from "./control_chars.ts";
+import { UUID_RE } from "./id_format.ts";
 
 export const PARTNER_OPS = ["info", "rename", "model", "close", "handover", "resume", "restart", "remove"] as const;
 export const NOTE_MAX = 1000;
@@ -18,7 +19,6 @@ export const RESULT_MAX_BYTES = 4096;
 export const MODEL_RE = /^[A-Za-z0-9._\[\]-]{1,60}$/;
 // 階段代號：stage:handoff／closing／opening（detail 欄位只放這種固定格式，畫面依它顯示中文）
 const STAGE_RE = /^stage:[a-z]{1,20}(:[0-9]{1,3})?$/; // #1908：可帶件數，例如 stage:agents:3
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const ERROR_TEXT: Record<string, string> = {
   unauthorized: "請先登入，才能管理夥伴視窗",
