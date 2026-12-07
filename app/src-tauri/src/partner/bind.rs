@@ -8,6 +8,7 @@ mod settle;
 #[cfg(test)]
 mod tests;
 
+pub use super::claim::Claimed;
 pub use notes::{DirectoryNote, SuccessorKey};
 
 use super::directory::{same_proc_ref, PartnerDirectory, Row, State, PROC_TOLERANCE_MS};
@@ -77,7 +78,7 @@ impl Round {
 
 impl PartnerDirectory {
     /// 拿狀態寫鎖並比世代：比對和之後的寫入在同一把鎖裡。過期回 None（記一筆事件，什麼都不改）
-    fn current(&self, gen: u64) -> Option<RwLockWriteGuard<'_, State>> {
+    pub(super) fn current(&self, gen: u64) -> Option<RwLockWriteGuard<'_, State>> {
         let mut state = self.state.write().unwrap_or_else(|e| e.into_inner());
         if state.generation != gen {
             state.note(DirectoryNote::StaleWrite);
@@ -148,7 +149,8 @@ impl PartnerDirectory {
         true
     }
 
-    /// 後台不收這個編號（屬於別台）：這一位換一個新代號。回新的；世代過期、存檔沒讀成、目錄裡沒有這一位回 None
+    /// 後台不收這個編號（屬於別台）：這一位換一個新代號。回新的；世代過期、存檔沒讀成、目錄裡沒有這一位回 None。
+    /// 新代號也是本機發的暫時編號：登記成待編號、換一把新的要號鍵（不重用舊鍵），之後向後台要正式編號（#2903）
     pub fn reissue(&self, _token: &DirectoryToken, gen: u64, from: &PartnerId) -> Option<PartnerId> {
         let mut state = self.current(gen)?;
         if !state.loaded() || !state.knows(from) {
@@ -156,7 +158,17 @@ impl PartnerDirectory {
         }
         let to = state.mint(&HashSet::new());
         state.rekey(from, &to);
+        state.register_claim(&to);
         Some(to)
+    }
+
+    /// 後台給了暫時編號 `temp` 的正式編號 `real`（#2903）：整列換成 `real`（換號與後台併號同一支 `rekey`）。結果見 [`Claimed`]
+    pub fn claimed(&self, _token: &DirectoryToken, gen: u64, temp: &PartnerId, real: &PartnerId) -> Claimed {
+        let Some(mut state) = self.current(gen) else { return Claimed::NotReady };
+        if !state.loaded() {
+            return Claimed::NotReady;
+        }
+        state.settle_claim(temp, real)
     }
 
     /// 取走累積的事件
@@ -253,10 +265,13 @@ impl State {
     }
 
     /// `from` 名下的東西全部改掛 `to`；`to` 原本的列讓給 `from` 的（那一列才是現在這個視窗）
-    fn rekey(&mut self, from: &PartnerId, to: &PartnerId) {
+    pub(super) fn rekey(&mut self, from: &PartnerId, to: &PartnerId) {
         if from == to || !self.knows(from) {
             return;
         }
+        // 待編號的登記不跟著走：`from` 沒了；`to` 那一列被 `from` 的取代（#2903）
+        self.claims.remove(from);
+        self.claims.remove(to);
         if let Some(mut row) = self.rows.remove(from) {
             row.partner.id = to.clone();
             self.rows.insert(to.clone(), row);
@@ -391,7 +406,7 @@ impl State {
     }
 
     /// 這個代號目錄裡已經用到了
-    fn knows(&self, id: &PartnerId) -> bool {
+    pub(super) fn knows(&self, id: &PartnerId) -> bool {
         self.rows.contains_key(id) || self.sessions.values().any(|(p, _)| p == id) || self.workers.values().any(|p| p == id)
     }
 

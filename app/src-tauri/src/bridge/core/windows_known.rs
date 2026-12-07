@@ -17,7 +17,7 @@ impl Core {
             .iter()
             .filter(|w| w.name != self.cfg.mailbox_name && w.engine == "claude")
             .filter_map(|w| {
-                let id = w.partner_id.clone().filter(|id| !self.identity.is_fleeting(id) && !self.just_closed.contains(id))?;
+                let id = w.partner_id.clone().filter(|id| !self.identity.is_unreported(id) && !self.just_closed.contains(id))?;
                 Some((id, w.pid, w.session_id.clone().unwrap_or_default(), w.cwd.clone(), w.hidden == Some(true)))
             })
             .collect();
@@ -74,7 +74,7 @@ impl Core {
             }
             self.missing.remove(id);
             self.seen_run.insert(id.clone());
-            if !self.identity.is_fleeting(id) {
+            if !self.identity.is_unreported(id) {
                 self.known.touch(id, n, e, now);
             }
         }

@@ -131,6 +131,8 @@ impl State {
                 continue;
             }
             self.note(DirectoryNote::Minted(id.clone()));
+            // 新發的代號只是暫時編號：有鍵的才登記成待編號（沒鍵的每輪都會被清掉，不向後台要，#2903）
+            self.register_claim(id);
             for (_, want) in round.lost.iter().filter(|(who, want)| *who == i && round.taken.contains(want)) {
                 if contested.insert(want) {
                     self.note(DirectoryNote::Contested(want.clone()));
@@ -193,6 +195,8 @@ impl State {
             self.workers.remove(&key);
         }
         self.rows.retain(|id, _| !gone.contains(id));
+        // 列沒了，待編號的登記跟著拿掉（要號鍵留著只會讓存檔長胖）
+        self.claims.retain(|id, _| !gone.contains(id));
         // 沒有列也沒有對話指著的，不必再記後台收下過
         let rows = &self.rows;
         let talking: HashSet<&PartnerId> = self.sessions.values().map(|(p, _)| p).collect();

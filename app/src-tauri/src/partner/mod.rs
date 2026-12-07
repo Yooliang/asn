@@ -14,6 +14,9 @@
 // 寫入口要拿 `bridge` 的權杖，手機不編
 #[cfg(desktop)]
 pub(crate) mod bind;
+// 待編號的登記簿與換號（#2903）
+#[cfg(desktop)]
+pub(crate) mod claim;
 pub(crate) mod directory;
 pub(crate) mod id;
 pub(crate) mod record;

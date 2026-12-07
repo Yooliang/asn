@@ -46,7 +46,7 @@ async fn _2727_同一視窗先沒鍵後有鍵_目錄把編號換掉_記一行() 
     assert_ne!(a, b);
     let lines = changed_lines(&core);
     assert_eq!(lines.len(), 1, "{lines:?}");
-    assert!(lines[0].contains("window=\"T-新\"") && lines[0].contains(&format!("old={last_bare}")) && lines[0].contains(&format!("new={b}")), "{}", lines[0]);
+    assert!(lines[0].contains("window=\"T-新\"") && lines[0].contains(&format!("old={last_bare}")) && lines[0].contains(" new=p_") && !lines[0].contains(&format!("new={last_bare}")), "{}", lines[0]); // #2903：log 寫的是認人當下的暫時編號，同一輪就換成後台給的 `b`
     assert!(lines[0].contains("keys_before=[none]") && lines[0].contains("keys_now=[session]"), "{}", lines[0]);
     assert!(!lines[0].contains("T-乙"), "沒換號的視窗不記");
     // 之後編號穩定：不再記

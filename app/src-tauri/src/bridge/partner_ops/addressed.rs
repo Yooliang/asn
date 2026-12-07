@@ -106,6 +106,13 @@ mod tests {
         Observation { name: SourceName::from(shown.to_string()), engine: Engine("claude".into()), presence: Presence::Online, session: None, process: Some(ProcRef(pid, 1_000)), terminal: None, worker_id: None }
     }
 
+    /// 寫進一輪觀察，再模擬後台替待編號的視窗都發了編號（#2903）；回每筆觀察現在的（正式）編號
+    fn ingest_paired(d: &PartnerDirectory, token: &DirectoryToken, gen: u64, round: Vec<Observation>, now: u64) -> Vec<PartnerId> {
+        let ids = d.ingest(token, gen, round, now).unwrap();
+        let done = d.test_settle_claims(token, gen);
+        ids.into_iter().map(|id| done.iter().find(|(t, _)| *t == id).map_or(id, |(_, r)| r.clone())).collect()
+    }
+
     /// 手機送來的一筆：名字固定是改名前的「舊名」，帶的代號是 `id`
     fn op(action: &str, id: &str) -> Op {
         Op::parse(&json!({ "id": "1", "op": action, "name": "舊名", "partner_id": id }))
@@ -118,9 +125,9 @@ mod tests {
         let generation = directory.claim_generation(&token);
         let work = tempfile::tempdir().unwrap();
         directory.load(&token, generation, work.path(), 1);
-        let first = directory.ingest(&token, generation, vec![seen("舊名", 1)], 10).unwrap()[0].to_string();
+        let first = ingest_paired(&directory, &token, generation, vec![seen("舊名", 1)], 10)[0].to_string();
         // 本人改名，另一個視窗拿走舊名
-        directory.ingest(&token, generation, vec![seen("新名", 1), seen("舊名", 2)], 20).unwrap();
+        ingest_paired(&directory, &token, generation, vec![seen("新名", 1), seen("舊名", 2)], 20);
         let done = addressed(&directory, &op("close", &first)).unwrap();
         assert_eq!((done.name.as_str(), done.partner_id.as_str()), ("新名", first.as_str()));
         // 沒帶代號：這一步原樣放行
@@ -130,7 +137,7 @@ mod tests {
             assert_eq!(addressed(&directory, &op("close", bad)).unwrap_err(), UNKNOWN_PARTNER, "{bad}");
         }
         // 本人關掉了：對開著視窗的操作拒絕（名字可能在別人身上），喚醒、重開、移除照做
-        directory.ingest(&token, generation, vec![seen("舊名", 2)], 30).unwrap();
+        ingest_paired(&directory, &token, generation, vec![seen("舊名", 2)], 30);
         for action in ["info", "close", "rename", "model", "handover"] {
             assert_eq!(addressed(&directory, &op(action, &first)).unwrap_err(), PARTNER_GONE, "{action}");
         }
@@ -150,12 +157,12 @@ mod tests {
         directory.load(&token, generation, work.path(), 1);
         let backend_code = "p_7c3a91e5d2b84f06a1d9";
         // 只有有鍵的視窗：照舊認不得
-        directory.ingest(&token, generation, vec![seen("舊名", 1)], 10).unwrap();
+        ingest_paired(&directory, &token, generation, vec![seen("舊名", 1)], 10);
         assert!(!directory.has_unpaired_online());
         assert_eq!(addressed(&directory, &op("close", backend_code)).unwrap_err(), UNKNOWN_PARTNER);
         // 多了一個一把鍵都沒有的在線視窗（剛開不久）
         let bare = Observation { name: SourceName::from("新視窗".to_string()), engine: Engine("claude".into()), presence: Presence::Online, session: None, process: None, terminal: None, worker_id: None };
-        directory.ingest(&token, generation, vec![seen("舊名", 1), bare], 20).unwrap();
+        ingest_paired(&directory, &token, generation, vec![seen("舊名", 1), bare], 20);
         assert!(directory.has_unpaired_online());
         for action in ["info", "close", "rename", "model", "handover", "restart", "remove"] {
             assert_eq!(addressed(&directory, &op(action, backend_code)).unwrap_err(), NOT_PAIRED_YET, "{action}");
