@@ -1,0 +1,652 @@
+{
+  "CLOSE_LABEL": {
+    "copies": 2,
+    "files": [
+      "ui/lib/onboard/setup-progress.mjs",
+      "ui/lib/settings/prefs.mjs"
+    ]
+  },
+  "CODE_TEXT": {
+    "copies": 2,
+    "files": [
+      "ui/lib/launch/remote-models.mjs",
+      "ui/lib/mobile/mobile-launch.mjs"
+    ]
+  },
+  "CONN_LABEL": {
+    "copies": 2,
+    "files": [
+      "ui/pages/list/startup-prefs.mjs",
+      "ui/pages/m/boot.mjs"
+    ]
+  },
+  "COPY_NOTE": {
+    "copies": 2,
+    "files": [
+      "ui/lib/account/cloud-invite.mjs",
+      "ui/lib/mobile/mobile-cloud.mjs"
+    ]
+  },
+  "DEFAULT_NAME": {
+    "copies": 2,
+    "files": [
+      "ui/lib/account/cloud-invite.mjs",
+      "ui/lib/mobile/mobile-cloud.mjs"
+    ]
+  },
+  "ENTER_DELAY_MS": {
+    "copies": 2,
+    "files": [
+      "ui/lib/term/term-line.mjs",
+      "ui/lib/term/term-remote-input.mjs"
+    ]
+  },
+  "HOLD_MS": {
+    "copies": 2,
+    "files": [
+      "ui/lib/notice/hold-press.mjs",
+      "ui/parts/account-card.mjs"
+    ]
+  },
+  "INVITE_NOTE": {
+    "copies": 3,
+    "files": [
+      "ui/lib/account/cloud-invite.mjs",
+      "ui/lib/mobile/mobile-cloud.mjs",
+      "ui/lib/rooms/groups.mjs"
+    ]
+  },
+  "LOGIN_HOSTS": {
+    "copies": 2,
+    "files": [
+      "ui/lib/notice/secret-ask.mjs",
+      "ui/lib/term/term-keys.mjs"
+    ]
+  },
+  "NAME_MAX": {
+    "copies": 4,
+    "files": [
+      "ui/lib/device/device-known.mjs",
+      "ui/lib/device/known-peers.mjs",
+      "ui/lib/mobile/mobile-known-peers.mjs",
+      "ui/lib/onboard/onboard.mjs"
+    ]
+  },
+  "NO_LOCK_TEXT": {
+    "copies": 2,
+    "files": [
+      "ui/lib/mobile/mobile-confirm.mjs",
+      "ui/lib/mobile/mobile-known-peers.mjs"
+    ]
+  },
+  "PARTNER_ID_RE": {
+    "copies": 2,
+    "files": [
+      "ui/lib/avatar/avatar.mjs",
+      "ui/lib/partner-id.mjs"
+    ]
+  },
+  "PARTNER_NAME_MAX": {
+    "copies": 2,
+    "files": [
+      "ui/lib/mobile/mobile-launch.mjs",
+      "ui/lib/partner/partner-name.mjs"
+    ]
+  },
+  "POLL_MS": {
+    "copies": 11,
+    "files": [
+      "ui/lib/account/cloud-invite.mjs",
+      "ui/lib/account/relogin-drawer.mjs",
+      "ui/lib/core/report-bus.mjs",
+      "ui/lib/mobile/mobile-cloud.mjs",
+      "ui/lib/mobile/mobile-device-login.mjs",
+      "ui/lib/mobile/mobile-setup.mjs",
+      "ui/lib/notice/perm-ask.mjs",
+      "ui/lib/notice/secret-ask.mjs",
+      "ui/lib/term/term-ask.mjs",
+      "ui/lib/term/term-panel.mjs",
+      "ui/lib/update/remote-update.mjs"
+    ]
+  },
+  "PULL_EVERY_MS": {
+    "copies": 2,
+    "files": [
+      "ui/lib/chat/pins-sync.mjs",
+      "ui/lib/device/device-sync.mjs"
+    ]
+  },
+  "REASON": {
+    "copies": 2,
+    "files": [
+      "ui/lib/mobile/mobile-launch.mjs",
+      "ui/lib/partner/partner-ops.mjs"
+    ]
+  },
+  "RECOGNIZE_TIMEOUT_MS": {
+    "copies": 2,
+    "files": [
+      "ui/lib/call/call-session.mjs",
+      "ui/lib/voice/voice-input.mjs"
+    ]
+  },
+  "SPEAK_DOG_BASE_MS": {
+    "copies": 2,
+    "files": [
+      "ui/lib/mobile/mobile-call.mjs",
+      "ui/lib/mobile/mobile-speak.mjs"
+    ]
+  },
+  "SPEAK_DOG_PER_CHAR_MS": {
+    "copies": 2,
+    "files": [
+      "ui/lib/mobile/mobile-call.mjs",
+      "ui/lib/mobile/mobile-speak.mjs"
+    ]
+  },
+  "START_TIMEOUT_MS": {
+    "copies": 2,
+    "files": [
+      "ui/lib/call/call-session.mjs",
+      "ui/lib/voice/voice-input.mjs"
+    ]
+  },
+  "STATUS_LABEL": {
+    "copies": 2,
+    "files": [
+      "ui/lib/chat/sent-status.mjs",
+      "ui/lib/partner/partner-status.mjs"
+    ]
+  },
+  "SWIPE_RATIO": {
+    "copies": 2,
+    "files": [
+      "ui/lib/mobile/mobile.mjs",
+      "ui/lib/photo/photo-nav.mjs"
+    ]
+  },
+  "TEXT": {
+    "copies": 8,
+    "files": [
+      "ui/lib/device/known-peers.mjs",
+      "ui/lib/mobile/mobile-known-peers.mjs",
+      "ui/lib/notice/perm-ask.mjs",
+      "ui/lib/notice/secret-ask.mjs",
+      "ui/lib/onboard/onboard.mjs",
+      "ui/lib/photo/photo-inline.mjs",
+      "ui/lib/tasks/task-manager.mjs",
+      "ui/lib/term/term-ask.mjs"
+    ]
+  },
+  "USAGE_RECALC_TEXT": {
+    "copies": 2,
+    "files": [
+      "ui/lib/notice/plain-errors.mjs",
+      "ui/lib/usage/usage-model.mjs"
+    ]
+  },
+  "USAGE_SINCE_TEXT": {
+    "copies": 2,
+    "files": [
+      "ui/lib/notice/plain-errors.mjs",
+      "ui/lib/usage/usage-model.mjs"
+    ]
+  },
+  "WHY_MAX": {
+    "copies": 2,
+    "files": [
+      "ui/lib/chat/actionbar.mjs",
+      "ui/lib/partner/partner-menu.mjs"
+    ]
+  },
+  "acctErrorText": {
+    "copies": 2,
+    "files": [
+      "ui/lib/account/acct-error.mjs",
+      "ui/lib/mobile/mobile-acct.mjs"
+    ]
+  },
+  "avatars": {
+    "copies": 2,
+    "files": [
+      "ui/pages/list/core-roster.mjs",
+      "ui/pages/m/boot.mjs"
+    ]
+  },
+  "beingViewed": {
+    "copies": 2,
+    "files": [
+      "ui/pages/list/core-roster.mjs",
+      "ui/pages/list/launch-state.mjs"
+    ]
+  },
+  "bridge": {
+    "copies": 2,
+    "files": [
+      "ui/pages/list/startup-prefs.mjs",
+      "ui/pages/m/boot.mjs"
+    ]
+  },
+  "briefWhy": {
+    "copies": 2,
+    "files": [
+      "ui/lib/chat/actionbar.mjs",
+      "ui/lib/partner/partner-menu.mjs"
+    ]
+  },
+  "caps": {
+    "copies": 3,
+    "files": [
+      "ui/pages/list/list.js",
+      "ui/pages/m/m.js",
+      "ui/pages/panel/panel.js"
+    ]
+  },
+  "checkUpdate": {
+    "copies": 2,
+    "files": [
+      "ui/pages/list/startup-prefs.mjs",
+      "ui/pages/m/boot.mjs"
+    ]
+  },
+  "clean": {
+    "copies": 2,
+    "files": [
+      "ui/lib/device/known-peers.mjs",
+      "ui/lib/term/term-ask.mjs"
+    ]
+  },
+  "cleanName": {
+    "copies": 2,
+    "files": [
+      "ui/lib/account/cloud-invite.mjs",
+      "ui/lib/mobile/mobile-known-peers.mjs"
+    ]
+  },
+  "confirmText": {
+    "copies": 2,
+    "files": [
+      "ui/lib/launch/model-switch.mjs",
+      "ui/lib/mobile/mobile-acct.mjs"
+    ]
+  },
+  "conn": {
+    "copies": 2,
+    "files": [
+      "ui/pages/list/core-roster.mjs",
+      "ui/pages/m/boot.mjs"
+    ]
+  },
+  "core": {
+    "copies": 2,
+    "files": [
+      "ui/pages/list/core-roster.mjs",
+      "ui/pages/m/boot.mjs"
+    ]
+  },
+  "countdownText": {
+    "copies": 3,
+    "files": [
+      "ui/lib/notice/askpass-dialog.mjs",
+      "ui/lib/notice/secret-ask.mjs",
+      "ui/lib/term/term-ask.mjs"
+    ]
+  },
+  "createWindowHub": {
+    "copies": 2,
+    "files": [
+      "ui/lib/core/event-hub.mjs",
+      "ui/lib/core/tauri.mjs"
+    ]
+  },
+  "dateText": {
+    "copies": 2,
+    "files": [
+      "ui/lib/device/device-identity.mjs",
+      "ui/lib/device/device-known.mjs"
+    ]
+  },
+  "decideArgs": {
+    "copies": 2,
+    "files": [
+      "ui/lib/notice/perm-ask.mjs",
+      "ui/lib/term/term-ask.mjs"
+    ]
+  },
+  "devPrefs": {
+    "copies": 2,
+    "files": [
+      "ui/pages/list/startup-prefs.mjs",
+      "ui/pages/m/boot.mjs"
+    ]
+  },
+  "dismissLocalNotice": {
+    "copies": 2,
+    "files": [
+      "ui/pages/list/core-roster.mjs",
+      "ui/pages/m/boot.mjs"
+    ]
+  },
+  "dismissNotSaved": {
+    "copies": 2,
+    "files": [
+      "ui/pages/list/core-roster.mjs",
+      "ui/pages/m/boot.mjs"
+    ]
+  },
+  "dismissReloginBar": {
+    "copies": 2,
+    "files": [
+      "ui/pages/list/core-roster.mjs",
+      "ui/pages/m/boot.mjs"
+    ]
+  },
+  "errorText": {
+    "copies": 6,
+    "files": [
+      "ui/lib/account/login.mjs",
+      "ui/lib/device/known-peers.mjs",
+      "ui/lib/mobile/mobile-known-peers.mjs",
+      "ui/lib/notice/perm-ask.mjs",
+      "ui/lib/notice/secret-ask.mjs",
+      "ui/lib/term/term-ask.mjs"
+    ]
+  },
+  "fmtTokens": {
+    "copies": 2,
+    "files": [
+      "ui/lib/account/usage.mjs",
+      "ui/lib/usage/usage-model.mjs"
+    ]
+  },
+  "friends": {
+    "copies": 2,
+    "files": [
+      "ui/pages/list/core-roster.mjs",
+      "ui/pages/m/boot.mjs"
+    ]
+  },
+  "goLogin": {
+    "copies": 2,
+    "files": [
+      "ui/pages/list/core-roster.mjs",
+      "ui/pages/m/boot.mjs"
+    ]
+  },
+  "groupFp": {
+    "copies": 2,
+    "files": [
+      "ui/lib/device/known-peers.mjs",
+      "ui/lib/mobile/mobile-known-peers.mjs"
+    ]
+  },
+  "info": {
+    "copies": 2,
+    "files": [
+      "ui/pages/list/startup-prefs.mjs",
+      "ui/pages/m/boot.mjs"
+    ]
+  },
+  "isCollapsed": {
+    "copies": 2,
+    "files": [
+      "ui/lib/roster/merge.mjs",
+      "ui/lib/tasks/task-tree.mjs"
+    ]
+  },
+  "isNewer": {
+    "copies": 2,
+    "files": [
+      "ui/lib/core/report-bus.mjs",
+      "ui/lib/update/update.mjs"
+    ]
+  },
+  "isPhoneDevice": {
+    "copies": 2,
+    "files": [
+      "ui/lib/device/device-state.mjs",
+      "ui/lib/device/node-platform.mjs"
+    ]
+  },
+  "isPinned": {
+    "copies": 2,
+    "files": [
+      "ui/lib/chat/chat-pins.mjs",
+      "ui/lib/roster/ctabs.mjs"
+    ]
+  },
+  "localDismiss": {
+    "copies": 2,
+    "files": [
+      "ui/pages/list/core-roster.mjs",
+      "ui/pages/m/boot.mjs"
+    ]
+  },
+  "localNotices": {
+    "copies": 2,
+    "files": [
+      "ui/pages/list/core-roster.mjs",
+      "ui/pages/m/boot.mjs"
+    ]
+  },
+  "loginNote": {
+    "copies": 2,
+    "files": [
+      "ui/lib/call/head-tone.mjs",
+      "ui/pages/m/boot.mjs"
+    ]
+  },
+  "logs": {
+    "copies": 2,
+    "files": [
+      "ui/pages/list/core-roster.mjs",
+      "ui/pages/m/boot.mjs"
+    ]
+  },
+  "me": {
+    "copies": 2,
+    "files": [
+      "ui/pages/list/startup-prefs.mjs",
+      "ui/pages/m/boot.mjs"
+    ]
+  },
+  "moreMenuItems": {
+    "copies": 2,
+    "files": [
+      "ui/lib/chat/actionbar.mjs",
+      "ui/lib/core/ui-kit.mjs"
+    ]
+  },
+  "nextToAsk": {
+    "copies": 3,
+    "files": [
+      "ui/lib/notice/perm-ask.mjs",
+      "ui/lib/notice/secret-ask.mjs",
+      "ui/lib/term/term-ask.mjs"
+    ]
+  },
+  "nodeFacts": {
+    "copies": 2,
+    "files": [
+      "ui/pages/list/core-roster.mjs",
+      "ui/pages/m/boot.mjs"
+    ]
+  },
+  "nodeNames": {
+    "copies": 2,
+    "files": [
+      "ui/pages/list/core-roster.mjs",
+      "ui/pages/m/boot.mjs"
+    ]
+  },
+  "nodeOrder": {
+    "copies": 2,
+    "files": [
+      "ui/pages/list/core-roster.mjs",
+      "ui/pages/m/boot.mjs"
+    ]
+  },
+  "normalizeList": {
+    "copies": 4,
+    "files": [
+      "ui/lib/mobile/mobile-known-peers.mjs",
+      "ui/lib/notice/perm-ask.mjs",
+      "ui/lib/notice/secret-ask.mjs",
+      "ui/lib/term/term-ask.mjs"
+    ]
+  },
+  "normalizeTab": {
+    "copies": 2,
+    "files": [
+      "ui/lib/mobile/mobile.mjs",
+      "ui/lib/roster/tabs.mjs"
+    ]
+  },
+  "notifyPlan": {
+    "copies": 2,
+    "files": [
+      "ui/lib/mobile/mobile.mjs",
+      "ui/lib/settings/prefs.mjs"
+    ]
+  },
+  "pasteLines": {
+    "copies": 2,
+    "files": [
+      "ui/lib/term/term-line.mjs",
+      "ui/lib/term/term-remote-input.mjs"
+    ]
+  },
+  "pctOf": {
+    "copies": 2,
+    "files": [
+      "ui/lib/account/context-usage.mjs",
+      "ui/lib/usage/usage-model.mjs"
+    ]
+  },
+  "photoApi": {
+    "copies": 2,
+    "files": [
+      "ui/lib/core/tauri.mjs",
+      "ui/pages/m/boot.mjs"
+    ]
+  },
+  "progressText": {
+    "copies": 2,
+    "files": [
+      "ui/lib/mobile/mobile.mjs",
+      "ui/lib/update/update.mjs"
+    ]
+  },
+  "progressView": {
+    "copies": 2,
+    "files": [
+      "ui/lib/mobile/mobile-launch.mjs",
+      "ui/lib/partner/partner-ops.mjs"
+    ]
+  },
+  "pushLog": {
+    "copies": 2,
+    "files": [
+      "ui/pages/list/core-roster.mjs",
+      "ui/pages/m/boot.mjs"
+    ]
+  },
+  "refOf": {
+    "copies": 2,
+    "files": [
+      "ui/lib/chat/msg-ref.mjs",
+      "ui/lib/chat/session.mjs"
+    ]
+  },
+  "reloginBar": {
+    "copies": 2,
+    "files": [
+      "ui/pages/list/core-roster.mjs",
+      "ui/pages/m/boot.mjs"
+    ]
+  },
+  "renameCommandOf": {
+    "copies": 2,
+    "files": [
+      "ui/lib/core/tauri.mjs",
+      "ui/lib/device/device-rename.mjs"
+    ]
+  },
+  "renameDevice": {
+    "copies": 2,
+    "files": [
+      "ui/lib/device/device-rename.mjs",
+      "ui/pages/list/launch-state.mjs"
+    ]
+  },
+  "renameErrorText": {
+    "copies": 2,
+    "files": [
+      "ui/lib/mobile/mobile-known-peers.mjs",
+      "ui/lib/notice/plain-errors.mjs"
+    ]
+  },
+  "roomBells": {
+    "copies": 2,
+    "files": [
+      "ui/pages/list/core-roster.mjs",
+      "ui/pages/m/boot.mjs"
+    ]
+  },
+  "toggleCollapsed": {
+    "copies": 2,
+    "files": [
+      "ui/lib/roster/merge.mjs",
+      "ui/lib/tasks/task-tree.mjs"
+    ]
+  },
+  "totalUnread": {
+    "copies": 2,
+    "files": [
+      "ui/lib/mobile/mobile.mjs",
+      "ui/lib/settings/prefs.mjs"
+    ]
+  },
+  "unnumberedList": {
+    "copies": 2,
+    "files": [
+      "ui/pages/list/core-roster.mjs",
+      "ui/pages/m/boot.mjs"
+    ]
+  },
+  "upd": {
+    "copies": 2,
+    "files": [
+      "ui/pages/list/startup-prefs.mjs",
+      "ui/pages/m/boot.mjs"
+    ]
+  },
+  "usageView": {
+    "copies": 2,
+    "files": [
+      "ui/lib/account/usage.mjs",
+      "ui/lib/usage/usage-model.mjs"
+    ]
+  },
+  "withAvailable": {
+    "copies": 2,
+    "files": [
+      "ui/lib/mobile/mobile.mjs",
+      "ui/lib/update/update.mjs"
+    ]
+  },
+  "withFailure": {
+    "copies": 2,
+    "files": [
+      "ui/lib/mobile/mobile.mjs",
+      "ui/lib/update/update.mjs"
+    ]
+  },
+  "withProgress": {
+    "copies": 2,
+    "files": [
+      "ui/lib/mobile/mobile.mjs",
+      "ui/lib/update/update.mjs"
+    ]
+  }
+}
