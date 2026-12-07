@@ -272,7 +272,7 @@ test('手機設備列雲端標示情境（#930）：平台未讀到與 android �
     const ctx = vm.createContext({}); ctx.globalThis = ctx
     vm.runInContext(injectSource(tableFor(s)), ctx)
     const names = (await ctx.__TAURI__.core.invoke('relay_list')).members.map(m => m.name)
-    assert.equal(JSON.stringify(names), JSON.stringify(['辦公室', '牧陽 Aegis', '日本VM', 'Grok 雲端']))   // vm 裡的陣列不同 realm，比字串
+    assert.equal(JSON.stringify(names), JSON.stringify(['辦公室', '牧陽 Aegis', '日本VM', 'Grok 雲端', 'Claude 雲端']))   // vm 裡的陣列不同 realm，比字串
     const machines = (await ctx.__TAURI__.core.invoke('android_launchers')).machines
     assert.equal(machines.some(m => m.node === 'P' && m.platform === 'android'), s.name.endsWith('android'))
   }

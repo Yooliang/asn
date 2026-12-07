@@ -1,8 +1,9 @@
-// 雲端夥伴的判斷（#930，0.2.15 PR①）：規則集中在 device-state.mjs 的 isCloudNode，電腦版與手機版的設備樹都用它。
-// 規則：沒有電腦版 ASN、只有橋或雲端代理的節點才算雲端夥伴；資料不夠就回 null，不猜。
+// 雲端夥伴的判斷（#930，0.2.15 PR①；2026-12-07 擁有者重新定義，#2867）：規則集中在 device-state.mjs 的 isCloudNode，電腦版與手機版的設備樹都用它。
+// 規則：只有大廠自己的雲端代理（名單上的引擎全部是 cloud）才算雲端夥伴；自己的實體機或虛擬機（含無視窗的主機、日本VM、Aegis）一律是電腦；
+// 沒有證據就回 null，不從「沒有帳號回報」去猜。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { isCloudNode } from '../../ui/lib/device/device-state.mjs'
+import { engineEvidence, isCloudNode } from '../../ui/lib/device/device-state.mjs'
 import { buildDeviceTree } from '../../ui/lib/device/device-tree.mjs'
 import { acctDeviceTree } from '../../ui/lib/mobile/mobile-acct.mjs'
 
@@ -14,12 +15,35 @@ test('Grok 雲端：名單只有雲端代理、沒有電腦版 ASN → 雲端（
   assert.equal(isCloudNode({ engines: ['cloud', 'cloud'], rep: NEVER }), true)
 })
 
-test('牧陽 Aegis 轉接橋：只有橋的視窗、從沒有電腦版 ASN 的帳號回報 → 雲端', () => {
-  assert.equal(isCloudNode({ engines: ['aegis'], rep: NEVER }), true)
+test('自己的機器不是雲端（#2867）：Aegis 轉接橋、日本VM、無視窗主機——沒有帳號回報、夥伴在線，也不猜成雲端', () => {
+  // 舊規則 5 會把這幾種判成雲端：「讀到帳號回報、從沒送過、夥伴有人在線」
+  assert.equal(isCloudNode({ engines: ['aegis'], rep: NEVER }), null, '牧陽 Aegis 的轉接橋')
+  assert.equal(isCloudNode({ engines: ['claude', 'pi'], rep: NEVER }), null, '日本VM：橋＋代理（Linux 平台）')
+  assert.equal(isCloudNode({ engines: ['claude', 'pi', 'aegis'], rep: NEVER }), null, '無視窗主機：無頭橋、引擎各種都有')
+  assert.equal(isCloudNode({ engines: ['claude'], rep: NEVER }), null, '只有一個 Claude 視窗的無頭橋')
+  assert.equal(isCloudNode({ engines: ['pi'] }), null, '手機還沒讀到帳號回報：同樣不猜')
 })
 
-test('日本VM：橋＋代理（Linux 平台）、沒有電腦版 ASN 回報 → 雲端；平台是 linux 不影響', () => {
-  assert.equal(isCloudNode({ engines: ['claude', 'pi'], rep: NEVER }), true)
+test('不從「沒有帳號回報」猜雲端：同樣的資料，橋有沒有更新（會不會送帳號回報）標示都一樣', () => {
+  // 無頭橋更新前沒有帳號回報、更新後有（#2864）：兩種狀況都不能是雲端，也不能跳來跳去
+  const SENT = { error: '', reportedAt: '2026-12-07T01:00:00Z', asnOnline: false, accounts: [] }
+  for (const engines of [['claude', 'pi'], ['aegis']]) {
+    assert.equal(isCloudNode({ engines }), null, '還沒讀到')
+    assert.equal(isCloudNode({ engines, rep: NEVER }), null, '讀到了、從沒送過')
+    assert.equal(isCloudNode({ engines, rep: SENT }), false, '更新後送過回報：是電腦')
+  }
+})
+
+test('名單上的引擎怎麼看：全是雲端代理、有認得的別的引擎、沒有證據', () => {
+  assert.equal(engineEvidence(['cloud', 'CLOUD']), 'cloud')
+  assert.equal(engineEvidence(['cloud', 'claude']), 'machine')
+  assert.equal(engineEvidence(['aegis']), 'machine')
+  assert.equal(engineEvidence(['pi', 'claude']), 'machine')
+  assert.equal(engineEvidence([]), 'none')
+  assert.equal(engineEvidence(undefined), 'none')
+  assert.equal(engineEvidence([null, '']), 'none')
+  assert.equal(engineEvidence(['other']), 'none', '不認得的引擎不算證據（engineKey 對沒帶引擎也沒帶種類的夥伴回 other）')
+  assert.equal(engineEvidence(['cloud', 'other']), 'none')
 })
 
 test('實體電腦：有電腦版 ASN 的帳號回報（即使現在離線）或現在有 ASN 在線 → 不是雲端', () => {
@@ -42,8 +66,9 @@ test('資料不夠就回 null（不猜）：還沒讀帳號回報、讀取失敗
 })
 
 test('舊版沒帶平台：平台空也照規則判斷（平台本來就不參與）', () => {
-  assert.equal(isCloudNode({ engines: ['claude'], rep: NEVER }), true)
+  assert.equal(isCloudNode({ engines: ['claude'], rep: NEVER }), null)
   assert.equal(isCloudNode({ engines: ['claude'], rep: REPORTED }), false)
+  assert.equal(isCloudNode({ engines: ['cloud'], rep: NEVER }), true)
 })
 
 // 一份假資料：本機電腦、實體電腦（有回報）、Grok 雲端、Aegis 橋、日本VM、另一支手機、還沒讀到回報的電腦
@@ -57,7 +82,7 @@ const friends = [
   { id: 'g', node: 'pc3', agent: '小丙', engine: 'codex', device: '筆電' },
 ]
 const machines = { pc2: { platform: 'windows' }, jp1: { platform: 'linux' }, ph1: { platform: 'android' } }
-const expected = { self1: false, pc2: false, grok1: true, aeg1: true, jp1: true, ph1: false, pc3: null }
+const expected = { self1: false, pc2: false, grok1: true, aeg1: null, jp1: null, ph1: false, pc3: null }   // 只有 Grok 雲端是雲端；Aegis、日本VM 是自己的機器（#2867）
 
 test('電腦版設備樹每台多帶 cloud，分組照規則', () => {
   const tree = buildDeviceTree({ friends, selfNode: 'self1', machines, reports: { pc2: REPORTED, aeg1: NEVER, jp1: NEVER } })
@@ -79,11 +104,12 @@ test('只加 cloud 欄位，不改既有的種類（手機／電腦）與其他�
   assert.equal(by.ph1.kind, '手機')
 })
 
-test('離線超過 90 天的實體電腦（後台已清掉帳號回報、名單只剩離線的 claude 視窗）→ null，不判成雲端', () => {
-  assert.equal(isCloudNode({ engines: ['claude'], rep: NEVER, partnersOffline: true }), null)
+test('離線超過 90 天的實體電腦（後台已清掉帳號回報、名單只剩離線的 claude 視窗）→ null，不判成雲端；夥伴在線的同樣是 null', () => {
   const old = [{ id: 'z', node: 'pc90', agent: '小丁', engine: 'claude', device: '舊電腦', status: 'offline' }]
   const tree = buildDeviceTree({ friends: old, selfNode: 'self1', reports: { pc90: NEVER } })
   assert.equal(tree.find(d => d.key === 'pc90').cloud, null)
+  const live = buildDeviceTree({ friends: [{ ...old[0], status: 'idle' }], selfNode: 'self1', reports: { pc90: NEVER } })
+  assert.equal(live.find(d => d.key === 'pc90').cloud, null, '夥伴有人在線也一樣：舊規則 5 會判成雲端')
 })
 
 test('手機路徑：帳號回報帶 asnOnline:true、reportedAt 空 → 不是雲端（看回報裡的在線，不只看名單的 asn）', () => {

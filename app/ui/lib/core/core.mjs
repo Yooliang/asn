@@ -10,7 +10,7 @@ import { asnByNode } from '../device/presence.mjs'
 import { deviceNameOf, nodeNamesOf, nodeFactsOf, unnamedLabelOf } from '../device/device-known.mjs'
 import { WAKE_ENGINES, partnerEngine } from '../partner/partner-ops.mjs'
 import { coalesced, overlayLocal } from '../partner/local-status.mjs'
-import { isProcessName, archivedKeysOf, buildFriends, cleanPsm, expectsReplyTo, isAsnWindow, mergeFriends } from '../roster/roster.mjs'
+import { isProcessName, archivedKeysOf, buildFriends, cleanPsm, expectsReplyTo, isAsnWindow, mergeFriends, withoutCloudNode } from '../roster/roster.mjs'
 import { friendId, isPartnerId, readSavedArchive } from '../partner-id.mjs'
 import { contextAlertText, createContextWatch } from '../account/context-usage.mjs'
 import { announcesLogin } from '../partner/partner-status.mjs'
@@ -75,11 +75,12 @@ export const savedFriendOf = f => ({
   id: f.id, node: f.node, agent: f.agent, nick: f.nick, psm: f.psm, engine: f.engine,
   ...optStr('model', f.model), ...optStr('device', f.device), ...optStr('kind', f.kind),
   ...(f.partnerId ? { partnerId: f.partnerId } : {}), lastAt: f.lastAt ?? 0, known: true, onRoster: f.onRoster === true,
+  ...(f.cloudNode === true ? { cloudNode: true } : {}),   // 雲端代理節點的夥伴：名單還沒回來（冷啟動、斷網、離線太久不在名單）時，設備的「雲端」標示靠存檔還原的這個鍵（#2867）
   ...(f.localArchived === true ? { localArchived: true } : {}),   // 本機封存標記（後台沒有這位時只記在本機）
   ...(f.isNotice === true ? { isNotice: true } : {}), ...(isMergedAway(f) ? { mergedInto: f.mergedInto } : {}),   // 「通知」對話與已併進它的舊列（#848）
 })
 // 讀回存檔的一筆：這三欄只收非空字串（存檔是本機檔，壞掉或被改過的值不帶進畫面）；沒有就不補，畫面照舊退回
-export const restoredFriendOf = ({ model, device, kind, ...rest }) => ({ ...rest, ...optStr('model', model), ...optStr('device', device), ...optStr('kind', kind) })
+export const restoredFriendOf = ({ model, device, kind, cloudNode, ...rest }) => ({ ...rest, ...optStr('model', model), ...optStr('device', device), ...optStr('kind', kind), ...(cloudNode === true ? { cloudNode: true } : {}) })   // cloudNode 只收布林 true
 
 // 不在名單上也留一列離線的夥伴：有夥伴紀錄（後台記著它的對話，按得到「喚醒」）、引擎能喚醒、沒封存。
 // 本人沒跟它聊過也一樣（只跟其他 AI 往來的夥伴，以前一結束就整列不見，沒有喚醒可按）。只留在這次執行的名單，不寫進存檔
@@ -214,7 +215,7 @@ export class AsnCore {
     const next = new Map()
     for (const m of merged) {
       const old = this.friends.get(m.id)
-      const f = this.#decorate({ unread: 0, waiting: false, replyTo: null, ...(old ?? {}), ...m, backendStatus: m.status, contextPct: m.status === 'offline' ? null : (m.contextPct ?? null), modLoaded: m.modLoaded ?? null, deviceMod: m.deviceMod ?? null, elevated: m.elevated === true })   // 上下文用量每輪以名單為準，不沿用舊值。backendStatus＝名單給的原值（overlayLocal 看它決定要不要蓋；不存檔）
+      const f = this.#decorate({ unread: 0, waiting: false, replyTo: null, ...withoutCloudNode(old ?? {}), ...m, backendStatus: m.status, contextPct: m.status === 'offline' ? null : (m.contextPct ?? null), modLoaded: m.modLoaded ?? null, deviceMod: m.deviceMod ?? null, elevated: m.elevated === true })   // 上下文用量每輪以名單為準，不沿用舊值。backendStatus＝名單給的原值（overlayLocal 看它決定要不要蓋；不存檔）
       next.set(m.id, f)
       if (this.rosterLoaded && !isAsnWindow(f) && announcesLogin(prev.get(m.id), f.status)) {   // 只有從離線或要重新登入、變成真的能用才發；轉成要重新登入、額度用完、狀態不明不發
         queueMicrotask(() => this.emit('notify', { kind: 'login', friend: f, line: '已經登入', sound: 'login', toast: true }))

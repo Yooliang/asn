@@ -205,7 +205,8 @@ export function acctSwitchTargets(devices, vendor, account, selfNode) {
   return out
 }
 
-// 進設備頁時把各台電腦的帳號回報讀進來（#930，0.2.15）：為了顯示「雲端」標示（沒點過的 Aegis、日本VM 也標得出來），進設備頁時讀一次。
+// 進設備頁時把各台電腦的帳號回報讀進來（#930，0.2.15）：別台的帳號、能不能切換都要用它，沒點進去過的也先讀好；
+// 雲端標示（只標大廠的雲端代理，#2867）只用它排除「送過帳號回報＝自己的機器」，不再靠它猜雲端。進設備頁時讀一次。
 // 後台的 acct_list 一次只收一台（沒有批次版本），所以逐台讀，同時最多 max 台；gapMs 內再進設備頁不重讀（回 false，呼叫端用上次的結果）。
 // 讀失敗的那台只記一行 console.info、不回報給畫面：它的帳號回報照舊是空的，畫面照舊顯示「電腦」。
 export const REPORT_PREFETCH_MAX = 3
@@ -220,7 +221,7 @@ export function createReportPrefetch({ read, max = REPORT_PREFETCH_MAX, gapMs = 
     const all = [...new Set((Array.isArray(nodes) ? nodes : []).filter(n => typeof n === 'string' && n))]
     const inGap = t - lastAt < gapMs
     const queue = inGap ? all.filter(n => failedAt.has(n) && shouldRetryReport({ read: true, failedAt: failedAt.get(n) }, t, retryMs)) : all
-    // 沒有要讀的節點（例如名單還沒載入）就不記時間：不然剛開 App 就進設備頁，接下來一分鐘都不會再讀、雲端標示一分鐘出不來
+    // 沒有要讀的節點（例如名單還沒載入）就不記時間：不然剛開 App 就進設備頁，接下來一分鐘都不會再讀、別台的帳號列表一分鐘出不來
     if (!queue.length) return !inGap && !all.length
     if (!inGap) lastAt = t
     const worker = async () => {
