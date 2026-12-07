@@ -200,3 +200,57 @@ test('calibrate 有判錯就不留校準紀錄，pairs 照樣拒絕', async () =
   assert.ok(!fs.existsSync(path.join(dir, 'out', 'calibrated.json')))
   assert.equal(await main(['pairs', pairs, '--repo', repo], { env, dir, log: () => {}, fetchImpl: goodFetch() }), EXIT.notCalibrated)
 })
+
+// ---- 校準紀錄的時間與中止整批（#2780 補強）----
+const writeRecord = (dir, at) => {
+  fs.mkdirSync(path.join(dir, 'out'), { recursive: true })
+  fs.writeFileSync(path.join(dir, 'out', 'calibrated.json'), JSON.stringify({ at: new Date(at).toISOString(), model: 'm1', rows: 2 }))
+}
+
+test('校準有效期限釘死 24 小時；剛好 24 小時還有效、多 1 毫秒就過期', async () => {
+  assert.equal(CALIBRATED_MAX_AGE_MS, 24 * 60 * 60 * 1000)
+  const { repo, dir, pairs } = fixture()
+  const t0 = Date.parse('2026-12-07T00:00:00Z')
+  writeRecord(dir, t0)
+  const calls = []
+  assert.equal(await main(['pairs', pairs, '--repo', repo], { env, dir, log: () => {}, fetchImpl: goodFetch(calls), now: t0 + CALIBRATED_MAX_AGE_MS }), EXIT.ok)
+  assert.equal(calls.length, 1)
+  assert.equal(await main(['pairs', pairs, '--repo', repo], { env, dir, log: () => {}, fetchImpl: goodFetch(calls), now: t0 + CALIBRATED_MAX_AGE_MS + 1 }), EXIT.notCalibrated)
+  assert.equal(calls.length, 1, '過期不能送出任何請求')
+})
+
+test('校準紀錄的時間在未來（比現在晚）、壞掉的時間、缺檔都不算有效，且不送出任何請求', async () => {
+  const { repo, dir, pairs } = fixture()
+  const now = Date.parse('2026-12-07T12:00:00Z')
+  const calls = []
+  const tryPairs = () => main(['pairs', pairs, '--repo', repo], { env, dir, log: () => {}, fetchImpl: goodFetch(calls), now })
+  writeRecord(dir, now + 60 * 60 * 1000)
+  assert.equal(await tryPairs(), EXIT.notCalibrated, '未來時間')
+  fs.writeFileSync(path.join(dir, 'out', 'calibrated.json'), JSON.stringify({ at: 'not-a-date', model: 'm1', rows: 2 }))
+  assert.equal(await tryPairs(), EXIT.notCalibrated, '壞掉的時間')
+  fs.writeFileSync(path.join(dir, 'out', 'calibrated.json'), '{壞掉')
+  assert.equal(await tryPairs(), EXIT.notCalibrated, '壞掉的檔')
+  assert.equal(calls.length, 0)
+})
+
+test('後台回 404 或 429：整批中止（後面的對不再送出）、結束碼 1；calibrate 中途 404／429 不留校準紀錄', async () => {
+  for (const status of [404, 429]) {
+    const { repo, dir } = fixture()
+    const pairs = path.join(dir, 'many.json')
+    const p = n => ({ a: { file: 'm.mjs', name: 'one' }, b: { file: 'm.mjs', name: n } })
+    fs.writeFileSync(pairs, JSON.stringify([p('other'), p('two'), p('other'), p('two')]))
+    writeRecord(dir, Date.now())
+    const calls = []
+    const logs = []
+    const stop = async (u, init) => { calls.push(JSON.parse(init.body)); return reply(status, { error: 'x' }) }
+    assert.equal(await main(['pairs', pairs, '--repo', repo, '--conc', '1'], { env, dir, log: s => logs.push(s), fetchImpl: stop }), EXIT.fail, `pairs ${status}`)
+    assert.equal(calls.length, 1, `pairs ${status}：第一對就中止，後面的不送`)
+    assert.match(logs.join('\n'), /中止/)
+    // calibrate：對照組有 2 對，第一對就 404／429
+    const c = fixture()
+    const calls2 = []
+    assert.equal(await main(['calibrate', '--repo', c.repo, '--conc', '1'], { env, dir: c.dir, log: () => {}, fetchImpl: async (u, init) => { calls2.push(1); return reply(status, { error: 'x' }) } }), EXIT.fail, `calibrate ${status}`)
+    assert.equal(calls2.length, 1, `calibrate ${status}：中止後不再送`)
+    assert.ok(!fs.existsSync(path.join(c.dir, 'out', 'calibrated.json')), `calibrate ${status}：不留校準紀錄`)
+  }
+})
