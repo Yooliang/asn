@@ -93,7 +93,18 @@ test('先搜再寫：說明以「無」「沒有」開頭（沒有新增）→ �
   for (const d of ['`無`', '` 無 `', '「無」', '無新增', '無共用出口', '沒有', '沒有，因為只改文字', '沒有新加元件', '無;沒有新增', '無—只改文字']) assert.equal(declaresNone(d), true, d)
 })
 
-// 「無」「沒有」後面不是結尾、標點、「新增」「共用」的，是在講新東西（agy 一審：只看開頭兩個字會讓整個檢查被跳過）
+// 真 PR 最常見的寫法是「無新元件…」「沒有新的…」＝沒有新東西；接續詞是「新」，這些不要求先搜再寫（領隊 12-07 裁示），
+// 但同樣以「無／沒有」開頭、後面接「現成的，新增…」「框按鈕…」「現成可用…」的，仍然要求（下一案）
+test('先搜再寫：「無新元件…」「沒有新的…」（真 PR 的寫法）→ 不要求這一行', () => {
+  for (const d of ['無新元件、樣式、提示位置、通知種類。只在既有的 archive.mjs 多匯出一個函式 archiveNoCodeText(key)', '沒有新元件、樣式 class、提示位置、通知種類或共用函式。只新增三句失敗文字常數', '沒有新出口；新增常數 SEQ_MAX 與上表欄位。', '無新的元件或函式；新增 CI 工作 cloud-skill-doc 是為了讓搬位置的既有守門繼續有人跑。', '沒有新的畫面元件、class、提示位置或通知種類。新增的只有測試用函式 extractBase']) {
+    assert.equal(declaresNone(d), true, d)
+    const r = run(body(d))
+    assert.deepEqual(searchErrors(r), [], `${d}：${r.errors.join('；')}`)
+    assert.equal(r.pass, true, d)
+  }
+})
+
+// 「無」「沒有」後面不是結尾、標點、「新」「共用」的，是在講新東西（agy 一審：只看開頭兩個字會讓整個檢查被跳過）
 test('先搜再寫：「無／沒有」開頭但接的是別的字（沒有現成的，新增…／無框按鈕…／無現成可用…）→ 算有新增，要寫這一行', () => {
   for (const d of ['沒有現成的，新增 SettingRow，現成的 SettingToggle 只有開關、沒有下拉', '無現成可用的元件，新增 bar 元件放設定頁頂端', '無框按鈕元件 GhostButton，現成的按鈕都有框', '無法確認現成的有沒有，新增 SettingRow']) {
     assert.equal(declaresNone(d), false, d)
