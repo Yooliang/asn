@@ -7,6 +7,7 @@
 
 import { createAvatar, shapes } from '../../vendor/dicebear.mjs'
 import { plainMessage } from '../notice/plain-errors.mjs'
+import { isPartnerId } from '../partner-id.mjs'
 
 export const AVATAR_PX = 96
 export const AVATAR_MAX_BYTES = 32 * 1024        // 圖檔本身（解碼後）上限
@@ -72,8 +73,7 @@ export function checkAvatarDataUrl(v) {
 export const isAvatarDataUrl = v => checkAvatarDataUrl(v).ok
 
 // ---------- 顯示規則 ----------
-// 夥伴自己換的頭像（#446）放在同一張表，鍵是 'p:<夥伴編號>'（改名不會斷）。
-export const PARTNER_ID_RE = /^p_[0-9a-f]{20}$/
+// 夥伴自己換的頭像（#446）放在同一張表，鍵是 'p:<夥伴編號>'（改名不會斷）。夥伴編號的格式判斷只有 partner-id.mjs 的 isPartnerId 一份。
 export const partnerAvatarKey = pid => `p:${pid}`
 
 // friend：{ id, node, onRoster, partnerId }；avatars：Map 或物件，節點（或 p:夥伴編號）→ { data, at }（或直接是 data URL 字串）
@@ -85,7 +85,7 @@ const pick = (avatars, node) => {
 // 回傳 { kind: 'upload', src } 或 { kind: 'auto', seed }
 export function avatarFor(friend, { avatars } = {}) {
   if (friend?.onRoster === true) {                                                 // AI 視窗：夥伴自己換過頭像就用它，沒有就自動產生（設備頭像不套在 AI 視窗上）
-    const own = typeof friend.partnerId === 'string' && PARTNER_ID_RE.test(friend.partnerId) ? pick(avatars, partnerAvatarKey(friend.partnerId)) : null
+    const own = isPartnerId(friend.partnerId) ? pick(avatars, partnerAvatarKey(friend.partnerId)) : null
     return own ? { kind: 'upload', src: own } : { kind: 'auto', seed: friend.id }
   }
   const up = friend?.node ? pick(avatars, friend.node) : null                      // 名單外的寄件人：他那台設備上傳的圖
