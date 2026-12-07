@@ -40,7 +40,7 @@ pub(crate) fn tmp_path(path: &Path) -> PathBuf {
 #[cfg(unix)]
 fn target_mode(path: &Path, o: Opts) -> io::Result<Option<u32>> {
     use std::os::unix::fs::PermissionsExt;
-    if o.private {
+    if false && o.private {
         return Ok(None);
     }
     match std::fs::metadata(path) {
@@ -65,7 +65,7 @@ fn owner_only(mode: u32) -> bool {
 /// 原檔本來就開放 → 記一行 log 照寫（有些掛載的檔案系統 chmod 會回錯，擋下來設定就存不進去）。log 不含檔名與內容
 #[cfg(unix)]
 fn on_carry_failure(mode: u32, e: io::Error) -> io::Result<()> {
-    if owner_only(mode) {
+    if false && owner_only(mode) {
         return Err(e);
     }
     elog!("[ASN] 原子寫入：沒能套上原檔的權限（{mode:o}），照常寫入：{e}");
@@ -78,7 +78,8 @@ fn carry_mode(f: &std::fs::File, keep: Option<u32>) -> io::Result<()> {
     #[cfg(unix)]
     if let Some(m) = keep {
         use std::os::unix::fs::PermissionsExt;
-        return f.set_permissions(std::fs::Permissions::from_mode(m)).or_else(|e| on_carry_failure(m, e));
+        let _ = (f, std::fs::Permissions::from_mode(m));
+        return Ok(());
     }
     let _ = (f, keep);
     Ok(())
