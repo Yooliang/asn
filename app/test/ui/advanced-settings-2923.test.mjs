@@ -94,7 +94,7 @@ test('#2923 電腦 Claude 頁：換帳號開關、這台電腦三項、外掛狀
     const off = desk('advanced:claude', { bridge: { ...BRIDGE, permPhone: false } })
     try { assert.equal(boxOf(off, '權限框傳到其他設備').checked, false, '勾選值跟著這台的設定') } finally { off.unmount() }
     assert.ok(textOf(m).includes('夥伴停著等你選的時候，你的手機和其他電腦開著 ASN 會跳出同一個框，可以直接在那裡回答。'), '這個開關管哪些設備能代你回答，不能只講手機（#2439）')
-    assert.ok(textOf(m).includes('裡面可能有指令、路徑或帳號信箱。'), '傳出去的東西要講全：換帳號畫面會帶帳號信箱（#2439）')
+    assert.ok(textOf(m).includes('裡面可能有指令、路徑、帳號信箱或計畫內容。'), '傳出去的東西要講全：換帳號畫面會帶帳號信箱，計畫核准會帶整份計畫（#2439）')
     assert.ok(textOf(m).includes('上面的「換帳號後自動選繼續」開著時'), '說明裡的位置跟著改')
     assert.ok(!textOf(m).includes('帳號頁的'))
     assert.equal(m.find('section[aria-label="Claude 外掛"] small').textContent, '已安裝 v1.2.3，ASN 更新時會一起更新')

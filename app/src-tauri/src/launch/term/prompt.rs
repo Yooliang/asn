@@ -123,7 +123,7 @@ pub(super) fn prompt_hash(p: &super::claude_screen::PromptText) -> String {
     }
 }
 
-/// 用方向鍵送的幾種畫面（額度選單、信任資料夾、略過權限、換帳號）送鍵時畫面已經不一樣（#1512、#2439）
+/// 用方向鍵送的幾種畫面（額度選單、信任資料夾、略過權限、換帳號、計畫核准）送鍵時畫面已經不一樣（#1512、#2439）
 pub(super) const USAGE_CHANGED: &str = "選單的內容變了，沒有按 Enter，什麼都沒有選。請再看一次提示，或到那台電腦的畫面上處理";
 
 /// 額度選單：游標沒有停在要的那一項，不按 Enter
@@ -160,6 +160,9 @@ pub(super) const PROMPT_GONE: &str = "這個提示已經不在畫面上";
 
 /// 核對時畫面上已經有結束標記：Claude 結束了
 pub(super) const PARTNER_ENDED: &str = "這個夥伴已經結束";
+
+/// 計畫核准畫面還在，但計畫檔讀不到或和畫面對不上（#2439）。不能當成「提示不在了」
+pub(super) const PLAN_UNREADABLE: &str = "讀不到完整的計畫，沒有送出。請到它的視窗看清楚後自己選";
 
 /// 外來訊息確認框送鍵時畫面已經不一樣
 pub(super) const HELD_CHANGED: &str = "畫面已經變了，請到那台電腦的畫面上處理";

@@ -136,7 +136,9 @@ fn full_kind(screen: &ClaudeScreen, o: &ClaudeOption) -> Option<OptionKind> {
         ClaudeScreenKind::UsageMenu if usage_phone_label(&o.label).is_some() => OptionKind::Other,
         // 略過權限警告的畫面沒有實測過：不是剛好兩項就不給按鈕
         ClaudeScreenKind::BypassWarning if screen.options.len() != 2 => return None,
-        ClaudeScreenKind::UsageMenu | ClaudeScreenKind::TrustFolder | ClaudeScreenKind::BypassWarning | ClaudeScreenKind::OtherAccount => OptionKind::AllowAlways,
+        // 計畫核准只放同意類；「要改什麼」要打字，不放進框（#2439）
+        ClaudeScreenKind::PlanApproval if !o.label.starts_with("Yes, ") => return None,
+        ClaudeScreenKind::UsageMenu | ClaudeScreenKind::TrustFolder | ClaudeScreenKind::BypassWarning | ClaudeScreenKind::OtherAccount | ClaudeScreenKind::PlanApproval => OptionKind::AllowAlways,
         _ => return None,
     })
 }
@@ -151,6 +153,7 @@ pub fn goes_to_phone(code: &str) -> bool {
         || code == status_code(ClaudeScreenKind::TrustFolder)
         || code == status_code(ClaudeScreenKind::BypassWarning)
         || code == status_code(ClaudeScreenKind::OtherAccount)
+        || code == status_code(ClaudeScreenKind::PlanApproval)
 }
 
 /// 選項列開頭（可以有縮排）的游標符號換成空格：游標在哪一列不算內容。**雜湊就是從這份文字算的**，建請求和送字前重查
@@ -197,6 +200,7 @@ pub fn phone_text(screen: &str) -> Option<PromptText> {
             let complete = kept.len() <= PROMPT_TEXT_MAX_LINES;
             Some(PromptText { text: kept.join("\n").trim().to_string(), complete, only_too_long: false, bind: String::new() })
         }
+        // 計畫核准的全文在檔案裡，光看畫面組不出來（`term/plan_file.rs`）
         _ => None,
     }
 }

@@ -108,6 +108,10 @@ pub trait Fs {
     }
     /// 刪一個檔（只用在清自己剛啟動、已退出的 GUI 留下的通訊檔）；預設不做事
     fn remove_file(&self, _p: &Path) {}
+    /// 解開連結、`..` 之後的真實路徑（不存在＝None）。預設：存在就照原樣（假檔案系統沒有連結）
+    fn real_path(&self, p: &Path) -> Option<PathBuf> {
+        self.exists(p).then(|| p.to_path_buf())
+    }
 }
 
 pub struct RealFs;
@@ -132,5 +136,8 @@ impl Fs for RealFs {
     }
     fn remove_file(&self, p: &Path) {
         let _ = std::fs::remove_file(p);
+    }
+    fn real_path(&self, p: &Path) -> Option<PathBuf> {
+        std::fs::canonicalize(p).ok()
     }
 }

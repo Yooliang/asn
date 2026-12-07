@@ -332,7 +332,7 @@ fn 登入與額度_只標狀態_不給按鈕() {
 
 #[test]
 fn 認不得的選單_需要人工確認_不給按鈕() {
-    for text in [fixture!("claude-plan-approval"), fixture!("claude-firstrun-theme")] {
+    for text in [fixture!("claude-firstrun-theme")] {
         let s = classify(text).expect("要標人工確認");
         assert_eq!(s.kind, K::Attention, "{}", s.question);
         assert_eq!((s.allow_once, s.deny), (None, None));

@@ -23,6 +23,8 @@ pub enum ClaudeScreenKind {
     UsageMenu,
     /// 換帳號後接回舊對話時問的兩層選單（#2725）。逐字認得才算；自動選「繼續」輪得到時不當成停著（term/watch.rs）
     OtherAccount,
+    /// Claude 寫好計畫、問要不要開始做（#2439）。全文在計畫檔裡（`claude_screen/plan.rs`、`term/plan_file.rs`）
+    PlanApproval,
     /// AI 用選項框問的單選題（AskUserQuestion）：按數字鍵就送出
     Question,
     /// 選項框，但手機不能按：多選、一次多題，或正停在自由輸入那一列
@@ -138,7 +140,7 @@ pub struct PromptText {
     pub complete: bool,
     /// 只有行數超過上限（看得到開頭、也沒被收起來）：電腦版的框可以捲動看完，所以另外標出來；手機仍照 `complete` 判斷
     pub only_too_long: bool,
-    /// 不顯示、只綁進雜湊的內容：外來訊息框是整個框的內文（顯示的只是摘要，兩則摘要相同也要分得出來）；其他是空字串
+    /// 不顯示、只綁進雜湊的內容：外來訊息框是整個框的內文（顯示的只是摘要，兩則摘要相同也要分得出來）；計畫核准是選項加計畫檔原樣的雜湊；其他是空字串
     pub bind: String,
 }
 
@@ -211,6 +213,9 @@ pub fn classify(text: &str) -> Option<ClaudeScreen> {
     }
     if input_box_at_bottom(lines) {
         return notice_above_input(lines);
+    }
+    if let Some(p) = plan_screen(text) {
+        return Some(screen(ClaudeScreenKind::PlanApproval, "", p.options, p.cursor, None, None));
     }
     menu_at_bottom(lines).or_else(|| {
         // 整頁被登入流程蓋住、沒有輸入框：只看最後幾行
@@ -622,6 +627,11 @@ mod other_account_tests;
 #[allow(unused_imports)]
 pub use self::other_account::{OtherAccountMenu, OtherAccountScreen, other_account_menu, other_account_screen};
 use self::other_account::{OTHER_ACCOUNT_HEADS, other_account_choices};
+mod plan;
+#[cfg(test)]
+mod plan_tests;
+#[allow(unused_imports)]
+pub use self::plan::{PlanScreen, plan_screen, plan_text};
 #[allow(unused_imports)]
 use self::held::{HELD_BODY_HEAD, HELD_BODY_LINE_MAX, HELD_BODY_MAX_LINES, HELD_CLAIMS, HELD_RULE, HELD_SENDER_MAX, HELD_TOTAL_TAIL, cap_chars, held_options, held_phone_text, held_total_lines};
 #[allow(unused_imports)]

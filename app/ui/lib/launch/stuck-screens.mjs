@@ -9,6 +9,7 @@ export const STUCK_SCREENS = [
   { code: "usage_limit", label: "額度用完", notice: { title: "夥伴的額度用完了", body: "「{name}」的額度用完了，要等額度恢復才能繼續。" }, hint: null },
   { code: "usage_menu", label: "額度用完：等你選", notice: { title: "夥伴的額度用完了", body: "「{name}」的額度用完了，在問接下來要怎麼做，請到它的對話或視窗選。" }, hint: "它的額度用完了，在問接下來要怎麼做：直接在下面的畫面選。" },
   { code: "other_account", label: "等你回答：換帳號", notice: { title: "夥伴在等你回答", body: "「{name}」在問換了帳號之後要不要接著這段對話，請到它的對話或視窗選。" }, hint: "它在問換了帳號之後要不要接著這段對話：直接在下面的畫面選。" },
+  { code: "plan_approval", label: "等你回答：計畫", notice: { title: "夥伴在等你回答", body: "「{name}」寫好計畫，在問要不要開始做，請到它的對話或視窗選。" }, hint: "它寫好計畫，在問要不要開始做：直接在下面的畫面選。" },
   { code: "question", label: "等你回答：問題", notice: { title: "夥伴在問你問題", body: "「{name}」在等你選一個答案，請到它的視窗回答。" }, hint: null },
   { code: "question_view", label: "等你回答：問題", notice: { title: "夥伴在問你問題", body: "「{name}」在等你選答案，請到它的視窗回答。" }, hint: null },
   { code: "attention", label: "需要人工確認", notice: null, hint: null },

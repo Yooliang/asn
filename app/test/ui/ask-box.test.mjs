@@ -94,7 +94,7 @@ test('頂端那一條點下去：認得出的進那則對話；認不出的什�
 })
 
 test('名單上看得出停著等人選：固定句或第一次開啟的確認；登入、額度在等、離線、群組不算', () => {
-  for (const code of ['permission', 'trust', 'bypass_warning', 'usage_menu', 'other_account', 'question', 'question_view', 'held_message', 'attention']) {
+  for (const code of ['permission', 'trust', 'bypass_warning', 'usage_menu', 'other_account', 'plan_approval', 'question', 'question_view', 'held_message', 'attention']) {
     assert.equal(waitsChoice(friend({ psm: `背景工作 1 件・${label(code)}` })), true, code)
   }
   for (const code of ['login', 'usage_limit']) assert.equal(waitsChoice(friend({ psm: label(code) })), false, code)
@@ -156,4 +156,8 @@ test('按過之後的那一行：不抄選項原文（那是終端畫面抄的�
   const [trust] = list(row({ options_full: [{ n: 1, label: 'Yes, I trust this folder', kind: 'allow_always' }, { n: 2, label: 'No, exit', kind: 'allow_always' }], risk: { codes: [] } }))
   assert.equal(recordText(trust, 1, ok), BOX_TEXT.allowedAlways)
   assert.equal(recordText(trust, 2, ok), '已選擇第 2 項')
+  // 計畫核准的兩個同意：「逐一確認」那一項之後改檔還是會問
+  const [plan] = list(row({ options_full: [{ n: 1, label: 'Yes, and use auto mode', kind: 'allow_always' }, { n: 2, label: 'Yes, manually approve edits', kind: 'allow_always' }], risk: { codes: [] } }))
+  assert.equal(recordText(plan, 1, ok), BOX_TEXT.allowedAlways)
+  assert.equal(recordText(plan, 2, ok), BOX_TEXT.allowed)
 })

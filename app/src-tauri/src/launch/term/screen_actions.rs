@@ -130,7 +130,12 @@ impl<R: Runner, F: Fs> TermService<R, F> {
     pub(super) fn phone_checked(&self, partner: &PartnerId, session_pid: Option<u32>) -> Result<(SessionSnap, super::claude_screen::ClaudeScreen, super::claude_screen::PromptText), String> {
         let (snap, text) = self.partner_screen_checked(partner, session_pid)?;
         let screen = super::claude_screen::classify(&text).filter(|s| super::claude_screen::goes_to_phone(super::claude_screen::status_code(s.kind))).ok_or(PROMPT_GONE)?;
-        let prompt = super::claude_screen::phone_text(&text).ok_or(PROMPT_GONE)?;
+        // 計畫核准畫面（#2439）只露出開頭：全文讀畫面寫的計畫檔，每次重核都重讀，內容算進雜湊
+        let prompt = if screen.kind == super::claude_screen::ClaudeScreenKind::PlanApproval {
+            super::plan_file::plan_prompt(&self.fs, &text, &crate::claude_accounts::claude_home(), std::env::var_os("CLAUDE_CONFIG_DIR")).ok_or(PLAN_UNREADABLE)?
+        } else {
+            super::claude_screen::phone_text(&text).ok_or(PROMPT_GONE)?
+        };
         Ok((snap, screen, prompt))
     }
 
@@ -189,9 +194,9 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         }
         use super::claude_screen::ClaudeScreenKind as K;
         let kind = screen.kind;
-        // 額度選單、信任資料夾、略過權限警告、換帳號（#1512、#2439）：不送數字鍵（有的沒編號，有的數字對到哪一項看版本），
+        // 額度選單、信任資料夾、略過權限警告、換帳號、計畫核准（#1512、#2439）：不送數字鍵（有的沒編號，有的數字對到哪一項看版本），
         // 走 `usage_send_with` 那一套：方向鍵一格一格走、每格重讀，內容沒變而且游標到位才按 Enter
-        if matches!(kind, K::UsageMenu | K::TrustFolder | K::BypassWarning | K::OtherAccount) {
+        if matches!(kind, K::UsageMenu | K::TrustFolder | K::BypassWarning | K::OtherAccount | K::PlanApproval) {
             let target = screen.options.iter().position(|o| o.n == n).ok_or("這個提示沒有這個選項")?;
             let mut recheck = || -> Result<Option<(usize, String)>, String> {
                 match self.phone_checked(partner, session_pid) {
