@@ -95,6 +95,33 @@ fn 走到一半畫面變了_不按_enter() {
 }
 
 #[test]
+fn 第一層移游標途中帳號換了_不按_enter() {
+    let changed = |n| menu_at(n).replace("<email>", "<other>");
+    let (result, keys) = run(vec![menu(), menu_at(1), changed(2), changed(3), SESSION_SCREEN.into()]);
+    assert!(result.is_err());
+    assert_eq!(keys, [DOWN, DOWN]);
+}
+
+/// 按完第一層後，第二層最多等 25 次重讀（每次約 400 毫秒）
+#[test]
+fn 等第二層_第_25_次才畫出來還按得到_再晚就不等了() {
+    let screens = |blank: usize| {
+        let mut s = first_layer();
+        s.push(SESSION_SCREEN.into()); // 第一層按完 Enter 後的那次核對
+        s.extend(std::iter::repeat(SESSION_SCREEN.to_string()).take(blank));
+        s.extend([confirm(), confirm_on_continue(), SESSION_SCREEN.into()]);
+        s
+    };
+    let (result, keys) = run(screens(24));
+    assert_eq!(result, Ok(()));
+    assert_eq!(keys, [DOWN, DOWN, DOWN, ENTER, UP, ENTER]);
+
+    let (result, keys) = run(screens(25));
+    assert_eq!(result, Ok(()));
+    assert_eq!(keys, [DOWN, DOWN, DOWN, ENTER]);
+}
+
+#[test]
 fn 沒有結束暗號的視窗不按() {
     let rig = permission_rig();
     let id = rig.svc.watched_partners()[0].0.clone();
