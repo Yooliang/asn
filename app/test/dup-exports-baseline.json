@@ -79,13 +79,6 @@
       "ui/lib/mobile/mobile-known-peers.mjs"
     ]
   },
-  "PARTNER_ID_RE": {
-    "copies": 2,
-    "files": [
-      "ui/lib/avatar/avatar.mjs",
-      "ui/lib/partner-id.mjs"
-    ]
-  },
   "PARTNER_NAME_MAX": {
     "copies": 2,
     "files": [

@@ -4,7 +4,7 @@
 //   store:     { load() → 物件|null, save(物件) }
 //   isChatVisible(id) → Promise<boolean>：該好友的對話視窗是否開著且沒最小化
 import { createEventHub } from './event-hub.mjs'
-import { PARTNER_ID_RE, isAvatarDataUrl, partnerAvatarKey } from '../avatar/avatar.mjs'
+import { isAvatarDataUrl, partnerAvatarKey } from '../avatar/avatar.mjs'
 import { renamedInfo } from '../partner/rename.mjs'
 import { asnByNode } from '../device/presence.mjs'
 import { deviceNameOf, nodeNamesOf, nodeFactsOf, unnamedLabelOf } from '../device/device-known.mjs'
@@ -325,7 +325,7 @@ export class AsnCore {
       if (typeof m?.id === 'string' && typeof m.avatar_updated_at === 'string' && m.avatar_updated_at) want.set(m.id, [m.avatar_updated_at, () => this.transport.avatar(m.id)])
       if (!this.transport.partnerAvatar) continue
       for (const a of [...(Array.isArray(m?.agents) ? m.agents : []), ...(Array.isArray(m?.offline_agents) ? m.offline_agents : [])]) {
-        if (typeof a?.partner_id === 'string' && PARTNER_ID_RE.test(a.partner_id) && typeof a.avatar_updated_at === 'string' && a.avatar_updated_at) {
+        if (isPartnerId(a?.partner_id) && typeof a.avatar_updated_at === 'string' && a.avatar_updated_at) {
           want.set(partnerAvatarKey(a.partner_id), [a.avatar_updated_at, () => this.transport.partnerAvatar(a.partner_id)])
         }
       }
