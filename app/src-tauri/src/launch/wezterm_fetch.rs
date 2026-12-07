@@ -35,7 +35,7 @@ pub(crate) struct Pins {
     /// 自建 release 的 tag：`wezterm-<version>-asn.<N>`。安裝資料夾名稱帶 `asn.<N>`，換了修補版就不會沿用舊的
     pub linux_tag: String,
     pub linux: crate::key_tables::DistroTable<Pin>,
-    /// ARM 版（aarch64）的表，與 `linux` 同形。第一版是空表＝ARM 一律還沒有支援；2c 才填資料（#2863）。舊資料沒有這一欄也當空表
+    /// ARM 版（aarch64）的表，與 `linux` 同形。只有 ubuntu-22.04 與 debian-12，缺鍵的發行版＝ARM 還沒有支援（#2863）。舊資料沒有這一欄也當空表
     #[serde(default)]
     pub linux_aarch64: crate::key_tables::DistroTable<Pin>,
 }

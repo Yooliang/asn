@@ -55,6 +55,18 @@ test('#2863 守門：追加 job 的順序是核對 → attest → 上傳；ARM �
   assert.match(stepsOf(wf.jobs.publish).find(s => /attest/.test(s.uses ?? '')).with['subject-path'], /dist-aarch64\/\*\.tar\.xz/)
 })
 
+test('#2863 守門：attest 的對象釘死；追加 job 核對、attest、上傳用的是同一個資料夾', () => {
+  const lines = s => String(s).split('\n').map(l => l.trim()).filter(Boolean)
+  const subjects = job => stepsOf(wf.jobs[job]).filter(s => /attest-build-provenance@/.test(s.uses ?? '')).map(s => lines(s.with['subject-path']))
+  assert.deepEqual(subjects('append-aarch64'), [['dist-aarch64/*.tar.xz']])
+  assert.deepEqual(subjects('publish'), [['dist/*.tar.xz', 'dist/WezTerm-windows-*.zip', 'dist-aarch64/*.tar.xz']])
+  const steps = stepsOf(wf.jobs['append-aarch64'])
+  const dirOf = cmd => steps.map(s => new RegExp(`release\\.mjs ${cmd} (\\S+)`).exec(s.run ?? '')?.[1]).filter(Boolean)
+  assert.deepEqual(dirOf('check'), ['dist-aarch64'])
+  assert.deepEqual(dirOf('upload'), ['dist-aarch64'])
+  assert.deepEqual(steps.filter(s => /download-artifact@/.test(s.uses ?? '')).map(s => s.with.path), ['dist-aarch64'])
+})
+
 test('#2863 守門：建置路徑用到的 wezterm 腳本都在零差異比對清單裡', () => {
   const sources = [JSON.stringify(wf.jobs['build-linux']), ...PRODUCT_SCRIPTS.map(f => rd(`build/wezterm/${f}`).replace(/^\s*#.*$/gm, ''))]
   const used = new Set(sources.flatMap(t => [...t.matchAll(/wezterm-[\w-]+\.sh/g)].map(m => m[0])))

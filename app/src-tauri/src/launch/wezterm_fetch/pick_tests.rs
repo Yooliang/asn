@@ -1,4 +1,4 @@
-//! #2863 2a：依處理器選表與鍵、安裝資料夾名稱帶架構。ARM 表第一版是空的，所以 ARM 一律「還沒有支援」，x86_64 行為與改前相同。
+//! #2863：依處理器選表與鍵、安裝資料夾名稱帶架構。ARM 表只有 ubuntu-22.04 與 debian-12，其餘發行版「還沒有支援」；x86_64 行為與改前相同。
 use super::tests::{FakeHttp, GOOD, NOW, ok_check, plan, root_of};
 use super::*;
 use std::collections::BTreeMap;
@@ -112,14 +112,45 @@ async fn _2863_x86_64_實際安裝的資料夾名稱與改前相同() {
 }
 
 #[test]
-fn _2863_空的_arm_表_任何發行版都還沒有支援_真資料() {
+fn _2863_arm_表逐鍵比對現值() {
+    // 這份快照就是 build/wezterm-pins.json 的 linux_aarch64 表。換 WezTerm 版本時，同一張 PR 要一起更新這裡
+    const SNAPSHOT: [(&str, &str, &str, u64); 2] = [
+        ("ubuntu-22.04", "wezterm-20240203-110809-5046fc22-asn.4.Ubuntu22.04.aarch64.tar.xz", "d8cdb9de751689cd2c71587e61f7574c631fbc47d35d4a7eaa98a41deb5077c3", 15190772),
+        ("debian-12", "wezterm-20240203-110809-5046fc22-asn.4.Debian12.aarch64.tar.xz", "05b3fefdbf586432baa423e25595d11cccfa5207ed0295a3d73ee2a22a0313a5", 15172780),
+    ];
     let p = pins().unwrap();
-    // 2c 填了 ARM 的資料就要改這一條：第一版（2a）固定版本檔的 linux_aarch64 是空表
-    assert!(p.linux_aarch64.is_empty(), "2a 的 ARM 表是空的");
-    for (id, ver) in [("ubuntu", "22.04"), ("ubuntu", "24.04"), ("debian", "12"), ("debian", "11")] {
+    assert_eq!(p.linux_aarch64.len(), SNAPSHOT.len(), "linux_aarch64 表的鍵不能多也不能少");
+    for (k, tarball, sha, size) in SNAPSHOT {
+        let got = p.linux_aarch64.get(k).unwrap_or_else(|| panic!("缺 {k}"));
+        assert_eq!((got.tarball.as_str(), got.sha256.as_str(), got.size), (tarball, sha, size), "{k}");
+    }
+}
+
+#[test]
+fn _2863_aarch64_支援的發行版選到_arm_的鍵_真資料() {
+    let p = pins().unwrap();
+    for (id, ver, key) in [("ubuntu", "22.04", "ubuntu-22.04"), ("ubuntu", "24.04", "ubuntu-22.04"), ("debian", "12", "debian-12")] {
         for arch in ["aarch64", "arm64"] {
-            let e = pin_key(&p, &os(id, ver), arch).unwrap_err();
-            assert!(e.contains("還沒有支援") && e.contains(arch) && e.contains(MSG_HINT), "{e}");
+            let got = pin_key(&p, &os(id, ver), arch).unwrap();
+            assert_eq!((got.key, got.arch), (key, Arch::Aarch64), "{id} {ver} {arch}");
+            assert_eq!(got.pin.tarball, p.linux_aarch64[key].tarball);
+            assert!(got.pin.tarball.ends_with(".aarch64.tar.xz"), "{}", got.pin.tarball);
+        }
+    }
+}
+
+#[tokio::test]
+async fn _2863_aarch64_沒有包的發行版_白話錯誤_網路零次_不退回_x64_真資料() {
+    for (id, ver) in [("ubuntu", "20.04"), ("debian", "11"), ("debian", "10")] {
+        for arch in ["aarch64", "arm64"] {
+            let p = pins().unwrap();
+            assert!(pin_key(&p, &os(id, ver), "x86_64").is_ok(), "{id} {ver}：x64 有包，才驗得到「不退回」");
+            let base = tempfile::tempdir().unwrap();
+            let http = FakeHttp::ok();
+            let e = ensure_with(&http, base.path(), false, NOW, &plan_with(p, os(id, ver), arch)).await.unwrap_err();
+            assert_eq!(e.kind, FailKind::Unsupported, "{id} {ver} {arch}");
+            assert!(e.detail.contains("還沒有支援") && e.detail.contains(arch) && e.detail.contains(MSG_HINT), "{}", e.detail);
+            assert_eq!(http.calls.get(), 0, "{id} {ver} {arch}：不能連網");
         }
     }
 }
