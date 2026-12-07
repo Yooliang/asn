@@ -100,9 +100,21 @@ fn mark_native(why: &'static str) {
     NATIVE_WHY.with(|c| c.set(Some(why)));
 }
 
+thread_local! {
+    /// 這個執行緒最近一次開窗是不是「逾時、窗格已記成暫時接不回、背景會接」（[`WinOpenError::Parked`]）。
+    /// 開窗回的是 Err（沒有程序編號可回），呼叫端用它分辨「真的失敗」與「還在等背景接回」，在同一個執行緒開完窗就讀（[`take_parked`]）
+    static PARKED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 /// 開窗前清掉上一次的記錄（同一個執行緒會連續開好幾個）
 pub(crate) fn clear_native_why() {
     NATIVE_WHY.with(|c| c.set(None));
+    PARKED.with(|c| c.set(false));
+}
+
+/// 讀出並清掉：這個執行緒最近一次開窗是不是記成了「暫時接不回、背景會接」；不是、或沒開過就是 false
+pub(crate) fn take_parked() -> bool {
+    PARKED.with(|c| c.take())
 }
 
 /// 讀出並清掉：這個執行緒最近一次開窗退到原生主控台的原因；開在自帶終端、或沒開過就是 None
@@ -207,6 +219,9 @@ pub(crate) enum WinOpenError {
     /// GUI 與窗格都開好了，但夥伴程式自己一開就結束（指令不存在、參數被拒絕等），窗格已收掉：
     /// 沒有重複開同一段對話的風險，字串就是要給使用者看的白話，不能再套 [`STARTED_BUT_FAILED`]（那句講的是「登記不了視窗」）。同樣不走退路
     Exited(String),
+    /// GUI 已經啟動、開窗格的指令逾時（或回的不是窗格編號），窗格多半其實已經開好：這一列已記成「暫時接不回」，背景會用同一個工作區自動接回（#2424、#2358）。
+    /// 不算失敗：呼叫端（換班、喚醒、改名的重開）要照常等新視窗出現；同樣不走退路、不開第二份。字串是給使用者看的白話（不套 [`STARTED_BUT_FAILED`]）
+    Parked(String),
 }
 
 /// GUI 已經啟動之後失敗時，給使用者看的開頭（後面接原因）
@@ -301,6 +316,12 @@ pub(crate) fn open_window(host: Option<&dyn WinTermHost>, cwd: &Path, spec: &Win
             // 程式自己一開就結束：已是給使用者看的白話，原文在 term 那邊寫進 ui.log 了；不開第二份、不退回原生主控台
             Err(WinOpenError::Exited(e)) => {
                 elog!("開「{}」：夥伴一開就結束，不改用原生主控台：{e}", spec.title);
+                return Err(e);
+            }
+            // 逾時、窗格已記成暫時接不回、背景會自動接回：不是「沒能登記」，不套那句；立旗標讓呼叫端接著等新視窗出現，不當失敗
+            Err(WinOpenError::Parked(e)) => {
+                elog!("開「{}」：開窗格逾時，已記成暫時接不回、等背景接回，不改用原生主控台：{e}", spec.title);
+                PARKED.with(|c| c.set(true));
                 return Err(e);
             }
         },

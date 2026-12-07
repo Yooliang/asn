@@ -38,7 +38,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
     /// env＝已照 child_env 濾掉金鑰類變數的環境，GUI 與 pi 只拿到這些（不繼承 ASN 自己的環境）。回（終端編號, GUI 的程序編號）
     pub fn start_pi(&self, cwd: &Path, argv: &[String], env: &EnvVars) -> Result<(String, u32), String> {
         self.start_pi_staged(cwd, argv, env).map_err(|e| match e {
-            super::win_term::WinOpenError::NotStarted(m) | super::win_term::WinOpenError::Started(m) | super::win_term::WinOpenError::Exited(m) => m,
+            super::win_term::WinOpenError::NotStarted(m) | super::win_term::WinOpenError::Started(m) | super::win_term::WinOpenError::Exited(m) | super::win_term::WinOpenError::Parked(m) => m,
         })
     }
 
@@ -107,7 +107,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
     /// env 有給＝GUI 只拿到這些環境變數（經 pi）；沒給＝照舊繼承（agy／grok）
     pub(super) fn open(&self, profile: &str, cwd: PathBuf, command: &[String], env: Option<&EnvVars>, extra: &OpenExtra) -> Result<(String, u32), String> {
         self.open_staged(profile, cwd, command, env, extra).map_err(|e| match e {
-            super::win_term::WinOpenError::NotStarted(m) | super::win_term::WinOpenError::Started(m) | super::win_term::WinOpenError::Exited(m) => m,
+            super::win_term::WinOpenError::NotStarted(m) | super::win_term::WinOpenError::Started(m) | super::win_term::WinOpenError::Exited(m) | super::win_term::WinOpenError::Parked(m) => m,
         })
     }
 
@@ -323,7 +323,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
                     exit_nonce: exit_nonce.clone(),
                     partner_id: None,
                 };
-                return Err(Started(self.settle_unsure_spawn(other, row, &why)));
+                return Err(self.settle_unsure_spawn(other, row, &why));
             }
             None => {
                 let out = ran.map_err(|e| if super::cli_gate::not_sent(&e) { NotStarted(e) } else { Started(e) })?;

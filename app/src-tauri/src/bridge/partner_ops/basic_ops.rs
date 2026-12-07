@@ -117,10 +117,15 @@ impl PartnerOps {
             self.stage(o, "opening");
         }
         if let Err(e) = self.env.launch(&plan) {
-            return failed(match &still_open {
-                None => format!("原視窗已關閉，但重開失敗：{e}"),
-                Some(n) => format!("{n}；重開失敗：{e}"),
-            });
+            // 開窗格逾時、但窗格已記成「暫時接不回」、背景會自動接回（#2358）：視窗多半其實已經開好，不是失敗，照常往下等新視窗出現
+            // （接回來就是成功；一直等不到走下面「已送出、還沒確認」）。判斷只看這一點，其餘的失敗照舊回 failed
+            if !self.env.launch_parked() {
+                return failed(match &still_open {
+                    None => format!("原視窗已關閉，但重開失敗：{e}"),
+                    Some(n) => format!("{n}；重開失敗：{e}"),
+                });
+            }
+            self.log.line(&format!("reopen: spawn timed out but the pane is parked for background reclaim, keep waiting for the new window: {e}"));
         }
         // 開在哪種終端：退到原生主控台時記下原因（#1867，同喚醒的做法）；換班、換模型、改名的重開都走這裡
         let native = self.env.launched_native();
@@ -219,7 +224,9 @@ impl PartnerOps {
         };
         let req = SwitchRunReq::of_window(partner, t2.pid, t2.session_id.clone(), op.model.clone());
         let env = self.env.clone();
-        let v = switch::run_with(self.env.os(), &self.dirs.sessions, &req, &move |plan| env.launch(plan), &self.env.timing());
+        // 開窗格逾時、但已記成「暫時接不回」、背景會自動接回（#2358）：不當開窗失敗，讓切換流程照常往下等新視窗（接回來就成功，等不到走它自己的「未確認」）
+        let launch = move |plan: &Plan| env.launch(plan).or_else(|e| if env.launch_parked() { Ok(()) } else { Err(e) });
+        let v = switch::run_with(self.env.os(), &self.dirs.sessions, &req, &launch, &self.env.timing());
         if v.get("ok").and_then(Value::as_bool) == Some(true) {
             return ok("已切換模型", Some(json!({ "pid": v.get("newPid"), "session_id": v.get("sessionId"), "model": op.model })));
         }
