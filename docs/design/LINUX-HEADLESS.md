@@ -509,3 +509,9 @@ GitHub Actions 停擺時，可在 Windows／macOS／Linux 本機直接編出 Lin
 - 請求（`act`）：`list`、`spawn`{title,cwd,argv,env}、`send`{id,data,paste}、`text`{id}、`meta`{id}、`resize`{id,cols,rows}、`kill`{id}。回應 `{"status":"ok","data":{"kind":…}}` 或 `{"status":"err","data":{"message":"白話"}}`。資料型別沿用 `launch::term_port` 的 `TermListed`、`ViewMeta`。
 - 尚未接線：沒有真的 pty、沒有子命令，沒有任何現有程式呼叫它。PR2-1b 接真 pty 後端與啟動，PR2-2 的 PtyTerms 用 client。
 
+## Linux 的行程查詢與結束（#2863，不論終端引擎走自己的 term-server 或 WezTerm 都用）
+
+- 遠端關閉／喚醒（PartnerOps）問的是 `Os`。原本非 Windows 的 `RealOs` 程序表回空、判活一律假、結束一律失敗，所以 `guard` 在 Linux 必擋「這個程序不允許結束」。Linux 版現在放在 `app/src-tauri/src/launch/switch/linux_os.rs`（macOS 等其他非 Windows 維持原狀）。
+- 沒有另寫一份 `/proc` 讀法：程序表與命令列用 `term_ident.rs` 的 `ProcOs`，建立時間用 `heartbeat.rs` 的 `process_started_ms`（btime 加 starttime，只到秒），「是不是同一個程序」用 `proc_tree.rs` 的 `same_from`。
+- 只列自己 uid 的程序；`terminate` 先 SIGTERM、寬限（`proc_tree::GRACE`，2 秒）後仍是同一個程序且活著才 SIGKILL，送信號前核對建立時間，殭屍算已結束。pid 0／1／自己與別的使用者的程序一律不結束；其餘守門（保護名單、同意、後代範圍）仍在呼叫端 `guard`，這一層不放寬。
+- 沒做：`own_wez`／`stop_wez`（Linux 沒有 ASN 自帶的 WezTerm GUI 對照）、`close_window`（沒有主控台視窗）。

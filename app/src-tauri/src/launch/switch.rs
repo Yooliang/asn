@@ -586,19 +586,17 @@ impl Os for RealOs {
     }
 }
 
-#[cfg(not(windows))]
+/// Linux 的實作在 `switch/linux_os.rs`（#2863）；macOS 等其他非 Windows 維持什麼都做不了
+#[cfg(target_os = "linux")]
+mod linux_os;
+
+#[cfg(not(any(windows, target_os = "linux")))]
 impl Os for RealOs {
     fn cmdline(&self, _pid: u32) -> Option<String> {
         None
     }
     fn processes(&self) -> Vec<Proc> {
         Vec::new()
-    }
-    fn memory_bytes(&self, pid: u32) -> Option<u64> {
-        // Linux：讀 /proc/<pid>/status 的 VmRSS（單位 kB）；其他平台查不到
-        let text = std::fs::read_to_string(format!("/proc/{pid}/status")).ok()?;
-        let kb: u64 = text.lines().find_map(|l| l.strip_prefix("VmRSS:"))?.split_whitespace().next()?.parse().ok()?;
-        kb.checked_mul(1024)
     }
     fn alive(&self, _pid: u32) -> bool {
         false
@@ -607,7 +605,7 @@ impl Os for RealOs {
         false
     }
     fn terminate(&self, _pid: u32) -> Result<(), String> {
-        Err("僅 Windows 支援".into())
+        Err("僅 Windows 與 Linux 支援".into())
     }
 }
 

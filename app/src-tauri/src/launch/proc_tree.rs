@@ -40,6 +40,17 @@ pub fn parse_uid(status: &str) -> Option<u32> {
     status.lines().find_map(|l| l.strip_prefix("Uid:"))?.split_whitespace().next()?.parse().ok()
 }
 
+/// /proc/<pid>/stat 的狀態欄不是 Z（殭屍）或 X（已死）＝還在跑。comm 可能含空白與括號，從最後一個「)」切
+pub fn running_in(stat: &str) -> bool {
+    let state = stat.rsplit_once(')').and_then(|x| x.1.split_whitespace().next()).unwrap_or("");
+    !state.is_empty() && !matches!(state, "Z" | "X")
+}
+
+/// 還是不是當初那個程序：還在跑、而且開始時間（秒）沒變（編號被別的程序重用就是 false）。吃兩個檔的內容，純函式
+pub fn same_from(stat: &str, proc_stat: &str, start: u64) -> bool {
+    running_in(stat) && crate::heartbeat::parse_start_secs(stat, proc_stat) == Some(start)
+}
+
 /// 不能碰的：0、1、自己、ASN 本體
 fn protected(r: &Row, me: u32) -> bool {
     r.pid <= 1 || r.pid == me || crate::heartbeat::image_is_asn(&r.exe)
@@ -108,8 +119,8 @@ pub mod live {
     /// 送信號前再核對一次：還在（不是已經結束、只等收屍的殭屍）、開始時間沒變
     fn still_same(pid: u32, start: u64) -> bool {
         let Ok(stat) = std::fs::read_to_string(format!("/proc/{pid}/stat")) else { return false };
-        let state = stat.rsplit_once(')').and_then(|x| x.1.split_whitespace().next()).unwrap_or("");
-        !matches!(state, "Z" | "X") && crate::heartbeat::process_start_secs(pid) == Some(start)
+        let Ok(proc_stat) = std::fs::read_to_string("/proc/stat") else { return false };
+        same_from(&stat, &proc_stat, start)
     }
 
     fn signal(kill: &str, sig: &str, pids: &[u32]) {
