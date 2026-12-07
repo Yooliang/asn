@@ -370,6 +370,7 @@ impl PartnerOps {
     }
 
     pub(super) fn stage(&self, op: &Op, stage: &str) {
+        self.handover_stage(&op.id, stage);
         self.env.progress(&op.id, &format!("stage:{stage}"));
     }
 }

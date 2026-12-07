@@ -218,6 +218,9 @@ impl OpsEnv for FakeEnv {
     fn progress(&self, _op_id: &str, detail: &str) {
         self.progress.lock().unwrap().push(detail.to_string());
     }
+    fn handover_record(&self) -> Option<PathBuf> {
+        Some(self.pi_home.with_file_name("remote-handovers.json"))
+    }
     fn handoff_wait_ms(&self) -> u64 {
         self.wait_ms.load(Ordering::SeqCst)
     }
@@ -1540,90 +1543,8 @@ fn 規則6_log_與往來記錄_有誰下令_何時_做了什麼_結果() {
 }
 
 // ================================================================================================
-// 輪詢：假後端（127.0.0.1）
+// 輪詢：假後端（127.0.0.1）在 tests/fake_backend.rs
 // ================================================================================================
-
-#[derive(Default)]
-struct Srv {
-    pending_calls: usize,
-    unsupported: bool,
-    ops: Vec<Value>,
-    results: Vec<Value>,
-}
-
-fn start_srv(st: Arc<Mutex<Srv>>) -> String {
-    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let url = format!("http://{}/", l.local_addr().unwrap());
-    std::thread::spawn(move || {
-        for c in l.incoming().flatten() {
-            let mut c = c;
-            let mut buf = Vec::new();
-            let mut tmp = [0u8; 4096];
-            let (head_end, len) = loop {
-                let n = c.read(&mut tmp).unwrap_or(0);
-                if n == 0 {
-                    break (0, 0);
-                }
-                buf.extend_from_slice(&tmp[..n]);
-                if let Some(i) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
-                    let head = String::from_utf8_lossy(&buf[..i]).to_lowercase();
-                    break (i + 4, head.lines().find_map(|l| l.strip_prefix("content-length:").and_then(|v| v.trim().parse::<usize>().ok())).unwrap_or(0));
-                }
-            };
-            while head_end > 0 && buf.len() < head_end + len {
-                let n = c.read(&mut tmp).unwrap_or(0);
-                if n == 0 {
-                    break;
-                }
-                buf.extend_from_slice(&tmp[..n]);
-            }
-            let head = String::from_utf8_lossy(&buf[..head_end]).to_string();
-            let body: Value = serde_json::from_slice(&buf[head_end..(head_end + len).min(buf.len())]).unwrap_or(Value::Null);
-            let action = head.lines().next().unwrap_or("").split("action=").nth(1).unwrap_or("").split(&['&', ' '][..]).next().unwrap_or("").to_string();
-            let mut s = st.lock().unwrap();
-            let (code, out) = match action.as_str() {
-                "partner_op_pending" => {
-                    s.pending_calls += 1;
-                    if s.unsupported {
-                        (404, json!({ "error": "unknown_action" }))
-                    } else {
-                        (200, json!({ "ops": std::mem::take(&mut s.ops) }))
-                    }
-                }
-                "partner_op_result" => {
-                    s.results.push(body);
-                    (200, json!({ "ok": true }))
-                }
-                _ => (404, json!({})),
-            };
-            let text = out.to_string();
-            let _ = write!(c, "HTTP/1.1 {code} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{text}", text.len());
-        }
-    });
-    url
-}
-
-fn rig_with_server(o: Opt, st: Arc<Mutex<Srv>>) -> Rig {
-    let mut r = rig(o);
-    let url = start_srv(st);
-    let relay = Arc::new(Relay::new(url, "fake-test-key".into(), "T".into(), "T-ASN".into()));
-    let protect: Arc<dyn Fn(&str, u32) -> bool + Send + Sync> = Arc::new(|name, _| name == "T-收發室");
-    r.ops = PartnerOps::new(relay, r.log.clone(), r.handoff.clone(), r.env.clone(), OpsDirs { sessions: r.sessions.clone(), status: r.status.clone(), control: r.control.clone(), projects: r.projects.clone() }, protect);
-    r
-}
-
-async fn wait_results(st: &Arc<Mutex<Srv>>, n: usize) -> Vec<Value> {
-    for _ in 0..200 {
-        {
-            let s = st.lock().unwrap();
-            if s.results.len() >= n {
-                return s.results.clone();
-            }
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
-    }
-    st.lock().unwrap().results.clone()
-}
 
 #[tokio::test]
 async fn 輪詢_取走待辦_執行_回報結果_並寫紀錄() {
@@ -3531,7 +3452,7 @@ fn claude_的編號找不到紀錄_照舊一句() {
     assert_eq!(resume(&r, "離線夥伴", "aaaaaaaa-1111-4222-8333-444444444444").detail, NO_RECORD, "不是 pi 的編號就不提 pi");
 }
 
-mod dup; mod compact; mod names; mod resume_names; mod lock_identity; mod corr_names; mod opening_by_id; mod resume_unlisted; mod context_window; mod spawn_parked_2358; mod handover_inherit_2898; mod pending_pairing_2903; mod relaunch_blocked_2863;
+mod dup; mod compact; mod names; mod resume_names; mod lock_identity; mod corr_names; mod opening_by_id; mod resume_unlisted; mod context_window; mod spawn_parked_2358; mod handover_inherit_2898; mod pending_pairing_2903; mod relaunch_blocked_2863; mod restart_left_2284; mod fake_backend; use fake_backend::{rig_with_server, wait_results, Srv};
 
 
 /// #735：讀一次就判斷完。半份、空檔要算「正在寫」，不能算外掛沒了

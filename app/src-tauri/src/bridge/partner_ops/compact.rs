@@ -141,6 +141,7 @@ impl OpsEnv for LocalEnv {
         self.0.tell(to, text)
     }
     fn progress(&self, _op_id: &str, _detail: &str) {}
+    // `handover_record` 不轉（用預設 None）：本機發起沒有待辦，重啟後沒有要回報的
     fn handoff_wait_ms(&self) -> u64 {
         self.0.handoff_wait_ms()
     }

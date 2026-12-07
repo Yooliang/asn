@@ -24,6 +24,7 @@ impl PartnerOps {
             inherits: Mutex::new(Vec::new()),
             launch_armed: Mutex::new(Vec::new()),
             compact: Mutex::new(Default::default()),
+            record_left: Mutex::new(Default::default()),
         })
     }
 
