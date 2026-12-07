@@ -29,7 +29,11 @@ async fn deny3(h: &mut H, id: &str, now: u64) {
 }
 
 async fn feed_denials(h: &mut H, to: &str, msg: &str, why: &str, now: u64) {
-    for i in 0..3 {
+    feed_n(h, to, msg, why, now, 3).await;
+}
+
+async fn feed_n(h: &mut H, to: &str, msg: &str, why: &str, now: u64, n: u32) {
+    for i in 0..n {
         let tid = format!("toolu_s{now}_{i}");
         let call = json!({"type": "assistant", "message": {"model": "claude-haiku", "content": [{"type": "tool_use", "id": tid, "name": "SendMessage", "input": {"to": to, "message": msg, "summary": "s"}}]}});
         let result = json!({"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": tid, "is_error": true, "content": format!("PreToolUse:SendMessage hook blocking error: {why}")}]}});
@@ -194,4 +198,86 @@ async fn 已送出過的信不會被改交短版() {
     feed_denials(&mut h, &to, &msg, "訊息內容和原信不一致：從第 2 行開始不一樣", T0 + 1_000).await;
     assert_eq!(h.core.fwd_probe(&uid(1)).unwrap().1, text, "存的文字沒被換掉");
     assert!(!h.core.log.has("short-forward") && !original_path(&h).exists());
+}
+
+// ---- 列入內文跳脫清單 ----
+#[test]
+fn 列入內文跳脫清單_內文行首出現這一行會加前綴() {
+    let e = crate::bridge::mail::escape_body(&format!("甲\n{SHORT_LINE}/x/y.txt\n  {SHORT_LINE}z\n乙{SHORT_LINE}"));
+    assert_eq!(e, format!("甲\n（內文）{SHORT_LINE}/x/y.txt\n（內文）  {SHORT_LINE}z\n乙{SHORT_LINE}"));
+}
+
+// ---- worker 回 FAIL：被擋過且原因是內容不符，先切短版重送一次 ----
+const MISMATCH: &str = "訊息內容和原信不一致：從第 2 行開始不一樣";
+
+async fn mismatch_once(h: &mut H, why: &str) {
+    let (to, text) = h.core.fwd_probe(&uid(1)).unwrap();
+    let msg = format!("{}\n改過", text.split('\n').next().unwrap());
+    feed_n(h, &to, &msg, why, T0 + 1_000, 1).await;
+}
+
+async fn worker_fail(h: &mut H, now: u64) {
+    h.core.on_worker_line(res(&format!("FAIL {} 內容對不上", uid(1))), now).await;
+}
+
+#[tokio::test]
+async fn 內容不符只被擋一次就_fail_改交短版重送一次_短版再_fail_照現狀收() {
+    let mut h = rig(&big_body()).await;
+    let (_, full) = h.core.fwd_probe(&uid(1)).unwrap();
+    mismatch_once(&mut h, MISMATCH).await;
+    assert!(!h.sink.killed.load(Ordering::SeqCst), "才一次，還沒到換輪");
+    worker_fail(&mut h, T0 + 2_000).await;
+    assert_eq!(h.core.pending.len(), 1, "信還在，沒被收掉");
+    assert_eq!(h.core.pending[0].state, State::Forwarding);
+    assert!(!h.fr.acked().contains(&uid(1)) && !notice_bodies(&h).iter().any(|b| b.contains("轉交給 T-乙 失敗")));
+    let (_, short) = h.core.fwd_probe(&uid(1)).unwrap();
+    assert!(short.contains(SHORT_LINE) && short != full);
+    assert!(h.sink.killed.load(Ordering::SeqCst), "換新 worker");
+    respawn(&mut h, T0 + 3_000, 2).await;
+    assert!(h.said().last().unwrap().contains(SHORT_LINE), "重送的是短版");
+    // 短版再失敗：照現狀收（失敗通知、ack）
+    worker_fail(&mut h, T0 + 4_000).await;
+    assert!(h.core.pending.is_empty());
+    assert!(notice_bodies(&h).iter().any(|b| b.contains("轉交給 T-乙 失敗")), "{:?}", notice_bodies(&h));
+    assert!(h.fr.acked().contains(&uid(1)));
+    assert_eq!(h.core.log.count("short-forward id="), 2, "切一次（一行）加重送一行");
+}
+
+#[tokio::test]
+async fn 不是內容不符的_fail_不切短版() {
+    let mut h = rig("內文").await;
+    mismatch_once(&mut h, "收件人應為 T-乙，你填的是 T-丙：請把 to 改成 T-乙 再送").await;
+    worker_fail(&mut h, T0 + 2_000).await;
+    assert!(h.core.pending.is_empty(), "照現狀收");
+    assert!(notice_bodies(&h).iter().any(|b| b.contains("轉交給 T-乙 失敗")));
+    assert!(!h.core.log.has("short-forward") && !original_path(&h).exists());
+    // 完全沒被擋過的 FAIL 也一樣
+    let mut h = rig("內文").await;
+    worker_fail(&mut h, T0 + 2_000).await;
+    assert!(h.core.pending.is_empty() && !h.core.log.has("short-forward"));
+}
+
+#[tokio::test]
+async fn 已送出過的信_fail_不切短版() {
+    let mut h = rig("內文").await;
+    mismatch_once(&mut h, MISMATCH).await;
+    worker_ok(&mut h.core, &uid(1), T0 + 1_500).await; // 已經送出
+    worker_fail(&mut h, T0 + 2_000).await;
+    assert_eq!(h.core.pending[0].state, State::Waiting);
+    assert!(!h.core.log.has("short-forward") && !original_path(&h).exists());
+}
+
+// ---- 群組訊息不做整封核對 ----
+#[tokio::test]
+async fn 群組訊息不存全文檔_內文被模型改過_hook_照舊放行() {
+    use super::rooms_launch::{rmsg, room, set_rooms};
+    let mut h = harness(&[("T-視窗甲", "idle")]).await;
+    set_rooms(&h, vec![room(vec![rmsg(2, json!({"forMe": {"T-視窗甲": true}}))], json!([{"member": "T~T-視窗甲", "read_seq": 1}]))]);
+    h.core.pull("test", T0).await;
+    let id = h.core.pending.iter().find(|p| p.room.is_some()).expect("群組訊息轉交中").id.clone();
+    let (to, text) = h.core.fwd_probe(&id).unwrap();
+    assert!(!h.work.path().join(forward_gate::FULL_DIR).join(&id).exists(), "群組不存全文檔");
+    let altered = format!("{}\n被模型改過的內容", text.split('\n').next().unwrap());
+    let (out, log) = forward_gate::run_hook(h.work.path(), &tool_msg(&to, &altered));
+    assert!(out.is_none(), "放行（和原行為一致）：{out:?} {log}");
 }

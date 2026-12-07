@@ -22,7 +22,7 @@ pub(in super::super) struct RotateState {
     /// 已經連續換了幾輪（中間沒有轉交成功過）
     chain: u32,
     /// 新的 worker 起來之後要把轉交中的信重送
-    resend: bool,
+    pub(super) resend: bool,
     /// 「需要人工處理」通知還沒送出去：(原因, 次數)；送出去（或轉交成功、不再卡住）就清掉
     manual_pending: Option<(DenyKind, u32)>,
     /// 下次重試時間與已重試次數
@@ -84,6 +84,9 @@ impl Core {
     pub(super) async fn on_gate_denied(&mut self, kind: DenyKind, id: Option<String>) {
         if self.cfg.respond.is_some() {
             return; // 自動回信模式沒有轉交閘門
+        }
+        if let (DenyKind::BodyMismatch, Some(id)) = (kind, id.as_deref()) {
+            self.rotate.short.note_mismatch(id); // 之後 worker 回 FAIL 時，這封要先切短版
         }
         if kind == DenyKind::RecordUnreadable {
             return; // 紀錄檔暫時讀不到是系統本身的問題，換一輪對話救不了，不算進連續次數

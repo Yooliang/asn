@@ -11,7 +11,7 @@ use std::time::{Duration, SystemTime};
 pub const ORIGINAL_DIR: &str = "full-mail";
 /// 原文檔留幾天
 pub const ORIGINAL_KEEP: Duration = Duration::from_secs(7 * 24 * 3600);
-/// 短版裡那一行的開頭（後面接檔案路徑）
+/// 短版裡那一行的開頭（後面接檔案路徑）。收發室自己產生的行，內文裡出現要跳脫（見 mail.rs 的 BODY_ESCAPE_HEADS）
 pub const SHORT_LINE: &str = "內文沒辦法原樣轉交，原文在：";
 
 /// 組信時的兩段：內文之前的全部（抬頭、說明行、延遲說明）與跳脫後的內文（含附件提示行）。只在記憶體，數量有上限
@@ -20,9 +20,18 @@ pub(in crate::bridge) struct ShortBook {
     src: crate::key_tables::MailIdTable<(String, String)>,
     /// 已經改交過短版的編號：只改一次
     done: crate::key_tables::MailIdSet,
+    /// 被擋過、原因是內容不符的編號：worker 回 FAIL 時才切短版
+    mismatched: crate::key_tables::MailIdSet,
 }
 
 impl ShortBook {
+    pub(in crate::bridge) fn note_mismatch(&mut self, id: &str) {
+        if self.mismatched.len() >= 400 {
+            self.mismatched.clear();
+        }
+        self.mismatched.insert(id.to_string());
+    }
+
     pub(in crate::bridge) fn note(&mut self, id: &str, pre_body: String, body: String) {
         if self.src.len() >= 400 {
             self.src.clear();
@@ -33,6 +42,7 @@ impl ShortBook {
     pub(in crate::bridge) fn forget(&mut self, id: &str) {
         self.src.remove(id);
         self.done.remove(id);
+        self.mismatched.remove(id);
     }
 }
 
@@ -62,6 +72,22 @@ impl Core {
         prune_old(&self.cfg.handoff_dir.join(ORIGINAL_DIR), SystemTime::now(), ORIGINAL_KEEP);
     }
 
+    /// worker 對這一封回了 FAIL：這封被擋過、原因是內容不符、還沒改交過短版就切短版，換新 worker 重送（沿用換輪的重送流程）。
+    /// 回 true＝已切、不要走一般的失敗收尾；其他情形回 false，照現狀收
+    pub(super) fn short_on_fail(&mut self, id: &str) -> bool {
+        if !self.rotate.short.mismatched.contains(id) || !self.short_swap(id) {
+            return false;
+        }
+        self.rotate.resend = true;
+        let now = self.now;
+        for p in self.pending.iter_mut().filter(|p| p.state == State::Forwarding) {
+            p.t0 = now; // 換 worker 的空檔不能讓信逾時
+        }
+        self.log.line(&format!("short-forward id={id}: worker replied FAIL after a body mismatch, resending the short version with a fresh worker"));
+        self.sink.kill();
+        true
+    }
+
     /// 這一封信的轉交文字換成短版（原文寫檔）。回 true＝換了；信已經送出過、不是個人信、沒有來源、已經換過、原文檔寫不進去都回 false
     pub(super) fn short_swap(&mut self, id: &str) -> bool {
         if self.exact_active() || self.rotate.short.done.contains(id) {
@@ -85,7 +111,7 @@ impl Core {
         let short = super::forward_gate::ensure_head_id(&short, id);
         self.fwd_text.insert(id.into(), (to, short));
         self.rotate.short.done.insert(id.to_string());
-        self.log.line(&format!("short-forward id={id}: body mismatch {} times in a row, switching to the short version (original saved, {} bytes)", super::rotate::ROTATE_AFTER, body.len()));
+        self.log.line(&format!("short-forward id={id}: body mismatch, switching to the short version (original saved, {} bytes)", body.len()));
         true
     }
 }
