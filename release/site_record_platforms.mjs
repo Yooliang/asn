@@ -110,10 +110,12 @@ export async function run({ argv, gh, asnCli, readPlatforms, log = console.log }
 
 // 真的 gh（只准唯讀查詢）與公開唯讀讀取：官網前端用的 anon 公開金鑰，取自 site/public/link/config.mjs
 const realGh = args => { try { return execFileSync('gh', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 }) } catch (e) { throw new Error(String(e.stderr || e.message)) } }
-export const realReadPlatforms = async version => {
+// 逾時：自動發佈常駐程式也在叫（#2726），這支卡住會拖住整個發版
+export const READ_PLATFORMS_TIMEOUT_MS = 15000
+export const realReadPlatforms = async (version, { fetchImpl = fetch, timeoutMs = READ_PLATFORMS_TIMEOUT_MS } = {}) => {
   const here = path.dirname(fileURLToPath(import.meta.url))
   const { AUTH_BASE, ANON_KEY } = await import(pathToFileURL(path.join(here, '../site/public/link/config.mjs')).href)
-  const res = await fetch(`${AUTH_BASE}/rest/v1/asn_site_releases?select=platforms&version=eq.${version}`, { headers: { apikey: ANON_KEY, Authorization: `Bearer ${ANON_KEY}`, Accept: 'application/json' } })
+  const res = await fetchImpl(`${AUTH_BASE}/rest/v1/asn_site_releases?select=platforms&version=eq.${version}`, { signal: AbortSignal.timeout(timeoutMs), headers: { apikey: ANON_KEY, Authorization: `Bearer ${ANON_KEY}`, Accept: 'application/json' } })
   if (!res.ok) throw new Error(`讀版本紀錄失敗：HTTP ${res.status}`)
   const rows = await res.json()
   return rows.length ? (rows[0].platforms ?? []) : null
