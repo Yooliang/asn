@@ -6,6 +6,7 @@ import { BOX_TEXT, askFor, barFor, boxView, plateWaiting, recordText, waitsChoic
 import { normalizeList } from '../../ui/lib/notice/perm-ask.mjs'
 import { HELD_LABELS } from '../../ui/lib/notice/held.mjs'
 import { buildFriends } from '../../ui/lib/roster/roster.mjs'
+import { mountComponent } from '../helpers/render.mjs'
 import { STUCK_SCREENS } from '../../ui/lib/launch/stuck-screens.mjs'
 import { PID } from '../fake-relay.mjs'
 
@@ -71,6 +72,25 @@ test('頂端那一條：代號查得到、但手機名單不列的（ASN 自己�
   const friends = buildFriends(members)
   assert.equal(friends.length, 0, '前提：收發室不列')
   assert.deepEqual(barFor(list(row({ partner_id: PID('Q', '辦公室收發室'), window_name: '辦公室收發室' })), friends), { friendId: '', text: '辦公室收發室 等待選擇，請到「辦公室」選擇' })
+})
+
+test('頂端那一條點下去：認得出的進那則對話；認不出的什麼都不做（不問要不要離開、不開對話）', async () => {
+  const probe = mountComponent({ render() { return globalThis.Vue.h('i') } })
+  try {
+    const { useAskBox } = await import('../../ui/pages/m/use-ask-box.mjs')
+    const { ref } = probe.Vue
+    const opened = [], asked = []
+    const pqBar = ref(barFor(list(row({ partner_id: undefined, window_name: '舊窗' })), [friend()]))
+    const { openAskBar } = useAskBox({
+      chatFriend: ref(null), chatPaneEl: ref(null), chatPlate: ref(null), headTerm: ref(null), pq: { cur: null }, pqBar, pqQuietId: ref(''), permView: ref(null), permHold: { state: {} }, permOn: {},
+      openChat: id => opened.push(id), askBeforeLeave: (_, go) => { asked.push(1); go() },
+    })
+    openAskBar()
+    assert.deepEqual([asked.length, opened], [0, []], '認不出是哪位的那一條點了不能有任何動作')
+    pqBar.value = barFor([REQ], [friend()])
+    openAskBar()
+    assert.deepEqual([asked.length, opened], [1, ['f1']])
+  } finally { probe.unmount() }
 })
 
 test('名單上看得出停著等人選：固定句或第一次開啟的確認；登入、額度在等、離線、群組不算', () => {
