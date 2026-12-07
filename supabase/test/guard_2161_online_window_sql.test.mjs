@@ -28,6 +28,8 @@ const ALLOW = [
   '20261129800000_partner_op_resume_current_first.sql',
   // #2479 B3：asn_relay_partner_op 整支照上一版重寫、加夥伴編號參數；本體裡改名撞名的 done_at（剛改好名的窗，不是在線門檻）帶入上一版原本的 interval '3 minutes'，時間窗不變。在線門檻都已用 relay.online_window()
   '20261130600000_partner_ops_partner_id.sql',
+  // #2813 第 2 張：asn_relay_partner_op 整支照上一版重寫、只把兩處「名字以收發室結尾」換成呼叫本體；本體裡改名撞名的 done_at（剛改好名的窗，不是在線門檻）沿用上一版原本的 interval '3 minutes'，一字不改。在線門檻都已用 relay.online_window()
+  '20261208170000_reserved_name_fn.sql',
 ]
 
 /** 剝掉 SQL 註解（`--` 到行尾、區塊註解），但保留單引號字串內的內容（字串裡的 -- 不是註解）。 */
