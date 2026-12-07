@@ -63,6 +63,59 @@ test('掃描規則：宣告與具名清單算；轉手匯出、default、星號�
   ].join('\r\n')
   assert.deepEqual([...exportedNames(text)].sort(), ['F', 'a', 'b', 'c', 'd', 'e', 'g', 'i'])
   assert.deepEqual([...exportedNames('export {\n  m,\n  n as o,\n}\n')].sort(), ['m', 'o'], '多行清單也要抓得到')
+  assert.deepEqual([...exportedNames("export { p as default, q }\nexport { r as default } from './z.mjs'\n")].sort(), ['q'], '別名叫 default 的不算名字')
+})
+
+const names = text => [...exportedNames(text)].sort()
+
+test('掃描規則：export const 用逗號一次宣告好幾個，每個名字都算（只切最外層的逗號）', () => {
+  // 真實寫法（mobile.mjs）：一行宣告六個常數，SWIPE_RATIO 排在第三個
+  assert.deepEqual(names('export const EDGE_PX = 24, LOCK_PX = 14, SWIPE_RATIO = 2, COMMIT_FRAC = 0.22\n'), ['COMMIT_FRAC', 'EDGE_PX', 'LOCK_PX', 'SWIPE_RATIO'])
+  assert.deepEqual(names('export let a = 1, b = 2\nexport var c = 3, d = 4\n'), ['a', 'b', 'c', 'd'], 'let、var 也一樣')
+  // 括號、中括號、大括號裡的逗號不切：陣列、函式呼叫、物件、箭頭函式的參數
+  assert.deepEqual(names('export const A = [1, B_IN_ARRAY, 3], C = f(1, D_IN_CALL, 2), E = { k: 1, F_IN_OBJ: 2 }, G = (x, H_IN_ARGS) => x\n'), ['A', 'C', 'E', 'G'])
+  // 字串、樣板字串（含 ${} 裡的字串與逗號）、正規表示式、註解裡的逗號與引號不切
+  assert.deepEqual(names("export const S = 'x, NOT_A_NAME = 1', T = \"y, NOT_B = 2\", U = 3\n"), ['S', 'T', 'U'])
+  assert.deepEqual(names('export const V = `a, NOT_C = 1 ${f(1, "b, NOT_D")} ${`x, NOT_E`}`, W = 2\n'), ['V', 'W'])
+  assert.deepEqual(names("export const R = /[,']/g, X = 1\n"), ['R', 'X'], '正規表示式裡有逗號與單引號')
+  assert.deepEqual(names("export const Y = 10 / 2, Z = 4 / 2\n"), ['Y', 'Z'], '除號不是正規表示式的開頭')
+  assert.deepEqual(names('export const C1 = 1, /* NOT_F, */ C2 = 2, // NOT_G, NOT_H = 1\n  C3 = 3\n'), ['C1', 'C2', 'C3'])
+  // 多行：逗號結尾接著下一行、逗號開頭、物件跨好幾行
+  assert.deepEqual(names('export const M1 = 1,\n  M2 = 2,\n  M3 = {\n    k: 1, NOT_I: 2,\n  },\n  M4 = [\n    1, 2,\n  ]\n'), ['M1', 'M2', 'M3', 'M4'])
+  assert.deepEqual(names('export const L1 = 1\n  , L2 = 2\n'), ['L1', 'L2'], '逗號放在下一行開頭')
+  assert.deepEqual(names('export const N1 = cond\n  ? 1\n  : 2, N2 = 3\n'), ['N1', 'N2'], '三元運算子跨行')
+  // 語句在哪裡結束：沒寫分號的寫法下，後面的 const（沒有 export）不能被算進來
+  assert.deepEqual(names('export const O1 = 1\nconst NOT_J = 1, NOT_K = 2\nexport const O2 = 3\n'), ['O1', 'O2'])
+  assert.deepEqual(names('export const P1 = 1;   const NOT_L = 1, NOT_M = 2\n'), ['P1'], '分號結尾也停')
+  assert.deepEqual(names('export const f1 = () => {\n  const NOT_N = 1, NOT_O = 2\n  return NOT_N\n}\nconst NOT_P = 1, NOT_Q = 2\n'), ['f1'], '函式本體裡與後面的宣告不算')
+  // 逗號後面是解構：沒有單一名字，不算
+  assert.deepEqual(names('export const D1 = 1, { NOT_R } = obj, D2 = 2, [NOT_S] = arr\n'), ['D1', 'D2'])
+})
+
+test('同名匯出清單只往下改：份數變多、新名字都不准替它進清單', () => {
+  const g = (n, ...files) => ({ copies: n, files })
+  assert.deepEqual(syncExports({ X: g(3, 'a', 'b', 'c') }, { X: g(2, 'a', 'b') }), {}, '份數變多：不准放行')
+  assert.deepEqual(syncExports({ Y: g(2, 'a', 'b') }, {}), {}, '新名字：不准替它進清單')
+  assert.deepEqual(syncExports({ Z: g(2, 'a', 'c') }, { Z: g(3, 'a', 'b', 'c') }), { Z: g(2, 'a', 'c') }, '變少：內容換成現況')
+  assert.deepEqual(syncExports({ W: g(2, 'a', 'b') }, { W: g(2, 'a', 'b'), GONE: g(2, 'c', 'd') }), { W: g(2, 'a', 'b') }, '已經消失的拿掉')
+})
+
+test('同名匯出：逗號多宣告抓得到真的重複；清單的名字用碼位排序，不依語系', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dup-exports-'))
+  try {
+    fs.mkdirSync(path.join(dir, 'ui', 'lib'), { recursive: true })
+    const put = (f, text) => fs.writeFileSync(path.join(dir, 'ui', 'lib', f), text)
+    // 一個檔寫單獨的 SWIPE_RATIO，另一個檔把它夾在逗號清單中間（#2773 一審發現的破口）
+    put('photo.mjs', 'export const SWIPE_RATIO = 1\n')
+    put('mobile.mjs', 'export const EDGE_PX = 24, LOCK_PX = 14, SWIPE_RATIO = 2, COMMIT_FRAC = 0.22\n')
+    // 碼位順序：大寫 < 底線 < 小寫，`aB`（B=66）在 `a_b`（_=95）前面；localeCompare 會排成別的樣子
+    for (const n of ['a_b', 'aB', '_x', 'Z']) { put(`${n}-1.mjs`, `export const ${n} = 1\n`); put(`${n}-2.mjs`, `export const ${n} = 2\n`) }
+    const now = duplicateExports(dir)
+    assert.equal(now.SWIPE_RATIO.copies, 2, '逗號清單裡的名字也要算進份數')
+    assert.deepEqual(Object.keys(now), ['SWIPE_RATIO', 'Z', '_x', 'aB', 'a_b'], '名字用碼位排序（不依語系）')
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
 })
 
 test('守門沒瞎：新增一個重複的匯出名字會紅，刪掉就綠；只是轉手匯出不算', () => {
