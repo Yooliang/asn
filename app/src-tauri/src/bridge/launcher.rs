@@ -224,15 +224,17 @@ pub fn summary(cfg: &LaunchConfig) -> Value {
 
 pub struct SystemEnv {
     pub data_dir: PathBuf,
+    /// 啟動設定檔的位置（測試指到自己的暫存檔，不動整個行程共用的環境變數）
+    pub(crate) file: PathBuf,
     cache: Mutex<Option<(std::time::Instant, bool, Result<LaunchConfig, String>)>>,
 }
 
 impl SystemEnv {
     pub fn new(data_dir: PathBuf) -> SystemEnv {
-        SystemEnv { data_dir, cache: Mutex::new(None) }
+        SystemEnv { data_dir, file: crate::launch::config::launcher_config_path(), cache: Mutex::new(None) }
     }
     fn build(&self, consent: bool) -> Result<LaunchConfig, String> {
-        self.build_from(crate::launch::config::launcher_config_path(), consent)
+        self.build_from(self.file.clone(), consent)
     }
     /// 無視窗版的遠端管理關著就一律不開窗，本機有 launcher.json 也一樣（#2863）；視窗版照舊把那個檔當同意
     pub(crate) fn build_from(&self, file: PathBuf, consent: bool) -> Result<LaunchConfig, String> {

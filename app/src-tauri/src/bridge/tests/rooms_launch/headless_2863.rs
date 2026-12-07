@@ -52,3 +52,25 @@ fn _2863_3c_遠端管理關著_有啟動設定檔也不開窗() {
     }
 }
 
+/// 同一件事經名單與開窗實際用的 `config()`：同意與否是它從本機設定讀的，不能寫死
+#[test]
+fn _2863_4_config_照本機的遠端管理開關決定開不開放() {
+    use launcher::LaunchEnv;
+    let d = tempfile::tempdir().unwrap();
+    let file = d.path().join("launcher.json");
+    let cfg = json!({"cwd_allow": [d.path()], "profiles": {"default": {"label": "一般", "command": "claude", "args": ["-n", "{name}"]}}});
+    std::fs::write(&file, cfg.to_string()).unwrap();
+    let mut env = launcher::SystemEnv::new(d.path().to_path_buf());
+    env.file = file;
+    let set = |on| crate::bridge::write_settings(d.path(), crate::bridge::BridgeSettings { allow_remote_launch: on, ..Default::default() }).unwrap();
+    set(false);
+    let off = env.config(true);
+    if cfg!(feature = "gui") {
+        assert!(off.is_ok(), "{:?}", off.err());
+    } else {
+        assert_eq!(launcher::closed_reason_of(&off), Some(launcher::CLOSED_NO_CONSENT));
+    }
+    set(true);
+    let on = env.config(true);
+    assert!(on.is_ok(), "{:?}", on.err());
+}
