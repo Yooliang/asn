@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { agentSetupErrorText, KNOWN_PEER_FAILED_TEXT, knownPeerErrorText, plainMessage, renameErrorText } from '../../ui/lib/notice/plain-errors.mjs'
-import { TEXT, errorText, renameErrorText as renameFromPeers } from '../../ui/lib/mobile/mobile-known-peers.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { TEXT, errorText } from '../../ui/lib/mobile/mobile-known-peers.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 const UI = fileURLToPath(new URL('../../ui/', import.meta.url))
 const read = f => fs.readFileSync(UI + f, 'utf8').replace(/\r\n/g, '\n')
@@ -78,7 +78,6 @@ test('安裝 Claude Code 失敗的畫面文字與搬之前一字不差（字串�
 
 test('mobile-known-peers 照舊匯出同一份轉白話函式', () => {
   assert.equal(errorText, knownPeerErrorText)
-  assert.equal(renameFromPeers, renameErrorText)
 })
 
 test('voice-ui 畫面上的錯誤文字走 plain-errors，不直接放 e.message', () => {

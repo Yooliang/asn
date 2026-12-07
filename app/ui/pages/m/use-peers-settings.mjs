@@ -22,9 +22,10 @@ import {
 } from '../../lib/core/tauri.mjs'
 import { deviceNameError, unnamedLabelOf } from '../../lib/device/device-known.mjs'
 import {
-  TEXT as KNOWN_TEXT, errorText as knownErrorText, renameErrorText, knownPeers,
+  TEXT as KNOWN_TEXT, errorText as knownErrorText, knownPeers,
   needsConfirm as knownNeedsConfirm, peerOf as knownPeerOf
 } from '../../lib/mobile/mobile-known-peers.mjs'
+import { renameErrorText } from '../../lib/notice/plain-errors.mjs'
 import { FP_SHOW_POLL_MS, createFpShowFlow, newFpShowState } from '../../lib/device/fp-show.mjs'
 import {
   CLOUD_KEY_KEEP_MS, CLOUD_LEAVE_TEXT, POLL_MS as CLOUD_POLL_MS, createMobileCloud
