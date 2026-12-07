@@ -59,7 +59,8 @@ test('底部抽屜退場（asn#2439）：手機沒有詢問的抽屜與導覽狀
   assert.deepEqual(normalizeNav({ sheet: 'permreq', tab: 'chats', chat: true }), chatNav())
   const html = read('../../ui/pages/m/m.html'), js = jsSource('ui/pages/m/m.js')
   assert.ok(!html.includes('permreq') && !js.includes('permReqNav'), '沒有抽屜、不再推導覽')
-  assert.match(html, /<asn-note v-if="pqBar && !reloginBar\.show" class="m-askbar" kind="warn" banner action-label="查看" @click="openAskBar">\{\{ pqBar\.text \}\}<\/asn-note>/, '頂端一條：整條可點、只有進對話一個動作')
+  assert.match(html, /<relogin-bar variant="phone" :show="reloginBar\.show && !pqBar"/, '詢問十分鐘就過期：它在的時候「需要重新登入」先讓位，一次還是只一條')
+  assert.match(html, /<asn-note v-if="pqBar" class="m-askbar" :class="\{ lost: !pqBar\.friendId \}" :kind="pqBar\.friendId \? 'warn' : 'info'" banner :action-label="pqBar\.friendId \? '查看' : ''" @click="openAskBar">\{\{ pqBar\.text \}\}<\/asn-note>/, '頂端一條：認得出是哪位的整條可點、只有進對話一個動作；認不出的沒有鈕')
   assert.match(html, /<asn-note v-if="reloginBar\.notSavedShow && !pqBar"/, '頂端一次只一條')
 })
 
@@ -132,7 +133,7 @@ test('守門：框開著時才輪詢、只在前景、關框或切背景就停',
   assert.equal((block.match(/pqWatchStart\(\)/g) ?? []).length, 3, '定義＋開框＋回前景，三處')
   const check = body('async function checkPermReqs()', 'async function pqWatchTick()')
   assert.ok(check.indexOf('pqWatchStart()') > check.indexOf('pqArmTimer = setTimeout('), '框放上去之後才啟動')
-  assert.match(block, /pqBarTimer = setInterval\(\(\) => \{ if \(!pq\.cur \|\| pq\.result\) void checkPermReqs\(\) \}, PQ_WATCH_MS\)/, '頂端那一條在的時候照框的頻率查；框自己在查就不重複查')
+  assert.match(block, /pqBarTimer = setInterval\(\(\) => \{ pqNote\(pqWaiting\.value\); if \(!pq\.cur \|\| pq\.result\) void checkPermReqs\(\) \}, PQ_WATCH_MS\)/, '頂端那一條在的時候照框的頻率查（先拿掉過期的）；框自己在查就不重複查')
   assert.match(block, /const pqClose = \(\) => \{ pqWatchStop\(\);/, '關框會停')
   assert.match(block, /visibilityState === 'visible'\) \{ pqWatchStart\(\); pqAutoArm\(\) \} else \{ pqWatchStop\(\); clearTimeout\(pqAutoTimer\)/, '切到背景會停、也清掉自動收框的計時器')
 })

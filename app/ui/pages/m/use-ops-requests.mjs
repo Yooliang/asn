@@ -311,7 +311,8 @@ export function useOpsRequests({
     const permHeld = computed(() => isHeldOptions(pq.cur?.options))   // 外來訊息確認框：請求不帶種類，靠兩顆按鈕的字認
     const pqDeviceName = node => deviceNameOf(node, { nodeNames: nodeNames.value, friends: friends.value })
     const pqWaiting = ref([])   // 後台目前在等回答、本人還沒按的請求
-    const pqNote = list => { pqWaiting.value = list.filter(r => !pqDismissed.has(r.id)) }
+    // 過期的在本機也拿掉：查不到清單時（登入掉了、沒網路）不能一直掛著，蓋住「需要重新登入」
+    const pqNote = list => { pqWaiting.value = list.filter(r => !pqDismissed.has(r.id) && r.until > Date.now()) }
     // 正在送出／等結果的那一筆不列（按完馬上退出去，上面不該又說它在等）
     const pqBar = computed(() => pqBarFor(pqWaiting.value.filter(r => !(pq.busy && r.id === pq.cur?.id)), friends.value, pqChat()?.id ?? ''))
     // 查一次清單：正在看的那位有請求就接在那則對話裡，其他的由 pqBar 出一條
@@ -331,7 +332,7 @@ export function useOpsRequests({
     // 上面那一條在的時候每 5 秒查一次（電腦撤回不會通知手機）：處理掉或過期了，那條要跟著消失。框自己有在查就不重複查
     watch(() => !!pqBar.value, on => {
       clearInterval(pqBarTimer)
-      if (on) pqBarTimer = setInterval(() => { if (!pq.cur || pq.result) void checkPermReqs() }, PQ_WATCH_MS)
+      if (on) pqBarTimer = setInterval(() => { pqNote(pqWaiting.value); if (!pq.cur || pq.result) void checkPermReqs() }, PQ_WATCH_MS)
     })
     // 框開著時每 5 秒看一次這筆還在不在：電腦撤回不會通知手機，不查的話按鈕會一直留著（#921）。
     // 只在框開著而且畫面在前景時查；關框或切到背景就停；查不到（失敗）不當成結束

@@ -2,6 +2,7 @@
 // 送出也只有原本那一條（android_perm_req_decide），這裡不送任何東西。
 import { STUCK_SCREENS } from '../launch/stuck-screens.mjs'
 import { plain } from '../chat/text.mjs'
+import { withoutAsn } from '../roster/roster.mjs'
 import { heldTitle, isHeldOptions } from './held.mjs'
 
 /** 讀畫面的種類裡「停著等人選」的幾種（登入、額度用完在等的不是選擇） */
@@ -15,6 +16,7 @@ export const BOX_TEXT = Object.freeze({
   seeScreen: '查看完整畫面',
   away: device => `請到「${device}」選擇`,
   thatDevice: '那台電腦',
+  somePartner: '夥伴',
   allowed: '已同意',
   allowedAlways: '已同意，之後不再詢問',
   denied: '已拒絕',
@@ -32,15 +34,19 @@ export const waitsChoice = f => !!f && !f.room && f.status !== 'offline' && (f.a
 export const askFor = (list, f) => (f && !f.room && f.partnerId ? list.find(r => r.partnerId === f.partnerId && r.node === f.node) ?? null : null)
 
 /**
- * 頂端那一條指哪一位（沒在看那位對話時的入口）；沒有就回 null。清單照建立時間排好，取最早、認得出是哪位的那一筆。
+ * 頂端那一條寫什麼（沒在看那位對話時）；沒有就回 null。清單照建立時間排好。
+ *  先出認得出是哪位的最早一筆：friendId 是那位，點了進對話。
+ *  認不出的（沒帶代號、名單對不到）排在後面：friendId 空字串＝點不進去，只講是哪個視窗、請到哪台選（不能無聲）。
  *  hereId：正在看的那一則對話（它的詢問已經在框裡，不另外出一條）
  */
 export function barFor(requests, friends, hereId = '') {
-  for (const r of requests) {
-    const f = friends.find(x => askFor([r], x))
-    if (f && f.id !== hereId) return { friendId: f.id, text: BOX_TEXT.title(plain(f.nick)) }
-  }
-  return null
+  const listed = withoutAsn(friends)   // 名單上不列的（ASN 自己的視窗、併掉的舊列）點進去也沒有地方去，當認不出
+  const found = requests.map(r => ({ r, f: listed.find(x => askFor([r], x)) }))
+  const mine = found.find(x => x.f && x.f.id !== hereId)
+  if (mine) return { friendId: mine.f.id, text: BOX_TEXT.title(plain(mine.f.nick)) }
+  const lost = found.find(x => !x.f)?.r
+  if (!lost) return null
+  return { friendId: '', text: `${BOX_TEXT.title(plain(lost.window) || BOX_TEXT.somePartner)}，${BOX_TEXT.away(lost.deviceName || BOX_TEXT.thatDevice)}` }
 }
 
 /**

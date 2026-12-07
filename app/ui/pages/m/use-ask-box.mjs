@@ -12,7 +12,7 @@ export function useAskBox({ chatFriend, chatPaneEl, chatPlate, headTerm, openCha
   const openAskTerm = () => { chatPaneEl.value?.showTerm?.() }
   // 框出現或換了一筆：捲到最下面讓人看得到
   watch(() => (askBox.value ? `${chatFriend.value?.id}\n${askHere.value?.cur.id ?? ''}` : ''), key => { if (key) nextTick(() => chatPaneEl.value?.scrollDown?.()) })
-  // 頂端那一條：進那位的對話（畫面上還有沒抄下來的金鑰時照舊先問）
-  const openAskBar = () => { const b = pqBar.value; if (b) askBeforeLeave(null, () => openChat(b.friendId)) }
+  // 頂端那一條：進那位的對話（畫面上還有沒抄下來的金鑰時照舊先問）；認不出是哪位的那一條點了沒有動作
+  const openAskBar = () => { const b = pqBar.value; if (b?.friendId) askBeforeLeave(null, () => openChat(b.friendId)) }
   return { askBox, askBody, askPlate, openAskTerm, openAskBar }
 }
