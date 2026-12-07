@@ -145,7 +145,7 @@ pub struct Config {
     pub one_per_turn: bool,
     /// 夥伴卡在框上超過兩分鐘通知本人（ASN_WAIT_ALERT=1，預設關；todo-next-162）
     pub wait_alert: bool,
-    /// 轉交內容和原信逐字相同（ASN_FORWARD_EXACT=1，預設關）：開了還要通過啟動自我測試才生效
+    /// 轉交內容和原信逐字相同（ASN_FORWARD_EXACT，預設開，設 0 關）：開著還要通過啟動自我測試才生效；沒過就走退回重打
     pub forward_exact: bool,
     /// 還沒有自我測試時，開發機用這個強制生效（ASN_FORWARD_EXACT_UNVERIFIED=1）
     pub forward_exact_unverified: bool,

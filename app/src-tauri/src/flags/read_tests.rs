@@ -25,7 +25,7 @@ fn inputs() -> Vec<Option<String>> {
 
 #[test]
 fn 開關_新讀法與舊讀法逐一相同() {
-    for var in ["ASN_WAIT_ALERT", "ASN_FORWARD_EXACT", "ASN_FORWARD_EXACT_UNVERIFIED"] {
+    for var in ["ASN_WAIT_ALERT", "ASN_FORWARD_EXACT_UNVERIFIED"] {
         for input in inputs() {
             let got = on_exact_1_from(&|n| if n == var { input.clone() } else { None }, var);
             assert_eq!(got, old_on(input.clone()), "{var} 輸入 {input:?}");

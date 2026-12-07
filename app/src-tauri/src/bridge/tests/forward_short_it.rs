@@ -42,12 +42,12 @@ async fn feed_n(h: &mut H, to: &str, msg: &str, why: &str, now: u64, n: u32) {
     }
 }
 
-async fn respawn(h: &mut H, now: u64, n: u32) {
+pub(super) async fn respawn(h: &mut H, now: u64, n: u32) {
     h.core.on_worker_line(WorkerLine::Exited(None), now).await;
     h.core.on_worker_line(WorkerLine::Started(n), now + 1).await;
 }
 
-async fn rig(body: &str) -> H {
+pub(super) async fn rig(body: &str) -> H {
     let mut h = harness(&[("T-乙", "idle")]).await;
     h.fr.put(mail(1, json!({"body": body})));
     h.core.pull("test", T0).await;
@@ -208,15 +208,15 @@ fn 列入內文跳脫清單_內文行首出現這一行會加前綴() {
 }
 
 // ---- worker 回 FAIL：被擋過且原因是內容不符，先切短版重送一次 ----
-const MISMATCH: &str = "訊息內容和原信不一致：從第 2 行開始不一樣";
+pub(super) const MISMATCH: &str = "訊息內容和原信不一致：從第 2 行開始不一樣";
 
-async fn mismatch_once(h: &mut H, why: &str) {
+pub(super) async fn mismatch_once(h: &mut H, why: &str) {
     let (to, text) = h.core.fwd_probe(&uid(1)).unwrap();
     let msg = format!("{}\n改過", text.split('\n').next().unwrap());
     feed_n(h, &to, &msg, why, T0 + 1_000, 1).await;
 }
 
-async fn worker_fail(h: &mut H, now: u64) {
+pub(super) async fn worker_fail(h: &mut H, now: u64) {
     h.core.on_worker_line(res(&format!("FAIL {} 內容對不上", uid(1))), now).await;
 }
 

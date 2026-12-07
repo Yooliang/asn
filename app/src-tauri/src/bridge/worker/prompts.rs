@@ -89,10 +89,10 @@ pub fn forward_text_exact(nonce: &str, id: &str, to: &str) -> String {
 /// 原文替換模式開著時，系統提示多的一段（沒開就不加，提示和以前完全一樣）
 pub const EXACT_PROMPT_NOTE: &str = "(A2) 橋接指令的第二行若不是 <<<MAIL，而是一行以 [ASN 轉交未帶入內文] 開頭的文字：呼叫一次 SendMessage，to=<session名>，message=那一行（一字不改，不含 <<<MAIL／MAIL>>> 外框），summary 寫「轉交 relay 來信」。成功後的輸出與失敗的輸出同 (A)。";
 
-/// 原文替換模式有沒有開（ASN_FORWARD_EXACT=1）
+/// 原文替換模式有沒有開（預設開，ASN_FORWARD_EXACT=0 才關；開了還要通過啟動自我測試才生效）
 pub fn forward_exact_enabled() -> bool {
-    // 新變數沒有舊環境名稱，不走 envc 的新舊名對照；改走登記表的型別化讀取（值 trim 後剛好 "1" 才開，#2163）
-    crate::flags::on_exact_1("ASN_FORWARD_EXACT")
+    // 新變數沒有舊環境名稱，不走 envc 的新舊名對照；改走登記表的型別化讀取（值 trim 後剛好 "0" 才關，#2945）
+    crate::flags::on_default("ASN_FORWARD_EXACT")
 }
 
 /// 送進 worker 的橋接指令
