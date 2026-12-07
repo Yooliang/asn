@@ -293,7 +293,7 @@ test('2c linux-publish 的專屬規則：休眠開關、needs、權限、無 env
   assert.ok(flagged(mutate('    needs: linux-sign\n    if: vars', '    needs: linux\n    if: vars'), /linux-publish 的 needs/))
   assert.ok(flagged(mutate('    timeout-minutes: 90\n    permissions:\n      contents: read', '    timeout-minutes: 90\n    permissions:\n      contents: write'), /不准 contents: write/))
   assert.ok(flagged(mutate(IF, `${IF}    environment: release\n`), /linux-publish 不准掛 environment/))
-  assert.ok(flagged(mutate('          GH_TOKEN: ${{ github.token }}\n          TAG:', '          GH_TOKEN: ${{ github.token }}\n          X: ${{ secrets.ASN_X }}\n          TAG:'), /linux-publish 不准用 secrets/))
+  assert.ok(flagged(mutate('前提不成立就在上傳前停下）\n        env:\n          GH_TOKEN: ${{ github.token }}\n          TAG:', '前提不成立就在上傳前停下）\n        env:\n          GH_TOKEN: ${{ github.token }}\n          X: ${{ secrets.ASN_X }}\n          TAG:'), /linux-publish 不准用 secrets/))
   assert.ok(flagged(mutate(IF, `${IF}    env:\n      X: y\n`), /job 層 env/))
   assert.ok(flagged(mutate('on:\n  push:', 'on:\n  pull_request:\n  push:'), /只能有 push/))
   assert.ok(flagged(mutate('name: asn-linux-signed\n          path: signed-in', 'name: asn-linux-signed-x\n          path: signed-in'), /缺 name: asn-linux-signed/))

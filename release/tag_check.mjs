@@ -12,6 +12,61 @@ export const TAG_RE = /^v[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$/
 export const TAG_PREFIXES = ['v', 'android-v', 'linux-v']
 export const TAG_REGEX = { v: TAG_RE, 'android-v': /^android-v[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$/, 'linux-v': /^linux-v[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$/ }
 
+// ---- 發版閘（#2834 ③）：標籤提交的父提交（版號提交之前的主線提交）在主線上的整套檢查要已成功 ----
+// 下面兩份名單的字串要與各 workflow 檔頭 `name:` 一字不差（asn-backend-tests.yml、asn-node-tests.yml、asn-linux-build.yml、site-deploy.yml）。
+// 必須成功：沒有 run 也算不成功（擋）。
+export const MAIN_MUST_PASS = ['ASN Node 測試', 'ASN 後端測試']
+// 有跑才必須成功：沒有 run 代表路徑條件沒命中，放行。
+export const MAIN_IF_RAN = ['ASN Linux 建置', 'site-deploy']
+export const LOOKUP_FAILED = '查不到檢查結果，已擋下；重跑 guard 即可'
+const SHA_RE = /^[0-9a-f]{40}$/
+const REPO_RE = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/
+export const DEFAULT_REPO = 'Yooliang/asn'
+
+// 同一支 workflow 在同一提交上有多筆 run（重跑會新增）時，只看最新一筆：createdAt 較晚者，相同再比 databaseId、再比 attempt
+const stamp = r => { const t = Date.parse(r?.createdAt); return Number.isFinite(t) ? t : 0 }
+const isNewer = (a, b) => {
+  if (stamp(a) !== stamp(b)) return stamp(a) > stamp(b)
+  if (Number(a.databaseId) !== Number(b.databaseId)) return Number(a.databaseId) > Number(b.databaseId)
+  return Number(a.attempt ?? 0) > Number(b.attempt ?? 0)
+}
+
+// runs：gh run list 解出的陣列。回 problems（中文白話字串清單）
+export function mainLayerProblems({ runs }) {
+  const latest = new Map()
+  for (const r of Array.isArray(runs) ? runs : []) {
+    if (!r || typeof r !== 'object' || typeof r.workflowName !== 'string') continue
+    const cur = latest.get(r.workflowName)
+    if (!cur || isNewer(r, cur)) latest.set(r.workflowName, r)
+  }
+  const problems = []
+  const todo = '等它跑完變綠；失敗的話到 Actions 重跑那一支，再重跑 guard'
+  for (const [name, mustRun] of [...MAIN_MUST_PASS.map(n => [n, true]), ...MAIN_IF_RAN.map(n => [n, false])]) {
+    const r = latest.get(name)
+    if (!r) {
+      if (mustRun) problems.push(`主線檢查「${name}」在標籤提交的上一個提交上沒有跑過，已擋下：${todo}`)
+      continue
+    }
+    if (r.status !== 'completed') problems.push(`主線檢查「${name}」還在跑（或排隊中），已擋下：${todo}`)
+    else if (r.conclusion !== 'success') problems.push(`主線檢查「${name}」失敗了，已擋下：${todo}`)
+  }
+  return problems
+}
+
+// git.parentOfTag(tag) → 40 碼 sha；gh(args) → 標準輸出文字（失敗要拋）。任何一步出錯一律擋下，不吐原始錯誤內文。
+export function parentCheckProblems({ tag, git, gh, repo = DEFAULT_REPO }) {
+  let sha = null
+  try { sha = git.parentOfTag(tag) } catch { sha = null }
+  if (typeof sha !== 'string' || !SHA_RE.test(sha)) return ['找不到標籤提交的父提交（它之前的主線提交），已擋下；確認標籤打在版號提交上，再重跑 guard']
+  let runs
+  try {
+    if (!REPO_RE.test(String(repo))) throw new Error('repo')
+    runs = JSON.parse(String(gh(['run', 'list', '--repo', repo, '--commit', sha, '--event', 'push', '--limit', '100', '--json', 'databaseId,workflowName,status,conclusion,createdAt,attempt'])))
+  } catch { return [LOOKUP_FAILED] }
+  if (!Array.isArray(runs)) return [LOOKUP_FAILED]
+  return mainLayerProblems({ runs })
+}
+
 // Cargo.lock 裡 name = "asn" 那一段的版本；找不到或不只一段回 null
 export function cargoLockVersion(text) {
   const t = String(text ?? '').replace(/\r\n/g, '\n')
@@ -36,7 +91,8 @@ const jsonVersion = text => {
 // git：{ isAncestorOfMain(tag) → boolean }（呼叫端用 git merge-base --is-ancestor，失敗要拋或回 false）
 // 回 { ok, version, problems }，problems 是中文字串清單
 // prefix：'v'（預設）或 'android-v'；不認得的前綴直接判失敗
-export function checkTag({ tag, files, git, prefix = 'v' }) {
+// gh、repo：有給 gh 才做發版閘（父提交在主線的檢查）；CLI 一律會給，沒有任何開關可以關掉它
+export function checkTag({ tag, files, git, prefix = 'v', gh, repo }) {
   const problems = []
   const re = TAG_REGEX[prefix]
   if (!re) return { ok: false, version: null, problems: [`不認得的標籤前綴：${String(prefix)}`] }
@@ -65,6 +121,8 @@ export function checkTag({ tag, files, git, prefix = 'v' }) {
   try { ancestor = git.isAncestorOfMain(tag) === true } catch { ancestor = false }
   if (!ancestor) problems.push('標籤的 commit 不在 origin/main 上（標籤只能打在 main）')
 
+  if (typeof gh === 'function') problems.push(...parentCheckProblems({ tag, git, gh, repo }))
+
   return { ok: problems.length === 0, version, problems }
 }
 
@@ -74,6 +132,8 @@ export function main(argv = process.argv.slice(2), env = process.env, {
   appendFile = (p, t) => fs.appendFileSync(p, t),
   run = a => execFileSync('git', a, { stdio: 'ignore' }),
   log = console.log,
+  gh = a => execFileSync('gh', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 60000 }),
+  parentOf = t => execFileSync('git', ['rev-parse', `${t}^{commit}^`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(),
 } = {}) {
   const pi = argv.indexOf('--prefix')
   const prefix = pi >= 0 ? argv[pi + 1] : 'v'
@@ -84,8 +144,8 @@ export function main(argv = process.argv.slice(2), env = process.env, {
     packageJson: rd('package.json'), cargoLock: rd('src-tauri/Cargo.lock'), cargoToml: rd('src-tauri/Cargo.toml'),
     tauriConf: rd('src-tauri/tauri.conf.json'), changelog: rd('CHANGELOG.md'),
   }
-  const git = { isAncestorOfMain: t => { try { run(['merge-base', '--is-ancestor', `${t}^{commit}`, 'origin/main']); return true } catch { return false } } }
-  const r = checkTag({ tag, files, git, prefix })
+  const git = { isAncestorOfMain: t => { try { run(['merge-base', '--is-ancestor', `${t}^{commit}`, 'origin/main']); return true } catch { return false } }, parentOfTag: parentOf }
+  const r = checkTag({ tag, files, git, prefix, gh, repo: env.GITHUB_REPOSITORY || DEFAULT_REPO })
   if (!r.ok) {
     log(`標籤檢查沒過（${r.problems.length} 項）：`)
     for (const p of r.problems) log(`- ${p}`)
