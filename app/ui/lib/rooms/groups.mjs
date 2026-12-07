@@ -5,7 +5,7 @@ import { isAsnWindow, isRelayRoom } from '../roster/roster.mjs'
 import { makeGroupActApi } from '../core/tauri.mjs'
 import { STATUS_NOTE, STATUS_RANK } from '../partner/partner-status.mjs'
 import { friendId, isPartnerId } from '../partner-id.mjs'
-import { BAD_REQUEST_TEXT } from '../notice/plain-errors.mjs'
+import { BAD_REQUEST_TEXT, hasCjk } from '../notice/plain-errors.mjs'
 
 export const SEED_DEFAULT = 40            // 一對一升級成群組時，複製最後幾則當開頭紀錄（預設）
 export const SEED_MAX = 50
@@ -61,7 +61,7 @@ export function groupErrorText(raw) {
   const h = /HTTP (\d{3})/.exec(s)
   if (h && HTTP_STATUS[h[1]]) return ERR[HTTP_STATUS[h[1]]]
   // Rust 端自己整理的中文格式錯誤（沒有代碼、沒有 HTTP）可以直接給人看
-  if (/[一-鿿]/.test(s) && !/HTTP|_/.test(s) && s.length <= 60) return s
+  if (hasCjk(s) && !/HTTP|_/.test(s) && s.length <= 60) return s
   return '群組操作失敗，晚點再試。'
 }
 
