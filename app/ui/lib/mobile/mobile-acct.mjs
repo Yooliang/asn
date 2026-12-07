@@ -11,7 +11,7 @@ import { QUOTA_NOTE } from '../account/account-quota.mjs'
 import { buildDeviceTree } from '../device/device-tree.mjs'
 import { REPORT_RETRY_MS, shouldRetryReport } from '../device/device-state.mjs'
 import { nextReport } from '../core/report-reload.mjs'
-import { switchFailReason } from '../account/switch-result.mjs'
+import { notTakenText, switchFailReason } from '../account/switch-result.mjs'
 import { acctErrorText } from '../account/acct-error.mjs'
 
 export const ACCT_TEXT = {
@@ -143,9 +143,10 @@ export async function runAcctSwitch(transport, node, email, { onUpdate = () => {
     let st
     try { st = ((await transport.acctStatus([sent.id]))?.switches ?? []).find(x => x.id === sent.id) } catch (e) { return emit({ phase: 'failed', text: acctErrorText(e), done: true, fail: { error: e } }) }
     if (!st) return emit({ phase: 'failed', text: '查不到這個指令的結果。', done: true, fail: { code: 'missing' } })
-    const text = remoteStatusText(st, email)
+    const waited = (i + 1) * pollMs
+    const text = remoteStatusText(st, email, waited)
     if (isFinalStatus(st.status)) return emit({ phase: st.status === 'ok' ? 'done' : 'failed', text, done: true, ...(st.status === 'ok' ? {} : { fail: { status: st.status, detail: st.detail } }) })
-    emit({ phase: 'waiting', text, done: false })
+    emit({ phase: 'waiting', text, done: false, note: notTakenText(st, waited) })
   }
   return emit({ phase: 'failed', text: '等太久了，那台電腦沒有回應；稍後再看它的帳號清單。', done: true, fail: { code: 'timeout' } })
 }

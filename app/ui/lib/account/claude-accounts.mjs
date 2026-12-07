@@ -7,7 +7,7 @@ import { nextReport, reportsDue } from '../core/report-reload.mjs'
 import { acctErrorText } from './acct-error.mjs'
 import { accountsErrorText as errText } from '../notice/plain-errors.mjs'
 import { makeAccountsApi } from '../core/tauri.mjs'
-import { createSwitchTracker, switchRowKey } from './switch-result.mjs'
+import { createSwitchTracker, notTakenText, switchRowKey } from './switch-result.mjs'
 
 export const CURRENT_UNREADABLE = '讀不到目前登入的帳號'   // 跟 Rust claude_login::UNREADABLE_TEXT 同一句
 export const SWITCH_NOTICE = '已切換，開著的 Claude 視窗不用重開。'
@@ -52,10 +52,10 @@ export function codexLine(c, err = '') {
   return accountLine({ email: c.email || '（讀不到 email）', plan: c.plan })
 }
 
-// 遠端切換指令的狀態 → 給人看的一句話
-export function remoteStatusText(st, email = '') {
+// 遠端切換指令的狀態 → 給人看的一句話。waitedMs＝送出後等了多久（久了還沒取走要講最多等多久）
+export function remoteStatusText(st, email = '', waitedMs = 0) {
   switch (st?.status) {
-    case 'pending': return '已送出，等對方電腦取走指令…'
+    case 'pending': return notTakenText(st, waitedMs) || '已送出，等對方電腦取走指令…'
     case 'taken': return '對方電腦正在等使用者按確認…'
     case 'ok': return `對方已切換到 ${email}。對方開著的 Claude 視窗不用重開。`
     case 'denied': return '對方電腦上的使用者沒有同意。'
@@ -151,8 +151,8 @@ export function createAccountsUi({ invoke, transport = null, reactive, devices =
     return due.length
   }
   const remoteSelect = async (node, vendor = 'claude') => { s.remote.node = node || ''; s.remote.vendor = vendor === 'grok' ? 'grok' : 'claude'; await remoteLoad() }
-  // 送出別台的切換並等結果（對話框與帳號卡的設備列共用）。onMsg 收每一步的白話；回 { ok } 或 { ok: false, fail }（fail 給 switchFailReason）
-  const switchRemoteCore = async (node, email, vendor, onMsg = () => {}) => {
+  // 送出別台的切換並等結果（對話框與帳號卡的設備列共用）。onMsg 收每一步的白話、onNote 收設備列要寫的那句；回 { ok } 或 { ok: false, fail }（fail 給 switchFailReason）
+  const switchRemoteCore = async (node, email, vendor, onMsg = () => {}, onNote = () => {}) => {
     try {
       const sent = await api.remoteRequest(node, email, vendor)
       onMsg(remoteStatusText({ status: 'pending' }))
@@ -161,7 +161,9 @@ export function createAccountsUi({ invoke, transport = null, reactive, devices =
         const v = await api.remoteStatus([sent.id])
         const st = (v?.switches ?? []).find(x => x.id === sent.id)
         if (!st) { onMsg('查不到這個指令的結果。'); return { ok: false, fail: { code: 'missing' } } }
-        onMsg(remoteStatusText(st, email))
+        const waited = (i + 1) * pollMs
+        onMsg(remoteStatusText(st, email, waited))
+        onNote(notTakenText(st, waited))
         if (isFinalStatus(st.status)) return st.status === 'ok' ? { ok: true } : { ok: false, fail: { status: st.status, detail: st.detail } }
         if (i === pollMax - 1) { onMsg('等太久了，對方電腦沒有回應；稍後再看對方的帳號清單。'); return { ok: false, fail: { code: 'timeout' } } }
       }
@@ -227,7 +229,7 @@ export function createAccountsUi({ invoke, transport = null, reactive, devices =
   const tracker = createSwitchTracker({ state: s.rowSwitch, log, sleep, now, pollMs })
   const switchRow = ({ vendor, email, node, label, self = false, synced }) => tracker.press({
     key: switchRowKey(vendor, email, node), label,
-    run: () => (self ? switchLocalCore(vendor, email) : switchRemoteCore(node, email, vendor)),
+    run: note => (self ? switchLocalCore(vendor, email) : switchRemoteCore(node, email, vendor, undefined, note)),
     reload: async () => {
       if (self) { await refresh(); void report() } else await loadReports([node])
       await refreshRoster()
