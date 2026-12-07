@@ -5,8 +5,8 @@ import { buildFriends, isAsnWindow, withoutAsn } from '../../ui/lib/roster/roste
 import { deviceItems, deviceTabs, groupHeading } from '../../ui/lib/roster/tabs.mjs'
 import { pageItems, pageTabs } from '../../ui/lib/roster/dims.mjs'
 import { rosterListItems, rosterShownGroups } from '../../ui/lib/chat/search.mjs'
-import { rosterGroups, totalUnread } from '../../ui/lib/mobile/mobile.mjs'
-import { totalUnread as prefsUnread } from '../../ui/lib/settings/prefs.mjs'
+import { chatsUnread, rosterGroups } from '../../ui/lib/mobile/mobile.mjs'
+import { totalUnread } from '../../ui/lib/settings/prefs.mjs'
 import { activeFriends, archivedFriends } from '../../ui/lib/partner/archive.mjs'
 import { isManageable } from '../../ui/lib/partner/partner-ops.mjs'
 import { PID, fid, withCodes } from '../fake-relay.mjs'
@@ -46,14 +46,14 @@ test('手機名單：不列 ASN 視窗；設備分組標題人數不算它；只
   assert.deepEqual(names(all).sort(), ['丙', '乙', '甲'].sort())
   const h = g.find(x => x.node === 'H')
   assert.equal(groupHeading(h), '擁有者的家用機 (1/2)')
+  assert.equal(chatsUnread(FRIENDS), 1)
   assert.equal(totalUnread(FRIENDS), 1)
-  assert.equal(prefsUnread(FRIENDS), 1)
 })
 
 test('未讀總數（手機與電腦系統匣共用同一份）：已併進「通知」而隱藏的舊對話不算（#2785）', () => {
   const merged = F('H', '舊通知列', 'claude', { unread: 4, mergedInto: 'notice' })
-  assert.equal(totalUnread([...FRIENDS, merged]), 1, '舊對話列的 4 則不能算進手機的未讀')
-  assert.equal(prefsUnread([...FRIENDS, merged]), 1, '也不能算進電腦系統匣的未讀')
+  assert.equal(chatsUnread([...FRIENDS, merged]), 1, '舊對話列的 4 則不能算進手機的未讀')
+  assert.equal(totalUnread([...FRIENDS, merged]), 1, '也不能算進電腦系統匣的未讀')
 })
 
 test('電腦名單：設備頁籤照開、人數與未讀不算 ASN；頁內與搜尋都不列', () => {

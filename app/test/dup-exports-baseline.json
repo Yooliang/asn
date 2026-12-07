@@ -79,13 +79,6 @@
       "ui/lib/mobile/mobile-known-peers.mjs"
     ]
   },
-  "PARTNER_NAME_MAX": {
-    "copies": 2,
-    "files": [
-      "ui/lib/mobile/mobile-launch.mjs",
-      "ui/lib/partner/partner-name.mjs"
-    ]
-  },
   "POLL_MS": {
     "copies": 11,
     "files": [
@@ -206,13 +199,6 @@
       "ui/pages/m/boot.mjs"
     ]
   },
-  "beingViewed": {
-    "copies": 2,
-    "files": [
-      "ui/pages/list/core-roster.mjs",
-      "ui/pages/list/launch-state.mjs"
-    ]
-  },
   "bridge": {
     "copies": 2,
     "files": [
@@ -290,13 +276,6 @@
     "files": [
       "ui/lib/core/event-hub.mjs",
       "ui/lib/core/tauri.mjs"
-    ]
-  },
-  "dateText": {
-    "copies": 2,
-    "files": [
-      "ui/lib/device/device-identity.mjs",
-      "ui/lib/device/device-known.mjs"
     ]
   },
   "decideArgs": {
@@ -392,13 +371,6 @@
     "files": [
       "ui/lib/core/report-bus.mjs",
       "ui/lib/update/update.mjs"
-    ]
-  },
-  "isPhoneDevice": {
-    "copies": 2,
-    "files": [
-      "ui/lib/device/device-state.mjs",
-      "ui/lib/device/node-platform.mjs"
     ]
   },
   "isPinned": {
@@ -577,13 +549,6 @@
     "files": [
       "ui/lib/roster/merge.mjs",
       "ui/lib/tasks/task-tree.mjs"
-    ]
-  },
-  "totalUnread": {
-    "copies": 2,
-    "files": [
-      "ui/lib/mobile/mobile.mjs",
-      "ui/lib/settings/prefs.mjs"
     ]
   },
   "unnumberedList": {

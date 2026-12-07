@@ -499,9 +499,9 @@ export const ActionBar = {
     let subTimer = null
     async function loadSubs() {
       const f = props.friend
-      if (!props.active || !showSubs.value) return
+      if (!props.active || !showSubs.value || !f.partnerId) return   // 後台只認夥伴代號（#2900）：名單沒帶代號的不查，不拿名字猜
       try {
-        const q = await withTimeout(props.api.subagentsQuery({ name: name.value }), CONSOLE_QUERY_TIMEOUT_MS)
+        const q = await withTimeout(props.api.subagentsQuery({ partner_id: f.partnerId }), CONSOLE_QUERY_TIMEOUT_MS)
         if (sameFriend(props.friend, f)) subs.q = q
       } catch (e) { console.info('[ASN] 子代理查詢', e.message) }
     }
@@ -551,7 +551,7 @@ export const ActionBar = {
       if (model.open) { model.open = false; return }
       model.open = true
       model.state = 'checking'
-      const st = await switcher.value.query(name.value)
+      const st = await switcher.value.query(props.friend?.partnerId)
       Object.assign(model, { state: st.state, reason: st.reason, current: st.current, items: st.items, st })
     }
     function pick(item) {
@@ -561,16 +561,17 @@ export const ActionBar = {
     }
     const closeDlg = () => closeUnlessBusy(dlg)
     async function submit() {
-      await submitSwitch(dlg, () => switcher.value.run(name.value, model.st, dlg.target.id))
+      await submitSwitch(dlg, () => switcher.value.run(model.st, dlg.target.id))
     }
     const copyManual = () => copyManualCommand(dlg)
     function startCall() { if (slot.value.call.ok) emit('call') }
     // 工作項目：打開時向本機查一次列表（狀態檔隨每輪結束更新，打開當下讀就夠）；反灰時點了什麼都不做
     async function loadTasks() {
       const f = props.friend
+      if (!f?.partnerId) return
       tasks.loading = true
       try {
-        const q = await withTimeout(props.api.tasksQuery({ name: name.value }), CONSOLE_QUERY_TIMEOUT_MS)
+        const q = await withTimeout(props.api.tasksQuery({ partner_id: f.partnerId }), CONSOLE_QUERY_TIMEOUT_MS)
         if (sameFriend(props.friend, f)) tasks.q = q
       } catch (e) { console.info('[ASN] 背景工作查詢', e.message) } finally { tasks.loading = false }
     }

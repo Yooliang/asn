@@ -994,7 +994,11 @@ fn 守門_接回的名字只問出口() {
     assert!(body(&sw_all, "pub(crate) fn run_with(").contains("is_compliant(&target.name)"), "換模型入口要驗視窗現名");
     assert!(body(&ops, "fn handover(&self, op: &Op, t: switch::Target)").contains("is_compliant(&t.name)"), "換班入口要驗視窗現名");
     assert!(body(&ops, "fn rename(&self, op: &Op, t: switch::Target)").contains("is_compliant(new)"), "改名入口要驗新名字");
-    assert!(body(&sw_all, "pub(crate) fn rewrite_args_named(").contains("is_compliant(name)"), "重組參數的保險層");
+    // #2898：重組參數的本體是 rewrite_args_with；rewrite_args_named 與換班用的 rewrite_args_fresh_session 都只能經由它（不准另寫一份拼 -n）
+    assert!(body(&sw_all, "fn rewrite_args_with(").contains("is_compliant(name)"), "重組參數的保險層");
+    for sig in ["pub(crate) fn rewrite_args_named(", "pub(crate) fn rewrite_args_fresh_session("] {
+        assert!(body(&sw_all, sig).contains("rewrite_args_with("), "{sig} 只能經由 rewrite_args_with 組參數");
+    }
     let rd = auto.split("impl Deps for RealDeps").nth(1).unwrap();
     let seg = |sig: &str| rd.split(sig).nth(1).unwrap().split("\n    fn ").next().unwrap().to_string();
     assert!(seg("fn unclaim(").contains("release_for(e)"), "解除登記照代號（與登記同一個）");
@@ -1007,7 +1011,7 @@ fn 守門_接回的名字只問出口() {
     }
     // 兄弟副本：重組參數的出口會換掉舊的 --remote-control 值
     let sw = crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("launch/switch.rs"));
-    assert!(body(&sw, "pub(crate) fn rewrite_args_named(").contains("\"--remote-control\""), "重組參數要更新 --remote-control 的值");
+    assert!(body(&sw, "fn rewrite_args_with(").contains("\"--remote-control\""), "重組參數要更新 --remote-control 的值（本體 rewrite_args_with，named 與 fresh_session 共用）");
     // 出口只有這三處呼叫（新增接回路徑沒接出口就紅，要加請同步這份清單與 docs/唯一出口.md）
     let users = [("auto_resume.rs", auto.matches("resume_name::resume_name").count()), ("partner_ops.rs", ops.matches("resume_name::resume_name(").count())];
     assert_eq!(users, [("auto_resume.rs", 2), ("partner_ops.rs", 1)], "resume_name 的呼叫點變了");

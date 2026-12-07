@@ -130,7 +130,6 @@ export function rosterGroups(friends, { query = '', selfNode = '', selfName = ''
   const items = sortFriends(withoutAsn(friends).filter(f => friendMatchesQuery(f, q, plainText)), cmp)
   return groupItems(items, 'device', { selfNode, selfName, nodeNames, deviceOrder, cmp })
 }
-export { totalUnread }   // 未讀總數（含「通知」對話的未讀）：和電腦版系統匣同一份，寫在 settings/prefs.mjs（#2785）
 
 // ---------- 名單每列：廠商小徽章與「最後一句話」 ----------
 // 廠商圖：與電腦版名單共用（vendor-icons.mjs，#308）
