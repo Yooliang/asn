@@ -4,7 +4,7 @@
 --   刻意不做的事：不加「ASN 通知」、不做正規化（TS 本體 reserved_sender.ts 有，那是行為變更，另案）；兩邊已知差異記在測試檔。
 -- 兩支函式除了那三處條件，簽章、屬性、權限、其餘邏輯逐字照上一版（asn_relay_partner_op、asn_relay_partner_archive 的上一版都在 20261130600000_partner_ops_partner_id.sql）。
 -- 結構只新增一支函式；不改資料表、不動任何既有資料。部署沒有順序要求。
--- 回復：supabase/sql/rollback/20261208170000_reserved_name_fn_down.sql
+-- 回復：supabase/rollback/20261208170000_reserved_name_fn_down.sql
 begin;
 
 create or replace function public.asn_relay_is_reserved_name(p_sender text)

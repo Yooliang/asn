@@ -64,7 +64,7 @@ test('靜態：本體屬性與權限；回復檔先換回兩支函式、最後�
   assert.match(code(mig), new RegExp(`grant execute on function public\\.${FN}\\(text\\) to service_role;`))
   assert.doesNotMatch(code(mig), /grant [^;]*to (anon|authenticated|public)/i)
   for (const sql of [mig, down]) { assert.match(sql, /^begin;$/m); assert.match(sql, /^commit;$/m) }
-  assert.match(mig, /^-- 回復：supabase\/sql\/rollback\/20261208170000_reserved_name_fn_down\.sql/m)
+  assert.match(mig, /^-- 回復：supabase\/rollback\/20261208170000_reserved_name_fn_down\.sql/m)
   for (const name of [OP, ARCHIVE]) assert.equal(body(down, name), body(prev, name), `${name} 回復檔逐字＝上一版`)
   const c = code(down)
   assert.equal(c.match(/create or replace function /gi).length, 2)
