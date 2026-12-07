@@ -70,7 +70,8 @@ pub fn status_text(s: &BridgeSettings) -> String {
 
 fn confirm_text(which: Which, on: bool, s: &BridgeSettings) -> String {
     match (which, on) {
-        (Which::Manage, true) => "已開啟遠端管理。\n注意：同一個帳號的其他設備現在可以看這台的終端畫面、替這台開關視窗；遠端打字與手機可看目前也是開的（可用 asn-bridge remote input off、asn-bridge remote mobile off 分別關掉）。\n要再關閉請執行 asn-bridge remote off。".into(),
+        (Which::Manage, true) => "已開啟遠端管理。\n注意：同一個帳號的其他設備現在可以看這台的終端畫面、替這台開關視窗；遠端打字與手機可看目前也是開的（可用 asn-bridge remote input off、asn-bridge remote mobile off 分別關掉）。\n要再關閉請執行 asn-bridge remote off。".to_string()
+            + if cfg!(target_os = "linux") { "\n這台如果還沒有內建終端需要的 WezTerm，要重新啟動 asn-bridge run 之後才會開始下載。" } else { "" },
         // 事實依據：新請求每一輪都重讀設定（view_poll::run_view_poller）；進行中的觀看每 15 秒查一次（view_stream::CTL_EVERY_MS）、打字在下一批按鍵就查（lib/view_poller.rs 的 input）
         (Which::Manage, false) => "已關閉遠端管理。其他設備不能再看這台的畫面，也不能替這台開關視窗或打字，不用重新啟動。\n新的連線馬上不收；已經在看的連線不是當場斷掉，最多約 15 秒內會被結束（正在打字的，下一次按鍵就結束）。".into(),
         (Which::Input, true) => format!("已允許遠端打字。{}", if s.allow_remote_launch { "" } else { "目前遠端管理是關的，要先 asn-bridge remote on 才有作用。" }),

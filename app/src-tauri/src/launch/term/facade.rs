@@ -102,16 +102,16 @@ pub fn adopt_live(terms: &LiveTerms, req: TermAdoptReq, _data_dir: &Path) -> Res
 
 /// 啟動時由畫面那一層交進來的終端服務（#475）：開新夥伴（經 pi）、名單切前景／背景要用同一份對照表。
 /// 只設一次；測試不設、也不讀（pi_host／own_gui_pids 在測試一律回空），平行的測試不共用狀態
-#[cfg(feature = "gui")]
+#[cfg(term_host)]
 pub(super) static GLOBAL: std::sync::OnceLock<std::sync::Arc<LiveTerms>> = std::sync::OnceLock::new();
 
-#[cfg(feature = "gui")]
+#[cfg(term_host)]
 pub fn set_global(t: std::sync::Arc<LiveTerms>) {
     let _ = GLOBAL.set(t);
 }
 
 /// 經 pi 開夥伴用的自帶終端（見 pi_term）；沒有畫面的建置、測試＝None
-#[cfg(feature = "gui")]
+#[cfg(term_host)]
 pub(crate) fn pi_host() -> Option<std::sync::Arc<dyn super::pi_term::PiTermHost>> {
     #[cfg(test)]
     {
@@ -124,7 +124,7 @@ pub(crate) fn pi_host() -> Option<std::sync::Arc<dyn super::pi_term::PiTermHost>
 }
 
 /// 開窗點用的自帶終端（見 win_term）；沒有畫面的建置、測試不編這個（win_term 那邊直接當沒有）
-#[cfg(all(feature = "gui", not(test)))]
+#[cfg(all(term_host, not(test)))]
 pub(crate) fn win_host() -> Option<std::sync::Arc<dyn super::win_term::WinTermHost>> {
     GLOBAL.get().map(|t| t.clone() as std::sync::Arc<dyn super::win_term::WinTermHost>)
 }
@@ -163,7 +163,7 @@ pub(crate) fn stop_own_gui(gui_pid: u32) -> Result<(), String> {
 
 /// 背景開（設計 1.4）：WezTerm 沒有隱藏啟動的參數，開完立刻把那個 GUI 的視窗藏起來。
 /// 視窗可能比通訊檔晚一點出現，最多等 3 秒；藏不了只記 log、視窗照常顯示（不當成開失敗）
-#[cfg(all(windows, feature = "gui"))]
+#[cfg(all(windows, term_host))]
 pub(super) fn hide_gui(gui_pid: u32) {
     use windows_sys::Win32::UI::WindowsAndMessaging::IsWindowVisible;
     // WezTerm 建好視窗之後才把它顯示出來：太早藏會被它顯示回來，所以要看到「真的顯示了」才藏，藏完再多盯一下
@@ -191,10 +191,10 @@ pub(super) fn hide_gui(gui_pid: u32) {
     }
 }
 
-#[cfg(all(not(windows), feature = "gui"))]
+#[cfg(all(not(windows), term_host))]
 pub(super) fn hide_gui(_gui_pid: u32) {}
 
-#[cfg(feature = "gui")]
+#[cfg(term_host)]
 impl super::win_term::WinTermHost for LiveTerms {
     fn available(&self) -> bool {
         self.dir().is_ok()
@@ -211,11 +211,11 @@ impl super::win_term::WinTermHost for LiveTerms {
 /// Linux：這個名字的夥伴在共用終端服務裡的終端編號（Windows 是先找程序、再照程序認窗格，見 console 的 mux_target）；沒有畫面的建置、測試＝None
 #[cfg_attr(windows, allow(dead_code))]
 pub(crate) fn mux_partner_named(name: &str) -> Option<String> {
-    #[cfg(all(feature = "gui", not(test)))]
+    #[cfg(all(term_host, not(test)))]
     {
         GLOBAL.get().filter(|t| t.partner_in_service(name)).and_then(|t| t.partner_term_id(name).ok())
     }
-    #[cfg(not(all(feature = "gui", not(test))))]
+    #[cfg(not(all(term_host, not(test))))]
     {
         let _ = name;
         None
@@ -225,11 +225,11 @@ pub(crate) fn mux_partner_named(name: &str) -> Option<String> {
 /// 這個程序所在的共用終端服務夥伴窗格（見 TermService::mux_row_of_process，照程序認列）；沒有畫面的建置、測試＝None
 #[cfg_attr(not(windows), allow(dead_code))]
 pub(crate) fn mux_row_of_process(os: &dyn super::switch::Os, pid: u32) -> Option<String> {
-    #[cfg(all(feature = "gui", not(test)))]
+    #[cfg(all(term_host, not(test)))]
     {
         GLOBAL.get().and_then(|t| t.mux_row_of_process(os, pid))
     }
-    #[cfg(not(all(feature = "gui", not(test))))]
+    #[cfg(not(all(term_host, not(test))))]
     {
         let _ = (os, pid);
         None
@@ -256,11 +256,11 @@ pub(crate) fn partner_term_state_of(os: &dyn super::switch::Os, pid: u32) -> Opt
         let pid_ok = TEST_TERM_PID.with(|c| c.get().map_or(true, |p| p == pid));
         return Some(term_state::TermStateInfo { state: if pid_ok { state } else { TermState::Gone }, reason: String::new() });
     }
-    #[cfg(all(feature = "gui", not(test)))]
+    #[cfg(all(term_host, not(test)))]
     {
         GLOBAL.get().map(|t| t.partner_term_state_for_info(t.term_of_process_with_parked(os, pid).as_ref()))
     }
-    #[cfg(not(all(feature = "gui", not(test))))]
+    #[cfg(not(all(term_host, not(test))))]
     {
         let _ = (os, pid);
         None
@@ -269,11 +269,11 @@ pub(crate) fn partner_term_state_of(os: &dyn super::switch::Os, pid: u32) -> Opt
 
 /// 對照表裡所有的夥伴視窗列（見 TermService::partner_rows）；沒有畫面的建置、測試＝空
 pub(crate) fn partner_rows() -> Vec<super::stuck_resume::PartnerRef> {
-    #[cfg(all(feature = "gui", not(test)))]
+    #[cfg(all(term_host, not(test)))]
     {
         GLOBAL.get().map(|t| t.partner_rows()).unwrap_or_default()
     }
-    #[cfg(not(all(feature = "gui", not(test))))]
+    #[cfg(not(all(term_host, not(test))))]
     {
         Vec::new()
     }
@@ -281,11 +281,11 @@ pub(crate) fn partner_rows() -> Vec<super::stuck_resume::PartnerRef> {
 
 /// 記著這個對話編號的夥伴視窗列（見 TermService::partner_by_session）；沒有畫面的建置、測試＝None
 pub(crate) fn partner_by_session(sid: &str) -> Option<super::stuck_resume::PartnerRef> {
-    #[cfg(all(feature = "gui", not(test)))]
+    #[cfg(all(term_host, not(test)))]
     {
         GLOBAL.get().and_then(|t| t.partner_by_session(sid))
     }
-    #[cfg(not(all(feature = "gui", not(test))))]
+    #[cfg(not(all(term_host, not(test))))]
     {
         let _ = sid;
         None
@@ -294,11 +294,11 @@ pub(crate) fn partner_by_session(sid: &str) -> Option<super::stuck_resume::Partn
 
 /// 夥伴改名後同步終端對照表（見 TermService::relabel_partner）；沒有畫面的建置、測試＝空動作（回 0）
 pub(crate) fn relabel_partner(old: &str, new: &str) -> Relabel {
-    #[cfg(all(feature = "gui", not(test)))]
+    #[cfg(all(term_host, not(test)))]
     {
         GLOBAL.get().map(|t| t.relabel_partner(old, new)).unwrap_or(Relabel::NoRows)
     }
-    #[cfg(not(all(feature = "gui", not(test))))]
+    #[cfg(not(all(term_host, not(test))))]
     {
         let _ = (old, new);
         Relabel::NoRows
@@ -307,11 +307,11 @@ pub(crate) fn relabel_partner(old: &str, new: &str) -> Relabel {
 
 /// 對照表裡所有夥伴列標題上的名字（見 TermService::partner_title_names）；沒有畫面的建置、測試＝空
 pub(crate) fn partner_title_names() -> Vec<String> {
-    #[cfg(all(feature = "gui", not(test)))]
+    #[cfg(all(term_host, not(test)))]
     {
         GLOBAL.get().map(|t| t.partner_title_names()).unwrap_or_default()
     }
-    #[cfg(not(all(feature = "gui", not(test))))]
+    #[cfg(not(all(term_host, not(test))))]
     {
         Vec::new()
     }
@@ -374,11 +374,11 @@ pub(crate) fn mux_console_set(id: &str, visible: bool) -> serde_json::Value {
 
 /// B2c：關共用 mux 裡的夥伴視窗（關窗格、收看畫面的 GUI，不動 mux）；沒有畫面的建置、測試一律不動
 pub(crate) fn stop_mux_partner(id: &str) -> Result<(), String> {
-    #[cfg(all(feature = "gui", not(test)))]
+    #[cfg(all(term_host, not(test)))]
     {
         GLOBAL.get().ok_or_else(|| "終端服務還沒準備好".to_string())?.stop_partner(id)
     }
-    #[cfg(not(all(feature = "gui", not(test))))]
+    #[cfg(not(all(term_host, not(test))))]
     {
         let _ = id;
         Err("這個建置沒有自帶的終端".into())
@@ -512,7 +512,7 @@ pub fn guard_batch(guard: RemoteGuard, keys: &[(&str, bool)], after_text: bool) 
 }
 
 /// 想開 mux 但因工作群組關掉的原因（設定頁 term-server-why 講一次，不再由環境變數提醒重複回）
-#[cfg(feature = "gui")]
+#[cfg(term_host)]
 pub(super) static MUX_OFF_REASON: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 
 /// 設定頁用：這次想開終端服務、卻因為 ASN 的啟動方式改把夥伴開在一般視窗的原因（給人看的話）；沒有就空字串
@@ -560,7 +560,7 @@ pub(crate) fn own_gui_pids() -> Vec<u32> {
     }
 }
 
-#[cfg(feature = "gui")]
+#[cfg(term_host)]
 impl super::pi_term::PiTermHost for LiveTerms {
     fn available(&self) -> bool {
         self.dir().is_ok()
@@ -605,16 +605,16 @@ pub(crate) fn cli_detectable(config: &LaunchConfig, tool: &str) -> bool {
 /// 收發橋啟動時把夥伴目錄的唯讀把手交給全域終端服務、停橋時收回（`None`）（#2479 S1a）。
 /// 沒有畫面的建置、測試沒有全域終端服務（見 [`global`]），什麼都不做
 pub(crate) fn hand_directory(directory: Option<crate::partner::directory::PartnerDirectory>) {
-    #[cfg(feature = "gui")]
+    #[cfg(term_host)]
     if let Some(terms) = global() {
         terms.set_directory(directory);
     }
-    #[cfg(not(feature = "gui"))]
+    #[cfg(not(term_host))]
     let _ = directory;
 }
 
 /// 畫面那一層交進來的終端服務；沒有畫面的建置、測試＝None
-#[cfg(feature = "gui")]
+#[cfg(term_host)]
 pub(crate) fn global() -> Option<std::sync::Arc<LiveTerms>> {
     #[cfg(test)]
     {

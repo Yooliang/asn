@@ -289,6 +289,7 @@ pub(crate) fn enqueue_background(work_dir: &Path, profile: &str, name: &str, cwd
     Ok(())
 }
 
+#[cfg(not(headless_term))]
 #[cfg_attr(windows, allow(dead_code))]
 fn quote_arg(a: &str) -> String {
     if !a.is_empty() && !a.chars().any(|c| c.is_whitespace() || c == '"') {
@@ -311,8 +312,7 @@ pub(super) fn start_window_noted(title: &str, command: &str, args: &[String], cw
     }
     #[cfg(not(windows))]
     {
-        let _ = title;
-        start_window_unix(command, args, cwd, &[]).map(|pid| super::win_term::Opened { pid, note: None })
+        start_window_unix(title, command, args, cwd, &[]).map(|pid| super::win_term::Opened { pid, note: None })
     }
 }
 
@@ -324,8 +324,8 @@ pub(super) fn start_window_split(title: &str, command: &str, args: &[String], cw
     }
     #[cfg(not(windows))]
     {
-        let _ = (title, in_term, in_console);
-        start_window_unix(command, args, cwd, &[])
+        let _ = (in_term, in_console);
+        start_window_unix(title, command, args, cwd, &[])
     }
 }
 
@@ -336,10 +336,16 @@ pub(super) fn start_console_window_env(title: &str, command: &str, args: &[Strin
     {
         start_console_window_windows(title, command, args, cwd, hidden, env)
     }
-    #[cfg(not(windows))]
+    // 無視窗版走到這裡只有 pi 的退路（內建終端沒開成）：沒有「一般視窗」可退，回白話錯誤
+    #[cfg(headless_term)]
     {
-        let _ = (title, hidden);
-        start_window_unix(command, args, cwd, env)
+        let _ = (title, command, args, cwd, hidden, env);
+        Err(headless_open::no_console())
+    }
+    #[cfg(not(any(windows, headless_term)))]
+    {
+        let _ = hidden;
+        start_window_unix(title, command, args, cwd, env)
     }
 }
 
@@ -545,8 +551,9 @@ fn judge_console_open(opened: Result<u32, String>, exit_code: Option<i32>, title
     }
 }
 
-#[cfg(not(windows))]
-fn start_window_unix(command: &str, args: &[String], cwd: &Path, env: &[(String, String)]) -> Result<u32, String> {
+/// 視窗版的 Linux／macOS：找圖形終端，沒有就直接開。無視窗版是另一支（見 headless_open），不編這支
+#[cfg(not(any(windows, headless_term)))]
+fn start_window_unix(_title: &str, command: &str, args: &[String], cwd: &Path, env: &[(String, String)]) -> Result<u32, String> {
     let joined = std::iter::once(command)
         .chain(args.iter().map(String::as_str))
         .map(quote_arg)
@@ -572,14 +579,14 @@ fn start_window_unix(command: &str, args: &[String], cwd: &Path, env: &[(String,
     Ok(child.id())
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, headless_term)))]
 struct Term {
     binary: String,
     args_prefix: Vec<String>,
     args_suffix: Vec<String>,
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, headless_term)))]
 fn pick_linux_terminal() -> Option<Term> {
     let path = std::env::var("PATH").unwrap_or_default();
     let tries: &[(&str, &[&str], &[&str])] = &[
@@ -610,6 +617,11 @@ mod fresh_session;
 #[allow(unused_imports)]
 pub(crate) use self::fresh_session::with_fresh_session;
 mod model_args;
+/// Linux 無視窗版的開窗：只走內建終端服務（#2863）
+#[cfg(headless_term)]
+pub(in crate::launch) mod headless_open;
+#[cfg(headless_term)]
+use headless_open::start_window_headless as start_window_unix;
 mod script;
 #[allow(unused_imports)]
 use self::model_args::{strip_model_args};

@@ -440,6 +440,13 @@ async fn fetch_into<H: Downloader>(http: &H, root: &Path, url: &str, pin: &Pin, 
 
 use crate::heartbeat::now_ms;
 
+/// 下載的紀錄：標準錯誤（視窗版另進 ui.log）；無視窗版另寫 bridge.log
+fn note(line: &str) {
+    elog!("{line}");
+    #[cfg(headless_term)]
+    super::term::file_log(line);
+}
+
 /// 取得（已經有就直接回）。成功回正式位置，裡面有 `wezterm`、`wezterm-mux-server`，並清掉失敗紀錄。
 /// 失敗會記下原因分類與時間；`force` 為假時，上次失敗在一天內就不連網（`skipped`）。
 /// `base` 是 mux 檔案的上層資料夾（`mux::default_base()`）
@@ -448,9 +455,9 @@ pub(crate) async fn ensure_with<H: Downloader>(http: &H, base: &Path, force: boo
     let result = ensure_inner(http, &root, force, now_ms, plan).await;
     match &result {
         Ok(_) => clear_fail(&root),
-        Err(e) if e.skipped => elog!("取得 WezTerm 暫不重試（上次失敗，一天內不自動重下）"),
+        Err(e) if e.skipped => note("取得 WezTerm 暫不重試（上次失敗，一天內不自動重下）"),
         Err(e) => {
-            elog!("取得 WezTerm 失敗：{}", e.detail);
+            note(&format!("取得 WezTerm 失敗：{}", e.detail));
             write_fail_with(&root, e.kind, now_ms, e.lib.as_deref());
         }
     }
@@ -476,9 +483,9 @@ async fn ensure_inner<H: Downloader>(http: &H, root: &Path, force: bool, now_ms:
     std::fs::create_dir_all(root).map_err(|e| FetchError::new(FailKind::Disk, format!("建立資料夾失敗：{e}")))?;
     clean_stale(root);
     check_space(free_bytes(root), NEED_FREE).map_err(|e| FetchError::new(FailKind::Disk, e))?;
-    elog!("取得 WezTerm 開始：{url}");
+    note(&format!("取得 WezTerm 開始：{url}"));
     fetch_into(http, root, &url, pin, &final_dir, &plan.lim, plan.check).await?;
-    elog!("取得 WezTerm 完成");
+    note("取得 WezTerm 完成");
     Ok(final_dir)
 }
 
@@ -498,7 +505,7 @@ fn system_plan() -> Result<Plan<'static>, FetchError> {
 }
 
 pub(crate) async fn ensure(base: &Path, force: bool) -> Result<PathBuf, FetchError> {
-    let plan = system_plan().inspect_err(|e| elog!("取得 WezTerm 失敗：{}", e.detail))?;
+    let plan = system_plan().inspect_err(|e| note(&format!("取得 WezTerm 失敗：{}", e.detail)))?;
     ensure_with(&RealHttp, base, force, now_ms(), &plan).await
 }
 
@@ -564,13 +571,13 @@ pub(crate) fn spawn_background(force: bool) {
             Ok(rt) => {
                 let _ = rt.block_on(ensure(&base, force));
             }
-            Err(e) => elog!("取得 WezTerm 失敗：{e}"),
+            Err(e) => note(&format!("取得 WezTerm 失敗：{e}")),
         }
         IN_FLIGHT.store(false, std::sync::atomic::Ordering::SeqCst);
     });
     if let Err(e) = spawned {
         IN_FLIGHT.store(false, std::sync::atomic::Ordering::SeqCst);
-        elog!("取得 WezTerm 的背景工作開不了：{e}");
+        note(&format!("取得 WezTerm 的背景工作開不了：{e}"));
     }
 }
 

@@ -337,6 +337,48 @@ pub(crate) fn open_window(host: Option<&dyn WinTermHost>, cwd: &Path, spec: &Win
     Ok(Opened { pid, note: first.then_some(WIN_TERM_FALLBACK) })
 }
 
+/// 無視窗版開窗（#2863）：只准開在內建終端服務，沒有任何退路。`blocked`＝開之前就知道開不成的白話原因
+/// （環境變數關掉、缺 WezTerm…）。錯誤給人看的話不帶系統原文，原文寫 log
+#[cfg_attr(not(any(headless_term, test)), allow(dead_code))]
+pub(crate) fn open_window_only(blocked: Option<String>, host: Option<&dyn WinTermHost>, cwd: &Path, spec: &WinSpec) -> Result<u32, String> {
+    clear_parked();
+    let log = |why: &str| super::term::view_log(&format!("開「{}」沒開成：{why}", spec.title));
+    if let Some(why) = blocked {
+        log(&why);
+        return Err(why);
+    }
+    let Some(host) = host else {
+        log("內建終端服務還沒啟動");
+        return Err(HEADLESS_NOT_READY.into());
+    };
+    host.open_window(cwd, spec).map_err(|e| match e {
+        WinOpenError::NotStarted(e) => {
+            log(&e);
+            HEADLESS_OPEN_FAILED.into()
+        }
+        WinOpenError::Started(e) => {
+            log(&e);
+            HEADLESS_STARTED_FAILED.into()
+        }
+        WinOpenError::Exited(e) => {
+            log(&e);
+            e
+        }
+        WinOpenError::Parked(e) => {
+            log(&e);
+            PARKED.with(|c| c.set(true));
+            e
+        }
+    })
+}
+
+#[cfg_attr(not(any(headless_term, test)), allow(dead_code))]
+pub(crate) const HEADLESS_NOT_READY: &str = "內建終端服務沒有啟動，這次沒有開窗。請重新啟動 asn-bridge run（收件匣模式不能開窗）";
+#[cfg_attr(not(any(headless_term, test)), allow(dead_code))]
+pub(crate) const HEADLESS_OPEN_FAILED: &str = "內建終端服務開不起來，這次沒有開窗。請看這台的 bridge.log 裡的原因（常見是磁碟滿了、使用者資料夾權限不對），排除後再試";
+#[cfg_attr(not(any(headless_term, test)), allow(dead_code))]
+pub(crate) const HEADLESS_STARTED_FAILED: &str = "視窗可能已經開了，但沒能登記下來，為了不重複開同一段對話沒有再開一次。請看這台的 bridge.log 裡的原因";
+
 /// 開關的分岔點：關著＝直接用 fallback（0.1.113 的 start_window_windows：原生主控台、不提示、不碰自帶終端）；開著才走 [`open_window`]
 pub(crate) fn open_window_gated(on: bool, host: Option<&dyn WinTermHost>, cwd: &Path, spec: &WinSpec, noted: &AtomicBool, fallback: &dyn Fn() -> Result<u32, String>) -> Result<Opened, String> {
     if !on {

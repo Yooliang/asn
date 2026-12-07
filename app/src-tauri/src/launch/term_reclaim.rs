@@ -487,7 +487,7 @@ pub fn run_retry_loop(
 
 /// 啟動後在背景定期重試暫時接不回的列：沒有這種列就馬上結束（不留執行緒）；有就 30 秒後第一次，之後每輪沒有進展就加倍、最長 20 分鐘。
 /// 終端服務剛逾時（指令閘門暫停中）就先等，不去敲它。接回任何一列之後掃一次還開著的看畫面視窗（啟動時那一輪若因名單還空著而放棄，這裡接手）。全部處理完就結束
-#[cfg(feature = "gui")]
+#[cfg(term_host)]
 pub fn start_reclaim_retry(terms: std::sync::Arc<super::LiveTerms>) {
     use std::sync::atomic::Ordering;
     if std::env::args().any(|a| a == "--shot") || terms.waiting_count() == 0 {
@@ -526,7 +526,7 @@ pub fn start_reclaim_retry(terms: std::sync::Arc<super::LiveTerms>) {
     }
 }
 
-#[cfg(feature = "gui")]
+#[cfg(term_host)]
 static RETRY_RUNNING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// 重試執行緒的睡眠：睡最多一段時間，被 [`Self::kick`] 叫到就提早醒。旗標會留著（叫的時候執行緒不在睡，下一次睡就直接醒）
@@ -578,7 +578,7 @@ pub(super) fn kick_count() -> usize {
 pub(super) fn kick_retry() {
     #[cfg(test)]
     KICKS.with(|k| k.set(k.get() + 1));
-    #[cfg(feature = "gui")]
+    #[cfg(term_host)]
     if let Some(t) = super::GLOBAL.get() {
         RETRY_WAKE.kick();
         start_reclaim_retry(t.clone());

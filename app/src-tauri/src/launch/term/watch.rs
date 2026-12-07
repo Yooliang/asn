@@ -2,7 +2,7 @@
 use super::*;
 use crate::env_table::EnvVars;
 
-#[cfg(feature = "gui")]
+#[cfg(term_host)]
 pub type LiveTerms = TermService<wezterm::RealRunner, wezterm::RealFs>;
 
 /// `background_partners` 的特殊值：沒有服務或沒有夥伴／服務在跑但數不出人數
@@ -310,7 +310,29 @@ pub(super) fn collect_at_start(background: bool, mux: bool, shot: bool, crashed:
     background && mux && !shot && !crashed
 }
 
-#[cfg(feature = "gui")]
+/// 要不要在啟動時背景取 WezTerm（#2863）。視窗版看設定頁的共用終端服務開關；無視窗版沒有那個開關，
+/// 改看遠端總開關（allow_remote_launch）：關著就一次網路都不碰，環境變數 `=1` 也不例外
+pub(super) fn fetch_if_wanted(headless: bool, settings: &crate::bridge::BridgeSettings, env_wez: Option<&str>, env_mux: Option<&str>, found: bool, spawn: &dyn Fn(bool)) {
+    if headless && !settings.allow_remote_launch {
+        return;
+    }
+    if super::wezterm_fetch::should_fetch(headless || settings.term_server_on, env_wez, env_mux, found) {
+        spawn(false);
+    }
+}
+
+/// 交給 `win_term::unix_switches` 的（使用者開了沒, 找得到沒）。無視窗版沒有開關可選：一律當開；
+/// 找不到 WezTerm 也照樣開著共用終端服務（每次開窗才找，下載好了不用重啟；找不到時開窗點回白話錯誤，不會改走別的路）。
+/// 環境變數 `ASN_TERM_WEZTERM=0`／`ASN_TERM_MUX=0` 照舊能關
+pub(super) fn unix_inputs(headless: bool, user_on: bool, found: bool) -> (bool, bool) {
+    if headless {
+        (true, true)
+    } else {
+        (user_on, found)
+    }
+}
+
+#[cfg(term_host)]
 pub fn live(data_dir: &Path, work_dir: &Path) -> LiveTerms {
     // 監看共用紀錄要早於 live_with 裡的認回與收空服務載入（#2578 P1a-2）；測試與截圖模式只留在記憶體
     let ledger = if cfg!(test) || std::env::args().any(|a| a == "--shot") {
@@ -331,11 +353,13 @@ pub fn live_for_test(data_dir: &Path) -> LiveTerms {
 
 /// `live` 的本體：mux 的上層資料夾與「是否開背景工作」都由呼叫的人給。
 /// `background`＝false 時不開：背景取 WezTerm（wezterm_fetch）與啟動時收空 mux（asn-mux-collect，會對真的 mux 下 stop）
-#[cfg(feature = "gui")]
+#[cfg(term_host)]
 pub(super) fn live_with(data_dir: &Path, mux_base: Option<PathBuf>, background: bool, ledger: std::sync::Arc<super::watch_ledger::WatchLedger>) -> LiveTerms {
     let mut svc = TermService::from_env(data_dir.join("wezterm-term.lua"), data_dir.join("wezterm-terms.json"), crate::identity::home_dir(), wezterm::RealRunner, wezterm::RealFs);
     svc.set_watch_ledger(ledger);
     svc.mux_base = mux_base;
+    // agy 終端只有視窗版開得了（終端面板、遠端開 asn終端）
+    #[cfg(not(headless_term))]
     svc.set_agy_args(Box::new(crate::gemini_session::live_args));
     // B2b 開關：Windows 預設開在共用的 mux 裡（0.2.4），ASN_TERM_MUX=0 才關。啟動時讀一次（要在 reclaim 之前，認領 mux 的列要看它）
     // #611：mux 建立在 WezTerm 開窗之上——ASN_TERM_WEZTERM 關著時 mux 無效（關係定義在 win_term::switches_from）
@@ -344,16 +368,17 @@ pub(super) fn live_with(data_dir: &Path, mux_base: Option<PathBuf>, background: 
     let (wez, mux) = if cfg!(windows) {
         super::win_term::switches_from(env_wez.as_deref(), env_mux.as_deref())
     } else {
-        let user_on = crate::bridge::read_settings(data_dir).term_server_on;
+        let settings = crate::bridge::read_settings(data_dir);
         let found = wezterm::locate(&wezterm::RealFs).is_ok();
-        // 開了卻找不到 wezterm：背景去官方 GitHub 取固定版本（見 wezterm_fetch）；取好後重開 ASN 才會用上
-        if background && super::wezterm_fetch::should_fetch(user_on, env_wez.as_deref(), env_mux.as_deref(), found) {
-            super::wezterm_fetch::spawn_background(false);
+        // 開了卻找不到 wezterm：背景去取固定版本（見 wezterm_fetch）；視窗版取好後重開 ASN 才會用上，無視窗版下一次開窗就用
+        if background {
+            fetch_if_wanted(cfg!(headless_term), &settings, env_wez.as_deref(), env_mux.as_deref(), found, &super::wezterm_fetch::spawn_background);
         }
+        let (user_on, found) = unix_inputs(cfg!(headless_term), settings.term_server_on, found);
         super::win_term::unix_switches(env_wez.as_deref(), env_mux.as_deref(), user_on, found)
     };
     // #868：設定頁的「伺服器終端」開關。環境變數 0 優先；使用者關掉了就不用。啟動時讀一次，執行中不變（改了要重開 ASN 才生效，已開著的夥伴不會被搬）
-    let (wanted, locked) = super::win_term::term_server_wanted(crate::flags::switch_raw(super::win_term::ENV_MUX).as_deref(), crate::bridge::read_settings(data_dir).term_server_off);
+    let (wanted, locked) = super::win_term::term_server_wanted(crate::flags::switch_raw(super::win_term::ENV_MUX).as_deref(), !cfg!(headless_term) && crate::bridge::read_settings(data_dir).term_server_off);
     let mux = mux && wanted;
     // 畫面只寫「已由系統設定固定」；細節（是哪個環境變數）放這裡，給想查的人看（#868）
     if locked {

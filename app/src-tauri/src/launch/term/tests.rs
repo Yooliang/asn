@@ -2310,7 +2310,7 @@ mod mux_mode {
 
     /// #2578 S0 當掉類結束碼、#2479 還沒認到代號的列結束／同名兩位各管各的（測試放在 launch/term_{crash_exit,keyless_end,same_name}_tests.rs）
     mod crash_exit { include!("../term_crash_exit_tests.rs"); }
-    mod keyless_end { include!("../term_keyless_end_tests.rs"); }
+    mod keyless_end { include!("../term_keyless_end_tests.rs"); } mod headless_open { include!("../term_headless_open_tests.rs"); }
     mod same_name { include!("../term_same_name_tests.rs"); } mod port { include!("../term_port_wez_tests.rs"); } mod other_account { include!("../term_other_account_tests.rs"); } // #2863 經 trait 問 wezterm 實作；#2725 換帳號自動選
 
     /// #1818 端到端：終端服務崩潰、ASN 自己還握著它的 handle（程序已結束、建立時間還讀得到）。
@@ -2820,7 +2820,7 @@ mod mux_mode {
         assert!(stored["terms"][0].get("kind").is_none(), "pi 列沒有種類");
     }
 
-    /// #2471 二審：全域的 relabel_partner 在正式建置（gui 且非 test）要真的呼叫 TermService 的 relabel_partner
+    /// #2471 二審：全域的 relabel_partner 在正式建置（接內建終端服務的建置且非 test）要真的呼叫 TermService 的 relabel_partner
     /// （測試版本來就是空動作，行為測試看不到接線，所以釘原始碼）
     #[test]
     fn 守門_夥伴改名的全域出口在正式建置接到終端服務() {
@@ -2828,7 +2828,7 @@ mod mux_mode {
         let start = src.find("pub(crate) fn relabel_partner(old: &str, new: &str) -> Relabel {").expect("有全域 relabel_partner");
         let body = &src[start..];
         let body = &body[..body.find("\n}\n").unwrap()];
-        let real = &body[body.find("#[cfg(all(feature = \"gui\", not(test)))]").unwrap()..body.find("#[cfg(not(all(feature = \"gui\", not(test))))]").unwrap()];
+        let real = &body[body.find("#[cfg(all(term_host, not(test)))]").unwrap()..body.find("#[cfg(not(all(term_host, not(test))))]").unwrap()];
         assert!(real.contains("GLOBAL.get()") && real.contains(".relabel_partner(old, new)"), "正式建置要呼叫 TermService::relabel_partner：{real}");
     }
 

@@ -21,6 +21,20 @@ fn ensure_wezterm_placeholders() {
 
 include!("build_guard.rs");
 
+/// 內建終端服務的兩個條件（#2863），只在這裡定義一次：
+/// `term_host`＝這個建置要接內建終端服務（視窗版，或 Linux 無視窗版）；`headless_term`＝Linux 無視窗版（開窗只走內建終端）。
+fn declare_term_cfgs() {
+    println!("cargo:rustc-check-cfg=cfg(term_host)");
+    println!("cargo:rustc-check-cfg=cfg(headless_term)");
+    let linux = std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("linux");
+    if cfg!(feature = "gui") || linux {
+        println!("cargo:rustc-cfg=term_host");
+    }
+    if linux && !cfg!(feature = "gui") {
+        println!("cargo:rustc-cfg=headless_term");
+    }
+}
+
 fn main() {
     println!("cargo:rerun-if-env-changed=ASN_SHIPPING_BUILD");
     println!("cargo:rerun-if-changed=build_guard.rs");
@@ -28,6 +42,7 @@ fn main() {
     if let Some(msg) = shipping_with_hooks_error(std::env::var("ASN_SHIPPING_BUILD").ok().as_deref(), hooks) {
         panic!("{msg}");
     }
+    declare_term_cfgs();
     #[cfg(feature = "gui")]
     {
         ensure_wezterm_placeholders();
