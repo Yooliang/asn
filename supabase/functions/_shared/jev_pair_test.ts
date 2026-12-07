@@ -173,3 +173,36 @@ Deno.test("記錄只有次數與 verdict／p：不含 source、name、file；成
   assertEquals(m.calls.rpc.map((c) => c.fn), ["asn_relay_jev_pair_hit", "asn_relay_jev_pair_note"]);
   assertEquals(m.calls.rpc[1].args, { p_node: "dev7a1", p_verdict: "same" });
 });
+
+Deno.test("白名單是精確相等：有 dev7a1 時，dev7a、dev7a10、xdev7a1、DEV7A1、含逗號或空白的變形都 404，且不計數、不打 Jev", async () => {
+  assertEquals(pairAllowed(ME, envOf(ON)), true);
+  for (const id of ["dev7a", "dev7a10", "xdev7a1", "DEV7A1", "dev7a1,other", "dev7a1 ", " dev7a1", "other,dev7a1", ""]) {
+    const m = mk();
+    const r = await handleJevPair(m.deps, { id }, GOOD);
+    assertEquals(r, { status: 404, body: { error: "not_found" } }, `「${id}」`);
+    assertEquals(pairAllowed({ id }, envOf(ON)), false, `「${id}」pairAllowed`);
+    assertEquals(m.calls.rpc.length + m.calls.fetch.length, 0, `「${id}」不該計數也不該打 Jev`);
+  }
+  // 名單裡有逗號與空白的寫法：每一項去空白後精確比對（" other " 的 other 允許，ME 仍允許）
+  assertEquals(pairAllowed({ id: "other" }, envOf(ON)), true);
+});
+
+Deno.test("門檻邊界：same 的機率剛好 0.95 算 same；0.9499 判不出（>= 不是 >）", async () => {
+  const ok = mk({ jev: () => jevAnswer("same", { same: 0.95, diff: 0.03, unsure: 0.02 }) });
+  const r1 = await handleJevPair(ok.deps, ME, GOOD);
+  assertEquals(r1.body.verdict, "same");
+  assertEquals(r1.body.p, 0.95);
+  const low = mk({ jev: () => jevAnswer("same", { same: 0.9499, diff: 0.03, unsure: 0.02 }) });
+  assertEquals((await handleJevPair(low.deps, ME, GOOD)).body.verdict, "unsure");
+});
+
+Deno.test("計數與記錄用的節點一律是 me.id：body 多帶 node、p_node、me、node_id 都不影響", async () => {
+  const m = mk({ jev: () => jevAnswer("diff", { same: 0.01, diff: 0.97, unsure: 0.02 }) });
+  const sneaky = { ...GOOD, node: "other", p_node: "other", me: { id: "other" }, node_id: "other", id: "other" };
+  const r = await handleJevPair(m.deps, ME, sneaky);
+  assertEquals(r.status, 200);
+  assertEquals(m.calls.rpc.map((c) => c.fn), ["asn_relay_jev_pair_hit", "asn_relay_jev_pair_note"]);
+  assertEquals(m.calls.rpc[0].args.p_node, "dev7a1");
+  assertEquals(m.calls.rpc[1].args.p_node, "dev7a1");
+  assert(!JSON.stringify(m.calls.fetch[0].body).includes("other"), "多帶的欄位不往下送給 Jev");
+});
