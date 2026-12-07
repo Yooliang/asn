@@ -8,7 +8,7 @@
   { "expect": "same", "note": "逐字相同、名字不同：時間字串轉毫秒，不是時間回 null",
     "a": { "file": "app/ui/lib/roster/roster.mjs", "name": "usageStamp" },
     "b": { "file": "app/ui/lib/usage/usage-since.mjs", "name": "atOf" } },
-  { "expect": "same", "note": "同一種由字串算色相的做法；短字串兩邊同值，長字串因為一個先做 32 位元截斷而不同",
+  { "expect": "soft", "note": "同一種由字串算色相的做法；短字串兩邊同值，長字串因為一個先做 32 位元截斷而不同，不算同一件事",
     "a": { "file": "app/ui/lib/chat/text.mjs", "name": "hueOf" },
     "b": { "file": "app/ui/lib/rooms/groups.mjs", "name": "roomHue" } },
   { "expect": "soft", "note": "都是取頭像用的第一個字，但取字規則不同（一個只取字母數字、一個取第一個字元並有預設「群」）",
