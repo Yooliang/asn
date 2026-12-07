@@ -49,10 +49,12 @@ impl PartnerOps {
         #[cfg(not(desktop))]
         let _ = (term, show_term);
         if let Some(c) = st.as_ref().and_then(|s| s.get("context")).and_then(Value::as_object) {
-            // 只收三個數字欄位：used、limit、percent（沒給 percent 且有 limit 就算出來）
+            // 只收三個數字欄位：used、limit、percent。limit 與 percent 都以這個視窗的壓縮窗為準（和名單、交接同一個算法，#2835），
+            // 不照抄狀態檔的 limit（模型的完整視窗）與 percent；沒有 used 就都不給
             let num = |k: &str| c.get(k).and_then(Value::as_f64).filter(|n| n.is_finite() && *n >= 0.0);
-            let (used, limit) = (num("used"), num("limit"));
-            let percent = num("percent").or_else(|| used.zip(limit).filter(|(_, l)| *l > 0.0).map(|(u, l)| (u / l * 100.0).round()));
+            let used = num("used");
+            let window = crate::compact_window::effective_window(crate::compact_window::window_for(st.as_ref().and_then(|s| s.get("model")).and_then(Value::as_str)), num("limit"));
+            let (limit, percent) = (used.map(|_| window as f64), used.map(|u| crate::compact_window::percent_of(u, window).round()));
             let mut ctx = serde_json::Map::new();
             for (k, v) in [("used", used), ("limit", limit), ("percent", percent)] {
                 if let Some(v) = v {

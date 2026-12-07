@@ -36,17 +36,22 @@ pub enum Restored {
     Done,
 }
 
+/// settings.json 的內容 → 物件；空檔當 `{}`，不是合法 JSON 或不是物件回錯誤。補寫壓縮窗（`compact_window`）也用這一份
+pub(crate) fn parse_settings(text: &str) -> Result<Value, String> {
+    if text.trim().is_empty() {
+        return Ok(serde_json::json!({}));
+    }
+    let v: Value = serde_json::from_str(text).map_err(|_| "settings.json 不是合法的 JSON，沒有動它".to_string())?;
+    if v.is_object() {
+        Ok(v)
+    } else {
+        Err("settings.json 不是物件，沒有動它".into())
+    }
+}
+
 fn read_settings(path: &Path) -> Result<Value, String> {
     match std::fs::read_to_string(path) {
-        Ok(t) if t.trim().is_empty() => Ok(serde_json::json!({})),
-        Ok(t) => {
-            let v: Value = serde_json::from_str(&t).map_err(|_| "settings.json 不是合法的 JSON，沒有動它".to_string())?;
-            if v.is_object() {
-                Ok(v)
-            } else {
-                Err("settings.json 不是物件，沒有動它".into())
-            }
-        }
+        Ok(t) => parse_settings(&t),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(serde_json::json!({})),
         Err(e) => Err(format!("讀不到 settings.json：{e}")),
     }

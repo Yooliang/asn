@@ -9,7 +9,7 @@ fn put_status(d: &Path, sid: &str, v: Value) {
 
 /// 新版外掛（plugins/claude-mod status.ts）寫出來的狀態檔完整形狀；`ctx_at` 給 None 就是舊版外掛（心跳只換 at，沒有這一欄）
 fn plugin_doc(at: u64, ctx_at: Option<Value>) -> Value {
-    let mut v = json!({"sessionId":"s1","state":"busy","detail":"","at":at,"turnId":"t1","plugin":"asn@0.3.2","model":"claude-opus-5-5","context":{"used":930000,"limit":1000000,"percent":93.0}});
+    let mut v = json!({"sessionId":"s1","state":"busy","detail":"","at":at,"turnId":"t1","plugin":"asn@0.3.2","model":"claude-opus-5-5","context":{"used":372000,"limit":1000000,"percent":37.2}});
     if let Some(c) = ctx_at {
         v["ctxAt"] = c;
     }

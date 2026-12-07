@@ -232,6 +232,10 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
                 if let Some(line) = tauri::async_runtime::spawn_blocking(statusline_restore::restore_on_start).await.ok().flatten() {
                     log8(line);
                 }
+                // 壓縮窗：Claude 設定檔沒有明確寫就補寫（同一個檔，接在狀態列還原之後做，不同時改）；結果記一行
+                if let Ok(line) = tauri::async_runtime::spawn_blocking(compact_window::init_on_start).await {
+                    log8(line);
+                }
                 claude_quota::run_loop(claude_accounts::claude_home(), log8).await
             });
         }

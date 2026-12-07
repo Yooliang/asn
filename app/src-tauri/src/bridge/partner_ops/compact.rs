@@ -421,7 +421,7 @@ impl PartnerOps {
         // 不管怎麼結束，這個視窗都不再等了
         self.compact.lock().unwrap_or_else(|e| e.into_inner()).waiting.remove(&sid);
         // 作罷：前任寫交接時又被壓縮了、交接檔沒寫出來。不是失敗（不寄失敗信、舊視窗沒動），也不是完成；
-        // 「叫過這一輪」的紀錄留著，狀態放開，之後用量再到 90% 時照常再叫
+        // 「叫過這一輪」的紀錄留著，狀態放開，之後用量再到 80% 時照常再叫
         if r.status == "abandoned" {
             self.log.line(&format!("compact: 交接「{}」作罷（{}）", clean(&name, PARTNER_NAME_MAX), clean(&r.detail, 120)));
             let flush = {
@@ -445,7 +445,7 @@ impl PartnerOps {
                 // 每一輪只叫一次，所以失敗信每一輪最多一封（信由 `next` 帶出去）；這一行寫清楚之後怎麼走，查 log 的人不用推算
                 let round = st.tracker.last_called(&sid);
                 // log 不放視窗名原文，放對話編號（比照 resume_ops 的寫法）
-                self.log.line(&format!("compact: 自動交接 session={} 第 {round} 輪叫了沒成功：之後用量再到 90% 時再叫一次", clean(&sid, 80)));
+                self.log.line(&format!("compact: 自動交接 session={} 第 {round} 輪叫了沒成功：之後用量再到 {}% 時再叫一次", clean(&sid, 80), compact::CONTEXT_CALL_PCT));
             }
             (next, flush)
         };
