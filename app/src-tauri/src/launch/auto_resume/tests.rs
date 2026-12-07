@@ -994,11 +994,7 @@ fn 守門_接回的名字只問出口() {
     assert!(body(&sw_all, "pub(crate) fn run_with(").contains("is_compliant(&target.name)"), "換模型入口要驗視窗現名");
     assert!(body(&ops, "fn handover(&self, op: &Op, t: switch::Target)").contains("is_compliant(&t.name)"), "換班入口要驗視窗現名");
     assert!(body(&ops, "fn rename(&self, op: &Op, t: switch::Target)").contains("is_compliant(new)"), "改名入口要驗新名字");
-    // #2898：重組參數的本體是 rewrite_args_with；rewrite_args_named 與換班用的 rewrite_args_fresh_session 都只能經由它（不准另寫一份拼 -n）
-    assert!(body(&sw_all, "fn rewrite_args_with(").contains("is_compliant(name)"), "重組參數的保險層");
-    for sig in ["pub(crate) fn rewrite_args_named(", "pub(crate) fn rewrite_args_fresh_session("] {
-        assert!(body(&sw_all, sig).contains("rewrite_args_with("), "{sig} 只能經由 rewrite_args_with 組參數");
-    }
+    assert!(body(&sw_all, "fn rewrite_args_with(").contains("is_compliant(name)"), "重組參數的保險層（#2898：本體是 rewrite_args_with，named／fresh_session 只經由它，守門在 bridge/name_gate.rs）");
     let rd = auto.split("impl Deps for RealDeps").nth(1).unwrap();
     let seg = |sig: &str| rd.split(sig).nth(1).unwrap().split("\n    fn ").next().unwrap().to_string();
     assert!(seg("fn unclaim(").contains("release_for(e)"), "解除登記照代號（與登記同一個）");

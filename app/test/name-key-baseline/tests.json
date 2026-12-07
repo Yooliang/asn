@@ -129,7 +129,6 @@
    "app/src-tauri/src/bridge/engines/codex_state.rs": 4,
    "app/src-tauri/src/bridge/name_gate.rs": 1,
    "app/src-tauri/src/bridge/partner_ops/tests.rs": 1,
-   "app/src-tauri/src/launch/auto_resume/tests.rs": 2,
    "app/test/logic/foundation-list.test.mjs": 1
   },
   "R4": {
