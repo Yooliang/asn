@@ -108,3 +108,10 @@ pub fn clean_old(wezterm_dir: &Path, known: &[&str]) -> usize {
     }
     n
 }
+
+/// 建終端服務放檔案的資料夾（已經在的也一併整理權限）。起服務、開窗格前都走這一個
+pub(super) fn make_dir(dir: &std::path::Path) -> Result<(), String> {
+    std::fs::create_dir_all(dir).map_err(|e| format!("建立終端服務資料夾失敗：{e}"))?;
+    crate::private_fs::restrict_dir(dir);
+    Ok(())
+}

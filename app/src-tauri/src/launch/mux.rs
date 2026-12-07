@@ -286,7 +286,7 @@ impl Mux<'_> {
 
     /// 開窗格前拿的鎖，spawn 完才放：這段期間 `stop_if_empty` 不會動手，不會關到正要開的窗格。拿不到回錯（不開）
     pub fn open_lock(&self) -> Result<impl Sized, String> {
-        std::fs::create_dir_all(&self.paths.dir).map_err(|e| format!("建立終端服務資料夾失敗：{e}"))?;
+        env::make_dir(&self.paths.dir)?;
         StartLock::acquire(&self.paths.open_lock, self.runner)
     }
 
@@ -402,7 +402,7 @@ impl Mux<'_> {
         if self.alive_or_unsure()? {
             return Ok(Ensure::Reused);
         }
-        std::fs::create_dir_all(&self.paths.dir).map_err(|e| format!("建立終端服務資料夾失敗：{e}"))?;
+        env::make_dir(&self.paths.dir)?;
         let _lock = StartLock::acquire(&self.paths.lock, self.runner)?;
         if self.alive_or_unsure()? {
             return Ok(Ensure::Reused);
@@ -486,6 +486,9 @@ mod env_removal_tests;
 
 #[cfg(test)]
 mod tests;
+#[cfg(all(test, unix))]
+#[path = "mux/dir_tests.rs"]
+mod dir_tests;
 
 mod job;
 mod lock;
