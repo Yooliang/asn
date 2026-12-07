@@ -238,6 +238,11 @@ pub(crate) trait WinTermHost: Send + Sync {
     fn available(&self) -> bool;
     /// 在 cwd 開 spec，寫進對照表；回 GUI 的程序編號
     fn open_window(&self, cwd: &Path, spec: &WinSpec) -> Result<u32, WinOpenError>;
+    /// 不開窗，先把開窗要用的終端服務真的起好（無視窗版關舊視窗之前問，#2863）
+    #[cfg_attr(not(headless_term), allow(dead_code))]
+    fn ensure_ready(&self) -> Result<(), String> {
+        Ok(())
+    }
 }
 
 /// 開好了：pid＝自帶終端的 GUI，或退路主控台的承載 PowerShell；note＝第一次改用一般視窗時給使用者看的話

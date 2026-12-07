@@ -73,6 +73,18 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         self.open_staged(spec.kind, cwd.to_path_buf(), &spec.argv, Some(&spec.env), &extra)
     }
 
+    /// 開窗前會做、做不成就開不了窗的兩步先做掉：終端設定、共用終端服務（和 `open_mux` 同一支 `ensure`）
+    #[cfg_attr(not(headless_term), allow(dead_code))]
+    pub(crate) fn ensure_ready(&self) -> Result<(), String> {
+        self.ensure_config()?;
+        if !self.use_mux {
+            return Ok(());
+        }
+        let m = self.mux_handle(&self.dir()?, mux_base_env())?;
+        let _open = m.open_lock()?;
+        m.ensure().map(|_| ())
+    }
+
     /// ASN 自己開的終端（不含接手的窗格）的（GUI 程序編號, 開的時候量到的建立時間）：判斷「ASN 開的」要兩個都對（設計 1.2）
     pub fn own_gui_windows(&self) -> Vec<(u32, u64)> {
         self.inner.lock().unwrap().sessions.iter().filter(|s| !s.window.mux).filter_map(|s| s.window.started_ms.map(|t| (s.window.gui_pid, t))).collect()

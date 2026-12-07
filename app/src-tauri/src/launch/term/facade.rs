@@ -199,6 +199,9 @@ impl super::win_term::WinTermHost for LiveTerms {
     fn available(&self) -> bool {
         self.dir().is_ok()
     }
+    fn ensure_ready(&self) -> Result<(), String> {
+        TermService::ensure_ready(self)
+    }
     fn open_window(&self, cwd: &Path, spec: &super::win_term::WinSpec) -> Result<u32, super::win_term::WinOpenError> {
         self.ensure_config().map_err(super::win_term::WinOpenError::NotStarted)?;
         let (id, gui) = TermService::start_window(self, cwd, spec)?;
