@@ -55,8 +55,8 @@ pub trait LaunchEnv: Send + Sync {
     /// 同 `start`，另外指定這個新視窗的對話編號（命令列帶 `--session-id <session>`，#2903 手機開新夥伴預留編號）。
     /// 預設沒有這個能力，退回 `start`（不帶對話編號）
     #[allow(clippy::too_many_arguments)]
-    fn start_fresh(&self, config: &LaunchConfig, profile: &str, name: &str, cwd: &str, pi_args: &[String], model: Option<&str>, _session: &str) -> Result<u32, String> {
-        self.start(config, profile, name, cwd, pi_args, model)
+    fn start_fresh(&self, config: &LaunchConfig, profile: &str, title: &str, cwd: &str, pi_args: &[String], model: Option<&str>, _session: &str) -> Result<u32, String> {
+        self.start(config, profile, title, cwd, pi_args, model)
     }
     /// 這台電腦的 agy 現在列得出這個型號嗎（遠端開 Gemini 背景夥伴帶型號，#2353）：Ok(false)＝清單讀到了但沒有；
     /// Err＝讀不到清單（沒裝、沒登入、第一次還沒讀完）。預設讀不到＝拒絕，不放行沒核對過的型號
@@ -269,8 +269,8 @@ impl LaunchEnv for SystemEnv {
     fn start(&self, config: &LaunchConfig, profile: &str, name: &str, cwd: &str, pi_args: &[String], model: Option<&str>) -> Result<u32, String> {
         self.open(config, profile, name, cwd, pi_args, model, None)
     }
-    fn start_fresh(&self, config: &LaunchConfig, profile: &str, name: &str, cwd: &str, pi_args: &[String], model: Option<&str>, session: &str) -> Result<u32, String> {
-        self.open(config, profile, name, cwd, pi_args, model, Some(session))
+    fn start_fresh(&self, config: &LaunchConfig, profile: &str, title: &str, cwd: &str, pi_args: &[String], model: Option<&str>, session: &str) -> Result<u32, String> {
+        self.open(config, profile, title, cwd, pi_args, model, Some(session))
     }
     fn live_window(&self, engine: &str, name: &str) -> bool {
         crate::launch::console::live_partner_pid(engine, name).is_some()
@@ -319,11 +319,11 @@ impl LaunchEnv for SystemEnv {
 impl SystemEnv {
     /// `start` 與 `start_fresh` 共用的開窗本體；session＝預先指定的新對話編號（沒有就是 None）
     #[allow(clippy::too_many_arguments)]
-    fn open(&self, config: &LaunchConfig, profile: &str, name: &str, cwd: &str, pi_args: &[String], model: Option<&str>, session: Option<&str>) -> Result<u32, String> {
+    fn open(&self, config: &LaunchConfig, profile: &str, title: &str, cwd: &str, pi_args: &[String], model: Option<&str>, session: Option<&str>) -> Result<u32, String> {
         // 背景與否照這台的設定（#931）：這台存了「開新夥伴的顯示方式＝背景」就背景，其餘看有沒有在用共用終端服務（在用＝背景）；服務沒在用一律前台。遠端不能選
         let pref = crate::launch::prefs::launch_display_pref(&self.data_dir);
         let bg = crate::launch::win_term::remote_hidden(pref.as_deref(), crate::launch::win_term::term_server_active());
-        crate::launch::local::start_remote_window(config, profile, name, cwd, crate::launch::local::RemoteShow::real(bg), pi_args, model, session)
+        crate::launch::local::start_remote_window(config, profile, title, cwd, crate::launch::local::RemoteShow::real(bg), pi_args, model, session)
     }
 }
 

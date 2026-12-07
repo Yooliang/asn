@@ -4,12 +4,12 @@
 use super::super::switch;
 
 /// 開新視窗的啟動參數（不含程式本身）換成帶 `--session-id` 的版本。`command`＝程式本身，只用來讓改寫認得哪一段是程式
-pub(crate) fn with_fresh_session(command: &str, args: &[String], session: &str, name: &str) -> Vec<String> {
+pub(crate) fn with_fresh_session(command: &str, args: &[String], session: &str, label: &str) -> Vec<String> {
     let mut full = Vec::with_capacity(args.len() + 1);
     full.push(command.to_string());
     full.extend(args.iter().cloned());
     let model = switch::current_model(&full);
-    switch::rewrite_args_fresh_session(&full, session, name, model.as_deref(), None).split_off(1)
+    switch::rewrite_args_fresh_session(&full, session, label, model.as_deref(), None).split_off(1)
 }
 
 #[cfg(test)]

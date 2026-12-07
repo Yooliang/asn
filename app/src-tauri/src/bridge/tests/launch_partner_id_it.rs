@@ -34,15 +34,15 @@ impl LaunchEnv for Env {
         profiles.insert("claude".to_string(), Profile { label: "Claude".into(), command: "C:\\fake\\claude.exe".into(), args, engine: self.engine.into(), mode: LaunchMode::Window, disabled: false, disabled_reason: String::new() });
         Ok(LaunchConfig { profiles, cwd_allow: vec![crate::launch::config::canonical_launch_cwd(&self.cwd.to_string_lossy()).unwrap()], max_per_hour: 6 })
     }
-    fn start(&self, _c: &LaunchConfig, _p: &str, name: &str, _cwd: &str, _pi: &[String], _m: Option<&str>) -> Result<u32, String> {
-        self.plain.lock().unwrap().push(name.to_string());
+    fn start(&self, _c: &LaunchConfig, _p: &str, title: &str, _cwd: &str, _pi: &[String], _m: Option<&str>) -> Result<u32, String> {
+        self.plain.lock().unwrap().push(title.to_string());
         if self.fail { Err("找不到執行檔".into()) } else { Ok(4242) }
     }
-    fn start_fresh(&self, c: &LaunchConfig, profile: &str, name: &str, cwd: &str, _pi: &[String], _m: Option<&str>, session: &str) -> Result<u32, String> {
+    fn start_fresh(&self, c: &LaunchConfig, profile: &str, title: &str, cwd: &str, _pi: &[String], _m: Option<&str>, session: &str) -> Result<u32, String> {
         // 開窗這一刻登記清單裡有什麼（順序釘死：登記在開窗之前）
         *self.at_start.lock().unwrap() = Some(self.hook_log.lock().unwrap().clone());
-        let (cmd, args, _) = build_spawn_spec(c, &LaunchReq { profile, name, cwd: cwd.to_string() })?;
-        self.argv.lock().unwrap().push(crate::launch::local::with_fresh_session(&cmd, &args, session, name));
+        let (cmd, args, _) = build_spawn_spec(c, &LaunchReq { profile, name: title, cwd: cwd.to_string() })?;
+        self.argv.lock().unwrap().push(crate::launch::local::with_fresh_session(&cmd, &args, session, title));
         if self.fail { Err("找不到執行檔".into()) } else { Ok(4242) }
     }
 }

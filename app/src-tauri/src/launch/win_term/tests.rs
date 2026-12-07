@@ -370,7 +370,9 @@ fn 遠端開新夥伴_背景開仍走真實出口() {
     assert!(remote_fn[gate..].contains("super::codex_open::apply_codex_open_real("), "real_resume 為真時才碰真實的 Codex app-server");
     assert!(!remote_fn.contains("if !hidden") && !remote_fn.contains("if !show.in_term"), "接續不能看背景與否");
     let launcher = crate::settings::src_scan::module_source("bridge/launcher.rs");
-    let start = launcher.split("impl LaunchEnv for SystemEnv").nth(1).unwrap().split("fn live_window").next().unwrap();
+    // #2903：start 與 start_fresh 共用 open（開窗本體在那裡），一起看
+    let open = launcher.split("fn open(&self, config").nth(1).unwrap().split("\n    }\n").next().unwrap();
+    let start = &format!("{}{open}", launcher.split("impl LaunchEnv for SystemEnv").nth(1).unwrap().split("fn live_window").next().unwrap());
     assert!(start.contains("RemoteShow::real("), "正式遠端開用 RemoteShow::real（接續對話）");
     assert!(start.contains("remote_hidden(") && start.contains("term_server_active()"), "背景與否照這台設定與終端服務");
     assert!(!start.contains("test_hidden"), "正式路徑不能用測試用的顯示方式");
