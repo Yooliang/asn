@@ -19,6 +19,8 @@ mod withheld;
 pub(super) use vet::sent_codes;
 #[cfg(test)]
 mod probe;
+#[cfg(test)]
+mod probe_forwards;
 
 /// 橋手上的夥伴目錄
 pub(super) struct Identity {
