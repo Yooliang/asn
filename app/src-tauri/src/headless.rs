@@ -488,6 +488,7 @@ mod tests {
 
     #[test]
     fn _2863_3c_接終端的模式才接遠端開窗_自動回信不接() {
+        crate::test_guard::isolate_launcher_file(); // 會建 SystemEnv，不能解析到本機真的啟動設定檔
         let d = tempfile::tempdir().unwrap();
         let of = |o: RunOpts| launch_env_for(&o, d.path()).is_some();
         assert_eq!(of(RunOpts::default()), cfg!(headless_term), "run");

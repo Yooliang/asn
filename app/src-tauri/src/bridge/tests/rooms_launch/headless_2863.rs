@@ -31,6 +31,7 @@ async fn _2863_3c_沒有視窗版_不開放的原因講在那台能做的事() {
 #[test]
 fn _2863_3c_正式環境的宣告跟建置一致() {
     let d = tempfile::tempdir().unwrap();
+    crate::test_guard::isolate_launcher_file(); // 建構時就會解析啟動設定檔位置，不能落到本機真的那個
     assert_eq!(launcher::SystemEnv::new(d.path().to_path_buf()).windowless(), cfg!(not(feature = "gui")));
 }
 
@@ -41,6 +42,7 @@ fn _2863_3c_遠端管理關著_有啟動設定檔也不開窗() {
     let file = d.path().join("launcher.json");
     let cfg = json!({"cwd_allow": [d.path()], "profiles": {"default": {"label": "一般", "command": "claude", "args": ["-n", "{name}"]}}});
     std::fs::write(&file, cfg.to_string()).unwrap();
+    crate::test_guard::isolate_launcher_file(); // 建構時就會解析啟動設定檔位置，不能落到本機真的那個
     let env = launcher::SystemEnv::new(d.path().to_path_buf());
     let off = env.build_from(file.clone(), false);
     if cfg!(feature = "gui") {
@@ -60,6 +62,7 @@ fn _2863_4_config_照本機的遠端管理開關決定開不開放() {
     let file = d.path().join("launcher.json");
     let cfg = json!({"cwd_allow": [d.path()], "profiles": {"default": {"label": "一般", "command": "claude", "args": ["-n", "{name}"]}}});
     std::fs::write(&file, cfg.to_string()).unwrap();
+    crate::test_guard::isolate_launcher_file(); // 建構時就會解析啟動設定檔位置，不能落到本機真的那個
     let mut env = launcher::SystemEnv::new(d.path().to_path_buf());
     env.file = file;
     let set = |on| crate::bridge::write_settings(d.path(), crate::bridge::BridgeSettings { allow_remote_launch: on, ..Default::default() }).unwrap();
