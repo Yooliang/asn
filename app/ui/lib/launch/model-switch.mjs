@@ -102,18 +102,18 @@ export function resultView(r, targetLabel = '') {
 export function createModelSwitcher({ transport, models = switchModelsFor('claude'), log = () => {} } = {}) {
   return {
     models,
-    /** → modelMenuState 的結果加上 raw；查詢逾時或出錯一律當作切不了（reason 說明）。 */
-    async query(name) {
-      const q = await withTimeout(transport.modelSwitchQuery({ name }), MODEL_QUERY_TIMEOUT_MS)
+    /** → modelMenuState 的結果加上 raw 與 partnerId；後台只認夥伴代號（#2900）。查詢逾時或出錯、名單沒帶代號一律當作切不了（reason 說明）。 */
+    async query(partnerId) {
+      const q = partnerId ? await withTimeout(transport.modelSwitchQuery({ partner_id: partnerId }), MODEL_QUERY_TIMEOUT_MS) : null
       const st = modelMenuState(q, models)
-      return { ...st, raw: q }
+      return { ...st, raw: q, partnerId }
     },
-    /** 呼叫端應先讓使用者確認過。→ resultView */
-    async run(name, st, modelId) {
+    /** 呼叫端應先讓使用者確認過。對象就是查詢時那一位（st 自己帶著代號，後台會核對 pid）。→ resultView */
+    async run(st, modelId) {
       const m = models.find(x => x.id === modelId)
-      if (!m || !st?.raw?.pid || !st.raw.sessionId) return resultView({ ok: false, reason: '查詢資料不完整，請重新開選單' })
+      if (!m || !st?.partnerId || !st.raw?.pid || !st.raw.sessionId) return resultView({ ok: false, reason: '查詢資料不完整，請重新開選單' })
       try {
-        const r = await transport.modelSwitchRun({ name, pid: st.raw.pid, sessionId: st.raw.sessionId, model: m.id })
+        const r = await transport.modelSwitchRun({ partner_id: st.partnerId, pid: st.raw.pid, sessionId: st.raw.sessionId, model: m.id })
         return resultView(r, m.label)
       } catch (e) {
         log(`切換模型失敗：${e?.message ?? e}`)

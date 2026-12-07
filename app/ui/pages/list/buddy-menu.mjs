@@ -157,7 +157,7 @@ const buddyConsoleState = () => buddyConsole.state
 export function closeBuddyMenu() { clearTimeout(buddySubTimer); buddyMenu.value = ''; buddyMenuFriend.value = null; buddyConsole.state = 'none'; resetBuddyModel() }
 async function loadBuddyModel(c) {
   buddyModel.state = 'checking'
-  const st = await modelSwitcher.query(c.agent || c.nick)
+  const st = await modelSwitcher.query(c.partnerId)
   if (buddyMenuFriend.value !== c) return   // 使用者已經關掉或換開別人的選單
   Object.assign(buddyModel, { state: st.state, reason: st.reason, current: st.current, items: st.items, st })
 }
@@ -168,7 +168,7 @@ export function pickBuddyModel(item) {
   closeBuddyMenu()
 }
 export async function submitModelDlg() {
-  await submitSwitch(modelDlg, () => modelSwitcher.run(modelDlg.name, modelDlg.st, modelDlg.target.id))
+  await submitSwitch(modelDlg, () => modelSwitcher.run(modelDlg.st, modelDlg.target.id))
 }
 export const copyModelManual = () => copyManualCommand(modelDlg)
 export const buddyMenuTitle = computed(() => plain(buddyMenuFriend.value?.nick ?? ''))   // 右鍵選單最上面：對話名稱
