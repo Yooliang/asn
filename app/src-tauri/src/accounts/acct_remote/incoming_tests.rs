@@ -77,26 +77,47 @@ async fn 沒有畫面來讀_放棄並回報原因_之後按同意也不切() {
 
 #[tokio::test]
 #[allow(clippy::await_holding_lock)]
-async fn 設定讀不到_簽章的也要在這台確認_不能直接切() {
+async fn 設定暫時讀不到_簽章的也要在這台確認_不能直接切() {
     let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-    // 壞檔（會被搬走另存）與暫時讀不到（這裡用同名資料夾擋住）兩種
+    let (first, second) = ("27230006-2222-3333-4444-555555555555", "27230007-2222-3333-4444-555555555555");
+    let home = two_accounts();
+    let data = tempfile::tempdir().unwrap();
+    std::fs::create_dir(prefs_path(data.path())).unwrap();   // 用同名資料夾擋住讀取
+    let (relay, _seen) = relay_of(vec![row(first, true), row(second, true)]);
+    let took = take_incoming(&relay, data.path(), switch_in(home.path())).await.unwrap();
+    assert_eq!((took.ask.as_slice(), took.switched), ([first.to_string()].as_slice(), 0));
+    assert!(apply_with(&relay, data.path(), first.into(), false, switch_to_home(home.path())).await.is_err(), "沒按確認不算數");
+    assert!(creds(home.path()).contains("FAKE-A"));
+    take_incoming(&relay, data.path(), switch_in(home.path())).await.unwrap();
+    apply_with(&relay, data.path(), second.into(), true, switch_to_home(home.path())).await.unwrap();
+    assert!(creds(home.path()).contains("FAKE-B"), "本人按了同意照樣切");
+}
+
+#[tokio::test]
+#[allow(clippy::await_holding_lock)]
+async fn 設定隔離後還沒重存_別台的切換一律拒絕_在這台重新打開才恢復() {
+    let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    // 兩種起點：設定檔內容是壞的；只有副本、沒有設定檔
     let broken = |dir: &Path| std::fs::write(prefs_path(dir), "{壞掉").unwrap();
-    let blocked = |dir: &Path| std::fs::create_dir(prefs_path(dir)).unwrap();
+    let leftover = |dir: &Path| std::fs::write(dir.join("acct-prefs.json.bad-000000000000001-000000"), "{壞掉").unwrap();
     let cases: [(&dyn Fn(&Path), &str, &str); 2] = [
         (&broken, "27230004-2222-3333-4444-555555555555", "27230005-2222-3333-4444-555555555555"),
-        (&blocked, "27230006-2222-3333-4444-555555555555", "27230007-2222-3333-4444-555555555555"),
+        (&leftover, "27230008-2222-3333-4444-555555555555", "27230009-2222-3333-4444-555555555555"),
     ];
     for (spoil, first, second) in cases {
         let home = two_accounts();
         let data = tempfile::tempdir().unwrap();
         spoil(data.path());
-        let (relay, _seen) = relay_of(vec![row(first, true), row(second, true)]);
+        let (relay, seen) = relay_of(vec![row(first, true), row(second, true)]);
         let took = take_incoming(&relay, data.path(), switch_in(home.path())).await.unwrap();
-        assert_eq!((took.ask.as_slice(), took.switched), ([first.to_string()].as_slice(), 0), "{first}");
-        assert!(apply_with(&relay, data.path(), first.into(), false, switch_to_home(home.path())).await.is_err(), "沒按確認不算數");
+        assert_eq!((took.ask.len(), took.switched), (0, 0), "{first}");
+        assert!(!allow_switch(data.path()), "勾框也顯示沒勾");
+        assert!(seen.lock().unwrap().iter().any(|r| r.contains("acct_switch_result") && r.contains(first) && r.contains(r#""status":"denied""#) && r.contains(NOT_ALLOWED)));
         assert!(creds(home.path()).contains("FAKE-A"), "{first}");
-        take_incoming(&relay, data.path(), switch_in(home.path())).await.unwrap();
-        apply_with(&relay, data.path(), second.into(), true, switch_to_home(home.path())).await.unwrap();
-        assert!(creds(home.path()).contains("FAKE-B"), "本人按了同意照樣切");
+        set_allow_switch(data.path(), true).unwrap();
+        assert!(allow_switch(data.path()), "在這台重新打開就恢復");
+        let took = take_incoming(&relay, data.path(), switch_in(home.path())).await.unwrap();
+        assert_eq!(took.switched, 1, "{second}");
+        assert!(creds(home.path()).contains("FAKE-B"));
     }
 }

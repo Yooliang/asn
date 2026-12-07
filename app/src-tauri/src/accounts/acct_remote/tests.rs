@@ -740,7 +740,7 @@ fn 允許切換帳號_預設開_舊的兩個有一個開就算允許_新設定�
     set_trust_own(d.path(), false).unwrap();
     assert!(allow_switch(d.path()));
     std::fs::write(prefs_path(d.path()), "{壞掉").unwrap();
-    assert!(allow_switch(d.path()), "壞檔用預設（允許）");
+    assert!(!allow_switch(d.path()), "壞檔隔離後算不允許");
 }
 
 #[tokio::test]

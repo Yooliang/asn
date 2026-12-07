@@ -140,6 +140,16 @@ pub fn quarantine(path: &Path, reason: &str) -> Result<(), String> {
     r
 }
 
+/// 這個檔隔離過（旁邊留著 `.bad-` 副本）、之後沒有再存出一份
+pub fn is_set_aside(path: &Path) -> bool {
+    if path.exists() {
+        return false;
+    }
+    let (Some(dir), Some(name)) = (path.parent(), path.file_name().and_then(|n| n.to_str())) else { return false };
+    let prefix = format!("{name}.bad-");
+    std::fs::read_dir(dir).is_ok_and(|rd| rd.flatten().any(|e| e.file_name().to_str().is_some_and(|n| n.starts_with(&prefix))))
+}
+
 /// 只留 KEEP_BAD 份：依檔名排序刪最舊的，`keep`（剛建的）絕不刪——時鐘倒退時它可能排在最前面
 fn prune_bad(path: &Path, keep: &Path) {
     let (Some(dir), Some(name)) = (path.parent(), path.file_name().and_then(|n| n.to_str())) else { return };
