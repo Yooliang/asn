@@ -7,7 +7,7 @@ import { AsnCore, restoredFriendOf, savedFriendOf } from '../../ui/lib/core/core
 import { buildDeviceTree } from '../../ui/lib/device/device-tree.mjs'
 import { acctDeviceTree } from '../../ui/lib/mobile/mobile-acct.mjs'
 import { nextCloudNodes } from '../../ui/lib/account/cloud-memory.mjs'
-import { buildFriends, mergeFriends, CLOUD_AGENT_MACHINE } from '../../ui/lib/roster/roster.mjs'
+import { buildFriends, mergeFriends, withoutCloudNode, CLOUD_AGENT_MACHINE } from '../../ui/lib/roster/roster.mjs'
 import { memStore } from '../helpers.mjs'
 import { PID } from '../fake-relay.mjs'
 
@@ -83,6 +83,29 @@ test('名單重新整理：節點後來不是雲端代理了，夥伴列的 clou
   machine = CLOUD_AGENT_MACHINE
   await core.refreshRoster()
   assert.deepEqual(rows().map(f => f.cloudNode), [true, true])
+})
+
+test('withoutCloudNode 只去掉 cloudNode，其餘欄位原樣留著，也不改動傳進來的那一列（#2869 一審補）', () => {
+  const row = { id: 'C/p', node: 'C', agent: '小克', nick: '小克', engine: 'claude', status: 'idle', unread: 3, known: true, onRoster: true, cloudNode: true }
+  const before = JSON.stringify(row)
+  assert.deepEqual(withoutCloudNode(row), { id: 'C/p', node: 'C', agent: '小克', nick: '小克', engine: 'claude', status: 'idle', unread: 3, known: true, onRoster: true })
+  assert.equal(JSON.stringify(row), before, '傳進來的列不能被改動')
+  const plain = { id: 'H/p', node: 'H', status: 'offline' }
+  assert.deepEqual(withoutCloudNode(plain), plain, '本來就沒有 cloudNode：欄位一個不少')
+  assert.deepEqual(withoutCloudNode({}), {})
+  assert.deepEqual(withoutCloudNode(), {}, '沒傳東西不丟錯')
+})
+
+test('同一台的列順序不影響：存檔還原列排在前、帶 cloudNode 的名單列排在後，仍是雲端（電腦版、手機版各驗）', () => {
+  const live = buildFriends([cloudMember()], { selfNode: 'P', selfName: '' })
+  const restored = restoreAll(buildFriends([member('C', '雲端夥伴', CLOUD_AGENT_MACHINE, [agent('C', '舊夥伴', 'claude')])], { selfNode: 'P', selfName: '' }))
+    .map(({ cloudNode, ...rest }) => rest)   // 舊存檔：還原列沒有 cloudNode
+  assert.ok(restored.every(f => !('cloudNode' in f)) && live.every(f => f.cloudNode === true), '前提：前面沒有 cloudNode、後面有')
+  for (const [name, friends] of [['還原列在前', [...restored, ...live]], ['還原列在後', [...live, ...restored]]]) {
+    const { desk, phone } = trees(friends, ['C'], undefined)
+    assert.deepEqual(at(desk, 'C'), [true, '雲端'], `電腦版：${name}`)
+    assert.deepEqual(at(phone, 'C'), [true, '雲端'], `手機版：${name}`)
+  }
 })
 
 test('machine 是雲端代理、但已送過帳號回報或有電腦版 ASN 在線 → 仍是電腦（電腦版、手機版各驗）', () => {
