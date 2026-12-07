@@ -58,14 +58,21 @@ pub fn clamp_n(n: Option<i64>) -> u32 {
 
 // ---------- 數壓縮次數 ----------
 
-/// 一行對話紀錄是不是「開窗之後的壓縮標記」。時間戳讀不出來的不算（沒有證據證明是這次開窗之後）。正式程式走 `compact_line_ms`（要時間），這支給測試用
+/// 一行對話紀錄是不是「開窗之後的壓縮標記」。時間戳讀不出來的不算（沒有證據證明是這次開窗之後）。正式程式走 `compact_mark`（要時間與壓縮前 token 數），這支給測試用
 #[cfg(test)]
 pub fn is_compact_line(line: &str, since_ms: u64) -> bool {
-    compact_line_ms(line, since_ms).is_some()
+    compact_mark(line, since_ms).is_some()
 }
 
-/// 開窗之後的壓縮標記那一行的時間（毫秒）；不是壓縮標記、時間戳讀不出來、在開窗之前都是 None
-fn compact_line_ms(line: &str, since_ms: u64) -> Option<u64> {
+/// 一筆開窗之後的壓縮標記：時間，以及「自動壓縮」那一筆記下的壓縮前 token 數（`compactMetadata.preTokens`，#2835 B）
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Mark {
+    ms: u64,
+    /// 只有 `trigger` 是 `auto` 而且 `preTokens` 是正整數才有；手動 `/compact`（常在用量很低時下）、舊版沒有這兩欄的都是 None
+    auto_pre: Option<u64>,
+}
+
+fn compact_mark(line: &str, since_ms: u64) -> Option<Mark> {
     if !line.contains("compact_boundary") {
         return None;
     }
@@ -73,7 +80,11 @@ fn compact_line_ms(line: &str, since_ms: u64) -> Option<u64> {
     if v.get("type").and_then(Value::as_str) != Some("system") || v.get("subtype").and_then(Value::as_str) != Some("compact_boundary") {
         return None;
     }
-    v.get("timestamp").and_then(Value::as_str).and_then(ts_ms).filter(|ts| *ts >= since_ms)
+    let ms = v.get("timestamp").and_then(Value::as_str).and_then(ts_ms).filter(|ts| *ts >= since_ms)?;
+    let meta = v.get("compactMetadata");
+    let auto = meta.and_then(|m| m.get("trigger")).and_then(Value::as_str) == Some("auto");
+    let auto_pre = meta.filter(|_| auto).and_then(|m| m.get("preTokens")).and_then(Value::as_u64).filter(|n| *n > 0);
+    Some(Mark { ms, auto_pre })
 }
 
 /// `2026-11-20T09:00:00.123Z` → 毫秒
@@ -97,11 +108,14 @@ pub struct Progress {
     pub count: u32,
     /// 最近一筆壓縮標記的時間（毫秒）；還沒有是 0。用量讀數要比它新才算數（`gauge.rs`）
     pub last_ms: u64,
+    /// 最近一筆「自動壓縮」標記的壓縮前 token 數＝這個視窗實際壓縮的點（#2835 B 校準壓縮窗用）；沒有、或只壓縮過手動的是 None。
+    /// 只收自動：手動 `/compact` 常在用量很低時下，收進來會把窗拉低；也不取最大：視窗被縮小後，舊的大值會讓校準卡在高處
+    pub pre_auto: Option<u64>,
 }
 
 impl Progress {
     pub fn new(path: PathBuf) -> Progress {
-        Progress { path, offset: 0, count: 0, last_ms: 0 }
+        Progress { path, offset: 0, count: 0, last_ms: 0, pre_auto: None }
     }
 
     /// 讀新增的完整行並累計；檔案比上次短（被換掉了）就從頭數。只吃到最後一個換行，寫到一半的行下次再看
@@ -112,15 +126,20 @@ impl Progress {
             self.offset = 0;
             self.count = 0;
             self.last_ms = 0;
+            self.pre_auto = None;
         }
         f.seek(SeekFrom::Start(self.offset))?;
         let mut buf = Vec::new();
         f.take(len - self.offset).read_to_end(&mut buf)?;
         let Some(end) = buf.iter().rposition(|b| *b == b'\n') else { return Ok(self.count) };
         let text = String::from_utf8_lossy(&buf[..=end]);
-        for ts in text.lines().filter_map(|l| compact_line_ms(l, since_ms)) {
+        for m in text.lines().filter_map(|l| compact_mark(l, since_ms)) {
             self.count += 1;
-            self.last_ms = self.last_ms.max(ts);
+            self.last_ms = self.last_ms.max(m.ms);
+            // 紀錄檔是依時間往下寫的，後面的自動標記就是最近的；手動的不取代（auto_pre 是 None 就略過）
+            if m.auto_pre.is_some() {
+                self.pre_auto = m.auto_pre;
+            }
         }
         self.offset += (end + 1) as u64;
         Ok(self.count)
@@ -575,6 +594,8 @@ pub fn notice_line(name: &str, kind: &str, notify: &str, reason: Option<&str>) -
 mod tests;
 #[cfg(test)]
 mod tests_abandon;
+#[cfg(test)]
+mod tests_calibrate;
 #[cfg(test)]
 mod tests_ledger;
 #[cfg(test)]

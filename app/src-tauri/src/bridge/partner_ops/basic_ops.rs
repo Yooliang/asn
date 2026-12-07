@@ -54,7 +54,7 @@ impl PartnerOps {
             // percent 不夾在 100：用量比壓縮窗大是真實狀況（壓縮還沒發生），詳情照實給；名單那條（roster.rs 的 context_pct）夾在 100 是為了畫面上的長條，兩邊規則不同是有意的
             let num = |k: &str| c.get(k).and_then(Value::as_f64).filter(|n| n.is_finite() && *n >= 0.0);
             let used = num("used");
-            let window = crate::compact_window::effective_window(crate::compact_window::window_for(st.as_ref().and_then(|s| s.get("model")).and_then(Value::as_str)), num("limit"));
+            let window = crate::compact_window::effective_window(crate::compact_window::window_of(&t.session_id, st.as_ref().and_then(|s| s.get("model")).and_then(Value::as_str)), num("limit"));
             let (limit, percent) = (used.map(|_| window as f64), used.map(|u| crate::compact_window::percent_of(u, window).round()));
             let mut ctx = serde_json::Map::new();
             for (k, v) in [("used", used), ("limit", limit), ("percent", percent)] {
