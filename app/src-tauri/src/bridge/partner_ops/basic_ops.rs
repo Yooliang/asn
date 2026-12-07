@@ -90,7 +90,9 @@ impl PartnerOps {
 
     /// 關掉目標、照 `argv` 開新視窗、等同名的新視窗出現。new_sid_required＝新視窗的 sessionId 必須和舊的不同（轉交）。
     /// `partner`＝這一位夥伴的代號（逾時時照它問讀畫面的判斷，看新視窗是不是卡在確認畫面；沒有就只回原句）
-    pub(super) fn reopen(&self, op: Option<&Op>, partner: Option<&PartnerId>, t: &switch::Target, new_name: &str, argv: Vec<String>, new_sid_required: bool) -> OpResult {
+    /// `new_session`＝這次開的是換班的新對話、事先指定好的對話編號（#2898）：開窗**之前**登記「這段對話是 `partner` 那一位」，新視窗出現時認回同一個代號；
+    /// 其他重開（改名、換模型）本來就帶 --resume 沿用同一段對話，傳 None
+    pub(super) fn reopen(&self, op: Option<&Op>, partner: Option<&PartnerId>, t: &switch::Target, new_name: &str, argv: Vec<String>, new_sid_required: bool, new_session: Option<crate::partner::id::SessionId>) -> OpResult {
         let os = self.env.os();
         let (host, allowed, in_wt) = match self.guard(t) {
             Ok(g) => g,
@@ -118,6 +120,10 @@ impl PartnerOps {
         let still_open = self.still_open_note(t);
         if let Some(o) = op {
             self.stage(o, "opening");
+        }
+        // 換班：開窗前先把「新對話是這一位」交給收發橋（順序不能顛倒，新視窗一出現橋就要認人）；開窗失敗或沒確認也不清，登記的編號只有這個新視窗會帶
+        if let (Some(session), Some(id)) = (new_session, partner) {
+            self.note_inherit(session, id);
         }
         if let Err(e) = self.env.launch(&plan) {
             // 開窗格逾時、但窗格已記成「暫時接不回」、背景會自動接回（#2358）：視窗多半其實已經開好，不是失敗，照常往下等新視窗出現
@@ -200,7 +206,7 @@ impl PartnerOps {
             Err(e) => return failed(e),
         };
         let argv = switch::rewrite_args_opts(&t2.args, Some(&t2.session_id), new, switch::current_model(&t2.args).as_deref(), None);
-        self.reopen(None, self.partner_of(&op.partner_id).as_ref(), &t2, new, argv, false)
+        self.reopen(None, self.partner_of(&op.partner_id).as_ref(), &t2, new, argv, false, None)
     }
 
     pub(super) fn model(&self, op: &Op, t: switch::Target) -> OpResult {

@@ -621,4 +621,4 @@ mod cmdline;
 #[allow(unused_imports)]
 use self::cmdline::{first_command};
 #[allow(unused_imports)]
-pub(crate) use self::cmdline::{current_model, decoded_ps_command, exe_stem, is_asn_host_cmdline, is_idle, last_flag_value, looks_like_claude, manual_command, normalize_cwd, parse_cmdline, program_len, rewrite_args, rewrite_args_named, rewrite_args_opts, valid_model, wraps_claude};
+pub(crate) use self::cmdline::{current_model, decoded_ps_command, exe_stem, is_asn_host_cmdline, is_idle, last_flag_value, looks_like_claude, manual_command, normalize_cwd, parse_cmdline, program_len, rewrite_args, rewrite_args_fresh_session, rewrite_args_named, rewrite_args_opts, valid_model, wraps_claude};

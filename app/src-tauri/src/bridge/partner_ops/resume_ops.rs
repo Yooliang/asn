@@ -322,13 +322,18 @@ impl PartnerOps {
         if let Some(why) = self.other_window_blocks(&t2) {
             return failed(why);
         }
-        // 3. 關前任、同名開新對話：不帶 --resume／--continue／--session-id，名字與模型不變
+        // 3. 關前任、同名開新對話：不帶 --resume／--continue，只帶一個事先指定的新 --session-id（#2898），名字與模型不變
         let prompt = handover_prompt(&DisplayName::new(&t2.name), &op.note, transcript.as_deref(), &path, complete);
         // 模型：前任現在實際在用的（在視窗裡用 /model 換過，啟動參數看不出來，所以先看對話紀錄最後一則回覆的模型），
         // 讀不到才用它啟動時的參數；兩邊都沒有就不指定（用啟動設定的預設）。新視窗用的模型寫進結果，讓人看得到（不再默默變笨）
         let (model, model_basis) = pick_handover_model(transcript.as_deref().and_then(last_assistant_model), switch::current_model(&t2.args));
-        let argv = switch::rewrite_args_opts(&t2.args, None, &t2.name, model.as_deref(), Some(&prompt));
-        let mut r = self.reopen(Some(op), Some(&partner), &t2, &t2.name.clone(), argv, true);
+        // #2898：新對話事先指定編號（--session-id），開窗前登記「這段對話是這一位」，新視窗沿用前任的代號；產不出編號就照舊（不帶、不登記）
+        let fresh = crate::rand_id::uuid_v4().parse::<crate::partner::id::SessionId>().ok();
+        let argv = match &fresh {
+            Some(sid) => switch::rewrite_args_fresh_session(&t2.args, &sid.to_string(), &t2.name, model.as_deref(), Some(&prompt)),
+            None => switch::rewrite_args_opts(&t2.args, None, &t2.name, model.as_deref(), Some(&prompt)),
+        };
+        let mut r = self.reopen(Some(op), Some(&partner), &t2, &t2.name.clone(), argv, true, fresh);
         if r.status != "failed" {
             let extra = json!({ "handoff_path": path.to_string_lossy(), "handoff_done": complete, "model": model, "model_basis": model_basis });
             match r.result.as_mut().and_then(Value::as_object_mut) {
