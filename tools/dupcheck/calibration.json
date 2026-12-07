@@ -1,9 +1,6 @@
 [
-  { "expect": "same", "note": "逐字相同的單行箭頭函式（#2771 提到的 countOf，dup-fns-guard 只抓多行所以沒擋）",
-    "a": { "file": "app/ui/lib/usage/usage-model.mjs", "name": "countOf" },
-    "b": { "file": "app/ui/lib/usage/usage-since-view.mjs", "name": "countOf" } },
-  { "expect": "same", "note": "同一個「是有限的非負數才算數，否則 null」檢查，一個多了 Math.floor",
-    "a": { "file": "app/ui/lib/usage/usage-model.mjs", "name": "countOf" },
+  { "expect": "same", "note": "同一個「是有限的非負數才算數，否則 null」檢查，一個多了 Math.floor（原本還有一對逐字相同的 countOf，#2771 已收成一份，這一對改用現在的位置）",
+    "a": { "file": "app/ui/lib/usage/usage-format.mjs", "name": "countOf" },
     "b": { "file": "app/ui/lib/roster/roster.mjs", "name": "usageNum" } },
   { "expect": "same", "note": "都是把 token 數轉成易讀字串（#2772）",
     "a": { "file": "app/ui/lib/usage/usage-format.mjs", "name": "fmtCount" },

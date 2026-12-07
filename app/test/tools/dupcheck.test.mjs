@@ -1,12 +1,12 @@
-// node --test tools/dupcheck/test.mjs（不連網：後台一律用假 fetch）
+// tools/dupcheck 的自測，放在 app/test 讓 CI 跑得到（不連網：後台一律用假 fetch）
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { extractFn, findStart, sliceFrom } from './extract.mjs'
-import { askPair, endpoint, MAX_SOURCE } from './client.mjs'
-import { grade, renderReport, main, EXIT, CALIBRATED_MAX_AGE_MS, calibrationPassed } from './run.mjs'
+import { extractFn, findStart, sliceFrom } from '../../../tools/dupcheck/extract.mjs'
+import { askPair, endpoint, MAX_SOURCE } from '../../../tools/dupcheck/client.mjs'
+import { grade, renderReport, main, EXIT, CALIBRATED_MAX_AGE_MS, calibrationPassed } from '../../../tools/dupcheck/run.mjs'
 
 const KEY = 'FAKE-KEY-NOT-REAL'
 const URL_BASE = 'https://example.invalid/functions/v1/relay'
@@ -34,11 +34,11 @@ test('extract：找不到丟錯；括號深度回到 0 才停', () => {
 })
 
 // ---- client ----
-test('client：POST 到 /jev_pair、標頭有 x-relay-key、body 只有 a 與 b 沒有題目類欄位', async () => {
+test('client：POST 到 ?action=jev_pair、標頭有 x-relay-key、body 只有 a 與 b 沒有題目類欄位', async () => {
   let seen
   const fetchImpl = async (u, init) => { seen = { u, init }; return reply(200, { verdict: 'same', p: 0.97, model: 'm1' }) }
   const r = await askPair({ url: URL_BASE + '/', key: KEY, a: part('a'), b: part('b'), fetchImpl })
-  assert.equal(seen.u, URL_BASE + '/jev_pair')
+  assert.equal(seen.u, URL_BASE + '?action=jev_pair')
   assert.equal(seen.init.method, 'POST')
   assert.equal(seen.init.headers['x-relay-key'], KEY)
   const body = JSON.parse(seen.init.body)

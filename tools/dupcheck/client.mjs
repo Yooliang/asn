@@ -6,11 +6,11 @@ const VERDICTS = ['same', 'diff', 'unsure']
 
 const clip = (s, max) => String(s ?? '').slice(0, max)
 
-/** 網址：已經帶 action= 的原樣使用；否則依後台合約接 /jev_pair */
+/** 網址：relay 的動作都走 ?action=名稱（relay/index.ts）；已經帶 action= 的原樣使用，否則接上 ?action=jev_pair */
 export function endpoint(url) {
   const u = String(url ?? '').trim()
   if (/[?&]action=/.test(u)) return u
-  return u.replace(/\/+$/, '') + '/jev_pair'
+  return u.replace(/\/+$/, '') + (u.includes('?') ? '&' : '?') + 'action=jev_pair'
 }
 
 /** 整理一段：name／file 截到 200，source 截到 4000；回 { part, truncated } */

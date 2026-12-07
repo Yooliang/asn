@@ -29,7 +29,7 @@ node tools/dupcheck/run.mjs pairs <pairs.json> --repo <ASN repo> [--dry] [--conc
 
 結束碼：0 正常、1 有錯誤或判錯、2 用法不對、3 沒金鑰、4 沒校準。
 
-測試（不連網）：`node --test tools/dupcheck/test.mjs`。CI 的 `ci/run-tests.mjs` 只收 `app/test/` 底下，這支要手動跑。
+測試（不連網）：`app/test/tools/dupcheck.test.mjs`（放在 `app/test/` 底下，CI 的 `npm test` 會跑到）。
 
 ## 已知限制
 
