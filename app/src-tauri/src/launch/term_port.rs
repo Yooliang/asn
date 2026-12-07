@@ -1,13 +1,13 @@
 //! 終端服務的通用語意（#2863，無頭機的第一步）。
 //! 只放「讀畫面、查游標與大小、送字、列出、關閉」這幾件各種終端服務都要會的事，以及它們用到的小型別。
 //! 不掛 desktop、不掛 gui：不引用 wezterm、不引用 tauri，無頭與手機的建置都編得進來。
-//! 目前只有 `launch::term::LiveTerms`（wezterm）實作它；之後無頭機自己開 pty 的服務也實作同一個 trait。
+//! 目前只有 `launch::term::LiveTerms`（wezterm）實作它。
 //! wezterm 專屬的事（重啟共用服務、認領、GUI 檢視器、設定檔）不在這裡，仍在 `launch/term.rs`。
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use std::time::Duration;
 
 /// 窗格的游標與大小
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct ViewMeta {
     pub cursor_x: i64,
     pub cursor_y: i64,
@@ -16,7 +16,7 @@ pub struct ViewMeta {
 }
 
 /// `term_list` 的一列。
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct TermListed {
     pub id: String,
     pub profile: String,

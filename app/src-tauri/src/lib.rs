@@ -187,7 +187,7 @@ mod gemini_session;
 #[path = "vendors/grok/grok_accounts.rs"] #[cfg(desktop)]
 mod grok_accounts;
 #[cfg(desktop)]
-mod launch; #[cfg(target_os = "linux")] #[allow(dead_code)] mod term_server;   // 無頭機內建終端服務（#2863 PR2-1a）：只在 Linux 編；尚未接線（PR2-1b、PR2-2 才用），暫時允許沒人叫
+mod launch;
 #[path = "media/shot.rs"] #[cfg(feature = "gui")]
 #[cfg(desktop)]
 mod shot;

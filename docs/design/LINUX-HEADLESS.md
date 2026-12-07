@@ -533,18 +533,7 @@ GitHub Actions 停擺時，可在 Windows／macOS／Linux 本機直接編出 Lin
 - 沒有紅條：誰開始看、誰在打字寫在 `bridge.log`（另有既有的通知信）。要馬上停止用 `asn-bridge remote off`。紀錄不寫打的字與畫面內容。
 - 金鑰變了的設備：無視窗版沒有「重新認這台」的操作，一直拒絕。
 
-## 內建終端服務 term-server 的通道與協定（#2863 PR2-1a，尚未接線）
-
-這是原本「無頭機自己開 pty」的骨架。擁有者後來選用 WezTerm（見上一節），這份骨架沒有接線，之後移除。已寫的部分只有「通道與協定」，程式在 `app/src-tauri/src/term_server/`（只在 Linux 編，不依賴 tauri、不掛 gui）。
-
-- 通道：Unix socket `<ASN 資料夾>/term/term.sock`。先把 `term/` 收成 0700（並確認擁有者是自己），再在裡面建 socket、立刻改成 0600；改權限前的空檔別的使用者也進不了 0700 目錄。
-- 啟動時若 socket 已存在：連得上就回「已有 term-server 在跑」；被拒絕（上次殘留）才刪掉重建（用連線測試判斷，不用 pid 檔）；不是 socket 的檔案不動。
-- 身分：接受連線後立刻用 SO_PEERCRED 取對端使用者編號，與自己的有效編號比對（純函式 `peer_uid_allowed`），不符直接關閉、不回任何內容。同時最多 8 條連線，超過回「連線太多」再關；一條連線 30 秒沒收到完整訊框就關。
-- 訊框：4 位元組大端長度＋JSON 內容，上限 1 MiB（JSON 會把 Esc 跳脫成 6 個位元組，256 KiB 裝不下帶顏色的畫面與大段貼上）。超長、壞 JSON、半截、不認得的動作都回白話錯誤並關連線。
-- 請求（`act`）：`list`、`spawn`{title,cwd,argv,env}、`send`{id,data,paste}、`text`{id}、`meta`{id}、`resize`{id,cols,rows}、`kill`{id}。回應 `{"status":"ok","data":{"kind":…}}` 或 `{"status":"err","data":{"message":"白話"}}`。資料型別沿用 `launch::term_port` 的 `TermListed`、`ViewMeta`。
-- 尚未接線：沒有真的 pty、沒有子命令，沒有任何現有程式呼叫它，也不再接下去。
-
-## Linux 的行程查詢與結束（#2863，不論終端引擎走自己的 term-server 或 WezTerm 都用）
+## Linux 的行程查詢與結束（#2863）
 
 - 遠端關閉／喚醒（PartnerOps）問的是 `Os`。原本非 Windows 的 `RealOs` 程序表回空、判活一律假、結束一律失敗，所以 `guard` 在 Linux 必擋「這個程序不允許結束」。Linux 版現在放在 `app/src-tauri/src/launch/switch/linux_os.rs`（macOS 等其他非 Windows 維持原狀）。
 - 沒有另寫一份 `/proc` 讀法：程序表與命令列用 `term_ident.rs` 的 `ProcOs`，建立時間用 `heartbeat.rs` 的 `process_started_ms`（btime 加 starttime，只到秒），「是不是同一個程序」用 `proc_tree.rs` 的 `same_from`。

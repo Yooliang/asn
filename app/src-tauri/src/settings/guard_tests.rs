@@ -97,7 +97,6 @@ const PENDING_ATOMIC: &[(&str, usize)] = &[
 /// 收緊資料夾走 `restrict_dir`，不准各檔再寫一份（#2863）。次數只准少（settings/atomic.rs 是共用層本身、不在掃描內，它的 private 選項是帶 STATE 語意的原子寫入，不併）；device_id.rs、device_login.rs 不在清單＝必須是 0。
 const PENDING_PRIVATE_MODE: &[(&str, usize)] = &[
     ("util/private_fs.rs", 2),            // 唯一出口：write_private（0600）、restrict_dir（0700）
-    ("term_server/server.rs", 1),         // 終端服務的 socket 檔：bind 之後要改成 0600（不是一般檔案，`write_private` 不適用；父資料夾已先收成 0700，空檔期擋得住；#2863）
     ("device/secret_file.rs", 1),         // 節點金鑰／login.bin 的加密換檔：多了 restrict 與 guard 兩道關卡，不是單純寫私有檔
     ("inbox_mode.rs", 1),                 // 收件匣日誌的附加寫入（append、不換名），不是原子換檔
     ("media/attach_cache.rs", 1),         // 下載附件的 create_new（不跟著同名連結寫出去），不換名
