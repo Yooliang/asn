@@ -3,11 +3,11 @@
 //! 不掛 desktop、不掛 gui：不引用 wezterm、不引用 tauri，無頭與手機的建置都編得進來。
 //! 目前只有 `launch::term::LiveTerms`（wezterm）實作它；之後無頭機自己開 pty 的服務也實作同一個 trait。
 //! wezterm 專屬的事（重啟共用服務、認領、GUI 檢視器、設定檔）不在這裡，仍在 `launch/term.rs`。
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
 /// 窗格的游標與大小
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ViewMeta {
     pub cursor_x: i64,
     pub cursor_y: i64,
@@ -16,7 +16,7 @@ pub struct ViewMeta {
 }
 
 /// `term_list` 的一列。
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct TermListed {
     pub id: String,
     pub profile: String,
