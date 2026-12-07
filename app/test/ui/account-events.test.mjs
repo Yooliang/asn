@@ -48,9 +48,18 @@ test('帳號事件：退訂後全部取消註冊、不再處理', async () => {
   const off = watchAccountEvents(hub, { state: {}, onAuto: async () => { n++ } })
   await hub.ready()
   off()
-  for (const e of ['claude-mod-status', 'claude-account-auto', 'grok-account-auto']) assert.equal(t.live(e), 0, e)
+  for (const e of ['claude-mod-status', 'claude-account-auto', 'grok-account-auto', 'acct-incoming']) assert.equal(t.live(e), 0, e)
   t.fire('claude-account-auto', {})
   assert.equal(n, 0)
+})
+
+test('帳號事件：背景取到別台的切換指令（acct-incoming）就讀一次（asn#2723）', async () => {
+  const t = fakeTauri(), hub = createEventHub({ listen: t.listen })
+  let reads = 0
+  watchAccountEvents(hub, { state: {}, onAuto: async () => {}, readIncoming: async () => { reads++ } })
+  await hub.ready()
+  t.fire('acct-incoming', null)
+  assert.equal(reads, 1)
 })
 
 test('重新登入提醒：auth-signed-out 事件走 hub；attach 重複呼叫不疊訂閱；沒有通道不丟錯', async () => {

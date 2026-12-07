@@ -179,24 +179,21 @@ export function createAccountsUi({ invoke, transport = null, reactive, devices =
     await remoteLoad().catch(() => { /* remoteLoad 自己已把錯誤寫進 r.msg */ })   // 重抓對方的清單（使用中的帳號可能變了）；結果訊息不要被洗掉
     if (!r.msg) r.msg = finalMsg
   }
-  // 本機這邊：定期取走別台送來的切換指令。預設要使用者按確認；設定「信任我自己的設備」就直接切
-  const handleIncoming = async row => {
-    if (!row.needs_confirm) {
-      try {
-        await api.remoteApply(row.id, false)
-        s.msg = `${nodeLabel(row.requested_by)} 要求切換，已切到 ${row.email}。${SWITCH_NOTICE}`
-        s.done.push({ id: row.id, email: row.email, from: row.requested_by, fromLabel: nodeLabel(row.requested_by), vendor: row.vendor === 'grok' ? 'grok' : 'claude' })
-      } catch (e) { s.msg = errText(e) }
-      await refresh(); void report()
-      return
+  // 本機這邊：別台送來的切換指令由 Rust 背景取（asn#2723），這裡只讀它手上的：要確認的跳框、免確認處理過的告訴使用者
+  const incomingRow = row => ({ id: row.id, email: row.email, from: row.requested_by, get fromLabel() { return nodeLabel(row.requested_by) }, vendor: row.vendor === 'grok' ? 'grok' : 'claude' })   // 剛開時名單可能還沒載到，名字顯示時才查
+  const readIncoming = async () => {
+    let box
+    try { box = await api.remotePending() } catch { return 0 }   // 失敗只留出口那一行記錄，這裡不重複
+    const ask = (box?.ask ?? []).filter(row => !s.incoming.some(x => x.id === row.id))
+    for (const row of ask) s.incoming.push(incomingRow(row))
+    const done = box?.done ?? []
+    for (const row of done) {
+      if (row.error) { s.msg = errText(row.error); continue }
+      s.msg = `${nodeLabel(row.requested_by)} 要求切換，已切到 ${row.email}。${SWITCH_NOTICE}`
+      s.done.push(incomingRow(row))
     }
-    s.incoming.push({ id: row.id, email: row.email, from: row.requested_by, fromLabel: nodeLabel(row.requested_by), vendor: row.vendor === 'grok' ? 'grok' : 'claude' })
-  }
-  const pollIncoming = async () => {
-    let rows = []
-    try { rows = await api.remotePending() } catch { return 0 }   // 輪詢：失敗只留出口那一行記錄，這裡不重複
-    for (const row of rows ?? []) await handleIncoming(row)
-    return (rows ?? []).length
+    if (done.length) { await refresh(); void report() }
+    return ask.length + done.length
   }
   const approve = async id => {
     const it = s.incoming.find(x => x.id === id)
@@ -261,7 +258,7 @@ export function createAccountsUi({ invoke, transport = null, reactive, devices =
   }
   return {
     state: s,
-    refresh, refreshQuota, refreshRoster, report, onAuto, loadReports, retryReports, remoteNodes, remoteSelect, remoteLoad, remoteSwitch, switchRow, grokSwitch, pollIncoming, approve, decline, dismissDone, undo, loadTrust, setAllowSwitch,
+    refresh, refreshQuota, refreshRoster, report, onAuto, loadReports, retryReports, remoteNodes, remoteSelect, remoteLoad, remoteSwitch, switchRow, grokSwitch, readIncoming, approve, decline, dismissDone, undo, loadTrust, setAllowSwitch,
     addCurrent: () => run(async () => { const a = await api.save(); s.savedSeq++; return `已加入 ${a.email}。` }),
     // 登入不完整的帳號畫面上已經反灰；這裡再擋一次（Rust 端 switch_impl 也會拒絕）
     switchTo: async email => {

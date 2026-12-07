@@ -1,0 +1,53 @@
+// 別台送來的切換帳號指令要由 Rust 背景取（asn#2723）：以前只有畫面在取，畫面那個程序當掉後手機按切換就整個沒反應。
+// 迴圈本身不結束、要視窗程式才起得來，所以讀原始碼守接線；取到之後怎麼處理由 acct_remote/incoming_tests.rs 守。
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { jsSource } from '../helpers/js-module.mjs'
+
+const SRC = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../src-tauri/src')
+const code = rel => fs.readFileSync(path.join(SRC, rel), 'utf8').split(/\r?\n/).filter(l => !l.trim().startsWith('//')).join('\n')
+const rustFiles = dir => fs.readdirSync(path.join(SRC, dir), { withFileTypes: true }).flatMap(e => {
+  const rel = path.posix.join(dir, e.name)
+  return e.isDirectory() ? rustFiles(rel) : rel.endsWith('.rs') ? [rel] : []
+})
+const fnBody = (text, head) => {
+  const i = text.indexOf(head)
+  assert.ok(i >= 0, `找得到 ${head}`)
+  return text.slice(i, text.indexOf('\n}', i))
+}
+
+test('視窗程式啟動時就開背景迴圈（截圖模式除外），門鈴響立刻叫醒', () => {
+  const setup = code('lib/setup.rs')
+  assert.match(setup, /if handle\.state::<App>\(\)\.shot\.is_none\(\) \{\s*start_acct_incoming\(/)
+  assert.match(setup, /emit\("relay-bell"[^\n]*\n(\s*#\[cfg\(desktop\)\]\n)?\s*acct_remote::INCOMING_WAKE\.notify_one\(\);/)
+})
+
+test('迴圈：取指令、通知畫面、沒人讀就放棄；60 秒一次、等畫面 30 秒', () => {
+  const body = fnBody(code('lib/quota_cmds.rs'), 'fn start_acct_incoming(')
+  for (const must of ['report_loop_with(&acct_remote::INCOMING_WAKE', 'acct_remote::INCOMING_EVERY', 'acct_remote::take_incoming(', 'emit("acct-incoming"', 'sleep(acct_remote::ASK_WAIT)', 'acct_remote::give_up_unread(']) {
+    assert.ok(body.includes(must), `少了 ${must}`)
+  }
+  const incoming = code('accounts/acct_remote/incoming.rs')
+  assert.match(incoming, /INCOMING_EVERY: Duration = Duration::from_secs\(60\);/, '後台 3 分鐘沒人取就作廢，60 秒保底有 3 倍餘裕')
+  assert.match(incoming, /ASK_WAIT: Duration = Duration::from_secs\(30\);/)
+})
+
+test('畫面來讀只讀背景手上的，不自己去後台取', () => {
+  const body = fnBody(code('lib/quota_cmds.rs'), 'fn acct_remote_pending(')
+  assert.ok(body.includes('acct_remote::inbox()'))
+  assert.doesNotMatch(body, /relay_of|\bpending\(/)
+})
+
+test('只有視窗程式會取指令（無視窗版不接，免得收了沒地方確認）', () => {
+  const callers = rustFiles('.').filter(f => !/tests?\.rs$|\/incoming\.rs$/.test(f) && /\btake_incoming\(|\bstart_acct_incoming\(/.test(code(f))).sort()
+  assert.deepEqual(callers, ['lib/quota_cmds.rs', 'lib/setup.rs'])
+})
+
+test('畫面不再定時去取：開起來讀一次（截圖模式除外），其餘靠事件', () => {
+  const list = jsSource('ui/pages/list/list.js')
+  assert.ok(list.includes('if (!info.shot) void core.hub.ready().then(() => accounts.readIncoming())'))
+  assert.doesNotMatch(list, /pollIncoming|setInterval\([^\n]*readIncoming/)
+})

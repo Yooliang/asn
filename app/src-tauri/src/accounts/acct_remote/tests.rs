@@ -511,7 +511,7 @@ fn 設定_預設需要確認_可改成信任自己() {
 }
 
 /// 本機假後端：依動作名回罐頭內容（pending 依序取），記下每個請求（只連 127.0.0.1）
-fn fake_server(pending: Vec<Value>) -> (String, std::sync::Arc<Mutex<Vec<String>>>) {
+pub(super) fn fake_server(pending: Vec<Value>) -> (String, std::sync::Arc<Mutex<Vec<String>>>) {
     use std::io::{Read, Write};
     let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://127.0.0.1:{}/relay", l.local_addr().unwrap().port());
@@ -637,11 +637,11 @@ fn 設定_信任簽章預設開_寫一項不會洗掉另一項_壞檔用預設()
     assert!(!trust_signed(d.path()), "壞檔也能重新寫入");
 }
 
-fn switch_to_home(h: &std::path::Path) -> impl FnOnce(&str) -> Result<String, String> + Send + 'static {
+pub(super) fn switch_to_home(h: &std::path::Path) -> impl FnOnce(&str) -> Result<String, String> + Send + 'static {
     let h = h.to_path_buf();
     move |e: &str| claude_accounts::switch_to(&h, e).map(|o| o.notice).map_err(|e| e.to_string())
 }
-fn two_accounts() -> tempfile::TempDir {
+pub(super) fn two_accounts() -> tempfile::TempDir {
     let home = tempfile::tempdir().unwrap();
     let h = home.path();
     login(h, "u-a", "a@x.test", "A");
@@ -651,7 +651,7 @@ fn two_accounts() -> tempfile::TempDir {
     login(h, "u-a", "a@x.test", "A");
     home
 }
-fn creds(h: &Path) -> String {
+pub(super) fn creds(h: &Path) -> String {
     std::fs::read_to_string(h.join(".claude").join(".credentials.json")).unwrap()
 }
 

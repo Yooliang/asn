@@ -273,7 +273,7 @@ use self::partner_cmds::{agent_models, launch_cwd_browse, launch_cwd_candidates,
 #[allow(unused_imports)]
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
-use self::quota_cmds::{acct_remote_allow_get, acct_remote_allow_set, acct_remote_apply, acct_remote_decline, acct_remote_list, acct_remote_pending, acct_remote_request, acct_remote_status, acct_roster, agent_setup_cancel, agent_setup_plan, agent_setup_remote_allow_get, agent_setup_remote_allow_set, agent_setup_token_fn, quota_minimax_add, quota_minimax_remove, quota_readers_get, quota_readers_set, quota_share_create, quota_share_revoke};
+use self::quota_cmds::{acct_remote_allow_get, acct_remote_allow_set, acct_remote_apply, acct_remote_decline, acct_remote_list, acct_remote_pending, acct_remote_request, acct_remote_status, acct_roster, agent_setup_cancel, agent_setup_plan, agent_setup_remote_allow_get, agent_setup_remote_allow_set, agent_setup_token_fn, quota_minimax_add, quota_minimax_remove, quota_readers_get, quota_readers_set, quota_share_create, quota_share_revoke, start_acct_incoming};
 #[allow(unused_imports)]
 #[cfg(feature = "gui")]
 use self::relay_cmds::{InviteInbox, deliver_invite, invite_pending, relay_ack, relay_group, relay_inbox, relay_list, relay_room_post, relay_room_read, relay_rooms};

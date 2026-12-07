@@ -12,6 +12,13 @@ pub(super) fn prefs(data_dir: &Path) -> crate::settings::AcctPrefsDoc {
     crate::settings::load_in::<crate::settings::AcctPrefsDoc>(data_dir).value
 }
 
+/// 設定是不是照實讀到的。沒存過（檔案不存在）算數；壞檔、暫時讀不到不算：這時任何「免確認」都不成立，一律要在這台按確認（asn#2723）
+pub(super) fn prefs_readable(data_dir: &Path) -> bool {
+    use crate::settings::LoadStatus;
+    let status = crate::settings::load_in::<crate::settings::AcctPrefsDoc>(data_dir).status;
+    !matches!(status, LoadStatus::Recovered | LoadStatus::Unreadable { .. } | LoadStatus::Corrupt { .. })
+}
+
 /// 寫一個設定：持鎖「讀、改、寫」，保留檔裡其他設定與不認得的欄位。
 /// 寫不進去（讀不到原檔、備份失敗、磁碟錯誤）回錯誤字串，呼叫端照舊處理
 pub(super) fn set_pref(data_dir: &Path, f: impl FnOnce(&mut crate::settings::AcctPrefsDoc)) -> Result<(), String> {

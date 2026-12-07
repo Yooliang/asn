@@ -59,14 +59,10 @@ test('接線：m.js 頂層門鈴之後緊接 await core.hub.ready()（原本是 
   assert.equal(lines.filter(isReady).length, 1, '只在頂層那一處等；根元件三處維持不等')
 })
 
-test('接線：list.js 有 2 個門鈴接收處，頂層那個排在 await core.ready() 之前', () => {
+test('接線：list.js 只剩頂層 1 個門鈴接收處（帳號切換的門鈴 asn#2723 起在 Rust），排在 await core.ready() 之前', () => {
   const calls = [...list.matchAll(/core(?:\.hub)?\.on\('relay-bell'/g)]
-  assert.equal(calls.length, 2)
+  assert.equal(calls.length, 1)
   const top = list.indexOf("core.on('relay-bell'")
   const ready = list.indexOf('await core.ready()', top)
   assert.ok(top > 0 && ready > top, "core.on('relay-bell') 必須在 await core.ready() 之前，否則第一聲門鈴可能漏掉")
-})
-
-test('接線：list.js 帳號切換的門鈴只在非截圖模式註冊', () => {
-  assert.ok(/if \(!info\.shot\) \{\s*setInterval\([^\n]*\n\s*core\.hub\.on\('relay-bell', \(\) => void accounts\.pollIncoming\(\)\)\s*\}/.test(list))
 })
