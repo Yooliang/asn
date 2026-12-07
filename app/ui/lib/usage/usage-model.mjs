@@ -4,31 +4,32 @@
 //     ageSec（後台算好的「距今幾秒」，不用這台電腦的時鐘）, device, calc: 'idle' | 'running' | 'failed', calcError,
 //     firstAt（有用量記錄的第一天）, sinceAt（最後一次按重新起算）, sinceTotal（起算後的量）：毫秒或數字，沒有就是 null（舊後台沒帶也當 null）（#2731） }
 // 帳號信箱不由後台的用量帶：呼叫端從既有的帳號對照查出來，用 account 參數傳進來（沒有就不顯示，不寫死）。
-// 規則（議題 #2708，不在這裡改；唯獨壓縮次數的琥珀色已和議題字面不同：議題寫「到 N 次」，#2709 併入後改成「到了自動交接的輪」，#2728 再加上用量條件，以 isCompactHot 為準）：內容用量長條 70% 以下綠、70～89% 黃、90% 以上紅，數字照寫；壓縮次數「到了自動交接的輪」換琥珀色底（有用量讀數：輪數＝已壓縮次數＋1 ≥ 設定的 N 而且用量 ≥ 90%；沒讀數：已壓縮次數 ≥ N；與自動交接同一個規則，見 isCompactHot；手機抽屜的「請交接」是同一個旗標）；
+// 規則（議題 #2708，不在這裡改；唯獨壓縮次數的琥珀色已和議題字面不同：議題寫「到 N 次」，#2709 併入後改成「到了自動交接的輪」，#2728 再加上用量條件，以 isCompactHot 為準）：內容用量長條 70% 以下綠、70～79% 黃、80% 以上紅，數字照寫；壓縮次數「到了自動交接的輪」換琥珀色底（有用量讀數：輪數＝已壓縮次數＋1 ≥ 設定的 N 而且用量 ≥ 80%；沒讀數：已壓縮次數 ≥ N；與自動交接同一個規則，見 isCompactHot；手機抽屜的「請交接」是同一個旗標）；
 // 累積 token 以「N 萬」「N 億」顯示（寫法在 usage-format.mjs）；超過暫定 30 分鐘沒更新只在累積圖示角落加小黃點、明細裡「校準數字」旁寫資料多舊；沒有用量資料（Codex、Gemini）不放空欄位、不放 0。
 // #2731：「重新起算」（起算點存在後台）與「校準數字」（原名「重新計算」，請夥伴所在的電腦重讀對話記錄）是兩顆鈕；起算相關的畫面資料在 usage-since-view.mjs，操作的狀態機在 usage-since.mjs。
 
 import { USAGE_RECALC_TEXT, USAGE_SINCE_TEXT, usageRecalcErrorText } from '../notice/plain-errors.mjs'
+import { CONTEXT_WARN_PCT } from '../account/context-usage.mjs'
 import { countOf, fmtCount } from './usage-format.mjs'
 import { sinceBar, sincePoint, sinceRows, sinceViewOf } from './usage-since-view.mjs'
 
 export const USAGE_STALE_MS = 30 * 60 * 1000   // 暫定 30 分鐘；擁有者說可以調，只改這一個數字
 export const CTX_WARN_PCT = 70
-export const CTX_DANGER_PCT = 90
+export const CTX_DANGER_PCT = CONTEXT_WARN_PCT   // 用量長條變紅：和名單小字變紅、自動交接是同一個數字，只在 context-usage.mjs 定義
 
 /**
  * 輪數＝已壓縮次數＋1：與 Rust 自動交接（bridge/compact.rs 的 round_of、compact/gauge.rs 的 call_ready）同一個規則——
- * 有可信讀數時「輪數 ≥ N 而且用量 ≥ 90%」就叫交接，所以已壓縮 N-1 次就是「第 N 輪」，用量再滿就會交接；設定頁也寫「壓縮過 N-1 次」。
+ * 有可信讀數時「輪數 ≥ N 而且用量 ≥ 80%」就叫交接，所以已壓縮 N-1 次就是「第 N 輪」，用量再滿就會交接；設定頁也寫「壓縮過 N-1 次」。
  * Rust 與 JS 是兩個程式，沒辦法共用函式；test/ui/usage-model-2708.test.mjs 會讀 Rust 原始碼確認 round_of 仍是 count＋1，改了那邊這裡就紅。
  */
 export const compactRound = count => count + 1
 
 /** 自動交接要用量到這個百分比（含）以上才叫夥伴交接：與 Rust compact.rs 的 CONTEXT_CALL_PCT 同一個數字，測試讀 Rust 原始碼對照，改了那邊這裡就紅 */
-export const CONTEXT_CALL_PCT = 90
+export const CONTEXT_CALL_PCT = CONTEXT_WARN_PCT
 
 /**
  * 這位夥伴現在算不算「到了自動交接」：琥珀色的壓縮次數與手機抽屜的「請交接」共用這一個旗標，規則與 Rust 的 call_ready（compact/gauge.rs）一致：
- * - 有用量讀數（pct 是數字）：輪數（已壓縮次數＋1）≥ N 而且 pct ≥ 90 才算（Rust 的 Gauge::Pct）。用量低時輪數到了也不亮，免得白交接一次。
+ * - 有用量讀數（pct 是數字）：輪數（已壓縮次數＋1）≥ N 而且 pct ≥ 80 才算（Rust 的 Gauge::Pct）。用量低時輪數到了也不亮，免得白交接一次。
  * - 沒有讀數（pct 是 null）：只看已壓縮次數 ≥ N（Rust 的 Gauge::Missing）；注意這條的次數基準與上一條差一（沒讀數用次數、有讀數用輪數）。
  * Rust 還有 Gauge::Stale（有讀數、但比最近一次壓縮還舊，這一輪先不叫）：畫面端拿不到讀數的時間，無從對應，不處理。
  * count（已壓縮次數）或 limit（N）缺或 limit ≤ 0：一律不算。純函式。
@@ -67,7 +68,7 @@ export const USAGE_TEXT = Object.freeze({
 /** 後台給的百分比：0～100 的有限數字才算，其餘一律當沒有（null） */
 export const pctOf = v => (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 100 ? Math.round(v) : null)
 
-/** 內容用量長條的顏色等級：低於 70 綠（ok）、70～89 黃（mid）、90 以上紅（high）；沒有數字回 null */
+/** 內容用量長條的顏色等級：低於 70 綠（ok）、70～79 黃（mid）、80 以上紅（high）；沒有數字回 null */
 export function ctxTone(pct) {
   const p = pctOf(pct)
   if (p === null) return null
@@ -130,7 +131,7 @@ export function usageView(friend, { staleMs = USAGE_STALE_MS, local = null, acco
   const pct = pctOf(friend.contextPct ?? u.ctxPct)
   const ctx = pct === null ? null : { pct, text: `${pct}%`, tone: ctxTone(pct), title: USAGE_TEXT.ctxTip(pct) }
   const n = countOf(u.compact), limit = countOf(u.compactLimit) ?? countOf(compactLimit)   // 後台隨用量帶來的優先（#2728 起電腦端會送）；沒帶才用呼叫端從本機設定讀來的；都沒有就不亮琥珀
-  const hot = isCompactHot(n, limit, pct)   // 與自動交接同一個判斷：有讀數要輪數到了而且用量 ≥ 90%，沒讀數只看次數（見 isCompactHot）
+  const hot = isCompactHot(n, limit, pct)   // 與自動交接同一個判斷：有讀數要輪數到了而且用量 ≥ 80%，沒讀數只看次數（見 isCompactHot）
   // 次數不明（後台沒帶、本機也沒有）畫「—」，不能放 0：0 會讓人以為沒壓縮過
   const compact = n === null ? { n: null, limit, hot: false, text: '—', title: USAGE_TEXT.compactUnknown } : { n, limit, hot, text: String(n), title: hot ? USAGE_TEXT.compactHot(n) : USAGE_TEXT.compactTip(n) }
   const t = u.tokens && typeof u.tokens === 'object' && countOf(u.tokens.total) !== null ? u.tokens : null

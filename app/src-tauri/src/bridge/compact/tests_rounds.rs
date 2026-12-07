@@ -1,5 +1,5 @@
 //! #2705 用量讀數怎麼信：壓縮剛發生後狀態檔可能還是壓縮前的舊值（例如 92），不能讓新的一輪一開始就誤觸發；
-//! 讀到過的視窗偶爾一次讀不到，不能當成「讀不到用量」就退回壓縮完才叫；從來讀不到用量的視窗退回「壓縮完才叫」；90% 門檻和畫面端紅色橫幅同一個數字。
+//! 讀到過的視窗偶爾一次讀不到，不能當成「讀不到用量」就退回壓縮完才叫；從來讀不到用量的視窗退回「壓縮完才叫」；用量門檻（80%）和畫面端紅色橫幅同一個數字。
 use super::gauge::{Gauge, GAP_MS};
 use super::tests::handovers;
 use super::*;
@@ -208,6 +208,6 @@ fn _2705_門檻和畫面端紅色橫幅同一個數字() {
     let text = std::fs::read_to_string(&js).expect("讀得到畫面端的用量門檻檔");
     let line = text.lines().find(|l| l.trim_start().starts_with("export const CONTEXT_WARN_PCT")).expect("畫面端有 CONTEXT_WARN_PCT");
     let value: String = line.split('=').nth(1).unwrap_or("").trim_start().chars().take_while(char::is_ascii_digit).collect();
-    assert_eq!(value.parse::<u8>().ok(), Some(CONTEXT_CALL_PCT), "兩邊的 90 要一起改：{line}");
-    assert_eq!(CONTEXT_CALL_PCT, 90);
+    assert_eq!(value.parse::<u8>().ok(), Some(CONTEXT_CALL_PCT), "兩邊的門檻要一起改：{line}");
+    assert_eq!(CONTEXT_CALL_PCT, 80);
 }

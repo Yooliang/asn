@@ -1,5 +1,5 @@
 //! #2705 等前任寫交接的時候它又被壓縮了、交接檔還沒寫出來：這一輪作罷。
-//! 不算失敗（不寄失敗信）、不關舊視窗、狀態機放開、「叫過這一輪」的紀錄留著，下一輪到 90% 照常再叫。
+//! 不算失敗（不寄失敗信）、不關舊視窗、狀態機放開、「叫過這一輪」的紀錄留著，下一輪到門檻（80%）照常再叫。
 //! 交接檔已經寫好的照常交接；後台送來的換班（不知道叫的時候壓縮過幾次）不套用，照舊等。狀態機本身的行為見 `bridge/compact/tests_abandon.rs`。
 use super::*;
 
@@ -74,12 +74,13 @@ async fn _2705_自動交接等前任寫交接時又被壓縮_作罷_不算失敗
     hold.release();
     assert!(released(&r).await, "作罷之後狀態要放開：{:?}", r.log.recent());
     assert_eq!(r.ops.compact_probe().0["sid-220"].state, "remind", "畫面回到『請交接』");
-    assert!(r.log.has("作罷（它在寫交接時又被壓縮了，這一次先不交接，舊視窗還在。之後用量再到 90% 時，會再叫它交接一次。）"), "{:?}", r.log.recent());
+    let abandon = format!("作罷（它在寫交接時又被壓縮了，這一次先不交接，舊視窗還在。之後用量再到 {}% 時，會再叫它交接一次。）", crate::bridge::compact::CONTEXT_CALL_PCT);
+    assert!(r.log.has(&abandon), "{:?}", r.log.recent());
     assert!(!r.log.has("等了很久"), "不是等逾時：{:?}", r.log.recent());
     assert!(!r.log.has("沒成功"), "不是失敗：{:?}", r.log.recent());
     assert!(r.terminated().is_empty(), "舊視窗不關");
     assert_eq!(ledger_entry(&file), json!({ "round": 2, "at": NOW, "done": false }), "第 2 輪叫過的紀錄留著，沒有被標成完成");
-    // 下一輪（第 3 輪）到 90%：照常再叫一次
+    // 下一輪（第 3 輪）到門檻：照常再叫一次
     write_status(&r, Some(95.0), NOW + 10 * MIN);
     r.env.write_on_tell.store(true, Ordering::SeqCst);
     r.ops.compact_rewind_throttle();

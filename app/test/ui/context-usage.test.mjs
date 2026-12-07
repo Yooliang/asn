@@ -1,4 +1,4 @@
-// 上下文用量：名單小字（70％顯示、90％變紅）與升破 90％的提醒（一次升破只提醒一次、降回去再升才再提醒）。
+// 上下文用量：名單小字（70％顯示、80％變紅）與升破 80％的提醒（一次升破只提醒一次、降回去再升才再提醒）。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { CONTEXT_BANNER_MS, notifyPlan as mobilePlan } from '../../ui/lib/mobile/mobile.mjs'
@@ -14,13 +14,13 @@ test('pctOf：0～100 的數字四捨五入成整數，其餘當沒有', () => {
   for (const bad of [-1, 101, NaN, Infinity, '80', null, undefined, {}]) assert.equal(pctOf(bad), null, String(bad))
 })
 
-test('contextLabel：低於 70％不顯示；70～89 一般；90 以上標紅；沒有資料不顯示', () => {
+test('contextLabel：低於 70％不顯示；70～79 一般；80 以上標紅；沒有資料不顯示', () => {
   assert.equal(contextLabel({ contextPct: 69 }), null)
   assert.equal(contextLabel({}), null)
   assert.equal(contextLabel(null), null)
   assert.deepEqual(contextLabel({ contextPct: 70 }), { text: '上下文 70%', danger: false })
-  assert.deepEqual(contextLabel({ contextPct: 89 }), { text: '上下文 89%', danger: false })
-  assert.deepEqual(contextLabel({ contextPct: 90 }), { text: '上下文 90%', danger: true })
+  assert.deepEqual(contextLabel({ contextPct: 79 }), { text: '上下文 79%', danger: false })
+  assert.deepEqual(contextLabel({ contextPct: 80 }), { text: '上下文 80%', danger: true })
   assert.deepEqual(contextLabel({ contextPct: 95 }), { text: '上下文 95%', danger: true })
 })
 
@@ -28,7 +28,7 @@ test('提醒文字', () => {
   assert.equal(contextAlertText('甲', 92), '甲 的上下文已用 92%，快要壓縮了')
 })
 
-test('升破偵測：第一次只記現況；升破一次提醒一次；降回 90 以下再升才再提醒；沒有資料不當成降回', () => {
+test('升破偵測：第一次只記現況；升破一次提醒一次；降回 80 以下再升才再提醒；沒有資料不當成降回', () => {
   const w = createContextWatch()
   const at = (a, b) => [{ id: 'A', contextPct: a }, { id: 'B', contextPct: b }]
   assert.deepEqual(w.update(at(95, 50)), [], '程式剛開就很滿：不算剛升破')
@@ -36,12 +36,12 @@ test('升破偵測：第一次只記現況；升破一次提醒一次；降回 9
   assert.deepEqual(w.update(at(97, 99)), [], '還在高處不再提醒')
   assert.deepEqual(w.update([{ id: 'A', contextPct: null }, { id: 'B', contextPct: null }]), [], '沒資料：不提醒')
   assert.deepEqual(w.update(at(98, 98)), [], '沒資料那輪不算降回去')
-  assert.deepEqual(w.update(at(10, 89)), [], '壓縮後降回去')
-  assert.deepEqual(w.update(at(90, 89)), [{ id: 'A', pct: 90 }], '再升上去才再提醒')
+  assert.deepEqual(w.update(at(10, 79)), [], '壓縮後降回去')
+  assert.deepEqual(w.update(at(90, 79)), [{ id: 'A', pct: 90 }], '再升上去才再提醒')
   assert.deepEqual(w.update(at(90, 90)), [{ id: 'B', pct: 90 }])
 })
 
-test('升破偵測：剛開機後才出現的新視窗一出現就 ≥90，提醒一次', () => {
+test('升破偵測：剛開機後才出現的新視窗一出現就 ≥80，提醒一次', () => {
   const w = createContextWatch()
   w.update([{ id: 'A', contextPct: 10 }])
   assert.deepEqual(w.update([{ id: 'A', contextPct: 10 }, { id: 'N', contextPct: 93 }]), [{ id: 'N', pct: 93 }])
@@ -73,7 +73,7 @@ test('電腦提醒：走既有的 toast，不出聲', () => {
   assert.deepEqual(desktopPlan(n, { toast: false }, 'online'), { sound: null, toast: false })
 })
 
-test('核心：名單升破 90％才發提醒事件，點開用的好友帶在事件上；降回去再升才再發', async () => {
+test('核心：名單升破 80％才發提醒事件，點開用的好友帶在事件上；降回去再升才再發', async () => {
   let members = []
   const roster = pct => [{ id: 'T', name: 'T機', agents: [{ name: 'T-甲', status: 'busy', cwd_label: 'p', context_pct: pct }] }]
   const transport = { list: async () => ({ members: members.map(withCodes) }), inbox: async () => ({ messages: [] }), ack: async () => ({}), sentStatus: async () => [] }
@@ -82,8 +82,8 @@ test('核心：名單升破 90％才發提醒事件，點開用的好友帶在�
   core.on('notify', n => { if (n.kind === 'context') notes.push(n) })
   const step = async pct => { members = roster(pct); await core.refreshRoster(); await sleep(5) }
   await step(60)
-  await step(88); assert.equal(notes.length, 0)
-  assert.equal(core.friends.get(fid('T', 'T-甲')).contextPct, 88)
+  await step(79); assert.equal(notes.length, 0)
+  assert.equal(core.friends.get(fid('T', 'T-甲')).contextPct, 79)
   await step(92)
   assert.equal(notes.length, 1)
   assert.equal(notes[0].friend.id, fid('T', 'T-甲')); assert.equal(notes[0].line, 'T-甲 的上下文已用 92%，快要壓縮了'); assert.equal(notes[0].toast, true)

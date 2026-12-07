@@ -465,18 +465,18 @@ fn 回報內容格式_含_asn_視窗名_launcher_摘要或_null() {
 }
 
 #[test]
-fn 外掛狀態檔_上下文百分比_合格才收_小數四捨五入_其餘當沒有() {
+fn 外掛狀態檔_上下文百分比_已用除以壓縮窗_小數四捨五入_超過一百夾住_其餘當沒有() {
     let d = tempfile::tempdir().unwrap();
     let mut ws = [win("s1", "busy")];
     for (ctx, want) in [
-        (json!({"used":1,"limit":2,"percent":85}), Some(85u8)),
-        (json!({"percent":92.6}), Some(93)),
-        (json!({"percent":0}), Some(0)),
-        (json!({"percent":100}), Some(100)),
-        (json!({"percent":-1}), None),
-        (json!({"percent":101}), None),
-        (json!({"percent":"80"}), None),
-        (json!({"used":5}), None),
+        (json!({"used":198009,"limit":1000000,"percent":20}), Some(50u8)),
+        (json!({"used":367552,"limit":1000000,"percent":37}), Some(92)),
+        (json!({"used":0,"limit":1000000,"percent":0}), Some(0)),
+        (json!({"used":400000,"limit":1000000}), Some(100)),
+        (json!({"used":500000,"limit":1000000}), Some(100)),
+        (json!({"used":-1,"limit":1000000}), None),
+        (json!({"used":"80000"}), None),
+        (json!({"percent":92.6}), None),
         (json!(7), None),
     ] {
         put_status(d.path(), "s1", json!({"sessionId":"s1","state":"busy","at":NOW,"context":ctx}));

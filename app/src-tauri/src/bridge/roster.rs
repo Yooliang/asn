@@ -213,7 +213,7 @@ pub fn apply_mod_status(windows: &mut [Window], dir: &Path, now_ms: u64) {
         if !valid_sid(&sid) {
             continue;
         }
-        if let Some((status, detail, ctx, _)) = read_mod_status(&dir.join(format!("{sid}.json")), &sid, now_ms, context_pct_of) {
+        if let Some((status, detail, ctx, _)) = read_mod_status(&dir.join(format!("{sid}.json")), &sid, now_ms) {
             w.status = Some(status);
             w.detail = detail;
             w.context_pct = ctx;
@@ -251,9 +251,8 @@ fn apply_screen_codes(windows: &mut [Window], dir: &Path, now_ms: u64) {
     }
 }
 
-/// 回（名單狀態, 說明, 上下文用量 %, 那個用量的讀取時間 `ctxAt`）
-/// `pct_of`＝怎麼把狀態檔的用量讀成整數：名單顯示用 `context_pct_of`，壓縮自動交接的觸發用 `context_pct_for_call`
-fn read_mod_status(path: &Path, sid: &str, now_ms: u64, pct_of: fn(&Value) -> Option<u8>) -> Option<(String, Option<String>, Option<u8>, Option<u64>)> {
+/// 回（名單狀態, 說明, 上下文用量 %, 那個用量的讀取時間 `ctxAt`）。用量 %＝已用 token ÷ 這個視窗的壓縮窗（見 `context_pct`）
+fn read_mod_status(path: &Path, sid: &str, now_ms: u64) -> Option<(String, Option<String>, Option<u8>, Option<u64>)> {
     if std::fs::metadata(path).ok()?.len() > MOD_STATUS_MAX_BYTES {
         return None;
     }
@@ -277,7 +276,8 @@ fn read_mod_status(path: &Path, sid: &str, now_ms: u64, pct_of: fn(&Value) -> Op
     let detail = if raw.is_empty() { default_detail.map(String::from) } else { Some(raw.chars().take(MOD_DETAIL_MAX_CHARS).collect()) };
     // 讀取時間不能比檔案的寫入時間晚（外掛是先讀用量、再寫檔）：晚的是壞資料，當沒有，免得一個亂填的未來時間讓舊用量永遠算新
     let ctx_at = v.get("ctxAt").and_then(Value::as_u64).filter(|c| *c <= at);
-    Some((status.to_string(), detail, pct_of(&v), ctx_at))
+    let window = crate::compact_window::window_for(v.get("model").and_then(Value::as_str));
+    Some((status.to_string(), detail, context_pct(&v, window), ctx_at))
 }
 
 /// 狀態檔的上下文用量（%）與「那個用量是什麼時候讀的」（毫秒，`ctxAt`）：壓縮自動交接用（`bridge/compact.rs`），
@@ -285,30 +285,25 @@ fn read_mod_status(path: &Path, sid: &str, now_ms: u64, pct_of: fn(&Value) -> Op
 /// 效期與名單用的是同一份判斷（`read_mod_status`）：沒有狀態檔、過期、已結束、沒有用量欄位都是 None。
 /// 沒有 `ctxAt` 的是舊版外掛：它的心跳只換 `at`、用量照舊，`at` 新不等於用量是新讀的，所以不信（回 None，當讀不到用量）；
 /// 新版外掛每次寫檔與心跳（忙碌時 30 秒）都重讀用量並記下 `ctxAt`。
-/// 用量超過 100 夾成 100（見 `context_pct_for_call`），名單顯示那條路不受影響
+/// 用量超過 100 夾成 100（見 `context_pct`）
 pub fn read_mod_context(dir: &Path, sid: &str, now_ms: u64) -> Option<(u8, u64)> {
     if !valid_sid(sid) {
         return None;
     }
-    let (_, _, ctx, ctx_at) = read_mod_status(&dir.join(format!("{sid}.json")), sid, now_ms, context_pct_for_call)?;
+    let (_, _, ctx, ctx_at) = read_mod_status(&dir.join(format!("{sid}.json")), sid, now_ms)?;
     Some((ctx?, ctx_at?))
 }
 
-/// 狀態檔 context.percent 的原始數字（不是數字、NaN、無限大回 None）：取值只有這一處，兩個範圍判斷（`context_pct_of`、`context_pct_for_call`）各自套自己的規則
-fn context_percent_raw(v: &Value) -> Option<f64> {
-    v.get("context")?.get("percent")?.as_f64().filter(|p| p.is_finite())
-}
-
-/// 狀態檔 context.percent → 0～100 整數（小數四捨五入）；不是數字、負數、超過 100、NaN 一律當沒有（名單顯示用）
-pub fn context_pct_of(v: &Value) -> Option<u8> {
-    context_percent_raw(v).filter(|p| (0.0..=100.0).contains(p)).map(|p| p.round() as u8)
-}
-
-/// 同上，但給「叫夥伴交接」的觸發判斷用：超過 100 的讀數（用量已經超出上限，例如算到 101、150）夾成 100，而不是當讀不到——
-/// 用量爆掉的視窗最該叫它交接，當成讀不到反而會退回「壓縮完才叫」、等到下一次壓縮才動。
-/// 不是數字、負數、NaN 照舊當沒有；名單顯示維持 `context_pct_of` 的樣子，不動
-pub fn context_pct_for_call(v: &Value) -> Option<u8> {
-    context_percent_raw(v).filter(|p| *p >= 0.0).map(|p| p.min(100.0).round() as u8)
+/// 狀態檔 `context.used`（已用 token）÷ 壓縮窗 → 0～100 整數（小數四捨五入），名單顯示、紅色提醒、交接觸發共用這一個（#2835）。
+/// 分母是 `window`（這個視窗的壓縮窗，見 `compact_window`），不是狀態檔的 `context.limit`（那是模型的完整視窗，100 萬）：
+/// Claude 在壓縮窗附近就自動壓縮了，拿完整視窗算會等到 90 萬才叫交接。模型本身的視窗比壓縮窗小時（`limit`）以模型的為準。
+/// 超過 100 夾成 100，不當成壞資料：用量比壓縮窗大是正常的（還沒吃到新設定的舊視窗），這種視窗最該叫它交接，
+/// 當成讀不到會退回「壓縮完才叫」、等到下一次壓縮才動。沒有 `used`、不是數字、負數、NaN 一律當沒有
+pub fn context_pct(v: &Value, window: u64) -> Option<u8> {
+    let c = v.get("context")?;
+    let used = c.get("used")?.as_f64().filter(|u| u.is_finite() && *u >= 0.0)?;
+    let w = crate::compact_window::effective_window(window, c.get("limit").and_then(Value::as_f64));
+    Some(crate::compact_window::percent_of(used, w).min(100.0).round() as u8)
 }
 
 /// 順手清掉 `<dir>` 底下過時的狀態檔：只刪檔名是合法 sessionId 的 .json、內容是完整 JSON 且 sessionId 與檔名相符、
