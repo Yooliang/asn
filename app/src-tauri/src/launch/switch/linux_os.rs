@@ -203,6 +203,25 @@ mod tests {
         let _ = kid.0.wait();
     }
 
+    /// 清單裡「確定是別人的」那些。列出之後、查之前就結束的程序查不到擁有者，不算（#2977：全套測試同時跑，短命的子程序很多）
+    fn others(table: &[Proc], me: u32) -> Vec<u32> {
+        table.iter().filter(|p| owner_uid(p.pid).is_some_and(|u| u != me)).map(|p| p.pid).collect()
+    }
+
+    /// 用真的已收掉的子程序重現「列到了、查的時候不在」；pid 1（root 的）照樣要抓出來
+    #[test]
+    fn _2977_查的時候已經結束的程序不算別人的() {
+        let me = my_uid().unwrap();
+        let mut kid = std::process::Command::new("true").no_window().spawn().unwrap();
+        let gone = kid.id();
+        kid.wait().unwrap();
+        let mk = |pid| Proc { pid, ppid: 1, name: "x".into() };
+        assert_eq!(others(&[mk(gone), mk(std::process::id())], me), Vec::<u32>::new());
+        if me != 0 {
+            assert_eq!(others(&[mk(1)], me), vec![1]);
+        }
+    }
+
     #[test]
     fn _2863_只列自己的程序() {
         let Some(me) = my_uid() else { panic!("讀不到自己的 uid") };
@@ -212,7 +231,7 @@ mod tests {
         }
         let table = RealOs.processes();
         assert!(!table.is_empty());
-        assert!(table.iter().all(|p| owner_uid(p.pid) == Some(me)), "只能有自己的程序");
+        assert_eq!(others(&table, me), Vec::<u32>::new(), "只能有自己的程序");
         assert!(table.iter().all(|p| p.pid != 1), "pid 1 是 root 的，不列");
         assert!(table.iter().any(|p| p.pid == std::process::id()), "自己要在裡面");
     }
