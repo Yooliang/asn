@@ -4,7 +4,7 @@ import { createToolInstall } from '../../lib/launch/tool-install.mjs'
 import { hueOf, initial } from '../../lib/chat/text.mjs'
 import { errorText as knownError, normalizeView as knownView } from '../../lib/device/known-peers.mjs'
 import { launchNoticeLogPath } from '../../lib/launch/auto-resume.mjs'
-import { plainMessage } from '../../lib/notice/plain-errors.mjs'
+import { plainMessage, rawMessage } from '../../lib/notice/plain-errors.mjs'
 import {
   authApi, deviceReplaceApi, invoke, knownDeviceApi, logViewApi, termRemoteApi, windowApi, store,
   transport
@@ -179,7 +179,7 @@ export async function saveLaunchPrefs() {
   try { await transport.launchPrefsSet(prefs); launchMsg.value = '' } catch (e) { console.info('[ASN] launch prefs', e.message); launchMsg.value = `啟動設定沒有存成功：${plainMessage(e)}` }
 }
 // 工作資料夾清單（#1548 ③）：加入、移除都由後端驗證（存在、是資料夾、不重複、不超過上限），這裡只顯示結果；不再提供自由打字
-export const cwdReason = e => String(e?.message ?? e)
+export const cwdReason = rawMessage
 export async function addLaunchCwd() {
   launchCwdMsg.value = ''
   const before = [...launchPrefs.cwdAllow]

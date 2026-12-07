@@ -4,6 +4,11 @@
 /** 這段字裡有沒有中文：後台或電腦端回來的字已經是中文說明，才直接給人看。畫面要判斷「是不是中文」都問這一支 */
 export const hasCjk = s => /[一-鿿]/.test(s)
 
+// 丟出來的東西取成字串。三支遇到沒有訊息的物件、空值時結果不同，各有呼叫端，不要互換
+export const errorString = e => (typeof e === 'string' ? e : e?.message || String(e))   // 沒有訊息就整個轉成字
+export const msgOf = e => String(e?.message ?? e ?? '')                                 // 空值給空字串
+export const rawMessage = e => String(e?.message ?? e)                                  // 空值照樣轉成字
+
 // 手機「認得的電腦」操作沒成功的通用白話
 export const KNOWN_PEER_FAILED_TEXT = '操作沒有成功，請稍後再試。'
 
@@ -29,13 +34,13 @@ export const plainMessage = (e, fallback) => {
 }
 
 /** 設備細部頁安裝 Claude Code 失敗：字串或 Error 都原文顯示（以前 agent-install.mjs 自己的 errText） */
-export const agentSetupErrorText = e => (typeof e === 'string' ? e : e?.message || String(e))
+export const agentSetupErrorText = errorString
 
 /** 引導頁「完成」失敗：字串或 Error 都原文顯示（以前 onboard.js 自己的 String(e?.message ?? e)） */
 export const onboardErrorText = e => stripCode(String(e?.message ?? e))
 
 /** 本機重新登入失敗：字串或 Error 都原文顯示（以前 relogin-flow.mjs 自己的 errText） */
-export const reloginErrorText = e => (typeof e === 'string' ? e : e?.message || String(e))
+export const reloginErrorText = errorString
 
 /** 讀取用量失敗：畫面只給白話，Rust 原文不顯示（出口已寫進 ui.log）。參數留著只是跟其他白話函式同形 */
 export const USAGE_FAILED_TEXT = '暫時讀不到用量，稍後再試一次。'
@@ -79,7 +84,7 @@ export function usageRecalcErrorText(raw) {
 }
 
 /** 帳號卡各操作失敗：字串或 Error 都原文顯示（以前 claude-accounts.mjs 自己的 errText） */
-export const accountsErrorText = e => (typeof e === 'string' ? e : e?.message || String(e))
+export const accountsErrorText = errorString
 
 /** 後台（Rust）回的是中文說明（不超過 max 字）就原樣顯示，其他一律換成 fallback（改名、補好設定共用這一份） */
 export function plainChineseError(e, fallback = KNOWN_PEER_FAILED_TEXT, max = 120) {
@@ -91,7 +96,7 @@ export function plainChineseError(e, fallback = KNOWN_PEER_FAILED_TEXT, max = 12
 export const renameErrorText = e => plainChineseError(e)
 
 /** 終端遠端（代答、代送手機確認）失敗：字串或 Error 都原文顯示（以前 list.js 自己寫的 String(e?.message ?? e)） */
-export const termRemoteErrorText = e => String(e?.message ?? e)
+export const termRemoteErrorText = rawMessage
 
 /** 確認、忘記失敗：只有「沒設螢幕鎖」的說明原樣顯示，其他一律說白話 */
 export function knownPeerErrorText(e) {

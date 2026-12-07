@@ -3,13 +3,12 @@
 // 路徑一律由後端決定：兩個指令都不帶任何參數，前端沒辦法指定要開哪個檔。
 
 import { makeLogViewApi } from '../core/tauri.mjs'
+import { rawMessage as reason } from '../notice/plain-errors.mjs'
 
 export const VIEW_LOG_TEXT = {
   fallback: '記錄檔打不開，已改開記錄資料夾',
   failed: '記錄資料夾也打不開',
 }
-
-const reason = e => String(e?.message ?? e)
 
 /** invoke＝Tauri 的指令呼叫；log＝失敗原因寫到哪（預設 console.info，[ASN] 開頭會一併進 ui.log） */
 export async function openUiLog(invoke, log = (...a) => console.info(...a)) {

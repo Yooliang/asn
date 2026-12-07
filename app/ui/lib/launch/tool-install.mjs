@@ -4,6 +4,7 @@
 
 // 入口旗標 LAUNCH_INSTALL_BTN 在 ./flags.mjs（預設關；擁有者在家用機跑完一次安裝與一次更新之後，另開小 PR 改成 true）
 import { LAUNCH_INSTALL_BTN } from '../core/flags.mjs'
+import { errorString as errText } from '../notice/plain-errors.mjs'
 export const TOOL_INSTALL_TEXT = Object.freeze({
   install: '進行安裝',
   update: '進行更新',
@@ -20,8 +21,6 @@ export const TOOL_INSTALL_TEXT = Object.freeze({
   failInstall: '這次沒有安裝成功，可以再按一次「進行安裝」；原因已記在記錄裡。',
   failUpdate: '這次沒有更新成功，可以再按一次「進行更新」；原因已記在記錄裡。',
 })
-
-const errText = e => (typeof e === 'string' ? e : e?.message || String(e))
 
 /**
  * 這一列該不該有鈕：旗標開、只有 Claude、這台能由 ASN 安裝（install_available，目前只有 Windows）才可能有。

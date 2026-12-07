@@ -3,6 +3,7 @@
 // 畫面上不出現節點代號與 email：節點只留在 view 的 node 欄位給按鈕回呼用，模板不畫它。
 import { isPhoneDevice } from './node-platform.mjs'
 import { agoText } from '../account/cloud-invite.mjs'
+import { msgOf } from '../notice/plain-errors.mjs'
 
 export const REPLACE_TEXT = {
   title: phone => `有一台新的${phone ? '手機' : '電腦'}連上了`,
@@ -59,8 +60,6 @@ export function replaceCardsView(raw, { now = Date.now(), pick = {} } = {}) {
 
 /** 取代成功後畫面上留一句話（renamed＝後台有沒有把舊名字搬給新設備） */
 export const replaceDoneNote = ({ already, renamed }, oldName) => (already ? REPLACE_TEXT.doneAlready : renamed ? REPLACE_TEXT.doneRenamed(oldName) : REPLACE_TEXT.doneKeptName(oldName))
-
-const msgOf = e => String(e?.message ?? e ?? '')
 
 /**
  * 取代後把帳號層的設備設定拉回來：後台已經把舊設備寫進「已移除」並把 rev 往前推，這裡當成「從後台拉到的新版」併入（adoptRemote），

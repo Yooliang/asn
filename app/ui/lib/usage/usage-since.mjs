@@ -4,6 +4,7 @@
 // 結果三種：成功（回傳 ok === true）、失敗（ok:false、後台舊版 404、其他錯誤）、連不上（傳輸層丟出連線例外）。畫面只說白話，原文寫進記錄。
 import { USAGE_SINCE_TEXT as TEXT } from '../notice/plain-errors.mjs'
 import { clockText } from './usage-format.mjs'
+import { activeAtOf } from '../roster/roster.mjs'
 
 export const SINCE_CONFIRM_MS = 3000 // 再按一次確認的等待時間；說明文字裡的「3 秒」要跟這個一致
 export const SINCE_MIN_GAP_MS = 400  // 進入確認後這麼短的時間內的再按忽略：連點兩下（雙擊）不能一路衝過確認直接送出
@@ -16,7 +17,6 @@ const NOT_SIGNED_IN = /尚未登入/      // 本人簽章要先登入：失敗�
 /** 傳輸層丟出的錯誤原文 → 'offline'（連不上）或 'fail'（失敗）。正向比對「連線失敗」，不用排除法：沒看過的錯誤不會被誤判成連不上而讓鈕灰掉 */
 export const sinceErrorKind = raw => (CONNECT_FAILED.test(String(raw ?? '')) ? 'offline' : 'fail')
 
-const atOf = v => { const t = typeof v === 'string' ? Date.parse(v) : NaN; return Number.isFinite(t) && t > 0 ? t : null }
 const jsonOf = v => { try { return JSON.stringify(v) } catch { return String(v) } }
 const fail = (kind, text) => ({ ok: false, kind, text })
 
@@ -29,7 +29,7 @@ export async function runSince({ api, friend, now = Date.now, log = (...a) => co
   if (typeof api?.partnerUsageSince !== 'function') { log('[用量] 重新起算：這個畫面還沒有接上命令'); return fail('fail', TEXT.failNoApi) }
   try {
     const r = await api.partnerUsageSince(buildSinceBody(friend))
-    if (r && r.ok === true) { const at = atOf(r.since_at) ?? now(); return { ok: true, sinceAt: at, text: TEXT.done(clockText(at)) } }
+    if (r && r.ok === true) { const at = activeAtOf(r.since_at) ?? now(); return { ok: true, sinceAt: at, text: TEXT.done(clockText(at)) } }
     log('[用量] 重新起算失敗：', jsonOf(r))
     return fail('fail', TEXT.fail)
   } catch (e) {

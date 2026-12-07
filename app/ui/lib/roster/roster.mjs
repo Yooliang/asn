@@ -25,8 +25,8 @@ export function modOf(m) {
 // 舊後台沒有 a.usage、格式不對、或裡面什麼數字都沒有 → null（畫面走「無用量資料」）。帳號信箱不在這裡（畫面從既有帳號對照取）；內容用量百分比用名單的 contextPct；自動交接次數（compactLimit）讀後台帶來的 compact_limit，沒有（舊電腦端、沒開自動交接）才由畫面從本機設定補。
 const usageNum = v => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null)
 const firstNum = (...vs) => { for (const v of vs) { const n = usageNum(v); if (n !== null) return n } return null }
-// 重新起算（#2731）：後台的 first_at／since_at 是 ISO 時間字串（或 null）→ 毫秒時間戳；不是時間的一律 null。舊後台沒有這三個欄位＝全 null，畫面照舊
-const usageStamp = v => { const t = typeof v === 'string' ? Date.parse(v) : NaN; return Number.isFinite(t) && t > 0 ? t : null }
+// 後台給的 ISO 時間字串 → 毫秒時間戳；沒有或壞值＝null。用在最後活動時間（#397）與重新起算的 first_at／since_at（#2731；舊後台沒有這些欄位＝全 null，畫面照舊）
+export const activeAtOf = v => { const t = typeof v === 'string' ? Date.parse(v) : NaN; return Number.isFinite(t) && t > 0 ? t : null }
 export function usageOf(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
   const tk = raw.tokens && typeof raw.tokens === 'object' ? raw.tokens : null
@@ -39,7 +39,7 @@ export function usageOf(raw) {
     has: true, account: null, ctxPct: null, compact, compactLimit: usageNum(raw.compact_limit), tokens,
     ageSec: usageNum(raw.age_s ?? raw.age_sec), device: typeof raw.device === 'string' ? raw.device.trim().slice(0, 60) : '',
     calc: 'idle', calcError: '',
-    firstAt: usageStamp(raw.first_at), sinceAt: usageStamp(raw.since_at), sinceTotal: usageNum(raw.since_total),
+    firstAt: activeAtOf(raw.first_at), sinceAt: activeAtOf(raw.since_at), sinceTotal: usageNum(raw.since_total),
   }
 }
 /**
@@ -121,9 +121,6 @@ export function piModelNote(a) {
 }
 
 // 一個視窗一列；名字＝視窗名，個人訊息＝資料夾（cwd_label，沒有就空）
-// 後台記的最後活動時間（E1～E3 #397：寄信、群組發言、橋回報的收信與忙碌）ISO 字串 → 毫秒；沒有或壞值＝null
-export const activeAtOf = v => { const t = typeof v === 'string' ? Date.parse(v) : NaN; return Number.isFinite(t) && t > 0 ? t : null }
-
 // 好友一律以「節點/夥伴代號」為鍵（lib/partner-id.mjs）；名字只拿來顯示。名單上沒有代號的條目沒辦法對話、也不能做需要代號的動作，
 // 不列成好友：呼叫端傳 skipped（陣列）就把這些條目（在線的）記進去，畫面據此提示「有幾位暫時沒有編號」；離線的另外記進 skippedOffline（只留記錄，畫面不提示）。
 // 本機程式掃描出來的條目（kind＝process，使用者自己在終端機開的）本來就沒有代號，以「節點/proc:程序編號」為鍵，只顯示。
