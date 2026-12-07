@@ -1,6 +1,7 @@
 //! 安卓版專屬：App 私有資料夾、開系統瀏覽器、收到的檔案存放。
 //! 整個模組只在安卓建置編進去（lib.rs 的 `#[cfg(target_os = "android")] mod android;`）。
 //! 登入的回呼網址與電腦版同一套（本機回送位址，見 auth.rs），所以後台的轉址白名單不用改。
+use crate::relay_cmds::api_signed_by_owner;
 use crate::{attach, relay_of, saved_loc, App};
 use std::path::PathBuf;
 use tauri::{AppHandle, State};
@@ -168,14 +169,6 @@ pub async fn android_acct_status(app: State<'_, App>, ids: Vec<String>) -> Resul
     relay_of(&app)?.acct_switch_status(&ids).await
 }
 
-/// 一定要本人簽章的後台動作（終端請求、權限框、指紋 QR 這幾組共用）：沒登入就回 `need_login`，不打後台
-async fn api_signed_by_owner(app: &App, auth: &crate::auth::AuthState, need_login: &str, action: &str, body: Option<serde_json::Value>) -> Result<serde_json::Value, String> {
-    let r = relay_of(app)?;
-    let token = crate::account::signing_token(auth).await;
-    let Some(t) = token.as_deref().filter(|t| !t.is_empty()) else { return Err(need_login.into()) };
-    r.api_signed(action, body, Some(t)).await
-}
-
 // ---------- 電腦要往終端送字／代答提問的確認（#285、#296；後台 term_req_list／term_req_decide，要本人簽章；桌面才能建立請求，手機只能決定） ----------
 
 /// 待確認的終端請求（哪台電腦、哪個終端與資料夾、預覽前 200 字、有沒有 Enter、選項、雜湊、到期時間）。要本人簽章；沒登入回錯，不打後台。回 { requests: [...] }
@@ -189,21 +182,6 @@ pub async fn android_term_req_list(app: State<'_, App>, auth: State<'_, crate::a
 pub async fn android_term_req_decide(app: State<'_, App>, auth: State<'_, crate::auth::AuthState>, id: String, decision: String, choice_n: Option<i64>, hash: String) -> Result<serde_json::Value, String> {
     let body = crate::relay::build_term_decide_body(&id, &decision, choice_n, &hash)?;
     api_signed_by_owner(&app, &auth, "尚未登入，不能確認終端請求", "term_req_decide", Some(body)).await
-}
-
-// ---------- 手機回答 Claude 夥伴的權限框（#853）
-
-/// 名下電腦的權限框（全文、選項）和最近的結果。一定要本人簽章
-#[tauri::command]
-pub async fn android_perm_req_list(app: State<'_, App>, auth: State<'_, crate::auth::AuthState>) -> Result<serde_json::Value, String> {
-    api_signed_by_owner(&app, &auth, "尚未登入，不能回答權限提示", "perm_req_list", None).await
-}
-
-/// 本人按了一個選項：只有編號、數字、雜湊，沒有文字欄位
-#[tauri::command]
-pub async fn android_perm_req_decide(app: State<'_, App>, auth: State<'_, crate::auth::AuthState>, id: String, choice_n: i64, hash: String) -> Result<serde_json::Value, String> {
-    let body = crate::relay::build_perm_decide_body(&id, choice_n, &hash)?;
-    api_signed_by_owner(&app, &auth, "尚未登入，不能回答權限提示", "perm_req_decide", Some(body)).await
 }
 
 // ---------- 核對電腦指紋時請那台電腦自動跳出 QR Code（#1863；後台 fp_show_request／status／end，一定要本人簽章） ----------

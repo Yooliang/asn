@@ -1,5 +1,5 @@
 // 對話裡的選項框（asn#2439）要畫什麼。這裡只有純函式；請求的內容、選項與保護（延遲啟用、按住、雜湊）都沿用 perm-ask.mjs，
-// 送出也只有原本那一條（android_perm_req_decide），這裡不送任何東西。
+// 送出不在這裡（ask-session.mjs 交給各頁的出口），這裡不送任何東西。
 import { STUCK_SCREENS } from '../launch/stuck-screens.mjs'
 import { plain } from '../chat/text.mjs'
 import { withoutAsn } from '../roster/roster.mjs'

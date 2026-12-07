@@ -158,8 +158,8 @@ export const tableFor = scenario => {
   }
   if (scenario.state.mpermreq) {
     setRoster(t, MBAR_MEMBERS.claude, MBAR_ME)
-    t.android_perm_req_list = { requests: scenario.state.permKind ? permDangerRows(scenario.state.permKind) : mpermreqRows(), recent: [] }
-    if (scenario.state.permKind) t.android_perm_req_decide = { ok: true, status: 'decided' }
+    t.perm_req_list = { requests: scenario.state.permKind ? permDangerRows(scenario.state.permKind) : mpermreqRows(), recent: [] }
+    if (scenario.state.permKind) t.perm_req_decide = { ok: true, status: 'decided' }
   }
   if (scenario.state.mnoself) {
     setRoster(t, MACCT_MEMBERS.two, MROSTER_ME)

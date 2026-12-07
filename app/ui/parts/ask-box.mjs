@@ -3,7 +3,7 @@
 // 只負責畫與轉事件：請求狀態與保護（延遲啟用、按住一秒、雜湊）都在呼叫端。全文用文字節點顯示，不走 v-html。
 import { HELD_HINT } from '../lib/notice/held.mjs'
 import { TEXT, ruleSegments } from '../lib/notice/perm-ask.mjs'
-import { AsnNote } from '../lib/core/ui-kit.mjs'
+import { AsnNote, AsnStatus } from '../lib/core/ui-kit.mjs'
 import { LineIcon } from '../lib/chat/line-icons.mjs'
 
 export const AsnAskBody = {
@@ -14,20 +14,21 @@ export const AsnAskBody = {
     holding: { type: Number, default: null },     // 正在按住的選項編號
     acts: { type: Object, required: true },       // { press, holdStart, holdEnd, holdKey, holdKeyUp }
   },
+  components: { AsnNote, AsnStatus },
   setup: () => ({ TEXT, HELD_HINT, ruleSegments }),
   // #1445 危險提示放在本文框外面的固定位置；字只從電腦端給的代碼查表，絕不從本文推斷；沒比中就什麼都不顯示（不寫「安全」）。
   // 要按住的（o.hold）按滿一秒才送；放開、手指移開、被打斷都取消。其他的點一下就送
   // 沒有選項可按的（多選、要自己打字）只畫全文：按鈕或指路由框給，中間那個空的分支是不讓它接到下面兩句
   template: `<div class="m-perm-warn" v-if="view.risk" role="alert"><b class="m-perm-warn-h">{{ view.risk.title }}</b><ul v-if="view.risk.lines.length"><li v-for="l in view.risk.lines" :key="l">{{ l }}</li></ul><p v-for="n in view.risk.notes" :key="n">{{ n }}</p></div>
     <div class="m-term-preview m-perm-text"><template v-for="(g, i) in ruleSegments(ask.cur.text)" :key="i"><hr class="m-perm-rule" aria-hidden="true" v-if="g.rule"><template v-else>{{ g.text }}</template></template></div>
-    <p class="m-note m-perm-trunc" v-if="view.trunc">{{ view.trunc }}</p>
-    <p class="m-note" v-if="view.held">{{ HELD_HINT }}</p>
+    <asn-note class="m-perm-trunc" v-if="view.trunc">{{ view.trunc }}</asn-note>
+    <asn-note v-if="view.held">{{ HELD_HINT }}</asn-note>
     <template v-else-if="!ask.cur.options.length && !ask.cur.full.length"></template>
-    <p class="m-note" v-else-if="!ask.cur.complete && !ask.cur.full.length">{{ TEXT.incomplete }}</p>
-    <p class="m-note" v-else-if="ask.cur.text.includes('Type something')">{{ TEXT.noType }}</p>
-    <p class="m-err" v-if="ask.error" role="alert">{{ ask.error }}</p>
-    <p :class="ask.result.ok ? 'm-note' : 'm-err'" role="status" v-if="ask.result">{{ ask.result.text }}</p>
-    <p class="m-note" v-else-if="ask.waiting" role="status">{{ TEXT.waiting }}</p>
+    <asn-note v-else-if="!ask.cur.complete && !ask.cur.full.length">{{ TEXT.incomplete }}</asn-note>
+    <asn-note v-else-if="ask.cur.text.includes('Type something')">{{ TEXT.noType }}</asn-note>
+    <asn-status kind="fail" v-if="ask.error" role="alert" :text="ask.error"></asn-status>
+    <asn-status :kind="ask.result.ok ? 'ok' : 'fail'" v-if="ask.result" :text="ask.result.text"></asn-status>
+    <asn-status kind="busy" v-else-if="ask.waiting" :text="TEXT.waiting"></asn-status>
     <div class="m-term-opts" v-else-if="view.opts.length" role="group" :aria-label="TEXT.optionLabel">
       <button type="button" class="m-btn m-term-opt" v-for="o in view.opts" :key="o.n" :class="{ 'm-hold': o.hold, holding: holding === o.n, 'm-opt-deny': o.kind === 'deny' }" :disabled="ask.busy || !ask.armed" :aria-describedby="o.hold ? 'perm-hold-tip-' + o.n : null"
         @click="acts.press(o)" @pointerdown="acts.holdStart(o)" @pointerup="acts.holdEnd()" @pointerleave="acts.holdEnd()" @pointercancel="acts.holdEnd()" @contextmenu.prevent

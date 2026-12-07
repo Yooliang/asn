@@ -274,7 +274,7 @@ pub(super) fn compact_handoff_request(m: State<'_, bridge::Manager>, partner_id:
     Ok(())
 }
 
-/// 打開／關閉「權限框傳到手機」（#853）
+/// 打開／關閉「權限框傳到其他設備」（#853）
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]

@@ -5,6 +5,32 @@ pub(crate) fn relay_of(app: &App) -> Result<Arc<Relay>, String> {
     app.relay.clone().ok_or_else(|| app.init_error.clone().unwrap_or_else(|| "尚未連上 ASN".into()))
 }
 
+/// 一定要本人簽章的後台動作（終端請求、權限框、指紋 QR 這幾組共用）：沒登入就回 `need_login`，不打後台
+#[cfg(feature = "gui")]
+pub(crate) async fn api_signed_by_owner(app: &App, auth: &auth::AuthState, need_login: &str, action: &str, body: Option<Value>) -> Result<Value, String> {
+    let r = relay_of(app)?;
+    let token = crate::account::signing_token(auth).await;
+    let Some(t) = token.as_deref().filter(|t| !t.is_empty()) else { return Err(need_login.into()) };
+    r.api_signed(action, body, Some(t)).await
+}
+
+// ---------- 回答 Claude 夥伴的權限框（#853；手機與電腦的對話共用，#2439）
+
+/// 名下電腦的權限框（全文、選項）和最近的結果。一定要本人簽章
+#[cfg(feature = "gui")]
+#[tauri::command]
+pub(super) async fn perm_req_list(app: State<'_, App>, auth: State<'_, auth::AuthState>) -> Result<Value, String> {
+    api_signed_by_owner(&app, &auth, "尚未登入，不能回答權限提示", "perm_req_list", None).await
+}
+
+/// 本人按了一個選項：只有編號、數字、雜湊，沒有文字欄位
+#[cfg(feature = "gui")]
+#[tauri::command]
+pub(super) async fn perm_req_decide(app: State<'_, App>, auth: State<'_, auth::AuthState>, id: String, choice_n: i64, hash: String) -> Result<Value, String> {
+    let body = crate::relay::build_perm_decide_body(&id, choice_n, &hash)?;
+    api_signed_by_owner(&app, &auth, "尚未登入，不能回答權限提示", "perm_req_decide", Some(body)).await
+}
+
 #[cfg(feature = "gui")]
 #[tauri::command]
 pub(super) async fn relay_list(app: State<'_, App>) -> Result<Value, String> {

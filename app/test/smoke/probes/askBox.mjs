@@ -58,7 +58,7 @@ const FLOWS = {
   await sleep(300);
   if (decided().length) return { ok: false, why: '「不再詢問」點一下就送出了' };
   btns[0].click();
-  globalThis.__smokeOverride = { android_perm_req_list: { requests: [], recent: [{ id: '${ID}', status: 'done' }] } };
+  globalThis.__smokeOverride = { perm_req_list: { requests: [], recent: [{ id: '${ID}', status: 'done' }] } };
   for (let i = 0; i < 30 && !decided().length; i++) await sleep(100);
   const d = decided();
   if (d.length !== 1) return { ok: false, why: '按「同意」沒有送出（或送了 ' + d.length + ' 次）' };
@@ -90,7 +90,7 @@ const FLOWS = {
   if (!await until(box, 80, bell)) return { ok: false, why: '對話裡沒有出框' };
   await sleep(900);
   box().querySelector('.m-term-opt').click();
-  globalThis.__smokeOverride = { android_perm_req_list: { requests: [], recent: [{ id: '${ID}', status: 'failed', detail: '畫面已經換了' }] } };
+  globalThis.__smokeOverride = { perm_req_list: { requests: [], recent: [{ id: '${ID}', status: 'failed', detail: '畫面已經換了' }] } };
   const line = () => (document.querySelector('.m-chat .msgs')?.textContent || '').includes('沒有送出：畫面已經換了');
   if (!await until(line, 100)) return { ok: false, why: '沒送成，對話裡沒有寫原因' };
   const retry = () => [...(box()?.querySelectorAll('button') || [])].find(x => x.textContent.includes('開啟終端選擇'));
@@ -106,7 +106,7 @@ const FLOWS = {
   buddy('小工').click();   // 再開別位的對話
   await sleep(600);        // demo 那筆還在等電腦回報
   if (box() || head().includes('等待選擇')) return { ok: false, why: '別位的對話出現了 demo 的框' };
-  globalThis.__smokeOverride = { android_perm_req_list: { requests: [], recent: [{ id: '${ID}', status: 'failed', detail: '畫面已經換了' }] } };
+  globalThis.__smokeOverride = { perm_req_list: { requests: [], recent: [{ id: '${ID}', status: 'failed', detail: '畫面已經換了' }] } };
   await sleep(3500);       // 結果在看別位的時候回來
   const msgs = () => document.querySelector('.m-chat .msgs')?.textContent || '';
   if (msgs().includes('沒有送出')) return { ok: false, why: '結果寫到別位的對話' };
@@ -116,7 +116,7 @@ const FLOWS = {
   if (!await until(() => msgs().includes('沒有送出：畫面已經換了'))) return { ok: false, why: '回到那則對話看不到沒送成的原因' };`,
   arm: `
   const base = ${JSON.stringify(rows('demo')[0])};
-  const ask = (id, cmd) => { globalThis.__smokeOverride = { android_perm_req_list: { requests: [{ ...base, id, prompt_text: 'Bash command: ' + cmd }], recent: [] } }; bell() };
+  const ask = (id, cmd) => { globalThis.__smokeOverride = { perm_req_list: { requests: [{ ...base, id, prompt_text: 'Bash command: ' + cmd }], recent: [] } }; bell() };
   const buttons = () => box().querySelectorAll('.m-term-opt');
   // 框（或換上來的新一筆）出現的那一刻就看按鈕按不按得下去，順手點一下
   const atOnce = text => new Promise(resolve => {
@@ -181,7 +181,7 @@ const FLOWS = {
   expire: `
   if (!await until(bar, 80, bell)) return { ok: false, why: '別的夥伴在問，畫面上方沒有出那一條' };
   const core = globalThis.__TAURI__.core, real = core.invoke;   // 之後清單查不到（沒網路）
-  core.invoke = (cmd, args) => (cmd === 'android_perm_req_list' ? Promise.reject('暫時連不上') : real(cmd, args));
+  core.invoke = (cmd, args) => (cmd === 'perm_req_list' ? Promise.reject('暫時連不上') : real(cmd, args));
   if (!await until(() => !bar(), 200)) return { ok: false, why: '查不到清單時，過期的那一條一直掛著' };`,
   leave: `
   if (!await until(box, 80, bell)) return { ok: false, why: '對話裡沒有出框' };
@@ -190,7 +190,7 @@ const FLOWS = {
   if (!await until(bar, 20)) return { ok: false, why: '離開對話後，上方沒有出那一條' };
   if (!bar().textContent.includes('demo 等待選擇')) return { ok: false, why: '那一條寫錯人：' + bar().textContent };
   if (decided().length) return { ok: false, why: '離開對話不該送出任何選擇' };
-  globalThis.__smokeOverride = { android_perm_req_list: { requests: [], recent: [] } };   // 電腦那邊處理掉了，沒有門鈴
+  globalThis.__smokeOverride = { perm_req_list: { requests: [], recent: [] } };   // 電腦那邊處理掉了，沒有門鈴
   if (!await until(() => !bar(), 90)) return { ok: false, why: '電腦處理掉了，上方那一條還在' };`,
 }
 
@@ -235,6 +235,6 @@ export default {
     const members = stuck ? STUCK : kind === 'fail' ? STUCK_PERM : kind === 'away_fail' || another || lost ? TWO : null
     // 這支手機看得了那台的終端：開之前的本人確認（__confirmViewer）一起給，跟 mtermview 的假後台同一套
     const term = kind === 'open' || kind === 'fail' ? { __confirmViewer: 'ok', term_view_remote_available: true, term_view_remote_start: { id: 'v1', expires_s: Math.floor(Date.now() / 1000) + 600 }, term_view_remote_set: null, term_view_remote_stop: null } : {}
-    return { ...(members ? { relay_list: { members } } : {}), ...term, android_perm_req_list: { requests, recent: [] }, android_perm_req_decide: { ok: true, status: 'decided' } }
+    return { ...(members ? { relay_list: { members } } : {}), ...term, perm_req_list: { requests, recent: [] }, perm_req_decide: { ok: true, status: 'decided' } }
   },
 }

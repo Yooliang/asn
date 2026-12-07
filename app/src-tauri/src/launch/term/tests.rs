@@ -5157,7 +5157,7 @@ mod mux_mode {
     }
 
     #[test]
-    fn 手機_入口只接_perm_remote_其他路都接不到() {
+    fn 手機那支_遠端打字_啟動器_命令列與一般命令都接不到() {
         for src in [include_str!("../../view/term_remote.rs"), crate::settings::src_scan::module_source("bridge/launcher.rs"), include_str!("../../cli/mod.rs"), crate::settings::src_scan::module_source("lib.rs"), include_str!("../../android/android.rs")] {
             for name in ["partner_phone_offer", "partner_phone_answer", "phone_offer_with", "phone_answer_with"] {
                 assert!(!src.contains(name), "{name}");

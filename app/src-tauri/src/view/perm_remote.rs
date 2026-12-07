@@ -7,6 +7,10 @@
 //! `term_remote` 拒絕夥伴視窗的規則不動。內容經後台、只給本人，沒有端對端加密（擁有者定，設備金鑰放 0.2.7）。
 use std::collections::HashMap;
 
+/// 本人在這台電腦的對話裡回答自己夥伴的框（#2439）：同一份內容、同一支送鍵，只給本機畫面
+#[cfg(feature = "gui")] #[path = "ask_local.rs"]
+pub(crate) mod ask_local;
+
 /// 和後台 migration 的 expires_at 相同：到了就當這筆結束，框還在就重發
 const REQ_TTL_MS: u64 = 600_000;
 /// 同一個框最多發幾次（10 分鐘一次，共一小時），之後只留本機提示
@@ -22,7 +26,7 @@ const ABSENT_GRACE: u32 = 3;
 /// 同一扇視窗出現新的內容，要連續幾輪都是同一個才算換了一個框：換題的過渡畫面每輪都在變，湊不滿（#921）
 const SWITCH_STABLE: u32 = 2;
 
-// 使用者關掉了「權限框傳到手機」（存在 bridge.json 的 perm_phone_off）
+// 使用者關掉了「權限框傳到其他設備」（存在 bridge.json 的 perm_phone_off）
 user_off_switch!();
 
 #[derive(Debug, Clone, PartialEq)]
@@ -219,6 +223,20 @@ mod live {
         true
     }
 
+    /// 一個框給畫面看的內容。傳到手機（`tick`）和這台電腦的對話（`ask_local`）用同一份
+    pub(crate) fn offer_body(o: &PhoneOffer) -> Value {
+        let options: Vec<Value> = o.options.iter().map(|x| json!({ "n": x.n, "label": x.label })).collect();
+        let mut body = json!({ "window_name": o.name, "prompt_text": o.text, "complete": o.complete, "options": options, "hash": o.hash });
+        // #1445：權限框另外帶完整選項、危險代碼、截斷前字數（舊後台不認得這幾欄，會照舊只收上面那些）
+        if !o.options_full.is_empty() {
+            let full: Vec<Value> = o.options_full.iter().map(|x| json!({ "n": x.n, "label": x.label, "kind": crate::launch::claude_screen::option_kind_code(x.kind) })).collect();
+            body["options_full"] = json!(full);
+            body["risk"] = json!({ "codes": o.risk.codes, "uncertain": o.risk.uncertain });
+            body["full_len"] = json!(o.full_len);
+        }
+        body
+    }
+
     /// 一般一輪（每 TICK_SECS）：掃描、建立／撤回；take_due＝這一輪該不該順便領取（由呼叫端用 should_take 決定）。回傳這輪有沒有領取
     pub async fn tick(relay: &Relay, terms: &Arc<LiveTerms>, data_dir: &Path, tracker: &mut Tracker, take_due: bool) -> bool {
         let offers = current_offers(terms).await;
@@ -230,15 +248,7 @@ mod live {
                 Action::Cancel { id } => result(relay, data_dir, &id, "cancelled", "-", "提示已經不在了").await,
                 Action::Create { name, hash } => {
                     let Some((p, o)) = offers.iter().find(|(p, o)| p.to_string() == name && o.hash == hash) else { continue };
-                    let options: Vec<Value> = o.options.iter().map(|x| json!({ "n": x.n, "label": x.label })).collect();
-                    let mut body = json!({ "window_name": o.name, "prompt_text": o.text, "complete": o.complete, "options": options, "hash": o.hash });
-                    // #1445：權限框另外帶完整選項、危險代碼、截斷前字數（舊後台不認得這幾欄，會照舊只收上面那些）
-                    if !o.options_full.is_empty() {
-                        let full: Vec<Value> = o.options_full.iter().map(|x| json!({ "n": x.n, "label": x.label, "kind": crate::launch::claude_screen::option_kind_code(x.kind) })).collect();
-                        body["options_full"] = json!(full);
-                        body["risk"] = json!({ "codes": o.risk.codes, "uncertain": o.risk.uncertain });
-                        body["full_len"] = json!(o.full_len);
-                    }
+                    let body = offer_body(o);
                     let partner_id = reportable(terms.directory().as_ref(), p);
                     let sent = send_create(body, partner_id, |b| relay.api("perm_req_create", Some(b))).await;
                     match sent.ok().and_then(|v| v.get("id").and_then(Value::as_str).map(str::to_string)) {
@@ -256,6 +266,8 @@ mod live {
 
 }
 
+#[cfg(feature = "gui")]
+pub(crate) use live::offer_body;
 #[cfg(feature = "gui")]
 pub use live::{take_step, tick};
 

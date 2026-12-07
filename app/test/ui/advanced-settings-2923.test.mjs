@@ -46,7 +46,7 @@ const stOf = (over = {}) => ({
   launch: { tools: [], maxPerHour: 6, cwdList: [], cwdSuggest: [], cwdMsg: '', msg: '' }, ...over,
 })
 const desk = (catKey, over) => mountComponent(SettingsPanel, { st: stOf(over), catKey, meAv: '' })
-const CLAUDE_BOXES = ['壓縮自動交接', '壓縮幾次', '夥伴卡住時跳提示', '權限框傳到手機']
+const CLAUDE_BOXES = ['壓縮自動交接', '壓縮幾次', '夥伴卡住時跳提示', '權限框傳到其他設備']
 
 test('#2923 分類排在「帳號」後面、手機也有；各家與副標照定案', () => {
   const keys = SETTING_CATS.map(c => c.key)
@@ -90,16 +90,17 @@ test('#2923 電腦 Claude 頁：換帳號開關、這台電腦三項、外掛狀
     assert.equal(boxOf(m, '壓縮自動交接').checked, true)
     assert.equal(boxOf(m, '壓縮幾次').value, '4')
     assert.equal(boxOf(m, '夥伴卡住時跳提示').checked, false)
-    assert.equal(boxOf(m, '權限框傳到手機').checked, true)
+    assert.equal(boxOf(m, '權限框傳到其他設備').checked, true)
     const off = desk('advanced:claude', { bridge: { ...BRIDGE, permPhone: false } })
-    try { assert.equal(boxOf(off, '權限框傳到手機').checked, false, '勾選值跟著這台的設定') } finally { off.unmount() }
+    try { assert.equal(boxOf(off, '權限框傳到其他設備').checked, false, '勾選值跟著這台的設定') } finally { off.unmount() }
+    assert.ok(textOf(m).includes('你的手機和其他電腦開著 ASN 時會跳出權限框，可以直接在那裡回答。'), '這個開關管哪些設備能代你回答，不能只講手機（#2439）')
     assert.ok(textOf(m).includes('上面的「換帳號後自動選繼續」開著時'), '說明裡的位置跟著改')
     assert.ok(!textOf(m).includes('帳號頁的'))
     assert.equal(m.find('section[aria-label="Claude 外掛"] small').textContent, '已安裝 v1.2.3，ASN 更新時會一起更新')
     await m.trigger(boxOf(m, '壓縮自動交接'), 'change', { checked: false })
     await m.trigger(boxOf(m, '壓縮幾次'), 'change', { value: '5' })
     await m.trigger(boxOf(m, '夥伴卡住時跳提示'), 'change', { checked: true })
-    await m.trigger(boxOf(m, '權限框傳到手機'), 'change', { checked: false })
+    await m.trigger(boxOf(m, '權限框傳到其他設備'), 'change', { checked: false })
     assert.deepEqual(m.emitted('act'), [['bridge-compact', false], ['bridge-compact-n', 5], ['bridge-screen-watch', true], ['bridge-perm-phone', false]])
   } finally { m.unmount() }
 })

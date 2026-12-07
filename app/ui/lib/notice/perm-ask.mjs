@@ -106,7 +106,7 @@ export function truncNote(cur) {
   return cur.fullLen > shown ? TEXT.truncated(cur.fullLen - shown) : ''
 }
 
-/** 手機按了一個選項：回給 android_perm_req_decide 的參數；不在清單裡回 null（不送） */
+/** 按了一個選項：回給 perm_req_decide（或本機那一支）的參數；不在清單裡回 null（不送） */
 export function decideArgs(cur, n) {
   if (!cur || !(cur.options.some(o => o.n === n) || (cur.full ?? []).some(o => o.n === n))) return null
   return { id: cur.id, choiceN: n, hash: cur.hash }

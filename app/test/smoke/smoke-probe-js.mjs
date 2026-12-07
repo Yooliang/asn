@@ -183,7 +183,7 @@ export const LAUNCH_SET_BOX_JS = `const box = await waitFor(() => [...document.q
 export const TERM_OPT_BTNS_JS = `const btns = [...panel.querySelectorAll('.m-term-opt')];`
 export const CHAT_LIST_EL_JS = `const chats = document.querySelector('.chat-list');`
 export const CRLF_JS = `const CR = String.fromCharCode(13), LF = String.fromCharCode(10), CRLF = CR + LF;`
-export const PERM_DECIDED_JS = `const decided = () => (globalThis.__smokeCalls || []).filter(c => c[0] === 'android_perm_req_decide');`
+export const PERM_DECIDED_JS = `const decided = () => (globalThis.__smokeCalls || []).filter(c => c[0] === 'perm_req_decide');`
 // 手機的詢問（asn#2439）：正在看那位就接在對話裡，否則畫面上方一條、點了進去。接在 SLEEP_JS 後面，跑完 panel＝對話裡的框
 export const ASK_BOX_JS = `
   const ring = () => { for (const fn of ((globalThis.__smokeListeners || {})['relay-bell'] || [])) fn({ event: 'relay-bell', payload: null }) };

@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="../../parts/style-shell.css">
 <link rel="stylesheet" href="../../parts/style-chat-media.css">
 <link rel="stylesheet" href="../../parts/style-settings.css">
+<link rel="stylesheet" href="../../parts/ask-box.css">
 <link rel="stylesheet" href="../../themes/base/kit.css">
 <link rel="stylesheet" href="../../themes/base/group.css">
 <link rel="stylesheet" href="../../themes/shared/skin-common.css">
@@ -27,7 +28,7 @@
       <button class="tb close" @click="ctl('close')" aria-label="關閉對話" title="關閉"><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2.6 2.6l6.8 6.8M9.4 2.6l-6.8 6.8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
     </span>
   </header>
-  <chat-pane :open-member="openMember" :friend="f" :me="me" :log="log" :friend-av="friendAv" :me-av="meAv" :event-hub="eventHub" :skin="skin" :dp-mode="look.dpMode" :bubble="look.bubble" :toolbar="look.toolbar" :dp-collapsed="look.collapsed" :photo-api="photoApi" :shot-api="shotApi" :usage-api="usageApi" :usage-account="usageAccount" :compact-limit="compactLimit" :being-viewed="beingViewed" @viewed-stop="viewedStop" :voice="voice" :hint-names="roster" :agent-api="transport" :self-node="selfNode" :term-view-api="termViewApi" :load-older="loadOlder" :room-cards="cards" :group-menu="true" @group-menu="groupMenu" @group-decide="groupDecide" @send="send" @nudge="nudge" @bar-record="barRecord" @attach="attach" @toggle-dp="toggleDp" @call-state="callState"></chat-pane>
+  <chat-pane :open-member="openMember" ref="paneEl" :friend="f" :me="me" :log="log" :friend-av="friendAv" :me-av="meAv" :event-hub="eventHub" :skin="skin" :dp-mode="look.dpMode" :bubble="look.bubble" :toolbar="look.toolbar" :dp-collapsed="look.collapsed" :photo-api="photoApi" :shot-api="shotApi" :usage-api="usageApi" :usage-account="usageAccount" :compact-limit="compactLimit" :being-viewed="beingViewed" @viewed-stop="viewedStop" :voice="voice" :hint-names="roster" :agent-api="transport" :self-node="selfNode" :term-view-api="termViewApi" :load-older="loadOlder" :room-cards="cards" :group-menu="true" @group-menu="groupMenu" @group-decide="groupDecide" @send="send" @nudge="nudge" @bar-record="barRecord" @attach="attach" @toggle-dp="toggleDp" @call-state="callState"><template #msgs-tail><asn-ask-box v-if="askBox" :box="askBox" :body="askBody" @open="openAskTerm"></asn-ask-box></template></chat-pane>
   <asn-toast></asn-toast>
 </div>
 <script src="../../vendor/vue.global.prod.js"></script>
