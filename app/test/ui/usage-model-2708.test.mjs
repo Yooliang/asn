@@ -9,6 +9,7 @@ import { USAGE_BAR_KEY, readUsageBar, writeUsageBar } from '../../ui/lib/usage/u
 import { usageOf, buildFriends } from '../../ui/lib/roster/roster.mjs'
 import { normalizeNav, usageNav } from '../../ui/lib/mobile/mobile.mjs'
 import { LOCAL_KEYS } from '../../ui/lib/settings/local-prefs.mjs'
+import { CONTEXT_SHOW_PCT, contextLabel } from '../../ui/lib/account/context-usage.mjs'
 
 const usage = (o = {}) => ({ has: true, account: null, ctxPct: null, compact: 2, compactLimit: 4, tokens: { total: 1_680_000, here: 410_000, before: 1_270_000, sub: 90_000, cacheRead: 37_770_000 }, ageSec: 60, device: '工作機', calc: 'idle', calcError: '', ...o })
 const friend = (o = {}, u = usage()) => ({ id: 'M1/p1', engine: 'claude', contextPct: 62, usage: u, ...o })
@@ -19,6 +20,14 @@ test('內容用量顏色：69 綠、70 黃、79 黃、80 紅（80＝自動交接
   assert.equal(ctxTone(null), null); assert.equal(ctxTone(101), null); assert.equal(ctxTone(NaN), null)
   assert.equal(usageView(friend({ contextPct: 91 })).ctx.tone, 'high')
   assert.equal(usageView(friend({ contextPct: 91 })).ctx.text, '91%', '數字照寫，不能只靠顏色')
+})
+
+test('70％只定一次（#2773）：用量長條變黃的門檻就是名單小字出現的門檻，用量列不自己再定一個', () => {
+  assert.equal(ctxTone(CONTEXT_SHOW_PCT - 1), 'ok'); assert.equal(ctxTone(CONTEXT_SHOW_PCT), 'mid')
+  assert.equal(contextLabel({ contextPct: CONTEXT_SHOW_PCT - 1 }), null)
+  assert.equal(contextLabel({ contextPct: CONTEXT_SHOW_PCT })?.text, `上下文 ${CONTEXT_SHOW_PCT}%`)
+  const src = fs.readFileSync(new URL('../../ui/lib/usage/usage-model.mjs', import.meta.url), 'utf8')
+  assert.equal(/CTX_WARN_PCT|_PCT\s*=\s*70\b|>=\s*70\b/.test(src), false)
 })
 
 test('累積 token 寫法：1,680,000＝「168 萬」、不足一萬照原數、上億用「億」、沒有數字＝空字串', () => {

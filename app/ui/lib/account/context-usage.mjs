@@ -1,7 +1,7 @@
 // Claude 視窗的上下文用量：名單上的小字提示與「快要壓縮了」提醒。純函式，可單測。
 // 資料來源：外掛狀態檔的 context.percent → 內建收發室回報名單的 context_pct（0～100 整數，沒有就不帶）。
 
-export const CONTEXT_SHOW_PCT = 70   // 達到這個百分比，名單上才顯示小字
+export const CONTEXT_SHOW_PCT = 70   // 達到這個百分比，名單上才顯示小字；也是用量長條變黃的門檻（usage-model.mjs 直接用它）
 // 達到這個百分比，小字變紅，並跳一次提醒；也是用量長條變紅、「到了自動交接」的門檻（usage-model.mjs 直接用它）。
 // 百分比＝已用 token ÷ 這個視窗的壓縮窗（Rust 端算好才送來，見 compact_window）；與 Rust compact.rs 的 CONTEXT_CALL_PCT 同一個數字，測試讀 Rust 原始碼對照
 export const CONTEXT_WARN_PCT = 80

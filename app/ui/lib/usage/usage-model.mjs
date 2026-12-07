@@ -9,12 +9,11 @@
 // #2731：「重新起算」（起算點存在後台）與「校準數字」（原名「重新計算」，請夥伴所在的電腦重讀對話記錄）是兩顆鈕；起算相關的畫面資料在 usage-since-view.mjs，操作的狀態機在 usage-since.mjs。
 
 import { USAGE_RECALC_TEXT, usageRecalcErrorText } from '../notice/plain-errors.mjs'
-import { CONTEXT_WARN_PCT, pctOf } from '../account/context-usage.mjs'   // pctOf：後台給的百分比（0～100 的有限數字才算，其餘當沒有）全專案只有這一份
+import { CONTEXT_SHOW_PCT, CONTEXT_WARN_PCT, pctOf } from '../account/context-usage.mjs'   // pctOf：後台給的百分比（0～100 的有限數字才算，其餘當沒有）全專案只有這一份
 import { countOf, fmtCount } from './usage-format.mjs'
 import { sinceBar, sincePoint, sinceRows, sinceViewOf } from './usage-since-view.mjs'
 
 export const USAGE_STALE_MS = 30 * 60 * 1000   // 暫定 30 分鐘；擁有者說可以調，只改這一個數字
-export const CTX_WARN_PCT = 70
 export const CTX_DANGER_PCT = CONTEXT_WARN_PCT   // 用量長條變紅：和名單小字變紅、自動交接是同一個數字，只在 context-usage.mjs 定義
 
 /**
@@ -69,7 +68,7 @@ export const USAGE_TEXT = Object.freeze({
 export function ctxTone(pct) {
   const p = pctOf(pct)
   if (p === null) return null
-  return p >= CTX_DANGER_PCT ? 'high' : p >= CTX_WARN_PCT ? 'mid' : 'ok'
+  return p >= CTX_DANGER_PCT ? 'high' : p >= CONTEXT_SHOW_PCT ? 'mid' : 'ok'
 }
 
 /** token 數字：用量列自己的寫法（usage-format.mjs 的 fmtCount，#2731 規則 ⑦：不到 1 萬照寫、1 萬起「萬」、滿 1 萬萬「億」、再滿「兆」；1,680,000 → 168 萬）。沒有數字回空字串。帳號用量頁另有自己的 fmtTokens，不動 */

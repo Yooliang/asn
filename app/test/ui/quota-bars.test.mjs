@@ -2,14 +2,15 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { LOW_PCT, NO_QUOTA_TEXT, resetIn } from '../../ui/lib/account/account-quota.mjs'
+import { NO_QUOTA_TEXT, quotaBar, resetIn } from '../../ui/lib/account/account-quota.mjs'
 
 const read = f => fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
 const NOW = Date.parse('2026-10-28T10:00:00Z')
 
-test('警示線：剩 20% 以下', () => {
-  assert.equal(LOW_PCT, 20)
+test('額度條不帶自己的警示線（#2773）：顏色只由圓環那兩條門檻決定，沒人讀的 20％與 low 欄位不准回來', () => {
+  assert.deepEqual(Object.keys(quotaBar('weekly', '每週', 5, null, NOW)), ['key', 'label', 'pct', 'reset', 'expired'])
+  assert.equal(/LOW_PCT|\blow\s*:/.test(read('ui/lib/account/account-quota.mjs')), false)
 })
 
 test('重置時間：不到 1 小時、已過、沒有', () => {
