@@ -16,6 +16,8 @@ pub enum Cmd {
     Run(RunOpts),
     /// 裝置授權登入：印短碼、等人在已登入的 ASN 核准、把金鑰存進資料夾
     Login(LoginOpts),
+    /// 遠端管理開關：on／off／status，以及遠端打字、手機可看（#2863）
+    Remote(crate::headless_remote::RemoteCmd),
 }
 
 #[derive(Debug, PartialEq, Eq, Default, Clone)]
@@ -36,7 +38,7 @@ pub struct RunOpts {
     pub respond: bool,
 }
 
-const USAGE: &str = "用法：asn-bridge run [--engine-only | --inbox | --respond]\n       asn-bridge login [--url <後端網址>] [--home <資料夾>]\n\
+const USAGE: &str = "用法：asn-bridge run [--engine-only | --inbox | --respond]\n       asn-bridge login [--url <後端網址>] [--home <資料夾>]\n       asn-bridge remote status | on | off | input on|off | mobile on|off\n\
   login          還沒有金鑰時用：印出短碼，請人在已登入的 ASN 輸入核准，金鑰自動存進資料夾的 <代號>.key（權限 600，不會顯示）\n\
   run            讀資料夾（ASN_HOME，預設 ~/.asn，舊的 ~/.irori-relay 也認）裡的節點金鑰，啟動內建的收發信核心（收信、門鈴、名單回報）\n\
   --engine-only  只有引擎：不啟動 claude -p 的自動回信 worker（也可設環境變數 ASN_BRIDGE_ENGINE_ONLY=1）\n\
@@ -44,8 +46,18 @@ const USAGE: &str = "用法：asn-bridge run [--engine-only | --inbox | --respon
                  （視窗名取 ASN_INBOX_NAME，預設節點代號；也可設環境變數 ASN_BRIDGE_INBOX=1）\n\
   --respond      自動回信模式：沒有互動視窗的 Linux 主機，讓內建 claude -p 自己當一個可收信的視窗（名單回報、收信、群組叫醒都由它回答並寄回；需已登入 claude）\n\
                  （視窗名取 ASN_INBOX_NAME，預設節點代號；也可設環境變數 ASN_RESPOND=1；與 --inbox、--engine-only 互斥）\n\
+  remote         遠端管理開關（這台沒有設定頁，用它看與改；不用重新啟動就生效）：\n\
+\x20\x20\x20\x20remote status         列出遠端管理、遠端打字、手機可看三項現在是開還是關，以及怎麼改\n\
+\x20\x20\x20\x20remote on|off         開或關遠端管理（同一個帳號的其他設備能不能看這台的終端畫面、替這台開關視窗）\n\
+\x20\x20\x20\x20remote input on|off   開或關遠端打字（要先開遠端管理才有作用；預設開）\n\
+\x20\x20\x20\x20remote mobile on|off  開或關手機可看（要先開遠端管理才有作用；預設開）\n\
   --version      顯示版本\n\
   --help         顯示這段說明";
+
+/// 說明文字（給測試核對用語）
+pub fn usage() -> &'static str {
+    USAGE
+}
 
 /// 解析命令列（不含程式名）。`env_engine_only`＝環境變數 ASN_BRIDGE_ENGINE_ONLY 的值
 pub fn parse_args(args: &[String], env_engine_only: Option<&str>) -> Result<Cmd, String> {
@@ -74,6 +86,7 @@ pub fn parse_args_envs(args: &[String], env_engine_only: Option<&str>, env_inbox
             }
             Ok(Cmd::Login(o))
         }
+        Some("remote") => crate::headless_remote::parse(&it.cloned().collect::<Vec<_>>()).map(Cmd::Remote),
         Some("run") => {
             let mut o = RunOpts { engine_only: truthy(env_engine_only), inbox: truthy(env_inbox), respond: truthy(env_respond) };
             for a in it {
@@ -126,6 +139,7 @@ pub fn main_with(args: &[String]) -> i32 {
         }
         Ok(Cmd::Run(o)) => run(o),
         Ok(Cmd::Login(o)) => login(o),
+        Ok(Cmd::Remote(c)) => crate::headless_remote::run(c),
         Err(e) => {
             say(&format!("{e}\n{USAGE}"));
             2
@@ -149,13 +163,55 @@ fn login(o: LoginOpts) -> i32 {
     };
     crate::rt::block_on(async move {
         match crate::device_login::login(&client, &url, &dir, &say).await {
-            Ok(_) => 0,
+            Ok(id) => {
+                say(&login_hint(&dir, &id));
+                0
+            }
             Err(e) => {
                 say(&format!("asn-bridge login：{e}"));
                 1
             }
         }
     })
+}
+
+/// login 會寫進家目錄的項目名（金鑰檔、節點代號檔），加上工作資料夾本身（空的不算舊電腦；裡面有東西另外由 data_dir 那一關擋）。
+/// 判斷「全新」時這些不算「有東西」，否則先 login 再 run 的每一台新機器都會被當成舊電腦（#2863）。名單只收 login 自己寫的，其餘一律保守算舊電腦
+fn login_written(node: &str) -> Vec<String> {
+    let mut v = crate::device_login::saved_names(node);
+    v.extend(crate::identity::work_dir(std::path::Path::new(""), node).file_name().map(|n| n.to_string_lossy().to_string()));
+    v
+}
+
+/// 工作資料夾的準備：先套新裝預設（與電腦版同一份 `first_run`，沒有「文件」資料夾白名單那一半），再建資料夾。
+/// 判斷看的是工作資料夾本身與家目錄（排除 login 寫的檔，見 [`login_written`]）；判斷不了就當舊電腦、不動任何設定
+fn prepare_work_dir(home: &crate::home::HomeInfo, node: &str, work_dir: &std::path::Path, now_ms: i64) -> Result<crate::first_run::Outcome, String> {
+    let others: Vec<&std::path::Path> = std::iter::once(home.primary.as_path()).chain(home.fallback.as_deref()).collect();
+    let o = crate::first_run::run_at_startup_ignoring(work_dir, &others, &login_written(node), None, now_ms);
+    std::fs::create_dir_all(work_dir).map_err(|e| e.to_string())?;
+    // 沒有文件資料夾白名單這回事，所以不用電腦版那句「文件資料夾不存在」
+    let line = match &o {
+        crate::first_run::Outcome::Fresh { switch: Ok(()), .. } => Some("新裝預設已套用（允許其他設備看這台的畫面與開關視窗）".to_string()),
+        other => crate::first_run::log_line(other),
+    };
+    if let Some(line) = line {
+        crate::bridge::core::BridgeLog::new(Some(work_dir.join("bridge.log"))).line(&format!("first-run: {line}"));
+        say(&format!("asn-bridge：{line}"));
+    }
+    Ok(o)
+}
+
+/// login 成功後多印的一行提示（只提示，不改設定）。新機器的預設在第一次 run 才會套，所以這時還是關的：
+/// 判斷同樣排除 login 自己寫的檔，認得出「接下來 run 會自動開」就老實說，免得叫人多此一舉
+fn login_hint(dir: &std::path::Path, id: &str) -> String {
+    let work_dir = crate::identity::work_dir(dir, id);
+    if crate::bridge::read_settings(&work_dir).allow_remote_launch {
+        return "遠端管理已開啟，要關閉請執行 asn-bridge remote off".into();
+    }
+    if crate::first_run::decide_ignoring(&work_dir, &[dir], &login_written(id)) == crate::first_run::Decision::Fresh {
+        return "這是新裝的機器：第一次執行 asn-bridge run 時會自動開啟遠端管理（同一個帳號的其他設備可看這台的終端畫面、替這台開關視窗）；不想開請之後執行 asn-bridge remote off".into();
+    }
+    "要從手機或電腦遠端管理這台，請執行 asn-bridge remote on".into()
 }
 
 fn run(o: RunOpts) -> i32 {
@@ -168,7 +224,8 @@ fn run(o: RunOpts) -> i32 {
         }
     };
     let work_dir = crate::identity::work_dir(&id.relay_home, &id.node);
-    if let Err(e) = std::fs::create_dir_all(&work_dir) {
+    // 新裝預設要在建工作資料夾與寫任何東西之前判斷（#2863）；run_inbox 也從這裡進來，所以兩種模式都套得到
+    if let Err(e) = prepare_work_dir(&home, &id.node, &work_dir, crate::heartbeat::now_ms() as i64) {
         say(&format!("asn-bridge：建不了工作資料夾：{e}"));
         return 2;
     }
@@ -318,6 +375,10 @@ async fn wait_for_stop() {
         let _ = tokio::signal::ctrl_c().await;
     }
 }
+
+#[cfg(test)]
+#[path = "shell/headless_first_run_tests.rs"]
+mod first_run_tests;
 
 #[cfg(test)]
 mod tests {

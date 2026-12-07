@@ -33,8 +33,8 @@ mod test_guard;   // 測試隔離守衛：測試碰到真的 ASN 資料夾／mux
 #[path = "device/device_login.rs"] mod device_login;
 #[path = "util/envc.rs"] mod envc;
 mod flags;        // 環境變數登記表與守門（#2163）：只登記，不改任何讀取行為
-#[path = "shell/first_run.rs"] #[cfg(all(desktop, feature = "gui"))]
-mod first_run;   // 新裝電腦的預設值（#1617）：只在全新安裝的第一次啟動套用
+#[path = "shell/first_run.rs"] #[cfg(desktop)]
+mod first_run;   // 新裝電腦的預設值（#1617）：只在全新安裝的第一次啟動套用；電腦版與無視窗橋（#2863）共用，不掛 gui
 #[path = "mailroom/heartbeat.rs"] mod heartbeat;
 // 本人接進收發室的視窗（只有電腦版有：手機沒有終端程序與本機 session 資料夾）
 #[path = "mailroom/self_windows.rs"] #[cfg(desktop)]
@@ -146,6 +146,8 @@ mod bridge;
 mod golden_util;
 #[cfg(desktop)]
 pub mod headless;
+#[path = "shell/headless_remote.rs"] #[cfg(desktop)]
+mod headless_remote;   // asn-bridge remote on|off|status（#2863）：無視窗橋的遠端管理開關
 #[cfg(desktop)]
 pub mod inbox_mode;
 // 往資料夾裡的記錄檔加一行、超過上限只留後半（安裝記錄與 mux 記錄共用）

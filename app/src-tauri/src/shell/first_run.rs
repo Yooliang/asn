@@ -2,6 +2,9 @@
 //! - bridge.json 的 allow_remote_launch＝true（允許自己的其他設備替這台開新視窗）
 //! - launch-prefs.json 的 cwdAllow 加入「文件」資料夾（資料夾存在才加）
 //!
+//! 電腦版與無視窗橋（asn-bridge，#2863）共用這一份決定與標記：無視窗橋沒有「文件」資料夾白名單，documents 傳 None 就只套第一項。
+//! 無視窗橋是先 login（會把 <節點>.key、node 寫進家目錄）才 run，所以判斷時要能把 login 自己寫的檔排除（`*_ignoring`），
+//! 不然每一台新機器都會因為 login 而被當成舊電腦。
 //! 怎麼認「全新」：資料資料夾（data_dir）、工作資料夾（work_dir）與家目錄的 ASN 資料夾（~/.asn）都不存在或是空的。
 //! 多看 ~/.asn：沒有節點時 work_dir 是空的，舊電腦的 ~/.asn 仍有東西，不能因此被當成新裝。
 //! 只看「有沒有東西」，不開、不讀任何檔案（除了我們自己的標記檔）。
@@ -52,8 +55,16 @@ pub enum Outcome {
 /// 資料夾裡有沒有任何東西（檔案或子資料夾）。不存在或空的是 false；
 /// 讀不到而且不是「不存在」的原因（權限等），保守當作有東西。
 pub fn dir_has_entries(p: &Path) -> bool {
+    dir_has_entries_except(p, &[])
+}
+
+/// 同上，但最上層名字在 `ignore` 裡的項目不算（login 寫的檔）。只比名字、不開檔；讀其中一項出錯就保守當作有東西
+pub fn dir_has_entries_except(p: &Path, ignore: &[String]) -> bool {
     match std::fs::read_dir(p) {
-        Ok(mut it) => it.next().is_some(),
+        Ok(it) => it.into_iter().any(|e| match e {
+            Ok(e) => !ignore.iter().any(|n| e.file_name() == std::ffi::OsStr::new(n)),
+            Err(_) => true,
+        }),
         Err(e) => e.kind() != std::io::ErrorKind::NotFound,
     }
 }
@@ -73,12 +84,17 @@ fn read_marker(data_dir: &Path) -> Option<Option<Kind>> {
 }
 
 pub fn decide(data_dir: &Path, others: &[&Path]) -> Decision {
+    decide_ignoring(data_dir, others, &[])
+}
+
+/// `ignore`：只對 `others` 裡的資料夾生效（data_dir 本身有任何東西都算舊電腦）
+pub fn decide_ignoring(data_dir: &Path, others: &[&Path], ignore: &[String]) -> Decision {
     match read_marker(data_dir) {
         Some(Some(k)) => return Decision::AlreadyDecided(k),
         Some(None) => return Decision::Existing, // 標記壞了：保守，當舊電腦
         None => {}
     }
-    if !dir_has_entries(data_dir) && others.iter().all(|w| !dir_has_entries(w)) {
+    if !dir_has_entries(data_dir) && others.iter().all(|w| !dir_has_entries_except(w, ignore)) {
         Decision::Fresh
     } else {
         Decision::Existing
@@ -92,8 +108,13 @@ fn write_marker(data_dir: &Path, body: &Value) -> Result<(), String> {
 /// 啟動時呼叫一次（要在任何東西寫進 data_dir／work_dir 之前）。
 /// `documents`：「文件」資料夾（沒有就 None）；`now_ms`：現在的毫秒時間，只用來記在標記裡。
 pub fn run_at_startup(data_dir: &Path, others: &[&Path], documents: Option<PathBuf>, now_ms: i64) -> Outcome {
+    run_at_startup_ignoring(data_dir, others, &[], documents, now_ms)
+}
+
+/// 同 [`run_at_startup`]，另外讓 `others` 裡名字在 `ignore` 的項目不算「有東西」（無視窗橋排除 login 寫的檔）
+pub fn run_at_startup_ignoring(data_dir: &Path, others: &[&Path], ignore: &[String], documents: Option<PathBuf>, now_ms: i64) -> Outcome {
     let at = crate::quota_core::iso_secs(now_ms);
-    match decide(data_dir, others) {
+    match decide_ignoring(data_dir, others, ignore) {
         Decision::AlreadyDecided(k) => Outcome::AlreadyDecided(k),
         Decision::Existing => {
             let _ = write_marker(data_dir, &json!({ "kind": "existing", "at": at }));

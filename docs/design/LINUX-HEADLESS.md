@@ -481,3 +481,19 @@ GitHub Actions 停擺時，可在 Windows／macOS／Linux 本機直接編出 Lin
 無視窗版（`asn-bridge run` 與 `--inbox`、`--respond` 各模式，`run`／`run_inbox` 都啟動）會像電腦版一樣定時送在線與版本給後台（`asn_presence`，間隔 `ASN_PRESENCE_MS`，預設 60 秒，啟動 2 秒後第一次），手機名單上看得到這台是哪一版、是否在線。迴圈與電腦版共用同一份（`app/src-tauri/src/relay/presence_loop.rs` 的 `presence_loop`，登記在唯一出口表），停止時一併停掉。
 
 無視窗版不能自己更新、也不能從手機安裝並登入。後台收到手機的「更新」或「安裝」請求後會記成已取走，不回報就要等 30 到 40 分鐘才逾時，所以有請求一律馬上明確回報「不能」：更新回「這台是無視窗版，暫時不能從遠端更新」，安裝回「這台是無視窗版，暫時不能從遠端安裝，請在這台用 asn-bridge login 登入」。要更新請照部署流程換執行檔。
+
+## 遠端管理開關與新裝預設（#2863）
+
+無視窗版沒有設定頁，遠端管理（同一個帳號的其他設備看這台的終端畫面、替這台開關視窗）的開關用子命令看與改：
+
+- `asn-bridge remote status`：白話列出三項，每項「開／關」與怎麼改。遠端管理關著時，遠端打字與手機可看顯示「無作用（先 asn-bridge remote on）」。
+- `asn-bridge remote on|off`：開或關遠端管理（總開關）。`on` 會先講清楚風險；`off` 會講清楚已經在看的連線不是當場斷掉，最多約 15 秒內結束（正在打字的，下一次按鍵就結束），新的連線馬上不收。不用重新啟動。
+- `asn-bridge remote input on|off`、`asn-bridge remote mobile on|off`：遠端打字（預設允許）與手機可看（預設允許）。兩項只有遠端管理開著才有作用。
+
+讀寫與設定頁同一條路（`bridge::read_settings`、`bridge::update_settings`，寫進工作資料夾的 `bridge.json`），子命令的程式在 `app/src-tauri/src/shell/headless_remote.rs`。
+
+新裝預設：全新的無視窗機器第一次 `run`（含 `--inbox`、`--respond`）時，遠端管理自動打開，與電腦版同一份判斷與標記（`first_run.rs`，沒有文件資料夾白名單那一半）。
+無視窗版是先 `login` 才 `run`，`login` 會把金鑰檔與節點代號檔寫進家目錄，所以判斷「全新」時把 `login` 自己寫的檔（`device_login::saved_names`）和工作資料夾本身排除；家目錄或工作資料夾裡有任何別的東西、標記壞掉、讀不到資料夾，一律當舊機器、不動設定。舊機器升級上來也不會被改。標記寫過一次就不再套，所以之後關掉的不會被再打開。
+`asn-bridge login` 成功後會多印一行提示（只提示、不改設定）：新機器提示「第一次 run 時會自動開啟」，已開啟的提示怎麼關，其餘提示怎麼開。
+
+已知限制：這張只改設定與判斷，無視窗版的看畫面輪詢與終端接口另在別張（PR1）接上；`remote off` 對「已經在看」的連線的說明，依據共用的看畫面迴圈（每 15 秒重讀一次設定）。

@@ -137,6 +137,12 @@ pub async fn poll(client: &reqwest::Client, url: &str, device_code: &str) -> Res
     }
 }
 
+/// [`save_key`] 會寫進資料夾最上層的項目名（金鑰檔、節點代號檔）。無視窗橋判斷「全新機器」時要把這些排除（#2863），
+/// 名單放在這裡、跟著 save_key 走：save_key 多寫了什麼，這裡就要跟著加（測試 `寫入的項目名單_就是_save_key_實際寫的` 守）
+pub fn saved_names(id: &str) -> Vec<String> {
+    vec![format!("{id}.key"), "node".to_string()]
+}
+
 /// 把金鑰寫到 `<dir>/<id>.key`：建檔時就是 600（不會有一瞬間別人讀得到），寫完讀回比對。
 pub fn save_key(dir: &Path, id: &str, key: &str) -> Result<(), String> {
     let aead = crate::secret_file::platform_aead();
@@ -306,6 +312,17 @@ mod tests {
         assert!(poll(&c, &u, "x").await.is_err());
         let (u, _) = fake_server(vec![(200, r#"{"status":"approved","id":"ok","key":" "}"#.into())]);
         assert!(poll(&c, &u, "x").await.is_err());
+    }
+
+    #[test]
+    fn 寫入的項目名單_就是_save_key_實際寫的() {
+        let d = tempfile::tempdir().unwrap();
+        save_key(d.path(), "t9", "K").unwrap();
+        let mut got: Vec<String> = std::fs::read_dir(d.path()).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().to_string()).collect();
+        let mut want = saved_names("t9");
+        got.sort();
+        want.sort();
+        assert_eq!(got, want, "save_key 在資料夾最上層寫的檔，要和 saved_names 一致");
     }
 
     #[test]
