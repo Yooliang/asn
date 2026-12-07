@@ -80,7 +80,7 @@ const b64uText = (s: string) => b64uBytes(enc.encode(s));
 const hex = (buf: ArrayBuffer) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
 
 // PEM（服務帳戶 JSON 的 private_key，換行可能是真的換行，或被多跳脫成字面的 \n）→ DER
-function pemToDer(pem: string): Uint8Array<ArrayBuffer> {
+export function pemToDer(pem: string): Uint8Array<ArrayBuffer> {
   const body = pem.replace(/\\n/g, "\n").replace(/-----(BEGIN|END)[^-]*-----/g, "").replace(/\s+/g, "");
   return Uint8Array.from(atob(body), (c) => c.charCodeAt(0));
 }
