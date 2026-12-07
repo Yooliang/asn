@@ -33,6 +33,7 @@ impl Core {
                         WorkerEvent::Sent(id) => {
                             self.quota_release("worker reported sent"); // worker 真的在工作＝額度恢復
                             self.rotate_note_ok();
+                            self.retry_note_sent(&id); // 已經送出過的信永遠不重試（#2945）
                             // 原文替換的那封：要有 hook 寫的已套用紀錄、而且雜湊對得上才算送出
                             if let Some(h) = self.exact_ids.remove(&id) {
                                 let ok = super::forward_gate::read_applied(&self.cfg.work_dir, &id).as_deref() == Some(h.as_str());

@@ -30,9 +30,16 @@ pub(in super::super) struct RotateState {
     manual_tries: usize,
     /// 上次通知的時間：(視窗名, 是不是「需要人工處理」) → 毫秒
     notice_at: HashMap<(String, bool), u64>,
+    /// 連換 3 輪還是被擋之後，留在信箱等重試的信（#2945，見 forward_retry.rs）
+    pub(super) retry: super::forward_retry::RetryBook,
 }
 
 impl RotateState {
+    /// 下一個新 worker 起來時，把轉交中的信照原文重送（重試也走這條）
+    pub(super) fn mark_resend(&mut self) {
+        self.resend = true;
+    }
+
     #[cfg(test)]
     pub(in super::super) fn chain(&self) -> u32 {
         self.chain
@@ -98,6 +105,7 @@ impl Core {
         if self.rotate.chain >= ROTATE_MAX_CHAIN {
             self.log.line(&format!("ERROR forward-gate-rotate-stop reason={} count={n} rotations={}: still blocked after {} fresh conversations, auto-rotate stopped, needs manual handling", kind.code(), self.rotate.chain, self.rotate.chain));
             self.rotate_manual(&window, kind, n).await;
+            self.retry_on_stop().await; // 信不丟：留在信箱，退避重試（#2945）
             return;
         }
         self.rotate.chain += 1;
@@ -120,7 +128,7 @@ impl Core {
             self.log.line(&format!("forward-gate-rotate notice skipped window={window} manual={manual}: sent within the last 10 minutes"));
             return true; // 10 分鐘內才送成功過：不重發，也不必再重試
         }
-        let body = json!({ "window": window, "kind": if manual { "forward_stuck_manual" } else { "forward_stuck" }, "detail": kind.code(), "tool": n.to_string() });
+        let body = json!({ "window": window, "kind": if manual { "forward_stuck_manual" } else { "forward_stuck" }, "detail": kind.notice_code(), "tool": n.to_string() });
         match self.relay.api("waiting_notice", Some(body)).await {
             Ok(v) => {
                 let notify = v.get("notify").and_then(Value::as_str).unwrap_or("");
@@ -144,7 +152,7 @@ impl Core {
         if !std::mem::take(&mut self.rotate.resend) {
             return;
         }
-        let mut ids: Vec<(u64, String)> = self.pending.iter().filter(|p| p.state == State::Forwarding).map(|p| (p.t0, p.id.clone())).collect();
+        let mut ids: Vec<(u64, String)> = self.pending.iter().filter(|p| p.state == State::Forwarding && !self.retry_waiting(&p.id)).map(|p| (p.t0, p.id.clone())).collect();
         ids.sort();
         let mut sent = 0;
         for (_, id) in ids {

@@ -65,6 +65,7 @@ mod send_back_ops;
 mod roster_upload;
 mod inbox_pull;
 mod forward_ops;
+mod forward_retry;
 mod inbound_mail;
 mod worker_events;
 mod reply_notices;

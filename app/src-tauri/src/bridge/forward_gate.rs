@@ -24,6 +24,9 @@ pub const APPLIED_DIR: &str = "forward-applied";
 
 use crate::attach::is_uuid;
 
+mod full_check;
+pub use full_check::{read_full, write_full, FULL_DIR};
+
 /// 橋接指令的信件外框：開頭那一行與結尾那一行
 pub const FRAME_OPEN: &str = "<<<MAIL";
 pub const FRAME_CLOSE: &str = "MAIL>>>";
@@ -93,6 +96,8 @@ pub enum DenyKind {
     NotInFlight,
     /// 轉交紀錄檔暫時讀不到
     RecordUnreadable,
+    /// 整封核對不一致：模型重打的內容和橋存的原信不同（#2945）
+    BodyMismatch,
 }
 
 impl DenyKind {
@@ -107,6 +112,15 @@ impl DenyKind {
             DenyKind::HeadMismatch => "head_mismatch",
             DenyKind::NotInFlight => "not_in_flight",
             DenyKind::RecordUnreadable => "record_unreadable",
+            DenyKind::BodyMismatch => "body_mismatch",
+        }
+    }
+
+    /// 通知擁有者時帶給後台的原因代號：後台只認上面前八種（#2146），整封不一致沿用最接近的「和原信不一致」
+    pub fn notice_code(self) -> &'static str {
+        match self {
+            DenyKind::BodyMismatch => DenyKind::HeadMismatch.code(),
+            k => k.code(),
         }
     }
 }
@@ -114,7 +128,9 @@ impl DenyKind {
 /// 把閘門退回給模型的理由文字歸成一類；認不得的（不是閘門的退回）回 None，不算被擋
 pub fn classify_deny(reason: &str) -> Option<DenyKind> {
     let has = |s: &str| reason.contains(s);
-    if has("缺少 to（收件人）") {
+    if has("內容和原信不一致") {
+        Some(DenyKind::BodyMismatch)
+    } else if has("缺少 to（收件人）") {
         Some(DenyKind::MissingFields)
     } else if has("兩個收件人欄位不一致") {
         Some(DenyKind::RecipientConflict)
@@ -266,7 +282,7 @@ pub fn read_applied(dir: &Path, id: &str) -> Option<String> {
 
 /// 內文檔與已套用紀錄：編號不在 live 裡的刪掉（live＝None＝全部刪，啟動時清舊檔用）
 pub fn prune_files(dir: &Path, live: Option<&crate::key_tables::MailIdSet>) {
-    for sub in [BODY_DIR, APPLIED_DIR] {
+    for sub in [BODY_DIR, APPLIED_DIR, FULL_DIR] {
         let Ok(rd) = std::fs::read_dir(dir.join(sub)) else { continue };
         for e in rd.flatten() {
             let name = e.file_name().to_string_lossy().to_string();
@@ -417,6 +433,7 @@ fn run_hook_with(dir: &Path, stdin: &str, pause: impl FnOnce()) -> (Option<Strin
         inflight = read_inflight(dir);
     }
     let (v, log) = check(&input, inflight.as_ref());
+    let (v, log) = full_check::gate(dir, &input, v, log); // 整封核對（#2945）：原文替換不經這裡
     match v {
         Verdict::Allow => (None, log),
         Verdict::Strip(text) => {

@@ -90,6 +90,7 @@ impl Core {
         self.flush_owner_receipts(now).await;
         self.wait_notice_tick(now).await;
         self.rotate_tick(now).await;
+        self.forward_retry_tick(now).await;
         self.login_notice_tick(now).await;
         self.stuck_prompt_tick(now).await;
         self.auto_continue_tick(now).await;
@@ -124,7 +125,8 @@ impl Core {
         for id in ids {
             let Some(i) = self.idx(&id) else { continue };
             let p = self.pending[i].clone();
-            if p.state == State::Forwarding && now.saturating_sub(p.t0) > self.cfg.forward_timeout_ms {
+            // 待重試的信（連換 3 輪失敗後留在信箱的）不走這條逾時，由 forward_retry_tick 管（#2945）
+            if p.state == State::Forwarding && now.saturating_sub(p.t0) > self.cfg.forward_timeout_ms && !self.retry_holds(&id) {
                 // 額度扣住期間試送的那一封沒等到 worker 的任何回報：沒回應不是額度用完的證據（worker 可能卡死或壞了），
                 // 所以不延長暫停。已經過了暫停時間才試送的，第一次沒回應就解除；還沒到的，連續第二次沒回應才解除。
                 // 還沒解除時這封回到扣住（不寄逾時通知、不 ack、不記轉交逾時），一小時後再試；解除時走下面一般的逾時流程
