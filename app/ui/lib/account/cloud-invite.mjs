@@ -8,10 +8,14 @@
 import { AsnCloudPanel } from '../../parts/cloud-panel.mjs'
 import { ATTRS_DESKTOP } from '../../shells/platform-attrs.mjs'
 import { authApi, cloudApi } from '../core/tauri.mjs'
+import { msgOf } from '../notice/plain-errors.mjs'
 
 export const DEFAULT_NAME = '雲端代理'
 export const POLL_MS = 20000
 export const KEY_ENV = 'ASN_RELAY_KEY'
+
+/** 雲端代理面板的錯誤字（電腦與手機共用）：有訊息照原文，什麼都沒有給一句通用的 */
+export const cloudErrorText = e => msgOf(e).trim() || '沒有成功，請再試一次'
 
 // 名稱：去前後空白，1～40 字、不含控制字元；不合格回 ''
 export function cleanName(raw) {
@@ -62,7 +66,7 @@ export const CloudInvitePanel = {
     const reveal = ref(false), copiedKey = ref(false), copiedInvite = ref(false)
     const confirmId = ref('')
     let timer = null
-    const errText = e => String(e?.message ?? e ?? '').trim() || '沒有成功，請再試一次'
+    const errText = cloudErrorText
     const refresh = async () => {
       try {
         const st = await authApi.status()

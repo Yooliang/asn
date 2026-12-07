@@ -6,7 +6,7 @@
 // 剪貼簿：複製金鑰後 60 秒清掉（頁面還在前景時）；按「完成」、離開這一頁、回到前景發現已經過了 60 秒也清。
 // 讀剪貼簿在 WebView 會跳權限詢問，所以不讀：一律直接清成空白（本人 60 秒內又複製了別的，也會被清掉）。
 // 這個檔在 node 也要能載入（測試）：Vue、剪貼簿、計時器都由呼叫端傳進來。
-import { DEFAULT_NAME, cleanName, joined, rowsFromList } from '../account/cloud-invite.mjs'
+import { DEFAULT_NAME, cleanName, cloudErrorText as errText, joined, rowsFromList } from '../account/cloud-invite.mjs'
 
 export const CLIP_CLEAR_MS = 60_000
 // 金鑰還在畫面上時，這一頁切走後最多保留多久（一般內頁是 3 分鐘）：複製金鑰常要切去別的 App 或分頁；超過才丟並明講
@@ -59,8 +59,6 @@ export const CLOUD_TEXT = {
   approved: (name, id) => `已核准「${name}」（${id}），主機會自動拿到金鑰，不用再貼任何東西。`,
   loading: '讀取中…',
 }
-
-const errText = e => String(e?.message ?? e ?? '').trim() || '沒有成功，請再試一次'
 
 /**
  * deps：
