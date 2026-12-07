@@ -1,4 +1,4 @@
-// #2161 3a：launchers 與 acct_switch_pending 兩項前端輪詢降頻的守門測試
+// #2161 3a：launchers 前端輪詢降頻的守門測試。acct_switch_pending 那一項 asn#2723 起由 Rust 背景取，守門在 test/rust/acct-incoming-2723.test.mjs
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import test from 'node:test'
@@ -7,10 +7,9 @@ import * as lp from '../../ui/lib/launch/launcher-poll.mjs'; import { jsSource }
 const js = jsSource('ui/pages/list/list.js')
 const denied = new Error('launchers HTTP 403 forbidden')
 
-test('常數：列表 60 秒、追進度 15 秒、帳號切換請求 60 秒、門鈴節流 5 秒', () => {
+test('常數：列表 60 秒、追進度 15 秒、門鈴節流 30 秒', () => {
   assert.equal(lp.LAUNCHERS_LIST_POLL_MS, 60_000)
   assert.equal(lp.LAUNCH_TRACK_POLL_MS, 15_000)
-  assert.equal(lp.ACCT_INCOMING_POLL_MS, 60_000)
   assert.equal(lp.BELL_REFRESH_MIN_GAP_MS, 30_000)
   assert.equal(lp.LAUNCHERS_POLL_MAX_MS, 300_000)
   assert.equal(lp.LAUNCHERS_POLL_MS, undefined, '舊的單一常數已拆掉，避免兩種用途又共用一個數字')
@@ -34,15 +33,14 @@ test('shouldRefreshOnBell：30 秒內只觸發一次', () => {
   assert.equal(lp.shouldRefreshOnBell(10_000, 10_000), false, '同一瞬間連敲')
 })
 
-test('接線：launchersLoop 用列表常數、pollLaunchResults 用追進度常數、帳號請求用 ACCT_INCOMING_POLL_MS', () => {
+test('接線：launchersLoop 用列表常數、pollLaunchResults 用追進度常數', () => {
   assert.match(js, /let launchersDelay = LAUNCHERS_LIST_POLL_MS\b/)
   assert.ok(js.includes('setTimeout(() => void launchersLoop(), launchersDelay)'))
   assert.ok(js.includes('setInterval(() => void pollLaunchResults(), LAUNCH_TRACK_POLL_MS)'))
-  assert.ok(js.includes('setInterval(() => void accounts.pollIncoming(), ACCT_INCOMING_POLL_MS)'))
   assert.ok(!js.includes('LAUNCHERS_POLL_MS'), '不再引用舊的單一常數')
 })
 
-test('接線：relay-bell 觸發 refreshLaunchers 必須經節流（shouldRefreshOnBell），且 pollIncoming 的門鈴保留', () => {
+test('接線：relay-bell 觸發 refreshLaunchers 必須經節流（shouldRefreshOnBell）', () => {
   const m = js.match(/function refreshLaunchersOnBell\(\) \{[\s\S]*?\n\}/)
   assert.ok(m, '有 refreshLaunchersOnBell')
   assert.ok(m[0].includes('shouldRefreshOnBell(launchersBellAt, now)') && m[0].includes('launchersBellAt = now') && m[0].includes('refreshLaunchers()'))
@@ -51,8 +49,6 @@ test('接線：relay-bell 觸發 refreshLaunchers 必須經節流（shouldRefres
   assert.ok(/core\.on\('relay-bell'/.test(js), '門鈴接收處必須存在，否則下面的反向斷言恆真')
   assert.ok(!/core\.on\('relay-bell'[^\n]*[^n]refreshLaunchers\(\)/.test(js), 'relay-bell 不能直接呼叫 refreshLaunchers')
   assert.ok(!/listen\('relay-bell'/.test(js), 'list.js 不再直接 listen relay-bell')
-  assert.ok(js.includes("core.hub.on('relay-bell', () => void accounts.pollIncoming())"))
-  assert.ok(js.includes('if (!info.shot) {\n      setInterval(() => void accounts.pollIncoming()') || /if \(!info\.shot\) \{\s*setInterval\(\(\) => void accounts\.pollIncoming/.test(js), '--shot 不輪詢')
   assert.ok(/void refreshLaunchers\(\)\.then\(\(\) => \{\s*if \(!partnerDlg\.open/.test(js), '開別台設備對話框的立即刷新保留')
 })
 

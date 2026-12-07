@@ -7,8 +7,9 @@ pub async fn pending(relay: &Relay, data_dir: &Path) -> Result<Vec<Pending>, Str
     let v = relay.api("acct_switch_pending", Some(json!({}))).await?;
     // 沒允許切換帳號（#371）：別台送來的一律拒絕、不交給畫面
     let allow = allow_switch(data_dir);
-    // 簽章免確認要再看頻率：同一小時內已經自動切太多次，後面的改成要確認
-    let (own, signed_ok) = (allow && trust_own(data_dir), allow && auto_allowed(data_dir, crate::heartbeat::now_ms()));
+    // 簽章免確認要再看頻率：同一小時內已經自動切太多次，後面的改成要確認。設定讀不到：全部要確認
+    let free = allow && prefs_readable(data_dir);
+    let (own, signed_ok) = (free && trust_own(data_dir), free && auto_allowed(data_dir, crate::heartbeat::now_ms()));
     let mut out = vec![];
     // 上次重啟前取走、還沒處理的指令：第一次輪詢時讀回來，重新交給畫面（後端那邊已是 taken，不會再發第二次）
     if !RESTORED.swap(true, std::sync::atomic::Ordering::SeqCst) {
@@ -52,11 +53,19 @@ pub async fn pending(relay: &Relay, data_dir: &Path) -> Result<Vec<Pending>, Str
 
 /// 使用者按了確認（或設定為信任自己的設備）：在本機切換並回報結果
 pub async fn apply(relay: &Relay, data_dir: &Path, id: String, confirmed: bool) -> Result<Value, String> {
-    // 依這筆指令的廠商換不同的帳號庫（Claude 與 Grok 各一套，都只在這台電腦上整檔搬）
-    if vendor_of(&id) == "grok" {
-        apply_with(relay, data_dir, id, confirmed, |e| crate::grok_accounts::local_switch(e).map(|o| o.notice)).await
+    let switch = local_switch_of(&vendor_of(&id));
+    apply_with(relay, data_dir, id, confirmed, switch).await
+}
+
+/// 本機切換的動作
+pub type Switch = Box<dyn FnOnce(&str) -> Result<String, String> + Send>;
+
+/// 依這筆指令的廠商換不同的帳號庫（Claude 與 Grok 各一套，都只在這台電腦上整檔搬）
+pub fn local_switch_of(vendor: &str) -> Switch {
+    if vendor == "grok" {
+        Box::new(|e: &str| crate::grok_accounts::local_switch(e).map(|o| o.notice))
     } else {
-        apply_with(relay, data_dir, id, confirmed, |e| claude_accounts::local_switch(e).map(|o| o.notice)).await
+        Box::new(|e: &str| claude_accounts::local_switch(e).map(|o| o.notice))
     }
 }
 
@@ -72,9 +81,11 @@ pub async fn apply_with(relay: &Relay, data_dir: &Path, id: String, confirmed: b
         refuse(relay, data_dir, &id).await;
         return Err(NOT_ALLOWED.into());
     }
-    let own = trust_own(data_dir);
+    // 設定讀不到：只有本機按了確認才算數
+    let free = prefs_readable(data_dir);
+    let own = free && trust_own(data_dir);
     // 只靠簽章放行的（沒按確認、也不是舊設定的「信任自己的設備」）才算進頻率上限
-    let by_signed = !confirmed && !own && is_signed(&id) && auto_allowed(data_dir, now);
+    let by_signed = free && !confirmed && !own && is_signed(&id) && auto_allowed(data_dir, now);
     let allowed = confirmed || own || by_signed;
     if by_signed && with_taken(|m| m.contains_key(&id)) {
         auto_record(data_dir, now);

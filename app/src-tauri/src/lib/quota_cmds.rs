@@ -94,11 +94,44 @@ pub(super) async fn acct_remote_status(app: State<'_, App>, ids: Vec<String>) ->
     acct_remote::remote_status(relay_of(&app)?.as_ref(), ids).await
 }
 
+/// 畫面來讀背景取到的切換指令（要確認的、已經切好的）。只讀記憶體，不打後台
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]
-pub(super) async fn acct_remote_pending(app: State<'_, App>) -> Result<Vec<acct_remote::Pending>, String> {
-    acct_remote::pending(relay_of(&app)?.as_ref(), &app.data_dir).await
+pub(super) async fn acct_remote_pending() -> acct_remote::Inbox {
+    acct_remote::inbox()   // async：切換進行中待辦表是鎖著的，不能卡在畫面那條執行緒上等
+}
+
+/// 背景取別台送來的切換指令（啟動後 5 秒起每 60 秒一次，門鈴響立刻取），不靠畫面（asn#2723）。
+/// 有要確認的或剛切好的就通知畫面來讀；要確認的過了時間沒人讀就回報失敗
+#[cfg(feature = "gui")]
+#[cfg(desktop)]
+pub(super) fn start_acct_incoming(app: tauri::AppHandle, relay: std::sync::Arc<Relay>, data_dir: std::path::PathBuf, work_dir: std::path::PathBuf) {
+    use tauri::Emitter;
+    let last_fail = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
+    tauri::async_runtime::spawn(acct_remote::report_loop_with(&acct_remote::INCOMING_WAKE, std::time::Duration::from_secs(5), acct_remote::INCOMING_EVERY, move || {
+        let (app, relay, data_dir, work_dir, last_fail) = (app.clone(), relay.clone(), data_dir.clone(), work_dir.clone(), last_fail.clone());
+        async move {
+            let r = acct_remote::take_incoming(&relay, &data_dir, acct_remote::local_switch_of).await;
+            // 同一個原因只記一次，恢復後再失敗會再記
+            let fail = r.as_ref().err().cloned().unwrap_or_default();
+            if std::mem::replace(&mut *last_fail.lock().unwrap_or_else(|e| e.into_inner()), fail.clone()) != fail && !fail.is_empty() {
+                let _ = ui_log::append(&work_dir, &[format!("{} info [ASN] 取別台的切換指令失敗：{fail}", quota_core::iso_secs(heartbeat::now_ms() as i64))]);
+            }
+            let took = r?;
+            if !took.ask.is_empty() || took.switched > 0 {
+                let _ = app.emit("acct-incoming", ());
+            }
+            for id in took.ask {
+                let (relay, data_dir) = (relay.clone(), data_dir.clone());
+                tauri::async_runtime::spawn(async move {
+                    tokio::time::sleep(acct_remote::ASK_WAIT).await;
+                    acct_remote::give_up_unread(&relay, &data_dir, &id).await;
+                });
+            }
+            Ok::<(), String>(())
+        }
+    }));
 }
 
 #[cfg(feature = "gui")]

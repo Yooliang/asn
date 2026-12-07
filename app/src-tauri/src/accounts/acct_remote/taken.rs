@@ -13,6 +13,9 @@ pub(super) fn with_taken<T>(f: impl FnOnce(&mut HashMap<String, (String, Instant
     if let Some(v) = VENDORS.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
         v.retain(|id, _| m.contains_key(id));
     }
+    if let Some(a) = ASK.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+        a.retain(|id, _| m.contains_key(id));
+    }
     r
 }
 

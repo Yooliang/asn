@@ -125,11 +125,17 @@ test('遠端：對方沒同意、失敗、離線的訊息', async () => {
   assert.ok(isFinalStatus('ok') && isFinalStatus('denied') && !isFinalStatus('taken'))
 })
 
-test('收到別台的切換要求：預設跳確認（按同意才切、拒絕會回報）；信任自己的設備才直接切', async () => {
-  const base = { claude_accounts_list: [], claude_account_current: null, codex_account_current: null, acct_remote_report: {} }
-  const row = { id: 'ID2', email: 'b@x.test', requested_by: 'H', needs_confirm: true }
-  let { f, ui } = mk({ ...base, acct_remote_pending: [row], acct_remote_apply: {} }, { nodeLabel: n => (n === 'H' ? '家用機' : n) })
-  assert.equal(await ui.pollIncoming(), 1)
+// 別台的切換要求由 Rust 背景取（asn#2723）：畫面讀 acct_remote_pending 拿 { ask, done }，欄位照 Rust 的 Pending／Switched
+const BASE = { claude_accounts_list: [], claude_account_current: null, codex_account_current: null, acct_remote_report: {} }
+const ASKED = { ask: [{ id: 'ID2', email: 'b@x.test', requested_by: 'H', needs_confirm: true, vendor: 'claude' }], done: [] }
+const switched = (error = '') => ({ ask: [], done: [{ id: 'ID3', email: 'b@x.test', requested_by: 'P', vendor: 'claude', error }] })
+
+test('收到別台的切換要求：跳確認（按同意才切、拒絕會回報）；同一筆再讀到不重複跳', async () => {
+  const names = {}
+  let { f, ui } = mk({ ...BASE, acct_remote_pending: ASKED, acct_remote_apply: {} }, { nodeLabel: n => names[n] ?? n })
+  assert.equal(await ui.readIncoming(), 1)
+  assert.equal(await ui.readIncoming(), 0, '同一筆再讀到（背景還掛著）不再多一個確認框')
+  names.H = '家用機'   // 剛開時名單還沒載到：名字要在顯示時才查
   assert.deepEqual(ui.state.incoming, [{ id: 'ID2', email: 'b@x.test', from: 'H', fromLabel: '家用機', vendor: 'claude' }])
   assert.ok(!f.calls.some(c => c[0] === 'acct_remote_apply'), '還沒按同意，不切')
   await ui.approve('ID2')
@@ -137,42 +143,38 @@ test('收到別台的切換要求：預設跳確認（按同意才切、拒絕�
   assert.deepEqual(ui.state.incoming, [])
   assert.match(ui.state.msg, /家用機 的要求切換到 b@x\.test/)
 
-  ;({ f, ui } = mk({ ...base, acct_remote_pending: [row], acct_remote_decline: null }))
-  await ui.pollIncoming(); await ui.decline('ID2')
+  ;({ f, ui } = mk({ ...BASE, acct_remote_pending: ASKED, acct_remote_decline: null }))
+  await ui.readIncoming(); await ui.decline('ID2')
   assert.deepEqual(f.calls.find(c => c[0] === 'acct_remote_decline'), ['acct_remote_decline', { id: 'ID2' }])
   assert.ok(!f.calls.some(c => c[0] === 'acct_remote_apply'))
 
-  ;({ f, ui } = mk({ ...base, acct_remote_pending: [{ ...row, needs_confirm: false }], acct_remote_apply: {} }))
-  await ui.pollIncoming()
-  assert.deepEqual(ui.state.incoming, [], '信任自己的設備：不跳確認')
-  assert.deepEqual(f.calls.find(c => c[0] === 'acct_remote_apply'), ['acct_remote_apply', { id: 'ID2', confirmed: false }], '不確認，由 Rust 端依設定放行')
-
-  ;({ f, ui } = mk({ acct_remote_pending: new Error('後台沒部署') }))
-  assert.equal(await ui.pollIncoming(), 0, '取不到待辦就當沒有，不吵使用者')
+  ;({ f, ui } = mk({ acct_remote_pending: new Error('讀不到') }))
+  assert.equal(await ui.readIncoming(), 0, '讀不到就當沒有，不吵使用者')
 })
 
-test('免確認切好之後：留一筆讓使用者看一眼，可按還原（呼叫本機還原）；切換失敗不留', async () => {
-  const base = { claude_accounts_list: [], claude_account_current: null, codex_account_current: null, acct_remote_report: {} }
-  const row = { id: 'ID3', email: 'b@x.test', requested_by: 'P', needs_confirm: false }
-  let { f, ui } = mk({ ...base, acct_remote_pending: [row], acct_remote_apply: {}, claude_account_undo: '已還原到切換前的帳號。' }, { nodeLabel: n => (n === 'P' ? '手機' : n) })
-  await ui.pollIncoming()
+test('背景免確認切好的：畫面不再呼叫套用，留一筆讓使用者看一眼，可按還原（呼叫本機還原）；切換失敗不留', async () => {
+  let { f, ui } = mk({ ...BASE, acct_remote_pending: switched(), claude_account_undo: '已還原到切換前的帳號。' }, { nodeLabel: n => (n === 'P' ? '手機' : n) })
+  assert.equal(await ui.readIncoming(), 1)
   assert.deepEqual(ui.state.done, [{ id: 'ID3', email: 'b@x.test', from: 'P', fromLabel: '手機', vendor: 'claude' }])
-  assert.deepEqual(ui.state.incoming, [])
+  assert.deepEqual(ui.state.incoming, [], '免確認的不跳確認框')
+  assert.ok(!f.calls.some(c => c[0] === 'acct_remote_apply'), '已經在背景切好，畫面不能再套一次')
+  assert.match(ui.state.msg, /手機 要求切換，已切到 b@x\.test/)
+  assert.ok(f.calls.some(c => c[0] === 'claude_accounts_list') && f.calls.some(c => c[0] === 'acct_remote_report'), '重讀清單並回報')
   await ui.undo('ID3')
   assert.ok(f.calls.some(c => c[0] === 'claude_account_undo'), '按還原才呼叫本機還原')
   assert.deepEqual(ui.state.done, [])
   assert.equal(ui.state.msg, '已還原到切換前的帳號。')
 
-  ;({ f, ui } = mk({ ...base, acct_remote_pending: [row], acct_remote_apply: {} }))
-  await ui.pollIncoming()
+  ;({ f, ui } = mk({ ...BASE, acct_remote_pending: switched() }))
+  await ui.readIncoming()
   ui.dismissDone('ID3')
   assert.deepEqual(ui.state.done, [])
   assert.ok(!f.calls.some(c => c[0] === 'claude_account_undo'), '按「知道了」不還原')
 
-  ;({ f, ui } = mk({ ...base, acct_remote_pending: [row], acct_remote_apply: new Error('找不到這個指令') }))
-  await ui.pollIncoming()
+  ;({ f, ui } = mk({ ...BASE, acct_remote_pending: switched('找不到這個帳號') }))
+  await ui.readIncoming()
   assert.deepEqual(ui.state.done, [], '沒切成功就不顯示「已切換」')
-  assert.match(ui.state.msg, /找不到/)
+  assert.match(ui.state.msg, /找不到這個帳號/)
 })
 
 test('接線守門：設定頁有這一塊、Rust 指令有註冊、前端不碰權杖', () => {

@@ -216,6 +216,11 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
             let every = std::time::Duration::from_secs(300);
             tauri::async_runtime::spawn(acct_remote::report_loop(std::time::Duration::from_secs(5), every, move || report_accounts(r6.clone(), wd6.clone())));
         }
+        // 別台送來的切換指令：背景取，畫面當掉也照樣收（asn#2723）；--shot 截圖模式不動
+        #[cfg(desktop)]
+        if handle.state::<App>().shot.is_none() {
+            start_acct_incoming(handle.clone(), r.clone(), handle.state::<App>().data_dir.clone(), work_dir.clone());
+        }
         // 這台實際登入的 Claude 帳號：盯著 .claude.json 的變化（不輪詢），帳號一換就立刻回報、立刻重查額度（#1880）
         #[cfg(desktop)]
         if handle.state::<App>().shot.is_none() {
@@ -347,6 +352,8 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
                         match act {
                             bell::BellAction::EmitBell(kind) => {
                                 let _ = h.emit("relay-bell", serde_json::json!({ "kind": kind }));
+                                #[cfg(desktop)]
+                                acct_remote::INCOMING_WAKE.notify_one();
                             }
                             bell::BellAction::EmitReport { kind, node } => {
                                 let _ = h.emit("relay-report-bell", serde_json::json!({ "kind": kind, "node": node }));
