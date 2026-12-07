@@ -28,7 +28,7 @@ Rust：${RUST_VERSION}；cargo build --locked --release
 驗證：gh attestation verify <檔案> -R ${REPO}
 各壓縮檔裡也各有一份 SOURCE.txt，記錄該包自己的建置環境。
 TXT
-sha256sum ./*.tar.xz WezTerm-windows-*.zip | sed 's# \./# #' > SHA256SUMS
+sha256sum ./*.tar.xz WezTerm-windows-*.zip | sed 's#\([ *]\)\./#\1#' > SHA256SUMS
 cat SHA256SUMS
 {
   echo '### SHA256SUMS'; echo; echo '```'; cat SHA256SUMS; echo '```'; echo
