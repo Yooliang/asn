@@ -539,7 +539,6 @@ impl KnownPeers {
     }
 }
 
-#[cfg(feature = "gui")]
 pub mod live {
     //! 讀寫本機檔案都在這把鎖裡，不跨 await
     use super::*;

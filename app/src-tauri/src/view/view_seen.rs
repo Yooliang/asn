@@ -158,8 +158,9 @@ mod tests {
 
     #[test]
     fn 守門_t_接受前一定先查_先記_順序不能換() {
-        let lib = crate::settings::src_scan::module_source("lib.rs");
-        let f = lib.split("fn start_view_poller(").nth(1).expect("有 start_view_poller").split("\n}").next().unwrap();
+        // 輪詢主體在不掛 gui 的 view_poll（#2862）
+        let lib = include_str!("view_poll.rs");
+        let f = lib.split("fn run_view_poller<").nth(1).expect("有 run_view_poller").split("\n}").next().unwrap();
         let check = f.find("view_seen::check_unseen(").expect("驗章前要查");
         let verify = f.find("view_stream::accept_request_with(").expect("有驗章");
         let record = f.find("view_seen::record(").expect("接受前要記");

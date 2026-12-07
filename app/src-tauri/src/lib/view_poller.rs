@@ -177,161 +177,40 @@ impl view_stream::TPort for LiveTPort {
     }
 }
 
-/// 別台要看這台：有人可以看這台才查。全部驗過才接受，否則拒絕。Hello 接上之前一律拒絕
+/// 桌面端接上共用輪詢主體（`view_poll`）的 Tauri 部分：紅條、ui.log、即時頻道網址、組 `LiveTPort`。判斷與流程都在 `view_poll`
+#[cfg(all(desktop, feature = "gui"))]
+struct DesktopPollHost {
+    app: AppHandle,
+    relay: Arc<Relay>,
+    terms: Arc<launch::term::LiveTerms>,
+    data_dir: std::path::PathBuf,
+}
+
+#[cfg(all(desktop, feature = "gui"))]
+impl view_poll::ViewPollHost for DesktopPollHost {
+    type Port = LiveTPort;
+    fn log_line(&self, line: &str) {
+        let _ = ui_log::append(&self.app.state::<App>().work_dir, &[line.to_string()]);
+    }
+    fn view_net_url(&self) -> Option<String> {
+        self.app.state::<ViewNet>().0.clone()
+    }
+    fn who_label(&self, known: &device_id::KnownPeers, d_node: &str, dev_label: &str, from_pub: &str, tofu: device_id::Tofu) -> String {
+        let asker = input_consent::who_of(known, d_node, dev_label, from_pub, tofu);
+        input_consent::bar_label(&asker)
+    }
+    fn make_port(&self, a: view_poll::PortArgs) -> LiveTPort {
+        LiveTPort { app: self.app.clone(), relay: self.relay.clone(), terms: self.terms.clone(), data_dir: self.data_dir.clone(), id: a.id, who: a.who, window: a.window, partner_id: a.partner_id, stop: a.stop, out: a.out, input: a.input, typed: 0, mobile: a.mobile, last_text_at: None, keys_dropped: 0 }
+    }
+}
+
+/// 別台要看這台：有人可以看這台才查。全部驗過才接受，否則拒絕。Hello 接上之前一律拒絕。
+/// 輪詢主體在 `view_poll::run_view_poller`（不掛 gui，無視窗橋共用）；這裡只備好桌面端的接口、交給 Tauri 的執行緒跑。
+/// 這台還不能被看（Linux：設備私鑰還沒有系統金鑰庫保護）就不查別台的觀看請求：判斷是 `device_id::can_be_viewed_here`
 #[cfg(all(desktop, feature = "gui"))]
 pub(super) fn start_view_poller(app: AppHandle, relay: Arc<Relay>, terms: Arc<launch::term::LiveTerms>, data_dir: std::path::PathBuf, me_node: String, wake: Arc<tokio::sync::Notify>) {
-    // 這台還不能被看（Linux：設備私鑰還沒有系統金鑰庫保護）就不查別台的觀看請求
-    if !device_id::can_be_viewed_here(&data_dir) {
-        return;
-    }
-    tauri::async_runtime::spawn(async move {
-        loop {
-            // 門鈴一響（後台建了看畫面／打字的要求會敲這台的門鈴）就馬上查；門鈴斷了或沒響，每 30 秒照常查（#1762、#2161 3b）
-            let _ = view_wake::wait_next(std::time::Duration::from_secs(view_wake::POLL_INTERVAL_SECS), &wake).await;
-            // 放行條件：本機的「允許其他設備替這台開新視窗」開著（兩台是同一個本人，由後台擋）
-            let settings = bridge::read_settings(&data_dir);
-            if !settings.allow_remote_launch {
-                continue;
-            }
-            // 移動設備另外看「允許移動設備查看終端」（每一輪都重讀，不用快取）
-            let allow_mobile = !settings.mobile_view_off;
-            // 「允許遠端在這台打字」（每一輪都重讀）：關著時，要打字的請求驗章通過後馬上拒絕，不等、不跳框（#1745）
-            let allow_input = settings.input_allowed();
-            let Ok(known) = device_id::live::known(&data_dir) else { continue };
-            let Ok(v) = relay.api("term_view_pending", Some(serde_json::json!({}))).await else { continue };
-            let Ok(key) = device_id::live::key_async(&data_dir).await else { continue };
-            for row in v.get("requests").and_then(Value::as_array).cloned().unwrap_or_default() {
-                let Some(id) = row.get("id").and_then(Value::as_str).map(str::to_string) else { continue };
-                let now_s = (auth::now_ms() / 1000) as i64;
-                // 握手紀錄（#1700）：被看的一端每筆請求記一行結果（誰、TOFU、範圍、接受或拒絕與原因代號；只有雜湊前 6 碼，不記公鑰與內容）
-                let peer_pub = row.get("from_pub").and_then(Value::as_str).unwrap_or("").to_string();
-                let row_scope = row.get("scope").and_then(Value::as_str).and_then(view_handshake::Scope::parse).unwrap_or(view_handshake::Scope::View);
-                let row_tofu = row.get("from_node").and_then(Value::as_str).filter(|_| !peer_pub.is_empty()).map(|n| known.check(n, &peer_pub));
-                let own_pub = key.public_b64();
-                let hs = |tofu: Option<device_id::Tofu>, result: &str, reason: &str| {
-                    let _ = ui_log::append(&app.state::<App>().work_dir, &[format!("{} info [ASN] {}", quota_core::iso_secs(auth::now_ms() as i64), view_log::line(view_log::Side::Target, &id, row_scope, &own_pub, &peer_pub, tofu, result, reason))]);
-                };
-                let mut rej: &str = "rejected_other";
-                // 同一筆只能接受一次：驗章前先查，驗過、回覆接受前先記下；記不下來就拒絕（見 view_seen）
-                // D 的設備公鑰先和本機記住的比（TOFU）：換了就拒絕並通知本人；第一次看到的驗章通過才記住，並通知本人（只有 T 寄）
-                let verified = match view_seen::check_unseen(&data_dir, &id, now_s) {
-                    Err(e) => {
-                        rej = "replay_or_seen";
-                        Err(e)
-                    }
-                    Ok(()) => match view_stream::accept_request_with(&row, &me_node, &known, &key, now_s, allow_mobile, allow_input) {
-                        Err(view_stream::Refused::KeyChanged { node, sign_pub }) => {
-                            rej = "key_changed";
-                            if let Err(e) = device_id::live::mark_blocked(&data_dir, &node, &sign_pub) {
-                                elog!("[ASN] 記不下被擋下的設備：{e}");
-                            }
-                            device_id::live::alert(&relay, &node, "changed", &sign_pub).await;
-                            Err(device_id::KEY_CHANGED.to_string())
-                        }
-                        Err(view_stream::Refused::Bad(e)) => {
-                            // 後台回的資料格式不對，或簽章／握手驗不過：兩種分開記（訊息是自己的固定句子，不進 log）
-                            rej = if e == "後台回的資料不對" { "bad_row" } else { "verify_failed" };
-                            Err(e)
-                        }
-                        Err(view_stream::Refused::MobileOff) => {
-                            rej = "mobile_off";
-                            Err(view_stream::MOBILE_OFF.to_string())
-                        }
-                        Err(view_stream::Refused::InputOff) => {
-                            rej = "input_off";
-                            Err(view_stream::INPUT_OFF.to_string())
-                        }
-                        Ok(a) => match view_seen::record(&data_dir, &id, a.session.expires_s, now_s) {
-                            Ok(()) => Ok(a),
-                            Err(e) => {
-                                rej = "record_failed";
-                                Err(e)
-                            }
-                        },
-                    },
-                };
-                match verified {
-                    Err(e) => {
-                        hs(row_tofu, "rejected", rej);
-                        // 這台不允許移動設備查看：回報固定原因，手機那邊看到一句清楚的話；沒開始看，不跳紅條、不寄通知信
-                        let reason = if e == view_stream::MOBILE_OFF { view_stream::MOBILE_OFF } else if e == view_stream::INPUT_OFF { view_stream::INPUT_OFF } else { "rejected" };
-                        let r = relay.api("term_view_stop", Some(serde_json::json!({ "id": id, "reason": reason }))).await;
-                        // 舊後台還不認得 input_off：改用 rejected 結束，不能讓這次掛著
-                        if reason == view_stream::INPUT_OFF && view_stream::stop_refused(&r) {
-                            let _ = relay.api("term_view_stop", Some(serde_json::json!({ "id": id, "reason": "rejected" }))).await;
-                        }
-                    }
-                    Ok(a) => {
-                        if a.tofu == device_id::Tofu::New {
-                            if device_id::live::see(&data_dir, &a.session.d_node, &a.from_name, &a.from_pub, auth::now_ms()).is_err() {
-                                hs(Some(a.tofu), "rejected", "see_failed");
-                                let _ = relay.api("term_view_stop", Some(serde_json::json!({ "id": id, "reason": "rejected" }))).await;
-                                continue;
-                            }
-                            device_id::live::alert(&relay, &a.session.d_node, "first", &a.from_pub).await;
-                        } else if a.tofu == device_id::Tofu::Same && !a.from_name.trim().is_empty() {
-                            // #1388：記下後台現在的設備名（本人在任一台改名後，這台的設定頁跟著換）；只換名字，失敗不影響這次
-                            let _ = device_id::live::see(&data_dir, &a.session.d_node, &a.from_name, &a.from_pub, auth::now_ms());
-                        }
-                        // 框上和紅條上的「誰」：後台的設備名（#1388，每台只有一個名字）＋指紋前 8 碼；名字不可信，像指紋的當未命名；第一次連線標示
-                        let asker = input_consent::who_of(&known, &a.session.d_node, &a.from_name, &a.from_pub, a.tofu);
-                        let who = input_consent::bar_label(&asker);
-                        // 打字（#1745）：同一個帳號底下的設備，本機「允許遠端在這台打字」開著（預設）就直接可以打，不問、不等；
-                        // 關著的在 accept_request_with 驗章之後就拒絕了。握手的驗章、公鑰比對（TOFU）、金鑰變了的處理都照舊。紅條照樣顯示誰在打字、有「結束」
-                        let mobile = a.mobile;
-                        let tofu_a = a.tofu;
-                        let view_stream::Accepted { session, t_eph, t_sig, key: session_key, .. } = a;
-                        let input = match session.scope {
-                            view_handshake::Scope::View => None,
-                            view_handshake::Scope::Input => match view_input::input_key(&session_key) {
-                                Ok(k) => Some(Arc::new(std::sync::Mutex::new(view_input::TInput::new(k, &id, auth::now_ms())))),
-                                Err(_) => {
-                                    hs(Some(tofu_a), "rejected", "input_key_failed");
-                                    let _ = relay.api("term_view_stop", Some(serde_json::json!({ "id": id, "reason": "failed" }))).await;
-                                    continue;
-                                }
-                            },
-                        };
-                        if relay.api("term_view_accept", Some(serde_json::json!({ "id": id, "t_eph_pub": t_eph, "t_sig": t_sig }))).await.is_err() {
-                            hs(Some(tofu_a), "rejected", "accept_api_failed");
-                            continue;
-                        }
-                        hs(Some(tofu_a), "accepted", "-");
-                        let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
-                        // 送畫面的頻道，每幅等伺服器回條；這次觀看結束、port 丟掉時一起收掉。
-                        // 看畫面：只送不收（收到的一律丟掉）。打字：另外只收 event=input 的字，排進 TInput（解密、排序、上限都在那裡）
-                        let out = match (app.state::<ViewNet>().0.clone(), row.get("topic").and_then(Value::as_str)) {
-                            (Some(url), Some(topic)) => {
-                                let (tx, rx) = tokio::sync::mpsc::channel(4);
-                                let inbox = input.clone();
-                                tauri::async_runtime::spawn(bell::run_channel(url, topic.to_string(), true, Some(rx), std::future::pending::<()>(), move |e| {
-                                    let (Some(inbox), bell::Event::Broadcast { event, payload }) = (&inbox, e) else { return };
-                                    if let Some(w) = view_input::wire_of(event, payload) {
-                                        inbox.lock().unwrap_or_else(|e| e.into_inner()).push(&w, auth::now_ms());
-                                    }
-                                }));
-                                Some(tx)
-                            }
-                            _ => None,
-                        };
-                        let partner_id = row.get("partner_id").and_then(Value::as_str).and_then(|s| s.parse::<partner::id::PartnerId>().ok());
-                        let mut port = LiveTPort { app: app.clone(), relay: relay.clone(), terms: terms.clone(), data_dir: data_dir.clone(), id: id.clone(), who, window: session.window.clone(), partner_id, stop, out, input, typed: 0, mobile, last_text_at: None, keys_dropped: 0 };
-                        let relay2 = relay.clone();
-                        std::thread::spawn(move || {
-                            let end = view_stream::run_t(&session, session_key, &mut port);
-                            if let Some(reason) = end.reason() {
-                                let r = tauri::async_runtime::block_on(relay2.api("term_view_stop", Some(serde_json::json!({ "id": id, "reason": reason }))));
-                                // 舊後台不認得 held_prompt：改用 failed 結束，不能讓這次觀看掛著
-                                if reason == view_stream::HELD_PROMPT && view_stream::stop_refused(&r) {
-                                    let _ = tauri::async_runtime::block_on(relay2.api("term_view_stop", Some(serde_json::json!({ "id": id, "reason": "failed" }))));
-                                }
-                            }
-                        });
-                    }
-                }
-            }
-        }
-    });
+    let host = Arc::new(DesktopPollHost { app, relay: relay.clone(), terms, data_dir: data_dir.clone() });
+    tauri::async_runtime::spawn(view_poll::run_view_poller(host, relay, data_dir, me_node, wake, device_id::can_be_viewed_here));
 }
 
 /// 本人在被看的這台按「結束」

@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import { srcModule } from '../helpers/rs-module.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
-const panel = read('../../ui/lib/settings/settings-panel.mjs'), list = jsSource('ui/pages/list/list.js'), mod = srcModule('bridge/mod.rs'), lib = srcModule('lib.rs')
+const panel = read('../../ui/lib/settings/settings-panel.mjs'), list = jsSource('ui/pages/list/list.js'), mod = srcModule('bridge/mod.rs'), lib = srcModule('lib.rs'), poll = read('../../src-tauri/src/view/view_poll.rs')
 
 test('接線：預設開（舊後端沒有欄位也顯示開著）、開關呼叫 Rust 指令', () => {
   assert.match(list, /mobileView: true/)
@@ -26,6 +26,7 @@ test('Rust：存在 bridge.json 的 mobile_view_off（預設開）；指令有�
 
 test('守門：進行中的觀看每次都用 view_allowed 重讀本機設定（含移動設備）', () => {
   assert.match(lib, /let st = bridge::read_settings\(&self\.data_dir\);\s*st\.view_allowed\(self\.mobile\)/)
-  assert.match(lib, /accept_request_with\(&row, &me_node, &known, &key, now_s, allow_mobile, allow_input\)/)
-  assert.match(lib, /Refused::MobileOff\) => \{\s*rej = "mobile_off";\s*Err\(view_stream::MOBILE_OFF/)
+  // 被看那台的輪詢主體在不掛 gui 的 view_poll（#2862）
+  assert.match(poll, /accept_request_with\(&row, &me_node, &known, &key, now_s, allow_mobile, allow_input\)/)
+  assert.match(poll, /Refused::MobileOff\) => \{\s*rej = "mobile_off";\s*Err\(view_stream::MOBILE_OFF/)
 })

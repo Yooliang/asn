@@ -116,6 +116,8 @@ mod fp_scan;
 mod view_stream;
 #[path = "view/view_seen.rs"] #[cfg(desktop)]
 mod view_seen;
+#[path = "view/view_poll.rs"] #[cfg(desktop)]
+mod view_poll;   // 被看那台的輪詢主體（#2862）：不掛 gui，桌面與無視窗橋共用
 #[path = "view/view_wake.rs"] #[cfg(desktop)]
 mod view_wake;   // 被看那台的輪詢：門鈴一響就醒（#1762）
 #[path = "view/view_remote.rs"] mod view_remote;

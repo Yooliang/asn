@@ -29,8 +29,9 @@ test('#1303 #1703 #1745 系統確認框（message dialog）只在兩個地方出
     assert.ok(!/\.dialog\(\)|show_with_result|input_consent::ask\(/.test(src), `${f} 不能彈框`)
   }
   const lib = srcModule('lib.rs')
-  const poller = lib.split('fn start_view_poller(')[1]?.split('\n}\n')[0] ?? ''
-  assert.ok(poller.length > 500, '找得到 start_view_poller')
+  // 被看那台的輪詢主體在不掛 gui 的 view_poll（#2862）
+  const poller = read(path.join(root, 'src-tauri/src/view/view_poll.rs')).split('fn run_view_poller<')[1]?.split('\n}\n')[0] ?? ''
+  assert.ok(poller.length > 500, '找得到 run_view_poller')
   assert.ok(!/input_consent::ask\(|confirm_input|view_still_pending/.test(poller), '打字的分支不問人、不等人')
 })
 
