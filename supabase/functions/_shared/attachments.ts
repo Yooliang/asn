@@ -43,14 +43,14 @@ export const ATTACH_KINDS: Record<string, { mimes: string[]; maxBytes: number }>
   file: { mimes: Object.values(FILE_TYPES), maxBytes: 25 * 1024 * 1024 },
 };
 export const QUOTA_BYTES = 500 * 1024 * 1024; // 每台設備未過期附件合計
-// 每台設備未過期附件的張數上限（照片與檔案共用）
-export const QUOTA_COUNT = 1000;
+// 每台設備未過期附件的張數上限（照片與檔案共用）。附件靠容量上限管，個數只當保險（擁有者 2026-12-07 定）
+export const QUOTA_COUNT = 50000;
 // AI 桶上限：設備總量之內，沒有本人憑證的上傳最多佔多少，讓本人至少保有其餘空間。
-// 2026-11-19 起啟用：300 MB／600 個（本人各設備已換到帶憑證的版本）。
-// 這是設備總量（QUOTA_BYTES 500 MB／QUOTA_COUNT 1000）之內的子額度；帶本人憑證的上傳不計入 AI 桶，
-// 所以本人至少保有 200 MB／400 個。設為 null 即不啟用。
+// 2026-11-19 起啟用；容量 300 MB，個數和設備總量同一個數字（2026-12-07 起）。
+// 這是設備總量（QUOTA_BYTES 500 MB／QUOTA_COUNT 50000）之內的子額度；帶本人憑證的上傳不計入 AI 桶，
+// 所以本人至少保有 200 MB。設為 null 即不啟用。
 export const AI_QUOTA_BYTES: number | null = 300 * 1024 * 1024;
-export const AI_QUOTA_COUNT: number | null = 600;
+export const AI_QUOTA_COUNT: number | null = 50000;
 export const MAX_PER_MESSAGE = 4;
 export const DOWNLOAD_TTL_SECONDS = 300;
 export const THUMB_MAX_CHARS = 12000;
