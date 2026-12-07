@@ -7,7 +7,8 @@
 //  other＝別的夥伴在問：上方出一條（不蓋標題列、這則對話不出框、沒有抽屜），點了進那位的框
 //  entry＝同上但停在那一條（截圖用）
 //  lost ＝請求認不出是哪位：上方照樣出一條（寫請到那台），沒有鈕、點了沒有動作
-//  relogin＝詢問在時登入掉了：詢問那一條先、重新登入讓位；清單查不到時那一筆到期自己消失，才換重新登入
+//  relogin＝詢問在時登入掉了：只出「需要重新登入」（回答不了，詢問那一條讓位）
+//  expire ＝清單查不到時，過期的那一筆在手機上自己拿掉
 //  leave＝框開著時離開對話：框收掉、上方出一條；電腦那邊處理掉了，那一條自己消失
 //  fail ＝按了但沒送成、畫面還停著：寫原因，而且馬上有「開啟終端選擇」可按
 //  away_fail＝按了馬上退回名單、改看別位：按過的不列在上方、等結果時別位的對話不出框；沒送成的原因寫在原本那位的對話
@@ -174,13 +175,14 @@ const FLOWS = {
   if (!await until(bar, 80, bell)) return { ok: false, why: '別的夥伴在問，畫面上方沒有出那一條' };
   const relogin = () => document.querySelector('.relogin-bar');
   for (const fn of ((globalThis.__smokeListeners || {})['auth-signed-out'] || [])) fn({ event: 'auth-signed-out', payload: null });
-  await sleep(800);
-  if (!bar()) return { ok: false, why: '要重新登入的橫條一出現，詢問那一條被藏掉了' };
-  if (relogin()) return { ok: false, why: '頂端同時出了兩條' };
-  const core = globalThis.__TAURI__.core, real = core.invoke;   // 登入掉了：清單查不到
-  core.invoke = (cmd, args) => (cmd === 'android_perm_req_list' ? Promise.reject('尚未登入，不能回答權限提示') : real(cmd, args));
-  if (!await until(() => !bar(), 200)) return { ok: false, why: '查不到清單時，過期的那一條一直掛著' };
-  if (!await until(relogin, 20)) return { ok: false, why: '詢問過期之後，「需要重新登入」沒有出來' };`,
+  if (!await until(relogin, 20)) return { ok: false, why: '登入掉了，沒有出「需要重新登入」' };
+  await sleep(300);
+  if (bar()) return { ok: false, why: '登入掉了回答不了，詢問那一條還佔著頂端（同時出了兩條）' };`,
+  expire: `
+  if (!await until(bar, 80, bell)) return { ok: false, why: '別的夥伴在問，畫面上方沒有出那一條' };
+  const core = globalThis.__TAURI__.core, real = core.invoke;   // 之後清單查不到（沒網路）
+  core.invoke = (cmd, args) => (cmd === 'android_perm_req_list' ? Promise.reject('暫時連不上') : real(cmd, args));
+  if (!await until(() => !bar(), 200)) return { ok: false, why: '查不到清單時，過期的那一條一直掛著' };`,
   leave: `
   if (!await until(box, 80, bell)) return { ok: false, why: '對話裡沒有出框' };
   document.querySelector('.m-chathead .m-back').click();   // 回夥伴清單
@@ -216,6 +218,7 @@ export default {
     scenario('m-askbox-lost', 'lost', { chatMsgs: true }),
     scenario('m-askbox-lost-line', 'lost', { chatMsgs: true, skin: 'line' }),
     scenario('m-askbox-relogin', 'relogin'),
+    scenario('m-askbox-expire', 'expire'),
     scenario('m-askbox-leave', 'leave'),
     scenario('m-askbox-fail', 'fail'),
     scenario('m-askbox-fail-away', 'away_fail'),
@@ -225,9 +228,9 @@ export default {
     const kind = s.state?.askBox
     if (!kind) return undefined
     const stuck = kind === 'open' || kind === 'away'
-    const another = kind === 'other' || kind === 'entry' || kind === 'relogin'   // 在問的是別位
+    const another = kind === 'other' || kind === 'entry' || kind === 'relogin' || kind === 'expire'   // 在問的是別位
     const lost = kind === 'lost'                          // 舊電腦沒帶夥伴代號
-    const asked = () => (kind === 'relogin' ? rows('小工').map(r => ({ ...r, expires_at: new Date(Date.now() + 9000).toISOString() })) : rows(another ? '小工' : 'demo'))   // relogin：很快過期
+    const asked = () => (kind === 'expire' ? rows('小工').map(r => ({ ...r, expires_at: new Date(Date.now() + 9000).toISOString() })) : rows(another ? '小工' : 'demo'))   // expire：很快過期
     const requests = stuck || kind === 'arm' ? [] : lost ? [{ ...rows('小記')[0], partner_id: null }] : asked()
     const members = stuck ? STUCK : kind === 'fail' ? STUCK_PERM : kind === 'away_fail' || another || lost ? TWO : null
     // 這支手機看得了那台的終端：開之前的本人確認（__confirmViewer）一起給，跟 mtermview 的假後台同一套

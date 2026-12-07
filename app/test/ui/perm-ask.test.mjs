@@ -59,8 +59,7 @@ test('底部抽屜退場（asn#2439）：手機沒有詢問的抽屜與導覽狀
   assert.deepEqual(normalizeNav({ sheet: 'permreq', tab: 'chats', chat: true }), chatNav())
   const html = read('../../ui/pages/m/m.html'), js = jsSource('ui/pages/m/m.js')
   assert.ok(!html.includes('permreq') && !js.includes('permReqNav'), '沒有抽屜、不再推導覽')
-  assert.match(html, /<relogin-bar variant="phone" :show="reloginBar\.show && !pqBar"/, '詢問十分鐘就過期：它在的時候「需要重新登入」先讓位，一次還是只一條')
-  assert.match(html, /<asn-note v-if="pqBar" class="m-askbar" :class="\{ lost: !pqBar\.friendId \}" :kind="pqBar\.friendId \? 'warn' : 'info'" banner :action-label="pqBar\.friendId \? '查看' : ''" @click="openAskBar">\{\{ pqBar\.text \}\}<\/asn-note>/, '頂端一條：認得出是哪位的整條可點、只有進對話一個動作；認不出的沒有鈕')
+  assert.match(html, /<asn-note v-if="pqBar && !reloginBar\.show" class="m-askbar" :class="\{ lost: !pqBar\.friendId \}" :kind="pqBar\.friendId \? 'warn' : 'info'" banner :action-label="pqBar\.friendId \? '查看' : ''" @click="openAskBar">\{\{ pqBar\.text \}\}<\/asn-note>/, '頂端一條：認得出是哪位的整條可點、只有進對話一個動作；認不出的沒有鈕')
   assert.match(html, /<asn-note v-if="reloginBar\.notSavedShow && !pqBar"/, '頂端一次只一條')
 })
 

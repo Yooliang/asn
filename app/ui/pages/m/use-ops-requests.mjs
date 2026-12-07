@@ -311,7 +311,7 @@ export function useOpsRequests({
     const permHeld = computed(() => isHeldOptions(pq.cur?.options))   // 外來訊息確認框：請求不帶種類，靠兩顆按鈕的字認
     const pqDeviceName = node => deviceNameOf(node, { nodeNames: nodeNames.value, friends: friends.value })
     const pqWaiting = ref([])   // 後台目前在等回答、本人還沒按的請求
-    // 過期的在本機也拿掉：查不到清單時（登入掉了、沒網路）不能一直掛著，蓋住「需要重新登入」
+    // 過期的在本機也拿掉：查不到清單時（登入掉了、沒網路）不能一直掛著說它還在等
     const pqNote = list => { pqWaiting.value = list.filter(r => !pqDismissed.has(r.id) && r.until > Date.now()) }
     // 正在送出／等結果的那一筆不列（按完馬上退出去，上面不該又說它在等）
     const pqBar = computed(() => pqBarFor(pqWaiting.value.filter(r => !(pq.busy && r.id === pq.cur?.id)), friends.value, pqChat()?.id ?? ''))
