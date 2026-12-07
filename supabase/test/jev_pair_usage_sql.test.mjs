@@ -71,3 +71,20 @@ test('實跑：表與兩個函式對 anon／authenticated／public 沒權限，s
   }
   assert.equal((await db.query(`select relrowsecurity v from pg_class where oid = 'relay.jev_pair_usage'::regclass`)).rows[0].v, true)
 })
+
+// relay/index.ts 的接線順序（#2780）：jev_pair 要在節點驗證（asn_relay_auth）之後、「不在白名單就 404」要在「非 POST 回 405」之前、整段要在附件動作之前。
+// 順序錯了，沒登入的人或沒開的環境會看到不同的回應（405 洩漏動作存在），或別的動作搶先接走。這裡讀原始碼固定它。
+test('relay/index.ts：jev_pair 段在 asn_relay_auth 之後、pairAllowed（404）在 method_not_allowed（405）之前、在附件動作之前', () => {
+  const src = fs.readFileSync(new URL('../functions/relay/index.ts', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+  const at = s => { const i = src.indexOf(s); assert.ok(i >= 0, `relay/index.ts 找不到：${s}`); return i }
+  const auth = at('db.rpc("asn_relay_auth"')
+  const block = at('if (action === "jev_pair") {')
+  const allowed = src.indexOf('pairAllowed(me)', block)
+  const method = src.indexOf('method_not_allowed', block)
+  const attach = at('if (action && ATTACH_ACTIONS.has(action)) {')
+  assert.ok(allowed > block && method > block, 'jev_pair 段裡要有 pairAllowed(me) 與 method_not_allowed')
+  assert.ok(auth < block, 'jev_pair 要在 asn_relay_auth 之後')
+  assert.ok(allowed < method, 'pairAllowed（404）要在 method_not_allowed（405）之前')
+  assert.ok(block < attach, 'jev_pair 要在附件動作之前')
+  assert.equal(src.split('action === "jev_pair"').length - 1, 1, 'jev_pair 只有一個接線點')
+})
