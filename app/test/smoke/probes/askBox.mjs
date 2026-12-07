@@ -7,11 +7,14 @@
 //  other＝別的夥伴在問：照舊跳抽屜，這則對話不出框
 //  leave＝框開著時離開對話：框收掉，同一筆改由抽屜問
 //  fail ＝按了但沒送成、畫面還停著：寫原因，而且馬上有「開啟終端選擇」可按
-//  away_fail＝按了馬上退回名單、改看別位，結果才回來沒送成：原因寫在原本那位的對話，回去看得到
+//  away_fail＝按了馬上退回名單、改看別位：等結果時別位的對話不出框；沒送成的原因寫在原本那位的對話
+//  arm  ＝延遲啟用：框出現的瞬間按不下去、換一筆要重新等；按住到一半換了一筆就取消
 import { OK_END_JS, PAGE_OVERFLOW_JS, PERM_DECIDED_JS, SLEEP_JS } from '../smoke-probe-js.mjs'
 import { PID } from '../smoke-codes.mjs'
 
 const ID = '11111111-2222-3333-4444-555555555558'
+const ID2 = '11111111-2222-3333-4444-555555555559'
+const ID3 = '11111111-2222-3333-4444-55555555555a'
 const HASH = 'e'.repeat(64)
 const FULL = [{ n: 1, label: 'Yes', kind: 'allow_once' }, { n: 2, label: "Yes, and don't ask again", kind: 'allow_always' }, { n: 3, label: 'No', kind: 'deny' }]
 const rows = partner => [{ id: ID, node: 'Q', partner_id: PID('Q', partner), window_name: partner, prompt_text: 'Bash command\n  npm run build\nDo you want to proceed?', complete: true, options: [{ n: 1, label: 'Yes' }, { n: 3, label: 'No' }], options_full: FULL, risk: { codes: [], uncertain: false }, body_hash: HASH, expires_at: new Date(Date.now() + 600000).toISOString() }]
@@ -96,7 +99,8 @@ const FLOWS = {
   const buddy = name => [...document.querySelectorAll('.m-buddy')].find(x => x.textContent.includes(name));
   if (!await until(() => buddy('小工'))) return { ok: false, why: '名單上找不到小工' };
   buddy('小工').click();   // 再開別位的對話
-  await sleep(300);
+  await sleep(600);        // demo 那筆還在等電腦回報
+  if (box() || head().includes('等待選擇')) return { ok: false, why: '別位的對話出現了 demo 的框' };
   globalThis.__smokeOverride = { android_perm_req_list: { requests: [], recent: [{ id: '${ID}', status: 'failed', detail: '畫面已經換了' }] } };
   await sleep(3500);       // 結果在看別位的時候回來
   const msgs = () => document.querySelector('.m-chat .msgs')?.textContent || '';
@@ -105,6 +109,37 @@ const FLOWS = {
   await sleep(300);
   buddy('demo').click();
   if (!await until(() => msgs().includes('沒有送出：畫面已經換了'))) return { ok: false, why: '回到那則對話看不到沒送成的原因' };`,
+  arm: `
+  const base = ${JSON.stringify(rows('demo')[0])};
+  const ask = (id, cmd) => { globalThis.__smokeOverride = { android_perm_req_list: { requests: [{ ...base, id, prompt_text: 'Bash command: ' + cmd }], recent: [] } }; bell() };
+  const buttons = () => box().querySelectorAll('.m-term-opt');
+  // 框（或換上來的新一筆）出現的那一刻就看按鈕按不按得下去，順手點一下
+  const atOnce = text => new Promise(resolve => {
+    const mo = new MutationObserver(() => { const btn = box()?.textContent.includes(text) && box().querySelector('.m-term-opt'); if (!btn) return; mo.disconnect(); const off = btn.disabled; btn.click(); resolve(off) });
+    mo.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
+    setTimeout(() => { mo.disconnect(); resolve('沒出框') }, 5000);
+  });
+  await sleep(300);
+  let seen = atOnce('step one'); ask('${ID}', 'step one');
+  let off = await seen;
+  if (off !== true) return { ok: false, why: '框剛出現就按得下去：' + off };
+  await sleep(900);
+  if (buttons()[0].disabled) return { ok: false, why: '等了之後還是按不了' };
+  seen = atOnce('step two'); ask('${ID2}', 'step two');
+  off = await seen;
+  if (off !== true) return { ok: false, why: '換了一筆沒有重新等：' + off };
+  if (decided().length) return { ok: false, why: '還沒開放就送出了' };
+  await sleep(900);
+  const hold = () => buttons()[1].dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+  hold();
+  await sleep(100);
+  ask('${ID3}', 'step three');
+  await sleep(1500);
+  if (decided().length) return { ok: false, why: '按住到一半換了一筆，卻照樣送出了' };
+  hold();
+  if (!await until(() => decided().length, 25)) return { ok: false, why: '按滿一秒沒有送出' };
+  const sent = decided()[0][1] || {};
+  if (sent.id !== '${ID3}' || sent.choiceN !== 2) return { ok: false, why: '送出的不是現在這一筆：' + JSON.stringify(sent) };`,
   other: `
   if (!await until(drawer, 80, bell)) return { ok: false, why: '別的夥伴在問，應該照舊跳抽屜' };
   if (box()) return { ok: false, why: '別的夥伴的詢問跑進這則對話' };`,
@@ -137,12 +172,13 @@ export default {
     scenario('m-askbox-leave', 'leave'),
     scenario('m-askbox-fail', 'fail'),
     scenario('m-askbox-fail-away', 'away_fail'),
+    scenario('m-askbox-arm', 'arm'),
   ],
   table: s => {
     const kind = s.state?.askBox
     if (!kind) return undefined
     const stuck = kind === 'open' || kind === 'away'
-    const requests = stuck ? [] : rows(kind === 'other' ? '小工' : 'demo')
+    const requests = stuck || kind === 'arm' ? [] : rows(kind === 'other' ? '小工' : 'demo')
     const members = stuck ? STUCK : kind === 'fail' ? STUCK_PERM : kind === 'away_fail' ? TWO : null
     // 這支手機看得了那台的終端：開之前的本人確認（__confirmViewer）一起給，跟 mtermview 的假後台同一套
     const term = kind === 'open' || kind === 'fail' ? { __confirmViewer: 'ok', term_view_remote_available: true, term_view_remote_start: { id: 'v1', expires_s: Math.floor(Date.now() / 1000) + 600 }, term_view_remote_set: null, term_view_remote_stop: null } : {}
