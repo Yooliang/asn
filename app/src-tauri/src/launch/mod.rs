@@ -18,6 +18,8 @@ macro_rules! term_host_fn {
 }
 
 pub(crate) mod config;
+/// 終端服務的通用語意（trait 與小型別），不掛 desktop 也不掛 gui（#2863）
+pub(crate) mod term_port;
 pub(crate) mod console;
 pub(crate) mod console_resolve;
 pub(crate) mod cwds;

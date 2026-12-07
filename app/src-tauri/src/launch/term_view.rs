@@ -191,14 +191,8 @@ impl InputQueue {
     }
 }
 
-/// 窗格的游標與大小
-#[derive(Debug, Clone, PartialEq, serde::Serialize)]
-pub struct ViewMeta {
-    pub cursor_x: i64,
-    pub cursor_y: i64,
-    pub cols: u32,
-    pub rows: u32,
-}
+/// 窗格的游標與大小（型別搬到通用語意那一支，#2863）
+pub use super::term_port::ViewMeta;
 
 /// 送給畫面的一幅
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]

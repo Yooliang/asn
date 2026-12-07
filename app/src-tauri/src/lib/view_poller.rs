@@ -56,9 +56,7 @@ impl view_stream::TPort for LiveTPort {
         views.publish(&self.app);
     }
     fn frame(&mut self) -> Result<view_stream::Frame, String> {
-        let id = self.terms.partner_term_id(&self.window)?;
-        let text = self.terms.view_text(&id)?;
-        let m = self.terms.view_meta_cached(&id, launch::term::REMOTE_META_MAX_AGE)?;
+        let (text, m) = launch::term_port::read_screen(&*self.terms, &self.window, launch::term::REMOTE_META_MAX_AGE)?;
         Ok(view_stream::Frame { text, cursor_x: m.cursor_x, cursor_y: m.cursor_y, cols: m.cols, rows: m.rows, ack: None, keys_dropped: None })
     }
     fn ctl(&mut self) -> Result<view_stream::Ctl, String> {

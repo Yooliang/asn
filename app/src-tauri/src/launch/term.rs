@@ -257,29 +257,8 @@ const MAX_MENU_DOWN: u32 = 20;
 /// 一次代答的按鍵數上限（含 Enter）。與往下步數分開算。
 const MAX_ANSWER_KEYS: usize = 32;
 
-/// `term_list` 的一列。
-#[derive(Clone, Debug, PartialEq, Serialize)]
-pub struct TermListed {
-    pub id: String,
-    pub profile: String,
-    pub pid: u32,
-    pub started_ms: Option<u64>,
-    /// 開啟時已通過授權的工作資料夾。記下來的那次，不是事後重查。
-    pub cwd: String,
-    /// 使用者自己開的窗格、由 ASN 接手（只存記憶體）。
-    #[serde(default)]
-    pub adopted: bool,
-    /// 接手窗格：本機是否已解鎖代答（自己開的終端一律 true）。
-    #[serde(default = "default_unlocked")]
-    pub answer_unlocked: bool,
-    /// 接手窗格：本機是否已解鎖代送（自己開的終端一律 true）。
-    #[serde(default = "default_unlocked")]
-    pub send_unlocked: bool,
-}
-
-fn default_unlocked() -> bool {
-    true
-}
+/// `term_list` 的一列（型別搬到通用語意那一支，#2863）
+pub use super::term_port::TermListed;
 
 /// pi 的狀態說明：忙碌與閒置在名單上（pi 的 ASN 擴充回報），終端面板不另外判斷
 const PI_STATE_ELSEWHERE: &str = "pi 的忙碌與閒置請看名單";
@@ -638,6 +617,7 @@ mod early_exit;
 mod setup;
 mod open;
 mod read;
+mod port_impl;
 mod lookup;
 mod viewer;
 mod mux_ops;
