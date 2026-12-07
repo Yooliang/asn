@@ -20,20 +20,6 @@
       "ui/pages/m/boot.mjs"
     ]
   },
-  "COPY_NOTE": {
-    "copies": 2,
-    "files": [
-      "ui/lib/account/cloud-invite.mjs",
-      "ui/lib/mobile/mobile-cloud.mjs"
-    ]
-  },
-  "DEFAULT_NAME": {
-    "copies": 2,
-    "files": [
-      "ui/lib/account/cloud-invite.mjs",
-      "ui/lib/mobile/mobile-cloud.mjs"
-    ]
-  },
   "HOLD_MS": {
     "copies": 2,
     "files": [
@@ -42,10 +28,9 @@
     ]
   },
   "INVITE_NOTE": {
-    "copies": 3,
+    "copies": 2,
     "files": [
       "ui/lib/account/cloud-invite.mjs",
-      "ui/lib/mobile/mobile-cloud.mjs",
       "ui/lib/rooms/groups.mjs"
     ]
   },
@@ -73,12 +58,11 @@
     ]
   },
   "POLL_MS": {
-    "copies": 11,
+    "copies": 10,
     "files": [
       "ui/lib/account/cloud-invite.mjs",
       "ui/lib/account/relogin-drawer.mjs",
       "ui/lib/core/report-bus.mjs",
-      "ui/lib/mobile/mobile-cloud.mjs",
       "ui/lib/mobile/mobile-device-login.mjs",
       "ui/lib/mobile/mobile-setup.mjs",
       "ui/lib/notice/perm-ask.mjs",
@@ -155,13 +139,6 @@
       "ui/lib/photo/photo-inline.mjs",
       "ui/lib/tasks/task-manager.mjs",
       "ui/lib/term/term-ask.mjs"
-    ]
-  },
-  "acctErrorText": {
-    "copies": 2,
-    "files": [
-      "ui/lib/account/acct-error.mjs",
-      "ui/lib/mobile/mobile-acct.mjs"
     ]
   },
   "avatars": {
