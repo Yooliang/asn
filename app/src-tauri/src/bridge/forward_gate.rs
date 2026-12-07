@@ -343,8 +343,15 @@ pub fn body_compare_line(id: &str, original: Option<&str>, got: &str) -> String 
     format!("forward-body id={id} result=diff sent={sent_chars} got={got_chars} prefix={prefix} suffix={suffix}")
 }
 
+/// 內文量測（body_compare_line）與整封核對（full_check）共用的統一寫法，模型重打時「必然會改掉」的字在這裡抹平：
+/// 處理：①開頭的 BOM；②`\r\n` 與單獨的 `\r` 都當成換行（模型輸出沒有單獨的 `\r`）；③每一行行尾的空格與 Tab；④整份結尾的任何空白（含全形空白、NBSP、換行）。
+/// 刻意不處理（改了就算竄改，照樣擋）：行首縮排、行中的空格與 Tab、行尾的全形空白與 NBSP（只有整份結尾才去）、
+/// 零寬字元與其他控制字元（NUL、`\u{b}`、`\u{c}` 等，ZWJ 會改變 emoji 的樣子）、反斜線（Windows 路徑）、空行的數量。
 fn normalize_body(s: &str) -> String {
-    s.replace("\r\n", "\n").trim_end().to_string()
+    let s = s.strip_prefix('\u{feff}').unwrap_or(s);
+    let s = s.replace("\r\n", "\n").replace('\r', "\n");
+    let lines: Vec<&str> = s.split('\n').map(|l| l.trim_end_matches([' ', '\t'])).collect();
+    lines.join("\n").trim_end().to_string()
 }
 
 /// 從 SendMessage 的 tool_input 取出呼叫內容；缺 `to` 或 `message` 回 None
