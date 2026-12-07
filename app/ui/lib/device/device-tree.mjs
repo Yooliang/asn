@@ -13,7 +13,7 @@ import { deviceIdentity } from './device-identity.mjs'
 import { isPhoneNode } from './node-platform.mjs'
 import { ROSTER_TEXT, nodeLabelOf, rosterAccountsOn, rosterLookup, rosterQuota, selfClaudeQuota } from '../account/account-roster.mjs'
 import { modelVendorKey } from '../roster/vendor-icons.mjs'
-import { CORE_VENDORS, STATE, STATE_TEXT, deviceKindLabel, REPORT_TEXT, deviceReportStatus, deviceStateLine, installAction, isCloudNode, loginAction, localReloginAction, reloginAction, rememberCloud, reportFreshness, reportNote, vendorState } from './device-state.mjs'
+import { CORE_VENDORS, STATE, STATE_TEXT, deviceKindLabel, REPORT_TEXT, deviceReportStatus, deviceStateLine, engineEvidence, installAction, isCloudNode, loginAction, localReloginAction, reloginAction, rememberCloud, reportFreshness, reportNote, vendorState } from './device-state.mjs'
 
 export const NOT_REPORTED = '未回報'
 // 引擎名稱 → 廠商鍵（gpt 與 codex 是同一家）；asn 視窗與其他不算廠商
@@ -84,13 +84,11 @@ export function buildDeviceTree({ friends: allFriends = [], nodeOrder = [], devi
     const isOn = isDeviceOnline(node, friends, { selfNode, asn })
     const rep = reports[node] ?? null
     const asnOnline = Array.isArray(asn[node]) && asn[node].length > 0
-    // 雲端夥伴（#930）：只標記，不改這裡的分組與顯示（之後的 PR 才用它分出「雲端夥伴」）
-    // 夥伴全部明確離線（status 是 offline）才算；名單沒帶狀態＝不知道，不算離線。
-    // 這裡刻意不用設備層級的在線白名單（roster.mjs）：它把「沒帶狀態、不認得的值」當成不在線，而雲端判斷要的是相反——只有明確寫 offline 才算離線，不確定就不下結論（#1830）
-    const partnersOffline = mine.length > 0 && mine.every(f => String(f.status ?? '').toLowerCase() === 'offline')
-    const judged = isCloudNode({ phone, self: isSelf, asnOnline, rep: reports[node], engines: mine.map(f => engineKey(f)), partnersOffline })
-    // 離線時判不出來（null）就沿用本機記住的「上次判成雲端」；cloudStore＝下次要不要繼續記住（呼叫端存回本機）
-    const { cloud, store: cloudStore } = rememberCloud((cloudNodes ?? []).includes(node), judged)
+    // 雲端夥伴（#930、#2867）：只標「大廠自己的雲端代理」，自己的機器（含 DGX、日本VM、Aegis）一律是電腦；只標記，不改這裡的分組與顯示
+    const engines = mine.map(f => engineKey(f))
+    const judged = isCloudNode({ phone, self: isSelf, asnOnline, rep: reports[node], engines })
+    // 判不出來（null）就沿用本機記住的「上次判成雲端」，但名單上已經有別的引擎就不沿用（舊規則記下的自己的機器）；cloudStore＝下次要不要繼續記住（呼叫端存回本機）
+    const { cloud, store: cloudStore } = rememberCloud((cloudNodes ?? []).includes(node), judged, engineEvidence(engines))
 
     // 這台有哪些廠商：視窗用的引擎、啟動器回報的 CLI、帳號回報裡的廠商、本機登入的帳號
     const keys = new Set()

@@ -327,8 +327,8 @@ export function noselfRoster(now = SMOKE_NOW) {
   return { ...r, accounts: r.accounts.map(a => (a.account === 'work@example.com' ? { ...a, nodes: [...a.nodes, { node: 'P', current: false, reported_at: read }] } : a)) }
 }
 export const layoutAcctList = (now = SMOKE_NOW) => phoneAcctList(now)
-// 手機設備列的「雲端」標示（#930，0.2.15）：一開始沒有任何帳號回報，進設備頁後讀到（不點進任何一台）→ Aegis（只有橋）、日本VM（橋＋代理）、Grok 雲端（雲端代理）各自一列、種類旁標「雲端」；
-// 實體電腦不標；這支手機一定是「手機」、不標雲端（平台還沒讀到 noplat、讀到 android 兩種都驗）
+// 手機設備列的「雲端」標示（#930，0.2.15；#2867 起只標大廠的雲端代理）：一開始沒有任何帳號回報，進設備頁後讀到（不點進任何一台）→ Aegis（只有橋）、日本VM（橋＋代理）、Grok 雲端（雲端代理）各自一列，
+// 只有 Grok 雲端種類旁標「雲端」，Aegis、日本VM 是自己的機器、寫「電腦」；實體電腦不標；這支手機一定是「手機」、不標雲端（平台還沒讀到 noplat、讀到 android 兩種都驗）
 export const MCLOUD_MEMBERS = [
   officeMember(),
   { id: 'A', name: '牧陽 Aegis', agents: [{ name: '麗麗', status: 'idle', engine: 'aegis', cwd_label: '' }] },

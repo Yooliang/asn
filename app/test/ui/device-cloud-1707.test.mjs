@@ -1,4 +1,4 @@
-// #1707 設定頁的雲端節點：名字是節點自己的名字（例如「牧陽 Aegis」），詳情不寫「還沒連線過，連上時會記住指紋」，也不寫「帳號回報讀取失敗」。
+// #1707 設定頁的雲端節點：名字是節點自己的名字（例如「Grok 雲端」），詳情不寫「還沒連線過，連上時會記住指紋」，也不寫「帳號回報讀取失敗」。
 // 用雲端節點的真實形狀：沒有設備公鑰（認得的電腦裡沒有它）、夥伴沒帶 device 欄、夥伴狀態 idle、帳號回報讀取失敗；本機記得它上次被判成雲端。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -8,9 +8,9 @@ import { SettingsPanel } from '../../ui/lib/settings/settings-panel.mjs'
 import { buildDeviceTree } from '../../ui/lib/device/device-tree.mjs'
 import { acctDeviceTree, acctHeadView } from '../../ui/lib/mobile/mobile-acct.mjs'
 
-const CLOUD = 'cloud-node-aegis-7Q2M'
-const friends = [{ id: `${CLOUD}/麗麗`, node: CLOUD, agent: '麗麗', nick: '麗麗', status: 'idle', engine: 'aegis', kind: 'claude' }]   // 存檔還原的夥伴列：沒有 device
-const tree = () => buildDeviceTree({ friends, nodeNames: { [CLOUD]: '牧陽 Aegis' }, nodeOrder: [CLOUD], selfNode: 'SELF', cloudNodes: [CLOUD], reports: { [CLOUD]: { error: 'read failed', asnOnline: false, reportedAt: '', accounts: [] } } })
+const CLOUD = 'cloud-node-grok-7Q2M'
+const friends = [{ id: `${CLOUD}/小格`, node: CLOUD, agent: '小格', nick: '小格', status: 'idle', engine: 'cloud', kind: 'grok' }]   // 存檔還原的夥伴列：沒有 device；大廠的雲端代理（引擎 cloud），#2867 之後只有這種才標雲端
+const tree = () => buildDeviceTree({ friends, nodeNames: { [CLOUD]: 'Grok 雲端' }, nodeOrder: [CLOUD], selfNode: 'SELF', cloudNodes: [CLOUD], reports: { [CLOUD]: { error: 'read failed', asnOnline: false, reportedAt: '', accounts: [] } } })
 const render = async props => {
   globalThis.Vue = Vue
   const st = { version: '0.2.35', devices: tree(), accounts: { list: [], current: null, msg: '', autoNote: '', busy: false, confirmDel: '' }, known: { ownFp: '', qr: null, busy: false, peers: [], error: '', renameError: '' } }
@@ -20,10 +20,10 @@ const render = async props => {
 test('#1707 雲端節點的名字取自節點自己的名字，列表和詳情都不寫「未命名設備」', async () => {
   const row = tree().find(d => d.key === CLOUD)
   assert.equal(row.cloud, true)
-  assert.equal(row.label, '牧陽 Aegis')
-  assert.equal(row.identity.title, '牧陽 Aegis')
+  assert.equal(row.label, 'Grok 雲端')
+  assert.equal(row.identity.title, 'Grok 雲端')
   const detail = await render({ dev: CLOUD, devView: 'info' })
-  assert.match(detail, /<h3 class="dv-name">牧陽 Aegis<\/h3>/)
+  assert.match(detail, /<h3 class="dv-name">Grok 雲端<\/h3>/)
   assert.ok(!detail.includes('未命名設備'))
 })
 
@@ -36,7 +36,7 @@ test('#1707 雲端節點的詳情不寫「還沒連線過」與「帳號回報�
 })
 
 test('#1707 同一份資料，手機和電腦的種類標籤都是「雲端」（同一個判斷函式，手機詳情頁頭也讀它）', async () => {
-  const args = { friends, nodeNames: { [CLOUD]: '牧陽 Aegis' }, nodeOrder: [CLOUD], selfNode: 'SELF', cloudNodes: [CLOUD], reports: { [CLOUD]: { error: 'read failed', asnOnline: false, reportedAt: '', accounts: [] } } }
+  const args = { friends, nodeNames: { [CLOUD]: 'Grok 雲端' }, nodeOrder: [CLOUD], selfNode: 'SELF', cloudNodes: [CLOUD], reports: { [CLOUD]: { error: 'read failed', asnOnline: false, reportedAt: '', accounts: [] } } }
   const desk = buildDeviceTree(args).find(d => d.key === CLOUD)
   const phone = acctDeviceTree({ ...args, reports: {} }).find(d => d.key === CLOUD)
   assert.equal(desk.kindLabel, '雲端')

@@ -49,46 +49,52 @@ export const STATE_TEXT = Object.freeze({
 export { isPhoneDevice }   // 判斷只有 node-platform.mjs 一份（#1829）
 
 /**
- * 這台是不是「雲端夥伴」（#930，0.2.15）：**沒有電腦版 ASN、只有橋或雲端代理的節點**。
- * 例：Grok 雲端代理、牧陽 Aegis 的轉接橋、日本VM（無畫面 Linux，只有橋＋代理）。手機不算；有電腦版 ASN 的實體電腦不算。
+ * 名單上的引擎怎麼看（isCloudNode 與 rememberCloud 共用）：
+ * 'cloud'＝全部是雲端代理；'machine'＝有認得的雲端代理以外的引擎（Claude、Pi、轉接橋等，是自己的機器）；
+ * 'none'＝沒有證據：名單上沒有夥伴，或只有不認得引擎的夥伴（roster/tabs.mjs 的 engineKey 對「沒帶引擎也沒帶種類」回 'other'）
+ */
+export function engineEvidence(engines = []) {
+  const list = (engines ?? []).map(e => String(e ?? '').toLowerCase()).filter(Boolean)
+  if (list.length && list.every(e => e === 'cloud')) return 'cloud'
+  return list.some(e => e !== 'cloud' && e !== 'other') ? 'machine' : 'none'
+}
+
+/**
+ * 這台是不是「雲端夥伴」（#930，0.2.15；2026-12-07 擁有者重新定義，#2867）：**大廠自己提供的雲端代理**，例如 Claude、Grok 的雲端代理。
+ * 自己的實體機或虛擬機——含 DGX、日本VM、牧陽 Aegis 的轉接橋——一律是電腦，不管有沒有裝電腦版 ASN、有沒有送過帳號回報。手機也不算。
  * 規則若要改（擁有者決定），只改這一個函式；電腦版與手機版的設備分組都呼叫它。
+ *
+ * 判斷只認一個正面證據：名單上的引擎全部是雲端代理。沒有證據就是 null（暫放電腦），**不從「沒有某種回報」去猜**——
+ * 舊規則曾經從「讀到帳號回報、從沒送過、夥伴有人在線」猜成雲端，結果自己的機器（DGX）會隨橋有沒有更新（無頭橋也會送帳號回報，#2864）
+ * 在「雲端」和「電腦」之間跳，不符合定義。
  *
  * 用到的資料（電腦版、手機版都拿得到，不需要新的後台回報）：
  *   - phone：isPhoneDevice 的結果（後台平台優先、再看名單種類）
  *   - asnOnline：這台現在有沒有在線的 ASN 視窗（名單帶的 asn，只有 ASN 應用程式會回報；橋與雲端代理不會）
- *   - rep：這台的帳號回報（acct_list：{ error, reportedAt, asnOnline }）。帳號回報**只有電腦版 ASN 會送**（每 5 分鐘），
+ *   - rep：這台的帳號回報（acct_list：{ error, reportedAt, asnOnline }）。電腦版 ASN 與無頭橋都會送，雲端代理不會；
  *     後台存最後一次的時間；回報裡的 asnOnline 是後台查的「3 分鐘內有 ASN 回報在線」，手機讀到的也保留這個欄位
- *   - engines：這台名單上各視窗的引擎；全部是 'cloud'（雲端代理）就是雲端
- *   - partnersOffline：呼叫端確定這台名單上的夥伴**全部**明確離線（status 是 offline）；不知道就是 false
+ *   - engines：這台名單上各視窗的引擎；全部是 'cloud'（雲端代理）才是雲端
  * 平台（platform）不能拿來判斷：機器橋也會回報 linux／windows，日本VM 就是 linux。
  *
  * 判斷順序：
  *   1. 手機、本機 → 不是雲端
  *   2. 現在有電腦版 ASN 在線（名單的 asn，或帳號回報的 asnOnline）→ 不是雲端
- *   3. 帳號回報有時間（曾跑過電腦版 ASN，現在離線也算）→ 不是雲端
+ *   3. 帳號回報有時間（送過回報的是自己的機器，現在離線也算）→ 不是雲端
  *   4. 名單上的引擎全部是雲端代理 → 雲端
- *   5. 讀到帳號回報、從沒送過，而且夥伴不是全部離線 → 雲端
- *   6. 其他 → null（資料還不夠，不猜）
- * 第 5 條要看「夥伴不是全部離線」：後台會刪 90 天沒更新的帳號回報（migrations/20261021040000_asn_account_switch.sql 的清理），
- * 所以「從沒送過」實際上是「90 天內沒送過」——一台離線超過 90 天的實體電腦也會長這樣；它的夥伴也都離線，所以回 null。
- * 轉接橋、日本VM 這類節點是 24 小時在線，夥伴有人在線，照樣判成雲端。
- * 不採「名單上有非雲端引擎的夥伴就回 null」：那樣 Aegis（引擎 aegis）、日本VM（引擎 claude／pi）這類只有橋或代理的節點
- * 都會變 null，違反「沒有電腦版 ASN、只有橋或雲端代理就算雲端」的規則（asn真 定，#995）。
+ *   5. 其他 → null（資料還不夠，不猜）
  *
- * 回傳 true／false／null。null＝資料還不夠，不要猜：例如手機還沒讀這台的帳號回報、或讀取失敗，而且現在沒有 ASN 在線。
- * 呼叫端拿到 null 一律暫放「電腦」，不猜成雲端（asn真 定，#995）。手機版為了顯示雲端標示，進設備頁時讀一次各台的帳號回報
- * （mobile-acct.mjs 的 createReportPrefetch；一分鐘內不重讀、同時最多 3 台），讀到之後自然會歸對；讀失敗的照舊是「電腦」（#930）。
- * 已接受的情況：新裝的電腦剛好離線、又還沒送過帳號回報時，可能被判成 null 或雲端（asn真 定，#995）。
+ * 回傳 true／false／null。null＝資料還不夠，不要猜：例如只有橋或 Claude／Pi 這類引擎的節點，又沒有帳號回報。
+ * 呼叫端拿到 null 一律暫放「電腦」，不猜成雲端（asn真 定，#995）。手機版進設備頁時讀一次各台的帳號回報
+ * （mobile-acct.mjs 的 createReportPrefetch；一分鐘內不重讀、同時最多 3 台）：帳號列表要用，這裡的第 2、3 條也靠它排除「掛著雲端代理視窗的電腦」。
+ * 已接受的情況：新裝的電腦剛好離線、又還沒送過帳號回報時是 null（暫放電腦）。
  */
-export function isCloudNode({ phone = false, self = false, asnOnline = false, rep = undefined, engines = [], partnersOffline = false } = {}) {
+export function isCloudNode({ phone = false, self = false, asnOnline = false, rep = undefined, engines = [] } = {}) {
   if (phone) return false
   if (self) return false                       // 本機：電腦版自己就是電腦版 ASN；手機版的本機是手機（上一行）
   if (asnOnline || rep?.asnOnline === true) return false   // 現在就有電腦版 ASN 在線
-  if (rep && !rep.error && rep.reportedAt) return false   // 曾經跑過電腦版 ASN（帳號回報只有它會送）
-  const list = (engines ?? []).map(e => String(e ?? '').toLowerCase()).filter(Boolean)
-  if (list.length && list.every(e => e === 'cloud')) return true   // 只有雲端代理
-  if (rep && !rep.error && !rep.reportedAt && !partnersOffline) return true   // 讀到了：90 天內沒有電腦版 ASN 回報過，而且夥伴有人在線
-  return null                                  // 沒讀到帳號回報（或讀取失敗）、夥伴全離線、也沒有其他證據
+  if (rep && !rep.error && rep.reportedAt) return false   // 送過帳號回報（電腦版 ASN 或無頭橋）＝自己的機器
+  if (engineEvidence(engines) === 'cloud') return true   // 只有雲端代理
+  return null                                // 沒有正面證據：不猜
 }
 
 /**
@@ -105,15 +111,17 @@ export function deviceKindLabel({ kind = '電腦', cloud = null } = {}) {
 export const CLOUD_STATE_LINE = '雲端夥伴，沒有安裝電腦版 ASN'
 
 /**
- * 記住上次判成雲端的節點（離線時 isCloudNode 會回 null，標示不能跟著消失）。純函式。
- * prev：上次是否判成雲端（記住的）；now：這次 isCloudNode 的結果（true／false／null）
+ * 記住上次判成雲端的節點（名單上暫時看不到引擎時 isCloudNode 會回 null，標示不能跟著消失）。純函式。
+ * prev：上次是否判成雲端（記住的）；now：這次 isCloudNode 的結果（true／false／null）；evidence：這次 engineEvidence 的結果
  * → { cloud, store }：cloud 給畫面用；store 是這台下次要不要繼續記住
  *   這次 true → 記住；這次 null → 沿用記住的（記得是 true 就回 true，否則 null）；這次 false → 取消記住並回 false
+ *   例外（#2867）：名單上已經有雲端代理以外的引擎（'machine'）就不沿用——那是自己的機器，舊規則曾把它們（日本VM、Aegis）判成雲端，
+ *   本機留著的舊記憶不能蓋過這個證據，否則改了定義之後標示還是不會變
  */
-export function rememberCloud(prev, now) {
+export function rememberCloud(prev, now, evidence = 'none') {
   if (now === true) return { cloud: true, store: true }
   if (now === false) return { cloud: false, store: false }
-  return prev === true ? { cloud: true, store: true } : { cloud: null, store: false }
+  return prev === true && evidence !== 'machine' ? { cloud: true, store: true } : { cloud: null, store: false }
 }
 
 /**

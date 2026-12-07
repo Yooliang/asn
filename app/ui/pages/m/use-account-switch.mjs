@@ -105,7 +105,7 @@ export function useAccountSwitch({
         if (epoch === acctEpoch) acctSw.reports[node] = acctReportEntry(old, { value: v })
       } catch (e) { console.info('[ASN] 帳號回報讀取失敗', node, String(e?.message ?? e)); if (epoch === acctEpoch) acctSw.reports[node] = acctReportEntry(old, { error: acctErrorText(e) }) }
     }
-    // 進設備頁時預讀各台帳號回報（#930）：為了顯示「雲端」標示，進設備頁時讀一次；一分鐘內再進就用上次讀到的，不重讀
+    // 進設備頁時預讀各台帳號回報（#930）：別台的帳號、能不能切換要用，雲端標示也靠它排除自己的機器（#2867）；一分鐘內再進就用上次讀到的，不重讀
     const acctPrefetch = createReportPrefetch({ read: node => acctTransport.acctList(node) })
     const acctPrefetched = {}
     async function prefetchReports() {

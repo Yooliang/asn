@@ -1,4 +1,4 @@
-// 進設備頁時預讀各台帳號回報（#930，0.2.15）：為了顯示「雲端」標示，進設備頁時讀一次。
+// 進設備頁時預讀各台帳號回報（#930，0.2.15）：進設備頁時讀一次（別台的帳號與能不能切換要用；雲端標示只用它排除送過回報的自己的機器，#2867）。
 // 後台沒有批次版本 → 逐台讀，同時最多 3 台；一分鐘內不重讀；讀失敗不報錯、那台照舊是「電腦」。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -41,19 +41,24 @@ test('讀失敗或讀到一半：不丟例外、只記 console、那台不回報
   assert.match(logs[0], /bad/)
 })
 
-test('讀到之後 Aegis／日本VM 標「雲端」；沒讀到（或讀失敗）照舊「電腦」', () => {
+test('讀到帳號回報之後，Aegis／日本VM 仍是「電腦」，只有雲端代理標「雲端」（#2867）；掛著雲端代理視窗的電腦靠回報排除', () => {
   const friends = [
     { node: 'A', device: '牧陽 Aegis', engine: 'aegis', status: 'idle' },
     { node: 'J', device: '日本VM', engine: 'claude', status: 'idle' },
+    { node: 'G', device: 'Grok 雲端', engine: 'cloud', status: 'idle' },
     { node: 'Q', device: '辦公室', engine: 'claude', status: 'idle' },
+    { node: 'R', device: '掛雲端代理的電腦', engine: 'cloud', status: 'offline' },
   ]
-  const base = { friends, nodeOrder: ['P', 'A', 'J', 'Q'], selfNode: 'P' }
+  const base = { friends, nodeOrder: ['P', 'A', 'J', 'G', 'Q', 'R'], selfNode: 'P' }
   const before = Object.fromEntries(acctDeviceTree(base).map(d => [d.key, d.kindLabel]))
-  assert.deepEqual([before.A, before.J, before.Q], ['電腦', '電腦', '電腦'], '還沒讀到：不猜')
+  assert.deepEqual([before.A, before.J, before.G, before.Q], ['電腦', '電腦', '雲端', '電腦'], '還沒讀到：只有雲端代理標雲端')
   const never = { loading: false, asnOnline: false, reportedAt: '', msg: '', list: [] }
   const pc = { loading: false, asnOnline: true, reportedAt: '2026-11-08T00:00:00Z', msg: '', list: [] }
-  const after = Object.fromEntries(acctDeviceTree({ ...base, reports: { A: never, J: never, Q: pc } }).map(d => [d.key, d.kindLabel]))
-  assert.deepEqual([after.A, after.J, after.Q], ['雲端', '雲端', '電腦'])
+  const sent = { loading: false, asnOnline: false, reportedAt: '2026-11-08T00:00:00Z', msg: '', list: [] }
+  const after = Object.fromEntries(acctDeviceTree({ ...base, reports: { A: never, J: never, G: never, Q: pc, R: sent } }).map(d => [d.key, d.kindLabel]))
+  assert.deepEqual([after.A, after.J, after.G, after.Q], ['電腦', '電腦', '雲端', '電腦'], '讀到之後：舊規則會把 Aegis、日本VM 改標雲端')
+  assert.equal(before.R, '雲端')
+  assert.equal(after.R, '電腦', '名單上只有雲端代理視窗、但這台送過帳號回報（有電腦版 ASN 或無頭橋）：是電腦')
 })
 
 test('守門：手機進設備頁時呼叫預讀（只在 openAcctNow，一次），預讀結果不蓋掉已經讀到的', () => {
