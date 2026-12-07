@@ -141,7 +141,7 @@ fn read_state(p: &Path) -> Option<RotationState> {
 
 fn write_state(p: &Path, st: &RotationState) -> Result<(), String> {
     let text = serde_json::to_vec(st).map_err(|e| e.to_string())?;
-    crate::device_id::write_private(p, &text).map_err(|e| format!("寫不了換鑰狀態：{e}"))
+    crate::private_fs::write_private(p, &text).map_err(|e| format!("寫不了換鑰狀態：{e}"))
 }
 
 /// 檔案開頭是不是加密前綴（只看開頭，不讀內容）
@@ -310,7 +310,7 @@ fn complete<D: Deps>(d: &D, p: &Paths, node: &str, aead: &dyn Aead) -> Outcome {
 
 /// 收尾：先寫記號、再刪狀態檔（反過來的話，中間被中斷會再換一次）
 fn finish_marker(p: &Paths) -> Result<(), String> {
-    crate::device_id::write_private(&p.marker, b"1").map_err(|e| format!("寫不了換鑰記號：{e}"))?;
+    crate::private_fs::write_private(&p.marker, b"1").map_err(|e| format!("寫不了換鑰記號：{e}"))?;
     let _ = std::fs::remove_file(&p.state);
     Ok(())
 }

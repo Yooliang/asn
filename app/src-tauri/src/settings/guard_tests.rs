@@ -87,9 +87,23 @@ const PENDING_ATOMIC: &[(&str, usize)] = &[
     ("agent_setup/verified_install.rs", 2), // 下載到 .part 驗證後換名，與清掃殘留的 .part
     ("android/android.rs", 1),                      // 下載 apk 到 .part 再換名
     // ---- 金鑰類：刻意不併，維持自己的寫法（建檔就是 0600、檔名帶 pid 與序號，不能經過預設權限）----
-    ("device/device_id.rs", 2),          // 設備金鑰 write_private；第 2 處是同函式的 `.new` 暫存（#2232 B 新增，同一支金鑰寫入）
+    ("device/device_id.rs", 1),          // 設備金鑰換檔 replace_scrubbed 的 `.new` 暫存（#2232 B 新增）；寫私有檔本體搬到 util/private_fs.rs（#2863）
+    ("util/private_fs.rs", 1),           // write_private：全專案寫私有檔的唯一出口（建檔就是 0600、檔名帶 pid；#2863）
     ("device/node_rotate.rs", 1),        // 節點金鑰輪換的 <node>.key.new（金鑰類，同上）
     ("device/secret_file.rs", 2),         // 節點金鑰／login.bin 的暫存檔命名與殘留清掃
+];
+
+/// 私有檔／私有資料夾的權限位（`0o600`、`0o700`）只准出現在這些檔：寫私有檔走 `util/private_fs.rs` 的 `write_private`、
+/// 收緊資料夾走 `restrict_dir`，不准各檔再寫一份（#2863）。次數只准少（settings/atomic.rs 是共用層本身、不在掃描內，它的 private 選項是帶 STATE 語意的原子寫入，不併）；device_id.rs、device_login.rs 不在清單＝必須是 0。
+const PENDING_PRIVATE_MODE: &[(&str, usize)] = &[
+    ("util/private_fs.rs", 2),            // 唯一出口：write_private（0600）、restrict_dir（0700）
+    ("device/secret_file.rs", 1),         // 節點金鑰／login.bin 的加密換檔：多了 restrict 與 guard 兩道關卡，不是單純寫私有檔
+    ("inbox_mode.rs", 1),                 // 收件匣日誌的附加寫入（append、不換名），不是原子換檔
+    ("media/attach_cache.rs", 1),         // 下載附件的 create_new（不跟著同名連結寫出去），不換名
+    ("accounts/account.rs", 1),           // 帳號金鑰檔套 restrict 回呼（交給 secret_file 的換檔用）
+    ("bridge/directory_snapshot.rs", 3),  // 目錄快照的資料夾：建的時候就 0700、讀回驗證，錯誤要往上回報（與 restrict_dir 的盡力而為語意不同）
+    ("launch/wezterm_fetch/disk_tmp.rs", 1), // 下載暫存資料夾，失敗要回報錯誤字串
+    ("launch/wezterm_fetch.rs", 1),       // 建可執行檔的 create_new（0700 是執行權限，不是私有檔）
 ];
 
 /// 只有 settings/atomic.rs 可以實作原子寫入。本檔與 src_scan.rs 是 `#[cfg(test)] mod` 宣告的測試檔，已由反推排除，不用列在這裡
@@ -205,6 +219,20 @@ fn 私有json讀寫只准清單內的檔案且次數只准少() {
 #[test]
 fn 原子寫入只准在共用層實作且例外次數只准少() {
     check("原子寫入重複實作", &scan(count_atomic), PENDING_ATOMIC);
+}
+
+#[test]
+fn 私有檔與私有資料夾的權限位只准在出口與例外清單內且次數只准少() {
+    fn count_mode(prod: &str) -> usize {
+        prod.matches("0o600").count() + prod.matches("0o700").count()
+    }
+    let actual = scan(count_mode);
+    check("私有檔／私有資料夾權限位", &actual, PENDING_PRIVATE_MODE);
+    for f in ["device/device_id.rs", "device/device_login.rs", "device/node_rotate.rs", "accounts/auth/token_store.rs"] {
+        assert!(!actual.contains_key(f), "{f} 自己寫了權限位：寫私有檔請走 private_fs::write_private（#2863）");
+    }
+    // 出口的反例：不經出口、自己 0600 建暫存檔再換名的寫法，計得到
+    assert_eq!(count_mode("opts.mode(0o600); std::fs::rename(&tmp, path)"), 1);
 }
 
 // 甲組（已搬進共用層）的檔案不准留在清單裡，也不准在別處偷偷複製一份私有讀寫

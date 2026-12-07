@@ -58,11 +58,7 @@ pub fn append_line_durable(path: &Path, line: &str) -> std::io::Result<()> {
 
 pub fn ensure_dir(dir: &Path) -> std::io::Result<()> {
     std::fs::create_dir_all(dir)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700));
-    }
+    crate::private_fs::restrict_dir(dir);
     Ok(())
 }
 

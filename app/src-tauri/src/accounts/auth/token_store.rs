@@ -198,7 +198,7 @@ impl<P: Protector> TokenStore for FileStore<P> {
             std::fs::create_dir_all(p).map_err(|e| e.to_string())?;
         }
         // 暫存檔建立時就是 0600、寫完再換名（和設備金鑰同一套，不是寫好才改權限）
-        crate::device_id::write_private(&self.path, &sealed).map_err(|e| e.to_string())
+        crate::private_fs::write_private(&self.path, &sealed).map_err(|e| e.to_string())
     }
     fn clear(&self) -> Result<(), String> {
         match std::fs::remove_file(&self.path) {

@@ -74,14 +74,8 @@ pub struct AttachCache {
     owner: Option<(PathBuf, String)>,
 }
 
-/// Linux／macOS：資料夾 0700、檔案 0600，同一台的其他使用者讀不到（同下載腳本的做法）。Windows 的 LOCALAPPDATA 本來就只有本人
-#[cfg(unix)]
-fn restrict_dir(d: &Path) {
-    use std::os::unix::fs::PermissionsExt;
-    let _ = std::fs::set_permissions(d, std::fs::Permissions::from_mode(0o700));
-}
-#[cfg(not(unix))]
-fn restrict_dir(_: &Path) {}
+// Linux／macOS：資料夾 0700、檔案 0600，同一台的其他使用者讀不到（同下載腳本的做法）。Windows 的 LOCALAPPDATA 本來就只有本人
+use crate::private_fs::restrict_dir;
 
 /// 新建一個檔（已存在就失敗，不跟著同名的連結寫出去），Unix 上權限 0600
 fn create_new_file(p: &Path, data: &[u8]) -> std::io::Result<()> {

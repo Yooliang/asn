@@ -80,11 +80,7 @@ pub(super) fn restrict_dir(dir: &Path) {
             }
         }
     }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700));
-    }
+    crate::private_fs::restrict_dir(dir);
 }
 
 pub(super) fn ensure_store(home: &Path) {
