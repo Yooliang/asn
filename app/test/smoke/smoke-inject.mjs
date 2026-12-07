@@ -4,7 +4,7 @@ import { withProbeTables } from './smoke-registry.mjs'
 import { LINE_CHAT_MSGS, LINE_GROUP_MSGS, LINE_LOOK_ME } from './smoke-line.mjs'
 import { DTERM_ME, DTERM_ME2, DTERM_MEMBERS, DTERM_MEMBERS2, DTERM_NODE, LTERM_ME, LTERM_MEMBERS } from './smoke-desk-term.mjs'
 import {
-  BAR_MEMBERS, cardsRoster, CHAT_MSGS_SAMPLE, DNOTICE_ME, dnoticeMails, fakeTable, FPMARK_MEMBERS, GJUMP_MEMBERS, GJUMP_MSGS, GROUP_ME,
+  BAR_MEMBERS, cardsRoster, CHAT_MSGS_SAMPLE, CLOUD_BAR_ME, DNOTICE_ME, dnoticeMails, fakeTable, FPMARK_MEMBERS, GJUMP_MEMBERS, GJUMP_MSGS, GROUP_ME,
   GROUP_OFFLINE_LONG_ROOM, GROUP_OFFLINE_ROOM, GROUP_ROOM, layoutAcctList, layoutRoster, legacyChats, legacyMails, legacyMe, legacyMembers,
   LINE_TABLE_MSGS, MACCT_ME, MACCT_MEMBERS, MANY_DEVICES, MBAR_ME, MBAR_MEMBERS, MCLOUD_MEMBERS, mcloudAcctList, MGROUP_ME, MLAUNCH_LAUNCHER, MNOTICE_ME,
   mpermreqRows, MTERMVIEW_TEXT, mtermviewFrames, noselfRoster, noticeMails, PARTNER_ME, PARTNER_MEMBERS, permDangerRows, PHOTO_ZOOM_FULL,
@@ -43,14 +43,16 @@ export const tableFor = scenario => {
   if (scenario.state.manyDevices) t.relay_list = { members: MANY_DEVICES }
   if (scenario.state.partnerTab) setRoster(t, PARTNER_MEMBERS, PARTNER_ME)
   if (scenario.state.bar) {
-    setRoster(t, BAR_MEMBERS[scenario.state.bar], PARTNER_ME)
-    t.relay_launchers = openLauncher('P')   // 這台開放遠端管理：ACP 的切換模型可按
+    const cloud = scenario.state.bar.startsWith('cloud')   // 雲端代理沒有電腦版 ASN：沒有任何電腦設定可以開放遠端管理（#2871）
+    setRoster(t, BAR_MEMBERS[scenario.state.bar], cloud ? CLOUD_BAR_ME : PARTNER_ME)
+    t.relay_launchers = cloud ? { machines: [] } : openLauncher('P')   // 這台開放遠端管理：ACP 的切換模型可按
     t.partner_console_query = { can_toggle: true, visible: true }
     if (scenario.state.bar === 'tasks') t.tasks_query = TASKS_SAMPLE
   }
   if (scenario.state.mbar) {
+    const cloud = scenario.state.mbar.startsWith('cloud')   // 同上（#2871）
     setRoster(t, MBAR_MEMBERS[scenario.state.mbar], MBAR_ME)
-    t.android_launchers = openLauncher('Q')   // 那台開放遠端管理：切換模型、管理可按
+    t.android_launchers = cloud ? { machines: [] } : openLauncher('Q')   // 那台開放遠端管理：切換模型、管理可按
   }
   if (scenario.state.mgroup) {
     t.relay_rooms = { rooms: [scenario.state.external ? { ...GROUP_ROOM, external: true } : scenario.state.offline ? (scenario.state.longName ? GROUP_OFFLINE_LONG_ROOM : GROUP_OFFLINE_ROOM) : GROUP_ROOM] }

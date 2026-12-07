@@ -102,7 +102,7 @@ test('對話框遮罩情境（#536）：電腦與手機各一，檢查左上使�
 })
 
 test('手機對話頁情境（不放按鈕列）：412 寬、Claude／ACP／離線各一；「⋯」永遠用不到的不列、前兩項依夥伴而定；標頭留背景工作件數；存三張截圖；表達式語法正確', async () => {
-  const sc = SCENARIOS.filter(s => s.probe?.mchat)
+  const sc = SCENARIOS.filter(s => s.probe?.mchat && !s.state.mbar.startsWith('cloud'))   // 雲端代理的兩個情境另有一支檢查（smoke-cloud-agent-2871.test.mjs）：它們沒有電腦設定
   assert.deepEqual(sc.map(s => s.name), ['m-chat-plain', 'm-chat-claude', 'm-chat-acp', 'm-chat-offline-menu', 'm-chat-offline'])
   for (const s of sc) {
     assert.ok(s.page.startsWith('pages/m/m.html'), '手機頁以 412 寬開')
@@ -191,8 +191,8 @@ test('三支發版腳本都在打包前接了關卡；package.json 有 smoke:ui'
 })
 
 test('固定 6 顆大按鈕情境（#539）：閒置 Claude、離線 Claude、ACP 各一，6 顆依序、反灰狀態；表達式語法正確', async () => {
-  const bar = SCENARIOS.filter(s => s.probe?.bar)
-  assert.deepEqual(bar.map(s => s.name), ['list-bar-fixed', 'list-bar-fixed-offline', 'list-bar-fixed-acp', 'list-bar-tasks'])
+  const bar = SCENARIOS.filter(s => s.probe?.bar && !s.state.bar.startsWith('cloud'))   // 雲端代理的兩個情境另有一支檢查（smoke-cloud-agent-2871.test.mjs）
+  assert.deepEqual(bar.map(s => s.name), ['list-bar-fixed', 'list-bar-fixed-offline', 'list-bar-fixed-acp', 'list-bar-own-menu', 'list-bar-tasks'])
   for (const s of bar) {
     assert.deepEqual(s.probe.bar.map(x => x[0]), ['call', 'window', 'model', 'subs', 'tasks', 'manage'], s.name)
     assert.equal(probeSource(s.probe), barProbeSource(s.probe))
