@@ -1,15 +1,11 @@
 {
-  "version": "0.3.7",
-  "notes": "- 修正：換班、喚醒、換模型時，新視窗其實已經開好，畫面卻還卡在紅字「沒有成功」的情形\n- 修正：邀請建立的雲端代理，夥伴選單與大按鈕不再出現灰色的「喚醒」與「這台電腦沒有開放遠端管理」，改說「這是雲端代理，在雲端執行，沒有電腦上的視窗可以管理」，詳情、改名等管理項一律反灰\n- 修正：設備頁的「雲端」標示只標真正的雲端代理，自己的機器一律顯示為電腦\n- 修正：手機版的用量抽屜與離線名單收起時更穩：已經在收就不會連退兩次，導覽正忙時會等它結束再補收\n- 改善：自動交接失敗的通知不再寫死用量門檻數字，改成「之後用量再快滿時」\n- 改善：Claude 視窗的額度百分比與自動交接的時機更貼近實際，會依視窗實際壓縮的位置自動校準\n- 改善：Linux 與 macOS 上，設定與狀態檔更新後會保留原本的檔案權限\n- 改善：記錄檔少寫了幾項可能含個人資料的內容（底部提示的整句話、檔案與資料夾的完整位置）\n- 改善：沒有視窗的版本現在會回報在線與版本、使用中的 Claude 帳號",
-  "pub_date": "2026-12-07T07:32:14.544Z",
+  "version": "0.3.8",
+  "notes": "- 修正：換班（接手）之後不再多出一個同名的夥伴，新視窗沿用原本那一位\n- 修正：電腦版的子代理清單、背景工作清單一直是空的，切換模型一律顯示「找不到這個視窗」\n- 新功能：換帳號後自動選繼續（預設開，個人頁可以關）。目前只對 Windows 電腦上由 ASN 開的 Claude 夥伴有作用，Claude Code 會記住這個選擇\n- 修正：從手機或別台電腦看到「對話屬於另一個帳號」的選單時，↑ ↓ 和 Enter 按得動了\n- 改善：沒有視窗的版本可以用指令開關遠端管理，新安裝的預設和電腦版相同",
+  "pub_date": "2026-12-07T14:37:39.197Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybnhTZ0JpRnFsSTJ0Ym9ROWVZK3BJelJIUEtKRzVqeStwd29FeFVwZW5sTWF2NHFnVEo3OHB4VHFSKzkxL3ZndWtmRzN5QTJYd2RjeGM3MGtDOEpPNkFFPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NjI4NzM0CWZpbGU6QVNOXzAuMy43X3g2NC1zZXR1cC5leGUKU1hqNEhIbHFheEhYWTVwNXNZelV1WVExVWdzek56enNxZzhGMmRlU3hEd1ZlVnlSL1loTFJWOTROdTVZbmJuYWZBQkVTTUZGaUp0L0pSaFlsS3BkQXc9PQo=",
-      "url": "https://asnmessenger.web.app/update/ASN_0.3.7_x64-setup.exe"
-    },
-    "linux-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybjlWR3hmZ2loQkQrL0pxa1g1RS9sSWI3MThUczloc2p5UUsrMm5OTHJUdEpaTTg0cHowcThFUndmOG4vK3pPbSs5cVZkVzVLTFBHWTkySE5EWS9NYUFBPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NjI5MzMzCWZpbGU6QVNOXzAuMy43X2FtZDY0LkFwcEltYWdlCnlZd20wY1R0QjhjeTRNaUNsei92RnVxbTJnSlBPRkhGSDFKN3RvaWg4NVk5VUpaRVgwczkwVUs3OHJsRTN4Y1NFS2VSUThDNm1IUnZERlMrTHRHekR3PT0K",
-      "url": "https://asnmessenger.web.app/update/ASN_0.3.7_amd64.AppImage"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybjBlS3J6Nyt4RTREMkx6UHY5VXVFSlJ5OTdIQ3JrdStTWGMxUncvdmVJRlN5QkFBajhEa1Bmci9pSTBIaDc3ai94RThNQ3dhL0F1cVR3RktpTW9vQ1FJPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NjU0MjU4CWZpbGU6QVNOXzAuMy44X3g2NC1zZXR1cC5leGUKdm9CcmtFa09zSEMwMEdVcmJwUzZaR3lBUWZ5TWxXOUtmQy93YjZrQVFpRDlFM3FudjVlQVRaaTBKV2tDQnIyYVVadStBNzUzRHNXT0xRMldzZTVXRGc9PQo=",
+      "url": "https://asnmessenger.web.app/update/ASN_0.3.8_x64-setup.exe"
     }
   }
 }
