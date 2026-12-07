@@ -103,6 +103,11 @@ impl LoginEngine for ClaudeLogin<'_> {
         l.contains("invalid code") || l.contains("oauth error") || l.contains("expired") || l.contains("login failed") || l.contains("status code 400")
     }
 
+    fn incomplete_code_hint(&self, line: &str) -> Option<&'static str> {
+        // 實測（claude 2.1.337，Linux，#2954）：授權碼沒有 # 時標準錯誤印這句，程序不結束、繼續等下一行。Windows 版沒有實測過
+        line.to_lowercase().contains("look like the full code").then_some("That doesn't look like the full code")
+    }
+
     fn check_login(&self) -> Result<bool, String> {
         let (code, out) = self.runner.run(&self.exe, &["auth", "status"], STATUS_TIMEOUT).map_err(|e| format!("問不出登入狀態：{e}"))?;
         if code != 0 {
@@ -387,5 +392,8 @@ mod tests {
         // 實測的真實輸出
         assert!(e.invalid_code_hint("Login failed: Request failed with status code 400"));
         assert!(!e.invalid_code_hint("Opening browser"));
+        // 實測的真實輸出（#2954）
+        assert!(e.incomplete_code_hint("That doesn't look like the full code. Copy all of it, including the # in the middle.").is_some());
+        assert!(e.incomplete_code_hint("Paste code here if prompted > ").is_none());
     }
 }

@@ -258,6 +258,23 @@ async fn 主迴圈_啟動就回報名單並收信_補拉收到後來的信_門�
     assert!(b.mails.lock().unwrap().iter().all(|m| m["acked"] == true));
 }
 
+// #2863：收件匣模式沒有內建終端也沒有看畫面輪詢。不明講「不能」的話，後台會留著上一次一般模式報的「開」。
+// 還原驗證：把 inbox_mode.rs roster_once 裡 remote_view（或 remote_input）那一行拿掉 → 欄位不見、這支變紅
+#[tokio::test]
+async fn _2863_收件匣模式的名單明講不能看這台_也不能打字() {
+    let d = tempfile::tempdir().unwrap();
+    let b = backend(|_| {}, 200);
+    let store = InboxStore::open(d.path()).unwrap();
+    let (wake, shutdown) = (Arc::new(Notify::new()), Arc::new(Notify::new()));
+    let h = tokio::spawn(run_loop(relay(&b.fake.url()), store, cfg_for(d.path(), "T-收件匣"), Arc::new(BridgeLog::new(None)), wake, shutdown.clone()));
+    assert!(wait_until(|| !b.fake.of("roster").is_empty()).await, "沒有回報名單");
+    shutdown.notify_one();
+    tokio::time::timeout(std::time::Duration::from_secs(3), h).await.unwrap().unwrap();
+    let body = b.fake.of("roster")[0].json();
+    assert_eq!(body.get("remote_view"), Some(&json!(false)), "{body}");
+    assert_eq!(body.get("remote_input"), Some(&json!(false)), "{body}");
+}
+
 #[tokio::test]
 async fn 主迴圈_拉信失敗會退避重試_不會死() {
     let d = tempfile::tempdir().unwrap();

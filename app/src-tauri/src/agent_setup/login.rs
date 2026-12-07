@@ -57,6 +57,10 @@ pub enum Ask {
 /// 把登入網址送到手機、等本人貼回授權碼。真的實作（secret_remote）在後面的段落
 pub trait Phone {
     fn ask_code(&self, url: &str, wait: Duration) -> Ask;
+    /// 上一次貼的授權碼不完整（#2954）：同一個網址再要一次，請求上要讓本人看得出是為什麼
+    fn ask_code_again(&self, url: &str, wait: Duration) -> Ask {
+        self.ask_code(url, wait)
+    }
 }
 
 /// 各家引擎「授權碼送回型」登入的差異（Claude 是第一個）
@@ -67,6 +71,11 @@ pub trait LoginEngine {
     fn find_url(&self, line: &str) -> Option<String>;
     /// 這一行是「授權碼無效或過期」
     fn invalid_code_hint(&self, line: &str) -> bool;
+    /// 這一行是「授權碼沒貼完整」而且登入程序還活著、等著再收一次（#2954）。
+    /// 回認得的那段原文（固定字串，給 log 用；子程序那一行本身不記，免得帶出授權碼）
+    fn incomplete_code_hint(&self, _line: &str) -> Option<&'static str> {
+        None
+    }
     /// 登入後確認：是否真的已登入
     fn check_login(&self) -> Result<bool, String>;
 }
@@ -76,6 +85,8 @@ pub enum Step {
     WaitingUrl,
     UrlSent,
     CodeSent,
+    /// 授權碼不完整，同一個登入程序再向手機要一次（#2954）
+    CodeIncomplete,
     Checking,
 }
 
@@ -131,6 +142,10 @@ impl Drop for BusyGuard<'_> {
 const MAX_URL_LINES: u32 = 200;
 const MAX_LOGGED_LINES: u32 = 30;
 const MAX_DRAIN_LINES: u32 = 50;
+/// 授權碼不完整時，同一個登入程序最多收幾次
+const MAX_CODE_TRIES: u32 = 3;
+/// 一直貼不完整時給本人看的話
+const CODE_INCOMPLETE_FAILED: &str = "授權碼一直沒有貼完整，這次登入停掉了。請重新登入一次，把登入頁上的授權碼整串複製（中間的 # 也要）";
 
 /// 記 log 前把網址的參數遮掉（參數含一次性的 state 與 challenge）。
 /// 不管網址前面黏著什麼（括號、`URL:`、`<`、tab），只要出現 `http://` 或 `https://` 就從那裡起到下一個空白為止，遮掉 `?`、`#` 之後的部分
@@ -247,49 +262,65 @@ fn one_round(eng: &dyn LoginEngine, sp: &dyn Spawner, phone: &dyn Phone, lim: &L
         return Round::Done(Outcome::NeedTerminal("辨認不到登入網址，請在這台電腦上登入".to_string()));
     };
 
-    // 2. 把網址送到手機，等本人貼回授權碼
+    // 2. 把網址送到手機，等本人貼回授權碼。授權碼不完整時（#2954）登入程序不會結束，回到這一步用同一個網址再要一次
     report(Step::UrlSent);
-    // 整個登入不超過 total：給手機的時間要預留寫入授權碼後等程序結束的那一段
-    let remaining = lim.total.saturating_sub(started.elapsed()).saturating_sub(lim.exit_wait);
-    if remaining.is_zero() {
-        proc.kill_tree();
-        return Round::Done(Outcome::TimedOut);
-    }
-    let secret = match phone.ask_code(&url, remaining) {
-        Ask::Code(s) => s,
-        Ask::Declined => {
-            proc.kill_tree();
-            return Round::Done(Outcome::Declined);
-        }
-        Ask::TimedOut => {
+    let mut invalid = false;
+    let mut tries = 0;
+    let code = loop {
+        // 整個登入不超過 total：給手機的時間要預留寫入授權碼後等程序結束的那一段
+        let remaining = lim.total.saturating_sub(started.elapsed()).saturating_sub(lim.exit_wait);
+        if remaining.is_zero() {
             proc.kill_tree();
             return Round::Done(Outcome::TimedOut);
         }
-        Ask::Failed(e) => {
+        let answer = if tries == 0 { phone.ask_code(&url, remaining) } else { phone.ask_code_again(&url, remaining) };
+        tries += 1;
+        let secret = match answer {
+            Ask::Code(s) => s,
+            Ask::Declined => {
+                proc.kill_tree();
+                return Round::Done(Outcome::Declined);
+            }
+            Ask::TimedOut => {
+                proc.kill_tree();
+                return Round::Done(Outcome::TimedOut);
+            }
+            Ask::Failed(e) => {
+                proc.kill_tree();
+                return Round::Done(Outcome::Failed(e));
+            }
+            Ask::Cancelled => {
+                proc.kill_tree();
+                return Round::Done(Outcome::Cancelled);
+            }
+        };
+
+        // 3. 寫進標準輸入（寫完立刻清掉）
+        let wrote = proc.write_stdin(secret.bytes()).and_then(|_| proc.write_stdin(b"\n"));
+        drop(secret);
+        if wrote.is_err() {
             proc.kill_tree();
-            return Round::Done(Outcome::Failed(e));
+            return Round::Done(Outcome::Failed("無法把授權碼交給登入程序".to_string()));
         }
-        Ask::Cancelled => {
-            proc.kill_tree();
-            return Round::Done(Outcome::Cancelled);
+        report(Step::CodeSent);
+
+        // 4. 等它結束
+        match wait_after_code(eng, proc.as_mut(), lim, &mut invalid) {
+            Waited::Exited(code) => break code,
+            Waited::Incomplete { original, chars } => {
+                elog!("登入程序說授權碼不完整（第 {tries} 次）：{original}（整行 {chars} 個字）");
+                if tries >= MAX_CODE_TRIES {
+                    proc.kill_tree();
+                    return Round::Done(Outcome::Failed(CODE_INCOMPLETE_FAILED.to_string()));
+                }
+                report(Step::CodeIncomplete);
+            }
+            Waited::TimedOut => {
+                proc.kill_tree();
+                return Round::Done(Outcome::Failed("登入程序沒有在時限內結束".to_string()));
+            }
         }
     };
-
-    // 3. 寫進標準輸入（寫完立刻清掉）
-    let wrote = proc.write_stdin(secret.bytes()).and_then(|_| proc.write_stdin(b"\n"));
-    drop(secret);
-    if wrote.is_err() {
-        proc.kill_tree();
-        return Round::Done(Outcome::Failed("無法把授權碼交給登入程序".to_string()));
-    }
-    report(Step::CodeSent);
-
-    // 4. 等它結束
-    let Some(code) = proc.wait(lim.exit_wait) else {
-        proc.kill_tree();
-        return Round::Done(Outcome::Failed("登入程序沒有在時限內結束".to_string()));
-    };
-    let mut invalid = false;
     for _ in 0..MAX_DRAIN_LINES {
         match proc.read_line(Duration::from_millis(100)) {
             ReadLine::Line(raw) => {
@@ -314,6 +345,35 @@ fn one_round(eng: &dyn LoginEngine, sp: &dyn Spawner, phone: &dyn Phone, lim: &L
     Round::Done(Outcome::Failed(format!("登入沒有完成（結束碼 {code}）")))
 }
 
+enum Waited {
+    Exited(i32),
+    Incomplete { original: &'static str, chars: usize },
+    TimedOut,
+}
+
+/// 寫完授權碼後等結果：一邊收輸出一邊等，因為「授權碼不完整」那句之後程序不會結束
+fn wait_after_code(eng: &dyn LoginEngine, proc: &mut dyn LoginProc, lim: &Limits, invalid: &mut bool) -> Waited {
+    let deadline = Instant::now() + lim.exit_wait;
+    loop {
+        if let ReadLine::Line(raw) = proc.read_line(Duration::ZERO) {
+            let clean = strip_ansi(&raw);
+            if let Some(original) = eng.incomplete_code_hint(&clean) {
+                return Waited::Incomplete { original, chars: clean.chars().count() };
+            }
+            *invalid |= eng.invalid_code_hint(&clean);
+            if Instant::now() < deadline {
+                continue;
+            }
+        }
+        if let Some(code) = proc.wait(lim.poll) {
+            return Waited::Exited(code);
+        }
+        if Instant::now() >= deadline {
+            return Waited::TimedOut;
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -323,9 +383,9 @@ mod tests {
     use std::rc::Rc;
 
     #[derive(Default)]
-    struct Shared {
-        stdin: RefCell<Vec<u8>>,
-        killed: RefCell<u32>,
+    pub(super) struct Shared {
+        pub(super) stdin: RefCell<Vec<u8>>,
+        pub(super) killed: RefCell<u32>,
     }
 
     struct FakeProc {
@@ -359,7 +419,7 @@ mod tests {
         after: Vec<ReadLine>,
         exit: Option<i32>,
     }
-    fn line(s: &str) -> ReadLine {
+    pub(super) fn line(s: &str) -> ReadLine {
         ReadLine::Line(s.to_string())
     }
 
@@ -408,7 +468,7 @@ mod tests {
         }
     }
 
-    const URL: &str = "https://claude.ai/oauth/authorize?code=true&client_id=CL1ENT&redirect_uri=https%3A%2F%2Fexample%2Fcb&state=ST4TE&code_challenge=CH4LL";
+    pub(super) const URL: &str = "https://claude.ai/oauth/authorize?code=true&client_id=CL1ENT&redirect_uri=https%3A%2F%2Fexample%2Fcb&state=ST4TE&code_challenge=CH4LL";
     const SECRET: &str = "SECRET-XYZ-123";
 
     struct Rig {
@@ -430,7 +490,7 @@ mod tests {
             steps: RefCell::new(vec![]),
         }
     }
-    fn small() -> Limits {
+    pub(super) fn small() -> Limits {
         Limits { total: Duration::from_secs(600), poll: Duration::from_millis(1), url_polls: 3, exit_wait: Duration::from_millis(1), rounds: 2 }
     }
     fn go(r: &Rig) -> Outcome {
@@ -673,3 +733,6 @@ mod tests {
         assert!(WIPES.with(|c| c.get()) > before, "寫進標準輸入後授權碼立刻清掉");
     }
 }
+
+#[cfg(test)]
+mod incomplete_tests;

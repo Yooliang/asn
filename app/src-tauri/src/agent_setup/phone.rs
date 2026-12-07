@@ -11,6 +11,8 @@ use std::time::Duration;
 /// 手機確認窗上顯示的程式名稱與用途（固定文字，不是 AI 或子程序的輸出）
 const PROGRAM: &str = "Claude Code 登入";
 const PURPOSE: &str = "在新電腦登入 Claude Code：開啟登入頁授權，再貼上頁面顯示的授權碼";
+/// 上一次的授權碼不完整、再要一次時的用途（#2954）。手機的重新登入抽屜靠這句認出原因（relogin-drawer.mjs，有測試比對）
+const PURPOSE_AGAIN: &str = "授權碼沒有貼完整：請回登入頁把授權碼整串重新複製（中間的 # 也要），再貼一次";
 
 /// 只有 agent_setup 能建立（asn調查員 #2145）：它收任何字串網址，外面的模組不能拿來推網址
 pub(in crate::agent_setup) struct SecretPhone<'a> {
@@ -26,6 +28,15 @@ pub(in crate::agent_setup) struct SecretPhone<'a> {
 
 impl Phone for SecretPhone<'_> {
     fn ask_code(&self, url: &str, wait: Duration) -> Ask {
+        self.ask(PURPOSE, url, wait)
+    }
+    fn ask_code_again(&self, url: &str, wait: Duration) -> Ask {
+        self.ask(PURPOSE_AGAIN, url, wait)
+    }
+}
+
+impl SecretPhone<'_> {
+    fn ask(&self, purpose: &str, url: &str, wait: Duration) -> Ask {
         let link = match LoginLink::parse(url) {
             Ok(l) => l,
             Err(_) => return Ask::Failed("登入網址不是官方登入網域，沒有送到手機".to_string()),
@@ -41,7 +52,7 @@ impl Phone for SecretPhone<'_> {
         if (self.cancelled)() {
             return Ask::Cancelled;
         }
-        let mut opts = Opts::new(PROGRAM, PURPOSE).with_link(&link, sign_token).with_cancel(self.cancelled);
+        let mut opts = Opts::new(PROGRAM, purpose).with_link(&link, sign_token).with_cancel(self.cancelled);
         opts.ttl_secs = secs.min(TTL_MAX);
         opts.poll = self.poll;
         let res = crate::rt::block_on(request_secret(self.be, &opts, &mut |_| {}));

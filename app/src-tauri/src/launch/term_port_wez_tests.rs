@@ -217,3 +217,24 @@ fn _2863_4_不是ASN內建終端裡的夥伴_看不到也打不進() {
     assert_eq!(port.input(1), Err(End::Failed));
     assert!(!runner.args()[from..].iter().any(|a| a.iter().any(|x| x == "send-text" || x == "get-text")));
 }
+
+// 停在外來訊息的確認框（#1254）：整個打字工作階段結束，不是只把這一批丟掉。
+// 還原驗證：把 live_port.rs input() 裡 RemoteGuard::HeldPrompt 那段拿掉（或條件改成永遠不成立）→ 回 Ok、這支變紅
+#[test]
+fn _1254_遠端打字停在外來訊息的確認框_整個結束_一個字都不交() {
+    use crate::view_stream::{End, TPort};
+    let (rig, _) = mux_rig();
+    open_partner(&rig);
+    *rig.runner.inner.screen.borrow_mut() = include_str!("../../tests/fixtures/held-message/claude-held-message.txt").into();
+    let data = tempfile::tempdir().unwrap();
+    set(data.path(), true, false, false);
+    let from = rig.runner.args().len();
+    let (mut port, shell, runner, input, _keep) = live_port_of(rig, data.path(), "小乙", true, false);
+    let input = input.unwrap();
+    typed(&input, 1, "HUNTER2", false);
+    typed(&input, 2, "\r", false);
+    assert_eq!(port.input(1), Err(End::HeldPrompt));
+    assert!(!runner.args()[from..].iter().any(|a| a.iter().any(|x| x == "send-text")), "一個字都不交");
+    let log = shell.0.borrow().join("\n");
+    assert!(log.contains("input end held_prompt typed=0") && !log.contains("HUNTER2"), "{log}");
+}
