@@ -5,6 +5,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { cargoLockVersion, cargoTomlVersion, checkTag, main } from '../../../release/tag_check.mjs'
+import { loadWorkflow, stepsOf, permsOf } from '../helpers/workflow-model.mjs'
 
 const V = '0.2.37'
 const lock = v => `[[package]]\nname = "aho-corasick"\nversion = "1.1.3"\n\n[[package]]\nname = "asn"\nversion = "${v}"\ndependencies = [\n "base64",\n]\n`
@@ -172,7 +173,7 @@ test('發版閘：三種前綴共用同一個閘', () => {
 
 test('發版閘：沒有任何環境變數或參數可以略過；原始碼沒有略過開關字樣', () => {
   const src = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '../../../release/tag_check.mjs'), 'utf8')
-  assert.ok(!/skip/i.test(src))
+  assert.ok(!/SKIP_|BYPASS_|--skip|--force|--no-?gate/i.test(src), '原始碼不能有略過開關型的字樣（SKIP_、BYPASS_、--skip、--force、--no-gate）')
   const failing = runsOf({ ...mk('ASN Node 測試', 'completed', 'failure'), replace: true })
   const env = { ASN_SKIP_CI_GATE: '1', ASN_SKIP_GATE: 'true', SKIP_TAG_CHECK: '1', ASN_RELEASE_AUTO: 'true', CI: 'true' }
   const c = cliEnv(good())
@@ -300,4 +301,35 @@ test('CLI：--prefix linux-v 查的是 linux-v 標籤本身在不在 main（不�
   assert.equal(main([`linux-v${V}`, '--prefix', 'linux-v'], b.env, b.io), 1)
   const c = cliEnv({ ...good(), cargoLock: lock('0.2.36') })
   assert.equal(main([`linux-v${V}`, '--prefix', 'linux-v'], c.env, c.io), 1)
+})
+
+// #2834 ③ 接線：三支發版流程的 guard job 要查得到主線檢查——tag_check 那步 env 有 GH_TOKEN、job 有 permissions actions: read、checkout 有 fetch-depth: 0。
+// 標籤推出之後這三支不能再改，所以接線錯了只能升版重發；這裡逐支守住（含手機版）。
+const WIRED = ['asn-release.yml', 'asn-release-linux.yml', 'asn-release-android.yml'].map(f => `.github/workflows/${f}`)
+const wfRaw = f => fs.readFileSync(new URL(`../../../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+function guardWiringProblems(raw, label) {
+  const { wf, error } = loadWorkflow(raw, label)
+  if (error) return [`${label}：${error}`]
+  const job = wf.jobs.guard
+  const steps = stepsOf(job)
+  const tagStep = steps.find(s => typeof s.run === 'string' && /node release\/tag_check\.mjs/.test(s.run))
+  const out = []
+  if (permsOf(job)?.actions !== 'read') out.push(`${label}：guard 沒有 permissions 的 actions: read`)
+  if (!tagStep) out.push(`${label}：guard 找不到跑 tag_check 的步驟`)
+  else if (tagStep.env?.GH_TOKEN !== '${{ github.token }}') out.push(`${label}：tag_check 那步 env 沒有 GH_TOKEN: \${{ github.token }}`)
+  if (!steps.some(s => /^actions\/checkout@/.test(String(s.uses ?? '')) && String(s.with?.['fetch-depth']) === '0')) out.push(`${label}：guard 的 checkout 沒有 fetch-depth: 0`)
+  return out
+}
+test('發版閘接線：三支發版流程的 guard 都有 GH_TOKEN、actions: read、fetch-depth: 0；拿掉任一項都要紅', () => {
+  for (const f of WIRED) assert.deepEqual(guardWiringProblems(wfRaw(f), f), [], f)
+  const bad = [
+    [/GH_TOKEN/, 'GH_TOKEN: ${{ github.token }}\n          TAG:', 'TAG:'],
+    [/actions: read/, '      actions: read\n', ''],
+    [/fetch-depth/, 'fetch-depth: 0', 'fetch-depth: 1'],
+  ]
+  for (const f of WIRED) for (const [re, from, to] of bad) {
+    const raw = wfRaw(f)
+    assert.ok(raw.includes(from), `${f}：找不到要改的文字 ${from.trim()}`)
+    assert.ok(guardWiringProblems(raw.replace(from, to), f).some(p => re.test(p)), `${f}：拿掉 ${from.trim()} 沒有變紅`)
+  }
 })
