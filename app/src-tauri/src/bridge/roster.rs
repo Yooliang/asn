@@ -276,7 +276,8 @@ fn read_mod_status(path: &Path, sid: &str, now_ms: u64) -> Option<(String, Optio
     let detail = if raw.is_empty() { default_detail.map(String::from) } else { Some(raw.chars().take(MOD_DETAIL_MAX_CHARS).collect()) };
     // 讀取時間不能比檔案的寫入時間晚（外掛是先讀用量、再寫檔）：晚的是壞資料，當沒有，免得一個亂填的未來時間讓舊用量永遠算新
     let ctx_at = v.get("ctxAt").and_then(Value::as_u64).filter(|c| *c <= at);
-    let window = crate::compact_window::window_for(v.get("model").and_then(Value::as_str));
+    // 這個視窗的壓縮窗（含觀測校準，#2835 B）：名單、橫幅、巡檢叫交接都從這裡取，和詳情同一個出口
+    let window = crate::compact_window::window_of(sid, v.get("model").and_then(Value::as_str));
     Some((status.to_string(), detail, context_pct(&v, window), ctx_at))
 }
 

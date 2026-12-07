@@ -295,6 +295,11 @@ impl PartnerOps {
             let Some(pr) = st.progress.get_mut(sid) else { continue };
             let advanced = pr.advance(since);
             let last_compact_ms = pr.last_ms;
+            // 這個視窗實際壓縮的點（最近一次自動壓縮的壓縮前 token 數）記給壓縮窗出口：下面讀用量算百分比、名單與橫幅、詳情都用校準後的窗（#2835 B）。
+            // 讀不到對話紀錄時不動既有的取樣（Err 那一支）；沒有取樣（None）會把舊的清掉
+            if advanced.is_ok() {
+                crate::compact_window::observe(sid, pr.pre_auto);
+            }
             match advanced {
                 Ok(count) => {
                     // 視窗是不是可能用自訂設定資料夾：ASN 讀不到別的程序在 Windows 上的環境變數，所以保守——任何來源看得到就當讀不到

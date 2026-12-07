@@ -20,9 +20,16 @@ use std::time::{Duration, Instant};
 #[path = "compact_window/write.rs"]
 mod write;
 pub use write::{ensure_written, Outcome, BACKUP_NAME};
+// 觀測校準（#2835 B）：名單、橫幅、巡檢、詳情問「這個視窗的壓縮窗」一律走 `window_of`
+#[path = "compact_window/observed.rs"]
+mod observed;
+pub use observed::{observe, window_of};
 #[cfg(test)]
 #[path = "compact_window/tests.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "compact_window/tests_observed.rs"]
+mod tests_observed;
 
 /// 官方預設的壓縮窗；沒有任何人明確設定時 ASN 補寫的也是這個值
 pub const DEFAULT_WINDOW: u64 = 400_000;
@@ -96,7 +103,9 @@ impl Config {
 }
 
 /// 環境變數的值：純數字，或數字加 `k`（千，`200k`＝20 萬）或 `m`（百萬，`1M`＝100 萬），大小寫都收（官方 v2.1.304 起）；
-/// 小數（`0.5M`）官方沒說收，維持忽略；低於下限當下限；解析不了回 None（官方是忽略它）
+/// 小數（`0.5M`）官方沒說收，維持忽略；低於下限當下限；解析不了回 None（官方是忽略它）。
+/// Claude 實際會收小數、千分位、尾巴雜字等更寬的寫法，這裡刻意不跟，只認官方文件寫的格式：
+/// 文件沒保證的寫法哪天改了，我們不會跟著錯；寫法比較怪的人，ASN 當作沒設、用設定檔或預設值，實際壓縮點由觀測校準（`observed.rs`）補上
 pub fn parse_env(raw: &str) -> Option<u64> {
     let s = raw.trim().to_ascii_lowercase();
     let (digits, mult) = match s.chars().last() {
