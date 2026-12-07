@@ -252,31 +252,31 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
         let r4 = r.clone();
         let up_handle = handle.clone();
         tauri::async_runtime::spawn(async move {
-            let every = std::time::Duration::from_millis(env_ms("ASN_PRESENCE_MS", 60_000));
-            tokio::time::sleep(std::time::Duration::from_secs(2)).await;
-            while r4.report_presence(env!("CARGO_PKG_VERSION"), std::time::Duration::from_secs(10)).await {
-                // 本人在別台按了「更新」：用內建更新器自己下載、驗簽、安裝、重開（失敗回報原因）。手機版沒有內建更新器（走應用程式商店）
-                #[cfg(desktop)]
-                if r4.take_update_request() {
-                    let (h, r5) = (up_handle.clone(), r4.clone());
-                    tauri::async_runtime::spawn(async move {
-                        match updater::run_remote(&h).await {
-                            Ok(updater::Remote::Latest) => r5.report_update_result(true, "已是最新版").await,
-                            Ok(_) => {}
-                            Err(e) => r5.report_update_result(false, &e).await,
-                        }
-                    });
+            let every = std::time::Duration::from_millis(env_ms("ASN_PRESENCE_MS", relay::PRESENCE_EVERY_MS));
+            // 迴圈本身與無視窗版共用（relay/presence_loop.rs）；這裡只接電腦版才有的更新與安裝請求
+            relay::presence_loop(&r4, env!("CARGO_PKG_VERSION"), std::time::Duration::from_secs(2), every, || {
+                let (r4, up_handle) = (r4.clone(), up_handle.clone());
+                async move {
+                    // 本人在別台按了「更新」：用內建更新器自己下載、驗簽、安裝、重開（失敗回報原因）。手機版沒有內建更新器（走應用程式商店）
+                    #[cfg(desktop)]
+                    if r4.take_update_request() {
+                        let (h, r5) = (up_handle.clone(), r4.clone());
+                        tauri::async_runtime::spawn(async move {
+                            match updater::run_remote(&h).await {
+                                Ok(updater::Remote::Latest) => r5.report_update_result(true, "已是最新版").await,
+                                Ok(_) => {}
+                                Err(e) => r5.report_update_result(false, &e).await,
+                            }
+                        });
+                    }
+                    // 本人在手機上要這台安裝並登入 Claude Code：本機三道把關（開關、已登入、同一個人）過了才做
+                    #[cfg(desktop)]
+                    if let Some(ask) = r4.take_setup_request() {
+                        tauri::async_runtime::spawn(run_remote_setup(up_handle.clone(), r4.clone(), ask));
+                    }
                 }
-                // 本人在手機上要這台安裝並登入 Claude Code：本機三道把關（開關、已登入、同一個人）過了才做
-                #[cfg(desktop)]
-                if let Some(ask) = r4.take_setup_request() {
-                    tauri::async_runtime::spawn(run_remote_setup(up_handle.clone(), r4.clone(), ask));
-                }
-                tokio::select! {
-                    _ = tokio::time::sleep(every) => {}
-                    _ = r4.presence_wake.notified() => {}
-                }
-            }
+            })
+            .await;
         });
         let mut last: Vec<String> = vec![];
         tauri::async_runtime::spawn(async move {

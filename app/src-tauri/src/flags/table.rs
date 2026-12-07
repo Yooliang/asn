@@ -101,7 +101,7 @@ pub static FLAGS: &[Flag] = &[
     prod("ASN_WINDOW_STALE_MS", old!("ASN_WINDOW_STALE_MS"), "300000", "視窗名單過期時間（毫秒）", &["lib/setup.rs"], NEEDS_APP),
     prod("ASN_CLAUDE_AUTO_MS", old!("ASN_CLAUDE_AUTO_MS"), "60000", "Claude 帳號自動加入間隔（毫秒）", &["lib/setup.rs"], NEEDS_APP),
     prod("ASN_GROK_AUTO_MS", old!("ASN_GROK_AUTO_MS"), "60000", "Grok 帳號自動換間隔（毫秒）", &["lib/setup.rs"], NEEDS_APP),
-    prod("ASN_PRESENCE_MS", old!("ASN_PRESENCE_MS"), "60000", "在線回報間隔（毫秒）", &["lib/setup.rs"], NEEDS_APP),
+    prod("ASN_PRESENCE_MS", old!("ASN_PRESENCE_MS"), "60000", "在線回報間隔（毫秒）", &["lib/setup.rs", "relay/presence_loop.rs"], NEEDS_APP),
     prod("ASN_CLAUDE_HOME", old!("ASN_CLAUDE_HOME"), "真實家目錄", "Claude 帳號讀哪個家目錄（也當測試隔離）", &["vendors/claude/claude_accounts/store.rs"], LOGIC),
     prod("ASN_GROK_HOME", old!("ASN_GROK_HOME"), "真實家目錄", "Grok 帳號讀哪個家目錄（也當測試隔離）", &["vendors/grok/grok_accounts.rs"], LOGIC),
     prod("ASN_LAUNCHER_FILE", old!("LAUNCHER_FILE"), "~/.asn/launcher.json", "啟動設定檔位置（測試隔離也用）", &["launch/config.rs", "util/test_guard.rs"], LOGIC),
