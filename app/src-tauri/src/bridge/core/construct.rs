@@ -91,6 +91,12 @@ impl Core {
         self.register_forward(id, to, text)
     }
 
+    /// 測試用：直接走「改寫沒套上」的處理（正常流程裡舊紀錄會先被一般清理清掉，要直接測這一支才看得到它自己清不清）
+    #[cfg(test)]
+    pub fn test_rewrite_failed(&mut self, id: &str) {
+        self.exact_rewrite_failed(id)
+    }
+
     /// 測試用：送給 worker、還在進行中的訊息（目標, 帶編號的全文）
     #[cfg(test)]
     pub fn fwd_probe(&self, id: &str) -> Option<(String, String)> {

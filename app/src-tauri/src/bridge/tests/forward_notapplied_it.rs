@@ -59,6 +59,19 @@ async fn 改走退回重打的那一封_強制生效時_內容不符仍可改交
     assert!(!is_short(&h, 2), "強制生效中仍走原文替換的那一封不切");
 }
 
+/// 正常流程裡，收到 SENT 時一般的清理會先把這一封的舊紀錄清掉；直接走「改寫沒套上」的處理，看它自己有沒有清
+#[tokio::test]
+async fn 改寫沒套上的處理自己會清掉這一封的舊已套用紀錄與內文檔() {
+    let (mut h, _n) = rig(vec![Outcome::Passed("ok".into())]).await;
+    h.fr.put(mail(1, json!({"body": "內文"})));
+    h.core.pull("test", T0 + 10).await;
+    assert!(h.work.path().join(forward_gate::BODY_DIR).join(uid(1)).exists(), "一開始走原文替換");
+    forward_gate::write_applied(h.work.path(), &uid(1), "舊紀錄").unwrap();
+    h.core.test_rewrite_failed(&uid(1));
+    assert!(forward_gate::read_applied(h.work.path(), &uid(1)).is_none(), "舊的已套用紀錄被清掉");
+    assert!(!h.work.path().join(forward_gate::BODY_DIR).join(uid(1)).exists(), "內文檔被清掉");
+}
+
 #[tokio::test]
 async fn 沒套上時清掉舊的已套用紀錄與通過紀錄_重測通過前不恢復_恢復後不震盪() {
     let (mut h, n) = rig(vec![Outcome::Passed("ok".into()), Outcome::Passed("again".into())]).await;
