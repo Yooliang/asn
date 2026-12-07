@@ -60,7 +60,7 @@ export default {
     { op: 'has', pat: 'CHANGELOG.md', why: 'asn 技能：SKILL.md 檔頭齊全，ASN 的 CHANGELOG.md 跟著打包進技能資料夾', from: 'claude-mod-bundle.test.mjs:50', msg: 'SKILL.md 要指向更新說明' },
     { op: 'match', pat: /\| 群組裡做危險操作前，請主持人確認 \| `asn-cli room confirm-request --room/, why: '技能文件：被別人點名時創建性的事直接做；危險操作先請主持人確認、放行才做、只能用一次；有對應的 asn-cli 指令', from: 'groups-skill.test.mjs:25', lf: true },
     { op: 'match', pat: /\| 查主持人有沒有放行 \| `asn-cli room confirm-status/, why: '技能文件：被別人點名時創建性的事直接做；危險操作先請主持人確認、放行才做、只能用一次；有對應的 asn-cli 指令', from: 'groups-skill.test.mjs:26', lf: true },
-    { op: 'match', pat: /\| 要本人給密碼或一次性代碼 \| `asn-cli secret request --purpose [^\n]*不要用選項框/, why: '技能文件：要本人給密碼或一次性代碼走密碼請求，不用選項框、不貼在信裡', from: '#2848', lf: true },
+    { op: 'match', pat: /\| 要本人給密碼或一次性代碼 \| `asn-cli secret request --purpose [^\n]*一定用管線接給程式；直接執行會把密碼印進你自己的對話[^\n]*不要用選項框/, why: '技能文件：要本人給密碼或一次性代碼走密碼請求，一定接管線、不用選項框、不貼在信裡', from: '#2848', lf: true },
   ],
   'site/public/i/index.html': [
     { op: 'notMatch', pat: /<script(?![^>]*\ssrc=)/, why: '邀請頁：只有同源腳本、不被索引；有「打開 ASN」、複製邀請碼、下載連結與一次性 24 小時說明', from: 'groups-invite-site.test.mjs:29', msg: '不能有行內程式', lf: true },
