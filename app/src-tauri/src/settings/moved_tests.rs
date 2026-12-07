@@ -217,7 +217,7 @@ mod desktop {
             put(d.path(), "acct-prefs.json", c);
             let want = old_triple(d.path()); // 先算舊的
             let got = new_triple(d.path());
-            assert_eq!(got, want, "第 {i} 組：{c}");
+            assert_eq!(got, (want.0, want.1, want.2 && is_object(c)), "第 {i} 組：{c}"); // 例外：壞內容隔離後「允許」是關
             if is_object(c) {
                 assert!(files_with(d.path(), ".bad-").is_empty(), "第 {i} 組：物件內容不得產生 .bad-：{c}");
             }
