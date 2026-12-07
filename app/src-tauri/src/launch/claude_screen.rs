@@ -607,6 +607,11 @@ mod question_box_tests;
 mod phone;
 mod question;
 mod held;
+mod other_account;
+#[cfg(test)]
+mod other_account_tests;
+#[allow(unused_imports)]
+pub use self::other_account::{OtherAccountScreen, other_account_screen};
 #[allow(unused_imports)]
 use self::held::{HELD_BODY_HEAD, HELD_BODY_LINE_MAX, HELD_BODY_MAX_LINES, HELD_CLAIMS, HELD_RULE, HELD_SENDER_MAX, HELD_TOTAL_TAIL, cap_chars, held_options, held_phone_text, held_total_lines};
 #[allow(unused_imports)]

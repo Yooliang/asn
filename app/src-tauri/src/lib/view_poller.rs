@@ -28,6 +28,8 @@ pub(super) struct LiveTPort {
     pub(super) last_text_at: Option<u64>,
     /// 這次打字有幾批按鍵因為畫面需要人確認而被拿掉（跟著畫面幀告訴 D，#1512 B）
     pub(super) keys_dropped: u64,
+    /// 上一個收到的是不是一段字：換帳號的選單上，緊跟在字後面的 Enter 不交（#2725）
+    pub(super) after_text: bool,
 }
 
 #[cfg(feature = "gui")]
@@ -122,19 +124,12 @@ impl view_stream::TPort for LiveTPort {
                 view_stream::TPort::log(self, &line);
                 return Err(view_stream::End::HeldPrompt);
             }
-            let mut stripped = false;
-            for k in &keys {
-                let only;
-                let d = if guard == launch::term::RemoteGuard::TextOnly {
-                    only = launch::term::text_only(&k.d);
-                    stripped |= only != k.d;
-                    if only.is_empty() {
-                        continue;
-                    }
-                    only.as_str()
-                } else {
-                    k.d.as_str()
-                };
+            // 每一顆交什麼由守門決定（只交文字、只交 ↑ ↓ Enter 等，#2725）；這裡照回傳的交
+            let batch: Vec<(&str, bool)> = keys.iter().map(|k| (k.d.as_str(), k.p)).collect();
+            let guarded = launch::term::guard_batch(guard, &batch, self.after_text);
+            self.after_text = guarded.after_text;
+            for (k, d) in keys.iter().zip(&guarded.send) {
+                let Some(d) = d.as_deref() else { continue };
                 // 手機遠端打字的貼上：結尾的換行拿掉（#1512 B）。放在貼上模式裡不會送出，只會留在輸入欄；要送出另外按 Enter。
                 // 只動手機這條路（#1561 asn真 審查必修②）：電腦看別台、電腦本機看終端的貼上照原樣
                 let tail_trimmed;
@@ -164,9 +159,10 @@ impl view_stream::TPort for LiveTPort {
                     self.last_text_at = Some(auth::now_ms());
                 }
             }
-            if stripped {
+            if guarded.stripped {
                 self.keys_dropped += 1;
-                let line = format!("view {}: input text_only (認不出的選單：只交文字，不交 Enter 和方向鍵)", self.id);
+                let why = if guard == launch::term::RemoteGuard::MenuKeys { "menu_keys (另一個帳號的選單：只交 ↑ ↓ 和單獨按的 Enter)" } else { "text_only (認不出的選單：只交文字，不交 Enter 和方向鍵)" };
+                let line = format!("view {}: input {why}", self.id);
                 view_stream::TPort::log(self, &line);
             }
         }
@@ -198,7 +194,7 @@ impl view_poll::ViewPollHost for DesktopPollHost {
         input_consent::bar_label(&asker)
     }
     fn make_port(&self, a: view_poll::PortArgs) -> LiveTPort {
-        LiveTPort { app: self.app.clone(), relay: self.relay.clone(), terms: self.terms.clone(), data_dir: self.data_dir.clone(), id: a.id, who: a.who, window: a.window, partner_id: a.partner_id, stop: a.stop, out: a.out, input: a.input, typed: 0, mobile: a.mobile, last_text_at: None, keys_dropped: 0 }
+        LiveTPort { app: self.app.clone(), relay: self.relay.clone(), terms: self.terms.clone(), data_dir: self.data_dir.clone(), id: a.id, who: a.who, window: a.window, partner_id: a.partner_id, stop: a.stop, out: a.out, input: a.input, typed: 0, mobile: a.mobile, last_text_at: None, keys_dropped: 0, after_text: false }
     }
 }
 

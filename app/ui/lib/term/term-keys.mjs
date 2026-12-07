@@ -26,8 +26,8 @@ export const KEYS_TEXT = Object.freeze({
   urlMany: '多個連結',
   urlListAria: n => `開啟連結清單（${n} 個）`,
   urlSheetTitle: '要開哪個連結？',   // 清單抽屜的標題；抽屜的「取消」用共用的 CONFIRM_NO_DEFAULT（lib/core/ui-kit.mjs），不另寫一份
-  // 那台回報：畫面停在需要人確認的地方，這批按鍵被拿掉了（只交了文字）
-  dropped: '這個畫面要人確認，不能用按鍵代選：數字、Enter 和方向鍵沒有送出。請到那台電腦上處理。',
+  // 那台回報：畫面停在需要人確認的地方，這批有東西沒交出去（認不出的選單只交文字；換帳號的選單只交 ↑ ↓ Enter，#2725）
+  dropped: '這個畫面要人確認，剛才有按鍵或文字沒有送出。↑ ↓、Enter 按了沒反應的話，請到那台電腦上處理。',
 })
 
 /**

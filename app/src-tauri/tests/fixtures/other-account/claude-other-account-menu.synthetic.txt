@@ -1,0 +1,12 @@
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  This session belongs to another account
+
+  Started as    <email>
+  Logged in as  <email>
+
+  ❯ Exit Claude Code
+    Change login
+    Copy to <email> and continue
+    Continue, and don't ask again for <email> → <email>
+
+  Enter to confirm · Esc to exit
