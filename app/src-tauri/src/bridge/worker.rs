@@ -431,8 +431,15 @@ impl Parser {
         out.logs.push(format!("worker turn dur={dur}ms cost=${delta:.4} is_error={} :: {one_line}", ev.get("is_error").and_then(|v| v.as_bool()).unwrap_or(false)));
         // SENT 文字只當確認：轉交成功以 SendMessage 工具呼叫成功為準（上面），文字寫什麼、寫不寫都不影響；
         // 有 SENT 文字卻一直沒有呼叫佐證的，編號維持進行中，照原本的轉交逾時處理
+        let mut failed_here: Vec<String> = vec![];
         for l in txt.lines() {
             if let Some((id, reason)) = keyword_line(l, "FAIL") {
+                // 同一輪同一封寫了兩行 FAIL：只算第一行（第一行可能已經切短版重送，第二行不能再把這封收掉）
+                if failed_here.contains(&id) {
+                    out.logs.push(format!("worker said FAIL twice in one turn id={id}: second line ignored"));
+                    continue;
+                }
+                failed_here.push(id.clone());
                 // 工具已經回成功才說失敗（例如對方視窗扣住信的通知多跑的那一輪）：信的狀態不變，由那則通知處理
                 if self.sent_ids.contains(&id) {
                     out.logs.push(format!("worker said FAIL after sent id={id}: ignored"));

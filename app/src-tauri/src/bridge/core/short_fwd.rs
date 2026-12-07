@@ -79,6 +79,11 @@ impl Core {
             return false;
         }
         self.rotate.resend = true;
+        // worker 回 FAIL 時追蹤已經被拿掉：先把短版重新登記回去，不然換 worker 空檔的 tick 會把存的轉交文字當成沒人在等而清掉，重送就沒東西可送
+        if let Some((to, text)) = self.fwd_text.get(id).cloned() {
+            let _payload = self.register_forward(id, &to, &text); // 這裡只登記，不送；新 worker 起來時才送
+            self.write_inflight();
+        }
         let now = self.now;
         for p in self.pending.iter_mut().filter(|p| p.state == State::Forwarding) {
             p.t0 = now; // 換 worker 的空檔不能讓信逾時

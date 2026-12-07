@@ -490,7 +490,7 @@ fn cfg(work: &std::path::Path, sessions: &std::path::Path) -> Config {
     c.late_max = 200;
     c.nudge_ms = 300_000;
     c.forward_timeout_ms = 120_000;
-    c.one_per_turn = false; // 多數測試一次放好幾封信；專門測「一輪只交一封」的測試自己打開
+    c.one_per_turn = false; c.forward_exact = false; // 多數測試一次放好幾封信；專門測「一輪只交一封」的測試自己打開。原文替換預設開，測試預設關（要測的自己開，免得 tick 去跑真的自我測試）
     c.pull_backoff_ms = vec![5_000, 10_000, 20_000];
     // 下載指令與群組「要看更多」的指令固定寫死（不依執行檔位置去找）
     c.attach_cmd = Some("/x/asn-cli attach".into());
@@ -2865,7 +2865,7 @@ mod quota_it;
 mod exact_it;
 mod e2e_real;
 mod gate_it;
-mod rotate_it; mod forward_full_it; mod forward_short_it; mod forward_norm_it;
+mod rotate_it; mod forward_full_it; mod forward_short_it; mod forward_norm_it; mod forward_fail_it; mod forward_exact_default_it;
 mod mux_it;
 mod wait_it;
 mod stuck_prompt_it; mod auto_continue_it; // 卡住通知、換帳號自動選（#2725）

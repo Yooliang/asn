@@ -8,12 +8,12 @@ use super::scan::stripped;
 use super::{find, Typed};
 use std::collections::BTreeMap;
 
-const FNS: [&str; 4] = ["on_exact_1", "ms", "switch_raw", "path"];
+const FNS: [&str; 5] = ["on_exact_1", "on_default", "ms", "switch_raw", "path"];
 
 fn fits(func: &str, typed: Typed) -> bool {
     matches!(
         (func, typed),
-        ("on_exact_1", Typed::Exact1) | ("ms", Typed::Ms { .. }) | ("switch_raw", Typed::PlatformSwitch) | ("path", Typed::Path)
+        ("on_exact_1", Typed::Exact1) | ("on_default", Typed::DefaultOn) | ("ms", Typed::Ms { .. }) | ("switch_raw", Typed::PlatformSwitch) | ("path", Typed::Path)
     )
 }
 

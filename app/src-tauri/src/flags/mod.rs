@@ -24,9 +24,11 @@ mod scan;
 #[cfg(test)]
 mod read_tests;
 #[cfg(test)]
+mod default_on_tests;
+#[cfg(test)]
 mod tests;
 
-pub use read::{ms, ms_from, on_exact_1, on_exact_1_from, path, path_from, switch_raw, switch_raw_from};
+pub use read::{ms, ms_from, on_default, on_default_from, on_exact_1, on_exact_1_from, path, path_from, switch_raw, switch_raw_from};
 pub use table::{DYNAMIC_OK, FLAGS, NOT_ENV};
 pub use test_var::{hooks_enabled, test_var, test_var_from};
 
@@ -37,6 +39,8 @@ pub enum Typed {
     None,
     /// 開關：值 `trim()` 之後**剛好等於 "1"** 才算開，其他（含 "true"、"2"、空字串）一律關。見 [`on_exact_1`]
     Exact1,
+    /// 預設開的開關：值 `trim()` 之後**剛好等於 "0"** 才關，其他（沒設、空字串、"1"、"true"）一律開。見 [`on_default`]
+    DefaultOn,
     /// 毫秒數：`trim()` 後解析成 u64，落在 `[min, max]` 才採用，否則用 `default`。見 [`ms`]
     Ms { default: u64, min: u64, max: u64 },
     /// 平台預設的開關（#2163 PR-2b）：登記表只負責「從哪讀到原始字串」，**不 trim、不改大小寫**，
