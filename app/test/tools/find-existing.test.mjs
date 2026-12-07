@@ -159,6 +159,86 @@ test('命令列整條路：命中印一行一筆、沒找到印「沒有現成�
   } finally { rmRoot(root) }
 })
 
+// ───────── 以下七條是 #2872 一審（asn調查員）找到的測試缺口：實作本來就對，只是拿掉處理沒有測試會紅 ─────────
+/** 把幾行接成一支檔，回 { 名字: 索引筆 } */
+const indexOf = lines => byName(indexFile(lines.join('\n'), 'ui/lib/x.mjs'))
+
+test('缺口①區塊註解沒有句號就接 @param：只取 @param 以前的字，參數說明（含它的句號）不進註解', () => {
+  const e = indexOf([
+    '/**', ' * 把秒數轉成短字串', ' * @param {number} n 秒數。這句不能進來', ' */', 'export function noPeriod(n) { return n }',
+  ])
+  assert.equal(e.noPeriod.comment, '把秒數轉成短字串')
+})
+
+test('缺口②區塊註解裡的分隔線不算說明（跟 // 連續行一樣處理）；整段只有分隔線就是沒註解', () => {
+  const e = indexOf([
+    '/**', ' * ---------- 分段 ----------', ' * 真正的說明', ' */', 'export const inBlock = 1', '',
+    '/**', ' * ═══ 用量 ═══', ' */', 'export const onlyDivider = 1',
+  ])
+  assert.equal(e.inBlock.comment, '真正的說明')
+  assert.equal(e.onlyDivider.comment, '')
+})
+
+test('缺口③分隔線的形狀：前後都要有 3 個以上的裝飾字才算；只有前面、只有後面、只有 2 個的當成說明', () => {
+  const e = indexOf([
+    '// ---------- 只有前面的裝飾', 'export const lead = 1', '',
+    '// 只有後面的裝飾 ----------', 'export const trail = 1', '',
+    '// -- 兩個不夠 --', 'export const two = 1', '',
+    '// --- 三個就算 ---', 'export const three = 1', '',
+    '// ═══ 用量 ═══', 'export const boxChar = 1', '',
+    '// =====', 'export const bar = 1', '',
+    '// ---- 區段 ----', '// 真正的說明', 'export const underDivider = 1',
+  ])
+  assert.equal(e.lead.comment, '---------- 只有前面的裝飾')
+  assert.equal(e.trail.comment, '只有後面的裝飾 ----------')
+  assert.equal(e.two.comment, '-- 兩個不夠 --')
+  assert.equal(e.three.comment, '')
+  assert.equal(e.boxChar.comment, '')
+  assert.equal(e.bar.comment, '')
+  assert.equal(e.underDivider.comment, '真正的說明', '分隔線在說明上面：分隔線丟掉、說明留下')
+})
+
+test('缺口④半形句號後面不是空白或行尾就不算句子結尾（foo.bar、版本號 1.2.3 不能被切開）', () => {
+  assert.equal(firstSentence(['用 foo.bar 取值，再 baz.qux() 回傳']), '用 foo.bar 取值，再 baz.qux() 回傳')
+  assert.equal(firstSentence(['版本 1.2.3 之後才有']), '版本 1.2.3 之後才有')
+  assert.equal(firstSentence(['結束了. 第二句']), '結束了', '句號後面接空白才是結尾')
+  assert.equal(firstSentence(['行尾的句號.']), '行尾的句號', '句號在行尾也是結尾')
+})
+
+test('缺口⑤`export { a as b }`：本名宣告上面沒註解時改看清單那一行上面的；兩邊都有以本名為準', () => {
+  const e = indexOf([
+    'function plainLocal() {}', '// 清單上面的說明', 'export { plainLocal as listed }', '',
+    '// 本名上面的說明', 'function withLocal() {}', '// 清單上面的另一句', 'export { withLocal as both }',
+  ])
+  assert.equal(e.listed.comment, '清單上面的說明')
+  assert.equal(e.both.comment, '本名上面的說明')
+  assert.equal(e.listed.kind, 'list')
+})
+
+test('缺口⑥排序是碼位排序、不是語系排序：大寫在底線前、底線在小寫前（Windows 與 Linux 一樣）', () => {
+  const root = makeRoot(Object.fromEntries(['ab', 'a_b', 'a', '_x', 'B'].map(n => [`${n}.mjs`, `export const N_${n} = 1\n`])))
+  try {
+    assert.deepEqual(buildIndex(root).map(e => e.file),
+      ['ui/lib/B.mjs', 'ui/lib/_x.mjs', 'ui/lib/a.mjs', 'ui/lib/a_b.mjs', 'ui/lib/ab.mjs'])
+  } finally { rmRoot(root) }
+})
+
+test('缺口⑦沒帶關鍵字就全部印出、不截斷（超過 40 筆也是，連 --limit 都不管）；有關鍵字才會截', () => {
+  const root = makeRoot({ 'many.mjs': Array.from({ length: 45 }, (_, i) => `export const ITEM_${i} = ${i}`).join('\n') })
+  try {
+    const all = buildIndex(root)
+    assert.equal(searchIndex(all, []).shown.length, 45)
+    assert.equal(searchIndex(all, [], { limit: 5 }).shown.length, 45)
+    const lines = formatResult(searchIndex(all, []), [], 'ui/lib').split('\n')
+    assert.equal(lines.length, 45)
+    assert.ok(lines.every(l => !l.startsWith('還有')), '沒有「還有幾筆沒印」那一行')
+    const cli = spawnSync(process.execPath, [CLI, '--root', root], { encoding: 'utf8' })
+    assert.equal(cli.status, 0)
+    assert.equal(cli.stdout.trim().split('\n').length, 45, '命令列沒帶關鍵字也是全部')
+    assert.equal(searchIndex(all, ['item']).shown.length, 40, '有關鍵字才截在 40 筆')
+  } finally { rmRoot(root) }
+})
+
 test('範本、開發紀律、唯一出口都寫了怎麼搜，而且寫的指令檔真的存在（改名搬家文件就跟著紅）', () => {
   const CMD = 'node app/test/tools/find-existing.mjs 關鍵字'
   for (const rel of ['.github/pull_request_template.md', 'docs/開發紀律.md', 'docs/唯一出口.md']) {
