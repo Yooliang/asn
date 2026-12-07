@@ -9,6 +9,7 @@ import { ACCOUNT_ACTIONS, type AccountDeps, cleanDisplayName, handleAccountActio
 import { expectsReplyArgs } from "../_shared/expects_reply.ts";
 import { parseSelfName } from "../_shared/node_name.ts";
 import { parseAsnPresence } from "../_shared/asn_presence.ts";
+import { handleJevPair, pairAllowed } from "../_shared/jev_pair.ts";
 import { handlePartnerList, handlePartnerSucceed, handlePartnerSync } from "../_shared/partners.ts";
 import { handleDeviceRename } from "../_shared/device_rename.ts";
 import { handleDeviceReplace, handleDeviceReplaceCandidates, handleDeviceReplaceDismiss } from "../_shared/device_replace.ts";
@@ -290,6 +291,15 @@ async function handle(req: Request): Promise<Response> {
   if (aerr) { console.error(aerr); return json(500, { error: "internal" }); }
   if (!nodes || nodes.length === 0) return json(401, { error: "unauthorized" });
   const me = nodes[0] as { id: string; bell_topic: string; role: string; tenant_id: string | null };
+
+  // 開發工具問 Jev 兩段函式是不是同一件事（#2780，見 _shared/jev_pair.ts）：預設關、只給白名單節點；沒開或不在白名單一律 404（在 405 之前），
+  // 不要求本人簽章（呼叫端是 AI 視窗跑的工具，拿不到簽章），靠白名單、固定題目與次數上限兜住
+  if (action === "jev_pair") {
+    if (!pairAllowed(me)) return json(404, { error: "not_found" });
+    if (req.method !== "POST") return json(405, { error: "method_not_allowed" });
+    const r = await handleJevPair({ rpc: async (fn, args) => await db.rpc(fn, args) }, me, await req.json().catch(() => null));
+    return json(r.status, r.body);
+  }
 
   // 附件：要上傳網址、確認上傳、換下載網址、清理（見 _shared/attachments.ts、docs/ATTACHMENTS.md）
   if (action && ATTACH_ACTIONS.has(action)) {
