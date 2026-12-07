@@ -48,10 +48,12 @@ permissions:
 jobs:
   # #2834 分層：這一支決定「平台專屬」的整套 job 要不要在 PR 層跑（push main 一律都跑）。
   # PR 只列出改到哪些檔（API 讀檔名，不 checkout、不執行任何來自 PR 的內容），檔名只用來比對路徑，結果只有 true／false；
-  # 任何一步出錯（API 失敗、檔案太多）都當成要跑，寧可多跑不漏檢。
-  #   windows：動到 Rust／Tauri（app/src-tauri，不含只動手機的 gen/android）、build/、本檔 → Windows 才有的編譯與測試要跑
+  # 任何一步出錯（API 失敗、拿不到檔名）都當成要跑，寧可多跑不漏檢。已知限制：GitHub 的 PR 檔案 API 單一 PR 超過 3000 個檔會被截斷、不會報錯。
+  # 改名的檔同時取舊檔名（previous_filename），搬出某個資料夾的 PR 也算動到那個資料夾。
+  # 路徑樣式有行為測試（app/test/tools/workflow-yaml.test.mjs 的 scope 表）：改這裡的樣式要同步改那張表。
+  #   windows：動到 Rust／Tauri（app/src-tauri，不含只動手機的 gen/android）、build/、ci/retry-external.sh、本檔 → Windows 才有的編譯與測試要跑
   #   android：動到手機專案（app/src-tauri/gen/android）、Cargo 設定、本檔 → Kotlin／gradle 要跑
-  #   smoke：動到畫面（app/ui）、冒煙工具與測試資料（app/test/smoke、relay/asn/scripts 的 smoke／ui-shots／settings-effects）、prep.mjs、本檔 → 冒煙 4 片要跑
+  #   smoke：動到畫面（app/ui）、冒煙工具與測試資料（app/test/smoke、relay/asn/scripts 的 smoke／ui-shots／settings-effects）、prep.mjs、app/package.json 與鎖檔、build/、本檔 → 冒煙 4 片要跑
   scope:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -72,11 +74,11 @@ jobs:
           set -u
           win=true; adr=true; smk=true
           if [ "$EVENT" = "pull_request" ]; then
-            if files="$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[].filename')" && [ -n "$files" ]; then
+            if files="$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[] | .filename, (.previous_filename // empty)')" && [ -n "$files" ]; then
               win=false; adr=false; smk=false
-              if printf '%s\n' "$files" | grep -Ev '^app/src-tauri/gen/android/' | grep -Eq '^(app/src-tauri/|build/|\.github/workflows/asn-linux-build\.yml$)'; then win=true; fi
+              if printf '%s\n' "$files" | grep -Ev '^app/src-tauri/gen/android/' | grep -Eq '^(app/src-tauri/|build/|ci/retry-external\.sh$|\.github/workflows/asn-linux-build\.yml$)'; then win=true; fi
               if printf '%s\n' "$files" | grep -Eq '^(app/src-tauri/gen/android/|app/src-tauri/(Cargo\.toml|Cargo\.lock|build\.rs|tauri[^/]*\.json)$|\.github/workflows/asn-linux-build\.yml$)'; then adr=true; fi
-              if printf '%s\n' "$files" | grep -Eq '^(app/ui/|app/test/smoke/|relay/asn/scripts/(smoke|ui-shots|settings-effects)|release/prep\.mjs$|\.github/workflows/asn-linux-build\.yml$)'; then smk=true; fi
+              if printf '%s\n' "$files" | grep -Eq '^(app/ui/|app/test/smoke/|app/package\.json$|app/package-lock\.json$|build/|relay/asn/scripts/(smoke|ui-shots|settings-effects)|release/prep\.mjs$|\.github/workflows/asn-linux-build\.yml$)'; then smk=true; fi
             fi
           fi
           echo "windows=$win" >> "$GITHUB_OUTPUT"
