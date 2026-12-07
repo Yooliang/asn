@@ -225,7 +225,16 @@ impl PartnerOps {
         let req = SwitchRunReq::of_window(partner, t2.pid, t2.session_id.clone(), op.model.clone());
         let env = self.env.clone();
         // 開窗格逾時、但已記成「暫時接不回」、背景會自動接回（#2358）：不當開窗失敗，讓切換流程照常往下等新視窗（接回來就成功，等不到走它自己的「未確認」）
-        let launch = move |plan: &Plan| env.launch(plan).or_else(|e| if env.launch_parked() { Ok(()) } else { Err(e) });
+        let log = self.log.clone();
+        let launch = move |plan: &Plan| {
+            env.launch(plan).or_else(|e| {
+                if !env.launch_parked() {
+                    return Err(e);
+                }
+                log.line(&format!("model: spawn timed out but the pane is parked for background reclaim, keep waiting for the new window: {e}"));
+                Ok(())
+            })
+        };
         let v = switch::run_with(self.env.os(), &self.dirs.sessions, &req, &launch, &self.env.timing());
         if v.get("ok").and_then(Value::as_bool) == Some(true) {
             return ok("已切換模型", Some(json!({ "pid": v.get("newPid"), "session_id": v.get("sessionId"), "model": op.model })));

@@ -12,7 +12,7 @@ fn _2358_換班接手_開窗格逾時但已記成暫時接不回_新視窗後來
     let r = rig(Opt::default());
     write_old_transcript(&r);
     rig_partner(&r, "目標");
-    *r.env.launch_err.lock().unwrap() = Some((format!("內建終端已開，但沒能登記這扇視窗：{PARKED_MSG}"), true));
+    *r.env.launch_err.lock().unwrap() = Some((PARKED_MSG.into(), true));   // 真的開窗層對 Parked 不套「沒能登記」那句，假環境也只放白話
     let res = r.run("handover", json!({ "note": "先看 PR 12。" }));
     assert_eq!(res.status, "ok", "新視窗已出現就是成功，不能被逾時的錯誤蓋成失敗：{}", res.detail);
     assert!(!res.detail.contains("重開失敗") && !res.detail.contains("沒能登記"), "{}", res.detail);
@@ -26,7 +26,7 @@ fn _2358_換班接手_開窗格逾時已暫時接不回_一直沒出現_回未�
     write_old_transcript(&r);
     rig_partner(&r, "目標");
     *r.env.appear.lock().unwrap() = None;
-    *r.env.launch_err.lock().unwrap() = Some((format!("內建終端已開，但沒能登記這扇視窗：{PARKED_MSG}"), true));
+    *r.env.launch_err.lock().unwrap() = Some((PARKED_MSG.into(), true));
     let res = r.run("handover", json!({ "note": "先看 PR 12。" }));
     assert_eq!(res.status, "unconfirmed", "等不到不是失敗：{}", res.detail);
     assert!(!res.detail.contains("重開失敗") && !res.detail.contains("再按一次") && !res.detail.contains("不用重開"), "{}", res.detail);

@@ -106,10 +106,15 @@ thread_local! {
     static PARKED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-/// 開窗前清掉上一次的記錄（同一個執行緒會連續開好幾個）
+fn clear_parked() {
+    PARKED.with(|c| c.set(false));
+}
+
+/// 開窗前清掉上一次的記錄（同一個執行緒會連續開好幾個）：退到原生主控台的原因，**也清「暫時接不回」旗標**（[`take_parked`]）。
+/// 旗標另外在 [`open_window`]／[`open_window_gated`] 的入口自己歸零，不靠呼叫端記得先清
 pub(crate) fn clear_native_why() {
     NATIVE_WHY.with(|c| c.set(None));
-    PARKED.with(|c| c.set(false));
+    clear_parked();
 }
 
 /// 讀出並清掉：這個執行緒最近一次開窗是不是記成了「暫時接不回、背景會接」；不是、或沒開過就是 false
@@ -297,6 +302,7 @@ pub(crate) fn spec_for(title: &str, command: &str, args: &[String], hidden: bool
 /// 有自帶的終端就開在裡面，否則（或 GUI 還沒啟動就失敗）用 fallback 開原生主控台。改用一般視窗只在第一次回 note（noted 記這件事）。
 /// GUI 已經啟動之後才失敗：不走退路，照實回錯（不另外再開一份）
 pub(crate) fn open_window(host: Option<&dyn WinTermHost>, cwd: &Path, spec: &WinSpec, noted: &AtomicBool, fallback: &dyn Fn() -> Result<u32, String>) -> Result<Opened, String> {
+    clear_parked();   // 上一次沒被讀走的旗標不能串到這一次（#2358）
     match host.filter(|h| h.available()) {
         None => {
             mark_native(NATIVE_NO_SERVICE);
@@ -334,6 +340,7 @@ pub(crate) fn open_window(host: Option<&dyn WinTermHost>, cwd: &Path, spec: &Win
 /// 開關的分岔點：關著＝直接用 fallback（0.1.113 的 start_window_windows：原生主控台、不提示、不碰自帶終端）；開著才走 [`open_window`]
 pub(crate) fn open_window_gated(on: bool, host: Option<&dyn WinTermHost>, cwd: &Path, spec: &WinSpec, noted: &AtomicBool, fallback: &dyn Fn() -> Result<u32, String>) -> Result<Opened, String> {
     if !on {
+        clear_parked();   // 關著不經 open_window：這條路的 fallback 回 Err 時，也不能讀到上一次沒讀走的旗標（#2358）
         return fallback().map(|pid| Opened { pid, note: None });
     }
     open_window(host, cwd, spec, noted, fallback)
