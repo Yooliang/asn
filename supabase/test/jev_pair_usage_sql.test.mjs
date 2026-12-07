@@ -79,10 +79,13 @@ test('relay/index.ts：jev_pair 段在 asn_relay_auth 之後、pairAllowed（404
   const at = s => { const i = src.indexOf(s); assert.ok(i >= 0, `relay/index.ts 找不到：${s}`); return i }
   const auth = at('db.rpc("asn_relay_auth"')
   const block = at('if (action === "jev_pair") {')
-  const allowed = src.indexOf('pairAllowed(me)', block)
-  const method = src.indexOf('method_not_allowed', block)
+  // 比對整行（不是找子字串）：註解或字串裡寫了 pairAllowed(me)／method_not_allowed 不會讓這條誤綠
+  // 只在 jev_pair 這一段（到它的結尾 `\n  }\n`）裡找，別段同樣的 405 行不能頂替
+  const seg = src.slice(block, src.indexOf('\n  }\n', block))
+  const allowed = seg.indexOf('\n    if (!pairAllowed(me)) return json(404, { error: "not_found" });\n')
+  const method = seg.indexOf('\n    if (req.method !== "POST") return json(405, { error: "method_not_allowed" });\n')
   const attach = at('if (action && ATTACH_ACTIONS.has(action)) {')
-  assert.ok(allowed > block && method > block, 'jev_pair 段裡要有 pairAllowed(me) 與 method_not_allowed')
+  assert.ok(allowed >= 0 && method >= 0, 'jev_pair 段裡要有整行 `if (!pairAllowed(me)) return json(404…` 與整行 `if (req.method !== "POST") return json(405…`')
   assert.ok(auth < block, 'jev_pair 要在 asn_relay_auth 之後')
   assert.ok(allowed < method, 'pairAllowed（404）要在 method_not_allowed（405）之前')
   assert.ok(block < attach, 'jev_pair 要在附件動作之前')
