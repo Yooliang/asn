@@ -57,6 +57,13 @@ Deno.test("partner_down（#2578）：字串 detail 一律丟掉；tool 只收 1�
   assertEquals(parseWaitingNotice({ window: "乙".repeat(61), kind: "partner_down", tool: "2" }), null);
 });
 
+Deno.test("account_continued／account_stuck（#2725）：收得下，但什麼內容都不帶進後台", () => {
+  for (const kind of ["account_continued", "account_stuck"]) {
+    assertEquals(parseWaitingNotice({ window: "asn雯", kind, detail: "Started as someone", tool: "Bash" }), { window: "asn雯", kind, detail: null, tool: null });
+    assertEquals(parseWaitingNotice({ window: "", kind }), null);
+  }
+});
+
 Deno.test("handoff_wait（#1908）：detail 只收 1～4 位數字（已等分鐘）、tool 只收 1～3 位數字（子代理件數），自由文字丟掉", () => {
   assertEquals(parseWaitingNotice({ window: "asn雯", kind: "handoff_wait", detail: "25", tool: "3" }), { window: "asn雯", kind: "handoff_wait", detail: "25", tool: "3" });
   assertEquals(parseWaitingNotice({ window: "asn雯", kind: "handoff_wait", detail: "25" }), { window: "asn雯", kind: "handoff_wait", detail: "25", tool: null });

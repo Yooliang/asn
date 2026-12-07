@@ -78,7 +78,9 @@ const readAs = (db, { node, agent = null, room, signed = null }) =>
   rpc(db, 'asn_relay_group_read', { p_node: node, p_agent: agent, p_room: room, p_since: null, p_limit: 200, p_owner: false, p_tail: true, p_mark: false, p_signed_user: signed })
 const aiPost = (db, room, from, body, mentions) => post(db, { node: W1, agent: from.split('~')[1], room, body, mentions })
 const human = (db, room, body, mentions = []) => post(db, { node: P1, room, signed: U1, body, mentions })
-const setLimit = (db, user, n) => rpc(db, 'asn_account_settings', { p_user: user, p_ai_wake_limit: n })
+// 帳號設定的回應還帶別項設定（#2725 的 other_account_auto），這支只看叫醒上限
+const wake = async (db, args) => { const { other_account_auto: _, ...r } = await rpc(db, 'asn_account_settings', args); return r }
+const setLimit = (db, user, n) =>wake(db,{ p_user: user, p_ai_wake_limit: n })
 
 async function oneTenantRoom(db) {
   const g = await rpc(db, 'asn_relay_group_create', { p_user: U1, p_node: P1, p_name: '接力', p_ai: [A, B, C] })
@@ -89,7 +91,7 @@ async function oneTenantRoom(db) {
 test('實跑：上限 5 輪——前 5 則 AI 點名 AI 會叫醒，第 6 則起不叫醒且被點名者讀到 wake_ok=false', { skip }, async () => {
   const db = await boot()
   const room = await oneTenantRoom(db)
-  assert.deepEqual(await rpc(db, 'asn_account_settings', { p_user: U1 }), { ai_wake_limit: 20 }, '沒設定＝20')
+  assert.deepEqual(await wake(db,{ p_user: U1 }), { ai_wake_limit: 20 }, '沒設定＝20')
   await setLimit(db, U1, 5)
   await human(db, room, '大家接力討論', [A])
   for (let i = 1; i <= 5; i++) {
@@ -188,14 +190,14 @@ test('實跑：上限 0——AI 完全不能叫醒 AI；真人點名 AI 照常�
 
 test('實跑：帳號設定——預設 20、可調 0～200、超出或不是整數 bad_request、查無帳號 not_found；調了立刻生效', { skip }, async () => {
   const db = await boot()
-  assert.deepEqual(await rpc(db, 'asn_account_settings', { p_user: U1 }), { ai_wake_limit: 20 })
+  assert.deepEqual(await wake(db,{ p_user: U1 }), { ai_wake_limit: 20 })
   assert.deepEqual(await setLimit(db, U1, 200), { ai_wake_limit: 200 })
-  assert.deepEqual(await rpc(db, 'asn_account_settings', { p_user: U1 }), { ai_wake_limit: 200 })
+  assert.deepEqual(await wake(db,{ p_user: U1 }), { ai_wake_limit: 200 })
   assert.equal((await setLimit(db, U1, 201)).error, 'bad_request')
   assert.equal((await setLimit(db, U1, -1)).error, 'bad_request')
-  assert.deepEqual(await rpc(db, 'asn_account_settings', { p_user: U1 }), { ai_wake_limit: 200 }, '壞值不改')
-  assert.equal((await rpc(db, 'asn_account_settings', { p_user: '99999999-9999-9999-9999-999999999999' })).error, 'not_found')
-  assert.equal((await rpc(db, 'asn_account_settings', { p_user: null })).error, 'bad_request')
+  assert.deepEqual(await wake(db,{ p_user: U1 }), { ai_wake_limit: 200 }, '壞值不改')
+  assert.equal((await wake(db,{ p_user: '99999999-9999-9999-9999-999999999999' })).error, 'not_found')
+  assert.equal((await wake(db,{ p_user: null })).error, 'bad_request')
   // 改成 2：第 3 則起擋（被擋的也算一輪）；改成 4：再多放一則
   const room = await oneTenantRoom(db)
   await setLimit(db, U1, 2)
@@ -213,9 +215,9 @@ test('實跑：帳號設定——預設 20、可調 0～200、超出或不是整
 test('實跑：已經設過值的帳號不變（舊值照讀），沒設過的才是預設 20；超出 200 的壞資料讀成 200、不是數字的當沒設', { skip }, async () => {
   const db = await boot()
   const setRaw = v => db.exec(`update relay.tenants set features = coalesce(features, '{}'::jsonb) || '{"ai_wake_limit":${v}}'::jsonb where id = '${T1}'`)
-  for (const v of [0, 5, 7, 20, 150]) { await setRaw(v); assert.deepEqual(await rpc(db, 'asn_account_settings', { p_user: U1 }), { ai_wake_limit: v }, '舊值 ' + v) }
-  await setRaw(999); assert.deepEqual(await rpc(db, 'asn_account_settings', { p_user: U1 }), { ai_wake_limit: 200 })
-  await setRaw('"abc"'); assert.deepEqual(await rpc(db, 'asn_account_settings', { p_user: U1 }), { ai_wake_limit: 20 })
+  for (const v of [0, 5, 7, 20, 150]) { await setRaw(v); assert.deepEqual(await wake(db,{ p_user: U1 }), { ai_wake_limit: v }, '舊值 ' + v) }
+  await setRaw(999); assert.deepEqual(await wake(db,{ p_user: U1 }), { ai_wake_limit: 200 })
+  await setRaw('"abc"'); assert.deepEqual(await wake(db,{ p_user: U1 }), { ai_wake_limit: 20 })
 })
 
 test('實跑：跨租戶群組用主持人帳號的設定，不看發言者的', { skip }, async () => {

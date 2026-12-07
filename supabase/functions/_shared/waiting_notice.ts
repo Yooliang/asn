@@ -2,7 +2,7 @@
 // 節點一律取自金鑰；這裡只收視窗名（或夥伴編號）、種類、選擇框的問題和選項。
 import { optionalPartnerId } from "./partners.ts";
 
-const KINDS = new Set(["permission", "input", "other", "login", "forward_stuck", "forward_stuck_manual", "stuck_prompt", "handoff_wait", "partner_down"]);
+const KINDS = new Set(["permission", "input", "other", "login", "forward_stuck", "forward_stuck_manual", "stuck_prompt", "handoff_wait", "partner_down", "account_continued", "account_stuck"]);
 // 收發室轉交連續被擋（#2146 ③）：detail 只收固定的原因代號、tool 只收次數（1～2 位數字），不收任何自由文字
 const STUCK_REASONS = new Set(["frame", "no_id", "missing_fields", "recipient_conflict", "wrong_to", "head_mismatch", "not_in_flight", "record_unreadable"]);
 const WINDOW_MAX = 60;
@@ -48,6 +48,8 @@ function parseContent(b: Record<string, unknown>, kind: string): { detail: strin
     const partners = typeof b.tool === "string" && /^[0-9]{1,3}$/.test(b.tool) ? b.tool : null;
     return { detail: null, tool: partners };
   }
+  // 換帳號的畫面（#2725）：內文固定在資料庫，什麼內容都不收（畫面上有帳號，不能進後台）
+  if (kind === "account_continued" || kind === "account_stuck") return { detail: null, tool: null };
   // 卡在確認框超過 5 分鐘（#2256）：電腦端擷取的那一段畫面，換行留著、其他控制字元換成空白，最多 600 字；工具名不收
   if (kind === "stuck_prompt") {
     const shot = typeof b.detail === "string" ? b.detail.replace(KEEP_NEWLINE_CONTROL, " ").trim() : "";
