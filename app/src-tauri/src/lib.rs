@@ -153,6 +153,8 @@ pub mod cli;
 mod claude_accounts;
 #[path = "vendors/claude/claude_json.rs"] #[cfg(desktop)]
 mod claude_json;
+#[path = "vendors/claude/compact_window.rs"] #[cfg(desktop)]
+mod compact_window;
 #[path = "vendors/claude/claude_login.rs"] #[cfg(desktop)]
 mod claude_login;
 #[path = "vendors/claude/claude_mod.rs"] #[cfg(desktop)]

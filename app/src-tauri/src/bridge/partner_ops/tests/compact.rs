@@ -185,13 +185,15 @@ fn seed_ledger(file: &Path, round: u32, at: u64) {
     std::fs::write(file, body.to_string()).unwrap();
 }
 
-/// 外掛狀態檔（`<對話編號>.json`）：用量 `pct`%、寫入時間 `at`、外掛讀那個用量的時間 ctxAt（和 `at` 同一刻）；沒給 pct 就不帶用量欄位。
+/// 外掛狀態檔（`<對話編號>.json`）：用量是壓縮窗（預設 40 萬）的 `pct`%、寫入時間 `at`、外掛讀那個用量的時間 ctxAt（和 `at` 同一刻）；
+/// 沒給 pct 就不帶用量欄位。形狀照真的外掛：`limit` 是模型的完整視窗 100 萬、`percent` 是對它算的（拿它算就是修之前的錯誤算法）。
 /// 壓縮標記在 NOW＋1000×序號（見 `write_compacts`）
 fn write_status(r: &Rig, pct: Option<f64>, at: u64) {
     std::fs::create_dir_all(&r.status).unwrap();
     let mut v = json!({ "sessionId": "sid-220", "state": "idle", "detail": "", "at": at, "turnId": "", "plugin": "asn@test" });
     if let Some(p) = pct {
-        v["context"] = json!({ "used": 1000, "limit": 2000, "percent": p });
+        let used = (p / 100.0 * crate::compact_window::DEFAULT_WINDOW as f64).round();
+        v["context"] = json!({ "used": used, "limit": 1_000_000, "percent": used / 10_000.0 });
         v["ctxAt"] = json!(at);
     }
     std::fs::write(r.status.join("sid-220.json"), v.to_string()).unwrap();
@@ -253,7 +255,7 @@ fn _2705_掃描讀不到用量就是_none_沒有狀態檔_沒有用量欄位_過
 }
 
 #[tokio::test]
-async fn _2705_用量超過一百_觸發判斷夾成一百_名單顯示不動() {
+async fn _2705_用量超過一百_觸發判斷與名單顯示都夾成一百() {
     // 用量爆掉（算到 101、150）的視窗最該叫它交接：夾成 100 當作快滿，不是當讀不到（讀不到會退回壓縮完才叫，晚了一整輪）
     for over in [101.0, 150.0] {
         let got = Arc::new(Mutex::new(Vec::new()));
@@ -268,9 +270,10 @@ async fn _2705_用量超過一百_觸發判斷夾成一百_名單顯示不動() 
         assert_eq!(ledger_entry(&file)["round"], json!(2), "讀到 {over}：第 2 輪用量到頂，照叫");
         assert!(wait_for(|| r.env.told.lock().unwrap().len() == 1).await, "讀到 {over}：請視窗寫交接：{:?}", r.log.recent());
     }
-    // 名單顯示那一條照舊：超過 100 當沒有，不顯示 101%、150%
-    assert_eq!(crate::bridge::roster::context_pct_of(&json!({ "context": { "percent": 101.0 } })), None);
-    assert_eq!(crate::bridge::roster::context_pct_of(&json!({ "context": { "percent": 100.0 } })), Some(100));
+    // 名單顯示也一樣夾成 100：用量比壓縮窗大是正常的（還沒吃到新設定的舊視窗），不是壞資料，名單不能因此把它藏起來
+    let w = crate::compact_window::DEFAULT_WINDOW;
+    assert_eq!(crate::bridge::roster::context_pct(&json!({ "context": { "used": 404_000, "limit": 1_000_000 } }), w), Some(100));
+    assert_eq!(crate::bridge::roster::context_pct(&json!({ "context": { "used": 400_000, "limit": 1_000_000 } }), w), Some(100));
 }
 
 #[tokio::test]
@@ -290,7 +293,7 @@ async fn _2705_巡檢裡出了意外_這一輪略過_寫進_log_下一輪照常(
 }
 
 #[tokio::test]
-async fn _2705_第二輪到九十就叫_沒成功寄失敗信_信裡帶設定的次數_紀錄叫的當下就存() {
+async fn _2705_第二輪到門檻就叫_沒成功寄失敗信_信裡帶設定的次數_紀錄叫的當下就存() {
     let got = Arc::new(Mutex::new(Vec::new()));
     let r = rig_notice(Opt::default(), got.clone());
     write_compacts(&r, 1); // 只壓縮過 1 次＝第 2 輪，設定是 N=2
@@ -338,7 +341,7 @@ async fn _2705_交接成功的信也帶設定的次數_紀錄記成已交接() {
 }
 
 #[tokio::test]
-async fn _2705_上一輪叫過沒成功_進下一輪到九十照叫_每一輪失敗都寄一封_log_放對話編號() {
+async fn _2705_上一輪叫過沒成功_進下一輪到門檻照叫_每一輪失敗都寄一封_log_放對話編號() {
     let got = Arc::new(Mutex::new(Vec::new()));
     let r = rig_notice(Opt::default(), got.clone());
     write_compacts(&r, 2); // 第 3 輪
@@ -348,7 +351,7 @@ async fn _2705_上一輪叫過沒成功_進下一輪到九十照叫_每一輪失
     seed_ledger(&file, 2, NOW - 3 * 60 * MIN); // 上次是在第 2 輪叫的（重開 ASN 後讀回來）
     r.ops.set_compact_store(file.clone());
     r.ops.compact_round(true, 2, quota_ok).await;
-    assert_eq!(ledger_entry(&file)["round"], json!(3), "第 3 輪到 90%：照叫");
+    assert_eq!(ledger_entry(&file)["round"], json!(3), "第 3 輪到門檻：照叫");
     assert!(wait_for(|| got.lock().unwrap().len() == 1).await, "第 3 輪沒成功也寄一封：{:?}", r.log.recent());
     assert_eq!(got.lock().unwrap()[0]["kind"], json!("remind_failed_retry"));
     let line = r.log.recent().into_iter().find(|l| l.contains("第 3 輪叫了沒成功")).expect("要有一行寫這一輪沒成功");
@@ -374,11 +377,12 @@ async fn _2705_同一輪叫過就不再叫_重開_asn_後也一樣() {
 }
 
 #[tokio::test]
-async fn _2705_輪數沒到或用量不到九十或讀數是壓縮前的舊值_都不叫() {
+async fn _2705_輪數沒到或用量不到門檻或讀數是壓縮前的舊值_都不叫() {
     // (已壓縮幾次, 用量, 狀態檔寫入時間, 說明)：壓縮標記最晚在 NOW＋1000×(次數−1)
+    let below = f64::from(crate::bridge::compact::CONTEXT_CALL_PCT - 1);
     let cases: [(usize, f64, u64, &str); 4] = [
         (0, 95.0, NOW + 60_000, "第 1 輪到 95%，輪數還沒到 N=2"),
-        (1, 89.0, NOW + 60_000, "第 2 輪但用量才 89%"),
+        (1, below, NOW + 60_000, "第 2 輪但用量差一個百分點到門檻"),
         (1, 95.0, NOW - 1000, "讀數比最近一筆壓縮標記還舊（壓縮前的舊值）"),
         (3, 50.0, NOW + 60_000, "已壓縮 3 次但這一輪用量才 50%：有讀數就看用量，不退回壓縮完才叫"),
     ];
