@@ -1,6 +1,6 @@
 import { assertEquals } from "jsr:@std/assert@1";
 import { badSenderName, foldName, isReservedSender } from "./reserved_sender.ts";
-import { nodeAction, type OpsDeps } from "./relay_ops.ts";
+import { type EntryFake, relayCall } from "./relay_entry_testkit.ts";
 import { handleNodeRoomAction, type RoomDeps } from "./rooms.ts";
 
 Deno.test("保留字：「ASN 通知」不管空白、標點、大小寫、全形、夾零寬或方向字元、重音，都是保留", () => {
@@ -73,20 +73,20 @@ Deno.test("共用案例檔：reserved 一律擋（不管有沒有節點）、ord
 const WHO = { tenant: "ta", node: "ROLE1" };
 function opsFake() {
   const calls: string[] = [];
-  const deps: OpsDeps = { rpc: (fn) => { calls.push(fn); return Promise.resolve({ data: { id: "11111111-1111-4111-8111-111111111111", bell_topic: "b" }, error: null }); }, ring: () => Promise.resolve() };
+  const deps: EntryFake = { rpc: (fn) =>{ calls.push(fn); return Promise.resolve({ data: { id: "11111111-1111-4111-8111-111111111111", bell_topic: "b" }, error: null }); }, ring: () => Promise.resolve() };
   return { deps, calls };
 }
 
-Deno.test("relay_ops 的 send：保留的寄件名回 400 bad_request、不碰資料庫；一般名字與自己的橋名照常", async () => {
+Deno.test("relay 的 send：保留的寄件名回 400 bad_request、不碰資料庫；一般名字與自己的橋名照常", async () => {
   const f = opsFake();
   for (const n of ["ASN 通知", "登入通知收發室", "OTHER-收發室", "ASN-通知", "登入通知收發室。", "甲".repeat(97) + "收發室垃圾字元", "a".repeat(101)]) {
-    const r = await nodeAction(f.deps, WHO, "send", { to_node: "H", body: "x", from_agent: n });
+    const r = await relayCall(f.deps, WHO, "send", { to_node: "H", body: "x", from_agent: n });
     assertEquals([r.status, r.body], [400, { error: "bad_request" }], n.slice(0, 20));
   }
   assertEquals(f.calls, []);
-  assertEquals((await nodeAction(f.deps, WHO, "send", { to_node: "H", body: "x", from_agent: "ROLE1-收發室" })).status, 200);
-  assertEquals((await nodeAction(f.deps, WHO, "send", { to_node: "H", body: "x", from_agent: "小乙" })).status, 200);
-  assertEquals((await nodeAction(f.deps, WHO, "send", { to_node: "H", body: "x" })).status, 200);
+  assertEquals((await relayCall(f.deps, WHO, "send", { to_node: "H", body: "x", from_agent: "ROLE1-收發室" })).status, 200);
+  assertEquals((await relayCall(f.deps, WHO, "send", { to_node: "H", body: "x", from_agent: "小乙" })).status, 200);
+  assertEquals((await relayCall(f.deps, WHO, "send", { to_node: "H", body: "x" })).status, 200);
 });
 
 Deno.test("群組動作：as_agent／from_agent 是保留名字回 400 bad_agent；一般名字不受影響", async () => {
@@ -102,7 +102,7 @@ Deno.test("群組動作：as_agent／from_agent 是保留名字回 400 bad_agent
   assertEquals(ok.status === 400 && (ok.body as { error: string }).error === "bad_agent", false, "自己的橋名不被保留字擋");
 });
 
-// 入口都有接上（relay/index.ts 是 Deno.serve，沒辦法單元測，用原始碼守門）
+// 入口的先後順序與截斷長度（原始碼守門；實際行為由上面打線上進入點那支驗）
 Deno.test("守門：send 入口都在寫入前先做檢查", async () => {
   const file = "../relay/index.ts";
   const src = await Deno.readTextFile(new URL(file, import.meta.url));
@@ -111,9 +111,6 @@ Deno.test("守門：send 入口都在寫入前先做檢查", async () => {
   const write = Math.min(...['rpc("asn_relay_send', "sendWithPerson(", "sendWithClientId("].map((k) => { const i = src.indexOf(k, start); return i < 0 ? Infinity : i; }));
   assertEquals(start > 0 && guard > start && Number.isFinite(write) && guard < write, true, file);
   assertEquals(src.includes("v.slice(0, 100)"), true, file + "：截斷長度要和檢查用的一樣（100）");
-  const ops = await Deno.readTextFile(new URL("./relay_ops.ts", import.meta.url));
-  assertEquals(ops.includes("badSenderName(b.from_agent, who.node)"), true);
-  assertEquals(ops.includes("v.slice(0, 100)"), true);
   const rooms = await Deno.readTextFile(new URL("./rooms.ts", import.meta.url));
   assertEquals(rooms.includes("isReservedSender(agent, me.id)"), true);
 });

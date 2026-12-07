@@ -1,8 +1,8 @@
 // 通知集中（#848 PR-C）的原始碼守門：信件的 kind 只能由後台通知函式寫入。
-//  - 用戶端能呼叫的寄信路徑（relay 的 send、relay_ops 的 send、sendWithPerson、rooms）不得把用戶端帶來的 kind 轉進 RPC 參數；
+//  - 用戶端能呼叫的寄信路徑（relay 的 send、sendWithPerson、rooms）不得把用戶端帶來的 kind 轉進 RPC 參數；
 //  - Edge 程式（非測試）完全不呼叫 asn_relay_send_notice（它沒有授權給任何角色，只給資料庫內的通知函式用）。
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { nodeAction } from "./relay_ops.ts";
+import { relayCall } from "./relay_entry_testkit.ts";
 
 const FUNCS = new URL("../", import.meta.url);
 const read = (p: string) => Deno.readTextFileSync(new URL(p, FUNCS)).replace(/\r\n/g, "\n");
@@ -40,7 +40,7 @@ Deno.test("relay 的 send 動作不把 kind 傳進 RPC 參數", () => {
   assert(!/b\.kind|\.\.\.b\b|\.\.\.raw\b|\.\.\.params\b/.test(code), `${file} send 不該整包展開用戶端內容`);
 });
 
-Deno.test("寄信的參數組裝函式與 relay_ops、rooms 不碰 kind", () => {
+Deno.test("寄信的參數組裝函式與 rooms 不碰 kind", () => {
   const me = stripComments(read("_shared/account_me.ts"));
   for (const name of ["personArgs", "sendWithPerson", "voiceArgs"]) {
     const i = me.indexOf(`function ${name}(`);
@@ -49,13 +49,11 @@ Deno.test("寄信的參數組裝函式與 relay_ops、rooms 不碰 kind", () => 
     assert(!/\bkind\b/.test(body), `${name} 不該碰 kind`);
   }
   assert(!/\bkind\b/.test(stripComments(read("_shared/expects_reply.ts"))));
-  const ops = stripComments(block(read("_shared/relay_ops.ts"), 'case "send": {'));
-  assert(!/\bkind\b/.test(ops), "relay_ops send 不該碰 kind");
   // rooms 的動作寫的是群組訊息表，不經過 asn_relay_send*
   assert(!/asn_relay_send/.test(read("_shared/rooms.ts")));
 });
 
-Deno.test("relay_ops 的 send：用戶端帶 kind／p_kind 也不會出現在 RPC 參數", async () => {
+Deno.test("relay 的 send：用戶端帶 kind／p_kind 也不會出現在 RPC 參數", async () => {
   const calls: { fn: string; args: Record<string, unknown> }[] = [];
   const deps = {
     rpc: (fn: string, args: Record<string, unknown>) => {
@@ -64,17 +62,17 @@ Deno.test("relay_ops 的 send：用戶端帶 kind／p_kind 也不會出現在 RP
     },
     ring: () => Promise.resolve(),
   };
-  const r = await nodeAction(deps, { tenant: "T", node: "N" }, "send", {
+  const r = await relayCall(deps, { tenant: "T", node: "N" }, "send", {
     to_node: "B", body: "hi", kind: "notice:login", p_kind: "notice:login", from_agent: "測試窗",
   });
   assertEquals(r.status, 200);
-  assertEquals(calls.length, 1);
-  assertEquals(calls[0].fn, "asn_relay_send");
-  assert(!("p_kind" in calls[0].args) && !("kind" in calls[0].args));
-  assert(!JSON.stringify(calls[0].args).includes("notice:"));
+  const sends = calls.filter((c) => c.fn.startsWith("asn_relay_send"));
+  assertEquals(sends.map((c) => c.fn), ["asn_relay_send"]);
+  assert(!("p_kind" in sends[0].args) && !("kind" in sends[0].args));
+  assert(!JSON.stringify(calls).includes("notice:"));
 });
 
-Deno.test("relay_ops 的 send：寄件名用「ASN 通知」回 400，而且不呼叫任何 RPC", async () => {
+Deno.test("relay 的 send：寄件名用「ASN 通知」回 400，而且不呼叫任何 RPC", async () => {
   const calls: string[] = [];
   const deps = {
     rpc: (fn: string) => {
@@ -83,7 +81,7 @@ Deno.test("relay_ops 的 send：寄件名用「ASN 通知」回 400，而且不�
     },
     ring: () => Promise.resolve(),
   };
-  const r = await nodeAction(deps, { tenant: "T", node: "N" }, "send", {
+  const r = await relayCall(deps, { tenant: "T", node: "N" }, "send", {
     to_node: "B", body: "hi", kind: "notice:login", from_agent: "ASN 通知",
   });
   assertEquals(r.status, 400);
