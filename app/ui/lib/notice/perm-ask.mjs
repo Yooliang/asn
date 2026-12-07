@@ -135,22 +135,10 @@ export function resultOf(raw, id) {
   return null
 }
 
-/** 標題：〈電腦名〉的〈夥伴名〉正在詢問；沒有電腦名只寫夥伴名；兩個都沒有就「夥伴正在詢問」 */
-export function askTitle(deviceName, window) {
-  const d = typeof deviceName === 'string' ? deviceName.trim() : '', w = typeof window === 'string' ? window.trim() : ''
-  if (!w) return d ? `${d} ${TEXT.ofWord} 夥伴${TEXT.asking}` : TEXT.askingNoName
-  return d ? `${d} ${TEXT.ofWord} ${w} ${TEXT.asking}` : `${w} ${TEXT.asking}`
-}
-
 export const TEXT = {
-  askingNoName: '夥伴正在詢問',
-  asking: '正在詢問',
-  ofWord: '的',
   incomplete: '指令太長，要核准請到電腦上看完整內容。這裡只看得到一部分，所以只能拒絕。',
-  viewOnly: '這題要到電腦上回答（多選、一次多題，或要自己打字）。',
   noType: '要自己打字，請到電腦上回答。',
   optionLabel: '選項',
-  later: '先不處理',
   waiting: '已送出，等電腦確認…',
   done: '電腦已經送出你的選擇',
   failed: '沒有送出',
@@ -158,7 +146,6 @@ export const TEXT = {
   handled: '電腦上已經處理了這個提示',
   noReply: '電腦沒有回應，沒有送出',
   unknown: '電腦還沒有回報。請到電腦上確認',
-  close: '關閉',
   // #1445
   riskTitle: '注意：這個指令可能有風險',
   cantSeeAll: '看不到全部指令，請小心',

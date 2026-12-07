@@ -184,6 +184,15 @@ export const TERM_OPT_BTNS_JS = `const btns = [...panel.querySelectorAll('.m-ter
 export const CHAT_LIST_EL_JS = `const chats = document.querySelector('.chat-list');`
 export const CRLF_JS = `const CR = String.fromCharCode(13), LF = String.fromCharCode(10), CRLF = CR + LF;`
 export const PERM_DECIDED_JS = `const decided = () => (globalThis.__smokeCalls || []).filter(c => c[0] === 'android_perm_req_decide');`
+// 手機的詢問（asn#2439）：正在看那位就接在對話裡，否則畫面上方一條、點了進去。接在 SLEEP_JS 後面，跑完 panel＝對話裡的框
+export const ASK_BOX_JS = `
+  const ring = () => { for (const fn of ((globalThis.__smokeListeners || {})['relay-bell'] || [])) fn({ event: 'relay-bell', payload: null }) };
+  let panel = null;
+  for (let i = 0; i < 80 && !panel; i++) {
+    panel = document.querySelector('.m-chat .msgs .asn-askbox .m-perm-text')?.closest('.asn-askbox');
+    if (!panel) { document.querySelector('.m-askbar')?.click(); ring(); await sleep(100) }
+  }
+  if (!panel) return { ok: false, why: '有夥伴在問，對話裡沒有出框' };`
 export const CHAT_DOTS_JS = `const dots = document.querySelector('.m-chathead .m-icon-btn[aria-label="更多操作"]');`
 export const DV_TASKS_ENTRY_JS = `const entry = await waitFor(() => [...document.querySelectorAll('.dv-tabs .dv-tasks')].find(vis));`
 export const FIND_BY_TEXT_JS = `const find = async (sel, text, n = 60) => { for (let i = 0; i < n; i++) { const el = [...document.querySelectorAll(sel)].find(e => vis(e) && (!text || e.textContent.includes(text))); if (el) return el; await sleep(100) } return null };`

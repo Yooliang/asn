@@ -2,12 +2,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { ARM_MS, AUTOCLOSE_MS, TEXT, ruleSegments, askTitle, WATCH_MS, decideArgs, normalizeList, resultOf, stillPending, watchOutcome } from '../../ui/lib/notice/perm-ask.mjs'
-import { nextToAsk } from '../../ui/lib/notice/secret-ask.mjs'
-import { normalizeNav, permReqNav } from '../../ui/lib/mobile/mobile.mjs'
+import { ARM_MS, AUTOCLOSE_MS, TEXT, ruleSegments, WATCH_MS, decideArgs, normalizeList, resultOf, stillPending, watchOutcome } from '../../ui/lib/notice/perm-ask.mjs'
+import { chatNav, normalizeNav } from '../../ui/lib/mobile/mobile.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
-// 手機抽屜與對話裡的框共用的內容元件（asn#2439）：只取元件本體那一段
+// 對話裡的框用的內容元件（asn#2439）：只取元件本體那一段
 const askBodySource = () => { const part = read('../../ui/parts/ask-box.mjs'); return part.slice(part.indexOf('export const AsnAskBody'), part.indexOf('export const AsnAskBox')) }
 const ID = '11111111-2222-3333-4444-555555555555'
 const H = 'a'.repeat(64)
@@ -39,12 +38,6 @@ test('決定：只有清單裡的數字，只帶編號、數字、雜湊', () =>
   assert.equal(decideArgs(null, 1), null)
 })
 
-test('先不處理的不再跳', () => {
-  const [r] = list(row())
-  assert.equal(nextToAsk([r], new Set()), r)
-  assert.equal(nextToAsk([r], new Set([ID])), null)
-})
-
 test('結果：沒有最終結果就繼續等；失敗要說', () => {
   assert.equal(resultOf({ recent: [] }, ID), null)
   assert.equal(resultOf({ recent: [{ id: ID, status: 'taken' }] }, ID), null)
@@ -62,30 +55,27 @@ test('#2256 手機只給拒絕（指令不完整）時，說明為什麼只能�
   assert.match(askBodySource(), /v-else-if="!ask\.cur\.complete && !ask\.cur\.full\.length">\{\{ TEXT\.incomplete \}\}/)
 })
 
-test('導覽', () => {
-  assert.deepEqual(permReqNav(), { tab: 'chats', sheet: 'permreq', chat: true }, '蓋在點進去的那一則對話上')
-  assert.deepEqual(normalizeNav({ sheet: 'permreq', tab: 'x' }), permReqNav())
+test('底部抽屜退場（asn#2439）：手機沒有詢問的抽屜與導覽狀態；舊的瀏覽記錄落到對話頁', () => {
+  assert.deepEqual(normalizeNav({ sheet: 'permreq', tab: 'chats', chat: true }), chatNav())
+  const html = read('../../ui/pages/m/m.html'), js = jsSource('ui/pages/m/m.js')
+  assert.ok(!html.includes('permreq') && !js.includes('permReqNav'), '沒有抽屜、不再推導覽')
+  assert.match(html, /<asn-note v-if="pqBar && !reloginBar\.show" class="m-askbar" kind="warn" banner action-label="查看" @click="openAskBar">\{\{ pqBar\.text \}\}<\/asn-note>/, '頂端一條：整條可點、只有進對話一個動作')
+  assert.match(html, /<asn-note v-if="reloginBar\.notSavedShow && !pqBar"/, '頂端一次只一條')
 })
 
 test('守門：全文不進儲存、網址、console；只有選項按鈕，沒有輸入框；按鈕要等一下才能按', () => {
-  const js = jsSource('ui/pages/m/m.js'), html = read('../../ui/pages/m/m.html')
-  const from = js.indexOf('手機回答權限框（#853）'), block = js.slice(from, js.indexOf('電腦要往終端送字／代答提問'))
+  const js = jsSource('ui/pages/m/m.js')
+  const from = js.indexOf('手機回答權限框（#853、asn#2439）'), block = js.slice(from, js.indexOf('電腦要往終端送字／代答提問'))
   assert.ok(from > 0 && block.length > 500)
   for (const banned of ['localStorage', 'sessionStorage', 'clipboard', 'console.', 'indexedDB', 'cookie', 'location.', 'notify']) assert.ok(!block.includes(banned), banned)
   assert.equal((js.match(/mobileAskApi\.permReqDecide\(/g) ?? []).length, 1, 'decide 只有一處呼叫')
   assert.equal((read('../../ui/lib/core/tauri.mjs').match(/call\('android_perm_req_decide', \{ id: args\.id, choiceN: args\.choiceN, hash: args\.hash \}\)/g) ?? []).length, 1, '指令名與參數形狀在出口')
   assert.match(block, /pqDecideArgs\(/, '送出前先過 decideArgs')
-  const sheet = html.slice(html.indexOf("nav.sheet === 'permreq'"), html.indexOf('<group-sheet'))
-  assert.ok(sheet.length > 200)
   const body = askBodySource()
-  assert.match(sheet, /<asn-ask-body :ask="pq" :view="permView" :holding="permHold\.state\.key" :acts="permOn"><\/asn-ask-body>/)
-  assert.ok(!/<input|<textarea|contenteditable|v-html/.test(sheet + body), '沒有輸入框，全文不走 v-html')
+  assert.ok(!/<input|<textarea|contenteditable|v-html/.test(body), '沒有輸入框，全文不走 v-html')
   assert.match(body, /:disabled="ask\.busy \|\| !ask\.armed"/)
-  // 排版（#921b）：標題用 askTitle 組；沒有說明句、沒有「哪台電腦／哪個夥伴／內容」標籤列；內容緊接標題
-  assert.match(sheet, /<h2 class="m-ops-h">\{\{ permShownTitle \}\}<\/h2>/)
-  assert.match(sheet, /:aria-label="permShownTitle"/)
-  assert.match(js, /permReqTitle = computed\(\(\) => pqAskTitle\(pq\.cur\?\.deviceName, pq\.cur\?\.window\)\)/)
-  for (const gone of ['deviceLabel', 'windowLabel', 'textLabel', 'PERMREQ_TEXT.lead', 'PERMREQ_TEXT.title', 'm-ops-lead', '<dl', '<dt', '<dd']) assert.ok(!(sheet + body).includes(gone), `不再有 ${gone}`)
+  // 排版（#921b）：沒有說明句、沒有「哪台電腦／哪個夥伴／內容」標籤列
+  for (const gone of ['deviceLabel', 'windowLabel', 'textLabel', 'PERMREQ_TEXT.lead', 'PERMREQ_TEXT.title', 'm-ops-lead', '<dl', '<dt', '<dd']) assert.ok(!body.includes(gone), `不再有 ${gone}`)
   assert.match(body, /<div class="m-term-preview m-perm-text"><template v-for="\(g, i\) in ruleSegments\(ask\.cur\.text\)"[^>]*><hr class="m-perm-rule" aria-hidden="true" v-if="g\.rule"><template v-else>\{\{ g\.text \}\}<\/template><\/template><\/div>/, '內容仍是文字節點、版型 class 不變')
   assert.ok(body.indexOf('m-perm-text') < body.indexOf('m-term-opts'), '內容在選項按鈕之前')
   for (const k of ['title', 'lead', 'deviceLabel', 'windowLabel', 'textLabel']) assert.ok(!(k in TEXT), `TEXT.${k} 已刪`)
@@ -120,16 +110,17 @@ test('還在不在：在清單裡 true、不在 false、查不到 null（不能�
 
 test('守門：框開著時才輪詢、只在前景、關框或切背景就停', () => {
   const js = jsSource('ui/pages/m/m.js')
-  const from = js.indexOf('手機回答權限框（#853）'), block = js.slice(from, js.indexOf('電腦要往終端送字／代答提問'))
+  const from = js.indexOf('手機回答權限框（#853、asn#2439）'), block = js.slice(from, js.indexOf('電腦要往終端送字／代答提問'))
   const body = (head, to) => { const i = block.indexOf(head); assert.ok(i > 0, head); return block.slice(i, block.indexOf(to, i)) }
   assert.ok(WATCH_MS >= 3000 && WATCH_MS <= 10000)
   // 輪詢本體：沒有開著的框、正在送／等結果、已經有結果、不在前景，一律不查
   const tick = body('async function pqWatchTick()', 'function pqWatchStart()')
   assert.match(tick, /const cur = pq\.cur/)
   assert.match(tick, /!cur \|\| pq\.busy \|\| pq\.waiting \|\| pq\.result \|\| document\.visibilityState !== 'visible'\) return/)
-  assert.match(tick, /pqStill\(await mobileAskApi\.permReqList\(\), cur\.id\)/)
+  assert.match(tick, /raw = await mobileAskApi\.permReqList\(\)/)
+  assert.match(tick, /pqNote\(pqList\(raw, pqDeviceName\)\)/, '同一次查到的清單順手更新頂端那一條，不多查一次')
   assert.match(tick, /if \(out && pq\.cur === cur && !pq\.busy && !pq\.waiting && !pq\.result\)/, '只有純函式說要收（alive===false）才收；null 不收')
-  assert.match(tick, /const out = pqWatchOutcome\(alive\)/, '呈現方式交給純函式')
+  assert.match(tick, /const out = pqWatchOutcome\(pqStill\(raw, cur\.id\)\)/, '呈現方式交給純函式')
   assert.match(tick, /pq\.result = out; pqAutoArm\(\)/, '輪詢發現已處理：寫入結果並排自動收框')
   assert.ok(!tick.includes('PERMREQ_TEXT.gone'), '輪詢不再用紅字那句')
   // 計時器：只有一處建立，建立前先清掉；框開著而且在前景才建
@@ -140,7 +131,8 @@ test('守門：框開著時才輪詢、只在前景、關框或切背景就停',
   // 開框時才啟動（在 checkPermReqs 原本的提早 return 之後，不另開一條）；關框會停；切到背景會停
   assert.equal((block.match(/pqWatchStart\(\)/g) ?? []).length, 3, '定義＋開框＋回前景，三處')
   const check = body('async function checkPermReqs()', 'async function pqWatchTick()')
-  assert.ok(check.indexOf('pqWatchStart()') > check.indexOf('go(permReqNav())'), '開框之後才啟動')
+  assert.ok(check.indexOf('pqWatchStart()') > check.indexOf('pqArmTimer = setTimeout('), '框放上去之後才啟動')
+  assert.match(block, /pqBarTimer = setInterval\(\(\) => \{ if \(!pq\.cur \|\| pq\.result\) void checkPermReqs\(\) \}, PQ_WATCH_MS\)/, '頂端那一條在的時候照框的頻率查；框自己在查就不重複查')
   assert.match(block, /const pqClose = \(\) => \{ pqWatchStop\(\);/, '關框會停')
   assert.match(block, /visibilityState === 'visible'\) \{ pqWatchStart\(\); pqAutoArm\(\) \} else \{ pqWatchStop\(\); clearTimeout\(pqAutoTimer\)/, '切到背景會停、也清掉自動收框的計時器')
 })
@@ -160,35 +152,20 @@ test('撤回後框自己收：輪詢發現已處理（沒按過）→ handled＋
 
 test('守門：自動收框只在 5 秒輪詢那條、計時器會清、確認同一筆才關', () => {
   const js = jsSource('ui/pages/m/m.js')
-  const from = js.indexOf('手機回答權限框（#853）'), block = js.slice(from, js.indexOf('電腦要往終端送字／代答提問'))
+  const from = js.indexOf('手機回答權限框（#853、asn#2439）'), block = js.slice(from, js.indexOf('電腦要往終端送字／代答提問'))
   const body = (head, to) => { const i = block.indexOf(head); assert.ok(i > 0, head); return block.slice(i, block.indexOf(to, i)) }
   // 排程只有 pqAutoArm 一處建立，只有輪詢本體呼叫它（回前景重排也是 auto 結果才會排）
   assert.equal((block.match(/pqAutoTimer = setTimeout\(/g) ?? []).length, 1)
   const wait = body('function pqWaitResult(id)', 'async function decidePermReq(')
-  assert.ok(!/pqAutoArm|laterPermReq|history\.back|pqClose|auto/.test(wait), '按了選項之後的等結果不自動收')
+  assert.ok(!/pqAutoArm|pqBoxEnd|history\.back|pqClose|auto/.test(wait), '按了選項之後的等結果不自動收')
   const arm = body('function pqAutoArm()', 'function pqWatchStart()')
   assert.match(arm, /!pq\.result\?\.auto \|\| document\.visibilityState !== 'visible'\) return/, '只有 auto 結果、且在前景才排')
-  assert.match(arm, /if \(pq\.cur === cur && pq\.result\?\.auto\) pqEnd\(\)/, '確認還是同一筆才關')
-  assert.match(block, /const pqEnd = \(\) => \(pq\.friendId \? pqBoxEnd\(true\) : laterPermReq\(\)\)/, '抽屜走 laterPermReq（先記不再問再 history.back）；對話裡的框不動瀏覽記錄')
+  assert.match(arm, /if \(pq\.cur === cur && pq\.result\?\.auto\) pqBoxEnd\(true\)/, '確認還是同一筆才關')
   assert.match(block, /pqBoxEnd\(r\.ok === true\)/, '按了之後只有送成功才安靜；沒送成要馬上能開終端（冒煙 m-askbox-fail）')
   assert.match(arm, /clearTimeout\(pqAutoTimer\)/, '排之前先清舊的')
   assert.match(block, /const pqClose = \(\) => \{ pqWatchStop\(\); clearTimeout\(pqAutoTimer\);/, '關框會清計時器')
   assert.match(block, /else \{ pqWatchStop\(\); clearTimeout\(pqAutoTimer\)/, '切背景會清計時器')
-  assert.match(block, /const laterPermReq = laterOf\(pq, pqDismissed\)/)
-  assert.match(js, /const laterOf = \(st, dismissed\) => \(\) => \{ if \(st\.cur\) dismissed\.add\(st\.cur\.id\); history\.back\(\) \}/)   // 先記不再問再 history.back（密碼、權限、終端三種共用）
-})
-
-test('標題：〈電腦名〉的〈夥伴名〉正在詢問；缺哪個就省哪個', () => {
-  for (const [dev, win, want] of [
-    ['30家用', '墊底夥伴', '30家用 的 墊底夥伴 正在詢問'],
-    ['', '墊底夥伴', '墊底夥伴 正在詢問'],
-    [undefined, '墊底夥伴', '墊底夥伴 正在詢問'],
-    ['', '', '夥伴正在詢問'],
-    [null, undefined, '夥伴正在詢問'],
-    ['  ', ' ', '夥伴正在詢問'],
-    ['30家用', '', '30家用 的 夥伴正在詢問'],
-  ]) assert.equal(askTitle(dev, win), want, JSON.stringify([dev, win]))
-  assert.ok(!/[A-Za-z]/.test(`${TEXT.asking}${TEXT.askingNoName}${TEXT.ofWord}`), '固定字純中文')
+  assert.match(js, /const laterOf = \(st, dismissed\) => \(\) => \{ if \(st\.cur\) dismissed\.add\(st\.cur\.id\); history\.back\(\) \}/)   // 先記不再問再 history.back（密碼、終端兩種共用）
 })
 
 // 分隔線：終端抄來的整排「────」在手機會折成好幾行，換成一條細線

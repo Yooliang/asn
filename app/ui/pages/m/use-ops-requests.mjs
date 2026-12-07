@@ -2,7 +2,7 @@
 // 原本在 m.js 第 1095～1449 行；順序不變，前面段落宣告的名字由參數傳進來，後面段落用到的名字從回傳值拿。
 // 這段的函式執行時才會用到、但在後面段落才宣告的名字，原本同在一個 setup 裡；這裡先宣告成 let，主檔在那些名字宣告完之後呼叫 bindLate 補上。
 import { pinMenuLabel } from '../../lib/chat/chat-pins.mjs'
-import { opsNav, secretNav, termReqNav, permReqNav, HOME_TAB, opFailInChatBar } from '../../lib/mobile/mobile.mjs'
+import { opsNav, secretNav, termReqNav, HOME_TAB, opFailInChatBar } from '../../lib/mobile/mobile.mjs'
 import {
   LAUNCH_GIVE_UP_MS, LAUNCH_POLL_MS, modelUsedOf, appearedIn, appearedModel, launchErrorText,
   launchProgressView
@@ -13,16 +13,16 @@ import {
   errorText as secretError, normalizeList as secretList, nextToAsk,
   secretError as secretValidate
 } from '../../lib/notice/secret-ask.mjs'
-import { heldTitle, isHeldOptions } from '../../lib/notice/held.mjs'
+import { isHeldOptions } from '../../lib/notice/held.mjs'
 import {
   ARM_MS as PQ_ARM_MS, POLL_MS as PQ_POLL_MS, RESULT_EVERY_MS as PQ_RESULT_MS,
-  RESULT_TRIES as PQ_RESULT_TRIES, TEXT as PERMREQ_TEXT, askTitle as pqAskTitle,
+  RESULT_TRIES as PQ_RESULT_TRIES, TEXT as PERMREQ_TEXT,
   WATCH_MS as PQ_WATCH_MS, decideArgs as pqDecideArgs, errorText as pqError, normalizeList as pqList,
   resultOf as pqResult, stillPending as pqStill, watchOutcome as pqWatchOutcome,
   AUTOCLOSE_MS as PQ_AUTOCLOSE_MS, optionsView as pqOptionsView, riskView as pqRiskView,
   truncNote as pqTruncNote
 } from '../../lib/notice/perm-ask.mjs'
-import { QUIET_MS as PQ_QUIET_MS, askFor as pqAskFor, recordText as pqRecord, waitsChoice } from '../../lib/notice/ask-box.mjs'
+import { QUIET_MS as PQ_QUIET_MS, askFor as pqAskFor, barFor as pqBarFor, recordText as pqRecord, waitsChoice } from '../../lib/notice/ask-box.mjs'
 import { createHold } from '../../lib/notice/hold-press.mjs'
 import {
   POLL_MS as TQ_POLL_MS, TEXT as TERMREQ_TEXT,
@@ -297,47 +297,51 @@ export function useOpsRequests({
     setInterval(() => { void checkSecrets() }, SECRET_POLL_MS)
     // #2038 PR-5：沒登入時 core 是 null（原本的 listen 不需要 core）；沒登入時 Rust 不會響門鈴，不訂閱沒有差別
     core?.hub.on('relay-bell', () => { void reloginDrawer.poll(); void checkSecrets() })
-    // ---------- 手機回答權限框（#853）：電腦上的夥伴在問權限，跳出全文和選項，按一個就送那個數字
+    // ---------- 手機回答權限框（#853、asn#2439）：電腦上的夥伴在問，全文和選項接在那位對話的最下面，按一個就送那個數字
+    // 沒在看那位時畫面上方出一條入口（pqBar），點了進那則對話；不跳抽屜、不蓋住正在做的事。
     // 全文只給本人看（不寫儲存、不進紀錄、不放系統通知）；沒登入或後台還沒部署就靜默略過；門鈴沒有內容
-    // friendId：這一筆接在哪位夥伴的對話最下面（asn#2439）；空字串＝跳底部抽屜。choice：本人按了第幾項。兩種畫法共用這一份狀態與保護
+    // friendId：這一筆接在哪位夥伴的對話最下面。choice：本人按了第幾項
     const pq = reactive({ cur: null, armed: false, busy: false, error: '', waiting: false, result: null, friendId: '', choice: 0 })
-    const pqDismissed = new Set()
+    const pqDismissed = new Set()   // 本人按過的：清單還沒更新的那段時間不再列
     const pqQuietId = ref('')   // 剛在哪位的框按過：名單上的畫面字還沒更新的那段時間，不另外冒出沒有按鈕的框
-    let pqArmTimer = 0, pqResultTimer = 0, pqWatchTimer = 0, pqAutoTimer = 0, pqQuietTimer = 0
+    let pqArmTimer = 0, pqResultTimer = 0, pqWatchTimer = 0, pqAutoTimer = 0, pqQuietTimer = 0, pqBarTimer = 0
     const pqWatchStop = () => { clearInterval(pqWatchTimer); pqWatchTimer = 0 }
     const pqClose = () => { pqWatchStop(); clearTimeout(pqAutoTimer); clearTimeout(pqArmTimer); clearInterval(pqResultTimer); Object.assign(pq, { cur: null, armed: false, busy: false, error: '', waiting: false, result: null, friendId: '', choice: 0 }) }
     const pqChat = () => (nav.tab === HOME_TAB && chatFriend.value && !chatFriend.value.room ? chatFriend.value : null)   // 正在看的那一則一對一對話
-    // 外來訊息確認框：請求不帶種類，靠兩顆按鈕的字認；標題與提醒字改成外來訊息的版本
-    const permHeld = computed(() => isHeldOptions(pq.cur?.options))
-    const permReqTitle = computed(() => pqAskTitle(pq.cur?.deviceName, pq.cur?.window))
-    const permShownTitle = computed(() => permHeld.value ? heldTitle(pq.cur?.window) : permReqTitle.value)
+    const permHeld = computed(() => isHeldOptions(pq.cur?.options))   // 外來訊息確認框：請求不帶種類，靠兩顆按鈕的字認
     const pqDeviceName = node => deviceNameOf(node, { nodeNames: nodeNames.value, friends: friends.value })
-    // 正在看的那位有請求：接在那則對話裡，不跳抽屜；別位的、或沒在看對話時，照舊跳抽屜
+    const pqWaiting = ref([])   // 後台目前在等回答、本人還沒按的請求
+    const pqNote = list => { pqWaiting.value = list.filter(r => !pqDismissed.has(r.id)) }
+    // 正在送出／等結果的那一筆不列（按完馬上退出去，上面不該又說它在等）
+    const pqBar = computed(() => pqBarFor(pqWaiting.value.filter(r => !(pq.busy && r.id === pq.cur?.id)), friends.value, pqChat()?.id ?? ''))
+    // 查一次清單：正在看的那位有請求就接在那則對話裡，其他的由 pqBar 出一條
     async function checkPermReqs() {
-      // 抽屜開著、或正在送出／等結果時不換；已經接在對話裡的那一筆不擋別人的抽屜
-      const held = () => pq.busy || pq.waiting || (pq.cur && !pq.friendId)
-      if (held() || sec.cur || (nav.sheet && !pqChat()) || !acct.value.signed_in || document.visibilityState !== 'visible') return
+      if (!acct.value.signed_in || document.visibilityState !== 'visible') return
       let list
       try { list = pqList(await mobileAskApi.permReqList(), pqDeviceName) } catch { return /* 出口已留警告記錄，下一輪再查 */ }
+      pqNote(list)
       const here = pqChat(), mine = here ? pqAskFor(list, here) : null
-      const next = mine && mine.id !== pq.cur?.id ? mine : nextToAsk(list.filter(r => r !== mine), pqDismissed)
-      if (!next || next.id === pq.cur?.id || held()) return
-      const friendId = next === mine ? here.id : ''
-      if (!friendId && nav.sheet) return
+      // 正在送出／等結果時不換；密碼框蓋著畫面時先不放（解除延遲啟用的時間要在看得到的時候算）
+      if (!mine || mine.id === pq.cur?.id || pq.busy || pq.waiting || sec.cur) return
       pqClose()
-      Object.assign(pq, { cur: next, friendId })
+      Object.assign(pq, { cur: mine, friendId: here.id })
       pqArmTimer = setTimeout(() => { pq.armed = true }, PQ_ARM_MS)
-      if (!friendId) go(permReqNav())
       pqWatchStart()
     }
+    // 上面那一條在的時候每 5 秒查一次（電腦撤回不會通知手機）：處理掉或過期了，那條要跟著消失。框自己有在查就不重複查
+    watch(() => !!pqBar.value, on => {
+      clearInterval(pqBarTimer)
+      if (on) pqBarTimer = setInterval(() => { if (!pq.cur || pq.result) void checkPermReqs() }, PQ_WATCH_MS)
+    })
     // 框開著時每 5 秒看一次這筆還在不在：電腦撤回不會通知手機，不查的話按鈕會一直留著（#921）。
     // 只在框開著而且畫面在前景時查；關框或切到背景就停；查不到（失敗）不當成結束
     async function pqWatchTick() {
       const cur = pq.cur
       if (!cur || pq.busy || pq.waiting || pq.result || document.visibilityState !== 'visible') return
-      let alive = null
-      try { alive = pqStill(await mobileAskApi.permReqList(), cur.id) } catch { return /* 出口已留警告記錄，下一輪再查 */ }
-      const out = pqWatchOutcome(alive)
+      let raw
+      try { raw = await mobileAskApi.permReqList() } catch { return /* 出口已留警告記錄，下一輪再查 */ }
+      pqNote(pqList(raw, pqDeviceName))
+      const out = pqWatchOutcome(pqStill(raw, cur.id))
       if (out && pq.cur === cur && !pq.busy && !pq.waiting && !pq.result) { pqWatchStop(); pq.result = out; pqAutoArm() }
     }
     // 電腦那邊已經處理掉、本人沒按過：顯示一行字，約 2 秒後自己收框（只有輪詢這條會走到；按了選項之後的 cancelled 不自動收）。
@@ -346,7 +350,7 @@ export function useOpsRequests({
       clearTimeout(pqAutoTimer); pqAutoTimer = 0
       const cur = pq.cur
       if (!cur || !pq.result?.auto || document.visibilityState !== 'visible') return
-      pqAutoTimer = setTimeout(() => { pqAutoTimer = 0; if (pq.cur === cur && pq.result?.auto) pqEnd() }, PQ_AUTOCLOSE_MS)
+      pqAutoTimer = setTimeout(() => { pqAutoTimer = 0; if (pq.cur === cur && pq.result?.auto) pqBoxEnd(true) }, PQ_AUTOCLOSE_MS)
     }
     // 對話裡的框收掉、再看有沒有下一筆（畫面換了就換新框）。quiet＝送成功或電腦自己處理掉了：名單上的畫面字還沒更新，先安靜一下。
     // 沒送成的不安靜：畫面多半還停在那裡，要馬上有「開啟終端選擇」可按
@@ -359,7 +363,6 @@ export function useOpsRequests({
       pqClose()
       void checkPermReqs()
     }
-    const pqEnd = () => (pq.friendId ? pqBoxEnd(true) : laterPermReq())
     function pqWatchStart() {
       pqWatchStop()
       if (pq.cur && !pq.result && document.visibilityState === 'visible') pqWatchTimer = setInterval(() => { void pqWatchTick() }, PQ_WATCH_MS)
@@ -383,10 +386,9 @@ export function useOpsRequests({
       const args = pqDecideArgs(cur, n)
       if (!args) return
       pq.busy = true; pq.error = ''; pq.choice = n
-      try { await mobileAskApi.permReqDecide(args); pqDismissed.add(cur.id); pqWaitResult(cur.id) }
+      try { await mobileAskApi.permReqDecide(args); pqDismissed.add(cur.id); pqNote(pqWaiting.value); pqWaitResult(cur.id) }
       catch (e) { pq.error = pqError(e); pq.busy = false }
     }
-    const laterPermReq = laterOf(pq, pqDismissed)
     // #1445：照原本的選項顯示、危險提示（只從電腦端的代碼查表，不從本文推斷）、要小心的放行類按住一秒才算
     const permOpts = computed(() => pqOptionsView(pq.cur))
     const permRisk = computed(() => pqRiskView(pq.cur))
@@ -399,10 +401,9 @@ export function useOpsRequests({
     const permPress = o => { if (!o.hold) void decidePermReq(o.n) }   // 點一下只算不用按住的；要按住的放開時的 click 不算
     function permHoldStart(o) { if (o.hold && !pq.busy && pq.armed) permHold.start(o.n) }
     function permHoldKey(o, e) { if (o.hold && !pq.busy && pq.armed && permHold.keyDown(o.n, e)) e.preventDefault() }
-    watch(() => nav.sheet, s => { if (s !== 'permreq' && pq.cur && !pq.friendId) { pqClose(); if (pqChat()) void checkPermReqs() } })
-    // 接在對話裡的那筆有結果了：在那位的對話留一行、收框。本人沒按過、電腦自己處理掉的（auto）由 pqAutoArm 收，不留記錄
+    // 框裡那筆有結果了：在那位的對話留一行、收框。本人沒按過、電腦自己處理掉的（auto）由 pqAutoArm 收，不留記錄
     watch(() => pq.result, r => {
-      if (!r || r.auto || !pq.friendId) return
+      if (!r || r.auto) return
       // 走對話窗格那一條的固定函式：不給識別鍵＝不上底部條、只在那位的對話尾端留一行
       chatPaneEl.value?.say?.({ text: pqRecord(pq.cur, pq.choice, r), friendId: pq.friendId, record: true })
       pqBoxEnd(r.ok === true)
@@ -457,8 +458,8 @@ export function useOpsRequests({
       opsAcpReading, opsAcp, opsAcpNote, opsAcpCanRetry, opsAcpRetryLabel, reloadOpsAcp, opsText, opsTitle,
       opsModels, opsModelNote, opsIsPi, opsPiChoices, opsPiNote, opsBanner, opsClickGuard, openRowMenu,
       opsPinLabel, pickPin, openOps, pickOp, submitOp, setArchived, retryInfo, holdRun, releaseRun, sec,
-      secCountdown, secOpenPage, answerSecret, laterSecret, pq, permReqTitle, permShownTitle,
-      pqDeviceName, decidePermReq, laterPermReq, permHold,
-      permView, permOn, pqQuietId, tq, tqCountdown, decideTermReq, laterTermReq, bindLate
+      secCountdown, secOpenPage, answerSecret, laterSecret, pq,
+      pqDeviceName, decidePermReq, permHold,
+      permView, permOn, pqQuietId, pqBar, tq, tqCountdown, decideTermReq, laterTermReq, bindLate
     }
 }

@@ -1,13 +1,14 @@
 // 冒煙探測「手機對話裡的選項框檢查」（probe.askBox，asn#2439）。test/smoke/probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
 // 情境（正在看 demo 的對話）：
 //  show ＝有訊息的對話出框：捲到看得到每一顆選項（截圖也停在框上）
-//  choose＝demo 在問權限：框接在對話裡、不跳抽屜、按住的保護照舊、按了送出一次並在對話留一行
+//  choose＝demo 在問權限：框接在對話裡、上方不另外出一條、按住的保護照舊、按了送出一次並在對話留一行
 //  open ＝名單看得出停著等人選、但沒有可按的請求：只給「開啟終端選擇」
 //  away ＝同上，但這支手機看不了那台的終端：只寫請到那台，名字下那行照舊
-//  other＝別的夥伴在問：照舊跳抽屜，這則對話不出框
-//  leave＝框開著時離開對話：框收掉，同一筆改由抽屜問
+//  other＝別的夥伴在問：上方出一條（不蓋標題列、這則對話不出框、沒有抽屜），點了進那位的框
+//  entry＝同上但停在那一條（截圖用）
+//  leave＝框開著時離開對話：框收掉、上方出一條；電腦那邊處理掉了，那一條自己消失
 //  fail ＝按了但沒送成、畫面還停著：寫原因，而且馬上有「開啟終端選擇」可按
-//  away_fail＝按了馬上退回名單、改看別位：等結果時別位的對話不出框；沒送成的原因寫在原本那位的對話
+//  away_fail＝按了馬上退回名單、改看別位：按過的不列在上方、等結果時別位的對話不出框；沒送成的原因寫在原本那位的對話
 //  arm  ＝延遲啟用：框出現的瞬間按不下去、換一筆要重新等；按住到一半換了一筆就取消
 import { OK_END_JS, PAGE_OVERFLOW_JS, PERM_DECIDED_JS, SLEEP_JS } from '../smoke-probe-js.mjs'
 import { PID } from '../smoke-codes.mjs'
@@ -28,7 +29,7 @@ const START = `
   ${PERM_DECIDED_JS}
   const bell = () => { for (const fn of ((globalThis.__smokeListeners || {})['relay-bell'] || [])) fn({ event: 'relay-bell', payload: null }) };
   const box = () => document.querySelector('.m-chat .msgs .asn-askbox');
-  const drawer = () => document.querySelector('.m-ops-panel .m-perm-text');
+  const bar = () => document.querySelector('.m-askbar');
   const head = () => (document.querySelector('.m-chat .chatpane')?.closest('.m-chat')?.querySelector('header, .m-chathead')?.textContent || '');
   const until = async (fn, n = 80, each) => { for (let i = 0; i < n; i++) { const v = fn(); if (v) return v; each?.(); await sleep(100) } return null };`
 
@@ -42,7 +43,7 @@ const FLOWS = {
   choose: `
   const b = await until(box, 80, bell);
   if (!b) return { ok: false, why: '正在看的夥伴在問，對話裡沒有出框' };
-  if (drawer()) return { ok: false, why: '框出了之後不該再跳抽屜' };
+  if (bar()) return { ok: false, why: '正在看的這位不該另外在上方出一條' };
   if (!b.textContent.includes('demo 等待選擇')) return { ok: false, why: '框的標題不對：' + b.textContent.slice(0, 40) };
   if (!head().includes('等待選擇')) return { ok: false, why: '名字下沒有「等待選擇」：' + head().slice(0, 60) };
   if (!b.textContent.includes('npm run build')) return { ok: false, why: '框裡看不到它要做什麼' };
@@ -63,7 +64,7 @@ const FLOWS = {
   if (!await until(() => !box(), 100)) return { ok: false, why: '電腦回報送出後框沒收掉' };
   if (!(document.querySelector('.m-chat .msgs')?.textContent || '').includes('已同意')) return { ok: false, why: '對話裡沒有留下「已同意」那一行' };
   await sleep(500);
-  if (box() || drawer()) return { ok: false, why: '按過之後又跳出來' };`,
+  if (box() || bar()) return { ok: false, why: '按過之後又跳出來' };`,
   open: `
   const b = await until(box, 80, bell);
   if (!b) return { ok: false, why: '停著等人選，對話裡沒有出框' };
@@ -98,6 +99,7 @@ const FLOWS = {
   document.querySelector('.m-chathead .m-back').click();   // 按了馬上退回名單
   const buddy = name => [...document.querySelectorAll('.m-buddy')].find(x => x.textContent.includes(name));
   if (!await until(() => buddy('小工'))) return { ok: false, why: '名單上找不到小工' };
+  if (bar()) return { ok: false, why: '按過的那一筆還列在上方' };
   buddy('小工').click();   // 再開別位的對話
   await sleep(600);        // demo 那筆還在等電腦回報
   if (box() || head().includes('等待選擇')) return { ok: false, why: '別位的對話出現了 demo 的框' };
@@ -141,14 +143,29 @@ const FLOWS = {
   const sent = decided()[0][1] || {};
   if (sent.id !== '${ID3}' || sent.choiceN !== 2) return { ok: false, why: '送出的不是現在這一筆：' + JSON.stringify(sent) };`,
   other: `
-  if (!await until(drawer, 80, bell)) return { ok: false, why: '別的夥伴在問，應該照舊跳抽屜' };
-  if (box()) return { ok: false, why: '別的夥伴的詢問跑進這則對話' };`,
+  if (!await until(bar, 80, bell)) return { ok: false, why: '別的夥伴在問，畫面上方沒有出那一條' };
+  if (!bar().textContent.includes('小工 等待選擇')) return { ok: false, why: '那一條寫的不是在問的那位：' + bar().textContent };
+  if (box() || document.querySelector('.m-ops-panel')) return { ok: false, why: '別的夥伴的詢問跑進這則對話、或蓋了抽屜' };
+  const r = bar().getBoundingClientRect(), h = document.querySelector('.m-chathead').getBoundingClientRect();
+  if (r.height < 24 || r.bottom > h.top + 1) return { ok: false, why: '那一條蓋住了標題列（或看不到）：' + Math.round(r.top) + '～' + Math.round(r.bottom) + '，標題列從 ' + Math.round(h.top) };
+  bar().click();
+  if (!await until(box)) return { ok: false, why: '點了那一條，沒有進到那位的框' };
+  if (!box().textContent.includes('小工 等待選擇') || !head().includes('小工')) return { ok: false, why: '進到的不是在問的那位' };
+  if (bar()) return { ok: false, why: '進了那位的對話，上方那一條還在' };
+  if (decided().length) return { ok: false, why: '點那一條不該送出任何選擇' };`,
+  entry: `
+  if (!await until(bar, 80, bell)) return { ok: false, why: '別的夥伴在問，畫面上方沒有出那一條' };
+  await sleep(300);
+  if (box() || document.querySelector('.m-ops-panel')) return { ok: false, why: '那一條出現時不該同時出框或抽屜' };`,
   leave: `
   if (!await until(box, 80, bell)) return { ok: false, why: '對話裡沒有出框' };
   document.querySelector('.m-chathead .m-back').click();   // 回夥伴清單
   if (!await until(() => !box())) return { ok: false, why: '離開對話後框還在' };
-  if (!await until(drawer, 80, bell)) return { ok: false, why: '離開對話後，同一筆沒有改由抽屜問' };
-  if (decided().length) return { ok: false, why: '離開對話不該送出任何選擇' };`,
+  if (!await until(bar, 20)) return { ok: false, why: '離開對話後，上方沒有出那一條' };
+  if (!bar().textContent.includes('demo 等待選擇')) return { ok: false, why: '那一條寫錯人：' + bar().textContent };
+  if (decided().length) return { ok: false, why: '離開對話不該送出任何選擇' };
+  globalThis.__smokeOverride = { android_perm_req_list: { requests: [], recent: [] } };   // 電腦那邊處理掉了，沒有門鈴
+  if (!await until(() => !bar(), 90)) return { ok: false, why: '電腦處理掉了，上方那一條還在' };`,
 }
 
 export const askBoxProbeSource = kind => `(async () => {${START}${FLOWS[kind]}
@@ -169,6 +186,9 @@ export default {
     scenario('m-askbox-open', 'open'),
     scenario('m-askbox-away', 'away'),
     scenario('m-askbox-other', 'other'),
+    scenario('m-askbox-other-line', 'other', { skin: 'line' }),
+    scenario('m-askbox-entry', 'entry', { chatMsgs: true }),
+    scenario('m-askbox-entry-line', 'entry', { chatMsgs: true, skin: 'line' }),
     scenario('m-askbox-leave', 'leave'),
     scenario('m-askbox-fail', 'fail'),
     scenario('m-askbox-fail-away', 'away_fail'),
@@ -178,8 +198,9 @@ export default {
     const kind = s.state?.askBox
     if (!kind) return undefined
     const stuck = kind === 'open' || kind === 'away'
-    const requests = stuck || kind === 'arm' ? [] : rows(kind === 'other' ? '小工' : 'demo')
-    const members = stuck ? STUCK : kind === 'fail' ? STUCK_PERM : kind === 'away_fail' ? TWO : null
+    const another = kind === 'other' || kind === 'entry'   // 在問的是別位
+    const requests = stuck || kind === 'arm' ? [] : rows(another ? '小工' : 'demo')
+    const members = stuck ? STUCK : kind === 'fail' ? STUCK_PERM : kind === 'away_fail' || another ? TWO : null
     // 這支手機看得了那台的終端：開之前的本人確認（__confirmViewer）一起給，跟 mtermview 的假後台同一套
     const term = kind === 'open' || kind === 'fail' ? { __confirmViewer: 'ok', term_view_remote_available: true, term_view_remote_start: { id: 'v1', expires_s: Math.floor(Date.now() / 1000) + 600 }, term_view_remote_set: null, term_view_remote_stop: null } : {}
     return { ...(members ? { relay_list: { members } } : {}), ...term, android_perm_req_list: { requests, recent: [] }, android_perm_req_decide: { ok: true, status: 'decided' } }

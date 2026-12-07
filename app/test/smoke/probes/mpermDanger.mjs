@@ -1,11 +1,9 @@
 // 冒煙探測「手機確認框危險提示檢查」（probe.mpermDanger）。test/smoke/probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
-import { OK_END_JS, PAGE_OVERFLOW_JS, PERM_DECIDED_JS, SLEEP_JS, TERM_OPT_BTNS_JS } from '../smoke-probe-js.mjs'
+import { ASK_BOX_JS, OK_END_JS, PAGE_OVERFLOW_JS, PERM_DECIDED_JS, SLEEP_JS, TERM_OPT_BTNS_JS } from '../smoke-probe-js.mjs'
 
 export const permDangerProbeSource = kind => `(async () => {
   ${SLEEP_JS}
-  let panel = null;
-  for (let i = 0; i < 80 && !panel; i++) { panel = document.querySelector('.m-ops-panel .m-perm-text')?.closest('.m-ops-panel'); if (!panel) { for (const fn of ((globalThis.__smokeListeners || {})['relay-bell'] || [])) fn({ event: 'relay-bell', payload: null }); await sleep(250) } }
-  if (!panel) return { ok: false, why: '權限框沒有跳出來' };
+  ${ASK_BOX_JS}
   await sleep(900);   // 等 ARM_MS
   const kind = ${JSON.stringify(kind)};
   const warn = panel.querySelector('.m-perm-warn');
@@ -18,8 +16,8 @@ export const permDangerProbeSource = kind => `(async () => {
     if (JSON.stringify(holds) !== '[false,true,false]') return { ok: false, why: '平常的指令只有「不再詢問」要按住：' + JSON.stringify(holds) };
   } else {
     if (!warn) return { ok: false, why: '沒有警告區塊' };
-    const r = warn.getBoundingClientRect();
-    if (r.top < 0 || r.bottom > window.innerHeight) return { ok: false, why: '一開框警告就要看得到：' + Math.round(r.top) + '～' + Math.round(r.bottom) };
+    const r = warn.getBoundingClientRect(), area = panel.closest('.msgs').getBoundingClientRect();
+    if (r.top < area.top - 1 || r.bottom > area.bottom + 1) return { ok: false, why: '一開框警告就要看得到：警告 ' + Math.round(r.top) + '～' + Math.round(r.bottom) + '、訊息區 ' + Math.round(area.top) + '～' + Math.round(area.bottom) };
     if (warn.compareDocumentPosition(panel.querySelector('.m-perm-text')) !== Node.DOCUMENT_POSITION_FOLLOWING) return { ok: false, why: '警告要在本文之前（本文框外面）' };
     if (kind === 'danger' && !warn.textContent.includes('git')) return { ok: false, why: '警告沒有寫出 git 那一條' };
     if (kind === 'incomplete' && !warn.textContent.includes('看不到全部指令')) return { ok: false, why: '不完整時要寫看不到全部指令' };

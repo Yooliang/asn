@@ -10,10 +10,11 @@ import { LOGIN_NOT_SAVED_ACTION, LOGIN_NOT_SAVED_DISMISS, LOGIN_NOT_SAVED_TEXT, 
 
 const read = f => fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const TEXT = '這次登入沒能保存，下次開啟需要重新登入'
-const TAG_RE = /<asn-note v-if="reloginBar\.notSavedShow"[^>]*>[\s\S]*?<\/asn-note>/
+// 手機多一個條件：夥伴詢問的入口（pqBar）排在它前面，頂端一次只一條（asn#2439）
+const TAG_RE = /<asn-note v-if="reloginBar\.notSavedShow(?: && !pqBar)?"[^>]*>[\s\S]*?<\/asn-note>/
 
 const SHELLS = [
-  ['手機', 'ui/pages/m/m.html', 'ui/pages/m/m.js', 'phone', /<relogin-bar variant="phone"[^>]*><\/relogin-bar>\n\s*<asn-note v-if="reloginBar\.notSavedShow"/],
+  ['手機', 'ui/pages/m/m.html', 'ui/pages/m/m.js', 'phone', /<relogin-bar variant="phone"[^>]*><\/relogin-bar>\n\s*<asn-note v-if="reloginBar\.notSavedShow && !pqBar"/],
   ['電腦', 'ui/pages/list/list.html', 'ui/pages/list/list.js', 'desk', /<relogin-bar variant="desk"[^>]*><\/relogin-bar>\n\s*<asn-note v-if="reloginBar\.notSavedShow"/],
 ]
 
@@ -26,7 +27,7 @@ function hostFor(tag, cur, variant, w = null) {
       const { reactive } = globalThis.Vue
       out.w = w ?? createReloginWatch({ status: async () => cur, canSkipLogin: () => true, reactive })
       return {
-        reloginBar: out.w.st, LOGIN_NOT_SAVED_TEXT, LOGIN_NOT_SAVED_ACTION, LOGIN_NOT_SAVED_DISMISS,
+        reloginBar: out.w.st, pqBar: null, LOGIN_NOT_SAVED_TEXT, LOGIN_NOT_SAVED_ACTION, LOGIN_NOT_SAVED_DISMISS,
         goLogin: () => { out.goLogin++ }, dismissNotSaved: out.w.dismissNotSaved, dismissReloginBar: out.w.dismiss,
       }
     },

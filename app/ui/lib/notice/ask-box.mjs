@@ -2,7 +2,7 @@
 // 送出也只有原本那一條（android_perm_req_decide），這裡不送任何東西。
 import { STUCK_SCREENS } from '../launch/stuck-screens.mjs'
 import { plain } from '../chat/text.mjs'
-import { isHeldOptions } from './held.mjs'
+import { heldTitle, isHeldOptions } from './held.mjs'
 
 /** 讀畫面的種類裡「停著等人選」的幾種（登入、額度用完在等的不是選擇） */
 const CHOICE_CODES = ['permission', 'trust', 'bypass_warning', 'usage_menu', 'question', 'question_view', 'held_message', 'attention']
@@ -28,8 +28,20 @@ export const QUIET_MS = 150_000
 /** 名單上看得出「停著等人選」：第一次開啟的確認畫面（awaiting），或讀畫面回報的固定句 */
 export const waitsChoice = f => !!f && !f.room && f.status !== 'offline' && (f.awaiting === true || String(f.psm ?? '').split('・').some(s => CHOICE_LABELS.has(s)))
 
-/** 後台清單裡屬於這位夥伴的那一筆。只認夥伴代號＋那台電腦，不拿名字比；舊電腦沒帶代號的認不出來，照舊走抽屜 */
+/** 後台清單裡屬於這位夥伴的那一筆。只認夥伴代號＋那台電腦，不拿名字比；沒帶代號的認不出來，手機不顯示 */
 export const askFor = (list, f) => (f && !f.room && f.partnerId ? list.find(r => r.partnerId === f.partnerId && r.node === f.node) ?? null : null)
+
+/**
+ * 頂端那一條指哪一位（沒在看那位對話時的入口）；沒有就回 null。清單照建立時間排好，取最早、認得出是哪位的那一筆。
+ *  hereId：正在看的那一則對話（它的詢問已經在框裡，不另外出一條）
+ */
+export function barFor(requests, friends, hereId = '') {
+  for (const r of requests) {
+    const f = friends.find(x => askFor([r], x))
+    if (f && f.id !== hereId) return { friendId: f.id, text: BOX_TEXT.title(plain(f.nick)) }
+  }
+  return null
+}
 
 /**
  * 框要畫什麼；不該出框回 null。
@@ -45,7 +57,8 @@ export function boxView({ friend, ask = null, canOpen = false, quiet = false }) 
   const picking = (mode === 'choose' && !ask.waiting) || mode === 'open'
   return {
     mode,
-    title: BOX_TEXT.title(plain(friend.nick)),
+    // 外來訊息確認要講清楚在問什麼（原本底部抽屜的標題）
+    title: isHeldOptions(req?.options) ? heldTitle(plain(friend.nick)) : BOX_TEXT.title(plain(friend.nick)),
     headLine: picking ? BOX_TEXT.waiting : '',   // 名字下那行；這裡處理不了時照舊
     open: mode === 'open' ? BOX_TEXT.openTerm : '',
     see: mode === 'choose' && canOpen ? BOX_TEXT.seeScreen : '',

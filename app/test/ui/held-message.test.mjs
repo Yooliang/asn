@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { HELD_HINT, HELD_LABELS, heldTitle, isHeldOptions } from '../../ui/lib/notice/held.mjs'
+import { boxView } from '../../ui/lib/notice/ask-box.mjs'
 import { createPartnerNoticePoller, nextNotices, noticeText, permissionView, viewHint } from '../../ui/lib/partner/partner-notice.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL(f, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -58,17 +59,16 @@ test('手機：選項剛好是「不放行」「放行這一則」才算外來�
   assert.equal(HELD_HINT, '對方自稱的名字不一定是真的。放行後，整封會送進這位夥伴。')
 })
 
-test('守門：手機的請求單改標題與提醒，文字節點顯示、不走 v-html', () => {
+test('守門：手機對話裡的框改標題與提醒，文字節點顯示、不走 v-html', () => {
   const js = jsSource('ui/pages/m/m.js')
   assert.match(js, /const permHeld = computed\(\(\) => isHeldOptions\(pq\.cur\?\.options\)\)/)
-  assert.match(js, /permShownTitle = computed\(\(\) => permHeld\.value \? heldTitle\(pq\.cur\?\.window\)/)
   assert.match(js, /held: permHeld\.value \}\)\)/, '畫面資料帶著「是不是外來訊息框」')
-  const html = read('../../ui/pages/m/m.html')
-  const sheet = html.slice(html.indexOf("nav.sheet === 'permreq'"), html.indexOf('<group-sheet'))
-  assert.match(sheet, /\{\{ permShownTitle \}\}/)
-  assert.match(sheet, /<asn-ask-body :ask="pq" :view="permView"/)
-  // 提醒與內容在共用元件（抽屜與對話裡的框同一份）
+  const friend = { id: 'f1', nick: '乙' }
+  const ask = options => ({ cur: { options, full: [] }, result: null, waiting: false })
+  assert.equal(boxView({ friend, ask: ask([{ n: 1, label: '不放行' }, { n: 2, label: '放行這一則' }]) }).title, heldTitle('乙'), '標題要講清楚在問什麼')
+  assert.equal(boxView({ friend, ask: ask([{ n: 1, label: 'Yes' }]) }).title, '乙 等待選擇', '一般詢問照舊')
+  // 提醒與內容在共用元件
   const part = read('../../ui/parts/ask-box.mjs'), body = part.slice(part.indexOf('export const AsnAskBody'))
   assert.match(body, /v-if="view\.held">\{\{ HELD_HINT \}\}/)
-  assert.ok(!sheet.includes('v-html') && !body.includes('v-html'))
+  assert.ok(!body.includes('v-html'))
 })
