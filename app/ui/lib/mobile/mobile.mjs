@@ -2,11 +2,12 @@
 // 手機四個大分頁：夥伴、對話、設定、通知（#1429，擁有者 2026-11-13 定；原本是對話、夥伴、通知、設定）。沒有多視窗、系統匣。
 import { groupItems } from '../roster/dims.mjs'
 import { friendMatchesQuery, normalizeSearchQuery, pinnedRecentOrder, sortFriends } from '../chat/search.mjs'
-import { isAsnWindow, withoutAsn } from '../roster/roster.mjs'
-import { NOTICE_ID, NOTICE_LABEL, isMergedAway, isNoticeFriend } from '../notice/notice.mjs'
+import { withoutAsn } from '../roster/roster.mjs'
+import { NOTICE_ID, NOTICE_LABEL, isNoticeFriend } from '../notice/notice.mjs'
 import { noticeOf } from '../photo/photo.mjs'
 import { PAGE_TAB, normalizePage } from './mobile-fourth.mjs'
 import { DEFAULT_SKIN, normalizeSkin } from '../settings/skin.mjs'
+import { totalUnread } from '../settings/prefs.mjs'
 import { EMPTY_PINS, normalizePins } from '../chat/chat-pins.mjs'
 import { normalizeCfg } from '../voice/voice-prefs.mjs'
 import { subscribeTo } from '../core/subscribers.mjs'
@@ -129,7 +130,7 @@ export function rosterGroups(friends, { query = '', selfNode = '', selfName = ''
   const items = sortFriends(withoutAsn(friends).filter(f => friendMatchesQuery(f, q, plainText)), cmp)
   return groupItems(items, 'device', { selfNode, selfName, nodeNames, deviceOrder, cmp })
 }
-export const totalUnread = friends => (Array.isArray(friends) ? friends : []).filter(f => !isAsnWindow(f) && !isMergedAway(f)).reduce((n, f) => n + (Number.isInteger(f?.unread) && f.unread > 0 ? f.unread : 0), 0)   // 含「通知」對話的未讀
+export { totalUnread }   // 未讀總數（含「通知」對話的未讀）：和電腦版系統匣同一份，寫在 settings/prefs.mjs（#2785）
 
 // ---------- 名單每列：廠商小徽章與「最後一句話」 ----------
 // 廠商圖：與電腦版名單共用（vendor-icons.mjs，#308）

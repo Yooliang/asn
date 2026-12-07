@@ -50,6 +50,12 @@ test('手機名單：不列 ASN 視窗；設備分組標題人數不算它；只
   assert.equal(prefsUnread(FRIENDS), 1)
 })
 
+test('未讀總數（手機與電腦系統匣共用同一份）：已併進「通知」而隱藏的舊對話不算（#2785）', () => {
+  const merged = F('H', '舊通知列', 'claude', { unread: 4, mergedInto: 'notice' })
+  assert.equal(totalUnread([...FRIENDS, merged]), 1, '舊對話列的 4 則不能算進手機的未讀')
+  assert.equal(prefsUnread([...FRIENDS, merged]), 1, '也不能算進電腦系統匣的未讀')
+})
+
 test('電腦名單：設備頁籤照開、人數與未讀不算 ASN；頁內與搜尋都不列', () => {
   const t = deviceTabs(FRIENDS, { selfNode: 'H', selfName: '擁有者的家用機', nodeOrder: ['H', 'P', 'W'] })
   assert.deepEqual(t.all.map(x => x.key), ['H', 'W', 'P'], '只有 ASN 視窗的設備（P）頁籤也在；沒有人在線的排在有人在線的後面')
