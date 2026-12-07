@@ -12,7 +12,6 @@ import {
 } from '../../term/term-entry.mjs'
 import { isAsnWindow, showsWaiting } from '../../roster/roster.mjs'
 import { isBackgroundPartner } from '../../partner/partner-ops.mjs'
-import { AWAITING_NOTE, AWAITING_NOTE_NO_TERM } from '../../partner/awaiting.mjs'
 import { BAR_PRIORITY } from '../../status/bar-status.mjs'
 
 const { ref, watch, onBeforeUnmount, computed, onMounted, nextTick } = Vue
@@ -69,7 +68,8 @@ export function usePaneTerm({ props, emit, bar, say }) {
     const termInService = ref(null)   // 'ok'／'waiting'／'gone'／null（還沒查或查不到）
     const termEntryView = computed(() => termEntry(termBase.value, termInService.value))
     const canTermView = computed(() => termEntryView.value.term)
-    const stuckNoteText = computed(() => (props.friend?.awaiting === true ? (canTermView.value ? AWAITING_NOTE : AWAITING_NOTE_NO_TERM) : props.friend?.status === 'offline' ? stuckNote(stuckCode.value, canTermView.value) : ''))
+    // 還沒進到對話的夥伴（awaiting）由對話裡的選項框講（asn#2439）；這一行只給名單看不出在等、框出不來的離線卡住
+    const stuckNoteText = computed(() => (props.friend?.status === 'offline' ? stuckNote(stuckCode.value, canTermView.value) : ''))
     async function probeStuck() {
       const f = props.friend
       if (!props.termViewApi?.notices || !f || f.status !== 'offline' || !canOfferConsole(f, props.selfNode)) { stuckCode.value = ''; return }

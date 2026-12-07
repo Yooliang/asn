@@ -12,15 +12,17 @@ pub enum ClaudeScreenKind {
     Permission,
     /// 信任資料夾
     TrustFolder,
-    /// 第一次使用略過權限模式的警告。字串取自執行檔，尚未實測真實畫面；同意與否一律由本人決定，不給按鈕
+    /// 第一次使用略過權限模式的警告。字串取自執行檔，尚未實測真實畫面；同意與否一律由本人按（#2439）
     BypassWarning,
     /// 未登入或登入失效。只標狀態
     Login,
     /// 額度用完。只標狀態
     UsageLimit,
-    /// 額度用完後 Claude 問「What do you want to do?」的選單（#1512）。手機只給「停下來等」「在這裡等、恢復後自動繼續」兩項；
-    /// 付費類（改用額度點數、加值、升級方案）一律不給手機
+    /// 額度用完後 Claude 問「What do you want to do?」的選單（#1512）。全部選項都給本人按，
+    /// 付費類要按住（#2439）；舊版手機仍只拿得到「停下來等」「在這裡等」兩項
     UsageMenu,
+    /// 換帳號後接回舊對話時問的兩層選單（#2725）。逐字認得才算；自動選「繼續」輪得到時不當成停著（term/watch.rs）
+    OtherAccount,
     /// AI 用選項框問的單選題（AskUserQuestion）：按數字鍵就送出
     Question,
     /// 選項框，但手機不能按：多選、一次多題，或正停在自由輸入那一列
@@ -196,6 +198,10 @@ pub fn classify(text: &str) -> Option<ClaudeScreen> {
     if is_held_message(text) {
         let (options, cursor) = held_options(text);
         return Some(screen(ClaudeScreenKind::HeldMessage, HELD_TITLE, options, cursor, Some(2), Some(1)));
+    }
+    if let Some((labels, cursor)) = other_account_choices(text) {
+        let options = labels.into_iter().enumerate().map(|(i, label)| ClaudeOption { n: i as u32 + 1, label }).collect();
+        return Some(screen(ClaudeScreenKind::OtherAccount, "", options, cursor, None, None));
     }
     let lines: Vec<&str> = text.lines().map(str::trim_end).collect();
     let end = lines.iter().rposition(|l| !l.trim().is_empty())? + 1;
@@ -375,7 +381,7 @@ struct Menu {
     above: usize,
 }
 
-/// 額度選單綁進雜湊的內容：選單所在區塊（標題上面那條分隔線以下到畫面底），每行去掉開頭的空白和游標（游標在哪一列不算內容）。只綁不顯示
+/// 額度選單給本人看、也算進雜湊的內容：選單所在區塊（標題上面那條分隔線以下到畫面底），每行去掉開頭的空白和游標（游標在哪一列不算內容）
 fn usage_menu_bind(text: &str) -> Option<String> {
     let lines: Vec<&str> = text.lines().map(str::trim_end).collect();
     let end = lines.iter().rposition(|l| !l.trim().is_empty())? + 1;
@@ -604,6 +610,9 @@ mod phone_option_tests;
 #[cfg(test)]
 mod question_box_tests;
 
+#[cfg(test)]
+mod sensitive_tests;
+
 mod phone;
 mod question;
 mod held;
@@ -612,6 +621,7 @@ mod other_account;
 mod other_account_tests;
 #[allow(unused_imports)]
 pub use self::other_account::{OtherAccountMenu, OtherAccountScreen, other_account_menu, other_account_screen};
+use self::other_account::{OTHER_ACCOUNT_HEADS, other_account_choices};
 #[allow(unused_imports)]
 use self::held::{HELD_BODY_HEAD, HELD_BODY_LINE_MAX, HELD_BODY_MAX_LINES, HELD_CLAIMS, HELD_RULE, HELD_SENDER_MAX, HELD_TOTAL_TAIL, cap_chars, held_options, held_phone_text, held_total_lines};
 #[allow(unused_imports)]
@@ -619,6 +629,6 @@ pub use self::held::{HELD_TITLE, HeldView, held_bind, held_view, is_held_message
 #[allow(unused_imports)]
 use self::phone::{FULL_LABEL_MAX, hide_cursor, usage_phone_label};
 #[allow(unused_imports)]
-pub use self::phone::{FullOption, OptionKind, PHONE_ALLOW_ONCE, PHONE_DENY, PHONE_HELD_DELIVER, PHONE_HELD_DENY, PHONE_USAGE_STOP, PHONE_USAGE_TEXT, PHONE_USAGE_WAIT, goes_to_phone, option_kind_code, phone_options, phone_options_full, phone_text};
+pub use self::phone::{FullOption, OptionKind, PHONE_ALLOW_ONCE, PHONE_DENY, PHONE_HELD_DELIVER, PHONE_HELD_DENY, PHONE_USAGE_STOP, PHONE_USAGE_WAIT, goes_to_phone, option_kind_code, phone_options, phone_options_full, phone_text};
 #[allow(unused_imports)]
 use self::question::{QuestionBox, is_free_input_row, question_box, question_row};

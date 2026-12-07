@@ -232,11 +232,13 @@ pub fn start_screen_watch(terms: std::sync::Arc<LiveTerms>, work_dir: &Path) {
                     continue;
                 }
                 // 換帳號畫面（#2725）：逐字認得才問帳號設定，回「開」才按；按完或按不完都寫紀錄、通知本人
+                let mut auto_pressed = false;
                 if let (Some((_, name)), Ok(Some((_, text)))) = (all.iter().find(|(w, _)| *w == id), view.as_ref()) {
                     match account_menu.observe(&id, text, now) {
                         auto::Act::Ask(ask) => auto::push_ask(ask),
                         auto::Act::Press => {
                             let pressed = super::cli_gate::source(super::cli_gate::Source::ScreenWatch, || terms.other_account_continue(&id));
+                            auto_pressed = pressed.is_ok();
                             match &pressed {
                                 Ok(()) => note(now, &format!("終端 {id} 停在換帳號的畫面，已替本人選繼續")),
                                 Err(e) => note(now, &format!("終端 {id} 停在換帳號的畫面，沒有按完：{e}")),
@@ -260,7 +262,11 @@ pub fn start_screen_watch(terms: std::sync::Arc<LiveTerms>, work_dir: &Path) {
                     stuck.tick_session(&id, &DisplayName::new(name), partner_of(&id), sid_of(&id), text, now, &|line| note(now, line));
                 }
                 let result: Result<Option<&'static str>, String> = view.map(|v| v.and_then(|(code, _)| code));
-                let code = result.as_ref().ok().copied().flatten();
+                // 換帳號畫面剛自動按掉、或還輪得到自動按：先不當成停著等本人（名單不標、不通知，#2439）
+                let code = result.as_ref().ok().copied().flatten().filter(|code| {
+                    let other_account = super::claude_screen::status_code(super::claude_screen::ClaudeScreenKind::OtherAccount);
+                    *code != other_account || !(auto_pressed || account_menu.pending(&id, now))
+                });
                 if let Some((_, sid)) = matched.iter().find(|(w, _)| *w == id) {
                     write_screen_code(&screen_dir, sid, code, now);
                 }

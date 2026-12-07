@@ -27,7 +27,7 @@ fn phone_pairs(s: &ClaudeScreen) -> Vec<(u32, String)> {
 }
 
 #[test]
-fn 額度選單_真實畫面_認得出來_手機只給停下來等與在這裡等_文字是固定的() {
+fn 額度選單_真實畫面_認得出來_舊版手機只給不花錢的兩項_新版照原文給全部() {
     // #1512：依 11-14 截圖逐字轉錄（claude 2.1.32x，工作機）
     let text = limit_menu("claude-limit-menu.real.txt");
     let s = classify(&text).expect("認得出選單");
@@ -35,17 +35,17 @@ fn 額度選單_真實畫面_認得出來_手機只給停下來等與在這裡�
     assert_eq!(status_code(s.kind), "usage_menu");
     assert!(goes_to_phone("usage_menu") && !goes_to_phone("usage_limit"), "只標狀態的額度訊息照舊不上手機");
     assert_eq!(s.options.len(), 3);
-    assert_eq!(phone_pairs(&s), vec![(1, PHONE_USAGE_STOP.to_string()), (2, PHONE_USAGE_WAIT.to_string())], "付費的第 3 項不給");
-    assert!(phone_options_full(&s).is_empty());
+    assert_eq!(phone_pairs(&s), vec![(1, PHONE_USAGE_STOP.to_string()), (2, PHONE_USAGE_WAIT.to_string())], "舊版手機沒有「按住」：付費的第 3 項不給");
+    let full: Vec<(u32, &str)> = phone_options_full(&s).iter().map(|o| (o.n, option_kind_code(o.kind))).collect();
+    assert_eq!(full, vec![(1, "other"), (2, "other"), (3, "allow_always")], "付費那項要按住");
     let p = phone_text(&text).unwrap();
-    assert_eq!(p.text, PHONE_USAGE_TEXT, "手機只看固定文字，不送畫面原文");
     assert!(p.complete);
-    // 選單本身綁進雜湊（不顯示）：重置時間、付費選項都在，游標不算，上方的對話不算
-    assert!(p.bind.contains("at Nov 16, 12am") && p.bind.contains("Switch to usage credits"), "{}", p.bind);
-    assert!(!p.bind.contains('❯') && !p.bind.contains("weekly limit"), "{}", p.bind);
+    // 照原文給本人：重置時間、付費選項都看得到；游標不算，上方的對話不算
+    assert!(p.text.contains("at Nov 16, 12am") && p.text.contains("Switch to usage credits"), "{}", p.text);
+    assert!(!p.text.contains('❯') && !p.text.contains("weekly limit"), "{}", p.text);
     let moved = text.replace("❯ 1. Stop", "  1. Stop").replace("    2. Wait", "  ❯ 2. Wait");
     assert_eq!(classify(&moved).unwrap().cursor, 1);
-    assert_eq!(phone_text(&moved).unwrap().bind, p.bind, "游標移動不改雜湊");
+    assert_eq!(phone_text(&moved).unwrap(), p, "游標移動不改雜湊");
 }
 
 #[test]

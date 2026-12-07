@@ -73,6 +73,34 @@ fn 本人已經在操作就不插手_回話太舊要重問() {
 }
 
 #[test]
+fn 還輪得到自動選的時候不算停著_輪不到才算() {
+    // 在問：第一次問的一輪內不算停著
+    let mut w = AutoContinue::default();
+    assert!(!w.pending("1", T0), "沒看過換帳號畫面的視窗不算");
+    let ask = asked(&mut w, T0);
+    assert!(w.pending("1", T0 + ASK_AGAIN_MS - 1));
+    // 一直問不到：就算又問了一次，也不能一直藏著
+    w.answered(&ask, Answer::Unknown, T0);
+    assert_eq!(w.observe("1", &menu(), T0 + ASK_AGAIN_MS), Act::Ask(ask.clone()));
+    assert!(!w.pending("1", T0 + ASK_AGAIN_MS));
+
+    // 回「不開」：馬上算停著
+    let mut w = AutoContinue::default();
+    let ask = asked(&mut w, T0);
+    w.answered(&ask, Answer::No, T0 + 1);
+    assert!(!w.pending("1", T0 + 2));
+
+    // 回「開」：等著按的時候不算；按過了畫面還在就算
+    let mut w = AutoContinue::default();
+    let ask = asked(&mut w, T0);
+    w.answered(&ask, Answer::Yes, T0 + 1);
+    assert!(w.pending("1", T0 + 2));
+    assert!(!w.pending("1", T0 + 2 + YES_GOOD_MS), "回話太舊");
+    assert_eq!(w.observe("1", &menu(), T0 + 3), Act::Press);
+    assert!(!w.pending("1", T0 + 4), "按過了畫面還在：要讓本人看到");
+}
+
+#[test]
 fn 讀畫面不依附卡住提示的開關() {
     assert!(should_read(true, false));
     assert!(should_read(false, true), "提示關著、自動選開著：照樣讀");

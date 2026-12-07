@@ -7,8 +7,6 @@ export const AWAITING_DETAIL = '視窗開著，但在等你按確認'
 /** 新版畫面給這類夥伴的狀態值（只在畫面內用，不會回報給後台） */
 export const AWAITING_STATUS = 'awaiting'
 export const AWAITING_LABEL = '等你在那台電腦按確認'
-export const AWAITING_NOTE = '視窗開著，但在等你按確認：打開終端看清楚畫面後自己選，ASN 不會代你按'
-export const AWAITING_NOTE_NO_TERM = '視窗開著，但在等你按確認：請到那台電腦的視窗看清楚後自己選'
 export const AWAITING_SEND_ERROR = '這位夥伴的視窗開著，但還沒進到對話（在等你按確認），暫時不能收信'
 
 const NAME_RE = /^claude · (.+) #\d+$/

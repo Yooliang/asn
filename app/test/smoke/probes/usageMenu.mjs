@@ -3,25 +3,28 @@
 import { ASK_BOX_JS, OK_END_JS, PAGE_OVERFLOW_JS, PERM_DECIDED_JS, SLEEP_JS, TERM_OPT_BTNS_JS } from '../smoke-probe-js.mjs'
 import { PID } from '../smoke-codes.mjs'
 
-// 額度用完的選單（#1512 A）：電腦端只送固定文字和兩個不花錢的選項（停下來等、在這裡等），付費選項與畫面原文都不送。
-// 手機的權限框不用改：照樣跳出、只有這兩顆、按第一顆就送出那一項的編號與雜湊。字跟 claude_screen.rs 的 PHONE_USAGE_* 同一組（smoke-ui.test 核對）
-export const USAGE_MENU_TEXT = '額度用完了，Claude 在問接下來要怎麼做。\n付費相關的選項（改用額度點數、加值、升級方案）只能在電腦上選。'
+// 額度用完的選單（#1512、#2439）：電腦端送選單原文與照原文的全部選項，付費那項要按住；舊版手機仍只拿得到不花錢的兩顆。
+// 原文取自真實樣本 claude-limit-menu.real.txt；兩顆的字跟 claude_screen.rs 的 PHONE_USAGE_* 同一組（smoke-ui.test 核對）
+export const USAGE_MENU_TEXT = 'What do you want to do?\n\n1. Stop and wait for limit to reset\n2. Wait here, then continue automatically at Nov 16, 12am\n3. Switch to usage credits\n\nEnter to confirm · Esc to cancel'
 export const USAGE_MENU_LABELS = ['停下來，等額度恢復', '在這裡等，額度恢復後自動繼續']
-export const usageMenuRows = () => [{ id: '11111111-2222-3333-4444-555555555557', node: 'Q', partner_id: PID('Q', 'demo'), window_name: 'demo', prompt_text: USAGE_MENU_TEXT, complete: true, options: USAGE_MENU_LABELS.map((label, i) => ({ n: i + 1, label })), body_hash: 'd'.repeat(64), expires_at: new Date(Date.now() + 600000).toISOString() }]
+const FULL = [['Stop and wait for limit to reset', 'other'], ['Wait here, then continue automatically at Nov 16, 12am', 'other'], ['Switch to usage credits', 'allow_always']].map(([label, kind], i) => ({ n: i + 1, label, kind }))
+export const usageMenuRows = () => [{ id: '11111111-2222-3333-4444-555555555557', node: 'Q', partner_id: PID('Q', 'demo'), window_name: 'demo', prompt_text: USAGE_MENU_TEXT, complete: true, options: USAGE_MENU_LABELS.map((label, i) => ({ n: i + 1, label })), options_full: FULL, risk: { codes: [], uncertain: false }, body_hash: 'd'.repeat(64), expires_at: new Date(Date.now() + 600000).toISOString() }]
 export const usageMenuProbeSource = () => `(async () => {
   ${SLEEP_JS}
   ${ASK_BOX_JS}
   await sleep(900);   // 等 ARM_MS
   const text = panel.querySelector('.m-perm-text').textContent;
-  if (!text.includes('額度用完了')) return { ok: false, why: '提示框沒有顯示固定文字：' + text.slice(0, 40) };
-  for (const raw of ['Switch to usage credits', 'What do you want', 'Nov 16', 'weekly limit']) if (panel.textContent.includes(raw)) return { ok: false, why: '提示框出現畫面原文：' + raw };
+  for (const raw of ['What do you want to do?', 'Switch to usage credits', 'Nov 16']) if (!text.includes(raw)) return { ok: false, why: '提示框沒有照原文顯示：' + raw };
   if (panel.querySelector('.m-perm-warn')) return { ok: false, why: '額度選單不該有危險警告' };
   ${TERM_OPT_BTNS_JS}
   const labels = btns.map(b => b.textContent.trim());
-  const want = ${JSON.stringify(USAGE_MENU_LABELS)};
-  if (labels.length !== 2 || !want.every((w, i) => labels[i].includes(w))) return { ok: false, why: '按鈕應該只有「停下來等」「在這裡等」兩顆：' + JSON.stringify(labels) };
-  if (btns.some(b => b.classList.contains('m-hold'))) return { ok: false, why: '這兩顆不用按住' };
+  const want = ${JSON.stringify(FULL.map(o => o.label))};
+  if (labels.length !== 3 || !want.every((w, i) => labels[i].includes(w))) return { ok: false, why: '應該照原文顯示三顆：' + JSON.stringify(labels) };
+  const holds = btns.map(b => b.classList.contains('m-hold'));
+  if (JSON.stringify(holds) !== '[false,false,true]') return { ok: false, why: '只有付費那項要按住：' + JSON.stringify(holds) };
   ${PERM_DECIDED_JS}
+  btns[2].click(); await sleep(200);
+  if (decided().length) return { ok: false, why: '付費那項點一下就送出了' };
   btns[0].click();
   for (let i = 0; i < 30 && !decided().length; i++) await sleep(100);
   const d = decided();

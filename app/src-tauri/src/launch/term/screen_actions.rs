@@ -108,7 +108,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         let w = self.wez(&dir);
         let text = w.get_text(&snap.window.sock, snap.pane_id, None)?;
         if wezterm::pane_exit_from_screen(&text, &nonce).is_some() {
-            return Err("這個夥伴已經結束".into());
+            return Err(PARTNER_ENDED.into());
         }
         let panes = w.list(&snap.window.sock)?;
         if !panes.iter().any(|p| p.pane_id == snap.pane_id && !p.title.trim().is_empty()) {
@@ -187,15 +187,18 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         if screen.kind == super::claude_screen::ClaudeScreenKind::HeldMessage {
             return self.held_send(partner, session_pid, &snap, screen.cursor, &want, n);
         }
-        if screen.kind == super::claude_screen::ClaudeScreenKind::UsageMenu {
-            // 額度選單（#1512）：手機只拿得到「停下來等」「在這裡等」兩項（上面已核對 n 在選項裡），付費類按不到
+        use super::claude_screen::ClaudeScreenKind as K;
+        let kind = screen.kind;
+        // 額度選單、信任資料夾、略過權限警告、換帳號（#1512、#2439）：不送數字鍵（有的沒編號，有的數字對到哪一項看版本），
+        // 走 `usage_send_with` 那一套：方向鍵一格一格走、每格重讀，內容沒變而且游標到位才按 Enter
+        if matches!(kind, K::UsageMenu | K::TrustFolder | K::BypassWarning | K::OtherAccount) {
             let target = screen.options.iter().position(|o| o.n == n).ok_or("這個提示沒有這個選項")?;
             let mut recheck = || -> Result<Option<(usize, String)>, String> {
                 match self.phone_checked(partner, session_pid) {
-                    Ok((s2, sc, p2)) if sc.kind == super::claude_screen::ClaudeScreenKind::UsageMenu => Ok(Some((sc.cursor, phone_offer(&shown, &sc, p2, Some(&s2.cwd)).hash))),
-                    // 選單不在了（選到了、換成別的畫面）
+                    Ok((s2, sc, p2)) if sc.kind == kind => Ok(Some((sc.cursor, phone_offer(&shown, &sc, p2, Some(&s2.cwd)).hash))),
+                    // 選單不在了（選到了、換成別的畫面）；選「離開」的會連 Claude 一起結束
                     Ok(_) => Ok(None),
-                    Err(e) if e == PROMPT_GONE => Ok(None),
+                    Err(e) if e == PROMPT_GONE || e == PARTNER_ENDED => Ok(None),
                     Err(e) => Err(e),
                 }
             };

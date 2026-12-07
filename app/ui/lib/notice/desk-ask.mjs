@@ -26,7 +26,6 @@ export function createDeskAsk({ friend, friends, selfNode, signedIn, screen, pan
   const { askBox, askBody } = createAskView({
     friend, session,
     canOpen: () => !!pane()?.termBar?.ready,
-    silent: f => f?.awaiting === true,   // 信任資料夾、略過權限：工具列下那行已經在說了
     scroll: () => pane()?.scrollDown?.(),
   })
   const openAskTerm = () => { const p = pane(); if (p?.termBar?.ready && !p.termBar.on) p.toggleTerm() }

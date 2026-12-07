@@ -244,11 +244,17 @@ test('沒登入看別台的夥伴不問後台', async t => {
   assert.equal(a.seen.listed, 0)
 })
 
-test('信任資料夾那類（awaiting）工具列下已經在說，不另外出框', async t => {
+test('信任資料夾那類（awaiting）一樣出框：有請求給選項', async t => {
+  const a = start(t, { friend: { ...mine, awaiting: true } })
+  await a.tick(LOCAL_ASK_MS)
+  assert.equal(a.ask.askBox.value.mode, 'choose')
+})
+
+test('awaiting 但拿不到請求：框還是要有地方可去', async t => {
   const a = start(t, { friend: { ...mine, awaiting: true } })
   a.world.offer = null
   await a.tick(LOCAL_ASK_MS)
-  assert.equal(a.ask.askBox.value, null)
+  assert.ok(['open', 'away'].includes(a.ask.askBox.value?.mode), a.ask.askBox.value?.mode)
 })
 
 test('「開啟終端選擇」只開不關', async t => {
