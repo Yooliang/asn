@@ -7,7 +7,7 @@ import { nextReport, reportsDue } from '../core/report-reload.mjs'
 import { acctErrorText } from './acct-error.mjs'
 import { accountsErrorText as errText } from '../notice/plain-errors.mjs'
 import { makeAccountsApi } from '../core/tauri.mjs'
-import { createSwitchTracker, notTakenText, switchRowKey } from './switch-result.mjs'
+import { createSwitchTracker, notAllowedText, notTakenText, switchRowKey } from './switch-result.mjs'
 
 export const CURRENT_UNREADABLE = '讀不到目前登入的帳號'   // 跟 Rust claude_login::UNREADABLE_TEXT 同一句
 export const SWITCH_NOTICE = '已切換，開著的 Claude 視窗不用重開。'
@@ -58,7 +58,7 @@ export function remoteStatusText(st, email = '', waitedMs = 0) {
     case 'pending': return notTakenText(st, waitedMs) || '已送出，等對方電腦取走指令…'
     case 'taken': return '對方電腦正在等使用者按確認…'
     case 'ok': return `對方已切換到 ${email}。對方開著的 Claude 視窗不用重開。`
-    case 'denied': return '對方電腦上的使用者沒有同意。'
+    case 'denied': return notAllowedText(st) || '對方電腦上的使用者沒有同意。'
     case 'failed': return `切換失敗：${st.detail || '原因不明'}`
     default: return ''
   }
