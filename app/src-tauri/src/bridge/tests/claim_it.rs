@@ -12,7 +12,7 @@ pub(super) struct ClaimFake {
     /// 收到的每一次請求
     pub(super) posts: Vec<Value>,
     /// 接下來每次回應的狀態碼（先進先出；200＝正常）。用完照常回
-    script: VecDeque<u16>,
+    pub(super) script: VecDeque<u16>,
     /// 接下來每次回應固定給這個編號（先進先出；用完由要號鍵推出）
     ids: VecDeque<String>,
 }

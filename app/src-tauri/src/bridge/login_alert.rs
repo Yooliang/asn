@@ -75,6 +75,12 @@ impl LoginAlerts {
         a
     }
 
+    /// 夥伴代號換號：以代號當鍵的紀錄跟著換，同一次停住不重寄、也不漏寄
+    pub fn rekey(&mut self, from: &PartnerId, to: &PartnerId) {
+        self.told = std::mem::take(&mut self.told).into_iter().map(|k| k.rekeyed(from, to)).collect();
+        alert_key::rekey_map(&mut self.last_sent, from, to);
+    }
+
     pub fn save(&self, file: &Path) -> Result<(), String> {
         let mut told: Vec<&AlertKey> = self.told.iter().collect();
         told.sort();

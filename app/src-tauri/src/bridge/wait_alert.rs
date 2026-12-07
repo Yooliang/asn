@@ -69,6 +69,13 @@ impl WaitAlerts {
         a
     }
 
+    /// 夥伴代號換號：以代號當鍵的紀錄跟著換，同一次等待不重寄、也不漏寄
+    pub fn rekey(&mut self, from: &PartnerId, to: &PartnerId) {
+        alert_key::rekey_map(&mut self.seen, from, to);
+        alert_key::rekey_map(&mut self.told, from, to);
+        alert_key::rekey_map(&mut self.last_sent, from, to);
+    }
+
     pub fn save(&self, file: &Path) -> Result<(), String> {
         let body = json!({ "version": alert_key::FILE_VERSION, "told": self.told, "last_sent": self.last_sent });
         crate::settings::atomic::write(file, body.to_string().as_bytes(), crate::settings::atomic::STATE).map_err(|e| e.to_string())

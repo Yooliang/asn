@@ -32,7 +32,20 @@ impl AlertKey {
     pub fn as_str(&self) -> &str {
         &self.0
     }
+
+    /// 夥伴代號換號（向後台要到正式編號、後台併號）：以代號當鍵（`p:`）的換成新代號，以對話編號當鍵的不動
+    pub fn rekeyed(&self, from: &PartnerId, to: &PartnerId) -> AlertKey {
+        if self.0 == format!("p:{from}") { AlertKey(format!("p:{to}")) } else { self.clone() }
+    }
 }
+
+/// 一整張「鍵 → 值」表換號（見 [`AlertKey::rekeyed`]）
+pub fn rekey_map<V>(map: &mut HashMap<AlertKey, V>, from: &PartnerId, to: &PartnerId) {
+    *map = std::mem::take(map).into_iter().map(|(k, v)| (k.rekeyed(from, to), v)).collect();
+}
+
+#[cfg(test)]
+mod rekey_tests;
 
 /// 有夥伴代號與對話編號的視窗：「已通知過」的記錄就靠這兩樣認視窗
 pub trait Windowed {

@@ -12,6 +12,7 @@ use crate::partner::store::LoadNote;
 mod changed;
 mod claim;
 mod hold;
+mod rekey_notices;
 mod stall;
 mod vet;
 mod withheld;
@@ -345,6 +346,7 @@ impl Core {
             }
             self.known.rekey(from, to);
             self.just_closed.rekey(from, to);
+            self.rekey_reminders(from, to);
             for p in self.pending.iter_mut().filter(|p| p.target_id.as_ref() == Some(from)) {
                 p.target_id = Some(to.clone());
             }
