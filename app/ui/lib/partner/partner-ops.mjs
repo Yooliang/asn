@@ -477,7 +477,8 @@ function handoverLog(result) {
 // 進度：回 { phase, done, text, log? }。text 是狀態列那一行字（#1907：不放步驟清單、不放按鈕、不放路徑與模型名稱）。
 // 換班接手處理中依電腦端回報的階段（detail＝stage:代號）寫成同一行裡的「（第幾步／共幾步）」：請前任寫交接 → 關閉前任視窗 → 開新視窗；
 // log 是不放畫面、只給呼叫端寫進 ui.log 的細節（交接檔位置、模型、提醒）
-export function progressView(row, { op = row?.op, sentAt = 0, now = Date.now() } = {}) {
+// 名字帶 op：這是管理夥伴視窗的進度；「開新夥伴」的進度是 mobile-launch.mjs 的 launchProgressView，簽章不同（#2773）。
+export function opProgressView(row, { op = row?.op, sentAt = 0, now = Date.now() } = {}) {
   const waited = sentAt ? now - sentAt : 0
   const limit = row?.status !== 'taken' ? OP_GIVE_UP_MS : op === 'handover' ? HANDOVER_GIVE_UP_MS : op === 'rename' || op === 'model' ? QUEUE_GIVE_UP_MS : OP_GIVE_UP_MS
   switch (row?.status) {

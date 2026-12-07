@@ -11,7 +11,7 @@ import {
 import { plainChineseError } from '../../ui/lib/notice/plain-errors.mjs'
 import { FILL_NOT_LISTED, FILL_NOT_LISTED_HEAD, FILL_WAIT_MS, createKeylessWatch, listedHere } from '../../ui/lib/partner/keyless-watch.mjs'
 import { createOpRunner, runPartnerOp } from '../../ui/lib/partner/partner-ops-ui.mjs'
-import { UNKNOWN_PARTNER_PLAIN, isUnknownPartner, opErrorText, progressView } from '../../ui/lib/partner/partner-ops.mjs'
+import { UNKNOWN_PARTNER_PLAIN, isUnknownPartner, opErrorText, opProgressView } from '../../ui/lib/partner/partner-ops.mjs'
 import { currentResult, dismissResult } from '../../ui/lib/core/ui-kit.mjs'
 import { runBanner } from '../../ui/lib/mobile/mobile-ops.mjs'
 import { PID, fid } from '../fake-relay.mjs'
@@ -446,7 +446,7 @@ test('_2702_操作失敗_認不得這位夥伴_走結果提示_不提重新整�
 })
 test('_2702_操作失敗_後台回報認不得_任何動作都換白話且不接重試句', async () => {
   for (const op of ['close', 'restart', 'rename', 'handover', 'info']) {
-    const v = progressView({ status: 'failed', detail: RUST_UNKNOWN }, { op })
+    const v = opProgressView({ status: 'failed', detail: RUST_UNKNOWN }, { op })
     assert.equal(v.phase, 'failed'); assert.equal(v.noRetry, true, op)
     assert.ok(v.text.includes(UNKNOWN_PARTNER_PLAIN)); assert.doesNotMatch(v.text, /重新整理名單/)
     assert.doesNotMatch(runBanner({ view: v }).text, /再按一次就會重試/)

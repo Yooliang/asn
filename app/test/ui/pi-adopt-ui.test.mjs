@@ -1,7 +1,7 @@
 // 0.2 A5：接手使用者自己開的 pi（前景程序條目）。選單叫「接手」（跟 Grok 一致，用詞放在常數），要勾選確認才送；對話框照實寫會先關掉原本的 pi
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { ADOPT_LABEL, PI_ADOPT_ACK, buildOpRequest, dialogEngine, isPiAdoptable, menuItems, opFormError, progressView } from '../../ui/lib/partner/partner-ops.mjs'
+import { ADOPT_LABEL, PI_ADOPT_ACK, buildOpRequest, dialogEngine, isPiAdoptable, menuItems, opFormError, opProgressView } from '../../ui/lib/partner/partner-ops.mjs'
 import { opDialogText } from '../../ui/lib/partner/partner-ops-ui.mjs'
 
 const ctx = { machines: { H: { online: true, launcher: { profiles: [{ id: 'pi' }] } } }, loaded: true, signedIn: true }
@@ -37,9 +37,9 @@ test('對話框照實寫：會先關掉原本的 pi、正在回覆會中斷、�
 })
 
 test('完成的文字：一行說用同一段對話開了新的 pi 與名字；原本的 pi 是否留著只進 log', () => {
-  const v = progressView({ status: 'ok', result: { kind: 'pi_adopt', name: 'pi-專案', kept_terminal: true } }, { op: 'handover' })
+  const v = opProgressView({ status: 'ok', result: { kind: 'pi_adopt', name: 'pi-專案', kept_terminal: true } }, { op: 'handover' })
   assert.equal(v.text, '已接手，用同一段對話開了新的 pi「pi-專案」')
   assert.match(v.log.join(''), /原本的 pi 已關閉（終端機留著）.*「pi-專案」/)
   assert.doesNotMatch(v.text, /終端機/)
-  assert.match(progressView({ status: 'ok', result: { kind: 'pi_adopt', name: 'p', kept_terminal: false } }, { op: 'handover' }).log.join(''), /原本的 pi 已關閉，用同一段/, '終端機沒留著就不寫「留著」')
+  assert.match(opProgressView({ status: 'ok', result: { kind: 'pi_adopt', name: 'p', kept_terminal: false } }, { op: 'handover' }).log.join(''), /原本的 pi 已關閉，用同一段/, '終端機沒留著就不寫「留著」')
 })

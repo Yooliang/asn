@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { ACP_OPS, HANDOVER_GIVE_UP_MS, MENU_KEYS, ONLINE_OPS, OPS, OP_GIVE_UP_MS, QUEUE_GIVE_UP_MS, REASON, STALE_TEXT, buildOpRequest, infoRows, isAiPartner, isManageable, menuItems, opErrorText, opFormError, partnerEngine, progressView } from '../../ui/lib/partner/partner-ops.mjs'
+import { ACP_OPS, HANDOVER_GIVE_UP_MS, MENU_KEYS, ONLINE_OPS, OPS, OP_GIVE_UP_MS, QUEUE_GIVE_UP_MS, REASON, STALE_TEXT, buildOpRequest, infoRows, isAiPartner, isManageable, menuItems, opErrorText, opFormError, opProgressView, partnerEngine } from '../../ui/lib/partner/partner-ops.mjs'
 import { machinesByNode } from '../../ui/lib/mobile/mobile-launch.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'
 import { PID, fid } from '../fake-relay.mjs'
@@ -56,15 +56,15 @@ test('接手：送出前一定要勾「我已了解」（二次確認），沒�
 })
 
 test('接手完成：一行字說專屬工作者載入了同一段對話；成功後不再重複「先關掉終端機那個 grok」（接手前確認視窗已有）；不出現交接檔與「新視窗」', () => {
-  const v = progressView({ status: 'ok', result: { kind: 'adopt', name: 'grok-接手-專案', already: false } }, { op: 'handover' })
+  const v = opProgressView({ status: 'ok', result: { kind: 'adopt', name: 'grok-接手-專案', already: false } }, { op: 'handover' })
   assert.equal(v.phase, 'done')
   assert.equal(v.text, '已接手，專屬工作者「grok-接手-專案」載入了同一段對話')
   assert.doesNotMatch(v.text, /關掉終端機|新視窗|交接檔/)
   assert.equal(v.extra, undefined)
   assert.equal(v.steps, undefined)
   assert.equal(v.log, undefined, '接手 grok 沒有要寫進 log 的補充')
-  assert.equal(progressView({ status: 'ok', result: { kind: 'adopt', name: 'x', already: true } }, { op: 'handover' }).text, '已經接手過了（專屬工作者「x」）')
-  assert.match(progressView({ status: 'failed', detail: '找不到這個 grok 正在用的對話，所以不接手' }, { op: 'handover' }).text, /沒有成功：找不到這個 grok/)
+  assert.equal(opProgressView({ status: 'ok', result: { kind: 'adopt', name: 'x', already: true } }, { op: 'handover' }).text, '已經接手過了（專屬工作者「x」）')
+  assert.match(opProgressView({ status: 'failed', detail: '找不到這個 grok 正在用的對話，所以不接手' }, { op: 'handover' }).text, /沒有成功：找不到這個 grok/)
 })
 
 test('選單固定八項（詳情、改名、切換模型、關閉視窗、換班接手、喚醒、重開、移除）；在線的 Claude 視窗前五項能用，喚醒、重開、移除反灰並說明', () => {
@@ -156,7 +156,7 @@ test('送出前檢查與請求內容：只放該動作的欄位；節點與夥�
 
 test('換班接手的進度：請前任寫交接 → 關閉前任視窗 → 開新視窗 → 完成；一行字（第幾步／共三步），交接檔位置與提醒只進 log', () => {
   const t0 = 1_000_000
-  const at = (detail, now = t0 + 1000) => progressView({ status: 'taken', detail }, { op: 'handover', sentAt: t0, now })
+  const at = (detail, now = t0 + 1000) => opProgressView({ status: 'taken', detail }, { op: 'handover', sentAt: t0, now })
   assert.equal(at('stage:handoff').text, '請前任寫交接中…（第 1／3 步）')
   assert.equal(at('stage:closing').text, '關閉前任視窗中…（第 2／3 步）')
   assert.equal(at('stage:opening').text, '開新視窗中…（第 3／3 步）')
@@ -164,31 +164,31 @@ test('換班接手的進度：請前任寫交接 → 關閉前任視窗 → 開�
   assert.equal(at('').text, '正在處理…', '還沒回報階段')
   assert.equal(at('stage:evil <b>').text, '正在處理…', '看不懂的階段不外露')
   const p = 'C:/Users/x/.asn/handoff/交接/p_1/20261022-101500.md'
-  const done = progressView({ status: 'ok', result: { handoff_path: p, handoff_done: true } }, { op: 'handover' })
+  const done = opProgressView({ status: 'ok', result: { handoff_path: p, handoff_done: true } }, { op: 'handover' })
   assert.deepEqual([done.phase, done.text, done.log, done.extra, done.steps], ['done', '已換班，新視窗接手了', ['交接檔：' + p], undefined, undefined])
-  const partial = progressView({ status: 'ok', result: { handoff_path: 'D:/h/a.md', handoff_done: false } }, { op: 'handover' })
+  const partial = opProgressView({ status: 'ok', result: { handoff_path: 'D:/h/a.md', handoff_done: false } }, { op: 'handover' })
   assert.match(partial.log.join(' '), /前任沒有寫完交接/)
   assert.doesNotMatch(partial.text, /前任沒有寫完|D:/, '畫面那行字不放提醒與路徑')
-  assert.equal(progressView({ status: 'ok' }, { op: 'handover' }).log, undefined, '沒有結果也不壞')
-  assert.deepEqual(progressView({ status: 'ok' }, { op: 'resume' }), { phase: 'done', done: true, text: '已喚醒，視窗開好了。' })
+  assert.equal(opProgressView({ status: 'ok' }, { op: 'handover' }).log, undefined, '沒有結果也不壞')
+  assert.deepEqual(opProgressView({ status: 'ok' }, { op: 'resume' }), { phase: 'done', done: true, text: '已喚醒，視窗開好了。' })
   // 處理中的上限：換班接手要等前任寫交接，放寬到 15 分鐘；其他動作仍是 3 分鐘
   assert.equal(at('stage:handoff', t0 + OP_GIVE_UP_MS + 1).done, false)
   assert.equal(at('stage:handoff', t0 + HANDOVER_GIVE_UP_MS + 1).done, true)
-  assert.equal(progressView({ status: 'taken' }, { op: 'close', sentAt: t0, now: t0 + OP_GIVE_UP_MS + 1 }).done, true)
+  assert.equal(opProgressView({ status: 'taken' }, { op: 'close', sentAt: t0, now: t0 + OP_GIVE_UP_MS + 1 }).done, true)
   // 改名、切換模型遇到忙碌視窗會排隊等（電腦端最多 10 分鐘）：回報 stage:queued 顯示排隊中，上限放寬到 15 分鐘
   for (const op of ['rename', 'model']) {
-    const q = progressView({ status: 'taken', detail: 'stage:queued' }, { op, sentAt: t0, now: t0 + OP_GIVE_UP_MS + 1 })
+    const q = opProgressView({ status: 'taken', detail: 'stage:queued' }, { op, sentAt: t0, now: t0 + OP_GIVE_UP_MS + 1 })
     assert.deepEqual([q.phase, q.done, q.text], ['working', false, '排隊中，等它忙完…'], op)
-    assert.equal(progressView({ status: 'taken', detail: 'stage:queued' }, { op, sentAt: t0, now: t0 + QUEUE_GIVE_UP_MS + 1 }).done, true, op)
+    assert.equal(opProgressView({ status: 'taken', detail: 'stage:queued' }, { op, sentAt: t0, now: t0 + QUEUE_GIVE_UP_MS + 1 }).done, true, op)
   }
   assert.equal(QUEUE_GIVE_UP_MS > 10 * 60 * 1000, true)
-  assert.equal(progressView({ status: 'pending' }, { op: 'handover', sentAt: t0, now: t0 + OP_GIVE_UP_MS + 1 }).done, true, '還沒被取走照舊 3 分鐘')
+  assert.equal(opProgressView({ status: 'pending' }, { op: 'handover', sentAt: t0, now: t0 + OP_GIVE_UP_MS + 1 }).done, true, '還沒被取走照舊 3 分鐘')
   assert.equal(HANDOVER_GIVE_UP_MS > 10 * 60 * 1000, true)
 })
 
 test('換班接手等子代理（#1908）：寫「等 N 個子代理做完」；拿不到件數寫「等它把手上的工作做完」；等待期間不被當成逾時', () => {
   const t0 = 1_000_000
-  const at = (detail, now = t0 + 1000) => progressView({ status: 'taken', detail }, { op: 'handover', sentAt: t0, now })
+  const at = (detail, now = t0 + 1000) => opProgressView({ status: 'taken', detail }, { op: 'handover', sentAt: t0, now })
   assert.equal(at('stage:agents:3').text, '等 3 個子代理做完…（第 1／3 步）')
   assert.equal(at('stage:agents:1').text, '等 1 個子代理做完…（第 1／3 步）')
   assert.equal(at('stage:agents').text, '等它把手上的工作做完…（第 1／3 步）', '沒帶件數不猜數字')
@@ -202,7 +202,7 @@ test('換班接手等子代理（#1908）：寫「等 N 個子代理做完」；
 test('換班接手等子代理（#1908）：寫出已經等了多久；超過 15 分鐘同一行加「按關閉視窗放行」的提示，只放文字', () => {
   const t0 = 1_000_000
   const min = m => m * 60 * 1000
-  const at = (detail, m) => progressView({ status: 'taken', detail }, { op: 'handover', sentAt: t0, now: t0 + min(m) })
+  const at = (detail, m) => opProgressView({ status: 'taken', detail }, { op: 'handover', sentAt: t0, now: t0 + min(m) })
   assert.equal(at('stage:agents:2', 0.5).text, '等 2 個子代理做完…（第 1／3 步）', '不到 1 分鐘不寫已等多久')
   assert.equal(at('stage:agents:2', 2).text, '等 2 個子代理做完…（第 1／3 步，已等 2 分鐘）')
   assert.equal(at('stage:agents:2', 14.9).text, '等 2 個子代理做完…（第 1／3 步，已等 14 分鐘）', '14 分多還沒到提示門檻')
@@ -236,20 +236,20 @@ test('錯誤翻成中文：後台代碼、沒登入、斷線、舊後台；看�
 
 test('進度：已送出 → 電腦正在處理 → 完成／失敗原因；等太久顯示版本可能太舊', () => {
   const t0 = 1_000_000
-  assert.deepEqual(progressView({ status: 'pending' }, { sentAt: t0, now: t0 + 1000 }), { phase: 'sent', done: false, text: '正在發送指令…' })
-  assert.deepEqual(progressView({ status: 'taken' }, { sentAt: t0, now: t0 + 1000 }), { phase: 'working', done: false, text: '正在處理…' })
-  assert.equal(progressView({ status: 'ok' }, { op: 'rename' }).text, '已改名。')
-  assert.match(progressView({ status: 'ok' }, { op: 'close' }).text, /已關閉/)
-  assert.equal(progressView({ status: 'ok' }, { op: 'handover' }).text, '已換班，新視窗接手了')
-  assert.equal(progressView({ status: 'ok', op: 'model' }).text, '已切換模型。', 'op 取自那一筆')
-  assert.ok(progressView({ status: 'ok' }).done)
-  assert.equal(progressView({ status: 'failed', detail: '找不到這個視窗' }).text, '沒有成功：找不到這個視窗')
-  assert.equal(progressView({ status: 'failed', detail: 'expired' }).text, `沒有成功：${STALE_TEXT}`)
-  assert.equal(progressView({ status: 'failed', detail: 'Error: ENOENT' }).text, '沒有成功：電腦端回報失敗', '英文錯誤不外露')
-  assert.equal(progressView({ status: 'failed', detail: '' }).text, '沒有成功：沒有說明原因')
-  assert.match(progressView({ status: 'unconfirmed' }).text, /還沒確認/)
+  assert.deepEqual(opProgressView({ status: 'pending' }, { sentAt: t0, now: t0 + 1000 }), { phase: 'sent', done: false, text: '正在發送指令…' })
+  assert.deepEqual(opProgressView({ status: 'taken' }, { sentAt: t0, now: t0 + 1000 }), { phase: 'working', done: false, text: '正在處理…' })
+  assert.equal(opProgressView({ status: 'ok' }, { op: 'rename' }).text, '已改名。')
+  assert.match(opProgressView({ status: 'ok' }, { op: 'close' }).text, /已關閉/)
+  assert.equal(opProgressView({ status: 'ok' }, { op: 'handover' }).text, '已換班，新視窗接手了')
+  assert.equal(opProgressView({ status: 'ok', op: 'model' }).text, '已切換模型。', 'op 取自那一筆')
+  assert.ok(opProgressView({ status: 'ok' }).done)
+  assert.equal(opProgressView({ status: 'failed', detail: '找不到這個視窗' }).text, '沒有成功：找不到這個視窗')
+  assert.equal(opProgressView({ status: 'failed', detail: 'expired' }).text, `沒有成功：${STALE_TEXT}`)
+  assert.equal(opProgressView({ status: 'failed', detail: 'Error: ENOENT' }).text, '沒有成功：電腦端回報失敗', '英文錯誤不外露')
+  assert.equal(opProgressView({ status: 'failed', detail: '' }).text, '沒有成功：沒有說明原因')
+  assert.match(opProgressView({ status: 'unconfirmed' }).text, /還沒確認/)
   for (const s of ['pending', 'taken']) {
-    const v = progressView({ status: s }, { sentAt: t0, now: t0 + OP_GIVE_UP_MS + 1 })
+    const v = opProgressView({ status: s }, { sentAt: t0, now: t0 + OP_GIVE_UP_MS + 1 })
     assert.deepEqual([v.phase, v.done, v.text], ['failed', true, `沒有成功：${STALE_TEXT}`])
   }
   assert.equal(STALE_TEXT, 'ASN 版本可能太舊，或沒有在跑')
@@ -334,18 +334,18 @@ test('ACP 工作者的項目也受登入、開放、離線的條件管；離線�
 test('ACP 工作者的「關閉」：送出的請求只有節點、夥伴代號、動作；完成文字一行說名單上顯示已停止、可重開；設定檔沒改改放 log', () => {
   const f = W('H', 'Gemini', { engine: 'gemini' })
   assert.deepEqual(buildOpRequest(f, 'close', {}), { node: 'H', partner_id: PID('H', 'Gemini'), op: 'close' })
-  const v = progressView({ status: 'ok', result: { kind: 'acp', stopped: true } }, { op: 'close' })
+  const v = opProgressView({ status: 'ok', result: { kind: 'acp', stopped: true } }, { op: 'close' })
   assert.equal(v.text, '已關閉，名單上顯示「已停止」，按「重開」可恢復')
   assert.doesNotMatch(v.text, /設定檔/)
   assert.match(v.log.join(''), /設定檔沒改/)
-  assert.match(progressView({ status: 'ok' }, { op: 'close' }).text, /視窗已關閉/, 'Claude 視窗的說法不變')
+  assert.match(opProgressView({ status: 'ok' }, { op: 'close' }).text, /視窗已關閉/, 'Claude 視窗的說法不變')
 })
 
 test('重開：只送節點、夥伴代號、動作；送出前不用填任何東西；進度完成文字', () => {
   const f = W('H', 'Gemini', { engine: 'gemini' })
   assert.deepEqual(buildOpRequest(f, 'restart', { newName: 'x', note: 'y', model: 'z' }), { node: 'H', partner_id: PID('H', 'Gemini'), op: 'restart' })
   assert.equal(opFormError(f, 'restart', {}), '')
-  assert.equal(progressView({ status: 'ok' }, { op: 'restart' }).text, '已重開，對話保留。')
+  assert.equal(opProgressView({ status: 'ok' }, { op: 'restart' }).text, '已重開，對話保留。')
 })
 
 test('ACP 工作者的詳情：引擎、模型、權限、工作資料夾、程序、對話接續都是中文標籤；沒有的欄位不列', () => {
@@ -361,22 +361,22 @@ test('ACP 工作者的詳情：引擎、模型、權限、工作資料夾、程�
 })
 
 test('換班接手完成：ACP 工作者沒有請前任寫交接，說明新對話第一句是接班說明、附往來記錄當前情', () => {
-  const v = progressView({ status: 'ok', result: { kind: 'acp', handoff_done: false } }, { op: 'handover' })
+  const v = opProgressView({ status: 'ok', result: { kind: 'acp', handoff_done: false } }, { op: 'handover' })
   assert.deepEqual(v.log, ['這類夥伴沒有請前任寫交接；新對話第一句是接班說明，並附上收發室替它記的往來記錄當前情。'])
   assert.equal(v.extra, undefined)
   assert.doesNotMatch(v.text, /接班說明|往來記錄/)
-  const c = progressView({ status: 'ok', result: { handoff_done: false } }, { op: 'handover' })
+  const c = opProgressView({ status: 'ok', result: { handoff_done: false } }, { op: 'handover' })
   assert.deepEqual(c.log, ['前任沒有寫完交接，新夥伴會以前任的對話紀錄為主。'])
 })
 
 test('換班接手完成：結果說出新視窗用的模型（和前任一樣）；沒回報模型就不寫', () => {
-  const v = progressView({ status: 'ok', result: { handoff_path: 'C:/h/x.md', handoff_done: true, model: 'claude-opus-5-5' } }, { op: 'handover' })
+  const v = opProgressView({ status: 'ok', result: { handoff_path: 'C:/h/x.md', handoff_done: true, model: 'claude-opus-5-5' } }, { op: 'handover' })
   assert.deepEqual(v.log, ['交接檔：C:/h/x.md', '新視窗用的模型：claude-opus-5-5（和前任一樣）'])
   assert.equal(v.text, '已換班，新視窗接手了')
   assert.doesNotMatch(v.text, /[/\\]|opus|交接檔/, '畫面文字不含路徑與模型名稱')
-  assert.deepEqual(progressView({ status: 'ok', result: { handoff_done: true, model: 'opus[1m]', model_basis: 'launch_same' } }, { op: 'handover' }).log, ['新視窗用的模型：opus[1m]（和前任一樣）'])
-  assert.deepEqual(progressView({ status: 'ok', result: { handoff_done: true, model: 'opus', model_basis: 'launch' } }, { op: 'handover' }).log, ['新視窗用的模型：opus（讀不到前任現在用的，沿用它啟動時的設定）'], '退回啟動參數時不寫「和前任一樣」')
-  assert.equal(progressView({ status: 'ok', result: { handoff_done: true, model: null } }, { op: 'handover' }).log, undefined, '沒回報模型就不寫')
+  assert.deepEqual(opProgressView({ status: 'ok', result: { handoff_done: true, model: 'opus[1m]', model_basis: 'launch_same' } }, { op: 'handover' }).log, ['新視窗用的模型：opus[1m]（和前任一樣）'])
+  assert.deepEqual(opProgressView({ status: 'ok', result: { handoff_done: true, model: 'opus', model_basis: 'launch' } }, { op: 'handover' }).log, ['新視窗用的模型：opus（讀不到前任現在用的，沿用它啟動時的設定）'], '退回啟動參數時不寫「和前任一樣」')
+  assert.equal(opProgressView({ status: 'ok', result: { handoff_done: true, model: null } }, { op: 'handover' }).log, undefined, '沒回報模型就不寫')
 })
 
 test('內建通道工作者的改名（B5，#266）：在線可用、已停止反灰且說明 20 字內；送出內容與表單檢查同其他夥伴；電腦端的簡短說明照實顯示', () => {

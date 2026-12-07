@@ -194,11 +194,13 @@ export const modelUsedOf = (row, used = '') => {
 }
 // label＝實際型號的顯示名（呼叫端用那台的清單查，usedModelLabel；沒給或查不到就用代號本身）
 export const NO_MODEL_REPORTED_TEXT = '（那台沒有回報實際使用的型號）'
-export function progressView(row, appeared, name = '', model = '', { used = '', picked = '', label = '' } = {}) {
+// 名字帶 launch：這是「開新夥伴」的進度；管理夥伴視窗的進度是 partner-ops.mjs 的 opProgressView，簽章不同（#2773）。
+// appeared 只認 true（appearedIn 回的就是布林）：拿錯函式把 { op } 之類的物件傳進來時，不能當成「名單上出現了」而說已經開好。
+export function launchProgressView(row, appeared, name = '', model = '', { used = '', picked = '', label = '' } = {}) {
   const m = String(model ?? '').trim()
   const actual = modelUsedOf(row, used)
   const shown = actual ? (String(label ?? '').trim() || actual) : ''
-  if (appeared) {
+  if (appeared === true) {
     if (actual) return { phase: 'done', text: `「${name}」已經開好了（型號：${shown}），可以直接對話。` }
     if (m) return { phase: 'done', text: `「${name}」已經開好了（型號：${m}），可以直接對話。` }
     // 有選型號、那台卻沒說實際用了哪個：照實講，不寫成已套用

@@ -2,7 +2,7 @@
 import { test, mock, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { CODE_TEXT, MODEL_PICK_ERR, NO_MODEL_REPORTED_TEXT, buildLaunchRequest, launchErrorText, launchFormError, modelUsedOf, progressView } from '../../ui/lib/mobile/mobile-launch.mjs'
+import { CODE_TEXT, MODEL_PICK_ERR, NO_MODEL_REPORTED_TEXT, buildLaunchRequest, launchErrorText, launchFormError, launchProgressView, modelUsedOf } from '../../ui/lib/mobile/mobile-launch.mjs'
 import { launchModelView, pickKeptWhenShown, pickedModel, remoteLaunchModelChoice, usedModelLabel } from '../../ui/lib/launch/remote-launch-models.mjs'
 import { createModelLoader } from '../../ui/lib/launch/local-models.mjs'
 import { acpListVendor, acpListWhere } from '../../ui/lib/partner/partner-ops-ui.mjs'
@@ -204,23 +204,23 @@ test('bad_model、model_unsupported 的中文跟後台 launch.ts 逐字相同（
 // ---- 實際型號 ----
 test('開好後顯示實際型號：用那台回報的 model_used；沒有回報就不提型號，也不拿選的值頂替', () => {
   const done = { status: 'ok', model_used: 'gemini-4-argon-high' }
-  assert.equal(progressView(done, true, '小格').text, '「小格」已經開好了（型號：gemini-4-argon-high），可以直接對話。')
-  assert.equal(progressView(done, false, '小格').text, '那台已經開好（型號：gemini-4-argon-high），等它出現在名單上…')
+  assert.equal(launchProgressView(done, true, '小格').text, '「小格」已經開好了（型號：gemini-4-argon-high），可以直接對話。')
+  assert.equal(launchProgressView(done, false, '小格').text, '那台已經開好（型號：gemini-4-argon-high），等它出現在名單上…')
   // 沒指定型號：跟以前一樣
-  assert.equal(progressView({ status: 'ok' }, true, '小格').text, '「小格」已經開好了，可以直接對話。')
+  assert.equal(launchProgressView({ status: 'ok' }, true, '小格').text, '「小格」已經開好了，可以直接對話。')
   // 有選型號、那台沒回報 model_used：照實說，不寫成已套用、不把選的值寫上去
-  const t = progressView({ status: 'ok' }, true, '小格', '', { picked: 'opus' }).text
+  const t = launchProgressView({ status: 'ok' }, true, '小格', '', { picked: 'opus' }).text
   assert.equal(t, '「小格」已經開好了，可以直接對話。（那台沒有回報實際使用的型號）'); assert.equal(NO_MODEL_REPORTED_TEXT, '（那台沒有回報實際使用的型號）'); assert.ok(!t.includes('opus'))
   // 名單上那個新視窗回報的模型也叫「型號」（畫面上不再有「模型：」）
-  assert.equal(progressView(null, true, '小格', 'sonnet').text, '「小格」已經開好了（型號：sonnet），可以直接對話。')
+  assert.equal(launchProgressView(null, true, '小格', 'sonnet').text, '「小格」已經開好了（型號：sonnet），可以直接對話。')
   // 顯示名：呼叫端用那台的清單查到的名字；沒給就用代號
-  assert.equal(progressView(done, true, '小格', '', { label: 'Gemini 4 Argon (High)' }).text, '「小格」已經開好了（型號：Gemini 4 Argon (High)），可以直接對話。')
-  assert.equal(progressView(done, false, '小格', '', { label: 'Gemini 4 Argon (High)' }).text, '那台已經開好（型號：Gemini 4 Argon (High)），等它出現在名單上…')
-  assert.equal(progressView({ status: 'ok' }, true, '小格', '', { label: 'X' }).text, '「小格」已經開好了，可以直接對話。', '沒有實際型號就不顯示 label')
+  assert.equal(launchProgressView(done, true, '小格', '', { label: 'Gemini 4 Argon (High)' }).text, '「小格」已經開好了（型號：Gemini 4 Argon (High)），可以直接對話。')
+  assert.equal(launchProgressView(done, false, '小格', '', { label: 'Gemini 4 Argon (High)' }).text, '那台已經開好（型號：Gemini 4 Argon (High)），等它出現在名單上…')
+  assert.equal(launchProgressView({ status: 'ok' }, true, '小格', '', { label: 'X' }).text, '「小格」已經開好了，可以直接對話。', '沒有實際型號就不顯示 label')
   // 這一輪沒查到（row 是 null）時沿用之前拿到的
-  assert.equal(progressView(null, true, '小格', '', { used: 'opus' }).text, '「小格」已經開好了（型號：opus），可以直接對話。')
+  assert.equal(launchProgressView(null, true, '小格', '', { used: 'opus' }).text, '「小格」已經開好了（型號：opus），可以直接對話。')
   // model_used 優先於名單上那個視窗回報的模型
-  assert.equal(progressView(done, true, '小格', 'other').text, '「小格」已經開好了（型號：gemini-4-argon-high），可以直接對話。')
+  assert.equal(launchProgressView(done, true, '小格', 'other').text, '「小格」已經開好了（型號：gemini-4-argon-high），可以直接對話。')
   // 壞的 model_used 不採用
   assert.equal(modelUsedOf({ model_used: 'a b' }), ''); assert.equal(modelUsedOf({ model_used: 5 }), ''); assert.equal(modelUsedOf(null, 'x'), 'x')
 })
@@ -310,7 +310,7 @@ test('接線：手機開新夥伴有型號下拉與「再查一次」、電腦�
   const html = read('ui/pages/m/m.html'), m = jsSource('ui/pages/m/m.js'), list = jsSource('ui/pages/list/list.js'), lhtml = read('ui/pages/list/list.html')
   assert.match(m, /buildLaunchRequest\(lch, \{[^}]*model: lchModelPick\.value/, '送出帶選的型號')
   assert.match(m, /modelOk: !lch\.model \|\| !!lchModelPick\.value/)
-  assert.match(m, /progressView\(row, appeared, t\.name,[\s\S]*?\{ used, picked: t\.model, label \}\)/, '進度顯示實際型號（顯示名）')
+  assert.match(m, /launchProgressView\(row, appeared, t\.name,[\s\S]*?\{ used, picked: t\.model, label \}\)/, '進度顯示實際型號（顯示名）')
   assert.match(m, /label = usedModelLabel\(lchData\.machines\[t\.node\]\?\.launcher, used\)/, '顯示名用那台的清單查')
   // 切換模型剛進入讀取：沒有結果的第一拍也算「正在讀取」，不先露出空的輸入框
   assert.match(m, /opsAcpWhere\.value \? opsAcpViews\.value\.gemini \?\? \{ state: 'pending', models: \[\], note: PENDING_TEXT/)
