@@ -82,3 +82,17 @@ test('#1253 通知種類 mux_down／mux_blind 在介面通知中心與後台 rel
   assert.ok(defs.length >= 1, '後台要有 asn_relay_mux_blind_notice 函式（任一支 migration 定義即可）')
   assert.match(relay, /asn_relay_mux_blind_notice/, 'relay 要呼叫它')
 })
+
+test('#2863 固定版本檔的 linux_aarch64 表：空表合法；有鍵時每個鍵都要有 tarball（含 aarch64、不與 x64 同名）、sha256（64 位十六進位）、size（>0）', () => {
+  const arm = PINS.linux_aarch64
+  assert.ok(arm && typeof arm === 'object' && !Array.isArray(arm), 'wezterm-pins.json 要有 linux_aarch64（可以是空表）')
+  const x64Names = new Set(Object.values(PINS.linux).map(v => v.tarball))
+  for (const [key, v] of Object.entries(arm)) {
+    assert.ok(typeof v.tarball === 'string' && v.tarball.includes('aarch64'), `${key}：tarball 檔名要含 aarch64`)
+    assert.ok(!x64Names.has(v.tarball), `${key}：tarball 檔名不能與 x64 的相同`)
+    assert.match(v.sha256, /^[0-9a-f]{64}$/, `${key}：sha256`)
+    assert.ok(Number.isInteger(v.size) && v.size > 0, `${key}：size`)
+  }
+  // 2a 先放空表；2c 填資料時把這一條改成實際鍵（第一版預計 ubuntu-22.04、debian-12）
+  assert.deepEqual(Object.keys(arm), [], '2a 的 ARM 表是空的')
+})
