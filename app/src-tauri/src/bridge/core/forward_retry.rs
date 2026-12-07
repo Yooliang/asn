@@ -16,12 +16,12 @@ const FIRST_NOTICE: &str = "你寄給「{收件人}」的信轉交失敗，對�
 const FINAL_NOTICE: &str = "你寄給「{收件人}」的信多次轉交失敗，對方沒有收到；需要的話請重寄或改用其他方式聯絡。";
 const WHO: &str = "{收件人}";
 
-pub fn first_notice_text(target: &str) -> String {
-    FIRST_NOTICE.replace(WHO, target)
+pub fn first_notice_text(recipient: &str) -> String {
+    FIRST_NOTICE.replace(WHO, recipient)
 }
 
-pub fn final_notice_text(target: &str) -> String {
-    FINAL_NOTICE.replace(WHO, target)
+pub fn final_notice_text(recipient: &str) -> String {
+    FINAL_NOTICE.replace(WHO, recipient)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -40,9 +40,9 @@ struct Entry {
 
 #[derive(Default)]
 pub(in crate::bridge) struct RetryBook {
-    items: HashMap<String, Entry>,
+    items: crate::key_tables::MailIdTable<Entry>,
     /// 收到過 SENT 的編號：永遠不重試
-    sent: HashSet<String>,
+    sent: crate::key_tables::MailIdSet,
 }
 
 impl Core {
