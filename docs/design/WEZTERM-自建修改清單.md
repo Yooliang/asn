@@ -61,5 +61,5 @@
 ## ARM（aarch64）包與追加流程（#2863）
 
 - `wezterm-build.yml` 另在 ARM runner 建 Ubuntu22.04、Debian12 兩包（容器、腳本、實測與 x64 相同）。雜湊與來源另放 `SHA256SUMS.aarch64`、`SOURCE.aarch64.txt`，原本的 `SHA256SUMS`、`SOURCE.txt` 不動。之後發新版會一起帶上。
-- 補到既有 release：由雯在 main 手動觸發 `wezterm-build.yml`，`mode` 選 `append-aarch64`。腳本 `build/wezterm/wezterm-aarch64-release.mjs` 先核對修補與建置腳本內容和該版當時相同、沒有同名資產，通過才上傳；只加不換。
+- 補到既有 release：由雯在 main 手動觸發 `wezterm-build.yml`，`mode` 選 `append-aarch64`。腳本 `build/wezterm/wezterm-aarch64-release.mjs` 先核對修補、建置腳本內容與 workflow 的建置步驟和該版當時相同、沒有同名資產，通過才上傳；只加不換。asn.4 及更早的 release 因腳本路徑不同，步驟比對不會通過，不能再追加。
 - 中途失敗：停下來回報領隊（紀錄與執行摘要會列出已上傳哪些）。不自動刪除任何資產，也不直接重跑覆蓋。

@@ -4,12 +4,14 @@
 //   check   <dist-aarch64>  追加前：核對 release、原始碼零差異、沒有同名資產，存下目前資產清單，再做 prepare（之後 workflow 做 attest）
 //   upload  <dist-aarch64>  attest 之後：逐一上傳（先兩個包、再兩個文字檔），最後核對舊資產一個都沒變、只多這四個
 // 任何一步不符就丟錯、非零結束，不做任何補救。
+// asn.4 及更早的 release 因腳本路徑不同（#2697 之前是 .github/scripts），步驟比對不會通過，不能再追加。
 import { execFileSync } from 'node:child_process'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
+import { parseWorkflowYaml } from '../../app/test/helpers/workflow-yaml.mjs'
 
 export const ARM_LABELS = Object.freeze(['Debian12', 'Ubuntu22.04'])
 export const SUMS_NAME = 'SHA256SUMS.aarch64'
@@ -23,7 +25,8 @@ export const SCRIPT_DIRS = Object.freeze(['.github/scripts', 'build/wezterm'])
 export const PRODUCT_SCRIPTS = Object.freeze([
   'wezterm-src-prepare.sh', 'wezterm-apply-patches.sh', 'wezterm-build-linux.sh', 'wezterm-mux-smoke.sh', 'wezterm-heartbeat-test.sh',
 ])
-export const PRODUCT_ENV = Object.freeze(['UPSTREAM_TAG', 'UPSTREAM_SHA', 'PATCH_SHA', 'RUST_VERSION', 'ASN_SUFFIX'])
+// build-linux 的 job 層只准這些鍵；env、container、defaults、services 這類會改變步驟執行環境的一律擋
+export const BUILD_JOB_KEYS = Object.freeze(['name', 'runs-on', 'timeout-minutes', 'strategy', 'steps', 'needs', 'if'])
 
 const fail = msg => { throw new Error(msg) }
 const need = (env, k) => env[k] || fail(`缺少環境變數 ${k}`)
@@ -58,7 +61,7 @@ export function prepare(dir, env, { sourceNote = '', log = console.log } = {}) {
   log(sums)
 }
 
-// ---- 原始碼與建置設定零差異核對 ----
+// ---- 原始碼、建置步驟與建置設定零差異核對 ----
 const gitOut = (repo, args) => execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 })
 
 /** commit 裡某幾個資料夾下的檔：[{ path, blob }]（blob 是 git 依內容算的雜湊） */
@@ -84,11 +87,41 @@ function productFiles(repo, commit) {
   return out
 }
 
-function workflowValues(text) {
-  const env = {}
-  for (const k of PRODUCT_ENV) env[k] = new RegExp(`^  ${k}: '([^']*)'`, 'm').exec(text)?.[1] ?? fail(`workflow 讀不到 ${k}`)
+/**
+ * build-linux 從第一步到第一個上傳步驟之前的原文行。整行註解與空行不比，但接在行尾「\」後面的要留著（它會把指令切斷）。
+ * 第一個上傳步驟之後只准是上傳步驟。擷取不到或和解析結果對不起來就失敗。
+ */
+function buildSteps(text, job, where) {
+  const lines = text.split('\n')
+  const jobAt = lines.indexOf('  build-linux:', lines.indexOf('jobs:') + 1)
+  const stepsAt = jobAt < 0 ? -1 : lines.indexOf('    steps:', jobAt + 1)
+  const parsed = Array.isArray(job.steps) ? job.steps : []
+  const chunks = []
+  for (let i = stepsAt + 1; stepsAt >= 0 && i < lines.length; i++) {
+    const line = lines[i]
+    const skip = /^\s*(#.*)?$/.test(line)
+    if (!skip && /^ {0,4}\S/.test(line)) break
+    if (line.startsWith('      - ')) chunks.push([])
+    if (!skip || lines[i - 1].endsWith('\\')) chunks.at(-1)?.push(line.replaceAll('${{ matrix.suffix }}', ''))
+  }
+  if (!chunks.length || chunks.length !== parsed.length) fail(`${where} 的 workflow 擷取不到 build-linux 的步驟，沒辦法核對`)
+  const isUpload = s => String(s?.uses ?? '').startsWith('actions/upload-artifact@') && s.run === undefined
+  const first = parsed.findIndex(isUpload)
+  if (first < 1) fail(`${where} 的 build-linux 找不到上傳步驟，或上傳之前沒有任何建置步驟，沒辦法核對`)
+  const extra = parsed.slice(first).filter(s => !isUpload(s))
+  if (extra.length) fail(`${where} 的 build-linux 在上傳產物之後還有別的步驟：${extra.map(s => s?.name ?? s?.uses ?? '（沒有名稱）').join('、')}`)
+  return chunks.slice(0, first).flat()
+}
+
+function workflowValues(text, where) {
+  const { doc } = parseWorkflowYaml(text, `${where} 的 ${WORKFLOW_PATH}`)
+  const job = doc?.jobs?.['build-linux'] ?? fail(`${where} 的 workflow 找不到 build-linux`)
+  if (doc.defaults !== undefined) fail(`${where} 的 workflow 有頂層 defaults，沒辦法核對`)
+  const keys = Object.keys(job).filter(k => !BUILD_JOB_KEYS.includes(k))
+  if (keys.length) fail(`${where} 的 build-linux 有不允許的設定：${keys.join('、')}`)
+  const env = doc.env ?? fail(`${where} 的 workflow 讀不到頂層 env`)
   const rows = [...text.matchAll(/^\s*- \{ (image: .*) \}\s*$/gm)].map(m => Object.fromEntries([...m[1].matchAll(/(\w+): '([^']*)'/g)].map(x => [x[1], x[2]])))
-  return { env, rows }
+  return { env, rows, steps: buildSteps(text, job, where) }
 }
 
 /** release 當時的 commit 與這次建置的 commit，影響產物的檔案內容與設定要完全相同；回傳比過的清單 */
@@ -103,9 +136,13 @@ export function sourceDiff(repo, releaseCommit, buildCommit) {
   }
   for (const name of now.keys()) if (!then.has(name)) problems.push(`多了檔案：${name}`)
 
-  const a = workflowValues(gitOut(repo, ['show', `${releaseCommit}:${WORKFLOW_PATH}`]).replace(/\r\n/g, '\n'))
-  const b = workflowValues(gitOut(repo, ['show', `${buildCommit}:${WORKFLOW_PATH}`]).replace(/\r\n/g, '\n'))
-  for (const k of PRODUCT_ENV) if (a.env[k] !== b.env[k]) problems.push(`workflow 的 ${k} 不同：當時 ${a.env[k]}，現在 ${b.env[k]}`)
+  const a = workflowValues(gitOut(repo, ['show', `${releaseCommit}:${WORKFLOW_PATH}`]).replace(/\r\n/g, '\n'), 'release 當時')
+  const b = workflowValues(gitOut(repo, ['show', `${buildCommit}:${WORKFLOW_PATH}`]).replace(/\r\n/g, '\n'), '這次建置')
+  for (const k of new Set([...Object.keys(a.env), ...Object.keys(b.env)])) {
+    if (a.env[k] !== b.env[k]) problems.push(`workflow 的 ${k} 不同：當時 ${a.env[k] ?? '（沒有）'}，現在 ${b.env[k] ?? '（沒有）'}`)
+  }
+  const at = Array.from({ length: Math.max(a.steps.length, b.steps.length) }, (_, i) => i).find(i => a.steps[i] !== b.steps[i])
+  if (at !== undefined) problems.push(`build-linux 的建置步驟不同（第 ${at + 1} 行起）：當時「${a.steps[at]?.trim() ?? '（沒有）'}」，現在「${b.steps[at]?.trim() ?? '（沒有）'}」`)
   const arm = b.rows.filter(r => r.family === 'aarch64')
   if (arm.map(r => r.label).sort().join() !== [...ARM_LABELS].sort().join()) problems.push(`workflow 的 ARM 矩陣必須剛好是 ${ARM_LABELS.join('、')}`)
   for (const r of arm) {
@@ -153,7 +190,7 @@ export function check(dir, env, { gh, repo, snapshot, log = console.log }) {
   noCollision(before, env)
   fs.writeFileSync(snapshot, JSON.stringify(before, null, 2))
   summary(env, table('追加前的資產', before), log)
-  prepare(dir, env, { sourceNote: `追加到既有 release ${tag}；修補與建置腳本內容與該版當時（commit ${commit}）相同`, log })
+  prepare(dir, env, { sourceNote: `追加到既有 release ${tag}；修補、建置腳本與建置步驟和該版當時（commit ${commit}）相同`, log })
 }
 
 export function upload(dir, env, { gh, snapshot, log = console.log }) {

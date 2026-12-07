@@ -7,7 +7,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { check, upload, uploadNames, PRODUCT_SCRIPTS, SUMS_NAME, SOURCE_NAME } from '../../../build/wezterm/wezterm-aarch64-release.mjs'
+import { check, upload, sourceDiff, uploadNames, PRODUCT_SCRIPTS, SUMS_NAME, SOURCE_NAME } from '../../../build/wezterm/wezterm-aarch64-release.mjs'
 import { buildZip } from '../../../release/zip_lite.mjs'
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url))
@@ -185,6 +185,84 @@ test('#2863 第 N 個上傳失敗 → 丟錯、不再往下、沒有任何其他
   }
 })
 
+// ---- 建置步驟本身的零差異（夾具是現行 workflow 的原文，只在指定位置動手腳） ----
+const JOB_AT = WF.indexOf('\n  build-linux:\n')
+const JOB_END = WF.indexOf('\n  build-windows:\n')
+const JOB = WF.slice(JOB_AT, JOB_END)
+/** 只改 build-linux 這一段；找不到要改的字就讓測試失敗，免得什麼都沒改卻通過 */
+const inJob = (from, to) => repo => {
+  assert.ok(JOB.includes(from), from)
+  put(repo, '.github/workflows/wezterm-build.yml', WF.slice(0, JOB_AT) + JOB.replace(from, () => to) + WF.slice(JOB_END))
+}
+const inTop = (from, to) => repo => {
+  assert.ok(WF.slice(0, JOB_AT).includes(from), from)
+  put(repo, '.github/workflows/wezterm-build.yml', WF.replace(from, () => to))
+}
+const passes = change => { const s = setup({ change }); runAll(s); assert.equal(s.state.uploads.length, 4) }
+const UPLOAD = '      - name: 上傳產物\n'
+const LOG_UPLOAD = '      - name: 上傳實測 log\n'
+
+test('#2863 建置步驟改任何一字 → 紅：docker run 多一個 -e、掛載、action 版本、step 的 env', () => {
+  const re = /建置步驟不同/
+  rejected(inJob('-e DEBIAN_ARCHIVE=', '-e EXTRA=1 \\\n            -e DEBIAN_ARCHIVE='), re)
+  rejected(inJob('/scripts:ro', '/scripts'), re)
+  rejected(inJob('dtolnay/rust-toolchain@b725', 'dtolnay/rust-toolchain@c725'), re)
+  rejected(inJob('actions/checkout@11d5', 'actions/checkout@21d5'), re)
+  rejected(inJob('          TARBALL: ', '          EXTRA: 1\n          TARBALL: '), re)
+})
+
+test('#2863 上傳之前多一步、少一步 → 紅', () => {
+  rejected(inJob(UPLOAD, `      - run: strip "$RUNNER_TEMP"/wez-out/*\n${UPLOAD}`), /建置步驟不同/)
+  rejected(inJob('      - name: 取上游原始碼、核對、套 #7706 與 ASN 修補\n        run: bash build/wezterm/wezterm-src-prepare.sh "$RUNNER_TEMP/wez-src"\n', ''), /建置步驟不同/)
+})
+
+test('#2863 上傳產物之後只准是上傳步驟 → 插 run 或別的 action 就紅；release 當時就有也紅', () => {
+  rejected(inJob(LOG_UPLOAD, `      - run: echo x\n${LOG_UPLOAD}`), /這次建置 .*上傳產物之後還有別的步驟/)
+  rejected(inJob(LOG_UPLOAD, `      - uses: actions/cache@0000000000000000000000000000000000000000\n${LOG_UPLOAD}`), /上傳產物之後還有別的步驟/)
+  const s = setup()
+  const now = fs.readFileSync(path.join(s.repo, '.github/workflows/wezterm-build.yml'), 'utf8')
+  put(s.repo, '.github/workflows/wezterm-build.yml', now.replace(LOG_UPLOAD, `      - run: echo x\n${LOG_UPLOAD}`))
+  git(s.repo, 'commit', '-q', '-am', 'bad release')
+  const bad = git(s.repo, 'rev-parse', 'HEAD')
+  assert.throws(() => sourceDiff(s.repo, bad, s.head), /release 當時 .*上傳產物之後還有別的步驟/)
+})
+
+test('#2863 擷取不到建置步驟 → 紅：沒有上傳步驟、上傳排在最前面、build-linux 改名', () => {
+  rejected(r => put(r, '.github/workflows/wezterm-build.yml', WF.slice(0, JOB_AT) + JOB.replaceAll('actions/upload-artifact@', 'actions/other@') + WF.slice(JOB_END)), /找不到上傳步驟/)
+  rejected(inJob('    steps:\n', '    steps:\n      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02\n'), /沒有任何建置步驟|之後還有別的步驟/)
+  rejected(inJob('  build-linux:', '  build-linux2:'), /找不到 build-linux/)
+})
+
+test('#2863 build-linux 的 job 層加 env、container、defaults、services → 各紅', () => {
+  for (const [key, body] of [['env', '      A: 1'], ['container', '      image: debian:12'], ['defaults', '      run:\n        shell: sh'], ['services', '      db:\n        image: x']]) {
+    rejected(inJob('    steps:\n', `    ${key}:\n${body}\n    steps:\n`), new RegExp(`不允許的設定：${key}`))
+  }
+})
+
+test('#2863 頂層 env 任何鍵新增、刪除、改值，或出現頂層 defaults → 紅', () => {
+  rejected(inTop("OFFICIAL_ZIP_SIZE: '66162319'", "OFFICIAL_ZIP_SIZE: '1'"), /OFFICIAL_ZIP_SIZE 不同/)
+  rejected(inTop('env:\n', "env:\n  CARGO_PROFILE_RELEASE_LTO: 'true'\n"), /CARGO_PROFILE_RELEASE_LTO 不同/)
+  rejected(inTop("  OFFICIAL_ZIP_SIZE: '66162319'\n", ''), /OFFICIAL_ZIP_SIZE 不同/)
+  rejected(inTop('env:\n', 'defaults:\n  run:\n    shell: sh\nenv:\n'), /頂層 defaults/)
+})
+
+test('#2863 只加整行註解與空行 → 通過；插在行尾反斜線之後會切斷指令 → 紅', () => {
+  passes(inJob(UPLOAD, `\n      # 說明\n\n${UPLOAD}`))
+  passes(inJob('          docker pull -q', '          # 說明\n\n          docker pull -q'))
+  rejected(inJob('            -e DEBIAN_ARCHIVE=', '            # 說明\n            -e DEBIAN_ARCHIVE='), /建置步驟不同/)
+  rejected(inJob('            -e DEBIAN_ARCHIVE=', '\n            -e DEBIAN_ARCHIVE='), /建置步驟不同/)
+})
+
+test('#2863 只差 matrix.suffix → 通過', () => {
+  const s = setup()
+  const file = '.github/workflows/wezterm-build.yml'
+  assert.ok(JOB.includes('${{ matrix.suffix }}.tar.xz'))
+  put(s.repo, file, WF.replaceAll('${{ matrix.suffix }}.tar.xz', '.tar.xz'))
+  git(s.repo, 'commit', '-q', '-am', 'no suffix')
+  const plain = git(s.repo, 'rev-parse', 'HEAD')
+  assert.ok(sourceDiff(s.repo, plain, s.head).length)
+})
+
 // ---- 經由真的指令列與發佈前檢查腳本 ----
 const BASH = process.platform === 'win32' ? ['C:/Program Files/Git/bin/bash.exe'].find(p => fs.existsSync(p)) : '/bin/bash'
 const hasUnzip = BASH && spawnSync(BASH, ['-c', 'command -v unzip && command -v sha256sum && command -v node']).status === 0
@@ -215,13 +293,14 @@ fs.writeFileSync(${JSON.stringify(db)}, JSON.stringify(db))
   assert.match(again.stderr, /::error::.*同名資產/)
 })
 
-function runPrepare({ x64Extra = [], arm = ARM_TARS } = {}) {
+function runPrepare({ x64Extra = [], arm = ARM_TARS, binDir } = {}) {
   const dist = tmp('wz-x64-'), armDist = makeDist(arm)
   const x64 = ['Debian10', 'Debian11', 'Debian12', 'Ubuntu20.04', 'Ubuntu22.04'].map(l => `wezterm-${UP}-asn.4.${l}.tar.xz`)
   for (const n of [...x64, ...x64Extra]) fs.writeFileSync(path.join(dist, n), n)
   const license = Buffer.from('MIT\n')
   fs.writeFileSync(path.join(dist, `WezTerm-windows-${UP}-asn.4.zip`), buildZip([{ name: 'LICENSE.md', data: license }]))
   const env = { ...process.env, ...baseEnv, COMMIT_SHA: 'c'.repeat(40), LICENSE_SHA256: sha(license), GITHUB_STEP_SUMMARY: path.join(armDist, '..', `${path.basename(armDist)}.md`) }
+  if (binDir) env.PATH = `${binDir}${path.delimiter}${env.PATH}`
   const r = spawnSync(BASH, [path.join(ROOT, 'build/wezterm/wezterm-release-prepare.sh').replaceAll('\\', '/'), dist.replaceAll('\\', '/'), armDist.replaceAll('\\', '/')], { env, encoding: 'utf8' })
   return { r, dist, armDist, x64 }
 }
@@ -233,6 +312,16 @@ test('#2863 發佈前檢查：x64 五個＋ARM 兩個通過；SHA256SUMS 只有 
   assert.ok(!sums.includes('aarch64'))
   assert.deepEqual(sums.trim().split('\n').map(l => /^[0-9a-f]{64} [ *](\S+)$/.exec(l)?.[1]), [...x64, `WezTerm-windows-${UP}-asn.4.zip`])
   assert.deepEqual(fs.readdirSync(armDist).sort(), [SUMS_NAME, SOURCE_NAME, ...ARM_TARS].sort())
+})
+
+test('#2863 發佈前檢查：Windows 的 sha256sum 在檔名前印「*」，清單裡也不能留「./」', { skip: POSIX_ONLY }, () => {
+  const binDir = tmp('wz-star-')
+  const real = spawnSync(BASH, ['-c', 'command -v sha256sum'], { encoding: 'utf8' }).stdout.trim()
+  fs.writeFileSync(path.join(binDir, 'sha256sum'), `#!/bin/sh\nexec ${real} --binary "$@"\n`, { mode: 0o755 })
+  const { r, dist, x64 } = runPrepare({ binDir })
+  assert.equal(r.status, 0, r.stderr + r.stdout)
+  const lines = fs.readFileSync(path.join(dist, 'SHA256SUMS'), 'utf8').trim().split('\n')
+  assert.deepEqual(lines.map(l => /^[0-9a-f]{64} \*(\S+)$/.exec(l)?.[1]), [...x64, `WezTerm-windows-${UP}-asn.4.zip`])
 })
 
 test('#2863 發佈前檢查：ARM 少一個、ARM 混進 x64 的資料夾、x64 混進 ARM 的資料夾 → 失敗', { skip: hasUnzip ? false : '找不到 bash 或 unzip（Windows 需要 Git Bash）' }, () => {
