@@ -18,6 +18,11 @@ const mk = (reply: Record<string, unknown> = {}, error: unknown = null) => {
 };
 const start = { id: ID, to_node: "hom7a1", window_name: "小乙", d_eph_pub: PUB, d_sig: D_SIG, expires_at: "2026-11-05T10:00:00Z" };
 
+Deno.test("資料庫回空值：待處理清單照樣回空清單，不當掉", async () => {
+  const m = mk(null as never);
+  assertEquals(await handleTermViewAction(m.deps, me, "term_view_pending", {}, null), { status: 200, body: { requests: [], active: [] } });
+});
+
 Deno.test("看的那台的動作沒簽章一律 403，也不碰資料庫", async () => {
   for (const a of TERM_VIEW_SIGNED_ACTIONS) {
     const m = mk();

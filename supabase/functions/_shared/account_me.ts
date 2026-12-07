@@ -7,6 +7,7 @@
 //      但登入憑證只在 ASN 的 Rust 端，所以只有本人的 ASN 讀得到人與所有夥伴的往來。
 import type { AuthUser } from "./account.ts";
 import { signedUserId } from "./owner_sign.ts";
+import { PARTNER_ID_RE } from "./partner_name.ts";
 
 export type RpcFn = (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }>;
 
@@ -68,7 +69,6 @@ export interface HistoryQuery {
   before?: string;
 }
 
-const PARTNER_ID_RE = /^p_[0-9a-f]{20}$/;
 const BEFORE_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?(Z|[+-]\d{2}:\d{2})$/;
 
 /** 「早於」的時間：ISO 格式且是真的時間才收，標準化成 UTC 毫秒；其餘當沒帶（不拒絕整個請求） */

@@ -3,8 +3,9 @@
 // 資料庫函式與資料表的 check 再各擋一次。節點代號一律取自已驗證的金鑰（呼叫端給），body 裡不接受指定節點。
 import { checkAvatar } from "./avatar.ts";
 import { optionalPartnerId } from "./partners.ts";
+import { PARTNER_ID_RE } from "./partner_name.ts";
 
-export const PARTNER_ID_RE = /^p_[0-9a-f]{20}$/;
+export { PARTNER_ID_RE };
 export const AGENT_MAX_CHARS = 100;
 
 /** agent：有帶 partner_id 時可以是 null（資料庫只看編號）；partner_id：選填，沒帶就沒有這個鍵 */
