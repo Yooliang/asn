@@ -651,7 +651,7 @@ R1 的環境變數對照表（新名 ← 舊名）：一律把 `IRORI_` 換成 `
 | `relay/machine/bridge-aegis.mjs` | `xi-xu` 預設值、「這是希緒自己」 | 隨移出 repo |
 | `supabase/functions/_shared/rooms.ts` | 點名別名「希緒」（`node_role=owner`）、`OWNER_KEY` 註解「擁有者本人」、權限註解「只有擁有者經 irori-api」 | 第 7.2 節：別名改為「帳號擁有者」顯示名；註解重寫 |
 | `supabase/migrations/…_relay_functions.sql`（以新 migration 修正） | `~owner` 顯示名寫死個人名字、`role=owner` 等同希緒 | 第 6.3 節第 5 項 |
-| `supabase/functions/_shared/relay_ops.ts` | 「身分是這個租戶的角色節點（希緒）」「irori-api」 | 舊後台的 `irori-api` 路徑在新後台不存在，註解與相關分支隨切換後整理移除 |
+| `supabase/functions/_shared/relay_ops.ts` | 「身分是這個租戶的角色節點（希緒）」「irori-api」 | 舊後台的 `irori-api` 路徑在新後台不存在；整支已移除（#2943），掛在上面的測試改打 `relay/index.ts` |
 | `app/ui/lib/roster/tabs.mjs`、`src-tauri/src/lib.rs` | 「認識希緒」「開發日誌」廣告與 `irori.web.app` 白名單（及其 Rust 測試） | D6：換成 ASN 自己的內容與白名單 |
 | `docs/ARCHITECTURE.md`、`README.md` 等 | 「owner＝主人的交辦」「建群組只有擁有者」 | 隨第 7.2 節更新 |
 

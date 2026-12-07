@@ -32,6 +32,8 @@ import { applyLegacyEnv } from "../_shared/legacy_env.ts";
 import { checkAvatar } from "../_shared/avatar.ts";
 import { PARTNER_ID_RE, parseSetPartnerAvatar, setReply } from "../_shared/partner_avatar.ts";
 import * as signal from "../_shared/signal.ts";
+import { b64uBytes, sha256Hex } from "../_shared/signal.ts";
+import { json } from "../_shared/http_json.ts";
 import { roomPostAgent, touchActive } from "../_shared/last_active.ts";
 import { handleNodeLaunchAction, LAUNCH_ACTIONS, sanitizeLauncher } from "../_shared/launch.ts";
 import { handleNodePartnerOpAction, PARTNER_OP_ACTIONS } from "../_shared/partner_ops.ts";
@@ -66,14 +68,6 @@ const ttsLimiter = new TtsLimiter();
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const db = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false } });
-
-const json = (status: number, body: unknown) =>
-  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json; charset=utf-8" } });
-
-async function sha256Hex(s: string): Promise<string> {
-  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
-  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
-}
 
 // 手機推播（#797）：沒設秘密 FCM_SERVICE_ACCOUNT 就是 null，一律安靜不送（也不影響寄信）。見 _shared/push_ctl.ts
 const fcm = createFcm({ get: (k) => Deno.env.get(k) });
@@ -152,8 +146,7 @@ const storage: StorageDeps = {
 };
 const rpc = async (fn: string, args: Record<string, unknown>) => await db.rpc(fn, args);
 
-const b64u = (n: number) =>
-  btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(n)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const b64u = (n: number) => b64uBytes(crypto.getRandomValues(new Uint8Array(n))); // n 個隨機位元組的 base64url
 const ID_RE = /^[A-Za-z0-9_-]{1,32}$/;
 const optStr = (v: unknown, n: number) => (typeof v === "string" && v ? v.slice(0, n) : null);
 

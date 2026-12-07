@@ -2,6 +2,7 @@
 // 預設只走 Edge TTS（微軟非公開介面，僅個人用，見 docs/VOICE.md）；ElevenLabs、Gemini 等有授權的服務是後續選項。
 // 秘密變數 ASN_EDGE_TTS_URL、ASN_EDGE_TTS_SECRET 兩個都設才啟用；沒設就回 503 tts_disabled，不碰任何外部服務。
 // 純邏輯都放這裡好測：relay/index.ts 只負責驗金鑰後把請求交進來。
+import { json as jsonRes } from "./http_json.ts";
 
 export const TTS_MAX_CHARS = 1000; // 一次最多念這麼多字（Worker 自己的上限是 2000）
 export const TTS_TIMEOUT_MS = 70_000; // 長句 Worker 要等微軟逐段合成
@@ -72,9 +73,6 @@ export type TtsDeps = {
 };
 
 export const ttsEnabled = (env: TtsDeps["env"]) => Boolean(env("ASN_EDGE_TTS_URL") && env("ASN_EDGE_TTS_SECRET"));
-
-const jsonRes = (status: number, body: unknown) =>
-  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json; charset=utf-8" } });
 
 /** GET action=tts_voices：有沒有啟用、可選的聲音。不耗合成額度 */
 export function ttsVoicesResponse(deps: Pick<TtsDeps, "env">): Response {

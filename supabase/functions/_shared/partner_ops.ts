@@ -9,6 +9,7 @@ import { LAUNCH_NAME_RE, NODE_ID_RE, type LaunchDeps, type Reply } from "./launc
 import { isReservedSender } from "./reserved_sender.ts";
 import { PARTNER_ID_RE, PARTNER_NAME_MAX } from "./partner_name.ts";
 import { rpcCall } from "./rpc_call.ts";
+import { hasControl } from "./control_chars.ts";
 
 export const PARTNER_OPS = ["info", "rename", "model", "close", "handover", "resume", "restart", "remove"] as const;
 export const NOTE_MAX = 1000;
@@ -50,7 +51,6 @@ export type PartnerOpRequest = {
   new_name: string | null; model: string | null; note: string | null;
 };
 
-export const hasControl = (s: string) => /[\u0000-\u001f\u007f]/.test(s);   // 已讀同步（read_sync.ts）也用這支
 
 // 目標怎麼指（管理視窗與封存共用）：夥伴編號（有帶的話資料庫以它為準）或視窗名字，至少要有一個。
 // 編號格式不對整筆拒收，不退回用名字。

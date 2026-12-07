@@ -75,6 +75,21 @@ Deno.test("invite／reissue：碼只以雜湊進資料庫；forbidden／not_foun
   assertEquals((await relayCall(missing.deps, WHO, "reissue", { id: "H" })).status, 404);
 });
 
+Deno.test("sent_status：有一個編號格式不對就整批 400，不碰資料庫", async () => {
+  const f = fake({ asn_relay_sent_status: () => [] });
+  const r = await relayCall(f.deps, WHO, "sent_status", { ids: [UUID, "x"] });
+  assertEquals([r.status, r.body], [400, { error: "bad_ids" }]);
+  assertEquals(f.calls, []);
+});
+
+Deno.test("invite：備註超過 200 字只存前 200 字；空字串當沒寫", async () => {
+  const f = fake({ asn_relay_invite: () => ({ expires_at: "2030", prefix: "t2-" }) });
+  await relayCall(f.deps, WHO, "invite", { note: "甲".repeat(200) + "多的" });
+  assertEquals(f.of("asn_relay_invite")[0].args.p_note, "甲".repeat(200));
+  await relayCall(f.deps, WHO, "invite", { note: "" });
+  assertEquals(f.of("asn_relay_invite")[1].args.p_note, null);
+});
+
 Deno.test("資料庫錯誤回 500 internal（不外洩細節）", async () => {
   const f = fake({});
   const r = await relayCall(f.deps, WHO, "list");

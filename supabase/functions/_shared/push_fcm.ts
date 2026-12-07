@@ -4,7 +4,7 @@
 //   * `data` 欄位整個不送。
 //   * 沒有設秘密（FCM_SERVICE_ACCOUNT）時 createFcm 回 null：呼叫端安靜不送。
 //   * 存取權杖只放在這個 isolate 的記憶體；不寫資料庫、不寫 log。log 只記狀態碼，不記權杖、Google 的回應內文、私鑰。
-import { b64uBytes, b64uText, pemToDer } from "./signal.ts";
+import { importRs256Key, signRs256, TOKEN_URL } from "./signal.ts";
 
 export const PUSH_TITLE = "ASN";
 export const PUSH_BODY = "ASN 有新訊息";
@@ -17,7 +17,6 @@ export const CONFIRM_TAG = "asn-confirm";
 export const NAME_MAX = 32;
 export type PushKind = "owner_mail" | "waiting" | "confirm";
 export const FCM_SCOPE = "https://www.googleapis.com/auth/firebase.messaging";
-const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const SKEW_S = 60;
 
 /** 一次送出的結果：只有狀態碼和「權杖失效」判斷，沒有 Google 的回應內文 */
@@ -75,12 +74,9 @@ export function createFcm(env: FcmEnv, fetchFn: typeof fetch = fetch, nowMs: () 
   let cached: { token: string; exp: number } | null = null;
 
   async function signJwt(): Promise<string> {
-    key ??= await crypto.subtle.importKey("pkcs8", pemToDer(acct!.private_key), { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
+    key ??= await importRs256Key(acct!.private_key);
     const iat = Math.floor(nowMs() / 1000);
-    const head = b64uText(JSON.stringify({ alg: "RS256", typ: "JWT" }));
-    const claims = b64uText(JSON.stringify({ iss: acct!.client_email, scope: FCM_SCOPE, aud: TOKEN_URL, iat, exp: iat + 3600 }));
-    const sig = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(`${head}.${claims}`));
-    return `${head}.${claims}.${b64uBytes(new Uint8Array(sig))}`;
+    return await signRs256({ iss: acct!.client_email, scope: FCM_SCOPE, aud: TOKEN_URL, iat, exp: iat + 3600 }, key);
   }
 
   async function accessToken(force = false): Promise<string | null> {

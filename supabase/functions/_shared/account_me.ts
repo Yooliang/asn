@@ -8,6 +8,7 @@
 import type { AuthUser } from "./account.ts";
 import { signedUserId } from "./owner_sign.ts";
 import { PARTNER_ID_RE } from "./partner_name.ts";
+import { hasControl } from "./control_chars.ts";
 
 export type RpcFn = (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }>;
 
@@ -85,7 +86,7 @@ export function parseHistoryQuery(b: unknown): HistoryQuery | null {
   if (typeof o.node !== "string" || !NODE_RE.test(o.node)) return null;
   let agent: string | null = null;
   if (o.agent !== undefined && o.agent !== null && o.agent !== "") {
-    if (typeof o.agent !== "string" || o.agent.length > 100 || /[\u0000-\u001f\u007f]/.test(o.agent)) return null;
+    if (typeof o.agent !== "string" || o.agent.length > 100 || hasControl(o.agent)) return null;
     agent = o.agent;
   }
   let limit = HISTORY_DEFAULT;

@@ -85,13 +85,22 @@ export function pemToDer(pem: string): Uint8Array<ArrayBuffer> {
   return Uint8Array.from(atob(body), (c) => c.charCodeAt(0));
 }
 
+/** 服務帳戶私鑰 → RS256 簽章用的金鑰。快取由呼叫端自己決定 */
+export const importRs256Key = (pem: string): Promise<CryptoKey> =>
+  crypto.subtle.importKey("pkcs8", pemToDer(pem), { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
+
+/** 用匯入好的金鑰簽一張 RS256 的 JWT（推播也用這支） */
+export async function signRs256(claims: Record<string, unknown>, key: CryptoKey): Promise<string> {
+  const head = b64uText(JSON.stringify({ alg: "RS256", typ: "JWT" }));
+  const body = b64uText(JSON.stringify(claims));
+  const sig = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, enc.encode(`${head}.${body}`));
+  return `${head}.${body}.${b64uBytes(new Uint8Array(sig))}`;
+}
+
 let keyMemo: { pem: string; key: Promise<CryptoKey> } | null = null;
 function signingKey(pem: string): Promise<CryptoKey> {
   if (keyMemo?.pem !== pem) {
-    keyMemo = {
-      pem,
-      key: crypto.subtle.importKey("pkcs8", pemToDer(pem), { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]),
-    };
+    keyMemo = { pem, key: importRs256Key(pem) };
     keyMemo.key.catch(() => { keyMemo = null; }); // 匯入失敗不留著（下次重試會再報同樣的錯）
   }
   return keyMemo.key;
@@ -102,10 +111,7 @@ export const jwtClaims = (sa: ServiceAccount, nowS: number) => ({
 });
 
 export async function signJwt(sa: ServiceAccount, nowS: number): Promise<string> {
-  const head = b64uText(JSON.stringify({ alg: "RS256", typ: "JWT" }));
-  const body = b64uText(JSON.stringify(jwtClaims(sa, nowS)));
-  const sig = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", await signingKey(sa.private_key), enc.encode(`${head}.${body}`));
-  return `${head}.${body}.${b64uBytes(new Uint8Array(sig))}`;
+  return await signRs256(jwtClaims(sa, nowS), await signingKey(sa.private_key));
 }
 
 // 記錄用：access token 會出現在請求網址，Deno 的連線錯誤訊息又會帶出網址，所以一律遮掉再記

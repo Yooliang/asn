@@ -10,6 +10,7 @@ import { recordAcct, recordBlocked } from "./auth_observe.ts";
 import type { SigState } from "./owner_sign.ts";
 import { contextPct as pctOrNull } from "./roster.ts";
 import { rpcCall } from "./rpc_call.ts";
+import { reasonCounts } from "./read_sync.ts";
 
 export const NODE_ID_RE = /^[A-Za-z0-9_-]{1,32}$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -225,7 +226,6 @@ async function rosterReport(deps: AcctDeps, node: string, accounts: ReportedAcco
 }
 // 回應多帶的兩個鍵（有丟才帶；沒丟的成功回應與改之前逐字相同，舊版電腦端只讀 ok／count）
 const droppedBody = (d: DroppedAccount[]): Record<string, string[]> => (d.length ? { dropped: d.map((x) => x.id), dropped_reasons: d.map((x) => x.reason) } : {});
-const reasonCounts = (d: DroppedAccount[]): Record<string, number> => d.reduce((m: Record<string, number>, x) => ({ ...m, [x.reason]: (m[x.reason] ?? 0) + 1 }), {});
 // 解析資料庫回的 dropped／dropped_reasons（資料庫回應，不是外來輸入：不是陣列就當沒有）
 function dbDropped(d: Json): DroppedAccount[] {
   const ids: unknown = d?.dropped, reasons: unknown = d?.dropped_reasons;
@@ -267,7 +267,7 @@ export async function handleAcctAction(deps: AcctDeps, me: { id: string }, actio
     // 全部都不合規（名單非空、收下的是空的）：不呼叫資料庫（不然會把這台已存的清單寫成空的），回成功並列出被丟的
     const sent = Array.isArray(params.accounts) ? params.accounts.length : 0;
     if (sent > 0 && accounts.length === 0) {
-      console.warn("acct_report_dropped", me.id, { dropped_total: parsed.dropped_total, reasons: reasonCounts(parsed.dropped), all_dropped: true });
+      console.warn("acct_report_dropped", me.id, { dropped_total: parsed.dropped_total, reasons: reasonCounts(parsed.dropped.map((x) => x.reason)), all_dropped: true });
       return { status: 200, body: { ok: true, count: 0, ...droppedBody(parsed.dropped) } };
     }
     // 舊的 asn_relay_acct_report 照舊（不帶 windows、拿掉 gemini，交給它的內容跟以前一模一樣）；gemini 只寫帳號列表
@@ -281,7 +281,7 @@ export async function handleAcctAction(deps: AcctDeps, me: { id: string }, actio
     const dropped = [...parsed.dropped, ...dbDropped(r.data), ...rosterDropped].slice(0, DROPPED_MAX);
     // 有丟的那一輪留一行 log：只記節點、筆數、原因代碼，絕不記 email 原文
     if (parsed.dropped_total + dbDropped(r.data).length + rosterDropped.length > 0) {
-      console.warn("acct_report_dropped", me.id, { dropped_total: parsed.dropped_total + dbDropped(r.data).length + rosterDropped.length, reasons: reasonCounts(dropped) });
+      console.warn("acct_report_dropped", me.id, { dropped_total: parsed.dropped_total + dbDropped(r.data).length + rosterDropped.length, reasons: reasonCounts(dropped.map((x) => x.reason)) });
     }
     // 訂閱失效通知（#1646 拆項 G／H）：信已由資料庫寄出，這裡敲門鈴、再推手機。舊資料庫函式沒有這兩欄＝什麼都不做；任何失敗只記 log，不影響回報結果
     try {

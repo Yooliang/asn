@@ -4,6 +4,7 @@
 // 所有資料庫存取經 SECURITY DEFINER 函式（只授權 service_role）。見 docs/AUTH.md。
 import { parseSelfName } from "./node_name.ts";
 import { isReservedSender } from "./reserved_sender.ts";
+import { CONTROL_CHARS } from "./control_chars.ts";
 
 export const ACCOUNT_ACTIONS = new Set(["account_bootstrap", "node_create", "node_claim", "node_update_request", "node_update_status", "node_setup_request", "node_setup_status", "node_setup_code_fetch", "cloud_node_create", "cloud_node_list", "cloud_node_revoke", "cloud_node_rename", "account_name", "account_settings", "account_device_prefs", "account_chat_pins"]);
 
@@ -104,7 +105,6 @@ const CHAT_PINS_MAX = 50;
 const CHAT_UNPINNED_MAX = 200;
 const CHAT_ID_MAX = 200;
 // deno-lint-ignore no-control-regex
-const CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
 function cleanChatPinList(v: unknown, max: number): { id: string; at: number }[] | null {
   if (!Array.isArray(v) || v.length > max) return null;
   const out: { id: string; at: number }[] = [];

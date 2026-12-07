@@ -6,6 +6,8 @@
 // deno-lint-ignore no-explicit-any
 type Json = any;
 
+import { hasControl } from "./control_chars.ts";
+
 export const GROUP_ACTIONS = new Set([
   "group_create", "group_invite_create", "group_invite_revoke", "group_invite_preview", "group_invite_accept",
   "group_upgrade", "group_leave", "group_ai_add", "group_ai_remove", "group_allow_others",
@@ -72,7 +74,7 @@ const room = (v: unknown) => (typeof v === "string" && ROOM_ID.test(v) ? v : nul
 export function validWindowKey(k: unknown): k is string {
   if (typeof k !== "string" || k.length < 3 || k.length > 120) return false;
   const i = k.indexOf("~");
-  return i > 0 && i === k.lastIndexOf("~") && i < k.length - 1 && !/[\u0000-\u001f\u007f]/.test(k);
+  return i > 0 && i === k.lastIndexOf("~") && i < k.length - 1 && !hasControl(k);
 }
 const keyList = (v: unknown, max: number): string[] | null => {
   if (!Array.isArray(v) || v.length > max) return null;
