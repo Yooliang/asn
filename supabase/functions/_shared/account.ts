@@ -203,8 +203,8 @@ export async function handleAccountAction(
     return { status: 200, body: { name: d.name } };
   }
 
-  // 帳號層設定（migration 20261023190000_group_ai_wake_limit.sql，範圍與預設見 20261029120000_ai_wake_limit_200.sql）：目前只有「AI 之間互相叫醒的上限」ai_wake_limit（0～200，預設 20）。
-  // body 帶 ai_wake_limit ＝改；沒帶＝讀。一律要本人的登入憑證（上面已驗過）。
+  // 帳號層設定（migration 20261023190000_group_ai_wake_limit.sql，範圍與預設見 20261029120000_ai_wake_limit_200.sql）：「AI 之間互相叫醒的上限」ai_wake_limit（0～200，預設 20）、
+  // 「換帳號後自動選繼續」other_account_auto（布林，預設開；20261207210000_other_account_auto.sql）。body 帶哪一項就改哪一項；都沒帶＝讀。一律要本人的登入憑證（上面已驗過）。
   if (action === "account_settings") {
     const o = body && typeof body === "object" && !Array.isArray(body) ? (body as Record<string, unknown>) : {};
     let limit: number | null = null;
@@ -214,11 +214,17 @@ export async function handleAccountAction(
       }
       limit = o.ai_wake_limit;
     }
-    const { data, error } = await deps.rpc("asn_account_settings", { p_user: user.id, p_ai_wake_limit: limit });
+    let auto: boolean | null = null;
+    if (o.other_account_auto !== undefined && o.other_account_auto !== null) {
+      if (typeof o.other_account_auto !== "boolean") return { status: 400, body: { error: "bad_request" } };
+      auto = o.other_account_auto;
+    }
+    // 沒有要改就不帶新參數：資料庫還沒套新版時，讀寫叫醒上限照常
+    const { data, error } = await deps.rpc("asn_account_settings", { p_user: user.id, p_ai_wake_limit: limit, ...(auto === null ? {} : { p_other_account_auto: auto }) });
     if (error) { console.error("account_settings", error); return { status: 500, body: { error: "internal" } }; }
     const d = data as Record<string, unknown>;
     if (typeof d?.error === "string") return mapError(d.error);
-    return { status: 200, body: { ai_wake_limit: d.ai_wake_limit } };
+    return { status: 200, body: { ai_wake_limit: d.ai_wake_limit, ...(typeof d.other_account_auto === "boolean" ? { other_account_auto: d.other_account_auto } : {}) } };
   }
 
   // 設備順序同步（migration 20261025010000_account_device_prefs.sql）：order／shown／removed 三個節點鍵陣列＋rev（毫秒時間戳）。

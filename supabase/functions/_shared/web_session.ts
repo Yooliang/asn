@@ -44,6 +44,7 @@ export const WEB_DENIED_ACTIONS: ReadonlySet<string> = new Set([
   "device_replace_candidates", "device_replace", "device_replace_dismiss",
   // 帳號層設定（之後依需要逐項開放）
   "account_bootstrap", "account_name", "account_settings", "account_device_prefs", "account_chat_pins",
+  "account_flags", // 電腦端查帳號開關（#2725），網頁用不到
   // 需要本人在手機確認的決定類，與會洩漏請求內容的清單
   "perm_req_create", "perm_req_take", "perm_req_result", "perm_req_list", "perm_req_decide",
   "term_req_create", "term_req_take", "term_req_result", "term_req_list", "term_req_decide",

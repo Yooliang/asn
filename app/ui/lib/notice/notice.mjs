@@ -108,6 +108,7 @@ const TOPIC_CAT = {
   subscription: 'login',   // Claude 訂閱失效（#1646）：帳號不能用、要去換帳號或續訂，跟「登入失效」同一類；不是用量問題，不歸額度
   quota: 'quota',
   compact: 'stuck',   // 視窗壓縮 N 次自動交接／請交接（#1852）
+  account_stuck: 'stuck',   // 換帳號的畫面沒有按完，要本人去選（#2725）；已替你選的 account_continued 只是告知，歸其他
   view: 'security', term_view: 'security', device_key: 'security', node_mismatch: 'security',
   new_device: 'security',   // 有一台新設備連上了（#1860 H）：和別台設備的安全事件同一類，點開能直接到設備頁看卡片
 }

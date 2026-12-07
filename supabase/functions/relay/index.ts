@@ -23,6 +23,7 @@ import { parseMisrouteNotice } from "../_shared/misroute_notice.ts";
 import { handleBridgeNotice } from "../_shared/bridge_notice.ts";
 import { handleSystemAlert } from "../_shared/system_alert.ts";
 import { parseWaitingNotice } from "../_shared/waiting_notice.ts";
+import { handleAccountFlags } from "../_shared/account_flags.ts";
 import { handleMuxResumeNotice, parseCompactNotice, parseMuxDownNotice } from "../_shared/mux_down_notice.ts";
 import { parseNodeMismatchNotice } from "../_shared/node_mismatch_notice.ts";
 import { sanitizeNodePlatform } from "../_shared/node_platform.ts";
@@ -314,6 +315,11 @@ async function handle(req: Request): Promise<Response> {
 
   if (action === "whoami" && req.method === "GET") {
     return json(200, { node: me.id, bell_topic: me.bell_topic });
+  }
+  // 換帳號畫面要不要自動選（#2725，見 _shared/account_flags.ts）
+  if (action === "account_flags" && req.method === "GET") {
+    const r = await handleAccountFlags({ rpc: async (fn, args) => await db.rpc(fn, args) }, me.id);
+    return json(r.status, r.body);
   }
   if (action === "list" && req.method === "GET") {
     // 網頁自己傳 p_include_web（看得到其他網頁登入）；其他呼叫端不帶＝名單不含網頁節點
