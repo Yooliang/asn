@@ -57,3 +57,9 @@
    - 上游沒有的，確認 `git apply --check` 還過得去；過不去就依新原始碼重做補丁，manifest 一起改。
 3. 重跑 `wezterm-build.yml`。cycle-test 的紅燈對照必須仍然會紅：如果新的上游本身就不會溢位，代表那個補丁可以拿掉了。
 4. 這份清單、`SOURCE.txt` 與 release 說明（在 workflow 裡），以及 `fetch-wezterm.mjs` 的說明文字，要在同一張 PR 一起更新。
+
+## ARM（aarch64）包與追加流程（#2863）
+
+- `wezterm-build.yml` 另在 ARM runner 建 Ubuntu22.04、Debian12 兩包（容器、腳本、實測與 x64 相同）。雜湊與來源另放 `SHA256SUMS.aarch64`、`SOURCE.aarch64.txt`，原本的 `SHA256SUMS`、`SOURCE.txt` 不動。之後發新版會一起帶上。
+- 補到既有 release：由雯在 main 手動觸發 `wezterm-build.yml`，`mode` 選 `append-aarch64`。腳本 `build/wezterm/wezterm-aarch64-release.mjs` 先核對修補與建置腳本內容和該版當時相同、沒有同名資產，通過才上傳；只加不換。
+- 中途失敗：停下來回報領隊（紀錄與執行摘要會列出已上傳哪些）。不自動刪除任何資產，也不直接重跑覆蓋。

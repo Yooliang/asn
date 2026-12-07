@@ -1,10 +1,14 @@
 #!/usr/bin/env bash
 # 發佈與發佈前演練共用：檢查下載回來的產物、取出 LICENSE.md 核對雜湊、產生 SOURCE.txt 與 SHA256SUMS，
 # 並把 attest 的 subject-path（dist/*.tar.xz、dist/WezTerm-windows-*.zip）用 shell 展開列出來。
-# 用法：wezterm-release-prepare.sh <dist 資料夾>；必要環境變數：UPSTREAM_TAG、ASN_SUFFIX、UPSTREAM_SHA、PATCH_SHA、RUST_VERSION、LICENSE_SHA256、RUN_URL、COMMIT_SHA、REPO
+# ARM 包另放一個資料夾，雜湊與來源說明是分開的 SHA256SUMS.aarch64、SOURCE.aarch64.txt（和追加到既有 release 的那條路同一支腳本產生）。
+# 用法：wezterm-release-prepare.sh <dist 資料夾> <ARM 的 dist 資料夾>；必要環境變數：UPSTREAM_TAG、ASN_SUFFIX、UPSTREAM_SHA、PATCH_SHA、RUST_VERSION、LICENSE_SHA256、RUN_URL、COMMIT_SHA、REPO
 set -euo pipefail
-DIST="${1:?用法：$0 <dist>}"
+DIST="${1:?用法：$0 <dist> <dist-aarch64>}"
+ARM_DIST="${2:?用法：$0 <dist> <dist-aarch64>}"
 : "${UPSTREAM_TAG:?}" "${ASN_SUFFIX:?}" "${UPSTREAM_SHA:?}" "${PATCH_SHA:?}" "${RUST_VERSION:?}" "${LICENSE_SHA256:?}" "${RUN_URL:?}" "${COMMIT_SHA:?}" "${REPO:?}"
+# ARM 剛好兩個，名稱要對（x64 的資料夾混進 ARM 包會被下面「剛好 5 個」擋下）
+node "$(dirname "${BASH_SOURCE[0]}")/wezterm-aarch64-release.mjs" prepare "$ARM_DIST"
 cd "$DIST"
 ls -la
 [ "$(ls -1 ./*.tar.xz | wc -l)" = 5 ] || { echo "::error::Linux 產物不是 5 個" >&2; exit 1; }
