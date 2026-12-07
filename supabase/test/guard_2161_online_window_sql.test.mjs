@@ -22,6 +22,8 @@ const ALLOW = [
   '20261125410000_partner_op_close_during_handover.sql',
   // #2353 第③階段：asn_relay_launch 10 參數版整支照上一版重寫、只加型號檢查；撞名檢查裡的 done_at（剛開好的窗，不是在線門檻）沿用上一版的 3 分鐘，一字不改。在線門檻已用 relay.online_window()
   '20261126110000_launch_model.sql',
+  // #2903 第 3 張：asn_relay_launch 10 參數版整支照上一版重寫、只加預留夥伴編號；撞名檢查裡的 done_at（剛開好的窗，不是在線門檻）沿用上一版的 3 分鐘，一字不改。在線門檻已用 relay.online_window()
+  '20261208120000_launch_partner_id.sql',
   // #2579：asn_relay_partner_op 整支照上一版重寫、只改喚醒挑夥伴的排序；本體裡改名撞名的 done_at（剛改好名的窗，不是在線門檻）帶入上一版原本的 interval '3 minutes'，時間窗不變。在線門檻都已用 relay.online_window()
   '20261129800000_partner_op_resume_current_first.sql',
   // #2479 B3：asn_relay_partner_op 整支照上一版重寫、加夥伴編號參數；本體裡改名撞名的 done_at（剛改好名的窗，不是在線門檻）帶入上一版原本的 interval '3 minutes'，時間窗不變。在線門檻都已用 relay.online_window()

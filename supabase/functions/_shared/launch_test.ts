@@ -45,7 +45,7 @@ Deno.test("requestLaunch：通過就呼叫 irori_relay_launch（actor 由呼叫�
   const { deps, calls, rings } = fakeDeps();
   const r = await requestLaunch(deps, "XISU", { ...OK, first_message: "hi", requested_by: "偽造" });
   assertEquals(r, { status: 200, body: { id: "11111111-1111-1111-1111-111111111111" } });
-  assertEquals(calls, [{ fn: "asn_relay_launch", args: { p_actor: "XISU", p_node: "H", p_profile: "default", p_name: "H-英雄-2", p_cwd: OK.cwd, p_first: "hi" } }]);
+  assertEquals(calls, [{ fn: "asn_relay_launch", args: { p_actor: "XISU", p_node: "H", p_profile: "default", p_name: "H-英雄-2", p_cwd: OK.cwd, p_first: "hi", p_signed_user: null, p_pi_provider: null, p_pi_model: null, p_model: null } }]);
   assertEquals(rings, ["bell-H"]);
 });
 
@@ -247,7 +247,7 @@ Deno.test("本人簽章：有簽章才帶 p_signed_user（launch、launchers）�
   assertEquals(a.calls[0].args.p_actor, "P1", "actor 仍是金鑰所屬的節點，簽章只是證明這個節點是本人的");
   const b = fakeDeps();
   await handleNodeLaunchAction(b.deps, { id: "H" }, "launch", OK);
-  assert(!("p_signed_user" in b.calls[0].args), "沒簽章不帶參數：還沒套 migration 的資料庫、舊呼叫端照舊");
+  assertEquals(b.calls[0].args.p_signed_user, null, "沒簽章：10 參數版沒有預設值，明確帶 null（只有 owner 角色的節點准，與以前相同）");
   const c = fakeDeps(() => ({ machines: [], launches: [] }));
   assertEquals((await handleNodeLaunchAction(c.deps, { id: "P1" }, "launchers", { ids: null }, USER)).status, 200);
   assertEquals(c.calls[0].args.p_signed_user, USER);
@@ -329,7 +329,7 @@ Deno.test("requestLaunch：帶 model 呼叫 10 參數版（pi 兩欄明確帶 nu
   assertEquals(calls[0][1].p_pi_model, null);
   assertEquals(calls[0][1].p_signed_user, "u1");
   await requestLaunch(deps, "P", { ...OK, profile: "pi", pi_provider: "a", pi_model: "b" });
-  assertEquals("p_model" in calls[1][1], false, "只帶 pi：仍是 9 參數版");
+  assertEquals(calls[1][1].p_model, null, "只帶 pi：型號明確帶 null");
   const bad = { rpc: () => Promise.resolve({ data: { error: "model_unsupported" }, error: null }), ring: () => Promise.resolve() } as unknown as LaunchDeps;
   const r = await requestLaunch(bad, "P", { ...OK, model: "opus" });
   assertEquals(r.body.error, "model_unsupported");
@@ -347,15 +347,36 @@ Deno.test("launch_result：model_used 合格才轉送（5 參數版），不合�
   for (const c of calls.slice(1)) assertEquals(c.args, { p_node: "H", p_id: id, p_status: "ok", p_detail: "d" });
 });
 
-Deno.test("requestLaunch：帶了經 pi 才呼叫 9 參數的新版本；沒帶照舊呼叫原本的（參數一個都不多）", async () => {
+Deno.test("requestLaunch：一律呼叫 10 參數版；沒帶型號與 pi 時三個參數都明確帶 null", async () => {
   const calls: Array<[string, Record<string, unknown>]> = [];
   const deps = { rpc: (fn: string, a: Record<string, unknown>) => { calls.push([fn, a]); return Promise.resolve({ data: { id: "i", bell_topic: "t" }, error: null }); }, ring: () => Promise.resolve() } as unknown as LaunchDeps;
   await requestLaunch(deps, "P", { ...OK });
-  assertEquals(Object.keys(calls[0][1]).sort(), ["p_actor", "p_cwd", "p_first", "p_name", "p_node", "p_profile"]);
+  assertEquals(Object.keys(calls[0][1]).sort(), ["p_actor", "p_cwd", "p_first", "p_model", "p_name", "p_node", "p_pi_model", "p_pi_provider", "p_profile", "p_signed_user"]);
+  assertEquals([calls[0][1].p_model, calls[0][1].p_pi_provider, calls[0][1].p_pi_model, calls[0][1].p_signed_user], [null, null, null, null]);
   await requestLaunch(deps, "P", { ...OK, profile: "pi", pi_provider: "minimax", pi_model: "M3" }, "u1");
   assertEquals(calls[1][1].p_pi_provider, "minimax");
   assertEquals(calls[1][1].p_pi_model, "M3");
   assertEquals(calls[1][1].p_signed_user, "u1");
   await requestLaunch(deps, "P", { ...OK, profile: "pi", pi_provider: "minimax", pi_model: "M3" });
   assertEquals(calls[2][1].p_signed_user, null, "9 參數版本沒有預設值：沒簽章也要明確帶 null");
+});
+
+Deno.test("#2903 開窗回應與取件指令帶預留的夥伴編號：格式合格才原樣轉出，不合格就丟掉", async () => {
+  const PID = "p_0123456789abcdef0123";
+  const ID = "11111111-1111-1111-1111-111111111111";
+  const a = fakeDeps(() => ({ id: ID, bell_topic: "bell-H", partner_id: PID }));
+  assertEquals(await requestLaunch(a.deps, "XISU", OK), { status: 200, body: { id: ID, partner_id: PID } });
+  assertEquals(a.rings, ["bell-H"]);
+  for (const bad of ["p_0123456789ABCDEF0123", "p_0123456789abcdef012", "p_0123456789abcdef01234", "x_0123456789abcdef0123", "p_0123456789abcdef012g", 5, null, {}]) {
+    const b = fakeDeps(() => ({ id: ID, bell_topic: "bell-H", partner_id: bad }));
+    assertEquals(await requestLaunch(b.deps, "XISU", OK), { status: 200, body: { id: ID } }, String(bad));
+  }
+  // 沒有預留（非 claude 視窗）：回應與以前完全相同
+  assertEquals(await requestLaunch(fakeDeps().deps, "XISU", OK), { status: 200, body: { id: ID } });
+  // 取件：每筆的 partner_id 合格才留，其餘欄位原樣；沒有 partner_id 的筆不動
+  const rows = [{ id: "1", name: "a", partner_id: PID }, { id: "2", name: "b", partner_id: "bad" }, { id: "3", name: "c" }, { id: "4", partner_id: null }];
+  const p = fakeDeps(() => rows);
+  assertEquals(await handleNodeLaunchAction(p.deps, { id: "H" }, "launch_pending", {}), {
+    status: 200, body: { launches: [{ id: "1", name: "a", partner_id: PID }, { id: "2", name: "b" }, { id: "3", name: "c" }, { id: "4" }] },
+  });
 });
