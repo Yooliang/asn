@@ -90,6 +90,9 @@ test('#2923 電腦 Claude 頁：換帳號開關、這台電腦三項、外掛狀
     assert.equal(boxOf(m, '壓縮自動交接').checked, true)
     assert.equal(boxOf(m, '壓縮幾次').value, '4')
     assert.equal(boxOf(m, '夥伴卡住時跳提示').checked, false)
+    assert.equal(boxOf(m, '權限框傳到手機').checked, true)
+    const off = desk('advanced:claude', { bridge: { ...BRIDGE, permPhone: false } })
+    try { assert.equal(boxOf(off, '權限框傳到手機').checked, false, '勾選值跟著這台的設定') } finally { off.unmount() }
     assert.ok(textOf(m).includes('上面的「換帳號後自動選繼續」開著時'), '說明裡的位置跟著改')
     assert.ok(!textOf(m).includes('帳號頁的'))
     assert.equal(m.find('section[aria-label="Claude 外掛"] small').textContent, '已安裝 v1.2.3，ASN 更新時會一起更新')
@@ -215,4 +218,13 @@ test('#2923 手機接線：清單點一家走 pushLayer；分頁字用 pageTabNa
   assert.match(read('ui/pages/m/use-peers-settings.mjs'), /const openAdvanced = vendor => fourthNav\.pushLayer\(settingPage\(advancedKey\(vendor\)\)\)/)
   assert.match(read('ui/pages/m/use-chats.mjs'), /tabLabelOf\(t, pageTabName\(fourthPage\.value\) \|\| fourthTitle\.value\)/)
   assert.match(read('ui/pages/m/m.js'), /app\.component\('AsnAdvancedSettings', AsnAdvancedSettings\)/)
+})
+
+test('#2923 電腦接線：打開「進階設定 → pi」時重查一次 pi 的狀態', () => {
+  assert.match(read('ui/pages/list/list.js'), /watch\(\(\) => ui\.panel\.setting, k => \{[\s\S]{0,500}?if \(advancedVendorOf\(k\) === 'pi'\) void loadPiSetup\(\)/)
+})
+
+test('#2923 引導頁指的補做位置是「進階設定」', async () => {
+  const { CONNECT_TEXT } = await import('../../ui/lib/launch/connect-tools.mjs')
+  assert.ok(CONNECT_TEXT.hint.includes('「設定 → 進階設定」'), CONNECT_TEXT.hint)
 })
