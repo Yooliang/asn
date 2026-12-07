@@ -68,6 +68,7 @@ import { AsnCloudPanel } from '../../parts/cloud-panel.mjs'
 import { AsnDeviceList } from '../../parts/device-list.mjs'
 import { AsnAccountCard } from '../../parts/account-card.mjs'
 import { AsnAccountList } from '../../parts/account-list.mjs'
+import { AsnOtherAccountAuto } from '../../parts/other-account-auto.mjs'
 import { AsnAccountAction } from '../../parts/account-action.mjs'
 import { AsnDeviceDetail, AsnDeviceReplace } from '../../parts/device-detail.mjs'
 import { AsnPeerBlocked, AsnPeerFingerprint } from '../../parts/known-peers.mjs'
@@ -367,6 +368,7 @@ app.component('AsnProfilePanel', AsnProfilePanel)
 app.component('AsnCloudPanel', AsnCloudPanel)
 app.component('AsnDeviceList', AsnDeviceList)
 app.component('AsnAccountList', AsnAccountList)
+app.component('AsnOtherAccountAuto', AsnOtherAccountAuto)
 app.component('AsnAccountCard', AsnAccountCard)
 app.component('AsnAccountAction', AsnAccountAction)
 app.component('AsnDeviceDetail', AsnDeviceDetail)

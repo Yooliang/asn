@@ -7,7 +7,8 @@ import { checkName } from '../onboard/onboard.mjs'
 import { accountDisplayName } from '../mobile/mobile.mjs'
 import { UI_KIT } from '../core/ui-kit.mjs'
 import { checkAiWakeLimit, AI_WAKE_LIMIT_LABEL, AI_WAKE_LIMIT_NOTE } from '../settings/ai-wake-limit.mjs'
-import { otherAccountAutoState, OTHER_ACCOUNT_AUTO_LABEL, OTHER_ACCOUNT_AUTO_NOTE } from '../settings/other-account-auto.mjs'
+import { otherAccountAutoState } from '../settings/other-account-auto.mjs'
+import { AsnOtherAccountAuto } from '../../parts/other-account-auto.mjs'
 
 export const LoginPanel = {
   components: { ...UI_KIT },
@@ -18,14 +19,12 @@ export const LoginPanel = {
     const nameText = ref(''), nameBusy = ref(false), nameMsg = ref('')
     // 群組裡 AI 之間互相叫醒的上限（帳號層設定）
     const wakeText = ref('20'), wakeBusy = ref(false), wakeMsg = ref('')
-    // 換帳號後自動選繼續（帳號層設定，#2725）
-    const auto = otherAccountAutoState(ref, authApi, errorText)
     const view = computed(() => accountView(status.value, info.value))
     const refresh = async () => {
       try {
         status.value = await authApi.status()
         info.value = null
-        if (status.value?.signed_in) { info.value = await authApi.accountInfo(); void auto.load(); void authApi.getAiWakeLimit().then(n => { wakeText.value = String(n) }).catch(() => { /* 取不到上限就留著輸入框原樣；出口已 console.warn */ }); nameText.value = accountDisplayName(info.value?.owner_name, '') === '我' ? '' : accountDisplayName(info.value?.owner_name, '') }
+        if (status.value?.signed_in) { info.value = await authApi.accountInfo(); void authApi.getAiWakeLimit().then(n => { wakeText.value = String(n) }).catch(() => { /* 取不到上限就留著輸入框原樣；出口已 console.warn */ }); nameText.value = accountDisplayName(info.value?.owner_name, '') === '我' ? '' : accountDisplayName(info.value?.owner_name, '') }
       } catch (e) { msg.value = errorText(e) }
     }
     const run = async (fn, ok = '') => {
@@ -51,7 +50,7 @@ export const LoginPanel = {
       try { wakeText.value = String(await authApi.setAiWakeLimit(c.value)); wakeMsg.value = '已儲存。' } catch (e) { wakeMsg.value = errorText(e) } finally { wakeBusy.value = false }
     }
     onMounted(refresh)
-    return { autoOn: auto.on, autoBusy: auto.busy, autoMsg: auto.msg, toggleAuto: auto.toggle, OTHER_ACCOUNT_AUTO_LABEL, OTHER_ACCOUNT_AUTO_NOTE, wakeText, wakeBusy, wakeMsg, saveWake, AI_WAKE_LIMIT_LABEL, AI_WAKE_LIMIT_NOTE,nameText, nameBusy, nameMsg, saveName, PROVIDERS, view, busy, msg, waiting, login, cancel: () => authApi.cancel() }
+    return { wakeText,wakeBusy, wakeMsg, saveWake, AI_WAKE_LIMIT_LABEL, AI_WAKE_LIMIT_NOTE,nameText, nameBusy, nameMsg, saveName, PROVIDERS, view, busy, msg, waiting, login, cancel: () => authApi.cancel() }
   },
   template: `<section class="set-card login-set" aria-label="登入狀態">
       <header class="vendor-h"><b>登入狀態</b><small>Google／GitHub</small></header>
@@ -70,15 +69,31 @@ export const LoginPanel = {
         <small>{{ AI_WAKE_LIMIT_NOTE }}</small>
       </label>
       <small v-if="wakeMsg" role="status">{{ wakeMsg }}</small>
-      <template v-if="view.signedIn">
-        <label class="chk"><input type="checkbox" :checked="autoOn === true" :disabled="autoBusy || autoOn === null" @change="toggleAuto($event.target)" :aria-label="OTHER_ACCOUNT_AUTO_LABEL" /><span>{{ OTHER_ACCOUNT_AUTO_LABEL }}</span></label>
-        <small>{{ OTHER_ACCOUNT_AUTO_NOTE }}</small>
-        <small v-if="autoMsg" role="status">{{ autoMsg }}</small>
-      </template>
       <small v-if="nameMsg" role="status">{{ nameMsg }}</small>
       <small v-if="waiting" role="status">請在瀏覽器完成登入，完成後回到這裡。</small>
       <small role="status">{{ msg }}</small>
     </section>`,
+}
+
+// 設定「帳號」頁的「換帳號後自動選繼續」（#2725；#2915 從「個人」頁搬過去）：畫面用手機同一個元件 AsnOtherAccountAuto。
+// 這是帳號層設定，沒登入不顯示；問不到登入狀態時照樣顯示（勾選框變灰、寫原因），不能整塊無聲消失。
+export const OtherAccountAutoPanel = {
+  components: { AsnOtherAccountAuto },
+  props: { layout: { type: String, default: 'split' } },
+  setup() {
+    const { ref, onMounted } = globalThis.Vue
+    const shown = ref(false)
+    const auto = otherAccountAutoState(ref, authApi, errorText)
+    onMounted(async () => {
+      try {
+        if (!(await authApi.status())?.signed_in) return
+        shown.value = true
+        await auto.load()
+      } catch (e) { shown.value = true; auto.msg.value = errorText(e) }
+    })
+    return { shown, on: auto.on, busy: auto.busy, msg: auto.msg, toggle: auto.toggle }
+  },
+  template: `<asn-other-account-auto v-if="shown" :layout="layout" :value="on" :busy="busy" :msg="msg" @toggle="toggle"></asn-other-account-auto>`,
 }
 
 // 登出鈕：獨立放在設定第一頁最下面，與其他項目隔開；只在已登入時出現
