@@ -21,8 +21,8 @@ export const TXT_NULLSAFE_JS = `const txt = e => (e?.textContent || '').replace(
 export const TXT_SPLIT_JS = `const txt = e => (e ? e.textContent.split(String.fromCharCode(10)).join(' ').split(' ').filter(Boolean).join(' ') : '');`
 
 // ─── 真輸入（__smokeInput）：送出後等 ms 毫秒 ───
-// real(req, ms)：呼叫端可以再指定等多久，沒指定就等 ms
-export const realJs = ms => `const real = async (req, ms) => { globalThis.__smokeInput(JSON.stringify(req)); await sleep(ms || ${ms}) };`
+// real(req, ms)：呼叫端可以再指定等多久，沒指定就等 ms。等完那一次還沒做完（機器忙）就再等到做完（#2957），不量滑到一半的畫面
+export const realJs = ms => `const real = async (req, ms) => { const done = (globalThis.__smokeSeq = (globalThis.__smokeSeq || 0) + 1); globalThis.__smokeInput(JSON.stringify({ ...req, done })); await sleep(ms || ${ms}); for (let i = 0; i < 100 && !(globalThis.__smokeDone >= done); i++) await sleep(50) };`
 // real(req)：固定等 ms 毫秒（async）
 export const realFixedJs = ms => `const real = async req => { globalThis.__smokeInput(JSON.stringify(req)); await sleep(${ms}) };`
 // real(req)：不用 async，直接回傳 sleep 的 Promise
