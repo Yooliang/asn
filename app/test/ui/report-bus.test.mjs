@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { createReportBus, isNewer, backoffMs, BATCH_MAX, POLL_MS, FAIL_WAIT_MS, BACKOFF_MAX_MS } from '../../ui/lib/core/report-bus.mjs'
+import { createReportBus, docVisible, isNewer, backoffMs, BATCH_MAX, POLL_MS, FAIL_WAIT_MS, BACKOFF_MAX_MS } from '../../ui/lib/core/report-bus.mjs'
 
 const UI = fileURLToPath(new URL('../../ui', import.meta.url))
 
@@ -342,5 +342,23 @@ test('invoke 出口：[report:代號] 拆成 err.code、message 只留白話句�
     assert.equal(e3.code, undefined); assert.equal(e3.message, '沒有代號的句子')
     assert.ok(logs.some(l => l.includes('[report:unknown_kind]')), 'log 保留原文')
   } finally { console.warn = w; globalThis.__TAURI__ = saved }
+})
+
+// 前景判斷的預設值（#2785：report-bus 與 report-reload 共用這一份）。測試用 globalThis.document 暫時替身，測完原樣還原
+test('docVisible：沒有 document 當在前景；有 document 時看 visibilityState，visible 才是前景', () => {
+  const had = Object.getOwnPropertyDescriptor(globalThis, 'document')
+  const setDoc = d => Object.defineProperty(globalThis, 'document', { value: d, configurable: true, writable: true })
+  try {
+    delete globalThis.document
+    assert.equal(docVisible(), true, '沒有 document（node、測試）一直當在前景')
+    setDoc({ visibilityState: 'visible' })
+    assert.equal(docVisible(), true, 'visible＝前景')
+    setDoc({ visibilityState: 'hidden' })
+    assert.equal(docVisible(), false, 'hidden＝背景，不排程重讀')
+    setDoc({ visibilityState: 'prerender' })
+    assert.equal(docVisible(), false, '只有 visible 才算前景')
+  } finally {
+    if (had) Object.defineProperty(globalThis, 'document', had); else delete globalThis.document
+  }
 })
 

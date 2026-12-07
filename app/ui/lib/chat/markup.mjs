@@ -14,7 +14,7 @@ export const TEXT_MAX = 200
 export const EXPORT_MAX_EDGE = 4096   // 輸出前長邊上限（超過先縮小，避免畫布過大；之後送出還會再依寄圖規則縮小：長邊 2048、短邊不足 1280 的長圖不縮）
 export const MARKER_ALPHA = 0.38
 
-const fin =v => (Number.isFinite(v) ? v : 0)
+const fin = v => (Number.isFinite(v) ? v : 0)
 
 // 畫面上 1 單位粗細對應的圖片像素：大圖（4K）的線不會細到看不見
 export const strokeScale = imgW => Math.max(1, fin(imgW) / 1200)
