@@ -8,6 +8,8 @@ import { chatNav, normalizeNav } from '../../ui/lib/mobile/mobile.mjs'
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 // 對話裡的框用的內容元件（asn#2439）：只取元件本體那一段
 const askBodySource = () => { const part = read('../../ui/parts/ask-box.mjs'); return part.slice(part.indexOf('export const AsnAskBody'), part.indexOf('export const AsnAskBox')) }
+// 詢問的狀態與保護（asn#2439）：手機和之後電腦的框共用這一份
+const sessionSource = () => read('../../ui/lib/notice/ask-session.mjs')
 const ID = '11111111-2222-3333-4444-555555555555'
 const H = 'a'.repeat(64)
 const NOW = Date.parse('2026-11-05T00:00:00Z')
@@ -64,11 +66,13 @@ test('底部抽屜退場（asn#2439）：手機沒有詢問的抽屜與導覽狀
 })
 
 test('守門：全文不進儲存、網址、console；只有選項按鈕，沒有輸入框；按鈕要等一下才能按', () => {
-  const js = jsSource('ui/pages/m/m.js')
-  const from = js.indexOf('手機回答權限框（#853、asn#2439）'), block = js.slice(from, js.indexOf('電腦要往終端送字／代答提問'))
-  assert.ok(from > 0 && block.length > 500)
-  for (const banned of ['localStorage', 'sessionStorage', 'clipboard', 'console.', 'indexedDB', 'cookie', 'location.', 'notify']) assert.ok(!block.includes(banned), banned)
-  assert.equal((js.match(/mobileAskApi\.permReqDecide\(/g) ?? []).length, 1, 'decide 只有一處呼叫')
+  const js = jsSource('ui/pages/m/m.js'), block = sessionSource()
+  const from = js.indexOf('手機回答權限框（#853、asn#2439）'), wiring = js.slice(from, js.indexOf('電腦要往終端送字／代答提問'))
+  assert.ok(from > 0 && wiring.includes('createAskSession({') && block.length > 500)
+  for (const banned of ['localStorage', 'sessionStorage', 'clipboard', 'console.', 'indexedDB', 'cookie', 'location.', 'notify']) assert.ok(!block.includes(banned) && !wiring.includes(banned), banned)
+  assert.equal((block.match(/api\.permReqDecide\(/g) ?? []).length, 1, 'decide 只有一處呼叫')
+  assert.ok(!js.includes('permReqDecide(') && !js.includes('permReqList('), '手機頁不自己查、不自己送，只把出口交給共用那份')
+  assert.match(wiring, /api: mobileAskApi,/, '手機接的是自己的出口')
   assert.equal((read('../../ui/lib/core/tauri.mjs').match(/call\('android_perm_req_decide', \{ id: args\.id, choiceN: args\.choiceN, hash: args\.hash \}\)/g) ?? []).length, 1, '指令名與參數形狀在出口')
   assert.match(block, /pqDecideArgs\(/, '送出前先過 decideArgs')
   const body = askBodySource()
@@ -109,15 +113,14 @@ test('還在不在：在清單裡 true、不在 false、查不到 null（不能�
 })
 
 test('守門：框開著時才輪詢、只在前景、關框或切背景就停', () => {
-  const js = jsSource('ui/pages/m/m.js')
-  const from = js.indexOf('手機回答權限框（#853、asn#2439）'), block = js.slice(from, js.indexOf('電腦要往終端送字／代答提問'))
+  const block = sessionSource()
   const body = (head, to) => { const i = block.indexOf(head); assert.ok(i > 0, head); return block.slice(i, block.indexOf(to, i)) }
   assert.ok(WATCH_MS >= 3000 && WATCH_MS <= 10000)
   // 輪詢本體：沒有開著的框、正在送／等結果、已經有結果、不在前景，一律不查
   const tick = body('async function pqWatchTick()', 'function pqWatchStart()')
   assert.match(tick, /const cur = pq\.cur/)
-  assert.match(tick, /!cur \|\| pq\.busy \|\| pq\.waiting \|\| pq\.result \|\| document\.visibilityState !== 'visible'\) return/)
-  assert.match(tick, /raw = await mobileAskApi\.permReqList\(\)/)
+  assert.match(tick, /!cur \|\| pq\.busy \|\| pq\.waiting \|\| pq\.result \|\| !screen\.visible\(\)\) return/)
+  assert.match(tick, /raw = await api\.permReqList\(\)/)
   assert.match(tick, /pqNote\(pqList\(raw, pqDeviceName\)\)/, '同一次查到的清單順手更新頂端那一條，不多查一次')
   assert.match(tick, /if \(out && pq\.cur === cur && !pq\.busy && !pq\.waiting && !pq\.result\)/, '只有純函式說要收（alive===false）才收；null 不收')
   assert.match(tick, /const out = pqWatchOutcome\(pqStill\(raw, cur\.id\)\)/, '呈現方式交給純函式')
@@ -125,16 +128,16 @@ test('守門：框開著時才輪詢、只在前景、關框或切背景就停',
   assert.ok(!tick.includes('PERMREQ_TEXT.gone'), '輪詢不再用紅字那句')
   // 計時器：只有一處建立，建立前先清掉；框開著而且在前景才建
   assert.equal((block.match(/setInterval\(\(\) => \{ void pqWatchTick\(\)/g) ?? []).length, 1, '只有一處建立輪詢')
-  const start = body('function pqWatchStart()', '\n    }\n')
+  const start = body('function pqWatchStart()', '\n  }\n')
   assert.ok(start.indexOf('pqWatchStop()') < start.indexOf('setInterval'), '建立前先停掉舊的，不會疊')
-  assert.match(start, /if \(pq\.cur && !pq\.result && document\.visibilityState === 'visible'\) pqWatchTimer/)
+  assert.match(start, /if \(pq\.cur && !pq\.result && screen\.visible\(\)\) pqWatchTimer/)
   // 開框時才啟動（在 checkPermReqs 原本的提早 return 之後，不另開一條）；關框會停；切到背景會停
   assert.equal((block.match(/pqWatchStart\(\)/g) ?? []).length, 3, '定義＋開框＋回前景，三處')
   const check = body('async function checkPermReqs()', 'async function pqWatchTick()')
   assert.ok(check.indexOf('pqWatchStart()') > check.indexOf('pqArmTimer = setTimeout('), '框放上去之後才啟動')
   assert.match(block, /pqBarTimer = setInterval\(\(\) => \{ pqNote\(pqWaiting\.value\); if \(!pq\.cur \|\| pq\.result\) void checkPermReqs\(\) \}, PQ_WATCH_MS\)/, '頂端那一條在的時候照框的頻率查（先拿掉過期的）；框自己在查就不重複查')
   assert.match(block, /const pqClose = \(\) => \{ pqWatchStop\(\);/, '關框會停')
-  assert.match(block, /visibilityState === 'visible'\) \{ pqWatchStart\(\); pqAutoArm\(\) \} else \{ pqWatchStop\(\); clearTimeout\(pqAutoTimer\)/, '切到背景會停、也清掉自動收框的計時器')
+  assert.match(block, /if \(screen\.visible\(\)\) \{ pqWatchStart\(\); pqAutoArm\(\) \} else \{ pqWatchStop\(\); clearTimeout\(pqAutoTimer\)/, '切到背景會停、也清掉自動收框的計時器')
 })
 
 test('撤回後框自己收：輪詢發現已處理（沒按過）→ handled＋auto；按了之後 cancelled → 仍是紅字 gone，兩句不同', () => {
@@ -151,15 +154,14 @@ test('撤回後框自己收：輪詢發現已處理（沒按過）→ handled＋
 })
 
 test('守門：自動收框只在 5 秒輪詢那條、計時器會清、確認同一筆才關', () => {
-  const js = jsSource('ui/pages/m/m.js')
-  const from = js.indexOf('手機回答權限框（#853、asn#2439）'), block = js.slice(from, js.indexOf('電腦要往終端送字／代答提問'))
+  const js = jsSource('ui/pages/m/m.js'), block = sessionSource()
   const body = (head, to) => { const i = block.indexOf(head); assert.ok(i > 0, head); return block.slice(i, block.indexOf(to, i)) }
   // 排程只有 pqAutoArm 一處建立，只有輪詢本體呼叫它（回前景重排也是 auto 結果才會排）
   assert.equal((block.match(/pqAutoTimer = setTimeout\(/g) ?? []).length, 1)
   const wait = body('function pqWaitResult(id)', 'async function decidePermReq(')
   assert.ok(!/pqAutoArm|pqBoxEnd|history\.back|pqClose|auto/.test(wait), '按了選項之後的等結果不自動收')
   const arm = body('function pqAutoArm()', 'function pqWatchStart()')
-  assert.match(arm, /!pq\.result\?\.auto \|\| document\.visibilityState !== 'visible'\) return/, '只有 auto 結果、且在前景才排')
+  assert.match(arm, /!pq\.result\?\.auto \|\| !screen\.visible\(\)\) return/, '只有 auto 結果、且在前景才排')
   assert.match(arm, /if \(pq\.cur === cur && pq\.result\?\.auto\) pqBoxEnd\(true\)/, '確認還是同一筆才關')
   assert.match(block, /pqBoxEnd\(r\.ok === true\)/, '按了之後只有送成功才安靜；沒送成要馬上能開終端（冒煙 m-askbox-fail）')
   assert.match(arm, /clearTimeout\(pqAutoTimer\)/, '排之前先清舊的')
@@ -269,7 +271,7 @@ test('#1445 截斷：電腦送來的全文比截斷前短才寫還有幾字', ()
 })
 
 test('#1445 守門：警告在本文框外面（之前）、按住的按鈕綁好取消事件、點一下不送要按住的', () => {
-  const js = jsSource('ui/pages/m/m.js'), body = askBodySource()
+  const js = sessionSource(), body = askBodySource()
   assert.ok(body.indexOf('m-perm-warn') > 0 && body.indexOf('m-perm-warn') < body.indexOf('m-perm-text'), '警告在本文之前、在本文框外面')
   assert.match(body, /v-for="l in view\.risk\.lines"/)
   assert.ok(!/view\.risk[^"]*ask\.cur\.text/.test(body), '警告不讀本文')
@@ -277,6 +279,7 @@ test('#1445 守門：警告在本文框外面（之前）、按住的按鈕綁�
   assert.match(js, /const permOn = \{ press: permPress, holdStart: permHoldStart, holdEnd: \(\) => permHold\.cancel\(\), holdKey: permHoldKey, holdKeyUp: e => permHold\.keyUp\(e\) \}/, '元件的事件接到原本那幾支')
   assert.match(js, /const permPress = o => \{ if \(!o\.hold\) void decidePermReq\(o\.n\) \}/)
   assert.match(js, /createHold\(\{ onDone: n => \{ void decidePermReq\(n\) \}/)
-  assert.match(js, /window\.addEventListener\('blur', \(\) => permHold\.cancel\(\)\)/, '失去焦點就取消按住')
-  assert.match(js, /visibilitychange', \(\) => \{ if \(document\.visibilityState !== 'visible'\) permHold\.cancel\(\) \}/, '切到背景就取消按住')
+  assert.match(js, /screen\.onBlur\(\(\) => permHold\.cancel\(\)\)/, '失去焦點就取消按住')
+  assert.match(js, /screen\.onVisibility\(\(\) => \{ if \(!screen\.visible\(\)\) permHold\.cancel\(\) \}\)/, '切到背景就取消按住')
+  assert.match(jsSource('ui/pages/m/m.js'), /screen: pageScreen,/, '手機接的是真的畫面狀態')
 })

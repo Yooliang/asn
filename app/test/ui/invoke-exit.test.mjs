@@ -264,11 +264,15 @@ test('m.js 第一批：已搬的指令不再直接 invoke、走具名出口', ()
     'android_secret_pending', 'android_secret_reply', 'android_perm_req_list', 'android_perm_req_decide', 'android_term_req_list', 'android_term_req_decide']
   for (const c of moved) assert.ok(!s.includes(`'${c}'`), `${c} 還在 m.js 直接呼叫`)
   for (const api of ['const transport = mobileRelayApi', 'const opsTransport = mobileOpsApi', 'mobilePhotoApi.fetch(id, expiresAt)', 'createPhoneSaved({\n  api: mobilePhotoApi,',   // 存檔位置的 save／savedState／savedRecord 經 createPhoneSaved（lib/mobile/mobile-saved.mjs）才打到 mobilePhotoApi
-    'mobileAskApi.secretPending()', 'mobileAskApi.secretReply(cur.id, value)', 'mobileAskApi.permReqDecide(args)', 'mobileAskApi.termReqDecide(args)']) assert.ok(s.includes(api), api)
-  assert.equal((s.match(/mobileAskApi\.permReqList\(\)/g) ?? []).length, 3)
+    'mobileAskApi.secretPending()', 'mobileAskApi.secretReply(cur.id, value)', 'api: mobileAskApi,', 'mobileAskApi.termReqDecide(args)']) assert.ok(s.includes(api), api)
   assert.equal((s.match(/mobileAskApi\.termReqList\(\)/g) ?? []).length, 1)
+  // 權限框的清單與決定在共用的 lib/notice/ask-session.mjs（asn#2439）：手機頁把出口整個交給它
+  const ask = src(path.join(UI, 'lib/notice/ask-session.mjs'))
+  assert.equal((ask.match(/api\.permReqList\(\)/g) ?? []).length, 3)
+  assert.equal((ask.match(/api\.permReqDecide\(args\)/g) ?? []).length, 1)
   // 手機沒有 ui.log：出口的失敗原文只留在 console.warn；這幾處「下一輪再查」的靜默 catch 要有註解交代
-  assert.equal((s.match(/出口已留警告記錄，下一輪再查/g) ?? []).length, 5)
+  assert.equal((s.match(/出口已留警告記錄，下一輪再查/g) ?? []).length, 2)
+  assert.equal((ask.match(/出口已留警告記錄，下一輪再查/g) ?? []).length, 3)
 })
 
 // ---- ⑪：m.js 第二批（安裝並登入、啟動與前景狀態、連結、啟動器、推播、手機更新）的出口：指令名與參數形狀與以前直接 invoke 時完全相同 ----
