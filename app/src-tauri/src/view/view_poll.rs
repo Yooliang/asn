@@ -312,6 +312,8 @@ mod tests {
         /// run_t 透過 port 記的行
         port_logs: Arc<Mutex<Vec<String>>>,
         ports: Mutex<Vec<(String, String)>>,
+        /// 每次組 port 時收到的 `PortArgs.mobile`（#2862 補測）
+        port_mobile: Mutex<Vec<bool>>,
     }
     impl ViewPollHost for FakeHost {
         type Port = FakePort;
@@ -325,6 +327,7 @@ mod tests {
             format!("誰-{d_node}")
         }
         fn make_port(&self, a: PortArgs) -> FakePort {
+            self.port_mobile.lock().unwrap().push(a.mobile);
             self.ports.lock().unwrap().push((a.id, a.who));
             FakePort(self.port_logs.clone())
         }
@@ -344,10 +347,15 @@ mod tests {
 
     /// 一筆 D 簽好的請求（寫死 T 的節點代號是 "t"）
     fn request(d: &device_id::DeviceKey, scope: Scope) -> Value {
+        request_with(d, scope, ID)
+    }
+
+    /// 同上，編號由測試給（同一筆重放會被擋，要連送好幾筆時用）
+    fn request_with(d: &device_id::DeviceKey, scope: Scope, id: &str) -> Value {
         let now = (auth::now_ms() / 1000) as i64;
-        let s = Session { id: ID.into(), d_node: "d".into(), t_node: "t".into(), window: "小乙".into(), scope, expires_s: now + 300 };
+        let s = Session { id: id.into(), d_node: "d".into(), t_node: "t".into(), window: "小乙".into(), scope, expires_s: now + 300 };
         let (eph, sig) = view_handshake::d_start(d, &s, now).unwrap();
-        json!({ "id": ID, "from_node": "d", "from_name": "工作機", "from_pub": d.public_b64(), "window_name": "小乙", "expires_s": now + 300, "d_eph_pub": eph.public_b64(), "d_sig": sig })
+        json!({ "id": id, "from_node": "d", "from_name": "工作機", "from_pub": d.public_b64(), "window_name": "小乙", "expires_s": now + 300, "d_eph_pub": eph.public_b64(), "d_sig": sig })
     }
 
     /// 起輪詢：本機設定開著「允許其他設備替這台開新視窗」，`can_view` 由測試給
@@ -424,6 +432,77 @@ mod tests {
         assert_eq!(rig.backend.seen.lock().unwrap().len(), 0, "一個請求都不該送");
         assert!(rig.host.ports.lock().unwrap().is_empty());
         let _keep = rig.dir;
+    }
+
+    #[tokio::test]
+    async fn 本機不允許遠端開視窗_一次後台都不查() {
+        let (_dd, d) = d_key();
+        let rig = start(vec![vec![request(&d, Scope::View)]], true);
+        bridge::update_settings(rig.dir.path(), |s| s.allow_remote_launch = false).unwrap();
+        rig.wake.notify_one();
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        assert_eq!(rig.backend.count("term_view_pending"), 0, "授權第一道：關著就連待處理都不查");
+        assert!(rig.backend.seen.lock().unwrap().is_empty());
+        // 對照：打開之後同一個輪詢活著、馬上查、接受（證明上面不是輪詢死了）
+        bridge::update_settings(rig.dir.path(), |s| s.allow_remote_launch = true).unwrap();
+        rig.wake.notify_one();
+        until("打開後查了", || rig.backend.count("term_view_pending") == 1 && rig.backend.count("term_view_accept") == 1).await;
+        rig.task.abort();
+    }
+
+    #[tokio::test]
+    async fn 不允許移動設備_手機來的請求回_mobile_off() {
+        let (_dd, d) = d_key();
+        let mut row = request(&d, Scope::View);
+        row["from_platform"] = json!("android");
+        let rig = start(vec![vec![row]], true);
+        bridge::update_settings(rig.dir.path(), |s| s.mobile_view_off = true).unwrap();
+        rig.wake.notify_one();
+        until("回報拒絕", || rig.backend.count("term_view_stop") == 1).await;
+        assert_eq!(rig.backend.bodies("term_view_stop")[0], json!({ "id": ID, "reason": view_stream::MOBILE_OFF }));
+        assert_eq!(rig.backend.count("term_view_accept"), 0);
+        assert!(rig.host.ports.lock().unwrap().is_empty(), "拒絕的不起 run_t");
+        assert_eq!(rig.backend.count("device_key_alert"), 0, "沒開始看，不寄通知");
+        assert!(rig.host.logs.lock().unwrap().iter().any(|l| l.contains("result=rejected") && l.contains("reason=mobile_off")), "{:?}", rig.host.logs.lock().unwrap());
+        rig.task.abort();
+    }
+
+    #[tokio::test]
+    async fn 換公鑰_first_changed_各發一次_相同公鑰不再發() {
+        let (_d1, a) = d_key();
+        let (_d2, b) = d_key();
+        let ids = ["11111111-2222-3333-4444-000000000001", "11111111-2222-3333-4444-000000000002", "11111111-2222-3333-4444-000000000003"];
+        let rig = start(vec![vec![request_with(&a, Scope::View, ids[0])], vec![request_with(&b, Scope::View, ids[1])], vec![request_with(&a, Scope::View, ids[2])]], true);
+        let kinds = |rig: &Rig| rig.backend.bodies("device_key_alert").iter().map(|b| b["kind"].as_str().unwrap_or("").to_string()).collect::<Vec<_>>();
+        // 第一次看到：記住並通知 first
+        rig.wake.notify_one();
+        until("第一筆處理完", || rig.backend.count("term_view_stop") == 1).await;
+        assert_eq!(kinds(&rig), vec!["first"]);
+        // 同一台換了一把不同的公鑰：拒絕並通知 changed
+        rig.wake.notify_one();
+        until("第二筆處理完", || rig.backend.count("term_view_stop") == 2).await;
+        assert_eq!(kinds(&rig), vec!["first", "changed"]);
+        assert_eq!(rig.backend.bodies("term_view_stop")[1]["reason"], "rejected");
+        assert_eq!(rig.backend.count("term_view_accept"), 1, "換公鑰的不接受");
+        // 回到原本記住的公鑰：不再發任何通知
+        rig.wake.notify_one();
+        until("第三筆處理完", || rig.backend.count("term_view_stop") == 3).await;
+        assert_eq!(kinds(&rig), vec!["first", "changed"], "相同公鑰不再發");
+        assert_eq!(rig.backend.count("term_view_accept"), 2);
+        rig.task.abort();
+    }
+
+    #[tokio::test]
+    async fn 手機請求_mobile_旗標一路傳到_port() {
+        let (_dd, a) = d_key();
+        let mut phone = request_with(&a, Scope::View, "11111111-2222-3333-4444-000000000001");
+        phone["from_platform"] = json!("android");
+        let desktop = request_with(&a, Scope::View, "11111111-2222-3333-4444-000000000002");
+        let rig = start(vec![vec![phone, desktop]], true);
+        rig.wake.notify_one();
+        until("兩個 port 都組了", || rig.host.port_mobile.lock().unwrap().len() == 2).await;
+        assert_eq!(*rig.host.port_mobile.lock().unwrap(), vec![true, false], "手機是 true、電腦是 false");
+        rig.task.abort();
     }
 
     /// 接線守門（至多一支）：桌面的 start_view_poller 只剩接口，主體走 view_poll，能不能被看用 device_id::can_be_viewed_here
