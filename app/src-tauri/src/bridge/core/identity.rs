@@ -11,6 +11,7 @@ use crate::partner::store::LoadNote;
 
 mod changed;
 mod claim;
+mod hold;
 mod stall;
 mod vet;
 mod withheld;
@@ -112,6 +113,7 @@ impl Core {
     pub(super) fn bind_partners(&mut self, list: &mut [Window], asn: Option<&str>, awaiting: &[Awaiting], now: u64) -> Vec<PartnerId> {
         self.load_directory(now);
         self.apply_inherits(now);
+        self.arm_launches(now);
         let created = self.created.clone();
         let process = |pid: u32| (pid != 0).then(|| created(pid).map(|at| ProcRef(pid, at))).flatten();
         let mut seen: Vec<Observation> = list.iter().map(|w| partner_round::observe(w, process(w.pid))).collect();
@@ -128,6 +130,7 @@ impl Core {
             });
         }
         seen.extend(awaiting.iter().map(|a| partner_round::observe_awaiting(a, process(a.root_pid))));
+        self.update_hold(&seen, now);
         // 有沒有可認的鍵，照目錄認人的標準算（格式不合的對話編號不算）
         let keyed: Vec<bool> = seen.iter().map(crate::partner::bind::has_usable_key).collect();
         // 名單上沒有可認鍵的視窗：這一輪暫不上報（記下視窗名與缺的鍵，同步前寫 log）

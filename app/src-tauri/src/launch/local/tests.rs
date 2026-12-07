@@ -279,7 +279,7 @@ fn 遠端開窗_型號與_pi_參數不並存_型號驗不過或用不上就在�
     }
     let cfg = super::super::config::LaunchConfig { profiles, cwd_allow: vec![], max_per_hour: 6 };
     let show = RemoteShow::test_hidden();
-    let go = |id: &str, pi: &[String], model: Option<&str>| start_remote_window(&cfg, id, "n", ".", show, pi, model);
+    let go = |id: &str, pi: &[String], model: Option<&str>| start_remote_window(&cfg, id, "n", ".", show, pi, model, None);
     assert!(go("pi", &[], Some("opus")).unwrap_err().contains("不能另外指定型號"));
     assert!(go("claude", &sv_wrap(&["--provider", "a", "--model", "b"]), Some("opus")).is_err(), "pi 參數只有 pi 收");
     assert_eq!(go("claude", &[], Some("a b")).unwrap_err(), MODEL_BAD);

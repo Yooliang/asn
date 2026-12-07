@@ -22,12 +22,14 @@ pub(super) struct ClaimState {
     warned: bool,
     /// 存檔沒寫成不送的 log 已經記過
     unsaved_told: bool,
+    /// 遠端開窗預留了編號、還在等視窗帶著對話編號出現的（對話編號, 登記時間）；有的時候這一輪不要號（見 `hold.rs`）
+    pub(super) armed: Vec<(crate::partner::id::SessionId, u64)>,
 }
 
 impl Core {
     /// 夥伴同步之前：待編號的視窗向後台要正式編號，要到的整列換號
     pub(in crate::bridge::core) async fn claim_partners(&mut self, now: u64) {
-        if self.identity.claim.off {
+        if self.identity.claim.off || self.holding_claims() {
             return;
         }
         // 要號鍵要先在檔裡才送：先寫檔，沒寫成（變動還在記憶體）這一輪不送
