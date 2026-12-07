@@ -7,6 +7,13 @@ import { BAD_REQUEST_TEXT, hasCjk } from '../notice/plain-errors.mjs'
 export const SWITCH_RESULT_OK_MS = 6000    // 成功那一句停留多久
 export const SWITCH_SYNC_MS = 30000         // 成功後等列表更新最多多久，期間那一列維持「切換中…」
 export const SWITCH_SYNC_POLL_MS = 3000     // 等列表更新時每隔多久重讀一次
+export const SWITCH_NOT_TAKEN_MS = 30000    // 送出這麼久那台還沒取走指令，就告訴使用者最多還要等多久（asn#2723）
+
+// 兩句裡的時間是後台的作廢期限（acct_expire）：沒人取走 3 分鐘、取走了沒回報 10 分鐘
+export const SWITCH_NOT_TAKEN_TEXT = '那台還沒收到，最多等 3 分鐘。'
+export const SWITCH_BUSY_TEXT = '那台還有一個切換在處理中，最久 10 分鐘會自動作廢，請稍後再試。'
+/** 查到的狀態還是沒被取走、又已經等了夠久 → 要講的那句；其他回空字串 */
+export const notTakenText = (st, waitedMs) => (st?.status === 'pending' && waitedMs >= SWITCH_NOT_TAKEN_MS ? SWITCH_NOT_TAKEN_TEXT : '')
 
 export const SWITCH_RESULT_TEXT = Object.freeze({
   ok: label => `已切換，${label || '那台'} 現在用這個帳號。`,
@@ -23,7 +30,7 @@ const CODE_REASON = Object.freeze({
   bad_email: '帳號的 email 格式不對。',
   asn_offline: '那台的 ASN 尚未開啟。',
   unknown_account: '那台的帳號庫裡還沒有這個帳號，請讓那台開著 ASN 一會兒。',
-  busy: '那台還有一個切換在處理，請稍後再試。',
+  busy: SWITCH_BUSY_TEXT,
   rate_limited: '這個小時切換太多次了，請稍後再試。',
   internal: '後台暫時有問題，請稍後再試。',
 })
@@ -63,7 +70,7 @@ export const switchRowKey = (vendor, account, node) => `${vendor}|${String(accou
 /**
  * 切換結果的狀態與流程。state＝一個物件（電腦、手機都傳 reactive({})），key → { phase: 'busy'|'ok'|'fail'|'waiting', text, seq }。
  * press({ key, label, run, reload, synced })：
- *   run() → { ok: true } 或 { ok: false, fail }（fail 給 switchFailReason；拋例外也算失敗）
+ *   run(note) → { ok: true } 或 { ok: false, fail }（fail 給 switchFailReason；拋例外也算失敗）；note(字) 在切換中那一列下方寫一句，空字串＝收掉
  *   reload() → 重讀帳號列表（成功後呼叫；失敗只寫 log）；synced() → 那一列現在是不是真的「使用中」了
  * 同一列正在切換時再按不理它；每次按的 seq 不同，舊的計時器不會洗掉新的結果。
  */
@@ -75,8 +82,9 @@ export function createSwitchTracker({ state, log = () => {}, sleep = ms => new P
     if (!key || state[key]?.phase === 'busy') return state[key] ?? null
     const seq = ++counter
     put(key, { phase: 'busy', text: '', seq })
+    const note = text => { if (state[key]?.seq === seq && state[key].phase === 'busy' && state[key].text !== text) put(key, { phase: 'busy', text, seq }) }
     let r
-    try { r = await run() } catch (e) { r = { ok: false, fail: { error: e } } }
+    try { r = await run(note) } catch (e) { r = { ok: false, fail: { error: e } } }
     if (!r?.ok) {
       log('[帳號切換] 沒有切換成功：', key, failRaw(r?.fail))
       put(key, { phase: 'fail', text: SWITCH_RESULT_TEXT.fail(switchFailReason(r?.fail)), seq })
@@ -101,10 +109,10 @@ export function createSwitchTracker({ state, log = () => {}, sleep = ms => new P
   return { press, state }
 }
 
-/** 畫面用：這一列要顯示的結果句（沒有就 null）。busy 不寫句子（鈕上已寫「切換中…」） */
+/** 畫面用：這一列要顯示的句子（沒有就 null）。busy 通常不寫（鈕上已寫「切換中…」）；那台遲遲沒取走時例外，樣子同 waiting */
 export const switchResultOf = (state, key) => {
   const r = state?.[key]
-  return r && r.text ? { phase: r.phase, text: r.text } : null
+  return r && r.text ? { phase: r.phase === 'busy' ? 'waiting' : r.phase, text: r.text } : null
 }
 /** 這一列是不是正在切換（鈕要寫「切換中…」） */
 export const switchBusyNode = (state, vendor, account, nodes) => nodes.find(n => state?.[switchRowKey(vendor, account, n)]?.phase === 'busy') ?? ''

@@ -231,6 +231,9 @@ test('#2111 電腦畫面：結果句出現在被按的那一列正下方，別�
   assert.match(busy, /class="asn-btn lv-secondary st-busy fixed dv-devbtn"[^>]*disabled[^>]*>切換中…</, '切換中那列的鈕寫「切換中…」')
   assert.equal((busy.match(/st-busy fixed dv-devbtn/g) ?? []).length, 1, '只有被按的那一列')
   assert.ok(!busy.includes('dv-devres'), '切換中不寫句子（鈕上已經寫了）')
+  const slow = await renderPanel({ [kW]: { phase: 'busy', text: '那台還沒收到，最多等 3 分鐘。', seq: 1 } }, twoDevs())
+  assert.match(slow, /<span class="dv-devres waiting" role="status">那台還沒收到，最多等 3 分鐘。<\/span>/, '那台遲遲沒取走時，切換中也寫一句')
+  assert.match(slow, />切換中…</, '鈕仍是切換中，不能再按')
 })
 
 test('#2111 電腦：按鈕送 row-switch（不再開對話框）；樞紐接得住、帶本機判斷與列表同步判斷', () => {

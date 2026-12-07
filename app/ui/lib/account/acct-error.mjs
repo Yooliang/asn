@@ -1,5 +1,6 @@
 // 帳號切換（列出別台帳號、送切換）的錯誤白話：手機與電腦共用同一份對照。純函式，不碰 DOM、不碰 Tauri。
 import { BAD_REQUEST_TEXT, hasCjk } from '../notice/plain-errors.mjs'
+import { SWITCH_BUSY_TEXT } from './switch-result.mjs'
 const CODE_TEXT = {
   forbidden: '沒有權限：只有登入同一個帳號的本人，才能替自己的電腦切換帳號。請確認這裡已登入，且與那台電腦是同一個帳號。',
   not_found: '找不到這台電腦（可能已經移除或換了帳號）。',
@@ -8,7 +9,7 @@ const CODE_TEXT = {
   bad_email: '帳號的 email 格式不對。',
   asn_offline: '那台電腦的 ASN 沒有在線，無法切換。',
   unknown_account: '那台電腦的帳號庫裡沒有這個帳號（請對方開著 ASN 讓清單更新）。',
-  busy: '那台電腦還有一個切換指令在處理中，請稍後再試。',
+  busy: SWITCH_BUSY_TEXT,
   rate_limited: '這台電腦這個小時切換太多次了，稍後再試。',
   internal: '伺服器發生錯誤，請稍後再試。',
 }
