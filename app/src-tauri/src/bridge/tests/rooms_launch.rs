@@ -1390,7 +1390,7 @@ async fn 遠端開視窗_真的開一個隱藏視窗_假視窗程式登記成_se
             Ok(self.cfg.clone())
         }
         fn start(&self, config: &LaunchConfig, profile: &str, name: &str, cwd: &str, pi_args: &[String], model: Option<&str>) -> Result<u32, String> {
-            let pid = crate::launch::local::start_remote_window(config, profile, name, cwd, crate::launch::local::RemoteShow::test_hidden(), pi_args, model)?;
+            let pid = crate::launch::local::start_remote_window(config, profile, name, cwd, crate::launch::local::RemoteShow::test_hidden(), pi_args, model, None)?;
             self.pids.lock().unwrap().push(pid);
             // 模擬開窗那端慢（整套並行吃緊時 CIM 查詢會拖很久）：假視窗在這段時間內已登記完。拿掉旗標等待、改回固定短壽命就會紅
             std::thread::sleep(std::time::Duration::from_secs(6));

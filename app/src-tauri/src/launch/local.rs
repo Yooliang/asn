@@ -160,7 +160,7 @@ impl RemoteShow {
 /// show＝顯示方式與要不要接續對話（見 [`RemoteShow`]）。回傳視窗的 PID（自帶終端＝GUI；退路主控台＝承載的 PowerShell）。
 /// pi_args＝經 pi 的 --provider／--model（呼叫端已驗過格式與這台 pi 列得出來；只有 pi 的 profile 收）
 /// model＝遠端指定的型號（沒指定＝None）：只有 Claude 視窗收，組成單一參數 `--model=<值>`（見 [`remote_model_args`]）；與 pi 的參數不並存
-pub fn start_remote_window(config: &super::config::LaunchConfig, profile: &str, name: &str, cwd: &str, show: RemoteShow, pi_args: &[String], model: Option<&str>) -> Result<u32, String> {
+pub fn start_remote_window(config: &super::config::LaunchConfig, profile: &str, name: &str, cwd: &str, show: RemoteShow, pi_args: &[String], model: Option<&str>, session: Option<&str>) -> Result<u32, String> {
     let prof = config.profiles.get(profile).ok_or_else(|| "沒有這個啟動設定".to_string())?;
     if !pi_args.is_empty() && prof.engine != "pi" {
         return Err("只有經 pi 開的夥伴能指定提供者與模型".into());
@@ -182,6 +182,13 @@ pub fn start_remote_window(config: &super::config::LaunchConfig, profile: &str, 
         let files = crate::identity::relay_home().join("pi-first");
         let plan = super::pi::plan(name, &args, super::pi::resolve_ext_state(), "", &files, now_ms())?;
         return super::pi_term::open_pi_real(name, &command, &plan.args, &cwd, false, &plan.env).map(|o| o.pid);
+    }
+    // #2903：session＝預先指定的新對話編號，只有 Claude 視窗收（命令列恰好一個 --session-id，開窗前呼叫端已登記「這段對話是哪一位」）
+    if let Some(sid) = session {
+        if !(prof.engine.is_empty() || prof.engine == "claude") {
+            return Err("只有 Claude 視窗能預先指定對話編號".into());
+        }
+        args = fresh_session::with_fresh_session(&command, &args, sid, name);
     }
     args = final_remote_args(&prof.engine, &args, model)?;
     // 同本機開窗：開新夥伴一律算新夥伴，不因為同名去接上一段對話；只有測試用的隱藏視窗不碰真實的 Codex app-server
@@ -599,6 +606,9 @@ fn pick_linux_terminal() -> Option<Term> {
 #[cfg(test)]
 mod tests;
 
+mod fresh_session;
+#[allow(unused_imports)]
+pub(crate) use self::fresh_session::with_fresh_session;
 mod model_args;
 mod script;
 #[allow(unused_imports)]
