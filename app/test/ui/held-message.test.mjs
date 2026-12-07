@@ -60,7 +60,7 @@ test('手機：選項剛好是「不放行」「放行這一則」才算外來�
 })
 
 test('守門：手機對話裡的框改標題與提醒，文字節點顯示、不走 v-html', () => {
-  const js = jsSource('ui/pages/m/m.js')
+  const js = read('../../ui/lib/notice/ask-session.mjs')
   assert.match(js, /const permHeld = computed\(\(\) => isHeldOptions\(pq\.cur\?\.options\)\)/)
   assert.match(js, /held: permHeld\.value \}\)\)/, '畫面資料帶著「是不是外來訊息框」')
   const friend = { id: 'f1', nick: '乙' }
