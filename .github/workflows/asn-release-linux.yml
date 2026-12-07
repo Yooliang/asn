@@ -59,6 +59,7 @@ jobs:
       - name: 標籤與版本檔檢查
         id: tag
         env:
+          GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail

@@ -92,6 +92,109 @@ test('問題訊息不複述檔案內容', () => {
   assert.ok(!r.problems.join('\n').includes('SEKRET'))
 })
 
+// ---- 發版閘（#2834 ③）：父提交在主線上的整套檢查 ----
+const PARENT = 'a'.repeat(40)
+let seq = 0
+const mk = (workflowName, status = 'completed', conclusion = 'success', createdAt = '2026-12-07T01:00:00Z') => ({ databaseId: ++seq, workflowName, status, conclusion, createdAt, attempt: 1 })
+const runsOf = (...over) => {
+  const all = [mk('ASN Node 測試'), mk('ASN 後端測試')]
+  return [...all.filter(r => !over.some(o => o.workflowName === r.workflowName && o.replace)), ...over.filter(o => !o.drop).map(({ replace, drop, ...r }) => r)]
+}
+const gate = (runs, { tag = `v${V}`, prefix, parent = PARENT, gh } = {}) => checkTag({
+  tag, files: good(), prefix, git: { isAncestorOfMain: () => true, parentOfTag: () => { if (parent instanceof Error) throw parent; return parent } },
+  gh: gh ?? (() => JSON.stringify(runs)),
+})
+const asked = []
+const LOOKUP = '查不到檢查結果，已擋下；重跑 guard 即可'
+
+test('發版閘：全成功放行；查詢參數是父提交、push 事件、100 筆', () => {
+  assert.deepEqual(gate(runsOf()), { ok: true, version: V, problems: [] })
+  gate(null, { gh: a => { asked.push(a); return '[]' } })
+  assert.deepEqual(asked[0], ['run', 'list', '--repo', 'Yooliang/asn', '--commit', PARENT, '--event', 'push', '--limit', '100', '--json', 'databaseId,workflowName,status,conclusion,createdAt,attempt'])
+})
+
+test('發版閘：必須成功的兩支（沒有 run 也擋）', () => {
+  fails(gate(runsOf({ ...mk('ASN Node 測試', 'completed', 'failure'), replace: true })), /ASN Node 測試.*失敗.*重跑/)
+  fails(gate(runsOf({ ...mk('ASN 後端測試', 'in_progress', null), replace: true })), /ASN 後端測試.*還在跑.*等它跑完變綠/)
+  fails(gate(runsOf({ ...mk('ASN 後端測試', 'queued', null), replace: true })), /ASN 後端測試.*還在跑/)
+  fails(gate(runsOf({ workflowName: 'ASN Node 測試', replace: true, drop: true })), /ASN Node 測試.*沒有跑過/)
+  fails(gate([]), /沒有跑過/)
+  fails(gate(runsOf({ ...mk('ASN Node 測試', 'completed', 'cancelled'), replace: true })), /ASN Node 測試.*失敗/)
+})
+
+test('發版閘：Linux 建置、site-deploy 沒有 run 放行；有 run 就必須成功', () => {
+  assert.deepEqual(gate(runsOf()).problems, [])
+  assert.deepEqual(gate(runsOf(mk('ASN Linux 建置'), mk('site-deploy'))).problems, [])
+  fails(gate(runsOf(mk('ASN Linux 建置', 'completed', 'failure'))), /ASN Linux 建置.*失敗/)
+  fails(gate(runsOf(mk('site-deploy', 'in_progress', null))), /site-deploy.*還在跑/)
+})
+
+test('發版閘：同一支多筆只看最新一筆（先紅後重跑綠放行、先綠後重跑紅擋、順序無關）', () => {
+  const red = mk('ASN Node 測試', 'completed', 'failure', '2026-12-07T01:00:00Z')
+  const green = mk('ASN Node 測試', 'completed', 'success', '2026-12-07T02:00:00Z')
+  for (const order of [[red, green], [green, red]]) assert.deepEqual(gate([...order, mk('ASN 後端測試')]).problems, [])
+  const green0 = mk('ASN Node 測試', 'completed', 'success', '2026-12-07T01:00:00Z')
+  const red2 = mk('ASN Node 測試', 'completed', 'failure', '2026-12-07T02:00:00Z')
+  for (const order of [[green0, red2], [red2, green0]]) fails(gate([...order, mk('ASN 後端測試')]), /ASN Node 測試.*失敗/)
+  // 最新一筆還在跑：擋，不因較舊的綠而放行
+  fails(gate([green0, mk('ASN Node 測試', 'in_progress', null, '2026-12-07T03:00:00Z'), mk('ASN 後端測試')]), /ASN Node 測試.*還在跑/)
+  // 時間相同：databaseId 較大者為準
+  const a = { ...mk('ASN Node 測試', 'completed', 'failure'), databaseId: 10 }
+  const b = { ...mk('ASN Node 測試', 'completed', 'success'), databaseId: 11 }
+  assert.deepEqual(gate([a, b, mk('ASN 後端測試')]).problems, [])
+  fails(gate([{ ...a, databaseId: 12 }, b, mk('ASN 後端測試')]), /ASN Node 測試.*失敗/)
+})
+
+test('發版閘：gh 出錯、輸出不是 JSON、不是陣列：一律擋，訊息只有固定那句，不吐原始內文', () => {
+  for (const gh of [() => { throw new Error('SEKRET-TOKEN-XYZ HTTP 401') }, () => 'not json SEKRET', () => '', () => '{"a":1}', () => 'null']) {
+    const r = gate(null, { gh })
+    assert.equal(r.ok, false)
+    assert.deepEqual(r.problems, [LOOKUP])
+  }
+})
+
+test('發版閘：找不到父提交（拋錯、空字串、不是 40 碼）擋下，且不去查 gh', () => {
+  for (const parent of [new Error('no'), '', 'abc123', 'g'.repeat(40), 'A'.repeat(40), null, 12345]) {
+    let called = false
+    const r = gate(null, { parent, gh: () => { called = true; return '[]' } })
+    assert.equal(r.ok, false)
+    assert.ok(r.problems.some(p => /找不到標籤提交的父提交/.test(p)), String(parent))
+    assert.equal(called, false)
+  }
+})
+
+test('發版閘：三種前綴共用同一個閘', () => {
+  for (const [tag, prefix] of [[`v${V}`, 'v'], [`android-v${V}`, 'android-v'], [`linux-v${V}`, 'linux-v']]) {
+    assert.deepEqual(gate(runsOf(), { tag, prefix }).problems, [], tag)
+    fails(gate(runsOf({ ...mk('ASN Node 測試', 'completed', 'failure'), replace: true }), { tag, prefix }), /ASN Node 測試.*失敗/)
+  }
+})
+
+test('發版閘：沒有任何環境變數或參數可以略過；原始碼沒有略過開關字樣', () => {
+  const src = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '../../../release/tag_check.mjs'), 'utf8')
+  assert.ok(!/skip/i.test(src))
+  const failing = runsOf({ ...mk('ASN Node 測試', 'completed', 'failure'), replace: true })
+  const env = { ASN_SKIP_CI_GATE: '1', ASN_SKIP_GATE: 'true', SKIP_TAG_CHECK: '1', ASN_RELEASE_AUTO: 'true', CI: 'true' }
+  const c = cliEnv(good())
+  c.io.gh = () => JSON.stringify(failing)
+  assert.equal(main([`v${V}`, '--skip-gate', '--force'], { ...c.env, ...env }, c.io), 1)
+  assert.deepEqual(c.written, [])
+  assert.ok(c.logs.some(l => /ASN Node 測試/.test(l)))
+})
+
+test('發版閘：CLI 的 repo 取 GITHUB_REPOSITORY（沒有就用預設），gh 出錯回 1', () => {
+  const c = cliEnv(good())
+  const seen = []
+  c.io.gh = a => { seen.push(a[3]); return JSON.stringify(runsOf()) }
+  assert.equal(main([`v${V}`], { ...c.env, GITHUB_REPOSITORY: 'Org/repo' }, c.io), 0)
+  assert.equal(main([`v${V}`], c.env, c.io), 0)
+  assert.deepEqual(seen, ['Org/repo', 'Yooliang/asn'])
+  const d = cliEnv(good())
+  d.io.gh = () => { throw new Error('boom') }
+  assert.equal(main([`v${V}`], d.env, d.io), 1)
+  assert.ok(d.logs.includes(`- ${LOOKUP}`))
+})
+
 // ---- CLI ----
 const cliEnv = (files, { ancestor = true, out = [] } = {}) => {
   const logs = []
@@ -110,6 +213,8 @@ const cliEnv = (files, { ancestor = true, out = [] } = {}) => {
     appendFile: (p, t) => written.push([p, t]),
     run: a => { out.push(a); if (!ancestor) throw new Error('not ancestor') },
     log: s => logs.push(s),
+    gh: () => JSON.stringify(runsOf()),
+    parentOf: () => PARENT,
   }
   return { env, io, logs, written, out }
 }
