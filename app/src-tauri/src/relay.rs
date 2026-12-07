@@ -137,7 +137,10 @@ mod bodies;
 mod builders;
 mod client;
 mod inbox_calls;
+mod presence_loop;
 mod signed_calls;
+#[allow(unused_imports)]
+pub use self::presence_loop::{presence_loop, refuse_remote_requests, spawn_headless, PRESENCE_EVERY_MS};
 #[allow(unused_imports)]
 pub use self::bodies::{FG_TTL_MS, PRESENCE_PSM_MAX, build_ack_body, build_history_body, build_presence_body, build_presence_body_fg, build_send_body, build_sent_status_body, build_set_name_body, build_succeed_body, build_window_rename_body, clean_presence_psm, inbox_action, normalize_presence_status, partner_sync_unsupported, pending_window_renames, platform_name, push_token_ok, set_name_unsupported, valid_before, valid_partner_id, with_before, with_partner_id, without_person};
 #[allow(unused_imports)]

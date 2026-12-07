@@ -132,9 +132,10 @@ test('每輪查狀態：連續失敗 3 次就說暫時讀不到；中間成功�
 })
 
 test('等待時間要大於一個在線回報週期：電腦跟著回報才來取請求，不能把正常開著的電腦誤報成沒有回應', () => {
-  const lib = srcModule('lib.rs')
-  const m = lib.match(/env_ms\("ASN_PRESENCE_MS",\s*([0-9_]+)\)/)
-  assert.ok(m, '找不到 ASN_PRESENCE_MS 的預設值：lib.rs 改了寫法，這個測試要跟著改，不能默默通過')
+  // 預設週期只有一處定義：relay/presence_loop.rs 的 PRESENCE_EVERY_MS（電腦版與無視窗版共用）；lib.rs（含 lib/setup.rs）不得再寫死第二個
+  const m = srcModule('relay/presence_loop.rs').match(/PRESENCE_EVERY_MS:\s*u64\s*=\s*([0-9_]+)/)
+  assert.ok(m, '找不到 PRESENCE_EVERY_MS 的預設值：relay/presence_loop.rs 改了寫法，這個測試要跟著改，不能默默通過')
+  assert.doesNotMatch(srcModule('lib.rs'), /env_ms\("ASN_PRESENCE_MS",\s*[0-9_]+\)/, 'lib.rs 或 lib/setup.rs 又寫死了一個回報週期預設值，要改用 relay::PRESENCE_EVERY_MS')
   const every = Number(m[1].replaceAll('_', ''))
   assert.ok(every >= 1000, `預設值怪怪的：${m[1]}`)
   assert.ok(PENDING_WAIT_MS >= every + 20000, `等待 ${PENDING_WAIT_MS} 毫秒不夠：要 >= 回報週期 ${every} + 20 秒餘裕`)

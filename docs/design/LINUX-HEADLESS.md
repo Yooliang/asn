@@ -475,3 +475,9 @@ GitHub Actions 停擺時，可在 Windows／macOS／Linux 本機直接編出 Lin
 `bridge::tests::respond_it`（9 項，假後端＋假 worker）、`bridge::worker::tests::自動回信_*`、`headless::tests::自動回信旗標與環境變數_*`。已做「拿掉路由確認測試轉紅」：分別拿掉名單注入、交給 worker 後的 `on_sent`、回覆 `from` 正規化、不提醒自己、沒指定收件人的預設落點，各有測試轉紅。
 
 單元範本：`deploy/linux-bridge/asn-respond.service`。
+
+## 在線與版本回報（#2865）
+
+無視窗版（`asn-bridge run` 與 `--inbox`、`--respond` 各模式，`run`／`run_inbox` 都啟動）會像電腦版一樣定時送在線與版本給後台（`asn_presence`，間隔 `ASN_PRESENCE_MS`，預設 60 秒，啟動 2 秒後第一次），手機名單上看得到這台是哪一版、是否在線。迴圈與電腦版共用同一份（`app/src-tauri/src/relay/presence_loop.rs` 的 `presence_loop`，登記在唯一出口表），停止時一併停掉。
+
+無視窗版不能自己更新、也不能從手機安裝並登入。後台收到手機的「更新」或「安裝」請求後會記成已取走，不回報就要等 30 到 40 分鐘才逾時，所以有請求一律馬上明確回報「不能」：更新回「這台是無視窗版，暫時不能從遠端更新」，安裝回「這台是無視窗版，暫時不能從遠端安裝，請在這台用 asn-bridge login 登入」。要更新請照部署流程換執行檔。
