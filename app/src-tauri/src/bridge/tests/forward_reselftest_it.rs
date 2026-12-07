@@ -5,14 +5,14 @@ use crate::bridge::forward_gate;
 use crate::bridge::forward_selftest::Outcome;
 use std::sync::atomic::AtomicU32;
 
-fn on(h: &mut H, forced: bool) {
+pub(super) fn on(h: &mut H, forced: bool) {
     h.core.cfg.forward_exact = true;
     h.core.cfg.forward_exact_unverified = forced;
     h.core.cfg.forward_hook = true;
 }
 
 /// 假自我測試：依序回這些結果（最後一個重複），數呼叫次數
-fn set_fake(h: &mut H, outs: Vec<Outcome>) -> Arc<AtomicU32> {
+pub(super) fn set_fake(h: &mut H, outs: Vec<Outcome>) -> Arc<AtomicU32> {
     let n = Arc::new(AtomicU32::new(0));
     let n2 = n.clone();
     h.core.test_set_selftest(move |_: &str, _: &std::path::Path| {
@@ -22,7 +22,7 @@ fn set_fake(h: &mut H, outs: Vec<Outcome>) -> Arc<AtomicU32> {
     n
 }
 
-async fn selftest_round(h: &mut H, now: u64) {
+pub(super) async fn selftest_round(h: &mut H, now: u64) {
     h.core.tick(now).await;
     for _ in 0..400 {
         if !h.core.test_selftest_busy() {
@@ -34,7 +34,7 @@ async fn selftest_round(h: &mut H, now: u64) {
 }
 
 /// worker 照佔位行送了，但 hook 的改寫沒套上（沒有已套用紀錄）
-async fn not_applied(h: &mut H, n: u32, now: u64) {
+pub(super) async fn not_applied(h: &mut H, n: u32, now: u64) {
     let id = uid(n);
     let (to, _) = h.core.fwd_probe(&id).unwrap();
     let placeholder = forward_gate::placeholder_line(&id);
@@ -44,7 +44,7 @@ async fn not_applied(h: &mut H, n: u32, now: u64) {
     h.core.on_worker_line(res(&format!("SENT {id}")), now).await;
 }
 
-async fn rig(outs: Vec<Outcome>) -> (H, Arc<AtomicU32>) {
+pub(super) async fn rig(outs: Vec<Outcome>) -> (H, Arc<AtomicU32>) {
     let mut h = harness(&[("T-乙", "idle")]).await;
     on(&mut h, false);
     let n = set_fake(&mut h, outs);
