@@ -228,7 +228,13 @@ impl SystemEnv {
         SystemEnv { data_dir, cache: Mutex::new(None) }
     }
     fn build(&self, consent: bool) -> Result<LaunchConfig, String> {
-        let file = crate::launch::config::launcher_config_path();
+        self.build_from(crate::launch::config::launcher_config_path(), consent)
+    }
+    /// 無視窗版的遠端管理關著就一律不開窗，本機有 launcher.json 也一樣（#2863）；視窗版照舊把那個檔當同意
+    pub(crate) fn build_from(&self, file: PathBuf, consent: bool) -> Result<LaunchConfig, String> {
+        if self.windowless() && !consent {
+            return Err(NO_CONFIG.into());
+        }
         let extra = if consent {
             let base = crate::launch::config::load_launch_config_from(&file, None).map(|c| c.cwd_allow).unwrap_or_default();
             let mut v = crate::launch::cwds::candidates(&crate::identity::home_dir(), &self.data_dir, &base);

@@ -33,3 +33,22 @@ fn _2863_3c_正式環境的宣告跟建置一致() {
     let d = tempfile::tempdir().unwrap();
     assert_eq!(launcher::SystemEnv::new(d.path().to_path_buf()).windowless(), cfg!(not(feature = "gui")));
 }
+
+/// 本機有 launcher.json、遠端管理關著：無視窗版拒絕（理由同「沒開放」）；視窗版照舊放行
+#[test]
+fn _2863_3c_遠端管理關著_有啟動設定檔也不開窗() {
+    let d = tempfile::tempdir().unwrap();
+    let file = d.path().join("launcher.json");
+    let cfg = json!({"cwd_allow": [d.path()], "profiles": {"default": {"label": "一般", "command": "claude", "args": ["-n", "{name}"]}}});
+    std::fs::write(&file, cfg.to_string()).unwrap();
+    let env = launcher::SystemEnv::new(d.path().to_path_buf());
+    let off = env.build_from(file.clone(), false);
+    if cfg!(feature = "gui") {
+        assert!(off.is_ok(), "{:?}", off.err());
+    } else {
+        assert_eq!(launcher::closed_reason_of(&off), Some(launcher::CLOSED_NO_CONSENT));
+        let on = env.build_from(file, true);
+        assert!(on.is_ok(), "打開之後照用這個檔：{:?}", on.err());
+    }
+}
+
