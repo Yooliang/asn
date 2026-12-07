@@ -16,6 +16,11 @@ const mk = (reply: Record<string, unknown> = {}, error: unknown = null) => {
 const ok = { window_name: "小乙", prompt_text: "Do you want to proceed?\nrm x", complete: true, options: [{ n: 1, label: "Yes" }, { n: 3, label: "No" }], hash: H };
 const me = { id: "wrk9b2" };
 
+Deno.test("資料庫回空值：領取照樣回空清單，不當掉", async () => {
+  const m = mk(null as never);
+  assertEquals(await handlePermReqAction(m.deps, me, "perm_req_take", {}, null), { status: 200, body: { requests: [], closed: [] } });
+});
+
 Deno.test("建立：只留認得的欄位，多餘的丟掉", () => {
   assertEquals(parseCreate({ ...ok, command: "calc.exe", token: "SECRET" }), { ...ok, options_full: null, risk: null, full_len: null });
 });

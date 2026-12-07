@@ -3,10 +3,10 @@
 // deno-lint-ignore no-explicit-any
 type Json = any;
 import type { LaunchDeps, Reply } from "./launch.ts";
+import { PARTNER_ID_RE as PARTNER_ID_KEY } from "./partner_name.ts";
+import { hasControl } from "./partner_ops.ts";
 
 export const READ_SYNC_MAX_MARKS = 100;
-const hasControl = (s: string) => /[\u0000-\u001f\u007f]/.test(s);
-const PARTNER_ID_KEY = /^p_[0-9a-f]{20}$/;
 const STATUS: Record<string, number> = { unauthorized: 401, forbidden: 403, rate_limited: 429, internal: 500 };
 const TEXT: Record<string, string> = {
   unauthorized: "請先登入，才能同步已讀",

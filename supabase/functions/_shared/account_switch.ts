@@ -8,6 +8,7 @@ type Json = any;
 
 import { recordAcct, recordBlocked } from "./auth_observe.ts";
 import type { SigState } from "./owner_sign.ts";
+import { contextPct as pctOrNull } from "./roster.ts";
 import { rpcCall } from "./rpc_call.ts";
 
 export const NODE_ID_RE = /^[A-Za-z0-9_-]{1,32}$/;
@@ -65,7 +66,6 @@ function isoOrNull(v: unknown, maxFutureMs: number | null): string | null {
   if (maxFutureMs != null && t > Date.now() + maxFutureMs) return null;
   return new Date(t).toISOString();
 }
-const pctOrNull = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 100 ? Math.round(v) : null);
 export function parseQuota(a: Json): Pick<ReportedAccount, "five_hour_pct" | "weekly_pct" | "reset_at" | "five_reset_at" | "week_reset_at" | "at"> {
   const five = pctOrNull(a.five_hour_pct), week = pctOrNull(a.weekly_pct);
   const at = isoOrNull(a.at, FUTURE_SLACK_MS);

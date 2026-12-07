@@ -4,6 +4,7 @@
 
 import { isReservedSender } from "./reserved_sender.ts";
 import { renamesFromRoster, type WindowRename } from "./window_rename.ts";
+import { PARTNER_ID_RE } from "./partner_name.ts";
 export type RosterAgent = { name: unknown; status: unknown; cwd_label: unknown; engine: string | null; detail: string | null; context_pct: number | null; mod_loaded: boolean | null; kind: string; receivable: boolean; model: string | null; hidden: boolean | null; active_at: number | null; elevated: true | null;
   /** 電腦宣告的夥伴編號（#2479）：格式對才有這個鍵；沒帶（舊版橋）或格式不對就沒有，名單逐字與以前相同 */
   partner_id?: string };
@@ -83,7 +84,7 @@ export function contextPct(v: unknown): number | null {
 }
 
 export const ENGINE_RE = /^[a-z][a-z0-9_-]{0,19}$/;
-export const PARTNER_ID_RE = /^p_[0-9a-f]{20}$/;
+export { PARTNER_ID_RE };
 
 export function normalizeRosterAgents(agents: Array<Record<string, unknown>>, nodeId: string | null = null): RosterAgent[] {
   // 寄件名保留字檢查（見 reserved_sender.ts）：名字是保留的視窗不收進名單（只有這台自己的預設橋名放行）；其他視窗照常

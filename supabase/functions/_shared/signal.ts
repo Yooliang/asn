@@ -71,12 +71,12 @@ export const enabled = (deps: Pick<Deps, "config"> = realDeps): boolean => deps.
 // ── 簽 JWT（RS256），換 access token ──
 
 const enc = new TextEncoder();
-const b64uBytes = (b: Uint8Array) => {
+export const b64uBytes = (b: Uint8Array) => {
   let s = "";
   for (const x of b) s += String.fromCharCode(x);
   return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 };
-const b64uText = (s: string) => b64uBytes(enc.encode(s));
+export const b64uText = (s: string) => b64uBytes(enc.encode(s));
 const hex = (buf: ArrayBuffer) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
 
 // PEM（服務帳戶 JSON 的 private_key，換行可能是真的換行，或被多跳脫成字面的 \n）→ DER

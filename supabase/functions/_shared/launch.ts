@@ -8,7 +8,7 @@ type Json = any;
 // 視窗名：英數、連字號、中文，1～PARTNER_NAME_MAX 字，不能以連字號開頭（不然會被 claude 當成命令列旗標）。跟 SQL、機器橋同一條規則
 import { isReservedSender } from "./reserved_sender.ts";
 import { isValidModelId } from "./model_id.ts";
-import { PARTNER_NAME_MAX } from "./partner_name.ts";
+import { PARTNER_ID_RE, PARTNER_NAME_MAX } from "./partner_name.ts";
 import { rpcCall } from "./rpc_call.ts";
 export const LAUNCH_NAME_RE = new RegExp(`^[A-Za-z0-9一-鿿][A-Za-z0-9一-鿿-]{0,${PARTNER_NAME_MAX - 1}}$`);
 export const FIRST_MESSAGE_MAX = 4000;
@@ -88,9 +88,8 @@ export async function requestLaunch(deps: LaunchDeps, actor: string, raw: Json, 
   return { status: 200, body: pid ? { id: r.data.id, partner_id: pid } : { id: r.data.id } };
 }
 
-// 預留的夥伴編號格式：p_ 加 20 個小寫十六進位字元（與電腦端、後台發的相同）
-export const LAUNCH_PARTNER_ID_RE = /^p_[0-9a-f]{20}$/;
-const validLaunchPartnerId = (v: unknown): string | null => (typeof v === "string" && LAUNCH_PARTNER_ID_RE.test(v) ? v : null);
+// 預留的夥伴編號：格式合格才轉出
+const validLaunchPartnerId = (v: unknown): string | null => (typeof v === "string" && PARTNER_ID_RE.test(v) ? v : null);
 // 取件清單：每筆的 partner_id 格式不合就丟掉那個欄位，其餘原樣；舊電腦忽略多出來的欄位
 function cleanPending(list: Json): Json {
   const one = (l: Json): Json => {
