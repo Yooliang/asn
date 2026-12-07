@@ -8,6 +8,7 @@ type Json = any;
 
 import { recordAcct, recordBlocked } from "./auth_observe.ts";
 import type { SigState } from "./owner_sign.ts";
+import { rpcCall } from "./rpc_call.ts";
 
 export const NODE_ID_RE = /^[A-Za-z0-9_-]{1,32}$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -196,15 +197,7 @@ export function parseSwitch(b: Json): SwitchRequest | { error: string } {
   return { node: b.node, vendor: b.vendor, email }; // 多餘欄位（command、token…）一律丟掉
 }
 
-async function call(deps: AcctDeps, fn: string, args: Record<string, unknown>): Promise<{ data: Json } | Reply> {
-  const { data, error } = await deps.rpc(fn, args);
-  if (error) {
-    console.error(fn, error);
-    return fail("internal");
-  }
-  if (data && typeof data === "object" && !Array.isArray(data) && typeof data.error === "string") return fail(data.error);
-  return { data };
-}
+const call = rpcCall(fail);
 const isReply = (x: { data: Json } | Reply): x is Reply => "status" in x;
 
 // 帳號列表（#374）：舊回報寫完後再寫一份到 relay.asn_user_accounts。失敗只記 log（不含 email），不影響 acct_report 的回覆。

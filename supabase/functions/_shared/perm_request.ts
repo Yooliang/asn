@@ -4,6 +4,7 @@
 // 手機只能選選項，不能建立、不能改內容，也沒有欄位能放要送的文字。通知只敲門鈴，不帶內容。
 import { optionalPartnerId } from "./partners.ts";
 import { fail, HASH_RE, type Json, type Reply, UUID_RE } from "./term_request.ts";
+import { rpcCall } from "./rpc_call.ts";
 
 export type PermReqDeps = {
   rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: Json | null; error: unknown }>;
@@ -89,15 +90,7 @@ export function parseCreate(b: Json): PermCreate | null {
   return { window_name: nameOk ? name : null, prompt_text: text, complete, options: opts, hash, options_full: full, risk, full_len: fullLen, ...(partner ? { partner_id: partner } : {}) };
 }
 
-async function call(deps: PermReqDeps, fn: string, args: Record<string, unknown>): Promise<{ data: Json } | Reply> {
-  const { data, error } = await deps.rpc(fn, args);
-  if (error) {
-    console.error(fn, error);   // 只記錯誤，不記參數：參數裡有權限框全文
-    return fail("internal");
-  }
-  if (data && typeof data === "object" && !Array.isArray(data) && typeof (data as Json).error === "string") return fail((data as Json).error);
-  return { data: data ?? {} };
-}
+const call = rpcCall(fail, true);
 const isReply = (x: { data: Json } | Reply): x is Reply => "status" in x;
 
 export async function handlePermReqAction(deps: PermReqDeps, me: { id: string }, action: string, params: Json, signedUser: string | null): Promise<Reply> {

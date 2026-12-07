@@ -1,6 +1,7 @@
 // 換新設備時處理舊設備（#1860 H）：候選、取代、不取代三個動作。
 // 跟 device_rename 一樣要節點金鑰（送請求的是哪台，me.id）加本人簽章（x-asn-user）；資料庫函式再核對兩台都是這個人的
 // （見 migration 20261124210000_device_replace.sql）。
+import { rpcMissing } from "./account_me.ts";
 import { signedUserId } from "./owner_sign.ts";
 import type { SignedDeps } from "./partners.ts";
 
@@ -16,13 +17,6 @@ const ERRORS: Record<string, { status: number; message: string }> = {
   removed_full: { status: 409, message: "「已移除的設備」已達上限，請先恢復幾台再取代。" },
   bad_request: { status: 400, message: "請求內容不正確。" },
 };
-
-function rpcMissing(e: unknown): boolean {
-  const o = e as { code?: unknown; message?: unknown } | null;
-  if (!o) return false;
-  if (o.code === "PGRST202" || o.code === "42883") return true;
-  return typeof o.message === "string" && /could not find the function/i.test(o.message);
-}
 
 /** 請求本文：{ new, old }（取代）或 { new }（不取代） */
 export function parseDeviceReplace(b: unknown, needOld: boolean): { new: string; old: string } | null {

@@ -1,6 +1,7 @@
 // 設備名稱統一（#1388）：本人從任一台自己的設備替任一台自己的設備改名（relay.nodes.name，所有地方顯示同一個值）。
 // 要節點金鑰（送請求的是哪台，me.id）加本人簽章（x-asn-user）：節點金鑰 AI 視窗也拿得到，登入憑證只在 ASN 的 Rust 端，
 // 所以 AI、信件、asn-cli 都沒辦法替人改設備名。資料庫函式 asn_device_rename 再核對兩台都是這個人的（見 migration 20261113500000）。
+import { rpcMissing } from "./account_me.ts";
 import { signedUserId } from "./owner_sign.ts";
 import { isReservedSender } from "./reserved_sender.ts";
 import type { SignedDeps } from "./partners.ts";
@@ -33,13 +34,6 @@ export function parseDeviceRename(b: unknown): { node: string; name: string } | 
   if (typeof o.node !== "string" || !NODE_RE.test(o.node)) return null;
   const name = parseDeviceName(o.name);
   return name === null ? null : { node: o.node, name };
-}
-
-function rpcMissing(e: unknown): boolean {
-  const o = e as { code?: unknown; message?: unknown } | null;
-  if (!o) return false;
-  if (o.code === "PGRST202" || o.code === "42883") return true;
-  return typeof o.message === "string" && /could not find the function/i.test(o.message);
 }
 
 export async function handleDeviceRename(

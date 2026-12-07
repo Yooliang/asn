@@ -19,11 +19,7 @@ export function rosterBellTopics(data: unknown): string[] {
 }
 
 /** #2498：資料庫丟掉的不合規名單條目（dropped）：字串陣列＝被丟掉那幾筆的原始名字，最多 20 筆、每筆最多 80 字。沒有或格式不對＝空（回應就不帶這個鍵） */
-export function rosterDropped(data: unknown): string[] {
-  const l = (data as { dropped?: unknown } | null)?.dropped;
-  if (!Array.isArray(l)) return [];
-  return l.filter((d): d is string => typeof d === "string").slice(0, 20).map((d) => [...d].slice(0, 80).join(""));
-}
+export { droppedNames as rosterDropped } from "./partners.ts";
 
 // #2498：資料庫逐筆檢查的上限，照抄 supabase/migrations/20261128100000_roster_drop_bad_entry.sql（有守門測試比對，兩邊要一起改）
 export const ROSTER_NAME_MAX = 60;

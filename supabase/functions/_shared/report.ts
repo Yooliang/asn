@@ -3,6 +3,7 @@
 // report：Edge 先驗 kind 格式、payload 是物件、序列化大小（不合就不打資料庫）；資料庫再依登記表驗證。內容變了才敲門鈴。
 // 門鈴只帶 { kind, node }（哪台哪種更新了），不帶內容；讀取一律走 report_get。門鈴在背景發（回應不等），失敗不影響 report。
 // 身分：handler 只信呼叫端傳進來的 me（index.ts 先用金鑰解出節點；沒金鑰或金鑰無效在到這裡之前就回 401），所以這裡沒有 401 分支。
+import { rpcMissing } from "./account_me.ts";
 import type { RpcFn } from "./partners.ts";
 
 export const REPORT_ACTIONS = new Set(["report", "report_get"]);
@@ -56,13 +57,6 @@ const GET_ERRORS: Record<string, { status: number; message: string }> = {
   unknown_kind: { status: 404, message: "不認得這種回報。" },
   too_many_nodes: { status: 400, message: "一次最多查詢 50 台設備。" },
 };
-
-function rpcMissing(e: unknown): boolean {
-  const o = e as { code?: unknown; message?: unknown } | null;
-  if (!o) return false;
-  if (o.code === "PGRST202" || o.code === "42883") return true;
-  return typeof o.message === "string" && /could not find the function/i.test(o.message);
-}
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
