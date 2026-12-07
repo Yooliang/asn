@@ -33,6 +33,7 @@ mod upstream_retry;
 mod held_notice;
 mod login_notice;
 mod stuck_prompt_notice;
+mod auto_continue_notice;
 mod misroute;
 pub mod rotate;
 mod quota;
@@ -605,6 +606,8 @@ pub struct Core {
     /// 卡在確認框超過 5 分鐘的保底通知（#2256）：還沒送完的、失敗後多久再試
     stuck_todo: Vec<stuck_prompt_notice::StuckItem>,
     stuck_retry_at: u64,
+    /// 換帳號畫面自動選（#2725）還沒寄出的通知
+    auto_notices: auto_continue_notice::AutoNotices,
     /// 終端服務中斷的通知失敗後，這個時間之前不再試
     mux_notice_retry_at: u64,
     mux_resume_notice_retry_at: u64,

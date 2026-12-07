@@ -161,17 +161,32 @@ pub fn start_screen_watch(terms: std::sync::Arc<LiveTerms>, work_dir: &Path) {
         // 保底通知：每扇視窗「這段畫面從何時起沒變」
         // 已通知的紀錄存檔：重啟 ASN 後 30 分鐘內同一段不重寄（#2264 一審 4）
         let mut stuck = super::stuck_prompt::StuckWatch::load(&log_dir.join(super::stuck_prompt::STATE_FILE), crate::heartbeat::now_ms());
+        // 換帳號畫面自動選（#2725）：每扇視窗停在哪一次、下一次什麼時候請收發室問帳號設定
+        use crate::launch::auto_continue as auto;
+        let mut account_menu = auto::AutoContinue::default();
+        let mut refresh_at = 0u64;
         loop {
             std::thread::sleep(std::time::Duration::from_millis(TICK_MS));
-            // 設定頁關掉：不讀畫面，已顯示的提醒也收掉；名單上的固定字過期（2 分鐘）就不再顯示。打開就接著讀
-            if super::screen_watch::user_off() {
+            let now = crate::heartbeat::now_ms();
+            for (ask, answer) in auto::take_answers() {
+                account_menu.answered(&ask, answer, now);
+            }
+            // 設定頁關掉「夥伴卡住時跳提示」：已顯示的提醒收掉；名單上的固定字過期（2 分鐘）就不再顯示。打開就接著讀。
+            // 帳號設定的自動選開著時照樣讀，但只看換帳號畫面（不依附這個開關）
+            let prompts = !super::screen_watch::user_off();
+            if !prompts {
                 notices.clear();
                 if let Ok(mut g) = PARTNER_NOTICES.lock() {
                     g.clear();
                 }
+                if now >= refresh_at {
+                    auto::request_refresh();
+                    refresh_at = now + auto::REFRESH_EVERY_MS;
+                }
+            }
+            if !auto::should_read(prompts, auto::wanted()) {
                 continue;
             }
-            let now = crate::heartbeat::now_ms();
             // 每扇視窗現在的對話編號，照列上記的夥伴代號問目錄（#2479）：同名的兩扇各有各的，不會互相混；
             // 列上還沒有代號、目錄裡那一位不在線上或沒有對話編號的，這一輪不列（名單也沒有那一列可標）
             let all = terms.watched_partners();
@@ -202,6 +217,7 @@ pub fn start_screen_watch(terms: std::sync::Arc<LiveTerms>, work_dir: &Path) {
             let sid_of = |id: &str| matched.iter().find(|(w, _)| w == id).map(|(_, sid)| sid.as_str());
             let partner_of = |id: &str| rows.iter().find(|(row, _)| row == id).map(|(_, partner)| partner);
             let noticed = terms.notice_partners();
+            account_menu.retain(&ids);
             stuck.retain_windows(&all.iter().filter(|(id, _)| windows.iter().any(|(w, _)| w == id)).filter_map(|(id, _)| super::stuck_prompt::key_for(partner_of(id), sid_of(id))).collect::<Vec<_>>());
             // 統計（#2460）：這一輪被每分鐘配額擋掉就記進 cli-gate 的統計行（只計數，不影響排程）
             let capped_before = schedule.capped_total();
@@ -213,6 +229,28 @@ pub fn start_screen_watch(terms: std::sync::Arc<LiveTerms>, work_dir: &Path) {
                 let view = super::cli_gate::source(super::cli_gate::Source::ScreenWatch, || super::cli_gate::routine(|| terms.partner_screen_view(&id)));
                 if matches!(&view, Err(e) if super::cli_gate::is_skipped(e)) {
                     schedule.skipped(&id, now);
+                    continue;
+                }
+                // 換帳號畫面（#2725）：逐字認得才問帳號設定，回「開」才按；按完或按不完都寫紀錄、通知本人
+                if let (Some((_, name)), Ok(Some((_, text)))) = (all.iter().find(|(w, _)| *w == id), view.as_ref()) {
+                    match account_menu.observe(&id, text, now) {
+                        auto::Act::Ask(ask) => auto::push_ask(ask),
+                        auto::Act::Press => {
+                            let pressed = super::cli_gate::source(super::cli_gate::Source::ScreenWatch, || terms.other_account_continue(&id));
+                            match &pressed {
+                                Ok(()) => note(now, &format!("終端 {id} 停在換帳號的畫面，已替本人選繼續")),
+                                Err(e) => note(now, &format!("終端 {id} 停在換帳號的畫面，沒有按完：{e}")),
+                            }
+                            let partner_id = noticed.iter().find(|(row, _)| *row == id).map(|(_, partner)| partner.clone());
+                            auto::push_notice(auto::Notice { label: name.clone(), partner_id, continued: pressed.is_ok() });
+                        }
+                        auto::Act::Nothing => {}
+                    }
+                }
+                if !prompts {
+                    if let Some(line) = schedule.done(&id, pace, view.is_ok(), now) {
+                        note(now, &line);
+                    }
                     continue;
                 }
                 // 保底（#2256）：畫面停在「Do you want to proceed?」加編號選項超過 5 分鐘，認不認得成權限框都要通知。
@@ -250,7 +288,7 @@ pub fn start_screen_watch(terms: std::sync::Arc<LiveTerms>, work_dir: &Path) {
                 }
             }
             if let Ok(mut g) = PARTNER_NOTICES.lock() {
-                *g = notices.values().cloned().collect();
+                *g = notices.values().cloned().collect();   // 提示關著時上面清空了，這裡寫回去也是空的
             }
             // 兩扇以上同時讀不到畫面：多半是終端服務卡住（程序還在，只看程序的監看看不出來），請監看馬上重看一次（#1887）
             if schedule.take_wake(now) {

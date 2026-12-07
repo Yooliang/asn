@@ -143,6 +143,18 @@ pub(super) const USAGE_STEP_TRIES: usize = 8;
 /// 額度選單最多走幾格（選單最多 9 項）
 pub(super) const USAGE_MAX_MOVES: usize = 9;
 
+/// 換帳號畫面（#2725 ②）第一層「繼續，之後不再問」是第 4 項（由上到下 0 起算）
+pub(super) const OTHER_ACCOUNT_REMEMBER_AT: usize = 3;
+
+/// 換帳號畫面每走一格後、每次重讀前等多久：沒有人在旁邊看，寧可慢一點，不要把「還沒畫好」當成按不完
+pub(super) const OTHER_ACCOUNT_STEP_WAIT: std::time::Duration = std::time::Duration::from_millis(400);
+
+/// 按完第一層後，最多重讀幾次等第二層（約 10 秒）
+pub(super) const OTHER_ACCOUNT_SECOND_TRIES: usize = 25;
+
+/// 換帳號畫面和預期的不一樣：沒有按完
+pub(super) const OTHER_ACCOUNT_HALF: &str = "換帳號畫面和預期的不一樣，沒有按完";
+
 /// 核對時提示已經不在畫面上
 pub(super) const PROMPT_GONE: &str = "這個提示已經不在畫面上";
 

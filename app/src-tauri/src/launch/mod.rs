@@ -32,6 +32,11 @@ pub(crate) mod pi_setup;
 pub(crate) mod prefs;
 pub(crate) mod profiles;
 pub(crate) mod claude_screen;
+/// 換帳號畫面自動選「繼續」的判斷與交接（#2725）
+#[cfg_attr(not(all(feature = "gui", not(test))), allow(dead_code))]
+pub(crate) mod auto_continue;
+#[cfg(test)]
+mod auto_continue_tests;
 pub(crate) mod screen_catalog;
 pub(crate) mod perm_risk;
 #[cfg(desktop)]

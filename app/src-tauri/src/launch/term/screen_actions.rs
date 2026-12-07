@@ -248,6 +248,56 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         }
     }
 
+    /// 換帳號畫面替本人選「繼續，之後不再問」（#2725 ②）。要不要按由呼叫端決定（帳號設定明確開著才呼叫）；
+    /// 監看用的入口：這扇視窗要有結束暗號（確認得了 Claude 還在），之後每次重讀都照看畫面的全套核對
+    pub(super) fn other_account_continue(&self, id: &str) -> Result<(), String> {
+        let snap = self.snapshot_p(id, true)?;
+        if !self.inner.lock().unwrap().sessions.iter().any(|s| s.id == id && s.exit_nonce.is_some()) {
+            return Err("這扇視窗確認不了狀態".into());
+        }
+        let mut read = || self.partner_screen_view(id).map(|v| v.map(|(_, text)| text));
+        self.other_account_continue_with(&snap, &mut read, OTHER_ACCOUNT_STEP_WAIT)
+    }
+
+    /// 本體（重讀畫面的方式由呼叫端給，測試用）；`read` 回 None＝視窗已經結束。
+    /// 兩層都只在逐字認得、游標還在 Claude 的預設位置時動手（本人已經在操作就不插手），第二層寫的兩個帳號要和第一層相同；
+    /// 方向鍵一次一格、每格重讀（同 [`Self::usage_send_with`]），任何一處對不上就停、不按 Enter
+    pub(super) fn other_account_continue_with(&self, snap: &SessionSnap, read: &mut dyn FnMut() -> Result<Option<String>, String>, wait: std::time::Duration) -> Result<(), String> {
+        use super::claude_screen::{other_account_menu, other_account_screen, OtherAccountMenu as Menu};
+        let screen = read()?.ok_or(OTHER_ACCOUNT_HALF)?;
+        let Some(Menu::First { cursor: 0, started, current }) = other_account_menu(&screen) else { return Err(OTHER_ACCOUNT_HALF.into()) };
+        // 還是同一層、同兩個帳號＝回游標；換成別的換帳號畫面＝「內容變了」；不是換帳號畫面＝選單不見了
+        let seen = |text: &str, second: bool| -> Option<(usize, String)> {
+            match other_account_menu(text) {
+                Some(Menu::First { cursor, started: s, current: c }) if !second && s == started && c == current => Some((cursor, "first".into())),
+                Some(Menu::Continue { cursor, started: s, current: c }) if second && s == started && c == current => Some((cursor, "second".into())),
+                _ => other_account_screen(text).map(|_| (0, "other".into())),
+            }
+        };
+        {
+            let mut first = || -> Result<Option<(usize, String)>, String> { Ok(seen(&read()?.ok_or(OTHER_ACCOUNT_HALF)?, false)) };
+            self.usage_send_with(snap, "first", 0, OTHER_ACCOUNT_REMEMBER_AT, &mut first, wait)?;
+        }
+        // 等第二層畫出來；一直沒有換帳號畫面＝已經直接繼續了
+        let mut second = false;
+        for _ in 0..OTHER_ACCOUNT_SECOND_TRIES {
+            let screen = read()?.ok_or(OTHER_ACCOUNT_HALF)?;
+            match seen(&screen, true) {
+                Some((1, which)) if which == "second" => {
+                    second = true;
+                    break;
+                }
+                Some(_) => return Err(OTHER_ACCOUNT_HALF.into()),
+                None => std::thread::sleep(wait),
+            }
+        }
+        if !second {
+            return Ok(());
+        }
+        let mut again = || -> Result<Option<(usize, String)>, String> { Ok(seen(&read()?.ok_or(OTHER_ACCOUNT_HALF)?, true)) };
+        self.usage_send_with(snap, "second", 1, 0, &mut again, wait)
+    }
+
     /// 外來訊息確認框的送鍵：只有本人按下的兩個入口（本機提示框、手機提示框）呼叫，呼叫前已重查過一次（框還在、雜湊相同）。
     /// 不放行＝Esc（真框實測等於拒絕；萬一框剛好換成權限框，Esc 也是拒絕，比 Enter 按到預設安全）。放行分兩步：先送向下，重讀確認還是同一個框、游標到了「放行」才送 Enter；不對就不送 Enter，回報失敗
     pub(super) fn held_send(&self, partner: &PartnerId, session_pid: Option<u32>, snap: &SessionSnap, cursor: usize, want: &str, n: u32) -> Result<(), String> {

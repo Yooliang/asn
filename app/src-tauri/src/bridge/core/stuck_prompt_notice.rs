@@ -78,35 +78,41 @@ impl Core {
         self.stuck_todo = todo;
     }
 
-    /// 給擁有者。送成、後台查不到擁有者、舊後台不認得這個種類（400／404）或拒絕（403），再試也一樣都算做完
+    /// 給擁有者
     async fn stuck_notice_owner(&self, p: &StuckPrompt) -> bool {
         let body = json!({ "window": login_window_text(&DisplayName::new(&p.name)), "kind": "stuck_prompt", "detail": p.excerpt, "tool": Value::Null });
+        self.owner_waiting_notice("stuck-prompt owner", &p.name, body).await
+    }
+
+    /// 寄一則 waiting_notice 給擁有者（`tag`、`label` 只寫進紀錄）。回 true＝做完了：送成、後台查不到擁有者、
+    /// 舊後台不認得這個種類（400／404）或拒絕（403），再試也一樣；false＝稍後再試
+    pub(super) async fn owner_waiting_notice(&self, tag: &str, label: &str, body: Value) -> bool {
         match self.relay.api_status("waiting_notice", body).await {
             Ok((200, v)) => {
                 let notify = v.get("notify").and_then(Value::as_str).unwrap_or("");
-                self.log.line(&format!("stuck-prompt owner window={} notify={notify}", p.name));
+                self.log.line(&format!("{tag} window={label} notify={notify}"));
                 if notify == "rate_limited" {
                     // 每節點每小時的共用名額用完：不算寄過，下一輪再試，直到放棄期限
-                    self.log.line(&format!("stuck-prompt owner window={}: 被限頻（這個節點每小時的通知名額用完），稍後再試", p.name));
+                    self.log.line(&format!("{tag} window={label}: 被限頻（這個節點每小時的通知名額用完），稍後再試"));
                     return false;
                 }
                 matches!(notify, "sent" | "skipped")
             }
             Ok((403, _)) => {
                 // 後台拒絕（不是舊後台不認得）：可能是這台電腦的金鑰失效或被擋，要查，所以和 400／404 分開寫
-                self.log.line(&format!("stuck-prompt owner window={}: 後台回 403（被拒絕，請查這台電腦的金鑰與權限），只留本機紀錄", p.name));
+                self.log.line(&format!("{tag} window={label}: 後台回 403（被拒絕，請查這台電腦的金鑰與權限），只留本機紀錄"));
                 true
             }
             Ok((status @ (400 | 404), _)) => {
-                self.log.line(&format!("stuck-prompt owner window={}: 後台回 {status}（舊後台不認得這個種類），只留本機紀錄", p.name));
+                self.log.line(&format!("{tag} window={label}: 後台回 {status}（舊後台不認得這個種類），只留本機紀錄"));
                 true
             }
             Ok((status, _)) => {
-                self.log.line(&format!("stuck-prompt owner window={}: 後台回 {status}，稍後再試", p.name));
+                self.log.line(&format!("{tag} window={label}: 後台回 {status}，稍後再試"));
                 false
             }
             Err(e) => {
-                self.log.line(&format!("stuck-prompt owner failed window={}: {e}", p.name));
+                self.log.line(&format!("{tag} failed window={label}: {e}"));
                 false
             }
         }

@@ -39,6 +39,7 @@ export const ITEM_NEEDS = build(
   group([], 'now-playing', 'file.me.showNowPlaying'),
   group([], 'app.account-name'),
   group([], 'app.ai-wake-limit'),
+  group([], 'app.other-account-auto'),
   group([], 'app.me-status', 'file.me.me'),
   group([], 'app.me-psm'),
   group([], 'app.login-logout'),
