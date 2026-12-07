@@ -138,11 +138,11 @@ struct FakeEnv {
     notices: Mutex<Vec<(String, Option<usize>, u64, u64)>>,
     notice_result: Mutex<Option<Result<String, String>>>,
     /// 夥伴改名後要求同步終端對照表的紀錄 (舊名, 新名)（#2471）
-    relabeled: Mutex<Vec<(String, String)>>, blocked: Mutex<Option<String>>, blocked_after: AtomicUsize,   // #2863 3c：開不了新視窗的原因（None＝開得成）；前 N 次問還回「開得成」（模擬中途才壞掉）
+    relabeled: Mutex<Vec<(String, String)>>, blocked: Mutex<Option<String>>, blocked_after: AtomicUsize, auto_off: AtomicBool,   // #2863 3c：開不了新視窗的原因（None＝開得成）；前 N 次問還回「開得成」（模擬中途才壞掉）
 }
 
 impl OpsEnv for FakeEnv {
-    fn allow_folder_hint(&self) -> &'static str { "假環境的做法" } fn relaunch_blocked(&self) -> Option<String> { if self.blocked_after.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1)).is_ok() { None } else { self.blocked.lock().unwrap().clone() } } fn relabel_terminal(&self, old: &str, new: &str) {
+    fn allow_folder_hint(&self) -> &'static str { "假環境的做法" } fn auto_handoff(&self) -> bool { !self.auto_off.load(Ordering::SeqCst) } fn relaunch_blocked(&self) -> Option<String> { if self.blocked_after.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1)).is_ok() { None } else { self.blocked.lock().unwrap().clone() } } fn relabel_terminal(&self, old: &str, new: &str) {
         self.relabeled.lock().unwrap().push((old.to_string(), new.to_string()));
     }
     fn mono_ms(&self) -> u64 {
@@ -471,7 +471,7 @@ fn rig(o: Opt) -> Rig {
         appear_name: Mutex::new(None),
         conv_name: Mutex::new(None),
         native: Mutex::new(None),
-        launch_err: Mutex::new(None), parked: AtomicBool::new(false), at_launch: Mutex::new(None), blocked: Mutex::new(None), blocked_after: AtomicUsize::new(0),
+        launch_err: Mutex::new(None), parked: AtomicBool::new(false), at_launch: Mutex::new(None), blocked: Mutex::new(None), blocked_after: AtomicUsize::new(0), auto_off: AtomicBool::new(false),
         sessions: sessions.clone(),
         mod_wait: o.mod_wait,
         mod_probe: o.mod_probe,

@@ -518,7 +518,7 @@ GitHub Actions 停擺時，可在 Windows／macOS／Linux 本機直接編出 Lin
 - 開不了新視窗（缺 WezTerm、下載中、被環境變數關掉、終端服務沒啟動）時，改名與換模型的重開、換班、接手 pi 都在關掉舊視窗之前就停下，舊視窗原樣留著。
 - asn終端（agy、grok 的終端版）無視窗版開不了，名單不放這兩項。
 - 可開新夥伴的資料夾：家目錄下的常用專案資料夾、claude 信任過或最近開過的資料夾。清單是空的時候，進到要用的資料夾執行一次 claude 並按信任。沒有設定用的子命令。
-- 壓縮次數到上限的自動交接和電腦版一樣預設開啟，也包括使用者自己開的 Claude 視窗（換班後的新視窗開在內建終端）；無視窗版目前沒有指令可以關。
+- 無視窗版不做「壓縮次數到上限自動交接」（也不寄提醒），啟動時在 `bridge.log` 寫一行；它會關掉使用者自己開的 Claude 視窗，而這一版沒有開關可關。要換班從網頁或手機按「換班」。電腦版不變。
 - 服務單元：`deploy/linux-bridge/asn-bridge.service`。保留非 root 帳號與 `NoNewPrivileges`；不用 `ProtectSystem=strict`、`ReadWritePaths`、`PrivateTmp`（夥伴會繼承）。`KillMode=process`：停止或重啟橋不收掉終端服務與夥伴，橋再起來會認回；代價是停服務後它們仍在跑，要一起收掉得在服務執行中下 `sudo systemctl kill --kill-who=all asn-bridge.service`。
 - 另外兩個單元（`asn-inbox`、`asn-respond`）跑的模式不接終端服務，不需要為終端服務加可寫路徑。
 - 沒做：看畫面（所以卡在 claude 第一次確認畫面時，遠端看不到也按不了）、終端服務掛掉自動接回、開機接回。

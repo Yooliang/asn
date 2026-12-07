@@ -120,6 +120,10 @@ pub(crate) trait OpsEnv: Send + Sync {
     fn relaunch_blocked(&self) -> Option<String> {
         None
     }
+    /// 這台做不做「壓縮次數到上限自動交接」。沒有視窗版不做（#2863 3c）：它會關掉使用者自己開的 Claude 視窗，那一版也沒有開關可關
+    fn auto_handoff(&self) -> bool {
+        true
+    }
     /// 工作資料夾不在允許清單時，接在原因後面的「怎麼辦」
     fn allow_folder_hint(&self) -> &'static str {
         "要先在電腦的設定加入，或到電腦前自己開"
@@ -208,6 +212,9 @@ impl OpsEnv for SystemOpsEnv {
     }
     fn relaunch_blocked(&self) -> Option<String> {
         crate::launch::local::relaunch_blocked()
+    }
+    fn auto_handoff(&self) -> bool {
+        cfg!(feature = "gui")
     }
     #[cfg(headless_term)]
     fn allow_folder_hint(&self) -> &'static str {
