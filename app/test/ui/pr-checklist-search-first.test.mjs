@@ -1,4 +1,4 @@
-// PR 範本檢查：先搜再寫（#2773 第 2 項）。第四項「新增的共用東西」列了新東西（說明不是「無」「沒有」開頭）時，PR 說明要另有自成一行的
+// PR 範本檢查：先搜再寫（#2773 第 2 項）。第四項「新增的共用東西」列了新東西（說明不是「無」「沒有」加結尾／空白／標點／「新」開頭）時，PR 說明要另有自成一行的
 // 「先搜再寫：搜過哪些關鍵字、找到哪些現成的、為什麼不能用」；機器只擋沒填，不擋寫了什麼，簽核的人照那些關鍵字再搜一次。
 // 既有的四項必填、只改一邊、復發在 pr-checklist.test.mjs（那支已到長度上限，不能再加）。
 import test from 'node:test'
@@ -90,7 +90,7 @@ test('先搜再寫：說明以「無」「沒有」開頭（沒有新增）→ �
   assert.equal(declaresNone('有一個共用函式 createSheetCloser'), false)
   assert.equal(declaresNone('新增一個共用出口「壓縮窗」'), false)
   assert.equal(declaresNone('一個共用常數 SAVED_OK_TEXT'), false)
-  for (const d of ['`無`', '` 無 `', '「無」', '無新增', '無共用出口', '沒有', '沒有，因為只改文字', '沒有新加元件', '無;沒有新增', '無—只改文字']) assert.equal(declaresNone(d), true, d)
+  for (const d of ['`無`', '` 無 `', '「無」', '無新增', '沒有','沒有，因為只改文字', '沒有新加元件', '無;沒有新增', '無—只改文字']) assert.equal(declaresNone(d), true, d)
 })
 
 // 真 PR 最常見的寫法是「無新元件…」「沒有新的…」＝沒有新東西；接續詞是「新」，這些不要求先搜再寫（領隊 12-07 裁示），
@@ -104,9 +104,10 @@ test('先搜再寫：「無新元件…」「沒有新的…」（真 PR 的寫�
   }
 })
 
-// 「無」「沒有」後面不是結尾、標點、「新」「共用」的，是在講新東西（agy 一審：只看開頭兩個字會讓整個檢查被跳過）
+// 「無」「沒有」後面不是結尾、空白、標點、「新」的，是在講新東西（agy 一審：只看開頭兩個字會讓整個檢查被跳過）；
+// 「共用」開頭也在這一邊：最近 150 張已合併與開著的 PR 沒有一張靠它放行，「沒有共用元件可用，新增 SettingRow」要寫先搜再寫
 test('先搜再寫：「無／沒有」開頭但接的是別的字（沒有現成的，新增…／無框按鈕…／無現成可用…）→ 算有新增，要寫這一行', () => {
-  for (const d of ['沒有現成的，新增 SettingRow，現成的 SettingToggle 只有開關、沒有下拉', '無現成可用的元件，新增 bar 元件放設定頁頂端', '無框按鈕元件 GhostButton，現成的按鈕都有框', '無法確認現成的有沒有，新增 SettingRow']) {
+  for (const d of ['沒有共用元件可用，新增 SettingRow', '無共用出口，新增 bar 元件', '沒有現成的，新增 SettingRow，現成的 SettingToggle 只有開關、沒有下拉','無現成可用的元件，新增 bar 元件放設定頁頂端', '無框按鈕元件 GhostButton，現成的按鈕都有框', '無法確認現成的有沒有，新增 SettingRow']) {
     assert.equal(declaresNone(d), false, d)
     const r = run(body(d))
     assert.deepEqual(searchErrors(r), [SEARCH_FIRST_HOW], `${d}：${r.errors.join('；')}`)
@@ -123,6 +124,22 @@ test('先搜再寫：「先搜再寫：」那一行和它後面的續行都不�
   // 說明本身跨好幾行、先搜再寫在最後：說明照樣收到那一行為止
   const multi = parseChecklist(body(`新增設定項元件 SettingRow，現成的不能用`, `  第二行補充：下拉選項的寬度\n  ${SEARCH}\n  搜到的第二行`)).find(x => x.id === 'reuse')
   assert.equal(multi.desc.replace(/\s+/g, ' '), '新增設定項元件 SettingRow，現成的不能用 第二行補充：下拉選項的寬度')
+})
+
+// 「先搜再寫：」自成一行的行首規則有兩個使用處（declared() 判斷有沒有寫；parseChecklist 判斷說明在哪一行結束），共用同一個 keyLine。
+// 這案把兩邊綁在一起：同一行寫法兩邊的判斷必須一致——任何一邊被改弱（少收一種寫法）或改鬆（多收一種）都會有一種寫法兩邊不一致而紅。
+test('先搜再寫：行首寫法兩個使用處一致——能算「寫了」的行同時是說明的結尾；不能算的行兩邊都不算', () => {
+  const TAIL = '搜過 SettingRow、下拉，只找到只有開關的 SettingToggle'
+  const accepted = [`先搜再寫：${TAIL}`, `  先搜再寫：${TAIL}`, `\t先搜再寫：${TAIL}`, `先搜再寫: ${TAIL}`, `先搜再寫 ：${TAIL}`, `- 先搜再寫：${TAIL}`, `* 先搜再寫：${TAIL}`, `> 先搜再寫：${TAIL}`, `  **先搜再寫：** ${TAIL}`, `__先搜再寫__：${TAIL}`]
+  for (const v of accepted) {
+    assert.equal(searchFirstCheck(parseChecklist(body(LISTED, v)), body(LISTED, v)).ok, true, `${v}：算寫了`)
+    assert.equal(parseChecklist(body('無', `${v}\n  第二行接著寫`)).find(x => x.id === 'reuse').desc, '無', `${v}：是說明的結尾，這行和後面都不掉進說明`)
+  }
+  const rejected = [`先搜再寫 ${TAIL}`, `說明：先搜再寫：${TAIL}`, `補充先搜再寫：${TAIL}`, `先搜再寫，${TAIL}`, `先搜：${TAIL}`]
+  for (const v of rejected) {
+    assert.equal(searchFirstCheck(parseChecklist(body(LISTED, v)), body(LISTED, v)).ok, false, `${v}：不算寫了`)
+    assert.ok(parseChecklist(body('無', v)).find(x => x.id === 'reuse').desc.includes('搜過 SettingRow'), `${v}：不是結尾，照舊算說明的續行`)
+  }
 })
 
 test('先搜再寫：用真範本，只把第四項改成「無」、範本那一行「先搜再寫：…」原封不動留著 → 照樣通過（留著不管也不會紅）', () => {
