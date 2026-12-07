@@ -273,6 +273,27 @@ mod tests {
         assert!(RealOs.terminate(u32::MAX - 1).is_err(), "不存在的程序要講白話的錯");
     }
 
+    /// 只看「有沒有出錯」抓不到：不是 root 時就算拿掉擁有者核對，系統本來就會拒絕送信號。所以比對我們自己的那句話。
+    /// 1 號、2 號跳過（1 會先被「不結束系統程序」擋掉，測不到擁有者核對）
+    #[test]
+    fn _2863_不結束別的使用者的程序() {
+        let me = my_uid().expect("讀不到自己的 uid");
+        if me == 0 {
+            // root 下一旦核對壞掉，這支會真的結束別人的程序，所以不跑
+            eprintln!("以 root 執行，略過");
+            return;
+        }
+        let other = std::fs::read_dir("/proc").unwrap().filter_map(|e| e.ok())
+            .filter_map(|e| e.file_name().to_str()?.parse::<u32>().ok())
+            .find(|p| *p > 2 && owner_uid(*p).is_some_and(|u| u != me));
+        let Some(pid) = other else {
+            eprintln!("這個環境沒有別的使用者的程序可試，略過");
+            return;
+        };
+        let err = terminate_in(pid, Duration::from_millis(10)).expect_err("別人的程序不能結束");
+        assert!(err.contains("不是這個使用者"), "{err}");
+    }
+
     /// 接線：PartnerOps 的正式環境（`SystemOpsEnv`）給的 `Os` 就是這一份，不是回空表的舊版；
     /// 守門 `guard` 用的 `kill_set_with` 吃它的程序表，要找得到自己起的子程序
     #[test]
