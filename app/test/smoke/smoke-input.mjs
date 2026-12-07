@@ -132,6 +132,8 @@ export async function realInput(S, payload, { SMOKE_FILES, chooserWaiters }) {
     const code = { Escape: 27, Enter: 13 }[req.key] ?? 0
     await pressKey(S, { key: req.key, code: req.key, windowsVirtualKeyCode: code }, { down: 'rawKeyDown' })
   }
+  // 探測在等這一次做完（smoke-probe-js.mjs 的 realJs）
+  if (req.done) await S('Runtime.evaluate', { expression: `globalThis.__smokeDone = ${Number(req.done)}` })
 }
 
 // 開一頁要先接上的偵錯協定：探測呼叫 __smokeInput 的綁定，加上 Runtime、Log、Page 三組事件（smoke-ui、ui-shots 共用）
@@ -143,12 +145,17 @@ export const enableSmokePage = async S => {
 // 這一頁的偵錯協定事件：未捕捉例外與 console.error 記進 errors；探測要「真的」滑鼠或按鍵（不是在頁面裡造事件）時，
 // 頁面呼叫 __smokeInput(JSON)，這裡用偵錯協定送真的輸入；選檔對話框打開的事件依序交給 chooserWaiters。
 // log＝true（smoke-ui）：瀏覽器自己記的 error 等級日誌（Log.entryAdded）也算錯誤。回傳取消訂閱的函式。
-export const listenSmokePage = (cdp, sessionId, S, { errors, SMOKE_FILES, chooserWaiters, log = false }) => cdp.on(d => {
-  if (d.sessionId !== sessionId) return
-  if (d.method === 'Runtime.exceptionThrown') { const x = d.params.exceptionDetails; errors.push(`未捕捉例外：${x.exception?.description ?? x.text}`) }
-  else if (d.method === 'Runtime.consoleAPICalled' && d.params.type === 'error') errors.push(`console.error：${d.params.args.map(argText).join(' ')}`)
-  else if (log && d.method === 'Log.entryAdded' && d.params.entry.level === 'error') errors.push(`瀏覽器錯誤：${d.params.entry.text} ${d.params.entry.url ?? ''}`.trim())
-  else if (d.method === 'Page.fileChooserOpened') { const w = chooserWaiters.shift(); if (w) w(d.params) }
-  else if (d.method === 'Runtime.bindingCalled' && d.params.name === '__smokeInput') realInput(S, d.params.payload, { SMOKE_FILES, chooserWaiters }).catch(e => errors.push(`送真的輸入失敗：${e?.message ?? e}`))
-})
+// 真的輸入照收到的順序一個做完才做下一個（#2957）：探測送出後只等固定時間，機器忙的時候上一次手指還沒放開就收到下一次，
+// 上一次的放開會把下一次的手指一起收掉（「Must send a TouchStart first」）
+export const listenSmokePage = (cdp, sessionId, S, { errors, SMOKE_FILES, chooserWaiters, log = false }) => {
+  let inputs = Promise.resolve()
+  return cdp.on(d => {
+    if (d.sessionId !== sessionId) return
+    if (d.method === 'Runtime.exceptionThrown') { const x = d.params.exceptionDetails; errors.push(`未捕捉例外：${x.exception?.description ?? x.text}`) }
+    else if (d.method === 'Runtime.consoleAPICalled' && d.params.type === 'error') errors.push(`console.error：${d.params.args.map(argText).join(' ')}`)
+    else if (log && d.method === 'Log.entryAdded' && d.params.entry.level === 'error') errors.push(`瀏覽器錯誤：${d.params.entry.text} ${d.params.entry.url ?? ''}`.trim())
+    else if (d.method === 'Page.fileChooserOpened') { const w = chooserWaiters.shift(); if (w) w(d.params) }
+    else if (d.method === 'Runtime.bindingCalled' && d.params.name === '__smokeInput') inputs = inputs.then(() => realInput(S, d.params.payload, { SMOKE_FILES, chooserWaiters })).catch(e => errors.push(`送真的輸入失敗：${e?.message ?? e}`))
+  })
+}
 
