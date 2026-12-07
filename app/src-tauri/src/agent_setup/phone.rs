@@ -174,6 +174,21 @@ mod tests {
         assert!(signed[0].0["ttl"].as_u64().unwrap() <= TTL_MAX);
     }
 
+    /// 第二次要（上次沒貼完整）送出的用途要換句：手機的重新登入抽屜靠它認原因（#2954）
+    #[test]
+    fn _2954_再要一次時用途換成沒貼完整那句() {
+        let sent = |again: bool| {
+            let f = Fake { secret: Some("AUTH".into()), status: Mutex::new(vec!["answered"]), ..Default::default() };
+            let p = phone(&f);
+            let a = if again { p.ask_code_again(LINK, Duration::from_secs(300)) } else { p.ask_code(LINK, Duration::from_secs(300)) };
+            assert_eq!(text(a), "AUTH");
+            let signed = f.signed.lock().unwrap();
+            signed[0].0["purpose"].as_str().unwrap().to_string()
+        };
+        assert_eq!(sent(false), PURPOSE);
+        assert_eq!(sent(true), PURPOSE_AGAIN);
+    }
+
     #[test]
     fn 簽章在送出前才取_用最新的那一份() {
         // 安裝要好幾分鐘：建立 SecretPhone 之後權杖換新了，送出的必須是換新後的
