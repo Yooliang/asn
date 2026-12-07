@@ -1,4 +1,5 @@
 // PR 範本檢查（#1805）：PR 說明裡四項必填檢查（第四項「新增的共用東西」可以只填「無」）沒勾、或沒附說明就紅；加「復發」標籤的 PR 要有以單號命名的守門測試。
+// 第四項列了新東西（說明不是以「無」或「沒有」開頭）時，另要有自成一行的「先搜再寫：搜過哪些關鍵字、找到哪些現成的、為什麼不能用」（#2773）：機器只擋沒填，不擋寫了什麼，簽核的人照那些關鍵字再搜一次。
 // 另外兩項由機器主動發現、不等人申報（紀律 一.2、二.6、六.3）：
 //  - 只改一邊畫面：只動到手機或電腦其中一邊的頁面與樣式檔（腳本檔不算），PR 說明要有一行「只改一邊：原因」。
 //  - 復發：標題是修正、修的那張單在目標分支上已經修過並且發過版，就照「復發」標籤處理，復發單號要寫機器比對到的那一張；確定不是，寫一行「不是復發：原因」。
@@ -22,6 +23,8 @@ export const EXEMPT_LABEL = '免檢查表'
 export const RECUR_LABEL = '復發'
 export const ONE_SIDED_KEY = '只改一邊'    // PR 說明裡自成一行的「只改一邊：原因」
 export const NOT_RECUR_KEY = '不是復發'    // PR 說明裡自成一行的「不是復發：原因」
+export const SEARCH_KEY = '先搜再寫'       // PR 說明裡自成一行的「先搜再寫：搜過哪些關鍵字、找到哪些現成的、為什麼不能用」
+const SEARCH_LINE = new RegExp(`^[\\s>*_-]*${SEARCH_KEY}[\\s*_]*[：:]`)   // 和 declared() 認同一種行首寫法
 const MIN_DESC = 6   // 說明至少這麼多字（拿掉空白與符號後）
 const BOX = /^\s*[-*]\s*\[[ xX]\]/   // 勾選項那一行的開頭：- [ ] 或 - [x]
 const CHECKED = /^\s*[-*]\s*\[[xX]\]/
@@ -54,6 +57,7 @@ export function parseChecklist(body) {
     const rest = []
     for (let j = i + 1; j < lines.length; j++) {
       if (BOX.test(lines[j]) || /^#{1,6}\s/.test(lines[j])) break
+      if (SEARCH_LINE.test(lines[j])) continue   // 「先搜再寫：」自成一行、另外檢查，不算進說明（否則「無」加這一行就不再是「無」）
       rest.push(lines[j])
     }
     const desc = [first, ...rest].join(' ').replace(/\*+/g, '').trim()
@@ -62,6 +66,27 @@ export function parseChecklist(body) {
     const why = !checked ? '沒有勾' : !written ? (it.allowNone ? '沒有填（沒有新增就寫「無」，有就逐項列出並寫為什麼不用現成的；或還是範本的「…」）' : '沒有寫說明（或還是範本的「…」）') : ''
     return { id: it.id, label: it.label, found: true, checked, desc, ok, why }
   })
+}
+
+/**
+ * 第四項的說明是不是申報「沒有新增」：以「無」或「沒有」開頭（前面的括號、引號、粗體不算；「無法…」不算）。
+ * 現有的 PR 幾乎都寫「無（理由）」，只認單獨一個「無」會把這些原本合法的都擋掉；其餘（「有一個…」「新增…」直接列名字）算有新增。
+ */
+export const declaresNone = desc => /^[\s（(「『"'*_]*(?:無(?!法)|沒有)/.test(String(desc ?? ''))
+
+/** 先搜再寫沒填時給人看的話（紅燈訊息與報告都用這一句） */
+export const SEARCH_FIRST_HOW = '「新增的共用東西」說明列了新東西，但沒有「先搜再寫：」那一行（或還是範本的「…」、太短）。怎麼辦：另起一行寫「先搜再寫：搜過哪些關鍵字、找到哪些現成的、為什麼不能用」；真的沒有新增，就把說明改成「無」。'
+
+/**
+ * 先搜再寫（#2773）：第四項勾了、也寫了說明，而且說明不是「無／沒有」開頭（有新增共用東西）時，PR 說明要另有自成一行的「先搜再寫：內容」。
+ * items＝parseChecklist 的結果。第四項本身沒過（沒勾、空白、範本提示字）時不重複報，那一項已經紅了。
+ * 機器只擋沒填，不擋寫了什麼；簽核的人照那些關鍵字再搜一次。回 { required, ok, reason, why }
+ */
+export function searchFirstCheck(items = [], body = '') {
+  const reuse = items.find(i => i.id === 'reuse')
+  if (!reuse?.ok || declaresNone(reuse.desc)) return { required: false, ok: true, reason: '', why: '' }
+  const d = declared(body, SEARCH_KEY)
+  return d.ok ? { required: true, ok: true, reason: d.reason, why: '' } : { required: true, ok: false, reason: d.reason, why: SEARCH_FIRST_HOW }
 }
 
 /** 檔案路徑是不是「只有文件或 CI 設定」（豁免標籤要靠這個驗證，貼了標籤也不放行程式變更） */
@@ -278,9 +303,15 @@ export function evaluate({ title, number, body, headRef, labels = [], files = []
   if (ex.abuse) errors.push(ex.abuse)
   if (ex.exempt) lines.push(`- ✅ 免檢查表：${ex.why}`)
   else {
-    for (const r of parseChecklist(body)) {
+    const items = parseChecklist(body)
+    for (const r of items) {
       if (r.ok) lines.push(`- ✅ ${r.label}`)
       else { lines.push(`- ❌ ${r.label}：${r.why}`); errors.push(`「${r.label}」${r.why}`) }
+    }
+    const sf = searchFirstCheck(items, body)
+    if (sf.required) {
+      if (sf.ok) lines.push(`- ✅ 先搜再寫：${sf.reason.length > 120 ? `${sf.reason.slice(0, 120)}…` : sf.reason}（簽核的人要照這些關鍵字再搜一次）`)
+      else { lines.push(`- ❌ 先搜再寫：${sf.why}`); errors.push(sf.why) }
     }
     const os = oneSidedCheck({ files, body })
     if (os.required) {
@@ -362,7 +393,7 @@ function main() {
   }
   const labels = (pr.labels ?? []).map(l => l.name)
   const res = evaluate({ title: pr.title, number: pr.number, body: pr.body, headRef: pr.head?.ref ?? '', labels, files, added, baseTitles })
-  const md = ['## PR 範本檢查', '', ...res.lines, '', res.pass ? '通過。' : '**沒通過**：到 PR 說明把四項必填檢查勾起來並寫說明，其他紅的項目照那一項寫的做法處理（範本見 .github/pull_request_template.md）；只改文件／CI 的 PR 可加標籤「免檢查表」。', ''].join('\n')
+  const md = ['## PR 範本檢查', '', ...res.lines, '', res.pass ? '通過。' : '**沒通過**：到 PR 說明把四項必填檢查勾起來並寫說明（有新增共用東西的，另寫一行「先搜再寫：…」），其他紅的項目照那一項寫的做法處理（範本見 .github/pull_request_template.md）；只改文件／CI 的 PR 可加標籤「免檢查表」。', ''].join('\n')
   console.log(md)
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, md + '\n')
   for (const e of res.errors) console.log(`::error::${e}`)

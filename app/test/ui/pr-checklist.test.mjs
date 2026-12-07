@@ -127,9 +127,9 @@ test('新增的共用東西：填「無」→ 過（全形括號、句點、引�
 })
 
 test('新增的共用東西：逐項列出（元件、為什麼不用現成的）→ 過；可以接在後面縮排的幾行', () => {
-  const one = withReuse('- [x] **有新增的共用東西嗎？** 說明：新增設定項元件 SettingRow，現成的 SettingToggle 只有開關、沒有下拉，不能用')
+  const one = withReuse('- [x] **有新增的共用東西嗎？** 說明：新增設定項元件 SettingRow，現成的 SettingToggle 只有開關、沒有下拉，不能用\n  先搜再寫：搜過 SettingToggle、SettingRow、下拉，只找到只有開關的 SettingToggle')
   assert.equal(evaluate({ title: 'x', body: one, headRef: 'fix/x', labels: [], files: ['app/ui/pages/list/list.js'] }).pass, true)
-  const multi = withReuse('- [x] **有新增的共用東西嗎？** 說明：\n  1. 提示位置：設定頁頂端橫幅，畫面規範 C 格放不下兩行\n  2. 共用函式 formatQuota：唯一出口表上沒有額度的格式化')
+  const multi = withReuse('- [x] **有新增的共用東西嗎？** 說明：\n  1. 提示位置：設定頁頂端橫幅，畫面規範 C 格放不下兩行\n  2. 共用函式 formatQuota：唯一出口表上沒有額度的格式化\n  先搜再寫：搜過 formatQuota、額度格式化、fmt，唯一出口表與 app/ui/lib 都沒有現成的')
   const r = evaluate({ title: 'x', body: multi, headRef: 'fix/x', labels: [], files: ['app/ui/pages/list/list.js'] })
   assert.equal(r.pass, true, r.errors.join('；'))
 })
@@ -370,7 +370,7 @@ test('只改一邊：豁免沿用既有的（臨時 CI 載具、release 分支�
 })
 
 // 把範本的三項必填填好，其他字一個都不動（教人怎麼寫的那幾句都還在）
-const TEMPLATE_FILLED = TEMPLATE.replace(/^- \[ \] (\*\*.+?\*\*) (說明|測試名稱)：….*$/gm, '- [x] $1 $2：這一項已經照實寫了完整的說明')
+const TEMPLATE_FILLED = TEMPLATE.replace(/^- \[ \] (\*\*.+?\*\*) (說明|測試名稱)：….*$/gm, '- [x] $1 $2：這一項已經照實寫了完整的說明').replace('有新增的共用東西嗎？** 說明：這一項已經照實寫了完整的說明', '有新增的共用東西嗎？** 說明：無（沒有新增，這一項照實寫了）')   // 第四項填「無」：有新增的還要另寫「先搜再寫」（另案測試）
 
 test('範本原文不算已經申報：範本裡教人怎麼寫的那幾句，不會被當成「只改一邊」「不是復發」「復發單號」', () => {
   assert.deepEqual(parseChecklist(TEMPLATE_FILLED).map(x => x.ok), [true, true, true, true])

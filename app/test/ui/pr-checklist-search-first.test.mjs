@@ -1,0 +1,181 @@
+// PR 範本檢查：先搜再寫（#2773 第 2 項）。第四項「新增的共用東西」列了新東西（說明不是「無」「沒有」開頭）時，PR 說明要另有自成一行的
+// 「先搜再寫：搜過哪些關鍵字、找到哪些現成的、為什麼不能用」；機器只擋沒填，不擋寫了什麼，簽核的人照那些關鍵字再搜一次。
+// 既有的四項必填、只改一邊、復發在 pr-checklist.test.mjs（那支已到長度上限，不能再加）。
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { spawnSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+import { SEARCH_FIRST_HOW, SEARCH_KEY, declaresNone, evaluate, parseChecklist, searchFirstCheck } from '../../../ci/pr-checklist.mjs'
+
+const root = new URL('../../../', import.meta.url)
+const TEMPLATE = fs.readFileSync(new URL('.github/pull_request_template.md', root), 'utf8').replace(/\r\n/g, '\n')
+const SCRIPT = fileURLToPath(new URL('ci/pr-checklist.mjs', root))
+
+const body = (reuse, extra = '') => `## 說明
+改了設定頁。
+
+## 必填檢查
+- [x] **手機和電腦一起改了嗎？** 說明：兩邊共用同一個元件，手機和電腦一起改了
+- [x] **測試用的是真資料或真路徑嗎？** 說明：用真資料庫裡實際存的啟動設定當輸入
+- [x] **有「舊程式會紅」的回歸測試嗎？** 測試名稱：launcher-term-rows.test.mjs 的「真資料」那條，還原驗證會紅
+- [x] **有新增的共用東西嗎？** 說明：${reuse}
+${extra}
+## 復發單號
+（沒有）
+`
+const LISTED = '新增設定項元件 SettingRow，現成的 SettingToggle 只有開關、沒有下拉，不能用'
+const SEARCH = '先搜再寫：搜過 SettingRow、下拉、SettingToggle，只找到只有開關的 SettingToggle，沒有下拉'
+const run = (b, extra = {}) => evaluate({ title: 'x', body: b, headRef: 'fix/x', labels: [], files: ['app/ui/pages/list/list.js'], ...extra })
+const searchErrors = r => r.errors.filter(e => e.includes('先搜再寫'))
+
+test('範本：第四項底下教人另寫一行「先搜再寫：…」，關鍵字和檢查程式一致；範本原文不算已經寫過', () => {
+  assert.equal(SEARCH_KEY, '先搜再寫')
+  assert.match(TEMPLATE, /^\s*先搜再寫：…/m, '範本要有「先搜再寫：…」這一行')
+  assert.match(TEMPLATE, /沒有新增就不用寫這行/, '範本要講明沒有新增免寫')
+  // 第四項勾起來、說明寫了新東西，但「先搜再寫」還是範本的提示字 → 紅
+  const filled = TEMPLATE.replace('- [ ] **有新增的共用東西嗎？** 說明：…（', '- [x] **有新增的共用東西嗎？** 說明：新增設定項元件 SettingRow，現成的不能用（')
+  const sf = searchFirstCheck(parseChecklist(filled), filled)
+  assert.equal(sf.required, true)
+  assert.equal(sf.ok, false)
+  assert.equal(sf.why, SEARCH_FIRST_HOW)
+  // 範本第四項本身沒勾：已經紅在第四項，不再重複報這一項
+  assert.equal(searchFirstCheck(parseChecklist(TEMPLATE), TEMPLATE).required, false)
+})
+
+test('先搜再寫：列了新東西、沒有這一行 → 紅，訊息講明怎麼辦（另起一行寫、或把說明改成「無」）', () => {
+  const r = run(body(LISTED))
+  assert.equal(r.pass, false)
+  assert.deepEqual(r.errors, [SEARCH_FIRST_HOW], '只有這一項紅')
+  assert.match(SEARCH_FIRST_HOW, /另起一行寫「先搜再寫：搜過哪些關鍵字、找到哪些現成的、為什麼不能用」；真的沒有新增，就把說明改成「無」/)
+  assert.ok(r.lines.some(l => l.startsWith('- ❌ 先搜再寫：')))
+})
+
+test('先搜再寫：只留範本提示字、內容太短、不是自成一行、寫在註解裡 → 都紅', () => {
+  for (const [what, extra] of [
+    ['範本的提示字', '  先搜再寫：…（有新增才要寫，自成一行：搜過哪些關鍵字）'],
+    ['太短：略', '  先搜再寫：略'],
+    ['太短：無', '  先搜再寫：無'],
+    ['太短：沒有', '先搜再寫：沒有'],
+    ['太短：n/a', '先搜再寫：n/a'],
+    ['空白', '  先搜再寫：'],
+    ['寫在註解裡（範本的註解就是這樣寫的）', `<!--\n  ${SEARCH}\n-->`],
+    ['沒有冒號', '先搜再寫 搜過 SettingRow、下拉，只找到只有開關的 SettingToggle'],
+  ]) assert.deepEqual(searchErrors(run(body(LISTED, extra))), [SEARCH_FIRST_HOW], what)
+  // 寫在說明那一行的後面（不是自成一行）也不算
+  assert.deepEqual(searchErrors(run(body(`${LISTED}；${SEARCH}`))), [SEARCH_FIRST_HOW], '接在說明後面不算自成一行')
+})
+
+test('先搜再寫：寫好就過（縮排、清單符號、粗體、半形冒號、離第四項很遠的獨立一行都收）；報告帶出內容，提醒簽核的人再搜一次', () => {
+  for (const extra of [`  ${SEARCH}`, `- ${SEARCH}`, `  **先搜再寫：** 搜過 SettingRow、下拉，只找到只有開關的 SettingToggle`, SEARCH.replace('：', ': '), `\n\n${SEARCH}\n`]) {
+    const r = run(body(LISTED, extra))
+    assert.equal(r.pass, true, `${extra}：${r.errors.join('；')}`)
+  }
+  const line = run(body(LISTED, `  ${SEARCH}`)).lines.find(l => l.startsWith('- ✅ 先搜再寫：'))
+  assert.ok(line?.includes('搜過 SettingRow') && line.includes('簽核的人要照這些關鍵字再搜一次'), line)
+  // 離第四項很遠、寫在「說明」那一節也收（declared 找整份說明裡自成一行的）
+  assert.equal(run(body(LISTED).replace('改了設定頁。', `改了設定頁。\n${SEARCH}`)).pass, true)
+})
+
+test('先搜再寫：說明以「無」「沒有」開頭（沒有新增）→ 不要求；有寫也不抱怨', () => {
+  for (const d of ['無', '無。', '「無」', '（無）', '**無**', '無（沒有新增，只改既有出口的記錄內容）', '沒有新增共用出口、元件、通知種類或記錄行。新增一個測試檔是因為既有的檔已經到上限']) {
+    const r = run(body(d))
+    assert.equal(r.pass, true, `${d}：${r.errors.join('；')}`)
+    assert.ok(!r.lines.some(l => l.includes('先搜再寫')), `${d}：沒有新增不該出現這一項`)
+  }
+  assert.equal(run(body('無', `  ${SEARCH}`)).pass, true, '寫了也不抱怨')
+  assert.equal(declaresNone('無法確定有沒有新增，可能是 SettingRow'), false, '「無法…」不是沒有新增')
+  assert.equal(declaresNone('有一個共用函式 createSheetCloser'), false)
+  assert.equal(declaresNone('新增一個共用出口「壓縮窗」'), false)
+  assert.equal(declaresNone('一個共用常數 SAVED_OK_TEXT'), false)
+})
+
+test('先搜再寫：「先搜再寫：」那一行不算進第四項的說明——「無」加這一行，說明還是單獨一個「無」', () => {
+  const r = parseChecklist(body('無', `  ${SEARCH}\n  第二行接著寫搜到的結果`)).find(x => x.id === 'reuse')
+  assert.equal(r.ok, true)
+  assert.equal(r.desc.startsWith('無'), true)
+  assert.equal(r.desc.includes('先搜再寫'), false, `說明裡不該帶進這一行：${r.desc}`)
+  assert.equal(parseChecklist(body('無', `  ${SEARCH}`)).find(x => x.id === 'reuse').desc, '無')
+})
+
+test('先搜再寫：第四項本身沒過（沒勾、空白、範本提示字）→ 只報第四項，不重複報這一項', () => {
+  for (const b of [body(LISTED).replace('- [x] **有新增的共用東西嗎？**', '- [ ] **有新增的共用東西嗎？**'), body(''), body('…（沒有新增就填「無」）')]) {
+    const r = run(b)
+    assert.equal(r.pass, false)
+    assert.equal(searchErrors(r).length, 0, r.errors.join('；'))
+    assert.equal(r.errors.filter(e => e.includes('新增的共用東西嗎')).length, 1, r.errors.join('；'))
+  }
+})
+
+test('先搜再寫：豁免的 PR（臨時 CI 載具、release 分支、免檢查表）不要求', () => {
+  const b = body(LISTED)
+  assert.equal(run(b, { title: 'tmp: CI for #2498' }).pass, true)
+  assert.equal(run(b, { headRef: 'release/0.3.7' }).pass, true)
+  assert.equal(run(b, { labels: ['免檢查表'], files: ['docs/開發紀律.md', '.github/pull_request_template.md'] }).pass, true)
+  assert.equal(run(b, { labels: ['免檢查表'], files: ['app/ui/lib/x.mjs'] }).pass, false, '貼了標籤又改程式：不放行')
+})
+
+// 真 PR 的第四項寫法（從最近合併的 PR 摘出來，回放時就是用這批判斷「會不會誤擋」）：沒有新增的照舊過，列了新東西的要有這一行
+test('先搜再寫（真 PR 的寫法）：「無（理由）」「沒有新增…」照舊過；「有一個…」「新增…」「一個共用常數…」要求這一行', () => {
+  const none = [
+    '無（`inbox_start_line` 是 `headless.rs` 內部的私有函式，只有這個模組用）',
+    '無（沒有新增函式、元件、樣式；只是把重複的幾份收成既有的一份）',
+    '無（沿用既有的 ASN_RELEASE_ISSUE 變數與留言作法）',
+    '沒有新增共用出口、元件、通知種類或記錄行。新增一個測試檔是因為既有的檔已經到上限',
+  ]
+  const listed = [
+    '有一個共用函式 `createSheetCloser`（`app/ui/lib/mobile/sheet-closer.mjs`），手機用量抽屜與離線名單共用',
+    '有，一個共用元件 `AsnAccountAction`，已登記在 `docs/唯一出口.md`',
+    '新增一個共用出口「壓縮窗」`vendors/claude/compact_window.rs`，用來統一百分比與交接門檻的分母',
+    '一個共用常數 `SAVED_OK_TEXT`（`photo-inline.mjs`，存檔成功後條上與 log 共用）',
+  ]
+  for (const d of none) assert.equal(run(body(d)).pass, true, d)
+  for (const d of listed) {
+    assert.deepEqual(searchErrors(run(body(d))), [SEARCH_FIRST_HOW], d)
+    assert.equal(run(body(d, `  ${SEARCH}`)).pass, true, d)
+  }
+})
+
+// ---------- 命令列：整條路跑一次 ----------
+function tempRepo() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'prsf-'))
+  let tick = 0
+  const g = (...a) => {
+    const when = `2026-01-01T00:${String(tick++).padStart(2, '0')}:00+08:00`
+    const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: dir, encoding: 'utf8', env: { ...process.env, GIT_AUTHOR_DATE: when, GIT_COMMITTER_DATE: when } })
+    assert.equal(r.status, 0, r.stderr)
+  }
+  const commit = (msg, file, text) => {
+    if (file) { fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true }); fs.writeFileSync(path.join(dir, file), text); g('add', '-A') }
+    g('commit', '-q', '--allow-empty', '-m', msg)
+  }
+  g('init', '-q', '-b', 'main')
+  return { dir, g, commit, done: () => fs.rmSync(dir, { recursive: true, force: true }) }
+}
+
+test('命令列：列了新東西沒寫先搜再寫 → 結束碼 1，補上這一行 → 0', () => {
+  const { dir, g, commit, done } = tempRepo()
+  try {
+    commit('第一筆')
+    g('update-ref', 'refs/remotes/origin/main', 'main')   // 腳本比的是 origin/<目標分支>
+    g('checkout', '-q', '-b', 'feat/x')
+    commit('新設定項', 'app/ui/lib/setting-row.mjs', 'export const SettingRow = 1\n')
+    const run = b => {
+      const evPath = path.join(dir, 'event.json')
+      fs.writeFileSync(evPath, JSON.stringify({ pull_request: { number: 1234, title: 'feat: 新設定項', base: { ref: 'main' }, head: { ref: 'feat/x' }, labels: [], body: b } }))
+      return spawnSync(process.execPath, [SCRIPT], { cwd: dir, encoding: 'utf8', env: { ...process.env, GITHUB_EVENT_PATH: evPath, GITHUB_STEP_SUMMARY: '' } })
+    }
+    const bad = run(body(LISTED))
+    assert.equal(bad.status, 1, bad.stdout + bad.stderr)
+    assert.ok(bad.stdout.includes(`::error::${SEARCH_FIRST_HOW}`), bad.stdout)
+    assert.match(bad.stdout, /\*\*沒通過\*\*.+另寫一行「先搜再寫：…」/)
+    const good = run(body(LISTED, `  ${SEARCH}`))
+    assert.equal(good.status, 0, good.stdout + good.stderr)
+    assert.match(good.stdout, /通過。/)
+    assert.match(good.stdout, /- ✅ 先搜再寫：搜過 SettingRow/)
+    assert.doesNotMatch(good.stdout, /::error::/)
+    assert.equal(run(body('無（沒有新增，只改既有出口的記錄內容）')).status, 0, '沒有新增：不用寫這一行')
+  } finally { done() }
+})
