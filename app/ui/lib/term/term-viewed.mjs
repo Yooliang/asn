@@ -2,6 +2,7 @@
 // 純邏輯：不碰畫面、不碰 Tauri，node 與瀏覽器都能跑。資料來自 Rust 的 term-being-viewed 事件：
 // [{ id（連線編號）, who（誰，後台設備名＋指紋前 8 碼）, window（夥伴視窗名，只當顯示）, input（是不是打字）, partnerId（夥伴代號，可能是空的） }]
 // 認哪位夥伴一律拿 partnerId 比，不拿視窗名比（名字會改，守門檔 name-key-guard 也不准）。
+import { oneLine } from '../chat/text.mjs'
 
 /** 條上固定尾巴的動詞：只要有人打字就寫「操控」，全部只看才寫「查看」 */
 export const VIEWED_VERB = Object.freeze({ view: '正在遠端查看', type: '正在遠端操控' })
@@ -9,7 +10,6 @@ export const VIEWED_VERB = Object.freeze({ view: '正在遠端查看', type: '�
 /** 後台沒給名字時的說法（Rust 端一定會給；這裡只是不讓畫面出現空白） */
 export const VIEWED_NO_NAME = '一台電腦'
 
-const oneLine = s => String(s ?? '').replace(/\s+/g, ' ').trim()
 const asList = list => (Array.isArray(list) ? list : []).filter(v => v && typeof v.id === 'string' && v.id !== '')
 
 /**

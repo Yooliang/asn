@@ -4,9 +4,10 @@
 // 不信任 devicePixelRatio，直接用「視窗實際大小 ÷ 圖片大小」的比例，所以高 DPI、縮放 125%／150%、
 // 視窗被系統微調過大小都照樣對得準。
 
+import { clamp } from '../core/clamp.mjs'
+
 export const MIN_SEL = 6   // 框選小於這個（CSS 像素）視為誤點，不算選取
 
-const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v))
 const num = v => (Number.isFinite(v) ? v : 0)
 
 // 兩個角（任意順序）→ 正規化矩形 {x, y, w, h}

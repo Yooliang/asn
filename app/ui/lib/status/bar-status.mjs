@@ -7,6 +7,7 @@
 // 內部只有一條規則：優先級大的先顯示；同優先級最新的先顯示；被蓋住的訊息，等上面那則撤回或到期後依同一規則接著顯示。
 // 沒有「依種類查順位表」：優先級的數字集中在 BAR_PRIORITY，來源只引用名字。
 import { toastDuration } from '../core/ui-kit.mjs'
+import { oneLine } from '../chat/text.mjs'
 
 /** 優先級的合法範圍（整數）。超出範圍或不是整數的值會被夾回來並寫進 console，不會靜默 */
 export const BAR_PRIORITY_MIN = 0
@@ -56,7 +57,6 @@ export const BAR_TONES = Object.freeze({
   fail: Object.freeze(['typing-op', 'is-failed']),
 })
 
-const oneLine = s => String(s ?? '').replace(/\s+/g, ' ').trim()
 const noop = () => {}
 
 /** 這句話一行放不下嗎（字數判定，中文一個字算 1） */

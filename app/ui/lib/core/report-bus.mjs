@@ -31,7 +31,7 @@ export function isNewer(cur, prev) {
   return String(cur) > String(prev)
 }
 
-const docVisible = () => !globalThis.document || globalThis.document.visibilityState === 'visible'
+export const docVisible = () => !globalThis.document || globalThis.document.visibilityState === 'visible'
 const docWatch = cb => {
   const d = globalThis.document
   if (!d?.addEventListener) return () => {}

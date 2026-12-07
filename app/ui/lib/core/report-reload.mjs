@@ -3,6 +3,7 @@
 // 現在：設備頁（含帳號頁）開著時，每 REPORT_RELOAD_MS（5 分鐘）把各台的回報重讀一次；讀失敗的照舊 REPORT_RETRY_MS（1 分鐘）後再讀。
 // 排程只在頁面開著時跑，頁面關掉就停；同一台正在讀就不再發。畫面上的四種狀態看 device-state.mjs 的 deviceReportStatus。
 import { REPORT_RELOAD_MS, REPORT_RETRY_MS, reportFreshness, shouldRetryReport } from '../device/device-state.mjs'
+import { docVisible } from './report-bus.mjs'
 
 /**
  * 讀完一台的回報，算出要存的新紀錄（純函式）。
@@ -44,7 +45,6 @@ export function reportsDue({ nodes = [], reports = {}, now = Date.now(), retryMs
  * isVisible／onVisibleChange：App 在背景（document.visibilityState 不是 visible）時不排程重讀；回到前景（onVisibleChange 的回呼被叫）立刻補一次。
  * 預設看 document；沒有 document（測試、node）就一直當成在前景
  */
-const docVisible = () => !globalThis.document || globalThis.document.visibilityState === 'visible'
 const docWatch = cb => {
   const d = globalThis.document
   if (!d?.addEventListener) return () => {}
