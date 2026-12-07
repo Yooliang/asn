@@ -2,7 +2,7 @@ use super::*;
 use std::{cell::{Cell, RefCell}, collections::BTreeMap};
 
 /// 假的執行器：`alive_after`＝第幾次試連開始連得上（None＝永遠連不上）；記下每條指令與環境
-struct Fake {
+pub(super) struct Fake {
     calls: RefCell<Vec<(String, Vec<String>, EnvVars)>>,
     tries: Cell<usize>,
     alive_after: Cell<Option<usize>>,
@@ -43,7 +43,7 @@ struct Fake {
     table: RefCell<Option<Option<Vec<u32>>>>,
 }
 impl Fake {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         Fake { calls: RefCell::new(vec![]), tries: Cell::new(0), alive_after: Cell::new(None), alive_once_started: true, started: RefCell::new(vec![]), killed: RefCell::new(vec![]), birth: RefCell::new(BTreeMap::new()), list_json: "[]".into(), no_birth: false, reborn: false, birth_queries: Cell::new(0), exe: RefCell::new(BTreeMap::new()), appears_at_lock: RefCell::new(None), survive_kill: Cell::new(false), exited: RefCell::new(vec![]), hb_file: RefCell::new(None), hb_before_spawn: RefCell::new(vec![]), kids: RefCell::new(vec![]), stay: RefCell::new(vec![]), on_kill: RefCell::new(None), anc: RefCell::new(vec![]), cannot_run: Cell::new(false), run_err: RefCell::new(None), on_run: RefCell::new(None), table: RefCell::new(None) }
     }
     fn cli_calls(&self) -> Vec<Vec<String>> {
@@ -137,7 +137,7 @@ impl Runner for Fake {
 fn base() -> EnvVars {
     [("PATH".to_string(), "C:\\bin".to_string())].into_iter().collect()
 }
-fn mux<'a>(r: &'a Fake, d: &Path) -> Mux<'a> {
+pub(super) fn mux<'a>(r: &'a Fake, d: &Path) -> Mux<'a> {
     Mux { runner: r, cli: PathBuf::from("W\\wezterm.exe"), server: PathBuf::from(SERVER), paths: paths(d).unwrap(), base_env: base() }
 }
 
