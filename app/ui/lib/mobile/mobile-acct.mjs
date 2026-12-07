@@ -221,7 +221,7 @@ export function createReportPrefetch({ read, max = REPORT_PREFETCH_MAX, gapMs = 
     const all = [...new Set((Array.isArray(nodes) ? nodes : []).filter(n => typeof n === 'string' && n))]
     const inGap = t - lastAt < gapMs
     const queue = inGap ? all.filter(n => failedAt.has(n) && shouldRetryReport({ read: true, failedAt: failedAt.get(n) }, t, retryMs)) : all
-    // 沒有要讀的節點（例如名單還沒載入）就不記時間：不然剛開 App 就進設備頁，接下來一分鐘都不會再讀、雲端標示一分鐘出不來
+    // 沒有要讀的節點（例如名單還沒載入）就不記時間：不然剛開 App 就進設備頁，接下來一分鐘都不會再讀、別台的帳號列表一分鐘出不來
     if (!queue.length) return !inGap && !all.length
     if (!inGap) lastAt = t
     const worker = async () => {

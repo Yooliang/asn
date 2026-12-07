@@ -13,11 +13,13 @@ export const mcloudProbeSource = () => `(async () => {
   await sleep(1000);
   const rows = [...document.querySelectorAll('.m-dv-row')].filter(e => e.offsetParent !== null).map(r => ({ name: r.querySelector('.m-dv-rn b')?.textContent.trim() ?? '', kind: r.querySelector('.m-dv-rs')?.textContent.trim() ?? '' }));
   const row = name => rows.find(r => r.name === name);
+  // 雲端夥伴這一段只寫「雲端」（開頭就是），自己的機器開頭是「電腦」而且整段不含「雲端」
   const check = (names, wantCloud) => {
     for (const n of names) {
       const r = row(n);
       if (!r) return '找不到「' + n + '」那列（各自一列）：' + rows.map(x => x.name).join('／');
-      if (r.kind.includes('雲端') !== wantCloud) return wantCloud ? '「' + n + '」沒標雲端：' + r.kind : '「' + n + '」是自己的機器，不該標雲端：' + r.kind;
+      const ok = wantCloud ? r.kind.startsWith('雲端') : r.kind.startsWith('電腦') && !r.kind.includes('雲端');
+      if (!ok) return wantCloud ? '「' + n + '」沒標雲端：' + r.kind : '「' + n + '」是自己的機器，要寫「電腦」、不該標雲端：' + r.kind;
     }
     return '';
   };

@@ -11,7 +11,7 @@ import { isPhoneDevice } from './node-platform.mjs'
 export const REPORT_FRESH_MS = 15 * 60 * 1000
 
 // 帳號回報讀失敗後多久可以再讀一次（電腦版、手機版共用）。剛開 ASN 時常常還沒登入、簽章拿不到，第一次讀就失敗；
-// 以前失敗的那台不會再讀，「雲端」標示就永遠停在「資料不夠」。現在失敗後超過這段時間就視為該重讀。
+// 以前失敗的那台不會再讀，那台的帳號就一直列不出來，也排除不了「掛著雲端代理視窗的電腦」（雲端標示不再靠它猜，#2867）。現在失敗後超過這段時間就視為該重讀。
 export const REPORT_RETRY_MS = 60_000
 /**
  * 這台的帳號回報該不該（重）讀。
@@ -94,11 +94,11 @@ export function isCloudNode({ phone = false, self = false, asnOnline = false, re
   if (asnOnline || rep?.asnOnline === true) return false   // 現在就有電腦版 ASN 在線
   if (rep && !rep.error && rep.reportedAt) return false   // 送過帳號回報（電腦版 ASN 或無頭橋）＝自己的機器
   if (engineEvidence(engines) === 'cloud') return true   // 只有雲端代理
-  return null                                // 沒有正面證據：不猜
+  return null                              // 沒有正面證據：不猜
 }
 
 /**
- * 設備列「種類」那一段的字（#930，0.2.15）：手機／電腦；雲端節點在後面加「雲端」（例如「電腦 · 雲端」）。
+ * 設備列「種類」那一段的字（#930，0.2.15）：手機／電腦；雲端節點這一段只寫「雲端」（取代「電腦」，不是接在後面）。
  * 雲端節點照一般設備各自一列，只在這裡標示，不另開分類（擁有者 11-07）。cloud 是 null（資料還不夠）就不標示，照舊是電腦。
  * 手機和電腦版都用這一個函式，兩邊字一樣。
  */
