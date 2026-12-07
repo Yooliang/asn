@@ -104,7 +104,7 @@ struct FakeEnv {
     conv_name: Mutex<Option<String>>,
     /// 開視窗當下退到了原生主控台的原因（None＝開在自帶終端，#1698）
     native: Mutex<Option<&'static str>>,
-    launch_err: Mutex<Option<(String, bool)>>, parked: AtomicBool,   // 開視窗回 Err：(錯誤字串, 是不是「逾時、已記成暫時接不回、背景會接」)；視窗有沒有出現照 appear（#2358，用法見 tests/spawn_parked_2358.rs）
+    launch_err: Mutex<Option<(String, bool)>>, parked: AtomicBool, at_launch: Mutex<Option<Box<dyn Fn() + Send>>>,   // at_launch＝開窗當下要做的事（#2898：記下當時的待寫繼承，釘住登記在開窗之前）； 開視窗回 Err：(錯誤字串, 是不是「逾時、已記成暫時接不回、背景會接」)；視窗有沒有出現照 appear（#2358，用法見 tests/spawn_parked_2358.rs）
     sessions: PathBuf,
     mod_wait: u64,
     mod_probe: u64,
@@ -175,7 +175,7 @@ impl OpsEnv for FakeEnv {
     }
     fn launch_parked(&self) -> bool { self.parked.swap(false, Ordering::SeqCst) }
     fn launch(&self, plan: &Plan) -> Result<(), String> {
-        self.launched.lock().unwrap().push((plan.name.clone(), plan.cwd.clone(), plan.argv.clone()));
+        if let Some(f) = self.at_launch.lock().unwrap().as_ref() { f(); } self.launched.lock().unwrap().push((plan.name.clone(), plan.cwd.clone(), plan.argv.clone()));
         if let Some((pid, sid)) = self.appear.lock().unwrap().clone() {
             // 程序記錄的名字：帶 -n 就是 -n 的值；沒帶 -n 就是對話自己的現名（沒設才退回啟動時給的名字）
             let dash_n = plan.argv.iter().position(|a| a == "-n").and_then(|i| plan.argv.get(i + 1)).cloned();
@@ -471,7 +471,7 @@ fn rig(o: Opt) -> Rig {
         appear_name: Mutex::new(None),
         conv_name: Mutex::new(None),
         native: Mutex::new(None),
-        launch_err: Mutex::new(None), parked: AtomicBool::new(false),
+        launch_err: Mutex::new(None), parked: AtomicBool::new(false), at_launch: Mutex::new(None),
         sessions: sessions.clone(),
         mod_wait: o.mod_wait,
         mod_probe: o.mod_probe,
@@ -1110,7 +1110,7 @@ fn 換班接手_請前任寫交接_等檔案_關前任_同名開新_不帶_resum
     // 2. 關前任、同名開新對話
     assert!(r.terminated().contains(&220));
     let argv = r.launched().remove(0).2;
-    assert!(!argv.iter().any(|a| a == "--resume" || a == "sid-220" || a == "--continue" || a == "--session-id"), "同名開新，不帶 --resume：{argv:?}");
+    assert!(!argv.iter().any(|a| a == "--resume" || a == "sid-220" || a == "--continue"), "同名開新，不帶 --resume：{argv:?}"); assert_eq!(argv.iter().filter(|a| *a == "--session-id").count(), 1, "#2898：事先指定新對話編號：{argv:?}");
     assert!(argv_has(&argv, &["-n", "目標"]) && argv_has(&argv, &["--model", "opus"]), "{argv:?}");
     // 3. 第一句話：前任對話紀錄完整路徑（從最後往前看）＋交接檔＋補充的話；有寫完就不寫「沒有寫完」
     let want = format!("你是『目標』的下一任，前任的上下文用完了。先讀前任最後一段對話紀錄 {}（從最後往前看）和交接檔 {path}，接著把手上的工作做下去。\n交接檔裡若列有只存在前任視窗裡的排程（CronCreate 這類），第一件事先把它們排回去，再做別的。\n前任交代：先看 PR 12。\n再跑測試。", transcript.display());
@@ -3531,7 +3531,7 @@ fn claude_的編號找不到紀錄_照舊一句() {
     assert_eq!(resume(&r, "離線夥伴", "aaaaaaaa-1111-4222-8333-444444444444").detail, NO_RECORD, "不是 pi 的編號就不提 pi");
 }
 
-mod dup; mod compact; mod names; mod resume_names; mod lock_identity; mod corr_names; mod opening_by_id; mod resume_unlisted; mod context_window; mod spawn_parked_2358;
+mod dup; mod compact; mod names; mod resume_names; mod lock_identity; mod corr_names; mod opening_by_id; mod resume_unlisted; mod context_window; mod spawn_parked_2358; mod handover_inherit_2898;
 
 
 /// #735：讀一次就判斷完。半份、空檔要算「正在寫」，不能算外掛沒了
