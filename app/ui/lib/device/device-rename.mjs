@@ -3,9 +3,8 @@
 // 這個檔案只放「怎麼叫 Rust」與改名後怎麼就地更新畫面，純函式／注入 invoke，node 與瀏覽器都能跑。
 import { applyRename } from '../partner/rename.mjs'
 import { displayDeviceName } from './device-known.mjs'
-import { makeDeviceNameApi, renameCommandOf } from '../core/tauri.mjs'
+import { makeDeviceNameApi } from '../core/tauri.mjs'
 import { patchWithFallback } from '../settings/settings-save.mjs'
-export { renameCommandOf }   // 命令名的對照放在出口（tauri.mjs），這裡照舊匯出
 
 /** 啟動對齊後要對使用者說的話（本機名字被換成後台那一份時） */
 export const alignNote = name => `這台的名字已統一為設備頁設定的「${name}」，要改請到設備頁。`

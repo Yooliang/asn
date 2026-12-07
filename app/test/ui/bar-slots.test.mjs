@@ -2,7 +2,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { BAR_KEYS, TASKS_WHY, WHY_MAX, barSlots, briefWhy, modelViaPartnerOp } from '../../ui/lib/chat/actionbar.mjs'
+import { BAR_KEYS, TASKS_WHY, barSlots, modelViaPartnerOp } from '../../ui/lib/chat/actionbar.mjs'
+import { WHY_MAX, briefWhy } from '../../ui/lib/partner/partner-menu.mjs'
 import { REASON } from '../../ui/lib/partner/partner-ops.mjs'
 import { canOfferSubagents } from '../../ui/lib/tasks/subagents.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 

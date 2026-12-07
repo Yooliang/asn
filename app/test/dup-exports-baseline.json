@@ -34,13 +34,6 @@
       "ui/lib/mobile/mobile-cloud.mjs"
     ]
   },
-  "ENTER_DELAY_MS": {
-    "copies": 2,
-    "files": [
-      "ui/lib/term/term-line.mjs",
-      "ui/lib/term/term-remote-input.mjs"
-    ]
-  },
   "HOLD_MS": {
     "copies": 2,
     "files": [
@@ -164,13 +157,6 @@
       "ui/lib/term/term-ask.mjs"
     ]
   },
-  "WHY_MAX": {
-    "copies": 2,
-    "files": [
-      "ui/lib/chat/actionbar.mjs",
-      "ui/lib/partner/partner-menu.mjs"
-    ]
-  },
   "acctErrorText": {
     "copies": 2,
     "files": [
@@ -190,13 +176,6 @@
     "files": [
       "ui/pages/list/startup-prefs.mjs",
       "ui/pages/m/boot.mjs"
-    ]
-  },
-  "briefWhy": {
-    "copies": 2,
-    "files": [
-      "ui/lib/chat/actionbar.mjs",
-      "ui/lib/partner/partner-menu.mjs"
     ]
   },
   "caps": {
@@ -451,13 +430,6 @@
       "ui/lib/settings/prefs.mjs"
     ]
   },
-  "pasteLines": {
-    "copies": 2,
-    "files": [
-      "ui/lib/term/term-line.mjs",
-      "ui/lib/term/term-remote-input.mjs"
-    ]
-  },
   "photoApi": {
     "copies": 2,
     "files": [
@@ -491,13 +463,6 @@
     "files": [
       "ui/pages/list/core-roster.mjs",
       "ui/pages/m/boot.mjs"
-    ]
-  },
-  "renameCommandOf": {
-    "copies": 2,
-    "files": [
-      "ui/lib/core/tauri.mjs",
-      "ui/lib/device/device-rename.mjs"
     ]
   },
   "renameDevice": {
