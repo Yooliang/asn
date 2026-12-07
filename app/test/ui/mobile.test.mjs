@@ -127,6 +127,7 @@ test('自動更新：發現新版 → 橫幅文字與按鈕；下載中顯示進
   assert.equal(withAvailable(u, { enabled: true, available: false }).phase, 'downloading', '下載中查到「沒有新版」不打斷下載')
   u = withFailure(u, '下載中斷')
   assert.equal(bannerText(u), '更新失敗：下載中斷'); assert.equal(buttonLabel(u), '重試')
+  assert.equal(bannerText(withFailure(u, '')), '更新失敗：更新失敗', '沒有原因時和電腦版一樣給預設字，不留空白')
   assert.equal(withAvailable(initialUpdate(), { enabled: true, available: false }).phase, 'idle')
   const play = withAvailable(initialUpdate(), { enabled: false })
   assert.deepEqual([play.enabled, play.phase], [false, 'idle'], 'Play 版：Rust 回 enabled:false，畫面不出現更新')

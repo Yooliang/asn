@@ -286,13 +286,6 @@
       "ui/pages/m/boot.mjs"
     ]
   },
-  "groupFp": {
-    "copies": 2,
-    "files": [
-      "ui/lib/device/known-peers.mjs",
-      "ui/lib/mobile/mobile-known-peers.mjs"
-    ]
-  },
   "info": {
     "copies": 2,
     "files": [
@@ -485,13 +478,6 @@
     ]
   },
   "withAvailable": {
-    "copies": 2,
-    "files": [
-      "ui/lib/mobile/mobile.mjs",
-      "ui/lib/update/update.mjs"
-    ]
-  },
-  "withFailure": {
     "copies": 2,
     "files": [
       "ui/lib/mobile/mobile.mjs",

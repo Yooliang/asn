@@ -345,7 +345,7 @@ export const withAvailable = (u, found) => (found?.enabled === true && found.ava
   ? { ...u, enabled: true, phase: 'available', version: String(found.version ?? ''), line: String(found.line ?? ''), error: '', hint: '' }
   : { ...u, enabled: found?.enabled === true, phase: u.phase === 'downloading' ? u.phase : 'idle' })
 export const withProgress = (u, p) => ({ ...u, phase: 'downloading', done: Number(p?.done) || 0, total: Number(p?.total) || 0 })
-export const withFailure = (u, msg) => ({ ...u, phase: 'failed', error: String(msg ?? '更新失敗') })
+export { withFailure } from '../update/update.mjs'   // 更新失敗的狀態和電腦版同一支
 export const progressText = (done, total) => (total > 0 ? `下載中 ${Math.min(100, Math.floor((done / total) * 100))}%` : '下載中…')
 export const bannerText = u => (u.phase === 'available' ? `有新版本 ${u.version}${u.line ? `：${u.line}` : ''}` : u.phase === 'downloading' ? progressText(u.done, u.total) : u.phase === 'failed' ? `更新失敗：${u.error}` : '')
 export const buttonLabel = u => (u.phase === 'failed' ? '重試' : '更新')

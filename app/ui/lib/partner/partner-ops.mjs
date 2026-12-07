@@ -2,7 +2,7 @@
 // 視窗在那台電腦上，手機只下指令（後台 relay 的 partner_op／partner_ops，要本人簽章；設計見 docs/design/PARTNER-OPS.md）。
 // node 與瀏覽器都能跑，不碰 DOM、不碰 Tauri。給人看的文字純繁體中文，不顯示節點代號與夥伴 ID。
 import { NAME_RE, NAME_RULE_ERR } from '../mobile/mobile-launch.mjs'
-import { isRelayRoom } from '../roster/roster.mjs'
+import { isProcessEntry, isRelayRoom } from '../roster/roster.mjs'
 import { closedReasonOf } from './partner-launch-ui.mjs'
 import { TERM_STATE_TEXT } from '../term/term-entry.mjs'
 import { DETAIL_TEXT } from './partner-status.mjs'
@@ -140,7 +140,7 @@ export function loadBlock(ctx = {}) {
 }
 
 // 本機程序掃描出來的條目（名單 kind＝process，例如「pi #30784（前景）」）：使用者自己在這台電腦開的，ASN 只能顯示
-export const isProcessEntry = f => String(f?.entryKind ?? '').trim().toLowerCase() === 'process' || String(f?.kind ?? '').trim().toLowerCase() === 'process'
+export { isProcessEntry } from '../roster/roster.mjs'
 export function processReason(f) {
   const name = String(f?.agent ?? f?.nick ?? '')
   const eng = String(f?.engine ?? '').trim() || (/^([A-Za-z0-9._-]+)/.exec(name)?.[1] ?? '程式')

@@ -11,6 +11,7 @@ import { ONBOARD_STORE } from '../onboard/onboard.mjs'
 import { displayDeviceName, unnamedLabelOf } from '../device/device-known.mjs'
 import { renameDeviceFromPage } from '../device/device-rename.mjs'
 import { NAME_MAX, TEXT as KNOWN_TEXT, clean as cleanText } from '../device/known-peers.mjs'
+import { groupFp16 } from '../device/fp-show.mjs'
 
 // 清掉控制字元與雙向字元：和電腦版同一個（known-peers.mjs），手機多一步前後去空白
 const clean = (s, n = 80) => cleanText(s, Infinity).trim().slice(0, n)
@@ -64,10 +65,9 @@ export const TEXT = {
 /** 和電腦版同一種寫法：名字後面接「（指紋 xxxxxxxx）」（辨認用的前 8 碼） */
 export const fpSuffix = fp8 => `（指紋 ${fp8}）`
 
-/** 給人核對的完整指紋：16 個字元每 4 個一組（和電腦版設定頁一樣）。不是 16 個十六進位字元就回空字串 */
-export const groupFp = fp => (FP16.test(String(fp ?? '')) ? String(fp).match(/.{4}/g).join(' ') : '')
+/** 給人核對的完整指紋分組：和電腦版指紋卡同一支（fp-show.mjs） */
+export { groupFp16 as groupFp } from '../device/fp-show.mjs'
 
-const FP16 = /^[0-9a-f]{16}$/
 const OPTION = /^[0-9a-f]{4}( [0-9a-f]{4}){3}$/
 
 /** 整理名字（顯示用）：控制字元與改變文字方向的字元換成空白、去頭尾空白、最多 40 字 */
@@ -98,7 +98,7 @@ export function normalizeList(raw) {
       const confirmed = p.confirmed === true
       const name = cleanName(p.name)
       // name＝記的名字（可能是空的）；label＝畫面上顯示的。沒名字顯示「未命名的電腦」，指紋只有確認過的才帶（沒確認的畫面不能知道）
-      return { node: p.node, name, label: displayDeviceName(name) || unnamedLabelOf(p.node), fpShow: confirmed ? groupFp(p.fp) : '', confirmed, firstSeen: firstSeenText(p.first_seen_ms), firstSeenMs: Number.isFinite(p.first_seen_ms) && p.first_seen_ms > 0 ? p.first_seen_ms : 0, ...(p.blocked === true ? { blocked: true } : {}) }   // blocked＝指紋對不上、已被擋下（Rust 帶了才有）
+      return { node: p.node, name, label: displayDeviceName(name) || unnamedLabelOf(p.node), fpShow: confirmed ? groupFp16(p.fp) : '', confirmed, firstSeen: firstSeenText(p.first_seen_ms), firstSeenMs: Number.isFinite(p.first_seen_ms) && p.first_seen_ms > 0 ? p.first_seen_ms : 0, ...(p.blocked === true ? { blocked: true } : {}) }   // blocked＝指紋對不上、已被擋下（Rust 帶了才有）
     })
 }
 

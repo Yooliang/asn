@@ -99,7 +99,8 @@ export function psmOf(a) {
 // 名字本身（含括號）仍是這個條目的鍵（接手、操作都用它），所以只有顯示名拿掉括號。
 // 括號裡的（背景）是掃描程式依命令列（-p／exec／headless／rpc＝無人在前面操作）猜的，不是「視窗有沒有隱藏」，所以不拿它當畫面上的前景／背景（#270）。
 export const PROC_PLACE_RE = /（(前景|背景)）\s*$/
-export const isProcEntry = a => String(a?.kind ?? '').trim().toLowerCase() === 'process'
+// 是不是本機程序條目，只有這一支：後台原始列看 kind，整理過的好友列看 entryKind（那裡的 kind 是電腦的種類）
+export const isProcessEntry = f => String(f?.entryKind ?? '').trim().toLowerCase() === 'process' || String(f?.kind ?? '').trim().toLowerCase() === 'process'
 export const procDisplayName = name => String(name ?? '').replace(PROC_PLACE_RE, '').trim()
 
 // CLI 視窗的主控台視窗被隱藏（名單帶 hidden:true，橋只在確定時才帶）＝「背景運行」，接在資料夾後面；顯示中或沒有這個欄位不寫字。ACP 內建通道的字樣在啟動設定的 label 裡
@@ -144,10 +145,10 @@ export function buildFriends(members, { selfNode, selfName } = {}, skipped = [],
       if (!a || typeof a.name !== 'string' || !a.name) continue
       if (isRelayRoom(a.name)) continue
       if (m.id === selfNode && a.name === selfName) continue
-      if (off && (a.kind === 'process' || isProcessName(a.name))) continue   // 程序條目消失就消失：不進離線列（含舊版留下、沒標 kind 的殘影）
+      if (off && (isProcessEntry(a) || isProcessName(a.name))) continue   // 程序條目消失就消失：不進離線列（含舊版留下、沒標 kind 的殘影）
       const pid = isPartnerId(a.partner_id) ? a.partner_id : ''
       const isOff = off || a.online === false
-      const id = pid ? friendId(m.id, pid) : isProcEntry(a) || isProcessName(a.name) ? procFriendId(m.id, procPidOf(a.name)) : ''
+      const id = pid ? friendId(m.id, pid) : isProcessEntry(a) || isProcessName(a.name) ? procFriendId(m.id, procPidOf(a.name)) : ''
       if (!id) { (isOff ? skippedOffline : skipped).push({ node: m.id, name: a.name }); continue }   // 沒有代號：不列成好友（不拿名字當鍵）；在線與離線分開記，呼叫端各自留記錄（離線的不能無聲消失，#2729）
       if (seen.has(id)) continue
       if (pid && (isOff ? livePids.has(pid) : pidDone.has(pid))) continue
@@ -156,13 +157,13 @@ export function buildFriends(members, { selfNode, selfName } = {}, skipped = [],
       // 認出來的夥伴（aw）由狀態字說明，psm 不重複寫 detail
       const aw = !(isOff || a.online === false) && isAwaitingEntry(a) ? awaitingName(a.name) : ''   // 視窗開著、還沒進到對話的夥伴（#1635）：名單上是「僅顯示」條目，新版畫面認出來另外標示
       out.push({
-        id, node: m.id, device: typeof m.name === 'string' && m.name.trim() ? m.name.trim() : '', agent: a.name, nick: aw || (isProcEntry(a) ? procDisplayName(a.name) || a.name : a.name),
+        id, node: m.id, device: typeof m.name === 'string' && m.name.trim() ? m.name.trim() : '', agent: a.name, nick: aw || (isProcessEntry(a) ? procDisplayName(a.name) || a.name : a.name),
         psm: aw ? '' : hiddenPsm(a), contextPct: isOff || a.online === false ? null : pctOf(a.context_pct),   // 上下文已用％（選填；離線或舊後台沒有＝null）
         modLoaded: isOff || a.online === false || typeof a.mod_loaded !== 'boolean' ? null : a.mod_loaded,   // 這個視窗有沒有載入外掛（選填；離線或舊後台沒有＝null）
         elevated: !(isOff || a.online === false) && a.elevated === true,   // 視窗是系統管理員身分開的、收發室轉不進去（選填；舊後台沒有＝false）
         activeAt: activeAtOf(a.last_active_at),   // 後台的最後活動時間（選填；舊後台沒有＝null，活躍度退回只看本機往來）
         deviceMod: modOf(m.claude_mod),   // 這台電腦的外掛狀態（選填；舊後台沒有＝null）
-        onRoster: true, engine: a.engine ?? null, ...(typeof a.model === 'string' && a.model.trim() ? { model: a.model.trim() } : {}), ...(a.receivable === false ? { receivable: false } : {}), entryKind: typeof a.kind === 'string' && a.kind ? a.kind : null, kind: typeof m.kind === 'string' && m.kind ? m.kind : null, status: off || a.online === false ? 'offline' : aw ? AWAITING_STATUS : statusOf(a.status, isProcEntry(a)),
+        onRoster: true, engine: a.engine ?? null, ...(typeof a.model === 'string' && a.model.trim() ? { model: a.model.trim() } : {}), ...(a.receivable === false ? { receivable: false } : {}), entryKind: typeof a.kind === 'string' && a.kind ? a.kind : null, kind: typeof m.kind === 'string' && m.kind ? m.kind : null, status: off || a.online === false ? 'offline' : aw ? AWAITING_STATUS : statusOf(a.status, isProcessEntry(a)),
         ...(isCloudAgentNode(m) ? { cloudNode: true } : {}),   // 雲端代理節點的夥伴（設備的「雲端」標示用，#2867）；一般夥伴沒有這個鍵
         ...(aw ? { awaiting: true, awaitName: aw } : {}),
         usage: usageOf(a.usage),   // 用量（選填；離線的夥伴也帶最後一份；舊後台沒有＝null）

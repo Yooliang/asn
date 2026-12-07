@@ -4,6 +4,8 @@
 //   * `data` 欄位整個不送。
 //   * 沒有設秘密（FCM_SERVICE_ACCOUNT）時 createFcm 回 null：呼叫端安靜不送。
 //   * 存取權杖只放在這個 isolate 的記憶體；不寫資料庫、不寫 log。log 只記狀態碼，不記權杖、Google 的回應內文、私鑰。
+import { pemToDer } from "./signal.ts";
+
 export const PUSH_TITLE = "ASN";
 export const PUSH_BODY = "ASN 有新訊息";
 export const PUSH_TAG = "asn-new-message";
@@ -61,11 +63,6 @@ const b64u = (b: ArrayBuffer | Uint8Array) => {
   return btoa(s).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
 };
 const text64 = (s: string) => b64u(new TextEncoder().encode(s));
-
-function pemToDer(pem: string): Uint8Array<ArrayBuffer> {
-  const body = pem.replace(/-----[A-Z ]+-----/g, "").replace(/\s+/g, "");
-  return Uint8Array.from(atob(body), (c) => c.charCodeAt(0));
-}
 
 type Account = { client_email: string; private_key: string; project_id: string };
 
