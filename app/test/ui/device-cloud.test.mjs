@@ -1,5 +1,5 @@
 // 雲端夥伴的判斷（#930，0.2.15 PR①；2026-12-07 擁有者重新定義，#2867）：規則集中在 device-state.mjs 的 isCloudNode，電腦版與手機版的設備樹都用它。
-// 規則：只有大廠自己的雲端代理（名單上的引擎全部是 cloud）才算雲端夥伴；自己的實體機或虛擬機（含 DGX、日本VM、Aegis）一律是電腦；
+// 規則：只有大廠自己的雲端代理（名單上的引擎全部是 cloud）才算雲端夥伴；自己的實體機或虛擬機（含無視窗的主機、日本VM、Aegis）一律是電腦；
 // 沒有證據就回 null，不從「沒有帳號回報」去猜。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -15,11 +15,11 @@ test('Grok 雲端：名單只有雲端代理、沒有電腦版 ASN → 雲端（
   assert.equal(isCloudNode({ engines: ['cloud', 'cloud'], rep: NEVER }), true)
 })
 
-test('自己的機器不是雲端（#2867）：Aegis 轉接橋、日本VM、DGX——沒有帳號回報、夥伴在線，也不猜成雲端', () => {
+test('自己的機器不是雲端（#2867）：Aegis 轉接橋、日本VM、無視窗主機——沒有帳號回報、夥伴在線，也不猜成雲端', () => {
   // 舊規則 5 會把這幾種判成雲端：「讀到帳號回報、從沒送過、夥伴有人在線」
   assert.equal(isCloudNode({ engines: ['aegis'], rep: NEVER }), null, '牧陽 Aegis 的轉接橋')
   assert.equal(isCloudNode({ engines: ['claude', 'pi'], rep: NEVER }), null, '日本VM：橋＋代理（Linux 平台）')
-  assert.equal(isCloudNode({ engines: ['claude', 'pi', 'aegis'], rep: NEVER }), null, 'DGX：無頭橋、引擎各種都有')
+  assert.equal(isCloudNode({ engines: ['claude', 'pi', 'aegis'], rep: NEVER }), null, '無視窗主機：無頭橋、引擎各種都有')
   assert.equal(isCloudNode({ engines: ['claude'], rep: NEVER }), null, '只有一個 Claude 視窗的無頭橋')
   assert.equal(isCloudNode({ engines: ['pi'] }), null, '手機還沒讀到帳號回報：同樣不猜')
 })

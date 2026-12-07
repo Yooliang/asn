@@ -1,4 +1,4 @@
-// 雲端代理節點的真實形狀（#2867，asn真 唯讀查線上）：邀請建的雲端代理節點，節點 kind 是 other、節點的 machine 寫死成「雲端代理」，
+// 雲端代理節點的真實形狀（#2867）：邀請建的雲端代理節點，節點 kind 是 other、節點的 machine 寫死成「雲端代理」，
 // 名單成員的引擎各家自己回報（Claude 雲端是 claude、Grok 雲端是 agent），不是 cloud 也不是 grok。
 // 所以「是不是雲端代理」以節點的 machine 為準（roster.mjs 轉成夥伴的 cloudNode，設備樹看它）；沒帶 machine 的舊資料退回 partnerEngine 的判斷。
 // 這裡從名單成員（members）一路走到設備樹，電腦版（buildDeviceTree）與手機版（acctDeviceTree）各驗一遍。

@@ -52,7 +52,8 @@ export { isPhoneDevice }   // 判斷只有 node-platform.mjs 一份（#1829）
  * 名單上的引擎怎麼看（isCloudNode 與 rememberCloud 共用）：
  * 'cloud'＝全部是雲端代理；'machine'＝有認得的雲端代理以外的引擎（Claude、Pi、轉接橋等，是自己的機器）；
  * 'none'＝沒有證據：名單上沒有夥伴，或只有不認得引擎的夥伴（roster/tabs.mjs 的 engineKey 對「沒帶引擎也沒帶種類」回 'other'）
- * engines 的每一項由呼叫端先算好：是雲端代理（partner-ops.mjs 的 partnerEngine 回 cloud，含引擎 grok＋節點種類 grok 的寫法）就給 'cloud'，其餘給 engineKey。
+ * engines 的每一項由呼叫端先算好（device-tree.mjs）：先看節點是不是邀請建的雲端代理（名單成員的 machine＝「雲端代理」，roster.mjs 轉成夥伴的 cloudNode，
+ * 這是線上最準的證據，這台就整台給 'cloud'）；沒有才退回 partner-ops.mjs 的 partnerEngine（回 cloud，含引擎 grok＋節點種類 grok 的舊寫法）給 'cloud'，其餘給 engineKey。
  */
 export function engineEvidence(engines = []) {
   const list = (engines ?? []).map(e => String(e ?? '').toLowerCase()).filter(Boolean)
@@ -62,11 +63,11 @@ export function engineEvidence(engines = []) {
 
 /**
  * 這台是不是「雲端夥伴」（#930，0.2.15；2026-12-07 擁有者重新定義，#2867）：**大廠自己提供的雲端代理**，例如 Claude、Grok 的雲端代理。
- * 自己的實體機或虛擬機——含 DGX、日本VM、牧陽 Aegis 的轉接橋——一律是電腦，不管有沒有裝電腦版 ASN、有沒有送過帳號回報。手機也不算。
+ * 自己的實體機或虛擬機——含無視窗的主機、日本VM、牧陽 Aegis 的轉接橋——一律是電腦，不管有沒有裝電腦版 ASN、有沒有送過帳號回報。手機也不算。
  * 規則若要改（擁有者決定），只改這一個函式；電腦版與手機版的設備分組都呼叫它。
  *
  * 判斷只認一個正面證據：名單上的引擎全部是雲端代理。沒有證據就是 null（暫放電腦），**不從「沒有某種回報」去猜**——
- * 舊規則曾經從「讀到帳號回報、從沒送過、夥伴有人在線」猜成雲端，結果自己的機器（DGX）會隨橋有沒有更新（無頭橋也會送帳號回報，#2864）
+ * 舊規則曾經從「讀到帳號回報、從沒送過、夥伴有人在線」猜成雲端，結果自己的機器（無視窗的主機）會隨橋有沒有更新（無頭橋也會送帳號回報，#2864）
  * 在「雲端」和「電腦」之間跳，不符合定義。
  *
  * 用到的資料（電腦版、手機版都拿得到，不需要新的後台回報）：
