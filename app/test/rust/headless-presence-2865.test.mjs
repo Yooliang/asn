@@ -23,4 +23,7 @@ test('無視窗版 run 與 run_inbox 都啟動在線回報，停止時都 abort'
     assert.match(body, /let presence = crate::relay::spawn_headless\(relay\.clone\(\)\)/, `${head} 啟動在線回報`)
     assert.match(body, /presence\.abort\(\)/, `${head} 停止時 abort`)
   }
+  // 無視窗版的回呼要真的把更新與安裝請求接到「回報不能」，不然請求會被取走卻沒人回報，手機要等 30～40 分鐘才逾時
+  const shared = code(read('relay/presence_loop.rs').split('#[cfg(test)]')[0])
+  assert.match(fnBody(shared, 'pub fn spawn_headless('), /refuse_remote_requests\(/, 'spawn_headless 把 refuse_remote_requests 接進迴圈')
 })
