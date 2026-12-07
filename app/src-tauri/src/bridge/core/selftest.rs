@@ -32,7 +32,41 @@ pub fn real_selftest(claude: &str, dir: &std::path::Path) -> (Option<String>, Ou
     (Some(ver), o)
 }
 
+/// 改寫沒套上而把原文替換標成未驗證之後，這麼久內不再因為別封的 not-applied 重複觸發重測（毫秒）
+const REINVALIDATE_GAP_MS: u64 = 600_000;
+
 impl Core {
+    /// hook 改寫沒套上（not-applied）：這一封改走退回重打（整封核對與短版保護照舊）；
+    /// 原文替換立刻標成未驗證、刪掉通過紀錄、馬上重測（不等一小時），重測通過才恢復。
+    /// 防震盪：已經未驗證（重測中或失敗後的一小時等待期）不再重設；測試正在跑就不重複開；剛重測過的十分鐘內不重複觸發；強制生效或沒有自我測試時只管這一封
+    pub(super) fn exact_rewrite_failed(&mut self, id: &str) {
+        self.rotate.short.skip_exact(id);
+        super::forward_gate::remove_body(&self.cfg.work_dir, id);
+        super::forward_gate::remove_applied(&self.cfg.work_dir, id);
+        if !self.cfg.forward_exact || !self.cfg.forward_hook || self.cfg.forward_exact_unverified {
+            self.log.line(&format!("forward-exact: rewrite not applied id={id}: selftest is off or forced, only this mail goes back to retyping"));
+            return;
+        }
+        if !self.exact_verified {
+            self.log.line(&format!("forward-exact: rewrite not applied id={id}: already unverified (retest running or waiting), this mail goes back to retyping"));
+            return;
+        }
+        let since = self.now.saturating_sub(self.rotate.short.invalidated_at);
+        if self.rotate.short.invalidated_at != 0 && since < REINVALIDATE_GAP_MS {
+            self.log.line(&format!("forward-exact: rewrite not applied id={id}: retested {}s ago, not retesting again, this mail goes back to retyping", since / 1000));
+            return;
+        }
+        self.exact_verified = false;
+        self.rotate.short.invalidated_at = self.now;
+        super::forward_selftest::clear_passed(&self.cfg.work_dir);
+        if self.selftest_busy {
+            self.log.line(&format!("forward-exact: rewrite not applied id={id}: marked unverified (all forwards retype from now), selftest already running, not starting another"));
+        } else {
+            self.selftest_next_at = self.now;
+            self.log.line(&format!("forward-exact: rewrite not applied id={id}: marked unverified (all forwards retype from now), rerunning the selftest now"));
+        }
+    }
+
     pub async fn selftest_tick(&mut self, now: u64) {
         // 沒開、沒有 hook、或開發機強制生效（跳過自我測試）：不測
         if !self.cfg.forward_exact || !self.cfg.forward_hook || self.cfg.forward_exact_unverified {

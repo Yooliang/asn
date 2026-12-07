@@ -22,9 +22,24 @@ pub(in crate::bridge) struct ShortBook {
     done: crate::key_tables::MailIdSet,
     /// 被擋過、原因是內容不符的編號：worker 回 FAIL 時才切短版
     mismatched: crate::key_tables::MailIdSet,
+    /// 原文替換沒套上、這一封改走退回重打的編號（#2945）：重送時不再走原文替換
+    no_exact: crate::key_tables::MailIdSet,
+    /// 上次因為改寫沒套上而把原文替換標成未驗證的時間（毫秒，0＝沒有）：隔一段時間內不重複觸發重測
+    pub(in crate::bridge) invalidated_at: u64,
 }
 
 impl ShortBook {
+    pub(in crate::bridge) fn skip_exact(&mut self, id: &str) {
+        if self.no_exact.len() >= 400 {
+            self.no_exact.clear();
+        }
+        self.no_exact.insert(id.to_string());
+    }
+
+    pub(in crate::bridge) fn is_no_exact(&self, id: &str) -> bool {
+        self.no_exact.contains(id)
+    }
+
     pub(in crate::bridge) fn note_mismatch(&mut self, id: &str) {
         if self.mismatched.len() >= 400 {
             self.mismatched.clear();
@@ -43,6 +58,7 @@ impl ShortBook {
         self.src.remove(id);
         self.done.remove(id);
         self.mismatched.remove(id);
+        self.no_exact.remove(id);
     }
 }
 
@@ -95,7 +111,7 @@ impl Core {
 
     /// 這一封信的轉交文字換成短版（原文寫檔）。回 true＝換了；信已經送出過、不是個人信、沒有來源、已經換過、原文檔寫不進去都回 false
     pub(super) fn short_swap(&mut self, id: &str) -> bool {
-        if self.exact_active() || self.rotate.short.done.contains(id) {
+        if self.exact_for(id) || self.rotate.short.done.contains(id) {
             return false;
         }
         let Some(i) = self.idx(id) else { return false };
