@@ -1,7 +1,7 @@
 // 名單視窗（合併模式的對話）接上對話裡的選項框（asn#2439）：只接這一頁的東西，框與保護在 lib/notice/。
 import { createDeskAsk } from '../../lib/notice/desk-ask.mjs'
-import { permAskApi, transport } from '../../lib/core/tauri.mjs'
-import { pageScreen } from '../../shells/page-screen.mjs'
+import { permAskApi, transport, windowApi } from '../../lib/core/tauri.mjs'
+import { pageScreen, windowScreen } from '../../shells/page-screen.mjs'
 
 const { shallowReactive } = Vue
 
@@ -10,7 +10,7 @@ export function useDeskAsk({ view, ui, friends, selfNode, signedIn, say, hub }) 
   const setPane = (id, el) => { if (el) panes[id] = el; else delete panes[id] }
   const viewing = () => (view.value === 'chat' ? friends.value.find(f => f.id === ui.active && !f.room) ?? null : null)
   const ask = createDeskAsk({
-    friend: viewing, friends: () => friends.value, selfNode: () => selfNode, signedIn, screen: pageScreen, say, hub,
+    friend: viewing, friends: () => friends.value, selfNode: () => selfNode, signedIn, screen: windowScreen(pageScreen, windowApi.mainVisible), say, hub,
     pane: () => panes[ui.active] ?? null,
     local: { offer: transport.partnerAskOffer, choose: transport.partnerAskChoose }, remote: permAskApi,
   })

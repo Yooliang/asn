@@ -442,11 +442,11 @@ test('設備「⋯」小清單收起情境（0.2.22）：Aero、現代各一，8
   assert.equal(tableFor(sc[0]).relay_list.members.length, 8)
 })
 
-test('額度選單（#1512 A）：冒煙用的手機文字和按鈕字，跟電腦端 claude_screen.rs 送出的固定字一致', async () => {
+test('額度選單（#1512、#2439）：冒煙用的原文出自真實樣本，舊版手機那兩顆的字跟電腦端一致', async () => {
   const { USAGE_MENU_TEXT, USAGE_MENU_LABELS } = await import('../smoke/probes/usageMenu.mjs')
   const rs = srcModule('launch/claude_screen.rs')
   const constOf = name => JSON.parse(rs.match(new RegExp(`pub const ${name}: &str = ("[^"]*");`))[1])
-  assert.equal(USAGE_MENU_TEXT, constOf('PHONE_USAGE_TEXT'))
+  for (const line of USAGE_MENU_TEXT.split('\n')) assert.ok(read('src-tauri/tests/fixtures/term-screens/claude-limit-menu.real.txt').includes(line), line)
   assert.deepEqual(USAGE_MENU_LABELS, [constOf('PHONE_USAGE_STOP'), constOf('PHONE_USAGE_WAIT')])
 })
 

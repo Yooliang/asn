@@ -6,3 +6,28 @@ export const pageScreen = Object.freeze({
   onBlur: fn => window.addEventListener('blur', fn),
   covered: () => !!document.querySelector('.dlg-back, .partner-dlg-back'),
 })
+
+/**
+ * 電腦的視窗用：縮到系統匣、縮到最小時網頁的可見狀態不會跟著變（啟動參數關掉了遮蔽偵測），要問視窗本身。
+ * shown：() => Promise<boolean>。呼叫端定時叫 refresh()；問不到維持上一次的答案
+ */
+export function windowScreen(base, shown) {
+  let on = true, warned = false
+  const subs = []
+  return Object.freeze({
+    ...base,
+    visible: () => on && base.visible(),
+    onVisibility: fn => { subs.push(fn); base.onVisibility(fn) },
+    refresh: async () => {
+      let next
+      try { next = (await shown()) !== false } catch (e) {
+        if (!warned) console.warn(`[ASN] 問不到視窗看不看得到：${e?.message ?? e}`)
+        warned = true
+        return
+      }
+      if (next === on) return
+      on = next
+      for (const fn of subs) fn()
+    },
+  })
+}

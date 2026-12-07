@@ -1,5 +1,5 @@
-//! 「This session belongs to another account」的兩層選單（#2725）：給遠端打字守門用，畫面分類（狀態、通知）不受影響。
-//! 認得（兩層固定畫面逐字對得上）→ 只交 ↑ ↓ 與單獨按下的 Enter；長得像但有一處對不上 → 只交文字；其他畫面不歸這裡管。
+//! 「This session belongs to another account」的兩層選單（#2725）：遠端打字守門、自動選繼續、對話裡的選項框（#2439）用。
+//! 認得（兩層固定畫面逐字對得上）→ 遠端打字只交 ↑ ↓ 與單獨按下的 Enter；長得像但有一處對不上 → 只交文字；其他畫面不歸這裡管。
 //! 字串取自 Claude Code 2.1.337 的對話框。選項沒有編號、折行和多一個選項長得一樣，所以用畫面上方寫的兩個帳號逐字拼出整項來比。
 use super::*;
 
@@ -46,6 +46,30 @@ fn bottom(text: &str) -> Option<(&str, Vec<&str>)> {
     }
     let footer = lines.pop()?;
     Some((footer, lines))
+}
+
+/// 兩層畫面的開頭（框裡一定有的那一句）：給本人看原文時從這裡開始
+pub(super) const OTHER_ACCOUNT_HEADS: [&str; 3] = [FIRST_TITLE, CONTINUE_TITLE, COPY_TITLE];
+
+/// 認得的兩層畫面各有哪些選項（由上到下，折行接回一行）與游標在第幾項。帳號照畫面原文，只給本人看
+pub(super) fn other_account_choices(text: &str) -> Option<(Vec<String>, usize)> {
+    let menu = other_account_menu(text)?;
+    let (_, above) = bottom(text)?;
+    let rows: Vec<&[&str]> = match menu {
+        OtherAccountMenu::First { .. } => {
+            let (rest4, ..) = take_option(&above, "Continue, and don't ask again")?;
+            let (rest3, ..) = take_option(rest4, "Copy to")?;
+            let two = rest3.len().checked_sub(2)?;
+            vec![&rest3[two..two + 1], &rest3[two + 1..], &rest4[rest3.len()..], &above[rest4.len()..]]
+        }
+        OtherAccountMenu::Continue { .. } | OtherAccountMenu::Copy => {
+            let two = above.len().checked_sub(2)?;
+            vec![&above[two..two + 1], &above[two + 1..]]
+        }
+    };
+    let cursor = rows.iter().position(|r| r.first().is_some_and(|l| row(l).0))?;
+    let labels = rows.iter().map(|r| r.iter().map(|l| row(l).1).collect::<Vec<_>>().join(" ")).collect();
+    Some((labels, cursor))
 }
 
 /// 兩層固定畫面逐字對得上才有值

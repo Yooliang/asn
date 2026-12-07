@@ -2311,7 +2311,7 @@ mod mux_mode {
     /// #2578 S0 當掉類結束碼、#2479 還沒認到代號的列結束／同名兩位各管各的（測試放在 launch/term_{crash_exit,keyless_end,same_name}_tests.rs）
     mod crash_exit { include!("../term_crash_exit_tests.rs"); }
     mod keyless_end { include!("../term_keyless_end_tests.rs"); } mod headless_open { include!("../term_headless_open_tests.rs"); }
-    mod same_name { include!("../term_same_name_tests.rs"); } mod port { include!("../term_port_wez_tests.rs"); } mod other_account { include!("../term_other_account_tests.rs"); } // #2863 經 trait 問 wezterm 實作；#2725 換帳號自動選
+    mod same_name { include!("../term_same_name_tests.rs"); } mod port { include!("../term_port_wez_tests.rs"); } mod other_account { include!("../term_other_account_tests.rs"); } mod sensitive_box { include!("../term_sensitive_box_tests.rs"); } // #2863 經 trait 問 wezterm 實作；#2725 換帳號自動選；#2439 選項框
 
     /// #1818 端到端：終端服務崩潰、ASN 自己還握著它的 handle（程序已結束、建立時間還讀得到）。
     /// 走真的 mux_snapshot（live_pid）→ 監看一輪（run_round）→ 事故、紀錄、通知 → 接回（resume_entries，和重開機接回同一套 run）。
@@ -4913,19 +4913,18 @@ mod mux_mode {
     }
 
     #[test]
-    fn 額度選單_手機只拿到固定文字和兩個不花錢的選項_付費那項按不到() {
+    fn 額度選單_照原文給本人_舊版手機只有不花錢的兩顆_付費那項走方向鍵() {
         let rig = permission_rig();
         *rig.runner.inner.screen.borrow_mut() = usage_screen();
         let o = rig.svc.phone_offer_with(&code_of("小乙"), Some(SESSION_PID)).unwrap();
-        assert_eq!(o.text, crate::launch::claude_screen::PHONE_USAGE_TEXT, "只送固定文字");
-        for raw in ["Nov 16", "Switch to usage credits", "weekly limit", "What do you want"] {
-            assert!(!o.text.contains(raw), "畫面原文不送：{raw}");
-        }
+        // 照原文給本人（重置時間、付費那項都看得到）；選單上面的對話不送
+        assert!(["Nov 16", "Switch to usage credits", "What do you want"].iter().all(|raw| o.text.contains(raw)), "{}", o.text);
+        assert!(!o.text.contains("weekly limit"), "{}", o.text);
         let opts: Vec<(u32, &str)> = o.options.iter().map(|x| (x.n, x.label.as_str())).collect();
         assert_eq!(opts, vec![(1, "停下來，等額度恢復"), (2, "在這裡等，額度恢復後自動繼續")]);
-        assert!(o.complete && o.options_full.is_empty());
-        // 選項 3（付費）：不在選項裡，什麼都不送
-        assert!(rig.svc.phone_answer_with(&code_of("小乙"), &o.hash, 3, Some(SESSION_PID)).unwrap_err().contains("沒有這個選項"));
+        assert!(o.complete && o.options_full.len() == 3);
+        // 沒有第 4 項：什麼都不送
+        assert!(rig.svc.phone_answer_with(&code_of("小乙"), &o.hash, 4, Some(SESSION_PID)).unwrap_err().contains("沒有這個選項"));
         assert!(sent(&rig).is_empty());
         // 重置時間變了（換了一個選單）：雜湊不同，不送
         *rig.runner.inner.screen.borrow_mut() = usage_screen().replace("at Nov 16, 12am", "at Nov 23, 12am");
@@ -4939,10 +4938,11 @@ mod mux_mode {
         let e = rig.svc.phone_answer_with(&code_of("小乙"), &o.hash, 1, Some(SESSION_PID)).unwrap_err();
         assert!(e.contains("還在畫面上"), "{e}");
         assert_eq!(sent(&rig), vec!["\r"]);
-        // 選 2：送向下；假畫面的游標不動 → 不按 Enter
-        let e = rig.svc.phone_answer_with(&code_of("小乙"), &o.hash, 2, Some(SESSION_PID)).unwrap_err();
-        assert!(e.contains("沒有按 Enter"), "{e}");
-        assert_eq!(sent(&rig)[1..].to_vec(), vec!["\u{1b}[B".to_string()]);
+        // 選 2、選 3（付費）都只送向下；假畫面的游標不動 → 不按 Enter
+        for n in [2, 3] {
+            assert!(rig.svc.phone_answer_with(&code_of("小乙"), &o.hash, n, Some(SESSION_PID)).unwrap_err().contains("沒有按 Enter"));
+        }
+        assert_eq!(sent(&rig)[1..].to_vec(), vec!["\u{1b}[B".to_string(); 2]);
     }
 
     #[test]

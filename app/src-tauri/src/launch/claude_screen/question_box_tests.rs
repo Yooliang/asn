@@ -236,7 +236,7 @@ fn 有游標_沒頁尾_沒輸入框_結尾是_more_lines_仍判成權限框_與�
 
 #[test]
 fn 只有認得的代號才傳到手機() {
-    for k in [ClaudeScreenKind::TrustFolder, ClaudeScreenKind::BypassWarning, ClaudeScreenKind::Login, ClaudeScreenKind::UsageLimit, ClaudeScreenKind::Attention] {
+    for k in [ClaudeScreenKind::Login, ClaudeScreenKind::UsageLimit, ClaudeScreenKind::Attention] {
         assert!(!goes_to_phone(status_code(k)), "{k:?}");
     }
 }

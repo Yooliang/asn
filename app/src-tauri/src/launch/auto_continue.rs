@@ -59,7 +59,8 @@ pub(crate) enum Act {
 
 #[derive(Debug, Clone, Copy)]
 enum State {
-    Asking(u64),
+    /// `since`＝這一次第一次問的時間，`at`＝最近一次問
+    Asking { since: u64, at: u64 },
     Yes(u64),
     /// 這一次不用再問、也不再按（按過了，或回「不開」）
     Done,
@@ -84,11 +85,12 @@ impl AutoContinue {
         let menu = format!("{started}\n{current}");
         let ask = Act::Ask(Ask { row: row.to_string(), menu: menu.clone() });
         let state = self.rows.get(row).filter(|(m, _)| *m == menu).map(|(_, s)| *s);
+        let first = State::Asking { since: now, at: now };
         let (next, act) = match state {
-            None => (State::Asking(now), ask),
-            Some(State::Asking(at)) if now.saturating_sub(at) >= ASK_AGAIN_MS => (State::Asking(now), ask),
+            None => (first, ask),
+            Some(State::Asking { since, at }) if now.saturating_sub(at) >= ASK_AGAIN_MS => (State::Asking { since, at: now }, ask),
             Some(State::Yes(at)) if now.saturating_sub(at) <= YES_GOOD_MS => (State::Done, Act::Press),
-            Some(State::Yes(_)) => (State::Asking(now), ask),
+            Some(State::Yes(_)) => (first, ask),
             Some(s) => (s, Act::Nothing),
         };
         self.rows.insert(row.to_string(), (menu, next));
@@ -98,13 +100,23 @@ impl AutoContinue {
     /// 收發室的回話。問的那一次已經不在（畫面不見了、換了帳號）就丟掉
     pub(crate) fn answered(&mut self, ask: &Ask, answer: Answer, now: u64) {
         let Some((menu, state)) = self.rows.get_mut(&ask.row) else { return };
-        if *menu != ask.menu || !matches!(state, State::Asking(_)) {
+        if *menu != ask.menu || !matches!(state, State::Asking { .. }) {
             return;
         }
         match answer {
             Answer::Yes => *state = State::Yes(now),
             Answer::No => *state = State::Done,
             Answer::Unknown => {}
+        }
+    }
+
+    /// 這扇視窗的換帳號畫面還輪得到自動選嗎（#2439：輪得到就先不當成停著等本人）。
+    /// 剛回「開」等下一次讀到畫面去按、或在問開關而且第一次問還沒超過一輪，算輪得到；回「不開」、按過了、一直問不到都不算
+    pub(crate) fn pending(&self, row: &str, now: u64) -> bool {
+        match self.rows.get(row) {
+            Some((_, State::Asking { since, .. })) => now.saturating_sub(*since) < ASK_AGAIN_MS,
+            Some((_, State::Yes(at))) => now.saturating_sub(*at) <= YES_GOOD_MS,
+            _ => false,
         }
     }
 
