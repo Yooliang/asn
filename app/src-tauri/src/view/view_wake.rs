@@ -79,7 +79,9 @@ mod tests {
     #[test]
     fn 守門_輪詢用門鈴醒_備援間隔還在() {
         let lib = crate::settings::src_scan::module_source("lib.rs").replace("\r\n", "\n");
-        let f = lib.split("fn start_view_poller(").nth(1).expect("有 start_view_poller").split("\n}\n").next().unwrap();
+        // 輪詢主體在不掛 gui 的 view_poll（#2862）
+        let poll = include_str!("view_poll.rs").replace("\r\n", "\n");
+        let f = poll.split("fn run_view_poller<").nth(1).expect("有 run_view_poller").split("\n}\n").next().unwrap();
         assert!(f.contains("view_wake::wait_next("), "輪詢要用 wait_next，不能只 sleep");
         assert!(f.contains("view_wake::POLL_INTERVAL_SECS"), "備援輪詢還在");
         assert!(!f.contains("tokio::time::sleep(std::time::Duration::from_secs(10)).await;\n            // 放行條件"), "不能退回純 sleep");

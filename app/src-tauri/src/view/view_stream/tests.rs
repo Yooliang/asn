@@ -588,7 +588,7 @@ fn 移動設備的工作階段_查看照舊_打字也接受_允許移動設備�
 fn 守門_打字不再問本人_電腦和手機同一套規則() {
     // start_view_poller 打字的分支（#1745）：不問、不等、不記按過允許；不看是不是移動設備
     let lib = crate::settings::src_scan::module_source("lib.rs").replace("\r\n", "\n");
-    let poller = lib.split("fn start_view_poller(").nth(1).expect("有 start_view_poller").split("\n}\n").next().unwrap();
+    let poll_src = include_str!("../view_poll.rs").replace("\r\n", "\n"); let poller = poll_src.split("fn run_view_poller<").nth(1).expect("有 run_view_poller").split("\n}\n").next().unwrap();
     assert!(!poller.contains("input_consent::ask(") && !poller.contains("confirm_input") && !poller.contains("view_still_pending"), "遠端打字不再有確認框");
     assert!(poller.contains("accept_request_with(&row, &me_node, &known, &key, now_s, allow_mobile, allow_input)"), "打字開關跟驗章在同一個函式裡先後處理");
     assert!(poller.contains("let allow_input = settings.input_allowed();"), "每一輪都重讀開關");
@@ -821,10 +821,10 @@ fn 契約_電腦端讀的後台欄位都在共用清單裡() {
         }
     }
     // 被看的那台領請求時讀的
-    let poll = fn_body(&lib, "fn start_view_poller(", false);
+    let poll_src = include_str!("../view_poll.rs").replace("\r\n", "\n"); let poll = fn_body(&poll_src, "pub async fn run_view_poller<", false);
     let mut ok = listed("term_view_pending");
     ok.extend(listed("term_view_pending.requests[]"));
     for k in read_keys(poll) {
-        assert!(ok.contains(&k), "start_view_poller 讀了 {k}，但共用清單沒有");
+        assert!(ok.contains(&k), "run_view_poller 讀了 {k}，但共用清單沒有");
     }
 }

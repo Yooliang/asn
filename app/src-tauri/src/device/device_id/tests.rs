@@ -271,11 +271,11 @@ fn 守門_忘記只有本機設定頁能叫_記住只有收到請求時() {
     let login_ok = fns("device_id::live::set_login_ok(");
     assert!(!login_ok.is_empty() && login_ok.iter().all(|f| f == "device_known_login_ok"), "允許替這台登入只能從設定頁的命令：{login_ok:?}");
     assert_eq!(lib.matches("set_login_ok(").count(), 2, "lib.rs 只有設定頁的命令會改（打開、關掉各一處）");
-    // 「已擋下」只在已經拒絕連線的兩處記（看的那台的 LiveBackend::block、被看的那台的輪詢），記下不放行
-    assert_eq!(lib.matches("live::mark_blocked(").count(), 2, "只有兩處拒絕連線之後會記");
+    // 「已擋下」只在已經拒絕連線的兩處記（看的那台的 LiveBackend::block、被看的那台的輪詢，後者在不掛 gui 的 view_poll，#2862），記下不放行
+    assert_eq!(lib.matches("live::mark_blocked(").count() + include_str!("../../view/view_poll.rs").matches("live::mark_blocked(").count(), 2, "只有兩處拒絕連線之後會記");
     assert!(lib.contains("fn block(&self, node: &str, sign_pub: &str)"));
     let see = fns("device_id::live::see(");
-    assert!(!see.is_empty() && see.iter().all(|f| f == "start_view_poller" || f == "start_remote_view" || f == "view_backend_see"), "記住只在收到請求（T）或看的那台驗過 T 的簽章時：{see:?}");
+    assert!(!see.is_empty() && see.iter().all(|f| f == "start_remote_view" || f == "view_backend_see") && { let p = include_str!("../../view/view_poll.rs"); p.contains("live::see(") && p.match_indices("live::see(").all(|(i, _)| owner_at(p, i) == "run_view_poller") }, "記住只在收到請求（T，輪詢主體 run_view_poller）或看的那台驗過 T 的簽章時：{see:?}");
     for f in ["bridge/mod.rs", "bridge/launcher.rs", "cli/mod.rs", "headless.rs"] {
         let s = std::fs::read_to_string(root.join(f)).unwrap();
         assert!(!s.contains("live::forget") && !s.contains("live::see") && !s.contains("set_login_ok") && !s.contains("mark_blocked"), "{f} 不能改認得的電腦");

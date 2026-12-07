@@ -7,7 +7,7 @@ import { normalizeView } from '../../ui/lib/device/known-peers.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
-const panel = read('../../ui/lib/settings/settings-panel.mjs'), list = jsSource('ui/pages/list/list.js'), bridgeRs = srcModule('bridge/mod.rs'), lib = srcModule('lib.rs')
+const panel = read('../../ui/lib/settings/settings-panel.mjs'), list = jsSource('ui/pages/list/list.js'), bridgeRs = srcModule('bridge/mod.rs'), lib = srcModule('lib.rs'), poll = read('../../src-tauri/src/view/view_poll.rs')
 
 
 test('設定頁：有「允許遠端在這台打字」勾選，說明寫清楚對話底部的提示與關掉的效果，沒有內部名詞', () => {
@@ -48,9 +48,10 @@ test('Rust：存在 bridge.json 的 remote_input_off（預設開）；指令有�
 })
 
 test('守門：打字開關在握手驗章之後才擋；進行中的打字每次也重讀', () => {
-  assert.match(lib, /let allow_input = settings\.input_allowed\(\);/)
-  assert.match(lib, /Refused::InputOff\) => \{\s*rej = "input_off";\s*Err\(view_stream::INPUT_OFF/)
-  assert.match(lib, /reason == view_stream::INPUT_OFF && view_stream::stop_refused\(&r\)/, '舊後台不認得就退回 rejected')
+  // 被看那台的輪詢主體在不掛 gui 的 view_poll（#2862）
+  assert.match(poll, /let allow_input = settings\.input_allowed\(\);/)
+  assert.match(poll, /Refused::InputOff\) => \{\s*rej = "input_off";\s*Err\(view_stream::INPUT_OFF/)
+  assert.match(poll, /reason == view_stream::INPUT_OFF && view_stream::stop_refused\(&r\)/, '舊後台不認得就退回 rejected')
   assert.match(lib, /st\.view_allowed\(self\.mobile\) && \(self\.input\.is_none\(\) \|\| st\.input_allowed\(\)\)/)
   assert.match(lib, /!st\.view_allowed\(self\.mobile\) \|\| !st\.input_allowed\(\)/)
 })

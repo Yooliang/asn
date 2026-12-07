@@ -241,11 +241,15 @@ mod tests {
     #[test]
     fn 守門_紅條的誰不直接用後台給的名字() {
         let lib = crate::settings::src_scan::module_source("lib.rs").replace("\r\n", "\n");
-        let f = lib.split("fn start_view_poller(").nth(1).expect("有 start_view_poller").split("\n}\n").next().unwrap();
+        // 紅條的誰：共用輪詢（view_poll，#2862）只呼叫 who_label；組法在桌面端的 DesktopPollHost::who_label
+        let poll = include_str!("../view/view_poll.rs");
+        assert!(!poll.contains(concat!("row.get(\"from", "_name\")")), "不能直接從後台的列拿名字");
+        assert!(poll.contains("host.who_label("), "輪詢的紅條名字要交給 who_label");
+        let f = lib.split("    fn who_label(&self").nth(1).expect("有 who_label").split("\n    }\n").next().unwrap();
         assert!(!f.contains(concat!("row.get(\"from", "_name\")")), "不能直接從後台的列拿名字");
-        let who = f.find("let who = input_consent::bar_label(&asker);").expect("紅條的誰要用 bar_label");
+        let who = f.find("input_consent::bar_label(&asker)").expect("紅條的誰要用 bar_label");
         let asker = f.find("let asker = input_consent::who_of(").expect("要用 who_of 組");
         assert!(asker < who, "先組 who_of 再給紅條");
-        assert!(!f.contains("input_consent::ask("), "遠端打字不再有確認框（#1745）");
+        assert!(!f.contains("input_consent::ask(") && !poll.contains("input_consent::ask("), "遠端打字不再有確認框（#1745）");
     }
 }
