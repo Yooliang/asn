@@ -66,6 +66,8 @@ mod android;
 // 手機建置不編譯它們；守門測試 test/ui/android.test.mjs 會檢查每一個都掛著 cfg(desktop) ----
 #[path = "accounts/acct_remote.rs"] #[cfg(desktop)]
 mod acct_remote;
+#[path = "accounts/headless_acct.rs"] #[cfg(desktop)]
+mod headless_acct;   // 無視窗版回報使用中的 Claude 帳號（#2856）；電腦版走 setup.rs 的迴圈
 #[cfg(desktop)]
 mod statusline_restore;
 #[path = "view/term_remote.rs"] #[cfg(desktop)]
