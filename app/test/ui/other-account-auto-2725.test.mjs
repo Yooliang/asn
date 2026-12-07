@@ -44,13 +44,17 @@ test('#2725 存成了才改；存不成勾選框回到原狀並寫原因', async
 })
 
 const watch = srcModule('launch/term/watch.rs')
+// 提示關著時：每隔固定時間請收發室問一次帳號設定（不是每一輪都問），區塊收完才輪到「要不要讀」
+const REFRESH = /if !prompts \{(?:(?!if !auto::should_read)[^])*?if now >= refresh_at \{\s*auto::request_refresh\(\);\s*refresh_at = now \+ auto::REFRESH_EVERY_MS;\s*\}\s*\}\s*if !auto::should_read/
+// 提示關著時：按完自動選就記排程、跳下一扇，不往下做卡住通知
+const SKIP = /if !prompts \{\s*if let Some\(line\) = schedule\.done\(&id, pace, view\.is_ok\(\), now\) \{\s*note\(now, &line\);\s*\}\s*continue;\s*\}/
 const wiring = src => {
   const press = src.indexOf('account_menu.observe(&id, text, now)')
-  const skip = src.indexOf('if !prompts {\n                    if let Some(line) = schedule.done(')
+  const skip = SKIP.exec(src)?.index ?? -1
   return {
     // 「夥伴卡住時跳提示」關掉不能單獨讓讀畫面停下來
     either: src.includes('let prompts = !super::screen_watch::user_off();') && src.includes('if !auto::should_read(prompts, auto::wanted()) {\n                continue;'),
-    refresh: src.includes('auto::request_refresh();'),
+    refresh: REFRESH.test(src),
     answers: src.includes('account_menu.answered(&ask, answer, now);'),
     asks: src.includes('auto::Act::Ask(ask) => auto::push_ask(ask),'),
     // 只有判斷回「按」的那一條路會按
@@ -64,6 +68,21 @@ const all = { either: true, refresh: true, answers: true, asks: true, onlyOnPres
 
 test('#2725 監看接線：任一個需要就讀、問到才按、按完通知', () => {
   assert.deepEqual(wiring(watch.replace(/\r\n/g, '\n')), all)
+})
+
+test('#2725 提示關著時問帳號設定的間隔是 10 分鐘', () => {
+  assert.match(srcModule('launch/auto_continue.rs'), /const REFRESH_EVERY_MS: u64 = 600_000;/)
+})
+
+test('#2725 接線守門抓得到：每一輪都問帳號設定、提示關著卻沒跳過', () => {
+  const src = watch.replace(/\r\n/g, '\n')
+  const broken = (from, to) => {
+    assert.ok(src.includes(from), `原始碼裡要有：${from}`)
+    return wiring(src.replace(from, to))
+  }
+  assert.equal(broken('if now >= refresh_at {', 'if true {').refresh, false)
+  assert.equal(broken('refresh_at = now + auto::REFRESH_EVERY_MS;', '').refresh, false)
+  assert.equal(broken('note(now, &line);\n                    }\n                    continue;\n                }', 'note(now, &line);\n                    }\n                }').stopsThere, false)
 })
 
 test('#2725 接線守門抓得到：照舊只看卡住提示的開關、提示關著卻照樣通知', () => {
