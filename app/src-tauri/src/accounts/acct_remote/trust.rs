@@ -47,8 +47,12 @@ pub fn set_trust_signed(data_dir: &Path, on: bool) -> Result<(), String> {
 /// 允許＝本人簽章的直接套用（每小時上限照舊），沒簽章的照舊要在這台按確認（自己的設備要不要互信是 #300，還沒定）。
 /// 還沒存過新設定時從舊的兩個換算：只要有一個是開的就算允許（remote_trust_signed 預設開，所以預設允許）。
 /// 舊的 remote_trust_own 不再顯示，原本勾了的人照舊連沒簽章的也免確認，不改變他已經選好的信任範圍。
+/// 設定檔隔離過、還沒重新存：算不允許，在這台勾一次就恢復。
 pub fn allow_switch(data_dir: &Path) -> bool {
-    let p = prefs(data_dir);
+    let p = prefs(data_dir);   // 一定要先讀：壞檔是讀的時候才隔離
+    if crate::settings::is_set_aside_in::<crate::settings::AcctPrefsDoc>(data_dir) {
+        return false;
+    }
     p.remote_allow_switch.unwrap_or(p.remote_trust_own || p.remote_trust_signed)
 }
 

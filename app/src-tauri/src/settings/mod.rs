@@ -361,6 +361,11 @@ pub fn load_in<T: Doc>(dir: &Path) -> Loaded<T> {
     load_at(&path_in::<T>(dir))
 }
 
+/// 這個檔隔離過、之後沒有再存出一份（見 `migrate::is_set_aside`）。壞檔要讀過才會隔離，呼叫端先讀再問
+pub fn is_set_aside_in<T: Doc>(dir: &Path) -> bool {
+    migrate::is_set_aside(&path_in::<T>(dir))
+}
+
 pub fn save_in<T: Doc>(dir: &Path, v: &T) -> Result<(), SettingsError> {
     save_at(&path_in::<T>(dir), v)
 }
