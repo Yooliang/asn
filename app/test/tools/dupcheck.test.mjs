@@ -39,6 +39,19 @@ test('extract：只讀 repo 內的原始碼檔——../ 跳出去、絕對路徑
   }
 })
 
+test('extract：repo 內的符號連結指向 .env 或非原始碼檔也拒絕（點開頭與副檔名對連結指向的真實檔也檢查）', t => {
+  const dir = tmp()
+  fs.mkdirSync(path.join(dir, 'tools', 'dupcheck'), { recursive: true })
+  fs.writeFileSync(path.join(dir, 'tools', 'dupcheck', '.env'), 'export const k = 1\n')
+  fs.writeFileSync(path.join(dir, 'notes.txt'), 'export const n = 1\n')
+  try {
+    fs.symlinkSync(path.join(dir, 'tools', 'dupcheck', '.env'), path.join(dir, 'x.mjs'))
+    fs.symlinkSync(path.join(dir, 'notes.txt'), path.join(dir, 'y.mjs'))
+  } catch { t.skip('這台不能建符號連結（Windows 需要開發人員模式或系統管理員）'); return }
+  assert.throws(() => extractFn(dir, { file: 'x.mjs', name: 'k' }), /點開頭/)
+  assert.throws(() => extractFn(dir, { file: 'y.mjs', name: 'n' }), /只讀/)
+})
+
 test('extract：找不到丟錯；括號深度回到 0 才停', () => {
   const dir = tmp()
   fs.writeFileSync(path.join(dir, 'a.mjs'), 'function f() {\n  if (x) {\n    y()\n  }\n}\nfunction g() {}\n')

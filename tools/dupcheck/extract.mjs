@@ -69,10 +69,14 @@ export function safePath(repo, file) {
   const full = path.resolve(root, String(file ?? ''))
   const rel = path.relative(root, full)
   if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) throw new Error(`不在 repo 內，不讀：${file}`)
-  if (rel.split(path.sep).some(seg => seg.startsWith('.'))) throw new Error(`不讀點開頭的檔或資料夾：${file}`)
-  if (!ALLOWED_EXT.has(path.extname(full).toLowerCase())) throw new Error(`只讀 .mjs／.js／.ts／.rs 原始碼：${file}`)
   const real = fs.existsSync(full) ? fs.realpathSync(full) : full
-  if (path.relative(root, real).startsWith('..')) throw new Error(`不在 repo 內，不讀：${file}`)
+  const realRel = path.relative(root, real)
+  if (realRel.startsWith('..') || path.isAbsolute(realRel)) throw new Error(`不在 repo 內，不讀：${file}`)
+  // 點開頭與副檔名：連結本身與它指向的真實檔都要過（repo 內的符號連結 x.mjs → .env 也擋）
+  for (const r of [rel, realRel]) {
+    if (r.split(path.sep).some(seg => seg.startsWith('.'))) throw new Error(`不讀點開頭的檔或資料夾：${file}`)
+    if (!ALLOWED_EXT.has(path.extname(r).toLowerCase())) throw new Error(`只讀 .mjs／.js／.ts／.rs 原始碼：${file}`)
+  }
   return full
 }
 
