@@ -134,6 +134,30 @@ pub fn should_take(has_active: bool, secs_since_last_take: u64, woken: bool) -> 
     has_active && (woken || secs_since_last_take >= TAKE_FALLBACK_SECS)
 }
 
+/// 這一位的代號能不能報給後台。暫時代號（還沒向後台要到號）只在本機用，格式和正式的一樣，
+/// 帶上去後台查不到會整筆不收，所以不帶；沒有目錄（橋沒在跑）也不帶
+#[cfg(any(feature = "gui", test))]
+fn reportable(directory: Option<&crate::partner::directory::PartnerDirectory>, id: &crate::partner::id::PartnerId) -> Option<String> {
+    directory.filter(|d| !d.is_pending(id)).map(|_| id.to_string())
+}
+
+/// 送一筆 perm_req_create。有代號就帶上（手機靠它認是哪一位在問）。
+/// 只有後台回 not_found 才不帶代號再送一次（剛要到的號，名字要等下一次名單同步才有），和沒帶代號的舊行為一樣；只重送這一次
+#[cfg(any(feature = "gui", test))]
+async fn send_create<F, Fut>(body: serde_json::Value, partner_id: Option<String>, mut send: F) -> Result<serde_json::Value, String>
+where
+    F: FnMut(serde_json::Value) -> Fut,
+    Fut: std::future::Future<Output = Result<serde_json::Value, String>>,
+{
+    let Some(id) = partner_id else { return send(body).await };
+    let mut named = body.clone();
+    named["partner_id"] = serde_json::Value::String(id);
+    match send(named).await {
+        Err(e) if e.ends_with(" HTTP 404 not_found") => send(body).await,
+        other => other,
+    }
+}
+
 #[cfg(feature = "gui")]
 mod live {
     use super::*;
@@ -205,7 +229,7 @@ mod live {
             match action {
                 Action::Cancel { id } => result(relay, data_dir, &id, "cancelled", "-", "提示已經不在了").await,
                 Action::Create { name, hash } => {
-                    let Some((_, o)) = offers.iter().find(|(p, o)| p.to_string() == name && o.hash == hash) else { continue };
+                    let Some((p, o)) = offers.iter().find(|(p, o)| p.to_string() == name && o.hash == hash) else { continue };
                     let options: Vec<Value> = o.options.iter().map(|x| json!({ "n": x.n, "label": x.label })).collect();
                     let mut body = json!({ "window_name": o.name, "prompt_text": o.text, "complete": o.complete, "options": options, "hash": o.hash });
                     // #1445：權限框另外帶完整選項、危險代碼、截斷前字數（舊後台不認得這幾欄，會照舊只收上面那些）
@@ -215,7 +239,9 @@ mod live {
                         body["risk"] = json!({ "codes": o.risk.codes, "uncertain": o.risk.uncertain });
                         body["full_len"] = json!(o.full_len);
                     }
-                    match relay.api("perm_req_create", Some(body)).await.ok().and_then(|v| v.get("id").and_then(Value::as_str).map(str::to_string)) {
+                    let partner_id = reportable(terms.directory().as_ref(), p);
+                    let sent = send_create(body, partner_id, |b| relay.api("perm_req_create", Some(b))).await;
+                    match sent.ok().and_then(|v| v.get("id").and_then(Value::as_str).map(str::to_string)) {
                         Some(id) => {
                             tracker.created(&name, &id, now);
                             crate::term_remote::log_event(data_dir, "perm_created", &id, &hash, o.text.len(), "");
@@ -279,6 +305,81 @@ mod tests {
         // 叫醒的分支裡不能呼叫 tick（掃描與寬限以輪計）
         let wake_arm = body.split("perm_wake.notified()").nth(1).expect("要等 perm_wake");
         assert!(!wake_arm.contains("perm_remote::tick("), "叫醒只領取，不跑掃描");
+    }
+
+    const PID: &str = "p_00000000000000000007";
+    const NOT_FOUND: &str = "perm_req_create HTTP 404 not_found";
+
+    /// 照 `replies` 的順序回應，記下每次實際送出的內容
+    async fn sent_with(partner_id: Option<&str>, replies: &[Result<(), &str>]) -> (Vec<serde_json::Value>, bool) {
+        let seen = std::sync::Mutex::new(Vec::new());
+        let mut left = replies.iter();
+        let out = send_create(serde_json::json!({ "window_name": "甲" }), partner_id.map(str::to_string), |b| {
+            seen.lock().unwrap().push(b);
+            let r = left.next().map_or(Err("多送了".to_string()), |r| (*r).map(|_| serde_json::json!({ "id": "r1" })).map_err(str::to_string));
+            async move { r }
+        })
+        .await;
+        (seen.into_inner().unwrap(), out.is_ok())
+    }
+
+    #[tokio::test]
+    async fn 帶夥伴代號_收下就只送一次() {
+        let (seen, ok) = sent_with(Some(PID), &[Ok(())]).await;
+        assert!(ok);
+        assert_eq!(seen, vec![serde_json::json!({ "window_name": "甲", "partner_id": PID })]);
+    }
+
+    #[tokio::test]
+    async fn 後台查不到那一位_不帶代號重送() {
+        let (seen, ok) = sent_with(Some(PID), &[Err(NOT_FOUND), Ok(())]).await;
+        assert!(ok);
+        assert_eq!(seen.len(), 2);
+        assert_eq!(seen[1], serde_json::json!({ "window_name": "甲" }), "第二次和以前一樣，只靠視窗名");
+    }
+
+    #[tokio::test]
+    async fn 重送只有一次_沒帶代號的與別的錯都不重送() {
+        let (seen, ok) = sent_with(Some(PID), &[Err(NOT_FOUND), Err(NOT_FOUND), Ok(())]).await;
+        assert_eq!((seen.len(), ok), (2, false), "不帶代號還是被退就算了");
+        let (seen, ok) = sent_with(None, &[Err(NOT_FOUND), Ok(())]).await;
+        assert_eq!((seen.len(), ok), (1, false), "本來就沒帶代號");
+        for e in ["perm_req_create HTTP 409 busy", "perm_req_create HTTP 400 bad_request", "perm_req_create HTTP 500", "perm_req_create 連線失敗：timed out"] {
+            let (seen, ok) = sent_with(Some(PID), &[Err(e), Ok(())]).await;
+            assert_eq!((seen.len(), ok), (1, false), "{e}");
+        }
+    }
+
+    #[test]
+    fn 暫時代號不帶_要到正式的才帶() {
+        use crate::bridge::core::DirectoryToken;
+        use crate::partner::directory::PartnerDirectory;
+        use crate::partner::id::{PartnerId, SourceName};
+        use crate::partner::record::{Engine, Observation, Presence};
+        let token = DirectoryToken::for_test();
+        let d = PartnerDirectory::new(&token);
+        let gen = d.claim_generation(&token);
+        let work = tempfile::tempdir().unwrap();
+        d.load(&token, gen, work.path(), 0);
+        let window = Observation { name: SourceName::from("甲".to_string()), engine: Engine("claude".into()), presence: Presence::Online, session: Some("sess-0001".parse().unwrap()), process: None, terminal: None, worker_id: None };
+        let temp = d.ingest(&token, gen, vec![window], 10).expect("寫得進目錄").remove(0);
+        assert!(d.is_pending(&temp), "前提：新視窗拿到的是暫時代號");
+        assert_eq!(reportable(Some(&d), &temp), None);
+        let real: PartnerId = PID.parse().unwrap();
+        d.claimed(&token, gen, &temp, &real);
+        assert!(!d.is_pending(&real));
+        assert_eq!(reportable(Some(&d), &real).as_deref(), Some(PID));
+        assert_eq!(reportable(None, &real), None, "沒有目錄就不帶");
+    }
+
+    #[test]
+    fn 守門_建請求走代號篩選與重送出口() {
+        let src = include_str!("perm_remote.rs").replace("\r\n", "\n");
+        let tick = &src[src.find("pub async fn tick(").expect("找不到 tick")..];
+        let tick = &tick[..tick.find("\n    }\n").expect("tick 的結尾")];
+        assert!(tick.contains("reportable(terms.directory().as_ref(), p)"), "代號要先過暫時代號那一關");
+        assert!(tick.contains("send_create(body, partner_id,"), "建請求走 send_create");
+        assert!(!tick.contains(r#"relay.api("perm_req_create", Some(body))"#), "不能繞過去直接送");
     }
 
     #[test]
