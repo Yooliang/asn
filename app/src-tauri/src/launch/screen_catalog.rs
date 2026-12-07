@@ -28,7 +28,7 @@ pub(crate) struct ScreenEntry {
     pub hint: Option<&'static str>,
 }
 
-pub(crate) const SCREEN_CATALOG: [ScreenEntry; 11] = [
+pub(crate) const SCREEN_CATALOG: [ScreenEntry; 12] = [
     ScreenEntry {
         kind: K::Permission,
         code: "permission",
@@ -77,6 +77,13 @@ pub(crate) const SCREEN_CATALOG: [ScreenEntry; 11] = [
         label: "等你回答：換帳號",
         notice: Some(("夥伴在等你回答", "「{name}」在問換了帳號之後要不要接著這段對話，請到它的對話或視窗選。")),
         hint: Some("它在問換了帳號之後要不要接著這段對話：直接在下面的畫面選。"),
+    },
+    ScreenEntry {
+        kind: K::PlanApproval,
+        code: "plan_approval",
+        label: "等你回答：計畫",
+        notice: Some(("夥伴在等你回答", "「{name}」寫好計畫，在問要不要開始做，請到它的對話或視窗選。")),
+        hint: Some("它寫好計畫，在問要不要開始做：直接在下面的畫面選。"),
     },
     ScreenEntry {
         kind: K::Question,
@@ -140,10 +147,10 @@ mod tests {
     #[test]
     fn 每個畫面種類都在清單裡_代號不重複() {
         // 不用 enum 窮舉巨集：逐一列出所有變體；新增變體卻沒進清單，這裡的 match 編譯就會失敗
-        let all = [K::Permission, K::TrustFolder, K::BypassWarning, K::Login, K::UsageLimit, K::UsageMenu, K::OtherAccount, K::Question, K::QuestionView, K::Attention, K::HeldMessage];
+        let all = [K::Permission, K::TrustFolder, K::BypassWarning, K::Login, K::UsageLimit, K::UsageMenu, K::OtherAccount, K::PlanApproval, K::Question, K::QuestionView, K::Attention, K::HeldMessage];
         for k in all {
             match k {
-                K::Permission | K::TrustFolder | K::BypassWarning | K::Login | K::UsageLimit | K::UsageMenu | K::OtherAccount | K::Question | K::QuestionView | K::Attention | K::HeldMessage => {}
+                K::Permission | K::TrustFolder | K::BypassWarning | K::Login | K::UsageLimit | K::UsageMenu | K::OtherAccount | K::PlanApproval | K::Question | K::QuestionView | K::Attention | K::HeldMessage => {}
             }
             assert_eq!(SCREEN_CATALOG.iter().filter(|e| e.kind == k).count(), 1, "{k:?} 要剛好一列");
         }

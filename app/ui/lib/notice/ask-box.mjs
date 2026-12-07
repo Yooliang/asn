@@ -6,7 +6,7 @@ import { withoutAsn } from '../roster/roster.mjs'
 import { heldTitle, isHeldOptions } from './held.mjs'
 
 /** 讀畫面的種類裡「停著等人選」的幾種（登入、額度用完在等的不是選擇） */
-const CHOICE_CODES = ['permission', 'trust', 'bypass_warning', 'usage_menu', 'other_account', 'question', 'question_view', 'held_message', 'attention']
+const CHOICE_CODES = ['permission', 'trust', 'bypass_warning', 'usage_menu', 'other_account', 'plan_approval', 'question', 'question_view', 'held_message', 'attention']
 const CHOICE_LABELS = new Set(STUCK_SCREENS.filter(s => CHOICE_CODES.includes(s.code)).map(s => s.label))
 
 export const BOX_TEXT = Object.freeze({
@@ -88,8 +88,9 @@ export function recordText(cur, n, result) {
   const picked = cur?.full?.find(o => o.n === n)
   const kind = picked?.kind
   if (kind === 'allow_once') return BOX_TEXT.allowed
-  // 敏感畫面（信任資料夾、額度選單、換帳號）每一項都用這個種類（要按住才算），裡面有離開、停止這些；字面是同意的才寫成同意
-  if (kind === 'allow_always' && /^Yes\b/.test(picked.label)) return BOX_TEXT.allowedAlways
+  // 敏感畫面（信任資料夾、額度選單、換帳號、計畫核准）每一項都用這個種類（要按住才算），裡面有離開、停止這些；字面是同意的才寫成同意。
+  // 計畫核准的「逐一確認」那一項之後改檔還是會問，不能寫成之後不再詢問
+  if (kind === 'allow_always' && /^Yes\b/.test(picked.label)) return /^Yes, manually approve\b/.test(picked.label) ? BOX_TEXT.allowed : BOX_TEXT.allowedAlways
   if (kind === 'deny') return BOX_TEXT.denied
   const held = isHeldOptions(cur?.options) ? cur.options.find(o => o.n === n) : null
   return held ? BOX_TEXT.pickedLabel(held.label) : BOX_TEXT.picked(n)

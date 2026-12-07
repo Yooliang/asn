@@ -420,8 +420,10 @@ pub fn remote_guard_of(profile: &str, text: &str) -> RemoteGuard {
             None => {}
         }
     }
-    // 額度選單（#1512）也只交文字：裡面有付費選項，遠端打字不能用數字或方向鍵加 Enter 選到它
-    if profile == super::win_term::KIND_CLAUDE && super::claude_screen::classify(text).is_some_and(|s| matches!(s.kind, super::claude_screen::ClaudeScreenKind::Attention | super::claude_screen::ClaudeScreenKind::UsageMenu)) {
+    // 額度選單（#1512）也只交文字：裡面有付費選項，遠端打字不能用數字或方向鍵加 Enter 選到它。
+    // 計畫核准（#2439）同樣只交文字：同意要在看得到全文的框裡按
+    use super::claude_screen::ClaudeScreenKind as K;
+    if profile == super::win_term::KIND_CLAUDE && super::claude_screen::classify(text).is_some_and(|s| matches!(s.kind, K::Attention | K::UsageMenu | K::PlanApproval)) {
         return RemoteGuard::TextOnly;
     }
     RemoteGuard::Normal

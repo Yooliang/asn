@@ -13,6 +13,8 @@ fn 遠端打字_停在外來訊息的確認框就結束_認不出的選單只交
     assert_eq!(remote_guard_of("claude", idle), RemoteGuard::Normal);
     let usage = include_str!("../../../tests/fixtures/term-screens/claude-limit-menu.real.txt").replace("\r\n", "\n");
     assert_eq!(remote_guard_of("claude", &usage), RemoteGuard::TextOnly, "額度選單（#1512）裡有付費選項：遠端打字只交文字");
+    let plan = include_str!("../../../tests/fixtures/term-screens/claude-plan-approval.txt").replace("\r\n", "\n");
+    assert_eq!(remote_guard_of("claude", &plan), RemoteGuard::TextOnly, "計畫核准（#2439）按錯就直接開始做：遠端打字只交文字");
 }
 
 #[test]

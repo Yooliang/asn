@@ -130,3 +130,68 @@ fn 換帳號兩層都由本人按() {
     assert_eq!(answer(&rig, &second.hash, 1), Ok(()));
     assert_eq!(sent(&rig), [UP, ENTER]);
 }
+
+// ---- ④ 計畫核准：畫面只露出開頭，全文讀畫面寫的計畫檔 ----
+
+const PLAN_FILE: &str = "# 計畫\n\n## Context\n\n把設定頁的字改短。\n";
+
+fn plan_path() -> PathBuf {
+    let home = crate::claude_accounts::claude_home();
+    crate::compact_window::config_dir_from(std::env::var_os("CLAUDE_CONFIG_DIR"), &home).unwrap().join("plans").join("p.md")
+}
+fn plan() -> String {
+    include_str!("../../tests/fixtures/term-screens/claude-plan-approval.txt").replace("\r\n", "\n").replace(r"~\.claude\plans\<plan>.md", &plan_path().to_string_lossy())
+}
+fn plan_on_manual() -> String {
+    plan().replace("❯ 1. Yes", "  1. Yes").replace("  2. Yes, manually", "❯ 2. Yes, manually")
+}
+fn write_plan(content: &str) {
+    LOG_TEXTS.with(|m| m.borrow_mut().insert(plan_path(), content.into()));
+}
+fn plan_rig() -> Rig {
+    let rig = rig_with(plan());
+    rig.files.borrow_mut().extend([plan_path(), plan_path().parent().unwrap().to_path_buf()]);
+    write_plan(PLAN_FILE);
+    rig
+}
+
+#[test]
+fn 計畫核准_框裡是計畫檔全文_只有兩個同意() {
+    let o = offer(&plan_rig());
+    assert!(o.complete && o.text.contains("把設定頁的字改短。"), "{}", o.text);
+    assert!(o.options.is_empty());
+    assert_eq!(labels(&o), vec![(1, "Yes, and use auto mode"), (2, "Yes, manually approve edits")]);
+}
+
+#[test]
+fn 計畫核准按同意_走方向鍵_游標到位才按_enter() {
+    let rig = plan_rig();
+    let o = offer(&rig);
+    // 要打字的那一項不在框裡，按不出去
+    assert_eq!(answer(&rig, &o.hash, 3), Err("這個提示沒有這個選項".into()));
+    assert!(sent(&rig).is_empty());
+    then(&rig, vec![plan(), plan_on_manual(), AFTER.into()]);
+    assert_eq!(answer(&rig, &o.hash, 2), Ok(()));
+    assert_eq!(sent(&rig), [DOWN, ENTER]);
+}
+
+#[test]
+fn 計畫檔改了或讀不到_什麼都不送() {
+    let rig = plan_rig();
+    let o = offer(&rig);
+    write_plan(&format!("{PLAN_FILE}\n最後刪掉舊資料。\n"));
+    assert!(answer(&rig, &o.hash, 1).unwrap_err().contains("變了"));
+    write_plan("# 別的計畫\n");
+    assert_eq!(answer(&rig, &o.hash, 1), Err(PLAN_UNREADABLE.into()));
+    assert_eq!(rig.svc.phone_offer_with(&code_of("小乙"), Some(SESSION_PID)), Err(PLAN_UNREADABLE.into()));
+    assert!(sent(&rig).is_empty());
+}
+
+#[test]
+fn 按下_enter_後讀不到計畫_不算成功() {
+    let rig = plan_rig();
+    let o = offer(&rig);
+    // 還是計畫核准畫面（指到讀不到的檔）：不能當成框不見了
+    then(&rig, vec![plan(), plan_on_manual(), plan().replace("p.md", "q.md")]);
+    assert_eq!(answer(&rig, &o.hash, 2), Err(USAGE_UNSURE.into()));
+}
