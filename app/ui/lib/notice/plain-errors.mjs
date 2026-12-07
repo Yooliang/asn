@@ -1,6 +1,9 @@
 // 錯誤轉白話的集中處（#2106 ②）。各畫面檔不再自己寫「把錯誤原文轉成給人看的一句話」，改從這裡拿。
 // 純函式，不碰 DOM、不碰 Tauri。原文由 ui/lib/core/tauri.mjs 的出口寫進 log，這裡只管畫面上顯示什麼。
 
+/** 這段字裡有沒有中文：後台或電腦端回來的字已經是中文說明，才直接給人看。畫面要判斷「是不是中文」都問這一支 */
+export const hasCjk = s => /[一-鿿]/.test(s)
+
 // 手機「認得的電腦」操作沒成功的通用白話
 export const KNOWN_PEER_FAILED_TEXT = '操作沒有成功，請稍後再試。'
 
@@ -81,7 +84,7 @@ export const accountsErrorText = e => (typeof e === 'string' ? e : e?.message ||
 /** 後台（Rust）回的是中文說明（不超過 max 字）就原樣顯示，其他一律換成 fallback（改名、補好設定共用這一份） */
 export function plainChineseError(e, fallback = KNOWN_PEER_FAILED_TEXT, max = 120) {
   const s = String(e?.message ?? e ?? '').replace(/\s+/g, ' ').trim()
-  return /[一-鿿]/.test(s) && s.length <= max ? s : fallback
+  return hasCjk(s) && s.length <= max ? s : fallback
 }
 
 /** 改名失敗：後台（Rust）回的是中文說明就原樣顯示，其他一律說白話 */

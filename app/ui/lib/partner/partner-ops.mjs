@@ -7,7 +7,7 @@ import { closedReasonOf } from './partner-launch-ui.mjs'
 import { TERM_STATE_TEXT } from '../term/term-entry.mjs'
 import { DETAIL_TEXT } from './partner-status.mjs'
 import { sameAsCurrentName } from '../partner-id.mjs'
-import { BAD_REQUEST_TEXT } from '../notice/plain-errors.mjs'
+import { BAD_REQUEST_TEXT, hasCjk } from '../notice/plain-errors.mjs'
 
 export const OPS = ['info', 'rename', 'model', 'close', 'handover', 'resume', 'restart', 'remove']
 // Claude 視窗：在線的五項；離線的只有「喚醒」
@@ -392,7 +392,7 @@ export function opErrorText(msg) {
   const code = /HTTP (\d+) ?(\w*)/.exec(m)
   if (code && CODE_TEXT[code[2]]) return CODE_TEXT[code[2]]
   if (code && code[1] === '404') return REASON.unsupported   // 舊後台沒有這個動作
-  if (!/HTTP/.test(m) && /[一-鿿]/.test(m) && m.length <= 80) return m   // Rust 端自己擋下的（已經是中文）
+  if (!/HTTP/.test(m) && hasCjk(m) && m.length <= 80) return m   // Rust 端自己擋下的（已經是中文）
   return '送出失敗，請稍後再試'
 }
 
@@ -462,7 +462,7 @@ function reasonText(detail) {
   const d = String(detail ?? '').replace(/\s+/g, ' ').trim()
   if (!d) return '沒有說明原因'
   if (d === 'expired') return STALE_TEXT
-  return /[一-鿿]/.test(d) ? d.slice(0, 200) : '電腦端回報失敗'
+  return hasCjk(d) ? d.slice(0, 200) : '電腦端回報失敗'
 }
 
 // 進度：partner_ops 回的那一筆（status：pending／taken／ok／failed／unconfirmed）。
@@ -566,7 +566,7 @@ const short = (v, n = 200) => String(v).replace(/[\u0000-\u001f\u007f]/g, ' ').t
 // 「Claude 外掛」一列的文字。mod＝這台電腦回報的外掛狀態（modOf 的結果）；loaded＝這個視窗有沒有載入（true／false／null 不知道）。純中文
 export function claudeModText(mod, loaded = null) {
   if (!mod || typeof mod !== 'object') return ''
-  const why = /[一-鿿]/.test(mod.reason ?? '') ? short(mod.reason, 60) : ''
+  const why = hasCjk(mod.reason ?? '') ? short(mod.reason, 60) : ''
   const ver = mod.version ? ` ${short(mod.version, 32)}` : ''
   switch (mod.state) {
     case 'installed':
@@ -598,7 +598,7 @@ export function infoRows(result, friend = null) {
   add('工作資料夾', cwd != null ? short(cwd, 260) : '')
   add('開啟時間', timeText(pick(r, 'started_at', 'opened_at', 'start_time')))
   const st = pick(r, 'status', 'state')
-  add('狀態', st != null ? (STATUS_TEXT[String(st).toLowerCase()] ?? (/[一-鿿]/.test(String(st)) ? short(st, 40) : '')) : '')
+  add('狀態', st != null ? (STATUS_TEXT[String(st).toLowerCase()] ?? (hasCjk(String(st)) ? short(st, 40) : '')) : '')
   const by = pick(r, 'opened_by', 'origin', 'launched_by')
   const byAsn = typeof r.by_asn === 'boolean' ? r.by_asn : by != null ? /^asn$/i.test(String(by)) : null
   if (byAsn != null) add('開啟方式', byAsn ? 'ASN 開的' : '自己開的')

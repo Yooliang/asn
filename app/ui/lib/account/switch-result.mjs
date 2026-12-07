@@ -2,7 +2,7 @@
 // 純邏輯：不碰 DOM、不碰 Tauri。按下去 → 那一列「切換中…」→ 結果出來 → 重讀帳號列表直到那一列真的變成「使用中」→ 那一列下方顯示一句話。
 // 成功＝綠色（約 6 秒後自己消失）；失敗＝紅色（留著到再按一次）；不跳框。原文（錯誤代碼、回應內容）只進 log。
 
-import { BAD_REQUEST_TEXT } from '../notice/plain-errors.mjs'
+import { BAD_REQUEST_TEXT, hasCjk } from '../notice/plain-errors.mjs'
 
 export const SWITCH_RESULT_OK_MS = 6000    // 成功那一句停留多久
 export const SWITCH_SYNC_MS = 30000         // 成功後等列表更新最多多久，期間那一列維持「切換中…」
@@ -28,7 +28,6 @@ const CODE_REASON = Object.freeze({
   internal: '後台暫時有問題，請稍後再試。',
 })
 const GENERIC = '切換沒有完成，請稍後再試。'
-const hasCjk = s => /[一-鿿]/.test(s)
 const errRaw = e => (typeof e === 'string' ? e : e?.message || '')
 const failRaw = f => (f?.error ? errRaw(f.error) : f ? JSON.stringify(f) : '')
 

@@ -4,6 +4,7 @@
 // 電腦與手機共用這一份；文字純繁體中文，不出現檔名與內部名詞。node 也要能載入（測試）：Vue 只在元件 setup 裡取用。
 import { AsnButton, AsnConfirm } from '../core/ui-kit.mjs'
 import { getLocal, setLocal } from '../settings/local-prefs.mjs'
+import { hasCjk } from './plain-errors.mjs'
 
 /** 存「關掉的是哪一批」的本機設定鍵（電腦版與手機版各存各的） */
 export const DISMISSED_KEY = 'asnNoticeDismissedBatch'
@@ -27,9 +28,8 @@ const SEP = '\u0002'
 
 const names = list => [...new Set(list)].join('、')
 // 名字夾在中文句子中間：英文、數字結尾或開頭的名字前後留一個空格（Gemini 夥伴），中文名字不留（甲夥伴）；多個名字看頭尾
-const CJK = /[一-鿿]/
-const padBefore = s => (s && !CJK.test(s[0]) ? ' ' : '')
-const padAfter = s => (s && !CJK.test(s[s.length - 1]) ? ' ' : '')
+const padBefore = s => (s && !hasCjk(s[0]) ? ' ' : '')
+const padAfter = s => (s && !hasCjk(s[s.length - 1]) ? ' ' : '')
 export const nameInSentence = (s, { before = true, after = true } = {}) => `${before ? padBefore(s) : ''}${s}${after ? padAfter(s) : ''}`
 const sortedUnique = list => [...new Set(list)].sort()
 

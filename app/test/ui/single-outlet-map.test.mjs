@@ -144,6 +144,35 @@ test('同一個「要做的事」不重複出現', () => {
   assert.equal(new Set(map.rows.map(r => r.cells[TASK].replace(/\s+/g, ''))).size, map.rows.length)
 })
 
+// ---- 副本只准減少（開發紀律一.3-1、#2616）----
+const COPY_BASELINE = 'app/test/outlet-copies-baseline.json'
+/** 「還沒收斂的副本」欄：路徑 → 被幾列列為副本 */
+export function copyCounts(rows) {
+  const found = rows.flatMap(r => pathsIn(r.cells[COPIES] ?? '')).sort()
+  return found.reduce((n, p) => ({ ...n, [p]: (n[p] ?? 0) + 1 }), {})
+}
+/** 和基準比：more＝多出來的副本、fewer＝基準還記著、表上已經沒有的 */
+export function copyDrift(now, base) {
+  const over = (a, b) => Object.keys(a).filter(p => a[p] > (b[p] ?? 0)).map(p => `  ${p}（${b[p] ?? 0} → ${a[p]}）`)
+  return { more: over(now, base), fewer: over(base, now) }
+}
+
+test('「還沒收斂的副本」只准減少：和基準一樣', () => {
+  const base = JSON.parse(fs.readFileSync(path.join(ROOT, COPY_BASELINE), 'utf8'))
+  const { more, fewer } = copyDrift(copyCounts(map.rows), base)
+  assert.equal(more.length, 0, `副本變多了。\n如果是這次新寫的副本：不要登記，改成呼叫那一列的「唯一出口」。\n如果只是補登記早就存在的副本：把它加進 ${COPY_BASELINE}，並在 PR 說明寫明。\n${more.join('\n')}`)
+  assert.equal(fewer.length, 0, `副本收掉了：把 ${COPY_BASELINE} 的數字下修（歸零就刪掉那一行）。\n${fewer.join('\n')}`)
+})
+
+test('還原驗證：副本欄多列一個檔、同一個檔多列一次、收掉一份沒下修，都抓得到', () => {
+  const base = copyCounts(map.rows)
+  const withCopy = extra => copyCounts([...map.rows, { cells: ['x', 'x', 'x', 'x', extra] }])
+  assert.equal(copyDrift(withCopy('`app/ui/lib/某個新檔.mjs`'), base).more.length, 1)
+  assert.equal(copyDrift(withCopy(`\`${Object.keys(base)[0]}\``), base).more.length, 1)
+  assert.equal(copyDrift(base, withCopy('`app/ui/lib/某個新檔.mjs`')).fewer.length, 1)
+  assert.deepEqual(copyDrift(base, base), { more: [], fewer: [] })
+})
+
 test('三個路徑欄裡的反引號只包路徑或函式名（看不懂的不會被悄悄略過）', () => {
   const bad = of(real, 'token')
   assert.equal(bad.length, 0, `\n${fmt(bad)}`)
