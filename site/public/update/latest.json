@@ -1,15 +1,11 @@
 {
-  "version": "0.3.6",
-  "notes": "- 改善：存檔成功後，畫面只寫「已儲存」，不再把檔案的完整位置放在畫面與記錄裡\n- 改善：手機上跳出的結果提示（成功、失敗的一小條）改浮在底部控制項的上方，不再蓋住登出、關閉、輸入列這些按鈕\n- 修正：手機版存檔失敗時，底部那一條會依原因說明（安卓版本太舊、儲存空間不夠、找不到剛下載的檔案），按「開啟資料夾」打不開時也會告訴你去哪裡找，不再沒有反應",
-  "pub_date": "2026-12-06T22:37:42.841Z",
+  "version": "0.3.7",
+  "notes": "- 修正：換班、喚醒、換模型時，新視窗其實已經開好，畫面卻還卡在紅字「沒有成功」的情形\n- 修正：邀請建立的雲端代理，夥伴選單與大按鈕不再出現灰色的「喚醒」與「這台電腦沒有開放遠端管理」，改說「這是雲端代理，在雲端執行，沒有電腦上的視窗可以管理」，詳情、改名等管理項一律反灰\n- 修正：設備頁的「雲端」標示只標真正的雲端代理，自己的機器一律顯示為電腦\n- 修正：手機版的用量抽屜與離線名單收起時更穩：已經在收就不會連退兩次，導覽正忙時會等它結束再補收\n- 改善：自動交接失敗的通知不再寫死用量門檻數字，改成「之後用量再快滿時」\n- 改善：Claude 視窗的額度百分比與自動交接的時機更貼近實際，會依視窗實際壓縮的位置自動校準\n- 改善：Linux 與 macOS 上，設定與狀態檔更新後會保留原本的檔案權限\n- 改善：記錄檔少寫了幾項可能含個人資料的內容（底部提示的整句話、檔案與資料夾的完整位置）\n- 改善：沒有視窗的版本現在會回報在線與版本、使用中的 Claude 帳號",
+  "pub_date": "2026-12-07T07:32:14.544Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0Nybi9ybSs2Q0hzQ3ZuN0M1cW5MTmNjYWNrdm40U2dQb3NWc1NuekFKdVp3QTJkWjZjR2lWbDhmRFN4a3lPR3hYWmQ5aEZEN3h2ZjlOc3BtYjlrOWk4Q1FvPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NTk2NjYyCWZpbGU6QVNOXzAuMy42X3g2NC1zZXR1cC5leGUKeDFCUElxUzVjQkhHTUlQbGIyZmRjbkdrUlpCVWVoN2NOTTdWM243RElab3E3MG11anFQYU16eTlrM0xLN2trR0wrVEY1K21Jc29JU0pxcm9ZM2llRFE9PQo=",
-      "url": "https://asnmessenger.web.app/update/ASN_0.3.6_x64-setup.exe"
-    },
-    "linux-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybjFKZjFMYWtOazBVcTE1R0UxTnE2YnFuVVV5Q0pwOS9hSFY5aTJaZm16UkJTOFliQ3VrZ1MyZy9wTUFodHFvWnJMejJHakpmeEJqTDhLM1E5ZDBzOEFzPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NTk3MjYxCWZpbGU6QVNOXzAuMy42X2FtZDY0LkFwcEltYWdlCkRqWW9Jb2JaQTVqdFZJUUVUK0Y5b1pPaVBEQTVrVlNTYzVQUk9udFpoMklFYXh6VGZzZk8zMWkrcVZnYXcwdU5CZjBoYXNZVVB5YUZ0eGNHbzBOQkR3PT0K",
-      "url": "https://asnmessenger.web.app/update/ASN_0.3.6_amd64.AppImage"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybnhTZ0JpRnFsSTJ0Ym9ROWVZK3BJelJIUEtKRzVqeStwd29FeFVwZW5sTWF2NHFnVEo3OHB4VHFSKzkxL3ZndWtmRzN5QTJYd2RjeGM3MGtDOEpPNkFFPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NjI4NzM0CWZpbGU6QVNOXzAuMy43X3g2NC1zZXR1cC5leGUKU1hqNEhIbHFheEhYWTVwNXNZelV1WVExVWdzek56enNxZzhGMmRlU3hEd1ZlVnlSL1loTFJWOTROdTVZbmJuYWZBQkVTTUZGaUp0L0pSaFlsS3BkQXc9PQo=",
+      "url": "https://asnmessenger.web.app/update/ASN_0.3.7_x64-setup.exe"
     }
   }
 }
