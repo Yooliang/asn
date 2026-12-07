@@ -4,6 +4,7 @@
 // #2479 B1：也可以帶 partner_id=<夥伴編號> 指定視窗。有帶就以編號為準（agent 不看）；沒帶＝上面的舊行為。
 // 這個編號要是呼叫節點的夥伴，由 SQL 核對（20261130300000_inbox_partner_id.sql）；不是（含不存在）回 404 partner_not_found。
 import { PARTNER_ID_RE } from "./partners.ts";
+import { hasControl } from "./control_chars.ts";
 
 export type AgentInboxDeps = { rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }> };
 
@@ -16,7 +17,7 @@ const refused = (data: unknown): boolean => (data as { error?: unknown } | null)
 // 視窗名：非空字串、不含控制字元、頭尾無空白、至多 100 字（與寄信時 to_agent 的截斷長度一致）；不合格回 null
 export function parseAgentName(v: unknown): string | null {
   if (typeof v !== "string" || v.length < 1 || v.length > 100) return null;
-  if (/[\u0000-\u001f\u007f]/.test(v) || v.trim() !== v) return null;
+  if (hasControl(v) || v.trim() !== v) return null;
   return v;
 }
 

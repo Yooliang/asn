@@ -1,15 +1,13 @@
 // 夥伴卡在要人處理的框上太久（todo-next-162）：驗證收發室送來的內容。
 // 節點一律取自金鑰；這裡只收視窗名（或夥伴編號）、種類、選擇框的問題和選項。
 import { optionalPartnerId } from "./partners.ts";
+import { CONTROL_CHARS_ALL as CONTROL } from "./control_chars.ts";
 
 const KINDS = new Set(["permission", "input", "other", "login", "forward_stuck", "forward_stuck_manual", "stuck_prompt", "handoff_wait", "partner_down", "account_continued", "account_stuck"]);
 // 收發室轉交連續被擋（#2146 ③）：detail 只收固定的原因代號、tool 只收次數（1～2 位數字），不收任何自由文字
 const STUCK_REASONS = new Set(["frame", "no_id", "missing_fields", "recipient_conflict", "wrong_to", "head_mismatch", "not_in_flight", "record_unreadable"]);
 const WINDOW_MAX = 60;
 const DETAIL_MAX = 600;
-// deno-lint-ignore no-control-regex
-const CONTROL = /[\u0000-\u001f\u007f]/g;
-
 // deno-lint-ignore no-control-regex
 const KEEP_NEWLINE_CONTROL = /[\u0000-\u0009\u000b-\u001f\u007f]/g;
 

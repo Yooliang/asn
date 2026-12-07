@@ -2,15 +2,13 @@
 // 記錄的欄位只有：動作、通過方式（signed／role）、簽章狀態、呼叫端節點代號的雜湊（sha256 前 16 碼）。
 // 不傳使用者 id、email、信件內容、金鑰。任何失敗只寫 console、絕不丟出去，不影響原本的回應。
 import type { SigState } from "./owner_sign.ts";
+import { sha256Hex } from "./signal.ts";
 
 export type ObserveRpc = (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }>;
 export type ObserveVia = "signed" | "role" | "blocked";
 export type ObserveSig = "absent" | "invalid" | "valid_not_owner" | "valid_owner";
 
-async function sha16(s: string): Promise<string> {
-  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
-  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 16);
-}
+const sha16 = async (s: string): Promise<string> => (await sha256Hex(s)).slice(0, 16);
 
 /** 記一筆。永不丟錯。 */
 export async function recordAuth(rpc: ObserveRpc, e: { action: string; via: ObserveVia; sig: ObserveSig; node: string }): Promise<void> {

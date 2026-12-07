@@ -4,7 +4,7 @@
 type Json = any;
 import type { LaunchDeps, Reply } from "./launch.ts";
 import { PARTNER_ID_RE as PARTNER_ID_KEY } from "./partner_name.ts";
-import { hasControl } from "./partner_ops.ts";
+import { hasControl } from "./control_chars.ts";
 
 export const READ_SYNC_MAX_MARKS = 100;
 const STATUS: Record<string, number> = { unauthorized: 401, forbidden: 403, rate_limited: 429, internal: 500 };

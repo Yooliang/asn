@@ -4,6 +4,7 @@
 import { checkAvatar } from "./avatar.ts";
 import { optionalPartnerId } from "./partners.ts";
 import { PARTNER_ID_RE } from "./partner_name.ts";
+import { hasControl } from "./control_chars.ts";
 
 export { PARTNER_ID_RE };
 export const AGENT_MAX_CHARS = 100;
@@ -17,7 +18,7 @@ export function parseSetPartnerAvatar(b: unknown): SetRequest {
   const partner = optionalPartnerId(o.partner_id);
   if (partner === false) return { ok: false, error: "bad_request" };
   // deno-lint-ignore no-control-regex
-  const agent = typeof o.agent === "string" && o.agent.length >= 1 && o.agent.length <= AGENT_MAX_CHARS && !/[\u0000-\u001f\u007f]/.test(o.agent) ? o.agent : null;
+  const agent = typeof o.agent === "string" && o.agent.length >= 1 && o.agent.length <= AGENT_MAX_CHARS && !hasControl(o.agent) ? o.agent : null;
   if (agent === null && !partner) return { ok: false, error: "bad_request" };
   if (!("avatar" in o)) return { ok: false, error: "bad_request" };
   const c = checkAvatar(o.avatar);
