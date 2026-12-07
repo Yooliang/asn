@@ -289,7 +289,7 @@
                 </ul>
               </asn-account-list>
               <!-- 換帳號後自動選繼續（#2725）：Claude 帳號的設定，放在帳號分頁；清單讀不到時仍在（和電腦同一個元件，這裡傳 stack）。
-                   它和下面的「關閉」是這頁底部的控制項，兩個都掛 data-toast-anchor="foot"，結果提示才會放在整組上面、不蓋住開關 -->
+                   它是這個分頁最下面的控制項，掛 data-toast-anchor="foot"，結果提示才會放在它上面、不蓋住開關 -->
               <asn-other-account-auto v-if="acctSw.tab === 'accounts' && acct.signed_in" data-toast-anchor="foot" layout="stack" :value="autoOn" :busy="autoBusy" :msg="autoMsg" @toggle="toggleAuto"></asn-other-account-auto>
               <template v-if="acctSw.tab === 'devices'">
               <!-- 新設備「是不是取代舊的」卡片（#1860 H）：清單最上面；文字與流程跟電腦版同一份（lib/device/device-replace.mjs） -->
@@ -299,7 +299,6 @@
                 @open="openAcctInfo" @grip-down="gripDown" @grip-move="gripMove" @grip-up="gripUp" @grip-key="gripKey" @restore="r => acctRestore(r.key)" @forget="r => forgetKnown(r.key)"></asn-device-list>
               <p class="m-err" v-if="kp.error" role="alert">{{ kp.error }}</p>
               </template>
-              <button type="button" class="m-btn m-ops-cancel" data-toast-anchor="foot" @click="closePage">{{ ACCT_TEXT.close }}</button>
               <p class="m-fine m-dv-foot" v-if="acctSw.tab === 'accounts'">{{ ACCT_TEXT.quotaNote }}</p>
             </template>
             <template v-else-if="acctSw.phase === 'pick'">

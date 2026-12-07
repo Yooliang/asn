@@ -23,6 +23,9 @@ export const mlayoutProbeSource = ({ tab, big }) => `(async () => {
     const t = textRect(b), r = R(b);
     if (t.bottom > r.bottom + 0.5 || t.top < r.top - 0.5) return { ok: false, why: '分頁鈕「' + b.textContent.trim() + '」的字被切' };
   }
+  // 清單底部沒有「關閉」（擁有者 12-07：左上就有返回，兩個分頁都拿掉）
+  if ([...document.querySelectorAll('.m-fourth .m-dv button')].some(b => vis(b) && b.textContent.trim() === '關閉')) return { ok: false, why: '清單底部不該再有「關閉」鈕' };
+  if (![...document.querySelectorAll('.m-fourth .m-icon-btn')].some(b => vis(b) && b.getAttribute('aria-label') === '返回')) return { ok: false, why: '左上沒有「返回」' };
   const foot = [...document.querySelectorAll('.m-dv-foot')].find(vis);
   if (tab === 'devices') {
     const rows = [...document.querySelectorAll('.m-dv-row')].filter(vis);
