@@ -46,7 +46,17 @@ fn _2863_無視窗版一律開共用終端服務() {
 fn _2863_run_在啟動橋之前接內建終端服務() {
     let src = crate::settings::src_scan::prod_source(include_str!("../headless.rs"));
     let at = src.find("connect_terminal(&work_dir);").expect("run 要接內建終端服務");
+    assert!(src.contains("if wants_terminal(&o) {\n        connect_terminal(&work_dir);"), "接不接要看模式");
     assert!(at < src.find("crate::bridge::start_with(cfg").unwrap(), "橋啟動時才有服務可以收夥伴目錄");
+}
+
+/// 自動回信模式不接終端服務（接了才會下載，所以也不下載）
+#[test]
+fn _2863_自動回信模式不接終端服務() {
+    use crate::headless::{wants_terminal, RunOpts};
+    assert!(wants_terminal(&RunOpts::default()));
+    assert!(wants_terminal(&RunOpts { engine_only: true, ..Default::default() }));
+    assert!(!wants_terminal(&RunOpts { respond: true, ..Default::default() }));
 }
 
 #[cfg(headless_term)]

@@ -503,7 +503,7 @@ GitHub Actions 停擺時，可在 Windows／macOS／Linux 本機直接編出 Lin
 擁有者決定：無頭機的終端引擎用 WezTerm（和電腦版同一套共用終端服務），不自己開 pty。
 
 - 條件定義在 `build.rs`：`term_host`（視窗版或 Linux 無視窗版，接內建終端服務）、`headless_term`（Linux 無視窗版）。
-- `asn-bridge run`（含 `--respond`、`--engine-only`）在橋啟動前建立終端服務（`launch/term/headless.rs`）；`--inbox` 沒有橋核心、不會開窗，不建。
+- `asn-bridge run`（含 `--engine-only`）在橋啟動前建立終端服務（`launch/term/headless.rs`）；`--inbox` 沒有橋核心、不會開窗，不建；`--respond` 給沒有互動視窗的主機用，也不建（所以不會下載）。
 - 開夥伴視窗（含喚醒、重開、換班）一律開在終端服務（`launch/local/headless_open.rs`）。開不成回白話錯誤、原文寫 bridge.log；不找圖形終端，也不在沒有終端的情況下直接啟動程式。
 - 沒有「共用終端服務」開關：一律開啟。`ASN_TERM_WEZTERM=0`／`ASN_TERM_MUX=0` 照舊能關（關了就不開窗）。
 - 缺 WezTerm 時，只有遠端管理開著，才在 `run` 啟動時背景下載（沿用 `wezterm_fetch`，失敗一天內不重下）；下載好不用重啟。啟動後才 `remote on` 的，要重新啟動 `run` 才會下載。

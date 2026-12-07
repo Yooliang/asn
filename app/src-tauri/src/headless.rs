@@ -263,7 +263,9 @@ fn run(o: RunOpts) -> i32 {
 
     // 內建終端服務要在橋啟動前接好（橋啟動時把夥伴目錄交給它）。收件匣模式沒有橋核心、不會開窗，所以在上面就分出去了
     #[cfg(headless_term)]
-    connect_terminal(&work_dir);
+    if wants_terminal(&o) {
+        connect_terminal(&work_dir);
+    }
 
     crate::rt::block_on(async move {
         let running = match crate::bridge::start_with(cfg, relay.clone(), anon_url, None) {
@@ -291,6 +293,12 @@ fn run(o: RunOpts) -> i32 {
         running.stop();
         0
     })
+}
+
+/// 自動回信模式給沒有互動視窗的主機用：不接終端服務，也就不會下載終端程式（#2863）
+#[cfg(any(headless_term, test))]
+pub(crate) fn wants_terminal(o: &RunOpts) -> bool {
+    !o.respond
 }
 
 /// 接上內建終端服務（#2863）。先試拿收信鎖：另一個收信者在跑時不去動它的終端對照表（拿不到就照舊由 `start_with` 回報）
