@@ -1,5 +1,6 @@
 //! 統一的原子寫入：寫到序號 tmp、依類別 fsync、rename 覆蓋；Windows 上 rename 被占用時重試。
 //! 絕不先刪目標檔；任何一步失敗都清掉 tmp 並回傳原始錯誤。
+//! 目標檔已存在時（Unix）新檔保留原檔的權限（#2843）：呼叫端不用自己補，`private` 的另外照舊一律 0600。
 //! 不改檔名、位置、格式，只改「怎麼寫進去」，所以舊版寫的檔新版讀得到、新版寫的檔舊版也讀得到。
 
 use std::io::{self, Write};
@@ -33,17 +34,71 @@ pub(crate) fn tmp_path(path: &Path) -> PathBuf {
     PathBuf::from(format!("{}.{}.{}.tmp", path.display(), std::process::id(), seq))
 }
 
-fn write_tmp(tmp: &Path, bytes: &[u8], o: Opts) -> io::Result<()> {
+/// 目標檔原本的權限位（Unix）；沒有要帶的就是 None：目標不存在（新檔維持現狀）、`private`（見下）、非 Unix。
+/// `private`（帳號 auth 這類）一律 0600、不帶原檔權限：這類檔案的用意就是只有本人能讀，
+/// 帶原檔的話會把舊版留下的寬權限又帶回來。讀不到權限而且不是「不存在」就回原錯誤（後面的建檔、換檔也會同樣失敗）
+#[cfg(unix)]
+fn target_mode(path: &Path, o: Opts) -> io::Result<Option<u32>> {
+    use std::os::unix::fs::PermissionsExt;
+    if o.private {
+        return Ok(None);
+    }
+    match std::fs::metadata(path) {
+        Ok(m) => Ok(Some(m.permissions().mode() & 0o7777)),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
+#[cfg(not(unix))]
+fn target_mode(_: &Path, _: Opts) -> io::Result<Option<u32>> {
+    Ok(None)
+}
+
+/// 原檔只有本人能讀（沒有群組與其他人的權限位）：這種檔套不上權限時不能照寫，否則金鑰檔會悄悄變寬
+#[cfg(unix)]
+fn owner_only(mode: u32) -> bool {
+    mode & 0o077 == 0
+}
+
+/// 套不上原檔權限時：原檔只有本人能讀 → 當寫入失敗（呼叫端會清掉 tmp、舊檔不動）；
+/// 原檔本來就開放 → 記一行 log 照寫（有些掛載的檔案系統 chmod 會回錯，擋下來設定就存不進去）。log 不含檔名與內容
+#[cfg(unix)]
+fn on_carry_failure(mode: u32, e: io::Error) -> io::Result<()> {
+    if owner_only(mode) {
+        return Err(e);
+    }
+    elog!("[ASN] 原子寫入：沒能套上原檔的權限（{mode:o}），照常寫入：{e}");
+    Ok(())
+}
+
+/// 開檔之後、寫內容之前，把原檔的權限套到新檔上：開檔時給的權限位會被 umask 削掉（原檔 0664、umask 022 開出來是 0644），
+/// 要靠這一步補回；先套再寫，暫存檔從頭到尾不比原檔寬
+fn carry_mode(f: &std::fs::File, keep: Option<u32>) -> io::Result<()> {
+    #[cfg(unix)]
+    if let Some(m) = keep {
+        use std::os::unix::fs::PermissionsExt;
+        return f.set_permissions(std::fs::Permissions::from_mode(m)).or_else(|e| on_carry_failure(m, e));
+    }
+    let _ = (f, keep);
+    Ok(())
+}
+
+fn write_tmp(tmp: &Path, bytes: &[u8], o: Opts, keep: Option<u32>) -> io::Result<()> {
     let mut oo = std::fs::OpenOptions::new();
     oo.write(true).create_new(true);
     #[cfg(unix)]
-    if o.private {
+    {
         use std::os::unix::fs::OpenOptionsExt;
-        oo.mode(0o600);
+        if o.private {
+            oo.mode(0o600);
+        } else if let Some(m) = keep {
+            oo.mode(m);
+        }
     }
     let mut f = oo.open(tmp)?;
     // 開檔成功之後的失敗，要清掉自己建的 tmp（開檔失敗時那個檔不是我們的，不能動）
-    let r = f.write_all(bytes).and_then(|()| if o.fsync { f.sync_all() } else { Ok(()) });
+    let r = carry_mode(&f, keep).and_then(|()| f.write_all(bytes)).and_then(|()| if o.fsync { f.sync_all() } else { Ok(()) });
     if r.is_err() {
         drop(f);
         let _ = std::fs::remove_file(tmp);
@@ -75,11 +130,11 @@ fn rename_retry(tmp: &Path, path: &Path) -> io::Result<()> {
 }
 
 /// 建 tmp：遇到殘留的同名檔（pid 重用、序號剛好相同）就換下一個名字，最多 8 次；不動殘留檔
-fn create_tmp(path: &Path, bytes: &[u8], o: Opts, next: &mut dyn FnMut(&Path) -> PathBuf) -> io::Result<PathBuf> {
+fn create_tmp(path: &Path, bytes: &[u8], o: Opts, keep: Option<u32>, next: &mut dyn FnMut(&Path) -> PathBuf) -> io::Result<PathBuf> {
     let mut n = 0;
     loop {
         let tmp = next(path);
-        match write_tmp(&tmp, bytes, o) {
+        match write_tmp(&tmp, bytes, o, keep) {
             Ok(()) => return Ok(tmp),
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists && n + 1 < TMP_TRIES => n += 1,
             Err(e) => return Err(e),
@@ -99,7 +154,9 @@ fn write_with(path: &Path, bytes: &[u8], o: Opts, next: &mut dyn FnMut(&Path) ->
             }
         }
     }
-    let tmp = create_tmp(path, bytes, o, next)?;
+    // 先讀原檔的權限、再建 tmp：讀不到（不是「不存在」）就在這裡回原錯誤，還沒建任何東西
+    let keep = target_mode(path, o)?;
+    let tmp = create_tmp(path, bytes, o, keep, next)?;
     if let Err(e) = rename_retry(&tmp, path) {
         let _ = std::fs::remove_file(&tmp);
         return Err(e);
@@ -187,6 +244,9 @@ fn sweep_summary(n: usize, dirs: &[PathBuf]) -> Option<String> {
     let list: Vec<String> = dirs.iter().map(|d| d.display().to_string()).collect();
     Some(format!("[ASN] 清掉崩潰後殘留的原子寫入暫存檔 {n} 個（資料夾：{}）", list.join("、")))
 }
+
+#[cfg(test)]
+mod tests_perm;
 
 #[cfg(test)]
 mod tests {

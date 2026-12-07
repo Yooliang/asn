@@ -67,29 +67,11 @@ fn only_added(old: &Value, new_text: &str) -> bool {
     n.keys().eq(keys) && o.iter().all(|(k, v)| n.get(k) == Some(v)) && n.get(KEY).and_then(Value::as_u64) == Some(DEFAULT_WINDOW)
 }
 
-/// 原檔只有本人能讀寫（Unix 沒有群組與其他人的權限位）
-#[cfg(unix)]
-fn owner_only(p: Option<&std::fs::Permissions>) -> bool {
-    use std::os::unix::fs::PermissionsExt;
-    p.is_some_and(|p| p.mode() & 0o077 == 0)
-}
-
-#[cfg(not(unix))]
-fn owner_only(_: Option<&std::fs::Permissions>) -> bool {
-    false
-}
-
-/// 換上暫存檔：新檔預設是別的權限，原檔的權限要原樣帶過去（Unix 的 0600 之類；設定檔裡可能放著金鑰）。
-/// 原檔只有本人能讀、或原檔不存在（新建）時，暫存檔一開始就用 0600，換上之前也不會有別人讀得到
+/// 換上暫存檔：原檔已存在就走共用的原子寫入，它會把原檔的權限原樣帶到新檔（Unix 的 0600 之類；設定檔裡可能放著金鑰，#2843）。
+/// 原檔不存在（新建）時用只有本人能讀寫的 0600
 fn write_text(path: &Path, text: &str) -> Result<(), String> {
-    let orig = std::fs::metadata(path).ok().map(|m| m.permissions());
-    let opts = if orig.is_none() || owner_only(orig.as_ref()) { crate::settings::atomic::SECRET_SETTINGS } else { crate::settings::atomic::SETTINGS };
-    crate::settings::atomic::write(path, text.as_bytes(), opts).map_err(|e| format!("寫入 settings.json 失敗：{e}"))?;
-    #[cfg(unix)]
-    if let Some(p) = orig {
-        std::fs::set_permissions(path, p).map_err(|e| format!("內容補好了，但沒能套回原本的檔案權限：{e}"))?;
-    }
-    Ok(())
+    let opts = if path.exists() { crate::settings::atomic::SETTINGS } else { crate::settings::atomic::SECRET_SETTINGS };
+    crate::settings::atomic::write(path, text.as_bytes(), opts).map_err(|e| format!("寫入 settings.json 失敗：{e}"))
 }
 
 /// 沒有明確設定時補寫。`env`＝ASN 程序環境裡的 `CLAUDE_CODE_AUTO_COMPACT_WINDOW`（有效的值就算明確設定）
