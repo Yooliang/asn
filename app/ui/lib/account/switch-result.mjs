@@ -15,6 +15,12 @@ export const SWITCH_BUSY_TEXT = '那台還有一個切換在處理中，最久 1
 /** 查到的狀態還是沒被取走、又已經等了夠久 → 要講的那句；其他回空字串 */
 export const notTakenText = (st, waitedMs) => (st?.status === 'pending' && waitedMs >= SWITCH_NOT_TAKEN_MS ? SWITCH_NOT_TAKEN_TEXT : '')
 
+// 那台回 denied 有兩種：使用者按了不同意；那台沒打開「允許別台設備替這台切換帳號」（原因欄是 Rust 的 NOT_ALLOWED 那一句，守門測試比對兩邊一致）
+export const SWITCH_NOT_ALLOWED_DETAIL = '這台沒有允許切換帳號'
+export const SWITCH_NOT_ALLOWED_TEXT = '那台沒有允許切換帳號，請到那台的「設定 → 設備」打開。'
+/** 那台沒打開設定時要講的那句；其他回空字串 */
+export const notAllowedText = st => (st?.status === 'denied' && st.detail === SWITCH_NOT_ALLOWED_DETAIL ? SWITCH_NOT_ALLOWED_TEXT : '')
+
 export const SWITCH_RESULT_TEXT = Object.freeze({
   ok: label => `已切換，${label || '那台'} 現在用這個帳號。`,
   fail: why => `沒有切換成功：${why}`,
@@ -47,7 +53,7 @@ export function switchFailReason(f) {
   if (x.code === 'timeout') return '那台沒有回應，請稍後再試。'
   if (x.code === 'missing') return '查不到這次切換的結果，請稍後再試。'
   if (x.code === 'no_id') return '後台沒有收到這次切換，請稍後再試。'
-  if (x.status === 'denied') return '那台的使用者沒有同意。'
+  if (x.status === 'denied') return notAllowedText(x) || '那台的使用者沒有同意。'
   if (x.status === 'failed') {
     const d = String(x.detail ?? '').trim().replace(/[。.]+$/, '')
     return d && hasCjk(d) ? `那台沒有完成切換：${d}。` : '那台沒有完成切換，請稍後再試。'
