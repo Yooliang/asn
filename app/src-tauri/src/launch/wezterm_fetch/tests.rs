@@ -1,6 +1,6 @@
 use super::*;
 
-const GOOD: &[u8] = include_bytes!("../wezterm_fetch_fixtures/good.tar.xz");
+pub(crate) const GOOD: &[u8] = include_bytes!("../wezterm_fetch_fixtures/good.tar.xz");
 const BADSYM: &[u8] = include_bytes!("../wezterm_fetch_fixtures/badsym.tar.xz");
 /// `xz` 壓的 b"hello"（十六進位）
 const HELLO_XZ_HEX: &str = "fd377a585a0000016922de360200210116000000742fe5a301000468656c6c6f0000000086a6103600011905bce8eccb9042990d010000000001595a";
@@ -9,15 +9,15 @@ fn hello_xz() -> Vec<u8> {
     (0..HELLO_XZ_HEX.len()).step_by(2).map(|i| u8::from_str_radix(&HELLO_XZ_HEX[i..i + 2], 16).unwrap()).collect()
 }
 
-fn hex(bytes: &[u8]) -> String {
+pub(crate) fn hex(bytes: &[u8]) -> String {
     Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
 }
 
-fn ok_check(_: &Path) -> CheckResult {
+pub(crate) fn ok_check(_: &Path) -> CheckResult {
     Ok(())
 }
 
-fn lim() -> Limits {
+pub(crate) fn lim() -> Limits {
     Limits::default()
 }
 
@@ -74,23 +74,23 @@ fn os_release_讀_id_版本_名稱_對應表() {
     let t = "# c\nNAME=\"Ubuntu\"\nID=ubuntu\nID_LIKE=debian\nVERSION_ID=\"24.04\"\nPRETTY_NAME=\"Ubuntu 24.04.1 LTS\"\n";
     let o = parse_os_release(t);
     assert_eq!((o.id.as_str(), o.version_id.as_str(), o.pretty.as_str()), ("ubuntu", "24.04", "Ubuntu 24.04.1 LTS"));
-    let key = |id: &str, v: &str| pin_key(&OsRelease { id: id.into(), version_id: v.into(), pretty: format!("{id} {v}") }, "x86_64");
+    let p = pins().unwrap();
+    let key = |id: &str, v: &str| pin_key(&p, &OsRelease { id: id.into(), version_id: v.into(), pretty: format!("{id} {v}") }, "x86_64").map(|p| p.key);
     assert_eq!(key("ubuntu", "22.04"), Ok("ubuntu-22.04"));
     assert_eq!(key("ubuntu", "24.04"), Ok("ubuntu-22.04"));
     assert_eq!(key("ubuntu", "20.04"), Ok("ubuntu-20.04"));
     assert_eq!(key("debian", "12"), Ok("debian-12"));
     assert_eq!(key("debian", "11"), Ok("debian-11"));
     assert_eq!(key("debian", "10"), Ok("debian-10"));
-    let p = pins().unwrap();
     for k in ["ubuntu-22.04", "ubuntu-20.04", "debian-12", "debian-11", "debian-10"] {
         assert!(p.linux.contains_key(k), "{k}");
     }
     let e = key("fedora", "39").unwrap_err();
     assert!(e.contains("fedora 39") && e.contains("套件管理員") && e.contains("ASN_WEZTERM_DIR"), "{e}");
     assert!(key("ubuntu", "18.04").is_err());
-    let e = pin_key(&parse_os_release(""), "x86_64").unwrap_err();
+    let e = pin_key(&p, &parse_os_release(""), "x86_64").unwrap_err();
     assert!(e.contains("不明的發行版"), "{e}");
-    assert!(pin_key(&OsRelease { id: "ubuntu".into(), version_id: "22.04".into(), pretty: String::new() }, "aarch64").unwrap_err().contains("aarch64"));
+    assert!(pin_key(&p, &OsRelease { id: "ubuntu".into(), version_id: "22.04".into(), pretty: String::new() }, "aarch64").unwrap_err().contains("aarch64"), "ARM 表是空的：還沒有支援");
 }
 
 #[test]
@@ -288,12 +288,12 @@ fn 過期的暫存資料夾被清_新的不動() {
 // ---------- 失敗紀錄與退避 ----------
 
 /// 假的下載：數被呼叫幾次；成功時寫入 GOOD
-struct FakeHttp {
-    calls: std::cell::Cell<usize>,
+pub(crate) struct FakeHttp {
+    pub(crate) calls: std::cell::Cell<usize>,
     fail: Option<(FailKind, &'static str)>,
 }
 impl FakeHttp {
-    fn ok() -> Self {
+    pub(crate) fn ok() -> Self {
         FakeHttp { calls: std::cell::Cell::new(0), fail: None }
     }
     fn failing(kind: FailKind) -> Self {
@@ -313,13 +313,13 @@ impl Downloader for FakeHttp {
     }
 }
 
-const NOW: u64 = 1_800_000_000_000;
-const HOUR: u64 = 3_600_000;
+pub(crate) const NOW: u64 = 1_800_000_000_000;
+pub(crate) const HOUR: u64 = 3_600_000;
 
-fn plan(os_id: &str, os_ver: &str, check: &'static dyn Fn(&Path) -> CheckResult) -> Plan<'static> {
+pub(crate) fn plan(os_id: &str, os_ver: &str, check: &'static dyn Fn(&Path) -> CheckResult) -> Plan<'static> {
     let mut linux = std::collections::BTreeMap::new();
     linux.insert("ubuntu-22.04".to_string(), Pin { tarball: "wezterm-v1.Ubuntu22.04.tar.xz".into(), sha256: hex(GOOD), size: GOOD.len() as u64 });
-    let pins = Pins { version: "v1".into(), release_base: DOWNLOAD_BASE.into(), linux_tag: "wezterm-v1-asn.1".into(), linux };
+    let pins = Pins { version: "v1".into(), release_base: DOWNLOAD_BASE.into(), linux_tag: "wezterm-v1-asn.1".into(), linux, linux_aarch64: std::collections::BTreeMap::new() };
     Plan { pins, os: OsRelease { id: os_id.into(), version_id: os_ver.into(), pretty: format!("{os_id} {os_ver}") }, arch: "x86_64".into(), check, lim: lim() }
 }
 
@@ -327,7 +327,7 @@ fn ubuntu() -> Plan<'static> {
     plan("ubuntu", "22.04", &ok_check)
 }
 
-fn root_of(base: &Path) -> PathBuf {
+pub(crate) fn root_of(base: &Path) -> PathBuf {
     base.join("ASN").join("wezterm")
 }
 
@@ -416,12 +416,12 @@ fn 已取得清單只認帶_asn_編號的資料夾() {
             std::fs::write(d.join(n), b"x").unwrap();
         }
     }
-    assert_eq!(fetched_dirs(base.path()), vec![new]);
+    assert_eq!(fetched_dirs_for(base.path(), Arch::X86_64), vec![new]);
 }
 
 #[test]
 fn tag_要是_wezterm_版本_asn_數字() {
-    let mk = |t: &str| Pins { version: "v1".into(), release_base: DOWNLOAD_BASE.into(), linux_tag: t.into(), linux: std::collections::BTreeMap::new() };
+    let mk = |t: &str| Pins { version: "v1".into(), release_base: DOWNLOAD_BASE.into(), linux_tag: t.into(), linux: std::collections::BTreeMap::new(), linux_aarch64: std::collections::BTreeMap::new() };
     assert_eq!(build_stem(&mk("wezterm-v1-asn.12")).unwrap(), "v1-asn.12");
     for bad in ["", "v1-asn.1", "wezterm-v1", "wezterm-v1-asn.", "wezterm-v1-asn.x", "wezterm-v2-asn.1", "wezterm-v1-asn.1-x", "wezterm-v1-asn.1/.."] {
         assert!(build_stem(&mk(bad)).is_err(), "{bad}");

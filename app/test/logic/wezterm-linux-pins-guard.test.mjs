@@ -225,3 +225,69 @@ test('#1258 bytesProblems：先比大小再比雜湊', () => {
   assert.deepEqual(bytesProblems(b, { size: 3, sha256: sha256Hex(b) }), [])
   assert.equal(bytesProblems(b, { size: 4, sha256: sha256Hex(b) }).length, 1)
 })
+
+// ---- #2863 2a：linux_aarch64 表（空表合法；有鍵時每個鍵都要驗）
+const armName = d => `wezterm-20240203-110809-5046fc22-asn.3.${d}.aarch64.tar.xz`
+const withArm = (x64Files, armFiles, extra = {}) => {
+  const pins = pinsFor(x64Files, extra)
+  pins.linux_aarch64 = {}
+  for (const [key, tarball, buf] of armFiles) pins.linux_aarch64[key] = { tarball, sha256: sha256Hex(buf), size: buf.length }
+  return pins
+}
+
+test('#2863 linux_aarch64 是空表（或沒有這一欄）→ 合法，要驗的清單只有 x64，行為與改前相同', () => {
+  const f = one(makeTar(good()))
+  const before = planFromPins(pinsFor(f))
+  const empty = planFromPins(withArm(f, []))
+  assert.equal(empty.mode, 'self-built', empty.problems.join(';'))
+  assert.deepEqual(empty.entries, before.entries)
+  assert.deepEqual(planFromPins({ ...pinsFor(f), linux_aarch64: undefined }).entries, before.entries)
+})
+
+test('#2863 linux_aarch64 有鍵 → 每個鍵都進驗證清單並一起驗（雜湊、大小、證明、成員），只壞 ARM 一包整體紅並指出是 ARM', async () => {
+  const a = makeTar(good()), b = makeTar([...good(), { name: 'extra' }])
+  const x64 = [['ubuntu-22.04', asnName('Ubuntu22.04'), a]]
+  const arm = [['ubuntu-22.04', armName('Ubuntu22.04'), b]]
+  const plan = planFromPins(withArm(x64, arm))
+  assert.equal(plan.mode, 'self-built', plan.problems.join(';'))
+  assert.deepEqual(plan.entries.map(e => e.key), ['ubuntu-22.04', 'aarch64:ubuntu-22.04'])
+  const r = await run(withArm(x64, arm), [...x64, ...arm])
+  assert.equal(r.ok, false)
+  assert.deepEqual(r.results.map(x => x.problems.length > 0), [false, true])
+  assert.equal(r.results[1].key, 'aarch64:ubuntu-22.04')
+  const okArm = [['ubuntu-22.04', armName('Ubuntu22.04'), a]]
+  assert.equal((await run(withArm(x64, okArm), [...x64, ...okArm])).ok, true)
+})
+
+test('#2863 linux_aarch64 欄位不合 → invalid：檔名不含 aarch64、與 x64 同名、雜湊不是 64 位十六進位、大小不是正整數', () => {
+  const t = makeTar(good())
+  const x64 = [['ubuntu-22.04', asnName('Ubuntu22.04'), t]]
+  const bad = (mut) => { const p = withArm(x64, [['ubuntu-22.04', armName('Ubuntu22.04'), t]]); mut(p.linux_aarch64['ubuntu-22.04']); return planFromPins(p) }
+  const noArch = bad(e => { e.tarball = asnName('Ubuntu22.04x') })
+  assert.equal(noArch.mode, 'invalid'); assert.match(noArch.problems.join('\n'), /要含 aarch64/)
+  const same = bad(e => { e.tarball = asnName('Ubuntu22.04') })
+  assert.equal(same.mode, 'invalid'); assert.match(same.problems.join('\n'), /與 x64 的同名/)
+  assert.equal(bad(e => { e.sha256 = 'ZZ' }).mode, 'invalid')
+  assert.equal(bad(e => { e.size = 0 }).mode, 'invalid')
+  assert.equal(bad(e => { delete e.tarball }).mode, 'invalid')
+  assert.equal(planFromPins({ ...withArm(x64, []), linux_aarch64: [] }).mode, 'invalid')
+  assert.equal(planFromPins({ ...withArm(x64, []), linux_aarch64: 'x' }).mode, 'invalid')
+  // 檔名含 aarch64 但 tag 與 x64 對不上，也不放行
+  const wrongTag = bad(e => { e.tarball = 'wezterm-20240203-110809-5046fc22-asn.9.Ubuntu22.04.aarch64.tar.xz' })
+  assert.equal(wrongTag.mode, 'invalid')
+  assert.match(wrongTag.problems.join('\n'), /不同的 release/)
+})
+
+test('#2863 x64 還是上游版、ARM 表卻有鍵 → invalid（ARM 只有自建版）', () => {
+  const t = makeTar(good())
+  const pins = withArm([['ubuntu-22.04', 'wezterm-20240203-110809-5046fc22.Ubuntu22.04.tar.xz', t]], [['ubuntu-22.04', armName('Ubuntu22.04'), t]])
+  assert.equal(planFromPins(pins).mode, 'invalid')
+})
+
+test('#2863 真的 pins：linux_aarch64 這一欄存在、是物件、通過 planFromPins，linux 表仍是自建版', () => {
+  const real = JSON.parse(fs.readFileSync(new URL('../../../build/wezterm-pins.json', import.meta.url), 'utf8'))
+  assert.equal(typeof real.linux_aarch64, 'object')
+  const plan = planFromPins(real)
+  assert.equal(plan.mode, 'self-built', plan.problems.join(';'))
+  assert.equal(plan.entries.filter(e => e.key.startsWith('aarch64:')).length, Object.keys(real.linux_aarch64).length)
+})

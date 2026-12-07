@@ -11,7 +11,7 @@
 | 上游 tag | `20240203-110809-5046fc22`（commit `5046fc225992db6ba2ef8812743fadfdfe4b184a`） | `wezterm-build.yml` 的 `UPSTREAM_TAG`／`UPSTREAM_SHA` |
 | Rust | 1.76.0 | `RUST_VERSION` |
 | 發佈後綴 | `asn.N`（release tag `wezterm-<上游 tag>-asn.N`） | `ASN_SUFFIX`／`RELEASE_TAG` |
-| ASN 用哪一版 | `build/wezterm-pins.json` | Windows 安裝檔附的、Linux 按需下載的都看這份 |
+| ASN 用哪一版 | `build/wezterm-pins.json` | Windows 安裝檔附的、Linux 按需下載的都看這份；Linux 的 ARM 版另有 `linux_aarch64` 表（與 `linux` 同形，#2863 2a 先放空表，2c 才填資料） |
 
 ## 原始碼修改
 

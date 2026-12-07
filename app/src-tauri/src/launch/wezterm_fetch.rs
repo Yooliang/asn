@@ -35,6 +35,9 @@ pub(crate) struct Pins {
     /// 自建 release 的 tag：`wezterm-<version>-asn.<N>`。安裝資料夾名稱帶 `asn.<N>`，換了修補版就不會沿用舊的
     pub linux_tag: String,
     pub linux: crate::key_tables::DistroTable<Pin>,
+    /// ARM 版（aarch64）的表，與 `linux` 同形。第一版是空表＝ARM 一律還沒有支援；2c 才填資料（#2863）。舊資料沒有這一欄也當空表
+    #[serde(default)]
+    pub linux_aarch64: crate::key_tables::DistroTable<Pin>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -99,25 +102,6 @@ pub(crate) fn parse_os_release(text: &str) -> OsRelease {
 }
 
 const MANUAL_HINT: &str = "請用套件管理員安裝 wezterm，或設定 ASN_WEZTERM_DIR 指到已安裝的資料夾";
-
-/// 發行版 → pins 裡的 key。不支援就回使用者看得懂的話
-pub(crate) fn pin_key(os: &OsRelease, arch: &str) -> Result<&'static str, String> {
-    if arch != "x86_64" {
-        return Err(format!("這台電腦的處理器（{arch}）還沒有支援自動取得終端程式，{MANUAL_HINT}"));
-    }
-    match (os.id.as_str(), os.version_id.as_str()) {
-        // 24.04 用 22.04 的檔（同樣連 libssl3，CI 在 24.04 實測過）
-        ("ubuntu", "22.04" | "24.04") => Ok("ubuntu-22.04"),
-        ("ubuntu", "20.04") => Ok("ubuntu-20.04"),
-        ("debian", "12") => Ok("debian-12"),
-        ("debian", "11") => Ok("debian-11"),
-        ("debian", "10") => Ok("debian-10"),
-        _ => {
-            let name = if os.pretty.is_empty() { "不明的發行版" } else { os.pretty.as_str() };
-            Err(format!("這台 Linux（{name}）還沒有支援自動取得終端程式，{MANUAL_HINT}"))
-        }
-    }
-}
 
 // ---------- 網址 ----------
 
@@ -475,9 +459,8 @@ pub(crate) async fn ensure_with<H: Downloader>(http: &H, base: &Path, force: boo
 
 async fn ensure_inner<H: Downloader>(http: &H, root: &Path, force: bool, now_ms: u64, plan: &Plan<'_>) -> Result<PathBuf, FetchError> {
     let pins = &plan.pins;
-    let key = pin_key(&plan.os, &plan.arch).map_err(|e| FetchError::new(FailKind::Unsupported, e))?;
-    let pin = pins.linux.get(key).ok_or_else(|| FetchError::new(FailKind::Other, "內建的 WezTerm 版本資料缺這個發行版"))?;
-    let stem = build_stem(pins).map_err(|e| FetchError::new(FailKind::Other, e))?;
+    let Picked { key, pin, arch } = pin_key(pins, &plan.os, &plan.arch).map_err(|e| FetchError::new(FailKind::Unsupported, e))?;
+    let stem = install_stem(pins, arch).map_err(|e| FetchError::new(FailKind::Other, e))?;
     let final_dir = root.join(format!("{stem}-{key}"));
     if dir_usable(&final_dir) {
         return Ok(final_dir);
@@ -521,13 +504,8 @@ pub(crate) async fn ensure(base: &Path, force: bool) -> Result<PathBuf, FetchErr
 
 /// 這台已經取得過的資料夾（版本相符的）。給 `wezterm::locate` 當第三順位
 pub(crate) fn fetched_dirs(base: &Path) -> Vec<PathBuf> {
-    let Ok(pins) = pins() else { return vec![] };
-    let Ok(stem) = build_stem(&pins) else { return vec![] };
-    let prefix = format!("{stem}-");
-    let Ok(rd) = std::fs::read_dir(base.join("ASN").join("wezterm")) else { return vec![] };
-    let mut v: Vec<PathBuf> = rd.flatten().filter(|e| e.file_name().to_string_lossy().starts_with(&prefix)).map(|e| e.path()).filter(|p| dir_usable(p)).collect();
-    v.sort();
-    v
+    // 這台的處理器不在支援範圍＝不可能取得過
+    Arch::parse(std::env::consts::ARCH).map_or(vec![], |arch| fetched_dirs_for(base, arch))
 }
 
 /// 要不要去取：本人開了（或環境變數 `=1`）、環境變數沒有明講關、而且目前找不到
@@ -538,7 +516,7 @@ pub(crate) fn should_fetch(user_on: bool, env_wez: Option<&str>, env_mux: Option
 /// 這台能不能自動取得（發行版與處理器在支援表裡）。設定頁據此決定要不要顯示開關
 pub(crate) fn can_fetch() -> bool {
     let os = parse_os_release(&std::fs::read_to_string("/etc/os-release").unwrap_or_default());
-    pin_key(&os, std::env::consts::ARCH).is_ok()
+    pins().is_ok_and(|p| pin_key(&p, &os, std::env::consts::ARCH).is_ok())
 }
 
 static IN_FLIGHT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -601,6 +579,11 @@ mod tests;
 
 mod disk_tmp;
 mod fail_state;
+mod pick;
+#[cfg(test)]
+mod pick_tests;
+#[allow(unused_imports)]
+use self::pick::{Arch, Picked, fetched_dirs_for, install_stem, pin_key};
 #[allow(unused_imports)]
 use self::disk_tmp::{TmpDir, clean_stale, make_tmp};
 #[allow(unused_imports)]

@@ -8,6 +8,32 @@ export const EXPECTED_MEMBERS = Object.freeze(['wezterm', 'wezterm-mux-server', 
 export const SOURCE_REF = 'refs/heads/main'
 const SELF_BUILT_NAME = /^wezterm-(.+)-(asn\.\d+)\.([A-Za-z]+[0-9.]+)\.tar\.xz$/
 const HEX64 = /^[0-9a-f]{64}$/
+/** ARM 版（linux_aarch64）自建包的檔名：x64 的檔名中間多一段 .aarch64（2b 產出，#2863） */
+const SELF_BUILT_NAME_AARCH64 = /^wezterm-(.+)-(asn\.\d+)\.([A-Za-z]+[0-9.]+)\.aarch64\.tar\.xz$/
+
+/**
+ * linux_aarch64 表（#2863 2a）：與 linux 同形。空表或沒有這一欄都合法（ARM 還沒有支援）；
+ * 有鍵時每個鍵要有 tarball（檔名含 aarch64、不與 x64 任何一包同名）、sha256（64 位小寫十六進位）、size（正整數）。
+ * 回 { entries, problems }；entries 的 key 前面加 aarch64: 好和 x64 的鍵分開顯示
+ */
+export function aarch64FromPins(pins) {
+  const raw = pins?.linux_aarch64
+  if (raw === undefined) return { entries: [], problems: [] }
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return { entries: [], problems: ['pins 的 linux_aarch64 要是物件（可以是空的）'] }
+  const x64Names = new Set(Object.values(pins?.linux ?? {}).map(v => v?.tarball))
+  const problems = []
+  const entries = Object.keys(raw).map(key => ({ key: `aarch64:${key}`, ...raw[key] }))
+  for (const e of entries) {
+    if (typeof e.tarball !== 'string' || !e.tarball) problems.push(`${e.key}：缺 tarball 檔名`)
+    else {
+      if (!e.tarball.includes('aarch64')) problems.push(`${e.key}：tarball 檔名要含 aarch64（${e.tarball}）`)
+      if (x64Names.has(e.tarball)) problems.push(`${e.key}：tarball 檔名與 x64 的同名，會互相蓋掉（${e.tarball}）`)
+    }
+    if (!HEX64.test(String(e.sha256 ?? ''))) problems.push(`${e.key}：sha256 不是 64 位小寫十六進位`)
+    if (!Number.isInteger(e.size) || e.size <= 0) problems.push(`${e.key}：size 不是正整數`)
+  }
+  return { entries, problems }
+}
 
 /**
  * 讀 pins，整理成要驗的清單。不丟例外，回 { mode, problems, ... }：
@@ -21,27 +47,36 @@ export function planFromPins(pins) {
   const linux = pins && typeof pins.linux === 'object' && pins.linux !== null ? pins.linux : null
   const keys = linux ? Object.keys(linux) : []
   if (keys.length === 0) return { mode: 'empty', problems: ['pins 的 linux 段沒有任何一包：空清單不能當作通過'], entries: [] }
-  const entries = keys.map(key => ({ key, ...linux[key] }))
-  for (const e of entries) {
+  const x64Entries = keys.map(key => ({ key, ...linux[key] }))
+  const arm = aarch64FromPins(pins)
+  const entries = [...x64Entries, ...arm.entries]
+  problems.push(...arm.problems)
+  for (const e of x64Entries) {
     if (typeof e.tarball !== 'string' || !e.tarball) problems.push(`${e.key}：缺 tarball 檔名`)
     if (!HEX64.test(String(e.sha256 ?? ''))) problems.push(`${e.key}：sha256 不是 64 位小寫十六進位`)
     if (!Number.isInteger(e.size) || e.size <= 0) problems.push(`${e.key}：size 不是正整數`)
   }
   if (problems.length) return { mode: 'invalid', problems, entries }
-  const matches = entries.map(e => SELF_BUILT_NAME.exec(e.tarball))
+  const matches = x64Entries.map(e => SELF_BUILT_NAME.exec(e.tarball))
+  const armMatches = arm.entries.map(e => SELF_BUILT_NAME_AARCH64.exec(e.tarball))
   const selfCount = matches.filter(Boolean).length
-  if (selfCount === 0) return { mode: 'upstream', problems: [], entries }
-  if (selfCount !== entries.length) {
+  if (selfCount === 0) {
+    // 上游版沒有 ARM 包；ARM 表有鍵就一定是自建的，不能搭配上游版的 x64
+    if (arm.entries.length) return { mode: 'invalid', problems: ['linux 還是上游版，但 linux_aarch64 已經有鍵：ARM 只有自建版，兩邊必須一致'], entries }
+    return { mode: 'upstream', problems: [], entries }
+  }
+  if (selfCount !== x64Entries.length || armMatches.some(m => !m)) {
     return { mode: 'invalid', problems: ['linux 段同時有自建版與非自建版的檔名，必須整批一致'], entries }
   }
   const win = pins.windows_bundle
   if (!win || !win.repo || !win.signer_workflow) {
     return { mode: 'invalid', problems: ['pins 缺 windows_bundle 的 repo／signer_workflow，沒有可比照的建置來源規則'], entries }
   }
-  const tags = new Set(matches.map(m => `wezterm-${m[1]}-${m[2]}`))
+  const allMatches = [...matches, ...armMatches]
+  const tags = new Set(allMatches.map(m => `wezterm-${m[1]}-${m[2]}`))
   if (tags.size !== 1) return { mode: 'invalid', problems: [`各包檔名指向不同的 release：${[...tags].join('、')}`], entries }
   const tag = [...tags][0]
-  if (matches.some(m => m[1] !== pins.version)) problems.push(`檔名裡的上游版本與 pins 的 version（${pins.version}）不一致`)
+  if (allMatches.some(m => m[1] !== pins.version)) problems.push(`檔名裡的上游版本與 pins 的 version（${pins.version}）不一致`)
   const lb = pins.linux_bundle
   if (lb) {
     if (lb.repo !== win.repo) problems.push(`linux_bundle.repo（${lb.repo}）與 windows_bundle 不同`)
