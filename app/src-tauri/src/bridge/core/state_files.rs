@@ -177,6 +177,7 @@ impl Core {
 
     pub(super) fn remove(&mut self, id: &str) {
         self.pending.retain(|p| p.id != id);
+        self.rotate.short.forget(id);
         self.held_items.remove(id);
         self.fwd_items.remove(id);
         self.fwd_rooms.remove(id);

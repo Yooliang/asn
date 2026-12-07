@@ -44,10 +44,16 @@ impl Core {
                             }
                             self.on_sent(&id).await
                         }
-                        WorkerEvent::GateDenied(kind) => self.on_gate_denied(kind).await,
+                        WorkerEvent::GateDenied(kind) => {
+                            let id = self.parser.take_denied_id();
+                            self.on_gate_denied(kind, id).await
+                        }
                         WorkerEvent::Fail(id, reason) => {
                             self.quota_release("worker reported fail");
                             self.count_worker_fail();
+                            if self.short_on_fail(&id) {
+                                continue;
+                            }
                             self.on_fail(&id, &reason).await
                         }
                         WorkerEvent::AuthFailed => self.on_worker_auth_failed().await,

@@ -311,7 +311,7 @@ pub fn hold_late_line(received_ms: u64, auth: bool) -> String {
 
 pub const BODY_ESCAPE_PREFIX: &str = "（內文）";
 /// 內文中行首出現就要跳脫的開頭（清單由測試固定）
-const BODY_ESCAPE_HEADS: [&str; 17] = ["[RELAY 來信]", "[RELAY 寄信]", "[RELAY 回信]", "寄件人：", "【要回信】", "你與收發室的往來記錄在：", "（語音通話：", "你是 ASN 的聊天對象：", "[群組 ", "順位：", QUOTA_LATE_HEAD, AUTH_LATE_HEAD, AWAIT_LATE_HEAD, "[ASN 轉交未帶入內文]", "（收發室提醒）", "（收發室更正）", "（收發室）"];
+const BODY_ESCAPE_HEADS: [&str; 18] = ["[RELAY 來信]", "[RELAY 寄信]", "[RELAY 回信]", "寄件人：", "【要回信】", "你與收發室的往來記錄在：", "（語音通話：", "你是 ASN 的聊天對象：", "[群組 ", "順位：", QUOTA_LATE_HEAD, AUTH_LATE_HEAD, AWAIT_LATE_HEAD, "[ASN 轉交未帶入內文]", "（收發室提醒）", "（收發室更正）", "（收發室）", super::core::short_fwd::SHORT_LINE];
 
 /// 內文跳脫：內文中行首（可有空白）以
 /// `[RELAY 來信]`、`[RELAY 寄信]`、`[RELAY 回信]`（parse_send_head 認得的同義詞）、`寄件人：`、`【要回信】`、`你與收發室的往來記錄在：`、`（語音通話：`、`你是 ASN 的聊天對象：`、
@@ -783,7 +783,7 @@ mod tests {
         let pi = include_str!("../../../../plugins/pi/inbox.mjs");
         assert_eq!(decl(pi, "export const RESPONSIVE_NOTE = "), RESPONSIVE_NOTE, "pi 擴充 inbox.mjs");
         // 跳脫開頭清單逐項固定，增減時一起改這裡。最後三項用 concat! 拆開寫：通知前綴的計次是照原始碼字面數的
-        assert_eq!(BODY_ESCAPE_HEADS, ["[RELAY 來信]", "[RELAY 寄信]", "[RELAY 回信]", "寄件人：", "【要回信】", "你與收發室的往來記錄在：", "（語音通話：", "你是 ASN 的聊天對象：", "[群組 ", "順位：", QUOTA_LATE_HEAD, AUTH_LATE_HEAD, AWAIT_LATE_HEAD, "[ASN 轉交未帶入內文]", concat!("（收", "發室提醒）"), concat!("（收", "發室更正）"), concat!("（收", "發室）")]);
+        assert_eq!(BODY_ESCAPE_HEADS, ["[RELAY 來信]", "[RELAY 寄信]", "[RELAY 回信]", "寄件人：", "【要回信】", "你與收發室的往來記錄在：", "（語音通話：", "你是 ASN 的聊天對象：", "[群組 ", "順位：", QUOTA_LATE_HEAD, AUTH_LATE_HEAD, AWAIT_LATE_HEAD, "[ASN 轉交未帶入內文]", concat!("（收", "發室提醒）"), concat!("（收", "發室更正）"), concat!("（收", "發室）"), "內文沒辦法原樣轉交，原文在："]);
         let doc = include_str!("../../../../docs/design/MAIL-HEADER.md");
         assert!(doc.contains(RESPONSIVE_NOTE), "MAIL-HEADER.md 要逐字寫出提醒");
         assert!(doc.contains("「你是 ASN 的聊天對象：」"), "MAIL-HEADER.md 的跳脫清單要列這個開頭");

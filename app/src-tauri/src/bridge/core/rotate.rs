@@ -22,7 +22,7 @@ pub(in super::super) struct RotateState {
     /// 已經連續換了幾輪（中間沒有轉交成功過）
     chain: u32,
     /// 新的 worker 起來之後要把轉交中的信重送
-    resend: bool,
+    pub(super) resend: bool,
     /// 「需要人工處理」通知還沒送出去：(原因, 次數)；送出去（或轉交成功、不再卡住）就清掉
     manual_pending: Option<(DenyKind, u32)>,
     /// 下次重試時間與已重試次數
@@ -30,6 +30,8 @@ pub(in super::super) struct RotateState {
     manual_tries: usize,
     /// 上次通知的時間：(視窗名, 是不是「需要人工處理」) → 毫秒
     notice_at: HashMap<(String, bool), u64>,
+    /// 內容不符的短版退路的來源與已改交的編號（#2945，見 short_fwd.rs）
+    pub(super) short: super::short_fwd::ShortBook,
 }
 
 impl RotateState {
@@ -78,9 +80,13 @@ impl Core {
     }
 
     /// 一次被閘門擋下：同一類就累計，不同類就從 1 重數
-    pub(super) async fn on_gate_denied(&mut self, kind: DenyKind) {
+    /// `id`＝這次被擋的訊息帶的信件編號（認不出就是 None）
+    pub(super) async fn on_gate_denied(&mut self, kind: DenyKind, id: Option<String>) {
         if self.cfg.respond.is_some() {
             return; // 自動回信模式沒有轉交閘門
+        }
+        if let (DenyKind::BodyMismatch, Some(id)) = (kind, id.as_deref()) {
+            self.rotate.short.note_mismatch(id); // 之後 worker 回 FAIL 時，這封要先切短版
         }
         if kind == DenyKind::RecordUnreadable {
             return; // 紀錄檔暫時讀不到是系統本身的問題，換一輪對話救不了，不算進連續次數
@@ -99,6 +105,12 @@ impl Core {
             self.log.line(&format!("ERROR forward-gate-rotate-stop reason={} count={n} rotations={}: still blocked after {} fresh conversations, auto-rotate stopped, needs manual handling", kind.code(), self.rotate.chain, self.rotate.chain));
             self.rotate_manual(&window, kind, n).await;
             return;
+        }
+        // 內容不符連 3 次：換新 worker 之前，這封改交短版（原文寫檔），重送的就是短版（#2945）
+        if kind == DenyKind::BodyMismatch {
+            if let Some(id) = id.as_deref() {
+                self.short_swap(id);
+            }
         }
         self.rotate.chain += 1;
         self.log.line(&format!("WARN forward-gate-rotate reason={} count={n} rotation={}/{}: same gate denial in a row, replacing the mailbox worker conversation (queued forwards will be resent)", kind.code(), self.rotate.chain, ROTATE_MAX_CHAIN));
@@ -120,7 +132,7 @@ impl Core {
             self.log.line(&format!("forward-gate-rotate notice skipped window={window} manual={manual}: sent within the last 10 minutes"));
             return true; // 10 分鐘內才送成功過：不重發，也不必再重試
         }
-        let body = json!({ "window": window, "kind": if manual { "forward_stuck_manual" } else { "forward_stuck" }, "detail": kind.code(), "tool": n.to_string() });
+        let body = json!({ "window": window, "kind": if manual { "forward_stuck_manual" } else { "forward_stuck" }, "detail": kind.notice_code(), "tool": n.to_string() });
         match self.relay.api("waiting_notice", Some(body)).await {
             Ok(v) => {
                 let notify = v.get("notify").and_then(Value::as_str).unwrap_or("");

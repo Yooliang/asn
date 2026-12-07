@@ -77,6 +77,7 @@ impl Core {
         let mut live: crate::key_tables::MailIdSet = self.parser.inflight_pairs().into_iter().map(|(id, _)| id.to_ascii_lowercase()).collect();
         live.extend(self.exact_ids.keys().map(|k| k.to_ascii_lowercase()));
         super::forward_gate::prune_files(&self.cfg.work_dir, Some(&live));
+        self.prune_original_files();
     }
 
     /// 轉交內容和原信逐字相同現在生效嗎：旗標開著，而且通過了自我測試（或開發機強制）
@@ -103,6 +104,14 @@ impl Core {
             }
         }
         self.exact_ids.remove(id);
+        // 退回重打的做法：另存一份帶編號的全文給 hook 整封核對（#2945）；不寫 forward-body，免得被當成原文替換。寫不進去只記 log：hook 讀不到就照舊只核對第一行
+        // 群組訊息不做整封核對（沒有退路）：不存，hook 讀不到就照舊只核對第一行
+        let is_room = self.idx(id).is_some_and(|i| self.pending[i].room.is_some());
+        if !is_room {
+            if let Err(e) = super::forward_gate::write_full(&self.cfg.work_dir, id, text) {
+                self.log.line(&format!("forward-full write failed id={id}: {e} (the hook only checks the first line)"));
+            }
+        }
         self.parser.register_head(id, to, super::forward_gate::head_hash(super::forward_gate::first_line(text)));
         self.parser.keep_original(id, text);
         forward_text(&self.parser.nonce, id, to, text)
