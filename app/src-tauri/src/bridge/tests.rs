@@ -2870,7 +2870,7 @@ mod mux_it;
 mod wait_it;
 mod stuck_prompt_it; mod auto_continue_it; // 卡住通知、換帳號自動選（#2725）
 mod respond_it;
-mod rooms_launch;
+mod rooms_launch; mod headless_handoff_it;
 mod self_pull_it;
 mod elevated_it;
 mod awaiting_it;

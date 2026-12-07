@@ -34,3 +34,19 @@ pub const CLOSED_NO_CONSENT: &str = "到那台的 設定 → 視窗與系統匣�
 pub const CLOSED_NO_PROFILE: &str = "那台還找不到 Claude，裝好後約一分鐘會自動更新";
 
 pub const CLOSED_NO_CWD: &str = "到那台的 設定 → 啟動設定，在「可以開新夥伴的資料夾」加上資料夾";
+
+/// 沒有視窗版（asn-bridge）沒有設定頁：同一個原因換成在那台能做的事（#2863 3c）。前端 CLOSED_REASONS 要逐字相同
+pub const HEADLESS_CLOSED_NO_CONSENT: &str = "到那台執行 asn-bridge remote on";
+
+pub const HEADLESS_CLOSED_NO_CWD: &str = "到那台進要用的資料夾執行一次 claude 並按信任，約一分鐘後會自動更新";
+
+pub const HEADLESS_NO_TERM: &str = "這台是沒有視窗的版本，不能開 asn終端；請改選其他項目";
+
+/// 沒有視窗版的原因句換法；沒有對應的原樣
+pub fn headless_closed_reason(r: &'static str) -> &'static str {
+    match r {
+        CLOSED_NO_CONSENT => HEADLESS_CLOSED_NO_CONSENT,
+        CLOSED_NO_CWD => HEADLESS_CLOSED_NO_CWD,
+        other => other,
+    }
+}

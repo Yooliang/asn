@@ -98,6 +98,9 @@ impl PartnerOps {
             Ok(g) => g,
             Err(e) => return failed(e),
         };
+        if let Err(e) = self.reopen_preflight() {
+            return failed(e);
+        }
         let plan = match switch::plan_for(t, new_name, argv, in_wt) {
             Ok(p) => p,
             Err(e) => return failed(e),
@@ -225,7 +228,7 @@ impl PartnerOps {
             Err(e) => return failed(e),
         };
         // 沿用既有的切換流程（它會再確認閒置、守門、關、重開、等新視窗）；動手前先過我們自己的守門
-        if let Err(e) = self.guard(&t2) {
+        if let Err(e) = self.guard(&t2).and_then(|_| self.reopen_preflight()) {
             return failed(e);
         }
         let Ok(partner) = op.partner_id.parse::<PartnerId>() else {

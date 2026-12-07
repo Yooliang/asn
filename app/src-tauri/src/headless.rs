@@ -242,7 +242,7 @@ fn run(o: RunOpts) -> i32 {
     let mut cfg = crate::bridge::core::Config::from_env(&id.node, work_dir.clone());
     cfg.data_dir = Some(work_dir.clone());
     cfg.engine_only = o.engine_only;
-    // 無視窗：不回報「ASN 視窗」；沒有主控台切換、UI 自動化、遠端開視窗、系統匣
+    // 無視窗：不回報「ASN 視窗」；沒有主控台切換、UI 自動化、系統匣
     cfg.report_asn_window = false;
     if o.respond {
         let name = respond_name(&id.node);
@@ -259,7 +259,7 @@ fn run(o: RunOpts) -> i32 {
     }
 
     say(&format!("asn-bridge {} 啟動：節點 {}，資料夾 {}（引擎專用={}）", env!("CARGO_PKG_VERSION"), id.node, home.primary.display(), o.engine_only));
-    say("asn-bridge：無視窗模式，主控台切換、UI 自動化、遠端開視窗、系統匣皆關閉");
+    say("asn-bridge：無視窗模式，主控台切換、UI 自動化、系統匣皆關閉");
 
     // 內建終端服務要在橋啟動前接好（橋啟動時把夥伴目錄交給它）。收件匣模式沒有橋核心、不會開窗，所以在上面就分出去了
     #[cfg(headless_term)]
@@ -267,8 +267,9 @@ fn run(o: RunOpts) -> i32 {
         connect_terminal(&work_dir);
     }
 
+    let launch = launch_env_for(&o, &work_dir);
     crate::rt::block_on(async move {
-        let running = match crate::bridge::start_with(cfg, relay.clone(), anon_url, None) {
+        let running = match crate::bridge::start_with(cfg, relay.clone(), anon_url, launch) {
             Ok(r) => r,
             Err(crate::bridge::StartError::HeldBy(pid)) => {
                 say(&format!("asn-bridge：另一個收信者（pid {pid}）已在跑，退出"));
@@ -295,8 +296,13 @@ fn run(o: RunOpts) -> i32 {
     })
 }
 
+/// 遠端開窗、關閉、喚醒、詳情要用的本機環境（#2863 3c）：接內建終端服務的模式才給，和 [`connect_terminal`] 同一個判斷；
+/// 給了橋核心才會建遠端開窗與夥伴遠端操作。`data_dir`＝橋的工作資料夾（bridge.json、啟動偏好都在這裡），與 `Config::data_dir` 同一個
+fn launch_env_for(o: &RunOpts, data_dir: &std::path::Path) -> Option<Arc<dyn crate::bridge::launcher::LaunchEnv>> {
+    (cfg!(headless_term) && wants_terminal(o)).then(|| Arc::new(crate::bridge::launcher::SystemEnv::new(data_dir.to_path_buf())) as Arc<dyn crate::bridge::launcher::LaunchEnv>)
+}
+
 /// 自動回信模式給沒有互動視窗的主機用：不接終端服務，也就不會下載終端程式（#2863）
-#[cfg(any(headless_term, test))]
 pub(crate) fn wants_terminal(o: &RunOpts) -> bool {
     !o.respond
 }
@@ -304,10 +310,16 @@ pub(crate) fn wants_terminal(o: &RunOpts) -> bool {
 /// 接上內建終端服務（#2863）。先試拿收信鎖：另一個收信者在跑時不去動它的終端對照表（拿不到就照舊由 `start_with` 回報）
 #[cfg(headless_term)]
 fn connect_terminal(work_dir: &std::path::Path) {
+    connect_terminal_with(work_dir, crate::launch::term::start_headless);
+}
+
+/// [`connect_terminal`] 的本體，「接上」那一步由呼叫端給（測試看有沒有被叫到）
+#[cfg(headless_term)]
+pub(crate) fn connect_terminal_with(work_dir: &std::path::Path, start: impl FnOnce(&std::path::Path)) {
     use crate::bridge::lock::BridgeLock;
     match BridgeLock::acquire(work_dir, std::process::id(), crate::heartbeat::pid_alive) {
         Ok(lock) => {
-            crate::launch::term::start_headless(work_dir);
+            start(work_dir);
             lock.release();
         }
         Err(_) => elog!("asn-bridge：拿不到收信鎖，這次不接內建終端服務"),
@@ -419,6 +431,18 @@ mod tests {
         assert_eq!(parse_args(&a(&[]), None).unwrap(), Cmd::Help);
         assert_eq!(parse_args(&a(&["--help"]), None).unwrap(), Cmd::Help);
         assert_eq!(parse_args(&a(&["-h"]), None).unwrap(), Cmd::Help);
+    }
+
+    #[test]
+    fn _2863_3c_接終端的模式才接遠端開窗_自動回信不接() {
+        let d = tempfile::tempdir().unwrap();
+        let of = |o: RunOpts| launch_env_for(&o, d.path()).is_some();
+        assert_eq!(of(RunOpts::default()), cfg!(headless_term), "run");
+        assert_eq!(of(RunOpts { engine_only: true, ..Default::default() }), cfg!(headless_term), "--engine-only");
+        assert!(!of(RunOpts { respond: true, ..Default::default() }), "--respond 沒有終端");
+        // 接線：run() 交給橋核心的就是這一份，不是寫死的 None
+        let src = include_str!("headless.rs");
+        assert!(src.contains(concat!("start_with(cfg, relay.clone(), anon_url, ", "launch)")) && src.contains(concat!("let launch = ", "launch_env_for(&o, &work_dir);")));
     }
 
     #[test]

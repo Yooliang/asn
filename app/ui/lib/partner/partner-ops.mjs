@@ -41,6 +41,9 @@ export const CLOSED_REASONS = Object.freeze({
   noConsent: '到那台的 設定 → 視窗與系統匣，勾「允許我的其他設備替這台開新視窗」',
   noProfile: '那台還找不到 Claude，裝好後約一分鐘會自動更新',
   noCwd: '到那台的 設定 → 啟動設定，在「可以開新夥伴的資料夾」加上資料夾',
+  // 沒有視窗的版本（asn-bridge）沒有設定頁
+  headlessNoConsent: '到那台執行 asn-bridge remote on',
+  headlessNoCwd: '到那台進要用的資料夾執行一次 claude 並按信任，約一分鐘後會自動更新',
 })
 
 export const REASON = {

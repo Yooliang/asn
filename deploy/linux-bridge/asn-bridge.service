@@ -1,0 +1,54 @@
+# ASN 完整模式單元範本（asn-bridge run：收發信，加上遠端開夥伴、關閉、喚醒、詳情；說明見 docs/design/LINUX-HEADLESS.md「無視窗版接上遠端開窗」）。
+# 使用方式：複製成 /etc/systemd/system/asn-bridge.service，把下面三個 <佔位> 換成實際值，再 daemon-reload、enable --now。
+#   <USER>      跑夥伴的 Linux 帳號（該帳號已安裝並登入 claude；不要用 root）
+#   <HOME>      該帳號的家目錄（ASN 資料夾放 <HOME>/.asn）
+#   <NODE_ID>   這台主機的節點代號
+#
+# 權限：這個服務開出的夥伴，權限等於執行它的帳號。那個帳號能讀、能改、能刪的東西，夥伴都做得到；
+# 同一個帳號登入的其他設備（遠端管理開著時）可以叫這台開夥伴。要縮小範圍，就用一個權限較少的專用帳號跑。
+#
+# 限制：保留 User=（非 root）與 NoNewPrivileges=true（夥伴不能用 sudo 之類的方式提權）。
+# 另外兩個範本有、這裡刻意不放的限制（夥伴是這個服務的子程序，會繼承它們）：
+#   ProtectSystem=strict  整個檔案系統變唯讀，等於夥伴改不了任何檔
+#   ReadWritePaths=       只在檔案系統被鎖成唯讀時才有意義；而且夥伴要改哪個資料夾事先列不出來
+#   PrivateTmp=true       夥伴看到的 /tmp 是這個服務私有的一份，和你登入看到的不同；服務重啟後舊的終端服務還留在舊的那一份
+#
+# 停止與重啟：KillMode=process 讓 systemctl stop／restart 只結束橋本身，終端服務與夥伴繼續跑，橋再起來後會認回它們。
+# 代價：停掉服務之後夥伴仍在執行、仍在用額度。要連終端服務和夥伴一起收掉，在服務「還在跑」的時候執行：
+#   sudo systemctl kill --kill-who=all asn-bridge.service
+# （會結束這個服務底下的每一個程序，夥伴手上沒存的工作會中斷；已經先 stop 了就重新 start 再執行這一行。）
+# disable 或刪掉單元檔也不會收掉它們。
+#
+# 金鑰不寫在單元裡：ASN 節點金鑰放 <HOME>/.asn/<NODE_ID>.key（權限 600，資料夾 700），或在 EnvironmentFile 內設 ASN_RELAY_KEY。
+# claude 的登入：夥伴視窗不會拿到服務環境裡的 CLAUDE_CODE_OAUTH_TOKEN 這類變數，請先用 <USER> 執行一次 claude 登入。
+# 遠端管理開關：用 <USER> 執行 asn-bridge remote status | on | off。
+# 同一個節點只能有一個收信者：和 asn-inbox.service、asn-respond.service 不要同時啟用。
+[Unit]
+Description=ASN 完整模式（節點 <NODE_ID>）
+After=network-online.target
+Wants=network-online.target
+Conflicts=asn-inbox.service asn-respond.service
+
+[Service]
+Type=simple
+User=<USER>
+Environment=ASN_HOME=<HOME>/.asn
+Environment=ASN_RELAY_ID=<NODE_ID>
+Environment=HOME=<HOME>
+# 要找得到 claude（其他要開的 CLI 也一樣）；裝在別處就把那個資料夾加進來
+Environment=PATH=<HOME>/.local/bin:/usr/local/bin:/usr/bin:/bin
+# 夥伴要能輸出中文
+Environment=LANG=C.UTF-8
+# 祕密（必要時 ASN_RELAY_KEY）放這個檔，不放在單元裡（權限 600、只有 root 讀得到）
+#EnvironmentFile=/etc/asn/bridge.env
+ExecStart=/usr/local/bin/asn-bridge run
+Restart=on-failure
+RestartSec=15
+# 撞到另一個收信者（結束碼 3）、設定錯誤（結束碼 2，例如找不到金鑰）不要一直重啟
+RestartPreventExitStatus=3 2
+TimeoutStopSec=30
+KillMode=process
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

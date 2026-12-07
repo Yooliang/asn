@@ -2,7 +2,7 @@
 use super::*;
 use crate::bridge::compact::{Ctx, Ledger, Win, LEDGER_FILE};
 
-mod abandon; mod calibrate;
+mod abandon; mod calibrate; mod headless_off;
 mod flush;
 mod gauge;
 mod handoff_text;

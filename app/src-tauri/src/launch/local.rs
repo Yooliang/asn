@@ -304,6 +304,18 @@ pub(super) fn start_window(title: &str, command: &str, args: &[String], cwd: &Pa
     start_window_noted(title, command, args, cwd, hidden).map(|o| o.pid)
 }
 
+/// 現在開不了新視窗的白話原因（#2863 3c）：只有沒有視窗版會有，和開窗本體用同一個判斷
+pub(crate) fn relaunch_blocked() -> Option<String> {
+    #[cfg(headless_term)]
+    {
+        headless_open::preflight()
+    }
+    #[cfg(not(headless_term))]
+    {
+        None
+    }
+}
+
 /// 同 [`start_window`]，另外帶回「改用一般視窗」的提示（只有第一次有，給開新夥伴的畫面顯示）
 pub(super) fn start_window_noted(title: &str, command: &str, args: &[String], cwd: &Path, hidden: bool) -> Result<super::win_term::Opened, String> {
     #[cfg(windows)]

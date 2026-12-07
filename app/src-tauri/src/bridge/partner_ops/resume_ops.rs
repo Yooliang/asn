@@ -85,7 +85,7 @@ impl PartnerOps {
             Err(_) => return failed("原本的工作資料夾不在這台電腦允許的清單內，不能從遠端喚醒"),
         };
         if !cfg.cwd_allow.iter().any(|a| *a == canon) {
-            return failed(format!("原本的工作資料夾（{}）不在這台電腦允許的清單內，不能從遠端喚醒；要先在電腦的設定加入，或到電腦前自己開", clean(&cwd, 120)));
+            return failed(format!("原本的工作資料夾（{}）不在這台電腦允許的清單內，不能從遠端喚醒；{}", clean(&cwd, 120), self.env.allow_folder_hint()));
         }
         if !canon.is_dir() {
             return failed("原本的工作資料夾已經不存在了");
@@ -268,6 +268,10 @@ impl PartnerOps {
         if !is_compliant(&t.name) {
             self.log.line(&format!("partner_op handover refused: window name is not valid, session={}", t.session_id));
             return failed(crate::launch::resume_name::NAME_RULE_TEXT);
+        }
+        // 開不了新視窗就不要請前任寫交接（寫完也換不了班）；真正關舊視窗前 `reopen` 會再問一次
+        if let Err(e) = self.reopen_preflight() {
+            return failed(e);
         }
         // 請它寫交接的訊息與子代理件數照視窗名送、查：同名的活視窗不只一扇時送不準，什麼都還沒動就擋下
         if self.shares_name_with_other(&t) {

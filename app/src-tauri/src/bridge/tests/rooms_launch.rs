@@ -1,6 +1,6 @@
 //! 第二段（群組、附件、孤兒、舊橋退出後接手）與第三段（遠端開視窗）的整合測試。
 //! 只連 127.0.0.1 的假後端、假 worker、假視窗程式；工作資料夾都是暫存資料夾，不碰真的 bridge.pid。
-use super::*;
+use super::*; mod headless_2863;
 use crate::nowin::NoWindow;
 use crate::bridge::launcher::{self, LaunchEnv, Launched, Launcher};
 use crate::bridge::rooms::{room_uuid, ROOM_HINT};
@@ -595,7 +595,7 @@ struct FakeEnv {
     /// 設定裡多放一個沒寫 engine 的自訂視窗設定（id＝custom）
     blank_engine: bool,
     /// asn終端（#931）：設定裡放 gemini／grok；同意、終端服務、CLI 偵測三個條件可隨時切換；start_term 收到的（工具, 名稱, 資料夾）
-    term_profiles: bool,
+    term_profiles: bool, windowless: bool,   // windowless＝沒有視窗版（#2863 3c）
     term_consent: std::sync::atomic::AtomicBool,
     term_active: std::sync::atomic::AtomicBool,
     term_cli: std::sync::atomic::AtomicBool,
@@ -630,7 +630,7 @@ impl FakeEnv {
             start_models: Mutex::new(vec![]),
             agy_list: None,
             blank_engine: false,
-            term_profiles: false,
+            term_profiles: false, windowless: false,
             term_consent: std::sync::atomic::AtomicBool::new(false),
             term_active: std::sync::atomic::AtomicBool::new(false),
             term_cli: std::sync::atomic::AtomicBool::new(false),
@@ -646,7 +646,7 @@ impl FakeEnv {
     }
 }
 impl LaunchEnv for FakeEnv {
-    fn models(&self) -> Value {
+    fn windowless(&self) -> bool { self.windowless } fn models(&self) -> Value {
         self.models.clone()
     }
     fn screen_code(&self, name: &str) -> Option<&'static str> {
