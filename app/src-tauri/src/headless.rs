@@ -217,7 +217,11 @@ fn run(o: RunOpts) -> i32 {
             }
         };
         relay.set_bridge_running(true);
+        // 回報這台使用中的 Claude 帳號（#2856）：桌面版額度列的帳號信箱靠它；原因與失敗寫 bridge.log
+        let acct_log = Arc::new(crate::bridge::core::BridgeLog::new(Some(work_dir.join("bridge.log"))));
+        let acct = crate::rt::spawn(crate::headless_acct::run(relay.clone(), acct_log));
         wait_for_stop().await;
+        acct.abort();
         say("asn-bridge：收到停止訊號，收尾中");
         relay.set_bridge_running(false);
         running.stop();
@@ -272,10 +276,13 @@ fn run_inbox(node: &str, relay_home: &std::path::Path, work_dir: std::path::Path
             }
         };
         let main = crate::rt::spawn(crate::inbox_mode::run_loop(relay.clone(), store, cfg, log.clone(), wake, shutdown.clone()));
+        // 回報這台使用中的 Claude 帳號（#2856）：桌面版額度列的帳號信箱靠它
+        let acct = crate::rt::spawn(crate::headless_acct::run(relay.clone(), log.clone()));
         wait_for_stop().await;
         say("asn-bridge：收到停止訊號，收尾中");
         shutdown.notify_one();
         let _ = tokio::time::timeout(std::time::Duration::from_secs(3), main).await;
+        acct.abort();
         if let Some(b) = bell {
             b.abort();
         }
