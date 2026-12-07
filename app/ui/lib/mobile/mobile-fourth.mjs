@@ -5,13 +5,19 @@
 // 只放純邏輯（內頁的描述、計時），node 與瀏覽器都能跑，不碰 DOM、不碰瀏覽記錄（瀏覽記錄在 mobile-nav.mjs）。
 import { guideByKey } from '../settings/guides.mjs'
 import { SETTING_SHEET_KEYS, settingIcon } from './mobile-settings.mjs'
+import { ADVANCED_KEY, ADVANCED_TEXT, advancedVendorOf } from '../settings/advanced.mjs'
 
 export const PAGE_TAB = 'page'   // 第四格是內頁、正在看它時 nav.tab 的值
 export const FOURTH_KEEP_MS = 180000   // 離開內頁後保留多久（3 分鐘），用絕對時間判斷：App 在背景時照樣算
 
 // ---------- 內頁的描述：{ kind, ... } ----------
-// 設定的某一項：cat＝分類鍵（設備與帳號不算，它有自己的內頁）；沒有這個分類回 null
-export const settingPage = key => (SETTING_SHEET_KEYS.includes(key) ? { kind: 'setting', cat: key } : null)
+// 設定的某一項：cat＝分類鍵（設備與帳號不算，它有自己的內頁），進階設定的某一家是 advanced:<家>；沒有這個分類回 null
+export const settingPage = key => (SETTING_SHEET_KEYS.includes(key) || advancedVendorOf(key) ? { kind: 'setting', cat: key } : null)
+// 第四格的分頁字跟內頁標題不同的情況（回空字串＝照標題）：進階設定的某一家，標題是那一家，分頁字維持「進階設定」
+export function pageTabName(raw) {
+  const p = normalizePage(raw)
+  return p?.kind === 'setting' && advancedVendorOf(p.cat) ? ADVANCED_TEXT.title : ''
+}
 // 使用指引：guide＝正在看哪一篇（空字串＝篇目列表）
 export const guidePage = (key = '') => ({ kind: 'guide', guide: guideByKey(key) ? key : '' })
 // 設備與帳號：node＝正在看哪一台的細部（空字串＝設備列表）
@@ -38,11 +44,12 @@ export function pageIcon(raw, acctTab = 'devices') {
   return p.kind === 'guide' ? 'guide' : 'plus'
 }
 export const samePage = (a, b) => JSON.stringify(normalizePage(a)) === JSON.stringify(normalizePage(b))
-// 內頁自己的層（由外往內）：指引單篇的下面是篇目列表、設備細部的下面是設備列表、開新夥伴第 2 步的下面是第 1 步；返回鍵一層一層退，退到頭才收起內頁
+// 內頁自己的層（由外往內）：指引單篇的下面是篇目列表、設備細部的下面是設備列表、開新夥伴第 2 步的下面是第 1 步、進階設定某一家的下面是各家清單；返回鍵一層一層退，退到頭才收起內頁
 export function pageLayers(raw) {
   const p = normalizePage(raw)
   if (!p) return []
   if (p.kind === 'guide' && p.guide) return [guidePage(), p]
+  if (p.kind === 'setting' && advancedVendorOf(p.cat)) return [settingPage(ADVANCED_KEY), p]
   if (p.kind === 'acct' && p.node) return [acctPage(), p]
   if (p.kind === 'launch' && p.step === 2) return [launchPage(), p]
   return [p]

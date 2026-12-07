@@ -12,8 +12,8 @@ const THIS = fileURLToPath(import.meta.url), NAME = 'mobile' + 'CatSummary'
 import { normalizeNav, pageNav, tabNav } from '../../ui/lib/mobile/mobile.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 test('分類：只放手機有的設定，鍵、名稱、圖示都沿用電腦版的分類定義', () => {
-  assert.deepEqual(MOBILE_SETTING_KEYS, ['me', 'devices', 'accounts', 'cloud', 'look', 'notify', 'update', 'about'])   // 0.2.18：外觀（復古 Aero／現代）在雲端代理之後，和電腦版同一個順序   // #268、#650：設備與帳號拆成兩列，順序與電腦版一致；#756：雲端代理獨立一列
-  assert.deepEqual(SETTING_SHEET_KEYS, ['me', 'cloud', 'look', 'notify', 'update', 'about'])
+  assert.deepEqual(MOBILE_SETTING_KEYS, ['me', 'devices', 'accounts', 'advanced', 'cloud', 'look', 'notify', 'update', 'about'])   // #2923：進階設定排在帳號後；0.2.18：外觀（復古 Aero／現代）在雲端代理之後，和電腦版同一個順序   // #268、#650：設備與帳號拆成兩列，順序與電腦版一致；#756：雲端代理獨立一列
+  assert.deepEqual(SETTING_SHEET_KEYS, ['me', 'advanced', 'cloud', 'look', 'notify', 'update', 'about'])
   assert.ok(!MOBILE_SETTING_KEYS.includes('known'), '認得的電腦已併進設備頁')
   const rows = mobileSettingRows({})
   assert.deepEqual(rows.map(r => r.key), MOBILE_SETTING_KEYS)
@@ -110,6 +110,6 @@ test('設備與帳號（#268）：設定列表點了開名單設備卡「選項�
   const js = jsSource('ui/pages/m/m.js')
   assert.match(js, /const openSetting = key => \{ if \(ACCT_SETTING_KEYS\.includes\(key\)\) void openAcct\(\{ tab: key \}\); else askBeforeLeave\(settingPage\(key\), \(\) => fourthNav\.openPage\(settingPage\(key\)\)\) \}/)
   assert.match(js, /devices: acctDevs\.value, accountCount:/, '摘要用同一份設備列表與帳號數')
-  assert.match(js, /const tabLabel = t => tabLabelOf\(t, fourthTitle\.value\)/, '第四格有內頁時，分頁字是內頁的標題（fourthTitle，#1429）')
+  assert.match(js, /const tabLabel = t => tabLabelOf\(t, pageTabName\(fourthPage\.value\) \|\| fourthTitle\.value\)/, '第四格有內頁時，分頁字是內頁的標題（fourthTitle，#1429）；進階設定的某一家維持「進階設定」（#2923）')
   assert.match(js, /const fourthTitle = computed\(/)
 })

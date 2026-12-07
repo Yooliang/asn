@@ -1,7 +1,7 @@
 {
  "version": 1,
  "min": 44,
- "total": 9,
+ "total": 24,
  "scenarios": {
   "m-set-about-360": 0,
   "m-set-about-aero": 0,
@@ -12,6 +12,9 @@
   "m-set-accounts-error": 0,
   "m-set-accounts-line": 3,
   "m-set-accounts-modern": 3,
+  "m-set-advanced-aero": 5,
+  "m-set-advanced-line": 5,
+  "m-set-advanced-modern": 5,
   "m-set-cloud-aero": 0,
   "m-set-cloud-busy": 0,
   "m-set-cloud-empty": 0,
@@ -110,6 +113,126 @@
    "text": "這支手機",
    "cls": "m-dv-dev",
    "w": 94,
+   "h": 40
+  },
+  {
+   "scenario": "m-set-advanced-aero",
+   "tag": "button",
+   "text": "查看「Claude」的詳情",
+   "cls": "asn-btn",
+   "w": 100,
+   "h": 40
+  },
+  {
+   "scenario": "m-set-advanced-aero",
+   "tag": "button",
+   "text": "查看「Codex」的詳情",
+   "cls": "asn-btn",
+   "w": 100,
+   "h": 40
+  },
+  {
+   "scenario": "m-set-advanced-aero",
+   "tag": "button",
+   "text": "查看「Gemini」的詳情",
+   "cls": "asn-btn",
+   "w": 100,
+   "h": 40
+  },
+  {
+   "scenario": "m-set-advanced-aero",
+   "tag": "button",
+   "text": "查看「Grok」的詳情",
+   "cls": "asn-btn",
+   "w": 100,
+   "h": 40
+  },
+  {
+   "scenario": "m-set-advanced-aero",
+   "tag": "button",
+   "text": "查看「pi」的詳情",
+   "cls": "asn-btn",
+   "w": 100,
+   "h": 40
+  },
+  {
+   "scenario": "m-set-advanced-line",
+   "tag": "button",
+   "text": "查看「Claude」的詳情",
+   "cls": "asn-btn",
+   "w": 100,
+   "h": 40
+  },
+  {
+   "scenario": "m-set-advanced-line",
+   "tag": "button",
+   "text": "查看「Codex」的詳情",
+   "cls": "asn-btn",
+   "w": 100,
+   "h": 40
+  },
+  {
+   "scenario": "m-set-advanced-line",
+   "tag": "button",
+   "text": "查看「Gemini」的詳情",
+   "cls": "asn-btn",
+   "w": 100,
+   "h": 40
+  },
+  {
+   "scenario": "m-set-advanced-line",
+   "tag": "button",
+   "text": "查看「Grok」的詳情",
+   "cls": "asn-btn",
+   "w": 100,
+   "h": 40
+  },
+  {
+   "scenario": "m-set-advanced-line",
+   "tag": "button",
+   "text": "查看「pi」的詳情",
+   "cls": "asn-btn",
+   "w": 100,
+   "h": 40
+  },
+  {
+   "scenario": "m-set-advanced-modern",
+   "tag": "button",
+   "text": "查看「Claude」的詳情",
+   "cls": "asn-btn",
+   "w": 100,
+   "h": 40
+  },
+  {
+   "scenario": "m-set-advanced-modern",
+   "tag": "button",
+   "text": "查看「Codex」的詳情",
+   "cls": "asn-btn",
+   "w": 100,
+   "h": 40
+  },
+  {
+   "scenario": "m-set-advanced-modern",
+   "tag": "button",
+   "text": "查看「Gemini」的詳情",
+   "cls": "asn-btn",
+   "w": 100,
+   "h": 40
+  },
+  {
+   "scenario": "m-set-advanced-modern",
+   "tag": "button",
+   "text": "查看「Grok」的詳情",
+   "cls": "asn-btn",
+   "w": 100,
+   "h": 40
+  },
+  {
+   "scenario": "m-set-advanced-modern",
+   "tag": "button",
+   "text": "查看「pi」的詳情",
+   "cls": "asn-btn",
+   "w": 100,
    "h": 40
   }
  ]

@@ -1,5 +1,5 @@
-// 「換帳號後自動選繼續」共用元件 AsnOtherAccountAuto（#2725 的開關）：電腦設定的帳號頁與手機的帳號頁用這一份。
-// 這是 Claude 帳號的事，所以放在帳號頁，不放在「個人」頁（個人頁管的是 ASN 登入帳號；#2915）。
+// 「換帳號後自動選繼續」共用元件 AsnOtherAccountAuto（#2725 的開關）：電腦與手機的「進階設定 → Claude」用這一份（#2923）。
+// 這是 Claude 專屬的事，不放在「個人」頁（個人頁管的是 ASN 登入帳號；#2915），也不放在帳號頁。
 // 只負責畫與發事件；讀、存與錯誤在 lib/settings/other-account-auto.mjs 的 otherAccountAutoState，由殼接上。
 //   split＝電腦（set-card、label.chk）、stack＝手機（m-card、m-check）；開關與說明的字、class 照原本在個人頁時的樣子。
 import { OTHER_ACCOUNT_AUTO_LABEL, OTHER_ACCOUNT_AUTO_NOTE } from '../lib/settings/other-account-auto.mjs'

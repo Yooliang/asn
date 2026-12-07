@@ -75,7 +75,7 @@ export const LoginPanel = {
     </section>`,
 }
 
-// 設定「帳號」頁的「換帳號後自動選繼續」（#2725；#2915 從「個人」頁搬過去）：畫面用手機同一個元件 AsnOtherAccountAuto。
+// 設定「進階設定 → Claude」的「換帳號後自動選繼續」（#2725；#2923 從帳號頁搬過去）：畫面用手機同一個元件 AsnOtherAccountAuto。
 // 這是帳號層設定，沒登入不顯示；問不到登入狀態時照樣顯示（勾選框變灰、寫原因），不能整塊無聲消失。
 export const OtherAccountAutoPanel = {
   components: { AsnOtherAccountAuto },

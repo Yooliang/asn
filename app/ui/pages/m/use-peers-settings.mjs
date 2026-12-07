@@ -41,6 +41,7 @@ import { LOOK_CUSTOM, MOBILE_FIXED_LOOK } from '../../lib/settings/look-info.mjs
 import { updateItems } from '../../parts/update-panel.mjs'
 import { phoneGuide, phoneGuideList } from '../../lib/mobile/mobile-guides.mjs'
 import { ACCT_SETTING_KEYS, mobileSettingRows, mobileSettingTitle } from '../../lib/mobile/mobile-settings.mjs'
+import { ADVANCED_KEY, ADVANCED_TEXT, advancedKey, advancedVendorOf } from '../../lib/settings/advanced.mjs'
 import {
   PAGE_TAB, FOURTH_KEEP_MS, LEAVE_ASK_TEXT, fourthExpired, guidePage, launchPage, needsLeaveAsk,
   settingPage
@@ -206,6 +207,11 @@ export function usePeersSettings({ playNewVersion, noticeLog, fourthPage }) {
     const settingRows = computed(() => mobileSettingRows({ skin: prefs.skin, name: myName.value, hasUpload: selfHasUpload.value, vibrateNudge: prefs.vibrateNudge, vibrateMsg: prefs.vibrateMsg, updateEnabled: upd.enabled, playView: playView.value, autoUpdate: prefs.autoUpdate, version: info.version, devices: acctDevs.value, accountCount: (acctMy.value?.vendors ?? []).reduce((n, v) => n + v.accounts.length, 0) }))
     const settingCat = computed(() => (fourthPage.value?.kind === 'setting' ? fourthPage.value.cat : ''))
     const settingTitle = computed(() => mobileSettingTitle(settingCat.value))
+    // 進階設定（#2923）：清單 → 某一家是多一層（跟指引單篇一樣），系統返回鍵回清單
+    const advVendor = computed(() => advancedVendorOf(settingCat.value))
+    const isAdvanced = computed(() => settingCat.value === ADVANCED_KEY || advVendor.value !== '')
+    const advancedLayout = ATTRS_ANDROID.layout
+    const openAdvanced = vendor => fourthNav.pushLayer(settingPage(advancedKey(vendor)))
     // 設定 → 更新：版本紀錄從後台公開的 asn_site_releases 讀（Rust 端讀成功的留 10 分鐘），讀不到照實說（#462）
     const rel = reactive(initialReleases())
     let relBusy = false
@@ -383,6 +389,7 @@ export function usePeersSettings({ playNewVersion, noticeLog, fourthPage }) {
       leaveAsk, leaveText, openGuide, lch, lchData, acctSigned, lchCtx, lchDevices, lchElig, lchChoices,
       lchVendors, lchRow, lchPi, lchAuto, lchModelLoader, lchModelChoice, lchModel, reloadLchModels, lchReq,
       lchFormErr, pickLaunchVendor, loadLaunchers, pickLaunchDevice, openLaunch, lchStep2, lchTitle,
-      lchCanNext, nextLaunch, closeLaunch, bindLate
+      lchCanNext, nextLaunch, closeLaunch, bindLate,
+      advVendor, isAdvanced, advancedLayout, openAdvanced, ADVANCED_TEXT
     }
 }

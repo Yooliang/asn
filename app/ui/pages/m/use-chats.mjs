@@ -37,7 +37,7 @@ import { createSendAttachTo } from '../../lib/photo/attach-send.mjs'
 import { MEMBER_NOT_FRIEND, copyText, createGroupApi, memberFriendId } from '../../lib/rooms/groups.mjs'
 import { createRoomHub } from '../../lib/rooms/room-hub.mjs'
 import { ROSTER_CONNECTING_TEXT, ROSTER_LOAD_FAIL_TEXT, roomsNoteText } from '../../lib/account/relogin-bar.mjs'
-import { PAGE_TAB, pageIcon } from '../../lib/mobile/mobile-fourth.mjs'
+import { PAGE_TAB, pageIcon, pageTabName } from '../../lib/mobile/mobile-fourth.mjs'
 import { pageTitle } from '../../lib/mobile/mobile-nav.mjs'
 import {
   bridge, callOn, setLiveCall, info, screen, reloginWatch, nav, fourthSt, fourthNav, lastChat,
@@ -263,7 +263,7 @@ export function useChats() {
     const fourthPage = computed(() => fourthSt.fourth?.page ?? null)
     const fourthTitle = computed(() => (fourthPage.value?.kind === 'launch' ? lchTitle.value : fourthPage.value?.kind === 'acct' ? acctTitle.value : pageTitle(fourthPage.value)))   // 開新夥伴的標題跟著畫面（送出後的進度畫面叫「開新夥伴」）
     const tabIconOf = t => (t === PAGE_TAB ? pageIcon(fourthPage.value, acctCur.value ? 'devices' : acctSw.tab) : tabIcon(t))   // 第四格有內頁時用內頁自己的圖示（設定的某一項＝設定清單那一列的圖）
-    const tabLabel = t => tabLabelOf(t, fourthTitle.value)   // 第四格有內頁時寫內頁的標題
+    const tabLabel = t => tabLabelOf(t, pageTabName(fourthPage.value) || fourthTitle.value)   // 第四格有內頁時寫內頁的標題（進階設定的某一家除外）
     // 內頁的「關閉」：整個收起內頁，回到底下那個分頁（雲端代理的金鑰還在畫面上時先問）
     const closePage = () => askBeforeLeave(null, () => fourthNav.closePage())
     const openBanner = () => { const b = banner.value; banner.value = null; if (b) openChat(b.id) }

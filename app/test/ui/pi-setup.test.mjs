@@ -107,17 +107,19 @@ test('接線：設定頁有區塊與四個指令；樞紐只在使用者按同�
   for (const c of ['pi_setup_status', 'pi_setup_install', 'pi_setup_remove']) assert.ok(lib.includes(`async fn ${c}(`) && lib.includes(`${c},`), `${c} 要定義也要註冊`)
 })
 
-// ---------- 真的用 Vue 轉成 HTML 看設定頁（啟動設定那一類） ----------
+// ---------- 真的用 Vue 轉成 HTML 看設定頁（進階設定 → pi，#2923） ----------
 const render = async piSetup => {
   globalThis.Vue = Vue
-  const st = { launch: { tools: [], maxPerHour: 6, cwdList: [], cwdSuggest: [], cwdMsg: '' }, piSetup }
-  const app = Vue.createSSRApp({ render: () => Vue.h(SettingsPanel, { st, catKey: 'launch', meAv: '' }) })
+  const st = { piSetup }
+  const app = Vue.createSSRApp({ render: () => Vue.h(SettingsPanel, { st, catKey: 'advanced:pi', meAv: '' }) })
   return renderToString(app)
 }
 const buttons = html => [...html.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map(m => m[1])
 
-test('畫面：沒有 pi＝整區不出現；還沒啟用＝只有「啟用…」，沒有同意說明', async () => {
-  assert.ok(!(await render(null)).includes(PI_SETUP_TEXT.title))
+test('畫面：狀態還沒查到＝不出互通區塊、寫讀不到；還沒啟用＝只有「啟用…」，沒有同意說明', async () => {
+  const none = await render(null)
+  assert.ok(!none.includes(PI_SETUP_TEXT.title))
+  assert.ok(none.includes('暫時讀不到 pi 的狀態。'))
   const html = await render(piSetupView(S()))
   assert.ok(html.includes(PI_SETUP_TEXT.title) && html.includes(PI_SETUP_TEXT.off))
   assert.deepEqual(buttons(html).filter(b => [PI_SETUP_TEXT.ask, PI_SETUP_TEXT.agree, PI_SETUP_TEXT.cancel, PI_SETUP_TEXT.remove].includes(b)), [PI_SETUP_TEXT.ask])

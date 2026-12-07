@@ -1,4 +1,4 @@
-// #2915：「換帳號後自動選繼續」是 Claude 帳號的事，放在帳號頁，不放在「個人」頁。
+// #2915：「換帳號後自動選繼續」是 Claude 的事，不放在「個人」頁。#2923 起放在「進階設定 → Claude」，也不在帳號頁。
 // 電腦掛真的 SettingsPanel（指令走假的 __TAURI__）；手機拿 m.html 裡真的那一行標籤掛起來。帳號清單讀不到時開關照樣要在。
 // tauri.mjs 在載入時就把 __TAURI__ 抓起來，所以要先放假的、再動態載入設定頁；node --test 每支測試檔各自一個行程。
 import { test } from 'node:test'
@@ -39,17 +39,15 @@ const boxOf = m => m.find(`input[aria-label="${OTHER_ACCOUNT_AUTO_LABEL}"]`)
 // 斷言只拿字串與布林比，不要把畫面節點交給 assert：斷言失敗時 Node 會展開整棵假 DOM 組訊息，記憶體吃到幾十 GB
 const has = (m, sel) => m.find(sel) !== null
 
-test('#2915 電腦帳號頁：帳號清單讀不到時開關照樣在，值照後台打勾；按了存進後台', async () => {
+test('#2915／#2923 電腦 Claude 頁：帳號清單讀不到時開關照樣在，值照後台打勾；按了存進後台', async () => {
   reset()
-  const m = mountDesk('accounts')
+  const m = mountDesk('advanced:claude')
   try {
     await settle(m)
-    assert.equal(m.find('.dv-none').textContent, ROSTER_TEXT.noList, '前提：這一頁的帳號清單讀不到')
     const box = boxOf(m)
-    assert.ok(box !== null, '開關在帳號頁')
+    assert.ok(box !== null, '開關在進階設定的 Claude 頁')
     assert.equal(box.checked, true)
     assert.equal(box.disabled, false)
-    assert.equal(has(m, `.dv-acctpage input[aria-label="${OTHER_ACCOUNT_AUTO_LABEL}"]`), true, '在帳號頁那一塊裡面')
     assert.ok(m.container.textContent.includes(OTHER_ACCOUNT_AUTO_NOTE), '說明字照舊')
     await m.trigger(box, 'change', { checked: false }); await settle(m)
     assert.deepEqual(calls.filter(c => c[0] === 'auth_other_account_auto_set'), [['auth_other_account_auto_set', { on: false }]])
@@ -70,39 +68,51 @@ test('#2915 電腦「個人」頁完全沒有這個開關，也不再去讀它',
   } finally { m.unmount() }
 })
 
-test('#2915 電腦帳號頁：沒登入不顯示；問不到登入狀態時仍顯示、變灰並寫原因', async () => {
+test('#2923 電腦帳號頁已經沒有這個開關，也不再去讀它（清單照舊）', async () => {
+  reset()
+  const m = mountDesk('accounts')
+  try {
+    await settle(m)
+    assert.equal(m.find('.dv-none').textContent, ROSTER_TEXT.noList, '前提：走到帳號頁')
+    assert.equal(boxOf(m) !== null, false, '帳號頁沒有這個開關')
+    assert.ok(!m.container.textContent.includes(OTHER_ACCOUNT_AUTO_NOTE))
+    assert.deepEqual(calls.filter(c => c[0] === 'auth_other_account_auto_get'), [])
+  } finally { m.unmount() }
+})
+
+test('#2915 電腦 Claude 頁：沒登入不顯示；問不到登入狀態時仍顯示、變灰並寫原因', async () => {
   reset({ signedIn: false })
-  const out = mountDesk('accounts')
+  const out = mountDesk('advanced:claude')
   try {
     await settle(out)
     assert.equal(boxOf(out) !== null, false, '沒登入不顯示')
     assert.deepEqual(calls.filter(c => c[0] === 'auth_other_account_auto_get'), [])
   } finally { out.unmount() }
   reset({ statusFail: '暫時連不上' })
-  const bad = mountDesk('accounts')
+  const bad = mountDesk('advanced:claude')
   try {
     await settle(bad)
     const box = boxOf(bad)
     assert.ok(box !== null, '不能整塊無聲消失')
     assert.equal(box.disabled, true)
     assert.equal(box.checked, false)
-    assert.ok(bad.find('.dv-acctpage').textContent.includes('暫時連不上'), '寫出原因')
+    assert.ok(bad.container.textContent.includes('暫時連不上'), '寫出原因')
   } finally { bad.unmount() }
 })
 
 // ---- 手機：m.html 裡真的那一行標籤 ----
 const TAG = /<asn-other-account-auto [^>]*><\/asn-other-account-auto>/.exec(HTML)?.[0] ?? ''
-const mountPhone = ({ tab = 'accounts', signedIn = true, on = true, msg = '' } = {}) => {
+const mountPhone = ({ signedIn = true, on = true, msg = '' } = {}) => {
   const pressed = []
   const Host = {
     components: { AsnOtherAccountAuto },
-    setup: () => ({ acctSw: { tab }, acct: { signed_in: signedIn }, acctMy: null, autoOn: on, autoBusy: false, autoMsg: msg, toggleAuto: el => pressed.push(el) }),
+    setup: () => ({ acct: { signed_in: signedIn }, autoOn: on, autoBusy: false, autoMsg: msg, toggleAuto: el => pressed.push(el) }),
     template: `<div>${TAG}</div>`,
   }
   return { pressed, m: mountComponent(Host) }
 }
 
-test('#2915 手機帳號分頁：帳號清單讀不到（acctMy 是 null）時開關照樣在，按了把勾選框交給殼', async () => {
+test('#2915 手機：開關照後台打勾、存不成寫原因，按了把勾選框交給殼', async () => {
   assert.ok(TAG, '前提：m.html 有這一行標籤')
   const { m, pressed } = mountPhone({ msg: '這項設定沒有存成，請稍後再試' })
   try {
@@ -118,11 +128,9 @@ test('#2915 手機帳號分頁：帳號清單讀不到（acctMy 是 null）時�
   } finally { m.unmount() }
 })
 
-test('#2915 手機：設備分頁與沒登入時不顯示；讀不到值時變灰不打勾', async () => {
-  for (const over of [{ tab: 'devices' }, { signedIn: false }]) {
-    const { m } = mountPhone(over)
-    try { await settle(m); assert.equal(has(m, 'input'), false, JSON.stringify(over)) } finally { m.unmount() }
-  }
+test('#2915 手機：沒登入時不顯示；讀不到值時變灰不打勾', async () => {
+  const out = mountPhone({ signedIn: false }).m
+  try { await settle(out); assert.equal(has(out, 'input'), false) } finally { out.unmount() }
   const { m } = mountPhone({ on: null })
   try {
     await settle(m)
@@ -131,9 +139,11 @@ test('#2915 手機：設備分頁與沒登入時不顯示；讀不到值時變�
   } finally { m.unmount() }
 })
 
-test('#2915 手機接線：開關在帳號內頁、個人頁沒有；元件有註冊、值接共用的狀態', () => {
+test('#2915／#2923 手機接線：開關在設定內頁的進階設定裡，帳號與個人頁沒有；元件有註冊、值接共用的狀態', () => {
   const acctPage = HTML.slice(HTML.indexOf("fourthPage.kind === 'acct'"), HTML.indexOf("fourthPage.kind === 'setting'"))
-  assert.ok(acctPage.includes(TAG), '在帳號內頁裡')
+  assert.ok(acctPage.length > 0 && !acctPage.includes('<asn-other-account-auto'), '不在帳號內頁')
+  const advanced = HTML.slice(HTML.indexOf('<asn-advanced-settings'), HTML.indexOf('</asn-advanced-settings>'))
+  assert.ok(advanced.includes(TAG), '在進階設定裡')
   assert.equal(HTML.split('<asn-other-account-auto').length, 2, '整頁只有一個')
   const profileTag = /<asn-profile-panel [^\n]*<\/asn-profile-panel>/.exec(HTML)[0]
   assert.ok(!/auto-on|toggle-auto/.test(profileTag), '個人頁不再收這個開關的值')

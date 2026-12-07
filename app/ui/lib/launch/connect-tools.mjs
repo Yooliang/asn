@@ -1,5 +1,5 @@
 // 引導頁第 3 步「連接你的 AI 工具」（#343，只有電腦版）：pi 與 ASN 互通、Claude 外掛。（Claude 額度不在這裡設定：ASN 直接查目前登入的帳號，#1883）
-// 每一項各自勾選、按「完成」才依勾選執行；每項各自顯示結果，失敗不擋人進名單。沒勾的之後可以到「設定 → 啟動設定」補做。
+// 每一項各自勾選、按「完成」才依勾選執行；每項各自顯示結果，失敗不擋人進名單。沒勾的之後可以到「設定 → 進階設定」補做。
 // 純邏輯與元件放一起；這個檔在 node 也要能載入（測試），所以 Vue 只在 setup 裡取用。
 
 import { modStatusLine } from '../settings/mod-line.mjs'
@@ -9,7 +9,7 @@ export const PI_DOC_URL = 'https://github.com/earendil-works/pi'
 
 export const CONNECT_TEXT = {
   head: '連接你的 AI 工具',
-  hint: '勾選要現在做的項目；沒勾的之後可以到「設定 → 啟動設定」再做。',
+  hint: '勾選要現在做的項目；沒勾的之後可以到「設定 → 進階設定」再做。',
   piTitle: 'pi 與 ASN 互通',
   piDesc: '讓你自己開的 pi 也能從名單收發信。',
   piMissing: '沒偵測到 pi，裝好後可以到設定開啟互通',

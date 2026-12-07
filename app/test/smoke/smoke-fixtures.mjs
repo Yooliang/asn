@@ -16,7 +16,7 @@ export const fakeTable = ({ signedIn = true, needsLogin = false } = {}) => ({
   startup_info: startup({ needs_login: needsLogin }),
   auth_status: { signed_in: signedIn, email: signedIn ? 'me@example.com' : null },
   auth_account_info: signedIn ? { email: 'me@example.com', created: '2026-01-01', node_count: 1, this_node_mine: true, name: '測試者' } : null,
-  auth_other_account_auto_get: true,   // 換帳號後自動選繼續（帳號頁；預設開）
+  auth_other_account_auto_get: true,   // 換帳號後自動選繼續（進階設定 → Claude；預設開）
   store_load: { by: 'name', values: { onboard: JSON.stringify({ done: true }), chats: JSON.stringify({ friends: [], logs: {} }), me: JSON.stringify({}) }, fallback: null },
   store_save: null,
   settings_patch: null,   // 個人設定與引導改走欄位級 patch（#2162 ⑦）

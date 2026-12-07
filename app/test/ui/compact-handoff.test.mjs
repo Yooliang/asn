@@ -104,12 +104,12 @@ test('控制器：交接中的列按停止不會開確認框；按「交接」�
   tm.close()
 })
 
-test('設定頁：開關與次數放在「電腦重開後自動接回夥伴」之後、「夥伴共用同一個終端服務」之前，文字照設計稿', () => {
+test('設定頁：開關與次數放在「進階設定 → Claude」（#2923），視窗與系統匣不留一份，文字照設計稿', () => {
   const panel = read('ui/lib/settings/settings-panel.mjs')
-  const a = panel.indexOf('aria-label="電腦重開後自動接回夥伴"')
-  const c = panel.indexOf('aria-label="壓縮自動交接"')
-  const t = panel.indexOf('aria-label="夥伴共用同一個終端服務"')
-  assert.ok(a > 0 && c > a && t > c)
+  const from = panel.indexOf('<template #claude>'), claude = panel.slice(from, panel.indexOf('</asn-advanced-settings>'))
+  const at = ['aria-label="壓縮自動交接"', 'aria-label="壓縮幾次"', 'aria-label="夥伴卡住時跳提示"'].map(s => claude.indexOf(s))
+  assert.ok(from > 0 && at[0] > 0 && at[1] > at[0] && at[2] > at[1], '開關、次數、卡住提示照順序在 Claude 頁')
+  assert.equal(panel.split('aria-label="壓縮自動交接"').length, 2, '整頁只有一個')
   for (const op of ['bridge-compact', 'bridge-compact-n', 'tm-handover']) assert.ok(SETTING_OPS.includes(op), op)
 })
 
