@@ -2,14 +2,14 @@
 // 純計算（zoomAt、clampPan、wheelScale、tapZoom）在 node 測試；createZoom 把它們接到 Pointer Events（觸控與滑鼠同一條路）。
 // 座標都以「圖片沒縮放時的中心」為原點：畫面上的點 = 中心 + 平移 + 倍率 × 圖上的點。
 
+import { clamp } from '../core/clamp.mjs'
+
 export const ZOOM_MIN = 1
 export const ZOOM_MAX = 8
 export const ZOOM_TAP = 2.5          // 雙擊放大到這個倍率；已經放大時雙擊回到 1
 const TAP_MS = 300                   // 兩次點擊算雙擊的間隔
 const TAP_PX = 30                    // 兩次點擊的距離上限
 const WHEEL_K = 0.0015               // 滾輪一格（約 100）≈ 1.16 倍
-
-const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v))
 
 // 以畫面上的點 (px, py)（相對圖片中心）為定點，把倍率改成 s2：那一點底下的內容不動
 export function zoomAt(z, s2, px, py) {

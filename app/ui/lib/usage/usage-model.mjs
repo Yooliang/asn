@@ -9,7 +9,7 @@
 // #2731：「重新起算」（起算點存在後台）與「校準數字」（原名「重新計算」，請夥伴所在的電腦重讀對話記錄）是兩顆鈕；起算相關的畫面資料在 usage-since-view.mjs，操作的狀態機在 usage-since.mjs。
 
 import { USAGE_RECALC_TEXT, USAGE_SINCE_TEXT, usageRecalcErrorText } from '../notice/plain-errors.mjs'
-import { CONTEXT_WARN_PCT } from '../account/context-usage.mjs'
+import { CONTEXT_WARN_PCT, pctOf } from '../account/context-usage.mjs'   // pctOf：後台給的百分比（0～100 的有限數字才算，其餘當沒有）全專案只有這一份
 import { countOf, fmtCount } from './usage-format.mjs'
 import { sinceBar, sincePoint, sinceRows, sinceViewOf } from './usage-since-view.mjs'
 
@@ -64,9 +64,6 @@ export const USAGE_TEXT = Object.freeze({
   failNoApi: USAGE_RECALC_TEXT.failNoApi,   // 失敗的白話句統一放在 notice/plain-errors.mjs
   failNoPartner: USAGE_RECALC_TEXT.failNoPartner,
 })
-
-/** 後台給的百分比：0～100 的有限數字才算，其餘一律當沒有（null） */
-export const pctOf = v => (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 100 ? Math.round(v) : null)
 
 /** 內容用量長條的顏色等級：低於 70 綠（ok）、70～79 黃（mid）、80 以上紅（high）；沒有數字回 null */
 export function ctxTone(pct) {

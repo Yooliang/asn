@@ -2,6 +2,8 @@
 // 畫圖函式只用到 ctx 的標準方法，測試用記錄用的假 ctx 驗證；瀏覽器端的元件在 annotator.mjs。
 // 所有座標都是「圖片像素」；畫面縮放只在 fitView／toImagePoint 處理。
 
+import { clamp } from '../core/clamp.mjs'
+
 export const TOOLS = ['pen', 'marker', 'rect', 'arrow', 'text', 'mosaic']
 export const TOOL_LABEL = { pen: '畫筆', marker: '螢光筆', rect: '矩形', arrow: '箭頭', text: '文字', mosaic: '馬賽克' }
 export const COLORS = ['#e53935', '#fb8c00', '#fdd835', '#43a047', '#1e88e5', '#8e24aa', '#000000', '#ffffff']
@@ -12,7 +14,6 @@ export const TEXT_MAX = 200
 export const EXPORT_MAX_EDGE = 4096   // 輸出前長邊上限（超過先縮小，避免畫布過大；之後送出還會再依寄圖規則縮小：長邊 2048、短邊不足 1280 的長圖不縮）
 export const MARKER_ALPHA = 0.38
 
-const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v))
 const fin = v => (Number.isFinite(v) ? v : 0)
 
 // 畫面上 1 單位粗細對應的圖片像素：大圖（4K）的線不會細到看不見

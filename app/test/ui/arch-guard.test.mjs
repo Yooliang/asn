@@ -68,7 +68,6 @@ const LIB_ALLOW = {
     'lib/core/dialog.mjs': '彈出框：焦點陷阱',
     'lib/photo/photo-canvas.mjs': '圖片畫布',
     'lib/core/report-bus.mjs': '回報匯流排：全域事件',
-    'lib/core/report-reload.mjs': '回報重載：全域事件',
     'lib/core/tauri.mjs': '出口：拖曳、全域事件',
     'lib/term/term-remote-input.mjs': '遠端終端輸入：鍵盤事件',
     'lib/term/term-remote.mjs': '遠端終端：DOM',

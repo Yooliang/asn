@@ -48,6 +48,13 @@ test('一位在看：「{名} 正在遠端查看」；一位在打字：「{名}
   assert.equal(viewedBarLine([{ who: '沒有連線編號的列' }]), null, '沒有連線編號的列不算')
 })
 
+test('名字裡有換行、連續空白、tab：壓成一行、去頭尾空白，同一台電腦換行不同寫法仍算同一個人（#2785）', () => {
+  assert.deepEqual(viewedBarLine([V({ who: '  30家用\n（指紋\t1a2b3c4d）  ' })]), { text: '30家用 （指紋 1a2b3c4d） 正在遠端查看', tail: '正在遠端查看' })
+  assert.doesNotMatch(viewedBarLine([V({ who: '筆電\r\n二樓' })]).text, /[\r\n\t]/, '顯示的字不含換行與 tab')
+  assert.equal(viewedBarLine([V({ id: 'a', who: '筆電\n二樓' }), V({ id: 'b', who: '筆電 二樓', input: true })]).text, '筆電 二樓 正在遠端操控', '換行與空白寫法不同的同一個名字只算一個人')
+  assert.equal(viewedBarLine([V({ who: ' \n\t ' })]).text, '一台電腦 正在遠端查看', '整個名字都是空白＝當沒有名字')
+})
+
 test('多位：「{第一位名}等 {n} 人正在遠端操控」——有人打字就寫操控、打字的排第一位；全部只看才寫查看；不加別的字', () => {
   const view = [V({ id: 'a', who: '筆電' }), V({ id: 'b', who: '手機' }), V({ id: 'c', who: '平板' })]
   assert.deepEqual(viewedBarLine(view), { text: '筆電等 3 人正在遠端查看', tail: '等 3 人正在遠端查看' })

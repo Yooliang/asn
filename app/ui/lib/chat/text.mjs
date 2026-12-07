@@ -27,6 +27,8 @@ export function emo(s = '') {
 }
 export const plain = (s = '') => String(s ?? '').replace(emoRe, m => emoMap[m.toLowerCase()])
 export const initial = s => (plain(s).match(/\p{Script=Han}|\p{L}|\p{N}/u) || ['?'])[0]
+/** 換行與連續空白壓成一個空格、去頭尾：狀態列與終端查看條共用這一份（#2785）。要截斷字數的版本另有（手機聊天室列），不是同一個函式 */
+export const oneLine = s => String(s ?? '').replace(/\s+/g, ' ').trim()
 
 const pad = n => String(n).padStart(2, '0')
 export const fmt = t => { const d = new Date(t); return `${d.getHours()}:${pad(d.getMinutes())}` }

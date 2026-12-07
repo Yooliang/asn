@@ -9,6 +9,7 @@ import { agoText } from './cloud-invite.mjs'
 import { QUOTA_LINES, STALE_MS, planLabel, quotaBar, resetIn } from './account-quota.mjs'
 import { inDevicePageOrder } from '../device/device-order.mjs'
 import { unnamedLabelOf } from '../device/device-known.mjs'
+import { pctOf } from './context-usage.mjs'
 
 export const ROSTER_TEXT = {
   title: '我的帳號',
@@ -32,7 +33,6 @@ const VENDOR_NAME = { claude: 'Claude', codex: 'OpenAI（Codex）', gemini: 'Gem
 // 沒有額度窗時寫什麼：Codex、Gemini 要開過才讀得到；其他寫「額度讀不到」
 const NO_WINDOW_TEXT = { codex: 'codexOff', gemini: 'geminiOff' }
 
-const pct = v => (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 100 ? Math.round(v) : null)
 const time = v => { const t = Date.parse(typeof v === 'string' ? v : ''); return Number.isFinite(t) ? t : null }
 const keyOf = (vendor, account) => `${String(vendor ?? '').toLowerCase()}\n${String(account ?? '').trim().toLowerCase()}`
 
@@ -79,7 +79,7 @@ const fiveGone = (entry, w, all) => entry?.vendor === 'claude' && (w.name === 'f
 function cleanWindows(entry, keepGone = false) {
   if (!Array.isArray(entry?.windows)) return []
   return entry.windows
-    .map(w => ({ name: String(w?.name ?? ''), pct: pct(w?.left_pct), reset: time(w?.resets_at), read: time(w?.read_at), node: typeof w?.read_node === 'string' ? w.read_node : '' }))
+    .map(w => ({ name: String(w?.name ?? ''), pct: pctOf(w?.left_pct), reset: time(w?.resets_at), read: time(w?.read_at), node: typeof w?.read_node === 'string' ? w.read_node : '' }))
     .filter(w => w.pct != null && w.read != null)
     .filter((w, _i, all) => keepGone || !fiveGone(entry, w, all))
     .sort((a, b) => windowRank(a.name) - windowRank(b.name) || windowMinutes(a.name) - windowMinutes(b.name))
@@ -163,7 +163,7 @@ const STATE_TEXT = { login_expired: QUOTA_LINES.loginExpired, rate_limited: QUOT
 export function normalizeQuotaState(raw) {
   const status = ['ok', 'login_expired', 'rate_limited', 'unavailable'].includes(raw?.status) ? raw.status : 'none'
   const email = typeof raw?.email === 'string' && raw.email.trim() ? raw.email.trim().toLowerCase() : ''
-  const windows = status === 'ok' && Array.isArray(raw?.windows) ? raw.windows.filter(w => pct(w?.left_pct) != null && time(w?.read_at) != null) : []
+  const windows = status === 'ok' && Array.isArray(raw?.windows) ? raw.windows.filter(w => pctOf(w?.left_pct) != null && time(w?.read_at) != null) : []
   return { email, status: status === 'ok' && !windows.length ? 'none' : status, readAt: typeof raw?.read_at === 'string' ? raw.read_at : '', windows }
 }
 
