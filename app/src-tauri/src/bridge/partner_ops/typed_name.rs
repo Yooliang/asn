@@ -44,7 +44,7 @@ impl PartnerOps {
                 let pi_dir = super::engines::pi::windows_dir(&self.env.pi_home());
                 let pi = super::engines::pi::read_windows(&pi_dir, self.env.now_ms(), |p| os.alive(p)).iter().any(|w| same(&w.name));
                 // 等本人按確認的夥伴視窗（還沒有 sessions 檔）也占著名字（#1636）
-                claude || pi || (self.protect)(typed, 0) || typed.ends_with("收發室") || crate::launch::awaiting::real_holds_name(typed, true)
+                claude || pi || (self.protect)(typed, 0) || crate::notice_name::is_reserved_name(typed) || crate::launch::awaiting::real_holds_name(typed, true)
             }
         }
     }
