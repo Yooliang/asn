@@ -2,6 +2,7 @@
 // 手機只能選電腦給的選項，按一個就送那個數字；沒有文字欄位。雜湊由電腦算、這裡原樣帶回。
 // 全文只用來給本人看（不寫儲存、不放網址、不進 console、不放系統通知）。
 import { clean, errorText as baseError } from '../term/term-ask.mjs'
+import { nextToAsk } from './secret-ask.mjs'
 
 export const POLL_MS = 30_000
 /** 框開著時多久查一次這筆還在不在（電腦撤回不會通知手機，#921） */
@@ -103,8 +104,7 @@ export function truncNote(cur) {
   return cur.fullLen > shown ? TEXT.truncated(cur.fullLen - shown) : ''
 }
 
-/** 下一筆：跳過「先不處理」的 */
-export const nextToAsk = (list, dismissed) => list.find(r => !dismissed.has(r.id)) ?? null
+export { nextToAsk }   // 下一筆：跳過「先不處理」的；三種確認共用 secret-ask.mjs 那一份（#2785）
 
 /** 手機按了一個選項：回給 android_perm_req_decide 的參數；不在清單裡回 null（不送） */
 export function decideArgs(cur, n) {

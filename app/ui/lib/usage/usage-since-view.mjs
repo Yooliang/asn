@@ -5,10 +5,9 @@
 //           後台舊版（欄位都沒有）→ 條與明細維持原樣，不寫「自…起」。
 // 擁有者 12/5 晚間：條一律單列，起算日期與鈕都不放條上，按下去的明細裡才看得到、按得到；條上沒按過與按過長得一樣（只有數字不同）。
 import { USAGE_SINCE_TEXT as TEXT } from '../notice/plain-errors.mjs'
-import { dayText, fmtCount, stampFull } from './usage-format.mjs'
+import { countOf, dayText, fmtCount, stampFull } from './usage-format.mjs'
 
 const msOf = v => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null)
-const countOf = v => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : null)
 
 /** 起算資料整理：set＝按過（起算時間與起算後的量兩個都要有，缺一個就當沒按過） */
 export function sincePoint(u) {
