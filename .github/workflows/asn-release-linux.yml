@@ -3,6 +3,7 @@ name: ASN Linux 發版（標籤觸發）
 # 第三條獨立管線（電腦版是 asn-release.yml 的 v*.*.*、手機是 android-v*）：Linux 版接 deb、AppImage 與無視窗橋 asn-bridge（x86_64、aarch64 靜態檔，#2863）。
 # 只吃 linux-v<主>.<次>.<修訂> 標籤（例如 linux-v0.2.38）；不加 workflow_dispatch（重跑用 Re-run failed jobs）。
 # 做法比照電腦版：CI 簽 AppImage 與 asn-bridge（linux-sign，#2022 ②-1），但不發 Release、不部署；發 Release 仍在本機腳本（Linux 檔附加到同版的 GitHub Release）。
+# asn-bridge 在自己的 job（linux-bridge）建，attest-linux 併進未簽章那一包。
 # 只有 linux-sign 有 environment（release）與 secrets（簽章那一步的 env 裡兩個 TAURI_SIGNING_*）；其餘 job 都沒有 secrets、沒有 environment（只用 github.token）。
 # 開關：repo variable ASN_RELEASE_AUTO（與電腦版共用），只有值恰為 true 才開；未設定一律視為 false，下游全略過。
 #
@@ -223,34 +224,8 @@ jobs:
           set -euo pipefail
           node test/smoke/smoke-ui.mjs
 
-      # asn-bridge（#2863）：排在安裝檔建置與所有測試之後，交叉編譯工具碰不到前面的步驟。
-      # 這兩樣工具只裝在這個沒有 secrets 的 job：zig 釘版本與雜湊（ci/ziglang-requirements.txt），cargo-zigbuild 釘版本、用它自帶的鎖檔
-      - name: 安裝交叉編譯工具（只給 asn-bridge 用）
-        timeout-minutes: 15
-        run: |
-          set -euo pipefail
-          venv="$RUNNER_TEMP/zig-venv"
-          python3 -m venv "$venv"
-          "$venv/bin/pip" install --require-hashes --no-deps --only-binary=:all: -r "$GITHUB_WORKSPACE/ci/ziglang-requirements.txt"
-          "$venv/bin/python" -I -c 'import ziglang,os;print(os.path.dirname(ziglang.__file__))' >> "$GITHUB_PATH"
-          cargo install cargo-zigbuild --locked --version 0.24.1
-          rustup target add x86_64-unknown-linux-musl aarch64-unknown-linux-musl
-
-      # 版本跟電腦版同一份 Cargo.toml（guard 的 tag_check 已核對標籤與版本檔）；x86_64 那個在這台直接跑一次確認版本
-      - name: 建 asn-bridge（x86_64、aarch64 靜態檔）
-        env:
-          VERSION: ${{ needs.guard.outputs.version }}
-        run: |
-          set -euo pipefail
-          npm run build:linux-bridge -- --target x86_64-unknown-linux-musl
-          npm run build:linux-bridge -- --target aarch64-unknown-linux-musl
-          got=$(src-tauri/target/linux/asn-bridge --version)
-          if [ "$got" != "asn-bridge $VERSION" ]; then echo "asn-bridge 的版本是「$got」，不是 $VERSION" >&2; exit 1; fi
-
-      # 只收 .deb、.AppImage（各恰好一個）與兩個 asn-bridge；SHA256SUMS.txt 的檔名不帶路徑
+      # 只收 .deb 與 .AppImage（各恰好一個）；SHA256SUMS.txt 的檔名不帶路徑
       - name: 整理安裝檔與 SHA256SUMS.txt
-        env:
-          VERSION: ${{ needs.guard.outputs.version }}
         run: |
           set -euo pipefail
           out="$RUNNER_TEMP/linux-out"
@@ -261,22 +236,93 @@ jobs:
             if [ "$n" -ne 1 ]; then echo "$pat 應該恰好一個，實際 $n 個" >&2; exit 1; fi
             cp $pat "$out/"
           done
-          cp src-tauri/target/linux/asn-bridge "$out/asn-bridge_${VERSION}_linux_x86_64"
-          cp src-tauri/target/linux/asn-bridge-aarch64 "$out/asn-bridge_${VERSION}_linux_aarch64"
-          (cd "$out" && sha256sum -- *.deb *.AppImage asn-bridge_* > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          (cd "$out" && sha256sum -- *.deb *.AppImage > SHA256SUMS.txt && cat SHA256SUMS.txt)
 
       - name: 上傳安裝檔與 SHA256SUMS.txt
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: asn-linux-unsigned
+          name: asn-linux-installers
           path: ${{ runner.temp }}/linux-out/*
           if-no-files-found: error
           retention-days: 14
           overwrite: true
 
-  # ---- 2. 來源證明：只拿安裝檔，只有這個 job 有 id-token 與 attestations 寫入權 ----
+  # ---- 1b. 無視窗橋 asn-bridge（#2863）：自己一個 job，無 environment、無 secrets、只有 contents: read ----
+  # 交叉編譯工具只裝在這裡：zig 釘版本與雜湊（ci/ziglang-requirements.txt），cargo-zigbuild 釘版本、用它自帶的鎖檔。
+  # 產物只有兩個執行檔與它們的 SHA256SUMS.txt（artifact asn-bridge-unsigned），由 attest-linux 核對後併進 asn-linux-unsigned。
+  linux-bridge:
+    needs: guard
+    if: needs.guard.outputs.auto == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+        working-directory: app
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22'
+
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # 2026-10-16 的 toolchain: stable commit（當時 stable 分支頂端，分支之後已前進）；版本由 toolchain: stable 指定
+        with:
+          toolchain: stable
+
+      - name: 安裝交叉編譯工具
+        timeout-minutes: 15
+        run: |
+          set -euo pipefail
+          venv="$RUNNER_TEMP/zig-venv"
+          python3 -m venv "$venv"
+          "$venv/bin/pip" install --require-hashes --no-deps --only-binary=:all: -r "$GITHUB_WORKSPACE/ci/ziglang-requirements.txt"
+          "$venv/bin/python" -I -c 'import ziglang,os;print(os.path.dirname(ziglang.__file__))' >> "$GITHUB_PATH"
+          cargo install cargo-zigbuild --locked --version 0.24.1
+          rustup target add x86_64-unknown-linux-musl aarch64-unknown-linux-musl
+
+      # 版號取自 Cargo.toml（guard 的 tag_check 已核對標籤與版本檔）；只有 x86_64 那個能在這台實跑確認版本
+      - name: 建 asn-bridge（x86_64、aarch64 靜態檔）並核對版本
+        env:
+          VERSION: ${{ needs.guard.outputs.version }}
+        run: |
+          set -euo pipefail
+          npm run build:linux-bridge -- --target x86_64-unknown-linux-musl
+          npm run build:linux-bridge -- --target aarch64-unknown-linux-musl
+          got=$(src-tauri/target/linux/asn-bridge --version)
+          if [ "$got" != "asn-bridge $VERSION" ]; then echo "asn-bridge 的版本是「$got」，不是 $VERSION" >&2; exit 1; fi
+
+      - name: 整理 asn-bridge 與 SHA256SUMS.txt
+        env:
+          VERSION: ${{ needs.guard.outputs.version }}
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/bridge-out"
+          mkdir -p "$out"
+          cp src-tauri/target/linux/asn-bridge "$out/asn-bridge_${VERSION}_linux_x86_64"
+          cp src-tauri/target/linux/asn-bridge-aarch64 "$out/asn-bridge_${VERSION}_linux_aarch64"
+          (cd "$out" && sha256sum -- asn-bridge_* > SHA256SUMS.txt && cat SHA256SUMS.txt)
+
+      - name: 上傳 asn-bridge 與 SHA256SUMS.txt
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: asn-bridge-unsigned
+          path: ${{ runner.temp }}/bridge-out/*
+          if-no-files-found: error
+          retention-days: 14
+          overwrite: true
+
+  # ---- 2. 合併兩邊的成品並做來源證明：只拿成品（不 checkout、不建置），只有這個 job 有 id-token 與 attestations 寫入權 ----
+  # 橋那一包放在另一個資料夾，只照「兩個預期的檔名」取檔，先核對雜湊、目的地已有同名檔就停；
+  # 合好的 asn-linux-unsigned 是下游（linux-sign、linux-publish、本機發佈腳本）唯一讀的未簽章包。
   attest-linux:
-    needs: linux
+    needs:
+      - linux
+      - linux-bridge
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -289,13 +335,33 @@ jobs:
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: asn-linux-unsigned
+          name: asn-linux-installers
           path: linux-in
 
-      - name: 核對 SHA256SUMS.txt
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: asn-bridge-unsigned
+          path: bridge-in
+
+      - name: 核對雜湊並把兩個 asn-bridge 併進來
         working-directory: linux-in
         run: |
           set -euo pipefail
+          sha256sum -c SHA256SUMS.txt
+          shopt -s nullglob
+          files=(ASN_*_amd64.AppImage)
+          if [ "${#files[@]}" -ne 1 ]; then echo "合併前 AppImage 要剛好一個，實際 ${#files[@]} 個" >&2; exit 1; fi
+          version="${files[0]#ASN_}"
+          version="${version%_amd64.AppImage}"
+          for arch in x86_64 aarch64; do
+            bridge="asn-bridge_${version}_linux_${arch}"
+            line=$(awk -v n="$bridge" '$2 == n' ../bridge-in/SHA256SUMS.txt)
+            if [ -z "$line" ]; then echo "橋那一包的 SHA256SUMS.txt 沒有 $bridge" >&2; exit 1; fi
+            (cd ../bridge-in && printf '%s\n' "$line" | sha256sum -c --strict -)
+            if [ -e "$bridge" ]; then echo "安裝檔那一包已經有 $bridge：不覆蓋" >&2; exit 1; fi
+            cp "../bridge-in/$bridge" "$bridge"
+            printf '%s\n' "$line" >> SHA256SUMS.txt
+          done
           sha256sum -c SHA256SUMS.txt
 
       - uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2.4.0
@@ -305,6 +371,15 @@ jobs:
             linux-in/*.AppImage
             linux-in/asn-bridge_*_linux_x86_64
             linux-in/asn-bridge_*_linux_aarch64
+
+      - name: 上傳合併後的成品與 SHA256SUMS.txt
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: asn-linux-unsigned
+          path: linux-in/*
+          if-no-files-found: error
+          retention-days: 14
+          overwrite: true
 
   # ---- 2b. Linux 簽章（#2022 ②-1）：整份 workflow 唯一有 environment 與 secrets 的 job；簽 AppImage 與兩個 asn-bridge（deb 不簽）、驗、上傳 artifact，不建 Release、不動官網、不動 latest.json ----
   # 私鑰與密碼只從「簽章」那一步的 env: 進來（tauri 直接讀 TAURI_SIGNING_PRIVATE_KEY／TAURI_SIGNING_PRIVATE_KEY_PASSWORD 環境變數，不寫成檔案、不放參數）。
@@ -532,6 +607,7 @@ jobs:
     needs:
       - guard
       - linux
+      - linux-bridge
       - attest-linux
     if: always()
     runs-on: ubuntu-24.04

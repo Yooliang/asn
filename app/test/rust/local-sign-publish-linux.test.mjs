@@ -316,6 +316,12 @@ for (const [name, mode] of Object.entries({ '簽章是別的檔案的': 'wrongFi
   })
 }
 
+test('#2863 合併前的兩包（asn-linux-installers、asn-bridge-unsigned）允許存在、不下載', async () => {
+  const x = await run(w => { w.artifacts.push({ ...w.art, id: 6, name: 'asn-linux-installers' }, { ...w.art, id: 7, name: 'asn-bridge-unsigned' }) })
+  assert.equal(x.r.ok, true, x.r.error)
+  assert.deepEqual(x.w.events.filter(e => e.k === 'gh artifact').map(e => e.a[0]), [1])
+})
+
 // ---- #2863 無視窗橋：跟 AppImage 同一套核對、簽章、驗簽；latest.json 不因它多任何東西
 test('#2863 asn-bridge 不進 latest.json 與首頁：latest.json 逐位元組等於只合併 AppImage 的結果', async () => {
   const x = await run()

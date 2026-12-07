@@ -21,7 +21,8 @@ export const LINUX_WORKFLOW_FILE = 'asn-release-linux.yml'
 export const LINUX_ARTIFACT = 'asn-linux-unsigned'
 // asn-linux-signed：#2022 ②-1 起 CI 的 linux-sign 會多產這一包（GitHub 上簽好的 AppImage）。這裡只允許它存在、不使用，
 // 本機照舊下載 asn-linux-unsigned 自己簽（比照電腦版 #2061）
-export const LINUX_ARTIFACT_WHITELIST = [LINUX_ARTIFACT, 'asn-linux-signed']
+// asn-linux-installers、asn-bridge-unsigned 是合併前的兩包（#2863）：同樣只允許存在、不下載，只讀合併且做過來源證明的 asn-linux-unsigned
+export const LINUX_ARTIFACT_WHITELIST = [LINUX_ARTIFACT, 'asn-linux-signed', 'asn-linux-installers', 'asn-bridge-unsigned']
 // 純邏輯（latest.json 合併、首頁連結、名字與常數）搬到 linux_latest_lib.mjs，本機與 CI 共用；這裡照舊匯出原名字
 export { LINUX_PLATFORM, LATEST_PATH, INDEX_PATH, SITE_BASE, linuxTag, appImageName, debName, linuxUrl, mergeLinuxLatest, patchLinuxLinks }
 export const LINUX_SITE_FILES = [LATEST_PATH, INDEX_PATH]

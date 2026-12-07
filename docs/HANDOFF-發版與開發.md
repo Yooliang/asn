@@ -53,7 +53,7 @@
 6. 同一標籤有多個成功的 run 時加 `--run-id`；Play 有沒有上，由腳本看該 run 最新一次嘗試的 `android-upload`，要強制寫 Play 用 `--with-play yes`；官網紀錄草稿沒產出、或要改字，用 `--items-file`（仍過同一組檢查）。
 
 **Linux 版（電腦版發好之後）**
-- 前提：同一版的電腦版已用 `v<版本>` 發好（Release 已公開、官網 latest.json 已是這一版）。在 main 上打 `linux-v<版本>` 標籤並推上去，CI（`asn-release-linux.yml`）建 .deb、.AppImage 與兩個架構的無視窗橋 `asn-bridge`（artifact `asn-linux-unsigned`，保留 14 天）並做來源證明。
+- 前提：同一版的電腦版已用 `v<版本>` 發好（Release 已公開、官網 latest.json 已是這一版）。在 main 上打 `linux-v<版本>` 標籤並推上去，CI（`asn-release-linux.yml`）建 .deb 與 .AppImage（`linux`）和兩個架構的無視窗橋 `asn-bridge`（`linux-bridge`），由 `attest-linux` 併成 artifact `asn-linux-unsigned`（保留 14 天）並做來源證明。
 - CI 全綠後，在發版機器（HEAD 要在最新 origin/main、工作樹完全乾淨）跑 `node release/local_sign_publish.mjs --platform linux --tag linux-v<版本> --room <群組代號>`；先加 `--dry-run` 演練：只到簽章與驗簽，產物寫暫存資料夾，不發布。
 - 腳本做的事：同電腦版的來源綁定與簽章前檢查 → 用同一把更新金鑰簽 AppImage 與兩個 asn-bridge → 驗簽＋反向驗證 → 把 deb、AppImage、兩個 asn-bridge 與各自的 .sig **附加**到既有的 `v<版本>` Release（Release 已公開是預期；同名檔已存在就停、不覆蓋）→ latest.json 只新增 `linux-x86_64`（電腦版項不動）、首頁下載區加 Linux 連結 → firebase 部署 → 線上核對 → 提交兩個網站檔回 main。不寫官網版本紀錄（電腦版已寫）。同電腦版：這裡的 firebase 部署與線上核對現況仍在本機跑，提交回 main 後 `site-deploy` 流程再部署核對一次，本機部署隨 #2022 的 2022-8 拆掉。
 - 檔名固定 `ASN_<版本>_amd64.AppImage`／`.deb`；無視窗橋是 `asn-bridge_<版本>_linux_x86_64`／`_aarch64`（靜態執行檔，只掛在 Release 上，不進 latest.json 與首頁）；官網路徑 `/update/ASN_<版本>_amd64.*` 由 `site/firebase.json` 302 轉到 Release。附加之後才失敗要重跑時，同名檔已存在會被擋：先人工確認 Release 上的檔再決定。
