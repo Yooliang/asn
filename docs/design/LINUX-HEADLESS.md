@@ -162,6 +162,7 @@
 - `windows-sys`、`windows`（Media_Control 等）：已是 `cfg(windows)` 目標相依，Linux 不編。
 - `nowin.rs`：`.no_window()` 在非 Windows 本來就空操作，無需處理。
 - `partner_ops`（遠端 Claude 帳號／夥伴操作）：需要視窗與本機 Claude，無視窗版不啟用。
+- Claude 帳號回報（#2856）：`build.rs` 在無視窗建置也會補上 `desktop` 條件，所以 `claude_accounts`、`claude_login`、`acct_remote` 其實有編進無視窗版，只是電腦版啟動回報迴圈的 `lib/setup.rs` 是 `gui` 專屬，無視窗版從來沒起過那個迴圈，後台沒有這台的帳號名冊，桌面版看這台夥伴的額度列就寫「帳號不明」。現在 `accounts/headless_acct.rs` 的 `run` 在 `run`、`run_inbox` 兩種模式都起一個迴圈（啟動後 5 秒、每 5 分鐘）：只讀 `.claude.json` 的使用中 email（`CLAUDE_CONFIG_DIR` 優先，同電腦版；不開權杖檔、不上報任何權杖或帳號編號），送 `acct_report` 一個使用中的 Claude 帳號、方案留空；沒登入或讀不到就送空名單，額度列維持「帳號不明」，讀不到的原因（固定字串）寫進 `bridge.log`，送出失敗走電腦版同一個 `ReportLog`。注意：帳號是用跑 `asn-bridge` 的那個使用者的家目錄找，Claude 若登入在別的使用者底下，要用 `ASN_CLAUDE_HOME` 指過去。
 - `Config.sessions_dir`（`~/.claude/sessions`）：Aegis／雲端沒有 Claude 視窗，名單為空，不是錯誤。
 
 ## 5. 架構
