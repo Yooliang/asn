@@ -77,6 +77,9 @@ mod headless {
         fn available(&self) -> bool {
             self.0.svc.dir().is_ok()
         }
+        fn ensure_ready(&self) -> Result<(), String> {
+            self.0.svc.ensure_ready()
+        }
         fn open_window(&self, cwd: &Path, spec: &WinSpec) -> Result<u32, WinOpenError> {
             HIDDEN.with(|h| h.borrow_mut().push(spec.hidden));
             self.0.svc.start_window(cwd, spec).map(|(_, pid)| pid)
@@ -97,6 +100,8 @@ mod headless {
     fn rig() -> (std::rc::Rc<Rig>, mux::MuxPaths) {
         let (mut rig, paths) = mux_rig();
         rig.svc.set_partner_shell(PartnerShell::Sh);
+        // 假服務的終端設定檔是相對路徑：開窗前檢查會真的寫它，指到暫存資料夾
+        rig.svc.config_file = paths.dir.join("cfg.lua");
         (std::rc::Rc::new(rig), paths)
     }
 
@@ -207,6 +212,29 @@ mod headless {
         let _i = install(&rig);
         assert_eq!(env.relaunch_blocked(), None, "開得成");
         assert!(env.allow_folder_hint().contains("執行一次 claude"), "{}", env.allow_folder_hint());
+    }
+
+    /// #2863：終端服務到起的當下才起不來（設定寫不進去、服務資料夾壞掉），關舊視窗之前就要知道
+    #[test]
+    fn _2863_4_關舊視窗前真的把終端服務起一次() {
+        use crate::bridge::partner_ops::{OpsEnv, SystemOpsEnv};
+        let relay = std::sync::Arc::new(crate::relay::Relay::new("http://127.0.0.1:9".into(), "k".into(), "T".into(), "T-ASN".into()));
+        let env = SystemOpsEnv { data_dir: std::env::temp_dir(), relay };
+        let d = tempfile::tempdir().unwrap();
+        let blocker = d.path().join("not-a-dir");
+        std::fs::write(&blocker, "x").unwrap();
+        let broken_config: fn(&mut Rig, &Path) = |r, p| r.svc.config_file = p.join("wezterm.lua");
+        let broken_service: fn(&mut Rig, &Path) = |r, p| r.svc.set_mux_base(p.to_path_buf());
+        let dead_server: fn(&mut Rig, &Path) = |r, _| *r.runner.inner.list_down.borrow_mut() = true;
+        for (what, damage) in [("終端設定寫不進去", broken_config), ("服務資料夾壞掉", broken_service), ("終端服務連不上也起不來", dead_server)] {
+            TEST_LOG.with(|l| l.borrow_mut().clear());
+            let (rig, _) = rig();
+            let mut rig = std::rc::Rc::into_inner(rig).unwrap();
+            damage(&mut rig, &blocker);
+            let _i = install(&std::rc::Rc::new(rig));
+            assert_eq!(env.relaunch_blocked().as_deref(), Some(win_term::HEADLESS_OPEN_FAILED), "{what}");
+            assert!(TEST_LOG.with(|l| l.borrow().iter().any(|l| l.contains("重開前確認終端服務沒成功"))), "{what}：原文要寫紀錄");
+        }
     }
 
     /// #2937 一審：另一個收信者拿著鎖時，不接終端服務（不動它的終端對照表）

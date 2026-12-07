@@ -117,10 +117,10 @@ mod fp_scan;
 mod view_stream;
 #[path = "view/view_seen.rs"] #[cfg(desktop)]
 mod view_seen;
-#[path = "view/view_poll.rs"] #[cfg(desktop)]
-mod view_poll;   // 被看那台的輪詢主體（#2862）：不掛 gui，桌面與無視窗橋共用
-#[path = "view/view_wake.rs"] #[cfg(desktop)]
-mod view_wake;   // 被看那台的輪詢：門鈴一響就醒（#1762）
+#[path = "view/live_port.rs"] #[cfg(desktop)] mod live_port;   // 被看那台讀畫面、交字、查開關（兩版同一份）
+#[path = "view/headless_view.rs"] #[cfg(desktop)] mod headless_view;   // 無視窗版接上看畫面輪詢（#2863）
+#[path = "view/view_poll.rs"] #[cfg(desktop)] mod view_poll;   // 被看那台的輪詢主體（#2862）：不掛 gui，桌面與無視窗橋共用
+#[path = "view/view_wake.rs"] #[cfg(desktop)] mod view_wake;   // 被看那台的輪詢：門鈴一響就醒（#1762）
 #[path = "view/view_remote.rs"] mod view_remote;
 #[path = "view/view_d.rs"] #[cfg(feature = "gui")]
 mod view_d;   // 看別台畫面（D）的共用核心：電腦與手機的命令都呼叫它
@@ -129,7 +129,7 @@ mod presence;
 #[path = "view/view_input.rs"] mod view_input;   // 打字的反向通道（判斷與密碼學）：電腦與手機都會打字（#1378）
 #[path = "view/view_d_input.rs"] #[cfg(feature = "gui")]
 mod view_d_input;   // 打字的那台（D）的共用部分：開著的打字、送字、補送
-#[path = "device/input_consent.rs"] #[cfg(all(desktop, feature = "gui"))]
+#[path = "device/input_consent.rs"] #[cfg(desktop)]
 mod input_consent;
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
@@ -366,7 +366,7 @@ use self::view_poller::{ViewNet};
 #[allow(unused_imports)]
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
-use self::view_poller::{LiveTPort, term_view_remote_available, term_view_remote_input, term_view_remote_set, term_view_remote_start, term_view_remote_stop, term_viewed_stop};
+use self::view_poller::{term_view_remote_available, term_view_remote_input, term_view_remote_set, term_view_remote_start, term_view_remote_stop, term_viewed_stop};
 
 /// 所有視窗共用的瀏覽器啟動參數（必須一致，否則第二扇視窗建不起來）。WebView2 才支援這些參數（自動播放，以及關掉隱藏／被遮住時的計時器節流與背景降權，讓縮在系統匣的名單畫面照常收信）；Linux WebKitGTK 略過。必須與 tauri.conf.json 名單視窗的 additionalBrowserArgs 一字不差（test/rust/window-throttling.test.mjs 守著）。
 #[cfg(windows)]

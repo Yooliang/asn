@@ -106,9 +106,18 @@ pub(crate) fn proc_agent(a: &Awaiting) -> ProcAgent {
     ProcAgent { pid: a.root_pid, engine: "claude".into(), model: None, label: Some(label_of(&a.partner.name)), background: false, hidden: None, detail: Some(DETAIL.into()), place_unknown: true, partner_id: None }
 }
 
-/// 寄信給這個名字時回給寄件人的整句
-pub(crate) fn mail_reply(name: &str) -> String {
-    format!("[收發室] 轉交給 {name} 沒有成功：{MAIL_WHY}。")
+/// 沒有視窗版的兩句（#2863）：那台沒有「視窗」可以走過去看
+pub(crate) const HEADLESS_MAIL_WHY: &str = "視窗開著，但還沒進到對話（可能在等你按確認）。信沒有送達，請從手機或另一台電腦的 ASN 看它的終端畫面，看清楚後自己選，再寄一次";
+pub(crate) const HEADLESS_MAIL_WHY_NO_VIEW: &str = "視窗開著，但還沒進到對話（可能在等你按確認）。信沒有送達；這台現在不能從遠端看畫面，請到那台進它的資料夾執行一次 claude 並按信任，重新開它，再寄一次";
+
+/// 寄信給這個名字時回給寄件人的整句。`headless_viewable`：沒有視窗版給「這台現在能不能被看畫面」，視窗版給 None
+pub(crate) fn mail_reply_for(name: &str, headless_viewable: Option<bool>) -> String {
+    let why = match headless_viewable {
+        None => MAIL_WHY,
+        Some(true) => HEADLESS_MAIL_WHY,
+        Some(false) => HEADLESS_MAIL_WHY_NO_VIEW,
+    };
+    format!("[收發室] 轉交給 {name} 沒有成功：{why}。")
 }
 
 /// 現在的「等你按確認」清單（橋每輪名單與寄信回覆共用；測試換假的）
@@ -401,7 +410,7 @@ mod tests {
 
     #[test]
     fn 寄信回覆的字() {
-        assert_eq!(mail_reply("小乙"), "[收發室] 轉交給 小乙 沒有成功：視窗開著，但還沒進到對話（可能在等你按確認）。信沒有送達，請到那台電腦的視窗看清楚後自己選，再寄一次。");
+        assert_eq!(mail_reply_for("小乙", None), "[收發室] 轉交給 小乙 沒有成功：視窗開著，但還沒進到對話（可能在等你按確認）。信沒有送達，請到那台電腦的視窗看清楚後自己選，再寄一次。");
     }
 
     #[derive(Default)]

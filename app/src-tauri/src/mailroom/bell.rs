@@ -181,6 +181,16 @@ pub fn parse_incoming(text: &str, topic: &str) -> Incoming {
     }
 }
 
+/// 這一聲要不要叫醒看畫面的輪詢（無視窗版的橋用；和電腦版同一張分流表 [`ring_actions`]）
+pub fn wake_view(ring: &Ring, wake: &tokio::sync::Notify) {
+    #[cfg(desktop)]
+    if ring_actions(ring).iter().any(|a| matches!(a, BellAction::WakeView)) {
+        wake.notify_one();
+    }
+    #[cfg(not(desktop))]
+    let _ = (ring, wake);
+}
+
 /// 長駐：每次門鈴／入群成功呼叫 on_ring。永不返回（由呼叫端放進背景任務）。
 pub async fn run(url: String, topic: String, on_ring: impl Fn(&Ring) + Send + 'static) {
     run_channel(url, topic, false, None, std::future::pending(), move |e| match e {

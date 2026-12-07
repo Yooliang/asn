@@ -35,6 +35,12 @@ pub trait ViewPollHost: Send + Sync + 'static {
     fn view_net_url(&self) -> Option<String>;
     /// 框與紅條上的「誰」
     fn who_label(&self, known: &device_id::KnownPeers, d_node: &str, dev_label: &str, from_pub: &str, tofu: device_id::Tofu) -> String;
+    /// 這個視窗這台給不給看。給 false 的請求在接受之前就拒絕（無視窗版：不是 ASN 內建終端裡的夥伴）。電腦版照舊接受、由 port 自己判斷
+    fn can_show(&self, _title: &str) -> bool {
+        true
+    }
+    /// 對方金鑰變了、已拒絕。電腦版的設定頁會標「已擋下」；沒有畫面的版本在這裡寫紀錄
+    fn key_changed(&self, _node: &str, _sign_pub: &str) {}
     /// 組這次觀看的 port
     fn make_port(&self, args: PortArgs) -> Self::Port;
     /// 取這台的設備金鑰（可能要問系統金鑰庫，所以由輪詢丟到另一條執行緒呼叫）。預設就是正式的取法，測試才換掉
@@ -97,6 +103,7 @@ pub async fn run_view_poller<H: ViewPollHost>(host: Arc<H>, relay: Arc<Relay>, d
                         if let Err(e) = device_id::live::mark_blocked(&data_dir, &node, &sign_pub) {
                             elog!("[ASN] 記不下被擋下的設備：{e}");
                         }
+                        host.key_changed(&node, &sign_pub);
                         device_id::live::alert(&relay, &node, "changed", &sign_pub).await;
                         Err(device_id::KEY_CHANGED.to_string())
                     }
@@ -152,6 +159,12 @@ pub async fn run_view_poller<H: ViewPollHost>(host: Arc<H>, relay: Arc<Relay>, d
                     let mobile = a.mobile;
                     let tofu_a = a.tofu;
                     let view_stream::Accepted { session, t_eph, t_sig, key: session_key, .. } = a;
+                    let (h, w) = (host.clone(), session.window.clone());
+                    if !tokio::task::spawn_blocking(move || h.can_show(&w)).await.unwrap_or(false) {
+                        hs(Some(tofu_a), "rejected", "no_window");
+                        let _ = relay.api("term_view_stop", Some(serde_json::json!({ "id": id, "reason": "rejected" }))).await;
+                        continue;
+                    }
                     let input = match session.scope {
                         view_handshake::Scope::View => None,
                         view_handshake::Scope::Input => match view_input::input_key(&session_key) {
@@ -207,7 +220,7 @@ pub async fn run_view_poller<H: ViewPollHost>(host: Arc<H>, relay: Arc<Relay>, d
 
 /// 這些測試不掛 gui：`cargo test --no-default-features` 也會編進去、跑起來（輪詢主體以前在 gui 後面，無視窗橋用不到）
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::view_handshake::{Scope, Session};
     use serde_json::json;
@@ -219,12 +232,12 @@ mod tests {
     const ID: &str = "11111111-2222-3333-4444-555555555555";
 
     /// 假後台（只連 127.0.0.1）：term_view_pending 依序回準備好的那幾批請求，記下每個動作與內容；其他動作一律回 ok
-    struct FakeBackend {
-        url: String,
+    pub(crate) struct FakeBackend {
+        pub(crate) url: String,
         seen: Arc<Mutex<Vec<(String, String)>>>,
     }
     impl FakeBackend {
-        fn start(batches: Vec<Vec<Value>>) -> FakeBackend {
+        pub(crate) fn start(batches: Vec<Vec<Value>>) -> FakeBackend {
             let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
             let url = format!("http://127.0.0.1:{}/relay", l.local_addr().unwrap().port());
             let seen: Arc<Mutex<Vec<(String, String)>>> = Arc::default();
@@ -263,10 +276,10 @@ mod tests {
             });
             FakeBackend { url, seen }
         }
-        fn count(&self, action: &str) -> usize {
+        pub(crate) fn count(&self, action: &str) -> usize {
             self.seen.lock().unwrap().iter().filter(|(a, _)| a == action).count()
         }
-        fn bodies(&self, action: &str) -> Vec<Value> {
+        pub(crate) fn bodies(&self, action: &str) -> Vec<Value> {
             self.seen.lock().unwrap().iter().filter(|(a, _)| a == action).map(|(_, b)| serde_json::from_str(b).unwrap_or(Value::Null)).collect()
         }
     }
@@ -346,7 +359,7 @@ mod tests {
     }
 
     /// 一筆 D 簽好的請求（寫死 T 的節點代號是 "t"）
-    fn request(d: &device_id::DeviceKey, scope: Scope) -> Value {
+    pub(crate) fn request(d: &device_id::DeviceKey, scope: Scope) -> Value {
         request_with(d, scope, ID)
     }
 

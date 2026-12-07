@@ -5,10 +5,13 @@
 //! 握手的驗章、公鑰比對（TOFU）、金鑰變了的處理都照舊（見 view_stream.rs 的 accept_request_with）。
 //!
 //! - 這裡只剩兩樣：紅條與連線紀錄用的「誰」（[`who_of`]、[`bar_label`]），和設定頁勾「允許這支手機替這台登入」之前的確認框（[`ask_login_ok`]）。
+//! - 「誰」的組法不掛 gui（無視窗版的紀錄用同一份，#2863）；確認框只有視窗版。
 //! - **框與紅條上的名字用後台現在給的設備名，並接上本機算出的指紋：** 名字不可信，像指紋的當沒有名字（寫辨認線索，見 [`crate::device_id::unnamed_clue`]），讓本人用指紋核對。
 use crate::device_id::{fingerprint, fp_grouped, KnownPeers, Tofu};
+#[cfg(feature = "gui")]
 use tauri::AppHandle;
 
+#[cfg(feature = "gui")]
 /// 同意框等多久（秒）
 pub const ASK_SECS: u64 = 60;
 
@@ -67,6 +70,7 @@ pub fn bar_label(who: &Who) -> String {
     format!("{name}（指紋 {fp}{first}）")
 }
 
+#[cfg(feature = "gui")]
 /// #933：本人在設定頁勾「允許這支手機替這台登入」之前的確認框文字：名字＋指紋前 8 碼（和紅條同一種），寫清楚勾了能做什麼
 pub fn login_ok_text(device: &str, node: &str, sign_pub: &str) -> String {
     let name = clean(device, NAME_MAX);
@@ -76,20 +80,24 @@ pub fn login_ok_text(device: &str, node: &str, sign_pub: &str) -> String {
     format!("{name}（指紋 {fp8}）\n\n勾了以後，這支手機可以讓這台電腦登入 Codex 等帳號：這台會開始登入，登入網址和代碼只會加密送到那支手機。\n\n請先確認指紋和那支手機設定頁顯示的一樣，而且是你自己的手機。要允許嗎？")
 }
 
+#[cfg(feature = "gui")]
 /// 「允許」按鈕的字：只有按了這一顆才算允許
 const ALLOW: &str = "允許";
 
+#[cfg(feature = "gui")]
 /// 三顆按鈕：第一顆（預設焦點，按 Enter 就是它）是「不要」，第二顆才是「允許」，第三顆是取消。
 /// Windows 的對話框預設焦點一定在第一顆，所以「允許」不能放第一顆；關掉框、按 Esc 在各平台都回取消或第三顆
 fn buttons(no: &str) -> tauri_plugin_dialog::MessageDialogButtons {
     tauri_plugin_dialog::MessageDialogButtons::YesNoCancelCustom(no.into(), ALLOW.into(), "取消".into())
 }
 
+#[cfg(feature = "gui")]
 /// 對話框的結果算不算允許：只有明確按了「允許」那一顆
 fn allowed(r: &tauri_plugin_dialog::MessageDialogResult) -> bool {
     matches!(r, tauri_plugin_dialog::MessageDialogResult::Custom(s) if s == ALLOW)
 }
 
+#[cfg(feature = "gui")]
 /// 勾「允許替這台登入」前問本人。允許回 true；不要、取消、關掉、逾時都回 false。
 /// 同一時間只開一個框：已經有框開著就直接回 false
 pub async fn ask_login_ok(app: &AppHandle, device: &str, node: &str, sign_pub: &str) -> bool {
@@ -118,6 +126,7 @@ pub async fn ask_login_ok(app: &AppHandle, device: &str, node: &str, sign_pub: &
     matches!(tokio::time::timeout(std::time::Duration::from_secs(ASK_SECS), rx).await, Ok(Ok(true)))
 }
 
+#[cfg(feature = "gui")]
 #[cfg(test)]
 mod tests {
     use super::*;

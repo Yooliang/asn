@@ -42,7 +42,7 @@ fn 守門_所有代答與送鍵入口都碰不到外來訊息的確認框() {
         assert!(body.contains("claude_screen::classify("), "{f} 依分類結果決定");
     }
     // 遠端打字：交給窗格之前先看 remote_input_guard，停在框上就結束
-    let lib = crate::settings::src_scan::module_source("lib.rs");
+    let lib = include_str!("../../view/live_port.rs");
     let port = lib.split("let pane = self.terms.partner_term_id(&self.window)").nth(1).unwrap();
     let g = port.find("remote_input_guard(&pane)").expect("遠端打字先查畫面");
     assert!(g < port.find("self.terms.view_input(").unwrap(), "查完才交");

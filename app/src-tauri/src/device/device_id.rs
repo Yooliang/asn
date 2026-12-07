@@ -681,6 +681,14 @@ pub mod live {
         relay.api("device_key_publish", Some(publish_body(&k.public_b64(), platform()))).await.map(|_| ())
     }
 
+    /// 上傳這台的公鑰，失敗隔 10 分鐘再試，成功就停（電腦版啟動時、無視窗版開始輪詢前用同一支）
+    pub async fn publish_until_ok(relay: &Relay, dir: &Path) {
+        while let Err(e) = publish(relay, dir).await {
+            elog!("上傳設備公鑰失敗：{e}");
+            tokio::time::sleep(std::time::Duration::from_secs(600)).await;
+        }
+    }
+
     /// 通知本人：第一次記住（只有 T 寄）或公鑰換了（兩邊都寄）。送不出去只記 log
     pub async fn alert(relay: &Relay, peer: &str, kind: &str, sign_pub: &str) {
         let body = json!({ "peer": peer, "kind": kind, "fp": fingerprint(sign_pub) });

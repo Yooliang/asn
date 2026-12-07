@@ -124,6 +124,10 @@ pub(crate) trait OpsEnv: Send + Sync {
     fn auto_handoff(&self) -> bool {
         true
     }
+    /// 沒有視窗版回「這台現在能不能被看畫面」，說明句照它換；視窗版是 None（照原句）
+    fn headless_viewable(&self) -> Option<bool> {
+        None
+    }
     /// 工作資料夾不在允許清單時，接在原因後面的「怎麼辦」
     fn allow_folder_hint(&self) -> &'static str {
         "要先在電腦的設定加入，或到電腦前自己開"
@@ -215,6 +219,10 @@ impl OpsEnv for SystemOpsEnv {
     }
     fn auto_handoff(&self) -> bool {
         cfg!(feature = "gui")
+    }
+    #[cfg(headless_term)]
+    fn headless_viewable(&self) -> Option<bool> {
+        Some(crate::headless_view::screen_viewable(&self.data_dir))
     }
     #[cfg(headless_term)]
     fn allow_folder_hint(&self) -> &'static str {

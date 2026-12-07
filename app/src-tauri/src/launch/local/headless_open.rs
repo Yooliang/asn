@@ -73,10 +73,17 @@ fn injected(_var: &str) -> Option<String> {
     }
 }
 
-/// 不開窗，只問現在開不開得成（先關舊的再開新的之前用，#2863 3c）
+/// 不開窗，但把終端服務真的起好，確認現在開得成（先關舊的再開新的之前用，#2863）
 pub(super) fn preflight() -> Option<String> {
     let host = host();
-    blocked(host.as_deref(), env_off()).or_else(|| host.is_none().then(|| win_term::HEADLESS_NOT_READY.to_string()))
+    if let Some(why) = blocked(host.as_deref(), env_off()) {
+        return Some(why);
+    }
+    let Some(host) = host else { return Some(win_term::HEADLESS_NOT_READY.into()) };
+    host.ensure_ready().err().map(|e| {
+        crate::launch::term::view_log(&format!("重開前確認終端服務沒成功：{e}"));
+        win_term::HEADLESS_OPEN_FAILED.into()
+    })
 }
 
 /// pi 的退路走到這裡：沒有「一般視窗」可退

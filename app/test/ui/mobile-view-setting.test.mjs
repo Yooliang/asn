@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import { srcModule } from '../helpers/rs-module.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
-const panel = read('../../ui/lib/settings/settings-panel.mjs'), list = jsSource('ui/pages/list/list.js'), mod = srcModule('bridge/mod.rs'), lib = srcModule('lib.rs'), poll = read('../../src-tauri/src/view/view_poll.rs')
+const panel = read('../../ui/lib/settings/settings-panel.mjs'), list = jsSource('ui/pages/list/list.js'), mod = srcModule('bridge/mod.rs'), lib = srcModule('lib.rs') + read('../../src-tauri/src/view/live_port.rs'), poll = read('../../src-tauri/src/view/view_poll.rs')
 
 test('接線：預設開（舊後端沒有欄位也顯示開著）、開關呼叫 Rust 指令', () => {
   assert.match(list, /mobileView: true/)

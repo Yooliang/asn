@@ -2853,7 +2853,7 @@ async fn 夥伴_id_後台回_dropped_記一行_同一份不重複_沒丟就不�
     assert_eq!(core.log.count("partner_sync dropped"), 2, "消失後再出現會再記");
 }
 
-mod ack_it;
+mod ack_it; mod view_flags_2863;
 mod drain_it;
 mod outbox_it;
 mod sys_alert_it;
