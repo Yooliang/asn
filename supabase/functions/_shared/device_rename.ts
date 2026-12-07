@@ -5,9 +5,9 @@ import { rpcMissing } from "./account_me.ts";
 import { signedUserId } from "./owner_sign.ts";
 import { isReservedSender } from "./reserved_sender.ts";
 import type { SignedDeps } from "./partners.ts";
+import { NODE_ID_RE as NODE_RE } from "./id_format.ts";
 
 export const DEVICE_NAME_MAX = 40;
-const NODE_RE = /^[A-Za-z0-9_-]{1,32}$/;
 // 和資料庫函式 relay.device_name_ok 同一套規則（這裡先擋，少打一次資料庫；資料庫會再檢查一次）
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
 const INVISIBLE = /[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/;

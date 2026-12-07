@@ -11,9 +11,9 @@ import type { SigState } from "./owner_sign.ts";
 import { contextPct as pctOrNull } from "./roster.ts";
 import { rpcCall } from "./rpc_call.ts";
 import { reasonCounts } from "./read_sync.ts";
+import { NODE_ID_RE, UUID_RE } from "./id_format.ts";
 
-export const NODE_ID_RE = /^[A-Za-z0-9_-]{1,32}$/;
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export { NODE_ID_RE };
 // 跟 ASN 的 normalize_email、資料庫的 asn_relay_acct_email_ok 同一條規則（小寫、一個 @、不含空白／控制字元／檔名禁用字元）
 export const EMAIL_RE = /^[^@\s\p{Cc}/:*?"<>|\\]+@[^@\s\p{Cc}/:*?"<>|\\]+$/u;
 export const MAX_ACCOUNTS = 20;

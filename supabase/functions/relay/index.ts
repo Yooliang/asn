@@ -34,6 +34,7 @@ import { PARTNER_ID_RE, parseSetPartnerAvatar, setReply } from "../_shared/partn
 import * as signal from "../_shared/signal.ts";
 import { b64uBytes, sha256Hex } from "../_shared/signal.ts";
 import { json } from "../_shared/http_json.ts";
+import { NODE_ID_RE as ID_RE, UUID_RE as UUID } from "../_shared/id_format.ts";
 import { roomPostAgent, touchActive } from "../_shared/last_active.ts";
 import { handleNodeLaunchAction, LAUNCH_ACTIONS, sanitizeLauncher } from "../_shared/launch.ts";
 import { handleNodePartnerOpAction, PARTNER_OP_ACTIONS } from "../_shared/partner_ops.ts";
@@ -147,10 +148,7 @@ const storage: StorageDeps = {
 const rpc = async (fn: string, args: Record<string, unknown>) => await db.rpc(fn, args);
 
 const b64u = (n: number) => b64uBytes(crypto.getRandomValues(new Uint8Array(n))); // n 個隨機位元組的 base64url
-const ID_RE = /^[A-Za-z0-9_-]{1,32}$/;
 const optStr = (v: unknown, n: number) => (typeof v === "string" && v ? v.slice(0, n) : null);
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // 登入帳號的動作：用 Supabase 登入憑證（Authorization: Bearer）驗身分，不用節點金鑰（node_claim 另帶 x-relay-key 證明擁有）
 // 網頁版的網域（設定 ASN_WEB_ORIGINS，逗號分隔；沒設就是空：沒有任何網域被當成網頁來源，也沒有跨來源許可）

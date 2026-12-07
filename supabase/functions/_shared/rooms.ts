@@ -6,12 +6,13 @@ type Json = any;
 import { noteHeld, type RankInput, type RoomRank } from "./wake_rank.ts";
 import { isReservedSender } from "./reserved_sender.ts";
 import { PARTNER_NAME_MAX } from "./partner_name.ts";
+import { ROOM_ID_RE, UUID_RE } from "./id_format.ts";
 
 export const OWNER_KEY = "~owner"; // 帳號擁有者本人的成員 key（節點代號不可能含 ~）；顯示名取租戶的帳號名稱
 export const WINDOW_SEP = "~";
 export const MAX_MENTIONS = 8;
 export const BODY_MAX = 20000;
-export const ROOM_ID_RE = /^[A-Za-z0-9_-]{1,32}$/;
+export { ROOM_ID_RE };
 
 // 節點（AI）不准做的動作：建群組、改置頂、加人、移人。只有帳號擁有者本人（登入身分）能做
 export const OWNER_ONLY_ACTIONS = new Set(["room_create", "room_add", "room_remove", "room_pin_set"]);
@@ -369,7 +370,7 @@ export async function handleNodeRoomAction(deps: RoomDeps, me: { id: string }, a
   if (action === "room_confirm_status") {
     if (!agent) return err(400, "bad_agent");
     const id = typeof params.id === "string" ? params.id : "";
-    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return err(400, "bad_request");
+    if (!UUID_RE.test(id)) return err(400, "bad_request");
     const r = await call(deps, "asn_relay_group_confirm_status", { p_node: me.id, p_agent: agent, p_id: id, p_consume: params.consume !== "0" && params.consume !== false });
     return isReply(r) ? r : { status: 200, body: r.data };
   }

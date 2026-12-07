@@ -8,7 +8,7 @@ export type EntryFake = {
   ring: (topic: string) => Promise<void>;
 };
 export type EntryWho = { tenant: string; node: string };
-export type EntryResult = { status: number; body: Json };
+export type EntryResult = { status: number; body: Json; contentType: string | null };
 
 const BASE = "http://relay.test";
 const GET_ACTIONS = new Set(["whoami", "list", "inbox"]);
@@ -67,7 +67,7 @@ export async function relayCall(fake: EntryFake, who: EntryWho | null, action: s
       headers: { "x-relay-key": "test-node-key", "content-type": "application/json" },
       body: get ? undefined : JSON.stringify(body),
     }));
-    return { status: res.status, body: await res.json() };
+    return { status: res.status, body: await res.json(), contentType: res.headers.get("content-type") };
   } finally {
     globalThis.fetch = realFetch;
     outbound = null;

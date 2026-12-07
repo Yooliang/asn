@@ -4,6 +4,7 @@
 
 import { recordRoleOnly } from "./auth_observe.ts";
 import { rpcMissing } from "./account_me.ts";
+import { UUID_RE as UUID } from "./id_format.ts";
 
 // deno-lint-ignore no-explicit-any
 type Json = any;
@@ -57,7 +58,6 @@ export const THUMB_MAX_CHARS = 12000;
 export const NAME_MAX = 80;
 export const ACTIONS = new Set(["attach_init", "attach_commit", "attach_url", "attach_sweep"]);
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const THUMB_PREFIX = /^data:image\/webp;base64,/;
 const B64 = /^[A-Za-z0-9+/]+={0,2}$/;
 

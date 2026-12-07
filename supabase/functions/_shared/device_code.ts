@@ -5,6 +5,7 @@
 //  - 短碼 8 碼（去掉易混字元的 32 字母表）；核准時輸錯碼由資料庫按帳號限次（見 20261024120000_device_code.sql）。
 // 資料庫函式與錯誤碼見該 migration。
 import { type AuthUser, bearerToken, cleanDisplayName } from "./account.ts";
+import { NODE_ID_RE, UUID_RE as UUID } from "./id_format.ts";
 
 export const DEVICE_CODE_ACTIONS = new Set(["device_code_start", "device_code_approve", "device_code_poll"]);
 
@@ -26,8 +27,6 @@ export const USER_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 export const USER_CODE_RE = /^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/;
 export const EXPIRES_IN_SECONDS = 900;
 export const POLL_INTERVAL_SECONDS = 5;
-const NODE_ID_RE = /^[A-Za-z0-9_-]{1,32}$/;
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface DeviceCodeDeps {
   rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }>;

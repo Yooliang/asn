@@ -11,6 +11,7 @@ import { PARTNER_NAME_MAX } from "./partner_name.ts";
 import { PARTNER_ID_RE } from "./partner_name.ts";
 import { isReservedSender } from "./reserved_sender.ts";
 import { parsePartnerUsage, type PartnerUsageRow } from "./partner_usage.ts";
+import { NODE_ID_RE as NODE_RE } from "./id_format.ts";
 export type RpcFn = (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }>;
 
 export const SESSION_RE = /^[A-Za-z0-9_-]{8,80}$/;
@@ -170,7 +171,6 @@ async function putUsageBestEffort(rpc: RpcFn, node: string, rows: PartnerUsageRo
 // ---- 第二期（#153）：指定接班、列出可被接班的夥伴。兩個動作都要本人簽章（x-asn-user）：節點金鑰 AI 視窗也拿得到，
 // 但登入憑證只在 ASN 的 Rust 端，所以 AI 沒辦法替人把夥伴 ID 搬來搬去，也讀不到夥伴清單。
 export { PARTNER_ID_RE };
-const NODE_RE = /^[A-Za-z0-9_-]{1,32}$/;
 
 /** 請求裡選填的夥伴編號：沒帶（沒有、null、空字串）回 null；格式對回編號；其他回 false（呼叫端整筆拒收，不退回用名字） */
 export function optionalPartnerId(v: unknown): string | null | false {

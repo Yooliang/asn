@@ -11,6 +11,7 @@
 type Json = any;
 
 import type { LaunchDeps, Reply } from "./launch.ts";
+import { UUID_RE } from "./id_format.ts";
 
 export const SECRET_ACTIONS = new Set(["secret_request", "secret_fetch", "secret_pending", "secret_reply"]);
 export const TTL_MIN = 30;
@@ -26,7 +27,6 @@ const CIPHER_RE = /^[A-Za-z0-9_-]+$/;
 // 主機清單的唯一來源是 ./login_domains.json（suffix＝本身或子網域、exact＝只收本身）；這裡的字面規則由一致性測試比對（supabase/test/login_domains_consistency.test.mjs）
 export const LINK_MAX = 2048;
 export const LINK_RE = /^https:\/\/(([a-z0-9-]+\.)*(claude\.ai|claude\.com|anthropic\.com)|auth\.openai\.com|accounts\.x\.ai)(:443)?([/?#][\x21-\x5b\x5d-\x7e]*)?$/;
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const ERROR_TEXT: Record<string, string> = {
   unauthorized: "請先登入，才能替自己的設備確認密碼請求",

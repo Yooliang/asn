@@ -7,6 +7,7 @@
 type Json = any;
 
 import { hasControl } from "./control_chars.ts";
+import { NODE_ID_RE as NODE_ID, ROOM_ID_RE as ROOM_ID, UUID_RE as UUID } from "./id_format.ts";
 
 export const GROUP_ACTIONS = new Set([
   "group_create", "group_invite_create", "group_invite_revoke", "group_invite_preview", "group_invite_accept",
@@ -29,9 +30,6 @@ export const INVITE_LINK_BASE = "https://asnmessenger.web.app/i/";
 export const INVITE_CODE_RE = /^[A-Za-z0-9_-]{16,64}$/;
 export const SEED_DEFAULT = 40;
 export const SEED_MAX = 50;
-const ROOM_ID = /^[A-Za-z0-9_-]{1,32}$/;
-const NODE_ID = /^[A-Za-z0-9_-]{1,32}$/;
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const ERROR_TEXT: Record<string, string> = {
   unauthorized: "請先登入，才能使用群組",

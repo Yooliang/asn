@@ -4,6 +4,7 @@
 //   本人簽章的動作（手機）：term_req_list（列待確認）、term_req_decide（確認或拒絕）；沒簽章一律 forbidden
 // 手機只能「決定」，不能建立也不能改內容；雜湊由桌面算、手機原樣帶回，資料庫比對；預覽只放前 200 字且完成後清空。
 import { rpcCall } from "./rpc_call.ts";
+import { UUID_RE } from "./id_format.ts";
 
 export type Json = Record<string, any>;
 export type Reply = { status: number; body: Json };
@@ -14,7 +15,7 @@ export type TermReqDeps = {
   onCreated?: (id: string) => void;
 };
 
-export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export { UUID_RE };
 export const HASH_RE = /^[0-9a-f]{64}$/;
 const TERM_ID_RE = /^[A-Za-z0-9_-]{1,16}$/;
 
