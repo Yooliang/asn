@@ -4,4 +4,5 @@ export const pageScreen = Object.freeze({
   visible: () => document.visibilityState === 'visible',
   onVisibility: fn => document.addEventListener('visibilitychange', fn),
   onBlur: fn => window.addEventListener('blur', fn),
+  covered: () => !!document.querySelector('.dlg-back, .partner-dlg-back'),
 })

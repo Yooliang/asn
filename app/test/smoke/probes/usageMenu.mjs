@@ -39,5 +39,5 @@ export default {
     { name: 'm-usage-menu', page: 'pages/m/m.html', state: { signedIn: true, mpermreq: true, usageMenu: true }, ready: '#app.m .m-pager .m-search', probe: { usageMenu: true }, shot: 'm-usage-menu.png' },
     { name: 'm-usage-menu-line', page: 'pages/m/m.html', state: { signedIn: true, mpermreq: true, usageMenu: true, skin: 'line' }, ready: '#app.m .m-pager .m-search', probe: { usageMenu: true }, shot: 'm-usage-menu-line.png' },
   ],
-  table: scenario => (scenario.state?.usageMenu ? { android_perm_req_list: { requests: usageMenuRows(), recent: [] }, android_perm_req_decide: { ok: true, status: 'decided' } } : undefined),
+  table: scenario => (scenario.state?.usageMenu ? { perm_req_list: { requests: usageMenuRows(), recent: [] }, perm_req_decide: { ok: true, status: 'decided' } } : undefined),
 }

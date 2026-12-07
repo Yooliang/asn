@@ -94,6 +94,9 @@ export const transport = {
   partnerPermissionPrompt: partnerId => invoke('partner_permission_prompt', { partnerId }),   // { name, text, hash, complete }；照夥伴代號找視窗
   partnerPermissionChoose: (partnerId, hash, n) => invoke('partner_permission_choose', { partnerId, hash, n }),
   partnerPermissionAnswer: (partnerId, hash, allow) => invoke('partner_permission_answer', { partnerId, hash, allow }),
+  // 對話裡的選項框（asn#2439）：自己這台夥伴的框與本人按的選項，不經後台（只在電腦版）
+  partnerAskOffer: partnerId => invoke('partner_ask_offer', { partnerId }),
+  partnerAskChoose: (partnerId, hash, n) => invoke('partner_ask_choose', { partnerId, hash, n }),
   autoResumeStatus: () => invoke('auto_resume_status'),      // 電腦重開後自動接回的結果（#767）；沒有就是 null
   partnerNoticesActive: () => invoke('partner_notices_active'),   // 讀畫面這次實際有沒有在跑（true/false）；查不到由呼叫端當成沒在跑
   partnerNotices: () => invoke('partner_notices'),           // 夥伴卡住的提醒：[{ name, code }]（只有視窗名與固定代號）
@@ -561,12 +564,17 @@ export const makeMobilePhotoApi = (call = invoke) => ({
   savedRecord: (id, label, uri) => call('relay_attachment_saved_record', { id, label, uri: uri || null }),   // 外殼把檔案放進「下載」之後記下給人看的位置與項目位址（都只記下來、不會拿去開任何東西）；手機專用，電腦的位置在存檔當下由 Rust 自己記
 })
 export const mobilePhotoApi = makeMobilePhotoApi()
+// 權限詢問：名下電腦在等本人回答的框，由 Rust 簽章。手機與電腦的對話共用
+export const makePermAskApi = (call = invoke) => ({
+  permReqList: () => call('perm_req_list'),
+  permReqDecide: args => call('perm_req_decide', { id: args.id, choiceN: args.choiceN, hash: args.hash }),
+})
+export const permAskApi = makePermAskApi()
 // 手機端的三種「電腦在等本人」請求：密碼詢問、權限詢問、終端請求。清單與回覆都由 Rust 簽章與加密
 export const makeMobileAskApi = (call = invoke) => ({
   secretPending: () => call('android_secret_pending'),
   secretReply: (id, secret) => call('android_secret_reply', { id, secret }),
-  permReqList: () => call('android_perm_req_list'),
-  permReqDecide: args => call('android_perm_req_decide', { id: args.id, choiceN: args.choiceN, hash: args.hash }),
+  ...makePermAskApi(call),
   termReqList: () => call('android_term_req_list'),
   termReqDecide: args => call('android_term_req_decide', { id: args.id, decision: args.decision, choiceN: args.choiceN, hash: args.hash }),
 })

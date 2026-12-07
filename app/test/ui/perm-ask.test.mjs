@@ -73,7 +73,7 @@ test('守門：全文不進儲存、網址、console；只有選項按鈕，沒�
   assert.equal((block.match(/api\.permReqDecide\(/g) ?? []).length, 1, 'decide 只有一處呼叫')
   assert.ok(!js.includes('permReqDecide(') && !js.includes('permReqList('), '手機頁不自己查、不自己送，只把出口交給共用那份')
   assert.match(wiring, /api: mobileAskApi,/, '手機接的是自己的出口')
-  assert.equal((read('../../ui/lib/core/tauri.mjs').match(/call\('android_perm_req_decide', \{ id: args\.id, choiceN: args\.choiceN, hash: args\.hash \}\)/g) ?? []).length, 1, '指令名與參數形狀在出口')
+  assert.equal((read('../../ui/lib/core/tauri.mjs').match(/call\('perm_req_decide', \{ id: args\.id, choiceN: args\.choiceN, hash: args\.hash \}\)/g) ?? []).length, 1, '指令名與參數形狀在出口')
   assert.match(block, /pqDecideArgs\(/, '送出前先過 decideArgs')
   const body = askBodySource()
   assert.ok(!/<input|<textarea|contenteditable|v-html/.test(body), '沒有輸入框，全文不走 v-html')
@@ -86,10 +86,13 @@ test('守門：全文不進儲存、網址、console；只有選項按鈕，沒�
   assert.ok(ARM_MS >= 500)
 })
 
-test('守門：指令只在手機、簽章、欄位先檢查；舊表不動', () => {
-  const lib = srcModule('lib.rs'), and = read('../../src-tauri/src/android/android.rs'), rel = srcModule('relay.rs')
-  assert.match(lib, /android::android_perm_req_list/); assert.match(lib, /android::android_perm_req_decide/)
-  assert.ok(!/^\s*android_perm_req/m.test(lib.slice(0, lib.indexOf('android::relay_attachment_save'))))
+test('守門：權限框的兩支指令手機與電腦共用、簽章、欄位先檢查；舊表不動', () => {
+  const lib = read('../../src-tauri/src/lib.rs'), rel = srcModule('relay.rs')   // 讀原檔：指令清單要看得到模組前綴
+  const at = [...lib.matchAll(/\.invoke_handler\(/g)].map(m => m.index)
+  assert.equal(at.length, 2)
+  for (const list of [lib.slice(at[0], at[1]), lib.slice(at[1], lib.indexOf('.setup(', at[1]))]) {
+    assert.ok(list.includes('relay_cmds::perm_req_list') && list.includes('relay_cmds::perm_req_decide'), '電腦與手機兩個清單都登記')
+  }
   const fn = rel.slice(rel.indexOf('pub fn build_perm_decide_body'), rel.indexOf('pub fn build_perm_decide_body') + 600)
   assert.match(fn, /\(1\.\.=9\)\.contains/)
   assert.ok(!/text|keys/.test(fn), '沒有文字欄位')

@@ -13,8 +13,11 @@ import { browserAudio } from '../../lib/voice/tts-player.mjs'
 import { createVoiceUi } from '../../lib/voice/voice-ui.mjs'
 import { CALL_BEAT_MS } from '../../lib/call/call-beats.mjs'
 import { usageAccountFromShare } from '../../lib/usage/usage-account.mjs'
-import { RESIZE_DIRS, createWindowHub, ctl, emit, initFrame, invoke, photoApi, resizeFrom, shotApi, termViewApi, transport, usageApi } from '../../lib/core/tauri.mjs'
+import { RESIZE_DIRS, createWindowHub, ctl, emit, initFrame, invoke, permAskApi, photoApi, resizeFrom, shotApi, termViewApi, transport, usageApi } from '../../lib/core/tauri.mjs'
 import { installUiLog } from '../../lib/core/ui-log.mjs'
+import { createDeskAsk } from '../../lib/notice/desk-ask.mjs'
+import { AsnAskBox } from '../../parts/ask-box.mjs'
+import { pageScreen } from '../../shells/page-screen.mjs'
 // 這個視窗的 [ASN] 記錄也寫進 ui.log（#2106 ⑥），行裡帶視窗名
 installUiLog({ source: 'chat' })
 
@@ -99,7 +102,17 @@ const app = createApp({
       if (over) return   // 等的期間已經逾時結束
       emit('asn:cmd', { op: 'attach', id, photo, caption, token })   // 先掛好再送，回報不會比接收處早到
     }
+    const barRecord = e => emit('asn:cmd', { op: 'bar-record', id: e?.friendId || id, text: e?.text })   // 底部那一條要留的記錄：請名單視窗寫進這位夥伴對話尾端
+    // 對話裡的選項框（asn#2439）：和名單視窗的合併模式同一份
+    const paneEl = ref(null)
+    const deskAsk = createDeskAsk({
+      friend: () => (f.value && !f.value.room ? f.value : null), friends: () => roster.value,
+      selfNode: () => selfNode.value, signedIn: () => snap.value?.signedIn === true, screen: pageScreen, pane: () => paneEl.value,
+      local: { offer: transport.partnerAskOffer, choose: transport.partnerAskChoose }, remote: permAskApi, say: barRecord, hub: eventHub,
+    })
     return {
+      ...deskAsk,
+      paneEl,
       openMember,
       cards,
       groupMenu: op => emit('asn:cmd', { op: 'group-menu', id, what: op }),
@@ -108,13 +121,14 @@ const app = createApp({
       viewedStop: vid => emit('asn:cmd', { op: 'viewed-stop', id: vid }),   // 本人在這個視窗切到「終端」：請名單視窗結束別台的連線
       send: (text, opts) => emit('asn:cmd', { op: 'send', id, text, voice: opts?.voice === true, replySeq: opts?.replySeq }),
       nudge: () => emit('asn:cmd', { op: 'nudge', id }),
-      barRecord: e => emit('asn:cmd', { op: 'bar-record', id: e?.friendId || id, text: e?.text }),   // 底部那一條要留的記錄：請名單視窗寫進這位夥伴對話尾端
+      barRecord,
       attach,
       toggleDp: () => emit('asn:cmd', { op: 'dp' }),
     }
   },
 })
 app.component('chat-pane', ChatPane)
+app.component('asn-ask-box', AsnAskBox)
 app.component('AsnToast', AsnToast)   // 結果提示（封存結果等）：頁面根部掛一個，呼叫端用 showResult
 app.component('line-icon', LineIcon)
 app.mount('#app')

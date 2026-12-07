@@ -234,7 +234,7 @@ test('手機出口：指令名與參數形狀不變', async () => {
     ['relay_attachment_saved_state', { ids: ['id4', 'id5'] }], ['relay_attachment_saved_record', { id: 'id6', label: '下載/ASN/n.png', uri: null }],
     ['relay_attachment_saved_record', { id: 'id7', label: '下載/ASN/m.png', uri: 'content://media/external/downloads/77' }],
     ['android_secret_pending', undefined], ['android_secret_reply', { id: 's1', secret: 'pw' }], ['android_secret_reply', { id: 's2', secret: null }],
-    ['android_perm_req_list', undefined], ['android_perm_req_decide', { id: 'q1', choiceN: 2, hash: 'h' }],
+    ['perm_req_list', undefined], ['perm_req_decide', { id: 'q1', choiceN: 2, hash: 'h' }],
     ['android_term_req_list', undefined], ['android_term_req_decide', { id: 't1', decision: 'allow', choiceN: 1, hash: 'h2' }],
   ])
 })
@@ -261,7 +261,7 @@ test('m.js 第一批：已搬的指令不再直接 invoke、走具名出口', ()
   const s = jsSource('ui/pages/m/m.js')
   const moved = ['relay_list', 'relay_inbox', 'relay_ack', 'relay_send', 'relay_chat_history', 'relay_sent_status', 'relay_read_sync', 'relay_avatar', 'relay_partner_avatar',
     'relay_set_avatar', 'relay_send_attachment', 'android_partner_op', 'android_partner_ops', 'android_partner_archive', 'relay_attachment_fetch', 'relay_attachment_save', 'relay_attachment_saved_state', 'relay_attachment_saved_record',
-    'android_secret_pending', 'android_secret_reply', 'android_perm_req_list', 'android_perm_req_decide', 'android_term_req_list', 'android_term_req_decide']
+    'android_secret_pending', 'android_secret_reply', 'perm_req_list', 'perm_req_decide', 'android_term_req_list', 'android_term_req_decide']
   for (const c of moved) assert.ok(!s.includes(`'${c}'`), `${c} 還在 m.js 直接呼叫`)
   for (const api of ['const transport = mobileRelayApi', 'const opsTransport = mobileOpsApi', 'mobilePhotoApi.fetch(id, expiresAt)', 'createPhoneSaved({\n  api: mobilePhotoApi,',   // 存檔位置的 save／savedState／savedRecord 經 createPhoneSaved（lib/mobile/mobile-saved.mjs）才打到 mobilePhotoApi
     'mobileAskApi.secretPending()', 'mobileAskApi.secretReply(cur.id, value)', 'api: mobileAskApi,', 'mobileAskApi.termReqDecide(args)']) assert.ok(s.includes(api), api)

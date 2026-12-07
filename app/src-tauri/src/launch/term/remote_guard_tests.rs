@@ -106,8 +106,52 @@ fn 守門_外來訊息的送鍵只有兩個本人按下的入口會呼叫_白名
     let lib_dir = root.join("lib");
     for f in files.iter().filter(|f| !allowed.contains(f) && !f.starts_with(&term_dir) && !f.starts_with(&lib_dir)) {
         let text = std::fs::read_to_string(f).unwrap();
-        for name in ["held_send", "permission_answer_with", "phone_answer_with", "partner_permission_answer", "partner_phone_answer"] {
-            assert!(!text.contains(name), "{} 不能碰 {name}", f.display());
+        for call in ["held_send", "permission_answer_with", "phone_answer_with", "partner_permission_answer", "partner_phone_answer"] {
+            // 本機畫面的入口只准走手機那一支，其他送鍵的路照樣不能碰
+            if call == "partner_phone_answer" && *f == root.join("view/ask_local.rs") {
+                continue;
+            }
+            assert!(!text.contains(call), "{} 不能碰 {call}", f.display());
         }
+    }
+}
+
+#[test]
+fn 守門_手機那支取框與送鍵只有兩個入口_本機入口只給本機畫面() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut files = Vec::new();
+    rs_files(&root, &mut files);
+    let (term_rs, term_dir) = (root.join("launch").join("term.rs"), root.join("launch").join("term"));
+    let (perm, local, lib) = (root.join("view").join("perm_remote.rs"), root.join("view").join("ask_local.rs"), root.join("lib.rs"));
+    assert!(files.contains(&perm) && files.contains(&local), "兩個入口都掃得到");
+    for f in files.iter().filter(|f| !f.starts_with(&term_dir)) {
+        let text = std::fs::read_to_string(f).unwrap();
+        // 手機那支：除了定義（launch/term），只有手機的請求與本機畫面叫得到；一般命令（lib/）也不行
+        if *f != term_rs && *f != perm && *f != local {
+            for name in ["partner_phone_offer", "partner_phone_answer"] {
+                assert!(!text.contains(name), "{} 不能叫 {name}", f.display());
+            }
+        }
+        // 本機的兩支命令：外掛、命令列、後台那些程式都不能叫，只有 lib.rs 登記
+        if *f != local && *f != lib {
+            for name in ["partner_ask_offer", "partner_ask_choose", "ask_local::"] {
+                assert!(!text.contains(name), "{} 不能叫本機入口 {name}", f.display());
+            }
+        }
+    }
+    let src = std::fs::read_to_string(&lib).unwrap().replace("\r\n", "\n");
+    assert_eq!(src.matches("ask_local::").count(), 2, "兩支命令各登記一次");
+    let phone = src.split("#[cfg(not(desktop))]\n    let builder = builder.invoke_handler(").nth(1).expect("找得到手機版清單").split("]);").next().unwrap();
+    assert!(!phone.contains("ask_local"), "手機版不登記");
+    // 只編進電腦的視窗版：掛在 perm_remote（只有電腦）底下，而且要有畫面
+    assert!(src.contains("#[path = \"view/perm_remote.rs\"] #[cfg(desktop)]"), "perm_remote 只在電腦");
+    let parent = std::fs::read_to_string(&perm).unwrap().replace("\r\n", "\n");
+    assert!(parent.contains("#[cfg(feature = \"gui\")] #[path = \"ask_local.rs\"]\npub(crate) mod ask_local;"), "只在有畫面的版本");
+    // 本機入口自己不送鍵、不對後台說話：取框、送鍵都走手機那一支（送前重核畫面在裡面）
+    let own = std::fs::read_to_string(&local).unwrap();
+    assert!(own.contains("launch::term::partner_phone_offer(&terms, &partner_id)"));
+    assert!(own.contains("launch::term::partner_phone_answer(&terms, &partner_id, &hash, n)"));
+    for bad in ["send_bytes", "send_text", ".api("] {
+        assert!(!own.contains(bad), "{bad}");
     }
 }

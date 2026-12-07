@@ -204,7 +204,7 @@ export const LIB_WIRING = {
   'lib/voice/voice-ui.mjs': { 'pages/list/list.js': 'core', 'pages/chat/chat.js': 'win:eventHub' },
   'lib/term/term-view.mjs': { 'pages/list/list.js': 'core', 'pages/m/m.js': 'core', 'pages/chat/chat.js': 'win:eventHub' },
   'lib/term/term-remote.mjs': { 'pages/list/list.js': 'core', 'pages/m/m.js': 'core', 'pages/chat/chat.js': 'win:eventHub' },
-  'lib/term/term-remote-input.mjs': { 'pages/list/list.js': 'core', 'pages/m/m.js': 'core', 'pages/chat/chat.js': 'win:eventHub' },
+  'lib/term/term-remote-input.mjs': { 'pages/list/list.js': 'core', 'pages/m/m.js': 'core', 'pages/chat/chat.js': 'win:eventHub' }, 'lib/notice/desk-ask.mjs': { 'pages/list/list.js': 'core', 'pages/chat/chat.js': 'win:eventHub' },
 }
 // 同一視窗同一事件名被兩座以上 hub 訂閱、但分析不精確或有正當理由的：'入口檔:事件名' → 原因。只准少、不准多
 const HUB_DUP_ALLOW = {}

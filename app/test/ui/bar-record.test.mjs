@@ -75,7 +75,9 @@ test('三個頁面都把對話窗的 bar-record 接到 core.addBarRecord（整�
   assert.match(jsSource('ui/pages/m/use-chats.mjs'), /const addBarRecord = e => \{ if \(!isRoomChat\(e\?\.friendId\)\) core\.addBarRecord\(e\?\.friendId, e\?\.text\) \}/)
   assert.match(jsSource('ui/pages/m/m.js'), /nudgeTo, addBarRecord, sendAttachTo/)
   // 獨立對話視窗：請名單視窗代寫（跟震動、傳附件同一條 asn:cmd 路）；名單頁收到指令寫進對話
-  assert.match(read('ui/pages/chat/chat.js'), /barRecord: e => emit\('asn:cmd', \{ op: 'bar-record', id: e\?\.friendId \|\| id, text: e\?\.text \}\)/)
+  const chat = read('ui/pages/chat/chat.js')   // 同一個函式：交給對話窗（回傳給畫面），也給對話裡的選項框用
+  assert.match(chat, /const barRecord = e => emit\('asn:cmd', \{ op: 'bar-record', id: e\?\.friendId \|\| id, text: e\?\.text \}\)/)
+  assert.match(chat, /^ +barRecord,$/m)
   const open = read('ui/pages/list/chat-open.mjs')
   assert.match(open, /c\.op === 'bar-record'\) \{ if \(!isRoomChat\(c\.id\)\) core\.addBarRecord\(c\.id, c\.text\) \}/)
   assert.match(open, /export const addBarRecord = e => \(isRoomChat\(e\?\.friendId\) \? false : core\.addBarRecord\(e\?\.friendId, e\?\.text\)\)/)

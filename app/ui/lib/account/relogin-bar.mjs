@@ -40,7 +40,8 @@ export function createReloginWatch({ status, hub = null, canSkipLogin, reactive 
   // notSaved：後台狀態的 login_not_saved（這次登入沒存下來）；notSavedShow：真的要顯示的那一條。
   // 兩條橫幅同時成立時只顯示一條：「需要重新登入」成立（不管有沒有按過知道了）就藏起來這則；
   // 這則按「知道了」只在這次啟動期間不再顯示，狀態只放在記憶體，下次開 App 狀態還在就會再出現。
-  const st = reactive({ show: false, notSaved: false, notSavedShow: false })
+  // signedIn：最近一次查到的登入狀態（還沒查到是 false）；電腦對話裡別台的選項框要登入才問後台
+  const st = reactive({ show: false, notSaved: false, notSavedShow: false, signedIn: false })
   let unsub = null
   let dismissed = false
   let notSavedDismissed = false
@@ -58,7 +59,7 @@ export function createReloginWatch({ status, hub = null, canSkipLogin, reactive 
       if (nowIn && wasSignedIn === false) troubled = false   // 重新登入了
       if (nowIn && !troubled) dismissed = false
       if (nowIn && wasSignedIn === false) onSignedIn()   // 從未登入變成已登入
-      if (s?.signed_in === true || s?.signed_in === false) wasSignedIn = nowIn
+      if (s?.signed_in === true || s?.signed_in === false) { wasSignedIn = nowIn; st.signedIn = nowIn }
       const known = s?.signed_in === true ? true : s?.signed_in === false ? false : null
       const hasNode = canSkipLogin() === true
       reloginApplies = showReloginBar(hasNode, troubled ? false : known, false)

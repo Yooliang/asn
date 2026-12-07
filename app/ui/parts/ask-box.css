@@ -1,0 +1,38 @@
+/* 回答夥伴詢問的畫面（parts/ask-box.mjs）：手機與電腦的對話共用。手機的終端請求抽屜也用其中的 .m-term-preview／.m-term-opts */
+.m-term-preview{white-space:pre-wrap;word-break:break-word;font-family:Consolas,monospace;font-size:13px}
+.m-perm-text{max-height:40vh;overflow:auto}
+.m-perm-rule{border:0;border-top:1px solid var(--line,#ccc);height:0;margin:6px 0}
+.m-term-opts{display:flex;flex-direction:column;gap:6px;margin:6px 0}
+.m-term-opt.on{outline:2px solid var(--accent,#1b6ac9)}
+/* #1445 確認框的危險提示：本文框外面、標題下面，紅色左邊線＋淡紅底；只從電腦端的代碼畫出來 */
+.m-perm-warn{margin:4px 0 8px;padding:8px 10px;border-left:4px solid #b3261e;border-radius:6px;background:#fdeceb;color:#5c1410;font-size:14px;line-height:1.45}
+.m-perm-warn-h{display:block;font-weight:700;color:#b3261e}
+.m-perm-warn ul{margin:4px 0 0;padding-left:20px}
+.m-perm-warn p{margin:4px 0 0}
+.m-perm-trunc{font-size:12px}
+/* 按住一秒：底色從左到右填滿（1 秒），放開就退回；按住期間不讓頁面捲動或跳出長按選單 */
+.m-term-opt{position:relative;overflow:hidden}
+.m-term-opt.m-hold{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;display:flex;flex-direction:column;align-items:center;gap:2px}
+.m-term-opt .m-opt-t,.m-term-opt .m-hold-tip{position:relative}
+.m-hold-fill{position:absolute;inset:0;width:0;background:rgba(179,38,30,.22);transition:width .12s linear;pointer-events:none}
+.m-term-opt.holding .m-hold-fill{width:100%;transition:width 1s linear}
+.m-hold-tip{font-size:11px;font-weight:400;opacity:.75}
+@media (prefers-reduced-motion:reduce){.m-term-opt.holding .m-hold-fill{transition:none;width:100%}}
+/* 對話裡的選項框（asn#2439）：接在訊息最下面，琥珀色框線＝在等本人 */
+.asn-askbox{flex:none;margin:10px 0 6px;border:2px solid #c98a12;border-radius:10px;background:var(--panel,#fff);color:var(--fg,#1d2733);overflow:hidden;white-space:normal;text-align:left}
+.asn-askbox-h{display:flex;align-items:center;gap:7px;margin:0;padding:7px 10px;border-bottom:1px solid #c98a12;background:#fff5bf;color:#5a3a00;font-size:15px;line-height:1.4}
+.asn-askbox-h .lic{display:inline-block;flex:none}
+.asn-askbox-bd{padding:8px 10px}
+.asn-askbox-bd>:first-child{margin-top:0}
+.asn-askbox-bd>:last-child{margin-bottom:0}
+.asn-askbox-go{width:100%}
+.asn-askbox-link{display:inline-block;min-height:32px;padding:4px 0;border:0;background:none;color:var(--accent,#0b5fb3);font:inherit;font-size:13px;text-decoration:underline;cursor:pointer}
+/* 電腦頁沒有手機的按鈕樣式（themes/base/mobile.css），框裡的按鈕在這裡給 */
+body:not(.m-body) .asn-askbox{user-select:text}
+body:not(.m-body) .asn-askbox .m-btn{min-height:30px;padding:4px 14px;border:1px solid #7a9ec4;border-radius:6px;background:linear-gradient(#fdfeff 0 45%,#dfeaf6 50%,#eaf2fb);color:var(--title-fg);font:inherit;cursor:pointer;user-select:none}
+body:not(.m-body) .asn-askbox .m-btn:hover:not(:disabled){border-color:var(--accent)}
+body:not(.m-body) .asn-askbox .m-btn:disabled{opacity:.55;cursor:default}
+/* 現代、LINE 兩套外觀：按鈕跟那兩套的一般按鈕一樣（themes/shared/skin-common.css 的 .aero-btn） */
+:root[data-skin="modern"] body:not(.m-body) .asn-askbox .m-btn,:root[data-skin="line"] body:not(.m-body) .asn-askbox .m-btn{border-color:var(--line);border-radius:8px;background:var(--panel);color:var(--fg)}
+:root[data-skin="modern"] body:not(.m-body) .asn-askbox .m-btn:hover:not(:disabled){border-color:var(--accent);background:var(--modern-hover)}
+:root[data-skin="line"] body:not(.m-body) .asn-askbox .m-btn:hover:not(:disabled){border-color:var(--accent);background:var(--ls-hover)}

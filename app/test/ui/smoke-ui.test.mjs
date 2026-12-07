@@ -414,7 +414,7 @@ test('手機確認框危險提示情境（#1445）：危險（本文很長）、
     const src = probeSource(s.probe)
     assert.doesNotThrow(() => new vm.Script(src), s.name)
     for (const w of ['一開框警告就要看得到', '要按住的按鈕點一下就送出了', '按住不到一秒就送出了', '按滿一秒沒有送出']) assert.ok(src.includes(w), w)
-    const reqs = tableFor(s).android_perm_req_list.requests
+    const reqs = tableFor(s).perm_req_list.requests
     assert.equal(reqs[0].options_full.length, 3, s.name)
   }
 })
