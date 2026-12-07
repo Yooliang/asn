@@ -4,6 +4,8 @@ import { CLAUDE_ALIAS_MODELS as CLAUDE_MODELS } from '../../ui/lib/launch/model-
 import { MODEL_QUERY_TIMEOUT_MS, canOfferModelSwitch, confirmText, createModelSwitcher, currentModelLabel, modelFamily, modelMenuState, resultView } from '../../ui/lib/launch/model-switch.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
+const PID = 'p_0123456789abcdef0123'
+
 test('模型清單：Claude 別名 Fable／Opus／Sonnet（取自 claude --help）加既有的 Haiku，id 都能直接當 --model', () => {
   assert.deepEqual(CLAUDE_MODELS.map(m => m.id), ['fable', 'opus', 'sonnet', 'haiku'])
   for (const m of CLAUDE_MODELS) assert.match(m.id, /^[a-z]+$/)
@@ -86,27 +88,27 @@ test('控制器：查詢→執行；執行時帶的是查詢回來的 pid 與 se
     modelSwitchRun: async req => { calls.push(['r', req]); return { ok: true, newPid: 500 } },
   }
   const sw = createModelSwitcher({ transport })
-  const st = await sw.query('擁有者')
+  const st = await sw.query(PID)
   assert.equal(st.state, 'ready')
-  const r = await sw.run('擁有者', st, 'sonnet')
+  const r = await sw.run(st, 'sonnet')
   assert.deepEqual(r, { ok: true, message: '已切換為 Sonnet', manual: '' })
-  assert.deepEqual(calls, [['q', { name: '擁有者' }], ['r', { name: '擁有者', pid: 220, sessionId: 'sid-1', model: 'sonnet' }]])
+  assert.deepEqual(calls, [['q', { partner_id: PID }], ['r', { partner_id: PID, pid: 220, sessionId: 'sid-1', model: 'sonnet' }]])
 })
 
 test('控制器：查詢出錯或逾時＝切不了；沒有查詢資料或模型不在清單就不執行', async () => {
   const boom = createModelSwitcher({ transport: { modelSwitchQuery: async () => { throw new Error('x') } } })
-  assert.equal((await boom.query('a')).state, 'none')
+  assert.equal((await boom.query(PID)).state, 'none')
   assert.ok(MODEL_QUERY_TIMEOUT_MS > 0 && MODEL_QUERY_TIMEOUT_MS < 10000)
   let ran = 0
   const sw = createModelSwitcher({ transport: { modelSwitchRun: async () => { ran++; return { ok: true } } } })
-  assert.equal((await sw.run('a', { raw: null }, 'sonnet')).ok, false)
-  assert.equal((await sw.run('a', { raw: { pid: 1, sessionId: 's' } }, 'gpt')).ok, false)
+  assert.equal((await sw.run({ partnerId: PID, raw: null }, 'sonnet')).ok, false)
+  assert.equal((await sw.run({ partnerId: PID, raw: { pid: 1, sessionId: 's' } }, 'gpt')).ok, false)
   assert.equal(ran, 0)
 })
 
 test('控制器：執行拋錯＝失敗並帶原因', async () => {
   const sw = createModelSwitcher({ transport: { modelSwitchRun: async () => { throw new Error('操作逾時') } } })
-  const r = await sw.run('a', { raw: { pid: 1, sessionId: 's' } }, 'haiku')
+  const r = await sw.run({ partnerId: PID, raw: { pid: 1, sessionId: 's' } }, 'haiku')
   assert.equal(r.ok, false)
   assert.equal(r.message, '操作逾時')
 })

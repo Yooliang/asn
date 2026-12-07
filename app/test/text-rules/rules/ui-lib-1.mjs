@@ -65,7 +65,7 @@ export default {
     { op: 'match', pat: /onBeforeUnmount\(\(\) => \{[^\n]*stopSubs\(\)/, why: '功能列接上子代理按鈕：用 canOfferSubagents 把關、圖示存在、關閉視窗時停止輪詢', from: 'subagents.test.mjs:50' },
     { op: 'notMatch', pat: /v-html|innerHTML/, why: '功能列接上子代理按鈕：用 canOfferSubagents 把關、圖示存在、關閉視窗時停止輪詢', from: 'subagents.test.mjs:51' },
     { op: 'match', pat: /tasks: Boolean\(props\.api\?\.tasksQuery\)/, why: '接線：功能列查 tasksQuery、徽章顯示件數、header 用 headerPsm；前後端指令名一致；後端只讀檔', from: 'tasks.test.mjs:58', lf: true },
-    { op: 'match', pat: /props\.api\.tasksQuery\(\{ name: name\.value \}\)/, why: '接線：功能列查 tasksQuery、徽章顯示件數、header 用 headerPsm；前後端指令名一致；後端只讀檔', from: 'tasks.test.mjs:59', lf: true },
+    { op: 'match', pat: /props\.api\.tasksQuery\(\{ partner_id: f\.partnerId \}\)/, why: '接線：功能列查 tasksQuery、徽章顯示件數、header 用 headerPsm；前後端指令名一致；後端只讀檔', from: 'tasks.test.mjs:59', lf: true },
     { op: 'match', pat: /class="ab-badge" v-if="slot\.tasks\.count > 0" :aria-label="'正在跑 ' \+ slot\.tasks\.count \+ ' 件'">\{\{ slot\.tasks\.count \}\}/, why: '接線：功能列查 tasksQuery、徽章顯示件數、header 用 headerPsm；前後端指令名一致；後端只讀檔', from: 'tasks.test.mjs:60', msg: '紅數字只算在跑的；只有閒置時不畫 0', lf: true },
     { op: 'match', pat: /<small class="ab-idle" v-if="slot\.tasks\.idle > 0" :aria-label="'閒置 ' \+ slot\.tasks\.idle \+ ' 件'">閒置 \{\{ slot\.tasks\.idle \}\}<\/small>/, why: '接線：功能列查 tasksQuery、徽章顯示件數、header 用 headerPsm；前後端指令名一致；後端只讀檔', from: 'tasks.test.mjs:61', lf: true },
     { op: 'match', pat: /function onTasks\(\) \{\n\s*if \(!slot\.value\.tasks\.ok\) return/, why: '接線：功能列查 tasksQuery、徽章顯示件數、header 用 headerPsm；前後端指令名一致；後端只讀檔', from: 'tasks.test.mjs:62', msg: '反灰時點了不查、不打開', lf: true },
