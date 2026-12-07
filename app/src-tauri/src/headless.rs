@@ -230,6 +230,12 @@ pub fn respond_name(node: &str) -> String {
     crate::envc::get("ASN_INBOX_NAME").map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).unwrap_or_else(|| node.to_string())
 }
 
+/// 收件匣模式啟動時寫進 bridge.log 的一行（#2832）。只收節點、視窗名、已知的信數：收件匣資料夾是完整路徑、含使用者的家目錄名，
+/// 每次啟動都會寫，而記錄檔寫入時只遮 email；函式不收路徑，之後也就不會有人順手把它放進去
+fn inbox_start_line(node: &str, label: &str, known: usize) -> String {
+    format!("inbox mode starting node={node} window={label} known={known}")
+}
+
 /// 收件匣模式：不啟動 worker 與引擎，只收信存檔、回報名單。結束碼沿用：2 設定錯、3 另一個收信者在跑
 fn run_inbox(node: &str, relay_home: &std::path::Path, work_dir: std::path::PathBuf, relay: Arc<crate::relay::Relay>, anon_url: Option<String>) -> i32 {
     use crate::bridge::{core::BridgeLog, lock};
@@ -254,7 +260,7 @@ fn run_inbox(node: &str, relay_home: &std::path::Path, work_dir: std::path::Path
         }
     };
     let log = Arc::new(BridgeLog::new(Some(work_dir.join("bridge.log"))));
-    log.line(&format!("inbox mode starting node={node} window={} inbox={} known={}", cfg.name, cfg.dir.display(), store.len()));
+    log.line(&inbox_start_line(node, &cfg.name, store.len()));
     say(&format!("asn-bridge {} 啟動（收件匣模式）：節點 {node}，視窗名 {}，信存在 {}", env!("CARGO_PKG_VERSION"), cfg.name, cfg.dir.display()));
     crate::rt::block_on(async move {
         let (wake, shutdown) = (Arc::new(tokio::sync::Notify::new()), Arc::new(tokio::sync::Notify::new()));
@@ -319,6 +325,13 @@ mod tests {
     #[test]
     fn 版本() {
         assert_eq!(parse_args(&a(&["--version"]), None).unwrap(), Cmd::Version);
+    }
+
+    // #2832：收件匣模式每次啟動都寫這一行，只留節點、視窗名、已知信數；收件匣資料夾的完整路徑不進 bridge.log。
+    // 接線（run_inbox 真的呼叫它、沒有另外把路徑寫進 log）由 test/rust/log-no-path-2832.test.mjs 守
+    #[test]
+    fn 收件匣模式啟動那行_只有節點視窗名信數() {
+        assert_eq!(inbox_start_line("w02", "asn雯", 3), "inbox mode starting node=w02 window=asn雯 known=3");
     }
 
     #[test]
