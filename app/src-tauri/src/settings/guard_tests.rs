@@ -50,6 +50,7 @@ const PENDING_JSON: &[(&str, usize)] = &[
     ("launch/pi_setup.rs", 1),            // 讀 pi 的 settings.json（唯讀；pi-auto.json 本身走共用層）
     ("launch/term/watch.rs", 1),          // 讀 Claude 外掛寫的 <sid>.json 狀態檔（唯讀；term.rs 切檔後在 watch.rs）
     ("statusline_restore.rs", 2),         // 讀寫使用者的 ~/.claude/settings.json 還原狀態列（外部程式的設定，帶備份）
+    ("vendors/claude/compact_window/write.rs", 1), // 讀寫使用者的 ~/.claude/settings.json 補 autoCompactWindow（外部程式的設定，格式由 Claude 決定；只在沒明確寫時才補、先備份、寫入走 atomic::write；#2835）
     // ---- 丙組：狀態、佇列、游標、產生檔（程式自己產生，不是使用者選的設定）----
     ("bridge/engines/acp_worker/store.rs", 1), // SESSIONS_FILE acp-sessions.json：內建通道的對話帳本（狀態；寫入走 atomic::write(STATE)，讀取要分壞檔／暫時讀不到／較新版本）。計到的是讀檔前一行 log 訊息用到常數
     ("bridge/engines/pi_control.rs", 1),  // pi-control 請求／結果佇列（給 pi 擴充讀；R 丙）

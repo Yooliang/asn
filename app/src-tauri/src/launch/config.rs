@@ -248,15 +248,19 @@ pub fn expand_vars(s: &str, env: &ChildEnv) -> String {
 }
 
 /// 開出去的視窗用的環境：清掉繼承來的 CLAUDE*（不然新視窗會被當成某個 Claude 的子程序）、NO_COLOR（字會變純白）、
-/// 收發室金鑰；只留使用者自己設的 CLAUDE_CONFIG_DIR。ASN 若是從 Claude Code 裡被開起來的，這些都會帶在身上。
+/// 收發室金鑰；只留使用者自己設的 CLAUDE_CONFIG_DIR 與壓縮窗（`CLAUDE_CODE_AUTO_COMPACT_WINDOW`，ASN 算用量時也讀同一個，
+/// 開出去的視窗要拿到同一個值，#2835）。ASN 若是從 Claude Code 裡被開起來的，這些都會帶在身上。
 pub fn child_env() -> ChildEnv {
     child_env_from(std::env::vars())
 }
 
-/// `child_env` 會濾掉的名字：CLAUDE*（除了使用者自己設的 CLAUDE_CONFIG_DIR）、NO_COLOR、金鑰類（不分大小寫）
+/// `child_env` 照樣放行的 CLAUDE* 變數：使用者自己設的，不是繼承來的「我是某個 Claude 的子程序」記號
+const CLAUDE_KEPT: [&str; 2] = ["CLAUDE_CONFIG_DIR", crate::compact_window::ENV_NAME];
+
+/// `child_env` 會濾掉的名字：CLAUDE*（除了 `CLAUDE_KEPT`）、NO_COLOR、金鑰類（不分大小寫）
 pub fn env_filtered_out(name: &str) -> bool {
     let u = name.to_ascii_uppercase();
-    u != "CLAUDE_CONFIG_DIR" && (u.starts_with("CLAUDE") || u == "NO_COLOR" || crate::envc::is_secret(&u))
+    !CLAUDE_KEPT.contains(&u.as_str()) && (u.starts_with("CLAUDE") || u == "NO_COLOR" || crate::envc::is_secret(&u))
 }
 
 pub fn child_env_from(vars: impl Iterator<Item = (String, String)>) -> ChildEnv {
@@ -350,12 +354,24 @@ mod child_env_tests {
     use super::*;
 
     #[test]
-    fn 開出去的視窗清掉NO_COLOR與CLAUDE但留設定資料夾() {
-        let vars = [("PATH", "p"), ("NO_COLOR", "1"), ("CLAUDECODE", "1"), ("CLAUDE_CODE_ENTRYPOINT", "cli"), ("CLAUDE_CONFIG_DIR", "D:/c"), ("IRORI_RELAY_KEY", "k"), ("irori_relay_anon_key", "a"), ("WT_SESSION", "x")];
+    fn 開出去的視窗清掉NO_COLOR與CLAUDE但留設定資料夾與壓縮窗() {
+        let vars = [
+            ("PATH", "p"),
+            ("NO_COLOR", "1"),
+            ("CLAUDECODE", "1"),
+            ("CLAUDE_CODE_ENTRYPOINT", "cli"),
+            ("CLAUDE_CONFIG_DIR", "D:/c"),
+            ("claude_code_auto_compact_window", "200k"),
+            ("IRORI_RELAY_KEY", "k"),
+            ("irori_relay_anon_key", "a"),
+            ("WT_SESSION", "x"),
+        ];
         let env = child_env_from(vars.iter().map(|(k, v)| (k.to_string(), v.to_string())));
         let mut keys: Vec<_> = env.keys().cloned().collect();
         keys.sort();
-        assert_eq!(keys, ["CLAUDE_CONFIG_DIR", "PATH", "WT_SESSION"]);
+        assert_eq!(keys, ["CLAUDE_CONFIG_DIR", "PATH", "WT_SESSION", "claude_code_auto_compact_window"]);
+        // ASN 自己讀壓縮窗的環境變數與這裡放行的是同一個名字（#2835）：改了一邊另一邊跟著紅
+        assert!(!env_filtered_out(crate::compact_window::ENV_NAME));
     }
 
     #[test]

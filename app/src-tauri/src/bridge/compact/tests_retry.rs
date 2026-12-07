@@ -1,4 +1,4 @@
-//! #2705 壓縮自動交接的觸發規則（狀態機，純邏輯）：輪數 ≥ N 而且用量 ≥ 90% 才叫，每一輪只叫一次，叫了沒成功下一輪到 90% 再叫。
+//! #2705 壓縮自動交接的觸發規則（狀態機，純邏輯）：輪數 ≥ N 而且用量 ≥ 80%（`CONTEXT_CALL_PCT`）才叫，每一輪只叫一次，叫了沒成功下一輪到門檻再叫。
 //! 輪＝已壓縮次數＋1。起因：以前壓縮到 N 次「之後」才叫，視窗已經因壓縮丟了細節、交接檔更少；失敗後又要等一堆條件才再試。
 //! 用量讀數是壓縮前的舊值怎麼擋見 tests_rounds.rs，存檔與重開見 tests_ledger.rs。
 use super::tests::handovers;
@@ -33,9 +33,9 @@ fn kind_of(m: &Option<Act>) -> Option<&MailKind> {
 // ---------- 什麼時候叫 ----------
 
 #[test]
-fn _2705_第一輪到九十不叫_輪數還沒到設定的次數() {
+fn _2705_第一輪到門檻不叫_輪數還沒到設定的次數() {
     let mut t = Tracker::default();
-    for pct in [90, 95, 100] {
+    for pct in [CONTEXT_CALL_PCT, 95, 100] {
         assert!(go(&mut t, &win(0, pct), T0).is_empty(), "N=2：第 1 輪到 {pct}% 不叫");
     }
     assert_eq!(t.view()[S1].state, "count");
@@ -43,12 +43,12 @@ fn _2705_第一輪到九十不叫_輪數還沒到設定的次數() {
 }
 
 #[test]
-fn _2705_第二輪到九十就叫_不用等到第三輪_也不用等第二次壓縮() {
+fn _2705_第二輪到門檻就叫_不用等到第三輪_也不用等第二次壓縮() {
     let mut t = Tracker::default();
     // 第 2 輪＝只壓縮過 1 次
-    assert!(go(&mut t, &win(1, 89), T0).is_empty(), "89% 還不到");
-    let a = go(&mut t, &win(1, 90), T0 + MIN);
-    assert_eq!(a, vec![Act::Handover { sid: S1.into(), name: "小悠".into(), count: 1, auto: true, pct5: Some(62), ctx_pct: Some(90) }], "剛好 90% 就叫（大於等於），帶出觸發當下的 90：{a:?}");
+    assert!(go(&mut t, &win(1, CONTEXT_CALL_PCT - 1), T0).is_empty(), "差一個百分點還不到");
+    let a = go(&mut t, &win(1, CONTEXT_CALL_PCT), T0 + MIN);
+    assert_eq!(a, vec![Act::Handover { sid: S1.into(), name: "小悠".into(), count: 1, auto: true, pct5: Some(62), ctx_pct: Some(CONTEXT_CALL_PCT) }], "剛好到門檻就叫（大於等於），帶出觸發當下的用量：{a:?}");
     assert_eq!(t.last_called(S1), 2);
     assert_eq!(t.view()[S1].state, "handing");
 }
@@ -63,14 +63,14 @@ fn _2705_設定的次數不同_輪數門檻跟著變() {
             assert!(a.is_empty(), "N={n}：第 {} 輪不叫", count + 1);
         }
         let a = t.step(&Input { wins: &[win(n - 1, 95)], enabled: true, n, quota: &ok_quota(), manual: &[], now: T0 });
-        assert_eq!(handovers(&a), 1, "N={n}：第 {n} 輪到 90% 就叫");
+        assert_eq!(handovers(&a), 1, "N={n}：第 {n} 輪到門檻就叫");
     }
 }
 
 #[test]
-fn _2705_輪數夠了但用量不到九十不叫() {
+fn _2705_輪數夠了但用量不到門檻不叫() {
     let mut t = Tracker::default();
-    for (count, pct) in [(1, 50), (1, 89), (4, 10), (7, 89)] {
+    for (count, pct) in [(1, 50), (1, CONTEXT_CALL_PCT - 1), (4, 10), (7, CONTEXT_CALL_PCT - 1)] {
         assert!(go(&mut t, &win(count, pct), T0).is_empty(), "第 {} 輪 {pct}%：不叫", count + 1);
     }
     assert_eq!(t.last_called(S1), 0);
@@ -97,17 +97,17 @@ fn _2705_同一輪只叫一次_連續多個三十秒巡檢不重複() {
 }
 
 #[test]
-fn _2705_叫了沒成功_同輪不再叫_進下一輪到九十再叫_第四五六輪同理() {
+fn _2705_叫了沒成功_同輪不再叫_進下一輪到門檻再叫_第四五六輪同理() {
     let mut t = Tracker::default();
     let mut now = T0;
     for round in 2..=6u32 {
         let count = round - 1;
-        // 壓縮之後用量掉下來：低於 90 不叫
+        // 壓縮之後用量掉下來：低於門檻不叫
         assert!(go(&mut t, &win(count, 30), now).is_empty(), "第 {round} 輪剛開始用量低：不叫");
         now += 5 * MIN;
-        // 爬到 90：叫（這一輪的第一次）
+        // 爬到門檻：叫（這一輪的第一次）
         let a = go(&mut t, &win(count, 91), now);
-        assert_eq!(a, vec![Act::Handover { sid: S1.into(), name: "小悠".into(), count, auto: true, pct5: Some(62), ctx_pct: Some(91) }], "第 {round} 輪到 90% 就叫：{a:?}");
+        assert_eq!(a, vec![Act::Handover { sid: S1.into(), name: "小悠".into(), count, auto: true, pct5: Some(62), ctx_pct: Some(91) }], "第 {round} 輪到門檻就叫：{a:?}");
         assert_eq!(t.last_called(S1), round);
         // 沒成功（舊視窗忙、沒寫完交接檔）：每一輪寄一封失敗信
         now += 180 * MIN;
@@ -120,13 +120,13 @@ fn _2705_叫了沒成功_同輪不再叫_進下一輪到九十再叫_第四五�
 }
 
 #[test]
-fn _2705_叫了沒接手_視窗忙到又壓縮進下一輪_下一輪到九十再叫一次() {
+fn _2705_叫了沒接手_視窗忙到又壓縮進下一輪_下一輪到門檻再叫一次() {
     let mut t = Tracker::default();
     assert_eq!(handovers(&go(&mut t, &win(1, 92), T0)), 1);
     // 交接還在等的時候，視窗自己又壓縮了（進第 3 輪）：交接中不動它
     assert!(go(&mut t, &win(2, 30), T0 + 20 * MIN).is_empty());
     assert!(t.finish(S1, false, T0 + 180 * MIN).is_some());
-    // 失敗收尾之後，第 3 輪用量還低：不叫；到 90% 才叫
+    // 失敗收尾之後，第 3 輪用量還低：不叫；到門檻才叫
     assert!(go(&mut t, &win(2, 60), T0 + 181 * MIN).is_empty());
     assert_eq!(handovers(&go(&mut t, &win(2, 91), T0 + 190 * MIN)), 1);
     assert_eq!(t.last_called(S1), 3);
@@ -202,7 +202,7 @@ fn mails(a: &[Act]) -> usize {
 fn _2705_額度提醒跟著條件走_用量掉下來或進了下一輪就清掉_不會一直停在請交接() {
     let mut t = Tracker::default();
     let a = step(&mut t, &win(1, 92), true, &low_quota(), &[], T0);
-    assert_eq!(mails(&a), 1, "第 2 輪到 90%、額度不夠：提醒一封");
+    assert_eq!(mails(&a), 1, "第 2 輪到門檻、額度不夠：提醒一封");
     assert_eq!(phase_of(&t), Phase::Remind(Why::Quota { which: "5 小時", pct: 8 }));
     assert_eq!(t.view()[S1].state, "remind");
     // 視窗壓縮進第 3 輪、用量掉到 30%：沒有什麼要交接的了，畫面上的「請交接」要消失（以前會一直停著）
@@ -218,7 +218,7 @@ fn _2705_讀不到額度與設定沒勾的提醒_一樣跟著條件清掉() {
         let mut t = Tracker::default();
         assert_eq!(mails(&step(&mut t, &win(1, 95), enabled, &q, &[], T0)), 1);
         assert_eq!(phase_of(&t), Phase::Remind(want.clone()));
-        // 同一輪用量掉到 90 以下（例如換了新讀數）：不用提醒了
+        // 同一輪用量掉到門檻以下（例如換了新讀數）：不用提醒了
         step(&mut t, &win(1, 60), enabled, &q, &[], T0 + MIN);
         assert_eq!(phase_of(&t), Phase::Counting, "{want:?}：條件沒了就清掉");
     }
@@ -239,17 +239,17 @@ fn _2705_提醒的原因跟著現況換_設定改了或額度回來_不用等到
 }
 
 #[test]
-fn _2705_提醒信一輪一封_進了下一輪再到九十還不夠額度_再提醒一次() {
+fn _2705_提醒信一輪一封_進了下一輪再到門檻還不夠額度_再提醒一次() {
     let mut t = Tracker::default();
     let mut sent = 0;
-    // 第 2 輪：連續好幾次巡檢都到 90%、額度都不夠：只寄一封
+    // 第 2 輪：連續好幾次巡檢都到門檻、額度都不夠：只寄一封
     for k in 0..4 {
         sent += mails(&step(&mut t, &win(1, 92 + (k % 3) as u8), true, &low_quota(), &[], T0 + k * 30_000));
     }
     assert_eq!(sent, 1, "同一輪只寄一封");
     // 壓縮進第 3 輪：用量先掉下來，不寄
     assert!(step(&mut t, &win(2, 30), true, &low_quota(), &[], T0 + 30 * MIN).is_empty());
-    // 第 3 輪又到 90%、額度還是不夠：這一輪再提醒一次（以前整個視窗只寄過一次，之後都靜默）
+    // 第 3 輪又到門檻、額度還是不夠：這一輪再提醒一次（以前整個視窗只寄過一次，之後都靜默）
     let a = step(&mut t, &win(2, 93), true, &low_quota(), &[], T0 + 40 * MIN);
     assert_eq!(mails(&a), 1, "新的一輪、新的提醒：{a:?}");
     assert!(matches!(&a[..], [Act::Mail { kind: MailKind::Remind(Why::Quota { .. }), count: 2, n: 2, .. }]), "{a:?}");
@@ -264,7 +264,7 @@ fn _2705_以前叫過沒成功_提醒清掉之後仍是請交接() {
     let mut t = Tracker::default();
     go(&mut t, &win(1, 91), T0);
     assert!(t.finish(S1, false, T0 + 3 * MIN).is_some(), "第 2 輪叫了沒成功");
-    // 第 3 輪到 90% 但額度不夠：換成額度提醒
+    // 第 3 輪到門檻但額度不夠：換成額度提醒
     assert_eq!(mails(&step(&mut t, &win(2, 93), true, &low_quota(), &[], T0 + 30 * MIN)), 1);
     assert_eq!(phase_of(&t), Phase::Remind(Why::Quota { which: "5 小時", pct: 8 }));
     // 用量掉下來：額度提醒清掉，但第 2 輪那次沒成功的交接還沒人處理，畫面維持請交接
@@ -284,7 +284,7 @@ fn _2705_手動交接失敗不耗掉該輪的叫一次() {
     assert_eq!(t.finish(S1, false, T0 + MIN), None, "手動失敗不寄信");
     assert_eq!(t.last_called(S1), 0, "沒有耗掉這一輪的叫一次");
     assert_eq!(t.view()[S1].state, "count", "回到按「交接」之前的樣子");
-    // 用量爬到 90%：自動照叫，而且是這一輪的第一次
+    // 用量爬到門檻：自動照叫，而且是這一輪的第一次
     assert_eq!(handovers(&go(&mut t, &win(1, 91), T0 + 5 * MIN)), 1);
     assert_eq!(t.last_called(S1), 2);
 }

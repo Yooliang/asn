@@ -13,9 +13,9 @@ import { LOCAL_KEYS } from '../../ui/lib/settings/local-prefs.mjs'
 const usage = (o = {}) => ({ has: true, account: null, ctxPct: null, compact: 2, compactLimit: 4, tokens: { total: 1_680_000, here: 410_000, before: 1_270_000, sub: 90_000, cacheRead: 37_770_000 }, ageSec: 60, device: '工作機', calc: 'idle', calcError: '', ...o })
 const friend = (o = {}, u = usage()) => ({ id: 'M1/p1', engine: 'claude', contextPct: 62, usage: u, ...o })
 
-test('內容用量顏色：69 綠、70 黃、89 黃、90 紅；沒有數字＝沒有顏色', () => {
+test('內容用量顏色：69 綠、70 黃、79 黃、80 紅（80＝自動交接的門檻）；沒有數字＝沒有顏色', () => {
   assert.equal(ctxTone(0), 'ok'); assert.equal(ctxTone(69), 'ok'); assert.equal(ctxTone(70), 'mid')
-  assert.equal(ctxTone(89), 'mid'); assert.equal(ctxTone(90), 'high'); assert.equal(ctxTone(100), 'high')
+  assert.equal(ctxTone(CONTEXT_CALL_PCT - 1), 'mid'); assert.equal(ctxTone(CONTEXT_CALL_PCT), 'high'); assert.equal(ctxTone(100), 'high')
   assert.equal(ctxTone(null), null); assert.equal(ctxTone(101), null); assert.equal(ctxTone(NaN), null)
   assert.equal(usageView(friend({ contextPct: 91 })).ctx.tone, 'high')
   assert.equal(usageView(friend({ contextPct: 91 })).ctx.text, '91%', '數字照寫，不能只靠顏色')
@@ -79,7 +79,7 @@ test('非本機的夥伴：校準數字鈕變灰並白話說明要到那台電�
   assert.equal(usageView(friend(), { isLocal: true }).recalc.disabled, false)
 })
 
-test('輪數規則與 Rust 自動交接一致（兩種語言沒辦法共用函式，讀 Rust 原始碼確認 round_of 仍是 count＋1、叫交接的條件仍是輪數 ≥ N 而且用量 ≥ 90；沒讀數只看次數；90 這個數字也相同）', () => {
+test('輪數規則與 Rust 自動交接一致（兩種語言沒辦法共用函式，讀 Rust 原始碼確認 round_of 仍是 count＋1、叫交接的條件仍是輪數 ≥ N 而且用量 ≥ 80；沒讀數只看次數；80 這個數字也相同）', () => {
   const rs = fs.readFileSync(new URL('../../src-tauri/src/bridge/compact.rs', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
   assert.match(rs, /pub fn round_of\(count: u32\) -> u32 \{\n    count\.saturating_add\(1\)\n\}/, 'Rust 的輪數不是已壓縮次數＋1 了：usage-model.mjs 的 compactRound 與設定頁說明要一起改')
   const gauge = fs.readFileSync(new URL('../../src-tauri/src/bridge/compact/gauge.rs', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
