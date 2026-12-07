@@ -116,7 +116,7 @@ const smokeJobProblems = src => {
   if (gate === null) problems.push('沒有 smoke-ui-gate 彙總 job')
   else {
     if (!/^    needs: smoke-ui\s*$/m.test(gate)) problems.push('smoke-ui-gate 沒有 needs: smoke-ui')
-    if (!/^    if: always\(\)\s*$/m.test(gate)) problems.push('smoke-ui-gate 沒有 if: always()（分片紅了就不會跑，守門等於消失）')
+    if (!/^    if: (always\(\)|\$\{\{ always\(\) && github\.event_name != 'pull_request' \}\})\s*(#.*)?$/m.test(gate)) problems.push('smoke-ui-gate 沒有 if: always()（分片紅了就不會跑，守門等於消失）')
     const n = gate.match(/smoke-shard-gate\.mjs[^\n]*--shards (\d+)/)?.[1]
     if (Number(n) !== shardCount(smoke ?? '')) problems.push(`smoke-ui-gate 的 --shards（${n}）和 matrix 片數（${shardCount(smoke ?? '')}）不一致`)
     if (!/needs\.smoke-ui\.result/.test(gate) || !/!= "success"/.test(gate)) problems.push('smoke-ui-gate 沒有檢查分片本身是否全部成功')
@@ -154,14 +154,25 @@ test('#1975 冒煙分片守門：matrix 4 片、fail-fast: false、每片上傳�
   assert.ok(has(mut('fail-fast: false\n      matrix:', 'fail-fast: true\n      matrix:'), /fail-fast/))
   assert.ok(has(mut('        if: always()\n        uses: actions/upload-artifact', '        uses: actions/upload-artifact'), /上傳本片/))
   assert.ok(has(src.replace(/^  smoke-ui-gate:\n[\s\S]*?(?=^  build:)/m, ''), /沒有 smoke-ui-gate/))
-  assert.ok(has(mut('    needs: smoke-ui\n    if: always()', '    needs: smoke-ui'), /if: always/))
+  assert.ok(has(mut("    needs: smoke-ui\n    if: ${{ always() && github.event_name != 'pull_request' }}", '    needs: smoke-ui\n    if: ${{ github.event_name != \'pull_request\' }}'), /if: always/))
   assert.ok(has(mut('--shards 4', '--shards 3'), /不一致/))
   assert.ok(has(mut('!= "success"', '!= "never"'), /分片本身/))
 })
 
+// #2834 分層：整套放主線層。唯一准許的條件寫法（PR 層不跑；push main 照跑）
+const PR_SKIP = /^\s+if: \$\{\{ github\.event_name != 'pull_request' \}\}\s*(#.*)?$/
+const PR_SKIP_HEAD = "    if: ${{ github.event_name != 'pull_request' }}   # #2834：整套放主線層，PR 層不跑\n"
+
 // #1977 Rust／Node 單元測試（rust-test）與建置＋端到端（build）是兩個並行 job：拆開不能變成「有的測試沒人跑」，也不能兩邊都跑一次。
 const splitJobProblems = src => {
   const problems = []
+  // #2834：被拿出 PR 層的整套 job，job 層級的 if: 只准是「PR 不跑」這一種（寫成別的條件，主線層也可能被略過）
+  for (const j of ['smoke-ui', 'windows-check', 'android-kotlin', 'build']) {
+    const t = jobText(src, j)
+    if (t !== null && (t.match(/^    if:.*$/gm) ?? []).some(l => !PR_SKIP.test(l))) problems.push(`${j} job 層級的 if: 只准是「PR 不跑」（${j} 在主線層必須照跑）`)
+  }
+  const rt = jobText(src, 'rust-test')
+  if (rt !== null && !/^\s+if: \$\{\{ github\.event_name == 'pull_request' \}\}\n\s+run: \|\n\s+node \.\.\/release\/prep\.mjs\n\s+cargo check --tests --manifest-path src-tauri\/Cargo\.toml/m.test(rt)) problems.push('rust-test 沒有 PR 層的 Rust 編譯檢查（prep.mjs ＋ cargo check --tests）')
   const rust = jobText(src, 'rust-test')
   const build = jobText(src, 'build')
   if (rust === null) problems.push('沒有 rust-test job')
@@ -183,7 +194,8 @@ const splitJobProblems = src => {
     const next = rust.indexOf('\n      - ', i)
     const step = rust.slice(start < 0 ? 0 : start, next < 0 ? rust.length : next)
     const label = step.trim().split('\n')[0]
-    if (/^\s+if:/m.test(step)) problems.push(`rust-test 的單元測試步驟不准有 if:（會被略過）：${label}`)
+    // #2834 分層：只准一種條件——PR 層不跑（主線層 push main 照跑）；其他任何 if: 都會讓測試被略過
+    if ((step.match(/^\s+if:.*$/gm) ?? []).some(l => !PR_SKIP.test(l))) problems.push(`rust-test 的單元測試步驟不准有 if:（會被略過）：${label}`)
     if (/^\s+continue-on-error:/m.test(step)) problems.push(`rust-test 的單元測試步驟不准 continue-on-error：${label}`)
     if (/\|\|\s*(?:true|:)\b|\|\|\s*\n\s*true\b|\bset\s+\+[a-z]*e/.test(step)) problems.push(`rust-test 的單元測試步驟不准 || true／set +e（會吞掉失敗）：${label}`)
   }
@@ -210,7 +222,12 @@ test('#1977 守門本身會紅：拿掉 rust-test、串起兩個 job、少一步
   const rust = jobText(src, 'rust-test')
   assert.ok(rust)
   assert.ok(splitJobProblems(src.replace(`  rust-test:\n${rust}`, '')).some(p => /沒有 rust-test job/.test(p)))
-  assert.ok(splitJobProblems(src.replace('  build:\n    runs-on: ubuntu-24.04\n', '  build:\n    needs: rust-test\n    runs-on: ubuntu-24.04\n')).some(p => /needs/.test(p)))
+  const buildHead = `  build:\n${PR_SKIP_HEAD}    runs-on: ubuntu-24.04\n`
+  assert.ok(src.includes(buildHead), '找不到 build 開頭，壞例子無從替換')
+  assert.ok(splitJobProblems(src.replace(buildHead, `  build:\n    needs: rust-test\n${PR_SKIP_HEAD}    runs-on: ubuntu-24.04\n`)).some(p => /needs/.test(p)))
+  // #2834：整套 job 的 if: 改成別的條件、或 rust-test 少了 PR 層編譯檢查，都要被抓到
+  assert.ok(splitJobProblems(src.replace(PR_SKIP_HEAD, '    if: ${{ github.ref != \'refs/heads/main\' }}\n')).some(p => /只准是「PR 不跑」/.test(p)), '整套 job 的 if: 被改成別的條件')
+  assert.ok(splitJobProblems(src.replace('cargo check --tests', 'cargo check')).some(p => /PR 層的 Rust 編譯檢查/.test(p)), 'rust-test 少了 cargo check --tests')
   assert.ok(splitJobProblems(src.replace('run: npm run test:rust', 'run: echo skip')).some(p => /少了/.test(p)))
   assert.ok(splitJobProblems(src.replace('keystore::linux -- --ignored', 'keystore::linux --')).some(p => /少了/.test(p)))
   const swapped = src.replace('        run: npm test\n', '        run: npm run test:rust\n').replace('        run: npm run test:rust\n\n      # 系統金鑰庫', '        run: npm test\n\n      # 系統金鑰庫')
@@ -222,7 +239,7 @@ test('#1977 守門本身會紅：拿掉 rust-test、串起兩個 job、少一步
   const head = '  rust-test:\n    runs-on: ubuntu-24.04\n'
   assert.ok(src.includes(head), '找不到 rust-test 開頭，壞例子無從替換')
   assert.ok(splitJobProblems(src.replace(head, head + '    continue-on-error: true\n')).some(p => /rust-test job 不准有 continue-on-error/.test(p)), 'rust-test job 層級 continue-on-error')
-  assert.ok(splitJobProblems(src.replace('  build:\n    runs-on: ubuntu-24.04\n', '  build:\n    continue-on-error: true\n    runs-on: ubuntu-24.04\n')).some(p => /build job 不准有 continue-on-error/.test(p)), 'build job 層級 continue-on-error')
+  assert.ok(splitJobProblems(src.replace(buildHead, `  build:\n    continue-on-error: true\n${PR_SKIP_HEAD}    runs-on: ubuntu-24.04\n`)).some(p => /build job 不准有 continue-on-error/.test(p)), 'build job 層級 continue-on-error')
   // 步驟層級：只在 rust-test 的文字範圍內替換（同樣的指令別的 job 也有，不能替換到別處）
   const viaRust = (from, to) => { assert.ok(rust.includes(from), `rust-test 裡找不到：${from.trim()}`); return src.replace(rust, rust.replace(from, () => to)) }
   for (const cmd of ['        run: npm test\n', '        run: npm run test:rust\n']) {

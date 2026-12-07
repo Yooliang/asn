@@ -11,8 +11,8 @@ on:
       - 'relay/asn/scripts/smoke*'
       - 'relay/asn/scripts/ui-shots*'
       - 'relay/asn/scripts/settings-effects*'
-      - 'app/test/**'
       - '.github/workflows/asn-ui-shots.yml'
+    # #2834 分層：只動測試（app/test）不會讓畫面變，不再觸發；會影響畫面的是 app/ui 與上面幾支截圖工具。
   workflow_dispatch:
 
 # 整支 workflow 只讀（#947）：只跑比對與上傳成品，不需要寫入 repo。

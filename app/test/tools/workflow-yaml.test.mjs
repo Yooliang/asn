@@ -135,6 +135,15 @@ test('真的檔：每一份 .github/workflows/*.yml 與 .github/actions 的 yml 
   }
 })
 
+test('真的檔：主線失敗通知監看的每個名稱，都對得上某支 workflow 的 name:（改名後不會靜默失效）', () => {
+  const docs = realFiles().filter(f => f.startsWith('.github/workflows/')).map(f => loadWorkflow(read(f), f).wf.doc)
+  const titleOf = d => d['name']
+  const names = new Set(docs.map(titleOf))
+  const watched = docs.find(d => titleOf(d) === 'ASN 主線失敗通知').on.workflow_run.workflows
+  assert.ok(Array.isArray(watched) && watched.length >= 4, '監看清單讀不到或少於 4 個')
+  for (const n of watched) assert.ok(names.has(n), `監看名稱「${n}」沒有對應的 workflow name:`)
+})
+
 /** 獨立的數法（不經解析器）：每個 `steps:` 底下、縮排比它多 2（或同縮排的簡寫清單）的「- 」行各算一個步驟 */
 const rawStepCount = raw => {
   const lines = raw.split('\n')
