@@ -2,6 +2,7 @@
 // 手機只能選電腦給的選項，按一個就送那個數字；沒有文字欄位。雜湊由電腦算、這裡原樣帶回。
 // 全文只用來給本人看（不寫儲存、不放網址、不進 console、不放系統通知）。
 import { clean, errorText as baseError } from '../term/term-ask.mjs'
+import { isPartnerId } from '../partner-id.mjs'
 
 export const POLL_MS = 30_000
 /** 框開著時多久查一次這筆還在不在（電腦撤回不會通知手機，#921） */
@@ -36,6 +37,8 @@ export function normalizeList(raw, nameOf = () => '', nowMs = Date.now()) {
       ? r.options_full.filter(o => o && Number.isInteger(o.n) && o.n >= 1 && o.n <= 9 && typeof o.label === 'string').map(o => ({ n: o.n, label: clean(o.label, 200), kind: KINDS.includes(o.kind) ? o.kind : 'allow_always' }))
       : []
     out.push({
+      // node＋partnerId：認「這是哪位夥伴問的」，接在那位的對話裡用（asn#2439）；舊電腦沒帶代號是空字串
+      node: typeof r.node === 'string' ? r.node : '', partnerId: isPartnerId(r.partner_id) ? r.partner_id : '',
       id: r.id, hash: r.body_hash, deviceName: clean(nameOf(r.node), 60) || '某台電腦', window: clean(r.window_name, 64),
       text: clean(r.prompt_text, TEXT_MAX), complete: r.complete === true, options,
       full, risk: full.length ? normalizeRisk(r.risk) : { codes: [], uncertain: false },

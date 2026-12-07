@@ -189,7 +189,7 @@
                 <!-- 左上「返回」（擁有者 0.2.21 拍板加回來）：切到「夥伴」分頁。「對話」是瀏覽記錄的最底層，所以走 goTab，不用 history.back()；Aero 與現代、一對一與群組都有 -->
                 <button class="m-icon-btn m-back" type="button" aria-label="回夥伴" title="回夥伴" @click="goTab('list')"><svg class="m-ic" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M15 4.5L7.5 12 15 19.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
                 <!-- 現代外觀（#1421 B 之三）：置中名牌＋右邊「看終端」；點名牌開「⋯」選單。復古 Aero 下這兩顆不顯示（mobile.css），照舊是下面的頭像、名字、「⋯」 -->
-                <button class="m-plate" type="button" :class="{ 'is-offline': chatPlate.offline }" :aria-label="(opsItems.length || groupItems.length) ? chatPlate.aria + '，更多操作' : chatPlate.aria" :disabled="!opsItems.length && !groupItems.length" @click="openOps"><img class="m-plate-pic" :class="'st-' + chatFriend.status" :src="avOf(chatFriend)" alt="" width="28" height="28"><b class="m-plate-name" v-html="emo(chatPlate.name)"></b><small class="m-plate-sub" v-if="chatPlate.sub"><template v-if="prefs.skin === 'line' && chatPlate.busy">{{ chatPlate.machine }}{{ chatPlate.machine ? '・' : '' }}<span class="l-busy">{{ chatPlate.state }}</span></template><template v-else>{{ chatPlate.sub }}</template></small><small class="m-plate-count" v-if="prefs.skin === 'line' && chatFriend.room && chatFriend.psm">{{ chatFriend.psm }}</small></button>
+                <button class="m-plate" type="button" :class="{ 'is-offline': askPlate.offline }" :aria-label="(opsItems.length || groupItems.length) ? askPlate.aria + '，更多操作' : askPlate.aria" :disabled="!opsItems.length && !groupItems.length" @click="openOps"><img class="m-plate-pic" :class="'st-' + chatFriend.status" :src="avOf(chatFriend)" alt="" width="28" height="28"><b class="m-plate-name" v-html="emo(askPlate.name)"></b><small class="m-plate-sub" v-if="askPlate.sub"><template v-if="prefs.skin === 'line' && askPlate.busy">{{ askPlate.machine }}{{ askPlate.machine ? '・' : '' }}<span class="l-busy">{{ askPlate.state }}</span></template><template v-else>{{ askPlate.sub }}</template></small><small class="m-plate-count" v-if="prefs.skin === 'line' && chatFriend.room && chatFriend.psm">{{ chatFriend.psm }}</small></button>
                 <button class="m-icon-btn m-head-term" type="button" v-if="headTerm" :class="{ on: chatPaneEl && chatPaneEl.remoteShown }" :aria-label="headTerm.label" :title="headTerm.label" @click="toggleHeadTerm"><line-icon :name="headTerm.line"></line-icon></button>
                 <div class="m-head-offline" v-if="chatOffline">
                   <button class="m-offline-btn" type="button" aria-haspopup="true" :aria-expanded="offlineOpen" :aria-label="chatOffline.aria" :title="chatOffline.title" @click="toggleOffline">{{ chatOffline.label }}</button>
@@ -202,6 +202,7 @@
                 <div class="m-head-tx">
                   <div class="m-title" v-html="emo(chatFriend.nick)"></div>
                   <div class="m-conn" v-if="chatFriend.room">{{ chatFriend.psm }}</div>
+                  <div class="m-conn" v-else-if="askBox && askBox.headLine">{{ askBox.headLine }}</div>
                   <div class="m-conn" v-else>{{ friendStatusText(chatFriend) }}<template v-if="chatFriend.psm"> · <span v-html="emo(chatFriend.psm)"></span></template></div>
                 </div>
                 <button class="m-icon-btn m-head-more" type="button" aria-label="更多操作" v-if="opsItems.length || groupItems.length" @click="openOps"><svg class="m-ic" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><circle cx="5" cy="12" r="2.4" fill="currentColor"/><circle cx="12" cy="12" r="2.4" fill="currentColor"/><circle cx="19" cy="12" r="2.4" fill="currentColor"/></svg></button>
@@ -219,7 +220,10 @@
             <chat-pane v-if="chatFriend" :friend="chatFriend" :me="meForChat" :log="chatLog" :friend-av="avOf(chatFriend)" :me-av="meAv" :event-hub="eventHub"
               :open-member="openMember" :skin="prefs.skin" :no-bar="true" :camera="true" :phone="true" :dp-mode="fixedLook.dpMode" :bubble="fixedLook.bubble" :toolbar="fixedLook.toolbar" win-mode="merged" :hide-busy-warn="true" :active="false" :view-active="nav.tab === 'chats'" :self-node="selfNode" :remote-view-api="mobileRemoteViewApi" :remote-input-api="mobileRemoteInputApi" :op-note="opsBanner" @op-hold="holdRun" @op-release="releaseRun" :usage-bar="usageBar" :usage-account="usageAccount" @usage-open="openUsage" @urls-open="openUrls" :usage-api="usageSinceApi" :enter-sends="false" :photo-api="photoApi" :call-api="callApi" :dict-api="dictApi" :speak-api="speakApi" :hint-names="friends" @call-state="onCallState" :load-older="loadOlder" @remote-started="onRemoteStarted" @remote-ended="onRemoteEnded"
               @send="(text, opts) => sendTo(chatFriend.id, text, opts)" @nudge="nudgeTo(chatFriend.id)" @bar-record="addBarRecord" @attach="(p, cap, done) => sendAttachTo(chatFriend.id, p, cap, done)"
-              :room-cards="chatCards" @group-decide="(cid, ok) => decideCard(chatFriend.id, cid, ok)" @viewer="onPhotoViewer" ref="chatPaneEl"></chat-pane>
+              :room-cards="chatCards" @group-decide="(cid, ok) => decideCard(chatFriend.id, cid, ok)" @viewer="onPhotoViewer" ref="chatPaneEl">
+              <!-- 這位夥伴停著等人選（asn#2439）：框接在對話最下面 -->
+              <template #msgs-tail><asn-ask-box v-if="askBox" :box="askBox" :body="askBody" @open="openAskTerm"></asn-ask-box></template>
+            </chat-pane>
             <div class="m-scroll" v-else><div class="empty-list">{{ chatEmptyText }}</div></div>
           </section>
 
@@ -602,29 +606,10 @@
     <div class="m-ops" v-if="nav.sheet === 'permreq' && pq.cur">
       <section class="m-ops-panel" data-toast-anchor="sheet" role="dialog" aria-modal="true" :aria-label="permShownTitle">
         <h2 class="m-ops-h">{{ permShownTitle }}</h2>
-        <!-- #1445 危險提示：放在本文框外面、標題下面的固定位置；字只從電腦端給的代碼查表，絕不從本文推斷；沒比中就什麼都不顯示（不寫「安全」） -->
-        <div class="m-perm-warn" v-if="permRisk" role="alert"><b class="m-perm-warn-h">{{ permRisk.title }}</b><ul v-if="permRisk.lines.length"><li v-for="l in permRisk.lines" :key="l">{{ l }}</li></ul><p v-for="n in permRisk.notes" :key="n">{{ n }}</p></div>
-        <div class="m-term-preview m-perm-text"><template v-for="(g, i) in permSegs(pq.cur.text)" :key="i"><hr class="m-perm-rule" aria-hidden="true" v-if="g.rule"><template v-else>{{ g.text }}</template></template></div>
-        <p class="m-note m-perm-trunc" v-if="permTrunc">{{ permTrunc }}</p>
-        <p class="m-note" v-if="permHeld">{{ HELD_HINT }}</p>
-        <p class="m-note" v-else-if="!pq.cur.options.length && !pq.cur.full.length">{{ PERMREQ_TEXT.viewOnly }}</p>
-        <p class="m-note" v-else-if="!pq.cur.complete && !pq.cur.full.length">{{ PERMREQ_TEXT.incomplete }}</p>
-        <p class="m-note" v-else-if="pq.cur.text.includes('Type something')">{{ PERMREQ_TEXT.noType }}</p>
-        <p class="m-err" v-if="pq.error" role="alert">{{ pq.error }}</p>
-        <template v-if="pq.result">
-          <p :class="pq.result.ok ? 'm-note' : 'm-err'" role="status">{{ pq.result.text }}</p>
-          <button type="button" class="m-btn m-ops-cancel" @click="laterPermReq">{{ PERMREQ_TEXT.close }}</button>
-        </template>
-        <p class="m-note" v-else-if="pq.waiting" role="status">{{ PERMREQ_TEXT.waiting }}</p>
-        <template v-else>
-          <div class="m-term-opts" role="group" :aria-label="PERMREQ_TEXT.optionLabel">
-            <!-- #1445：要按住的（o.hold）按滿一秒才送；放開、手指移開、被打斷都取消。其他的點一下就送 -->
-            <button type="button" class="m-btn m-term-opt" v-for="o in permOpts" :key="o.n" :class="{ 'm-hold': o.hold, holding: permHold.state.key === o.n, 'm-opt-deny': o.kind === 'deny' }" :disabled="pq.busy || !pq.armed" :aria-describedby="o.hold ? 'perm-hold-tip-' + o.n : null"
-              @click="permPress(o)" @pointerdown="permHoldStart(o)" @pointerup="permHold.cancel()" @pointerleave="permHold.cancel()" @pointercancel="permHold.cancel()" @contextmenu.prevent
-              @keydown="permHoldKey(o, $event)" @keyup="permHold.keyUp($event)"><span class="m-hold-fill" v-if="o.hold" aria-hidden="true"></span><span class="m-opt-t">{{ o.label }}</span><small class="m-hold-tip" v-if="o.hold" :id="'perm-hold-tip-' + o.n">{{ PERMREQ_TEXT.holdTip }}</small></button>
-          </div>
-          <button type="button" class="m-btn m-ops-cancel" :disabled="pq.busy" @click="laterPermReq">{{ PERMREQ_TEXT.later }}</button>
-        </template>
+        <!-- 警告、全文、說明、選項按鈕在共用元件（parts/ask-box.mjs），和對話裡的框同一份 -->
+        <asn-ask-body :ask="pq" :view="permView" :holding="permHold.state.key" :acts="permOn"></asn-ask-body>
+        <button type="button" class="m-btn m-ops-cancel" v-if="pq.result" @click="laterPermReq">{{ PERMREQ_TEXT.close }}</button>
+        <button type="button" class="m-btn m-ops-cancel" v-else-if="!pq.waiting" :disabled="pq.busy" @click="laterPermReq">{{ PERMREQ_TEXT.later }}</button>
       </section>
     </div>
     <!-- 確認電腦的指紋：名字、指紋都只用文字節點顯示 -->
