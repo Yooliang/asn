@@ -90,7 +90,7 @@ test('先搜再寫：說明以「無」「沒有」開頭（沒有新增）→ �
   assert.equal(declaresNone('有一個共用函式 createSheetCloser'), false)
   assert.equal(declaresNone('新增一個共用出口「壓縮窗」'), false)
   assert.equal(declaresNone('一個共用常數 SAVED_OK_TEXT'), false)
-  for (const d of ['`無`', '` 無 `', '「無」', '無新增', '沒有','沒有，因為只改文字', '沒有新加元件', '無;沒有新增', '無—只改文字']) assert.equal(declaresNone(d), true, d)
+  for (const d of ['`無`', '` 無 `', '「無」', '無新增', '沒有', '沒有，因為只改文字', '沒有新加元件', '無;沒有新增', '無—只改文字']) assert.equal(declaresNone(d), true, d)
 })
 
 // 真 PR 最常見的寫法是「無新元件…」「沒有新的…」＝沒有新東西；接續詞是「新」，這些不要求先搜再寫（領隊 12-07 裁示），
@@ -130,9 +130,11 @@ test('先搜再寫：「先搜再寫：」那一行和它後面的續行都不�
 // 這案把兩邊綁在一起：同一行寫法兩邊的判斷必須一致——任何一邊被改弱（少收一種寫法）或改鬆（多收一種）都會有一種寫法兩邊不一致而紅。
 test('先搜再寫：行首寫法兩個使用處一致——能算「寫了」的行同時是說明的結尾；不能算的行兩邊都不算', () => {
   const TAIL = '搜過 SettingRow、下拉，只找到只有開關的 SettingToggle'
-  const accepted = [`先搜再寫：${TAIL}`, `  先搜再寫：${TAIL}`, `\t先搜再寫：${TAIL}`, `先搜再寫: ${TAIL}`, `先搜再寫 ：${TAIL}`, `- 先搜再寫：${TAIL}`, `* 先搜再寫：${TAIL}`, `> 先搜再寫：${TAIL}`, `  **先搜再寫：** ${TAIL}`, `__先搜再寫__：${TAIL}`]
+  const accepted = [`先搜再寫：${TAIL}`, `  先搜再寫：${TAIL}`, `\t先搜再寫：${TAIL}`, `先搜再寫: ${TAIL}`, `先搜再寫 ：${TAIL}`, `- 先搜再寫：${TAIL}`, `* 先搜再寫：${TAIL}`, `> 先搜再寫：${TAIL}`, `  **先搜再寫：** ${TAIL}`, `**先搜再寫**：${TAIL}`, `__先搜再寫__：${TAIL}`]
   for (const v of accepted) {
-    assert.equal(searchFirstCheck(parseChecklist(body(LISTED, v)), body(LISTED, v)).ok, true, `${v}：算寫了`)
+    const sf = searchFirstCheck(parseChecklist(body(LISTED, v)), body(LISTED, v))
+    assert.equal(sf.required, true, `${v}：第四項列了新東西，這一項一定要求`)
+    assert.equal(sf.ok, true, `${v}：算寫了`)
     assert.equal(parseChecklist(body('無', `${v}\n  第二行接著寫`)).find(x => x.id === 'reuse').desc, '無', `${v}：是說明的結尾，這行和後面都不掉進說明`)
   }
   const rejected = [`先搜再寫 ${TAIL}`, `說明：先搜再寫：${TAIL}`, `補充先搜再寫：${TAIL}`, `先搜再寫，${TAIL}`, `先搜：${TAIL}`]
