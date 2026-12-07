@@ -7,6 +7,8 @@ import { nextToAsk } from '../../ui/lib/notice/secret-ask.mjs'
 import { normalizeNav, permReqNav } from '../../ui/lib/mobile/mobile.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+// 手機抽屜與對話裡的框共用的內容元件（asn#2439）：只取元件本體那一段
+const askBodySource = () => { const part = read('../../ui/parts/ask-box.mjs'); return part.slice(part.indexOf('export const AsnAskBody'), part.indexOf('export const AsnAskBox')) }
 const ID = '11111111-2222-3333-4444-555555555555'
 const H = 'a'.repeat(64)
 const NOW = Date.parse('2026-11-05T00:00:00Z')
@@ -57,7 +59,7 @@ test('#2256 手機只給拒絕（指令不完整）時，說明為什麼只能�
   assert.ok(TEXT.incomplete.includes('指令太長，要核准請到電腦上看完整內容'), TEXT.incomplete)
   assert.ok(TEXT.incomplete.includes('只能拒絕'), TEXT.incomplete)
   // 畫面真的有顯示這句：不完整、舊選項（只剩拒絕）的那條路
-  assert.match(read('../../ui/pages/m/m.html'), /v-else-if="!pq\.cur\.complete && !pq\.cur\.full\.length">\{\{ PERMREQ_TEXT\.incomplete \}\}/)
+  assert.match(askBodySource(), /v-else-if="!ask\.cur\.complete && !ask\.cur\.full\.length">\{\{ TEXT\.incomplete \}\}/)
 })
 
 test('導覽', () => {
@@ -75,15 +77,17 @@ test('守門：全文不進儲存、網址、console；只有選項按鈕，沒�
   assert.match(block, /pqDecideArgs\(/, '送出前先過 decideArgs')
   const sheet = html.slice(html.indexOf("nav.sheet === 'permreq'"), html.indexOf('<group-sheet'))
   assert.ok(sheet.length > 200)
-  assert.ok(!/<input|<textarea|contenteditable|v-html/.test(sheet), '沒有輸入框，全文不走 v-html')
-  assert.match(sheet, /:disabled="pq\.busy \|\| !pq\.armed"/)
+  const body = askBodySource()
+  assert.match(sheet, /<asn-ask-body :ask="pq" :view="permView" :holding="permHold\.state\.key" :acts="permOn"><\/asn-ask-body>/)
+  assert.ok(!/<input|<textarea|contenteditable|v-html/.test(sheet + body), '沒有輸入框，全文不走 v-html')
+  assert.match(body, /:disabled="ask\.busy \|\| !ask\.armed"/)
   // 排版（#921b）：標題用 askTitle 組；沒有說明句、沒有「哪台電腦／哪個夥伴／內容」標籤列；內容緊接標題
   assert.match(sheet, /<h2 class="m-ops-h">\{\{ permShownTitle \}\}<\/h2>/)
   assert.match(sheet, /:aria-label="permShownTitle"/)
   assert.match(js, /permReqTitle = computed\(\(\) => pqAskTitle\(pq\.cur\?\.deviceName, pq\.cur\?\.window\)\)/)
-  for (const gone of ['deviceLabel', 'windowLabel', 'textLabel', 'PERMREQ_TEXT.lead', 'PERMREQ_TEXT.title', 'm-ops-lead', '<dl', '<dt', '<dd']) assert.ok(!sheet.includes(gone), `不再有 ${gone}`)
-  assert.match(sheet, /<div class="m-term-preview m-perm-text"><template v-for="\(g, i\) in permSegs\(pq\.cur\.text\)"[^>]*><hr class="m-perm-rule" aria-hidden="true" v-if="g\.rule"><template v-else>\{\{ g\.text \}\}<\/template><\/template><\/div>/, '內容仍是文字節點、版型 class 不變')
-  assert.ok(sheet.indexOf('m-perm-text') < sheet.indexOf('m-term-opts'), '內容在選項按鈕之前')
+  for (const gone of ['deviceLabel', 'windowLabel', 'textLabel', 'PERMREQ_TEXT.lead', 'PERMREQ_TEXT.title', 'm-ops-lead', '<dl', '<dt', '<dd']) assert.ok(!(sheet + body).includes(gone), `不再有 ${gone}`)
+  assert.match(body, /<div class="m-term-preview m-perm-text"><template v-for="\(g, i\) in ruleSegments\(ask\.cur\.text\)"[^>]*><hr class="m-perm-rule" aria-hidden="true" v-if="g\.rule"><template v-else>\{\{ g\.text \}\}<\/template><\/template><\/div>/, '內容仍是文字節點、版型 class 不變')
+  assert.ok(body.indexOf('m-perm-text') < body.indexOf('m-term-opts'), '內容在選項按鈕之前')
   for (const k of ['title', 'lead', 'deviceLabel', 'windowLabel', 'textLabel']) assert.ok(!(k in TEXT), `TEXT.${k} 已刪`)
   assert.ok(ARM_MS >= 500)
 })
@@ -164,7 +168,8 @@ test('守門：自動收框只在 5 秒輪詢那條、計時器會清、確認�
   assert.ok(!/pqAutoArm|laterPermReq|history\.back|pqClose|auto/.test(wait), '按了選項之後的等結果不自動收')
   const arm = body('function pqAutoArm()', 'function pqWatchStart()')
   assert.match(arm, /!pq\.result\?\.auto \|\| document\.visibilityState !== 'visible'\) return/, '只有 auto 結果、且在前景才排')
-  assert.match(arm, /if \(pq\.cur === cur && pq\.result\?\.auto\) laterPermReq\(\)/, '確認還是同一筆才關，且走 laterPermReq（先記不再問再 history.back）')
+  assert.match(arm, /if \(pq\.cur === cur && pq\.result\?\.auto\) pqEnd\(\)/, '確認還是同一筆才關')
+  assert.match(block, /const pqEnd = \(\) => \(pq\.friendId \? pqBoxEnd\(\) : laterPermReq\(\)\)/, '抽屜走 laterPermReq（先記不再問再 history.back）；對話裡的框不動瀏覽記錄')
   assert.match(arm, /clearTimeout\(pqAutoTimer\)/, '排之前先清舊的')
   assert.match(block, /const pqClose = \(\) => \{ pqWatchStop\(\); clearTimeout\(pqAutoTimer\);/, '關框會清計時器')
   assert.match(block, /else \{ pqWatchStop\(\); clearTimeout\(pqAutoTimer\)/, '切背景會清計時器')
@@ -220,7 +225,7 @@ test('分隔線：Windows 換行', () => {
 })
 
 test('分隔線：畫面都走 ruleSegments、不用 v-html', () => {
-  assert.match(read('../../ui/pages/m/m.html'), /permSegs\(pq\.cur\.text\)/)
+  assert.match(askBodySource(), /ruleSegments\(ask\.cur\.text\)/)
   const list = read('../../ui/pages/list/list.html')
   for (const e of ['termPaneRow.prompt.text', 'termPrompt.pv.text', 'permissionDlgView.text']) assert.ok(list.includes(`ruleSegs(${e})`), e)
 })
@@ -286,12 +291,12 @@ test('#1445 截斷：電腦送來的全文比截斷前短才寫還有幾字', ()
 })
 
 test('#1445 守門：警告在本文框外面（之前）、按住的按鈕綁好取消事件、點一下不送要按住的', () => {
-  const js = jsSource('ui/pages/m/m.js'), html = read('../../ui/pages/m/m.html')
-  const sheet = html.slice(html.indexOf("nav.sheet === 'permreq'"), html.indexOf('<group-sheet'))
-  assert.ok(sheet.indexOf('m-perm-warn') > 0 && sheet.indexOf('m-perm-warn') < sheet.indexOf('m-perm-text'), '警告在本文之前、在本文框外面')
-  assert.match(sheet, /v-for="l in permRisk\.lines"/)
-  assert.ok(!/permRisk[^"]*pq\.cur\.text/.test(sheet), '警告不讀本文')
-  for (const ev of ['@pointerdown="permHoldStart(o)"', '@pointerup="permHold.cancel()"', '@pointerleave="permHold.cancel()"', '@pointercancel="permHold.cancel()"', '@keyup="permHold.keyUp($event)"', '@click="permPress(o)"']) assert.ok(sheet.includes(ev), ev)
+  const js = jsSource('ui/pages/m/m.js'), body = askBodySource()
+  assert.ok(body.indexOf('m-perm-warn') > 0 && body.indexOf('m-perm-warn') < body.indexOf('m-perm-text'), '警告在本文之前、在本文框外面')
+  assert.match(body, /v-for="l in view\.risk\.lines"/)
+  assert.ok(!/view\.risk[^"]*ask\.cur\.text/.test(body), '警告不讀本文')
+  for (const ev of ['@pointerdown="acts.holdStart(o)"', '@pointerup="acts.holdEnd()"', '@pointerleave="acts.holdEnd()"', '@pointercancel="acts.holdEnd()"', '@keydown="acts.holdKey(o, $event)"', '@keyup="acts.holdKeyUp($event)"', '@click="acts.press(o)"']) assert.ok(body.includes(ev), ev)
+  assert.match(js, /const permOn = \{ press: permPress, holdStart: permHoldStart, holdEnd: \(\) => permHold\.cancel\(\), holdKey: permHoldKey, holdKeyUp: e => permHold\.keyUp\(e\) \}/, '元件的事件接到原本那幾支')
   assert.match(js, /const permPress = o => \{ if \(!o\.hold\) void decidePermReq\(o\.n\) \}/)
   assert.match(js, /createHold\(\{ onDone: n => \{ void decidePermReq\(n\) \}/)
   assert.match(js, /window\.addEventListener\('blur', \(\) => permHold\.cancel\(\)\)/, '失去焦點就取消按住')

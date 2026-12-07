@@ -93,6 +93,7 @@ export const CHATPANE_TEMPLATE = `
             </div>
           </div>
         </template>
+        <slot name="msgs-tail"></slot>
       </div>
     </div>
   </div>
