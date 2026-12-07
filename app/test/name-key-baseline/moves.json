@@ -3168,6 +3168,11 @@
    "to": "app/test/helpers/render.mjs",
    "reason": "#2479 目錄整理：只搬位置，內容不變",
    "countOnly": true
+  },
+  {
+   "from": "app/src-tauri/src/bridge/partner_ops/tests.rs",
+   "to": "app/src-tauri/src/bridge/partner_ops/tests/fake_backend.rs",
+   "reason": "#2284 假後端搬到獨立測試檔（大檔只能縮）"
   }
  ]
 }

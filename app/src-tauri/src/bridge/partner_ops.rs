@@ -154,6 +154,10 @@ pub(crate) trait OpsEnv: Send + Sync {
     fn tell(&self, to: &str, text: &str) -> Result<(), String>;
     /// 中途回報階段（只更新後台那筆的 detail，狀態仍是處理中）。失敗一律忽略（舊後台沒有這個動作）
     fn progress(&self, op_id: &str, detail: &str);
+    /// 記「進行中的遠端換班」的檔（#2284）；None＝不記（本機發起的交接後台沒有那筆）
+    fn handover_record(&self) -> Option<PathBuf> {
+        None
+    }
     /// 等前任寫完交接檔的最長時間與輪詢間隔
     fn handoff_wait_ms(&self) -> u64;
     fn handoff_poll_ms(&self) -> u64;
@@ -283,6 +287,9 @@ impl OpsEnv for SystemOpsEnv {
     }
     fn progress(&self, op_id: &str, detail: &str) {
         let _ = crate::rt::block_on(self.relay.api("partner_op_progress", Some(json!({ "id": op_id, "detail": detail }))));
+    }
+    fn handover_record(&self) -> Option<PathBuf> {
+        Some(self.data_dir.join(restart_left::RECORD_FILE))
     }
     fn handoff_wait_ms(&self) -> u64 {
         // #1908：前任手上的子代理可能要跑很久，不設短逾時；3 小時是「真的卡死」的出口，到了也不會自動關舊視窗（只回報失敗）
@@ -548,6 +555,8 @@ pub(crate) struct PartnerOps {
     launch_armed: Mutex<Vec<crate::partner::id::SessionId>>,
     /// 壓縮 N 次自動交接的巡檢狀態（#1852，見 partner_ops/compact.rs）
     compact: Mutex<compact::CompactState>,
+    /// 以前的程序留下的遠端換班回報到哪了（#2284，見 partner_ops/restart_left.rs）
+    record_left: Mutex<restart_left::Record>,
 }
 
 /// 記著還沒被收發室取走的關閉名字最多幾個（收發室不在時不會無限長大）
@@ -612,6 +621,7 @@ mod handoff_ask;
 mod handoff_wait;
 mod inherit;
 mod launch_inherit;
+mod restart_left;
 
 #[cfg(test)]
 mod tests;

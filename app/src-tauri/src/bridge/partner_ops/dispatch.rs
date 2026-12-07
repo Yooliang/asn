@@ -7,6 +7,7 @@ impl PartnerOps {
         if self.off.load(Ordering::Relaxed) {
             return;
         }
+        self.report_left().await;
         let v = match self.relay.api("partner_op_pending", None).await {
             Ok(v) => v,
             Err(e) => {
@@ -28,6 +29,10 @@ impl PartnerOps {
     pub(super) fn begin(self: &Arc<Self>, op: Op) {
         if op.id.is_empty() || !self.seen.lock().unwrap().insert(op.id.clone()) {
             return;
+        }
+        // 換班會等很久：中途 ASN 被重啟，靠這一筆把後台那筆結掉（#2284，見 restart_left.rs）
+        if op.op == "handover" {
+            self.handover_started(&op.id);
         }
         let me = self.clone();
         tokio::spawn(async move {
@@ -72,6 +77,7 @@ impl PartnerOps {
         if let Err(e) = self.relay.api("partner_op_result", Some(body)).await {
             self.log.line(&format!("partner_op_result failed id={}: {e}", op.id));
         }
+        self.handover_done(&op.id);
     }
 
     /// 守門 6：內建收發室 log 與該夥伴的往來記錄（誰下的令、何時、做了什麼、結果）。

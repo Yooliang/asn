@@ -11,7 +11,7 @@
     "src-tauri/src/bridge/engines/partner_queue/tests.rs": 1528,
     "src-tauri/src/bridge/engines/rpc/tests.rs": 507,
     "src-tauri/src/bridge/forward_selftest.rs": 604,
-    "src-tauri/src/bridge/partner_ops/tests.rs": 3774,
+    "src-tauri/src/bridge/partner_ops/tests.rs": 3695,
     "src-tauri/src/bridge/roster/tests.rs": 586,
     "src-tauri/src/bridge/tests.rs": 3663,
     "src-tauri/src/bridge/tests/engines_it.rs": 2895,
