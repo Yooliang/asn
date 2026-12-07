@@ -163,7 +163,7 @@ pub fn save_key_with(dir: &Path, id: &str, key: &str, aead: Option<&dyn crate::a
     } else {
         {
             let _g = crate::secret_file::lock();
-            write_private(&f, key).map_err(|e| format!("金鑰存不進這台電腦：{e}"))?;
+            crate::private_fs::write_private(&f, key.as_bytes()).map_err(|e| format!("金鑰存不進這台電腦：{e}"))?;
         }
         std::fs::read_to_string(&f).map_err(|e| format!("金鑰存完讀不回來：{e}"))?
     };
@@ -176,21 +176,6 @@ pub fn save_key_with(dir: &Path, id: &str, key: &str, aead: Option<&dyn crate::a
         std::fs::write(&node_file, id).map_err(|e| format!("存不了節點代號：{e}"))?;
     }
     Ok(())
-}
-
-#[cfg(unix)]
-fn write_private(path: &Path, text: &str) -> std::io::Result<()> {
-    use std::io::Write;
-    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
-    let mut f = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(path)?;
-    // 檔案若已存在，mode 不會變：明確改成 600
-    f.set_permissions(std::fs::Permissions::from_mode(0o600))?;
-    f.write_all(text.as_bytes())?;
-    f.sync_all()
-}
-#[cfg(not(unix))]
-fn write_private(path: &Path, text: &str) -> std::io::Result<()> {
-    std::fs::write(path, text)
 }
 
 /// 網頁核准頁（官網 site/public/link）。短碼放在網址的 code 參數；網址不帶任何別的資訊

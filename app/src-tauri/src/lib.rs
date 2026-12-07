@@ -32,6 +32,7 @@ mod attach_cache;
 mod test_guard;   // 測試隔離守衛：測試碰到真的 ASN 資料夾／mux 就 panic（只在測試編譯）
 #[path = "device/device_login.rs"] mod device_login;
 #[path = "util/envc.rs"] mod envc;
+#[path = "util/private_fs.rs"] mod private_fs;   // 寫私有檔、收緊私有資料夾的唯一出口（#2863）
 mod flags;        // 環境變數登記表與守門（#2163）：只登記，不改任何讀取行為
 #[path = "shell/first_run.rs"] #[cfg(desktop)]
 mod first_run;   // 新裝電腦的預設值（#1617）：只在全新安裝的第一次啟動套用；電腦版與無視窗橋（#2863）共用，不掛 gui

@@ -235,11 +235,7 @@ fn file_of(dir: &Path, sub: &str, id: &str) -> Option<std::path::PathBuf> {
 fn private_dir(dir: &Path, sub: &str) {
     let d = dir.join(sub);
     let _ = std::fs::create_dir_all(&d);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(&d, std::fs::Permissions::from_mode(0o700));
-    }
+    crate::private_fs::restrict_dir(&d);
 }
 
 pub fn write_body(dir: &Path, id: &str, text: &str) -> std::io::Result<()> {

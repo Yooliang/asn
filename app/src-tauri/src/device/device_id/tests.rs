@@ -507,20 +507,13 @@ fn 金鑰_第一次建_之後讀回同一把_檔案裡不是明文() {
 
 #[cfg(unix)]
 #[test]
-fn 金鑰檔_建立後只有本人讀得到_暫存檔建立時就是_0600() {
+fn 金鑰檔_建立後只有本人讀得到() {
     use std::os::unix::fs::PermissionsExt;
     let d = tempfile::tempdir().unwrap();
     load_or_create(d.path(), &Flip).unwrap();
     let mode = std::fs::metadata(d.path().join(KEY_FILE)).unwrap().permissions().mode() & 0o777;
     assert_eq!(mode, 0o600, "{mode:o}");
-    // 暫存檔本身就用 0600 建（不是寫完才改）：照同樣的寫法建一個不換名的檔來查
-    let p = d.path().join("x");
-    write_private(&p, b"secret").unwrap();
-    assert_eq!(std::fs::metadata(&p).unwrap().permissions().mode() & 0o777, 0o600);
-    let src = include_str!("../device_id.rs");
-    let f = src.split("fn write_private(").nth(1).unwrap().split("\n}").next().unwrap();
-    assert!(f.find("opts.mode(0o600)").unwrap() < f.find("opts.open(&tmp)").unwrap(), "先定權限再建檔");
-    assert!(!f.contains("set_permissions"), "不是事後改權限");
+    // 暫存檔建立時就是 0600、不是事後改：write_private 搬到 util/private_fs.rs 後，這項在那邊的 tests 守（#2863）
 }
 
 #[test]
