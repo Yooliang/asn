@@ -368,13 +368,14 @@ impl AcpEngine {
         }
         std::fs::create_dir_all(&cfg.cwd).map_err(|e| format!("工作資料夾建不起來（{}）：{e}", cfg.cwd.display()))?;
         let name = cfg.name.clone();
-        let (protocol, cwd) = (cfg.protocol.clone(), cfg.cwd.display().to_string());
+        let protocol = cfg.protocol.clone();
         // 權限在 build_cfg 時就固定（Gemini 一律放行寫檔與執行指令），重開、換班接手、換模型都沿用同一份 cfg，不需另外重算
         let w = make_worker_with(&self.ctx, &self.approvals, &self.make_driver, Arc::new(cfg), store, pinned);
         let slot = Slot::of(w.clone()).ok_or("這個工作者的設定不完整，沒辦法開起來")?;
         self.workers.lock().unwrap().push(slot);
         w.start();
-        self.ctx.log(format!("acp: 動態啟動工作者 {name}（protocol={protocol} cwd={cwd}）"));
+        // 不記工作資料夾（#2832）：每開一位新夥伴都會寫這一行，完整路徑含使用者的家目錄名，而本機的記錄檔寫入時只遮 email
+        self.ctx.log(format!("acp: 動態啟動工作者 {name}（protocol={protocol}）"));
         Ok(replaced)
     }
 
@@ -581,11 +582,11 @@ impl Engine for AcpEngine {
                 continue;
             }
             let p = &cfg.permissions;
+            // 不記工作資料夾（#2832）：每次 ASN 啟動、每位夥伴都會寫這一行，完整路徑含使用者的家目錄名
             let line = format!(
-                "acp: 工作者 {} 啟動（protocol={} cwd={} 權限 read={} write={} execute={} network={}）",
+                "acp: 工作者 {} 啟動（protocol={} 權限 read={} write={} execute={} network={}）",
                 cfg.name,
                 cfg.protocol,
-                cfg.cwd.display(),
                 p.rule("read").name(),
                 p.rule("write").name(),
                 p.rule("execute").name(),
