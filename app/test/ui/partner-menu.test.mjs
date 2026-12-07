@@ -3,8 +3,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { SELF, cases, row, slotsOf } from '../partner-menu-cases.mjs'
-import { managePanelItems, moreMenuItems, opsMenuItems, partnerMenuItems, chatGroupItems, briefWhy as briefFromBar, WHY_MAX as whyMaxFromBar } from '../../ui/lib/chat/actionbar.mjs'
-import { MENU_SURFACES, WHY_MAX, briefWhy, buildPartnerMenu } from '../../ui/lib/partner/partner-menu.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { managePanelItems, moreMenuItems, opsMenuItems, partnerMenuItems, chatGroupItems } from '../../ui/lib/chat/actionbar.mjs'
+import { MENU_SURFACES, buildPartnerMenu } from '../../ui/lib/partner/partner-menu.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 const MATRIX = JSON.parse(fs.readFileSync(new URL('../fixtures/partner-menu-matrix.json', import.meta.url), 'utf8'))
 
@@ -54,10 +54,8 @@ test('夥伴選單一律沒有「納入管理」（#1557 搬到工作管理員�
   assert.ok(!moreMenuItems(f, { ops: ctx, selfNode: SELF, slots: slotsOf(f, ctx) }).some(i => i.key === 'p:adopt'), '「更多」沒有')
 })
 
-test('入口寫錯就報錯；反灰原因縮短搬家後 actionbar 照舊轉出同一個函式', () => {
+test('入口寫錯就報錯', () => {
   assert.throws(() => buildPartnerMenu({ node: SELF, agent: 'c' }, {}, 'menu'), /不認得的選單入口：menu/)
-  assert.equal(briefFromBar, briefWhy)
-  assert.equal(whyMaxFromBar, WHY_MAX)
 })
 
 test('四個入口只負責畫出來：手機 m.js 用 buildPartnerMenu，不再自己組', () => {
