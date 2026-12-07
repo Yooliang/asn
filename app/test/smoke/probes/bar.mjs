@@ -2,8 +2,8 @@
 import { opOnlyTables } from '../smoke-op-tables.mjs'
 import { SLEEP_JS } from '../smoke-probe-js.mjs'
 
-export const barProbeSource = ({ bar, badge, taskItems, header, wake }) => `(async () => {
-  const want = ${JSON.stringify(bar)}, wantWake = ${JSON.stringify(wake === true)};
+export const barProbeSource = ({ bar, badge, taskItems, header, wake, manageMenu }) => `(async () => {
+  const want = ${JSON.stringify(bar)}, wantWake = ${JSON.stringify(wake === true)}, wantMenu = ${JSON.stringify(manageMenu ?? null)};
   const wantBadge = ${JSON.stringify(badge ?? null)}, wantItems = ${JSON.stringify(taskItems ?? null)}, wantHeader = ${JSON.stringify(header ?? null)};
   ${SLEEP_JS}
   let why = '';
@@ -51,6 +51,18 @@ export const barProbeSource = ({ bar, badge, taskItems, header, wake }) => `(asy
           const rt = row.textContent.replace(/\s+/g, ' ').trim();
           if (!/正在發送指令/.test(rt)) return { ok: false, why: '提示列的文字不是喚醒的進度：' + rt };
           } else if (wb && wimg !== '../../img/ab-window.svg') return { ok: false, why: '第 2 格圖示是「' + wimg + '」' };
+        // 「管理」選單打開來看（#2871）：note＝選單最上面的說明要有這句；on／off＝這些項目要可按／要反灰；選單留著不關，截圖看得到
+        if (wantMenu) {
+          const mg = btns.find(b => b.dataset.slot === 'manage');
+          mg.click(); await sleep(250);
+          const rows = [...document.querySelectorAll('.ab-menu [role="menuitem"]')].map(b => [b.querySelector('.mi-t')?.textContent.trim().replace(/…$/, '') ?? '', b.getAttribute('aria-disabled') === 'true']);
+          const notes = [...document.querySelectorAll('.ab-menu .menu-note')].map(e => e.textContent.trim()).join('／');
+          const all = JSON.stringify(rows) + '，說明：' + notes;
+          if (!rows.length) return { ok: false, why: '「管理」選單打不開或是空的' };
+          if (wantMenu.note && !notes.includes(wantMenu.note)) return { ok: false, why: '「管理」選單的說明不符：' + all };
+          const wrong = [...(wantMenu.on ?? []).map(t => [t, false]), ...(wantMenu.off ?? []).map(t => [t, true])].filter(([t, off]) => !rows.some(r => r[0] === t && r[1] === off));
+          if (wrong.length) return { ok: false, why: '「管理」選單這幾項的可按狀態不符：' + wrong.map(([t, off]) => t + '應' + (off ? '反灰' : '可按')).join('、') + '（實際：' + all + '）' };
+        }
         if (wantItems) {
           tb.click();
           let items = [];

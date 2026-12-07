@@ -214,8 +214,13 @@ const BASE_SCENARIOS = [
   { name: 'm-dialog-mask', page: 'pages/m/m.html', state: { signedIn: true, mtab: 'list' }, ready: '#app.m .m-pager .m-search', probe: MASK_PROBES.mobile },
   // 固定 6 顆大按鈕（#539）：閒置 Claude、離線 Claude、ACP 工作者，各自依序都在、反灰正確、反灰有 20 字內的原因
   { name: 'list-bar-fixed', page: 'pages/list/list.html', state: { signedIn: true, bar: 'claude' }, ready: '#app.win .actionbar .abtn[aria-label="管理"]', probe: BAR_PROBES.claude },
-  { name: 'list-bar-fixed-offline', page: 'pages/list/list.html', state: { signedIn: true, bar: 'offline' }, ready: '#app.win .actionbar .abtn[aria-label="管理"]', probe: BAR_PROBES.offline },
+  { name: 'list-bar-fixed-offline', page: 'pages/list/list.html', state: { signedIn: true, bar: 'offline' }, ready: '#app.win .actionbar .abtn[aria-label="管理"]', probe: BAR_PROBES.offline, shot: 'list-bar-fixed-offline.png' },
   { name: 'list-bar-fixed-acp', page: 'pages/list/list.html', state: { signedIn: true, bar: 'acp' }, ready: '#app.win .actionbar .abtn[aria-label="管理"]', probe: BAR_PROBES.acp },
+  // 邀請建的雲端代理（#2871）：在線、離線都沒有「喚醒」，管理類按鈕全灰（原本離線會出一顆灰色喚醒、原因叫人去電腦設定）
+  { name: 'list-bar-cloud', page: 'pages/list/list.html', state: { signedIn: true, bar: 'cloud' }, ready: '#app.win .actionbar .abtn[aria-label="管理"]', probe: BAR_PROBES.cloud, shot: 'list-bar-cloud.png' },
+  { name: 'list-bar-cloud-offline', page: 'pages/list/list.html', state: { signedIn: true, bar: 'cloudOffline' }, ready: '#app.win .actionbar .abtn[aria-label="管理"]', probe: BAR_PROBES.cloudOffline, shot: 'list-bar-cloud-offline.png' },
+  // 對照：自己電腦上的 Claude 視窗（沒有雲端標示）照舊——「管理」選單列出管理項目、離線的大按鈕是「喚醒」
+  { name: 'list-bar-own-menu', page: 'pages/list/list.html', state: { signedIn: true, bar: 'claude' }, ready: '#app.win .actionbar .abtn[aria-label="管理"]', probe: BAR_PROBES.claudeMenu, shot: 'list-bar-own-menu.png' },
   // 工作項目（#539 之三）：本機 Claude 有 3 件背景工作，按鈕可按、數字顯示、列表打得開；上面三個情境是 0 件反灰、沒有徽章
   { name: 'list-bar-tasks', page: 'pages/list/list.html', state: { signedIn: true, bar: 'tasks' }, ready: '#app.win .actionbar .abtn[aria-label="管理"]', probe: BAR_PROBES.tasks },
   // 群組按鈕（#539 之二）：整合模式開著群組分頁，按鈕列有「群組」（四項），「管理」不再放這些
@@ -233,6 +238,9 @@ const BASE_SCENARIOS = [
   { name: 'm-chat-acp', page: 'pages/m/m.html', state: { signedIn: true, mbar: 'acp' }, ready: '#app.m .m-chat .chatpane', probe: MCHAT_PROBES.acp },
   { name: 'm-chat-offline-menu', page: 'pages/m/m.html', state: { signedIn: true, mbar: 'offline' }, ready: '#app.m .m-chat .chatpane', probe: MCHAT_PROBES.offlineMenu, shot: 'm-chat-ops-offline.png' },
   { name: 'm-chat-offline', page: 'pages/m/m.html', state: { signedIn: true, mbar: 'offline' }, ready: '#app.m .m-chat .chatpane', probe: MCHAT_PROBES.offline },
+  // 邀請建的雲端代理（#2871）：在線、離線的「⋯」都不列管理項（原本引擎 claude 的會列一排灰色項目、離線還有灰色喚醒）
+  { name: 'm-chat-cloud', page: 'pages/m/m.html', state: { signedIn: true, mbar: 'cloud' }, ready: '#app.m .m-chat .chatpane', probe: MCHAT_PROBES.cloud, shot: 'm-chat-cloud.png' },
+  { name: 'm-chat-cloud-offline', page: 'pages/m/m.html', state: { signedIn: true, mbar: 'cloudOffline' }, ready: '#app.m .m-chat .chatpane', probe: MCHAT_PROBES.cloud, shot: 'm-chat-cloud-offline.png' },
   // 手機群組對話：「⋯」裡是群組的三項（沒有「輸入邀請碼加入」）
   { name: 'm-group-chat', page: 'pages/m/m.html', state: { signedIn: true, mgroup: true }, ready: '#app.m .m-chat .chatpane', probe: { mgroup: GROUP_ITEMS } },
   // 手機群組附件（0.1.111）：沒有外部成員、有外部成員的群組都看得到「傳照片」「傳送檔案」且送得出去

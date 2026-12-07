@@ -91,6 +91,7 @@ export const FPMARK_MEMBERS = {
   phone: [{ id: 'Q', name: '辦公室', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo' }] }, { id: 'R', name: '工作機', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo' }] }],
 }
 export const PARTNER_ME = deskMe({ tabs: [fid('P', 'demo')] })
+export const CLOUD_BAR_ME = deskMe({ tabs: [fid('C', 'demo')] })   // 雲端代理那一位（BAR_MEMBERS.cloud、cloudOffline）
 
 // 在頁面內執行（await）：依序點開對話框，再檢查遮罩蓋滿視窗、指定區塊的左上角點下去會落在遮罩上
 export const maskProbeSource = ({ steps, mask, cover }) => `(async () => {
@@ -117,6 +118,9 @@ export const maskProbeSource = ({ steps, mask, cover }) => `(async () => {
 
 // 固定 6 顆大按鈕（#539）：依序找 .actionbar 裡的 .abtn，比對 data-slot、名稱與反灰；名單與查詢是非同步的，等到一致或逾時（回最後一次的差異）
 export const BAR_MEMBERS = {
+  // 邀請建的雲端代理（#2871，線上真實形狀，見 MBAR_MEMBERS.cloud）；在另一個節點 C，所以選到的夥伴頁籤用 CLOUD_BAR_ME
+  cloud: [{ id: 'C', name: '雲端夥伴', kind: 'other', machine: '雲端代理', agents: [{ name: 'demo', status: 'idle', engine: 'claude', cwd_label: '' }] }],
+  cloudOffline: [{ id: 'C', name: '雲端夥伴', kind: 'other', machine: '雲端代理', agents: [{ name: 'demo', status: 'idle', online: false, engine: 'claude', cwd_label: '' }] }],
   claude: [{ id: 'P', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo' }] }],
   offline: [{ id: 'P', agents: [{ name: 'demo', status: 'idle', online: false, cwd_label: 'demo' }] }],
   acp: [{ id: 'P', agents: [{ name: 'demo', status: 'idle', engine: 'gemini', cwd_label: 'demo' }] }],
@@ -131,6 +135,12 @@ export const BAR_PROBES = {
   // #539 收尾：離線時第 2 格是「喚醒」、可按、換喚醒圖示；點了開喚醒對話框；「管理」裡不再有喚醒
   offline: { bar: [['call', '通話', true], ['window', '喚醒', false], ['model', '切換模型', true], ['subs', '子代理', true], ['tasks', '工作項目', true], ['manage', '管理', false]], wake: true },
   acp: { bar: [['call', '通話', false], ['window', 'ACP 模式', true], ['model', '切換模型', false], ['subs', '子代理', true], ['tasks', '工作項目', true], ['manage', '管理', false]] },
+  // 對照（#2871）：自己電腦上的 Claude 視窗，「管理」選單照樣是可按的詳情、改名、關閉視窗、換班接手（沒變）
+  claudeMenu: { bar: [['call', '通話', false], ['window', '後台隱藏', false], ['model', '切換模型', false], ['subs', '子代理', false], ['tasks', '工作項目', true], ['manage', '管理', false]], manageMenu: { on: ['詳情', '改名', '關閉視窗', '換班接手'] } },
+  // 邀請建的雲端代理（#2871）：沒有電腦上的視窗，第 2 格不是「喚醒」而是反灰的「前台／後台」，視窗類的按鈕（切換模型、子代理、工作項目）全灰；通話只有在線可按；
+  // 「管理」仍可按（裡面留著封存），選單最上面說「雲端代理，沒有視窗可管」，詳情、改名、關閉視窗等全部反灰（原本詳情是可按的、說明寫「這台電腦沒開放遠端管理」）
+  cloud: { bar: [['call', '通話', false], ['window', '前台／後台', true], ['model', '切換模型', true], ['subs', '子代理', true], ['tasks', '工作項目', true], ['manage', '管理', false]], manageMenu: { note: '雲端代理，沒有視窗可管', off: ['詳情', '改名', '關閉視窗', '換班接手', '重開', '移除'] } },
+  cloudOffline: { bar: [['call', '通話', true], ['window', '前台／後台', true], ['model', '切換模型', true], ['subs', '子代理', true], ['tasks', '工作項目', true], ['manage', '管理', false]], manageMenu: { note: '雲端代理，沒有視窗可管', off: ['詳情', '改名', '關閉視窗', '換班接手', '重開', '移除'] } },
   // 有背景工作：工作項目可按、徽章 3；按下去列出 2 件＋「還有 1 件」；header 不再有「背景工作 N 件」
   tasks: { bar: [['call', '通話', false], ['window', '後台隱藏', false], ['model', '切換模型', false], ['subs', '子代理', false], ['tasks', '工作項目', false], ['manage', '管理', false]], badge: '3', taskItems: ['建置', '跑測試', '還有 1 件沒列出'], header: 'demo' },
 }
@@ -155,7 +165,11 @@ export const CHAT_MSGS_SAMPLE = [
   { id: '00000000-0000-4000-8000-000000000003', dir: 'me', body: '好，改完推上來', created_at: '2026-11-13T01:02:00Z', delivered_at: '2026-11-13T01:02:01Z' },
   { id: '00000000-0000-4000-8000-000000000004', dir: 'them', body: '推了，新頭 0531。', created_at: '2026-11-13T01:03:00Z' },
 ]
+// 邀請建的雲端代理的名單形狀（#2871，線上真實形狀）：節點種類 other、machine 寫死「雲端代理」、視窗引擎是 claude（Claude 雲端）；沒有電腦版 ASN，所以沒有電腦設定
+const cloudAgentMember = (id, online) => ({ id, name: '雲端夥伴', kind: 'other', machine: '雲端代理', agents: [{ name: 'demo', status: 'idle', ...(online ? {} : { online: false }), engine: 'claude', cwd_label: '' }] })
 export const MBAR_MEMBERS = {
+  cloud: [cloudAgentMember('Q', true)],
+  cloudOffline: [cloudAgentMember('Q', false)],
   claude: [{ id: 'Q', name: '辦公室', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo', detail: '背景工作 3 件' }] }],
   offline: [{ id: 'Q', name: '辦公室', agents: [{ name: 'demo', status: 'idle', online: false, cwd_label: 'demo' }] }],
   acp: [{ id: 'Q', name: '辦公室', agents: [{ name: 'demo', status: 'idle', engine: 'gemini', cwd_label: 'demo' }] }],
@@ -167,6 +181,8 @@ export const MCHAT_PROBES = {
   claude: { mchat: { lead: [['切換模型', false], ['詳情', false]], tasks: '背景工作 3 件', absent: ['喚醒', '重開', '移除'] } },
   acp: { mchat: { lead: [['切換模型', false], ['詳情', false]], present: ['重開', '移除'], absent: ['喚醒'] } },
   offlineMenu: { mchat: { lead: [['喚醒', false], ['切換模型', true]], absent: ['重開', '移除'] } },
+  // 邀請建的雲端代理（#2871）：沒有電腦上的視窗，「⋯」裡不能有喚醒、切換模型、詳情這些管理項（在線、離線都一樣）
+  cloud: { mchat: { absent: ['喚醒', '切換模型', '詳情', '改名', '關閉視窗', '換班接手', '重開', '移除'] } },
   offline: { mchat: { lead: [['喚醒', false], ['切換模型', true]], absent: ['重開', '移除'], wake: true } },
 }
 
