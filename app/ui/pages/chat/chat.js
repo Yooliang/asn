@@ -13,11 +13,11 @@ import { browserAudio } from '../../lib/voice/tts-player.mjs'
 import { createVoiceUi } from '../../lib/voice/voice-ui.mjs'
 import { CALL_BEAT_MS } from '../../lib/call/call-beats.mjs'
 import { usageAccountFromShare } from '../../lib/usage/usage-account.mjs'
-import { RESIZE_DIRS, createWindowHub, ctl, emit, initFrame, invoke, permAskApi, photoApi, resizeFrom, shotApi, termViewApi, transport, usageApi } from '../../lib/core/tauri.mjs'
+import { RESIZE_DIRS, createWindowHub, ctl, emit, initFrame, invoke, permAskApi, photoApi, resizeFrom, shotApi, termViewApi, transport, usageApi, windowApi } from '../../lib/core/tauri.mjs'
 import { installUiLog } from '../../lib/core/ui-log.mjs'
 import { createDeskAsk } from '../../lib/notice/desk-ask.mjs'
 import { AsnAskBox } from '../../parts/ask-box.mjs'
-import { pageScreen } from '../../shells/page-screen.mjs'
+import { pageScreen, windowScreen } from '../../shells/page-screen.mjs'
 // 這個視窗的 [ASN] 記錄也寫進 ui.log（#2106 ⑥），行裡帶視窗名
 installUiLog({ source: 'chat' })
 
@@ -107,7 +107,7 @@ const app = createApp({
     const paneEl = ref(null)
     const deskAsk = createDeskAsk({
       friend: () => (f.value && !f.value.room ? f.value : null), friends: () => roster.value,
-      selfNode: () => selfNode.value, signedIn: () => snap.value?.signedIn === true, screen: pageScreen, pane: () => paneEl.value,
+      selfNode: () => selfNode.value, signedIn: () => snap.value?.signedIn === true, screen: windowScreen(pageScreen, () => windowApi.chatVisible(id)), pane: () => paneEl.value,
       local: { offer: transport.partnerAskOffer, choose: transport.partnerAskChoose }, remote: permAskApi, say: barRecord, hub: eventHub,
     })
     return {

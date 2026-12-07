@@ -8,7 +8,7 @@ import { STUCK_SCREENS } from '../../ui/lib/launch/stuck-screens.mjs'
 import { REDRAW_MS, SENT_MS, createDeskAskApi } from '../../ui/lib/notice/desk-ask-api.mjs'
 import { LOCAL_ASK_MS, createDeskAsk } from '../../ui/lib/notice/desk-ask.mjs'
 import { createReloginWatch } from '../../ui/lib/account/relogin-bar.mjs'
-import { pageScreen } from '../../ui/shells/page-screen.mjs'
+import { pageScreen, windowScreen } from '../../ui/shells/page-screen.mjs'
 
 const H = 'a'.repeat(64)
 const PID = 'p_' + '1'.repeat(20)
@@ -122,23 +122,79 @@ function start(t, { friend = mine, signedIn = () => true, covered = () => false,
   const said = [], toggled = [], offs = [], bells = []
   const hub = { on: (evt, fn) => { if (evt === 'relay-bell') bells.push(fn) } }
   const pane = { termBar: { ready: true, on: termOn }, toggleTerm: () => toggled.push(1), scrollDown: () => {} }
-  const screen = {
+  const win = { shown: true }
+  const screen = windowScreen({
     visible: pageScreen.visible, covered,
     onVisibility: fn => { pageScreen.onVisibility(fn); offs.push(() => document.removeEventListener('visibilitychange', fn)) },
     onBlur: fn => { pageScreen.onBlur(fn); offs.push(() => window.removeEventListener('blur', fn)) },
-  }
-  let ask
+  }, async () => win.shown)
+  let ask, current
   const m = mountComponent({
     setup() {
-      ask = createDeskAsk({ friend: () => friend, friends: () => [friend], selfNode: () => 'me', signedIn, screen, pane: () => pane, local: f.local, remote: f.remote, say: x => said.push(x), hub })
+      current = globalThis.Vue.shallowRef(friend)
+      ask = createDeskAsk({ friend: () => current.value, friends: () => [current.value], selfNode: () => 'me', signedIn, screen, pane: () => pane, local: f.local, remote: f.remote, say: x => said.push(x), hub })
       return () => null
     },
   })
   t.after(() => { offs.forEach(off => off()); m.unmount() })
   const tick = async ms => { t.mock.timers.tick(ms); await flush() }
   const bell = async () => { for (const fn of bells) fn(); await flush() }
-  return { ...f, ask, said, toggled, tick, bell }
+  const show = async next => { current.value = next; await flush() }
+  return { ...f, ask, said, toggled, tick, bell, show, win }
 }
+
+test('換去看別則再回來：框重新出現、要重新等延遲啟用', async t => {
+  const a = start(t)
+  await a.tick(LOCAL_ASK_MS)
+  await a.tick(ARM_MS)
+  assert.ok(a.ask.askBody.value, '框出來而且可以按了')
+  a.world.offer = null
+  await a.show(mine2)
+  assert.equal(a.ask.askBody.value, null)
+  a.world.offer = offer()
+  await a.show(mine)
+  assert.ok(a.ask.askBody.value, '回來框還在')
+  a.ask.askBody.value.acts.press({ n: 1, hold: false })
+  await flush()
+  assert.deepEqual(a.seen.chosen, [], '剛回來不能馬上按下去')
+  await a.tick(ARM_MS)
+  a.ask.askBody.value.acts.press({ n: 1, hold: false })
+  await flush()
+  assert.deepEqual(a.seen.chosen, [[PID, H, 1]])
+})
+
+test('視窗藏起來（系統匣、縮小）就不問後台；叫回來馬上再問', async t => {
+  const a = start(t, { friend: theirs })
+  a.win.shown = false
+  await a.tick(LOCAL_ASK_MS)
+  await a.bell()
+  await a.tick(30_000)
+  assert.equal(a.seen.listed, 0)
+  assert.equal(a.ask.askBody.value, null)
+  a.win.shown = true
+  await a.tick(LOCAL_ASK_MS)
+  assert.ok(a.ask.askBody.value, '叫回來就拿到框')
+})
+
+test('框開著時視窗藏起來：停止向後台查那一筆', async t => {
+  const a = start(t, { friend: theirs })
+  await a.bell()
+  assert.ok(a.ask.askBody.value)
+  a.win.shown = false
+  await a.tick(LOCAL_ASK_MS)
+  const before = a.seen.listed
+  for (let i = 0; i < 6; i++) await a.tick(5_000)
+  assert.equal(a.seen.listed, before)
+})
+
+test('問不到視窗狀態時照原本的答案，只記一次', async t => {
+  const warn = t.mock.method(console, 'warn', () => {})
+  const screen = windowScreen({ visible: () => true, onVisibility: () => {} }, async () => { throw new Error('沒有這個指令') })
+  await screen.refresh()
+  await screen.refresh()
+  assert.equal(screen.visible(), true)
+  assert.equal(warn.mock.callCount(), 1)
+})
 
 test('別台把框傳上來敲門鈴：馬上放框，不等下一輪', async t => {
   const a = start(t, { friend: theirs })
@@ -237,8 +293,8 @@ test('守門：手機頁有接「密碼框蓋著」與「有沒有登入」', ()
 test('守門：電腦兩頁有接畫面（對話框蓋著）與登入狀態', () => {
   const list = read('pages/list/list.js'), merged = read('pages/list/use-desk-ask.mjs'), chat = read('pages/chat/chat.js')
   assert.match(list, /useDeskAsk\(\{[^}]*signedIn: \(\) => reloginBar\.signedIn/)
-  assert.match(merged, /signedIn, screen: pageScreen/)
-  assert.match(chat, /signedIn: \(\) => snap\.value\?\.signedIn === true, screen: pageScreen/)
+  assert.match(merged, /signedIn, screen: windowScreen\(pageScreen, windowApi\.mainVisible\)/)
+  assert.match(chat, /signedIn: \(\) => snap\.value\?\.signedIn === true, screen: windowScreen\(pageScreen, \(\) => windowApi\.chatVisible\(id\)\)/)
   assert.match(read('pages/list/core-roster.mjs'), /emit\('asn:state', \{[^\n]*signedIn: reloginBar\.signedIn/, '分開的對話視窗拿得到登入狀態')
   assert.match(list, /watch\(\(\) => reloginBar\.signedIn, \(\) => sync\(\)\)/)
   assert.match(list, /useDeskAsk\(\{[^}]*hub: core\.hub/, '合併模式聽得到門鈴')
