@@ -82,7 +82,7 @@ export async function handleMuxResumeNotice(
 
 // 壓縮次數到了的交接通知（20261120200000_compact_notice.sql，#1852）：只收視窗名（或夥伴編號）、壓縮次數、結果種類、額度原因與剩餘百分比。
 // 文字固定在資料庫函式；視窗名資料庫會再清一次，這裡先擋掉空白、過長與控制字元。
-// remind_failed_retry（20261204130000_compact_notice_n.sql，#2705）：每一輪叫了、這次自動交接沒成功就寄一封（電腦端每一輪只叫一次，之後用量再到 90% 時會再叫它交接一次，沒有次數上限；信裡不寫失敗原因，後台不知道原因）；remind_failed 留給舊版電腦。
+// remind_failed_retry（20261204130000_compact_notice_n.sql，#2705）：每一輪叫了、這次自動交接沒成功就寄一封（電腦端每一輪只叫一次，之後用量再快滿時會再叫它交接一次，沒有次數上限；信文不寫門檻數字，見 20261207100000_compact_notice_retry_no_number.sql（#2842）；信裡不寫失敗原因，後台不知道原因）；remind_failed 留給舊版電腦。
 export const COMPACT_KINDS = ["auto", "remind_quota", "remind_unknown", "remind_off", "remind_failed", "remind_failed_retry"] as const;
 export type CompactKind = typeof COMPACT_KINDS[number];
 /**

@@ -14,6 +14,7 @@
   { "file": "supabase/migrations/20261204120000_roster_declared_partner_id.sql", "fn": "public.asn_relay_list", "count": 2, "reason": "名字認不到夥伴時退回宣告值；上一版（20261130500000）的兩處名單列對夥伴現名比對沿用，處數不增加", "task": "E2" },
   { "file": "supabase/migrations/20261204130000_compact_notice_n.sql", "fn": "public.asn_relay_compact_notice", "count": 2, "reason": "重定義：只多 p_n（設定的次數，非名字參數）、新增失敗種類 remind_failed_retry、保留舊的 remind_failed；p_window／p_partner_id 沿用前一版（20261130740000），處數不增加", "task": "E2" },
   { "file": "supabase/migrations/20261205100000_usage_on_partner_sessions.sql", "fn": "public.asn_relay_list", "count": 2, "reason": "夥伴列多帶 usage；上一版（20261204120000）的兩處名單列對夥伴現名比對原樣沿用，處數不增加", "task": "E2" },
-  { "file": "supabase/migrations/20261205140000_offline_partners_list.sql", "fn": "public.asn_relay_list", "count": 2, "reason": "離線列在名單之外另補夥伴資料裡的已關夥伴（#2729；補的那一段用夥伴編號、不用名字認人）；上一版（20261205100000）的兩處名單列對夥伴現名比對原樣沿用，處數不增加", "task": "E2" }
+  { "file": "supabase/migrations/20261205140000_offline_partners_list.sql", "fn": "public.asn_relay_list", "count": 2, "reason": "離線列在名單之外另補夥伴資料裡的已關夥伴（#2729；補的那一段用夥伴編號、不用名字認人）；上一版（20261205100000）的兩處名單列對夥伴現名比對原樣沿用，處數不增加", "task": "E2" },
+  { "file": "supabase/migrations/20261207100000_compact_notice_retry_no_number.sql", "fn": "public.asn_relay_compact_notice", "count": 2, "reason": "重定義：只改失敗信那一句、不再寫死門檻數字（#2842）；p_window 與 v_name 沿用前一版（20261204130000），處數不增加", "task": "E2" }
  ]
 }
