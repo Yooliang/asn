@@ -3364,7 +3364,7 @@ mod mux_mode {
         // 逾時後會去清單找剛開的窗格（#2424 B）；清單裡沒有，才是「已啟動的失敗」
         *rig.runner.inner.list_json.borrow_mut() = "[]".into();
         let e = rig.svc.start_pi_staged(Path::new(&rig.cwd), &pi_argv(), &BTreeMap::new()).unwrap_err();
-        assert!(matches!(e, crate::launch::win_term::WinOpenError::Started(_)), "窗格可能已經開了：不退路");
+        assert!(matches!(e, crate::launch::win_term::WinOpenError::Parked(_)), "窗格可能已經開了：不退路；清單裡沒看到就記成暫時接不回、背景會接（#2358）");
     }
 
     /// #2424 X4：開窗時指令排隊沒送出（等不到位子、被暫停略過）窗格一定沒開：回「沒啟動」、不留「開窗結果不確定」的記號。
@@ -3383,7 +3383,7 @@ mod mux_mode {
         // 對照：真的逾時（可能已經開了）要留記號
         *rig.runner.inner.clean_err.borrow_mut() = Some("WezTerm 指令逾時（15 秒），已結束該子行程".into());
         let err = rig.svc.start_pi_staged(Path::new(&rig.cwd), &pi_argv(), &BTreeMap::new()).unwrap_err();
-        assert!(matches!(err, WinOpenError::Started(_)));
+        assert!(matches!(err, WinOpenError::Parked(_)), "逾時、清單裡也沒看到：記成暫時接不回，不是失敗（#2358）");
         assert!(paths.dir.join("spawn-unsure").exists(), "逾時要留記號");
     }
 
@@ -3440,7 +3440,7 @@ mod mux_mode {
         // 清單裡找不到剛開的窗格（找得到就直接登記，見 term_spawn_recover_tests）
         *rig.runner.inner.list_json.borrow_mut() = "[]".into();
         let e = rig.svc.start_pi_staged(Path::new(&rig.cwd), &pi_argv(), &BTreeMap::new()).unwrap_err();
-        assert!(matches!(e, crate::launch::win_term::WinOpenError::Started(_)), "窗格可能其實開了：不能讓呼叫端退到原生主控台再開一份");
+        assert!(matches!(e, crate::launch::win_term::WinOpenError::Parked(_)), "窗格可能其實開了：不能讓呼叫端退到原生主控台再開一份；清單裡沒看到就記成暫時接不回（#2358）");
         assert_eq!(count_sub(&rig.runner, "kill-pane"), 0);
         // pid 檔對不上（不是 ASN 起的 mux）：不在裡面開
         std::fs::write(&paths.pid, format!("{MUX_PID} 777")).unwrap();

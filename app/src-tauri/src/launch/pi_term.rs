@@ -72,6 +72,11 @@ pub(crate) fn open_pi(
                     elog!("經 pi 開：程式一開就結束，不改用原生主控台：{e}");
                     return Err(e);
                 }
+                // 開窗格逾時、已記成暫時接不回、背景會接：不開第二份，字串已是白話（pi 沒有重開流程要等，照實回給呼叫端）
+                Err(WinOpenError::Parked(e)) => {
+                    elog!("經 pi 開：開窗格逾時，已記成暫時接不回、等背景接回，不改用原生主控台：{e}");
+                    return Err(e);
+                }
             }
         }
     };

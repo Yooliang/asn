@@ -104,6 +104,7 @@ struct FakeEnv {
     conv_name: Mutex<Option<String>>,
     /// 開視窗當下退到了原生主控台的原因（None＝開在自帶終端，#1698）
     native: Mutex<Option<&'static str>>,
+    launch_err: Mutex<Option<(String, bool)>>, parked: AtomicBool,   // 開視窗回 Err：(錯誤字串, 是不是「逾時、已記成暫時接不回、背景會接」)；視窗有沒有出現照 appear（#2358，用法見 tests/spawn_parked_2358.rs）
     sessions: PathBuf,
     mod_wait: u64,
     mod_probe: u64,
@@ -172,6 +173,7 @@ impl OpsEnv for FakeEnv {
     fn launched_native(&self) -> Option<&'static str> {
         *self.native.lock().unwrap()
     }
+    fn launch_parked(&self) -> bool { self.parked.swap(false, Ordering::SeqCst) }
     fn launch(&self, plan: &Plan) -> Result<(), String> {
         self.launched.lock().unwrap().push((plan.name.clone(), plan.cwd.clone(), plan.argv.clone()));
         if let Some((pid, sid)) = self.appear.lock().unwrap().clone() {
@@ -181,7 +183,7 @@ impl OpsEnv for FakeEnv {
             write_session(&self.sessions, pid, &sid, &shown, "idle", &plan.cwd.to_string_lossy());
             self.os.alive.lock().unwrap().insert(pid);
         }
-        Ok(())
+        self.launch_err.lock().unwrap().clone().map_or(Ok(()), |(m, parked)| { self.parked.store(parked, Ordering::SeqCst); Err(m) })
     }
     fn now_ms(&self) -> u64 {
         NOW
@@ -469,6 +471,7 @@ fn rig(o: Opt) -> Rig {
         appear_name: Mutex::new(None),
         conv_name: Mutex::new(None),
         native: Mutex::new(None),
+        launch_err: Mutex::new(None), parked: AtomicBool::new(false),
         sessions: sessions.clone(),
         mod_wait: o.mod_wait,
         mod_probe: o.mod_probe,
@@ -3528,11 +3531,7 @@ fn claude_的編號找不到紀錄_照舊一句() {
     assert_eq!(resume(&r, "離線夥伴", "aaaaaaaa-1111-4222-8333-444444444444").detail, NO_RECORD, "不是 pi 的編號就不提 pi");
 }
 
-mod dup;
-mod compact;
-mod names;
-mod resume_names;
-mod lock_identity; mod corr_names; mod opening_by_id; mod resume_unlisted; mod context_window;
+mod dup; mod compact; mod names; mod resume_names; mod lock_identity; mod corr_names; mod opening_by_id; mod resume_unlisted; mod context_window; mod spawn_parked_2358;
 
 
 /// #735：讀一次就判斷完。半份、空檔要算「正在寫」，不能算外掛沒了

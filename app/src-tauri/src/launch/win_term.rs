@@ -100,9 +100,26 @@ fn mark_native(why: &'static str) {
     NATIVE_WHY.with(|c| c.set(Some(why)));
 }
 
-/// 開窗前清掉上一次的記錄（同一個執行緒會連續開好幾個）
+thread_local! {
+    /// 這個執行緒最近一次開窗是不是「逾時、窗格已記成暫時接不回、背景會接」（[`WinOpenError::Parked`]）。
+    /// 開窗回的是 Err（沒有程序編號可回），呼叫端用它分辨「真的失敗」與「還在等背景接回」，在同一個執行緒開完窗就讀（[`take_parked`]）
+    static PARKED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+fn clear_parked() {
+    PARKED.with(|c| c.set(false));
+}
+
+/// 開窗前清掉上一次的記錄（同一個執行緒會連續開好幾個）：退到原生主控台的原因，**也清「暫時接不回」旗標**（[`take_parked`]）。
+/// 旗標另外在 [`open_window`]／[`open_window_gated`] 的入口自己歸零，不靠呼叫端記得先清
 pub(crate) fn clear_native_why() {
     NATIVE_WHY.with(|c| c.set(None));
+    clear_parked();
+}
+
+/// 讀出並清掉：這個執行緒最近一次開窗是不是記成了「暫時接不回、背景會接」；不是、或沒開過就是 false
+pub(crate) fn take_parked() -> bool {
+    PARKED.with(|c| c.take())
 }
 
 /// 讀出並清掉：這個執行緒最近一次開窗退到原生主控台的原因；開在自帶終端、或沒開過就是 None
@@ -207,6 +224,9 @@ pub(crate) enum WinOpenError {
     /// GUI 與窗格都開好了，但夥伴程式自己一開就結束（指令不存在、參數被拒絕等），窗格已收掉：
     /// 沒有重複開同一段對話的風險，字串就是要給使用者看的白話，不能再套 [`STARTED_BUT_FAILED`]（那句講的是「登記不了視窗」）。同樣不走退路
     Exited(String),
+    /// GUI 已經啟動、開窗格的指令逾時（或回的不是窗格編號），窗格多半其實已經開好：這一列已記成「暫時接不回」，背景會用同一個工作區自動接回（#2424、#2358）。
+    /// 不算失敗：呼叫端（換班、喚醒、改名的重開）要照常等新視窗出現；同樣不走退路、不開第二份。字串是給使用者看的白話（不套 [`STARTED_BUT_FAILED`]）
+    Parked(String),
 }
 
 /// GUI 已經啟動之後失敗時，給使用者看的開頭（後面接原因）
@@ -282,6 +302,7 @@ pub(crate) fn spec_for(title: &str, command: &str, args: &[String], hidden: bool
 /// 有自帶的終端就開在裡面，否則（或 GUI 還沒啟動就失敗）用 fallback 開原生主控台。改用一般視窗只在第一次回 note（noted 記這件事）。
 /// GUI 已經啟動之後才失敗：不走退路，照實回錯（不另外再開一份）
 pub(crate) fn open_window(host: Option<&dyn WinTermHost>, cwd: &Path, spec: &WinSpec, noted: &AtomicBool, fallback: &dyn Fn() -> Result<u32, String>) -> Result<Opened, String> {
+    clear_parked();   // 上一次沒被讀走的旗標不能串到這一次（#2358）
     match host.filter(|h| h.available()) {
         None => {
             mark_native(NATIVE_NO_SERVICE);
@@ -303,6 +324,12 @@ pub(crate) fn open_window(host: Option<&dyn WinTermHost>, cwd: &Path, spec: &Win
                 elog!("開「{}」：夥伴一開就結束，不改用原生主控台：{e}", spec.title);
                 return Err(e);
             }
+            // 逾時、窗格已記成暫時接不回、背景會自動接回：不是「沒能登記」，不套那句；立旗標讓呼叫端接著等新視窗出現，不當失敗
+            Err(WinOpenError::Parked(e)) => {
+                elog!("開「{}」：開窗格逾時，已記成暫時接不回、等背景接回，不改用原生主控台：{e}", spec.title);
+                PARKED.with(|c| c.set(true));
+                return Err(e);
+            }
         },
     }
     let pid = fallback()?;
@@ -313,6 +340,7 @@ pub(crate) fn open_window(host: Option<&dyn WinTermHost>, cwd: &Path, spec: &Win
 /// 開關的分岔點：關著＝直接用 fallback（0.1.113 的 start_window_windows：原生主控台、不提示、不碰自帶終端）；開著才走 [`open_window`]
 pub(crate) fn open_window_gated(on: bool, host: Option<&dyn WinTermHost>, cwd: &Path, spec: &WinSpec, noted: &AtomicBool, fallback: &dyn Fn() -> Result<u32, String>) -> Result<Opened, String> {
     if !on {
+        clear_parked();   // 關著不經 open_window：這條路的 fallback 回 Err 時，也不能讀到上一次沒讀走的旗標（#2358）
         return fallback().map(|pid| Opened { pid, note: None });
     }
     open_window(host, cwd, spec, noted, fallback)

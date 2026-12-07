@@ -110,6 +110,11 @@ pub(crate) trait OpsEnv: Send + Sync {
     fn launched_native(&self) -> Option<&'static str> {
         None
     }
+    /// 剛才在這個執行緒開窗回了 Err，但那是「開窗格逾時、窗格已記成暫時接不回、背景會自動接回」（#2358）：不是失敗，呼叫端要照常等新視窗出現。
+    /// 其餘的失敗（還沒啟動、已啟動之後才壞、一開就結束、分不出哪個窗格）一律 false。讀了就清掉
+    fn launch_parked(&self) -> bool {
+        false
+    }
     fn now_ms(&self) -> u64;
     fn timing(&self) -> Timing;
     /// 等外掛回報的最長時間（外掛會排隊到視窗閒置才執行，預設 10 分鐘）
@@ -194,6 +199,9 @@ impl OpsEnv for SystemOpsEnv {
     }
     fn launched_native(&self) -> Option<&'static str> {
         crate::launch::win_term::take_native_why()
+    }
+    fn launch_parked(&self) -> bool {
+        crate::launch::win_term::take_parked()
     }
     fn now_ms(&self) -> u64 {
         crate::heartbeat::now_ms()

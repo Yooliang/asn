@@ -80,7 +80,7 @@ fn 開窗逾時_清單裡同名但已結束的窗格_不認() {
     // 清單裡那個同名窗格畫面上已有帶暗號的結束標記：不是剛開的
     *rig.runner.inner.screen.borrow_mut() = DEAD_SCREEN.into();
     let e = rig.svc.start_window(Path::new(&rig.cwd), &claude_spec(Some("sid-1"))).unwrap_err();
-    assert!(matches!(&e, crate::launch::win_term::WinOpenError::Started(m) if m.contains("稍後會自己接回來")), "{e:?}");
+    assert!(matches!(&e, crate::launch::win_term::WinOpenError::Parked(m) if m.contains("稍後會自己接回來")), "{e:?}");
     assert!(!rig.svc.partner_in_service("小乙"), "已結束的窗格沒被當成剛開的登記");
     // 沒找到活的：記成暫時接不回，重試看到那個窗格已結束，確定不在才移除
     let r = rig.svc.retry_parked();
@@ -107,7 +107,7 @@ fn 開窗逾時_編號只是前綴相同的窗格_不互認() {
     // 編號 12 的工作區與標題，不能被編號 1 認走
     *rig.runner.inner.list_json.borrow_mut() = two_listed(one_pane("asn-12", "", 9, 0), one_pane("default", "ASN:12 小乙", 10, 0));
     let e = rig.svc.start_window(Path::new(&rig.cwd), &claude_spec(Some("sid-1"))).unwrap_err();
-    assert!(matches!(&e, crate::launch::win_term::WinOpenError::Started(m) if m.contains("稍後會自己接回來")), "{e:?}");
+    assert!(matches!(&e, crate::launch::win_term::WinOpenError::Parked(m) if m.contains("稍後會自己接回來")), "{e:?}");
     assert!(!rig.svc.partner_in_service("小乙"), "別的編號的窗格沒被認走");
     // 重試也不會把編號 12 的窗格認成編號 1：兩輪都沒有，才移除
     let r = rig.svc.retry_parked_at(after_first());
@@ -150,7 +150,7 @@ fn 開窗逾時_清單這一刻沒看到_先記成暫時接不回_再看一輪�
     // 只有使用者自己開的窗格（工作區不是 asn-），絕不能被認走
     *rig.runner.inner.list_json.borrow_mut() = one_pane("default", "我自己的", 3, 0);
     let e = rig.svc.start_window(Path::new(&rig.cwd), &claude_spec(Some("sid-1"))).unwrap_err();
-    let crate::launch::win_term::WinOpenError::Started(m) = e else { panic!("應該是已啟動的失敗") };
+    let crate::launch::win_term::WinOpenError::Parked(m) = e else { panic!("應該是「暫時接不回、背景會接」，不是失敗：{e:?}") };
     assert!(m.contains("稍後會自己接回來") && m.contains("不用重開"), "不直接說失敗：{m}");
     assert_eq!(state_of(&rig).state, TermState::Waiting, "不叫人重開");
     assert_eq!(rig.svc.waiting_count(), 1);
@@ -251,7 +251,7 @@ fn 開窗逾時_清單也讀不到_記成暫時接不回_恢復後自動認回_�
     // 清單讀不到（回的不是清單）；不能用 fail_substr "list"，那會連查終端服務還在不在的 list-clients 一起擋掉
     *rig.runner.inner.list_json.borrow_mut() = "不是 json".into();
     let e = rig.svc.start_window(Path::new(&rig.cwd), &claude_spec(Some("sid-1"))).unwrap_err();
-    let crate::launch::win_term::WinOpenError::Started(m) = e else { panic!("應該是已啟動的失敗") };
+    let crate::launch::win_term::WinOpenError::Parked(m) = e else { panic!("應該是「暫時接不回、背景會接」，不是失敗：{e:?}") };
     assert!(m.contains("稍後會自己接回來") && m.contains("不用重開"), "{m}");
     assert!(!m.contains("wezterm") && !m.contains("mux") && !m.contains("窗格"), "白話，不寫系統元件名：{m}");
     // 暫時接不回：留在對照表、記了原因、不是「確定不在」

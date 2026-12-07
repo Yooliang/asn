@@ -135,8 +135,13 @@ impl PartnerOps {
             self.note_inherit(session, &partner);
         }
         if let Err(e) = self.env.launch(&plan) {
-            self.env.release_opening(sid, &partner);
-            return failed(format!("開不起來：{e}"));
+            // 開窗格逾時、但窗格已記成「暫時接不回」、背景會自動接回（#2358）：不是失敗，照常往下等視窗出現；開窗的登記（claim_opening）留著，
+            // 等到視窗出現、或等不到時下面的「還沒確認」分支才放掉
+            if !self.env.launch_parked() {
+                self.env.release_opening(sid, &partner);
+                return failed(format!("開不起來：{e}"));
+            }
+            self.log.line(&format!("resume: spawn timed out but the pane is parked for background reclaim, keep waiting for the window: {e}"));
         }
         // 開在哪種終端：退到原生主控台時記下原因（#1698）；只進結果的選填欄位與 log，舊版用戶端不認得也不受影響
         let native = self.env.launched_native();

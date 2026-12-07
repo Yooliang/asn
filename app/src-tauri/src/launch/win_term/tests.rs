@@ -464,3 +464,5 @@ fn 伺服器終端_這次啟動的結果記得住_給設定頁判斷改了還沒
     assert_eq!((term_server_active(), term_server_locked()), (false, true));
     set_term_server_state(keep.0, keep.1);
 }
+
+mod parked_2358;

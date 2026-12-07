@@ -104,6 +104,9 @@ impl OpsEnv for LocalEnv {
     fn launched_native(&self) -> Option<&'static str> {
         self.0.launched_native()
     }
+    fn launch_parked(&self) -> bool {
+        self.0.launch_parked()
+    }
     fn now_ms(&self) -> u64 {
         self.0.now_ms()
     }
