@@ -55,7 +55,6 @@ export function launchDevices(allFriends, { selfNode = '', nodeNames = null, nod
 // 那台電腦的模型與資料夾選項（模型用那台回報的啟動設定，不是手機的）
 export const launchChoices = machine => ({ models: remoteModelRows(machine?.launcher), cwds: cwdList(machine?.launcher) })
 
-export { PARTNER_NAME_MAX }
 export const NAME_RE = new RegExp(`^[A-Za-z0-9一-鿿][A-Za-z0-9一-鿿-]{0,${PARTNER_NAME_MAX - 1}}$`)
 export const NAME_RULE_ERR = `名字只能用英數、連字號、中文，1～${PARTNER_NAME_MAX} 字，不能以連字號開頭`
 export const FIRST_MAX = 4000
