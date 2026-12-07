@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import * as Vue from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { AsnReloginDrawer } from '../../ui/parts/relogin-drawer.mjs'
-import { LOGIN_PROGRAM, TIMED_OUT_TEXT, HEALTHY_TEXT, RENEW_MAX, DRAWER_TEXT, buttonsOf, pickRequest, createReloginDrawer } from '../../ui/lib/account/relogin-drawer.mjs'
+import { LOGIN_PROGRAM, TIMED_OUT_TEXT, HEALTHY_TEXT, RENEW_MAX, DRAWER_TEXT, AGAIN_PURPOSE, buttonsOf, pickRequest, createReloginDrawer } from '../../ui/lib/account/relogin-drawer.mjs'
 
 const rust = p => fs.readFileSync(new URL('../../src-tauri/src/' + p, import.meta.url), 'utf8')
 const LINK = 'https://claude.ai/oauth/authorize?abc'
@@ -55,6 +55,15 @@ test('#2557 和電腦端一致：程式名稱、逾時與「不需要重新登�
   assert.ok(rust('agent_setup/phone.rs').includes(`const PROGRAM: &str = "${LOGIN_PROGRAM}";`))
   assert.ok(rust('agent_setup/setup.rs').includes(`"text": "${TIMED_OUT_TEXT}"`))
   assert.ok(rust('agent_setup/setup.rs').includes(`pub const LOGIN_HEALTHY: &str = "${HEALTHY_TEXT}";`))
+})
+
+test('#2954 授權碼不完整、電腦再要一次：抽屜照實說是沒貼完整，不說授權碼不對', async () => {
+  assert.ok(rust('agent_setup/phone.rs').includes(`const PURPOSE_AGAIN: &str = "${AGAIN_PURPOSE}";`), '和電腦端逐字相同')
+  const r = await atSigning()
+  r.world.pending = [req('id-2', { purpose: AGAIN_PURPOSE })]
+  await r.flow.poll()
+  assert.equal(r.s.step, 'open')
+  assert.equal(r.s.note, DRAWER_TEXT.partCode)
 })
 
 test('#2557 認請求：只認這一台、Claude 登入、有官方登入網址、沒處理過的那一筆', () => {

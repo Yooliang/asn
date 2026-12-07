@@ -272,7 +272,7 @@ fn 登入的各種結果_原樣對應() {
 
 #[test]
 fn 回報文字固定_不帶網址與授權碼() {
-    for e in [Event::Checking, Event::Installing(None), Event::Installed("2.1.309".into()), Event::Login(Step::WaitingUrl), Event::Login(Step::UrlSent), Event::Login(Step::CodeSent), Event::Login(Step::Checking)] {
+    for e in [Event::Checking, Event::Installing(None), Event::Installed("2.1.309".into()), Event::Login(Step::WaitingUrl), Event::Login(Step::UrlSent), Event::Login(Step::CodeSent), Event::Login(Step::CodeIncomplete), Event::Login(Step::Checking)] {
         let t = e.to_json().to_string();
         assert!(!t.contains("http"), "{t}");
     }

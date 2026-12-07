@@ -133,6 +133,7 @@ impl Event {
             Event::Login(Step::WaitingUrl) => json!({ "phase": "login", "text": "正在取得登入網址" }),
             Event::Login(Step::UrlSent) => json!({ "phase": "login", "text": "登入網址已送到你的手機，請在手機上開啟並貼回授權碼" }),
             Event::Login(Step::CodeSent) => json!({ "phase": "login", "text": "已收到授權碼，正在登入" }),
+            Event::Login(Step::CodeIncomplete) => json!({ "phase": "login", "text": "授權碼沒有貼完整，已再送一次到你的手機。請整串重新複製（中間的 # 也要）再貼" }),
             Event::Login(Step::Checking) => json!({ "phase": "login", "text": "正在確認登入結果" }),
         }
     }

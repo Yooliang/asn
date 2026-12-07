@@ -10,6 +10,8 @@ export const LOGIN_PROGRAM = 'Claude Code 登入'
 /** 電腦端回報「逾時」與「目前登入正常」的句子（agent_setup/setup.rs；有測試比對） */
 export const TIMED_OUT_TEXT = '等太久了，登入逾時'
 export const HEALTHY_TEXT = '這台電腦的 Claude 目前登入正常，不需要重新登入'
+/** 電腦端「授權碼不完整、再要一次」時請求上的用途（agent_setup/phone.rs 的 PURPOSE_AGAIN；有測試比對，#2954） */
+export const AGAIN_PURPOSE = '授權碼沒有貼完整：請回登入頁把授權碼整串重新複製（中間的 # 也要），再貼一次'
 export const POLL_MS = 3000
 /** 登入頁過期後最多自動重拿幾次 */
 export const RENEW_MAX = 3
@@ -36,6 +38,8 @@ export const DRAWER_TEXT = Object.freeze({
   healthy: '不需要重新登入',
   fail: '沒登入成功',
   wrongCode: '授權碼不對，請重新開登入頁',
+  partCode: AGAIN_PURPOSE,
+  notePartCode: label => `${label} 的授權碼沒有貼完整，請按「重新登入」回去整串重貼`,
   tooLong: '登入頁幾次都過期了，請按「重來」',
   noteOk: label => `${label} 登入好了`,
   noteHealthy: label => `${label} 目前登入正常，不需要重新登入`,
@@ -157,10 +161,11 @@ export function createReloginDrawer({ setupApi, askApi, openPage, readClipboard,
   }
 
   function onRequest(r) {
+    const part = r.purpose === AGAIN_PURPOSE   // 電腦說授權碼不完整，同一個登入頁再要一次（#2954）
     const wrong = s.step === 'signing'   // 授權碼送出後又來一張：電腦認定碼不對、重開了一輪
-    Object.assign(s, { req: r, left: r.secondsLeft, deadline: now() + r.secondsLeft * 1000, step: 'open', code: '', error: '', openErr: '', reason: '', canBack: false, note: wrong ? DRAWER_TEXT.wrongCode : '' })
+    Object.assign(s, { req: r, left: r.secondsLeft, deadline: now() + r.secondsLeft * 1000, step: 'open', code: '', error: '', openErr: '', reason: '', canBack: false, note: part ? DRAWER_TEXT.partCode : wrong ? DRAWER_TEXT.wrongCode : '' })
     renewing = false; waitOld = false; refused.delete(s.node)
-    if (wrong && !s.active) notify(DRAWER_TEXT.noteWrongCode(s.label), 'fail')
+    if ((part || wrong) && !s.active) notify((part ? DRAWER_TEXT.notePartCode : DRAWER_TEXT.noteWrongCode)(s.label), 'fail')
   }
 
   async function pollAbandoned(list) {
