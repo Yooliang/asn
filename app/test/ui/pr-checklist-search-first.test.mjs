@@ -49,7 +49,7 @@ test('先搜再寫：列了新東西、沒有這一行 → 紅，訊息講明怎
   const r = run(body(LISTED))
   assert.equal(r.pass, false)
   assert.deepEqual(r.errors, [SEARCH_FIRST_HOW], '只有這一項紅')
-  assert.match(SEARCH_FIRST_HOW, /另起一行寫「先搜再寫：搜過哪些關鍵字、找到哪些現成的、為什麼不能用」；真的沒有新增，就把說明改成「無」/)
+  assert.match(SEARCH_FIRST_HOW, /另起一行寫「先搜再寫：搜過哪些關鍵字、找到哪些現成的、為什麼不能用」（寫在註解外面）；真的沒有新增，就把說明改成「無」/)
   assert.ok(r.lines.some(l => l.startsWith('- ❌ 先搜再寫：')))
 })
 
@@ -90,14 +90,40 @@ test('先搜再寫：說明以「無」「沒有」開頭（沒有新增）→ �
   assert.equal(declaresNone('有一個共用函式 createSheetCloser'), false)
   assert.equal(declaresNone('新增一個共用出口「壓縮窗」'), false)
   assert.equal(declaresNone('一個共用常數 SAVED_OK_TEXT'), false)
+  for (const d of ['`無`', '` 無 `', '「無」', '無新增', '無共用出口', '沒有', '沒有，因為只改文字', '沒有新加元件', '無;沒有新增', '無—只改文字']) assert.equal(declaresNone(d), true, d)
 })
 
-test('先搜再寫：「先搜再寫：」那一行不算進第四項的說明——「無」加這一行，說明還是單獨一個「無」', () => {
-  const r = parseChecklist(body('無', `  ${SEARCH}\n  第二行接著寫搜到的結果`)).find(x => x.id === 'reuse')
-  assert.equal(r.ok, true)
-  assert.equal(r.desc.startsWith('無'), true)
-  assert.equal(r.desc.includes('先搜再寫'), false, `說明裡不該帶進這一行：${r.desc}`)
-  assert.equal(parseChecklist(body('無', `  ${SEARCH}`)).find(x => x.id === 'reuse').desc, '無')
+// 「無」「沒有」後面不是結尾、標點、「新增」「共用」的，是在講新東西（agy 一審：只看開頭兩個字會讓整個檢查被跳過）
+test('先搜再寫：「無／沒有」開頭但接的是別的字（沒有現成的，新增…／無框按鈕…／無現成可用…）→ 算有新增，要寫這一行', () => {
+  for (const d of ['沒有現成的，新增 SettingRow，現成的 SettingToggle 只有開關、沒有下拉', '無現成可用的元件，新增 bar 元件放設定頁頂端', '無框按鈕元件 GhostButton，現成的按鈕都有框', '無法確認現成的有沒有，新增 SettingRow']) {
+    assert.equal(declaresNone(d), false, d)
+    const r = run(body(d))
+    assert.deepEqual(searchErrors(r), [SEARCH_FIRST_HOW], `${d}：${r.errors.join('；')}`)
+    assert.equal(run(body(d, `  ${SEARCH}`)).pass, true, `${d}：寫了這一行就過`)
+  }
+})
+
+test('先搜再寫：「先搜再寫：」那一行和它後面的續行都不算進第四項的說明——「無」加這一行，說明剛好還是「無」', () => {
+  const desc = extra => parseChecklist(body('無', extra)).find(x => x.id === 'reuse')
+  assert.equal(desc(`  ${SEARCH}`).desc, '無')
+  assert.equal(desc(`  ${SEARCH}\n  第二行接著寫搜到的結果`).desc, '無', '內容跨兩行：第二行也不能掉進說明')
+  assert.equal(desc(`  ${SEARCH}\n  第二行接著寫搜到的結果\n\n  第三行：沒有現成的，新增 SettingRow`).desc, '無', '跨三行、中間有空行')
+  assert.equal(desc(`  ${SEARCH}\n  第二行接著寫搜到的結果`).ok, true)
+  // 說明本身跨好幾行、先搜再寫在最後：說明照樣收到那一行為止
+  const multi = parseChecklist(body(`新增設定項元件 SettingRow，現成的不能用`, `  第二行補充：下拉選項的寬度\n  ${SEARCH}\n  搜到的第二行`)).find(x => x.id === 'reuse')
+  assert.equal(multi.desc.replace(/\s+/g, ' '), '新增設定項元件 SettingRow，現成的不能用 第二行補充：下拉選項的寬度')
+})
+
+test('先搜再寫：用真範本，只把第四項改成「無」、範本那一行「先搜再寫：…」原封不動留著 → 照樣通過（留著不管也不會紅）', () => {
+  const none = TEMPLATE.replace(/^- \[ \] (\*\*.+?\*\*) (說明|測試名稱)：….*$/gm, '- [x] $1 $2：這一項已經照實寫了完整的說明')
+    .replace('有新增的共用東西嗎？** 說明：這一項已經照實寫了完整的說明', '有新增的共用東西嗎？** 說明：無（沒有新增，這一項照實寫了）')
+  assert.match(none, /^\s*先搜再寫：…/m, '範本那一行還在')
+  const r = run(none)
+  assert.equal(r.pass, true, r.errors.join('；'))
+  assert.ok(!r.lines.some(l => l.includes('先搜再寫')))
+  // 對照：第四項改成列了新東西、範本那一行還是提示字 → 紅
+  const listed = none.replace('說明：無（沒有新增，這一項照實寫了）', `說明：${LISTED}`)
+  assert.deepEqual(searchErrors(run(listed)), [SEARCH_FIRST_HOW])
 })
 
 test('先搜再寫：第四項本身沒過（沒勾、空白、範本提示字）→ 只報第四項，不重複報這一項', () => {
@@ -114,7 +140,12 @@ test('先搜再寫：豁免的 PR（臨時 CI 載具、release 分支、免檢�
   assert.equal(run(b, { title: 'tmp: CI for #2498' }).pass, true)
   assert.equal(run(b, { headRef: 'release/0.3.7' }).pass, true)
   assert.equal(run(b, { labels: ['免檢查表'], files: ['docs/開發紀律.md', '.github/pull_request_template.md'] }).pass, true)
-  assert.equal(run(b, { labels: ['免檢查表'], files: ['app/ui/lib/x.mjs'] }).pass, false, '貼了標籤又改程式：不放行')
+  // 貼了標籤又改程式：不放行；先搜再寫寫好了，紅的原因只剩「貼了標籤又改程式」，不是先搜再寫那一句
+  const abuse = run(body(LISTED, `  ${SEARCH}`), { labels: ['免檢查表'], files: ['app/ui/lib/x.mjs'] })
+  assert.equal(abuse.pass, false)
+  assert.equal(abuse.errors.length, 1, abuse.errors.join('；'))
+  assert.ok(abuse.errors[0].includes('免檢查表') && !abuse.errors[0].includes('先搜再寫'), abuse.errors[0])
+  assert.equal(run(b, { labels: ['免檢查表'], files: ['app/ui/lib/x.mjs'] }).pass, false, '沒寫先搜再寫又貼標籤改程式：當然也紅')
 })
 
 // 真 PR 的第四項寫法（從最近合併的 PR 摘出來，回放時就是用這批判斷「會不會誤擋」）：沒有新增的照舊過，列了新東西的要有這一行

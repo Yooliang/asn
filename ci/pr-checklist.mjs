@@ -1,5 +1,5 @@
 // PR 範本檢查（#1805）：PR 說明裡四項必填檢查（第四項「新增的共用東西」可以只填「無」）沒勾、或沒附說明就紅；加「復發」標籤的 PR 要有以單號命名的守門測試。
-// 第四項列了新東西（說明不是以「無」或「沒有」開頭）時，另要有自成一行的「先搜再寫：搜過哪些關鍵字、找到哪些現成的、為什麼不能用」（#2773）：機器只擋沒填，不擋寫了什麼，簽核的人照那些關鍵字再搜一次。
+// 第四項列了新東西（說明不是「無」「沒有」加結尾／標點／「新增」「共用」開頭，見 declaresNone）時，另要有自成一行的「先搜再寫：搜過哪些關鍵字、找到哪些現成的、為什麼不能用」（#2773）：機器只擋沒填，不擋寫了什麼，簽核的人照那些關鍵字再搜一次。
 // 另外兩項由機器主動發現、不等人申報（紀律 一.2、二.6、六.3）：
 //  - 只改一邊畫面：只動到手機或電腦其中一邊的頁面與樣式檔（腳本檔不算），PR 說明要有一行「只改一邊：原因」。
 //  - 復發：標題是修正、修的那張單在目標分支上已經修過並且發過版，就照「復發」標籤處理，復發單號要寫機器比對到的那一張；確定不是，寫一行「不是復發：原因」。
@@ -24,7 +24,9 @@ export const RECUR_LABEL = '復發'
 export const ONE_SIDED_KEY = '只改一邊'    // PR 說明裡自成一行的「只改一邊：原因」
 export const NOT_RECUR_KEY = '不是復發'    // PR 說明裡自成一行的「不是復發：原因」
 export const SEARCH_KEY = '先搜再寫'       // PR 說明裡自成一行的「先搜再寫：搜過哪些關鍵字、找到哪些現成的、為什麼不能用」
-const SEARCH_LINE = new RegExp(`^[\\s>*_-]*${SEARCH_KEY}[\\s*_]*[：:]`)   // 和 declared() 認同一種行首寫法
+/** 「關鍵字：內容」自成一行的行首寫法（前面只准空白、清單符號、引言符號、粗體記號；全形半形冒號都收）。declared() 與先搜再寫共用這一個，不各寫一份 */
+const keyLine = key => new RegExp(`^[\\s>*_-]*${key}[\\s*_]*[：:](.*)$`)
+const SEARCH_LINE = keyLine(SEARCH_KEY)
 const MIN_DESC = 6   // 說明至少這麼多字（拿掉空白與符號後）
 const BOX = /^\s*[-*]\s*\[[ xX]\]/   // 勾選項那一行的開頭：- [ ] 或 - [x]
 const CHECKED = /^\s*[-*]\s*\[[xX]\]/
@@ -57,7 +59,7 @@ export function parseChecklist(body) {
     const rest = []
     for (let j = i + 1; j < lines.length; j++) {
       if (BOX.test(lines[j]) || /^#{1,6}\s/.test(lines[j])) break
-      if (SEARCH_LINE.test(lines[j])) continue   // 「先搜再寫：」自成一行、另外檢查，不算進說明（否則「無」加這一行就不再是「無」）
+      if (SEARCH_LINE.test(lines[j])) break   // 「先搜再寫：」自成一行、另外檢查，它和它後面的續行（內容可能跨好幾行）都不算進說明（否則「無」加這一行就不再是「無」）
       rest.push(lines[j])
     }
     const desc = [first, ...rest].join(' ').replace(/\*+/g, '').trim()
@@ -69,16 +71,20 @@ export function parseChecklist(body) {
 }
 
 /**
- * 第四項的說明是不是申報「沒有新增」：以「無」或「沒有」開頭（前面的括號、引號、粗體不算；「無法…」不算）。
- * 現有的 PR 幾乎都寫「無（理由）」，只認單獨一個「無」會把這些原本合法的都擋掉；其餘（「有一個…」「新增…」直接列名字）算有新增。
+ * 第四項的說明是不是申報「沒有新增」：正面限定——「無」或「沒有」（前面的括號、引號、反引號、粗體不算），後面只認三種：
+ * ①結尾；②空白或標點（`無。`、`無（理由）`、`沒有，因為…`）；③「新增」「新加」「共用」開頭（`沒有新增共用出口…`）。其餘一律算有新增：
+ * `沒有現成的，新增 SettingRow`、`無現成元件可用，新增 bar`、`無框按鈕 GhostButton`、`無法確認…` 都是在講新東西，不能只看開頭兩個字就當沒有新增。
+ * 現有的 PR 幾乎都寫「無（理由）」，只認單獨一個「無」會把這些原本合法的都擋掉；誤擋的代價只是多寫一行，比誤放行便宜。
+ * 已知放行的取捨：`無（但新增了 bar）` 開頭合格就放行，機器看不出後面說了什麼，要靠簽核的人看。
  */
-export const declaresNone = desc => /^[\s（(「『"'*_]*(?:無(?!法)|沒有)/.test(String(desc ?? ''))
+const NONE_HEAD = new RegExp('^[\\s（(「『"\'`*_]*(?:無|沒有)(?:$|[\\s。，、；：,;:.!！?？（）()「」『』】\\]"\'`*_—-]|新增|新加|共用)')
+export const declaresNone = desc => NONE_HEAD.test(String(desc ?? ''))
 
 /** 先搜再寫沒填時給人看的話（紅燈訊息與報告都用這一句） */
-export const SEARCH_FIRST_HOW = '「新增的共用東西」說明列了新東西，但沒有「先搜再寫：」那一行（或還是範本的「…」、太短）。怎麼辦：另起一行寫「先搜再寫：搜過哪些關鍵字、找到哪些現成的、為什麼不能用」；真的沒有新增，就把說明改成「無」。'
+export const SEARCH_FIRST_HOW = '「新增的共用東西」說明列了新東西，但沒有「先搜再寫：」那一行（或還是範本的「…」、太短）。怎麼辦：另起一行寫「先搜再寫：搜過哪些關鍵字、找到哪些現成的、為什麼不能用」（寫在註解外面）；真的沒有新增，就把說明改成「無」。'
 
 /**
- * 先搜再寫（#2773）：第四項勾了、也寫了說明，而且說明不是「無／沒有」開頭（有新增共用東西）時，PR 說明要另有自成一行的「先搜再寫：內容」。
+ * 先搜再寫（#2773）：第四項勾了、也寫了說明，而且說明不算「沒有新增」（declaresNone）時，PR 說明要另有自成一行的「先搜再寫：內容」（行首規則與 declared() 共用 keyLine）。
  * items＝parseChecklist 的結果。第四項本身沒過（沒勾、空白、範本提示字）時不重複報，那一項已經紅了。
  * 機器只擋沒填，不擋寫了什麼；簽核的人照那些關鍵字再搜一次。回 { required, ok, reason, why }
  */
@@ -113,7 +119,7 @@ export function exemption({ title = '', headRef = '', labels = [], files = [] } 
 export function declared(body, key) {
   let first = null
   for (const l of stripComments(body).split(/\r?\n/)) {
-    const m = new RegExp(`^[\\s>*_-]*${key}[\\s*_]*[：:](.*)$`).exec(l)
+    const m = keyLine(key).exec(l)
     if (!m) continue
     const reason = m[1].replace(/\*+/g, '').trim()
     if (descOk(reason)) return { found: true, ok: true, reason }
