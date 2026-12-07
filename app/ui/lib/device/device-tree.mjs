@@ -86,8 +86,10 @@ export function buildDeviceTree({ friends: allFriends = [], nodeOrder = [], devi
     const rep = reports[node] ?? null
     const asnOnline = Array.isArray(asn[node]) && asn[node].length > 0
     // 雲端夥伴（#930、#2867）：只標「大廠自己的雲端代理」，自己的機器（含 DGX、日本VM、Aegis）一律是電腦；只標記，不改這裡的分組與顯示
-    // 是不是雲端代理一律用夥伴選單認的那個判斷（partnerEngine：引擎 cloud／cloud-agent，或節點種類 grok 的名單列），其餘照 engineKey
-    const engines = mine.map(f => (partnerEngine(f) === 'cloud' ? 'cloud' : engineKey(f)))
+    // 是不是雲端代理：節點是邀請建的雲端代理（名單成員的 machine＝「雲端代理」，roster.mjs 轉成夥伴的 cloudNode）最準，這是節點的事實：
+    // 只要這台有一位夥伴帶 cloudNode，整台都當雲端代理（存檔還原的離線列沒有這個鍵，不能讓它把這台拉成「混著別的引擎」）。
+    // 沒帶 machine 的舊資料退回夥伴選單的判斷（partnerEngine：引擎 cloud／cloud-agent，或節點種類 grok 的名單列，文件範例的寫法）。其餘照 engineKey
+    const engines = mine.some(f => f.cloudNode === true) ? ['cloud'] : mine.map(f => (partnerEngine(f) === 'cloud' ? 'cloud' : engineKey(f)))
     const judged = isCloudNode({ phone, self: isSelf, asnOnline, rep: reports[node], engines })
     // 判不出來（null）就沿用本機記住的「上次判成雲端」，但名單上已經有別的引擎就不沿用（舊規則記下的自己的機器）；cloudStore＝下次要不要繼續記住（呼叫端存回本機）
     const { cloud, store: cloudStore } = rememberCloud((cloudNodes ?? []).includes(node), judged, engineEvidence(engines))

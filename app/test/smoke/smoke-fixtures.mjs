@@ -327,15 +327,18 @@ export function noselfRoster(now = SMOKE_NOW) {
   return { ...r, accounts: r.accounts.map(a => (a.account === 'work@example.com' ? { ...a, nodes: [...a.nodes, { node: 'P', current: false, reported_at: read }] } : a)) }
 }
 export const layoutAcctList = (now = SMOKE_NOW) => phoneAcctList(now)
-// 手機設備列的「雲端」標示（#930，0.2.15；#2867 起只標大廠的雲端代理）：一開始沒有任何帳號回報，進設備頁後讀到（不點進任何一台）→ Aegis（只有橋）、日本VM（橋＋代理）、Grok 雲端（雲端代理）各自一列，
-// 只有 Grok 雲端種類旁標「雲端」，Aegis、日本VM 是自己的機器、寫「電腦」；實體電腦不標；這支手機一定是「手機」、不標雲端（平台還沒讀到 noplat、讀到 android 兩種都驗）
+// 手機設備列的「雲端」標示（#930，0.2.15；#2867 起只標大廠的雲端代理）：一開始沒有任何帳號回報，進設備頁後讀到（不點進任何一台）→ Aegis（只有橋）、日本VM（橋＋代理）、Grok 雲端、Claude 雲端（雲端代理）各自一列，
+// 只有兩個雲端代理種類旁標「雲端」，Aegis、日本VM 是自己的機器、寫「電腦」；實體電腦不標；這支手機一定是「手機」、不標雲端（平台還沒讀到 noplat、讀到 android 兩種都驗）。
+// 雲端代理用線上的真實形狀：邀請建的節點，節點 kind 是 other、machine 是「雲端代理」，視窗引擎各家自己回報（Grok 雲端 agent、Claude 雲端 claude）；
+// 自己的機器同樣有 claude／agent 引擎的視窗，只差 machine 不是「雲端代理」
 export const MCLOUD_MEMBERS = [
   officeMember(),
-  { id: 'A', name: '牧陽 Aegis', agents: [{ name: '麗麗', status: 'idle', engine: 'aegis', cwd_label: '' }] },
-  { id: 'J', name: '日本VM', agents: [{ name: 'jp-claude', status: 'idle', engine: 'claude', cwd_label: 'jp' }, { name: 'jp-pi', status: 'working', engine: 'pi', cwd_label: 'jp' }] },
-  { id: 'G', name: 'Grok 雲端', kind: 'grok', agents: [{ name: 'Grok正見', status: 'idle', engine: 'grok', cwd_label: '' }] },   // 雲端代理文件的註冊寫法：引擎 grok、節點種類 grok
+  { id: 'A', name: '牧陽 Aegis', kind: 'other', machine: 'Linux 虛擬機', agents: [{ name: '麗麗', status: 'idle', engine: 'agent', cwd_label: '' }] },   // 引擎也是 agent（和 Grok 雲端一樣），只差 machine
+  { id: 'J', name: '日本VM', kind: 'other', machine: 'Linux 虛擬機', agents: [{ name: 'jp-claude', status: 'idle', engine: 'claude', cwd_label: 'jp' }, { name: 'jp-pi', status: 'working', engine: 'pi', cwd_label: 'jp' }] },
+  { id: 'G', name: 'Grok 雲端', kind: 'other', machine: '雲端代理', agents: [{ name: 'Grok正見', status: 'idle', engine: 'agent', cwd_label: '' }] },
+  { id: 'C', name: 'Claude 雲端', kind: 'other', machine: '雲端代理', agents: [{ name: 'Claude正見', status: 'idle', engine: 'claude', cwd_label: '' }] },
 ]
-export const mcloudAcctList = (now = SMOKE_NOW) => cloudAcctList(now, ['A', 'J', 'G'])
+export const mcloudAcctList = (now = SMOKE_NOW) => cloudAcctList(now, ['A', 'J', 'G', 'C'])
 export const MCLOUD_PROBE = { mcloud: true }
 // 手機「開新夥伴」第 2 步的廠牌卡（#2354）：夥伴 → ＋ → 開新夥伴 → 選辦公室 → 下一步；412、360 寬與大字型（1.3 倍）各一張。
 // 辦公室回報的啟動設定有 Claude、Gemini：卡片只寫名稱，右邊同一行放短標示（Gemini 無終端畫面；Grok、DeepSeek、MiniMax 尚未安裝，反灰不能選）；沒有「運行」。

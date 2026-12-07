@@ -63,6 +63,13 @@ export const isRelayRoom = name => isLegacyNoticeName(name)   // 也含系統通
 // 「ASN 程式本身」的視窗（名單回報 engine＝asn，代表某台設備上的 ASN，不是 AI）：名單上的好友項目一律隱藏。
 // 設備分組、設備頁籤、遠端更新都以設備為單位，不受影響；往來記錄與好友資料照常保留，只是各處顯示的清單都不列它、也不算進人數與未讀。
 export const isAsnWindow = f => String(f?.engine ?? '').trim().toLowerCase() === 'asn'
+
+// 雲端代理節點（#2867）：後台用邀請建立雲端代理時，把節點的 machine 寫死成「雲端代理」
+// （supabase/migrations/20261022050000_cloud_agent_invite.sql；設定頁「雲端代理」區塊邀請的就是這種）。名單成員本來就帶 machine，
+// 這裡轉成夥伴資料的 cloudNode；設備的「雲端」標示靠它認，因為雲端代理回報的引擎各家自己設（Claude 雲端是 claude、Grok 雲端是 agent），
+// 光看引擎分不出它和自己的機器（日本VM、DGX 的引擎也是 claude）。在線與離線的夥伴列都帶（名單的離線成員同樣帶節點的 machine）
+export const CLOUD_AGENT_MACHINE = '雲端代理'
+export const isCloudAgentNode = m => m?.machine === CLOUD_AGENT_MACHINE // 只認完全相等：機器名字剛好像它的電腦不算
 // 「通知」對話與已併進它的舊「○○收發室」列也不在一般名單裡（通知對話另外固定排在最上面）
 export const withoutAsn = friends => (Array.isArray(friends) ? friends : []).filter(f => !isAsnWindow(f) && !isNoticeFriend(f) && !isMergedAway(f))
 // 寄給 ASN 程式本身的信不期待回信（它不是 AI）：寄信一律 expects_reply＝false，畫面也不顯示「等對方回信」與「未回」提示。
@@ -154,6 +161,7 @@ export function buildFriends(members, { selfNode, selfName } = {}, skipped = [],
         activeAt: activeAtOf(a.last_active_at),   // 後台的最後活動時間（選填；舊後台沒有＝null，活躍度退回只看本機往來）
         deviceMod: modOf(m.claude_mod),   // 這台電腦的外掛狀態（選填；舊後台沒有＝null）
         onRoster: true, engine: a.engine ?? null, ...(typeof a.model === 'string' && a.model.trim() ? { model: a.model.trim() } : {}), ...(a.receivable === false ? { receivable: false } : {}), entryKind: typeof a.kind === 'string' && a.kind ? a.kind : null, kind: typeof m.kind === 'string' && m.kind ? m.kind : null, status: off || a.online === false ? 'offline' : aw ? AWAITING_STATUS : statusOf(a.status, isProcEntry(a)),
+        ...(isCloudAgentNode(m) ? { cloudNode: true } : {}),   // 雲端代理節點的夥伴（設備的「雲端」標示用，#2867）；一般夥伴沒有這個鍵
         ...(aw ? { awaiting: true, awaitName: aw } : {}),
         usage: usageOf(a.usage),   // 用量（選填；離線的夥伴也帶最後一份；舊後台沒有＝null）
         archived: a.archived === true,   // 封存（記在帳號層；舊後台沒有這個鍵＝沒封存）。每次名單都明寫，才不會被記住的舊值蓋掉
