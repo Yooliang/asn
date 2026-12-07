@@ -2,9 +2,10 @@
 // 整條流程（真瀏覽器）在 test/smoke/probes/askBox.mjs
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { BOX_TEXT, askFor, boxView, plateWaiting, recordText, waitsChoice } from '../../ui/lib/notice/ask-box.mjs'
+import { BOX_TEXT, askFor, barFor, boxView, plateWaiting, recordText, waitsChoice } from '../../ui/lib/notice/ask-box.mjs'
 import { normalizeList } from '../../ui/lib/notice/perm-ask.mjs'
 import { HELD_LABELS } from '../../ui/lib/notice/held.mjs'
+import { buildFriends } from '../../ui/lib/roster/roster.mjs'
 import { STUCK_SCREENS } from '../../ui/lib/launch/stuck-screens.mjs'
 import { PID } from '../fake-relay.mjs'
 
@@ -30,10 +31,46 @@ test('認請求只認夥伴代號＋那台電腦，不拿名字比', () => {
   assert.equal(askFor(rows, friend()), rows[0])
   assert.equal(askFor(rows, friend({ node: 'R' })), null, '別台的同一位')
   assert.equal(askFor(rows, friend({ partnerId: PID('Q', '別人'), nick: 'demo' })), null, '名字一樣、代號不同')
-  assert.equal(askFor(list(row({ partner_id: undefined })), friend()), null, '舊電腦沒帶代號：照舊走抽屜')
+  assert.equal(askFor(list(row({ partner_id: undefined })), friend()), null, '沒帶代號的認不出來，手機不顯示')
   assert.equal(askFor(rows, friend({ partnerId: '' })), null)
   assert.equal(askFor(rows, friend({ room: true })), null)
   assert.equal(askFor(rows, null), null)
+})
+
+test('頂端那一條：認得出是哪位的先出（最早的）；正在看的那位不算；沒有就沒有', () => {
+  const other = friend({ id: 'f2', partnerId: PID('Q', '小工'), nick: '小工' })
+  const rows = list(
+    row({ id: '11111111-2222-3333-4444-555555555550', partner_id: undefined, window_name: '舊窗' }),   // 認不出是哪位：排後面
+    row({ partner_id: PID('Q', '小工'), window_name: '小工' }),
+    row({ id: '11111111-2222-3333-4444-555555555556' }),
+  )
+  assert.deepEqual(barFor(rows, [friend(), other]), { friendId: 'f2', text: '小工 等待選擇' }, '清單照建立時間排，先最早的')
+  assert.deepEqual(barFor(rows, [friend(), other], 'f2'), { friendId: 'f1', text: 'demo 等待選擇' }, '正在看的那位已經在框裡')
+  assert.equal(barFor([], [friend()]), null)
+  assert.equal(barFor(list(row()), [friend()], 'f1'), null)
+})
+
+test('頂端那一條：認不出是哪位的也要講出來——沒帶代號、名單對不到、代號對但電腦不對；點不進去', () => {
+  const lost = { friendId: '', text: '舊窗 等待選擇，請到「辦公室」選擇' }
+  const bare = list(row({ partner_id: undefined, window_name: '舊窗' }))
+  assert.deepEqual(barFor(bare, [friend()]), lost, '沒帶代號')
+  assert.deepEqual(barFor(bare, []), lost, '名單是空的')
+  assert.deepEqual(barFor(list(row({ partner_id: PID('Q', '別人'), window_name: '舊窗' })), [friend()]), lost, '代號在名單上找不到')
+  assert.deepEqual(barFor(list(row({ node: 'Z', window_name: '舊窗' })), [friend()]), lost, '代號相同、不是那台')
+  assert.deepEqual(barFor([...list(row()), ...bare], [friend()], 'f1'), lost, '能點的那位正在看著：另一筆還是要講')
+  assert.equal(barFor(list(row({ partner_id: undefined, window_name: '' })), [])?.text, '夥伴 等待選擇，請到「辦公室」選擇', '連視窗名都沒有')
+})
+
+test('頂端那一條：代號查得到、但手機名單不列的（ASN 自己的視窗、併掉的舊列、收發室）也當認不出', () => {
+  const text = '舊窗 等待選擇，請到「辦公室」選擇'
+  const rows = list(row({ window_name: '舊窗' }))
+  assert.equal(barFor(rows, [friend({ engine: 'asn' })]).friendId, '')
+  assert.equal(barFor(rows, [friend({ mergedInto: 'notice' })]).text, text)
+  // 真的名單組法：名字是收發室結尾的視窗根本不會變成好友
+  const members = [{ id: 'Q', name: '辦公室', agents: [{ name: '辦公室收發室', status: 'idle', partner_id: PID('Q', '辦公室收發室') }] }]
+  const friends = buildFriends(members)
+  assert.equal(friends.length, 0, '前提：收發室不列')
+  assert.deepEqual(barFor(list(row({ partner_id: PID('Q', '辦公室收發室'), window_name: '辦公室收發室' })), friends), { friendId: '', text: '辦公室收發室 等待選擇，請到「辦公室」選擇' })
 })
 
 test('名單上看得出停著等人選：固定句或第一次開啟的確認；登入、額度在等、離線、群組不算', () => {

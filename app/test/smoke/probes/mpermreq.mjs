@@ -1,11 +1,10 @@
 // 冒煙探測「手機權限框分隔線檢查」（probe.mpermreq）。test/smoke/probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
-import { OK_END_JS, PAGE_OVERFLOW_JS, SLEEP_JS } from '../smoke-probe-js.mjs'
+import { ASK_BOX_JS, OK_END_JS, PAGE_OVERFLOW_JS, SLEEP_JS } from '../smoke-probe-js.mjs'
 
 export const mpermreqProbeSource = () => `(async () => {
   ${SLEEP_JS}
-  let box = null;
-  for (let i = 0; i < 80 && !box; i++) { box = document.querySelector('.m-perm-text'); if (!box) { for (const fn of ((globalThis.__smokeListeners || {})['relay-bell'] || [])) fn({ event: 'relay-bell', payload: null }); await sleep(250) } }
-  if (!box) return { ok: false, why: '權限框沒有跳出來' };
+  ${ASK_BOX_JS}
+  const box = panel.querySelector('.m-perm-text');
   await sleep(300);
   const ALL = '│┃║| ─━═-_=', RULE = '─━═-_=';
   const lines = box.innerText.split(String.fromCharCode(10));
@@ -16,7 +15,6 @@ export const mpermreqProbeSource = () => `(async () => {
   if (hrs[0].getBoundingClientRect().height > 3) return { ok: false, why: '分隔線太粗' };
   if (!box.textContent.includes('npm test --silent')) return { ok: false, why: '指令文字不見了' };
   if (!box.textContent.includes('Do you want to proceed?')) return { ok: false, why: '問題文字不見了' };
-  const panel = box.closest('.m-ops-panel');
   const bad = [box, panel].find(e => e && e.scrollWidth > e.clientWidth + 1);
   if (bad) return { ok: false, why: '卡片橫向溢出：' + bad.className };
   ${PAGE_OVERFLOW_JS}

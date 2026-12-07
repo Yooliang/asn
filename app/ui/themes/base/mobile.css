@@ -179,6 +179,8 @@ body.m-body{font-size:16px;user-select:none;-webkit-user-select:none}
 .asn-askbox{flex:none;margin:10px 0 6px;border:2px solid #c98a12;border-radius:10px;background:var(--panel,#fff);color:var(--fg,#1d2733);overflow:hidden;white-space:normal;text-align:left}
 .asn-askbox-h{display:flex;align-items:center;gap:7px;margin:0;padding:7px 10px;border-bottom:1px solid #c98a12;background:#fff5bf;color:#5a3a00;font-size:15px;line-height:1.4}
 .asn-askbox-h .lic{display:inline-block;flex:none}
+.m-askbar{flex:none;flex-wrap:nowrap;cursor:pointer}   /* 頂端的詢問入口：名字長就換行，「查看」固定在右邊 */
+.m-askbar.lost{cursor:default}   /* 認不出是哪位的：點不進去 */
 .asn-askbox-bd{padding:8px 10px}
 .asn-askbox-bd>:first-child{margin-top:0}
 .asn-askbox-bd>:last-child{margin-bottom:0}

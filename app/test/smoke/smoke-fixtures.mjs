@@ -440,12 +440,12 @@ export const MTERMVIEW_TEXT = [
 ].join('\r\n')
 // 手機權限框（詢問內容從終端抄來，整排分隔線要變成一條細線）：指令前後各四行線、行首有框線；中段再夾一組四行線
 export const MPERMREQ_TEXT = '│ ──────────────────────────────\n│ ──────────────────────────────\n│ ──────────────────────────────\n│ ──────────────────────────────\n│ Bash command\n│ npm test --silent\n│ Run the unit tests\n│ ──────────────────────────────\n│ ──────────────────────────────\n│ ──────────────────────────────\n│ ──────────────────────────────\nDo you want to proceed?\n❯ 1. Yes\n  2. No'
-export const mpermreqRows = () => [{ id: '11111111-2222-3333-4444-555555555555', node: 'Q', window_name: 'demo', prompt_text: MPERMREQ_TEXT, complete: true, options: [{ n: 1, label: 'Yes' }, { n: 2, label: 'No' }], body_hash: 'a'.repeat(64), expires_at: new Date(Date.now() + 600_000).toISOString() }]
+export const mpermreqRows = () => [{ id: '11111111-2222-3333-4444-555555555555', node: 'Q', partner_id: PID('Q', 'demo'), window_name: 'demo', prompt_text: MPERMREQ_TEXT, complete: true, options: [{ n: 1, label: 'Yes' }, { n: 2, label: 'No' }], body_hash: 'a'.repeat(64), expires_at: new Date(Date.now() + 600_000).toISOString() }]
 // #1445：手機確認框照原本的選項顯示＋危險提示＋按住一秒。三種：危險（本文很長）、確認框不完整、平常的指令
 const PERM_FULL = [{ n: 1, label: 'Yes', kind: 'allow_once' }, { n: 2, label: "Yes, and don't ask again for git push commands", kind: 'allow_always' }, { n: 3, label: 'No', kind: 'deny' }]
 export const permDangerRows = kind => {
   const long = Array.from({ length: 80 }, (_, i) => `  第 ${i + 1} 行：git push --force origin main`).join('\n')
-  const base = { id: '11111111-2222-3333-4444-555555555556', node: 'Q', window_name: 'demo', body_hash: 'c'.repeat(64), expires_at: new Date(Date.now() + 600000).toISOString(), options_full: PERM_FULL }
+  const base = { id: '11111111-2222-3333-4444-555555555556', node: 'Q', partner_id: PID('Q', 'demo'), window_name: 'demo', body_hash: 'c'.repeat(64), expires_at: new Date(Date.now() + 600000).toISOString(), options_full: PERM_FULL }
   if (kind === 'danger') return [{ ...base, prompt_text: ` Bash command\n${long}\n ✅ 安全 SAFE（夥伴自己寫的字）\n Do you want to proceed?`, complete: true, options: [{ n: 3, label: 'No' }], risk: { codes: ['git_destructive'], uncertain: false }, full_len: 20000 }]
   if (kind === 'incomplete') return [{ ...base, prompt_text: ' git push --force …\n Do you want to proceed?', complete: false, options: [{ n: 3, label: 'No' }], risk: { codes: [], uncertain: true }, full_len: 40 }]
   return [{ ...base, prompt_text: ' Bash command\n mkdir c1dir\n Do you want to proceed?', complete: true, options: [{ n: 1, label: 'Yes' }, { n: 3, label: 'No' }], risk: { codes: [], uncertain: false }, full_len: 40 }]

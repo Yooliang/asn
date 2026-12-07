@@ -2,7 +2,8 @@
 // 送出也只有原本那一條（android_perm_req_decide），這裡不送任何東西。
 import { STUCK_SCREENS } from '../launch/stuck-screens.mjs'
 import { plain } from '../chat/text.mjs'
-import { isHeldOptions } from './held.mjs'
+import { withoutAsn } from '../roster/roster.mjs'
+import { heldTitle, isHeldOptions } from './held.mjs'
 
 /** 讀畫面的種類裡「停著等人選」的幾種（登入、額度用完在等的不是選擇） */
 const CHOICE_CODES = ['permission', 'trust', 'bypass_warning', 'usage_menu', 'question', 'question_view', 'held_message', 'attention']
@@ -15,6 +16,7 @@ export const BOX_TEXT = Object.freeze({
   seeScreen: '查看完整畫面',
   away: device => `請到「${device}」選擇`,
   thatDevice: '那台電腦',
+  somePartner: '夥伴',
   allowed: '已同意',
   allowedAlways: '已同意，之後不再詢問',
   denied: '已拒絕',
@@ -28,8 +30,24 @@ export const QUIET_MS = 150_000
 /** 名單上看得出「停著等人選」：第一次開啟的確認畫面（awaiting），或讀畫面回報的固定句 */
 export const waitsChoice = f => !!f && !f.room && f.status !== 'offline' && (f.awaiting === true || String(f.psm ?? '').split('・').some(s => CHOICE_LABELS.has(s)))
 
-/** 後台清單裡屬於這位夥伴的那一筆。只認夥伴代號＋那台電腦，不拿名字比；舊電腦沒帶代號的認不出來，照舊走抽屜 */
+/** 後台清單裡屬於這位夥伴的那一筆。只認夥伴代號＋那台電腦，不拿名字比；沒帶代號的認不出來，手機不顯示 */
 export const askFor = (list, f) => (f && !f.room && f.partnerId ? list.find(r => r.partnerId === f.partnerId && r.node === f.node) ?? null : null)
+
+/**
+ * 頂端那一條寫什麼（沒在看那位對話時）；沒有就回 null。清單照建立時間排好。
+ *  先出認得出是哪位的最早一筆：friendId 是那位，點了進對話。
+ *  認不出的（沒帶代號、名單對不到）排在後面：friendId 空字串＝點不進去，只講是哪個視窗、請到哪台選（不能無聲）。
+ *  hereId：正在看的那一則對話（它的詢問已經在框裡，不另外出一條）
+ */
+export function barFor(requests, friends, hereId = '') {
+  const listed = withoutAsn(friends)   // 名單上不列的（ASN 自己的視窗、併掉的舊列）點進去也沒有地方去，當認不出
+  const found = requests.map(r => ({ r, f: listed.find(x => askFor([r], x)) }))
+  const mine = found.find(x => x.f && x.f.id !== hereId)
+  if (mine) return { friendId: mine.f.id, text: BOX_TEXT.title(plain(mine.f.nick)) }
+  const lost = found.find(x => !x.f)?.r
+  if (!lost) return null
+  return { friendId: '', text: `${BOX_TEXT.title(plain(lost.window) || BOX_TEXT.somePartner)}，${BOX_TEXT.away(lost.deviceName || BOX_TEXT.thatDevice)}` }
+}
 
 /**
  * 框要畫什麼；不該出框回 null。
@@ -45,7 +63,8 @@ export function boxView({ friend, ask = null, canOpen = false, quiet = false }) 
   const picking = (mode === 'choose' && !ask.waiting) || mode === 'open'
   return {
     mode,
-    title: BOX_TEXT.title(plain(friend.nick)),
+    // 外來訊息確認要講清楚在問什麼（原本底部抽屜的標題）
+    title: isHeldOptions(req?.options) ? heldTitle(plain(friend.nick)) : BOX_TEXT.title(plain(friend.nick)),
     headLine: picking ? BOX_TEXT.waiting : '',   // 名字下那行；這裡處理不了時照舊
     open: mode === 'open' ? BOX_TEXT.openTerm : '',
     see: mode === 'choose' && canOpen ? BOX_TEXT.seeScreen : '',

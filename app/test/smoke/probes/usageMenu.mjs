@@ -1,17 +1,16 @@
 // 冒煙探測「手機額度選單按鈕檢查」（probe.usageMenu，#1512 A）。test/smoke/probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
 // 情境與假後台欄位都放在這個檔：手機權限框的列表換成額度選單那一筆（其餘沿用 mpermreq 的假後台）
-import { OK_END_JS, PAGE_OVERFLOW_JS, PERM_DECIDED_JS, SLEEP_JS, TERM_OPT_BTNS_JS } from '../smoke-probe-js.mjs'
+import { ASK_BOX_JS, OK_END_JS, PAGE_OVERFLOW_JS, PERM_DECIDED_JS, SLEEP_JS, TERM_OPT_BTNS_JS } from '../smoke-probe-js.mjs'
+import { PID } from '../smoke-codes.mjs'
 
 // 額度用完的選單（#1512 A）：電腦端只送固定文字和兩個不花錢的選項（停下來等、在這裡等），付費選項與畫面原文都不送。
 // 手機的權限框不用改：照樣跳出、只有這兩顆、按第一顆就送出那一項的編號與雜湊。字跟 claude_screen.rs 的 PHONE_USAGE_* 同一組（smoke-ui.test 核對）
 export const USAGE_MENU_TEXT = '額度用完了，Claude 在問接下來要怎麼做。\n付費相關的選項（改用額度點數、加值、升級方案）只能在電腦上選。'
 export const USAGE_MENU_LABELS = ['停下來，等額度恢復', '在這裡等，額度恢復後自動繼續']
-export const usageMenuRows = () => [{ id: '11111111-2222-3333-4444-555555555557', node: 'Q', window_name: 'demo', prompt_text: USAGE_MENU_TEXT, complete: true, options: USAGE_MENU_LABELS.map((label, i) => ({ n: i + 1, label })), body_hash: 'd'.repeat(64), expires_at: new Date(Date.now() + 600000).toISOString() }]
+export const usageMenuRows = () => [{ id: '11111111-2222-3333-4444-555555555557', node: 'Q', partner_id: PID('Q', 'demo'), window_name: 'demo', prompt_text: USAGE_MENU_TEXT, complete: true, options: USAGE_MENU_LABELS.map((label, i) => ({ n: i + 1, label })), body_hash: 'd'.repeat(64), expires_at: new Date(Date.now() + 600000).toISOString() }]
 export const usageMenuProbeSource = () => `(async () => {
   ${SLEEP_JS}
-  let panel = null;
-  for (let i = 0; i < 80 && !panel; i++) { panel = document.querySelector('.m-ops-panel .m-perm-text')?.closest('.m-ops-panel'); if (!panel) { for (const fn of ((globalThis.__smokeListeners || {})['relay-bell'] || [])) fn({ event: 'relay-bell', payload: null }); await sleep(100) } }
-  if (!panel) return { ok: false, why: '額度選單的提示框沒有跳出來' };
+  ${ASK_BOX_JS}
   await sleep(900);   // 等 ARM_MS
   const text = panel.querySelector('.m-perm-text').textContent;
   if (!text.includes('額度用完了')) return { ok: false, why: '提示框沒有顯示固定文字：' + text.slice(0, 40) };
