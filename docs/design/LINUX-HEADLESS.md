@@ -498,16 +498,28 @@ GitHub Actions 停擺時，可在 Windows／macOS／Linux 本機直接編出 Lin
 
 已知限制：這張只改設定與判斷，無視窗版的看畫面輪詢與終端接口另在別張（PR1）接上；`remote off` 對「已經在看」的連線的說明，依據共用的看畫面迴圈（每 15 秒重讀一次設定）。
 
+## 無視窗版接上內建終端引擎（#2863 3b）
+
+擁有者決定：無頭機的終端引擎用 WezTerm（和電腦版同一套共用終端服務），不自己開 pty。
+
+- 條件定義在 `build.rs`：`term_host`（視窗版或 Linux 無視窗版，接內建終端服務）、`headless_term`（Linux 無視窗版）。
+- `asn-bridge run`（含 `--engine-only`）在橋啟動前建立終端服務（`launch/term/headless.rs`）；`--inbox` 沒有橋核心、不會開窗，不建；`--respond` 給沒有互動視窗的主機用，也不建（所以不會下載）。
+- 開夥伴視窗（含喚醒、重開、換班）一律開在終端服務（`launch/local/headless_open.rs`）。開不成回白話錯誤、原文寫 bridge.log；不找圖形終端，也不在沒有終端的情況下直接啟動程式。
+- 沒有「共用終端服務」開關：一律開啟。`ASN_TERM_WEZTERM=0`／`ASN_TERM_MUX=0` 照舊能關（關了就不開窗）。
+- 缺 WezTerm 時，只有遠端管理開著，才在 `run` 啟動時背景下載（沿用 `wezterm_fetch`，失敗一天內不重下）；下載好不用重啟。啟動後才 `remote on` 的，要重新啟動 `run` 才會下載。
+- 沒做：遠端開新視窗（3c）、終端服務掛掉自動接回、開機接回、看畫面。
+- 已知限制：`deploy/linux-bridge` 的服務單元用 `ProtectSystem=strict`，`ReadWritePaths` 沒有 `~/.local/share/ASN`（終端服務與下載放的位置），照那份單元跑會開不了窗；停服務時 systemd 預設也會一併結束終端服務。要在接遠端開窗前處理。
+
 ## 內建終端服務 term-server 的通道與協定（#2863 PR2-1a，尚未接線）
 
-無頭機沒有 wezterm，之後自己開 pty 的終端服務要讓 asn-bridge 的其他部分（看畫面、送字、開關視窗）用同一組語意去問。這一張只做「通道與協定」，程式在 `app/src-tauri/src/term_server/`（只在 Linux 編，不依賴 tauri、不掛 gui）。
+這是原本「無頭機自己開 pty」的骨架。擁有者後來選用 WezTerm（見上一節），這份骨架沒有接線，之後移除。已寫的部分只有「通道與協定」，程式在 `app/src-tauri/src/term_server/`（只在 Linux 編，不依賴 tauri、不掛 gui）。
 
 - 通道：Unix socket `<ASN 資料夾>/term/term.sock`。先把 `term/` 收成 0700（並確認擁有者是自己），再在裡面建 socket、立刻改成 0600；改權限前的空檔別的使用者也進不了 0700 目錄。
 - 啟動時若 socket 已存在：連得上就回「已有 term-server 在跑」；被拒絕（上次殘留）才刪掉重建（用連線測試判斷，不用 pid 檔）；不是 socket 的檔案不動。
 - 身分：接受連線後立刻用 SO_PEERCRED 取對端使用者編號，與自己的有效編號比對（純函式 `peer_uid_allowed`），不符直接關閉、不回任何內容。同時最多 8 條連線，超過回「連線太多」再關；一條連線 30 秒沒收到完整訊框就關。
 - 訊框：4 位元組大端長度＋JSON 內容，上限 1 MiB（JSON 會把 Esc 跳脫成 6 個位元組，256 KiB 裝不下帶顏色的畫面與大段貼上）。超長、壞 JSON、半截、不認得的動作都回白話錯誤並關連線。
 - 請求（`act`）：`list`、`spawn`{title,cwd,argv,env}、`send`{id,data,paste}、`text`{id}、`meta`{id}、`resize`{id,cols,rows}、`kill`{id}。回應 `{"status":"ok","data":{"kind":…}}` 或 `{"status":"err","data":{"message":"白話"}}`。資料型別沿用 `launch::term_port` 的 `TermListed`、`ViewMeta`。
-- 尚未接線：沒有真的 pty、沒有子命令，沒有任何現有程式呼叫它。PR2-1b 接真 pty 後端與啟動，PR2-2 的 PtyTerms 用 client。
+- 尚未接線：沒有真的 pty、沒有子命令，沒有任何現有程式呼叫它，也不再接下去。
 
 ## Linux 的行程查詢與結束（#2863，不論終端引擎走自己的 term-server 或 WezTerm 都用）
 

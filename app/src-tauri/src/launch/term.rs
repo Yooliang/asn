@@ -42,7 +42,7 @@ use std::time::{Duration, Instant};
 /// 重開後認回先前的列與暫時接不回的列的重試（#2424）
 #[path = "term_reclaim.rs"]
 mod reclaim_rows;
-#[cfg(feature = "gui")]
+#[cfg(term_host)]
 pub use reclaim_rows::start_reclaim_retry;
 /// 開窗格逾時後找回窗格（#2424 B）
 #[path = "term_spawn_recover.rs"]
@@ -166,7 +166,7 @@ fn wrap_partner(command: &[String], nonce: &str, env: &EnvVars, shell: PartnerSh
     super::local::mux_wrapped_argv_env(&resolved, nonce, get("PSModulePath"), &remove)
 }
 
-/// 機器資料夾（ui.log 所在）：環境變數的處理要留紀錄，stderr 正式版看不到
+/// 機器資料夾（ui.log 所在）：環境變數的處理要留紀錄，stderr 正式版看不到。無視窗版改寫 bridge.log（見 term/headless.rs）
 #[cfg(feature = "gui")]
 static UI_LOG_DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
 
@@ -196,6 +196,8 @@ fn env_log(line: &str) {
     if let Some(dir) = UI_LOG_DIR.get() {
         let _ = crate::ui_log::append(dir, &[format!("{} info [ASN] {line}", crate::quota_core::iso_secs(crate::heartbeat::now_ms() as i64))]);
     }
+    #[cfg(headless_term)]
+    file_log(line);
 }
 
 #[cfg(test)]
@@ -624,31 +626,39 @@ mod mux_ops;
 mod status;
 mod screen_actions;
 mod store_ops;
+/// Linux 無視窗版啟動時接上內建終端服務（#2863）
+#[cfg(headless_term)]
+mod headless;
+#[cfg(headless_term)]
+pub(crate) use self::headless::{file_log, start_headless};
 #[allow(unused_imports)]
 use self::early_exit::{EXIT_TAIL_LINES, EXIT_TAIL_LINE_CHARS, early_exit_failure, mask_group_keep_lines, screen_tail};
 #[allow(unused_imports)]
 pub(crate) use self::early_exit::{early_exit_text};
 #[allow(unused_imports)]
-#[cfg(all(not(windows), feature = "gui"))]
+#[cfg(all(not(windows), term_host))]
 use self::facade::{hide_gui};
 #[allow(unused_imports)]
-#[cfg(all(windows, feature = "gui"))]
+#[cfg(all(windows, term_host))]
 use self::facade::{hide_gui};
 #[allow(unused_imports)]
-#[cfg(feature = "gui")]
+#[cfg(term_host)]
 use self::facade::{GLOBAL, MUX_OFF_REASON};
 #[allow(unused_imports)]
 pub use self::facade::{Guarded, HELD_ANSWER_REFUSED, HELD_LOCAL_REFUSED, Relabel, RemoteGuard, guard_batch, remote_guard_of, text_only};
 #[allow(unused_imports)]
 #[cfg(feature = "gui")]
-pub use self::facade::{TermAdoptReq, TermAdoptUnlockReq, TermAnswerReq, TermReadReq, TermRenameReq, TermSendReq, TermStartReq, TermStarted, TermStatusReq, TermStopReq, adopt_candidates_live, adopt_live, set_global, start_live, start_remote};
+pub use self::facade::{TermAdoptReq, TermAdoptUnlockReq, TermAnswerReq, TermReadReq, TermRenameReq, TermSendReq, TermStartReq, TermStarted, TermStatusReq, TermStopReq, adopt_candidates_live, adopt_live, start_live, start_remote};
+#[allow(unused_imports)]
+#[cfg(term_host)]
+pub use self::facade::{set_global};
 #[allow(unused_imports)]
 pub(crate) use self::facade::{cli_detectable, env_notice_for, hand_directory, mux_console_query, mux_console_set, mux_env_notice, mux_off_reason, own_gui_pids, own_gui_windows, partner_by_session, partner_rows, partner_term_state_of, partner_title_names, relabel_partner, stop_mux_partner, stop_own_gui};
 #[allow(unused_imports)]
-#[cfg(all(feature = "gui", not(test)))]
+#[cfg(all(term_host, not(test)))]
 pub(crate) use self::facade::{win_host};
 #[allow(unused_imports)]
-#[cfg(feature = "gui")]
+#[cfg(term_host)]
 pub(crate) use self::facade::{global, pi_host};
 #[allow(unused_imports)]
 #[cfg(test)]
@@ -676,8 +686,11 @@ use self::prompt::{AnswerKey, HELD_CHANGED, HELD_HALF, HELD_STEP_TRIES, HELD_STE
 #[allow(unused_imports)]
 use self::watch::{BACKGROUND_PARTNERS, collect_at_start};
 #[allow(unused_imports)]
+#[cfg(term_host)]
+use self::watch::{live_with};
+#[allow(unused_imports)]
 #[cfg(feature = "gui")]
-use self::watch::{live_with, mod_state_of, write_screen_code};
+use self::watch::{mod_state_of, write_screen_code};
 #[allow(unused_imports)]
 #[cfg_attr(not(feature = "gui"), allow(dead_code))]
 use self::watch::{ADOPT_VIEWER_EVERY_SECS, ADOPT_VIEWER_TRIES, BACKGROUND_PARTNER_POLL_SECS};
@@ -687,8 +700,11 @@ pub use self::watch::{BG_NONE, BG_UNKNOWN, background_partners_cached};
 #[cfg(all(test, feature = "gui"))]
 pub use self::watch::{live_for_test};
 #[allow(unused_imports)]
+#[cfg(term_host)]
+pub use self::watch::{LiveTerms, live};
+#[allow(unused_imports)]
 #[cfg(feature = "gui")]
-pub use self::watch::{LiveTerms, live, start_background_partner_watch, start_screen_watch, start_viewer_adopt};
+pub use self::watch::{start_background_partner_watch, start_screen_watch, start_viewer_adopt};
 #[allow(unused_imports)]
 #[cfg(test)]
 pub use self::watch::{set_background_partners_for_test};

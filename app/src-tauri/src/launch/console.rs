@@ -132,22 +132,30 @@ pub(crate) fn no_window_reason(in_windows_terminal: bool) -> &'static str {
     }
 }
 
-/// 依請求載入需要的本機資料（只載需要的：Claude 讀 sessions、pi 讀登記檔、其他才掃程序、工作者讀設定）
 #[cfg(windows)]
-fn load_sources(req: &PartnerConsoleReq) -> super::console_resolve::Sources {
+use win::pid_alive as alive_now;
+/// Linux 無視窗版的判活：沿用 `switch/linux_os.rs`（殭屍不算活）
+#[cfg(headless_term)]
+fn alive_now(pid: u32) -> bool {
+    super::switch::Os::alive(&super::switch::RealOs, pid)
+}
+
+/// 依請求載入需要的本機資料（只載需要的：Claude 讀 sessions、pi 讀登記檔、其他才掃程序、工作者讀設定）
+#[cfg(any(windows, headless_term))]
+fn load_sources(req: &PartnerConsoleReq, sessions: Option<PathBuf>) -> super::console_resolve::Sources {
     use super::console_resolve::Sources;
     let engine = req.engine.trim().to_lowercase();
     let is_process = req.kind.as_deref() == Some("process") || req.pid.is_some();
     let mut src = Sources::default();
     let home = crate::identity::home_dir();
     if (engine.is_empty() || engine == "claude") && (!is_process || req.pid.is_some()) {
-        if let Some(dir) = sessions_dir() {
+        if let Some(dir) = sessions {
             src.sessions = read_sessions(&dir);
         }
     }
     if engine == "pi" || is_process {
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
-        let wins = crate::bridge::engines::pi::read_windows(&crate::bridge::engines::pi::windows_dir(&home), now, win::pid_alive);
+        let wins = crate::bridge::engines::pi::read_windows(&crate::bridge::engines::pi::windows_dir(&home), now, alive_now);
         src.pi_windows = wins.iter().map(|w| (w.name.clone(), w.pid)).collect();
     }
     if is_process {
@@ -190,7 +198,7 @@ impl super::console_resolve::ConsoleOs for RealConsoleOs {
 /// （#2479：不看視窗叫什麼、不比終端標題）；認不到就照第 1 階段的做法（回 None）
 #[cfg(windows)]
 fn mux_target(req: &PartnerConsoleReq) -> Option<(u32, String)> {
-    let src = load_sources(req);
+    let src = load_sources(req, sessions_dir());
     mux_target_in(req, &src, &win::pid_alive, &|pid| super::term::mux_row_of_process(&super::switch::RealOs, pid))
 }
 
@@ -246,18 +254,29 @@ pub(crate) fn resolve_live_partner(engine: &str, name: &str, src: &super::consol
 
 /// 這台電腦上同名而且還活著的夥伴 pid（開新夥伴前先查，避免開出兩個同名的）。
 /// 辨識和 `partner_console_query` 同一套（`resolve_pid`），再核對是互動中的 Claude 程序防 pid 重用（見 [`resolve_live_partner`]）。
-/// mux 窗格裡的 claude 也走這條：窗格已結束、程序不在就不算活著。非 Windows 查不到＝None。
+/// mux 窗格裡的 claude 也走這條：窗格已結束、程序不在就不算活著。Linux 無視窗版也查得到（`switch::RealOs`）；其他（含 Linux 視窗版）＝None。
 /// `partner_console_query` 本身沒有收緊：它只用來找視窗，pid 被重用最多是找不到視窗，不會害人開不出來。
 pub(crate) fn live_partner_pid(engine: &str, name: &str) -> Option<u32> {
+    live_partner_pid_in(sessions_dir(), &PartnerConsoleReq { engine: engine.into(), name: name.into(), ..Default::default() })
+}
+
+/// 同上，Claude 的工作階段資料夾由呼叫端給（測試不讀這台電腦真的記錄）
+pub(crate) fn live_partner_pid_in(sessions: Option<PathBuf>, req: &PartnerConsoleReq) -> Option<u32> {
     #[cfg(windows)]
     {
-        let req = PartnerConsoleReq { engine: engine.into(), name: name.into(), ..Default::default() };
-        let src = load_sources(&req);
-        resolve_live_partner(engine, name, &src, &win::pid_alive, &super::live_process::real_is_claude)
+        let src = load_sources(req, sessions);
+        resolve_live_partner(&req.engine, &req.name, &src, &win::pid_alive, &super::live_process::real_is_claude)
     }
-    #[cfg(not(windows))]
+    #[cfg(headless_term)]
     {
-        let _ = (engine, name);
+        let src = load_sources(req, sessions);
+        let os = super::switch::RealOs;
+        let table = super::switch::Os::processes(&os);
+        resolve_live_partner(&req.engine, &req.name, &src, &alive_now, &|p| super::live_process::live_claude_pid(&os, &table, p))
+    }
+    #[cfg(not(any(windows, headless_term)))]
+    {
+        let _ = (sessions, req);
         None
     }
 }
@@ -335,7 +354,7 @@ fn query_console(req: &PartnerConsoleReq) -> Result<ConsoleQuery, String> {
                 None => ConsoleQuery::no(q.get("reason").and_then(Value::as_str).unwrap_or("無法切換"), Some(pid)),
             });
         }
-        let src = load_sources(req);
+        let src = load_sources(req, sessions_dir());
         let pid = match resolve_console_pid(req, &src, &win::pid_alive) {
             Ok(p) => p,
             Err(reason) => return Ok(ConsoleQuery::no(&reason, None)),

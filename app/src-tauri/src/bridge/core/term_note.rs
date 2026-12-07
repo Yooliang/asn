@@ -11,10 +11,10 @@ pub(in crate::bridge) type TermNoter = Arc<dyn Fn(Vec<TermSeen>) + Send + Sync>;
 /// 終端對照表現在的列（值變了＝有列進出或換了狀態）
 pub(in crate::bridge) type TermLayout = Arc<dyn Fn() -> u64 + Send + Sync>;
 
-/// 正式做法：問全域終端服務；沒有畫面的建置沒有終端服務，測試不碰這台電腦的程序
+/// 正式做法：問全域終端服務；沒有內建終端的建置沒有終端服務，測試不碰這台電腦的程序
 pub(super) fn real() -> TermNoter {
     Arc::new(|seen| {
-        #[cfg(all(feature = "gui", not(test)))]
+        #[cfg(all(term_host, not(test)))]
         {
             let Some(service) = crate::launch::term::global() else { return };
             #[cfg(windows)]
@@ -25,19 +25,19 @@ pub(super) fn real() -> TermNoter {
                 elog!("[ASN] 終端對照表記夥伴代號失敗：{e}");
             }
         }
-        #[cfg(not(all(feature = "gui", not(test))))]
+        #[cfg(not(all(term_host, not(test))))]
         let _ = seen;
     })
 }
 
-/// 正式做法：見 `TermService::table_layout`；沒有終端服務（沒有畫面的建置、測試）是固定值
+/// 正式做法：見 `TermService::table_layout`；沒有終端服務（沒有內建終端的建置、測試）是固定值
 pub(super) fn layout() -> TermLayout {
     Arc::new(|| {
-        #[cfg(all(feature = "gui", not(test)))]
+        #[cfg(all(term_host, not(test)))]
         {
             crate::launch::term::global().map_or(0, |service| service.table_layout())
         }
-        #[cfg(not(all(feature = "gui", not(test))))]
+        #[cfg(not(all(term_host, not(test))))]
         {
             0
         }

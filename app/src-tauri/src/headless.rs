@@ -261,6 +261,12 @@ fn run(o: RunOpts) -> i32 {
     say(&format!("asn-bridge {} 啟動：節點 {}，資料夾 {}（引擎專用={}）", env!("CARGO_PKG_VERSION"), id.node, home.primary.display(), o.engine_only));
     say("asn-bridge：無視窗模式，主控台切換、UI 自動化、遠端開視窗、系統匣皆關閉");
 
+    // 內建終端服務要在橋啟動前接好（橋啟動時把夥伴目錄交給它）。收件匣模式沒有橋核心、不會開窗，所以在上面就分出去了
+    #[cfg(headless_term)]
+    if wants_terminal(&o) {
+        connect_terminal(&work_dir);
+    }
+
     crate::rt::block_on(async move {
         let running = match crate::bridge::start_with(cfg, relay.clone(), anon_url, None) {
             Ok(r) => r,
@@ -287,6 +293,25 @@ fn run(o: RunOpts) -> i32 {
         running.stop();
         0
     })
+}
+
+/// 自動回信模式給沒有互動視窗的主機用：不接終端服務，也就不會下載終端程式（#2863）
+#[cfg(any(headless_term, test))]
+pub(crate) fn wants_terminal(o: &RunOpts) -> bool {
+    !o.respond
+}
+
+/// 接上內建終端服務（#2863）。先試拿收信鎖：另一個收信者在跑時不去動它的終端對照表（拿不到就照舊由 `start_with` 回報）
+#[cfg(headless_term)]
+fn connect_terminal(work_dir: &std::path::Path) {
+    use crate::bridge::lock::BridgeLock;
+    match BridgeLock::acquire(work_dir, std::process::id(), crate::heartbeat::pid_alive) {
+        Ok(lock) => {
+            crate::launch::term::start_headless(work_dir);
+            lock.release();
+        }
+        Err(_) => elog!("asn-bridge：拿不到收信鎖，這次不接內建終端服務"),
+    }
 }
 
 /// 自動回信模式的視窗名：ASN_INBOX_NAME（與收件匣模式同一個變數），沒設用節點代號

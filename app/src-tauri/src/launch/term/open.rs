@@ -159,7 +159,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             // agy／grok（終端面板）：不經開窗點、沒有退路，失敗一律當已啟動（保守）
             None => w.start_in_workspace(&cwd, &workspace, command).map_err(Started)?,
         };
-        #[cfg(feature = "gui")]
+        #[cfg(term_host)]
         if extra.hidden {
             hide_gui(win.gui_pid);
         }
