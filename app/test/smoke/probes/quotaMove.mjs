@@ -17,7 +17,9 @@ export const quotaMoveProbeSource = ({ where }) => `(async () => {
     if (!document.querySelector('.dv-acctpage')) return { ok: false, why: '沒有開到帳號頁' };
     if (document.querySelector('.dv-qread')) return { ok: false, why: '帳號頁出現了「這台讀額度」' };
     const page = document.querySelector('.dv-acctpage');
-    if (page.querySelector('input[type=checkbox]')) return { ok: false, why: '帳號頁還有開關' };
+    // 只擋讀額度的開關：帳號頁本來就可以有別的開關（#2915 的「換帳號後自動選繼續」）。認法：讀額度那一列的 class／data-reader，或勾選框所在那一列的字提到「額度」
+    const readerSwitch = [...page.querySelectorAll('input[type=checkbox]')].find(b => b.closest('.dv-qrow, [data-reader]') || b.classList.contains('dv-qsw') || /額度/.test((b.closest('label')?.textContent ?? '') + (b.getAttribute('aria-label') ?? '')));
+    if (readerSwitch) return { ok: false, why: '帳號頁還有讀額度的開關：' + (readerSwitch.closest('label')?.textContent ?? readerSwitch.getAttribute('aria-label') ?? '').trim().slice(0, 30) };
     if (/讀 Grok 額度|讀 Gemini 額度|讀 Claude 額外帳號|自動換新|MiniMax/.test(page.textContent.replace(GUIDE, ''))) return { ok: false, why: '帳號頁還有讀額度的字：' + page.textContent.slice(0, 80) };
     const g = [...page.querySelectorAll('.dv-guide')].find(vis);
     if (!g) return { ok: false, why: 'Grok 沒開額度上報，帳號頁卻沒有引導句' };

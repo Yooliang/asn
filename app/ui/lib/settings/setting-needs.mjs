@@ -39,7 +39,6 @@ export const ITEM_NEEDS = build(
   group([], 'now-playing', 'file.me.showNowPlaying'),
   group([], 'app.account-name'),
   group([], 'app.ai-wake-limit'),
-  group([], 'app.other-account-auto'),
   group([], 'app.me-status', 'file.me.me'),
   group([], 'app.me-psm'),
   group([], 'app.login-logout'),
@@ -63,6 +62,7 @@ export const ITEM_NEEDS = build(
   group(['quotaReader'], 'quota-refresh', 'file.quota-readers.extra_claude_refresh'),
   group(['quotaReader'], 'quota-mm-add', 'quota-mm-remove', 'file.quota-readers.minimax'),
   group(['quotaReader'], 'quota-share', 'quota-unshare', 'quota-copy', 'quota-close', 'quota-cancel'),
+  group([], 'app.other-account-auto'),
   // 四、雲端代理
   group([], 'app.cloud-agent'),
   // 五、外觀

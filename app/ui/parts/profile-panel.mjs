@@ -12,7 +12,6 @@
 // 手機的輸入框原本是 v-model：這裡用 computed 的 get／set 包住（讀 props、寫就送 update 事件），仍是 v-model，不會多寫 HTML 屬性。
 import { AsnButton } from '../lib/core/ui-kit.mjs'
 import { AI_WAKE_LIMIT_LABEL, AI_WAKE_LIMIT_NOTE } from '../lib/settings/ai-wake-limit.mjs'
-import { OTHER_ACCOUNT_AUTO_LABEL, OTHER_ACCOUNT_AUTO_NOTE } from '../lib/settings/other-account-auto.mjs'
 import { useStack } from './layout.mjs'
 
 export const PROFILE_LAYOUTS = Object.freeze(['split', 'stack'])
@@ -34,22 +33,19 @@ export const AsnProfilePanel = {
     wakeDraft: { type: String, default: '20' },                               // （手機）AI 叫醒上限輸入框
     wakeErr: { type: String, default: '' },                                   // （手機）上限錯誤訊息
     signedIn: { type: Boolean, default: false },                              // （手機）有沒有登入（沒登入不顯示上限）
-    autoOn: { type: Boolean, default: null },                                 // （手機）換帳號後自動選繼續（#2725）；null＝讀不到，勾選框變灰
-    autoBusy: { type: Boolean, default: false },                              // （手機）正在存
-    autoMsg: { type: String, default: '' },                                   // （手機）讀不到或存不成的原因
     accountText: { type: String, default: '' },                               // （手機）「已登入：…」或「尚未登入」
     statusValue: { type: String, default: '' },                               // （手機）狀態下拉的現值
     statusOptions: { type: Object, default: () => ({}) },                     // （手機）狀態下拉的選項 { 鍵: 字 }
     psm: { type: String, default: '' },                                       // （手機）個人訊息
     loggingOut: { type: Boolean, default: false },                            // （手機）正在登出（按鈕變灰）
   },
-  emits: ['pick-avatar', 'remove-avatar', 'now-playing', 'commit-name', 'commit-wake', 'toggle-auto', 'logout','update:nameDraft', 'update:wakeDraft', 'update:statusValue', 'update:psm'],
+  emits: ['pick-avatar', 'remove-avatar', 'now-playing', 'commit-name', 'commit-wake', 'logout','update:nameDraft','update:wakeDraft', 'update:statusValue', 'update:psm'],
   setup(props, { emit }) {
     const { computed, ref } = globalThis.Vue
     const stack = useStack(props)
     const fileEl = ref(null)
     const model = key => computed({ get: () => props[key], set: v => emit(`update:${key}`, v) })
-    return { stack, fileEl, nameModel: model('nameDraft'), wakeModel: model('wakeDraft'), statusModel: model('statusValue'), psmModel: model('psm'), AI_WAKE_LIMIT_LABEL, AI_WAKE_LIMIT_NOTE, OTHER_ACCOUNT_AUTO_LABEL, OTHER_ACCOUNT_AUTO_NOTE }
+    return { stack, fileEl, nameModel: model('nameDraft'), wakeModel: model('wakeDraft'), statusModel: model('statusValue'), psmModel: model('psm'), AI_WAKE_LIMIT_LABEL, AI_WAKE_LIMIT_NOTE }
   },
   template: `<template v-if="!stack">
     <slot name="login"></slot>
@@ -86,9 +82,6 @@ export const AsnProfilePanel = {
       <p class="m-err" v-if="nameErr" role="alert">{{ nameErr }}</p>
       <label v-if="signedIn">{{ AI_WAKE_LIMIT_LABEL }}<input class="set-input" type="number" inputmode="numeric" min="0" max="200" step="1" v-model="wakeModel" enterkeyhint="done" @change="$emit('commit-wake')" @keydown.enter="$event.target.blur()"><small class="m-fine">{{ AI_WAKE_LIMIT_NOTE }}</small></label>
       <p class="m-err" v-if="wakeErr" role="alert">{{ wakeErr }}</p>
-      <label class="m-check" v-if="signedIn"><span>{{ OTHER_ACCOUNT_AUTO_LABEL }}</span><input type="checkbox" :checked="autoOn === true" :disabled="autoBusy || autoOn === null" @change="$emit('toggle-auto', $event.target)"></label>
-      <small class="m-fine" v-if="signedIn">{{ OTHER_ACCOUNT_AUTO_NOTE }}</small>
-      <p class="m-err" v-if="signedIn && autoMsg" role="alert">{{ autoMsg }}</p>
       <p class="m-acct">{{ accountText }}</p>
       <label data-toast-anchor="foot">狀態<select class="set-sel" v-model="statusModel"><option v-for="(label, key) in statusOptions" :key="key" :value="key">{{ label }}</option></select></label>
       <label data-toast-anchor="foot">個人訊息<input class="set-input" v-model="psmModel" maxlength="60" placeholder="輸入個人訊息" enterkeyhint="done" @keydown.enter="$event.target.blur()"></label>
