@@ -226,3 +226,23 @@ fn 同名視窗_現名不同的兩位_dup_windows_列得出_關得掉現名不�
     assert!(r.terminated().contains(&220) && !r.terminated().contains(&240), "{:?}", r.terminated());
     assert_eq!(r.ops.dup_windows(&ids).len(), 1, "關掉之後只剩一扇");
 }
+
+/// 內建通道工作者改名的保留名判斷走本體 `is_reserved_name`（#2813）：共用案例檔（和後台、畫面同一份）裡
+/// 該保留的名字（全形、簡體、零寬夾字、「ASN 通知」變形）都要擋；一般名字（環境沒有同名視窗）不被這條擋
+#[test]
+fn acp_改名_保留名走本體_共用案例的變形也擋() {
+    let r = rig(Opt::default());
+    let cases: Value = serde_json::from_str(include_str!("../../../../../../supabase/functions/_shared/reserved_sender_cases.json")).expect("共用案例檔是合法 JSON");
+    let (reserved, ordinary) = (cases["reserved"].as_array().unwrap(), cases["ordinary"].as_array().unwrap());
+    assert!(reserved.len() > 20 && ordinary.len() > 5);
+    for n in reserved {
+        assert!(r.ops.typed_name_in_use(n.as_str().unwrap(), NameScope::AcpRename), "該擋沒擋：{n}");
+    }
+    // 點名的變形（共用案例檔日後被改動時，這幾個不能掉）
+    for n in ["Ｘ－收發室", "登入通知收发室", "登入通知收\u{200b}發室", "ＡＳＮ 通知", "ASN 通知"] {
+        assert!(r.ops.typed_name_in_use(n, NameScope::AcpRename), "該擋沒擋：{n}");
+    }
+    for n in ordinary {
+        assert!(!r.ops.typed_name_in_use(n.as_str().unwrap(), NameScope::AcpRename), "不該擋卻擋了：{n}");
+    }
+}
