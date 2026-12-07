@@ -4,6 +4,7 @@ import { deviceNameOf, unnamedLabelOf } from './device-known.mjs'
 // 資料來源都是現有的：名單（有哪些視窗、各用哪家引擎、在線狀態）、啟動器回報（那台裝了哪些 CLI）、
 // Claude 帳號遠端回報（acct_remote_list）、本機的 Claude 帳號庫與 Codex 目前登入。沒有新增任何後台回報。
 import { launchDeviceRows } from '../partner/partner-launch-ui.mjs'
+import { partnerEngine } from '../partner/partner-ops.mjs'
 import { deviceFriends, isDeviceHidden, isDeviceOnline, isDeviceRemoved } from './device-order.mjs'
 import { MODEL_CATALOG, isTermProfile } from '../launch/model-catalog.mjs'
 import { engineKey, engineRank } from '../roster/tabs.mjs'
@@ -85,7 +86,8 @@ export function buildDeviceTree({ friends: allFriends = [], nodeOrder = [], devi
     const rep = reports[node] ?? null
     const asnOnline = Array.isArray(asn[node]) && asn[node].length > 0
     // 雲端夥伴（#930、#2867）：只標「大廠自己的雲端代理」，自己的機器（含 DGX、日本VM、Aegis）一律是電腦；只標記，不改這裡的分組與顯示
-    const engines = mine.map(f => engineKey(f))
+    // 是不是雲端代理一律用夥伴選單認的那個判斷（partnerEngine：引擎 cloud／cloud-agent，或節點種類 grok 的名單列），其餘照 engineKey
+    const engines = mine.map(f => (partnerEngine(f) === 'cloud' ? 'cloud' : engineKey(f)))
     const judged = isCloudNode({ phone, self: isSelf, asnOnline, rep: reports[node], engines })
     // 判不出來（null）就沿用本機記住的「上次判成雲端」，但名單上已經有別的引擎就不沿用（舊規則記下的自己的機器）；cloudStore＝下次要不要繼續記住（呼叫端存回本機）
     const { cloud, store: cloudStore } = rememberCloud((cloudNodes ?? []).includes(node), judged, engineEvidence(engines))

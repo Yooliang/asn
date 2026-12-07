@@ -45,7 +45,7 @@ test('讀到帳號回報之後，Aegis／日本VM 仍是「電腦」，只有雲
   const friends = [
     { node: 'A', device: '牧陽 Aegis', engine: 'aegis', status: 'idle' },
     { node: 'J', device: '日本VM', engine: 'claude', status: 'idle' },
-    { node: 'G', device: 'Grok 雲端', engine: 'cloud', status: 'idle' },
+    { node: 'G', device: 'Grok 雲端', engine: 'grok', kind: 'grok', status: 'idle' },   // 雲端代理文件的註冊寫法
     { node: 'Q', device: '辦公室', engine: 'claude', status: 'idle' },
     { node: 'R', device: '掛雲端代理的電腦', engine: 'cloud', status: 'offline' },
   ]

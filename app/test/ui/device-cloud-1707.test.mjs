@@ -9,7 +9,7 @@ import { buildDeviceTree } from '../../ui/lib/device/device-tree.mjs'
 import { acctDeviceTree, acctHeadView } from '../../ui/lib/mobile/mobile-acct.mjs'
 
 const CLOUD = 'cloud-node-grok-7Q2M'
-const friends = [{ id: `${CLOUD}/小格`, node: CLOUD, agent: '小格', nick: '小格', status: 'idle', engine: 'cloud', kind: 'grok' }]   // 存檔還原的夥伴列：沒有 device；大廠的雲端代理（引擎 cloud），#2867 之後只有這種才標雲端
+const friends = [{ id: `${CLOUD}/小格`, node: CLOUD, agent: '小格', nick: '小格', status: 'idle', engine: 'grok', kind: 'grok' }]   // 存檔還原的夥伴列：沒有 device；大廠的雲端代理（雲端代理文件的註冊寫法：引擎 grok、節點種類 grok），#2867 之後只有這種才標雲端
 const tree = () => buildDeviceTree({ friends, nodeNames: { [CLOUD]: 'Grok 雲端' }, nodeOrder: [CLOUD], selfNode: 'SELF', cloudNodes: [CLOUD], reports: { [CLOUD]: { error: 'read failed', asnOnline: false, reportedAt: '', accounts: [] } } })
 const render = async props => {
   globalThis.Vue = Vue

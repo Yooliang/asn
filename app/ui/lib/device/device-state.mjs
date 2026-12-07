@@ -52,6 +52,7 @@ export { isPhoneDevice }   // 判斷只有 node-platform.mjs 一份（#1829）
  * 名單上的引擎怎麼看（isCloudNode 與 rememberCloud 共用）：
  * 'cloud'＝全部是雲端代理；'machine'＝有認得的雲端代理以外的引擎（Claude、Pi、轉接橋等，是自己的機器）；
  * 'none'＝沒有證據：名單上沒有夥伴，或只有不認得引擎的夥伴（roster/tabs.mjs 的 engineKey 對「沒帶引擎也沒帶種類」回 'other'）
+ * engines 的每一項由呼叫端先算好：是雲端代理（partner-ops.mjs 的 partnerEngine 回 cloud，含引擎 grok＋節點種類 grok 的寫法）就給 'cloud'，其餘給 engineKey。
  */
 export function engineEvidence(engines = []) {
   const list = (engines ?? []).map(e => String(e ?? '').toLowerCase()).filter(Boolean)

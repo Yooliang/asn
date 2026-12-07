@@ -333,7 +333,7 @@ export const MCLOUD_MEMBERS = [
   officeMember(),
   { id: 'A', name: '牧陽 Aegis', agents: [{ name: '麗麗', status: 'idle', engine: 'aegis', cwd_label: '' }] },
   { id: 'J', name: '日本VM', agents: [{ name: 'jp-claude', status: 'idle', engine: 'claude', cwd_label: 'jp' }, { name: 'jp-pi', status: 'working', engine: 'pi', cwd_label: 'jp' }] },
-  { id: 'G', name: 'Grok 雲端', agents: [{ name: 'Grok正見', status: 'idle', engine: 'cloud', cwd_label: '' }] },
+  { id: 'G', name: 'Grok 雲端', kind: 'grok', agents: [{ name: 'Grok正見', status: 'idle', engine: 'grok', cwd_label: '' }] },   // 雲端代理文件的註冊寫法：引擎 grok、節點種類 grok
 ]
 export const mcloudAcctList = (now = SMOKE_NOW) => cloudAcctList(now, ['A', 'J', 'G'])
 export const MCLOUD_PROBE = { mcloud: true }
