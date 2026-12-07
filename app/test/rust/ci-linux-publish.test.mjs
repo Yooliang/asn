@@ -93,6 +93,16 @@ test('Release 上已有同名檔 → 停、不覆蓋、不上傳', async () => {
   assert.equal(gh.uploads(), 0)
 })
 
+test('Release 上已有同名的 asn-bridge 或它的 .sig → 停在產官網檔之前、不上傳（#2863）', async () => {
+  for (const name of BRIDGES.flatMap(n => [n, `${n}.sig`])) {
+    const { opts } = fixture()
+    const gh = fakeGh({ ...PUBLIC, assets: [{ name, size: 9 }] })
+    await assert.rejects(run(opts, { gh, fetchFn: fakeFetch }), e => e.message.includes(`已經有 ${name}：不覆蓋`))
+    assert.equal(gh.uploads(), 0, name)
+    assert.ok(!fs.existsSync(path.join(opts.out, 'latest.json')), `${name}：前提檢查沒過就不該有任何產出`)
+  }
+})
+
 test('signed 包缺 .sig → 停、不上傳；參數缺漏與不認得的參數會報錯', async () => {
   const { opts } = fixture()
   fs.rmSync(path.join(opts.signedDir, `${APP}.sig`))

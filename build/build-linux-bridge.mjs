@@ -53,7 +53,7 @@ export function resolvePaths({ target = DEFAULT_TARGET, targetDir = null, env = 
 
 /** cargo zigbuild 的參數。 */
 export function buildArgs({ manifest, target }) {
-  return ['zigbuild', '--manifest-path', manifest, '--release', '--no-default-features', '--bin', 'asn-bridge', '--target', target]
+  return ['zigbuild', '--manifest-path', manifest, '--release', '--locked', '--no-default-features', '--bin', 'asn-bridge', '--target', target]
 }
 
 /** 讀 ELF 標頭，確認機器型別、靜態（沒有 PT_INTERP／PT_DYNAMIC）、不含視窗函式庫字串。 */

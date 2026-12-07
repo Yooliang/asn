@@ -27,6 +27,7 @@ test('建置參數含無視窗旗標與目標', () => {
   const a = buildArgs({ manifest: 'm', target: 't' })
   assert.deepEqual(a.slice(0, 1), ['zigbuild'])
   assert.ok(a.includes('--no-default-features'))
+  assert.ok(a.includes('--locked'), '照 Cargo.lock 建，不在建置時改版本（#2863）')
   assert.equal(a[a.indexOf('--target') + 1], 't')
   assert.equal(a[a.indexOf('--bin') + 1], 'asn-bridge')
 })
