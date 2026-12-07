@@ -6,6 +6,7 @@
 //! 2. 任何一條指令逾時或連不上後，例行工作暫停一小段時間（連續失敗越停越久）；
 //!    使用者動作（按允許、看畫面、開窗、接回、關窗格…）不受暫停影響（但仍要排隊）。
 //!    「例行」由呼叫端用 [`routine`] 明確標出來，不看子指令名。
+//!    例外：呼叫端用 [`not_up_yet`] 標明「終端服務本來就還沒起來」時，連不上（cli 非 0 結束）是預期的答案，不暫停也不記失敗。
 //! 3. 每次逾時或失敗在 ui.log 寫一行：子指令名、耗時、結果。不寫畫面內容、不寫完整參數。
 //!
 //! 另外只計數、不影響上面任何判斷（#2460）：每 10 分鐘一行 `cli-gate …` 進 ui.log，依來源（[`source`] 標記）分開數實際下出去的次數，
@@ -157,20 +158,32 @@ fn tidy(st: &mut State, key: &str) {
 
 thread_local! {
     static ROUTINE: Cell<bool> = const { Cell::new(false) };
+    static NOT_UP_YET: Cell<bool> = const { Cell::new(false) };
+}
+
+/// 在 `f` 執行期間把本執行緒的 `flag` 設為真，出來就還原、panic 也還原
+fn flagged<T>(flag: &'static std::thread::LocalKey<Cell<bool>>, f: impl FnOnce() -> T) -> T {
+    struct Restore(&'static std::thread::LocalKey<Cell<bool>>, bool);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            self.0.with(|r| r.set(self.1));
+        }
+    }
+    let _restore = Restore(flag, flag.with(|r| r.replace(true)));
+    f()
 }
 
 /// 把 `f` 裡下的 cli 標成「例行」（背景讀畫面、掃已結束窗格這類背景工作）：
 /// 終端服務剛逾時時會被暫停略過，而且最多佔 [`ROUTINE_MAX`] 個位子。
 /// 其他（使用者按的、開窗、接回…）一律不要包，那些只排隊、不略過
 pub fn routine<T>(f: impl FnOnce() -> T) -> T {
-    struct Restore(bool);
-    impl Drop for Restore {
-        fn drop(&mut self) {
-            ROUTINE.with(|r| r.set(self.0));
-        }
-    }
-    let _restore = Restore(ROUTINE.with(|r| r.replace(true)));
-    f()
+    flagged(&ROUTINE, f)
+}
+
+/// 把 `f` 裡下的 cli 標成「終端服務本來就還沒起來」（#2964：沒有起過、或剛起還在等它接受連線）：
+/// cli 非 0 結束是預期的答案，不累加暫停、不寫失敗紀錄。逾時、起不來、等子程序出錯照常算
+pub fn not_up_yet<T>(f: impl FnOnce() -> T) -> T {
+    flagged(&NOT_UP_YET, f)
 }
 
 fn in_routine() -> bool {
@@ -411,6 +424,7 @@ impl CliGate {
     fn note(&self, key: &str, sub: &str, ms: u128, r: &Result<RunOutput, ExecErr>) {
         match r {
             Ok(o) if o.success => self.clear(key),
+            Ok(_) if NOT_UP_YET.with(Cell::get) => {}
             Ok(o) => {
                 let code = o.code.map_or("無結束碼".to_string(), |c| format!("結束碼 {c}"));
                 // 服務有回（例如找不到那個窗格）不算它沒回應；stderr 只拿來判斷、不寫進 log
