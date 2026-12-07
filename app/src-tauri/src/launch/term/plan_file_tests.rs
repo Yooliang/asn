@@ -58,6 +58,56 @@ fn 連結指到_plans_外面不讀() {
     assert_eq!(plan_prompt(&linked(home.join(".ssh").join("key.md")), &screen, &home, None), None);
 }
 
+/// 記下被拿去解析的路徑
+#[derive(Default)]
+struct Asked(std::cell::RefCell<Vec<PathBuf>>);
+impl Fs for Asked {
+    fn exists(&self, _p: &Path) -> bool {
+        true
+    }
+    fn read_text(&self, _p: &Path) -> Option<String> {
+        Some(PLAN.into())
+    }
+    fn real_path(&self, p: &Path) -> Option<PathBuf> {
+        self.0.borrow_mut().push(p.to_path_buf());
+        Some(p.to_path_buf())
+    }
+}
+
+#[test]
+fn 不照寫法的路徑_不拿去解析() {
+    let home = root();
+    let unasked = |shown: &str, home: &Path| {
+        let fs = Asked::default();
+        assert_eq!(plan_prompt(&fs, &screen_with(shown), home, None), None, "{shown}");
+        assert!(fs.0.borrow().is_empty(), "{shown}：{:?}", fs.0.borrow());
+    };
+    for shown in ["//host/share/.claude/plans/a.md", r"\\host\share\a.md", "~//host/share/a.md", "~/.claude/plans/../a.md", "~/other/a.md", "D:/elsewhere/a.md", ".claude/plans/a.md"] {
+        unasked(shown, &home);
+    }
+    // 就算和 plans 的字面對得上，兩個斜線開頭的也不收
+    unasked("//host/share/.claude/plans/a.md", Path::new("//host/share"));
+    // 照寫法的兩種：`~` 開頭、完整的 plans 路徑
+    for shown in ["~/.claude/plans/a.md".to_string(), format!("{}/.claude/plans/a.md", home.display())] {
+        let fs = Asked::default();
+        assert!(plan_prompt(&fs, &screen_with(&shown), &home, None).is_some(), "{shown}");
+        assert_eq!(fs.0.borrow().len(), 2, "{shown}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn 真的檔案系統_指到外面的連結不讀() {
+    let tmp = tempfile::tempdir().unwrap();
+    let plans = tmp.path().join(".claude").join("plans");
+    std::fs::create_dir_all(&plans).unwrap();
+    let outside = tmp.path().join("outside.md");
+    std::fs::write(&outside, PLAN).unwrap();
+    std::os::unix::fs::symlink(&outside, plans.join("link.md")).unwrap();
+    assert_eq!(RealFs.real_path(&plans.join("link.md")), RealFs.real_path(&outside), "要解開成指到的那個檔");
+    assert_eq!(plan_prompt(&RealFs, &screen_with("~/.claude/plans/link.md"), tmp.path(), None), None);
+}
+
 #[test]
 fn 超過後台上限就不給() {
     let tmp = tempfile::tempdir().unwrap();

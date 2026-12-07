@@ -14,15 +14,25 @@ pub(super) fn plan_prompt<F: Fs>(fs: &F, screen: &str, home: &Path, config_env: 
 
 /// 畫面寫的路徑解開連結後，要直接在 `<設定資料夾>/plans` 裡、而且是 .md
 fn plan_path<F: Fs>(fs: &F, shown: &str, home: &Path, config_env: Option<OsString>) -> Option<PathBuf> {
-    let shown = shown.replace('\\', "/");
-    let path = match shown.strip_prefix("~/") {
-        Some(rest) => home.join(rest),
-        None => PathBuf::from(&shown),
-    };
-    if !path.is_absolute() {
-        return None;
-    }
-    let plans = fs.real_path(&crate::compact_window::config_dir_from(config_env, home)?.join("plans"))?;
+    let dir = crate::compact_window::config_dir_from(config_env, home)?.join("plans");
+    let path = written_under(shown, home, &dir)?;
+    let plans = fs.real_path(&dir)?;
     let real = fs.real_path(&path)?;
     (real.parent() == Some(plans.as_path()) && real.extension().is_some_and(|e| e == "md")).then_some(real)
+}
+
+/// 解析前先照字面核對：`~` 展開後要以 plans 資料夾開頭；兩個斜線開頭、含 `..` 的不收
+fn written_under(shown: &str, home: &Path, plans: &Path) -> Option<PathBuf> {
+    let slashed = |s: &str| s.replace('\\', "/");
+    let shown = slashed(shown);
+    if shown.starts_with("//") || shown.split('/').any(|part| part == "..") {
+        return None;
+    }
+    let full = match shown.strip_prefix("~/") {
+        Some(rest) => format!("{}/{rest}", slashed(&home.to_string_lossy()).trim_end_matches('/')),
+        None => shown.clone(),
+    };
+    let prefix = format!("{}/", slashed(&plans.to_string_lossy()).trim_end_matches('/'));
+    let path = PathBuf::from(&full);
+    (full.starts_with(&prefix) && path.is_absolute()).then_some(path)
 }
