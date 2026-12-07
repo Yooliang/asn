@@ -1,0 +1,23 @@
+[
+  { "expect": "same", "note": "同一個「是有限的非負數才算數，否則 null」檢查，一個多了 Math.floor（原本還有一對逐字相同的 countOf，#2771 已收成一份，這一對改用現在的位置）",
+    "a": { "file": "app/ui/lib/usage/usage-format.mjs", "name": "countOf" },
+    "b": { "file": "app/ui/lib/roster/roster.mjs", "name": "usageNum" } },
+  { "expect": "same", "note": "都是把 token 數轉成易讀字串（#2772）",
+    "a": { "file": "app/ui/lib/usage/usage-format.mjs", "name": "fmtCount" },
+    "b": { "file": "app/ui/lib/account/usage.mjs", "name": "fmtTokens" } },
+  { "expect": "same", "note": "都是由字串算出固定的色相",
+    "a": { "file": "app/ui/lib/chat/text.mjs", "name": "hueOf" },
+    "b": { "file": "app/ui/lib/rooms/groups.mjs", "name": "roomHue" } },
+  { "expect": "soft", "note": "都是取頭像用的第一個字，但取字規則不同（一個只取字母數字、一個取第一個字元並有預設「群」）",
+    "a": { "file": "app/ui/lib/chat/text.mjs", "name": "initial" },
+    "b": { "file": "app/ui/lib/rooms/groups.mjs", "name": "roomInitial" } },
+  { "expect": "diff", "note": "無關：格式化數字 vs 算色相",
+    "a": { "file": "app/ui/lib/usage/usage-format.mjs", "name": "fmtCount" },
+    "b": { "file": "app/ui/lib/chat/text.mjs", "name": "hueOf" } },
+  { "expect": "diff", "note": "無關：取頭像字 vs 格式化 token",
+    "a": { "file": "app/ui/lib/rooms/groups.mjs", "name": "roomInitial" },
+    "b": { "file": "app/ui/lib/account/usage.mjs", "name": "fmtTokens" } },
+  { "expect": "diff", "note": "名字像、事情不同：算色相 vs 取頭像字",
+    "a": { "file": "app/ui/lib/rooms/groups.mjs", "name": "roomHue" },
+    "b": { "file": "app/ui/lib/chat/text.mjs", "name": "initial" } }
+]

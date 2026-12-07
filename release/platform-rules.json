@@ -18,7 +18,7 @@
     { "glob": "relay/asn/test/**", "platforms": [], "說明": "測試" },
     { "glob": "relay/asn/CHANGELOG.md", "platforms": [], "說明": "文件" },
     { "glob": "relay/asn/README.md", "platforms": [], "說明": "文件" },
-    { "glob": "tools/**", "platforms": [], "說明": "工具" },
+    { "glob": "tools/**", "platforms": [], "說明": "開發用小工具，不隨版發出、不進安裝包" },
     { "glob": ".github/**", "platforms": [], "說明": "CI 與 repo 設定" },
     { "glob": "docs/**", "platforms": [], "說明": "文件" },
     { "glob": "tests/**", "platforms": [], "說明": "根目錄測試（已搬到 supabase/test/；舊標籤之間的改動紀錄裡還有這個路徑，所以留著）" },
