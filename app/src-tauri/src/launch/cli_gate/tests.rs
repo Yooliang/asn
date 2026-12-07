@@ -468,6 +468,7 @@ fn 統計守門_每個呼叫來源都有標記() {
     let term = crate::settings::src_scan::module_source("launch/term.rs").replace("\r\n", "\n");
     for need in [
         "Source::ScreenWatch, || super::cli_gate::routine(|| terms.partner_screen_view(&id))",
+        "Source::ScreenWatch, || terms.other_account_continue(&id))", // 換帳號畫面代按（#2725）：本人要的動作，不算例行、不略過
         "Source::MuxWatch, || super::cli_gate::routine(|| w.pane_exit(sock, *pane, Some(nonce)))",
         "Source::View, || self.wez(&dir).get_text_escapes(",
         "Source::View, || w.get_text_escapes_history(",
@@ -475,7 +476,7 @@ fn 統計守門_每個呼叫來源都有標記() {
     ] {
         assert!(term.contains(need), "term.rs 缺：{need}");
     }
-    assert_eq!(term.matches("cli_gate::source(").count(), 4, "term.rs 的來源標記只有這四處；新增來源要一起更新這裡");
+    assert_eq!(term.matches("cli_gate::source(").count(), 5, "term.rs 的來源標記只有這五處；新增來源要一起更新這裡");
     let sw = include_str!("../screen_watch.rs");
     assert!(sw.contains("pub fn capped_total("), "夥伴畫面監看要把被擋的次數交出來");
     // 標記只影響統計：cli_gate 的判斷（run／acquire）不能讀來源
