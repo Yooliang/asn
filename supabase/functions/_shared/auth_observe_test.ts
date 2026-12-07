@@ -3,7 +3,7 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import { handleAcctAction } from "./account_switch.ts";
 import { handleAttachAction } from "./attachments.ts";
-import { nodeAction } from "./relay_ops.ts";
+import { relayCall } from "./relay_entry_testkit.ts";
 import { sigStateOf, signedUserId, signedUserState } from "./owner_sign.ts";
 
 type Call = { fn: string; args: Record<string, unknown> };
@@ -115,7 +115,7 @@ async function run(name: string, f: ReturnType<typeof fake>) {
     const deps = { rpc: f.rpc, storage: { remove: () => Promise.resolve(true) } as never };
     return await handleAttachAction(deps, { id: "H", role: "owner" }, "attach_sweep", {});
   }
-  const r = await nodeAction({ rpc: f.rpc, ring: f.ring }, { tenant: "T", node: "H" }, name, name === "reissue" ? { id: "N1" } : {});
+  const r = await relayCall({ rpc: async (fn, args) => await f.rpc(fn, args), ring: f.ring }, { tenant: "T", node: "H" }, name, name === "reissue" ? { id: "N1" } : {});
   // 邀請碼與重設碼是隨機產生的，比較時拿掉
   const body = { ...r.body };
   delete body.invite;
@@ -140,7 +140,7 @@ Deno.test("invite 被擋（forbidden）時不記錄、回應照舊", async () =>
   const f = fake();
   const rpc = (fn: string, a: Record<string, unknown>) =>
     fn === "asn_relay_invite" ? Promise.resolve({ data: { error: "forbidden" }, error: null }) : f.rpc(fn, a);
-  const r = await nodeAction({ rpc, ring: f.ring }, { tenant: "T", node: "H" }, "invite", {});
+  const r = await relayCall({ rpc, ring: f.ring }, { tenant: "T", node: "H" }, "invite", {});
   assertEquals([r.status, r.body], [403, { error: "forbidden" }]);
   assertEquals(obs(f.calls).length, 0);
 });

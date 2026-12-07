@@ -49,7 +49,6 @@ export const BATCH_SITES: readonly BatchSite[] = [
   { file: "_shared/attachments.ts", expr: "!Array.isArray(messages)", times: 2, action: null, label: "整理要回傳的信件", rule: "not_input", note: "內部資料" },
   { file: "_shared/attachments.ts", expr: "!Array.isArray(data)", times: 2, action: null, label: "解析資料庫回的附件", rule: "not_input", note: "資料庫回應" },
   { file: "_shared/agent_inbox.ts", expr: "!Array.isArray(ids)", times: 1, action: "ack", label: "確認收信編號（單一視窗）", rule: "whole_batch", note: "編號清單，壞一個整批 400；編號來自本機自己領到的信，不是外來資料" },
-  { file: "_shared/relay_ops.ts", expr: "!Array.isArray(ids)", times: 2, action: "ack", label: "確認收信編號", rule: "whole_batch", note: "同上" },
   { file: "relay/index.ts", expr: "!Array.isArray(ids)", times: 2, action: "ack", label: "確認收信編號", rule: "whole_batch", note: "同上" },
   { file: "_shared/perm_request.ts", expr: "!Array.isArray(options)", times: 1, action: "perm_req_create", label: "權限框選項", rule: "single_request", note: "同一個確認框的選項" },
   { file: "_shared/perm_request.ts", expr: "!Array.isArray(of)", times: 1, action: "perm_req_create", label: "權限框完整選項", rule: "single_request", note: "同上" },
