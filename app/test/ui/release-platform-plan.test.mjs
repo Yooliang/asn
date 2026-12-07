@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { planPlatforms, loadRules, PLATFORMS, latestTag, collectFromTags, renderTable, changedFilesSince } from '../../../release/platform_plan.mjs'
 
 const rules = loadRules()
@@ -223,6 +224,31 @@ test('#2479 relay/asn 改名 app：新位置維持原判法，舊位置的規則
   assert.deepEqual(changedFilesSince(() => oldLog, 'android-v0.2.41'), [])
   // 版號提交夾帶別的檔：不論新舊位置都整筆照算
   assert.deepEqual(changedFilesSince(() => '\x1erelease: 0.2.42 夾帶\n\nrelay/asn/package.json\nrelay/asn/ui/a.js\n', 'x').sort(), ['relay/asn/package.json', 'relay/asn/ui/a.js'])
+})
+
+// #2780 B：tools/dupcheck 是開發小工具，不隨版發出、不進安裝包。四道：規則表、打包設定、發版腳本、實際判斷
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..')
+const walk = dir => fs.existsSync(dir) ? fs.readdirSync(dir, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]) : []
+test('#2780 B tools/dupcheck 不進發版包：規則表、tauri 打包設定、發版腳本都沒有它，只改它判成不用打任何平台標籤', () => {
+  const rule = rules.find(r => r.glob === 'tools/**')
+  assert.ok(rule, 'platform-rules.json 要有 tools/**')
+  assert.deepEqual(rule.platforms, [], 'tools/** 不發版')
+  const cfgDir = path.join(repoRoot, 'app/src-tauri')
+  const confs = fs.readdirSync(cfgDir).filter(f => /^tauri.*\.json$/.test(f))
+  assert.ok(confs.includes('tauri.conf.json'))
+  for (const f of confs) {
+    const bundle = JSON.parse(fs.readFileSync(path.join(cfgDir, f), 'utf8')).bundle ?? {}
+    const res = bundle.resources
+    const paths = [...(Array.isArray(res) ? res : Object.keys(res ?? {})), ...(typeof res === 'object' && res && !Array.isArray(res) ? Object.values(res) : []), ...(bundle.externalBin ?? [])]
+    assert.deepEqual(paths.filter(p => /(^|[\\/])tools[\\/]/.test(p)), [], `${f} 的 resources／externalBin 不准含 tools/`)
+  }
+  const scripts = [...walk(path.join(repoRoot, 'release')).filter(f => f.endsWith('.mjs')), ...walk(path.join(repoRoot, 'build')),
+    ...fs.readdirSync(path.join(repoRoot, '.github/workflows')).filter(f => /^asn-release.*\.yml$/.test(f)).map(f => path.join(repoRoot, '.github/workflows', f))]
+  assert.ok(scripts.length > 5, '要真的掃到發版腳本')
+  assert.deepEqual(scripts.filter(f => fs.readFileSync(f, 'utf8').includes('tools/dupcheck')).map(f => path.relative(repoRoot, f)), [], '發版腳本與建置不准引用 tools/dupcheck')
+  const r = plan([{ file: 'tools/dupcheck/x.mjs' }])
+  assert.deepEqual(tagged(r), [], '只改 tools/dupcheck 不用打任何平台標籤')
+  assert.deepEqual(r.unknown, [])
 })
 
 test('#2010 驗收：v0.2.44..v0.2.45 這段改動（真的 git）判成電腦＋Linux，不是三平台全打', (t) => {
