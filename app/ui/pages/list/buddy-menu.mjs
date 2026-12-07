@@ -10,6 +10,7 @@ import {
   BUDDY_CONSOLE_LABEL, CONSOLE_QUERY_TIMEOUT_MS, consoleReq, engineForProfile, withTimeout
 } from '../../lib/partner/partner-launch-ui.mjs'
 import { placeMenu, placeSubmenu, submenuNext } from '../../lib/roster/menu-place.mjs'
+import { winSize } from '../../lib/core/win-size.mjs'
 import { createOpRunner, loadOpsContext } from '../../lib/partner/partner-ops-ui.mjs'
 import { LAUNCH_TRACK_POLL_MS } from '../../lib/launch/launcher-poll.mjs'
 import { initialOpsCtx, sharedWhy } from '../../lib/partner/partner-ops.mjs'
@@ -44,7 +45,7 @@ export async function openLaunchPicker(e) {
   // 「＋」靠視窗右緣：右邊放不下就往左展開、夾在視窗內（#1531：建立／加入群組只剩這個入口，選單不能有一半在視窗外）
   await nextTick()
   const m = launchPickerEl.value?.getBoundingClientRect()
-  if (m && launchPicker.value) Object.assign(launchPickerPos, placeMenu(origin, { w: m.width, h: m.height }, { w: window.innerWidth, h: window.innerHeight }))
+  if (m && launchPicker.value) Object.assign(launchPickerPos, placeMenu(origin, { w: m.width, h: m.height }, winSize()))
 }
 
 export const buddyMenu = ref('')
@@ -55,12 +56,11 @@ export const buddyMenuEl = ref(null)   // 主選單、二級選單都放在 over
 export const buddySubEl = ref(null)
 export const buddyModelBtn = ref(null)
 export const buddySubPos = reactive({ x: 0, y: 0, ready: false })
-const viewSize = () => ({ w: window.innerWidth, h: window.innerHeight })
 async function placeBuddyMenu() {
   await nextTick()
   const r = buddyMenuEl.value?.getBoundingClientRect()
   if (!r) return
-  Object.assign(buddyMenuPos, placeMenu(buddyMenuOrigin, { w: r.width, h: r.height }, viewSize()))
+  Object.assign(buddyMenuPos, placeMenu(buddyMenuOrigin, { w: r.width, h: r.height }, winSize()))
 }
 // 夥伴管理（詳情、改名、關閉視窗、換班接手、喚醒）：項目與判斷全部來自 lib/partner/partner-ops.mjs，和手機同一套
 const opsCtx = reactive(initialOpsCtx())
@@ -128,7 +128,7 @@ async function placeBuddySub() {
   const a = buddyModelBtn.value?.getBoundingClientRect()
   const r = buddySubEl.value?.getBoundingClientRect()
   if (!a || !r) return
-  Object.assign(buddySubPos, placeSubmenu(a, { w: r.width, h: r.height }, viewSize()), { ready: true })
+  Object.assign(buddySubPos, placeSubmenu(a, { w: r.width, h: r.height }, winSize()), { ready: true })
 }
 // 二級選單：滑過（或點一下、鍵盤右鍵）在右側彈出，移開／選完／Esc 收起；移開有一點延遲，滑鼠從那一項移到子選單的途中不會收掉
 export function subEvent(ev, delay = 0) {
@@ -194,7 +194,7 @@ export async function openRoomMenu(room, e) {
   roomMenu.value = { chatId: room.chatId, name: room.name }
   await nextTick()
   const r = roomMenuEl.value?.getBoundingClientRect()
-  if (r) Object.assign(roomMenuPos, placeMenu(origin, { w: r.width, h: r.height }, viewSize()))
+  if (r) Object.assign(roomMenuPos, placeMenu(origin, { w: r.width, h: r.height }, winSize()))
 }
 export function roomMenuTogglePin() { const m = roomMenu.value; closeRoomMenu(); if (m) togglePinChat(m.chatId) }
 // 夥伴操作完成：對話鍵是夥伴代號，改名不換鍵，釘選與對話紀錄都不用搬，這裡不需要再做什麼

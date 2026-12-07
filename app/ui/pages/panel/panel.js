@@ -12,6 +12,7 @@ import { plainMessage } from '../../lib/notice/plain-errors.mjs'
 import { avatarFromFile } from '../../lib/avatar/avatar-canvas.mjs'
 import { RESIZE_DIRS, createWindowHub, ctl, emit, fpShowCancel, initFrame, knownDeviceApi, resizeFrom } from '../../lib/core/tauri.mjs'
 import { installUiLog } from '../../lib/core/ui-log.mjs'
+import { winSize } from '../../lib/core/win-size.mjs'
 import { FpQrCanvas, QR_TEXT, normalizeQr } from '../../lib/device/fp-qr.mjs'
 import { FP_SHOW_TEXT, FP_SHOW_WINDOW_MS, applyFpShow, groupFp16 } from '../../lib/device/fp-show.mjs'
 import { AsnButton } from '../../lib/core/ui-kit.mjs'
@@ -76,7 +77,7 @@ const app = createApp({
       // 視窗大小記住：停下來才通知樞紐存檔（樞紐下次開這扇視窗時用）。要在下面的 await 之前掛，掛載到就緒之間調整大小才不會漏記
       window.addEventListener('resize', () => {
         clearTimeout(sizeTimer)
-        sizeTimer = setTimeout(() => emit('asn:set', { op: 'panel-size', kind, w: window.innerWidth, h: window.innerHeight }), 400)
+        sizeTimer = setTimeout(() => emit('asn:set', { op: 'panel-size', kind, ...winSize() }), 400)
       })
       // 先等四個接收處都向橋註冊完再打招呼，樞紐回的內容才不會比接收處早到；掛不起來就記一行、照送（跟以前一樣不擋）
       try { await eventHub.readyFor(['asn:panel', 'asn:settings', 'asn:state', 'asn:avatars']) } catch (e) { console.warn(`[ASN] 面板視窗的事件沒掛好（asn:panel／asn:settings／asn:state／asn:avatars），照送 panel-hello：${e?.message ?? e}`) }

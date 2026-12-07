@@ -3,6 +3,7 @@
 // 單位內小於 100 多一位小數（1.2 萬、12.3 億），100 以上取整數（168 萬、1,234 億），小數是 .0 就不寫；兆是最後一級，頂多寫「9,999 兆+」。
 // 帳號用量頁另有自己的 fmtTokens（account/usage.mjs），那一個不動；這裡只給用量列用。
 // 日期一律用這台電腦的時區、24 小時制；現在的時間由呼叫端傳進來（測試不用真時鐘）。
+import { isPositive as validMs } from '../core/value.mjs'
 
 const UNITS = Object.freeze([{ name: '萬', size: 1e4 }, { name: '億', size: 1e8 }, { name: '兆', size: 1e12 }])
 const UNIT_CARRY = 10_000   // 單位內進位後到了這個數，就換下一個單位
@@ -26,7 +27,6 @@ export function fmtCount(n) {
 
 /** 後台給的次數、token 數：有限且不小於 0 的數字取整數，其餘一律當沒有（null）。用量的資料整理（usage-model、usage-since-view）共用這一份（#2785） */
 export const countOf = v => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : null)
-const validMs = ms => typeof ms === 'number' && Number.isFinite(ms) && ms > 0
 const pad2 = n => String(n).padStart(2, '0')
 const partsOf = ms => { const d = new Date(ms); return { y: d.getFullYear(), m: d.getMonth() + 1, d: d.getDate(), hh: pad2(d.getHours()), mm: pad2(d.getMinutes()) } }
 

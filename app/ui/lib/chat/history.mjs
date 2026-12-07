@@ -4,9 +4,9 @@
 import { normalizePhotos, stripPhotoLines } from '../photo/photo.mjs'
 import { barRecordEntry } from '../status/bar-status.mjs'
 import { hasNudge, plain, stripNudge, stripReplyHead, unwrapShell } from './text.mjs'
+import { textOrNull as str } from '../core/value.mjs'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-const str = v => (typeof v === 'string' && v ? v : null)
 
 // 整理後台一則（外部資料，格式不對回 null）：{ id, fanoutId, ids, dir, body, t, deliveredAt, ackedAt, photos, replyTo, fromNode, fromName }
 // fanoutId＝扇出回信的群組 id（同一個 fanout_id 只算一則）；fromNode／fromName＝真實寄出的節點與設備名（自己寄的信用來標「從 Oppo 手機」）

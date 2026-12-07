@@ -37,8 +37,9 @@ import {
 } from './startup-prefs.mjs'
 import {
   avatars, beingViewed, core, currentSession, dims, friends, groupApi, hub, loadOlder, logs, openedRooms, pane,
-  pushLog, refreshRooms, roomBells, roomFriends, sess, sizes, sync, ui, winSize
+  pushLog, refreshRooms, roomBells, roomFriends, sess, sizes, sync, ui
 } from './core-roster.mjs'
+import { winSize } from '../../lib/core/win-size.mjs'
 import { refreshLaunchersOnBell, stopBeingViewed } from './launch-state.mjs'
 import {
   buddyOpsCtx, closeRoomMenu, onBuddyMenuPick, refreshOpsCtx, roomMenu

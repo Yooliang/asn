@@ -65,5 +65,5 @@ test('list.html：主選單與二級選單都是最外層的 fixed 元素，不�
   const js = jsSource('ui/pages/list/list.js')
   assert.match(js, /closest\('\.buddy-menu'\)/, '點到二級選單（也有 buddy-menu 樣式類別）不算點外面')
   assert.match(js, /submenuNext\(\{ open: buddyModel\.open \}, 'escape'\)/, 'Esc 先收子選單')
-  assert.match(js, /placeSubmenu\(a, \{ w: r\.width, h: r\.height \}, viewSize\(\)\)/); assert.match(js, /placeMenu\(buddyMenuOrigin/)
+  assert.match(js, /placeSubmenu\(a, \{ w: r\.width, h: r\.height \}, winSize\(\)\)/); assert.match(js, /placeMenu\(buddyMenuOrigin/)
 })

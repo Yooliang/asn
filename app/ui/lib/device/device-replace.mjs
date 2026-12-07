@@ -4,6 +4,7 @@
 import { isPhoneDevice } from './node-platform.mjs'
 import { agoText } from '../account/cloud-invite.mjs'
 import { msgOf } from '../notice/plain-errors.mjs'
+import { trimmed as str } from '../core/value.mjs'
 
 export const REPLACE_TEXT = {
   title: phone => `有一台新的${phone ? '手機' : '電腦'}連上了`,
@@ -33,8 +34,6 @@ export function lastSeenText(iso, now = Date.now()) {
   if (days < 365) return REPLACE_TEXT.lastSeen(`${Math.floor(days / 30)} 個月前`)
   return REPLACE_TEXT.lastSeen(`${Math.floor(days / 365)} 年前`)
 }
-
-const str = v => (typeof v === 'string' ? v.trim() : '')
 
 /** 後台回的 { cards } 整理成能直接畫的卡片；沒有卡、或卡上沒有候選就不出。pick＝新設備節點 → 選中的舊設備節點（沒選＝第一個） */
 export function replaceCardsView(raw, { now = Date.now(), pick = {} } = {}) {

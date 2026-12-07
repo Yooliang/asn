@@ -23,6 +23,7 @@ import { PartnerOpDialog, PartnerOpStrip, createOpRunner, loadOpsContext } from 
 import { canInviteFrom } from '../rooms/groups.mjs'
 import { offlineView } from '../rooms/group-offline.mjs'
 import { placeMenu } from '../roster/menu-place.mjs'
+import { winSize } from '../core/win-size.mjs'
 import { TERM_BACK_TIP, TERM_LABEL, TERM_TIP, TERM_WAITING_NOTE, termButtonView } from '../term/term-entry.mjs'
 import { PLATE_LABEL } from '../partner/partner-status.mjs'
 
@@ -278,7 +279,7 @@ function usePopover({ emit, anchorOf, blocked = () => false, canPick = it => it.
   async function place() {
     await nextTick()
     if (!btn.value || !pop.value) return
-    const p = placeMenu(anchorOf(btn.value.getBoundingClientRect()), { w: pop.value.offsetWidth, h: pop.value.offsetHeight }, { w: window.innerWidth, h: window.innerHeight })
+    const p = placeMenu(anchorOf(btn.value.getBoundingClientRect()), { w: pop.value.offsetWidth, h: pop.value.offsetHeight }, winSize())
     Object.assign(pos, { x: p.x, y: p.y, ready: true })
   }
   function toggle() { if (blocked()) return; open.value = !open.value; pos.ready = false; if (open.value) void place() }

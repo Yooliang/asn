@@ -12,6 +12,7 @@ import { USAGE_RECALC_TEXT, usageRecalcErrorText } from '../notice/plain-errors.
 import { CONTEXT_SHOW_PCT, CONTEXT_WARN_PCT, pctOf } from '../account/context-usage.mjs'   // pctOf：後台給的百分比（0～100 的有限數字才算，其餘當沒有）全專案只有這一份
 import { countOf, fmtCount } from './usage-format.mjs'
 import { sinceBar, sincePoint, sinceRows, sinceViewOf } from './usage-since-view.mjs'
+import { trimmed as nameOf } from '../core/value.mjs'
 
 export const USAGE_STALE_MS = 30 * 60 * 1000   // 暫定 30 分鐘；擁有者說可以調，只改這一個數字
 export const CTX_DANGER_PCT = CONTEXT_WARN_PCT   // 用量長條變紅：和名單小字變紅、自動交接是同一個數字，只在 context-usage.mjs 定義
@@ -103,8 +104,6 @@ export function mergeLocalUsage(synced, local) {
   const customConfig = typeof local.custom_config === 'boolean' ? local.custom_config : null   // 本機視窗是否用自訂設定資料夾；缺或非布林＝不明
   return { ...base, has: true, tokens, customConfig, ageSec: countOf(local.age_s) ?? base.ageSec ?? null, keptOld: local.kept_old === true }
 }
-
-const nameOf = v => (typeof v === 'string' ? v.trim() : '')
 
 /**
  * 一位夥伴的用量列要畫什麼。
