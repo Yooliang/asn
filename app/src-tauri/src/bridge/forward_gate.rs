@@ -266,6 +266,12 @@ pub fn remove_applied(dir: &Path, id: &str) {
     }
 }
 
+pub fn remove_body(dir: &Path, id: &str) {
+    if let Some(f) = file_of(dir, BODY_DIR, id) {
+        let _ = std::fs::remove_file(f);
+    }
+}
+
 pub fn read_body(dir: &Path, id: &str) -> Option<String> {
     std::fs::read_to_string(file_of(dir, BODY_DIR, id)?).ok()
 }

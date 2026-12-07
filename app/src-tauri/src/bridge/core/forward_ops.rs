@@ -85,11 +85,16 @@ impl Core {
         self.cfg.forward_exact && self.cfg.forward_hook && (self.exact_verified || self.cfg.forward_exact_unverified)
     }
 
+    /// 這一封現在走原文替換嗎：全域生效，而且這一封沒因為「改寫沒套上」被改回退回重打
+    pub(super) fn exact_for(&self, id: &str) -> bool {
+        self.exact_active() && !self.rotate.short.is_no_exact(id)
+    }
+
     /// 登記一封要交給 worker 的信（hook 與 SENT 比對用），回傳要送進 worker 的指令。
     /// 原文替換生效時：全文存內文檔、指令只帶一行佔位；內文檔寫不進去就退回舊做法（整封交給 worker）
     pub(super) fn register_forward(&mut self, id: &str, to: &str, text: &str) -> String {
         // `to` 是視窗現名：名單上的名字與送進視窗的名字是同一個，worker 的 SendMessage 靠它找視窗，hook 與 SENT 核對也比它
-        if self.exact_active() {
+        if self.exact_for(id) {
             // 重登記同一封（重送）：上一次的已套用紀錄作廢，不然這次 hook 失效時會讀到舊紀錄而假成功
             super::forward_gate::remove_applied(&self.cfg.work_dir, id);
             match super::forward_gate::write_body(&self.cfg.work_dir, id, text) {
@@ -120,6 +125,7 @@ impl Core {
     /// worker 說送出了，但已套用紀錄對不上（hook 沒換成原文、或換的不是這份）：不算轉交成功，不 ack，重送一次；再不行就走轉交失敗
     pub(super) async fn on_not_applied(&mut self, id: &str) {
         self.log.line(&format!("forward-not-applied id={id}"));
+        self.exact_rewrite_failed(id); // 這一封改走退回重打；原文替換標成未驗證並馬上重測（見 selftest.rs）
         let Some(i) = self.idx(id) else { return };
         if self.pending[i].state != State::Forwarding {
             return;
