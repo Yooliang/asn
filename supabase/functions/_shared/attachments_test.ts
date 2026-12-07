@@ -367,8 +367,8 @@ Deno.test("sendReply：齊全只有 {id}（舊客戶端看到的形狀不變）�
   assertEquals(sendReply("m1", [U(2)]), { status: 200, body: { id: "m1", attachments_missing: [U(2)] } });
 });
 
-Deno.test("額度常數：張數上限 1000、容量上限 500 MB", () => {
-  assertEquals(QUOTA_COUNT, 1000);
+Deno.test("額度常數：張數上限 50000、容量上限 500 MB", () => {
+  assertEquals(QUOTA_COUNT, 50000);
   assertEquals(QUOTA_BYTES, 500 * 1024 * 1024);
 });
 
@@ -397,12 +397,12 @@ Deno.test("attach_init：身分只取自憑證標頭，body 裡偽造的身分�
   assertEquals(args.p_ai_quota_bytes, AI_QUOTA_BYTES); // body 的 10_000_000_000 不得蓋過 Edge 常數
 });
 
-Deno.test("attach_init：預設就帶 AI 上限 p_ai_quota_*＝300 MB／600 個（階段二已啟用）", async () => {
-  assertEquals([AI_QUOTA_BYTES, AI_QUOTA_COUNT], [314572800, 600]);
+Deno.test("attach_init：預設就帶 AI 上限 p_ai_quota_*＝300 MB／50000 個（階段二已啟用）", async () => {
+  assertEquals([AI_QUOTA_BYTES, AI_QUOTA_COUNT], [314572800, 50000]);
   const f = fakeDeps({ rpc: () => INIT_OK });
   await handleAttachAction(f.deps, { id: "H" }, "attach_init", INIT_BODY, null);
   const args = initCalls(f.calls)[0].args;
-  assertEquals([args.p_ai_quota_bytes, args.p_ai_quota_count], [314572800, 600]);
+  assertEquals([args.p_ai_quota_bytes, args.p_ai_quota_count], [314572800, 50000]);
 });
 
 Deno.test("attach_init：後台還沒套用新版函式（PGRST202）→ 去掉新參數重試一次並成功；其他錯誤不重試", async () => {
