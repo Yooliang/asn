@@ -3,7 +3,8 @@
 // 純繁體中文；不顯示節點代號與夥伴 ID。node 也要能載入（測試），所以 Vue 只在元件 setup 裡才取用。
 import { AsnDialog } from '../core/dialog.mjs'
 import { showResult } from '../core/ui-kit.mjs'
-import { PARTNER_NAME_MAX, machinesByNode } from '../mobile/mobile-launch.mjs'
+import { machinesByNode } from '../mobile/mobile-launch.mjs'
+import { PARTNER_NAME_MAX } from './partner-name.mjs'
 import { launchersErrorText } from '../launch/launcher-poll.mjs'
 import { isBadRequest } from '../notice/plain-errors.mjs'
 import { NO_RECORD_CODE, isUnknownPartner, isNoPartnerTarget, ACP_NEWCONV_LABEL, ADOPT_ACK, PI_ADOPT_ACK, OP_LABEL, OP_POLL_MS, OP_PROGRESS_TEXT, PI_MODEL_PICK_ERR, PI_MODEL_REMOTE_NOTE, SELF_PULL_LABEL, buildOpRequest, dialogEngine, infoRows, opErrorText, opFormError, opProgressView, piModelChoices, selfPullPid } from './partner-ops.mjs'

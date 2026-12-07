@@ -27,20 +27,46 @@ pub enum OtherAccountScreen {
     Lookalike,
 }
 
-/// 看畫面最底下。最後一行（略過視窗名那條分隔線）必須是固定的操作提示，所以底下還有輸入框（對話內容引用同樣的字）不算
-pub fn other_account_screen(text: &str) -> Option<OtherAccountScreen> {
+/// 逐字認得的畫面各寫了什麼（#2725 ② 自動選用）。帳號是拿掉空白的字，只在記憶體裡比對兩層一不一致，不外傳、不寫進紀錄
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum OtherAccountMenu {
+    /// 第一層四個選項；`cursor` 由上到下 0～3
+    First { cursor: usize, started: String, current: String },
+    /// 第二層「繼續」（帶「之後不再問」那一句）；`cursor` 0＝Continue、1＝Go Back
+    Continue { cursor: usize, started: String, current: String },
+    /// 第二層「複製」
+    Copy,
+}
+
+/// 畫面最底下的（操作提示, 它上面的列）。最後一行（略過視窗名那條分隔線）必須是固定的操作提示，所以底下還有輸入框（對話內容引用同樣的字）不算
+fn bottom(text: &str) -> Option<(&str, Vec<&str>)> {
     let mut lines: Vec<&str> = text.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
     while lines.last().is_some_and(|l| is_rule(l)) {
         lines.pop();
     }
-    let (footer, above) = lines.split_last()?;
+    let footer = lines.pop()?;
+    Some((footer, lines))
+}
+
+/// 兩層固定畫面逐字對得上才有值
+pub fn other_account_menu(text: &str) -> Option<OtherAccountMenu> {
+    let (footer, above) = bottom(text)?;
+    match footer {
+        FIRST_FOOTER => first_menu(&above),
+        SECOND_FOOTER => second_menu(&above),
+        _ => None,
+    }
+}
+
+pub fn other_account_screen(text: &str) -> Option<OtherAccountScreen> {
+    let (footer, above) = bottom(text)?;
     let near = &above[above.len().saturating_sub(TITLE_LOOKBACK)..];
-    let (exact, looks) = match *footer {
-        FIRST_FOOTER => (first_menu(above), near.iter().any(|l| l.starts_with(FIRST_TITLE_HEAD))),
-        SECOND_FOOTER => (second_menu(above), near.iter().any(|l| l.starts_with(CONTINUE_TITLE) || l.starts_with(COPY_TITLE))),
+    let looks = match footer {
+        FIRST_FOOTER => near.iter().any(|l| l.starts_with(FIRST_TITLE_HEAD)),
+        SECOND_FOOTER => near.iter().any(|l| l.starts_with(CONTINUE_TITLE) || l.starts_with(COPY_TITLE)),
         _ => return None,
     };
-    if exact {
+    if other_account_menu(text).is_some() {
         Some(OtherAccountScreen::Exact)
     } else {
         looks.then_some(OtherAccountScreen::Lookalike)
@@ -81,49 +107,54 @@ fn take_option<'a, 'b>(lines: &'a [&'b str], head: &str) -> Option<(&'a [&'b str
 }
 
 /// 四個選項依序、恰好一個游標；上面是標題、Started as、Logged in as，兩個帳號要和選項裡寫的一字不差
-fn first_menu(lines: &[&str]) -> bool {
-    let Some((rest, c4, remember)) = take_option(lines, "Continue, and don't ask again") else { return false };
-    let Some((rest, c3, copy)) = take_option(rest, "Copy to") else { return false };
-    let [head @ .., exit, change] = rest else { return false };
+fn first_menu(lines: &[&str]) -> Option<OtherAccountMenu> {
+    let (rest, c4, remember) = take_option(lines, "Continue, and don't ask again")?;
+    let (rest, c3, copy) = take_option(rest, "Copy to")?;
+    let [head @ .., exit, change] = rest else { return None };
     let ((c1, exit), (c2, change)) = (row(exit), row(change));
-    if exit != "Exit Claude Code" || change != "Change login" || [c1, c2, c3, c4].iter().filter(|c| **c).count() != 1 {
-        return false;
+    let cursors = [c1, c2, c3, c4];
+    if exit != "Exit Claude Code" || change != "Change login" || cursors.iter().filter(|c| **c).count() != 1 {
+        return None;
     }
     let near = &head[head.len().saturating_sub(TITLE_LOOKBACK)..];
-    let Some(title) = near.iter().rposition(|l| *l == FIRST_TITLE) else { return false };
+    let title = near.iter().rposition(|l| *l == FIRST_TITLE)?;
     let accounts = squash_all(&near[title + 1..]);
-    let Some((started, current)) = accounts.strip_prefix(&squash("Started as")).and_then(|r| r.split_once(&squash("Logged in as"))) else { return false };
-    !started.is_empty()
+    let (started, current) = accounts.strip_prefix(&squash("Started as"))?.split_once(&squash("Logged in as"))?;
+    let same = !started.is_empty()
         && !current.is_empty()
         && copy == format!("{}{current}{}", squash("Copy to"), squash("and continue"))
-        && remember == format!("{}{started}→{current}", squash("Continue, and don't ask again for"))
+        && remember == format!("{}{started}→{current}", squash("Continue, and don't ask again for"));
+    let cursor = cursors.iter().position(|c| *c)?;
+    same.then(|| OtherAccountMenu::First { cursor, started: started.to_string(), current: current.to_string() })
 }
 
 /// 兩個選項 Continue／Go Back、恰好一個游標；上面是兩種標題之一，說明段落只能是固定的那幾句
-fn second_menu(lines: &[&str]) -> bool {
-    let [head @ .., go, back] = lines else { return false };
+fn second_menu(lines: &[&str]) -> Option<OtherAccountMenu> {
+    let [head @ .., go, back] = lines else { return None };
     let ((c1, go), (c2, back)) = (row(go), row(back));
     if go != "Continue" || back != "Go Back" || c1 == c2 {
-        return false;
+        return None;
     }
     let near = &head[head.len().saturating_sub(TITLE_LOOKBACK)..];
-    let Some(title) = near.iter().rposition(|l| l.starts_with(CONTINUE_TITLE) || l.starts_with(COPY_TITLE)) else { return false };
+    let title = near.iter().rposition(|l| l.starts_with(CONTINUE_TITLE) || l.starts_with(COPY_TITLE))?;
     let block = squash_all(&near[title..]);
-    let Some((heading, rest)) = block.split_once(&format!("?{}", squash(SECOND_BODY))) else { return false };
+    let (heading, rest) = block.split_once(&format!("?{}", squash(SECOND_BODY)))?;
     let (account, remember) = match (heading.strip_prefix(&squash(CONTINUE_TITLE)), heading.strip_prefix(&squash(COPY_TITLE))) {
         (Some(a), _) => (a, true),
         (_, Some(a)) => (a, false),
-        _ => return false,
+        _ => return None,
     };
     // 「複製」那一種可能多一句排程的說明；兩種都可能多一句管理員看得到
     let skip = |s: &str, sentence: &str| s.strip_prefix(&squash(sentence)).map(str::to_string).unwrap_or_else(|| s.to_string());
     let rest = if remember { rest.to_string() } else { skip(rest, LOOPS_SENTENCE) };
     let rest = skip(&rest, ADMINS_SENTENCE);
     if account.is_empty() {
-        false
-    } else if remember {
-        rest.starts_with(&squash(REMEMBER_HEAD)) && rest.ends_with(&format!("{}{account}.", squash(REMEMBER_MID)))
-    } else {
-        rest.is_empty()
+        return None;
     }
+    if !remember {
+        return rest.is_empty().then_some(OtherAccountMenu::Copy);
+    }
+    let started = rest.strip_prefix(&squash(REMEMBER_HEAD))?.strip_suffix(&format!("{}{account}.", squash(REMEMBER_MID)))?;
+    let cursor = if c1 { 0 } else { 1 };
+    (!started.is_empty()).then(|| OtherAccountMenu::Continue { cursor, started: started.to_string(), current: account.to_string() })
 }

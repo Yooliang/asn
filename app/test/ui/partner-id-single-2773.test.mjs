@@ -28,11 +28,12 @@ const BAD = [
   'q_00000000000000000001',     // 開頭不是 p_
   'p_0000000000000000000g',     // 不是十六進位
   '', 12345, null, undefined,
+  ['p_00000000000000000001'],   // 單元素陣列：只用正規式比會被轉成字串當合格
 ]
 
 test('頭像顯示：夥伴編號合格才採用夥伴自己換的圖，跟 isPartnerId 的答案一致', () => {
   for (const partnerId of [...GOOD, ...BAD]) {
-    const avatars = typeof partnerId === 'string' ? { [partnerAvatarKey(partnerId)]: PNG } : {}
+    const avatars = partnerId == null ? {} : { [partnerAvatarKey(partnerId)]: PNG }   // 圖都放好：判斷放錯了就拿得到、測試會紅
     const got = avatarFor({ id: 'W/小文', node: 'W', onRoster: true, partnerId }, { avatars })
     const want = isPartnerId(partnerId) ? { kind: 'upload', src: PNG } : { kind: 'auto', seed: 'W/小文' }
     assert.deepEqual(got, want, `partnerId=${JSON.stringify(partnerId)}`)

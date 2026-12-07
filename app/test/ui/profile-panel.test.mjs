@@ -10,6 +10,7 @@ import { mountComponent } from '../helpers/render.mjs'
 import { waitFor } from '../helpers/wait-for.mjs'
 import { ATTRS_DESKTOP, ATTRS_ANDROID, ATTRS_WEB } from '../../ui/shells/platform-attrs.mjs'
 import { AI_WAKE_LIMIT_LABEL, AI_WAKE_LIMIT_NOTE, checkAiWakeLimit } from '../../ui/lib/settings/ai-wake-limit.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { OTHER_ACCOUNT_AUTO_LABEL, OTHER_ACCOUNT_AUTO_NOTE } from '../../ui/lib/settings/other-account-auto.mjs'
 
 const calls = []
 globalThis.__TAURI__ = {
@@ -97,7 +98,11 @@ test('手機版面（stack）：大頭貼卡 → 表單卡（名字、上限、�
     assert.equal(m.find('.m-av-big').getAttribute('aria-label'), '換大頭貼')
     assert.equal(m.find('.m-pic-lg').getAttribute('width'), '112')
     const labels = m.findAll('.m-form > label').map(l => l.firstChild.textContent)
-    assert.deepEqual(labels, ['我的名字', AI_WAKE_LIMIT_LABEL, '狀態', '個人訊息'])
+    assert.deepEqual(labels, ['我的名字', AI_WAKE_LIMIT_LABEL, OTHER_ACCOUNT_AUTO_LABEL, '狀態', '個人訊息'])
+    // 換帳號後自動選繼續（#2725）：沒給值＝讀不到，勾選框變灰、不打勾
+    assert.equal(m.find('.m-form .m-check input').disabled, true)
+    assert.equal(m.find('.m-form .m-check input').checked, false)
+    assert.equal(m.findAll('.m-form small.m-fine')[2].textContent, OTHER_ACCOUNT_AUTO_NOTE)
     assert.deepEqual(m.findAll('.m-form > p').map(p => p.className + ':' + p.textContent), ['m-err:名字不能是空的', 'm-err:請輸入 0 到 200 的整數', 'm-acct:已登入：a@example.com'])
     assert.deepEqual(m.findAll('.m-form p.m-err').map(p => p.getAttribute('role')), ['alert', 'alert'])
     assert.equal(m.findAll('.m-form small.m-fine')[1].textContent, AI_WAKE_LIMIT_NOTE)
@@ -111,6 +116,18 @@ test('手機版面（stack）：大頭貼卡 → 表單卡（名字、上限、�
     assert.equal(n.find('.m-link'), null, '沒上傳過沒有「改回自動產生」')
     assert.equal(n.find('.m-err'), null)
   } finally { n.unmount() }
+})
+
+test('手機版面：換帳號後自動選繼續照值打勾，按了把勾選框交給殼', async () => {
+  const m = mountComponent(AsnProfilePanel, { ...STACK_PROPS, autoOn: true, autoMsg: '這項設定沒有存成，請稍後再試' })
+  try {
+    const box = m.find('.m-form .m-check input')
+    assert.equal(box.checked, true)
+    assert.equal(box.disabled, false)
+    assert.ok(m.findAll('.m-form p.m-err').some(p => p.textContent === '這項設定沒有存成，請稍後再試'))
+    await m.trigger(box, 'change', { checked: false })
+    assert.equal(m.emitted('toggle-auto')[0][0], box)
+  } finally { m.unmount() }
 })
 
 // ---- 事件與 v-model ----

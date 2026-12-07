@@ -46,6 +46,22 @@ fn 兩層畫面認得() {
     assert_open("第二層（複製）", &copy_confirm());
 }
 
+/// 自動選（#2725 ②）要的內容：哪一層、游標在哪、兩層寫的帳號
+#[test]
+fn 兩層畫面解出游標與帳號() {
+    use super::{OtherAccountMenu as M, other_account_menu};
+    let named = |text: String| text.replacen("<email>", "<from>", 1);
+    assert_eq!(other_account_menu(&menu()), Some(M::First { cursor: 0, started: "<email>".into(), current: "<email>".into() }));
+    let moved = menu().replace("❯ Exit", "  Exit").replace("    Change login", "  ❯ Change login");
+    assert!(matches!(other_account_menu(&moved), Some(M::First { cursor: 1, .. })));
+    // 第二層：先出現的帳號是現在登入的，「sessions started as」後面那個是原本的
+    let second = confirm().replace("sessions started as <email>", "sessions started as <from>");
+    assert_eq!(other_account_menu(&second), Some(M::Continue { cursor: 1, started: "<from>".into(), current: "<email>".into() }));
+    assert_eq!(other_account_menu(&copy_confirm()), Some(M::Copy));
+    // 第一層兩個帳號和選項裡寫的對不上＝認不得
+    assert_eq!(other_account_menu(&named(menu())), None);
+}
+
 #[test]
 fn 游標移到哪一項都認得() {
     let first = menu().replace("❯ Exit", "  Exit").replace("    Continue, and", "  ❯ Continue, and");

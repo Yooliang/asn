@@ -9,8 +9,8 @@ import {
 } from '../../lib/mobile/mobile-launch.mjs'
 import { showResult } from '../../lib/core/ui-kit.mjs'
 import {
-  POLL_MS as SECRET_POLL_MS, TEXT as SECRET_TEXT, countdownText as secretCountdown,
-  errorText as secretError, normalizeList as secretList, nextToAsk as secretNext,
+  POLL_MS as SECRET_POLL_MS, TEXT as SECRET_TEXT, countdownText,
+  errorText as secretError, normalizeList as secretList, nextToAsk,
   secretError as secretValidate
 } from '../../lib/notice/secret-ask.mjs'
 import { heldTitle, isHeldOptions } from '../../lib/notice/held.mjs'
@@ -18,14 +18,14 @@ import {
   ARM_MS as PQ_ARM_MS, POLL_MS as PQ_POLL_MS, RESULT_EVERY_MS as PQ_RESULT_MS,
   RESULT_TRIES as PQ_RESULT_TRIES, TEXT as PERMREQ_TEXT, askTitle as pqAskTitle,
   WATCH_MS as PQ_WATCH_MS, decideArgs as pqDecideArgs, errorText as pqError, normalizeList as pqList,
-  nextToAsk as pqNext, resultOf as pqResult, stillPending as pqStill, watchOutcome as pqWatchOutcome,
+  resultOf as pqResult, stillPending as pqStill, watchOutcome as pqWatchOutcome,
   AUTOCLOSE_MS as PQ_AUTOCLOSE_MS, optionsView as pqOptionsView, riskView as pqRiskView,
   truncNote as pqTruncNote
 } from '../../lib/notice/perm-ask.mjs'
 import { createHold } from '../../lib/notice/hold-press.mjs'
 import {
-  POLL_MS as TQ_POLL_MS, TEXT as TERMREQ_TEXT, countdownText as tqCountdownText,
-  decideArgs as tqDecideArgs, errorText as tqError, normalizeList as tqList, nextToAsk as tqNext
+  POLL_MS as TQ_POLL_MS, TEXT as TERMREQ_TEXT,
+  decideArgs as tqDecideArgs, errorText as tqError, normalizeList as tqList
 } from '../../lib/term/term-ask.mjs'
 import { resolveTyped } from '../../lib/partner-id.mjs'
 import { MODEL_NOTE, opLineNote, opStep, runFor, showsInSheet, viewUpdater } from '../../lib/mobile/mobile-ops.mjs'
@@ -260,7 +260,7 @@ export function useOpsRequests({
     const sec = reactive({ cur: null, secret: '', error: '', busy: false, left: 0, openErr: '' })
     const secDismissed = new Set()
     let secTimer = 0
-    const secCountdown = computed(() => secretCountdown(sec.left))
+    const secCountdown = computed(() => countdownText(sec.left))
     const secClose = () => { clearInterval(secTimer); sec.secret = ''; sec.cur = null; sec.busy = false; sec.openErr = '' }
     // 「開啟登入頁」：交給系統開（手機的 WebView 不認 target=_blank）；開不了就講白話、按鈕留著可再按
     const secOpenPage = async () => {
@@ -273,7 +273,7 @@ export function useOpsRequests({
       if (sec.busy || sec.cur || nav.sheet || !acct.value.signed_in || document.visibilityState !== 'visible') return
       let list
       try { list = secretList(await mobileAskApi.secretPending()) } catch { return /* 出口已留警告記錄，下一輪再查 */ }
-      const next = secretNext(list.filter(r => !reloginDrawer.claims(r)), secDismissed)   // 重新登入抽屜管的那一筆不另外跳密碼框（#2557）
+      const next = nextToAsk(list.filter(r => !reloginDrawer.claims(r)), secDismissed)   // 重新登入抽屜管的那一筆不另外跳密碼框（#2557）
       if (!next || nav.sheet) return
       Object.assign(sec, { cur: next, secret: '', error: '', busy: false, left: next.secondsLeft, openErr: '' })
       clearInterval(secTimer)
@@ -312,7 +312,7 @@ export function useOpsRequests({
       if (pq.busy || pq.cur || sec.cur || nav.sheet || !acct.value.signed_in || document.visibilityState !== 'visible') return
       let list
       try { list = pqList(await mobileAskApi.permReqList(), pqDeviceName) } catch { return /* 出口已留警告記錄，下一輪再查 */ }
-      const next = pqNext(list, pqDismissed)
+      const next = nextToAsk(list, pqDismissed)
       if (!next || nav.sheet) return
       Object.assign(pq, { cur: next, armed: false, busy: false, error: '', waiting: false, result: null })
       clearTimeout(pqArmTimer)
@@ -386,14 +386,14 @@ export function useOpsRequests({
     const tq = reactive({ cur: null, choice: null, error: '', busy: false, left: 0 })
     const tqDismissed = new Set()
     let tqTimer = 0
-    const tqCountdown = computed(() => tqCountdownText(tq.left))
+    const tqCountdown = computed(() => countdownText(tq.left))
     const tqClose = () => { clearInterval(tqTimer); tq.cur = null; tq.choice = null; tq.busy = false }
     const tqDeviceName = node => deviceNameOf(node, { nodeNames: nodeNames.value, friends: friends.value })
     async function checkTermReqs() {
       if (tq.busy || tq.cur || sec.cur || nav.sheet || !acct.value.signed_in || document.visibilityState !== 'visible') return
       let list
       try { list = tqList(await mobileAskApi.termReqList(), tqDeviceName) } catch { return /* 出口已留警告記錄，下一輪再查 */ }
-      const next = tqNext(list, tqDismissed)
+      const next = nextToAsk(list, tqDismissed)
       if (!next || nav.sheet) return
       Object.assign(tq, { cur: next, choice: null, error: '', busy: false, left: next.secondsLeft })
       clearInterval(tqTimer)

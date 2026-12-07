@@ -27,6 +27,16 @@ fn 安裝請求的本文_install_照舊_relogin_多帶_mode_不認得的不送()
 
 use super::*;
 
+/// #2725：舊後台會忽略這一項也不帶回來，不能拿預設值頂替、也不能當成存好了
+#[test]
+fn 換帳號自動選_後台沒帶回就回錯_不猜() {
+    assert_eq!(other_account_auto_of(&serde_json::json!({ "ai_wake_limit": 20, "other_account_auto": false })), Ok(false));
+    assert_eq!(other_account_auto_of(&serde_json::json!({ "other_account_auto": true })), Ok(true));
+    for v in [serde_json::json!({ "ai_wake_limit": 20 }), serde_json::json!({ "other_account_auto": "true" })] {
+        assert!(other_account_auto_of(&v).is_err(), "{v}");
+    }
+}
+
 #[test]
 fn 守門_手機替電腦登入_那台要是這支手機確認過指紋的才取代碼() {
     let src = include_str!("../account.rs").replace("\r\n", "\n");

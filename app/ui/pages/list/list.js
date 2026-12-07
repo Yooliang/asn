@@ -71,7 +71,8 @@ import { backgroundRestoreNoticeText } from '../../lib/partner/partner-launch-no
 import { ONBOARD_STORE } from '../../lib/onboard/onboard.mjs'
 import { PinDot } from '../../lib/chat/pin-dot.mjs'
 import { vendorIconSvg } from '../../lib/roster/vendor-icons.mjs'
-import { PARTNER_NAME_MAX, PI_REMOTE_VERSION_NOTE } from '../../lib/mobile/mobile-launch.mjs'
+import { PI_REMOTE_VERSION_NOTE } from '../../lib/mobile/mobile-launch.mjs'
+import { PARTNER_NAME_MAX } from '../../lib/partner/partner-name.mjs'
 import { accountLine, codexLine } from '../../lib/account/claude-accounts.mjs'
 import { createQuotaReaders, quotaReadersView } from '../../lib/account/quota-readers.mjs'
 import { installView } from '../../lib/launch/agent-install.mjs'
@@ -97,14 +98,14 @@ import {
   notifyPrefs, nowPlaying, releases, reloadReleases, savedMe, showNowPlaying, skin, trayOk, upd
 } from './startup-prefs.mjs'
 import {
-  asnBadge, asnMap, avOf, avatars, conn, connWhy, core, dims, dismissNotSaved, dismissReloginBar,
+  asnBadge, asnMap, avOf, avatars, beingViewed, conn, connWhy, core, dims, dismissNotSaved, dismissReloginBar,
   askLocalNotice, cancelLocalNotice, confirmLocalNotice, dismissLocalNotice, friends, goLogin, hub, loadOlder, localConfirm, localNotices, logs, lookNow, meAv, mineViewApi, nodeNames, openedRooms,
   partnerSync, pollOpenWindows, pushLog, refreshRooms, reloginBar, remoteBtn,
   requestRemoteUpdate, retryPartnerSync, retryRoster, retrySysAlert, roomFriends, roomRows, roomsNote,
   rosterFail, sess, setOnSignedIn, sizes, sync, sysAlert, ui, usageShare
 } from './core-roster.mjs'
 import {
-  addLaunchCwd, addSuggestedCwd, beingViewed, cliStatus, cliStatusBusy, cliTools, closeLaunchNotice,
+  addLaunchCwd, addSuggestedCwd, cliStatus, cliStatusBusy, cliTools, closeLaunchNotice,
   forgetKnown, known, launchCwdMsg, launchMsg, launchNotice, launchPrefs, openLaunchLogFolder, piSetup,
   refreshCliStatus, refreshCliTools, remotePiModelsFor, removeLaunchCwd, renameDevice, replaceFlow,
   replaceSt, runPiSetup, saveLaunchPrefs, setKnownLoginOk, showLaunchNotice, stopBeingViewed,

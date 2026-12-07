@@ -75,6 +75,7 @@ const defaults = () => {
     { token: 'autoCheck', startsWith: autoCheckFromSaved(undefined) ? '開' : '關' },
     { token: 'now-playing', startsWith: normalizeNowPlaying(undefined) ? '開' : '關' },
     { token: 'app.ai-wake-limit', startsWith: String(AI_WAKE_LIMIT_DEFAULT) },
+    { token: 'app.other-account-auto', startsWith: '開', code: [['../supabase/migrations/20261207210000_other_account_auto.sql', /'other_account_auto'\) is distinct from 'false'::jsonb/]] },
     { token: 'app.me-status', includes: ['在線'], code: [['ui/pages/list/list.js', /reactive\(\{ psm: '', status: 'online'/]] },
     { token: 'app.me-psm', startsWith: '空白', code: [['ui/pages/list/list.js', /reactive\(\{ psm: '', status: 'online'/]] },
     { token: 'known-login-ok', startsWith: '關', code: [['src-tauri/src/device/device_id.rs', /login_ok: false/]] },

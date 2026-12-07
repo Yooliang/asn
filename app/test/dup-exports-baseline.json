@@ -79,13 +79,6 @@
       "ui/lib/mobile/mobile-known-peers.mjs"
     ]
   },
-  "PARTNER_NAME_MAX": {
-    "copies": 2,
-    "files": [
-      "ui/lib/mobile/mobile-launch.mjs",
-      "ui/lib/partner/partner-name.mjs"
-    ]
-  },
   "POLL_MS": {
     "copies": 11,
     "files": [
@@ -171,20 +164,6 @@
       "ui/lib/term/term-ask.mjs"
     ]
   },
-  "USAGE_RECALC_TEXT": {
-    "copies": 2,
-    "files": [
-      "ui/lib/notice/plain-errors.mjs",
-      "ui/lib/usage/usage-model.mjs"
-    ]
-  },
-  "USAGE_SINCE_TEXT": {
-    "copies": 2,
-    "files": [
-      "ui/lib/notice/plain-errors.mjs",
-      "ui/lib/usage/usage-model.mjs"
-    ]
-  },
   "WHY_MAX": {
     "copies": 2,
     "files": [
@@ -204,13 +183,6 @@
     "files": [
       "ui/pages/list/core-roster.mjs",
       "ui/pages/m/boot.mjs"
-    ]
-  },
-  "beingViewed": {
-    "copies": 2,
-    "files": [
-      "ui/pages/list/core-roster.mjs",
-      "ui/pages/list/launch-state.mjs"
     ]
   },
   "bridge": {
@@ -278,11 +250,10 @@
     ]
   },
   "countdownText": {
-    "copies": 3,
+    "copies": 2,
     "files": [
       "ui/lib/notice/askpass-dialog.mjs",
-      "ui/lib/notice/secret-ask.mjs",
-      "ui/lib/term/term-ask.mjs"
+      "ui/lib/notice/secret-ask.mjs"
     ]
   },
   "createWindowHub": {
@@ -290,13 +261,6 @@
     "files": [
       "ui/lib/core/event-hub.mjs",
       "ui/lib/core/tauri.mjs"
-    ]
-  },
-  "dateText": {
-    "copies": 2,
-    "files": [
-      "ui/lib/device/device-identity.mjs",
-      "ui/lib/device/device-known.mjs"
     ]
   },
   "decideArgs": {
@@ -394,13 +358,6 @@
       "ui/lib/update/update.mjs"
     ]
   },
-  "isPhoneDevice": {
-    "copies": 2,
-    "files": [
-      "ui/lib/device/device-state.mjs",
-      "ui/lib/device/node-platform.mjs"
-    ]
-  },
   "isPinned": {
     "copies": 2,
     "files": [
@@ -448,14 +405,6 @@
     "files": [
       "ui/lib/chat/actionbar.mjs",
       "ui/lib/core/ui-kit.mjs"
-    ]
-  },
-  "nextToAsk": {
-    "copies": 3,
-    "files": [
-      "ui/lib/notice/perm-ask.mjs",
-      "ui/lib/notice/secret-ask.mjs",
-      "ui/lib/term/term-ask.mjs"
     ]
   },
   "nodeFacts": {
@@ -558,13 +507,6 @@
       "ui/pages/list/launch-state.mjs"
     ]
   },
-  "renameErrorText": {
-    "copies": 2,
-    "files": [
-      "ui/lib/mobile/mobile-known-peers.mjs",
-      "ui/lib/notice/plain-errors.mjs"
-    ]
-  },
   "roomBells": {
     "copies": 2,
     "files": [
@@ -577,13 +519,6 @@
     "files": [
       "ui/lib/roster/merge.mjs",
       "ui/lib/tasks/task-tree.mjs"
-    ]
-  },
-  "totalUnread": {
-    "copies": 2,
-    "files": [
-      "ui/lib/mobile/mobile.mjs",
-      "ui/lib/settings/prefs.mjs"
     ]
   },
   "unnumberedList": {

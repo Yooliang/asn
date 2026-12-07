@@ -445,6 +445,37 @@ pub async fn auth_ai_wake_limit_set(auth: State<'_, AuthState>, limit: i64) -> R
     Ok(v.get("ai_wake_limit").and_then(Value::as_i64).unwrap_or(limit))
 }
 
+/// 帳號設定回應裡的「換帳號後自動選繼續」（#2725）。沒帶回這一項＝後台還不認得：不猜它的值，回錯
+pub fn other_account_auto_of(v: &Value) -> Result<bool, String> {
+    v.get("other_account_auto").and_then(Value::as_bool).ok_or_else(|| "這項設定暫時讀不到，請稍後再試".to_string())
+}
+
+/// 讀「換帳號後自動選繼續」（預設開）
+#[tauri::command]
+pub async fn auth_other_account_auto_get(auth: State<'_, AuthState>) -> Result<bool, String> {
+    let c = ctx()?;
+    let token = auth.access_token(&c.client, &c.auth_base, &c.anon).await?;
+    let v = call(&c.client, &c.relay_url, &token, "account_settings", None, json!({})).await?;
+    let on = other_account_auto_of(&v)?;
+    #[cfg(desktop)]
+    crate::launch::auto_continue::set_wanted(on);
+    Ok(on)
+}
+
+/// 改「換帳號後自動選繼續」。後台沒帶回改好的值（舊後台會忽略這一項）就算沒存成，不顯示成功
+#[tauri::command]
+pub async fn auth_other_account_auto_set(auth: State<'_, AuthState>, on: bool) -> Result<bool, String> {
+    let c = ctx()?;
+    let token = auth.access_token(&c.client, &c.auth_base, &c.anon).await?;
+    let v = call(&c.client, &c.relay_url, &token, "account_settings", None, json!({ "other_account_auto": on })).await?;
+    if other_account_auto_of(&v)? != on {
+        return Err("這項設定沒有存成，請稍後再試".into());
+    }
+    #[cfg(desktop)]
+    crate::launch::auto_continue::set_wanted(on);
+    Ok(on)
+}
+
 /// 設備順序同步（帳號層）：order／shown／removed 是節點鍵陣列，rev 是毫秒時間戳；規則與後台 asn_account_device_prefs 一致
 /// （每個陣列最多 200 個、元素 1～32 字的英數與 _-、不重複）。不合格整份拒絕
 pub fn clean_device_prefs(v: &Value) -> Result<Value, String> {

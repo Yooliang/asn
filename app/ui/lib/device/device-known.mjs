@@ -109,7 +109,5 @@ export function removedDevices(rows, peers) {
   return { items: [...restore, ...forget], count: restore.length + forget.length }
 }
 
-export { dateText }   // 「第一次連線」的日期 YYYY/MM/DD（已移除的設備區用，#1860）；寫法在 device-identity.mjs（和 dateTimeText 同一份）
-
 /** 手機列顯示的短指紋：前 8 字，4 個一組 */
 export const shortFp = fp => String(fp ?? '').replace(/\s+/g, '').slice(0, 8).replace(/(.{4})(?=.)/, '$1 ')

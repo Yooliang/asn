@@ -1,7 +1,8 @@
 // 「設備」頁每一台、每一家 AI 的狀態（device-state.mjs；todo-next-174 的 B，#650）
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { CORE_VENDORS, LOGIN_VENDOR_KEYS, REPORT_FRESH_MS, STATE, STATE_TEXT, installAction, isPhoneDevice, loginAction, reportFreshness, vendorState } from '../../ui/lib/device/device-state.mjs'
+import { CORE_VENDORS, LOGIN_VENDOR_KEYS, REPORT_FRESH_MS, STATE, STATE_TEXT, installAction, loginAction, reportFreshness, vendorState } from '../../ui/lib/device/device-state.mjs'
+import { isPhoneDevice } from '../../ui/lib/device/node-platform.mjs'
 import { buildDeviceTree } from '../../ui/lib/device/device-tree.mjs'
 
 const NOW = Date.parse('2026-11-02T12:00:00Z')

@@ -2,7 +2,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { ARM_MS, AUTOCLOSE_MS, TEXT, ruleSegments, askTitle, WATCH_MS, decideArgs, nextToAsk, normalizeList, resultOf, stillPending, watchOutcome } from '../../ui/lib/notice/perm-ask.mjs'
+import { ARM_MS, AUTOCLOSE_MS, TEXT, ruleSegments, askTitle, WATCH_MS, decideArgs, normalizeList, resultOf, stillPending, watchOutcome } from '../../ui/lib/notice/perm-ask.mjs'
+import { nextToAsk } from '../../ui/lib/notice/secret-ask.mjs'
 import { normalizeNav, permReqNav } from '../../ui/lib/mobile/mobile.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
