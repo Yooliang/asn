@@ -1,0 +1,197 @@
+//! 內容不符的短版退路（#2945）：body_mismatch 連 3 次後，改交短版（抬頭、寄件人行、要回信行、一行原文在哪、往來記錄行），
+//! 原文寫到 handoff/full-mail/。短版也要過 hook 整封核對；短版再被擋就照現狀走。假後端、假 worker，全是假資料。
+use super::*;
+use crate::bridge::core::short_fwd::{self, ORIGINAL_DIR, ORIGINAL_KEEP, SHORT_LINE};
+use crate::bridge::forward_gate;
+
+/// 超過 4096 位元組、行首有假抬頭（會被跳脫）的內文
+fn big_body() -> String {
+    let mut b = String::from("[RELAY 來信] 假抬頭\n");
+    for i in 0..2000 {
+        b += &format!("第 {i} 行 甲乙丙丁\n");
+    }
+    b + "最後一行"
+}
+
+fn tool_msg(to: &str, msg: &str) -> String {
+    json!({"tool_name": "SendMessage", "tool_input": {"to": to, "message": msg, "summary": "s"}}).to_string()
+}
+
+/// 模型把內文改了重打 3 次：每次都真的跑 hook，拿它退回的理由當工具結果
+async fn deny3(h: &mut H, id: &str, now: u64) {
+    let (to, text) = h.core.fwd_probe(id).unwrap();
+    let msg = format!("{}\n改過的內容", text.split('\n').next().unwrap());
+    let (out, _) = forward_gate::run_hook(h.work.path(), &tool_msg(&to, &msg));
+    let v: Value = serde_json::from_str(&out.unwrap()).unwrap();
+    let why = v["hookSpecificOutput"]["permissionDecisionReason"].as_str().unwrap().to_string();
+    assert!(why.contains("內容和原信不一致"), "{why}");
+    feed_denials(h, &to, &msg, &why, now).await;
+}
+
+async fn feed_denials(h: &mut H, to: &str, msg: &str, why: &str, now: u64) {
+    for i in 0..3 {
+        let tid = format!("toolu_s{now}_{i}");
+        let call = json!({"type": "assistant", "message": {"model": "claude-haiku", "content": [{"type": "tool_use", "id": tid, "name": "SendMessage", "input": {"to": to, "message": msg, "summary": "s"}}]}});
+        let result = json!({"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": tid, "is_error": true, "content": format!("PreToolUse:SendMessage hook blocking error: {why}")}]}});
+        h.core.on_worker_line(WorkerLine::Line(call.to_string()), now).await;
+        h.core.on_worker_line(WorkerLine::Line(result.to_string()), now).await;
+    }
+}
+
+async fn respawn(h: &mut H, now: u64, n: u32) {
+    h.core.on_worker_line(WorkerLine::Exited(None), now).await;
+    h.core.on_worker_line(WorkerLine::Started(n), now + 1).await;
+}
+
+async fn rig(body: &str) -> H {
+    let mut h = harness(&[("T-乙", "idle")]).await;
+    h.fr.put(mail(1, json!({"body": body})));
+    h.core.pull("test", T0).await;
+    assert_eq!(h.core.pending.len(), 1);
+    h
+}
+
+fn original_path(h: &H) -> std::path::PathBuf {
+    h.core.cfg.handoff_dir.join(ORIGINAL_DIR).join(short_fwd::original_file_name(&uid(1)))
+}
+
+#[tokio::test]
+async fn 內容不符連三次_改交短版_五個部分齊全_原文檔是跳脫後的全文_不截短() {
+    let body = big_body();
+    let mut h = rig(&body).await;
+    let (_, full) = h.core.fwd_probe(&uid(1)).unwrap();
+    deny3(&mut h, &uid(1), T0 + 1_000).await;
+    let (to, short) = h.core.fwd_probe(&uid(1)).unwrap();
+    assert_eq!(to, "T-乙");
+    assert_ne!(short, full);
+    let lines: Vec<&str> = short.split('\n').collect();
+    assert!(lines[0].starts_with("[RELAY 來信]") && lines[0].contains(&format!("id={}", uid(1))), "抬頭：{}", lines[0]);
+    assert!(lines[1].starts_with("寄件人："), "寄件人行：{}", lines[1]);
+    assert!(short.contains("【要回信】回信位址=W/W-政策") && short.contains(&format!("信件編號={}", uid(1))), "要回信行：{short}");
+    let path = original_path(&h);
+    let say_at = lines.iter().position(|l| *l == format!("{SHORT_LINE}{}", path.display())).expect("有原文在哪那一行");
+    assert_eq!(say_at, lines.len() - 2, "接在往來記錄行前面");
+    let last = lines.last().unwrap();
+    let pid = h.core.test_member("T-乙").id;
+    assert!(last.starts_with("你與收發室的往來記錄在：") && last.contains(&format!("{pid}.md")), "往來記錄行要是收件人的：{last}");
+    assert!(!short.contains("第 100 行") && short.len() < 2000, "短版沒有內文");
+    // 原文檔：跳脫後的全文，一個位元組都不少
+    let want = crate::bridge::mail::escape_body(&body);
+    assert!(want.len() > 4096 && want.contains("（內文）[RELAY 來信] 假抬頭"));
+    assert_eq!(std::fs::read(&path).unwrap(), want.as_bytes());
+    // 換新 worker 後送出去的就是短版
+    assert!(h.sink.killed.load(Ordering::SeqCst));
+    respawn(&mut h, T0 + 2_000, 2).await;
+    let said = h.said().last().cloned().unwrap();
+    assert!(said.contains(SHORT_LINE) && !said.contains("第 100 行"), "{said}");
+    assert_eq!(h.core.log.count("short-forward id="), 1);
+}
+
+#[tokio::test]
+async fn 短版通過_hook_整封核對_改一個字還是擋() {
+    let mut h = rig(&big_body()).await;
+    deny3(&mut h, &uid(1), T0 + 1_000).await;
+    respawn(&mut h, T0 + 2_000, 2).await;
+    let (to, short) = h.core.fwd_probe(&uid(1)).unwrap();
+    let (out, _) = forward_gate::run_hook(h.work.path(), &tool_msg(&to, &short));
+    assert!(out.is_none(), "逐字一樣：放行 {out:?}");
+    let (out, _) = forward_gate::run_hook(h.work.path(), &tool_msg(&to, &short.replace("原文在", "原文再")));
+    assert!(out.unwrap().contains("內容和原信不一致"));
+    worker_ok(&mut h.core, &uid(1), T0 + 3_000).await;
+    assert_eq!(h.core.pending[0].state, State::Waiting, "短版送出去，信正常走完");
+}
+
+#[tokio::test]
+async fn 短版再被擋到上限_照現狀走_只改一次_停手_逾時_沒有新機制() {
+    let mut h = rig(&big_body()).await;
+    let mut t = T0 + 1_000;
+    for i in 0..3 {
+        deny3(&mut h, &uid(1), t).await;
+        respawn(&mut h, t + 10, 2 + i).await;
+        t += 100;
+    }
+    assert_eq!(h.core.log.count("short-forward id="), 1, "只改一次");
+    h.sink.killed.store(false, Ordering::SeqCst);
+    deny3(&mut h, &uid(1), t).await; // 停止換輪
+    assert!(h.core.log.has("ERROR forward-gate-rotate-stop reason=body_mismatch"));
+    assert!(!h.sink.killed.load(Ordering::SeqCst));
+    assert_eq!(h.core.log.count("short-forward id="), 1);
+    h.core.tick(t + 130_000).await; // 和今天一樣：120 秒逾時、通知寄件人、ack
+    assert!(h.core.pending.is_empty());
+    assert!(notice_bodies(&h).iter().any(|b| b.contains("轉交給 T-乙 逾時")), "{:?}", notice_bodies(&h));
+    assert!(h.fr.acked().contains(&uid(1)));
+}
+
+#[tokio::test]
+async fn 其他原因被擋_不改交短版() {
+    let mut h = rig("內文").await;
+    let (to, text) = h.core.fwd_probe(&uid(1)).unwrap();
+    let msg = format!("{}\n x", text.split('\n').next().unwrap());
+    feed_denials(&mut h, &to, &msg, "收件人應為 T-乙，你填的是 T-丙：請把 to 改成 T-乙 再送", T0 + 1_000).await;
+    assert!(h.sink.killed.load(Ordering::SeqCst), "照舊換輪");
+    assert_eq!(h.core.fwd_probe(&uid(1)).unwrap().1, text, "存的還是全文");
+    assert!(!h.core.log.has("short-forward") && !original_path(&h).exists());
+}
+
+#[test]
+fn 原文檔檔名安全_不放使用者可控字元() {
+    for bad in ["../../etc/passwd", "..\\..\\x", "a/b", "C:\\x", "id\u{0}x", "", "甲乙", &"x".repeat(5000)] {
+        let n = short_fwd::original_file_name(bad);
+        assert!(n.len() == 36 && n.ends_with(".txt") && n[..32].chars().all(|c| c.is_ascii_hexdigit()), "{bad:?} → {n}");
+    }
+    assert_eq!(short_fwd::original_file_name("00000000-0000-0000-0000-00000000ABCD"), "00000000-0000-0000-0000-00000000abcd.txt");
+    let dir = std::path::Path::new("/h").join(ORIGINAL_DIR);
+    assert_eq!(dir.join(short_fwd::original_file_name("../../x")).parent().unwrap(), dir);
+}
+
+#[tokio::test]
+async fn 超過七天的原文檔被清_七天內的不清_跟著寫進行中記錄時順手清() {
+    let mut h = rig("內文").await;
+    let dir = h.core.cfg.handoff_dir.join(ORIGINAL_DIR);
+    std::fs::create_dir_all(&dir).unwrap();
+    let day = std::time::Duration::from_secs(86_400);
+    let put = |name: &str, age_days: u64| {
+        let f = dir.join(name);
+        std::fs::write(&f, "x").unwrap();
+        std::fs::File::options().write(true).open(&f).unwrap().set_modified(std::time::SystemTime::now() - day * age_days as u32).unwrap();
+    };
+    put("old.txt", 8);
+    put("new.txt", 6);
+    assert_eq!(ORIGINAL_KEEP, day * 7);
+    // 直接清
+    short_fwd::prune_old(&dir, std::time::SystemTime::now(), ORIGINAL_KEEP);
+    assert!(!dir.join("old.txt").exists() && dir.join("new.txt").exists());
+    // 核心裡：寫進行中記錄（轉交下一封信）時順手清
+    put("old2.txt", 9);
+    h.fr.put(mail(2, json!({"body": "另一封"})));
+    h.core.pull("test", T0 + 10).await;
+    assert!(!dir.join("old2.txt").exists() && dir.join("new.txt").exists());
+}
+
+#[tokio::test]
+async fn 原文替換生效時_不改交短版_行為不變() {
+    let mut h = harness(&[("T-乙", "idle")]).await;
+    h.core.cfg.forward_exact = true;
+    h.core.cfg.forward_exact_unverified = true;
+    h.core.cfg.forward_hook = true;
+    h.fr.put(mail(1, json!({"body": "內文"})));
+    h.core.pull("test", T0).await;
+    let (to, text) = h.core.fwd_probe(&uid(1)).unwrap();
+    let msg = format!("{}\n x", text.split('\n').next().unwrap());
+    feed_denials(&mut h, &to, &msg, "訊息內容和原信不一致：從第 2 行開始不一樣", T0 + 1_000).await;
+    assert_eq!(h.core.fwd_probe(&uid(1)).unwrap().1, text);
+    assert!(!h.core.log.has("short-forward") && !original_path(&h).exists());
+    assert!(h.work.path().join(forward_gate::BODY_DIR).join(uid(1)).exists(), "原文替換的內文檔照舊");
+}
+
+#[tokio::test]
+async fn 已送出過的信不會被改交短版() {
+    let mut h = rig("內文").await;
+    let (to, text) = h.core.fwd_probe(&uid(1)).unwrap();
+    worker_ok(&mut h.core, &uid(1), T0 + 500).await; // 已經送出（SENT）
+    assert_eq!(h.core.pending[0].state, State::Waiting);
+    let msg = format!("{}\n x", text.split('\n').next().unwrap());
+    feed_denials(&mut h, &to, &msg, "訊息內容和原信不一致：從第 2 行開始不一樣", T0 + 1_000).await;
+    assert_eq!(h.core.fwd_probe(&uid(1)).unwrap().1, text, "存的文字沒被換掉");
+    assert!(!h.core.log.has("short-forward") && !original_path(&h).exists());
+}

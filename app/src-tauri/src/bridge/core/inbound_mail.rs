@@ -191,8 +191,9 @@ impl Core {
         let body = attach::notes_for(&mail::escape_body(&m.body), &m.attachments, self.cfg.attach_cmd.as_deref());
         // 自動回信的 worker 由橋代寄回答：不附「請用 asn_send 回信」那行
         let pre_engine = if self.is_respond(Some(&to)) { "respond".to_string() } else { self.engine_of(Some(&to)) };
-        let text = format!("{}\n{}{}{}{}", mail_head(&m, &self.engine_label_of(Some(&to))), mail::insert_await_line(mail::preamble_late_kind(&m, &pre_engine, late, self.held_auth.contains(&m.id)), await_at), if resend_note.is_empty() { String::new() } else { format!("{resend_note}\n") }, if note.is_empty() { String::new() } else { format!("{note}\n") }, body);
-        let text = self.with_path_line(text, Some(&to));
+        // 內文之前的全部（抬頭、說明行、延遲說明）另外留一份：內容不符的短版退路用它（見 short_fwd.rs）
+        let pre_body = format!("{}\n{}{}{}", mail_head(&m, &self.engine_label_of(Some(&to))), mail::insert_await_line(mail::preamble_late_kind(&m, &pre_engine, late, self.held_auth.contains(&m.id)), await_at), if resend_note.is_empty() { String::new() } else { format!("{resend_note}\n") }, if note.is_empty() { String::new() } else { format!("{note}\n") });
+        let text = self.with_path_line(format!("{pre_body}{body}"), Some(&to));
         match self.deliver_at(&m.id, Some(&to), &target, &text) {
             Ok(_) => {
                 self.log.line(&format!("handed id={} from={}/{} to={target}", m.id, m.from_node, from_agent));
@@ -203,6 +204,7 @@ impl Core {
                 self.fwd_origin.insert(m.id.clone().into(), origin.clone());
                 if !self.is_respond(Some(&to)) && self.via_worker(Some(&to)) {
                     self.fwd_items.insert(m.id.clone().into(), HeldItem { mail: m.clone(), raw: raw.clone(), received_at: late.unwrap_or(self.now) });
+                    self.rotate.short.note(&m.id, pre_body, body);
                 }
                 let names: Vec<String> = m.attachments.iter().map(|a| a.name.clone()).collect();
                 self.corr_note(Some(&to), Dir::Received, &Self::node_agent(&m.from_node, &from_agent), &target, &m.id, &m.body, &names);

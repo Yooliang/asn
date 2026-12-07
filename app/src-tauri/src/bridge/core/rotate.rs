@@ -30,16 +30,11 @@ pub(in super::super) struct RotateState {
     manual_tries: usize,
     /// 上次通知的時間：(視窗名, 是不是「需要人工處理」) → 毫秒
     notice_at: HashMap<(String, bool), u64>,
-    /// 連換 3 輪還是被擋之後，留在信箱等重試的信（#2945，見 forward_retry.rs）
-    pub(super) retry: super::forward_retry::RetryBook,
+    /// 內容不符的短版退路的來源與已改交的編號（#2945，見 short_fwd.rs）
+    pub(super) short: super::short_fwd::ShortBook,
 }
 
 impl RotateState {
-    /// 下一個新 worker 起來時，把轉交中的信照原文重送（重試也走這條）
-    pub(super) fn mark_resend(&mut self) {
-        self.resend = true;
-    }
-
     #[cfg(test)]
     pub(in super::super) fn chain(&self) -> u32 {
         self.chain
@@ -85,7 +80,8 @@ impl Core {
     }
 
     /// 一次被閘門擋下：同一類就累計，不同類就從 1 重數
-    pub(super) async fn on_gate_denied(&mut self, kind: DenyKind) {
+    /// `id`＝這次被擋的訊息帶的信件編號（認不出就是 None）
+    pub(super) async fn on_gate_denied(&mut self, kind: DenyKind, id: Option<String>) {
         if self.cfg.respond.is_some() {
             return; // 自動回信模式沒有轉交閘門
         }
@@ -105,8 +101,13 @@ impl Core {
         if self.rotate.chain >= ROTATE_MAX_CHAIN {
             self.log.line(&format!("ERROR forward-gate-rotate-stop reason={} count={n} rotations={}: still blocked after {} fresh conversations, auto-rotate stopped, needs manual handling", kind.code(), self.rotate.chain, self.rotate.chain));
             self.rotate_manual(&window, kind, n).await;
-            self.retry_on_stop().await; // 信不丟：留在信箱，退避重試（#2945）
             return;
+        }
+        // 內容不符連 3 次：換新 worker 之前，這封改交短版（原文寫檔），重送的就是短版（#2945）
+        if kind == DenyKind::BodyMismatch {
+            if let Some(id) = id.as_deref() {
+                self.short_swap(id);
+            }
         }
         self.rotate.chain += 1;
         self.log.line(&format!("WARN forward-gate-rotate reason={} count={n} rotation={}/{}: same gate denial in a row, replacing the mailbox worker conversation (queued forwards will be resent)", kind.code(), self.rotate.chain, ROTATE_MAX_CHAIN));
@@ -152,7 +153,7 @@ impl Core {
         if !std::mem::take(&mut self.rotate.resend) {
             return;
         }
-        let mut ids: Vec<(u64, String)> = self.pending.iter().filter(|p| p.state == State::Forwarding && !self.retry_waiting(&p.id)).map(|p| (p.t0, p.id.clone())).collect();
+        let mut ids: Vec<(u64, String)> = self.pending.iter().filter(|p| p.state == State::Forwarding).map(|p| (p.t0, p.id.clone())).collect();
         ids.sort();
         let mut sent = 0;
         for (_, id) in ids {

@@ -77,6 +77,7 @@ impl Core {
         let mut live: crate::key_tables::MailIdSet = self.parser.inflight_pairs().into_iter().map(|(id, _)| id.to_ascii_lowercase()).collect();
         live.extend(self.exact_ids.keys().map(|k| k.to_ascii_lowercase()));
         super::forward_gate::prune_files(&self.cfg.work_dir, Some(&live));
+        self.prune_original_files();
     }
 
     /// 轉交內容和原信逐字相同現在生效嗎：旗標開著，而且通過了自我測試（或開發機強制）
