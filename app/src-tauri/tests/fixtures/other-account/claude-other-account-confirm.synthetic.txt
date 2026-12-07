@@ -3,7 +3,7 @@
 
   Continuing this conversation in a new account shares its history, including the files that Claude read, with that
   account. You won't be asked again about sessions started as <email> while you're logged in as
-  <email>
+  <email>.
 
     Continue
   ❯ Go Back

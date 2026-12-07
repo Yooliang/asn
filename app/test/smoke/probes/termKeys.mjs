@@ -343,7 +343,7 @@ export const termKeysProbeSource = () => `(async () => {
   if (JSON.stringify(after) !== JSON.stringify(['abc123-smoke-code', CR])) return { ok: false, why: '貼回 code 應該只送出字一次、Enter 一次：' + JSON.stringify(after) };
   // 那台回報按鍵被拿掉（畫面需要人確認）：告訴本人
   frame(['What do you want to do?', '', ' ' + CURSOR + ' 1. Stop and wait for limit to reset', '', 'Enter to confirm'], { keys_dropped: 1 });
-  if (!(await wait(() => (document.querySelector('.m-chat .typing')?.textContent || '').includes('不能用按鍵代選')))) return { ok: false, why: '按鍵被拿掉時沒有告訴本人：' + (document.querySelector('.m-chat .typing')?.textContent || '') };
+  if (!(await wait(() => (document.querySelector('.m-chat .typing')?.textContent || '').includes('剛才有按鍵或文字沒有送出')))) return { ok: false, why: '按鍵被拿掉時沒有告訴本人：' + (document.querySelector('.m-chat .typing')?.textContent || '') };
   // 版面：按鍵區在輸入框上面、不橫向溢出
   const row = document.querySelector('.m-term-keys').getBoundingClientRect(), form = ta.getBoundingClientRect();
   if (row.bottom > form.top + 0.5) return { ok: false, why: '按鍵區蓋到輸入框：' + Math.round(row.bottom) + ' > ' + Math.round(form.top) };
