@@ -183,6 +183,27 @@ test('發版閘：沒有任何環境變數或參數可以略過；原始碼沒�
   assert.ok(c.logs.some(l => /ASN Node 測試/.test(l)))
 })
 
+// 白名單比找字樣可靠（字樣抓不到 ASN_FORCE、skipGate、--ignore-ci、ASN_RELEASE_OVERRIDE 這類新寫法）：
+// tag_check 的 main() 只准讀三個環境變數、命令列旗標只有 --prefix；任何新讀的 env 或新旗標都要紅。
+const ENV_ALLOWED = ['GITHUB_OUTPUT', 'GITHUB_REF_NAME', 'GITHUB_REPOSITORY']
+const FLAGS_ALLOWED = ['--prefix']
+test('發版閘：main() 只讀 GITHUB_REF_NAME／GITHUB_REPOSITORY／GITHUB_OUTPUT 三個環境變數、旗標只有 --prefix（白名單）', () => {
+  const src = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '../../../release/tag_check.mjs'), 'utf8')
+  // 靜態：原始碼裡所有 env.X／env['X']／process.env.X 的名字、所有 '--旗標' 字面值
+  const envNames = [...new Set([...src.matchAll(/\benv(?:\.|\[\s*['"`])([A-Za-z_][A-Za-z0-9_]*)/g)].map(m => m[1]))].sort()
+  // 旗標只看跟 argv 同一行的 '--字面值'（gh、git 子命令自己的 --commit、--event 等不是 tag_check 的旗標）
+  const flags = [...new Set([...src.matchAll(/argv[^\n]*?['"`](--[A-Za-z][\w-]*)/g)].map(m => m[1]))].sort()
+  assert.ok(envNames.length >= 2 && flags.length >= 1, '白名單規則抓不到東西，可能已失效')
+  assert.deepEqual(envNames.filter(n => !ENV_ALLOWED.includes(n)), [], '讀了白名單以外的環境變數')
+  assert.deepEqual(flags.filter(f => !FLAGS_ALLOWED.includes(f)), [], '多了白名單以外的命令列旗標')
+  // 動態：真的跑 main()，記下它碰過的 env 名字（含走 Proxy 的存取）
+  const c = cliEnv(good())
+  const seen = new Set()
+  const env = new Proxy({ ...c.env, GITHUB_REF_NAME: `v${V}`, GITHUB_OUTPUT: '/dev/null' }, { get: (t, k) => { if (typeof k === 'string') seen.add(k); return t[k] }, has: (t, k) => { seen.add(String(k)); return k in t } })
+  main([], env, c.io)
+  assert.deepEqual([...seen].filter(k => !ENV_ALLOWED.includes(k)), [], '執行時讀了白名單以外的環境變數')
+})
+
 test('發版閘：CLI 的 repo 取 GITHUB_REPOSITORY（沒有就用預設），gh 出錯回 1', () => {
   const c = cliEnv(good())
   const seen = []
