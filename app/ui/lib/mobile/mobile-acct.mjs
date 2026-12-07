@@ -12,6 +12,7 @@ import { buildDeviceTree } from '../device/device-tree.mjs'
 import { REPORT_RETRY_MS, shouldRetryReport } from '../device/device-state.mjs'
 import { nextReport } from '../core/report-reload.mjs'
 import { switchFailReason } from '../account/switch-result.mjs'
+import { acctErrorText } from '../account/acct-error.mjs'
 
 export const ACCT_TEXT = {
   button: '選項',
@@ -119,9 +120,6 @@ export function confirmText(label, fromEmail, toEmail) {
     ],
   }
 }
-
-import { acctErrorText } from '../account/acct-error.mjs'
-export { acctErrorText }
 
 // 送出切換並等結果。transport：{ acctSwitch(node, email) → { id }, acctStatus(ids) → { switches } }
 // 每次狀態變化都用 onUpdate 回報 { phase: sending|waiting|done|failed, text, done }；最後也回傳最後一個

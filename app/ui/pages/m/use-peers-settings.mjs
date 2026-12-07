@@ -27,9 +27,8 @@ import {
 } from '../../lib/mobile/mobile-known-peers.mjs'
 import { renameErrorText } from '../../lib/notice/plain-errors.mjs'
 import { FP_SHOW_POLL_MS, createFpShowFlow, newFpShowState } from '../../lib/device/fp-show.mjs'
-import {
-  CLOUD_KEY_KEEP_MS, CLOUD_LEAVE_TEXT, POLL_MS as CLOUD_POLL_MS, createMobileCloud
-} from '../../lib/mobile/mobile-cloud.mjs'
+import { CLOUD_KEY_KEEP_MS, CLOUD_LEAVE_TEXT, createMobileCloud } from '../../lib/mobile/mobile-cloud.mjs'
+import { POLL_MS as CLOUD_POLL_MS } from '../../lib/account/cloud-invite.mjs'
 import { buildLogView } from '../../lib/update/changelog.mjs'
 import { openPlayStore, playUpdateView } from '../../lib/update/play-update.mjs'
 import {

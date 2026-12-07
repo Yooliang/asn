@@ -28,9 +28,10 @@ import { viewUpdater } from '../../lib/mobile/mobile-ops.mjs'
 import { createReportScheduler, reportsDue } from '../../lib/core/report-reload.mjs'
 import {
   isSwitchTarget, acctPageTitle, acctHeadView, acctButtonDevices, acctRosterView, acctClaudeRemote,
-  acctDeviceTree, acctNeedsLoad, acctErrorText, acctSheetView, confirmText as acctConfirmText,
+  acctDeviceTree, acctNeedsLoad, acctSheetView, confirmText as acctConfirmText,
   runAcctSwitch, acctResultToast, acctTabOf, createReportPrefetch, isFailedReport, acctReportEntry
 } from '../../lib/mobile/mobile-acct.mjs'
+import { acctErrorText } from '../../lib/account/acct-error.mjs'
 import {
   dropSlot, moveDevice, deviceRowLine, pruneRemoved, removeDevice, reorderDevice, restoreDevice,
   showDevice, visibleRows, canRemoveRow, canShowBackRow, DEVICE_TEXT
