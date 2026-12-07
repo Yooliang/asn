@@ -255,8 +255,13 @@ fn system_env_轉傳型號_開窗_排佇列_agy_核對_都原樣經過() {
         let rest = &imp[from..];
         rest[..rest.find("\n    }\n").unwrap()].to_string()
     };
-    let start = fn_body("fn start(&self, config");
-    assert!(start.contains("RemoteShow::real(bg), pi_args, model)"), "SystemEnv::start 要把 model 原樣傳給 start_remote_window：{start}");
+    // #2903：start 與 start_fresh 共用 open，型號在 open 裡原樣傳給 start_remote_window（後面多一個預先指定的對話編號）
+    let start = {
+        let from = src.find("fn open(&self, config").expect("找不到 open");
+        let rest = &src[from..];
+        rest[..rest.find("\n    }\n").unwrap()].to_string()
+    };
+    assert!(start.contains("RemoteShow::real(bg), pi_args, model, session)"), "SystemEnv::open 要把 model 原樣傳給 start_remote_window：{start}");
     let enq = fn_body("fn enqueue_background(&self");
     assert!(enq.contains("profile, name, cwd, model, work_dir)"), "SystemEnv::enqueue_background 要把 model 原樣傳給 queue_background：{enq}");
     let agy = fn_body("fn agy_model_listed(&self");

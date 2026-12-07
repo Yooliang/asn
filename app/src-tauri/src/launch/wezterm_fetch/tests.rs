@@ -90,7 +90,7 @@ fn os_release_讀_id_版本_名稱_對應表() {
     assert!(key("ubuntu", "18.04").is_err());
     let e = pin_key(&p, &parse_os_release(""), "x86_64").unwrap_err();
     assert!(e.contains("不明的發行版"), "{e}");
-    assert!(pin_key(&p, &OsRelease { id: "ubuntu".into(), version_id: "22.04".into(), pretty: String::new() }, "aarch64").unwrap_err().contains("aarch64"), "ARM 表是空的：還沒有支援");
+    assert!(pin_key(&p, &OsRelease { id: "ubuntu".into(), version_id: "20.04".into(), pretty: String::new() }, "aarch64").unwrap_err().contains("aarch64"), "ARM 沒有 20.04 的包：還沒有支援");
 }
 
 #[test]

@@ -101,3 +101,24 @@ impl Core {
         self.send_back(&f.origin, &text, None, Some(false)).await;
     }
 }
+
+impl Forwarded {
+    /// 夥伴代號換號：群組通知的冷卻照代號算，轉交紀錄上的收件夥伴跟著換
+    pub(super) fn rekey(&mut self, from: &PartnerId, to: &PartnerId) {
+        if self.to.as_ref() == Some(from) {
+            self.to = Some(to.clone());
+        }
+    }
+
+    /// 測試用：一筆轉交紀錄，收件夥伴是 `to`
+    #[cfg(test)]
+    pub(super) fn probe(to: &PartnerId) -> Forwarded {
+        Forwarded { target: "T-乙".into(), to: Some(to.clone()), raw_target: "T-乙".into(), origin: Origin { id: "m1".into(), from_node: "W".into(), from_agent: "W-政策".into() }, room: None, is_notice: false, at: 0 }
+    }
+
+    /// 測試用：收件夥伴是不是 `id`
+    #[cfg(test)]
+    pub(super) fn is_to(&self, id: &PartnerId) -> bool {
+        self.to.as_ref() == Some(id)
+    }
+}

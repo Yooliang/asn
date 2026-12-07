@@ -513,6 +513,8 @@ pub(crate) struct PartnerOps {
     closed: Mutex<Vec<String>>,
     /// 喚醒目錄沒有列的離線夥伴時，開窗前登記的「對話 → 代號」：收發橋每輪認人之前取走、寫進夥伴目錄（見 partner_ops/inherit.rs，#2706）
     inherits: Mutex<Vec<(crate::partner::id::SessionId, PartnerId)>>,
+    /// 手機開新夥伴時預留編號的那幾段對話（見 partner_ops/launch_inherit.rs，#2903）：收發橋取走後等視窗帶著它出現，期間不替新視窗向後台要號
+    launch_armed: Mutex<Vec<crate::partner::id::SessionId>>,
     /// 壓縮 N 次自動交接的巡檢狀態（#1852，見 partner_ops/compact.rs）
     compact: Mutex<compact::CompactState>,
 }
@@ -578,6 +580,7 @@ mod dup;
 mod handoff_ask;
 mod handoff_wait;
 mod inherit;
+mod launch_inherit;
 
 #[cfg(test)]
 mod tests;

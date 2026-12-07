@@ -52,6 +52,12 @@ pub trait LaunchEnv: Send + Sync {
     /// 開視窗：回外層視窗的 PID。config／profile／name／cwd 都已驗過；pi_args＝經 pi 的 --provider／--model（已驗過，沒帶就是空）；
     /// model＝遠端指定的 Claude 視窗型號（#2353，已驗過；沒指定就是 None，與 pi_args 不並存）
     fn start(&self, config: &LaunchConfig, profile: &str, name: &str, cwd: &str, pi_args: &[String], model: Option<&str>) -> Result<u32, String>;
+    /// 同 `start`，另外指定這個新視窗的對話編號（命令列帶 `--session-id <session>`，#2903 手機開新夥伴預留編號）。
+    /// 預設沒有這個能力，退回 `start`（不帶對話編號）
+    #[allow(clippy::too_many_arguments)]
+    fn start_fresh(&self, config: &LaunchConfig, profile: &str, title: &str, cwd: &str, pi_args: &[String], model: Option<&str>, _session: &str) -> Result<u32, String> {
+        self.start(config, profile, title, cwd, pi_args, model)
+    }
     /// 這台電腦的 agy 現在列得出這個型號嗎（遠端開 Gemini 背景夥伴帶型號，#2353）：Ok(false)＝清單讀到了但沒有；
     /// Err＝讀不到清單（沒裝、沒登入、第一次還沒讀完）。預設讀不到＝拒絕，不放行沒核對過的型號
     fn agy_model_listed(&self, _model: &str) -> Result<bool, String> {
@@ -261,10 +267,10 @@ impl LaunchEnv for SystemEnv {
         agy_listed(v.status, v.models.iter().map(|m| m.id.as_str()), model)
     }
     fn start(&self, config: &LaunchConfig, profile: &str, name: &str, cwd: &str, pi_args: &[String], model: Option<&str>) -> Result<u32, String> {
-        // 背景與否照這台的設定（#931）：這台存了「開新夥伴的顯示方式＝背景」就背景，其餘看有沒有在用共用終端服務（在用＝背景）；服務沒在用一律前台。遠端不能選
-        let pref = crate::launch::prefs::launch_display_pref(&self.data_dir);
-        let bg = crate::launch::win_term::remote_hidden(pref.as_deref(), crate::launch::win_term::term_server_active());
-        crate::launch::local::start_remote_window(config, profile, name, cwd, crate::launch::local::RemoteShow::real(bg), pi_args, model)
+        self.open(config, profile, name, cwd, pi_args, model, None)
+    }
+    fn start_fresh(&self, config: &LaunchConfig, profile: &str, title: &str, cwd: &str, pi_args: &[String], model: Option<&str>, session: &str) -> Result<u32, String> {
+        self.open(config, profile, title, cwd, pi_args, model, Some(session))
     }
     fn live_window(&self, engine: &str, name: &str) -> bool {
         crate::launch::console::live_partner_pid(engine, name).is_some()
@@ -310,6 +316,17 @@ impl LaunchEnv for SystemEnv {
     }
 }
 
+impl SystemEnv {
+    /// `start` 與 `start_fresh` 共用的開窗本體；session＝預先指定的新對話編號（沒有就是 None）
+    #[allow(clippy::too_many_arguments)]
+    fn open(&self, config: &LaunchConfig, profile: &str, title: &str, cwd: &str, pi_args: &[String], model: Option<&str>, session: Option<&str>) -> Result<u32, String> {
+        // 背景與否照這台的設定（#931）：這台存了「開新夥伴的顯示方式＝背景」就背景，其餘看有沒有在用共用終端服務（在用＝背景）；服務沒在用一律前台。遠端不能選
+        let pref = crate::launch::prefs::launch_display_pref(&self.data_dir);
+        let bg = crate::launch::win_term::remote_hidden(pref.as_deref(), crate::launch::win_term::term_server_active());
+        crate::launch::local::start_remote_window(config, profile, title, cwd, crate::launch::local::RemoteShow::real(bg), pi_args, model, session)
+    }
+}
+
 /// agy 型號清單核對（吃快照的純函式，讓清單沒有或讀不到的情況可以直接測）：
 /// 狀態不是 Ok＝讀不到清單，回錯誤；清單裡沒有這個型號回 false
 pub(crate) fn agy_listed<'a>(status: crate::agent_tools::models::Status, ids: impl IntoIterator<Item = &'a str>, model: &str) -> Result<bool, String> {
@@ -339,6 +356,8 @@ pub struct Launcher {
     seen: Mutex<crate::key_tables::RequestIdSet>,
     inflight: Mutex<HashSet<String>>,
     warned: Mutex<String>,
+    /// 開窗前登記「新對話 → 預留編號」的入口（#2903，見 launcher/fresh.rs）；沒接上＝完全照舊
+    inherit: Mutex<Option<fresh::InheritHook>>,
     confirm_ms: u64,
     late_ms: u64,
     poll_ms: u64,
@@ -353,7 +372,7 @@ impl Launcher {
     pub fn new_with(relay: Arc<Relay>, log: Arc<BridgeLog>, work_dir: PathBuf, env: Arc<dyn LaunchEnv>, names: Arc<dyn Fn() -> Option<Vec<String>> + Send + Sync>, timing: (u64, u64, u64)) -> (Arc<Launcher>, mpsc::UnboundedReceiver<Launched>) {
         let (tx, rx) = mpsc::unbounded_channel();
         let l = Launcher {
-            relay, log, work_dir, env, names, tx, seen: Mutex::new(HashSet::new()), inflight: Mutex::new(HashSet::new()), warned: Mutex::new(String::new()),
+            relay, log, work_dir, env, names, tx, seen: Mutex::new(HashSet::new()), inflight: Mutex::new(HashSet::new()), warned: Mutex::new(String::new()), inherit: Mutex::new(None),
             confirm_ms: timing.0, late_ms: timing.1, poll_ms: timing.2,
         };
         (Arc::new(l), rx)
@@ -537,6 +556,7 @@ impl Launcher {
             }
         }
         let (is_bg, is_pi) = cfg.profiles.get(&profile).map(|p| (p.mode == LaunchMode::Background, p.engine == "pi")).unwrap_or((false, false));
+        let claude_window = cfg.profiles.get(&profile).is_some_and(|p| p.mode == LaunchMode::Window && (p.engine.is_empty() || p.engine == "claude"));
         // 遠端指定的型號（#2353）：先驗再用；用不上就明確回錯，不退回預設型號。agy 清單在快取裡讀，仍放背景執行緒
         let (me1, l1, prof1, pid1) = (self.clone(), l.clone(), cfg.profiles.get(&profile).cloned(), profile.clone());
         let model_plan = match tokio::task::spawn_blocking(move || match &prof1 {
@@ -596,7 +616,15 @@ impl Launcher {
             });
             return;
         }
-        let started = tokio::task::spawn_blocking(move || env.start(&cfg2, &p2, &n2, &c2, &pi_args, model_arg.as_deref())).await.map_err(|e| format!("背景工作失敗：{e}")).and_then(|r| r);
+        // #2903：後台預留了編號（指令帶 partner_id）而且開的是 Claude 視窗：先產新對話編號並登記，再開窗（順序不能顛倒），命令列帶 --session-id
+        let fresh = self.plan_fresh_session(&l, !is_pi && claude_window);
+        let started = tokio::task::spawn_blocking(move || match &fresh {
+            Some(sid) => env.start_fresh(&cfg2, &p2, &n2, &c2, &pi_args, model_arg.as_deref(), sid),
+            None => env.start(&cfg2, &p2, &n2, &c2, &pi_args, model_arg.as_deref()),
+        })
+        .await
+        .map_err(|e| format!("背景工作失敗：{e}"))
+        .and_then(|r| r);
         let pid = match started {
             Ok(p) => p,
             Err(e) => {
@@ -725,6 +753,7 @@ impl Launcher {
 #[cfg(test)]
 mod tests;
 
+mod fresh;
 mod hints;
 mod remote_model;
 #[allow(unused_imports)]

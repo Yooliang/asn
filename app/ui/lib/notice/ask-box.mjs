@@ -1,0 +1,75 @@
+// 對話裡的選項框（asn#2439）要畫什麼。這裡只有純函式；請求的內容、選項與保護（延遲啟用、按住、雜湊）都沿用 perm-ask.mjs，
+// 送出也只有原本那一條（android_perm_req_decide），這裡不送任何東西。
+import { STUCK_SCREENS } from '../launch/stuck-screens.mjs'
+import { plain } from '../chat/text.mjs'
+import { isHeldOptions } from './held.mjs'
+
+/** 讀畫面的種類裡「停著等人選」的幾種（登入、額度用完在等的不是選擇） */
+const CHOICE_CODES = ['permission', 'trust', 'bypass_warning', 'usage_menu', 'question', 'question_view', 'held_message', 'attention']
+const CHOICE_LABELS = new Set(STUCK_SCREENS.filter(s => CHOICE_CODES.includes(s.code)).map(s => s.label))
+
+export const BOX_TEXT = Object.freeze({
+  waiting: '等待選擇',
+  title: name => `${name} 等待選擇`,
+  openTerm: '開啟終端選擇',
+  seeScreen: '查看完整畫面',
+  away: device => `請到「${device}」選擇`,
+  thatDevice: '那台電腦',
+  allowed: '已同意',
+  allowedAlways: '已同意，之後不再詢問',
+  denied: '已拒絕',
+  picked: n => `已選擇第 ${n} 項`,
+  pickedLabel: label => `已選擇「${label}」`,
+})
+
+/** 按過之後，沒有按鈕的框要安靜多久：名單上的畫面字最多晚兩分鐘才更新，不安靜的話會跟著冒出一個「開啟終端選擇」 */
+export const QUIET_MS = 150_000
+
+/** 名單上看得出「停著等人選」：第一次開啟的確認畫面（awaiting），或讀畫面回報的固定句 */
+export const waitsChoice = f => !!f && !f.room && f.status !== 'offline' && (f.awaiting === true || String(f.psm ?? '').split('・').some(s => CHOICE_LABELS.has(s)))
+
+/** 後台清單裡屬於這位夥伴的那一筆。只認夥伴代號＋那台電腦，不拿名字比；舊電腦沒帶代號的認不出來，照舊走抽屜 */
+export const askFor = (list, f) => (f && !f.room && f.partnerId ? list.find(r => r.partnerId === f.partnerId && r.node === f.node) ?? null : null)
+
+/**
+ * 框要畫什麼；不該出框回 null。
+ *  friend：開著的那一則對話；ask：這位的請求狀態（沒有請求給 null）；canOpen：這裡開得了那台的終端；quiet：剛按過
+ * mode：choose＝有選項可按；open＝只能開終端自己選；away＝這裡處理不了；done＝電腦那邊已經處理（只剩一行結果）
+ */
+export function boxView({ friend, ask = null, canOpen = false, quiet = false }) {
+  if (!friend || friend.room) return null
+  const req = ask?.cur ?? null
+  if (!req && (quiet || !waitsChoice(friend))) return null
+  const choosable = !!req && (req.options.length > 0 || req.full.length > 0)
+  const mode = ask?.result ? 'done' : choosable ? 'choose' : canOpen ? 'open' : 'away'
+  const picking = (mode === 'choose' && !ask.waiting) || mode === 'open'
+  return {
+    mode,
+    title: BOX_TEXT.title(plain(friend.nick)),
+    headLine: picking ? BOX_TEXT.waiting : '',   // 名字下那行；這裡處理不了時照舊
+    open: mode === 'open' ? BOX_TEXT.openTerm : '',
+    see: mode === 'choose' && canOpen ? BOX_TEXT.seeScreen : '',
+    away: mode === 'away' ? BOX_TEXT.away(friend.device || BOX_TEXT.thatDevice) : '',
+  }
+}
+
+/** 現代外觀的名牌：狀態那一段換成「等待選擇」 */
+export function plateWaiting(plate, line) {
+  if (!plate || !line) return plate
+  const sub = [plate.machine, line].filter(Boolean).join('・')
+  return { ...plate, state: line, sub, busy: false, aria: `${plate.name}，${sub}` }
+}
+
+/**
+ * 按過之後寫進對話的那一行。不寫選項原文：權限框與提問的選項是從終端畫面抄的，可能帶指令內容，
+ * 而全文的規則是只給本人看、不寫進儲存。例外是外來訊息那兩顆，字是 ASN 自己固定的。
+ */
+export function recordText(cur, n, result) {
+  if (!result?.ok) return result?.text ?? ''
+  const kind = cur?.full?.find(o => o.n === n)?.kind
+  if (kind === 'allow_once') return BOX_TEXT.allowed
+  if (kind === 'allow_always') return BOX_TEXT.allowedAlways
+  if (kind === 'deny') return BOX_TEXT.denied
+  const held = isHeldOptions(cur?.options) ? cur.options.find(o => o.n === n) : null
+  return held ? BOX_TEXT.pickedLabel(held.label) : BOX_TEXT.picked(n)
+}

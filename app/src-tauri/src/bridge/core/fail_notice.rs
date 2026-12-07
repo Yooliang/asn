@@ -333,3 +333,14 @@ impl Core {
         }
     }
 }
+
+impl NoticeKey {
+    /// 夥伴代號換號：同一位的冷卻記錄跟著換，不重講、也不漏講
+    pub(super) fn rekeyed(&self, from: &PartnerId, to: &PartnerId) -> NoticeKey {
+        let mut key = self.clone();
+        if key.to.as_ref() == Some(from) {
+            key.to = Some(to.clone());
+        }
+        key
+    }
+}

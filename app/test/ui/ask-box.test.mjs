@@ -1,0 +1,98 @@
+// 對話裡的選項框（asn#2439）：什麼時候出框、框裡給什麼、按過之後寫哪一行。
+// 整條流程（真瀏覽器）在 test/smoke/probes/askBox.mjs
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { BOX_TEXT, askFor, boxView, plateWaiting, recordText, waitsChoice } from '../../ui/lib/notice/ask-box.mjs'
+import { normalizeList } from '../../ui/lib/notice/perm-ask.mjs'
+import { HELD_LABELS } from '../../ui/lib/notice/held.mjs'
+import { STUCK_SCREENS } from '../../ui/lib/launch/stuck-screens.mjs'
+import { PID } from '../fake-relay.mjs'
+
+const ID = '11111111-2222-3333-4444-555555555555'
+const NOW = Date.parse('2026-11-05T00:00:00Z')
+const row = o => ({ id: ID, node: 'Q', partner_id: PID('Q', 'demo'), window_name: 'demo', prompt_text: 'Do you want?\nrm x', complete: true, options: [{ n: 1, label: 'Yes' }, { n: 3, label: 'No' }], body_hash: 'a'.repeat(64), expires_at: '2026-11-05T00:10:00Z', ...o })
+const list = (...r) => normalizeList({ requests: r }, () => '辦公室', NOW)
+const friend = o => ({ id: 'f1', partnerId: PID('Q', 'demo'), node: 'Q', nick: 'demo', device: '辦公室', status: 'idle', psm: '', ...o })
+const label = code => STUCK_SCREENS.find(s => s.code === code).label
+const state = o => ({ cur: null, result: null, waiting: false, ...o })
+const [REQ] = list(row())
+
+test('清單：記下哪台、哪位夥伴問的；代號格式不對或舊電腦沒帶的是空字串', () => {
+  assert.equal(REQ.node, 'Q')
+  assert.equal(REQ.partnerId, PID('Q', 'demo'))
+  assert.equal(list(row({ partner_id: undefined }))[0].partnerId, '')
+  assert.equal(list(row({ partner_id: 'demo' }))[0].partnerId, '', '名字不能當代號')
+  assert.equal(list(row({ node: 7 }))[0].node, '')
+})
+
+test('認請求只認夥伴代號＋那台電腦，不拿名字比', () => {
+  const rows = list(row())
+  assert.equal(askFor(rows, friend()), rows[0])
+  assert.equal(askFor(rows, friend({ node: 'R' })), null, '別台的同一位')
+  assert.equal(askFor(rows, friend({ partnerId: PID('Q', '別人'), nick: 'demo' })), null, '名字一樣、代號不同')
+  assert.equal(askFor(list(row({ partner_id: undefined })), friend()), null, '舊電腦沒帶代號：照舊走抽屜')
+  assert.equal(askFor(rows, friend({ partnerId: '' })), null)
+  assert.equal(askFor(rows, friend({ room: true })), null)
+  assert.equal(askFor(rows, null), null)
+})
+
+test('名單上看得出停著等人選：固定句或第一次開啟的確認；登入、額度在等、離線、群組不算', () => {
+  for (const code of ['permission', 'trust', 'bypass_warning', 'usage_menu', 'question', 'question_view', 'held_message', 'attention']) {
+    assert.equal(waitsChoice(friend({ psm: `背景工作 1 件・${label(code)}` })), true, code)
+  }
+  for (const code of ['login', 'usage_limit']) assert.equal(waitsChoice(friend({ psm: label(code) })), false, code)
+  assert.equal(waitsChoice(friend({ awaiting: true })), true)
+  assert.equal(waitsChoice(friend({ psm: '背景工作 3 件' })), false)
+  assert.equal(waitsChoice(friend({ psm: label('permission'), status: 'offline' })), false)
+  assert.equal(waitsChoice(friend({ psm: label('permission'), room: true })), false)
+})
+
+test('有請求：框裡給選項，名字下寫「等待選擇」；開得了終端才給「查看完整畫面」', () => {
+  const v = boxView({ friend: friend(), ask: state({ cur: REQ }), canOpen: true })
+  assert.deepEqual(v, { mode: 'choose', title: 'demo 等待選擇', headLine: '等待選擇', open: '', see: '查看完整畫面', away: '' })
+  assert.equal(boxView({ friend: friend(), ask: state({ cur: REQ }), canOpen: false }).see, '')
+  // 送出後等電腦回：框還在，名字下那行回到原本的
+  assert.equal(boxView({ friend: friend(), ask: state({ cur: REQ, waiting: true }) }).headLine, '')
+})
+
+test('認不出選項：只給「開啟終端選擇」，沒有可按的選項；開不了終端就寫請到那台', () => {
+  const stuck = friend({ psm: label('trust') })
+  assert.deepEqual(boxView({ friend: stuck, canOpen: true }), { mode: 'open', title: 'demo 等待選擇', headLine: '等待選擇', open: '開啟終端選擇', see: '', away: '' })
+  assert.deepEqual(boxView({ friend: stuck, canOpen: false }), { mode: 'away', title: 'demo 等待選擇', headLine: '', open: '', see: '', away: '請到「辦公室」選擇' })
+  assert.equal(boxView({ friend: friend({ psm: label('trust'), device: '' }) }).away, '請到「那台電腦」選擇')
+  // 只能看不能按的請求（多選、一次多題：沒有選項）一樣不放按鈕
+  const [viewOnly] = list(row({ options: [] }))
+  assert.equal(boxView({ friend: stuck, ask: state({ cur: viewOnly }), canOpen: true }).mode, 'open')
+})
+
+test('不該出框：沒在等、剛按過、群組、沒開對話；電腦那邊處理掉只剩一行結果', () => {
+  assert.equal(boxView({ friend: friend() }), null)
+  assert.equal(boxView({ friend: friend({ psm: label('trust') }), quiet: true }), null, '剛按過不跟著冒出「開啟終端選擇」')
+  assert.equal(boxView({ friend: friend({ room: true }), ask: state({ cur: REQ }) }), null)
+  assert.equal(boxView({ friend: null }), null)
+  const done = boxView({ friend: friend(), ask: state({ cur: REQ, result: { ok: true, text: 'x', auto: true } }), canOpen: true })
+  assert.deepEqual([done.mode, done.headLine, done.open, done.see], ['done', '', '', ''])
+})
+
+test('現代外觀名牌：只換狀態那一段', () => {
+  const plate = { name: 'demo', machine: '辦公室', state: '工作中', sub: '辦公室・工作中', busy: true, aria: 'demo，辦公室・工作中' }
+  assert.deepEqual(plateWaiting(plate, '等待選擇'), { ...plate, state: '等待選擇', sub: '辦公室・等待選擇', busy: false, aria: 'demo，辦公室・等待選擇' })
+  assert.equal(plateWaiting(plate, ''), plate)
+  assert.equal(plateWaiting(null, '等待選擇'), null)
+})
+
+test('按過之後的那一行：不抄選項原文（那是終端畫面抄的，可能帶指令內容）', () => {
+  const ok = { ok: true, text: '電腦已經送出你的選擇' }
+  const full = [{ n: 1, label: 'Yes', kind: 'allow_once' }, { n: 2, label: "Yes, and don't ask again for rm secret.key", kind: 'allow_always' }, { n: 3, label: 'No', kind: 'deny' }, { n: 4, label: 'Edit secret.key', kind: 'other' }]
+  const [cur] = list(row({ options_full: full, risk: { codes: [] } }))
+  assert.equal(recordText(cur, 1, ok), BOX_TEXT.allowed)
+  assert.equal(recordText(cur, 2, ok), BOX_TEXT.allowedAlways)
+  assert.equal(recordText(cur, 3, ok), BOX_TEXT.denied)
+  assert.equal(recordText(cur, 4, ok), '已選擇第 4 項')
+  assert.equal(recordText(REQ, 1, ok), '已選擇第 1 項', '舊電腦的兩顆也不抄字')
+  // 外來訊息那兩顆的字是 ASN 自己固定的，可以寫
+  const [held] = list(row({ options: HELD_LABELS.map((l, i) => ({ n: i + 1, label: l })) }))
+  assert.equal(recordText(held, 2, ok), '已選擇「放行這一則」')
+  assert.equal(recordText(cur, 1, { ok: false, text: '沒有送出' }), '沒有送出', '沒送成寫原因，不能寫成已同意')
+  assert.equal(recordText(cur, 1, null), '')
+})
