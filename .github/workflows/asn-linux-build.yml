@@ -46,6 +46,46 @@ permissions:
   contents: read
 
 jobs:
+  # #2834 分層：這一支決定「平台專屬」的整套 job 要不要在 PR 層跑（push main 一律都跑）。
+  # PR 只列出改到哪些檔（API 讀檔名，不 checkout、不執行任何來自 PR 的內容），檔名只用來比對路徑，結果只有 true／false；
+  # 任何一步出錯（API 失敗、拿不到檔名）都當成要跑，寧可多跑不漏檢。已知限制：GitHub 的 PR 檔案 API 單一 PR 超過 3000 個檔會被截斷、不會報錯。
+  # 改名的檔同時取舊檔名（previous_filename），搬出某個資料夾的 PR 也算動到那個資料夾。
+  # 路徑樣式有行為測試（app/test/tools/workflow-yaml.test.mjs 的 scope 表）：改這裡的樣式要同步改那張表。
+  #   windows：動到 Rust／Tauri（app/src-tauri，不含只動手機的 gen/android）、build/、ci/retry-external.sh、本檔 → Windows 才有的編譯與測試要跑
+  #   android：動到手機專案（app/src-tauri/gen/android）、Cargo 設定、本檔 → Kotlin／gradle 要跑
+  #   smoke：動到畫面（app/ui）、冒煙工具與測試資料（app/test/smoke、relay/asn/scripts 的 smoke／ui-shots／settings-effects）、prep.mjs、app/package.json 與鎖檔、build/、本檔 → 冒煙 4 片要跑
+  scope:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      windows: ${{ steps.s.outputs.windows }}
+      android: ${{ steps.s.outputs.android }}
+      smoke: ${{ steps.s.outputs.smoke }}
+    steps:
+      - id: s
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -u
+          win=true; adr=true; smk=true
+          if [ "$EVENT" = "pull_request" ]; then
+            if files="$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[] | .filename, (.previous_filename // empty)')" && [ -n "$files" ]; then
+              win=false; adr=false; smk=false
+              if printf '%s\n' "$files" | grep -Ev '^app/src-tauri/gen/android/' | grep -Eq '^(app/src-tauri/|build/|ci/retry-external\.sh$|\.github/workflows/asn-linux-build\.yml$)'; then win=true; fi
+              if printf '%s\n' "$files" | grep -Eq '^(app/src-tauri/gen/android/|app/src-tauri/(Cargo\.toml|Cargo\.lock|build\.rs|tauri[^/]*\.json)$|\.github/workflows/asn-linux-build\.yml$)'; then adr=true; fi
+              if printf '%s\n' "$files" | grep -Eq '^(app/ui/|app/test/smoke/|app/package\.json$|app/package-lock\.json$|build/|relay/asn/scripts/(smoke|ui-shots|settings-effects)|release/prep\.mjs$|\.github/workflows/asn-linux-build\.yml$)'; then smk=true; fi
+            fi
+          fi
+          echo "windows=$win" >> "$GITHUB_OUTPUT"
+          echo "android=$adr" >> "$GITHUB_OUTPUT"
+          echo "smoke=$smk" >> "$GITHUB_OUTPUT"
+          echo "這一輪：windows=$win、android=$adr、smoke=$smk" >> "$GITHUB_STEP_SUMMARY"
+
   # SQL 測試（supabase/test/*_sql.test.mjs）：裝 pglite（記憶體內 Postgres）真的套用 migration 實跑。
   # 版本固定 0.5.13（本機實際跑過的版本）；--no-save --no-package-lock：不產生、不改任何 package 檔。
   # --require-pglite：pglite 載不到就直接失敗；任何一支有子測試「因為 pglite」被略過也算失敗，不讓「略過」看起來像「通過」。
@@ -202,6 +242,8 @@ jobs:
   # Tauri 的 gradle 檔（tauri.settings.gradle / tauri.build.gradle.kts）是 tauri-build 在 cargo 建置時產生的，不進 repo，
   # 所以先跑一次 cargo check（沿用 android-check 的快取）讓它產生；compileKotlin 不依賴 rustBuild* 任務，gradle 不會呼叫 npm / tauri。
   android-kotlin:
+    needs: scope
+    if: ${{ needs.scope.outputs.android == 'true' }}   # #2834：push main 一律跑；PR 只在動到手機專案時跑（scope 判斷）
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -376,6 +418,8 @@ jobs:
   # 電腦版（Windows）：只有 Windows 才編的程式（#[cfg(windows)]，例如 Windows Hello、DPAPI）其他工作都編不到（#945 發現）。
   # 這裡檢查 Rust 能不能編，另外跑共用設定層（settings::，含統一寫入 atomic 與 settings::tests）的測試（含 Windows 才有的「目標檔被占住時重試」那支）；與金鑰憑證測試（quota_readers::，含只有 Windows 才編的守門測試）；存檔補下載標記與存檔位置表（download_mark::、saved_loc::、attach::mark_tests，Windows 才真的讀寫 NTFS 備用資料流）；不打包、不碰任何 secrets；權限只讀。
   windows-check:
+    needs: scope
+    if: ${{ needs.scope.outputs.windows == 'true' }}   # #2834：push main 一律跑；PR 只在動到 Rust／Tauri 時跑（scope 判斷）
     runs-on: windows-latest
     permissions:
       contents: read
@@ -427,6 +471,8 @@ jobs:
   # fail-fast: false：某一片紅了其他片照跑完，一次看到全部問題。切片是否不漏不重由下面的 smoke-ui-gate 彙總把關。
   smoke-ui:
     name: smoke-ui (${{ matrix.shard }}/${{ strategy.job-total }})
+    needs: scope
+    if: ${{ needs.scope.outputs.smoke == 'true' }}   # #2834：push main 一律跑；PR 只在動到畫面或冒煙工具時跑（scope 判斷）
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     strategy:
@@ -478,8 +524,8 @@ jobs:
   # 冒煙分片的總數守門（#1975）：四片加起來要剛好是全部情境，無重複、無遺漏、四片都有回報。
   # if: always()：分片紅、被取消也照跑；分片本身不是 success 就讓這個 job 也紅，整體不會因為「清單看起來對」就綠。
   smoke-ui-gate:
-    needs: smoke-ui
-    if: always()
+    needs: [scope, smoke-ui]
+    if: ${{ always() && needs.scope.outputs.smoke == 'true' }}   # #2834：冒煙不跑時這道閘跟著不跑；冒煙跑了就一定要檢查
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     defaults:
@@ -577,15 +623,26 @@ jobs:
       - name: 安裝前端依賴
         run: npm ci
 
+      # #2834 分層：PR 層只做 Rust 編譯檢查（含測試程式能編過），完整的單元測試與金鑰庫整合測試放主線層（push main）。
+      # Node 單元測試在「ASN Node 測試」workflow 每張 PR 都跑，這裡不重複。prep.mjs 就是 npm test 的 pretest（先產 ui/vendor，編譯才有前端檔）。
+      - name: Rust 編譯檢查（PR 層）
+        if: ${{ github.event_name == 'pull_request' }}
+        run: |
+          node ../release/prep.mjs
+          cargo check --tests --manifest-path src-tauri/Cargo.toml
+
       - name: 單元測試（Node）
+        if: ${{ github.event_name != 'pull_request' }}
         run: npm test
 
       - name: 單元測試（Rust）
+        if: ${{ github.event_name != 'pull_request' }}
         run: npm run test:rust
 
       # 系統金鑰庫（Secret Service）的整合測試：起一個只在這次工作裡的 dbus＋gnome-keyring，金鑰圈用固定測試密碼解鎖。
       # 平常是 ignored，只在這裡明確跑；不碰任何真的帳號或 secrets
       - name: 系統金鑰庫整合測試（Linux）
+        if: ${{ github.event_name != 'pull_request' }}
         working-directory: app/src-tauri
         run: |
           dbus-run-session -- sh -ec 'printf asn-ci | gnome-keyring-daemon --unlock --components=secrets >/dev/null; cargo test --locked --lib keystore::linux -- --ignored --test-threads=1'
@@ -593,6 +650,7 @@ jobs:
   # 建置 deb／AppImage＋需要成品的端到端＋上傳成品（#1977）。Rust 與 Node 單元測試在 rust-test job，與這個 job 並行。
   # job id 維持 build：rust-cache 的快取鍵含 job 名（改名會讓 release 那份快取第一次全冷）、PR 檢查名稱也沿用。
   build:
+    if: ${{ github.event_name != 'pull_request' }}   # #2834：整套放主線層，PR 層不跑
     runs-on: ubuntu-24.04
     defaults:
       run:

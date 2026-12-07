@@ -5,6 +5,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { spawnSync } from 'node:child_process'
 import { parseWorkflowYaml, WorkflowYamlError } from '../helpers/workflow-yaml.mjs'
 import { loadWorkflow, parseFailure, isMap, stepsOf } from '../helpers/workflow-model.mjs'
 
@@ -132,6 +135,64 @@ test('真的檔：每一份 .github/workflows/*.yml 與 .github/actions 的 yml 
     } else {
       assert.ok(isMap(r.wf.doc.runs), `${f} 沒有 runs:`)
     }
+  }
+})
+
+test('真的檔：主線失敗通知監看的每個名稱，都對得上某支 workflow 的 name:（改名後不會靜默失效）', () => {
+  const docs = realFiles().filter(f => f.startsWith('.github/workflows/')).map(f => loadWorkflow(read(f), f).wf.doc)
+  const titleOf = d => d['name']
+  const names = new Set(docs.map(titleOf))
+  const watched = docs.find(d => titleOf(d) === 'ASN 主線失敗通知').on.workflow_run.workflows
+  assert.ok(Array.isArray(watched) && watched.length >= 4, '監看清單讀不到或少於 4 個')
+  for (const n of watched) assert.ok(names.has(n), `監看名稱「${n}」沒有對應的 workflow name:`)
+})
+
+// #2834：Linux 建置的 scope job 決定哪些整套檢查在 PR 跑。路徑樣式寫漏或改壞，檢查會靜默消失，所以用表格實跑那段 shell：
+// 假的 gh 用 shell 函式蓋過（不連網），給一張「檔名清單 → windows／android／smoke 三個輸出」的表。
+const BASH = (process.platform === 'win32' ? ['C:/Program Files/Git/bin/bash.exe', 'C:/Program Files (x86)/Git/bin/bash.exe'] : ['/bin/bash', '/usr/bin/bash']).find(p => fs.existsSync(p))
+const posix = p => p.split(path.sep).join('/')
+const scopeRun = () => stepsOf(loadWorkflow(read('.github/workflows/asn-linux-build.yml'), 'asn-linux-build.yml').wf.jobs.scope)[0].run
+const runScope = (event, files, fail = false) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'scope-'))
+  const out = path.join(dir, 'out')
+  const fake = 'gh() { if [ -n "${FAKE_FAIL:-}" ]; then return 1; fi; printf \'%s\' "${FAKE_FILES:-}"; }\n'
+  const r = spawnSync(BASH, ['-c', fake + scopeRun()], { cwd: dir, encoding: 'utf8', env: { ...process.env, EVENT: event, PR: '1', GITHUB_REPOSITORY: 'o/r', GH_TOKEN: 'x', GITHUB_OUTPUT: posix(out), GITHUB_STEP_SUMMARY: posix(path.join(dir, 'sum')), FAKE_FILES: files.join('\n'), FAKE_FAIL: fail ? '1' : '' } })
+  assert.equal(r.status, 0, `scope 結束碼 ${r.status}：${r.stderr}`)
+  const got = Object.fromEntries(fs.readFileSync(out, 'utf8').split('\n').filter(Boolean).map(l => l.split('=')))
+  return { got, extra: fs.readdirSync(dir).filter(f => f !== 'out' && f !== 'sum') }
+}
+const ALL = { windows: 'true', android: 'true', smoke: 'true' }
+const NONE = { windows: 'false', android: 'false', smoke: 'false' }
+const SCOPE_TABLE = [
+  ['push main', 'push', ['docs/x.md'], ALL],
+  ['gh 失敗', 'pull_request', ['app/ui/x.mjs'], ALL, true],
+  ['沒有檔名', 'pull_request', [], ALL],
+  ['只改 docs', 'pull_request', ['docs/開發紀律.md'], NONE],
+  ['只改 Rust', 'pull_request', ['app/src-tauri/src/x.rs'], { ...NONE, windows: 'true' }],
+  ['只改手機專案', 'pull_request', ['app/src-tauri/gen/android/app/x.kt'], { ...NONE, android: 'true' }],
+  ['Cargo 設定', 'pull_request', ['app/src-tauri/Cargo.lock'], { ...NONE, windows: 'true', android: 'true' }],
+  ['只改畫面', 'pull_request', ['app/ui/pages/x.mjs'], { ...NONE, smoke: 'true' }],
+  ['只改冒煙測試資料', 'pull_request', ['app/test/smoke/x.mjs'], { ...NONE, smoke: 'true' }],
+  ['只改截圖工具', 'pull_request', ['relay/asn/scripts/smoke-ui.mjs'], { ...NONE, smoke: 'true' }],
+  ['只改 prep.mjs', 'pull_request', ['release/prep.mjs'], { ...NONE, smoke: 'true' }],
+  ['app/package.json', 'pull_request', ['app/package.json'], { ...NONE, smoke: 'true' }],
+  ['app/package-lock.json', 'pull_request', ['app/package-lock.json'], { ...NONE, smoke: 'true' }],
+  ['build/ 底下', 'pull_request', ['build/x.mjs'], { ...NONE, windows: 'true', smoke: 'true' }],
+  ['ci/retry-external.sh', 'pull_request', ['ci/retry-external.sh'], { ...NONE, windows: 'true' }],
+  ['只改測試', 'pull_request', ['app/test/ui/x.test.mjs'], NONE],
+  ['搬出 app/ui（舊檔名也算）', 'pull_request', ['docs/moved.md', 'app/ui/pages/old.mjs'], { ...NONE, smoke: 'true' }],
+  ['本檔', 'pull_request', ['.github/workflows/asn-linux-build.yml'], ALL],
+  ['shared 底下的資料檔', 'pull_request', ['shared/test-vectors/a.json'], NONE],
+  ['長得像但不是（app/uix、builder/）', 'pull_request', ['app/uix/a.js', 'builder/a'], NONE],
+  ['畫面檔名帶引號與命令替換', 'pull_request', ['app/ui/$(touch PWNED3)".js'], { ...NONE, smoke: 'true' }],
+  ['檔名帶引號與命令替換只當字串', 'pull_request', ['docs/$(touch PWNED).md', 'docs/"; touch PWNED2; echo ".md'], NONE],
+]
+test('scope：「檔名清單 → windows／android／smoke」的表（假 gh 實跑那段 shell；樣式寫漏或改壞會紅）', { skip: BASH ? false : '找不到 bash（Windows 需要 Git Bash）' }, () => {
+  assert.match(scopeRun(), /previous_filename/, '列檔要同時取改名前的舊檔名')
+  for (const [label, event, files, want, fail] of SCOPE_TABLE) {
+    const { got, extra } = runScope(event, files, fail)
+    assert.deepEqual(got, want, label)
+    assert.deepEqual(extra, [], `${label}：檔名被當成命令執行了（多出檔案 ${extra.join('、')}）`)
   }
 })
 

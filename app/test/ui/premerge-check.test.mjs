@@ -98,7 +98,8 @@ test('#1972 trigger paths：真 workflow 檔（linux-build／ui-shots 有 paths�
   // 碰到 paths 就觸發；`*` 不跨資料夾
   assert.equal(shouldTrigger(build, ['app/src/a.rs']), true)
   assert.equal(shouldTrigger(shots, ['app/ui/x/y.js']), true)
-  assert.equal(shouldTrigger(shots, ['app/test/smoke/smoke-lib.mjs']), true)
+  assert.equal(shouldTrigger(shots, ['app/test/smoke/smoke-lib.mjs']), false)   // #2834：只動測試不會讓畫面變，不觸發
+  assert.equal(shouldTrigger(shots, ['relay/asn/scripts/smoke-ui.mjs']), true)   // 截圖工具本身要觸發
   assert.equal(shouldTrigger(shots, ['relay/asn/scripts/other.mjs']), false)
   assert.equal(shouldTrigger(null, ['x']), true)   // 讀不到 workflow 檔 → 保守當會觸發
 })
