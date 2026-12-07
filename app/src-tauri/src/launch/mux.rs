@@ -214,7 +214,13 @@ pub struct Mux<'a> {
 
 impl Mux<'_> {
     fn cli(&self, sub: &[&str]) -> Result<RunOutput, String> {
-        self.runner.run(&self.cli, &cli_args(sub), &cli_env(&self.base_env, &self.paths.sock), CLI_TIMEOUT)
+        let run = || self.runner.run(&self.cli, &cli_args(sub), &cli_env(&self.base_env, &self.paths.sock), CLI_TIMEOUT);
+        // 沒有 pid 檔＝沒起過（或 ASN 自己收掉了，stop 會刪檔）：連不上是正常的。掛掉的服務 pid 檔還在，照常算失敗（#2964）
+        if self.recorded().is_none() {
+            super::cli_gate::not_up_yet(run)
+        } else {
+            run()
+        }
     }
 
     /// 連得上就是活著（`--no-auto-start`，連不上不會順手起一個）
@@ -437,7 +443,8 @@ impl Mux<'_> {
             return Err("終端服務起來了，但查不到它的建立時間，無法確認之後停的是同一個，已結束它".into());
         };
         let _ = std::fs::write(&self.paths.pid, format!("{pid} {at}"));
-        match self.wait_alive(START_WAIT) {
+        // 剛起的服務還沒開始接受連線也是正常的（#2964）；一直連不上在下面記一行
+        match super::cli_gate::not_up_yet(|| self.wait_alive(START_WAIT)) {
             Wait::Up => {
                 // 窗格 0 的 cmd 已經結束，但 Hold 讓它的畫面留著：關掉（剛起的 mux 只有這一個窗格，不會關到夥伴；失敗也無妨）
                 let _ = self.cli(&["kill-pane", "--pane-id", "0"]);
@@ -453,7 +460,10 @@ impl Mux<'_> {
         }
         let _ = std::fs::remove_file(&self.paths.pid);
         self.clear_heartbeat();
-        Err(format!("終端服務起不來（{} 秒內都連不上）", START_WAIT.as_secs()))
+        let line = format!("終端服務起不來（{} 秒內都連不上）", START_WAIT.as_secs());
+        elog!("{line}");
+        note(&self.paths.dir, &line);
+        Err(line)
     }
 
     /// 停 mux：只停 pid 檔記的那一個、建立時間對得上才動。底下所有夥伴窗格會一起結束；呼叫前要先用 `pane_count` 講清楚
@@ -486,6 +496,9 @@ mod env_removal_tests;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+#[path = "mux/not_up_tests.rs"]
+mod not_up_tests;
 #[cfg(all(test, unix))]
 #[path = "mux/dir_tests.rs"]
 mod dir_tests;
