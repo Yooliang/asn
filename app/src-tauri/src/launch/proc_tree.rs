@@ -234,6 +234,38 @@ mod tests {
         assert!(plan(&rows, 100, 1000, 9).is_ok());
     }
 
+    /// 啟動剛寫出來的執行檔：同時間別的測試在 fork，寫檔的描述子可能短暫被帶到子程序，這時核心回「Text file busy」（#2974）。
+    /// 只有這個錯稍等重試，其他錯照原樣回
+    #[cfg(target_os = "linux")]
+    fn spawn_when_free(cmd: &mut std::process::Command) -> std::io::Result<std::process::Child> {
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        loop {
+            match cmd.spawn() {
+                Err(e) if e.kind() == std::io::ErrorKind::ExecutableFileBusy && std::time::Instant::now() < deadline => std::thread::sleep(Duration::from_millis(20)),
+                r => return r,
+            }
+        }
+    }
+
+    /// 真的握著寫入描述子重現那個錯，放開之後要啟動得起來
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn _2974_執行檔還被寫入端握著_稍等重試就起得來() {
+        use crate::nowin::NoWindow;
+        let d = tempfile::tempdir().unwrap();
+        let exe = d.path().join("wezterm");
+        std::fs::copy("/bin/sh", &exe).unwrap();
+        let writer = std::fs::OpenOptions::new().append(true).open(&exe).unwrap();
+        let release = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(300));
+            drop(writer);
+        });
+        let mut cmd = std::process::Command::new(&exe);
+        cmd.no_window().args(["-c", "exit 0"]);
+        assert!(spawn_when_free(&mut cmd).unwrap().wait().unwrap().success());
+        release.join().unwrap();
+    }
+
     #[cfg(target_os = "linux")]
     #[test]
     fn linux_真的行程樹_先_term_不理的補_kill_不是終端的不動() {
@@ -249,7 +281,7 @@ mod tests {
         // 把 sh 複製成叫 wezterm 的執行檔當根：底下開一個不理 TERM 的子行程和一個普通的孫行程
         let fake = d.path().join("wezterm");
         std::fs::copy("/bin/sh", &fake).unwrap();
-        let mut root = std::process::Command::new(&fake).no_window().args(["-c", "sh -c 'trap \"\" TERM; sleep 30' & sleep 30"]).spawn().unwrap();
+        let mut root = spawn_when_free(std::process::Command::new(&fake).no_window().args(["-c", "sh -c 'trap \"\" TERM; sleep 30' & sleep 30"])).unwrap();
         std::thread::sleep(Duration::from_millis(400));
         let pid = root.id();
         let kids: Vec<u32> = live::table().iter().filter(|r| r.ppid == pid).map(|r| r.pid).collect();
