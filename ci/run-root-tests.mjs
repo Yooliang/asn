@@ -1,7 +1,7 @@
 // 跑 supabase/test/*.test.mjs（原本在根目錄 tests/）：每支測試檔一個獨立程序、各自逾時（#284），多支並行（#1383）。
 // 為什麼不直接 `node --test supabase/test/*.test.mjs`：整批一次丟出去，其中一支卡住（沒關假後台、連不到資料庫…）整批就掛著不動，也看不出是哪一支；
 // 而 `--test-force-exit` 在 Windows 結束時會觸發 libuv 斷言崩潰，造成假的「取消」，所以這裡不用它。
-// 用法：node ci/run-root-tests.mjs [檔名片段…] [--timeout=秒] [--jobs=並行數] [--shard=i/n]   例：node ci/run-root-tests.mjs tenants roadmap --timeout=30
+// 用法：node ci/run-root-tests.mjs [檔名片段…] [--exclude=片段,片段] [--timeout=秒] [--jobs=並行數] [--shard=i/n]   例：node ci/run-root-tests.mjs tenants roadmap --timeout=30
 // 並行數：--jobs=N ＞ 環境變數 ROOT_TESTS_JOBS ＞ CPU 數（os.availableParallelism()）。--jobs=1 就是一支一支跑。
 // 每支各給一個自己的暫存目錄（TMPDIR／TEMP／TMP 指過去），跑完刪掉；測試檔彼此不共用暫存位置。
 // 另有一個整批共用的快取目錄（環境變數 ROOT_TESTS_SHARED_DIR）：只放建一次後只讀的檔（PGlite 空資料庫匯出檔），跑完刪掉。
@@ -28,6 +28,7 @@ function posInt(s) {
  *  只看「因為 pglite」的略過：原因跟 pglite 無關的固定略過不算。 */
 export function parseArgs(argv) {
   const filters = []
+  const excludes = []
   let timeoutSec = 60
   let requirePglite = false
   let jobs = null
@@ -39,10 +40,12 @@ export function parseArgs(argv) {
     if (j) { jobs = posInt(j[1]); continue }
     const sh = /^--shard=(.*)$/.exec(a)
     if (sh) { shard = parseShard(sh[1]); continue }
+    const ex = /^--exclude=(.*)$/.exec(a)
+    if (ex) { excludes.push(...ex[1].split(',').map(s => s.trim().toLowerCase()).filter(Boolean)); continue }
     if (a === '--require-pglite') { requirePglite = true; continue }
     if (!a.startsWith('--')) filters.push(a.toLowerCase())
   }
-  return { filters, timeoutSec, requirePglite, jobs, shard }
+  return { filters, excludes, timeoutSec, requirePglite, jobs, shard }
 }
 
 function parseShard(s) {
@@ -67,9 +70,11 @@ export function pgliteSkips(out) {
   return String(out ?? '').split(/\r?\n/).map(l => l.trim()).filter(l => (/^ok \d+ - .*# SKIP\b/.test(l) || /^﹣ /.test(l)) && /pglite/i.test(l.slice(l.lastIndexOf('#'))))
 }
 
-/** supabase/test/ 底下的 *.test.mjs（排序固定）；有篩選字就只留檔名含任一個的 */
-export function pickFiles(names, filters = []) {
-  return names.filter(f => f.endsWith('.test.mjs')).sort().filter(f => !filters.length || filters.some(k => f.toLowerCase().includes(k)))
+/** supabase/test/ 底下的 *.test.mjs（排序固定）；有篩選字就只留檔名含任一個的；之後再排除檔名含任一個 excludes 片段的（先篩選、再排除）。
+ *  CI 的守門（app/test/ui/ci-workflow-guard.test.mjs）也用它算「哪些檔有人跑」，所以挑檔規則只准改在這裡 */
+export function pickFiles(names, filters = [], excludes = []) {
+  const has = (f, ks) => ks.some(k => f.toLowerCase().includes(k))
+  return names.filter(f => f.endsWith('.test.mjs')).sort().filter(f => (!filters.length || has(f, filters)) && !has(f, excludes))
 }
 
 /** 開跑順序：檔案大的先跑（測試項目多、通常跑得久），免得最慢那支最後才開始、拖長整體時間；同大小照檔名 */
@@ -196,13 +201,13 @@ export async function runAll(files, { jobs = 1, timeoutSec = 60, requirePglite =
 }
 
 async function main() {
-  const { filters, timeoutSec, requirePglite, jobs: argJobs, shard } = parseArgs(process.argv.slice(2))
+  const { filters, excludes, timeoutSec, requirePglite, jobs: argJobs, shard } = parseArgs(process.argv.slice(2))
   if (shard === 'invalid') { console.error('--shard 要寫成 i/n（1 ≤ i ≤ n），例如 --shard=1/2'); process.exit(1) }
   if (requirePglite) {
     try { await import('@electric-sql/pglite') } catch (e) { console.error(`--require-pglite：載不到 @electric-sql/pglite（${e.code ?? e.message}），不跑`); process.exit(1) }
   }
   const testsDir = path.join(root, 'supabase', 'test')
-  const picked = pickFiles(fs.readdirSync(testsDir), filters)
+  const picked = pickFiles(fs.readdirSync(testsDir), filters, excludes)
   if (!picked.length) { console.error('沒有符合的測試檔'); process.exit(1) }
   const sizeOf = f => { try { return fs.statSync(path.join(testsDir, f)).size } catch { return 0 } }
   const files = shard ? shardFiles(picked, sizeOf, shard.index, shard.total) : scheduleOrder(picked, sizeOf)

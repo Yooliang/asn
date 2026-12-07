@@ -8,9 +8,9 @@ import path from 'node:path'
 import { classify, failureExcerpt, parseArgs, pickFiles, pgliteSkips, resolveJobs, runAll, runOne, scheduleOrder, shardFiles } from '../../ci/run-root-tests.mjs'
 
 test('參數：預設 60 秒；--timeout 要正整數，壞的用預設；其餘當檔名篩選字（小寫）', () => {
-  assert.deepEqual(parseArgs([]), { filters: [], timeoutSec: 60, requirePglite: false, jobs: null, shard: null })
-  assert.deepEqual(parseArgs(['Tenants', '--timeout=30', 'roadmap']), { filters: ['tenants', 'roadmap'], timeoutSec: 30, requirePglite: false, jobs: null, shard: null })
-  assert.deepEqual(parseArgs(['_sql', '--require-pglite', '--timeout=180']), { filters: ['_sql'], timeoutSec: 180, requirePglite: true, jobs: null, shard: null })
+  assert.deepEqual(parseArgs([]), { filters: [], excludes: [], timeoutSec: 60, requirePglite: false, jobs: null, shard: null })
+  assert.deepEqual(parseArgs(['Tenants', '--timeout=30', 'roadmap']), { filters: ['tenants', 'roadmap'], excludes: [], timeoutSec: 30, requirePglite: false, jobs: null, shard: null })
+  assert.deepEqual(parseArgs(['_sql', '--require-pglite', '--timeout=180']), { filters: ['_sql'], excludes: [], timeoutSec: 180, requirePglite: true, jobs: null, shard: null })
   for (const bad of ['--timeout=0', '--timeout=-5', '--timeout=abc', '--timeout=1.5', '--timeout=']) assert.equal(parseArgs([bad]).timeoutSec, 60, bad)
   assert.deepEqual(parseArgs(['--unknown']).filters, [], '不認得的旗標不當檔名')
 })
@@ -21,6 +21,18 @@ test('挑檔：只要 *.test.mjs、排序固定、篩選字比對檔名（不分
   assert.deepEqual(pickFiles(names, ['sql']), ['b_sql.test.mjs'])
   assert.deepEqual(pickFiles(names, ['roadmap', 'c.test']), ['A_roadmap.test.mjs', 'c.test.mjs'])
   assert.deepEqual(pickFiles(names, ['沒有']), [])
+})
+
+test('--exclude=片段,片段：檔名含任一片段就排除（不分大小寫）；和篩選字並用時先篩選再排除；沒給就照舊', () => {
+  assert.deepEqual(parseArgs(['--exclude=_SQL,login_domains']).excludes, ['_sql', 'login_domains'])
+  assert.deepEqual(parseArgs(['--exclude=a', '--exclude=b,,c']).excludes, ['a', 'b', 'c'], '可以給多次、空片段略過')
+  assert.deepEqual(parseArgs(['--exclude=']).excludes, [], '空的不排除任何檔')
+  assert.deepEqual(parseArgs(['--exclude=_sql']).filters, [], '--exclude 不當檔名篩選字')
+  const names = ['b_sql.test.mjs', 'A_roadmap.test.mjs', 'c.test.mjs', 'login_domains_x.test.mjs', 'run_root_tests.test.mjs']
+  assert.deepEqual(pickFiles(names, [], ['_sql', 'login_domains']), ['A_roadmap.test.mjs', 'c.test.mjs', 'run_root_tests.test.mjs'])
+  assert.deepEqual(pickFiles(names, ['test'], ['_sql']), ['A_roadmap.test.mjs', 'c.test.mjs', 'login_domains_x.test.mjs', 'run_root_tests.test.mjs'], '先篩選、再排除')
+  assert.deepEqual(pickFiles(names, ['sql'], ['sql']), [], '篩到的又被排除就是空的')
+  assert.deepEqual(pickFiles(names, ['_sql'], []), ['b_sql.test.mjs'])
 })
 
 test('結果分類：0 是過、非 0 是失敗、逾時（ETIMEDOUT 或被收掉）單獨一類，不算通過', () => {
