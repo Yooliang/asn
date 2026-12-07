@@ -44,11 +44,6 @@ pub fn passed_for(dir: &Path, claude_version: &str, asn_version: &str) -> bool {
     same("claude", claude_version) && same("asn", asn_version)
 }
 
-/// 改寫沒套上、通過紀錄不能再信：刪掉，下一次自我測試才會真的跑探針（不然同一版本一直拿舊紀錄「通過」）
-pub fn clear_passed(dir: &Path) {
-    let _ = std::fs::remove_file(dir.join(SELFTEST_FILE)); // 刪不掉也只是多一次用舊紀錄，下次 not-applied 再處理
-}
-
 pub fn save_passed(dir: &Path, claude_version: &str, asn_version: &str, now_ms: u64) -> std::io::Result<()> {
     crate::settings::atomic::write(&dir.join(SELFTEST_FILE), json!({ "claude": claude_version, "asn": asn_version, "passed_at": now_ms }).to_string().as_bytes(), crate::settings::atomic::STATE)
 }

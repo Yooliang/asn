@@ -79,7 +79,7 @@ async fn 生效時_worker_只拿到佔位行_hook_換上原文_逐字相同_紀�
 }
 
 #[tokio::test]
-async fn hook_沒換上原文就說送出了_不算轉交成功_重送一次_再不行走轉交失敗() {
+async fn hook_沒換上原文就說送出了_不算轉交成功_重送一次_重送改走退回重打_照常送出() {
     let mut h = harness(&[("T-乙", "idle")]).await;
     turn_on(&mut h, true);
     h.fr.put(mail(1, json!({"body": BODY})));
@@ -88,9 +88,10 @@ async fn hook_沒換上原文就說送出了_不算轉交成功_重送一次_再
     assert!(!h.fr.acked().contains(&uid(1)), "沒有紀錄：不 ack");
     assert!(h.core.log.has("forward-not-applied id="));
     assert_eq!(h.said().len(), 2, "重送一次");
-    worker_exact(&mut h, &uid(1), false, T0 + 20).await;   // 又沒作用
-    assert!(notice_bodies(&h).iter().any(|b| b.contains("轉交給 T-乙 失敗")), "第二次還是不行：走轉交失敗通知 {:?}", notice_bodies(&h));
-    assert!(h.fr.acked().contains(&uid(1)), "失敗通知送出後才 ack");
+    // 重送改走退回重打（#2945）：不再走原文替換，worker 照整封重打，送出就算數（不會再 not-applied 一次而轉交失敗）
+    worker_ok(&mut h.core, &uid(1), T0 + 20).await;
+    assert!(!notice_bodies(&h).iter().any(|b| b.contains("轉交給 T-乙 失敗")), "沒有轉交失敗通知 {:?}", notice_bodies(&h));
+    assert!(h.fr.acked().contains(&uid(1)), "送出後 ack");
 }
 
 #[tokio::test]

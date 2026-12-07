@@ -58,7 +58,8 @@ impl Core {
         }
         self.exact_verified = false;
         self.rotate.short.invalidated_at = self.now;
-        super::forward_selftest::clear_passed(&self.cfg.work_dir);
+        // 通過紀錄不能再信：刪掉，重測才會真的跑探針（不然同一版本一直拿舊紀錄「通過」）；刪不掉也只是多一次用舊紀錄，下次 not-applied 再處理
+        let _ = std::fs::remove_file(self.cfg.work_dir.join(forward_selftest::SELFTEST_FILE));
         if self.selftest_busy {
             self.log.line(&format!("forward-exact: rewrite not applied id={id}: marked unverified (all forwards retype from now), selftest already running, not starting another"));
         } else {
