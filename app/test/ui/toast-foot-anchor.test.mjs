@@ -309,13 +309,14 @@ test('#2604 結構：帳號頁底部的「關閉／返回」鈕（兩種畫面�
   assert.deepEqual(closes.filter(b => !/data-toast-anchor="foot"/.test(b)), [], '每一個都要是 foot 錨點')
 })
 
-test('設備與帳號的清單頁底部沒有「關閉」鈕（左上有返回）；帳號分頁最下面的開關仍是 foot 錨點', () => {
+test('設備與帳號的清單頁底部沒有「關閉」鈕（左上有返回）；帳號分頁底部也沒有要避開的開關（#2923 搬到進階設定的最上面）', () => {
   const html = read('pages/m/m.html')
   const from = html.indexOf(`v-if="acctSw.phase === 'pick' && !acctCur"`), to = html.indexOf(`<template v-else-if="acctSw.phase === 'pick'">`)
   assert.ok(from > 0 && to > from, '找得到清單那一段')
   const list = html.slice(from, to)
   assert.equal(/@click="closePage"/.test(list), false)
-  assert.match(list, /<asn-other-account-auto\b[^>]*data-toast-anchor="foot"/)
+  assert.doesNotMatch(list, /<asn-other-account-auto\b|type="checkbox"/, '帳號分頁最下面沒有開關了；要再放就得掛回 data-toast-anchor="foot"')
+  assert.match(html, /<template #claude>\s*(<!--[\s\S]*?-->\s*)?<asn-other-account-auto\b/, '開關是進階設定 Claude 內頁的第一項，離底部的結果提示很遠')
   assert.match(html.slice(0, from), /aria-label="返回" @click="back"/, '左上的返回要留著')
 })
 

@@ -13,9 +13,9 @@ import { styleCss } from '../helpers/ui-css.mjs'; import { jsSource } from '../h
 
 const read = f => fs.readFileSync(new URL(`../../ui/${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
-test('分類：十二類（設備與帳號拆成設備、帳號；雲端代理自己一類，跟手機一樣）、順序與鍵固定、標題與圖示都有、鍵不重複', () => {
-  assert.deepEqual(SETTING_KEYS, ['me', 'devices', 'accounts', 'cloud', 'look', 'notify', 'voice', 'window', 'launch', 'usage', 'update', 'about'])
-  assert.deepEqual(SETTING_CATS.map(c => c.title), ['個人', '設備', '帳號', '雲端代理', '外觀', '提醒與聲音', '語音', '視窗與系統匣', '啟動設定', '用量', '更新', '關於'])
+test('分類：十三類（設備與帳號拆成設備、帳號；進階設定排在帳號後；雲端代理自己一類，跟手機一樣）、順序與鍵固定、標題與圖示都有、鍵不重複', () => {
+  assert.deepEqual(SETTING_KEYS, ['me', 'devices', 'accounts', 'advanced', 'cloud', 'look', 'notify', 'voice', 'window', 'launch', 'usage', 'update', 'about'])
+  assert.deepEqual(SETTING_CATS.map(c => c.title), ['個人', '設備', '帳號', '進階設定', '雲端代理','外觀', '提醒與聲音', '語音', '視窗與系統匣', '啟動設定', '用量', '更新', '關於'])
   assert.equal(new Set(SETTING_KEYS).size, SETTING_CATS.length)
   for (const c of SETTING_CATS) assert.ok(/^M[0-9A-Za-z .,-]+$/.test(c.icon), `${c.key} 圖示`)
   assert.equal(catByKey('voice').title, '語音')
@@ -109,6 +109,8 @@ test('設定表單：每一類都轉得出來，各類原本的項目都在', as
     devices: ['家用機', '工作機', '手機一號', '在線'],
     // 帳號：我的帳號（後台列表）；這份狀態沒有列表，所以寫提示
     accounts: ['現在讀不到帳號列表'],
+    // 進階設定：各家 AI 的清單（#2923）
+    advanced: ['換帳號、交接、提示、外掛', '與 ASN 互通'],
     // 雲端代理：自己一類（跟手機一樣），邀請鈕在這裡
     cloud: ['雲端代理', '邀請雲端代理'],
     look: ['視窗外框', '視窗模式', '頭像模式', '工具列位置', '文字底色', '分頁依', '分組依'],

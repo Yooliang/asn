@@ -21,6 +21,7 @@ import { toolStatusView } from '../../lib/launch/tool-status.mjs'
 import { installRowView } from '../../lib/launch/tool-install.mjs'
 import { launchInstallOn } from '../../lib/core/flags.mjs'
 import { SETTING_CATS, normalizeCatKey } from '../../lib/settings/settings-cats.mjs'
+import { advancedVendorOf } from '../../lib/settings/advanced.mjs'
 import { DIMS, groupOptions } from '../../lib/roster/dims.mjs'
 import { createReportScheduler } from '../../lib/core/report-reload.mjs'
 import { emo, initial, plain } from '../../lib/chat/text.mjs'
@@ -106,7 +107,7 @@ import {
 } from './core-roster.mjs'
 import {
   addLaunchCwd, addSuggestedCwd, cliStatus, cliStatusBusy, cliTools, closeLaunchNotice,
-  forgetKnown, known, launchCwdMsg, launchMsg, launchNotice, launchPrefs, openLaunchLogFolder, piSetup,
+  forgetKnown, known, launchCwdMsg, launchMsg, launchNotice, launchPrefs, loadPiSetup, openLaunchLogFolder, piSetup,
   refreshCliStatus, refreshCliTools, remotePiModelsFor, removeLaunchCwd, renameDevice, replaceFlow,
   replaceSt, runPiSetup, saveLaunchPrefs, setKnownLoginOk, showLaunchNotice, stopBeingViewed,
   toolInstall, uiLogMsg
@@ -343,6 +344,7 @@ const app = createApp({
         case 'open-link': if (isAboutUrl(value) || value === PI_DOC_URL) { try { await linkApi.openLink(value) } catch (e) { console.info('[ASN] 開啟連結失敗', String(e?.message ?? e)); if (value === PI_DOC_URL) piSetup.msg = CONNECT_TEXT.openFail } } break   // 只放行「關於」頁那幾個網址與 pi 的官方說明
         case 'open-update': await openPanel('setting', 'update'); break   // 版本紀錄在 App 內設定的「更新」
         case 'open-guide': await openPanel('guide', ui.panel.guide || GUIDES[0]?.key); break
+        case 'open-setting': await openPanel('setting', String(value ?? '')); break   // 設定頁裡換到另一頁（進階設定的清單 ↔ 某一家，#2923）
         case 'open-ui-log': uiLogMsg.value = ''; uiLogMsg.value = await openUiLog(invoke); break
         case 'tm-open': taskMgr.open(); break
         case 'tm-close': taskMgr.close(); break
@@ -366,6 +368,7 @@ const app = createApp({
       if (normalizeCatKey(k) !== 'devices') taskMgr.close()   // 離開「設備」頁就不再更新工作管理員
       if (k === 'usage') void usage.refresh()
       if (normalizeCatKey(k) === 'launch') void refreshCliStatus(false)   // 打開「啟動設定」時查一次版本與登入（最新版 6 小時內不重抓）
+      if (advancedVendorOf(k) === 'pi') void loadPiSetup()   // 打開「進階設定 → pi」時重查一次：啟動那次沒查到的話，這一頁不能一直停在讀不到
       if (k) void accounts.refreshQuota()   // 打開設定頁（或換頁籤）時重讀額度
       if (['devices', 'accounts'].includes(normalizeCatKey(k))) void accounts.refreshRoster()   // 打開「設備」或「帳號」時讀一次帳號列表（#374）
     }, { immediate: true })

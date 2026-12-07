@@ -5,6 +5,7 @@
   "list-set-me-aero",
   "list-set-devices-aero",
   "list-set-accounts-aero",
+  "list-set-advanced-aero",
   "list-set-cloud-aero",
   "list-set-look-aero",
   "list-set-notify-aero",
@@ -17,6 +18,7 @@
   "m-set-me-aero",
   "m-set-devices-aero",
   "m-set-accounts-aero",
+  "m-set-advanced-aero",
   "m-set-cloud-aero",
   "m-set-look-aero",
   "m-set-notify-aero",
@@ -303,6 +305,387 @@
    "dialog": null,
    "acts": [
     "quota-share"
+   ],
+   "platformOnly": "desk"
+  },
+  {
+   "platform": "desk",
+   "cat": "advanced",
+   "kind": "button",
+   "label": "詳情",
+   "nth": 1,
+   "input": "按一下",
+   "reveals": [
+    "button|‹ 進階設定#1",
+    "checkbox|換帳號後自動選繼續#1"
+   ],
+   "calls": [
+    {
+     "cmd": "show_main",
+     "args": null
+    },
+    {
+     "cmd": "claude_quota_state",
+     "args": null,
+     "err": "command claude_quota_state not found"
+    },
+    {
+     "cmd": "auth_status",
+     "args": null
+    },
+    {
+     "cmd": "auth_other_account_auto_get",
+     "args": null
+    }
+   ],
+   "prefs": [
+    {
+     "from": "advanced",
+     "path": "session.panel.setting",
+     "to": "advanced:claude"
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "open-setting"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "advanced",
+   "via": "button|詳情#1",
+   "kind": "button",
+   "label": "‹ 進階設定",
+   "nth": 1,
+   "input": "按一下",
+   "reveals": [
+    "button|詳情#1",
+    "button|詳情#2",
+    "button|詳情#3",
+    "button|詳情#4",
+    "button|詳情#5"
+   ],
+   "calls": [
+    {
+     "cmd": "show_main",
+     "args": null
+    },
+    {
+     "cmd": "claude_quota_state",
+     "args": null,
+     "err": "command claude_quota_state not found"
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "open-setting"
+   ],
+   "platformOnly": "desk"
+  },
+  {
+   "platform": "desk",
+   "cat": "advanced",
+   "via": "button|詳情#1",
+   "kind": "checkbox",
+   "label": "換帳號後自動選繼續",
+   "nth": 1,
+   "input": "取消勾選",
+   "calls": [
+    {
+     "cmd": "auth_other_account_auto_set",
+     "args": {
+      "on": false
+     },
+     "err": "command auth_other_account_auto_set not found"
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "advanced",
+   "kind": "button",
+   "label": "詳情",
+   "nth": 2,
+   "input": "按一下",
+   "reveals": [
+    "button|‹ 進階設定#1"
+   ],
+   "calls": [
+    {
+     "cmd": "show_main",
+     "args": null
+    },
+    {
+     "cmd": "claude_quota_state",
+     "args": null,
+     "err": "command claude_quota_state not found"
+    }
+   ],
+   "prefs": [
+    {
+     "from": "advanced",
+     "path": "session.panel.setting",
+     "to": "advanced:codex"
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "open-setting"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "advanced",
+   "via": "button|詳情#2",
+   "kind": "button",
+   "label": "‹ 進階設定",
+   "nth": 1,
+   "input": "按一下",
+   "reveals": [
+    "button|詳情#1",
+    "button|詳情#2",
+    "button|詳情#3",
+    "button|詳情#4",
+    "button|詳情#5"
+   ],
+   "calls": [
+    {
+     "cmd": "show_main",
+     "args": null
+    },
+    {
+     "cmd": "claude_quota_state",
+     "args": null,
+     "err": "command claude_quota_state not found"
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "open-setting"
+   ],
+   "platformOnly": "desk"
+  },
+  {
+   "platform": "desk",
+   "cat": "advanced",
+   "kind": "button",
+   "label": "詳情",
+   "nth": 3,
+   "input": "按一下",
+   "reveals": [
+    "button|‹ 進階設定#1"
+   ],
+   "calls": [
+    {
+     "cmd": "show_main",
+     "args": null
+    },
+    {
+     "cmd": "claude_quota_state",
+     "args": null,
+     "err": "command claude_quota_state not found"
+    }
+   ],
+   "prefs": [
+    {
+     "from": "advanced",
+     "path": "session.panel.setting",
+     "to": "advanced:gemini"
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "open-setting"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "advanced",
+   "via": "button|詳情#3",
+   "kind": "button",
+   "label": "‹ 進階設定",
+   "nth": 1,
+   "input": "按一下",
+   "reveals": [
+    "button|詳情#1",
+    "button|詳情#2",
+    "button|詳情#3",
+    "button|詳情#4",
+    "button|詳情#5"
+   ],
+   "calls": [
+    {
+     "cmd": "show_main",
+     "args": null
+    },
+    {
+     "cmd": "claude_quota_state",
+     "args": null,
+     "err": "command claude_quota_state not found"
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "open-setting"
+   ],
+   "platformOnly": "desk"
+  },
+  {
+   "platform": "desk",
+   "cat": "advanced",
+   "kind": "button",
+   "label": "詳情",
+   "nth": 4,
+   "input": "按一下",
+   "reveals": [
+    "button|‹ 進階設定#1"
+   ],
+   "calls": [
+    {
+     "cmd": "show_main",
+     "args": null
+    },
+    {
+     "cmd": "claude_quota_state",
+     "args": null,
+     "err": "command claude_quota_state not found"
+    }
+   ],
+   "prefs": [
+    {
+     "from": "advanced",
+     "path": "session.panel.setting",
+     "to": "advanced:grok"
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "open-setting"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "advanced",
+   "via": "button|詳情#4",
+   "kind": "button",
+   "label": "‹ 進階設定",
+   "nth": 1,
+   "input": "按一下",
+   "reveals": [
+    "button|詳情#1",
+    "button|詳情#2",
+    "button|詳情#3",
+    "button|詳情#4",
+    "button|詳情#5"
+   ],
+   "calls": [
+    {
+     "cmd": "show_main",
+     "args": null
+    },
+    {
+     "cmd": "claude_quota_state",
+     "args": null,
+     "err": "command claude_quota_state not found"
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "open-setting"
+   ],
+   "platformOnly": "desk"
+  },
+  {
+   "platform": "desk",
+   "cat": "advanced",
+   "kind": "button",
+   "label": "詳情",
+   "nth": 5,
+   "input": "按一下",
+   "reveals": [
+    "button|‹ 進階設定#1"
+   ],
+   "calls": [
+    {
+     "cmd": "show_main",
+     "args": null
+    },
+    {
+     "cmd": "pi_setup_status",
+     "args": null,
+     "err": "command pi_setup_status not found"
+    },
+    {
+     "cmd": "claude_quota_state",
+     "args": null,
+     "err": "command claude_quota_state not found"
+    }
+   ],
+   "prefs": [
+    {
+     "from": "advanced",
+     "path": "session.panel.setting",
+     "to": "advanced:pi"
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "open-setting"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "advanced",
+   "via": "button|詳情#5",
+   "kind": "button",
+   "label": "‹ 進階設定",
+   "nth": 1,
+   "input": "按一下",
+   "reveals": [
+    "button|詳情#1",
+    "button|詳情#2",
+    "button|詳情#3",
+    "button|詳情#4",
+    "button|詳情#5"
+   ],
+   "calls": [
+    {
+     "cmd": "show_main",
+     "args": null
+    },
+    {
+     "cmd": "claude_quota_state",
+     "args": null,
+     "err": "command claude_quota_state not found"
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "open-setting"
    ],
    "platformOnly": "desk"
   },
@@ -2468,6 +2851,109 @@
    "cat": "accounts",
    "kind": "button",
    "label": "關閉",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": "phone"
+  },
+  {
+   "platform": "phone",
+   "cat": "advanced",
+   "kind": "button",
+   "label": "詳情",
+   "nth": 1,
+   "input": "按一下",
+   "reveals": [
+    "checkbox|換帳號後自動選繼續#1"
+   ],
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "advanced",
+   "via": "button|詳情#1",
+   "kind": "checkbox",
+   "label": "換帳號後自動選繼續",
+   "nth": 1,
+   "input": "取消勾選",
+   "calls": [
+    {
+     "cmd": "auth_other_account_auto_set",
+     "args": {
+      "on": false
+     },
+     "err": "command auth_other_account_auto_set not found"
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "advanced",
+   "kind": "button",
+   "label": "詳情",
+   "nth": 2,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "advanced",
+   "kind": "button",
+   "label": "詳情",
+   "nth": 3,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "advanced",
+   "kind": "button",
+   "label": "詳情",
+   "nth": 4,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "advanced",
+   "kind": "button",
+   "label": "詳情",
+   "nth": 5,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "advanced",
+   "kind": "button",
+   "label": "返回",
    "nth": 1,
    "input": "按一下",
    "calls": [],

@@ -145,6 +145,8 @@
 .dv-vh{display:flex;align-items:center;gap:8px;padding:7px 12px;background:var(--panel-soft);border-bottom:1px solid var(--line)}
 .dv-vicon{flex:none;display:inline-flex;width:24px;height:24px;align-items:center;justify-content:center;color:var(--fg)}
 .dv-vicon svg{width:20px;height:20px}
+/* 進階設定的各家清單沒有拖曳把手，圖示自己留左邊距（#2923） */
+.dv-row>.dv-vicon{margin-left:10px}
 /* 帳號頁「用在哪幾台」與「切換到…」（174 的 C） */
 .dv-prog{display:flex;flex-direction:column;align-items:flex-start;gap:var(--sp-2);width:100%}
 .dv-confirm p,.dv-prog p{margin:0;line-height:1.5}

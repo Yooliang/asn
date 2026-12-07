@@ -8,6 +8,7 @@ export const CAT_NEEDS = Object.freeze({
   'cat.me': [],
   'cat.devices': [],
   'cat.accounts': [],
+  'cat.advanced': [],
   'cat.cloud': [],
   'cat.look': [],
   'cat.notify': [],
@@ -62,6 +63,8 @@ export const ITEM_NEEDS = build(
   group(['quotaReader'], 'quota-refresh', 'file.quota-readers.extra_claude_refresh'),
   group(['quotaReader'], 'quota-mm-add', 'quota-mm-remove', 'file.quota-readers.minimax'),
   group(['quotaReader'], 'quota-share', 'quota-unshare', 'quota-copy', 'quota-close', 'quota-cancel'),
+  // 三之一、進階設定（這一節的橋設定與 pi 互通，需求列在下面各自原本的組）
+  group([], 'open-setting'),
   group([], 'app.other-account-auto'),
   // 四、雲端代理
   group([], 'app.cloud-agent'),

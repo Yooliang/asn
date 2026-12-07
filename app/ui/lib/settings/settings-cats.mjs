@@ -6,12 +6,15 @@ import { DIMS } from '../roster/dims.mjs'
 import { SKIN_SHORT, normalizeSkin } from './skin.mjs'
 import { deviceSummary } from '../device/device-tree.mjs'
 import { AUTO_LABEL, STT_LANG_LABEL } from '../voice/voice-prefs.mjs'
+import { ADVANCED_KEY, ADVANCED_TEXT, advancedVendor, advancedVendorOf } from './advanced.mjs'
 
 // 每類的圖示：24x24 的線條路徑（畫面用 svg 的 path 顯示，不用 v-html）
 export const SETTING_CATS = [
   { key: 'me', title: '個人', icon: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4.4 3.6-7 8-7s8 2.6 8 7' },
   { key: 'devices', title: '設備', icon: 'M3 5h13v9H3zM1 18h17M19 8h3v11h-3z' },
   { key: 'accounts', title: '帳號', icon: 'M12 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM5 20c0-3.5 3.1-5.5 7-5.5s7 2 7 5.5' },
+  // 各家 AI 的專屬設定（#2923）：點進去是各家清單，再點一家（那一頁的鍵是 advanced:<家>，見 advanced.mjs）
+  { key: ADVANCED_KEY, title: ADVANCED_TEXT.title, icon: 'M4 6h9M17 6h3M15 4v4M4 12h3M11 12h9M9 10v4M4 18h11M19 18h1M17 16v4' },
   // 雲端代理自己一類，跟手機設定列表同一個位置（原本放在「設備」頁的清單底下）
   { key: 'cloud', title: '雲端代理', icon: 'M7 18a4 4 0 1 1 1-7.9A5.5 5.5 0 0 1 18.5 11 3.5 3.5 0 0 1 18 18z' },
   { key: 'look', title: '外觀', icon: 'M12 3a9 9 0 1 0 0 18c1.5 0 2-1 1.5-2s0-2 1.5-2h2a3 3 0 0 0 3-3c0-5-4-11-8-11z' },
@@ -28,7 +31,12 @@ export const SETTING_KEYS = SETTING_CATS.map(c => c.key)
 // 舊存檔、舊連結帶 devices 進來開到「設備」，帳號頁多點一下就到（#650，不另做相容）
 const CAT_ALIAS = {}
 export const normalizeCatKey = key => CAT_ALIAS[key] ?? key
-export const catByKey = key => { const k = normalizeCatKey(key); return SETTING_CATS.find(c => c.key === k) ?? null }
+export const catByKey = key => {
+  const k = normalizeCatKey(key)
+  const vendor = advancedVendorOf(k)   // 進階設定的某一家：標題是那一家，圖示沿用進階設定
+  if (vendor) return { ...SETTING_CATS.find(c => c.key === ADVANCED_KEY), key: k, title: advancedVendor(vendor).title }
+  return SETTING_CATS.find(c => c.key === k) ?? null
+}
 
 // 「外觀」分類裡的選項，照畫面上的順序（#1547：原「分頁與分組」的分頁依、分組依併進來）。
 // 用不到的選項依所選外觀整個藏起來（不是變灰）：現代沒有獨立工具列；LINE 固定頭像與底色、沒有左側頁籤欄。
@@ -62,6 +70,8 @@ export function catSummary(key, s = {}, opts) {
     case 'accounts':
       if (mobile) return Number.isInteger(s.accountCount) && s.accountCount ? accountSummary({ accountCount: s.accountCount }) : '各家 AI 的帳號與額度'
       return accountSummary(s)
+    case ADVANCED_KEY:
+      return ADVANCED_TEXT.summary
     case 'cloud':
       return '讓雲端 AI 代理加入好友名單'
     case 'look': {

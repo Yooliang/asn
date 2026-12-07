@@ -118,6 +118,7 @@ body.m-body{font-size:16px;user-select:none;-webkit-user-select:none}
 .m-dv-row{align-items:center}
 .m-dv-rowinfo{flex:1;min-width:0;display:flex;align-items:center;gap:10px}
 .m-dv-row > .fpm{margin:0 0 0 8px}
+.m-dv-rowinfo > .m-dv-vi{margin-left:12px}
 .m-dv-row > .asn-btn{flex:none;margin:0 12px 0 8px}
 /* 已移除的設備：能恢復的給「恢復」，只剩紀錄的給「忘記」（#1860） */
 .m-dv-replace{display:flex;flex-direction:column;gap:var(--sp-2);padding:var(--sp-3);margin-bottom:var(--sp-3);border:1px solid var(--line);border-radius:8px;background:var(--panel)}
@@ -419,6 +420,8 @@ html,body.m-body{background:linear-gradient(to bottom,rgba(255,255,255,0) 0,#fff
 .m-set-detail{padding:0;gap:0;background:var(--panel-soft)}
 .m-set-detail > .m-card:first-child{align-items:stretch}
 .m-set-detail > .m-card-av{align-items:center}
+/* 進階設定的各家清單直接放在內頁裡（不包卡片，免得 LINE 外觀出現兩層框），邊距同設備列表那一頁（#2923） */
+.m-set-detail > .m-dv-list{margin:14px 16px}
 /* 版本更新記錄的規則已搬到 parts/update-panel.css（#1763 C2） */
 .m-dv-setup{display:flex;flex-direction:column;gap:8px;margin-top:10px}
 .m-dv-confirm,.m-dv-prog{display:flex;flex-direction:column;gap:6px}
