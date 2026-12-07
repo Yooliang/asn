@@ -7,13 +7,15 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { run, parseArgs } from '../../../release/ci_linux_publish.mjs'
-import { StepError } from '../../../release/linux_latest_lib.mjs'
+import { StepError, mergeLinuxLatest } from '../../../release/linux_latest_lib.mjs'
 
 const V = '0.2.38'
 const APP = `ASN_${V}_amd64.AppImage`
 const DEB = `ASN_${V}_amd64.deb`
 const sha = b => crypto.createHash('sha256').update(b).digest('hex')
+const BRIDGES = [`asn-bridge_${V}_linux_x86_64`, `asn-bridge_${V}_linux_aarch64`]
 const BUFS = { [APP]: Buffer.from('appimage-bytes'), [DEB]: Buffer.from('deb-bytes'), [`${APP}.sig`]: Buffer.from('sig-text\n') }
+for (const n of BRIDGES) { BUFS[n] = Buffer.from(`bytes-of-${n}`); BUFS[`${n}.sig`] = Buffer.from(`sig-of-${n}\n`) }
 const INDEX = '<section id="download">\n  <a href="x">下載 Windows 版</a>\n</section>\n'
 const sums = (names, bufs = BUFS) => `${names.map(n => `${sha(bufs[n])}  ${n}`).join('\n')}\n`
 
@@ -23,8 +25,9 @@ function fixture({ latest = { version: V, platforms: { 'windows-x86_64': { signa
   const w = (rel, data) => { fs.mkdirSync(path.dirname(path.join(d, rel)), { recursive: true }); fs.writeFileSync(path.join(d, rel), data) }
   const sg = { ...BUFS, [APP]: over.signedApp ?? BUFS[APP], [`${APP}.sig`]: over.sig ?? BUFS[`${APP}.sig`] }
   const un = { ...BUFS, [APP]: over.unsignedApp ?? BUFS[APP], [DEB]: over.deb ?? BUFS[DEB] }
-  w(`signed/${APP}`, sg[APP]); w(`signed/${APP}.sig`, sg[`${APP}.sig`]); w('signed/SHA256SUMS.txt', sums([APP, DEB], sg))
-  w(`unsigned/${APP}`, un[APP]); w(`unsigned/${DEB}`, tamperDeb ? 'tampered' : un[DEB]); w('unsigned/SHA256SUMS.txt', sums([APP, DEB], un))
+  w(`signed/${APP}`, sg[APP]); w(`signed/${APP}.sig`, sg[`${APP}.sig`]); w('signed/SHA256SUMS.txt', sums([APP, DEB, ...BRIDGES], sg))
+  for (const n of BRIDGES) { w(`signed/${n}`, sg[n]); w(`signed/${n}.sig`, sg[`${n}.sig`]); w(`unsigned/${n}`, un[n]) }
+  w(`unsigned/${APP}`, un[APP]); w(`unsigned/${DEB}`, tamperDeb ? 'tampered' : un[DEB]); w('unsigned/SHA256SUMS.txt', sums([APP, DEB, ...BRIDGES], un))
   w('main/latest.json', JSON.stringify(latest)); w('main/index.html', INDEX)
   return { d, opts: { version: V, signedDir: path.join(d, 'signed'), unsignedDir: path.join(d, 'unsigned'), index: path.join(d, 'main/index.html'), latest: path.join(d, 'main/latest.json'), out: path.join(d, 'out') } }
 }
@@ -43,12 +46,16 @@ function fakeGh(release) {
 const fakeFetch = async url => { const buf = BUFS[decodeURIComponent(url.split('/').pop())]; return { ok: !!buf, status: buf ? 200 : 404, arrayBuffer: async () => buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.length) } }
 const PUBLIC = { tagName: `v${V}`, isDraft: false, assets: [{ name: `ASN_${V}_x64-setup.exe`, size: 1 }] }
 
-test('全綠：附加 deb（取自 unsigned 包）、AppImage、.sig 三個檔，並產 latest.json 與 index.html', async () => {
+test('全綠：附加 deb（取自 unsigned 包）、AppImage、兩個 asn-bridge 與各自的 .sig 共七個檔，並產 latest.json 與 index.html', async () => {
   const { opts } = fixture()
   assert.ok(!fs.existsSync(path.join(opts.signedDir, DEB)), 'signed 包沒有 deb')
   const gh = fakeGh(PUBLIC)
   const r = await run(opts, { gh, fetchFn: fakeFetch })
-  assert.equal(gh.uploads(), 3)
+  assert.equal(gh.uploads(), 7)
+  // #2863：latest.json 逐位元組只多 AppImage 那一項，asn-bridge 不進官網檔
+  const before = JSON.parse(fs.readFileSync(opts.latest, 'utf8'))
+  assert.equal(fs.readFileSync(path.join(opts.out, 'latest.json'), 'utf8'), mergeLinuxLatest({ latestText: JSON.stringify(before), version: V, signature: 'sig-text', url: `https://asnmessenger.web.app/update/${APP}` }).text)
+  assert.ok(!fs.readFileSync(path.join(opts.out, 'index.html'), 'utf8').includes('asn-bridge'))
   const latest = JSON.parse(fs.readFileSync(path.join(opts.out, 'latest.json'), 'utf8'))
   assert.equal(latest.platforms['linux-x86_64'].signature, 'sig-text')
   assert.ok(latest.platforms['linux-x86_64'].url.endsWith(APP))
@@ -102,6 +109,18 @@ test('簽章前後 AppImage 不同（signed 與 unsigned 兩包各自對得上�
   await assert.rejects(run(opts, { gh, fetchFn: fakeFetch }), /signed 與 unsigned 兩包內容不同/)
   assert.equal(gh.uploads(), 0)
 })
+
+for (const name of BRIDGES) {
+  for (const [what, rm] of [['簽好那包缺執行檔', ['signed', name]], ['簽好那包缺 .sig', ['signed', `${name}.sig`]], ['未簽章那包缺執行檔', ['unsigned', name]]]) {
+    test(`#2863 ${name}：${what} → 停、不上傳`, async () => {
+      const { opts, d } = fixture()
+      fs.rmSync(path.join(d, ...rm))
+      const gh = fakeGh(PUBLIC)
+      await assert.rejects(run(opts, { gh, fetchFn: fakeFetch }), StepError)
+      assert.equal(gh.uploads(), 0)
+    })
+  }
+}
 
 test('上傳丟錯要往外丟、原錯誤訊息保留（不被吞掉）', async () => {
   const { opts } = fixture()

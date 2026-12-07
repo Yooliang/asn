@@ -1,8 +1,8 @@
 name: ASN Linux 發版（標籤觸發）
 
-# 第三條獨立管線（電腦版是 asn-release.yml 的 v*.*.*、手機是 android-v*）：Linux 版只接 deb 與 AppImage。
+# 第三條獨立管線（電腦版是 asn-release.yml 的 v*.*.*、手機是 android-v*）：Linux 版接 deb、AppImage 與無視窗橋 asn-bridge（x86_64、aarch64 靜態檔，#2863）。
 # 只吃 linux-v<主>.<次>.<修訂> 標籤（例如 linux-v0.2.38）；不加 workflow_dispatch（重跑用 Re-run failed jobs）。
-# 做法比照電腦版：CI 簽 AppImage（linux-sign，#2022 ②-1），但不發 Release、不部署；發 Release 仍在本機腳本（Linux 檔附加到同版的 GitHub Release）。
+# 做法比照電腦版：CI 簽 AppImage 與 asn-bridge（linux-sign，#2022 ②-1），但不發 Release、不部署；發 Release 仍在本機腳本（Linux 檔附加到同版的 GitHub Release）。
 # 只有 linux-sign 有 environment（release）與 secrets（簽章那一步的 env 裡兩個 TAURI_SIGNING_*）；其餘 job 都沒有 secrets、沒有 environment（只用 github.token）。
 # 開關：repo variable ASN_RELEASE_AUTO（與電腦版共用），只有值恰為 true 才開；未設定一律視為 false，下游全略過。
 #
@@ -223,8 +223,34 @@ jobs:
           set -euo pipefail
           node test/smoke/smoke-ui.mjs
 
-      # 只收 .deb 與 .AppImage（各恰好一個）；SHA256SUMS.txt 的檔名不帶路徑
+      # asn-bridge（#2863）：排在安裝檔建置與所有測試之後，交叉編譯工具碰不到前面的步驟。
+      # 這兩樣工具只裝在這個沒有 secrets 的 job：zig 釘版本與雜湊（ci/ziglang-requirements.txt），cargo-zigbuild 釘版本、用它自帶的鎖檔
+      - name: 安裝交叉編譯工具（只給 asn-bridge 用）
+        timeout-minutes: 15
+        run: |
+          set -euo pipefail
+          venv="$RUNNER_TEMP/zig-venv"
+          python3 -m venv "$venv"
+          "$venv/bin/pip" install --require-hashes --no-deps --only-binary=:all: -r "$GITHUB_WORKSPACE/ci/ziglang-requirements.txt"
+          "$venv/bin/python" -I -c 'import ziglang,os;print(os.path.dirname(ziglang.__file__))' >> "$GITHUB_PATH"
+          cargo install cargo-zigbuild --locked --version 0.24.1
+          rustup target add x86_64-unknown-linux-musl aarch64-unknown-linux-musl
+
+      # 版本跟電腦版同一份 Cargo.toml（guard 的 tag_check 已核對標籤與版本檔）；x86_64 那個在這台直接跑一次確認版本
+      - name: 建 asn-bridge（x86_64、aarch64 靜態檔）
+        env:
+          VERSION: ${{ needs.guard.outputs.version }}
+        run: |
+          set -euo pipefail
+          npm run build:linux-bridge -- --target x86_64-unknown-linux-musl
+          npm run build:linux-bridge -- --target aarch64-unknown-linux-musl
+          got=$(src-tauri/target/linux/asn-bridge --version)
+          if [ "$got" != "asn-bridge $VERSION" ]; then echo "asn-bridge 的版本是「$got」，不是 $VERSION" >&2; exit 1; fi
+
+      # 只收 .deb、.AppImage（各恰好一個）與兩個 asn-bridge；SHA256SUMS.txt 的檔名不帶路徑
       - name: 整理安裝檔與 SHA256SUMS.txt
+        env:
+          VERSION: ${{ needs.guard.outputs.version }}
         run: |
           set -euo pipefail
           out="$RUNNER_TEMP/linux-out"
@@ -235,7 +261,9 @@ jobs:
             if [ "$n" -ne 1 ]; then echo "$pat 應該恰好一個，實際 $n 個" >&2; exit 1; fi
             cp $pat "$out/"
           done
-          (cd "$out" && sha256sum -- *.deb *.AppImage > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          cp src-tauri/target/linux/asn-bridge "$out/asn-bridge_${VERSION}_linux_x86_64"
+          cp src-tauri/target/linux/asn-bridge-aarch64 "$out/asn-bridge_${VERSION}_linux_aarch64"
+          (cd "$out" && sha256sum -- *.deb *.AppImage asn-bridge_* > SHA256SUMS.txt && cat SHA256SUMS.txt)
 
       - name: 上傳安裝檔與 SHA256SUMS.txt
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -275,8 +303,10 @@ jobs:
           subject-path: |
             linux-in/*.deb
             linux-in/*.AppImage
+            linux-in/asn-bridge_*_linux_x86_64
+            linux-in/asn-bridge_*_linux_aarch64
 
-  # ---- 2b. Linux 簽章（#2022 ②-1）：整份 workflow 唯一有 environment 與 secrets 的 job；只簽 AppImage（deb 不簽）、驗、上傳 artifact，不建 Release、不動官網、不動 latest.json ----
+  # ---- 2b. Linux 簽章（#2022 ②-1）：整份 workflow 唯一有 environment 與 secrets 的 job；簽 AppImage 與兩個 asn-bridge（deb 不簽）、驗、上傳 artifact，不建 Release、不動官網、不動 latest.json ----
   # 私鑰與密碼只從「簽章」那一步的 env: 進來（tauri 直接讀 TAURI_SIGNING_PRIVATE_KEY／TAURI_SIGNING_PRIVATE_KEY_PASSWORD 環境變數，不寫成檔案、不放參數）。
   # tauri cli 用 app 的 package-lock 鎖定的版本（npm ci --ignore-scripts），不用 npx 臨時抓最新版。
   # notify 不接這個 job（跟電腦版 desktop-sign 一樣）；簽章失敗只會讓該次標籤的 run 變紅，不影響正式服務（Linux 發佈仍走本機腳本）。
@@ -325,40 +355,65 @@ jobs:
           if [ "${#files[@]}" -ne 1 ]; then echo "AppImage 要剛好一個，實際 ${#files[@]} 個" >&2; exit 1; fi
           echo "name=${files[0]}" >> "$GITHUB_OUTPUT"
           echo "sha=$(sha256sum "${files[0]}" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          # asn-bridge 的版本要跟 AppImage 同一版，兩個架構缺一不可
+          version="${files[0]#ASN_}"
+          version="${version%_amd64.AppImage}"
+          for arch in x86_64 aarch64; do
+            bridge="asn-bridge_${version}_linux_${arch}"
+            if [ ! -s "$bridge" ]; then echo "缺 $bridge" >&2; exit 1; fi
+            echo "bridge_$arch=$bridge" >> "$GITHUB_OUTPUT"
+            echo "sha_$arch=$(sha256sum "$bridge" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          done
 
       - name: 簽章（私鑰只在這一步的 env）
         working-directory: linux-in
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          BRIDGE_X86_64: ${{ steps.pre.outputs.bridge_x86_64 }}
+          BRIDGE_AARCH64: ${{ steps.pre.outputs.bridge_aarch64 }}
           APPIMAGE: ${{ steps.pre.outputs.name }}
         run: |
           set -euo pipefail
           if [ -z "${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then echo "沒有拿到簽章私鑰（environment release 的 secret）" >&2; exit 1; fi
           node ../app/node_modules/@tauri-apps/cli/tauri.js signer sign "$APPIMAGE" > /dev/null
           test -s "$APPIMAGE.sig"
+          for bridge in "$BRIDGE_X86_64" "$BRIDGE_AARCH64"; do
+            node ../app/node_modules/@tauri-apps/cli/tauri.js signer sign "$bridge" > /dev/null
+            test -s "$bridge.sig"
+          done
 
       - name: 驗簽、反向驗證、簽章前後雜湊
         env:
           APPIMAGE: ${{ steps.pre.outputs.name }}
           BEFORE_SHA: ${{ steps.pre.outputs.sha }}
+          BRIDGE_X86_64: ${{ steps.pre.outputs.bridge_x86_64 }}
+          BEFORE_SHA_X86_64: ${{ steps.pre.outputs.sha_x86_64 }}
+          BRIDGE_AARCH64: ${{ steps.pre.outputs.bridge_aarch64 }}
+          BEFORE_SHA_AARCH64: ${{ steps.pre.outputs.sha_aarch64 }}
         run: |
           set -euo pipefail
           node release/ci_verify_sig.mjs --conf app/src-tauri/tauri.conf.json --exe "linux-in/$APPIMAGE" --before-sha "$BEFORE_SHA"
+          node release/ci_verify_sig.mjs --conf app/src-tauri/tauri.conf.json --exe "linux-in/$BRIDGE_X86_64" --before-sha "$BEFORE_SHA_X86_64"
+          node release/ci_verify_sig.mjs --conf app/src-tauri/tauri.conf.json --exe "linux-in/$BRIDGE_AARCH64" --before-sha "$BEFORE_SHA_AARCH64"
 
-      - name: 上傳已簽章的 AppImage、.sig 與 SHA256SUMS.txt
+      - name: 上傳已簽章的 AppImage、asn-bridge、.sig 與 SHA256SUMS.txt
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: asn-linux-signed
           path: |
             linux-in/ASN_*_amd64.AppImage
             linux-in/ASN_*_amd64.AppImage.sig
+            linux-in/asn-bridge_*_linux_x86_64
+            linux-in/asn-bridge_*_linux_x86_64.sig
+            linux-in/asn-bridge_*_linux_aarch64
+            linux-in/asn-bridge_*_linux_aarch64.sig
             linux-in/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 14
           overwrite: true
 
-  # ---- 2c. Linux 發佈（#2022 ③④，休眠）：把已簽章的 AppImage、.sig 與 deb 附加到既有 Release v<版本>，並產 latest.json／index.html（artifact asn-linux-site-files） ----
+  # ---- 2c. Linux 發佈（#2022 ③④，休眠）：把已簽章的 AppImage、asn-bridge、各自的 .sig 與 deb 附加到既有 Release v<版本>，並產 latest.json／index.html（artifact asn-linux-site-files） ----
   # 休眠開關：vars.ASN_CI_PUBLISH 恰為 true 才跑（變數不存在＝略過）。整份 workflow 只有這個 job 有 contents: write；沒有 environment、沒有 secrets（只用 github.token）。
   # 不推 main、不部署官網（那是下一個 job linux-site-publish）。先後：電腦版要先發；沒發就在上傳之前失敗、沒有副作用，電腦版發好後在這次 run 按 Re-run failed jobs。
   # notify 不接這個 job（跟 linux-sign、電腦版 desktop-publish 一樣）：失敗沒有通知，發版後要看這個 job 的結論。

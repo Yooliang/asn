@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import path from 'node:path'
-import { parseArgs, resolvePaths, buildArgs, verifyElf, sha256, DEFAULT_TARGET } from '../../../build/build-linux-bridge.mjs'
+import { parseArgs, resolvePaths, buildArgs, verifyElf, archOf, sha256, DEFAULT_TARGET } from '../../../build/build-linux-bridge.mjs'
 
 test('參數預設與覆寫', () => {
   assert.deepEqual(parseArgs([]), { target: DEFAULT_TARGET, skipBuild: false, targetDir: null })
@@ -49,6 +49,25 @@ test('ELF 驗證', () => {
   assert.equal(verifyElf(fakeElf({ types: [1, 3] })).info.hasInterp, true)
   assert.equal(verifyElf(fakeElf({ types: [1, 2] })).ok, false)
   assert.equal(verifyElf(fakeElf({ extra: 'libwebkit2gtk' })).ok, false)
+})
+
+test('#2863 aarch64：機器型別跟著目標架構檢查，產物另名、不蓋掉 x86_64 的', () => {
+  assert.equal(archOf('aarch64-unknown-linux-musl'), 'aarch64')
+  assert.equal(archOf(DEFAULT_TARGET), 'x86_64')
+  assert.throws(() => archOf('riscv64gc-unknown-linux-musl'), /不認得的架構/)
+  assert.equal(verifyElf(fakeElf({ machine: 183 }), 'aarch64').ok, true)
+  assert.match(verifyElf(fakeElf({ machine: 62 }), 'aarch64').problems.join(), /機器型別不是 aarch64/)
+  const root = path.resolve('/r')
+  const p = resolvePaths({ target: 'aarch64-unknown-linux-musl', env: {}, root })
+  assert.equal(p.out, path.join(root, 'src-tauri', 'target', 'linux', 'asn-bridge-aarch64'))
+})
+
+test('#2863 程式自己的 libssl 白話訊息與 ring 的署名不算連到 libssl；soname 與 OpenSSL 版本字串照擋', () => {
+  // 取自實際編出的 asn-bridge
+  const real = 'error while loading shared libraries: libssl缺少系統函式庫 libssl，請用套件管理員安裝後再試 chacha20 for armv8, cryptogams by <appro@openssl.org>'
+  assert.deepEqual(verifyElf(fakeElf({ extra: real })).problems, [])
+  assert.deepEqual(verifyElf(fakeElf({ extra: 'libssl.so.3' })).info.forbidden, ['libssl'])
+  assert.deepEqual(verifyElf(fakeElf({ extra: 'OpenSSL 3.0.13 30 Jan 2024' })).info.forbidden, ['libssl'])
 })
 
 test('sha256', () => {

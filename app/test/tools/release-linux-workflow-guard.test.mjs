@@ -7,6 +7,7 @@ import fs from 'node:fs'
 import { secretUsageProblems, allowedSecrets } from '../helpers/workflow-secrets.mjs'
 import { loadWorkflow, parseFailure, flowProblems, tagTriggerProblems, topPermsProblems, usesProblems, checkoutProblems, pipefailProblems, runProblems, runBlocks, usesOf, needsOf, permsOf, stepsOf, hasKeyDeep, envNameOf, secretsOf, textOf, sorted, isMap } from '../helpers/workflow-model.mjs'
 import { GUARD_STEPS, ALL_JOBS } from '../../../release/notify_status.mjs'
+import { BRIDGE_ARCHS, bridgeName } from '../../../release/linux_latest_lib.mjs'
 
 const root = new URL('../../../', import.meta.url)
 const FILE = '.github/workflows/asn-release-linux.yml'
@@ -70,6 +71,8 @@ const checkSign = wf => {
   const order = ['actions/checkout@', 'npm ci --ignore-scripts', 'name: asn-linux-unsigned', 'sha256sum -c SHA256SUMS.txt', 'signer sign', 'release/ci_verify_sig.mjs', 'name: asn-linux-signed']
   order.forEach((k, i) => { if (idx(k) < 0) bad.push(`linux-sign 缺 ${k}`); else if (i > 0 && idx(order[i - 1]) >= 0 && idx(k) < idx(order[i - 1])) bad.push(`linux-sign 的順序不對：${k} 要在 ${order[i - 1]} 之後`) })
   if (!/persist-credentials:\s*false/.test(st)) bad.push('linux-sign 的 checkout 要 persist-credentials: false')
+  // AppImage 自己的驗簽那一行（asn-bridge 也呼叫同一支，只看檔名出現過會漏掉）
+  if (!/release\/ci_verify_sig\.mjs [^\n]*--exe "linux-in\/\$APPIMAGE"/.test(st)) bad.push('linux-sign 缺 release/ci_verify_sig.mjs 驗 AppImage')
   const signed = st.slice(Math.max(0, idx('name: asn-linux-signed')))
   if (!/retention-days:\s*14\b/.test(signed)) bad.push('asn-linux-signed 的保留天數要跟 unsigned 一樣是 14')
   if (!/if-no-files-found:\s*error/.test(signed)) bad.push('asn-linux-signed 找不到檔要紅（if-no-files-found: error）')
@@ -144,6 +147,39 @@ const checkSitePublish = wf => {
   return bad
 }
 
+/** #2863 無視窗橋（asn-bridge）：兩個架構都要建置、收進清單、有來源證明、簽章、驗簽、上傳；交叉編譯工具只在沒有 secrets 的 linux job 且釘版本；回違規訊息陣列 */
+const checkBridge = wf => {
+  const bad = [], jobs = wf.jobs
+  const runs = id => stepsOf(jobs[id]).map(s => s.run ?? '').join('\n')
+  const has = (text, line) => text.split('\n').some(l => l.trim() === line)
+  const build = runs('linux')
+  const attested = String(stepsOf(jobs['attest-linux']).find(s => /^actions\/attest-build-provenance@/.test(s.uses ?? ''))?.with?.['subject-path'] ?? '')
+  const signed = String(stepsOf(jobs[SIGN_JOB]).find(s => s.with?.name === 'asn-linux-signed')?.with?.path ?? '')
+  const sign = runs(SIGN_JOB)
+  for (const arch of BRIDGE_ARCHS) {
+    const ARCH = arch.toUpperCase()
+    const out = arch === 'x86_64' ? 'asn-bridge' : `asn-bridge-${arch}`
+    const asset = bridgeName('*', arch)
+    if (!has(build, `npm run build:linux-bridge -- --target ${arch}-unknown-linux-musl`)) bad.push(`${arch}：linux 沒有建 asn-bridge`)
+    if (!has(build, `cp src-tauri/target/linux/${out} "$out/${bridgeName('${VERSION}', arch)}"`)) bad.push(`${arch}：linux 沒有把 asn-bridge 收進成品資料夾`)
+    if (!has(attested, `linux-in/${asset}`)) bad.push(`${arch}：asn-bridge 沒有來源證明`)
+    if (!has(sign, `for bridge in ${BRIDGE_ARCHS.map(a => `"$BRIDGE_${a.toUpperCase()}"`).join(' ')}; do`)) bad.push(`${arch}：asn-bridge 沒有簽章`)
+    if (!has(sign, `node release/ci_verify_sig.mjs --conf app/src-tauri/tauri.conf.json --exe "linux-in/$BRIDGE_${ARCH}" --before-sha "$BEFORE_SHA_${ARCH}"`)) bad.push(`${arch}：asn-bridge 簽完沒有驗簽`)
+    for (const p of [`linux-in/${asset}`, `linux-in/${asset}.sig`]) if (!has(signed, p)) bad.push(`${arch}：asn-linux-signed 少了 ${p}`)
+  }
+  if (!has(sign, `for arch in ${BRIDGE_ARCHS.join(' ')}; do`) || !sign.includes('if [ ! -s "$bridge" ]; then echo "缺 $bridge" >&2; exit 1; fi')) bad.push('linux-sign 要先確認兩個 asn-bridge 都在')
+  if (!has(sign, 'node ../app/node_modules/@tauri-apps/cli/tauri.js signer sign "$bridge" > /dev/null') || !has(sign, 'test -s "$bridge.sig"')) bad.push('asn-bridge 沒有簽章：簽章迴圈要用同一支 tauri signer 並確認 .sig 不是空的')
+  if (!build.includes('(cd "$out" && sha256sum -- *.deb *.AppImage asn-bridge_* > SHA256SUMS.txt')) bad.push('SHA256SUMS.txt 要列入 asn-bridge')
+  if (!build.includes('if [ "$got" != "asn-bridge $VERSION" ]; then')) bad.push('要實跑 x86_64 的 --version 對版本')
+  if (!/"\$venv\/bin\/pip" install --require-hashes --no-deps --only-binary=:all: -r "\$GITHUB_WORKSPACE\/ci\/ziglang-requirements\.txt"/.test(build)) bad.push('zig 要用雜湊鎖定安裝（--require-hashes）')
+  if (!/^cargo install cargo-zigbuild --locked --version \d+\.\d+\.\d+$/m.test(build)) bad.push('cargo-zigbuild 要釘版本並 --locked')
+  for (const [id, j] of Object.entries(jobs)) if (id !== 'linux' && /zigbuild|ziglang|build:linux-bridge|cargo\s+(?:install|build)/.test(textOf(j))) bad.push(`${id} 不准裝交叉編譯工具或建置（只在沒有 secrets 的 linux）`)
+  // 建置排在安裝檔建置與測試之後、整理成品之前
+  const at = ['test/smoke/smoke-ui.mjs', 'cargo install cargo-zigbuild', 'npm run build:linux-bridge', 'SHA256SUMS.txt'].map(k => build.indexOf(k))
+  if (at.some((p, i) => p < 0 || (i > 0 && p < at[i - 1]))) bad.push('asn-bridge 要在所有測試之後建、整理成品之前')
+  return bad
+}
+
 // #1892 守門缺口：run: 區塊不得內插 ${{ }}（外部字串一律經 env:）；不准 || true、set +e、continue-on-error。
 // 唯一例外（整行精確相等才放行，附理由與至少命中次數）：
 const RUN_ALLOW = [
@@ -192,7 +228,7 @@ export const checkLinux = raw => {
     if (needsOf(jobs.notify).includes(SIGN_JOB)) bad.push('notify 不接 linux-sign（notify_status 還不認得它）')
     for (const j of [PUBLISH_JOB, SITE_JOB]) if (needsOf(jobs.notify).includes(j)) bad.push(`notify 不接 ${j}（比照 desktop-publish）`)
   }
-  bad.push(...checkSign(wf), ...checkPublish(wf), ...checkSitePublish(wf))
+  bad.push(...checkSign(wf), ...checkPublish(wf), ...checkSitePublish(wf), ...checkBridge(wf))
   const g = jobs.guard ?? {}
   const gt = textOf(g)
   if (!/ASN_RELEASE_AUTO:\s*\$\{\{\s*vars\.ASN_RELEASE_AUTO\s*\}\}/.test(gt)) bad.push('guard 要從 vars.ASN_RELEASE_AUTO 讀開關')
@@ -207,7 +243,7 @@ export const checkLinux = raw => {
   // 只收 deb 與 AppImage、SHA256SUMS、上傳 artifact
   const lt = textOf(jobs.linux)
   if (!/name:\s*asn-linux-unsigned/.test(lt) || !/if-no-files-found:\s*error/.test(lt) || !/retention-days:\s*14/.test(lt)) bad.push('linux 要上傳 asn-linux-unsigned（找不到檔就紅、保留 14 天）')
-  if (!lt.includes('sha256sum -- *.deb *.AppImage > SHA256SUMS.txt')) bad.push('linux 要產 SHA256SUMS.txt（檔名不帶路徑）')
+  if (!lt.includes('sha256sum -- *.deb *.AppImage asn-bridge_* > SHA256SUMS.txt')) bad.push('linux 要產 SHA256SUMS.txt（檔名不帶路徑）')
   if (!/sha256sum -c SHA256SUMS\.txt/.test(textOf(jobs['attest-linux']))) bad.push('attest-linux 要核對 SHA256SUMS.txt')
   bad.push(...pipefailProblems(wf))
   return bad
@@ -370,9 +406,30 @@ test('9 rust-cache save-if: false；壞例子（改成 main 才存）會紅', ()
 })
 
 test('10 只收 deb 與 AppImage、SHA256SUMS 檔名不帶路徑、artifact 找不到檔就紅：壞例子會紅', () => {
-  assert.ok(flagged(mutate('sha256sum -- *.deb *.AppImage > SHA256SUMS.txt', 'sha256sum ./* > SHA256SUMS.txt'), /SHA256SUMS/))
+  assert.ok(flagged(mutate('sha256sum -- *.deb *.AppImage asn-bridge_* > SHA256SUMS.txt', 'sha256sum ./* > SHA256SUMS.txt'), /SHA256SUMS/))
   assert.ok(flagged(mutate('          if-no-files-found: error\n          retention-days: 14', '          if-no-files-found: warn\n          retention-days: 14'), /asn-linux-unsigned/))
   assert.ok(flagged(mutate('sha256sum -c SHA256SUMS.txt', 'true'), /核對 SHA256SUMS/))
+})
+
+test('#2863 asn-bridge 兩個架構：拿掉任一架構的建置、收檔、來源證明、簽章、驗簽、上傳，或工具沒釘版本、建置搬到簽章 job 都會紅', () => {
+  assert.deepEqual(checkBridge(loadWorkflow(wf, FILE).wf), [])
+  const drop = line => mutate(`${line}\n`, '')
+  for (const arch of BRIDGE_ARCHS) {
+    const ARCH = arch.toUpperCase()
+    assert.ok(flagged(drop(`          npm run build:linux-bridge -- --target ${arch}-unknown-linux-musl`), new RegExp(`${arch}：linux 沒有建`)))
+    assert.ok(flagged(mutate(`"$out/asn-bridge_\${VERSION}_linux_${arch}"`, '"$out/x"'), new RegExp(`${arch}：.*收進成品`)))
+    assert.ok(flagged(mutate(`for bridge in "$BRIDGE_X86_64" "$BRIDGE_AARCH64"; do`, `for bridge in "$BRIDGE_${arch === 'x86_64' ? 'AARCH64' : 'X86_64'}"; do`), new RegExp(`${arch}：asn-bridge 沒有簽章`)))
+    assert.ok(flagged(drop(`          node release/ci_verify_sig.mjs --conf app/src-tauri/tauri.conf.json --exe "linux-in/$BRIDGE_${ARCH}" --before-sha "$BEFORE_SHA_${ARCH}"`), new RegExp(`${arch}：.*沒有驗簽`)))
+    assert.ok(flagged(drop(`            linux-in/asn-bridge_*_linux_${arch}.sig`), new RegExp(`${arch}：asn-linux-signed 少了`)))
+  }
+  const SUBJECTS = '            linux-in/*.AppImage\n            linux-in/asn-bridge_*_linux_x86_64\n            linux-in/asn-bridge_*_linux_aarch64\n'
+  for (const arch of BRIDGE_ARCHS) assert.ok(flagged(mutate(SUBJECTS, SUBJECTS.replace(`            linux-in/asn-bridge_*_linux_${arch}\n`, '')), new RegExp(`${arch}：asn-bridge 沒有來源證明`)))
+  assert.ok(flagged(drop('            node ../app/node_modules/@tauri-apps/cli/tauri.js signer sign "$bridge" > /dev/null'), /沒有簽章/))
+  assert.ok(flagged(mutate('for arch in x86_64 aarch64; do', 'for arch in x86_64; do'), /兩個 asn-bridge 都在/))
+  assert.ok(flagged(mutate(' asn-bridge_* > SHA256SUMS.txt', ' > SHA256SUMS.txt'), /列入 asn-bridge/))
+  assert.ok(flagged(mutate('--require-hashes ', ''), /雜湊鎖定/))
+  assert.ok(flagged(mutate('cargo install cargo-zigbuild --locked --version 0.24.1', 'cargo install cargo-zigbuild'), /釘版本/))
+  assert.ok(flagged(mutate('          npm ci --ignore-scripts\n', '          npm ci --ignore-scripts\n          cargo install cargo-zigbuild\n'), /linux-sign 不准裝/))
 })
 
 test('11 測試全跑、不略過：npm test、test:rust、金鑰庫、e2e、冒煙、npm run build 都在，且順序正確', () => {

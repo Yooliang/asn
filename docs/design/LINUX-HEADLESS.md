@@ -16,7 +16,7 @@
 - 新增執行檔 `asn-bridge`（`src/bin/asn_bridge.rs`，主體在 `src/headless.rs`）：`asn-bridge run [--engine-only]`、`--version`、`--help`。資料夾解析沿用 `home.rs`；結束碼 0／2（設定錯）／3（另一個收信者在跑）。無視窗模式關閉主控台切換、UI 自動化、遠端開視窗、系統匣，並在 log 記一行。
 - TLS：Linux 一律改用 `rustls-tls-webpki-roots`（同安卓，不用 OpenSSL）。**注意：這會改變 Linux 電腦版（deb／AppImage）的憑證驗證來源**（由系統憑證改為內建根憑證）；Windows 與 macOS 維持系統內建加密連線。若要讓 Linux 視窗版繼續用系統憑證，要另拆功能旗標，需評估安卓建置（預設功能會一併開啟）。
 - 驗證：`cargo check --no-default-features --bin asn-bridge`、預設 `cargo check`、`--target x86_64-unknown-linux-gnu`（本機沒有 Linux C 交叉編譯器，`ring` 的建置腳本需要 C 編譯器，檢查時以假的 CC／AR 略過；真正連結留給 CI 的 ubuntu 與 musl）。Linux 目標的相依樹不含 tauri／webkit／openssl。
-- 尚未做（2026-11-27 對照主線更新）：正式節點的部署、試跑、切換；`--check`（preflight）；CI 的 musl 建置與靜態連結檢查（CI 目前只對 `asn-bridge` 做 `cargo check`、跑無畫面測試，靜態連結的檢查在本機腳本 `npm run build:linux-bridge` 裡）。原本列在這裡的 Aegis 引擎已在主線（`src/bridge/engines/aegis.rs`，見 §5.3）。
+- 尚未做（2026-11-27 對照主線更新）：正式節點的部署、試跑、切換；`--check`（preflight）；PR 檢查的 musl 建置（PR 上只對 `asn-bridge` 做 `cargo check`、跑無畫面測試；靜態建置與連結檢查只在 Linux 發版流程跑，見「本機交叉編譯」一節）。原本列在這裡的 Aegis 引擎已在主線（`src/bridge/engines/aegis.rs`，見 §5.3）。
 
 收件匣模式（對應 §4 第 6～12、20 項；分支 `worktree-agent-a0167dc1ae690c409`，未部署）：
 
@@ -409,13 +409,15 @@ GitHub Actions 停擺時，可在 Windows／macOS／Linux 本機直接編出 Lin
 | zig（當連結器，ring 的 C 程式也靠它編） | `pip install ziglang`（PyPI 官方包） | 0.16.0 |
 | cargo-zigbuild | `cargo install cargo-zigbuild`（crates.io） | 0.24.0 |
 
-指令（在 `app`）：`npm run build:linux-bridge`。可選參數：`--target <三元組>`（例如 `x86_64-unknown-linux-gnu.2.17`）、`--target-dir <路徑>`、`--skip-build`（只驗證既有產物）。cargo 目標資料夾可用環境變數 `CARGO_TARGET_DIR` 指定。找不到 `zig` 時腳本會自動從 Python 的 ziglang 套件找。
+指令（在 `app`）：`npm run build:linux-bridge`。可選參數：`--target <三元組>`（x86_64 或 aarch64，例如 `aarch64-unknown-linux-musl`；要先 `rustup target add` 同一個目標）、`--target-dir <路徑>`、`--skip-build`（只驗證既有產物）。cargo 目標資料夾可用環境變數 `CARGO_TARGET_DIR` 指定。找不到 `zig` 時腳本會自動從 Python 的 ziglang 套件找。
 
 等同的 cargo 指令：`cargo zigbuild --manifest-path app/src-tauri/Cargo.toml --release --no-default-features --bin asn-bridge --target x86_64-unknown-linux-musl`。
 
-產物：`app/src-tauri/target/linux/asn-bridge`（在忽略清單內，不進 git）。
+產物：`app/src-tauri/target/linux/asn-bridge`（aarch64 是 `asn-bridge-aarch64`；在忽略清單內，不進 git）。
 
-驗證（腳本內建，失敗就不複製產物）：讀 ELF 標頭確認是 x86-64、64 位元小端；程式標頭沒有 PT_INTERP 與 PT_DYNAMIC（即靜態連結）；檔內不含 webkit、gtk、libsoup、libssl 字串；最後印出大小與 sha256。本機（Windows）不執行它；實際執行請在 Linux 上以 `asn-bridge --version` 確認。
+發版（#2863）：`asn-release-linux.yml` 用同一支腳本建兩個架構，跟電腦版同一個版號，做來源證明與更新簽章，附加到 Release `v<版本>`，檔名 `asn-bridge_<版本>_linux_x86_64`／`_aarch64`（各附 `.sig`）。程式還不會自己下載或更新。
+
+驗證（腳本內建，失敗就不複製產物）：讀 ELF 標頭確認機器型別與目標架構相符、64 位元小端；程式標頭沒有 PT_INTERP 與 PT_DYNAMIC（即靜態連結）；檔內不含 webkit、gtk、libsoup 字串，也沒有 libssl.so 或 OpenSSL 版本字串；最後印出大小與 sha256。本機（Windows）不執行它；實際執行請在 Linux 上以 `asn-bridge --version` 確認。
 
 首次實測（2026-10-23）：冷編約 2 分 30 秒，產物 3,352,880 位元組。
 

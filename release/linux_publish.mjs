@@ -1,6 +1,7 @@
 // Linux 版的本機簽章與發布（接在電腦版 local_sign_publish.mjs 之後；由 local_sign_publish 用 --platform linux 轉進來）。
 // 前提：同一版的電腦版已經用 v<版本> 發好（Release 已公開、官網 latest.json 已是這一版）。Linux 版：
-//   CI（asn-release-linux.yml、標籤 linux-v<版本>）只建未簽章的 .deb 與 .AppImage（artifact asn-linux-unsigned）＋來源證明；
+//   CI（asn-release-linux.yml、標籤 linux-v<版本>）只建未簽章的 .deb、.AppImage 與兩個架構的 asn-bridge（artifact asn-linux-unsigned）＋來源證明；
+//   asn-bridge 跟 AppImage 走同一套核對、來源證明、簽章與驗簽，連同 .sig 附加到 Release；不進 latest.json 與首頁。
 //   這裡做：來源綁定 → 下載核對 → 驗來源證明 → 本機簽章 AppImage（同一把更新金鑰）→ 驗簽＋反向驗證 →
 //   產 latest.json（既有內容不動，只新增 platforms["linux-x86_64"]）與首頁（只加 Linux 下載連結）→（--dry-run 到此為止，全寫暫存資料夾）
 //   → 附加 deb、AppImage、AppImage.sig 到既有 Release v<版本>（不建、不轉正式、同名檔已存在就停）→ firebase 部署 → 線上核對 → 貼群組 → 提交回 main。
@@ -13,7 +14,7 @@ import { verifyOnlineLinux } from './verify_online.mjs'
 import { listZip } from './zip_lite.mjs'
 import { asnCliFail } from './asn_cli.mjs'
 import { onlineAheadOfMain } from './abort_notice.mjs'
-import { LINUX_PLATFORM, LATEST_PATH, INDEX_PATH, SITE_BASE, linuxTag, appImageName, debName, linuxUrl, mergeLinuxLatest, patchLinuxLinks, StepError, bad } from './linux_latest_lib.mjs'
+import { LINUX_PLATFORM, LATEST_PATH, INDEX_PATH, SITE_BASE, linuxTag, appImageName, debName, bridgeNames, linuxUrl, mergeLinuxLatest, patchLinuxLinks, StepError, bad } from './linux_latest_lib.mjs'
 
 export const LINUX_WORKFLOW = '.github/workflows/asn-release-linux.yml'
 export const LINUX_WORKFLOW_FILE = 'asn-release-linux.yml'
@@ -43,7 +44,8 @@ export async function linuxSignPublish(opts, deps) {
   const completed = []
   const st = { step: 0, name: '' }
   const S = {}
-  const exeName = appImageName(version), dName = debName(version)
+  const exeName = appImageName(version), dName = debName(version), bNames = bridgeNames(version)
+  const releaseNames = [dName, exeName, `${exeName}.sig`, ...bNames.flatMap(n => [n, `${n}.sig`])]
 
   const step = async (n, name, fn) => { st.step = n; st.name = name; log(`第 ${n} 步：${name}`); await fn(); completed.push(`${n} ${name}`) }
   const gitOk = args => { try { git(args); return true } catch { return false } }
@@ -123,7 +125,7 @@ export async function linuxSignPublish(opts, deps) {
       try { rel = releaseState(gh, version) } catch { bad(`讀不到 Release v${version} 的狀態`) }
       if (!rel) bad(`Release v${version} 不存在：Linux 版只附加到已發的電腦版 Release，請先發電腦版`)
       if (rel.draft) bad(`Release v${version} 還是草稿：不附加（官網連結會指到草稿、匿名下載 404），請先確認電腦版已公開`)
-      for (const n of [dName, exeName, `${exeName}.sig`]) if (rel.assets.has(n)) bad(`Release v${version} 上已經有 ${n}：不覆蓋，請人工確認`)
+      for (const n of releaseNames) if (rel.assets.has(n)) bad(`Release v${version} 上已經有 ${n}：不覆蓋，請人工確認`)
     })
 
     await step(2, '下載與來源證明', async () => {
@@ -147,7 +149,15 @@ export async function linuxSignPublish(opts, deps) {
       S.exe = path.join(S.dir, exeName); S.deb = path.join(S.dir, dName)
       fsx.writeFileSync(S.exe, app); fsx.writeFileSync(S.deb, deb)
       S.exeSha = sha256(app); S.exeSize = app.length; S.debSha = sha256(deb); S.debSize = deb.length
-      for (const f of [S.exe, S.deb]) {
+      S.bridges = bNames.map(name => {
+        const data = get(name)
+        if (!data?.length) bad(`artifact 裡沒有 ${name}`)
+        if (sums.get(name) !== sha256(data)) bad(`${name} 的 sha256 與 SHA256SUMS.txt 不符`)
+        const file = path.join(S.dir, name)
+        fsx.writeFileSync(file, data)
+        return { name, file, sha: sha256(data) }
+      })
+      for (const f of [S.exe, S.deb, ...S.bridges.map(b => b.file)]) {
         try { gh(['attestation', 'verify', f, '--repo', REPO, '--signer-workflow', `${REPO}/${LINUX_WORKFLOW}`, '--source-ref', `refs/tags/${tag}`, '--source-digest', S.tagSha]) } catch { bad(`來源證明（gh attestation verify）沒過：${path.basename(f)}`) }
       }
     })
@@ -159,6 +169,13 @@ export async function linuxSignPublish(opts, deps) {
       if (!S.sigText.trim()) bad('簽章檔是空的')
       S.sigPath = sigPath
       if (sha256(fsx.readFileSync(S.exe)) !== S.exeSha) bad('簽章過程中 AppImage 被改動')
+      for (const b of S.bridges) {
+        b.sigPath = await signer.sign(b.file)
+        if (b.sigPath !== `${b.file}.sig`) bad(`簽章檔不在預期的位置（${b.name} 旁的 .sig）`)
+        b.sigText = fsx.readFileSync(b.sigPath, 'utf8')
+        if (!b.sigText.trim()) bad(`${b.name} 的簽章檔是空的`)
+        if (sha256(fsx.readFileSync(b.file)) !== b.sha) bad(`簽章過程中 ${b.name} 被改動`)
+      }
     })
 
     await step(4, '驗簽與反向驗證', async () => {
@@ -166,6 +183,10 @@ export async function linuxSignPublish(opts, deps) {
       try { pubkeyText = JSON.parse(showAt(tag, 'app/src-tauri/tauri.conf.json')).plugins.updater.pubkey } catch { bad('讀不到標籤上 tauri.conf.json 的 updater 公鑰') }
       const r = verifyAll({ pubkeyText, sigText: S.sigText, fileBytes: fsx.readFileSync(S.exe), expectedFileName: exeName })
       if (!r.ok) bad(`驗簽沒過：${r.problems.join('；')}`)
+      for (const b of S.bridges) {
+        const br = verifyAll({ pubkeyText, sigText: b.sigText, fileBytes: fsx.readFileSync(b.file), expectedFileName: b.name })
+        if (!br.ok) bad(`驗簽沒過（${b.name}）：${br.problems.join('；')}`)
+      }
     })
 
     await step(5, '產 latest.json 與 index.html', async () => {
@@ -202,7 +223,7 @@ export async function linuxSignPublish(opts, deps) {
       fsx.writeFileSync(path.join(repoRoot, ...INDEX_PATH.split('/')), S.indexText)
       await attachRelease({
         version, gh, ghDownload, fetchFn, log,
-        files: [{ name: dName, file: S.deb }, { name: exeName, file: S.exe }, { name: `${exeName}.sig`, file: S.sigPath }],
+        files: [{ name: dName, file: S.deb }, { name: exeName, file: S.exe }, { name: `${exeName}.sig`, file: S.sigPath }, ...S.bridges.flatMap(b => [{ name: b.name, file: b.file }, { name: `${b.name}.sig`, file: b.sigPath }])],
       })
     })
 

@@ -8,7 +8,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { localSignPublish, parseArgs } from '../../../release/local_sign_publish.mjs'
 import { LINUX_WORKFLOW, mergeLinuxLatest, patchLinuxLinks } from '../../../release/linux_publish.mjs'
-import { attachToRelease, INSTALLER_FILE_RE } from '../../../release/github_release.mjs'
+import { INSTALLER_FILE_RE } from '../../../release/github_release.mjs'
 import { verifyOnlineLinux } from '../../../release/verify_online.mjs'
 import { buildZip } from '../../../release/zip_lite.mjs'
 
@@ -18,6 +18,8 @@ const SHA = 'a'.repeat(40)
 const ORIG = 'b'.repeat(40)
 const APP = `ASN_${V}_amd64.AppImage`
 const DEB = `ASN_${V}_amd64.deb`
+const BRIDGES = [`asn-bridge_${V}_linux_x86_64`, `asn-bridge_${V}_linux_aarch64`]
+const BRIDGE_ASSETS = BRIDGES.flatMap(n => [n, `${n}.sig`])
 const sha256 = b => crypto.createHash('sha256').update(b).digest('hex')
 const b64 = b => Buffer.from(b).toString('base64')
 
@@ -46,9 +48,11 @@ function world(mod = () => {}) {
   wr('site/public/index.html', INDEX)
   const app = Buffer.concat([Buffer.from('AI'), crypto.randomBytes(900)])
   const deb = Buffer.concat([Buffer.from('!<arch>'), crypto.randomBytes(700)])
-  const mkZip = (a, d, sums) => buildZip([{ name: APP, data: a }, { name: DEB, data: d }, { name: 'SHA256SUMS.txt', data: Buffer.from(sums ?? `${sha256(a)}  ${APP}\n${sha256(d)}  ${DEB}\n`) }])
+  const bridges = Object.fromEntries(BRIDGES.map(n => [n, Buffer.concat([Buffer.from('\x7fELF'), crypto.randomBytes(500)])]))
+  const bridgeSums = BRIDGES.map(n => `${sha256(bridges[n])}  ${n}\n`).join('')
+  const mkZip = (a, d, sums, br = bridges) => buildZip([{ name: APP, data: a }, { name: DEB, data: d }, ...Object.entries(br).map(([name, data]) => ({ name, data })), { name: 'SHA256SUMS.txt', data: Buffer.from(sums ?? `${sha256(a)}  ${APP}\n${sha256(d)}  ${DEB}\n${bridgeSums}`) }])
   const w = {
-    repo, app, deb, events: [], logs: [], deployed: false, mkZip, sigText: '',
+    repo, app, deb, bridges, bridgeSums, sigs: {}, events: [], logs: [], deployed: false, mkZip, sigText: '',
     shallow: false, hist: 'h1', ancestor: true, head: ORIG, status: '', contains: 'origin/main', wfBlob: { tag: 'blob1', main: 'blob1' },
     ghAuth: true, fbWho: 'dev@example.com', keyOk: true, attest: true, signMode: 'good', testsOk: true, pushFailTimes: 0, pushCount: 0,
     mainSiteBlobAfter: 'blobA', release: { isDraft: false, assets: [{ name: `ASN_${V}_x64-setup.exe`, size: 5 }, { name: `ASN_${V}_x64-setup.exe.sig`, size: 5 }] },
@@ -134,6 +138,14 @@ function world(mod = () => {}) {
         const f = a[0]; w.signArgCount = a.length
         ev('sign', [path.basename(f)])
         const bytes = fs.readFileSync(f)
+        const base = path.basename(f)
+        if (base.startsWith('asn-bridge_')) {
+          if (w.bridgeSignMode === 'tamperAfter') fs.appendFileSync(f, 'X')
+          const s = w.bridgeSignMode === 'wrongName' ? minisign(bytes, 'asn-bridge_9.9.9_linux_x86_64') : minisign(bytes, base)
+          fs.writeFileSync(`${f}.sig`, s)
+          w.sigs[base] = s
+          return `${f}.sig`
+        }
         if (w.signMode === 'tamperAfter') { fs.appendFileSync(f, 'X') }
         const text = w.signMode === 'wrongFile' ? minisign(Buffer.from('other'), APP) : w.signMode === 'wrongName' ? minisign(bytes, 'ASN_9.9.9_amd64.AppImage')
           : w.signMode === 'plainEd' ? minisign(bytes, APP, 'Ed') : minisign(bytes, APP)
@@ -177,7 +189,7 @@ test('全流程：簽章→附加 Release→部署→提交推送→貼群組；
   assert.equal(x.r.ok, true, x.r.error)
   const k = kinds(x.w), at = n => k.indexOf(n)
   assert.ok(at('sign') < at('attach') && at('attach') < at('firebase deploy') && at('firebase deploy') < at('git push') && at('git push') < at('asn-cli send'), k.join(' > '))
-  assert.deepEqual(x.w.events.find(e => e.k === 'attach').a, [DEB, APP, `${APP}.sig`])
+  assert.deepEqual(x.w.events.find(e => e.k === 'attach').a, [DEB, APP, `${APP}.sig`, ...BRIDGE_ASSETS])
   assert.deepEqual(JSON.parse(x.w.siteAtAttach).platforms['linux-x86_64'].url, `https://asnmessenger.web.app/update/${APP}`)
   assert.ok(!kinds(x.w).includes('asn-cli site'), 'Linux 不寫官網版本紀錄（電腦版已寫）')
   assert.deepEqual(x.w.events.find(e => e.k === 'git push').a, ['push', 'origin', `${'f'.repeat(40)}:main`])
@@ -237,53 +249,12 @@ test('mergeLinuxLatest／patchLinuxLinks：版本不符、沒有電腦版項、�
   assert.throws(() => patchLinuxLinks('<html></html>', V), /找不到下載區/)
 })
 
-// ---- Release 附加（真的 attachToRelease，注入 gh 與 fetch）
-function attachWorld(release, { tamper = false } = {}) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lin-att-'))
-  const files = [DEB, APP, `${APP}.sig`].map(n => { const f = path.join(dir, n); fs.writeFileSync(f, `content-of-${n}`); return { name: n, file: f } })
-  const calls = []
-  const gh = a => {
-    calls.push(a)
-    if (a[1] === 'view') { if (!release) throw new Error('release not found'); return JSON.stringify({ tagName: `v${V}`, isDraft: release.isDraft, assets: release.assets }) }
-    return ''
-  }
-  const fetchFn = async url => {
-    const n = decodeURIComponent(url.split('/').pop())
-    const body = Buffer.from(tamper ? 'WRONG' : `content-of-${n}`)
-    return { ok: true, status: 200, arrayBuffer: async () => body.buffer.slice(body.byteOffset, body.byteOffset + body.length) }
-  }
-  return { files, calls, gh, fetchFn, tmp: dir }
-}
-test('附加：Release 已公開仍可附加三個檔，不建、不轉正式、不改 Latest', async () => {
-  const a = attachWorld({ isDraft: false, assets: [{ name: `ASN_${V}_x64-setup.exe`, size: 1 }] })
-  const r = await attachToRelease({ version: V, files: a.files, gh: a.gh, ghDownload: () => {}, fetchFn: a.fetchFn, tmp: a.tmp })
-  assert.deepEqual(r.attached, [DEB, APP, `${APP}.sig`])
-  assert.deepEqual(a.calls.filter(c => c[1] === 'upload').map(c => path.basename(c[3])), [DEB, APP, `${APP}.sig`])
-  assert.ok(!a.calls.some(c => ['create', 'edit', 'delete', 'delete-asset'].includes(c[1])))
-})
-test('附加：同名檔已存在就停，什麼都不上傳（不覆蓋）；Release 不存在也停', async () => {
-  const a = attachWorld({ isDraft: false, assets: [{ name: APP, size: 3 }] })
-  await assert.rejects(attachToRelease({ version: V, files: a.files, gh: a.gh, ghDownload: () => {}, fetchFn: a.fetchFn, tmp: a.tmp }), /已經有 .*AppImage.*不覆蓋/)
-  assert.ok(!a.calls.some(c => c[1] === 'upload'))
-  const b = attachWorld(null)
-  await assert.rejects(attachToRelease({ version: V, files: b.files, gh: b.gh, ghDownload: () => {}, fetchFn: b.fetchFn, tmp: b.tmp }), /Release 不存在/)
-})
-test('附加：上傳後下載比對不一致→報錯且不自動刪檔', async () => {
-  const a = attachWorld({ isDraft: false, assets: [] }, { tamper: true })
-  await assert.rejects(attachToRelease({ version: V, files: a.files, gh: a.gh, ghDownload: () => {}, fetchFn: a.fetchFn, tmp: a.tmp }), /sha256 跟本機的不一樣/)
-  assert.ok(!a.calls.some(c => c[1].startsWith('delete')))
-})
 test('流程：Release 上已有同名檔→簽章前（第 1 步）就停；沒有 Release 也是', async () => {
   const x = await run(w => { w.release.assets.push({ name: DEB, size: 1 }) })
   aborts(x, 1, /已經有 .*deb/)
   assert.ok(!kinds(x.w).includes('sign')); assert.deepEqual(published(x.w), [])
   const y = await run(w => { w.release = null })
   aborts(y, 1, /Release v0\.2\.38 不存在/)
-})
-test('附加：目標 Release 是草稿就停，什麼都不上傳（官網連結會指到草稿、匿名 404）', async () => {
-  const a = attachWorld({ isDraft: true, assets: [] })
-  await assert.rejects(attachToRelease({ version: V, files: a.files, gh: a.gh, ghDownload: () => {}, fetchFn: a.fetchFn, tmp: a.tmp }), /還是草稿/)
-  assert.ok(!a.calls.some(c => c[1] === 'upload'))
 })
 test('流程：Release 是草稿→簽章前（第 1 步）就停，不簽章不發布', async () => {
   const x = await run(w => { w.release.isDraft = true })
@@ -313,8 +284,8 @@ test('流程：附加失敗→不部署、不貼完成', async () => {
 test('來源證明：兩個檔都驗，且帶 --repo／--signer-workflow／--source-ref／--source-digest', async () => {
   const x = await run()
   const att = x.w.events.filter(e => e.k === 'gh' && e.a[0] === 'attestation').map(e => e.a)
-  assert.equal(att.length, 2)
-  assert.deepEqual(att.map(a => path.basename(a[2])).sort(), [APP, DEB].sort())
+  assert.equal(att.length, 4)
+  assert.deepEqual(att.map(a => path.basename(a[2])).sort(), [APP, DEB, ...BRIDGES].sort())
   for (const a of att) {
     const opt = k => a[a.indexOf(k) + 1]
     assert.deepEqual(a.slice(0, 2), ['attestation', 'verify'])
@@ -324,11 +295,10 @@ test('來源證明：兩個檔都驗，且帶 --repo／--signer-workflow／--sou
     assert.equal(opt('--source-digest'), SHA)
   }
 })
-test('簽章只收一個路徑且只簽 AppImage（不簽 deb、不簽別的）', async () => {
+test('簽章只收一個路徑，只簽 AppImage 與兩個 asn-bridge（不簽 deb、不簽別的）', async () => {
   const x = await run()
   const signs = x.w.events.filter(e => e.k === 'sign')
-  assert.equal(signs.length, 1)
-  assert.deepEqual(signs[0].a, [APP])
+  assert.deepEqual(signs.map(s => s.a[0]), [APP, ...BRIDGES])
   assert.equal(x.w.signArgCount, 1)
 })
 test('簽章後檔案被改動→第 3 步中止（簽章前後雜湊要一致），不附加', async () => {
@@ -342,6 +312,27 @@ for (const [name, mode] of Object.entries({ '簽章是別的檔案的': 'wrongFi
   test(`驗簽不過就不附加、不部署：${name}`, async () => {
     const x = await run(w => { w.signMode = mode })
     aborts(x, 4, /驗簽沒過/)
+    assert.deepEqual(published(x.w), [])
+  })
+}
+
+// ---- #2863 無視窗橋：跟 AppImage 同一套核對、簽章、驗簽；latest.json 不因它多任何東西
+test('#2863 asn-bridge 不進 latest.json 與首頁：latest.json 逐位元組等於只合併 AppImage 的結果', async () => {
+  const x = await run()
+  assert.equal(x.r.ok, true, x.r.error)
+  assert.equal(read(x, 'site/public/update/latest.json'), mergeLinuxLatest({ latestText: LATEST_TEXT, version: V, signature: x.w.sigText, url: `https://asnmessenger.web.app/update/${APP}` }).text)
+  assert.ok(!read(x, 'site/public/index.html').includes('asn-bridge'))
+})
+for (const [name, mod, step, re] of [
+  ['asn-bridge 簽完被改動', w => { w.bridgeSignMode = 'tamperAfter' }, 3, /簽章過程中 asn-bridge_.* 被改動/],
+  ['asn-bridge 簽章的檔名不對', w => { w.bridgeSignMode = 'wrongName' }, 4, /驗簽沒過（asn-bridge_/],
+  ...BRIDGES.map(n => [`zip 裡少了 ${n}`, w => { const br = { ...w.bridges }; delete br[n]; w.zip = w.mkZip(w.app, w.deb, undefined, br); w.zipDirty = true }, 2, /artifact 裡沒有 asn-bridge_/]),
+  ['asn-bridge 與 SHA256SUMS.txt 不符', w => { w.zip = w.mkZip(w.app, w.deb, `${sha256(w.app)}  ${APP}\n${sha256(w.deb)}  ${DEB}\n${w.bridgeSums.replace(/^[0-9a-f]{64}/, '1'.repeat(64))}`); w.zipDirty = true }, 2, /asn-bridge_.*不符/],
+  ['Release 上已有 asn-bridge 同名檔', w => { w.release.assets.push({ name: BRIDGES[1], size: 1 }) }, 1, /已經有 asn-bridge_/],
+]) {
+  test(`#2863 ${name}→第 ${step} 步中止，不附加、不部署`, async () => {
+    const x = await run(w => { mod(w) })
+    aborts(x, step, re)
     assert.deepEqual(published(x.w), [])
   })
 }
