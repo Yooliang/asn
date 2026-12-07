@@ -60,6 +60,8 @@ export const WEB_DENIED_ACTIONS: ReadonlySet<string> = new Set([
   // 運維與通知回報（電腦端用節點金鑰打的）
   "roster", "bridge_notice", "system_alert", "misroute_notice", "waiting_notice", "node_mismatch_notice", "mux_blind_notice", "mux_down_notice", "mux_resume_notice", "compact_notice", "outbox_bad_notice",
   "asn_presence", "set_name", "window_rename", "set_avatar", "set_partner_avatar", "tts", "tts_voices",
+  // 開發工具問 Jev 兩段函式是否同一件事（#2780）：只給白名單的一般節點
+  "jev_pair",
   // 回報匯流排（#2161 2b）：預設不開放網頁，之後要開再說
   "report", "report_get",
   // 寄信、附件、群組：第 2、3 階段再開放
