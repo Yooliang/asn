@@ -150,8 +150,8 @@ async fn 超過七天的原文檔被清_七天內的不清_跟著寫進行中記
     let dir = h.core.cfg.handoff_dir.join(ORIGINAL_DIR);
     std::fs::create_dir_all(&dir).unwrap();
     let day = std::time::Duration::from_secs(86_400);
-    let put = |name: &str, age_days: u64| {
-        let f = dir.join(name);
+    let put = |file_name: &str, age_days: u64| {
+        let f = dir.join(file_name);
         std::fs::write(&f, "x").unwrap();
         std::fs::File::options().write(true).open(&f).unwrap().set_modified(std::time::SystemTime::now() - day * age_days as u32).unwrap();
     };
