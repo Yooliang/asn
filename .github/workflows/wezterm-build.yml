@@ -4,6 +4,7 @@ name: WezTerm 自建（20240203 正式版＋上游 #7706＋ASN 修補）
 # 打包成 Windows zip 與各 Linux 發行版 tar.xz，附 SHA256SUMS 與建置來源證明（artifact attestation）。
 #   - pull_request（只在這支 workflow 或它用的腳本變動時）：只建置與測試，不發佈。
 #   - workflow_dispatch：建置與測試；只有在 main 上手動觸發時，才會跑最後的「發佈」job。
+#     mode 選 append-aarch64 時不建新 release，改跑「追加 ARM 包」job：把 ARM 包加到既有的 RELEASE_TAG，只加不換（#2863）。
 # Windows 安裝檔附的 WezTerm 由 fetch-wezterm.mjs 從這裡發佈的 release 取得（wezterm-pins.json 的 windows_bundle）；Linux 按需下載（wezterm_fetch.rs）仍取上游。
 # release 一律建成預發行（--prerelease）：repo 沒有別的正式 release 時，光帶 --latest=false 仍會被 GitHub 當成 Latest。
 on:
@@ -11,8 +12,17 @@ on:
     paths:
       - '.github/workflows/wezterm-build.yml'
       - 'build/wezterm/wezterm-*.sh'
+      - 'build/wezterm/wezterm-*.mjs'
       - 'patches/wezterm/**'
   workflow_dispatch:
+    inputs:
+      mode:
+        description: 'publish：發佈新版；append-aarch64：把 ARM 包追加到既有 release'
+        type: choice
+        default: publish
+        options:
+          - publish
+          - append-aarch64
 
 permissions:
   contents: read
@@ -87,21 +97,24 @@ jobs:
           if-no-files-found: ignore
 
   build-linux:
-    name: Linux ${{ matrix.label }}
-    runs-on: ubuntu-22.04
+    name: Linux ${{ matrix.label }}${{ matrix.suffix }}
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
         include:
-          # 基底映像都鎖 digest（多架構索引的 digest，docker 會自動取 linux/amd64）；原本的 tag 就是 @ 前面那段。
+          # 基底映像都鎖 digest（多架構索引的 digest，x64 runner 的 docker 會自動取 linux/amd64）；原本的 tag 就是 @ 前面那段。
           # digest 是 2026-11-09 對各 tag 做 docker pull 後從 RepoDigests 取得；要換映像就同步改這裡並重跑。
           # debian:10、debian:11 已 EOL（deb.debian.org 的 security 已下架）：apt 來源改指 archive.debian.org（DEBIAN_ARCHIVE=1）
-          - { image: 'debian:10@sha256:58ce6f1271ae1c8a2006ff7d3e54e9874d839f573d8009c20154ad0f2fb0a225', label: 'Debian10', archive: '1' }
-          - { image: 'debian:11@sha256:6f519a81440354a85eb592c5f32109ab80605f6b892455983a6f618bf87fabe9', label: 'Debian11', archive: '1' }
-          - { image: 'debian:12@sha256:268fb24c39bca92d326dd83ea3abebe4a3f7751c804ffef23bb6d857dd343ff8', label: 'Debian12', archive: '' }
-          - { image: 'ubuntu:20.04@sha256:8feb4d8ca5354def3d8fce243717141ce31e2c428701f6682bd2fafe15388214', label: 'Ubuntu20.04', archive: '' }
-          - { image: 'ubuntu:22.04@sha256:076e7bf82319619f28dd0aa9c02ab34b055ad37100395b4f49a2ffba04fb5e11', label: 'Ubuntu22.04', archive: '' }
+          - { image: 'debian:10@sha256:58ce6f1271ae1c8a2006ff7d3e54e9874d839f573d8009c20154ad0f2fb0a225', label: 'Debian10', archive: '1', runner: 'ubuntu-22.04', family: 'linux', suffix: '' }
+          - { image: 'debian:11@sha256:6f519a81440354a85eb592c5f32109ab80605f6b892455983a6f618bf87fabe9', label: 'Debian11', archive: '1', runner: 'ubuntu-22.04', family: 'linux', suffix: '' }
+          - { image: 'debian:12@sha256:268fb24c39bca92d326dd83ea3abebe4a3f7751c804ffef23bb6d857dd343ff8', label: 'Debian12', archive: '', runner: 'ubuntu-22.04', family: 'linux', suffix: '' }
+          - { image: 'ubuntu:20.04@sha256:8feb4d8ca5354def3d8fce243717141ce31e2c428701f6682bd2fafe15388214', label: 'Ubuntu20.04', archive: '', runner: 'ubuntu-22.04', family: 'linux', suffix: '' }
+          - { image: 'ubuntu:22.04@sha256:076e7bf82319619f28dd0aa9c02ab34b055ad37100395b4f49a2ffba04fb5e11', label: 'Ubuntu22.04', archive: '', runner: 'ubuntu-22.04', family: 'linux', suffix: '' }
+          # ARM（aarch64，#2863）：映像 digest 與上面同一個多架構索引，ARM runner 的 docker 會自動取 linux/arm64
+          - { image: 'debian:12@sha256:268fb24c39bca92d326dd83ea3abebe4a3f7751c804ffef23bb6d857dd343ff8', label: 'Debian12', archive: '', runner: 'ubuntu-22.04-arm', family: 'aarch64', suffix: '.aarch64' }
+          - { image: 'ubuntu:22.04@sha256:076e7bf82319619f28dd0aa9c02ab34b055ad37100395b4f49a2ffba04fb5e11', label: 'Ubuntu22.04', archive: '', runner: 'ubuntu-22.04-arm', family: 'aarch64', suffix: '.aarch64' }
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -113,7 +126,7 @@ jobs:
         run: bash build/wezterm/wezterm-src-prepare.sh "$RUNNER_TEMP/wez-src"
       - name: 在 ${{ matrix.label }} 容器裡建置、實測、打包
         env:
-          TARBALL: wezterm-${{ env.UPSTREAM_TAG }}-${{ env.ASN_SUFFIX }}.${{ matrix.label }}.tar.xz
+          TARBALL: wezterm-${{ env.UPSTREAM_TAG }}-${{ env.ASN_SUFFIX }}.${{ matrix.label }}${{ matrix.suffix }}.tar.xz
         run: |
           set -euo pipefail
           docker pull -q "${{ matrix.image }}"
@@ -136,14 +149,14 @@ jobs:
       - name: 上傳產物
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: wezterm-linux-${{ matrix.label }}
+          name: wezterm-${{ matrix.family }}-${{ matrix.label }}
           path: ${{ runner.temp }}/wez-out/wezterm-*.tar.xz
           if-no-files-found: error
       - name: 上傳實測 log
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: log-linux-${{ matrix.label }}
+          name: log-${{ matrix.family }}-${{ matrix.label }}
           path: |
             ${{ runner.temp }}/wez-out/versions-and-ldd.txt
             ${{ runner.temp }}/wez-out/get-deps.log
@@ -330,24 +343,35 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - name: 下載建置產物
+      - name: 下載 x64 Linux 產物
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          pattern: 'wezterm-*'
+          pattern: 'wezterm-linux-*'
           path: dist
+          merge-multiple: true
+      - name: 下載 Windows 產物
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: wezterm-windows
+          path: dist
+      - name: 下載 ARM 產物
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: 'wezterm-aarch64-*'
+          path: dist-aarch64
           merge-multiple: true
       - name: 檢查產物、產生 SOURCE.txt 與 SHA256SUMS
         env:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           COMMIT_SHA: ${{ github.sha }}
           REPO: ${{ github.repository }}
-        run: bash "$GITHUB_WORKSPACE/build/wezterm/wezterm-release-prepare.sh" dist
+        run: bash "$GITHUB_WORKSPACE/build/wezterm/wezterm-release-prepare.sh" dist dist-aarch64
 
   # 發佈：只在 main 上手動觸發。不跑任何建置指令、不取第三方原始碼（只取本 repo 的腳本），只做：下載 artifact → 算 SHA-256 → 產生 attestation → 建 release
   publish:
     name: 發佈 release
     needs: [cycle-test, cycle-test-windows, build-linux, build-windows]
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.mode != 'append-aarch64'
     runs-on: ubuntu-22.04
     timeout-minutes: 20
     permissions:
@@ -371,24 +395,36 @@ jobs:
             echo "::error::release ${RELEASE_TAG} 已存在" >&2
             exit 1
           fi
-      - name: 下載建置產物
+      - name: 下載 x64 Linux 產物
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          pattern: 'wezterm-*'
+          pattern: 'wezterm-linux-*'
           path: dist
+          merge-multiple: true
+      - name: 下載 Windows 產物
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: wezterm-windows
+          path: dist
+      - name: 下載 ARM 產物
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: 'wezterm-aarch64-*'
+          path: dist-aarch64
           merge-multiple: true
       - name: 檢查產物、產生 SOURCE.txt 與 SHA256SUMS
         env:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           COMMIT_SHA: ${{ github.sha }}
           REPO: ${{ github.repository }}
-        run: bash "$GITHUB_WORKSPACE/build/wezterm/wezterm-release-prepare.sh" dist
+        run: bash "$GITHUB_WORKSPACE/build/wezterm/wezterm-release-prepare.sh" dist dist-aarch64
       - name: 對每個產物產生建置來源證明（attestation）
         uses: actions/attest-build-provenance@a2bbfa25375fe432b6a289bc6b6cd05ecd0c4c32 # v4.1.0
         with:
           subject-path: |
             dist/*.tar.xz
             dist/WezTerm-windows-*.zip
+            dist-aarch64/*.tar.xz
       - name: 建 release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -396,5 +432,45 @@ jobs:
           set -euo pipefail
           gh release create "${RELEASE_TAG}" -R "${GITHUB_REPOSITORY}" --target "${GITHUB_SHA}" --latest=false --prerelease \
             --title "WezTerm ${UPSTREAM_TAG}（ASN 自建，${ASN_SUFFIX}）" \
-            --notes "上游 WezTerm ${UPSTREAM_TAG} 加上上游 #7706 與 ASN 修補（patches/wezterm/，#1896），由 GitHub Actions 建置。來源、雜湊與驗證方式見 SOURCE.txt 與 SHA256SUMS；驗證：gh attestation verify <檔案> -R ${GITHUB_REPOSITORY}" \
-            dist/*.tar.xz dist/WezTerm-windows-*.zip dist/SHA256SUMS dist/SOURCE.txt dist/LICENSE.md
+            --notes "上游 WezTerm ${UPSTREAM_TAG} 加上上游 #7706 與 ASN 修補（patches/wezterm/，#1896），由 GitHub Actions 建置。來源、雜湊與驗證方式見 SOURCE.txt 與 SHA256SUMS（ARM 版見 SOURCE.aarch64.txt 與 SHA256SUMS.aarch64）；驗證：gh attestation verify <檔案> -R ${GITHUB_REPOSITORY}" \
+            dist/*.tar.xz dist/WezTerm-windows-*.zip dist/SHA256SUMS dist/SOURCE.txt dist/LICENSE.md \
+            dist-aarch64/*.tar.xz dist-aarch64/SHA256SUMS.aarch64 dist-aarch64/SOURCE.aarch64.txt
+
+  # 追加 ARM 包到既有 release（#2863）：只在 main 上手動觸發且 mode=append-aarch64。只加不換；判斷與上傳都在腳本裡
+  append-aarch64:
+    name: 追加 ARM 包到既有 release
+    needs: [cycle-test, cycle-test-windows, build-linux, build-windows]
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.mode == 'append-aarch64'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      REPO: ${{ github.repository }}
+      COMMIT_SHA: ${{ github.sha }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          fetch-depth: 0   # 零差異核對要讀 release 當時的 commit
+      - name: 下載 ARM 產物
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: 'wezterm-aarch64-*'
+          path: dist-aarch64
+          merge-multiple: true
+      - name: 追加前核對（release、原始碼零差異、沒有同名資產）並產生雜湊與來源說明
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node build/wezterm/wezterm-aarch64-release.mjs check dist-aarch64
+      - name: 對 ARM 包產生建置來源證明（attestation）
+        uses: actions/attest-build-provenance@a2bbfa25375fe432b6a289bc6b6cd05ecd0c4c32 # v4.1.0
+        with:
+          subject-path: dist-aarch64/*.tar.xz
+      - name: 上傳（只加不換）並核對舊資產沒變
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node build/wezterm/wezterm-aarch64-release.mjs upload dist-aarch64
