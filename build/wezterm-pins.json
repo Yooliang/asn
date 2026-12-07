@@ -1,5 +1,5 @@
 {
-  "_comment": "WezTerm 固定版本與雜湊的唯一來源。Windows 的 fetch-wezterm.mjs、Linux 的 wezterm_fetch.rs（編譯時讀入，取自本 repo 自建 release 的 linux_tag）、CI 的探測腳本都以這裡為準；換版本要全部一起換並重新做真機驗證。linux_aarch64 是 ARM 版（aarch64）的表，與 linux 同形（每個發行版鍵：tarball、sha256、size；tarball 檔名要含 aarch64、不與 linux 的檔名相同）；2a 先放空表＝ARM 一律還沒有支援，2c 才填資料（第一版預計 ubuntu-22.04 與 debian-12）。",
+  "_comment": "WezTerm 固定版本與雜湊的唯一來源。Windows 的 fetch-wezterm.mjs、Linux 的 wezterm_fetch.rs（編譯時讀入，取自本 repo 自建 release 的 linux_tag）、CI 的探測腳本都以這裡為準；換版本要全部一起換並重新做真機驗證。linux_aarch64 是 ARM 版（aarch64）的表，與 linux 同形（每個發行版鍵：tarball、sha256、size；tarball 檔名要含 aarch64、不與 linux 的檔名相同）；目前有 ubuntu-22.04（Ubuntu 24.04 也用它）與 debian-12 兩包；表裡沒有的發行版＝ARM 還沒有支援。",
   "version": "20240203-110809-5046fc22",
   "release_base": "https://github.com/Yooliang/asn/releases/download",
   "linux_tag": "wezterm-20240203-110809-5046fc22-asn.4",
@@ -23,5 +23,8 @@
     "debian-11": { "tarball": "wezterm-20240203-110809-5046fc22-asn.4.Debian11.tar.xz", "sha256": "45c55778f8363e7dc4c88d4389c18362beea9acb1d808e0df8f13e7cfab5b602", "size": 15747708 },
     "debian-10": { "tarball": "wezterm-20240203-110809-5046fc22-asn.4.Debian10.tar.xz", "sha256": "3568854077374ac5ebe9228b40e19599d5c1a47ef0692bf1dbc751298df29ea8", "size": 15715460 }
   },
-  "linux_aarch64": {}
+  "linux_aarch64": {
+    "ubuntu-22.04": { "tarball": "wezterm-20240203-110809-5046fc22-asn.4.Ubuntu22.04.aarch64.tar.xz", "sha256": "d8cdb9de751689cd2c71587e61f7574c631fbc47d35d4a7eaa98a41deb5077c3", "size": 15190772 },
+    "debian-12": { "tarball": "wezterm-20240203-110809-5046fc22-asn.4.Debian12.aarch64.tar.xz", "sha256": "05b3fefdbf586432baa423e25595d11cccfa5207ed0295a3d73ee2a22a0313a5", "size": 15172780 }
+  }
 }
