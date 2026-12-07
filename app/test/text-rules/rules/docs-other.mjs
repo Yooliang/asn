@@ -7,6 +7,7 @@ export default {
     { op: 'match', pat: /「不是復發：原因」/, why: '範本的關鍵字與檢查程式的三項一致（改了範本文字就要一起改程式，否則找不到那一項）', from: 'pr-checklist.test.mjs:47', lf: true },
     { op: 'match', pat: /「復發單號：#單號」/, why: '範本的關鍵字與檢查程式的三項一致（改了範本文字就要一起改程式，否則找不到那一項）', from: 'pr-checklist.test.mjs:48', lf: true },
     { op: 'match', pat: /沒有新增就填「無」/, why: '範本的第四項問句與檢查程式的關鍵字一致，而且範本教人填「無」', from: 'pr-checklist.test.mjs:154', lf: true },
+    { op: 'match', pat: /^\s*先搜再寫：/m, why: '範本第四項教人另外寫一行「先搜再寫：…」（有新增共用東西時；關鍵字與檢查程式的 SEARCH_KEY 一致）', from: 'pr-checklist-search-first.test.mjs:1', lf: true },
   ],
   '.gitignore': [
     { op: 'match', pat: /^\*\.key$/m, why: '設定：公鑰在設定檔、來源固定 https、產 .sig；私鑰不在 repo、前端沒有外掛權限', from: 'update.test.mjs:147' },
