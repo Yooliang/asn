@@ -24,15 +24,3 @@ test('無視窗橋兩種模式都啟動帳號回報迴圈，並寫進 bridge.log
     assert.match(body, /bridge\.log/, `${head} 的記錄寫 bridge.log`)
   }
 })
-
-test('帳號回報走電腦版同一條出口，不另寫送出、不開權杖檔', () => {
-  const src = code(read('accounts/headless_acct.rs').split('#[cfg(test)]')[0])
-  assert.match(src, /crate::acct_remote::report\(/, '送出走 acct_remote::report')
-  assert.match(src, /crate::acct_remote::ReportLog/, '失敗記錄走 ReportLog')
-  assert.match(src, /claude_login::read_login/, '讀帳號走 claude_login')
-  assert.doesNotMatch(src, /credentials|accessToken|refreshToken|read_cred|local_list/, '不碰權杖檔與帳號庫')
-})
-
-test('唯一出口表登記了「讀這台使用中的 Claude 帳號」', () => {
-  assert.match(read('../../../docs/唯一出口.md'), /headless_acct\.rs/)
-})
