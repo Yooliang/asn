@@ -348,15 +348,18 @@ export function useOpsRequests({
       if (!cur || !pq.result?.auto || document.visibilityState !== 'visible') return
       pqAutoTimer = setTimeout(() => { pqAutoTimer = 0; if (pq.cur === cur && pq.result?.auto) pqEnd() }, PQ_AUTOCLOSE_MS)
     }
-    // 對話裡的框收掉：安靜一下、再看有沒有下一筆（畫面換了就換新框）
-    function pqBoxEnd() {
-      clearTimeout(pqQuietTimer)
-      pqQuietId.value = pq.friendId
-      pqQuietTimer = setTimeout(() => { pqQuietId.value = '' }, PQ_QUIET_MS)
+    // 對話裡的框收掉、再看有沒有下一筆（畫面換了就換新框）。quiet＝送成功或電腦自己處理掉了：名單上的畫面字還沒更新，先安靜一下。
+    // 沒送成的不安靜：畫面多半還停在那裡，要馬上有「開啟終端選擇」可按
+    function pqBoxEnd(quiet) {
+      if (quiet) {
+        clearTimeout(pqQuietTimer)
+        pqQuietId.value = pq.friendId
+        pqQuietTimer = setTimeout(() => { pqQuietId.value = '' }, PQ_QUIET_MS)
+      } else if (pqQuietId.value === pq.friendId) pqQuietId.value = ''
       pqClose()
       void checkPermReqs()
     }
-    const pqEnd = () => (pq.friendId ? pqBoxEnd() : laterPermReq())
+    const pqEnd = () => (pq.friendId ? pqBoxEnd(true) : laterPermReq())
     function pqWatchStart() {
       pqWatchStop()
       if (pq.cur && !pq.result && document.visibilityState === 'visible') pqWatchTimer = setInterval(() => { void pqWatchTick() }, PQ_WATCH_MS)
@@ -402,7 +405,7 @@ export function useOpsRequests({
       if (!r || r.auto || !pq.friendId) return
       // 走對話窗格那一條的固定函式：不給識別鍵＝不上底部條、只在那位的對話尾端留一行
       chatPaneEl.value?.say?.({ text: pqRecord(pq.cur, pq.choice, r), friendId: pq.friendId, record: true })
-      pqBoxEnd()
+      pqBoxEnd(r.ok === true)
     })
     // 換到別則或離開對話：框收掉（送出中、等結果的留著，結果照樣記回那位的對話）；進到一則一對一對話就查一次，不等下一輪
     watch(() => pqChat()?.id ?? '', id => {

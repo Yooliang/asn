@@ -6,6 +6,8 @@
 //  away ＝同上，但這支手機看不了那台的終端：只寫請到那台，名字下那行照舊
 //  other＝別的夥伴在問：照舊跳抽屜，這則對話不出框
 //  leave＝框開著時離開對話：框收掉，同一筆改由抽屜問
+//  fail ＝按了但沒送成、畫面還停著：寫原因，而且馬上有「開啟終端選擇」可按
+//  away_fail＝按了馬上退回名單、改看別位，結果才回來沒送成：原因寫在原本那位的對話，回去看得到
 import { OK_END_JS, PAGE_OVERFLOW_JS, PERM_DECIDED_JS, SLEEP_JS } from '../smoke-probe-js.mjs'
 import { PID } from '../smoke-codes.mjs'
 
@@ -13,7 +15,10 @@ const ID = '11111111-2222-3333-4444-555555555558'
 const HASH = 'e'.repeat(64)
 const FULL = [{ n: 1, label: 'Yes', kind: 'allow_once' }, { n: 2, label: "Yes, and don't ask again", kind: 'allow_always' }, { n: 3, label: 'No', kind: 'deny' }]
 const rows = partner => [{ id: ID, node: 'Q', partner_id: PID('Q', partner), window_name: partner, prompt_text: 'Bash command\n  npm run build\nDo you want to proceed?', complete: true, options: [{ n: 1, label: 'Yes' }, { n: 3, label: 'No' }], options_full: FULL, risk: { codes: [], uncertain: false }, body_hash: HASH, expires_at: new Date(Date.now() + 600000).toISOString() }]
-const STUCK = [{ id: 'Q', name: '辦公室', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo', detail: '等你回答：信任資料夾' }] }]
+const roster = (...agents) => [{ id: 'Q', name: '辦公室', agents: agents.map(a => ({ status: 'idle', cwd_label: a.name, ...a })) }]
+const STUCK = roster({ name: 'demo', detail: '等你回答：信任資料夾' })
+const STUCK_PERM = roster({ name: 'demo', detail: '等你回答：權限' })
+const TWO = roster({ name: 'demo' }, { name: '小工' })
 
 const START = `
   ${SLEEP_JS}
@@ -74,6 +79,32 @@ const FLOWS = {
   if (!b.textContent.includes('請到「辦公室」選擇')) return { ok: false, why: '看不了終端時沒寫請到那台：' + b.textContent.slice(0, 60) };
   if (b.querySelector('button')) return { ok: false, why: '這裡處理不了就不該放鈕' };
   if (head().includes('等待選擇')) return { ok: false, why: '這裡處理不了時名字下那行應該照舊' };`,
+  fail: `
+  if (!await until(box, 80, bell)) return { ok: false, why: '對話裡沒有出框' };
+  await sleep(900);
+  box().querySelector('.m-term-opt').click();
+  globalThis.__smokeOverride = { android_perm_req_list: { requests: [], recent: [{ id: '${ID}', status: 'failed', detail: '畫面已經換了' }] } };
+  const line = () => (document.querySelector('.m-chat .msgs')?.textContent || '').includes('沒有送出：畫面已經換了');
+  if (!await until(line, 100)) return { ok: false, why: '沒送成，對話裡沒有寫原因' };
+  const retry = () => [...(box()?.querySelectorAll('button') || [])].find(x => x.textContent.includes('開啟終端選擇'));
+  if (!await until(retry, 30)) return { ok: false, why: '沒送成、畫面還停著，卻沒有「開啟終端選擇」可按：' + (box()?.textContent || '（沒有框）').slice(0, 60) };`,
+  away_fail: `
+  if (!await until(box, 80, bell)) return { ok: false, why: '對話裡沒有出框' };
+  await sleep(900);
+  box().querySelector('.m-term-opt').click();
+  document.querySelector('.m-chathead .m-back').click();   // 按了馬上退回名單
+  const buddy = name => [...document.querySelectorAll('.m-buddy')].find(x => x.textContent.includes(name));
+  if (!await until(() => buddy('小工'))) return { ok: false, why: '名單上找不到小工' };
+  buddy('小工').click();   // 再開別位的對話
+  await sleep(300);
+  globalThis.__smokeOverride = { android_perm_req_list: { requests: [], recent: [{ id: '${ID}', status: 'failed', detail: '畫面已經換了' }] } };
+  await sleep(3500);       // 結果在看別位的時候回來
+  const msgs = () => document.querySelector('.m-chat .msgs')?.textContent || '';
+  if (msgs().includes('沒有送出')) return { ok: false, why: '結果寫到別位的對話' };
+  document.querySelector('.m-chathead .m-back').click();
+  await sleep(300);
+  buddy('demo').click();
+  if (!await until(() => msgs().includes('沒有送出：畫面已經換了'))) return { ok: false, why: '回到那則對話看不到沒送成的原因' };`,
   other: `
   if (!await until(drawer, 80, bell)) return { ok: false, why: '別的夥伴在問，應該照舊跳抽屜' };
   if (box()) return { ok: false, why: '別的夥伴的詢問跑進這則對話' };`,
@@ -104,14 +135,17 @@ export default {
     scenario('m-askbox-away', 'away'),
     scenario('m-askbox-other', 'other'),
     scenario('m-askbox-leave', 'leave'),
+    scenario('m-askbox-fail', 'fail'),
+    scenario('m-askbox-fail-away', 'away_fail'),
   ],
   table: s => {
     const kind = s.state?.askBox
     if (!kind) return undefined
     const stuck = kind === 'open' || kind === 'away'
     const requests = stuck ? [] : rows(kind === 'other' ? '小工' : 'demo')
+    const members = stuck ? STUCK : kind === 'fail' ? STUCK_PERM : kind === 'away_fail' ? TWO : null
     // 這支手機看得了那台的終端：開之前的本人確認（__confirmViewer）一起給，跟 mtermview 的假後台同一套
-    const term = kind === 'open' ? { __confirmViewer: 'ok', term_view_remote_available: true, term_view_remote_start: { id: 'v1', expires_s: Math.floor(Date.now() / 1000) + 600 }, term_view_remote_set: null, term_view_remote_stop: null } : {}
-    return { ...(stuck ? { relay_list: { members: STUCK } } : {}), ...term, android_perm_req_list: { requests, recent: [] }, android_perm_req_decide: { ok: true, status: 'decided' } }
+    const term = kind === 'open' || kind === 'fail' ? { __confirmViewer: 'ok', term_view_remote_available: true, term_view_remote_start: { id: 'v1', expires_s: Math.floor(Date.now() / 1000) + 600 }, term_view_remote_set: null, term_view_remote_stop: null } : {}
+    return { ...(members ? { relay_list: { members } } : {}), ...term, android_perm_req_list: { requests, recent: [] }, android_perm_req_decide: { ok: true, status: 'decided' } }
   },
 }
