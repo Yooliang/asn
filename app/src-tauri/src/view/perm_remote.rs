@@ -144,12 +144,12 @@ fn reportable(directory: Option<&crate::partner::directory::PartnerDirectory>, i
 /// 送一筆 perm_req_create。有代號就帶上（手機靠它認是哪一位在問）。
 /// 只有後台回 not_found 才不帶代號再送一次（剛要到的號，名字要等下一次名單同步才有），和沒帶代號的舊行為一樣；只重送這一次
 #[cfg(any(feature = "gui", test))]
-async fn send_create<F, Fut>(body: serde_json::Value, partner: Option<String>, mut send: F) -> Result<serde_json::Value, String>
+async fn send_create<F, Fut>(body: serde_json::Value, partner_id: Option<String>, mut send: F) -> Result<serde_json::Value, String>
 where
     F: FnMut(serde_json::Value) -> Fut,
     Fut: std::future::Future<Output = Result<serde_json::Value, String>>,
 {
-    let Some(id) = partner else { return send(body).await };
+    let Some(id) = partner_id else { return send(body).await };
     let mut named = body.clone();
     named["partner_id"] = serde_json::Value::String(id);
     match send(named).await {
@@ -239,8 +239,8 @@ mod live {
                         body["risk"] = json!({ "codes": o.risk.codes, "uncertain": o.risk.uncertain });
                         body["full_len"] = json!(o.full_len);
                     }
-                    let partner = reportable(terms.directory().as_ref(), p);
-                    let sent = send_create(body, partner, |b| relay.api("perm_req_create", Some(b))).await;
+                    let partner_id = reportable(terms.directory().as_ref(), p);
+                    let sent = send_create(body, partner_id, |b| relay.api("perm_req_create", Some(b))).await;
                     match sent.ok().and_then(|v| v.get("id").and_then(Value::as_str).map(str::to_string)) {
                         Some(id) => {
                             tracker.created(&name, &id, now);
@@ -311,10 +311,10 @@ mod tests {
     const NOT_FOUND: &str = "perm_req_create HTTP 404 not_found";
 
     /// 照 `replies` 的順序回應，記下每次實際送出的內容
-    async fn sent_with(partner: Option<&str>, replies: &[Result<(), &str>]) -> (Vec<serde_json::Value>, bool) {
+    async fn sent_with(partner_id: Option<&str>, replies: &[Result<(), &str>]) -> (Vec<serde_json::Value>, bool) {
         let seen = std::sync::Mutex::new(Vec::new());
         let mut left = replies.iter();
-        let out = send_create(serde_json::json!({ "window_name": "甲" }), partner.map(str::to_string), |b| {
+        let out = send_create(serde_json::json!({ "window_name": "甲" }), partner_id.map(str::to_string), |b| {
             seen.lock().unwrap().push(b);
             let r = left.next().map_or(Err("多送了".to_string()), |r| (*r).map(|_| serde_json::json!({ "id": "r1" })).map_err(str::to_string));
             async move { r }
@@ -378,7 +378,7 @@ mod tests {
         let tick = &src[src.find("pub async fn tick(").expect("找不到 tick")..];
         let tick = &tick[..tick.find("\n    }\n").expect("tick 的結尾")];
         assert!(tick.contains("reportable(terms.directory().as_ref(), p)"), "代號要先過暫時代號那一關");
-        assert!(tick.contains("send_create(body, partner,"), "建請求走 send_create");
+        assert!(tick.contains("send_create(body, partner_id,"), "建請求走 send_create");
         assert!(!tick.contains(r#"relay.api("perm_req_create", Some(body))"#), "不能繞過去直接送");
     }
 
