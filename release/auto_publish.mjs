@@ -525,13 +525,13 @@ export async function runOnce(opts, deps) {
     if (d.action === 'publish' && opts.dryRunOnly) { log(`--dry-run-only：${d.key} 待正式發佈，不執行`); return { outcome: 'dry-run-only' } }
     d.state.inflight.pid = deps.pid
     save(d.state)
-    const finish = (ok, detail) => {
-      const r = applyResult(d.state, { key: d.key, step: d.action, ok, detail, now: deps.now() })
+    const finish = (ok, detail, status) => {
+      const r = applyResult(d.state, { key: d.key, step: d.action, ok, detail, now: deps.now(), status })
       if (r.log) log(r.log)
       save(r.state)
       // 失敗回報沒貼成：另寫進待貼佇列，kind 為 dryrun-failed／publish-failed（版號取自 key、commit 由 runId 對出來）
       if (r.report && post(r.report) === false) enqueueReport(`${String(d.action).toLowerCase()}-failed`, d.key, d.runId)
-      return { outcome: ok ? d.action : `${d.action}-failed`, key: d.key }
+      return { outcome: r.retry ? 'head-behind' : ok ? d.action : `${d.action}-failed`, key: d.key }
     }
     ref = d.key
     const refLabel = `${d.key}（${d.tag}）`
@@ -557,7 +557,7 @@ export async function runOnce(opts, deps) {
     log(`執行：node ${args.join(' ')}`)
     const r = spawn('node', args, { cwd: root })
     log(`子程序結束碼 ${r.status}\n--- stdout ---\n${r.stdout ?? ''}\n--- stderr ---\n${r.stderr ?? ''}`)
-    const out = finish(r.status === 0, `local_sign_publish 結束碼 ${r.status}，細節看 auto-publish.log`)
+    const out = finish(r.status === 0, `local_sign_publish 結束碼 ${r.status}，細節看 auto-publish.log`, r.status)
     // 正式發佈成功但群組沒貼成（#2345）：子程序結束碼是 0，只能靠 stdout 的固定標記得知。發佈結果照記成功（不暫停發佈），
     // 另外留 post-failed 告警讓人補貼。放在 finish 之後：finish 若貼出別的訊息成功會 resolve post-failed，不能把這筆清掉；
     // 之後只有 --ack-alert post-failed（一次清全部）、或下一次真的貼成功才會清；已發佈的版本不是失敗類，--ack 不收。

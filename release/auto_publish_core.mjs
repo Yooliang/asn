@@ -7,13 +7,18 @@
 //     seeded: boolean,          // 是否播種過；沒播種的 state 一律不處理任何版本
 //     since: { desktop, linux } | null,  // 播種起點；seeded 為 true 卻沒有合法的 since 一律當成沒播種（#4563）
 //     seedNoticed: boolean,     // 已回報過「需要播種」
-//     pausedNoticed: boolean }  // 已回報過「有未處理失敗而暫停」
+//     pausedNoticed: boolean,   // 已回報過「有未處理失敗而暫停」
+//     behind?: { '平台@版號': 次數 } }  // 起手時主線剛好往前、等下一輪重做的次數（有才寫，#2830）
 // done 的每筆可再有 ackedAt（人工確認清除失敗的時間，見 acknowledge）
 // result 取值：published / seeded / ci-failed / dryrun-failed / publish-failed / stale / blocked
 // 失敗類（未確認時會暫停更新版本）：ci-failed / dryrun-failed / publish-failed / stale / blocked
 
 export const STATE_VERSION = 1
 export const STALE_MS = 2 * 60 * 60 * 1000
+// local_sign_publish 的專用結束碼：Linux 起手檢查時主線剛好往前（還沒做任何發佈動作），重切一次就會過（#2830）
+export const EXIT_HEAD_BEHIND = 75
+// 同一版連續這麼多次還一樣，就照一般失敗記下並回報，不無聲一直轉
+export const HEAD_BEHIND_LIMIT = 3
 const FAILURES = new Set(['ci-failed', 'dryrun-failed', 'publish-failed', 'stale', 'blocked'])
 const VERSION_RE = /^\d+\.\d+\.\d+$/
 const isVersion = (v) => typeof v === 'string' && VERSION_RE.test(v)
@@ -51,6 +56,7 @@ function clone(state) {
     since: s.since && PLATFORMS.every(p => isVersion(s.since[p])) ? { desktop: s.since.desktop, linux: s.since.linux } : null,
     seedNoticed: s.seedNoticed === true,
     pausedNoticed: s.pausedNoticed === true,
+    ...(s.behind && Object.keys(s.behind).length ? { behind: { ...s.behind } } : {}),
   }
 }
 
@@ -234,8 +240,9 @@ function decideInner({ runs = [], state, now }, notes) {
   return wait(st, '沒有可做的事')
 }
 
-// 子程序跑完後更新 state；report 失敗才有，成功不給（完成訊息由 local_sign_publish 自己貼）
-export function applyResult(state, { key, step, ok, detail, now }) {
+// 子程序跑完後更新 state；report 失敗才有，成功不給（完成訊息由 local_sign_publish 自己貼）。
+// retry＝這次不算結果：done、pending 都不動，下一輪重做同一步
+export function applyResult(state, { key, step, ok, detail, now, status }) {
   const next = clone(state)
   const info = (next.inflight && next.inflight.key === key ? next.inflight : null) || next.pending[key] || {}
   if (next.done[key]) {
@@ -245,6 +252,15 @@ export function applyResult(state, { key, step, ok, detail, now }) {
     return { state: next, report: null, log: `${key} 已經有結果（${next.done[key].result}），這次的結果（${ok ? '成功' : '失敗'}）不覆寫。` }
   }
   next.inflight = null
+  const { [key]: before = 0, ...others } = next.behind ?? {}
+  const behind = status === EXIT_HEAD_BEHIND ? before + 1 : 0
+  if (behind && behind < HEAD_BEHIND_LIMIT) {
+    next.behind = { ...others, [key]: behind }
+    return { state: next, report: null, retry: true, log: `${key}：起手檢查時主線剛好往前（第 ${behind} 次），不記失敗，下一輪重做` }
+  }
+  // 其他任何結果都讓次數歸零
+  if (Object.keys(others).length) next.behind = others
+  else delete next.behind
   if (step === 'dryRun' && ok) {
     next.pending[key] = { platform: info.platform, tag: info.tag, runId: info.runId, at: iso(now) }
     return { state: next, report: null }
@@ -257,5 +273,6 @@ export function applyResult(state, { key, step, ok, detail, now }) {
   const result = step === 'dryRun' ? 'dryrun-failed' : 'publish-failed'
   next.done[key] = { result, at: iso(now), runId: info.runId ?? null }
   const what = step === 'dryRun' ? '試跑（dry-run）失敗，沒有正式發佈' : '正式發佈失敗'
-  return { state: next, report: `${key}：${what}${detail ? `：${detail}` : ''}。不會自動重試，請人工處理。` }
+  const why = `${detail ? `：${detail}` : ''}${behind ? `（起手檢查連續 ${behind} 次遇到主線剛好往前）` : ''}`
+  return { state: next, report: `${key}：${what}${why}。不會自動重試，請人工處理。` }
 }

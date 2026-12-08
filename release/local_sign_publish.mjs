@@ -26,6 +26,7 @@ import { publishRelease as realPublishRelease, attachToRelease as realAttachToRe
 import { linuxSignPublish } from './linux_publish.mjs'
 import { makeAsnCli, asnCliFail, formatPostFailedMarker } from './asn_cli.mjs'
 import { onlineAheadOfMain } from './abort_notice.mjs'
+import { EXIT_HEAD_BEHIND } from './auto_publish_core.mjs'
 
 export const REPO = 'Yooliang/asn'
 export const WORKFLOW = '.github/workflows/asn-release.yml'
@@ -474,6 +475,7 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
     console.log(formatPostFailedMarker()) // 給常駐程式留告警用（#2345），標記不帶文字；發佈本身成功，結束碼不變
   }
   console.log(r.ok ? (r.dryRun ? '演練完成（沒有發布任何東西）' : `完成：v${opts.version}`) : `中止於第 ${r.failedStep} 步（${r.failedName}）`)
-  return r.ok ? 0 : 1
+  return exitCodeOf(r)
 }
+export const exitCodeOf = r => r.ok ? 0 : r.headBehind ? EXIT_HEAD_BEHIND : 1
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.exit(await main())

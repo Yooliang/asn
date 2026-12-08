@@ -72,7 +72,9 @@ export async function linuxSignPublish(opts, deps) {
       S.originMain = first(git(['rev-parse', 'origin/main']))
       // Linux 版要改網站檔：工作樹要正好在最新 origin/main 上、且完全乾淨（標籤可以落後 main，網站檔以 main 為底）
       const head = first(git(['rev-parse', 'HEAD']))
-      if (head !== S.originMain) bad(`HEAD（${head.slice(0, 8)}）不是最新的 origin/main（${S.originMain.slice(0, 8)}）：Linux 版以最新 main 的網站檔為底，先切到 origin/main`)
+      // 這一種失敗只要重切一次工作樹就會過：做記號，讓結束碼分得出來（#2830）。這裡之前只有讀取和 fetch
+      S.headBehind = head !== S.originMain
+      if (S.headBehind) bad(`HEAD（${head.slice(0, 8)}）不是最新的 origin/main（${S.originMain.slice(0, 8)}）：Linux 版以最新 main 的網站檔為底，先切到 origin/main`)
       const dirty = git(['status', '--porcelain']).split('\n').map(l => l.trimEnd()).filter(Boolean)
       if (dirty.length) bad(`工作樹不乾淨：${dirty.slice(0, 5).join('、')}${dirty.length > 5 ? ' 等' : ''}`)
       if (!first(git(['branch', '-r', '--contains', S.tagSha]))) bad(`標籤 ${tag} 的 commit 還沒推上 origin`)
@@ -295,7 +297,8 @@ export async function linuxSignPublish(opts, deps) {
     const done = completed.length ? completed.join('、') : '（無）'
     const text = `【Linux 發版中止】v${version}：卡在第 ${st.step} 步（${st.name}）${known ? `：${e.message}` : '（詳見發版機器終端機）'}。已完成：${done}${onlineAheadOfMain(completed, version)}`
     log(`${text}${known ? '' : `\n原因：${e?.message ?? e}`}`)
-    await post(text)
-    return { ok: false, dryRun, failedStep: st.step, failedName: st.name, completed, error: e.message }
+    // 主線剛好往前不貼群組：自動發佈下一輪會重做，連續幾次都一樣才由它回報
+    if (!S.headBehind) await post(text)
+    return { ok: false, dryRun, failedStep: st.step, failedName: st.name, completed, error: e.message, headBehind: S.headBehind === true }
   }
 }
