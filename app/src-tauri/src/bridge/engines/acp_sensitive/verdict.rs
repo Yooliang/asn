@@ -3,6 +3,14 @@ use super::*;
 
 // ---- ④ 比對 ----
 
+impl SensitiveRoots {
+    /// 寫入判定用：這個位置在環境變數指定的位置裡，而且不在明確放行的資料夾裡
+    pub fn env_write_hit(&self, p: &Path) -> bool {
+        let f = nstr(&p.to_string_lossy());
+        self.env_roots.iter().any(|r| f == *r || f.starts_with(&format!("{r}/"))) && !self.exempt(&f)
+    }
+}
+
 pub(super) fn is_host_key(f: &str) -> bool {
     match f.rsplit_once('/') {
         Some((d, n)) => d == HOST_KEY_DIR && n.starts_with("ssh_host_") && n.ends_with("_key"),

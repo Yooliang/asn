@@ -38,13 +38,15 @@ impl SensitiveRoots {
         if let Some(p) = crate::home::override_dir_in(env, rel_base.as_deref()) {
             env_paths.push(p);
         }
+        let named = env_paths.len(); // 到這裡是變數直接指定的位置（寫入判定也看）；下面是固定子資料夾
         if let Some(la) = get("LOCALAPPDATA") {
             env_paths.extend(LOCALAPPDATA_ROOTS.iter().map(|r| la.join(r)));
         }
         if let Some(ap) = get("APPDATA") {
             env_paths.extend(APPDATA_ROOTS.iter().map(|r| ap.join(r)));
         }
-        for p in env_paths {
+        let mut env_roots: Vec<String> = vec![];
+        for (i, p) in env_paths.into_iter().enumerate() {
             if !p.is_absolute() && !p.to_string_lossy().starts_with('/') {
                 continue;
             }
@@ -52,6 +54,9 @@ impl SensitiveRoots {
             let n = nstr(&p.to_string_lossy());
             if home_strs.iter().any(|h| *h == n || h.starts_with(&format!("{n}/"))) {
                 continue;
+            }
+            if i < named {
+                push_forms(&mut env_roots, &p, canon);
             }
             paths.push(p);
         }
@@ -86,6 +91,7 @@ impl SensitiveRoots {
         }
         SensitiveRoots {
             roots,
+            env_roots,
             prefix_files,
             other_home_parents,
             local_names,

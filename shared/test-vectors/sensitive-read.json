@@ -361,6 +361,24 @@
     { "n": "寫入一般位置：家目錄底下的一般資料夾", "p": "{HOME}/Desktop/a.txt", "e": false },
     { "n": "寫入一般位置：家目錄以外", "p": "{TMP}/elsewhere/x.txt", "e": false },
     { "n": "寫入一般位置：名字只是前綴相同 .geminiX", "p": "{HOME}/.geminiX/a", "e": false },
-    { "n": "寫入一般位置：相對路徑解開後在工作資料夾", "p": "a.txt", "e": false }
+    { "n": "寫入一般位置：相對路徑解開後在工作資料夾", "p": "a.txt", "e": false },
+    {"n": "寫入敏感位置：CODEX_HOME 指定的位置", "env": {"CODEX_HOME": "{TMP}/set"}, "p": "{TMP}/set/a.txt", "e": true},
+    {"n": "寫入敏感位置：PI_CODING_AGENT_DIR 指定的位置", "env": {"PI_CODING_AGENT_DIR": "{TMP}/set"}, "p": "{TMP}/set/a.txt", "e": true},
+    {"n": "寫入敏感位置：ASN_HOME 指定的位置", "env": {"ASN_HOME": "{TMP}/set"}, "p": "{TMP}/set/a.txt", "e": true},
+    {"n": "寫入敏感位置：IRORI_HOME 指定的位置", "env": {"IRORI_HOME": "{TMP}/set"}, "p": "{TMP}/set/a.txt", "e": true},
+    {"n": "寫入敏感位置：ASN_CLAUDE_HOME 指定的位置", "env": {"ASN_CLAUDE_HOME": "{TMP}/set"}, "p": "{TMP}/set/a.txt", "e": true},
+    {"n": "寫入敏感位置：ASN_GROK_HOME 指定的位置", "env": {"ASN_GROK_HOME": "{TMP}/set"}, "p": "{TMP}/set/a.txt", "e": true},
+    {"n": "寫入敏感位置：CLAUDE_CONFIG_DIR 指定的位置", "env": {"CLAUDE_CONFIG_DIR": "{TMP}/set"}, "p": "{TMP}/set/a.txt", "e": true},
+    {"n": "寫入敏感位置：指定的資料夾本身", "env": {"CODEX_HOME": "{TMP}/set"}, "p": "{TMP}/set", "e": true},
+    {"n": "寫入敏感位置：逗號清單逐項", "env": {"CLAUDE_CONFIG_DIR": "{TMP}/one, {TMP}/two"}, "p": "{TMP}/two/a.txt", "e": true},
+    {"n": "寫入一般位置：指定位置前綴相同的旁邊資料夾", "env": {"CODEX_HOME": "{TMP}/set"}, "p": "{TMP}/setX/a.txt", "e": false},
+    {"n": "寫入一般位置：變數是空的", "env": {"CODEX_HOME": "  "}, "p": "{WORK}/a.txt", "e": false},
+    {"n": "寫入一般位置：相對值不算", "env": {"CODEX_HOME": "rel"}, "p": "{WORK}/rel/a.txt", "e": false},
+    {"n": "寫入一般位置：~ 開頭的值不展開", "env": {"CODEX_HOME": "~/set"}, "p": "{HOME}/set/a.txt", "e": false},
+    {"n": "寫入一般位置：指到家目錄本身不採用", "env": {"CODEX_HOME": "{HOME}"}, "p": "{HOME}/Desktop/a.txt", "e": false},
+    {"n": "寫入一般位置：指到家目錄上層不採用", "env": {"CODEX_HOME": "{TMP}"}, "p": "{WORK}/a.txt", "e": false},
+    {"n": "寫入一般位置：固定子資料夾只用在讀取", "env": {"LOCALAPPDATA": "{TMP}/local"}, "p": "{TMP}/local/Google/Chrome/User Data/a", "e": false},
+    {"n": "寫入一般位置：指定位置裡自己的工作資料夾", "env": {"ASN_HOME": "{TMP}/asn2"}, "p": "{TMP}/asn2/workers/甲/a.txt", "e": false, "ex": {"name": "甲", "workDir": "{TMP}/asn2/machine-T", "ownDirs": ["{TMP}/asn2/workers/甲"]}, "mk": ["{TMP}/asn2/workers/甲", "{TMP}/asn2/workers/乙"]},
+    {"n": "寫入敏感位置：指定位置裡別人的工作資料夾", "env": {"ASN_HOME": "{TMP}/asn2"}, "p": "{TMP}/asn2/workers/乙/a.txt", "e": true, "ex": {"name": "甲", "workDir": "{TMP}/asn2/machine-T", "ownDirs": ["{TMP}/asn2/workers/甲"]}, "mk": ["{TMP}/asn2/workers/甲", "{TMP}/asn2/workers/乙"]}
   ]
 }

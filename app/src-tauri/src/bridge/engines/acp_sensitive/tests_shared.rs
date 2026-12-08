@@ -148,11 +148,11 @@ fn base_of(c: &Value, t: &Tp) -> PathBuf {
     PathBuf::from(tpl(c.get("b").and_then(Value::as_str).unwrap_or("{WORK}"), t))
 }
 
-fn run_case(c: &Value, t: &Tp) -> ReadVerdict {
-    make_dirs(c, t);
+/// 案例的敏感清單（homes、env、ex、canonFails）
+fn roots_of(c: &Value, t: &Tp) -> SensitiveRoots {
     let homes: Vec<PathBuf> = c.get("homes").map(strs).unwrap_or_else(|| vec!["{HOME}".into()]).iter().map(|h| PathBuf::from(tpl(h, t))).collect();
     let env: Vec<(String, String)> = c.get("env").and_then(Value::as_object).map(|m| m.iter().map(|(k, v)| (k.clone(), tpl(v.as_str().unwrap(), t))).collect()).unwrap_or_default();
-    let roots = match c.get("ex") {
+    match c.get("ex") {
         Some(ex) => {
             let own: Vec<PathBuf> = strs(&ex["ownDirs"]).iter().map(|d| PathBuf::from(tpl(d, t))).collect();
             let own_refs: Vec<&Path> = own.iter().map(PathBuf::as_path).collect();
@@ -168,7 +168,12 @@ fn run_case(c: &Value, t: &Tp) -> ReadVerdict {
             let canon: Canon = if c.get("canonFails").and_then(Value::as_bool) == Some(true) { fail_canon } else { std_canon };
             SensitiveRoots::build_with(&homes, &env, canon)
         }
-    };
+    }
+}
+
+fn run_case(c: &Value, t: &Tp) -> ReadVerdict {
+    make_dirs(c, t);
+    let roots = roots_of(c, t);
     let base = base_of(c, t);
     read_verdict(&tpl(c["p"].as_str().unwrap(), t), &ReadCtx { roots: &roots, base: &base, tool: tool_of(c) })
 }
@@ -212,7 +217,7 @@ fn 向量_放行資料夾逐筆相同() {
     check_group("exempt");
 }
 
-/// sensitiveWrite 群組：e 是布林；p、b、os、mk 的意思同 verdicts
+/// sensitiveWrite 群組：e 是布林；p、b、os、mk、env、ex 的意思同 verdicts、exempt
 #[test]
 fn 向量_寫入判定逐筆相同() {
     let v: Value = serde_json::from_str(VECTORS_JSON).unwrap();
@@ -225,7 +230,7 @@ fn 向量_寫入判定逐筆相同() {
         }
         ran += 1;
         make_dirs(c, &t);
-        let got = sensitive_write(&[tpl(c["p"].as_str().unwrap(), &t)], Path::new(&t.p["HOME"]), &base_of(c, &t));
+        let got = sensitive_write(&[tpl(c["p"].as_str().unwrap(), &t)], Path::new(&t.p["HOME"]), &base_of(c, &t), Some(&roots_of(c, &t)));
         let want = c["e"].as_bool().unwrap();
         if got != want {
             bad.push(format!("{}：{} → {got}（期望 {want}）", c["n"].as_str().unwrap(), c["p"].as_str().unwrap()));

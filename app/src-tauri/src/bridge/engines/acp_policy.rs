@@ -332,14 +332,17 @@ pub fn inside_agy_conv_dir(paths: &[String], brain: &Path, base: &Path) -> bool 
 }
 
 /// 使用者資料夾底下放登入資料、金鑰、對話記錄的地方：寫到這些地方算真的越權，整輪中止，不給它換位置再試（#608）。
-/// 清單（SENSITIVE_HOME_DIRS）與讀取共用，只定義在 acp_sensitive.rs
-pub fn sensitive_write(paths: &[String], user_home: &Path, base: &Path) -> bool {
+/// 清單（SENSITIVE_HOME_DIRS）與讀取共用，只定義在 acp_sensitive.rs；roots 帶著環境變數指定的位置（解析與讀取同一份）
+pub fn sensitive_write(paths: &[String], user_home: &Path, base: &Path, roots: Option<&SensitiveRoots>) -> bool {
     let real_home = std::fs::canonicalize(user_home).unwrap_or_else(|_| user_home.to_path_buf());
     paths.iter().any(|p| {
         // 實際位置與字面位置都比：路徑或使用者資料夾本身都可能經過捷徑
         let mut cands = vec![resolve(base, p)];
         cands.extend(real_path(base, p));
         cands.iter().any(|c| {
+            if roots.is_some_and(|s| s.env_write_hit(c)) {
+                return true;
+            }
             let r = norm(c);
             let r = r.trim_start_matches("//?/");
             SENSITIVE_HOME_DIRS.iter().any(|d| {

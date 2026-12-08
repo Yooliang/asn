@@ -54,7 +54,7 @@ pub(super) const APPDATA_ROOTS: [&str; 2] = ["Microsoft/Credentials", "Microsoft
 /// 參數是整段指令或程式碼的欄位名（小寫）：路徑判定管不到，抽取時略過（名字裡有路徑字眼的不略過）
 pub(super) const SKIP_KEYS: [&str; 9] = ["command", "commandline", "command_line", "commands", "cmd", "script", "scripts", "scriptblock", "script_block"];
 
-/// 環境變數指定的位置（絕對路徑才算）
+/// 環境變數指定的位置（絕對路徑才算；寫入與讀取共用）
 pub(super) const ENV_ROOTS: [&str; 7] = ["CODEX_HOME", "PI_CODING_AGENT_DIR", "ASN_HOME", "IRORI_HOME", "ASN_CLAUDE_HOME", "ASN_GROK_HOME", "CLAUDE_CONFIG_DIR"];
 
 /// 系統層：這個資料夾底下 `ssh_host_*_key` 樣式的檔
@@ -112,6 +112,8 @@ pub enum ReadVerdict {
 #[derive(Clone)]
 pub struct SensitiveRoots {
     pub(super) roots: Vec<String>,
+    /// roots 裡由環境變數直接指定的那些（寫入判定用）
+    pub(super) env_roots: Vec<String>,
     /// （資料夾, 檔名前綴）：資料夾底下檔名以前綴開頭的檔
     pub(super) prefix_files: Vec<(String, String)>,
     /// 其他使用者的家目錄所在的資料夾（已正規化）
