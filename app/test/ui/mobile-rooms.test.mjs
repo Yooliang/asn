@@ -24,6 +24,14 @@ test('群組列：最近有動靜的在前、人數、最後一句壓成一行�
   assert.equal(roomUnread(R('x', 'x', { mine: [{ member: '~u:a', unread: 1 }, { member: '~owner', unread: 4 }, { member: '~u:b', unread: -3 }, { member: 'H~asn-2', unread: 9 }, { unread: 7 }, {}] })), 5)
 })
 
+test('#3056 系統訊息的清單預覽不加寄件人名字；一般訊息照舊；舊後台沒有類別欄位照舊', () => {
+  // 後台 asn_relay_group_list 的列形狀：系統訊息的寄件人是操作人，內文自己就帶人名
+  const last = over => roomItems([R('a', '群', { last_from: '~u:P', last_from_name: '甲', ...over })])[0].last
+  for (const body of ['甲 把夥伴 乙 移出了群組。', '甲 把夥伴 乙 帶進了群組。', '甲 離開了群組。']) assert.equal(last({ last_from_kind: 'system', last_body: body }), body)
+  for (const kind of ['human', 'ai', null]) assert.equal(last({ last_from_kind: kind, last_body: '大家好' }), '甲：大家好')
+  assert.equal(last({ last_body: '甲 離開了群組。' }), '甲：甲 離開了群組。', '沒有類別欄位不靠內文猜')
+})
+
 test('總未讀：夥伴的加上群組的', () => {
   assert.equal(totalUnreadWithRooms(3, [R('a', 'a'), R('b', 'b', { mine: [{ member: '~u:P', unread: 5 }] })]), 10)
   assert.equal(totalUnreadWithRooms(0, []), 0)

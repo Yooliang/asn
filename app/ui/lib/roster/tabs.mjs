@@ -1,4 +1,4 @@
-// 名單視窗的頁籤、群組列與廣告輪播（純邏輯，node 與瀏覽器都能跑）。
+// 名單視窗的頁籤與廣告輪播（純邏輯，node 與瀏覽器都能跑）。
 import { isAsnWindow, isDeviceLiveStatus } from './roster.mjs'
 import { deviceNameOf, unnamedLabelOf } from '../device/device-known.mjs'
 import { ACTIVITY_LEVELS, activityRank, levelOf } from './activity.mjs'
@@ -93,21 +93,6 @@ export const groupsUnread = rows => (Array.isArray(rows) ? rows : []).reduce((n,
 export function deviceItems(friends, key, match = () => true) {
   const rank = s => (s === 'offline' ? 1 : 0)
   return friends.filter(f => !isAsnWindow(f) && (f.node ?? '') === key && match(f)).sort((a, b) => rank(a.status) - rank(b.status) || a.nick.localeCompare(b.nick, 'zh-Hant'))
-}
-
-// ---------- 群組列（room_list 的唯讀結果）：最近有動靜的在前 ----------
-export function groupRows(rooms) {
-  const rows = []
-  for (const r of Array.isArray(rooms) ? rooms : []) {
-    if (!r || typeof r.id !== 'string') continue
-    const count = Array.isArray(r.members) ? r.members.length : (Array.isArray(r.mine) ? r.mine.length : 0)
-    rows.push({
-      id: r.id, name: String(r.name || r.id), count,
-      last: r.last_body ? `${r.last_from_name ? `${r.last_from_name}：` : ''}${String(r.last_body).replace(/\s+/g, ' ').slice(0, 40)}` : '',
-      at: Date.parse(r.last_at ?? r.created_at) || 0,
-    })
-  }
-  return rows.sort((a, b) => b.at - a.at)
 }
 
 // ---------- 廣告：底部小輪播與整合模式「開始」頁的大幅輪播共用這份資料。自家產品宣傳＋一則招租，輪播。不用任何 AdSense 或外部廣告程式碼 ----------

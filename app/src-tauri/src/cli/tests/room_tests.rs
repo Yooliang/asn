@@ -56,6 +56,17 @@ fn 參數檢查() {
 }
 
 #[test]
+fn _3056_系統訊息的群組預覽不加寄件人名字() {
+    let b = Fake::start(|_: &Req, _| Resp::ok(json!({"rooms": [
+        {"id": "g1", "name": "群", "last_seq": 1, "last_body": "甲 把夥伴 乙 移出了群組。", "last_from_name": "甲", "last_from_kind": "system", "mine": [{"member": "T~T-視窗甲", "read_seq": 1}]}
+    ]})));
+    let f = fx(&b.url(), Some("T-視窗甲"));
+    let (c, out, err) = go(&f.env, &["room", "--rooms"], "");
+    assert_eq!(c, 0, "{err}");
+    assert_eq!(out.lines().next().unwrap(), "g1　群　共 1 則，新訊息 0 則　最後：甲 把夥伴 乙 移出了群組。");
+}
+
+#[test]
 fn rooms_只列我在的群組_新訊息數用本機記錄與後端已讀較大者() {
     let b = rooms_backend(200);
     let f = fx(&b.url(), Some("T-視窗甲"));
