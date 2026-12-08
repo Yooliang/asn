@@ -59,3 +59,16 @@ test('本機現讀完全卡住：過了時限照後台名單換上，原因寫�
   assert.equal(contextLabel(f)?.text, '上下文 81%')
   assert.equal(logs.filter(m => m === 'localWindows failed: localWindows 逾時').length, 1)
 })
+
+test('本機現讀失敗回的是字串（電腦端指令的形狀）：原文照樣寫進 log，同一句只記一次', async t => {
+  const logs = []
+  const transport = {
+    list: async () => ({ members }), ack: async () => ({}), inbox: async () => ({ messages: [] }),
+    localWindows: () => Promise.reject('讀不到本機視窗清單'),
+  }
+  const core = new AsnCore({ transport, store: memStore(), selfNode: 'T', windowName: 'T-ASN', localMs: 0, log: m => logs.push(m) })
+  t.after(() => core.stop())
+  await core.start()
+  await core.refreshLocal()
+  assert.deepEqual(logs.filter(m => m.startsWith('localWindows')), ['localWindows failed: 讀不到本機視窗清單'])
+})

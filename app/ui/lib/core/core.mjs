@@ -240,7 +240,7 @@ export class AsnCore {
 
   // 本機視窗現讀：名單上「這台電腦」的夥伴，狀態以本機狀態檔為準（延遲 ≤ localMs，不經後台）。讀失敗就維持名單給的
   async refreshLocal() { this.#applyLocal(await this.#readLocal()) }
-  async #readLocal() { try { return await this.transport.localWindows?.() } catch (e) { if (e?.message !== this.localErr) this.log(`localWindows failed: ${this.localErr = e?.message}`) } }   // 讀不到、逾時、這個平台沒有＝undefined；同一種原因只記一次
+  async #readLocal() { try { return await this.transport.localWindows?.() } catch (e) { const why = String(e?.message ?? e); if (why !== this.localErr) this.log(`localWindows failed: ${this.localErr = why}`) } }   // 讀不到、逾時、這個平台沒有＝undefined；同一種原因只記一次
   #applyLocal(locals, quiet = false) {
     if (locals === undefined) return; const next = overlayLocal(this.friends, this.selfNode, locals, this.cwdOf, this.localSeen)
     const names = (Array.isArray(locals) ? locals : []).map(w => w?.name).filter(n => typeof n === 'string' && n)
