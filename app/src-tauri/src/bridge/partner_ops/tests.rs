@@ -220,10 +220,7 @@ impl OpsEnv for FakeEnv {
     }
     fn handover_record(&self) -> Option<PathBuf> {
         Some(self.pi_home.with_file_name("remote-handovers.json"))
-    }
-    fn handover_next_dir(&self) -> Option<PathBuf> {
-        self.pi_home.parent().map(Path::to_path_buf)
-    }
+    } fn handover_next_dir(&self) -> Option<PathBuf> { self.pi_home.parent().map(Path::to_path_buf) }
     fn handoff_wait_ms(&self) -> u64 {
         self.wait_ms.load(Ordering::SeqCst)
     }

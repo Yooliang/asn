@@ -6,6 +6,8 @@ use crate::bridge::known::{Known, WindowFacts};
 use crate::launch::auto_resume::known_entries;
 use std::path::Path;
 
+mod limits;
+
 fn data_dir(r: &Rig) -> PathBuf {
     r.ops.env.handover_next_dir().expect("有放紀錄的資料夾")
 }
