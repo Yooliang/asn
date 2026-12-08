@@ -355,6 +355,9 @@ export const TermView = {
     // 滾輪往上、而且已在最頂（含內容沒超過容器、本來就捲不動）：想看更舊的
     const onPullUp = ev => { if (wheelWantsHistory({ deltaY: ev.deltaY, scrollTop: host.value.scrollTop })) session?.wantHistory() }
     const jumpLatest = () => { resumeLive(); behind.value = false }
+    // 打字就回到最新（asn#3005，和一般終端一樣）：停在舊內容時鍵有送出、畫面卻不動，看起來像沒反應。
+    // 歷史還在讀的也算：不然送完鍵歷史才到，畫面又凍住
+    const catchUp = () => { if (latestVisible(follow.following(), !!session?.frozen()) || session?.historyState() === 'loading') jumpLatest() }
     // 歷史狀態變了：載入中顯示小字；凍結後保持使用者看到的位置不跳（原本的畫面部分留在原處，歷史出現在上方）
     let snap = { max: 0, rowHeight: 0 }   // 去要歷史那一刻的外層可捲高度與列高：xterm 拉高之後這兩個值就變了
     const onHistoryState = (state, info) => {
@@ -379,6 +382,7 @@ export const TermView = {
     const typed = (data, paste = false, ime = false) => {
       if (!session || !data) return
       inputError.value = ''
+      catchUp()
       session.input(data, paste, ime)
     }
     // 輸入法組字（#956）：組字中、或剛組完的那一筆標成 ime，只用來記紀錄（Rust 端只記數量，不記內容）
@@ -402,7 +406,7 @@ export const TermView = {
       set value(t) { pendingPaste.value = t || ''; if (t) pasteNote.value = pasteSummary(t, props.name) },
     }
     const lines = createLineSender({
-      send: (data, paste) => { inputError.value = ''; return session ? session.sendText(data, paste) : Promise.resolve(false) },
+      send: (data, paste) => { inputError.value = ''; if (!session) return Promise.resolve(false); catchUp(); return session.sendText(data, paste) },
       askPaste: lineAsk, emit,
     })
     const sendLine = text => {
@@ -411,7 +415,7 @@ export const TermView = {
     }
     const confirmPaste = () => { if (!lines.answer(true)) { const t = pendingPaste.value; pendingPaste.value = ''; typed(t, true) } xtermRef?.focus() }
     const cancelPaste = () => { if (!lines.answer(false)) pendingPaste.value = ''; xtermRef?.focus() }
-    const focusTerm = () => xtermRef?.focus()
+    const focusTerm = () => { if (!xtermRef) return false; xtermRef.focus(); return true }
     // 電腦版 keep：分頁不在畫面上就請後台暫停讀取窗格。舊版後台沒有這個指令：呼叫失敗就吞掉，畫面照常（只是後台照舊一直讀）
     let hidden = false, pauseWarned = false
     const sendPause = (viewId, paused) => {
@@ -448,6 +452,9 @@ export const TermView = {
           ime.attach(t.textarea)
           t.onData(d => typed(d, false, ime.recent()))
           xtermRef = t
+          // 畫面出來就把鍵盤交給終端（asn#3005）：按「終端」那一下焦點還停在那顆鈕上，方向鍵到不了終端。
+          // 人這時已經在別的輸入框打字、或有框開著：不搶
+          if (props.active && !document.activeElement?.closest?.('input, textarea, select, [contenteditable="true"], [role="dialog"], [aria-modal="true"]')) t.focus()
           return t
         },
         onLost: () => { session = null; lostText.value = TERM_VIEW_LOST },
