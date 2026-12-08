@@ -330,8 +330,8 @@ textarea,input{user-select:text;-webkit-user-select:text}
 .usage-ctx b{flex:none;width:var(--usage-w-pct);text-align:right}
 .usage-compact{width:calc(var(--usage-ic) + var(--usage-in) + var(--usage-w-compact))}
 .usage-compact b{flex:none;box-sizing:border-box;padding:0;border:0;border-radius:999px;line-height:18px;text-align:center}   /* 一般：數字貼圖示（設計稿 5px）；膠囊的內縮只在到了自動交接那一輪（.is-hot）才有 */
-.usage-tokens{width:calc(var(--usage-ic) + var(--usage-in) + var(--usage-w-tokens))}
-.usage-tokens>b,.usage-tokens>.usage-ph{flex:1 1 auto;min-width:0;text-align:left}
+.usage-tokens{width:calc(var(--usage-ic) + var(--usage-in) + var(--usage-w-tokens));justify-content:flex-end}   /* 最後一欄貼齊右緣（單 3037）：欄寬照舊固定，圖示與數字整組靠右 */
+.usage-tokens>b,.usage-tokens>.usage-ph{flex:0 1 auto;min-width:0;text-align:left}
 .usage-tok-ic{position:relative;display:inline-flex;flex:none}   /* 資料太舊的小黃點掛在累積圖示的角落 */
 .usage-item b{font-weight:600;color:var(--fg)}
 .usage-item b.usage-ph,.usage-ph{font-weight:400;color:var(--muted)}

@@ -182,6 +182,17 @@ export const barHeightProbeSource = ({ mode }) => `(async () => {
       if (tap < TAP_MIN) bad.push('手機額度列點擊範圍只有 ' + tap + 'px，實測下限是 ' + TAP_MIN + 'px（規範是 ' + TAP_SPEC + 'px，已知低於規範；視覺高度仍是 ' + WANT + 'px）');
     }
   }
+  // 最後一欄貼齊右緣（#3037）：看得到的最後一個字，右緣要等於條的右內距內緣；「無用量資料」與有累積數字（短的「468 萬」會露餡）各量一次
+  const hadUsage = friend.usage;
+  for (const [name, usage] of [['無用量資料', null], ['有累積數字', { has: true, compact: 2, tokens: { total: 4680000 }, ageSec: 60, calc: 'idle' }]]) {
+    friend.usage = usage; await settle();
+    const s = bar(), last = s.querySelector(usage ? '.usage-tokens > b' : '.usage-none');
+    if (!last) { bad.push('額度列（' + name + '）：找不到最後一欄'); continue }
+    const g = document.createRange(); g.selectNodeContents(last);
+    const gap = s.getBoundingClientRect().right - parseFloat(getComputedStyle(s).paddingRight) - g.getBoundingClientRect().right;
+    if (Math.abs(gap) > 1) bad.push('額度列（' + name + '）：最後一欄沒有貼齊右緣，右邊空了 ' + Math.round(gap) + 'px');
+  }
+  friend.usage = hadUsage; await settle();
   // 額度列關掉時不佔位
   const hadUsageBar = inst.props.usageBar;
   inst.props.usageBar = false; await settle();
