@@ -1,6 +1,7 @@
 // 對話裡的圖片直接顯示（#1911）：狀態判斷、自動下載門檻、同時下載的排隊、方格大小、剩幾天提示、動作列的項目。
 // 全部是純計算（瀏覽器與 node 測試都能跑）；畫面與接線在 chatpane.mjs，動作列元件在 att-actions.mjs。
 import { photoExpired } from './photo.mjs'
+import { dataUrlBlob } from './doc-preview.mjs'
 
 export const MB = 1024 * 1024
 export const AUTO_BYTES_DESK = 3 * MB        // 電腦：照片不超過這個大小就自動下載
@@ -28,6 +29,7 @@ export const TEXT = {
   fileOpen: '點一下開啟',
   fileReveal: '點一下開啟資料夾',
   fileSave: '點一下下載並另存',
+  filePreview: '點一下預覽',   // 能在 ASN 裡看的檔案（#3000），電腦、手機、存過沒存過都一樣
 }
 
 // 存檔成功後底部那一條寫的字（#2750）：只寫結果，不寫存到哪。電腦的位置是含使用者家目錄名的完整路徑（個人資訊），
@@ -125,30 +127,36 @@ export function actionItems({ phone = false, reveal = false, open = false } = {}
 // 手機的檔案卡本身就是「點了另存」，存過而且檔案還在原位時下面只有這一個「開啟資料夾」；檔案不在了就沒有動作列，卡片本身照樣可以點了再存
 export const revealOnlyItems = () => [{ ...REVEAL_ITEM }]
 
+/** 手機上能預覽的檔案卡下面那一排（#3000）：點卡片變成預覽，儲存要有自己的鈕；項目照手機的單張圖，這支手機沒有分享功能就不放「分享」 */
+export const previewFileItems = ({ share = false, reveal = false } = {}) => actionItems({ phone: true, reveal }).filter(it => share || it.key !== 'share')
+
 /**
- * 電腦檔案卡現在是哪一種（卡片第二行的字與點一下做什麼都由它決定，兩邊不各寫一份）：
- * open＝點了開啟檔案｜reveal＝點了開啟資料夾｜save＝點了下載並另存（沒存過、被搬走、查詢還沒回來，以及手機一律如此）
+ * 檔案卡現在是哪一種（卡片第二行的字與點一下做什麼都由它決定，兩邊不各寫一份）：
+ * preview＝點了在 ASN 裡預覽（能預覽的檔案一律如此）｜open＝點了開啟檔案｜reveal＝點了開啟資料夾｜
+ * save＝點了下載並另存（沒存過、被搬走、查詢還沒回來，以及手機一律如此）
  * desk＝這個外殼有「開啟檔案」的能力（電腦）、reveal＝存過而且檔案還在原位、open＝後端說可以直接開
  */
-export function fileCardMode({ desk = false, reveal = false, open = false } = {}) {
+export function fileCardMode({ desk = false, reveal = false, open = false, preview = false } = {}) {
+  if (preview) return 'preview'
   if (!desk || !reveal) return 'save'
   return open ? 'open' : 'reveal'
 }
-const FILE_HINTS = { open: TEXT.fileOpen, reveal: TEXT.fileReveal, save: TEXT.fileSave }
+const FILE_HINTS = { preview: TEXT.filePreview, open: TEXT.fileOpen, reveal: TEXT.fileReveal, save: TEXT.fileSave }
 export const fileCardHint = o => FILE_HINTS[fileCardMode(o)]
 
 export const SHARE_NO_SUPPORT = '這支手機不能直接分享照片，請改按「儲存」。'
+export const SHARE_FILE_NO_SUPPORT = '這支手機不能直接分享這個檔案，請改按「儲存」。'
 
 /**
  * 手機「分享」：把大圖交給系統的分享面板（用網頁的分享功能，不用外殼新增命令）。
  * fetchFull(id) 回 { data_url, mime }；人自己關掉分享面板不算錯；這支手機不支援就丟白話。
  */
-export async function sharePhoto({ fetchFull, id, name, nav = globalThis.navigator, toBlob = u => globalThis.fetch(u).then(r => r.blob()) }) {
+export async function sharePhoto({ fetchFull, id, name, nav = globalThis.navigator, toBlob = dataUrlBlob }) {
   if (typeof nav?.share !== 'function') throw new Error(SHARE_NO_SUPPORT)
   const r = await fetchFull(id)
   const blob = await toBlob(r.data_url)
   const file = new File([blob], name || 'photo.webp', { type: blob.type || r.mime || 'image/webp' })
-  if (typeof nav.canShare === 'function' && !nav.canShare({ files: [file] })) throw new Error(SHARE_NO_SUPPORT)
+  if (typeof nav.canShare === 'function' && !nav.canShare({ files: [file] })) throw new Error(file.type.startsWith('image/') ? SHARE_NO_SUPPORT : SHARE_FILE_NO_SUPPORT)
   try { await nav.share({ files: [file], title: file.name }) } catch (e) { if (e?.name !== 'AbortError') throw e }
 }
 
