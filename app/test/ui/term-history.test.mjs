@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { HISTORY_COOLDOWN_MS, HISTORY_LINES, atBottom, createHistory, historyScrollTop, historyToWrite, scrollWantsHistory, wheelWantsHistory } from '../../ui/lib/term/term-history.mjs'
 import { rigHub } from '../helpers/rig-hub.mjs'
-import { createTermViewSession, frameToWrite, latestVisible } from '../../ui/lib/term/term-view.mjs'
+import { createTermViewSession, frameToWrite } from '../../ui/lib/term/term-view.mjs'; import { latestVisible } from '../../ui/lib/term/term-follow.mjs'
 import { styleCss } from '../helpers/ui-css.mjs'
 
 const SRC = name => fs.readFileSync(new URL('../../ui/lib/' + name, import.meta.url), 'utf8')

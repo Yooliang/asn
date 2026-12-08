@@ -3,7 +3,7 @@
 // 打的字在 Rust 端編序號、加密、補送；畫面這邊只把 xterm 收到的按鍵交給 remoteInputApi.send。
 // 多行的貼上先問一次；送不出去（太快、太多、網路不穩）就在畫面上說，不默默丟掉。
 import { frameToWrite, loadXterm, xtermOptions, pasteSummary, PASTE_TEXT } from './term-view.mjs'
-import { FRAME_EVENT, END_EVENT, WARN_BEFORE_MS, REMOTE_TEXT, openTerm, pauseOnHidden, remoteBarState, startError } from './term-remote.mjs'
+import { FRAME_EVENT, END_EVENT, WARN_BEFORE_MS, REMOTE_TEXT, openTerm, drawRemoteFrame, pauseOnHidden, remoteBarState, startError } from './term-remote.mjs'
 import { ENTER_DELAY_MS, createLineSender, pasteLines } from './term-line.mjs'
 import { KEYS_TEXT, droppedGrew, createKeyChain } from './term-keys.mjs'
 const { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } = globalThis.Vue ?? {}
@@ -131,7 +131,7 @@ export const RemoteInput = {
     const drawFrame = f => {
       if (phase.value !== 'typing') phase.value = 'typing'
       reached = true   // 直接記，不等 phase 的監看（那是下一輪才跑，這幅畫面後馬上結束會被當成沒進過）
-      term.write(frameToWrite(f))
+      drawRemoteFrame(term, f)
       emit('screen', { text: String(f.text ?? ''), cols: Number(f.meta?.cols) || 0 })
       if (droppedGrew(lastDropped, f.meta?.keys_dropped)) { lastDropped = Number(f.meta.keys_dropped); warn.value = KEYS_TEXT.dropped }
     }
@@ -150,7 +150,7 @@ export const RemoteInput = {
         // 有最後一幅畫面（snap）：先建 xterm、把原文寫進去，等連上那台的這段保留原本的彩色畫面（#1762）。沒有就照舊，連上了才建
         if (props.snap !== null) {
           await nextTick()
-          const t0 = await openTerm(Terminal, inputXtermOptions({ cols: 120, rows: 40 }), host, nextTick, current)
+          const t0 = await openTerm(Terminal, inputXtermOptions({ cols: 120, rows: 40 }), host, nextTick, current, m => { warn.value = m })
           if (!current()) { t0?.dispose?.(); return }   // 建好時這一次已作廢：不要蓋掉新一次的 term（#1760 一審）
           term = t0
           if (!term) { finish(REMOTE_TEXT.failed); return }
@@ -177,7 +177,7 @@ export const RemoteInput = {
         id = r.id
         phase.value = 'waiting'
         if (!term) {
-          term = await openTerm(Terminal, inputXtermOptions({ cols: 120, rows: 40 }), host, nextTick, current)
+          term = await openTerm(Terminal, inputXtermOptions({ cols: 120, rows: 40 }), host, nextTick, current, m => { warn.value = m })
           if (!term) { stopId(r.id); if (current()) finish(REMOTE_TEXT.failed); return }   // 用這一次的 r.id：共用的 id 可能已是新一次的（#1760）
           wireTerm()
         }

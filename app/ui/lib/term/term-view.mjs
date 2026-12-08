@@ -6,6 +6,8 @@ import { plainMessage } from '../notice/plain-errors.mjs'
 import { installWideChars } from './term-width.mjs'
 import { HISTORY_LINES, atBottom, createHistory, historyScrollTop, historyToWrite, scrollWantsHistory, wheelWantsHistory } from './term-history.mjs'
 import { createLineSender } from './term-line.mjs'
+import { attachTermCopy, clearTermSelection, drawUnlessSelecting, hasTermSelection } from './term-copy.mjs'
+import { createFollow, followScrollTo, followTarget, latestVisible } from './term-follow.mjs'
 /** 畫面上提示多久查一次 */
 export const HINT_POLL_MS = 3_000
 const { ref, watch, onMounted, onBeforeUnmount, nextTick } = globalThis.Vue ?? {}
@@ -89,44 +91,6 @@ export function termKeyHandler(e) {
   return true
 }
 
-/** 要讓游標那一列看得到（下面多留一列），捲動位置該在哪 */
-export function followTarget({ cursorRow, rowHeight, clientHeight, scrollHeight }) {
-  const max = Math.max(0, scrollHeight - clientHeight)
-  return Math.min(max, Math.max(0, (cursorRow + 2) * rowHeight - clientHeight))
-}
-
-/**
- * 要不要跟著游標捲（#904）。只有人在底部附近（scrollTop 接近外層可捲的最大值 max，容許 2px）才跟；
- * 人往上捲離開底部就停止跟隨，之後每幅畫面都不碰 scrollTop；捲回底部附近才恢復。
- * 自己設定捲動位置也會觸發 scroll 事件：和剛設的位置一樣的就不算使用者捲的。
- * onScroll(scrollTop, max)：max＝scrollHeight - clientHeight。resume(top)：點「回到最新」，直接恢復跟隨。
- */
-export function createFollow() {
-  let following = true, lastSet = null
-  const SLACK = 2
-  return {
-    following: () => following,
-    place: top => { lastSet = top },
-    resume: top => { following = true; lastSet = top },
-    onScroll: (scrollTop, max) => {
-      const mine = lastSet !== null && Math.abs(scrollTop - lastSet) <= SLACK
-      lastSet = null   // 只算一次：使用者之後捲回同一個位置，要算他捲的
-      if (!mine) following = scrollTop >= max - SLACK
-      return mine
-    },
-  }
-}
-
-/** 跟隨時這幅畫面要把 scrollTop 設成多少：只往下推進、不後退；不跟隨或不需要動回 null */
-export function followScrollTo({ following, current, target }) {
-  return following && target > current ? target : null
-}
-
-/** 「回到最新」提示：停止跟隨、或正在看凍結的歷史（#904 B3）才顯示 */
-export function latestVisible(following, frozen = false) {
-  return following === false || frozen === true
-}
-
 /**
  * 一次觀看：開、收畫面、關。deps：
  *   open() → 觀看編號；close(編號)；hub（事件中心：subscribe(事件, fn) → 取消函式、ready() → Promise）；
@@ -151,10 +115,15 @@ export function createTermViewSession(deps) {
     }
     // 凍結（看歷史）時新的畫面幅只存起來，不寫進 xterm，閱讀時內容才不會被推走
     if (!hist.frame(frame)) return
+    show(frame)
+  }
+  // 照這一幅的大小畫；使用者正在選字就先留著（#3113）
+  const show = frame => drawUnlessSelecting(term, () => {
+    const cols = Number(frame.meta?.cols) || DEFAULT_COLS, rows = Number(frame.meta?.rows) || DEFAULT_ROWS
     if (size.cols !== cols || size.rows !== rows) { term.resize(cols, rows); size = { cols, rows } }
     term.write(frameToWrite(frame))
     deps.onPainted?.(frame)
-  }
+  })
   // 一幅一幅照順序畫；xterm 載入中到的畫面排在後面
   const enqueue = frame => {
     chain = chain.then(() => paint(frame)).catch(e => { console.info('[ASN] 終端畫面畫不出來', String(e?.message ?? e)); lost(String(e?.message ?? e)) })
@@ -162,6 +131,7 @@ export function createTermViewSession(deps) {
   // 向後端要一次歷史（只有 live 且不在冷卻才會真的要）。拿到有歷史的就凍結：xterm 拉高成「歷史＋畫面」列，通知畫面調整捲動位置
   const applyHistory = (token, payload) => {
     if (stopped || !term) return
+    if (hasTermSelection(term)) { hist.release(); deps.onHistoryState?.('live'); return }   // 讀的途中選了字：不蓋掉畫面
     const m = payload?.meta ?? {}
     const cols = Number(m.cols) || size.cols, rows = Number(m.rows) || size.rows
     const plan = historyToWrite(payload?.text, { ...m, rows })
@@ -185,15 +155,12 @@ export function createTermViewSession(deps) {
   }
   // 回到最新：解除凍結，xterm 恢復成窗格大小，用最新一幅重畫
   const backToBottom = () => {
+    clearTermSelection(term)
     const was = hist.state()
     const f = hist.release()
     if (was !== 'live') deps.onHistoryState?.('live')
     if (!f || !term || stopped) return false
-    const cols = Number(f.meta?.cols) || DEFAULT_COLS, rows = Number(f.meta?.rows) || DEFAULT_ROWS
-    term.resize(cols, rows)
-    size = { cols, rows }
-    term.write(frameToWrite(f))
-    deps.onPainted?.(f)
+    show(f)
     return true
   }
   const lost = reason => {
@@ -204,12 +171,17 @@ export function createTermViewSession(deps) {
   // 打字：開好之前、關掉之後都不送。字一支一支照順序送；送不出去就回報，不假裝成功。
   // 排隊在這裡（一個接一個等前一個回來），順序不會亂；Rust 端還有自己的佇列與上限
   let inputChain = Promise.resolve()
+  // 送不出去：原因寫進記錄（只記原因與沒送出的量，不記打的字），畫面照舊提示（#3113）
+  const inputFailed = e => {
+    console.info('[ASN] 終端送字沒有送出', e.message, `（${e.lost_bytes} 位元組）`)
+    deps.onInputError?.(e)
+  }
   const input = (data, paste = false, ime = false) => {
     if (stopped || viewId === null || !deps.sendInput || !data) return false
     const id = viewId
     inputChain = inputChain
       .then(() => (stopped ? null : deps.sendInput(id, data, !!paste, !!ime)))
-      .catch(e => deps.onInputError?.({ message: String(e?.message ?? e), lost_bytes: 0 }))
+      .catch(e => inputFailed({ message: String(e?.message ?? e), lost_bytes: 0 }))
     return true
   }
   // 下方輸入框送來的字（#1378）：和按鍵排同一條隊、照順序送，但要知道送出去了沒（沒送出就放回輸入框）→ Promise<boolean>
@@ -217,7 +189,7 @@ export function createTermViewSession(deps) {
     if (stopped || viewId === null || !deps.sendInput || !data) return Promise.resolve(false)
     const id = viewId
     const done = inputChain.then(() => (stopped ? false : Promise.resolve(deps.sendInput(id, data, !!paste, false)).then(() => true)))
-    inputChain = done.catch(e => deps.onInputError?.({ message: String(e?.message ?? e), lost_bytes: 0 }))
+    inputChain = done.catch(e => inputFailed({ message: String(e?.message ?? e), lost_bytes: 0 }))
     return done.catch(() => false)
   }
   const stop = () => {
@@ -237,7 +209,7 @@ export function createTermViewSession(deps) {
         else if (f.view_id === viewId) enqueue(f)
       }))
       unlisten.push(deps.hub.subscribe(INPUT_ERROR_EVENT, e => {
-        if (viewId !== null && e.view_id === viewId) deps.onInputError?.({ message: String(e.message ?? ''), lost_bytes: Number(e.lost_bytes) || 0 })
+        if (viewId !== null && e.view_id === viewId) inputFailed({ message: String(e.message ?? ''), lost_bytes: Number(e.lost_bytes) || 0 })
       }))
       unlisten.push(deps.hub.subscribe(CLOSED_EVENT, c => {
         if (viewId === null) early.set(c.view_id, { closed: c.reason })
@@ -258,7 +230,7 @@ export function createTermViewSession(deps) {
       lost(String(e?.message ?? e))
     }
   }
-  return { start, stop, input, sendText, wantHistory, backToBottom, frozen: () => hist.frozen(), historyState: () => hist.state(), flushed: () => chain, inputFlushed: () => inputChain, viewId: () => viewId }
+  return { start, stop, input, sendText, wantHistory, backToBottom, selecting: () => hasTermSelection(term), clearSelection: () => clearTermSelection(term), frozen: () => hist.frozen(), historyState: () => hist.state(), flushed: () => chain, inputFlushed: () => inputChain, viewId: () => viewId }
 }
 
 let xtermLoad = null
@@ -350,7 +322,7 @@ export const TermView = {
     const onScroll = () => {
       const el = host.value, max = maxTop()
       const mine = follow.onScroll(el.scrollTop, max)
-      if (session?.frozen()) { if (!mine && atBottom(el.scrollTop, max)) resumeLive(); else refreshBehind(); return }
+      if (session?.frozen()) { if (!mine && atBottom(el.scrollTop, max) && !session.selecting()) resumeLive(); else refreshBehind(); return }
       if (scrollWantsHistory({ scrollTop: el.scrollTop, max, mine })) session?.wantHistory()
       refreshBehind()
     }
@@ -359,7 +331,7 @@ export const TermView = {
     const jumpLatest = () => { resumeLive(); behind.value = false }
     // 打字就回到最新（asn#3005，和一般終端一樣）：停在舊內容時鍵有送出、畫面卻不動，看起來像沒反應。
     // 歷史還在讀的也算：不然送完鍵歷史才到，畫面又凍住
-    const catchUp = () => { if (latestVisible(follow.following(), !!session?.frozen()) || session?.historyState() === 'loading') jumpLatest() }
+    const catchUp = () => { session?.clearSelection(); if (latestVisible(follow.following(), !!session?.frozen()) || session?.historyState() === 'loading') jumpLatest() }
     // 歷史狀態變了：載入中顯示小字；凍結後保持使用者看到的位置不跳（原本的畫面部分留在原處，歷史出現在上方）
     let snap = { max: 0, rowHeight: 0 }   // 去要歷史那一刻的外層可捲高度與列高：xterm 拉高之後這兩個值就變了
     const onHistoryState = (state, info) => {
@@ -462,8 +434,8 @@ export const TermView = {
           installWideChars(t)
           // 沒有捲動記錄時，xterm 會把滾輪換成方向鍵送給程式、還攔下事件，外層就捲不動。滾輪一律交給外層
           t.attachCustomWheelEventHandler(() => false)
-          // 貼上鍵不讓 xterm 吃掉，交給瀏覽器貼上
-          t.attachCustomKeyEventHandler(termKeyHandler)
+          // 有選取時的複製鍵由 term-copy 接；貼上鍵不讓 xterm 吃掉，交給瀏覽器貼上
+          attachTermCopy(t, { base: termKeyHandler, onNote: m => { inputError.value = m } })
           t.open(host.value)
           // 打字：xterm 給的按鍵序列原樣送；Rust 端再檢查一次（不是按鍵的序列、不在前景、沒開著都不送）
           ime.attach(t.textarea)

@@ -13,7 +13,7 @@ export default {
     { op: 'match', pat: /watch\(\(\) => props\.active, a => \{\s*\r?\n\s*if \(!props\.keep\) return/, why: '接線：TermView 的 keep 不因分頁離開而停止或關閉，切回來重畫', from: 'term-grace.test.mjs:124', msg: '分頁在不在畫面上只有 keep 才管（暫停讀取另見 term-view-pause.test.mjs）' },
     { op: 'match', pat: /onMounted\(\(\) => \{ if \(props\.active \|\| props\.keep\) start\(\) \}\)/, why: '接線：TermView 的 keep 不因分頁離開而停止或關閉，切回來重畫', from: 'term-grace.test.mjs:125' },
     { op: 'match', pat: /const onPullUp = ev => \{ if \(wheelWantsHistory\(\{ deltaY: ev\.deltaY, scrollTop: host\.value\.scrollTop \}\)\) session\?\.wantHistory\(\) \}/, why: '守門 904-b3：wheel 觸發只在往上且最頂、凍結時 paint 不寫 xterm、transport 與接線存在', from: 'term-history.test.mjs:247' },
-    { op: 'match', pat: /if \(!hist\.frame\(frame\)\) return\r?\n\s*if \(size\.cols !== cols/, why: '守門 904-b3：wheel 觸發只在往上且最頂、凍結時 paint 不寫 xterm、transport 與接線存在', from: 'term-history.test.mjs:249', msg: '凍結檢查在 resize 與 write 之前' },
+    { op: 'match', pat: /if \(!hist\.frame\(frame\)\) return\r?\n\s*show\(frame\)/, why: '守門 904-b3：wheel 觸發只在往上且最頂、凍結時 paint 不寫 xterm、transport 與接線存在', from: 'term-history.test.mjs:249', msg: '凍結檢查在 resize 與 write 之前' },
     { op: 'match', pat: /scrollWantsHistory\(\{ scrollTop: el\.scrollTop, max, mine \}\)\) session\?\.wantHistory\(\)/, why: '守門 904-b3：wheel 觸發只在往上且最頂、凍結時 paint 不寫 xterm、transport 與接線存在', from: 'term-history.test.mjs:250' },
     { op: 'match', pat: /if \(session\?\.frozen\(\)\) return {3}\/\/ 看歷史時不動捲動位置/, why: '守門 904-b3：wheel 觸發只在往上且最頂、凍結時 paint 不寫 xterm、transport 與接線存在', from: 'term-history.test.mjs:251' },
     { op: 'match', pat: /history: props\.api\.history \? \(viewId, lines\) => props\.api\.history\(viewId, lines\) : undefined/, why: '守門 904-b3：wheel 觸發只在往上且最頂、凍結時 paint 不寫 xterm、transport 與接線存在', from: 'term-history.test.mjs:253' },
@@ -36,7 +36,7 @@ export default {
     { op: 'match', pat: /<p class="term-view-ask" v-if="askHint"/, why: '終端上方不再有說明行（#901b）：template、樣式、原句字串全專案都不在', from: 'term-view.test.mjs:305', msg: '其他提示不動' },
     { op: 'match', pat: /term-view-lost/, why: '終端上方不再有說明行（#901b）：template、樣式、原句字串全專案都不在', from: 'term-view.test.mjs:306' },
     { op: 'has', pat: 'attachCustomWheelEventHandler(() => false)', why: '守門：滾輪不交給 xterm（否則會變成方向鍵，外層也捲不動）；接上輸入之後更不能拿掉', from: 'term-view.test.mjs:337' },
-    { op: 'has', pat: 'attachCustomKeyEventHandler(termKeyHandler)', why: '守門：貼上鍵不被 xterm 吃掉（Ctrl+V、Ctrl+Shift+V、Shift+Insert 回 false）；其他鍵照舊', from: 'term-view.test.mjs:367', msg: '要接上 xterm' },
+    { op: 'has', pat: 'attachTermCopy(t, { base: termKeyHandler,', why: '守門：貼上鍵不被 xterm 吃掉（Ctrl+V、Ctrl+Shift+V、Shift+Insert 回 false）；其他鍵照舊', from: 'term-view.test.mjs:367', msg: '要接上 xterm' },
     { op: 'notMatch', pat: /<button[^>]*>\s*回到訊息\s*<\/button>/, why: '守門 901b-noscroll：終端畫面直捲軸隱藏、回到訊息按鈕已不存在', from: 'term-view.test.mjs:378', msg: '沒有「回到訊息」按鈕' },
   ],
   'app/ui/lib/core/ui-kit.mjs': [
