@@ -93,10 +93,10 @@ export class AsnCore {
   #polledAt = new Map()  // 訊息 id → 上次被查的時間（年齡分級用）
   #onVisible = null
   constructor({ transport, store, selfNode, windowName, isChatVisible = async () => false, isActive = () => typeof document === 'undefined' || document.visibilityState !== 'hidden', now = () => Date.now(), log = () => {}, pollMs = 120_000, rosterMs = 60_000, localMs = 2_000, soonGapMs = 1_000, statusPollMs = STATUS_POLL_MS, aliases = [], backlogAfterMs = 0, stepMs = STEP_MS, hub = null, screen = null, network = null }) {
-    // 讀取類的呼叫一律加逾時（寄信、寄檔另有自己的流程，不在這裡限時）。收信（inbox、ack）可能一次要走好幾個名字，給兩倍時間
+    // 讀取類的呼叫一律加逾時（寄信、寄檔另有自己的流程，不在這裡限時）。收信（inbox、ack）可能一次要走好幾個名字，給兩倍時間；本機現讀只給 3 秒（重抓名單要等它，卡住不能讓名單一直換不上，#3035）
     const guarded = { ...transport }
-    for (const k of ['list', 'inbox', 'ack', 'sentStatus', 'avatar', 'partnerAvatar', 'history', 'readSync']) {
-      if (typeof transport[k] === 'function') guarded[k] = (...a) => withTimeout(transport[k](...a), k === 'inbox' || k === 'ack' ? stepMs * 2 : stepMs, k)
+    for (const k of ['list', 'inbox', 'ack', 'sentStatus', 'avatar', 'partnerAvatar', 'history', 'readSync', 'localWindows']) {
+      if (typeof transport[k] === 'function') guarded[k] = (...a) => withTimeout(transport[k](...a), k === 'inbox' || k === 'ack' ? stepMs * 2 : k === 'localWindows' ? Math.min(stepMs, 3_000) : stepMs, k)
     }
     Object.assign(this, { backlogAfterMs, aliases: new Set(aliases), transport: guarded, store, selfNode, windowName, isChatVisible, isActive, now, log, pollMs, rosterMs, localMs, statusPollMs, stepMs })
     this.localSeen = new Set()   // 本機現讀曾經看到過的視窗名（之後不見＝剛關掉，見 overlayLocal）
@@ -200,6 +200,7 @@ export class AsnCore {
     this.paced.list.mark(); let members
     try { members = (await this.transport.list())?.members; this.#setConn('on') }
     catch (e) { this.log(`list failed: ${e.message}`); this.#setConn('off', connReason(e)); return }
+    const locals = await this.#readLocal()   // 先讀本機再換名單（#3035）：換上名單到蓋回本機狀態之間不能有 await，否則別的更新會把後台舊狀態畫出去
     this.nodeOrder = (Array.isArray(members) ? members : []).map(m => m?.id).filter(x => typeof x === 'string')
     this.asn = asnByNode(members)
     this.nodeNames = nodeNamesOf(members)
@@ -229,7 +230,7 @@ export class AsnCore {
     }
     this.cwdOf = new Map(live.map(l => [l.id, '']))
     for (const m of Array.isArray(members) ? members : []) for (const a of Array.isArray(m?.agents) ? m.agents : []) if (a && a.cwd_label && friendId(m.id, a.partner_id)) this.cwdOf.set(friendId(m.id, a.partner_id), String(a.cwd_label))
-    await this.refreshLocal(true)   // 本機視窗以本機現讀為準，蓋掉後台稍舊的狀態
+    this.#applyLocal(locals, true)   // 本機視窗以本機現讀為準，蓋掉後台稍舊的狀態
     this.rosterLoaded = true
     this.#mergeLegacyNotice()
     this.emit('state')
@@ -238,11 +239,10 @@ export class AsnCore {
   }
 
   // 本機視窗現讀：名單上「這台電腦」的夥伴，狀態以本機狀態檔為準（延遲 ≤ localMs，不經後台）。讀失敗就維持名單給的
-  async refreshLocal(quiet = false) {
-    if (typeof this.transport.localWindows !== 'function') return
-    let locals
-    try { locals = await this.transport.localWindows() } catch { return }
-    const next = overlayLocal(this.friends, this.selfNode, locals, this.cwdOf, this.localSeen)
+  async refreshLocal() { this.#applyLocal(await this.#readLocal()) }
+  async #readLocal() { try { return await this.transport.localWindows?.() } catch (e) { const why = String(e?.message ?? e); if (why !== this.localErr) this.log(`localWindows failed: ${this.localErr = why}`) } }   // 讀不到、逾時、這個平台沒有＝undefined；同一種原因只記一次
+  #applyLocal(locals, quiet = false) {
+    if (locals === undefined) return; const next = overlayLocal(this.friends, this.selfNode, locals, this.cwdOf, this.localSeen)
     const names = (Array.isArray(locals) ? locals : []).map(w => w?.name).filter(n => typeof n === 'string' && n)
     for (const n of names) this.localSeen.add(n)
     for (const w of Array.isArray(locals) ? locals : []) if (isPartnerId(w?.partner_id)) this.localSeen.add(w.partner_id)
