@@ -241,7 +241,7 @@ test('顯示回來與永久移除（手機）：條件與順序照舊；本機�
     assert.equal(o.find('.asn-note').textContent, ACTION_TEXT.removeAfterOffline, '點「？」才出原因')
     assert.equal(o.find('.asn-help').getAttribute('aria-expanded'), 'true')
     await o.trigger(o.find('.asn-help'), 'click'); await settle(o)
-    assert.equal(o.find('.asn-note'), null, '再點收起')
+    assert.ok(!o.find('.asn-note'), '再點收起')
     assert.deepEqual(online.calls, [], '「？」不是動作鈕')
     assert.ok(!o.findByText('顯示回名單'))
   } finally { o.unmount() }
