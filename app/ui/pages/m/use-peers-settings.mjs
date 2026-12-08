@@ -15,7 +15,7 @@ import { createModelLoader, viewsSetter } from '../../lib/launch/local-models.mj
 import { launchModelView, pickedModel, remoteLaunchModelChoice } from '../../lib/launch/remote-launch-models.mjs'
 import { defaultPartnerName } from '../../lib/partner/partner.mjs'
 import { noticeGoRows } from '../../lib/notice/notice.mjs'
-import { claudeLoginLostEither } from '../../lib/account/account-roster.mjs'
+import { claudeLoginLostEither, claudeQuotaOutFromRoster } from '../../lib/account/account-roster.mjs'
 import { createReplaceFlow, newReplaceState, syncAfterReplace } from '../../lib/device/device-replace.mjs'
 import {
   authApi, cloudApi, deviceReplaceApi, makeFpShowApi, mobileLaunchApi, mobileSiteApi, openLink
@@ -201,7 +201,7 @@ export function usePeersSettings({ playNewVersion, noticeLog, fourthPage }) {
     // 通知上的「查看設備」（#1860 H；去哪由 notice.mjs 的 noticeGoOf 決定，電腦同一份規則）：
     // 每一則新設備通知各自一列（標題＋按鈕），不看最後一則是什麼，也不會因為後面來了別種通知就消失
     // 現況＝設備樹與帳號列表一起看：任何一邊說失效就照列（設備樹離開「設備與帳號」頁後會停在舊值）、說已恢復才不列、兩邊都不知道照列（#2730）
-    const noticeGos = computed(() => noticeGoRows(noticeLog.value, { now: Date.now(), loginLost: node => claudeLoginLostEither(acctDevs.value, acctRoster.value, node) }))
+    const noticeGos = computed(() => noticeGoRows(noticeLog.value, { now: Date.now(), loginLost: node => claudeLoginLostEither(acctDevs.value, acctRoster.value, node), quotaOut: (node, since) => claudeQuotaOutFromRoster(acctRoster.value, node, { since }) }))
     // 登入失效、夥伴要重新登入、額度：開「設備與帳號」那台電腦的細部頁（「重新登入」在那裡）；那台不在清單裡就停在設備列表
     const goNotice = go => { if (go?.page === 'devices') openSetting('devices'); else if (go?.page === 'acct') void openAcct({ tab: 'devices', node: go.node }) }
     const settingRows = computed(() => mobileSettingRows({ skin: prefs.skin, name: myName.value, hasUpload: selfHasUpload.value, vibrateNudge: prefs.vibrateNudge, vibrateMsg: prefs.vibrateMsg, playView: playView.value, version: info.version, devices: acctDevs.value, accountCount: (acctMy.value?.vendors ?? []).reduce((n, v) => n + v.accounts.length, 0) }))
