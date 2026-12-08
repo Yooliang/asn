@@ -6,12 +6,12 @@
 // 任何一步不符就丟錯、非零結束，不做任何補救。
 // asn.4 及更早的 release 因腳本路徑不同（#2697 之前是 .github/scripts），步驟比對不會通過，不能再追加。
 import { execFileSync } from 'node:child_process'
-import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 import { parseWorkflowYaml } from '../../app/test/helpers/workflow-yaml.mjs'
+import { sha256 } from '../../release/github_release.mjs'
 
 export const ARM_LABELS = Object.freeze(['Debian12', 'Ubuntu22.04'])
 export const SUMS_NAME = 'SHA256SUMS.aarch64'
@@ -30,7 +30,7 @@ export const BUILD_JOB_KEYS = Object.freeze(['name', 'runs-on', 'timeout-minutes
 
 const fail = msg => { throw new Error(msg) }
 const need = (env, k) => env[k] || fail(`缺少環境變數 ${k}`)
-const sha256File = f => crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex')
+const sha256File = f => sha256(fs.readFileSync(f))
 
 export function tarballNames(env) {
   return ARM_LABELS.map(l => `wezterm-${need(env, 'UPSTREAM_TAG')}-${need(env, 'ASN_SUFFIX')}.${l}.aarch64.tar.xz`)

@@ -2,9 +2,9 @@
 // 與 release.mjs 的差別：不 bump 版本、不讀任何簽章金鑰、不寫 latest.json 與官網首頁、不略過冒煙與 WezTerm。
 // release.mjs 有頂層副作用不能 import，所以這支只 import 已匯出的函式：wezTermReleaseGuard／wezTermReady（fetch-wezterm.mjs）、smokeGate（smoke-gate.mjs）、installerName（release-lib.mjs）。
 // 用法：node release/release-ci.mjs [--out <資料夾>]（預設 src-tauri/target/release-ci/）
-import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
+import { sha256 } from './github_release.mjs'
 import { SKIP_FLAG } from '../app/test/smoke/smoke-gate.mjs'
 import { ensureWezTerm, requireWezTermBundled } from '../build/fetch-wezterm.mjs'
 import { readVersion, requireSmokeGate } from './release-files.mjs'
@@ -37,7 +37,7 @@ export const sha256SumsText = entries =>
 /** 正式安裝檔的建置環境：ASN_SHIPPING_BUILD=1，build.rs 看到它又帶了 test-hooks 就直接 panic（#2163 PR-3b 第二道證明） */
 export const shippingEnv = env => ({ ...env, ASN_SHIPPING_BUILD: '1' })
 
-export const sha256OfFile = file => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex')
+export const sha256OfFile = file => sha256(fs.readFileSync(file))
 
 /** 安裝檔必須存在且非空；回錯誤訊息或 null */
 export const installerProblem = (exe, stat = f => fs.statSync(f)) => {

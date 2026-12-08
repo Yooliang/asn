@@ -4,12 +4,13 @@
 // ELF 的機器型別跟著 --target 的架構檢查；不認得的架構直接失敗。
 // 產物：<src-tauri>/target/linux/asn-bridge（x86_64）或 asn-bridge-<架構>（在 .gitignore 內，不進 git）。
 import { spawnSync } from 'node:child_process'
-import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 import { isMainScript, root } from './lib/root.mjs'
+import { sha256 } from '../release/github_release.mjs'
 
+export { sha256 }
 export const ROOT = root
 export const DEFAULT_TARGET = 'x86_64-unknown-linux-musl'
 // libssl 不能只比字面：程式自己有一句「缺少系統函式庫 libssl…」的白話訊息（launch/wezterm_fetch.rs）。
@@ -80,10 +81,6 @@ export function verifyElf(buf, arch = 'x86_64') {
   info.forbidden = FORBIDDEN.filter(([, re]) => re.test(lower)).map(([name]) => name)
   if (info.forbidden.length) problems.push(`含不該有的字串：${info.forbidden.join('、')}`)
   return { ok: problems.length === 0, problems, info }
-}
-
-export function sha256(buf) {
-  return crypto.createHash('sha256').update(buf).digest('hex')
 }
 
 /** 找 PyPI ziglang 套件的資料夾（裡面有 zig 執行檔）；找不到回 null。 */
