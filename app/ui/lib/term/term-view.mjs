@@ -136,10 +136,12 @@ export function createTermViewSession(deps) {
     const cols = Number(m.cols) || size.cols, rows = Number(m.rows) || size.rows
     const plan = historyToWrite(payload?.text, { ...m, rows })
     if (!hist.loaded(token, plan.histCount, now())) { deps.onHistoryState?.(hist.state()); return }
+    const cut = payload?.truncated === true   // 太大被後端截掉：畫面要講、記錄只記行數不記內容
+    console.info(`[ASN] 往回看讀到 ${plan.histCount} 行歷史，${cut ? '太大、有截斷' : '沒有截斷'}`)
     term.resize(cols, plan.totalRows)
     size = { cols, rows: plan.totalRows }
     term.write(plan.data)
-    deps.onHistoryState?.('frozen', { histCount: plan.histCount, totalRows: plan.totalRows, rows })
+    deps.onHistoryState?.('frozen', { histCount: plan.histCount, totalRows: plan.totalRows, rows, cut })
   }
   const wantHistory = () => {
     if (stopped || viewId === null || !term || !deps.history) return false
@@ -279,7 +281,7 @@ export const TermView = {
   // used：本人在終端上打了字、貼上或點了它（外層切回分頁時只有用過終端才把鍵盤交回來，asn#3005）
   emits: ['unsent', 'used'],
   setup(props, { emit }) {
-    const host = ref(null), lostText = ref(''), inputError = ref(''), pendingPaste = ref(''), pasteNote = ref(''), askHint = ref(''), behind = ref(false), histLoading = ref(false)
+    const host = ref(null), lostText = ref(''), inputError = ref(''), pendingPaste = ref(''), pasteNote = ref(''), askHint = ref(''), behind = ref(false), histLoading = ref(false), histCut = ref(false)
     // 夥伴停在要你回答的地方：本機的同意框這時不跳，改在畫面上方提示
     let hintTimer = 0
     const refreshHint = async () => {
@@ -336,6 +338,7 @@ export const TermView = {
     let snap = { max: 0, rowHeight: 0 }   // 去要歷史那一刻的外層可捲高度與列高：xterm 拉高之後這兩個值就變了
     const onHistoryState = (state, info) => {
       histLoading.value = state === 'loading'
+      histCut.value = state === 'frozen' && !!info?.cut
       if (state === 'loading' && host.value) {
         const screen = host.value.querySelector('.xterm-screen')
         snap = { max: maxTop(), rowHeight: screen ? screen.clientHeight / lastRows : 0 }
@@ -419,7 +422,7 @@ export const TermView = {
       lostText.value = ''
       follow = createFollow()
       behind.value = false
-      histLoading.value = false
+      histLoading.value = histCut.value = false
       const target = props.id ? { id: props.id } : { partnerId: props.partnerId }
       session = createTermViewSession({
         open: () => props.api.open(target),
@@ -446,7 +449,7 @@ export const TermView = {
           if (props.active && !document.activeElement?.closest?.('input, textarea, select, [contenteditable="true"]')) takeFocus()
           return t
         },
-        onLost: () => { session = null; xtermRef = null; lostText.value = TERM_VIEW_LOST },   // 斷掉的終端已經收掉，不能再把鍵盤交給它
+        onLost: () => { session = null; xtermRef = null; histCut.value = false; lostText.value = TERM_VIEW_LOST },   // 斷掉的終端已經收掉，不能再把鍵盤交給它
         onPainted: followCursor,
         onOpened: id => { if (hidden) sendPause(id, true) },
         history: props.api.history ? (viewId, lines) => props.api.history(viewId, lines) : undefined,
@@ -473,13 +476,14 @@ export const TermView = {
     })
     onMounted(() => { if (props.active || props.keep) start() })
     onBeforeUnmount(stop)
-    return { askHint, host, lostText, inputError, pendingPaste, pasteNote, onScroll, onPaste, confirmPaste, cancelPaste, sendLine, focusTerm, takeFocus, onScreenClick, onKeyDown, retry: start, behind, histLoading, jumpLatest, onPullUp, TERM_VIEW_LATEST, PASTE_TEXT }
+    return { askHint, host, lostText, inputError, pendingPaste, pasteNote, onScroll, onPaste, confirmPaste, cancelPaste, sendLine, focusTerm, takeFocus, onScreenClick, onKeyDown, retry: start, behind, histLoading, histCut, jumpLatest, onPullUp, TERM_VIEW_LATEST, PASTE_TEXT }
   },
   template: `
 <div class="term-view">
   <p class="term-view-ask" v-if="askHint" role="status">{{ askHint }}</p>
   <div class="term-view-screen" data-toast-anchor="chat" data-toast-edge="top" ref="host" aria-label="終端畫面" @scroll.passive="onScroll" @wheel.passive="onPullUp" @click="onScreenClick" @paste.capture="onPaste" @keydown.capture="onKeyDown"></div>
   <p class="term-view-loading" v-if="histLoading" role="status">讀取更早的內容…</p>
+  <p class="term-view-loading" v-if="histCut" role="status">內容太多，只顯示最近的一部分</p>
   <button class="aero-btn term-view-latest" type="button" v-if="behind" @click="jumpLatest">{{ TERM_VIEW_LATEST }}</button>
   <p class="term-view-paste" v-if="pendingPaste" role="alert">{{ pasteNote }}<button class="aero-btn" type="button" @click="confirmPaste">{{ PASTE_TEXT.yes }}</button><button class="aero-btn" type="button" @click="cancelPaste">{{ PASTE_TEXT.no }}</button></p>
   <p class="term-view-lost" v-if="inputError" role="status">{{ inputError }}</p>

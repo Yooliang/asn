@@ -200,10 +200,10 @@ test('送字失敗的原因寫進記錄：後台事件那條路才在這裡記�
 })
 
 // 掛正式的本機元件（不只測 session）
-async function mountLocal(tc) {
+async function mountLocal(tc, extra = {}) {
   globalThis.document.querySelectorAll ??= () => []
   const rh = rigHub(), sent = []
-  const api = { open: async () => 7, close: async () => {}, input: async (_, d) => { sent.push(d) } }
+  const api = { open: async () => 7, close: async () => {}, input: async (_, d) => { sent.push(d) }, ...extra }
   hooks.mounted.length = 0; hooks.unmount.length = 0; terms.length = 0
   const st = TermView.setup({ api, eventHub: rh.hub, id: 't1', name: '', partnerId: '', active: true, keep: false }, { emit() {} })
   st.host.value = { isConnected: true, scrollTop: 0, scrollHeight: 0, clientHeight: 0, querySelector: () => null, addEventListener() {}, removeEventListener() {} }
@@ -229,6 +229,24 @@ test('本機畫面：有選取時從下方輸入框送出要清掉選取，畫�
   assert.equal(t.hasSelection(), false)
   assert.ok(t.writes.at(-1).includes('第二幅'))
 })
+
+for (const truncated of [true, false]) {
+  test(`往回看歷史${truncated ? '被截掉：畫面講一句、回到最新就收掉' : '沒被截掉：不講那句'}；記錄只記行數與是否截斷`, async tc => {
+    const text = Array.from({ length: 60 }, (_, i) => '秘密歷史' + i).join('\r\n') + '\r\n'
+    const { st } = await mountLocal(tc, { history: async (_, lines) => ({ text, lines, truncated, meta: { cols: 120, rows: 40, cursor_x: 0, cursor_y: 0 } }) })
+    assert.ok(TermView.template.includes('v-if="histCut" role="status">內容太多，只顯示最近的一部分</p>'), '那句接在 histCut 上')
+    const got = await logs(async () => {
+      st.onPullUp({ deltaY: -100 })
+      await until(() => st.behind.value, '前提：歷史載入、畫面凍結')
+    })
+    assert.equal(st.histCut.value, truncated)
+    const lines = got.filter(l => l.startsWith('[ASN] 往回看讀到'))
+    assert.deepEqual(lines, [`[ASN] 往回看讀到 20 行歷史，${truncated ? '太大、有截斷' : '沒有截斷'}`])
+    assert.ok(!got.join('\n').includes('秘密歷史'), '內容不記')
+    st.jumpLatest()
+    assert.equal(st.histCut.value, false)
+  })
+}
 
 test('複製成功只清掉自己那句失敗提示，不蓋掉別的提示', () => {
   const box = { value: '' }, note = copyNoteInto(box)
