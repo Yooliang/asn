@@ -222,7 +222,45 @@ fn cfg_for(dir: &Path, name: &str) -> InboxCfg {
         backoff_ms: vec![30, 60],
         roster_403_retry_ms: 3_600_000,
         legacy_env: || vec!["IRORI_RELAY_ID".into()],
+        scan: |_| vec![],
     }
+}
+
+// #2874：登記成視窗的 claude 又被程序掃描列一次。程序表照 Linux 實際掃到的形狀（comm=claude、light、沒有命令列）。
+// 用真的 pid（本測試程序、它的父程序、1）讓存活檢查照正式的走；只在 Linux 跑（無視窗版的平台，Windows 的存活檢查另看程序名）。
+// 還原驗證：roster_once 改回不排除（scan 傳空清單）→ 多出兩筆程序條目、這支變紅
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn _2874_收件匣模式_已登記視窗的程序不再列第二次() {
+    fn table(skip: &[u32]) -> Vec<crate::bridge::procscan::ProcAgent> {
+        use crate::bridge::procscan::{scan_excluding, ProcInfo};
+        let p = |pid| ProcInfo { pid, ppid: 0, exe: "claude".into(), cmdline: vec![], start_secs: Some(1_796_700_000), light: true };
+        let t = [p(std::process::id()), p(std::os::unix::process::parent_id()), p(1), p(4_000_000_001)];
+        scan_excluding(&t, u32::MAX, skip)
+    }
+    let d = tempfile::tempdir().unwrap();
+    let sessions = d.path().join("sessions");
+    std::fs::create_dir_all(&sessions).unwrap();
+    let put = |pid: u32, label: &str| {
+        let v = json!({"pid": pid, "name": label, "cwd": "/home/u/proj", "status": "idle", "kind": "interactive", "entrypoint": "cli"});
+        std::fs::write(sessions.join(format!("{pid}.json")), v.to_string()).unwrap();
+    };
+    put(std::process::id(), "家-甲");
+    put(std::os::unix::process::parent_id(), "家用-收件匣"); // 和收件匣視窗同名：不另列視窗，程序也不列
+    let mut cfg = cfg_for(d.path(), "家用-收件匣");
+    cfg.sessions_dir = sessions.clone();
+    cfg.scan = table;
+    let b = backend(|_| {}, 200);
+    let store = InboxStore::open(d.path()).unwrap();
+    let (wake, shutdown) = (Arc::new(Notify::new()), Arc::new(Notify::new()));
+    let h = tokio::spawn(run_loop(relay(&b.fake.url()), store, cfg, Arc::new(BridgeLog::new(None)), wake, shutdown.clone()));
+    assert!(wait_until(|| !b.fake.of("roster").is_empty()).await, "沒有回報名單");
+    shutdown.notify_one();
+    tokio::time::timeout(std::time::Duration::from_secs(3), h).await.unwrap().unwrap();
+    let body = b.fake.of("roster")[0].json();
+    let names: Vec<&str> = body["agents"].as_array().unwrap().iter().map(|a| a["name"].as_str().unwrap()).collect();
+    // 沒登記的兩個程序照列
+    assert_eq!(names, vec!["家用-收件匣", "家-甲", "claude #1", "claude #4000000001"], "{body}");
 }
 
 async fn wait_until(mut f: impl FnMut() -> bool) -> bool {
