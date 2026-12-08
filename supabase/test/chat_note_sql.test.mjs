@@ -110,6 +110,40 @@ test('實跑：沒有任何 ASN 在線時留的那一列直接標已收，橋拉
   }
 })
 
+test('實跑：沒有在線 ASN、手機近期開過且網頁開著：電腦那一列不留未收，收信監控不誤判卡住，手機與網頁照樣收得到', { skip }, async () => {
+  const db = await boot()
+  await db.exec(`update relay.nodes set platform = 'android' where id = '${PHN}';
+    update relay.nodes set platform = 'windows', last_seen_at = now() where id = '${PC}';
+    insert into relay.asn_presence(node, window_name, version, status, updated_at) values
+      ('${PHN}', '手機-ASN', '0.3.0', 'online', now() - interval '1 day'), ('${WEB}', 'web', '0.3.0', 'online', now())`)
+  // 監控的前提：這台 7 天內確認過寄給本人代號的信
+  const alias = await one(db, 'select public.asn_person_alias($1) r', [U1])
+  await db.query(`insert into relay.messages (from_node, from_agent, to_node, to_agent, body, tenant_id, acked_at, created_at)
+    values ($1, '甲', $2, $3, '舊信', $4, now() - interval '1 day', now() - interval '1 day')`, [OTHER, PC, alias, T1])
+
+  assert.equal((await send(db, 'handover_ok')).notify, 'sent')
+  const sys = (await rows(db)).filter((m) => m.kind)
+  assert.deepEqual(sys.map((m) => [m.to_node, m.to_agent, m.acked]), [[PHN, '手機-ASN', false], [WEB, 'web', false], [PC, alias, true]])
+  await db.exec(`update relay.messages set created_at = now() - interval '2 hours' where kind is not null`)
+  assert.deepEqual(await bridgePull(db, PC), [])
+  await db.query('select public.asn_relay_inbox_watch(false)')
+  assert.deepEqual((await db.query('select state, last_count from relay.inbox_watch where node = $1', [PC])).rows, [{ state: 'ok', last_count: 0 }])
+  for (const [node, win] of [[PHN, '手機-ASN'], [WEB, 'web']]) {
+    const got = await one(db, 'select public.asn_relay_inbox_agent($1, $2) r', [node, win])
+    assert.deepEqual(got.map((m) => m.kind), ['sys:handover_ok'], node)
+    const h = await one(db, `select to_jsonb(public.asn_chat_history($1, $2, $3, '甲', 100, $4)) r`, [U1, node, PC, PID])
+    assert.match(JSON.stringify(h), /sys:handover_ok/, node)
+  }
+})
+
+test('實跑：同一台每小時最多 20 則', { skip }, async () => {
+  const db = await boot()
+  await online(db)
+  for (let i = 0; i < 20; i++) assert.equal((await send(db, 'handover_ok')).notify, 'sent', `第 ${i + 1} 則`)
+  assert.equal((await send(db, 'handover_ok')).notify, 'rate_limited')
+  assert.equal((await rows(db)).length, 60)
+})
+
 test('靜態：壓縮通知只多 auto_noshow 那幾行；回復檔逐字等於上一版', () => {
   const fn = 'public.asn_relay_compact_notice'
   const cut = (sql) => sql.slice(sql.indexOf(`create or replace function ${fn}(`), sql.indexOf('$function$;', sql.indexOf(`create or replace function ${fn}(`)) + 11)

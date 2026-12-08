@@ -110,7 +110,9 @@ begin
     return jsonb_build_object('ok', true, 'notify', 'failed', 'bell_topics', '[]'::jsonb);
   end if;
   update relay.messages set kind = 'sys:' || p_code, from_partner_id = p_partner_id,
-      acked_at = case when fanout_id is null then now() else acked_at end -- 沒有裝置在線時留的那一列不帶扇出編號
+      -- 沒有在線 ASN（fanout=0）時，回傳編號那一列是寄給本人代號、掛在電腦節點上的：沒有人會收它，寫入時就標已收。
+      -- 同一次另外留給手機、網頁的列照舊未收。
+      acked_at = case when id = v_id and v_res ->> 'fanout' = '0' then now() else acked_at end
     where from_node = p_node and kind is null and (id = v_id or fanout_id = v_id);
   return jsonb_build_object('ok', true, 'notify', 'sent', 'bell_topics', coalesce(v_res -> 'bell_topics', '[]'::jsonb));
 end;
