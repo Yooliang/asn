@@ -22,7 +22,13 @@ export function createDeskHands({ friends, viewing, selfNode, signedIn, screen, 
   let bellAsks = 0
   let askedAt = -Infinity
   let busy = false
-  let warned = false
+  const warned = new Set()
+  // 拿不到只影響手的顏色（點進去框照樣讀）：記一筆就好。同一句只記一次，換了別種錯誤照樣記得到
+  const warn = (who, e) => {
+    const line = `[ASN] 名單大手拿不到${who}的詢問內容：${e?.message ?? e}`
+    if (!warned.has(line)) console.warn(line)
+    warned.add(line)
+  }
 
   const waiting = () => (friends() ?? []).filter(f => !f.room && f.partnerId && waitsChoice(f))
 
@@ -34,8 +40,11 @@ export function createDeskHands({ friends, viewing, selfNode, signedIn, screen, 
 
   async function readOwn(rows) {
     for (const f of rows) {
-      const offer = await local.offer(f.partnerId)
-      if (offer) learn(f, { requests: [localRow(offer, f, now() + LOCAL_ROW_MS)] })
+      // 每位各自接錯：一位讀不到，不能連累後面的人和別台那一段
+      try {
+        const offer = await local.offer(f.partnerId)
+        if (offer) learn(f, { requests: [localRow(offer, f, now() + LOCAL_ROW_MS)] })
+      } catch (e) { warn('本機夥伴', e) }
     }
   }
 
@@ -53,17 +62,13 @@ export function createDeskHands({ friends, viewing, selfNode, signedIn, screen, 
     const ids = new Set(others.map(f => f.id))
     const added = others.some(f => !batch.has(f.id))
     if (added || ids.size !== batch.size) { batch = ids; bellAsks = 0; owed = owed || added }
-    if (!ids.size) { owed = false; rung = false }
     if (busy || !screen.visible()) return
     busy = true
     try {
       const here = viewing()?.id
       await readOwn(rows.filter(f => isOwnPartner(f, selfNode()) && f.id !== here))
       await askOthers(others.filter(f => f.id !== here))
-    } catch (e) {
-      if (!warned) console.warn(`[ASN] 名單大手拿不到詢問內容：${e?.message ?? e}`)
-      warned = true
-    } finally { busy = false }
+    } catch (e) { warn('別台夥伴', e) } finally { busy = false }
   }
 
   return { tick, bell: () => { if (bellAsks < BELL_ASKS) rung = true } }
