@@ -357,7 +357,7 @@ export class AsnCore {
     } catch (e) { return { ok: false, error: e.message } }
   }
 
-  #setConn(c, why = '') { if (c === 'on') this.paced.reached(); if(this.conn !== c || this.connWhy !== why) { this.conn = c; this.connWhy = c === 'off' ? why : ''; this.emit('state') } }
+  #setConn(c, why = '') { if (c === 'on') this.paced.reached(); if (this.conn !== c || this.connWhy !== why) { this.conn = c; this.connWhy = c === 'off' ? why : ''; this.emit('state') } }
   #decorate(f) { return { ...f, hue: hueOf(f.id), dp: initial(f.nick) } }
 
   // ---------- 收信 ----------
