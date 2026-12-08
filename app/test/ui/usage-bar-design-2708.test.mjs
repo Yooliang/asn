@@ -81,6 +81,7 @@ test('額度列的排法（#3037 擁有者）：順序壓縮、累積、進度�
   const base = styleCss().replace(/\s+/g, ' '), css = MOBILE.replace(/\s+/g, ' ')
   assert.match(base, /\.usage-bar\.is-desk \.usage-compact\{width:auto;margin-left:auto\}/, '電腦：從壓縮那格起整組靠右')
   assert.match(base, /\.usage-bar\.is-desk \.usage-tokens\{width:auto\}/, '電腦：累積欄跟著內容寬，和進度條之間不留一塊空')
+  assert.match(base, /\.usage-bar\.is-desk \.usage-ctx\{width:auto\}/, '電腦：進度條那格照內容寬；固定寬用一般字重算，粗體的百分比會凸出右緣')
   assert.match(base, /\.usage-ctx>b\{display:flex;justify-content:flex-end\}/, '「100%」比欄寬寬，要往左吃，不凸出右緣')
   assert.match(base, /\.usage-none\{[^}]*margin-left:auto/)
   assert.match(base, /\.usage-pop\{[^}]*left:50%;transform:translateX\(-50%\)/, '累積那格寬度跟著內容，明細置中在它上方')

@@ -331,9 +331,10 @@ textarea,input{user-select:text;-webkit-user-select:text}
 .usage-compact b{flex:none;box-sizing:border-box;padding:0;border:0;border-radius:999px;line-height:18px;text-align:center}   /* 一般：數字貼圖示（設計稿 5px）；膠囊的內縮只在到了自動交接那一輪（.is-hot）才有 */
 .usage-tokens{width:calc(var(--usage-ic) + var(--usage-in) + var(--usage-w-tokens))}
 .usage-tokens>b,.usage-tokens>.usage-ph{flex:1 1 auto;min-width:0;text-align:left}
-/* 電腦：只有帳號在左，壓縮、累積、進度條一起靠右；前兩欄跟著內容寬，三者之間就是一般間距（單 3037）。手機照固定欄寬、進度條吃剩下的 */
+/* 電腦：只有帳號在左，壓縮、累積、進度條一起靠右；三欄都照內容寬，之間就是一般間距（單 3037）。手機照固定欄寬、進度條吃剩下的 */
 .usage-bar.is-desk .usage-compact{width:auto;margin-left:auto}
 .usage-bar.is-desk .usage-tokens{width:auto}
+.usage-bar.is-desk .usage-ctx{width:auto}   /* 百分比是粗體：整格的固定寬用一般字重算欄寬，有些字型下百分比會凸出右緣；照內容寬就沒有這個差（裡面條與百分比仍是固定寬） */
 .usage-tok-ic{position:relative;display:inline-flex;flex:none}   /* 資料太舊的小黃點掛在累積圖示的角落 */
 .usage-item b{font-weight:600;color:var(--fg)}
 .usage-item b.usage-ph,.usage-ph{font-weight:400;color:var(--muted)}

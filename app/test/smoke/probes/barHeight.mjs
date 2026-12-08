@@ -207,6 +207,9 @@ export const barHeightProbeSource = ({ mode }) => `(async () => {
     }
     const meter = box('.usage-ctx .usage-meter').width;
     if (Math.abs(meter - 96) > 1) bad.push('額度列：電腦的進度條長度變了（' + Math.round(meter) + 'px）');
+    // 百分比不能超出它那一格：超出多少看字型（有的字型只差不到 1px，右緣那條量不出來），所以另外量
+    const out = box('.usage-ctx > b').right - ctx.right;
+    if (out > 0.4) bad.push('額度列：百分比超出進度條那一格 ' + out.toFixed(2) + 'px');
   }
   friend.usage = hadUsage; friend.contextPct = hadPct; await settle();
   // 額度列關掉時不佔位
