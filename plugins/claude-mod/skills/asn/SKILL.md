@@ -110,7 +110,7 @@ Claude 視窗裡也有 `asn_send` 工具（同樣的參數：`to`／`room`、`bo
 
 調大的代價：每次呼叫比較貴。
 
-- 最簡單：請本人在視窗裡打 `/autocompact 500k`（只改目前這個模型，當下就套用；`/autocompact auto` 改回自動）。
+- 本人就在視窗前：請本人打 `/autocompact 500k`（只改目前這個模型，當下就套用；`/autocompact auto` 改回自動）。本人不在視窗前（例如用手機寄信叫你改）就照下一條改檔，不要叫本人回來打字。
 - 要你改檔：使用者的 `~/.claude/settings.json`（Windows 是 `%USERPROFILE%\.claude\settings.json`；有設 `CLAUDE_CONFIG_DIR` 就是那個資料夾）。值是 100000 以上的整數。頂層 `autoCompactWindow` 管所有模型；但 `modelSettings.<模型>.autoCompactWindow` 有值時，那個模型以它為準，只改頂層沒有用。
 - 蓋過上面這些的：環境變數 `CLAUDE_CODE_AUTO_COMPACT_WINDOW` 最優先，其次是啟動參數 `--autocompact`；專案或組織管理的設定檔也可能蓋過使用者的。改了沒效果就查這幾項。
 - 超過模型本身的視窗只算到模型上限。直接改檔後，已開著的視窗會不會馬上套用，官方沒有寫；要確定就在那個視窗打不帶值的 `/autocompact` 看。
