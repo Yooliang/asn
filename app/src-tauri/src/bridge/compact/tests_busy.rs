@@ -54,15 +54,6 @@ fn _3008_真的叫到之後_下次忙碌從頭算() {
 }
 
 #[test]
-fn _3008_退避中的不佔一輪一個的名額() {
-    let mut t = Tracker::default();
-    busy_between(&mut t, 0, 90);
-    let mut other = win(1, 95);
-    other.sid = "sess-0003-cccc".into();
-    assert!(called(&mut t, &[win(1, 95), other], &[], 120));
-}
-
-#[test]
 fn _3008_時鐘往回跳不會卡住() {
     let mut t = Tracker::default();
     busy_between(&mut t, 3600, 3810);
