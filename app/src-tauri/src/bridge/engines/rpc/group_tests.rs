@@ -55,6 +55,31 @@ async fn _2376_引擎自己結束_不是叫停的_不收子孫() {
     t.assert_all_alive();
 }
 
+/// 叫停後引擎自己離開：收子孫的時候組長要還沒回收（編號才保證還是自己的）。
+/// 子程序收到 SIGTERM 當下看組長的 /proc 還在不在
+#[tokio::test]
+async fn _2376_送群組信號時_組長還沒回收() {
+    let d = tempfile::tempdir().unwrap();
+    let script = r#"leader=$$
+( trap '[ -e /proc/$leader ] && echo kept > "$1/seen" || echo reaped > "$1/seen"; exit 0' TERM; : > "$1/ready"; while :; do sleep 0.05; done ) </dev/null >/dev/null 2>&1 &
+while read -r _; do :; done
+"#;
+    let mut o = super::tests::opts("", Arc::new(|_| {}), Arc::new(|_| {}));
+    o.command = "sh".into();
+    o.args = vec!["-c".into(), script.into(), "x".into(), d.path().display().to_string()];
+    let rpc = Rpc::spawn(o).unwrap();
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(15);
+    while !d.path().join("ready").exists() && std::time::Instant::now() < end {
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    rpc.stop();
+    let seen = || std::fs::read_to_string(d.path().join("seen")).unwrap_or_default();
+    while seen().is_empty() && std::time::Instant::now() < end {
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    assert_eq!(seen().trim(), "kept");
+}
+
 /// 橋要離開前會等群組收完：等到了，子孫就一定已經不在（不理 SIGTERM 的也是）
 #[tokio::test]
 async fn _2376_wait_stopping_回來時_群組已經收完() {
