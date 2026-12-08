@@ -184,13 +184,10 @@
           <p class="gl-empty-hint" v-if="!roomRows.length && !hub.st.err && !chatQuery.trim()">要和好幾位一起聊，可以建立群組，或貼上別人給你的邀請連結加入。</p>
         </div>
         <div class="list notice-list" v-else-if="tab === 'notice'">
-          <div class="nt-head">
-            <span class="nt-title">通知</span><span class="unread" v-if="noticeUnreadN">{{ noticeUnreadN }}</span>
-            <button class="gs-btn nt-all" type="button" :disabled="!noticeUnreadN" @click="markAllNotices">全部標為已讀</button>
-          </div>
           <asn-notice-list :rows="localNotices" :confirm="localConfirm" @action="askLocalNotice" @dismiss="dismissLocalNotice" @yes="confirmLocalNotice" @no="cancelLocalNotice"></asn-notice-list>
           <div class="nt-chips" role="group" aria-label="通知分類">
             <button v-for="c in NOTICE_CATS" :key="c.key" class="nt-chip" type="button" :class="{ on: noticeView.cat === c.key }" :aria-pressed="noticeView.cat === c.key" @click="noticeView.cat = c.key">{{ c.label }}</button>
+            <button class="gs-btn nt-all" type="button" :disabled="!noticeUnreadN" @click="markAllNotices">全部標為已讀</button>
           </div>
           <ul>
             <li v-for="r in noticeShown" :key="r.key">

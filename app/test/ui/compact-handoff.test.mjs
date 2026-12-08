@@ -145,8 +145,8 @@ test('接線：list.js、tauri 指令、Rust 設定與預設（缺欄位＝開�
   assert.match(read('src-tauri/src/launch/taskmgr.rs'), /r\["compact"\] = crate::bridge::compact::row_json/)
 })
 
-test('通知：compact 主題歸在「卡住」一類', () => {
-  assert.equal(noticeCategory('notice:compact'), 'stuck')
+test('通知：compact 主題歸在「交接」一類（#3044）', () => {
+  assert.equal(noticeCategory('notice:compact'), 'handoff')
 })
 
 test('三種外觀都有樣式：標籤、窄版欄位、次數輸入', () => {

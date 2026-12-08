@@ -30,7 +30,7 @@ const fail = errs => `\n${errs.join('\n')}`
 const TOPIC_HEAD = ['種類代碼', '分類', '誰寄出', '什麼時候寄（一句白話）', '狀態']
 const PREFIX_HEAD = ['前綴寫法', '目前次數', '規則']
 const CODE_RE = /^[a-z_]{1,30}$/   // 和資料庫的檢查式同一個規則
-const CAT_ZH = { stuck: '卡住', login: '登入', quota: '額度', security: '安全', other: '其他' }
+const CAT_ZH = { stuck: '卡住', login: '登入', quota: '額度', security: '安全', handoff: '交接', other: '其他' }
 const CATS = Object.values(CAT_ZH)
 const USED = '使用中', OLD = '舊名'
 const STATUSES = [USED, OLD]
