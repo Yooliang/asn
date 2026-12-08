@@ -13,6 +13,7 @@ import { createGroupApi } from '../../lib/rooms/groups.mjs'
 import { createCardGate, createRoomHub } from '../../lib/rooms/room-hub.mjs'
 import { createRoomPollCounter } from '../../lib/rooms/room-poll-counter.mjs'
 import { createRoomBellGate } from '../../lib/rooms/bell-rooms.mjs'
+import { createPacedQuery } from '../../lib/core/paced-query.mjs'
 import { isRoomChat, roomChatId, roomIdOf, roomPseudoFriend } from '../../lib/mobile/mobile-rooms.mjs'
 import { avatarSrc, isAvatarDataUrl, selfAvatarSrc } from '../../lib/avatar/avatar.mjs'
 import { normalizeLook, normalizeMode, normalizeSize, chatShown } from '../../lib/roster/merge.mjs'
@@ -240,7 +241,10 @@ core.on('log', pushLog)
 const cardGate = createCardGate({ counter: roomPollCounter })
 // 哪一聲門鈴要重抓群組清單（#2161 B1）：私信跳過、名單節流、其他照舊
 export const roomBells = createRoomBellGate({ refresh: () => void refreshRooms('bell'), counter: roomPollCounter })
+// 回到前景補查群組清單（#2161）；定時器照舊每分鐘一次（群組紅點在門鈴漏接時靠它補），看得到看不到都一樣
+export const roomsPace = createPacedQuery({ run: () => refreshRooms('timer') })
 export async function refreshRooms(why = 'other') {
+  roomsPace.mark()
   roomPollCounter.hit(`list:refreshRooms:${why}`)
   roomBells.noteRefresh()
   await hub.refresh()
