@@ -76,7 +76,7 @@ export const devnameProbeSource = ({ devname, skin = '' }) => `(async () => {
       if (!selfRow) return { ok: false, why: '找不到這支手機那一列' };
       [...selfRow.querySelectorAll('button')].find(b => b.textContent.trim() === '詳情')?.click();
       await sleep(400);
-      const edit = await wait(() => { const b = [...document.querySelectorAll('.m-dv-actions .m-btn')].find(x => vis(x) && x.textContent.includes('改名')); if (b) b.click(); return b });
+      const edit = await wait(() => { const b = [...document.querySelectorAll('.m-dv-actions button')].find(x => vis(x) && x.textContent.includes('改名')); if (b) b.click(); return b });
       if (!edit) return { ok: false, why: '找不到設備頁的「改名」' };
       const inp = await wait(() => [...document.querySelectorAll('.m-known-edit input')].find(vis));
       if (!inp) return { ok: false, why: '沒有打開改名框' };
