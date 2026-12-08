@@ -425,6 +425,8 @@ pub struct Core {
     sync_dup_told: HashSet<String>,
     now: u64,
     pub roster: Vec<Window>,
+    /// 起不來的內建通道工作者（#3026）：只給畫面和管理用（名單上傳、夥伴同步、要編號），收信一律只看 `roster`
+    parked: Vec<Window>,
     pub roster_ok: bool,
     roster_warned: bool,
     /// 後台回應 `dropped` 列出、已經講過的：（哪位夥伴；名單上認不出是 None, 講過的名字）

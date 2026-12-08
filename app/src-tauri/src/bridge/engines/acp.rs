@@ -312,6 +312,8 @@ pub struct AcpEngine {
     queue_busy: Mutex<()>,
     /// 開機時沒讀到的名冊（被占用等）：之後每輪輪詢再讀一次，讀到了才建回裡面的工作者
     roster_retry: Mutex<RosterRetry>,
+    /// 上一次 `list` 時起不來的那幾位（#3026）
+    parked: Mutex<Vec<Window>>,
 }
 
 /// 哪份名冊開機時沒讀到、還要再試
@@ -339,6 +341,7 @@ impl AcpEngine {
             queue_env: Mutex::new(env),
             queue_busy: Mutex::new(()),
             roster_retry: Mutex::new(RosterRetry::default()),
+            parked: Mutex::new(vec![]),
         }
     }
 
@@ -706,8 +709,21 @@ impl Engine for AcpEngine {
             for w in &ws {
                 w.maybe_revive();
             }
-            Some(ws.iter().filter(|w| w.listed()).map(|w| Self::window_of(w)).collect())
+            // 起不來的不進名單（收不了信），另外留一份給畫面和管理用，狀態用「已停止」才點得到詳情、重開、移除
+            let (mut live, mut off) = (Vec::new(), Vec::new());
+            for w in &ws {
+                match w.listed() {
+                    true => live.push(Self::window_of(w)),
+                    false => off.push(Window { status: Some("stopped".into()), ..Self::window_of(w) }),
+                }
+            }
+            *self.parked.lock().unwrap() = off;
+            Some(live)
         })
+    }
+
+    fn parked(&self) -> Vec<Window> {
+        self.parked.lock().unwrap().clone()
     }
 
     /// 轉交一封信給工作者。授權回覆（寫給這個工作者、來自被問的人）在這裡攔下，不送進模型

@@ -90,6 +90,11 @@ pub trait Engine: Send + Sync {
     fn id(&self) -> &'static str;
     /// 目前視窗名單；None＝這次讀不到（沿用上次的）
     fn list(&self) -> BoxFut<'_, Option<Vec<Window>>>;
+    /// 起不來、現在收不了信，但畫面和管理要看得到的（只有 ACP 有，#3026）。和上一次 [`Engine::list`] 是同一輪算的；
+    /// 不在 `list` 裡，寄信不看它
+    fn parked(&self) -> Vec<Window> {
+        Vec::new()
+    }
     fn deliver(&self, id: &str, to: &str, text: &str) -> Result<(), String>;
     /// 在 tokio 執行環境裡呼叫：啟動長駐的工作者／偵測
     fn start(&self);
@@ -268,7 +273,8 @@ impl EngineCtx {
 
 pub struct EngineSet {
     engines: Vec<Arc<dyn Engine>>,
-    cache: Mutex<HashMap<&'static str, Vec<Window>>>,
+    /// 每個引擎最近一次的（名單, 起不來的）
+    cache: Mutex<HashMap<&'static str, (Vec<Window>, Vec<Window>)>>,
     events: EventTx,
 }
 
@@ -299,11 +305,12 @@ impl EngineSet {
         let mut changed = false;
         for e in &self.engines {
             if let Some(ws) = e.list().await {
+                let off = e.parked();
                 let mut g = self.cache.lock().unwrap();
-                if g.get(e.id()).map(|old| signature(old)) != Some(signature(&ws)) {
+                if g.get(e.id()).map(|(old, was_off)| (signature(old), signature(was_off))) != Some((signature(&ws), signature(&off))) {
                     changed = true;
                 }
-                g.insert(e.id(), ws);
+                g.insert(e.id(), (ws, off));
             }
         }
         changed
@@ -371,7 +378,12 @@ impl EngineSet {
     /// 所有引擎最近一次的名單（依引擎載入順序）
     pub fn windows(&self) -> Vec<Window> {
         let g = self.cache.lock().unwrap();
-        self.engines.iter().flat_map(|e| g.get(e.id()).cloned().unwrap_or_default()).collect()
+        self.engines.iter().flat_map(|e| g.get(e.id()).map(|(ws, _)| ws.clone()).unwrap_or_default()).collect()
+    }
+    /// 所有引擎最近一次「起不來」的那幾位（見 [`Engine::parked`]）
+    pub fn parked(&self) -> Vec<Window> {
+        let g = self.cache.lock().unwrap();
+        self.engines.iter().flat_map(|e| g.get(e.id()).map(|(_, off)| off.clone()).unwrap_or_default()).collect()
     }
     pub fn deliver(&self, engine: &str, id: &str, to: &str, text: &str) -> Result<(), String> {
         match self.engines.iter().find(|e| e.id() == engine) {

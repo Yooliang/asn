@@ -91,11 +91,17 @@ impl Core {
         if self.cfg.wait_alert {
             roster::mark_unknown_status(&mut list);
         }
+        // 起不來的工作者（#3026）：和名單一起認人，認完分開放。和能收信的視窗同名的不列（同名的一批後台整批不收）
+        let mut parked = self.engines.as_ref().map(|e| e.parked()).unwrap_or_default();
+        parked.retain(|p| p.name != self.cfg.mailbox_name && !list.iter().any(|w| same_name(&w.name, &p.name)));
+        let receivable = list.len();
+        list.extend(parked);
         let asn = self.cfg.report_asn_window.then(|| self.relay.window_name());
         // 視窗開著、卡在第一次確認畫面還沒進到對話的夥伴：和名單一起交給目錄認人，下面也列成「僅顯示」條目
         let (awaiting_src, awaiting_now) = (self.awaiting_src.clone(), now);
         let awaiting = tokio::task::spawn_blocking(move || awaiting_src(awaiting_now)).await.unwrap_or_default();
         let awaiting_ids = self.bind_partners(&mut list, asn.as_deref(), &awaiting, now);
+        self.parked = list.split_off(receivable);
         self.roster = list;
         self.write_directory_snapshot();
         self.note_terms(&awaiting, &awaiting_ids, now).await;
@@ -133,7 +139,7 @@ impl Core {
         self.active = roster::active_marks(&self.active, &self.roster, now);
         // 名字太長、沒舊名、後台從沒認得的那一筆這一輪不上傳（#2544）；其餘照傳，後台認得過的交給後台只丟那一筆
         let withheld = self.roster_withheld();
-        let upload: Vec<Window> = self.roster.iter().filter(|w| !w.partner_id.as_ref().is_some_and(|id| withheld.contains(id))).cloned().collect();
+        let upload: Vec<Window> = self.roster.iter().chain(&self.parked).filter(|w| !w.partner_id.as_ref().is_some_and(|id| withheld.contains(id))).cloned().collect();
         let body = roster::with_active(roster::roster_body_with_procs(&upload, asn.as_deref(), launcher, &procs), &upload, &self.active);
         // 靠舊環境變數名才拿到設定的舊名（只送名字；新版一律帶，沒用到是空陣列）
         let mut body = roster::with_legacy_env(body, (self.legacy_src)());
