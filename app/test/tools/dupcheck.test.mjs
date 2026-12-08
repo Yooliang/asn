@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { extractFn, findStart, sliceFrom } from '../../../tools/dupcheck/extract.mjs'
 import { askPair, endpoint, MAX_SOURCE } from '../../../tools/dupcheck/client.mjs'
 import { grade, renderReport, main, EXIT, CALIBRATED_MAX_AGE_MS, calibrationPassed } from '../../../tools/dupcheck/run.mjs'
@@ -132,6 +133,21 @@ test('calibrationPassed：same 類沒全 ok、有錯誤列或 WRONG 都不算', 
   assert.equal(calibrationPassed([{ expect: 'same', grade: 'miss' }]), false)
   assert.equal(calibrationPassed([...ok, { expect: 'diff', grade: 'FALSE-POSITIVE' }]), false)
   assert.equal(calibrationPassed([...ok, { expect: 'diff', error: 'x' }]), false)
+})
+
+// 對照組原本引用主線的活程式碼，重複一收掉（#2785）校準就跑不過；題目改用凍住的樣本
+test('對照組：只引用工具自己的樣本、每一題都取得到，正例與反例都在，標「same」的兩段本體相同', () => {
+  const repo = fileURLToPath(new URL('../../../', import.meta.url))
+  const specs = JSON.parse(fs.readFileSync(path.join(repo, 'tools', 'dupcheck', 'calibration.json'), 'utf8'))
+  for (const s of specs) for (const x of [s.a, s.b]) {
+    assert.match(x.file, /^tools\/dupcheck\/fixtures\/[a-z-]+\.mjs$/, x.name)
+    assert.ok(extractFn(repo, x).source.includes(x.name), x.name)
+  }
+  assert.ok(specs.some(s => s.expect === 'diff'), '要有反例')
+  const same = specs.filter(s => s.expect === 'same')
+  assert.ok(same.length > 0, '要有正例：沒有的話校準不看任何「相同」就會過')
+  const body = x => extractFn(repo, x).source.replace(x.name, '')
+  for (const s of same) assert.equal(body(s.a), body(s.b), s.a.name)
 })
 
 // ---- 流程：金鑰、校準 ----
