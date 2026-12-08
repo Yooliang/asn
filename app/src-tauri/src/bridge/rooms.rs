@@ -94,7 +94,6 @@ pub fn room_text(room_name: &str, msg: &Value, attach_cmd: Option<&str>) -> Stri
 /// 收件視窗自己會寄信（engine_id 是 claude、pi；與個人信 mail::preamble 同一個界線）時，說明行最後（順位行之後、內文之前）
 /// 多一行「保持能回應」的提醒（#494，mail::RESPONSIVE_NOTE）
 pub fn room_text_waited(room_name: &str, msg: &Value, attach_cmd: Option<&str>, waited_ms: u64, engine_id: &str) -> String {
-    let body = msg.get("body").and_then(Value::as_str).unwrap_or("");
     let hint = if has_relation(msg) { format!("{ROOM_HINT}{RELATION_HINT}") } else { ROOM_HINT.to_string() };
     let rank_line = wake_of(msg).filter(|w| w.total >= 2).map(|w| format!("{}\n", wake_line(&w, waited_ms))).unwrap_or_default();
     let note = if super::mail::sends_own_mail(engine_id) {
@@ -104,7 +103,13 @@ pub fn room_text_waited(room_name: &str, msg: &Value, attach_cmd: Option<&str>, 
     } else {
         String::new()
     };
-    format!("{}\n{}\n{}{}{}", room_header(room_name, msg), hint, rank_line, note, body_with_notes(&super::mail::escape_body(body), msg.get("attachments"), attach_cmd))
+    format!("{}\n{}\n{}{}{}", room_header(room_name, msg), hint, rank_line, note, room_body(msg, attach_cmd))
+}
+
+/// room_text_waited 的最後一段：跳脫後的內文＋附件提示行。它前面的就是收發室寫的抬頭與說明行（短版退路只留那一段，core/short_fwd.rs）
+pub fn room_body(msg: &Value, attach_cmd: Option<&str>) -> String {
+    let body = msg.get("body").and_then(Value::as_str).unwrap_or("");
+    body_with_notes(&super::mail::escape_body(body), msg.get("attachments"), attach_cmd)
 }
 
 // ---- 順位（#230）：同一封信同時叫醒多個 AI，依順位延遲，延遲後重看群組再決定回不回 ----------------------
