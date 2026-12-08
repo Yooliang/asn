@@ -163,13 +163,6 @@
       "ui/pages/panel/panel.js"
     ]
   },
-  "checkUpdate": {
-    "copies": 2,
-    "files": [
-      "ui/pages/list/startup-prefs.mjs",
-      "ui/pages/m/boot.mjs"
-    ]
-  },
   "clean": {
     "copies": 2,
     "files": [
@@ -407,13 +400,6 @@
       "ui/pages/m/boot.mjs"
     ]
   },
-  "progressText": {
-    "copies": 2,
-    "files": [
-      "ui/lib/mobile/mobile.mjs",
-      "ui/lib/update/update.mjs"
-    ]
-  },
   "pushLog": {
     "copies": 2,
     "files": [
@@ -463,32 +449,11 @@
       "ui/pages/m/boot.mjs"
     ]
   },
-  "upd": {
-    "copies": 2,
-    "files": [
-      "ui/pages/list/startup-prefs.mjs",
-      "ui/pages/m/boot.mjs"
-    ]
-  },
   "usageView": {
     "copies": 2,
     "files": [
       "ui/lib/account/usage.mjs",
       "ui/lib/usage/usage-model.mjs"
-    ]
-  },
-  "withAvailable": {
-    "copies": 2,
-    "files": [
-      "ui/lib/mobile/mobile.mjs",
-      "ui/lib/update/update.mjs"
-    ]
-  },
-  "withProgress": {
-    "copies": 2,
-    "files": [
-      "ui/lib/mobile/mobile.mjs",
-      "ui/lib/update/update.mjs"
     ]
   }
 }

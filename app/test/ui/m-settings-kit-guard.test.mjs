@@ -4,9 +4,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { AsnReleaseLog, AsnUpdatePanel, updateItems } from '../../ui/parts/update-panel.mjs'
+import { AsnReleaseLog, AsnUpdatePanel, PLAY_ITEMS } from '../../ui/parts/update-panel.mjs'
 import { AsnProfilePanel } from '../../ui/parts/profile-panel.mjs'
-import { capsAndroid } from '../../ui/shells/caps-android.mjs'
 import { mountComponent } from '../helpers/render.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -15,7 +14,7 @@ const MJS = read('../../ui/pages/m/m.js')
 const A = HTML.indexOf(`fourthPage.kind === 'setting'`)
 const B = HTML.indexOf(`fourthPage.kind === 'guide'`)
 const SET = HTML.slice(A, B)
-const EXPECTED_BUTTONS = 18
+const EXPECTED_BUTTONS = 17   // 原本 18；#3034 拿掉手機的「檢查更新」鈕少 1 顆（下面註解寫的「門檻 18」是各次搬家當時的數字）
 
 // 「雲端代理」頁搬進共用元件 AsnCloudPanel（#1763 C6）：m.html 裡原本的 14 顆按鈕現在在 parts/cloud-panel.mjs 的手機（stack）那一段樣板
 const CLOUD_PANEL = read('../../ui/parts/cloud-panel.mjs')
@@ -28,12 +27,10 @@ const find = (click, src = SET) => {
   return hit[0]
 }
 
-// 「更新」頁搬進共用元件（#1763 C2）：m.html 裡原本的 3 顆按鈕（檢查更新、到 Play 商店更新、版本記錄的重試）現在在 parts/update-panel.mjs。
-// 門檻不放寬：改算「真的畫出幾顆共用按鈕」——自行安裝版 1 顆（檢查更新）、Play 有新版 1 顆（到 Play 商店更新）、版本記錄讀失敗 1 顆（重試），合計 3 顆，等於原本原始碼裡的 3 個 <asn-button。
+// 「更新」頁的按鈕在 parts/update-panel.mjs（#1763 C2）：算「真的畫出幾顆共用按鈕」——Play 有新版 1 顆（到 Play 商店更新）、版本記錄讀失敗 1 顆（重試）。
 const mountedUpdateButtons = () => {
   const count = (C, props) => { const m = mountComponent(C, props); try { return m.findAll('button.asn-btn').length } finally { m.unmount() } }
-  return count(AsnUpdatePanel, { items: updateItems(capsAndroid), layout: 'stack' })
-    + count(AsnUpdatePanel, { items: updateItems(capsAndroid, { selfInstall: false }), layout: 'stack', play: { kind: 'new', version: '9.9.9' } })
+  return count(AsnUpdatePanel, { items: PLAY_ITEMS, layout: 'stack', play: { kind: 'new', version: '9.9.9' } })
     + count(AsnReleaseLog, { log: [], note: 'x', retry: true, layout: 'stack' })
 }
 
@@ -45,7 +42,7 @@ test('#2105 手機設定頁：切得到那一段，沒有 m-btn、沒有裸 <but
   assert.ok(A > 0 && B > A && SET.length > 3000, '有取到設定頁那一段')
   assert.ok(!/\bm-btn\b/.test(SET), '設定頁還有舊 m-btn')
   const moved = mountedUpdateButtons(), profile = mountedProfileButtons()
-  assert.equal(moved, 3, '「更新」元件真的畫出 3 顆共用按鈕（搬家前 m.html 裡就是 3 顆）')
+  assert.equal(moved, 2, '「更新」元件真的畫出 2 顆共用按鈕')
   assert.equal(profile, 1, '「個人」元件的手機版面真的畫出 1 顆共用按鈕（登出；搬家前 m.html 裡就是 1 顆）')
   const cloud = buttons(CLOUD_STACK).length
   assert.equal(cloud, 14, '「雲端代理」元件的手機樣板有 14 顆共用按鈕（搬家前 m.html 裡就是 14 顆）')
@@ -84,24 +81,6 @@ test('#2105 手機設定頁：登出與撤銷是危險鈕，其他不是；文�
   assert.match(find("$emit('revoke', r.id)", CLOUD_STACK).attrs, /state="danger"/)
   for (const click of ["$emit('open-rename', r.id)", "$emit('create')", "$emit('cancel-form')"]) assert.ok(!/state="danger"/.test(find(click, CLOUD_STACK).attrs), `${click} 不該是危險鈕`)
   assert.equal(find("$emit('revoke', r.id)", CLOUD_STACK).text, '{{ st.confirmId === r.id ? text.revokeSure : text.revoke }}')
-})
-
-// 「檢查更新」鈕搬進 AsnUpdatePanel（#1763 C2）：原本檢查「不是危險鈕、檢查中或下載中就變灰」改成真的掛載看畫出來的鈕，再確認殼把同樣的條件傳進去
-test('#2105 手機「檢查更新」鈕（在 AsnUpdatePanel）：不是危險鈕；檢查中或下載中變灰；殼傳的條件沒有變', async () => {
-  const mk = props => mountComponent(AsnUpdatePanel, { items: updateItems(capsAndroid), layout: 'stack', ...props })
-  for (const [props, disabled] of [[{}, false], [{ checking: true }, true], [{ busy: true }, true]]) {
-    const m = mk(props)
-    try {
-      const b = m.findByText(props.checking ? '檢查中…' : '檢查更新', 'button')
-      assert.ok(b, '有檢查更新鈕')
-      assert.equal(b.disabled, disabled)
-      assert.ok(!b.className.includes('st-danger'))
-    } finally { m.unmount() }
-  }
-  const tag = HTML.match(/<asn-update-panel\s[^>]*>/)?.[0] ?? ''
-  assert.match(tag, /:checking="upd\.checking"/)
-  assert.match(tag, /:busy="upd\.phase === 'downloading'"/)
-  assert.match(tag, /@check="checkUpdate\(true\)"/)
 })
 
 test('#2105 手機：m.js 註冊共用元件、m.html 載入 kit.css', () => {

@@ -6,17 +6,14 @@
 import { AsnCore } from '../../lib/core/core.mjs'
 import { pageNetwork, pageScreen } from '../../shells/page-screen.mjs'
 import { ATTRS_ANDROID, applyPlatformAttrs } from '../../shells/platform-attrs.mjs'
-import { getLocal } from '../../lib/settings/local-prefs.mjs'
 import { readUsageBar, writeUsageBar } from '../../lib/usage/usage-pref.mjs'
-import { plainMessage } from '../../lib/notice/plain-errors.mjs'
 import { patchWithFallback } from '../../lib/settings/settings-save.mjs'
 import { createPinsSync } from '../../lib/chat/pins-sync.mjs'
 import { READ_VISIBLE_POLL_MS } from '../../lib/chat/read-sync.mjs'
 import { canStart, errorText, phaseText } from '../../lib/account/login.mjs'
 import {
-  BANNER_MS, DEFAULT_PREFS, tabNav, UPDATE_CHECK_MS, afterBind, androidBridge, initialNav, initialUpdate,
-  installOutcome, normalizePrefs, notifyPlan, openDownloadsOnPhone, savePhotoOnPhone, PULL_TEXT, shouldAutoCheck, lastWords,
-  updateCheckErrorText, withAvailable, withFailure, withProgress
+  BANNER_MS, DEFAULT_PREFS, tabNav, UPDATE_CHECK_MS, afterBind, androidBridge, initialNav,
+  normalizePrefs, notifyPlan, openDownloadsOnPhone, savePhotoOnPhone, PULL_TEXT, lastWords
 } from '../../lib/mobile/mobile.mjs'
 import { sharePhoto } from '../../lib/photo/photo-inline.mjs'
 import { showResult } from '../../lib/core/ui-kit.mjs'
@@ -33,10 +30,9 @@ import { ARCHIVE_GROUP_KEY, setLocalArchiver } from '../../lib/partner/archive.m
 import { NOTICE_ID } from '../../lib/notice/notice.mjs'
 import { HOME_TAB, viewedChatId } from '../../lib/mobile/mobile.mjs'
 import { applySkin } from '../../lib/settings/skin.mjs'
-import { watchAndroidUpdateProgress } from '../../lib/core/progress-events.mjs'
 import {
   authApi, bindRustEvents, invoke, mobileAccountApi, mobileOpsApi, mobilePhotoApi, mobilePushApi,
-  mobileRelayApi, mobileStateApi, mobileUpdateApi, shellApi, store
+  mobileRelayApi, mobileStateApi, shellApi, store
 } from '../../lib/core/tauri.mjs'
 import { createRoomBellGate } from '../../lib/rooms/bell-rooms.mjs'
 import { createReloginWatch } from '../../lib/account/relogin-bar.mjs'
@@ -174,32 +170,10 @@ export const query = ref(''), collapsed = reactive({ [ARCHIVE_GROUP_KEY]: true }
 export const banner = ref(null), shake = ref(false), refreshing = ref(false)
 // 結果提示走共用的 showResult（ui-kit，電腦同一份；成功 4 秒、失敗 6 秒自己消失）。給只傳「文字（、種類）」的 lib 回呼用，預設成功
 export const notifyResult = (text, kind = 'ok') => showResult(kind, text)
-// 自動更新（自行安裝版才有；Rust 端與外殼都沒編進 Google Play 版）。測試用的清單網址只收 127.0.0.1（Rust 端再擋一次）
-export const upd = reactive(initialUpdate())
 export const ownerName = ref('')   // 帳號層的名字（租戶稱呼）
-const updTestUrl = (() => getLocal('asnUpdateTestUrl') || null)()
-const updArgs = () => (updTestUrl ? { url: updTestUrl } : {})
-export async function checkUpdate(manual = false) {
-  if (!upd.enabled || upd.checking || upd.phase === 'downloading') return
-  upd.checking = true; if (manual) upd.manual = ''
-  try {
-    const found = await mobileUpdateApi.check(updArgs())
-    Object.assign(upd, withAvailable(upd, found), { checked: 'ok' })
-    if (manual) upd.manual = found?.available ? `有新版本 ${found.version}。` : '目前已是最新版。'
-  } catch (e) { upd.checked = 'error'; if (manual) upd.manual = updateCheckErrorText(e.message) } finally { upd.checking = false }   // 官網連不上、回錯誤一律說「暫時無法檢查更新」，不顯示原始錯誤
-}
-export async function startUpdate() {
-  if (upd.phase === 'downloading') return
-  Object.assign(upd, withProgress(upd, { done: 0, total: 0 }), { error: '', hint: '' })
-  try {
-    const r = await mobileUpdateApi.download(updArgs())   // Rust 端下載並驗 sha256，不符就拒絕
-    const out = installOutcome(bridge ? bridge.installApk(r.path) : 'unsupported')
-    upd.phase = 'available'; upd.hint = out.hint
-  } catch (e) { Object.assign(upd, withFailure(upd, plainMessage(e))) }
-}
 export let core = null
 export const roomsHook = {}   // 群組更新的入口（畫面掛上後才有；門鈴與回到前景用）
-export const releasesHook = {}   // 版本紀錄重讀的入口（畫面掛上後才有；跟著 6 小時的更新檢查）
+export const releasesHook = {}   // 版本紀錄重讀的入口（畫面掛上後才有；每 6 小時一次）
 export const roomBells = createRoomBellGate({ refresh: () => void roomsHook.refresh?.() })   // 哪一聲門鈴要重抓群組清單（#2161 B1）
 export const lastMap = reactive({})   // 夥伴 id → 最後說的一句話（名單第三行）
 export const refreshLast = id => { lastMap[id] = lastWords(core?.logOf(id)) }
@@ -277,9 +251,7 @@ watch([me, prefs, devPrefs, ownerName, lastChat, () => nav.tab, () => nav.chat],
   startCallPoll({ anyCall: () => callOn.value, pull: why => core.pull(why) })   // 通話中每 2 秒多收一次信，結束就停
   core.on('relay-bell', p => { void core.pull('bell'); core.refreshRosterSoon(); roomBells.ring(p) })   // #2038 PR-5；Rust 端的門鈴（前景時有效）
   await core.hub.ready()   // #2038 PR-5：舊寫法是 await 門鈴的註冊，等註冊完才往下；這行保住同樣的啟動順序（零行為變化）
-  watchAndroidUpdateProgress(core.hub, { upd, withProgress })   // 只有「下載中」才套用（#2038 PR-2）
-  upd.enabled = bridge?.selfUpdateEnabled() === true
-  setInterval(() => { void releasesHook.refresh?.(); if (shouldAutoCheck(upd, prefs)) void checkUpdate() }, UPDATE_CHECK_MS)
+  setInterval(() => { void releasesHook.refresh?.() }, UPDATE_CHECK_MS)
   setInterval(() => { if (document.visibilityState === 'visible') void core.syncReads() }, READ_VISIBLE_POLL_MS)   // 別台讀過的紅點不用等 60 秒才消（#856）
   // 回到前景：立刻拉一次信、更新名單、補正在看的那位的往來記錄
   document.addEventListener('visibilitychange', () => {
@@ -288,7 +260,7 @@ watch([me, prefs, devPrefs, ownerName, lastChat, () => nav.tab, () => nav.chat],
     if (nav.tab === 'chats' && lastChat.value) { core.markRead(lastChat.value); void core.syncHistory(lastChat.value) }
     else if (viewedChatId({ tab: nav.tab, chat: nav.chat, lastChat: '' }) === NOTICE_ID) { core.markRead(NOTICE_ID); pushLog(NOTICE_ID) }
   })
-  startCore = async () => { void (shouldAutoCheck(upd, prefs) && checkUpdate()); await core.start(); sync(); push?.sync(); void (async () => { await syncPendingDeviceName(invoke, store(ONBOARD_STORE), { info, core, me }, { node: info.node, phone: true, notify: notifyResult }); await alignDeviceName(invoke, { info, core, me }, notifyResult) })() }   // 掛上畫面之後才開始（第一次收信要連網，不能讓畫面空等）
+  startCore = async () => { await core.start(); sync(); push?.sync(); void (async () => { await syncPendingDeviceName(invoke, store(ONBOARD_STORE), { info, core, me }, { node: info.node, phone: true, notify: notifyResult }); await alignDeviceName(invoke, { info, core, me }, notifyResult) })() }   // 掛上畫面之後才開始（第一次收信要連網，不能讓畫面空等）
 }
 
 // ---------- 導覽：每往下一層就推一筆瀏覽記錄，系統返回鍵＝上一頁（對話清單層再按才退到背景）；分頁與內頁的規則在 lib/mobile/mobile-nav.mjs ----------

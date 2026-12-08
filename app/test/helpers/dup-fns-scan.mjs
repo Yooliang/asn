@@ -17,7 +17,7 @@ const SKIP_DIRS = new Set(['node_modules', 'target', 'dist', 'gen', '.git', 'ven
 // release／ci 還混著原本在 tools、.github/scripts 的檔（搬前不在掃描範圍），所以這兩個資料夾只列原本在 scripts/ 的檔，掃描範圍和搬前一樣
 const JS_DIRS = ['ui', 'test/smoke', '../build', '../plugins']
 const JS_FILES = [
-  ...['bump', 'play-upload', 'play-version', 'prep', 'release-android-lib', 'release-android', 'release-ci', 'release-files', 'release-lib', 'release-play', 'release'].map(n => `../release/${n}.mjs`),
+  ...['bump', 'play-upload', 'play-version', 'prep', 'release-android-lib','release-ci', 'release-files', 'release-lib', 'release-play', 'release'].map(n => `../release/${n}.mjs`),
   ...['fixed-sleeps', 'run-tests', 'test-audit'].map(n => `../ci/${n}.mjs`),
 ]
 

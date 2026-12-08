@@ -1,13 +1,9 @@
 // 「更新」頁共用元件 AsnUpdatePanel 與版本記錄 AsnReleaseLog（#1763 C2，規格 U4）：電腦設定（lib/settings/settings-panel.mjs）與手機設定（m.html）都用這兩個。
-// 項目由 updateItems(caps, { selfInstall }) 產生，只用 F1 定好的能力名稱（shells/caps-*.mjs）：shellSelfUpdate＝這個平台的 ASN 會自己檢查、下載、安裝新版；
-// 「自動檢查」與「立即檢查」都掛在它上面（lib/settings/setting-needs.mjs 的 autoCheck、check-update），網頁版是 false，所以網頁不出現更新項目；沒有新增任何能力名稱。
-// Play 版與自行安裝版的分支照舊：手機的 shellSelfUpdate 是 true，但 Play 安裝的版本不能自己更新，這件事要到執行時才知道（外殼的 selfUpdateEnabled，m.js 的 upd.enabled），
-// 所以由殼把它當 selfInstall 傳進 updateItems：false 時項目只剩 'play'（畫「到 Play 商店更新」或原本那句說明）。判斷與文字都在 lib/update/play-update.mjs，沒有改。
+// 電腦的項目由 updateItems(caps) 產生，只用 F1 定好的能力名稱（shells/caps-*.mjs）：shellSelfUpdate＝這個平台的 ASN 會自己檢查、下載、安裝新版；
+// 「自動檢查」與「立即檢查」都掛在它上面（lib/settings/setting-needs.mjs 的 autoCheck、check-update）。手機與網頁是 false，不出現這兩項。
+// 手機由 Google Play 更新：殼傳 PLAY_ITEMS（畫「到 Play 商店更新」或說明句），判斷與文字在 lib/update/play-update.mjs。
 // 這兩個元件只負責畫與發事件：不碰 Tauri、不存任何東西。勾選用 toggle（on）、檢查用 check、開 Play 商店用 open-play、版本記錄讀失敗的「重試」用 retry。
-// 手機的勾選框原本是 v-model（只設 DOM 的 checked 屬性值、不寫 HTML 的 checked 屬性），改成 :checked 或 :checked.prop 都會讓 Vue 多寫一個 HTML 屬性 checked（為了表單重設），畫面雖然一樣但元素屬性不同；
-// 為了零差異，手機這一條仍用 v-model（綁元件裡的本地副本 local，跟著 autoCheck 走）。電腦原本就是 :checked，照舊。
-// 版面照殼的 data-layout（shells/platform-attrs.mjs）：split＝電腦（一張設定卡＋狀態）、stack＝手機（卡片，Play 版只有說明）。
-// 這一張只搬不改：兩種版面的標籤、順序、字都跟搬家前逐字相同；樣式在 ui/parts/update-panel.css（原本散在 style.css／mobile.css 的 chlog、m-rel、upd-status 規則搬進來）。
+// 版面照殼的 data-layout（shells/platform-attrs.mjs）：split＝電腦（一張設定卡＋狀態）、stack＝手機（卡片）。樣式在 ui/parts/update-panel.css。
 import { AsnButton } from '../lib/core/ui-kit.mjs'
 import { PLAY_BUTTON_LABEL, PLAY_LATEST_TEXT, PLAY_NOTICE_NOT_AUTO, playNewText } from '../lib/update/play-update.mjs'
 import { RETRY_LABEL } from '../lib/update/releases.mjs'
@@ -15,11 +11,12 @@ import { useLayout } from './layout.mjs'
 
 export const UPDATE_LAYOUTS = Object.freeze(['split', 'stack'])
 
-// 這張能力表下有哪些項目（順序：自動檢查、立即檢查；Play 版只有一個 play）。token＝設定值清單與 setting-needs 裡的標記，測試用它比對 needs。
-// selfInstall：這個版本能不能自己安裝新版（電腦一律 true；手機＝外殼的 selfUpdateEnabled，Play 安裝的是 false）。
-export function updateItems(caps, { selfInstall = true } = {}) {
+// 手機（Google Play 更新）的項目
+export const PLAY_ITEMS = Object.freeze([Object.freeze({ kind: 'play', key: 'play', token: 'play' })])
+
+// 這張能力表下有哪些自我更新項目（順序：自動檢查、立即檢查）。token＝設定值清單與 setting-needs 裡的標記，測試用它比對 needs。
+export function updateItems(caps) {
   if (caps?.shellSelfUpdate !== true) return []
-  if (selfInstall === false) return [{ kind: 'play', key: 'play', token: 'play' }]
   return [
     { kind: 'toggle', key: 'autoCheck', token: 'autoCheck' },
     { kind: 'check', key: 'check', token: 'check-update' },
@@ -30,25 +27,21 @@ export const AsnUpdatePanel = {
   name: 'AsnUpdatePanel',
   components: { AsnButton },
   props: {
-    items: { type: Array, default: () => [] },                                // updateItems(caps, …) 的結果；空的整塊不顯示
+    items: { type: Array, default: () => [] },                                // updateItems(caps) 或 PLAY_ITEMS；空的整塊不顯示
     layout: { type: String, default: 'split' },                               // split＝電腦、stack＝手機（填別的值一律當 split）
-    autoCheck: { type: Boolean, default: false },                             // 「自動檢查」的現值：電腦是 st.autoCheck，手機是 prefs.autoUpdate
-    checking: { type: Boolean, default: false },                              // 正在檢查（按鈕變灰；手機的字變「檢查中…」）
-    busy: { type: Boolean, default: false },                                  // 正在安裝或下載（按鈕變灰）
+    autoCheck: { type: Boolean, default: false },                             // 「自動檢查」的現值（電腦）
+    checking: { type: Boolean, default: false },                              // 正在檢查（按鈕變灰）
+    busy: { type: Boolean, default: false },                                  // 正在安裝（按鈕變灰）
     status: { type: Object, default: () => ({ tone: '', head: '', lines: [] }) },   // 電腦的狀態：{ tone, head, lines }
-    manual: { type: String, default: '' },                                    // 手機按了「檢查更新」之後的一句結果
-    play: { type: Object, default: () => ({ kind: 'unknown' }) },             // Play 版的畫面狀態（playUpdateView 的結果）：new／latest／unknown
+    play:{ type: Object, default: () => ({ kind: 'unknown' }) },             // Play 版的畫面狀態（playUpdateView 的結果）：new／latest／unknown
   },
   emits: ['toggle', 'check', 'open-play'],
   setup(props) {
     const { computed } = globalThis.Vue
     const { stack, lay } = useLayout(props)
     const has = kind => props.items.some(i => i.kind === kind)
-    const { ref, watch } = globalThis.Vue
-    const local = ref(props.autoCheck)   // 手機勾選框的現值（v-model 用的本地副本，跟著 autoCheck 走）
-    watch(() => props.autoCheck, v => { local.value = v })
     const playText = computed(() => (props.play.kind === 'new' ? playNewText(props.play.version) : ''))
-    return { stack, lay, has, local, playText, PLAY_BUTTON_LABEL, PLAY_LATEST_TEXT, PLAY_NOTICE_NOT_AUTO }
+    return { stack, lay, has, playText, PLAY_BUTTON_LABEL, PLAY_LATEST_TEXT, PLAY_NOTICE_NOT_AUTO }
   },
   template: `<template v-if="!stack">
     <section v-if="has('toggle') || has('check')" class="set-card asn-update-card" :class="lay" aria-label="更新">
@@ -64,12 +57,7 @@ export const AsnUpdatePanel = {
   </template>
   <template v-else>
     <div v-if="items.length" class="m-card m-form asn-update-card" :class="lay">
-      <template v-if="has('toggle') || has('check')">
-        <label v-if="has('toggle')" class="m-check"><input type="checkbox" v-model="local" @change="$emit('toggle', $event.target.checked)"> 自動檢查新版本</label>
-        <asn-button v-if="has('check')" :disabled="checking || busy" @click="$emit('check')">{{ checking ? '檢查中…' : '檢查更新' }}</asn-button>
-        <p class="m-note" v-if="manual" role="status">{{ manual }}</p>
-      </template>
-      <template v-else-if="has('play') && play.kind === 'new'">
+      <template v-if="has('play') && play.kind === 'new'">
         <p class="m-note" role="status">{{ playText }}</p>
         <asn-button @click="$emit('open-play')">{{ PLAY_BUTTON_LABEL }}</asn-button>
       </template>

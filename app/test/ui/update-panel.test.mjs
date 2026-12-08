@@ -1,11 +1,11 @@
 // 「更新」頁共用元件 AsnUpdatePanel 與版本記錄 AsnReleaseLog（#1763 C2，U4）：電腦（split）與手機（stack）用同一個元件，畫面只搬不改。
 // 守門：三張能力表 × 三套外觀都渲染得出來；網頁（shellSelfUpdate 是 false）更新項目不出現；updateItems 的結果跟 setting-needs／設定值清單的平台欄一致；
-// Play 版與自行安裝版的分支照舊（判斷在 lib/update/play-update.mjs，殼只把 upd.enabled 傳成 selfInstall）；版本記錄照舊顯示、重試送事件；
+// 手機固定傳 PLAY_ITEMS（判斷在 lib/update/play-update.mjs）；版本記錄照舊顯示、重試送事件；
 // 兩個殼真的掛載確認版面（電腦 is-split、手機 is-stack）；舊的 chlog／m-rel／upd-status 樣式規則已從 style.css、mobile.css 刪掉，新規則只在 parts/update-panel.css。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { AsnReleaseLog, AsnUpdatePanel, updateItems } from '../../ui/parts/update-panel.mjs'
+import { AsnReleaseLog, AsnUpdatePanel, PLAY_ITEMS, updateItems } from '../../ui/parts/update-panel.mjs'
 import { PLAY_BUTTON_LABEL, PLAY_LATEST_TEXT, PLAY_NOTICE_NOT_AUTO, playNewText, playUpdateView } from '../../ui/lib/update/play-update.mjs'
 import { RETRY_LABEL, UNREADABLE_TEXT } from '../../ui/lib/update/releases.mjs'
 import { settingNeeds } from '../../ui/lib/settings/setting-needs.mjs'
@@ -47,7 +47,6 @@ for (const [pname, caps, attrs] of PLATFORMS) {
 test('網頁（shellSelfUpdate 是 false）：updateItems 是空的，兩種版面都不畫任何更新項目', () => {
   assert.equal(capsWeb.shellSelfUpdate, false)
   assert.deepEqual(updateItems(capsWeb), [])
-  assert.deepEqual(updateItems(capsWeb, { selfInstall: false }), [])
   assert.deepEqual(updateItems(undefined), [])
   for (const layout of ['split', 'stack']) {
     const m = mountComponent(AsnUpdatePanel, { items: updateItems(capsWeb), layout, autoCheck: true, status: STATUS, play: { kind: 'new', version: '9.9.9' } })
@@ -55,7 +54,7 @@ test('網頁（shellSelfUpdate 是 false）：updateItems 是空的，兩種版�
   }
 })
 
-test('文字與順序照搬家前：電腦「自動檢查更新」→「立即檢查」→ 狀態；手機「自動檢查新版本」→「檢查更新」', () => {
+test('文字與順序照搬家前：電腦「自動檢查更新」→「立即檢查」→ 狀態', () => {
   const d = mountComponent(AsnUpdatePanel, upProps(capsDesktop, ATTRS_DESKTOP))
   try {
     assert.equal(d.find('label.chk span').textContent, '自動檢查更新')
@@ -66,20 +65,10 @@ test('文字與順序照搬家前：電腦「自動檢查更新」→「立即�
     assert.equal(d.find('.upd-status.tone-ok').getAttribute('role'), 'status')
     assert.equal(d.find('section').getAttribute('aria-label'), '更新')
   } finally { d.unmount() }
-  const s = mountComponent(AsnUpdatePanel, { items: updateItems(capsAndroid), layout: 'stack', autoCheck: false, manual: '目前已是最新版。' })
-  try {
-    assert.equal(s.find('label.m-check').textContent.trim(), '自動檢查新版本')
-    assert.equal(s.find('input').checked, false)
-    assert.equal(s.find('input').hasAttribute('checked'), false, '手機原本是 v-model，不會有 HTML 的 checked 屬性（:checked 會多寫一個）')
-    assert.equal(s.find('button').textContent.trim(), '檢查更新')
-    assert.equal(s.find('p.m-note').textContent, '目前已是最新版。')
-    assert.equal(s.find('p.m-note').getAttribute('role'), 'status')
-    assert.ok(s.find('.m-card.m-form.is-stack'))
-  } finally { s.unmount() }
 })
 
-test('按鈕與勾選送對的事件：toggle 帶勾選後的值、check 不帶值；檢查中（手機寫「檢查中…」）或安裝下載中變灰', async () => {
-  for (const [caps, attrs] of [[capsDesktop, ATTRS_DESKTOP], [capsAndroid, ATTRS_ANDROID]]) {
+test('按鈕與勾選送對的事件：toggle 帶勾選後的值、check 不帶值；檢查中或安裝下載中變灰', async () => {
+  for (const [caps, attrs] of [[capsDesktop, ATTRS_DESKTOP]]) {
     const m = mountComponent(AsnUpdatePanel, upProps(caps, attrs))
     try {
       await m.trigger(m.find('input'), 'change', { checked: false })
@@ -91,7 +80,6 @@ test('按鈕與勾選送對的事件：toggle 帶勾選後的值、check 不帶�
       const b = mountComponent(AsnUpdatePanel, upProps(caps, attrs, extra))
       try {
         assert.equal(b.find('button').disabled, true, JSON.stringify(extra))
-        if (extra.checking && attrs.layout === 'stack') assert.equal(b.find('button').textContent.trim(), '檢查中…')
         await b.trigger(b.find('button'), 'click')
         assert.equal((b.emitted('check') ?? []).length, 0, '變灰就不送')
       } finally { b.unmount() }
@@ -99,12 +87,13 @@ test('按鈕與勾選送對的事件：toggle 帶勾選後的值、check 不帶�
   }
 })
 
-// ---- Play 版與自行安裝版的分支（照舊）----
+// ---- 手機（Google Play 更新）----
 const ROWS = v => [{ version: v, date: '', lines: [], platforms: ['官網', 'Play'] }]
-const playMount = play => mountComponent(AsnUpdatePanel, { items: updateItems(capsAndroid, { selfInstall: false }), layout: 'stack', autoCheck: true, manual: '不該出現', play })
+const playMount = play => mountComponent(AsnUpdatePanel, { items: PLAY_ITEMS, layout: 'stack', autoCheck: true, play })
 
-test('Play 版（selfInstall false）：不畫勾選與檢查，只有 Play 的說明；有新版＝新版本字樣＋到 Play 商店更新；已是最新；讀不到維持原句', async () => {
-  assert.deepEqual(updateItems(capsAndroid, { selfInstall: false }).map(i => i.kind), ['play'])
+test('手機：不畫勾選與檢查，只有 Play 的說明；有新版＝新版本字樣＋到 Play 商店更新；已是最新；讀不到維持原句', async () => {
+  assert.deepEqual(updateItems(capsAndroid), [])
+  assert.deepEqual(PLAY_ITEMS.map(i => i.kind), ['play'])
   const nw = playMount(playUpdateView({ phase: 'ok', entries: ROWS('0.2.14') }, '0.2.10'))
   try {
     assert.equal(nw.findAll('input').length, 0)
@@ -112,7 +101,6 @@ test('Play 版（selfInstall false）：不畫勾選與檢查，只有 Play 的�
     assert.equal(nw.find('p.m-note').getAttribute('role'), 'status')
     assert.equal(nw.findAll('button').length, 1)
     assert.equal(nw.find('button').textContent.trim(), PLAY_BUTTON_LABEL)
-    assert.ok(!nw.container.textContent.includes('不該出現'), 'Play 版不顯示手動檢查的結果句')
     await nw.trigger(nw.find('button'), 'click')
     assert.equal(nw.emitted('open-play').length, 1)
   } finally { nw.unmount() }
@@ -122,11 +110,6 @@ test('Play 版（selfInstall false）：不畫勾選與檢查，只有 Play 的�
     const u = playMount(playUpdateView(rel, '0.2.10'))
     try { assert.equal(u.findAll('p').length, 1); assert.equal(u.find('p').textContent, PLAY_NOTICE_NOT_AUTO); assert.equal(u.find('p').getAttribute('role'), null); assert.equal(u.findAll('button').length, 0) } finally { u.unmount() }
   }
-})
-
-test('自行安裝版（selfInstall 預設 true）：不管 play 傳什麼，都不畫 Play 的字', () => {
-  const m = mountComponent(AsnUpdatePanel, { items: updateItems(capsAndroid), layout: 'stack', autoCheck: true, play: { kind: 'new', version: '9.9.9' } })
-  try { assert.ok(!m.container.textContent.includes(PLAY_BUTTON_LABEL) && !m.container.textContent.includes(PLAY_NOTICE_NOT_AUTO) && !m.container.textContent.includes('有新版本')) } finally { m.unmount() }
 })
 
 // ---- 版本記錄 ----
@@ -183,11 +166,11 @@ test('updateItems 的每一項，在三張能力表下有沒有，跟設定值�
   }
 })
 
-test('沒有新增能力名稱：三張表都是 17 個（#2627 加了 biometric、qrShow、qrScan），更新用的是既有的 shellSelfUpdate；Play 的分支不是能力（執行時才知道）', () => {
+test('沒有新增能力名稱：三張表都是 17 個（#2627 加了 biometric、qrShow、qrScan），更新用的是既有的 shellSelfUpdate', () => {
   for (const c of [capsDesktop, capsAndroid, capsWeb]) assert.equal(Object.keys(c).length, 17)
-  assert.deepEqual([capsDesktop.shellSelfUpdate, capsAndroid.shellSelfUpdate, capsWeb.shellSelfUpdate], [true, true, false])
+  assert.deepEqual([capsDesktop.shellSelfUpdate, capsAndroid.shellSelfUpdate, capsWeb.shellSelfUpdate], [true, false, false])
   assert.ok(!Object.keys(capsAndroid).some(k => /play|store|selfUpdate$/i.test(k) && k !== 'shellSelfUpdate'))
-  assert.match(jsSource('ui/pages/m/m.js'), /updateItems\(capsAndroid, \{ selfInstall: !!upd\.enabled \}\)/, '手機把外殼執行時的 selfUpdateEnabled（upd.enabled）傳成 selfInstall')
+  assert.match(jsSource('ui/pages/m/m.js'), /updateList = PLAY_ITEMS\b/, '手機固定傳 Play 那一項')
 })
 
 // ---- 版面接線：手機一定畫 stack、電腦一定畫 split；元件預設是 split，所以手機漏傳 :layout 會靜默畫成電腦版面 ----
@@ -206,24 +189,19 @@ test('版面接線：電腦殼真的掛載，「更新」與版本記錄都畫�
 const TAG_PANEL = read('../../ui/pages/m/m.html').match(/<asn-update-panel\s[^>]*>/)?.[0]
 const TAG_LOG = read('../../ui/pages/m/m.html').match(/<asn-release-log\s[^>]*>/)?.[0]
 
-// 用 m.html 裡真的那兩行標籤當樣板；updateList、setAutoUpdate 從 m.js 原始碼取出來照原樣執行，殼的接線改壞測試會紅
-function hostFor(updEnabled, rel = { phase: 'ok', entries: [] }) {
+// 用 m.html 裡真的那兩行標籤當樣板；updateList、updateLayout 照 m.js 原始碼寫的來源取，殼的接線改壞測試會紅
+function hostFor(rel = { phase: 'ok', entries: [] }) {
   const js = jsSource('ui/pages/m/m.js')
-  const listSrc = /const (updateList = computed\([^\n]*?\)\)), updateLayout = (\w+)\.layout/.exec(js)
-  const setSrc = /const (setAutoUpdate = [^\n]*)/.exec(js)?.[1]
-  assert.ok(listSrc && setSrc, 'm.js 找不到 updateList／updateLayout／setAutoUpdate')
+  const listSrc = /const updateList = (\w+), updateLayout = (\w+)\.layout/.exec(js)
+  assert.ok(listSrc, 'm.js 找不到 updateList／updateLayout')
   const calls = []
   const Host = {
     components: { AsnUpdatePanel, AsnReleaseLog },
     setup() {
-      const { reactive, computed } = globalThis.Vue
-      const upd = reactive({ enabled: updEnabled, checking: false, phase: 'idle', manual: '' })
-      const prefs = reactive({ autoUpdate: true })
       const playView = playUpdateView(rel, '0.2.10')
-      const updateList = new Function('computed', 'updateItems', 'capsAndroid', 'upd', `${listSrc[1]}; return updateList`)(computed, updateItems, capsAndroid, upd)
+      const updateList = { PLAY_ITEMS }[listSrc[1]]
       const updateLayout = { ATTRS_ANDROID }[listSrc[2]].layout
-      const setAutoUpdate = new Function('prefs', `const ${setSrc}; return setAutoUpdate`)(prefs)
-      return { upd, prefs, playView, updateList, updateLayout, setAutoUpdate, relLog: LOG, relNote: '', rel: { phase: 'ok' }, checkUpdate: () => calls.push('check'), openPlay: () => calls.push('play'), loadRel: () => calls.push('retry') }
+      return { playView, updateList, updateLayout, relLog: LOG, relNote: '', rel: { phase: 'ok' }, openPlay: () => calls.push('play'), loadRel: () => calls.push('retry') }
     },
     template: `<div>${TAG_PANEL.replace(/>$/, '>')}</asn-update-panel>${TAG_LOG}</asn-release-log></div>`,
   }
@@ -238,29 +216,18 @@ test('版面接線：手機殼把 ATTRS_ANDROID.layout（stack）傳給兩個元
   assert.equal(/\bupdateLayout = (\w+)\.layout\b/.exec(js)?.[1], 'ATTRS_ANDROID', 'm.js 的 updateLayout 要取自 ATTRS_ANDROID')
   assert.match(js, /import \{[^}]*\bATTRS_ANDROID\b[^}]*\} from '\.\.\/\.\.\/shells\/platform-attrs\.mjs'/)
   assert.equal(ATTRS_ANDROID.layout, 'stack')
-  for (const enabled of [true, false]) {
-    const { Host } = hostFor(enabled)
-    const m = mountComponent(Host)
-    try {
-      assert.ok(m.find('.asn-update-card.is-stack'), `手機的更新卡要帶 is-stack（自行安裝 ${enabled}）`)
-      assert.ok(m.find('.asn-update-log.is-stack'), '手機的版本記錄要帶 is-stack')
-      assert.equal(m.find('.is-split'), null)
-      assert.equal(m.findAll('section').length, 0)
-    } finally { m.unmount() }
-  }
+  const { Host } = hostFor()
+  const m = mountComponent(Host)
+  try {
+    assert.ok(m.find('.asn-update-card.is-stack'), '手機的更新卡要帶 is-stack')
+    assert.ok(m.find('.asn-update-log.is-stack'), '手機的版本記錄要帶 is-stack')
+    assert.equal(m.find('.is-split'), null)
+    assert.equal(m.findAll('section').length, 0)
+  } finally { m.unmount() }
 })
 
-test('殼裡的接線（手機）：自行安裝版有勾選與檢查更新，按了改 prefs.autoUpdate、呼叫 checkUpdate；Play 版只有說明（有新版時按鈕呼叫 openPlay）；版本記錄重試呼叫 loadRel', async () => {
-  const a = hostFor(true)
-  const m = mountComponent(a.Host)
-  try {
-    assert.equal(m.findAll('input').length, 1)
-    await m.trigger(m.find('input'), 'change', { checked: false })
-    assert.equal(m.find('input').checked, false)
-    await m.trigger(m.findByText('檢查更新', 'button'), 'click')
-    assert.deepEqual(a.calls, ['check'])
-  } finally { m.unmount() }
-  const p = hostFor(false, { phase: 'ok', entries: ROWS('0.2.14') })
+test('殼裡的接線（手機）：只有 Play 的說明，有新版時按鈕呼叫 openPlay', async () => {
+  const p = hostFor({ phase: 'ok', entries: ROWS('0.2.14') })
   const n = mountComponent(p.Host)
   try {
     assert.equal(n.findAll('input').length, 0)

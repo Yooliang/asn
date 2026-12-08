@@ -112,7 +112,7 @@ export const ITEM_NEEDS = build(
   // 十、用量
   group(['claudeLocalLogs'], 'usage-refresh'),
   // 十一、更新
-  group(['shellSelfUpdate'], 'autoCheck', 'prefs.autoUpdate', 'file.me.autoUpdate'),
+  group(['shellSelfUpdate'], 'autoCheck', 'file.me.autoUpdate'),
   group(['shellSelfUpdate'], 'check-update'),
   group([], 'releases-retry'),
   // 十二、關於
@@ -134,7 +134,6 @@ export const ITEM_NEEDS = build(
   group([], 'file.me.pendingDeviceName', 'file.me.pendingDeviceNameBase'),
   group([], 'file.local.asnCloudNodes'),
   group([], 'file.local.asnNoticeDismissedBatch'),
-  group([], 'file.local.asnUpdateTestUrl'),
   group([], 'file.onboard.done'),
   group([], 'file.settings.old_names'),
   group(['hostAgents'], 'file.agent-setup-prefs.remote_allow_install'),

@@ -57,7 +57,7 @@ export const fakeTable = ({ signedIn = true, needsLogin = false } = {}) => ({
   launch_cwd_candidates: [],
   update_remote_status: null,
   win_ctl: null, set_presence: null, device_name_align: { state: 'ok' }, set_tray_unread: null, show_main: null, close_panels: null, close_chats: null, capture_ui_ready: null,
-  // 故意沒放的指令（例如 android_update_check、ai_cli_detect）：呼叫會被拒絕，模擬真機沒註冊它的情況
+  // 故意沒放的指令（例如 ai_cli_detect）：呼叫會被拒絕，模擬真機沒註冊它的情況
 })
 
 // 遮罩檢查（#536）：steps＝依序點的 [選擇器, 文字]，mask＝遮罩選擇器，cover＝必須被遮罩蓋住的區塊

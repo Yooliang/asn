@@ -221,14 +221,6 @@ class AsnBridge(private val activity: MainActivity) {
     return cursor.use { if (it.moveToFirst()) ExportedItem.HERE else ExportedItem.GONE }
   }
 
-  /** 自行安裝版的自動更新：這個版本有沒有（Play 版回 false） */
-  @JavascriptInterface
-  fun selfUpdateEnabled(): Boolean = SelfUpdate.ENABLED
-
-  /** 把下載好的更新檔交給系統安裝程式。回 ok／need_permission／error／unsupported */
-  @JavascriptInterface
-  fun installApk(path: String): String = SelfUpdate.install(activity, path)
-
   // ---------- 偽通話（#99）：安卓內建的語音辨識與語音合成，見 CallVoice.kt；事件由它推回網頁 ----------
   @JavascriptInterface fun callAvailable(): Boolean = activity.callVoice.available()
   /** 麥克風權限：granted／ask */

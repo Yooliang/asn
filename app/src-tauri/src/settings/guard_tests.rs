@@ -85,7 +85,6 @@ const PENDING_ATOMIC: &[(&str, usize)] = &[
     // ---- #2232 B 新掃出的 .part／.new 暫存：都是下載或安裝可執行檔／金鑰輪換，不是寫設定 ----
     ("agent_setup/agy_install.rs", 1),      // agy.exe.new：安裝時先放新版執行檔再換名
     ("agent_setup/verified_install.rs", 2), // 下載到 .part 驗證後換名，與清掃殘留的 .part
-    ("android/android.rs", 1),                      // 下載 apk 到 .part 再換名
     // ---- 金鑰類：刻意不併，維持自己的寫法（建檔就是 0600、檔名帶 pid 與序號，不能經過預設權限）----
     ("device/device_id.rs", 1),          // 設備金鑰換檔 replace_scrubbed 的 `.new` 暫存（#2232 B 新增）；寫私有檔本體搬到 util/private_fs.rs（#2863）
     ("util/private_fs.rs", 1),           // write_private：全專案寫私有檔的唯一出口（建檔就是 0600、檔名帶 pid；#2863）

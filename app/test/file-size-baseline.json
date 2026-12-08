@@ -51,12 +51,12 @@
     "test/tools/play-upload.test.mjs": 514,
     "test/tools/release-workflow-guard.test.mjs": 827,
     "test/ui/account-roster.test.mjs": 547,
-    "test/ui/android.test.mjs": 602,
+    "test/ui/android.test.mjs": 578,
     "test/ui/event-gate.test.mjs": 566,
     "test/ui/mobile-known-peers.test.mjs": 548,
     "test/ui/name-key-guard.test.mjs": 772,
     "test/ui/photo.test.mjs": 530,
     "test/ui/pr-checklist.test.mjs": 795,
-    "test/ui/smoke-ui.test.mjs": 508
+    "test/ui/smoke-ui.test.mjs": 507
   }
 }

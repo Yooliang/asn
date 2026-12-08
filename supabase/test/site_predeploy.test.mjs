@@ -251,11 +251,11 @@ test('跟 Rust 一樣算：長度是 UTF-8 位元組、U+0080～U+009F 也是控
   assert.equal(installerUrlProblem(`${BASE}/update/a\u00a0b.apk`, BASE, { android: true }), '')
 })
 
-test('白名單跟舊版 App（android_update.rs 的 url_allowed）同一套：前綴與禁止的字元', () => {
-  const rs = fs.readFileSync(new URL('../../app/src-tauri/src/android/android_update.rs', import.meta.url), 'utf8')
-  assert.match(rs, new RegExp(`pub const UPDATE_PREFIX: &str = "${BASE.replace(/\./g, '\\.')}/update/";`))
-  assert.match(rs, /url\.len\(\) > 300/)
-  for (const c of ['contains("..")', "contains('@')", "contains('?')", "contains('#')"]) assert.ok(rs.includes(`rest.${c}`), `Rust 白名單有 rest.${c}`)
+test('舊版 App 的網址白名單（固定規則）：只收官網 update/ 底下，禁止的字元與超長都不收', () => {
+  const problem = u => installerUrlProblem(u, BASE, { android: true })
+  assert.equal(problem(`${BASE}/update/ASN_0.1.104_android.apk`), '')
+  for (const rest of ['../a.apk', 'a@b.apk', 'a.apk?x=1', 'a.apk#x', 'a b.apk', 'a\\b.apk', 'a"b.apk', "a'b.apk", 'a<b>.apk', `${'a'.repeat(300)}.apk`]) assert.notEqual(problem(`${BASE}/update/${rest}`), '', rest)
+  assert.notEqual(problem(`${BASE}/other/a.apk`), '')
 })
 
 test('清單的檔名要是轉址認得的（ASN_<版本>_x64-setup.exe／ASN_<版本>_android.apk），不然轉不到 GitHub', () => {

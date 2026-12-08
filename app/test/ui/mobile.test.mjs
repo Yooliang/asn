@@ -1,8 +1,8 @@
 // 手機版（安卓）的純邏輯：單欄導覽、名單分組、提示規則、外殼橋、登入後的下一步。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { EDGE_PX, TABS, chatNav, TAB_LABEL, indicatorPos, pagerShift, swipeLock, swipeStartOk, swipeTarget, tabIndex, tabNav, SWIPE_BLOCK_SELECTOR, COMMIT_FRAC, ASN_BADGE, BACKFILL_MAX, LAST_WORDS_MAX, accountDisplayName, backfillQueue, lastWords, vendorBadgeHtml, PTR_LOADING_H, PTR_MAX, PTR_THRESHOLD, PULL_TEXT, UPDATE_LATEST, UPDATE_UNAVAILABLE, pageNav, opsNav, urlsNav, pullHeight, pullPhase, pullRatio, shouldRefreshOnRelease, updateCheckErrorText } from '../../ui/lib/mobile/mobile.mjs'
-import { BANNER_MS, DEFAULT_PREFS, MSG_VIBRATE_MS, NUDGE_VIBRATE_MS, UPDATE_CHECK_MS, afterBind, bannerText, sideloadLastText, SIDELOAD_LAST_TEXT, buttonLabel, initialUpdate, installOutcome, progressText, shouldAutoCheck, withAvailable, withFailure, withProgress, androidBridge, initialNav, meNav, normalizeNav, normalizePrefs, notifyPlan, rosterGroups, savePhotoOnPhone } from '../../ui/lib/mobile/mobile.mjs'
+import { EDGE_PX, TABS, chatNav, TAB_LABEL, indicatorPos, pagerShift, swipeLock, swipeStartOk, swipeTarget, tabIndex, tabNav, SWIPE_BLOCK_SELECTOR, COMMIT_FRAC, ASN_BADGE, BACKFILL_MAX, LAST_WORDS_MAX, accountDisplayName, backfillQueue, lastWords, vendorBadgeHtml, PTR_LOADING_H, PTR_MAX, PTR_THRESHOLD, PULL_TEXT, pageNav, opsNav, urlsNav, pullHeight, pullPhase, pullRatio, shouldRefreshOnRelease } from '../../ui/lib/mobile/mobile.mjs'
+import { BANNER_MS, DEFAULT_PREFS, MSG_VIBRATE_MS, NUDGE_VIBRATE_MS, afterBind, androidBridge, initialNav, meNav, normalizeNav, normalizePrefs, notifyPlan, rosterGroups, savePhotoOnPhone } from '../../ui/lib/mobile/mobile.mjs'
 import { totalUnread } from '../../ui/lib/settings/prefs.mjs'
 import { groupHeading } from '../../ui/lib/roster/tabs.mjs'
 import { launchPage } from '../../ui/lib/mobile/mobile-fourth.mjs'
@@ -72,9 +72,9 @@ test('提示：只有訊息與震動會提示；正在看的對話不跳橫幅�
 })
 
 test('設定：壞值退回預設，震動提示預設只開對方傳來的震動', () => {
-  assert.deepEqual(normalizePrefs(null), { vibrateMsg: false, vibrateNudge: true, autoUpdate: true, push: true, skin: 'aero', chatPins: { pins: [], unpinned: [], rev: 0 }, voice: { tts_voice: '', tts_auto: false, stt_lang: 'zh' } })
-  assert.deepEqual(normalizePrefs({ vibrateMsg: true, vibrateNudge: false, autoUpdate: false }), { vibrateMsg: true, vibrateNudge: false, autoUpdate: false, push: true, skin: 'aero', chatPins: { pins: [], unpinned: [], rev: 0 }, voice: { tts_voice: '', tts_auto: false, stt_lang: 'zh' } }, '自動檢查可以關')
-  assert.deepEqual(normalizePrefs({ vibrateMsg: 'yes', vibrateNudge: 0, autoUpdate: 'no' }), { vibrateMsg: false, vibrateNudge: true, autoUpdate: true, push: true, skin: 'aero', chatPins: { pins: [], unpinned: [], rev: 0 }, voice: { tts_voice: '', tts_auto: false, stt_lang: 'zh' } }, '只認真正的布林')
+  assert.deepEqual(normalizePrefs(null), { vibrateMsg: false, vibrateNudge: true, push: true, skin: 'aero', chatPins: { pins: [], unpinned: [], rev: 0 }, voice: { tts_voice: '', tts_auto: false, stt_lang: 'zh' } })
+  assert.deepEqual(normalizePrefs({ vibrateMsg: true, vibrateNudge: false }), { vibrateMsg: true, vibrateNudge: false, push: true, skin: 'aero', chatPins: { pins: [], unpinned: [], rev: 0 }, voice: { tts_voice: '', tts_auto: false, stt_lang: 'zh' } })
+  assert.deepEqual(normalizePrefs({ vibrateMsg: 'yes', vibrateNudge: 0 }), { vibrateMsg: false, vibrateNudge: true, push: true, skin: 'aero', chatPins: { pins: [], unpinned: [], rev: 0 }, voice: { tts_voice: '', tts_auto: false, stt_lang: 'zh' } }, '只認真正的布林')
   assert.equal(normalizePrefs({ skin: 'modern' }).skin, 'modern'); assert.equal(normalizePrefs({ skin: 'neon' }).skin, 'aero', '外觀壞值退回復古 Aero（舊使用者升級後樣子不變）')
 })
 
@@ -115,50 +115,6 @@ test('登入後：新建節點要重開（有外殼自動重開），已有節�
   assert.deepEqual(afterBind({ state: 'created', restart_failed: '請自己重新開啟' }, b), { action: 'ask', text: '請自己重新開啟' }, '#2204 重啟失敗要顯示提示')
 })
 
-test('自動更新：發現新版 → 橫幅文字與按鈕；下載中顯示進度；失敗可重試；沒有新版或 Play 版什麼都不顯示', () => {
-  let u = initialUpdate()
-  assert.equal(bannerText(u), '')
-  u = withAvailable(u, { enabled: true, available: true, version: '0.1.33', line: '修正登入' })
-  assert.equal(u.phase, 'available'); assert.equal(bannerText(u), '有新版本 0.1.33：修正登入'); assert.equal(buttonLabel(u), '更新')
-  assert.equal(bannerText({ ...u, line: '' }), '有新版本 0.1.33')
-  u = withProgress(u, { done: 2_500_000, total: 10_000_000 })
-  assert.equal(u.phase, 'downloading'); assert.equal(bannerText(u), '下載中 25%')
-  assert.equal(progressText(5, 0), '下載中…'); assert.equal(progressText(20, 10), '下載中 100%')
-  assert.equal(withAvailable(u, { enabled: true, available: false }).phase, 'downloading', '下載中查到「沒有新版」不打斷下載')
-  u = withFailure(u, '下載中斷')
-  assert.equal(bannerText(u), '更新失敗：下載中斷'); assert.equal(buttonLabel(u), '重試')
-  assert.equal(bannerText(withFailure(u, '')), '更新失敗：更新失敗', '沒有原因時和電腦版一樣給預設字，不留空白')
-  assert.equal(withAvailable(initialUpdate(), { enabled: true, available: false }).phase, 'idle')
-  const play = withAvailable(initialUpdate(), { enabled: false })
-  assert.deepEqual([play.enabled, play.phase], [false, 'idle'], 'Play 版：Rust 回 enabled:false，畫面不出現更新')
-  assert.ok(UPDATE_CHECK_MS === 6 * 3600 * 1000)
-})
-
-test('自動更新：交給系統安裝程式的各種結果；沒有許可要引導使用者；自動檢查可關', () => {
-  assert.deepEqual(installOutcome('ok'), { ok: true, hint: '' })
-  assert.match(installOutcome('need_permission').hint, /允許/)
-  assert.match(installOutcome('unsupported').hint, /不提供/)
-  for (const r of ['error', undefined, '']) assert.equal(installOutcome(r).ok, false)
-  const on = { ...initialUpdate(), enabled: true }
-  assert.equal(shouldAutoCheck(on, { autoUpdate: true }), true)
-  assert.equal(shouldAutoCheck(on, { autoUpdate: false }), false, '設定可關閉自動檢查')
-  assert.equal(shouldAutoCheck({ ...on, phase: 'downloading' }, { autoUpdate: true }), false)
-  assert.equal(shouldAutoCheck(initialUpdate(), { autoUpdate: true }), false, '沒有更新功能（Play 版）就不查')
-  const b = androidBridge({ AsnAndroid: { vibrate() {}, selfUpdateEnabled: () => true, installApk: p => (p.endsWith('.apk') ? 'ok' : 'error') } })
-  assert.equal(b.selfUpdateEnabled(), true); assert.equal(b.installApk('/x/a.apk'), 'ok')
-  assert.equal(androidBridge({ AsnAndroid: { vibrate() {} } }).selfUpdateEnabled(), false, '外殼沒有這個方法＝沒有更新功能')
-  assert.equal(androidBridge({ AsnAndroid: { vibrate() {} } }).installApk('/x'), 'error')
-})
-
-test('最後一個自行安裝版：自行安裝版常駐提示改用 Google Play；Play 版、一般瀏覽器都不出現', () => {
-  const side = androidBridge({ AsnAndroid: { vibrate() {}, selfUpdateEnabled: () => true } })
-  assert.equal(sideloadLastText(side), SIDELOAD_LAST_TEXT)
-  assert.match(SIDELOAD_LAST_TEXT, /最後一個自行安裝版/); assert.match(SIDELOAD_LAST_TEXT, /先移除這個版本/); assert.match(SIDELOAD_LAST_TEXT, /Play 搜尋 ASN/)
-  assert.equal(sideloadLastText(androidBridge({ AsnAndroid: { vibrate() {}, selfUpdateEnabled: () => false } })), '', 'Play 版不出現')
-  assert.equal(sideloadLastText(androidBridge({ AsnAndroid: { vibrate() {} } })), '', '外殼沒有這個方法（舊外殼／Play 版）不出現')
-  assert.equal(sideloadLastText(null), '', '一般瀏覽器、電腦版不出現')
-})
-
 test('下拉重整：拉動有阻尼與上限；到門檻才算「放開重新整理」；沒到門檻或更新中放開不更新', () => {
   assert.equal(pullHeight(-20), 0); assert.equal(pullHeight(0), 0)
   assert.equal(pullHeight(100), 50); assert.equal(pullHeight(10_000), PTR_MAX, '有上限')
@@ -170,11 +126,6 @@ test('下拉重整：拉動有阻尼與上限；到門檻才算「放開重新�
   assert.equal(shouldRefreshOnRelease(PTR_THRESHOLD - 1, false), false)
   assert.equal(shouldRefreshOnRelease(PTR_MAX, true), false, '更新中不重複觸發')
   assert.ok(PTR_LOADING_H >= 76 && PTR_LOADING_H <= PTR_MAX, '更新中那塊要放得下機器人與文字（高度夠）')
-})
-
-test('檢查更新失敗：不顯示原始錯誤（狀態碼、英文），一律「暫時無法檢查更新」；沒有新版是「目前已是最新版」', () => {
-  for (const raw of ['更新伺服器回應異常（500）', 'error sending request for url (https://x)', 'HTTP 404', undefined, '']) assert.equal(updateCheckErrorText(raw), '暫時無法檢查更新')
-  assert.equal(UPDATE_UNAVAILABLE, '暫時無法檢查更新'); assert.equal(UPDATE_LATEST, '目前已是最新版')
 })
 
 test('我的名字（帳號層）：用租戶稱呼；還是預設稱呼或沒取到就退到 email 帳號部分，再沒有就「我」', () => {

@@ -56,15 +56,14 @@ test('開 Play：直接開 https 網址；失敗回 false', async () => {
   assert.deepEqual(seen, ['https://play.google.com/store/apps/details?id=tw.yooliang.asn'])
   assert.equal(await openPlayStore(async () => { throw new Error('no') }), false)
 })
-test('設定列表「更新」列摘要：跟更新頁同一個判斷（有新版／已是最新／讀不到維持原句），自動更新版不變', async () => {
+test('設定列表「更新」列摘要：跟更新頁同一個判斷（有新版／已是最新／讀不到維持原句）', async () => {
   const { mobileSettingRows } = await import('../../ui/lib/mobile/mobile-settings.mjs')
   const { catSummary } = await import('../../ui/lib/settings/settings-cats.mjs')
   const row = st => mobileSettingRows(st).find(r => r.key === 'update').summary
-  const s = playView => row({ updateEnabled: false, playView })
+  const s = playView => row({ playView })
   assert.equal(s(playUpdateView(ok(rows), '0.2.10')), '有新版本 0.2.14')
   assert.equal(s(playUpdateView(ok(rows), '0.2.14')), '已是最新版本')
   assert.equal(s({ kind: 'unknown' }), '這個版本不提供自動檢查')
   assert.equal(s(undefined), '這個版本不提供自動檢查')
-  assert.equal(row({ updateEnabled: true, autoUpdate: true, playView: { kind: 'new', version: '9.9.9' } }), row({ updateEnabled: true, autoUpdate: true }))
-  assert.equal(catSummary('update', { updateEnabled: false, updateText: '有新版本 0.2.14' }, { mobile: true }), '有新版本 0.2.14', '三句由呼叫端傳進共用的 catSummary')
+  assert.equal(catSummary('update', { updateText: '有新版本 0.2.14' }, { mobile: true }), '有新版本 0.2.14', '三句由呼叫端傳進共用的 catSummary')
 })

@@ -8,10 +8,10 @@ import { addChangelogSection } from '../app/ui/lib/update/changelog.mjs'
 export const UPDATE_BASE = 'https://asnmessenger.web.app/update/'
 export const PLATFORM = 'windows-x86_64'
 
-// 發版腳本中止：印原因、結束碼 1（release.mjs、release-android.mjs 共用；release-play.mjs 的開頭是「建置中止」，自己留一份）
+// 發版腳本中止：印原因、結束碼 1（release.mjs 用；release-play.mjs 的開頭是「建置中止」，自己留一份）
 export const fail = m => { console.error(`發版中止：${m}`); process.exit(1) }
 
-// 開子行程的函式（release.mjs、release-android.mjs、release-play.mjs 共用；這裡只產生函式、不動作）：結束碼不是 0 就呼叫 fail。
+// 開子行程的函式（release.mjs、release-play.mjs 共用；這裡只產生函式、不動作）：結束碼不是 0 就呼叫 fail。
 // root、env、fail 由各腳本傳（env 內容與 fail 訊息各腳本不同）；label(cmd, args) 決定失敗訊息裡寫哪個名字（預設是命令本身的檔名；
 // release.mjs 的命令都是 node，改寫腳本檔名）。回傳的函式第三個參數 extra 可蓋掉 spawnSync 的選項
 export const makeRun = ({ root, env, fail, label = cmd => path.basename(cmd) }) => (cmd, args, extra = {}) => {

@@ -49,7 +49,7 @@
 |---|---|---|
 | ① | 資料表＋函式（只 SQL） | pglite：註冊／換新／取消；同一個權杖換節點時舊的被刪；不在線才回傳要推；60 秒一則；節點停用就不推；權限只給後台 |
 | ② | Edge：兩個動作＋送 FCM（FCM 呼叫可注入，測試不真的打 Google） | deno：參數檢查；送出的內容逐字等於固定文字（信裡放任何內容都一樣）；權杖失效會刪；log 不出現權杖；沒有設秘密時安靜不送；契約清單 |
-| ③ | Android：Firebase 相依、服務、通知頻道、權限、權杖上報 | 建置（play／sideload 兩個管道）；實機：App 關著時寄信會響、點通知打開 App 拉到信、60 秒內連寄只響一則、登出後不響 |
+| ③ | Android：Firebase 相依、服務、通知頻道、權限、權杖上報 | 建置；實機：App 關著時寄信會響、點通知打開 App 拉到信、60 秒內連寄只響一則、登出後不響 |
 | ④ | 設定頁開關、文案、文件、CHANGELOG | 前端測試；實機走一次設定頁；Play 表單 |
 
 - 上線順序照慣例：① 的 migration 先上並確認 → ② 部署 relay → ③④ 進候選版。
@@ -114,7 +114,7 @@
 - 若 Firebase 現行說明另列了診斷、安裝識別碼等其他資料類型，以 Google 當時的說明為準補進表單（本草稿未查證最新版，送審前必核對）。
 
 **權限宣告**
-- 我們自己宣告：`INTERNET`、`VIBRATE`、`RECORD_AUDIO`（通話，既有）、`POST_NOTIFICATIONS`（新，Android 13 以上，第一次才問、只問一次）；自行安裝版另有 `REQUEST_INSTALL_PACKAGES`（既有）。
+- 我們自己宣告：`INTERNET`、`VIBRATE`、`RECORD_AUDIO`（通話，既有）、`POST_NOTIFICATIONS`（新，Android 13 以上，第一次才問、只問一次）。
 - Firebase 套件合併進來的：`ACCESS_NETWORK_STATE`、`WAKE_LOCK`、`com.google.android.c2dm.permission.RECEIVE`（也可能還有以套件名稱命名的 `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`，那是內部用、非敏感）。這是以 firebase-messaging 一般會合併的為準；**待有 `google-services.json` 能建置之後，核對 merged manifest（`app/build/intermediates/merged_manifests/`）實際有哪些再改**。都屬一般權限，不需另外的敏感權限宣告。
 
 ## 更新說明草稿（0.2.12）

@@ -188,20 +188,6 @@ test('滿版：名單、我、對話三頁左右不留外距與外框', () => {
   }
 })
 
-test('自動更新只在自行安裝版：Rust 旗標、Gradle 管道、安裝權限、空殼分開；Play 版不含更新程式與安裝權限', () => {
-  const rs = read('src-tauri', 'src', 'android/android.rs')
-  assert.doesNotMatch(rs.split('mod sideload')[0], /reqwest::Client::new\(\)\.get\(&m\.url/, '下載網址只在 sideload 模組裡用')
-  const d = ['gen', 'android', 'app', 'src']
-  const play = read('src-tauri', ...d, 'play', 'java', 'tw', 'yooliang', 'asn', 'SelfUpdate.kt')
-  assert.match(play, /ENABLED = false/); assert.doesNotMatch(play.replace(/\/\/.*$/gm, ''), /Intent|FileProvider|canRequestPackageInstalls|INSTALL/, 'Play 版空殼不含安裝程式碼')
-  assert.match(read('src-tauri', ...d, 'main', 'res', 'xml', 'file_paths.xml'), /asn_updates/)
-  const main = fs.readdirSync(path.join(root, 'src-tauri', ...d, 'main', 'java', 'tw', 'yooliang', 'asn'))
-  assert.ok(!main.includes('SelfUpdate.kt'), '安裝程式不能放進共用的 main')
-  // 發版腳本：自行安裝版帶 sideload 旗標與管道變數；只用 debug 金鑰，不產生金鑰
-  const rel = read('../release', 'release-android.mjs')
-  assert.match(rel, /androidBuildEnv\(\{ fail, sideload: true \}\)/); assert.match(read('../release', 'release-android-lib.mjs'), /env\.ORG_GRADLE_PROJECT_asnDist = 'sideload'/); assert.match(rel, /'--features', 'sideload'/)
-})
-
 test('手機開新夥伴：只走要本人簽章的指令；不用電腦版不簽章的 relay_launch；不在線／未開放／沒登入不送出', () => {
   const m = /#\[cfg\(not\(desktop\)\)\]\n\s*let builder = builder\.invoke_handler\(tauri::generate_handler!\[([\s\S]*?)\]\);/.exec(lib)
   const names = m[1].split(',').map(s => s.trim().replace(/^\w+::/, '')).filter(Boolean)
@@ -297,16 +283,6 @@ test('名單頁：群組標題沒有開新夥伴按鈕、標題列沒有重新�
   for (const d of ['M 180 270 C 180 270, 160 360, 250 360', 'rx="75"', 'M 205 200 L 215 190 L 225 200']) assert.ok(logo.includes(d) && js.includes(d), `機器人圖形與 logo.svg 一致：${d}`)
   const anim = css.split('\n').filter(l => /^@keyframes m-ptr-/.test(l)).join('\n')
   assert.ok(anim.length > 0); assert.doesNotMatch(anim, /(width|height|top|left|margin)\s*:/, '動畫只動 transform，不觸發排版')
-})
-
-test('檢查更新失敗的文字：404＝目前已是最新版；連不上或其他錯誤＝暫時無法檢查更新；原始錯誤不外洩', () => {
-  const rs = read('src-tauri', 'src', 'android/android.rs')
-  const f = /async fn fetch_manifest[\s\S]*?\n    \}\n/.exec(rs)[0]
-  assert.match(f, /CheckStatus::NotFound => return Ok\(None\)/); assert.match(f, /CheckStatus::Unavailable => return Err\(MSG_UNAVAILABLE/)
-  assert.doesNotMatch(f, /format!\(|連不上更新伺服器|回應異常/, '不再把狀態碼或內部說明帶給畫面')
-  const js = jsSource('ui/pages/m/m.js')
-  assert.match(js, /updateCheckErrorText\(e\.message\)/); assert.match(js, /目前已是最新版/)
-  assert.doesNotMatch(js, /upd\.manual = e\.message/)
 })
 
 test('登入畫面 logo 只有一層框；App 圖示是機器人（自適應圖示＋各密度）', () => {

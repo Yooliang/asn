@@ -35,9 +35,7 @@ test('摘要：每列一行目前值；欄位缺少不丟錯', () => {
   assert.equal(rowSummary('me', { name: '擁有者', hasUpload: true }), '擁有者、已上傳大頭貼')
   assert.equal(rowSummary('me', { name: '  ', hasUpload: false }), '自動產生的大頭貼')
   assert.equal(rowSummary('notify', { vibrateNudge: true, vibrateMsg: false }), '對方傳震動時震動：開、新訊息輕震：關')
-  assert.equal(rowSummary('update', { updateEnabled: true, autoUpdate: true }), '自動檢查：開')
-  assert.equal(rowSummary('update', { updateEnabled: true, autoUpdate: false }), '自動檢查：關')
-  assert.equal(rowSummary('update', { updateEnabled: false, autoUpdate: true }), '這個版本不提供自動檢查')
+  assert.equal(rowSummary('update', {}), '這個版本不提供自動檢查')
   assert.equal(rowSummary('about', { version: '0.1.72' }), '版本 0.1.72')
   assert.equal(rowSummary('about', {}), '版本')
   assert.equal(rowSummary('devices', { devices: [{ online: true }, { online: false }, { online: true }] }), '3 台設備，2 台在線')
@@ -45,14 +43,13 @@ test('摘要：每列一行目前值；欄位缺少不丟錯', () => {
   for (const r of mobileSettingRows()) assert.equal(typeof r.summary, 'string')
 })
 
-test('手機與電腦共用同一個摘要函式：同一輸入的手機列與電腦摘要一字不差（設備、雲端代理、關於、個人不含名字、更新開關）', () => {
+test('手機與電腦共用同一個摘要函式：同一輸入的手機列與電腦摘要一字不差（設備、雲端代理、關於、個人不含名字）', () => {
   const devs = [{ online: true }, { online: false }]
   assert.equal(rowSummary('devices', { devices: devs }), catSummary('devices', { devices: devs }))
   assert.equal(rowSummary('cloud', {}), catSummary('cloud', {}))
   assert.equal(rowSummary('about', { version: '0.2.40' }), catSummary('about', { version: '0.2.40' }))
   assert.equal(rowSummary('me', { hasUpload: true }), catSummary('me', { hasUpload: true }))
   assert.equal(rowSummary('accounts', { accountCount: 3 }), catSummary('accounts', { accountCount: 3 }))
-  for (const on of [true, false]) assert.equal(rowSummary('update', { updateEnabled: true, autoUpdate: on }), catSummary('update', { autoCheck: on }))
 })
 
 test('手機專屬的說法：帳號 0 個、外觀只列外觀名、震動、更新三句（Play 版）；電腦版不受影響', () => {
@@ -64,24 +61,21 @@ test('手機專屬的說法：帳號 0 個、外觀只列外觀名、震動、�
   assert.ok(catSummary('look', { skin: 'modern', mode: 'merged' }).includes('自訂（Aero 風）'))
   assert.equal(rowSummary('notify', { vibrateNudge: false, vibrateMsg: true }), '對方傳震動時震動：關、新訊息輕震：開')
   assert.equal(catSummary('notify', { notify: { toast: true }, vibrateNudge: true }), notifySummary({ toast: true }), '電腦版不讀手機的震動欄位')
-  assert.equal(catSummary('update', { autoCheck: true, updateEnabled: false, updateText: '不應出現' }), '自動檢查：開', '電腦版不讀手機的更新欄位')
-  assert.equal(catSummary('update', { updateEnabled: false, updateText: '給手機的句子' }, { mobile: true }), '給手機的句子')
+  assert.equal(catSummary('update', { autoCheck: true, updateText: '不應出現' }), '自動檢查：開', '電腦版不讀手機的更新欄位')
+  assert.equal(catSummary('update', { updateText: '給手機的句子' }, { mobile: true }), '給手機的句子')
 })
 
-test('手機的邊角輸入與守門（#1763-12 加固）：帳號數壞值、個人不漏電腦句、更新預設句、未知鍵、autoUpdate 優先', () => {
+test('手機的邊角輸入與守門（#1763-12 加固）：帳號數壞值、個人不漏電腦句、更新預設句、未知鍵', () => {
   // 帳號數：不是整數一律當 0 個（既有行為）
   for (const bad of [1.5, NaN, '2']) assert.equal(rowSummary('accounts', { accountCount: bad }), '各家 AI 的帳號與額度', String(bad))
   assert.equal(rowSummary('accounts', { accountCount: -1 }), '-1 個 Claude 帳號', '-1 是整數且非 0，照舊行為直接帶進句子（既有行為，不在這張修）')
   assert.ok(!catSummary('me', { nowPlayingOn: true }, { mobile: true }).includes('顯示正在聽的歌'), '手機不漏電腦才有的那一句')
   assert.ok(catSummary('me', { nowPlayingOn: true }).includes('顯示正在聽的歌'), '電腦版照舊')
-  assert.equal(catSummary('update', { updateEnabled: false }, { mobile: true }), '這個版本不提供自動檢查')
-  assert.equal(catSummary('update', { updateEnabled: false, updateText: '' }, { mobile: true }), '這個版本不提供自動檢查', '空字串也退回預設句')
+  assert.equal(catSummary('update', {}, { mobile: true }), '這個版本不提供自動檢查')
+  assert.equal(catSummary('update', { updateText: '' }, { mobile: true }), '這個版本不提供自動檢查', '空字串也退回預設句')
   assert.equal(catSummary('me', {}, null), '自動產生的大頭貼', 'opts 傳 null 不丟錯')
   // 舊的 mobileCatSummary 對未知鍵回空字串；手機列只走固定八類，不會走到未知鍵，這裡鎖住共用函式的現行行為
   assert.equal(catSummary('nope', {}, { mobile: true }), '')
-  // 手機的 autoUpdate 蓋過 autoCheck
-  assert.equal(rowSummary('update', { updateEnabled: true, autoUpdate: true, autoCheck: false }), '自動檢查：開')
-  assert.equal(rowSummary('update', { updateEnabled: true, autoUpdate: false, autoCheck: true }), '自動檢查：關')
 })
 
 // 這支只防「舊函式名回來」（只 grep 名字）；不宣稱防第二份實作——那由上面「同一輸入手機與電腦同字」那支守

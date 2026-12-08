@@ -7,7 +7,6 @@ import fs from 'node:fs'
 import { host, makeHost, setHost } from '../../ui/lib/core/host.mjs'
 import { mobileSiteApi, updateApi } from '../../ui/lib/core/tauri.mjs'
 import { acctDeviceTree } from '../../ui/lib/mobile/mobile-acct.mjs'
-import { bannerText, initialUpdate } from '../../ui/lib/mobile/mobile.mjs'
 import { plainMessage } from '../../ui/lib/notice/plain-errors.mjs'
 import { initialReleases, loadReleases, stampReleases } from '../../ui/lib/update/releases.mjs'
 import { ACTIVE_POLL_MS, IDLE_POLL_MS } from '../../ui/lib/update/remote-update.mjs'
@@ -56,7 +55,7 @@ const open = (first, o = {}) => {
   const be = fakeBackend()
   Object.assign(be, o.backend ?? {})
   setHost(makeHost({ core: { invoke: be.invoke } }))
-  const box = { timer: null, started: 0, played: 0, checks: 0 }
+  const box = { timer: null, played: 0 }
   const Host = {
     components: { AsnDeviceDetail },
     setup() {
@@ -64,11 +63,10 @@ const open = (first, o = {}) => {
       box.dev = shallowRef(first)
       box.onScreen = ref(false)
       box.rel = reactive(initialReleases())   // 剛開 App：版本紀錄還沒讀過
-      box.upd = reactive({ ...initialUpdate(), ...(o.upd ?? {}) })
       const loadRel = async () => { box.rel.phase = 'loading'; Object.assign(box.rel, stampReleases(initialReleases(), await loadReleases(f => mobileSiteApi.releases(f)), Date.now())) }
       const { devUpdate, pressDevUpdate } = useDeviceUpdate({
         cur: box.dev, onScreen: box.onScreen, rel: box.rel, loadRel, api: updateApi, errorText: plainMessage,
-        upd: box.upd, startSelf: () => { box.started++ }, checkSelf: () => { box.checks++ },playView: ref(o.play ?? { kind: 'unknown' }), openPlay: () => { box.played++ },
+        playView: ref(o.play ?? { kind: 'unknown' }), openPlay: () => { box.played++ },
         timers: { setTimer: (f, ms) => (box.timer = { f, ms }), clearTimer: () => { box.timer = null } },
       })
       return { dev: box.dev, devUpdate, pressDevUpdate }
@@ -235,25 +233,13 @@ test('#2983 別支手機照 Play 的版本比，只寫有新版和「？」；�
   } finally { noLog.done() }
 })
 
-test('#2983 這支手機走自己的更新：官網版下載安裝、不開 Play；Play 版開 Play', async () => {
-  const side = open(rowOf('P', '0.3.8'), { upd: { enabled: true, phase: 'available', version: '0.3.11' } })
-  try {
-    await side.show()
-    assert.deepEqual(side.lines(), ['0.3.8', '有新版 0.3.11'])
-    await side.press()
-    assert.deepEqual([side.box.started, side.box.played, side.be.count('update_remote_request')], [1, 0, 0])
-    Object.assign(side.box.upd, { phase: 'failed', error: '連不上下載伺服器' })
-    await side.m.nextTick()
-    assert.equal(side.err(), '更新失敗：連不上下載伺服器')
-    assert.equal(side.label(), '重試')
-  } finally { side.done() }
-
+test('#2983 這支手機有新版按「更新」開 Play，不送遠端要求', async () => {
   const play = open(rowOf('P', '0.3.8'), { play: { kind: 'new', version: '0.3.11' } })
   try {
     await play.show()
     assert.deepEqual(play.lines(), ['0.3.8', '有新版 0.3.11'])
     await play.press()
-    assert.deepEqual([play.box.started, play.box.played], [0, 1])
+    assert.deepEqual([play.box.played, play.be.count('update_remote_request')], [1, 0])
   } finally { play.done() }
 })
 
@@ -312,18 +298,6 @@ test('#2983 App 切到背景不排查詢，回到前景馬上再查', async () =
   } finally { delete document.visibilityState; v.done() }
 })
 
-test('#2983 官網版下載中：寫進度、鈕是「更新中」不能按', async () => {
-  const v = open(rowOf('P', '0.3.8'), { upd: { enabled: true, phase: 'downloading', version: '0.3.11' } })
-  try {
-    await v.show()
-    assert.deepEqual(v.lines(), ['0.3.8', bannerText(v.box.upd)])
-    assert.equal(v.label(), '更新中')
-    assert.equal(v.button().disabled, true)
-    await v.press()
-    assert.equal(v.box.started, 0)
-  } finally { v.done() }
-})
-
 const turnTo = (() => {
   let state = 'visible'
   return {
@@ -361,53 +335,6 @@ test('#3009 更新進行中讀不到狀態：多一行「暫時讀不到更新�
     await v.m.nextTick()
     assert.deepEqual(v.lines(), ['0.3.8', '更新中，完成後自動重開'])
   } finally { turnTo.off(); v.done() }
-})
-
-test('#3009 官網版手機只看自己的更新清單：打開詳情查一次；沒有新版寫「已是最新」、查不到寫「暫時無法檢查更新」', async () => {
-  const v = open(rowOf('P', '0.3.8'), { upd: { enabled: true, phase: 'idle' } })
-  turnTo.on()
-  try {
-    await v.show()
-    await waitFor(() => v.box.rel.entries.length, { what: '版本紀錄讀到（官網最新比這支手機新）' })
-    await v.m.nextTick()
-    assert.equal(v.box.checks, 1)
-    assert.deepEqual(v.lines(), ['0.3.8'], '還沒查完不寫')
-    v.box.upd.checked = 'ok'
-    await v.m.nextTick()
-    assert.deepEqual(v.lines(), ['0.3.8', '已是最新'])
-    v.box.upd.checked = 'error'
-    await v.m.nextTick()
-    assert.deepEqual(v.lines(), ['0.3.8', '暫時無法檢查更新'])
-    for (const last of ['ok', 'error']) {   // 重查中（再開一次詳情）：上一次的結果不先端出來
-      Object.assign(v.box.upd, { checked: last, checking: true })
-      await v.m.nextTick()
-      assert.deepEqual(v.lines(), ['0.3.8'], `重查還沒查完不寫（上一次 ${last}）`)
-    }
-    Object.assign(v.box.upd, { checked: 'error', checking: false })
-    turnTo.to('visible')
-    assert.equal(v.box.checks, 1, '回前景不另查，免得蓋掉安裝提示')
-  } finally { turnTo.off(); v.done() }
-
-  for (const upd of [{ phase: 'available', version: '0.3.11' }, { phase: 'failed', error: 'x' }, { phase: 'downloading' }]) {
-    const busy = open(rowOf('P', '0.3.8'), { upd: { enabled: true, ...upd } })
-    try {
-      await busy.show()
-      assert.equal(busy.box.checks, 0, upd.phase)
-    } finally { busy.done() }
-  }
-  const play = open(rowOf('P', '0.3.8'))
-  try {
-    await play.show()
-    assert.equal(play.box.checks, 0, 'Play 版不查官網的更新清單')
-  } finally { play.done() }
-})
-
-test('#3009 檢查更新的結果記在更新狀態上，手機頁把檢查交給版本區', () => {
-  const src = jsSource('ui/pages/m/m.js')
-  assert.match(src, /Object\.assign\(upd, withAvailable\(upd, found\), \{ checked: 'ok' \}\)/)
-  assert.match(src, /\} catch \(e\) \{ upd\.checked = 'error'; if \(manual\)/)
-  assert.match(src, /startSelf: startUpdate, checkSelf: checkUpdate, /)
-  assert.equal(initialUpdate().checked, '')
 })
 
 test('#2983 手機頁的接線：詳情開在畫面上才算開著，指令用 updateApi', () => {

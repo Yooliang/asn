@@ -49,7 +49,7 @@ test('假回應表：能 JSON 序列化；登入狀態跟著情境；常用指�
   for (const c of ['startup_info', 'auth_status', 'store_load', 'relay_list', 'relay_inbox', 'relay_rooms']) assert.ok(c in t, `缺 ${c}`)
   assert.ok(Array.isArray(t.local_windows) && Array.isArray(t.claude_accounts_list), '這兩個真機回陣列')
   // 故意不放的指令：模擬真機沒註冊
-  for (const c of ['android_update_check', 'ai_cli_detect']) assert.ok(!(c in t))
+  assert.ok(!('ai_cli_detect' in t))
 })
 
 test('注入的假 Tauri：有回應的指令回資料、store_load 依名稱、未知指令被拒絕並記錄', async () => {
@@ -60,8 +60,8 @@ test('注入的假 Tauri：有回應的指令回資料、store_load 依名稱、
   assert.equal((await inv('auth_status')).signed_in, true)
   assert.equal(await inv('store_load', { name: 'onboard' }), JSON.stringify({ done: true }))
   assert.equal(await inv('store_load', { name: '沒有的' }), null)
-  await assert.rejects(inv('android_update_check'), e => /not found/.test(e))
-  assert.deepEqual(Array.from(ctx.__smokeMissing), ['android_update_check'])
+  await assert.rejects(inv('ai_cli_detect'), e => /not found/.test(e))
+  assert.deepEqual(Array.from(ctx.__smokeMissing), ['ai_cli_detect'])
   assert.equal(typeof (await ctx.__TAURI__.event.listen('x', () => {})), 'function')
 })
 
@@ -175,7 +175,7 @@ test('發版關卡：沒過就回 ok:false；--skip-smoke 不跑且印醒目警�
   assert.ok(warns.join('').includes(SKIP_WARNING) && warns.join('').includes('!!!'))
 })
 
-test('三支發版腳本都在打包前接了關卡；package.json 有 smoke:ui', () => {
+test('兩支發版腳本都在打包前接了關卡；package.json 有 smoke:ui', () => {
   const pkg = JSON.parse(read('package.json'))
   assert.match(pkg.scripts['smoke:ui'], /smoke-ui\.mjs/)
   const order = (file, first, second) => {
@@ -184,10 +184,9 @@ test('三支發版腳本都在打包前接了關卡；package.json 有 smoke:ui'
     assert.ok(a > 0 && b > 0 && a < b, `${file}：${first} 要在 ${second} 之前`)
   }
   order('../release/release.mjs', 'requireSmokeGate({', "'../release/bump.mjs'")
-  order('../release/release-android.mjs', 'requireSmokeGate({', "'../release/prep.mjs'")
   order('../release/release-play.mjs', 'requireSmokeGate({', "'../release/prep.mjs'")
   order('../release/release-play.mjs', 'requireSmokeGate({', 'keytool')
-  for (const f of ['release', 'release-android', 'release-play']) assert.ok(!read(`../release/${f}.mjs`).includes('canSkip: false'), `${f} 的失敗訊息要提到 --skip-smoke（關卡本體在 release-files.mjs，test/release-files.test.mjs 鎖訊息）`)
+  for (const f of ['release', 'release-play']) assert.ok(!read(`../release/${f}.mjs`).includes('canSkip: false'), `${f} 的失敗訊息要提到 --skip-smoke（關卡本體在 release-files.mjs，test/release-files.test.mjs 鎖訊息）`)
 })
 
 test('固定 6 顆大按鈕情境（#539）：閒置 Claude、離線 Claude、ACP 各一，6 顆依序、反灰狀態；表達式語法正確', async () => {

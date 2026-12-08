@@ -1,6 +1,6 @@
 // 冒煙探測「手機設備詳情的更新鈕」（probe.mdvupdate，#2983 乙）。test/smoke/probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
-// 自行安裝版剛開 App（啟動不讀版本紀錄）：開詳情才讀版本紀錄與遠端狀態；落後的電腦按「更新」直接送出、
-// 狀態照後台走（等接手、更新中、失敗的原因在「？」、要求消失回到「更新」）；別支手機照 Play 的版本比、只講去哪更新；這支手機走下載安裝、不開 Play。
+// 剛開 App：開詳情才讀遠端狀態；落後的電腦按「更新」直接送出、
+// 狀態照後台走（等接手、更新中、失敗的原因在「？」、要求消失回到「更新」）；別支手機照 Play 的版本比、只講去哪更新；這支手機按「更新」開 Play、不送遠端要求。
 import { OK_CATCH_END_JS, SLEEP_JS, VIS_STRICT_JS, deviceBtnJs } from '../smoke-probe-js.mjs'
 
 export const mdvupdateProbeSource = () => `(async () => {
@@ -17,7 +17,7 @@ export const mdvupdateProbeSource = () => `(async () => {
   const reach = async (label, fn) => (await waitFor(fn)) ? null : fail('沒有等到「' + label + '」');
   const overflow = () => { const b = [...document.querySelectorAll('.m-sheet-body')].find(vis); return b && b.scrollWidth > b.clientWidth + 1 };
   ${deviceBtnJs()}
-  if (calls('site_releases').length || calls('update_remote_status').length) return fail('剛開 App、詳情還沒開就讀了版本紀錄或遠端狀態（這個情境要的是啟動不讀版本紀錄的版本）');
+  if (calls('update_remote_status').length) return fail('剛開 App、詳情還沒開就讀了遠端狀態');
   btn.click();
   const row = word => [...document.querySelectorAll('.m-dv-row')].find(r => vis(r) && r.textContent.includes(word));
   const openDetail = async word => {
@@ -69,10 +69,10 @@ export const mdvupdateProbeSource = () => `(async () => {
   if (overflow()) return fail('打開「？」撐出橫向捲動');
 
   bad = await openDetail('這支手機'); if (bad) return bad;
-  bad = await reach('這支手機的「更新」', () => text().includes('有新版 0.3.12') && upd()?.textContent.trim() === '更新'); if (bad) return bad;
+  bad = await reach('這支手機的「更新」', () => text().includes('有新版 0.3.11') && upd()?.textContent.trim() === '更新'); if (bad) return bad;
   upd().click();
-  bad = await reach('下載安裝', () => calls('android_update_download').length === 1); if (bad) return bad;
-  if (calls('open_link').length || calls('update_remote_request').length !== 1) return fail('這支手機走下載安裝，不開 Play、也不送遠端要求');
+  bad = await reach('開 Play', () => calls('open_link').length === 1); if (bad) return bad;
+  if (calls('update_remote_request').length !== 1) return fail('這支手機開 Play，不送遠端要求');
   ${OK_CATCH_END_JS}`
 
 const asnRow = (node, version) => [{ window_name: `${node}-ASN`, version, status: 'online', psm: '' }]
@@ -83,14 +83,11 @@ const members = [
   { id: 'M', name: '另一支手機', asn: asnRow('M', '0.3.8'), agents: [agent('m1')] },
 ]
 const table = () => ({
-  __sideload: true,
   relay_list: { members },
   android_launchers: { machines: [{ node: 'P', platform: 'android', launcher: null }, { node: 'Q', platform: 'windows', launcher: null }, { node: 'M', platform: 'android', launcher: null }] },
   site_releases: [{ version: '0.3.12', date: '2026-12-07', lines: ['示範'], platforms: ['官網'] }, { version: '0.3.11', date: '2026-12-05', lines: ['示範'], platforms: ['官網', 'Play'] }],
   update_remote_status: { nodes: [{ id: 'Q', update: null }, { id: 'M', update: null }] },
   update_remote_request: {},
-  android_update_check: { enabled: true, available: true, version: '0.3.12', line: '' },
-  android_update_download: { path: 'ASN_0.3.12_android.apk', version: '0.3.12' },
   open_link: null,
 })
 

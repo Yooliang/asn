@@ -1,11 +1,11 @@
 // 安卓「Google Play 版」建置：建 release AAB（arm64）→ 用上傳金鑰簽章 → 放到 src-tauri/target/play/，由人（或代理）在 Play Console 上傳。
-// Play 版不含自動更新（不帶 --features sideload、不設 asnDist），更新一律交給 Play 商店。
+// App 本身不含自我更新，更新一律交給 Play 商店。
 // 上傳金鑰（upload key）放在 %USERPROFILE%\.asn\play\（upload.jks、upload.jks.password），不進 repo、不印出；
 // 第一次執行時自動產生（RSA 4096、效期 10000 天）並把資料夾權限限縮成只有本人。遺失可以向 Play 申請重設上傳金鑰（正式簽章金鑰由 Play 保管）。
 // 版本號沿用 package.json（先發電腦版 npm run release，再跑這個）。用法：npm run release:play
 // versionCode 由 play-version.mjs 算（版號×10＋尾數：正式 1、--test 測試 0、--reissue=N 重出 2～9），用 --config 帶給 tauri，不改 tauri.conf.json；
 // 要上傳（--upload）時，建置前先查 Play 上最大的 versionCode，不比它大就不建。
-// 需要：JAVA_HOME（Android Studio 的 jbr）、ANDROID_HOME、NDK_HOME（同 release-android.mjs）。
+// 需要：JAVA_HOME（Android Studio 的 jbr）、ANDROID_HOME、NDK_HOME。
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -27,7 +27,7 @@ console.log(`這次的 versionCode：${versionCode}`)
 // 打包（含產生上傳金鑰）之前先過啟動冒煙測試；沒過就中止
 requireSmokeGate({ root, skip: splitSkipFlag(process.argv.slice(2)).skip, fail })
 
-const { env } = androidBuildEnv({ fail })   // Play 版：不帶 ORG_GRADLE_PROJECT_asnDist（外殼不帶安裝權限與安裝程式碼）
+const { env } = androidBuildEnv({ fail })
 const ext = process.platform === 'win32' ? '.exe' : ''
 const jdk = tool => path.join(process.env.JAVA_HOME, 'bin', `${tool}${ext}`)
 const run = makeRun({ root, env, fail })

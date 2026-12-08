@@ -39,7 +39,7 @@ test('「有新版」標記只看版本：比官網最新版舊就標，不看�
 
 test('6 小時節奏：電腦與手機都在原本的更新檢查計時器裡重讀版本紀錄，沒有另開計時器', () => {
   assert.match(src('pages/list/startup-prefs.mjs'), /setInterval\(\(\) => \{ void refreshReleases\(\); if \(autoCheck\.value\) void checkUpdate\(\) \}, CHECK_MS\)/)
-  assert.match(src('pages/m/boot.mjs'), /setInterval\(\(\) => \{ void releasesHook\.refresh\?\.\(\); if \(shouldAutoCheck\(upd, prefs\)\) void checkUpdate\(\) \}, UPDATE_CHECK_MS\)/)
+  assert.match(src('pages/m/boot.mjs'), /setInterval\(\(\) => \{ void releasesHook\.refresh\?\.\(\) \}, UPDATE_CHECK_MS\)/)
   assert.match(src('pages/m/use-peers-settings.mjs'), /releasesHook\.refresh = \(\) => loadRel\(\)/)
 })
 

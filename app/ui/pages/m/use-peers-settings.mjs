@@ -38,7 +38,7 @@ import { ABOUT_LOG_VIEWER, aboutView, isAboutUrl } from '../../lib/update/about-
 import { notifyItems } from '../../parts/notify-panel.mjs'
 import { lookItems } from '../../parts/look-panel.mjs'
 import { LOOK_CUSTOM, MOBILE_FIXED_LOOK } from '../../lib/settings/look-info.mjs'
-import { updateItems } from '../../parts/update-panel.mjs'
+import { PLAY_ITEMS } from '../../parts/update-panel.mjs'
 import { phoneGuide, phoneGuideList } from '../../lib/mobile/mobile-guides.mjs'
 import { ACCT_SETTING_KEYS, mobileSettingRows, mobileSettingTitle } from '../../lib/mobile/mobile-settings.mjs'
 import { ADVANCED_KEY, ADVANCED_TEXT, advancedKey, advancedVendorOf } from '../../lib/settings/advanced.mjs'
@@ -50,7 +50,7 @@ import { createLeaveAsk, pageTitle } from '../../lib/mobile/mobile-nav.mjs'
 import { followSelfRename } from '../../lib/device/device-rename.mjs'
 import {
   setFgListener, info, nav, fourthSt, fourthNav, me, prefs, friends, nodeOrder, nodeNames, devPrefs,
-  notifyResult, upd, core, setKeyBackGuard, go, goTab, fourthKeepMs, setFourthKeepMs, setCheckFourth, releasesHook
+  notifyResult, core, setKeyBackGuard, go, goTab, fourthKeepMs, setFourthKeepMs, setCheckFourth, releasesHook
 } from './boot.mjs'
 
 const { reactive, ref, computed, watch } = Vue
@@ -204,7 +204,7 @@ export function usePeersSettings({ playNewVersion, noticeLog, fourthPage }) {
     const noticeGos = computed(() => noticeGoRows(noticeLog.value, { now: Date.now(), loginLost: node => claudeLoginLostEither(acctDevs.value, acctRoster.value, node) }))
     // 登入失效、夥伴要重新登入、額度：開「設備與帳號」那台電腦的細部頁（「重新登入」在那裡）；那台不在清單裡就停在設備列表
     const goNotice = go => { if (go?.page === 'devices') openSetting('devices'); else if (go?.page === 'acct') void openAcct({ tab: 'devices', node: go.node }) }
-    const settingRows = computed(() => mobileSettingRows({ skin: prefs.skin, name: myName.value, hasUpload: selfHasUpload.value, vibrateNudge: prefs.vibrateNudge, vibrateMsg: prefs.vibrateMsg, updateEnabled: upd.enabled, playView: playView.value, autoUpdate: prefs.autoUpdate, version: info.version, devices: acctDevs.value, accountCount: (acctMy.value?.vendors ?? []).reduce((n, v) => n + v.accounts.length, 0) }))
+    const settingRows = computed(() => mobileSettingRows({ skin: prefs.skin, name: myName.value, hasUpload: selfHasUpload.value, vibrateNudge: prefs.vibrateNudge, vibrateMsg: prefs.vibrateMsg, playView: playView.value, version: info.version, devices: acctDevs.value, accountCount: (acctMy.value?.vendors ?? []).reduce((n, v) => n + v.accounts.length, 0) }))
     const settingCat = computed(() => (fourthPage.value?.kind === 'setting' ? fourthPage.value.cat : ''))
     const settingTitle = computed(() => mobileSettingTitle(settingCat.value))
     // 進階設定（#2923）：清單 → 某一家是多一層（跟指引單篇一樣），系統返回鍵回清單
@@ -225,18 +225,18 @@ export function usePeersSettings({ playNewVersion, noticeLog, fourthPage }) {
       Object.assign(rel, stampReleases(prev, res, Date.now()))
       relBusy = false
     }
-    // 不能自己更新的版本（Play）：啟動讀、資料過期（30 分鐘）時回前景／進設定分頁／進更新頁再讀、讀失敗退避重試（30 秒、2 分、5 分、15 分，之後每 30 分；背景不試）
-    const relRefresh = createReleasesRefresher({ getRel: () => rel, load: () => loadRel(), isForeground: () => document.visibilityState === 'visible', enabled: () => upd.enabled === false })
+    // 版本紀錄（Play 新版提示用）：啟動讀、資料過期（30 分鐘）時回前景／進設定分頁／進更新頁再讀、讀失敗退避重試（30 秒、2 分、5 分、15 分，之後每 30 分；背景不試）
+    const relRefresh = createReleasesRefresher({ getRel: () => rel, load: () => loadRel(), isForeground: () => document.visibilityState === 'visible' })
     setFgListener(fg => relRefresh.onForeground(fg))
-    releasesHook.refresh = () => loadRel()   // 自行安裝版也跟著 6 小時的更新檢查重讀（遠端「更新」鈕靠版本紀錄知道最新版號，#2984）
+    releasesHook.refresh = () => loadRel()   // 每 6 小時重讀一次（遠端「更新」鈕靠版本紀錄知道最新版號，#2984）
     const relLog = computed(() => buildLogView({ entries: rel.entries, current: info.version, available: null }))
     const relNote = computed(() => releasesNote(rel))
-    const playView = computed(() => (upd.enabled ? { kind: 'unknown' } : playUpdateView(rel, info.version)))
+    const playView = computed(() => playUpdateView(rel, info.version))
     const rowHasDot = key => key === 'update' && playNewVersion.value !== ''
     const openPlay = () => { void openPlayStore(url => openLink(url)) }   // 既有的 open_link（手機走系統 Intent；Android 會用 Play App 開這個 https 網址）
-    watch(() => upd.enabled, en => { if (en === false) void relRefresh.run() }, { immediate: true })   // 不能自己更新的版本：啟動就讀版本紀錄，紅點才有依據
-    watch(settingCat, c => { if (c === 'update' && releasesStale(rel, Date.now())) void loadRel() })   // 更新頁（兩種版本都有）：過期或沒讀過才讀
-    watch(() => nav.tab, t => { if (t === 'me') relRefresh.check() })   // 進設定大分頁：過期才讀（只有 Play 版需要；check 內會看 enabled）
+    void relRefresh.run()   // 啟動就讀版本紀錄，紅點才有依據
+    watch(settingCat, c => { if (c === 'update' && releasesStale(rel, Date.now())) void loadRel() })   // 更新頁：過期或沒讀過才讀
+    watch(() => nav.tab, t => { if (t === 'me') relRefresh.check() })   // 進設定大分頁：過期才讀
     // 雲端代理（#756）：進這一頁才讀清單、每 20 秒更新（看代理是否上線）；離開這一頁金鑰與剪貼簿都清掉
     const cloud = createMobileCloud({
       api: cloudApi, status: authApi.status, reactive,
@@ -270,10 +270,9 @@ export function usePeersSettings({ playNewVersion, noticeLog, fourthPage }) {
     // 「外觀」頁：項目由手機的能力表與 LOOK_CUSTOM.mobile（設定值清單：自訂選項手機「無（未做）」，所以只有外觀三選一）算出；選外觀直接寫 prefs.skin。
     // 對話窗固定的三個值（頭像模式、文字底色、工具列位置）原本寫死在 m.html，現在取自 MOBILE_FIXED_LOOK（值照舊）
     const lookList = lookItems(capsAndroid, LOOK_CUSTOM.mobile), lookLayout = ATTRS_ANDROID.layout, setSkin = k => { prefs.skin = k }, fixedLook = MOBILE_FIXED_LOOK
-    // 「更新」頁：項目由手機的能力表（shellSelfUpdate）算出；Play 安裝的版本不能自己更新（外殼的 selfUpdateEnabled＝upd.enabled，執行時才知道），所以 selfInstall 跟著它變
-    const updateList = computed(() => updateItems(capsAndroid, { selfInstall: !!upd.enabled })), updateLayout = ATTRS_ANDROID.layout
+    // 「更新」頁：手機由 Google Play 更新，只有 Play 那一項
+    const updateList = PLAY_ITEMS, updateLayout = ATTRS_ANDROID.layout
     const profileLayout = ATTRS_ANDROID.layout   // 「個人」頁版面（手機是 stack；大頭貼選檔後的流程仍在 pickAvatar，元件只畫畫面）
-    const setAutoUpdate = on => { prefs.autoUpdate = on }
     const aboutLayout = ATTRS_ANDROID.layout, aboutLogViewer = ABOUT_LOG_VIEWER.mobile   // 「關於」頁版面與「記錄」卡（手機沒有，見設定值清單 open-ui-log 那一列）
     // 官網、隱私權政策開瀏覽器（openAboutLink）；版本紀錄＝「更新」頁（openSetting('update')）、使用指引＝指引頁（openGuides），都在 App 內；事件在 m.html 的 asn-about-panel 上接
     const openGuides = () => askBeforeLeave(guidePage(), () => fourthNav.openPage(guidePage()))
@@ -386,7 +385,7 @@ export function usePeersSettings({ playNewVersion, noticeLog, fourthPage }) {
       goNotice, settingRows, settingCat, settingTitle, rel, loadRel, relLog, relNote, playView, rowHasDot,
       openPlay, cloud, cloudSt, cloudLayout, openSetting, about, openLoginPage, openAboutLink, notifyList,
       notifyLayout, setNotifyPref, lookList, lookLayout, setSkin, fixedLook, updateList, updateLayout,
-      profileLayout, setAutoUpdate, aboutLayout, aboutLogViewer, openGuides, askBeforeLeave, answerLeave,
+      profileLayout, aboutLayout, aboutLogViewer, openGuides, askBeforeLeave, answerLeave,
       leaveAsk, leaveText, openGuide, lch, lchData, acctSigned, lchCtx, lchDevices, lchElig, lchChoices,
       lchVendors, lchRow, lchPi, lchAuto, lchModelLoader, lchModelChoice, lchModel, reloadLchModels, lchReq,
       lchFormErr, pickLaunchVendor, loadLaunchers, pickLaunchDevice, openLaunch, lchStep2, lchTitle,
