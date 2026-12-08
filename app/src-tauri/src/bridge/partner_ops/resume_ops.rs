@@ -242,8 +242,14 @@ impl PartnerOps {
         if let Some(inherited) = inherit {
             self.note_inherit(inherited, partner);
         }
+        // pid＝None：開窗格逾時、窗格已記成「暫時接不回」、背景會自動接回（#2846，同 #2358）。不是失敗，照常往下等它登記上名單，
+        // 開窗的登記（claim_opening）留著，等到、或走下面「還沒確認」分支才放掉
         let pid = match self.env.launch_pi_session(&config, name, &req.cwd, &session) {
-            Ok(p) => p,
+            Ok(p) => Some(p),
+            Err(e) if self.env.launch_parked() => {
+                self.log.line(&format!("resume pi: spawn timed out but the pane is parked for background reclaim, keep waiting for the window: {e}"));
+                None
+            }
             Err(e) => {
                 self.env.release_opening(&found.session_id, partner);
                 return failed(format!("pi 沒開起來（{e}）。對話檔還在，可以手動接回：{manual}"));

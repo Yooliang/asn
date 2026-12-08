@@ -72,9 +72,10 @@ pub(crate) fn open_pi(
                     elog!("經 pi 開：程式一開就結束，不改用原生主控台：{e}");
                     return Err(e);
                 }
-                // 開窗格逾時、已記成暫時接不回、背景會接：不開第二份，字串已是白話（pi 沒有重開流程要等，照實回給呼叫端）
+                // 開窗格逾時、已記成暫時接不回、背景會接：不開第二份，字串已是白話；立旗標讓喚醒、接手接著等它登記上名單，不當失敗（#2846）
                 Err(WinOpenError::Parked(e)) => {
                     elog!("經 pi 開：開窗格逾時，已記成暫時接不回、等背景接回，不改用原生主控台：{e}");
+                    super::win_term::mark_parked();
                     return Err(e);
                 }
             }
@@ -232,6 +233,30 @@ mod tests {
         .unwrap_err();
         assert!(!fb.get(), "不能再開第二份");
         assert!(e.contains("對照表寫入失敗"), "{e}");
+    }
+
+    #[test]
+    fn _2846_開窗格逾時已記成暫時接不回_立旗標讓呼叫端接著等_不開第二份() {
+        let _ = super::super::win_term::take_parked();
+        let h = host(true, Err(WinOpenError::Parked("終端服務回應得比較慢".into())));
+        let fb = std::cell::Cell::new(false);
+        let e = open_pi(Some(&h), base(), "pi", &args(), Path::new("D:\\p"), false, &[], &|| {
+            fb.set(true);
+            Ok(9)
+        })
+        .unwrap_err();
+        assert!(!fb.get(), "不能再開第二份");
+        assert_eq!(e, "終端服務回應得比較慢", "白話原句，不另外套字");
+        assert!(super::super::win_term::take_parked(), "立了「暫時接不回」旗標");
+    }
+
+    #[test]
+    fn _2846_上一次沒讀走的旗標_不會讓這次開窗之前就失敗的_pi_被當成暫時接不回() {
+        super::super::win_term::mark_parked();
+        // 沒有 pi 這個啟動設定：還沒開窗就失敗
+        let cfg = super::super::config::LaunchConfig { profiles: Default::default(), cwd_allow: vec![], max_per_hour: 6 };
+        assert!(super::super::local::start_pi_session(&cfg, "小皮", "D:\\p", "D:\\p\\x.jsonl").is_err());
+        assert!(!super::super::win_term::take_parked(), "入口要清掉上一次的旗標");
     }
 
     #[test]
