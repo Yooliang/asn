@@ -15,10 +15,9 @@ if (hadVue) Object.defineProperty(globalThis, 'Vue', hadVue); else delete global
 const settle = async m => { for (let i = 0; i < 6; i++) { await new Promise(r => setTimeout(r, 0)); await m.nextTick() } }
 const NAME = 'asn西川'
 const FAR = '2099-01-01T00:00:00Z'
-// 要用「點了就另存」的型別（md、pdf 點了是預覽，#3000）
-const FILE = { id: '11111111-1111-4111-8111-111111111111', kind: 'file', name: '十二月電費單.xlsx', mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', bytes: 120_000, expires_at: FAR }
+const FILE = { id: '11111111-1111-4111-8111-111111111111', kind: 'file', name: '十二月電費單.pdf', mime: 'application/pdf', bytes: 120_000, expires_at: FAR }
 const F = (o = {}) => ({ id: 'M1/p1', node: 'M1', agent: 'a', nick: NAME, engine: 'claude', status: 'idle', partnerId: 'p_' + 'a'.repeat(20), ...o })
-const SAVED = 'C:\\Users\\asn西川\\Downloads\\ASN\\十二月電費單.xlsx'
+const SAVED = 'C:\\Users\\asn西川\\Downloads\\ASN\\十二月電費單.pdf'
 const bar = m => m.find('.typing')
 const barText = m => bar(m).textContent.replace(/\s+/g, ' ').trim()
 
