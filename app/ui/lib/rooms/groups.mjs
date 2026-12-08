@@ -71,7 +71,7 @@ export const windowKeyOf = f => (f && typeof f.node === 'string' && f.node && ty
 export function aiChoices(friends) {
   const out = []
   for (const f of Array.isArray(friends) ? friends : []) {
-    if (!f || f.room || f.pending || String(f.id ?? '').startsWith('pending:') || isAsnWindow(f) || isRelayRoom(f.agent)) continue
+    if (!f || f.room || f.pending || f.archived === true || String(f.id ?? '').startsWith('pending:') || isAsnWindow(f) || isRelayRoom(f.agent)) continue   // 已封存的不列（#2852）
     const key = windowKeyOf(f)
     if (!key) continue
     out.push({ key, label: String(f.nick || f.agent), device: String(f.device ?? ''), status: f.status || 'offline' })

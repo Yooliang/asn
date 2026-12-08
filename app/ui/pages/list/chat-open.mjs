@@ -227,6 +227,7 @@ core.hub.on('asn:cmd', async c => {
   else if (c.op === 'group-decide') await decideCard(c.id, c.cardId, c.approve === true)
   else if (c.op === 'nudge') { if (!isRoomChat(c.id)) await core.nudge(c.id) }
   else if (c.op === 'bar-record') { if (!isRoomChat(c.id)) core.addBarRecord(c.id, c.text) }   // 對話視窗底部那一條要留的記錄：寫進這位夥伴對話尾端
+  else if (c.op === 'forget') core.forgetFriend({ id: c.id })   // 對話視窗封存時後台查不到那位（#2852）
   else if (c.op === 'attach') await sendAttachTo(c.id, c.photo, c.caption, r => { if (c.token) emit('asn:attach-done', { id: c.id, token: c.token, ...r }) })
   else if (c.op === 'viewed-stop') { if (typeof c.id === 'string' && c.id) await stopBeingViewed(c.id) }   // 獨立對話視窗：本人在這台切到那位夥伴的「終端」，請名單視窗結束別台的連線（跟整合模式的分頁同一條路）
   else if (c.op === 'open-chat') { if (typeof c.id === 'string' && core.friends.has(c.id)) await openChat(c.id) }   // 分離模式的對話視窗點了群組成員（#1515）；id 已在對話視窗換好，這裡再確認在名單裡

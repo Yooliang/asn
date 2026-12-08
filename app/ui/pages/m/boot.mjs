@@ -29,7 +29,7 @@ import { restoreMobileTab } from '../../lib/chat/session.mjs'
 import { normalizeLastChat } from '../../lib/mobile/mobile-ops.mjs'
 import { createDeviceSync } from '../../lib/device/device-sync.mjs'
 import { deviceFieldsFromSaved, deviceFieldsToSave } from '../../lib/device/device-order.mjs'
-import { ARCHIVE_GROUP_KEY, setLocalArchiver } from '../../lib/partner/archive.mjs'
+import { ARCHIVE_GROUP_KEY, setForgetter } from '../../lib/partner/archive.mjs'
 import { NOTICE_ID } from '../../lib/notice/notice.mjs'
 import { HOME_TAB, viewedChatId } from '../../lib/mobile/mobile.mjs'
 import { applySkin } from '../../lib/settings/skin.mjs'
@@ -259,7 +259,7 @@ watch([me, prefs, devPrefs, ownerName, lastChat, () => nav.tab, () => nav.chat],
   })
   bindRustEvents(core.hub)   // Rust 事件從 core 訂閱（#2038）
   reloginWatch.attach(core.hub)   // 登入被清掉的事件（#2038 PR-3）
-  setLocalArchiver((f, a) => core.setLocalArchived(f, a))   // 後台沒有的舊好友封存時改記在本機
+  setForgetter(f => core.forgetFriend(f))   // 封存時後台查不到的舊好友：從名單拿掉
   const sync = () => { const s = core.snapshot(); friends.value = s.friends; conn.value = s.conn; unnumberedList.value = core.rosterLoaded === true ? (s.unnumberedList ?? []) : null; localDismiss.prune({ unnumberedList: unnumberedList.value }); nodeOrder.value = s.nodeOrder; nodeNames.value = s.nodeNames ?? {}; nodeFacts.value = s.nodeFacts ?? {}; nodeAsn.value = s.asn ?? {}; for (const f of s.friends) refreshLast(f.id) }
   core.on('state', sync)
   core.on('log', id => { pushLog(id); refreshLast(id) })
