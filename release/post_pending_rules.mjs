@@ -43,7 +43,11 @@ export function composeMessage(item) {
   if (item.kind === 'published') return `${sig}${PLATFORM_NAME[item.platform]}已發佈，commit ${item.commit}。`
   return `${sig}commit ${item.commit}。`
 }
+// 已發佈通知同一輪合成一則（#3016）：一筆一行，每行就是單筆的那一句
+export const composeNotices = (items) => items.map(composeMessage).join('\n')
+const NOTICE_HEAD = /^【(?:Linux 版)?發版完成】v/
 // 判斷「這則已經貼過」要整段開頭相符（含平台、版號、commit 8 碼），不是只看有沒有包含簽名。
+// 合成一則的第 2 行以後：只在整則本身是發版完成通知時才逐行比。
 // 舊貼法（local_sign_publish、linux_publish 原本的發版完成訊息）：開頭不同、commit 在句尾（Linux 舊文沒有 commit），也要繼續認得
 const LEGACY_HEAD = {
   desktop: (v) => `【發版完成】v${v}：安裝檔已發 GitHub Release`,
@@ -51,8 +55,10 @@ const LEGACY_HEAD = {
 }
 // Linux 舊文沒有 commit，只比開頭，所以另外要求訊息時間在 MAX_AGE_MS 內（recent ＝ 這則訊息夠新）
 export function isPostedBody(item, body, recent = false) {
-  if (body.startsWith(composeMessage(item))) return true
+  const line = composeMessage(item)
+  if (body.startsWith(line)) return true
   if (item.kind !== 'published') return false
+  if (NOTICE_HEAD.test(body) && body.split('\n').slice(1).some((l) => l.startsWith(line))) return true
   if (!body.startsWith(LEGACY_HEAD[item.platform](item.version))) return false
   return item.platform === 'linux' ? recent === true : body.includes(`commit ${item.commit}`)
 }
@@ -179,8 +185,8 @@ export function selfFrom(deps) {
 
 // ---- 群組內容比對
 // 只認自己這個身分（from ＝ me）發的、開頭整段相符的那則；別人貼的同一句不算。
-// 回 { ok:true, found } 或 { ok:false }（讀不到、身分拿不到或格式不認得，呼叫端不送）
-export function roomHas(item, room, me, deps) {
+// 讀一次可以比很多筆。回 { ok:true, has(item) } 或 { ok:false }（讀不到、身分拿不到或格式不認得，呼叫端不送）
+export function readRoom(room, me, deps) {
   if (typeof me !== 'string' || me === '') return { ok: false }
   let r
   try { r = deps.asnCli(['room', '--room-read', room, '--last', String(ROOM_READ_LAST), '--json']) } catch { return { ok: false } }
@@ -196,5 +202,5 @@ export function roomHas(item, room, me, deps) {
     rows.push(m)
   }
   const nowMs = deps.now()
-  return { ok: true, found: rows.some((m) => m.from === me && isPostedBody(item, m.body, isRecentAt(m.at, nowMs))) }
+  return { ok: true, has: (item) => rows.some((m) => m.from === me && isPostedBody(item, m.body, isRecentAt(m.at, nowMs))) }
 }

@@ -134,32 +134,31 @@ test('#2790 checkGithub 的 reason：標籤明確不符是 tag-mismatch，其餘
 
 // ---- 2. 已被更新的版本取代（state.json 的 done）
 const D4 = { 'desktop@0.3.4': 'published' }
-const SUPERSEDED = [
-  ['舊版的已發佈通知', D4, ['published', 'desktop', '0.3.1']],
+const SUPERSEDED = [   // 只有失敗類回報會被「新版取代」丟掉（#3016）
   ['舊版的打包失敗回報', D4, ['ci-failed', 'desktop', '0.3.1']],
   ['舊版的等人工處理回報', D4, ['blocked', 'desktop', '0.3.3']],
   ['同版已發佈：打包失敗回報', D4, ['ci-failed', 'desktop', '0.3.4']],
   ['同版已發佈：等人工處理回報', D4, ['blocked', 'desktop', '0.3.4']],
   ['同版已發佈：試跑失敗回報', D4, ['dryrun-failed', 'desktop', '0.3.4']],
   ['同版已發佈：正式發佈失敗回報', D4, ['publish-failed', 'desktop', '0.3.4']],
-  ['數字比大小：0.3.10 已發佈，0.3.9 過時', { 'desktop@0.3.10': 'published' }, ['published', 'desktop', '0.3.9']],
-  ['Linux 自己的新版取代 Linux 的舊版', { 'linux@0.3.4': 'published' }, ['published', 'linux', '0.3.2']],
-  ['最新版取所有已發佈中最大的（不是最後一筆）', { 'desktop@0.3.4': 'published', 'desktop@0.3.2': 'published' }, ['published', 'desktop', '0.3.3']],
-  // done 同時有 0.3.9 與 0.3.10 都已發佈：真正最新是 0.3.10，所以 0.3.9 的通知過時（挑最新版若改成字串比大小會選到 0.3.9，這兩條就紅；兩種順序都要有）
-  ['數字比大小：done 同時有 0.3.9 與 0.3.10，最新是 0.3.10（先寫 0.3.9）', { 'desktop@0.3.9': 'published', 'desktop@0.3.10': 'published' }, ['published', 'desktop', '0.3.9']],
-  ['數字比大小：done 同時有 0.3.10 與 0.3.9，最新是 0.3.10（先寫 0.3.10）', { 'desktop@0.3.10': 'published', 'desktop@0.3.9': 'published' }, ['published', 'desktop', '0.3.9']],
+  ['數字比大小：0.3.10 已發佈，0.3.9 過時', { 'desktop@0.3.10': 'published' }, ['ci-failed', 'desktop', '0.3.9']],
+  ['Linux 自己的新版取代 Linux 的舊版', { 'linux@0.3.4': 'published' }, ['ci-failed', 'linux', '0.3.2']],
+  ['最新版取所有已發佈中最大的（不是最後一筆）', { 'desktop@0.3.4': 'published', 'desktop@0.3.2': 'published' }, ['blocked', 'desktop', '0.3.3']],
+  // done 同時有 0.3.9 與 0.3.10 都已發佈：真正最新是 0.3.10，所以 0.3.10 的失敗回報過時（挑最新版若改成字串比大小會選到 0.3.9，這兩條就紅；兩種順序都要有）
+  ['數字比大小：done 同時有 0.3.9 與 0.3.10，最新是 0.3.10（先寫 0.3.9）', { 'desktop@0.3.9': 'published', 'desktop@0.3.10': 'published' }, ['ci-failed', 'desktop', '0.3.10']],
+  ['數字比大小：done 同時有 0.3.10 與 0.3.9，最新是 0.3.10（先寫 0.3.10）', { 'desktop@0.3.10': 'published', 'desktop@0.3.9': 'published' }, ['ci-failed', 'desktop', '0.3.10']],
 ]
 const KEPT = [
   ['同版已發佈：這一筆就是已發佈通知，要貼', D4, ['published', 'desktop', '0.3.4']],
   ['比最新已發佈的版本還新的打包失敗，要貼', D4, ['ci-failed', 'desktop', '0.3.5']],
   ['比最新已發佈的版本還新的已發佈通知，要貼', D4, ['published', 'desktop', '0.3.5']],
-  ['數字比大小：0.3.9 已發佈，0.3.10 不過時（字串比大小會誤丟）', { 'desktop@0.3.9': 'published' }, ['published', 'desktop', '0.3.10']],
-  ['數字比大小：done 同時有 0.3.9 與 0.3.10，0.3.10 就是最新已發佈版，要貼', { 'desktop@0.3.9': 'published', 'desktop@0.3.10': 'published' }, ['published', 'desktop', '0.3.10']],
-  ['不同平台互不影響：電腦版有新版，Linux 舊版照貼', D4, ['published', 'linux', '0.3.1']],
+  ['數字比大小：0.3.9 已發佈，0.3.10 的失敗回報不過時（字串比大小會誤丟）', { 'desktop@0.3.9': 'published' }, ['ci-failed', 'desktop', '0.3.10']],
+  ['舊版的已發佈通知：有新版也照貼（#3016）', D4, ['published', 'desktop', '0.3.1']],
+  ['不同平台互不影響：電腦版有新版，Linux 舊版的失敗回報照貼', D4, ['ci-failed', 'linux', '0.3.1']],
   ['不同平台互不影響：電腦版同版已發佈，Linux 同版的失敗回報照貼', D4, ['ci-failed', 'linux', '0.3.4']],
-  ['不同平台互不影響：Linux 有新版，電腦版舊版照貼', { 'linux@0.3.4': 'published' }, ['published', 'desktop', '0.3.1']],
-  ['done 裡的新版不是已發佈（打包失敗）：不算取代', { 'desktop@0.3.4': 'ci-failed' }, ['published', 'desktop', '0.3.1']],
-  ['done 裡只有播種：不算取代', { 'desktop@0.3.4': 'seeded' }, ['published', 'desktop', '0.3.1']],
+  ['不同平台互不影響：Linux 有新版，電腦版舊版的失敗回報照貼', { 'linux@0.3.4': 'published' }, ['ci-failed', 'desktop', '0.3.1']],
+  ['done 裡的新版不是已發佈（打包失敗）：不算取代', { 'desktop@0.3.4': 'ci-failed' }, ['ci-failed', 'desktop', '0.3.1']],
+  ['done 裡只有播種：不算取代', { 'desktop@0.3.4': 'seeded' }, ['ci-failed', 'desktop', '0.3.1']],
 ]
 for (const [name, done, [kind, platform, version]] of SUPERSEDED) {
   test(`#2790 已被更新的版本取代（${name}）：丟棄、不貼、不留告警`, () => {
@@ -203,7 +202,7 @@ const BAD_STATES = [
 ]
 for (const [name, state] of BAD_STATES) {
   test(`#2790 state 讀不到或結構不認得（${name}）：一律不丟，照舊貼；不丟例外、不新增告警`, () => {
-    const it = mk('published', 'desktop', '0.3.1', 1)
+    const it = mk('ci-failed', 'desktop', '0.3.1', 1)
     const e = setup([it], { state })
     const r = run(e)
     assert.equal(r.code, 0)
@@ -236,22 +235,20 @@ function realQueue() {
   return { items, tags, refs: [...new Set(items.map((x) => `${x.platform}@${x.version}`))] }
 }
 
-test('#2790 真實情境：14 筆（0.3.0～0.3.4 兩平台）只貼 0.3.4 的兩筆，其餘全丟，沒有 pending-bad，post-failed 標成已恢復', () => {
+test('#2790＋#3016 真實情境 14 筆：失敗回報丟掉，超過 48 小時的舊通知進 .expired，其餘各版合成一則照版號列出', () => {
   const { items, tags, refs } = realQueue()
   assert.equal(items.length, 14)
   const done = Object.fromEntries(refs.map((r) => [r, 'published']))
   const e = setup(items, { done, tags }); raise(e, refs)
   const r = run(e)
-  const keep = items.filter((x) => x.version === '0.3.4')
-  assert.deepEqual(e.calls.sends.sort(), keep.map(composeMessage).sort())
+  const keep = items.filter((x) => x.kind === 'published' && x.version >= '0.3.2')
+  assert.deepEqual(e.calls.sends, [keep.map(composeMessage).join('\n')])
   assert.deepEqual(ids(e), [])
-  assert.equal(r.lines.filter((l) => l.includes('已從佇列移除')).length, 12)
-  assert.equal(r.lines.filter((l) => l.endsWith('已貼到群組')).length, 2)
-  assert.ok(!r.lines.some((l) => l.includes('超過 48 小時')))
-  assert.equal(hasAlert(e, 'pending-bad'), false)
-  assert.equal(expiredFile(e), undefined)
-  assert.equal(pf(e).status, 'resolved')
-  assert.ok(!e.calls.asked.some((a) => /0\.3\.[0-3]/.test(a)), '舊版都用 state 判斷，沒有去問 GitHub')
+  assert.equal(r.lines.filter((l) => l.includes('已從佇列移除')).length, 4)
+  assert.equal(r.lines.filter((l) => l.endsWith('已貼到群組')).length, 6)
+  assert.equal(expiredCount(e), 4)
+  assert.equal(hasAlert(e, 'pending-bad'), true)
+  assert.deepEqual([...pf(e).refs].sort(), ['desktop@0.3.0', 'desktop@0.3.1', 'linux@0.3.0', 'linux@0.3.1'])
 })
 
 test('#2790 同一份佇列、state 讀不到、標籤也查不到：沒有明確證據就一筆都不丟（貼出、逾期、留下加起來還是 14 筆）', () => {
@@ -264,7 +261,7 @@ test('#2790 同一份佇列、state 讀不到、標籤也查不到：沒有明�
 
 // ---- 4. 丟棄不佔每輪 4 筆；先丟再逾期
 test('#2790 丟棄不佔每輪最多 4 筆：6 筆過時＋5 筆有效，一輪貼滿 4 筆、剩 1 筆；過時的全丟', () => {
-  const stale = [1, 2, 3, 4, 5, 6].map((n) => mk('published', 'desktop', `0.3.${n}`, n, (20 - n) * 60_000))
+  const stale = [1, 2, 3, 4, 5, 6].map((n) => mk('ci-failed', 'desktop', `0.3.${n}`, n, (20 - n) * 60_000))
   const valid = [1, 2, 3, 4, 5].map((n) => mk('ci-failed', 'desktop', `0.4.${n}`, 50 + n, (10 - n) * 60_000))
   const e = setup([...stale, ...valid], { done: { 'desktop@0.3.9': 'published' } })
   const r = run(e)
@@ -411,7 +408,7 @@ test('#2790 同一個「平台@版號」的另一筆這一輪被逾期移走：�
 })
 
 test('#2790 丟棄與貼出並存：貼成的與丟掉的來源一起從告警拿掉，佇列空了才標成已恢復', () => {
-  const stale = mk('published', 'desktop', '0.3.3', 1)
+  const stale = mk('ci-failed', 'desktop', '0.3.3', 1)
   const fresh = mk('published', 'desktop', '0.3.4', 2)
   const e = setup([stale, fresh], { done: D4 }); raise(e, ['desktop@0.3.3', 'desktop@0.3.4'])
   run(e)
@@ -432,4 +429,67 @@ test('#2790 運行手冊：寫明兩種過時會自動丟棄、不留 pending-ba
   const doc = fs.readFileSync(new URL('../../../docs/release/自動發佈運行手冊.md', import.meta.url), 'utf8')
   assert.ok(doc.includes(STALE_SUPERSEDED_LINE) && doc.includes(STALE_TAG_MOVED_LINE))
   assert.ok(doc.includes('已過時') && doc.includes('不確定'))
+})
+
+// ---- 8. #3016 已發佈通知不因為有新版就丟，同一輪合成一則
+const note = (platform, version, id) => mk('published', platform, version, id)
+const lines = (...items) => items.map(composeMessage).join('\n')
+// 群組裡已經有的訊息：[內文, 誰發的（預設自己 n~a）]
+const inRoom = (e, rows) => { const base = e.deps.asnCli; e.deps.asnCli = (a) => (a[0] === 'room' ? { status: 0, stdout: rows().map(([body, from = 'n~a']) => JSON.stringify({ from, body })).join('\n'), stderr: '' } : base(a)) }
+
+test('#3016 佇列裡有舊版已發佈通知、之後又發了新版：舊版照樣看得到，合成一則、版號由舊到新、同版電腦版在前', () => {
+  const [l10, d10, d9, l8] = [note('linux', '0.3.10', 1), note('desktop', '0.3.10', 2), note('desktop', '0.3.9', 3), note('linux', '0.3.8', 4)]
+  const e = setup([l10, d10, d9, l8], { done: { 'desktop@0.3.10': 'published', 'linux@0.3.10': 'published' } })
+  const r = run(e)
+  assert.deepEqual(e.calls.sends, [lines(l8, d9, d10, l10)])
+  assert.deepEqual(ids(e), [])
+  assert.equal(r.lines.filter((l) => l.endsWith('已貼到群組')).length, 4)
+})
+
+test('#3016 已發佈通知不受每輪 4 筆限制；GitHub 全部查完才認領，認領後只讀一次群組就送', () => {
+  const items = [1, 2, 3, 4, 5, 6].map((n) => note('desktop', `0.3.${n}`, n))
+  const e = setup(items), order = [], gh = e.deps.gh, cli = e.deps.asnCli
+  const held = () => pendingOf(e).items.filter((x) => x.claimedBy !== null).length
+  e.deps.gh = (a, o) => { order.push(`gh${held()}`); return gh(a, o) }
+  e.deps.asnCli = (a) => { if (a[0] === 'room' || a.includes('--body')) order.push(`${a[0]}${held()}`); return cli(a) }
+  run(e)
+  assert.deepEqual(e.calls.sends, [lines(...items)])
+  assert.ok(order.filter((x) => x.startsWith('gh')).every((x) => x === 'gh0'), '查 GitHub 時還沒認領任何一筆')
+  assert.deepEqual(order.filter((x) => !x.startsWith('gh')), ['room0', 'room6', 'send6'])
+})
+
+test('#3016 合成一則送出失敗：每一筆各記一次、放掉認領；下一輪群組已有那一則（含第 2 行以後）就只清不重送', () => {
+  const [a, b] = [note('linux', '0.3.8', 1), note('desktop', '0.3.9', 2)]
+  const e = setup([a, b]), cli = e.deps.asnCli
+  e.deps.asnCli = (args) => (args.includes('--body') ? { status: 2, stdout: '', stderr: '' } : cli(args))
+  run(e)
+  assert.deepEqual(pendingOf(e).items.map((x) => [x.attempts, x.claimedBy]), [[1, null], [1, null]])
+  assert.deepEqual([...pf(e).refs].sort(), ['desktop@0.3.9', 'linux@0.3.8'])
+  e.deps.asnCli = cli
+  inRoom(e, () => [[lines(a, b)]])
+  run(e)
+  assert.deepEqual(e.calls.sends, [])
+  assert.deepEqual(ids(e), [])
+})
+
+test('#3016 第 2 行的比對只認自己發的發版完成通知：別人貼的、自己別的訊息裡引用的都不算', () => {
+  const [a, b] = [note('desktop', '0.3.8', 1), note('desktop', '0.3.9', 2)]
+  for (const row of [[lines(a, b), 'x~別人'], [`收尾紀錄：\n${composeMessage(b)}`]]) {
+    const e = setup([b])
+    inRoom(e, () => [row])
+    run(e)
+    assert.deepEqual(e.calls.sends, [composeMessage(b)], row[0])
+  }
+})
+
+test('#3016 一筆 GitHub 沒過、一筆群組已有、一筆認領後才出現：各自處理，其餘照併', () => {
+  const items = [1, 2, 3, 4, 5].map((n) => note('desktop', `0.3.${n}`, n))
+  const [bad, had, late, ok1, ok2] = items
+  const { 'v0.3.1': _gone, ...tags } = tagsOf(items)
+  const e = setup(items, { tags })
+  let reads = 0
+  inRoom(e, () => ((reads += 1) === 1 ? [[composeMessage(had)]] : [[composeMessage(had)], [composeMessage(late)]]))
+  run(e)
+  assert.deepEqual(e.calls.sends, [lines(ok1, ok2)])
+  assert.deepEqual(pendingOf(e).items.map((x) => [x.id, x.attempts]), [[bad.id, 1]])
 })
