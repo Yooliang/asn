@@ -27,6 +27,16 @@ pub(super) fn find_project_dir(projects_root: &Path, cwd: &str) -> Option<PathBu
         .map(|e| e.path())
 }
 
+/// 用對話編號找對話檔的唯一寫法（asn#2712）：給出 `<projects>/<資料夾>/<sid>.jsonl` 裡實際存在的檔，要哪一個由呼叫端挑。
+/// 編號不合格式（`valid_sid`）一個都不給，也不拿去組路徑。`cwd`＝知道這段對話的工作資料夾時，推出來的那個資料夾排第一個，
+/// 之後照 `projects` 底下的資料夾清單掃（排第一的那個會再出現一次）。`projects` 讀不到就是沒有，不丟錯
+pub(crate) fn transcript_files(projects: &Path, sid: &str, cwd: Option<&str>) -> impl Iterator<Item = PathBuf> {
+    let file = crate::bridge::roster::valid_sid(sid).then(|| format!("{sid}.jsonl"));
+    let hinted = cwd.filter(|c| !c.trim().is_empty()).and_then(|c| find_project_dir(projects, c));
+    let scanned = std::fs::read_dir(projects).into_iter().flatten().flatten().map(|e| e.path());
+    hinted.into_iter().chain(scanned).filter_map(move |dir| file.as_ref().map(|f| dir.join(f)).filter(|p| p.is_file()))
+}
+
 /// 一個對話檔現在的名字與編號：最後一筆標題記錄
 pub(super) fn last_title(path: &Path) -> Option<(String, String)> {
     let f = std::fs::File::open(path).ok()?;
@@ -143,6 +153,44 @@ mod tests {
         for c in ["cmd.exe", "/bin/sh", "codex", "claude-wrapper", r"C:\claude\other.exe"] {
             assert!(!is_claude_command(c), "{c}");
         }
+    }
+
+    /// asn#2712：同一編號在兩個資料夾時，`cwd` 推出來的排第一（兩個方向都驗，不看資料夾列舉順序）；沒給 `cwd` 兩個都給得到
+    #[test]
+    fn _2712_找對話檔_cwd_推出來的資料夾排第一_沒給就兩個都有() {
+        let d = tempfile::tempdir().unwrap();
+        mk_session(d.path(), "/w/a", "sid-1", &[], 10);
+        mk_session(d.path(), "/w/b", "sid-1", &[], 10);
+        let root = d.path().join("projects");
+        let at = |cwd: &str| root.join(project_dir_name(cwd)).join("sid-1.jsonl");
+        for cwd in ["/w/a", "/w/b"] {
+            assert_eq!(transcript_files(&root, "sid-1", Some(cwd)).next(), Some(at(cwd)), "{cwd}");
+        }
+        let all: std::collections::HashSet<PathBuf> = transcript_files(&root, "sid-1", None).collect();
+        let want: std::collections::HashSet<PathBuf> = [at("/w/a"), at("/w/b")].into_iter().collect();
+        assert_eq!(all, want);
+        // 推不出資料夾、空白的 cwd：照清單掃
+        for cwd in [Some("/w/none"), Some("  "), None] {
+            assert!(transcript_files(&root, "sid-1", cwd).next().is_some(), "{cwd:?}");
+        }
+    }
+
+    /// asn#2712：編號不合格式的一個都不給（對得上的檔就放在那裡）；projects 讀不到也只是沒有
+    #[test]
+    fn _2712_找對話檔_編號不合格式一個都不給() {
+        let d = tempfile::tempdir().unwrap();
+        let root = d.path().join("projects");
+        let dir = root.join("p");
+        std::fs::create_dir_all(&dir).unwrap();
+        let long = "a".repeat(129);
+        for name in ["a b", "x.y", long.as_str()] {
+            std::fs::write(dir.join(format!("{name}.jsonl")), "{}").unwrap();
+        }
+        std::fs::write(root.join("escape.jsonl"), "{}").unwrap();
+        for bad in ["a b", "x.y", long.as_str(), "../escape", "..\\escape", ""] {
+            assert_eq!(transcript_files(&root, bad, None).count(), 0, "{bad:?}");
+        }
+        assert_eq!(transcript_files(&d.path().join("missing"), "ok-1", None).count(), 0);
     }
 
     /// 開新夥伴填的名字一律算新夥伴：開窗的兩條路（本機開新夥伴、遠端開窗）都不能再依名字去找舊對話、悄悄加 `--resume`。

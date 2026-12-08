@@ -78,22 +78,10 @@ pub(crate) fn find_transcript_cwd(projects: &Path, sid: &str) -> Option<String> 
     find_transcript(projects, sid).map(|(_, c)| c)
 }
 
-/// 同上，連對話紀錄的完整路徑一起回（換班接手要告訴新視窗去讀哪個檔）
+/// 同上，連對話紀錄的完整路徑一起回（換班接手要告訴新視窗去讀哪個檔）。找檔走 `launch::resume::transcript_files`，
+/// 這裡只挑第一個「檔頭讀得到工作資料夾」的（讀不到的略過、繼續找下一個）
 pub(crate) fn find_transcript(projects: &Path, sid: &str) -> Option<(PathBuf, String)> {
-    if !roster::valid_sid(sid) {
-        return None;
-    }
-    let file = format!("{sid}.jsonl");
-    for e in std::fs::read_dir(projects).ok()?.flatten() {
-        let dir = e.path();
-        let path = dir.join(&file);
-        if dir.is_dir() && path.is_file() {
-            if let Some(c) = first_cwd(&path) {
-                return Some((path, c));
-            }
-        }
-    }
-    None
+    crate::launch::resume::transcript_files(projects, sid, None).find_map(|path| first_cwd(&path).map(|c| (path, c)))
 }
 
 pub(super) fn first_cwd(path: &Path) -> Option<String> {
@@ -111,4 +99,23 @@ pub(super) fn first_cwd(path: &Path) -> Option<String> {
         }
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::find_transcript;
+
+    /// asn#2712：同一編號在兩個資料夾，要拿「檔頭讀得到工作資料夾」的那個，不能只看列到的第一個（兩個方向都驗）
+    #[test]
+    fn _2712_兩個資料夾只有一個讀得到工作資料夾_拿讀得到的那個() {
+        for (good, bad) in [("a", "b"), ("b", "a")] {
+            let d = tempfile::tempdir().unwrap();
+            for (dir, text) in [(good, "{\"cwd\":\"/w/p\"}\n"), (bad, "{\"type\":\"summary\"}\n")] {
+                std::fs::create_dir_all(d.path().join(dir)).unwrap();
+                std::fs::write(d.path().join(dir).join("sid-1.jsonl"), text).unwrap();
+            }
+            let want = (d.path().join(good).join("sid-1.jsonl"), "/w/p".to_string());
+            assert_eq!(find_transcript(d.path(), "sid-1"), Some(want), "{good}");
+        }
+    }
 }
