@@ -1,15 +1,11 @@
 {
-  "version": "0.3.11",
-  "notes": "- 新功能：手機的設備詳情可以直接幫自己帳號的電腦按「更新」，看得到更新中與更新失敗\n- 改善：手機的設備詳情頁重新整理，看得到那台的平台、ASN 版本和夥伴名單；從這裡點進去再返回，會回到這台\n- 改善：「有新版」標記和「更新」鈕改成跟官網最新版比\n- 修正：手機從別的畫面跳回來時的返回位置，以及設備資料讀不到、更新中時的顯示\n- 修正：本機終端畫面按鍵沒反應\n- 修正：換帳號時停在第二道確認、沒有自動按完\n- 改善：按「交接」遇到夥伴正在忙時，直接告訴你這次沒有交接\n- 修正：紅點和系統匣數字不再算已封存夥伴的未讀\n- 改善：看不到視窗時背景查詢放慢、離線時暫停，回到畫面立刻補上；因此內容用量提醒、「已經登入」通知最多會晚 5 分鐘\n- 改善：畫面異常停掉時會留下紀錄；紀錄檔不再被重複的用量訊息塞滿\n- 新功能（Linux）：下載檔多了沒有視窗的版本（x86_64 與 ARM）",
-  "pub_date": "2026-12-08T06:54:02.999Z",
+  "version": "0.3.12",
+  "notes": "- 新功能：md 附件可以在 ASN 裡直接預覽（電腦與手機）\n- 新功能：夥伴在等你回應的通知多一顆「前往對話」，直接跳到那位夥伴的對話\n- 改善：詢問框分紅、黃兩色，紅色表示要特別留意；選項只出現在按鈕上；名單上等待回應的夥伴旁邊多一個手的標示\n- 改善：換班結果在手機與電腦的對話裡都留一行紀錄，系統紀錄前面顯示時間\n- 改善：換班的新視窗沒開成時自動再開一次；做到一半電腦重開，接回的是新視窗；查進度失敗一次不再停住\n- 改善：通知頁新增「交接」分類、版面整理；通知裡的終端畫面照原樣顯示\n- 改善：群組移出夥伴會留下系統訊息；帶夥伴超過人數上限時整批不加入，並寫出是哪一位\n- 改善：外觀名稱改為「復古 Aero」「現代 Flat」「清新 Bubble」\n- 改善：問夥伴「壓縮窗和自動交接次數在哪裡改」，它答得出來\n- 修正：ASN 重新啟動後，不用等畫面開好就開始收發信件\n- 修正：信件重新轉交時不會回覆兩次；在線回報出錯後會繼續重試\n- 修正：「已封存」數量電腦與手機一致；名單不再重複列同一個視窗，重新讀取時不閃出舊狀態\n- 修正：斷網與送出失敗改用中文說明；切換模型沒記下來時會告訴你\n- 修正：額度列最後一欄靠右，右邊不再空一塊\n- 修正（Linux）：夥伴視窗一開就結束時顯示失敗，不再顯示開啟成功\n- 改善：Android 版只透過 Google Play 安裝與更新",
+  "pub_date": "2026-12-08T16:16:24.802Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybjhsNk1YdnI4VFdzeXVQTDR1N0tpaVB3cmFNU21kVEsrNm9HclVEamVXSUovZksxVmk0UFhySTVETUYvaVE2MGFrWnhxblVVRVZiKzNyWmthMEVIYlFVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NzEyODQyCWZpbGU6QVNOXzAuMy4xMV94NjQtc2V0dXAuZXhlCm12cXFIOG1MVlJhL3JYSkJrNXZnSkpRZmVYY2dvcnljNGNHdWd2WG04eXYySFIxNTBuSW5XOHFQeGdxRUhFc2kyMUoza1V6QkZucVdaakN0b3FrNEJRPT0K",
-      "url": "https://asnmessenger.web.app/update/ASN_0.3.11_x64-setup.exe"
-    },
-    "linux-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0Nybjg5S0lXcmovSUx0aXhuaTE5TlhGL0pYMkUxbDRNUEVQdE1hZzZESlJvcVRTd25lYnlhMENGeTg5bE9IbGUwb2dWQ25RY1FLMU8yeEQ0VnZaaEVXMHdRPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NzEzNDcyCWZpbGU6QVNOXzAuMy4xMV9hbWQ2NC5BcHBJbWFnZQpxQlR1VGpVZHhmM3JVN3pncytLRUgzenZXMVBnSlBnOU9oNGVRMDFzblhUdXY1bzNENm1JMmpEZmF0VncxTC94clBGWEpidFA4blo3MjdzbkZ5OTFDUT09Cg==",
-      "url": "https://asnmessenger.web.app/update/ASN_0.3.11_amd64.AppImage"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybitONEFtdHNFMDVHSm1OVk1mcHlnMDFTOXN1Z0tuenhocHlwY212bk5ZRmVoa2RHM3g1YUFzOGYxVWEyUXJEWkNOUkJDU1J6MGdyU0tEOVdtbjcrU3drPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NzQ2NTg0CWZpbGU6QVNOXzAuMy4xMl94NjQtc2V0dXAuZXhlCmZ3V05QU1c4NC9JSkxVNU1DVHlzcitiazBzTWZoNjExSVZyenZJTGRMclo0KzE2ZDY4VU9BajNLWVlWWDdRZVpkcU1keHp6LzN6NEg4N2lnL1dYRUJnPT0K",
+      "url": "https://asnmessenger.web.app/update/ASN_0.3.12_x64-setup.exe"
     }
   }
 }
