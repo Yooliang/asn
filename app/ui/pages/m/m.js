@@ -48,7 +48,7 @@ import { REPLACE_TEXT } from '../../lib/device/device-replace.mjs'
 import { emo, plain } from '../../lib/chat/text.mjs'
 import { headTone } from '../../lib/call/head-tone.mjs'
 import { UNREAD_GROUP_KEY, UNREAD_GROUP_LABEL } from '../../lib/roster/recent.mjs'
-import { authApi } from '../../lib/core/tauri.mjs'
+import { authApi, updateApi } from '../../lib/core/tauri.mjs'
 import { mobileRemoteInputApi, mobileRemoteViewApi } from '../../lib/mobile/mobile-remote-view.mjs'
 import { TEXT as KNOWN_TEXT, NAME_MAX } from '../../lib/mobile/mobile-known-peers.mjs'
 import { FP_SHOW_TEXT } from '../../lib/device/fp-show.mjs'
@@ -94,6 +94,7 @@ import { useAskBox } from './use-ask-box.mjs'
 import { AsnAskBox } from '../../parts/ask-box.mjs'
 import { useUsageSheet } from './use-usage-sheet.mjs'
 import { useUrlsSheet } from './use-urls-sheet.mjs'
+import { useDeviceUpdate } from './use-device-update.mjs'
 import { usageAccountOf } from '../../lib/usage/usage-account.mjs'
 import { UsageIcon, UsageSheet } from '../../lib/usage/usage-bar.mjs'
 
@@ -147,6 +148,8 @@ const app = createApp({
     })
     bindLate1({ acctSw, acctTitle, acctCur })
     bindLate2({ acctMy, acctAllDevs, acctDevs, acctRoster, openAcct })
+    const deviceOnScreen = computed(() => nav.tab === PAGE_TAB && fourthPage.value?.kind === 'acct')   // 設備詳情要在畫面上才查版本紀錄與更新狀態
+    const { devUpdate, pressDevUpdate } = useDeviceUpdate({ cur: acctCur, onScreen: deviceOnScreen, rel, loadRel, api: updateApi, errorText: plainMessage, upd, startSelf: startUpdate, playView, openPlay })
     const {
       submitLaunch, openLaunched, opsTargetId, opsFriend, headWake, opsItems, opsRows, opsView, ops,
       opsAcpReading, opsAcp, opsAcpNote, opsAcpCanRetry, opsAcpRetryLabel, reloadOpsAcp, opsText, opsTitle,
@@ -344,7 +347,7 @@ const app = createApp({
       openMember, pickOffline, topGroups, rowPressOf, opsClickGuard, isChatPinned, opsTargetId, opsPinLabel, pickPin, unreadRows, unreadShown, UNREAD_GROUP_KEY, UNREAD_GROUP_LABEL, plusOpen, pickPlus, rooms, roomRows, roomsNote, roomsErr, roomsLoaded, refreshRooms, roomNote, openRoom, ROOM_GROUP_KEY, ROOM_GROUP_LABEL, roomEmptyText, groupFlow, groupItems, pickGroup, chatCards, decideCard, guides, guideOpen, openGuides, openGuide, about, openAboutLink, aboutLayout, aboutLogViewer, GUIDE_ENTRY_LABEL, GUIDE_ENTRY_SUB,
       leaveAsk, answerLeave, LEAVE_ASK_TEXT, leaveText,
       friends, callApi, dictApi, speakApi, readVoices, onCallState, openChat, openDeviceBuddy, chatBack, nameplateView, plain, back, openBanner, bannerHandover, contextLabel, elevatedBadge, sendTo, nudgeTo, addBarRecord, sendAttachTo, loadOlder, refreshAll,
-      deviceListLayout, deviceDetailLayout, acctRowFp, acctRowBlocked, cloud, cloudSt, cloudLayout, CLOUD_TEXT, CLOUD_COPY_NOTE, CLOUD_INVITE_NOTE,
+      deviceListLayout, deviceDetailLayout, devUpdate, pressDevUpdate, acctRowFp, acctRowBlocked, cloud, cloudSt, cloudLayout, CLOUD_TEXT, CLOUD_COPY_NOTE, CLOUD_INVITE_NOTE,
       settingRows, settingCat, settingTitle, openSetting, advVendor, isAdvanced, advancedLayout, openAdvanced, ADVANCED_TEXT, replaceSt, replaceCards, replacePick, replaceDo, replaceKeep, REPLACE_TEXT, noticeGos, goNotice, noticeChat, noticeLog, tabHasDot, rel, relLog, relNote, loadRel, playView, rowHasDot, openPlay, updateList, updateLayout, profileLayout, setAutoUpdate, avBusy, avMsg, selfHasUpload, pickAvatar, removeAvatar, accountText, loggingOut, doLogout,
     }
   },

@@ -134,6 +134,19 @@ export const DEVICE_DETAIL_TEXT = Object.freeze({
   allBuddies: n => `全部 ${n} 位`,
   fewer: '收合',
   fingerprint: '指紋',
+  // ASN 版本下面那一行與「更新」鈕（#2983 乙；什麼時候出哪一句在 pages/m/use-device-update.mjs）
+  newer: v => `有新版 ${v}`,
+  latest: '已是最新',
+  update: '更新',
+  updating: '更新中',
+  retry: '重試',
+  sent: '已送出，等它接手',
+  installing: '更新中，完成後自動重開',
+  failed: '更新失敗',
+  failedLabel: '失敗原因',          // 「？」給螢幕報讀的名字
+  onThatPhone: '請在那支手機上更新',
+  onThatPhoneLabel: '更新方式',      // 同上
+  statusUnread: '暫時讀不到更新狀態',
 })
 export const DETAIL_BUDDIES_SHOWN = 4   // 手機詳情先列幾位夥伴，超過的按「全部 N 位」展開
 export const DEVICE_TEXT = {

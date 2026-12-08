@@ -1,7 +1,7 @@
 // 「設備詳情」共用元件 AsnDeviceDetail（#1763 C7b-1，規格 U9 後半）：電腦設定（lib/settings/settings-panel.mjs 的 devices 頁）與手機設定（m.html 的設備與帳號頁）都用這一個。
 // 只負責畫與發事件：不碰 Tauri、不存任何東西。改名、永久移除、顯示回來、額度讀取器、允許切換帳號、允許替手機登入的邏輯一行都沒動，仍在各殼：
 //   電腦＝lib/settings/settings-panel.mjs 的 renameStart／renameSave／renameCancel、removeNow、addMinimax、act('device-show'｜'quota-*'｜'acct-allow-switch'｜'known-login-ok')；
-//   手機＝m.js 的 devRenameStart／devRenameSave／devRenameCancel、acctShowBack、acctAskRemove。
+//   手機＝m.js 的 devRenameStart／devRenameSave／devRenameCancel、acctShowBack、acctAskRemove、pressDevUpdate。
 // 電腦與手機的差異只由版面決定（platform-attrs 的 layout，不新增能力名稱）：split＝電腦（細部頁的標頭、身份卡、額度讀取器、連線安全、信任、改名／隱藏／移除各一張卡），
 //   stack＝手機（#2983 重整：平台、ASN、夥伴、指紋、改名／顯示回來／移除，接在同一塊「m-dv-info」裡）。手機的頁面標頭是整個「設備與帳號」頁共用的（列表、確認、進度都用同一條），不屬於詳情，仍在殼裡。
 // 這一張只搬非資安的部分；屬於 C7b-2、仍在殼裡的東西用插槽留位置（插槽原位展開，不多包一層）：
@@ -31,6 +31,7 @@ export const AsnDeviceDetail = {
     quotaText: { type: Object, default: () => ({}) },                          // 電腦：額度讀取器的字（lib/account/quota-readers.mjs 的 QUOTA_TEXT，殼傳進來，元件不自己 import 後台）
     accounts: { type: Object, default: null },                                 // 電腦：st.accounts（允許別台設備替這台切換帳號）
     guided: { type: Boolean, default: false },                                 // 手機：新電腦引導卡正在顯示
+    asnUpdate: { type: Object, default: null },                                // 手機：版本下面那一行與「更新」鈕（殼算，見 pages/m/use-device-update.mjs）；null＝只寫版本
     tasksOpen: { type: Boolean, default: false },                              // 電腦：目前停在工作管理員（卡片就不畫）
     askRemove: { type: Boolean, default: false },                              // 電腦：永久移除的二次確認正在顯示
     renaming: { type: Boolean, default: false },                               // 改名輸入框正在顯示
@@ -46,7 +47,7 @@ export const AsnDeviceDetail = {
     mmEmailModel: { type: String, default: '' },                               // 電腦：MiniMax 信箱輸入（v-model:mm-email-model）
     mmKeyModel: { type: String, default: '' },                                 // 電腦：MiniMax 金鑰輸入（v-model:mm-key-model）；送出就清空，不進設定頁快照
   },
-  emits: ['back', 'act', 'rename-start', 'rename-save', 'rename-cancel', 'show-back', 'remove-ask', 'remove-yes', 'remove-no', 'mm-add', 'update:nameModel', 'update:mmOpenModel', 'update:mmEmailModel', 'update:mmKeyModel'],
+  emits: ['back', 'act', 'rename-start', 'rename-save', 'rename-cancel', 'show-back', 'remove-ask', 'remove-yes', 'remove-no', 'mm-add', 'asn-update', 'update:nameModel', 'update:mmOpenModel', 'update:mmEmailModel', 'update:mmKeyModel'],
   setup(props, { emit }) {
     const { computed, ref, watch } = globalThis.Vue
     const stack = useStack(props)
@@ -191,7 +192,16 @@ export const AsnDeviceDetail = {
         <device-identity :identity="dev.identity" :mark="{ platform: dev.platform, cloud: dev.cloud, kind: dev.kindLabel || dev.kind }" :first-seen-ms="!dev.self && known ? known.firstSeenMs : 0" :note="dev.reportNote ? dev.reportNote.text : ''" :busy="Boolean(dev.reportNote && dev.reportNote.busy)"></device-identity>
         <div v-if="asnShown">
           <h4 class="m-dv-sech">{{ DEVICE_DETAIL_TEXT.asn }}</h4>
-          <div class="m-card"><b v-if="dev.asnVersion">{{ dev.asnVersion }}</b><small class="m-fine" v-else>{{ dev.online ? IDENTITY_TEXT.noRecord : DEVICE_DETAIL_TEXT.asnOffline }}</small></div>
+          <div class="m-card">
+            <div class="m-dv-devrow">
+              <span class="m-dv-devname">
+                <b v-if="dev.asnVersion">{{ dev.asnVersion }}</b><small class="m-fine" v-else-if="!(asnUpdate && asnUpdate.busy)">{{ dev.online ? IDENTITY_TEXT.noRecord : DEVICE_DETAIL_TEXT.asnOffline }}</small>
+                <span class="m-dv-btns" v-if="asnUpdate && asnUpdate.line"><small :class="asnUpdate.err ? 'm-err' : 'm-fine'" :role="asnUpdate.err ? 'alert' : 'status'"><span class="asn-spin" aria-hidden="true" v-if="asnUpdate.busy"></span> {{ asnUpdate.line }}</small><asn-help v-if="asnUpdate.help" :key="dev.key" :text="asnUpdate.help" :label="asnUpdate.helpLabel"></asn-help></span>
+                <small class="m-fine" v-if="asnUpdate && asnUpdate.hint">{{ asnUpdate.hint }}</small>
+              </span>
+              <asn-button level="primary" fixed v-if="asnUpdate && asnUpdate.button" :state="asnUpdate.button.state" :disabled="asnUpdate.button.disabled" @click="$emit('asn-update')">{{ asnUpdate.button.label }}</asn-button>
+            </div>
+          </div>
         </div>
         <div class="m-group" v-if="buddiesShown">
           <h4 class="m-dv-sech">{{ DEVICE_DETAIL_TEXT.buddies(dev.buddies.length) }}</h4>

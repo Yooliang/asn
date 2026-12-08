@@ -109,8 +109,8 @@ test('#2105 手機：m.js 註冊共用元件、m.html 載入 kit.css', () => {
 })
 
 // 「設備詳情」「換新電腦」搬進 AsnDeviceDetail／AsnDeviceReplace（#1763 C7b-1）：同樣在設備與帳號頁（不在 SET 那一段），門檻 18 不變。
-// 手機版面的按鈕本來就是 #2105 還沒換的裸 m-btn／m-dv-refresh（樣子不准變，跟著元件一起搬），不是共用按鈕，所以這裡守：手機版面沒有 asn-button、數量沒變，m.js 註冊兩個元件。
-test('#2105 手機設備詳情與換新電腦（AsnDeviceDetail／AsnDeviceReplace 的手機版面）：裸按鈕數量固定（詳情 4＋2、換新電腦 2）、沒有共用按鈕；m.js 註冊元件', () => {
+// 手機版面的按鈕本來就是 #2105 還沒換的裸 m-btn／m-dv-refresh（樣子不准變，跟著元件一起搬），不是共用按鈕，所以這裡守：裸按鈕數量沒變、搬過來的沒有改成 asn-button，m.js 註冊兩個元件。
+test('#2105 手機設備詳情與換新電腦（AsnDeviceDetail／AsnDeviceReplace 的手機版面）：裸按鈕數量固定（詳情 4＋2、換新電腦 2）、共用按鈕只有版本區的「更新」；m.js 註冊元件', () => {
   const src = read('../../ui/parts/device-detail.mjs')
   const detailStack = src.slice(src.indexOf('<section class="m-dv-node"'), src.indexOf('// 「換新電腦」取代卡片共用元件'))
   const replaceStack = src.slice(src.lastIndexOf('<template v-else>'))
@@ -118,7 +118,8 @@ test('#2105 手機設備詳情與換新電腦（AsnDeviceDetail／AsnDeviceRepla
   const raw = s => (s.match(/<button[\s>]/g) ?? []).length
   assert.equal(raw(detailStack), 6, '改名（儲存、取消，或改名）、顯示回名單、永久移除：表單 2 顆＋動作列 3 顆，兩條路只會出現一組；另外夥伴的「全部 N 位／收合」1 顆（#2983）')
   assert.equal(raw(replaceStack), 2, '保留、取代')
-  assert.equal(buttons(detailStack).length + buttons(replaceStack).length, 0, '手機版面沒有共用按鈕（#2105 另案換）')
+  assert.equal(buttons(detailStack).length, 1, '版本區的「更新」是新加的鈕，直接用共用按鈕（#2983）')
+  assert.equal(buttons(replaceStack).length, 0, '換新電腦的手機版面沒有共用按鈕（#2105 另案換）')
 })
 
 // 「被擋下的提示」「指紋列」搬進 AsnPeerBlocked／AsnPeerFingerprint（#1763 C7b-2a）：同樣在設備與帳號頁（不在 SET 那一段），門檻 18 不變。
