@@ -109,6 +109,9 @@ impl OpsEnv for LocalEnv {
     fn launch_parked(&self) -> bool {
         self.0.launch_parked()
     }
+    fn parked_spawn_dropped(&self, session: &str) -> bool {
+        self.0.parked_spawn_dropped(session)
+    }
     fn relaunch_blocked(&self) -> Option<String> {
         self.0.relaunch_blocked()
     }

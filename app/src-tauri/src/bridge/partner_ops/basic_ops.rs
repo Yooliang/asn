@@ -1,4 +1,5 @@
 //! PartnerOps：詳情、關閉、重開、改名、換模型。
+use super::reopen_retry::NOT_OPENED_TWICE;
 use super::*;
 
 impl PartnerOps {
@@ -128,21 +129,7 @@ impl PartnerOps {
         if let (Some(session), Some(id)) = (new_session, partner) {
             self.note_inherit(session, id);
         }
-        if let Err(e) = self.env.launch(&plan) {
-            // 開窗格逾時、但窗格已記成「暫時接不回」、背景會自動接回（#2358）：視窗多半其實已經開好，不是失敗，照常往下等新視窗出現
-            // （接回來就是成功；一直等不到走下面「已送出、還沒確認」）。判斷只看這一點，其餘的失敗照舊回 failed
-            if !self.env.launch_parked() {
-                return failed(match &still_open {
-                    None => format!("原視窗已關閉，但重開失敗：{e}"),
-                    Some(n) => format!("{n}；重開失敗：{e}"),
-                });
-            }
-            self.log.line(&format!("reopen: spawn timed out but the pane is parked for background reclaim, keep waiting for the new window: {e}"));
-        }
-        // 開在哪種終端：退到原生主控台時記下原因（#1867，同喚醒的做法）；換班、換模型、改名的重開都走這裡
-        let native = self.env.launched_native();
-        let mut found: Option<(u32, String)> = None;
-        let appeared = switch::wait_until(os, self.env.timing().appear_wait_ms, self.env.timing().poll_ms, || {
+        let new_window = || -> Option<(u32, String)> {
             for s in console::read_sessions(&self.dirs.sessions) {
                 // 等新視窗：現名對我們放進命令列的名字，逐字比（理由同上，不問對照表）
                 if !s.get("name").and_then(Value::as_str).is_some_and(|n| Self::same_raw_name(n, new_name)) || s.get("kind").and_then(Value::as_str).map(|k| k != "interactive").unwrap_or(false) {
@@ -153,18 +140,68 @@ impl PartnerOps {
                 if old_pids.contains(&p) || !os.alive(p) || (new_sid_required && (sid.is_empty() || sid == t.session_id)) {
                     continue;
                 }
-                found = Some((p, sid));
-                return true;
+                return Some((p, sid));
             }
-            false
-        });
-        match (appeared, found) {
-            (true, Some((pid, sid))) => match native {
+            None
+        };
+        // 新視窗命令列帶的對話編號（終端對照表記的是同一個值）；沒帶就無從確認有沒有開成，不重開（#3065）
+        let conversation = crate::launch::win_term::session_id_of(&plan.argv);
+        let (wait_ms, poll_ms) = (self.env.timing().appear_wait_ms, self.env.timing().poll_ms);
+        let mut retried = false;
+        let (found, native) = loop {
+            let mut parked = false;
+            if let Err(e) = self.env.launch(&plan) {
+                // 開窗格逾時、但窗格已記成「暫時接不回」、背景會自動接回（#2358）：視窗多半其實已經開好，不是失敗，照常往下等新視窗出現
+                // （接回來就是成功；一直等不到、又確認不了沒開成，走下面「已送出、還沒確認」）。判斷只看這一點，其餘的失敗照舊回 failed
+                if !self.env.launch_parked() {
+                    return failed(match &still_open {
+                        None => format!("原視窗已關閉，但重開失敗：{e}"),
+                        Some(n) => format!("{n}；重開失敗：{e}"),
+                    });
+                }
+                parked = true;
+                self.log.line(&format!("reopen: spawn timed out but the pane is parked for background reclaim, keep waiting for the new window: {e}"));
+            }
+            // 開在哪種終端：退到原生主控台時記下原因（#1867，同喚醒的做法）；換班、換模型、改名的重開都走這裡
+            let native = self.env.launched_native();
+            let mut found: Option<(u32, String)> = None;
+            switch::wait_until(os, wait_ms, poll_ms, || {
+                found = new_window();
+                found.is_some()
+            });
+            // #3065：逾時的窗格可能根本沒開成（背景確認沒有就把列拿掉，沒有人通知這裡）
+            if parked && found.is_none() {
+                if let Some(conv) = conversation.as_deref() {
+                    // 列還在（終端服務慢、清單讀不到）就再等兩倍時間：視窗出現就是成功，列被拿掉就不用再等
+                    if !self.env.parked_spawn_dropped(conv) {
+                        switch::wait_until(os, wait_ms * 2, poll_ms, || {
+                            found = new_window();
+                            found.is_some() || self.env.parked_spawn_dropped(conv)
+                        });
+                    }
+                    if found.is_none() && self.surely_not_opened(t, conv) {
+                        if retried {
+                            self.log.line("reopen: the second attempt did not open a window either, giving up");
+                            return failed(NOT_OPENED_TWICE);
+                        }
+                        // 距上次檢查可能超過兩分鐘：再開之前重問一次本機開關與現在開不開得了
+                        if self.env.allow_remote() && self.reopen_preflight().is_ok() {
+                            self.log.line("reopen: the parked pane never opened (no terminal row, nothing holds this conversation), opening once more");
+                            retried = true;
+                            continue;
+                        }
+                    }
+                }
+            }
+            break (found, native);
+        };
+        match found {
+            Some((pid, sid)) => match native {
                 // 結果照舊（pid、session_id、old_pid 不動），多兩個選填欄位；畫面只補一句，原因不放畫面
                 Some(why) => ok(format!("新視窗已出現{NATIVE_TERM_NOTE}"), Some(json!({ "pid": pid, "session_id": sid, "old_pid": t.pid, "term": "native", "reason": why }))),
                 None => ok("新視窗已出現", Some(json!({ "pid": pid, "session_id": sid, "old_pid": t.pid }))),
             },
-            _ => {
+            None => {
                 let base = match &still_open {
                     None => "原視窗已關閉、新視窗已送出，但一直沒看到同名的新視窗出現".to_string(),
                     Some(n) => format!("{n}；新視窗已送出，但一直沒看到同名的新視窗出現"),

@@ -411,6 +411,13 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         hits.next().is_none().then_some(first)
     }
 
+    /// 對照表裡有沒有帶這段對話編號的列（#3065）：暫時接不回的和已接上的一起看，同一把鎖裡看
+    /// （列在背景重試時從前者搬到後者，不會剛好兩邊都漏掉）。只讀
+    pub fn has_session_row(&self, sid: &str) -> bool {
+        let g = self.inner.lock().unwrap();
+        g.parked.iter().any(|t| t.session_id.as_deref() == Some(sid)) || g.sessions.iter().any(|s| s.session_id.as_deref() == Some(sid))
+    }
+
     /// 夥伴清單的「前台／背景」在 mux 視窗上的查詢：前台＝看畫面的 GUI 開著
     pub fn console_query_mux(&self, id: &str) -> serde_json::Value {
         // visible_for_resume：給名單的 hidden 用（接回時決定要不要重開畫面）；重啟收掉的舊視窗在列被拿掉前仍算開著（#2464）
