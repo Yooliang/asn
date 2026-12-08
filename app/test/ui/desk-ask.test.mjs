@@ -2,40 +2,16 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import {
+  H, HALF_MINUTE, PID, PID2, RED_ID, REMOTE_ID, away1, away2, fakes, flush, mine, mine2, offer, own1, own2, remoteRow, rounds, start, theirs, waiting,
+} from '../helpers/desk-ask-rig.mjs'
 import { mountComponent } from '../helpers/render.mjs'
-import { ARM_MS, POLL_MS, normalizeList, resultOf } from '../../ui/lib/notice/perm-ask.mjs'
+import { ARM_MS, normalizeList, resultOf } from '../../ui/lib/notice/perm-ask.mjs'
 import { BELL_ASKS } from '../../ui/lib/notice/desk-hands.mjs'
-import { STUCK_SCREENS } from '../../ui/lib/launch/stuck-screens.mjs'
 import { REDRAW_MS, SENT_MS, createDeskAskApi } from '../../ui/lib/notice/desk-ask-api.mjs'
-import { LOCAL_ASK_MS, createDeskAsk } from '../../ui/lib/notice/desk-ask.mjs'
+import { LOCAL_ASK_MS } from '../../ui/lib/notice/desk-ask.mjs'
 import { createReloginWatch } from '../../ui/lib/account/relogin-bar.mjs'
 import { pageScreen, windowScreen } from '../../ui/shells/page-screen.mjs'
-
-const H = 'a'.repeat(64)
-const PID = 'p_' + '1'.repeat(20)
-const PID2 = 'p_' + '2'.repeat(20)
-const REMOTE_ID = '11111111-2222-3333-4444-555555555555'
-const waiting = STUCK_SCREENS.find(s => s.code === 'permission').label
-const mine = { id: 'f1', nick: '小乙', node: 'me', partnerId: PID, status: 'online' }
-const mine2 = { id: 'f2', nick: '小丙', node: 'me', partnerId: PID2, status: 'online' }
-const theirs = { id: 'f3', nick: '小丁', node: 'w', partnerId: PID, status: 'online', psm: waiting }
-const offer = () => ({ window_name: '小乙', prompt_text: 'Do you want?', complete: true, options: [{ n: 1, label: 'Yes' }, { n: 3, label: 'No' }], hash: H })
-const remoteRow = (over = {}) => ({ id: REMOTE_ID, node: 'w', partner_id: PID, window_name: '小丁', prompt_text: 'Do you want?', complete: true, options: [{ n: 1, label: 'Yes' }], body_hash: H, expires_at: new Date(Date.now() + 600_000).toISOString(), ...over })
-const flush = async () => { for (let i = 0; i < 12; i++) await Promise.resolve() }
-
-function fakes({ chooseError = '' } = {}) {
-  const seen = { offered: [], chosen: [], listed: 0, decided: [] }
-  const world = { offer: offer(), requests: [remoteRow()], recent: [] }
-  const local = {
-    offer: async id => { seen.offered.push(id); return world.offers?.[id] ?? world.offer },
-    choose: async (...a) => { seen.chosen.push(a); if (chooseError) throw chooseError },
-  }
-  const remote = {
-    permReqList: async () => { seen.listed++; return { requests: world.requests, recent: world.recent } },
-    permReqDecide: async a => { seen.decided.push(a) },
-  }
-  return { seen, world, local, remote }
-}
 
 function api(opts) {
   const f = fakes(opts)
@@ -117,35 +93,6 @@ test('別台的夥伴：停著等人選才問後台，只拿那一位的，按�
   assert.equal(seen.listed, before, '結果拿到就不再問後台')
 })
 
-function start(t, { friend = mine, roster = null, signedIn = () => true, covered = () => false, termOn = false, hands = false } = {}) {
-  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: Date.now() })
-  const f = fakes()
-  const said = [], toggled = [], offs = [], bells = []
-  const hub = { on: (evt, fn) => { if (evt === 'relay-bell') bells.push(fn) } }
-  const pane = { termBar: { ready: true, on: termOn }, toggleTerm: () => toggled.push(1), scrollDown: () => {} }
-  const win = { shown: true }
-  const screen = windowScreen({
-    visible: pageScreen.visible, covered,
-    onVisibility: fn => { pageScreen.onVisibility(fn); offs.push(() => document.removeEventListener('visibilitychange', fn)) },
-    onBlur: fn => { pageScreen.onBlur(fn); offs.push(() => window.removeEventListener('blur', fn)) },
-  }, async () => win.shown)
-  let ask, current, list
-  const m = mountComponent({
-    setup() {
-      current = globalThis.Vue.shallowRef(friend)
-      list = globalThis.Vue.shallowRef(roster)
-      ask = createDeskAsk({ friend: () => current.value, friends: () => list.value ?? [current.value], selfNode: () => 'me', signedIn, screen, pane: () => pane, local: f.local, remote: f.remote, say: x => said.push(x), hub, hands })
-      return () => null
-    },
-  })
-  t.after(() => { offs.forEach(off => off()); m.unmount() })
-  const tick = async ms => { t.mock.timers.tick(ms); await flush() }
-  const bell = async p => { for (const fn of bells) fn(p); await flush() }
-  const show = async next => { current.value = next; await flush() }
-  const rosterIs = async next => { list.value = next; await flush() }
-  return { ...f, ask, said, toggled, tick, bell, show, rosterIs, win }
-}
-
 test('名單大手（#3087）：看過是紅的那位，切走後還在等就維持紅；不等了就忘掉、拿到一般請求就照請求', async t => {
   const other = { ...theirs, id: 'f4', partnerId: PID2 }
   const a = start(t, { friend: theirs, roster: [theirs, other] })
@@ -170,15 +117,6 @@ test('名單大手（#3087）：看過是紅的那位，切走後還在等就維
 })
 
 // #3101 名單上沒點開的夥伴：紅黃要和點進去的框一致
-const own1 = { ...mine, psm: waiting }
-const own2 = { ...mine2, psm: waiting }
-const away1 = { ...theirs }
-const away2 = { ...theirs, id: 'f4', partnerId: PID2 }
-const RED_ID = REMOTE_ID.replace(/5$/, '9')
-// 一輪一輪走：同一次快轉裡的非同步工作要等快轉完才跑
-const rounds = async (a, n = 1) => { for (let i = 0; i < n; i++) await a.tick(LOCAL_ASK_MS) }
-const HALF_MINUTE = POLL_MS / LOCAL_ASK_MS
-
 test('#3101 自己這台沒點開的：照框的內容分紅黃，不打後台', async t => {
   const a = start(t, { friend: null, roster: [own1, own2], hands: true })
   a.world.offers = { [PID]: { ...offer(), complete: false }, [PID2]: offer() }
