@@ -1,4 +1,5 @@
 import { LEGACY_UNNAMED } from '../device/device-known.mjs'
+import { findNumberedOptions } from '../term/term-keys.mjs'
 // 系統通知的共用判斷（#848，電腦與手機共用；Rust 橋與後台有各自一份同規則的實作，改動要一起改）。
 // 純函式，node 與瀏覽器都能跑。
 
@@ -146,6 +147,24 @@ export function noticeLines(text) {
 // 內文去掉標題那一行之後的部分（通知內容頁的標題已經單獨顯示，下面不再重複）；中間的換行照原樣保留
 export const noticeRest = text => String(text ?? '').replace(/^\s*[^\r\n]*(\r?\n|$)/, '').trim()
 
+// 通知內文裡的終端畫面（#2690；只拿來看系統通知，不套在夥伴的訊息上）：電腦端寄的確認框通知，標題下面是擷取的畫面，要原樣顯示。
+// 認法看結構、不看標題字：標題以下那段裡有一個編號選單（和看別台終端的數字鈕同一個判斷，findNumberedOptions）。
+// 它只認「選單在最底下」，而電腦端擷取的那段常帶到選單下面幾行，所以先裁到最後一個編號行再問它。
+// 不是畫面回 null；是的話回 { screen＝原樣的畫面段（行首空白保留）, markdown＝標題加包成程式碼區塊的畫面段（對話區用）}
+const NUMBERED_LINE = /^\s*(?:❯\s*)?\d{1,2}\.\s/
+export function noticeScreen(text) {
+  const lines = String(text ?? '').split(/\r?\n/)
+  const head = lines.findIndex(l => l.trim())
+  if (head < 0) return null
+  const after = lines.slice(head + 1)
+  const from = after.findIndex(l => l.trim())
+  const screen = from < 0 ? '' : after.slice(from).join('\n').trimEnd()
+  const rows = screen.split('\n')
+  if (!findNumberedOptions(rows.slice(0, rows.findLastIndex(l => NUMBERED_LINE.test(l)) + 1).join('\n')).length) return null
+  const fence = '`'.repeat(Math.max(3, ...Array.from(screen.matchAll(/`+/g), m => m[0].length + 1)))   // 畫面裡自己有反引號時用更長的
+  return { screen, markdown: `${lines[head]}\n${fence}\n${screen}\n${fence}` }
+}
+
 const rowKey = (m, i) => (typeof m.id === 'string' && m.id ? m.id : `t${m.t}-${i}`)
 // 通知清單（新的在前）：只取收到的通知（k＝them）。unread＝通知對話的未讀數（最新的 N 則算未讀），
 // opened＝這次開著期間已點開過的 key（點開一則只消那一則；全部點完才整個標已讀）
@@ -162,7 +181,7 @@ export function noticeRows(log, { unread = 0, opened = [], hideDev = [] } = {}) 
     const key = rowKey(m, i)
     const { title, summary } = noticeLines(m.text)
     return {
-      key, title, summary, text: String(m.text ?? ''), rest: noticeRest(m.text), t: Number(m.t) || 0, dev: devOf(m),
+      key, title, summary, text: String(m.text ?? ''), rest: noticeRest(m.text), screen: noticeScreen(m.text)?.screen ?? '', t: Number(m.t) || 0, dev: devOf(m),
       kind: typeof m.kind === 'string' ? m.kind : '', cat: noticeCategory(m.kind), go: noticeGoOf(m.kind, m.node), unread: pos < n && !seen.has(key),
     }
   })
@@ -172,11 +191,12 @@ export function noticeRows(log, { unread = 0, opened = [], hideDev = [] } = {}) 
 // ① 同一台電腦、同一個主題只留最新一則（反覆通知不會把幾列都填滿）；
 // ② 登入失效、夥伴要重新登入：呼叫端用 loginLost(節點) 告知那台現在還有沒有登入失效——false＝已恢復就不列；
 //    true 或 undefined（還不知道，例如那台還沒回報）照列，不拿「不知道」當「已恢復」；
-// ③ 額度：前端沒有「那台現在是否仍被限額」的現況，所以不假裝讀現況，只用時效：信的時間（t，毫秒）超過 maxAgeMs 就不列。
+// ③ 額度：呼叫端用 quotaOut(節點, 通知時間) 告知那台的額度是不是還用完（#2690）——false＝已恢復就不列；
+//    true 或 undefined 照舊用時效：信的時間（t，毫秒）超過 maxAgeMs 就不列。
 // now 由呼叫端傳入（測試可注入）；沒有時間戳（t 為 0）的信無從判斷，照列。
 export const NOTICE_GO_QUOTA_MAX_AGE_MS = 24 * 60 * 60 * 1000
 const GO_LOGIN_TOPICS = ['login', 'waiting_login']
-export function noticeGoRows(log, { max = 3, now = Date.now(), loginLost = () => undefined, quotaMaxAgeMs = NOTICE_GO_QUOTA_MAX_AGE_MS } = {}) {
+export function noticeGoRows(log, { max = 3, now = Date.now(), loginLost = () => undefined, quotaOut = () => undefined, quotaMaxAgeMs = NOTICE_GO_QUOTA_MAX_AGE_MS } = {}) {
   const seen = new Set()
   const out = []
   for (const r of noticeRows(log)) {
@@ -188,7 +208,7 @@ export function noticeGoRows(log, { max = 3, now = Date.now(), loginLost = () =>
       seen.add(id)
     }
     if (GO_LOGIN_TOPICS.includes(topic) && loginLost(r.go.node) === false) continue
-    if (topic === 'quota' && r.t > 0 && now - r.t > quotaMaxAgeMs) continue
+    if (topic === 'quota' && r.t > 0 && (now - r.t > quotaMaxAgeMs || quotaOut(r.go.node, r.t) === false)) continue
     out.push(r)
   }
   return out.slice(0, max)

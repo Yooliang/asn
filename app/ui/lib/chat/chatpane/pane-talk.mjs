@@ -14,6 +14,7 @@ import { statusTip, tierOf } from '../sent-status.mjs'
 import { githubUrl, refOf, refRange, refTip } from '../msg-ref.mjs'
 import { clearAndFocus, focusCompose, focusComposeNow } from './focus.mjs'
 import { BAR_PRIORITY } from '../../status/bar-status.mjs'
+import { noticeScreen } from '../../notice/notice.mjs'
 
 const { nextTick, ref, watch, computed, onBeforeUnmount, onMounted } = Vue
 
@@ -148,7 +149,8 @@ export function usePaneTalk({
     const shownBody = m => {
       const b = m?.k === 'them' ? splitCallEnd(m.text) : { text: shownMine(m?.text), ends: false }
       const d = m?.k === 'them' && !isRoom.value ? splitDupMark(b.text) : { text: b.text, wins: [] }
-      return { ...b, text: splitQuote(d.text).body, dup: d.wins }   // 開頭的引用行改畫成引用列，不重複顯示在內文
+      const body = splitQuote(d.text).body   // 開頭的引用行改畫成引用列，不重複顯示在內文
+      return { ...b, text: isNotice.value ? noticeScreen(body)?.markdown ?? body : body, dup: d.wins }   // 系統通知裡的終端畫面原樣顯示（#2690）
     }
     const voiceNote = computed(() => props.voice?.state.note || call?.state.note || dict?.state.note || spk.value?.state.tts.error || '')
     // 同名兩個視窗的「關掉第 N 個」：本人按了才寄關閉指令（#584）
