@@ -14,12 +14,14 @@ export const groupSystemAlertProbeSource = ({ groupSystemAlert }) => `(async () 
   try {
   const want = ${JSON.stringify(groupSystemAlert.text)};
   ${SLEEP_JS}
-  const find = () => [...document.querySelectorAll('.msgs .sys')].filter(e => e.textContent.trim() === want);
+  const bare = e => e.textContent.trim().replace(/^[^　]*　/, '');   // 前面帶時間（#3093），用全形空格隔開
+  const find = () => [...document.querySelectorAll('.msgs .sys')].filter(e => bare(e) === want);
   let hit = [];
   for (let i = 0; i < 80 && hit.length === 0; i++) { hit = find(); if (hit.length === 0) await sleep(100) }
   if (hit.length !== 1) return { ok: false, why: '群組裡找不到那一則系統告警（或出現了 ' + hit.length + ' 次）：' + [...document.querySelectorAll('.msgs .sys')].map(e => e.textContent.trim()).join(' | ') };
   const sys = hit[0];
-  if (!sys.textContent.trim().startsWith('〔系統告警〕')) return { ok: false, why: '告警開頭不是〔系統告警〕：' + sys.textContent };
+  if (!bare(sys).startsWith('〔系統告警〕')) return { ok: false, why: '告警開頭不是〔系統告警〕：' + sys.textContent };
+  if (bare(sys) === sys.textContent.trim()) return { ok: false, why: '告警前面沒有時間：' + sys.textContent };
   if (sys.closest('.msg')) return { ok: false, why: '告警不該放在一般訊息（有寄件人與頭像的那種）裡面' };
   if (sys.querySelector('.who, .m-av, .l-name, .dp')) return { ok: false, why: '告警裡不該有寄件人名字或頭像' };
   if (sys.classList.contains('nudge')) return { ok: false, why: '告警不該是「提醒」樣式（nudge）' };
