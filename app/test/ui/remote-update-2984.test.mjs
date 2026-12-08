@@ -26,6 +26,11 @@ test('電腦名單用同一支判斷：版本紀錄、本機節點、手機節�
   assert.match(roster, /remoteBtn = node => remoteUpdateButton\(\{[^\n]*version: asnBadge\(node\)\?\.version, releases, self: node === info\.node, phone: isPhoneNode\(node/)
 })
 
+test('「有新版」標記和「更新」鈕用同一個條件，一起出現；提示字不再拿看的人的版本比', () => {
+  const html = src('pages/list/list.html')
+  assert.match(html, /class="asn-new" v-if="remoteBtn\(g\.node\)" title="這台的 ASN 不是最新版">有新版</)
+})
+
 test('6 小時節奏：電腦與手機都在原本的更新檢查計時器裡重讀版本紀錄，沒有另開計時器', () => {
   assert.match(src('pages/list/startup-prefs.mjs'), /setInterval\(\(\) => \{ void refreshReleases\(\); if \(autoCheck\.value\) void checkUpdate\(\) \}, CHECK_MS\)/)
   assert.match(src('pages/m/boot.mjs'), /setInterval\(\(\) => \{ void releasesHook\.refresh\?\.\(\); if \(shouldAutoCheck\(upd, prefs\)\) void checkUpdate\(\) \}, UPDATE_CHECK_MS\)/)
