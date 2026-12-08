@@ -1,0 +1,29 @@
+//! asn#3061：不只一個 Claude 設定資料夾
+use super::*;
+
+#[test]
+fn _3061_清掉結束的視窗_兩個資料夾只刪對得上的那一個() {
+    let r = rig(Opt::default());
+    let other = r.tmp.path().join("other-sessions");
+    std::fs::create_dir_all(&other).unwrap();
+    // 另一個資料夾裡同一個程序編號、別段對話的檔
+    write_session(&other, 220, "sid-unrelated", "別段", "idle", r.work.to_str().unwrap());
+    let dirs = OpsDirs { sessions: vec![other.clone(), r.sessions.clone()].into(), status: r.status.clone(), control: r.control.clone(), projects: (&r.projects).into() };
+    let relay = Arc::new(Relay::new("http://127.0.0.1:1/".into(), "fake-test-key".into(), "T".into(), "T-ASN".into()));
+    let ops = PartnerOps::new(relay, r.log.clone(), r.handoff.clone(), r.env.clone(), dirs, Arc::new(|_, _| false));
+    r.os().alive.lock().unwrap().remove(&220);
+    ops.forget_session(&switch::Target { pid: 220, session_id: "sid-220".into(), name: "目標".into(), cwd: String::new(), status: None, args: vec![] });
+    assert!(!r.sessions.join("220.json").exists(), "對得上的那個在第二個資料夾，也要清掉");
+    assert!(other.join("220.json").exists(), "別段對話的檔不碰");
+}
+
+#[test]
+fn _3061_真實環境版_每個資料夾的對話紀錄都看_grok_資料夾跟著家目錄() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (home, a, b) = (tmp.path().join("home"), tmp.path().join("elsewhere").join("cfg"), tmp.path().join("home").join(".claude"));
+    let relay = Arc::new(Relay::new("http://127.0.0.1:1/".into(), "fake-test-key".into(), "T".into(), "T-ASN".into()));
+    let sessions: crate::claude_dirs::Dirs = vec![a.join("sessions"), b.join("sessions")].into();
+    let ops = PartnerOps::system(relay, Arc::new(BridgeLog::new(None)), tmp.path().join("data"), tmp.path().join("handoff"), sessions, tmp.path().join("status"), &home, "T-收發室".into(), Arc::new(|| 0));
+    assert_eq!(ops.dirs.projects, crate::claude_dirs::Dirs::from(vec![a.join("projects"), b.join("projects")]));
+    assert_eq!(ops.grok_home.lock().unwrap().clone(), Some(crate::bridge::engines::grok_adopt::grok_home_of(&home)));
+}

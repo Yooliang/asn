@@ -132,11 +132,12 @@ fn none(known: bool) -> Value {
 }
 
 /// `sessions` 是 `<設定資料夾>/sessions`；記錄檔在同層的 `projects`。`pid`＝入口照代號認出的程序（沒認到＝`None`，回「不知道」）
-pub(super) fn query_with(sessions: &Path, pid: Option<u32>, is_alive: impl Fn(u32) -> bool, now: SystemTime) -> Value {
+pub(super) fn query_with(sessions: impl Into<crate::claude_dirs::Dirs>, pid: Option<u32>, is_alive: impl Fn(u32) -> bool, now: SystemTime) -> Value {
     let Some(pid) = pid.filter(|p| is_alive(*p)) else { return none(false) };
-    let list = console::read_sessions(sessions);
+    let sessions: crate::claude_dirs::Dirs = sessions.into();
+    let list = console::read_sessions(&sessions);
     let Some(sid) = console::session_id_of_pid(&list, pid) else { return none(false) };
-    let projects = sessions.parent().map(|p| p.join("projects")).unwrap_or_default();
+    let projects = sessions.sibling("projects");
     let Some(file) = super::resume::transcript_files(&projects, &sid, None).next() else { return none(false) };
     let fresh = std::fs::metadata(&file)
         .and_then(|m| m.modified())
@@ -153,8 +154,7 @@ pub(super) fn query_with(sessions: &Path, pid: Option<u32>, is_alive: impl Fn(u3
 }
 
 pub fn subagents_query(req: SubagentsReq) -> Result<Value, String> {
-    let Some(dir) = console::sessions_dir() else { return Ok(none(false)) };
-    Ok(query_with(&dir, req.window.and_then(Result::ok), alive, SystemTime::now()))
+    Ok(query_with(crate::claude_dirs::session_dirs(), req.window.and_then(Result::ok), alive, SystemTime::now()))
 }
 
 #[cfg(test)]

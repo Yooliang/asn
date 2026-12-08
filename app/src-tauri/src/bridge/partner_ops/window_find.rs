@@ -146,19 +146,18 @@ impl PartnerOps {
     }
 
     /// 真實環境版：收發室視窗名與 ASN 自己的 worker pid 受保護
-    pub(crate) fn system(relay: Arc<Relay>, log: Arc<BridgeLog>, data_dir: PathBuf, handoff_dir: PathBuf, sessions_dir: PathBuf, status_dir: PathBuf, mailbox_name: String, worker_pid: Arc<dyn Fn() -> u32 + Send + Sync>) -> Arc<PartnerOps> {
+    pub(crate) fn system(relay: Arc<Relay>, log: Arc<BridgeLog>, data_dir: PathBuf, handoff_dir: PathBuf, sessions_dir: impl Into<crate::claude_dirs::Dirs>, status_dir: PathBuf, home: &Path, mailbox_name: String, worker_pid: Arc<dyn Fn() -> u32 + Send + Sync>) -> Arc<PartnerOps> {
         let control = status_dir.parent().map(|p| p.join("control")).unwrap_or_else(|| status_dir.join("control"));
-        let projects = sessions_dir.parent().map(|p| p.join("projects")).unwrap_or_else(|| sessions_dir.join("projects"));
+        let sessions_dir: crate::claude_dirs::Dirs = sessions_dir.into();
+        let projects = sessions_dir.sibling("projects");
         let relay2 = relay.clone();
         let relay3 = relay.clone();
         // ASN 視窗名每次判斷時現讀（改名後立刻跟著換，不能啟動時抓一次就固定）
         let protect: Arc<dyn Fn(&str, u32) -> bool + Send + Sync> = Arc::new(move |name, pid| is_protected(name, pid, &mailbox_name, &relay.window_name(), worker_pid()));
-        // sessions_dir＝<家>/.claude/sessions，grok 的資料夾在 <家>/.grok
-        let grok_home = sessions_dir.parent().and_then(Path::parent).map(super::engines::grok_adopt::grok_home_of);
+        // grok 的資料夾在 <家>/.grok；家目錄直接給，不從 Claude 的資料夾往上推（asn#3061）
+        let grok_home = super::engines::grok_adopt::grok_home_of(home);
         let ops = PartnerOps::new(relay3, log, handoff_dir, Arc::new(SystemOpsEnv { data_dir, relay: relay2 }), OpsDirs { sessions: sessions_dir, status: status_dir, control, projects }, protect);
-        if let Some(g) = grok_home {
-            ops.set_grok_home(g);
-        }
+        ops.set_grok_home(grok_home);
         ops
     }
 

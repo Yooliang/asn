@@ -433,7 +433,7 @@ pub(crate) fn collect(work_dir: &std::path::Path, data_dir: &std::path::Path, no
     let now = crate::heartbeat::now_ms();
     // 判斷「讀不到」：read_local_with 在 sessions 目錄存在卻讀不開時回 None（目錄不存在＝還沒有任何 session，回空清單）。
     // 這裡 None 直接回錯、整張清單不出；claude_ok 仍照實填，讓 build 不依賴呼叫端的這個處理
-    let claude_read = roster::read_local_with(&home.join(".claude").join("sessions"), &home.join(".asn").join("status"), crate::heartbeat::session_alive, 0, "", now);
+    let claude_read = roster::read_local_with(crate::claude_dirs::session_dirs(), &home.join(".asn").join("status"), crate::heartbeat::session_alive, 0, "", now);
     let claude_ok = claude_read.is_some();
     let claude = claude_read.ok_or_else(|| "讀不到本機視窗清單".to_string())?;
     let pi = engines::pi::read_windows(&engines::pi::windows_dir(&home), now, crate::heartbeat::pid_alive);

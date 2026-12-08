@@ -178,7 +178,7 @@ pub async fn pull_once<A: MailApi>(api: &A, store: &mut InboxStore, now_iso: &(d
 
 /// 回報用視窗名單：收件匣視窗（閒置）＋本機執行中的 Claude 視窗（pid 以 alive 驗證；Linux 是 /proc；呼叫端的 alive 要自己含「是 claude 程序」）。
 /// 讀不到 sessions 資料夾（不是不存在）時只報收件匣視窗。
-pub fn roster_windows(name: &str, engine: &str, sessions_dir: &Path, status_dir: &Path, alive: impl Fn(u32) -> bool, now_ms: u64) -> Vec<Window> {
+pub fn roster_windows(name: &str, engine: &str, sessions_dir: impl Into<crate::claude_dirs::Dirs>, status_dir: &Path, alive: impl Fn(u32) -> bool, now_ms: u64) -> Vec<Window> {
     let mut list: Vec<Window> = roster::read_local_with(sessions_dir, status_dir, |p, _| alive(p), 0, name, now_ms).unwrap_or_default();
     let mut me = Window::claude(name, Some("idle".into()), "", 0, now_ms, None);
     me.engine = engine.to_string();
@@ -198,7 +198,7 @@ pub struct InboxCfg {
     /// 名單上的引擎名（`ASN_INBOX_ENGINE`，預設 inbox，不代表有登入 Claude）
     pub engine: String,
     pub dir: PathBuf,
-    pub sessions_dir: PathBuf,
+    pub sessions_dir: crate::claude_dirs::Dirs,
     pub status_dir: PathBuf,
     pub poll_ms: u64,
     pub roster_ms: u64,

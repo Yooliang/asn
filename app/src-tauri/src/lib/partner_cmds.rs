@@ -37,7 +37,7 @@ pub(super) async fn launch_cwd_browse(app: State<'_, App>, handle: AppHandle) ->
     }
 }
 
-/// 本機視窗的即時狀態（不經後台），給名單上「這台電腦」的夥伴蓋過後台的舊值：每次自己讀 ~/.claude/sessions 與外掛狀態檔。
+/// 本機視窗的即時狀態（不經後台），給名單上「這台電腦」的夥伴蓋過後台的舊值：每次自己讀 Claude 的工作階段記錄與外掛狀態檔。
 /// 只回名字、狀態、說明、上下文百分比；讀不到就回錯誤（前端照舊用後台的名單，不把讀失敗當成視窗都關了）。
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
@@ -46,7 +46,7 @@ pub(super) async fn local_windows() -> Result<Value, String> {
     let home = identity::home_dir();
     let list = tokio::task::spawn_blocking(move || {
         // 和橋監看同一支讀法；比 ASN 高權限（系統管理員身分開的）的視窗會標出來：名單上顯示「收不到信」
-        bridge::roster::read_local_all(&home.join(".claude").join("sessions"), &home.join(".asn").join("status"), heartbeat::session_alive, &*launch::integrity::real_checker(), heartbeat::now_ms())
+        bridge::roster::read_local_all(crate::claude_dirs::session_dirs(), &home.join(".asn").join("status"), heartbeat::session_alive, &*launch::integrity::real_checker(), heartbeat::now_ms())
     })
     .await
     .map_err(|e| e.to_string())?;

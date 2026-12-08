@@ -12,8 +12,8 @@ pub struct Env {
     pub relay_home: PathBuf,
     /// 後備資料夾（遷移被打斷、項目分在兩邊時才有；身分解析找不到再回頭找）
     pub relay_home_fallback: Option<PathBuf>,
-    /// ~/.claude/sessions
-    pub sessions_dir: PathBuf,
+    /// 各 Claude 設定資料夾的 sessions（`claude_dirs`）
+    pub sessions_dir: crate::claude_dirs::Dirs,
     /// 本程式的 pid（找父行程鏈的起點）
     pub self_pid: u32,
     /// ASN_RELAY_ID
@@ -102,7 +102,7 @@ impl Env {
         Env {
             relay_home: home_info.primary,
             relay_home_fallback: home_info.fallback,
-            sessions_dir: home.join(".claude").join("sessions"),
+            sessions_dir: crate::claude_dirs::session_dirs(),
             self_pid: std::process::id(),
             relay_id: var("ASN_RELAY_ID"),
             relay_key: var("ASN_RELAY_KEY"),

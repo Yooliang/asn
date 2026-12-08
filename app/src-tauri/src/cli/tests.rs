@@ -72,7 +72,7 @@ pub fn fx(url: &str, window: Option<&str>) -> Fx {
     let env = Env {
         relay_home: home.join(".asn"),
         relay_home_fallback: None,
-        sessions_dir: sessions,
+        sessions_dir: sessions.into(),
         self_pid: SELF_PID,
         relay_id: Some("T".into()),
         relay_key: None,
@@ -147,4 +147,17 @@ pub fn read_dir_names(p: &Path) -> Vec<String> {
 
 pub fn body_of(r: &Req) -> Value {
     r.json()
+}
+
+/// asn#3061：視窗登記在另一個 Claude 設定資料夾，命令列一樣認得出寄件的是哪一扇
+#[test]
+fn _3061_登記在另一個設定資料夾的視窗認得出寄件名() {
+    let mut f = fx("http://127.0.0.1:1", None);
+    let custom = f.home.join("custom").join("sessions");
+    std::fs::create_dir_all(&custom).unwrap();
+    std::fs::remove_file(f.env.sessions_dir.first().join(format!("{CLAUDE_PID}.json"))).unwrap();
+    let s = json!({"pid": CLAUDE_PID, "kind": "interactive", "entrypoint": "cli", "name": "T-自訂"});
+    std::fs::write(custom.join(format!("{CLAUDE_PID}.json")), s.to_string()).unwrap();
+    f.env.sessions_dir = vec![f.home.join(".claude").join("sessions"), custom].into();
+    assert_eq!(super::caller::find_caller(&f.env, "寄信").unwrap().name, "T-自訂");
 }

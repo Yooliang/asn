@@ -113,8 +113,7 @@ pub(crate) fn session_ready(sessions: &[serde_json::Value], name: &str, since_ms
 pub(super) fn partner_session_started(name: &str, since_ms: u64) -> bool {
     #[cfg(not(test))]
     {
-        let Some(dir) = super::console::sessions_dir() else { return false };
-        session_ready(&super::console::read_sessions(&dir), name, since_ms, &crate::heartbeat::pid_alive)
+        session_ready(&super::console::read_sessions(crate::claude_dirs::session_dirs()), name, since_ms, &crate::heartbeat::pid_alive)
     }
     #[cfg(test)]
     {
@@ -461,8 +460,7 @@ fn default_session_names() -> SessionNames {
     std::sync::Arc::new(|| {
         #[cfg(not(test))]
         {
-            let Some(dir) = super::console::sessions_dir() else { return Vec::new() };
-            crate::bridge::roster::read_sessions_with(&dir, |p, _| crate::heartbeat::pid_alive(p), 0, "")
+            crate::bridge::roster::read_sessions_with(crate::claude_dirs::session_dirs(), |p, _| crate::heartbeat::pid_alive(p), 0, "")
                 .unwrap_or_default()
                 .into_iter()
                 .filter_map(|w| w.session_id.map(|sid| (sid, w.name)))

@@ -169,11 +169,9 @@ fn 守門_自動接回開窗前併入本機同意過的資料夾() {
 fn 重開自動接回和橋看同一個_session_資料夾() {
     let me = &crate::settings::src_scan::prod_source(include_str!("../auto_resume.rs"));
     let core = &crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("bridge/core.rs"));
-    assert!(me.contains("sessions: crate::bridge::core::claude_sessions_dir()"), "自動接回要用橋的來源");
+    assert!(me.contains("sessions: crate::claude_dirs::session_dirs()"), "自動接回要用橋的來源");
     assert!(!me.contains(r#".join(".claude").join("sessions")"#), "不能自己再拼一份");
-    assert!(core.contains("sessions_dir: claude_sessions_dir(),"), "橋也要走同一個來源");
-    let d = crate::bridge::core::claude_sessions_dir();
-    assert!(d.ends_with(std::path::Path::new(".claude").join("sessions")), "{d:?}");
+    assert!(core.contains("sessions_dir: crate::claude_dirs::session_dirs(),"), "橋也要走同一個來源");
 }
 
 use super::*;

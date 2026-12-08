@@ -137,8 +137,7 @@ pub fn prune(dir: &Path, started: &dyn Fn(u32) -> Option<u64>) -> usize {
 /// 本機活著的 Claude 視窗名（撞名檢查用；pi 視窗與夥伴紀錄的名字由畫面一起給）
 #[cfg(desktop)]
 fn live_claude_names() -> Vec<String> {
-    let Some(dir) = crate::launch::console::sessions_dir() else { return Vec::new() };
-    crate::bridge::roster::read_sessions(&dir, crate::heartbeat::pid_alive, 0, "").unwrap_or_default().into_iter().map(|w| w.name).collect()
+    crate::bridge::roster::read_sessions(crate::claude_dirs::session_dirs(), crate::heartbeat::pid_alive, 0, "").unwrap_or_default().into_iter().map(|w| w.name).collect()
 }
 
 /// 這個 pid 是不是這台電腦上、使用者自己在前景開的 agy（程序掃描看得到的那一列）

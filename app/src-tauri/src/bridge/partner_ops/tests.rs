@@ -506,7 +506,7 @@ fn rig(o: Opt) -> Rig {
     let log = Arc::new(BridgeLog::new(None));
     let relay = Arc::new(Relay::new("http://127.0.0.1:1/".into(), "fake-test-key".into(), "T".into(), "T-ASN".into()));
     let protect: Arc<dyn Fn(&str, u32) -> bool + Send + Sync> = Arc::new(|name, pid| name == "T-收發室" || name == "T-ASN" || pid == 777);
-    let ops = PartnerOps::new(relay, log.clone(), handoff.clone(), env.clone(), OpsDirs { sessions: sessions.clone(), status: status.clone(), control: control.clone(), projects: projects.clone() }, protect);
+    let ops = PartnerOps::new(relay, log.clone(), handoff.clone(), env.clone(), OpsDirs { sessions: (&sessions).into(), status: status.clone(), control: control.clone(), projects: (&projects).into() }, protect);
     Rig { tmp, ops, env, log, sessions, status, control, work, handoff, projects }
 }
 
@@ -3452,7 +3452,7 @@ fn claude_的編號找不到紀錄_照舊一句() {
     assert_eq!(resume(&r, "離線夥伴", "aaaaaaaa-1111-4222-8333-444444444444").detail, NO_RECORD, "不是 pi 的編號就不提 pi");
 }
 
-mod dup; mod compact; mod names; mod resume_names; mod lock_identity; mod corr_names; mod opening_by_id; mod resume_unlisted; mod context_window; mod spawn_parked_2358; mod handover_inherit_2898; mod handover_retry_3065; mod handover_next_3070; mod pending_pairing_2903; mod relaunch_blocked_2863; mod restart_left_2284; mod chat_note_3066; mod fake_backend; use fake_backend::{rig_with_server, wait_results, Srv};
+mod dup; mod compact; mod names; mod resume_names; mod lock_identity; mod corr_names; mod opening_by_id; mod resume_unlisted; mod context_window; mod spawn_parked_2358; mod handover_inherit_2898; mod handover_retry_3065; mod handover_next_3070; mod pending_pairing_2903; mod relaunch_blocked_2863; mod restart_left_2284; mod chat_note_3066; mod claude_dirs_3061; mod fake_backend; use fake_backend::{rig_with_server, wait_results, Srv};
 
 
 /// #735：讀一次就判斷完。半份、空檔要算「正在寫」，不能算外掛沒了

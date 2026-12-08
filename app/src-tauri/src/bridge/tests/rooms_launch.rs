@@ -1473,7 +1473,7 @@ fn 管理器_舊橋退出後自動接手_設定關著或舊橋還在就不動() 
             c.claude_bin = std::env::current_exe().unwrap().display().to_string();
             c.claude_pre = ["--exact", "bridge::tests::fake_claude_child", "--nocapture", "--"].iter().map(|s| s.to_string()).collect();
             c.extra_env = vec![("ASN_FAKE_CLAUDE".into(), "1".into()), ("FAKE_RECORD".into(), rec.display().to_string())];
-            c.sessions_dir = sess.clone();
+            c.sessions_dir = sess.clone().into();
             c.poll_ms = 100;
             c.roster_ms = 100;
             c.tick_ms = 100;

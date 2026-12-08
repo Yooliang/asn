@@ -254,8 +254,9 @@ pub(crate) struct Target {
 
 /// 把入口認出的程序（`pid`）對到一個活著的 Claude 工作階段，並讀出它的啟動參數。
 /// `want_sid`＝切換時前端帶來的對話編號：對不上就拒絕（對話在查詢之後換過了）；查詢時沒有
-pub(crate) fn resolve(os: &dyn Os, dir: &Path, pid: u32, want_sid: Option<&str>) -> Result<Target, String> {
-    let sessions = console::read_sessions(dir);
+pub(crate) fn resolve(os: &dyn Os, dir: impl Into<crate::claude_dirs::Dirs>, pid: u32, want_sid: Option<&str>) -> Result<Target, String> {
+    let dir: crate::claude_dirs::Dirs = dir.into();
+    let sessions = console::read_sessions(&dir);
     let found = sessions.iter().find(|s| s.get("pid").and_then(Value::as_u64) == Some(u64::from(pid)));
     let s: &Value = match want_sid {
         Some(sid) => {
@@ -298,8 +299,9 @@ pub(crate) fn resolve(os: &dyn Os, dir: &Path, pid: u32, want_sid: Option<&str>)
     })
 }
 
-pub(crate) fn query_with(os: &dyn Os, dir: &Path, req: &SwitchQueryReq) -> SwitchQuery {
-    match window_of(&req.window).and_then(|pid| resolve(os, dir, pid, None)) {
+pub(crate) fn query_with(os: &dyn Os, dir: impl Into<crate::claude_dirs::Dirs>, req: &SwitchQueryReq) -> SwitchQuery {
+    let dir: crate::claude_dirs::Dirs = dir.into();
+    match window_of(&req.window).and_then(|pid| resolve(os, &dir, pid, None)) {
         Err(e) => SwitchQuery { ok: true, can_switch: false, reason: Some(e), ..Default::default() },
         Ok(t) => {
             let idle = is_idle(t.status.as_deref());
@@ -446,7 +448,8 @@ pub(crate) fn plan_for(target: &Target, name: &str, argv: Vec<String>, in_wt: bo
     Ok(Plan { name: name.to_string(), cwd, argv, in_wt })
 }
 
-pub(crate) fn run_with(os: &dyn Os, dir: &Path, req: &SwitchRunReq, launch: &dyn Fn(&Plan) -> Result<(), String>, t: &Timing) -> Value {
+pub(crate) fn run_with(os: &dyn Os, dir: impl Into<crate::claude_dirs::Dirs>, req: &SwitchRunReq, launch: &dyn Fn(&Plan) -> Result<(), String>, t: &Timing) -> Value {
+    let dir: crate::claude_dirs::Dirs = dir.into();
     if !valid_model(&req.model) {
         return fail("check", "模型名稱不合法", "", false);
     }
@@ -457,7 +460,7 @@ pub(crate) fn run_with(os: &dyn Os, dir: &Path, req: &SwitchRunReq, launch: &dyn
         Ok(_) => return fail("check", "這個夥伴的視窗已經換了，請重新操作", "", false),
         Err(e) => return fail("check", e, "", false),
     }
-    let target = match resolve(os, dir, req.pid, Some(&req.session_id)) {
+    let target = match resolve(os, &dir, req.pid, Some(&req.session_id)) {
         Ok(t) => t,
         Err(e) => return fail("check", e, "", false),
     };
@@ -483,7 +486,7 @@ pub(crate) fn run_with(os: &dyn Os, dir: &Path, req: &SwitchRunReq, launch: &dyn
         return fail("check", "守門：這個程序不允許結束", &manual, false);
     }
     // 重開之前就在的工作階段（不論叫什麼）：新對話要是這之外的程序，同名的舊視窗不會被誤認成新的
-    let old_pids: HashSet<u32> = console::read_sessions(dir).iter().filter_map(|s| s.get("pid").and_then(Value::as_u64).map(|p| p as u32)).collect();
+    let old_pids: HashSet<u32> = console::read_sessions(&dir).iter().filter_map(|s| s.get("pid").and_then(Value::as_u64).map(|p| p as u32)).collect();
 
     // 2. 優雅關閉：先送關閉訊息給主控台視窗，等幾秒；沒走就只強制結束允許清單內的 pid
     // 使用者自己開的視窗（沒有 ASN 承載殼）不送關閉訊息，只結束 claude 與子孫，留下他的終端機；ASN 開的才先送（與 partner_ops、codex_ops 一致）
@@ -500,7 +503,7 @@ pub(crate) fn run_with(os: &dyn Os, dir: &Path, req: &SwitchRunReq, launch: &dyn
     // 4. 確認新工作階段出現（名字相同、不是舊 pid、程序活著）
     let mut found: Option<(u32, String)> = None;
     let ok = wait_until(os, t.appear_wait_ms, t.poll_ms, || {
-        let sessions = console::read_sessions(dir);
+        let sessions = console::read_sessions(&dir);
         let key = if target.name.is_empty() { None } else { Some(target.name.as_str()) };
         let pid = match key {
             Some(n) => console::pick_session_pid(&sessions, n, |p| !old_pids.contains(&p) && os.alive(p)),
@@ -527,15 +530,11 @@ pub(crate) fn run_with(os: &dyn Os, dir: &Path, req: &SwitchRunReq, launch: &dyn
 // ---------------------------------------------------------------- 真實環境
 
 pub fn model_switch_query(req: SwitchQueryReq) -> Result<Value, String> {
-    let Some(dir) = console::sessions_dir() else {
-        return Ok(json!(SwitchQuery { ok: true, can_switch: false, reason: Some("找不到 Claude 的工作階段資料夾".into()), ..Default::default() }));
-    };
-    Ok(json!(query_with(&RealOs, &dir, &req)))
+    Ok(json!(query_with(&RealOs, crate::claude_dirs::session_dirs(), &req)))
 }
 
 pub fn model_switch_run(req: SwitchRunReq) -> Result<Value, String> {
-    let dir = console::sessions_dir().ok_or_else(|| "找不到 Claude 的工作階段資料夾".to_string())?;
-    Ok(run_with(&RealOs, &dir, &req, &real_launch, &Timing::real()))
+    Ok(run_with(&RealOs, crate::claude_dirs::session_dirs(), &req, &real_launch, &Timing::real()))
 }
 
 /// 照計畫重開：走開窗點 local::start_window（0.2.0 起先開在 ASN 自帶的 WezTerm，找不到才用原生主控台；原本在 Windows Terminal 分頁裡的也一樣）

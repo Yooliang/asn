@@ -335,14 +335,14 @@ impl OpsEnv for SystemOpsEnv {
 
 #[derive(Clone)]
 pub(crate) struct OpsDirs {
-    /// ~/.claude/sessions
-    pub sessions: PathBuf,
+    /// 各 Claude 設定資料夾的 sessions（`claude_dirs`）
+    pub sessions: crate::claude_dirs::Dirs,
     /// ~/.asn/status（外掛寫）
     pub status: PathBuf,
     /// ~/.asn/control（橋寫、外掛讀）
     pub control: PathBuf,
-    /// ~/.claude/projects（Claude 的對話紀錄；喚醒只讀、只比對檔名）
-    pub projects: PathBuf,
+    /// 各 Claude 設定資料夾的 projects（Claude 的對話紀錄；喚醒只讀、只比對檔名）
+    pub projects: crate::claude_dirs::Dirs,
 }
 
 /// 後台給的一筆待辦

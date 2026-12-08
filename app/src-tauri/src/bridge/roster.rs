@@ -136,9 +136,9 @@ pub struct SessionWait {
     pub since: u64,
 }
 
-/// 讀 `<dir>/<pid>.json`。檔案不在或壞掉回 None（視窗可能剛好結束）
-pub fn read_session_wait(dir: &Path, pid: u32) -> Option<SessionWait> {
-    let v: Value = serde_json::from_str(&std::fs::read_to_string(dir.join(format!("{pid}.json"))).ok()?).ok()?;
+/// 讀各資料夾的 `<pid>.json`（兩邊都有取較新的）。檔案不在或壞掉回 None（視窗可能剛好結束）
+pub fn read_session_wait(dirs: impl Into<crate::claude_dirs::Dirs>, pid: u32) -> Option<SessionWait> {
+    let v: Value = crate::claude_dirs::record_of(&dirs.into(), pid, |_| true)?.value;
     let text = |k: &str| v.get(k).and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()).map(String::from);
     Some(SessionWait { status: text("status"), waiting_for: text("waitingFor"), since: v.get("statusUpdatedAt").and_then(Value::as_u64).unwrap_or(0) })
 }
@@ -382,26 +382,22 @@ pub fn same_process(started_at_ms: u64, created_ms: Option<u64>) -> bool {
 }
 
 /// 讀取失敗（資料夾存在卻讀不了）回 None，呼叫端沿用舊名單；資料夾不存在＝沒有任何視窗
-pub fn read_sessions(dir: &Path, alive: impl Fn(u32) -> bool, exclude_pid: u32, exclude_name: &str) -> Option<Vec<Window>> {
+pub fn read_sessions(dir: impl Into<crate::claude_dirs::Dirs>, alive: impl Fn(u32) -> bool, exclude_pid: u32, exclude_name: &str) -> Option<Vec<Window>> {
     read_sessions_with(dir, |p, _| alive(p), exclude_pid, exclude_name)
 }
 
-/// 同 read_sessions，但 alive 多收 session 檔的 startedAt（毫秒，沒有就是 0），讓呼叫端能分辨「同一個程序」與「pid 被重用」
-pub fn read_sessions_with(dir: &Path, alive: impl Fn(u32, u64) -> bool, exclude_pid: u32, exclude_name: &str) -> Option<Vec<Window>> {
-    let rd = match std::fs::read_dir(dir) {
-        Ok(r) => r,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Some(vec![]),
-        Err(_) => return None,
-    };
+/// 同 read_sessions，但 alive 多收 session 檔的 startedAt（毫秒，沒有就是 0），讓呼叫端能分辨「同一個程序」與「pid 被重用」。
+/// 幾個資料夾一起讀、同一個程序編號只出一列（`claude_dirs::records`）
+pub fn read_sessions_with(dirs: impl Into<crate::claude_dirs::Dirs>, alive: impl Fn(u32, u64) -> bool, exclude_pid: u32, exclude_name: &str) -> Option<Vec<Window>> {
+    let (records, complete) = crate::claude_dirs::records(&dirs.into());
+    if !complete {
+        return None;
+    }
     let mut out: Vec<Window> = vec![];
-    for e in rd.flatten() {
-        let name = e.file_name().to_string_lossy().to_string();
-        let Some(stem) = name.strip_suffix(".json") else { continue };
-        let Ok(file_pid) = stem.parse::<u32>() else { continue };
-        let Ok(text) = std::fs::read_to_string(e.path()) else { continue };
-        let Ok(v) = serde_json::from_str::<Value>(&text) else { continue };
-        let Some(w) = parse_session(&v) else { continue };
-        let started = v.get("startedAt").and_then(Value::as_u64).unwrap_or(0);
+    for r in records {
+        let Some(file_pid) = r.path.file_stem().and_then(|s| s.to_str()).and_then(|s| s.parse::<u32>().ok()) else { continue };
+        let Some(w) = parse_session(&r.value) else { continue };
+        let started = r.value.get("startedAt").and_then(Value::as_u64).unwrap_or(0);
         // 檔名的 pid 要和內容一致（identity.mjs 的 readSession 同），而且程序還活著、還是當初那個程序
         if w.pid != file_pid || !alive(w.pid, started) || is_excluded(&w, exclude_pid, exclude_name) {
             continue;
@@ -467,12 +463,12 @@ pub fn push_due(fp: &str, last_fp: Option<&str>, now_ms: u64, last_at: u64, gap_
 }
 
 /// 只讀本機：sessions ＋ 外掛狀態檔組出視窗清單（給即時監看與前端直接讀本機狀態用，不寫檔、不碰後台）
-pub fn read_local(sessions_dir: &Path, status_dir: &Path, alive: impl Fn(u32) -> bool, exclude_pid: u32, exclude_name: &str, now_ms: u64) -> Option<Vec<Window>> {
+pub fn read_local(sessions_dir: impl Into<crate::claude_dirs::Dirs>, status_dir: &Path, alive: impl Fn(u32) -> bool, exclude_pid: u32, exclude_name: &str, now_ms: u64) -> Option<Vec<Window>> {
     read_local_with(sessions_dir, status_dir, |p, _| alive(p), exclude_pid, exclude_name, now_ms)
 }
 
 /// 同 read_local，alive 多收 startedAt（見 read_sessions_with）
-pub fn read_local_with(sessions_dir: &Path, status_dir: &Path, alive: impl Fn(u32, u64) -> bool, exclude_pid: u32, exclude_name: &str, now_ms: u64) -> Option<Vec<Window>> {
+pub fn read_local_with(sessions_dir: impl Into<crate::claude_dirs::Dirs>, status_dir: &Path, alive: impl Fn(u32, u64) -> bool, exclude_pid: u32, exclude_name: &str, now_ms: u64) -> Option<Vec<Window>> {
     let mut l = read_sessions_with(sessions_dir, alive, exclude_pid, exclude_name)?;
     apply_mod_status(&mut l, status_dir, now_ms);
     Some(l)
@@ -480,7 +476,7 @@ pub fn read_local_with(sessions_dir: &Path, status_dir: &Path, alive: impl Fn(u3
 
 /// 本機視窗清單（`local_windows` 回給畫面的那份，橋的快照也是它）：不排除任何視窗、帶外掛狀態與系統管理員標記。
 /// 橋的監看與名單回報每一輪只讀這一次：快照用整份，名單與對照表用同一份經 [`without_excluded`] 拿掉收發室（#2498 H4c）
-pub fn read_local_all(sessions_dir: &Path, status_dir: &Path, alive: impl Fn(u32, u64) -> bool, elevated: &dyn Fn(u32) -> bool, now_ms: u64) -> Option<Vec<Window>> {
+pub fn read_local_all(sessions_dir: impl Into<crate::claude_dirs::Dirs>, status_dir: &Path, alive: impl Fn(u32, u64) -> bool, elevated: &dyn Fn(u32) -> bool, now_ms: u64) -> Option<Vec<Window>> {
     let mut l = read_local_with(sessions_dir, status_dir, alive, 0, "", now_ms)?;
     apply_elevated(&mut l, elevated);
     Some(l)

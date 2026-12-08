@@ -78,7 +78,7 @@ impl Rig {
         let names: Arc<dyn Fn() -> Option<Vec<String>> + Send + Sync> = Arc::new(move || Some(crate::bridge::roster::read_sessions(&dir, |p| p < 90_000, 0, "T-收發室")?.into_iter().map(|w| w.name).collect()));
         let (l, _rx) = Launcher::new_with(relay.clone(), core.log.clone(), self.work.path().to_path_buf(), self.env.clone(), names, (60_000, 90_000, 100));
         if wired {
-            let ops = PartnerOps::system(relay, core.log.clone(), self.work.path().to_path_buf(), self.work.path().join("handoff"), self.sessions.path().to_path_buf(), core.cfg.status_dir.clone(), "T-收發室".into(), Arc::new(|| 0));
+            let ops = PartnerOps::system(relay, core.log.clone(), self.work.path().to_path_buf(), self.work.path().join("handoff"), self.sessions.path().to_path_buf(), core.cfg.status_dir.clone(), &core.cfg.home, "T-收發室".into(), Arc::new(|| 0));
             let (ops2, log) = (ops.clone(), self.hooked.clone());
             l.set_inherit(Arc::new(move |session: SessionId, id: PartnerId| {
                 log.lock().unwrap().push((session.to_string(), id.to_string()));
