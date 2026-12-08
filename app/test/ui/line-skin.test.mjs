@@ -22,7 +22,7 @@ test('effectiveLook：LINE 固定 inline／auto，其他外觀照使用者原值
 })
 
 test('外觀清單：多了 LINE；預設仍是復古 Aero（新安裝不變）；手機偏好存得下 line', () => {
-  assert.ok(SKINS.includes('line')); assert.equal(SKIN_LABEL.line, 'LINE 風格'); assert.equal(SKIN_SHORT.line, 'LINE 風格')
+  assert.ok(SKINS.includes('line')); assert.equal(SKIN_LABEL.line, '清新 Bubble'); assert.equal(SKIN_SHORT.line, '清新 Bubble')
   assert.equal(DEFAULT_SKIN, 'aero')
   assert.equal(normalizeSkin('line'), 'line')
   assert.equal(normalizePrefs({ skin: 'line' }).skin, 'line')
@@ -47,8 +47,13 @@ test('切到 LINE 再切回：使用者存的頭像模式、文字底色不變�
 test('設定頁摘要（#1547）：LINE 外觀不列被藏起來的頭像、底色、分頁依；有作用的工具列與分組依照列', () => {
   const base = { frame: 'custom', mode: 'merged', toolbar: 'top', dpMode: 'left', bubble: 'none', tabDim: 'device', groupDim: 'status' }
   const line = catSummary('look', { ...base, skin: 'line' }), modern = catSummary('look', { ...base, skin: 'modern' })
-  assert.match(line, /^LINE 風格/); assert.doesNotMatch(line, /頭像|底色|分頁依/); assert.match(line, /工具列輸入框上方/); assert.match(line, /分組依活躍度/)
-  assert.match(modern, /^現代/); assert.match(modern, /頭像左/); assert.doesNotMatch(modern, /工具列/)
+  assert.match(line, /^清新 Bubble/); assert.doesNotMatch(line, /頭像|底色|分頁依/); assert.match(line, /工具列輸入框上方/); assert.match(line, /分組依活躍度/)
+  assert.match(modern, /^現代 Flat/); assert.match(modern, /頭像左/); assert.doesNotMatch(modern, /工具列/)
+})
+
+test('#2985 不用「LINE」稱呼外觀：選項、摘要、更新說明（CHANGELOG 是發版時更新說明的來源）', () => {
+  for (const k of SKINS) assert.doesNotMatch(`${SKIN_LABEL[k]} ${SKIN_SHORT[k]}`, /LINE/i, k)
+  assert.doesNotMatch(read('CHANGELOG.md'), /LINE\s*(風格|外觀)|LINE、現代/)
 })
 
 test('設定頁（#1547）：被當前外觀用不到的選項整個藏起來，不再變灰加說明；選單顯示存檔的原值', async () => {

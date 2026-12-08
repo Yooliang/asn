@@ -36,7 +36,7 @@ export default {
   'docs/設定值清單.md': [
     { op: 'hasNot', pat: 'cat.tabs', why: '#1547 文件與紀律：設定值清單沒有「分頁與分組」分類；開發紀律寫了「外觀選項用不到就隱藏」', from: 'appearance-options-1547.test.mjs:123', lf: true },
     { op: 'notMatch', pat: /^## .*（`tabs`）/m, why: '#1547 文件與紀律：設定值清單沒有「分頁與分組」分類；開發紀律寫了「外觀選項用不到就隱藏」', from: 'appearance-options-1547.test.mjs:124', lf: true },
-    { op: 'has', pat: '現代藏「工具列位置」；LINE 風格藏「頭像模式」「文字底色」「分頁依」', why: '依外觀藏起來：LINE 藏「頭像模式」「文字底色」「分頁依」、現代藏「工具列位置」，藏起來是整個不在畫面上（不是變灰）；清單的說明跟程式一致', from: 'look-panel.test.mjs:163', msg: '設定值清單裡的說明還在，而且跟上面一致', lf: true },
+    { op: 'has', pat: '現代 Flat 藏「工具列位置」；清新 Bubble 藏「頭像模式」「文字底色」「分頁依」', why: '依外觀藏起來：清新 Bubble 藏「頭像模式」「文字底色」「分頁依」、現代 Flat 藏「工具列位置」，藏起來是整個不在畫面上（不是變灰）；清單的說明跟程式一致', from: 'look-panel.test.mjs:163', msg: '設定值清單裡的說明還在，而且跟上面一致', lf: true },
   ],
   'docs/開發紀律.md': [
     { op: 'has', pat: '流程規則只有這一份', why: '開發紀律開頭寫明「流程規則只有這一份」，並有第零節與規則對照表', from: 'rules-single-source.test.mjs:34', msg: '開發紀律開頭要寫明流程規則只有這一份', lf: true },

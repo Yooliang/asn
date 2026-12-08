@@ -59,7 +59,7 @@ test('手機專屬的說法：帳號 0 個、外觀只列外觀名、震動、�
   assert.equal(rowSummary('accounts', { accountCurrent: 'a@b.c' }), '各家 AI 的帳號與額度', '手機帳號 0 個不列使用中的帳號')
   assert.equal(catSummary('accounts', { accountCurrent: 'a@b.c' }), '使用中：a@b.c（還沒加入帳號庫）', '電腦版照舊')
   assert.equal(rowSummary('accounts', { accountCount: 2, accountCurrent: 'a@b.c' }), '2 個 Claude 帳號')
-  assert.equal(rowSummary('look', { skin: 'modern', mode: 'merged' }), '現代')
+  assert.equal(rowSummary('look', { skin: 'modern', mode: 'merged' }), '現代 Flat')
   assert.equal(rowSummary('look', {}), '復古 Aero')
   assert.ok(catSummary('look', { skin: 'modern', mode: 'merged' }).includes('自訂（Aero 風）'))
   assert.equal(rowSummary('notify', { vibrateNudge: false, vibrateMsg: true }), '對方傳震動時震動：關、新訊息輕震：開')
