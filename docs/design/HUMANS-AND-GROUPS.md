@@ -54,7 +54,7 @@
 
 ### 1.5 手機與電腦版的群組畫面
 
-| 功能 | 電腦版（`ui/pages/list/list.js` 第 256～258 行、`list.html` 第 107～115 行、`tabs.mjs` `groupRows`） | 手機版（`ui/pages/m/m.js` 第 241～304 行、`m.html` 第 99～143 行、`mobile-rooms.mjs`） |
+| 功能 | 電腦版（`ui/pages/list/list.js` 第 256～258 行、`list.html` 第 107～115 行） | 手機版（`ui/pages/m/m.js` 第 241～304 行、`m.html` 第 99～143 行、`mobile-rooms.mjs`） |
 |---|---|---|
 | 看群組列表（名稱、人數、最後一句） | 有（只讀，列不能點） | 有，但**整個「群組對話」分組只在 `roomRows.length > 0` 才顯示**（`m.html` 第 99 行 `v-if="roomRows.length"`）；搜尋字過濾後為空也會整組消失 |
 | 打開看訊息、發言 | **沒有**（只能從視窗用 `asn room` 讀） | 有（每 60 秒輪詢＋門鈴＋回前景刷新） |

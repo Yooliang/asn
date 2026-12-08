@@ -3,7 +3,7 @@ import { groupsUnread } from '../../ui/lib/roster/tabs.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { AD_CONTACT_URL, ADS, AD_MS, AD_PAGE_MS, adImageSrc, adPageUrl, pickAds, DEVICE_TAB_MAX, FIXED_TABS, TOP_TABS, topOf, adClickable, goAd, normalizeTab, openAdWith, prevAd, adUrls, deviceItems, deviceTabs, groupHeading, groupRows, moreUnread, nextAd, shortOf, statusNote } from '../../ui/lib/roster/tabs.mjs'
+import { AD_CONTACT_URL, ADS, AD_MS, AD_PAGE_MS, adImageSrc, adPageUrl, pickAds, DEVICE_TAB_MAX, FIXED_TABS, TOP_TABS, topOf, adClickable, goAd, normalizeTab, openAdWith, prevAd, adUrls, deviceItems, deviceTabs, groupHeading, moreUnread, nextAd, shortOf, statusNote } from '../../ui/lib/roster/tabs.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'
 import { styleCss } from '../helpers/ui-css.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
@@ -92,17 +92,6 @@ test('守門：通知頁籤與通知紀錄的程式與畫面都拿掉了（右�
   for (const [name, t] of [['pages/list/list.html', html], ['pages/list/list.js', js], ['roster/tabs.mjs', tabs]]) assert.ok(!/notices|addNotice|fmtTime|NOTICE_MAX|'notices'/.test(t), `${name} 還有通知紀錄的東西`)
   assert.ok(js.includes('windowApi.showToast(') && js.includes('n.toast'), '右下角提示照舊')
   assert.ok(html.includes('class="unread"') && html.includes('class="red"'), '未讀數與紅點照舊')
-})
-
-test('groupRows：成員數、最近動靜在前、壞資料略過', () => {
-  const rows = groupRows([
-    { id: 'r1', name: '舊群', created_at: '2026-10-01T00:00:00Z', members: [{}, {}], last_body: null },
-    { id: 'r2', name: '新群', created_at: '2026-10-01T00:00:00Z', last_at: '2026-10-20T00:00:00Z', members: [{}, {}, {}], last_from_name: '小牧', last_body: '看一下\n這個' },
-    { bad: 1 }, null,
-  ])
-  assert.deepEqual(rows.map(r => [r.id, r.count]), [['r2', 3], ['r1', 2]])
-  assert.equal(rows[0].last, '小牧：看一下 這個')
-  assert.deepEqual(groupRows(undefined), [])
 })
 
 test('大幅廣告輪播：上一則／下一則循環、小圓點跳到指定那則；招租沒網址時按鈕不可點、有網址的才可點', () => {

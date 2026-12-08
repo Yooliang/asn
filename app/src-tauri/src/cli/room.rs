@@ -272,7 +272,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
             let last_seq = r.get("last_seq").and_then(Value::as_u64).unwrap_or(0);
             let fresh = last_seq.saturating_sub(seen_of(r, &seen));
             let last = match r.get("last_body").and_then(Value::as_str).filter(|s| !s.is_empty()) {
-                Some(b) => format!("　最後：{}：{}", r.get("last_from_name").and_then(Value::as_str).unwrap_or(""), one_line(b, 60)),
+                Some(b) => format!("　最後：{}{}", if r.get("last_from_kind").and_then(Value::as_str) == Some("system") { String::new() } else { format!("{}：", r.get("last_from_name").and_then(Value::as_str).unwrap_or("")) }, one_line(b, 60)),   // 系統訊息的內文自己就有人名（#3056）
                 None => String::new(),
             };
             io.outln(&format!("{}　{}　共 {last_seq} 則，新訊息 {fresh} 則{last}", r.get("id").and_then(Value::as_str).unwrap_or(""), r.get("name").and_then(Value::as_str).unwrap_or("")));
