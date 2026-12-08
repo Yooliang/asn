@@ -3,13 +3,11 @@
 // 自己這台的問這台的程式（不打後台）。別台的向後台拿（一次全部）：名單上多了在等的人問一次；之後只有沒帶種類的
 // 門鈴才再問，同一批最多 BELL_ASKS 次；兩次至少隔 POLL_MS；沒人在等、視窗看不到都不問。
 import { askFor, waitTone, waitsChoice } from './ask-box.mjs'
-import { isOwnPartner } from './desk-ask-api.mjs'
+import { isOwnPartner, localRow } from './desk-ask-api.mjs'
 import { POLL_MS, normalizeList } from './perm-ask.mjs'
 
 /** 同一批在等的別台夥伴，門鈴最多讓這裡再問後台幾次 */
 export const BELL_ASKS = 3
-// 本機的框沒有後台編號；清單檢查要一個格式對的，這裡只拿來算顏色、不會送出
-const NO_ID = '00000000-0000-0000-0000-000000000000'
 const LOCAL_ROW_MS = 60_000
 
 /**
@@ -37,7 +35,7 @@ export function createDeskHands({ friends, viewing, selfNode, signedIn, screen, 
   async function readOwn(rows) {
     for (const f of rows) {
       const offer = await local.offer(f.partnerId)
-      if (offer) learn(f, { requests: [{ ...offer, id: NO_ID, node: f.node, partner_id: f.partnerId, body_hash: offer.hash, expires_at: new Date(now() + LOCAL_ROW_MS).toISOString() }] })
+      if (offer) learn(f, { requests: [localRow(offer, f, now() + LOCAL_ROW_MS)] })
     }
   }
 

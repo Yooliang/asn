@@ -21,6 +21,11 @@ const localId = (partnerId, hash) => {
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`
 }
 
+/** 本機讀到的框轉成清單列（形狀同後台清單），詢問框與名單大手（desk-hands.mjs）共用。expiresAt：到期的毫秒時間 */
+export const localRow = (offer, f, expiresAt) => ({
+  ...offer, id: localId(f.partnerId, offer.hash), node: f.node, partner_id: f.partnerId, body_hash: offer.hash, expires_at: new Date(expiresAt).toISOString(),
+})
+
 /**
  * friend：正在看的那一則一對一對話（沒有回 null）；selfNode：這台的節點
  * local：{ offer(partnerId), choose(partnerId, hash, n) }；remote：{ permReqList(), permReqDecide(args) }
@@ -37,10 +42,9 @@ export function createDeskAskApi({ friend, selfNode, local, remote, now = Date.n
     const offer = await local.offer(f.partnerId)
     const t = now()
     if (!offer) return shown?.row.partner_id === f.partnerId && t - shown.seenAt < REDRAW_MS ? [shown.row] : []
-    const id = localId(f.partnerId, offer.hash)
-    if (sent?.id === id && t < sent.until) return []
-    const row = { ...offer, id, node: f.node, partner_id: f.partnerId, body_hash: offer.hash, expires_at: new Date(t + LOCAL_TTL_MS).toISOString() }
-    ownIds.set(id, f.partnerId)
+    const row = localRow(offer, f, t + LOCAL_TTL_MS)
+    if (sent?.id === row.id && t < sent.until) return []
+    ownIds.set(row.id, f.partnerId)
     shown = { row, seenAt: t }
     return [row]
   }
