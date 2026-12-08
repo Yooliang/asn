@@ -1,7 +1,7 @@
 // 手機看終端：游標那一列要看得到（cursorScrollTop），使用者捲離就不拉回
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createCursorFollow, cursorScrollTop } from '../../ui/lib/term/term-remote.mjs'
+import { createCursorFollow, cursorScrollTop } from '../../ui/lib/term/term-cursor.mjs'
 
 // 40 列、每列 15px＝600；可見 180；最多捲 420
 const base = { rowHeight: 15, viewHeight: 180, maxScroll: 420, follow: true, offset: 0 }

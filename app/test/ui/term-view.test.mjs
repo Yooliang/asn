@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { rigHub } from '../helpers/rig-hub.mjs'
-import { TERM_VIEW_LATEST, createFollow, createTermViewSession, followScrollTo, followTarget, frameToWrite, latestVisible, pasteNeedsConfirm, pasteSummary, termKeyHandler, xtermOptions } from '../../ui/lib/term/term-view.mjs'
+import { TERM_VIEW_LATEST, createTermViewSession, frameToWrite, pasteNeedsConfirm, pasteSummary, termKeyHandler, xtermOptions } from '../../ui/lib/term/term-view.mjs'; import { createFollow, followScrollTo, followTarget, latestVisible } from '../../ui/lib/term/term-follow.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'; import { styleCss } from '../helpers/ui-css.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 const meta = (o = {}) => ({ cursor_x: 3, cursor_y: 4, cols: 120, rows: 40, ...o })
