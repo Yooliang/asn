@@ -5,9 +5,10 @@ const TICK_SLACK_MS = 5_000         // 定時器的抖動：差幾毫秒不要�
 
 /**
  * run：真的去查；shown：() => 看得到嗎（可回 Promise）；shownMs／hiddenMs：看得到／看不到時兩次定時查詢至少隔多久（0＝每一輪都查）
- * 別的來源（門鈴、手動重抓）也查了同一支時叫 mark()，免得緊接著又補查一次
+ * online：() => 有沒有網路；沒有時不管看不看得到，定時查詢改成至少隔 offlineMs
+ * tick() 回這一輪有沒有查；別的來源（門鈴、手動重抓）也查了同一支時叫 mark()，免得緊接著又補查一次；wake(true)＝不受 30 秒限制
  */
-export function createPacedQuery({ run, shown = () => true, shownMs = 0, hiddenMs = shownMs, now = () => Date.now() }) {
+export function createPacedQuery({ run, shown = () => true, shownMs = 0, hiddenMs = shownMs, online = () => true, offlineMs = hiddenMs, now = () => Date.now() }) {
   let at = -Infinity
   const mark = () => { at = now() }
   const go = async () => { mark(); await run() }
@@ -15,12 +16,14 @@ export function createPacedQuery({ run, shown = () => true, shownMs = 0, hiddenM
     mark,
     async tick() {
       const t = now()
-      const every = (await shown()) ? shownMs : hiddenMs
-      if (at >= t) return   // 等 shown() 的期間 wake() 已經查過了（問到視窗叫回來時就是這樣）
-      if (t - at < every - TICK_SLACK_MS) return
+      const seen = await shown()
+      const every = !online() ? offlineMs : seen ? shownMs : hiddenMs
+      if (at >= t) return false   // 等 shown() 的期間 wake() 已經查過了（問到視窗叫回來時就是這樣）
+      if (t - at < every - TICK_SLACK_MS) return false
       await go()
+      return true
     },
-    async wake() { if (now() - at >= WAKE_GAP_MS) await go() },
+    async wake(force = false) { if (force || now() - at >= WAKE_GAP_MS) await go() },
   }
 }
 

@@ -4,6 +4,7 @@
 //   store:     { load() → 物件|null, save(物件) }
 //   isChatVisible(id) → Promise<boolean>：該好友的對話視窗是否開著且沒最小化
 import { createEventHub } from './event-hub.mjs'
+import { createCoreTimers } from './core-timers.mjs'
 import { isAvatarDataUrl, partnerAvatarKey } from '../avatar/avatar.mjs'
 import { renamedInfo } from '../partner/rename.mjs'
 import { asnByNode } from '../device/presence.mjs'
@@ -91,7 +92,7 @@ export class AsnCore {
   #unnumberedOffline = []   // 上一批「離線但沒有編號」的列（同一批只記一次記錄）
   #polledAt = new Map()  // 訊息 id → 上次被查的時間（年齡分級用）
   #onVisible = null
-  constructor({ transport, store, selfNode, windowName, isChatVisible = async () => false, isActive = () => typeof document === 'undefined' || document.visibilityState !== 'hidden', now = () => Date.now(), log = () => {}, pollMs = 120_000, rosterMs = 60_000, localMs = 2_000, soonGapMs = 1_000, statusPollMs = STATUS_POLL_MS, aliases = [], backlogAfterMs = 0, stepMs = STEP_MS, hub = null }) {
+  constructor({ transport, store, selfNode, windowName, isChatVisible = async () => false, isActive = () => typeof document === 'undefined' || document.visibilityState !== 'hidden', now = () => Date.now(), log = () => {}, pollMs = 120_000, rosterMs = 60_000, localMs = 2_000, soonGapMs = 1_000, statusPollMs = STATUS_POLL_MS, aliases = [], backlogAfterMs = 0, stepMs = STEP_MS, hub = null, screen = null, network = null }) {
     // 讀取類的呼叫一律加逾時（寄信、寄檔另有自己的流程，不在這裡限時）。收信（inbox、ack）可能一次要走好幾個名字，給兩倍時間
     const guarded = { ...transport }
     for (const k of ['list', 'inbox', 'ack', 'sentStatus', 'avatar', 'partnerAvatar', 'history', 'readSync']) {
@@ -119,8 +120,8 @@ export class AsnCore {
     this.contextWatch = createContextWatch()   // 上下文升破 80％的提醒記錄（只在記憶體）
     this.hub = hub ?? createEventHub({ log: m => this.log(m), warn: m => console.warn('[ASN]', m) })   // 訂閱與扇出都委派給事件中心（#2038）；Rust 事件的橋由 tauri.mjs 的 bindRustEvents 接上
     this.timers = []
-    this.pulling = false
-    this.again = false
+    this.paced = createCoreTimers({ screen, network, now, refreshList: () => this.refreshRoster(), pullInbox: () => this.pull('poll'), syncReads: () => this.syncReads(), failing: () => this.conn === 'off', readsDue: () => Object.keys(this.readDirty).length > 0 || [...this.friends.values()].some(f => f.unread > 0 && !f.archived && readKey(f)) })   // 名單與收信定時器的節奏（#2161）；readsDue＝有別台讀了就能消的紅點，或有沒送出的已讀
+    this.pulling = this.again = false
     this.statusPulling = false
     this.statusAgain = false
     this.saveTimer = null
@@ -158,10 +159,9 @@ export class AsnCore {
     await this.refreshRoster()
     await this.pull('startup')
     await this.refreshSentStatus('startup')
-    this.timers.push(setInterval(() => void this.refreshRoster(), this.rosterMs))
+    this.timers.push(...this.paced.start(this.rosterMs, this.pollMs))   // 名單、收信
     // 這台電腦的視窗直接讀本機狀態（沒有 localWindows 的平台＝手機，不啟動）
     if (typeof this.transport.localWindows === 'function' && this.localMs > 0) this.timers.push(setInterval(() => void this.refreshLocal(), this.localMs))
-    this.timers.push(setInterval(() => void this.pull('poll'), this.pollMs))
     this.timers.push(setInterval(() => void this.refreshSentStatus('poll'), this.statusPollMs))
     // 回到前景（分頁重新可見）補查一次
     if (typeof document !== 'undefined' && typeof document.addEventListener === 'function' && !this.#onVisible) {
@@ -190,14 +190,14 @@ export class AsnCore {
     void this.refreshRoster()
   }
   async stop() {
-    this.timers.forEach(clearInterval); this.timers = []
+    this.timers.forEach(clearInterval); this.timers = []; this.paced.stop()
     if (this.#onVisible && typeof document !== 'undefined') { document.removeEventListener('visibilitychange', this.#onVisible); this.#onVisible = null }
     await this.flush()
   }
 
   // ---------- 名單 ----------
   async refreshRoster() {
-    let members
+    this.paced.list.mark(); let members
     try { members = (await this.transport.list())?.members; this.#setConn('on') }
     catch (e) { this.log(`list failed: ${e.message}`); this.#setConn('off', connReason(e)); return }
     this.nodeOrder = (Array.isArray(members) ? members : []).map(m => m?.id).filter(x => typeof x === 'string')
@@ -357,13 +357,13 @@ export class AsnCore {
     } catch (e) { return { ok: false, error: e.message } }
   }
 
-  #setConn(c, why = '') { if (this.conn !== c || this.connWhy !== why) { this.conn = c; this.connWhy = c === 'off' ? why : ''; this.emit('state') } }
+  #setConn(c, why = '') { if (c === 'on') this.paced.reached(); if (this.conn !== c || this.connWhy !== why) { this.conn = c; this.connWhy = c === 'off' ? why : ''; this.emit('state') } }
   #decorate(f) { return { ...f, hue: hueOf(f.id), dp: initial(f.nick) } }
 
   // ---------- 收信 ----------
   async pull(why = 'poll') {
     if (this.pulling) { this.again = true; return }
-    this.pulling = true
+    this.pulling = true; this.paced.inbox.mark()
     try {
       do {
         this.again = false

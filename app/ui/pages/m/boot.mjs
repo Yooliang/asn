@@ -4,6 +4,7 @@
 // setup 裡原本的「x = v」改成呼叫這裡匯出的 setX(v)；其他檔案不能改 import 進來的變數。
 // 不 import ui/pages/m/m.js（互相 import 載入會卡住）。
 import { AsnCore } from '../../lib/core/core.mjs'
+import { pageNetwork, pageScreen } from '../../shells/page-screen.mjs'
 import { ATTRS_ANDROID, applyPlatformAttrs } from '../../shells/platform-attrs.mjs'
 import { getLocal } from '../../lib/settings/local-prefs.mjs'
 import { readUsageBar, writeUsageBar } from '../../lib/usage/usage-pref.mjs'
@@ -251,7 +252,7 @@ watch([me, prefs, devPrefs, ownerName, lastChat, () => nav.tab, () => nav.chat],
   core = new AsnCore({
     transport, store: store('chats'), selfNode: info.node, windowName: info.window_name,
     isChatVisible: async id => document.visibilityState === 'visible' && viewedChatId({ tab: nav.tab, chat: nav.chat, lastChat: lastChat.value }) === id,   // 正在看的那一位（對話分頁點進去的那位，或通知分頁）才算「看得到」（不算未讀）
-    aliases: info.old_names, pollMs: info.poll_ms, rosterMs: info.roster_ms, backlogAfterMs: 5 * 60_000,
+    aliases: info.old_names, pollMs: info.poll_ms, rosterMs: info.roster_ms, backlogAfterMs: 5 * 60_000, screen: pageScreen, network: pageNetwork,
     log: m => console.info('[ASN]', m),
   })
   bindRustEvents(core.hub)   // Rust 事件從 core 訂閱（#2038）

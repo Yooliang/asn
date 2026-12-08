@@ -8,6 +8,13 @@ export const pageScreen = Object.freeze({
   covered: () => !!document.querySelector('.dlg-back, .partner-dlg-back'),
 })
 
+/** 網路狀態（#2161）：只有明確回 false 才算離線。這個值可能報錯，用的人要有保底（lib/core/core-timers.mjs） */
+export const pageNetwork = Object.freeze({
+  online: () => navigator.onLine !== false,
+  onOnline: fn => window.addEventListener('online', fn),
+  onOffline: fn => window.addEventListener('offline', fn),
+})
+
 /**
  * 電腦的視窗用：縮到系統匣、縮到最小時網頁的可見狀態不會跟著變（啟動參數關掉了遮蔽偵測），要問視窗本身。
  * shown：() => Promise<boolean>。呼叫端定時叫 refresh()；問不到維持上一次的答案
