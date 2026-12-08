@@ -1,22 +1,26 @@
 // #3105：手機開新夥伴查進度丟錯那一輪，畫面不能退回「正在發送指令」；一直查不到要在原進度句註明，
 // 到上限不能叫人再按一次（那台可能早就開好了）。走正式的呼叫後端出口，只假主機與時鐘。
+// #3115：到上限追蹤停下之後不算「還在開」，再進「開新夥伴」是空白表單。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import { NOT_SEEN_TEXT, trackLaunch } from '../../ui/lib/mobile/launch-track.mjs'
-import { LAUNCH_GIVE_UP_MS, LAUNCH_POLL_MS, launchInProgress } from '../../ui/lib/mobile/mobile-launch.mjs'
-import { LOST_TEXT, POLL_FAIL_TEXT } from '../../ui/lib/partner/partner-ops.mjs'
+import { LAUNCH_GIVE_UP_MS, LAUNCH_POLL_MS, initialLaunch, launchInProgress } from '../../ui/lib/mobile/mobile-launch.mjs'
+import { LOST_TEXT, OP_PROGRESS_TEXT, POLL_FAIL_TEXT } from '../../ui/lib/partner/partner-ops.mjs'
 import { setHost } from '../../ui/lib/core/host.mjs'
 import { makeMobileLaunchApi } from '../../ui/lib/core/tauri.mjs'
 import { PID, fid } from '../fake-relay.mjs'
+import { mountComponent } from '../helpers/render.mjs'
 
 const NOTE = `・${POLL_FAIL_TEXT}`
 const OPENING = '那台正在開…'
 const SENDING = '正在發送指令…'
 
 // 虛擬時間跑一次：reply(t) 回這個時間點後台那一列（null＝回應裡沒有這一列），丟錯＝查不到
-async function run(reply, { friends = () => [] } = {}) {
+async function run(reply, { friends = () => [], alive = () => true } = {}) {
   let t = 0, refreshes = 0
-  const seen = [], logs = []
+  const seen = [], logs = [], busy = []
+  const lch = { ...initialLaunch(), phase: 'progress', vphase: 'sending', id: 'l-1' }   // 畫面上那份開窗狀態（剛送出）
   setHost({
     available: true,
     invoke: async cmd => {
@@ -31,12 +35,12 @@ async function run(reply, { friends = () => [] } = {}) {
   try {
     const appeared = await trackLaunch({ id: 'l-1', node: 'H', name: '小文', model: '' }, {
       api: makeMobileLaunchApi(), friends: () => friends(t), launcherOf: () => null,
-      refreshRoster: async () => { refreshes++ }, alive: () => true,
+      refreshRoster: async () => { refreshes++ }, alive,
       now: () => 1_000_000 + t,
       sleep: async ms => { t += ms; assert.ok(t <= LAUNCH_GIVE_UP_MS + 60_000, '超過上限還在輪詢') },
-      onUpdate: v => seen.push([t / 1000, v.text, v.vphase]),
+      onUpdate: v => { Object.assign(lch, v); seen.push([t / 1000, v.text, v.vphase]); busy.push(launchInProgress(lch)) },
     })
-    return { appeared, t, seen, logs, refreshes, end: seen.at(-1) }
+    return { appeared, t, seen, logs, refreshes, busy, lch, end: seen.at(-1) }
   } finally { Object.assign(console, orig) }
 }
 const down = (why = '連線失敗') => { throw new Error(why) }
@@ -53,9 +57,8 @@ test('#3105 查詢丟錯的那一輪沿用上一次讀到的狀態；連續 3 �
 test('#3105 讀到過處理中、到上限仍查不到：說沒查到結果，不給「再試一次」也不轉進度條', async () => {
   const r = await run(t => (t < 30_000 ? { status: 'taken' } : down('launchers 失敗：HTTP 401')))
   assert.equal(r.t, LAUNCH_GIVE_UP_MS)
-  // 手機畫面：'failed' 才有「再試一次」，sending／opening／waiting 才有進度條
+  // 手機畫面：'failed' 才有「再試一次」，sending／opening／waiting 才有進度條（按鈕條件在下面那支實掛）
   assert.deepEqual(r.end.slice(1), [LOST_TEXT, 'lost'])
-  assert.ok(launchInProgress({ phase: 'progress', vphase: 'lost' }), '再進「開新夥伴」看到的是這一句，不是一張空白表單')
   assert.equal(r.logs.filter(l => l.includes('invoke 失敗：android_launchers')).length, 1, '輪詢途中不另外寫')
   assert.equal(r.logs.filter(l => l.includes('HTTP 401')).length, 2, '出口一行、結束一行')
   assert.ok(r.logs.some(l => /開新夥伴等不到結果 最後一次查詢失敗：launchers 失敗：HTTP 401/.test(l)), r.logs.join('\n'))
@@ -95,4 +98,36 @@ test('#3105 那台回報失敗照舊立刻結束', async () => {
   const r = await run(t => (t < 30_000 ? { status: 'taken' } : { status: 'failed', detail: '找不到資料夾' }))
   assert.deepEqual(r.end.slice(1), ['沒有開成功：找不到資料夾', 'failed'])
   assert.equal(r.t, 30_000)
+})
+
+test('#3115 追到上限停下就不算「還在開」（查不到、一直沒出現兩種收尾）；停下前每一輪都算', async () => {
+  const cases = [['lost', t => (t < 30_000 ? { status: 'ok' } : down())], ['waiting', () => ({ status: 'ok' })]]
+  for (const [vphase, reply] of cases) {
+    const r = await run(reply)
+    assert.equal(r.lch.vphase, vphase)
+    assert.equal(launchInProgress(r.lch), false, `${vphase}：再進「開新夥伴」是空白表單`)
+    assert.ok(r.busy.length > 1 && r.busy.slice(0, -1).every(Boolean), `${vphase}：追蹤中每一輪都還算在開（含那台已開好、等名單那段）`)
+  }
+})
+
+test('#3115 手機進度頁的按鈕與進度條：到上限的兩種收尾沒有「再試一次」、進度條也不轉（拿真的那段樣板掛起來看）', () => {
+  const html = fs.readFileSync(new URL('../../ui/pages/m/m.html', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+  const block = /<template v-else>\n(\s*<p class="m-prog"[\s\S]*?)<\/template>/.exec(html.slice(html.indexOf('<div class="m-pgin m-lch"')))[1]   // 別的內頁也有進度段落，從開新夥伴那塊找起
+  // [狀態, 追蹤停了沒, 多出的按鈕, 有沒有進度條]
+  const cases = [['lost', true, [], false], ['waiting', true, [], false], ['waiting', false, [], true], ['opening', false, [], true], ['failed', false, ['再試一次'], false], ['done', false, ['開始對話'], false]]
+  for (const [vphase, stopped, buttons, bar] of cases) {
+    const m = mountComponent({ template: `<div>${block}</div>`, setup: () => ({ lch: { ...initialLaunch(), phase: 'progress', vphase, stopped, text: '字' }, openLaunched() {}, closeLaunch() {}, OP_PROGRESS_TEXT }) })
+    const label = `${vphase}${stopped ? '（停了）' : ''}`
+    try {
+      assert.deepEqual(m.findAll('button').map(b => b.textContent.trim()), [...buttons, OP_PROGRESS_TEXT.close], label)
+      assert.equal(!!m.find('.m-bar'), bar, `${label} 的進度條`)
+    } finally { m.unmount() }
+  }
+})
+
+test('#3115 這次追蹤被換掉之後，路上才回來的回應不再更新畫面', async () => {
+  let on = true
+  const r = await run(t => { if (t >= 6_000) on = false; return { status: 'ok' } }, { alive: () => on })
+  assert.equal(r.appeared, false)
+  assert.deepEqual(r.seen.map(x => x[0]), [3], '第 6 秒那次回應回來時已經換掉，不寫畫面，也不寫收尾那一句')
 })

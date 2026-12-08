@@ -8,6 +8,7 @@ import { LOST_TEXT } from '../partner/partner-ops.mjs'
 export const NOT_SEEN_TEXT = '還沒看到新視窗出現在名單上。可以稍後再看看名單。'
 
 // t＝{ id, node, name, model }。alive() 回 false 就停手；onUpdate({ vphase, text }) 每輪呼叫。新視窗出現在名單上回 true。
+// 到上限停下的那一次多帶 stopped: true：之後不會再更新，這次開窗不再算「還在開」（#3115）
 // vphase 'lost'：到上限時只是查不到，那台可能早就開好了，所以畫面不能給「再試一次」（再開一次會多出一位）
 export async function trackLaunch(t, { api, friends, launcherOf, refreshRoster, onUpdate, alive, now = Date.now, sleep = ms => new Promise(r => setTimeout(r, ms)) }) {
   const stop = now() + LAUNCH_GIVE_UP_MS
@@ -29,6 +30,6 @@ export async function trackLaunch(t, { api, friends, launcherOf, refreshRoster, 
   }
   if (!alive()) return false
   if (poll.fails) console.info('[ASN] 開新夥伴等不到結果', `最後一次查詢失敗：${poll.why}`)
-  onUpdate(poll.blind() ? { vphase: 'lost', text: LOST_TEXT } : { vphase: 'waiting', text: NOT_SEEN_TEXT })
+  onUpdate({ ...(poll.blind() ? { vphase: 'lost', text: LOST_TEXT } : { vphase: 'waiting', text: NOT_SEEN_TEXT }), stopped: true })
   return false
 }

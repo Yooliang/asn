@@ -60,9 +60,10 @@ export const NAME_RE = new RegExp(`^[A-Za-z0-9一-鿿][A-Za-z0-9一-鿿-]{0,${PA
 export const NAME_RULE_ERR = `名字只能用英數、連字號、中文，1～${PARTNER_NAME_MAX} 字，不能以連字號開頭`
 export const FIRST_MAX = 4000
 
-// 還在開（送出後、還沒開好也還沒失敗）：關掉畫面也照常在背景追蹤，再進「開新夥伴」接著顯示進度
-export const launchInProgress = l => l?.phase === 'progress' && l.vphase !== 'done' && l.vphase !== 'failed'
-export const initialLaunch = () => ({ open: false, phase: 'form', node: '', deviceLabel: '', profile: '', vendor: '', piModel: '', model: '', cwd: '', name: '', first: '', error: '', busy: false, id: '', text: '', detail: '', friendId: '', since: 0 })
+// 還在開（送出後、還在追蹤）：關掉畫面也照常在背景追蹤，再進「開新夥伴」接著顯示進度。
+// 開好、失敗、或追到上限停下（stopped，launch-track.mjs 給）就不算，再進來是空白表單（#3115）
+export const launchInProgress = l => l?.phase === 'progress' && !l.stopped && l.vphase !== 'done' && l.vphase !== 'failed'
+export const initialLaunch = () => ({ open: false, phase: 'form', node: '', deviceLabel: '', profile: '', vendor: '', piModel: '', model: '', cwd: '', name: '', first: '', error: '', busy: false, id: '', text: '', detail: '', friendId: '', since: 0, stopped: false })
 
 // 送出前的檢查：不能開的電腦、缺欄位、名字格式都擋在這裡（不送出）。回中文錯誤，通過回空字串
 // run：這個廠牌自動用的開法（autoRunFor，null＝現在沒有能用的開法，why 是原因）；piOk：經 pi 時選的模型在那台的清單裡
