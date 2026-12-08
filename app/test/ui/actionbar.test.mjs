@@ -101,8 +101,8 @@ test('一對一「管理」選單（#539 瘦身）：沒有前後景切換、切
   const ctx = { loaded: true, signedIn: true, machines: { H: { online: true, launcher: true } } }
   const inv = opsMenuItems(f)
   const it = managePanelItems(f, ctx, inv, { selfNode: 'H' })
-  assert.deepEqual(it.map(i => i.key), ['p:info', 'p:rename', 'p:close', 'p:handover', 'p:restart', 'p:remove', 'p:archive', 'invite'])   // #1557：納入管理搬到工作管理員
-  assert.deepEqual(it.map(i => i.ok), [true, true, true, true, false, false, true, true], '在線：重開、移除不適用')
+  assert.deepEqual(it.map(i => i.key), ['p:info', 'p:rename', 'p:close', 'p:handover', 'p:remove', 'p:archive', 'invite'])   // #1557：納入管理搬到工作管理員；#3027：在線視窗兩個喚醒都用不到，不列
+  assert.deepEqual(it.map(i => i.ok), [true, true, true, true, false, true, true], '在線：移除不適用')
   for (const i of it) { assert.equal(Boolean(i.reason), !i.ok, i.key); assert.ok(i.reason.length <= 20, `${i.key}：${i.reason}`) }
   // 無代號的在線視窗（#2727，保留這一個無代號案例）：「20 字內」規則的唯一例外是剛開不久那句（電腦版取電腦句 NOT_PAIRED_YET_DESKTOP_TEXT，#2735；它是使用者唯一的線索，不縮短）；其餘反灰仍然 20 字內
   const { NOT_PAIRED_YET_DESKTOP_TEXT, NOT_PAIRED_YET_TEXT } = await import('../../ui/lib/partner/partner-ops.mjs')

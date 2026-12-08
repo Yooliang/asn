@@ -189,16 +189,16 @@ test('三個畫面都用「未知」當初始值，不再寫死 signedIn:false',
   assert.ok(!/props\.friend [!=]== f/.test(read('ui/lib/chat/actionbar.mjs')), '查詢回來要比夥伴 ID，不能比物件')
 })
 
-test('對話框文字：重開要確認、換班接手依引擎說不同的事（ACP 不請前任寫交接）', () => {
+test('對話框文字：內建通道的喚醒要確認、換班接手依引擎說不同的事（ACP 不請前任寫交接）', () => {
   const r = opDialogText('restart', 'Gemini', '家用機', 'acp')
-  assert.equal(r.auto, false); assert.equal(r.title, '重開'); assert.match(r.lead, /內建通道/); assert.match(r.lead, /對話會保留/)
+  assert.equal(r.auto, false); assert.equal(r.title, '喚醒'); assert.match(r.lead, /內建通道/); assert.match(r.lead, /對話會保留/)
   const acp = opDialogText('handover', 'Gemini', '', 'acp')
   assert.ok(acp.points.some(p => /不會請前任寫交接/.test(p)))
   assert.equal(acp.title, '開新對話'); assert.equal(acp.ok, '開新對話'); assert.ok(acp.points.some(p => /往來記錄/.test(p)), '開新對話要說明會帶入往來記錄')
   const claude = opDialogText('handover', '小文', '')
   assert.ok(claude.points.some(p => /手上有子代理就讓它做完收尾/.test(p) && /把交接寫到一個檔案/.test(p) && /不用回頭問/.test(p)), '#2705：說明手上有子代理就讓它做完收尾，再把交接寫到一個檔案、要寫到接手的人不用回頭問')
   assert.ok(!claude.points.some(p => /先請它把手上的子代理做完|自己判斷怎麼交接|不會強制中斷/.test(p)), '舊說法（強制先等子代理做完、自己判斷怎麼交接）不能留著')
-  assert.ok(claude.points.some(p => /寫完才關掉它的視窗/.test(p) && /關閉視窗/.test(p)), '#1908：說明寫完才關，以及卡住時的出口')
+  assert.ok(claude.points.some(p => /寫完才關掉它的視窗/.test(p) && /按「關閉」/.test(p)), '#1908：說明寫完才關，以及卡住時的出口')
   assert.ok(!claude.points.some(p => /最久等十分鐘|沒寫完也會繼續/.test(p)), '舊的「逾時照樣繼續」說法不能留著')
   for (const t of [r, acp, claude]) for (const s of [t.title, t.lead, t.ok, ...t.points]) assert.ok(!/[A-Za-z]{4,}/.test(s.replace('Gemini', '')), `純中文：${s}`)
 })
@@ -224,14 +224,14 @@ test('移除（0.2 B3）的對話框：寫明會結束程序、對話清掉、�
   assert.match(fs.readFileSync(new URL('../../ui/pages/m/m.html', import.meta.url), 'utf8'), /'m-danger': ops\.phase === 'close' \|\| opsText\.danger/)
 })
 
-test('已停止（0.2 B3）：名單狀態 stopped 不當成線上；內建通道的工作者只能詳情、重開、移除，其餘寫明先重開', async () => {
+test('已停止（0.2 B3）：名單狀態 stopped 不當成線上；內建通道的工作者只能詳情、喚醒、移除，其餘寫明先喚醒', async () => {
   const { statusOf } = await import('../../ui/lib/roster/roster.mjs')
   assert.equal(statusOf('stopped'), 'stopped')
   assert.equal(statusOf('idle'), 'online')
   const ctx = { machines: { H: { online: true, launcher: { profiles: [] } } }, loaded: true, signedIn: true }
   const items = menuItems({ node: 'H', agent: 'Grok', engine: 'grok', status: 'stopped' }, ctx)
   assert.deepEqual(items.filter(i => i.ok).map(i => i.key), ['info', 'restart', 'remove'])
-  assert.match(items.find(i => i.key === 'model').reason, /已停止，先按「重開」/)
+  assert.match(items.find(i => i.key === 'model').reason, /已離線，先按「喚醒」/)
 })
 
 test('內建通道工作者改名（B5，#266）的對話框：寫明對話保留、短暫重開、舊名的信會轉、忙時不能改、設定檔裡的要到電腦上改', () => {

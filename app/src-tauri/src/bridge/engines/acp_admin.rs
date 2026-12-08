@@ -303,7 +303,7 @@ impl AcpAdminImpl {
         };
         let w = &ws[i].handle;
         if w.admin_stopped() {
-            return Err("已停止，請先重開".into());
+            return Err("已離線，請先喚醒".into());
         }
         // 沒有對話編號的改名，後台會當成新夥伴（夥伴身分接不上），所以先擋
         if !super::acp::roster_session_ok(&w.session_id()) {

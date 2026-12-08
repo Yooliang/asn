@@ -17,7 +17,7 @@ const SLOW_POLL_AFTER_MS: u64 = 60 * 1000;
 const SLOW_POLL_MS: u64 = 10 * 1000;
 
 /// 失敗訊息統一寫出路：說明這次為什麼沒成，再說下一步可以怎麼做
-pub(crate) const FAIL_NEXT: &str = "換班沒做成，舊視窗還在。可以再試一次，或按『關閉視窗』";
+pub(crate) const FAIL_NEXT: &str = "換班沒做成，舊視窗還在。可以再試一次，或按『關閉』";
 pub(crate) const FAIL_NEXT_GONE: &str =
     "沒有換班，也沒有開新視窗。想繼續的話，先喚醒它再按一次換班";
 pub(crate) fn fail_text(reason: &str) -> String {

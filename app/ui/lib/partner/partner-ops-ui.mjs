@@ -212,7 +212,7 @@ export function acpSwitchChoices(friend, { list = [] } = {}) {
 
 export function opDialogText(op, name, device = '', engine = 'claude', { hasList = false } = {}) {
   const where = device ? `在「${device}」上的` : ''
-  const title = { info: `${name} 的詳情`, rename: '改名', close: '關閉視窗', handover: '換班接手', resume: '喚醒', restart: '重開', remove: '移除' }[op] ?? OP_LABEL[op] ?? ''
+  const title = (op === 'info' ? `${name} 的詳情` : OP_LABEL[op]) ?? ''
   switch (op) {
     case 'model': if (engine === 'acp') return {
       title, lead: hasList ? `要把「${name}」${where}內建通道的工作者換成哪個模型？` : `要把「${name}」${where}內建通道的工作者換成哪個模型？請輸入模型代號，例如 grok-4.6 或 gemini-3.8-flash-high。`, ok: '切換', auto: false, placeholder: '例如 grok-4.6',
@@ -227,13 +227,13 @@ export function opDialogText(op, name, device = '', engine = 'claude', { hasList
       points: engine === 'pi' ? ['視窗不會關，對話保留；pi 重開、接回同一段對話後名字還在', 'pi 正在工作時會先排隊，做完這一輪就改', '要新版的 pi ASN 擴充；舊的會請你先更新']
         : engine === 'acp' ? ['對話保留，工作者會短暫重開（幾秒）', '寄給舊名字的信，7 天內會轉給新名字', '正在處理信件時不能改，等它做完再試', '寫在這台電腦 agents.json 裡的工作者不能從這裡改名，要到電腦上改設定檔'] : [],
     }
-    case 'close': if (engine === 'acp') return { title: '關閉', lead: `要關閉「${name}」${where}內建通道的工作者嗎？會結束它的程序，這次不再收信，名單上暫時看不到；不會改設定檔，重啟 ASN 後會恢復。`, points: [], ok: '關閉', auto: false }
-      return { title, lead: `關掉「${name}」${where}視窗？對話記錄會留著。`, points: [], ok: '關閉視窗', auto: false }
+    case 'close': if (engine === 'acp') return { title, lead: `要關閉「${name}」${where}內建通道的工作者嗎？會結束它的程序，這次不再收信，名單上顯示「離線」；不會改設定檔，按「喚醒」或重啟 ASN 後會恢復。`, points: [], ok: '關閉', auto: false }
+      return { title, lead: `關掉「${name}」${where}視窗？對話記錄會留著。`, points: [], ok: '關閉', auto: false }
     case 'remove': return {
       title, lead: `要移除「${name}」${where}內建通道的工作者嗎？`, ok: '移除', auto: false, danger: true,
       points: ['會結束它的程序，從名單和 ASN 的名冊刪掉，重開 ASN 也不會回來', '它的對話會清掉，記下的模型也一起刪掉', '工作資料夾裡的檔案留著，不會刪', '寫在這台電腦 agents.json 裡的工作者不能從這裡移除，要到電腦上改設定檔'],
     }
-    case 'restart': return { title, lead: `要重開「${name}」${where}內建通道的工作者嗎？會先結束它的程序，再由 ASN 重新啟動，對話會保留。`, points: [], ok: '重開', auto: false }
+    case 'restart': return { title, lead: `要喚醒「${name}」${where}內建通道的工作者嗎？會先結束它的程序，再由 ASN 重新啟動，對話會保留。`, points: [], ok: '喚醒', auto: false }
     case 'handover': if (engine === 'self_pull') return {
       title: SELF_PULL_LABEL, lead: `要把${where}「${name}」這個 Gemini 視窗接進收發室嗎？請給它一個名字。`, ok: SELF_PULL_LABEL, auto: false,
       points: ['接進來後，在這個 Gemini 視窗裡跑 asn-cli 就能用這個名字寄信、收信', '別人寄給它的信不會自動送進去，要它自己收；寄件人會收到「對方要自己收信，可能比較晚看到」', '關掉這個 Gemini 視窗就不算了，下次開要再接一次'],
@@ -251,7 +251,7 @@ export function opDialogText(op, name, device = '', engine = 'claude', { hasList
       points: ['清掉目前的對話，結束它的程序，由 ASN 重新啟動；它不會記得之前聊過的內容', '這類夥伴不會請前任寫交接，所以新對話會帶入收發室替它記的往來記錄當前情（最近的一段）', '第一句會是接班說明，請它先向寄件人確認進度', '對話壞掉、一直報錯時可以用這個救回來'],
     } : {
       title, lead: `要讓「${name}」${where}視窗換班接手嗎？`, ok: '開始換手', auto: false,
-      points: ['通知它該換手了：手上有子代理就讓它做完收尾，再把交接寫到一個檔案，要寫到接手的人不用回頭問（最多等 3 小時，寫完才往下走，不用再按任何東西；等到上限還沒寫完就不換班，舊視窗不會被自動關掉）', '寫完才關掉它的視窗；真的卡住不想等，可以從選單按「關閉視窗」', '用同一個名字開一個新的，新夥伴會先讀交接檔和前任最後的對話紀錄，接著把工作做下去'],
+      points: ['通知它該換手了：手上有子代理就讓它做完收尾，再把交接寫到一個檔案，要寫到接手的人不用回頭問（最多等 3 小時，寫完才往下走，不用再按任何東西；等到上限還沒寫完就不換班，舊視窗不會被自動關掉）', '寫完才關掉它的視窗；真的卡住不想等，可以從選單按「關閉」', '用同一個名字開一個新的，新夥伴會先讀交接檔和前任最後的對話紀錄，接著把工作做下去'],
     }
     case 'resume': return { title, lead: `叫醒「${name}」${where}視窗，接回原本的對話。`, points: [], ok: '喚醒', auto: true }
     default: return { title, lead: '', points: [], ok: '確定', auto: op === 'info' }

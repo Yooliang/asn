@@ -250,12 +250,12 @@ impl Worker {
         {
             let s = self.st.lock().unwrap();
             if s.admin_stopped {
-                return Err("這個工作者已經關閉了，先「重開」再切換模型".into());
+                return Err("這個工作者已經關閉了，先「喚醒」再切換模型".into());
             }
             Self::admin_busy(&s)?;
         }
         if self.i.cfg.protocol == "acp" {
-            let d = self.st.lock().unwrap().driver.clone().filter(|d| d.alive()).ok_or("工作者沒有在跑，先「重開」再切換模型")?;
+            let d = self.st.lock().unwrap().driver.clone().filter(|d| d.alive()).ok_or("工作者沒有在跑，先「喚醒」再切換模型")?;
             let list = d.models();
             if list.is_empty() {
                 return Err("這個工作者沒有列出可選的模型，不能從這裡切換".into());

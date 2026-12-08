@@ -197,7 +197,7 @@ struct St {
     queue: VecDeque<Job>,
     need_preamble: bool,
     stopping: bool,
-    /// 遠端管理按了「關閉」：驅動已結束、不再收信；名單上留著、狀態是「已停止」（stopped）。「重開」「換班接手」或 ASN 重啟後恢復。不改任何設定檔
+    /// 遠端管理按了「關閉」：驅動已結束、不再收信；名單上留著、狀態值 stopped（畫面寫「離線」）。「喚醒」「換班接手」或 ASN 重啟後恢復。不改任何設定檔
     admin_stopped: bool,
     owner_notice_at: HashMap<&'static str, u64>,
     turn_grant: crate::key_tables::GrantCategorySet,
@@ -326,7 +326,7 @@ impl Worker {
         let s = self.st.lock().unwrap();
         roster_status(s.admin_stopped, s.health, s.running || !s.queue.is_empty())
     }
-    /// 名單上看得到嗎：起不來的不列；被「關閉」的照樣列（狀態「已停止」），才點得到「重開」「移除」
+    /// 名單上看得到嗎：起不來的不列；被「關閉」的照樣列（狀態值 stopped），才點得到「喚醒」「移除」
     pub fn listed(&self) -> bool {
         let s = self.st.lock().unwrap();
         s.health != Health::Unavailable || s.admin_stopped
@@ -578,7 +578,7 @@ impl Worker {
     /// 收一封信排隊。排得進去就回報已轉交，並開始處理
     pub fn enqueue(self: &Arc<Self>, job: Job) {
         if self.st.lock().unwrap().admin_stopped {
-            let _ = self.i.events.send(EngineEvent::Fail(job.id, format!("{} 工作者已被關閉（在夥伴管理按了關閉），這封信沒有處理；在夥伴管理按「重開」或重啟 ASN 後恢復", self.i.cfg.name)));
+            let _ = self.i.events.send(EngineEvent::Fail(job.id, format!("{} 工作者已被關閉（在夥伴管理按了關閉），這封信沒有處理；在夥伴管理按「喚醒」或重啟 ASN 後恢復", self.i.cfg.name)));
             return;
         }
         // 改名、移除途中已經停掉的舊工作者：明說沒處理，不讓信卡在不會再跑的佇列裡

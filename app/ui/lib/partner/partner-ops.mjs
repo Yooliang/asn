@@ -17,9 +17,11 @@ export const ONLINE_OPS = ['info', 'rename', 'model', 'close', 'handover']
 // 改名（B5，#266）：同樣只改「開新夥伴」與接手開出來的，對話保留、短暫重開。名單分不出哪些寫在 agents.json，所以不在這裡擋，由電腦端回「這位是另外設定的，請告訴管理者改名」。
 // 舊版電腦端（改名是 0.1.107 起）會回「這類夥伴不支援」
 export const ACP_OPS = ['info', 'rename', 'model', 'close', 'restart', 'handover', 'remove']
-// 已停止（被「關閉」、名單上留著）的工作者：只能看詳情、重開、移除（改名也要先重開）
+// 關閉後留在名單上的工作者（名單值 stopped，畫面寫「離線」）：只能看詳情、喚醒、移除（改名也要先喚醒）
 export const ACP_STOPPED_OPS = ['info', 'restart', 'remove']
-export const OP_LABEL = { info: '詳情', rename: '改名', model: '切換模型', close: '關閉視窗', handover: '換班接手', resume: '喚醒', restart: '重開', remove: '移除' }
+// 畫面用詞（#3027，擁有者：我們自己知道是不同行為就好）：resume 與 restart 都寫「喚醒」，選單只列用得到的那一個；
+// close 不分視窗或內建通道都寫「關閉」
+export const OP_LABEL = { info: '詳情', rename: '改名', model: '切換模型', close: '關閉', handover: '換班接手', resume: '喚醒', restart: '喚醒', remove: '移除' }
 export const NOTE_MAX = 1000
 // 夥伴操作進度的按鈕文字（#1800）：手機與電腦同一份。進度就地顯示、不擋畫面；每顆按鈕都寫按下去會發生什麼
 export const OP_PROGRESS_TEXT = Object.freeze({
@@ -28,6 +30,7 @@ export const OP_PROGRESS_TEXT = Object.freeze({
   close: '關閉',
   launchNew: '開新夥伴',
 })
+const CLOSING_TEXT = '關閉中…'   // 按下「關閉」到有結果之間的那一行（#3027）
 export const OP_DONE_HIDE_MS = 4000   // 成功：這麼久之後自己消失（#1907，原本 6 秒；滑鼠或手指停著時暫停倒數）
 export const OP_UNCONFIRMED_HIDE_MS = 15000   // 「已送出、還沒確認結果」：狀態列不放按鈕，所以這麼久之後自己消失（#1907）
 export const MODEL_RE = /^[A-Za-z0-9._[\]-]{1,60}$/
@@ -58,12 +61,12 @@ export const REASON = {
   cloud: '這是雲端代理，在雲端執行，沒有電腦上的視窗可以管理',
   otherEngine: '這位夥伴用的引擎尚未實機驗證，暫不開放從這裡管理視窗',
   alreadyOnline: '這個視窗在線上，不需要喚醒',
-  restartOnlyAcp: '「重開」只用在 ASN 內建通道的工作者；一般視窗請用「換班接手」',
-  removeOnlyAcp: '「移除」只用在 ASN 內建通道的工作者；一般視窗請用「關閉視窗」，不用的夥伴可以封存',
+  restartOnlyAcp: '這一項只用在 ASN 內建通道的工作者；一般視窗請用「換班接手」',
+  removeOnlyAcp: '「移除」只用在 ASN 內建通道的工作者；一般視窗請用「關閉」，不用的夥伴可以封存',
 }
 // 背景工作者（ACP）用不到的項目的說明
 const ACP_WHY = {
-  resume: '這個夥伴由 ASN 內建通道執行，不需要喚醒；要重新啟動請用「重開」',
+  resume: '這個夥伴由 ASN 內建通道執行，請在夥伴管理按「喚醒」',
 }
 // pi 視窗：開放「切換模型」「改名」（0.2 A4；經 pi 擴充的控制檔，電腦端見 bridge/engines/pi_control.rs）與「關閉」（只結束那個 pi 與子孫，見 partner_ops.rs close_pi）；
 // 離線時可「喚醒」（#468，電腦端見 partner_ops.rs resume_pi）；其餘電腦端還沒接，反灰並各自說明。改名要新版的 pi 擴充，舊擴充電腦端會回「請更新擴充」
@@ -113,8 +116,6 @@ export function piModelChoices(models, current = '') {
 export const PI_MODEL_PICK_ERR = '請從清單選一個模型'
 export const PI_MODEL_REMOTE_NOTE = '查不到這台的模型清單（要在這台的設定打開「允許我的其他設備替這台開新視窗」才會有），請照 pi 裡的名稱輸入'
 export const PI_MODEL_HINT = '請輸入模型，例如 claude-sonnet-5 或 anthropic/claude-sonnet-5（只能用英數與 . _ -，合起來最多 60 字）'
-// 背景工作者沒有視窗：「關閉」是停止它本次的執行
-export const ACP_CLOSE_LABEL = '關閉'
 // 內建通道的工作者沒有前任的對話紀錄可讀，「換班接手」對它就是清掉舊對話、開新對話（並把名下的往來記錄當前情帶進去）；動作代號仍是 handover
 export const ACP_NEWCONV_LABEL = '開新對話'
 export const STALE_TEXT = 'ASN 版本可能太舊，或沒有在跑'
@@ -231,7 +232,7 @@ export function menuItems(friend, ctx = {}) {
   return MENU_KEYS.map(key => {
     const reason = itemReason(key, friend, engine, offline, ctx)
     const adopt = key === 'handover' && isAdoptable(friend)
-    const label = adopt ? (isSelfPullable(friend) ? SELF_PULL_LABEL : ADOPT_LABEL) : key === 'close' && engine === 'acp' ? ACP_CLOSE_LABEL : key === 'handover' && engine === 'acp' ? ACP_NEWCONV_LABEL : OP_LABEL[key]
+    const label = adopt ? (isSelfPullable(friend) ? SELF_PULL_LABEL : ADOPT_LABEL) : key === 'handover' && engine === 'acp' ? ACP_NEWCONV_LABEL : OP_LABEL[key]
     return { key, label, ok: !reason, reason }
   })
 }
@@ -252,7 +253,7 @@ function itemReason(key, friend, engine, offline, ctx) {
   if (engine === 'acp') {
     if (!ACP_OPS.includes(key)) return ACP_WHY[key]
     if (offline) return `這個內建通道的工作者已離線，現在不能「${label}」`
-    if (friend.status === 'stopped' && !ACP_STOPPED_OPS.includes(key)) return `已停止，先按「重開」才能「${label}」`   // 20 字內（擁有者 #1227）
+    if (friend.status === 'stopped' && !ACP_STOPPED_OPS.includes(key)) return `已離線，先按「喚醒」才能「${label}」`   // 20 字內（擁有者 #1227）
     return gateReason(key, friend, ctx)
   }
   if (key === 'resume') return offline ? resumeReason(friend, ctx) : REASON.alreadyOnline
@@ -373,7 +374,7 @@ const CODE_TEXT = {
   bad_model: '模型名稱只能用英數與 . _ [ ] -，1～60 字',
   bad_note: `補充的話最多 ${NOTE_MAX} 字`,
   name_taken: '電腦上已經有同名的視窗，換個名字',
-  busy: '這個視窗還有一個操作在進行中，等它完成再試；如果是換班卡住了，可以改按「關閉視窗」',
+  busy: '這個視窗還有一個操作在進行中，等它完成再試；如果是換班卡住了，可以改按「關閉」',
   rate_limited: '這台電腦這個小時管理太多次了，稍後再試',
   protected: 'ASN 通知與 ASN 自己的視窗不能這樣操作',
   already_online: '這位夥伴已經在線上，不需要喚醒',
@@ -403,7 +404,7 @@ const DONE_TEXT = {
   close: '視窗已關閉，對話記錄還在。',
   handover: '已換班，新視窗接手了',
   resume: '已喚醒，視窗開好了。',
-  restart: '已重開，對話保留。',
+  restart: '已喚醒，對話保留。',
 }
 // 換班接手的三個階段（電腦端用 detail 回報 stage:代號）
 export const HANDOVER_STEPS = [
@@ -418,7 +419,7 @@ const stageCount = detail => {
   return Number.isInteger(n) && n >= 1 ? n : null
 }
 // 換班接手等前任把子代理做完：寫得出件數就寫「等 N 個子代理做完」，寫不出就「等它把手上的工作做完」
-// waitedMs：已經等了多久（毫秒）。滿 1 分鐘才寫「已等多久」；超過 AGENTS_HINT_MS 同一行再加「可以到工作管理員按『關閉視窗』放行」（只放文字，不放按鈕）
+// waitedMs：已經等了多久（毫秒）。滿 1 分鐘才寫「已等多久」；超過 AGENTS_HINT_MS 同一行再加「可以到工作管理員按『關閉』放行」（只放文字，不放按鈕）
 export const AGENTS_HINT_MS = 15 * 60 * 1000
 export function waitedText(ms) {
   const m = Math.floor((Number(ms) || 0) / 60000)
@@ -428,7 +429,7 @@ export function waitedText(ms) {
 export function agentsWaitText(n, waitedMs = 0) {
   const w = waitedText(waitedMs)
   const step = `第 1／${HANDOVER_STEPS.length} 步${w ? `，已等 ${w}` : ''}`
-  const hint = waitedMs >= AGENTS_HINT_MS ? '；可以到工作管理員按『關閉視窗』放行' : ''
+  const hint = waitedMs >= AGENTS_HINT_MS ? '；可以到工作管理員按『關閉』放行' : ''
   return `${n ? `等 ${n} 個子代理做完` : '等它把手上的工作做完'}…（${step}）${hint}`
 }
 // 喚醒找不到對話紀錄：電腦端回報的原句（與 src-tauri/src/bridge/partner_ops.rs 的 NO_RECORD 逐字相同，測試會對照）與後台的代號
@@ -499,7 +500,7 @@ export function opProgressView(row, { op = row?.op, sentAt = 0, now = Date.now()
         v.text = row.result.already === true ? `已經接手過了${who ? `（專屬工作者「${who}」）` : ''}` : `已接手，專屬工作者${who ? `「${who}」` : ''}載入了同一段對話`
         return v
       }
-      if (op === 'close' && row.result?.kind === 'acp') { v.text = '已關閉，名單上顯示「已停止」，按「重開」可恢復'; v.log = ['關閉內建通道工作者：只結束這次執行的程序，設定檔沒改；按「重開」或重啟 ASN 後會恢復'] }
+      if (op === 'close' && row.result?.kind === 'acp') { v.text = '已關閉，名單上顯示「離線」，按「喚醒」可恢復'; v.log = ['關閉內建通道工作者：只結束這次執行的程序，設定檔沒改；按「喚醒」或重啟 ASN 後會恢復'] }
       if (op === 'remove') { v.text = '已移除，工作資料夾的檔案留著'; v.log = ['移除內建通道工作者：程序已結束，也從夥伴記錄刪掉；工作資料夾的檔案留著'] }
       if (op === 'handover') { const l = handoverLog(row.result); if (l.length) v.log = l }
       return v
@@ -526,10 +527,10 @@ export function opProgressView(row, { op = row?.op, sentAt = 0, now = Date.now()
         return { phase: 'working', done: false, text: at >= 0 ? `${HANDOVER_STEPS[at].text}中…（第 ${at + 1}／${HANDOVER_STEPS.length} 步）` : '正在處理…' }
       }
       if (stageOf(row.detail) === 'queued') return { phase: 'working', done: false, text: '排隊中，等它忙完…' }
-      return { phase: 'working', done: false, text: '正在處理…' }
+      return { phase: 'working', done: false, text: op === 'close' ? CLOSING_TEXT : '正在處理…' }
     default:
       if (waited > OP_GIVE_UP_MS) return { phase: 'failed', done: true, text: `沒有成功：${STALE_TEXT}` }
-      return { phase: 'sent', done: false, text: '正在發送指令…' }
+      return { phase: 'sent', done: false, text: op === 'close' ? CLOSING_TEXT : '正在發送指令…' }
   }
 }
 

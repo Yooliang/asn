@@ -1201,7 +1201,7 @@ fn 換班接手守門_前任沒寫完或請求送不進去_不關舊視窗_不�
         r.env.tell_fails.store(tell_fails, Ordering::SeqCst);
         let res = r.run("handover", json!({}));
         assert_eq!(res.status, "failed", "沒寫完不換班：{}", res.detail);
-        assert!(res.detail.contains("換班沒做成，舊視窗還在。可以再試一次，或按『關閉視窗』"), "失敗訊息要寫出下一步：{}", res.detail);
+        assert!(res.detail.contains("換班沒做成，舊視窗還在。可以再試一次，或按『關閉』"), "失敗訊息要寫出下一步：{}", res.detail);
         // 兩種原因各說各的：請求送不進去不能被「等逾時」的結果蓋過去
         assert!(res.detail.contains(if tell_fails { "送不進" } else { "等了很久" }), "{}", res.detail);
         assert!(r.terminated().is_empty(), "舊視窗不能關：{:?}", r.terminated());
@@ -1537,7 +1537,7 @@ fn 規則6_log_與往來記錄_有誰下令_何時_做了什麼_結果() {
     let files: Vec<_> = std::fs::read_dir(&r.handoff).unwrap().flatten().collect();
     assert_eq!(files.len(), 1);
     let text = std::fs::read_to_string(files[0].path()).unwrap();
-    for needle in ["視窗管理", "擁有者的手機", "2026-10-22T10:00:00Z", "改名為「新名字」", "結果：成功", "關閉視窗", "結果：失敗，守門"] {
+    for needle in ["視窗管理", "擁有者的手機", "2026-10-22T10:00:00Z", "改名為「新名字」", "結果：成功", "動作：關閉\n", "結果：失敗，守門"] {
         assert!(text.contains(needle), "缺 {needle}：{text}");
     }
 }

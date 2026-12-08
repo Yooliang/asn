@@ -359,10 +359,10 @@ impl Op {
             "info" => "查看詳情".into(),
             "rename" => format!("改名為「{}」", clean(&self.new_name, PARTNER_NAME_MAX)),
             "model" => format!("切換模型為 {}", clean(&self.model, 60)),
-            "close" => "關閉視窗".into(),
+            "close" => "關閉".into(),
             "handover" => "換班接手".into(),
             "resume" => "喚醒視窗".into(),
-            "restart" => "重開".into(),
+            "restart" => "喚醒".into(),
             o => format!("不認得的動作 {}", clean(o, 20)),
         }
     }

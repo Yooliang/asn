@@ -46,7 +46,7 @@ impl PartnerOps {
                 if op.op == "close" {
                     self.stage(op, "closing");
                     return match acp.stop(key) {
-                        Ok(r) => ok("已結束工作者的程序，本次不再收信；名單上顯示「已停止」，按「重開」或重啟 ASN 後恢復（沒有改任何設定）", Some(r)),
+                        Ok(r) => ok("已結束工作者的程序，本次不再收信；名單上顯示「離線」，按「喚醒」或重啟 ASN 後恢復（沒有改任何設定）", Some(r)),
                         Err(e) => failed(e),
                     };
                 }

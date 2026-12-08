@@ -49,8 +49,8 @@ test('接線守門：手機版傳 hide-busy-warn、標題列掛 is-busy、樣式
   // 忙碌／暫離：狀態本來就在名字旁的頭像與名牌上，純資訊的「可能無法馬上回應」標籤拿掉了（#2425，畫面規範〈訊息與提示的位置〉）
   assert.doesNotMatch(cp, /可能無法馬上回應/)
   assert.doesNotMatch(cp, /<span class="to-busy" v-if="warn/)
-  // 已停止（0.2 B3）：整排說明條，講清楚信不會處理、怎麼恢復；現在是 AsnNote 的 warn 橫幅，附「重開」鈕（#2425）
-  assert.match(cp, /<asn-note v-if="warn === 'stopped' && canReopen" kind="warn" banner action-label="重開" @action="reopenPartner">/)
+  // 已停止（0.2 B3）：整排說明條，講清楚信不會處理、怎麼恢復；現在是 AsnNote 的 warn 橫幅，附「喚醒」鈕（#2425、#3027）
+  assert.match(cp, /<asn-note v-if="warn === 'stopped' && canReopen" kind="warn" banner action-label="喚醒" @action="reopenPartner">/)
   assert.match(cp, /warnKind\(props\.friend\?\.status, \{ hideBusy: props\.hideBusyWarn \}\)/)   // 僅顯示條目另有專屬標籤（display-only.test.mjs）
   assert.doesNotMatch(read('pages/chat/chat.html'), /hide-busy-warn/)
 })

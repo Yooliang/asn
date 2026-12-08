@@ -19,7 +19,7 @@ export const RAW_STATUS = Object.freeze({
   away: { to: 'away', text: '等你回應', origin: 'external' },
   blocked: { to: 'away', text: '等你回應', origin: 'external' },
   paused: { to: 'away', text: '暫停', origin: 'external' },
-  stopped: { to: 'stopped', text: '已停止', origin: 'bridge' },
+  stopped: { to: 'stopped', text: '離線', origin: 'bridge' },   // 值照舊（選單靠它分得出能喚醒），畫面字和離線一樣（#3027）
   'login-required': { to: 'login-required', text: '要重新登入', origin: 'bridge' },
   quota: { to: 'quota', text: '額度用完', origin: 'bridge' },
   limit: { to: 'quota', text: '額度用完', origin: 'bridge' },   // Codex 的額度用完
@@ -39,7 +39,7 @@ export const SCREEN_STATUS = Object.freeze({
   busy: { label: '忙碌', plate: '忙碌', note: '忙碌', rank: 1, live: true, announces: true },
   away: { label: '暫離', plate: '暫離', note: '暫離', rank: 2, live: true, announces: true },
   offline: { label: '顯示為離線', plate: '離線', note: '離線', rank: 3, live: false, announces: false },
-  stopped: { label: '已停止', plate: '已停止', note: '', rank: null, live: true, announces: false },
+  stopped: { label: '顯示為離線', plate: '離線', note: '', rank: null, live: true, announces: false },
   running: { label: '執行中・僅顯示', plate: '執行中', note: '執行中・僅顯示', rank: null, live: true, announces: false },
   awaiting: { label: '等你在那台電腦按確認', plate: '等你按確認', note: '等你按確認', rank: null, live: true, announces: true },
   'login-required': { label: '要重新登入', plate: '要重新登入', note: '要重新登入', rank: null, live: true, announces: false },

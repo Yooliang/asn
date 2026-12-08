@@ -65,7 +65,7 @@ export const engineText = e => {
   return ENGINE_TEXT[k] ?? (k || DASH)
 }
 
-const STATUS_TEXT = { idle: '閒置', online: '閒置', busy: '忙碌', working: '忙碌', thinking: '忙碌', running: '執行中', waiting: '等你回應', away: '等你回應', blocked: '等你回應', paused: '暫停', stopped: '已停止', offline: '離線', resuming: '接回中', stuck: '可能卡住了', awaiting: '等你按確認' }
+const STATUS_TEXT = { idle: '閒置', online: '閒置', busy: '忙碌', working: '忙碌', thinking: '忙碌', running: '執行中', waiting: '等你回應', away: '等你回應', blocked: '等你回應', paused: '暫停', stopped: '離線', offline: '離線', resuming: '接回中', stuck: '可能卡住了', awaiting: '等你按確認' }
 export const statusText = s => STATUS_TEXT[String(s ?? '').trim().toLowerCase()] ?? DASH
 
 // ---------- 格式化 ----------
@@ -277,7 +277,7 @@ function confirmBody(r, rows, now) {
   if (r.kind === 'terminal') return { ...base, title: `要關閉這個${engineText(r.engine)}終端嗎？`, lines, notes: ['只會關掉這個終端，裡面正在跑的程式會結束。'], ok: '關閉這個終端' }
   if (r.kind === 'resuming') return { ...base, title: `要停止「${name}」這個還在接回的終端嗎？`, lines, notes: ['關掉這個還在接回的終端。對話紀錄不會受影響，之後可以再按喚醒。'], ok: TEXT.stop }
   if (r.kind === 'awaiting') return { ...base, title: `要停止「${name}」這個還在等確認的視窗嗎？`, lines, notes: ['關掉這個還沒進到對話的視窗。對話紀錄不會受影響，之後可以再開或喚醒。'], ok: TEXT.stop }
-  if (r.kind === 'acp') return { ...base, title: `要停止「${name}」嗎？`, lines, notes: ['只停止它這一次的執行，名單上會顯示「已停止」；按「重開」或重啟 ASN 就會恢復。'], ok: '停止' }
+  if (r.kind === 'acp') return { ...base, title: `要停止「${name}」嗎？`, lines, notes: ['只停止它這一次的執行，名單上會顯示「離線」；按「喚醒」或重啟 ASN 就會恢復。'], ok: '停止' }
   if (r.dup) {
     const other = rows.filter(x => x.kind === 'claude' && x.name === name && x.pid !== r.pid)
     for (const o of other) lines.push(`另一個「${name}」（編號 ${o.pid}）不受影響。`)

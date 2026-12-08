@@ -28,7 +28,7 @@ const BRIEF_RE = [
   [/^這個視窗已離線，要先喚醒/, '視窗已離線，要先喚醒'],
   [/^查不到這台電腦的設定/, '查不到這台電腦的設定'],
   [/^查不到登入狀態/, '查不到登入狀態'],
-  [/不需要喚醒；要重新啟動/, '不用喚醒，請用「重開」'],
+  [/內建通道執行，請在夥伴管理按「喚醒」/, '請在夥伴管理按「喚醒」'],
 ]
 /** 反灰的說明縮成 20 字內（大按鈕提示、管理選單、名單右鍵共用）；已經夠短的原樣，認得的長句換成短說法，其餘截斷。 */
 export function briefWhy(reason) {
@@ -57,10 +57,11 @@ function moreRow(item, slots) {
 }
 
 // 右鍵與 Aero「管理」：其他項目每一種夥伴都列（用不到的變灰），拿掉「切換模型」（大按鈕與右鍵各有自己那一格）。
-// 喚醒只在用得到時才列（#1557：離線、而且不是內建通道的工作者；在線時不再顯示灰色的「不需要喚醒」），規則跟手機、「更多」同一條（phoneOpApplies）
+// 兩個「喚醒」（resume、restart）只列用得到的那一個（#1557、#3027：內建通道＝restart；離線的其他夥伴＝resume），規則跟手機、「更多」同一條（phoneOpApplies）
+const WAKE_OPS = ['resume', 'restart']
 function deskRows(friend, ctx) {
   return manageItems(friend, ctx)
-    .filter(i => i.key !== 'model' && (i.key !== 'resume' || phoneOpApplies('resume', friend)))
+    .filter(i => i.key !== 'model' && (!WAKE_OPS.includes(i.key) || phoneOpApplies(i.key, friend)))
     .map(i => ({ key: `p:${i.key}`, label: `${i.label}${NO_DOTS.includes(i.key) ? '' : '…'}`, ok: i.ok, reason: i.ok ? '' : briefWhy(i.reason) }))
 }
 

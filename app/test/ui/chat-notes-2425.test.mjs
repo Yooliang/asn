@@ -19,15 +19,15 @@ test('忙碌／暫離的純資訊標籤「可能無法馬上回應」拿掉（�
   assert.match(pane, /<asn-avatar class="to-av"[^>]*:status="friend\.status"/, '名字旁的頭像仍帶著對方狀態')
 })
 
-test('已停止的黃條：AsnNote 的 warn 橫幅，附「重開」鈕並接到重開動作', () => {
-  assert.match(pane, /<asn-note v-if="warn === 'stopped' && canReopen" kind="warn" banner action-label="重開" @action="reopenPartner">/)
+test('已停止的黃條：AsnNote 的 warn 橫幅，附「喚醒」鈕並接到內建通道的喚醒', () => {
+  assert.match(pane, /<asn-note v-if="warn === 'stopped' && canReopen" kind="warn" banner action-label="喚醒" @action="reopenPartner">/)
   assert.doesNotMatch(pane, /<div class="warn" v-if="warn === 'stopped'">/, '舊的黃條拿掉')
-  assert.match(pane, /<action-bar\b[^>]*\sref="abEl"/, '重開走上方功能列（管理選單同一條路）')
+  assert.match(pane, /<action-bar\b[^>]*\sref="abEl"/, '喚醒走上方功能列（管理選單同一條路）')
   assert.match(pane, /const reopenPartner = \(\) => \{ abEl\.value\?\.restartPartner\?\.\(\) \}/)
 })
 
-test('已停止的黃條：重開不能按時退成不帶鈕的 info 說明，原本的說明字照舊看得到', () => {
-  assert.match(pane, /<asn-note v-else-if="warn === 'stopped'" banner>[^<]*已停止，寄來的信不會處理（會收到一則說明）。要恢復請在夥伴管理按「重開」。<\/asn-note>/)
+test('已停止的黃條：喚醒不能按時退成不帶鈕的 info 說明，說明字照舊看得到', () => {
+  assert.match(pane, /<asn-note v-else-if="warn === 'stopped'" banner>[^<]*目前離線，寄來的信不會處理（會收到一則說明）。要恢復請在夥伴管理按「喚醒」。<\/asn-note>/)
 })
 
 test('要重新登入：AsnNote 的 info 橫幅，沒有動作鈕，字說清楚到哪台電腦做什麼', async () => {

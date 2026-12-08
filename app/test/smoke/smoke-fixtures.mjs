@@ -136,18 +136,18 @@ export const BAR_PROBES = {
   // #539 收尾：離線時第 2 格是「喚醒」、可按、換喚醒圖示；點了開喚醒對話框；「管理」裡不再有喚醒
   offline: { bar: [['call', '通話', true], ['window', '喚醒', false], ['model', '切換模型', true], ['subs', '子代理', true], ['tasks', '工作項目', true], ['manage', '管理', false]], wake: true },
   acp: { bar: [['call', '通話', false], ['window', 'ACP 模式', true], ['model', '切換模型', false], ['subs', '子代理', true], ['tasks', '工作項目', true], ['manage', '管理', false]] },
-  // 對照（#2871）：自己電腦上的 Claude 視窗，「管理」選單照樣是可按的詳情、改名、關閉視窗、換班接手（沒變）
-  claudeMenu: { bar: [['call', '通話', false], ['window', '後台隱藏', false], ['model', '切換模型', false], ['subs', '子代理', false], ['tasks', '工作項目', true], ['manage', '管理', false]], manageMenu: { on: ['詳情', '改名', '關閉視窗', '換班接手'] } },
+  // 對照（#2871）：自己電腦上的 Claude 視窗，「管理」選單照樣是可按的詳情、改名、關閉、換班接手
+  claudeMenu: { bar: [['call', '通話', false], ['window', '後台隱藏', false], ['model', '切換模型', false], ['subs', '子代理', false], ['tasks', '工作項目', true], ['manage', '管理', false]], manageMenu: { on: ['詳情', '改名', '關閉', '換班接手'] } },
   // 邀請建的雲端代理（#2871）：沒有電腦上的視窗，第 2 格不是「喚醒」而是反灰的「前台／後台」，視窗類的按鈕（切換模型、子代理、工作項目）全灰；通話只有在線可按；
-  // 「管理」仍可按（裡面留著封存），選單最上面說「雲端代理，沒有視窗可管」，詳情、改名、關閉視窗等全部反灰（原本詳情是可按的、說明寫「這台電腦沒開放遠端管理」）
-  cloud: { bar: [['call', '通話', false], ['window', '前台／後台', true], ['model', '切換模型', true], ['subs', '子代理', true], ['tasks', '工作項目', true], ['manage', '管理', false]], manageMenu: { note: '雲端代理，沒有視窗可管', off: ['詳情', '改名', '關閉視窗', '換班接手', '重開', '移除'] } },
-  cloudOffline: { bar: [['call', '通話', true], ['window', '前台／後台', true], ['model', '切換模型', true], ['subs', '子代理', true], ['tasks', '工作項目', true], ['manage', '管理', false]], manageMenu: { note: '雲端代理，沒有視窗可管', off: ['詳情', '改名', '關閉視窗', '換班接手', '重開', '移除'] } },
+  // 「管理」仍可按（裡面留著封存），選單最上面說「雲端代理，沒有視窗可管」，詳情、改名、關閉等全部反灰（原本詳情是可按的、說明寫「這台電腦沒開放遠端管理」）
+  cloud: { bar: [['call', '通話', false], ['window', '前台／後台', true], ['model', '切換模型', true], ['subs', '子代理', true], ['tasks', '工作項目', true], ['manage', '管理', false]], manageMenu: { note: '雲端代理，沒有視窗可管', off: ['詳情', '改名', '關閉', '換班接手', '移除'] } },
+  cloudOffline: { bar: [['call', '通話', true], ['window', '前台／後台', true], ['model', '切換模型', true], ['subs', '子代理', true], ['tasks', '工作項目', true], ['manage', '管理', false]], manageMenu: { note: '雲端代理，沒有視窗可管', off: ['詳情', '改名', '關閉', '換班接手', '移除'] } },
   // 有背景工作：工作項目可按、徽章 3；按下去列出 2 件＋「還有 1 件」；header 不再有「背景工作 N 件」
   tasks: { bar: [['call', '通話', false], ['window', '後台隱藏', false], ['model', '切換模型', false], ['subs', '子代理', false], ['tasks', '工作項目', false], ['manage', '管理', false]], badge: '3', taskItems: ['建置', '跑測試', '還有 1 件沒列出'], header: 'demo' },
 }
 
 // 手機對話頁（不放按鈕列）：上方沒有任何按鈕列（手機版、電腦版的都沒有），管理項目都在右上角「⋯」；
-// 「⋯」不列永遠用不到的項目（前台／後台、在線的喚醒、一般視窗的重開／移除），喚醒、切換模型排最前；個人訊息照樣顯示「背景工作 N 件」
+// 「⋯」不列永遠用不到的項目（前台／後台、在線視窗的喚醒、一般視窗的移除），喚醒、切換模型排最前；個人訊息照樣顯示「背景工作 N 件」
 // 手機自己是節點 P；夥伴開在另一台電腦 Q（手機只能遠端管理）
 export const MBAR_ME = { lastChat: fid('Q', 'demo'), navTab: 'chats' }
 // #1438：夥伴頁最上面的「未讀」—— demo 兩則（較早）、小工一則（較新）
@@ -180,11 +180,11 @@ export const MBAR_MEMBERS = {
 export const MCHAT_PROBES = {
   plain: { mchat: { menu: false, tasks: '背景工作 3 件' } },
   claude: { mchat: { lead: [['切換模型', false], ['詳情', false]], tasks: '背景工作 3 件', absent: ['喚醒', '重開', '移除'] } },
-  acp: { mchat: { lead: [['切換模型', false], ['詳情', false]], present: ['重開', '移除'], absent: ['喚醒'] } },
+  acp: { mchat: { lead: [['切換模型', false], ['詳情', false]], present: ['喚醒', '關閉', '移除'], absent: ['重開'] } },
   offlineMenu: { mchat: { lead: [['喚醒', false], ['切換模型', true]], absent: ['重開', '移除'] } },
   // 邀請建的雲端代理（#2871）：沒有電腦上的視窗，「⋯」裡不能有喚醒、切換模型、詳情這些管理項（在線、離線都一樣）
-  cloud: { mchat: { absent: ['喚醒', '切換模型', '詳情', '改名', '關閉視窗', '換班接手', '重開', '移除'] } },
-  offline: { mchat: { lead: [['喚醒', false], ['切換模型', true]], absent: ['重開', '移除'], wake: true } },
+  cloud: { mchat: { absent: ['喚醒', '切換模型', '詳情', '改名', '關閉', '換班接手', '重開', '移除'] } },
+  offline:{ mchat: { lead: [['喚醒', false], ['切換模型', true]], absent: ['重開', '移除'], wake: true } },
 }
 
 // 群組分頁（#539 之二）：按鈕列有「群組」，選單是三項（#539 收尾拿掉「輸入邀請碼加入」）；「管理」不再有這些（沒有管理也可以）

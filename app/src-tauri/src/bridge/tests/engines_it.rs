@@ -1610,7 +1610,7 @@ async fn acp_遠端管理_關閉只結束帳本上的程序_名單標已停止_�
     assert!(admin.stop("Gemini").unwrap_err().contains("已經關閉"));
     h.put_pull(to_agent(2, "Gemini", "two")).await;
     h.wait("失敗通知", |h| h.fr.sent().len() == 2).await;
-    assert!(h.bodies()[1].contains("已被關閉") && h.bodies()[1].contains("重開") && !h.bodies()[1].contains("[第2輪"), "關閉後不處理信，寄件人收到說明：{}", h.bodies()[1]);
+    assert!(h.bodies()[1].contains("已被關閉") && h.bodies()[1].contains("喚醒") && !h.bodies()[1].contains("[第2輪"), "關閉後不處理信，寄件人收到說明：{}", h.bodies()[1]);
     // 重開恢復
     admin.restart("Gemini").unwrap();
     wait_pid(&admin, "Gemini", |_| true).await;
@@ -2349,14 +2349,14 @@ async fn acp_改名_設定檔裡的_沒對話的_已停止的_同名的_都擋�
     assert_eq!(bad, engines::acp_admin::BAD_NAME);
     assert!(h.log_text().contains("擋下：這位是另外設定的"), "擋下的原因也記 log");
     // 改名的每一句說明（含失敗、處理中）都在 20 字內（擁有者 #1227），細節記 log
-    let all = [e.as_str(), bad.as_str(), "還沒有對話，請先寄一封信給它", "已停止，請先重開", "已有同名的夥伴，換個名字", "新名字和現在的一樣", "找不到這個工作者", "工作者正在處理信件，等它做完再試", "工作者正在啟動，稍後再試", "這個工作者正在關閉", "工作者管理還沒啟動", engines::acp_admin::RENAME_FAILED, engines::acp_admin::RENAME_HALF];
+    let all = [e.as_str(), bad.as_str(), "還沒有對話，請先寄一封信給它", "已離線，請先喚醒", "已有同名的夥伴，換個名字", "新名字和現在的一樣", "找不到這個工作者", "工作者正在處理信件，等它做完再試", "工作者正在啟動，稍後再試", "這個工作者正在關閉", "工作者管理還沒啟動", engines::acp_admin::RENAME_FAILED, engines::acp_admin::RENAME_HALF];
     for msg in all {
         assert!(msg.chars().count() <= 20, "給人看的說明 20 字內：{msg}");
     }
-    // 已停止：先重開
+    // 已停止：先喚醒
     let (a2, o2) = (admin.clone(), old.clone());
     tokio::task::spawn_blocking(move || a2.stop(&o2)).await.unwrap().unwrap();
-    assert_eq!(rename_blocking(&admin, &old, "小新").await.unwrap_err(), "已停止，請先重開");
+    assert_eq!(rename_blocking(&admin, &old, "小新").await.unwrap_err(), "已離線，請先喚醒");
     let (a2, o2) = (admin.clone(), old.clone());
     tokio::task::spawn_blocking(move || a2.restart(&o2)).await.unwrap().unwrap();
     wait_pid(&admin, &old, |_| true).await;

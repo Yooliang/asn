@@ -67,11 +67,11 @@ test('接手完成：一行字說專屬工作者載入了同一段對話；成�
   assert.match(opProgressView({ status: 'failed', detail: '找不到這個 grok 正在用的對話，所以不接手' }, { op: 'handover' }).text, /沒有成功：找不到這個 grok/)
 })
 
-test('選單固定八項（詳情、改名、切換模型、關閉視窗、換班接手、喚醒、重開、移除）；在線的 Claude 視窗前五項能用，喚醒、重開、移除反灰並說明', () => {
+test('選單固定八項（詳情、改名、切換模型、關閉、換班接手、兩個喚醒、移除）；在線的 Claude 視窗前五項能用，兩個喚醒與移除反灰並說明', () => {
   const items = menuItems(W('H', '小文'), ctx)
   assert.deepEqual(items.map(i => i.key), MENU_KEYS)
   assert.deepEqual(MENU_KEYS, OPS)
-  assert.deepEqual(items.map(i => i.label), ['詳情', '改名', '切換模型', '關閉視窗', '換班接手', '喚醒', '重開', '移除'])
+  assert.deepEqual(items.map(i => i.label), ['詳情', '改名', '切換模型', '關閉', '換班接手', '喚醒', '喚醒', '移除'])   // resume、restart 同一個詞，畫面只列用得到的那一列（partner-menu）
   assert.deepEqual(items.map(i => i.ok), [true, true, true, true, true, false, false, false])
   assert.equal(items[5].reason, REASON.alreadyOnline)
   assert.equal(items[6].reason, REASON.restartOnlyAcp)
@@ -115,7 +115,7 @@ test('離線的 Claude 視窗只有「喚醒」能用（要登入、電腦在線
   assert.deepEqual(all.map(i => i.key), MENU_KEYS, '離線也是同一套項目')
   assert.deepEqual(all.filter(i => i.ok).map(i => [i.key, i.label, i.reason]), [['resume', '喚醒', '']])
   for (const i of all.filter(x => !['resume', 'restart', 'remove'].includes(x.key))) assert.match(i.reason, /已離線.*喚醒/, i.key)
-  assert.equal(all.find(i => i.key === 'restart').reason, REASON.restartOnlyAcp, '重開對 Claude 視窗永遠不適用，說明這個比「已離線」準確')
+  assert.equal(all.find(i => i.key === 'restart').reason, REASON.restartOnlyAcp, 'restart 對 Claude 視窗永遠不適用，說明這個比「已離線」準確')
   assert.equal(all.find(i => i.key === 'remove').reason, REASON.removeOnlyAcp, '移除同理')
   const one = (f, c = ctx) => menuItems(f, c).filter(i => i.key === 'resume').map(i => [i.key, i.ok, i.reason])
   assert.deepEqual(one(off('H'), { ...ctx, signedIn: false }), [['resume', false, REASON.needLogin]])
@@ -199,16 +199,16 @@ test('換班接手等子代理（#1908）：寫「等 N 個子代理做完」；
   assert.equal(HANDOVER_GIVE_UP_MS > 3 * 60 * 60 * 1000, true)
 })
 
-test('換班接手等子代理（#1908）：寫出已經等了多久；超過 15 分鐘同一行加「按關閉視窗放行」的提示，只放文字', () => {
+test('換班接手等子代理（#1908）：寫出已經等了多久；超過 15 分鐘同一行加「按關閉放行」的提示，只放文字', () => {
   const t0 = 1_000_000
   const min = m => m * 60 * 1000
   const at = (detail, m) => opProgressView({ status: 'taken', detail }, { op: 'handover', sentAt: t0, now: t0 + min(m) })
   assert.equal(at('stage:agents:2', 0.5).text, '等 2 個子代理做完…（第 1／3 步）', '不到 1 分鐘不寫已等多久')
   assert.equal(at('stage:agents:2', 2).text, '等 2 個子代理做完…（第 1／3 步，已等 2 分鐘）')
   assert.equal(at('stage:agents:2', 14.9).text, '等 2 個子代理做完…（第 1／3 步，已等 14 分鐘）', '14 分多還沒到提示門檻')
-  assert.equal(at('stage:agents:2', 25).text, '等 2 個子代理做完…（第 1／3 步，已等 25 分鐘）；可以到工作管理員按『關閉視窗』放行')
-  assert.equal(at('stage:agents', 25).text, '等它把手上的工作做完…（第 1／3 步，已等 25 分鐘）；可以到工作管理員按『關閉視窗』放行')
-  assert.equal(at('stage:agents:1', 65).text, '等 1 個子代理做完…（第 1／3 步，已等 1 小時 5 分鐘）；可以到工作管理員按『關閉視窗』放行')
+  assert.equal(at('stage:agents:2', 25).text, '等 2 個子代理做完…（第 1／3 步，已等 25 分鐘）；可以到工作管理員按『關閉』放行')
+  assert.equal(at('stage:agents', 25).text, '等它把手上的工作做完…（第 1／3 步，已等 25 分鐘）；可以到工作管理員按『關閉』放行')
+  assert.equal(at('stage:agents:1', 65).text, '等 1 個子代理做完…（第 1／3 步，已等 1 小時 5 分鐘）；可以到工作管理員按『關閉』放行')
   assert.equal(at('stage:agents:1', 120).text.includes('已等 2 小時）'), true)
   assert.deepEqual(Object.keys(at('stage:agents:2', 25)).sort(), ['done', 'phase', 'text'], '只有一行字、沒有按鈕')
   // 寫交接中（還沒進等子代理）不加已等多久
@@ -288,7 +288,7 @@ test('守門：手機指令清單有兩個簽章指令；沒有電腦端指令�
   assert.match(read('..', 'supabase', 'functions', 'relay', 'index.ts'), /action === "partner_op" \|\| action === "partner_ops" \|\| action === "partner_archive"\) \? await signedUserId/)
 })
 
-test('依引擎決定哪幾項能用（項目一律固定八項）：Claude 前五項；ACP 工作者詳情、改名、切換模型、關閉、重開、換班接手、移除；雲端代理與其他引擎全部反灰並說明', () => {
+test('依引擎決定哪幾項能用（項目一律固定八項）：Claude 前五項；ACP 工作者詳情、改名、切換模型、關閉、喚醒、換班接手、移除；雲端代理與其他引擎全部反灰並說明', () => {
   const keys = f => menuItems(f, ctx).map(i => i.key)
   const okKeys = f => menuItems(f, ctx).filter(i => i.ok).map(i => i.key)
   assert.deepEqual(keys(W('H', '小文')), MENU_KEYS)
@@ -298,10 +298,10 @@ test('依引擎決定哪幾項能用（項目一律固定八項）：Claude 前�
     const items = menuItems(W('H', 'Gemini', { engine, kind: 'claude' }), ctx)
     assert.deepEqual(items.map(i => i.key), MENU_KEYS, engine)
     assert.deepEqual(items.filter(i => i.ok).map(i => i.key), ['info', 'rename', 'model', 'close', 'handover', 'restart', 'remove'], engine)
-    assert.deepEqual(items.filter(i => i.ok).map(i => i.label), ['詳情', '改名', '切換模型', '關閉', '開新對話', '重開', '移除'])
+    assert.deepEqual(items.filter(i => i.ok).map(i => i.label), ['詳情', '改名', '切換模型', '關閉', '開新對話', '喚醒', '移除'])
     const why = Object.fromEntries(items.filter(i => !i.ok).map(i => [i.key, i.reason]))
     assert.deepEqual(Object.keys(why), ['resume'], '只剩喚醒不能用')
-    assert.match(why.resume, /不需要喚醒/)
+    assert.match(why.resume, /請在夥伴管理按「喚醒」/)   // 內建通道的喚醒是 restart 那一列；resume 這一列畫面不列（#3027）
     assert.ok(Object.values(why).every(r => !/[A-Za-z]{4,}/.test(r.replace(/ASN/g, ''))), '原因不夾英文')
     assert.equal(partnerEngine(W('H', 'g', { engine })), 'acp')
   }
@@ -328,24 +328,24 @@ test('ACP 工作者的項目也受登入、開放、離線的條件管；離線�
   const off = menuItems(g('H', { status: 'offline' }), ctx)
   assert.deepEqual(off.map(i => i.key), MENU_KEYS)
   assert.ok(off.every(i => !i.ok && i.reason), '離線的背景工作者沒有可用項目，每項都有說明')
-  assert.match(off.find(i => i.key === 'restart').reason, /已離線.*重開/)
+  assert.match(off.find(i => i.key === 'restart').reason, /已離線.*喚醒/)
 })
 
-test('ACP 工作者的「關閉」：送出的請求只有節點、夥伴代號、動作；完成文字一行說名單上顯示已停止、可重開；設定檔沒改改放 log', () => {
+test('ACP 工作者的「關閉」：送出的請求只有節點、夥伴代號、動作；完成文字一行說名單上顯示離線、可喚醒；設定檔沒改改放 log', () => {
   const f = W('H', 'Gemini', { engine: 'gemini' })
   assert.deepEqual(buildOpRequest(f, 'close', {}), { node: 'H', partner_id: PID('H', 'Gemini'), op: 'close' })
   const v = opProgressView({ status: 'ok', result: { kind: 'acp', stopped: true } }, { op: 'close' })
-  assert.equal(v.text, '已關閉，名單上顯示「已停止」，按「重開」可恢復')
+  assert.equal(v.text, '已關閉，名單上顯示「離線」，按「喚醒」可恢復')
   assert.doesNotMatch(v.text, /設定檔/)
   assert.match(v.log.join(''), /設定檔沒改/)
   assert.match(opProgressView({ status: 'ok' }, { op: 'close' }).text, /視窗已關閉/, 'Claude 視窗的說法不變')
 })
 
-test('重開：只送節點、夥伴代號、動作；送出前不用填任何東西；進度完成文字', () => {
+test('內建通道的喚醒（restart）：只送節點、夥伴代號、動作；送出前不用填任何東西；進度完成文字', () => {
   const f = W('H', 'Gemini', { engine: 'gemini' })
   assert.deepEqual(buildOpRequest(f, 'restart', { newName: 'x', note: 'y', model: 'z' }), { node: 'H', partner_id: PID('H', 'Gemini'), op: 'restart' })
   assert.equal(opFormError(f, 'restart', {}), '')
-  assert.equal(opProgressView({ status: 'ok' }, { op: 'restart' }).text, '已重開，對話保留。')
+  assert.equal(opProgressView({ status: 'ok' }, { op: 'restart' }).text, '已喚醒，對話保留。')
 })
 
 test('ACP 工作者的詳情：引擎、模型、權限、工作資料夾、程序、對話接續都是中文標籤；沒有的欄位不列', () => {
@@ -387,7 +387,7 @@ test('內建通道工作者的改名（B5，#266）：在線可用、已停止�
   assert.equal(item(W('H', 'Grok', { engine: 'grok' })).ok, true, '本機 Grok 背景工作者也可以改名')
   const stopped = item(g({ status: 'stopped' }))
   assert.equal(stopped.ok, false)
-  assert.equal(stopped.reason, '已停止，先按「重開」才能「改名」')
+  assert.equal(stopped.reason, '已離線，先按「喚醒」才能「改名」')
   for (const key of ['rename', 'model', 'close', 'handover']) {
     const r = item(g({ status: 'stopped' }), key).reason
     assert.ok(r && r.length <= 20, `已停止的「${key}」說明 20 字內：${r}`)
@@ -398,7 +398,7 @@ test('內建通道工作者的改名（B5，#266）：在線可用、已停止�
   assert.match(opFormError(f, 'rename', { newName: '-壞' }, item(f)), /名字/)
   assert.match(opFormError(f, 'rename', { newName: 'Gemini' }, item(f)), /一樣/)
   // 寫在 agents.json 的：名單分不出來，由電腦端回簡短說明，畫面照實顯示
-  for (const m of ['這位是另外設定的，請告訴管理者改名','改名失敗，已恢復原名', '改名失敗，有檔案沒改回', '還沒有對話，請先寄一封信給它', '已停止，請先重開', '名字只能用英數、中文、連字號']) {
+  for (const m of ['這位是另外設定的，請告訴管理者改名','改名失敗，已恢復原名', '改名失敗，有檔案沒改回', '還沒有對話，請先寄一封信給它', '已離線，請先喚醒','名字只能用英數、中文、連字號']) {
     assert.equal(opErrorText(m), m)
     assert.ok(m.length <= 20, m)
   }
