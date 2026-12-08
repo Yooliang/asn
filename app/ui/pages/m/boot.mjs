@@ -135,7 +135,7 @@ let savedTab = HOME_TAB   // 上次離開時的大分頁（讀存檔後才知道
 export const nav = reactive(initialNav())
 // 內頁（#461）：設備與帳號、設定的某一項、使用指引、開新夥伴，暫時佔用第四格（#1429）。null＝沒有；{ page, from, leftAt }（lib/mobile/mobile-fourth.mjs）
 export const fourthSt = reactive({ fourth: null })
-export const fourthNav = createMobileNav({ history, nav, st: fourthSt })
+export const fourthNav = createMobileNav({ history, nav, st: fourthSt, jumpAlive: () => jumpAlive() })
 export const lastChat = ref('')   // 最後使用的那一位（對話分頁點進去的那一則；存在手機本機設定，重開 App 仍記得）
 // 從群組點成員跳過去（#1515）：記在記憶體裡的 { from（群組）, to（那一位） }。換到這兩位以外的人就作廢，返回鍵不會再把人拉回群組
 let memberJump = null
@@ -143,6 +143,8 @@ export function setMemberJump(v) { memberJump = v }
 watch(lastChat, v => { if (memberJump && v !== memberJump.from && v !== memberJump.to) memberJump = null })
 // 從設備詳情點夥伴跳過去（#2983）走同一個記憶體：{ from, to（都是那一位）, page: { tab（進詳情前的分頁）, page（那台的詳情） } }。
 // 之後從別處再開對話、或第四格換成別的內頁就作廢（過期收掉不算：返回仍回那台）
+// 兩種跳轉都算：記憶體裡那一次還在、而且正看著跳過去的那一位
+export const jumpAlive = () => Boolean(memberJump) && lastChat.value === memberJump.to
 export const pageJumpActive = () => Boolean(memberJump?.page) && lastChat.value === memberJump.to
 export const dropPageJump = () => { if (memberJump?.page) memberJump = null }
 watch(() => fourthSt.fourth?.page, p => { if (p && memberJump?.page && !samePage(p, memberJump.page.page)) memberJump = null })
@@ -181,9 +183,9 @@ export async function checkUpdate(manual = false) {
   upd.checking = true; if (manual) upd.manual = ''
   try {
     const found = await mobileUpdateApi.check(updArgs())
-    Object.assign(upd, withAvailable(upd, found))
+    Object.assign(upd, withAvailable(upd, found), { checked: 'ok' })
     if (manual) upd.manual = found?.available ? `有新版本 ${found.version}。` : '目前已是最新版。'
-  } catch (e) { if (manual) upd.manual = updateCheckErrorText(e.message) } finally { upd.checking = false }   // 官網連不上、回錯誤一律說「暫時無法檢查更新」，不顯示原始錯誤
+  } catch (e) { upd.checked = 'error'; if (manual) upd.manual = updateCheckErrorText(e.message) } finally { upd.checking = false }   // 官網連不上、回錯誤一律說「暫時無法檢查更新」，不顯示原始錯誤
 }
 export async function startUpdate() {
   if (upd.phase === 'downloading') return
@@ -298,7 +300,8 @@ export function setKeyBackGuard(v) { keyBackGuard = v }
 window.addEventListener('popstate', e => {
   if (keyBackGuard()) return
   // 通話中按返回鍵＝掛斷，畫面留在原處（不跳到上一頁）；切頁時程式自己退的記錄不算
-  if (callOn.value && !fourthNav.busy()) { void liveCall?.end(); history.pushState(fourthNav.state(), ''); return }
+  // 跳轉過來的通話：退到的是帶跳轉標記的那一筆，補回去的要帶回記號，左上返回才跟系統返回走同一步（#3009）
+  if (callOn.value && !fourthNav.busy()) { void liveCall?.end(); history.pushState(e.state?.jumpFrom && jumpAlive() ? { ...fourthNav.state(), jumpBack: true } : fourthNav.state(), ''); return }
   // 從群組點成員跳過去的一對一（#1515），按返回回到原本的群組：跳之前在群組那一筆記錄記了 jumpFrom／jumpTo。
   // 三個條件都成立才換回群組：不是程式自己在退記錄（切頁、開對話）、記憶體裡的這一次跳轉還有效（沒換過別人）、跟記錄上的標記一致；
   // 標記只用一次：不管有沒有換回，都從記錄上拿掉，之後再退到這一筆不會被錯拉回群組

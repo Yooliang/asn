@@ -308,7 +308,7 @@
             </template>
             <template v-else-if="acctSw.phase === 'pick'">
               <!-- 設備詳情（平台、ASN、夥伴、指紋、改名／顯示回來／移除，#2983）：畫面在共用元件 AsnDeviceDetail（#1763 C7b-1）；被擋下的提示與重新接受、指紋列的畫面在共用元件 AsnPeerBlocked／AsnPeerFingerprint（#1763 C7b-2a，行為仍在 m.js）；夥伴那一列、登入失效列、新電腦引導卡與安裝／登入的確認進度仍在這個檔，用插槽放回原位。底部沒有「關閉」（左上有返回） -->
-              <asn-device-detail :layout="deviceDetailLayout" :dev="acctCur" :known="curKnown" :guided="guideOn" :asn-update="devUpdate" @asn-update="pressDevUpdate" v-model:name-model="dn.text" :renaming="dn.node === acctCur.key" :name-hint="dnHint" :name-err="dn.err" :name-busy="dn.busy" :rename-texts="{ label: KNOWN_TEXT.renameLabel, hint: KNOWN_TEXT.renameHint, save: KNOWN_TEXT.renameSave, cancel: KNOWN_TEXT.renameCancel }" :error="kp.error" :note="vp.noteOwn ? vp.note : ''"
+              <asn-device-detail :layout="deviceDetailLayout" :dev="acctCur" :known="curKnown" :guided="guideOn" :asn-update="devUpdate" @asn-update="pressDevUpdate" v-model:name-model="dn.text" :renaming="dn.node === acctCur.key" :name-hint="dnHint" :name-err="dn.err" :name-busy="dn.busy" :rename-texts="{ label: KNOWN_TEXT.renameLabel, hint: KNOWN_TEXT.renameHint, save: KNOWN_TEXT.renameSave, cancel: KNOWN_TEXT.renameCancel }" :error="kp.error" :known-error="kp.listError" :note="vp.noteOwn ? vp.note : ''"
                 @rename-start="devRenameStart(acctCur)" @rename-save="devRenameSave" @rename-cancel="devRenameCancel" @show-back="acctShowBack" @remove-ask="acctAskRemove">
                 <template #block>
                 <!-- 被擋下的這台（指紋對不上）：最上面提示＋「重新認這台」（原位確認）；正常的設備什麼都不出（#1860） -->
@@ -346,7 +346,8 @@
             </template>
             <template v-else-if="acctSw.phase === 'rm'">
               <p class="m-ops-lead" role="alert">{{ acctRemoveText }}</p>
-              <button type="button" class="m-btn m-btn-big m-dv-danger" @click="acctRemoveNow">{{ DEVICE_TEXT.removeYes }}</button>
+              <button type="button" class="m-btn m-btn-big m-dv-danger" :disabled="!acctCanRemove" @click="acctRemoveNow">{{ DEVICE_TEXT.removeYes }}</button>
+              <asn-note v-if="!acctCanRemove">{{ ACTION_TEXT.removeAfterOffline }}</asn-note>
               <button type="button" class="m-btn m-ops-cancel" @click="acctBackToPick">{{ DEVICE_TEXT.cancel }}</button>
             </template>
             <template v-else-if="acctSw.phase === 'confirm'">

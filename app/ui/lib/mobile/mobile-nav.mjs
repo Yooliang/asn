@@ -25,7 +25,8 @@ export function pageTitle(raw) {
   return p.guide ? (phoneGuide(p.guide)?.guide.title ?? GUIDE_ENTRY_LABEL) : GUIDE_ENTRY_LABEL
 }
 
-export function createMobileNav({ history, nav, st, now = () => Date.now() }) {
+// jumpAlive：跳轉（設備詳情點夥伴、群組點成員）現在還算不算數，呼叫端給
+export function createMobileNav({ history, nav, st, now = () => Date.now(), jumpAlive = () => true }) {
   // 退掉記錄後要接著做的事（history.go／back 是非同步的，等 popstate 回來才做）：{ tab, chat } 切到某分頁（chat＝進那一則對話）、{ page } 換一個內頁、{ close, tab } 收起後切到某分頁
   let pending = null
   // 等導覽結束的人（whenSettled）：pending 清空、畫面切好之後才叫，例如要在那一則對話上再推「⋯」選單的記錄
@@ -67,6 +68,12 @@ export function createMobileNav({ history, nav, st, now = () => Date.now() }) {
     setNav({ tab: PAGE_TAB, sheet: '' })
   }
   const leavePage = then => { pending = then; history.go(-depth()) }
+  // 跳轉時多推的那一筆（記錄上的 jumpBack）：停在對話分頁、腳下是它、而這次跳轉已經不算數＝退掉，不然返回鍵會有一下沒反應（#3009）
+  function dropSpentJump() {
+    if (pending || nav.tab !== HOME_TAB || nav.sheet || history.state?.jumpBack !== true || jumpAlive()) return
+    pending = { tab: HOME_TAB }
+    history.back()
+  }
   // 點頁籤、左右滑：浮層（開新夥伴、⋯ 選單、要密碼…）開著時不動
   // t＝PAGE_TAB 是第四格的內頁（有內頁時才有）；程式要切到「通知」（例如點了通知的提示）而第四格正被內頁佔著：內頁收起，第四格變回通知
   function goTab(t) {
@@ -86,7 +93,7 @@ export function createMobileNav({ history, nav, st, now = () => Date.now() }) {
   function openChat() {
     if (pending || nav.sheet) return false
     if (nav.tab === PAGE_TAB) leavePage({ tab: HOME_TAB })
-    else switchTab(HOME_TAB)
+    else { switchTab(HOME_TAB); dropSpentJump() }
     return true
   }
   // 進一個內頁：第四格換成它並切過去（計時歸零），從目前的分頁進來。回 false＝沒打開（浮層開著、描述不合法）
@@ -113,6 +120,11 @@ export function createMobileNav({ history, nav, st, now = () => Date.now() }) {
     else history.go(-depth())
   }
   function onPop(raw) {
+    land(raw)
+    dropSpentJump()
+    settle()
+  }
+  function land(raw) {
     const n = normalizeNav(raw)
     if (pending) {
       const then = pending
@@ -122,7 +134,6 @@ export function createMobileNav({ history, nav, st, now = () => Date.now() }) {
       if (then.goTab) goTab(then.goTab)
       else if (then.page) openPage(then.page)
       else if (then.tab) switchTab(then.tab, { chat: !!then.chat })
-      settle()
       return
     }
     if (n.tab === PAGE_TAB) {   // 退回內頁的上一層（或從浮層退回內頁）；內頁已經收起又退到它的舊記錄＝照記錄重開

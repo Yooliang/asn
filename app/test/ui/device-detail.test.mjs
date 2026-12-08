@@ -251,7 +251,8 @@ test('顯示回來與永久移除（手機）：條件與順序照舊；本機�
 })
 test('錯誤與提示（手機）：殼的錯誤與只屬於這台的提示各自顯示成 m-err；沒有就不畫', async () => {
   const a = mountComponent(phoneHost({ kpError: '沒成功', vpNote: '要先確認', noteOwn: true }).Host)
-  try { await settle(a); assert.deepEqual(a.findAll('.m-dv-info p.m-err[role="alert"]').map(p => p.textContent), ['沒成功', '要先確認']) } finally { a.unmount() }
+  // #3009：確認指紋的提示緊接在指紋區下面，殼的錯誤仍在頁尾，所以提示排前面
+  try { await settle(a); assert.deepEqual(a.findAll('.m-dv-info p.m-err[role="alert"]').map(p => p.textContent), ['要先確認', '沒成功']) } finally { a.unmount() }
   const b = mountComponent(phoneHost({ vpNote: '別處的提示', noteOwn: false }).Host)
   try { await settle(b); assert.equal(b.findAll('.m-dv-info p.m-err').length, 0, '不是設定頁自己的提示不顯示') } finally { b.unmount() }
 })

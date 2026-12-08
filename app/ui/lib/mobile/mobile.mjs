@@ -337,7 +337,7 @@ export const sideloadLastText = bridge => (bridge?.selfUpdateEnabled() === true 
 export const UPDATE_UNAVAILABLE = '暫時無法檢查更新'
 export const UPDATE_LATEST = '目前已是最新版'
 export const updateCheckErrorText = () => UPDATE_UNAVAILABLE
-export const initialUpdate = () => ({ enabled: false, phase: 'idle', version: '', line: '', done: 0, total: 0, error: '', hint: '', checking: false, manual: '' })
+export const initialUpdate = () => ({ enabled: false, phase: 'idle', version: '', line: '', done: 0, total: 0, error: '', hint: '', checking: false, manual: '', checked: '' })   // checked＝上一次查更新清單的結果：''／ok／error
 // phase：idle（沒有新版）→ available（有新版，等按「更新」）→ downloading → failed（可重試）；下載完交給系統安裝程式
 export const withAvailable = (u, found) => (found?.enabled === true && found.available === true
   ? { ...u, enabled: true, phase: 'available', version: String(found.version ?? ''), line: String(found.line ?? ''), error: '', hint: '' }

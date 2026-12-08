@@ -37,8 +37,13 @@ export const gjumpProbeSource = ({ gjump }) => `(async () => {
     await real(r);
     for (let i = 0; i < 20 && !showing('財務'); i++) await sleep(100);
     if (!showing('財務')) return { ok: false, why: '從夥伴頁點財務沒有進到財務' };
+    // 跳轉多推的那一筆已經退掉、停在記錄的底（#3009）：這時再按返回就是離開 App，不是空按
+    if (navigation.currentEntry.index !== 0) return { ok: false, why: '換過別人之後還留著跳轉多推的那一筆，返回鍵會多按一次（深度 ' + navigation.currentEntry.index + '）' };
+    t = tabBtn(); if (!t) return { ok: false, why: '切出去時找不到「夥伴」分頁' };
+    await real(t);
     history.back(); await sleep(700);
     if (isGroup()) return { ok: false, why: '換過別人之後按返回，被拉回群組' };
+    if (!showing('財務')) return { ok: false, why: '從夥伴頁按返回沒有回到財務' };
     t = tabBtn(); if (!t) return { ok: false, why: '第二次找不到「夥伴」分頁' };
     await real(t);
     r = row('審稿'); if (!r) return { ok: false, why: '夥伴頁找不到審稿' };

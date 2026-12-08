@@ -217,7 +217,7 @@ export function useChats() {
         setMemberJump({ from, to: id })
         lastChat.value = id
         banner.value = null
-        go(tabNav(HOME_TAB))
+        history.pushState({ ...tabNav(HOME_TAB), jumpBack: true }, '')
       }
       if (nav.sheet === 'offline') {
         if (offline.isClosing() || fourthNav.busy()) return true   // 名單正在收（或導覽中）：這一下不跳，也不留著等
