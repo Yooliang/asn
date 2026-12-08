@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { AsnCore } from '../../ui/lib/core/core.mjs'
 import { claudeQuotaOutFromRoster } from '../../ui/lib/account/account-roster.mjs'
-import { NOTICE_ID, noticeFriend, noticeGoRows, noticeRows, noticeScreen } from '../../ui/lib/notice/notice.mjs'
+import { NOTICE_ID, noticeFriend, noticeGoRows, noticeLines, noticeRows, noticeScreen } from '../../ui/lib/notice/notice.mjs'
 import { P, backend, mountPane, settle } from '../helpers/saved-loc-pane.mjs'
 import { memStore } from '../helpers.mjs'
 import { jsSource } from '../helpers/js-module.mjs'
@@ -63,6 +63,15 @@ test('#2690 寄的那一端收的畫面這裡都認：› 游標、行首有框�
     ' Do you want to proceed?\n › 1. Yes\n   2. No',
     '│ Do you want to proceed?  │\n│ ❯ 1. Yes                 │\n│   2. No                  │',
   ]) assert.equal(noticeScreen(`${TITLE}\n${screen}`)?.screen, screen)
+})
+
+test('#2690 通知清單那一列的摘要跳過整行橫線（含截過、行尾是「…」的）（拿掉本張會紅）', () => {
+  assert.equal(noticeRows([{ k: 'them', id: 'n1', t: 1, kind: 'notice:waiting', text: STUCK }])[0].summary, 'Bash command')
+  for (const file of ['claude-permission-bash.txt', 'claude-permission-long-bash.txt', 'claude-permission-scrolled-more-lines.txt']) {
+    assert.doesNotMatch(noticeLines(`${TITLE}\n${excerptOf(file)}`).summary, /^[─╌]/, file)
+  }
+  assert.equal(noticeLines(`${TITLE}\n${'╌'.repeat(80)}\n${'─'.repeat(40)}\n內容`).summary, '內容')
+  assert.equal(noticeLines(`${TITLE}\n- 一項`).summary, '- 一項', '不是整行橫線的照舊')
 })
 
 test('#2690 只套在系統通知：夥伴的一般訊息照舊排版', async () => {

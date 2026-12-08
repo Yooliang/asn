@@ -1,5 +1,5 @@
 import { LEGACY_UNNAMED } from '../device/device-known.mjs'
-import { findNumberedOptions } from '../term/term-keys.mjs'
+import { findNumberedOptions, isRuleRow } from '../term/term-keys.mjs'
 // 系統通知的共用判斷（#848，電腦與手機共用；Rust 橋與後台有各自一份同規則的實作，改動要一起改）。
 // 純函式，node 與瀏覽器都能跑。
 
@@ -139,10 +139,11 @@ export function noticeCategory(kind) {
   return Object.prototype.hasOwnProperty.call(TOPIC_CAT, topic) ? TOPIC_CAT[topic] : 'other'
 }
 
-// 一則通知的標題與摘要：內文第一個非空行是標題，第二個非空行是摘要
+// 一則通知的標題與摘要：內文第一個非空行是標題，之後第一個不是整行橫線的非空行是摘要
+// （終端畫面的框線當摘要看不出東西；電腦端截過的長行尾端是「…」，判斷前去掉，#2690）
 export function noticeLines(text) {
   const lines = String(text ?? '').split(/\r?\n/).map(s => s.trim()).filter(Boolean)
-  return { title: lines[0] ?? '', summary: lines[1] ?? '' }
+  return { title: lines[0] ?? '', summary: lines.slice(1).find(l => !isRuleRow(l.replace(/…$/, ''))) ?? '' }
 }
 // 內文去掉標題那一行之後的部分（通知內容頁的標題已經單獨顯示，下面不再重複）；中間的換行照原樣保留
 export const noticeRest = text => String(text ?? '').replace(/^\s*[^\r\n]*(\r?\n|$)/, '').trim()
