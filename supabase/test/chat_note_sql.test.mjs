@@ -110,6 +110,26 @@ test('實跑：沒有任何 ASN 在線時留的那一列直接標已收，橋拉
   }
 })
 
+test('靜態：壓縮通知只多 auto_noshow 那幾行；回復檔逐字等於上一版', () => {
+  const fn = 'public.asn_relay_compact_notice'
+  const cut = (sql) => sql.slice(sql.indexOf(`create or replace function ${fn}(`), sql.indexOf('$function$;', sql.indexOf(`create or replace function ${fn}(`)) + 11)
+  const prev = cut(read('20261208160000_compact_notice_advanced_location.sql'))
+  assert.equal(cut(down), prev)
+  const undone = cut(read(F))
+    .replace("'auto', 'auto_noshow', ", "'auto', ")
+    .replace(" when 'auto_noshow' then '自動交接未完成'", '')
+    .replace(/ {11}when 'auto_noshow'\n[\s\S]*?(?= {11}when 'remind_quota')/, '')
+  assert.equal(undone, prev)
+})
+
+test('實跑：沒確認到新視窗的通知信不寫「已自動交接」（#3065）', { skip }, async () => {
+  const db = await boot()
+  await db.query(`select public.asn_relay_compact_notice(p_node => $1, p_window => '甲', p_count => 3, p_kind => 'auto_noshow', p_reason => null, p_pct => 62)`, [PC])
+  const mails = (await db.query('select body from relay.messages')).rows
+  assert.ok(mails.length > 0)
+  assert.equal(mails[0].body, '工作電腦：甲 壓縮 3 次，自動交接未完成\\n「甲」自動交接時舊視窗已經關閉，但沒有確認到新視窗出現。\\n請到 工作電腦 看一下新視窗有沒有開起來；交接檔已經寫好。'.replaceAll('\\n', '\n'))
+})
+
 test('實跑：只能替自己這台的夥伴寄；清單外的代碼不收；回復後函式不見、整台拉信照舊', { skip }, async () => {
   const db = await boot()
   await online(db)

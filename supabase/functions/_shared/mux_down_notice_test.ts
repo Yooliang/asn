@@ -56,7 +56,7 @@ Deno.test("t2705 壓縮交接通知：n（設定的次數）放行，沒帶就�
   assertEquals(parseCompactNotice({ window: "小悠", count: 16, kind: "auto", pct: 62, n: 2 }), { window: "小悠", count: 16, kind: "auto", reason: null, pct: 62, n: 2 });
   assertEquals(parseCompactNotice({ window: "小悠", count: 3, kind: "remind_failed_retry", n: 3 }), { window: "小悠", count: 3, kind: "remind_failed_retry", reason: null, pct: null, n: 3 });
   assertEquals(parseCompactNotice({ window: "小悠", count: 5, kind: "remind_failed_retry", n: 10 }), { window: "小悠", count: 5, kind: "remind_failed_retry", reason: null, pct: null, n: 10 });
-  assertEquals([...COMPACT_KINDS], ["auto", "remind_quota", "remind_unknown", "remind_off", "remind_failed", "remind_failed_retry"], "種類清單只有這六種：每一輪叫了沒成功只有 remind_failed_retry 一種信");
+  assertEquals([...COMPACT_KINDS], ["auto", "auto_noshow", "remind_quota", "remind_unknown", "remind_off", "remind_failed", "remind_failed_retry"], "種類清單只有這七種：每一輪叫了沒成功只有 remind_failed_retry 一種信；auto_noshow 是舊視窗關了、新視窗沒確認到（#3065）");
   assertEquals(parseCompactNotice({ window: "小悠", count: 3, kind: "remind_failed" }), { window: "小悠", count: 3, kind: "remind_failed", reason: null, pct: null }, "舊版電腦不帶 n：輸出沒有 n 這個鍵");
   assertEquals(parseCompactNotice({ window: "小悠", count: 3, kind: "remind_failed", n: null }), { window: "小悠", count: 3, kind: "remind_failed", reason: null, pct: null }, "null 當沒帶");
   // 範圍由資料庫夾在 2～10；這裡只擋型別不對與離譜的值
