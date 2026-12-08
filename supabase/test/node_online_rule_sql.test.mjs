@@ -4,7 +4,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { closeAtEnd } from './_pglite_close.mjs'
-import { boot, one, rows, read, files, skip, PC, T1, U1, P, S } from './_partner_sync_boot.mjs'
+import { boot, one, rows, read, files, skip, PC, PC2, T1, U1, P, S } from './_partner_sync_boot.mjs'
 
 closeAtEnd()
 const F = '20261208190000_node_online_rule.sql'
@@ -92,6 +92,20 @@ test('實跑：門檻跟著 relay.online_window()', { skip }, async () => {
   assert.equal(await launcherOnline(d), false)
   await d.exec(`create or replace function relay.online_window() returns interval language sql immutable set search_path to '' as $$ select interval '1 hour' $$`)
   assert.equal(await launcherOnline(d), true)
+})
+
+test('實跑：只看這一台——別台有回報、這台沒有，仍是離線', { skip }, async () => {
+  const d = await seeded()
+  // 兩種回報分開擺：任一段少了「這一台」的條件都要紅
+  for (const insert of [
+    `insert into relay.asn_presence(node, window_name, version, status, updated_at) values ('${PC2}', 'ASN', '0.3.0', 'online', now())`,
+    `insert into relay.roster(node, name, engine, seen_at) values ('${PC2}', '別台的視窗', 'claude', now())`,
+  ]) {
+    await arrange(d, {})
+    await d.exec(insert)
+    assert.equal(await launcherOnline(d), false, insert)
+    assert.equal((await wake(d)).error, 'device_offline', insert)
+  }
 })
 
 test('實跑：本體權限只給 service_role', { skip }, async () => {
