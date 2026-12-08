@@ -427,7 +427,7 @@ pub async fn save_as(
 /// 在 ASN 裡看的附件（看大圖、文件預覽 #3000）→ 前端直接用的 data URL。只放行這幾種型別，其他的請使用者另存
 pub fn view_data_url(mime: &str, bytes: &[u8]) -> Result<String, String> {
     match mime {
-        "image/webp" | "text/markdown" => Ok(format!("data:{mime};base64,{}", STANDARD.encode(bytes))),
+        "image/webp" | "text/markdown" | "application/pdf" => Ok(format!("data:{mime};base64,{}", STANDARD.encode(bytes))),
         _ => Err("這種檔案不能在這裡看，請另存後開啟".into()),
     }
 }
