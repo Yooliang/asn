@@ -124,7 +124,13 @@ impl Core {
             EngineEvent::UpstreamFail { id, reason, retryable } => self.on_upstream_fail(&id, &reason, retryable).await,
             EngineEvent::TurnOk { worker, id } => self.on_turn_ok(&worker, &id).await,
             EngineEvent::Reply { from, text, mail_id } => self.on_reply(&from, &text, mail_id).await,
-            EngineEvent::RosterChanged => self.refresh_roster(now).await,
+            // 名單讀的是引擎快取：先重列內建通道工作者再回報，剛開、剛關的才在這一次裡（#3029）
+            EngineEvent::RosterChanged => {
+                if let Some(e) = &self.engines {
+                    e.refresh_only("acp").await;
+                }
+                self.refresh_roster(now).await
+            }
             EngineEvent::Replied(id) => {
                 channel_turns::clear(&self.cfg.work_dir, &id);
                 let channel = self.channel_wait.remove(&id);

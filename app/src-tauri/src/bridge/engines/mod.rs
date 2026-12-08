@@ -296,8 +296,12 @@ impl EngineSet {
     }
     /// 各引擎重列一次名單存起來（讀不到的引擎沿用上次的）。名單有變回傳 true
     pub async fn refresh_all(&self) -> bool {
+        self.refresh_only("").await
+    }
+    /// 只重列代號是 `only` 的引擎（空字串＝全部）：事件觸發時只重列發事件的那個，別的引擎不因此多打後台
+    pub async fn refresh_only(&self, only: &str) -> bool {
         let mut changed = false;
-        for e in &self.engines {
+        for e in self.engines.iter().filter(|e| only.is_empty() || e.id() == only) {
             if let Some(ws) = e.list().await {
                 let mut g = self.cache.lock().unwrap();
                 if g.get(e.id()).map(|old| signature(old)) != Some(signature(&ws)) {

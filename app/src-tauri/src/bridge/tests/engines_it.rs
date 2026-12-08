@@ -2881,6 +2881,96 @@ async fn 單號1828_讀群組後台失敗_照常補送() {
     assert!(log.contains("upstream-retry room_read failed") && log.contains("upstream-retry resent"), "{log}");
 }
 
+/// 開新夥伴的本機環境：只有 grok 一個內建通道設定，指令是假的 ACP 工作者
+struct QueueFake(std::path::PathBuf);
+
+impl engines::partner_queue::QueueEnv for QueueFake {
+    fn config(&self) -> Result<crate::launch::config::LaunchConfig, String> {
+        let grok = crate::launch::profiles::Profile { label: "Grok".into(), command: "node".into(), args: vec![fake("fake-acp-worker.mjs")], engine: "acp".into(), mode: crate::launch::profiles::LaunchMode::Background, disabled: false, disabled_reason: String::new() };
+        let cwd = crate::launch::config::canonical_launch_cwd(&self.0.to_string_lossy())?;
+        Ok(crate::launch::config::LaunchConfig { profiles: [("grok".to_string(), grok)].into_iter().collect(), cwd_allow: vec![cwd], max_per_hour: 6 })
+    }
+    fn binary_ok(&self, _command: &str) -> bool {
+        true
+    }
+}
+
+/// 接好開新夥伴假環境的引擎組（沒有背景重列、沒有名單定時器），回傳已回報過幾次名單
+async fn rig_3029() -> (EH, usize) {
+    let mut h = eh(None, &[], "acp", &[]).await;
+    let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+    let ctx = EngineCtx { log: Arc::new(|_| {}), work_dir: h.work.path().to_path_buf(), home: h.home.path().to_path_buf(), agents_file: h.work.path().join("agents.json"), env: Arc::new(h.env.clone()), events: tx.clone(), notify: Arc::new(|_| {}), pids: PidBook::new(h.work.path()), data_dir: None, handoff_dir: None };
+    let acp = engines::acp::AcpEngine::new(ctx, None);
+    let cwd = h.work.path().join("專案");
+    std::fs::create_dir_all(&cwd).unwrap();
+    acp.set_queue_env(Arc::new(QueueFake(cwd.clone())));
+    let set = EngineSet::new(vec![Arc::new(acp)], tx);
+    (h.set, h.rx) = (set.clone(), rx);
+    h.core.set_engines(set.clone());
+    set.start();
+    roster_now(&mut h).await;
+    let before = h.fr.rosters().len();
+    (h, before)
+}
+
+/// 短時間連開兩位（同一批佇列），只處理引擎事件
+async fn open_two_3029(h: &mut EH) {
+    let cwd = h.work.path().join("專案");
+    let lines: String = ["小格", "小雙"].iter().map(|n| format!("{}\n", json!({ "profile": "grok", "name": n, "cwd": cwd.to_string_lossy() }))).collect();
+    std::fs::write(h.work.path().join(engines::partner_queue::QUEUE_FILE), lines).unwrap();
+    h.set.poll();
+    drain_3029(h).await;
+}
+
+async fn drain_3029(h: &mut EH) {
+    while let Ok(ev) = h.rx.try_recv() {
+        h.core.on_engine_event(ev, now()).await;
+    }
+}
+
+/// 最後一次回報裡這位的狀態（None＝不在名單上）
+fn status_3029(h: &EH, name: &str) -> Option<String> {
+    h.last_roster()["agents"].as_array().unwrap().iter().find(|a| a["name"] == name).map(|a| a["status"].as_str().unwrap_or("").to_string())
+}
+
+#[tokio::test]
+async fn 單號3029_開內建通道工作者_當次就回報名單_不等引擎重列_同一批只報一次() {
+    let (mut h, before) = rig_3029().await;
+    open_two_3029(&mut h).await;
+    for n in ["小格", "小雙"] {
+        assert!(status_3029(&h, n).is_some(), "{n} 要在這一次回報裡：{}", h.last_roster());
+    }
+    assert_eq!(h.fr.rosters().len(), before + 1, "兩位只回報一次");
+    assert!(!h.set.refresh_all().await, "背景重列不會再因為同一件事回報第二次");
+}
+
+#[tokio::test]
+async fn 單號3029_關閉與移除內建通道工作者_當次就回報名單_各只報一次() {
+    let (mut h, _) = rig_3029().await;
+    open_two_3029(&mut h).await;
+    // 開啟那一步不靠這個修正：直接重列一次當起點
+    roster_now(&mut h).await;
+    let admin = ByShown(h.set.acp_admin().unwrap());
+    for (name, remove) in [("小格", false), ("小雙", true)] {
+        assert_eq!(status_3029(&h, name).as_deref(), Some("idle"), "前提：{name} 在名單上");
+        let before = h.fr.rosters().len();
+        // 剛開起來可能還在啟動中，會被擋下，等它啟動完
+        let t0 = std::time::Instant::now();
+        loop {
+            let (a, n) = (admin.clone(), name);
+            match tokio::task::spawn_blocking(move || if remove { a.remove(n) } else { a.stop(n) }).await.unwrap() {
+                Ok(_) => break,
+                Err(e) => assert!(e.contains("啟動") && t0.elapsed().as_secs() < 60, "{e}"),
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(30)).await;
+        }
+        drain_3029(&mut h).await;
+        assert_eq!(status_3029(&h, name).as_deref(), if remove { None } else { Some("stopped") }, "{name}：{}", h.last_roster());
+        assert_eq!(h.fr.rosters().len(), before + 1, "{name} 只回報一次");
+        assert!(!h.set.refresh_all().await, "背景重列不會再回報第二次");
+    }
+}
+
 #[tokio::test]
 async fn 單號2292_再試仍是502_舊驅動還沒結束時補送_不能沿用它而被結案成crash() {
     // 假驅動回完 502 要兩秒才結束行程（模擬機器忙、行程收尾慢）。工作者自己再試的那一輪仍然 502 之後，
