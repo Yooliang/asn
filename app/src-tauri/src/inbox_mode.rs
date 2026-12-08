@@ -208,6 +208,8 @@ pub struct InboxCfg {
     pub roster_403_retry_ms: u64,
     /// 名單頂層 used_legacy_env 的來源（正式＝envc 的全域記錄；測試給自己的，不受別的測試影響）
     pub legacy_env: fn() -> Vec<String>,
+    /// 本機代理程序掃描，參數是要排除的 pid（正式＝procscan::scan_system_excluding；測試給假程序表，不掃測試機器）
+    pub scan: fn(&[u32]) -> Vec<crate::bridge::procscan::ProcAgent>,
 }
 
 impl InboxCfg {
@@ -225,6 +227,7 @@ impl InboxCfg {
             backoff_ms: base.pull_backoff_ms.clone(),
             roster_403_retry_ms: 3_600_000,
             legacy_env: crate::envc::used_legacy,
+            scan: crate::bridge::procscan::scan_system_excluding,
         }
     }
 }
@@ -237,9 +240,17 @@ async fn roster_once<A: MailApi>(api: &A, cfg: &InboxCfg, blocked_until: &mut u6
     }
     let (name, engine, sd, st) = (cfg.name.clone(), cfg.engine.clone(), cfg.sessions_dir.clone(), cfg.status_dir.clone());
     // 讀資料夾與 /proc 放背景執行緒，不卡住收信
-    let windows = tokio::task::spawn_blocking(move || roster_windows(&name, &engine, &sd, &st, |p| crate::heartbeat::pid_alive(p) && crate::launch::live_process::real_is_claude(p), now_ms())).await.unwrap_or_default();
+    let (windows, registered) = tokio::task::spawn_blocking(move || {
+        let alive = |p| crate::heartbeat::pid_alive(p) && crate::launch::live_process::real_is_claude(p);
+        // 已登記視窗的程序不再列成僅顯示條目（#2874）。從全部 sessions 取：和收件匣視窗同名的那個不另列視窗，程序也不能再冒出來
+        let all = roster::read_sessions_with(&sd, |p, _| alive(p), 0, "").unwrap_or_default();
+        (roster_windows(&name, &engine, &sd, &st, alive, now_ms()), crate::bridge::procscan::registered_pids(&all))
+    })
+    .await
+    .unwrap_or_default();
     // 本機執行中的代理（僅顯示、不可收信；開關見 procscan::enabled）
-    let procs = tokio::task::spawn_blocking(crate::bridge::procscan::scan_system).await.unwrap_or_default();
+    let scan = cfg.scan;
+    let procs = tokio::task::spawn_blocking(move || scan(&registered)).await.unwrap_or_default();
     let mut body = crate::bridge::roster::roster_body_with_procs(&windows, None, Value::Null, &procs);
     // 收件匣模式沒有內建終端也沒有看畫面輪詢：照實報不能看、不能打字，免得後台留著上一次一般模式報的「開」
     body["remote_view"] = Value::Bool(false);
