@@ -1,7 +1,7 @@
 // 夥伴同步（asn_relay_partner_sync）的 SQL 測試共用：開一個 pglite 資料庫、套 repo 真實的 migration 整鏈到指定那一張為止、種三個節點。
 // 沒裝 pglite（fastPGlite 回 null）時 skip 有值，各測試用 { skip } 略過。
 import { track, fastPGlite } from './_pglite_close.mjs'
-import { SUPABASE_STUBS, migrationFiles, readMigration, runnable } from '../tools/schema-check.mjs'
+import { SUPABASE_STUBS, migrationFiles, readMigration, runnable } from '../tools/schema-lib.mjs'
 
 export const read = readMigration
 export const files = migrationFiles()

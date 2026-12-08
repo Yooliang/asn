@@ -3,8 +3,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { spawnSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
 import { fastPGlite } from './_pglite_close.mjs'
-import { SNAPSHOT_SQL, actualSchema, compare, expectedSchema, migrationFiles, readMigration, report } from '../tools/schema-check.mjs'
+import { SNAPSHOT_SQL, actualSchema, compare, expectedSchema, migrationFiles, readMigration, report } from '../tools/schema-lib.mjs'
 
 const PGlite = await fastPGlite()
 const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
@@ -17,7 +21,36 @@ test('整鏈套兩次（一次用 CRLF 的檔）零差異', { skip }, async () =
   const crlf = await expectedSchema(PGlite, migrationFiles(), f => readMigration(f).replace(/\n/g, '\r\n'))
   assert.deepEqual(compare(want, crlf.schema), [])
   for (const [section, items] of Object.entries(want.schema)) assert.ok(Object.keys(items).length > 100, `${section} 有東西可比`)
+  for (const part of [' not null', ' default ']) assert.ok(Object.values(want.schema.columns).some(v => v.includes(part)), `欄位有比到${part}`)
   assert.match(report([]), /^一致/)
+})
+
+test('函式本體沒變、只有權限身分／search_path／回傳型別不同也算別的版本', { skip }, async () => {
+  const make = type => `create function public.f() returns ${type} language sql as $$ select 1 $$;`
+  const chain = (...sqls) => expectedSchema(PGlite, sqls.map((_, i) => `${i}.sql`), f => sqls[parseInt(f, 10)])
+  const want = await chain(make('int'))
+  for (const prod of [
+    await chain(make('int'), 'alter function public.f() security definer;'),
+    await chain(make('int'), 'alter function public.f() set search_path = public;'),
+    await chain(make('bigint')),
+  ]) assert.deepEqual(compare(want, prod.schema), [{ section: 'functions', key: 'public.f()', kind: 'different', file: '0.sql' }])
+})
+
+test('#2798 經連結路徑執行也真的有對帳，不會什麼都沒做就回 0', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'schema-check-'))
+  const link = path.join(tmp, 'tools')
+  fs.symlinkSync(fileURLToPath(new URL('../tools/', import.meta.url)), link, 'junction')
+  try {
+    // PATH 換成空資料夾：叫不到 supabase 指令，所以一定是「沒對成」，也保證這支測試不會碰到正式庫
+    const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => k.toUpperCase() !== 'PATH'))
+    const run = spawnSync(process.execPath, [path.join(link, 'schema-check.mjs')], { env: { ...env, PATH: tmp }, encoding: 'utf8', timeout: 90_000 })
+    assert.equal(run.status, 2, `${run.stdout}${run.stderr}`)
+    assert.match(run.stderr, /對帳沒做成/)
+  } finally {
+    // 只拆連結本身與空資料夾，不做遞迴刪除（連結指到的是原始碼）
+    fs.unlinkSync(link)
+    fs.rmdirSync(tmp)
+  }
 })
 
 test('#2798 12-06 那次漏套的兩支：恰好指出這兩支，早就存在的函式用本體分得出舊版', { skip }, async () => {

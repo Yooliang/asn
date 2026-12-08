@@ -3,7 +3,9 @@
 select json_build_object(
   'functions', (
     select coalesce(json_object_agg(n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')',
-                                    md5(replace(p.prosrc, chr(13), ''))), '{}'::json)
+                                    -- 指紋：本體（去掉 CR）、回傳型別、security definer、函式層級的設定（search_path 等）
+                                    md5(concat_ws('|', replace(p.prosrc, chr(13), ''), pg_get_function_result(p.oid),
+                                                  p.prosecdef::text, array_to_string(p.proconfig, ',')))), '{}'::json)
     from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'relay') and p.prokind = 'f'
       and not exists (select 1 from pg_depend d where d.classid = 'pg_proc'::regclass and d.objid = p.oid and d.deptype = 'e')

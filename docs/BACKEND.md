@@ -91,7 +91,7 @@ npx supabase db query --linked "select count(*) from relay.messages"
 
 守則：
 - **正式庫不要用 `supabase db push`，也不要用 `db pull`、`migration repair`**：記錄表 `schema_migrations` 不完整（只到 2026-10-20），`migration list` 和 push 看到的狀態都不準。要上哪一支就用上面的指令跑那一支，跑完查實際結果（函式、欄位是否如預期）。
-- **發 relay 函式之前一定對帳**：在要部署的那個提交上跑 `node supabase/tools/schema-check.mjs`（要先 `supabase link`、裝 pglite：`npm i --no-save --no-package-lock @electric-sql/pglite@0.5.13`）。結束碼 0 才發；1＝它列出是哪幾支 migration 沒套齊，處理完重跑；2＝沒對成，一樣不發。它比 `public`、`relay` 的函式本體、欄位、索引、約束；只改資料、排程、觸發器、權限、RLS 的 migration 它看不到，那幾種套完自己查。
+- **發 relay 函式之前一定對帳**：在要部署的那個提交上跑 `node supabase/tools/schema-check.mjs`（要先 `supabase link`、裝 pglite：`npm i --no-save --no-package-lock @electric-sql/pglite@0.5.13`）。結束碼 0 才發；1＝它列出是哪幾支 migration 沒套齊，處理完重跑；2＝沒對成，一樣不發。它比 `public`、`relay` 的函式（本體、回傳型別、security definer、函式層級的設定）、欄位、索引、約束；只改資料、排程、觸發器、權限、RLS 的 migration 它看不到，那幾種套完自己查。
 - 手動套一支 migration 之後，在對應的 PR 或單上留一行「已套用（時間、驗證結果）」。
 - migration 只新增檔案，已套用的不改；每個 migration 盡量附回復做法（見 `supabase/rollback/` 的寫法）。
 - `supabase/.temp/` 是 CLI 的本機暫存，已列入 `.gitignore`。
