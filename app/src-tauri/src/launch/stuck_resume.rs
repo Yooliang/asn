@@ -201,7 +201,12 @@ pub(crate) fn resume_block_hint(os: &dyn Os, partners: &[PartnerRef], live: &[Li
 pub(crate) fn live_claude_sessions(now_ms: u64) -> Option<Vec<LiveSess>> {
     use crate::bridge::roster;
     let home = crate::identity::home_dir();
-    let wins = roster::read_local_with(crate::claude_dirs::session_dirs(), &home.join(".asn").join("status"), crate::heartbeat::session_alive, 0, "", now_ms)?;
+    // 拿它判斷「卡住、可以停掉」：有資料夾讀不開就當讀不到，免得停掉正在用的視窗（asn#3061）
+    let dirs = crate::claude_dirs::session_dirs();
+    if !crate::claude_dirs::complete(&dirs) {
+        return None;
+    }
+    let wins = roster::read_local_with(dirs, &home.join(".asn").join("status"), crate::heartbeat::session_alive, 0, "", now_ms)?;
     Some(wins.into_iter().map(|w| LiveSess { sid: w.session_id, pid: w.pid }).collect())
 }
 

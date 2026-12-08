@@ -46,7 +46,12 @@ pub(super) async fn local_windows() -> Result<Value, String> {
     let home = identity::home_dir();
     let list = tokio::task::spawn_blocking(move || {
         // 和橋監看同一支讀法；比 ASN 高權限（系統管理員身分開的）的視窗會標出來：名單上顯示「收不到信」
-        bridge::roster::read_local_all(crate::claude_dirs::session_dirs(), &home.join(".asn").join("status"), heartbeat::session_alive, &*launch::integrity::real_checker(), heartbeat::now_ms())
+        let dirs = crate::claude_dirs::session_dirs();
+        // 前端把「本機沒有」當成已關閉：有資料夾讀不開時回讀不到，改用後台名單（asn#3061）
+        if !crate::claude_dirs::complete(&dirs) {
+            return None;
+        }
+        bridge::roster::read_local_all(dirs, &home.join(".asn").join("status"), heartbeat::session_alive, &*launch::integrity::real_checker(), heartbeat::now_ms())
     })
     .await
     .map_err(|e| e.to_string())?;

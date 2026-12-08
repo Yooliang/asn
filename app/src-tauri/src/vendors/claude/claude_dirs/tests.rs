@@ -96,13 +96,99 @@ fn 名單_同一個程序編號兩邊都有檔_只出較新的那一列() {
     }
 }
 
+/// 弄成「存在卻讀不開」：資料夾搬開、原地放一個同名的檔（用權限弄的話，以 root 跑測試會失效）
+fn break_dir(dir: &Path) {
+    if dir.exists() {
+        std::fs::rename(dir, dir.with_extension("away")).unwrap();
+    }
+    put(dir, "x");
+}
+
+fn mend_dir(dir: &Path) {
+    std::fs::remove_file(dir).unwrap();
+    let away = dir.with_extension("away");
+    if away.exists() {
+        std::fs::rename(away, dir).unwrap();
+    }
+}
+
 #[test]
-fn 名單_有一個資料夾存在卻讀不開_整份當不知道() {
+fn 名單_一個資料夾讀不開_另一邊照常更新_那邊原有的列保留_恢復後照現況() {
+    let f = Fake::new();
+    window(&f.custom, 11, "甲", 1);
+    window(&f.default_root(), 22, "乙", 1);
+    assert_eq!(names(&f.sessions()), Some(vec!["乙".to_string(), "甲".to_string()]));
+    break_dir(&f.custom.join("sessions"));
+    window(&f.default_root(), 33, "丙", 1);
+    std::fs::remove_file(f.default_root().join("sessions/22.json")).unwrap();
+    assert_eq!(names(&f.sessions()), Some(vec!["丙".to_string(), "甲".to_string()]));
+    assert_eq!(records(&f.sessions()).1, Coverage::Partial);
+    assert!(!complete(&f.sessions()));
+    // 等待中的原因也沿用；沿用的帶記號
+    assert_eq!(crate::bridge::roster::read_session_wait(f.sessions(), 11).unwrap().waiting_for.as_deref(), Some("甲"));
+    let raw = crate::launch::console::read_sessions(f.sessions());
+    let marked: Vec<_> = raw.iter().filter(|v| v.get(STALE).is_some()).map(|v| v["name"].as_str().unwrap()).collect();
+    assert_eq!(marked, vec!["甲"]);
+    // 沿用的記錄不能拿來關或重開視窗
+    #[cfg(target_os = "linux")]
+    assert_eq!(crate::launch::switch::resolve(&crate::launch::switch::RealOs, f.sessions(), 11, Some("sid-甲")).err().as_deref(), Some("暫時讀不到這個視窗的資料，請稍後再試"));
+    // 沿用的視窗其實結束了：判活濾掉
+    let alive = crate::bridge::roster::read_sessions(f.sessions(), |p| p != 11, 0, "").unwrap();
+    assert_eq!(alive.iter().map(|w| w.name.as_str()).collect::<Vec<_>>(), vec!["丙"]);
+    mend_dir(&f.custom.join("sessions"));
+    std::fs::remove_file(f.custom.join("sessions/11.json")).unwrap();
+    assert_eq!(names(&f.sessions()), Some(vec!["丙".to_string()]));
+    assert!(complete(&f.sessions()));
+}
+
+#[test]
+fn 名單_剛啟動就有一個讀不開_讀得開的照出_全都不知道才是none() {
     let f = Fake::new();
     window(&f.default_root(), 22, "乙", 1);
-    // 該是資料夾的地方是一個檔：讀不開，但不是「不存在」
-    put(&f.custom.join("sessions"), "x");
-    assert_eq!(names(&f.sessions()), None);
+    break_dir(&f.custom.join("sessions"));
+    assert_eq!(names(&f.sessions()), Some(vec!["乙".to_string()]));
+    // 讀得開的那邊視窗都關了：名單要跟著變空，不能一直停在舊的
+    std::fs::remove_file(f.default_root().join("sessions/22.json")).unwrap();
+    assert_eq!(names(&f.sessions()), Some(vec![]));
+    // 唯一有東西的那個讀不開、其他不存在：不知道
+    let g = Fake::new();
+    break_dir(&g.default_root().join("sessions"));
+    assert_eq!(names(&g.sessions()), None);
+}
+
+#[test]
+fn 名單_同一個程序編號_沿用的舊記錄輸給較新或一樣新的現況() {
+    let f = Fake::new();
+    window(&f.custom, 44, "舊", 100);
+    assert_eq!(names(&f.sessions()), Some(vec!["舊".to_string()]));
+    break_dir(&f.custom.join("sessions"));
+    window(&f.default_root(), 44, "新", 100);
+    assert_eq!(names(&f.sessions()), Some(vec!["新".to_string()]));
+}
+
+#[test]
+fn 名單_沿用的列_程序編號換給別的程序就不沿用() {
+    let f = Fake::new();
+    // 記錄寫的開始時間比這個程序的建立時間早得多
+    let me = std::process::id();
+    window(&f.custom, me, "舊人", 1_000_000_000_000);
+    assert_eq!(names(&f.sessions()), Some(vec!["舊人".to_string()]));
+    break_dir(&f.custom.join("sessions"));
+    window(&f.default_root(), 22, "乙", 1);
+    assert_eq!(names(&f.sessions()), Some(vec!["乙".to_string()]));
+}
+
+#[test]
+fn 喚醒前_對話可能開在讀不開的那邊才擋() {
+    let f = Fake::new();
+    transcript(&f.default_root(), "sid-here", "甲");
+    transcript(&f.custom, "sid-there", "乙");
+    window(&f.default_root(), 22, "x", 1);
+    window(&f.custom, 11, "y", 1);
+    assert!(!may_be_open_unseen(&f.sessions(), "sid-there"));
+    break_dir(&f.custom.join("sessions"));
+    assert!(may_be_open_unseen(&f.sessions(), "sid-there"));
+    assert!(!may_be_open_unseen(&f.sessions(), "sid-here"));
 }
 
 #[test]

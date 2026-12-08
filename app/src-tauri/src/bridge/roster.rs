@@ -381,7 +381,8 @@ pub fn same_process(started_at_ms: u64, created_ms: Option<u64>) -> bool {
     }
 }
 
-/// 讀取失敗（資料夾存在卻讀不了）回 None，呼叫端沿用舊名單；資料夾不存在＝沒有任何視窗
+/// 什麼都讀不到（資料夾存在卻讀不了、也沒有舊內容）回 None，呼叫端沿用舊名單；資料夾不存在＝沒有任何視窗。
+/// 只有部分資料夾讀不開時照常回名單（見 `claude_dirs::records`）
 pub fn read_sessions(dir: impl Into<crate::claude_dirs::Dirs>, alive: impl Fn(u32) -> bool, exclude_pid: u32, exclude_name: &str) -> Option<Vec<Window>> {
     read_sessions_with(dir, |p, _| alive(p), exclude_pid, exclude_name)
 }
@@ -389,8 +390,8 @@ pub fn read_sessions(dir: impl Into<crate::claude_dirs::Dirs>, alive: impl Fn(u3
 /// 同 read_sessions，但 alive 多收 session 檔的 startedAt（毫秒，沒有就是 0），讓呼叫端能分辨「同一個程序」與「pid 被重用」。
 /// 幾個資料夾一起讀、同一個程序編號只出一列（`claude_dirs::records`）
 pub fn read_sessions_with(dirs: impl Into<crate::claude_dirs::Dirs>, alive: impl Fn(u32, u64) -> bool, exclude_pid: u32, exclude_name: &str) -> Option<Vec<Window>> {
-    let (records, complete) = crate::claude_dirs::records(&dirs.into());
-    if !complete {
+    let (records, coverage) = crate::claude_dirs::records(&dirs.into());
+    if coverage == crate::claude_dirs::Coverage::Nothing {
         return None;
     }
     let mut out: Vec<Window> = vec![];

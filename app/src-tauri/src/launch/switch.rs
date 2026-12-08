@@ -268,6 +268,10 @@ pub(crate) fn resolve(os: &dyn Os, dir: impl Into<crate::claude_dirs::Dirs>, pid
         }
         None => found.filter(|_| os.alive(pid)).ok_or_else(|| NO_WINDOW.to_string())?,
     };
+    // 沿用的舊記錄（資料夾讀不開）：對話可能早就換了，不照它關或重開（asn#3061）
+    if s.get(crate::claude_dirs::STALE).is_some() {
+        return Err("暫時讀不到這個視窗的資料，請稍後再試".into());
+    }
     let pid = u32::try_from(s.get("pid").and_then(Value::as_u64).unwrap_or(0)).unwrap_or(0);
     if pid == 0 || pid == os.own_pid() {
         return Err("不能對自己或無效的程序操作".into());

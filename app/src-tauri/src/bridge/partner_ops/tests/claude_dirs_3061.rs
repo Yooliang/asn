@@ -27,3 +27,21 @@ fn _3061_真實環境版_每個資料夾的對話紀錄都看_grok_資料夾跟�
     assert_eq!(ops.dirs.projects, crate::claude_dirs::Dirs::from(vec![a.join("projects"), b.join("projects")]));
     assert_eq!(ops.grok_home.lock().unwrap().clone(), Some(crate::bridge::engines::grok_adopt::grok_home_of(&home)));
 }
+
+#[test]
+fn _3061_喚醒_有資料夾讀不開而對話可能開在那邊_不開第二個視窗() {
+    let r = resume_rig(Opt::default());
+    // 這段對話的紀錄在自己這一邊；自己這一邊的 sessions 讀不開（放一個同名的檔），別邊讀得開
+    let other = r.tmp.path().join("other").join("sessions");
+    std::fs::create_dir_all(&other).unwrap();
+    std::fs::remove_dir_all(&r.sessions).unwrap();
+    std::fs::write(&r.sessions, "x").unwrap();
+    let dirs = OpsDirs { sessions: vec![r.sessions.clone(), other].into(), status: r.status.clone(), control: r.control.clone(), projects: (&r.projects).into() };
+    let relay = Arc::new(Relay::new("http://127.0.0.1:1/".into(), "fake-test-key".into(), "T".into(), "T-ASN".into()));
+    let id = rig_closed(&r, "claude", "離線夥伴", SID);
+    let ops = PartnerOps::new(relay, r.log.clone(), r.handoff.clone(), r.env.clone(), dirs, Arc::new(|_, _| false));
+    ops.set_directory(r.ops.directory.lock().unwrap().clone().unwrap());
+    let res = ops.execute(&mk_op("resume", json!({ "name": "離線夥伴", "session_id": SID, "partner_id": id.to_string() })));
+    assert_eq!((res.status, res.detail.as_str()), ("failed", crate::claude_dirs::UNSEEN_REFUSAL));
+    assert!(r.launched().is_empty());
+}
