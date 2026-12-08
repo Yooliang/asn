@@ -6,7 +6,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { secretUsageProblems } from '../helpers/workflow-secrets.mjs'
-import { loadWorkflow, parseFailure, flowProblems, topPermsProblems, usesOf, stepsOf, isMap, textOf } from '../helpers/workflow-model.mjs'
+import { loadWorkflow, parseFailure, flowProblems, topPermsProblems, usesOf, checkoutProblems, runProblems, stepsOf, isMap, textOf } from '../helpers/workflow-model.mjs'
 
 const root = new URL('../../../', import.meta.url)
 const REHEARSAL = '.github/workflows/asn-release-rehearsal.yml'
@@ -48,6 +48,9 @@ export const checkRehearsal = (raw, { kind = 'workflow' } = {}) => {
   for (const m of all.matchAll(/^([a-z-]+):\s*write\b/gm)) bad.push(`不准寫入權限：${m[1]}: write`)
   if (/write-all/.test(all)) bad.push('不准 write-all')
   if (kind !== 'workflow') return bad
+
+  // #2802 兩個 checkout 都不留憑證；run 區塊不內插 ${{ }}、不吞錯、整份不准 continue-on-error
+  bad.push(...checkoutProblems(wf, 2), ...runProblems(wf, { min: 8 }))
 
   // 上傳：截圖只能是固定目錄的 *.png、if: failure()、保留 7 天；Android 的 AAB 上傳只能是 *.aab 與 SHA256SUMS.txt
   for (const [name, job] of Object.entries(wf.jobs)) {
@@ -168,6 +171,17 @@ test('壞例子：flow-style 的 on／permissions／needs 一律紅', () => {
   assert.ok(flagged('on: [workflow_dispatch]\npermissions:\n  contents: read\n', /flow-style 的 on/))
   assert.ok(flagged('on:\n  workflow_dispatch:\npermissions: {contents: read}\n', /flow-style 的 permissions/))
   assert.ok(flagged('jobs:\n  a:\n    needs: [b, c]\n', /flow-style 的 needs/))
+})
+
+test('#2802 壞例子：任一個 checkout 留憑證、加 continue-on-error、run 內插 ${{ }} 都會紅', () => {
+  assert.equal(good.split('persist-credentials: false').length - 1, 2)
+  for (let i = 0; i < 2; i++) {
+    let n = 0
+    const src = good.replace(/persist-credentials: false/g, m => (n++ === i ? 'persist-credentials: true' : m))
+    assert.ok(flagged(src, /checkout 沒有 persist-credentials: false/), `第 ${i + 1} 個`)
+  }
+  assert.ok(flagged(mutate('    timeout-minutes: 90', '    continue-on-error: true\n    timeout-minutes: 90'), /continue-on-error/))
+  assert.ok(flagged(`${good}\n      - run: echo "\${{ github.ref_name }}"\n`, /run 內不准/))
 })
 
 test('壞例子：掛 environment 會紅', () => {
