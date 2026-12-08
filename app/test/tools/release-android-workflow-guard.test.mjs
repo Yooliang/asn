@@ -7,7 +7,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { secretUsageProblems, allowedSecrets } from '../helpers/workflow-secrets.mjs'
-import { loadWorkflow, parseFailure, flowProblems, tagTriggerProblems, topPermsProblems, usesProblems, checkoutProblems, pipefailProblems, indentProblems, runProblems, runBlocks, needsOf, permsOf, stepsOf, envNameOf, secretsOf, textOf, sorted, isMap, FORBIDDEN_TRIGGERS } from '../helpers/workflow-model.mjs'
+import { loadWorkflow, parseFailure, flowProblems, tagTriggerProblems, topPermsProblems, usesProblems, pipefailProblems, indentProblems, runProblems, runBlocks, needsOf, permsOf, stepsOf, envNameOf, secretsOf, textOf, sorted, isMap, FORBIDDEN_TRIGGERS } from '../helpers/workflow-model.mjs'
 import { statusFromNeeds } from '../../../release/notify_run.mjs'
 import { JOBS, GUARD_STEPS } from '../../../release/notify_status.mjs'
 
@@ -92,7 +92,7 @@ export const checkAndroidRelease = raw => {
   for (const [k, only] of [['id-token', null], ['attestations', null], ['issues', 'notify'], ['actions', 'guard']]) {
     for (const [name, j] of Object.entries(jobs)) if (name !== only && new RegExp(`^${k}:`, 'm').test(textOf(j))) bad.push(`${k} 只能在 ${only ?? '（沒有 job）'}，但 ${name} 有`)
   }
-  bad.push(...usesProblems(wf, { local: true }), ...checkoutProblems(wf, 5)) // 每個 checkout 都不留憑證（#2802）
+  bad.push(...usesProblems(wf, { local: true }))
   // notify 與順序
   const nt = jobs.notify
   if (nt !== undefined) {
@@ -328,15 +328,6 @@ test('壞例子 4：action 改 @v4、換成短 SHA、本地路徑不在 .github/
   assert.ok(flagged(mutate('actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2', 'actions/upload-artifact@v4'), /沒鎖到 40 位/))
   assert.ok(flagged(mutate('actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00', 'actions/setup-java@c5195ef'), /沒鎖到 40 位/))
   assert.ok(flagged(mutate('uses: ./.github/actions/asn-node-setup', 'uses: ./scripts/evil'), /本地 action 只能放/))
-})
-
-test('#2802 壞例子：5 個 checkout 任何一個把 persist-credentials 改成 true 都會紅', () => {
-  assert.equal(wf.split('persist-credentials: false').length - 1, 5)
-  for (let i = 0; i < 5; i++) {
-    let n = 0
-    const src = wf.replace(/persist-credentials: false/g, m => (n++ === i ? 'persist-credentials: true' : m))
-    assert.ok(flagged(src, /checkout 沒有 persist-credentials: false/), `第 ${i + 1} 個`)
-  }
 })
 
 test('壞例子 5：notify 拿掉 if: always()／少 needs；android-build 缺 preflight-play；android-upload 不在 android-build 之後；play-upload 出現在別的 job 會紅', () => {

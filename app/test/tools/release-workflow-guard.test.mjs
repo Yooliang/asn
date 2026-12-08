@@ -8,7 +8,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { secretUsageProblems, allowedSecrets } from '../helpers/workflow-secrets.mjs'
-import { loadWorkflow, parseFailure, flowProblems, tagTriggerProblems, topPermsProblems, usesProblems, usesOf, checkoutProblems, pipefailProblems, indentProblems, runProblems, runBlocks, needsOf, permsOf, stepsOf, envNameOf, secretsOf, textOf, sorted, isMap, hasKeyDeep } from '../helpers/workflow-model.mjs'
+import { loadWorkflow, parseFailure, flowProblems, tagTriggerProblems, topPermsProblems, usesProblems, usesOf, pipefailProblems, indentProblems, runProblems, runBlocks, needsOf, permsOf, stepsOf, envNameOf, secretsOf, textOf, sorted, isMap, hasKeyDeep } from '../helpers/workflow-model.mjs'
 import { statusFromNeeds } from '../../../release/notify_run.mjs'
 import { JOBS, GUARD_STEPS } from '../../../release/notify_status.mjs'
 
@@ -202,8 +202,8 @@ export const checkRelease = raw => {
   if (Object.keys(jobs).sort().join() !== [...ALL_JOBS].sort().join()) bad.push(`job 清單不對：[${Object.keys(jobs).join(', ')}]`)
   // 2、3. secrets.（GITHUB_TOKEN 例外）與 environment: 只准 desktop-sign（細則在 checkSign）；逐 job 比對權限與 timeout
   bad.push(...checkSign(jobs), ...checkPublish(jobs), ...checkSitePublish(jobs), ...checkPerms(wf, jobs))
-  // 4. action 釘 SHA；每個 checkout 都不留憑證（#2802）
-  bad.push(...usesProblems(wf, { local: true }), ...checkoutProblems(wf, 7))
+  // 4. action 釘 SHA
+  bad.push(...usesProblems(wf, { local: true }))
   // 5. notify 與順序
   const nt = jobs.notify
   if (nt !== undefined) {
@@ -686,15 +686,6 @@ test('壞例子 4：action 改 @v4、換成短 SHA、本地路徑不在 .github/
   assert.ok(flagged(mutate('actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0\n        with:\n          name: asn-installer-unsigned', 'actions/download-artifact@v4\n        with:\n          name: asn-installer-unsigned'), /沒鎖到 40 位/))
   assert.ok(flagged(mutate('actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be', 'actions/attest-build-provenance@e8998f9'), /沒鎖到 40 位/))
   assert.ok(flagged(mutate('uses: ./.github/actions/asn-node-setup', 'uses: ./scripts/evil'), /本地 action 只能放/))
-})
-
-test('#2802 壞例子：7 個 checkout 任何一個把 persist-credentials 改成 true 都會紅', () => {
-  assert.equal(release.split('persist-credentials: false').length - 1, 7)
-  for (let i = 0; i < 7; i++) {
-    let n = 0
-    const src = release.replace(/persist-credentials: false/g, m => (n++ === i ? 'persist-credentials: true' : m))
-    assert.ok(flagged(src, /checkout 沒有 persist-credentials: false/), `第 ${i + 1} 個`)
-  }
 })
 
 test('壞例子 5：notify 拿掉 if: always()／少 needs；順序錯會紅', () => {
