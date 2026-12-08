@@ -407,13 +407,13 @@ test('守門：可重用入口都有匯出（imageFromBlob／fileFromBlob／atta
   assert.ok(!/v-html/.test(pane.slice(pane.indexOf('class="photos"'), pane.indexOf('<aside class="dp-side"')   /* 側欄頭像有廠商徽章 v-html（#336），範圍只到照片區結束 */)))
 })
 
-test('守門：對話區的縮圖用 <img :src>（資料網址）與按鈕，沒有新增任何 v-html；縮圖與放大檢視都有無障礙名稱', () => {
+test('守門：對話區的縮圖用 <img :src>（資料網址）與按鈕，沒有 v-html（只有文件預覽一處，收淨化後的內容）；縮圖與放大檢視都有無障礙名稱', () => {
   const pane = jsSource('ui/lib/chat/chatpane/template.mjs')
   const photos = pane.slice(pane.indexOf('class="photos"'), pane.indexOf('<aside class="dp-side"')   /* 側欄頭像有廠商徽章 v-html（#336），範圍只到照片區結束 */)
   assert.ok(photos.length > 100 && !/v-html/.test(photos))
   const viewer = pane.slice(pane.indexOf('class="photo-viewer"'))
-  assert.ok(!/v-html/.test(viewer) && viewer.includes('role="dialog"') && viewer.includes('aria-label'))
-  assert.ok(pane.includes('aria-label="傳照片"'))
+  assert.deepEqual(viewer.match(/v-html="[^"]*"/g), ['v-html="viewer.doc.html"'])   // 唯一例外是文件預覽（#3000），它的內容來源由 doc-preview-3000.test.mjs 守
+  assert.ok(viewer.includes('role="dialog"') && viewer.includes('aria-label') && pane.includes('aria-label="傳照片"'))
 })
 
 // ---- 另存新檔對話框 ----

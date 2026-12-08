@@ -30,7 +30,10 @@ function linkOf(url) {
   return HREF_OK.test(url) && url.length <= 2000 ? url : null
 }
 const aTag = (url, inner) => `<a href="${esc(url)}" rel="noopener noreferrer nofollow">${inner}</a>`
-const textOut = s => emo(s).replace(/\r?\n/g, '<br>')
+// 渲染檔案內容時（renderDocument）：不換表情（檔案裡的字照原樣）、超長的一段不做行內格式。聊天訊息兩者都不受影響
+let docMode = false
+const DOC_SEGMENT_MAX = 10000
+const textOut = s => (docMode ? esc(s) : emo(s)).replace(/\r?\n/g, '<br>')
 
 function trimUrl(u) {
   // 去掉句尾標點與不成對的右括號
@@ -43,7 +46,7 @@ function trimUrl(u) {
 }
 
 function inline(s, depth = 0) {
-  if (depth > MAX_DEPTH) return textOut(s)
+  if (depth > MAX_DEPTH || (docMode && s.length > DOC_SEGMENT_MAX)) return textOut(s)
   let out = '', buf = '', i = 0
   const flush = () => { if (buf) { out += textOut(buf); buf = '' } }
   const n = s.length
@@ -259,6 +262,20 @@ export function renderMarkdown(src) {
   cache.set(text, html)
   if (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value)
   return html
+}
+
+// 檔案內容（文件預覽，#3000）轉安全的 HTML：和訊息同一套渲染與淨化，但不受聊天的 MAX_LEN 限制（大小由呼叫端限）、不進快取。
+// 超過 DOC_SEGMENT_MAX 字的單一段落原樣顯示：行內格式處理很長的段落太慢，文件預覽會卡住畫面
+export function renderDocument(src) {
+  const text = String(src ?? '').replace(/\r\n?/g, '\n')
+  docMode = true
+  try {
+    return sanitize(blocks(text.split('\n'), 0, false)) ?? textOut(text)
+  } catch {
+    return textOut(text)
+  } finally {
+    docMode = false
+  }
 }
 
 // 外層點擊處理：點到 <a href> 就擋下預設導覽、交給 open(url)（系統瀏覽器）。回傳是否處理了。

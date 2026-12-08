@@ -8,9 +8,11 @@ import {
 import { attachmentFromFile, imageFromBlob } from '../../photo/photo-canvas.mjs'
 import { createZoom, zoomStyle } from '../../photo/photo-zoom.mjs'
 import {
-  SAVED_OK_TEXT, actionItems, actsMode, autoFetchOk, bigButtonText, createFetchQueue, fileCardHint, fileCardMode, gridCell, inlineBox, inlineState,
-  remainText, revealOnlyItems, useGrid
+  SAVED_OK_TEXT, TEXT, actionItems, actsMode, autoFetchOk, bigButtonText, createFetchQueue, fileCardHint, fileCardMode, gridCell, inlineBox, inlineState,
+  previewFileItems, remainText, revealOnlyItems, useGrid
 } from '../../photo/photo-inline.mjs'
+import { DOC_EMPTY, DOC_MAX_BYTES, DOC_TOO_BIG, docText, previewKind } from '../../photo/doc-preview.mjs'
+import { renderDocument } from '../markdown.mjs'
 import { createSavedStates } from '../../photo/saved-state.mjs'
 import { fetchLogLine, locate, navState, photoSeq, stepIndex, stepLogLine, swipeDir } from '../../photo/photo-nav.mjs'
 import { shotFileName } from '../../photo/shot.mjs'
@@ -137,7 +139,7 @@ export function usePanePhoto({ props, emit, draft, pickerOpen, msgsEl, composeEl
       saved.mark(id)
       if (isDesk.value && canQuerySaved.value) void saved.recheck([id])
     }
-    // 一般檔案不預覽：點了先跳出「另存新檔」選位置（取消就不下載），結果顯示在底下那一行
+    // 儲存檔案（不能預覽的檔案點卡片就是它）：先跳出「另存新檔」選位置（取消就不下載），結果顯示在底下那一行
     async function saveFile(p) {
       bar.withdraw('save')
       const owner = fid()
@@ -221,14 +223,16 @@ export function usePanePhoto({ props, emit, draft, pickerOpen, msgsEl, composeEl
     const openHere = p => isDesk.value && revealHere(p) && savedMap[p?.id]?.canOpen === true
     // 圖片下面那一排動作：項目只從 photo-inline.mjs 的 actionItems 來；存過、檔案還在原位的附件換成「開啟資料夾」（可以直接開的前面再多「開啟檔案」）
     const attItems = p => actionItems({ phone: canShare.value, reveal: revealHere(p), open: openHere(p) })
-    // 檔案卡下面那一排：電腦和單張圖同一份項目（沒存過、搬走的也有「另存新檔」）；手機只有存過、還在原位時多一顆「開啟資料夾」，沒存過沒有動作列；過期的都沒有
+    // 檔案卡下面那一排：電腦和單張圖同一份項目（沒存過、搬走的也有「另存新檔」）；手機只有存過、還在原位時多一顆「開啟資料夾」，沒存過沒有動作列；
+    // 能預覽的檔案（#3000）點卡片是預覽，所以手機沒存過也要有「儲存」。過期的都沒有
     const fileItems = p => {
       if (photoExpired(p)) return []
       if (isDesk.value) return actionItems({ phone: false, reveal: revealHere(p), open: openHere(p) })
+      if (previewKind(p)) return previewFileItems({ share: canShare.value && typeof globalThis.navigator?.share === 'function', reveal: revealHere(p) })
       return revealHere(p) ? revealOnlyItems() : []
     }
     // 檔案卡第二行的提示與點一下的行為，同一個函式決定（photo-inline.mjs 的 fileCardMode）
-    const fileFlags = p => ({ desk: isDesk.value, reveal: revealHere(p), open: openHere(p) })
+    const fileFlags = p => ({ desk: isDesk.value, reveal: revealHere(p), open: openHere(p), preview: !!previewKind(p) })
     const fileHint = p => fileCardHint(fileFlags(p))
     // 看大圖正開著的那一張（和單張圖、檔案卡同一份 savedMap，不另查）
     const viewerHere = computed(() => !!viewer.value && revealHere(viewer.value))
@@ -265,9 +269,10 @@ export function usePanePhoto({ props, emit, draft, pickerOpen, msgsEl, composeEl
       if (key === 'open') return openSaved(p.id)
       return saveFile(p)
     }
-    // 點檔案卡：電腦存過、還在、可直接開 → 開啟檔案；還在但不能直接開 → 開資料夾；其餘（沒存過、搬走了、手機）→ 下載並另存
+    // 點檔案卡：能預覽的 → 預覽；電腦存過、還在、可直接開 → 開啟檔案；還在但不能直接開 → 開資料夾；其餘（沒存過、搬走了、手機）→ 下載並另存
     function tapFile(p) {
       const mode = fileCardMode(fileFlags(p))
+      if (mode === 'preview') return openDoc(p)
       if (mode === 'open') return openSaved(p.id)
       return mode === 'reveal' ? revealSaved(p.id) : saveFile(p)
     }
@@ -290,8 +295,29 @@ export function usePanePhoto({ props, emit, draft, pickerOpen, msgsEl, composeEl
         if (viewer.value && viewer.value.id === p.id) viewer.value.msg = plainMessage(e)
       }
     }
+    // 文件預覽（#3000）：開在看大圖那一層，另存、開資料夾、關閉、Esc、手機返回鍵都沿用看大圖的；沒有上一張下一張（文件不在照片串裡）
+    async function openDoc(p) {
+      zoomer.reset()
+      const msg = props.log.find(m => m?.photos?.some(x => x.id === p.id))
+      const at = msg && Number.isFinite(msg.t) ? `${whoOf(msg)}　${fmtDate(msg.t)}` : ''
+      viewer.value = { id: p.id, name: p.name, title: p.name, thumb: '', src: '', doc: { html: '' }, msg: '', busy: false, n: 1, total: 1, who: '', at }
+      if (p.bytes > DOC_MAX_BYTES) { viewer.value.msg = DOC_TOO_BIG; return }
+      viewer.value.msg = TEXT.loading
+      const t0 = Date.now()
+      const still = () => viewer.value?.id === p.id
+      try {
+        const r = await props.photoApi.fetch(p.id, expiryMs(p))
+        const html = renderDocument(docText(r.data_url))
+        console.info(fetchLogLine(true, Date.now() - t0))
+        if (still()) { viewer.value.doc = { html }; viewer.value.msg = html ? '' : DOC_EMPTY }
+      } catch (e) {
+        console.info(fetchLogLine(false, Date.now() - t0, e))
+        if (still()) viewer.value.msg = plainMessage(e)
+      }
+    }
     // 同一個對話（或群組）的照片串（#1728）：只看這個畫面的 log，依信件時間排；看圖開著時新訊息進來也會跟著更新張數
-    const seqNow = () => photoSeq(props.log, { who: m => (m.k === 'me' ? plain(props.me.nick) : plain(m.who || props.friend.nick)), now: Date.now() })
+    const whoOf = m => (m.k === 'me' ? plain(props.me.nick) : plain(m.who || props.friend.nick))
+    const seqNow = () => photoSeq(props.log, { who: whoOf, now: Date.now() })
     function syncNav() {
       const v = viewer.value; if (!v) return
       const seq = seqNow(), i = locate(seq, v.id)
@@ -302,7 +328,7 @@ export function usePanePhoto({ props, emit, draft, pickerOpen, msgsEl, composeEl
     watch(() => props.log.length, syncNav)
     // 切到上一張／下一張：到頭、到尾就停；每次都重新開圖，縮放自然歸零
     async function stepViewer(dir, via = '箭頭') {
-      const v = viewer.value; if (!v) return
+      const v = viewer.value; if (!v || v.doc) return
       const seq = seqNow(), i = locate(seq, v.id)
       const j = stepIndex(i, dir, seq.length)
       console.info(stepLogLine(via, dir, i, j, seq.length))
@@ -326,7 +352,7 @@ export function usePanePhoto({ props, emit, draft, pickerOpen, msgsEl, composeEl
     }
     const swipeCancel = () => { swipe = null }
     async function saveViewer() {
-      const v = viewer.value; if (!v || v.busy || !v.src) return
+      const v = viewer.value; if (!v || v.busy || !(v.src || v.doc)) return   // 文件預覽看不了（太大、壞檔）也要能另存
       v.busy = true
       try {
         const path = await props.photoApi.save(v.id, v.name)
