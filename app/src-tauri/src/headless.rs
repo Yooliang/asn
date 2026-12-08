@@ -301,6 +301,10 @@ fn run(o: RunOpts) -> i32 {
         }
         relay.set_bridge_running(false);
         running.stop();
+        // 引擎與收發室的子程序群組要收完才能離開（寬限後的 SIGKILL 由背景任務送）
+        if !crate::bridge::orphans::wait_stopping(std::time::Duration::from_secs(8)).await {
+            say("asn-bridge：有子程序在時限內沒有收完");
+        }
         0
     })
 }

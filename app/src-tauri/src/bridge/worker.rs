@@ -2,6 +2,7 @@
 //! 內容：系統提示、BRIDGE-FORWARD 區塊（每次啟動隨機 nonce）、
 //! SENT／FAIL／REPLY 輸出解析、「SendMessage 真的成功但漏寫 SENT」的補救、假 nonce 時重啟。
 //! 子程序一律無視窗（nowin），PID 記進 mailbox.pid，ASN 結束時只關這個記下的 PID。
+use super::orphans::{lead_own_group, OwnGroup};
 use super::mail_id::MailId;
 use crate::nowin::NoWindow;
 use std::collections::HashMap;
@@ -540,6 +541,8 @@ struct Shared {
     pid: AtomicU32,
     stop: AtomicBool,
     kill_now: tokio::sync::Notify,
+    /// 目前這一個 worker 的 process group（Linux／macOS）
+    group: Mutex<Option<OwnGroup>>,
 }
 
 /// 常駐 worker：結束就依退避重啟；每一行 stdout 經 lines 通道交給核心解析
@@ -576,14 +579,22 @@ impl ProcWorker {
         crate::rt::spawn(supervise(spec, sh, line_tx, log));
         (w, line_rx)
     }
-    /// 結束：不再重啟，關掉自己啟動的 worker（只關記下的 PID）並刪 mailbox.pid
+    /// 結束：不再重啟，關掉自己啟動的 worker（記下的 PID，Linux／macOS 連它的 process group）並刪 mailbox.pid
     pub fn stop(&self) {
         self.sh.stop.store(true, Ordering::SeqCst);
         self.sh.kill_now.notify_one();
         *self.sh.stdin_tx.lock().unwrap() = None;
         let pid = self.sh.pid.swap(0, Ordering::SeqCst);
-        if pid != 0 {
-            let _ = super::handoff::kill_pid(pid);
+        // 有自己的群組（Linux／macOS）就整組送 SIGTERM，剩下的寬限與 SIGKILL 由監督任務做；沒有就照舊只結束記下的 PID
+        match self.sh.group.lock().unwrap().as_ref().filter(|g| g.is_group()) {
+            Some(g) => {
+                g.begin_stop();
+                g.terminate();
+            }
+            None if pid != 0 => {
+                let _ = super::handoff::kill_pid(pid);
+            }
+            None => {}
         }
         let f = super::lock::mailbox_pid_file(&self.work_dir);
         if super::lock::read_pid(&f) == Some(pid) {
@@ -623,6 +634,7 @@ async fn supervise(spec: WorkerSpec, sh: Arc<Shared>, line_tx: mpsc::UnboundedSe
             for (k, v) in &spec.extra_env {
                 cmd.env(k, v);
             }
+            lead_own_group(&mut cmd);
             match cmd.spawn() {
                 Ok(c) => child = Some(c),
                 Err(e) => log(format!("mailbox worker spawn failed: {e}")),
@@ -630,6 +642,8 @@ async fn supervise(spec: WorkerSpec, sh: Arc<Shared>, line_tx: mpsc::UnboundedSe
         }
         if let Some(mut c) = child {
             let pid = c.id().unwrap_or(0);
+            let group = OwnGroup::of(&c);
+            *sh.group.lock().unwrap() = Some(group.clone());
             sh.pid.store(pid, Ordering::SeqCst);
             let _ = std::fs::write(super::lock::mailbox_pid_file(&spec.work_dir), pid.to_string());
             log(format!("mailbox worker started pid={pid} name={} model={}", spec.mailbox_name, spec.model));
@@ -650,6 +664,7 @@ async fn supervise(spec: WorkerSpec, sh: Arc<Shared>, line_tx: mpsc::UnboundedSe
             });
             let mut lines = stdout.map(|o| BufReader::new(o).lines());
             let mut code = None;
+            let mut asked = false; // 是我們叫它停或重啟，不是它自己結束
             loop {
                 tokio::select! {
                     msg = in_rx.recv() => match msg {
@@ -665,12 +680,25 @@ async fn supervise(spec: WorkerSpec, sh: Arc<Shared>, line_tx: mpsc::UnboundedSe
                         Ok(Some(l)) => { let _ = line_tx.send(WorkerLine::Line(l)); }
                         _ => break,
                     },
-                    _ = sh.kill_now.notified() => break,
+                    _ = sh.kill_now.notified() => {
+                        asked = true;
+                        break;
+                    }
                 }
             }
             *sh.stdin_tx.lock().unwrap() = None;
             drop(stdin);
+            let asked = asked || sh.stop.load(Ordering::SeqCst);
+            if asked {
+                group.begin_stop();
+                group.terminate();
+            }
             let _ = c.start_kill();
+            if asked {
+                group.finish().await; // 組長還沒回收，群組編號還是自己的
+            }
+            group.release();
+            *sh.group.lock().unwrap() = None;
             if let Ok(st) = tokio::time::timeout(std::time::Duration::from_secs(5), c.wait()).await {
                 code = st.ok().and_then(|s| s.code());
             }
@@ -697,6 +725,8 @@ async fn supervise(spec: WorkerSpec, sh: Arc<Shared>, line_tx: mpsc::UnboundedSe
 
 #[cfg(test)]
 mod tests;
+#[cfg(all(test, target_os = "linux"))]
+mod group_tests;
 
 mod prompts;
 mod events;

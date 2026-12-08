@@ -2,6 +2,7 @@
 //! 行程管理：spawn（無視窗、乾淨環境）、
 //! 一行一則 JSON 的請求／回應配對與逾時、伺服器主動送來的通知／請求交給 `on_incoming`、行程結束時讓等待中的請求失敗。
 //! 不依賴任何 AI 的細節，也不知道橋；測試用 node 寫的假程式驅動它。
+use crate::bridge::orphans::{lead_own_group, OwnGroup};
 use crate::nowin::NoWindow;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -157,6 +158,8 @@ struct Inner {
     kill: Notify,
     /// 強制結束時連子孫一起收（停止流程用；絆線要的是「立刻」，不走這條）
     kill_tree: AtomicBool,
+    /// 子程序自己的 process group（Linux／macOS）：停止時整組收
+    group: OwnGroup,
 }
 
 #[derive(Clone)]
@@ -175,8 +178,10 @@ impl Rpc {
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::piped())
             .kill_on_drop(true);
+        lead_own_group(&mut cmd);
         let mut child = cmd.spawn().map_err(|e| e.to_string())?;
         let pid = child.id().unwrap_or(0);
+        let group = OwnGroup::of(&child);
         let (tx, mut rx) = mpsc::unbounded_channel::<String>();
         let inner = Arc::new(Inner {
             tx: Mutex::new(Some(tx)),
@@ -189,6 +194,7 @@ impl Rpc {
             jsonrpc: o.jsonrpc,
             kill: Notify::new(),
             kill_tree: AtomicBool::new(false),
+            group,
         });
         let rpc = Rpc(inner.clone());
         let mut stdin = child.stdin.take();
@@ -244,15 +250,30 @@ impl Rpc {
         }
         let (r, on_exit, on_end) = (rpc.clone(), o.on_exit.clone(), o.on_end.clone());
         crate::rt::spawn(async move {
+            let group = r.0.group.clone();
             let why = tokio::select! {
-                st = child.wait() => match st { Ok(s) => format!("行程結束了（code={}）", s.code().map(|c| c.to_string()).unwrap_or_else(|| "?".into())), Err(e) => format!("行程結束了：{e}") },
+                // 只看結束、先不回收：是我們叫它停的話，它留下的子孫要趁群組編號還是自己的時候收掉
+                _ = group.exit(&mut child) => {
+                    if r.0.stopped.load(Ordering::SeqCst) {
+                        group.finish().await;
+                    }
+                    group.release();
+                    match child.wait().await { Ok(s) => format!("行程結束了（code={}）", s.code().map(|c| c.to_string()).unwrap_or_else(|| "?".into())), Err(e) => format!("行程結束了：{e}") }
+                }
                 _ = r.0.kill.notified() => {
                     // 停止流程：只結束自己啟動並記下的這個 PID 與它的子孫（Windows 上 codex 是 node 包著原生程式）
-                    if r.0.kill_tree.load(Ordering::SeqCst) {
+                    let tree = r.0.kill_tree.load(Ordering::SeqCst);
+                    if tree {
                         let pid = r.0.pid;
                         let _ = tokio::task::spawn_blocking(move || crate::bridge::orphans::kill_tree(pid)).await;
+                        group.terminate();
                     }
+                    // 根照舊立刻強制結束（絆線要的是立刻）；群組裡其他的給寬限
                     let _ = child.start_kill();
+                    if tree {
+                        group.finish().await;
+                    }
+                    group.release();
                     let _ = tokio::time::timeout(std::time::Duration::from_secs(5), child.wait()).await;
                     "被停止了".to_string()
                 }
@@ -295,6 +316,7 @@ impl Rpc {
         if let Some(b) = bad {
             b(UnparsedLine { line_no, len: 0, kind: "讀取失敗" });
         }
+        self.0.group.begin_stop();
         self.0.kill_tree.store(true, Ordering::SeqCst);
         self.0.kill.notify_one();
     }
@@ -386,6 +408,7 @@ impl Rpc {
         if self.0.stopped.swap(true, Ordering::SeqCst) {
             return;
         }
+        self.0.group.begin_stop();
         self.fail_all(RpcError { message: "被停止了".into(), code: None });
         self.0.tx.lock().unwrap().take();
         let me = self.clone();
@@ -399,6 +422,7 @@ impl Rpc {
     /// 立刻強制結束（不等 1.5 秒），連子孫一起收（#2350）。
     /// 順序由等行程的任務保證：先列出並結束子孫（`orphans::kill_tree`）、再結束根；先殺根的話子孫會被改掛，之後就找不到了
     pub fn kill_now(&self) {
+        self.0.group.begin_stop();
         self.0.stopped.store(true, Ordering::SeqCst);
         self.0.kill_tree.store(true, Ordering::SeqCst);
         self.0.kill.notify_one();
@@ -407,3 +431,5 @@ impl Rpc {
 
 #[cfg(test)]
 mod tests;
+#[cfg(all(test, target_os = "linux"))]
+mod group_tests;

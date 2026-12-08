@@ -232,6 +232,8 @@ struct Inner {
     outstanding: Mutex<HashMap<String, Out>>,
     polling: AtomicBool,
     reader: tokio::sync::Mutex<Option<Rpc>>,
+    /// 同一個 app-server 的另一個把手：stop() 要當下就叫停（登記要收的群組），不能等 `reader` 的鎖
+    live: Mutex<Option<Rpc>>,
     /// 排進 Codex 佇列一次一封、依收到的順序（對方視窗會照順序處理）：deliver 只把信放進這個通道，由 start 啟動的單一任務處理
     queue_tx: Mutex<Option<tokio::sync::mpsc::UnboundedSender<(String, String, String)>>>,
     warned: Mutex<HashSet<String>>,
@@ -266,6 +268,7 @@ impl CodexEngine {
             outstanding: Mutex::new(HashMap::new()),
             polling: AtomicBool::new(false),
             reader: tokio::sync::Mutex::new(None),
+            live: Mutex::new(None),
             queue_tx: Mutex::new(None),
             warned: Mutex::new(HashSet::new()),
             stopped: AtomicBool::new(false),
@@ -343,6 +346,11 @@ impl Inner {
                     on_end: Some(Arc::new(move || pids.remove(pc2.load(Ordering::SeqCst)))),
                 })
                 .map_err(|e| format!("codex app-server 起不來：{e}"))?;
+                *self.live.lock().unwrap() = Some(r.clone());
+                // stop() 先立旗子再拿把手：這裡放好把手後再看旗子，兩邊總有一邊會叫停
+                if self.stopped.load(Ordering::SeqCst) {
+                    r.stop();
+                }
                 pid_cell.store(r.pid(), Ordering::SeqCst);
                 self.ctx.pids.add(r.pid());
                 let init = r.request("initialize", json!({ "clientInfo": { "name": "asn", "title": "asn", "version": "0.1.0" } }), 20_000).await;
@@ -647,6 +655,10 @@ impl Engine for CodexEngine {
         self.i.stopped.store(true, Ordering::SeqCst);
         self.i.polling.store(false, Ordering::SeqCst);
         self.i.queue_tx.lock().unwrap().take();
+        // 當下就叫停：呼叫端接著就會問 wait_stopping，丟到背景做的話它可能還沒登記就回去了
+        if let Some(r) = self.i.live.lock().unwrap().take() {
+            r.stop();
+        }
         let i = self.i.clone();
         crate::rt::spawn(async move {
             if let Some(r) = i.reader.lock().await.take() {
@@ -668,6 +680,9 @@ impl Engine for CodexEngine {
         }
     }
 }
+
+#[cfg(all(test, target_os = "linux"))]
+mod group_tests;
 
 #[cfg(test)]
 mod tests {

@@ -46,7 +46,7 @@ issue #12 內建橋第五期。`BRIDGE-RUST.md` 的第一至四段讓 ASN 內建
 3. **子程序一律無視窗＋乾淨環境**（守門測試 `守門_引擎的每個子程序都先清環境…`）：
    - ACP（兩種驅動）：`env_clear` 後只套用白名單（`PATH`、`USERPROFILE`、`HOME`、`APPDATA`…），不帶任何 `*_KEY`／`*_TOKEN`；設定檔 `env_pass` 列的才多帶，且名稱像金鑰的會被拒絕。登入狀態讀各 CLI 自己的憑證檔。
    - Codex：`env_clear` 後套用過濾清單——清掉 `OPENAI_API_KEY`／`CODEX_API_KEY`（帳務要走使用者的 ChatGPT 登入額度）、繼承來的 `CODEX_THREAD_ID` 等視窗識別、`NO_COLOR`、`CLAUDE*`、仲介金鑰；保留 `CODEX_HOME`。
-4. **只關自己記下的 PID**：每個引擎子程序的 PID 寫進 `machine-<ID>/engine.pids`，結束時劃掉；ASN 正常結束只停這些（先關 stdin 讓對方收尾，1.5 秒後仍在才強制結束並連子孫一起收，Windows 上 codex 是 node 包原生程式）。ASN 被硬砍後，下次啟動只關「帳本記著、仍活著、父程序是上一個橋」的子程序。不用名稱比對、不 `taskkill /IM`。
+4. **只關自己記下的 PID**：每個引擎子程序的 PID 寫進 `machine-<ID>/engine.pids`，結束時劃掉；ASN 正常結束只停這些（先關 stdin 讓對方收尾，1.5 秒後仍在才強制結束並連子孫一起收，Windows 上 codex 是 node 包原生程式）。Linux／macOS 上每個引擎子程序與收發室 worker 各自開一個 session（process group），停止時整組先 SIGTERM、2 秒後還在的 SIGKILL；另開 session 的子孫（終端服務、tmux、夥伴視窗、刻意脫離的程序）不收，自己結束（沒有叫停）時也不收。Windows 的 Job Object 還沒做（#2376）。ASN 被硬砍後，下次啟動只關「帳本記著、仍活著、父程序是上一個橋」的子程序。不用名稱比對、不 `taskkill /IM`。
 5. **名單不卡住收信**：各引擎的名單由背景任務每 `ASN_ROSTER_MS`（預設 60 秒）重列並快取，核心回報名單時只讀快取；名單有變（新增／消失／狀態／引擎名）立刻補報一次。啟動時第一次回報最多等 8 秒讓引擎先列一次，才不會把 Gemini、Codex 漏在第一份名單外。Codex 讀名單可能要啟動 `codex app-server`，慢不會拖住門鈴與輪詢。
 6. **預設代收者**：沒指定收件人且預設視窗不在線時，ACP 背景工作者**不代收**（`no_fallback`，同舊橋）；Codex 視窗可以（依 `updatedAt` 排最近有活動的）。
 7. **往來記錄路徑行**（#108 的 `corrlog`）：ACP 工作者只能讀自己的工作資料夾，讀不到 `~/.asn/handoff`，所以信件最後不附那一行；記錄本身照常寫。Claude、Codex 照舊附。
