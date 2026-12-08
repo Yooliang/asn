@@ -5,7 +5,7 @@
 
 export const JOBS = ['preflight-play', 'desktop', 'attest', 'site-draft', 'android-build', 'android-upload']
 // Linux 發版（asn-release-linux.yml）另一條獨立管線的 job：不放進 JOBS，免得電腦版／Play 的通知把它們當成「不明的略過」
-export const LINUX_JOBS = ['linux', 'attest-linux']
+export const LINUX_JOBS = ['linux', 'linux-bridge', 'attest-linux']
 export const ALL_JOBS = [...JOBS, ...LINUX_JOBS]
 export const JOB_NAME = {
   guard: '標籤檢查',
@@ -16,13 +16,14 @@ export const JOB_NAME = {
   'android-build': 'Android 建置',
   'android-upload': 'Play 上傳',
   linux: 'Linux 版建置與測試',
+  'linux-bridge': '無視窗橋建置',
   'attest-linux': 'Linux 安裝檔來源證明',
 }
 // 每個 job 的上游（needs，不含 guard 以外的全體）；用來分辨「上游失敗造成的 skipped」
 const NEEDS = {
   'preflight-play': ['guard'], desktop: ['guard'], attest: ['desktop'], 'site-draft': ['guard'],
   'android-build': ['guard', 'preflight-play'], 'android-upload': ['android-build'],
-  linux: ['guard'], 'attest-linux': ['linux'],
+  linux: ['guard'], 'linux-bridge': ['guard'], 'attest-linux': ['linux', 'linux-bridge'],
 }
 
 // repo variable ASN_RELEASE_AUTO：只有值恰為 true 才是 true（未設定、空字串、false、TRUE 都不是）

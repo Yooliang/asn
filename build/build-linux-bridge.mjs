@@ -1,7 +1,8 @@
-// 在 Windows／macOS／Linux 本機交叉編譯 Linux x86_64 靜態的 asn-bridge（無視窗橋）。
-// 做法：x86_64-unknown-linux-musl 目標＋cargo-zigbuild（zig 當連結器，ring 的 C 程式也能編）。
+// 在 Windows／macOS／Linux 本機交叉編譯 Linux 靜態的 asn-bridge（無視窗橋）：x86_64（預設）與 aarch64。發版流程（asn-release-linux.yml）也走這一支。
+// 做法：<架構>-unknown-linux-musl 目標＋cargo-zigbuild（zig 當連結器，ring 的 C 程式也能編）。
 // 用法：npm run build:linux-bridge [-- --target <三元組>] [-- --skip-build] [-- --target-dir <路徑>]
-// 產物：<src-tauri>/target/linux/asn-bridge（在 .gitignore 內，不進 git）。
+// ELF 的機器型別跟著 --target 的架構檢查；不認得的架構直接失敗。
+// 產物：<src-tauri>/target/linux/asn-bridge（x86_64）或 asn-bridge-<架構>（在 .gitignore 內，不進 git）。
 import { spawnSync } from 'node:child_process'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
@@ -11,7 +12,18 @@ import { isMainScript, root } from './lib/root.mjs'
 
 export const ROOT = root
 export const DEFAULT_TARGET = 'x86_64-unknown-linux-musl'
-const FORBIDDEN = ['webkit', 'gtk', 'libsoup', 'libssl']
+// libssl 不能只比字面：程式自己有一句「缺少系統函式庫 libssl…」的白話訊息（launch/wezterm_fetch.rs）。
+// 只認 soname（libssl.so）與靜態連進 OpenSSL 才會帶的版本字串（OpenSSL 3.0.13 …）；ring 裡的 appro@openssl.org 署名不算。
+const FORBIDDEN = [['webkit', /webkit/], ['gtk', /gtk/], ['libsoup', /libsoup/], ['libssl', /libssl\.so|openssl \d+\.\d+\.\d+/]]
+/** 架構 → ELF e_machine 與給人看的名字 */
+export const MACHINES = { x86_64: { code: 62, name: 'x86-64' }, aarch64: { code: 183, name: 'aarch64' } }
+
+/** 目標三元組的架構（第一段）；不認得就丟錯，不猜。 */
+export function archOf(target) {
+  const arch = String(target).split('-')[0]
+  if (!Object.hasOwn(MACHINES, arch)) throw new Error(`不認得的架構：${target}（只收 ${Object.keys(MACHINES).join('、')}）`)
+  return arch
+}
 
 /** 解析命令列參數。 */
 export function parseArgs(argv) {
@@ -35,16 +47,17 @@ export function resolvePaths({ target = DEFAULT_TARGET, targetDir = null, env = 
   const cargoTarget = path.resolve(targetDir || env.CARGO_TARGET_DIR || path.join(root, 'src-tauri', 'target'))
   const built = path.join(cargoTarget, target, 'release', 'asn-bridge')
   const outDir = path.join(root, 'src-tauri', 'target', 'linux')
-  return { manifest, cargoTarget, built, outDir, out: path.join(outDir, 'asn-bridge') }
+  const arch = archOf(target)
+  return { manifest, cargoTarget, built, outDir, out: path.join(outDir, arch === 'x86_64' ? 'asn-bridge' : `asn-bridge-${arch}`) }
 }
 
 /** cargo zigbuild 的參數。 */
 export function buildArgs({ manifest, target }) {
-  return ['zigbuild', '--manifest-path', manifest, '--release', '--no-default-features', '--bin', 'asn-bridge', '--target', target]
+  return ['zigbuild', '--manifest-path', manifest, '--release', '--locked', '--no-default-features', '--bin', 'asn-bridge', '--target', target]
 }
 
-/** 讀 ELF 標頭，確認是 x86-64、靜態（沒有 PT_INTERP／PT_DYNAMIC）、不含視窗函式庫字串。 */
-export function verifyElf(buf) {
+/** 讀 ELF 標頭，確認機器型別、靜態（沒有 PT_INTERP／PT_DYNAMIC）、不含視窗函式庫字串。 */
+export function verifyElf(buf, arch = 'x86_64') {
   const problems = []
   const info = {}
   if (buf.length < 64 || buf.readUInt32BE(0) !== 0x7f454c46) return { ok: false, problems: ['不是 ELF 檔'], info }
@@ -52,7 +65,8 @@ export function verifyElf(buf) {
   info.little = buf[5] === 1
   if (!info.class64 || !info.little) return { ok: false, problems: ['不是 64 位元小端 ELF'], info }
   info.machine = buf.readUInt16LE(18)
-  if (info.machine !== 62) problems.push(`機器型別不是 x86-64（${info.machine}）`)
+  const want = MACHINES[arch]
+  if (info.machine !== want.code) problems.push(`機器型別不是 ${want.name}（${info.machine}）`)
   const phoff = Number(buf.readBigUInt64LE(32))
   const phentsize = buf.readUInt16LE(54)
   const phnum = buf.readUInt16LE(56)
@@ -63,7 +77,7 @@ export function verifyElf(buf) {
   if (info.hasInterp) problems.push('含 PT_INTERP（動態連結器）')
   if (info.hasDynamic) problems.push('含 PT_DYNAMIC（動態段）')
   const lower = buf.toString('latin1').toLowerCase()
-  info.forbidden = FORBIDDEN.filter(s => lower.includes(s))
+  info.forbidden = FORBIDDEN.filter(([, re]) => re.test(lower)).map(([name]) => name)
   if (info.forbidden.length) problems.push(`含不該有的字串：${info.forbidden.join('、')}`)
   return { ok: problems.length === 0, problems, info }
 }
@@ -101,14 +115,15 @@ function main() {
   }
   if (!fs.existsSync(p.built)) { console.error(`找不到編譯產物：${p.built}`); process.exit(1) }
   const buf = fs.readFileSync(p.built)
-  const v = verifyElf(buf)
+  const arch = archOf(opts.target)
+  const v = verifyElf(buf, arch)
   if (!v.ok) { console.error('ELF 驗證失敗：' + v.problems.join('；')); process.exit(1) }
   fs.mkdirSync(p.outDir, { recursive: true })
   fs.copyFileSync(p.built, p.out)
   console.log(`產物：${p.out}`)
   console.log(`大小：${buf.length} 位元組`)
   console.log(`sha256：${sha256(buf)}`)
-  console.log('驗證：x86-64 ELF、靜態連結、不含視窗函式庫字串')
+  console.log(`驗證：${MACHINES[arch].name} ELF、靜態連結、不含視窗函式庫字串`)
 }
 
 if (isMainScript(import.meta.url)) main()
