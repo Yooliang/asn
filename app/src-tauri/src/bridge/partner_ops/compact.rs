@@ -516,9 +516,11 @@ impl PartnerOps {
             self.flush_ledger(flush).await;
             return;
         }
-        // 新視窗開了但一直沒看到（unconfirmed）時舊視窗已經關了，仍算交接完成
+        // 新視窗開了但一直沒看到（unconfirmed）時舊視窗已經關了：狀態機照「這一輪做過了」收掉（沒有舊視窗可再叫），
+        // 但 log 與通知信不寫成完成（#3065）
         let ok = r.status != "failed";
-        self.log.line(&format!("compact: 交接「{}」{}（{}）", clean(&name, PARTNER_NAME_MAX), if ok { "完成" } else { "失敗" }, clean(&r.detail, 120)));
+        let unconfirmed = r.status == "unconfirmed";
+        self.log.line(&format!("compact: 交接「{}」{}（{}）", clean(&name, PARTNER_NAME_MAX), if unconfirmed { "沒確認到新視窗" } else if ok { "完成" } else { "失敗" }, clean(&r.detail, 120)));
         let (next, flush) = {
             let mut st = self.compact.lock().unwrap_or_else(|e| e.into_inner());
             let next = st.tracker.finish(&sid, ok, self.env.now_ms());
@@ -534,7 +536,10 @@ impl PartnerOps {
         };
         // 先存完才寄信：信的 log 一出現就表示收尾存檔做完了
         self.flush_ledger(flush).await;
-        if let Some(mail) = next {
+        if let Some(mut mail) = next {
+            if let (true, Act::Mail { kind, .. }) = (unconfirmed, &mut mail) {
+                *kind = compact::MailKind::Unconfirmed;
+            }
             self.send_compact_mail(&mail).await;
         }
     }

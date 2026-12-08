@@ -19,6 +19,11 @@ pub(super) struct Left {
     /// 記它的那一次程序（`this_run`）
     #[serde(default)]
     run: String,
+    /// Claude 換班才記（#3066）：重啟後補一行系統小字用的夥伴代號；寄出後清掉、`noted` 立起來
+    #[serde(default)]
+    partner_id: String,
+    #[serde(default)]
+    noted: bool,
 }
 
 #[derive(Default)]
@@ -64,10 +69,21 @@ impl PartnerOps {
 
     /// 取走一筆換班
     pub(super) fn handover_started(&self, id: &str) {
-        let left = Left { id: id.to_string(), started_ms: self.env.now_ms(), acting: false, run: this_run().to_string() };
+        let left = Left { id: id.to_string(), started_ms: self.env.now_ms(), acting: false, run: this_run().to_string(), partner_id: String::new(), noted: false };
         self.with_record(|all| {
             all.push(left);
             true
+        });
+    }
+
+    /// 這一筆是 Claude 換班，是哪一位夥伴
+    pub(super) fn handover_claude(&self, id: &str, partner_id: &str) {
+        self.with_record(|all| match all.iter_mut().find(|x| x.id == id) {
+            Some(x) => {
+                x.partner_id = partner_id.to_string();
+                true
+            }
+            None => false,
         });
     }
 
@@ -110,7 +126,20 @@ impl PartnerOps {
         }
         for left in stale {
             let (status, detail) = if left.acting { ("unconfirmed", RESTARTED_MIDWAY) } else { ("failed", RESTARTED) };
-            let body = json!({ "id": left.id, "status": status, "detail": detail });
+            let mut body = json!({ "id": left.id, "status": status, "detail": detail });
+            // #3066：還沒動手就被重啟的 Claude 換班，舊視窗沒被動過，補一行「沒有換班」；動手做到一半的結果不確定，不寫
+            let mut noted = left.noted;
+            if !left.acting && self.chat_note(&left.partner_id, "handover_kept").await {
+                noted = true;
+                // 先記下已經寄過：結果回報失敗、下次再試時不重寄
+                self.with_record(|all| {
+                    all.iter_mut().filter(|x| x.id == left.id).for_each(|x| (x.partner_id, x.noted) = (String::new(), true));
+                    true
+                });
+            }
+            if noted {
+                body["result"] = json!({ "noted": true });
+            }
             let answer = self.relay.api_status("partner_op_result", body).await;
             match answer {
                 Ok((code @ (200 | 400 | 404), _)) => {

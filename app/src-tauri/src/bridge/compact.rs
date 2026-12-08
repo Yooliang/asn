@@ -289,6 +289,8 @@ pub enum MailKind {
     Remind(Why),
     /// 這一輪叫了、這次自動交接沒成功：之後用量再到 80% 時會再叫它交接一次（信裡不寫原因：後台不知道換班為什麼沒成功）
     FailedRetry,
+    /// 自動交接把舊視窗關了、新視窗沒確認出現（#3065）
+    Unconfirmed,
 }
 
 /// 輪＝已壓縮次數＋1
@@ -675,6 +677,7 @@ pub fn mail_fields(k: &MailKind) -> (&'static str, Option<&'static str>, Option<
         // 舊橋寄的種類：新橋失敗改寄下面那一種（每一輪叫了沒成功寄一封），後台仍認得它
         MailKind::Remind(Why::Failed) => ("remind_failed", None, None),
         MailKind::FailedRetry => ("remind_failed_retry", None, None),
+        MailKind::Unconfirmed => ("auto_noshow", None, None),
     }
 }
 
