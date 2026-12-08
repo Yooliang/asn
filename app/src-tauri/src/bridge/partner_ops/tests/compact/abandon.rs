@@ -6,13 +6,13 @@ use super::*;
 /// 等待迴圈的「睡覺」（假時鐘下不真的睡）是測試能動手的唯一時機：第一次睡覺時把等待迴圈停住，
 /// 等測試這邊把「又被壓縮了」與巡檢做完才放行；之後每睡一次就呼叫 `later(第幾次)`。
 /// 停太久（10 秒）自己放行，免得測試失敗時整個卡死
-struct Hold {
+pub(super) struct Hold {
     reached: Arc<AtomicBool>,
     go: Arc<AtomicBool>,
 }
 
 impl Hold {
-    fn install(r: &Rig, later: impl Fn(usize) + Send + 'static) -> Hold {
+    pub(super) fn install(r: &Rig, later: impl Fn(usize) + Send + 'static) -> Hold {
         let (reached, go) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)));
         let (r2, g2) = (reached.clone(), go.clone());
         let sleeps = Arc::new(AtomicUsize::new(0));
@@ -31,10 +31,10 @@ impl Hold {
         Hold { reached, go }
     }
     /// 等待迴圈已經停在第一次睡覺
-    async fn reached(&self) -> bool {
+    pub(super) async fn reached(&self) -> bool {
         wait_for(|| self.reached.load(Ordering::SeqCst)).await
     }
-    fn release(&self) {
+    pub(super) fn release(&self) {
         self.go.store(true, Ordering::SeqCst);
     }
 }

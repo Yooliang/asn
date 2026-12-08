@@ -312,6 +312,8 @@ struct S {
     pct5: Option<u32>,
     /// 最近一輪設定的次數，交接做完（`finish`）寄信時要帶
     n: u32,
+    /// 自動叫之前紀錄裡的輪數：叫了卻沒動手（`postpone`）時還原
+    called_before: u32,
 }
 
 #[derive(Default, Debug)]
@@ -321,6 +323,8 @@ pub struct Tracker {
     ledger: Ledger,
     /// 每個視窗這一輪看過的用量讀數（只在記憶體，見 gauge.rs）
     seen: SessionIdTable<Seen>,
+    /// 上次叫了卻沒動手的視窗：下一輪排在後面，別讓它一直佔著「一輪一個」的名額
+    deferred: SessionIdTable<()>,
 }
 
 /// 這一輪的判斷輸入
@@ -409,7 +413,10 @@ impl Tracker {
         self.seen.retain(|sid, _| live.contains(sid.as_str()));
         let live_keys: HashSet<AlertKey> = i.wins.iter().filter_map(|w| AlertKey::of(None, Some(&w.sid))).collect();
         self.ledger.prune(i.now, &live_keys);
-        for w in i.wins {
+        let mut order: Vec<&Win> = i.wins.iter().collect();
+        order.sort_by_key(|w| self.deferred.contains_key(&w.sid));
+        self.deferred.retain(|sid, _| live.contains(sid.as_str()));
+        for w in order {
             // 對話編號格式不對＝沒有鍵，沒辦法記「叫過哪一輪」，不自動交接（掃描那一關已經擋掉這種編號，這裡只是保險）
             let Some(key) = AlertKey::of(None, Some(&w.sid)) else { continue };
             // 輪數倒退＝這個視窗重新算過（新開窗、喚醒舊對話，壓縮次數從 0 重來）：叫過、寄過提醒信、已交接成功的紀錄全部作廢。
@@ -419,7 +426,7 @@ impl Tracker {
             if self.ledger.get(&key).is_some_and(|r| r.done) {
                 continue;
             }
-            let s = self.sess.entry(w.sid.clone()).or_insert(S { phase: Phase::Counting, count: 0, name: w.name.clone(), auto: false, pct5: None, n: i.n });
+            let s = self.sess.entry(w.sid.clone()).or_insert(S { phase: Phase::Counting, count: 0, name: w.name.clone(), auto: false, pct5: None, n: i.n, called_before: 0 });
             s.count = w.count;
             s.name = w.name.clone();
             s.n = i.n;
@@ -454,6 +461,8 @@ impl Tracker {
                     s.auto = true;
                     s.pct5 = pct5;
                     // 叫的當下就記：交接做到一半 ASN 被關掉，重開後這一輪也算叫過
+                    s.called_before = self.ledger.get(&key).map_or(0, |r| r.round);
+                    self.deferred.remove(&w.sid);
                     self.ledger.mark_called(key, round, i.now);
                     acts.push(Act::Handover { sid: w.sid.clone(), name: w.name.clone(), count: w.count, auto: true, pct5, ctx_pct });
                 }
@@ -510,6 +519,18 @@ impl Tracker {
         }
         let called = AlertKey::of(None, Some(sid)).and_then(|k| self.ledger.get(&k)).is_some_and(|r| r.round > 0);
         s.phase = if called { Phase::Remind(Why::Failed) } else { Phase::Counting };
+    }
+
+    /// 叫了卻沒動手（那位夥伴正在處理另一個操作）：不寄信，自動叫的那次不算叫過這一輪，狀態和 `abandon` 一樣放開
+    pub fn postpone(&mut self, sid: &str) {
+        let Some(s) = self.sess.get(sid).filter(|s| s.phase == Phase::Handing) else { return };
+        if s.auto {
+            if let Some(key) = AlertKey::of(None, Some(sid)) {
+                self.ledger.unmark_called(&key, s.called_before);
+            }
+            self.deferred.insert(sid.to_string(), ());
+        }
+        self.abandon(sid);
     }
 
     /// 畫面用：sid → （次數，狀態）
