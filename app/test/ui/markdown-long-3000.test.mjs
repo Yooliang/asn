@@ -1,0 +1,52 @@
+// 很長的內容不讓畫面卡住（#3000）：聊天訊息與文件預覽同一套渲染。太多就退回純文字；改寫過的切段規則顯示結果照舊。
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { renderDocument, renderMarkdown } from '../../ui/lib/chat/markdown.mjs'
+
+const LIMIT_MS = 2000
+const gap = n => ' '.repeat(n)
+const LONG = {
+  標題: [renderDocument, `# a${gap(100_000)}b`],
+  段落: [renderDocument, `a${gap(150_000)}b`],
+  表格分隔列: [renderDocument, `x|y\n${gap(100_000)}-x`],
+  程式碼區塊開頭: [renderMarkdown, `${'~'.repeat(4000)}\``],
+  項目清單: [renderDocument, `-${gap(130_000)}${String.fromCharCode(0x2028)}b`],
+  編號清單: [renderDocument, `1.${gap(130_000)}${String.fromCharCode(0x2028)}b`],
+  連結: [renderMarkdown, `${'['.repeat(800)}](${gap(3000)}x`],
+}
+
+for (const [name, [render, src]] of Object.entries(LONG)) {
+  test(`很長的內容限時內排完：${name}`, () => {
+    const t0 = performance.now()
+    assert.ok(render(src).length > 0)
+    const ms = Math.round(performance.now() - t0)
+    assert.ok(ms < LIMIT_MS, `${name} 花了 ${ms} ms`)
+  })
+}
+
+const table = (cols, rows) => `${'a|'.repeat(cols)}\n${'-|'.repeat(cols)}\n${'|\n'.repeat(rows)}`
+
+test('表格格數太多就整則原樣顯示；上限內照樣是表格，前一則超過不影響下一則', () => {
+  for (const render of [renderMarkdown, renderDocument]) {
+    assert.ok(!render(table(100, 300)).includes('<table'), render.name)
+    assert.ok(render(table(10, 300)).includes('<table'), render.name)
+  }
+})
+
+test('文件排版超過時間上限就整份原樣顯示，之後照常排版', () => {
+  const src = '# 標題\n\n**粗體**'
+  assert.equal(renderDocument(src, -1), '# 標題<br><br>**粗體**')
+  assert.match(renderDocument(src), /<h1>標題<\/h1>/)
+  assert.match(renderMarkdown(`${src}\n\n聊天`), /<h1>標題<\/h1>/)
+})
+
+test('切段規則改寫後顯示結果照舊', () => {
+  const a = (url, text) => `<a href="${url}" rel="noopener noreferrer nofollow">${text}</a>`
+  const same = [
+    ['# 標題 ##', '<h1>標題</h1>'], ['# a#', '<h1>a#</h1>'], ['#  ##', '<h1>##</h1>'], ['## a # #', '<h2>a #</h2>'],
+    ['~~~ js\nx\n~~~', '<pre class="md-code"><code>x</code></pre>'], ['```a`b', '<p>```a`b</p>'],
+    ['[甲]( https://a.tw "t")', `<p>${a('https://a.tw', '甲')}</p>`], ['[甲]( "t")', '<p>甲</p>'], ['[甲](https://a.tw/(b)', `<p>${a('https://a.tw/(b', '甲')}</p>`],
+  ]
+  for (const [src, want] of same) assert.equal(renderMarkdown(src), want, src)
+  assert.match(renderMarkdown('a|b\n  | :-- | --: |  \n1|2'), /<th class="al-l">a<\/th><th class="al-r">b<\/th>/)
+})

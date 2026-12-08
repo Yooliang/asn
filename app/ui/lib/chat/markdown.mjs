@@ -10,6 +10,8 @@ import { emo, esc } from './text.mjs'
 const MAX_LEN = 60000          // 超過就不做 Markdown（退回純文字），避免長訊息卡畫面
 const CACHE_MAX = 400
 const MAX_DEPTH = 6            // 清單／引用巢狀上限，超過的部分當一般文字
+const MAX_CELLS = 20000        // 一則內容的表格格數上限，超過就整則退回純文字，避免卡畫面
+const DOC_BUDGET_MS = 2000     // 文件預覽排版最多花這麼久，超過就整份原樣顯示
 
 export const MD_TAGS = {
   p: [], br: [], hr: [], strong: [], em: [], del: [], code: [], pre: ['class'],
@@ -34,6 +36,12 @@ const aTag = (url, inner) => `<a href="${esc(url)}" rel="noopener noreferrer nof
 let docMode = false
 const DOC_SEGMENT_MAX = 10000
 const textOut = s => (docMode ? esc(s) : emo(s)).replace(/\r?\n/g, '<br>')
+// 這一次渲染還能用多少：表格格數、時間（每次開始時重設；用完就丟錯，呼叫端退回純文字）
+let cellsLeft = 0, deadline = Infinity
+const spend = cells => {
+  cellsLeft -= cells
+  if (cellsLeft < 0 || Date.now() > deadline) throw new RangeError('內容太多，改用純文字')
+}
 
 function trimUrl(u) {
   // 去掉句尾標點與不成對的右括號
@@ -45,7 +53,12 @@ function trimUrl(u) {
   return u
 }
 
+// [文字](網址 "標題")；第二條是沒有網址、只有標題的寫法
+const LINK = /^\[((?:\\.|[^\]\\])*)\]\(\s*(?!\s)(<[^>\s]*>|[^\s)]*)(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)/
+const TITLE_ONLY_LINK = /^\[((?:\\.|[^\]\\])*)\]\(\s+(?:"[^"]*"|'[^']*')\s*\)/
+
 function inline(s, depth = 0) {
+  spend(0)
   if (depth > MAX_DEPTH || (docMode && s.length > DOC_SEGMENT_MAX)) return textOut(s)
   let out = '', buf = '', i = 0
   const flush = () => { if (buf) { out += textOut(buf); buf = '' } }
@@ -70,9 +83,10 @@ function inline(s, depth = 0) {
     }
     // 連結 [文字](網址 "標題")
     if (c === '[') {
-      const m = /^\[((?:\\.|[^\]\\])*)\]\(\s*(<[^>\s]*>|[^\s)]*(?:\([^\s)]*\)[^\s)]*)*)(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)/.exec(s.slice(i, i + 4000))
+      const head = s.slice(i, i + 4000)
+      const m = LINK.exec(head) || TITLE_ONLY_LINK.exec(head)
       if (m) {
-        const url = linkOf(m[2].replace(/^<|>$/g, ''))
+        const url = linkOf((m[2] ?? '').replace(/^<|>$/g, ''))
         flush()
         out += url ? aTag(url, inline(m[1], depth + 1)) : inline(m[1], depth + 1)
         i += m[0].length; continue
@@ -120,14 +134,36 @@ function inline(s, depth = 0) {
 }
 
 // ---- 區塊 ----
-const FENCE = /^ {0,3}(`{3,}|~{3,})\s*([^`\s]*)[^`]*$/
+// 下面每一條判斷對任何長度的行都要只掃一遍（改寫法前想清楚，太慢會卡住畫面）
+const FENCE_MARK = /^ {0,3}(`{3,}|~{3,})/
 const HR = /^ {0,3}([-*_])(?: *\1){2,} *$/
-const HEAD = /^ {0,3}(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/
+const HEAD_MARK = /^ {0,3}(#{1,6})[ \t]+/
+const LINE_SEP = /[\p{Zl}\p{Zp}]/u   // Unicode 的行分隔、段分隔字元
 const QUOTE = /^ {0,3}>\s?/
-const ULI = /^(\s*)[-*+][ \t]+(.*)$/
-const OLI = /^(\s*)(\d{1,9})[.)][ \t]+(.*)$/
-const SEP = /^\s*\|?\s*:?-{1,}:?\s*(?:\|\s*:?-{1,}:?\s*)*\|?\s*$/
+const ULI = /^(\s*)[-*+][ \t]+(?![ \t])(.*)$/
+const OLI = /^(\s*)(\d{1,9})[.)][ \t]+(?![ \t])(.*)$/
+const SEP = /^\|?\s*:?-+:?(?:\s*\|\s*:?-+:?)*(?:\s*\|)?$/   // 比對去掉頭尾空白後的行
 const indentOf = l => (/^\s*/.exec(l.replace(/\t/g, '    '))[0].length)
+const isSep = line => SEP.test(line.trim())
+
+// 程式碼區塊開頭 → 記號字串；不是回 null（記號後面不能再有反引號）
+function fenceOf(line) {
+  const m = FENCE_MARK.exec(line)
+  return m && !line.includes('`', m[0].length) ? m[1] : null
+}
+
+const trimGapEnd = (s, end) => { while (end > 0 && (s[end - 1] === ' ' || s[end - 1] === '\t')) end--; return end }
+// 標題行 → { level, text }；不是回 null。結尾的空白與「空白＋一串 #」不算內文
+function headingOf(line) {
+  const m = HEAD_MARK.exec(line)
+  if (!m || LINE_SEP.test(line)) return null
+  const rest = line.slice(m[0].length)
+  const end = trimGapEnd(rest, rest.length)
+  let hash = end
+  while (hash > 0 && rest[hash - 1] === '#') hash--
+  const before = trimGapEnd(rest, hash)
+  return { level: m[1].length, text: rest.slice(0, hash < end && before < hash ? before : end) }
+}
 
 function cells(line) {
   let t = line.trim()
@@ -145,7 +181,7 @@ function cells(line) {
   out.push(cur.trim())
   return out
 }
-const isBlockStart = l => FENCE.test(l) || HR.test(l) || HEAD.test(l) || QUOTE.test(l) || ULI.test(l) || OLI.test(l)
+const isBlockStart = l => !!fenceOf(l) || HR.test(l) || !!headingOf(l) || QUOTE.test(l) || ULI.test(l) || OLI.test(l)
 
 function blocks(lines, depth, tight) {
   const out = []
@@ -155,18 +191,19 @@ function blocks(lines, depth, tight) {
     const line = lines[i]
     if (!line.trim()) { i++; continue }
     if (depth > MAX_DEPTH) { out.push(para(lines.slice(i).join('\n').trim())); break }
-    let m
     // 程式碼區塊：保留原樣縮排、不換表情；沒收尾就吃到最後
-    if ((m = FENCE.exec(line))) {
-      const mark = m[1], body = []
+    const mark = fenceOf(line)
+    if (mark) {
+      const body = []
       i++
-      while (i < lines.length && !(lines[i].trim().startsWith(mark[0].repeat(mark.length)) && /^[`~]+\s*$/.test(lines[i].trim()))) body.push(lines[i++])
+      while (i < lines.length && !(lines[i].trim().startsWith(mark) && /^[`~]+\s*$/.test(lines[i].trim()))) body.push(lines[i++])
       i++
       out.push(`<pre class="md-code"><code>${esc(body.join('\n'))}</code></pre>`)
       continue
     }
     if (HR.test(line)) { out.push('<hr>'); i++; continue }
-    if ((m = HEAD.exec(line))) { out.push(`<h${m[1].length}>${inline(m[2])}</h${m[1].length}>`); i++; continue }
+    const heading = headingOf(line)
+    if (heading) { out.push(`<h${heading.level}>${inline(heading.text)}</h${heading.level}>`); i++; continue }
     if (QUOTE.test(line)) {
       const q = []
       while (i < lines.length && lines[i].trim() && (QUOTE.test(lines[i]) || (q.length && !isBlockStart(lines[i])))) q.push(lines[i++].replace(QUOTE, ''))
@@ -174,15 +211,17 @@ function blocks(lines, depth, tight) {
       continue
     }
     // 表格：標題列＋分隔列
-    if (line.includes('|') && i + 1 < lines.length && lines[i + 1].includes('-') && SEP.test(lines[i + 1])) {
+    if (line.includes('|') && i + 1 < lines.length && lines[i + 1].includes('-') && isSep(lines[i + 1])) {
       const head = cells(line), sep = cells(lines[i + 1])
       if (head.length === sep.length) {
         const al = sep.map(c => (c.startsWith(':') && c.endsWith(':') ? 'al-c' : c.endsWith(':') ? 'al-r' : c.startsWith(':') ? 'al-l' : ''))
         const cell = (tag, t, k) => `<${tag}${al[k] ? ` class="${al[k]}"` : ''}>${inline(t)}</${tag}>`
+        spend(head.length)
         let html = `<div class="md-tablewrap"><table><thead><tr>${head.map((t, k) => cell('th', t, k)).join('')}</tr></thead><tbody>`
         i += 2
         while (i < lines.length && lines[i].trim() && lines[i].includes('|')) {
           const r = cells(lines[i++])
+          spend(head.length)   // 缺的格也會補出來，所以照欄數算
           html += `<tr>${head.map((_, k) => cell('td', r[k] ?? '', k)).join('')}</tr>`
         }
         out.push(`${html}</tbody></table></div>`)
@@ -216,8 +255,8 @@ function blocks(lines, depth, tight) {
     // 段落：連續的行，遇到空行或其他區塊開頭為止；單一換行也換行（聊天習慣）
     const p = [line]
     i++
-    while (i < lines.length && lines[i].trim() && !isBlockStart(lines[i]) && !(lines[i].includes('|') && i + 1 < lines.length && SEP.test(lines[i + 1]) && lines[i + 1].includes('-'))) p.push(lines[i++])
-    out.push(para(p.map(x => x.replace(/\s+$/, '')).join('\n')))
+    while (i < lines.length && lines[i].trim() && !isBlockStart(lines[i]) && !(lines[i].includes('|') && i + 1 < lines.length && lines[i + 1].includes('-') && isSep(lines[i + 1]))) p.push(lines[i++])
+    out.push(para(p.map(x => x.trimEnd()).join('\n')))
   }
   return out.join('')
 }
@@ -256,6 +295,7 @@ export function renderMarkdown(src) {
   let html
   if (text.length > MAX_LEN) html = textOut(text)
   else {
+    cellsLeft = MAX_CELLS
     try { html = sanitize(blocks(text.replace(/\r\n?/g, '\n').split('\n'), 0, false)) } catch { html = null }
     if (html == null) html = textOut(text)
   }
@@ -265,16 +305,19 @@ export function renderMarkdown(src) {
 }
 
 // 檔案內容（文件預覽，#3000）轉安全的 HTML：和訊息同一套渲染與淨化，但不受聊天的 MAX_LEN 限制（大小由呼叫端限）、不進快取。
-// 超過 DOC_SEGMENT_MAX 字的單一段落原樣顯示：行內格式處理很長的段落太慢，文件預覽會卡住畫面
-export function renderDocument(src) {
+// 超過 DOC_SEGMENT_MAX 字的單一段落原樣顯示；整份排版超過 budgetMs 就整份原樣顯示：很長的內容會讓文件預覽卡住畫面
+export function renderDocument(src, budgetMs = DOC_BUDGET_MS) {
   const text = String(src ?? '').replace(/\r\n?/g, '\n')
   docMode = true
+  cellsLeft = MAX_CELLS
+  deadline = Date.now() + budgetMs
   try {
     return sanitize(blocks(text.split('\n'), 0, false)) ?? textOut(text)
   } catch {
     return textOut(text)
   } finally {
     docMode = false
+    deadline = Infinity
   }
 }
 
