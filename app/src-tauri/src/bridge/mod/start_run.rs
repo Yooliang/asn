@@ -162,7 +162,7 @@ pub fn start_with(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>, laun
         core.set_launcher(l.clone());
         if let Some(dd) = cfg.data_dir.clone() {
             let sink3 = core.sink();
-            let ops = PartnerOps::system(relay.clone(), log.clone(), dd, cfg.handoff_dir.clone(), cfg.sessions_dir.clone(), cfg.status_dir.clone(), cfg.mailbox_name.clone(), Arc::new(move || sink3.pid()));
+            let ops = PartnerOps::system(relay.clone(), log.clone(), dd, cfg.handoff_dir.clone(), cfg.sessions_dir.clone(), cfg.status_dir.clone(), &cfg.home, cfg.mailbox_name.clone(), Arc::new(move || sink3.pid()));
             // 手機開新夥伴預留了編號（#2903）：遠端開窗在開視窗之前經這個入口登記「新對話是預留的編號」；沒有夥伴遠端操作就沒有這個入口，開窗照舊
             let ops2 = ops.clone();
             l.set_inherit(Arc::new(move |session, id| ops2.note_launch_inherit(session, &id)));

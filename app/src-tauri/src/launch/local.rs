@@ -216,6 +216,9 @@ pub fn start_resumed_window(config: &super::config::LaunchConfig, work_dir: &Pat
     let known = show.then(|| crate::bridge::known::Known::load(&work_dir.join(crate::bridge::known::KNOWN_FILE), crate::heartbeat::now_ms()));
     let live = super::resume_name::live_seen_as(super::resume_name::live_windows_real(), &used, show, |sid| known.as_ref().and_then(|k| k.last_good_for(sid)));
     super::resume_name::ensure_name_free(&live, &used, session)?;
+    if crate::claude_dirs::may_be_open_unseen(&crate::claude_dirs::session_dirs(), session) {
+        return Err(crate::claude_dirs::UNSEEN_REFUSAL.to_string());
+    }
     let req = &plan;
     super::pretrust::ensure_claude_cwd_trusted("claude", &req.cwd);
     // 別條路（本人喚醒、開機接回、終端服務中斷接回）剛開了同一位、還沒上線：不開第二個。開失敗要解除，不然本人之後手動喚醒會被擋

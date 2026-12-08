@@ -12,7 +12,7 @@ pub(super) async fn usage_recalc(app: State<'_, App>, m: State<'_, bridge::Manag
     let data_dir = app.data_dir.clone();
     tokio::task::spawn_blocking(move || {
         // 找不到對話檔（已被清掉、或用自訂設定資料夾）：交給 recalc 處理——有存值就沿用舊值並標 kept_old，沒有才回白話錯誤
-        let path = usage_totals::transcript_in(&usage::real_roots(), &session).unwrap_or_default();
+        let path = usage_totals::transcript_in(&crate::claude_dirs::read_roots(), &session).unwrap_or_default();
         usage_totals::recalc(&data_dir, &partner_id, &session, &path, heartbeat::now_ms())
     })
     .await

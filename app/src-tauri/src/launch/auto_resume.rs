@@ -347,7 +347,7 @@ fn after_mux(work_dir: &Path, data_dir: &Path, members: &[Member], resume: bool,
     let known = crate::bridge::known::Known::load(&work_dir.join(crate::bridge::known::KNOWN_FILE), now);
     let entries = crash_entries(members, known_entries(&known, data_dir, &claude_projects(), now), &known.archived_ids());
     let pre_skipped = archived_skips(members, &known.archived_ids());
-    let deps = RealDeps { data_dir: data_dir.to_path_buf(), work_dir: work_dir.to_path_buf(), sessions: crate::bridge::core::claude_sessions_dir(), launched: Default::default(), cause: why.cause, native: Default::default(), pre_skipped };
+    let deps = RealDeps { data_dir: data_dir.to_path_buf(), work_dir: work_dir.to_path_buf(), sessions: crate::claude_dirs::session_dirs(), launched: Default::default(), cause: why.cause, native: Default::default(), pre_skipped };
     resume_entries_why(work_dir, entries, resume, why, &deps, || RESUME_LOCK.lock().unwrap_or_else(|e| e.into_inner()));
 }
 
@@ -523,7 +523,7 @@ struct RealDeps {
     data_dir: std::path::PathBuf,
     /// 橋工作資料夾：開機接回與開窗前的同名檢查，在名單顯示開關打開後要讀 known-partners.json 算活視窗的 ASN 用的名字（關著不讀）
     work_dir: std::path::PathBuf,
-    sessions: std::path::PathBuf,
+    sessions: crate::claude_dirs::Dirs,
     /// 接回時開出來的視窗（照對話編號記）：實際用的名字與程序編號，顯示隱藏視窗時要用
     launched: Launched,
     /// 接回的原因（重開機是空；終端服務中斷見 `mux_watch::CAUSE`）
@@ -651,13 +651,13 @@ impl Deps for RealDeps {
 }
 
 /// 接回用的名單：認得的夥伴套上換班接到一半的紀錄（#3070）。開機接回與終端服務中斷接回都從這裡拿
-pub(crate) fn known_entries(known: &crate::bridge::known::Known, data_dir: &Path, projects: &Path, now: u64) -> Vec<KnownEntry> {
+pub(crate) fn known_entries(known: &crate::bridge::known::Known, data_dir: &Path, projects: impl Into<crate::claude_dirs::Dirs>, now: u64) -> Vec<KnownEntry> {
     crate::bridge::handover_next::apply(data_dir, projects, known.entries(), now)
 }
 
 #[cfg(feature = "gui")]
-fn claude_projects() -> std::path::PathBuf {
-    crate::bridge::core::claude_sessions_dir().with_file_name("projects")
+fn claude_projects() -> crate::claude_dirs::Dirs {
+    crate::claude_dirs::project_dirs()
 }
 
 /// 開機時呼叫：現在就看存檔（內建橋之後會更新開機時間），要接回才開背景工作。ASN 沒有使用者資料夾之類的錯誤一律當不接
@@ -675,7 +675,7 @@ pub fn start(work_dir: &Path, data_dir: &Path) {
     if entries.is_empty() {
         return;
     }
-    let deps = RealDeps { data_dir: data_dir.to_path_buf(), work_dir: work_dir.to_path_buf(), sessions: crate::bridge::core::claude_sessions_dir(), launched: Default::default(), cause: "", native: Default::default(), pre_skipped: Vec::new() };
+    let deps = RealDeps { data_dir: data_dir.to_path_buf(), work_dir: work_dir.to_path_buf(), sessions: crate::claude_dirs::session_dirs(), launched: Default::default(), cause: "", native: Default::default(), pre_skipped: Vec::new() };
     let log_dir = work_dir.to_path_buf();
     let spawned = std::thread::Builder::new().name("asn-auto-resume".into()).spawn(move || {
         deps.sleep(START_DELAY_MS);

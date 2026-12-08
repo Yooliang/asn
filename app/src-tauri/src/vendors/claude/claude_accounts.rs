@@ -261,6 +261,8 @@ pub use self::scan::{extract_fragment, replace_fragment};
 use self::store::{account_dir, backup_dir, cj_path, ensure_store, restrict_dir, store_root};
 #[allow(unused_imports)]
 pub use self::store::{claude_home, email_dir_name, normalize_email};
+#[cfg(test)]
+pub(crate) use self::store::TEST_HOME;
 #[allow(unused_imports)]
 pub(crate) use self::store::{cred_path};
 #[allow(unused_imports)]

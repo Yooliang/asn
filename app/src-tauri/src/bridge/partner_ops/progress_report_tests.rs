@@ -7,7 +7,7 @@ fn _2904_階段回報送不出去_寫進橋的記錄() {
     let relay = Arc::new(Relay::new("http://127.0.0.1:9".into(), "k".into(), "T".into(), "T-ASN".into()));
     let log = Arc::new(BridgeLog::new(None));
     let dir = tmp.path().to_path_buf();
-    let ops = PartnerOps::system(relay, log.clone(), dir.clone(), dir.join("handoff"), dir.join("sessions"), dir.join("status"), "T-ASN".into(), Arc::new(|| 0));
+    let ops = PartnerOps::system(relay, log.clone(), dir.clone(), dir.join("handoff"), dir.join("sessions"), dir.join("status"), &dir, "T-ASN".into(), Arc::new(|| 0));
     let op = Op::parse(&json!({ "id": "op-2904", "op": "handover" }));
     ops.stage(&op, "closing");
     let lines = log.recent();

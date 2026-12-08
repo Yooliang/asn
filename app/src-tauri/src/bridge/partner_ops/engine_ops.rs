@@ -367,12 +367,14 @@ impl PartnerOps {
         if t.pid == 0 || self.env.os().alive(t.pid) {
             return;
         }
-        let path = self.dirs.sessions.join(format!("{}.json", t.pid));
-        let Ok(text) = std::fs::read_to_string(&path) else { return };
-        let Ok(v) = serde_json::from_str::<Value>(&text) else { return };
-        let same_sid = v.get("sessionId").and_then(Value::as_str).map(|x| x == t.session_id).unwrap_or(t.session_id.is_empty());
-        if v.get("pid").and_then(Value::as_u64) == Some(t.pid as u64) && same_sid {
-            let _ = std::fs::remove_file(&path);
+        for dir in self.dirs.sessions.iter() {
+            let path = dir.join(format!("{}.json", t.pid));
+            let Ok(text) = std::fs::read_to_string(&path) else { continue };
+            let Ok(v) = serde_json::from_str::<Value>(&text) else { continue };
+            let same_sid = v.get("sessionId").and_then(Value::as_str).map(|x| x == t.session_id).unwrap_or(t.session_id.is_empty());
+            if v.get("pid").and_then(Value::as_u64) == Some(t.pid as u64) && same_sid {
+                let _ = std::fs::remove_file(&path);
+            }
         }
     }
 

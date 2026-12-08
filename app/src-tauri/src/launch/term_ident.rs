@@ -67,8 +67,7 @@ pub(super) fn default_session_pids() -> SessionPids {
     Arc::new(|| {
         #[cfg(not(test))]
         {
-            let Some(dir) = crate::launch::console::sessions_dir() else { return Vec::new() };
-            let records = crate::launch::console::read_sessions(&dir);
+            let records = crate::launch::console::read_sessions(crate::claude_dirs::session_dirs());
             records.iter().filter_map(|s| u32::try_from(s.get("pid")?.as_u64()?).ok()).collect()
         }
         #[cfg(test)]

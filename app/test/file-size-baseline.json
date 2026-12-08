@@ -23,7 +23,7 @@
     "src-tauri/src/cli/tests/send_tests.rs": 616,
     "src-tauri/src/device/device_id/tests.rs": 840,
     "src-tauri/src/device/secret_file/tests.rs": 809,
-    "src-tauri/src/launch/auto_resume/tests.rs": 1024,
+    "src-tauri/src/launch/auto_resume/tests.rs": 1022,
     "src-tauri/src/launch/claude_screen/tests.rs": 795,
     "src-tauri/src/launch/codex_open/tests.rs": 555,
     "src-tauri/src/launch/local/tests.rs": 606,

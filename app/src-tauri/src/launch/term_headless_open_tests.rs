@@ -188,7 +188,7 @@ mod headless {
         let pid = kid.id();
         let record = serde_json::json!({ "pid": pid, "name": "小同名", "kind": "interactive", "startedAt": 1 }).to_string();
         crate::settings::atomic::write(&d.path().join(format!("{pid}.json")), record.as_bytes(), crate::settings::atomic::STATE).unwrap();
-        let ask = |req: &crate::launch::PartnerConsoleReq| crate::launch::console::live_partner_pid_in(Some(d.path().to_path_buf()), req);
+        let ask = |req: &crate::launch::PartnerConsoleReq| crate::launch::console::live_partner_pid_in(Some(d.path().into()), req);
         let asked = crate::launch::PartnerConsoleReq { engine: "claude".into(), name: "小同名".into(), ..Default::default() };
         let nobody = crate::launch::PartnerConsoleReq { engine: "claude".into(), name: "沒這個人".into(), ..Default::default() };
         // 剛 spawn 的瞬間程序名可能還沒換成執行檔

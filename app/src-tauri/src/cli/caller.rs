@@ -84,9 +84,16 @@ pub struct Evidence {
 }
 
 /// 一個 session 檔：pid 要和檔名一致
-pub fn read_session(dir: &Path, pid: u32) -> Option<Value> {
-    let v: Value = serde_json::from_str(&std::fs::read_to_string(dir.join(format!("{pid}.json"))).ok()?).ok()?;
-    (v.get("pid").and_then(Value::as_u64) == Some(pid as u64)).then_some(v)
+pub fn read_session(dirs: &crate::claude_dirs::Dirs, pid: u32) -> Option<Value> {
+    crate::claude_dirs::record_of(dirs, pid, |v| v.get("pid").and_then(Value::as_u64) == Some(pid as u64)).map(|r| r.value)
+}
+
+/// 各 sessions 資料夾裡出現過的程序編號（檔名），由小到大、不重複
+fn session_pids(dirs: &crate::claude_dirs::Dirs) -> std::collections::BTreeSet<u32> {
+    dirs.iter()
+        .flat_map(|d| std::fs::read_dir(d).into_iter().flatten().flatten())
+        .filter_map(|e| e.file_name().to_str().and_then(|n| n.strip_suffix(".json")).filter(|s| s.bytes().all(|b| b.is_ascii_digit())).and_then(|s| s.parse().ok()))
+        .collect()
 }
 
 /// session 檔的 pid 現在還是一個 claude 程序（pid 被別的程式用走了就不算）。
@@ -124,8 +131,7 @@ fn pi_window_name(dir: &Path, pid: u32) -> Option<String> {
 /// 這個名字現在是不是某個活著的 Claude 視窗或 pi 視窗在用（和名單那邊「同名不列」一致：既有的視窗優先）。
 /// 用在接進收發室的視窗登記：登記的名字不能和活著的視窗撞名（寄信位址入口）；「同名」只用 `same_name`
 fn name_in_use_by_live_window(env: &Env, name: &str) -> bool {
-    let claude = std::fs::read_dir(&env.sessions_dir).into_iter().flatten().flatten().any(|e| {
-        let Some(pid) = e.file_name().to_str().and_then(|n| n.strip_suffix(".json")).and_then(|s| s.parse::<u32>().ok()) else { return false };
+    let claude = session_pids(&env.sessions_dir).into_iter().any(|pid| {
         read_session(&env.sessions_dir, pid).is_some_and(|s| same_name(&session_name(&s), name) && (env.alive)(pid) && session_is_current(env, pid))
     });
     claude
@@ -188,18 +194,11 @@ pub fn inspect(env: &Env) -> Evidence {
         }
     }
     if !ev.env_socket.is_empty() {
-        if let Ok(rd) = std::fs::read_dir(&env.sessions_dir) {
-            let mut pids: Vec<u32> = rd
-                .flatten()
-                .filter_map(|e| e.file_name().to_str().and_then(|n| n.strip_suffix(".json")).and_then(|s| if s.bytes().all(|b| b.is_ascii_digit()) { s.parse().ok() } else { None }))
-                .collect();
-            pids.sort_unstable();
-            for pid in pids {
-                if let Some(s) = read_session(&env.sessions_dir, pid) {
-                    if s.get("messagingSocketPath").and_then(Value::as_str) == Some(ev.env_socket.as_str()) && (env.alive)(pid) && session_is_current(env, pid) {
-                        ev.via_env = Some(claude_caller(env, pid, &s));
-                        break;
-                    }
+        for pid in session_pids(&env.sessions_dir) {
+            if let Some(s) = read_session(&env.sessions_dir, pid) {
+                if s.get("messagingSocketPath").and_then(Value::as_str) == Some(ev.env_socket.as_str()) && (env.alive)(pid) && session_is_current(env, pid) {
+                    ev.via_env = Some(claude_caller(env, pid, &s));
+                    break;
                 }
             }
         }
@@ -345,15 +344,14 @@ pub fn whoami(env: &Env, io: &mut super::Io) {
     if let Some(l) = id_line(&ev.via_env) {
         io.outln(&l);
     }
-    io.outln("~/.claude/sessions：");
-    if let Ok(rd) = std::fs::read_dir(&env.sessions_dir) {
-        let mut pids: Vec<u32> = rd.flatten().filter_map(|e| e.file_name().to_str().and_then(|n| n.strip_suffix(".json")).and_then(|s| s.parse().ok())).collect();
-        pids.sort_unstable();
-        for pid in pids {
-            if let Some(s) = read_session(&env.sessions_dir, pid) {
-                let g = |k: &str| s.get(k).and_then(Value::as_str).unwrap_or("?").to_string();
-                io.outln(&format!("  pid={pid} name={} kind={} entrypoint={}", s.get("name").and_then(Value::as_str).unwrap_or("(無名)"), g("kind"), g("entrypoint")));
-            }
+    io.outln("Claude 的工作階段資料夾：");
+    for d in env.sessions_dir.iter() {
+        io.outln(&format!("  {}", d.display()));
+    }
+    for pid in session_pids(&env.sessions_dir) {
+        if let Some(s) = read_session(&env.sessions_dir, pid) {
+            let g = |k: &str| s.get(k).and_then(Value::as_str).unwrap_or("?").to_string();
+            io.outln(&format!("  pid={pid} name={} kind={} entrypoint={}", s.get("name").and_then(Value::as_str).unwrap_or("(無名)"), g("kind"), g("entrypoint")));
         }
     }
     match identity(env, false) {

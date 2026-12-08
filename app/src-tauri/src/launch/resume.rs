@@ -29,11 +29,12 @@ pub(super) fn find_project_dir(projects_root: &Path, cwd: &str) -> Option<PathBu
 
 /// 用對話編號找對話檔的唯一寫法（asn#2712）：給出 `<projects>/<資料夾>/<sid>.jsonl` 裡實際存在的檔，要哪一個由呼叫端挑。
 /// 編號不合格式（`valid_sid`）一個都不給，也不拿去組路徑。`cwd`＝知道這段對話的工作資料夾時，推出來的那個資料夾排第一個，
-/// 之後照 `projects` 底下的資料夾清單掃（排第一的那個會再出現一次）。`projects` 讀不到就是沒有，不丟錯
-pub(crate) fn transcript_files(projects: &Path, sid: &str, cwd: Option<&str>) -> impl Iterator<Item = PathBuf> {
+/// 之後照各個 `projects` 底下的資料夾清單掃（排第一的那個會再出現一次）。`projects` 讀不到就是沒有，不丟錯
+pub(crate) fn transcript_files(projects: impl Into<crate::claude_dirs::Dirs>, sid: &str, cwd: Option<&str>) -> impl Iterator<Item = PathBuf> {
+    let projects: crate::claude_dirs::Dirs = projects.into();
     let file = crate::bridge::roster::valid_sid(sid).then(|| format!("{sid}.jsonl"));
-    let hinted = cwd.filter(|c| !c.trim().is_empty()).and_then(|c| find_project_dir(projects, c));
-    let scanned = std::fs::read_dir(projects).into_iter().flatten().flatten().map(|e| e.path());
+    let hinted: Vec<PathBuf> = cwd.filter(|c| !c.trim().is_empty()).map(|c| projects.iter().filter_map(|p| find_project_dir(p, c)).collect()).unwrap_or_default();
+    let scanned = projects.iter().cloned().collect::<Vec<_>>().into_iter().flat_map(|p| std::fs::read_dir(p).into_iter().flatten().flatten().map(|e| e.path()));
     hinted.into_iter().chain(scanned).filter_map(move |dir| file.as_ref().map(|f| dir.join(f)).filter(|p| p.is_file()))
 }
 

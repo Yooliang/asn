@@ -62,12 +62,15 @@ pub fn merge_sources(sources: &[Vec<String>], is_dir: &dyn Fn(&str) -> bool, lim
     out
 }
 
-/// 開著的 Claude 視窗的 cwd：~/.claude/sessions/*.json 只讀 cwd 欄位，新的在前。
+/// 開著的 Claude 視窗的 cwd：各設定資料夾的 sessions/*.json 只讀 cwd 欄位，新的在前。
 pub fn read_session_cwds(home: &Path) -> Vec<String> {
-    let dir = home.join(".claude").join("sessions");
-    let Ok(rd) = std::fs::read_dir(&dir) else { return vec![] };
-    let mut rows: Vec<(std::time::SystemTime, String)> = rd
-        .filter_map(|e| e.ok())
+    session_cwds_in(&crate::claude_dirs::roots_from(crate::claude_dirs::env_value().as_deref(), home))
+}
+
+fn session_cwds_in(roots: &[PathBuf]) -> Vec<String> {
+    let mut rows: Vec<(std::time::SystemTime, String)> = crate::claude_dirs::under(roots, "sessions")
+        .iter()
+        .flat_map(|dir| std::fs::read_dir(dir).into_iter().flatten().flatten())
         .filter(|e| e.path().extension().map(|x| x == "json").unwrap_or(false))
         .filter_map(|e| {
             let mtime = e.metadata().ok()?.modified().ok()?;
@@ -80,16 +83,21 @@ pub fn read_session_cwds(home: &Path) -> Vec<String> {
     rows.into_iter().map(|r| r.1).collect()
 }
 
-/// ~/.claude.json 的 projects：只看鍵與 hasTrustDialogAccepted，其餘內容不碰。
+/// `.claude.json` 的 projects：只看鍵與 hasTrustDialogAccepted，其餘內容不碰。
+/// 家目錄那份，加上 `CLAUDE_CONFIG_DIR` 裡的（開窗時信任寫在那裡，見 `pretrust`）。
 pub fn read_trusted_dirs(home: &Path) -> Vec<String> {
-    let Ok(text) = std::fs::read_to_string(home.join(".claude.json")) else { return vec![] };
-    let Ok(v) = serde_json::from_str::<Value>(&text) else { return vec![] };
-    let Some(projects) = v.get("projects").and_then(Value::as_object) else { return vec![] };
-    projects
-        .iter()
-        .filter(|(_, p)| p.get("hasTrustDialogAccepted").and_then(Value::as_bool) == Some(true))
-        .map(|(k, _)| k.clone())
-        .collect()
+    trusted_dirs_in(home, &crate::claude_dirs::env_roots(crate::claude_dirs::env_value().as_deref()))
+}
+
+fn trusted_dirs_in(home: &Path, env_roots: &[PathBuf]) -> Vec<String> {
+    let mut out = Vec::new();
+    for dir in env_roots.iter().map(PathBuf::as_path).chain([home]) {
+        let Ok(text) = std::fs::read_to_string(dir.join(".claude.json")) else { continue };
+        let Ok(v) = serde_json::from_str::<Value>(&text) else { continue };
+        let Some(projects) = v.get("projects").and_then(Value::as_object) else { continue };
+        out.extend(projects.iter().filter(|(_, p)| p.get("hasTrustDialogAccepted").and_then(Value::as_bool) == Some(true)).map(|(k, _)| k.clone()));
+    }
+    out
 }
 
 fn str_list(v: &Value, key: &str) -> Vec<String> {
@@ -363,6 +371,23 @@ mod tests {
         let fwd = back.replace('\\', "/").to_lowercase();
         let out = merge_sources(&[vec![back.clone()], vec![fwd]], &|p| Path::new(p).is_dir(), 15);
         assert_eq!(out.len(), 1);
+    }
+
+    /// asn#3061：設定資料夾不在 ~/.claude 時，那邊開著的視窗與信任過的資料夾也要在候選裡
+    #[test]
+    fn _3061_每個設定資料夾的工作資料夾都是候選() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (home, custom) = (tmp.path().join("home"), tmp.path().join("custom"));
+        w(&home.join(".config/claude/sessions/1.json"), &json!({ "cwd": "/w/xdg" }).to_string());
+        w(&custom.join("sessions/2.json"), &json!({ "cwd": "/w/custom" }).to_string());
+        w(&custom.join(".claude.json"), &json!({ "projects": { "/w/trusted-custom": { "hasTrustDialogAccepted": true } } }).to_string());
+        w(&home.join(".claude.json"), &json!({ "projects": { "/w/trusted-home": { "hasTrustDialogAccepted": true } } }).to_string());
+        let mut open = read_session_cwds(&home);
+        assert_eq!(open, vec!["/w/xdg".to_string()]);
+        open = session_cwds_in(&crate::claude_dirs::roots_from(Some(custom.as_os_str()), &home));
+        open.sort();
+        assert_eq!(open, vec!["/w/custom".to_string(), "/w/xdg".to_string()]);
+        assert_eq!(trusted_dirs_in(&home, std::slice::from_ref(&custom)), vec!["/w/trusted-custom".to_string(), "/w/trusted-home".to_string()]);
     }
 
     #[test]

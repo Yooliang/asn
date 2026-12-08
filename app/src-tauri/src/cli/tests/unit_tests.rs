@@ -79,7 +79,7 @@ fn 身分解析_主要位置缺金鑰與門鈴時回頭找後備位置_遷移搬
 fn 呼叫者_session_檔的程序已經不是同一個_不算() {
     use super::super::caller::{find_caller, inspect};
     let f = fx("http://127.0.0.1:1", Some("舊視窗"));
-    let sessions = f.env.sessions_dir.clone();
+    let sessions = f.env.sessions_dir.first();
     let started_at: u64 = 1_700_000_000_000;
     std::fs::write(sessions.join(format!("{CLAUDE_PID}.json")), json!({"pid": CLAUDE_PID, "kind": "interactive", "name": "舊視窗", "startedAt": started_at}).to_string()).unwrap();
     let mut env = f.env.clone();
@@ -232,7 +232,7 @@ fn kill(f: &mut Fx, dead: &'static [u32]) {
 /// 同名的第二個視窗（程序 OTHER_PID）：登記在 sessions 資料夾；回「從那個視窗裡執行 asn-cli」的環境
 fn second_window(f: &Fx) -> Env {
     let s = json!({"pid": OTHER_PID, "kind": "interactive", "entrypoint": "cli", "name": NAME});
-    std::fs::write(f.env.sessions_dir.join(format!("{OTHER_PID}.json")), s.to_string()).unwrap();
+    std::fs::write(f.env.sessions_dir.first().join(format!("{OTHER_PID}.json")), s.to_string()).unwrap();
     let table: ProcTable = [(SELF_PID, (BASH_PID, "asn-cli.exe".to_string())), (BASH_PID, (OTHER_PID, "bash.exe".to_string())), (OTHER_PID, (1, "claude.exe".to_string()))].into_iter().collect();
     let mut env = f.env.clone();
     env.procs = Arc::new(move || Ok(table.clone()));
@@ -259,7 +259,7 @@ fn 呼叫者_快照檔對得上_有夥伴代號_名字仍是視窗名() {
     assert_eq!(c.rate_key(), RateKey::Partner(id('a')));
     // 環境變數備援那條也一樣
     let s = json!({"pid": CLAUDE_PID, "kind": "interactive", "entrypoint": "cli", "name": NAME, "messagingSocketPath": "sock-1"});
-    std::fs::write(f.env.sessions_dir.join(format!("{CLAUDE_PID}.json")), s.to_string()).unwrap();
+    std::fs::write(f.env.sessions_dir.first().join(format!("{CLAUDE_PID}.json")), s.to_string()).unwrap();
     let mut env = f.env.clone();
     env.procs = Arc::new(|| Ok(ProcTable::new()));
     env.socket = Some("sock-1".into());
