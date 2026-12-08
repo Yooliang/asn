@@ -6,6 +6,7 @@ import { NOTICE_CHAT_LEAD, NOTICE_ID, NOTICE_SCREEN_LABEL, noticeChatBody, notic
 import { P, backend, mountPane, settle } from '../helpers/saved-loc-pane.mjs'
 import { jsSource } from '../helpers/js-module.mjs'
 import { chatStateIn } from '../../ui/lib/notice/ask-box.mjs'
+import { buildFriends } from '../../ui/lib/roster/roster.mjs'
 import { STUCK_SCREENS } from '../../ui/lib/launch/stuck-screens.mjs'
 import { memStore } from '../helpers.mjs'
 
@@ -41,6 +42,18 @@ test('手機底部那列：同一台的兩位各自一列；名單明確看得�
   assert.deepEqual(rows([friend(P1), friend(P2)]), [`A/${P1}`, `A/${P2}`])
   assert.deepEqual(rows([friend(P1, { psm: '' }), friend(P2)]), [`A/${P2}`])
   assert.deepEqual(rows([friend(P1, { psm: '', status: 'offline' }), friend(P2, { psm: '', onRoster: false })]), [`A/${P1}`, `A/${P2}`])
+})
+
+test('名單實際組出來的夥伴：只有閒置或忙碌又沒有在等的畫面字才收；「等你回應」讀不到畫面字也照列', async () => {
+  const log = await logOf([note('waiting', P1)])
+  const listed = (status, detail) => {
+    const members = [{ id: 'A', agents: [{ name: '甲', partner_id: P1, status, cwd_label: 'demo', ...(detail ? { detail } : {}) }] }]
+    return go(noticeGoRows(log, { chatState: chatStateIn(buildFriends(members, { selfNode: 'T', selfName: NAME })) })).includes(`A/${P1}`)
+  }
+  for (const [status, detail] of [['waiting', '等你回答'], ['waiting', ''], ['waiting', waiting], ['idle', waiting], ['login-required', ''], ['quota', '']]) {
+    assert.equal(listed(status, detail), true, `${status}／${detail}`)
+  }
+  for (const [status, detail] of [['idle', ''], ['busy', ''], ['busy', '背景工作中']]) assert.equal(listed(status, detail), false, `${status}／${detail}`)
 })
 
 test('通知對話（手機通知頁、分開的通知視窗）：引導句在內文、終端畫面收在「看當時畫面」裡', async () => {
