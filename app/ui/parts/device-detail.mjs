@@ -3,15 +3,15 @@
 //   電腦＝lib/settings/settings-panel.mjs 的 renameStart／renameSave／renameCancel、removeNow、addMinimax、act('device-show'｜'quota-*'｜'acct-allow-switch'｜'known-login-ok')；
 //   手機＝m.js 的 devRenameStart／devRenameSave／devRenameCancel、acctShowBack、acctAskRemove。
 // 電腦與手機的差異只由版面決定（platform-attrs 的 layout，不新增能力名稱）：split＝電腦（細部頁的標頭、身份卡、額度讀取器、連線安全、信任、改名／隱藏／移除各一張卡），
-//   stack＝手機（身份、改名／顯示回來／移除，接在同一塊「m-dv-info」裡）。手機的頁面標頭是整個「設備與帳號」頁共用的（列表、確認、進度都用同一條），不屬於詳情，仍在殼裡。
+//   stack＝手機（#2983 重整：平台、ASN、夥伴、指紋、改名／顯示回來／移除，接在同一塊「m-dv-info」裡）。手機的頁面標頭是整個「設備與帳號」頁共用的（列表、確認、進度都用同一條），不屬於詳情，仍在殼裡。
 // 這一張只搬非資安的部分；屬於 C7b-2、仍在殼裡的東西用插槽留位置（插槽原位展開，不多包一層）：
 //   電腦＝「before」插槽（被擋下的提示與重新接受、「工作管理員／詳情」分頁鈕、工作管理員內容）；
-//   手機＝「block」（被擋下的提示與重新接受）、「fp」（指紋列、確認這支手機、第一次見到）、「after」（Claude 登入失效列、新電腦引導卡、安裝與登入的確認／進度）。
-// 兩種版面的標籤、順序、字都跟搬家前逐字相同；沿用原本的 class，沒有新增或刪除 CSS。輸入框的值用 v-model（更新事件 update:*），checkbox 沿用原本的 :checked 寫法。
-import { AsnButton, AsnActions, AsnConfirm } from '../lib/core/ui-kit.mjs'
+//   手機＝「block」（被擋下的提示與重新接受）、「buddy」（一位夥伴的那一列，列的畫法和點下去做什麼在殼裡）、「fp」（指紋列、確認這支手機）、「after」（Claude 登入失效列、新電腦引導卡、安裝與登入的確認／進度）。
+// 沿用原本的 class。輸入框的值用 v-model（更新事件 update:*），checkbox 沿用原本的 :checked 寫法。
+import { AsnButton, AsnActions, AsnConfirm, AsnHelp } from '../lib/core/ui-kit.mjs'
 import { DeviceIdentity, IDENTITY_TEXT } from '../lib/device/device-identity.mjs'
 import { TEXT as KNOWN } from '../lib/device/known-peers.mjs'
-import { ACTION_TEXT, DEVICE_TEXT, canRemoveRow, canShowBackRow } from '../lib/device/device-order.mjs'
+import { ACTION_TEXT, DETAIL_BUDDIES_SHOWN, DEVICE_DETAIL_TEXT, DEVICE_TEXT, canRemoveRow, canShowBackRow } from '../lib/device/device-order.mjs'
 import { NAME_MAX, deviceNameError } from '../lib/device/device-known.mjs'
 import { REPLACE_TEXT } from '../lib/device/device-replace.mjs'
 import { useStack } from './layout.mjs'
@@ -20,16 +20,17 @@ export const DEVICE_DETAIL_LAYOUTS = Object.freeze(['split', 'stack'])
 
 export const AsnDeviceDetail = {
   name: 'AsnDeviceDetail',
-  components: { AsnButton, AsnActions, AsnConfirm, DeviceIdentity },
+  components: { AsnButton, AsnActions, AsnConfirm, AsnHelp, DeviceIdentity },
   props: {
-    dev: { type: Object, required: true },                                     // 這台設備（device-state 算出來的一列：key、label、identity、self、online、hidden、phone、kind、reportNote…）
+    dev: { type: Object, required: true },                                     // 這台設備（device-state 算出來的一列：key、label、identity、self、online、hidden、phone、kind、reportNote…；手機另有 platform、cloud、asnVersion、buddies，見 mobile-acct.mjs 的 acctDeviceTree）
     layout: { type: String, default: 'split' },                                // split＝電腦、stack＝手機（填別的值一律當 split）
-    known: { type: Object, default: null },                                    // 這台認得的紀錄（殼算：joinKnown 的 byNode；電腦的信任與連線安全用）
+    known: { type: Object, default: null },                                    // 這台認得的紀錄（殼算：joinKnown 的 byNode；電腦的信任與連線安全、手機的指紋區與第一次見到用）
     deviceFp: { type: String, default: '' },                                   // 電腦：指紋（本機看自己的、別台看認得的；沒有就不畫那一列）
     knownSt: { type: Object, default: null },                                  // 電腦：st.known（busy、error、renameError）
     quota: { type: Object, default: null },                                    // 電腦：st.quotaReaders（額度讀取器；只有這台電腦才畫）
     quotaText: { type: Object, default: () => ({}) },                          // 電腦：額度讀取器的字（lib/account/quota-readers.mjs 的 QUOTA_TEXT，殼傳進來，元件不自己 import 後台）
     accounts: { type: Object, default: null },                                 // 電腦：st.accounts（允許別台設備替這台切換帳號）
+    guided: { type: Boolean, default: false },                                 // 手機：新電腦引導卡正在顯示
     tasksOpen: { type: Boolean, default: false },                              // 電腦：目前停在工作管理員（卡片就不畫）
     askRemove: { type: Boolean, default: false },                              // 電腦：永久移除的二次確認正在顯示
     renaming: { type: Boolean, default: false },                               // 改名輸入框正在顯示
@@ -47,7 +48,7 @@ export const AsnDeviceDetail = {
   },
   emits: ['back', 'act', 'rename-start', 'rename-save', 'rename-cancel', 'show-back', 'remove-ask', 'remove-yes', 'remove-no', 'mm-add', 'update:nameModel', 'update:mmOpenModel', 'update:mmEmailModel', 'update:mmKeyModel'],
   setup(props, { emit }) {
-    const { computed } = globalThis.Vue
+    const { computed, ref, watch } = globalThis.Vue
     const stack = useStack(props)
     const act = (op, value) => emit('act', op, value)
     const renameText = computed({ get: () => props.nameModel, set: v => emit('update:nameModel', v) })
@@ -58,7 +59,14 @@ export const AsnDeviceDetail = {
     const curCanRemove = computed(() => canRemoveRow(props.dev))
     const curCanShowBack = computed(() => canShowBackRow(props.dev))
     const dnBad = computed(() => deviceNameError(props.nameModel))
-    return { stack, act, renameText, mmOpen, mmEmail, mmKey, QUOTA_TEXT, curCanRemove, curCanShowBack, dnBad, KNOWN, IDENTITY_TEXT, ACTION_TEXT, DEVICE_TEXT, NAME_MAX, deviceNameError }
+    // 手機版面的三個區段要不要畫（#2983）：雲端沒有 ASN 與指紋；在線但沒回報版本照樣畫、寫「沒有紀錄」（讀不到不整塊消失）
+    const asnShown = computed(() => props.dev.cloud !== true)
+    const buddiesShown = computed(() => Boolean(props.dev.buddies) && !(props.guided && !props.dev.buddies.length))   // 引導卡已經講了沒有夥伴就不再講一次
+    const fingerShown = computed(() => !props.dev.self && props.dev.cloud !== true && Boolean(props.known))
+    const allShown = ref(false)
+    watch(() => props.dev.key, () => { allShown.value = false })
+    const shownBuddies = computed(() => (allShown.value ? props.dev.buddies ?? [] : (props.dev.buddies ?? []).slice(0, DETAIL_BUDDIES_SHOWN)))
+    return { stack, act, renameText, mmOpen, mmEmail, mmKey, QUOTA_TEXT, curCanRemove, curCanShowBack, dnBad, asnShown, buddiesShown, fingerShown, allShown, shownBuddies, BUDDIES_SHOWN: DETAIL_BUDDIES_SHOWN, KNOWN, IDENTITY_TEXT, ACTION_TEXT, DEVICE_DETAIL_TEXT, DEVICE_TEXT, NAME_MAX, deviceNameError }
   },
   template: `<section class="dv-dev" v-if="!stack" :aria-label="dev.identity.title">
       <div class="dv-dev-h">
@@ -180,27 +188,40 @@ export const AsnDeviceDetail = {
     <section class="m-dv-node" v-else role="region" :aria-label="dev.label">
       <slot name="block"></slot>
       <div class="m-dv-info">
-        <h4 class="m-dv-sech">{{ IDENTITY_TEXT.title }}</h4>
-        <device-identity :identity="dev.identity" :note="dev.reportNote ? dev.reportNote.text : ''" :busy="Boolean(dev.reportNote && dev.reportNote.busy)"></device-identity>
-        <slot name="fp"></slot>
-        <h4 class="m-dv-sech">{{ ACTION_TEXT.title }}</h4>
-        <form class="m-known-edit" v-if="renaming" @submit.prevent="$emit('rename-save')">
-          <input class="m-input" type="text" :maxlength="NAME_MAX" autocomplete="off" v-model="renameText" :aria-label="renameTexts.label" />
-          <small class="m-fine">{{ renameTexts.hint }}</small>
-          <small class="m-err" v-if="nameHint" role="alert">{{ nameHint }}</small>
-          <small class="m-err" v-if="nameErr" role="alert">{{ nameErr }}</small>
-          <span class="m-dv-btns"><button class="m-btn" type="submit" :disabled="nameBusy || !!dnBad">{{ renameTexts.save }}</button><button class="m-btn" type="button" :disabled="nameBusy" @click="$emit('rename-cancel')">{{ renameTexts.cancel }}</button></span>
-        </form>
-        <div class="m-dv-btns m-dv-actions" v-else>
-          <button class="m-btn" type="button" :disabled="nameBusy" @click="$emit('rename-start')">{{ ACTION_TEXT.rename }}</button>
-          <button type="button" class="m-dv-refresh" v-if="curCanShowBack" @click="$emit('show-back')">{{ DEVICE_TEXT.showBack }}</button>
-          <button type="button" class="m-dv-refresh m-dv-danger" v-if="!dev.self" :disabled="!curCanRemove" @click="$emit('remove-ask')">{{ DEVICE_TEXT.remove }}</button>
+        <device-identity :identity="dev.identity" :mark="{ platform: dev.platform, cloud: dev.cloud, kind: dev.kindLabel || dev.kind }" :first-seen-ms="!dev.self && known ? known.firstSeenMs : 0" :note="dev.reportNote ? dev.reportNote.text : ''" :busy="Boolean(dev.reportNote && dev.reportNote.busy)"></device-identity>
+        <div v-if="asnShown">
+          <h4 class="m-dv-sech">{{ DEVICE_DETAIL_TEXT.asn }}</h4>
+          <div class="m-card"><b v-if="dev.asnVersion">{{ dev.asnVersion }}</b><small class="m-fine" v-else>{{ dev.online ? IDENTITY_TEXT.noRecord : DEVICE_DETAIL_TEXT.asnOffline }}</small></div>
         </div>
-        <p class="m-fine dvid-why" v-if="!dev.self && !curCanRemove">{{ ACTION_TEXT.removeOnline }}</p>
-        <p class="m-err" v-if="error" role="alert">{{ error }}</p>
-        <p class="m-err" v-if="note" role="alert">{{ note }}</p>
+        <div class="m-group" v-if="buddiesShown">
+          <h4 class="m-dv-sech">{{ DEVICE_DETAIL_TEXT.buddies(dev.buddies.length) }}</h4>
+          <ul v-if="dev.buddies.length"><li v-for="c in shownBuddies" :key="c.id"><slot name="buddy" :friend="c"></slot></li></ul>
+          <div class="m-card" v-else><small class="m-fine">{{ DEVICE_DETAIL_TEXT.noBuddy }}</small></div>
+          <div class="m-dv-btns" v-if="dev.buddies.length > BUDDIES_SHOWN"><button class="m-dv-refresh" type="button" :aria-expanded="allShown ? 'true' : 'false'" @click="allShown = !allShown">{{ allShown ? DEVICE_DETAIL_TEXT.fewer : DEVICE_DETAIL_TEXT.allBuddies(dev.buddies.length) }}</button></div>
+        </div>
+        <div v-if="fingerShown">
+          <h4 class="m-dv-sech">{{ DEVICE_DETAIL_TEXT.fingerprint }}</h4>
+          <slot name="fp"></slot>
+        </div>
+        <slot name="after"></slot>
+        <div data-toast-anchor="foot">
+          <form class="m-known-edit" v-if="renaming" @submit.prevent="$emit('rename-save')">
+            <input class="m-input" type="text" :maxlength="NAME_MAX" autocomplete="off" v-model="renameText" :aria-label="renameTexts.label" />
+            <small class="m-fine">{{ renameTexts.hint }}</small>
+            <small class="m-err" v-if="nameHint" role="alert">{{ nameHint }}</small>
+            <small class="m-err" v-if="nameErr" role="alert">{{ nameErr }}</small>
+            <span class="m-dv-btns"><button class="m-btn" type="submit" :disabled="nameBusy || !!dnBad">{{ renameTexts.save }}</button><button class="m-btn" type="button" :disabled="nameBusy" @click="$emit('rename-cancel')">{{ renameTexts.cancel }}</button></span>
+          </form>
+          <div class="m-dv-btns m-dv-actions" v-else>
+            <button class="m-dv-refresh" type="button" :disabled="nameBusy" @click="$emit('rename-start')">{{ ACTION_TEXT.rename }}</button>
+            <button type="button" class="m-dv-refresh" v-if="curCanShowBack" @click="$emit('show-back')">{{ DEVICE_TEXT.showBack }}</button>
+            <button type="button" class="m-dv-refresh m-dv-danger" v-if="!dev.self" :disabled="!curCanRemove" @click="$emit('remove-ask')">{{ DEVICE_TEXT.remove }}</button>
+            <asn-help v-if="!dev.self && !curCanRemove" :key="dev.key" :text="ACTION_TEXT.removeAfterOffline"></asn-help>
+          </div>
+          <p class="m-err" v-if="error" role="alert">{{ error }}</p>
+          <p class="m-err" v-if="note" role="alert">{{ note }}</p>
+        </div>
       </div>
-      <slot name="after"></slot>
     </section>`,
 }
 

@@ -59,6 +59,10 @@
 .asn-note-banner{box-sizing:border-box; width:100%; padding:var(--sp-2) var(--sp-3); border-bottom:1px solid var(--line); background:var(--panel-soft)}
 .asn-note-banner .asn-note-text{flex:1 1 auto}
 .asn-note-banner.asn-note-warn{border-bottom-color:var(--kit-warn-line)}
+/* ---- 「？」說明鈕 AsnHelp（#2983）：看到的是 22px 的圓，點得到的範圍是 44px；點開的那一行在放得下換行的列裡自己佔一整行 ---- */
+.asn-help{position:relative; flex:none; box-sizing:border-box; width:22px; height:22px; margin:0 var(--sp-3) 0 var(--sp-1); padding:0; border:1px solid var(--line); border-radius:50%; background:var(--panel); color:var(--muted); font:inherit; font-size:var(--fs-2); line-height:1; cursor:pointer}
+.asn-help::before{content:''; position:absolute; inset:-11px}   /* 點擊範圍 44px，超出圓圈 11px；右邊的 margin 要蓋得住它，靠右排才不會撐出橫向捲動 */
+.asn-help + .asn-note{flex-basis:100%; justify-content:flex-end}
 /* ---- 結果提示 AsnToast（#2425 位置 D）：成功 4 秒、失敗 6 秒自己消失；成功綠邊、失敗紅邊；字級與觸控尺寸跟著 .m-body 走。
    位置：手機在底部、浮在分頁列上方（下面的預設）；電腦由 ui-kit 依錨點寫行內的 left／bottom／max-width——對話視窗在輸入區上方（訊息區下緣）、名單頁在名單區下緣，不蓋到按鈕、輸入區、分頁 ---- */
 .asn-toast{position:fixed; z-index:calc(var(--z-mask, 100) + 10); left:50%; bottom:var(--toast-bottom); transform:translateX(-50%); box-sizing:border-box; display:flex; align-items:center; gap:var(--sp-2); width:max-content; max-width:min(var(--toast-max), calc(100vw - 2 * var(--sp-4))); padding:var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-3); border-radius:var(--radius-1); border-left:var(--sp-1) solid var(--kit-ok); background:var(--kit-toast-bg); color:var(--kit-toast-fg); font-size:var(--fs-3); line-height:1.4; box-shadow:var(--shadow-pop); overflow-wrap:anywhere}

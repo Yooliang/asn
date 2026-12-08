@@ -42,8 +42,8 @@ import { mobileAskApi, mobileSetupApi, openLink } from '../../lib/core/tauri.mjs
 import { joinKnown, removedDevices } from '../../lib/device/device-known.mjs'
 import { PAGE_TAB, acctPage } from '../../lib/mobile/mobile-fourth.mjs'
 import {
-  acctTransport, info, nav, fourthNav, friends, conn, nodeOrder, nodeFacts, nodeNames, devPrefs,
-  notifyResult, go
+  acctTransport, info, nav, fourthNav, friends, conn, nodeOrder, nodeFacts, nodeNames, nodeAsn, devPrefs,
+  prefs, notifyResult, go
 } from './boot.mjs'
 
 const { reactive, ref, computed, watch } = Vue
@@ -66,7 +66,7 @@ export function useAccountSwitch({
     watch(() => nav.tab, t => { if (t === 'notice') void loadRoster() })   // 進通知分頁補讀一次：底部去處列的「登入已恢復就不列」靠這份列表（#2730）
     const acctMy = computed(() => acctRosterView(acctRoster.value, { friends: friends.value, nodeNames: nodeNames.value, selfNode: info.node }))
     const cloudMem = ref(loadCloudNodes())   // 本機記住「上次判成雲端」的節點，離線時標示才不會消失
-    const acctAllDevs = computed(() => acctDeviceTree({ cloudNodes: cloudMem.value, friends: friends.value, nodeNames: nodeNames.value, nodeFacts: nodeFacts.value, nodeOrder: nodeOrder.value, deviceOrder: devPrefs.deviceOrder, shown: devPrefs.deviceShown, removed: devPrefs.deviceRemoved, selfNode: info.node, reports: acctSw.reports, launchers: lchData.machines, machines: lchData.machines, roster: acctRoster.value }))
+    const acctAllDevs = computed(() => acctDeviceTree({ cloudNodes: cloudMem.value, friends: friends.value, nodeNames: nodeNames.value, nodeFacts: nodeFacts.value, nodeOrder: nodeOrder.value, deviceOrder: devPrefs.deviceOrder, shown: devPrefs.deviceShown, removed: devPrefs.deviceRemoved, selfNode: info.node, reports: acctSw.reports, launchers: lchData.machines, machines: lchData.machines, asn: nodeAsn.value, pins: prefs.chatPins, roster: acctRoster.value }))
     // 整台離線、夥伴全封存、沒未讀的設備不列頁籤；收在「已隱藏的設備」，可手動顯示
     watch(acctAllDevs, rows => { const next = nextCloudNodes(cloudMem.value, rows); if (!sameNodes(next, cloudMem.value)) { cloudMem.value = next; saveCloudNodes(next) } })
     const acctDevs = computed(() => visibleRows(acctAllDevs.value))   // 列表＝全部設備（含已隱藏，淡色標「已隱藏」）；永久移除的收在底部

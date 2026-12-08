@@ -138,6 +138,19 @@ export const AsnNote = {
   template: `<p :class="view().classes" :role="view().role"><span class="asn-note-text"><slot></slot></span><span class="asn-note-action" v-if="view().action"><slot name="action"><asn-button level="text" @click="$emit('action', $event)">{{ actionLabel }}</asn-button></slot></span></p>`,
 }
 
+// ---------- 「？」說明鈕（#2983；規範見 docs/畫面規範.md 2-1 的例外） ----------
+// 不能按的原因收在旁邊的「？」裡：點一下在下面出一行，再點收起。只放原因；要使用者去做事的提醒用 AsnNote 常駐。
+export const AsnHelp = {
+  name: 'AsnHelp',
+  components: { AsnNote },
+  props: {
+    text: { type: String, required: true },           // 點開後的那一句
+    label: { type: String, default: '為什麼不能按' },  // 給螢幕報讀的鈕名
+  },
+  setup() { return { open: globalThis.Vue.ref(false) } },
+  template: `<button type="button" class="asn-help" :aria-label="label" :aria-expanded="open ? 'true' : 'false'" @click="open = !open">？</button><asn-note v-if="open">{{ text }}</asn-note>`,
+}
+
 // ---------- 結果提示（#2425 位置 D；規範見 docs/畫面規範.md〈四之一〉） ----------
 // 剛做完的動作結果（封存、釘選滿、切換帳號…）：成功 4 秒、失敗 6 秒起（依字數延長到最多 12 秒，見 toastDuration）後自己消失，滑鼠停在上面暫停倒數，同一時間只有一則（新的取代舊的），也可以按「×」關掉。
 // 種類沿用 AsnStatus 的 ok／fail；純資訊不用這個。電腦與手機都呼叫 showResult(kind, text, { at })，頁面根部各掛一個 <asn-toast>（單一元件）。
@@ -145,7 +158,7 @@ export const AsnNote = {
 //   電腦：呼叫端用 at 說這個動作發生在哪一區——'chat'＝對話視窗，放在訊息區下緣、輸入區正上方（錨點是 data-toast-anchor="chat"）；
 //   'list'＝名單頁，放在名單區下緣（錨點是 data-toast-anchor="list"，離搜尋框與分頁列最遠）。指定的那區看不到就改用另一區；都沒有就退回底部置中。
 //   手機（#2604）：沒有「哪一區」可說（呼叫端不給 at），改找底部的控制項、把提示放在它的上方：
-//   data-toast-anchor="sheet"＝底部浮層（抽屜、選單，整個浮層都是控制項，開著時優先）；"foot"＝頁面底部的控制項（輸入列、終端按鍵列、去處列、個人頁的狀態與個人訊息與登出、設備詳情與切換進度的關閉鈕）。
+//   data-toast-anchor="sheet"＝底部浮層（抽屜、選單，整個浮層都是控制項，開著時優先）；"foot"＝頁面底部的控制項（輸入列、終端按鍵列、去處列、個人頁的狀態與個人訊息與登出、設備詳情的改名與移除、切換進度的關閉鈕）。
 //   看得到的才算（畫面外的分頁、藏起來的不算）；同名的好幾個合起來當一個（上緣取最高的，個人頁的狀態、個人訊息、登出就是這樣合成一組）。
 //   只有預設位置的提示會蓋到（或貼近）它時才移到它上方，錨點離預設位置很遠就不動（見 toastPlace）；一個都沒有才退回 kit.css 的 --toast-bottom（貼著底邊，line 外觀底部有分頁列時浮在它上方）。
 // 失敗的原文由呼叫端先進 log，這裡只放白話一句。

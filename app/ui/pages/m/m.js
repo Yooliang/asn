@@ -42,9 +42,10 @@ import { NewGuideCard } from '../../lib/device/new-computer-guide-view.mjs'
 import { ACCT_TEXT, ACCT_TABS, acctSwitchTargets as acctSwitchTargetsOf } from '../../lib/mobile/mobile-acct.mjs'
 import { DEVICE_TEXT } from '../../lib/device/device-order.mjs'
 import { groupHeading, statusNote } from '../../lib/roster/tabs.mjs'
+import { nameplateView } from '../../lib/chat/actionbar.mjs'
 import { AsnNoticeList } from '../../lib/notice/notice-local.mjs'
 import { REPLACE_TEXT } from '../../lib/device/device-replace.mjs'
-import { emo } from '../../lib/chat/text.mjs'
+import { emo, plain } from '../../lib/chat/text.mjs'
 import { headTone } from '../../lib/call/head-tone.mjs'
 import { UNREAD_GROUP_KEY, UNREAD_GROUP_LABEL } from '../../lib/roster/recent.mjs'
 import { authApi } from '../../lib/core/tauri.mjs'
@@ -108,7 +109,7 @@ const app = createApp({
       refreshRooms, chatCards, decideCard, groupFlow, groupItems, pickGroup, unreadTotal, playNewVersion,
       tabHasDot, emptyText, avOf, avById, meAv, chatFriend, chatEmptyText, chatPlate, chatPaneEl,
       chatOffline, lineChat, offlineOpen, closeOffline, toggleOffline, onPhotoViewer, headTerm,
-      toggleHeadTerm, chatLog, openMember, pickOffline, openRoom, openChat, loadOlder, noticeChat, noticeLog,
+      toggleHeadTerm, chatLog, openMember, pickOffline, openRoom, openChat, openDeviceBuddy, chatBack, loadOlder, noticeChat, noticeLog,
       back, fourthPage, fourthTitle, tabIconOf, tabLabel, closePage, openBanner, bannerHandover, callApi,
       dictApi, onCallState, sendTo, nudgeTo, addBarRecord, sendAttachTo, bindLate: bindLate1
     } = useChats()
@@ -342,7 +343,7 @@ const app = createApp({
       PARTNER_NAME_MAX, lch, lchData, lchDevices, lchElig, lchFormErr, lchChoices, lchVendors, lchRow, lchAuto, lchPi, lchModel, reloadLchModels, pickLaunchVendor, PI_REMOTE_VERSION_NOTE, lchStep2, lchTitle, lchCanNext, nextLaunch, closeLaunch, openLaunch, pickLaunchDevice, submitLaunch, openLaunched,
       openMember, pickOffline, topGroups, rowPressOf, opsClickGuard, isChatPinned, opsTargetId, opsPinLabel, pickPin, unreadRows, unreadShown, UNREAD_GROUP_KEY, UNREAD_GROUP_LABEL, plusOpen, pickPlus, rooms, roomRows, roomsNote, roomsErr, roomsLoaded, refreshRooms, roomNote, openRoom, ROOM_GROUP_KEY, ROOM_GROUP_LABEL, roomEmptyText, groupFlow, groupItems, pickGroup, chatCards, decideCard, guides, guideOpen, openGuides, openGuide, about, openAboutLink, aboutLayout, aboutLogViewer, GUIDE_ENTRY_LABEL, GUIDE_ENTRY_SUB,
       leaveAsk, answerLeave, LEAVE_ASK_TEXT, leaveText,
-      friends, callApi, dictApi, speakApi, readVoices, onCallState, openChat, back, openBanner, bannerHandover, contextLabel, elevatedBadge, sendTo, nudgeTo, addBarRecord, sendAttachTo, loadOlder, refreshAll,
+      friends, callApi, dictApi, speakApi, readVoices, onCallState, openChat, openDeviceBuddy, chatBack, nameplateView, plain, back, openBanner, bannerHandover, contextLabel, elevatedBadge, sendTo, nudgeTo, addBarRecord, sendAttachTo, loadOlder, refreshAll,
       deviceListLayout, deviceDetailLayout, acctRowFp, acctRowBlocked, cloud, cloudSt, cloudLayout, CLOUD_TEXT, CLOUD_COPY_NOTE, CLOUD_INVITE_NOTE,
       settingRows, settingCat, settingTitle, openSetting, advVendor, isAdvanced, advancedLayout, openAdvanced, ADVANCED_TEXT, replaceSt, replaceCards, replacePick, replaceDo, replaceKeep, REPLACE_TEXT, noticeGos, goNotice, noticeChat, noticeLog, tabHasDot, rel, relLog, relNote, loadRel, playView, rowHasDot, openPlay, updateList, updateLayout, profileLayout, setAutoUpdate, avBusy, avMsg, selfHasUpload, pickAvatar, removeAvatar, accountText, loggingOut, doLogout,
     }

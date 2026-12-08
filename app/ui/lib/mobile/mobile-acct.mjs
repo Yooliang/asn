@@ -9,6 +9,10 @@ import { DEVICE_BLOCK_REASON, nodeLabelOf, rosterQuotaFor, rosterView } from '..
 import { isFinalStatus, remoteStatusText } from '../account/claude-accounts.mjs'
 import { QUOTA_NOTE } from '../account/account-quota.mjs'
 import { buildDeviceTree } from '../device/device-tree.mjs'
+import { deviceAsn } from '../device/presence.mjs'
+import { activeFriends } from '../partner/archive.mjs'
+import { EMPTY_PINS } from '../chat/chat-pins.mjs'
+import { rosterGroups } from './mobile.mjs'
 import { REPORT_RETRY_MS, shouldRetryReport } from '../device/device-state.mjs'
 import { nextReport } from '../core/report-reload.mjs'
 import { notTakenText, switchFailReason } from '../account/switch-result.mjs'
@@ -58,10 +62,16 @@ export function acctReportEntry(prev, outcome, now = Date.now()) {
 export const acctClaudeRemote = r => ({ loading: r?.loading === true, asnOnline: r?.asnOnline === true, reportedAt: r?.reportedAt ?? '', msg: r?.msg ?? '', list: (Array.isArray(r?.list) ? r.list : []).filter(a => a?.vendor === 'claude') })
 
 // roster：後台帳號列表（android_acct_roster，#374）；跟電腦版同一套 account-roster.mjs，讀不到（null）就退回各台自己回報的
-export function acctDeviceTree({ friends = [], nodeNames = null, nodeOrder = [], deviceOrder = [], shown = [], removed = [], selfNode = '', reports = {}, launchers = {}, machines = launchers, roster = null, now = Date.now(), cloudNodes = [], nodeFacts = null } = {}) {
+// 詳情頁另外要的兩欄（#2983）：
+//   asnVersion：這台正在跑的 ASN 版本（asn＝名單帶的各節點 ASN 列；沒有回報＝空字串）
+//   buddies：這台上面的夥伴，過濾與順序和手機名單同一套（不套搜尋字；pins＝名單的釘選）；手機類設備不列＝null
+export function acctDeviceTree({ friends = [], nodeNames = null, nodeOrder = [], deviceOrder = [], shown = [], removed = [], selfNode = '', reports = {}, launchers = {}, machines = launchers, roster = null, now = Date.now(), cloudNodes = [], nodeFacts = null, asn = {}, pins = EMPTY_PINS } = {}) {
   const rep = Object.fromEntries(Object.entries(reports).map(([k, r]) => [k, acctReportOf(r)]).filter(([, r]) => r))
-  return buildDeviceTree({ friends, nodeNames, nodeOrder, deviceOrder, shown, removed, selfNode, launchers, machines, reports: rep, roster, selfIsPhone: true, now, cloudNodes, nodeFacts }).map(d => ({
+  const groups = rosterGroups(activeFriends(friends), { selfNode, pins })
+  return buildDeviceTree({ friends, nodeNames, nodeOrder, deviceOrder, shown, removed, selfNode, launchers, machines, reports: rep, roster, selfIsPhone: true, now, cloudNodes, nodeFacts, asn }).map(d => ({
     ...d,
+    asnVersion: deviceAsn(asn?.[d.key])?.version ?? '',
+    buddies: d.kind === '手機' ? null : groups.find(g => g.node === d.key)?.items ?? [],
     // 手機（本機與別支）只顯示，不提供切換，也不顯示「ASN 沒有在線」的提示
     vendors: d.kind === '手機' ? d.vendors.map(v => ({ ...v, switchable: false, switchHint: '' })) : d.vendors,
   }))

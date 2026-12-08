@@ -302,11 +302,15 @@ test('#2604 結構：通知頁底部的去處列是 foot 錨點', () => {
   assert.match(read('pages/m/m.html'), /<ul class="m-notice-go" data-toast-anchor="foot"/)
 })
 
-test('#2604 結構：帳號頁底部的「關閉／返回」鈕（兩種畫面）都是 foot 錨點', () => {
+test('#2604 結構：帳號頁底部的控制項都是 foot 錨點——切換進度的「關閉／返回」鈕、設備詳情的改名與移除（#2983 起詳情沒有「關閉」鈕）', () => {
   const html = read('pages/m/m.html')
   const closes = [...html.matchAll(/<button[^>]*\bm-ops-cancel\b[^>]*@click="closePage"[^>]*>/g)].map(m => m[0])
-  assert.equal(closes.length, 2, '設備詳情、切換進度各一個（清單那一頁沒有）')
+  assert.equal(closes.length, 1, '只剩切換進度那一個（清單那一頁、設備詳情沒有）')
   assert.deepEqual(closes.filter(b => !/data-toast-anchor="foot"/.test(b)), [], '每一個都要是 foot 錨點')
+  const detail = read('parts/device-detail.mjs')
+  const stack = detail.slice(detail.indexOf('<section class="m-dv-node"'), detail.indexOf('// 「換新電腦」取代卡片共用元件'))
+  assert.match(stack, /<div data-toast-anchor="foot">\s*<form class="m-known-edit"[\s\S]*<div class="m-dv-btns m-dv-actions" v-else>/, '詳情最下面的改名表單／動作列包在 foot 錨點裡')
+  assert.equal(stack.match(/data-toast-anchor="foot"/g).length, 1)
 })
 
 test('設備與帳號的清單頁底部沒有「關閉」鈕（左上有返回）；帳號分頁底部也沒有要避開的開關（#2923 搬到進階設定的最上面）', () => {

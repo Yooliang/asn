@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { TEXT, NAME_MAX, fpSuffix, groupFp, makeKnownPeers, needsConfirm, normalizeList, peerOf, errorText } from '../../ui/lib/mobile/mobile-known-peers.mjs'; import { renameErrorText } from '../../ui/lib/notice/plain-errors.mjs'
-import { srcModule } from '../helpers/rs-module.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { srcModule } from '../helpers/rs-module.mjs'; import { jsSource } from '../helpers/js-module.mjs'; import { IDENTITY_TEXT } from '../../ui/lib/device/device-identity.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const FP = '0123456789abcdef'
@@ -22,7 +22,7 @@ test('文字：頂端條、浮層、按鈕都是繁體中文，名字和指紋�
   assert.equal(TEXT.expired, '太久沒選，請重新按「確認指紋」。')
   assert.equal(TEXT.forget, '忘記')
   for (const k of ['confirmed', 'unconfirmed', 'tagConfirmed', 'tagUnconfirmed']) assert.equal(TEXT[k], undefined, `${k} 換成指紋圖示（#1499）後不用了`)
-  assert.equal(TEXT.firstSeen('今天'), '第一次見到：今天')
+  assert.equal(TEXT.firstSeen, undefined, '#2983「第一次見到」搬到詳情的平台區'); assert.equal(IDENTITY_TEXT.firstSeen('2026/11/01'), '第一次見到 2026/11/01')
   assert.equal(TEXT.neverSeen, undefined, '#1829 「還沒連線過」使用者做不了什麼，整句收掉')
   assert.equal(TEXT.forgetThis, undefined, '詳情不再常駐「忘記這台」（#1860 C）')
   assert.equal(TEXT.reaccept, '重新認這台')
@@ -261,11 +261,11 @@ test('m.html：詳情——指紋只有確認過的才畫；沒確認只有「�
   const unconfirmedBranch = /v-else><fp-mark[\s\S]*?<\/p>/.exec(fpTpl)[0]
   assert.doesNotMatch(unconfirmedBranch, /fpShow|fingerprint/, '沒確認的不顯示也不碰指紋（只有灰色的指紋圖示）')
   assert.match(unconfirmedBranch, /<fp-mark kind="unconfirmed"/)
-  assert.match(stackPart, /<device-identity :identity="dev\.identity" :note="dev\.reportNote \? dev\.reportNote\.text : ''" :busy="Boolean\(dev\.reportNote && dev\.reportNote\.busy\)"><\/device-identity>/, '回報狀態那一行在詳情（#2158 改：讀取中／讀不到），由共用的辨認區元件顯示')
+  assert.match(stackPart, /<device-identity :identity="dev\.identity" [^>]*:note="dev\.reportNote \? dev\.reportNote\.text : ''" :busy="Boolean\(dev\.reportNote && dev\.reportNote\.busy\)"><\/device-identity>/, '回報狀態那一行在詳情（#2158 改：讀取中／讀不到），由共用的辨認區元件顯示')
   assert.match(unconfirmedBranch, /v-if="!known\.confirmed && canConfirm"[^>]*@click="\$emit\('confirm'\)">\{\{ texts\.confirmButton \}\}/, '確認按鈕只在沒確認、且平台有本人確認的辦法（biometric／qrScan）時出現')
   assert.equal((info.match(/confirmKnown\(/g) ?? []).length, 1)
   assert.doesNotMatch(info + fpTpl, /neverSeen/, '#1829 沒紀錄的電腦不再寫「還沒連線過」')
-  assert.match(fpTpl, /\{\{ texts\.firstSeen\(known\.firstSeen\) \}\}/)
+  assert.doesNotMatch(fpTpl, /firstSeen\(/, '#2983「第一次見到」在詳情的平台區，指紋列不重複寫'); assert.match(stackPart, /:first-seen-ms="!dev\.self && known \? known\.firstSeenMs : 0"/)
   assert.doesNotMatch(info, /forgetKnown\(/, '詳情裡沒有常駐的「忘記這台」（#1860 C）')
   assert.match(stackPart, /curCanRemove/, '隱藏與永久移除也在詳情'); assert.match(html, /@remove-ask="acctAskRemove"/)
   assert.match(info, /<asn-peer-fingerprint v-if="!acctCur\.self && curKnown"/, '手機自己沒有可顯示的指紋命令，不顯示')
