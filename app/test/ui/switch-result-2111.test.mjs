@@ -87,14 +87,14 @@ test('#2111 失敗原因逐種白話：不放代碼、狀態碼、英文原文',
     [{ error: 'acct_switch HTTP 404' }, '後台還沒支援切換帳號，請等後台更新後再試。'],
     [{ error: 'acct_switch HTTP 429 rate_limited' }, '這個小時切換太多次了，請稍後再試。'],
     [{ error: 'acct_switch HTTP 500 weird' }, '後台暫時回不來，請稍後再試。'],
-    [{ error: 'connection reset by peer' }, '切換沒有完成，請稍後再試。'],
+    [{ error: 'connection reset by peer' }, '請稍後再試。'],
     [{ error: '這個帳號存的登入不完整，請重新登入一次再加入' }, '這個帳號存的登入不完整，請重新登入一次再加入。'],
     [{ status: 'denied' }, '那台的使用者沒有同意。'],
     [{ status: 'failed', detail: 'login file locked' }, '那台沒有完成切換，請稍後再試。'],
     [{ status: 'failed', detail: '那台還沒加入帳號庫' }, '那台沒有完成切換：那台還沒加入帳號庫。'],
     [{ code: 'timeout' }, '那台沒有回應，請稍後再試。'],
     [{ code: 'missing' }, '查不到這次切換的結果，請稍後再試。'],
-    [undefined, '切換沒有完成，請稍後再試。'],
+    [undefined, '請稍後再試。'],
   ]
   for (const [f, want] of cases) assert.equal(switchFailReason(f), want, JSON.stringify(f))
 })

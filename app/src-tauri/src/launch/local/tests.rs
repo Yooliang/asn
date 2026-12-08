@@ -531,7 +531,7 @@ fn 退路主控台_一開就結束_回錯誤_不回開成功() {
     crate::launch::term::TEST_LOG.with(|l| l.borrow_mut().clear());
     let e = judge_console_open(Ok(4321), Some(1), "測試名").unwrap_err();
     assert_eq!(e, "測試名 一開就結束了（結束碼 1），沒有開起來。詳細原因已記在紀錄裡，請再試一次；還是不行請把紀錄交給維護的人。");
-    assert!(!e.contains(super::super::win_term::STARTED_BUT_FAILED) && !e.contains("沒能登記"), "不套那句講別件事的話：{e}");
+    assert!(!e.contains(super::super::win_term::STARTED_BUT_FAILED) && !e.contains("沒能記下"), "不套那句講別件事的話：{e}");
     assert!(!e.contains("ERROR") && !e.contains("codex") && !e.contains("asn-exit"), "畫面不放原文與內部用語：{e}");
     let log = crate::launch::term::TEST_LOG.with(|l| l.borrow().join("\n"));
     assert!(log.contains("測試名") && log.contains("結束碼 1"), "log 記結束碼：{log}");

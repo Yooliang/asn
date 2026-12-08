@@ -371,7 +371,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             let name = extra.label.clone().unwrap_or_default();
             if let Some((code, screen)) = self.early_exit(&w, &win.sock, pane_id, n, &|| partner_session_started(&name, spawned_ms)) {
                 let why = early_exit_failure(&DisplayName::new(&name), code, &screen, n);
-                // close_pane 一律回 Started（關窗失敗的說明接在後面）；程式自己結束要換成 Exited，才不會套上「沒能登記視窗」那句
+                // close_pane 一律回 Started（關窗失敗的說明接在後面）；程式自己結束要換成 Exited，才不會套上「沒能記下這扇視窗」那句
                 return Err(match close_pane(why) {
                     Started(m) => super::win_term::WinOpenError::Exited(m),
                     other => other,

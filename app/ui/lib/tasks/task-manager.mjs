@@ -37,6 +37,7 @@ export const TEXT = {
   noStop: '這一項不能從這裡停止',
   wake: '喚醒',
   noPlace: '還沒在名單上，稍後再試',
+  noManage: '這個視窗不能從這裡管理',   // 名單上有這一位，但它沒有可管理的選單（不是 AI 夥伴）
   noCode: '這個視窗是舊版開的，不能從這裡管理；請到那台電腦把它關掉，再重新開一個',
   noCodeWake: '這位是舊版開的，不能從這裡叫醒；請到那台電腦重新開一個',   // 視窗已經關了（叫醒、曾經開過）：不能再叫人去「關掉」
   wakeFail: '叫醒失敗，請稍後再試',
@@ -149,7 +150,7 @@ const VIEW_ONLY_WHY = {
 }
 
 // 清單這一列是名單上的哪一位：只認夥伴代號（Rust 端依對話編號問目錄補在列上；內建工作者由名單合成時帶上）。
-// 列上沒有代號就找不到人，不改用名字去猜（畫面上寫白話：還沒登記好）
+// 列上沒有代號就找不到人，不改用名字去猜（畫面上寫的是 TEXT.noCode：舊版開的）
 export const findFriend = (friends, selfNode, row) => {
   const pid = typeof row?.partner_id === 'string' ? row.partner_id : ''
   return pid ? (Array.isArray(friends) ? friends : []).find(f => f && f.node === selfNode && f.partnerId === pid) ?? null : null
@@ -181,7 +182,7 @@ export function stopPlan(row, ctx = {}) {
     const friend = findFriend(ctx.friends, ctx.selfNode, row)
     if (!friend) return { path, ok: false, reason: row.partner_id ? TEXT.noPlace : TEXT.noCode }
     const item = menuItems(friend, { ...(ctx.ops ?? {}), friends: ctx.friends, asn: ctx.asn }).find(i => i.key === 'close')
-    if (!item) return { path, ok: false, reason: '這個視窗不能從這裡管理' }
+    if (!item) return { path, ok: false, reason: TEXT.noManage }
     return { path, ok: item.ok, reason: item.ok ? '' : item.reason }
   }
   return { path: PATH.none, ok: false, reason: TEXT.noStop }
@@ -549,13 +550,13 @@ export function createTaskManager(deps) {
     setTimeout(() => { void refresh() }, 2500)
   }
 
-  // 叫醒一位：只認夥伴代號（畫面傳來的是清單那一列的代號）；沒有代號就說還沒登記好，不用名字找
+  // 叫醒一位：只認夥伴代號（畫面傳來的是清單那一列的代號）；沒有代號就說是舊版開的，不用名字找
   async function wake(partnerId) {
     if (state.busy) return
     const f = findFriend(getFriends(), getSelfNode(), { partner_id: partnerId })
     if (!f) { state.wakeNote = partnerId ? TEXT.noPlace : TEXT.noCodeWake; return }
     const it = menuItems(f, { ...getOpsCtx(), friends: getFriends() }).find(i => i.key === 'resume')
-    if (!it?.ok) { state.wakeNote = it?.reason || TEXT.noPlace; return }
+    if (!it?.ok) { state.wakeNote = it ? it.reason || TEXT.noPlace : TEXT.noManage; return }
     state.busy = true
     try {
       const v = await runOp(api, f, 'resume', {}, {})
@@ -577,7 +578,8 @@ export function createTaskManager(deps) {
     const known = (Array.isArray(state.snapshot?.known) ? state.snapshot.known : []).filter(k => !running.has(k.name)).map(k => {
       const f = findFriend(c.friends, c.selfNode, k)   // 電腦端回的「曾經開過」沒帶代號時（舊版）找不到人：不能叫醒，畫面講白話
       const it = f ? menuItems(f, { ...(c.ops ?? {}), friends: c.friends, asn: c.asn }).find(i => i.key === 'resume') : null
-      return { name: k.name, partnerId: k.partner_id ?? '', engine: engineText(k.engine), canWake: Boolean(it?.ok), why: it ? (it.ok ? '' : it.reason) : (k.partner_id ? TEXT.noPlace : TEXT.noCodeWake) }
+      const noItem = f ? TEXT.noManage : k.partner_id ? TEXT.noPlace : TEXT.noCodeWake
+      return { name: k.name, partnerId: k.partner_id ?? '', engine: engineText(k.engine), canWake: Boolean(it?.ok), why: it ? (it.ok ? '' : it.reason) : noItem }
     })
     return {
       open: state.open, loading: state.loading, error: state.error, loaded: state.snapshot !== null,

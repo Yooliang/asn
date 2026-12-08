@@ -12,10 +12,10 @@ fn _2358_換班接手_開窗格逾時但已記成暫時接不回_新視窗後來
     let r = rig(Opt::default());
     write_old_transcript(&r);
     rig_partner(&r, "目標");
-    *r.env.launch_err.lock().unwrap() = Some((PARKED_MSG.into(), true));   // 真的開窗層對 Parked 不套「沒能登記」那句，假環境也只放白話
+    *r.env.launch_err.lock().unwrap() = Some((PARKED_MSG.into(), true));   // 真的開窗層對 Parked 不套「沒能記下」那句，假環境也只放白話
     let res = r.run("handover", json!({ "note": "先看 PR 12。" }));
     assert_eq!(res.status, "ok", "新視窗已出現就是成功，不能被逾時的錯誤蓋成失敗：{}", res.detail);
-    assert!(!res.detail.contains("重開失敗") && !res.detail.contains("沒能登記"), "{}", res.detail);
+    assert!(!res.detail.contains("重開失敗") && !res.detail.contains("沒能記下"), "{}", res.detail);
     assert_eq!(res.result.unwrap()["session_id"].as_str(), Some("sid-new"));
     assert_eq!(r.launched().len(), 1, "只開一次，不另外再開第二份");
 }

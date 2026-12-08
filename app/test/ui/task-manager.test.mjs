@@ -136,7 +136,7 @@ test('名單上找不到對應的視窗時，停止反灰並說明', () => {
   assert.equal(p.reason, TEXT.noPlace)
 })
 
-test('認人只認夥伴代號：名字相同但代號不同的好友不會被當成它；列上沒有代號停止反灰並說還沒登記好', () => {
+test('認人只認夥伴代號：名字相同但代號不同的好友不會被當成它；列上沒有代號停止反灰並說是舊版開的', () => {
   // 名單上有同名的好友，但代號不是這一列的：不能拿名字去對
   const other = friend({ partnerId: PID(SELF, '另一位同名的') })
   const p = stopPlan(row(), ctx([other]))
@@ -341,7 +341,7 @@ test('喚醒失敗：畫面只有固定一句，細節進 log，不丟出未處�
   assert.equal(tm.view().busy, false)
 })
 
-test('叫醒只認夥伴代號：沒帶代號說還沒登記好、拿名字或不認得的代號說稍後再試，都不送請求；對的代號才送 resume', async () => {
+test('叫醒只認夥伴代號：沒帶代號說是舊版開的、拿名字或不認得的代號說稍後再試，都不送請求；對的代號才送 resume', async () => {
   const ran = []
   const tm = createTaskManager({
     api: { taskManagerList: async () => ({ rows: [], known: [{ name: '西川', partner_id: PID(SELF, '西川'), engine: 'claude' }] }) }, getFriends: () => [friend({ agent: '西川', status: 'offline' })], getSelfNode: () => SELF, getOpsCtx: () => OPS_OK, now: () => NOW,
@@ -359,7 +359,7 @@ test('叫醒只認夥伴代號：沒帶代號說還沒登記好、拿名字或�
   await tm.wake(PID(SELF, '西川'))
   assert.deepEqual(ran, [['西川', 'resume']])
   assert.equal(tm.view().wakeNote, '已喚醒')
-  // 電腦端回的「曾經開過」沒帶代號（舊版）：不能叫醒，畫面說還沒登記好
+  // 電腦端回的「曾經開過」沒帶代號（舊版）：不能叫醒，畫面說是舊版開的
   const old = createTaskManager({ api: { taskManagerList: async () => ({ rows: [], known: [{ name: '西川', engine: 'claude' }] }) }, getFriends: () => [friend({ agent: '西川', status: 'offline' })], getSelfNode: () => SELF, getOpsCtx: () => OPS_OK, now: () => NOW, setTimer: () => 1, clearTimer: () => {}, state: initialState(), log: () => {} })
   old.open()
   await new Promise(r => setTimeout(r, 5))
@@ -371,6 +371,16 @@ test('叫醒只認夥伴代號：沒帶代號說還沒登記好、拿名字或�
   await new Promise(r => setTimeout(r, 5))
   const u = unlisted.view().known[0]
   assert.deepEqual([u.canWake, u.why], [false, TEXT.noPlace])
+})
+
+test('_2720_名單上有這一位但它沒有可管理的選單：說不能從這裡管理，不說還沒在名單上', async () => {
+  const tm = createTaskManager({ api: { taskManagerList: async () => ({ rows: [], known: [{ name: '西川', partner_id: PID(SELF, '西川'), engine: 'claude' }] }) }, getFriends: () => [friend({ agent: '西川', engine: 'asn', status: 'offline' })], getSelfNode: () => SELF, getOpsCtx: () => OPS_OK, now: () => NOW, runOp: async () => { throw new Error('不該送出') }, setTimer: () => 1, clearTimer: () => {}, state: initialState(), log: () => {} })
+  tm.open()
+  await new Promise(r => setTimeout(r, 5))
+  const k = tm.view().known[0]
+  assert.deepEqual([k.canWake, k.why], [false, TEXT.noManage])
+  await tm.wake(PID(SELF, '西川'))
+  assert.equal(tm.view().wakeNote, TEXT.noManage)
 })
 
 test('停止失敗：確認框只寫固定一句，不顯示錯誤內文，細節進 log', async () => {

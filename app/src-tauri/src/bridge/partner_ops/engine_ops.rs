@@ -219,7 +219,7 @@ impl PartnerOps {
         let Some(me) = table.iter().find(|p| p.pid == pid) else { return failed("這個 pi 已經不在執行了（名單可能過期），所以沒有接手") };
         let args = pa::split_cmdline(&os.cmdline(pid).unwrap_or_default());
         if !super::procscan::is_pi_process(&me.name, &args) {
-            return failed("這個程序不是 pi（名單可能過期，或 pid 被別的程式用了），所以沒有接手");
+            return failed("找不到原本那個 pi 視窗（名單可能過期了），所以沒有接手");
         }
         let cwd = os.cwd(pid);
         // 同一個資料夾裡別的 pi（不含它自己）：有就無法確定是哪一段對話

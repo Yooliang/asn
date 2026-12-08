@@ -211,7 +211,7 @@ export default {
     { op: 'match', pat: /if \(props\.op !== 'info'\) \{[^\n]*emit\('run'[^\n]*emit\('close'\)/, why: '#1800 電腦版：非詳情的操作送出後對話框收起（發 run 事件），進度由提示列顯示；不再有進度版面', from: 'op-progress-inline-1800.test.mjs:125', lf: true },
     { op: 'match', pat: /@click="close">\{\{ T\.close \}\}</, why: '#1800 留框的進度：按鈕文字只能是「關閉」，不能有全形括號', from: 'op-progress-inline-1800.test.mjs:151', lf: true },
     { op: 'notMatch', pat: /emits: \['launch-new'\]/, why: '#1907 守門：狀態列（PartnerOpStrip 範本、list.html／actionbar 的 partner-op-strip、m.html 的 .m-ops-run）沒有任何按鈕', from: 'op-progress-inline-1800.test.mjs:305', lf: true },
-    { op: 'match', pat: /:class="text\.danger \? 'danger' : 'primary'"/, why: '移除（0.2 B3）的對話框：寫明會結束程序、對話清掉、工作資料夾的檔案留著、agents.json 那類不能移除；確認鍵是紅色', from: 'partner-ops-ui.test.mjs:228' },
+    { op: 'match', pat: /:class="text\.danger \? 'danger' : 'primary'"/, why: '移除（0.2 B3）的對話框：寫明會結束程序、對話清掉、工作資料夾的檔案留著、另外設定的那類不能移除；確認鍵是紅色', from: 'partner-ops-ui.test.mjs:228' },
     { op: 'match', pat: /piModels: \{ type: Function, default: null \}/, why: '接線：電腦版只有本機的 pi 視窗才查清單；選單外的不送；查不到退回輸入框並說明；手機照舊輸入框加說明', from: 'pi-model-picker.test.mjs:26' },
     { op: 'match', pat: /<optgroup v-for="g in pi\.groups"/, why: '接線：電腦版只有本機的 pi 視窗才查清單；選單外的不送；查不到退回輸入框並說明；手機照舊輸入框加說明', from: 'pi-model-picker.test.mjs:27' },
     { op: 'match', pat: /PI_MODEL_PICK_ERR/, why: '接線：電腦版只有本機的 pi 視窗才查清單；選單外的不送；查不到退回輸入框並說明；手機照舊輸入框加說明', from: 'pi-model-picker.test.mjs:28' },

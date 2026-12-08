@@ -131,7 +131,7 @@ fn valid_mail_id(id: &str) -> bool {
 /// 投遞一封信到某個視窗的收件匣（原子寫入）。信件編號相同就覆蓋（去重）；已在 done/ 的視為已處理，直接成功不再寫
 pub fn write_inbox(home: &Path, sid: &str, id: &str, to: &str, text: &str, now_ms: u64) -> Result<(), String> {
     if !valid_sid(sid) || !valid_mail_id(id) {
-        return Err("視窗或信件編號不合法".into());
+        return Err("這封信的資料不完整，沒有送出".into());
     }
     if text.len() > MAIL_MAX_BYTES {
         return Err("信太大，pi 收件匣不收".into());
@@ -225,7 +225,7 @@ impl Engine for PiEngine {
         let now = PiEngine::now();
         let ws = read_windows(&windows_dir(&self.home), now, crate::heartbeat::pid_alive);
         let w = ws.iter().find(|w| w.name == to).ok_or_else(|| format!("pi 視窗「{to}」不在線"))?;
-        let sid = w.session_id.clone().ok_or("pi 視窗沒有 session 編號")?;
+        let sid = w.session_id.clone().ok_or("pi 視窗還沒準備好收信")?;
         write_inbox(&self.home, &sid, id, to, text, now)?;
         self.ctx.log(format!("pi: mail id={id} spooled for {to}"));
         let _ = self.ctx.events.send(EngineEvent::Sent(id.to_string()));

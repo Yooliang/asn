@@ -114,7 +114,7 @@ fn 自帶終端已啟動之後才失敗_不走退路_不開第二份() {
     assert_eq!(h.got.lock().unwrap().len(), 1, "只開過一次");
 }
 
-/// 程式自己一開就結束：不走退路、不開第二份，字串原樣交給使用者，不套「沒能登記這扇視窗」那句（那句講的是另一件事）
+/// 程式自己一開就結束：不走退路、不開第二份，字串原樣交給使用者，不套「沒能記下這扇視窗」那句（那句講的是另一件事）
 #[test]
 fn 夥伴一開就結束_不走退路_不套登記失敗那句() {
     let noted = AtomicBool::new(false);
@@ -129,7 +129,7 @@ fn 夥伴一開就結束_不走退路_不套登記失敗那句() {
     .unwrap_err();
     assert_eq!(fb.get(), 0, "窗格已經開過又收掉：不能再開原生主控台");
     assert_eq!(e, said);
-    assert!(!e.contains(STARTED_BUT_FAILED) && !e.contains("沒能登記"), "{e}");
+    assert!(!e.contains(STARTED_BUT_FAILED) && !e.contains("沒能記下"), "{e}");
     assert!(!noted.load(Ordering::SeqCst));
     assert_eq!(h.got.lock().unwrap().len(), 1, "只開過一次");
 }

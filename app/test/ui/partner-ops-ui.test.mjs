@@ -213,13 +213,13 @@ test('內建通道工作者的「切換模型」對話框：說清楚只能選�
   assert.equal(opDialogText('model', '小甲', '', 'claude').placeholder, undefined, 'Claude 與 pi 的文字不變')
 })
 
-test('移除（0.2 B3）的對話框：寫明會結束程序、對話清掉、工作資料夾的檔案留著、agents.json 那類不能移除；確認鍵是紅色', () => {
+test('移除（0.2 B3）的對話框：寫明會結束程序、對話清掉、工作資料夾的檔案留著、另外設定的那類不能移除；確認鍵是紅色', () => {
   const t = opDialogText('remove', 'Grok', '工作機', 'acp')
   assert.equal(t.title, '移除')
   assert.equal(t.ok, '移除')
   assert.equal(t.danger, true, '確認鍵用紅色')
   const all = t.points.join('\n')
-  for (const re of [/結束它的程序/, /對話會清掉/, /工作資料夾裡的檔案留著/, /agents\.json/]) assert.match(all, re)
+  for (const re of [/結束它的程序/, /對話會清掉/, /工作資料夾裡的檔案留著/, /另外設定的工作者不能從這裡移除/]) assert.match(all, re)
   assert.match(fs.readFileSync(new URL('../../ui/themes/base/style.css', import.meta.url), 'utf8'), /\.aero-btn\.danger\{/)
   assert.match(fs.readFileSync(new URL('../../ui/pages/m/m.html', import.meta.url), 'utf8'), /'m-danger': ops\.phase === 'close' \|\| opsText\.danger/)
 })
@@ -234,7 +234,7 @@ test('已停止（0.2 B3）：名單狀態 stopped 不當成線上；內建通�
   assert.match(items.find(i => i.key === 'model').reason, /已停止，先按「重開」/)
 })
 
-test('內建通道工作者改名（B5，#266）的對話框：寫明對話保留、短暫重開、舊名的信會轉、忙時不能改、設定檔裡的要到電腦上改', () => {
+test('內建通道工作者改名（B5，#266）的對話框：寫明對話保留、短暫重開、舊名的信會轉、忙時不能改、另外設定的要找管理者', () => {
   const t = opDialogText('rename', 'Gemini', '工作機', 'acp')
   const all = t.points.join('\n')
   assert.equal(t.ok, '改名')
@@ -242,7 +242,7 @@ test('內建通道工作者改名（B5，#266）的對話框：寫明對話保�
   assert.match(all, /短暫重開/)
   assert.match(all, /舊名字的信/)
   assert.match(all, /處理信件時不能改/)
-  assert.match(all, /agents\.json.*改設定檔/)
+  assert.match(all, /另外設定的工作者不能從這裡改名，請告訴管理者處理/)
 })
 
 test('pi 改名（0.2 A4）的對話框：寫明不關視窗、重開後名字還在、忙時排隊、要新版擴充；Claude 的改名文字不變', () => {

@@ -217,7 +217,7 @@ pub fn adopt_pane(
     config: &LaunchConfig,
 ) -> Result<AdoptedSession, String> {
     if pid == 0 {
-        return Err("程序編號不合法".into());
+        return Err("這一列的資料不完整，請重新打開清單再試".into());
     }
     let sock = wezterm::sock_path(home, pid);
     if !fs.exists(&sock) {
@@ -227,7 +227,7 @@ pub fn adopt_pane(
         return Err("這個 WezTerm 視窗已經不在執行".into());
     };
     if now != started_ms {
-        return Err("程序建立時間不符（這個編號可能已被別的程式重用）".into());
+        return Err("這個視窗已經不是原本那一個了，請重新打開清單再試".into());
     }
     let panes = w.list(&sock)?;
     let Some(pane) = panes.iter().find(|p| p.pane_id == pane_id) else {
@@ -275,11 +275,11 @@ pub fn fetch_live_pane(w: &WezTerm<'_>, win: &Window, pane_id: u64, runner: &dyn
         return Err("這個 WezTerm 視窗已經不在執行".into());
     };
     if now != was {
-        return Err("程序建立時間不符（這個編號可能已被別的程式重用）".into());
+        return Err("這個視窗已經不是原本那一個了，請重新打開清單再試".into());
     }
     let panes = w.list(&win.sock)?;
     let Some(pane) = panes.iter().find(|p| p.pane_id == pane_id).cloned() else {
-        return Err("這個窗格已經不存在（編號可能被重用）".into());
+        return Err("這個窗格已經不存在，請重新打開清單再試".into());
     };
     Ok(LivePane { pane, started_ms: now })
 }

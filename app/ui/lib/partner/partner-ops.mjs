@@ -446,14 +446,13 @@ export const NO_PARTNER_WINDOW_HEAD = '找不到這位夥伴的視窗'
 export const NO_PARTNER_ID_HEAD = '找不到這個操作要對哪一位夥伴做'
 // 另外設定的夥伴（寫在電腦設定檔裡）不能由 ASN 改名、移除（Rust 端 acp_admin.rs 的兩句，句首同字，測試對照）：句尾已經寫了「請告訴管理者」，再按也沒用
 export const OUTSIDE_CONFIG_HEAD = '這位是另外設定的'
-// 移除做到一半的三句（程序已停掉、工作者已從清單拿掉，再按只會得到「找不到這個工作者」）、設定重複那一句、記不下模型那一句：
-// 再按也沒用，句尾都叫人告訴管理者（Rust 端 acp_admin.rs／acp_worker.rs，句首同字，測試對照）
+// 移除做到一半的三句（程序已停掉、工作者已從清單拿掉，再按只會得到「找不到這個工作者」）、設定重複那一句：
+// 再按也沒用，句尾都叫人告訴管理者（Rust 端 acp_admin.rs，句首同字，測試對照）
 export const REMOVE_HALF_HEAD = '這位已經停掉了'
 export const KEY_SHARED_HEAD = '有兩位工作者的設定重複了'
-export const MODEL_NOT_SAVED_HEAD = '這位夥伴的設定不完整或和別位重複'
 // 換班重開兩次都沒開成（#3065，Rust 端 reopen_retry.rs 的 NOT_OPENED_TWICE 含這幾個字，測試對照）：舊視窗已經關了，再按換班只會找不到視窗；句尾自己寫了怎麼做
 export const NOT_OPENED_TWICE_HEAD = '新視窗兩次開啟失敗'
-const NO_RETRY_HEADS = [NOT_OPENED_TWICE_HEAD, NO_PARTNER_WINDOW_HEAD, NO_PARTNER_ID_HEAD, OUTSIDE_CONFIG_HEAD, REMOVE_HALF_HEAD, KEY_SHARED_HEAD, MODEL_NOT_SAVED_HEAD, NOT_PAIRED_YET_TEXT, NOT_PAIRED_YET_DESKTOP_TEXT]   // 電腦句（#2735）只是反灰原因，正常不會從電腦端退回；萬一電腦版的操作也撞到，同樣是死路句； 最後一句是 #2727 剛開不久（Rust 端 addressed.rs 的 NOT_PAIRED_YET，逐字相同，測試對照）；句首辨認，與其他死路句同一份判斷
+const NO_RETRY_HEADS = [NOT_OPENED_TWICE_HEAD, NO_PARTNER_WINDOW_HEAD, NO_PARTNER_ID_HEAD, OUTSIDE_CONFIG_HEAD, REMOVE_HALF_HEAD, KEY_SHARED_HEAD, NOT_PAIRED_YET_TEXT, NOT_PAIRED_YET_DESKTOP_TEXT]   // 電腦句（#2735）只是反灰原因，正常不會從電腦端退回；萬一電腦版的操作也撞到，同樣是死路句； 最後一句是 #2727 剛開不久（Rust 端 addressed.rs 的 NOT_PAIRED_YET，逐字相同，測試對照）；句首辨認，與其他死路句同一份判斷
 export const isNoPartnerTarget = detail => { const d = String(detail ?? ''); return NO_RETRY_HEADS.some(h => d.includes(h)) }
 export function isNoRecord(detail) {
   const d = String(detail ?? '').replace(/\s+/g, ' ').trim()

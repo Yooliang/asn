@@ -10,7 +10,7 @@ import { isValidModelId } from '../launch/model-id.mjs'
 import { remoteLaunchModelChoice } from '../launch/remote-launch-models.mjs'
 import { PARTNER_NAME_MAX } from '../partner/partner-name.mjs'
 import { resolveTyped } from '../partner-id.mjs'
-import { OFFLINE_TEXT, isOffline } from '../notice/plain-errors.mjs'
+import { BAD_REQUEST_TEXT, OFFLINE_TEXT, isOffline } from '../notice/plain-errors.mjs'
 
 export const REASON = {
   needLogin: '要先登入，才能替電腦開新夥伴',
@@ -163,7 +163,7 @@ export const CODE_TEXT = {
   not_found: '找不到這台電腦',
   no_launcher: REASON.closed,
   bad_name: NAME_RULE_ERR,
-  bad_profile: '這台電腦沒有這個模型（可能剛換過設定），請重新整理後再選',
+  bad_profile: '這台電腦沒有這個模型（可能剛換過設定），請重新選一次',
   bad_cwd: '工作資料夾不在這台電腦允許的清單裡',
   bad_first_message: `第一句話最多 ${FIRST_MAX} 字`,
   bad_pi_model: 'pi 的模型不對，請重新選一次',
@@ -171,7 +171,7 @@ export const CODE_TEXT = {
   model_unsupported: '那台電腦的 ASN 版本還不支援指定型號，請先更新',
   name_taken: '這台電腦已經有同名的夥伴，換個名字',
   rate_limited: '這台電腦這個小時開太多夥伴了，稍後再試',
-  bad_request: '送出的內容不合格',
+  bad_request: BAD_REQUEST_TEXT,
   internal: 'ASN 暫時有問題，稍後再試',
 }
 export function launchErrorText(msg) {

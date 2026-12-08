@@ -736,7 +736,7 @@ fn 規則1_記錄沒有_sessionid_或程序已死_不動手() {
     write_session(&r.sessions, 220, "", "目標", "idle", r.work.to_str().unwrap());
     let res = r.run("close", json!({}));
     assert_eq!(res.status, "failed");
-    assert!(res.detail.contains("沒有編號"), "{}", res.detail);
+    assert!(res.detail.contains("讀不到這個視窗的對話資料"), "{}", res.detail);
     write_session(&r.sessions, 220, "sid-220", "目標", "idle", r.work.to_str().unwrap());
     r.os().alive.lock().unwrap().remove(&220);
     assert_eq!(r.run("close", json!({})).status, "failed");

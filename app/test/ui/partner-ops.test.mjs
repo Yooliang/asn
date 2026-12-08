@@ -398,7 +398,7 @@ test('內建通道工作者的改名（B5，#266）：在線可用、已停止�
   assert.match(opFormError(f, 'rename', { newName: '-壞' }, item(f)), /名字/)
   assert.match(opFormError(f, 'rename', { newName: 'Gemini' }, item(f)), /一樣/)
   // 寫在 agents.json 的：名單分不出來，由電腦端回簡短說明，畫面照實顯示
-  for (const m of ['這位是另外設定的，請告訴管理者改名','改名失敗，已恢復原名', '改名失敗，有檔案沒改回', '還沒有對話，請先寄一封信給它', '已停止，請先重開', '名字只能用英數、中文、連字號']) {
+  for (const m of ['這位是另外設定的，請告訴管理者改名', '改名失敗，已恢復原名', '改名失敗，有檔案沒改回', '還沒有對話，請先寄一封信給它', '已停止，請先重開', '名字只能用英數、中文、連字號']) {
     assert.equal(opErrorText(m), m)
     assert.ok(m.length <= 20, m)
   }

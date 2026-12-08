@@ -94,7 +94,7 @@ pub const ROSTER_UNREADABLE: &str = "這台電腦暫時讀不到夥伴的記錄�
 const RENAME_OUTSIDE_CONFIG: &str = "這位是另外設定的，請告訴管理者改名";
 /// 移除被擋：同上
 const REMOVE_OUTSIDE_CONFIG: &str = "這位是另外設定的，不能從這裡移除，請告訴管理者處理";
-/// 移除做到一半失敗的三句畫面句（錯誤原文只進 log）。前端會把超過 80 字的換成「送出失敗，請稍後再試」，蓋掉「已結束程序」，所以都要在 80 字內
+/// 移除做到一半失敗的三句畫面句（錯誤原文只進 log）。前端會把超過 80 字的換成「送出失敗，請稍後再試」，蓋掉「這位已經停掉了」，所以都要在 80 字內
 /// 工作者此時已從清單拿掉，再按一次只會得到「找不到這個工作者」，所以三句都不叫人重試；句首同前端 `REMOVE_HALF_HEAD`（測試對照）
 const REMOVE_HALF_PARTNERS: &str = "這位已經停掉了，但「開新夥伴」的記錄沒清乾淨，請告訴管理者處理";
 const REMOVE_HALF_ADOPTED: &str = "這位已經停掉了，但接手夥伴的記錄沒清乾淨，請告訴管理者處理";
@@ -412,24 +412,25 @@ impl AcpAdmin for AcpAdminImpl {
         self.workers.lock().unwrap().retain(|s| s.key != *key);
         let _ = self.events.send(EngineEvent::RosterChanged);
         // 2. 刪名冊；3. 刪記下的模型。哪一步失敗就照實說做到哪裡
-        // 錯誤原文（作業系統／解析器的英文、帶路徑）只進 log，畫面用固定白話句
-        let half = |screen: &'static str, e: String| {
+        // 錯誤原文（作業系統／解析器的英文、帶路徑）只進 log，畫面用固定白話句。log 另外寫維運要知道的後果：
+        // 開機是照兩份記錄把工作者建回來的，記錄沒清掉重啟後它會回來；只剩模型沒清掉不會
+        let half = |screen: &'static str, left: &'static str, e: String| {
             if let Some(env) = &self.adopt {
-                env.store.note(format!("acp: 移除時{screen}：{e}"));
+                env.store.note(format!("acp: 移除只做到一半，程序已結束；{left}：{e}"));
             }
             screen.to_string()
         };
         if in_partners {
-            super::partner_queue::forget(&self.partners_file, key).map_err(|e| half(REMOVE_HALF_PARTNERS, e))?;
+            super::partner_queue::forget(&self.partners_file, key).map_err(|e| half(REMOVE_HALF_PARTNERS, "「開新夥伴」的記錄沒清掉，重啟 ASN 後它會回來", e))?;
         }
         if in_adopted {
             edit_adopted(&self.adopted_file, |arr| {
                 drop_rows(arr, key);
                 Ok(())
             })
-            .map_err(|e| half(REMOVE_HALF_ADOPTED, e))?;
+            .map_err(|e| half(REMOVE_HALF_ADOPTED, "接手夥伴的記錄沒清掉，重啟 ASN 後它會回來", e))?;
         }
-        super::acp_models::remove(&self.models_file, key).map_err(|e| half(REMOVE_HALF_MODEL, e))?;
+        super::acp_models::remove(&self.models_file, key).map_err(|e| half(REMOVE_HALF_MODEL, "記下的模型沒清掉（工作者不會再回來）", e))?;
         Ok(json!({ "kind": "acp", "pid": pid, "removed": true }))
     }
 
@@ -697,6 +698,24 @@ mod tests {
             std::fs::write(bad, good).unwrap();
             remove_keyless(&p, &a).unwrap();
             assert!(keyless_list(&none, &p, &a).removable.is_empty());
+        }
+    }
+
+    // 還原驗證：把 move_files 改成回 fail 的標籤（例如 `r.map_err(|e| e)`），這支會紅
+    #[test]
+    fn _2720_改名時記錄寫不進去_內部說法只進記錄_畫面回固定白話句() {
+        let d = tempfile::tempdir().unwrap();
+        let logs = Arc::new(Mutex::new(Vec::<String>::new()));
+        let sink = logs.clone();
+        let store = Store::open(d.path().join("sessions.json"), Arc::new(move |m| sink.lock().unwrap().push(m)));
+        let (events, _rx) = tokio::sync::mpsc::unbounded_channel();
+        let admin = AcpAdminImpl { workers: Default::default(), adopt: None, models_file: d.path().join("m.json"), partners_file: d.path().join("p.json"), adopted_file: d.path().join("a.json"), renames_file: d.path().join("r.json"), events };
+        // 兩份記錄裡都沒有這一位：第一步就寫不進去
+        for (roster, label) in [(Roster::Partners, "名冊寫不進去"), (Roster::Adopted, "接手名冊寫不進去")] {
+            logs.lock().unwrap().clear();
+            let e = admin.move_files(&store, roster, &WorkerKey::new("k1").unwrap(), "甲", "乙").unwrap_err();
+            assert_eq!(e, RENAME_FAILED);
+            assert!(logs.lock().unwrap().iter().any(|l| l.contains(label)), "細節記在 log：{:?}", logs.lock().unwrap());
         }
     }
 
