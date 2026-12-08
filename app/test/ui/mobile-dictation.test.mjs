@@ -102,6 +102,7 @@ test('出錯顯示中文原因：沒聽到、忙碌、沒權限、沒網路、�
     native.emit({ t: 'error', kind })
     assert.equal(d.state.phase, 'idle', kind)
     assert.equal(d.state.note, DICT_NOTES[kind], kind)
+    assert.equal(d.state.noteFail, kind === 'denied' || kind === 'language', kind)
     assert.match(d.state.note, /[一-鿿]/)
     assert.deepEqual(texts, [])
   }

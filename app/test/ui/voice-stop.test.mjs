@@ -232,7 +232,7 @@ test('語音狀態文字放在底下狀態列（走底部條的固定函式）�
   assert.ok(!s.includes('class="voice-note"'), '輸入框上方不再有 voice-note')
   const bar = s.slice(s.indexOf('<div class="typing"'), s.indexOf('<teleport'))
   assert.ok(!bar.includes('voiceNote') && !bar.includes('remoteBar') && !bar.includes('stopTyping'), '條上的範本不自己判斷語音提示與遠端狀態，也沒有結束打字的鈕')
-  assert.match(s, /say\(\{ key: 'voice', text, tone: voiceNoteTone\(text\), priority: BAR_PRIORITY\.voice, seconds: 0, record: fresh \? undefined : false \}\)/, '語音提示用語音的優先級說（只有這個窗格看得到、且是新發生的才留記錄）')
+  assert.match(s, /say\(\{ key: 'voice', text, tone: voiceFail\.value \? 'fail' : 'plain', priority: BAR_PRIORITY\.voice, seconds: 0, record: fresh \? undefined : false \}\)/, '語音提示用語音的優先級說（只有這個窗格看得到、且是新發生的才留記錄）')
   const { BAR_PRIORITY } = await import('../../ui/lib/status/bar-status.mjs')
   assert.ok(BAR_PRIORITY.remoteTyping > BAR_PRIORITY.voice && BAR_PRIORITY.voice > BAR_PRIORITY.remoteHint, '打字警示 → 語音提示 → 其他遠端提示')
 })

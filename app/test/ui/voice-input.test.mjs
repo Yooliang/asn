@@ -5,16 +5,16 @@ import { VoiceInput } from '../../ui/lib/voice/voice-input.mjs'
 import { build } from '../audio-helpers.mjs'
 
 function rig({ take, say = '你好嗎', tailMs = 0, micStartError = null } = {}) {
-  const log = [], notes = [], texts = []
+  const log = [], notes = [], texts = [], reds = []   // reds：被標成失敗的提示
   const r = {
-    log, notes, texts, wavs: [], micStops: 0, micStarts: 0,
+    log, notes, texts, reds, wavs: [], micStops: 0, micStarts: 0,
     mic: {
       start: async () => { r.micStarts++; if (micStartError) throw new Error(micStartError) },
       stop: async () => { r.micStops++; return take },
     },
     transcribe: async wav => { r.wavs.push(wav); if (say instanceof Error) throw say; return say },
   }
-  r.input = new VoiceInput({ mic: r.mic, transcribe: r.transcribe, tailMs, wait: async () => {}, setTimer: () => 0, clearTimer: () => {}, onState: s => log.push(s), onNote: n => notes.push(n), onText: t => texts.push(t) })
+  r.input = new VoiceInput({ mic: r.mic, transcribe: r.transcribe, tailMs, wait: async () => {}, setTimer: () => 0, clearTimer: () => {}, onState: s => log.push(s), onNote: (n, fail) => { notes.push(n); if (fail) reds.push(n) }, onText: t => texts.push(t) })
   return r
 }
 const speech = () => build([1, 0.003, false], [1.5, 0.1, true], [3, 0.003, false])
@@ -55,6 +55,15 @@ test('完全靜音與太短的錄音也不送辨識', async () => {
     await r.input.toggle(); await r.input.toggle()
     assert.equal(r.wavs.length, 0)
     assert.equal(r.notes.at(-1), note)
+    assert.deepEqual(r.reds, note === '說話時間太短。' ? [note] : [], note)
+  }
+})
+
+test('辨識逾時照舊當一般提示；後台其他錯誤算失敗', async () => {
+  for (const [msg, reds] of [['辨識逾時', []], ['錄音太長（上限 60 秒）', ['錄音太長（上限 60 秒）']]]) {
+    const r = rig({ take: speech(), say: new Error(msg) })
+    await r.input.toggle(); await r.input.toggle()
+    assert.deepEqual(r.reds, reds, msg)
   }
 })
 
@@ -85,6 +94,7 @@ test('麥克風開不起來：顯示原因、維持 idle', async () => {
   assert.equal(await r.input.toggle(), false)
   assert.equal(r.input.state, 'idle')
   assert.equal(r.notes.at(-1), '麥克風沒有授權。')
+  assert.deepEqual(r.reds, ['麥克風沒有授權。'], '只有失敗那一句算失敗，「準備麥克風」不算')
 })
 
 test('取消：停掉麥克風、什麼都不送', async () => {

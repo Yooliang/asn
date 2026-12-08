@@ -3,6 +3,7 @@
 // 金鑰與網路都在 Rust 端：這裡只送「要念的文字」、拿「base64 音檔」；語音輸入的聲音只交給本機的辨識引擎。
 import { TtsPlayer } from './tts-player.mjs'
 import { VoiceInput } from './voice-input.mjs'
+import { setNote } from './voice-note.mjs'
 import { createCallSession, isCallActive } from '../call/call-session.mjs'
 import { makeVoiceApi } from '../core/tauri.mjs'
 import { plainMessage } from '../notice/plain-errors.mjs'
@@ -15,6 +16,7 @@ export function createVoiceUi({ invoke, hub = null, createMic, createAudio, reac
     tts: { key: '', phase: 'idle', error: '' },
     mic: { phase: 'idle' },
     note: '',                 // 輸入框旁的提示（聆聽中、辨識中、錯誤…）
+    noteFail: false,          // 上面那一句算不算失敗（由 setNote 一起換）
     install: { needed: false, busy: false, text: '' },   // 語音輸入還沒下載辨識引擎／模型時的提示
   })
 
@@ -33,7 +35,7 @@ export function createVoiceUi({ invoke, hub = null, createMic, createAudio, reac
     },
     onCancelRecognize: () => { void Promise.resolve().then(() => api.sttCancel()).catch(() => { /* 取消辨識失敗不影響畫面（結果本來就丟棄）；出口已把失敗寫進 log */ }) },   // 請 Rust 端結束正在跑的辨識程式
     onState: s => { state.mic.phase = s },
-    onNote: t => { state.note = t },
+    onNote: (t, fail) => setNote(state, t, fail),
     log,
   })
 
@@ -61,21 +63,21 @@ export function createVoiceUi({ invoke, hub = null, createMic, createAudio, reac
     /** 麥克風按鈕：第一次用要先下載；之後點一下開始、再點一下結束；準備中或辨識中再點一下＝取消。
      *  辨識完的文字交給 onText（填進輸入框，不送出）。狀態只看 VoiceInput 本身，錄音中的點擊不會再等任何東西。 */
     async toggleMic(onText) {
-      if (isCallActive()) { state.note = '通話中，不能同時用語音輸入。'; return undefined }
+      if (isCallActive()) { setNote(state, '通話中，不能同時用語音輸入。', true); return undefined }
       if (input.state !== 'idle') { if (onText) pendingText = onText; return input.toggle() }
-      if (checking) { checkGen++; checking = false; state.mic.phase = 'idle'; state.note = ''; return undefined }   // 還在檢查時又點＝取消
+      if (checking) { checkGen++; checking = false; state.mic.phase = 'idle'; setNote(state, ''); return undefined }   // 還在檢查時又點＝取消
       if (!sttReady) {
         const g = ++checkGen
-        checking = true; state.mic.phase = 'starting'; state.note = '準備中…再按一下取消'
+        checking = true; state.mic.phase = 'starting'; setNote(state, '準備中…再按一下取消')
         let st, timer
         try {
           const late = new Promise((_, rej) => { timer = setTimeout(() => rej(new Error('語音功能沒有回應，請再試一次。')), 5000); timer?.unref?.() })
           st = await Promise.race([Promise.resolve().then(() => api.sttStatus()), late])
-        } catch (e) { if (g === checkGen) { checking = false; state.mic.phase = 'idle'; state.note = plainMessage(e) }; return undefined }
+        } catch (e) { if (g === checkGen) { checking = false; state.mic.phase = 'idle'; setNote(state, plainMessage(e), true) }; return undefined }
         finally { clearTimeout(timer) }
         if (g !== checkGen) return undefined   // 等的時候被取消了
         checking = false
-        if (!st.ready) { state.mic.phase = 'idle'; state.install.needed = true; state.note = ''; return undefined }
+        if (!st.ready) { state.mic.phase = 'idle'; state.install.needed = true; setNote(state, ''); return undefined }
         sttReady = true
       }
       state.install.needed = false
@@ -114,8 +116,8 @@ export function createVoiceUi({ invoke, hub = null, createMic, createAudio, reac
       if (state.install.busy) return
       state.install.busy = true; state.install.text = '準備下載…'
       await trackProgress()
-      try { await api.sttInstall(); state.install.needed = false; state.note = '語音輸入準備好了，按麥克風開始說話。' }
-      catch (e) { state.note = plainMessage(e) }
+      try { await api.sttInstall(); state.install.needed = false; setNote(state, '語音輸入準備好了，按麥克風開始說話。') }
+      catch (e) { setNote(state, plainMessage(e), true) }
       finally { state.install.busy = false; state.install.text = '' }
     },
     dismissInstall: () => { state.install.needed = false },
