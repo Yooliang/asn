@@ -1,6 +1,7 @@
 // 視窗外框與音效兩個設定的純邏輯（介面與測試共用，不碰 DOM、不碰 Tauri）。
 import { isAsnWindow, withoutAsn } from '../roster/roster.mjs'
 import { isMergedAway } from '../notice/notice.mjs'
+import { isArchived } from '../partner/archive.mjs'
 
 // 視窗外框：custom＝ASN 自己畫的 Aero 風標題列與邊框（預設，不用 Windows 原生外框）；native＝Windows 原生外框
 export const FRAMES = ['custom', 'native']
@@ -45,5 +46,5 @@ export const CLOSE_LABEL = { tray: '縮到系統匣', quit: '結束程式' }
 // 讀回存檔：只有明確寫 quit 才結束；沒有這個欄位的舊存檔、壞值一律縮到系統匣
 export const normalizeClose = v => (v === 'quit' ? 'quit' : 'tray')
 
-// 系統匣圖示上的未讀總數：只算正整數，其餘（壞值、負數、小數）當 0
-export const totalUnread = friends => (Array.isArray(friends) ? friends : []).filter(f => !isAsnWindow(f) && !isMergedAway(f)).reduce((n, f) => n + (Number.isInteger(f?.unread) && f.unread > 0 ? f.unread : 0), 0)   // 含「通知」對話的未讀
+// 系統匣圖示上的未讀總數：只算正整數，其餘（壞值、負數、小數）當 0；已封存的不算（名單上看不到那一列，asn#3003）
+export const totalUnread = friends => (Array.isArray(friends) ? friends : []).filter(f => !isAsnWindow(f) && !isMergedAway(f) && !isArchived(f)).reduce((n, f) => n + (Number.isInteger(f?.unread) && f.unread > 0 ? f.unread : 0), 0)   // 含「通知」對話的未讀

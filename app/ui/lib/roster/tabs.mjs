@@ -5,6 +5,7 @@ import { ACTIVITY_LEVELS, activityRank, levelOf } from './activity.mjs'
 import { applyDeviceOrder, deviceFriends, isDeviceHidden, isDeviceRemoved } from '../device/device-order.mjs'
 import { modelVendorKey } from './vendor-icons.mjs'
 import { STATUS_NOTE } from '../partner/partner-status.mjs'
+import { isArchived } from '../partner/archive.mjs'
 
 // 名單上方的四個大分頁（0.2.18，和手機同樣的字、同樣的順序；#1429 起順序是夥伴、對話、設定、通知）：對話＝活動中的對話（夥伴與群組）；夥伴＝依設備分組的全部夥伴（左邊直排的設備頁籤在這一頁裡）；
 // 通知＝系統通知（方案 A：不出現在名單與對話分頁）；設定＝設定分類（使用指引是其中一列）。
@@ -68,7 +69,7 @@ export function deviceTabs(friends, { selfNode, selfName = '', nodeNames = null,
     if (isAsnWindow(f)) continue   // ASN 視窗隱藏：設備頁籤照開，但不算進人數與未讀
     t.total++
     if (isDeviceLiveStatus(f.status)) t.online++   // 設備頁籤排序：有人在線的設備在前（設備層級，跟設備頁同一份判斷）
-    t.unread += f.unread || 0
+    if (!isArchived(f)) t.unread += f.unread || 0   // 已封存的收在收合的「已封存」裡，算進紅點會找不到是誰（asn#3003）
   }
   const rank = new Map(nodeOrder.map((k, i) => [k, i]))
   const rest = [...by.values()].filter(t => t.key !== selfNode)

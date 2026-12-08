@@ -3,6 +3,7 @@ import { isAsnWindow, withoutAsn } from './roster.mjs'
 import { applyDeviceOrder } from '../device/device-order.mjs'
 import { deviceNameOf, unnamedLabelOf } from '../device/device-known.mjs'
 import { ACTIVITY_LEVELS, activityRank, levelOf } from './activity.mjs'
+import { isArchived } from '../partner/archive.mjs'
 import { DEVICE_TAB_MAX, deviceTabs, displayVendorKey, engineKey, engineLabel, engineRank, groupInDevice, shortOf } from './tabs.mjs'
 
 export const DIMS = [{ key: 'status', label: '活躍度' }, { key: 'engine', label: '廠商' }, { key: 'device', label: '設備' }]
@@ -32,7 +33,7 @@ export const withTabDim = (cur, tabDim) => normalizeDims({ ...cur, tabDim })
 
 // 夥伴層級的「非離線」（左邊頁籤依引擎／狀態分時一位位夥伴的人數），不是設備在線：沒帶 status 的舊資料照舊算線上，所以不用設備層級的在線白名單（roster.mjs，#1830）
 const online = f => f.status !== 'offline'
-const sumTab = (t, friends) => { for (const f of friends) { t.total++; if (online(f)) t.online++; t.unread += f.unread || 0 } return t }
+const sumTab = (t, friends) => { for (const f of friends) { t.total++; if (online(f)) t.online++; if (!isArchived(f)) t.unread += f.unread || 0 } return t }   // 已封存的不算進紅點（asn#3003）
 
 // 頁籤清單 { all, visible, more }；每項 { key, label, short, dot, unread, online, total, empty }
 // 設備：本機第一、照名單順序、消失但有紀錄的排最後；廠商：Claude、Gemini、Grok、Codex、DeepSeek、其他字母、「其他」最後；狀態：固定四個。
