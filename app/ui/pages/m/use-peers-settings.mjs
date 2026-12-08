@@ -62,9 +62,9 @@ export function usePeersSettings({ playNewVersion, noticeLog, fourthPage }) {
     const guideOpen = computed(() => (fourthPage.value?.kind === 'guide' ? phoneGuide(fourthPage.value.guide) : null))
     // 設定分頁＝分類列表（每列一行目前值），點一列在設定分頁上打開該項的內頁（左上返回回設定）
     // ---------- 認得的電腦：看電腦畫面時確認指紋（頂端條＋底部浮層）、設備頁（每台的詳情、舊設備紀錄）確認與忘記。確認、忘記前都先過本人確認（生物辨識或螢幕鎖） ----------
-    const kp = reactive({ list: [], loaded: false, error: '', busy: false })
+    const kp = reactive({ list: [], loaded: false, error: '', listError: '', busy: false })   // listError＝清單讀不到（只有 loadKnown 改，換頁不清）；error 另外混著忘記失敗
     const loadKnown = async () => {
-      try { kp.list = await knownPeers.list(); kp.loaded = true; kp.error = '' } catch (e) { console.info('[ASN] 認得的電腦讀不到', String(e?.message ?? e)); kp.error = knownErrorText(e) }
+      try { kp.list = await knownPeers.list(); kp.loaded = true; kp.error = kp.listError = '' } catch (e) { console.info('[ASN] 認得的電腦讀不到', String(e?.message ?? e)); kp.error = kp.listError = knownErrorText(e) }
     }
     const forgetKnown = async node => {
       if (kp.busy) return

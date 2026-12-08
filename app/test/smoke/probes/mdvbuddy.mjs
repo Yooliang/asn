@@ -54,6 +54,8 @@ export const mdvbuddyProbeSource = () => `(async () => {
   bad = await reach('點底部的夥伴分頁', () => curTab().startsWith('夥伴')); if (bad) return bad;
   listGroup().querySelectorAll('.m-buddy')[1].click();
   bad = await reach('改從名單開同一位', chatWith(target)); if (bad) return bad;
+  const depth = () => navigation.currentEntry.index;   // 對話分頁是記錄的底（0）
+  if (depth() !== 0) return fail('改從名單開對話後還留著跳轉多推的那一筆，返回鍵會多按一次（深度 ' + depth() + '）');
   back(); bad = await reach('左上返回回名單', () => curTab().startsWith('夥伴')); if (bad) return bad;
   // 另一個入口：名單上那一組旁的鈕直接進詳情（進來的分頁是夥伴，不是設定）。回到這台之後，詳情自己的返回照舊：先回設備列表，再回夥伴
   const opt = listGroup().querySelector('.m-ghead-act');
@@ -63,6 +65,13 @@ export const mdvbuddyProbeSource = () => `(async () => {
   history.back(); bad = await reach('系統返回回到這台（名單入口）', onDevice); if (bad) return bad;
   history.back(); bad = await reach('回設備列表（名單入口）', () => onScreen(document.querySelector('.m-fourth .m-dv-list'))); if (bad) return bad;
   history.back(); bad = await reach('回夥伴分頁', () => curTab().startsWith('夥伴')); if (bad) return bad;
+  // 跳轉後點第四格回詳情、再點另一位：舊的那一筆退掉再推新的，不累積（#3009）
+  listGroup().querySelector('.m-ghead-act').click(); bad = await reach('第三次進詳情', onDevice); if (bad) return bad;
+  pick(); bad = await reach('第五次進對話', chatWith(target)); if (bad) return bad;
+  tabs()[3].click(); bad = await reach('點第四格回詳情', onDevice); if (bad) return bad;
+  rows()[0].click(); bad = await reach('改點另一位', chatWith(names[0])); if (bad) return bad;
+  if (depth() !== 1) return fail('回內頁再點另一位後，記錄應該只比底層多一筆（深度 ' + depth() + '）');
+  history.back(); bad = await reach('系統返回回到這台（第二位）', onDevice); if (bad) return bad;
   ${OK_CATCH_END_JS}`
 
 const DAY = 86_400_000

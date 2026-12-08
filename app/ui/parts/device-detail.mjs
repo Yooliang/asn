@@ -42,6 +42,7 @@ export const AsnDeviceDetail = {
     nameBusy: { type: Boolean, default: false },                               // 手機：改名處理中（dn.busy）
     renameTexts: { type: Object, default: () => ({}) },                        // 手機：改名那一塊的字 { label、hint、save、cancel }（殼傳 mobile-known-peers 的 TEXT，元件不自己 import 手機專用的檔）
     error: { type: String, default: '' },                                      // 殼的錯誤（電腦 st.known.error、手機 kp.error）
+    knownError: { type: String, default: '' },                                 // 手機：認得的電腦清單讀不到的原因（kp.listError）
     note: { type: String, default: '' },                                       // 手機：顯示給這台自己的提示（vp.note，殼只在 vp.noteOwn 時才傳）
     mmOpenModel: { type: Boolean, default: false },                            // 電腦：「加入帳號」按下去才展開輸入欄（v-model:mm-open-model）
     mmEmailModel: { type: String, default: '' },                               // 電腦：MiniMax 信箱輸入（v-model:mm-email-model）
@@ -63,7 +64,7 @@ export const AsnDeviceDetail = {
     // 手機版面的三個區段要不要畫（#2983）：雲端沒有 ASN 與指紋；在線但沒回報版本照樣畫、寫「沒有紀錄」（讀不到不整塊消失）
     const asnShown = computed(() => props.dev.cloud !== true)
     const buddiesShown = computed(() => Boolean(props.dev.buddies) && !(props.guided && !props.dev.buddies.length))   // 引導卡已經講了沒有夥伴就不再講一次
-    const fingerShown = computed(() => !props.dev.self && props.dev.cloud !== true && Boolean(props.known))
+    const fingerShown = computed(() => !props.dev.self && props.dev.cloud !== true && Boolean(props.known || props.knownError))   // 讀不到也照樣畫、原因寫在原位（#3009）
     const allShown = ref(false)
     watch(() => props.dev.key, () => { allShown.value = false })
     const shownBuddies = computed(() => (allShown.value ? props.dev.buddies ?? [] : (props.dev.buddies ?? []).slice(0, DETAIL_BUDDIES_SHOWN)))
@@ -211,8 +212,10 @@ export const AsnDeviceDetail = {
         </div>
         <div v-if="fingerShown">
           <h4 class="m-dv-sech">{{ DEVICE_DETAIL_TEXT.fingerprint }}</h4>
-          <slot name="fp"></slot>
+          <slot name="fp" v-if="known"></slot>
+          <p class="m-err" v-else role="alert">{{ knownError }}</p>
         </div>
+        <p class="m-err" v-if="note" role="alert">{{ note }}</p>
         <slot name="after"></slot>
         <div data-toast-anchor="foot">
           <form class="m-known-edit" v-if="renaming" @submit.prevent="$emit('rename-save')">
@@ -228,8 +231,7 @@ export const AsnDeviceDetail = {
             <button type="button" class="m-dv-refresh m-dv-danger" v-if="!dev.self" :disabled="!curCanRemove" @click="$emit('remove-ask')">{{ DEVICE_TEXT.remove }}</button>
             <asn-help v-if="!dev.self && !curCanRemove" :key="dev.key" :text="ACTION_TEXT.removeAfterOffline"></asn-help>
           </div>
-          <p class="m-err" v-if="error" role="alert">{{ error }}</p>
-          <p class="m-err" v-if="note" role="alert">{{ note }}</p>
+          <p class="m-err" v-if="error && !(fingerShown && !known && error === knownError)" role="alert">{{ error }}</p>
         </div>
       </div>
     </section>`,

@@ -217,7 +217,7 @@ export function useChats() {
         setMemberJump({ from, to: id })
         lastChat.value = id
         banner.value = null
-        go(tabNav(HOME_TAB))
+        history.pushState({ ...tabNav(HOME_TAB), jumpBack: true }, '')
       }
       if (nav.sheet === 'offline') {
         if (offline.isClosing() || fourthNav.busy()) return true   // 名單正在收（或導覽中）：這一下不跳，也不留著等
@@ -247,6 +247,7 @@ export function useChats() {
       const f = fourthSt.fourth
       if (nav.tab !== PAGE_TAB || f?.page?.kind !== 'acct' || !f.page.node) return
       const to = { tab: f.from, page: f.page }
+      setMemberJump(null)   // 先前的跳轉（例如群組點了同一位）到此作廢，退記錄時它多推的那一筆跟著退掉，返回才不會兩套打架
       openChat(id)
       await fourthNav.whenSettled()
       if (nav.tab !== HOME_TAB || lastChat.value !== id) return

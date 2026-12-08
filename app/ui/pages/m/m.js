@@ -149,7 +149,7 @@ const app = createApp({
     bindLate1({ acctSw, acctTitle, acctCur })
     bindLate2({ acctMy, acctAllDevs, acctDevs, acctRoster, openAcct })
     const deviceOnScreen = computed(() => nav.tab === PAGE_TAB && fourthPage.value?.kind === 'acct')   // 設備詳情要在畫面上才查版本紀錄與更新狀態
-    const { devUpdate, pressDevUpdate } = useDeviceUpdate({ cur: acctCur, onScreen: deviceOnScreen, rel, loadRel, api: updateApi, errorText: plainMessage, upd, startSelf: startUpdate, playView, openPlay })
+    const { devUpdate, pressDevUpdate } = useDeviceUpdate({ cur: acctCur, onScreen: deviceOnScreen, rel, loadRel, api: updateApi, errorText: plainMessage, upd, startSelf: startUpdate, checkSelf: checkUpdate, playView, openPlay })
     const {
       submitLaunch, openLaunched, opsTargetId, opsFriend, headWake, opsItems, opsRows, opsView, ops,
       opsAcpReading, opsAcp, opsAcpNote, opsAcpCanRetry, opsAcpRetryLabel, reloadOpsAcp, opsText, opsTitle,
