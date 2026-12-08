@@ -963,12 +963,12 @@ async fn 在線回報_正在聽的歌_關著送自己的個人訊息_開了只�
 }
 
 #[tokio::test]
-async fn 在線回報_後台未部署_404_就停止_不再送() {
+async fn 在線回報_404_不永久停_關閉照樣回報離線() {
     let (url, seen) = fake_server(404);
-    let r = Relay::new(url, "k".into(), "H".into(), "H-ASN".into());
-    assert!(!r.report_presence("0.1.13", Duration::from_secs(5)).await, "404＝後台還沒部署，停止回報");
-    assert!(!r.report_presence("0.1.13", Duration::from_secs(5)).await);
-    assert_eq!(seen.lock().unwrap().len(), 1, "停止後不再送出請求");
+    let r = std::sync::Arc::new(Relay::new(url, "k".into(), "H".into(), "H-ASN".into()));
+    assert!(r.report_presence("0.1.13", Duration::from_secs(5)).await);
+    r.report_offline_blocking("0.1.13"); // 它自己開執行緒跑，直接呼叫即可
+    assert!(seen.lock().unwrap()[1].contains(r#""status":"offline""#));
 }
 
 #[tokio::test]

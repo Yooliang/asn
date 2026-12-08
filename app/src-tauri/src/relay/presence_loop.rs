@@ -5,8 +5,11 @@ use super::*;
 /// 沒有環境變數時每隔多久回報一次（毫秒）；ASN_PRESENCE_MS 可改
 pub const PRESENCE_EVERY_MS: u64 = 60_000;
 
-/// 等 `first` 之後開始回報，回報成功就呼叫 `on_ok`，再等 `every` 或被 `presence_wake` 叫醒（前端改狀態會叫醒立刻回報）。
-/// `report_presence` 回 false（後台還沒部署、或已送過離線）就結束，直到下次啟動。其他失敗它自己記 log、回 true，下一輪再試
+/// 後台回 404／400 時，間隔拉成幾倍（預設 60 秒 → 5 分鐘，固定不再加長：恢復後最多 5 分鐘就接回來）
+const PRESENCE_SLOW_FACTOR: u32 = 5;
+
+/// 等 `first` 之後開始回報，每次回報後呼叫 `on_ok`（只有成功的回應會留下請求給它取），再等 `every` 或被 `presence_wake` 叫醒（前端改狀態會叫醒立刻回報）。
+/// 放慢中（404／400）固定等滿 `every` 的 5 倍、不理叫醒，壞掉的後台不會被連打。`report_presence` 回 false（已送過離線）才結束
 pub async fn presence_loop<F, Fut>(r: &Relay, version: &str, first: Duration, every: Duration, mut on_ok: F)
 where
     F: FnMut() -> Fut,
@@ -15,6 +18,10 @@ where
     tokio::time::sleep(first).await;
     while r.report_presence(version, Duration::from_secs(10)).await {
         on_ok().await;
+        if r.presence_slowed() {
+            tokio::time::sleep(every * PRESENCE_SLOW_FACTOR).await;
+            continue;
+        }
         tokio::select! {
             _ = tokio::time::sleep(every) => {}
             _ = r.presence_wake.notified() => {}
@@ -62,7 +69,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn 在線回報迴圈_成功就呼叫回呼_被叫醒立刻再回報_後台未部署就結束() {
+    async fn 在線回報迴圈_成功就呼叫回呼_被叫醒立刻再回報() {
         let (url, seen) = fake_server(200);
         let r = Arc::new(Relay::new(url, "k".into(), "H".into(), "H-ASN".into()));
         let n = Arc::new(AtomicUsize::new(0));
@@ -81,24 +88,53 @@ mod tests {
         assert!(wait_for(&n, 2).await, "間隔一小時也被叫醒立刻再回報");
         assert_eq!(seen.lock().unwrap().len(), 2);
         h.abort();
-        // 404＝後台還沒部署：迴圈結束、回呼不呼叫
-        let (url, seen) = fake_server(404);
-        let r = Relay::new(url, "k".into(), "H".into(), "H-ASN".into());
-        let n = Arc::new(AtomicUsize::new(0));
-        let n5 = n.clone();
-        tokio::time::timeout(
-            Duration::from_secs(5),
-            presence_loop(&r, "0.1.13", Duration::from_millis(1), Duration::from_secs(3600), move || {
-                let n6 = n5.clone();
-                async move {
-                    n6.fetch_add(1, Ordering::SeqCst);
-                }
-            }),
-        )
-        .await
-        .expect("後台未部署時迴圈要自己結束");
-        assert_eq!(n.load(Ordering::SeqCst), 0);
-        assert_eq!(seen.lock().unwrap().len(), 1);
+    }
+
+    /// 假後端：回應的狀態碼可以中途改（模擬部署中暫時 404），hits 數收到幾次請求
+    fn switchable_server(code: Arc<AtomicUsize>, hits: Arc<AtomicUsize>) -> String {
+        use std::io::{Read, Write};
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://127.0.0.1:{}/relay", l.local_addr().unwrap().port());
+        std::thread::spawn(move || {
+            for c in l.incoming() {
+                let Ok(mut c) = c else { break };
+                let _ = c.read(&mut [0u8; 8192]);
+                let now = code.load(Ordering::SeqCst);
+                hits.fetch_add(1, Ordering::SeqCst);
+                let _ = write!(c, "HTTP/1.1 {now} X\r\ncontent-type: application/json\r\ncontent-length: 11\r\nconnection: close\r\n\r\n{{\"ok\":true}}");
+            }
+        });
+        url
+    }
+
+    #[tokio::test]
+    async fn 在線回報_3025_收到404放慢再試_叫醒不連打_成功就回正常間隔_只在進出時記錄() {
+        for bad in [404, 400] {
+            let (code, hits) = (Arc::new(AtomicUsize::new(bad)), Arc::new(AtomicUsize::new(0)));
+            let r = Arc::new(Relay::new(switchable_server(code.clone(), hits.clone()), "k".into(), "H".into(), "H-ASN".into()));
+            let lines = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+            let l2 = lines.clone();
+            r.set_log_sink(Arc::new(move |s: &str| l2.lock().unwrap().push(s.to_string())));
+            let r2 = r.clone();
+            // 正常間隔 200 毫秒，放慢後是 1 秒
+            let h = tokio::spawn(async move { presence_loop(&r2, "0.1.13", Duration::from_millis(1), Duration::from_millis(200), || async {}).await });
+            assert!(wait_for(&hits, 1).await);
+            r.presence_wake.notify_one();
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            assert_eq!(hits.load(Ordering::SeqCst), 1, "放慢中：過了正常間隔、也被叫醒，都不再打");
+            assert!(wait_for(&hits, 2).await, "不是永久停：放慢後還會再試");
+            assert!(!r.presence_reported());
+            code.store(200, Ordering::SeqCst);
+            assert!(wait_for(&hits, 3).await);
+            let recovered = std::time::Instant::now();
+            assert!(wait_for(&hits, 5).await);
+            assert!(recovered.elapsed() < Duration::from_millis(900), "恢復後回到正常間隔：{:?}", recovered.elapsed());
+            assert!(r.presence_reported(), "恢復後推播註冊的前提成立");
+            h.abort();
+            let lines = lines.lock().unwrap();
+            assert_eq!(lines.len(), 2, "進入與恢復各一行：{lines:?}");
+            assert!(lines[0].contains(&format!("HTTP {bad}")) && lines[1].contains("recovered"), "{lines:?}");
+        }
     }
 
     fn no_english(s: &str) -> bool {

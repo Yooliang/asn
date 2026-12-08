@@ -5,7 +5,7 @@ impl Relay {
     pub fn new(base: String, key: String, node: String, window: String) -> Relay {
         Relay {
             client: reqwest::Client::new(), base, key: std::sync::RwLock::new(key), node, window: Mutex::new(window), old: Mutex::new(vec![]), ack_agent: Mutex::new(HashMap::new()), unaddressed: Mutex::new(vec![]), unaddressed_acked: Mutex::new(vec![]), bridge_on: AtomicBool::new(false), connect_retry_ms: if cfg!(test) { &[][..] } else { &CONNECT_RETRY_MS[..] }, gateway_retry_ms: if cfg!(test) { &[][..] } else { &GATEWAY_RETRY_MS[..] }, log_sink: Mutex::new(None), owner_dir: Mutex::new(None),
-            presence: Mutex::new(("online".into(), String::new())), presence_off: AtomicBool::new(false), presence_ok: AtomicBool::new(false), presence_closed: AtomicBool::new(false), update_requested: AtomicBool::new(false), setup_requested: Mutex::new(None),
+            presence: Mutex::new(("online".into(), String::new())), presence_slow: AtomicBool::new(false), presence_ok: AtomicBool::new(false), presence_closed: AtomicBool::new(false), update_requested: AtomicBool::new(false), setup_requested: Mutex::new(None),
             presence_wake: tokio::sync::Notify::new(), foreground_ms: AtomicU64::new(0), reports_foreground: cfg!(target_os = "android"), now_playing: Default::default(),
             ui_inbox_ms: AtomicU64::new(0), started_ms: crate::heartbeat::now_ms(), spool: Mutex::new(vec![]),
         }
@@ -20,11 +20,15 @@ impl Relay {
 
     /// 5xx 時把動作名、狀態碼與回應內容前 200 字寫進 ui.log（工作資料夾還沒設就只印 stderr）
     pub(super) fn log_server_error(&self, name: &str, status: u16, attempt: usize, body: &str) {
-        let line = server_error_line(name, status, attempt, body);
+        self.log_line(&server_error_line(name, status, attempt, body));
+    }
+
+    /// 印到 stderr，接了記錄去處的話也寫進去
+    fn log_line(&self, line: &str) {
         elog!("{line}");
         let sink = self.log_sink.lock().unwrap_or_else(|p| p.into_inner()).clone();
         if let Some(f) = sink {
-            f(&line);
+            f(line);
         }
     }
 
@@ -83,9 +87,10 @@ impl Relay {
         self
     }
 
-    /// 回報一次在線狀態；回傳 false＝不用再回報了（後台不支援或已送過離線）。其他失敗只記 log，下一輪再試。
+    /// 回報一次在線狀態；回傳 false＝不用再回報了（已送過離線）。失敗只記 log，下一輪再試；
+    /// 404／400 另外記成「放慢」（只在進入與恢復時各寫一行），不停掉：這條回報還帶著遠端更新與安裝請求的取件（#3025）。
     pub async fn report_presence(&self, version: &str, timeout: Duration) -> bool {
-        if self.presence_off.load(Ordering::Relaxed) || self.presence_closed.load(Ordering::Relaxed) {
+        if self.presence_closed.load(Ordering::Relaxed) {
             return false;
         }
         let (status, psm) = self.presence.lock().unwrap().clone();
@@ -94,6 +99,9 @@ impl Relay {
         match self.api_with("asn_presence", Some(body), timeout).await {
             Ok(v) => {
                 self.presence_ok.store(true, Ordering::Relaxed);
+                if self.presence_slow.swap(false, Ordering::Relaxed) {
+                    self.log_line("asn_presence recovered: back to normal interval");
+                }
                 if v.get("update_requested").and_then(Value::as_bool) == Some(true) {
                     self.update_requested.store(true, Ordering::SeqCst);
                 }
@@ -103,14 +111,21 @@ impl Relay {
                 true
             }
             Err(e) if set_name_unsupported(&e) => {
-                self.presence_off.store(true, Ordering::Relaxed);
-                false
+                if !self.presence_slow.swap(true, Ordering::Relaxed) {
+                    self.log_line(&format!("asn_presence rejected, retrying slowly: {e}"));
+                }
+                true
             }
             Err(e) => {
                 elog!("asn_presence failed: {e}");
                 true
             }
         }
+    }
+
+    /// 上一次在線回報被後台回 404／400，回報迴圈要放慢
+    pub(super) fn presence_slowed(&self) -> bool {
+        self.presence_slow.load(Ordering::Relaxed)
     }
 
     /// 這次啟動以來有沒有成功回報過在線（推播註冊的前提）
@@ -184,7 +199,7 @@ impl Relay {
 
     /// 關閉時盡力回報一次離線（失敗、逾時都不擋關閉）；只送一次。在獨立執行緒裡跑，不論從哪個執行緒呼叫都安全。
     pub fn report_offline_blocking(self: &std::sync::Arc<Self>, version: &str) {
-        if self.presence_off.load(Ordering::Relaxed) || self.presence_closed.swap(true, Ordering::Relaxed) {
+        if self.presence_closed.swap(true, Ordering::Relaxed) {
             return;
         }
         let me = self.clone();
