@@ -40,10 +40,16 @@ pub fn process_table() -> HashMap<u32, u32> {
     imp::process_table()
 }
 
-/// 結束一個程序和它的子孫（只用在已確認是孤兒的 pid）
+/// 結束一個程序和它的子孫（只用在已確認是孤兒的 pid）。Linux／macOS 只收到直接子程序；
+/// 自己剛開、還握著的引擎子程序另有整組收的做法（[`OwnGroup`]），那裡不靠這個函式收深層子孫
 pub fn kill_tree(pid: u32) -> bool {
     imp::kill_tree(pid)
 }
+
+mod group;
+pub use group::{lead_own_group, wait_stopping, OwnGroup};
+#[cfg(all(test, target_os = "linux"))]
+pub(crate) mod test_tree;
 
 /// 啟動時清一次，然後把自己的 pid 記進 bridge.last。回傳 log 行。table／kill 可注入，好測試
 pub fn cleanup_and_mark(work_dir: &Path, self_pid: u32, table: impl Fn() -> HashMap<u32, u32>, kill: impl Fn(u32) -> bool) -> Vec<String> {

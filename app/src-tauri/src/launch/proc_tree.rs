@@ -46,6 +46,12 @@ pub fn running_in(stat: &str) -> bool {
     !state.is_empty() && !matches!(state, "Z" | "X")
 }
 
+/// stat 內容是不是「在這個 process group、而且還在跑」。「)」之後依序是 state ppid pgrp
+pub fn running_in_group(stat: &str, pgrp: i32) -> bool {
+    let group = stat.rsplit_once(')').and_then(|x| x.1.split_whitespace().nth(2)).and_then(|g| g.parse::<i32>().ok());
+    group == Some(pgrp) && running_in(stat)
+}
+
 /// 還是不是當初那個程序：還在跑、而且開始時間（秒）沒變（編號被別的程序重用就是 false）。吃兩個檔的內容，純函式
 pub fn same_from(stat: &str, proc_stat: &str, start: u64) -> bool {
     running_in(stat) && crate::heartbeat::parse_start_secs(stat, proc_stat) == Some(start)
@@ -110,6 +116,15 @@ pub mod live {
                 Some(Row { pid, ppid, uid, start, exe })
             })
             .collect()
+    }
+
+    /// 這個 process group 裡還有沒有在跑的（殭屍不算）。/proc 整個讀不到就當作有
+    pub fn group_running(pgrp: i32) -> bool {
+        let Ok(rd) = std::fs::read_dir("/proc") else { return true };
+        rd.flatten().any(|e| {
+            e.file_name().to_str().is_some_and(|n| n.parse::<u32>().is_ok())
+                && std::fs::read_to_string(e.path().join("stat")).is_ok_and(|s| running_in_group(&s, pgrp))
+        })
     }
 
     fn my_uid() -> Option<u32> {

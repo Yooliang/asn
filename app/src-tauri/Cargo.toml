@@ -94,6 +94,10 @@ libc = "0.2"
 # 畫面程序掛掉時寫記錄（shell/webview_watch.rs，asn#2968）：版本跟著 tauri 本來就帶的那一份；只有視窗版才編
 webkit2gtk = { version = "2.0", features = ["v2_20"], optional = true }
 
+# 結束自己開的子程序群組（bridge/orphans/group.rs）
+[target.'cfg(target_os = "macos")'.dependencies]
+libc = "0.2"
+
 # 安卓版專屬：純 Rust 的加密連線（不用交叉編譯 OpenSSL）、開系統瀏覽器的外掛
 [target.'cfg(target_os = "android")'.dependencies]
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls-webpki-roots"] }

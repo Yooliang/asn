@@ -12,7 +12,7 @@ fn node() -> Option<String> {
     found.then(|| "node".to_string())
 }
 
-fn opts(script: &str, on_json: Arc<dyn Fn(Value) + Send + Sync>, on_exit: Arc<dyn Fn(String) + Send + Sync>) -> SpawnOpts {
+pub(super) fn opts(script: &str, on_json: Arc<dyn Fn(Value) + Send + Sync>, on_exit: Arc<dyn Fn(String) + Send + Sync>) -> SpawnOpts {
     SpawnOpts {
         command: "node".into(),
         args: vec!["-e".into(), script.into()],
@@ -467,8 +467,8 @@ fn reap(pids: &[u32]) {
     }
 }
 
-/// 驗三層都結束。Windows 的 `taskkill /T` 收整棵；Linux／macOS 的 `pkill -P` 只收到直接子程序（已知限制，見 orphans.rs），
-/// 所以那裡只斷言根與子，孫只做收尾
+/// 驗三層都結束。Windows 的 `taskkill /T` 收整棵；這棵樹每一層都另開 session（detached），Linux／macOS 的 process group 收不到、
+/// `pkill -P` 只收到直接子程序，所以那裡只斷言根與子，孫只做收尾（同群組的多層子孫見 group_tests.rs）
 async fn assert_tree_gone(rpc: &Rpc, child: u32, grand: u32) {
     let mut must_die = vec![rpc.pid(), child];
     if cfg!(windows) {
