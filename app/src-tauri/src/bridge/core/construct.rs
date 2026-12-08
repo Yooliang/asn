@@ -150,6 +150,7 @@ impl Core {
         // 壓縮自動交接「試過幾次」的紀錄（#2705）：和 wait-alerts.json 一樣放機器資料夾，這裡讀回上次存的
         p.set_compact_store(self.cfg.work_dir.join(super::super::compact::LEDGER_FILE));
         p.note_auto_handoff();
+        p.replay_handover_next();
         self.partner_ops = Some(p);
     }
 

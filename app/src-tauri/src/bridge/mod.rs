@@ -10,6 +10,7 @@ pub mod engines;
 pub mod forward_gate;
 pub mod forward_selftest;
 pub mod handoff;
+pub mod handover_next;
 pub mod keyless;
 pub mod known;
 pub mod launcher;

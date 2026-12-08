@@ -2,6 +2,7 @@
 //! 新視窗帶著這段對話出現時就認回同一個代號，夥伴不會分裂成兩位。
 //! 遠端操作這一側沒有寫目錄的權杖，只放待寫清單；寫入口是 `PartnerDirectory::inherit`（寫目錄只有收發橋，見唯一出口）。
 use super::*;
+use crate::bridge::handover_next;
 use crate::partner::id::SessionId;
 
 /// 還沒被收發橋取走的登記最多留幾筆（目錄一直讀不成時不會無限長大；超過就丟最舊的）
@@ -33,6 +34,32 @@ impl PartnerOps {
     /// 開窗前登記：這段對話是代號 `id` 那一位
     pub(super) fn note_inherit(&self, session: SessionId, id: &PartnerId) {
         self.put_back_inherit(session, id.clone());
+    }
+
+    /// 換班開新視窗之前（#3070）：記下舊對話接到哪段新對話。寫不進去照樣換班，只記 log
+    pub(super) fn note_handover_next(&self, id: &PartnerId, old: &str, new: &SessionId) {
+        let Some(dir) = self.env.handover_next_dir() else { return };
+        if let Err(e) = handover_next::note(&dir, id, old, new, self.env.now_ms()) {
+            self.log.line(&format!("{} save failed: {e}", handover_next::FILE));
+        }
+    }
+
+    /// 收發橋接上時（#3070）：上一次程序還沒寫進目錄的登記，從檔案補回待寫清單
+    pub(crate) fn replay_handover_next(&self) {
+        let Some(dir) = self.env.handover_next_dir() else { return };
+        for n in handover_next::load(&dir, self.env.now_ms()) {
+            if let (Ok(session), Ok(id)) = (n.new.parse(), n.partner_id.parse()) {
+                self.put_back_inherit(session, id);
+            }
+        }
+    }
+
+    /// 接回名單存好之後（#3070）：已經記到新對話的紀錄刪掉
+    pub(crate) fn settle_handover_next(&self, entries: &[crate::bridge::known::KnownEntry]) {
+        let Some(dir) = self.env.handover_next_dir() else { return };
+        if let Err(e) = handover_next::settle(&dir, entries) {
+            self.log.line(&format!("{} save failed: {e}", handover_next::FILE));
+        }
     }
 
     /// 收發橋每輪認人之前取走全部待寫的

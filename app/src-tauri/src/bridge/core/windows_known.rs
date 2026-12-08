@@ -86,6 +86,8 @@ impl Core {
         self.note_window_facts();
         if let Err(e) = self.known.save_if_dirty(&self.cfg.work_dir.join(super::known::KNOWN_FILE), now) {
             self.log.line(&format!("known-partners.json save failed: {e}"));
+        } else if let Some(ops) = &self.partner_ops {
+            ops.settle_handover_next(&self.known.entries());
         }
     }
 
