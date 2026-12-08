@@ -182,7 +182,7 @@ fn on_step(sh: &Arc<Shared>, a: &DriverArgs, s: Value) {
     // 只有 check_tool 不放行的才進到下面，那時寫到 .gemini 整個還是算敏感位置、整輪中止
     if let Err(reason) = a.guard.check_tool(&info, state, a.full_access, Some(agy_brain(&home).as_path())) {
         // 寫到不能寫、但不是放登入資料或金鑰的地方：上層接回同一段對話請它改寫到工作資料夾（#608）；寫到敏感位置或其他種類的違規照舊整輪中止
-        let redirect = (info.category == "write" && !info.paths.is_empty() && !sensitive_write(&info.paths, &home, &a.cfg.cwd)).then(|| info.paths.join("、"));
+        let redirect = (info.category == "write" && !info.paths.is_empty() && !sensitive_write(&info.paths, &home, &a.cfg.cwd, a.cfg.permissions.sensitive.as_deref())).then(|| info.paths.join("、"));
         if let Some(c) = sh.cur.lock().unwrap().as_mut() {
             c.violation = Some((reason.clone(), info.summary.clone(), redirect));
         }

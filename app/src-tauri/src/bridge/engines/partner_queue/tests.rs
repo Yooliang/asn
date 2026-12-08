@@ -4,10 +4,10 @@ use crate::bridge::engines::acp_admin::by_shown::ByShown;
 use crate::bridge::engines::{Engine, EngineCtx, EngineEvent, KeylessList, PidBook};
 use crate::launch::profiles::Profile;
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{atomic::{AtomicBool, Ordering}, Arc, Mutex};
 mod roster_read;
 mod fill_keyless;
+mod write_roots;
 struct FakeEnv {
     allow: PathBuf,
     bin_ok: AtomicBool,
@@ -696,7 +696,7 @@ async fn 開夥伴開出的_gemini_寫對話資料夾不中止_其他越界照�
     let creds = home.path().join(".gemini").join("oauth_creds.json");
     for bad in [brain.join("x.md"), brain.join("c1").join(".system_generated").join("x"), creds.clone()] {
         assert!(check(&bad).is_err(), "{}", bad.display());
-        assert!(sensitive_write(&[p(&bad)], home.path(), Path::new(&work_cwd)), "整輪中止而不是改寫到別處：{}", bad.display());
+        assert!(sensitive_write(&[p(&bad)], home.path(), Path::new(&work_cwd), None), "整輪中止而不是改寫到別處：{}", bad.display());
     }
     // 中止：工作資料夾與 brain 以外
     let elsewhere = home.path().join("Documents").join("x.txt");

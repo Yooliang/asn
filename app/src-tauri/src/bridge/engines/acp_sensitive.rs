@@ -1,7 +1,7 @@
 //! 讀取的敏感位置判定（#2356 PR-1，純函式）。
 //! 規則：背景夥伴可以讀這台電腦上的檔，但登入資料、金鑰、各 AI 工具的設定與對話記錄不行。
 //! 判定本身是純函式；`acp_policy::decide`（標準 ACP）與 `acp_worker` 的 `check_tool`（agy）呼叫它。
-//! 敏感清單只定義在這個檔：寫入（`acp_policy::sensitive_write`）用 `SENSITIVE_HOME_DIRS`，讀取再加上 `EXTRA_HOME_PATHS` 與環境變數指定的位置。
+//! 敏感清單只定義在這個檔：寫入（`acp_policy::sensitive_write`）用 `SENSITIVE_HOME_DIRS` 與環境變數指定的位置，讀取再加上 `EXTRA_HOME_PATHS` 等。
 //! 比對的是路徑，不是邊界：執行指令的內容不經這裡。已知限制：大小寫不分的檔案系統（例如 macOS 預設）上，只有 Windows 會把比對轉成小寫。
 #![allow(dead_code)]
 

@@ -397,11 +397,11 @@ fn sensitive_write_使用者資料夾底下放登入資料的地方() {
     let h = d.path();
     let w = h.join("work");
     for p in [h.join(".gemini").join("oauth_creds.json"), h.join(".gemini").join("antigravity-cli").join("brain").join("c1").join(".system_generated").join("x"), h.join(".ssh").join("id"), h.join(".asn")] {
-        assert!(sensitive_write(&[s(&p)], h, &w), "{}", p.display());
+        assert!(sensitive_write(&[s(&p)], h, &w, None), "{}", p.display());
     }
-    assert!(sensitive_write(&["../.claude/x".into()], h, &w), "相對路徑解開後也算");
+    assert!(sensitive_write(&["../.claude/x".into()], h, &w, None), "相對路徑解開後也算");
     for p in [w.join("a.txt"), h.join("Desktop").join("a.txt"), h.join(".geminiX").join("a")] {
-        assert!(!sensitive_write(&[s(&p)], h, &w), "{}", p.display());
+        assert!(!sensitive_write(&[s(&p)], h, &w, None), "{}", p.display());
     }
 }
 
@@ -412,5 +412,5 @@ fn sensitive_write_經過捷徑指進去的也算() {
     let h = d.path();
     std::fs::create_dir_all(h.join(".gemini")).unwrap();
     junction(&h.join("innocent"), &h.join(".gemini"));
-    assert!(sensitive_write(&[s(&h.join("innocent").join("x.json"))], h, h));
+    assert!(sensitive_write(&[s(&h.join("innocent").join("x.json"))], h, h, None));
 }
