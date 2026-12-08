@@ -50,6 +50,7 @@ export const TEXT = {
   handover: '交接',
   handoverTip: '請這位夥伴寫交接檔、開新視窗接手、關掉這個視窗（不查額度）',
   handoverAsked: '已請這台電腦交接，幾秒後清單會更新。',
+  handoverBusy: '這位正在處理另一個操作，這次沒有交接',
   handoverFail: '交接失敗，請稍後再試',
   handing: '交接中',
   remind: '請交接',
@@ -537,9 +538,10 @@ export function createTaskManager(deps) {
   async function handover(partnerId) {
     if (state.busy || !partnerId) return
     state.busy = true
+    state.note = TEXT.handoverAsked
     try {
-      await api.compactHandoffRequest(partnerId)
-      state.note = TEXT.handoverAsked
+      // 電腦端等到真的輪到（或輪不到）才回：true＝那位正在處理另一個操作，這次沒交接
+      if (await api.compactHandoffRequest(partnerId) === true) state.note = TEXT.handoverBusy
     } catch (e) {
       log(`[工作管理員] 交接失敗：${e?.message ?? e}`)
       state.note = TEXT.handoverFail

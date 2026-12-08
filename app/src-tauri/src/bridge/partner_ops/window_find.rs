@@ -1,7 +1,27 @@
 //! PartnerOps：建構、一次只做一件的鎖、找活著的視窗。
 use super::*;
 
+/// 佔著的一個操作位；丟掉時自動放掉
+pub(super) struct TurnGuard {
+    ops: Arc<PartnerOps>,
+    key: String,
+}
+
+impl Drop for TurnGuard {
+    fn drop(&mut self) {
+        self.ops.release(std::slice::from_ref(&self.key));
+    }
+}
+
 impl PartnerOps {
+    /// `claim` 一個位子並交給 `TurnGuard` 看管；搶不到回 None
+    pub(super) fn turn_guard(self: &Arc<Self>, key: String) -> Option<TurnGuard> {
+        if !self.claim(std::slice::from_ref(&key)) {
+            return None;
+        }
+        Some(TurnGuard { ops: self.clone(), key })
+    }
+
     pub(crate) fn new(relay: Arc<Relay>, log: Arc<BridgeLog>, handoff_dir: PathBuf, env: Arc<dyn OpsEnv>, dirs: OpsDirs, protect: Arc<dyn Fn(&str, u32) -> bool + Send + Sync>) -> Arc<PartnerOps> {
         Arc::new(PartnerOps {
             relay,
@@ -16,7 +36,7 @@ impl PartnerOps {
             warned: AtomicBool::new(false),
             seen: Mutex::new(HashSet::new()),
             inflight: Mutex::new(HashSet::new()),
-            handing: Mutex::new(HashSet::new()),
+            handing: Default::default(),
             cmds: Mutex::new(std::collections::HashMap::new()),
             acp: Mutex::new(None),
             grok_home: Mutex::new(None),

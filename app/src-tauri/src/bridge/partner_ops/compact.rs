@@ -50,6 +50,8 @@ pub(crate) struct CompactState {
     /// sid → （叫夥伴交接時它已壓縮幾次，作罷旗標）：只有本機發起的交接在等前任寫交接的期間才有（`run_handover` 登記、做完拿掉）。
     /// 巡檢看到這個視窗的壓縮次數比那個數字多，就把旗標立起來，等待迴圈（`wait_for_handoff`）看到而且交接檔還沒出現就作罷
     waiting: SessionIdTable<(u32, Arc<AtomicBool>)>,
+    /// sid → 按了「交接」、還在等答覆的人（巡檢交給 `run_handover`，搶到或沒搶到位子時答）
+    replies: SessionIdTable<Vec<compact::ManualReply>>,
 }
 
 impl CompactState {
@@ -169,6 +171,18 @@ impl OpsEnv for LocalEnv {
     fn screen_code(&self, partner: &PartnerId) -> Option<&'static str> {
         self.0.screen_code(partner)
     }
+    fn handoff_wait_notice(&self, shown: &DisplayName, agents: Option<usize>, minutes: u64) -> Result<String, String> {
+        self.0.handoff_wait_notice(shown, agents, minutes)
+    }
+    fn mono_ms(&self) -> u64 {
+        self.0.mono_ms()
+    }
+    fn headless_viewable(&self) -> Option<bool> {
+        self.0.headless_viewable()
+    }
+    fn relabel_terminal(&self, old: &str, new: &str) {
+        self.0.relabel_terminal(old, new)
+    }
 }
 
 /// 視窗自己的環境變數（只有 Linux 讀得到：/proc/<pid>/environ；其他平台是 None，改靠 ASN 環境與命令列）
@@ -189,7 +203,10 @@ impl PartnerOps {
     pub(crate) fn local_twin(&self) -> Arc<PartnerOps> {
         let mut twin = PartnerOps::new(self.relay.clone(), self.log.clone(), self.handoff_dir.clone(), Arc::new(LocalEnv(self.env.clone())), self.dirs.clone(), self.protect.clone());
         // 換班登記的「新對話屬於哪一位」要交到原本那份，收發橋只從那裡取（#2898）
-        Arc::get_mut(&mut twin).expect("剛建好的副本只有這一份參考").inherits = self.inherits.clone();
+        let own = Arc::get_mut(&mut twin).expect("剛建好的副本只有這一份參考");
+        own.inherits = self.inherits.clone();
+        // 「換班等前任」的清單也交到原本那份：等交接期間遠端按「關閉」照換班的規則放行（#2990；操作位由 `run_handover` 在原本那份佔）
+        own.handing = self.handing.clone();
         if let Some(directory) = self.directory.lock().unwrap().clone() {
             twin.set_directory(directory);
         }
@@ -362,7 +379,12 @@ impl PartnerOps {
 
     /// `compact_tick` 的本體；額度怎麼讀由呼叫端給（正式用 `compact::quota_now`，測試給固定值，不讀這台機器上真的額度）
     pub(crate) async fn compact_round(self: &Arc<Self>, enabled: bool, n: u32, read_quota: fn(i64) -> (compact::Quota, Option<String>)) {
-        let manual = compact::take_manual();
+        self.compact_round_with(compact::take_manual(), enabled, n, read_quota).await
+    }
+
+    /// `compact_round` 的本體；手動交接請求由呼叫端給（測試不經全程序共用的那一列隊伍）
+    pub(super) async fn compact_round_with(self: &Arc<Self>, asks: Vec<compact::ManualAsk>, enabled: bool, n: u32, read_quota: fn(i64) -> (compact::Quota, Option<String>)) {
+        let manual: Vec<String> = asks.iter().map(|(sid, _)| sid.clone()).collect();
         let now = self.env.now_ms();
         {
             let mut st = self.compact.lock().unwrap_or_else(|e| e.into_inner());
@@ -400,6 +422,15 @@ impl PartnerOps {
                 }
             }
             let acts = st.tracker.step(&Input { wins: &wins, enabled, n, quota: &quota, manual: &manual, now });
+            // 按了「交接」的：排到交接的交給 `run_handover` 答；已經在交接中的算在忙，其餘是沒有可交接的視窗
+            for (sid, waiting) in asks {
+                if acts.iter().any(|a| matches!(a, Act::Handover { sid: s, auto: false, .. } if *s == sid)) {
+                    st.replies.insert(sid, waiting);
+                } else {
+                    let busy = st.tracker.view().get(&sid).is_some_and(|v| v.state == "handing");
+                    compact::answer_manual(waiting, if busy { compact::ManualAnswer::Busy } else { compact::ManualAnswer::Gone });
+                }
+            }
             compact::publish_view(st.tracker.view());
             // 叫的當下就存：交接做到一半 ASN 被關掉，重開後這一輪也算叫過。內容在鎖內取好，放鎖後才寫檔，寫完才把動作交出去
             let flush = st.prepare_flush(&me.log);
@@ -439,6 +470,22 @@ impl PartnerOps {
         let who = if auto { format!("本機（壓縮 {count} 次自動交接）") } else { "本機（工作管理員按交接）".to_string() };
         let partner_id = self.partner_of_session(&sid).map(|p| p.to_string()).unwrap_or_default();
         let name = shown.to_string();
+        // 按了「交接」、在等答覆的人（自動交接沒有）
+        let asked = if auto { None } else { self.compact.lock().unwrap_or_else(|e| e.into_inner()).replies.remove(&sid) }.unwrap_or_default();
+        // 和遠端操作搶同一個位子：搶不到就先不交接。不算失敗（不寄信）、不算叫過這一輪，自動的下一次巡檢再看
+        let Some(turn) = self.turn_guard(lock_key(&partner_id)) else {
+            self.log.line(&format!("compact: 「{}」正在處理另一個操作，這次先不交接", clean(&name, PARTNER_NAME_MAX)));
+            let flush = {
+                let mut st = self.compact.lock().unwrap_or_else(|e| e.into_inner());
+                st.tracker.postpone(&sid);
+                compact::publish_view(st.tracker.view());
+                st.prepare_flush(&self.log)
+            };
+            self.flush_ledger(flush).await;
+            compact::answer_manual(asked, compact::ManualAnswer::Busy);
+            return;
+        };
+        compact::answer_manual(asked, compact::ManualAnswer::Started);
         // 登記「叫它的時候已壓縮幾次」與作罷旗標：等它寫交接的期間巡檢發現壓縮次數增加，就立旗標讓等待迴圈作罷
         let abandon = Arc::new(AtomicBool::new(false));
         self.compact.lock().unwrap_or_else(|e| e.into_inner()).waiting.insert(sid.clone(), (count, abandon.clone()));
@@ -446,6 +493,8 @@ impl PartnerOps {
         self.log.line(&format!("compact: 開始交接「{}」（壓縮 {count} 次，{}）", clean(&name, PARTNER_NAME_MAX), if auto { "自動" } else { "手動" }));
         let twin = self.local_twin();
         let r = tokio::task::spawn_blocking(move || {
+            // 位子跟著工作走：做完、出意外、工作沒跑成都會放掉
+            let _turn = turn;
             let r = twin.execute(&op);
             twin.record(&op, &r);
             r
