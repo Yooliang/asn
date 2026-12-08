@@ -192,6 +192,28 @@ fn 開窗逾時_清單沒看到_立刻再跑一輪不能移除_滿三十秒仍�
     assert_eq!(state_of(&rig).state, TermState::Gone);
 }
 
+/// #3065：換班要不要重開看這個查詢。拿掉暫時接不回那一半 → 第一個斷言紅
+#[test]
+fn _3065_對照表有沒有這段對話的列_暫時接不回也算有_確認不在拿掉之後才算沒有() {
+    let rig = partner_rig();
+    *rig.runner.inner.clean_err.borrow_mut() = Some(TIMEOUT.into());
+    *rig.runner.inner.list_json.borrow_mut() = "[]".into();
+    rig.svc.start_window(Path::new(&rig.cwd), &claude_spec(Some("sid-1"))).unwrap_err();
+    assert!(rig.svc.has_session_row("sid-1"), "暫時接不回的列算還在");
+    assert!(!rig.svc.has_session_row("sid-2"), "別段對話沒有列");
+    // 接回之後搬到已接上那一份：照樣算有
+    *rig.runner.inner.list_json.borrow_mut() = one_pane("asn-1", "", 9, 0);
+    assert_eq!(rig.svc.retry_parked().restored, 1);
+    assert!(rig.svc.has_session_row("sid-1"), "已接上的列算有");
+    // 另開一份：兩輪清單都沒有、列被拿掉，才算沒有
+    let rig = partner_rig();
+    *rig.runner.inner.clean_err.borrow_mut() = Some(TIMEOUT.into());
+    *rig.runner.inner.list_json.borrow_mut() = "[]".into();
+    rig.svc.start_window(Path::new(&rig.cwd), &claude_spec(Some("sid-1"))).unwrap_err();
+    rig.svc.retry_parked_at(after_first());
+    assert!(!rig.svc.has_session_row("sid-1"), "拿掉之後就沒有了");
+}
+
 #[test]
 fn 開窗逾時_未滿三十秒窗格出現_接回() {
     let rig = partner_rig();

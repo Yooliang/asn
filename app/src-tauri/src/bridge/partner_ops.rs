@@ -115,6 +115,11 @@ pub(crate) trait OpsEnv: Send + Sync {
     fn launch_parked(&self) -> bool {
         false
     }
+    /// 終端對照表（暫時接不回的和已接上的）已經沒有帶這段對話編號的列（#3065：逾時的窗格確定沒開成的依據之一）。
+    /// 預設 false：沒有終端服務就無從確認，當作列還在
+    fn parked_spawn_dropped(&self, _session: &str) -> bool {
+        false
+    }
     /// 現在開不了新視窗的白話原因（#2863 3c）：「先關舊的再開新的」這類操作要在關**之前**問。
     /// 只有沒有視窗版會有（它只能開在內建終端，沒有退路）；視窗版開不成會退回原生主控台，預設開得成
     fn relaunch_blocked(&self) -> Option<String> {
@@ -237,6 +242,17 @@ impl OpsEnv for SystemOpsEnv {
     }
     fn launch_parked(&self) -> bool {
         crate::launch::win_term::take_parked()
+    }
+    fn parked_spawn_dropped(&self, session: &str) -> bool {
+        #[cfg(desktop)]
+        {
+            crate::launch::term::session_row_gone(session)
+        }
+        #[cfg(not(desktop))]
+        {
+            let _ = session;
+            false
+        }
     }
     fn now_ms(&self) -> u64 {
         crate::heartbeat::now_ms()
@@ -636,6 +652,7 @@ mod engine_ops;
 mod dispatch;
 mod mod_ops;
 mod basic_ops;
+mod reopen_retry;
 mod resume_ops;
 mod transcripts;
 #[allow(unused_imports)]

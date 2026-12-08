@@ -295,6 +295,19 @@ pub(crate) fn partner_by_session(sid: &str) -> Option<super::stuck_resume::Partn
     }
 }
 
+/// 終端對照表已經沒有帶這段對話編號的列（見 TermService::has_session_row）；沒有終端服務、測試＝false（無從確認就當作還在）
+pub(crate) fn session_row_gone(sid: &str) -> bool {
+    #[cfg(all(term_host, not(test)))]
+    {
+        GLOBAL.get().is_some_and(|t| !t.has_session_row(sid))
+    }
+    #[cfg(not(all(term_host, not(test))))]
+    {
+        let _ = sid;
+        false
+    }
+}
+
 /// 夥伴改名後同步終端對照表（見 TermService::relabel_partner）；沒有畫面的建置、測試＝空動作（回 0）
 pub(crate) fn relabel_partner(old: &str, new: &str) -> Relabel {
     #[cfg(all(term_host, not(test)))]

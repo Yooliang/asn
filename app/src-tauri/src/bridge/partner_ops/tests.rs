@@ -104,7 +104,7 @@ struct FakeEnv {
     conv_name: Mutex<Option<String>>,
     /// 開視窗當下退到了原生主控台的原因（None＝開在自帶終端，#1698）
     native: Mutex<Option<&'static str>>,
-    launch_err: Mutex<Option<(String, bool)>>, parked: AtomicBool, at_launch: Mutex<Option<Box<dyn Fn() + Send>>>,   // at_launch＝開窗當下要做的事（#2898：記下當時的待寫繼承，釘住登記在開窗之前）； 開視窗回 Err：(錯誤字串, 是不是「逾時、已記成暫時接不回、背景會接」)；視窗有沒有出現照 appear（#2358，用法見 tests/spawn_parked_2358.rs）
+    launch_err: Mutex<Option<(String, bool)>>, parked: AtomicBool, at_launch: Mutex<Option<Box<dyn Fn() + Send>>>, dropped: Mutex<Option<Box<dyn Fn(&str) -> bool + Send>>>,   // dropped＝終端對照表已經沒有這段對話的列（#3065；沒設＝還在）； at_launch＝開窗當下要做的事（#2898：記下當時的待寫繼承，釘住登記在開窗之前）； 開視窗回 Err：(錯誤字串, 是不是「逾時、已記成暫時接不回、背景會接」)；視窗有沒有出現照 appear（#2358，用法見 tests/spawn_parked_2358.rs）
     sessions: PathBuf,
     mod_wait: u64,
     mod_probe: u64,
@@ -173,7 +173,7 @@ impl OpsEnv for FakeEnv {
     fn launched_native(&self) -> Option<&'static str> {
         *self.native.lock().unwrap()
     }
-    fn launch_parked(&self) -> bool { self.parked.swap(false, Ordering::SeqCst) }
+    fn launch_parked(&self) -> bool { self.parked.swap(false, Ordering::SeqCst) } fn parked_spawn_dropped(&self, session: &str) -> bool { self.dropped.lock().unwrap().as_ref().is_some_and(|f| f(session)) }
     fn launch(&self, plan: &Plan) -> Result<(), String> {
         if let Some(f) = self.at_launch.lock().unwrap().as_ref() { f(); } self.launched.lock().unwrap().push((plan.name.clone(), plan.cwd.clone(), plan.argv.clone()));
         if let Some((pid, sid)) = self.appear.lock().unwrap().clone() {
@@ -474,7 +474,7 @@ fn rig(o: Opt) -> Rig {
         appear_name: Mutex::new(None),
         conv_name: Mutex::new(None),
         native: Mutex::new(None),
-        launch_err: Mutex::new(None), parked: AtomicBool::new(false), at_launch: Mutex::new(None), blocked: Mutex::new(None), blocked_after: AtomicUsize::new(0), auto_off: AtomicBool::new(false),
+        launch_err: Mutex::new(None), parked: AtomicBool::new(false), at_launch: Mutex::new(None), dropped: Mutex::new(None), blocked: Mutex::new(None), blocked_after: AtomicUsize::new(0), auto_off: AtomicBool::new(false),
         sessions: sessions.clone(),
         mod_wait: o.mod_wait,
         mod_probe: o.mod_probe,
@@ -3452,7 +3452,7 @@ fn claude_的編號找不到紀錄_照舊一句() {
     assert_eq!(resume(&r, "離線夥伴", "aaaaaaaa-1111-4222-8333-444444444444").detail, NO_RECORD, "不是 pi 的編號就不提 pi");
 }
 
-mod dup; mod compact; mod names; mod resume_names; mod lock_identity; mod corr_names; mod opening_by_id; mod resume_unlisted; mod context_window; mod spawn_parked_2358; mod handover_inherit_2898; mod pending_pairing_2903; mod relaunch_blocked_2863; mod restart_left_2284; mod chat_note_3066; mod fake_backend; use fake_backend::{rig_with_server, wait_results, Srv};
+mod dup; mod compact; mod names; mod resume_names; mod lock_identity; mod corr_names; mod opening_by_id; mod resume_unlisted; mod context_window; mod spawn_parked_2358; mod handover_inherit_2898; mod handover_retry_3065; mod pending_pairing_2903; mod relaunch_blocked_2863; mod restart_left_2284; mod chat_note_3066; mod fake_backend; use fake_backend::{rig_with_server, wait_results, Srv};
 
 
 /// #735：讀一次就判斷完。半份、空檔要算「正在寫」，不能算外掛沒了

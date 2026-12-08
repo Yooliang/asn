@@ -109,6 +109,9 @@ impl OpsEnv for LocalEnv {
     fn launch_parked(&self) -> bool {
         self.0.launch_parked()
     }
+    fn parked_spawn_dropped(&self, session: &str) -> bool {
+        self.0.parked_spawn_dropped(session)
+    }
     fn relaunch_blocked(&self) -> Option<String> {
         self.0.relaunch_blocked()
     }
@@ -537,7 +540,8 @@ impl PartnerOps {
         // 先存完才寄信：信的 log 一出現就表示收尾存檔做完了
         self.flush_ledger(flush).await;
         if let Some(mut mail) = next {
-            if let (true, Act::Mail { kind, .. }) = (unconfirmed, &mut mail) {
+            // 舊視窗已經關了、新視窗開不起來的失敗也寄同一封（#3065）
+            if let (true, Act::Mail { kind, .. }) = (unconfirmed || super::reopen_retry::left_without_window(&r), &mut mail) {
                 *kind = compact::MailKind::Unconfirmed;
             }
             self.send_compact_mail(&mail).await;
