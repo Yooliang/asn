@@ -16,7 +16,7 @@ pub fn error_text(code: &str) -> String {
         "invalid_key" => "這台電腦的節點金鑰後台不認得（可能已被換掉）",
         "too_many" => "這個帳號的電腦數量已達上限",
         "tenant_inactive" => "這個帳號目前停用中",
-        "bad_request" => "送出的內容不合格",
+        "bad_request" => crate::relay::BAD_REQUEST_TEXT,
         "internal" => "後台暫時有問題，請稍後再試",
         "not_found" => "找不到這台設備（它不在你的帳號底下）",
         "asn_offline" => "電腦上的 ASN 目前沒有開著，等它上線再試",

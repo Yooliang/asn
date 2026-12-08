@@ -40,7 +40,7 @@ const CODE_REASON = Object.freeze({
   rate_limited: '這個小時切換太多次了，請稍後再試。',
   internal: '後台暫時有問題，請稍後再試。',
 })
-const GENERIC = '切換沒有完成，請稍後再試。'
+const GENERIC = '請稍後再試。'   // 接在「沒有切換成功：」後面（SWITCH_RESULT_TEXT.fail），這裡不再講一次切換
 const errRaw = e => (typeof e === 'string' ? e : e?.message || '')
 const failRaw = f => (f?.error ? errRaw(f.error) : f ? JSON.stringify(f) : '')
 

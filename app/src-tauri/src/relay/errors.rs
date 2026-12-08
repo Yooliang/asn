@@ -84,6 +84,10 @@ pub fn device_replace_error(e: &str) -> String {
     }
 }
 
+/// 後台說送出的內容不合格（bad_request）：重按不會好，多半是 ASN 太舊。與 ui/lib/notice/plain-errors.mjs 的
+/// BAD_REQUEST_TEXT 同一句（test/ui/text-sweep-2720.test.mjs 比對）。放這裡是因為三種建置都有 relay（無視窗橋沒有 accounts）
+pub const BAD_REQUEST_TEXT: &str = "這個操作這次沒辦法送出，請把 ASN 更新到最新版再試；還是不行請告訴管理者。";
+
 /// 本人簽章標頭（與 supabase/functions/_shared/owner_sign.ts 的 SIGN_HEADER 同一個）
 pub const SIGN_HEADER: &str = "x-asn-user";
 

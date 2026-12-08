@@ -109,7 +109,13 @@ pub fn session_dir_exists(grok_home: &Path, session_id: &str) -> bool {
 
 /// 讀登記檔（只讀這一個檔）
 pub fn read_active(grok_home: &Path) -> Result<String, String> {
-    std::fs::read_to_string(grok_home.join("active_sessions.json")).map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { "這台電腦找不到 grok 使用中對話的清單，所以不接手".to_string() } else { format!("讀不到 grok 使用中對話的清單：{e}") })
+    std::fs::read_to_string(grok_home.join("active_sessions.json")).map_err(|e| {
+        if e.kind() == std::io::ErrorKind::NotFound {
+            return "這台電腦找不到 grok 使用中對話的清單，所以不接手".to_string();
+        }
+        elog!("grok 接手：讀不到使用中對話的清單：{e}");
+        "讀不到 grok 使用中對話的清單，所以不接手".to_string()
+    })
 }
 
 /// 專屬工作者的名字：grok-接手-<工作資料夾名>。只留字母數字中文與連字號，最長 40 字；suffix 非空時接在後面（同名但不同對話時用）

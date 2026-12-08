@@ -261,7 +261,7 @@ pub(crate) fn resolve(os: &dyn Os, dir: &Path, pid: u32, want_sid: Option<&str>)
         Some(sid) => {
             let s = found.ok_or_else(|| "找不到這個視窗的工作階段記錄（可能已經關了）".to_string())?;
             if s.get("sessionId").and_then(Value::as_str) != Some(sid) {
-                return Err("這個視窗的對話已經換了（工作階段編號不符），請重新操作".into());
+                return Err("這個視窗的對話已經換了，請重新操作".into());
             }
             s
         }
@@ -279,7 +279,7 @@ pub(crate) fn resolve(os: &dyn Os, dir: &Path, pid: u32, want_sid: Option<&str>)
     }
     let session_id = s.get("sessionId").and_then(Value::as_str).unwrap_or("").to_string();
     if session_id.is_empty() {
-        return Err("工作階段記錄沒有編號，無法接續對話".into());
+        return Err("讀不到這個視窗的對話資料，沒辦法接著聊".into());
     }
     let sname = s.get("name").and_then(Value::as_str).unwrap_or("").to_string();
     let cwd = s.get("cwd").and_then(Value::as_str).unwrap_or("").to_string();

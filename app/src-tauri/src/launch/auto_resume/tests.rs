@@ -8,7 +8,7 @@ fn 終端服務中斷_存檔有的照存檔接_沒有記到的列進沒有接回
     let es = crash_entries(&members(&["甲", "乙", "丙"]), known, &Default::default());
     assert_eq!(es.iter().map(|e| e.name.as_str()).collect::<Vec<_>>(), ["甲", "乙", "丙"], "順序照名單");
     assert!(crate::bridge::roster::valid_sid(&es[0].facts.session), "存檔有的帶原本的對話編號");
-    // pi 視窗與沒記到的：不帶對話編號、引擎改成 claude 讓 run 走「沒有記到原本的對話編號」那條
+    // pi 視窗與沒記到的：不帶對話編號、引擎改成 claude 讓 run 走「沒有記到原本的對話」（NO_SESSION）那條
     assert!(es[1].facts.session.is_empty() && es[2].facts.session.is_empty());
     let f = Fake::new();
     let st = run(es, &f);

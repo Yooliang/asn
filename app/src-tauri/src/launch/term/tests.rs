@@ -1498,7 +1498,7 @@ fn 開窗點開的_claude_視窗_對照表寫入_kind_與_session_id_參數原�
     assert!(v["terms"][1].get("session_id").is_none());
 }
 
-/// 一開就結束（自帶終端、非共用服務那條路徑）：同樣回「程式自己結束」，不套「沒能登記視窗」那句；原文進 log、畫面不放
+/// 一開就結束（自帶終端、非共用服務那條路徑）：同樣回「程式自己結束」，不套「沒能記下這扇視窗」那句；原文進 log、畫面不放
 #[test]
 fn 開窗點_夥伴一開就結束_回exited_畫面白話_原文進log() {
     use super::super::win_term::WinOpenError;
@@ -1509,7 +1509,7 @@ fn 開窗點_夥伴一開就結束_回exited_畫面白話_原文進log() {
     let e = rig.svc.start_window(Path::new(&rig.cwd), &claude_spec(None)).unwrap_err();
     let WinOpenError::Exited(m) = e else { panic!("應該是 Exited（程式自己結束），不是登記失敗：{e:?}") };
     assert!(m.starts_with("小乙 一開就結束了（結束碼 1），沒有開起來。詳細原因已記在紀錄裡，請再試一次；還是不行請把紀錄交給維護的人。"), "{m}");
-    assert!(!m.contains("沒能登記") && !m.contains("ERROR") && !m.contains("asn-exit"), "{m}");
+    assert!(!m.contains("沒能記下") && !m.contains("ERROR") && !m.contains("asn-exit"), "{m}");
     let log = TEST_LOG.with(|l| l.borrow().join("\n"));
     assert!(log.contains("ERROR: No saved session found with ID 測試名."), "原文進 log：{log}");
     assert!(!log.contains("n0nce"), "暗號不進 log：{log}");
@@ -2049,7 +2049,7 @@ fn make_adopt(pid: u32, pane_id: u64, title: &str, active: bool) -> Rig {
 fn 接手_只列已知_cli_建立時間不符_窗格重用_使用者閒置不足_拒絕() {
     let rig = make_adopt(100, 9, "grok.exe", false);
     let cwd_url = wezterm_file_url(Path::new(&rig.cwd));
-    assert!(rig.svc.adopt(100, 9, 2_000, &rig.config).unwrap_err().contains("建立時間"));
+    assert!(rig.svc.adopt(100, 9, 2_000, &rig.config).unwrap_err().contains("已經不是原本那一個"));
     let cands = rig.svc.adopt_candidates(&rig.config).unwrap();
     assert!(cands.iter().any(|c| c.profile == "grok" && c.cwd_authorized));
     assert!(!cands.iter().any(|c| c.profile == "cmd"));
@@ -4232,7 +4232,7 @@ mod mux_mode {
     const CODEX_ERROR_LINE: &str = "ERROR: No saved session found with ID 測試名. Run `codex resume` without an ID to choose from existing sessions.";
     const EXIT_SENTENCE: &str = "小乙 一開就結束了（結束碼 1），沒有開起來。詳細原因已記在紀錄裡，請再試一次；還是不行請把紀錄交給維護的人。";
 
-    /// 一開就結束（共用 mux 路徑）：不套「沒能登記視窗」那句；畫面是白話、沒有英文原文；原文（最後幾行）進 log，暗號不進 log
+    /// 一開就結束（共用 mux 路徑）：不套「沒能記下這扇視窗」那句；畫面是白話、沒有英文原文；原文（最後幾行）進 log，暗號不進 log
     #[test]
     fn 夥伴一開就結束_畫面白話_原文進log_不套登記失敗那句() {
         fix_nonce();
@@ -4246,7 +4246,7 @@ mod mux_mode {
             other => panic!("應該是 Exited（程式自己結束），不是登記失敗：{other:?}"),
         };
         assert_eq!(shown, EXIT_SENTENCE);
-        assert!(!shown.contains(crate::launch::win_term::STARTED_BUT_FAILED) && !shown.contains("沒能登記"), "那句講的是另一件事：{shown}");
+        assert!(!shown.contains(crate::launch::win_term::STARTED_BUT_FAILED) && !shown.contains("沒能記下"), "那句講的是另一件事：{shown}");
         assert!(!shown.contains("ERROR") && !shown.contains("codex") && !shown.contains("asn-exit"), "畫面不放原文與內部用語：{shown}");
         let log = TEST_LOG.with(|l| l.borrow().join("\n"));
         assert!(log.contains(CODEX_ERROR_LINE), "原文要進 log：{log}");

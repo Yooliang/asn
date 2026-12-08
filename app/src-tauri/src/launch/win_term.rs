@@ -227,7 +227,7 @@ pub(crate) enum WinOpenError {
     /// 不能再開第二份（同一個 --resume 兩個程序會一起寫同一段對話），直接回錯
     Started(String),
     /// GUI 與窗格都開好了，但夥伴程式自己一開就結束（指令不存在、參數被拒絕等），窗格已收掉：
-    /// 沒有重複開同一段對話的風險，字串就是要給使用者看的白話，不能再套 [`STARTED_BUT_FAILED`]（那句講的是「登記不了視窗」）。同樣不走退路
+    /// 沒有重複開同一段對話的風險，字串就是要給使用者看的白話，不能再套 [`STARTED_BUT_FAILED`]（那句講的是「記不下這扇視窗」）。同樣不走退路
     Exited(String),
     /// GUI 已經啟動、開窗格的指令逾時（或回的不是窗格編號），窗格多半其實已經開好：這一列已記成「暫時接不回」，背景會用同一個工作區自動接回（#2424、#2358）。
     /// 不算失敗：呼叫端（換班、喚醒、改名的重開）要照常等新視窗出現；同樣不走退路、不開第二份。字串是給使用者看的白話（不套 [`STARTED_BUT_FAILED`]）
@@ -235,7 +235,7 @@ pub(crate) enum WinOpenError {
 }
 
 /// GUI 已經啟動之後失敗時，給使用者看的開頭（後面接原因）
-pub(crate) const STARTED_BUT_FAILED: &str = "內建終端已開，但沒能登記這扇視窗，為了不重複開同一段對話，沒有改用一般視窗";
+pub(crate) const STARTED_BUT_FAILED: &str = "內建終端已開，但沒能記下這扇視窗，為了不重複開同一段對話，沒有改用一般視窗";
 
 /// ASN 自帶的終端（正式＝TermService；測試換成假的）
 pub(crate) trait WinTermHost: Send + Sync {
@@ -334,7 +334,7 @@ pub(crate) fn open_window(host: Option<&dyn WinTermHost>, cwd: &Path, spec: &Win
                 elog!("開「{}」：夥伴一開就結束，不改用原生主控台：{e}", spec.title);
                 return Err(e);
             }
-            // 逾時、窗格已記成暫時接不回、背景會自動接回：不是「沒能登記」，不套那句；立旗標讓呼叫端接著等新視窗出現，不當失敗
+            // 逾時、窗格已記成暫時接不回、背景會自動接回：不是「沒能記下」，不套那句；立旗標讓呼叫端接著等新視窗出現，不當失敗
             Err(WinOpenError::Parked(e)) => {
                 elog!("開「{}」：開窗格逾時，已記成暫時接不回、等背景接回，不改用原生主控台：{e}", spec.title);
                 mark_parked();
@@ -385,9 +385,9 @@ pub(crate) fn open_window_only(blocked: Option<String>, host: Option<&dyn WinTer
 #[cfg_attr(not(headless_term), allow(dead_code))]
 pub(crate) const HEADLESS_NOT_READY: &str = "內建終端服務沒有啟動，這次沒有開窗。請重新啟動 asn-bridge run（收件匣模式不能開窗）";
 #[cfg_attr(not(headless_term), allow(dead_code))]
-pub(crate) const HEADLESS_OPEN_FAILED: &str = "內建終端服務開不起來，這次沒有開窗。請看這台的 bridge.log 裡的原因（常見是磁碟滿了、使用者資料夾權限不對），排除後再試";
+pub(crate) const HEADLESS_OPEN_FAILED: &str = "內建終端服務開不起來，這次沒有開窗。常見是那台磁碟滿了或資料夾權限不對，排除後再試；還是不行請告訴管理者";
 #[cfg_attr(not(headless_term), allow(dead_code))]
-pub(crate) const HEADLESS_STARTED_FAILED: &str = "視窗可能已經開了，但沒能登記下來，為了不重複開同一段對話沒有再開一次。請看這台的 bridge.log 裡的原因";
+pub(crate) const HEADLESS_STARTED_FAILED: &str = "視窗可能已經開了，但沒能記下來，為了不重複開同一段對話沒有再開一次。請看夥伴名單上有沒有出現，沒有請告訴管理者";
 
 /// 開關的分岔點：關著＝直接用 fallback（0.1.113 的 start_window_windows：原生主控台、不提示、不碰自帶終端）；開著才走 [`open_window`]
 pub(crate) fn open_window_gated(on: bool, host: Option<&dyn WinTermHost>, cwd: &Path, spec: &WinSpec, noted: &AtomicBool, fallback: &dyn Fn() -> Result<u32, String>) -> Result<Opened, String> {

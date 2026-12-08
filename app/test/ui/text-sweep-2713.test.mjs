@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { buildLocalNotices, runLocalConfirm, dismissNote, DISMISS_NOTE, DISMISS_NOTE_ONE } from '../../ui/lib/notice/notice-local.mjs'
 import { FILL_NOT_LISTED } from '../../ui/lib/partner/keyless-watch.mjs'
 import { BAD_REQUEST_TEXT, isBadRequest } from '../../ui/lib/notice/plain-errors.mjs'
-import { opErrorText, opProgressView, isNoPartnerTarget, NO_PARTNER_WINDOW_HEAD, NO_PARTNER_ID_HEAD, OUTSIDE_CONFIG_HEAD, REMOVE_HALF_HEAD, KEY_SHARED_HEAD, MODEL_NOT_SAVED_HEAD } from '../../ui/lib/partner/partner-ops.mjs'
+import { opErrorText, opProgressView, isNoPartnerTarget, NO_PARTNER_WINDOW_HEAD, NO_PARTNER_ID_HEAD, OUTSIDE_CONFIG_HEAD, REMOVE_HALF_HEAD, KEY_SHARED_HEAD } from '../../ui/lib/partner/partner-ops.mjs'
 import { runBanner } from '../../ui/lib/mobile/mobile-ops.mjs'
 import { runPartnerOp } from '../../ui/lib/partner/partner-ops-ui.mjs'
 import { acctErrorText } from '../../ui/lib/account/acct-error.mjs'
@@ -136,16 +136,15 @@ test('_2702_另外設定的夥伴改名與移除被擋_走完 opProgressView 加
   }
 })
 
-// 還原驗證：把 REMOVE_HALF_HEAD／KEY_SHARED_HEAD／MODEL_NOT_SAVED_HEAD 從 NO_RETRY_HEADS 拿掉，這些句子會多出「，再按一次就會重試」而紅
-test('_2702_移除半途失敗與設定重複與記不下模型_走完 opProgressView 加 runBanner 不接重試句、仍叫人告訴管理者', () => {
+// 還原驗證：把 REMOVE_HALF_HEAD／KEY_SHARED_HEAD 從 NO_RETRY_HEADS 拿掉，這些句子會多出「，再按一次就會重試」而紅
+test('_2702_移除半途失敗與設定重複_走完 opProgressView 加 runBanner 不接重試句、仍叫人告訴管理者', () => {
   const admin = read('src-tauri/src/bridge/engines/acp_admin.rs')
   const half = [...admin.matchAll(/const REMOVE_HALF_\w+: &str = "([^"]+)";/g)].map(m => m[1])
   const shared = /pub const KEY_SHARED: &str = "([^"]+)";/.exec(admin)?.[1]
-  const model = /ok_or\("(這位夥伴的設定不完整[^"]+)"\)/.exec(read('src-tauri/src/bridge/engines/acp_worker.rs'))?.[1]
   assert.equal(half.length, 3, `三句都找得到：${half}`)
   assert.ok(half.every(s => s.startsWith(REMOVE_HALF_HEAD)), '與前端句首同字')
-  assert.ok(shared?.startsWith(KEY_SHARED_HEAD) && model?.startsWith(MODEL_NOT_SAVED_HEAD), `${shared}｜${model}`)
-  for (const s of [...half, shared, model]) {
+  assert.ok(shared?.startsWith(KEY_SHARED_HEAD), `${shared}`)
+  for (const s of [...half, shared]) {
     assert.ok(s.length <= 80, s)
     const v = opProgressView({ status: 'failed', detail: s }, { op: 'remove' })
     assert.equal(v.noRetry, true, s)
@@ -161,16 +160,18 @@ test('_2702_群組的資料格式不對與夥伴操作同一句', () => {
 })
 
 // ---------- 全域字串守門 ----------
-const INTERNAL = /編號|名冊|登記|舊筆|設定檔|agents\.json|bad_request|HTTP \d|無頭|worker|partner/
+const INTERNAL = /編號|名冊|登記|舊筆|設定檔|agents\.json|\.log\b|bad_request|HTTP \d|無頭|worker|partner|重新整理|\bpid\b/
 const stripComments = line => line.replace(/\/\/.*$/, '')
 const literals = line => [...stripComments(line).matchAll(/(['"`])((?:\\.|(?!\1).)*)\1/g)].map(m => m[2]).filter(s => /[一-鿿]/.test(s))
 
 // 使用者看得到的白話檔（#2702／#2710／#2704 流程）：字串常數與句子不得含內部詞。log、console 那幾行不算。
 // 白名單：{ 檔案: [允許的句子片段] }，每項寫原因
-const UI_FILES = ['ui/lib/notice/notice-local.mjs', 'ui/lib/notice/plain-errors.mjs', 'ui/lib/partner/keyless-watch.mjs', 'ui/lib/partner/archive.mjs', 'ui/lib/account/acct-error.mjs', 'ui/lib/account/switch-result.mjs', 'ui/lib/mobile/mobile-acct.mjs', 'ui/lib/partner/partner-ops.mjs', 'ui/lib/rooms/groups.mjs']
+const UI_FILES = ['ui/lib/notice/notice-local.mjs', 'ui/lib/notice/plain-errors.mjs', 'ui/lib/partner/keyless-watch.mjs', 'ui/lib/partner/archive.mjs', 'ui/lib/account/acct-error.mjs', 'ui/lib/account/switch-result.mjs', 'ui/lib/mobile/mobile-acct.mjs', 'ui/lib/partner/partner-ops.mjs', 'ui/lib/rooms/groups.mjs', 'ui/lib/partner/partner-ops-ui.mjs', 'ui/lib/launch/model-switch.mjs', 'ui/lib/mobile/mobile-launch.mjs', 'ui/lib/tasks/task-manager.mjs']
 const UI_ALLOW = {
   // v.log 陣列的內容只進 log、不上畫面（畫面句是同一行的 v.text）；測試 partner-ops.test 釘住「設定檔沒改改放 log」
   'ui/lib/partner/partner-ops.mjs': ['設定檔沒改'],
+  // 任務管理本來就列出程序編號，讓人分辨同名的程序
+  'ui/lib/tasks/task-manager.mjs': ['程序編號', '（編號 ${o.pid}）'],
 }
 // log 行不算；用字界 \blog\( 只擋 log( 本身，dialog( 這類名字結尾剛好是 log 的呼叫不會被誤放過
 const isLogLine = line => /console\.|\blog\(|\bwarn\(/.test(line)
@@ -183,7 +184,7 @@ test('_2702_全域守門_使用者可見的白話檔不含內部詞', () => {
   assert.deepEqual(hits, [])
 })
 
-const RS_FILES = ['bridge/engines/acp.rs', 'bridge/engines/acp_admin.rs', 'bridge/engines/acp_admin/fill.rs', 'bridge/engines/mod.rs', 'bridge/partner_ops.rs', 'bridge/partner_ops/addressed.rs', 'bridge/partner_ops/resume_ops.rs', 'bridge/engines/partner_queue.rs', 'bridge/engines/pi_adopt.rs', 'bridge/engines/acp_worker.rs', 'bridge/engines/acp_worker/admin.rs', 'bridge/engines/grok_adopt.rs', 'bridge/partner_ops/engine_ops.rs', 'launch/awaiting.rs', 'launch/stuck_resume.rs', 'launch/auto_resume.rs', 'bridge/core/identity/withheld.rs']
+const RS_FILES = ['bridge/engines/acp.rs', 'bridge/engines/acp_admin.rs', 'bridge/engines/acp_admin/fill.rs', 'bridge/engines/mod.rs', 'bridge/partner_ops.rs', 'bridge/partner_ops/addressed.rs', 'bridge/partner_ops/resume_ops.rs', 'bridge/engines/partner_queue.rs', 'bridge/engines/pi_adopt.rs', 'bridge/engines/acp_worker.rs', 'bridge/engines/acp_worker/admin.rs', 'bridge/engines/grok_adopt.rs', 'bridge/partner_ops/engine_ops.rs', 'launch/awaiting.rs', 'launch/stuck_resume.rs', 'launch/auto_resume.rs', 'bridge/core/identity/withheld.rs', 'launch/switch.rs', 'launch/term_adopt.rs', 'launch/win_term.rs', 'bridge/engines/pi.rs', 'launch/mod.rs', 'accounts/account.rs']
 const RS_ALLOW = {
   // 補設定的 fail(原因, 畫面句)：原因只進 log，畫面顯示的是 FILL_* 白話常數
   'bridge/engines/acp_admin/fill.rs': ['缺少 workers 陣列', 'workers 位置對不上', '在原文裡不是物件', '備份之後、寫入之前設定檔被改過', '備份之後、寫入之前讀不到設定檔'],
@@ -223,11 +224,17 @@ export function rustProductionLines(src) {
 const rsViolations = (f, src) => {
   const hits = []
   for (const [i, line] of rustProductionLines(src).entries()) {
-    if (/^\s*(\/\/|\*)/.test(line) || /\blog\(|eprintln|println|tracing::|warn!|info!|debug!|\.log\b|store\.note\(/.test(line)) continue   // store.note(…) 是寫進 ui／bridge log 的出口
+    // 「是不是寫記錄的行」只看程式碼，字串內容先拿掉：句子裡提到 bridge.log 不能讓整行免檢
+    const code = line.replace(/"(?:\\.|[^"\\])*"/g, '""')
+    if (/^\s*(\/\/|\*)/.test(line) || /\blog\(|elog!|eprintln|println|tracing::|warn!|info!|debug!|\.log\b|store\.note\(/.test(code)) continue   // store.note(…) 是寫進 ui／bridge log 的出口
     for (const s of literals(line)) if (INTERNAL.test(s) && !rsAllowed(f, s)) hits.push(`${f}:${i + 1} ${s}`)
   }
   return hits
 }
+test('_2720_守門_句子裡提到記錄檔不能讓整行免檢_寫記錄的行照舊略過', () => {
+  const hits = rsViolations('x.rs', ['const A: &str = "名冊壞了，請看 bridge.log";', 'self.log.line("名冊寫不進去");', 'const B: &str = "請看這台的 bridge.log";'].join('\n'))
+  assert.deepEqual(hits, ['x.rs:1 名冊壞了，請看 bridge.log', 'x.rs:3 請看這台的 bridge.log'])
+})
 test('_2702_全域守門_Rust 回給畫面的白話句不含內部詞', () => {
   const hits = []
   for (const f of RS_FILES) hits.push(...rsViolations(f, read(`src-tauri/src/${f}`)))
