@@ -1107,7 +1107,7 @@ fn 換班接手_請前任寫交接_等檔案_關前任_同名開新_不帶_resum
     assert_eq!(told[0].0, "目標");
     let root = r.handoff.join(HANDOFF_SUBDIR).join(&id);
     let first_line = told[0].1.lines().next().unwrap();
-    let path = first_line.split("請把交接寫到 ").nth(1).and_then(|s| s.strip_suffix("，寫完回覆『交接完成』。")).unwrap().to_string();
+    let path = first_line.split("請把交接寫到 ").nth(1).and_then(|s| s.strip_suffix("，寫完不用回信。")).unwrap().to_string();
     assert!(Path::new(&path).starts_with(&root) && path.ends_with(".md"), "{path}");
     assert_eq!(*r.env.terminated_at_tell.lock().unwrap(), Some(0), "請前任寫交接時還沒關任何程序");
     // 2. 關前任、同名開新對話
