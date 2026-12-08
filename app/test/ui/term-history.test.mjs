@@ -27,6 +27,13 @@ const parse = out => {
 const wait = () => new Promise(res => setTimeout(res, 5))
 
 // ---- historyToWrite ----
+test('一次往回看 1000 行（#3113），1000 行歷史全部組得出來', () => {
+  assert.equal(HISTORY_LINES, 1000)
+  const r = historyToWrite(makeText(HISTORY_LINES, 40), M())
+  assert.equal(r.histCount, 1000)
+  assert.equal(r.totalRows, 1040)
+})
+
 test('200 行歷史＋40 行畫面：歷史行數、總列數、游標列＝cursor_y＋歷史行數', () => {
   const r = historyToWrite(makeText(200, 40), M({ cursor_y: 4 }))
   assert.equal(r.histCount, 200)

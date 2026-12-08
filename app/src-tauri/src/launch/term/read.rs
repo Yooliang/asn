@@ -54,7 +54,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
     }
 
     /// 讀歷史（B3）：帶顏色、往上 `lines` 行的捲動紀錄，連同同一時刻的游標與大小。一次性呼叫，不碰每幅輪詢用的狀態。
-    /// 回的文字還沒過濾、沒截斷（由 `term_view::finish_history` 做）。行數夾在 1..=MAX_READ_LINES
+    /// 回的文字還沒過濾、沒截斷（由 `term_view::finish_history` 做）。行數夾在 1..=term_view::HISTORY_MAX_LINES
     pub fn view_history(&self, id: &str, lines: u32) -> Result<(String, super::term_view::ViewMeta), String> {
         let lines = super::term_view::clamp_history_lines(Some(lines)) as i32;
         let snap = self.view_snapshot(id)?;

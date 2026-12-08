@@ -2732,7 +2732,7 @@ mod mux_mode {
         let (rig, paths) = mux_rig();
         let (id, _) = rig.svc.start_pi(Path::new(&rig.cwd), &pi_argv(), &BTreeMap::new()).unwrap();
         *rig.runner.inner.list_json.borrow_mut() = r#"[{"pane_id":9,"tab_id":1,"cursor_x":0,"cursor_y":0,"size":{"rows":40,"cols":120}}]"#.into();
-        for (given, sent) in [(0u32, 200), (1, 1), (500, 500), (501, 500), (u32::MAX, 500)] {
+        for (given, sent) in [(0u32, 200), (1, 1), (1000, 1000), (1001, 1000), (u32::MAX, 1000)] {
             rig.svc.view_history(&id, given).unwrap();
             let want = format!("--start-line=-{sent}");
             let last = rig.runner.args().into_iter().rev().find(|a| a.iter().any(|x| x == "get-text")).unwrap();

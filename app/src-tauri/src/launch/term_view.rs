@@ -64,14 +64,16 @@ pub fn enter_wait_ms(last_text_at: Option<u64>, now: u64) -> u64 {
 
 /// 讀歷史預設行數
 pub const HISTORY_DEFAULT_LINES: u32 = 200;
+/// 看畫面一次最多往回幾行（#3113）。和一般讀取的 `term::MAX_READ_LINES` 分開；終端服務自己留 3500 行
+pub const HISTORY_MAX_LINES: u32 = 1000;
 /// 讀歷史回傳文字的位元組上限（超過就留最後的整行）
 pub const HISTORY_MAX_BYTES: usize = 1024 * 1024;
 
-/// 讀歷史的行數：沒給或小於 1 取預設 200，大於 `MAX_READ_LINES`（500）取 500
+/// 讀歷史的行數：沒給或小於 1 取預設 200，大於 `HISTORY_MAX_LINES`（1000）取 1000
 pub fn clamp_history_lines(lines: Option<u32>) -> u32 {
     match lines {
         None | Some(0) => HISTORY_DEFAULT_LINES,
-        Some(n) => n.min(super::term::MAX_READ_LINES as u32),
+        Some(n) => n.min(HISTORY_MAX_LINES),
     }
 }
 
@@ -346,15 +348,32 @@ mod tests {
     use super::*;
 
     #[test]
-    fn 歷史行數_夾在_1_到_500_沒給或_0_取預設() {
+    fn 歷史行數_夾在_1_到_1000_沒給或_0_取預設() {
         assert_eq!(clamp_history_lines(None), 200);
         assert_eq!(clamp_history_lines(Some(0)), 200);
         assert_eq!(clamp_history_lines(Some(1)), 1);
         assert_eq!(clamp_history_lines(Some(200)), 200);
-        assert_eq!(clamp_history_lines(Some(500)), 500);
-        assert_eq!(clamp_history_lines(Some(501)), 500);
-        assert_eq!(clamp_history_lines(Some(i32::MAX as u32)), 500);
-        assert_eq!(clamp_history_lines(Some(u32::MAX)), 500);
+        assert_eq!(clamp_history_lines(Some(501)), 501);
+        assert_eq!(clamp_history_lines(Some(1000)), 1000);
+        assert_eq!(clamp_history_lines(Some(1001)), 1000);
+        assert_eq!(clamp_history_lines(Some(i32::MAX as u32)), 1000);
+        assert_eq!(clamp_history_lines(Some(u32::MAX)), 1000);
+        // 看畫面自己的上限（#3113）；一般讀取的上限不跟著放大
+        assert_eq!(crate::launch::term::MAX_READ_LINES, 500);
+    }
+
+    /// #3113：1000 列顏色很多的畫面會超過 1 MiB，要留最新的那一段，不能整個失敗
+    #[test]
+    fn 歷史_一千列彩色超過上限仍回最新的部分() {
+        let row = |i: u32| format!("{}第{i}列\n", "\x1b[38:2::200:100:50mx".repeat(120));
+        let raw: String = (0..1040).map(row).collect();
+        assert!(raw.len() > HISTORY_MAX_BYTES);
+        let h = finish_history(&raw, 1000, meta());
+        assert!(h.truncated);
+        assert!(h.text.len() <= HISTORY_MAX_BYTES);
+        assert!(h.text.ends_with("第1039列\n"));
+        assert!(h.text.starts_with("\x1b[38:2::200:100:50m"), "從整行開頭切");
+        assert!(h.text.lines().count() > meta().rows as usize, "畫面以外還有歷史");
     }
 
     #[test]
