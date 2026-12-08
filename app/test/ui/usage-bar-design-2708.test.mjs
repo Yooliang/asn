@@ -61,7 +61,7 @@ test('欄寬固定：樣式原文——各欄都有固定寬度宣告、帳號�
   assert.match(base, /\.usage-ctx\{width:calc\(/); assert.match(base, /\.usage-ctx b\{flex:none;width:var\(--usage-w-pct\);text-align:right\}/)
   assert.match(base, /\.usage-compact\{width:calc\(/); assert.match(base, /\.usage-tokens\{width:calc\(/)
   assert.doesNotMatch(base, /\.usage-recalc|\.usage-since-mark/, '條尾的鈕與起算小字的樣式整個拿掉（#2731 改版）'); assert.match(base, /\.usage-pop-since-btn,\.usage-sheet-since-btn\{[^}]*width:100%[^}]*min-height:28px/, '明細裡的「重新起算」整寬')
-  assert.match(base, /\.usage-acct\{[^}]*flex:1 1 0;min-width:0/); assert.match(base, /\.usage-mail\{overflow:hidden;text-overflow:ellipsis/)
+  assert.match(base, /\.usage-acct\{[^}]*flex:0 1 auto;min-width:0/, '帳號欄可縮不可撐：撐開就把壓縮推離帳號'); assert.match(base, /\.usage-mail\{overflow:hidden;text-overflow:ellipsis/)
   assert.doesNotMatch(base, /usage-bad-desk/)
   assert.match(base, /\.usage-compact b\{[^}]*padding:0;border:0/, '一般狀態數字貼圖示（設計稿 5px），沒有內縮'); assert.match(base, /\.usage-compact\.is-hot b\{padding:0 7px;border:1px solid transparent;line-height:16px;/, '到了自動交接那一輪的膠囊：內縮 8（框 1＋內距 7）＝設計稿 padding:0 8px；膠囊高＝行高 16＋框 2＝18（設計稿 line-height:18、無框）；欄位寬度由 .usage-compact 固定，亮不亮右邊的欄位都不動')
   assert.match(base, /\.usage-tokens>\.usage-meter\.is-pending\{width:34px;height:9px/, '計算中累積欄只放一小段灰膠囊，不是會伸展的灰條')
@@ -69,10 +69,21 @@ test('欄寬固定：樣式原文——各欄都有固定寬度宣告、帳號�
   assert.doesNotMatch(css, /\.usage-tokens\{flex:0 1 auto/, '手機累積欄不隨內容伸縮')
 })
 
-test('最後一欄貼齊右緣（#3037 擁有者：條尾的鈕拿掉後右端空一塊）：累積欄寬照舊固定、圖示與數字整組靠右；手機「無用量資料」也靠右（拿掉就紅；真排版由冒煙的底部列檢查量）', () => {
+test('額度列的排法（#3037 擁有者）：帳號、壓縮、累積靠左，進度條＋百分比貼右緣；明細與提示不出左緣（拿掉就紅；真排版由冒煙的底部列檢查量）', () => {
+  for (const phone of [false, true]) {
+    const m = mountComponent(UsageBar, { view: STATES.閒著, phone })
+    try {
+      const order = [...m.find('.usage-bar').children].map(e => e.className.split(' ').slice(0, 2).join(' '))
+      assert.deepEqual(order, [...(phone ? [] : ['usage-acct']), 'usage-item usage-compact', 'usage-item usage-tokens', 'usage-item usage-ctx'])
+    } finally { m.unmount() }
+  }
   const base = styleCss().replace(/\s+/g, ' '), css = MOBILE.replace(/\s+/g, ' ')
-  assert.match(base, /\.usage-tokens\{width:calc\([^}]*justify-content:flex-end\}/)
-  assert.match(base, /\.usage-tokens>b,\.usage-tokens>\.usage-ph\{flex:0 1 auto;min-width:0;text-align:left\}/, '數字不能再撐滿整欄，撐滿就只能靠左、右邊空著')
+  assert.match(base, /\.usage-ctx\{width:calc\([^}]*margin-left:auto\}/)
+  assert.match(base, /\.usage-ctx>b\{display:flex;justify-content:flex-end\}/, '「100%」比欄寬寬，要往左吃，不凸出右緣')
+  assert.match(base, /\.usage-none\{[^}]*margin-left:auto/)
+  assert.match(base, /\.usage-tokens\{width:calc\([^}]*\)\)\}/, '累積靠左：靠右會和壓縮中間多一段空')
+  assert.match(base, /\.usage-pop\{[^}]*left:50%;transform:translateX\(-50%\)/, '累積那格在左半，明細靠右對齊會出左緣')
+  assert.match(base, /\.usage-compact>\.usage-hover\{left:0;transform:none\}/)
   assert.match(css, /\.m-body \.usage-none\{flex:1;justify-content:flex-end\}/)
 })
 
