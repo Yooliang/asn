@@ -222,6 +222,9 @@
 :root[data-skin="line"] .buddy > .l-time,:root[data-skin="line"] .room-btn > .l-time,:root[data-skin="line"] .m-buddy > .l-time{position:absolute;top:12px;right:12px;font-size:12px;line-height:16px;color:var(--muted);white-space:nowrap;pointer-events:none}
 :root[data-skin="line"] .buddy .unread,:root[data-skin="line"] .room-btn .unread,:root[data-skin="line"] .m-buddy .unread{position:absolute;right:12px;bottom:12px;box-sizing:border-box;min-width:20px;height:20px;margin:0;padding:0 6px;border-radius:10px;font-size:12px;font-weight:600;line-height:20px;text-align:center;background:var(--accent);color:#fff}
 :root[data-skin="line"] .buddy:has(> .l-time) > .b-text,:root[data-skin="line"] .room-btn:has(> .l-time) > .b-text,:root[data-skin="line"] .m-buddy:has(> .l-time) > .b-text,:root[data-skin="line"] .buddy:has(> .unread) > .b-text,:root[data-skin="line"] .room-btn:has(> .unread) > .b-text,:root[data-skin="line"] .m-buddy:has(> .unread) > .b-text{padding-right:58px}
+/* 名單大手（#3090）固定排在時間與未讀那一欄的左邊（每一列的手對齊）；那 58px 改由手留，名字不用再讓一次 */
+:root[data-skin="line"] .buddy > .asn-waithand,:root[data-skin="line"] .m-buddy > .asn-waithand{margin-right:58px}
+:root[data-skin="line"] .buddy:has(> .asn-waithand) > .b-text,:root[data-skin="line"] .m-buddy:has(> .asn-waithand) > .b-text{padding-right:0}
 
 /* ---------- 搜尋框：灰底圓角，放大鏡在框內左側；電腦清單的「＋」改成懸浮鈕 ---------- */
 :root[data-skin="line"] .search input,:root[data-skin="line"] .m-search input{border:0;border-radius:999px;background-color:#eef0f3;padding-left:38px;

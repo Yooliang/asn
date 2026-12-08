@@ -149,7 +149,7 @@ import {
 import { useTabsPrefs } from './use-tabs-prefs.mjs'
 import { useDevicesVoice } from './use-devices-voice.mjs'
 import { useDeskAsk } from './use-desk-ask.mjs'
-import { AsnAskBox } from '../../parts/ask-box.mjs'
+import { AsnAskBox, AsnWaitHand } from '../../parts/ask-box.mjs'
 
 const app = createApp({
   setup() {
@@ -393,7 +393,7 @@ const app = createApp({
     const pickAvatarFile = file => applySetting('avatar-upload', file)
     return {
       eventHub: core.hub,   // 終端畫面的事件走這座（#2038 PR-6）；不能叫 hub（上面已有群組的 hub）
-      ...deskAsk,   // askBox／askBody／openAskTerm／setPane
+      ...deskAsk,   // askBox／askBody／openAskTerm／handOf／setPane
       termOpSlotEl,
       version: info.version, skin, lookNow, paneOnly, sideFolded, sideLocked, backToList, NOTICE_TAB, NOTICE_CATS, NOTICE_CAT_ICON, NOTICE_CAT_LABEL, noticeView, noticeShown, noticeAll, noticeUnreadN, noticeSelRow, goNotice, noticeTime, markAllNotices, openNoticeRow, accounts, accountLine, deviceMenu, deviceMenuPos, openDeviceMenu, closeDeviceMenu, deviceMenuSwitch, deviceAcct, deviceAcctView, deviceAcctTitleText, closeDeviceAcct, deviceAcctSubmit, DEVICE_CONFIRM_NOTE, DEVICE_CLOSE_NOTE, voice, voiceCfg, ttsVoices, sttSt, sttText, voiceMsg, saveVoice, installFromSettings, AUTO_CHOICES, AUTO_LABEL, STT_LANGS, STT_LANG_LABEL, STT_MODELS, STT_MODEL_LABEL,
       upd, autoCheck, checkUpdate, installUpdate, updateNoticeText, progressText, progressPct,
@@ -428,6 +428,7 @@ const app = createApp({
 })
 app.component('chat-pane', ChatPane)
 app.component('asn-ask-box', AsnAskBox)
+app.component('asn-wait-hand', AsnWaitHand)   // 名單那一列右側的手（#3090）
 app.component('term-view', TermView)
 app.component('action-bar', ActionBar)
 app.component('AsnToast', AsnToast)   // 結果提示（封存結果、釘選滿）：頁面根部掛一個，呼叫端用 showResult

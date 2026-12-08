@@ -4,10 +4,14 @@ import { STUCK_SCREENS } from '../launch/stuck-screens.mjs'
 import { plain } from '../chat/text.mjs'
 import { withoutAsn } from '../roster/roster.mjs'
 import { heldTitle, isHeldOptions } from './held.mjs'
+import { DANGER_SCREENS, askTone } from './perm-ask.mjs'
 
 /** 讀畫面的種類裡「停著等人選」的幾種（登入、額度用完在等的不是選擇） */
 const CHOICE_CODES = ['permission', 'trust', 'bypass_warning', 'usage_menu', 'other_account', 'plan_approval', 'question', 'question_view', 'held_message', 'attention']
-const CHOICE_LABELS = new Set(STUCK_SCREENS.filter(s => CHOICE_CODES.includes(s.code)).map(s => s.label))
+const labelsOf = codes => new Set(STUCK_SCREENS.filter(s => codes.includes(s.code)).map(s => s.label))
+const CHOICE_LABELS = labelsOf(CHOICE_CODES)
+const DANGER_LABELS = labelsOf(DANGER_SCREENS)
+const shows = (f, labels) => String(f?.psm ?? '').split('・').some(s => labels.has(s))
 
 export const BOX_TEXT = Object.freeze({
   waiting: '等待選擇',
@@ -28,10 +32,62 @@ export const BOX_TEXT = Object.freeze({
 export const QUIET_MS = 150_000
 
 /** 名單上看得出「停著等人選」：第一次開啟的確認畫面（awaiting），或讀畫面回報的固定句 */
-export const waitsChoice = f => !!f && !f.room && f.status !== 'offline' && (f.awaiting === true || String(f.psm ?? '').split('・').some(s => CHOICE_LABELS.has(s)))
+export const waitsChoice = f => !!f && !f.room && f.status !== 'offline' && (f.awaiting === true || shows(f, CHOICE_LABELS))
 
 /** 後台清單裡屬於這位夥伴的那一筆。只認夥伴代號＋那台電腦，不拿名字比；沒帶代號的認不出來，手機不顯示 */
 export const askFor = (list, f) => (f && !f.room && f.partnerId ? list.find(r => r.partnerId === f.partnerId && r.node === f.node) ?? null : null)
+
+/** 這一框是紅是黃：有請求照請求；沒有請求、或請求沒帶任何選項（看不出是哪種畫面）就看名單。
+ *  第一次開啟的確認（awaiting＝信任資料夾、略過權限）名單上沒有畫面字，也算紅 */
+const toneOf = (friend, req) => {
+  if (req && askTone(req) === 'danger') return 'danger'
+  const known = !!req && (req.full.length > 0 || req.options.length > 0)
+  return !known && (friend?.awaiting === true || shows(friend, DANGER_LABELS)) ? 'danger' : 'normal'
+}
+
+/** 名單那一列右側的手（#3090）：沒在等回空字串。quietId＝剛按過的那一位，名單上的畫面字晚一點才更新，手先收掉 */
+export function waitTone(friend, requests = [], quietId = '') {
+  if (!friend || friend.room) return ''
+  const req = askFor(requests, friend)
+  if (!req && (friend.id === quietId || !waitsChoice(friend))) return ''
+  return toneOf(friend, req)
+}
+
+// 編號列：「  2. 字」，游標沒被拿掉時前面多一個符號
+const OPTION_LINE = /^\s*(?:[❯›>]\s*)?([1-9])\.\s+(.*\S)\s*$/
+
+/**
+ * 摘錄裡的選項只留在按鈕上（#3088）：回 { text（拿掉選項列與它們的說明）, notes（編號 → 說明小字）}。
+ * 只看最後一組從 1 起連號的編號列，每一列都要對得到同編號、同字的按鈕，按鈕也一顆不多；有一項對不上回 null（照原樣顯示）。
+ * 同字＝一字不差：截短過的按鈕字（電腦端補「…」、後台與畫面端硬切）不算，不然切掉的授權範圍整段看不到
+ * 緊接在後、縮排比編號深的行是續行：按鈕字比那一行長＝折行了（電腦端用空白接進按鈕字，這裡照樣接回去），接完剩下的才是說明
+ */
+export function splitOptions(text, options) {
+  const lines = String(text ?? '').split('\n')
+  const start = lines.findLastIndex(l => OPTION_LINE.exec(l)?.[1] === '1')
+  if (start < 0) return null
+  const labels = new Map((options ?? []).map(o => [String(o.n), o.label]))
+  const notes = {}
+  let i = start, count = 0
+  for (;;) {
+    const m = OPTION_LINE.exec(lines[i] ?? '')
+    if (!m || Number(m[1]) !== count + 1) break
+    const column = lines[i].indexOf(`${m[1]}.`)
+    const label = labels.get(m[1])
+    const more = []
+    let end = i + 1
+    for (; end < lines.length && lines[end].search(/\S/) > column && !OPTION_LINE.test(lines[end]); end++) more.push(lines[end].trim())
+    let shown = m[2], used = 0
+    while (used < more.length && shown !== label) shown = `${shown} ${more[used++]}`
+    if (shown !== label) break
+    if (used < more.length) notes[m[1]] = more.slice(used).join(' ')
+    i = end
+    count += 1
+    if (!(lines[i] ?? '').trim() && OPTION_LINE.test(lines[i + 1] ?? '')) i += 1   // 選項之間空一行
+  }
+  if (!count || count !== labels.size || lines.slice(i).some(l => OPTION_LINE.test(l))) return null
+  return { text: [...lines.slice(0, start), ...lines.slice(i)].join('\n').replace(/\n{3,}/g, '\n\n').trimEnd(), notes }
+}
 
 /**
  * 頂端那一條寫什麼（沒在看那位對話時）；沒有就回 null。清單照建立時間排好。
@@ -63,6 +119,7 @@ export function boxView({ friend, ask = null, canOpen = false, quiet = false }) 
   const picking = (mode === 'choose' && !ask.waiting) || mode === 'open'
   return {
     mode,
+    tone: toneOf(friend, req),
     // 外來訊息確認要講清楚在問什麼（原本底部抽屜的標題）
     title: isHeldOptions(req?.options) ? heldTitle(plain(friend.nick)) : BOX_TEXT.title(plain(friend.nick)),
     headLine: picking ? BOX_TEXT.waiting : '',   // 名字下那行；這裡處理不了時照舊

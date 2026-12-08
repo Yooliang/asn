@@ -14,12 +14,14 @@ export const usageMenuProbeSource = () => `(async () => {
   ${ASK_BOX_JS}
   await sleep(900);   // 等 ARM_MS
   const text = panel.querySelector('.m-perm-text').textContent;
-  for (const raw of ['What do you want to do?', 'Switch to usage credits', 'Nov 16']) if (!text.includes(raw)) return { ok: false, why: '提示框沒有照原文顯示：' + raw };
+  for (const raw of ['What do you want to do?', 'Enter to confirm · Esc to cancel']) if (!text.includes(raw)) return { ok: false, why: '提示框沒有照原文顯示：' + raw };
   if (panel.querySelector('.m-perm-warn')) return { ok: false, why: '額度選單不該有危險警告' };
   ${TERM_OPT_BTNS_JS}
   const labels = btns.map(b => b.textContent.trim());
   const want = ${JSON.stringify(FULL.map(o => o.label))};
   if (labels.length !== 3 || !want.every((w, i) => labels[i].includes(w))) return { ok: false, why: '應該照原文顯示三顆：' + JSON.stringify(labels) };
+  const twice = want.filter(w => text.includes(w));   // 選項只在按鈕上（#3088），框裡不再列一次
+  if (twice.length) return { ok: false, why: '提示框重複列了按鈕上的選項：' + JSON.stringify(twice) };
   const holds = btns.map(b => b.classList.contains('m-hold'));
   if (JSON.stringify(holds) !== '[false,false,true]') return { ok: false, why: '只有付費那項要按住：' + JSON.stringify(holds) };
   ${PERM_DECIDED_JS}
