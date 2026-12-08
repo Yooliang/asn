@@ -3,10 +3,8 @@
 // 這段的函式執行時才會用到、但在後面段落才宣告的名字，原本同在一個 setup 裡；這裡先宣告成 let，主檔在那些名字宣告完之後呼叫 bindLate 補上。
 import { pinMenuLabel } from '../../lib/chat/chat-pins.mjs'
 import { opsNav, secretNav, termReqNav, HOME_TAB, opFailInChatBar } from '../../lib/mobile/mobile.mjs'
-import {
-  LAUNCH_GIVE_UP_MS, LAUNCH_POLL_MS, modelUsedOf, appearedIn, appearedModel, launchErrorText,
-  launchProgressView
-} from '../../lib/mobile/mobile-launch.mjs'
+import { launchErrorText, launchProgressView } from '../../lib/mobile/mobile-launch.mjs'
+import { trackLaunch } from '../../lib/mobile/launch-track.mjs'
 import { showResult } from '../../lib/core/ui-kit.mjs'
 import {
   POLL_MS as SECRET_POLL_MS, TEXT as SECRET_TEXT, countdownText,
@@ -34,7 +32,7 @@ import {
 } from '../../lib/partner/partner-ops-ui.mjs'
 import { createModelLoader, viewsSetter } from '../../lib/launch/local-models.mjs'
 import { PENDING_TEXT } from '../../lib/launch/remote-models.mjs'
-import { pickKeptWhenShown, usedModelLabel } from '../../lib/launch/remote-launch-models.mjs'
+import { pickKeptWhenShown } from '../../lib/launch/remote-launch-models.mjs'
 import { switchModelsFor } from '../../lib/launch/model-catalog.mjs'
 import { mobileAskApi, mobileLaunchApi } from '../../lib/core/tauri.mjs'
 import { deviceNameOf } from '../../lib/device/device-known.mjs'
@@ -57,30 +55,15 @@ export function useOpsRequests({
     watch(() => [lchStep2.value, lch.node, lchModelChoice.value.kind === 'list' ? lchModelChoice.value.vendor : ''], ([step2, , vendor]) => { if (step2 && vendor) lchModelLoader.ensure(vendor) })
     // 下拉不顯示了（那台的旗標沒了、換了廠牌或開法）：選擇一起清掉。留著的話，送出會一直被「請重新選一次型號」擋下，畫面上卻沒有地方可以重選
     watch(() => lchModel.value.show, () => { lch.model = pickKeptWhenShown(lchModel.value, lch.model) })
-    const sleep = ms => new Promise(r => setTimeout(r, ms))
-    async function trackLaunch(t) {
-      const stop = Date.now() + LAUNCH_GIVE_UP_MS
-      let used = '', label = ''   // 那台回報的實際型號（model_used）：這一輪沒查到時沿用之前的，不拿選的值頂替；label＝它的顯示名（用那台的清單查，查不到就是代號本身）
-      while (lch.id === t.id && Date.now() < stop) {
-        await sleep(LAUNCH_POLL_MS)
-        let row = null
-        try { row = ((await mobileLaunchApi.launchers([t.id]))?.launches ?? []).find(l => l.id === t.id) } catch { /* 下一輪再問 */ }
-        if (row?.status === 'ok' || row?.status === 'unconfirmed') await core.refreshRoster()
-        const before = used
-        used = modelUsedOf(row, used)
-        if (used !== before) label = usedModelLabel(lchData.machines[t.node]?.launcher, used)   // 只在拿到新的型號時查一次（查不到的 console 記錄不會每 3 秒重複）
-        const appeared = appearedIn(friends.value, t.node, t.name)
-        const v = launchProgressView(row, appeared, t.name, appeared ? appearedModel(friends.value, t.node, t.name) : '', { used, picked: t.model, label })
-        if (lch.id !== t.id) return
-        Object.assign(lch, { vphase: v.phase, text: v.text })
-        if (appeared) {
-          lch.friendId = resolveTyped(friends.value, t.node, t.name, { live: true })?.id ?? ''
-          if (!(nav.tab === PAGE_TAB && fourthPage.value?.kind === 'launch')) banner.value = { id: lch.friendId, nick: t.name, line: '已經開好了，點一下開始對話', status: 'online', hue: 200 }
-          return
-        }
-        if (v.phase === 'failed') return
-      }
-      if (lch.id === t.id) Object.assign(lch, { vphase: 'waiting', text: '還沒看到新視窗出現在名單上。可以稍後再看看名單。' })
+    // 追進度的迴圈在 lib/mobile/launch-track.mjs；這裡只接畫面：開好了記住是哪一位，人不在那一頁就跳橫幅
+    async function followLaunch(t) {
+      const appeared = await trackLaunch(t, {
+        api: mobileLaunchApi, friends: () => friends.value, launcherOf: () => lchData.machines[t.node]?.launcher,
+        refreshRoster: () => core.refreshRoster(), onUpdate: v => Object.assign(lch, v), alive: () => lch.id === t.id,
+      })
+      if (!appeared) return
+      lch.friendId = resolveTyped(friends.value, t.node, t.name, { live: true })?.id ?? ''
+      if (!(nav.tab === PAGE_TAB && fourthPage.value?.kind === 'launch')) banner.value = { id: lch.friendId, nick: t.name, line: '已經開好了，點一下開始對話', status: 'online', hue: 200 }
     }
     async function submitLaunch() {
       lch.error = lchFormErr.value
@@ -93,7 +76,7 @@ export function useOpsRequests({
         const r = await mobileLaunchApi.launch(body)
         if (!r?.id) throw new Error('送出失敗')
         Object.assign(lch, { phase: 'progress', id: r.id, since: Date.now(), friendId: '', detail: '', ...(({ phase, text }) => ({ vphase: phase, text }))(launchProgressView(null, false)) })
-        void trackLaunch({ id: r.id, node: lch.node, name, model: body.model ?? '' })
+        void followLaunch({ id: r.id, node: lch.node, name, model: body.model ?? '' })
       } catch (e) { lch.error = launchErrorText(e.message) } finally { lch.busy = false }
     }
     // 開好了「開始對話」：收起內頁並直接切到對話分頁（對話分頁就是那一位，#1438）；不再多推「進那一則」的記錄，返回鍵不會多按一次（#1442）

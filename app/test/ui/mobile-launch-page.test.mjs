@@ -84,8 +84,9 @@ test('3 分鐘到了收起、卸載畫面時，背景的開窗照常；再進「
   assert.equal(launchInProgress(initialLaunch()), false)
   // 接線：追蹤只看 lch.id，不看畫面；開好時只要不是正在看開新夥伴就跳橫幅；表單與進度由 lch.phase 決定
   const js = jsSource('ui/pages/m/m.js'), html = read('ui', 'pages/m/m.html')
-  const track = /async function trackLaunch\(t\) \{([\s\S]*?)\n    \}\n/.exec(js)[1]
-  assert.match(track, /while \(lch\.id === t\.id && Date\.now\(\) < stop\)/)
+  const track = /async function followLaunch\(t\) \{([\s\S]*?)\n    \}\n/.exec(js)[1]
+  assert.match(track, /alive: \(\) => lch\.id === t\.id/)
+  assert.match(read('ui', 'lib/mobile/launch-track.mjs'), /while \(alive\(\) && now\(\) < stop\)/)   // 迴圈本體（#3105 搬出）
   assert.doesNotMatch(track.replace(/if \(!\(nav\.tab === PAGE_TAB && fourthPage\.value\?\.kind === 'launch'\)\) banner\.value =/, ''), /fourth|nav\./, '追蹤不受內頁影響')
   assert.match(track, /if \(!\(nav\.tab === PAGE_TAB && fourthPage\.value\?\.kind === 'launch'\)\) banner\.value =/)
   assert.match(js, /if \(launchInProgress\(lch\) \|\| \(isLaunch && lch\.phase === 'form'\)\) \{ if \(isLaunch\) goTab\(PAGE_TAB\); else fourthNav\.openPage\(launchPage\(\)\); return \}/, '還在開：接著顯示進度；還在填：接著填')
