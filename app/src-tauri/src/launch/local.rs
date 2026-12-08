@@ -289,15 +289,6 @@ pub(crate) fn enqueue_background(work_dir: &Path, profile: &str, name: &str, cwd
     Ok(())
 }
 
-#[cfg(not(headless_term))]
-#[cfg_attr(windows, allow(dead_code))]
-fn quote_arg(a: &str) -> String {
-    if !a.is_empty() && !a.chars().any(|c| c.is_whitespace() || c == '"') {
-        return a.to_string();
-    }
-    format!("\"{}\"", a.replace('\\', "\\\\").replace('"', "\\\""))
-}
-
 /// 開夥伴視窗的唯一入口（0.2.0 第 1 階段，設計 1.1）：開新夥伴（本機／遠端）、接回對話、換模型重開、改名退路、接班換手都經這裡。
 /// Windows：先開在 ASN 自帶的 WezTerm（寫進對照表），找不到或開不起來才開原生主控台。參數照呼叫端給的，一個字都不改。
 pub(super) fn start_window(title: &str, command: &str, args: &[String], cwd: &Path, hidden: bool) -> Result<u32, String> {
@@ -550,76 +541,18 @@ try {
     judge_console_open(r, code, title)
 }
 
-/// 退路主控台開窗的最後判斷（純函式）：視窗開起來了（`opened` 是 Ok）但短時間內就看到結束標記＝一開就結束，回白話的失敗，不回開成功。
+/// 原生主控台（Windows）與終端機視窗（Linux／macOS）開窗的最後判斷（純函式）：視窗開起來了（`opened` 是 Ok）但短時間內就看到結束標記＝一開就結束，回白話的失敗，不回開成功。
 /// 這條路徑沒有重導向，拿不到程式輸出的原文，log 只記結束碼；原文只在留著的視窗畫面上
 #[cfg_attr(not(windows), allow(dead_code))]
 fn judge_console_open(opened: Result<u32, String>, exit_code: Option<i32>, title: &str) -> Result<u32, String> {
     match (opened.is_ok(), exit_code) {
         (true, Some(code)) => {
-            super::term::view_log(&format!("開「{title}」：原生主控台裡的程式一開就結束（結束碼 {code}）；這條路徑拿不到程式輸出的原文，原文只在視窗畫面上"));
+            let place = if cfg!(windows) { "原生主控台" } else { "終端機視窗" };
+            super::term::view_log(&format!("開「{title}」：{place}裡的程式一開就結束（結束碼 {code}）；這條路徑拿不到程式輸出的原文，原文只在視窗畫面上"));
             Err(super::term::early_exit_text(&crate::partner::id::DisplayName::new(title), code))
         }
         _ => opened,
     }
-}
-
-/// 視窗版的 Linux／macOS：找圖形終端，沒有就直接開。無視窗版是另一支（見 headless_open），不編這支
-#[cfg(not(any(windows, headless_term)))]
-fn start_window_unix(_title: &str, command: &str, args: &[String], cwd: &Path, env: &[(String, String)]) -> Result<u32, String> {
-    let joined = std::iter::once(command)
-        .chain(args.iter().map(String::as_str))
-        .map(quote_arg)
-        .collect::<Vec<_>>()
-        .join(" ");
-    if let Some(term) = pick_linux_terminal() {
-        let mut cmd = Command::new(&term.binary);
-        cmd.env_clear().envs(super::config::child_env()).envs(env.iter().map(|(k, v)| (k, v)));
-        cmd.args(&term.args_prefix)
-            .args(&term.args_suffix)
-            .arg(&joined)
-            .current_dir(cwd)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null());
-        let child = cmd.spawn().map_err(|e| format!("開不起來：{e}"))?;
-        return Ok(child.id());
-    }
-    let mut cmd = Command::new(command);
-    cmd.env_clear().envs(super::config::child_env()).envs(env.iter().map(|(k, v)| (k, v)));
-    cmd.args(args).current_dir(cwd).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
-    let child = cmd.spawn().map_err(|e| format!("開不起來：{e}"))?;
-    Ok(child.id())
-}
-
-#[cfg(not(any(windows, headless_term)))]
-struct Term {
-    binary: String,
-    args_prefix: Vec<String>,
-    args_suffix: Vec<String>,
-}
-
-#[cfg(not(any(windows, headless_term)))]
-fn pick_linux_terminal() -> Option<Term> {
-    let path = std::env::var("PATH").unwrap_or_default();
-    let tries: &[(&str, &[&str], &[&str])] = &[
-        ("gnome-terminal", &[] as &[&str], &["--", "bash", "-lc"]),
-        ("konsole", &[], &["-e", "bash", "-lc"]),
-        ("xfce4-terminal", &[], &["-e", "bash", "-lc"]),
-        ("xterm", &[], &["-e", "bash", "-lc"]),
-    ];
-    for dir in path.split(':').filter(|d| !d.is_empty()) {
-        for (name, pre, suf) in tries {
-            let p = format!("{dir}/{name}");
-            if std::path::Path::new(&p).is_file() {
-                return Some(Term {
-                    binary: p,
-                    args_prefix: pre.iter().map(|s| s.to_string()).collect(),
-                    args_suffix: suf.iter().map(|s| s.to_string()).collect(),
-                });
-            }
-        }
-    }
-    None
 }
 
 #[cfg(test)]
@@ -634,6 +567,11 @@ mod model_args;
 pub(in crate::launch) mod headless_open;
 #[cfg(headless_term)]
 use headless_open::start_window_headless as start_window_unix;
+/// 視窗版的 Linux／macOS 開窗（找圖形終端，沒有就直接開）；無視窗版的測試也編它，PR 層的無畫面測試才跑得到
+#[cfg(all(unix, any(not(headless_term), test)))]
+mod unix_open;
+#[cfg(all(unix, not(headless_term)))]
+use unix_open::start_window_unix;
 mod script;
 #[allow(unused_imports)]
 use self::model_args::{strip_model_args};
