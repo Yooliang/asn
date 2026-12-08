@@ -208,6 +208,8 @@ export const injectSource = table => `(() => {
   if (T.__dict) globalThis.AsnAndroid = Object.assign(globalThis.AsnAndroid || {}, { vibrate() {}, callAvailable: () => true, callMicState: () => 'ask', callRequestMic() { (globalThis.__smokeDict ||= []).push('ask') }, callListen() { (globalThis.__smokeDict ||= []).push('listen') }, callStopListen() {}, callEnd() {}, callSpeak() {}, callStopSpeak() {} });
   // 念出訊息（#2304）：表裡的 __speak＝true 就給一個假的念出外殼（念與停都記在 __smokeSpeak），手機對方的每則訊息才有喇叭鈕
   if (T.__speak) globalThis.AsnAndroid = Object.assign(globalThis.AsnAndroid || {}, { vibrate() {}, readAvailable: () => true, readSpeak(id, text, voice) { (globalThis.__smokeSpeak ||= []).push({ id, text, voice }) }, readStop() { (globalThis.__smokeSpeak ||= []).push('stop') }, readVoices: () => JSON.stringify({ voices: [], langs: [] }) });
+  // 手機的自行安裝版（#2983）：表裡的 __sideload＝true 就讓外殼說自己能更新（沒有這個方法的外殼＝Play 版）
+  if (T.__sideload) globalThis.AsnAndroid = Object.assign(globalThis.AsnAndroid || {}, { vibrate() {}, selfUpdateEnabled: () => true, installApk: () => 'ok' });
   if (T.__confirmViewer) globalThis.AsnAndroid = { confirmViewer(id) { (globalThis.__smokeConfirms ||= []).push(id); setTimeout(() => globalThis.__asnConfirmViewer && globalThis.__asnConfirmViewer(id, T.__confirmViewer), T.__confirmDelay || 30) } };
   const tv = T.__tvLive ? (globalThis.__smokeTv = { paused: false, timer: 0, seq: 0, sent: 0, id: 7 }) : null;
   const tvSend = () => {
