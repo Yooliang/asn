@@ -42,24 +42,25 @@ fn _3061_喚醒_有資料夾讀不開而對話可能開在那邊_不開第二個
     let ops = PartnerOps::new(relay, r.log.clone(), r.handoff.clone(), r.env.clone(), dirs, Arc::new(|_, _| false));
     ops.set_directory(r.ops.directory.lock().unwrap().clone().unwrap());
     let res = ops.execute(&mk_op("resume", json!({ "name": "離線夥伴", "session_id": SID, "partner_id": id.to_string() })));
-    assert_eq!((res.status, res.detail.as_str()), ("failed", crate::claude_dirs::UNSEEN_REFUSAL));
+    assert_eq!((res.status, res.detail.as_str()), ("failed", "暫時讀不到這段對話有沒有開著，沒有開新視窗（持續如此請到那台電腦檢查）"));
     assert!(r.launched().is_empty());
 }
 
-#[cfg(unix)]
 #[test]
 fn _3061_喚醒_只有個別記錄讀不開_不擋() {
-    // 沒在跑的殘檔；執行中的記錄（自己這個測試程序），而對話在它啟動之後沒寫過
-    for pid in [u32::MAX - 1, std::process::id()] {
+    for read_before in [false, true] {
         let r = resume_rig(Opt::default());
-        // 原地放同名的資料夾＝這一個檔讀不開
-        std::fs::create_dir_all(r.sessions.join(format!("{pid}.json"))).unwrap();
-        let old = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000_000);
-        for f in crate::launch::resume::transcript_files(&crate::claude_dirs::Dirs::from(&r.projects), SID, None) {
-            std::fs::File::options().write(true).open(f).unwrap().set_times(std::fs::FileTimes::new().set_modified(old)).unwrap();
+        let pid = std::process::id();
+        let file = r.sessions.join(format!("{pid}.json"));
+        if read_before {
+            write_session(&r.sessions, pid, "sid-other", "別段", "idle", r.work.to_str().unwrap());
+            crate::claude_dirs::records(&crate::claude_dirs::Dirs::from(&r.sessions));
+            std::fs::remove_file(&file).unwrap();
         }
+        // 原地放同名的資料夾＝這一個檔讀不開
+        std::fs::create_dir_all(&file).unwrap();
         let res = r.ops.execute(&mk_op("resume", json!({ "name": "離線夥伴", "session_id": SID, "partner_id": rig_closed(&r, "claude", "離線夥伴", SID).to_string() })));
-        assert_ne!(res.detail, crate::claude_dirs::UNSEEN_REFUSAL, "{pid}");
-        assert!(!r.launched().is_empty(), "{pid}：{}", res.detail);
+        assert_ne!(res.detail, crate::claude_dirs::UNSEEN_REFUSAL, "{read_before}");
+        assert!(!r.launched().is_empty(), "{read_before}：{}", res.detail);
     }
 }
