@@ -71,6 +71,33 @@ fn 終端交給背景服務後立刻結束_照樣抓得到() {
     assert_eq!(r, Err(early(7)));
 }
 
+/// 交給背景服務的終端：自己結束碼 0、夥伴還在跑（沒有結束標記）＝開成功
+#[test]
+fn 終端交給背景服務後立刻結束_夥伴還開著_回開成功() {
+    let d = tempfile::tempdir().unwrap();
+    let exe = script(d.path(), "claude", "exec sleep 8");
+    let (r, _) = open(Some(fake_terminal(d.path(), "shift\n\"$@\" </dev/null >/dev/null 2>&1 &\nexit 0")), d.path(), &exe, &[]);
+    assert!(r.is_ok(), "{r:?}");
+}
+
+/// 很快就結束時殼要真的停住（不是只印一行字），按了 Enter 才帶著原結束碼關掉
+#[test]
+fn 終端機包裝殼_很快結束_沒按_Enter_就不關() {
+    use std::io::Write;
+    let d = tempfile::tempdir().unwrap();
+    let marker = d.path().join("m");
+    let w = terminal_wrapped_argv_sh(&["sh".into(), "-c".into(), "exit 3".into()], "abc", &marker, 5);
+    let mut child = Command::new(&w[0]).no_window().args(&w[1..]).stdin(Stdio::piped()).stdout(Stdio::null()).spawn().unwrap();
+    let t = std::time::Instant::now();
+    while !marker.exists() && t.elapsed().as_secs() < 5 {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    assert!(child.try_wait().unwrap().is_none(), "還沒按 Enter 就關掉了");
+    child.stdin.take().unwrap().write_all(b"\n").unwrap();
+    assert_eq!(child.wait().unwrap().code(), Some(3));
+}
+
 /// 沒有畫面時 gnome-terminal 的原話與結束碼
 #[test]
 fn 終端程式自己開不起來_回錯誤_原文進紀錄() {
