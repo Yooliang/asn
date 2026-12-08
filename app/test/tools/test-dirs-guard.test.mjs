@@ -1,6 +1,5 @@
-// #2782 ②：ci/run-tests.mjs（還有 fixed-sleeps、test-audit）掃 test/ 時會跳過 fixtures／helpers／golden／name-key-baseline／text-rules 這幾個資料夾（放共用小函式、樣本、基準檔、規則表，不是測試）。
-// 放進這些資料夾的 *.test.mjs 因此永遠不會被跑到，看起來有測試其實沒人守——這裡擋住：任何一層叫這些名字的資料夾裡不准有 *.test.mjs；
-// 另外三份名單（run-tests、fixed-sleeps、test-audit）要和這裡讀到的一致，避免有人改了一份、另外兩份漏改。
+// #2782 ②：掃 test/ 時（ci/fixed-sleeps.mjs 的 testFilesUnder，run-tests、test-audit 也走它）會跳過 fixtures／helpers／golden／name-key-baseline／text-rules 這幾個資料夾（放共用小函式、樣本、基準檔、規則表，不是測試）。
+// 放進這些資料夾的 *.test.mjs 因此永遠不會被跑到，看起來有測試其實沒人守——這裡擋住：任何一層叫這些名字的資料夾裡不准有 *.test.mjs。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -10,7 +9,6 @@ import { fileURLToPath } from 'node:url'
 
 const root = new URL('../../../', import.meta.url)
 const read = rel => fs.readFileSync(new URL(rel, root), 'utf8')
-const LIST_FILES = ['ci/run-tests.mjs', 'ci/fixed-sleeps.mjs', 'ci/test-audit.mjs']
 
 /** 從一份 ci 腳本讀出它自己的 NON_TEST_DIRS 名單（讀不到就丟錯，不當成空名單） */
 const dirsOf = rel => {
@@ -36,12 +34,11 @@ export const scanStrayTests = (testRoot, dirs) => {
 }
 
 const TEST_ROOT = new URL('app/test/', root)
-const realDirs = dirsOf('ci/run-tests.mjs')
+const realDirs = dirsOf('ci/fixed-sleeps.mjs')
 
-test('三份 ci 腳本的 NON_TEST_DIRS 名單一致，且包含 helpers（至少 5 個名字）', () => {
+test('NON_TEST_DIRS 名單讀得到，且包含 helpers（至少 5 個名字）', () => {
   assert.ok(realDirs.length >= 5, `只讀到 ${realDirs.length} 個名字：${realDirs.join(',')}`)
   assert.ok(realDirs.includes('helpers'))
-  for (const f of LIST_FILES) assert.deepEqual([...dirsOf(f)].sort(), [...realDirs].sort(), `${f} 的名單和 run-tests.mjs 不一致`)
 })
 
 test('真的 app/test/：非測試資料夾（helpers／fixtures／golden…）裡沒有任何 *.test.mjs（並確認真的掃到檔案，不是掃空了）', () => {

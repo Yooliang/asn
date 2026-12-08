@@ -56,9 +56,10 @@ export function countFixedSleeps(text) {
   return n
 }
 
-// 測試依「測什麼」放在 test/{ui,rust,tools,logic}/，要往子資料夾找；這幾個資料夾放的是共用小函式、固定樣本、基準檔、規則表，不是測試（和 run-tests.mjs 同一份名單；helpers/ 另外照舊只掃第一層）
+// 測試依「測什麼」放在 test/{ui,rust,tools,logic}/，要往子資料夾找；這幾個資料夾放的是共用小函式、固定樣本、基準檔、規則表，不是測試（helpers/ 這支掃描器另外照舊只掃第一層）
 const NON_TEST_DIRS = new Set(['fixtures', 'helpers', 'golden', 'name-key-baseline', 'text-rules'])
-function testFilesUnder(dir, rel = '') {
+/** dir 底下（含子資料夾、略過 NON_TEST_DIRS）所有 *.test.mjs 的相對路徑（一律用 /）；run-tests.mjs、test-audit.mjs 也走這裡 */
+export function testFilesUnder(dir, rel = '') {
   const found = []
   for (const e of fs.readdirSync(path.join(dir, rel), { withFileTypes: true })) {
     const r = rel ? `${rel}/${e.name}` : e.name
