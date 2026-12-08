@@ -238,8 +238,8 @@ test('只有 Play job：被取消仍報中止；Play job 無故略過報異常�
   has(r({}), '未簽章安裝檔已就緒；Play 內部測試已就緒')
 })
 
-// ---- Linux 版自己的 workflow：只有 linux、attest-linux 兩個 job ----
-const LIN = ['linux', 'attest-linux']
+// ---- Linux 版自己的 workflow：只有 linux、linux-bridge、attest-linux 三個 job ----
+const LIN = ['linux', 'linux-bridge', 'attest-linux']
 const l = (patch = {}, over = {}) => notifyStatus({ guardResult: 'success', auto: true, jobs: LIN, results: { ...Object.fromEntries(LIN.map(j => [j, 'success'])), ...patch }, version: '0.2.38', runUrl: RUN, ...over })
 
 test('只有 Linux job：全成功 → Linux 未簽章安裝檔已就緒，不提電腦版／Play／官網', () => {

@@ -81,6 +81,14 @@ impl Ledger {
         self.touch();
     }
 
+    /// 叫了卻沒動手：輪數改回叫之前的，同一輪之後可以再叫
+    pub fn unmark_called(&mut self, key: &AlertKey, before: u32) {
+        if let Some(r) = self.recs.get_mut(key) {
+            r.round = before;
+            self.touch();
+        }
+    }
+
     /// 在第 `round` 輪寄了提醒信：記下輪數（同一輪不再寄）。時間也更新，免得關窗後被當成很舊的紀錄清掉
     pub fn mark_mailed(&mut self, key: AlertKey, round: u32, now: u64) {
         let r = self.recs.entry(key).or_default();

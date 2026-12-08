@@ -104,6 +104,20 @@ test('控制器：交接中的列按停止不會開確認框；按「交接」�
   tm.close()
 })
 
+test('#2990 控制器：按「交接」先說已請這台電腦交接；電腦端回那位在忙，換成這次沒有交接', async () => {
+  let answer
+  const tm = createTaskManager({
+    api: { taskManagerList: async () => ({ rows: [], known: [] }), compactHandoffRequest: () => new Promise(r => { answer = r }) },
+    getFriends: () => [], getSelfNode: () => SELF, getOpsCtx: () => OPS_OK, now: () => NOW,
+    setTimer: () => 0, clearTimer: () => {}, log: () => {},
+  })
+  const going = tm.handover('p_00000000000000000002')
+  assert.equal(tm.view().note, '已請這台電腦交接，幾秒後清單會更新。')
+  answer(true)
+  await going
+  assert.equal(tm.view().note, '這位正在處理另一個操作，這次沒有交接')
+})
+
 test('設定頁：開關與次數放在「進階設定 → Claude」（#2923），視窗與系統匣不留一份，文字照設計稿', () => {
   const panel = read('ui/lib/settings/settings-panel.mjs')
   const from = panel.indexOf('<template #claude>'), claude = panel.slice(from, panel.indexOf('</asn-advanced-settings>'))

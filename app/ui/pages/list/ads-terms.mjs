@@ -30,12 +30,13 @@ import { deviceNameOf } from '../../lib/device/device-known.mjs'
 import { computed, reactive, ref, watch } from './boot.mjs'
 import { devPrefs, info, savedMe } from './startup-prefs.mjs'
 import {
-  core, dims, friends, friendsAct, nodeNames, nodeOrder, pane, setRailTabNow, sync, ui
+  core, dims, friends, friendsAct, nodeNames, nodeOrder, pane, roomsPace, setRailTabNow, sync, ui
 } from './core-roster.mjs'
 import {
-  closeLaunchNotice, launchNotice, launchPending, launchPrefs, launchTrack, refreshKnown, replaceFlow,
+  closeLaunchNotice, launchNotice, launchPending, launchPrefs, launchTrack, launchersPace, listScreen, refreshKnown, replacePace,
   saveLaunchPrefs, showLaunchNotice
 } from './launch-state.mjs'
+import { wakeOnForeground } from '../../lib/core/paced-query.mjs'
 import {
   closeLaunchPicker, closePartnerDlg, dlgAuto, dlgModels, dlgRemoteLauncher, dlgRow, launchModelPick,
   partnerCanRun, partnerDlg, partnerShowDisplay, piChoice, piInfo
@@ -380,7 +381,7 @@ function closeGoneNotice(item) {
   if (launchNotice.open && noticeStillFor(item, launchNotice.body)) closeLaunchNotice()
   if ((item.code === 'permission' || item.code === 'held_message') && permissionDlg.open && permissionDlg.name === item.name && !permissionDlg.busy) closePermissionDlg()
 }
-if (!info.shot) { void refreshKnown(); void replaceFlow.load(); setInterval(() => { void refreshKnown(); void replaceFlow.load() }, 60_000) }
+if (!info.shot) { void refreshKnown(); void replacePace.tick(); setInterval(() => { void refreshKnown(); void replacePace.tick() }, 60_000); wakeOnForeground(listScreen, [replacePace, launchersPace, roomsPace]) }
 if (!info.shot) createPartnerNoticePoller({ fetch: () => transport.partnerNotices(), show: showLaunchNotice, onItem: openPermissionDlg, onGone: closeGoneNotice }).start()
 if (!info.shot && transport.autoResumeStatus) createAutoResumePoller({ fetch: () => transport.autoResumeStatus(), show: showLaunchNotice, log: line => console.info('[ASN]', line) }).start()
 // 沒有終端或舊版後端（沒有這幾個命令）時 term_list 會失敗，靜默略過；截圖模式不輪詢

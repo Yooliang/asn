@@ -615,6 +615,7 @@ mod tests {
             "fp_show.rs",   // 手機核對指紋時跳出 QR Code 視窗（#1863）：lib.rs 用 cfg(all(desktop, feature = "gui")) 掛上
             "guard.rs",   // 意外關閉自動重開（lib.rs 用 cfg(feature = "gui")、cfg(desktop) 掛上；設定頁的三支指令用 tauri::command）
             "ask_local.rs",   // 本機對話回答夥伴的框（#2439）：perm_remote（cfg(desktop)）底下用 cfg(feature = "gui") 掛上，兩支指令用 tauri::command
+            "webview_watch.rs",   // 畫面程序掛掉時寫記錄（asn#2968）：碰 tauri 的部分都掛 cfg(feature = "gui")，沒有視窗的測試建置只編記錄那幾支純函式
         ];
         fn walk(dir: &std::path::Path, out: &mut Vec<PathBuf>) {
             for e in std::fs::read_dir(dir).unwrap().flatten() {

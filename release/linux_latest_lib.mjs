@@ -8,6 +8,11 @@ export const SITE_BASE = 'https://asnmessenger.web.app'
 export const linuxTag = version => `linux-v${version}`
 export const appImageName = version => `ASN_${version}_amd64.AppImage`
 export const debName = version => `ASN_${version}_amd64.deb`
+// 無視窗橋（asn-bridge）的發版檔名：版本與架構都在檔名裡；簽章附註的 file: 欄記著檔名，發版端驗簽時會比對。
+// 只附加到 GitHub Release，不進 latest.json 與首頁。asn-release-linux.yml 用同一組名字（守門測試對照）。
+export const BRIDGE_ARCHS = ['x86_64', 'aarch64']
+export const bridgeName = (version, arch) => `asn-bridge_${version}_linux_${arch}`
+export const bridgeNames = version => BRIDGE_ARCHS.map(a => bridgeName(version, a))
 export const linuxUrl = (version, name) => `${SITE_BASE}/update/${encodeURIComponent(name)}`
 
 // 兩邊的 catch 都用 instanceof StepError 分辨「預期內的白話錯誤」，所以一定要是同一個 class

@@ -6,6 +6,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { AsnDeviceDetail } from '../../ui/parts/device-detail.mjs'
 import { acctDeviceTree } from '../../ui/lib/mobile/mobile-acct.mjs'
+import { canRemoveRow } from '../../ui/lib/device/device-order.mjs'
 import { DeviceIdentity, platformIcon } from '../../ui/lib/device/device-identity.mjs'
 import { AsnAvatar } from '../../ui/lib/avatar/avatar-badge.mjs'
 import { nameplateView } from '../../ui/lib/chat/actionbar.mjs'
@@ -78,7 +79,7 @@ test('#2983 夥伴先列 4 位，「全部 N 位」展開、「收合」收回�
     await v.m.trigger(v.more(), 'click')
     await v.show(rowOf(args, 'R'))
     assert.deepEqual(v.nicks(), ['別台的'])
-    assert.equal(v.more(), null, '4 位以內沒有展開鈕')
+    assert.ok(!v.more(), '4 位以內沒有展開鈕')   // 找節點的斷言一律 ok(!…)：equal(節點, null) 失敗時要印整棵樹，會卡住不紅
     await v.show(rowOf(args, 'Q'))
     assert.equal(v.nicks().length, 4, '回到這台是收合的')
   } finally { v.m.unmount() }
@@ -91,8 +92,23 @@ test('#2983 一台沒有夥伴寫「這台沒有夥伴」；手機類設備整�
     assert.ok(v.heads().includes('夥伴 0'))
     assert.equal(v.m.find('.m-group .m-card').textContent.trim(), '這台沒有夥伴')
     await v.show(rowOf(args, 'P'))
-    assert.equal(v.m.find('.m-group'), null)
+    assert.ok(!v.m.find('.m-group'))
     assert.ok(!v.heads().some(h => h.startsWith('夥伴')))
+  } finally { v.m.unmount() }
+})
+
+test('#2983 在線判斷看 ASN 回報：只有 ASN 在線、沒有夥伴的電腦算在線，移除鈕不能按', async () => {
+  const args = { friends: [], nodeOrder: ['E'] }
+  const on = rowOf({ ...args, asn: { E: [{ version: '0.3.8', status: 'online' }] } }, 'E')
+  const off = rowOf(args, 'E')
+  assert.deepEqual([on.online, canRemoveRow(on)], [true, false])
+  assert.deepEqual([off.online, canRemoveRow(off)], [false, true])
+  const v = mountPhone(on)
+  const remove = () => v.m.find('.m-dv-actions .m-dv-danger')
+  try {
+    assert.equal(remove().disabled, true)
+    await v.show(off)
+    assert.equal(remove().disabled, false)
   } finally { v.m.unmount() }
 })
 
@@ -124,7 +140,7 @@ test('#2983 新電腦引導卡已經講了沒有夥伴，就不再寫「這台�
   const args = { friends: [friend('Q', 'a')], nodeOrder: ['Q', 'E'] }
   const v = mountPhone(rowOf(args, 'E'), { guided: true })
   try {
-    assert.equal(v.m.find('.m-group'), null)
+    assert.ok(!v.m.find('.m-group'))
     await v.show(rowOf(args, 'Q'))
     assert.deepEqual(v.nicks(), ['a'])
   } finally { v.m.unmount() }
@@ -166,7 +182,7 @@ test('#2983 平台區：畫出這個平台的標誌與幾行字；「第一次�
   } finally { m.unmount() }
   const none = mountComponent(DeviceIdentity, { identity, mark: { platform: '', cloud: true, kind: '雲端' } })
   try {
-    assert.equal(none.find('.dvid-first'), null)
+    assert.ok(!none.find('.dvid-first'))
     assert.equal(none.find('.dvid-platform').textContent, '雲端', '沒有平台名時寫類別')
   } finally { none.unmount() }
 })

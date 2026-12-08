@@ -20,6 +20,7 @@ import { makeAsnCli, asnCliFail, parsePostFailedMarker } from './asn_cli.mjs'
 import { enqueuePending } from './post_pending.mjs'
 import { POST_FAILED_FIXED, PENDING_WRITE_FAILED_FIXED, SEND_TIMEOUT_MS, READ_TIMEOUT_MS } from './post_pending_rules.mjs'
 import { runPostPending } from './post_pending_cmd.mjs'
+import { sweepAfterIdle, realReadPlatforms, FAILED_CAUSE as PLATFORMS_FAILED } from './auto_publish_platforms.mjs'
 
 // 決定階段的回報裡，貼群組失敗時要另寫進待貼佇列的類別（其餘回報沒有版號與 commit）
 const PENDING_REPORT_KINDS = ['ci-failed', 'blocked']
@@ -42,7 +43,7 @@ export const BLOCKED_NOTICE_MS = 30 * 60 * 1000
 export const GH_FAIL_NOTICE_MS = 30 * 60 * 1000
 
 // 告警檔裡會出現的類別（--ack-alert 只認這些）
-export const ALERT_CAUSES = ['post-failed', 'already-running', 'bad-state', 'gh-failed', 'prep-failed', 'pending-bad', 'pending-write-failed', 'daemon-stopped', 'daemon-dead', 'daemon-start-failed', 'daemon-startup-failed']
+export const ALERT_CAUSES = ['post-failed', 'already-running', 'bad-state', 'gh-failed', 'prep-failed', 'pending-bad', 'pending-write-failed', 'daemon-stopped', 'daemon-dead', 'daemon-start-failed', 'daemon-startup-failed', PLATFORMS_FAILED]
 
 export function parseArgs(argv) {
   const o = { once: false, interval: 120, state: DEFAULT_STATE, room: null, dryRunOnly: false, seedDesktop: null, seedLinux: null, ack: null, ackAlert: null, yes: false, postPending: false, checkAlive: false, error: null }
@@ -509,7 +510,7 @@ export async function runOnce(opts, deps) {
     }
     const d = decide({ runs, state, now: deps.now() })
     for (const n of d.notes || []) log(n)
-    if (d.action === 'wait') { log(`等待：${d.reason}`); return { outcome: 'wait' } }
+    if (d.action === 'wait') { log(`等待：${d.reason}`); await sweepAfterIdle({ opts, deps, done: state.done, marks: nt.platforms, save: (platforms) => setN({ platforms }), alerts }); return { outcome: 'wait' } }
     if (d.action === 'report') {
       log(`回報：${d.message}`)
       if (d.result === 'unseeded') log('提示：請先執行 --seed <版號> 播種')
@@ -672,7 +673,7 @@ export function realDeps(opts, repoRoot = REPO_ROOT, inject = {}) {
   return {
     repoRoot,
     gh: cmd('gh'), git: cmd('git'), spawn: (bin, args, o) => cmd(bin)(args, o),
-    asnCli: makeAsnCli(),
+    asnCli: makeAsnCli(), readPlatforms: realReadPlatforms,
     fetch: (u) => fetch(u, { signal: AbortSignal.timeout(15000) }),
     now: () => Date.now(), pid: process.pid,
     exists: (p) => fs.existsSync(p),

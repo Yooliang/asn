@@ -264,14 +264,15 @@ pub(super) fn bridge_set_compact_handoff(m: State<'_, bridge::Manager>, on: bool
 }
 
 /// 工作管理員的「交接」鈕（#1852）：畫面帶夥伴代號，入口問目錄那一位現在的對話編號並記下（同名的別位不受影響），
-/// 下一輪由內建收發室驗證後照現有的換班接手流程做（不查額度）。找不到這一位回白話錯誤
+/// 下一輪由內建收發室驗證後照現有的換班接手流程做（不查額度）。找不到這一位回白話錯誤。
+/// 等巡檢答覆才回：`true`＝那位正在處理另一個操作，這次沒有交接（#2990）
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]
-pub(super) fn compact_handoff_request(m: State<'_, bridge::Manager>, partner_id: partner::id::PartnerId) -> Result<(), String> {
+pub(super) async fn compact_handoff_request(m: State<'_, bridge::Manager>, partner_id: partner::id::PartnerId) -> Result<bool, String> {
     let session = live_partner::live_session(&m, &partner_id)?;
-    bridge::compact::request_manual(&session);
-    Ok(())
+    let answer = bridge::compact::request_manual(&session);
+    bridge::compact::manual_outcome(&session.to_string(), answer, bridge::compact::MANUAL_WAIT).await
 }
 
 /// 打開／關閉「權限框傳到其他設備」（#853）
@@ -314,4 +315,12 @@ pub(super) fn bridge_set_screen_watch(m: State<'_, bridge::Manager>, on: bool) -
 #[tauri::command]
 pub(super) fn bridge_set_unaddressed_to(m: State<'_, bridge::Manager>, name: String) -> Result<bridge::Status, String> {
     m.set_unaddressed_to(&name)
+}
+
+/// 「改由 ASN 負責」：停掉舊版收發室橋（要使用者確認、要設定開關放行）再啟動內建橋
+#[cfg(feature = "gui")]
+#[cfg(desktop)]
+#[tauri::command]
+pub(super) async fn bridge_takeover(m: State<'_, bridge::Manager>, confirmed: bool) -> Result<bridge::Status, String> {
+    m.takeover(confirmed).await
 }

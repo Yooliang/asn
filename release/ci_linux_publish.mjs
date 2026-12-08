@@ -9,7 +9,7 @@ import crypto from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { attachToRelease, releaseState } from './github_release.mjs'
-import { StepError, bad, mergeLinuxLatest, patchLinuxLinks, appImageName, debName, linuxUrl, LINUX_PLATFORM } from './linux_latest_lib.mjs'
+import { StepError, bad, mergeLinuxLatest, patchLinuxLinks, appImageName, debName, bridgeNames, linuxUrl, LINUX_PLATFORM } from './linux_latest_lib.mjs'
 
 const KEYS = ['--version', '--signed-dir', '--unsigned-dir', '--index', '--latest', '--out']
 const camel = k => k.slice(2).replace(/-(\w)/g, (_, c) => c.toUpperCase())
@@ -52,10 +52,15 @@ export async function run(opts, { gh, fetchFn = fetch, attach = attachToRelease,
   if (!/^\d+\.\d+\.\d+$/.test(version)) bad(`版本號格式不對：${version}`)
   const app = appImageName(version), deb = debName(version), sigName = `${app}.sig`
   // (a) 兩包各自核對 SHA256SUMS；簽章前後的 AppImage 要是同一個檔（簽章只多一個 .sig）
-  const signed = checkDir(opts.signedDir, [app])
-  const unsigned = checkDir(opts.unsignedDir, [app, deb])
-  if (!signed.get(app).equals(unsigned.get(app))) bad(`${app} 在 signed 與 unsigned 兩包內容不同`)
-  if (!fs.existsSync(path.join(opts.signedDir, sigName))) bad(`${opts.signedDir} 裡沒有 ${sigName}`)
+  const bridges = bridgeNames(version)
+  const signed = checkDir(opts.signedDir, [app, ...bridges])
+  const unsigned = checkDir(opts.unsignedDir, [app, deb, ...bridges])
+  for (const n of [app, ...bridges]) {
+    if (!signed.get(n).equals(unsigned.get(n))) bad(`${n} 在 signed 與 unsigned 兩包內容不同`)
+    if (!fs.existsSync(path.join(opts.signedDir, `${n}.sig`))) bad(`${opts.signedDir} 裡沒有 ${n}.sig`)
+  }
+  for (const n of bridges) if (!fs.readFileSync(path.join(opts.signedDir, `${n}.sig`), 'utf8').trim()) bad(`${n}.sig 是空的`)
+  const bridgeFiles = bridges.flatMap(n => [n, `${n}.sig`]).map(name => ({ name, file: path.join(opts.signedDir, name) }))
   const sigText = fs.readFileSync(path.join(opts.signedDir, sigName), 'utf8')
   // (b) 純前提檢查：到這裡為止沒有任何副作用
   const merged = mergeLinuxLatest({ latestText: fs.readFileSync(opts.latest, 'utf8'), version, signature: sigText, url: linuxUrl(version, app) })
@@ -64,14 +69,14 @@ export async function run(opts, { gh, fetchFn = fetch, attach = attachToRelease,
   try { rel = releaseState(gh, version) } catch { bad(`讀不到 Release v${version} 的狀態`) }
   if (!rel) bad(`Release v${version} 不存在：Linux 版只附加到已發的電腦版 Release，請先發電腦版`)
   if (rel.draft) bad(`Release v${version} 還是草稿：請先確認電腦版已公開`)
-  for (const n of [deb, app, sigName]) if (rel.assets.has(n)) bad(`Release v${version} 上已經有 ${n}：不覆蓋，請人工確認`)
+  for (const n of [deb, app, sigName, ...bridgeFiles.map(b => b.name)]) if (rel.assets.has(n)) bad(`Release v${version} 上已經有 ${n}：不覆蓋，請人工確認`)
   // (c) 產官網檔
   fs.mkdirSync(opts.out, { recursive: true })
   fs.writeFileSync(path.join(opts.out, 'latest.json'), merged.text)
   fs.writeFileSync(path.join(opts.out, 'index.html'), html)
   log(`已產 latest.json 與 index.html（版本 ${version}，加 ${LINUX_PLATFORM}）`)
   // (d) 最後才上傳（同名檔已存在就停、不建 Release、不轉正式；上傳後匿名下載比對雜湊）
-  const files = [{ name: deb, file: path.join(opts.unsignedDir, deb) }, { name: app, file: path.join(opts.signedDir, app) }, { name: sigName, file: path.join(opts.signedDir, sigName) }]
+  const files = [{ name: deb, file: path.join(opts.unsignedDir, deb) }, { name: app, file: path.join(opts.signedDir, app) }, { name: sigName, file: path.join(opts.signedDir, sigName) }, ...bridgeFiles]
   await attach({ version, files, gh, fetchFn, log })
   return { latest: merged.latest }
 }

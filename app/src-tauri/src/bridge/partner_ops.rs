@@ -537,8 +537,8 @@ pub(crate) struct PartnerOps {
     seen: Mutex<crate::key_tables::RequestIdSet>,
     /// 正在處理操作的夥伴（鍵是夥伴代號，見 `lock_key`；名字或對照表怎麼變都是同一把）
     inflight: Mutex<crate::key_tables::PartnerIdSet>,
-    /// 正在等前任寫交接的夥伴（鍵同 `inflight`）：這時本人按「關閉」要放行，才有「先關掉」的出口（#1908）
-    handing: Mutex<crate::key_tables::PartnerIdSet>,
+    /// 正在等前任寫交接的夥伴（鍵同 `inflight`，本機副本和原本那份共用）：這時本人按「關閉」要放行，才有「先關掉」的出口（#1908）
+    handing: Arc<Mutex<crate::key_tables::PartnerIdSet>>,
     /// 從信件來的 /指令：信件編號 → 是否已做完（做完才可以重 ack；做到一半的信再看到不能再執行）
     cmds: Mutex<crate::key_tables::MailIdTable<bool>>,
     /// 夥伴目錄（跟收發橋同一份，只讀）：帶代號的操作靠它認人；沒接上收發橋就沒有
