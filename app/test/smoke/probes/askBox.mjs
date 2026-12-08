@@ -115,7 +115,8 @@ const FLOWS = {
   buddy('demo').click();
   if (!await until(() => msgs().includes('沒有送出：畫面已經換了'))) return { ok: false, why: '回到那則對話看不到沒送成的原因' };`,
   arm: `
-  const base = ${JSON.stringify(rows('demo')[0])};
+  // 到期時間要輪到時才算：這段字串在整套開跑時就組好，不分段跑超過 10 分鐘（發版建置）那筆詢問早就過期、框不出
+  const base = { ...${JSON.stringify(rows('demo')[0])}, expires_at: new Date(Date.now() + 600000).toISOString() };
   const ask = (id, cmd) => { globalThis.__smokeOverride = { perm_req_list: { requests: [{ ...base, id, prompt_text: 'Bash command: ' + cmd }], recent: [] } }; bell() };
   const buttons = () => box().querySelectorAll('.m-term-opt');
   // 框（或換上來的新一筆）出現的那一刻就看按鈕按不按得下去，順手點一下
