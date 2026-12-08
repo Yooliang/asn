@@ -69,21 +69,21 @@ test('欄寬固定：樣式原文——各欄都有固定寬度宣告、帳號�
   assert.doesNotMatch(css, /\.usage-tokens\{flex:0 1 auto/, '手機累積欄不隨內容伸縮')
 })
 
-test('額度列的排法（#3037 擁有者）：帳號、壓縮、累積靠左，進度條＋百分比貼右緣；明細與提示不出左緣（拿掉就紅；真排版由冒煙的底部列檢查量）', () => {
+test('額度列的排法（#3037 擁有者）：順序壓縮、累積、進度條；電腦只有帳號在左、後三欄一起靠右且前兩欄跟著內容寬；手機照固定欄寬、進度條吃剩下的（拿掉就紅；真排版由冒煙的底部列檢查量）', () => {
   for (const phone of [false, true]) {
     const m = mountComponent(UsageBar, { view: STATES.閒著, phone })
     try {
       const order = [...m.find('.usage-bar').children].map(e => e.className.split(' ').slice(0, 2).join(' '))
       assert.deepEqual(order, [...(phone ? [] : ['usage-acct']), 'usage-item usage-compact', 'usage-item usage-tokens', 'usage-item usage-ctx'])
+      assert.ok(m.find('.usage-bar').classList.contains(phone ? 'is-phone' : 'is-desk'), '電腦的排法掛在 is-desk 上')
     } finally { m.unmount() }
   }
   const base = styleCss().replace(/\s+/g, ' '), css = MOBILE.replace(/\s+/g, ' ')
-  assert.match(base, /\.usage-ctx\{width:calc\([^}]*margin-left:auto\}/)
+  assert.match(base, /\.usage-bar\.is-desk \.usage-compact\{width:auto;margin-left:auto\}/, '電腦：從壓縮那格起整組靠右')
+  assert.match(base, /\.usage-bar\.is-desk \.usage-tokens\{width:auto\}/, '電腦：累積欄跟著內容寬，和進度條之間不留一塊空')
   assert.match(base, /\.usage-ctx>b\{display:flex;justify-content:flex-end\}/, '「100%」比欄寬寬，要往左吃，不凸出右緣')
   assert.match(base, /\.usage-none\{[^}]*margin-left:auto/)
-  assert.match(base, /\.usage-tokens\{width:calc\([^}]*\)\)\}/, '累積靠左：靠右會和壓縮中間多一段空')
-  assert.match(base, /\.usage-pop\{[^}]*left:50%;transform:translateX\(-50%\)/, '累積那格在左半，明細靠右對齊會出左緣')
-  assert.match(base, /\.usage-compact>\.usage-hover\{left:0;transform:none\}/)
+  assert.match(base, /\.usage-pop\{[^}]*left:50%;transform:translateX\(-50%\)/, '累積那格寬度跟著內容，明細置中在它上方')
   assert.match(css, /\.m-body \.usage-none\{flex:1;justify-content:flex-end\}/)
 })
 

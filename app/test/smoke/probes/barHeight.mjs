@@ -182,7 +182,7 @@ export const barHeightProbeSource = ({ mode }) => `(async () => {
       if (tap < TAP_MIN) bad.push('手機額度列點擊範圍只有 ' + tap + 'px，實測下限是 ' + TAP_MIN + 'px（規範是 ' + TAP_SPEC + 'px，已知低於規範；視覺高度仍是 ' + WANT + 'px）');
     }
   }
-  // 排法（#3037）：帳號、壓縮、累積靠左接著排，進度條＋百分比貼右緣；「無用量資料」也貼右緣。右緣量看得到的最後一個字
+  // 排法（#3037）：順序壓縮、累積、進度條＋百分比，最後一欄貼右緣（「無用量資料」也是）。電腦只有帳號在左、後三欄一起靠右；手機從左排起、進度條吃剩下的。右緣量看得到的最後一個字
   const hadUsage = friend.usage, hadPct = friend.contextPct;
   friend.contextPct = 100;   // 最寬的百分比：比固定欄寬還寬，凸出右緣就會被下面的量測抓到
   for (const [name, usage] of [['無用量資料', null], ['有累積數字', { has: true, compact: 2, tokens: { total: 4680000 }, ageSec: 60, calc: 'idle' }]]) {
@@ -195,12 +195,18 @@ export const barHeightProbeSource = ({ mode }) => `(async () => {
     if (!usage) continue;
     const row = s.querySelector('.usage-bar'), step = parseFloat(getComputedStyle(row).columnGap);
     const box = sel => { const e = row.querySelector(sel); return e ? e.getBoundingClientRect() : null };
-    const acct = box('.usage-acct'), compact = box('.usage-compact'), tokens = box('.usage-tokens');
+    const acct = box('.usage-acct'), compact = box('.usage-compact'), tokens = box('.usage-tokens'), ctx = box('.usage-ctx');
     if (Math.abs((acct || compact).left - row.getBoundingClientRect().left) > 1) bad.push('額度列：最前面那欄沒有貼齊左緣');
-    if (acct && Math.abs(compact.left - acct.right - step) > 1) bad.push('額度列：壓縮沒有接在帳號後面');
     if (Math.abs(tokens.left - compact.right - step) > 1) bad.push('額度列：累積沒有接在壓縮後面');
+    if (Math.abs(ctx.left - tokens.right - step) > 1) bad.push('額度列：進度條沒有接在累積後面');
+    if (phone) continue;
+    // 電腦：壓縮、累積兩欄跟著內容寬，欄尾不能空一塊（累積的數字元件會撐滿欄寬，所以量字本身）
+    const digits = document.createRange(); digits.selectNodeContents(row.querySelector('.usage-tokens > b'));
+    for (const [label, spare] of [['壓縮', compact.right - box('.usage-compact > b').right], ['累積', tokens.right - digits.getBoundingClientRect().right]]) {
+      if (spare > 1) bad.push('額度列：電腦的' + label + '欄比內容寬，後面空了 ' + Math.round(spare) + 'px');
+    }
     const meter = box('.usage-ctx .usage-meter').width;
-    if (!phone && Math.abs(meter - 96) > 1) bad.push('額度列：電腦的進度條長度變了（' + Math.round(meter) + 'px）');
+    if (Math.abs(meter - 96) > 1) bad.push('額度列：電腦的進度條長度變了（' + Math.round(meter) + 'px）');
   }
   friend.usage = hadUsage; friend.contextPct = hadPct; await settle();
   // 額度列關掉時不佔位
