@@ -10,7 +10,7 @@ use crate::partner::id::PartnerId;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::io::{Read, Seek, SeekFrom};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::{Duration, SystemTime};
 
 /// 最多讀記錄檔尾端這麼多位元組
@@ -115,16 +115,6 @@ fn read_tail(path: &Path) -> Option<String> {
     Some(text)
 }
 
-/// 在 `projects` 底下每個資料夾找 `<sessionId>.jsonl`（不去推算資料夾的編碼方式）
-fn find_transcript(projects: &Path, session_id: &str) -> Option<PathBuf> {
-    // sessionId 只當檔名用，不接受路徑符號
-    if session_id.is_empty() || !session_id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
-        return None;
-    }
-    let file = format!("{session_id}.jsonl");
-    std::fs::read_dir(projects).ok()?.flatten().map(|e| e.path().join(&file)).find(|p| p.is_file())
-}
-
 pub(super) fn alive(pid: u32) -> bool {
     #[cfg(windows)]
     {
@@ -147,7 +137,7 @@ pub(super) fn query_with(sessions: &Path, pid: Option<u32>, is_alive: impl Fn(u3
     let list = console::read_sessions(sessions);
     let Some(sid) = console::session_id_of_pid(&list, pid) else { return none(false) };
     let projects = sessions.parent().map(|p| p.join("projects")).unwrap_or_default();
-    let Some(file) = find_transcript(&projects, &sid) else { return none(false) };
+    let Some(file) = super::resume::transcript_files(&projects, &sid, None).next() else { return none(false) };
     let fresh = std::fs::metadata(&file)
         .and_then(|m| m.modified())
         .map(|t| now.duration_since(t).map(|d| d < STALE).unwrap_or(true))
@@ -171,6 +161,7 @@ pub fn subagents_query(req: SubagentsReq) -> Result<Value, String> {
 mod tests {
     use super::*;
     use std::fs;
+    use std::path::PathBuf;
 
     fn asst(tool: &str, id: &str, input: Value) -> String {
         json!({ "type": "assistant", "message": { "content": [{ "type": "text", "text": "好" }, { "type": "tool_use", "id": id, "name": tool, "input": input }] } }).to_string()
@@ -275,12 +266,5 @@ mod tests {
         fs::write(&p, body).unwrap();
         let r = running_subagents(&read_tail(&p).unwrap());
         assert_eq!(r.iter().map(|x| x.id.as_str()).collect::<Vec<_>>(), vec!["new"]);
-    }
-
-    #[test]
-    fn 工作階段代號帶路徑符號不讀檔() {
-        let d = tempfile::tempdir().unwrap();
-        assert!(find_transcript(d.path(), "../x").is_none());
-        assert!(find_transcript(d.path(), "").is_none());
     }
 }

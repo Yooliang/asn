@@ -90,18 +90,6 @@ pub(crate) struct ResumeName {
     pub source: Source,
 }
 
-/// 用對話編號找對話檔：有資料夾就直接算，沒有（或不在那裡）就掃 projects 底下每個資料夾找 `<編號>.jsonl`
-fn find_transcript_file(projects_root: &Path, session: &str, cwd: Option<&str>) -> Option<PathBuf> {
-    let file = format!("{session}.jsonl");
-    if let Some(dir) = cwd.filter(|c| !c.trim().is_empty()).and_then(|c| super::resume::find_project_dir(projects_root, c)) {
-        let p = dir.join(&file);
-        if p.is_file() {
-            return Some(p);
-        }
-    }
-    std::fs::read_dir(projects_root).ok()?.flatten().map(|e| e.path().join(&file)).find(|p| p.is_file())
-}
-
 /// 接回一位 Claude 夥伴時用的名字（唯一出口）。`stored`＝ASN 存的名字（副本）。
 /// 現名與存檔名不同、或讀不到現名時各記一行 log，不靜默
 pub(crate) fn resume_name(projects_root: &Path, session: &str, cwd: Option<&str>, stored: &str) -> ResumeName {
@@ -110,7 +98,7 @@ pub(crate) fn resume_name(projects_root: &Path, session: &str, cwd: Option<&str>
         elog!("[接回] 對話編號格式不對，名字照存檔用：{stored}");
         return fallback(Source::Unreadable);
     }
-    let Some(path) = find_transcript_file(projects_root, session, cwd) else {
+    let Some(path) = super::resume::transcript_files(projects_root, session, cwd).next() else {
         elog!("[接回] 找不到對話檔，名字照存檔用（帶 -n）：對話 {session}、存檔名 {stored}");
         return fallback(Source::Unreadable);
     };
@@ -225,6 +213,17 @@ mod tests {
         for cwd in [Some("/w/p"), None, Some("/別的/資料夾")] {
             let r = resume_name(d.path(), SID, cwd, "舊名");
             assert_eq!(r, ResumeName { name: "新名".into(), pass_n: false, source: Source::Current }, "cwd={cwd:?}");
+        }
+    }
+
+    /// asn#2712：同一編號在兩個資料夾，`cwd` 指哪個就讀哪個的名字（兩個方向都驗，不看資料夾列舉順序）
+    #[test]
+    fn _2712_同一編號兩個資料夾_cwd_指哪個就用哪個的名字() {
+        let d = tempfile::tempdir().unwrap();
+        mk_transcript(d.path(), "/w/a", SID, &["甲名"]);
+        mk_transcript(d.path(), "/w/b", SID, &["乙名"]);
+        for (cwd, want) in [("/w/a", "甲名"), ("/w/b", "乙名")] {
+            assert_eq!(resume_name(d.path(), SID, Some(cwd), "存檔名").name, want, "{cwd}");
         }
     }
 
