@@ -200,6 +200,7 @@ export class AsnCore {
     this.paced.list.mark(); let members
     try { members = (await this.transport.list())?.members; this.#setConn('on') }
     catch (e) { this.log(`list failed: ${e.message}`); this.#setConn('off', connReason(e)); return }
+    const locals = await this.#readLocal()   // 先讀本機再換名單（#3035）：換上名單到蓋回本機狀態之間不能有 await，否則別的更新會把後台舊狀態畫出去
     this.nodeOrder = (Array.isArray(members) ? members : []).map(m => m?.id).filter(x => typeof x === 'string')
     this.asn = asnByNode(members)
     this.nodeNames = nodeNamesOf(members)
@@ -229,7 +230,7 @@ export class AsnCore {
     }
     this.cwdOf = new Map(live.map(l => [l.id, '']))
     for (const m of Array.isArray(members) ? members : []) for (const a of Array.isArray(m?.agents) ? m.agents : []) if (a && a.cwd_label && friendId(m.id, a.partner_id)) this.cwdOf.set(friendId(m.id, a.partner_id), String(a.cwd_label))
-    await this.refreshLocal(true)   // 本機視窗以本機現讀為準，蓋掉後台稍舊的狀態
+    this.#applyLocal(locals, true)   // 本機視窗以本機現讀為準，蓋掉後台稍舊的狀態
     this.rosterLoaded = true
     this.#mergeLegacyNotice()
     this.emit('state')
@@ -238,11 +239,10 @@ export class AsnCore {
   }
 
   // 本機視窗現讀：名單上「這台電腦」的夥伴，狀態以本機狀態檔為準（延遲 ≤ localMs，不經後台）。讀失敗就維持名單給的
-  async refreshLocal(quiet = false) {
-    if (typeof this.transport.localWindows !== 'function') return
-    let locals
-    try { locals = await this.transport.localWindows() } catch { return }
-    const next = overlayLocal(this.friends, this.selfNode, locals, this.cwdOf, this.localSeen)
+  async refreshLocal() { this.#applyLocal(await this.#readLocal()) }
+  async #readLocal() { try { return await this.transport.localWindows?.() } catch { return undefined } }   // 讀不到、這個平台沒有＝undefined
+  #applyLocal(locals, quiet = false) {
+    if (locals === undefined) return; const next = overlayLocal(this.friends, this.selfNode, locals, this.cwdOf, this.localSeen)
     const names = (Array.isArray(locals) ? locals : []).map(w => w?.name).filter(n => typeof n === 'string' && n)
     for (const n of names) this.localSeen.add(n)
     for (const w of Array.isArray(locals) ? locals : []) if (isPartnerId(w?.partner_id)) this.localSeen.add(w.partner_id)
