@@ -2,6 +2,7 @@
 //! 使用者從下拉或「瀏覽…」選了＝明確同意，才會加進本機啟動設定（launch-prefs.json）的 cwdAllow；
 //! 本機啟動直接用這份候選。內建收發室橋（bridge/launcher.rs）在使用者於設定打開「允許我的其他設備替這台開新視窗」之後，
 //! 也把這份候選併進回報給別台設備的工作資料夾白名單；沒打開時遠端來的啟動仍只看 launcher.json。
+use crate::relay::LAUNCH_CWD_MAX_CHARS;
 use super::config::{canonical_launch_cwd, LaunchConfig};
 use super::prefs::{launch_prefs_get_sync, launch_prefs_try_update};
 use serde_json::{json, Value};
@@ -130,6 +131,8 @@ pub enum CwdReject {
     NotDir(String),
     Duplicate(String),
     TooMany,
+    /// 路徑超過 [`LAUNCH_CWD_MAX_CHARS`]（#2506：後台收不下，也開不了遠端視窗）
+    TooLong,
     /// 存檔寫不進去（磁碟、權限）；原文已進 log
     SaveFailed,
 }
@@ -143,12 +146,20 @@ impl CwdReject {
             CwdReject::NotDir(p) => format!("這不是資料夾：{p}"),
             CwdReject::Duplicate(p) => format!("這個資料夾已經在清單裡：{p}"),
             CwdReject::TooMany => format!("最多只能加入 {MAX_ALLOW} 個資料夾"),
+            CwdReject::TooLong => format!("資料夾路徑太長（超過 {LAUNCH_CWD_MAX_CHARS} 字），請改用路徑短一點的資料夾"),
             CwdReject::SaveFailed => "設定存不進去，請稍後再試".into(),
         }
     }
 }
 
-/// 加入白名單的單一驗證函式：空白拒、解析後要存在且是資料夾、不能跟清單裡的重複（Windows 大小寫與斜線視為同一個）、總數不超過上限。
+/// 路徑太長不能加進白名單：算字元（與資料庫一致）。使用者給的寫法與解析後的寫法（摘要上傳的是這個）任一超過都算
+fn too_long(p: &str) -> bool {
+    let resolved = canonical_launch_cwd(p).ok().and_then(|c| norm_path(&c.to_string_lossy()));
+    let over = |s: &str| s.chars().count() > LAUNCH_CWD_MAX_CHARS;
+    over(p) || resolved.is_some_and(|r| over(&r))
+}
+
+/// 加入白名單的單一驗證函式：空白拒、解析後要存在且是資料夾、不能跟清單裡的重複（Windows 大小寫與斜線視為同一個）、路徑不超過 260 字、總數不超過上限。
 /// 通過回傳正規化後要存的路徑。規則與使用時的檢查一致，不新增根目錄或網路路徑的限制。
 pub fn validate_cwd(existing: &[String], cwd: &str) -> Result<String, CwdReject> {
     let p = norm_path(cwd).ok_or(CwdReject::Empty)?;
@@ -162,6 +173,9 @@ pub fn validate_cwd(existing: &[String], cwd: &str) -> Result<String, CwdReject>
     let key = dedupe_key(&p);
     if existing.iter().any(|x| norm_path(x).map(|y| dedupe_key(&y) == key).unwrap_or(false)) {
         return Err(CwdReject::Duplicate(p));
+    }
+    if too_long(&p) {
+        return Err(CwdReject::TooLong);
     }
     if existing.len() >= MAX_ALLOW {
         return Err(CwdReject::TooMany);
@@ -230,19 +244,25 @@ pub fn check_prefs_write(current: &Value, incoming: &Value) -> Result<(), String
     Ok(())
 }
 
-/// 使用者同意的資料夾寫進本機白名單（去重）。
+/// 使用者同意的資料夾寫進本機白名單（去重）。清單裡沒有、路徑又太長的回白話錯誤；已經在清單裡的舊項目照舊算成功。
 pub fn add_to_prefs_allow(data_dir: &Path, cwd: &str) -> Result<(), String> {
     let Some(p) = norm_path(cwd) else { return Err("資料夾是空的".into()) };
     launch_prefs_try_update(data_dir, |prefs| {
         let mut allow = str_list(prefs, "cwdAllow");
         if allow.iter().any(|x| norm_path(x).map(|y| dedupe_key(&y) == dedupe_key(&p)).unwrap_or(false)) {
-            return Err(());
+            return Err(None);
+        }
+        if too_long(&p) {
+            return Err(Some(CwdReject::TooLong));
         }
         allow.push(p.clone());
         prefs["cwdAllow"] = json!(allow);
         Ok(())
     })
-    .map(|_| ())
+    .and_then(|r| match r {
+        Err(Some(e)) => Err(e.text()),
+        _ => Ok(()),
+    })
 }
 
 /// 重開自動接回用（#767）：原本的資料夾若是使用者在本機同意過的（launch-prefs.json 的 cwdAllow：從畫面選過、按「瀏覽…」加過），
@@ -274,6 +294,11 @@ pub fn grant_local_cwd(config: &mut LaunchConfig, cwd: &str, home: &Path, data_d
         let cands = candidates(home, data_dir, &config.cwd_allow);
         if !cands.iter().any(|s| same_dir(s, &canon)) {
             return Ok(()); // 不放行：交給 check_launch 回「不在允許清單裡」
+        }
+        // 太長的不加、當場告訴使用者（#2506）；其他寫檔失敗照舊不擋這一次開啟
+        if too_long(cwd) {
+            elog!("[launch] 加入工作資料夾被拒：路徑太長：{cwd}");
+            return Err(CwdReject::TooLong.text());
         }
         let _ = add_to_prefs_allow(data_dir, cwd);
     }
@@ -695,5 +720,50 @@ mod tests {
         let after = launch_prefs_get_sync(data.path()).unwrap();
         assert_eq!(str_list(&after, "cwdAllow"), vec![old_gone, pa]);
         assert_eq!(after["maxPerHourSet"], 5);
+    }
+
+    /// 在暫存目錄底下建出路徑剛好 `chars` 個字元的資料夾
+    fn dir_of_len(root: &Path, chars: usize, fill: char) -> String {
+        let mut p = norm_path(&canonical_launch_cwd(&root.to_string_lossy()).unwrap().to_string_lossy()).unwrap();
+        while p.chars().count() < chars {
+            let left = chars - p.chars().count() - 1;
+            // 剩下剛好 1 個字元會放不下分隔線，所以前一段少取一個
+            let take = if left > 61 { 60 } else { left };
+            p.push(std::path::MAIN_SEPARATOR);
+            p.extend(std::iter::repeat_n(fill, take));
+        }
+        assert_eq!(p.chars().count(), chars);
+        std::fs::create_dir_all(&p).unwrap();
+        p
+    }
+
+    /// #2506：超過 260 字的資料夾，每一個加入白名單的入口都擋下並講白話；260 字（中文也算一個字）照收；舊清單裡已有的不動
+    #[test]
+    fn _2506_路徑超過_260_字_每個加入入口都擋() {
+        let (root, data) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let long = dir_of_len(root.path(), 261, 'a');
+        let ok = dir_of_len(root.path(), 260, '專');
+        let msg = CwdReject::TooLong.text();
+        assert!(msg.contains("超過 260 字"));
+        // 瀏覽…
+        assert_eq!(validate_cwd(&[], &long), Err(CwdReject::TooLong));
+        assert_eq!(add_validated(data.path(), &long), Err(CwdReject::TooLong));
+        assert!(validate_cwd(&[], &ok).is_ok());
+        // 設定頁整份存檔（建議資料夾）
+        assert_eq!(check_prefs_write(&json!({}), &json!({ "cwdAllow": [long.clone()] })), Err(msg.clone()));
+        // 遠端開背景夥伴、新裝預設走的那支
+        assert_eq!(add_to_prefs_allow(data.path(), &long), Err(msg.clone()));
+        // 本機開新夥伴挑到候選資料夾（最近用過）
+        crate::launch::prefs::launch_prefs_set_sync(data.path(), json!({ "recentCwd": [long.clone()] })).unwrap();
+        let mut c = cfg(vec![]);
+        assert_eq!(grant_local_cwd(&mut c, &long, root.path(), data.path()), Err(msg));
+        assert!(c.cwd_allow.is_empty());
+        let saved = || str_list(&launch_prefs_get_sync(data.path()).unwrap(), "cwdAllow");
+        assert!(saved().is_empty(), "一個都沒寫進去");
+        // 以前就在清單裡的：不因為這次的檢查變成錯誤
+        crate::launch::prefs::launch_prefs_set_sync(data.path(), json!({ "cwdAllow": [long.clone()] })).unwrap();
+        assert_eq!(add_to_prefs_allow(data.path(), &long), Ok(()));
+        assert_eq!(check_prefs_write(&json!({ "cwdAllow": [long.clone()] }), &json!({ "cwdAllow": [long.clone(), ok.clone()] })), Ok(()));
+        assert_eq!(grant_local_cwd(&mut cfg(vec![]), &long, root.path(), data.path()), Ok(()));
     }
 }

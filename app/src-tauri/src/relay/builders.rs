@@ -11,6 +11,9 @@ pub fn valid_launch_name(s: &str) -> bool {
 /// 開夥伴、改名的名字不合規則時給人看的話
 pub(super) const LAUNCH_NAME_HINT: &str = concat!("名字只能用英數、連字號、中文，1～", partner_name_max!(), " 字，不能以連字號開頭");
 
+/// 工作資料夾路徑最多幾個字元（與後台 parseLaunch、資料庫 asn_relay_set_launcher 同一個數字）；本機加資料夾也用它擋（launch/cwds.rs）
+pub const LAUNCH_CWD_MAX_CHARS: usize = 260;
+
 /// 前端交來的開視窗請求 → 送給後台的 body。只放行 node／profile／name／cwd／first_message 五個欄位，加上經 pi 時的 pi_provider／pi_model、指定型號 model（指令內容一律不帶），格式先在這裡擋
 pub fn build_launch_body(raw: &Value) -> Result<Value, String> {
     let o = raw.as_object().ok_or("開視窗的內容格式不對")?;
@@ -26,7 +29,7 @@ pub fn build_launch_body(raw: &Value) -> Result<Value, String> {
     if !valid_launch_name(name) {
         return Err(LAUNCH_NAME_HINT.into());
     }
-    if cwd.is_empty() || cwd.chars().count() > 260 || cwd.chars().any(|c| c.is_control()) {
+    if cwd.is_empty() || cwd.chars().count() > LAUNCH_CWD_MAX_CHARS || cwd.chars().any(|c| c.is_control()) {
         return Err("工作資料夾不對".into());
     }
     let first = match o.get("first_message") {
