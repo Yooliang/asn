@@ -9,8 +9,12 @@ const UNSAFE: [char; 8] = ['\'', '"', '&', '<', '>', '|', '^', '%'];
 
 /// 把信任這個資料夾的 `-c` 插在 `resume` 之前（沒有就放最後）。放不進命令列的路徑不加：Codex 照舊自己問
 pub(super) fn add_trust(args: &mut Vec<String>, command: &str, cwd: &str, windows: bool, log: &dyn Fn(String)) {
-    // 使用者在啟動設定自己寫了 projects 的覆寫：照他的
-    if args.iter().any(|a| a.starts_with("projects=") || a.starts_with("projects.") || a.contains(" projects=")) {
+    // 使用者在啟動設定自己寫了 projects 的覆寫（含 --config= 與字串形裡帶引號的寫法）：照他的
+    let own = |w: &str| {
+        let w = w.trim_matches(['\'', '"']).trim_start_matches("--config=").trim_matches(['\'', '"']);
+        w.starts_with("projects=") || w.starts_with("projects.")
+    };
+    if args.iter().any(|a| a.split_whitespace().any(own)) {
         return;
     }
     let mut dir = crate::launch::local::strip_verbatim_prefix(cwd);
@@ -22,6 +26,12 @@ pub(super) fn add_trust(args: &mut Vec<String>, command: &str, cwd: &str, window
         return;
     }
     let value = format!("projects={{'{dir}'={{trust_level='trusted'}}}}");
+    // `cmd /c` 的執行檔路徑和這個參數都含空白時會出現兩組引號，cmd 剝掉最外層那兩個，整個開不起來：不加
+    let blank = |a: &str| a.contains([' ', '\t']);
+    if matches!(args.as_slice(), [c, exe, ..] if c.eq_ignore_ascii_case("/c") && blank(exe)) && blank(&value) {
+        log(format!("[Codex 開窗] 執行檔與工作資料夾的路徑都含空白，沒有先設成信任：{dir}"));
+        return;
+    }
     if is_string_form(command, args) {
         let at = args[1].rfind(" resume ").unwrap_or(args[1].len());
         args[1].insert_str(at, &format!(" -c {}", shell_quote(&value)));

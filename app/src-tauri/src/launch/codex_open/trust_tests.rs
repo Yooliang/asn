@@ -40,3 +40,18 @@ fn 信任參數_放不進命令列的路徑不加_但要留紀錄() {
         assert_eq!(trusted("cmd.exe", win_args(), bad, true), (win_args(), 1), "{bad}");
     }
 }
+
+#[test]
+fn 信任參數_cmd_的執行檔與資料夾都含空白時不加_只有一邊含空白照加() {
+    let spaced = sv(&["/c", r"C:\Program Files\nodejs\codex.cmd", "-a", "on-request"]);
+    assert_eq!(trusted("cmd.exe", spaced.clone(), r"C:\w\a b", true), (spaced.clone(), 1));
+    assert_eq!(trusted("cmd.exe", spaced, r"C:\w\ab", true).0.len(), 6);
+    assert_eq!(trusted("cmd.exe", win_args(), r"C:\w\a b", true).0.len(), 6);
+}
+
+#[test]
+fn 信任參數_使用者用_config_或引號寫的_projects_也不蓋() {
+    for (cmd, own) in [("codex", sv(&["--config=projects.x.trust_level=untrusted"])), ("/bin/sh", sv(&["-lc", "codex -c 'projects={}'"]))] {
+        assert_eq!(trusted(cmd, own.clone(), "/w/p", false), (own, 0));
+    }
+}
