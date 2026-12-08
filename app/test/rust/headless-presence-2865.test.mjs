@@ -1,6 +1,6 @@
 // 無視窗版送在線與版本（#2865）的接線守門：headless.rs 的 run 與 run_inbox 都要啟動在線回報迴圈，停止時都要 abort。
 // 迴圈本身不會結束，單元測試測不到「有沒有人去啟動它」：舊程式（兩條路都沒接）跑起來不報錯，只是後台永遠看不到這台無視窗版。
-// 迴圈的行為（成功呼叫回呼、被叫醒立刻再報、後台未部署就停）與更新、安裝請求一律回報「不能」，由 relay/presence_loop.rs 的單元測試守；
+// 迴圈的行為（成功呼叫回呼、被叫醒立刻再報、後台回 404／400 放慢再試）與更新、安裝請求一律回報「不能」，由 relay/presence_loop.rs 的單元測試守；
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'

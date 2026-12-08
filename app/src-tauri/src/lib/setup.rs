@@ -253,7 +253,7 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
             }));
         }
         // 在線狀態與版本：啟動後（等前端把狀態交過來）與每 60 秒回報一次；前端改狀態會叫醒立刻回報。
-        // 後台還沒部署（404／400）就停止，直到下次啟動；--shot 模式連的是本機假後端。
+        // 後台回 404／400 就放慢再試（#3025）；--shot 模式連的是本機假後端。
         let r4 = r.clone();
         let up_handle = handle.clone();
         tauri::async_runtime::spawn(async move {
