@@ -164,7 +164,7 @@ const app = createApp({
       closeLaunch, reloginDrawer, chatPaneEl
     })
     bindLate1({ opsFriend, opsItems, openRowMenu, openOps, pickOp })
-    const { askBox, askBody, askPlate, openAskTerm, openAskBar, handOf } = useAskBox({ chatFriend, chatPaneEl, chatPlate, headTerm, openChat, askBeforeLeave, pq, pqBar, pqQuietId, pqWaiting, permView, permHold, permOn })
+    const { askBox, askBody, askPlate, openAskTerm, openAskBar, handOf } = useAskBox({ friends, chatFriend, chatPaneEl,chatPlate, headTerm, openChat, askBeforeLeave, pq, pqBar, pqQuietId, pqWaiting, permView, permHold, permOn })
     const usageAccount = f => usageAccountOf(f, acctRoster.value)   // 用量列的帳號信箱：查既有帳號列表，查不到走「帳號不明」
     const { usageSheetView, usageMenuShown, openUsage, closeUsage, pickUsage, recalcUsage, sinceUsage, usageSinceApi, USAGE_TEXT } = useUsageSheet({ chatFriend, chatPaneEl, nav, go, fourthNav, usageBar, opsTransport })   // 用量抽屜的收起走 lib/mobile/sheet-closer.mjs（#2799）
     const { urlsSheetView, openUrls, closeUrls, pickUrlsRow, URLS_TEXT } = useUrlsSheet({ chatFriend, chatPaneEl, nav, go, fourthNav })   // 看遠端終端時按鍵區「多個連結」的網址清單抽屜（#2737）

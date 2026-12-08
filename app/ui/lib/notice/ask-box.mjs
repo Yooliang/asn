@@ -37,11 +37,12 @@ export const waitsChoice = f => !!f && !f.room && f.status !== 'offline' && (f.a
 /** 後台清單裡屬於這位夥伴的那一筆。只認夥伴代號＋那台電腦，不拿名字比；沒帶代號的認不出來，手機不顯示 */
 export const askFor = (list, f) => (f && !f.room && f.partnerId ? list.find(r => r.partnerId === f.partnerId && r.node === f.node) ?? null : null)
 
-/** 這一框是紅是黃：有請求照請求；沒有請求、或請求沒帶任何選項（看不出是哪種畫面）就看名單上的畫面種類 */
+/** 這一框是紅是黃：有請求照請求；沒有請求、或請求沒帶任何選項（看不出是哪種畫面）就看名單。
+ *  第一次開啟的確認（awaiting＝信任資料夾、略過權限）名單上沒有畫面字，也算紅 */
 const toneOf = (friend, req) => {
   if (req && askTone(req) === 'danger') return 'danger'
   const known = !!req && (req.full.length > 0 || req.options.length > 0)
-  return !known && shows(friend, DANGER_LABELS) ? 'danger' : 'normal'
+  return !known && (friend?.awaiting === true || shows(friend, DANGER_LABELS)) ? 'danger' : 'normal'
 }
 
 /** 名單那一列右側的手（#3090）：沒在等回空字串。quietId＝剛按過的那一位，名單上的畫面字晚一點才更新，手先收掉 */
@@ -54,11 +55,11 @@ export function waitTone(friend, requests = [], quietId = '') {
 
 // 編號列：「  2. 字」，游標沒被拿掉時前面多一個符號
 const OPTION_LINE = /^\s*(?:[❯›>]\s*)?([1-9])\.\s+(.*\S)\s*$/
-const sameLabel = (shown, label) => typeof label === 'string' && (shown === label || (label.endsWith('…') && shown.startsWith(label.slice(0, -1))))
 
 /**
  * 摘錄裡的選項只留在按鈕上（#3088）：回 { text（拿掉選項列與它們的說明）, notes（編號 → 說明小字）}。
  * 只看最後一組從 1 起連號的編號列，每一列都要對得到同編號、同字的按鈕，按鈕也一顆不多；有一項對不上回 null（照原樣顯示）。
+ * 同字＝一字不差：截短過的按鈕字（電腦端補「…」、後台與畫面端硬切）不算，不然切掉的授權範圍整段看不到
  * 緊接在後、縮排比編號深的行是續行：按鈕字比那一行長＝折行了（電腦端用空白接進按鈕字，這裡照樣接回去），接完剩下的才是說明
  */
 export function splitOptions(text, options) {
@@ -77,8 +78,8 @@ export function splitOptions(text, options) {
     let end = i + 1
     for (; end < lines.length && lines[end].search(/\S/) > column && !OPTION_LINE.test(lines[end]); end++) more.push(lines[end].trim())
     let shown = m[2], used = 0
-    while (used < more.length && !sameLabel(shown, label)) shown = `${shown} ${more[used++]}`
-    if (!sameLabel(shown, label)) break
+    while (used < more.length && shown !== label) shown = `${shown} ${more[used++]}`
+    if (shown !== label) break
     if (used < more.length) notes[m[1]] = more.slice(used).join(' ')
     i = end
     count += 1

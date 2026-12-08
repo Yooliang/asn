@@ -5,9 +5,9 @@ import { createAskView } from '../../lib/notice/ask-view.mjs'
 
 const { computed } = Vue
 
-export function useAskBox({ chatFriend, chatPaneEl, chatPlate, headTerm, openChat, askBeforeLeave, pq, pqBar, pqQuietId, pqWaiting, permView, permHold, permOn }) {
+export function useAskBox({ friends, chatFriend, chatPaneEl, chatPlate, headTerm, openChat, askBeforeLeave, pq, pqBar, pqQuietId, pqWaiting, permView, permHold, permOn }) {
   const { askBox, askBody, handOf } = createAskView({
-    friend: () => chatFriend.value, session: { pq, pqQuietId, pqWaiting, permView, permHold, permOn },
+    friend: () => chatFriend.value, friends: () => friends.value, session: { pq, pqQuietId, pqWaiting, permView, permHold, permOn },
     canOpen: () => !!headTerm.value, scroll: () => chatPaneEl.value?.scrollDown?.(),
   })
   const askPlate = computed(() => plateWaiting(chatPlate.value, askBox.value?.headLine))

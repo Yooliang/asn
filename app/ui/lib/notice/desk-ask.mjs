@@ -24,7 +24,7 @@ export function createDeskAsk({ friend, friends, selfNode, signedIn, screen, pan
   setInterval(async () => { await screen.refresh?.(); if (own()) void session.checkPermReqs() }, LOCAL_ASK_MS)
   hub.on('relay-bell', () => { void session.checkPermReqs() })   // 別台把框傳上來會敲門鈴，不等下一輪（同手機）
   const { askBox, askBody, handOf } = createAskView({
-    friend, session,
+    friend, friends, session,
     canOpen: () => !!pane()?.termBar?.ready,
     scroll: () => pane()?.scrollDown?.(),
   })

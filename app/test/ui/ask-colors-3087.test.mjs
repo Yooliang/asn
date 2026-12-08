@@ -4,8 +4,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { boxView, splitOptions, waitTone } from '../../ui/lib/notice/ask-box.mjs'
-import { DANGER_SCREENS, askTone, normalizeList } from '../../ui/lib/notice/perm-ask.mjs'
+import { DANGER_SCREENS, askTone, decideArgs, normalizeList, optionsView } from '../../ui/lib/notice/perm-ask.mjs'
 import { STUCK_SCREENS } from '../../ui/lib/launch/stuck-screens.mjs'
+import { AWAITING_DETAIL } from '../../ui/lib/partner/awaiting.mjs'
+import { buildFriends } from '../../ui/lib/roster/roster.mjs'
 import { mountComponent } from '../helpers/render.mjs'
 import { PID } from '../fake-relay.mjs'
 
@@ -42,6 +44,14 @@ test('#3087 框的顏色：有請求照請求，只看得到名單上的畫面�
   assert.equal(boxView({ friend: friend({ psm: label('bypass_warning') }), ask: ask(req({})) }).tone, 'danger', '沒帶任何選項的請求看不出種類，照畫面')
   for (const code of DANGER_SCREENS) assert.equal(boxView({ friend: friend({ psm: label(code) }) }).tone, 'danger', code)
   for (const code of ['permission', 'question', 'attention']) assert.equal(boxView({ friend: friend({ psm: label(code) }) }).tone, 'normal', code)
+})
+
+test('#3087 第一次開啟的確認（信任資料夾、略過權限，名單上沒有畫面字）：手和框都是紅的', () => {
+  const agent = { name: 'claude · 小乙 #123', kind: 'process', receivable: false, detail: AWAITING_DETAIL, online: true }
+  const waiting = buildFriends([{ id: 'Q', name: '辦公室', agents: [agent] }]).find(f => f.awaiting)
+  assert.equal(waiting.psm, '')
+  assert.equal(waitTone(waiting, []), 'danger')
+  assert.equal(boxView({ friend: waiting }).tone, 'danger')
 })
 
 test('#3090 名單大手：沒在等、離線、群組、剛按過都不出', () => {
@@ -82,9 +92,20 @@ test('#3088 折行的長選項：電腦端接成一句當按鈕字，這裡對�
   assert.deepEqual(splitOptions(text, options), { text: ' Do you want to proceed?', notes: {} })
 })
 
-test('#3088 截短的按鈕字（結尾…）也認得', () => {
-  const text = 'q\n  1. 一個很長很長的選項\n  2. 綠'
-  assert.equal(splitOptions(text, [opt(1, '一個很長…'), opt(2, '綠')])?.text, 'q')
+// 超過 200 字的授權範圍：電腦端截掉補「…」，後台與畫面端另外硬切 200 字；切掉的後半段只剩摘錄裡有
+const SCOPE = `Yes, and don't ask again for ${'git push --force-with-lease origin work/'.repeat(6)}commands in this folder`
+const FOLDED = SCOPE.match(/.{1,70}(?:\s|$)/g).map(s => s.trimEnd())
+const SCOPE_TEXT = ` Do you want to proceed?\n ❯ 1. Yes\n   2. ${FOLDED.join('\n      ')}\n   3. No`
+const scopeOptions = second => [opt(1, 'Yes'), opt(2, second), opt(3, 'No')]
+const CUT = `${SCOPE.slice(0, 199)}…`
+
+test('#3088 截短過的按鈕字不拆：切掉的後半段只剩摘錄裡有', () => {
+  for (const sent of [CUT, SCOPE]) {   // 第二個原樣進來，由 normalizeList 硬切
+    const { options } = req({ options: scopeOptions(sent) })
+    assert.equal(options[1].label.length, 200)
+    assert.equal(splitOptions(SCOPE_TEXT, options), null, '畫面上折行')
+    assert.equal(splitOptions(` 1. Yes\n 2. ${SCOPE}\n 3. No`, options), null, '畫面上沒折行')
+  }
 })
 
 test('#3088 本文裡另一組編號清單要留著', () => {
@@ -99,6 +120,14 @@ test('#3088 有一項對不上、多一顆或少一顆按鈕：整段照原樣�
   assert.equal(splitOptions(PERM_TEXT, [opt(1, '只有這一次'), opt(3, '拒絕')]), null, '舊電腦的中文按鈕')
   assert.equal(splitOptions('沒有任何編號', COLORS), null)
   assert.equal(splitOptions('', []), null)
+})
+
+test('按鈕序號就是電腦端給的序號：中間缺號也不重編，送出去的是同一個', () => {
+  for (const over of [{ options: [opt(1, 'Yes'), opt(3, 'No')] }, { options_full: [opt(1, 'Yes', 'allow_once'), opt(3, 'No', 'deny')], risk: { codes: [] } }]) {
+    const cur = req(over)
+    assert.deepEqual(optionsView(cur).map(o => o.n), [1, 3])
+    assert.equal(decideArgs(cur, optionsView(cur)[1].n).choiceN, 3)
+  }
 })
 
 const body = async o => {
@@ -122,6 +151,11 @@ test('#3088 畫面：內容沒讀完整、或按鈕收掉了（已送出）時�
     const m = (await body(o))(state)
     try { assert.equal(m.find('.m-perm-text').textContent.includes('1. 紅'), true, JSON.stringify([o, state])) } finally { m.unmount() }
   }
+})
+
+test('#3088 畫面：授權範圍被截短時，框裡還讀得到結尾', async () => {
+  const m = (await body({ prompt_text: SCOPE_TEXT, options: scopeOptions(CUT) }))({})
+  try { assert.equal(m.find('.m-perm-text').textContent.includes(FOLDED.at(-1)), true) } finally { m.unmount() }
 })
 
 test('#3087 畫面：紅色的框帶 is-danger', async () => {

@@ -116,7 +116,7 @@ test('別台的夥伴：停著等人選才問後台，只拿那一位的，按�
   assert.equal(seen.listed, before, '結果拿到就不再問後台')
 })
 
-function start(t, { friend = mine, signedIn = () => true, covered = () => false, termOn = false } = {}) {
+function start(t, { friend = mine, roster = null, signedIn = () => true, covered = () => false, termOn = false } = {}) {
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: Date.now() })
   const f = fakes()
   const said = [], toggled = [], offs = [], bells = []
@@ -128,11 +128,12 @@ function start(t, { friend = mine, signedIn = () => true, covered = () => false,
     onVisibility: fn => { pageScreen.onVisibility(fn); offs.push(() => document.removeEventListener('visibilitychange', fn)) },
     onBlur: fn => { pageScreen.onBlur(fn); offs.push(() => window.removeEventListener('blur', fn)) },
   }, async () => win.shown)
-  let ask, current
+  let ask, current, list
   const m = mountComponent({
     setup() {
       current = globalThis.Vue.shallowRef(friend)
-      ask = createDeskAsk({ friend: () => current.value, friends: () => [current.value], selfNode: () => 'me', signedIn, screen, pane: () => pane, local: f.local, remote: f.remote, say: x => said.push(x), hub })
+      list = globalThis.Vue.shallowRef(roster)
+      ask = createDeskAsk({ friend: () => current.value, friends: () => list.value ?? [current.value], selfNode: () => 'me', signedIn, screen, pane: () => pane, local: f.local, remote: f.remote, say: x => said.push(x), hub })
       return () => null
     },
   })
@@ -140,8 +141,32 @@ function start(t, { friend = mine, signedIn = () => true, covered = () => false,
   const tick = async ms => { t.mock.timers.tick(ms); await flush() }
   const bell = async () => { for (const fn of bells) fn(); await flush() }
   const show = async next => { current.value = next; await flush() }
-  return { ...f, ask, said, toggled, tick, bell, show, win }
+  const rosterIs = async next => { list.value = next; await flush() }
+  return { ...f, ask, said, toggled, tick, bell, show, rosterIs, win }
 }
+
+test('名單大手（#3087）：看過是紅的那位，切走後還在等就維持紅；不等了就忘掉、拿到一般請求就照請求', async t => {
+  const other = { ...theirs, id: 'f4', partnerId: PID2 }
+  const a = start(t, { friend: theirs, roster: [theirs, other] })
+  a.world.requests = [remoteRow({ complete: false })]
+  await a.bell()
+  assert.equal(a.ask.handOf(theirs), 'danger')
+  await a.show(other)
+  await a.bell()
+  assert.deepEqual([a.ask.handOf(theirs), a.ask.handOf(other)], ['danger', 'normal'], '手上只剩正在看那位的請求')
+  await a.rosterIs([{ ...theirs, psm: '' }, other])
+  await a.rosterIs([theirs, other])
+  assert.equal(a.ask.handOf(theirs), 'normal', '中間不等了，下一個框重新看')
+  a.world.requests = [remoteRow({ complete: false })]
+  await a.show(theirs)
+  await a.bell()
+  a.world.requests = [remoteRow({ id: REMOTE_ID.replace(/5$/, '8') })]
+  await a.bell()
+  await a.tick(30_000)
+  await a.show(other)
+  await a.bell()
+  assert.equal(a.ask.handOf(theirs), 'normal', '換成一般的框，不沿用之前的紅')
+})
 
 test('換去看別則再回來：框重新出現、要重新等延遲啟用', async t => {
   const a = start(t)
