@@ -102,6 +102,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "tokio-tungstenite",
+ "toml 0.8.2",
  "webkit2gtk",
  "webview2-com",
  "windows",

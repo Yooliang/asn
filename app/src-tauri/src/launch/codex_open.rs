@@ -7,6 +7,9 @@
 //! 同名的舊對話現在只擋一件事：它正被某個視窗開著時不再開第二個同名視窗（兩個視窗寫同一段對話會互相覆蓋）。
 //! app-server 由這裡自己開、自己關（見 [`server`]）；任何一步失敗都關乾淨，原文進 ui.log，畫面只講白話。
 mod server;
+mod trust;
+#[cfg(test)]
+mod trust_tests;
 #[cfg(test)]
 mod tests;
 
@@ -183,6 +186,11 @@ pub(super) fn apply_codex_open_real(args: &mut Vec<String>, command: &str, engin
         return Err(format!("{}，請稍候幾秒再看名單", super::opening::BUSY));
     }
     let out = apply_real_inner(args, command, name, cwd, model);
+    if out.is_ok() {
+        let env: Vec<(String, String)> = std::env::vars().collect();
+        let home = crate::bridge::engines::codex::codex_home(&env, &crate::identity::home_dir());
+        trust::add_trust(args, command, cwd, cfg!(windows), &home, &|m| elog!("{m}"));
+    }
     super::opening::release("", typed);
     out
 }
