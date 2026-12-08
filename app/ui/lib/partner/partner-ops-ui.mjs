@@ -49,11 +49,22 @@ export async function runPartnerOp(api, friend, op, input, { onUpdate = () => {}
   }
   if (!id) { const v = failView('送出失敗，請稍後再試'); onUpdate(v); return v }
   onUpdate(opProgressView(null, { op, sentAt, now: now() }))
+  let last = null                      // 上一次讀到的那一列（#2904）
+  const logged = { why: '', at: 0 }    // 查詢失敗的記錄：同一句一分鐘最多一次，不要每次輪詢都寫
   for (;;) {
     await sleep(pollMs)
     if (cancelled()) return null
     let row = null
-    try { row = ((await api.partnerOps([id]))?.ops ?? []).find(o => o?.id === id) ?? null } catch { /* 暫時連不上：繼續等，太久由 opProgressView 判逾時 */ }
+    try {
+      row = ((await api.partnerOps([id]))?.ops ?? []).find(o => o?.id === id) ?? null
+      last = row ?? last
+    } catch (e) {
+      // 暫時連不上：沿用上一次讀到的狀態與它的放棄上限，不能當成「還沒被接手」（換班常等超過 3 分鐘，一次抖動就會判失敗、停止輪詢）。
+      // 從沒讀到過就維持 null，照「還沒被接手」的上限收尾
+      row = last
+      const why = rawText(e)
+      if (why !== logged.why || now() - logged.at >= 60_000) { console.info('[ASN] 查夥伴操作進度失敗', op, why); Object.assign(logged, { why, at: now() }) }
+    }
     const v = opProgressView(row ??{ status: 'pending' }, { op, sentAt, now: now() })
     if (op === 'info' && row?.status === 'ok') v.rows = infoRows(row.result, friend)
     // 後台回報失敗、沒確認、等太久：原文（row.detail）進 log，畫面只講白話

@@ -378,6 +378,9 @@ impl PartnerOps {
 
     pub(super) fn stage(&self, op: &Op, stage: &str) {
         self.handover_stage(&op.id, stage);
-        self.env.progress(&op.id, &format!("stage:{stage}"));
+        // 回報不出去不擋操作，但要留下哪一步、為什麼（#2904：不然手機少看到幾步時查不出是沒寫進去還是沒讀到）
+        if let Err(e) = self.env.progress(&op.id, &format!("stage:{stage}")) {
+            self.log.line(&format!("partner_op_progress failed id={} stage={stage}: {}", clean(&op.id, 40), clean(&e, 120)));
+        }
     }
 }
