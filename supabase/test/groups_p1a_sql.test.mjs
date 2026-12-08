@@ -567,10 +567,12 @@ test('還原驗證：拿掉對外代號映射 → 洩露掃描要抓到', { skip
 })
 
 test('還原驗證：拿掉一次性 → 同一個邀請能被第二個人接受', { skip }, async () => {
-  const db = await boot({ mutate: { [M_ACTIONS]: s => {
+  const cut = s => {
     const a = `if i.used_at is not null then return jsonb_build_object('error', 'invite_used'); end if;\n  if i.expires_at <= now() then return jsonb_build_object('error', 'invite_expired'); end if;\n  if i.created_by_user = p_user`
     assert.ok(s.includes(a)); return s.replace(a, `if i.expires_at <= now() then return jsonb_build_object('error', 'invite_expired'); end if;\n  if i.created_by_user = p_user`)
-  } } })
+  }
+  // 接受邀請的最新定義在 20261208235500_group_cap_all_paths.sql，兩版都要拿掉才算拿掉
+  const db = await boot({ mutate: { [M_ACTIONS]: cut, '20261208235500_group_cap_all_paths.sql': cut } })
   await seedConversation(db, 4)
   const inv = await invite(db, {})
   assert.ok((await accept(db, inv.h)).room_id)
