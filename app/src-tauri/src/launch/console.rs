@@ -7,7 +7,6 @@ use super::PartnerConsoleReq;
 use crate::partner::directory::PartnerDirectory;
 use crate::partner::id::PartnerId;
 use serde_json::{json, Value};
-use std::path::{Path, PathBuf};
 
 /// 照夥伴代號問目錄，那一位現在的程序編號（#2479）：橋沒在跑、目錄沒有這一位的程序、程序已經不在或編號換了別的程式＝找不到。
 /// 查人只走這一支：主控台、子代理、背景工作、換模型的入口都用它定下「是哪個程序」，之後不再拿名字找
@@ -66,36 +65,23 @@ impl ConsoleQuery {
     }
 }
 
-/// Claude 放工作階段記錄的資料夾：`CLAUDE_CONFIG_DIR\sessions`，沒設就是 `~/.claude/sessions`
-pub(crate) fn sessions_dir() -> Option<PathBuf> {
-    if let Some(d) = std::env::var_os("CLAUDE_CONFIG_DIR").filter(|d| !d.is_empty()) {
-        return Some(PathBuf::from(d).join("sessions"));
-    }
-    let home = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).filter(|h| !h.is_empty())?;
-    Some(PathBuf::from(home).join(".claude").join("sessions"))
-}
-
-/// 讀資料夾裡每個 `<pid>.json`；壞檔略過。檔名的 pid 補進沒有 pid 欄位的記錄
-pub(crate) fn read_sessions(dir: &Path) -> Vec<Value> {
-    let Ok(rd) = std::fs::read_dir(dir) else { return Vec::new() };
-    let mut out = Vec::new();
-    for e in rd.flatten() {
-        let p = e.path();
-        if p.extension().map(|x| x != "json").unwrap_or(true) {
-            continue;
-        }
-        let Ok(text) = std::fs::read_to_string(&p) else { continue };
-        let Ok(mut v) = serde_json::from_str::<Value>(&text) else { continue };
-        if v.get("pid").and_then(Value::as_u64).is_none() {
-            if let Some(n) = p.file_stem().and_then(|s| s.to_str()).and_then(|s| s.parse::<u64>().ok()) {
-                if let Some(o) = v.as_object_mut() {
-                    o.insert("pid".into(), json!(n));
+/// 讀各資料夾裡每個 `<pid>.json`（同一個程序編號只留較新的）；壞檔略過。檔名的 pid 補進沒有 pid 欄位的記錄
+pub(crate) fn read_sessions(dirs: impl Into<crate::claude_dirs::Dirs>) -> Vec<Value> {
+    let (records, _) = crate::claude_dirs::records(&dirs.into());
+    records
+        .into_iter()
+        .map(|r| {
+            let mut v = r.value;
+            if v.get("pid").and_then(Value::as_u64).is_none() {
+                if let Some(n) = r.path.file_stem().and_then(|s| s.to_str()).and_then(|s| s.parse::<u64>().ok()) {
+                    if let Some(o) = v.as_object_mut() {
+                        o.insert("pid".into(), json!(n));
+                    }
                 }
             }
-        }
-        out.push(v);
-    }
-    out
+            v
+        })
+        .collect()
 }
 
 /// 從工作階段記錄挑出名字相符、互動式、而且程序還活著的 pid；同名多筆取最近啟動的
@@ -142,7 +128,7 @@ fn alive_now(pid: u32) -> bool {
 
 /// 依請求載入需要的本機資料（只載需要的：Claude 讀 sessions、pi 讀登記檔、其他才掃程序、工作者讀設定）
 #[cfg(any(windows, headless_term))]
-fn load_sources(req: &PartnerConsoleReq, sessions: Option<PathBuf>) -> super::console_resolve::Sources {
+fn load_sources(req: &PartnerConsoleReq, sessions: Option<crate::claude_dirs::Dirs>) -> super::console_resolve::Sources {
     use super::console_resolve::Sources;
     let engine = req.engine.trim().to_lowercase();
     let is_process = req.kind.as_deref() == Some("process") || req.pid.is_some();
@@ -150,7 +136,7 @@ fn load_sources(req: &PartnerConsoleReq, sessions: Option<PathBuf>) -> super::co
     let home = crate::identity::home_dir();
     if (engine.is_empty() || engine == "claude") && (!is_process || req.pid.is_some()) {
         if let Some(dir) = sessions {
-            src.sessions = read_sessions(&dir);
+            src.sessions = read_sessions(dir);
         }
     }
     if engine == "pi" || is_process {
@@ -198,7 +184,7 @@ impl super::console_resolve::ConsoleOs for RealConsoleOs {
 /// （#2479：不看視窗叫什麼、不比終端標題）；認不到就照第 1 階段的做法（回 None）
 #[cfg(windows)]
 fn mux_target(req: &PartnerConsoleReq) -> Option<(u32, String)> {
-    let src = load_sources(req, sessions_dir());
+    let src = load_sources(req, Some(crate::claude_dirs::session_dirs()));
     mux_target_in(req, &src, &win::pid_alive, &|pid| super::term::mux_row_of_process(&super::switch::RealOs, pid))
 }
 
@@ -257,11 +243,11 @@ pub(crate) fn resolve_live_partner(engine: &str, name: &str, src: &super::consol
 /// mux 窗格裡的 claude 也走這條：窗格已結束、程序不在就不算活著。Linux 無視窗版也查得到（`switch::RealOs`）；其他（含 Linux 視窗版）＝None。
 /// `partner_console_query` 本身沒有收緊：它只用來找視窗，pid 被重用最多是找不到視窗，不會害人開不出來。
 pub(crate) fn live_partner_pid(engine: &str, name: &str) -> Option<u32> {
-    live_partner_pid_in(sessions_dir(), &PartnerConsoleReq { engine: engine.into(), name: name.into(), ..Default::default() })
+    live_partner_pid_in(Some(crate::claude_dirs::session_dirs()), &PartnerConsoleReq { engine: engine.into(), name: name.into(), ..Default::default() })
 }
 
 /// 同上，Claude 的工作階段資料夾由呼叫端給（測試不讀這台電腦真的記錄）
-pub(crate) fn live_partner_pid_in(sessions: Option<PathBuf>, req: &PartnerConsoleReq) -> Option<u32> {
+pub(crate) fn live_partner_pid_in(sessions: Option<crate::claude_dirs::Dirs>, req: &PartnerConsoleReq) -> Option<u32> {
     #[cfg(windows)]
     {
         let src = load_sources(req, sessions);
@@ -354,7 +340,7 @@ fn query_console(req: &PartnerConsoleReq) -> Result<ConsoleQuery, String> {
                 None => ConsoleQuery::no(q.get("reason").and_then(Value::as_str).unwrap_or("無法切換"), Some(pid)),
             });
         }
-        let src = load_sources(req, sessions_dir());
+        let src = load_sources(req, Some(crate::claude_dirs::session_dirs()));
         let pid = match resolve_console_pid(req, &src, &win::pid_alive) {
             Ok(p) => p,
             Err(reason) => return Ok(ConsoleQuery::no(&reason, None)),

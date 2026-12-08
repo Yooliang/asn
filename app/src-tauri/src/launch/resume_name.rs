@@ -4,7 +4,8 @@
 //! 之後 ASN 這邊用到名字的地方（視窗標題、登記、`--remote-control`）一律用這裡回的 `name`。
 //! 只有對話本身沒有名字、或讀不到對話檔時，才維持舊做法（帶 `-n <存檔名>`）。
 use crate::names::partner_name_max;
-use std::path::{Path, PathBuf};
+#[cfg(test)]
+use std::path::Path;
 
 /// 名字從哪來（只給記錄用）
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -36,8 +37,7 @@ pub(crate) fn name_held_by_other(live: &[(String, Option<String>)], name: &str, 
 /// 真實環境：活著的視窗（名字，對話編號）。讀不到 session 資料夾當沒有
 #[cfg(desktop)]
 pub(crate) fn live_windows_real() -> Vec<(String, Option<String>)> {
-    let Some(dir) = super::console::sessions_dir() else { return Vec::new() };
-    crate::bridge::roster::read_sessions_with(&dir, crate::heartbeat::session_alive, 0, "")
+    crate::bridge::roster::read_sessions_with(crate::claude_dirs::session_dirs(), crate::heartbeat::session_alive, 0, "")
         .unwrap_or_default()
         .into_iter()
         .map(|w| (w.name, w.session_id))
@@ -92,7 +92,7 @@ pub(crate) struct ResumeName {
 
 /// 接回一位 Claude 夥伴時用的名字（唯一出口）。`stored`＝ASN 存的名字（副本）。
 /// 現名與存檔名不同、或讀不到現名時各記一行 log，不靜默
-pub(crate) fn resume_name(projects_root: &Path, session: &str, cwd: Option<&str>, stored: &str) -> ResumeName {
+pub(crate) fn resume_name(projects_root: impl Into<crate::claude_dirs::Dirs>, session: &str, cwd: Option<&str>, stored: &str) -> ResumeName {
     let fallback = |source: Source| ResumeName { name: stored.to_string(), pass_n: true, source };
     if !crate::bridge::roster::valid_sid(session) {
         elog!("[接回] 對話編號格式不對，名字照存檔用：{stored}");
@@ -121,19 +121,13 @@ pub(crate) fn resume_name(projects_root: &Path, session: &str, cwd: Option<&str>
     }
 }
 
-/// 真實環境：Claude 設定資料夾的 projects。找不到設定資料夾就當讀不到對話檔
+/// 真實環境：各個 Claude 設定資料夾的 projects
 pub(crate) fn resume_name_real(session: &str, cwd: Option<&str>, stored: &str) -> ResumeName {
-    match projects_root_real() {
-        Some(root) => resume_name(&root, session, cwd, stored),
-        None => {
-            elog!("[接回] 找不到 Claude 設定資料夾，名字照存檔用（帶 -n）：對話 {session}、存檔名 {stored}");
-            ResumeName { name: stored.to_string(), pass_n: true, source: Source::Unreadable }
-        }
-    }
+    resume_name(projects_root_real(), session, cwd, stored)
 }
 
-pub(crate) fn projects_root_real() -> Option<PathBuf> {
-    super::console::sessions_dir().and_then(|d| d.parent().map(|p| p.join("projects")))
+pub(crate) fn projects_root_real() -> crate::claude_dirs::Dirs {
+    crate::claude_dirs::project_dirs()
 }
 
 /// 把啟動參數裡的名字換成接回該用的：`-n`／`--name` 只在 `pass_n` 時留（值換成 name），否則整組拿掉；

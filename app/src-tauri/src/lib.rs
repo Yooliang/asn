@@ -156,6 +156,8 @@ mod capped_log;
 pub mod cli;
 #[path = "vendors/claude/claude_accounts.rs"] #[cfg(desktop)]
 mod claude_accounts;
+#[path = "vendors/claude/claude_dirs.rs"] #[cfg(desktop)]
+mod claude_dirs;   // 這台電腦的 Claude 設定資料夾（asn#3061）
 #[path = "vendors/claude/claude_json.rs"] #[cfg(desktop)]
 mod claude_json;
 #[path = "vendors/claude/compact_window.rs"] #[cfg(desktop)]

@@ -215,7 +215,7 @@ fn cfg_for(dir: &Path, name: &str) -> InboxCfg {
         name: name.into(),
         engine: "claude".into(),
         dir: dir.to_path_buf(),
-        sessions_dir: dir.join("沒有sessions"),
+        sessions_dir: dir.join("沒有sessions").into(),
         status_dir: dir.join("沒有status"),
         poll_ms: 80,
         roster_ms: 10_000,
@@ -248,7 +248,7 @@ async fn _2874_收件匣模式_已登記視窗的程序不再列第二次() {
     put(std::process::id(), "家-甲");
     put(std::os::unix::process::parent_id(), "家用-收件匣"); // 和收件匣視窗同名：不另列視窗，程序也不列
     let mut cfg = cfg_for(d.path(), "家用-收件匣");
-    cfg.sessions_dir = sessions.clone();
+    cfg.sessions_dir = sessions.clone().into();
     cfg.scan = table;
     let b = backend(|_| {}, 200);
     let store = InboxStore::open(d.path()).unwrap();

@@ -482,7 +482,7 @@ fn cfg(work: &std::path::Path, sessions: &std::path::Path) -> Config {
     let mut c = Config::from_env("T", work.to_path_buf());
     c.mailbox_name = "T-收發室".into();
     c.default_agent = "T-甲".into();
-    c.sessions_dir = sessions.to_path_buf();
+    c.sessions_dir = sessions.into();
     c.status_dir = work.join("mod-status"); // 測試不碰真的 ~/.asn
     c.extra_allow = vec![];
     c.reply_timeout_ms = 600_000;
@@ -2866,7 +2866,7 @@ mod exact_it;
 mod e2e_real;
 mod gate_it;
 mod rotate_it; mod forward_full_it; mod forward_short_it; mod forward_norm_it; mod forward_fail_it; mod forward_exact_default_it; mod forward_reselftest_it; mod forward_notapplied_it;
-mod mux_it;
+mod mux_it; mod claude_dirs_it;
 mod wait_it;
 mod stuck_prompt_it; mod auto_continue_it; // 卡住通知、換帳號自動選（#2725）
 mod respond_it;
@@ -3069,7 +3069,7 @@ mod slash_it {
             let pid = 5000 + i as u32;
             std::fs::write(h.sessions.path().join(format!("{pid}.json")), json!({"pid": pid, "sessionId": sid, "name": n, "cwd": "D:\\x", "status": "idle", "kind": "interactive", "entrypoint": "cli", "updatedAt": 100 + i}).to_string()).unwrap();
         }
-        let dirs = OpsDirs { sessions: h.sessions.path().to_path_buf(), status: h.core.cfg.status_dir.clone(), control: h.work.path().join("control"), projects: h.work.path().join("projects") };
+        let dirs = OpsDirs { sessions: h.sessions.path().into(), status: h.core.cfg.status_dir.clone(), control: h.work.path().join("control"), projects: h.work.path().join("projects").into() };
         let protect: Arc<dyn Fn(&str, u32) -> bool + Send + Sync> = Arc::new(|n, _| n == "T-收發室" || n == "T-ASN");
         let ops = PartnerOps::new(h.core.relay.clone(), h.core.log.clone(), h.work.path().join("handoff"), Arc::new(Env { wait }), dirs, protect);
         h.core.set_partner_ops(ops);
@@ -3636,7 +3636,7 @@ async fn 開關補報_讀名單失敗而提早返回也算一次失敗_套同樣
     // 之後讀名單會失敗（視窗清單的位置不是資料夾）：refresh_roster 在送出請求之前就提早返回
     let bad = data.path().join("not-a-dir");
     std::fs::write(&bad, "x").unwrap();
-    core.cfg.sessions_dir = bad;
+    core.cfg.sessions_dir = bad.into();
     super::write_settings(data.path(), super::BridgeSettings { allow_remote_launch: true, remote_input_off: true, ..Default::default() }).unwrap();
     let before = posts();
     let t = T0 + 5_000;
@@ -3655,7 +3655,7 @@ async fn 開關補報_讀名單失敗而提早返回也算一次失敗_套同樣
     assert!(!core.watch_local(t + 10_000 + 19_000).await);
     assert_eq!(core.remote_flags_fails, 2, "連續兩次失敗要等 20 秒");
     // 讀得到了：退避時間一到就補報成功，次數歸零
-    core.cfg.sessions_dir = sessions.path().to_path_buf();
+    core.cfg.sessions_dir = sessions.path().into();
     assert!(core.watch_local(t + 10_000 + 20_000).await);
     assert_eq!(core.remote_flags_fails, 0);
     let last = fr.st.lock().unwrap().rosters.last().unwrap().clone();

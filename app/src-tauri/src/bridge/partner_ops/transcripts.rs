@@ -55,7 +55,7 @@ pub(super) fn pick_handover_model(recorded: Option<String>, launched: Option<Str
 /// 名字（#2493）：`name` 是手機名單的副本、可能是舊名，不直接拿來組 -n；問 `resume_name` 出口，
 /// 對話有名字就不帶 -n、`--remote-control` 用現名。回 (參數, 名字結果)：等上線、登記都要用名字結果的 `name`。
 /// `projects`＝Claude 的 projects 資料夾；`cwd`＝對話檔記的資料夾
-pub(crate) fn resume_argv(cfg: &LaunchConfig, projects: &Path, cwd: Option<&str>, name: &str, sid: &str) -> Result<(Vec<String>, crate::launch::resume_name::ResumeName), String> {
+pub(crate) fn resume_argv(cfg: &LaunchConfig, projects: impl Into<crate::claude_dirs::Dirs>, cwd: Option<&str>, name: &str, sid: &str) -> Result<(Vec<String>, crate::launch::resume_name::ResumeName), String> {
     let id = crate::launch::auto_resume::claude_profile(cfg).ok_or_else(|| "這台電腦沒有可用的 Claude 啟動設定".to_string())?;
     let rn = crate::launch::resume_name::resume_name(projects, sid, cwd, name);
     // 換 {name} 與組參數前再驗一次：放進參數的名字一定要過規則；存檔名也不合規則就不開（白話原因，不放名字原文）
@@ -74,13 +74,13 @@ pub(crate) fn resume_argv(cfg: &LaunchConfig, projects: &Path, cwd: Option<&str>
 
 /// 在 `<projects>/*/<sessionId>.jsonl` 找對話紀錄（只比對檔名＝sessionId，sessionId 先過格式），
 /// 回前幾行 JSON 裡第一個 cwd 欄位。找不到、讀不了、沒有 cwd 都回 None。
-pub(crate) fn find_transcript_cwd(projects: &Path, sid: &str) -> Option<String> {
+pub(crate) fn find_transcript_cwd(projects: impl Into<crate::claude_dirs::Dirs>, sid: &str) -> Option<String> {
     find_transcript(projects, sid).map(|(_, c)| c)
 }
 
 /// 同上，連對話紀錄的完整路徑一起回（換班接手要告訴新視窗去讀哪個檔）。找檔走 `launch::resume::transcript_files`，
 /// 這裡只挑第一個「檔頭讀得到工作資料夾」的（讀不到的略過、繼續找下一個）
-pub(crate) fn find_transcript(projects: &Path, sid: &str) -> Option<(PathBuf, String)> {
+pub(crate) fn find_transcript(projects: impl Into<crate::claude_dirs::Dirs>, sid: &str) -> Option<(PathBuf, String)> {
     crate::launch::resume::transcript_files(projects, sid, None).find_map(|path| first_cwd(&path).map(|c| (path, c)))
 }
 

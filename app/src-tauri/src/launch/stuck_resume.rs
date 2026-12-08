@@ -201,7 +201,12 @@ pub(crate) fn resume_block_hint(os: &dyn Os, partners: &[PartnerRef], live: &[Li
 pub(crate) fn live_claude_sessions(now_ms: u64) -> Option<Vec<LiveSess>> {
     use crate::bridge::roster;
     let home = crate::identity::home_dir();
-    let wins = roster::read_local_with(&home.join(".claude").join("sessions"), &home.join(".asn").join("status"), crate::heartbeat::session_alive, 0, "", now_ms)?;
+    // 拿它判斷「卡住、可以停掉」：有資料夾讀不開就當讀不到，免得停掉正在用的視窗（asn#3061）
+    let dirs = crate::claude_dirs::session_dirs();
+    if !crate::claude_dirs::complete(&dirs) {
+        return None;
+    }
+    let wins = roster::read_local_with(dirs, &home.join(".asn").join("status"), crate::heartbeat::session_alive, 0, "", now_ms)?;
     Some(wins.into_iter().map(|w| LiveSess { sid: w.session_id, pid: w.pid }).collect())
 }
 
@@ -227,20 +232,12 @@ pub(crate) fn read_all_session_files(dir: &std::path::Path) -> Option<Vec<LiveSe
     Some(out)
 }
 
-/// 本機「所有」sessions 檔（不論程序活不活）：`~/.claude/sessions` 與 `CLAUDE_CONFIG_DIR\sessions`（有設才讀）合併。
+/// 本機「所有」sessions 檔（不論程序活不活）：各 Claude 設定資料夾（`claude_dirs`）合併，同一個程序編號的兩個檔都列。
 /// 任何一個資料夾讀不開回 None（呼叫端當「不判斷」）。「等你按確認」要確定這批程序完全沒有檔才成立，所以用這份而不是活檔清單
 #[cfg(desktop)]
 pub(crate) fn all_session_files() -> Option<Vec<LiveSess>> {
-    let home = crate::identity::home_dir();
-    let mut dirs = vec![home.join(".claude").join("sessions")];
-    if let Some(d) = std::env::var_os("CLAUDE_CONFIG_DIR").filter(|d| !d.is_empty()) {
-        let extra = std::path::PathBuf::from(d).join("sessions");
-        if !dirs.contains(&extra) {
-            dirs.push(extra);
-        }
-    }
     let mut all: Vec<LiveSess> = Vec::new();
-    for d in &dirs {
+    for d in crate::claude_dirs::session_dirs().iter() {
         all.extend(read_all_session_files(d)?);
     }
     Some(all)

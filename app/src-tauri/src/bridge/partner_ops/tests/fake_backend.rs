@@ -84,7 +84,7 @@ pub(super) fn ops_on(r: &Rig, st: Arc<Mutex<Srv>>) -> Arc<PartnerOps> {
     let url = start_srv(st);
     let relay = Arc::new(Relay::new(url, "fake-test-key".into(), "T".into(), "T-ASN".into()));
     let protect: Arc<dyn Fn(&str, u32) -> bool + Send + Sync> = Arc::new(|name, _| name == "T-收發室");
-    PartnerOps::new(relay, r.log.clone(), r.handoff.clone(), r.env.clone(), OpsDirs { sessions: r.sessions.clone(), status: r.status.clone(), control: r.control.clone(), projects: r.projects.clone() }, protect)
+    PartnerOps::new(relay, r.log.clone(), r.handoff.clone(), r.env.clone(), OpsDirs { sessions: (&r.sessions).into(), status: r.status.clone(), control: r.control.clone(), projects: (&r.projects).into() }, protect)
 }
 
 pub(super) fn rig_with_server(o: Opt, st: Arc<Mutex<Srv>>) -> Rig {

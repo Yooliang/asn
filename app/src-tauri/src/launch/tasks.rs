@@ -136,7 +136,7 @@ fn read_status(status: &Path, sid: &str, now_ms: u64) -> Option<Value> {
 }
 
 /// `sessions`＝Claude 的 sessions 資料夾；`status`＝~/.asn/status；`pid`＝入口照代號認出的程序（沒認到＝`None`，回「不知道」）
-pub(crate) fn query_with(sessions: &Path, status: &Path, pid: Option<u32>, is_alive: impl Fn(u32) -> bool, now_ms: u64) -> Value {
+pub(crate) fn query_with(sessions: impl Into<crate::claude_dirs::Dirs>, status: &Path, pid: Option<u32>, is_alive: impl Fn(u32) -> bool, now_ms: u64) -> Value {
     let Some(pid) = pid.filter(|p| is_alive(*p)) else { return none(false) };
     let list = console::read_sessions(sessions);
     let Some(sid) = console::session_id_of_pid(&list, pid) else { return none(false) };
@@ -159,8 +159,7 @@ use crate::heartbeat::now_ms;
 use super::subagents::alive;
 
 pub fn tasks_query(req: TasksReq) -> Result<Value, String> {
-    let Some(dir) = console::sessions_dir() else { return Ok(none(false)) };
-    Ok(query_with(&dir, &status_dir(), req.window.and_then(Result::ok), alive, now_ms()))
+    Ok(query_with(crate::claude_dirs::session_dirs(), &status_dir(), req.window.and_then(Result::ok), alive, now_ms()))
 }
 
 #[cfg(test)]

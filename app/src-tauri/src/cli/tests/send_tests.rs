@@ -213,7 +213,7 @@ fn 環境變數備援_孤兒行程帶著視窗專屬的_socket_認得_socket_不
     let mut f = fx(&b.url(), Some("不會用到"));
     // 行程鏈斷掉（沒有任何祖先登記過）
     f.env.procs = Arc::new(|| Ok([(SELF_PID, (1u32, "x.exe".to_string()))].into_iter().collect()));
-    let put = |pid: u32, sock: &str, name: &str| std::fs::write(f.env.sessions_dir.join(format!("{pid}.json")), json!({"pid": pid, "name": name, "kind": "interactive", "entrypoint": "cli", "messagingSocketPath": sock}).to_string()).unwrap();
+    let put = |pid: u32, sock: &str, name: &str| std::fs::write(f.env.sessions_dir.first().join(format!("{pid}.json")), json!({"pid": pid, "name": name, "kind": "interactive", "entrypoint": "cli", "messagingSocketPath": sock}).to_string()).unwrap();
     put(7001, r"\\.\pipe\LOCAL\cc-msg-fake", "T-備援視窗");
     put(999_999, r"\\.\pipe\LOCAL\cc-msg-dead", "T-死掉的視窗");
     let mut ok = f.env.clone();

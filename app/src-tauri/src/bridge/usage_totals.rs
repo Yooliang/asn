@@ -418,7 +418,7 @@ pub fn tick(dir: PathBuf, targets: Vec<Target>, now_ms: u64) {
     }
     LAST_MS.store(now_ms, SeqCst);
     spawn_round(move || {
-        let rows = refresh_all(&dir, &crate::usage::real_roots(), &targets, now_ms);
+        let rows = refresh_all(&dir, &crate::claude_dirs::read_roots(), &targets, now_ms);
         let mut p = lock(&PUBLISHED);
         *p = (now_ms, p.1 + 1, rows);
     });

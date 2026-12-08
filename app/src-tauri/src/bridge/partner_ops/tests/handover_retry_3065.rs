@@ -111,6 +111,22 @@ fn _3065_列沒了但有視窗在用新對話_不重開() {
 }
 
 #[test]
+fn _3061_開窗之後記錄資料夾讀不開_不重開() {
+    let r = parked_rig();
+    dropped(&r, |_| true);
+    let sessions = r.sessions.clone();
+    // 開窗當下搬開、原地放同名的檔＝存在卻讀不開：新視窗有沒有開成看不到
+    *r.env.at_launch.lock().unwrap() = Some(Box::new(move || {
+        if sessions.is_dir() {
+            std::fs::rename(&sessions, sessions.with_extension("away")).unwrap();
+            std::fs::write(&sessions, "x").unwrap();
+        }
+    }));
+    let res = handover(&r);
+    assert_not_retried(&r, &res);
+}
+
+#[test]
 fn _3065_舊對話又有視窗開著_不重開() {
     let r = parked_rig();
     let os = r.env.os.clone();

@@ -123,7 +123,7 @@ pub struct Config {
     pub data_dir: Option<PathBuf>,
     pub extra_allow: Vec<String>,
     pub work_dir: PathBuf,
-    pub sessions_dir: PathBuf,
+    pub sessions_dir: crate::claude_dirs::Dirs,
     /// Claude Code 外掛寫的狀態檔資料夾（~/.asn/status，橋只讀）
     pub status_dir: PathBuf,
     pub poll_ms: u64,
@@ -191,11 +191,6 @@ pub struct Config {
     pub view_wake: Option<std::sync::Arc<tokio::sync::Notify>>,
 }
 
-/// Claude 記工作階段的資料夾：橋與重開自動接回（launch::auto_resume）共用這一個來源，兩邊永遠看同一個地方
-pub fn claude_sessions_dir() -> PathBuf {
-    crate::identity::home_dir().join(".claude").join("sessions")
-}
-
 impl Config {
     pub fn from_env(node: &str, work_dir: PathBuf) -> Config {
         let test_handoff = work_dir.join("handoff");
@@ -219,7 +214,7 @@ impl Config {
             data_dir: None,
             extra_allow: list("ASN_RELAY_ALLOW"),
             work_dir,
-            sessions_dir: claude_sessions_dir(),
+            sessions_dir: crate::claude_dirs::session_dirs(),
             status_dir: home.join(".asn").join("status"),
             poll_ms: env_u64("ASN_RELAY_POLL_MS", 120_000),
             roster_ms: env_u64("ASN_ROSTER_MS", 60_000),

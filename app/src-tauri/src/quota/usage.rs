@@ -511,7 +511,9 @@ impl Scanner {
 // ---------- Tauri 指令 ----------
 static SCANNER: Mutex<Option<Scanner>> = Mutex::new(None);
 
-/// 真實的 Claude 設定資料夾：`CLAUDE_CONFIG_DIR`（可用逗號列多個）；沒設就 `<家目錄>\.claude` 與 `<家目錄>\.config\claude`
+/// 只給登入失效偵測（`login_watch`）：`CLAUDE_CONFIG_DIR`（可用逗號列多個）；沒設就 `<家目錄>\.claude` 與 `<家目錄>\.config\claude`。
+/// 刻意不看聯集（asn#3061）：切帳號只寫 `~/.claude` 的登入檔，聯集會把它當成自訂資料夾的視窗也重新登入好了。
+/// 其他要找 Claude 設定資料夾的一律走 `claude_dirs`
 pub(crate) fn real_roots() -> Vec<PathBuf> {
     if let Some(v) = std::env::var_os("CLAUDE_CONFIG_DIR") {
         let l = crate::compact_window::config_dir_list(&v.to_string_lossy());
@@ -528,7 +530,7 @@ pub async fn usage_summary(tz_offset_min: i32) -> Result<Summary, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let now_ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0);
         let mut g = SCANNER.lock().unwrap_or_else(|e| e.into_inner());
-        Ok(g.get_or_insert_with(Scanner::default).summarize(&real_roots(), now_ms, tz_offset_min))
+        Ok(g.get_or_insert_with(Scanner::default).summarize(&crate::claude_dirs::read_roots(), now_ms, tz_offset_min))
     })
     .await
     .map_err(|e| e.to_string())?

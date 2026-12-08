@@ -24,7 +24,7 @@ impl PartnerOps {
     /// 三項都成立才算：終端對照表沒有這段對話的列、沒有活著的視窗在用它、`t` 原本那段對話也沒有別的視窗開著
     pub(super) fn surely_not_opened(&self, t: &switch::Target, conversation: &str) -> bool {
         // 先問便宜的那一項：列還在就不用掃程序表
-        if !self.env.parked_spawn_dropped(conversation) {
+        if !self.env.parked_spawn_dropped(conversation) || !crate::claude_dirs::complete(&self.dirs.sessions) {
             return false;
         }
         let os = self.env.os();

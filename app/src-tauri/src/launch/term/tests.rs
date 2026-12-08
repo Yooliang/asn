@@ -2950,7 +2950,7 @@ mod mux_mode {
         let body = &src[start..];
         let body = &body[..body.find("\n}\n").unwrap()];
         let real = &body[body.find("#[cfg(not(test))]").unwrap()..body.find("#[cfg(test)]").unwrap()];
-        assert!(real.contains("console::sessions_dir()") && real.contains("read_sessions_with(") && real.contains("session_id"), "正式建置要讀 sessions 檔：{real}");
+        assert!(real.contains("claude_dirs::session_dirs()") && real.contains("read_sessions_with(") && real.contains("session_id"), "正式建置要讀 sessions 檔：{real}");
         // 三個建構式都要用它
         assert_eq!(src.matches("\n            session_names: default_session_names(),\n").count(), 1, "三個建構式共用 build，只在 build 接一次"); assert_eq!(src.matches("Self::build(").count(), 3, "三個建構式都要經 build");
     }

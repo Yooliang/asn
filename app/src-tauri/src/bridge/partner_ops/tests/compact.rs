@@ -168,7 +168,7 @@ fn rig_notice(o: Opt, got: Arc<Mutex<Vec<Value>>>) -> Rig {
     let mut r = rig(o);
     let relay = Arc::new(Relay::new(start_notice_srv(got), "fake-test-key".into(), "T".into(), "T-ASN".into()));
     let protect: Arc<dyn Fn(&str, u32) -> bool + Send + Sync> = Arc::new(|_, pid| pid == 777);
-    r.ops = PartnerOps::new(relay, r.log.clone(), r.handoff.clone(), r.env.clone(), OpsDirs { sessions: r.sessions.clone(), status: r.status.clone(), control: r.control.clone(), projects: r.projects.clone() }, protect);
+    r.ops = PartnerOps::new(relay, r.log.clone(), r.handoff.clone(), r.env.clone(), OpsDirs { sessions: (&r.sessions).into(), status: r.status.clone(), control: r.control.clone(), projects: (&r.projects).into() }, protect);
     register_partner(&r);
     r
 }

@@ -170,7 +170,7 @@ async fn 目錄壞檔不影響收發_記一行_換成好檔() {
 
 /// 接上遠端操作（喚醒要在開窗前把「對話屬於誰」交給橋）；回交待用的那一份
 fn with_ops(core: &mut Core, rig: &Rig) -> Arc<crate::bridge::partner_ops::PartnerOps> {
-    let ops = crate::bridge::partner_ops::PartnerOps::system(core.relay.clone(), core.log.clone(), rig.work.path().to_path_buf(), rig.work.path().join("handoff"), rig.sessions.path().to_path_buf(), core.cfg.status_dir.clone(), "T-收發室".into(), Arc::new(|| 0));
+    let ops = crate::bridge::partner_ops::PartnerOps::system(core.relay.clone(), core.log.clone(), rig.work.path().to_path_buf(), rig.work.path().join("handoff"), rig.sessions.path().to_path_buf(), core.cfg.status_dir.clone(), &core.cfg.home, "T-收發室".into(), Arc::new(|| 0));
     core.set_partner_ops(ops.clone());
     ops
 }

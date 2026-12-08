@@ -58,6 +58,11 @@ impl PartnerOps {
                 .collect();
             return failed(crate::launch::stuck_resume::resume_block_hint(os, &self.env.session_partners(sid), &live, sid, self.env.now_ms()));
         }
+        // 有 Claude 資料夾讀不開、這段對話可能正開在那邊：不開第二個（asn#3061）
+        if crate::claude_dirs::may_be_open_unseen(&self.dirs.sessions, sid) && find_transcript_cwd(&self.dirs.projects, sid).is_some() {
+            self.log.line(&format!("resume refused: session={sid}, a Claude sessions folder is unreadable"));
+            return failed(crate::claude_dirs::UNSEEN_REFUSAL);
+        }
         // 3. 找對話紀錄，從裡面取原本的工作資料夾；不是 Claude 的就看是不是 pi 的對話檔（#468）
         let Some(cwd) = find_transcript_cwd(&self.dirs.projects, sid) else {
             if let Some(found) = self.find_pi_session(sid) {
