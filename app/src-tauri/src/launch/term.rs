@@ -635,7 +635,8 @@ mod headless;
 #[cfg(headless_term)]
 pub(crate) use self::headless::{file_log, start_headless};
 #[allow(unused_imports)]
-use self::early_exit::{EXIT_TAIL_LINES, EXIT_TAIL_LINE_CHARS, early_exit_failure, mask_group_keep_lines, screen_tail};
+use self::early_exit::{EXIT_TAIL_LINES, EXIT_TAIL_LINE_CHARS, mask_group_keep_lines};
+pub(in crate::launch) use self::early_exit::{early_exit_failure, screen_tail};
 #[allow(unused_imports)]
 pub(crate) use self::early_exit::{early_exit_text};
 #[allow(unused_imports)]

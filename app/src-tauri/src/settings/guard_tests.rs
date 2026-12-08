@@ -98,6 +98,7 @@ const PENDING_PRIVATE_MODE: &[(&str, usize)] = &[
     ("util/private_fs.rs", 2),            // 唯一出口：write_private（0600）、restrict_dir（0700）
     ("device/secret_file.rs", 1),         // 節點金鑰／login.bin 的加密換檔：多了 restrict 與 guard 兩道關卡，不是單純寫私有檔
     ("inbox_mode.rs", 1),                 // 收件匣日誌的附加寫入（append、不換名），不是原子換檔
+    ("launch/local/unix_open.rs", 1),     // 開窗時接子程序輸出的暫存檔：附加寫入的檔柄直接交給子程序，不換名
     ("media/attach_cache.rs", 1),         // 下載附件的 create_new（不跟著同名連結寫出去），不換名
     ("accounts/account.rs", 1),           // 帳號金鑰檔套 restrict 回呼（交給 secret_file 的換檔用）
     ("bridge/directory_snapshot.rs", 3),  // 目錄快照的資料夾：建的時候就 0700、讀回驗證，錯誤要往上回報（與 restrict_dir 的盡力而為語意不同）

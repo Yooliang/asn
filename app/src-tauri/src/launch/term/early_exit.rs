@@ -16,7 +16,7 @@ pub(super) const EXIT_TAIL_LINES: usize = 20;
 pub(super) const EXIT_TAIL_LINE_CHARS: usize = 300;
 
 /// 窗格畫面的最後約 [`EXIT_TAIL_LINES`] 行：去控制字元、每行限長、拿掉結束標記那行與暗號（標記的暗號不進 log）、去掉尾端空行。純函式
-pub(super) fn screen_tail(text: &str, nonce: &str) -> Vec<String> {
+pub(in crate::launch) fn screen_tail(text: &str, nonce: &str) -> Vec<String> {
     let cleaned: Vec<String> = text
         .lines()
         .map(|l| {
@@ -76,7 +76,7 @@ pub(super) fn mask_group_keep_lines(lines: &[String]) -> Vec<String> {
 }
 
 /// 夥伴一開就結束：窗格最後的畫面（原文，例如程式自己印的錯誤句）寫進 ui.log，回給使用者看的白話。畫面不放原文
-pub(super) fn early_exit_failure(shown: &DisplayName, code: i32, screen: &str, nonce: &str) -> String {
+pub(in crate::launch) fn early_exit_failure(shown: &DisplayName, code: i32, screen: &str, nonce: &str) -> String {
     env_log(&format!("開「{shown}」：夥伴一開就結束（結束碼 {code}），窗格最後的畫面："));
     for l in screen_tail(screen, nonce) {
         env_log(&format!("    {l}"));

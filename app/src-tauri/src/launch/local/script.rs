@@ -247,12 +247,30 @@ pub(crate) fn mux_wrapped_argv_env(argv: &[String], nonce: &str, ps_module_path:
 /// `trap : INT`：按 Ctrl+C 時夥伴自己（預設處理）被中斷，殼不跟著死，照樣印標記（對應 Windows 版的 finally）。
 /// `remove`：從夥伴環境拿掉的變數名（只收合法的 shell 變數名，其他略過）。結束碼：被信號結束是 128+信號，找不到指令是 127
 pub(crate) fn mux_wrapped_argv_sh(argv: &[String], nonce: &str, remove: &[String]) -> Vec<String> {
+    sh_wrapped(argv, nonce, remove, "", "")
+}
+
+/// Linux／macOS 一般終端機視窗的包裝殼（對應 Windows 原生主控台的 [`build_window_script_marked`]）：同一支 sh 殼，另外
+/// 把 [`exit_marker`] 寫進 `marker` 檔（ASN 讀不到終端機視窗的畫面）；程式在 `hold_secs` 秒內就結束時停住等使用者按 Enter，
+/// 錯誤原文才不會跟著視窗一閃就沒。跑久了才結束的照舊關窗。檔案路徑當位置參數傳，不進腳本文字
+#[cfg_attr(windows, allow(dead_code))]
+pub(super) fn terminal_wrapped_argv_sh(argv: &[String], nonce: &str, marker: &Path, hold_secs: u64) -> Vec<String> {
+    let nonce: String = nonce.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
+    let head = "marker=$1\nshift\nstart=$(date +%s)\n";
+    let tail = format!(
+        "printf '[asn-exit {nonce} %s]' \"$code\" > \"$marker\"\nif [ $(($(date +%s) - start)) -le {hold_secs} ]; then\nprintf '[ASN] 按 Enter 關閉這個視窗\\n'\nread -r _\nfi\n"
+    );
+    let argv: Vec<String> = std::iter::once(marker.to_string_lossy().into_owned()).chain(argv.iter().cloned()).collect();
+    sh_wrapped(&argv, &nonce, &[], head, &tail)
+}
+
+fn sh_wrapped(argv: &[String], nonce: &str, remove: &[String], head: &str, tail: &str) -> Vec<String> {
     let nonce: String = nonce.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
     let valid = |n: &&String| !n.is_empty() && !n.starts_with(|c: char| c.is_ascii_digit()) && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
     let unset: String = remove.iter().filter(valid).map(|n| format!("unset {n}\n")).collect();
     let reset = r"printf '\033[?1000l\033[?1002l\033[?1003l\033[?1005l\033[?1006l\033[?1015l\033[?1004l\033[?2004l\033[?25h'";
     let script = format!(
-        "trap : INT\n{unset}\"$@\"\ncode=$?\n{reset}\nprintf '\\n[ASN] 程式已結束（結束碼 %s）\\n' \"$code\"\nprintf '[asn-exit {nonce} %s]\\n' \"$code\"\nexit \"$code\"\n"
+        "trap : INT\n{unset}{head}\"$@\"\ncode=$?\n{reset}\nprintf '\\n[ASN] 程式已結束（結束碼 %s）\\n' \"$code\"\nprintf '[asn-exit {nonce} %s]\\n' \"$code\"\n{tail}exit \"$code\"\n"
     );
     ["/bin/sh".to_string(), "-c".to_string(), script, "asn-wrap".to_string()].into_iter().chain(argv.iter().cloned()).collect()
 }
