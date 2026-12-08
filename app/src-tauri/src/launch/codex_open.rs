@@ -187,7 +187,9 @@ pub(super) fn apply_codex_open_real(args: &mut Vec<String>, command: &str, engin
     }
     let out = apply_real_inner(args, command, name, cwd, model);
     if out.is_ok() {
-        trust::add_trust(args, command, cwd, cfg!(windows), &|m| elog!("{m}"));
+        let env: Vec<(String, String)> = std::env::vars().collect();
+        let home = crate::bridge::engines::codex::codex_home(&env, &crate::identity::home_dir());
+        trust::add_trust(args, command, cwd, cfg!(windows), &home, &|m| elog!("{m}"));
     }
     super::opening::release("", typed);
     out

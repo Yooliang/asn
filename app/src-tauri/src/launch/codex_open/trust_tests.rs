@@ -11,7 +11,8 @@ fn win_args() -> Vec<String> {
 
 fn trusted(command: &str, args: Vec<String>, cwd: &str, windows: bool) -> (Vec<String>, usize) {
     let (mut a, logs) = (args, std::cell::Cell::new(0));
-    super::trust::add_trust(&mut a, command, cwd, windows, &|_| logs.set(logs.get() + 1));
+    let home = tempfile::tempdir().unwrap();
+    super::trust::add_trust(&mut a, command, cwd, windows, home.path(), &|_| logs.set(logs.get() + 1));
     (a, logs.get())
 }
 
@@ -36,7 +37,7 @@ fn 信任參數_路徑改成反斜線_字串形包進整串命令_使用者自�
 
 #[test]
 fn 信任參數_放不進命令列的路徑不加_但要留紀錄() {
-    for bad in [r"C:\a&b", r"C:\it's", r"C:\100%", ""] {
+    for bad in [r"C:\a&b", r"C:\it's", r"C:\100%", r"C:\a<b", r"C:\a>b", r"C:\a|b", r"C:\a^b", "C:\\a\"b", "C:\\a\nb", ""] {
         assert_eq!(trusted("cmd.exe", win_args(), bad, true), (win_args(), 1), "{bad}");
     }
 }
@@ -54,4 +55,55 @@ fn 信任參數_使用者用_config_或引號寫的_projects_也不蓋() {
     for (cmd, own) in [("codex", sv(&["--config=projects.x.trust_level=untrusted"])), ("/bin/sh", sv(&["-lc", "codex -c 'projects={}'"]))] {
         assert_eq!(trusted(cmd, own.clone(), "/w/p", false), (own, 0));
     }
+}
+
+/// 用一份寫好的 config.toml 跑，回（有沒有加上信任, 紀錄的行）
+fn with_config(config: &str, cwd: &std::path::Path) -> (bool, Vec<String>) {
+    let home = tempfile::tempdir().unwrap();
+    std::fs::write(home.path().join("config.toml"), config).unwrap();
+    let (mut a, logs) = (sv(&["-a", "on-request"]), std::cell::RefCell::new(Vec::new()));
+    super::trust::add_trust(&mut a, "codex", &cwd.to_string_lossy(), cfg!(windows), home.path(), &|m| logs.borrow_mut().push(m));
+    (a.len() == 4, logs.into_inner())
+}
+
+#[test]
+fn 設定檔已有紀錄就照使用者的_本身或_git_根目錄_信任與否都算() {
+    let d = tempfile::tempdir().unwrap();
+    let (root, sub) = (d.path().join("Repo"), d.path().join("Repo").join("sub"));
+    std::fs::create_dir_all(&sub).unwrap();
+    std::fs::create_dir_all(root.join(".git")).unwrap();
+    let path = |p: &std::path::Path| p.to_string_lossy().into_owned();
+    for level in ["untrusted", "trusted"] {
+        let own = format!("[projects.'{}']\ntrust_level = \"{level}\"\n", path(&sub));
+        assert_eq!(with_config(&own, &sub), (false, vec![]), "{level}");
+        let parent = format!("[projects.'{}']\ntrust_level = \"{level}\"\n", path(&root));
+        assert_eq!(with_config(&parent, &sub), (false, vec![]), "根目錄有紀錄 {level}");
+    }
+    let other = format!("[projects.'{}']\ntrust_level = \"untrusted\"\n", path(&d.path().join("別的")));
+    assert_eq!(with_config(&other, &sub), (true, vec![]));
+    assert_eq!(with_config("model = \"x\"\n", &sub), (true, vec![]));
+    if cfg!(windows) {
+        // 雙引號表頭、大小寫、斜線、\\?\ 前綴都要對得上
+        let key = format!("//?/{}/", path(&sub).replace('\\', "/").to_uppercase()).replace("//?/", r"\\\\?\\");
+        assert_eq!(with_config(&format!("[projects.\"{key}\"]\ntrust_level = \"untrusted\"\n"), &sub), (false, vec![]), "{key}");
+    }
+}
+
+#[test]
+fn git_worktree_主專案有紀錄也照使用者的() {
+    let d = tempfile::tempdir().unwrap();
+    let (main, wt) = (d.path().join("main"), d.path().join("wt"));
+    std::fs::create_dir_all(main.join(".git").join("worktrees").join("wt")).unwrap();
+    std::fs::create_dir_all(&wt).unwrap();
+    std::fs::write(wt.join(".git"), format!("gitdir: {}\n", main.join(".git").join("worktrees").join("wt").display())).unwrap();
+    let config = format!("[projects.'{}']\ntrust_level = \"untrusted\"\n", main.display());
+    assert_eq!(with_config(&config, &wt), (false, vec![]));
+}
+
+#[test]
+fn 設定檔解析不了就不加_紀錄不帶檔案內容() {
+    let d = tempfile::tempdir().unwrap();
+    let (added, logs) = with_config("key = \"機密\n[[[", d.path());
+    assert!(!added);
+    assert!(logs.len() == 1 && !logs[0].contains("機密"), "{logs:?}");
 }

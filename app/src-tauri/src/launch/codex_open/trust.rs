@@ -3,12 +3,50 @@
 //! 用 `-c` 啟動參數，不寫進使用者的 config.toml（Codex 0.153.4 實測）。
 
 use super::{is_string_form, shell_quote};
+use std::path::{Path, PathBuf};
+
+/// 比對用的寫法：去掉 `\\?\` 前綴與結尾分隔符號；Windows 不分大小寫與斜線方向
+fn norm(p: &str, windows: bool) -> String {
+    let p = crate::launch::local::strip_verbatim_prefix(p);
+    let p = if windows { p.replace('/', "\\").to_lowercase() } else { p };
+    p.trim_end_matches(['/', '\\']).to_string()
+}
+
+/// 工作資料夾所在的 git 專案根目錄。git worktree 另外算上主專案（`.git` 是指向它的檔案）
+fn git_roots(cwd: &Path) -> Vec<PathBuf> {
+    let Some(root) = cwd.ancestors().find(|a| a.join(".git").exists()) else { return Vec::new() };
+    let mut out = vec![root.to_path_buf()];
+    if let Ok(text) = std::fs::read_to_string(root.join(".git")) {
+        if let Some(gitdir) = text.trim().strip_prefix("gitdir:") {
+            let gitdir = root.join(gitdir.trim());
+            let main = gitdir.ancestors().find(|a| a.file_name().is_some_and(|n| n == ".git"));
+            out.extend(main.and_then(Path::parent).map(Path::to_path_buf));
+        }
+    }
+    out
+}
+
+/// 使用者的 config.toml 裡有沒有這個資料夾（或專案根目錄）的紀錄。沒有設定檔＝沒有紀錄。
+/// 錯誤訊息不帶設定檔內容（裡面可能有金鑰）
+fn has_record(codex_home: &Path, cwd: &str, windows: bool) -> Result<bool, String> {
+    let text = match std::fs::read_to_string(codex_home.join("config.toml")) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(e) => return Err(format!("讀不開 Codex 的設定檔（{}）", e.kind())),
+    };
+    let table: toml::Table = toml::from_str(text.trim_start_matches('\u{feff}')).map_err(|_| "Codex 的設定檔解析不了".to_string())?;
+    let Some(projects) = table.get("projects").and_then(|v| v.as_table()) else { return Ok(false) };
+    let mut dirs = git_roots(Path::new(cwd));
+    dirs.push(PathBuf::from(cwd));
+    let dirs: Vec<String> = dirs.iter().map(|d| norm(&d.to_string_lossy(), windows)).collect();
+    Ok(projects.keys().any(|k| dirs.contains(&norm(k, windows))))
+}
 
 /// 放不進 TOML 單引號字串、或經 `cmd /c` 會被當成指令符號的字元
 const UNSAFE: [char; 8] = ['\'', '"', '&', '<', '>', '|', '^', '%'];
 
 /// 把信任這個資料夾的 `-c` 插在 `resume` 之前（沒有就放最後）。放不進命令列的路徑不加：Codex 照舊自己問
-pub(super) fn add_trust(args: &mut Vec<String>, command: &str, cwd: &str, windows: bool, log: &dyn Fn(String)) {
+pub(super) fn add_trust(args: &mut Vec<String>, command: &str, cwd: &str, windows: bool, codex_home: &Path, log: &dyn Fn(String)) {
     // 使用者在啟動設定自己寫了 projects 的覆寫（含 --config= 與字串形裡帶引號的寫法）：照他的
     let own = |w: &str| {
         let w = w.trim_matches(['\'', '"']).trim_start_matches("--config=").trim_matches(['\'', '"']);
@@ -31,6 +69,15 @@ pub(super) fn add_trust(args: &mut Vec<String>, command: &str, cwd: &str, window
     if matches!(args.as_slice(), [c, exe, ..] if c.eq_ignore_ascii_case("/c") && blank(exe)) && blank(&value) {
         log(format!("[Codex 開窗] 執行檔與工作資料夾的路徑都含空白，沒有先設成信任：{dir}"));
         return;
+    }
+    // 設定檔裡這個資料夾或它的 git 專案根目錄已經有紀錄：照使用者的設定
+    match has_record(codex_home, &dir, windows) {
+        Ok(false) => {}
+        Ok(true) => return,
+        Err(why) => {
+            log(format!("[Codex 開窗] {why}，沒有先設成信任"));
+            return;
+        }
     }
     if is_string_form(command, args) {
         let at = args[1].rfind(" resume ").unwrap_or(args[1].len());
