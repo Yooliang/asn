@@ -71,6 +71,10 @@
 .pv-body img.pv-img.zoomed{cursor:grab}
 .pv-body img.pv-img.zoomed:active{cursor:grabbing}
 .pv-msg{color:#fff;font-size:13px;text-align:center;overflow-wrap:anywhere}
+/* 文件預覽（#3000）：沿用看大圖那一層，內文是一張可以上下捲的白紙，格式直接用訊息的 .m-body.md-on；提示與按鈕排到紙的上面，長文件不用捲到底才看得到 */
+.pv-body.pv-doc{overflow:auto;justify-content:flex-start;-webkit-overflow-scrolling:touch}
+.pv-body.pv-doc .pv-msg{order:-1}
+.pv-body .doc-paper{box-sizing:border-box;width:100%;max-width:760px;flex:none;padding:16px 20px;background:#fff;color:#1b2a3a;border-radius:4px;text-align:left;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
 .filecard{display:flex;align-items:center;gap:8px;max-width:300px;padding:6px 10px;border:1px solid #9bb8d6;border-radius:4px;background:#f4f8fc;cursor:pointer;text-align:left}
 .filecard:hover:not(:disabled){border-color:var(--accent);background:#eaf3fc}
 .filecard:disabled,.filecard.gone{cursor:default;opacity:.65}

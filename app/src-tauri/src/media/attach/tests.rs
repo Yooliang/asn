@@ -538,7 +538,7 @@ async fn 下載_換網址_檢查大小與檔頭_轉成_data_url() {
     *port_cell.lock().unwrap() = port;
     let d = download(&relay_at(port), &reqwest::Client::new(), ID).await.unwrap();
     assert_eq!((d.name.as_str(), d.mime.as_str(), d.bytes.clone()), ("cat.webp", "image/webp", file));
-    assert!(data_url(&d.bytes).starts_with("data:image/webp;base64,UklGR"));
+    assert!(view_data_url(&d.mime, &d.bytes).unwrap().starts_with("data:image/webp;base64,UklGR"));
     let g = log.lock().unwrap();
     assert!(g[0].path.contains(&format!("id={ID}")));
     assert_eq!(g[0].key.as_deref(), Some("fake-key"));

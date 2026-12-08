@@ -168,10 +168,10 @@ export function usePaneTalk({
     })
     // Esc：先關放大的照片；沒有的話取消語音輸入（準備中／錄音中／辨識中，只有目前看得到的面板處理）
     function onKey(e) {
-      // 大圖開著才攔方向鍵（輸入框裡的方向鍵不攔）；關著時一律不碰
+      // 大圖開著才攔方向鍵（輸入框裡的方向鍵不攔）；關著時、看文件時（左右鍵要能捲寬的表格與程式碼）一律不碰
       if (viewer.value) {
         const dir = keyDir(e)
-        if (dir) { e.preventDefault(); void stepViewer(dir, '鍵盤'); return }
+        if (dir && !viewer.value.doc) { e.preventDefault(); void stepViewer(dir, '鍵盤'); return }
       }
       if (e.key !== 'Escape') return
       if (viewer.value) { closeViewer(); return }

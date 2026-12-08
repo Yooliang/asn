@@ -205,17 +205,15 @@ pub(crate) fn clear_attach_cache(handle: &AppHandle) {
     }
 }
 
-/// 放大看：先讀附件快取；沒有才換短效下載網址、下載、檢查，回前端 <img> 能直接用的 data URL（只有寄件人與收件人換得到網址）
+/// 在 ASN 裡看（放大看照片、文件預覽）：先讀附件快取；沒有才換短效下載網址、下載、檢查，回前端能直接用的 data URL（只有寄件人與收件人換得到網址）
 #[cfg(feature = "gui")]
 #[tauri::command]
 pub(super) async fn relay_attachment_fetch(app: State<'_, App>, auth: State<'_, auth::AuthState>, handle: AppHandle, id: String, expires_at: Option<u64>) -> Result<Value, String> {
     let r = relay_of(&app)?;
     let cache = attach_cache_of(&handle, &app, &auth);
     let d = attach_cache::fetch(cache.as_ref(), &r, &reqwest::Client::new(), &id, expires_at).await?;
-    if d.mime != "image/webp" {
-        return Err("這不是圖片，請改用「另存」".into());
-    }
-    Ok(serde_json::json!({ "name": d.name, "mime": d.mime, "data_url": attach::data_url(&d.bytes) }))
+    let data_url = attach::view_data_url(&d.mime, &d.bytes)?;
+    Ok(serde_json::json!({ "name": d.name, "mime": d.mime, "data_url": data_url }))
 }
 
 /// 另存新檔的記憶：上次存的資料夾（下次對話框的預設位置）。只在 Rust 端，前端拿不到、也不能設定。
