@@ -21,6 +21,7 @@ import { sanitizeClaudeMod } from "../_shared/claude_mod.ts";
 import { sanitizeInboxHold, sanitizeInboxHoldExtra, sanitizeInboxHoldKind } from "../_shared/inbox_hold.ts";
 import { parseMisrouteNotice } from "../_shared/misroute_notice.ts";
 import { handleBridgeNotice } from "../_shared/bridge_notice.ts";
+import { handleChatNote } from "../_shared/chat_note.ts";
 import { handleSystemAlert } from "../_shared/system_alert.ts";
 import { parseWaitingNotice } from "../_shared/waiting_notice.ts";
 import { handleAccountFlags } from "../_shared/account_flags.ts";
@@ -462,6 +463,11 @@ async function handle(req: Request): Promise<Response> {
   // 橋自己寄的通知（#848 PR-D）：後台以「ASN 通知」回覆寄給這台的那封信；收件人與寄件名由資料庫決定，跨帳號回 409 由橋照舊寄
   if (action === "bridge_notice" && req.method === "POST") {
     const r = await handleBridgeNotice({ rpc: async (fn, args) => await db.rpc(fn, args), ring }, me.id, await req.json().catch(() => null));
+    return json(r.status, r.body);
+  }
+  // 對話裡的系統小字（#3066）：電腦端只給夥伴編號與代碼
+  if (action === "chat_note" && req.method === "POST") {
+    const r = await handleChatNote({ rpc: async (fn, args) => await db.rpc(fn, args), ring }, me.id, await req.json().catch(() => null));
     return json(r.status, r.body);
   }
   // 系統告警（#2449）：節點往自己擁有者的群組寫一則灰色系統訊息；句子、前綴、清理與限流由資料庫決定，節點一律是金鑰所屬的 me.id

@@ -1107,7 +1107,7 @@ fn 換班接手_請前任寫交接_等檔案_關前任_同名開新_不帶_resum
     assert_eq!(told[0].0, "目標");
     let root = r.handoff.join(HANDOFF_SUBDIR).join(&id);
     let first_line = told[0].1.lines().next().unwrap();
-    let path = first_line.split("請把交接寫到 ").nth(1).and_then(|s| s.strip_suffix("，寫完回覆『交接完成』。")).unwrap().to_string();
+    let path = first_line.split("請把交接寫到 ").nth(1).and_then(|s| s.strip_suffix("，寫完不用回信。")).unwrap().to_string();
     assert!(Path::new(&path).starts_with(&root) && path.ends_with(".md"), "{path}");
     assert_eq!(*r.env.terminated_at_tell.lock().unwrap(), Some(0), "請前任寫交接時還沒關任何程序");
     // 2. 關前任、同名開新對話
@@ -3452,7 +3452,7 @@ fn claude_的編號找不到紀錄_照舊一句() {
     assert_eq!(resume(&r, "離線夥伴", "aaaaaaaa-1111-4222-8333-444444444444").detail, NO_RECORD, "不是 pi 的編號就不提 pi");
 }
 
-mod dup; mod compact; mod names; mod resume_names; mod lock_identity; mod corr_names; mod opening_by_id; mod resume_unlisted; mod context_window; mod spawn_parked_2358; mod handover_inherit_2898; mod handover_retry_3065; mod pending_pairing_2903; mod relaunch_blocked_2863; mod restart_left_2284; mod fake_backend; use fake_backend::{rig_with_server, wait_results, Srv};
+mod dup; mod compact; mod names; mod resume_names; mod lock_identity; mod corr_names; mod opening_by_id; mod resume_unlisted; mod context_window; mod spawn_parked_2358; mod handover_inherit_2898; mod handover_retry_3065; mod pending_pairing_2903; mod relaunch_blocked_2863; mod restart_left_2284; mod chat_note_3066; mod fake_backend; use fake_backend::{rig_with_server, wait_results, Srv};
 
 
 /// #735：讀一次就判斷完。半份、空檔要算「正在寫」，不能算外掛沒了

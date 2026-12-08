@@ -32,7 +32,7 @@ pub(crate) const HANDOFF_DETAIL_RULES: &str = "交接要寫到接手的人不用
 pub(crate) const HANDOFF_WAIT_NEXT: &str = "若寫完發現你的壓縮次數增加了，那就等下次：已經壓縮了，再交接只會掉更多細節。";
 
 /// 請前任寫交接的信。`who`＝誰通知；`ctx_pct`＝目前上下文用量（%）、`compactions`＝已壓縮幾次，沒有資料給 None（信裡寫「未知」）；
-/// `path`＝交接檔的位置。第一段開頭三項與寫到哪、回覆什麼是固定句型，第二段起是交接要寫到什麼程度與寫完發現又壓縮了怎麼辦
+/// `path`＝交接檔的位置。第一段開頭三項與寫到哪、不用回信（只看交接檔，#3066）是固定句型，第二段起是交接要寫到什麼程度與寫完發現又壓縮了怎麼辦
 pub(crate) fn ask_handoff_text(who: Notifier, ctx_pct: Option<u8>, compactions: Option<u32>, path: &Path) -> String {
     let who = match who {
         Notifier::System => "系統",
@@ -41,7 +41,7 @@ pub(crate) fn ask_handoff_text(who: Notifier, ctx_pct: Option<u8>, compactions: 
     let pct = ctx_pct.map_or_else(|| UNKNOWN.to_string(), |p| format!("{p}%"));
     let n = compactions.map_or_else(|| UNKNOWN.to_string(), |n| n.to_string());
     format!(
-        "{who}通知該換手了，目前上下文為 {pct}，已壓縮 {n} 次，手上有子代理就讓它做完收尾，再寫交接。請把交接寫到 {}，寫完回覆『交接完成』。\n{HANDOFF_DETAIL_RULES}\n{HANDOFF_WAIT_NEXT}",
+        "{who}通知該換手了，目前上下文為 {pct}，已壓縮 {n} 次，手上有子代理就讓它做完收尾，再寫交接。請把交接寫到 {}，寫完不用回信。\n{HANDOFF_DETAIL_RULES}\n{HANDOFF_WAIT_NEXT}",
         path.display()
     )
 }

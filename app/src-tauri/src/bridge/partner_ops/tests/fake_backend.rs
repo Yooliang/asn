@@ -9,6 +9,11 @@ pub(super) struct Srv {
     pub(super) results: Vec<Value>,
     /// 回報結果時回的狀態碼；0＝照常 200
     pub(super) result_code: u16,
+    /// 收到的對話系統小字與壓縮通知信（#3066、#3065）
+    pub(super) notes: Vec<Value>,
+    pub(super) mails: Vec<Value>,
+    /// 模擬舊後台：不認得 chat_note
+    pub(super) no_chat_note: bool,
 }
 
 fn start_srv(st: Arc<Mutex<Srv>>) -> String {
@@ -56,6 +61,14 @@ fn start_srv(st: Arc<Mutex<Srv>>) -> String {
                         0 => (200, json!({ "ok": true })),
                         code => (code, json!({ "error": "not_found" })),
                     }
+                }
+                "chat_note" if !s.no_chat_note => {
+                    s.notes.push(body);
+                    (200, json!({ "ok": true, "notify": "sent" }))
+                }
+                "compact_notice" => {
+                    s.mails.push(body);
+                    (200, json!({ "ok": true, "notify": "sent" }))
                 }
                 _ => (404, json!({})),
             };
