@@ -507,6 +507,8 @@ function progressOf(row, { op = row?.op, sentAt = 0, now = Date.now() } = {}) {
       }
       if (op === 'close' && row.result?.kind === 'acp') { v.text = '已關閉，名單上顯示「已停止」，按「重開」可恢復'; v.log = ['關閉內建通道工作者：只結束這次執行的程序，設定檔沒改；按「重開」或重啟 ASN 後會恢復'] }
       if (op === 'remove') { v.text = '已移除，工作資料夾的檔案留著'; v.log = ['移除內建通道工作者：程序已結束，也從夥伴記錄刪掉；工作資料夾的檔案留著'] }
+      // #3081：這次切成功但電腦沒能記下來（原因它自己寫了 log）；只認明確的 false，舊版與 pi 的回報沒有這個欄位
+      if (op === 'model' && row.result?.saved === false) v.text = '已切換模型，但重開 ASN 後會回到原本的模型。'
       if (op === 'handover') { const l = handoverLog(row.result); if (l.length) v.log = l }
       return v
     }
