@@ -1,4 +1,4 @@
-// CI 發版（#2022 ②-3）：把官網檔（latest.json、index.html）提交並推回 main；官網部署由 workflow 下一步觸發（GITHUB_TOKEN 推的提交不會觸發其他 workflow）。可選 transform(檔名, artifact 內容, readFile)：預設整檔覆蓋；Linux 版（ci_linux_site_push.mjs）每輪在 main 最新內容上改。
+// CI 發版（#2022 ②-3）：把官網檔（latest.json、index.html）提交並推回 main；官網部署由 workflow 下一步觸發（GITHUB_TOKEN 推的提交不會觸發其他 workflow）。可選 transform(檔名, artifact 內容, readFile)：預設（電腦版）覆蓋成 artifact、保留 main 上同一版的 Linux 項（#2805）；Linux 版（ci_linux_site_push.mjs）每輪在 main 最新內容上改。
 // 流程（每一輪都重做，最多 MAX_TRIES＝3 輪）：fetch main → 讓工作樹等於 origin/main → 版本不退檢查（不低於 main 上的、不低於線上的）
 //   → 覆蓋兩個檔 → 內容沒變就不提交（重跑情形，回 pushed:false，由 workflow 照常觸發部署）→ 提交 → 推 main。
 //   推被拒（non-fast-forward）就進下一輪：重新 fetch、重新覆蓋、重做版本檢查。3 輪都被拒就丟錯，不強推。
@@ -11,6 +11,7 @@ import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { SiteFilesError, SITE_BASE, compareVersions, fetchOnlineLatest, versionNotBackProblem } from './site_files.mjs'
+import { keepSameVersionLinux } from './linux_latest_lib.mjs'
 
 export const MAX_TRIES = 3
 export const SITE_FILES = ['site/public/update/latest.json', 'site/public/index.html']
@@ -47,7 +48,7 @@ const mainVersion = (readFile, exists, file) => {
  * git 回標準輸出字串；失敗丟錯。auth:true 的呼叫由真正的 git 實作帶上 token。
  * 回 { pushed, attempts, reason? }；任何一項不對（版本退步、推 3 次都被拒）丟錯。
  */
-export async function run(opts, { git, fetchFn = fetch, readFile = p => fs.readFileSync(p, 'utf8'), writeFile = (p, t) => fs.writeFileSync(p, t), exists = p => fs.existsSync(p), now = () => Date.now(), log = () => {}, transform = (f, text) => text }) {
+export async function run(opts, { git, fetchFn = fetch, readFile = p => fs.readFileSync(p, 'utf8'), writeFile = (p, t) => fs.writeFileSync(p, t), exists = p => fs.existsSync(p), now = () => Date.now(), log = () => {}, transform }) {
   const { version, files } = opts
   const src = {}
   for (const f of SITE_FILES) {
@@ -60,6 +61,15 @@ export async function run(opts, { git, fetchFn = fetch, readFile = p => fs.readF
   try { incoming = JSON.parse(src[SITE_FILES[0]])?.version } catch { throw new SiteFilesError('artifact 的 latest.json 不是合法 JSON') }
   if (incoming !== version) throw new SiteFilesError(`artifact 的 latest.json 版本是 ${incoming}，不是這次的 ${version}`)
 
+  // 電腦版：artifact 只帶 windows 項，main 上同一版的 Linux 項與首頁連結要留著（#2805）
+  const keepLinux = (f, text, read) => {
+    if (!exists(SITE_FILES[0])) return text
+    const out = keepSameVersionLinux({ version, latestText: src[SITE_FILES[0]], indexText: src[SITE_FILES[1]], mainText: read(SITE_FILES[0]) })
+    if (out.kept && f === SITE_FILES[0]) log(`main 上已有 v${version} 的 Linux 項，照樣保留`)
+    return f === SITE_FILES[0] ? out.latestText : out.indexText
+  }
+  const apply = transform ?? keepLinux
+
   for (let attempt = 1; attempt <= MAX_TRIES; attempt++) {
     git(['fetch', 'origin', 'main'], { auth: true })
     git(['reset', '--hard', 'origin/main'])
@@ -70,7 +80,9 @@ export async function run(opts, { git, fetchFn = fetch, readFile = p => fs.readF
     const problem = versionNotBackProblem({ version, online: online.version, allowSame: true })
     if (problem) throw new SiteFilesError(problem)
 
-    for (const f of SITE_FILES) writeFile(f, transform(f, src[f], readFile))
+    // 兩個檔都算完才寫：算首頁時要看的是還沒被蓋掉的 latest.json
+    const next = SITE_FILES.map(f => [f, apply(f, src[f], readFile)])
+    for (const [f, text] of next) writeFile(f, text)
     git(['add', '--', ...SITE_FILES])
     if (!git(['diff', '--cached', '--name-only']).trim()) {
       log(`main 上的兩個網站檔已是 v${version} 的內容，不需要提交（照常觸發官網部署）`)

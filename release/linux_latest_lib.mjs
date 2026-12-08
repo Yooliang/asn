@@ -51,3 +51,14 @@ export function patchLinuxLinks(html, version) {
   const line = `\n        <p>Linux（64 位元）：<a href="${app}">下載 AppImage</a>、<a href="${deb}">下載 deb</a></p>`
   return html.slice(0, end) + line + html.slice(end)
 }
+
+/** 電腦版重跑、而同一版的 Linux 已經發出去（#2805）：把 mainText（main 上目前的 latest.json）裡的 Linux 項帶進電腦版新產的兩個檔。
+ *  版號不同就不帶（#1964：latest.json 只有一個 version，留舊項會讓 Linux 端看到新版、裝到舊檔、無限更新）。回 { kept, latestText, indexText } */
+export function keepSameVersionLinux({ version, latestText, indexText, mainText }) {
+  const main = JSON.parse(mainText)
+  const entry = main?.version === version ? main.platforms?.[LINUX_PLATFORM] : null
+  if (!entry) return { kept: false, latestText, indexText }
+  if (entry.url !== linuxUrl(version, appImageName(version))) bad(`main 上的 ${LINUX_PLATFORM} 項下載網址不是這一版的 AppImage：不照抄也不拿掉，請人工確認`)
+  const { text } = mergeLinuxLatest({ latestText, version, signature: entry.signature, url: entry.url })
+  return { kept: true, latestText: text, indexText: patchLinuxLinks(indexText, version) }
+}

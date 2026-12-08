@@ -1,5 +1,5 @@
-// ci_linux_site_push.mjs（#2022 2022-5）：用本機 bare 當遠端的真 git 整合，不碰網路、不碰 token。
-// 重點：每輪都在 main 最新內容上只放入 linux 項，不整檔覆蓋（電腦版同版重跑改了 windows 項不能被洗掉）。
+// ci_linux_site_push.mjs（#2022 2022-5）與電腦版推送（#2805）：用本機 bare 當遠端的真 git 整合，不碰網路、不碰 token。
+// 重點：兩邊共用同兩個網站檔，各自只換自己那一項，不能洗掉同一版另一邊已發出去的項。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -8,6 +8,7 @@ import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { SITE_FILES, realGit, run } from '../../../release/ci_site_push.mjs'
 import { linuxTransform } from '../../../release/ci_linux_site_push.mjs'
+import { patchLinuxLinks } from '../../../release/linux_latest_lib.mjs'
 
 const V = '0.2.48'
 const WIN = sig => ({ signature: sig, url: 'https://x/win.exe' })
@@ -124,4 +125,56 @@ test('空檔：artifact 的 latest.json 或 index.html 是 0 位元組 → 丟�
     assert.equal(s.head(), before)
     s.done()
   }
+})
+
+// ---- #2805 反方向：電腦版（不給 transform）重跑，不能洗掉同一版已發出去的 Linux 項
+const DESK_INDEX = '<section id="download">\n  <a href="w2">下載 Windows 版</a>\n</section>\n'
+const desk = (version = V) => ({ artLatest: latest(version, { 'windows-x86_64': WIN('w2') }), artIndex: DESK_INDEX })
+const deskDeps = (s, git = s.real) => ({ ...s.deps(git), transform: undefined })
+const BOTH = latest(V, { 'windows-x86_64': WIN('w1'), 'linux-x86_64': LIN('l1') })
+const MAIN_BOTH = { mainLatest: BOTH, mainIndex: patchLinuxLinks(INDEX, V) }
+
+test('#2805 同一版 Linux 已在 main，電腦版重跑 → windows 項換新、linux 項與首頁連結仍在；同一份 artifact 再跑不產生新提交', async () => {
+  const s = setup({ ...MAIN_BOTH, ...desk() })
+  assert.equal((await run(s.opts, deskDeps(s))).pushed, true)
+  assert.deepEqual(platforms(s), { 'windows-x86_64': WIN('w2'), 'linux-x86_64': LIN('l1') })
+  assert.match(s.show(SITE_FILES[1]), /href="w2"/)
+  assert.match(s.show(SITE_FILES[1]), /ASN_0\.2\.48_amd64\.AppImage.*ASN_0\.2\.48_amd64\.deb/)
+  const head = s.head()
+  assert.equal((await run(s.opts, deskDeps(s))).pushed, false)
+  assert.equal(s.head(), head)
+  s.done()
+})
+
+test('#2805 競態：電腦版推送被拒、這時同版 Linux 剛推上 → 第 2 輪結果兩項都在', async () => {
+  const s = setup(desk())
+  let raced = false
+  const git = (args, o) => {
+    if (args[0] === 'push' && !raced) {
+      raced = true
+      fs.writeFileSync(path.join(s.other, SITE_FILES[0]), BOTH)
+      sh(s.other, 'add', '-A'); sh(s.other, 'commit', '-m', 'linux'); sh(s.other, 'push', 'origin', 'HEAD:main')
+    }
+    return s.real(args, o)
+  }
+  assert.deepEqual(await run(s.opts, deskDeps(s, git)), { pushed: true, attempts: 2 })
+  assert.deepEqual(platforms(s), { 'windows-x86_64': WIN('w2'), 'linux-x86_64': LIN('l1') })
+  assert.match(s.show(SITE_FILES[1]), /下載 AppImage/)
+  s.done()
+})
+
+test('#2805 版號往前（下一版電腦版）→ 舊版的 linux 項拿掉、首頁照 artifact（#1964）', async () => {
+  const s = setup({ ...MAIN_BOTH, ...desk('0.2.49') })
+  await run({ ...s.opts, version: '0.2.49' }, deskDeps(s))
+  assert.deepEqual(platforms(s), { 'windows-x86_64': WIN('w2') })
+  assert.equal(s.show(SITE_FILES[1]), DESK_INDEX)
+  s.done()
+})
+
+test('#2805 main 上同版的 linux 項網址不是這一版的 AppImage → 停、main 不變（不照抄也不拿掉）', async () => {
+  const odd = latest(V, { 'windows-x86_64': WIN('w1'), 'linux-x86_64': LIN('l1', 'https://asnmessenger.web.app/update/ASN_0.2.47_amd64.AppImage') })
+  const s = setup({ mainLatest: odd, ...desk() }), before = s.head()
+  await assert.rejects(run(s.opts, deskDeps(s)), /不是這一版的 AppImage/)
+  assert.equal(s.head(), before)
+  s.done()
 })

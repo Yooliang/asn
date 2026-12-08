@@ -136,7 +136,7 @@ test('空檔：artifact 的 latest.json 或 index.html 是 0 位元組 → 丟�
   }
 })
 
-test('transform：有給就用它改檔（收到檔名、artifact 內容、readFile），沒給就整檔覆蓋', async () => {
+test('transform：有給就用它改檔（收到檔名、artifact 內容、readFile），沒給走電腦版預設（ci-linux-site-push.test.mjs 的 #2805）', async () => {
   const e = makeEnv()
   await run(opts(), { ...e.deps, transform: (f, text, readFile) => `${f}|${text}|${readFile(f)}` })
   assert.equal(e.disk.get(SITE_FILES[1]), `${SITE_FILES[1]}|NEW|OLD`)
