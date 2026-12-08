@@ -3,17 +3,13 @@
 // 這裡丟的 SiteFilesError 是「自己寫的訊息」：本機版會轉成 StepError（訊息會貼群組），CI 版直接印出。
 import { buildLatestJson, installerUrl, patchDownloadLink, resolveNotes, INSTALLER_HREF_RE } from './release-lib.mjs'
 import { sigMatchesLatest } from './verify_sig.mjs'
+import { compareVersions } from './auto_publish_core.mjs'
 
+export { compareVersions } // 呼叫端（本機版、CI 版）照舊從這裡拿
 export const SITE_BASE = 'https://asnmessenger.web.app'
 
 export class SiteFilesError extends Error {}
 const bad = msg => { throw new SiteFilesError(msg) }
-
-export const compareVersions = (a, b) => {
-  const x = a.split('.').map(Number), y = b.split('.').map(Number)
-  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] < y[i] ? -1 : 1
-  return 0
-}
 
 /**
  * 產 latest.json 與首頁：更新說明取 CHANGELOG 最新一段（同 resolveNotes）、signature 取 .sig 原文、

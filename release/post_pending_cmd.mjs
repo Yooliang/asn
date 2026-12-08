@@ -4,8 +4,8 @@
 // 輸出（回傳的 lines）只由固定句、平台、版號、kind、結果組成：不印待貼檔內容、lastError、群組內容或外部指令的輸出。
 import { atomicWrite, releaseLock, makeAlerts } from './auto_publish.mjs'
 import { compareVersions } from './auto_publish_core.mjs'
-import { readPending, acquirePendingLock, pendingPathOf, quarantine, saveRejected, stampOf, cleanLastError, MAX_ATTEMPTS, FUTURE_TIME_MS } from './post_pending.mjs'
-import { MAX_AGE_MS, MAX_PER_RUN, CLAIM_TIMEOUT_MS, POST_FAILED_FIXED, EXPIRED_FIXED, BAD_CLAIM_FIXED, STALE_SUPERSEDED_LINE, STALE_TAG_MOVED_LINE, labelOf, composeMessage, composeNotices, loadRoom, defaultConfigPath, checkGithub, readRoom, selfFrom } from './post_pending_rules.mjs'
+import { readPending, acquirePendingLock, pendingPathOf, quarantine, saveRejected, stampOf, cleanLastError, MAX_ATTEMPTS, isFuture, claimIsLive } from './post_pending.mjs'
+import { MAX_AGE_MS, MAX_PER_RUN, POST_FAILED_FIXED, EXPIRED_FIXED, BAD_CLAIM_FIXED, STALE_SUPERSEDED_LINE, STALE_TAG_MOVED_LINE, labelOf, composeMessage, composeNotices, loadRoom, defaultConfigPath, checkGithub, readRoom, selfFrom } from './post_pending_rules.mjs'
 import { findStale, STALE_SUPERSEDED } from './post_pending_stale.mjs'
 
 const iso = (ms) => new Date(ms).toISOString()
@@ -32,9 +32,8 @@ function withQueue(opts, deps, fn) {
   } finally { releaseLock(lock.lockPath, deps, lock.content) }
 }
 
-// 認領還有效：認領時間不能比現在晚超過 FUTURE_TIME_MS（太晚的是壞的認領，當成逾時）
-const claimFuture = (x, now) => x.claimedAt !== null && Date.parse(x.claimedAt) - now > FUTURE_TIME_MS
-const claimLive = (x, now) => x.claimedBy !== null && x.claimedAt !== null && !claimFuture(x, now) && now - Date.parse(x.claimedAt) < CLAIM_TIMEOUT_MS
+// 壞的認領：認領時間比現在晚太多（還有沒有效看 post_pending.mjs 的 claimIsLive）
+const claimFuture = (x, now) => x.claimedAt !== null && isFuture(x.claimedAt, now)
 
 // 已過時的直接丟棄（#2790，判斷規則在 post_pending_stale.mjs）：先在鎖內讀一份快照，問 GitHub 與讀 state 都在鎖外，
 // 最後再開一次鎖、一個動作把這一輪確認過時的全部移掉。比對一律用 id 加 commit：同 id 被換成別的 commit 的不動；
@@ -42,7 +41,7 @@ const claimLive = (x, now) => x.claimedBy !== null && x.claimedAt !== null && !c
 function discardStale(opts, deps) {
   const snap = withQueue(opts, deps, (items) => ({ items: null, value: items }))
   if (!snap.ok) return snap
-  const stale = findStale(snap.value, opts, deps, (x) => claimLive(x, deps.now()))
+  const stale = findStale(snap.value, opts, deps, (x) => claimIsLive(x, deps.now()))
   if (stale.length === 0) return { ok: true, value: [] }
   return withQueue(opts, deps, (items) => {
     const gone = []
@@ -50,7 +49,7 @@ function discardStale(opts, deps) {
       const cur = items.find((x) => sameItem(x, s.item))
       if (!cur) {
         if (swapped(items, s.item)) deps.log(`待貼項目的 commit 已換成新的，不丟棄新的那筆：${refOf(s.item)}#${s.item.kind}`)
-      } else if (!claimLive(cur, deps.now())) gone.push({ item: cur, why: s.why })
+      } else if (!claimIsLive(cur, deps.now())) gone.push({ item: cur, why: s.why })
     }
     if (gone.length === 0) return { items: null, value: [] }
     return { items: items.filter((x) => !gone.some((g) => sameItem(x, g.item))), value: gone }
@@ -81,7 +80,7 @@ function claim(opts, deps, item) {
       if (swapped(items, item)) deps.log(`待貼項目的 commit 已換成新的，不認領舊的：${refOf(item)}#${item.kind}`)
       return { items: null, value: false }
     }
-    if (claimLive(cur, deps.now())) return { items: null, value: false }
+    if (claimIsLive(cur, deps.now())) return { items: null, value: false }
     return { items: items.map((x) => (sameItem(x, item) ? { ...x, claimedBy: deps.pid, claimedAt: at } : x)), value: true }
   })
   return r.ok && r.value === true ? at : null
@@ -156,7 +155,7 @@ export function runPostPending(opts, deps) {
       deps.log(`待貼項目的認領時間比現在晚，當成認領逾時處理：${refOf(item)}#${item.kind}`)
       alerts.raiseLine('pending-bad', 'pending-bad', BAD_CLAIM_FIXED, 'post-pending')
     }
-    if (!claimLive(item, deps.now())) return true
+    if (!claimIsLive(item, deps.now())) return true
     done(item, '別人正在處理，略過')
     return false
   }

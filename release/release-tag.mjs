@@ -12,6 +12,7 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { PLATFORMS, PLATFORM_LABEL, loadRules, collectFromTags, renderTable } from './platform_plan.mjs'
 import { changelogSections, draftFromChangelog } from './site_record_check.mjs'
+import { compareVersions } from './auto_publish_core.mjs'
 
 export const FILES = {
   packageJson: 'app/package.json',
@@ -71,7 +72,6 @@ export function parseArgs(argv) {
 }
 
 export const nextPatch = v => { const [a, b, c] = v.split('.').map(Number); return `${a}.${b}.${c + 1}` }
-const cmp = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] - y[i]; return 0 }
 
 // 台北時間（UTC+8）的日期 YYYY-MM-DD
 export const taipeiDate = d => new Date(d.getTime() + 8 * 3600 * 1000).toISOString().slice(0, 10)
@@ -229,7 +229,7 @@ export async function releaseTag(opts, deps) {
     const mismatched = Object.entries(cur).filter(([, v]) => v !== curVer).map(([k, v]) => `${FILES[k]}＝${v}`)
     if (mismatched.length) stop(`五處版本目前就不一致（package.json 是 ${curVer}）：${mismatched.join('、')}`)
     const expect = nextPatch(curVer)
-    if (ver !== expect && !(opts.allowSkip && cmp(ver, curVer) > 0)) {
+    if (ver !== expect && !(opts.allowSkip && compareVersions(ver, curVer) > 0)) {
       stop(opts.allowSkip ? `版號 ${ver} 必須大於目前版號 ${curVer}` : `版號要正好是目前版號 ${curVer} 加一（${expect}）；要跳號請加 --allow-skip`)
     }
 
