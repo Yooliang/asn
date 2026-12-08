@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { remoteUpdateButton } from '../../ui/lib/update/remote-update.mjs'
+import { behindSiteLatest, remoteUpdateButton } from '../../ui/lib/update/remote-update.mjs'
 import { createRemoteUpdateFlow } from '../../ui/lib/update/remote-update-flow.mjs'
 
 const rel = (...rows) => ({ phase: 'ok', entries: rows.map(([version, ...platforms]) => ({ version, platforms })) })
@@ -26,9 +26,15 @@ test('電腦名單用同一支判斷：版本紀錄、本機節點、手機節�
   assert.match(roster, /remoteBtn = node => remoteUpdateButton\(\{[^\n]*version: asnBadge\(node\)\?\.version, releases, self: node === info\.node, phone: isPhoneNode\(node/)
 })
 
-test('「有新版」標記和「更新」鈕用同一個條件，一起出現；提示字不再拿看的人的版本比', () => {
-  const html = src('pages/list/list.html')
-  assert.match(html, /class="asn-new" v-if="remoteBtn\(g\.node\)" title="這台的 ASN 不是最新版">有新版</)
+test('「有新版」標記只看版本：比官網最新版舊就標，不看帳號、是不是手機、有沒有登入', () => {
+  assert.equal(behindSiteLatest('0.3.8', rel(['0.3.9', '官網'])), true)
+  assert.equal(behindSiteLatest('0.3.9', rel(['0.3.9', '官網'])), false)
+  assert.equal(behindSiteLatest('0.3.8', rel(['0.3.9', 'Play'])), false)
+  assert.equal(behindSiteLatest(undefined, rel(['0.3.9', '官網'])), false)
+  assert.match(src('pages/list/list.html'), /class="asn-new" v-if="behindLatest\(g\.node\)" title="這台的 ASN 不是最新版">有新版</)
+  const roster = src('pages/list/core-roster.mjs')
+  assert.match(roster, /behindLatest = node => behindSiteLatest\(asnBadge\(node\)\?\.version, siteLog\(\)\)/)
+  assert.match(roster, /siteLog = \(\) => \(info\.shot \? \{ entries: \[\{ version: info\.version, platforms: \[SITE_PLATFORM\] \}\] \} : releases\)/, '示範截圖仍看得到標記')
 })
 
 test('6 小時節奏：電腦與手機都在原本的更新檢查計時器裡重讀版本紀錄，沒有另開計時器', () => {
