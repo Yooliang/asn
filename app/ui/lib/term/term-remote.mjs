@@ -5,7 +5,7 @@ import { frameToWrite, loadXterm, xtermOptions } from './term-view.mjs'
 import { installWideChars } from './term-width.mjs'
 import { GRACE_ENDED_TEXT } from './term-grace.mjs'
 import { HUB_NOT_READY_CODE } from '../core/rust-bridge.mjs'
-import { attachTermCopy, drawUnlessSelecting } from './term-copy.mjs'
+import { attachTermCopy, copyNoteInto, drawUnlessSelecting } from './term-copy.mjs'
 import { createCursorFollow, cursorScrollTop } from './term-cursor.mjs'
 const { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } = globalThis.Vue ?? {}
 
@@ -198,7 +198,7 @@ export const RemoteView = {
       const my = ++gen
       const wanted = () => alive && my === gen
       cleanup()
-      phase.value = 'starting'; note.value = ''; soon.value = false; expired.value = false
+      phase.value = 'starting'; note.value = ''; soon.value = false; copyWarn.value = ''; expired.value = false
       try {
         const Terminal = await loadXterm()
         if (!wanted()) return
@@ -225,7 +225,7 @@ export const RemoteView = {
         id = r.id
         phase.value = 'waiting'
         emit('started', { ...r, machine: props.machine || props.node })
-        term = await openTerm(Terminal, remoteXtermOptions({ cols: 120, rows: 40 }), host, nextTick, () => alive, m => { copyWarn.value = m })
+        term = await openTerm(Terminal, remoteXtermOptions({ cols: 120, rows: 40 }), host, nextTick, () => alive, copyNoteInto(copyWarn))
         if (!term) { stop(); if (alive) finish(REMOTE_TEXT.failed); return }
         document.addEventListener('visibilitychange', onVisible)
         follow = createCursorFollow()

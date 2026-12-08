@@ -6,7 +6,7 @@ import { plainMessage } from '../notice/plain-errors.mjs'
 import { installWideChars } from './term-width.mjs'
 import { HISTORY_LINES, atBottom, createHistory, historyScrollTop, historyToWrite, scrollWantsHistory, wheelWantsHistory } from './term-history.mjs'
 import { createLineSender } from './term-line.mjs'
-import { attachTermCopy, clearTermSelection, drawUnlessSelecting, hasTermSelection } from './term-copy.mjs'
+import { attachTermCopy, copyNoteInto, clearTermSelection, drawUnlessSelecting, hasTermSelection } from './term-copy.mjs'
 import { createFollow, followScrollTo, followTarget, latestVisible } from './term-follow.mjs'
 /** 畫面上提示多久查一次 */
 export const HINT_POLL_MS = 3_000
@@ -171,11 +171,8 @@ export function createTermViewSession(deps) {
   // 打字：開好之前、關掉之後都不送。字一支一支照順序送；送不出去就回報，不假裝成功。
   // 排隊在這裡（一個接一個等前一個回來），順序不會亂；Rust 端還有自己的佇列與上限
   let inputChain = Promise.resolve()
-  // 送不出去：原因寫進記錄（只記原因與沒送出的量，不記打的字），畫面照舊提示（#3113）
-  const inputFailed = e => {
-    console.info('[ASN] 終端送字沒有送出', e.message, `（${e.lost_bytes} 位元組）`)
-    deps.onInputError?.(e)
-  }
+  // 送不出去：畫面提示。指令丟錯的原文由呼叫出口記（60 秒一行），這裡不再記；沒人記的只有後台事件那條路（下面訂閱處，#3113）
+  const inputFailed = e => deps.onInputError?.(e)
   const input = (data, paste = false, ime = false) => {
     if (stopped || viewId === null || !deps.sendInput || !data) return false
     const id = viewId
@@ -209,7 +206,10 @@ export function createTermViewSession(deps) {
         else if (f.view_id === viewId) enqueue(f)
       }))
       unlisten.push(deps.hub.subscribe(INPUT_ERROR_EVENT, e => {
-        if (viewId !== null && e.view_id === viewId) inputFailed({ message: String(e.message ?? ''), lost_bytes: Number(e.lost_bytes) || 0 })
+        if (viewId === null || e.view_id !== viewId) return
+        const failed = { message: String(e.message ?? ''), lost_bytes: Number(e.lost_bytes) || 0 }
+        console.info('[ASN] 終端送字沒有送出', failed.message, `（${failed.lost_bytes} 位元組）`)   // 只記原因與量，不記打的字
+        inputFailed(failed)
       }))
       unlisten.push(deps.hub.subscribe(CLOSED_EVENT, c => {
         if (viewId === null) early.set(c.view_id, { closed: c.reason })
@@ -435,7 +435,7 @@ export const TermView = {
           // 沒有捲動記錄時，xterm 會把滾輪換成方向鍵送給程式、還攔下事件，外層就捲不動。滾輪一律交給外層
           t.attachCustomWheelEventHandler(() => false)
           // 有選取時的複製鍵由 term-copy 接；貼上鍵不讓 xterm 吃掉，交給瀏覽器貼上
-          attachTermCopy(t, { base: termKeyHandler, onNote: m => { inputError.value = m } })
+          attachTermCopy(t, { base: termKeyHandler, onNote: copyNoteInto(inputError) })
           t.open(host.value)
           // 打字：xterm 給的按鍵序列原樣送；Rust 端再檢查一次（不是按鍵的序列、不在前景、沒開著都不送）
           ime.attach(t.textarea)

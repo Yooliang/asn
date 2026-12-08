@@ -24,6 +24,7 @@ class FakeTerm {
   select(text) { this.sel = text; for (const f of this.listeners) f() }
   clearSelection() { this.select('') }
   open() {}
+  focus() {}
   onData() {}
   write(s) { this.writes.push(s) }
   resize(c, r) { this.resizes.push([c, r]) }
@@ -35,8 +36,8 @@ globalThis.document ??= { addEventListener() {}, removeEventListener() {}, visib
 const clip = []   // 元件走預設出口 navigator.clipboard.writeText
 Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { clipboard: { writeText: async s => { clip.push(s) } } } })
 
-const { COPY_FAILED, attachTermCopy, drawUnlessSelecting } = await import('../../ui/lib/term/term-copy.mjs')
-const { createTermViewSession, termKeyHandler } = await import('../../ui/lib/term/term-view.mjs')
+const { COPY_FAILED, copyNoteInto, attachTermCopy, drawUnlessSelecting } = await import('../../ui/lib/term/term-copy.mjs')
+const { TermView, createTermViewSession, termKeyHandler } = await import('../../ui/lib/term/term-view.mjs')
 const { RemoteView, FRAME_EVENT } = await import('../../ui/lib/term/term-remote.mjs')
 const { RemoteInput } = await import('../../ui/lib/term/term-remote-input.mjs')
 
@@ -181,22 +182,61 @@ test('本機畫面：讀歷史的途中選了字，歷史不蓋掉畫面；回�
   assert.ok(t.writes.at(-1).includes('更新'))
 })
 
-test('送字失敗的原因寫進記錄：事件回報與指令丟錯兩條路', async () => {
+test('送字失敗的原因寫進記錄：後台事件那條路才在這裡記；指令丟錯連續失敗不洗版（呼叫出口自己記）', async () => {
   const errors = []
-  const { rh, s } = await local({ sendInput: async () => { throw new Error('指令逾時') }, onInputError: e => errors.push(e) })
+  const { rh, s } = await local({ sendInput: async () => { throw new Error('這個畫面已經關了') }, onInputError: e => errors.push(e) })
   const got = await logs(async () => {
     rh.fire('term-view-input-error', { view_id: 7, message: 'wezterm 回報：pane not found', lost_bytes: 12 })
-    s.input('秘密內容')
+    for (let i = 0; i < 500; i++) s.input('秘密內容')
     await s.inputFlushed()
     await s.sendText('另一段')
     await s.inputFlushed()
   })
   const lines = got.filter(l => l.startsWith('[ASN] 終端送字沒有送出'))
-  assert.equal(lines.length, 3)
+  assert.equal(lines.length, 1)
   assert.ok(lines[0].includes('pane not found') && lines[0].includes('12'))
-  assert.ok(lines[1].includes('指令逾時') && lines[2].includes('指令逾時'))
   assert.ok(!got.join('\n').includes('秘密內容'), '打的字不記')
-  assert.equal(errors.length, 3, '畫面照舊收到')
+  assert.equal(errors.length, 502, '畫面照舊收到')
+})
+
+// 掛正式的本機元件（不只測 session）
+async function mountLocal(tc) {
+  globalThis.document.querySelectorAll ??= () => []
+  const rh = rigHub(), sent = []
+  const api = { open: async () => 7, close: async () => {}, input: async (_, d) => { sent.push(d) } }
+  hooks.mounted.length = 0; hooks.unmount.length = 0; terms.length = 0
+  const st = TermView.setup({ api, eventHub: rh.hub, id: 't1', name: '', partnerId: '', active: true, keep: false }, { emit() {} })
+  st.host.value = { isConnected: true, scrollTop: 0, scrollHeight: 0, clientHeight: 0, querySelector: () => null, addEventListener() {}, removeEventListener() {} }
+  for (const f of hooks.mounted) f()
+  const unmounts = [...hooks.unmount]
+  tc.after(() => { for (const f of unmounts) f() })
+  const push = (seq, text) => rh.fire('term-view-frame', frame(seq, text))
+  await tick(10)
+  push(1, '第一幅')
+  await until(() => terms.length === 1 && terms[0].writes.length === 1, '前提：建好 xterm、平常會畫')
+  const t = terms[0]
+  return { st, t, push, sent }
+}
+
+test('本機畫面：有選取時從下方輸入框送出要清掉選取，畫面才不會停住', async tc => {
+  const { st, t, push, sent } = await mountLocal(tc)
+  t.select('第一')
+  push(2, '第二幅')
+  await tick(5)
+  assert.equal(t.writes.length, 1, '前提：選取中不畫')
+  st.sendLine('好')
+  await until(() => sent.length >= 1, '字送出')
+  assert.equal(t.hasSelection(), false)
+  assert.ok(t.writes.at(-1).includes('第二幅'))
+})
+
+test('複製成功只清掉自己那句失敗提示，不蓋掉別的提示', () => {
+  const box = { value: '' }, note = copyNoteInto(box)
+  note(COPY_FAILED); note('')
+  assert.equal(box.value, '')
+  box.value = '這段沒有送出'
+  note('')
+  assert.equal(box.value, '這段沒有送出')
 })
 
 test('別台打字：有選取時從畫面下方送出（輸入框、按鍵列、貼上走的 send）要清掉選取，畫面才不會停住', async tc => {
@@ -218,6 +258,21 @@ test('別台打字：有選取時從畫面下方送出（輸入框、按鍵列�
   await until(() => sent.length === 1, '按鍵送出')
   assert.equal(t.hasSelection(), false)
   assert.ok(t.writes.at(-1).includes('第二幅'))
+})
+
+test('看別台重新看：清掉上一次留下的複製失敗提示', async tc => {
+  const rh = rigHub()
+  const api = { start: async () => ({ id: 'r1', expires_s: Math.floor(Date.now() / 1000) + 600 }), stop: async () => {}, pause: async () => {} }
+  hooks.mounted.length = 0; hooks.unmount.length = 0; terms.length = 0
+  const st = RemoteView.setup({ api, eventHub: rh.hub, node: 'H', name: '小乙', machine: '家用機', active: true, snap: null, barInline: true }, { emit() {} })
+  st.host.value = { isConnected: true, addEventListener() {}, removeEventListener() {} }
+  for (const f of hooks.mounted) f()
+  const unmounts = [...hooks.unmount]
+  tc.after(() => { for (const f of unmounts) f() })
+  await until(() => terms.length === 1 && terms[0].handler, '建好 xterm')
+  st.copyWarn.value = COPY_FAILED
+  await st.again()
+  assert.equal(st.copyWarn.value, '')
 })
 
 for (const [name, Comp] of [['看別台', RemoteView], ['別台打字', RemoteInput]]) {

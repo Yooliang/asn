@@ -4,6 +4,9 @@
 
 export const COPY_FAILED = '複製沒有成功，請再試一次。'
 
+/** onNote 寫進一格提示：成功時的空字串只清掉自己那句，不蓋掉同一格裡送字失敗等別的提示 */
+export const copyNoteInto = box => m => { if (m || box.value === COPY_FAILED) box.value = m }
+
 const waiting = new WeakMap()   // xterm → 選取中還沒畫的最新一幅
 
 export const hasTermSelection = term => !!term?.hasSelection?.()

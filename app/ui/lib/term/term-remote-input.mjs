@@ -6,7 +6,7 @@ import { frameToWrite, loadXterm, xtermOptions, pasteSummary, PASTE_TEXT } from 
 import { FRAME_EVENT, END_EVENT, WARN_BEFORE_MS, REMOTE_TEXT, openTerm, drawRemoteFrame, pauseOnHidden, remoteBarState, startError } from './term-remote.mjs'
 import { ENTER_DELAY_MS, createLineSender, pasteLines } from './term-line.mjs'
 import { KEYS_TEXT, droppedGrew, createKeyChain } from './term-keys.mjs'
-import { clearTermSelection } from './term-copy.mjs'
+import { clearTermSelection, copyNoteInto } from './term-copy.mjs'
 const { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } = globalThis.Vue ?? {}
 
 export const INPUT_LABEL = '打字'
@@ -152,7 +152,7 @@ export const RemoteInput = {
         // 有最後一幅畫面（snap）：先建 xterm、把原文寫進去，等連上那台的這段保留原本的彩色畫面（#1762）。沒有就照舊，連上了才建
         if (props.snap !== null) {
           await nextTick()
-          const t0 = await openTerm(Terminal, inputXtermOptions({ cols: 120, rows: 40 }), host, nextTick, current, m => { warn.value = m })
+          const t0 = await openTerm(Terminal, inputXtermOptions({ cols: 120, rows: 40 }), host, nextTick, current, copyNoteInto(warn))
           if (!current()) { t0?.dispose?.(); return }   // 建好時這一次已作廢：不要蓋掉新一次的 term（#1760 一審）
           term = t0
           if (!term) { finish(REMOTE_TEXT.failed); return }
@@ -179,7 +179,7 @@ export const RemoteInput = {
         id = r.id
         phase.value = 'waiting'
         if (!term) {
-          term = await openTerm(Terminal, inputXtermOptions({ cols: 120, rows: 40 }), host, nextTick, current, m => { warn.value = m })
+          term = await openTerm(Terminal, inputXtermOptions({ cols: 120, rows: 40 }), host, nextTick, current, copyNoteInto(warn))
           if (!term) { stopId(r.id); if (current()) finish(REMOTE_TEXT.failed); return }   // 用這一次的 r.id：共用的 id 可能已是新一次的（#1760）
           wireTerm()
         }
