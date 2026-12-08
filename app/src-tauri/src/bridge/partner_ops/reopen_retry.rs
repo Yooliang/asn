@@ -4,7 +4,7 @@ use super::*;
 
 /// 兩次都確認沒開成時回的話。「新視窗兩次開啟失敗」是畫面認出「再按一次也沒用」的那幾個字
 /// （app/ui/lib/partner/partner-ops.mjs 的 NOT_OPENED_TWICE_HEAD，有測試對照），改字要兩邊一起改
-pub(super) const NOT_OPENED_TWICE: &str = "原視窗已關閉，新視窗兩次開啟失敗。按「喚醒」可接回原本的對話";
+pub(super) const NOT_OPENED_TWICE: &str = "舊視窗已關閉，新視窗兩次開啟失敗。按「喚醒」可接回原本的對話";
 
 impl PartnerOps {
     /// 開窗回「暫時接不回」又一直沒看到新視窗時問：`conversation`（新視窗命令列帶的對話編號）那一扇確定沒開成嗎？
