@@ -247,6 +247,7 @@ export function useChats() {
       const f = fourthSt.fourth
       if (nav.tab !== PAGE_TAB || f?.page?.kind !== 'acct' || !f.page.node) return
       const to = { tab: f.from, page: f.page }
+      setMemberJump(null)   // 先前的跳轉（例如群組點了同一位）到此作廢，退記錄時它多推的那一筆跟著退掉，返回才不會兩套打架
       openChat(id)
       await fourthNav.whenSettled()
       if (nav.tab !== HOME_TAB || lastChat.value !== id) return

@@ -378,6 +378,12 @@ test('#3009 官網版手機只看自己的更新清單：打開詳情查一次�
     v.box.upd.checked = 'error'
     await v.m.nextTick()
     assert.deepEqual(v.lines(), ['0.3.8', '暫時無法檢查更新'])
+    for (const last of ['ok', 'error']) {   // 重查中（再開一次詳情）：上一次的結果不先端出來
+      Object.assign(v.box.upd, { checked: last, checking: true })
+      await v.m.nextTick()
+      assert.deepEqual(v.lines(), ['0.3.8'], `重查還沒查完不寫（上一次 ${last}）`)
+    }
+    Object.assign(v.box.upd, { checked: 'error', checking: false })
     turnTo.to('visible')
     assert.equal(v.box.checks, 1, '回前景不另查，免得蓋掉安裝提示')
   } finally { turnTo.off(); v.done() }

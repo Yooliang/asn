@@ -57,7 +57,8 @@ export function useDeviceUpdate({ cur, onScreen, rel, loadRel, api, errorText, u
     if (upd.phase === 'downloading') return { line: bannerText(upd), button: button(TEXT.updating, true) }
     if (upd.phase === 'failed') return { line: bannerText(upd), err: true, button: button(TEXT.retry) }
     if (upd.phase === 'available') return { line: TEXT.newer(upd.version), hint: upd.hint, button: button(TEXT.update) }
-    return { line: upd.checked === 'ok' ? TEXT.latest : upd.checked === 'error' ? UPDATE_UNAVAILABLE : '' }   // 還沒查完不寫
+    const done = upd.checking ? '' : upd.checked   // 還沒查完不寫；重查中也不端出上一次的結果
+    return { line: done === 'ok' ? TEXT.latest : done === 'error' ? UPDATE_UNAVAILABLE : '' }
   }
 
   // 別支手機：跟 Play 上的版本比（官網的電腦版常常先出）；這裡沒有鈕
