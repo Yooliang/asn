@@ -5,10 +5,9 @@ import { DEVICE_DETAIL_TEXT as TEXT } from '../../lib/device/device-order.mjs'
 import { bannerText } from '../../lib/mobile/mobile.mjs'
 import { playUpdateView } from '../../lib/update/play-update.mjs'
 import { createRemoteUpdateFlow } from '../../lib/update/remote-update-flow.mjs'
-import { SITE_PLATFORM, behindSiteLatest, remoteUpdateButton, remoteUpdateView } from '../../lib/update/remote-update.mjs'
+import { SITE_PLATFORM, behindSiteLatest, remoteUpdateView } from '../../lib/update/remote-update.mjs'
 import { latestVersionOn, releasesNote, releasesStale } from '../../lib/update/releases.mjs'
 
-const BUSY = ['pending', 'taken']
 const button = (label, busy = false) => ({ label, disabled: busy, state: busy ? 'busy' : '' })
 
 // cur＝詳情看的那一台（設備列）、onScreen＝詳情這一頁正在畫面上、rel／loadRel＝版本紀錄、api＝updateApi 的遠端兩支、
@@ -34,7 +33,7 @@ export function useDeviceUpdate({ cur, onScreen, rel, loadRel, api, errorText, u
     else flow.schedule()
   }
   watch(() => shown.value?.key ?? '', onOpen, { immediate: true })
-  document.addEventListener('visibilitychange', () => (document.visibilityState === 'visible' ? onOpen() : flow.schedule()))
+  document.addEventListener('visibilitychange', () =>(document.visibilityState === 'visible' ? onOpen() : flow.schedule()))
 
   const latest = () => latestVersionOn(rel.entries, SITE_PLATFORM)
   // 不用更新時的那一句：版本紀錄讀不到就照說，比得出來才寫「已是最新」
@@ -62,16 +61,16 @@ export function useDeviceUpdate({ cur, onScreen, rel, loadRel, api, errorText, u
 
   const computerView = d => {
     const version = d.asnVersion
-    const state = mine.value[d.key]?.state
-    // 更新中那台會重開、暫時沒有版本：要求還在就照樣顯示進度
-    const btn = !version && BUSY.includes(state) ? remoteUpdateView(mine.value, d.key, true)
-      : remoteUpdateButton({ mine: mine.value, node: d.key, version, releases: rel, localErr: errs[d.key] })
-    if (btn?.busy) return { line: state === 'taken' ? TEXT.installing : TEXT.sent, busy: true, button: button(TEXT.updating, true) }
-    if (btn?.tone === 'err') return { line: TEXT.failed, err: true, help: btn.title, helpLabel: TEXT.failedLabel, button: button(TEXT.retry) }
+    // 進行中與失敗先看：版本紀錄讀不到、或那台暫時沒有版本（更新中重開、裝完沒起來）都照樣顯示。
+    // 只有確定它已經是最新，舊的要求紀錄才不算數
+    const current = Boolean(version && latest()) && !behindSiteLatest(version, rel)
+    const job = current ? null : remoteUpdateView(mine.value, d.key, true, errs[d.key])
+    if (job?.busy) return { line: mine.value[d.key]?.state === 'taken' ? TEXT.installing : TEXT.sent, busy: true, button: button(TEXT.updating, true) }
+    if (job?.tone === 'err') return { line: TEXT.failed, err: true, help: job.title, helpLabel: TEXT.failedLabel, button: button(TEXT.retry) }
     if (!version) return null
     if (!behindSiteLatest(version, rel)) return { line: noteOrLatest(version) }
     const line = TEXT.newer(latest())
-    return btn ? { line, button: button(TEXT.update) } : { line, hint: statusUnread.value ? TEXT.statusUnread : '' }
+    return job ? { line, button: button(TEXT.update) } : { line, hint: statusUnread.value ? TEXT.statusUnread : '' }
   }
 
   const devUpdate = computed(() => {
