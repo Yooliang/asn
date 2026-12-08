@@ -17,6 +17,7 @@ import { REPORT_RETRY_MS, shouldRetryReport } from '../device/device-state.mjs'
 import { nextReport } from '../core/report-reload.mjs'
 import { notTakenText, switchFailReason } from '../account/switch-result.mjs'
 import { acctErrorText } from '../account/acct-error.mjs'
+import { uniqueStrings } from '../core/value.mjs'
 
 export const ACCT_TEXT = {
   button: '選項',
@@ -227,7 +228,7 @@ export function createReportPrefetch({ read, max = REPORT_PREFETCH_MAX, gapMs = 
   const failedAt = new Map()   // 節點 → 上次讀失敗的時間；讀成功就刪掉。失敗超過 retryMs 的，下次進設備頁就算在一分鐘間隔內也再讀
   return async function run(nodes, onResult) {
     const t = now()
-    const all = [...new Set((Array.isArray(nodes) ? nodes : []).filter(n => typeof n === 'string' && n))]
+    const all = uniqueStrings(nodes)
     const inGap = t - lastAt < gapMs
     const queue = inGap ? all.filter(n => failedAt.has(n) && shouldRetryReport({ read: true, failedAt: failedAt.get(n) }, t, retryMs)) : all
     // 沒有要讀的節點（例如名單還沒載入）就不記時間：不然剛開 App 就進設備頁，接下來一分鐘都不會再讀、別台的帳號列表一分鐘出不來

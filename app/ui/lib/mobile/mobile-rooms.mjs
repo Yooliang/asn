@@ -22,7 +22,7 @@ import { mentionTargets } from '../chat/mention.mjs'
 import { normalizePhotos } from '../photo/photo.mjs'
 import { modelVendorKey } from '../roster/vendor-icons.mjs'
 import { offlineNames } from '../rooms/group-offline.mjs'
-import { KIND_BADGE, kindOf, memberPartners, safeLabel, speakerAvatarSeed, speakerLabels } from '../rooms/groups.mjs'
+import { KIND_BADGE, isAiMember, kindOf, memberPartners, safeLabel, speakerAvatarSeed, speakerLabels } from '../rooms/groups.mjs'
 import { OFFLINE_TEXT, isOffline } from '../notice/plain-errors.mjs'
 
 const oneLine = (s, n) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n)
@@ -35,8 +35,7 @@ export function speakerStates(members) {
   const out = {}
   for (const m of Array.isArray(members) ? members : []) {
     if (!m || typeof m.key !== 'string' || !m.key) continue
-    const ai = m.member_kind === 'ai' || (m.member_kind !== 'human' && (m.kind === 'window' || m.kind === 'ai'))
-    if (!ai) continue
+    if (!isAiMember(m)) continue
     // pi 只是執行殼：後台帶了提供者（provider）就用它對到廠商，對不到才維持 pi 的圖
     const engine = String(m.engine ?? '').trim().toLowerCase()
     const piVendor = engine === 'pi' && typeof m.provider === 'string' ? modelVendorKey(`${m.provider.trim()}/x`) : null

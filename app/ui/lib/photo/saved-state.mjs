@@ -6,10 +6,10 @@
 // 第二版：每個編號另外記「可以直接開啟檔案」（canOpen）——只照後端回的 can_open（只有 here 才可能是 true；放行清單由 Rust 決定，前端不自己看副檔名）；
 // 剛存好（mark）先當作 false，等 recheck 問過後端才補上。
 
-export const SAVED_BATCH_MAX = 50   // 每批最多問幾個（與 Rust 端的批次上限一致）
-const ANSWERS = new Set(['here', 'moved', 'unknown'])
+import { uniqueStrings } from '../core/value.mjs'
 
-const cleanIds = ids => [...new Set((Array.isArray(ids) ? ids : []).filter(id => typeof id === 'string' && id))]
+export const SAVED_BATCH_MAX = 50   // 每批最多問幾個（與 Rust、外殼 ExportedItem.BATCH_MAX 一致；手機端也引用這個）
+const ANSWERS = new Set(['here', 'moved', 'unknown'])
 
 /**
  * query(ids)：回 [{ id, state: 'here'|'moved'|'unknown' }]，只有「有記錄」的編號會出現；丟例外＝這次查不到。
@@ -61,7 +61,7 @@ export function createSavedStates({ query, onChange = () => {}, max = SAVED_BATC
   }
 
   async function sync(ids) {
-    want = cleanIds(ids)
+    want = uniqueStrings(ids)
     const fresh = want.filter(id => !asked.has(id))
     for (const id of fresh) asked.add(id)
     await run(fresh)
@@ -75,7 +75,7 @@ export function createSavedStates({ query, onChange = () => {}, max = SAVED_BATC
     refresh: async () => { asked.clear(); await sync(want) },
     // 指定的編號不管問過沒有都再問一次（例如開資料夾失敗之後確認檔案是不是真的不見了）
     async recheck(ids) {
-      const list = cleanIds(ids)
+      const list = uniqueStrings(ids)
       for (const id of list) asked.add(id)
       await run(list)
     },

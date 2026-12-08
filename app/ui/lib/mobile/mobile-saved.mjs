@@ -9,11 +9,13 @@
 //    gone → 'moved'（畫面回到「點一下下載並另存」）、here → 'here'、unknown 或整個呼叫失敗（外殼不存在、例外、回應壞掉）→ 'unknown'（畫面維持上一次的樣子，絕不當成 moved）；
 //    沒有位址的舊記錄維持 Rust 回的 here（不要一升級就全部變可下載）。搬到別的資料夾，項目仍在，仍是 here（不追蹤位置）。
 // 純邏輯：不碰 Tauri、不碰 window；Rust 指令與外殼都由外面傳進來。
-export const STILL_THERE_BATCH = 50 // 每批最多問幾個（和 Rust、外殼 ExportedItem.BATCH_MAX 一致）
+import { uniqueStrings } from '../core/value.mjs'
+import { SAVED_BATCH_MAX } from '../photo/saved-state.mjs'
+
+export const STILL_THERE_BATCH = SAVED_BATCH_MAX // 問外殼也用同一個批次上限
 const STATE_OF = { here: 'here', gone: 'moved' }   // 外殼的答案 → 畫面的狀態；其餘一律 unknown
 
 const chunks = (list, n) => Array.from({ length: Math.ceil(list.length / n) }, (_, i) => list.slice(i * n, (i + 1) * n))
-const uniqueStrings = list => [...new Set((Array.isArray(list) ? list : []).filter(x => typeof x === 'string' && x))]
 
 // ---------- 外殼失敗的回報（#2751）：{"error":"原因代碼","detail":"例外類別與去掉路徑檔名的訊息"} ----------
 // 代碼只進記錄（ui.log，「送記錄給開發者」帶得出來）與這裡的分流，畫面上只出現下面的白話。要和 Kotlin 的 ExportedItem 常數一模一樣（守門測試逐個對照）。

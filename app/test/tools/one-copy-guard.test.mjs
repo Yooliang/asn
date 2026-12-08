@@ -7,6 +7,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { hasCjk } from '../../ui/lib/notice/plain-errors.mjs'
+import { uniqueStrings } from '../../ui/lib/core/value.mjs'
+import { isAiMember } from '../../ui/lib/rooms/groups.mjs'
 
 const REPO = fileURLToPath(new URL('../../../', import.meta.url))
 const ROOTS = ['app/ui', 'supabase/functions', 'plugins']
@@ -27,6 +29,18 @@ const RULES = [
     pattern: new RegExp(String.raw`\/\[${HAN}\]\/`, 'g'),
     copies: { 'app/ui/lib/notice/plain-errors.mjs': 1 },
     use: '引用 app/ui/lib/notice/plain-errors.mjs 的 hasCjk',
+  },
+  {
+    what: '「群組成員是不是 AI」',
+    pattern: /member_kind\s*===?\s*['"]ai['"]\s*\|\|/g,
+    copies: { 'app/ui/lib/rooms/groups.mjs': 1 },
+    use: '引用 app/ui/lib/rooms/groups.mjs 的 isAiMember',
+  },
+  {
+    what: '「不重複的非空字串」',
+    pattern: /\.filter\(\(?(\w+)\)? => typeof \1 === ['"]string['"] && \1\)\)\]/g,
+    copies: { 'app/ui/lib/core/value.mjs': 1 },
+    use: '引用 app/ui/lib/core/value.mjs 的 uniqueStrings',
   },
 ]
 
@@ -58,6 +72,28 @@ test('掃描沒瞎：掃得到夠多檔；字面與跳脫碼都認得；有開�
   assert.equal(count('/^[一-鿿]/.test(s)', cjk), 0)
   assert.equal(count('/^[A-Za-z0-9一-鿿]{1,40}$/', name), 1)
   assert.equal(count(String.raw`/^[A-Za-z0-9一-鿿-]+$/`, name), 1)
+})
+
+test('掃描認得收掉前的寫法：成員是不是 AI、不重複的非空字串', () => {
+  const [, , ai, unique] = RULES.map(r => r.pattern)
+  const count = (text, pattern) => hitsOf([{ file: 'x', text }], pattern).x ?? 0
+  assert.equal(count("const kind = m.member_kind === 'ai' || (m.member_kind !== 'human' && m.kind === 'ai') ? 'ai' : 'human'", ai), 1)
+  assert.equal(count("const mine = m.member_kind === 'ai'", ai), 0)
+  assert.equal(count("const all = [...new Set((Array.isArray(nodes) ? nodes : []).filter(n => typeof n === 'string' && n))]", unique), 1)
+  assert.equal(count("[...new Set(r.codes.filter(c => typeof c === 'string' && Object.hasOwn(RISK_TEXT, c)))]", unique), 0)
+})
+
+test('「群組成員是不是 AI」：和原本各處寫的一樣', () => {
+  const samples = [
+    { member_kind: 'ai' }, { member_kind: 'human', kind: 'window' }, { kind: 'window' }, { kind: 'ai' },
+    { kind: 'human' }, {}, { member_kind: 'other', kind: 'ai' },
+  ]
+  assert.deepEqual(samples.map(isAiMember), [true, false, true, true, false, false, true])
+})
+
+test('「不重複的非空字串」：順序照原本、濾掉非字串與空字串、不是陣列給空陣列', () => {
+  assert.deepEqual(uniqueStrings(['b', 'a', 'b', '', 3, null, undefined, 'a', ' ']), ['b', 'a', ' '])
+  assert.deepEqual([undefined, null, 'ab', 7, {}].map(uniqueStrings), [[], [], [], [], []])
 })
 
 test('「這段字是不是中文」：和原本各處寫的一樣，只看基本中文字區', () => {
