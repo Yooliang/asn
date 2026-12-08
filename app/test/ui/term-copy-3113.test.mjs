@@ -234,7 +234,8 @@ for (const truncated of [true, false]) {
   test(`往回看歷史${truncated ? '被截掉：畫面講一句、回到最新就收掉' : '沒被截掉：不講那句'}；記錄只記行數與是否截斷`, async tc => {
     const text = Array.from({ length: 60 }, (_, i) => '秘密歷史' + i).join('\r\n') + '\r\n'
     const { st } = await mountLocal(tc, { history: async (_, lines) => ({ text, lines, truncated, meta: { cols: 120, rows: 40, cursor_x: 0, cursor_y: 0 } }) })
-    assert.ok(TermView.template.includes('v-if="histCut" role="status">內容太多，只顯示最近的一部分</p>'), '那句接在 histCut 上')
+    assert.ok(TermView.template.includes('style="background:#222" v-if="histCut && histTop" role="status">內容太多，只顯示最近的一部分</p>'), '那句不透明底、被截掉且在最上面才出現')
+    assert.ok(TermView.template.includes('<p class="term-view-loading" v-if="histLoading" role="status">讀取更早的內容…</p>'), '讀取中那句樣式不動')
     const got = await logs(async () => {
       st.onPullUp({ deltaY: -100 })
       await until(() => st.behind.value, '前提：歷史載入、畫面凍結')
@@ -243,6 +244,13 @@ for (const truncated of [true, false]) {
     const lines = got.filter(l => l.startsWith('[ASN] 往回看讀到'))
     assert.deepEqual(lines, [`[ASN] 往回看讀到 20 行歷史，${truncated ? '太大、有截斷' : '沒有截斷'}`])
     assert.ok(!got.join('\n').includes('秘密歷史'), '內容不記')
+    assert.equal(st.histTop.value, true, '載入後就停在最上面（沒有捲動事件也要知道）')
+    Object.assign(st.host.value, { scrollHeight: 1000, clientHeight: 100, scrollTop: 300 })
+    st.onScroll()
+    assert.equal(st.histTop.value, false, '往下捲就收掉')
+    st.host.value.scrollTop = 0
+    st.onScroll()
+    assert.equal(st.histTop.value, true, '捲回最上面又出現')
     st.jumpLatest()
     assert.equal(st.histCut.value, false)
   })
