@@ -7,7 +7,7 @@ import { closedReasonOf } from './partner-launch-ui.mjs'
 import { TERM_STATE_TEXT } from '../term/term-entry.mjs'
 import { DETAIL_TEXT } from './partner-status.mjs'
 import { sameAsCurrentName } from '../partner-id.mjs'
-import { BAD_REQUEST_TEXT, hasCjk } from '../notice/plain-errors.mjs'
+import { BAD_REQUEST_TEXT, OFFLINE_TEXT, hasCjk, isOffline } from '../notice/plain-errors.mjs'
 
 export const OPS = ['info', 'rename', 'model', 'close', 'handover', 'resume', 'restart', 'remove']
 // Claude 視窗：在線的五項；離線的只有「喚醒」
@@ -388,7 +388,7 @@ export function opErrorText(msg) {
   const m = String(msg ?? '')
   if (isUnknownPartner(m)) return UNKNOWN_PARTNER_PLAIN
   if (/尚未登入/.test(m)) return REASON.needLogin
-  if (/連線失敗|逾時|timed? ?out/i.test(m)) return '連不上 ASN，請檢查網路'
+  if (isOffline(m)) return OFFLINE_TEXT
   const code = /HTTP (\d+) ?(\w*)/.exec(m)
   if (code && CODE_TEXT[code[2]]) return CODE_TEXT[code[2]]
   if (code && code[1] === '404') return REASON.unsupported   // 舊後台沒有這個動作

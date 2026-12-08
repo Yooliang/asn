@@ -2,7 +2,7 @@
 // 純邏輯：不碰 DOM、不碰 Tauri。按下去 → 那一列「切換中…」→ 結果出來 → 重讀帳號列表直到那一列真的變成「使用中」→ 那一列下方顯示一句話。
 // 成功＝綠色（約 6 秒後自己消失）；失敗＝紅色（留著到再按一次）；不跳框。原文（錯誤代碼、回應內容）只進 log。
 
-import { BAD_REQUEST_TEXT, hasCjk } from '../notice/plain-errors.mjs'
+import { BAD_REQUEST_TEXT, OFFLINE_TEXT, hasCjk, isOffline } from '../notice/plain-errors.mjs'
 
 export const SWITCH_RESULT_OK_MS = 6000    // 成功那一句停留多久
 export const SWITCH_SYNC_MS = 30000         // 成功後等列表更新最多多久，期間那一列維持「切換中…」
@@ -67,6 +67,7 @@ export function switchFailReason(f) {
     if (m[1] === '401') return '尚未登入，請先到「我」分頁登入。'
     return '後台暫時回不來，請稍後再試。'
   }
+  if (isOffline(raw)) return `${OFFLINE_TEXT}。`
   return hasCjk(raw) ? (/[。！？]$/.test(raw) ? raw : `${raw}。`) : GENERIC
 }
 

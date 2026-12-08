@@ -9,7 +9,7 @@
 --     asn_relay_inbox 的其餘條件、欄位、權限和上一版（20261130300000_inbox_partner_id.sql）相同。
 -- 只放寬檢查條件與加函式，不改、不刪任何資料列。
 -- 部署順序：先本 migration、再 relay 函式、最後發 App。
--- 回復：supabase/rollback/20261208230000_chat_note_down.sql
+-- 回復：supabase/rollback/20261208233000_chat_note_down.sql
 begin;
 
 alter table relay.messages drop constraint if exists messages_kind_check;

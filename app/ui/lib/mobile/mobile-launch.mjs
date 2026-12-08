@@ -10,6 +10,7 @@ import { isValidModelId } from '../launch/model-id.mjs'
 import { remoteLaunchModelChoice } from '../launch/remote-launch-models.mjs'
 import { PARTNER_NAME_MAX } from '../partner/partner-name.mjs'
 import { resolveTyped } from '../partner-id.mjs'
+import { OFFLINE_TEXT, isOffline } from '../notice/plain-errors.mjs'
 
 export const REASON = {
   needLogin: '要先登入，才能替電腦開新夥伴',
@@ -176,7 +177,7 @@ export const CODE_TEXT = {
 export function launchErrorText(msg) {
   const m = String(msg ?? '')
   if (/尚未登入/.test(m)) return REASON.needLogin
-  if (/連線失敗|逾時|timed? ?out/i.test(m)) return '連不上 ASN，請檢查網路'
+  if (isOffline(m)) return OFFLINE_TEXT
   const code = /HTTP \d+ (\w+)/.exec(m)?.[1]
   if (code && CODE_TEXT[code]) return CODE_TEXT[code]
   if (/格式不對|不對|最多|只能用|不支援指定型號/.test(m) && !/HTTP/.test(m)) return m   // Rust 端自己擋下的（已經是中文）

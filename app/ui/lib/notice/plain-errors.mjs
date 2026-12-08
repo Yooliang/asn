@@ -16,6 +16,10 @@ export const KNOWN_PEER_FAILED_TEXT = '操作沒有成功，請稍後再試。'
 export const BAD_REQUEST_TEXT = '這個操作這次沒辦法送出，請把 ASN 更新到最新版再試；還是不行請告訴管理者。'
 export const isBadRequest = msg => /HTTP \d+\s*bad_request/.test(String(msg ?? ''))
 
+/** 連不上、逾時。Rust 端的字串是「<動作> 連線失敗：<英文原因鏈>」，裡面有中文也不能原樣給人看（#2721） */
+export const OFFLINE_TEXT = '連不上 ASN，請檢查網路'
+export const isOffline = msg => /連線失敗|逾時|timed? ?out/i.test(String(msg ?? ''))
+
 /**
  * 後端設定層的錯誤開頭有固定代號，invoke 出口（ui/lib/core/tauri.mjs）已把它拆到 err.code、message 只剩白話句，所以正常情況這裡用不到；
  * 留著當保險：萬一有字串沒經過出口，給人看的文字也不會冒出代號。log 保留原文。沒有代號的字串原樣回傳

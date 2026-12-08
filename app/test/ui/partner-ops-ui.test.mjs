@@ -41,7 +41,7 @@ test('送出並輪詢：只送 node／name／op 與該動作的欄位，進度�
 
 test('送出失敗：沒登入、後台代碼都翻成中文，不洩漏英文；喚醒走同一個動作', async () => {
   let r = await run(fakeApi([], { fail: '尚未登入，無法管理夥伴視窗' }), F('H', '小離', { status: 'offline' }), 'resume', {})
-  assert.deepEqual([r.v.phase, r.v.text], ['failed', REASON.needLogin])
+  assert.deepEqual([r.v.phase, r.v.text], ['failed', `沒有成功：${REASON.needLogin}`])
   r = await run(fakeApi([], { fail: 'partner_op HTTP 409 already_online' }), F('H', '小離', { status: 'offline' }), 'resume', {})
   assert.match(r.v.text, /已經在線上/)
   const api = fakeApi([{ status: 'taken' }, { status: 'ok' }])

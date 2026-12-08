@@ -548,7 +548,7 @@
           <dl class="m-ops-rows" v-if="ops.view && ops.view.rows && ops.view.rows.length"><template v-for="r in ops.view.rows" :key="r.label"><dt>{{ r.label }}</dt><dd>{{ r.value }}</dd></template></dl>
           <p class="m-note" v-if="ops.view && ops.view.rows && !ops.view.rows.length">沒有更多資料。</p>
           <div class="m-bar" v-if="ops.view && !ops.view.done" aria-hidden="true"><i></i></div>
-          <button type="button" class="m-btn m-btn-big" v-if="ops.view && ops.view.phase === 'failed'" @click="retryInfo">{{ OP_PROGRESS_TEXT.retry }}</button>
+          <button type="button" class="m-btn m-btn-big" v-if="ops.view && ops.view.phase === 'failed' && !ops.view.noRetry" @click="retryInfo">{{ OP_PROGRESS_TEXT.retry }}</button>
           <button type="button" class="m-btn m-ops-cancel" @click="back">{{ OP_PROGRESS_TEXT.close }}</button>
         </template>
       </section>

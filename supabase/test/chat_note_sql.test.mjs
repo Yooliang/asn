@@ -1,4 +1,4 @@
-// #3066 一對一對話的系統小字：20261208230000_chat_note.sql
+// #3066 一對一對話的系統小字：20261208233000_chat_note.sql
 // 實跑（pglite，沒裝就略過）：套 repo 真實 migration 整鏈到本張為止。重點是「只給本人裝置看」：
 // 收發橋整台拉信（asn_relay_inbox）拿不到；本人的 ASN 視窗、手機、網頁與往來記錄拿得到。
 import { track, closeAtEnd, fastPGlite } from './_pglite_close.mjs'
@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 
 closeAtEnd()
-const F = '20261208230000_chat_note.sql'
+const F = '20261208233000_chat_note.sql'
 const PREV = '20261130300000_inbox_partner_id.sql' // 本張之前最後一次定義整台拉信函式的檔
 const INBOX = 'public.asn_relay_inbox'
 const SIG = 'public.asn_relay_chat_note(text, text, text)'
@@ -24,7 +24,7 @@ const body = (sql) => {
 const FILTER = "      and (m.kind is null or m.kind not like 'sys:%')\n"
 
 test('靜態：整台拉信只多一個條件；回復檔逐字等於上一版；版本號沒撞；只開給 service_role', () => {
-  assert.equal(files.filter((f) => f.startsWith('20261208230000_')).length, 1)
+  assert.equal(files.filter((f) => f.startsWith('20261208233000_')).length, 1)
   assert.equal(files.filter((f) => f < F && read(f).includes(`create or replace function ${INBOX}(`)).at(-1), PREV)
   assert.equal(body(down), body(read(PREV)))
   assert.equal(body(read(F)).replace(FILTER, ''), body(read(PREV)))

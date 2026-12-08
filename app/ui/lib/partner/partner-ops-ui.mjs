@@ -32,7 +32,8 @@ export async function loadOpsContext(api) {
   return out
 }
 
-const failView = text => ({ phase: 'failed', done: true, text })
+// 送出當下就失敗的結果句，和電腦回報的失敗（opProgressView）同一個開頭（#2721）
+const failView = text => ({ phase: 'failed', done: true, text: `沒有成功：${text}` })
 
 // 送出一個操作並輪詢到完成或逾時。onUpdate(view) 每次進度都會呼叫；cancelled() 回 true 就停手（對話框被關掉）。
 // 回最後一個 view（被取消回 null）。api 要有 partnerOp／partnerOps（lib/core/tauri.mjs 的 transport）。
@@ -399,7 +400,7 @@ export const PartnerOpDialog = {
     <p class="launch-notice-body" v-if="st.view && st.view.rows && !st.view.rows.length">沒有更多資料。</p>
     <div class="partner-actions">
       <button class="aero-btn primary" type="button" v-if="st.view && st.view.action && st.view.action.kind === 'launch-new'" @click="launchNew">{{ T.launchNew }}</button>
-      <button class="aero-btn primary" type="button" v-if="st.view && st.view.phase === 'failed'" @click="submit">{{ T.retry }}</button>
+      <button class="aero-btn primary" type="button" v-if="st.view && st.view.phase === 'failed' && !st.view.noRetry" @click="submit">{{ T.retry }}</button>
       <button class="aero-btn" type="button" @click="close">{{ T.close }}</button>
     </div>
   </template>
