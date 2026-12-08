@@ -77,7 +77,6 @@ export const savedFriendOf = f => ({
   ...optStr('model', f.model), ...optStr('device', f.device), ...optStr('kind', f.kind),
   ...(f.partnerId ? { partnerId: f.partnerId } : {}), lastAt: f.lastAt ?? 0, known: true, onRoster: f.onRoster === true,
   ...(f.cloudNode === true ? { cloudNode: true } : {}),   // 雲端代理節點的夥伴：名單還沒回來（冷啟動、斷網、離線太久不在名單）時，設備的「雲端」標示靠存檔還原的這個鍵（#2867）
-  ...(f.localArchived === true ? { localArchived: true } : {}),   // 本機封存標記（後台沒有這位時只記在本機）
   ...(f.isNotice === true ? { isNotice: true } : {}), ...(isMergedAway(f) ? { mergedInto: f.mergedInto } : {}),   // 「通知」對話與已併進它的舊列（#848）
 })
 // 讀回存檔的一筆：這三欄只收非空字串（存檔是本機檔，壞掉或被改過的值不帶進畫面）；沒有就不補，畫面照舊退回
@@ -150,7 +149,8 @@ export class AsnCore {
     const { friends: currentFriends, logs: savedLogs, moved, dropped, droppedLogs } = readSavedArchive(saved)
     if (moved > 0) this.log(`save: 把 ${moved} 筆舊格式的好友存檔搬成新格式（鍵改成節點/代號，往來記錄一併改鍵）`)
     if (dropped > 0 || droppedLogs > 0) this.log(`save: 丟掉 ${dropped} 筆沒有夥伴代號（或已併進別處）的舊格式好友存檔、${droppedLogs} 份對不到好友的往來記錄`)
-    for (const f of currentFriends) this.friends.set(f.id, this.#decorate({ ...restoredFriendOf(f), psm: cleanPsm(f.psm, f.node), status: 'offline', unread: 0, waiting: false, replyTo: null }))
+    // 存檔帶 localArchived 的是舊版「後台沒有這位、只在本機標已封存」的列（#2852 拿掉了那個做法）：不載進名單，往來記錄照載
+    for (const f of currentFriends) if (f.localArchived !== true) this.friends.set(f.id, this.#decorate({ ...restoredFriendOf(f), psm: cleanPsm(f.psm, f.node), status: 'offline', unread: 0, waiting: false, replyTo: null }))
     for (const [id, l] of savedLogs) this.logs.set(id, l)
     if (moved > 0) this.#scheduleSave()   // 搬過就把新格式寫回存檔，下次啟動不用再搬
     { const nf = this.friends.get(NOTICE_ID); if (nf) nf.status = 'none' }   // 通知對話沒有上線狀態（舊列的合併等名單載入、知道哪些節點是同帳號之後才做）
@@ -171,12 +171,9 @@ export class AsnCore {
   }
   /** 回到前景：強制補查一次寄出狀態（不受最小間隔限制） */
   resumeSentStatus() { return this.refreshSentStatus('resume') }
-  // 本機封存／取消封存：後台名單已經沒有這位（舊好友只剩本機存檔）、後台回找不到時用。只動標記，往來記錄不動；標記隨好友存檔留下
-  setLocalArchived(friend, archived) {
-    const f = this.friends.get(friend?.id)
-    if (!f) return false
-    f.localArchived = archived === true
-    f.archived = archived === true
+  // 後台查不到這位（封存回 not_found）：從本機名單拿掉。往來記錄留著（記憶體與存檔），名單又列出它或它又寄信來就接回
+  forgetFriend(friend) {
+    if (!this.friends.delete(friend?.id)) return false
     this.#scheduleSave()
     this.emit('state')
     return true
@@ -324,7 +321,7 @@ export class AsnCore {
     for (const m of Array.isArray(members) ? members : []) {
       if (typeof m?.id === 'string' && typeof m.avatar_updated_at === 'string' && m.avatar_updated_at) want.set(m.id, [m.avatar_updated_at, () => this.transport.avatar(m.id)])
       if (!this.transport.partnerAvatar) continue
-      for (const a of [...(Array.isArray(m?.agents) ? m.agents : []), ...(Array.isArray(m?.offline_agents) ? m.offline_agents : [])]) {
+      for (const a of [m?.agents, m?.offline_agents, m?.archived_agents].flatMap(l => (Array.isArray(l) ? l : []))) {
         if (isPartnerId(a?.partner_id) && typeof a.avatar_updated_at === 'string' && a.avatar_updated_at) {
           want.set(partnerAvatarKey(a.partner_id), [a.avatar_updated_at, () => this.transport.partnerAvatar(a.partner_id)])
         }
@@ -775,7 +772,7 @@ export class AsnCore {
     const withLog = [...this.friends.values()].filter(f => this.logs.has(f.id) || f.known)
     const build = keep => ({
       friends: withLog.map(savedFriendOf),
-      logs: Object.fromEntries(withLog.filter(f => this.logs.has(f.id)).map(f => [f.id, this.logs.get(f.id).slice(-keep)])),
+      logs: Object.fromEntries([...this.logs].map(([id, l]) => [id, l.slice(-keep)])),   // 列已經不在名單的（forgetFriend、關掉的程序）記錄也留著；太大時下面從最久沒往來的丟
       ...(Object.keys(this.readDirty).length ? { readDirty: this.readDirty } : {}),
     })
     try {

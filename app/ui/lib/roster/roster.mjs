@@ -133,10 +133,12 @@ export function buildFriends(members, { selfNode, selfName } = {}, skipped = [],
   for (const m of Array.isArray(members) ? members : []) {
     if (!m || typeof m.id !== 'string') continue
     // 在線的 agents ＋ 離線但 30 天內出現過的 offline_agents（#167；舊後台沒有後者）。離線的一律 offline，同名以在線為準
+    // ＋已封存而且視窗關了的 archived_agents（#2852；另外一欄，只讀前兩欄的舊版和 asn-cli 不會把它們當一般夥伴）
     const seen = new Set()
     const rows = [
       ...(Array.isArray(m.agents) ? m.agents : []).map(a => [a, false]),
       ...(Array.isArray(m.offline_agents) ? m.offline_agents : []).map(a => [a, true]),
+      ...(Array.isArray(m.archived_agents) ? m.archived_agents : []).map(a => [a && { ...a, archived: true }, true]),
     ]
     for (const [a, off] of rows) {
       if (!a || typeof a.name !== 'string' || !a.name) continue
@@ -173,7 +175,7 @@ export function buildFriends(members, { selfNode, selfName } = {}, skipped = [],
 }
 
 // 後台每台電腦帶的「已封存的鍵」（archived_keys：夥伴代號）→ 一個集合。舊後台沒有＝空集合；舊格式（n:節點/名字）的鍵不認。
-// 名單上沒有的夥伴（早已離線超過期限、本機存檔裡有往來記錄的舊好友）靠它判斷有沒有封存。
+// 名單上沒有的夥伴（早已離線超過期限、本機存檔裡有往來記錄的舊好友）靠它判斷有沒有封存：封存的不回一般名單，也不算進「已封存」（listed）。
 export function archivedKeysOf(members) {
   const out = new Set()
   for (const m of Array.isArray(members) ? members : []) for (const k of Array.isArray(m?.archived_keys) ? m.archived_keys : []) if (isPartnerId(k)) out.add(k)
@@ -184,12 +186,12 @@ export const isKeyArchived = (keys, f) => Boolean(keys && keys.size && f?.partne
 
 // 把「這次名單」和「記得的好友（有過對話）」合併：名單裡的 → 線上／忙碌；記得但不在名單 → 離線
 // archivedKeys：後台的封存鍵（archivedKeysOf）。封存旗標每次重算：名單自己帶的 archived，或任一種鍵命中；不沿用記住的舊值
+// listed：後台這次的名單有沒有列這一位（不存檔）。「已封存」只列後台有列的，各台的本機存檔不同也算出同一個數字（#2852）
 export function mergeFriends(known, live, archivedKeys = new Set()) {
   const map = new Map()
-  for (const k of known) map.set(k.id, { ...k, status: 'offline', archived: false })
-  // 本機封存（localArchived：後台沒有這位、只在本機標記）：名單上有它就以後台為準，標記丟掉；不在名單才沿用
-  for (const l of live) map.set(l.id, { ...withoutCloudNode(map.get(l.id) ?? {}), ...l, localArchived: false })   // 雲端代理節點與否以這次名單為準，舊列的 cloudNode 不留
-  return [...map.values()].map(f => ({ ...f, archived: f.archived === true || f.localArchived === true || isKeyArchived(archivedKeys, f), hue: hueOf(f.id), dp: initial(f.nick) }))
+  for (const k of known) map.set(k.id, { ...k, status: 'offline', archived: false, listed: false })
+  for (const l of live) map.set(l.id, { ...withoutCloudNode(map.get(l.id) ?? {}), ...l, listed: true })   // 雲端代理節點與否以這次名單為準，舊列的 cloudNode 不留
+  return [...map.values()].map(f => ({ ...f, archived: f.archived === true || isKeyArchived(archivedKeys, f), hue: hueOf(f.id), dp: initial(f.nick) }))
     .sort((a, b) => a.nick.localeCompare(b.nick, 'zh-Hant'))
 }
 

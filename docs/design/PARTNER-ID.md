@@ -209,7 +209,7 @@ migration `20261022060000_partner_succession.sql`（尚未套用）。四件事�
 
 更正（#2729）：上面說「後台名冊有」不成立。名單 `relay.roster` 每一輪上傳都整份刪除重插，關掉的視窗下一輪就從名單消失，後台離線列（`asn_relay_list` 的 `offline_agents`）本來只讀名單，從來不供已關閉的視窗；以前手機看得到離線夥伴，靠的是本機好友存檔。0.3.0 起舊格式（鍵是「節點/名字」）的存檔整筆被丟掉，升級後手機名單就只剩開著的夥伴。#2729 兩處補上：
 - 畫面：讀回本機存檔時，舊格式的好友若帶夥伴代號，搬成「節點/代號」、往來記錄一併改鍵（`readSavedArchive`）；沒有代號的才丟並寫記錄。離線、沒有夥伴編號的名單列也不再無聲消失，會寫記錄。
-- 後台：`asn_relay_list` 的離線列在名單之外，另補夥伴資料 `relay.partners` 裡名字不空、未封存、近 30 天（`greatest(last_active_at, updated_at)`）有動、而且不在這台節點名單裡的已關夥伴，帶 `partner_id`；每台節點最多補最近 50 位，名單來源的離線列不受影響。已封存的不補（仍靠 `archived_keys` 與本機存檔）。
+- 後台：`asn_relay_list` 的離線列在名單之外，另補夥伴資料 `relay.partners` 裡名字不空、未封存、近 30 天（`greatest(last_active_at, updated_at)`）有動、而且不在這台節點名單裡的已關夥伴，帶 `partner_id`；每台節點最多補最近 50 位，名單來源的離線列不受影響。已封存的不進離線列，#2852 起另外放在 `archived_agents`（見 [PARTNER-OPS.md](PARTNER-OPS.md) 的封存一節）。
 
 ### 本機目錄的保留與上限
 

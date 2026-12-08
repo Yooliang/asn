@@ -59,7 +59,6 @@
    "app/test/ui/account-roster.test.mjs": 2,
    "app/test/ui/activity-backend.test.mjs": 1,
    "app/test/ui/agent-tools.test.mjs": 2,
-   "app/test/ui/archive-local.test.mjs": 10,
    "app/test/ui/archive-stale.test.mjs": 1,
    "app/test/ui/closed-reason-1611.test.mjs": 3,
    "app/test/ui/cloud-panel.test.mjs": 2,

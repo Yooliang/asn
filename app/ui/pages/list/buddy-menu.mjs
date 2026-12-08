@@ -14,7 +14,7 @@ import { winSize } from '../../lib/core/win-size.mjs'
 import { createOpRunner, loadOpsContext } from '../../lib/partner/partner-ops-ui.mjs'
 import { LAUNCH_TRACK_POLL_MS } from '../../lib/launch/launcher-poll.mjs'
 import { initialOpsCtx, sharedWhy } from '../../lib/partner/partner-ops.mjs'
-import { archiveResultText, runArchive, setLocalArchiver } from '../../lib/partner/archive.mjs'
+import { archiveResultText, runArchive, setForgetter } from '../../lib/partner/archive.mjs'
 import {
   backgroundRestoreNoticeText, collectLaunchFailures, collectLaunchModelUsed, findBackgroundTimeouts,
   launchFailedNoticeText, shouldRestoreForeground
@@ -91,7 +91,7 @@ export function openPartnerOp(it) {
 // 值放在 bridge.envNotice，settingsState 組 bridge 物件時一起交給設定頁（list-bridge-fields 守這條）
 void loadEnvNotice(transport).then(t => { bridge.envNotice = t })
 setInterval(() => void loadEnvNotice(transport).then(t => { bridge.envNotice = t }), 10 * 60_000)
-setLocalArchiver((f, a) => core.setLocalArchived(f, a))
+setForgetter(f => core.forgetFriend(f))
 async function setArchived(f, archived) {
   const r = await runArchive(transport, f, archived)
   if (r.ok) await core.refreshRoster()
