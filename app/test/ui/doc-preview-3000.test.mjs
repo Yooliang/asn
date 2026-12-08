@@ -63,7 +63,10 @@ test('渲染：和訊息同一套淨化（沒有腳本、不載外部圖片）�
   assert.ok(performance.now() - t0 < 1500, `上限大小的單一長段落要在一秒半內：${Math.round(performance.now() - t0)} 毫秒`)
 })
 
-test('分享檔案：用 data URL 直接轉成檔案（不走 fetch）；系統不收這種檔時講的是「這個檔案」', async () => {
+test('分享檔案：用 data URL 直接轉成檔案（不走 fetch）；系統不收這種檔時講的是「這個檔案」', async t => {
+  const realFetch = globalThis.fetch
+  globalThis.fetch = async () => { throw new TypeError('頁面的連線規則不讓讀 data URL') }
+  t.after(() => { globalThis.fetch = realFetch })
   const blob = dataUrlBlob(urlOf('# 標題'))
   assert.deepEqual([blob.type, await blob.text()], ['text/markdown', '# 標題'])
   const fetchFull = async () => ({ data_url: urlOf('# 標題'), mime: 'text/markdown' })
