@@ -42,3 +42,20 @@ test('重抓名單等本機現讀時，中途收到信：畫面看到的仍是�
   for (const s of seen) assert.deepEqual(s, before)
   assert.equal(get().unread, 1, '途中收到的信，換上名單後仍在')
 })
+
+test('本機現讀完全卡住：過了時限照後台名單換上，原因寫進 log 一次', async t => {
+  const logs = []
+  const transport = {
+    list: async () => ({ members }), ack: async () => ({}), inbox: async () => ({ messages: [] }),
+    localWindows: () => new Promise(() => {}),
+  }
+  const core = new AsnCore({ transport, store: memStore(), selfNode: 'T', windowName: 'T-ASN', localMs: 0, stepMs: 30, log: m => logs.push(m) })
+  t.after(() => core.stop())
+  const done = core.start().then(() => core.refreshRoster()).then(() => 'done')
+  let timer
+  assert.equal(await Promise.race([done, new Promise(r => { timer = setTimeout(r, 2_000, 'stuck') })]), 'done')
+  clearTimeout(timer)
+  const f = core.snapshot().friends.find(x => x.id === fid('T', '甲'))
+  assert.equal(contextLabel(f)?.text, '上下文 81%')
+  assert.equal(logs.filter(m => m === 'localWindows failed: localWindows 逾時').length, 1)
+})
