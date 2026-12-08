@@ -178,6 +178,7 @@ impl Core {
                 self.roster_warned = false;
                 self.note_roster_post(true, now);
                 self.note_roster_dropped(&resp);
+                self.note_launcher_reply(&resp);
                 if flags.is_some() {
                     self.remote_flags_sent = flags;
                 }
@@ -256,6 +257,27 @@ impl Core {
             self.log.line(&format!("partner_sync dropped {} window name(s) the backend would not accept: {:?}", dropped.len(), dropped));
         }
         self.partner_dropped_told = dropped;
+    }
+
+    /// 後台整理啟動設定摘要時丟了幾筆（launcher_dropped）、或資料庫沒寫進去（launcher_error）：只記 log（#2506）。
+    /// 摘要每輪都重送，內容和上次記的一樣就不重記；好了之後再出現會再記
+    pub(super) fn note_launcher_reply(&mut self, resp: &Value) {
+        let mut parts = Vec::new();
+        if let Some(d) = resp.get("launcher_dropped") {
+            let mut reasons: BTreeMap<&str, usize> = BTreeMap::new();
+            for r in d.get("reasons").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str) {
+                *reasons.entry(r).or_default() += 1;
+            }
+            parts.push(format!("backend dropped {} launcher entries: {reasons:?}", d.get("count").and_then(Value::as_u64).unwrap_or(0)));
+        }
+        if let Some(e) = resp.get("launcher_error").and_then(Value::as_str) {
+            parts.push(format!("backend did not save the launcher summary: {e}"));
+        }
+        let line = parts.join("; ");
+        if !line.is_empty() && line != self.launcher_reply_told {
+            self.log.line(&line);
+        }
+        self.launcher_reply_told = line;
     }
 
     /// 後台遇到同名或同一段對話的視窗會把這一批整個跳過（沒有回應訊號）。送出前先看這份名單有沒有，有就記一行：

@@ -301,7 +301,8 @@ impl LaunchEnv for SystemEnv {
         // 遠端同意過的資料夾（開著的視窗、最近用過…）要讓消化端也認得：和本機開新夥伴一樣記進啟動偏好的白名單（消化端會再驗一次）
         let known = crate::launch::config::canonical_launch_cwd(cwd).ok().is_some_and(|c| crate::launch::config::load_launch_config().is_ok_and(|l| l.cwd_allow.contains(&c)));
         if !known {
-            let _ = crate::launch::cwds::add_to_prefs_allow(&self.data_dir, cwd);
+            // 加不進去（例如路徑太長）就把原因回給下令的那一台，不要等消化端回一句「不在授權資料夾」
+            crate::launch::cwds::add_to_prefs_allow(&self.data_dir, cwd).inspect_err(|e| elog!("[launch] 加入工作資料夾沒有成功：{cwd}：{e}"))?;
         }
         queue_background(&pq::SystemQueueEnv { data_dir: Some(self.data_dir.clone()) }, profile, name, cwd, model, work_dir)
     }
