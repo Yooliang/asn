@@ -468,7 +468,7 @@
                 <template v-else>
                   <p class="m-prog" :class="'is-' + lch.vphase" role="status">{{ lch.text }}</p>
                   <p class="m-note" v-if="lch.detail">{{ lch.detail }}</p>
-                  <div class="m-bar" v-if="lch.vphase === 'sending' || lch.vphase === 'opening' || lch.vphase === 'waiting'" aria-hidden="true"><i></i></div>
+                  <div class="m-bar" v-if="!lch.stopped && (lch.vphase === 'sending' || lch.vphase === 'opening' || lch.vphase === 'waiting')" aria-hidden="true"><i></i></div>
                   <button class="m-btn m-btn-big" type="button" v-if="lch.vphase === 'done'" @click="openLaunched">開始對話</button>
                   <button class="m-btn" type="button" v-if="lch.vphase === 'failed'" @click="lch.phase = 'form'">再試一次</button>
                   <button class="m-btn" type="button" @click="closeLaunch">{{ OP_PROGRESS_TEXT.close }}</button>

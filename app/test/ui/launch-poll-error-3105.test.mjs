@@ -110,15 +110,17 @@ test('#3115 追到上限停下就不算「還在開」（查不到、一直沒�
   }
 })
 
-test('#3115 手機進度頁的按鈕條件：到上限的兩種收尾都沒有「再試一次」（拿真的那段樣板掛起來看）', () => {
+test('#3115 手機進度頁的按鈕與進度條：到上限的兩種收尾沒有「再試一次」、進度條也不轉（拿真的那段樣板掛起來看）', () => {
   const html = fs.readFileSync(new URL('../../ui/pages/m/m.html', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
   const block = /<template v-else>\n(\s*<p class="m-prog"[\s\S]*?)<\/template>/.exec(html.slice(html.indexOf('<div class="m-pgin m-lch"')))[1]   // 別的內頁也有進度段落，從開新夥伴那塊找起
-  const cases = [['lost', [], false], ['waiting', [], true], ['failed', ['再試一次'], false], ['done', ['開始對話'], false]]
-  for (const [vphase, buttons, bar] of cases) {
-    const m = mountComponent({ template: `<div>${block}</div>`, setup: () => ({ lch: { vphase, text: '字', detail: '' }, openLaunched() {}, closeLaunch() {}, OP_PROGRESS_TEXT }) })
+  // [狀態, 追蹤停了沒, 多出的按鈕, 有沒有進度條]
+  const cases = [['lost', true, [], false], ['waiting', true, [], false], ['waiting', false, [], true], ['opening', false, [], true], ['failed', false, ['再試一次'], false], ['done', false, ['開始對話'], false]]
+  for (const [vphase, stopped, buttons, bar] of cases) {
+    const m = mountComponent({ template: `<div>${block}</div>`, setup: () => ({ lch: { ...initialLaunch(), phase: 'progress', vphase, stopped, text: '字' }, openLaunched() {}, closeLaunch() {}, OP_PROGRESS_TEXT }) })
+    const label = `${vphase}${stopped ? '（停了）' : ''}`
     try {
-      assert.deepEqual(m.findAll('button').map(b => b.textContent.trim()), [...buttons, OP_PROGRESS_TEXT.close], vphase)
-      assert.equal(!!m.find('.m-bar'), bar, `${vphase} 的進度條`)
+      assert.deepEqual(m.findAll('button').map(b => b.textContent.trim()), [...buttons, OP_PROGRESS_TEXT.close], label)
+      assert.equal(!!m.find('.m-bar'), bar, `${label} 的進度條`)
     } finally { m.unmount() }
   }
 })
