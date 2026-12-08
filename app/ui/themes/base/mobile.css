@@ -524,7 +524,6 @@ html,body.m-body{background:linear-gradient(to bottom,rgba(255,255,255,0) 0,#fff
 .m-body .usage-bar{gap:12px;cursor:pointer;font-size:12px;--usage-w-pct:4ch;--usage-w-compact:34px;--usage-w-tokens:10ch}
 /* 點擊範圍：視覺高度仍是 --bar-h（32px），上下各多 4px 可點（共 40px），手指才點得到；只加點擊範圍、不加視覺高度（畫面規範 4A-2F） */
 .m-body .usage-bar::before{content:"";position:absolute;inset:-4px 0}
-.m-body .usage-grow{display:none}
 .m-body .usage-ctx{flex:1 1 0;width:auto;min-width:112px}
 .m-body .usage-ctx .usage-meter{flex:1 1 auto;width:auto;min-width:40px}
 .m-body .usage-none{flex:1;justify-content:flex-end}
