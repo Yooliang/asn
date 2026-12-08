@@ -258,6 +258,8 @@ pub(crate) fn plan_resumed_window(config: &super::config::LaunchConfig, projects
 /// 接手使用者自己開的 pi（0.2 A5）：用本機 pi 的啟動設定、載入收信擴充、帶名字，在原本的資料夾用 --session 接回同一段對話。
 /// 驗證（名字、白名單、上限）由呼叫端做完；指令只來自本機的 pi profile。回外層視窗的 PID
 pub fn start_pi_session(config: &super::config::LaunchConfig, name: &str, cwd: &str, session_file: &str) -> Result<u32, String> {
+    // 同一個執行緒上一次沒讀走的「暫時接不回」旗標不能串到這次：下面還沒開窗就失敗的情況，呼叫端要看到的是真的失敗（#2846）
+    super::win_term::clear_native_why();
     let req = LaunchReq { profile: "pi", name, cwd: cwd.to_string() };
     let (command, mut args, cwd) = build_spawn_spec(config, &req)?;
     args.extend(["--session".to_string(), session_file.to_string()]);

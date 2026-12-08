@@ -274,8 +274,13 @@ impl PartnerOps {
         // 5. 帶 --session 開新的
         self.stage(op, "opening");
         let session = crate::launch::local::strip_verbatim_prefix(&found.path.to_string_lossy());
+        // new_pid＝None：開窗格逾時、窗格已記成「暫時接不回」、背景會自動接回（#2846，同 resume_pi）：不是失敗，照常往下等它登記上名單
         let new_pid = match self.env.launch_pi_session(&config, &name, &req.cwd, &session) {
-            Ok(p) => p,
+            Ok(p) => Some(p),
+            Err(e) if self.env.launch_parked() => {
+                self.log.line(&format!("adopt pi: spawn timed out but the pane is parked for background reclaim, keep waiting for the window: {e}"));
+                None
+            }
             Err(e) => return failed(format!("原本的 pi 已關閉，新的沒開起來（{e}）。對話檔還在，可以手動接回：{manual}")),
         };
         // 6. 等新的 pi 由 ASN 擴充登記上名單
@@ -284,7 +289,9 @@ impl PartnerOps {
             super::engines::pi_control::window_session_id(&home, &name, self.env.now_ms(), |p| os.alive(p)).is_some()
         });
         if !appeared {
-            return failed(format!("原本的 pi 已關閉，新的 pi 開了但還沒出現在名單上（可能卡在啟動，或 ASN 的 pi 擴充沒載入）。對話檔還在，可以手動接回：{manual}"));
+            let why = format!("原本的 pi 已關閉，新的 pi 開了但還沒出現在名單上（可能卡在啟動，或 ASN 的 pi 擴充沒載入）。對話檔還在，可以手動接回：{manual}");
+            // 暫時接不回的那種背景還在接：回未確認，不是失敗
+            return if new_pid.is_none() { unconfirmed(why) } else { failed(why) };
         }
         ok(
             if kept { "已接手：原本的 pi 已關閉（終端機留著），用同一段對話開了由 ASN 管理的 pi" } else { "已接手：用同一段對話開了由 ASN 管理的 pi" },
