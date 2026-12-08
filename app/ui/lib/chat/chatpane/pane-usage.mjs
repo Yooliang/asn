@@ -23,14 +23,20 @@ export function usePaneUsage({ props, isRoom, isNotice }) {
   // 校準數字只算夥伴所在的那台電腦；沒給本機節點代號（手機）一律不算本機
   const isLocal = computed(() => !!props.selfNode && props.friend?.node === props.selfNode)
   const localGet = () => (isLocal.value && typeof props.usageApi?.usageGet === 'function' && props.friend?.partnerId ? props.usageApi.usageGet : null)
+  let logged = ''   // 記過的「夥伴＋原因」：關掉的夥伴每分鐘都讀不到，同一件事只記一次（#3015）
   async function loadLocal() {
     const get = localGet(), pid = props.friend?.partnerId
     if (!get) { localUsage.value = null; return }
-    try { const r = await get(pid); if (pid === props.friend?.partnerId) localUsage.value = r ?? null }
-    catch (e) { console.info('[ASN] [用量] 讀本機用量失敗：', typeof e === 'string' ? e : e?.message ?? String(e)) }   // 讀不到就沿用後台那份，不上畫面
+    try { const r = await get(pid); logged = ''; if (pid === props.friend?.partnerId) localUsage.value = r ?? null }
+    catch (e) {   // 讀不到就沿用後台那份，不上畫面
+      const why = typeof e === 'string' ? e : e?.message ?? String(e)
+      if (logged !== `${pid}\n${why}`) console.info('[ASN] [用量] 讀本機用量失敗：', why)
+      logged = `${pid}\n${why}`
+    }
   }
   onMounted(() => { timer = setInterval(() => { tick.value++; void loadLocal() }, USAGE_TICK_MS); void loadLocal() })
-  watch(() => [props.friend?.partnerId, isLocal.value, props.usageApi], () => { localUsage.value = null; void loadLocal() })
+  // 逐項比對值：名單每同步一次夥伴物件就整個換新，寫成「回一個陣列的函式」會每次都當成換了夥伴（#3015）
+  watch([() => props.friend?.partnerId, isLocal, () => props.usageApi], () => { localUsage.value = null; void loadLocal() })
   // 換夥伴：確認狀態歸零（不能把對上一位的確認帶給下一位）；名單換了新一輪（後台連得上）：連不上的標記解除
   watch(() => keyOf(), () => flow.resetConfirm())
   watch(() => props.friend?.usage, () => { const k = keyOf(), cur = sinceMap.value[k]; if (cur?.offline) sinceMap.value = { ...sinceMap.value, [k]: { ...cur, offline: false } } })
