@@ -354,6 +354,19 @@ async fn ack_時機_寄回失敗不_ack_震動拆分的第二封也不寄_補拉
 }
 
 #[tokio::test]
+async fn _2212_同一封原信的兩段回信編號不同_後台去重也兩封都收下() {
+    let (members, allow, retry) = vec_cfg();
+    let mut h = aboot(members, &[("ASN_AEGIS_ALLOW", &allow), ("ASN_AEGIS_RETRY_MS", &retry)]).await;
+    h.fr.st.lock().unwrap().send_dedupe = true;
+    h.ag.script("", "xiao-liang", vec![(200, json!({"answer": "（擁有者 傳送了一個震動）\n報告", "status": "success"}))]);
+    h.put_pull(mail(1, json!({"to_agent": "擁有者"}))).await;
+    h.wait("ack", |h| h.fr.acked() == vec![uid(1)]).await;
+    let sent = h.fr.sent();
+    assert_eq!(sent.len(), 2, "{sent:?}");
+    assert!(sent.iter().all(|s| s["client_id"].as_str().is_some_and(|c| c.len() == 36 && c.as_bytes()[14] == b'8')), "走導出的編號：{sent:?}");
+}
+
+#[tokio::test]
 async fn 寄回暫時失敗_進寄件匣_視為已保管_照常_ack() {
     let (members, allow, retry) = vec_cfg();
     let mut h = aboot(members, &[("ASN_AEGIS_ALLOW", &allow), ("ASN_AEGIS_RETRY_MS", &retry)]).await;

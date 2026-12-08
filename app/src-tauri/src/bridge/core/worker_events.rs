@@ -116,7 +116,7 @@ impl Core {
             // 內建通道：這一輪結束（Replied 或 Fail）才 ack，重開時沒做完的信還在信箱（#828）
             self.log.line(&format!("forwarded id={id} -> {target} ({}ms, ack when the turn ends)", self.now.saturating_sub(t0)));
             self.pending[i].t = self.now;
-            self.ack_wait.insert(id.into());
+            self.ack_wait.insert(id.into(), 0);
             self.channel_wait.insert(id.into());
             return;
         }
@@ -129,7 +129,7 @@ impl Core {
         self.log.line(&format!("forwarded id={id} -> {target} ({}ms)", self.now.saturating_sub(t0)));
         self.pending[i].t = self.now;
         if self.defers_ack(to.as_ref()) {
-            self.ack_wait.insert(id.into()); // 寄回成功才 ack（Replied 事件）
+            self.ack_wait.insert(id.into(), 0); // 寄回成功才 ack（Replied 事件）
             return;
         }
         self.ack_ids(&[id.to_string()]).await;
