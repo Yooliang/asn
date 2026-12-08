@@ -2521,6 +2521,31 @@ async fn 通道信_處理中重開_重送一次_內文提示可能做到一半()
 }
 
 #[tokio::test]
+async fn _2212_回信後台已存下但還沒_ack_就重開_重投重答_後台只存一筆() {
+    let mut h = channel_h().await;
+    h.fr.st.lock().unwrap().send_dedupe = true;
+    h.put_pull(to_agent(1, "Gemini", "@@ECHO_ALL 一")).await;
+    // 只處理到回信寄出，「這一輪做完」那則事件還沒處理程序就沒了
+    loop {
+        let ev = tokio::time::timeout(std::time::Duration::from_secs(90), h.rx.recv()).await.expect("等不到回信").unwrap();
+        let replied = matches!(ev, EngineEvent::Reply { .. });
+        h.core.on_engine_event(ev, now()).await;
+        if replied {
+            break;
+        }
+    }
+    assert_eq!((h.fr.sent().len(), h.fr.acked().len()), (1, 0), "前提：後台已存下、原信還沒 ack");
+    h.restart().await;
+    h.core.pull("test", now()).await;
+    h.wait("重答完 ack", |h| h.fr.acked() == vec![uid(1)]).await;
+    let tries = h.fr.st.lock().unwrap().send_attempts.clone();
+    assert_eq!(tries.len(), 2, "前提：視窗真的重答、又寄了一次：{tries:?}");
+    assert_ne!(tries[0]["body"], tries[1]["body"], "前提：兩次內容不同（重送會加提示）");
+    assert_eq!(tries[0]["client_id"], tries[1]["client_id"]);
+    assert_eq!(h.fr.sent().len(), 1, "後台只存第一次那封");
+}
+
+#[tokio::test]
 async fn 通道信_排隊還沒開始的_重開後重送_不加提示() {
     let mut h = channel_h().await;
     let gate = gate_of(&h);

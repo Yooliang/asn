@@ -11,6 +11,15 @@ pub(crate) fn try_uuid_v4() -> Result<String, getrandom::Error> {
     Ok(format!("{}-{}-{}-{}-{}", &h[0..8], &h[8..12], &h[12..16], &h[16..20], &h[20..32]))
 }
 
+/// 由固定來源導出的 UUID（第 8 版，SHA-256 前 16 位元組）：同樣的來源永遠同一個值，要「重做也算同一件事」時用（#2212）
+pub(crate) fn derived_uuid(seed: &str) -> String {
+    let mut h = crate::hex_lower::sha256_hex(seed.as_bytes()).into_bytes();
+    h[12] = b'8';
+    h[16] = b"89ab"[usize::from(h[16] % 4)];
+    let h = String::from_utf8_lossy(&h);
+    format!("{}-{}-{}-{}-{}", &h[0..8], &h[8..12], &h[12..16], &h[16..20], &h[20..32])
+}
+
 /// 取不到系統亂數就中止（和原本各處自己寫的行為一樣）
 pub(crate) fn uuid_v4() -> String {
     try_uuid_v4().expect("系統亂數不可用")

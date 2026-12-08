@@ -340,7 +340,21 @@ fn attach_gone(e: &str) -> bool {
 }
 
 impl Core {
-    /// 寄一則視窗的回信：先用自己產生的 client_id 寄一次（relay 內層照舊快速重試）。
+    /// 回信的 client_id（#2212）。原信還沒 ack（寄回成功才 ack）的，程序中途被結束會重投、重答：由「原信、回信夥伴、第幾段」導出，
+    /// 重答時後台認得是同一封（以第一次為準）。原信已經 ack 的不會重投，之後的每一則都是新的回信，照舊現產
+    fn reply_client_id(&mut self, from: &str, mail: &str) -> String {
+        let who = self.partner_seen(from);
+        match (self.ack_wait.get_mut(mail), who) {
+            (Some(part), Some(who)) => {
+                let id = crate::rand_id::derived_uuid(&format!("asn-reply\n{mail}\n{who}\n{part}"));
+                *part += 1;
+                id
+            }
+            _ => crate::relay::new_client_id(),
+        }
+    }
+
+    /// 寄一則視窗的回信：帶 reply_client_id 給的編號寄一次（relay 內層照舊快速重試）。
     /// 暫時性失敗進寄件匣；同一封信前面的片段還在寄件匣時，後面的片段直接排在後面（保序）。
     /// 前段已存進寄件匣、後段卻存不進去（寫檔失敗、單筆超過 2MB）：不能回 Failed——Failed 會讓原信留在信箱重新投遞，
     /// 視窗又用新的 client_id 重答一次，前段就重複寄了。改成整封信標記放棄、通知原寄件人，仍回 Stored 讓原信照常 ack
@@ -348,7 +362,7 @@ impl Core {
         let raw = dev_prefix::without_old_head(body, true);
         let body = dev_prefix::with_notice_prefix(raw, true, None);
         let item = OutboxItem {
-            client_id: crate::relay::new_client_id(),
+            client_id: self.reply_client_id(from, &o.id),
             to_node: o.from_node.clone(),
             to_agent: o.from_agent.clone(),
             body,
@@ -398,7 +412,7 @@ impl Core {
     /// 不通知就是默默丟掉（#1135）。改用「待通知項」告訴原寄件人（不含回信內文，通知寄不出去照樣進寄件匣重試、重開不會掉）。
     /// 同一封原信只通知一次。原信會被重送的（Aegis：寄回成功才 ack）不通知，重送時自然再跑一輪
     async fn notify_reply_rejected(&mut self, from: &str, o: &Origin, err: &str) {
-        let redelivered = self.ack_wait.contains(&o.id) && !self.channel_wait.contains(&o.id);
+        let redelivered = self.ack_wait.contains_key(&o.id) &&!self.channel_wait.contains(&o.id);
         if !self.is_engine_window(from) || redelivered || o.from_node.is_empty() {
             return;
         }
