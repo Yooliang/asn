@@ -3,7 +3,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { mountComponent } from '../helpers/render.mjs'
-import { ARM_MS, normalizeList, resultOf } from '../../ui/lib/notice/perm-ask.mjs'
+import { ARM_MS, POLL_MS, normalizeList, resultOf } from '../../ui/lib/notice/perm-ask.mjs'
+import { BELL_ASKS } from '../../ui/lib/notice/desk-hands.mjs'
 import { STUCK_SCREENS } from '../../ui/lib/launch/stuck-screens.mjs'
 import { REDRAW_MS, SENT_MS, createDeskAskApi } from '../../ui/lib/notice/desk-ask-api.mjs'
 import { LOCAL_ASK_MS, createDeskAsk } from '../../ui/lib/notice/desk-ask.mjs'
@@ -26,7 +27,7 @@ function fakes({ chooseError = '' } = {}) {
   const seen = { offered: [], chosen: [], listed: 0, decided: [] }
   const world = { offer: offer(), requests: [remoteRow()], recent: [] }
   const local = {
-    offer: async id => { seen.offered.push(id); return world.offer },
+    offer: async id => { seen.offered.push(id); return world.offers?.[id] ?? world.offer },
     choose: async (...a) => { seen.chosen.push(a); if (chooseError) throw chooseError },
   }
   const remote = {
@@ -116,7 +117,7 @@ test('別台的夥伴：停著等人選才問後台，只拿那一位的，按�
   assert.equal(seen.listed, before, '結果拿到就不再問後台')
 })
 
-function start(t, { friend = mine, roster = null, signedIn = () => true, covered = () => false, termOn = false } = {}) {
+function start(t, { friend = mine, roster = null, signedIn = () => true, covered = () => false, termOn = false, hands = false } = {}) {
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: Date.now() })
   const f = fakes()
   const said = [], toggled = [], offs = [], bells = []
@@ -133,13 +134,13 @@ function start(t, { friend = mine, roster = null, signedIn = () => true, covered
     setup() {
       current = globalThis.Vue.shallowRef(friend)
       list = globalThis.Vue.shallowRef(roster)
-      ask = createDeskAsk({ friend: () => current.value, friends: () => list.value ?? [current.value], selfNode: () => 'me', signedIn, screen, pane: () => pane, local: f.local, remote: f.remote, say: x => said.push(x), hub })
+      ask = createDeskAsk({ friend: () => current.value, friends: () => list.value ?? [current.value], selfNode: () => 'me', signedIn, screen, pane: () => pane, local: f.local, remote: f.remote, say: x => said.push(x), hub, hands })
       return () => null
     },
   })
   t.after(() => { offs.forEach(off => off()); m.unmount() })
   const tick = async ms => { t.mock.timers.tick(ms); await flush() }
-  const bell = async () => { for (const fn of bells) fn(); await flush() }
+  const bell = async p => { for (const fn of bells) fn(p); await flush() }
   const show = async next => { current.value = next; await flush() }
   const rosterIs = async next => { list.value = next; await flush() }
   return { ...f, ask, said, toggled, tick, bell, show, rosterIs, win }
@@ -166,6 +167,120 @@ test('名單大手（#3087）：看過是紅的那位，切走後還在等就維
   await a.show(other)
   await a.bell()
   assert.equal(a.ask.handOf(theirs), 'normal', '換成一般的框，不沿用之前的紅')
+})
+
+// #3101 名單上沒點開的夥伴：紅黃要和點進去的框一致
+const own1 = { ...mine, psm: waiting }
+const own2 = { ...mine2, psm: waiting }
+const away1 = { ...theirs }
+const away2 = { ...theirs, id: 'f4', partnerId: PID2 }
+const RED_ID = REMOTE_ID.replace(/5$/, '9')
+// 一輪一輪走：同一次快轉裡的非同步工作要等快轉完才跑
+const rounds = async (a, n = 1) => { for (let i = 0; i < n; i++) await a.tick(LOCAL_ASK_MS) }
+const HALF_MINUTE = POLL_MS / LOCAL_ASK_MS
+
+test('#3101 自己這台沒點開的：照框的內容分紅黃，不打後台', async t => {
+  const a = start(t, { friend: null, roster: [own1, own2], hands: true })
+  a.world.offers = { [PID]: { ...offer(), complete: false }, [PID2]: offer() }
+  await rounds(a)
+  assert.deepEqual([a.ask.handOf(own1), a.ask.handOf(own2)], ['danger', 'normal'])
+  assert.equal(a.seen.listed, 0)
+  a.world.offers = { [PID]: offer(), [PID2]: offer() }
+  await rounds(a)
+  assert.equal(a.ask.handOf(own1), 'normal', '換成一般的框就轉回黃')
+})
+
+test('#3101 別台沒點開的：一次拿全部分紅黃；同一位換了框，門鈴一響跟著換', async t => {
+  const a = start(t, { friend: null, roster: [away1, away2], hands: true })
+  a.world.requests = [remoteRow({ complete: false }), remoteRow({ id: RED_ID, partner_id: PID2 })]
+  await rounds(a)
+  assert.deepEqual([a.ask.handOf(away1), a.ask.handOf(away2), a.seen.listed], ['danger', 'normal', 1])
+  a.world.requests = [remoteRow(), remoteRow({ id: RED_ID, partner_id: PID2, complete: false })]
+  await a.bell()
+  await rounds(a, HALF_MINUTE)
+  assert.deepEqual([a.ask.handOf(away1), a.ask.handOf(away2), a.seen.listed], ['normal', 'danger', 2])
+})
+
+test('#3101 門鈴的上限：同一批最多再問三次、兩次至少隔半分鐘；在等的人變了才歸零', async t => {
+  const a = start(t, { friend: null, roster: [away1], hands: true })
+  a.world.requests = []
+  await rounds(a)
+  assert.equal(a.seen.listed, 1)
+  await a.bell()
+  await rounds(a, HALF_MINUTE - 2)
+  assert.equal(a.seen.listed, 1, '半分鐘內不再問')
+  await rounds(a, 2)
+  assert.equal(a.seen.listed, 2)
+  for (let i = 0; i < 8; i++) { await a.bell(); await rounds(a, HALF_MINUTE) }
+  assert.equal(a.seen.listed, 1 + BELL_ASKS)
+  await a.rosterIs([{ ...away1, psm: `背景工作 1 件・${waiting}` }])
+  await a.bell()
+  await rounds(a, HALF_MINUTE)
+  assert.equal(a.seen.listed, 1 + BELL_ASKS, '同一位只是畫面字變了，不歸零')
+  await a.rosterIs([away1, away2])
+  await rounds(a, HALF_MINUTE)
+  assert.equal(a.seen.listed, 2 + BELL_ASKS, '多了一位：問一次')
+  for (let i = 0; i < 8; i++) { await a.bell(); await rounds(a, HALF_MINUTE) }
+  assert.equal(a.seen.listed, 2 + BELL_ASKS * 2)
+})
+
+test('#3101 沒人在等：門鈴怎麼響都不問', async t => {
+  const a = start(t, { friend: null, roster: [{ ...own1, psm: '' }, { ...away1, psm: '' }], hands: true })
+  for (let i = 0; i < 4; i++) { await a.bell(); await rounds(a, HALF_MINUTE) }
+  assert.deepEqual([a.seen.listed, a.seen.offered], [0, []])
+})
+
+test('#3101 視窗藏著不問；叫回來才問', async t => {
+  const a = start(t, { friend: null, roster: [own1, away1], hands: true })
+  a.win.shown = false
+  for (let i = 0; i < 4; i++) { await a.bell(); await rounds(a, HALF_MINUTE) }
+  assert.deepEqual([a.seen.listed, a.seen.offered], [0, []])
+  a.win.shown = true
+  await rounds(a)
+  assert.deepEqual([a.seen.listed, a.seen.offered], [1, [PID]])
+})
+
+test('#3101 收信、名單的門鈴不算', async t => {
+  const a = start(t, { friend: null, roster: [away1], hands: true })
+  await rounds(a)
+  for (const kind of ['mail', 'roster']) { await a.bell({ kind }); await rounds(a, HALF_MINUTE) }
+  assert.equal(a.seen.listed, 1)
+})
+
+test('#3101 沒登入不問後台', async t => {
+  const a = start(t, { friend: null, roster: [away1], signedIn: () => false, hands: true })
+  await rounds(a, HALF_MINUTE)
+  assert.equal(a.seen.listed, 0)
+})
+
+test('#3101 沒有名單的對話視窗不另外拿', async t => {
+  const a = start(t, { friend: null, roster: [own1, away1] })
+  await rounds(a, HALF_MINUTE)
+  assert.deepEqual([a.seen.listed, a.seen.offered], [0, []])
+})
+
+test('#3101 問的期間那位已經選完：下一個框不沿用', async t => {
+  const a = start(t, { friend: null, roster: [away1], hands: true })
+  a.remote.permReqList = async () => {
+    void a.rosterIs([{ ...away1, psm: '' }])   // 名單在回應回來前就換了
+    return { requests: [remoteRow({ complete: false })], recent: [] }
+  }
+  await rounds(a, 2)
+  await a.rosterIs([away1])
+  assert.equal(a.ask.handOf(away1), 'normal')
+})
+
+test('#3101 看過一般的框、離開後同一位又跳要小心的：名單轉紅', async t => {
+  const a = start(t, { friend: away1, roster: [away1], hands: true })
+  await a.bell({ kind: 'mail' })
+  await rounds(a)
+  await a.show(null)
+  a.world.requests = [remoteRow({ id: RED_ID, complete: false })]
+  await a.bell()
+  await rounds(a, HALF_MINUTE)
+  await a.rosterIs([{ ...away1 }])
+  await rounds(a, HALF_MINUTE)
+  assert.equal(a.ask.handOf(away1), 'danger')
 })
 
 test('換去看別則再回來：框重新出現、要重新等延遲啟用', async t => {
@@ -329,6 +444,7 @@ test('守門：電腦兩頁有接畫面（對話框蓋著）與登入狀態', ()
   assert.match(read('pages/list/core-roster.mjs'), /emit\('asn:state', \{[^\n]*signedIn: reloginBar\.signedIn/, '分開的對話視窗拿得到登入狀態')
   assert.match(list, /watch\(\(\) => reloginBar\.signedIn, \(\) => sync\(\)\)/)
   assert.match(list, /useDeskAsk\(\{[^}]*hub: core\.hub/, '合併模式聽得到門鈴')
+  assert.match(merged, /say, hub, hands: true,/, '名單那一頁：沒點開的也分紅黃（#3101）')
   assert.match(merged, /say, hub,/)
   assert.match(chat, /say: barRecord, hub: eventHub/, '分開視窗聽得到門鈴')
   for (const [page, html] of [['list', read('pages/list/list.html')], ['chat', read('pages/chat/chat.html')]]) {
