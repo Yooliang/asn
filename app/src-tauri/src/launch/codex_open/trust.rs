@@ -1,0 +1,32 @@
+//! 開 Codex 夥伴前，只在「這一次啟動」把工作資料夾當成已信任（#3113），比照 Claude 的 pretrust、pi 的 `--approve`。
+//! 不這樣做的話，沒信任過的資料夾一開就停在「信不信任」的詢問畫面，夥伴一直連不上。
+//! 用 `-c` 啟動參數，不寫進使用者的 config.toml（Codex 0.153.4 實測）。
+
+use super::{is_string_form, shell_quote};
+
+/// 放不進 TOML 單引號字串、或經 `cmd /c` 會被當成指令符號的字元
+const UNSAFE: [char; 8] = ['\'', '"', '&', '<', '>', '|', '^', '%'];
+
+/// 把信任這個資料夾的 `-c` 插在 `resume` 之前（沒有就放最後）。放不進命令列的路徑不加：Codex 照舊自己問
+pub(super) fn add_trust(args: &mut Vec<String>, command: &str, cwd: &str, windows: bool, log: &dyn Fn(String)) {
+    // 使用者在啟動設定自己寫了 projects 的覆寫：照他的
+    if args.iter().any(|a| a.starts_with("projects=") || a.starts_with("projects.") || a.contains(" projects=")) {
+        return;
+    }
+    let mut dir = crate::launch::local::strip_verbatim_prefix(cwd);
+    if windows {
+        dir = dir.replace('/', "\\"); // Codex 用反斜線的路徑比對，斜線寫法認不得
+    }
+    if dir.is_empty() || dir.chars().any(|c| c.is_control() || UNSAFE.contains(&c)) {
+        log(format!("[Codex 開窗] 工作資料夾的路徑有放不進啟動參數的字元，沒有先設成信任：{dir}"));
+        return;
+    }
+    let value = format!("projects={{'{dir}'={{trust_level='trusted'}}}}");
+    if is_string_form(command, args) {
+        let at = args[1].rfind(" resume ").unwrap_or(args[1].len());
+        args[1].insert_str(at, &format!(" -c {}", shell_quote(&value)));
+    } else {
+        let at = args.iter().position(|a| a == "resume").unwrap_or(args.len());
+        args.splice(at..at, ["-c".to_string(), value]);
+    }
+}
