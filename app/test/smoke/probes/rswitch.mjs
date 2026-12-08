@@ -2,12 +2,13 @@
 // 用假後台走一次成功與失敗：按那一列的「切換」→ 鈕變「切換中…」→ 結果句出現在「那一列正下方」（成功綠、失敗紅），沒有跳框；
 // 成功時卡片頂端出現「使用中」、那一列的鈕變「使用中」。不放截圖（不進 ui-shots-diff）。
 import { CATCH_END_JS, SLEEP_JS, VIS_OFFSET_JS, openSettingRowJs } from '../smoke-probe-js.mjs'
+import { BAD_REQUEST_TEXT, OFFLINE_TEXT } from '../../../ui/lib/notice/plain-errors.mjs'
 
-export const rswitchProbeSource = ({ rswitch, mode, mail, label, open = '' }) => `(async () => {
+export const rswitchProbeSource = ({ rswitch, mode, mail, label, open = '', say = '' }) => `(async () => {
   try {
   ${SLEEP_JS}
   ${VIS_OFFSET_JS}
-  const mobile = ${JSON.stringify(rswitch)} === 'mobile', mode = ${JSON.stringify(mode)}, mail = ${JSON.stringify(mail)}, label = ${JSON.stringify(label)}, open = ${JSON.stringify(open)};
+  const mobile = ${JSON.stringify(rswitch)} === 'mobile', mode = ${JSON.stringify(mode)}, mail = ${JSON.stringify(mail)}, label = ${JSON.stringify(label)}, open = ${JSON.stringify(open)}, say = ${JSON.stringify(say)};
   // #2698：電腦與手機同一個帳號卡元件、同一份標記（結果句 .dv-devres 緊接在被按那一列 .asn-acct-dev 後面）；卡片頂端沒有「使用中」標籤了
   const S = { card: (mobile ? '.m-dv-my' : '.dv-my') + ' .asn-acct', mail: '.asn-acct-mail', row: '.asn-acct-dev', btn: '.dv-devbtn', res: '.dv-devres' };
   ${openSettingRowJs('b', 'x')}
@@ -44,7 +45,7 @@ export const rswitchProbeSource = ({ rswitch, mode, mail, label, open = '' }) =>
   const want = mode === 'ok' ? 'ok' : 'fail';
   if (!res.classList.contains(want)) return { ok: false, why: '結果句不是 ' + want + '：' + res.className + '「' + res.textContent.trim() + '」' };
   const text = res.textContent.trim();
-  const expected = mode === 'ok' ? '已切換，' + name + ' 現在用這個帳號。' : '沒有切換成功：' + (mobile ? '那台的 ASN 尚未開啟。' : '找不到這個帳號的登入檔。');
+  const expected = mode === 'ok' ? '已切換，' + name + ' 現在用這個帳號。' : '沒有切換成功：' + (say || (mobile ? '那台的 ASN 尚未開啟。' : '找不到這個帳號的登入檔。'));
   if (text !== expected) return { ok: false, why: '結果句寫「' + text + '」，應為「' + expected + '」' };
   // 位置：緊接在被按那一列之後、下一列之前；整張卡只有這一句
   if (res.previousElementSibling !== row) return { ok: false, why: '結果句不是緊接在被按的那一列後面' };
@@ -66,7 +67,7 @@ export const rswitchProbeSource = ({ rswitch, mode, mail, label, open = '' }) =>
     if (card.querySelector('.asn-acct-head').textContent.includes('使用中')) return { ok: false, why: '成功後卡片標頭冒出「使用中」標籤（#2698 拿掉了）' };
   } else {
     if (bt !== '切換' || btn.disabled) return { ok: false, why: '失敗後鈕應回到可按的「切換」，現在是「' + bt + '」' + (btn.disabled ? '（不能按）' : '') };
-    await sleep(7000);
+    if (!say) await sleep(7000);   // 「失敗句不自己消失」原有兩個情境驗過，另外三種手機錯誤不再各等 7 秒
     if (![...document.querySelectorAll(S.res)].some(vis)) return { ok: false, why: '失敗句不該自己消失（要留到再按一次）' };
   }
   const info = (mobile ? '手機' : '電腦') + ' ' + mode + '：結果句「' + text + '」在列下 ' + Math.round(r.top - k.bottom) + 'px、寬 ' + Math.round(r.width) + 'px、顏色 ' + color + '、鈕 ' + [...seen].join('→') + '→' + bt;
@@ -77,11 +78,22 @@ const base = { signedIn: true }
 const desk = (name, mode) => ({ name, page: 'pages/list/list.html', state: { ...base, devicesPage: true, roster: 'resets', rswitch: 'desktop-' + mode }, ready: '#app.win .dv-my .asn-acct', probe: { rswitch: 'desktop', mode, mail: 'me@example.com' } })
 const phone = (name, mode) => ({ name, page: 'pages/m/m.html', state: { ...base, mnoself: 'android', rswitch: 'mobile-' + mode }, ready: '#app.m .m-row-btn', probe: { rswitch: 'mobile', mode, mail: 'me@example.com', open: '帳號' } })
 
+// 手機另外三種失敗（#2721）：後台沒回切換編號、送出的內容不合格、連線中斷。畫面只能是白話，不能露出動作名與英文原因
+const PHONE_ERRORS = {
+  noid: { reply: { android_acct_switch: {} }, say: '後台沒有收到這次切換，請稍後再試。' },
+  badreq: { reply: { __fail: { android_acct_switch: 'acct_switch HTTP 400 bad_request' } }, say: BAD_REQUEST_TEXT },
+  offline: { reply: { __fail: { android_acct_switch: 'acct_switch 連線失敗：error sending request（連線階段：tcp connect error: os error 10061）' } }, say: `${OFFLINE_TEXT}。` },
+}
+const phoneError = ([key, e]) => {
+  const s = phone(`m-acct-switch-${key}`, 'fail')
+  return { ...s, state: { ...s.state, rswitch: `mobile-${key}` }, probe: { ...s.probe, say: e.say } }
+}
+
 export default {
   key: 'rswitch',
   kind: '帳號卡設備列切換結果原位顯示檢查',
   source: probe => rswitchProbeSource(probe),
-  scenarios: [desk('list-acct-switch-ok', 'ok'), desk('list-acct-switch-fail', 'fail'), phone('m-acct-switch-ok', 'ok'), phone('m-acct-switch-fail', 'fail')],
+  scenarios: [desk('list-acct-switch-ok', 'ok'), desk('list-acct-switch-fail', 'fail'), phone('m-acct-switch-ok', 'ok'), phone('m-acct-switch-fail', 'fail'), ...Object.entries(PHONE_ERRORS).map(phoneError)],
   table: scenario => {
     const k = scenario.state?.rswitch
     if (!k) return undefined
@@ -97,6 +109,7 @@ export default {
       android_acct_switch: { id: 's1' },
       android_acct_status: { switches: [{ id: 's1', status: 'ok' }] },
       ...(k === 'mobile-fail' ? { __fail: { android_acct_switch: 'android_acct_switch HTTP 409 asn_offline' } } : {}),
+      ...(PHONE_ERRORS[k.slice('mobile-'.length)]?.reply ?? {}),
     }
   },
 }

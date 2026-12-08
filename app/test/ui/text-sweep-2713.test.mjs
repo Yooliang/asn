@@ -75,7 +75,7 @@ test('_2702_送出內容不合格_夥伴操作與帳號切換同一句_不接重
   assert.match(BAD_REQUEST_TEXT, /更新到最新版/); assert.match(BAD_REQUEST_TEXT, /告訴管理者/); assert.doesNotMatch(BAD_REQUEST_TEXT, /不合格|再按|重試/)
   const friend = { node: 'H', agent: '小文', partnerId: PID('H', '小文'), status: 'online', engine: 'claude' }
   const v = await quietInfo(() => runPartnerOp({ partnerOp: async () => { throw new Error('partner_op HTTP 400 bad_request') } }, friend, 'rename', { newName: '新名' }))
-  assert.equal(v.text, BAD_REQUEST_TEXT); assert.equal(v.noRetry, true, '再按一次不會好，手機不接「再按一次就會重試」')
+  assert.equal(v.text, `沒有成功：${BAD_REQUEST_TEXT}`); assert.equal(v.noRetry, true,'再按一次不會好，手機不接「再按一次就會重試」')
   // 暫時性的失敗照舊可重試
   const t = await quietInfo(() => runPartnerOp({ partnerOp: async () => { throw new Error('partner_op HTTP 500 internal') } }, friend, 'rename', { newName: '新名' }))
   assert.ok(!t.noRetry)
