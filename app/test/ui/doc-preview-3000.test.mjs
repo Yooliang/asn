@@ -26,10 +26,9 @@ const paper = m => viewer(m)?.querySelector('.doc-paper') ?? null
 const note = m => viewer(m)?.querySelector('.pv-msg')?.textContent.trim() ?? ''
 const saveBtn = m => viewer(m).querySelector('.pv-save')
 
-test('只有 md 與 pdf 能預覽：圖片、其他檔案維持原本的行為', () => {
+test('只有 md 檔能預覽：圖片、pdf、其他檔案維持原本的行為', () => {
   assert.equal(previewKind(md()), 'md')
-  assert.equal(previewKind(md({ mime: 'application/pdf' })), 'pdf')
-  for (const p of [md({ mime: 'text/plain' }), md({ mime: 'toString' }), md({ kind: 'image' }), null]) assert.equal(previewKind(p), null)
+  for (const p of [md({ mime: 'application/pdf' }), md({ mime: 'text/plain' }), md({ kind: 'image' }), null]) assert.equal(previewKind(p), null)
   assert.equal(fileCardMode({ preview: true, desk: true, reveal: true, open: true }), 'preview')
   assert.equal(fileCardHint({ preview: true }), '點一下預覽')
   assert.equal(fileCardMode({ desk: true, reveal: true, open: true }), 'open', '不能預覽的照舊')

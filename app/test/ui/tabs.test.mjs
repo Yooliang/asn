@@ -224,7 +224,7 @@ test('守門：廣告大頁的 iframe 一律 sandbox（空＝全部關）、不�
   assert.deepEqual(frameSrc, ['https://asnmessenger.web.app'], 'frame-src 只放官網')
   assert.ok(!/frame-src[^;]*\*/.test(csp))
   assert.match(csp, /img-src 'self' data:(;|$)/, 'img-src 不放寬')
-  assert.match(csp, /connect-src ipc: http:\/\/ipc\.localhost 'self'(;|$)/, '前端連不到外面：只有 IPC 與 App 自己帶的檔（pdf.js 讀字型要，#3000）')
+  assert.match(csp, /connect-src ipc: http:\/\/ipc\.localhost(;|$)/, '前端不能 fetch')
 })
 
 test('守門：大頁載入失敗或逾時、--shot 模式、沒有圖片時都退回樣板；線上內容不進 v-html', () => {

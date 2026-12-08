@@ -81,11 +81,6 @@
 .pv-body.pv-doc{overflow:auto;justify-content:flex-start;-webkit-overflow-scrolling:touch}
 .pv-body.pv-doc .pv-msg{order:-1}
 .pv-body .doc-paper{box-sizing:border-box;width:100%;max-width:760px;flex:none;padding:16px 20px;background:#fff;color:#1b2a3a;border-radius:4px;text-align:left;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
-/* pdf 頁面（lib/photo/pdf-pages.mjs）。置中用左右自動邊界：放大後比框寬時靠左排，左邊那一段才捲得到 */
-.pdf-pages{width:100%;max-width:760px;flex:none;margin:0 auto;display:flex;flex-direction:column;gap:8px;cursor:zoom-in;user-select:none;-webkit-user-select:none}
-.pdf-pages.zoomed{width:200%;max-width:1520px;cursor:zoom-out}
-.pdf-page{width:100%;background:#fff;color:#4a5d73;font-size:13px;text-align:center;overflow:hidden}
-.pdf-page canvas{display:block;width:100%;height:100%}
 .filecard{display:flex;align-items:center;gap:8px;max-width:300px;padding:6px 10px;border:1px solid #9bb8d6;border-radius:4px;background:#f4f8fc;cursor:pointer;text-align:left}
 .filecard:hover:not(:disabled){border-color:var(--accent);background:#eaf3fc}
 .filecard:disabled,.filecard.gone{cursor:default;opacity:.65}

@@ -11,7 +11,7 @@ import {
   SAVED_OK_TEXT, TEXT, actionItems, actsMode, autoFetchOk, bigButtonText, createFetchQueue, fileCardHint, fileCardMode, gridCell, inlineBox, inlineState,
   previewFileItems, remainText, revealOnlyItems, useGrid
 } from '../../photo/photo-inline.mjs'
-import { DOC_EMPTY, DOC_MAX_BYTES, DOC_TOO_BIG, dataUrlBytes, docText, previewKind } from '../../photo/doc-preview.mjs'
+import { DOC_EMPTY, DOC_MAX_BYTES, DOC_TOO_BIG, docText, previewKind } from '../../photo/doc-preview.mjs'
 import { renderDocument } from '../markdown.mjs'
 import { createSavedStates } from '../../photo/saved-state.mjs'
 import { fetchLogLine, locate, navState, photoSeq, stepIndex, stepLogLine, swipeDir } from '../../photo/photo-nav.mjs'
@@ -19,7 +19,7 @@ import { shotFileName } from '../../photo/shot.mjs'
 import { clearAndFocus, focusCompose } from './focus.mjs'
 import { BAR_PRIORITY } from '../../status/bar-status.mjs'
 
-const { ref, onMounted, onBeforeUnmount, nextTick, reactive, computed, onUpdated, watch, markRaw } = Vue
+const { ref, onMounted, onBeforeUnmount, nextTick, reactive, computed, onUpdated, watch } = Vue
 // 看過的大圖：同一個畫面裡再點同一張不必再跨到 Rust（#1493）。登入、登出時清掉（photo.mjs）
 const recentShown = shownPhotos
 
@@ -300,29 +300,21 @@ export function usePanePhoto({ props, emit, draft, pickerOpen, msgsEl, composeEl
       zoomer.reset()
       const msg = props.log.find(m => m?.photos?.some(x => x.id === p.id))
       const at = msg && Number.isFinite(msg.t) ? `${whoOf(msg)}　${fmtDate(msg.t)}` : ''
-      viewer.value = { id: p.id, name: p.name, title: p.name, thumb: '', src: '', doc: { html: '' }, pdf: null, msg: '', busy: false, n: 1, total: 1, who: '', at }
-      const kind = previewKind(p)
-      if (kind === 'md' && p.bytes > DOC_MAX_BYTES) { viewer.value.msg = DOC_TOO_BIG; return }
+      viewer.value = { id: p.id, name: p.name, title: p.name, thumb: '', src: '', doc: { html: '' }, msg: '', busy: false, n: 1, total: 1, who: '', at }
+      if (p.bytes > DOC_MAX_BYTES) { viewer.value.msg = DOC_TOO_BIG; return }
       viewer.value.msg = TEXT.loading
       const t0 = Date.now()
       const still = () => viewer.value?.id === p.id
       try {
         const r = await props.photoApi.fetch(p.id, expiryMs(p))
-        console.info(fetchLogLine(true, Date.now() - t0))
-        if (kind === 'pdf') {   // 位元組不要被 Vue 包成代理（要整塊交給 pdf.js）；「載入中…」等畫頁那邊回報了才收
-          const bytes = markRaw(dataUrlBytes(r.data_url))
-          if (still()) viewer.value.pdf = bytes
-          return
-        }
         const html = renderDocument(docText(r.data_url))
+        console.info(fetchLogLine(true, Date.now() - t0))
         if (still()) { viewer.value.doc = { html }; viewer.value.msg = html ? '' : DOC_EMPTY }
       } catch (e) {
         console.info(fetchLogLine(false, Date.now() - t0, e))
         if (still()) viewer.value.msg = plainMessage(e)
       }
     }
-    const pdfReady = () => { if (viewer.value?.msg === TEXT.loading) viewer.value.msg = '' }
-    const pdfFail = text => { if (viewer.value) { viewer.value.pdf = null; viewer.value.msg = text } }
     // 同一個對話（或群組）的照片串（#1728）：只看這個畫面的 log，依信件時間排；看圖開著時新訊息進來也會跟著更新張數
     const whoOf = m => (m.k === 'me' ? plain(props.me.nick) : plain(m.who || props.friend.nick))
     const seqNow = () => photoSeq(props.log, { who: whoOf, now: Date.now() })
@@ -376,6 +368,6 @@ export function usePanePhoto({ props, emit, draft, pickerOpen, msgsEl, composeEl
       fileEl, photoBusy, pickPhoto, camEl, openCamera, pickCamera, cameraMissed, onPaste, shotOk,
       annot, startShot, annotDone, annotCancel, viewer, viewerHere, viewerOpen, zoom, zoomer, pvStyle, expired, revealSaved, openSaved,
       wantInline, imgsOf, filesOf, picState, picSrc, picBox, picActs, picNote, picBig, gridCellPx, attItems, fileItems, fileHint,
-      actPhoto, openPhoto, stepViewer, swipeDown, swipeUp, swipeCancel, saveViewer, closeViewer, pdfReady, pdfFail
+      actPhoto, openPhoto, stepViewer, swipeDown, swipeUp, swipeCancel, saveViewer, closeViewer
     }
 }
