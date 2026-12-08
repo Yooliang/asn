@@ -1,5 +1,5 @@
 // 冒煙探測「手機看大圖返回鍵檢查」（probe.photoBack）。test/smoke/probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
-import { AT_JS, HISTORY_DEPTH_GUARD_JS, HISTORY_IDX_JS, OK_CATCH_END_JS, ON_TAB_JS, SLEEP_JS, realRetJs } from '../smoke-probe-js.mjs'
+import { AT_JS, HISTORY_DEPTH_GUARD_JS, HISTORY_IDX_JS, OK_CATCH_END_JS, ON_TAB_JS, SLEEP_JS, pollJs, realJs } from '../smoke-probe-js.mjs'
 
 // mode＝'mouse'（滾輪、拖曳、雙擊）或 'touch'（雙指捏合、點兩下）；最後關掉再打開要回到原本大小。全部用真的輸入（__smokeInput）
 // 手機看大圖按返回鍵（#1537）：看圖是蓋在對話上的一層浮層（跟離線名單同一套）。開＝記錄多一筆；系統返回鍵（history.back，實機的返回鍵就是這個）
@@ -7,8 +7,9 @@ import { AT_JS, HISTORY_DEPTH_GUARD_JS, HISTORY_IDX_JS, OK_CATCH_END_JS, ON_TAB_
 export const photoBackProbeSource = () => `(async () => {
   try {
   ${SLEEP_JS}
-  ${realRetJs(400)}
+  ${realJs(400)}
   ${AT_JS}
+  ${pollJs('waitFor', 50)}
   ${HISTORY_IDX_JS}
   const pv = () => document.querySelector('.photo-viewer');
   const img = () => document.querySelector('.photo-viewer img.pv-img');
@@ -47,7 +48,8 @@ export const photoBackProbeSource = () => `(async () => {
   bad = await open('縮放前'); if (bad) return { ok: false, why: bad };
   const w0 = img().getBoundingClientRect().width;
   await real({ pinch: [...at(img()), 80, 200] });
-  if (!(img().getBoundingClientRect().width > w0 * 1.5)) return { ok: false, why: '雙指捏合沒有放大，縮放中返回的情況沒測到' };
+  // 等捏合整個生效（指距 80 → 200＝2.5 倍）再按返回；固定等一下就量，機器忙的時候手勢才做一半（asn#2357）
+  if (!(await waitFor(() => img().getBoundingClientRect().width > w0 * 2.4))) return { ok: false, why: '雙指捏合沒有放大，縮放中返回的情況沒測到：' + w0 + ' → ' + img().getBoundingClientRect().width };
   history.back(); bad = await closed('縮放中按系統返回鍵'); if (bad) return { ok: false, why: bad };
   ${OK_CATCH_END_JS}`
 
