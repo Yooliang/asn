@@ -131,7 +131,7 @@ fn 名單_一個資料夾讀不開_另一邊照常更新_那邊原有的列保�
     assert_eq!(marked, vec!["甲"]);
     // 沿用的記錄不能拿來關或重開視窗
     #[cfg(target_os = "linux")]
-    assert_eq!(crate::launch::switch::resolve(&crate::launch::switch::RealOs, f.sessions(), 11, Some("sid-甲")).err().as_deref(), Some("暫時讀不到這個視窗的資料，請稍後再試"));
+    assert_eq!(crate::launch::switch::resolve(&crate::launch::switch::RealOs, f.sessions(), 11, Some("sid-甲")).err().as_deref(), Some("暫時讀不到這個視窗的資料，請稍後再試。若持續如此，請到那台電腦檢查"));
     // 沿用的視窗其實結束了：判活濾掉
     let alive = crate::bridge::roster::read_sessions(f.sessions(), |p| p != 11, 0, "").unwrap();
     assert_eq!(alive.iter().map(|w| w.name.as_str()).collect::<Vec<_>>(), vec!["丙"]);
@@ -204,4 +204,93 @@ fn 對話檔_在哪個設定資料夾都找得到_接回用對話現名() {
         let rn = crate::launch::resume_name::resume_name(&projects, "sid-1", Some("/w/p"), "存檔名");
         assert_eq!((rn.name.as_str(), rn.pass_n), ("現名", false), "{in_custom}");
     }
+}
+
+/// 弄成「這一個檔讀不開」：原地放同名的資料夾（不靠權限，以 root 跑也一樣；非 unix 也讀不開）
+fn break_file(path: &Path) {
+    let _ = std::fs::remove_file(path);
+    std::fs::create_dir_all(path).unwrap();
+}
+
+fn set_written(path: &Path, at: std::time::SystemTime) {
+    std::fs::File::open(path).unwrap().set_times(std::fs::FileTimes::new().set_modified(at)).unwrap();
+}
+
+/// 一定早於這個測試程序的啟動時間
+fn long_ago() -> std::time::SystemTime {
+    std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000_000)
+}
+
+/// 沒有任何程序會用到的編號
+const DEAD: u32 = u32::MAX - 1;
+
+#[test]
+fn 讀不開的檔_程序沒在跑就是殘檔_名單完整_喚醒照常() {
+    let f = Fake::new();
+    window(&f.default_root(), 22, "乙", 1);
+    transcript(&f.default_root(), "sid-new", "甲");
+    for name in [format!("{DEAD}.json"), "不是編號.json".to_string()] {
+        break_file(&f.default_root().join("sessions").join(name));
+    }
+    assert_eq!(names(&f.sessions()), Some(vec!["乙".to_string()]));
+    assert!(complete(&f.sessions()));
+    assert!(!may_be_open_unseen(&f.sessions(), "sid-new"));
+    assert!(record_of(&f.sessions(), DEAD, |_| true).is_none());
+    // 讀到過、後來讀不開而程序已結束：不沿用
+    window(&f.default_root(), DEAD - 1, "走了", 1);
+    assert_eq!(names(&f.sessions()).unwrap().len(), 2);
+    break_file(&f.default_root().join("sessions").join(format!("{}.json", DEAD - 1)));
+    assert_eq!(names(&f.sessions()), Some(vec!["乙".to_string()]));
+    assert!(record_of(&f.sessions(), DEAD - 1, |_| true).is_none());
+}
+
+#[cfg(unix)]
+#[test]
+fn 讀不開的檔_程序還在跑_好檔照出_只擋可能開在它那裡的對話() {
+    let f = Fake::new();
+    window(&f.default_root(), 22, "乙", 1);
+    let old = transcript(&f.default_root(), "sid-old", "舊");
+    set_written(&old, long_ago());
+    transcript(&f.default_root(), "sid-fresh", "剛寫過");
+    let held = f.default_root().join("sessions").join(format!("{}.json", std::process::id()));
+    break_file(&held);
+    assert_eq!(names(&f.sessions()), Some(vec!["乙".to_string()]));
+    assert_eq!(records(&f.sessions()).1, Coverage::Partial);
+    // 那個程序啟動之後沒寫過的對話：照常喚醒；寫過的可能就開在它那裡
+    assert!(!may_be_open_unseen(&f.sessions(), "sid-old"));
+    assert!(may_be_open_unseen(&f.sessions(), "sid-fresh"));
+    assert!(may_be_open_unseen(&f.sessions(), "sid-nowhere"));
+    // 其他視窗都關了：名單跟著變空，不停在舊的
+    std::fs::remove_file(f.default_root().join("sessions/22.json")).unwrap();
+    assert_eq!(names(&f.sessions()), Some(vec![]));
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn 讀不開的檔_編號已經換給別的程序_也是殘檔() {
+    let f = Fake::new();
+    window(&f.default_root(), 22, "乙", 1);
+    let reused = f.default_root().join("sessions").join(format!("{}.json", std::process::id()));
+    break_file(&reused);
+    set_written(&reused, long_ago());
+    assert!(complete(&f.sessions()));
+}
+
+/// 資料夾列得出檔名、卻進不去：什麼都不知道，不能當成沒有視窗
+#[cfg(unix)]
+#[test]
+fn 資料夾少了進入權限_仍算什麼都不知道() {
+    use std::os::unix::fs::PermissionsExt;
+    let f = Fake::new();
+    let dir = f.default_root().join("sessions");
+    window(&f.default_root(), std::process::id(), "甲", 1);
+    set_written(&transcript(&f.default_root(), "sid-old", "舊"), long_ago());
+    let mode = |m| std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(m)).unwrap();
+    mode(0o600);
+    // root 不受權限限制，這個情境做不出來
+    if std::fs::metadata(dir.join(format!("{}.json", std::process::id()))).is_err() {
+        assert_eq!(records(&f.sessions()).1, Coverage::Nothing);
+        assert!(may_be_open_unseen(&f.sessions(), "sid-old"));
+    }
+    mode(0o700);
 }

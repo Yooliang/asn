@@ -182,26 +182,56 @@ fn parse(path: PathBuf, text: &str) -> Option<Record> {
     Some(Record { value: serde_json::from_str(text).ok()?, path })
 }
 
-/// 一個資料夾的記錄。第二個值：None＝讀得到；Some(true)＝讀不開、有上次的內容；Some(false)＝讀不開、不知道裡面有什麼
-fn dir_records(dir: &Path) -> (Vec<(OsString, Record)>, Option<bool>) {
+/// 讀不開的 `<pid>.json` 還有沒有主人。沒有的是殘檔（例如用 sudo 開過一次留下的）。
+/// 判活和名單同一個出口（`heartbeat::session_alive`）；Windows 沒權限查的程序算活著。
+/// 程序比這個檔最後寫入的時間晚很多才建立＝編號換人了。查不了判活的平台一律當還在
+fn still_held(path: &Path, pid: u32) -> bool {
+    if !cfg!(any(windows, target_os = "linux")) {
+        return true;
+    }
+    let written = modified_ms(path).unwrap_or(0);
+    crate::heartbeat::session_alive(pid, 0) && crate::bridge::roster::same_process(written, crate::heartbeat::process_started_ms(pid))
+}
+
+fn modified_ms(path: &Path) -> Option<u64> {
+    let t = std::fs::metadata(path).and_then(|m| m.modified()).ok()?;
+    Some(t.duration_since(std::time::UNIX_EPOCH).ok()?.as_millis() as u64)
+}
+
+/// `<pid>.json` 的程序編號
+fn pid_of(path: &Path) -> Option<u32> {
+    path.file_stem()?.to_str()?.parse().ok()
+}
+
+/// 一個資料夾讀到的東西
+struct DirRead {
+    found: Vec<(OsString, Record)>,
+    /// None＝讀得到；Some(true)＝有讀不開的、但知道裡面的狀況；Some(false)＝讀不開、不知道裡面有什麼
+    unread: Option<bool>,
+    /// 資料夾本身讀得到時：讀不開、程序還在跑的那幾個檔的程序編號。整個資料夾讀不開＝None
+    hidden: Option<Vec<u32>>,
+}
+
+fn dir_records(dir: &Path) -> DirRead {
     let listed = std::fs::read_dir(dir).and_then(|rd| rd.collect::<std::io::Result<Vec<_>>>());
     let entries = match listed {
         Ok(v) => v,
         Err(e) if e.kind() == ErrorKind::NotFound => {
             note_failing(dir, None);
             last_of(dir, |l| l.files.clear());
-            return (Vec::new(), None);
+            return DirRead { found: Vec::new(), unread: None, hidden: Some(Vec::new()) };
         }
         Err(e) => {
             note_failing(dir, Some(&e));
             let old = last_of(dir, |l| l.files.clone());
             let has_old = !old.is_empty();
-            return (old.into_iter().filter_map(|(f, v)| Some((f.clone(), stale(dir.join(&f), v)?))).collect(), Some(has_old));
+            let found = old.into_iter().filter_map(|(f, v)| Some((f.clone(), stale(dir.join(&f), v)?))).collect();
+            return DirRead { found, unread: Some(has_old), hidden: None };
         }
     };
     let (mut out, mut now) = (Vec::new(), HashMap::new());
-    // 列得出檔名、檔卻讀不開（例如資料夾少了進入權限）也算讀不開
-    let (mut error, mut unknown) = (None, false);
+    // 列得出檔名、檔卻讀不開也算讀不開。`blind`＝連檔的資訊都拿不到（資料夾少了進入權限）
+    let (mut error, mut blind, mut hidden) = (None, false, Vec::new());
     for entry in entries {
         let (file, path) = (entry.file_name(), entry.path());
         if path.extension().is_none_or(|x| x != "json") {
@@ -216,21 +246,29 @@ fn dir_records(dir: &Path) -> (Vec<(OsString, Record)>, Option<bool>) {
             // 剛好刪掉了、內容壞掉：和以前一樣略過
             Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::InvalidData) => {}
             Err(e) => {
+                // 不是 `<pid>.json` 的不是視窗記錄；程序沒在跑的是殘檔。都略過、不算不完整
+                let Some(pid) = pid_of(&path).filter(|&p| still_held(&path, p)) else {
+                    log_once(format!("[Claude 資料夾] 讀不開、也沒有對應的執行中程序，略過：{}（{e}）", path.display()));
+                    continue;
+                };
+                log_once(format!("[Claude 資料夾] 讀不開執行中視窗的記錄：{}（{e}）", path.display()));
                 error = Some(e);
+                hidden.push(pid);
                 match last_of(dir, |l| l.files.get(&file).cloned()) {
                     Some(v) => {
                         now.insert(file.clone(), v.clone());
                         out.extend(stale(path, v).map(|r| (file, r)));
                     }
-                    None => unknown = true,
+                    None => blind |= std::fs::metadata(&path).is_err(),
                 }
             }
         }
     }
     note_failing(dir, error.as_ref());
     last_of(dir, |l| l.files = now);
-    let unread = error.map(|_| !unknown);
-    (out, unread)
+    // 只是個別的檔讀不開：資料夾照樣算讀到了，名單跟著其他檔更新
+    let unread = error.map(|_| !blind || !out.is_empty());
+    DirRead { found: out, unread, hidden: (!blind).then_some(hidden) }
 }
 
 /// 這次讀的完整程度
@@ -251,7 +289,7 @@ pub(crate) fn records(dirs: &Dirs) -> (Vec<Record>, Coverage) {
     let mut at: HashMap<OsString, usize> = HashMap::new();
     let (mut failed, mut known) = (false, false);
     for dir in dirs.iter() {
-        let (found, unread) = dir_records(dir);
+        let DirRead { found, unread, .. } = dir_records(dir);
         failed |= unread.is_some();
         // 不存在的資料夾不算「讀到了」：唯一有東西的那個讀不開時，不能拿空名單蓋掉舊的
         known |= unread.unwrap_or_else(|| dir.is_dir());
@@ -282,27 +320,34 @@ pub(crate) fn complete(dirs: &Dirs) -> bool {
     records(dirs).1 == Coverage::Complete
 }
 
-/// 喚醒前問：這段對話是不是可能正開在讀不開的資料夾那邊。
-/// 有資料夾讀不開，而且對話檔不在任何讀得開的那幾邊，就是「可能」（開第二個視窗會互相覆蓋）
+/// 喚醒前問：這段對話是不是可能正開在讀不到的地方（開第二個視窗會互相覆蓋）。
+/// 名單不完整時，要有一個資料夾能擔保這段對話沒開在讀不到的那邊，才不是「可能」：
+/// 對話檔在它那邊，而且它全部讀得開；或只有個別執行中視窗的記錄讀不開、對話檔在那些程序啟動之後沒寫過
 pub(crate) fn may_be_open_unseen(dirs: &Dirs, session: &str) -> bool {
-    !complete(dirs)
-        && !dirs.iter().filter(|d| d.is_dir() && dir_records(d).1.is_none()).any(|d| {
-            let projects = Dirs::from(d.parent().unwrap_or(d).join("projects"));
-            let found = crate::launch::resume::transcript_files(&projects, session, None).next().is_some();
-            found
-        })
+    !complete(dirs) && !dirs.iter().filter(|d| d.is_dir()).any(|d| rules_out(d, session))
+}
+
+fn rules_out(dir: &Path, session: &str) -> bool {
+    let Some(hidden) = dir_records(dir).hidden else { return false };
+    // 最早啟動的那個讀不到的程序；有一個查不到啟動時間就無法擔保
+    let Some(since) = hidden.iter().try_fold(u64::MAX, |a, &p| crate::heartbeat::process_started_ms(p).map(|s| a.min(s))) else { return false };
+    let projects = Dirs::from(dir.parent().unwrap_or(dir).join("projects"));
+    let mut files = crate::launch::resume::transcript_files(&projects, session, None).peekable();
+    files.peek().is_some() && files.all(|f| hidden.is_empty() || (std::fs::File::open(&f).is_ok() && modified_ms(&f).is_some_and(|m| m < since)))
 }
 
 /// `may_be_open_unseen` 擋下時回的話
-pub(crate) const UNSEEN_REFUSAL: &str = "暫時讀不到這段對話有沒有開著，沒有開新視窗。請稍後再試";
+pub(crate) const UNSEEN_REFUSAL: &str = "暫時讀不到這段對話有沒有開著，沒有開新視窗。請稍後再試。若持續如此，請到那台電腦檢查";
 
-/// 指定程序編號的那一筆（`<pid>.json`）：只看 `accept` 收的，多筆取較新的。檔讀不開時沿用上次讀到的
+/// 指定程序編號的那一筆（`<pid>.json`）：只看 `accept` 收的，多筆取較新的。檔讀不開、程序還在跑時沿用上次讀到的
 pub(crate) fn record_of(dirs: &Dirs, pid: u32, accept: impl Fn(&Value) -> bool) -> Option<Record> {
     let file = format!("{pid}.json");
     dirs.iter()
         .filter_map(|d| match std::fs::read_to_string(d.join(&file)) {
             Ok(text) => parse(d.join(&file), &text),
             Err(e) if e.kind() == ErrorKind::NotFound => None,
+            // 只有這個檔讀不開（資料夾沒事）而程序沒在跑：殘檔
+            Err(_) if std::fs::metadata(d.join(&file)).is_ok() && !still_held(&d.join(&file), pid) => None,
             Err(_) => last_of(d, |l| l.files.get(OsStr::new(&file)).cloned()).and_then(|v| stale(d.join(&file), v)),
         })
         .filter(|r| accept(&r.value))

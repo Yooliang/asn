@@ -45,3 +45,21 @@ fn _3061_喚醒_有資料夾讀不開而對話可能開在那邊_不開第二個
     assert_eq!((res.status, res.detail.as_str()), ("failed", crate::claude_dirs::UNSEEN_REFUSAL));
     assert!(r.launched().is_empty());
 }
+
+#[cfg(unix)]
+#[test]
+fn _3061_喚醒_只有個別記錄讀不開_不擋() {
+    // 沒在跑的殘檔；執行中的記錄（自己這個測試程序），而對話在它啟動之後沒寫過
+    for pid in [u32::MAX - 1, std::process::id()] {
+        let r = resume_rig(Opt::default());
+        // 原地放同名的資料夾＝這一個檔讀不開
+        std::fs::create_dir_all(r.sessions.join(format!("{pid}.json"))).unwrap();
+        let old = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000_000);
+        for f in crate::launch::resume::transcript_files(&crate::claude_dirs::Dirs::from(&r.projects), SID, None) {
+            std::fs::File::options().write(true).open(f).unwrap().set_times(std::fs::FileTimes::new().set_modified(old)).unwrap();
+        }
+        let res = r.ops.execute(&mk_op("resume", json!({ "name": "離線夥伴", "session_id": SID, "partner_id": rig_closed(&r, "claude", "離線夥伴", SID).to_string() })));
+        assert_ne!(res.detail, crate::claude_dirs::UNSEEN_REFUSAL, "{pid}");
+        assert!(!r.launched().is_empty(), "{pid}：{}", res.detail);
+    }
+}
