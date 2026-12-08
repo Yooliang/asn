@@ -59,7 +59,7 @@ test('錯誤原因翻成中文：沒有權限、不在線、對方沒這個帳�
   assert.match(acctErrorText('acct_list HTTP 404 not_found'), /找不到/)
   assert.match(acctErrorText('acct_list HTTP 404'), /還沒支援|更新/)
   assert.match(acctErrorText('尚未登入，無法切換電腦的帳號'), /尚未登入/)
-  assert.match(acctErrorText(new Error('連線失敗')), /連線失敗/)
+  assert.match(acctErrorText(new Error('連線失敗')), /連不上 ASN/)
   assert.match(acctErrorText(undefined), /失敗/)
   for (const e of ['acct_switch HTTP 403 forbidden', 'acct_switch HTTP 409 busy']) assert.doesNotMatch(acctErrorText(e), /[A-Za-z]{4,}/, `給人看的文字不夾英文：${e}`)
 })

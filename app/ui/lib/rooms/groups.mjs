@@ -5,7 +5,7 @@ import { isAsnWindow, isRelayRoom } from '../roster/roster.mjs'
 import { makeGroupActApi } from '../core/tauri.mjs'
 import { STATUS_NOTE, STATUS_RANK } from '../partner/partner-status.mjs'
 import { friendId, isPartnerId } from '../partner-id.mjs'
-import { BAD_REQUEST_TEXT, hasCjk } from '../notice/plain-errors.mjs'
+import { BAD_REQUEST_TEXT, OFFLINE_TEXT, hasCjk, isOffline } from '../notice/plain-errors.mjs'
 
 export const SEED_DEFAULT = 40            // 一對一升級成群組時，複製最後幾則當開頭紀錄（預設）
 export const SEED_MAX = 50
@@ -57,7 +57,7 @@ export function groupErrorText(raw) {
   const s = String(raw ?? '')
   for (const code of Object.keys(ERR)) if (new RegExp(`\\b${code}\\b`).test(s)) return ERR[code]
   if (/尚未登入/.test(s)) return ERR.unauthorized
-  if (/連線失敗|timeout|逾時/.test(s)) return '連不上 ASN，請檢查網路。'
+  if (isOffline(s)) return `${OFFLINE_TEXT}。`
   const h = /HTTP (\d{3})/.exec(s)
   if (h && HTTP_STATUS[h[1]]) return ERR[HTTP_STATUS[h[1]]]
   // Rust 端自己整理的中文格式錯誤（沒有代碼、沒有 HTTP）可以直接給人看
