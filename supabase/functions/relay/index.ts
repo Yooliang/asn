@@ -36,7 +36,7 @@ import { b64uBytes, sha256Hex } from "../_shared/signal.ts";
 import { json } from "../_shared/http_json.ts";
 import { NODE_ID_RE as ID_RE, UUID_RE as UUID } from "../_shared/id_format.ts";
 import { roomPostAgent, touchActive } from "../_shared/last_active.ts";
-import { handleNodeLaunchAction, LAUNCH_ACTIONS, sanitizeLauncher } from "../_shared/launch.ts";
+import { applyLauncher, handleNodeLaunchAction, LAUNCH_ACTIONS } from "../_shared/launch.ts";
 import { handleNodePartnerOpAction, PARTNER_OP_ACTIONS } from "../_shared/partner_ops.ts";
 import { ACCT_ACTIONS, handleAcctAction, requireSignedFlag } from "../_shared/account_switch.ts";
 import { handleQuotaRead, handleQuotaShare, QUOTA_READ_ACTION, QUOTA_SHARE_ACTIONS } from "../_shared/quota_read.ts";
@@ -375,12 +375,11 @@ async function handle(req: Request): Promise<Response> {
     // 名單有變（忙碌／閒置／說明）：資料庫回同帳號其他設備的門鈴（已做 2 秒頻率限制），敲一下讓它們立刻重拉名單。舊資料庫沒這個鍵＝不敲
     for (const t of rosterBellTopics(data)) await ring(t, ROSTER_BELL);
     // 機器橋把本機 launcher.json 的摘要（profile 名、cwd 白名單、每小時上限）附在名單一起回報；沒帶 launcher 欄位就不動
+    let launcherExtra: Record<string, unknown> = {};
     if ("launcher" in b) {
-      const l = sanitizeLauncher(b.launcher);
-      if (l && "error" in l) return json(400, { error: "bad_request" });
-      const { data: ld, error: le } = await db.rpc("asn_relay_set_launcher", { p_node: me.id, p_launcher: l });
-      if (le) console.error(le);
-      else if (ld?.error) console.warn("set_launcher", me.id, ld.error);
+      const applied = await applyLauncher(async (fn, args) => await db.rpc(fn, args), me.id, b.launcher);
+      if (!applied) return json(400, { error: "bad_request" });
+      launcherExtra = applied;
     }
     // 這台設備的平台與「不開放開新夥伴」的原因（選填 platform／launch_closed_reason，0.2 H2；機器橋帶）。舊資料庫沒有這支函式只記 log，不影響名單
     if ("platform" in b || "launch_closed_reason" in b) {
@@ -435,7 +434,7 @@ async function handle(req: Request): Promise<Response> {
       // 視窗名單更新後：符合群組「自動收入」開頭字串的視窗自動入群，消失的標為離開（不是 AI 加人，是比對 roster）
       await syncNodeAuto(roomDeps(), me.id, plan.windows, { skipLeave: plan.skipLeave });
     }
-    return json(200, dropped.length ? { ok: true, count: data.count, dropped } : { ok: true, count: data.count });
+    return json(200, { ...(dropped.length ? { ok: true, count: data.count, dropped } : { ok: true, count: data.count }), ...launcherExtra });
   }
   // 視窗改名（#229）：用戶端明說 from→to，同節點在群組裡的成員記錄跟著改名。節點只取自金鑰；舊後台沒有這個動作＝用戶端收 404 靜默略過
   if (action === "window_rename" && req.method === "POST") {

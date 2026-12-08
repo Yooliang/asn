@@ -11,6 +11,7 @@ import { isValidModelId } from "./model_id.ts";
 import { PARTNER_ID_RE, PARTNER_NAME_MAX } from "./partner_name.ts";
 import { rpcCall } from "./rpc_call.ts";
 import { NODE_ID_RE, UUID_RE } from "./id_format.ts";
+import { type dbDropped, reasonCounts } from "./read_sync.ts";
 export const LAUNCH_NAME_RE = new RegExp(`^[A-Za-z0-9一-鿿][A-Za-z0-9一-鿿-]{0,${PARTNER_NAME_MAX - 1}}$`);
 export const FIRST_MESSAGE_MAX = 4000;
 export { NODE_ID_RE };
@@ -188,20 +189,71 @@ export function sanitizeModels(v: unknown): Json[] | null {
 export const ENGINE_RE = /^[a-z0-9][a-z0-9._-]{0,29}$/;
 
 const LAUNCH_MODES = new Set(["term", "background", "window"]);
-export function sanitizeLauncher(l: Json): Json | null | { error: string } {
+
+// 啟動設定摘要的上限，與資料庫 asn_relay_set_launcher 相同（超過任一項，資料庫整份不寫）。長度一律算字元（碼點），位元組算 jsonb::text。
+// #2506：這裡先把超過的、收不下的那一筆丟掉，其餘照存；資料庫的檢查留作最後一道
+export const LAUNCHER_PROFILES_MAX = 20;
+export const LAUNCHER_CWDS_MAX = 50;
+export const LAUNCHER_ID_CHARS = 40;
+export const LAUNCHER_LABEL_CHARS = 60;
+export const LAUNCHER_CWD_CHARS = 260;
+export const LAUNCHER_BYTES_MAX = 16000; // 不含 pi_models、models
+export const LAUNCHER_REASONS_MAX = 100; // 回應裡最多列幾個原因代碼（筆數照實）
+// 資料庫的 jsonb 收不下：NUL 與落單的代理碼
+const UNSTORABLE_RE = /[\0\p{Cs}]/u;
+const charCount = (s: string) => [...s].length;
+
+// Postgres jsonb::text 的位元組數：冒號與逗號後面各多一個空格，字串跳脫與 JSON.stringify 相同
+export function jsonbTextBytes(v: unknown): number {
+  if (Array.isArray(v)) return 2 + v.reduce((n: number, x) => n + jsonbTextBytes(x), 0) + 2 * Math.max(0, v.length - 1);
+  if (isRec(v)) {
+    const e = Object.entries(v);
+    return 2 + e.reduce((n, [k, x]) => n + jsonbTextBytes(k) + 2 + jsonbTextBytes(x), 0) + 2 * Math.max(0, e.length - 1);
+  }
+  return new TextEncoder().encode(JSON.stringify(v)).length;
+}
+
+// 超過筆數：ASN 自己附加的終端項目（mode=term，排在最後）保住名額，先丟後面的使用者項目；順序不變
+function capProfiles(list: Json[], dropped: string[]): Json[] {
+  if (list.length <= LAUNCHER_PROFILES_MAX) return list;
+  let room = Math.max(0, LAUNCHER_PROFILES_MAX - list.filter((p) => p.mode === "term").length);
+  const kept = list.filter((p) => p.mode === "term" || room-- > 0).slice(0, LAUNCHER_PROFILES_MAX);
+  for (let i = kept.length; i < list.length; i++) dropped.push("too_many_profiles");
+  return kept;
+}
+
+// dropped：丟掉一筆就推一個原因代碼（不含內容原文）
+export function sanitizeLauncher(l: Json, dropped: string[] = []): Json | null | { error: string } {
   if (l === null) return null;
   if (!l || typeof l !== "object" || Array.isArray(l) || !Array.isArray(l.profiles) || !Array.isArray(l.cwd_allow)) return { error: "bad_request" };
   // mode＝這個項目怎麼開（term＝asn終端、background＝背景、window＝視窗）：畫面靠它分辨 asn終端的虛擬項目；不認得的值不收
-  const profiles = l.profiles.map((p: Json) => {
-    const o: Json = { id: p?.id, label: typeof p?.label === "string" ? p.label.slice(0, 60) : null };
-    if (typeof p?.engine === "string" && ENGINE_RE.test(p.engine)) o.engine = p.engine;
-    if (typeof p?.mode === "string" && LAUNCH_MODES.has(p.mode)) o.mode = p.mode;
-    return o;
-  });
-  const out: Json = { profiles, cwd_allow: l.cwd_allow };
+  const profiles: Json[] = [];
+  for (const p of l.profiles as Json[]) {
+    if (!isRec(p)) { dropped.push("profile_not_object"); continue; }
+    const id = p.id;
+    if (typeof id !== "string" || id.length < 1 || charCount(id) > LAUNCHER_ID_CHARS || UNSTORABLE_RE.test(id)) { dropped.push("bad_profile_id"); continue; }
+    // 顯示名只截短、拿掉收不下的字元，不丟整筆
+    const o: Json = { id, label: typeof p.label === "string" ? [...p.label].filter((c) => !UNSTORABLE_RE.test(c)).slice(0, LAUNCHER_LABEL_CHARS).join("") : null };
+    if (typeof p.engine === "string" && ENGINE_RE.test(p.engine)) o.engine = p.engine;
+    if (typeof p.mode === "string" && LAUNCH_MODES.has(p.mode)) o.mode = p.mode;
+    profiles.push(o);
+  }
+  const cwds: string[] = [];
+  for (const c of l.cwd_allow as unknown[]) {
+    if (typeof c !== "string" || c.length < 1 || UNSTORABLE_RE.test(c)) dropped.push("bad_cwd");
+    else if (charCount(c) > LAUNCHER_CWD_CHARS) dropped.push("cwd_too_long");
+    else if (cwds.length >= LAUNCHER_CWDS_MAX) dropped.push("too_many_cwds");
+    else cwds.push(c);
+  }
+  const out: Json = { profiles: capProfiles(profiles, dropped), cwd_allow: cwds };
   if (Number.isInteger(l.max_per_hour)) out.max_per_hour = l.max_per_hour;
   // 能力旗標：電腦端能依 launch 的 model 開窗才送 true；只收布林值，其他型別丟掉
   if (typeof l.launch_model === "boolean") out.launch_model = l.launch_model;
+  // 整份太大：從後面逐筆丟資料夾（20 筆啟動設定自己放得下）
+  while (out.cwd_allow.length && jsonbTextBytes(out) > LAUNCHER_BYTES_MAX) {
+    out.cwd_allow.pop();
+    dropped.push("too_big");
+  }
   const pi =sanitizePiModels(l.pi_models);
   if (pi && pi.length) out.pi_models = pi;
   const models = sanitizeModels(l.models);
@@ -211,6 +263,29 @@ export function sanitizeLauncher(l: Json): Json | null | { error: string } {
     else out.models = models;
   }
   return out;
+}
+
+// 名單回報附的啟動設定摘要：整理後寫入。回要併進名單成功回應的欄位；摘要本身不是這個形狀回 null（呼叫端回 400）。
+// #2506：有丟才帶 launcher_dropped（筆數與原因代碼，與名單的 dropped 分開：那個鍵是被丟的夥伴名字）；
+// 資料庫沒寫進去帶 launcher_error（代碼），名單照回成功。兩個鍵舊版電腦端都忽略
+export async function applyLauncher(rpc: LaunchDeps["rpc"], node: string, raw: Json): Promise<Record<string, unknown> | null> {
+  const reasons: string[] = [];
+  const l = sanitizeLauncher(raw, reasons);
+  if (l && "error" in l) return null;
+  const extra: Record<string, unknown> = {};
+  if (reasons.length) {
+    console.warn("launcher_dropped", node, { dropped_total: reasons.length, reasons: reasonCounts(reasons) });
+    extra.launcher_dropped = { count: reasons.length, reasons: reasons.slice(0, LAUNCHER_REASONS_MAX) } satisfies ReturnType<typeof dbDropped>;
+  }
+  const { data, error } = await rpc("asn_relay_set_launcher", { p_node: node, p_launcher: l });
+  if (error) {
+    console.error("set_launcher", node, error);
+    extra.launcher_error = "internal";
+  } else if (data?.error) {
+    console.warn("set_launcher", node, data.error);
+    extra.launcher_error = String(data.error);
+  }
+  return extra;
 }
 
 // 節點金鑰的動作（relay）：
