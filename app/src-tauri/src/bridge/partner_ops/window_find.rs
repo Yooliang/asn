@@ -21,7 +21,7 @@ impl PartnerOps {
             acp: Mutex::new(None),
             grok_home: Mutex::new(None),
             closed: Mutex::new(Vec::new()),
-            inherits: Mutex::new(Vec::new()),
+            inherits: Default::default(),
             launch_armed: Mutex::new(Vec::new()),
             compact: Mutex::new(Default::default()),
             record_left: Mutex::new(Default::default()),
