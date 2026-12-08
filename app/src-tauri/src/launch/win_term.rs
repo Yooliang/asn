@@ -110,6 +110,11 @@ fn clear_parked() {
     PARKED.with(|c| c.set(false));
 }
 
+/// 立「暫時接不回、背景會接」旗標。pi 的開窗不經 [`open_window`]（見 pi_term），收到 [`WinOpenError::Parked`] 也從這裡立
+pub(super) fn mark_parked() {
+    PARKED.with(|c| c.set(true));
+}
+
 /// 開窗前清掉上一次的記錄（同一個執行緒會連續開好幾個）：退到原生主控台的原因，**也清「暫時接不回」旗標**（[`take_parked`]）。
 /// 旗標另外在 [`open_window`]／[`open_window_gated`] 的入口自己歸零，不靠呼叫端記得先清
 pub(crate) fn clear_native_why() {
@@ -332,7 +337,7 @@ pub(crate) fn open_window(host: Option<&dyn WinTermHost>, cwd: &Path, spec: &Win
             // 逾時、窗格已記成暫時接不回、背景會自動接回：不是「沒能登記」，不套那句；立旗標讓呼叫端接著等新視窗出現，不當失敗
             Err(WinOpenError::Parked(e)) => {
                 elog!("開「{}」：開窗格逾時，已記成暫時接不回、等背景接回，不改用原生主控台：{e}", spec.title);
-                PARKED.with(|c| c.set(true));
+                mark_parked();
                 return Err(e);
             }
         },
@@ -371,7 +376,7 @@ pub(crate) fn open_window_only(blocked: Option<String>, host: Option<&dyn WinTer
         }
         WinOpenError::Parked(e) => {
             log(&e);
-            PARKED.with(|c| c.set(true));
+            mark_parked();
             e
         }
     })

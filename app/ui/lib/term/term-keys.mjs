@@ -160,7 +160,7 @@ const RULE_CHARS = /[─━═╌▔▁]/gu
 const MORE_LINES = /^[↑↓]\s*\d+\s+more\s+lines?$/u
 const MENU_FOOTER_MAX = 3, MENU_MORE_MAX = 2, MENU_WRAP_MAX = 3, MENU_OPTIONS_MAX = 9, NUMBER_KEYS_MAX = 4
 
-const isRuleRow = t => /^[─━═╌▔▁]/u.test(t) && /[─━═╌▔▁]$/u.test(t) && (t.match(RULE_CHARS) ?? []).length >= 10
+export const isRuleRow = t => /^[─━═╌▔▁]/u.test(t) && /[─━═╌▔▁]$/u.test(t) && (t.match(RULE_CHARS) ?? []).length >= 10
 const indentOf = row => row.length - row.trimStart().length
 const isFooterRow = t => FOOTER_PREFIXES.some(p => t.startsWith(p))
 // 頁尾太長折成兩行時，緊接在頁尾行下面、長得像頁尾後半段的那一行也算頁尾（Rust 端 is_footer_continuation 同一條）

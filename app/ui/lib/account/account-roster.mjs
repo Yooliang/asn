@@ -408,6 +408,23 @@ export function claudeLoginLostFromRoster(roster, node) {
 }
 
 /**
+ * 那台電腦正在用的 Claude 帳號，額度是不是還用完（#2690，手機通知分頁底部的去處列用）；since＝那則額度通知的時間（毫秒）。
+ * true＝額度用完（和帳號卡同一條判斷，rosterQuota 的 exhausted）；false＝每一窗都是通知之後讀到的、或通知之後重置過了，而且沒有用完；
+ * undefined＝不知道（列表不能用、列表裡沒有那台正在用的帳號、沒有額度資料、有一窗 0% 但沒給重置時間、
+ * 或還有通知之前的舊數字——缺資料與舊數字都不能說「已恢復」）。
+ */
+export function claudeQuotaOutFromRoster(roster, node, { since = 0, now = Date.now() } = {}) {
+  if (!rosterOk(roster) || !node) return undefined
+  const entry = roster.accounts.find(e => String(e?.vendor ?? '').toLowerCase() === 'claude' && Array.isArray(e.nodes) && e.nodes.some(n => n?.node === node && n.current === true))
+  const wins = cleanWindows(entry)
+  if (!wins.length) return undefined
+  if (rosterQuota(entry, { now }).exhausted) return true
+  if (wins.some(w => w.pct === 0 && w.reset == null)) return undefined
+  const resetSince = w => w.reset != null && w.reset > since && w.reset <= now
+  return wins.every(w => w.read > since || resetSince(w)) ? false : undefined
+}
+
+/**
  * 通知去處列問「那台電腦現在的 Claude 登入有沒有失效」的唯一出口（#2730）：設備樹（claudeLoginLostOf）與後台帳號列表（claudeLoginLostFromRoster）兩個來源一起看。
  * 設備樹的帳號回報只在使用者開著「設備與帳號」頁時才更新，離開後會停在舊值；帳號列表進通知分頁時會重讀。所以不能以任何一邊為準：
  * 任何一邊說失效（true）就是 true（不能讓舊的「正常」把真的失效藏掉）；都沒說失效時，任何一邊說已恢復（false）才是 false；兩邊都不知道（undefined）才是 undefined。
