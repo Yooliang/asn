@@ -20,6 +20,7 @@ import { NOTICE_ID, isLegacyNoticeFriend, isMergedAway, isNoticeFriend, isNotice
 import { hasNudge, hueOf, initial, noReplyNoticeOf, plain, stripNudge, stripReplyHead, unwrapShell } from '../chat/text.mjs'
 import { friendlySendError } from '../partner/display-only.mjs'
 import { BAR_RECORD_MAX_CHARS, barRecordEntry } from '../status/bar-status.mjs'
+import { takeChatNote } from '../chat/chat-note.mjs'
 import { noticeOf, expiresAt, fileMimeOf, friendlyPhotoError, normalizePhotos, stripPhotoLines } from '../photo/photo.mjs'
 import { applyStatusRow, chunkIds, collectPollIds } from '../chat/sent-status.mjs'
 import { OLDER_PAGE, historyUnsupported, judgeOlder, mergeHistory, olderBeforeIso, olderCursor } from '../chat/history.mjs'
@@ -382,7 +383,7 @@ export class AsnCore {
           try {
             if (!this.seen.has(m.id)) {
               this.seen.add(m.id)
-              if (!this.#noReplyNotice(m)) {
+              if (!this.#noReplyNotice(m) && !takeChatNote(m, { friends: this.friends, logOf: id => this.#log(id), changed: id => { this.#scheduleSave(); this.emit('log', id) }, log: s => this.log(s), now: () => this.now() })) {
                 const q = quiet && backlog(m)
                 const f = await this.#incoming(m, { quiet: q })
                 if (q && f) { quietN++; quietLast = f }

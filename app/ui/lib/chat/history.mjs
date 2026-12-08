@@ -3,6 +3,7 @@
 // 合併只「補」本機沒有的信，不改、不刪本機已有的（含系統提示行）；補進來的信不算未讀、不跳提示（人是自己打開對話看的）。
 import { normalizePhotos, stripPhotoLines } from '../photo/photo.mjs'
 import { barRecordEntry } from '../status/bar-status.mjs'
+import { chatNoteEntry, isChatNote } from './chat-note.mjs'
 import { hasNudge, plain, stripNudge, stripReplyHead, unwrapShell } from './text.mjs'
 import { textOrNull as str } from '../core/value.mjs'
 
@@ -19,12 +20,13 @@ export function cleanRow(r) {
   const fanoutId = UUID.test(String(r.fanout_id ?? '')) ? r.fanout_id : null
   const ids = [r.id, ...(fanoutId ? [fanoutId] : []), ...(Array.isArray(r.ids) ? r.ids : [])].filter(i => UUID.test(String(i)))
   const name = typeof r.from_node_name === 'string' ? r.from_node_name.replace(/\s+/g, ' ').trim().slice(0, 40) : ''
-  return { id: r.id, fanoutId, fromNode: str(r.from_node), fromName: name, ids: [...new Set(ids)], dir: r.dir, body: r.body, t, deliveredAt: str(r.delivered_at), ackedAt: str(r.acked_at), photos: normalizePhotos(r.attachments), replyTo: str(r.reply_to) }
+  return { id: r.id, fanoutId, fromNode: str(r.from_node), fromName: name, ids: [...new Set(ids)], dir: r.dir, body: r.body, t, deliveredAt: str(r.delivered_at), ackedAt: str(r.acked_at), photos: normalizePhotos(r.attachments), replyTo: str(r.reply_to), kind: str(r.kind) }
 }
 
 // 後台一則 → 本機對話記錄的一列（或兩列：震動只留系統提示）。friendNick＝對方暱稱（震動提示用）
 // from＝自己寄的信、寄出設備不是目前這台時的設備名（畫面標「從 …」）；目前這台寄的、或對方寄來的不標
 export function entriesOf(row, friendNick = '', from = '') {
+  if (row.dir === 'them' && isChatNote(row)) return [chatNoteEntry({ kind: row.kind, body: row.body, nick: friendNick, rid: row.fanoutId ?? row.id, t: row.t })]
   const body = row.dir === 'them' ? stripReplyHead(unwrapShell(row.body)) : row.body
   const nudge = hasNudge(body)
   const text = stripPhotoLines(nudge ? stripNudge(body) : body, row.photos.length)

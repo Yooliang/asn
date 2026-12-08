@@ -24,6 +24,8 @@
   { "file": "supabase/migrations/20261208170000_reserved_name_fn.sql", "fn": "public.asn_relay_partner_op", "count": 10, "reason": "重定義：只把兩處內嵌的「名字以收發室結尾」換成呼叫本體 asn_relay_is_reserved_name（#2813）；其餘逐字沿用前一版（20261130600000），處數不增加", "task": "E2" },
   { "file": "supabase/migrations/20261208170000_reserved_name_fn.sql", "fn": "public.asn_relay_partner_archive", "count": 2, "reason": "重定義：只把一處內嵌的「名字以收發室結尾」換成呼叫本體 asn_relay_is_reserved_name（#2813）；其餘逐字沿用前一版（20261130600000），處數不增加", "task": "E2" },
   { "file": "supabase/migrations/20261208190000_node_online_rule.sql", "fn": "public.asn_relay_partner_op", "count": 10, "reason": "重定義：只把喚醒的「那台電腦在線」判斷換成呼叫 relay.node_online（#2161）；其餘逐字沿用前一版（20261208170000），處數不增加", "task": "E2" },
-  { "file": "supabase/migrations/20261208230000_handoff_wait_notice_topic.sql", "fn": "public.asn_relay_waiting_notice", "count": 2, "reason": "重定義：只改換班等待那則的通知種類（#3062）；p_window 與 v_name 沿用前一版（20261207210000），處數不增加", "task": "E2" }
+  { "file": "supabase/migrations/20261208230000_handoff_wait_notice_topic.sql", "fn": "public.asn_relay_waiting_notice", "count": 2, "reason": "重定義：只改換班等待那則的通知種類（#3062）；p_window 與 v_name 沿用前一版（20261207210000），處數不增加", "task": "E2" },
+  { "file": "supabase/migrations/20261208233000_chat_note.sql", "fn": "public.asn_relay_inbox", "count": 1, "reason": "重定義：只多一行不拉系統小字（#3066）；排除視窗名那一處沿用前一版，處數不增加", "task": "E2" },
+  { "file": "supabase/migrations/20261208233000_chat_note.sql", "fn": "public.asn_relay_compact_notice", "count": 2, "reason": "重定義：只多 auto_noshow 一種（#3065）；p_window 與 v_name 沿用前一版（20261208160000），處數不增加", "task": "E2" }
  ]
 }

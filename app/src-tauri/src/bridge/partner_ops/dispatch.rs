@@ -252,7 +252,7 @@ impl PartnerOps {
                 if shared { r } else { self.relabel_if_ok(op, &old, r) }
             }
             "model" => self.model(op, target),
-            _ => self.handover(op, target),
+            _ => self.noted_handover(op, target),
         }
     }
 
