@@ -69,6 +69,13 @@ test('欄寬固定：樣式原文——各欄都有固定寬度宣告、帳號�
   assert.doesNotMatch(css, /\.usage-tokens\{flex:0 1 auto/, '手機累積欄不隨內容伸縮')
 })
 
+test('最後一欄貼齊右緣（#3037 擁有者：條尾的鈕拿掉後右端空一塊）：累積欄寬照舊固定、圖示與數字整組靠右；手機「無用量資料」也靠右（拿掉就紅；真排版由冒煙的底部列檢查量）', () => {
+  const base = styleCss().replace(/\s+/g, ' '), css = MOBILE.replace(/\s+/g, ' ')
+  assert.match(base, /\.usage-tokens\{width:calc\([^}]*justify-content:flex-end\}/)
+  assert.match(base, /\.usage-tokens>b,\.usage-tokens>\.usage-ph\{flex:0 1 auto;min-width:0;text-align:left\}/, '數字不能再撐滿整欄，撐滿就只能靠左、右邊空著')
+  assert.match(css, /\.m-body \.usage-none\{flex:1;justify-content:flex-end\}/)
+})
+
 // ---- 設計稿畫法（#2708 擁有者質疑「畫面沒照設計稿」）----
 test('停住提示（電腦）：黑底圓角提示框，元件用 aria-describedby 指向它、不用原生 title；手機沒有提示框、保留 title', () => {
   const d = mountComponent(UsageBar, { view: STATES.快滿 }), p = mountComponent(UsageBar, { view: STATES.快滿, phone: true })
@@ -144,7 +151,7 @@ test('手機頁：「⋯」選單的「用量」排第一項、用錢幣圖示�
   } finally { m.unmount() }
 })
 
-test('累積 token 數字貼著圖示（靠左），欄寬固定不變；手機設定外觀三選一：單一卡片、三列各 48、名稱靠左、圓鈕靠右、分隔線', () => {
+test('累積 token 數字貼著圖示，欄寬固定不變；手機設定外觀三選一：單一卡片、三列各 48、名稱靠左、圓鈕靠右、分隔線', () => {
   const b = styleCss().replace(/\s+/g, ' '), M = MOBILE.replace(/\s+/g, ' ')
   assert.match(b, /\.usage-tokens>b,\.usage-tokens>\.usage-ph\{[^}]*text-align:left\}/); assert.match(b, /\.usage-tokens\{width:calc\(/)
   assert.match(M, /\.m-form\.skin-pick\.is-stack\{gap:0;padding:0;overflow:hidden;align-items:stretch\}/)
