@@ -46,6 +46,8 @@ pub(crate) const PARTNER_TEXT: &str = "你的視窗卡在確認框超過 5 分�
 pub(crate) struct StuckPrompt {
     pub name: String,
     pub excerpt: String,
+    /// 是哪一位（認不出是 None）：通知帶著它，畫面才跳得回那位的對話
+    pub partner: Option<PartnerId>,
 }
 
 /// 去掉行首的框線、⎿、游標，剩下的開頭
@@ -302,7 +304,7 @@ impl StuckWatch {
         self.sent.retain(|_, s| now.saturating_sub(s.at) < COOLDOWN_MS);
         self.sent.insert(key, Sent { hash, at: now, window: shown.to_string() });
         self.dirty = true;
-        Some(StuckPrompt { name: shown.to_string(), excerpt })
+        Some(StuckPrompt { name: shown.to_string(), excerpt, partner: partner.cloned() })
     }
 
     /// 同 [`Self::tick_session`]，沒有對話編號（只留給測試）
@@ -703,7 +705,7 @@ mod tests {
     fn 佇列放進去取走一次() {
         let _g = QUEUE_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let _ = take_pending();
-        push_pending(StuckPrompt { name: "甲".into(), excerpt: "x".into() });
+        push_pending(StuckPrompt { name: "甲".into(), excerpt: "x".into(), partner: None });
         assert_eq!(take_pending().len(), 1);
         assert!(take_pending().is_empty());
     }

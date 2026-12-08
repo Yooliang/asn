@@ -42,6 +42,12 @@
 .att-acts.off button{color:#a8b0ba;cursor:default}
 .att-meta{font-size:11px;color:var(--muted)}
 .att-meta.soon{color:#b4570f}
+/* 通知裡收起來的終端畫面（#3083）：對話窗格與電腦的通知詳情共用 */
+.m-screen-fold{margin-top:4px;min-width:0;max-width:100%}
+.m-screen-fold>summary{cursor:pointer;list-style:none;color:var(--accent);font-size:12px;padding:4px 0}
+.m-screen-fold>summary::-webkit-details-marker{display:none}
+.m-screen-fold>summary::after{content:' ▸'}
+.m-screen-fold[open]>summary::after{content:' ▾'}
 /* 搬到 body 下、固定蓋滿整個視窗，壓過對話頁頭部與所有分頁（手機頭部、忙碌條都在它底下） */
 .photo-viewer{position:fixed;inset:0;z-index:2000;display:flex;flex-direction:column;background:rgba(10,24,40,.96)}
 .pv-bar{display:flex;align-items:center;gap:8px;padding:calc(6px + env(safe-area-inset-top,0px)) 10px 6px;color:#fff;flex:none}

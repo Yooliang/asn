@@ -80,7 +80,8 @@ test('守門：全文不進儲存、網址、console；只有選項按鈕，沒�
   assert.match(body, /:disabled="ask\.busy \|\| !ask\.armed"/)
   // 排版（#921b）：沒有說明句、沒有「哪台電腦／哪個夥伴／內容」標籤列
   for (const gone of ['deviceLabel', 'windowLabel', 'textLabel', 'PERMREQ_TEXT.lead', 'PERMREQ_TEXT.title', 'm-ops-lead', '<dl', '<dt', '<dd']) assert.ok(!body.includes(gone), `不再有 ${gone}`)
-  assert.match(body, /<div class="m-term-preview m-perm-text"><template v-for="\(g, i\) in ruleSegments\(ask\.cur\.text\)"[^>]*><hr class="m-perm-rule" aria-hidden="true" v-if="g\.rule"><template v-else>\{\{ g\.text \}\}<\/template><\/template><\/div>/, '內容仍是文字節點、版型 class 不變')
+  assert.match(body, /<div class="m-term-preview m-perm-text"><template v-for="\(g, i\) in ruleSegments\(shown\.text\)"[^>]*><hr class="m-perm-rule" aria-hidden="true" v-if="g\.rule"><template v-else>\{\{ g\.text \}\}<\/template><\/template><\/div>/, '內容仍是文字節點、版型 class 不變')
+  assert.match(body, /\|\| \{ text: cur\.text, notes: \{\} \}/, '沒有去重時畫的是電腦送來的全文')
   assert.ok(body.indexOf('m-perm-text') < body.indexOf('m-term-opts'), '內容在選項按鈕之前')
   for (const k of ['title', 'lead', 'deviceLabel', 'windowLabel', 'textLabel']) assert.ok(!(k in TEXT), `TEXT.${k} 已刪`)
   assert.ok(ARM_MS >= 500)
@@ -208,7 +209,7 @@ test('分隔線：Windows 換行', () => {
 })
 
 test('分隔線：畫面都走 ruleSegments、不用 v-html', () => {
-  assert.match(askBodySource(), /ruleSegments\(ask\.cur\.text\)/)
+  assert.match(askBodySource(), /ruleSegments\(shown\.text\)/)
   const list = read('../../ui/pages/list/list.html')
   for (const e of ['termPaneRow.prompt.text', 'termPrompt.pv.text', 'permissionDlgView.text']) assert.ok(list.includes(`ruleSegs(${e})`), e)
 })
