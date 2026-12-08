@@ -202,6 +202,8 @@ export function memberFriendId(key, partnerId, friends) {
 }
 export const KIND_BADGE ={ human: '真人', ai: 'AI' }
 export const kindOf = m => (m?.from_kind === 'ai' || m?.from_kind === 'human' ? m.from_kind : '')
+// 成員清單的一列是不是 AI（kindOf 看的是訊息，這支看的是成員）：後台給了 member_kind 就照它；舊後台沒給時看 kind
+export const isAiMember = m => m.member_kind === 'ai' || (m.member_kind !== 'human' && (m.kind === 'window' || m.kind === 'ai'))
 // 顯示用的名字只准這些字：避免後台資料夾帶節點代號格式（x: 代號、節點~視窗）
 export const safeLabel = s => String(s ?? '').replace(/\bx:[0-9a-f-]{8,}\b/gi, '').replace(/\S+~\S+/g, t => t.slice(t.indexOf('~') + 1)).trim()
 
@@ -231,7 +233,7 @@ export const pendingCount = list => confirmCards(list).filter(c => c.status === 
 export function memberRows(members) {
   const labels = speakerLabels([], members)   // 同名的成員第二位起加「（2）」
   const rows = (Array.isArray(members) ? members : []).filter(Boolean).map(m => ({
-    ref: String(m.key ?? ''), label: safeLabel(labels.get(m.key) || m.display_label || m.label || m.name) || '未知的成員', kind: m.member_kind === 'ai' || (m.member_kind !== 'human' && (m.kind === 'window' || m.kind === 'ai')) ? 'ai' : 'human',
+    ref: String(m.key ?? ''), label: safeLabel(labels.get(m.key) || m.display_label || m.label || m.name) || '未知的成員', kind: isAiMember(m) ? 'ai' : 'human',
     host: m.role === 'owner', mine: m.mine === true, allowOthers: m.allow_others !== false,
   }))
   return [...rows.filter(r => r.kind === 'human'), ...rows.filter(r => r.kind === 'ai')]

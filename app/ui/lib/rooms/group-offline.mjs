@@ -1,8 +1,6 @@
 // 群組對話頂端的「N 人離線」（#1460）：電腦頂部與手機名牌頭共用這一份。純函式，node 與瀏覽器都能跑。
 // 資料來源是群組既有的成員清單（後台成員清單多帶的 online 欄位，與 speakerStates 同一來源），不另外查任何東西。
-import { safeLabel, speakerLabels } from './groups.mjs'
-
-const isAi = m => m.member_kind === 'ai' || (m.member_kind !== 'human' && (m.kind === 'window' || m.kind === 'ai'))
+import { isAiMember, safeLabel, speakerLabels } from './groups.mjs'
 
 /**
  * 成員清單 → 目前離線的成員 [{ key, label }]（照清單順序，同名第二位起加「（2）」）。key＝成員鍵（點了跳一對一用，#1515）
@@ -16,7 +14,7 @@ export function offlineNames(members) {
   const labels = speakerLabels([], list)
   const out = []
   for (const m of list) {
-    if (!isAi(m) || m.online !== false) continue
+    if (!isAiMember(m) || m.online !== false) continue
     out.push({ key: m.key, label: safeLabel(labels.get(m.key)) || '未知的成員' })
   }
   return out
