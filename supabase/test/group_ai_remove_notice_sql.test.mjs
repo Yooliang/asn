@@ -83,11 +83,23 @@ test('實跑：移出後群組裡有一句和帶進對稱的系統訊息；帶�
   ])
 })
 
-test('實跑：鈴要含被移出那位的電腦（它移出後已經沒有成員在群組裡）', { skip }, async () => {
+test('實跑：回傳要按鈴的電腦，含被移出那位的', { skip }, async () => {
   const db = await boot()
   const room = await roomWith(db, [A, B])
   const res = await remove(db, room, B)
   assert.deepEqual([...res.bell_topics].sort(), ['bell-p1', 'bell-w1', 'bell-w2'])
+})
+
+// 上一支分不出取鈴的先後：真人成員是 ~u: 時，他名下每台電腦本來就都在鈴裡。
+// 舊式群組的真人是 ~owner，鈴只看夥伴所在的電腦；移出之後才取，那台就漏掉了。
+test('實跑：舊式群組移出某台唯一的夥伴，那台仍要按鈴（鈴在移出前取）', { skip }, async () => {
+  const db = await boot()
+  await db.exec(`update relay.nodes set role = 'owner' where id = '${PHN}'`) // 舊的建群組函式只收主人節點
+  const made = await rpc(db, 'asn_relay_room_create', { p_actor: PHN, p_id: 'legacy1', p_name: '舊式群組', p_members: [A, B] })
+  assert.equal(made.id, 'legacy1', JSON.stringify(made))
+  const res = await remove(db, 'legacy1', B)
+  assert.equal(res.ok, true, JSON.stringify(res))
+  assert.deepEqual([...res.bell_topics].sort(), ['bell-w1', 'bell-w2'])
 })
 
 test('實跑：沒有真的移出就什麼都不寫（重按第二次、不在群組的、真人成員鍵）', { skip }, async () => {
