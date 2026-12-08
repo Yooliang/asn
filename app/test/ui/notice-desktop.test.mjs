@@ -43,6 +43,15 @@ test('#3044 壓縮與交接的通知歸「交接」，不再混在「卡住」�
   assert.equal(NOTICE_CAT_LABEL.handoff, '交接')
 })
 
+test('#3062 換班接手在等子代理的通知也歸「交接」（信文照後台 asn_relay_waiting_notice 組的格式）', () => {
+  const rows = noticeRows([
+    { k: 'them', id: 'wait', kind: 'notice:waiting', t: 1, text: '工作機：夥伴「demo」在等你回答' },
+    { k: 'them', id: 'hand', kind: 'notice:handoff_wait', t: 2, text: '工作機：夥伴「asn佩」換班接手在等 3 個子代理做完，已經等了 25 分鐘。子代理可能卡在確認框；要放行，可以到那台的工作管理員按『關閉視窗』，或回它的視窗處理確認框。' },
+  ])
+  assert.deepEqual(filterNoticeRows(rows, 'handoff').map(r => r.key), ['hand'])
+  assert.deepEqual(filterNoticeRows(rows, 'stuck').map(r => r.key), ['wait'])
+})
+
 test('#3044 清單上方沒有「通知（數字）」標題；「全部標為已讀」排在分類列最後面', () => {
   const html = read('pages/list/list.html'), css = styleCss()
   const list = html.slice(html.indexOf('<div class="list notice-list"'), html.indexOf('<div class="list guide-list"'))
