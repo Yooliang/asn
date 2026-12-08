@@ -96,9 +96,12 @@ export function usePaneCompose({
     }
     watch(() => props.log, () => { if (!keep) scrollDown(); nextTick(checkTop) })   // 載入中的更新由載入完成後補償位置，不跳到底
     watch(() => props.friend?.id, () => { armed = true; nextTick(checkTop) })
-    // 切回這個分頁：終端開著、輸入框沒有打到一半的字，鍵盤就交回終端（asn#3005）；其他照舊回輸入框。
-    // 有打到一半的字時不能改交終端：接著打的字（含數字）會直接送給夥伴
-    const focusBack = () => { if (!(termShown.value && !draft.value && tvEl.value?.focusTerm?.())) focusComposeNow(composeEl) }
+    // 切回這個分頁（asn#3005）：離開前正在用終端（打過字、貼過或點過它）才交回終端；在下方輸入框打字、或只是看著，照舊回輸入框。
+    // 不然切過去直接打一句話，字會一個一個送給夥伴，停在權限框時按到數字就等於選了
+    let usingTerm = false
+    const onTermUsed = () => { usingTerm = true }
+    watch(termShown, on => { if (!on) usingTerm = false })
+    const focusBack = () => { if (!(termShown.value && usingTerm && tvEl.value?.takeFocus?.())) focusComposeNow(composeEl) }
     watch(() => props.active, a => { if (a) { scrollDown(); nextTick(() => { focusBack(); checkTop() }) } })
     // 終端畫面：整句打進那個終端。還沒在打字就先開始（第一次那台會跳確認框），字由打字元件排著、開始了才送
     function sendToTerm(text) {
@@ -203,7 +206,7 @@ export function usePaneCompose({
       lcToolsOpen.value = true
       if (ev && ev.detail === 0) { const plus = ev.currentTarget?.parentElement?.querySelector('.mc-plus'); nextTick(() => plus?.focus()) }
     }
-    const onComposeFocus = () => { composeFocus.value = true }
+    const onComposeFocus = () => { composeFocus.value = true; usingTerm = false }
     const onComposeBlur = () => { composeFocus.value = false; if (draft.value === '') lcToolsOpen.value = false }
     onMounted(() => nextTick(fitCompose))
     function onDraftInput() {
@@ -239,7 +242,7 @@ export function usePaneCompose({
       emit('nudge')
     }
     return {
-      composeLocked, tvEl, abEl, canReopen, reopenPartner, termCompose, composeHint, composeTitle, sendLabel,
+      composeLocked, tvEl, onTermUsed, abEl, canReopen, reopenPartner, termCompose, composeHint, composeTitle, sendLabel,
       collapsed, classes, side, displayOnly, loginText, isNotice, warn, barArrow, foldLocked, foldTip, lay,
       isLine, lineRow, lrows, scrollDown, getKeep, setKeep, setHoldUntil, noteText, onScroll, onRemoteScreen,
       keyRowShown, keysUsable, pressKey, confirmNote, waitSnap, numberKeyList, urlRow, onUrlRow, copyNote, copyScreen, openLogin,

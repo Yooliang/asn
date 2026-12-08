@@ -303,7 +303,9 @@ export const TermView = {
     active: { type: Boolean, default: true },   // 看不到時不讀窗格
     keep: { type: Boolean, default: false },    // 電腦版：離開分頁時畫面與連線都留著（不停止、不關閉），切回來重畫一次；沒有時間上限（本機沒有對方的紅條、不用同意）
   },
-  emits: ['unsent'],   // 下方輸入框送來的那句沒送進去（多行按了取消、送失敗、畫面沒開著），交還給外層放回輸入框
+  // unsent：下方輸入框送來的那句沒送進去（多行按了取消、送失敗、畫面沒開著），交還給外層放回輸入框
+  // used：本人在終端上打了字、貼上或點了它（外層切回分頁時只有用過終端才把鍵盤交回來，asn#3005）
+  emits: ['unsent', 'used'],
   setup(props, { emit }) {
     const host = ref(null), lostText = ref(''), inputError = ref(''), pendingPaste = ref(''), pasteNote = ref(''), askHint = ref(''), behind = ref(false), histLoading = ref(false)
     // 夥伴停在要你回答的地方：本機的同意框這時不跳，改在畫面上方提示
@@ -382,6 +384,7 @@ export const TermView = {
     const typed = (data, paste = false, ime = false) => {
       if (!session || !data) return
       inputError.value = ''
+      emit('used')
       catchUp()
       session.input(data, paste, ime)
     }
@@ -416,6 +419,20 @@ export const TermView = {
     const confirmPaste = () => { if (!lines.answer(true)) { const t = pendingPaste.value; pendingPaste.value = ''; typed(t, true) } xtermRef?.focus() }
     const cancelPaste = () => { if (!lines.answer(false)) pendingPaste.value = ''; xtermRef?.focus() }
     const focusTerm = () => { if (!xtermRef) return false; xtermRef.focus(); return true }
+    const onScreenClick = () => { emit('used'); focusTerm() }
+    // 自動交鍵盤（不是本人點的，asn#3005）：有框或選單開著不搶。交過來之後、本人還沒按新的一下之前，
+    // 按住不放重複出來的 Enter 不送（多半是按「終端」那一下還沒放開，停在權限框時會直接選下去）
+    let heldOver = false
+    const takeFocus = () => {
+      if ([...document.querySelectorAll('[role="dialog"], [role="alertdialog"], [role="menu"], [aria-modal="true"]')].some(el => el.getClientRects().length > 0)) return false
+      heldOver = true
+      return focusTerm()
+    }
+    // 掛在終端外層的捕獲階段：比 xterm 先收到，擋下的鍵到不了它
+    const onKeyDown = e => {
+      if (heldOver && e.repeat && e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); return }
+      heldOver = false
+    }
     // 電腦版 keep：分頁不在畫面上就請後台暫停讀取窗格。舊版後台沒有這個指令：呼叫失敗就吞掉，畫面照常（只是後台照舊一直讀）
     let hidden = false, pauseWarned = false
     const sendPause = (viewId, paused) => {
@@ -453,11 +470,11 @@ export const TermView = {
           t.onData(d => typed(d, false, ime.recent()))
           xtermRef = t
           // 畫面出來就把鍵盤交給終端（asn#3005）：按「終端」那一下焦點還停在那顆鈕上，方向鍵到不了終端。
-          // 人這時已經在別的輸入框打字、或有框開著：不搶
-          if (props.active && !document.activeElement?.closest?.('input, textarea, select, [contenteditable="true"], [role="dialog"], [aria-modal="true"]')) t.focus()
+          // 人這時已經在別的輸入框打字：不搶（框與選單開著的情況在 takeFocus 裡擋）
+          if (props.active && !document.activeElement?.closest?.('input, textarea, select, [contenteditable="true"]')) takeFocus()
           return t
         },
-        onLost: () => { session = null; lostText.value = TERM_VIEW_LOST },
+        onLost: () => { session = null; xtermRef = null; lostText.value = TERM_VIEW_LOST },   // 斷掉的終端已經收掉，不能再把鍵盤交給它
         onPainted: followCursor,
         onOpened: id => { if (hidden) sendPause(id, true) },
         history: props.api.history ? (viewId, lines) => props.api.history(viewId, lines) : undefined,
@@ -484,12 +501,12 @@ export const TermView = {
     })
     onMounted(() => { if (props.active || props.keep) start() })
     onBeforeUnmount(stop)
-    return { askHint, host, lostText, inputError, pendingPaste, pasteNote, onScroll, onPaste, confirmPaste, cancelPaste, sendLine, focusTerm, retry: start, behind, histLoading, jumpLatest, onPullUp, TERM_VIEW_LATEST, PASTE_TEXT }
+    return { askHint, host, lostText, inputError, pendingPaste, pasteNote, onScroll, onPaste, confirmPaste, cancelPaste, sendLine, focusTerm, takeFocus, onScreenClick, onKeyDown, retry: start, behind, histLoading, jumpLatest, onPullUp, TERM_VIEW_LATEST, PASTE_TEXT }
   },
   template: `
 <div class="term-view">
   <p class="term-view-ask" v-if="askHint" role="status">{{ askHint }}</p>
-  <div class="term-view-screen" data-toast-anchor="chat" data-toast-edge="top" ref="host" aria-label="終端畫面" @scroll.passive="onScroll" @wheel.passive="onPullUp" @click="focusTerm" @paste.capture="onPaste"></div>
+  <div class="term-view-screen" data-toast-anchor="chat" data-toast-edge="top" ref="host" aria-label="終端畫面" @scroll.passive="onScroll" @wheel.passive="onPullUp" @click="onScreenClick" @paste.capture="onPaste" @keydown.capture="onKeyDown"></div>
   <p class="term-view-loading" v-if="histLoading" role="status">讀取更早的內容…</p>
   <button class="aero-btn term-view-latest" type="button" v-if="behind" @click="jumpLatest">{{ TERM_VIEW_LATEST }}</button>
   <p class="term-view-paste" v-if="pendingPaste" role="alert">{{ pasteNote }}<button class="aero-btn" type="button" @click="confirmPaste">{{ PASTE_TEXT.yes }}</button><button class="aero-btn" type="button" @click="cancelPaste">{{ PASTE_TEXT.no }}</button></p>
