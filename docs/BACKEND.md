@@ -12,8 +12,9 @@ supabase/
   functions/
     relay/index.ts            Edge Function（所有 HTTP 動作）
     _shared/*.ts              共用邏輯＋單元測試（房間、信箱、名單、啟動器、頭像、訊號、是否回信）
-  sql/rollback/               migration 的回復檔
-  provision_*.py              手動建立節點／邀請碼的備援腳本
+  rollback/                   migration 的回復檔
+  tools/                      發 relay 函式前的對帳（唯讀）
+  provision/provision_*.py    手動建立節點／邀請碼的備援腳本
 ```
 
 ### 資料表（schema `relay`，不暴露給 PostgREST）
@@ -78,6 +79,9 @@ npx supabase link --project-ref etccgmkrosbzpltudlgt
 # 套用 migration：一次只跑這次要上的那一支（路徑從 repo 根目錄算）
 npx supabase db query --linked -f supabase/migrations/<檔名>.sql
 
+# 部署 Edge Function 之前先對帳（唯讀），結束碼 0 才往下
+node supabase/tools/schema-check.mjs
+
 # 部署 Edge Function（G 碟上 Docker 打包會失敗，要加 --use-api）
 npx supabase functions deploy relay --project-ref etccgmkrosbzpltudlgt --no-verify-jwt --use-api
 
@@ -87,6 +91,8 @@ npx supabase db query --linked "select count(*) from relay.messages"
 
 守則：
 - **正式庫不要用 `supabase db push`，也不要用 `db pull`、`migration repair`**：記錄表 `schema_migrations` 不完整（只到 2026-10-20），`migration list` 和 push 看到的狀態都不準。要上哪一支就用上面的指令跑那一支，跑完查實際結果（函式、欄位是否如預期）。
+- **發 relay 函式之前一定對帳**：在要部署的那個提交上跑 `node supabase/tools/schema-check.mjs`（要先 `supabase link`、裝 pglite：`npm i --no-save --no-package-lock @electric-sql/pglite@0.5.13`）。結束碼 0 才發；1＝它列出是哪幾支 migration 沒套齊，處理完重跑；2＝沒對成，一樣不發。它比 `public`、`relay` 的函式（本體、回傳型別、security definer、函式層級的設定）、欄位、索引、約束；只改資料、排程、觸發器、權限、RLS 的 migration 它看不到，那幾種套完自己查。
+- 手動套一支 migration 之後，在對應的 PR 或單上留一行「已套用（時間、驗證結果）」。
 - migration 只新增檔案，已套用的不改；每個 migration 盡量附回復做法（見 `supabase/rollback/` 的寫法）。
 - `supabase/.temp/` 是 CLI 的本機暫存，已列入 `.gitignore`。
 - 後端單元測試：`cd supabase/functions && deno test -A _shared/`。
