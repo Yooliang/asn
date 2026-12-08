@@ -59,9 +59,9 @@ struct FState {
     send_fail_reply_to: Vec<String>,
     /// 核對轉交對象：本人通知（misroute_notice）收到的請求；misroute_status 不為 0 就回這個狀態碼（模擬後台沒這個動作或壞了）
     misroute_notices: Vec<Value>,
-    /// 夥伴卡在框上的通知（waiting_notice）收到的請求；wait_notice_status 不為 0 就回這個
-    wait_notices: Vec<Value>,
-    wait_notice_status: u16,
+    wait_notices: Vec<Value>,         // 夥伴卡在框上的通知（waiting_notice）收到的請求
+    wait_notice_status: u16,          // 不為 0 就回這個狀態碼
+    wait_notice_reject_partner: bool, // 帶了夥伴代號的回 400（後台不認得那個代號）
     /// 終端服務中斷的通知（mux_down_notice）收到的請求；mux_notice_status 不為 0 就回這個狀態碼；mux_notice_notify 空字串＝sent
     mux_notices: Vec<Value>,
     mux_notice_status: u16,
@@ -338,7 +338,7 @@ fn route(st: &Arc<Mutex<FState>>, head: &str, body: Value) -> (u16, Value, Strin
             let notify = if s.mux_notice_notify.is_empty() { "sent".to_string() } else { s.mux_notice_notify.clone() };
             (200, json!({"ok": true, "notify": notify}))
         }
-        "waiting_notice" if s.wait_notice_status != 0 => (s.wait_notice_status, json!({"error": "boom"})),
+        "waiting_notice" if s.wait_notice_status != 0 || (s.wait_notice_reject_partner && body.get("partner_id").is_some()) => (s.wait_notice_status.max(400), json!({"error": "boom"})),
         "waiting_notice" => {
             s.wait_notices.push(body);
             let notify = if s.wait_notice_notify.is_empty() { "sent".to_string() } else { s.wait_notice_notify.clone() };

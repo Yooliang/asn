@@ -129,7 +129,7 @@ const app = createApp({
       lchFormErr, pickLaunchVendor, loadLaunchers, pickLaunchDevice, openLaunch, lchStep2, lchTitle,
       lchCanNext, nextLaunch, closeLaunch, bindLate: bindLate2,
       advVendor, isAdvanced, advancedLayout, openAdvanced, ADVANCED_TEXT
-    } = usePeersSettings({ playNewVersion, noticeLog, fourthPage })
+    } = usePeersSettings({ playNewVersion, noticeLog, fourthPage, openChat })
     bindLate1({ rel, cloudSt, askBeforeLeave, loadLaunchers, openLaunch, lchStep2, lchTitle })
     const {
       acctKeys, acctSw, acctMy, acctAllDevs, acctDevs, joined, removedBlock, acctRowLine, deviceListLayout,

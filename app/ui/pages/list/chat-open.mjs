@@ -21,6 +21,7 @@ import {
   NOTICE_CAT_ALL, NOTICE_ID, NOTICE_TAB, filterNoticeRows, isNoticeFriend, noticeRows, noticeUnreadCount,
   withoutNoticeTabs
 } from '../../lib/notice/notice.mjs'
+import { chatStateIn } from '../../lib/notice/ask-box.mjs'
 import { createMic } from '../../lib/voice/mic.mjs'
 import { browserAudio } from '../../lib/voice/tts-player.mjs'
 import { createVoiceUi } from '../../lib/voice/voice-ui.mjs'
@@ -127,7 +128,7 @@ export const noticeView = reactive({ cat: NOTICE_CAT_ALL, sel: '', opened: [] })
 let setRailTab = () => {}   // 名單頁籤的 ref 在下面才建立，建立後換成真的
 export function setSetRailTab(f) { setRailTab = f }
 const noticeFriendNow = computed(() => friends.value.find(isNoticeFriend) ?? null)
-export const noticeAll = computed(() => noticeRows(logs[NOTICE_ID] ?? [], { unread: noticeFriendNow.value?.unread ?? 0, opened: noticeView.opened }))
+export const noticeAll = computed(() => noticeRows(logs[NOTICE_ID] ?? [], { unread: noticeFriendNow.value?.unread ?? 0, opened: noticeView.opened, chatState: chatStateIn(friends.value) }))
 export const noticeShown = computed(() => filterNoticeRows(noticeAll.value, noticeView.cat))
 export const noticeUnreadN = computed(() => noticeUnreadCount(noticeAll.value))
 export const noticeSelRow = computed(() => noticeAll.value.find(r => r.key === noticeView.sel) ?? null)
@@ -143,7 +144,8 @@ function markNoticeOne(key) {
 }
 // 通知上的「查看設備」等去處按鈕（#1860 H；去哪由 notice.mjs 的 noticeGoOf 決定，手機同一份規則）：新設備通知 → 設定 → 設備
 // 登入失效、夥伴要重新登入、額度（page＝acct）：電腦版的「設備與帳號」就是設定的設備頁，各台電腦的「重新登入」都在那一頁
-export const goNotice = go => { if (go?.page === 'devices' || go?.page === 'acct') return openPanel('setting', 'devices') }
+// 前往對話（#3083）：開那位夥伴的對話
+export const goNotice = go => { if (go?.page === 'devices' || go?.page === 'acct') return openPanel('setting', 'devices'); if (go?.page === 'chat') return openChat(go.friendId) }
 export async function openNoticeRow(key) {
   noticeView.sel = key
   if (ui.mode === 'merged') {

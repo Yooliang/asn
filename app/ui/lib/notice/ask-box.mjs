@@ -30,6 +30,14 @@ export const QUIET_MS = 150_000
 /** 名單上看得出「停著等人選」：第一次開啟的確認畫面（awaiting），或讀畫面回報的固定句 */
 export const waitsChoice = f => !!f && !f.room && f.status !== 'offline' && (f.awaiting === true || String(f.psm ?? '').split('・').some(s => CHOICE_LABELS.has(s)))
 
+/** 通知上的「前往對話」看名單（#3083）。回 (對話鍵) => null 名單上沒有這一位；true 在等；false 明確看得出沒在等；
+ *  undefined 看不出來（離線、名單還沒回報） */
+export const chatStateIn = friends => id => {
+  const f = friends.find(x => x.id === id)
+  if (!f) return null
+  return f.onRoster === true && f.status !== 'offline' ? waitsChoice(f) : undefined
+}
+
 /** 後台清單裡屬於這位夥伴的那一筆。只認夥伴代號＋那台電腦，不拿名字比；沒帶代號的認不出來，手機不顯示 */
 export const askFor = (list, f) => (f && !f.room && f.partnerId ? list.find(r => r.partnerId === f.partnerId && r.node === f.node) ?? null : null)
 

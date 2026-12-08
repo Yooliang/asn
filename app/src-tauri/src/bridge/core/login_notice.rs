@@ -46,7 +46,7 @@ impl Core {
         for win in self.login_alerts.due(now, wins) {
             let name = win.name.clone();
             let body = json!({ "window": login_window_text(&DisplayName::new(&name)), "kind": "login", "detail": Value::Null, "tool": Value::Null });
-            match self.relay.api("waiting_notice", Some(body)).await {
+            match self.relay.waiting_notice_ok(body).await {
                 Ok(v) => {
                     let notify = v.get("notify").and_then(Value::as_str).unwrap_or("");
                     self.log.line(&format!("login-alert window={name} notify={notify}"));

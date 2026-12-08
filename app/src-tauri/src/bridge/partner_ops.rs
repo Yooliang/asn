@@ -324,7 +324,7 @@ impl OpsEnv for SystemOpsEnv {
     fn handoff_wait_notice(&self, shown: &DisplayName, agents: Option<usize>, minutes: u64) -> Result<String, String> {
         // detail＝已等分鐘、tool＝子代理件數，都只送純數字（後台也只收純數字）；window 只是給擁有者看的顯示名
         let body = json!({ "window": shown.to_string(), "kind": "handoff_wait", "detail": minutes.to_string(), "tool": agents.map(|n| n.to_string()) });
-        match crate::rt::block_on(self.relay.api_status("waiting_notice", body)) {
+        match crate::rt::block_on(self.relay.waiting_notice(body)) {
             Ok((200, v)) => Ok(format!("notify={}", v.get("notify").and_then(Value::as_str).unwrap_or(""))),
             Ok((status @ (400 | 404), _)) => Ok(format!("後台回 {status}，舊後台不認得這個種類，只留本機紀錄")),
             Ok((status, _)) => Err(format!("後台回 {status}")),

@@ -133,7 +133,7 @@ impl Core {
             return true; // 10 分鐘內才送成功過：不重發，也不必再重試
         }
         let body = json!({ "window": window, "kind": if manual { "forward_stuck_manual" } else { "forward_stuck" }, "detail": kind.notice_code(), "tool": n.to_string() });
-        match self.relay.api("waiting_notice", Some(body)).await {
+        match self.relay.waiting_notice_ok(body).await {
             Ok(v) => {
                 let notify = v.get("notify").and_then(Value::as_str).unwrap_or("");
                 self.log.line(&format!("forward-gate-rotate notice window={window} manual={manual} notify={notify}"));

@@ -80,14 +80,17 @@ impl Core {
 
     /// 給擁有者
     async fn stuck_notice_owner(&self, p: &StuckPrompt) -> bool {
-        let body = json!({ "window": login_window_text(&DisplayName::new(&p.name)), "kind": "stuck_prompt", "detail": p.excerpt, "tool": Value::Null });
+        let mut body = json!({ "window": login_window_text(&DisplayName::new(&p.name)), "kind": "stuck_prompt", "detail": p.excerpt, "tool": Value::Null });
+        if let Some(id) = &p.partner {
+            body["partner_id"] = json!(id);
+        }
         self.owner_waiting_notice("stuck-prompt owner", &p.name, body).await
     }
 
     /// 寄一則 waiting_notice 給擁有者（`tag`、`label` 只寫進紀錄）。回 true＝做完了：送成、後台查不到擁有者、
     /// 舊後台不認得這個種類（400／404）或拒絕（403），再試也一樣；false＝稍後再試
     pub(super) async fn owner_waiting_notice(&self, tag: &str, label: &str, body: Value) -> bool {
-        match self.relay.api_status("waiting_notice", body).await {
+        match self.relay.waiting_notice(body).await {
             Ok((200, v)) => {
                 let notify = v.get("notify").and_then(Value::as_str).unwrap_or("");
                 self.log.line(&format!("{tag} window={label} notify={notify}"));
