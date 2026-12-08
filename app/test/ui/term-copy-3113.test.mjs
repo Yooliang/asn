@@ -200,7 +200,7 @@ test('送字失敗的原因寫進記錄：事件回報與指令丟錯兩條路',
 })
 
 for (const [name, Comp] of [['看別台', RemoteView], ['別台打字', RemoteInput]]) {
-  test(`${name}：Ctrl+C 複製，選取中不重畫、取消後補畫`, async () => {
+  test(`${name}：Ctrl+C 複製，選取中不重畫、取消後補畫`, async tc => {
     const rh = rigHub()
     const api = { start: async () => ({ id: 'r1', expires_s: Math.floor(Date.now() / 1000) + 600 }), stop: async () => {}, send: async () => {}, pause: async () => {} }
     hooks.mounted.length = 0; hooks.unmount.length = 0; terms.length = 0
@@ -208,6 +208,7 @@ for (const [name, Comp] of [['看別台', RemoteView], ['別台打字', RemoteIn
     st.host.value = { isConnected: true, addEventListener() {}, removeEventListener() {} }
     for (const f of hooks.mounted) f()
     const unmounts = [...hooks.unmount]
+    tc.after(() => { for (const f of unmounts) f() })   // 失敗時也要卸載，不然到期計時器讓測試程序掛著
     await until(() => terms.length === 1 && terms[0].handler, '建好 xterm 並接上按鍵處理')
     const t = terms[0]
     rh.fire(FRAME_EVENT, { id: 'r1', text: '第一幅', meta: { cols: 120, rows: 40 } })
@@ -220,6 +221,5 @@ for (const [name, Comp] of [['看別台', RemoteView], ['別台打字', RemoteIn
     await until(() => t.writes.length === n + 1, '複製完清掉選取後補畫')
     assert.deepEqual(clip.splice(0), ['第一'])
     assert.ok(t.writes.at(-1).includes('第二幅'))
-    for (const f of unmounts) f()
   })
 }
