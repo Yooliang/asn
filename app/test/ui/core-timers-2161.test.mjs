@@ -1,0 +1,146 @@
+// #2161 第②塊：核心的名單與收信定時器「背景放慢、離線暫停、恢復時補跑」。
+// 真的跑 AsnCore；時鐘與定時器用 node 的假時鐘，後台、畫面與網路用假的。
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import test from 'node:test'
+import { AsnCore } from '../../ui/lib/core/core.mjs'
+import { pageNetwork, pageScreen, windowScreen } from '../../ui/shells/page-screen.mjs'
+
+const HOUR = 3_600_000
+const settle = async () => { for (let i = 0; i < 20; i++) await new Promise(r => setImmediate(r)) }
+
+async function boot(t, { visible = true, onLine = true } = {}) {
+  t.mock.timers.enable({ apis: ['setInterval', 'setTimeout', 'Date'], now: 1_000_000 })
+  const n = { list: 0, inbox: 0, readSync: 0 }
+  const net = { onLine, fail: false }
+  const win = { visible }
+  const fired = { focus: [], vis: [], online: [], offline: [] }
+  const call = async (k, body) => { n[k]++; if (net.fail) throw new Error('連線失敗'); return body }
+  const core = new AsnCore({
+    transport: { list: () => call('list', { members: [] }), inbox: () => call('inbox', { messages: [] }), ack: async () => {}, send: async () => ({}), readSync: () => call('readSync', { marks: {} }) },
+    store: { load: async () => null, save: async () => {} }, selfNode: 'T', windowName: 'me',
+    screen: { visible: () => win.visible, onFocus: f => fired.focus.push(f), onVisibility: f => fired.vis.push(f) },
+    network: { online: () => net.onLine, onOnline: f => fired.online.push(f), onOffline: f => fired.offline.push(f) },
+  })
+  await core.start()
+  await settle()
+  t.after(() => core.stop())
+  // 一秒一步，讓非同步的查詢在下一個定時器之前做完
+  const during = async ms => {
+    const before = { ...n }
+    for (let i = 0; i < ms / 1000; i++) { t.mock.timers.tick(1000); await settle() }
+    return Object.fromEntries(Object.keys(n).map(k => [k, n[k] - before[k]]))
+  }
+  const fire = async name => { for (const f of fired[name]) f(); await settle() }
+  const delta = async body => { const before = { ...n }; await body(); return Object.fromEntries(Object.keys(n).map(k => [k, n[k] - before[k]])) }
+  return { core, n, net, win, during, fire, delta }
+}
+
+test('看得到：名單與已讀每小時 60 次、收信 30 次', async t => {
+  const h = await boot(t)
+  assert.deepEqual(await h.during(HOUR), { list: 60, inbox: 30, readSync: 60 })
+})
+
+test('看不到：名單與已讀每小時 12 次，收信維持 30 次', async t => {
+  const h = await boot(t, { visible: false })
+  assert.deepEqual(await h.during(HOUR), { list: 12, inbox: 30, readSync: 12 })
+})
+
+test('看不到但有紅點：已讀仍每分鐘同步一次（別台讀過，系統匣數字才消得快）', async t => {
+  const h = await boot(t, { visible: false })
+  h.core.friends.set('N/p_0123456789abcdef0123', { id: 'N/p_0123456789abcdef0123', node: 'N', partnerId: 'p_0123456789abcdef0123', unread: 2 })
+  const got = await h.during(4 * 60_000)
+  assert.equal(got.list, 0)
+  assert.equal(got.readSync, 4)
+})
+
+test('離線：名單與收信停打，只每 5 分鐘試一次', async t => {
+  const h = await boot(t)
+  h.net.onLine = false; h.net.fail = true
+  await h.fire('offline')
+  const got = await h.during(HOUR)
+  assert.equal(got.list, 12)
+  assert.ok(got.inbox >= 10 && got.inbox <= 12, `收信保底次數 ${got.inbox}`)
+})
+
+test('網路狀態誤報離線（請求其實會成功）：第一次試成功後照常查', async t => {
+  const h = await boot(t, { onLine: false })
+  const got = await h.during(HOUR)
+  assert.deepEqual([got.list, got.inbox], [60, 30])
+})
+
+test('誤報被抓到之後，下一次離線事件起重新相信它', async t => {
+  const h = await boot(t, { onLine: false })
+  h.net.fail = true
+  await h.fire('offline')
+  assert.equal((await h.during(HOUR)).list, 12)
+})
+
+test('恢復連線：名單與收信立刻補查；剛失敗過不受 30 秒限制', async t => {
+  const h = await boot(t)
+  h.net.onLine = false; h.net.fail = true
+  await h.fire('offline')
+  await h.core.refreshRoster(); await h.core.pull('bell')   // 離線中剛失敗過一次
+  h.net.onLine = true; h.net.fail = false
+  const got = await h.delta(() => h.fire('online'))
+  assert.deepEqual([got.list, got.inbox], [1, 1])
+})
+
+test('恢復連線事件：剛成功查過就不重打', async t => {
+  const h = await boot(t)
+  const got = await h.delta(() => h.fire('online'))
+  assert.deepEqual([got.list, got.inbox], [0, 0])
+})
+
+test('回到前景：距上次滿 30 秒立刻補查，連續切換只打一次', async t => {
+  const h = await boot(t, { visible: false })
+  await h.during(45_000)
+  h.win.visible = true
+  const got = await h.delta(async () => { await h.fire('focus'); await h.fire('vis'); await h.fire('focus') })
+  assert.deepEqual([got.list, got.inbox], [1, 1])
+})
+
+test('停止之後前景與網路事件不再查', async t => {
+  const h = await boot(t)
+  await h.during(45_000)
+  await h.core.stop()
+  const got = await h.delta(async () => { await h.fire('focus'); await h.fire('online') })
+  assert.deepEqual([got.list, got.inbox], [0, 0])
+})
+
+// ---- 兩個入口的接線：把原文那幾行抽出來真的執行 ----
+const src = f => fs.readFileSync(new URL(`../../ui/pages/${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+const block = (s, from, to) => { const a = s.indexOf(from), b = s.indexOf(to, a); assert.ok(a >= 0 && b > a, `找得到「${from}」到「${to}」`); return s.slice(a, b + to.length) }
+const construct = (code, env) => {
+  let opts
+  const Core = class { constructor(o) { opts = o } }
+  new Function(...Object.keys(env), 'AsnCore', code.replace(/^export /gm, ''))(...Object.values(env), Core)
+  return opts
+}
+const info = { node: 'T', window_name: 'me', old_names: [], poll_ms: 120_000, roster_ms: 60_000 }
+
+test('電腦版：主視窗藏起來算看不到，分開模式開著對話或設定視窗算看得到', async () => {
+  globalThis.document = Object.assign(new EventTarget(), { visibilityState: 'visible' })
+  globalThis.window = new EventTarget()
+  try {
+    const win = { visible: true }, sess = { wins: [], panelWins: [] }
+    const code = block(src('list/core-roster.mjs'), 'const rosterScreen', '\n})\n')
+    const o = construct(code, { windowScreen, pageScreen, pageNetwork, windowApi: { mainVisible: async () => win.visible }, sess, transport: {}, store: () => ({}), info, chatShownId: async () => false })
+    const shown = async () => { await o.screen.refresh(); return o.screen.visible() }
+    assert.equal(o.network, pageNetwork)
+    assert.equal(await shown(), true)
+    win.visible = false
+    assert.equal(await shown(), false)
+    sess.wins = ['N/p']
+    assert.equal(await shown(), true)
+    sess.wins = []; sess.panelWins = ['setting']
+    assert.equal(await shown(), true)
+  } finally { delete globalThis.document; delete globalThis.window }
+})
+
+test('手機與網頁版：核心拿到畫面可見狀態與網路狀態', () => {
+  const code = block(src('m/boot.mjs'), 'core = new AsnCore({', '\n  })\n')
+  const o = construct(`let core\n${code}`, { pageScreen, pageNetwork, transport: {}, store: () => ({}), info })
+  assert.equal(o.screen, pageScreen)
+  assert.equal(o.network, pageNetwork)
+})
