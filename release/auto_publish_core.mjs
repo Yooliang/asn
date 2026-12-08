@@ -43,7 +43,7 @@ export function validateState(state) {
 function ms(t) {
   return t instanceof Date ? t.getTime() : typeof t === 'number' ? t : Date.parse(t)
 }
-const iso = (t) => new Date(ms(t)).toISOString()
+export const iso = (t) => new Date(ms(t)).toISOString()
 
 function clone(state) {
   const s = state && typeof state === 'object' ? state : {}

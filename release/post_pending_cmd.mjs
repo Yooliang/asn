@@ -3,12 +3,11 @@
 // 「已過時、直接丟棄」（#2790）的判斷在 post_pending_stale.mjs。
 // 輸出（回傳的 lines）只由固定句、平台、版號、kind、結果組成：不印待貼檔內容、lastError、群組內容或外部指令的輸出。
 import { atomicWrite, releaseLock, makeAlerts } from './auto_publish.mjs'
-import { compareVersions } from './auto_publish_core.mjs'
+import { compareVersions, iso } from './auto_publish_core.mjs'
 import { readPending, acquirePendingLock, pendingPathOf, quarantine, saveRejected, stampOf, cleanLastError, MAX_ATTEMPTS, isFuture, claimIsLive } from './post_pending.mjs'
 import { MAX_AGE_MS, MAX_PER_RUN, POST_FAILED_FIXED, EXPIRED_FIXED, BAD_CLAIM_FIXED, STALE_SUPERSEDED_LINE, STALE_TAG_MOVED_LINE, labelOf, composeMessage, composeNotices, loadRoom, defaultConfigPath, checkGithub, readRoom, selfFrom } from './post_pending_rules.mjs'
 import { findStale, STALE_SUPERSEDED } from './post_pending_stale.mjs'
 
-const iso = (ms) => new Date(ms).toISOString()
 const refOf = (item) => `${item.platform}@${item.version}`
 const BUSY_LINE = '待貼佇列正在被另一個程序使用，請稍後再試'
 const NOT_READ = '讀不到群組最近的訊息，或確認不了自己的身分'
