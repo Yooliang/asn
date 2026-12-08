@@ -55,7 +55,7 @@ pub(super) const APPDATA_ROOTS: [&str; 2] = ["Microsoft/Credentials", "Microsoft
 pub(super) const SKIP_KEYS: [&str; 9] = ["command", "commandline", "command_line", "commands", "cmd", "script", "scripts", "scriptblock", "script_block"];
 
 /// 環境變數指定的位置（絕對路徑才算）
-pub(super) const ENV_ROOTS: [&str; 6] = ["CODEX_HOME", "PI_CODING_AGENT_DIR", "ASN_HOME", "IRORI_HOME", "ASN_CLAUDE_HOME", "ASN_GROK_HOME"];
+pub(super) const ENV_ROOTS: [&str; 7] = ["CODEX_HOME", "PI_CODING_AGENT_DIR", "ASN_HOME", "IRORI_HOME", "ASN_CLAUDE_HOME", "ASN_GROK_HOME", "CLAUDE_CONFIG_DIR"];
 
 /// 系統層：這個資料夾底下 `ssh_host_*_key` 樣式的檔
 pub(super) const HOST_KEY_DIR: &str = "/etc/ssh";

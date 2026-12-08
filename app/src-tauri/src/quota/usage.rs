@@ -514,8 +514,7 @@ static SCANNER: Mutex<Option<Scanner>> = Mutex::new(None);
 /// 真實的 Claude 設定資料夾：`CLAUDE_CONFIG_DIR`（可用逗號列多個）；沒設就 `<家目錄>\.claude` 與 `<家目錄>\.config\claude`
 pub(crate) fn real_roots() -> Vec<PathBuf> {
     if let Some(v) = std::env::var_os("CLAUDE_CONFIG_DIR") {
-        let v = v.to_string_lossy().into_owned();
-        let l: Vec<PathBuf> = v.split(',').map(str::trim).filter(|s| !s.is_empty()).map(PathBuf::from).collect();
+        let l = crate::compact_window::config_dir_list(&v.to_string_lossy());
         if !l.is_empty() {
             return l;
         }
