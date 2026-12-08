@@ -52,11 +52,8 @@ export const UsageBar = {
   },
   template: `<div class="usage-bar" :class="[phone ? 'is-phone' : 'is-desk', view.mode === 'none' ? 'is-none' : '']" :role="phone ? 'button' : 'group'" :tabindex="phone ? 0 : null" :aria-label="phone ? USAGE_TEXT.sheetTitle + '，按一下看明細' : USAGE_TEXT.sheetTitle" @click="onTap" @keydown.enter.self.prevent="onTap" @keydown.space.self.prevent="onTap">
     <span class="usage-acct" v-if="!phone && view.account" :title="view.account.email"><usage-icon :name="vendorIcon(view.account)"></usage-icon><span class="usage-mail">{{ view.account.email }}</span></span>
-    <span class="usage-grow" aria-hidden="true"></span>
     <span class="usage-none" v-if="view.mode === 'none'"><usage-icon name="info"></usage-icon>{{ view.none }}</span>
     <template v-else>
-      <span class="usage-item usage-ctx" v-if="view.ctx" :tabindex="phone ? null : 0" :title="phone ? view.ctx.title : null" :aria-describedby="phone ? null : uid + '-ctx'"><usage-icon name="gauge"></usage-icon><span class="usage-meter" :class="'tone-' + view.ctx.tone" role="meter" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="view.ctx.pct" :aria-label="view.ctx.title"><i :class="'tone-' + view.ctx.tone" :style="{ width: view.ctx.pct + '%' }"></i></span><b>{{ view.ctx.text }}</b><span class="usage-hover" :id="uid + '-ctx'" role="tooltip" v-if="!phone">{{ view.ctx.title }}</span></span>
-      <span class="usage-item usage-ctx is-empty" v-else><usage-icon name="gauge"></usage-icon><span class="usage-meter is-pending" aria-hidden="true"></span><b class="usage-ph">—</b></span>
       <span class="usage-item usage-compact" v-if="view.compact" :tabindex="phone ? null : 0" :class="{ 'is-hot': view.compact.hot }" :title="phone ? view.compact.title : null" :aria-describedby="phone ? null : uid + '-compact'"><usage-icon name="compress"></usage-icon><b>{{ view.compact.text }}</b><span class="usage-hover" :id="uid + '-compact'" role="tooltip" v-if="!phone">{{ view.compact.title }}</span></span>
       <span class="usage-item usage-compact is-empty" v-else><usage-icon name="compress"></usage-icon><b class="usage-ph">—</b></span>
       <span class="usage-item usage-tokens" :title="phone ? (view.stale ? view.stale.title : view.tokens?.title || '') : null" :tabindex="!phone && view.tokens ? 0 : null" :class="{ 'is-dismissed': dismissed }" @keydown.esc="onEsc" @mouseenter="dismissed = false" @mouseleave="dismissed = false" @focusin="dismissed = false">
@@ -80,6 +77,8 @@ export const UsageBar = {
           </span>
         </span>
       </span>
+      <span class="usage-item usage-ctx" v-if="view.ctx" :tabindex="phone ? null : 0" :title="phone ? view.ctx.title : null" :aria-describedby="phone ? null : uid + '-ctx'"><usage-icon name="gauge"></usage-icon><span class="usage-meter" :class="'tone-' + view.ctx.tone" role="meter" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="view.ctx.pct" :aria-label="view.ctx.title"><i :class="'tone-' + view.ctx.tone" :style="{ width: view.ctx.pct + '%' }"></i></span><b>{{ view.ctx.text }}</b><span class="usage-hover" :id="uid + '-ctx'" role="tooltip" v-if="!phone">{{ view.ctx.title }}</span></span>
+      <span class="usage-item usage-ctx is-empty" v-else><usage-icon name="gauge"></usage-icon><span class="usage-meter is-pending" aria-hidden="true"></span><b class="usage-ph">—</b></span>
     </template>
   </div>`,
 }

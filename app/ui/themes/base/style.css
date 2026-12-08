@@ -317,21 +317,24 @@ textarea,input{user-select:text;-webkit-user-select:text}
   --usage-btno-bg:#eef1f5;--usage-btno-bd:#b9c4d0;--usage-btno-fg:#6f7d8c}
 .usage-strip{padding:0 12px;overflow:visible;white-space:nowrap;font-size:var(--fs-2);color:var(--fg);display:flex;align-items:center;background:var(--usage-bar-bg)}
 .usage-strip-off{display:none}
-/* 各欄固定寬度（列與列對齊、狀態改變不跳動）：條 96px、百分比 4 個數字寬、壓縮次數 34px、累積 token 10 個數字寬；帳號欄吃剩下的寬度 */
+/* 各欄固定寬度（列與列對齊、狀態改變不跳動）：條 96px、百分比 4 個數字寬、壓縮次數 34px、累積 token 10 個數字寬；帳號欄照內容寬，放不下才縮。電腦的壓縮、累積兩欄另有一條跟著內容寬 */
 .usage-bar{--usage-ic:15px;--usage-in:5px;--usage-w-meter:96px;--usage-w-pct:4ch;--usage-w-compact:34px;--usage-w-tokens:10ch;position:relative;display:flex;align-items:center;gap:14px;width:100%;min-width:0;height:100%;white-space:nowrap;font-variant-numeric:tabular-nums}
-.usage-grow{flex:1 1 0;min-width:0}
-.usage-acct{display:inline-flex;align-items:center;gap:var(--usage-in);flex:1 1 0;min-width:0;color:var(--fg)}
-.usage-acct~.usage-grow{display:none}
+.usage-acct{display:inline-flex;align-items:center;gap:var(--usage-in);flex:0 1 auto;min-width:0;color:var(--fg)}
 .usage-acct .usage-ic-claude{color:var(--usage-claude)}
 .usage-acct .usage-ic-vendor{color:var(--fg)}
 .usage-mail{overflow:hidden;text-overflow:ellipsis;min-width:0;max-width:220px}
 .usage-item{position:relative;display:inline-flex;align-items:center;gap:var(--usage-in);flex:none;box-sizing:border-box}
 .usage-ctx{width:calc(var(--usage-ic) + var(--usage-in) + var(--usage-w-meter) + var(--usage-in) + var(--usage-w-pct))}
 .usage-ctx b{flex:none;width:var(--usage-w-pct);text-align:right}
+.usage-ctx>b{display:flex;justify-content:flex-end}   /* 「100%」比欄寬還寬：多出來的往左吃空隙，不凸出右緣（單 3037 貼右後才看得到） */
 .usage-compact{width:calc(var(--usage-ic) + var(--usage-in) + var(--usage-w-compact))}
 .usage-compact b{flex:none;box-sizing:border-box;padding:0;border:0;border-radius:999px;line-height:18px;text-align:center}   /* 一般：數字貼圖示（設計稿 5px）；膠囊的內縮只在到了自動交接那一輪（.is-hot）才有 */
-.usage-tokens{width:calc(var(--usage-ic) + var(--usage-in) + var(--usage-w-tokens));justify-content:flex-end}   /* 最後一欄貼齊右緣（單 3037）：欄寬照舊固定，圖示與數字整組靠右 */
-.usage-tokens>b,.usage-tokens>.usage-ph{flex:0 1 auto;min-width:0;text-align:left}
+.usage-tokens{width:calc(var(--usage-ic) + var(--usage-in) + var(--usage-w-tokens))}
+.usage-tokens>b,.usage-tokens>.usage-ph{flex:1 1 auto;min-width:0;text-align:left}
+/* 電腦：只有帳號在左，壓縮、累積、進度條一起靠右；三欄都照內容寬，之間就是一般間距（單 3037）。手機照固定欄寬、進度條吃剩下的 */
+.usage-bar.is-desk .usage-compact{width:auto;margin-left:auto}
+.usage-bar.is-desk .usage-tokens{width:auto}
+.usage-bar.is-desk .usage-ctx{width:auto}   /* 百分比是粗體：整格的固定寬用一般字重算欄寬，有些字型下百分比會凸出右緣；照內容寬就沒有這個差（裡面條與百分比仍是固定寬） */
 .usage-tok-ic{position:relative;display:inline-flex;flex:none}   /* 資料太舊的小黃點掛在累積圖示的角落 */
 .usage-item b{font-weight:600;color:var(--fg)}
 .usage-item b.usage-ph,.usage-ph{font-weight:400;color:var(--muted)}
@@ -349,11 +352,11 @@ textarea,input{user-select:text;-webkit-user-select:text}
 .usage-tokens>.usage-meter.is-pending{width:34px;height:9px;border-radius:5px}
 .usage-compact.is-hot .usage-ic{color:var(--usage-hot-fg)}
 .usage-compact.is-hot b{padding:0 7px;border:1px solid transparent;line-height:16px;background:var(--usage-hot-bg);color:var(--usage-hot-fg)}   /* 膠囊內縮 8（框 1＋內距 7）＝設計稿 padding:0 8px */
-.usage-none{display:inline-flex;align-items:center;gap:var(--usage-in);color:var(--muted)}
+.usage-none{display:inline-flex;align-items:center;gap:var(--usage-in);margin-left:auto;color:var(--muted)}
 .usage-dot{position:absolute;top:-2px;right:-2px;width:9px;height:9px;border-radius:50%;background:var(--usage-dot);border:1.5px solid var(--panel)}
-/* 明細浮層：寬 230、列高 24、下方小箭頭指著累積 token */
-.usage-pop{display:none;position:absolute;right:0;bottom:calc(100% + 10px);width:230px;box-sizing:border-box;padding:10px 12px;flex-direction:column;gap:0;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:var(--usage-pop-r);box-shadow:var(--shadow-pop);white-space:nowrap;z-index:5;font-size:12.5px}
-.usage-pop::after{content:"";position:absolute;bottom:-6px;right:calc((var(--usage-ic) + var(--usage-in) + var(--usage-w-tokens)) / 2 - 5px);width:10px;height:10px;box-sizing:border-box;background:var(--panel);border-right:1px solid var(--line);border-bottom:1px solid var(--line);transform:rotate(45deg)}
+/* 明細浮層：寬 230、列高 24、置中在累積那格上方（那格寬度跟著內容，置中不必知道它多寬），下方小箭頭指著它 */
+.usage-pop{display:none;position:absolute;left:50%;transform:translateX(-50%);bottom:calc(100% + 10px);width:230px;box-sizing:border-box;padding:10px 12px;flex-direction:column;gap:0;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:var(--usage-pop-r);box-shadow:var(--shadow-pop);white-space:nowrap;z-index:5;font-size:12.5px}
+.usage-pop::after{content:"";position:absolute;bottom:-6px;left:calc(50% - 5px);width:10px;height:10px;box-sizing:border-box;background:var(--panel);border-right:1px solid var(--line);border-bottom:1px solid var(--line);transform:rotate(45deg)}
 .usage-tokens:hover .usage-pop,.usage-tokens:focus .usage-pop,.usage-tokens:focus-within .usage-pop{display:flex}
 .usage-tokens.is-dismissed .usage-pop{display:none}   /* 按 Esc 收起：寫在上一條之後、同樣的權重，滑鼠還停在累積格上也收；滑鼠離開或再次取得焦點時移掉 is-dismissed */
 .usage-pop-h{display:flex;align-items:center;gap:6px;margin-bottom:4px;font-weight:700}
