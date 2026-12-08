@@ -310,8 +310,10 @@ test('接線：手機開新夥伴有型號下拉與「再查一次」、電腦�
   const html = read('ui/pages/m/m.html'), m = jsSource('ui/pages/m/m.js'), list = jsSource('ui/pages/list/list.js'), lhtml = read('ui/pages/list/list.html')
   assert.match(m, /buildLaunchRequest\(lch, \{[^}]*model: lchModelPick\.value/, '送出帶選的型號')
   assert.match(m, /modelOk: !lch\.model \|\| !!lchModelPick\.value/)
-  assert.match(m, /launchProgressView\(row, appeared, t\.name,[\s\S]*?\{ used, picked: t\.model, label \}\)/, '進度顯示實際型號（顯示名）')
-  assert.match(m, /label = usedModelLabel\(lchData\.machines\[t\.node\]\?\.launcher, used\)/, '顯示名用那台的清單查')
+  const track = read('ui/lib/mobile/launch-track.mjs')
+  assert.match(track, /launchProgressView\(row, appeared, t\.name,[\s\S]*?\{ used, picked: t\.model, label \}\)/, '進度顯示實際型號（顯示名）')
+  assert.match(track, /label = usedModelLabel\(launcherOf\(\), used\)/, '顯示名用那台的清單查')
+  assert.match(m, /launcherOf: \(\) => lchData\.machines\[t\.node\]\?\.launcher/, '清單是那台回報的')
   // 切換模型剛進入讀取：沒有結果的第一拍也算「正在讀取」，不先露出空的輸入框
   assert.match(m, /opsAcpWhere\.value \? opsAcpViews\.value\.gemini \?\? \{ state: 'pending', models: \[\], note: PENDING_TEXT/)
   assert.match(list, /remoteLaunchModelChoice\(dlgRemoteLauncher\.value, dlgRow\.value, dlgAuto\.value\.run\)/)

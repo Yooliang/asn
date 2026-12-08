@@ -14,7 +14,7 @@ import { statusTip, tierOf } from '../sent-status.mjs'
 import { githubUrl, refOf, refRange, refTip } from '../msg-ref.mjs'
 import { clearAndFocus, focusCompose, focusComposeNow } from './focus.mjs'
 import { BAR_PRIORITY } from '../../status/bar-status.mjs'
-import { noticeScreen } from '../../notice/notice.mjs'
+import { NOTICE_CHAT_LEAD, noticeChatBody, noticeScreen } from '../../notice/notice.mjs'
 
 const { nextTick, ref, watch, computed, onBeforeUnmount, onMounted } = Vue
 
@@ -150,7 +150,10 @@ export function usePaneTalk({
       const b = m?.k === 'them' ? splitCallEnd(m.text) : { text: shownMine(m?.text), ends: false }
       const d = m?.k === 'them' && !isRoom.value ? splitDupMark(b.text) : { text: b.text, wins: [] }
       const body = splitQuote(d.text).body   // 開頭的引用行改畫成引用列，不重複顯示在內文
-      return { ...b, text: isNotice.value ? noticeScreen(body)?.markdown ?? body : body, dup: d.wins }   // 系統通知裡的終端畫面原樣顯示（#2690）
+      // 要回某位夥伴對話按的通知（#3083）：加引導句，終端畫面收起來
+      const chat = isNotice.value ? noticeChatBody(m) : null
+      if (chat) return { ...b, text: [chat.title, chat.rest, NOTICE_CHAT_LEAD].filter(Boolean).join('\n\n'), screen: chat.screen, dup: d.wins }
+      return { ...b, text: isNotice.value ? noticeScreen(body)?.markdown ?? body : body, screen: '', dup: d.wins }   // 系統通知裡的終端畫面原樣顯示（#2690）
     }
     const voiceNote = computed(() => props.voice?.state.note || call?.state.note || dict?.state.note || spk.value?.state.tts.error || '')
     // 同名兩個視窗的「關掉第 N 個」：本人按了才寄關閉指令（#584）

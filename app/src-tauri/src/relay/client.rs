@@ -261,6 +261,24 @@ impl Relay {
         self.call_with_key(&self.key(), action, Some(body)).await
     }
 
+    /// 給擁有者的等待通知只走這一支（#3083）。帶了夥伴代號被退 400（後台不認得那個代號）就拿掉代號重送一次：
+    /// 通知寄得到比能不能跳回對話重要。回（HTTP 狀態碼, 回應 JSON）
+    pub async fn waiting_notice(&self, mut body: Value) -> Result<(u16, Value), String> {
+        let first = self.api_status("waiting_notice", body.clone()).await?;
+        if first.0 != 400 || body.as_object_mut().and_then(|o| o.remove("partner_id")).is_none() {
+            return Ok(first);
+        }
+        self.api_status("waiting_notice", body).await
+    }
+
+    /// 同上，只把 200 當成功
+    pub async fn waiting_notice_ok(&self, body: Value) -> Result<Value, String> {
+        match self.waiting_notice(body).await? {
+            (200, v) => Ok(v),
+            (status, _) => Err(format!("waiting_notice HTTP {status}")),
+        }
+    }
+
     /// 目前使用的節點金鑰（複製一份；不要記進 log）
     pub(super) fn key(&self) -> String {
         self.key.read().unwrap_or_else(|p| p.into_inner()).clone()

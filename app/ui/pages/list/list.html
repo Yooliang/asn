@@ -129,6 +129,7 @@
                     </span>
                     <span class="l-time" v-if="skin === 'line' && listTimeText(c.lastAt)">{{ listTimeText(c.lastAt) }}</span>
                     <span class="unread" v-if="c.unread">{{ c.unread }}</span>
+                    <asn-wait-hand :tone="handOf(c)"></asn-wait-hand>
                   </button>
                 </li>
                 <template v-if="g.kind === 'device' && g.node === selfNode">
@@ -172,6 +173,7 @@
                 </span>
                 <span class="l-time" v-if="skin === 'line' && listTimeText(x.at || x.friend.lastAt)">{{ listTimeText(x.at || x.friend.lastAt) }}</span>
                 <span class="unread" v-if="x.friend.unread">{{ x.friend.unread }}</span>
+                <asn-wait-hand :tone="handOf(x.friend)"></asn-wait-hand>
               </button>
             </li>
           </ul>
@@ -338,9 +340,16 @@
             <time class="nt-time">{{ noticeTime(noticeSelRow.t) }}</time>
           </div>
           <h2 class="panel-h nt-h">{{ noticeSelRow.title }}</h2>
-          <div class="m-body md-on" v-if="noticeSelRow.screen"><pre class="md-code"><code>{{ noticeSelRow.screen }}</code></pre></div>
-          <div class="nt-body" v-else-if="noticeSelRow.rest">{{ noticeSelRow.rest }}</div>
+          <template v-if="noticeSelRow.chat">
+            <div class="nt-body" v-if="noticeSelRow.chat.rest">{{ noticeSelRow.chat.rest }}</div>
+            <div class="nt-body">{{ NOTICE_CHAT_LEAD }}</div>
+          </template>
+          <template v-else>
+            <div class="m-body md-on" v-if="noticeSelRow.screen"><pre class="md-code"><code>{{ noticeSelRow.screen }}</code></pre></div>
+            <div class="nt-body" v-else-if="noticeSelRow.rest">{{ noticeSelRow.rest }}</div>
+          </template>
           <div class="nt-go" v-if="noticeSelRow.go"><asn-button level="primary" @click="goNotice(noticeSelRow.go)">{{ noticeSelRow.go.label }}</asn-button></div>
+          <details class="m-screen-fold" v-if="noticeSelRow.chat && noticeSelRow.chat.screen"><summary>{{ NOTICE_SCREEN_LABEL }}</summary><div class="m-body md-on"><pre class="md-code"><code>{{ noticeSelRow.chat.screen }}</code></pre></div></details>
         </template>
         <p class="empty-list" v-else>{{ noticeAll.length ? '從左邊選一則通知。' : '目前沒有通知。' }}</p>
       </div>

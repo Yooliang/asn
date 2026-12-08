@@ -76,6 +76,18 @@ export function normalizeRisk(r) {
 /** 這一筆要不要額外小心：有危險代碼、看不出全貌、確認框沒畫完整 */
 export const needsCare = cur => !!cur && (cur.risk.codes.length > 0 || cur.risk.uncertain || !cur.complete)
 
+/** 整框每一項都要按住的畫面種類（信任資料夾、略過權限警告、額度選單、換帳號、計畫核准）。
+ *  拿不到那筆請求時（只有名單）照這張表分紅黃 */
+export const DANGER_SCREENS = Object.freeze(['trust', 'bypass_warning', 'usage_menu', 'other_account', 'plan_approval'])
+
+/** 框與名單大手的紅黃分法（#3087），只看電腦端給的代碼與選項種類，不讀提示本文。
+ *  紅（danger）＝要額外小心，或整框沒有「只這一次」「拒絕」、有要按住的（上面那幾種畫面） */
+export const askTone = cur => {
+  if (needsCare(cur)) return 'danger'
+  const kinds = (cur?.full ?? []).map(o => o.kind)
+  return kinds.includes('allow_always') && !kinds.includes('allow_once') && !kinds.includes('deny') ? 'danger' : 'normal'
+}
+
 /** 要畫的選項：有完整選項就照原本的顯示（新電腦），沒有就是舊的兩顆。每一顆標要不要按住一秒：
  *  - 「不再詢問」這類（allow_always）一律要按住；
  *  - 只有這一次（allow_once）在要小心時要按住；

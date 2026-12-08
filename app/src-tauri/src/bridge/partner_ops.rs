@@ -157,8 +157,8 @@ pub(crate) trait OpsEnv: Send + Sync {
     fn launch_config(&self) -> Result<LaunchConfig, String>;
     /// 把一段話當成信送進某個視窗（換班接手時請前任寫交接）。`to` 是寄信位址（收件人那一串字，現在是視窗現名）；失敗回原因
     fn tell(&self, to: &str, text: &str) -> Result<(), String>;
-    /// 中途回報階段（只更新後台那筆的 detail，狀態仍是處理中）。失敗一律忽略（舊後台沒有這個動作）
-    fn progress(&self, op_id: &str, detail: &str);
+    /// 中途回報階段（只更新後台那筆的 detail，狀態仍是處理中）。失敗回原因：呼叫端只寫 log、操作照做（舊後台沒有這個動作）
+    fn progress(&self, op_id: &str, detail: &str) -> Result<(), String>;
     /// 記「進行中的遠端換班」的檔（#2284）；None＝不記（本機發起的交接後台沒有那筆）
     fn handover_record(&self) -> Option<PathBuf> {
         None
@@ -305,8 +305,8 @@ impl OpsEnv for SystemOpsEnv {
         let body = json!({ "to_node": self.relay.node, "to_agent": to, "body": text, "from_agent": self.relay.window_name(), "expects_reply": false });
         crate::rt::block_on(self.relay.api("send", Some(body))).map(|_| ())
     }
-    fn progress(&self, op_id: &str, detail: &str) {
-        let _ = crate::rt::block_on(self.relay.api("partner_op_progress", Some(json!({ "id": op_id, "detail": detail }))));
+    fn progress(&self, op_id: &str, detail: &str) -> Result<(), String> {
+        crate::rt::block_on(self.relay.api("partner_op_progress", Some(json!({ "id": op_id, "detail": detail })))).map(|_| ())
     }
     fn handover_record(&self) -> Option<PathBuf> {
         Some(self.data_dir.join(restart_left::RECORD_FILE))
@@ -324,7 +324,7 @@ impl OpsEnv for SystemOpsEnv {
     fn handoff_wait_notice(&self, shown: &DisplayName, agents: Option<usize>, minutes: u64) -> Result<String, String> {
         // detail＝已等分鐘、tool＝子代理件數，都只送純數字（後台也只收純數字）；window 只是給擁有者看的顯示名
         let body = json!({ "window": shown.to_string(), "kind": "handoff_wait", "detail": minutes.to_string(), "tool": agents.map(|n| n.to_string()) });
-        match crate::rt::block_on(self.relay.api_status("waiting_notice", body)) {
+        match crate::rt::block_on(self.relay.waiting_notice(body)) {
             Ok((200, v)) => Ok(format!("notify={}", v.get("notify").and_then(Value::as_str).unwrap_or(""))),
             Ok((status @ (400 | 404), _)) => Ok(format!("後台回 {status}，舊後台不認得這個種類，只留本機紀錄")),
             Ok((status, _)) => Err(format!("後台回 {status}")),
@@ -650,6 +650,8 @@ mod chat_note;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod progress_report_tests;
 
 mod typed_name;
 use self::typed_name::NameScope;

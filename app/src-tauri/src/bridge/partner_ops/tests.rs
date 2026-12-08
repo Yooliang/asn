@@ -215,8 +215,8 @@ impl OpsEnv for FakeEnv {
         }
         Ok(())
     }
-    fn progress(&self, _op_id: &str, detail: &str) {
-        self.progress.lock().unwrap().push(detail.to_string());
+    fn progress(&self, _op_id: &str, detail: &str) -> Result<(), String> {
+        Ok(self.progress.lock().unwrap().push(detail.to_string()))
     }
     fn handover_record(&self) -> Option<PathBuf> {
         Some(self.pi_home.with_file_name("remote-handovers.json"))

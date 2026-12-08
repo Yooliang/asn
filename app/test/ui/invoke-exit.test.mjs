@@ -306,7 +306,7 @@ test('m.js 第二批：已搬的指令不再直接 invoke、走具名出口；�
   for (const c of moved) assert.ok(!s.includes(`'${c}'`), `${c} 還在 m.js 直接呼叫`)
   for (const api of ['mobileSetupApi.remoteRequest(node, false)', 'mobileSetupApi.deviceRequest(node, vendor)', 'mobileSetupApi.deviceFetch(rid)', 'mobileSetupApi.deviceCancel(loginSt.rid)',
     "mobileStateApi.presence(me.status, me.psm ?? '')", 'mobileStateApi.foreground(fg)', 'mobileStateApi.invitePending()', 'shellApi.startupInfo()', 'mobileSiteApi.releases(f)',
-    'mobileLaunchApi.launchers()', 'mobileLaunchApi.launchers([t.id])', 'mobileLaunchApi.launch(body)', 'mobilePushApi.register(token)', 'mobilePushApi.unregister()']) assert.ok(s.includes(api), api)
+    'mobileLaunchApi.launchers()', 'api: mobileLaunchApi','mobileLaunchApi.launch(body)', 'mobilePushApi.register(token)', 'mobilePushApi.unregister()']) assert.ok(s.includes(api), api)
   assert.equal((s.match(/mobileSetupApi\.remoteStatus\(\)/g) ?? []).length, 2)
   assert.equal((s.match(/openLink\(/g) ?? []).length, 4)   // 四處開連結（Play 商店、關於頁、官網、登入頁）都走 openLink
   // 只剩帳號那 4 處（另一張處理）

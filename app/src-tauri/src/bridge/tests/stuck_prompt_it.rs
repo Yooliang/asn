@@ -3,7 +3,22 @@ use super::*;
 use crate::launch::stuck_prompt::{StuckPrompt, PARTNER_TEXT};
 
 fn prompt() -> StuckPrompt {
-    StuckPrompt { name: "T-乙".into(), excerpt: " Do you want to proceed?\n ❯ 1. Yes\n   2. No".into() }
+    StuckPrompt { name: "T-乙".into(), excerpt: " Do you want to proceed?\n ❯ 1. Yes\n   2. No".into(), partner: None }
+}
+
+const WHO: &str = "p_aabbccddeeff00112233";
+
+#[tokio::test]
+async fn 擁有者那份帶是哪一位_後台不認得代號就拿掉重送_通知照樣到() {
+    for reject in [false, true] {
+        let mut h = harness(&[("T-乙", "idle")]).await;
+        h.fr.st.lock().unwrap().wait_notice_reject_partner = reject;
+        h.core.stuck_prompt_enqueue(T0, StuckPrompt { partner: WHO.parse().ok(), ..prompt() });
+        h.core.stuck_prompt_send(T0).await;
+        let owner: Vec<Value> = h.fr.wait_notices().into_iter().filter(|b| b["kind"] == "stuck_prompt").collect();
+        assert_eq!(owner.len(), 1, "reject={reject}：{owner:?}");
+        assert_eq!(owner[0]["partner_id"].as_str(), (!reject).then_some(WHO), "reject={reject}");
+    }
 }
 
 fn to_partner(h: &H) -> Vec<Value> {

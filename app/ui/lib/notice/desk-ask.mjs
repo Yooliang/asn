@@ -23,11 +23,11 @@ export function createDeskAsk({ friend, friends, selfNode, signedIn, screen, pan
   // 順便更新視窗看不看得到：藏起來之後最多這麼久就不再問後台
   setInterval(async () => { await screen.refresh?.(); if (own()) void session.checkPermReqs() }, LOCAL_ASK_MS)
   hub.on('relay-bell', () => { void session.checkPermReqs() })   // 別台把框傳上來會敲門鈴，不等下一輪（同手機）
-  const { askBox, askBody } = createAskView({
-    friend, session,
+  const { askBox, askBody, handOf } = createAskView({
+    friend, friends, session,
     canOpen: () => !!pane()?.termBar?.ready,
     scroll: () => pane()?.scrollDown?.(),
   })
   const openAskTerm = () => { const p = pane(); if (p?.termBar?.ready && !p.termBar.on) p.toggleTerm() }
-  return { askBox, askBody, openAskTerm }
+  return { askBox, askBody, openAskTerm, handOf }
 }

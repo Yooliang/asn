@@ -4,10 +4,11 @@
 import { AsnDialog } from '../core/dialog.mjs'
 import { showResult } from '../core/ui-kit.mjs'
 import { machinesByNode } from '../mobile/mobile-launch.mjs'
+import { createPollMemory } from './poll-trouble.mjs'
 import { PARTNER_NAME_MAX } from './partner-name.mjs'
 import { launchersErrorText } from '../launch/launcher-poll.mjs'
 import { isBadRequest } from '../notice/plain-errors.mjs'
-import { NO_RECORD_CODE, isUnknownPartner, isNoPartnerTarget, ACP_NEWCONV_LABEL, ADOPT_ACK, PI_ADOPT_ACK, OP_LABEL, OP_POLL_MS, OP_PROGRESS_TEXT, PI_MODEL_PICK_ERR, PI_MODEL_REMOTE_NOTE, SELF_PULL_LABEL, buildOpRequest, dialogEngine, infoRows, opErrorText, opFormError, opProgressView, piModelChoices, selfPullPid } from './partner-ops.mjs'
+import { NO_RECORD_CODE, isUnknownPartner, isNoPartnerTarget, ACP_NEWCONV_LABEL, ADOPT_ACK, PI_ADOPT_ACK, LOST_TEXT, OP_LABEL,OP_POLL_MS, OP_PROGRESS_TEXT, PI_MODEL_PICK_ERR, PI_MODEL_REMOTE_NOTE, SELF_PULL_LABEL, buildOpRequest, dialogEngine, infoRows, opErrorText, opFormError, opProgressView, piModelChoices, selfPullPid } from './partner-ops.mjs'
 import { cleanPiModels } from '../launch/pi-models.mjs'
 import { runArchive } from './archive.mjs'
 import { clearRun, moveRun, runBanner, runFor, setRun } from '../mobile/mobile-ops.mjs'
@@ -49,15 +50,20 @@ export async function runPartnerOp(api, friend, op, input, { onUpdate = () => {}
   }
   if (!id) { const v = failView('送出失敗，請稍後再試'); onUpdate(v); return v }
   onUpdate(opProgressView(null, { op, sentAt, now: now() }))
+  const poll = createPollMemory()      // 查不到時沿用上一次讀到的狀態（#2904，poll-trouble.mjs）
   for (;;) {
     await sleep(pollMs)
     if (cancelled()) return null
-    let row = null
-    try { row = ((await api.partnerOps([id]))?.ops ?? []).find(o => o?.id === id) ?? null } catch { /* 暫時連不上：繼續等，太久由 opProgressView 判逾時 */ }
-    const v = opProgressView(row ??{ status: 'pending' }, { op, sentAt, now: now() })
+    // 沿用的那一列連同它的放棄上限：換班常等超過 3 分鐘，一次抖動不能判失敗。從沒讀到過就照「還沒被接手」的上限收尾
+    const row = await poll.read(async () => ((await api.partnerOps([id]))?.ops ?? []).find(o => o?.id === id))
+    let v = opProgressView(row ??{ status: 'pending' }, { op, sentAt, now: now() })
+    if (poll.blind()) {   // 接手過才改口：從沒接手的照原本的收尾
+      if (v.done) v = { phase: 'failed', done: true, text: LOST_TEXT, noRetry: true }
+      else v.text = poll.note(v.text)
+    }
     if (op === 'info' && row?.status === 'ok') v.rows = infoRows(row.result, friend)
     // 後台回報失敗、沒確認、等太久：原文（row.detail）進 log，畫面只講白話
-    if (v.done && v.phase !== 'done') console.info('[ASN] 夥伴操作失敗', op, v.phase, rawText(row?.detail ?? row?.status ?? '等太久沒有結果'))
+    if (v.done && v.phase !== 'done') console.info('[ASN] 夥伴操作失敗', op, v.phase, rawText(row?.detail ?? row?.status ?? '等太久沒有結果'), poll.fails ? `最後一次查詢失敗：${poll.why}` : '')
     // 不放畫面的細節（交接檔位置、模型、提醒；#1907）寫進 ui.log，不能無聲吞掉
     if (v.done && v.log?.length) console.info('[ASN] 夥伴操作結果', op, v.log.map(rawText).join('；'))
     onUpdate(v)

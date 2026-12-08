@@ -1,5 +1,5 @@
 // 對話裡的文件預覽（#3000）的純邏輯（瀏覽器與 node 測試都能跑）：哪些附件能在 ASN 裡看、大小上限、把下載回來的內容解成字、看不了時說什麼。
-// 畫面沿用看大圖那一層（chatpane/pane-photo.mjs 的 openDoc、template.mjs 的 viewer）；md 轉畫面用 chat/markdown.mjs 的 renderDocument，pdf 由 pdf-pages.mjs 畫頁。
+// 畫面沿用看大圖那一層（chatpane/pane-photo.mjs 的 openDoc、template.mjs 的 viewer）；轉成畫面用的是 chat/markdown.mjs 的 renderDocument。
 // 下載、授權、大小與檔頭檢查都在 Rust（media/attach.rs），跟看大圖同一支指令。
 
 /** 文件預覽的大小上限；超過就不下載，請使用者另存 */
@@ -11,10 +11,8 @@ export const DOC_BROKEN = '這個檔案打不開，可能已損壞。請另存�
 /** 打開是空檔時畫面上那一句 */
 export const DOC_EMPTY = '這個檔案是空的。'
 
-const KINDS = { 'text/markdown': 'md', 'application/pdf': 'pdf' }
-
-/** 這個附件能不能在 ASN 裡看：回種類（'md'、'pdf'），不能看回 null。型別以後台記的 mime 為準 */
-export const previewKind = p => (p?.kind === 'file' && Object.hasOwn(KINDS, p.mime) ? KINDS[p.mime] : null)
+/** 這個附件能不能在 ASN 裡看：回種類（目前只有 'md'），不能看回 null。型別以後台記的 mime 為準 */
+export const previewKind = p => (p?.kind === 'file' && p.mime === 'text/markdown' ? 'md' : null)
 
 const DATA_URL = /^data:([^;,]*);base64,/
 

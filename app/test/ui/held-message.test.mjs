@@ -64,7 +64,8 @@ test('守門：手機對話裡的框改標題與提醒，文字節點顯示、�
   assert.match(js, /const permHeld = computed\(\(\) => isHeldOptions\(pq\.cur\?\.options\)\)/)
   assert.match(js, /held: permHeld\.value \}\)\)/, '畫面資料帶著「是不是外來訊息框」')
   const friend = { id: 'f1', nick: '乙' }
-  const ask = options => ({ cur: { options, full: [] }, result: null, waiting: false })
+  // risk、complete：請求一律是 normalizeList 出來的形狀，框的顏色要看這兩欄（#3087）
+  const ask = options => ({ cur: { options, full: [], risk: { codes: [], uncertain: false }, complete: true }, result: null, waiting: false })
   assert.equal(boxView({ friend, ask: ask([{ n: 1, label: '不放行' }, { n: 2, label: '放行這一則' }]) }).title, heldTitle('乙'), '標題要講清楚在問什麼')
   assert.equal(boxView({ friend, ask: ask([{ n: 1, label: 'Yes' }]) }).title, '乙 等待選擇', '一般詢問照舊')
   // 提醒與內容在共用元件

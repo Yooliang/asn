@@ -91,7 +91,7 @@ import { usePeersSettings } from './use-peers-settings.mjs'
 import { useAccountSwitch } from './use-account-switch.mjs'
 import { useOpsRequests } from './use-ops-requests.mjs'
 import { useAskBox } from './use-ask-box.mjs'
-import { AsnAskBox } from '../../parts/ask-box.mjs'
+import { AsnAskBox, AsnWaitHand } from '../../parts/ask-box.mjs'
 import { useUsageSheet } from './use-usage-sheet.mjs'
 import { useUrlsSheet } from './use-urls-sheet.mjs'
 import { useDeviceUpdate } from './use-device-update.mjs'
@@ -129,7 +129,7 @@ const app = createApp({
       lchFormErr, pickLaunchVendor, loadLaunchers, pickLaunchDevice, openLaunch, lchStep2, lchTitle,
       lchCanNext, nextLaunch, closeLaunch, bindLate: bindLate2,
       advVendor, isAdvanced, advancedLayout, openAdvanced, ADVANCED_TEXT
-    } = usePeersSettings({ playNewVersion, noticeLog, fourthPage })
+    } = usePeersSettings({ playNewVersion, noticeLog, fourthPage, openChat })
     bindLate1({ rel, cloudSt, askBeforeLeave, loadLaunchers, openLaunch, lchStep2, lchTitle })
     const {
       acctKeys, acctSw, acctMy, acctAllDevs, acctDevs, joined, removedBlock, acctRowLine, deviceListLayout,
@@ -157,14 +157,14 @@ const app = createApp({
       opsPinLabel, pickPin, openOps, pickOp, submitOp, setArchived, retryInfo, holdRun, releaseRun, sec,
       secCountdown, secOpenPage, answerSecret, laterSecret, pq,
       pqDeviceName, permHold,
-      permView, permOn, pqQuietId, pqBar, tq, tqCountdown, decideTermReq, laterTermReq, bindLate: bindLate4
+      permView, permOn, pqQuietId, pqWaiting, pqBar, tq, tqCountdown, decideTermReq, laterTermReq, bindLate: bindLate4
     } = useOpsRequests({
       togglePinChat, rowPress, roomRowOf, groupItems, chatFriend, fourthPage, openLoginPage, lch, lchData,
       acctSigned, lchModelLoader, lchModelChoice, lchModel, lchReq, lchFormErr, loadLaunchers, lchStep2,
       closeLaunch, reloginDrawer, chatPaneEl
     })
     bindLate1({ opsFriend, opsItems, openRowMenu, openOps, pickOp })
-    const { askBox, askBody, askPlate, openAskTerm, openAskBar } = useAskBox({ chatFriend, chatPaneEl, chatPlate, headTerm, openChat, askBeforeLeave, pq, pqBar, pqQuietId, permView, permHold, permOn })
+    const { askBox, askBody, askPlate, openAskTerm, openAskBar, handOf } = useAskBox({ friends, chatFriend, chatPaneEl,chatPlate, headTerm, openChat, askBeforeLeave, pq, pqBar, pqQuietId, pqWaiting, permView, permHold, permOn })
     const usageAccount = f => usageAccountOf(f, acctRoster.value)   // 用量列的帳號信箱：查既有帳號列表，查不到走「帳號不明」
     const { usageSheetView, usageMenuShown, openUsage, closeUsage, pickUsage, recalcUsage, sinceUsage, usageSinceApi, USAGE_TEXT } = useUsageSheet({ chatFriend, chatPaneEl, nav, go, fourthNav, usageBar, opsTransport })   // 用量抽屜的收起走 lib/mobile/sheet-closer.mjs（#2799）
     const { urlsSheetView, openUrls, closeUrls, pickUrlsRow, URLS_TEXT } = useUrlsSheet({ chatFriend, chatPaneEl, nav, go, fourthNav })   // 看遠端終端時按鍵區「多個連結」的網址清單抽屜（#2737）
@@ -336,7 +336,7 @@ const app = createApp({
       pushView: computed(() => pushSettingView(pushSt.state, prefs.push)), notifyList, notifyLayout, setNotifyPref, lookList, lookLayout, setSkin, fixedLook, setPush: on => { prefs.push = on === true; if (on === true) push?.enable(); else void push?.disable() },
       listTimeText, nav, me, prefs, conn, localNotices, dismissLocalNotice, query, collapsed, groups, unreadTotal, emptyText, MY_STATUS: MY_STATUS_OPTIONS, friendStatusText, headTone, CONN_LABEL, info, banner, shake, refreshing,
       sec, SECRET_TEXT, secCountdown, answerSecret, laterSecret, secOpenPage, loginOpenPage,
-      pqBar, openAskBar, askBox, askBody, askPlate, openAskTerm,
+      pqBar, openAskBar, askBox, askBody, askPlate, openAskTerm, handOf,
       tq, TERMREQ_TEXT, tqCountdown, decideTermReq, laterTermReq,
       peerBlockedLayout, caps, KNOWN_TEXT, IDENTITY_TEXT, ACTION_TEXT, phoneFpMark, NAME_MAX, kp, forgetKnown, reaccept, reacceptAsk, reacceptNo, reacceptYes, dn, dnBad, dnHint, devRenameStart, devRenameCancel, devRenameSave, removedBlock, acctRowLine, joined, curKnown, openAcctInfo, vp, peerStrip, onRemoteStarted, onRemoteEnded, openPeerSheet, closePeerSheet, choosePeer, openMethodSheet, closeMethodSheet, confirmKnown, methodPickInstead, scanPeer, peerSheetTitle, peerSheetBody, fs, FP_SHOW_TEXT, fpShowStart, fpShowRetry, fpShowEnd, fpShowScan,
       usageAccount, usageSheetView, usageMenuShown, openUsage, closeUsage, pickUsage, recalcUsage, sinceUsage, usageSinceApi, usageBar, setUsageBar, USAGE_TEXT, urlsSheetView, openUrls, closeUrls, pickUrlsRow, URLS_TEXT, avOf, avById, meAv, chatFriend, chatEmptyText, chatPlate, chatPaneEl, onPhotoViewer, headTerm, toggleHeadTerm, headWake, chatOffline, lineChat, offlineOpen, toggleOffline, closeOffline, chatLog, opsItems, opsRows, opsView, opsAcp, opsAcpNote, opsAcpReading, opsAcpCanRetry, opsAcpRetryLabel, reloadOpsAcp, ops, opsText, opsTitle, opsModels, opsModelNote, opsIsPi, opsPiNote, opsPiChoices, opsBanner, openOps, pickOp, submitOp, retryInfo, OP_PROGRESS_TEXT, holdRun, releaseRun, setArchived, photoApi, emo, groupHeading, statusNote,
@@ -363,6 +363,7 @@ app.component('onboard-card', OnboardCard)
 app.component('guide-doc', GuideDoc)
 app.component('line-icon', LineIcon)
 app.component('asn-ask-box', AsnAskBox)
+app.component('asn-wait-hand', AsnWaitHand)   // 名單那一列右側的手（#3090）
 app.component('fp-mark', FpMark)
 app.component('device-identity', DeviceIdentity)
 app.component('ptr-zone', PtrZone)

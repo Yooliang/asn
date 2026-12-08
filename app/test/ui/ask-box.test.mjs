@@ -106,7 +106,7 @@ test('名單上看得出停著等人選：固定句或第一次開啟的確認�
 
 test('有請求：框裡給選項，名字下寫「等待選擇」；開得了終端才給「查看完整畫面」', () => {
   const v = boxView({ friend: friend(), ask: state({ cur: REQ }), canOpen: true })
-  assert.deepEqual(v, { mode: 'choose', title: 'demo 等待選擇', headLine: '等待選擇', open: '', see: '查看完整畫面', away: '' })
+  assert.deepEqual(v, { mode: 'choose', tone: 'normal', title: 'demo 等待選擇', headLine: '等待選擇', open: '', see: '查看完整畫面', away: '' })
   assert.equal(boxView({ friend: friend(), ask: state({ cur: REQ }), canOpen: false }).see, '')
   // 送出後等電腦回：框還在，名字下那行回到原本的
   assert.equal(boxView({ friend: friend(), ask: state({ cur: REQ, waiting: true }) }).headLine, '')
@@ -114,8 +114,8 @@ test('有請求：框裡給選項，名字下寫「等待選擇」；開得了�
 
 test('認不出選項：只給「開啟終端選擇」，沒有可按的選項；開不了終端就寫請到那台', () => {
   const stuck = friend({ psm: label('trust') })
-  assert.deepEqual(boxView({ friend: stuck, canOpen: true }), { mode: 'open', title: 'demo 等待選擇', headLine: '等待選擇', open: '開啟終端選擇', see: '', away: '' })
-  assert.deepEqual(boxView({ friend: stuck, canOpen: false }), { mode: 'away', title: 'demo 等待選擇', headLine: '', open: '', see: '', away: '請到「辦公室」選擇' })
+  assert.deepEqual(boxView({ friend: stuck, canOpen: true }), { mode: 'open', tone: 'danger', title: 'demo 等待選擇', headLine: '等待選擇', open: '開啟終端選擇', see: '', away: '' })
+  assert.deepEqual(boxView({ friend: stuck, canOpen: false }), { mode: 'away', tone: 'danger', title: 'demo 等待選擇', headLine: '', open: '', see: '', away: '請到「辦公室」選擇' })
   assert.equal(boxView({ friend: friend({ psm: label('trust'), device: '' }) }).away, '請到「那台電腦」選擇')
   // 只能看不能按的請求（多選、一次多題：沒有選項）一樣不放按鈕
   const [viewOnly] = list(row({ options: [] }))
