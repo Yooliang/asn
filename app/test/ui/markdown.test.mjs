@@ -139,7 +139,7 @@ test('連結點擊：攔下預設導覽、只把 http(s)／mailto 交給系統�
 test('守門：對話區只有一般訊息內文走 Markdown；震動、系統提示、照片、檔案不走', () => {
   const pane = jsSource('ui/lib/chat/chatpane.mjs')
   // 系統提示（含震動）用文字插值，不用 v-html
-  assert.match(pane, /<div v-if="m\.k === 'sys'" class="sys"[^>]*>\{\{ m\.text \}\}<\/div>/)
+  assert.match(pane, /<div v-if="m\.k === 'sys'" class="sys"[^>]*>\{\{ sysLine\(m, isLine\) \}\}<\/div>/)
   // 內文走 renderMarkdown；模板只有這一處
   assert.equal((pane.match(/v-html="bodyHtml\(/g) || []).length, 2)   // 兩處都走 bodyHtml：一般外觀的泡泡、LINE 外觀把泡泡與時間包成同一列的泡泡（LINE 才輸出）
   assert.match(pane, /const bodyHtml = text => linkRefs\(isRoom\.value \? markMentions\(renderMarkdown\(text\), .*\) : renderMarkdown\(text\), refCtx\.value\)/)   // 群組的 @ 小標記與 #N 編號標記（#1530）都是在 renderMarkdown 輸出之後才加，內文不會繞過跳脫與淨化

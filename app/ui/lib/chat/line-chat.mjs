@@ -1,7 +1,8 @@
 // LINE 外觀的對話區純邏輯（0.2.22，#1449 第二張）：時間文字、已讀文字、日期膠囊、連續訊息。
-// 只算文字與旗標；畫面只在外觀是 LINE 時才用（lib/chat/chatpane.mjs），復古 Aero／現代完全不碰這裡。
+// 只算文字與旗標；畫面只在外觀是 LINE 時才用（lib/chat/chatpane.mjs）。例外是 sysLine（#3093）：系統小字三套外觀都經它。
 import { readLabel } from '../mobile/mobile-rooms.mjs'
 import { tierOf } from './sent-status.mjs'
+import { fmt } from './text.mjs'
 
 export const CONT_GAP_MS = 3 * 60 * 1000   // 同一個人連發，間隔超過這麼久就重新顯示頭像與名字
 const WEEK = ['日', '一', '二', '三', '四', '五', '六']
@@ -14,6 +15,14 @@ export function clockLabel(t) {
   if (Number.isNaN(d.getTime())) return ''
   const h = d.getHours(), m = String(d.getMinutes()).padStart(2, '0')
   return `${h < 12 ? '上午' : '下午'} ${h % 12 || 12}:${m}`
+}
+
+const timed = t => num(t) > 0   // 沒有 t、t 為 0、不是時間：都當沒有時間
+
+/** 對話裡系統小字那一行（#3093）：前面帶時間，格式跟訊息泡泡一致；沒有時間或沒有字就照原樣 */
+export function sysLine(m, isLine) {
+  if (!m.text || !timed(m.t)) return m.text
+  return `${isLine ? clockLabel(m.t) : fmt(m.t)}　${m.text}`
 }
 
 /** 日期膠囊文字：今天不顯示（回空字串）；昨天「昨天」；更早「2026/11/14（六）」 */
@@ -44,20 +53,25 @@ export function sentStateText(m, isRoom) {
 const speakerOf = (m, friendNick) => (m.k === 'me' ? '\u0000me' : String(m.who || friendNick || ''))
 
 /**
- * 逐則算 LINE 版面要的旗標（回傳陣列，與 log 一一對應；系統提示那一格是 {}）：
- *  cont：與上一則同一人、同一天、間隔不長 → 省略頭像與名字
- *  pill：這一則是新的一天的第一則時的日期膠囊文字（今天不顯示）
+ * 逐則算 LINE 版面要的旗標（回傳陣列，與 log 一一對應）：
+ *  cont：與上一則同一人、同一天、間隔不長 → 省略頭像與名字（系統提示那一格沒有，而且會打斷連續）
+ *  pill：這一列是新的一天的第一列時的日期膠囊文字（今天不顯示）；有時間的系統提示也算一列（#3093）
  */
 export function lineRows(log, { now = Date.now(), friendNick = '' } = {}) {
   const out = []
-  let prev = null
+  let prev = null, day = null
+  const pillFor = t => {
+    const k = dayKey(t)
+    if (k === day) return ''
+    day = k
+    return dayPillText(t, now)
+  }
   for (const m of Array.isArray(log) ? log : []) {
-    if (!m || m.k === 'sys') { out.push({}); prev = null; continue }
+    if (!m || m.k === 'sys') { out.push(m && timed(m.t) ? { pill: pillFor(m.t) } : {}); prev = null; continue }
     const sameDay = prev && Number.isFinite(num(m.t)) && dayKey(prev.t) === dayKey(m.t)
     const cont = Boolean(sameDay && prev.k === m.k && speakerOf(prev, friendNick) === speakerOf(m, friendNick)
       && Math.abs(num(m.t) - num(prev.t)) <= CONT_GAP_MS)
-    const newDay = !prev || !sameDay
-    out.push({ cont, pill: newDay ? dayPillText(m.t, now) : '' })
+    out.push({ cont, pill: pillFor(m.t) })
     prev = m
   }
   return out
