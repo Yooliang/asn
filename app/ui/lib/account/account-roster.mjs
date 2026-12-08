@@ -409,15 +409,17 @@ export function claudeLoginLostFromRoster(roster, node) {
 
 /**
  * 那台電腦正在用的 Claude 帳號，額度是不是還用完（#2690，手機通知分頁底部的去處列用）；since＝那則額度通知的時間（毫秒）。
- * true＝有一窗是 0% 而且還沒到重置時間；false＝每一窗都是通知之後讀到的、或通知之後重置過了，而且沒有用完；
- * undefined＝不知道（列表不能用、列表裡沒有那台正在用的帳號、沒有額度資料、或還有通知之前的舊數字——舊數字不能說「已恢復」）。
+ * true＝額度用完（和帳號卡同一條判斷，rosterQuota 的 exhausted）；false＝每一窗都是通知之後讀到的、或通知之後重置過了，而且沒有用完；
+ * undefined＝不知道（列表不能用、列表裡沒有那台正在用的帳號、沒有額度資料、有一窗 0% 但沒給重置時間、
+ * 或還有通知之前的舊數字——缺資料與舊數字都不能說「已恢復」）。
  */
 export function claudeQuotaOutFromRoster(roster, node, { since = 0, now = Date.now() } = {}) {
   if (!rosterOk(roster) || !node) return undefined
   const entry = roster.accounts.find(e => String(e?.vendor ?? '').toLowerCase() === 'claude' && Array.isArray(e.nodes) && e.nodes.some(n => n?.node === node && n.current === true))
   const wins = cleanWindows(entry)
   if (!wins.length) return undefined
-  if (wins.some(w => w.pct === 0 && w.reset != null && w.reset > now)) return true
+  if (rosterQuota(entry, { now }).exhausted) return true
+  if (wins.some(w => w.pct === 0 && w.reset == null)) return undefined
   const resetSince = w => w.reset != null && w.reset > since && w.reset <= now
   return wins.every(w => w.read > since || resetSince(w)) ? false : undefined
 }

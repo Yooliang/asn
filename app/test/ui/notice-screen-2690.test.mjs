@@ -116,6 +116,9 @@ test('#2690 那台的 Claude 額度：還用完／已恢復／不知道', () => 
   assert.equal(out([win('five_hour', 3, SENT - MIN, SENT + 10 * MIN), win('weekly', 40, NOW - MIN, LATER)]), false, '那一窗在通知之後重置了')
   assert.equal(out([win('five_hour', 3, SENT - MIN, LATER), win('weekly', 40, SENT - MIN, LATER)]), undefined, '通知之後沒有新讀數')
   assert.equal(out([win('five_hour', 80, NOW - MIN, LATER), win('weekly', 2, SENT - MIN, LATER)]), undefined, '有一窗還是通知前的數字')
+  const noReset = left => ({ name: 'five_hour', left_pct: left, read_at: iso(NOW - MIN), resets_at: null, read_node: 'A' })   // 後台收得下沒有重置時間的窗
+  assert.equal(out([noReset(0), win('weekly', 40, NOW - MIN, LATER)]), undefined, '0% 但沒給重置時間，不能當成已恢復')
+  assert.equal(out([noReset(80), win('weekly', 40, NOW - MIN, LATER)]), false, '沒給重置時間但還有額度，照常算恢復')
   assert.equal(out([]), undefined, '沒有額度資料')
   assert.equal(out([win('five_hour', 80, NOW - MIN, LATER)], { current: false }), undefined, '不是那台正在用的帳號')
   assert.equal(claudeQuotaOutFromRoster(null, 'A', { since: SENT, now: NOW }), undefined)
