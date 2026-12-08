@@ -7,7 +7,7 @@ import fs from 'node:fs'
 import { host, makeHost, setHost } from '../../ui/lib/core/host.mjs'
 import { mobileSiteApi, updateApi } from '../../ui/lib/core/tauri.mjs'
 import { acctDeviceTree } from '../../ui/lib/mobile/mobile-acct.mjs'
-import { initialUpdate } from '../../ui/lib/mobile/mobile.mjs'
+import { bannerText, initialUpdate } from '../../ui/lib/mobile/mobile.mjs'
 import { plainMessage } from '../../ui/lib/notice/plain-errors.mjs'
 import { initialReleases, loadReleases, stampReleases } from '../../ui/lib/update/releases.mjs'
 import { ACTIVE_POLL_MS, IDLE_POLL_MS } from '../../ui/lib/update/remote-update.mjs'
@@ -255,6 +255,73 @@ test('#2983 這支手機走自己的更新：官網版下載安裝、不開 Play
     await play.press()
     assert.deepEqual([play.box.started, play.box.played], [0, 1])
   } finally { play.done() }
+})
+
+test('#2983 版本紀錄讀不到時，進行中與失敗照樣顯示，不被「讀不到版本紀錄」蓋掉', async () => {
+  const noLog = { fail: { site_releases: '連不上' } }
+  const going = open(rowOf('Q', '0.3.8'), { backend: { ...noLog, status: { state: 'taken', detail: '' } } })
+  try {
+    await going.show()
+    await going.until('更新中，完成後自動重開')
+    await waitFor(() => going.box.rel.phase === 'error', { what: '版本紀錄讀失敗' })
+    await going.m.nextTick()
+    assert.deepEqual(going.lines(), ['0.3.8', '更新中，完成後自動重開'])
+    assert.equal(going.label(), '更新中')
+  } finally { going.done() }
+
+  const failed = open(rowOf('Q', '0.3.8'), { backend: { ...noLog, status: { state: 'failed', detail: '下載更新檔失敗' } } })
+  try {
+    await failed.show()
+    await failed.until('更新失敗')
+    await waitFor(() => failed.box.rel.phase === 'error', { what: '版本紀錄讀失敗' })
+    await failed.m.nextTick()
+    assert.deepEqual(failed.lines(), ['0.3.8', '更新失敗'])
+    assert.deepEqual(await failed.reason(), ['失敗原因', '下載更新檔失敗'])
+    assert.equal(failed.label(), '重試')
+  } finally { failed.done() }
+})
+
+test('#2983 更新失敗後那台沒有版本號：照樣寫失敗、原因與「重試」；版本已是最新的舊失敗紀錄不算數', async () => {
+  const v = open(rowOf('Q'), { backend: { status: { state: 'failed', detail: '裝完沒有開起來' } } })
+  try {
+    await v.show()
+    await v.until('更新失敗')
+    assert.deepEqual(v.lines(), ['沒有紀錄', '更新失敗'])
+    assert.deepEqual(await v.reason(), ['失敗原因', '裝完沒有開起來'])
+    assert.equal(v.label(), '重試')
+    await v.show(rowOf('Q', '0.3.12'))
+    assert.deepEqual(v.lines(), ['0.3.12', '已是最新'])
+    assert.ok(!v.button())
+  } finally { v.done() }
+})
+
+test('#2983 App 切到背景不排查詢，回到前景馬上再查', async () => {
+  const v = open(rowOf('Q', '0.3.8'))
+  let state = 'visible'
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state })
+  const turn = next => { state = next; document.dispatchEvent(new document.defaultView.Event('visibilitychange')) }
+  try {
+    await v.show()
+    await waitFor(() => v.box.timer, { what: '排下一次' })
+    turn('hidden')
+    assert.equal(v.box.timer, null)
+    const asked = v.be.count('update_remote_status')
+    turn('visible')
+    await waitFor(() => v.box.timer, { what: '回前景重排' })
+    assert.ok(v.be.count('update_remote_status') > asked)
+  } finally { delete document.visibilityState; v.done() }
+})
+
+test('#2983 官網版下載中：寫進度、鈕是「更新中」不能按', async () => {
+  const v = open(rowOf('P', '0.3.8'), { upd: { enabled: true, phase: 'downloading', version: '0.3.11' } })
+  try {
+    await v.show()
+    assert.deepEqual(v.lines(), ['0.3.8', bannerText(v.box.upd)])
+    assert.equal(v.label(), '更新中')
+    assert.equal(v.button().disabled, true)
+    await v.press()
+    assert.equal(v.box.started, 0)
+  } finally { v.done() }
 })
 
 test('#2983 手機頁的接線：詳情開在畫面上才算開著，指令用 updateApi', () => {
