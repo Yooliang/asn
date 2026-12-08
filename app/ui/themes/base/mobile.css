@@ -140,16 +140,20 @@ body.m-body{font-size:16px;user-select:none;-webkit-user-select:none}
 .m-dv-removed-row .asn-btn{flex:none}
 .m-dv-tag.ok{background:color-mix(in srgb,var(--online) 18%,transparent);color:var(--online)}
 .m-dv-tag.warn{background:#fff3d6;color:#7a4b00;border:1px solid #d9a441}
-.m-dv-info{display:flex;flex-direction:column;align-items:flex-start;gap:10px}
-.m-dv-info .m-known-edit{align-self:stretch}
-.m-dv-fprow{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0}
-.m-dv-fp{font-family:ui-monospace,monospace;font-size:var(--fs-2);overflow-wrap:anywhere}
+/* 手機設備詳情（#2983）：區段之間 18px；標題貼齊邊、區段內容往內（夥伴列、卡片、指紋列各 14px 上下） */
+.m-dv-info{display:flex;flex-direction:column;align-items:stretch;gap:18px;min-width:0}
+.m-dv-logo{flex:none;display:grid;place-items:center;width:56px;height:56px;margin-right:6px;border:1px solid var(--line);border-radius:12px;background:var(--panel-soft);color:var(--title-fg)}
+.m-dv-logo svg{width:30px;height:30px}
+.m-dv-info .m-card b{font-size:var(--fs-4)}
+.m-dv-info .m-group > .m-dv-btns{justify-content:flex-end;padding:8px 14px 0}
+.m-dv-fprow{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0;padding:0 14px}
+.m-dv-fp{font-family:ui-monospace,monospace;font-size:var(--fs-2);white-space:nowrap}
 .m-dv-tag.hid{border:1px solid var(--line);background:none;color:var(--muted)}
 .m-dv-back{align-self:flex-start;min-height:44px;padding:0 12px;border:0;background:none;color:var(--link);font:inherit;font-size:var(--fs-3);cursor:pointer}
 .m-dv-hid-act{display:flex;gap:8px;flex-wrap:wrap}
 .m-dv-danger{color:#b3261e;border-color:#b3261e}
 .m-btn.m-dv-danger{background:#b3261e;color:#fff}
-.m-dv-node{display:flex;flex-direction:column;gap:8px;min-width:0}
+.m-dv-node{display:flex;flex-direction:column;gap:18px;min-width:0}
 .m-dv-tag{flex:none;white-space:nowrap;padding:2px 9px;border-radius:10px;font-size:var(--fs-1);background:var(--panel-head);color:var(--muted)}
 .m-dv-tag.on{background:color-mix(in srgb,var(--online) 18%,transparent);color:var(--online)}
 .m-dv-tag.me{border:1px solid var(--line);background:none}

@@ -149,7 +149,9 @@ test('接線：對話分頁直接就是最後那一則（#1438，回到 0.2.17�
   // 0.2.21（擁有者拍板）：左上「返回」加回來，切到夥伴分頁；對話是記錄最底層，所以走 goTab，不用 history.back()
   const back = html.match(/<button class="m-icon-btn m-back"[^>]*>/)?.[0] ?? ''
   assert.match(back, /aria-label="回夥伴"/)
-  assert.match(back, /@click="goTab\('list'\)"/)
+  // #2983：從設備詳情點夥伴進來的要回那台，所以鈕接 chatBack；平常（沒有那一次跳轉）仍走 goTab('list')。兩條路的行為在冒煙 m-dvbuddy 驗
+  assert.match(back, /@click="chatBack"/)
+  assert.match(js, /const chatBack = \(\) => \{ if \(history\.state\?\.jumpBack === true && pageJumpActive\(\)\) history\.back\(\); else goTab\('list'\) \}/)
   assert.doesNotMatch(back, /history\.back|@click="back"/)
   assert.ok(html.indexOf('m-icon-btn m-back') < html.indexOf('class="m-plate"'), '返回在名牌前面（頂端左邊）')
   // 選單是 position:fixed 的最外層元素，不放在 pager 裡（pager 有 transform 與 overflow:hidden，會裁掉）

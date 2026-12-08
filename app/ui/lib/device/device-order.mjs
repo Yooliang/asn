@@ -123,7 +123,19 @@ export const ACTION_TEXT = {
   title: '要處理這台設備',
   rename: '改名',
   removeOnline: '設備在線時不能移除，離線後才能移除',
+  removeAfterOffline: '離線後才能移除',   // 手機詳情：收在移除鈕旁的「？」裡（#2983）
 }
+// 手機設備詳情的區段（#2983）
+export const DEVICE_DETAIL_TEXT = Object.freeze({
+  asn: 'ASN',
+  asnOffline: '離線中',
+  buddies: n => `夥伴 ${n}`,
+  noBuddy: '這台沒有夥伴',
+  allBuddies: n => `全部 ${n} 位`,
+  fewer: '收合',
+  fingerprint: '指紋',
+})
+export const DETAIL_BUDDIES_SHOWN = 4   // 手機詳情先列幾位夥伴，超過的按「全部 N 位」展開
 export const DEVICE_TEXT = {
   back: '返回',        // 讀屏與鍵盤用的名字（aria-label）
   backMark: '‹',        // 畫面上只放這個符號，和手機一樣

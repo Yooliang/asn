@@ -29,7 +29,6 @@ export const TEXT = {
   renameHint: '所有設備都會顯示這個名字',
   detail: '詳情',
   fpLabel: '指紋',
-  firstSeen: t => `第一次見到：${t}`,
   // 「重新認這台」：只有被擋下的才出現；字與電腦版同一份（known-peers.mjs）
   reaccept: KNOWN_TEXT.reaccept,
   reacceptYes: KNOWN_TEXT.reacceptYes,

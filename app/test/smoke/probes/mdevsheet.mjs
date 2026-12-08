@@ -33,20 +33,24 @@ export const mdevsheetProbeSource = () => `(async () => {
     const hit = document.elementFromPoint(r.left + r.width / 2, Math.min(r.top + 20, window.innerHeight - 1));
     if (r.top + 20 < window.innerHeight && r.top + 20 > 0 && hit && !c.contains(hit)) return { ok: false, why: '「' + name + '」卡片上面蓋著別的東西：' + (hit.className || hit.tagName) };
   }
-  const close = [...document.querySelectorAll('.m-dv .m-ops-cancel')].find(b => vis(b) && b.textContent.includes('關閉'));
   const foot = [...document.querySelectorAll('.m-dv .m-dv-foot')].find(vis);
   const hit = (r, a, b) => !(a.right <= b.left + 0.5 || a.left >= b.right - 0.5 || a.bottom <= b.top + 0.5 || a.top >= b.bottom - 0.5);
-  for (const [label, e] of [['關閉鈕', close], ['額度註腳', foot]]) {
+  for (const [label, e] of [['額度註腳', foot]]) {
     if (!e) continue;
     const r = R(e);
     for (const c of cards) if (hit(r, r, R(c))) return { ok: false, why: label + '與「' + (c.querySelector('h4, b')?.textContent.trim() ?? '詳情') + '」區塊互疊' };
     if (hit(r, r, sr)) return { ok: false, why: label + '壓在詳情區塊上' };
     if (r.right > W + 0.5 || r.left < -0.5) return { ok: false, why: label + '超出視窗' };
   }
-  if (close) {
-    close.scrollIntoView({ block: 'center' }); await sleep(200);
-    const r = R(close), top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-    if (!top || !close.contains(top)) return { ok: false, why: '關閉鈕中心點到的不是它：' + (top ? (top.className || top.tagName) : '無') };
+  // #2983 起詳情沒有「關閉」鈕（左上就有返回），底部是改名、移除那一列：每一顆都在視窗裡、點得到自己
+  if ([...document.querySelectorAll('.m-dv .m-ops-cancel')].some(b => vis(b) && b.textContent.includes('關閉'))) return { ok: false, why: '詳情不該再有「關閉」鈕' };
+  const acts = [...sec.querySelectorAll('.m-dv-actions button')].filter(vis);
+  if (!acts.length) return { ok: false, why: '詳情底部找不到改名、移除那一列' };
+  for (const b of acts) {
+    b.scrollIntoView({ block: 'center' }); await sleep(200);
+    const r = R(b), name = b.textContent.trim(), top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    if (r.left < -0.5 || r.right > W + 0.5) return { ok: false, why: '「' + name + '」鈕超出視窗' };
+    if (!top || !b.contains(top)) return { ok: false, why: '「' + name + '」鈕中心點到的不是它：' + (top ? (top.className || top.tagName) : '無') };
   }
   ${OK_END_JS}`
 

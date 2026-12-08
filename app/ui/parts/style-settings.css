@@ -445,7 +445,9 @@
 .dvid-why{display:block;margin-top:6px;color:var(--muted,#6b7785)}
 .m-dv-sech{margin:14px 0 6px;font-size:var(--fs-3)}
 .m-dv-sech:first-child{margin-top:4px}
-.m-dv-actions{flex-wrap:wrap}
+.m-dv-actions{flex-wrap:wrap;justify-content:flex-end}
+.m-dv-actions .m-dv-refresh{min-width:100px}
+.m-dv-actions .m-dv-refresh:disabled{background:transparent;border:1px dashed var(--muted);color:var(--muted);opacity:.8;cursor:default}
 /* 手機正在核對這台電腦（#1863）：自動跳出的 QR Code 視窗，三套外觀共用 */
 .fps{display:flex;flex-direction:column;align-items:center;text-align:center;gap:var(--sp-2,8px);padding:8px 4px 4px}
 .fps-h{margin:4px 0 0;font-size:18px;font-weight:700;color:var(--fg)}

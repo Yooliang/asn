@@ -42,7 +42,7 @@ import { pageTitle } from '../../lib/mobile/mobile-nav.mjs'
 import {
   bridge, callOn, setLiveCall, info, screen, reloginWatch, nav, fourthSt, fourthNav, lastChat,
   setMemberJump, prefs, speaker, friends, conn, nodeNames, devPrefs, logs, avatars, query, banner,
-  upd, core, roomsHook, roomBells, lastMap, go, pushLog
+  upd, core, roomsHook, roomBells, lastMap, go, goTab, pushLog, dropPageJump, pageJumpActive
 } from './boot.mjs'
 
 const { reactive, ref, computed, watch } = Vue
@@ -236,10 +236,26 @@ export function useChats() {
     // 點夥伴（或橫幅）：那位成為「最後使用」，切到對話分頁並進那一則
     function openChat(id) {
       const f = core.friends.get(id); if (!f) return
+      dropPageJump()
       lastChat.value = id
       banner.value = null
       fourthNav.openChat()
     }
+    // 設備詳情裡點夥伴（#2983）：開那位的對話，按返回（系統鍵或左上）回到那台的詳情。沿用群組點成員那一套（jumpFrom／jumpTo＋memberJump）：
+    // 內頁的記錄要先退完才進得了對話，所以等導覽結束，再在對話那一筆記標記、上面推一筆
+    async function openDeviceBuddy(id) {
+      const f = fourthSt.fourth
+      if (nav.tab !== PAGE_TAB || f?.page?.kind !== 'acct' || !f.page.node) return
+      const to = { tab: f.from, page: f.page }
+      openChat(id)
+      await fourthNav.whenSettled()
+      if (nav.tab !== HOME_TAB || lastChat.value !== id) return
+      history.replaceState({ ...(history.state ?? {}), jumpFrom: id, jumpTo: id }, '')
+      setMemberJump({ from: id, to: id, page: to })
+      history.pushState({ ...tabNav(HOME_TAB), jumpBack: true }, '')
+    }
+    // 對話左上「返回」：從設備詳情點進來的回那台（跟系統返回鍵同一步），其他回「夥伴」分頁
+    const chatBack = () => { if (history.state?.jumpBack === true && pageJumpActive()) history.back(); else goTab('list') }
     // 對話往上捲到頂：載入更舊的信；群組訊息編號點了、那一則還沒載入（opts.toSeq，#1530）：往前補載到那一則
     const loadOlder = (id, opts) => (isRoomChat(id) && Number.isInteger(opts?.toSeq) ? hub.loadBack(roomIdOf(id), opts.toSeq) : core.loadOlder(id))
     // 對話分頁正在顯示某位：標已讀、補往來。切到對話分頁、換了最後使用的那位、名單載入完都會跑
@@ -310,7 +326,7 @@ export function useChats() {
       refreshRooms, chatCards, decideCard, groupFlow, groupItems, pickGroup, unreadTotal, playNewVersion,
       tabHasDot, emptyText, avOf, avById, meAv, chatFriend, chatEmptyText, chatPlate, chatPaneEl,
       chatOffline, lineChat, offlineOpen, closeOffline, toggleOffline, onPhotoViewer, headTerm,
-      toggleHeadTerm, chatLog, openMember, pickOffline, openRoom, openChat, loadOlder, noticeChat, noticeLog,
+      toggleHeadTerm, chatLog, openMember, pickOffline, openRoom, openChat, openDeviceBuddy, chatBack, loadOlder, noticeChat, noticeLog,
       back, fourthPage, fourthTitle, tabIconOf, tabLabel, closePage, openBanner, bannerHandover, callApi,
       dictApi, onCallState, sendTo, nudgeTo, addBarRecord, sendAttachTo, bindLate
     }

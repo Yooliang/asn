@@ -11,7 +11,7 @@ import { AsnDeviceDetail, AsnDeviceReplace, DEVICE_DETAIL_LAYOUTS, DEVICE_REPLAC
 import { SettingsPanel } from '../../ui/lib/settings/settings-panel.mjs'
 import { QUOTA_TEXT } from '../../ui/lib/account/quota-readers.mjs'
 import { IDENTITY_TEXT } from '../../ui/lib/device/device-identity.mjs'
-import { ACTION_TEXT } from '../../ui/lib/device/device-order.mjs'
+import { ACTION_TEXT, DEVICE_DETAIL_TEXT } from '../../ui/lib/device/device-order.mjs'
 import { ATTRS_ANDROID, ATTRS_DESKTOP } from '../../ui/shells/platform-attrs.mjs'
 import { withIdentity } from '../helpers/with-identity.mjs'
 import { mountComponent } from '../helpers/render.mjs'; import { jsSource } from '../helpers/js-module.mjs'
@@ -35,7 +35,7 @@ const mountDesk = (st = {}, props = {}) => mountComponent(SettingsPanel, { st: {
 // ---- 手機殼：用 m.html 裡真的那個開頭標籤；處理函式換成記錄呼叫的假函式（真的處理函式在 m.js，由 mobile-known-peers／device-list-page 等測試掃原始碼守） ----
 const HTML = read('../../ui/pages/m/m.html')
 const OPEN = /<asn-device-detail[^>]*>/.exec(HTML)?.[0]
-const phoneHost = ({ cur = dev('W', '工作機'), renamingNode = '', kpError = '', vpNote = '', noteOwn = false, text = '', err = '', busy = false } = {}) => {
+const phoneHost = ({ cur = dev('W', '工作機'), curKnown = peer('W'), renamingNode = '', kpError = '', vpNote = '', noteOwn = false, text = '', err = '', busy = false } = {}) => {
   const calls = []
   const rec = name => (...a) => { calls.push([name, ...a.map(x => (x && x.type ? `事件:${x.type}` : x && x.key ? `設備:${x.key}` : x))]) }
   const Host = {
@@ -44,7 +44,7 @@ const phoneHost = ({ cur = dev('W', '工作機'), renamingNode = '', kpError = '
       const { reactive, computed } = globalThis.Vue
       const dn = reactive({ node: renamingNode, text, busy, err })
       return {
-        deviceDetailLayout: ATTRS_ANDROID.layout, acctCur: cur, dn, dnHint: computed(() => (dn.text.trim() === '' ? '' : dn.text.length > 40 ? '名字太長' : '')),
+        deviceDetailLayout: ATTRS_ANDROID.layout, acctCur: cur, curKnown, dn, dnHint: computed(() => (dn.text.trim() === '' ? '' : dn.text.length > 40 ? '名字太長' : '')),
         KNOWN_TEXT: { renameLabel: '這台設備的名字', renameHint: '所有設備都會顯示這個名字', renameSave: '儲存', renameCancel: '取消' },
         kp: reactive({ error: kpError }), vp: reactive({ note: vpNote, noteOwn }),
         devRenameStart: rec('start'), devRenameSave: rec('save'), devRenameCancel: rec('cancel'), acctShowBack: rec('showBack'), acctAskRemove: rec('askRemove'),
@@ -85,21 +85,23 @@ test('版面接線（手機）：真的掛載 m.html 的標籤，畫出 stack �
     assert.ok(sec && sec.getAttribute('role') === 'region')
     assert.equal(sec.getAttribute('aria-label'), '工作機')
     assert.equal(m.find('.dv-dev'), null); assert.equal(m.find('.dv-cards'), null); assert.equal(m.find('.set-card'), null)
-    assert.equal(m.findAll('.m-dv-info h4.m-dv-sech').length, 2, '身份、動作兩個小標題')
-    assert.ok(m.find('.m-dv-info .m-dv-btns.m-dv-actions button.m-btn'), '改名鈕（#2105 還沒換的裸按鈕，樣子不變）')
+    assert.deepEqual(m.findAll('.m-dv-info h4.m-dv-sech').map(h => h.textContent), [DEVICE_DETAIL_TEXT.asn, DEVICE_DETAIL_TEXT.fingerprint], '#2983 沒有「這台是哪一台」「要處理這台設備」兩個標題；這台有 ASN 與指紋兩區')
+    assert.ok(m.find('.m-dv-info .dvid .m-dv-logo svg path'), '最上面是平台標誌')
+    assert.ok(m.find('.m-dv-info .m-dv-btns.m-dv-actions button.m-dv-refresh'), '改名鈕（#2105 還沒換的裸按鈕，40 高）')
+    assert.equal(m.find('.m-dv-actions').closest('[data-toast-anchor="foot"]') !== null, true, '底部控制項是結果提示要避開的那一塊（詳情沒有「關閉」鈕了）')
   } finally { m.unmount() }
 })
-test('插槽位置（手機）：block 在最前面、fp 在身份與動作之間、after 在 m-dv-info 之後；每個插槽都不多包一層', async () => {
+test('插槽位置（手機）：block 在最前面；fp 在身份之後、after 在 fp 之後、兩個都在動作之前；每個插槽都不多包一層', async () => {
   const { Host } = phoneHost()
   const m = mountComponent(Host)
   try {
     await settle(m)
     const kids = [...m.find('section.m-dv-node').children].map(e => e.className.split(' ')[0] || e.tagName.toLowerCase())
-    assert.deepEqual(kids.filter(Boolean).slice(0, 3), ['slot-block', 'm-dv-info', 'slot-after'])
-    const info = [...m.find('.m-dv-info').children].map(e => e.className.split(' ')[0] || e.tagName.toLowerCase())
-    const h4 = info.map((c, i) => (c === 'm-dv-sech' ? i : -1)).filter(i => i >= 0)
-    assert.equal(h4.length, 2)
-    assert.ok(h4[0] < info.indexOf('slot-fp') && info.indexOf('slot-fp') < h4[1], '指紋列在身份區之後、動作區之前')
+    assert.deepEqual(kids.filter(Boolean), ['slot-block', 'm-dv-info'])
+    const before = (a, b) => Boolean(m.find(a).compareDocumentPosition(m.find(b)) & 4)
+    assert.ok(before('.m-dv-info .dvid', '.slot-fp') && before('.slot-fp', '.slot-after') && before('.slot-after', '.m-dv-actions'), '身份 → 指紋 → 插槽區塊 → 動作')
+    assert.equal(m.find('.slot-after').parentElement, m.find('.m-dv-info'), 'after 插槽原位展開')
+    assert.equal(m.find('.slot-fp').parentElement.querySelector('h4.m-dv-sech').textContent, DEVICE_DETAIL_TEXT.fingerprint, 'fp 接在「指紋」標題下面')
   } finally { m.unmount() }
 })
 test('插槽位置（電腦）：被擋下的提示、分頁鈕留在殼裡，在詳情的標頭之後、卡片之前（真的掛載 SettingsPanel）', async () => {
@@ -225,7 +227,7 @@ test('顯示回來與永久移除（手機）：條件與順序照舊；本機�
     await settle(m)
     const btns = m.findAll('.m-dv-actions button').map(b => b.textContent.trim())
     assert.deepEqual(btns, ['改名', '顯示回名單', '永久移除'], '順序：改名、顯示回名單、永久移除')
-    assert.ok(m.find('.m-dv-actions .m-dv-danger') && !m.find('p.dvid-why'))
+    assert.ok(m.find('.m-dv-actions .m-dv-danger') && !m.find('.asn-help'), '能移除就沒有「？」')
     await m.trigger(m.findByText('顯示回名單'), 'click'); await m.trigger(m.findByText('永久移除'), 'click')
     assert.deepEqual(a.calls.map(c => c[0]), ['showBack', 'askRemove'])
   } finally { m.unmount() }
@@ -233,12 +235,19 @@ test('顯示回來與永久移除（手機）：條件與順序照舊；本機�
   const o = mountComponent(online.Host)
   try {
     await settle(o)
-    assert.equal(o.findByText('永久移除').disabled, true); assert.ok(o.find('p.m-fine.dvid-why'), '在線不能移除，附說明')
+    assert.equal(o.findByText('永久移除').disabled, true); assert.ok(o.find('.m-dv-actions .asn-help'), '在線不能移除，旁邊有「？」')
+    assert.ok(!o.find('.asn-note') && !o.container.textContent.includes(ACTION_TEXT.removeAfterOffline), '原因平常收著')
+    await o.trigger(o.find('.asn-help'), 'click'); await settle(o)
+    assert.equal(o.find('.asn-note').textContent, ACTION_TEXT.removeAfterOffline, '點「？」才出原因')
+    assert.equal(o.find('.asn-help').getAttribute('aria-expanded'), 'true')
+    await o.trigger(o.find('.asn-help'), 'click'); await settle(o)
+    assert.equal(o.find('.asn-note'), null, '再點收起')
+    assert.deepEqual(online.calls, [], '「？」不是動作鈕')
     assert.ok(!o.findByText('顯示回名單'))
   } finally { o.unmount() }
   const self = phoneHost({ cur: dev('H', '這支手機', { self: true }) })
   const s = mountComponent(self.Host)
-  try { await settle(s); assert.ok(!s.findByText('永久移除') && !s.find('p.dvid-why'), '本機沒有移除與說明') } finally { s.unmount() }
+  try { await settle(s); assert.ok(!s.findByText('永久移除') && !s.find('.asn-help'), '本機沒有移除與說明') } finally { s.unmount() }
 })
 test('錯誤與提示（手機）：殼的錯誤與只屬於這台的提示各自顯示成 m-err；沒有就不畫', async () => {
   const a = mountComponent(phoneHost({ kpError: '沒成功', vpNote: '要先確認', noteOwn: true }).Host)

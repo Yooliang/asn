@@ -50,10 +50,10 @@ export const AsnPeerFingerprint = {
   name: 'AsnPeerFingerprint',
   components: { FpMark },
   props: {
-    known: { type: Object, required: true },          // 這台認得的紀錄（手機 curKnown：confirmed、要顯示的指紋、firstSeen、node…）
+    known: { type: Object, required: true },          // 這台認得的紀錄（手機 curKnown：confirmed、要顯示的指紋、node…；第一次見到寫在詳情的平台區，#2983）
     caps: { type: Object, default: () => ({}) },      // 平台能力表（只看 biometric、qrScan，布林）
     busy: { type: Boolean, default: false },          // 處理中：確認鈕不能按（手機 kp.busy || vp.busy）
-    texts: { type: Object, default: () => ({}) },     // 字（手機的 KNOWN_TEXT：fpLabel、confirmButton、firstSeen）
+    texts: { type: Object, default: () => ({}) },     // 字（手機的 KNOWN_TEXT：fpLabel、confirmButton）
   },
   emits: ['confirm'],
   setup(props) {
@@ -63,8 +63,7 @@ export const AsnPeerFingerprint = {
     return { canConfirm, mark }
   },
   template: `<p class="m-dv-fprow" v-if="known.confirmed"><fp-mark kind="confirmed" :label="mark.label"></fp-mark><span>{{ mark.label }}</span><template v-if="known.fpShow"> <code class="m-dv-fp" :aria-label="texts.fpLabel">{{ known.fpShow }}</code></template></p>
-    <p class="m-dv-fprow" v-else><fp-mark kind="unconfirmed" :label="mark.label"></fp-mark><span>{{ mark.label }}</span> <button class="m-btn" type="button" v-if="!known.confirmed && canConfirm" :disabled="busy" @click="$emit('confirm')">{{ texts.confirmButton }}</button></p>
-    <p class="m-fine" v-if="known.firstSeen">{{ texts.firstSeen(known.firstSeen) }}</p>`,
+    <p class="m-dv-fprow" v-else><fp-mark kind="unconfirmed" :label="mark.label"></fp-mark><span>{{ mark.label }}</span> <button class="m-btn" type="button" v-if="!known.confirmed && canConfirm" :disabled="busy" @click="$emit('confirm')">{{ texts.confirmButton }}</button></p>`,
 }
 
 export const AsnForgetConfirm = {

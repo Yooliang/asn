@@ -47,7 +47,7 @@ const phoneBlockedHost = ({ confirming = false, busy = false } = {}) => {
 const BLOCKED_PROPS = { notice: '提示', reaccept: '重新認這台', confirmText: '確定？', cancel: '取消', yes: '確定重新認' }
 const KNOWN_OK = { node: 'Q', confirmed: true, fpShow: '3fa2 c91b', firstSeen: '2026/1/1 08:00:00' }
 const KNOWN_NO = { node: 'M1', confirmed: false, fpShow: '', firstSeen: '2026/1/2 09:00:00' }
-const FP_TEXTS = { fpLabel: '指紋', confirmButton: '確認', firstSeen: s => `第一次連線：${s}` }
+const FP_TEXTS = { fpLabel: '指紋', confirmButton: '確認' }
 
 // ---- 前提：切得到殼裡真的標籤，版面取自平台設定 ----
 test('前提：兩個殼都用這幾個元件，版面取自 platform-attrs（電腦 split、手機 stack），沒有再自己刻', () => {
@@ -141,7 +141,7 @@ const phoneFpHost = (known, { caps = capsAndroid, busy = false } = {}) => {
   }
   return { Host, calls }
 }
-test('AsnPeerFingerprint（手機）：已確認＝指紋圖示加字加指紋（有就畫）；沒確認＝灰圖示加字加「確認」鈕；第一次見到那一行有紀錄才畫', async () => {
+test('AsnPeerFingerprint（手機）：已確認＝指紋圖示加字加指紋（有就畫）；沒確認＝灰圖示加字加「確認」鈕；第一次見到不在這一列（#2983 搬到詳情的平台區）', async () => {
   const a = mountComponent(AsnPeerFingerprint, { known: KNOWN_OK, caps: capsAndroid, texts: FP_TEXTS })
   try {
     const row = a.find('p.m-dv-fprow')
@@ -149,7 +149,7 @@ test('AsnPeerFingerprint（手機）：已確認＝指紋圖示加字加指紋�
     assert.equal(row.querySelector('.fpm').getAttribute('data-kind'), 'confirmed')
     assert.equal(text(row.querySelector('code.m-dv-fp')), '3fa2 c91b'); assert.equal(row.querySelector('code').getAttribute('aria-label'), '指紋')
     assert.equal(!!a.find('.m-dv-fprow button'), false, '已確認沒有確認鈕')
-    assert.equal(text(a.find('p.m-fine')), '第一次連線：2026/1/1 08:00:00')
+    assert.ok(!a.container.textContent.includes('2026/1/1'), '有紀錄時間也不在這一列寫')
   } finally { a.unmount() }
   const u = mountComponent(AsnPeerFingerprint, { known: { ...KNOWN_NO, firstSeen: '' }, caps: capsAndroid, texts: FP_TEXTS })
   try {
@@ -157,7 +157,7 @@ test('AsnPeerFingerprint（手機）：已確認＝指紋圖示加字加指紋�
     assert.equal(text(row.querySelector(':scope > span:not(.fpm)')), FP_MARK_TEXT.phoneOff); assert.equal(row.querySelector('.fpm').getAttribute('data-kind'), 'unconfirmed'); assert.equal(!!row.querySelector('code'), false, '沒確認的不碰指紋')
     const btn = row.querySelector('button.m-btn'); assert.ok(btn && text(btn) === '確認')
     await u.trigger(btn, 'click'); assert.deepEqual(u.emitted('confirm'), [[]])
-    assert.equal(!!u.find('p.m-fine'), false, '沒有第一次見到的紀錄就不畫那一行')
+    assert.equal(!!u.find('p.m-fine'), false, '指紋列底下沒有別的小字')
   } finally { u.unmount() }
   const bz = mountComponent(AsnPeerFingerprint, { known: KNOWN_NO, caps: capsAndroid, texts: FP_TEXTS, busy: true })
   try { assert.equal(bz.find('.m-dv-fprow button').disabled, true, '處理中不能按') } finally { bz.unmount() }
@@ -170,9 +170,9 @@ test('AsnPeerFingerprint 的 caps：「確認」鈕只在平台有生物辨識�
   assert.equal(await has(capsWeb), false, '網頁能力表：不畫確認鈕')
   assert.equal(await has({ biometric: true, qrScan: false }), true); assert.equal(await has({ biometric: false, qrScan: true }), true)
   assert.equal(await has({}), false, '沒給能力表就當都沒有')
-  // 沒有確認鈕時，指紋圖示、字與「第一次見到」照畫（只有入口依平台）
+  // 沒有確認鈕時，指紋圖示與字照畫（只有入口依平台）
   const d = mountComponent(AsnPeerFingerprint, { known: KNOWN_NO, caps: capsDesktop, texts: FP_TEXTS })
-  try { assert.equal(text(d.find('.m-dv-fprow > span:not(.fpm)')), FP_MARK_TEXT.phoneOff); assert.equal(text(d.find('p.m-fine')), '第一次連線：2026/1/2 09:00:00') } finally { d.unmount() }
+  try { assert.equal(text(d.find('.m-dv-fprow > span:not(.fpm)')), FP_MARK_TEXT.phoneOff); assert.ok(d.find('.m-dv-fprow .fpm')) } finally { d.unmount() }
 })
 test('版面接線（手機）：m.html 真的那個標籤——手機的 caps 是 capsAndroid，確認鈕畫得出來；按下去叫 confirmKnown(那台)；已確認的沒有鈕', async () => {
   assert.match(FP_TAG, /:caps="caps"/); assert.match(MJS, /export const caps = capsAndroid/)

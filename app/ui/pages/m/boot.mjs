@@ -39,7 +39,7 @@ import {
 } from '../../lib/core/tauri.mjs'
 import { createRoomBellGate } from '../../lib/rooms/bell-rooms.mjs'
 import { createReloginWatch } from '../../lib/account/relogin-bar.mjs'
-import { PAGE_TAB, FOURTH_KEEP_MS, fourthMsLeft } from '../../lib/mobile/mobile-fourth.mjs'
+import { PAGE_TAB, FOURTH_KEEP_MS, fourthMsLeft, samePage } from '../../lib/mobile/mobile-fourth.mjs'
 import { createMobileNav } from '../../lib/mobile/mobile-nav.mjs'
 import { alignDeviceName } from '../../lib/device/device-rename.mjs'
 import { setDeviceNameOnboard, syncPendingDeviceName } from '../../lib/device/device-rename.mjs'
@@ -141,6 +141,11 @@ export const lastChat = ref('')   // 最後使用的那一位（對話分頁點�
 let memberJump = null
 export function setMemberJump(v) { memberJump = v }
 watch(lastChat, v => { if (memberJump && v !== memberJump.from && v !== memberJump.to) memberJump = null })
+// 從設備詳情點夥伴跳過去（#2983）走同一個記憶體：{ from, to（都是那一位）, page: { tab（進詳情前的分頁）, page（那台的詳情） } }。
+// 之後從別處再開對話、或第四格換成別的內頁就作廢（過期收掉不算：返回仍回那台）
+export const pageJumpActive = () => Boolean(memberJump?.page) && lastChat.value === memberJump.to
+export const dropPageJump = () => { if (memberJump?.page) memberJump = null }
+watch(() => fourthSt.fourth?.page, p => { if (p && memberJump?.page && !samePage(p, memberJump.page.page)) memberJump = null })
 export const me = reactive({ psm: '', status: 'online', nick: info.window_name })
 export const prefs = reactive({ ...DEFAULT_PREFS })
 // 對話底部顯示用量列（#2708）：預設開，只影響手機，只存在這支手機的本機偏好（不進 prefs，不跟帳號同步）
@@ -153,6 +158,7 @@ export const speakApi = speaker
 export const readVoices = () => (bridge?.read ? bridge.read.voices() : Promise.resolve({ voices: [], langs: [] }))
 export const unnumberedList = ref(null)   // 名單上在線、卻沒有夥伴代號的條目 [{ node, name }]（名單還沒載入前是 null）：沒辦法對話，通知分頁列出是哪幾位、在哪台電腦
 export const friends = ref([]), conn = ref('connecting'), nodeOrder = ref([]), nodeFacts = ref({}), nodeNames = ref({})   // nodeNames＝節點 → 後台記的設備名（手機自己沒有夥伴列，名字只在這裡）
+export const nodeAsn = ref({})   // 節點 → 正在跑的 ASN（版本、狀態）；設備詳情的版本與在線判斷用（#2983）
 // 通知分頁最上面的本機通知（位置 G）：還沒更新的電腦上的夥伴（等級 C，可關；關掉的記錄存在這支手機的本機設定）。舊內建通道夥伴只在電腦版有，手機沒有這條路
 export const localDismiss = createLocalNoticeStore({ reactive })
 export const localNotices = computed(() => buildLocalNotices({ unnumberedList: unnumberedList.value ?? [], nodeNames: nodeNames.value, dismissed: localDismiss.st }))
@@ -250,7 +256,7 @@ watch([me, prefs, devPrefs, ownerName, lastChat, () => nav.tab, () => nav.chat],
   bindRustEvents(core.hub)   // Rust 事件從 core 訂閱（#2038）
   reloginWatch.attach(core.hub)   // 登入被清掉的事件（#2038 PR-3）
   setLocalArchiver((f, a) => core.setLocalArchived(f, a))   // 後台沒有的舊好友封存時改記在本機
-  const sync = () => { const s = core.snapshot(); friends.value = s.friends; conn.value = s.conn; unnumberedList.value = core.rosterLoaded === true ? (s.unnumberedList ?? []) : null; localDismiss.prune({ unnumberedList: unnumberedList.value }); nodeOrder.value = s.nodeOrder; nodeNames.value = s.nodeNames ?? {}; nodeFacts.value = s.nodeFacts ?? {}; for (const f of s.friends) refreshLast(f.id) }
+  const sync = () => { const s = core.snapshot(); friends.value = s.friends; conn.value = s.conn; unnumberedList.value = core.rosterLoaded === true ? (s.unnumberedList ?? []) : null; localDismiss.prune({ unnumberedList: unnumberedList.value }); nodeOrder.value = s.nodeOrder; nodeNames.value = s.nodeNames ?? {}; nodeFacts.value = s.nodeFacts ?? {}; nodeAsn.value = s.asn ?? {}; for (const f of s.friends) refreshLast(f.id) }
   core.on('state', sync)
   core.on('log', id => { pushLog(id); refreshLast(id) })
   core.on('avatars', () => { avatars.value = core.avatarMap() })
@@ -300,7 +306,9 @@ window.addEventListener('popstate', e => {
     const back = !fourthNav.busy() && memberJump && memberJump.from === j.jumpFrom && memberJump.to === j.jumpTo && lastChat.value === memberJump.to
     const { jumpFrom, jumpTo, ...rest } = j
     history.replaceState(rest, '')
+    const page = back ? memberJump.page : null   // 從設備詳情跳過來的（#2983）：回的是那台的詳情（from 就是那一位，下一行不會換人）
     if (back) { memberJump = null; lastChat.value = jumpFrom }
+    if (page) { fourthNav.onPop(e.state); if (page.tab !== HOME_TAB) fourthNav.goTab(page.tab); fourthNav.openPage(page.page); return }
   }
   fourthNav.onPop(e.state)
 })
