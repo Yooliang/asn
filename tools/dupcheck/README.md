@@ -23,7 +23,7 @@ node tools/dupcheck/run.mjs pairs <pairs.json> --repo <ASN repo> [--dry] [--conc
 ```
 
 - `--dry`：只取原始碼、估 token，不連網、不需要金鑰。
-- `calibrate`：跑 `calibration.json` 的對照組（已知同／不同／名字像但規則不同的函式）。**全部判對**才會在 `out/calibrated.json` 留紀錄。
+- `calibrate`：跑 `calibration.json` 的對照組（已知同／不同／名字像但規則不同的函式）。**全部判對**才會在 `out/calibrated.json` 留紀錄。題目用 `fixtures/` 裡凍住的樣本，主線把重複收掉不會讓對照組失效；樣本不用跟著主線改。
 - `pairs`：跑你自己的候選；`pairs.json` 是 `[{ "a": { "file": "app/ui/x.mjs", "name": "foo" }, "b": { ... } }]`，可加 `"expect"`（same／diff／soft）。**24 小時內沒有校準紀錄就拒絕**（結束碼 4）。
 - 報告寫進 `out/`（不進 git），表格列出來源、期望、判定、機率與對照。
 
