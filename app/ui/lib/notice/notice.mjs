@@ -159,7 +159,8 @@ export function noticeScreen(text) {
   const after = lines.slice(head + 1)
   const from = after.findIndex(l => l.trim())
   const screen = from < 0 ? '' : after.slice(from).join('\n').trimEnd()
-  const rows = screen.split('\n')
+  // 和寄的那一端收一樣的畫面（stuck_prompt.rs 的 line_head、has_cursor）：只在判斷時把行首框線拿掉、› 游標當 ❯；顯示的仍是原樣
+  const rows = screen.split('\n').map(l => l.replace(/^[\s│┃║|⎿]+/, ' ').replace(/^(\s*)›/, '$1❯'))
   if (!findNumberedOptions(rows.slice(0, rows.findLastIndex(l => NUMBERED_LINE.test(l)) + 1).join('\n')).length) return null
   const fence = '`'.repeat(Math.max(3, ...Array.from(screen.matchAll(/`+/g), m => m[0].length + 1)))   // 畫面裡自己有反引號時用更長的
   return { screen, markdown: `${lines[head]}\n${fence}\n${screen}\n${fence}` }

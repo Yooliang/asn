@@ -58,6 +58,13 @@ test('#2690 真的確認框畫面都認得出來', () => {
   }
 })
 
+test('#2690 寄的那一端收的畫面這裡都認：› 游標、行首有框線；顯示的仍是原樣', () => {
+  for (const screen of [
+    ' Do you want to proceed?\n › 1. Yes\n   2. No',
+    '│ Do you want to proceed?  │\n│ ❯ 1. Yes                 │\n│   2. No                  │',
+  ]) assert.equal(noticeScreen(`${TITLE}\n${screen}`)?.screen, screen)
+})
+
 test('#2690 只套在系統通知：夥伴的一般訊息照舊排版', async () => {
   const { m, body } = await bodyOf(STUCK)
   try {
