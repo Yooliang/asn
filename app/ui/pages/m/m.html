@@ -114,6 +114,7 @@
                         </span>
                         <span class="l-time" v-if="prefs.skin === 'line' && listTimeText(x.at || x.friend.lastAt)">{{ listTimeText(x.at || x.friend.lastAt) }}</span>
                         <span class="unread" v-if="x.friend.unread">{{ x.friend.unread }}</span>
+                        <asn-wait-hand :tone="handOf(x.friend)"></asn-wait-hand>
                       </template>
                       <template v-else>
                         <span class="m-av-wrap"><span class="m-room-ic" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24"><circle cx="9" cy="9" r="3.2" fill="currentColor"/><circle cx="16.5" cy="10" r="2.6" fill="currentColor" opacity=".7"/><path d="M3.5 19c.4-3.2 2.7-5 5.5-5s5.1 1.8 5.5 5zM14.6 14.4c.6-.2 1.3-.3 1.9-.3 2.3 0 4 1.5 4.3 4.9h-4.4c-.1-1.9-.7-3.5-1.8-4.6z" fill="currentColor"/></svg></span><pin-dot v-if="isChatPinned(x.id)"></pin-dot></span>
@@ -169,6 +170,7 @@
                       </span>
                       <span class="l-time" v-if="prefs.skin === 'line' && listTimeText(c.lastAt)">{{ listTimeText(c.lastAt) }}</span>
                       <span class="unread" v-if="c.unread">{{ c.unread }}</span>
+                      <asn-wait-hand :tone="handOf(c)"></asn-wait-hand>
                     </button>
                     <button class="m-unarchive" type="button" v-if="g.kind === 'archived'" :aria-label="'取消封存 ' + c.nick" @click="setArchived(c, false)">取消封存</button>
                   </li>

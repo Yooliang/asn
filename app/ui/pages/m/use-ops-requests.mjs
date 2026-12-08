@@ -290,7 +290,7 @@ export function useOpsRequests({
     core?.hub.on('relay-bell', () => { void reloginDrawer.poll(); void checkSecrets() })
     // ---------- 手機回答權限框（#853、asn#2439）：詢問的狀態與保護在 lib/notice/ask-session.mjs，這裡只接手機頁的東西
     const pqDeviceName = node => deviceNameOf(node, { nodeNames: nodeNames.value, friends: friends.value })
-    const { pq, pqBar, pqQuietId, permView, permOn, permHold, decidePermReq, checkPermReqs } = createAskSession({
+    const { pq, pqBar, pqQuietId, pqWaiting, permView, permOn, permHold, decidePermReq, checkPermReqs } = createAskSession({
       api: mobileAskApi,
       chat: () => (nav.tab === HOME_TAB && chatFriend.value && !chatFriend.value.room ? chatFriend.value : null),   // 正在看的那一則一對一對話
       friends: () => friends.value, deviceName: pqDeviceName,
@@ -340,6 +340,6 @@ export function useOpsRequests({
       opsPinLabel, pickPin, openOps, pickOp, submitOp, setArchived, retryInfo, holdRun, releaseRun, sec,
       secCountdown, secOpenPage, answerSecret, laterSecret, pq,
       pqDeviceName, decidePermReq, permHold,
-      permView, permOn, pqQuietId, pqBar, tq, tqCountdown, decideTermReq, laterTermReq, bindLate
+      permView, permOn, pqQuietId, pqWaiting, pqBar, tq, tqCountdown, decideTermReq, laterTermReq, bindLate
     }
 }

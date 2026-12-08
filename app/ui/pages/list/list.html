@@ -129,6 +129,7 @@
                     </span>
                     <span class="l-time" v-if="skin === 'line' && listTimeText(c.lastAt)">{{ listTimeText(c.lastAt) }}</span>
                     <span class="unread" v-if="c.unread">{{ c.unread }}</span>
+                    <asn-wait-hand :tone="handOf(c)"></asn-wait-hand>
                   </button>
                 </li>
                 <template v-if="g.kind === 'device' && g.node === selfNode">
@@ -172,6 +173,7 @@
                 </span>
                 <span class="l-time" v-if="skin === 'line' && listTimeText(x.at || x.friend.lastAt)">{{ listTimeText(x.at || x.friend.lastAt) }}</span>
                 <span class="unread" v-if="x.friend.unread">{{ x.friend.unread }}</span>
+                <asn-wait-hand :tone="handOf(x.friend)"></asn-wait-hand>
               </button>
             </li>
           </ul>

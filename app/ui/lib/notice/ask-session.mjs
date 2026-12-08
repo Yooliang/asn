@@ -141,5 +141,5 @@ export function createAskSession({ api, chat: pqChat, friends, deviceName: pqDev
   const permOn = { press: permPress, holdStart: permHoldStart, holdEnd: () => permHold.cancel(), holdKey: permHoldKey, holdKeyUp: e => permHold.keyUp(e) }
   screen.onVisibility(() => { if (screen.visible()) { pqWatchStart(); pqAutoArm() } else { pqWatchStop(); clearTimeout(pqAutoTimer); pqAutoTimer = 0 } void checkPermReqs() })
   setInterval(() => { void checkPermReqs() }, PQ_POLL_MS)
-  return { pq, pqBar, pqQuietId, permView, permOn, permHold, decidePermReq, checkPermReqs }
+  return { pq, pqBar, pqQuietId, pqWaiting, permView, permOn, permHold, decidePermReq, checkPermReqs }
 }
