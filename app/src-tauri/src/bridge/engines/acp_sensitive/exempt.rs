@@ -42,7 +42,7 @@ pub fn roots_for_worker(env: &[(String, String)], real_home: PathBuf, name: &str
 /// 工作者建立時敏感清單會把家目錄算進去（會對那些位置做解析），測試的引擎環境用這個，才不會去碰測試機上真的使用者資料夾
 #[cfg(test)]
 pub fn env_without_homes() -> Vec<(String, String)> {
-    const DROP: [&str; 12] = ["USERPROFILE", "HOME", "HOMEDRIVE", "HOMEPATH", "APPDATA", "LOCALAPPDATA", "CODEX_HOME", "PI_CODING_AGENT_DIR", "ASN_HOME", "IRORI_HOME", "ASN_CLAUDE_HOME", "ASN_GROK_HOME"];
+    const DROP: [&str; 13] = ["USERPROFILE", "HOME", "HOMEDRIVE", "HOMEPATH", "APPDATA", "LOCALAPPDATA", "CODEX_HOME", "PI_CODING_AGENT_DIR", "ASN_HOME", "IRORI_HOME", "ASN_CLAUDE_HOME", "ASN_GROK_HOME", "CLAUDE_CONFIG_DIR"];
     std::env::vars().filter(|(k, _)| !DROP.iter().any(|d| d.eq_ignore_ascii_case(k))).collect()
 }
 

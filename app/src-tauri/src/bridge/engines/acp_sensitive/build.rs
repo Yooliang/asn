@@ -30,6 +30,10 @@ impl SensitiveRoots {
             }
         }
         let mut env_paths: Vec<PathBuf> = ENV_ROOTS.iter().filter_map(|n| get(n)).collect();
+        // 這個變數可用逗號列多個：整串（上面已收）與逐項都算
+        if let Some(v) = get("CLAUDE_CONFIG_DIR") {
+            env_paths.extend(crate::compact_window::config_dir_list(&v.to_string_lossy()));
+        }
         // ASN 資料夾：跟 home 解析同一套（相對值接在目前工作資料夾上）；上面收的相對值會在下面因為不是絕對路徑被略過，這裡補上解成絕對路徑的那一份
         if let Some(p) = crate::home::override_dir_in(env, rel_base.as_deref()) {
             env_paths.push(p);

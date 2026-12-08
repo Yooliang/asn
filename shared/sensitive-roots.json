@@ -38,7 +38,7 @@
     "AppData/Local/tw.yooliang.asn"
   ],
   "prefixHomeFiles": [[".cargo", "credentials"], [".terraform.d", "credentials"]],
-  "envRoots": ["CODEX_HOME", "PI_CODING_AGENT_DIR", "ASN_HOME", "IRORI_HOME", "ASN_CLAUDE_HOME", "ASN_GROK_HOME"],
+  "envRoots": ["CODEX_HOME", "PI_CODING_AGENT_DIR", "ASN_HOME", "IRORI_HOME", "ASN_CLAUDE_HOME", "ASN_GROK_HOME", "CLAUDE_CONFIG_DIR"],
   "localAppDataRoots": ["tw.yooliang.asn", "Google/Chrome/User Data", "Microsoft/Edge/User Data"],
   "appDataRoots": ["Microsoft/Credentials", "Microsoft/Protect"],
   "hostKeyDir": "/etc/ssh",

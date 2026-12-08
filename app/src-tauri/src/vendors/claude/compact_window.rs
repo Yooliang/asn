@@ -153,6 +153,11 @@ pub fn settings_file(dir: &Path) -> PathBuf {
     dir.join("settings.json")
 }
 
+/// `CLAUDE_CONFIG_DIR` 的逗號清單拆法：去頭尾空白、略過空項
+pub(crate) fn config_dir_list(v: &str) -> Vec<PathBuf> {
+    v.split(',').map(str::trim).filter(|s| !s.is_empty()).map(PathBuf::from).collect()
+}
+
 /// Claude 實際讀設定的資料夾：ASN 自己的環境有設 `CLAUDE_CONFIG_DIR`（ASN 開出去的視窗繼承它）就是那個，
 /// 沒設是家目錄的 `.claude`；寫成逗號分隔多個的沒有單一答案，回 None（不補寫、用預設值）
 pub fn config_dir_from(env: Option<OsString>, home: &Path) -> Option<PathBuf> {
