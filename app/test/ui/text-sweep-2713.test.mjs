@@ -160,16 +160,18 @@ test('_2702_群組的資料格式不對與夥伴操作同一句', () => {
 })
 
 // ---------- 全域字串守門 ----------
-const INTERNAL = /編號|名冊|登記|舊筆|設定檔|agents\.json|bad_request|HTTP \d|無頭|worker|partner|重新整理|\bpid\b/
+const INTERNAL = /編號|名冊|登記|舊筆|設定檔|agents\.json|\.log\b|bad_request|HTTP \d|無頭|worker|partner|重新整理|\bpid\b/
 const stripComments = line => line.replace(/\/\/.*$/, '')
 const literals = line => [...stripComments(line).matchAll(/(['"`])((?:\\.|(?!\1).)*)\1/g)].map(m => m[2]).filter(s => /[一-鿿]/.test(s))
 
 // 使用者看得到的白話檔（#2702／#2710／#2704 流程）：字串常數與句子不得含內部詞。log、console 那幾行不算。
 // 白名單：{ 檔案: [允許的句子片段] }，每項寫原因
-const UI_FILES = ['ui/lib/notice/notice-local.mjs', 'ui/lib/notice/plain-errors.mjs', 'ui/lib/partner/keyless-watch.mjs', 'ui/lib/partner/archive.mjs', 'ui/lib/account/acct-error.mjs', 'ui/lib/account/switch-result.mjs', 'ui/lib/mobile/mobile-acct.mjs', 'ui/lib/partner/partner-ops.mjs', 'ui/lib/rooms/groups.mjs', 'ui/lib/partner/partner-ops-ui.mjs', 'ui/lib/launch/model-switch.mjs', 'ui/lib/mobile/mobile-launch.mjs']
+const UI_FILES = ['ui/lib/notice/notice-local.mjs', 'ui/lib/notice/plain-errors.mjs', 'ui/lib/partner/keyless-watch.mjs', 'ui/lib/partner/archive.mjs', 'ui/lib/account/acct-error.mjs', 'ui/lib/account/switch-result.mjs', 'ui/lib/mobile/mobile-acct.mjs', 'ui/lib/partner/partner-ops.mjs', 'ui/lib/rooms/groups.mjs', 'ui/lib/partner/partner-ops-ui.mjs', 'ui/lib/launch/model-switch.mjs', 'ui/lib/mobile/mobile-launch.mjs', 'ui/lib/tasks/task-manager.mjs']
 const UI_ALLOW = {
   // v.log 陣列的內容只進 log、不上畫面（畫面句是同一行的 v.text）；測試 partner-ops.test 釘住「設定檔沒改改放 log」
   'ui/lib/partner/partner-ops.mjs': ['設定檔沒改'],
+  // 任務管理本來就列出程序編號，讓人分辨同名的程序
+  'ui/lib/tasks/task-manager.mjs': ['程序編號', '（編號 ${o.pid}）'],
 }
 // log 行不算；用字界 \blog\( 只擋 log( 本身，dialog( 這類名字結尾剛好是 log 的呼叫不會被誤放過
 const isLogLine = line => /console\.|\blog\(|\bwarn\(/.test(line)
@@ -222,11 +224,17 @@ export function rustProductionLines(src) {
 const rsViolations = (f, src) => {
   const hits = []
   for (const [i, line] of rustProductionLines(src).entries()) {
-    if (/^\s*(\/\/|\*)/.test(line) || /\blog\(|elog!|eprintln|println|tracing::|warn!|info!|debug!|\.log\b|store\.note\(/.test(line)) continue   // store.note(…) 是寫進 ui／bridge log 的出口
+    // 「是不是寫記錄的行」只看程式碼，字串內容先拿掉：句子裡提到 bridge.log 不能讓整行免檢
+    const code = line.replace(/"(?:\\.|[^"\\])*"/g, '""')
+    if (/^\s*(\/\/|\*)/.test(line) || /\blog\(|elog!|eprintln|println|tracing::|warn!|info!|debug!|\.log\b|store\.note\(/.test(code)) continue   // store.note(…) 是寫進 ui／bridge log 的出口
     for (const s of literals(line)) if (INTERNAL.test(s) && !rsAllowed(f, s)) hits.push(`${f}:${i + 1} ${s}`)
   }
   return hits
 }
+test('_2720_守門_句子裡提到記錄檔不能讓整行免檢_寫記錄的行照舊略過', () => {
+  const hits = rsViolations('x.rs', ['const A: &str = "名冊壞了，請看 bridge.log";', 'self.log.line("名冊寫不進去");', 'const B: &str = "請看這台的 bridge.log";'].join('\n'))
+  assert.deepEqual(hits, ['x.rs:1 名冊壞了，請看 bridge.log', 'x.rs:3 請看這台的 bridge.log'])
+})
 test('_2702_全域守門_Rust 回給畫面的白話句不含內部詞', () => {
   const hits = []
   for (const f of RS_FILES) hits.push(...rsViolations(f, read(`src-tauri/src/${f}`)))

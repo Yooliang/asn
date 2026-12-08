@@ -7,6 +7,7 @@ import { SWITCH_RESULT_TEXT, switchFailReason } from '../../ui/lib/account/switc
 import { launchErrorText } from '../../ui/lib/mobile/mobile-launch.mjs'
 import { createModelSwitcher } from '../../ui/lib/launch/model-switch.mjs'
 import { BAD_REQUEST_TEXT } from '../../ui/lib/notice/plain-errors.mjs'
+import { makeMobileLaunchApi } from '../../ui/lib/core/tauri.mjs'
 
 const rust = f => readFileSync(new URL(`../../src-tauri/src/${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
@@ -23,7 +24,12 @@ test('_2720_帳號切換失敗不重複講切換', () => {
   for (const f of [{}, { error: 'connection reset by peer' }]) assert.equal(SWITCH_RESULT_TEXT.fail(switchFailReason(f)), '沒有切換成功：請稍後再試。')
 })
 
-test('_2720_送出的內容後台不收_手機開夥伴與電腦端都是同一句', () => {
+test('_2720_送出的內容後台不收_手機開夥伴與電腦端都是同一句', async () => {
+  // 手機頁走 android_launch，拿到的是後台原文（不翻譯）；翻好中文的 relay_launch 只有電腦版有。餵原文才是手機真的拿到的字
+  const called = []
+  await makeMobileLaunchApi(async cmd => { called.push(cmd) }).launch({})
+  assert.deepEqual(called, ['android_launch'])
+  assert.match(rust('lib/relay_cmds.rs'), /#\[cfg\(desktop\)\]\n#\[tauri::command\]\npub\(super\) async fn relay_launch\(/, '翻好句子的那支手機版沒有')
   assert.equal(launchErrorText('launch HTTP 400 bad_request'), BAD_REQUEST_TEXT)
   assert.equal(/pub const BAD_REQUEST_TEXT: &str = "([^"]+)";/.exec(rust('relay/errors.rs'))?.[1], BAD_REQUEST_TEXT, '電腦端那一份同字')
   for (const f of ['accounts/account.rs', 'launch/mod.rs']) assert.match(rust(f), /"bad_request" => crate::relay::BAD_REQUEST_TEXT\b/, f)
@@ -36,11 +42,14 @@ test('_2720_切換模型的資料不齊時用白話說能做什麼', async () =>
   assert.equal(v.message, '資料還沒讀齊，請關掉選單再開一次')
 })
 
-// 這兩句不在詞表守門抓得到的範圍：一句裡有「.log」被當成記錄行略過，一句的英文原文是程式帶進來的
-test('_2720_開窗記不下來與讀不到 grok 清單的畫面句不帶檔名與英文原文', () => {
-  const headless = /pub\(crate\) const HEADLESS_STARTED_FAILED: &str = "([^"]+)";/.exec(rust('launch/win_term.rs'))?.[1]
-  assert.ok(headless, '找得到那一句')
-  assert.doesNotMatch(headless, /登記|\.log|bridge/)
+// 無視窗版的機器沒有畫面可看：兩句都不能叫人到那台看，也不提記錄檔。grok 那句的英文原文是程式帶進來的，詞表守門抓不到
+test('_2720_開窗失敗與讀不到 grok 清單的畫面句不帶檔名與英文原文_也不叫人去看沒有畫面的機器', () => {
+  for (const name of ['HEADLESS_OPEN_FAILED', 'HEADLESS_STARTED_FAILED']) {
+    const text = new RegExp(`pub\\(crate\\) const ${name}: &str = "([^"]+)";`).exec(rust('launch/win_term.rs'))?.[1]
+    assert.ok(text, `找得到 ${name}`)
+    assert.doesNotMatch(text, /登記|\.log|bridge|到這台|看看有沒有開起來/, name)
+    assert.match(text, /告訴管理者/, name)
+  }
   const readActive = /pub fn read_active\([\s\S]*?\n\}/.exec(rust('bridge/engines/grok_adopt.rs'))?.[0] ?? ''
   assert.match(readActive, /elog!\([^\n]*\{e\}/, '原文寫進記錄')
   assert.doesNotMatch(readActive, /format!\("讀不到[^"]*\{e\}/, '畫面句不帶原文')

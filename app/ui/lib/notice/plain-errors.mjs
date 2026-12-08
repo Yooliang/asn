@@ -57,7 +57,7 @@ export const USAGE_RECALC_TEXT = Object.freeze({
   failTimeout: '算太久了，請稍後再試',
   failOffline: '夥伴所在的電腦現在連不上',
   failNoApi: '目前還不能校準數字',
-  failNoPartner: '這位夥伴還沒準備好，暫時不能校準數字；稍後再試',   // 沿用封存那邊的說法（archive 的「還沒準備好」）
+  failNoPartner: '這位夥伴還沒準備好，暫時不能校準數字；稍後再試',   // 夥伴還沒有代號時（usage-recalc.mjs）
 })
 
 /**

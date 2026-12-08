@@ -385,9 +385,9 @@ pub(crate) fn open_window_only(blocked: Option<String>, host: Option<&dyn WinTer
 #[cfg_attr(not(headless_term), allow(dead_code))]
 pub(crate) const HEADLESS_NOT_READY: &str = "內建終端服務沒有啟動，這次沒有開窗。請重新啟動 asn-bridge run（收件匣模式不能開窗）";
 #[cfg_attr(not(headless_term), allow(dead_code))]
-pub(crate) const HEADLESS_OPEN_FAILED: &str = "內建終端服務開不起來，這次沒有開窗。請看這台的 bridge.log 裡的原因（常見是磁碟滿了、使用者資料夾權限不對），排除後再試";
+pub(crate) const HEADLESS_OPEN_FAILED: &str = "內建終端服務開不起來，這次沒有開窗。常見是那台磁碟滿了或資料夾權限不對，排除後再試；還是不行請告訴管理者";
 #[cfg_attr(not(headless_term), allow(dead_code))]
-pub(crate) const HEADLESS_STARTED_FAILED: &str = "視窗可能已經開了，但沒能記下來，為了不重複開同一段對話沒有再開一次。請到這台電腦看看有沒有開起來";
+pub(crate) const HEADLESS_STARTED_FAILED: &str = "視窗可能已經開了，但沒能記下來，為了不重複開同一段對話沒有再開一次。請看夥伴名單上有沒有出現，沒有請告訴管理者";
 
 /// 開關的分岔點：關著＝直接用 fallback（0.1.113 的 start_window_windows：原生主控台、不提示、不碰自帶終端）；開著才走 [`open_window`]
 pub(crate) fn open_window_gated(on: bool, host: Option<&dyn WinTermHost>, cwd: &Path, spec: &WinSpec, noted: &AtomicBool, fallback: &dyn Fn() -> Result<u32, String>) -> Result<Opened, String> {
