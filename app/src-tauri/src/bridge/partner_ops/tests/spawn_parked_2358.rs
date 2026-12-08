@@ -86,3 +86,57 @@ fn _2358_喚醒_開窗格逾時已記成暫時接不回_視窗後來出現算成
     assert_eq!(res.status, "failed", "{}", res.detail);
     assert!(res.detail.contains("開不起來"), "{}", res.detail);
 }
+
+// pi 夥伴走另一條開窗路（launch_pi_session），同一個毛病（#2846）。還原驗證：喚醒、接手任一處不認 `launch_parked` 旗標，各自那一支紅
+
+/// 關著的 pi「Pi妹妹」：對話檔與啟動設定都在
+fn pi_resume_rig() -> Rig {
+    let r = rig(Opt::default());
+    put_pi_file(&r, SID_A, SID_A);
+    *r.env.cfg.lock().unwrap() = Ok(pi_adopt_cfg(&r));
+    r
+}
+
+#[test]
+fn _2846_pi_喚醒_開窗格逾時已記成暫時接不回_後來登記上算成功_一直沒出現回未確認_真失敗照舊() {
+    // 後來出現：成功
+    let r = pi_resume_rig();
+    *r.env.launch_err.lock().unwrap() = Some((PARKED_MSG.into(), true));
+    let res = resume(&r, "Pi妹妹", SID_A);
+    assert_eq!(res.status, "ok", "{}", res.detail);
+    assert_eq!(r.env.pi_launched.lock().unwrap().len(), 1, "只開一次");
+    // 一直沒出現：未確認，開窗登記解除
+    let r = pi_resume_rig();
+    r.env.pi_launch_registers.store(false, Ordering::SeqCst);
+    *r.env.launch_err.lock().unwrap() = Some((PARKED_MSG.into(), true));
+    let id = rig_closed(&r, "pi", "Pi妹妹", SID_A);
+    let res = resume_as(&r, &id, "Pi妹妹", SID_A);
+    assert_eq!(res.status, "unconfirmed", "{}", res.detail);
+    assert!(r.env.claim_opening(SID_A, &id), "沒上線就解除了登記");
+    // 真失敗（沒有暫時接不回的旗標）：照舊失敗
+    let r = pi_resume_rig();
+    r.env.pi_launch_registers.store(false, Ordering::SeqCst);
+    *r.env.launch_err.lock().unwrap() = Some(("終端服務開窗格逾時，而且分不出哪個是剛開的視窗".into(), false));
+    let res = resume(&r, "Pi妹妹", SID_A);
+    assert_eq!(res.status, "failed", "{}", res.detail);
+    assert!(res.detail.contains("pi 沒開起來"), "{}", res.detail);
+}
+
+#[test]
+fn _2846_pi_接手_開窗格逾時已記成暫時接不回_後來登記上算成功_一直沒出現回未確認_真失敗照舊() {
+    let take_over = |registers: bool, parked: bool| {
+        let r = rig(Opt::default());
+        let pid = put_user_pi(&r, &[(SID_A, NOW)]);
+        *r.env.cfg.lock().unwrap() = Ok(pi_adopt_cfg(&r));
+        r.env.pi_launch_registers.store(registers, Ordering::SeqCst);
+        *r.env.launch_err.lock().unwrap() = Some((PARKED_MSG.into(), parked));
+        r.run("handover", json!({ "name": format!("pi #{pid}（前景）") }))
+    };
+    let res = take_over(true, true);
+    assert_eq!(res.status, "ok", "{}", res.detail);
+    let res = take_over(false, true);
+    assert_eq!(res.status, "unconfirmed", "{}", res.detail);
+    let res = take_over(false, false);
+    assert_eq!(res.status, "failed", "{}", res.detail);
+    assert!(res.detail.contains("新的沒開起來"), "{}", res.detail);
+}

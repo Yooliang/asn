@@ -248,7 +248,7 @@ impl OpsEnv for FakeEnv {
             std::fs::write(d.join("newsid.json"), v.to_string()).unwrap();
             self.os.alive.lock().unwrap().insert(4900);
         }
-        Ok(4900)
+        self.launch_err.lock().unwrap().clone().map_or(Ok(4900), |(m, parked)| { self.parked.store(parked, Ordering::SeqCst); Err(m) })   // 逾時暫時接不回（#2846）：同 launch_err 的用法
     }
     fn pi_sleep(&self, _ms: u64) {
         let Some(reply) = self.pi_reply.lock().unwrap().clone() else { return };
