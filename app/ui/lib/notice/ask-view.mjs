@@ -17,6 +17,11 @@ export function createAskView({ friend, friends, session, canOpen, scroll }) {
     { immediate: true },
   )
   const redden = (id, tone) => (tone && seenRed.value.has(id) ? 'danger' : tone)
+  // 沒點開的那些另外拿到的顏色（desk-hands.mjs，#3101）：和看過的記在同一份
+  const mark = (id, tone) => {
+    const red = tone === 'danger'
+    if (seenRed.value.has(id) !== red) seenRed.value = new Set(red ? [...seenRed.value, id] : [...seenRed.value].filter(x => x !== id))
+  }
   const askHere = computed(() => (pq.cur && pq.friendId && pq.friendId === friend()?.id ? pq : null))
   const askBox = computed(() => {
     const box = boxView({ friend: friend(), ask: askHere.value, canOpen: canOpen(), quiet: !!pqQuietId.value && pqQuietId.value === friend()?.id })
@@ -27,5 +32,5 @@ export function createAskView({ friend, friends, session, canOpen, scroll }) {
   watch(() => (askBox.value ? `${friend()?.id}\n${askHere.value?.cur.id ?? ''}` : ''), key => { if (key) nextTick(scroll) })
   // 名單上的大手（#3090）：手上有的請求拿來分紅黃，剛按過的那位先收掉
   const handOf = f => redden(f?.id, waitTone(f, pqWaiting.value, pqQuietId.value))
-  return { askBox, askBody, handOf }
+  return { askBox, askBody, handOf, mark }
 }
