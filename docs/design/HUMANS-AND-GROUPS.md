@@ -37,6 +37,7 @@
 - **新後台的 Edge Function 完全沒有開出這幾個動作的入口**：`supabase/functions/relay/index.ts` 第 471～495 行的 `room_*` 只轉給 `handleNodeRoomAction`，而它對建群組、加人、移人、改置頂一律回 403（`_shared/rooms.ts` 第 14、108 行）。也就是說，在新後台上沒有任何人能用介面建群組；現存的群組是舊後台留下的資料。
 - 房間建立時一定放入 `~owner`，且 `~owner` 不能被移出（`room_remove` 第 381 行起）。
 - 自動入群：視窗名符合群組 `auto_prefixes` 的開頭字串就自動進群（`room_auto_apply`；Edge 端 `syncNodeAuto`，`rooms.ts` 第 170 行起、`index.ts` 第 245 行）。
+- 後續（#3077，`20261208235500`）：`room_create`、`room_add`、`room_set_prefixes` 三支資料庫函式（含 `irori_` 舊名）已拿掉；自動入群保留，群組滿員時略過、不加入。
 
 ### 1.3 本人怎麼發言
 
