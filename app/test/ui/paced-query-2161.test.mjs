@@ -1,0 +1,154 @@
+// #2161：電腦版畫面層的三支定時查詢（新設備卡片、群組清單、啟動設定）。
+// 從 ui/pages/list/ 把接線那幾段原文抽出來真的執行：時鐘、定時器、後台與視窗用假的，節奏與前景判斷用真的（paced-query.mjs、page-screen.mjs）。
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import test from 'node:test'
+import { createPacedQuery, wakeOnForeground } from '../../ui/lib/core/paced-query.mjs'
+import * as lp from '../../ui/lib/launch/launcher-poll.mjs'
+import { pageScreen, windowScreen } from '../../ui/shells/page-screen.mjs'
+
+const read = f => fs.readFileSync(new URL(`../../ui/pages/list/${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+const launchState = read('launch-state.mjs'), coreRoster = read('core-roster.mjs'), adsTerms = read('ads-terms.mjs')
+const tabsPrefs = read('use-tabs-prefs.mjs'), chatOpen = read('chat-open.mjs')
+const line = (src, start) => { const l = src.split('\n').find(x => x.trim().startsWith(start)); assert.ok(l, `找得到「${start}」`); return l }
+const block = (src, from, to) => { const a = src.indexOf(from), b = src.indexOf(to, a); assert.ok(a >= 0 && b > a, `找得到「${from}」到「${to}」`); return src.slice(a, b) }
+
+const CODE = [
+  block(coreRoster, 'export const roomsPace', '\n}\n') + '\n}',
+  line(launchState, 'export const listScreen'),
+  line(launchState, 'const listShown'),
+  line(launchState, 'export const replacePace'),
+  block(launchState, 'let launchersDelay', '// pi 與 ASN'),
+  line(adsTerms, 'if (!info.shot) { void refreshKnown()'),
+  line(tabsPrefs, 'setInterval(() => void refreshRooms'),
+  line(tabsPrefs, "void refreshRooms('start')"),
+  'void launchersLoop()',
+  block(chatOpen, 'export async function openPanel', 'export async function closePanel'),
+  line(chatOpen, 'export const activateTab'),
+  'return { openPanel, activateTab, refreshLaunchersOnBell }',
+].join('\n').replace(/^export /gm, '')
+
+const settle = async () => { for (let i = 0; i < 5; i++) await new Promise(r => setImmediate(r)) }
+
+async function boot({ visible = true } = {}) {
+  const realNow = Date.now
+  let t = 1_000_000
+  Date.now = () => t
+  const doc = Object.assign(new EventTarget(), { visibilityState: 'visible' })
+  globalThis.document = doc
+  globalThis.window = new EventTarget()
+  const n = { candidates: 0, rooms: 0, launchers: 0 }
+  const win = { visible }
+  const timers = []   // { f, ms, at, repeat }
+  const add = repeat => (f, ms) => { timers.push({ f, ms, at: t + ms, repeat }); return timers.length }
+  const sess = { panelWins: [] }, ui = { mode: 'merged', panel: {}, active: '' }
+  const env = {
+    createPacedQuery, wakeOnForeground, windowScreen, pageScreen, ...lp,
+    windowApi: { mainVisible: async () => win.visible, openPanel: async () => {} },
+    sess, ui, info: { shot: false }, setInterval: add(true), setTimeout: add(false),
+    refreshKnown: async () => {}, replaceFlow: { load: async () => { n.candidates++ } },
+    transport: { launchers: async () => { n.launchers++; return {} } },
+    splitMachines: () => ({ launchers: {}, machines: {} }), remoteLaunchers: {}, remoteMachines: {},
+    roomPollCounter: { hit() {} }, roomBells: { noteRefresh() {} }, hub: { refresh: async () => { n.rooms++ }, read: async () => {} },
+    cardGate: async () => new Set(), openedRooms: new Set(), chatShownId: async () => false, sync() {}, pushLog() {},
+    panelItem: () => true, normalizeCatKey: k => k, panelTabId: k => `panel:${k}`, openChatTab: () => ({}), pane: {},
+    shellApi: { showMain: async () => {} }, sizes: { setting: {} }, panelTitle: () => '', emit() {},
+    core: { markRead() {} }, isRoomChat: () => false,
+  }
+  const page = new Function(...Object.keys(env), CODE)(...Object.values(env))
+  await settle()
+  // 時鐘往前走，到期的定時器照順序執行
+  const advance = async ms => {
+    const end = t + ms
+    for (;;) {
+      const next = timers.filter(x => x.at <= end).sort((a, b) => a.at - b.at)[0]
+      if (!next) break
+      t = next.at
+      if (next.repeat) next.at += next.ms; else timers.splice(timers.indexOf(next), 1)
+      next.f()
+      await settle()
+    }
+    t = end
+  }
+  const focus = async () => { globalThis.window.dispatchEvent(new Event('focus')); await settle() }
+  const visibility = async state => { doc.visibilityState = state; doc.dispatchEvent(new Event('visibilitychange')); await settle() }
+  const during = async ms => { const before = { ...n }; await advance(ms); return Object.fromEntries(Object.keys(n).map(k => [k, n[k] - before[k]])) }
+  const done = () => { Date.now = realNow; delete globalThis.document; delete globalThis.window }
+  return { n, win, sess, ui, page, advance, during, focus, visibility, done }
+}
+
+const HOUR = 3_600_000
+const run = (name, opts, body) => test(name, async () => { const h = await boot(opts); try { await body(h) } finally { h.done() } })
+
+run('啟動時三支各查一次', {}, async h => {
+  assert.deepEqual(h.n, { candidates: 1, rooms: 1, launchers: 1 })
+})
+
+run('看得到：新設備卡片每小時 6 次，群組清單與啟動設定每小時 60 次', {}, async h => {
+  assert.deepEqual(await h.during(HOUR), { candidates: 6, rooms: 60, launchers: 60 })
+})
+
+run('主視窗藏起來（網頁可見狀態沒變）：啟動設定每小時 12 次，群組清單維持 60 次', { visible: false }, async h => {
+  assert.deepEqual(await h.during(HOUR), { candidates: 6, rooms: 60, launchers: 12 })
+})
+
+run('分開模式的設定視窗開著：主視窗藏起來也照 60 秒查啟動設定', { visible: false }, async h => {
+  h.sess.panelWins = ['setting']
+  assert.equal((await h.during(HOUR)).launchers, 60)
+})
+
+run('回到前景（取得焦點）三支立刻補查；30 秒內來回切換不重複', { visible: false }, async h => {
+  await h.advance(100_000)
+  await h.advance(35_000)   // 距上一輪定時查詢超過 30 秒
+  const before = { ...h.n }
+  h.win.visible = true
+  for (let i = 0; i < 20; i++) await h.focus()
+  assert.deepEqual(h.n, { candidates: before.candidates + 1, rooms: before.rooms, launchers: before.launchers + 1 })
+})
+
+run('回到前景：群組清單距上次查詢滿 30 秒也立刻補', {}, async h => {
+  await h.advance(45_000)
+  const before = h.n.rooms
+  await h.focus(); await h.focus()
+  assert.equal(h.n.rooms, before + 1)
+})
+
+run('網頁可見狀態變回看得到也會補查', {}, async h => {
+  await h.advance(45_000)
+  const before = { ...h.n }
+  await h.visibility('hidden')
+  assert.deepEqual(h.n, before, '變成看不到不查')
+  await h.visibility('visible')
+  assert.deepEqual(h.n, { candidates: before.candidates + 1, rooms: before.rooms + 1, launchers: before.launchers + 1 })
+})
+
+run('沒有焦點事件就叫回視窗：下一輪定時器發現看得到了，啟動設定恢復 60 秒', { visible: false }, async h => {
+  await h.advance(70_000)
+  h.win.visible = true
+  const first = await h.during(60_000)
+  assert.equal(first.launchers, 1)
+  assert.equal((await h.during(HOUR)).launchers, 60)
+})
+
+run('打開設備頁、切回設備頁分頁：新設備卡片立刻補查', {}, async h => {
+  await h.advance(45_000)
+  let before = h.n.candidates
+  await h.page.openPanel('setting', 'look'); await settle()
+  assert.equal(h.n.candidates, before, '別的設定頁不查')
+  await h.page.openPanel('setting', 'devices'); await h.page.openPanel('setting', 'devices'); await settle()
+  assert.equal(h.n.candidates, before + 1)
+  await h.advance(45_000)
+  before = h.n.candidates
+  h.page.activateTab('someone'); await settle()
+  assert.equal(h.n.candidates, before, '切到別的分頁不查')
+  h.page.activateTab('panel:setting'); await settle()
+  assert.equal(h.n.candidates, before + 1)
+})
+
+run('門鈴剛刷新過啟動設定：緊接著回到前景不再打一次', {}, async h => {
+  await h.advance(45_000)
+  h.page.refreshLaunchersOnBell(); await settle()
+  const before = h.n.launchers
+  await h.focus()
+  assert.equal(h.n.launchers, before)
+})

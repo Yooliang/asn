@@ -13,8 +13,10 @@ import { createStateLog } from '../../lib/core/state-log.mjs'
 import { piSetupError } from '../../lib/launch/pi-setup.mjs'
 import { cwdChoices, hasCwd, launchPrefsToSave, normalizeLaunchPrefs } from '../../lib/launch/launch-prefs.mjs'
 import {
-  LAUNCHERS_LIST_POLL_MS, isAuthDenied, nextLaunchersDelay, shouldRefreshOnBell
+  LAUNCHERS_HIDDEN_POLL_MS, LAUNCHERS_LIST_POLL_MS, isAuthDenied, nextLaunchersDelay, shouldRefreshOnBell
 } from '../../lib/launch/launcher-poll.mjs'
+import { createPacedQuery } from '../../lib/core/paced-query.mjs'
+import { pageScreen, windowScreen } from '../../shells/page-screen.mjs'
 import { launchOkToastText } from '../../lib/partner/partner-launch-notify.mjs'
 import { usedModelLabel } from '../../lib/launch/remote-launch-models.mjs'
 import { ONBOARD_STORE } from '../../lib/onboard/onboard.mjs'
@@ -26,7 +28,11 @@ import { createReplaceFlow, newReplaceState, syncAfterReplace } from '../../lib/
 import { followSelfRename, renameDeviceFromPage } from '../../lib/device/device-rename.mjs'
 import { reactive, ref, watch } from './boot.mjs'
 import { devSync, info, me, nickNotice, notifyPrefs, reloadReleases } from './startup-prefs.mjs'
-import { core } from './core-roster.mjs'
+import { core, sess } from './core-roster.mjs'
+
+// 主視窗看不看得到（#2161）：縮到系統匣、最小化時網頁的可見狀態不會變，要問視窗本身；分開模式的指引、設定視窗開著也算看得到
+export const listScreen = windowScreen(pageScreen, windowApi.mainVisible)
+const listShown = async () => { await listScreen.refresh(); return listScreen.visible() || sess.panelWins.length > 0 }
 
 // ---------- 開新夥伴 ----------
 export const cliTools = ref({})
@@ -82,6 +88,7 @@ export const replaceFlow = createReplaceFlow({
   beforeReplace: () => devSync.flush(),
   afterReplace: () => syncAfterReplace({ getPrefs: authApi.getDevicePrefs, devSync, refreshRoster: () => core.refreshRoster(), log: (...a) => console.info(...a) }),
 })
+export const replacePace = createPacedQuery({ run: () => replaceFlow.load(), shownMs: 10 * 60_000 })   // 新設備很少出現：十分鐘一次，打開設備頁與回到前景立刻補查
 // 替某台設備改名（名字只有一個、存在後台）：規則與送出都在 Rust，成功後重讀設備列表與認得的電腦
 export async function renameDevice(node, name) {
   known.busy = true
@@ -127,7 +134,9 @@ export const refreshCliTools = singleFlight(async () => {
 // #380：被後台擋（401／403）就拉長下次查詢的間隔（最長 5 分鐘），查到恢復 60 秒；記錄只在狀態改變時寫一次
 let launchersDelay = LAUNCHERS_LIST_POLL_MS
 let launchersDenied = false
+export const launchersPace = createPacedQuery({ run: () => refreshLaunchers(), shown: listShown, hiddenMs: LAUNCHERS_HIDDEN_POLL_MS })
 export async function refreshLaunchers() {
+  launchersPace.mark()
   let err = null
   try {
     const body = await transport.launchers()
@@ -148,7 +157,7 @@ export function refreshLaunchersOnBell() {   // 門鈴（寄信也會敲）只�
   void refreshLaunchers()
 }
 export async function launchersLoop() {
-  await refreshLaunchers()
+  await launchersPace.tick()
   setTimeout(() => void launchersLoop(), launchersDelay)
 }
 // pi 與 ASN 互通（#240 方案 A）：狀態在後端查；安裝與移除一定要使用者在設定頁按同意才會呼叫，沒有任何自動安裝
