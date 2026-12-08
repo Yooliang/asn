@@ -54,6 +54,21 @@ fn _3008_真的叫到之後_下次忙碌從頭算() {
 }
 
 #[test]
+fn _3008_退避中的排在前面_不佔掉這一輪的名額() {
+    const C: &str = "sess-0003-cccc";
+    let mut t = Tracker::default();
+    // 甲連忙兩次進入退避（等到第 90 秒）
+    assert_eq!(busy_between(&mut t, 0, 30), [0, 30]);
+    let mut other = win(1, 95);
+    other.sid = C.into();
+    let both = [win(1, 95), other];
+    // 丙第一次被叫也在忙：延後得比甲晚，之後排在甲後面
+    assert!(called(&mut t, &both, &[], 60));
+    t.postpone(C);
+    assert!(called(&mut t, &both, &[], 75), "甲還在等，輪到丙");
+}
+
+#[test]
 fn _3008_時鐘往回跳不會卡住() {
     let mut t = Tracker::default();
     busy_between(&mut t, 3600, 3810);
