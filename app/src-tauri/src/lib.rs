@@ -660,6 +660,8 @@ pub fn run() {
     let bridge_mgr = bridge::Manager::new(relay_obj.clone(), anon_url.clone(), node.clone(), work_dir.clone(), bridge_data_dir);
     #[cfg(not(desktop))]
     drop(bridge_data_dir);
+    #[cfg(desktop)]
+    setup::before_window(&bridge_mgr, is_shot);   // 收發橋要在建主視窗之前（#3080，理由寫在函式上）
 
     let builder = tauri::Builder::default().manage(state).manage(auth_state).manage(InviteInbox::default()).plugin(tauri_plugin_dialog::init()).plugin(tauri_plugin_deep_link::init());
     // 電腦版專屬的狀態與外掛（多視窗、系統匣、截圖、自動更新、內建橋、密碼小幫手）
