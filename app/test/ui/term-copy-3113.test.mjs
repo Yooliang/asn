@@ -199,6 +199,27 @@ test('送字失敗的原因寫進記錄：事件回報與指令丟錯兩條路',
   assert.equal(errors.length, 3, '畫面照舊收到')
 })
 
+test('別台打字：有選取時從畫面下方送出（輸入框、按鍵列、貼上走的 send）要清掉選取，畫面才不會停住', async tc => {
+  const rh = rigHub(), sent = []
+  const api = { start: async () => ({ id: 'r1', expires_s: Math.floor(Date.now() / 1000) + 600 }), stop: async () => {}, send: async (_, d) => { sent.push(d) }, pause: async () => {} }
+  hooks.mounted.length = 0; hooks.unmount.length = 0; terms.length = 0
+  const st = RemoteInput.setup({ api, eventHub: rh.hub, node: 'H', name: '小乙', machine: '家用機', active: true, snap: null, barInline: true }, { emit() {} })
+  st.host.value = { isConnected: true, addEventListener() {}, removeEventListener() {} }
+  for (const f of hooks.mounted) f()
+  const unmounts = [...hooks.unmount]
+  tc.after(() => { for (const f of unmounts) f() })
+  await until(() => terms.length === 1 && terms[0].handler, '建好 xterm')
+  const t = terms[0]
+  rh.fire(FRAME_EVENT, { id: 'r1', text: '第一幅', meta: { cols: 120, rows: 40 } })
+  t.select('第一')
+  rh.fire(FRAME_EVENT, { id: 'r1', text: '第二幅', meta: { cols: 120, rows: 40 } })
+  assert.ok(!t.writes.at(-1).includes('第二幅'), '前提：選取中不畫')
+  st.sendKey('\r')
+  await until(() => sent.length === 1, '按鍵送出')
+  assert.equal(t.hasSelection(), false)
+  assert.ok(t.writes.at(-1).includes('第二幅'))
+})
+
 for (const [name, Comp] of [['看別台', RemoteView], ['別台打字', RemoteInput]]) {
   test(`${name}：Ctrl+C 複製，選取中不重畫、取消後補畫`, async tc => {
     const rh = rigHub()

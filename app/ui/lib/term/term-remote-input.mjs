@@ -6,6 +6,7 @@ import { frameToWrite, loadXterm, xtermOptions, pasteSummary, PASTE_TEXT } from 
 import { FRAME_EVENT, END_EVENT, WARN_BEFORE_MS, REMOTE_TEXT, openTerm, drawRemoteFrame, pauseOnHidden, remoteBarState, startError } from './term-remote.mjs'
 import { ENTER_DELAY_MS, createLineSender, pasteLines } from './term-line.mjs'
 import { KEYS_TEXT, droppedGrew, createKeyChain } from './term-keys.mjs'
+import { clearTermSelection } from './term-copy.mjs'
 const { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } = globalThis.Vue ?? {}
 
 export const INPUT_LABEL = '打字'
@@ -66,6 +67,7 @@ export const RemoteInput = {
     // 回 Promise<boolean>：送出去了沒（沒在打字、沒東西也算沒送）
     const send = (data, paste) => {
       if (!id || phase.value !== 'typing' || !data) return Promise.resolve(false)
+      clearTermSelection(term)   // 輸入框、按鍵列、貼上不經 xterm，選取留著畫面會一直停住（#3113）
       return props.api.send(id, data, paste).then(() => { warn.value = ''; return true }).catch(e => {
         console.info('[ASN] 別台打字沒送出', String(e?.message ?? e))
         warn.value = sendError(e)
