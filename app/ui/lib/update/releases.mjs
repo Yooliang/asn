@@ -23,6 +23,17 @@ export function sortReleases(rows) {
   return out.sort((a, b) => compareVersions(b.version, a.version))
 }
 
+// 某個發佈平台（官網、Play）上已經有的最大版號；沒有、資料不對回 ''。手機的 Play 新版提示與遠端「更新」鈕共用
+export function latestVersionOn(entries, platform) {
+  let best = ''
+  for (const e of Array.isArray(entries) ? entries : []) {
+    if (!e || typeof e.version !== 'string' || !Array.isArray(e.platforms) || !e.platforms.includes(platform)) continue
+    if (compareVersions(e.version, '0.0.0') === null) continue
+    if (!best || compareVersions(e.version, best) === 1) best = e.version
+  }
+  return best
+}
+
 export const initialReleases = () => ({ phase: 'idle', entries: [], text: '' })
 
 // 讀一次：成功 → { phase: 'ok', entries }；任何失敗 → { phase: 'error', text: UNREADABLE_TEXT }（細節只在 Rust 的 log，不給畫面）

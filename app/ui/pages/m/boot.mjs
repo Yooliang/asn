@@ -190,6 +190,7 @@ export async function startUpdate() {
 }
 export let core = null
 export const roomsHook = {}   // 群組更新的入口（畫面掛上後才有；門鈴與回到前景用）
+export const releasesHook = {}   // 版本紀錄重讀的入口（畫面掛上後才有；跟著 6 小時的更新檢查）
 export const roomBells = createRoomBellGate({ refresh: () => void roomsHook.refresh?.() })   // 哪一聲門鈴要重抓群組清單（#2161 B1）
 export const lastMap = reactive({})   // 夥伴 id → 最後說的一句話（名單第三行）
 export const refreshLast = id => { lastMap[id] = lastWords(core?.logOf(id)) }
@@ -269,7 +270,7 @@ watch([me, prefs, devPrefs, ownerName, lastChat, () => nav.tab, () => nav.chat],
   await core.hub.ready()   // #2038 PR-5：舊寫法是 await 門鈴的註冊，等註冊完才往下；這行保住同樣的啟動順序（零行為變化）
   watchAndroidUpdateProgress(core.hub, { upd, withProgress })   // 只有「下載中」才套用（#2038 PR-2）
   upd.enabled = bridge?.selfUpdateEnabled() === true
-  setInterval(() => { if (shouldAutoCheck(upd, prefs)) void checkUpdate() }, UPDATE_CHECK_MS)
+  setInterval(() => { void releasesHook.refresh?.(); if (shouldAutoCheck(upd, prefs)) void checkUpdate() }, UPDATE_CHECK_MS)
   setInterval(() => { if (document.visibilityState === 'visible') void core.syncReads() }, READ_VISIBLE_POLL_MS)   // 別台讀過的紅點不用等 60 秒才消（#856）
   // 回到前景：立刻拉一次信、更新名單、補正在看的那位的往來記錄
   document.addEventListener('visibilitychange', () => {

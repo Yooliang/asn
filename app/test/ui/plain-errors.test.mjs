@@ -28,7 +28,7 @@ test('已清理的檔案：沒有沒註解的空 catch（要嘛 console.warn，�
 // list.js 還沒整檔清完，不在 CLEANED：先守住「第一批」搬過的區段（#2106 ⑦）
 const LIST_PART1 = [
   ['const autostart = reactive', '// 自動更新：啟動與每'],   // 托盤、開機自啟、guard、bridge、密碼小幫手資訊
-  ['const checkUpdate =', 'setInterval(() => { if (autoCheck.value) void checkUpdate() }, CHECK_MS)'], ['let onSignedIn', '// 看別台畫面（#597）'],        // 更新檢查、安裝、遠端更新
+  ['const checkUpdate =', 'setInterval(() => { void refreshReleases(); if (autoCheck.value) void checkUpdate() }, CHECK_MS)'], ['let onSignedIn', '// 看別台畫面（#597）'],        // 更新檢查、安裝、遠端更新
   ['const setFrame = async', '// 指引、設定的聊天窗'],      // 外框、關閉行為、guard、開機自啟、bridge 設定
   ['const ttsVoices = ref', '// 設定頁「帳號」'],           // 語音設定
 ]

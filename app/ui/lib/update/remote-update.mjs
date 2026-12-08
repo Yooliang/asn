@@ -1,6 +1,9 @@
-// 遠端更新（名單上對自己帳號下的別台設備按「更新」）的純邏輯：不碰 DOM、不碰 Tauri。
+// 遠端更新（對自己帳號下的別台設備按「更新」）的純邏輯：不碰 DOM、不碰 Tauri。
+//
 // 後台 node_update_status 回 { nodes: [{ id, update: null | { state, detail, at } }] }：
 // 有出現在 nodes 裡＝這台在本人帳號底下；update 有值＝已送出要求（pending 等對方取走、taken 對方更新中、failed 失敗）。
+import { compareVersion } from '../device/presence.mjs'
+import { latestVersionOn } from './releases.mjs'
 
 // 輪詢節奏（#2161 F1）：有遠端更新進行中才 15 秒一次，平時 5 分鐘；視窗隱藏且沒有進行中的更新就暫停（回到可見時補打一次）
 export const ACTIVE_POLL_MS = 15000
@@ -28,8 +31,18 @@ export function mineFromStatus(res) {
   return out
 }
 
-// 設備分組標題旁的「更新」動作：沒有鈕回 null。
-// 條件：那台有新版（outdated）、而且在本人帳號底下（mine 有這個節點）。送出後沒有版本變化前顯示進度文字，失敗可重試。
+// 「該不該顯示更新鈕」只有這一份（電腦名單在用；設備詳情要放鈕時也用它）：
+// 那台在線版本比版本紀錄裡「官網」最新版舊才算；不看看的人自己的版本。紀錄讀不到、沒有官網版、那台沒有在線版本 → 不顯示。
+// self（看的這台自己）與 phone（手機沒有內建更新器，收到要求也不會做）一律沒有鈕
+export const SITE_PLATFORM = '官網'
+export function remoteUpdateButton({ mine, node, version, releases, self = false, phone = false, localErr = '' }) {
+  if (self || phone) return null
+  const latest = latestVersionOn(releases?.entries, SITE_PLATFORM)
+  return remoteUpdateView(mine, node, Boolean(latest) && compareVersion(version, latest) < 0, localErr)
+}
+
+// 「更新」動作的字與狀態：沒有鈕回 null。
+// 條件：那台落後（outdated）、而且在本人帳號底下（mine 有這個節點）。送出後沒有版本變化前顯示進度文字，失敗可重試。
 export function remoteUpdateView(mine, node, outdated, localErr = '') {
   if (!outdated || !mine || !Object.hasOwn(mine, node)) return null
   const u = mine[node]

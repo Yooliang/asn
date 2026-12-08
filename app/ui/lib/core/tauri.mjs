@@ -462,7 +462,7 @@ export const bridgeApi = {
   setUnaddressedTo: name => invoke('bridge_set_unaddressed_to', { name }),
   takeover: () => invoke('bridge_takeover', { confirmed: true }),
 }
-// 自動更新與遠端更新（updater.rs／account.rs）
+// 自動更新與遠端更新（updater.rs／account.rs）。remoteStatus／remoteRequest 手機版也註冊了，手機直接用這兩個（check／install 只有電腦版）
 export const updateApi = {
   check: () => invoke('update_check'),
   install: () => invoke('update_install'),

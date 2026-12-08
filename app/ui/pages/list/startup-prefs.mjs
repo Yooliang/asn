@@ -162,7 +162,13 @@ export const installUpdate = async () => {
   setUpd(withInstalling(upd))
   try { await updateApi.install() } catch (e) { setUpd(withFailure(upd, plainMessage(e))) }
 }
+// 背景重讀版本紀錄（別台的「更新」鈕靠它知道最新版號）：不閃「讀取中」，讀不到就留著上一次的
+const refreshReleases = async () => {
+  if (releases.phase === 'loading') return
+  const next = await loadReleases(f => transport.siteReleases(f))
+  if (next.phase === 'ok') Object.assign(releases, next)
+}
 if (!info.shot) {
-  setInterval(() => { if (autoCheck.value) void checkUpdate() }, CHECK_MS)
+  setInterval(() => { void refreshReleases(); if (autoCheck.value) void checkUpdate() }, CHECK_MS)
   if (autoCheck.value) void checkUpdate()
 }

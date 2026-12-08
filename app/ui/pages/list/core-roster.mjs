@@ -6,7 +6,9 @@ import { normalizePanelSize } from '../../lib/settings/panels.mjs'
 import { loadDims } from '../../lib/roster/dims.mjs'
 import { activityRound, withActivity } from '../../lib/roster/activity.mjs'
 import { deviceAsn } from '../../lib/device/presence.mjs'
-import { mineFromStatus, nextPollMs, remoteUpdateView } from '../../lib/update/remote-update.mjs'
+import { remoteUpdateButton } from '../../lib/update/remote-update.mjs'
+import { createRemoteUpdateFlow } from '../../lib/update/remote-update-flow.mjs'
+import { isPhoneNode } from '../../lib/device/node-platform.mjs'
 import { createGroupApi } from '../../lib/rooms/groups.mjs'
 import { createCardGate, createRoomHub } from '../../lib/rooms/room-hub.mjs'
 import { createRoomPollCounter } from '../../lib/rooms/room-poll-counter.mjs'
@@ -33,7 +35,7 @@ import { watchUpdateProgress } from '../../lib/core/progress-events.mjs'
 import { pruneRemoved } from '../../lib/device/device-order.mjs'
 import { withProgress } from '../../lib/update/update.mjs'
 import { computed, reactive, ref, watch } from './boot.mjs'
-import { devPrefs, info, me, savedMe, setUpd, skin, upd } from './startup-prefs.mjs'
+import { devPrefs, info, me, releases, savedMe, setUpd, skin, upd } from './startup-prefs.mjs'
 
 // 沒登入的提醒條：這台已有節點金鑰、收發信照常，但登入掉了（或選了暫時不登入）時，名單上方說一次；按「知道了」就先不再提，
 // 登入之後又掉才會再出現。判斷與元件和手機共用（lib/account/relogin-bar.mjs，#1764）：收到清掉登入的事件、群組列表回報登入失效、後台回 401 時立刻再查，
@@ -87,12 +89,16 @@ export async function confirmLocalNotice() {
   await runLocalConfirm(c, { watch: keylessWatch, keyless, show: (kind, text) => showResult(kind, text, { at: 'list' }) })
 }
 
-// 遠端更新：名單上別台設備顯示「有新版」時，本人（已登入、設備在同一帳號下）可按「更新」，請那台自己更新（後台留請求、
+// 遠端更新：名單上別台設備比官網最新版舊時，本人（已登入、設備在同一帳號下）可按「更新」，請那台自己更新（後台留請求、
 // 對方 ASN 回報在線時取走並用內建更新器安裝，不經 AI）。remoteMine＝本人帳號下的設備與請求狀態；程式在 account.rs
 const remoteMine = ref({}), remoteErr = reactive({})
-const refreshRemoteUpd = async () => {
-  try { remoteMine.value = mineFromStatus(await updateApi.remoteStatus()) } catch { /* 沒登入、後台還沒部署或連不上：保持上一次的狀態 */ }
-}
+// 送出與輪詢在 lib/update/remote-update-flow.mjs（別的畫面要放「更新」鈕時沿用）
+const remoteFlow = createRemoteUpdateFlow({
+  mine: remoteMine, errs: remoteErr, errorText: plainMessage, isHidden: () => document.visibilityState === 'hidden',
+  api: { remoteStatus: () => updateApi.remoteStatus(), remoteRequest: node => updateApi.remoteRequest(node) },
+})
+const refreshRemoteUpd = remoteFlow.refresh
+const scheduleRemoteUpd = remoteFlow.schedule
 // 看別台畫面（#597）：只有本人帳號底下的設備才有入口（兩台不是同一個本人時後台也會擋）
 export const mineViewApi = {
   ...remoteViewApi,
@@ -101,29 +107,8 @@ export const mineViewApi = {
     return Object.hasOwn(remoteMine.value, node) ? remoteViewApi.available(node) : false
   },
 }
-export const remoteBtn = node => remoteUpdateView(remoteMine.value, node, !!asnBadge(node)?.outdated, remoteErr[node])
-export const requestRemoteUpdate = async node => {
-  if (remoteBtn(node)?.busy) return
-  remoteErr[node] = ''
-  remoteRequestedAt = Date.now()
-  scheduleRemoteUpd()   // 馬上用 15 秒重排（舊 timer 先清掉）
-  remoteMine.value = { ...remoteMine.value, [node]: { state: 'pending', detail: '' } }   // 先顯示「已送出」，失敗再還原
-  try { await updateApi.remoteRequest(node) } catch (e) {
-    remoteMine.value = { ...remoteMine.value, [node]: null }
-    remoteErr[node] = plainMessage(e)
-  }
-  await refreshRemoteUpd()
-  scheduleRemoteUpd()
-}
-// 輪詢（#2161 F1）：setTimeout 迴圈，間隔由 nextPollMs 決定（進行中 15 秒、平時 5 分鐘、隱藏且沒進行中就暫停）；一個 timer 不疊加
-let remoteTimer = null, remoteRequestedAt = 0
-const scheduleRemoteUpd = () => {
-  clearTimeout(remoteTimer)
-  remoteTimer = null
-  const ms = nextPollMs(remoteMine.value, { hidden: document.visibilityState === 'hidden', requestedAt: remoteRequestedAt })
-  if (ms == null) return
-  remoteTimer = setTimeout(async () => { await refreshRemoteUpd(); scheduleRemoteUpd() }, ms)
-}
+export const remoteBtn = node => remoteUpdateButton({ mine: remoteMine.value, node, version: asnBadge(node)?.version, releases, self: node === info.node, phone: isPhoneNode(node, { friends: friends.value }), localErr: remoteErr[node] })
+export const requestRemoteUpdate = node => remoteFlow.request(node)
 if (!info.shot) {
   void refreshRemoteUpd().then(scheduleRemoteUpd)
   document.addEventListener('visibilitychange', () => {
