@@ -6,7 +6,8 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { localSignPublish, parseArgs } from '../../../release/local_sign_publish.mjs'
+import { localSignPublish, parseArgs, exitCodeOf } from '../../../release/local_sign_publish.mjs'
+import { EXIT_HEAD_BEHIND } from '../../../release/auto_publish_core.mjs'
 import { LINUX_WORKFLOW, mergeLinuxLatest, patchLinuxLinks } from '../../../release/linux_publish.mjs'
 import { INSTALLER_FILE_RE } from '../../../release/github_release.mjs'
 import { verifyOnlineLinux } from '../../../release/verify_online.mjs'
@@ -375,6 +376,17 @@ for (const [name, mod] of Object.entries(bad)) {
     assert.deepEqual(published(x.w), [])
   })
 }
+
+test('#2830 起手時主線剛好往前：專用結束碼、不貼群組；其他起手失敗照舊貼群組、結束碼 1', async () => {
+  const behind = await run(w => { w.head = 'c'.repeat(40) })
+  aborts(behind, 0, /不是最新的 origin\/main/)
+  assert.equal(exitCodeOf(behind.r), EXIT_HEAD_BEHIND)
+  assert.ok(!kinds(behind.w).includes('asn-cli send'), '下一輪會重做，這時不貼中止')
+  const dirty = await run(w => { w.status = ' M README.md' })
+  assert.equal(exitCodeOf(dirty.r), 1)
+  assert.ok(kinds(dirty.w).includes('asn-cli send'))
+  assert.equal(exitCodeOf({ ok: true }), 0)
+})
 
 test('找不到 linux run／多個成功 run 就停；給 --run-id 用指定那個；指到別的標籤的 run 也擋', async () => {
   aborts(await run(w => { w.runs = [] }), 1, /找不到這個標籤的成功 run/)
