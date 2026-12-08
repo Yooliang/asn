@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import { compareVersions } from './auto_publish_core.mjs'
 
 export const PLATFORMS = ['desktop', 'linux', 'android']
 export const PLATFORM_LABEL = { desktop: '電腦', linux: 'Linux', android: '手機' }
@@ -48,20 +49,13 @@ export function planPlatforms({ changes, rules }) {
 }
 
 // ---- CLI ----
-function versionKey(tag) {
-  const m = /(\d+)\.(\d+)\.(\d+)$/.exec(tag)
-  return m ? m.slice(1).map(Number) : null
-}
-function cmpVersion(a, b) {
-  for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] - b[i]
-  return 0
-}
+const versionKey = tag => /\d+\.\d+\.\d+$/.exec(tag)?.[0] ?? null
 
 export function latestTag(git, pattern) {
   const tags = git(['tag', '--list', pattern]).split('\n').map(s => s.trim()).filter(Boolean)
     .map(t => ({ t, k: versionKey(t) })).filter(x => x.k)
   if (!tags.length) return null
-  return tags.sort((a, b) => cmpVersion(a.k, b.k)).at(-1).t
+  return tags.sort((a, b) => compareVersions(a.k, b.k)).at(-1).t
 }
 
 // 版號提交（release: x.y.z）只改版號與 CHANGELOG，不算這一版的改動：
