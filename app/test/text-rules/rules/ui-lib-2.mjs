@@ -4,7 +4,7 @@ export default {
     { op: 'match', pat: /import \{ createLineSender \} from '\.\/term-line\.mjs'/, why: '本機接線：按鈕字與提示字和看別台相同；送出走本機畫面，不呼叫別台開始、不出確認', from: 'term-compose-input.test.mjs:125', lf: true },
     { op: 'match', pat: /send: \(data, paste\) => \{[^}]*session\.sendText\(data, paste\)/, why: '本機接線：按鈕字與提示字和看別台相同；送出走本機畫面，不呼叫別台開始、不出確認', from: 'term-compose-input.test.mjs:126', lf: true },
     { op: 'has', pat: 't.onData(d => typed(d, false, ime.recent()))', why: '本機接線：按鈕字與提示字和看別台相同；送出走本機畫面，不呼叫別台開始、不出確認', from: 'term-compose-input.test.mjs:127', msg: '原本點進終端直接打字不動', lf: true },
-    { op: 'match', pat: /emits: \['unsent'\]/, why: '本機接線：按鈕字與提示字和看別台相同；送出走本機畫面，不呼叫別台開始、不出確認', from: 'term-compose-input.test.mjs:128', lf: true },
+    { op: 'match', pat: /emits: \['unsent', 'used'\]/, why: '本機接線：按鈕字與提示字和看別台相同；送出走本機畫面，不呼叫別台開始、不出確認', from: 'term-compose-input.test.mjs:128', lf: true },
     { op: 'notMatch', pat: /confirm\(|window\.confirm/, why: '本機接線：按鈕字與提示字和看別台相同；送出走本機畫面，不呼叫別台開始、不出確認', from: 'term-compose-input.test.mjs:129', msg: '沒有瀏覽器確認框', lf: true },
     { op: 'match', pat: /pasteNote\.value = pasteSummary\(text, props\.name\)/, why: '多行確認：本機和看別台用同一句、同兩顆鈕（#1378，電腦手機一致）', from: 'term-compose-input.test.mjs:135', lf: true },
     { op: 'match', pat: /keep: \{ type: Boolean, default: false \}/, why: '接線：TermView 的 keep 不因分頁離開而停止或關閉，切回來重畫', from: 'term-grace.test.mjs:121' },
