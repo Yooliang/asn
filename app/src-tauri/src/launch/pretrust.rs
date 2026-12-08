@@ -25,7 +25,7 @@ pub(crate) fn trust_dir(home: &Path, cfg_env: Option<OsString>) -> PathBuf {
 }
 
 fn real_dir() -> PathBuf {
-    trust_dir(&claude_home(), std::env::var_os("CLAUDE_CONFIG_DIR"))
+    trust_dir(&claude_home(), crate::claude_dirs::env_value())
 }
 
 /// 寫完重讀：確認那個資料夾的鍵真的是已信任

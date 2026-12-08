@@ -3,7 +3,17 @@ use super::*;
 
 /// 真實家目錄（可用 ASN_CLAUDE_HOME（舊名 IRORI_ASN_CLAUDE_HOME） 指到別處）；只有 Tauri 指令會呼叫，測試不碰
 pub fn claude_home() -> PathBuf {
+    #[cfg(test)]
+    if let Some(h) = TEST_HOME.with(|h| h.borrow().clone()) {
+        return h;
+    }
     crate::envc::get_os("ASN_CLAUDE_HOME").map(PathBuf::from).unwrap_or_else(crate::identity::home_dir)
+}
+
+#[cfg(test)]
+thread_local! {
+    /// 測試接縫：只換目前這條執行緒的家目錄，讓走正式路徑的測試讀寫假的資料夾（asn#3061）
+    pub(crate) static TEST_HOME: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
 }
 
 // ---------- 路徑與名稱 ----------

@@ -267,3 +267,30 @@ fn 資料夾少了進入權限_仍算什麼都不知道() {
     }
     mode(0o700);
 }
+
+/// 走本機接回的正式入口。家目錄換成假的；對話編號先登記成「正在開」，擋被拿掉時停在那一關，不會真的開窗
+#[test]
+fn 本機接回_對話可能開在讀不開的那邊_不開第二個視窗() {
+    use crate::claude_accounts::TEST_HOME;
+    use crate::launch::{config::LaunchConfig, opening, profiles};
+    const SID: &str = "30610000-0000-4000-8000-000000000001";
+    let f = Fake::new();
+    let work = f.home.join("work");
+    std::fs::create_dir_all(&work).unwrap();
+    transcript(&f.default_root(), SID, "T-甲");
+    let profile = profiles::Profile { label: "Claude".into(), command: "claude".into(), args: Vec::new(), engine: "claude".into(), mode: profiles::LaunchMode::Window, disabled: false, disabled_reason: String::new() };
+    let cwd = work.to_string_lossy().into_owned();
+    let config = LaunchConfig { profiles: [("claude".to_string(), profile)].into_iter().collect(), cwd_allow: vec![crate::launch::config::canonical_launch_cwd(&cwd).unwrap()], max_per_hour: 6 };
+    TEST_HOME.with(|h| *h.borrow_mut() = Some(f.home.clone()));
+    assert!(opening::claim(SID, opening::Opener::SessionOnly));
+    let resume = || crate::launch::local::start_resumed_window(&config, &f.home, None, "T-甲", &cwd, SID, &[], false);
+    break_dir(&f.default_root().join("sessions"));
+    let refused = resume();
+    // 讀得開了就走過這一關，停在「正在開」
+    mend_dir(&f.default_root().join("sessions"));
+    let passed = resume();
+    opening::release(SID, opening::Opener::SessionOnly);
+    TEST_HOME.with(|h| *h.borrow_mut() = None);
+    assert_eq!(refused.unwrap_err(), UNSEEN_REFUSAL);
+    assert_eq!(passed.unwrap_err(), opening::BUSY);
+}

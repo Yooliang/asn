@@ -35,7 +35,6 @@ test("讀 CLAUDE_CONFIG_DIR 找名單或對話記錄的只有出口", () => {
   assert.deepEqual(hits(/var(_os)?\("CLAUDE_CONFIG_DIR"\)/), [
     "accounts/headless_acct.rs",
     "bridge/compact.rs", // 只判斷有沒有設
-    "launch/pretrust.rs",
     "launch/term/screen_actions.rs", // 計畫檔
     "quota/usage.rs",
     "vendors/claude/claude_accounts.rs",
