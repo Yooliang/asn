@@ -106,7 +106,7 @@ async fn _2990_遠端操作中_自動交接延後_不寄信不耗掉這一輪_�
 
 /// 按一次「交接」走一輪巡檢，回按鈕拿到的結果
 async fn press_through_patrol(r: &Rig) -> Result<bool, String> {
-    let (reply, answer) = tokio::sync::oneshot::channel();
+    let (reply, answer) = crate::bridge::compact::manual_pair();
     r.ops.compact_rewind_throttle();
     r.ops.compact_round_with(vec![("sid-220".into(), vec![reply])], false, 2, quota_ok).await;
     crate::bridge::compact::manual_outcome("sid-220", answer, std::time::Duration::from_secs(10)).await
@@ -129,15 +129,15 @@ async fn _2990_按交接_那位在忙回在忙_閒著回開始_沒有這個視�
     assert!(hold.reached().await, "{:?}", r.log.recent());
     assert_eq!(press_through_patrol(&r).await, Ok(true), "交接中又按：{:?}", r.log.recent());
     hold.release();
-    let (reply, answer) = tokio::sync::oneshot::channel();
+    let (reply, answer) = crate::bridge::compact::manual_pair();
     r.ops.compact_round_with(vec![("sid-沒有".into(), vec![reply])], false, 2, quota_ok).await;
     assert!(crate::bridge::compact::manual_outcome("sid-沒有", answer, std::time::Duration::from_secs(10)).await.is_err());
 }
 
 #[tokio::test]
 async fn _2990_按交接_一直沒人來拿就撤掉並回沒交接() {
-    let (reply, answer) = tokio::sync::oneshot::channel();
-    let queue = Mutex::new(vec![("sid-220".to_string(), vec![reply])]);
+    let (reply, answer) = crate::bridge::compact::manual_pair();
+    let queue =Mutex::new(vec![("sid-220".to_string(), vec![reply])]);
     let wait = crate::bridge::compact::manual_outcome_in(&queue, "sid-220", answer, std::time::Duration::ZERO);
     let out = tokio::time::timeout(std::time::Duration::from_secs(5), wait).await.expect("不能一直等");
     assert!(out.is_err());
