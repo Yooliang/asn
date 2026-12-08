@@ -83,7 +83,7 @@ export const isPlatform = (v) => typeof v === 'string' && PENDING_PLATFORMS.incl
 export const isKind = (v) => typeof v === 'string' && PENDING_KINDS.includes(v)
 export const pendingId = (platform, version, kind) => `${platform}@${version}#${kind}`
 
-const isFuture = (iso, nowMs) => Date.parse(iso) - nowMs > FUTURE_TIME_MS
+export const isFuture = (iso, nowMs) => Date.parse(iso) - nowMs > FUTURE_TIME_MS
 
 // 驗一筆；回 { ok:true, item } 或 { ok:false, field }
 // nowMs 有給時，createdAt、claimedAt 比現在晚超過 FUTURE_TIME_MS 都不合格；
@@ -211,7 +211,7 @@ export function acquirePendingLock(opts, deps) {
 }
 
 // 認領還有效：有認領者與認領時間、認領時間不比現在晚超過 FUTURE_TIME_MS、且未超過 CLAIM_TIMEOUT_MS
-const claimIsLive = (x, nowMs) => x.claimedBy !== null && x.claimedAt !== null && !isFuture(x.claimedAt, nowMs) && nowMs - Date.parse(x.claimedAt) < CLAIM_TIMEOUT_MS
+export const claimIsLive = (x, nowMs) => x.claimedBy !== null && x.claimedAt !== null && !isFuture(x.claimedAt, nowMs) && nowMs - Date.parse(x.claimedAt) < CLAIM_TIMEOUT_MS
 
 // 把新的一筆併進現有清單；沒有要改時回傳同一個陣列（呼叫端據此判斷不用寫檔）
 //   - id 沒有：加在最後
