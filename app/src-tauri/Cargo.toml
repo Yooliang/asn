@@ -27,12 +27,10 @@ path = "src/bin/asn-askpass.rs"
 name = "asn-bridge"
 path = "src/bin/asn_bridge.rs"
 
-# sideload＝自行安裝版（官網下載的 APK）：帶手機自動更新（下載、驗 sha256、交給系統安裝）。Google Play 版不開這個旗標，程式碼與安裝權限都不編進去
 [features]
 # gui（預設開）＝ Tauri 視窗版（電腦版與安卓版）。關掉（--no-default-features）就只剩收發室核心，供 asn-bridge 使用，不連 webkit／gtk
 default = ["gui"]
 gui = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-dialog", "dep:tauri-plugin-updater", "dep:tauri-plugin-opener", "dep:tauri-plugin-deep-link", "dep:webview2-com", "dep:webkit2gtk"]
-sideload = []
 # 測試掛鉤（#2163 PR-3a）：開了才讓正式建置也讀「測試／CI／除錯」類的環境變數（見 src/flags/test_var.rs）。
 # 預設不開；發版建置絕不能帶。e2e 專用的建置由 PR-3b 處理
 test-hooks = []

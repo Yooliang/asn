@@ -10,7 +10,7 @@
 //      zip 不進 git，本機沒有就從線上目前的版本補上並核對，核對不符或下載失敗就擋
 // 安裝檔清單（update/latest.json、update/android.json）的網址一律要寫官網 update/ 底下（#1585 甲案：檔案放 GitHub Release，
 // 官網路徑由 firebase.json 轉址過去）。以前遇到別的主機會靜默略過、不補也不核對，等於帶著沒檢查的網址部署；現在直接擋下。
-// android.json 還要過舊版 App 的白名單（app/src-tauri/src/android/android_update.rs 的 url_allowed）：不然舊的自行安裝版會整份拒絕。
+// android.json 是歷史檔（官網 APK 已停發），但手機上裝著的舊版仍照自己的網址白名單檢查它，不合格會整份拒絕，所以規則照舊版固定住。
 // android.json 的 git 歷史改不了：歷史上有不合格的只記警告（skipped），不擋部署。下載區（downloads.json）本來就有別站的檔（SKILL.md），不在此限。
 // 用法：node release/site_predeploy.mjs [--site <site 資料夾>] [--base <網站網址>]
 import fs from 'node:fs'
@@ -43,12 +43,12 @@ export function androidHistory(siteDir) {
   } catch { return [] }
 }
 
-// 跟 android_update.rs 的 url_allowed 逐條對齊：長度看 UTF-8 位元組（Rust 的 url.len()）；控制字元照 Rust 的 char::is_control，
+// 跟舊版 App 的網址白名單逐條對齊：長度看 UTF-8 位元組（Rust 的 url.len()）；控制字元照 Rust 的 char::is_control，
 // 也就是 U+0000～U+001F、U+007F～U+009F；另外擋空白 \ " ' < >，update/ 後面不能有 .. @ ? #
 const RUST_CONTROL = /[\u0000-\u001f\u007f-\u009f]/
 const androidAllowed = url => Buffer.byteLength(url, 'utf8') <= 300 && !RUST_CONTROL.test(url) && !/[ \\"'<>@?#]/.test(url)
 
-/** 安裝檔清單的網址不合格的原因；合格回空字串。android＝要過舊版 App 白名單（跟 android_update.rs 的 url_allowed 同一套） */
+/** 安裝檔清單的網址不合格的原因；合格回空字串。android＝要過舊版 App 的白名單 */
 export function installerUrlProblem(url, base = DEFAULT_BASE, { android = false } = {}) {
   if (typeof url !== 'string' || !url) return '沒有網址'
   const prefix = `${base}/update/`

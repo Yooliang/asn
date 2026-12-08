@@ -34,8 +34,6 @@ pub static NOT_ENV: &[(&str, &str, &str)] = &[
 
 /// 字串裡以 `ASN_` 開頭、但不是完整名字的動態組名（檔名、前綴比較、格式字串）：（檔案, 片段）
 pub static DYNAMIC_OK: &[(&str, &str, &str)] = &[
-    ("android/android_update.rs", "ASN_", "安卓更新包檔名 ASN_<版本>_android.apk，不是環境變數"),
-    ("android/android_update.rs", "ASN_0", "安卓更新包檔名範例 ASN_0.1.33_android.apk，不是環境變數"),
     ("util/envc.rs", "ASN_","envc 內部：新名前綴檢查與測試組名，名字本身都登記在 PAIRS"),
 ];
 

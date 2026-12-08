@@ -42,7 +42,7 @@ import { pageTitle } from '../../lib/mobile/mobile-nav.mjs'
 import {
   bridge, callOn, setLiveCall, info, screen, reloginWatch, nav, fourthSt, fourthNav, lastChat,
   setMemberJump, prefs, speaker, friends, conn, nodeNames, devPrefs, logs, avatars, query, banner,
-  upd, core, roomsHook, roomBells, lastMap, go, goTab, pushLog, dropPageJump, pageJumpActive
+  core, roomsHook, roomBells, lastMap, go, goTab, pushLog, dropPageJump, pageJumpActive
 } from './boot.mjs'
 
 const { reactive, ref, computed, watch } = Vue
@@ -156,7 +156,7 @@ export function useChats() {
     const unreadTotal = computed(() => chatRowsUnread(unreadRows.value))   // 「夥伴」分頁的紅點（#1429）：和夥伴頁最上面的「未讀」那一組同一份（#1438）
     const noticeDot = computed(() => noticeUnread(friends.value))
     // Play 安裝的版本（不能自己下載更新）：版本紀錄裡 Play 上最新的版本比自己新 → 「設定」分頁與設定列表的「更新」那列亮紅點（#1437）
-    const playNewVersion = computed(() => (upd.enabled ? '' : playUpdateVersion(rel, info.version)))
+    const playNewVersion = computed(() => playUpdateVersion(rel, info.version))
     const tabHasDot = t => tabDot(t, { chats: unreadTotal.value, notice: noticeDot.value, update: playNewVersion.value !== '' })
     // 內頁佔著第四格、人已經離開它（3 分鐘計時中）時有新通知進來：第四格馬上變回「通知」（#1429）。雲端代理的金鑰還在內頁上時不動（金鑰只顯示一次）
     // 開新夥伴第 2 步還沒送出時也不動（照 3 分鐘的規則走，不在打字到一半時把表單收掉）

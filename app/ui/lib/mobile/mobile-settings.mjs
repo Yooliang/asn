@@ -23,7 +23,7 @@ export const settingIcon = key => {
 export const SETTING_SHEET_KEYS = MOBILE_SETTING_KEYS.filter(k => !ACCT_SETTING_KEYS.includes(k))
 // 這些分類點進去是內頁（內頁描述見 lib/mobile/mobile-fourth.mjs 的 settingPage）
 
-// 不能自己更新的版本（Play 安裝）：「更新」列的摘要與更新頁讀同一個判斷（playUpdateView）；讀不到或沒有 Play 版本維持原句
+// 手機由 Play 更新：「更新」列的摘要與更新頁讀同一個判斷（playUpdateView）；讀不到或沒有 Play 版本維持原句
 function playUpdateSummary(v) {
   if (v?.kind === 'new' && v.version) return playNewText(v.version)
   return v?.kind === 'latest' ? PLAY_LATEST_TEXT : '這個版本不提供自動檢查'
@@ -33,7 +33,7 @@ function playUpdateSummary(v) {
 // s＝目前設定的快照（欄位缺少時用保守的預設，不丟錯）
 function mobileSummary(key, s = {}) {
   if (key === 'me') return [String(s.name ?? '').trim(), catSummary('me', { hasUpload: s.hasUpload }, { mobile: true })].filter(Boolean).join('、')
-  const snap = { ...s, autoCheck: s.autoUpdate, updateText: s.updateEnabled === false ? playUpdateSummary(s.playView) : undefined }
+  const snap = { ...s, updateText: playUpdateSummary(s.playView) }
   return catSummary(key, snap, { mobile: true })
 }
 

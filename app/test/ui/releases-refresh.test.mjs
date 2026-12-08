@@ -149,10 +149,10 @@ test('已有舊資料時重讀失敗：紅點不掉，照退避再試', async ()
   assert.equal(playUpdateVersion(e.rel, '0.2.20'), '0.2.71')
 })
 
-test('接線：m.js 的前景事件走既有的 tellFg，手機只有 Play 版才自動重讀', () => {
+test('接線：m.js 的前景事件走既有的 tellFg，手機自動重讀版本紀錄', () => {
   const m = jsSource('ui/pages/m/m.js')
   assert.match(m, /fgListener\?\.\(fg === true\)/)
-  assert.match(m, /enabled: \(\) => upd\.enabled === false/)
+  assert.match(m, /void relRefresh\.run\(\)/)
   assert.match(m, /nav\.tab, t => \{ if \(t === 'me'\) relRefresh\.check\(\)/)
   assert.equal((m.match(/window\.__asnFgEvent =/g) || []).length, 1, '不另掛一套前景監聽')
 })

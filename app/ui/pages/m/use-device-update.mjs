@@ -1,8 +1,7 @@
 // 手機設備詳情的 ASN 版本區（#2983 乙）：版本下面寫哪一句、放不放「更新」鈕、按下去做什麼。畫面在 parts/device-detail.mjs。
-// 別台走遠端更新（lib/update/remote-update*.mjs，跟電腦版名單同一套）；這支手機自己走原本的自我更新：
-// 官網版＝名單上方那條的下載安裝、Play 版＝開 Play。依賴由 m.js 傳進來（不在這裡 import boot.mjs），測試才能直接掛。
+// 別台走遠端更新（lib/update/remote-update*.mjs，跟電腦版名單同一套）；這支手機自己由 Google Play 更新＝開 Play。
+// 依賴由 m.js 傳進來（不在這裡 import boot.mjs），測試才能直接掛。
 import { DEVICE_DETAIL_TEXT as TEXT } from '../../lib/device/device-order.mjs'
-import { UPDATE_UNAVAILABLE, bannerText } from '../../lib/mobile/mobile.mjs'
 import { playUpdateView } from '../../lib/update/play-update.mjs'
 import { createRemoteUpdateFlow } from '../../lib/update/remote-update-flow.mjs'
 import { SITE_PLATFORM, behindSiteLatest, remoteUpdateView } from '../../lib/update/remote-update.mjs'
@@ -11,8 +10,8 @@ import { latestVersionOn, releasesNote, releasesStale } from '../../lib/update/r
 const button = (label, busy = false) => ({ label, disabled: busy, state: busy ? 'busy' : '' })
 
 // cur＝詳情看的那一台（設備列）、onScreen＝詳情這一頁正在畫面上、rel／loadRel＝版本紀錄、api＝updateApi 的遠端兩支、
-// upd／startSelf／checkSelf＝官網版的自我更新（checkSelf 查官網的更新清單，結果記在 upd.checked）、playView／openPlay＝Play 版的。timers＝測試換掉時鐘與計時器
-export function useDeviceUpdate({ cur, onScreen, rel, loadRel, api, errorText, upd, startSelf, checkSelf, playView, openPlay, timers = {} }) {
+// playView／openPlay＝這支手機在 Play 上的版本狀態與開商店。timers＝測試換掉時鐘與計時器
+export function useDeviceUpdate({ cur, onScreen, rel, loadRel, api, errorText, playView, openPlay, timers = {} }) {
   const { computed, reactive, ref, watch } = globalThis.Vue
   const mine = ref({}), errs = reactive({}), statusUnread = ref(false)
   const shown = computed(() => (onScreen.value && cur.value && cur.value.cloud !== true ? cur.value : null))   // 雲端沒有版本區
@@ -31,16 +30,11 @@ export function useDeviceUpdate({ cur, onScreen, rel, loadRel, api, errorText, u
   })
 
   const onOpen = () => {
-    if (shown.value && releasesStale(rel, Date.now())) void loadRel()   // 官網版啟動時不讀版本紀錄，開詳情時沒讀過或過期就讀
+    if (shown.value && releasesStale(rel, Date.now())) void loadRel()   // 開詳情時版本紀錄沒讀過或過期就讀
     if (remoteKey.value) void flow.refresh().then(flow.schedule)
     else flow.schedule()
   }
-  // 打開這支手機自己的詳情查一次官網的更新清單（#3009）。有新版、下載中、失敗時不查；回到前景也不查，免得蓋掉安裝提示
-  const onEnter = () => {
-    onOpen()
-    if (shown.value?.self && upd.enabled && upd.phase === 'idle') void checkSelf()
-  }
-  watch(() => shown.value?.key ?? '', onEnter, { immediate: true })
+  watch(() => shown.value?.key ?? '', onOpen, { immediate: true })
   document.addEventListener('visibilitychange', () => (document.visibilityState === 'visible' ? onOpen() : flow.schedule()))
 
   const latest = () => latestVersionOn(rel.entries, SITE_PLATFORM)
@@ -48,17 +42,10 @@ export function useDeviceUpdate({ cur, onScreen, rel, loadRel, api, errorText, u
   const noteOrLatest = version => releasesNote(rel) || (version && latest() && !behindSiteLatest(version, rel) ? TEXT.latest : '')
   const noPlayNews = p => (p.kind === 'latest' ? TEXT.latest : releasesNote(rel))
 
-  // 這支手機自己：要不要更新以它自己的更新管道為準（官網版看更新清單、Play 版看 Play 上的版本），不是官網的電腦版版號
+  // 這支手機自己：要不要更新看 Play 上的版本，不是官網的電腦版版號
   const selfView = () => {
-    if (!upd.enabled) {
-      const p = playView.value
-      return p.kind === 'new' ? { line: TEXT.newer(p.version), button: button(TEXT.update) } : { line: noPlayNews(p) }
-    }
-    if (upd.phase === 'downloading') return { line: bannerText(upd), button: button(TEXT.updating, true) }
-    if (upd.phase === 'failed') return { line: bannerText(upd), err: true, button: button(TEXT.retry) }
-    if (upd.phase === 'available') return { line: TEXT.newer(upd.version), hint: upd.hint, button: button(TEXT.update) }
-    const done = upd.checking ? '' : upd.checked   // 還沒查完不寫；重查中也不端出上一次的結果
-    return { line: done === 'ok' ? TEXT.latest : done === 'error' ? UPDATE_UNAVAILABLE : '' }
+    const p = playView.value
+    return p.kind === 'new' ? { line: TEXT.newer(p.version), button: button(TEXT.update) } : { line: noPlayNews(p) }
   }
 
   // 別支手機：跟 Play 上的版本比（官網的電腦版常常先出）；這裡沒有鈕
@@ -93,7 +80,6 @@ export function useDeviceUpdate({ cur, onScreen, rel, loadRel, api, errorText, u
     const d = shown.value
     if (!d) return
     if (!d.self) void flow.request(d.key)
-    else if (upd.enabled) void startSelf()
     else openPlay()
   }
 

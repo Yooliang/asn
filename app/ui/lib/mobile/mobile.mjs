@@ -181,10 +181,10 @@ export const PULL_TEXT = { idle: '', pull: '下拉重新整理', ready: '放開�
 export const shouldRefreshOnRelease = (h, loading) => !loading && h >= PTR_THRESHOLD
 
 // ---------- 提示 ----------
-export const DEFAULT_PREFS = { vibrateMsg: false, vibrateNudge: true, autoUpdate: true, push: true, skin: DEFAULT_SKIN, chatPins: EMPTY_PINS, voice: normalizeVoicePrefs(null) }
+export const DEFAULT_PREFS = { vibrateMsg: false, vibrateNudge: true, push: true, skin: DEFAULT_SKIN, chatPins: EMPTY_PINS, voice: normalizeVoicePrefs(null) }
 // 手機的語音設定（#2304）：欄位名與電腦的 voice.json 相同、驗證用同一支 normalizeCfg；手機只存這三項（沒有語音辨識模型），自動念預設關
 export function normalizeVoicePrefs(raw) { const { tts_voice, tts_auto, stt_lang } = normalizeCfg(raw); return { tts_voice, tts_auto, stt_lang } }
-export const normalizePrefs = raw => ({ vibrateMsg: raw?.vibrateMsg === true, vibrateNudge: raw?.vibrateNudge !== false, autoUpdate: raw?.autoUpdate !== false, push: raw?.push !== false, skin: normalizeSkin(raw?.skin), chatPins: normalizePins(raw?.chatPins), voice: normalizeVoicePrefs(raw?.voice) })   // skin＝外觀（lib/settings/skin.mjs）；舊存檔裡的 ghRefs（已拿掉的設定，#1776）讀到就忽略
+export const normalizePrefs = raw => ({ vibrateMsg: raw?.vibrateMsg === true, vibrateNudge: raw?.vibrateNudge !== false, push: raw?.push !== false, skin: normalizeSkin(raw?.skin), chatPins: normalizePins(raw?.chatPins), voice: normalizeVoicePrefs(raw?.voice) })   // skin＝外觀（lib/settings/skin.mjs）；舊存檔裡的 ghRefs（已拿掉的設定，#1776）讀到就忽略
 export const NUDGE_VIBRATE_MS = 300
 export const MSG_VIBRATE_MS = 60
 
@@ -227,8 +227,6 @@ export function androidBridge(win, { log = m => console.info('[ASN]', m) } = {})
     exportedStillThere: uris => parseStillThere(call('exportedStillThere', JSON.stringify(uris)), log),   // 問外殼這些項目還在不在 → [{ uri, state }]；外殼太舊（沒有這個方法）、看不懂都是 null
     openDownloads: () => parseOpenResult(call('openDownloads'), log),   // → { ok: true }｜{ error: 原因代碼 }（沒有回應、看不懂也是失敗）；失敗已寫進記錄（#2751）
     relaunch: () => call('relaunch'),
-    selfUpdateEnabled: () => call('selfUpdateEnabled') === true,   // 自行安裝版才有（Google Play 版是 false）
-    installApk: path => String(call('installApk', path) ?? 'error'),   // ok／need_permission／error／unsupported
     call: callBridge(win, b),   // 偽通話用的語音辨識與念出（沒有就是 null，畫面不出現通話鈕）
     read: readBridge(win, b),   // 念出訊息（喇叭鈕、自動念；ReadAloud.kt，與通話各用各的語音引擎）；外殼太舊或這支手機沒有語音合成就是 null
     keepAwake: on => call('keepAwake', on === true),   // 通話中螢幕不要自己暗掉
@@ -327,34 +325,5 @@ export function afterBind(out, bridge) {
   return { action: 'ask', text: '登入完成，請關掉 ASN 再重新打開。' }
 }
 
-// ---------- 自動更新（自行安裝版；Google Play 版不啟用，畫面上根本不出現） ----------
+// ---------- 版本紀錄多久重讀一次（App 一直開著也要看得到 Play 上的新版與電腦的最新版號） ----------
 export const UPDATE_CHECK_MS = 6 * 3600 * 1000
-// 0.1.104 是最後一個自行安裝版（之後只發 Google Play）：自行安裝版每次開 App 都常駐這句，不給關（換版要先移除舊版，忘了就再也收不到更新）。
-// 兩種版本簽章不同，Play 版不能直接蓋過自行安裝版，所以要先移除。Play 目前只開內部測試，沒有公開網址，不附連結。
-export const SIDELOAD_LAST_TEXT = '這是最後一個自行安裝版，之後請改用 Google Play 版（先移除這個版本，再到 Play 搜尋 ASN）'
-export const sideloadLastText = bridge => (bridge?.selfUpdateEnabled() === true ? SIDELOAD_LAST_TEXT : '')
-// 檢查更新時官網連不上或回錯誤：不顯示原始錯誤，一律這句（官網還沒有 android.json＝404 時 Rust 端回「沒有新版」，畫面顯示「目前已是最新版」）
-export const UPDATE_UNAVAILABLE = '暫時無法檢查更新'
-export const UPDATE_LATEST = '目前已是最新版'
-export const updateCheckErrorText = () => UPDATE_UNAVAILABLE
-export const initialUpdate = () => ({ enabled: false, phase: 'idle', version: '', line: '', done: 0, total: 0, error: '', hint: '', checking: false, manual: '', checked: '' })   // checked＝上一次查更新清單的結果：''／ok／error
-// phase：idle（沒有新版）→ available（有新版，等按「更新」）→ downloading → failed（可重試）；下載完交給系統安裝程式
-export const withAvailable = (u, found) => (found?.enabled === true && found.available === true
-  ? { ...u, enabled: true, phase: 'available', version: String(found.version ?? ''), line: String(found.line ?? ''), error: '', hint: '' }
-  : { ...u, enabled: found?.enabled === true, phase: u.phase === 'downloading' ? u.phase : 'idle' })
-export const withProgress = (u, p) => ({ ...u, phase: 'downloading', done: Number(p?.done) || 0, total: Number(p?.total) || 0 })
-export { withFailure } from '../update/update.mjs'   // 更新失敗的狀態和電腦版同一支
-export const progressText = (done, total) => (total > 0 ? `下載中 ${Math.min(100, Math.floor((done / total) * 100))}%` : '下載中…')
-export const bannerText = u => (u.phase === 'available' ? `有新版本 ${u.version}${u.line ? `：${u.line}` : ''}` : u.phase === 'downloading' ? progressText(u.done, u.total) : u.phase === 'failed' ? `更新失敗：${u.error}` : '')
-export const buttonLabel = u => (u.phase === 'failed' ? '重試' : '更新')
-// 交給系統安裝程式的結果 → 給人看的提示（ok 時系統會接手，畫面不用多說）
-export function installOutcome(result) {
-  switch (result) {
-    case 'ok': return { ok: true, hint: '' }
-    case 'need_permission': return { ok: false, hint: '請在接下來的畫面允許 ASN 安裝應用程式，回來後再按一次「更新」。' }
-    case 'unsupported': return { ok: false, hint: '這個版本不提供自動更新。' }
-    default: return { ok: false, hint: '沒辦法叫出安裝畫面，請再試一次。' }
-  }
-}
-// 該不該自動檢查：這個版本有更新功能、使用者沒關、不在下載中
-export const shouldAutoCheck = (u, prefs) => u.enabled && prefs.autoUpdate !== false && u.phase !== 'downloading'

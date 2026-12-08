@@ -1,4 +1,4 @@
-// 發版腳本（release.mjs、release-android.mjs、release-play.mjs、release-ci.mjs）共用的「讀專案檔案」步驟（#2479 清債：原本各抄一份）。
+// 發版腳本（release.mjs、release-play.mjs、release-ci.mjs）共用的「讀專案檔案」步驟（#2479 清債：原本各抄一份）。
 // release-lib.mjs 只放不碰檔案的純邏輯，要讀檔的放這裡；這支沒有頂層動作，誰都能 import。
 import fs from 'node:fs'
 import path from 'node:path'

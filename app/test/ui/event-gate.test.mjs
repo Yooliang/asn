@@ -199,7 +199,7 @@ export const LIB_WIRING = {
   'lib/launch/agent-install.mjs': { 'pages/list/list.js': 'core' }, 'pages/m/boot.mjs': { 'pages/m/m.js': 'core' }, 'pages/m/use-ops-requests.mjs': { 'pages/m/m.js': 'core' },
   'lib/notice/notice-events.mjs': { 'pages/list/list.js': 'core', 'pages/m/m.js': 'core' },
   // chat.js 只經 voice-ui.mjs 借 sttProgressText（純函式），不呼叫 watchUpdateProgress／watchAndroidUpdateProgress
-  'lib/core/progress-events.mjs': { 'pages/list/list.js': 'core', 'pages/m/m.js': 'core', 'pages/chat/chat.js': 'none:只經 voice-ui.mjs 借 sttProgressText 這個純函式，不呼叫會訂閱的 watch* 函式' },
+  'lib/core/progress-events.mjs': { 'pages/list/list.js': 'core', 'pages/chat/chat.js': 'none:只經 voice-ui.mjs 借 sttProgressText 這個純函式，不呼叫會訂閱的 watch* 函式' },
   'lib/account/relogin-bar.mjs': { 'pages/list/list.js': 'core', 'pages/m/m.js': 'core' },
   'lib/voice/voice-ui.mjs': { 'pages/list/list.js': 'core', 'pages/chat/chat.js': 'win:eventHub' },
   'lib/term/term-view.mjs': { 'pages/list/list.js': 'core', 'pages/m/m.js': 'core', 'pages/chat/chat.js': 'win:eventHub' },

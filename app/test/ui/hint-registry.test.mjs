@@ -151,7 +151,7 @@ test('#2425 提示清單：前提（清單讀得到、格式對、掃得到東�
   assert.deepEqual(checkRegistryFormat(registry), [])
   assert.ok(uiTexts.length > 50 && native.rustFiles > 50 && native.ktFiles >= 5, `掃到 ui ${uiTexts.length} 檔、Rust ${native.rustFiles} 檔、Kotlin ${native.ktFiles} 檔`)
   for (const k of Object.keys(EXTRA_CLASS_KEYS)) assert.ok(extras[k].classes.length > 0, `掃不到 .${k}（掃描壞了？）`)
-  for (const kind of ['rust-dialog', 'rust-tray-tooltip', 'rust-toast-window', 'kotlin-notification', 'kotlin-biometric', 'kotlin-permission', 'kotlin-qr-scan', 'kotlin-unknown-source', 'rust-askpass-window']) assert.ok(Object.keys(native.sites[kind]).length > 0, `掃不到 ${kind} 的呼叫點（掃描壞了？）`)
+  for (const kind of ['rust-dialog', 'rust-tray-tooltip', 'rust-toast-window', 'kotlin-notification', 'kotlin-biometric', 'kotlin-permission', 'kotlin-qr-scan', 'rust-askpass-window']) assert.ok(Object.keys(native.sites[kind]).length > 0, `掃不到 ${kind} 的呼叫點（掃描壞了？）`)
 })
 
 test('#2425 提示清單檔頭寫明唯一來源、守門檔與跑法', () => {
@@ -354,13 +354,12 @@ test('#2425 偵測是真的：手機權限詢問、掃 QR 畫面、未知來源�
   assert.equal(countMatches(rustProd('let b = WebviewWindowBuilder::new(&a, label(id), WebviewUrl::App(format!("pages/askpass/askpass.html?id={id}").into()));\n// WebviewUrl::App("pages/askpass/askpass.html")\nlet c = WebviewUrl::App("other.html".into());\n'), ask), 1)
 })
 
-test('#2425 真的程式：四個原生溝通點在清單和基準裡都有，且掃得到', () => {
+test('#2425 真的程式：三個原生溝通點在清單和基準裡都有，且掃得到', () => {
   const at = (kind, file) => native.sites[kind][file]
   assert.equal(at('kotlin-permission', 'CallVoice.kt'), 1)
   assert.equal(at('kotlin-permission', 'FingerprintScanActivity.kt'), 1)
   assert.equal(at('kotlin-qr-scan', 'FingerprintScanActivity.kt'), 1)
-  assert.equal(at('kotlin-unknown-source', 'SelfUpdate.kt'), 1)
   assert.equal(at('rust-askpass-window', 'askpass/dialog.rs'), 1)
   const tokens = new Set(registry.rows.flatMap(r => r.tokens))
-  for (const f of ['CallVoice.kt', 'FingerprintScanActivity.kt', 'SelfUpdate.kt', 'askpass/dialog.rs']) assert.ok(tokens.has(f), `清單沒有登記 ${f}`)
+  for (const f of ['CallVoice.kt', 'FingerprintScanActivity.kt', 'askpass/dialog.rs']) assert.ok(tokens.has(f), `清單沒有登記 ${f}`)
 })

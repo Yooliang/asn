@@ -72,13 +72,6 @@
       <asn-note v-if="reloginBar.notSavedShow && !pqBar" kind="warn" banner><template #action><asn-button level="text" @click="goLogin">{{ LOGIN_NOT_SAVED_ACTION }}</asn-button><asn-button level="text" @click="dismissNotSaved">{{ LOGIN_NOT_SAVED_DISMISS }}</asn-button></template>{{ LOGIN_NOT_SAVED_TEXT }}</asn-note>
       <!-- 沒在看那位時的詢問入口（asn#2439）：整條可點，進那則對話在框裡按；認不出是哪位的只講請到哪台、沒有鈕。頂端一次只一條，推開下面的畫面、不蓋住；「需要重新登入」排在它前面（登入掉了本來就回答不了） -->
       <asn-note v-if="pqBar && !reloginBar.show" class="m-askbar" :class="{ lost: !pqBar.friendId }" :kind="pqBar.friendId ? 'warn' : 'info'" banner :action-label="pqBar.friendId ? '查看' : ''" @click="openAskBar">{{ pqBar.text }}</asn-note>
-      <div class="m-upd" v-if="upd.enabled && upd.phase !== 'idle'" role="status" :class="{ failed: upd.phase === 'failed' }">
-        <span class="m-upd-tx">{{ updText }}</span>
-        <button class="m-btn m-upd-btn" type="button" v-if="upd.phase !== 'downloading'" @click="startUpdate">{{ updButton }}</button>
-        <span class="m-upd-hint" v-if="upd.hint">{{ upd.hint }}</span>
-      </div>
-      <!-- 自行安裝版常駐：這是最後一個自行安裝版，請改用 Google Play 版（Play 版不出現） -->
-      <div class="m-upd m-upd-last" v-if="sideloadLast" role="note"><span class="m-upd-tx">{{ sideloadLast }}</span></div>
       <div class="m-pager-wrap" @touchstart.passive="swipeStart($event, 'pager')" @touchmove="swipeMove" @touchend="swipeEnd" @touchcancel="swipeEnd">
         <div class="m-pager" :class="{ dragging: sw.dragging, moving: sw.moving }" :style="pagerStyle" @transitionend="pagerMoved">
 
@@ -401,7 +394,7 @@
                       <asn-notify-panel :items="notifyList" :values="prefs" :push="pushView" :layout="notifyLayout" @toggle="setNotifyPref" @push="setPush"></asn-notify-panel>
                 </template>
                 <template v-else-if="settingCat === 'update'">
-                  <asn-update-panel :items="updateList" :layout="updateLayout" :auto-check="prefs.autoUpdate" :checking="upd.checking" :busy="upd.phase === 'downloading'" :manual="upd.manual" :play="playView" @toggle="setAutoUpdate" @check="checkUpdate(true)" @open-play="openPlay"></asn-update-panel>
+                  <asn-update-panel :items="updateList" :layout="updateLayout" :play="playView" @open-play="openPlay"></asn-update-panel>
                   <asn-release-log :log="relLog" :note="relNote" :retry="rel.phase === 'error'" :layout="updateLayout" @retry="loadRel(true)"></asn-release-log>
                 </template>
                 <template v-else-if="settingCat === 'about'">

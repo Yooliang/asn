@@ -95,7 +95,7 @@ test('發版建置：tauri build 不帶 --features，環境變數設 ASN_SHIPPIN
   assert.ok(!tauriBuildArgs('tauri.js').some(a => /feature|test-hooks/.test(a)))
   assert.equal(shippingEnv({ A: '1' }).ASN_SHIPPING_BUILD, '1')
   for (const f of ['../release/release.mjs', '../build/build-linux-bridge.mjs', '../release/release-android-lib.mjs']) assert.match(read(f), /ASN_SHIPPING_BUILD: '1'/, f)
-  for (const f of ['../release/release-android.mjs', '../release/release-play.mjs']) assert.match(read(f), /androidBuildEnv\(\{ fail/, `${f} 的建置環境要走帶 ASN_SHIPPING_BUILD 的 androidBuildEnv`)
+  assert.match(read('../release/release-play.mjs'), /androidBuildEnv\(\{ fail/, 'release-play.mjs 的建置環境要走帶 ASN_SHIPPING_BUILD 的 androidBuildEnv')
 })
 
 test('hooks 版的建置參數：帶 test-hooks、與 tauri build 同一組 release 設定；環境絕不帶 ASN_SHIPPING_BUILD', () => {
@@ -110,7 +110,7 @@ test('release-ci：hooks 版在正式建置之前建，正式建置之後跑證�
   const ci = read('../release/release-ci.mjs')
   const iHooks = ci.indexOf("'../build/build-hooks-exe.mjs'"), iTauri = ci.indexOf('tauriBuildArgs(path.join'), iProof = ci.indexOf("'../build/hooks-proof.mjs'")
   assert.ok(iHooks > 0 && iHooks < iTauri && iTauri < iProof, `順序不對：hooks=${iHooks} tauri=${iTauri} proof=${iProof}`)
-  for (const f of ['../release/release.mjs', '../release/release-android.mjs', '../release/release-play.mjs', '../build/build-linux-bridge.mjs']) assert.ok(!read(f).split('\n').filter(l => !l.trim().startsWith('//')).join('\n').includes('test-hooks'), `${f} 不准帶 test-hooks`)
+  for (const f of ['../release/release.mjs', '../release/release-play.mjs', '../build/build-linux-bridge.mjs']) assert.ok(!read(f).split('\n').filter(l => !l.trim().startsWith('//')).join('\n').includes('test-hooks'), `${f} 不准帶 test-hooks`)
 })
 
 test('Linux 發版與 PR CI：先建 hooks 版、正式建置設 ASN_SHIPPING_BUILD、e2e 要求 hooks 版、最後跑證明', () => {

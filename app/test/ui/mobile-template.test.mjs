@@ -70,7 +70,7 @@ test('m.html：設定分頁只列分類（每列一行摘要）加使用指引�
   for (const t of ['nameDraft', 'prefs.vibrateNudge', 'checkUpdate', 'avFile', 'goDeviceRename', 'doLogout', 'm-logout']) assert.ok(!list.includes(t), `列表頁不該直接放 ${t}`)
   const c = html.indexOf('</section>', b)
   const detail = html.slice(b, c)
-  for (const [cat, needles] of [['me', ['<asn-profile-panel', 'v-model:name-draft="nameDraft"', '@commit-name="commitName"', '@pick-avatar="pickAvatar"', '@logout="doLogout"']], ['notify', ['<asn-notify-panel', ':values="prefs"', '@toggle="setNotifyPref"']], ['update', ['<asn-update-panel', ':auto-check="prefs.autoUpdate"', '@toggle="setAutoUpdate"', '@check="checkUpdate(true)"', '<asn-release-log']], ['about', ['info.version']]]) {
+  for (const [cat, needles] of [['me', ['<asn-profile-panel', 'v-model:name-draft="nameDraft"', '@commit-name="commitName"', '@pick-avatar="pickAvatar"', '@logout="doLogout"']], ['notify', ['<asn-notify-panel', ':values="prefs"', '@toggle="setNotifyPref"']], ['update', ['<asn-update-panel', ':items="updateList"', '@open-play="openPlay"', '<asn-release-log']], ['about', ['info.version']]]) {
     assert.ok(detail.includes(`settingCat === '${cat}'`), `缺 ${cat} 分類頁`)
     for (const n of needles) assert.ok(detail.includes(n), `${cat} 分類頁缺 ${n}`)
   }
@@ -91,14 +91,6 @@ test('開新夥伴畫面：只選廠牌，沒有「運行」（電腦版對話�
   assert.ok(p2.includes(`m.badge.kind === 'loggedOut'`) && d.includes(`m.badge.kind === 'loggedOut'`), '尚未登入的字樣有自己的樣式（跟反灰的尚未安裝分開）')
   assert.ok(p2.includes('v-model="lch.piModel"') && p2.includes(`lchAuto.run === 'pi'`), '手機：只能經 pi 的廠牌才有型號下拉')
   assert.ok(p2.includes(`'開始'`) && !p2.includes(`'開啟'`), '送出鈕寫「開始」')
-})
-
-test('m.html：「最後一個自行安裝版」提示只掛在 sideloadLast（自行安裝版才有字），沒有關閉鈕', () => {
-  const i = html.indexOf('class="m-upd m-upd-last"')
-  assert.ok(i > 0, '找不到提示')
-  const tag = html.slice(html.lastIndexOf('<div', i), html.indexOf('</div>', i))
-  assert.match(tag, /v-if="sideloadLast"/)
-  assert.ok(!tag.includes('<button'), '常駐，不給關')
 })
 
 test('守門：分頁名統一叫「設定」（0.2.18）——畫面、提示字與 Rust 的提示都不再寫「設置」', () => {

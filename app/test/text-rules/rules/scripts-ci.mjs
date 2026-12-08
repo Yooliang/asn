@@ -81,10 +81,6 @@ export default {
   'release/prep.mjs': [
     { op: 'notMatch', pat: /changelog\.(json|mjs)|parseChangelog/, why: '打包：prep.mjs 不再產生 vendor/changelog.*；畫面改從後台資料庫讀（#462），CHANGELOG.md 只給發版腳本用', from: 'changelog.test.mjs:110' },
   ],
-  'release/release-android.mjs': [
-    { op: 'match', pat: /debug\.keystore/, why: '自動更新只在自行安裝版：Rust 旗標、Gradle 管道、安裝權限、空殼分開；Play 版不含更新程式與安裝權限', from: 'android.test.mjs:269', lf: true },
-    { op: 'notMatch', pat: /keytool|genkey|-genkeypair/, why: '自動更新只在自行安裝版：Rust 旗標、Gradle 管道、安裝權限、空殼分開；Play 版不含更新程式與安裝權限', from: 'android.test.mjs:269', msg: '不產生金鑰', lf: true },
-  ],
   'release/release-ci.mjs': [
     { op: 'match', pat: /tauriBuildArgs\(path\.join\([^)]*\)\), \{ env: shippingEnv\(env\) \}\)/, why: '發版建置：tauri build 不帶 --features，環境變數設 ASN_SHIPPING_BUILD=1', from: 'hooks-proof.test.mjs:100', msg: 'tauri build 要用 shippingEnv', lf: true },
   ],

@@ -12,7 +12,6 @@
     "build": "node ../release/prep.mjs && node ../build/fetch-wezterm.mjs && tauri build --config src-tauri/tauri.nosign.conf.json",
     "smoke:ui": "node ../release/prep.mjs && node test/smoke/smoke-ui.mjs",
     "release": "node ../release/release.mjs",
-    "release:android": "node ../release/release-android.mjs",
     "release:play": "node ../release/release-play.mjs",
     "publish:play": "node ../release/play-upload.mjs",
     "pretest": "node ../release/prep.mjs",

@@ -619,12 +619,6 @@ export const makeMobilePushApi = (call = invoke) => ({
   unregister: () => call('android_push_unregister'),
 })
 export const mobilePushApi = makeMobilePushApi()
-// 手機自己更新：查新版與下載（Rust 端下載並驗 sha256，不符就拒絕）
-export const makeMobileUpdateApi = (call = invoke) => ({
-  check: args => call('android_update_check', args),
-  download: args => call('android_update_download', args),
-})
-export const mobileUpdateApi = makeMobileUpdateApi()
 
 // 手機替電腦切換帳號（設備卡的按鈕，m.js；#2106 ⑬）：只下指令，要本人簽章由 Rust 處理。失敗記錄只記指令名不記參數，所以 email 不會進 ui.log
 export const makeMobileAccountApi = (call = invoke) => ({

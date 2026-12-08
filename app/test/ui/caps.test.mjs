@@ -37,7 +37,7 @@ test('電腦與手機的能力互補（這幾個本來就一邊有一邊沒有�
     assert.equal(capsDesktop[k], false, `電腦 ${k}`); assert.equal(capsAndroid[k], true, `手機 ${k}`)
   }
   assert.equal(capsDesktop.shellSelfUpdate, true, '電腦 shellSelfUpdate')
-  assert.equal(capsAndroid.shellSelfUpdate, true, '手機 shellSelfUpdate')
+  assert.equal(capsAndroid.shellSelfUpdate, false, '手機 shellSelfUpdate（由 Google Play 更新）')
   assert.equal(capsWeb.shellSelfUpdate, false, '網頁 shellSelfUpdate')
   assert.ok(Object.values(capsWeb).every(v => v === false))
 })
