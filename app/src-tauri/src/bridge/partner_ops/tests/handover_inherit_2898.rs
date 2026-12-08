@@ -80,6 +80,33 @@ fn _2898_換班_登記的接續交給目錄後_帶新對話編號的新視窗認
     assert_eq!(d.list().len(), 1, "目錄裡只有這一位，沒有另發");
 }
 
+/// 本機交接入口（壓縮自動交接、工作管理員的「交接」鈕）走本機副本；收發橋只讀原本那份，登記要交到原本那份。
+/// 還原驗證：拿掉 `local_twin` 接過去 `inherits` 那一行 → 這支變紅
+#[tokio::test]
+async fn _2898_本機交接入口_登記交到原本那份_帶新對話編號的新視窗認回同一個代號() {
+    let r = rig(Opt { allow_first: 0, ..Opt::default() });
+    write_old_transcript(&r);
+    r.os().started.lock().unwrap().insert(220, 1_000);
+    let token = DirectoryToken::for_test();
+    let d = PartnerDirectory::new(&token);
+    let gen = d.claim_generation(&token);
+    d.load(&token, gen, r.tmp.path(), 1);
+    let first = d.ingest(&token, gen, vec![rig_seen(&r, "claude", "目標", None, Some(220))], 10).unwrap()[0].clone();
+    r.ops.set_directory(d.clone());
+    r.ops.clone().run_handover("sid-220".into(), crate::partner::id::DisplayName::new("目標"), 3, false, None).await;
+    assert_eq!(r.launched().len(), 1, "開了新視窗：{:?}", r.log.recent());
+    let sid = session_id_arg(&r.launched().remove(0).2);
+    // 橋下一輪從原本那份取走、寫進目錄
+    let waiting = r.ops.take_inherits();
+    assert_eq!(waiting, vec![(sid.parse::<SessionId>().unwrap(), first.clone())], "原本那份取得到（新對話編號, 舊代號）");
+    for (session, who) in &waiting {
+        assert_eq!(d.inherit(&token, gen, session, who, 20), Inherited::Done);
+    }
+    let got = d.ingest(&token, gen, vec![rig_seen(&r, "claude", "目標", Some(&sid), Some(501))], 30).unwrap();
+    assert_eq!(got, vec![first], "認回前任的代號");
+    assert_eq!(d.list().len(), 1, "沒有另發");
+}
+
 #[test]
 fn _2898_換班失敗路徑_開窗失敗與沒確認_舊的那位不變_清單只有這次的一筆() {
     for (launch_fails, want_status) in [(true, "failed"), (false, "unconfirmed")] {
