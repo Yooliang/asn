@@ -243,14 +243,16 @@ export function useChats() {
     }
     // 設備詳情裡點夥伴（#2983）：開那位的對話，按返回（系統鍵或左上）回到那台的詳情。沿用群組點成員那一套（jumpFrom／jumpTo＋memberJump）：
     // 內頁的記錄要先退完才進得了對話，所以等導覽結束，再在對話那一筆記標記、上面推一筆
+    let buddyTap = 0   // 內頁退完之前連按，每一下都等在同一次導覽上：只讓最後一下推跳轉記錄（#2836）
     async function openDeviceBuddy(id) {
       const f = fourthSt.fourth
       if (nav.tab !== PAGE_TAB || f?.page?.kind !== 'acct' || !f.page.node) return
       const to = { tab: f.from, page: f.page }
+      const tap = ++buddyTap
       setMemberJump(null)   // 先前的跳轉（例如群組點了同一位）到此作廢，退記錄時它多推的那一筆跟著退掉，返回才不會兩套打架
       openChat(id)
       await fourthNav.whenSettled()
-      if (nav.tab !== HOME_TAB || lastChat.value !== id) return
+      if (tap !== buddyTap || nav.tab !== HOME_TAB || lastChat.value !== id) return
       history.replaceState({ ...(history.state ?? {}), jumpFrom: id, jumpTo: id }, '')
       setMemberJump({ from: id, to: id, page: to })
       history.pushState({ ...tabNav(HOME_TAB), jumpBack: true }, '')

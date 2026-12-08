@@ -33,6 +33,9 @@ export function createMobileNav({ history, nav, st, now = () => Date.now(), jump
   let waiters = []
   const settle = () => { if (pending) return; const w = waiters; waiters = []; for (const f of w) f() }
   const whenSettled = () => (pending ? new Promise(r => waiters.push(r)) : Promise.resolve())
+  // 底部抽屜的收起函式（createSheetCloser 建立時自己登記）：它記得「已經在收」，導覽要收抽屜時走它，不另外退一次（#2836）
+  const closers = new Map()
+  const useSheetCloser = (sheet, closer) => { closers.set(sheet, closer) }
   // 內頁實際在瀏覽記錄裡佔幾筆（取代那一層前要確認底下真有一層，否則取代會把唯一一層換掉，返回鍵就直接收起整頁）
   let layers = 0
   const setNav = n => {
@@ -78,8 +81,15 @@ export function createMobileNav({ history, nav, st, now = () => Date.now(), jump
   // t＝PAGE_TAB 是第四格的內頁（有內頁時才有）；程式要切到「通知」（例如點了通知的提示）而第四格正被內頁佔著：內頁收起，第四格變回通知
   function goTab(t) {
     if (pending) return
-    // 群組的離線名單開著（點頁籤）：先退掉名單的那一筆記錄，退完再照一般規則切過去（記錄不殘留）
-    if (nav.sheet === 'offline') { if (t !== nav.tab && t !== PAGE_TAB) pending = { goTab: t }; history.back(); return }
+    // 群組的離線名單開著（點頁籤）：先退掉名單的那一筆記錄，退完再照一般規則切過去（記錄不殘留）。
+    // 要先叫收、後記 pending：記了 pending 就是「導覽忙」，收起函式會不動作
+    if (nav.sheet === 'offline') {
+      const closer = closers.get('offline')
+      if (!closer) history.back()   // 名單還沒掛上收起函式：自己退
+      else if (!closer.close() && !closer.isClosing()) return   // 沒有任何一筆在退就不記，不然會一直等不到 popstate
+      if (t !== nav.tab && t !== PAGE_TAB) pending = { goTab: t }
+      return
+    }
     if (nav.sheet) return
     if (t === PAGE_TAB) { if (nav.tab !== PAGE_TAB && st.fourth?.page) showPage(); return }   // 切回第四格的內頁
     if (!TABS.includes(t)) return
@@ -163,7 +173,7 @@ export function createMobileNav({ history, nav, st, now = () => Date.now(), jump
     st.fourth = fourthOnNotice(st.fourth)
     return st.fourth === null
   }
-  return { go, goTab, openChat, openPage, pushLayer, closePage, onPop, check, noticeArrived, state, depth, whenSettled, busy: () => !!pending }
+  return { go, goTab, openChat, openPage, pushLayer, closePage, onPop, check, noticeArrived, state, depth, whenSettled, useSheetCloser, busy: () => !!pending }
 }
 
 // 換內頁前先問一句（例如開新夥伴第 2 步還沒送出）：needs(next) 說要不要問；要問就開一層底部浮層（sheet: 'leave'，系統返回鍵＝留下）。

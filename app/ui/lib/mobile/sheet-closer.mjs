@@ -3,6 +3,7 @@
 //   ① 使用者或程式要收起（close）：已經叫了退、還在等 popstate 時不能再退一次；
 //   ② 抽屜過時就自動收起（autoClose）：來源沒了、或換了對話對象；
 //   ③ 自動收起撞上導覽正忙：等導覽結束再補收，不留一筆沒有畫面的記錄。
+// 建立時向導覽登記自己：導覽要收這個抽屜（離線名單開著時點底部分頁）也走這一支，才認得「已經在收」（#2836）。
 // 做法逐字照「多個連結」抽屜（ui/pages/m/use-urls-sheet.mjs，#2737／#2791）；那一份剛合併，這張先不動它，之後再併進來，所以兩邊的行為要保持一樣。
 // 用全域 Vue 的 watch（跟 use-urls-sheet 一樣，在函式裡才取，模組載入時不需要 Vue），所以要在 setup 裡或掛得到 Vue 的地方呼叫。
 // nav、fourthNav 由呼叫端給（不在這裡 import boot.mjs），單元測試才能掛真的導覽（createMobileNav）來驗返回鍵。
@@ -48,5 +49,7 @@ export function createSheetCloser({ sheet, nav, fourthNav, who, gone }) {
     if (!stale() || closing || close()) return
     if (left > 0 && !autoWaiting) { autoWaiting = true; void fourthNav.whenSettled().then(() => { autoWaiting = false; autoClose(left - 1) }) }
   }
-  return { close, autoClose, isClosing: () => closing }
+  const closer = { close, autoClose, isClosing: () => closing }
+  fourthNav.useSheetCloser?.(sheet, closer)
+  return closer
 }
