@@ -61,8 +61,10 @@ export const CHATPANE_TEMPLATE = `
                   </button>
                 </div>
                 <div class="m-body" :class="['tone-' + lay(m.k).tone, 'md-on']" v-if="shownBody(m).text" v-html="bodyHtml(shownBody(m).text)" @click="onBodyClick" @keydown.enter="onRefKey" @keydown.space="onRefKey" @pointerdown="onRefDown" @pointermove="onRefMove" @pointerup="onRefUp" @pointercancel="onRefUp" @contextmenu="onRefMenu"></div>
+                <details class="m-screen-fold" v-if="shownBody(m).screen"><summary>{{ NOTICE_SCREEN_LABEL }}</summary><div class="m-body md-on"><pre class="md-code"><code>{{ shownBody(m).screen }}</code></pre></div></details>
               </div>
               <div class="m-body" :class="['tone-' + lay(m.k).tone, 'md-on']" v-if="!isLine && shownBody(m).text" v-html="bodyHtml(shownBody(m).text)" @click="onBodyClick" @keydown.enter="onRefKey" @keydown.space="onRefKey" @pointerdown="onRefDown" @pointermove="onRefMove" @pointerup="onRefUp" @pointercancel="onRefUp" @contextmenu="onRefMenu"></div>
+              <details class="m-screen-fold" v-if="!isLine && shownBody(m).screen"><summary>{{ NOTICE_SCREEN_LABEL }}</summary><div class="m-body md-on"><pre class="md-code"><code>{{ shownBody(m).screen }}</code></pre></div></details>
               <div class="dup-act" v-if="shownBody(m).dup.length" aria-label="關掉重複的視窗">
                 <button v-for="w in shownBody(m).dup" :key="w.pid" class="dup-close" type="button" :disabled="dupPressed(m, i) || displayOnly" @click="closeDup(m, i, w)" :title="dupCloseLabel(w.n)">{{ dupCloseLabel(w.n) }}</button>
               </div>

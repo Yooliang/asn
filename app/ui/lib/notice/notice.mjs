@@ -1,5 +1,6 @@
 import { LEGACY_UNNAMED } from '../device/device-known.mjs'
 import { findNumberedOptions, isRuleRow } from '../term/term-keys.mjs'
+import { friendId, isPartnerId } from '../partner-id.mjs'
 // 系統通知的共用判斷（#848，電腦與手機共用；Rust 橋與後台有各自一份同規則的實作，改動要一起改）。
 // 純函式，node 與瀏覽器都能跑。
 
@@ -118,20 +119,39 @@ const TOPIC_CAT = {
 // 點了這類通知要帶使用者去哪（電腦與手機同一份規則）：
 // 「新設備」＝設定 → 設備（卡片在清單最上面）；
 // 登入失效、夥伴要重新登入、額度（扣信）＝「設備與帳號 → 那台電腦」（那裡有「重新登入」）：要知道是哪一台才帶得去（needNode），對不到那台就只顯示文字
+// 等本人選的那幾種（#3083）＝回那位夥伴的對話按：要知道在講哪一位（needPartner，後台只在這幾種寫入），名單上找不到就沒有按鈕
 export const NOTICE_GO = {
   new_device: { page: 'devices', label: '查看設備' },
   login: { page: 'acct', label: '去重新登入', needNode: true },
   waiting_login: { page: 'acct', label: '去重新登入', needNode: true },
   quota: { page: 'acct', label: '查看那台電腦', needNode: true },
+  waiting: { page: 'chat', label: '前往對話', needNode: true, needPartner: true },
+  account_stuck: { page: 'chat', label: '前往對話', needNode: true, needPartner: true },
 }
-export function noticeGoOf(kind, node = '') {
-  if (!isNoticeKind(kind)) return null
-  const topic = kind.slice(NOTICE_KIND_PREFIX.length)
-  if (!Object.prototype.hasOwnProperty.call(NOTICE_GO, topic)) return null
-  const { needNode, ...go } = NOTICE_GO[topic]
+const goTopicOf = kind => {
+  const topic = isNoticeKind(kind) ? kind.slice(NOTICE_KIND_PREFIX.length) : ''
+  return Object.prototype.hasOwnProperty.call(NOTICE_GO, topic) ? topic : ''
+}
+// chatState(夥伴的對話鍵)：null＝名單上沒有這一位（ask-box.mjs 的 chatStateIn）
+export function noticeGoOf(kind, node = '', about = '', chatState = () => null) {
+  const topic = goTopicOf(kind)
+  if (!topic) return null
+  const { needNode, needPartner, ...go } = NOTICE_GO[topic]
   if (!needNode) return go
   const n = typeof node === 'string' ? node.trim() : ''
-  return n ? { ...go, node: n } : null
+  if (!n) return null
+  if (!needPartner) return { ...go, node: n }
+  const id = friendId(n, about)
+  return id && chatState(id) !== null ? { ...go, node: n, friendId: id } : null
+}
+export const NOTICE_CHAT_LEAD = '請到它的對話查看並選擇。'
+export const NOTICE_SCREEN_LABEL = '看當時畫面'
+// 在講某位夥伴、要回它對話按的通知（#3083）內文怎麼分：rest＝照樣顯示的字、screen＝收起來的終端畫面。其他通知回 null
+export function noticeChatBody(m) {
+  const topic = goTopicOf(m?.kind)
+  if (!topic || !NOTICE_GO[topic].needPartner || !isPartnerId(m.about)) return null
+  const screen = noticeScreen(m.text)?.screen ?? ''
+  return { title: noticeLines(m.text).title, rest: screen ? '' : noticeRest(m.text), screen }
 }
 export function noticeCategory(kind) {
   if (!isNoticeKind(kind)) return 'other'
@@ -174,7 +194,7 @@ const rowKey = (m, i) => (typeof m.id === 'string' && m.id ? m.id : `t${m.t}-${i
 // 讀回來一律不顯示（#1829；新通知沒名字時寫「電腦（代號末 4 碼）」，不再有這個字串）
 export const LEGACY_DEV_NAMES = LEGACY_UNNAMED
 // hideDev＝另外不顯示的設備名
-export function noticeRows(log, { unread = 0, opened = [], hideDev = [] } = {}) {
+export function noticeRows(log, { unread = 0, opened = [], hideDev = [], chatState = () => null } = {}) {
   const seen = new Set(Array.isArray(opened) ? opened : [])
   const devOf = m => (typeof m.dev === 'string' && !hideDev.includes(m.dev) && !LEGACY_DEV_NAMES.includes(m.dev) ? m.dev : '')
   const items = (Array.isArray(log) ? log : []).map((m, i) => [m, i]).filter(([m]) => m && m.k === 'them')
@@ -184,7 +204,7 @@ export function noticeRows(log, { unread = 0, opened = [], hideDev = [] } = {}) 
     const { title, summary } = noticeLines(m.text)
     return {
       key, title, summary, text: String(m.text ?? ''), rest: noticeRest(m.text), screen: noticeScreen(m.text)?.screen ?? '', t: Number(m.t) || 0, dev: devOf(m),
-      kind: typeof m.kind === 'string' ? m.kind : '', cat: noticeCategory(m.kind), go: noticeGoOf(m.kind, m.node), unread: pos < n && !seen.has(key),
+      kind: typeof m.kind === 'string' ? m.kind : '', cat: noticeCategory(m.kind), go: noticeGoOf(m.kind, m.node, m.about, chatState), chat: noticeChatBody(m), unread: pos < n && !seen.has(key),
     }
   })
 }
@@ -195,20 +215,22 @@ export function noticeRows(log, { unread = 0, opened = [], hideDev = [] } = {}) 
 //    true 或 undefined（還不知道，例如那台還沒回報）照列，不拿「不知道」當「已恢復」；
 // ③ 額度：呼叫端用 quotaOut(節點, 通知時間) 告知那台的額度是不是還用完（#2690）——false＝已恢復就不列；
 //    true 或 undefined 照舊用時效：信的時間（t，毫秒）超過 maxAgeMs 就不列。
+// ④ 前往對話（#3083）：同一台電腦、同一個主題再按夥伴分開；chatState 回 false（名單明確看得出那位沒在等）就不列。
 // now 由呼叫端傳入（測試可注入）；沒有時間戳（t 為 0）的信無從判斷，照列。
 export const NOTICE_GO_QUOTA_MAX_AGE_MS = 24 * 60 * 60 * 1000
 const GO_LOGIN_TOPICS = ['login', 'waiting_login']
-export function noticeGoRows(log, { max = 3, now = Date.now(), loginLost = () => undefined, quotaOut = () => undefined, quotaMaxAgeMs = NOTICE_GO_QUOTA_MAX_AGE_MS } = {}) {
+export function noticeGoRows(log, { max = 3, now = Date.now(), loginLost = () => undefined, quotaOut = () => undefined, quotaMaxAgeMs = NOTICE_GO_QUOTA_MAX_AGE_MS, chatState = () => null } = {}) {
   const seen = new Set()
   const out = []
-  for (const r of noticeRows(log)) {
+  for (const r of noticeRows(log, { chatState })) {
     if (!r.go) continue
     const topic = r.kind.slice(NOTICE_KIND_PREFIX.length)
     if (r.go.node) {   // 沒有節點的種類（新設備）不是「某台電腦」的狀況，每一則各自一列
-      const id = `${r.go.node}|${topic}`
+      const id = `${r.go.node}|${topic}|${r.go.friendId ?? ''}`
       if (seen.has(id)) continue
       seen.add(id)
     }
+    if (r.go.friendId && chatState(r.go.friendId) === false) continue
     if (GO_LOGIN_TOPICS.includes(topic) && loginLost(r.go.node) === false) continue
     if (topic === 'quota' && r.t > 0 && (now - r.t > quotaMaxAgeMs || quotaOut(r.go.node, r.t) === false)) continue
     out.push(r)

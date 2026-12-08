@@ -38,6 +38,20 @@ async fn hook_確認框等滿兩分鐘_只帶視窗名和種類_不帶內容_只
 }
 
 #[tokio::test]
+async fn 等待通知帶是哪一位_後台不認得代號就拿掉重送() {
+    for reject in [false, true] {
+        let mut h = rig(true).await;
+        h.fr.st.lock().unwrap().wait_notice_reject_partner = reject;
+        put_waiting(h.sessions.path(), 5100, "T-丙", "sid-c", "permission prompt", T0);
+        tick_at(&mut h, T0 + W).await;
+        let who = h.core.roster.iter().find(|w| w.pid == 5100).and_then(|w| w.partner_id.clone()).expect("名單上這位要有代號");
+        let n = h.fr.wait_notices();
+        assert_eq!(n.len(), 1, "reject={reject}：{n:?}");
+        assert_eq!(n[0]["partner_id"].as_str().map(str::to_string), (!reject).then(|| who.to_string()), "reject={reject}");
+    }
+}
+
+#[tokio::test]
 async fn asn_重開後同一次等待不再寄一封() {
     let mut h = rig(true).await;
     put_waiting(h.sessions.path(), 5100, "T-丙", "sid-c", "permission prompt", T0);

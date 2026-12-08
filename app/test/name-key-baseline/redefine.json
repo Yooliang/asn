@@ -26,6 +26,9 @@
   { "file": "supabase/migrations/20261208190000_node_online_rule.sql", "fn": "public.asn_relay_partner_op", "count": 10, "reason": "重定義：只把喚醒的「那台電腦在線」判斷換成呼叫 relay.node_online（#2161）；其餘逐字沿用前一版（20261208170000），處數不增加", "task": "E2" },
   { "file": "supabase/migrations/20261208230000_handoff_wait_notice_topic.sql", "fn": "public.asn_relay_waiting_notice", "count": 2, "reason": "重定義：只改換班等待那則的通知種類（#3062）；p_window 與 v_name 沿用前一版（20261207210000），處數不增加", "task": "E2" },
   { "file": "supabase/migrations/20261208233000_chat_note.sql", "fn": "public.asn_relay_inbox", "count": 1, "reason": "重定義：只多一行不拉系統小字（#3066）；排除視窗名那一處沿用前一版，處數不增加", "task": "E2" },
-  { "file": "supabase/migrations/20261208233000_chat_note.sql", "fn": "public.asn_relay_compact_notice", "count": 2, "reason": "重定義：只多 auto_noshow 一種（#3065）；p_window 與 v_name 沿用前一版（20261208160000），處數不增加", "task": "E2" }
+  { "file": "supabase/migrations/20261208233000_chat_note.sql", "fn": "public.asn_relay_compact_notice", "count": 2, "reason": "重定義：只多 auto_noshow 一種（#3065）；p_window 與 v_name 沿用前一版（20261208160000），處數不增加", "task": "E2" },
+  { "file": "supabase/migrations/20261209000000_notice_about_partner.sql", "fn": "public.asn_relay_waiting_notice", "count": 2, "reason": "重定義：只多記下是哪一位夥伴的代號（#3083）；p_window 與 v_name 沿用前一版（20261208230000），處數不增加", "task": "E2" },
+  { "file": "supabase/migrations/20261209000000_notice_about_partner.sql", "fn": "public.asn_relay_inbox", "count": 1, "reason": "重定義：回傳多一欄夥伴代號（#3083）；排除視窗名那一處沿用前一版（20261208233000），處數不增加", "task": "E2" },
+  { "file": "supabase/migrations/20261209000000_notice_about_partner.sql", "fn": "public.asn_relay_inbox_agent", "count": 5, "reason": "重定義：回傳多一欄夥伴代號（#3083）；收件視窗名比對沿用前一版（20261130300000），處數不增加", "task": "E2" }
  ]
 }
