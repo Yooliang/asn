@@ -163,6 +163,10 @@ pub(crate) trait OpsEnv: Send + Sync {
     fn handover_record(&self) -> Option<PathBuf> {
         None
     }
+    /// 放換班接到一半紀錄（`bridge::handover_next`，#3070）的資料夾，開機接回讀同一個；本機發起的交接也要記
+    fn handover_next_dir(&self) -> Option<PathBuf> {
+        None
+    }
     /// 等前任寫完交接檔的最長時間與輪詢間隔
     fn handoff_wait_ms(&self) -> u64;
     fn handoff_poll_ms(&self) -> u64;
@@ -306,6 +310,9 @@ impl OpsEnv for SystemOpsEnv {
     }
     fn handover_record(&self) -> Option<PathBuf> {
         Some(self.data_dir.join(restart_left::RECORD_FILE))
+    }
+    fn handover_next_dir(&self) -> Option<PathBuf> {
+        Some(self.data_dir.clone())
     }
     fn handoff_wait_ms(&self) -> u64 {
         // #1908：前任手上的子代理可能要跑很久，不設短逾時；3 小時是「真的卡死」的出口，到了也不會自動關舊視窗（只回報失敗）

@@ -231,6 +231,29 @@ async fn _2706_目錄存檔暫時讀不到_繼承留著_下一輪再寫() {
     assert_eq!(id_of(&core).as_deref(), Some(PID_B), "讀到之後才寫進去，沒有另發代號");
 }
 
+/// asn#3070：換班登記還沒寫進目錄 ASN 就重啟（記憶體清單沒了）。橋接上時從檔案補回，新視窗認回原本那一位，
+/// 接回名單記到新對話之後紀錄就刪。還原驗證：拿掉 `set_partner_ops` 的 `replay_handover_next` → 認回那句紅；
+/// 拿掉 `note_known_windows` 的 `settle_handover_next` → 最後一句紅
+#[tokio::test]
+async fn _3070_重啟後從檔案補回換班登記_記到新對話就刪() {
+    use crate::bridge::handover_next;
+    let rig = Rig::new(ok());
+    // 紀錄的期限看正式環境的真時鐘（和橋的假時鐘 T0 無關）
+    let now = crate::heartbeat::now_ms();
+    handover_next::note(rig.work.path(), &PID_B.parse().unwrap(), "sess-0000-old0", &SID.parse().unwrap(), now).unwrap();
+    let window_file = rig.sessions.path().join("5001.json");
+    let window = std::fs::read_to_string(&window_file).unwrap();
+    std::fs::remove_file(&window_file).unwrap();
+    let mut core = rig.core(T0);
+    with_ops(&mut core, &rig);
+    core.refresh_roster(T0).await;
+    assert_eq!(handover_next::load(rig.work.path(), now).len(), 1, "新視窗還沒出現：紀錄留著");
+    std::fs::write(&window_file, window).unwrap();
+    core.refresh_roster(T0 + 10_000).await;
+    assert_eq!(id_of(&core).as_deref(), Some(PID_B), "沒有補回登記的話這裡會是另發的新代號");
+    assert!(handover_next::load(rig.work.path(), now).is_empty(), "接回名單記到新對話了");
+}
+
 mod stall_it;
 mod rekey_it;
 mod keyed_it;

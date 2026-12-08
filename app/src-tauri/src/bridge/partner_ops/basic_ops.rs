@@ -127,6 +127,8 @@ impl PartnerOps {
         }
         // 換班：開窗前先把「新對話是這一位」交給收發橋（順序不能顛倒，新視窗一出現橋就要認人）；開窗失敗或沒確認也不清，登記的編號只有這個新視窗會帶
         if let (Some(session), Some(id)) = (new_session, partner) {
+            // #3070：同一件事寫進檔案，ASN 在橋記到新對話之前重啟或重開機也接得回來
+            self.note_handover_next(id, &t.session_id, &session);
             self.note_inherit(session, id);
         }
         let new_window = || -> Option<(u32, String)> {

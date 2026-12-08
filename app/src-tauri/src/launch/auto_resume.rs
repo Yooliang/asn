@@ -345,7 +345,7 @@ pub fn after_mux_restart(work_dir: &Path, data_dir: &Path, members: &[Member]) {
 fn after_mux(work_dir: &Path, data_dir: &Path, members: &[Member], resume: bool, why: ResumeWhy) {
     let now = crate::heartbeat::now_ms();
     let known = crate::bridge::known::Known::load(&work_dir.join(crate::bridge::known::KNOWN_FILE), now);
-    let entries = crash_entries(members, known.entries(), &known.archived_ids());
+    let entries = crash_entries(members, known_entries(&known, data_dir, &claude_projects(), now), &known.archived_ids());
     let pre_skipped = archived_skips(members, &known.archived_ids());
     let deps = RealDeps { data_dir: data_dir.to_path_buf(), work_dir: work_dir.to_path_buf(), sessions: crate::bridge::core::claude_sessions_dir(), launched: Default::default(), cause: why.cause, native: Default::default(), pre_skipped };
     resume_entries_why(work_dir, entries, resume, why, &deps, || RESUME_LOCK.lock().unwrap_or_else(|e| e.into_inner()));
@@ -650,6 +650,16 @@ impl Deps for RealDeps {
     }
 }
 
+/// 接回用的名單：認得的夥伴套上換班接到一半的紀錄（#3070）。開機接回與終端服務中斷接回都從這裡拿
+pub(crate) fn known_entries(known: &crate::bridge::known::Known, data_dir: &Path, projects: &Path, now: u64) -> Vec<KnownEntry> {
+    crate::bridge::handover_next::apply(data_dir, projects, known.entries(), now)
+}
+
+#[cfg(feature = "gui")]
+fn claude_projects() -> std::path::PathBuf {
+    crate::bridge::core::claude_sessions_dir().with_file_name("projects")
+}
+
 /// 開機時呼叫：現在就看存檔（內建橋之後會更新開機時間），要接回才開背景工作。ASN 沒有使用者資料夾之類的錯誤一律當不接
 #[cfg(feature = "gui")]
 pub fn start(work_dir: &Path, data_dir: &Path) {
@@ -661,7 +671,7 @@ pub fn start(work_dir: &Path, data_dir: &Path) {
     let user_quit = mark.exists();
     let _ = std::fs::remove_file(&mark);
     let enabled = !crate::bridge::read_settings(data_dir).auto_resume_off;
-    let entries = pick(known.entries(), known.boot_ms(), boot_ms(now), enabled, user_quit, &known.archived_ids());
+    let entries = pick(known_entries(&known, data_dir, &claude_projects(), now), known.boot_ms(), boot_ms(now), enabled, user_quit, &known.archived_ids());
     if entries.is_empty() {
         return;
     }
