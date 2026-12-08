@@ -6,6 +6,19 @@ use super::*;
 /// （app/ui/lib/partner/partner-ops.mjs 的 NOT_OPENED_TWICE_HEAD，有測試對照），改字要兩邊一起改
 pub(super) const NOT_OPENED_TWICE: &str = "舊視窗已關閉，新視窗兩次開啟失敗。按「喚醒」可接回原本的對話";
 
+/// 舊視窗已經關了、新視窗沒開起來的失敗：結果帶 `old_closed`，自動交接據此改寄「沒確認到新視窗」那一封
+/// （沒有舊視窗可叫，不能寄「之後用量再快滿時再叫它交接一次」）
+pub(super) fn failed_after_close(detail: impl Into<String>) -> OpResult {
+    let mut r = failed(detail);
+    r.result = Some(json!({ "old_closed": true }));
+    r
+}
+
+/// 這個結果是不是 `failed_after_close` 回的
+pub(super) fn left_without_window(r: &OpResult) -> bool {
+    r.status == "failed" && r.result.as_ref().is_some_and(|v| v["old_closed"] == true)
+}
+
 impl PartnerOps {
     /// 開窗回「暫時接不回」又一直沒看到新視窗時問：`conversation`（新視窗命令列帶的對話編號）那一扇確定沒開成嗎？
     /// 三項都成立才算：終端對照表沒有這段對話的列、沒有活著的視窗在用它、`t` 原本那段對話也沒有別的視窗開著

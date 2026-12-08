@@ -1,5 +1,5 @@
 //! PartnerOps：詳情、關閉、重開、改名、換模型。
-use super::reopen_retry::NOT_OPENED_TWICE;
+use super::reopen_retry::{failed_after_close, NOT_OPENED_TWICE};
 use super::*;
 
 impl PartnerOps {
@@ -154,7 +154,7 @@ impl PartnerOps {
                 // 開窗格逾時、但窗格已記成「暫時接不回」、背景會自動接回（#2358）：視窗多半其實已經開好，不是失敗，照常往下等新視窗出現
                 // （接回來就是成功；一直等不到、又確認不了沒開成，走下面「已送出、還沒確認」）。判斷只看這一點，其餘的失敗照舊回 failed
                 if !self.env.launch_parked() {
-                    return failed(match &still_open {
+                    return failed_after_close(match &still_open {
                         None => format!("原視窗已關閉，但重開失敗：{e}"),
                         Some(n) => format!("{n}；重開失敗：{e}"),
                     });
@@ -182,7 +182,7 @@ impl PartnerOps {
                     if found.is_none() && self.surely_not_opened(t, conv) {
                         if retried {
                             self.log.line("reopen: the second attempt did not open a window either, giving up");
-                            return failed(NOT_OPENED_TWICE);
+                            return failed_after_close(NOT_OPENED_TWICE);
                         }
                         // 距上次檢查可能超過兩分鐘：再開之前重問一次本機開關與現在開不開得了
                         if self.env.allow_remote() && self.reopen_preflight().is_ok() {
