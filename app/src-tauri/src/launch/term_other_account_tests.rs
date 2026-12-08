@@ -121,6 +121,55 @@ fn 等第二層_第_25_次才畫出來還按得到_再晚就不等了() {
     assert_eq!(keys, [DOWN, DOWN, DOWN, ENTER]);
 }
 
+/// 第二層剛出現、確認鈕還沒啟用：兩個選項都沒有游標
+fn confirm_not_armed() -> String {
+    confirm().replace("❯ Go Back", "  Go Back")
+}
+
+#[test]
+fn 第二層剛出現還沒有游標_等游標出來再按() {
+    let mut screens = first_layer();
+    screens.extend([confirm_not_armed(), confirm_not_armed(), confirm_not_armed(), confirm(), confirm_on_continue(), SESSION_SCREEN.into()]);
+    let (result, keys) = run(screens);
+    assert_eq!(result, Ok(()));
+    assert_eq!(keys, [DOWN, DOWN, DOWN, ENTER, UP, ENTER]);
+}
+
+#[test]
+fn 第一層按完畫面晚一拍才換_照樣按完() {
+    let mut screens = first_layer();
+    screens.extend([menu_at(3), menu_at(3), confirm(), confirm_on_continue(), SESSION_SCREEN.into()]);
+    let (result, keys) = run(screens);
+    assert_eq!(result, Ok(()));
+    assert_eq!(keys, [DOWN, DOWN, DOWN, ENTER, UP, ENTER]);
+}
+
+#[test]
+fn 第二層按完畫面晚一拍才換_算按完_不多送鍵() {
+    let mut screens = first_layer();
+    screens.extend([confirm(), confirm(), confirm_on_continue(), confirm_on_continue(), confirm_on_continue(), SESSION_SCREEN.into()]);
+    let (result, keys) = run(screens);
+    assert_eq!(result, Ok(()));
+    assert_eq!(keys, [DOWN, DOWN, DOWN, ENTER, UP, ENTER]);
+}
+
+/// 只是等：等不到認得的第二層、或本人插手了，都不多送任何鍵，也不能回報按完
+#[test]
+fn 等第二層時對不上就停_不多送鍵() {
+    for (label, after) in [
+        ("一直沒有游標", vec![confirm_not_armed()]),
+        ("第一層一直沒換掉", vec![menu_at(3)]),
+        ("本人把第一層的游標移走", vec![menu_at(3), menu_at(1)]),
+        ("本人按返回回到第一層", vec![confirm_not_armed(), confirm_not_armed(), menu_at(3), confirm(), confirm_on_continue()]),
+    ] {
+        let mut screens = first_layer();
+        screens.extend(after);
+        let (result, keys) = run(screens);
+        assert!(result.is_err(), "{label}");
+        assert_eq!(keys, [DOWN, DOWN, DOWN, ENTER], "{label}");
+    }
+}
+
 #[test]
 fn 沒有結束暗號的視窗不按() {
     let rig = permission_rig();

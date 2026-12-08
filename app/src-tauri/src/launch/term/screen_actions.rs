@@ -284,26 +284,52 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         };
         {
             let mut first = || -> Result<Option<(usize, String)>, String> { Ok(seen(&read()?.ok_or(OTHER_ACCOUNT_HALF)?, false)) };
-            self.usage_send_with(snap, "first", 0, OTHER_ACCOUNT_REMEMBER_AT, &mut first, wait)?;
+            // 按完第一層時畫面可能晚一拍才換（讀到的還是同一個選單）：不算失敗，交給下面等
+            match self.usage_send_with(snap, "first", 0, OTHER_ACCOUNT_REMEMBER_AT, &mut first, wait) {
+                Err(e) if e != USAGE_STILL => return Err(e),
+                _ => {}
+            }
         }
-        // 等第二層畫出來；一直沒有換帳號畫面＝已經直接繼續了
+        // 等第二層畫出來；一直沒有換帳號畫面＝已經直接繼續了。
+        // Claude 的確認鈕出現後約半秒才收按鍵，這段時間兩個選項都沒有游標、認不成固定畫面：只是等，認得了才按
         let mut second = false;
+        let mut left_first = false;
+        let mut still_open = false;
         for _ in 0..OTHER_ACCOUNT_SECOND_TRIES {
             let screen = read()?.ok_or(OTHER_ACCOUNT_HALF)?;
-            match seen(&screen, true) {
-                Some((1, which)) if which == "second" => {
+            match other_account_menu(&screen) {
+                Some(Menu::Continue { cursor: 1, started: s, current: c }) if s == started && c == current => {
                     second = true;
                     break;
                 }
+                // 還沒換掉的第一層（游標停在我們按下的那一項）。離開過又回來＝本人按了返回，不接手
+                Some(Menu::First { cursor: OTHER_ACCOUNT_REMEMBER_AT, started: s, current: c }) if !left_first && s == started && c == current => still_open = true,
                 Some(_) => return Err(OTHER_ACCOUNT_HALF.into()),
-                None => std::thread::sleep(wait),
+                None => {
+                    left_first = true;
+                    still_open = other_account_screen(&screen).is_some();
+                }
             }
+            std::thread::sleep(wait);
         }
         if !second {
-            return Ok(());
+            // 等到最後還是換帳號畫面＝沒按完，不能當成已經繼續
+            return if still_open { Err(OTHER_ACCOUNT_HALF.into()) } else { Ok(()) };
         }
         let mut again = || -> Result<Option<(usize, String)>, String> { Ok(seen(&read()?.ok_or(OTHER_ACCOUNT_HALF)?, true)) };
-        self.usage_send_with(snap, "second", 1, 0, &mut again, wait)
+        match self.usage_send_with(snap, "second", 1, 0, &mut again, wait) {
+            // 已經按下 Enter、畫面晚一拍：再看幾次，那個第二層不見了就算按完
+            Err(e) if e == USAGE_STILL => {
+                for _ in 0..USAGE_STEP_TRIES {
+                    std::thread::sleep(wait);
+                    if !matches!(again()?, Some((_, which)) if which == "second") {
+                        return Ok(());
+                    }
+                }
+                Err(e)
+            }
+            other => other,
+        }
     }
 
     /// 外來訊息確認框的送鍵：只有本人按下的兩個入口（本機提示框、手機提示框）呼叫，呼叫前已重查過一次（框還在、雜湊相同）。
