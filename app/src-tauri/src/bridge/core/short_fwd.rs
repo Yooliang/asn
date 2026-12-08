@@ -2,7 +2,7 @@
 //! 橋不再把同一份全文原樣重送，改交短版：抬頭、寄件人行、要回信行（都是橋組信時產生的那幾行，原樣取用）＋
 //! 一行「內文沒辦法原樣轉交，原文在：<檔案>」＋往來記錄行。原文（跳脫後的全文，不截短）寫到 handoff 底下的 `full-mail/` 資料夾。
 //! 短版一樣經 hook 整封核對；短版還是被擋就照現狀走（連換輪上限、停手、逾時），不另做機制。
-//! 只管個人信；群組訊息沒有這份來源，照舊。原文替換（exact）生效時不走這裡。
+//! 群組訊息同一套：短版留抬頭、固定提示、順位行、保持能回應的提醒；原文檔放內文、附件提示行與前面幾則。原文替換（exact）生效時不走這裡。
 use super::*;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
@@ -14,7 +14,7 @@ pub const ORIGINAL_KEEP: Duration = Duration::from_secs(7 * 24 * 3600);
 /// 短版裡那一行的開頭（後面接檔案路徑）。收發室自己產生的行，內文裡出現要跳脫（見 mail.rs 的 BODY_ESCAPE_HEADS）
 pub const SHORT_LINE: &str = "內文沒辦法原樣轉交，原文在：";
 
-/// 組信時的兩段：內文之前的全部（抬頭、說明行、延遲說明）與跳脫後的內文（含附件提示行）。只在記憶體，數量有上限
+/// 組信時的兩段：內文之前的全部（抬頭、說明行、延遲說明）與之後的部分（跳脫後的內文、附件提示行；群組再加前面幾則）。只在記憶體，數量有上限
 #[derive(Default)]
 pub(in crate::bridge) struct ShortBook {
     src: crate::key_tables::MailIdTable<(String, String)>,
@@ -109,7 +109,7 @@ impl Core {
         true
     }
 
-    /// 這一封信的轉交文字換成短版（原文寫檔）。回 true＝換了；信已經送出過、不是個人信、沒有來源、已經換過、原文檔寫不進去都回 false
+    /// 這一封（個人信或群組訊息）的轉交文字換成短版（原文寫檔）。回 true＝換了；已經送出過、沒有來源、已經換過、原文檔寫不進去都回 false
     pub(super) fn short_swap(&mut self, id: &str) -> bool {
         if self.exact_for(id) || self.rotate.short.done.contains(id) {
             return false;
@@ -117,7 +117,7 @@ impl Core {
         let Some(i) = self.idx(id) else { return false };
         let p = &self.pending[i];
         // 已經送出過的信不改（SENT 之後狀態就不是轉交中；原文替換的已套用紀錄也算送出過）
-        if p.state != State::Forwarding || p.room.is_some() || super::forward_gate::read_applied(&self.cfg.work_dir, id).is_some() {
+        if p.state != State::Forwarding || super::forward_gate::read_applied(&self.cfg.work_dir, id).is_some() {
             return false;
         }
         let target_id = p.target_id.clone();

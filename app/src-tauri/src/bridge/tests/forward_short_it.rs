@@ -267,17 +267,79 @@ async fn 已送出過的信_fail_不切短版() {
     assert!(!h.core.log.has("short-forward") && !original_path(&h).exists());
 }
 
-// ---- 群組訊息不做整封核對 ----
-#[tokio::test]
-async fn 群組訊息不存全文檔_內文被模型改過_hook_照舊放行() {
+// ---- 群組訊息：整封核對與短版退路和個人信同一套 ----
+const ROOM_BODY: &str = "第一行\n第二行 甲乙\n最後一行";
+
+async fn room_rig() -> (H, String) {
     use super::rooms_launch::{rmsg, room, set_rooms};
     let mut h = harness(&[("T-視窗甲", "idle")]).await;
-    set_rooms(&h, vec![room(vec![rmsg(2, json!({"forMe": {"T-視窗甲": true}}))], json!([{"member": "T~T-視窗甲", "read_seq": 1}]))]);
+    let m = rmsg(2, json!({"forMe": {"T-視窗甲": true}, "body": ROOM_BODY}));
+    set_rooms(&h, vec![room(vec![m], json!([{"member": "T~T-視窗甲", "read_seq": 1}]))]);
     h.core.pull("test", T0).await;
     let id = h.core.pending.iter().find(|p| p.room.is_some()).expect("群組訊息轉交中").id.clone();
+    (h, id)
+}
+
+fn room_posts(h: &H) -> usize {
+    h.fr.st.lock().unwrap().room_posts.len()
+}
+
+#[tokio::test]
+async fn 群組訊息退回重打也整封核對_改過就擋_照原文放行() {
+    let (h, id) = room_rig().await;
     let (to, text) = h.core.fwd_probe(&id).unwrap();
-    assert!(!h.work.path().join(forward_gate::FULL_DIR).join(&id).exists(), "群組不存全文檔");
-    let altered = format!("{}\n被模型改過的內容", text.split('\n').next().unwrap());
-    let (out, log) = forward_gate::run_hook(h.work.path(), &tool_msg(&to, &altered));
-    assert!(out.is_none(), "放行（和原行為一致）：{out:?} {log}");
+    assert_eq!(forward_gate::read_full(h.work.path(), &id).as_deref(), Some(text.as_str()), "全文檔＝橋要送的那一份");
+    let altered = text.replace("第二行 甲乙", "第二行 甲丙");
+    assert_ne!(altered, text);
+    let (out, _) = forward_gate::run_hook(h.work.path(), &tool_msg(&to, &altered));
+    assert!(out.expect("改過一個字：擋").contains("內容和原信不一致"));
+    let (out, log) = forward_gate::run_hook(h.work.path(), &tool_msg(&to, &text));
+    assert!(out.is_none(), "照原文貼：放行 {out:?} {log}");
+}
+
+#[tokio::test]
+async fn 群組訊息內容不符連三次_改交短版_原文檔有內文_送到後不再送第二份() {
+    let (mut h, id) = room_rig().await;
+    let (_, full) = h.core.fwd_probe(&id).unwrap();
+    deny3(&mut h, &id, T0 + 1_000).await;
+    let (to, short) = h.core.fwd_probe(&id).unwrap();
+    let lines: Vec<&str> = short.split('\n').collect();
+    assert!(lines[0].starts_with("[群組 專案群]") && lines[0].ends_with(&format!(" id={id}")), "抬頭：{}", lines[0]);
+    assert_eq!(lines[1], full.split('\n').nth(1).unwrap(), "固定提示原樣保留");
+    let path = h.core.cfg.handoff_dir.join(ORIGINAL_DIR).join(short_fwd::original_file_name(&id));
+    assert!(lines.contains(&format!("{SHORT_LINE}{}", path.display()).as_str()), "{short}");
+    assert!(lines.last().unwrap().starts_with("你與收發室的往來記錄在："));
+    assert!(!short.contains("第二行 甲乙"), "短版沒有內文");
+    let saved = std::fs::read_to_string(&path).unwrap();
+    assert!(saved.starts_with(ROOM_BODY) && saved.contains("（要看更多："), "{saved}");
+    respawn(&mut h, T0 + 2_000, 2).await;
+    assert!(h.said().last().unwrap().contains(SHORT_LINE), "重送的是短版");
+    // 重送時登記的是短版：一樣整封核對
+    let (out, _) = forward_gate::run_hook(h.work.path(), &tool_msg(&to, &format!("{short}\n多一行")));
+    assert!(out.is_some(), "短版多一行：擋");
+    let (out, log) = forward_gate::run_hook(h.work.path(), &tool_msg(&to, &short));
+    assert!(out.is_none(), "{out:?} {log}");
+    worker_ok(&mut h.core, &id, T0 + 3_000).await;
+    assert_eq!(h.core.pending[0].state, State::Waiting);
+    let sent = h.said().len();
+    respawn(&mut h, T0 + 4_000, 3).await;
+    assert_eq!(h.said().len(), sent, "已送到的不再重送");
+    assert_eq!(room_posts(&h), 0, "沒有失敗說明");
+}
+
+#[tokio::test]
+async fn 群組訊息被擋過一次就_fail_改交短版_短版再_fail_群組貼失敗說明() {
+    let (mut h, id) = room_rig().await;
+    let (to, text) = h.core.fwd_probe(&id).unwrap();
+    let altered = format!("{}\n改過", text.split('\n').next().unwrap());
+    feed_n(&mut h, &to, &altered, MISMATCH, T0 + 1_000, 1).await;
+    h.core.on_worker_line(res(&format!("FAIL {id} 內容對不上")), T0 + 2_000).await;
+    assert_eq!(h.core.pending.len(), 1, "還在，沒被收掉");
+    assert!(h.core.fwd_probe(&id).unwrap().1.contains(SHORT_LINE));
+    assert_eq!(room_posts(&h), 0, "還不算失敗");
+    respawn(&mut h, T0 + 3_000, 2).await;
+    assert!(h.said().last().unwrap().contains(SHORT_LINE));
+    h.core.on_worker_line(res(&format!("FAIL {id} 內容對不上")), T0 + 4_000).await;
+    assert!(h.core.pending.is_empty());
+    assert_eq!(room_posts(&h), 1, "照現狀貼一則失敗說明");
 }

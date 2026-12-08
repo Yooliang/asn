@@ -276,9 +276,17 @@ impl Core {
         let prev = self.room_context(&room_id, member, seq).await; // 前面最近 5 則當上下文（只讀；失敗就不附）
         // 自動回信的 worker 由橋代寄回答：不附「保持能回應」的提醒（與個人信同一個判斷）
         let pre_engine = if self.is_respond(to.as_ref()) { "respond".to_string() } else { self.engine_of(to.as_ref()) };
-        let text = format!(
+        // 分兩段組：收發室寫的抬頭與說明行、之後的內文與前面幾則。短版退路只留前段（short_fwd.rs）
+        let body = rooms::room_body(msg, self.cfg.attach_cmd.as_deref());
+        let mut head = rooms::room_text_waited(&room_name, msg, self.cfg.attach_cmd.as_deref(), waited_ms, &pre_engine);
+        head.truncate(head.len() - body.len()); // 組好的那段一定以 body 結尾
+        let head = match late {
+            Some(t) => Self::with_late_line(head, t, self.hold_auth),
+            None => head,
+        };
+        let rest = format!(
             "{}{}\n{}",
-            rooms::room_text_waited(&room_name, msg, self.cfg.attach_cmd.as_deref(), waited_ms, &pre_engine),
+            body,
             if note.is_empty() { String::new() } else { format!("\n{note}") },
             {
                 let late = rooms::late_text(extras, waited_ms);
@@ -286,11 +294,7 @@ impl Core {
                 if late.is_empty() { ctx } else { format!("{ctx}\n{late}") }
             }
         );
-        let text = match late {
-            Some(t) => Self::with_late_line(text, t, self.hold_auth),
-            None => text,
-        };
-        let text = self.with_path_line(text, to.as_ref());
+        let text = self.with_path_line(format!("{head}{rest}"), to.as_ref());
         match self.deliver(&id, &target, &text) {
             Ok(_) => {
                 self.log.line(&format!("handed room={room_id} #{seq} member={member} to={target}"));
@@ -299,6 +303,7 @@ impl Core {
                 self.up_remember(&id, &text, &room_name, msg.get("from").and_then(Value::as_str).unwrap_or(""));
                 if !self.is_respond(to.as_ref()) && self.via_worker(to.as_ref()) {
                     self.fwd_rooms.insert(id.clone().into(), RoomFwd { room_id: room_id.clone(), room_name: room_name.clone(), member: member.to_string(), seq, received_at: late.unwrap_or(self.now) });
+                    self.rotate.short.note(&id, head, rest);
                 }
                 let names: Vec<String> = attach::normalize(msg.get("attachments")).iter().map(|a| a.name.clone()).collect();
                 let from = rooms::from_text(msg);
