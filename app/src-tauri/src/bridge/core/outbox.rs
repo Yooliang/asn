@@ -412,7 +412,7 @@ impl Core {
     /// 不通知就是默默丟掉（#1135）。改用「待通知項」告訴原寄件人（不含回信內文，通知寄不出去照樣進寄件匣重試、重開不會掉）。
     /// 同一封原信只通知一次。原信會被重送的（Aegis：寄回成功才 ack）不通知，重送時自然再跑一輪
     async fn notify_reply_rejected(&mut self, from: &str, o: &Origin, err: &str) {
-        let redelivered = self.ack_wait.contains_key(&o.id) &&!self.channel_wait.contains(&o.id);
+        let redelivered = self.ack_wait.contains_key(&o.id) && !self.channel_wait.contains(&o.id);
         if !self.is_engine_window(from) || redelivered || o.from_node.is_empty() {
             return;
         }
