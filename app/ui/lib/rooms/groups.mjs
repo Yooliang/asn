@@ -53,8 +53,20 @@ const ERR = {
   internal: '伺服器發生錯誤，晚點再試。',
 }
 const HTTP_STATUS = { 401: 'unauthorized', 403: 'forbidden', 404: 'not_found', 410: 'invite_expired', 429: 'rate_limited' }
-export function groupErrorText(raw) {
+// bad_member 後面接著是哪一位（「bad_member:成員鍵」，鍵是夥伴自己取的名字，可能含任何代碼字樣，所以最先判斷）。
+// choices＝畫面上正在挑的那份清單（aiChoices 的列）：用清單上看到的名字；同名的再補設備名；清單上沒有的取鍵裡的名字。成員鍵本身不顯示
+const BAD_MEMBER_AT = / HTTP \d{3} bad_member:([\s\S]+)$/
+function badMemberText(key, choices) {
+  const hit = choices.find(c => c?.key === key)
+  const name = oneLine(safeLabel(hit?.label ?? key.slice(key.indexOf(SEP) + 1)), GROUP_NAME_MAX)
+  if (!name) return ERR.bad_member
+  const twin = hit?.device && choices.some(c => c?.key !== key && c?.label === hit.label)
+  return `「${name}」${twin ? `（${oneLine(hit.device, GROUP_NAME_MAX)}）` : ''}不在你的名單裡，帶不進來。`
+}
+export function groupErrorText(raw, choices = []) {
   const s = String(raw ?? '')
+  const bad = BAD_MEMBER_AT.exec(s)
+  if (bad) return badMemberText(bad[1], choices)
   for (const code of Object.keys(ERR)) if (new RegExp(`\\b${code}\\b`).test(s)) return ERR[code]
   if (/尚未登入/.test(s)) return ERR.unauthorized
   if (isOffline(s)) return `${OFFLINE_TEXT}。`

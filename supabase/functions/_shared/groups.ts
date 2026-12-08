@@ -37,7 +37,7 @@ const ERROR_TEXT: Record<string, string> = {
   not_member: "你不在這個群組裡",
   not_found: "找不到（可能已被移除）",
   bad_request: "資料格式不對",
-  bad_member: "只能帶自己名下、已上線的夥伴進群組",
+  bad_member: "這位夥伴不在你的名單裡，帶不進來",
   bad_kind: "不認得的危險操作類別",
   id_taken: "群組代號重複，請再試一次",
   room_limit: "你建立或參加的群組已達上限",
@@ -64,6 +64,13 @@ const STATUS: Record<string, number> = {
   already_decided: 409, no_host: 409, rate_limited: 429, internal: 500,
 };
 export const groupFail = (code: string): Reply => ({ status: STATUS[code] ?? 400, body: { error: code, detail: groupErrorText(code) } });
+
+/** 資料庫的 bad_member 帶了是哪一位（成員鍵）：說明寫出夥伴名字（不含節點），成員鍵放 scope。
+ * 用戶端（relay/client.rs）只會把 error 與 scope 帶到畫面，畫面拿成員鍵對回自己清單上的名字 */
+const badMember = (key: unknown): Reply => {
+  if (!validWindowKey(key)) return groupFail("bad_member");
+  return { status: 400, body: { error: "bad_member", scope: key, detail: `「${key.slice(key.indexOf("~") + 1)}」不在你的名單裡，帶不進來` } };
+};
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const room = (v: unknown) => (typeof v === "string" && ROOM_ID.test(v) ? v : null);
@@ -118,7 +125,7 @@ export async function handleGroupAction(deps: GroupDeps, me: { id: string }, act
   const run = async (fn: string, args: Record<string, unknown>, shape?: (d: Json) => Json): Promise<Reply> => {
     const { data, error } = await deps.rpc(fn, args);
     if (error) { console.error(fn, error); return groupFail("internal"); }
-    if (data?.error) return groupFail(String(data.error));
+    if (data?.error) return data.error === "bad_member" ? badMember(data.member) : groupFail(String(data.error));
     for (const t of (data?.bell_topics ?? []) as string[]) await deps.ring(t);
     const out = { ...data };
     delete out.bell_topics;

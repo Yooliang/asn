@@ -219,3 +219,22 @@ Deno.test("signedRpc：回覆版發言（asn_relay_room_post_reply）同樣帶�
   await f("asn_relay_room_post_reply", { p_node: "H" });
   assertEquals([seen[0].fn, seen[0].args.p_signed_user], ["asn_relay_room_post_reply", U]);
 });
+
+Deno.test("#3073 bad_member：資料庫說的是哪一位要帶出去（scope＝成員鍵、說明寫名字不寫節點），不敲門鈴", async () => {
+  for (const action of ["group_create", "group_ai_add", "group_upgrade"]) {
+    const t = mk({ reply: { error: "bad_member", member: "k3j9x2~審稿 助理" } });
+    const r = await handleGroupAction(t.deps, me, action, sample[action]);
+    assertEquals(r, {
+      status: 400,
+      body: { error: "bad_member", scope: "k3j9x2~審稿 助理", detail: "「審稿 助理」不在你的名單裡，帶不進來" },
+    }, action);
+    assertEquals(t.rung, []);
+  }
+  // 沒帶或帶了不像成員鍵的東西：只回代碼與一般說明，不把原值送出去
+  for (const member of [undefined, 5, "沒有波浪", "a~b\n換行"]) {
+    const t = mk({ reply: { error: "bad_member", member } });
+    const r = await handleGroupAction(t.deps, me, "group_ai_add", sample.group_ai_add);
+    assertEquals(r.body, { error: "bad_member", detail: "這位夥伴不在你的名單裡，帶不進來" });
+  }
+  assert(!groupErrorText("bad_member").includes("上線"), "離線夥伴也能帶");
+});
