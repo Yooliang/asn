@@ -82,19 +82,22 @@ export function readSavedArchive(saved) {
 
 const sameTyped = (a, b) => typeof a === 'string' && typeof b === 'string' && a.trim() !== '' && a.trim() === b.trim()
 
+// 已封存而且視窗關了的不算（名單上看不到它）：算進去的話，新開的同名夥伴會被當成「已經出現」、提示指到舊的那位（#2852）
+const archivedAway = f => f.archived === true && f.status === 'offline'
+
 /**
  * 使用者打的名字（開新夥伴、等剛開的夥伴出現在名單）→ 同一台電腦上名字相符、有代號的好友。
  * 只看名單上有代號、不是程式條目的好友；名字相同的不只一位時回 null（分不出是哪一位，不猜）。
  * opts.live＝只算在線的（預設 false）。
  */
 export function resolveTyped(friends, node, typed, { live = false } = {}) {
-  const hits = (Array.isArray(friends) ? friends : []).filter(f => f && f.node === node && isPartnerId(f.partnerId) && f.pending !== true && (!live || f.status !== 'offline') && (sameTyped(f.agent, typed) || sameTyped(f.nick, typed)))
+  const hits = (Array.isArray(friends) ? friends : []).filter(f => f && f.node === node && isPartnerId(f.partnerId) && f.pending !== true && !archivedAway(f) && (!live || f.status !== 'offline') && (sameTyped(f.agent, typed) || sameTyped(f.nick, typed)))
   return hits.length === 1 ? hits[0] : null
 }
 
-/** 名單上這台電腦有沒有名字相符的好友（不論線上、離線；剛開的夥伴有沒有出現在名單上） */
+/** 名單上這台電腦有沒有名字相符的好友（線上、離線都算，已封存且離線的除外；剛開的夥伴有沒有出現在名單上） */
 export const hasTyped = (friends, node, typed) =>
-  (Array.isArray(friends) ? friends : []).some(f => f && f.node === node && isPartnerId(f.partnerId) && f.pending !== true && (sameTyped(f.agent, typed) || sameTyped(f.nick, typed)))
+  (Array.isArray(friends) ? friends : []).some(f => f && f.node === node && isPartnerId(f.partnerId) && f.pending !== true && !archivedAway(f) && (sameTyped(f.agent, typed) || sameTyped(f.nick, typed)))
 
 /** 名字在這台電腦上有沒有人用了（改名、開新夥伴時擋撞名）；exceptPartnerId＝改名的那一位自己不算 */
 export const nameTakenTyped = (friends, node, typed, exceptPartnerId = '') =>

@@ -7,6 +7,8 @@ import { AsnCore } from '../../ui/lib/core/core.mjs'
 import { archivedKeysOf, buildFriends, isKeyArchived, mergeFriends } from '../../ui/lib/roster/roster.mjs'
 import { activeFriends, archivedFriends } from '../../ui/lib/partner/archive.mjs'
 import { aiChoices } from '../../ui/lib/rooms/groups.mjs'
+import { hasTyped, nameTakenTyped, resolveTyped } from '../../ui/lib/partner-id.mjs'
+import { pendingFriend, resolvePending } from '../../ui/lib/partner/partner.mjs'
 import { memStore } from '../helpers.mjs'
 
 const PID = 'p_fdddfe7beb8947ba8643'
@@ -90,6 +92,31 @@ test('#2852 後台另外列的已封存關閉夥伴（archived_agents）：進�
   assert.deepEqual(archivedFriends(c.snapshot().friends), [])
   assert.deepEqual(activeFriends(c.snapshot().friends).map(f => f.agent).sort(), ['別位', '關掉的'])
   await c.stop()
+})
+
+test('#2852 已封存而且關掉的同名舊夥伴不算「出現在名單」：新開的啟動中列留著，出現後指到新的那位；撞名規則不變', async () => {
+  const OLD_PID = 'p_00000000000000000d01', NEW_PID = 'p_00000000000000000e02'
+  let opened = false
+  const old = { name: '小武', partner_id: OLD_PID, online: false, engine: 'claude' }
+  const listOf = (agents, archived_agents) => ({ members: [{ id: 'H', name: '家用機', agents, offline_agents: [], archived_agents, archived_keys: [OLD_PID] }] })
+  const c = mk(() => listOf(opened ? [{ name: '小武', partner_id: NEW_PID, status: 'idle', engine: 'claude' }] : [], [old]), memStore(null))
+  await c.start()
+  const pending = [pendingFriend({ node: 'H', name: '小武', profileId: 'claude', t0: 1 })]
+  let all = c.snapshot().friends
+  assert.equal(resolvePending(pending, all).length, 1, '還沒開起來：啟動中列要留著')
+  assert.equal(resolveTyped(all, 'H', '小武'), null)
+  assert.equal(nameTakenTyped(all, 'H', '小武'), true, '撞名規則不動')
+  opened = true
+  await c.refreshRoster()
+  all = c.snapshot().friends
+  assert.equal(resolvePending(pending, all).length, 0)
+  assert.equal(resolveTyped(all, 'H', '小武')?.partnerId, NEW_PID, '新舊並存：指到新的那位')
+  await c.stop()
+  const live = mk(() => listOf([{ ...old, online: true, status: 'idle', archived: true }], []), memStore(null))
+  await live.start()
+  assert.equal(hasTyped(live.snapshot().friends, 'H', '小武'), true, '已封存但視窗還開著的照算')
+  assert.equal(resolveTyped(live.snapshot().friends, 'H', '小武')?.partnerId, OLD_PID)
+  await live.stop()
 })
 
 test('#2852 archived_agents 那幾位的自訂頭像也照拿', async () => {
