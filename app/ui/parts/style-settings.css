@@ -312,11 +312,8 @@
 /* ---------- 「通知」（方案 A；0.2.18 起是上方第三個大分頁）：右上角是未讀數；清單、分類、右邊的通知內容 ---------- */
 .rtab-count{position:absolute;top:-4px;right:-6px;min-width:15px;height:15px;padding:0 3px;border-radius:8px;background:var(--busy);color:#fff;font-size:10px;font-weight:700;line-height:15px;text-align:center;box-shadow:0 0 0 1px #fff;pointer-events:none}
 .notice-list{display:flex;flex-direction:column;padding:0}
-.nt-head{flex:none;display:flex;align-items:center;gap:6px;padding:8px 10px 4px;min-width:0}
-.nt-title{font-weight:700;color:var(--title-fg)}
-.nt-head .unread{flex:none}
-.nt-head .nt-all{margin-left:auto;padding:3px 8px;font-size:12px;white-space:nowrap}
-.nt-chips{flex:none;display:flex;flex-wrap:wrap;gap:4px;padding:4px 10px 6px;border-bottom:1px solid var(--line)}
+.nt-chips{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:4px;padding:8px 10px 6px;border-bottom:1px solid var(--line)}
+.nt-chips .nt-all{margin-left:auto;padding:3px 8px;font-size:12px;white-space:nowrap}
 .nt-chip{border:1px solid #b8cde3;border-radius:11px;padding:1px 9px;background:#fff;color:var(--title-fg);font:inherit;font-size:12px;line-height:18px;cursor:pointer}
 .nt-chip.on{border-color:var(--accent);background:var(--accent);color:#fff}
 .nt-chip:focus-visible{outline:2px solid var(--accent);outline-offset:1px}

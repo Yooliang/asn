@@ -99,6 +99,7 @@ export const NOTICE_CATS = [
   { key: 'login', label: '登入' },
   { key: 'quota', label: '額度' },
   { key: 'security', label: '安全' },
+  { key: 'handoff', label: '交接' },
   { key: 'other', label: '其他' },
 ]
 export const NOTICE_CAT_LABEL = Object.fromEntries(NOTICE_CATS.map(c => [c.key, c.label]))
@@ -107,7 +108,7 @@ const TOPIC_CAT = {
   login: 'login', waiting_login: 'login',
   subscription: 'login',   // Claude 訂閱失效（#1646）：帳號不能用、要去換帳號或續訂，跟「登入失效」同一類；不是用量問題，不歸額度
   quota: 'quota',
-  compact: 'stuck',   // 視窗壓縮 N 次自動交接／請交接（#1852）
+  compact: 'handoff',   // 視窗壓縮 N 次自動交接／請交接（#1852）；自己一類（#3044）
   account_stuck: 'stuck',   // 換帳號的畫面沒有按完，要本人去選（#2725）；已替你選的 account_continued 只是告知，歸其他
   view: 'security', term_view: 'security', device_key: 'security', node_mismatch: 'security',
   new_device: 'security',   // 有一台新設備連上了（#1860 H）：和別台設備的安全事件同一類，點開能直接到設備頁看卡片
@@ -199,6 +200,7 @@ export const NOTICE_CAT_ICON = {
   login: 'M10 4h8v16h-8M4 12h10M11 8.5l3.5 3.5-3.5 3.5',
   quota: 'M4 18a8 8 0 1 1 16 0M12 18l4-6M8 18h0M16 18h0',
   security: 'M12 3l7 3v5c0 4.6-3 8.2-7 10-4-1.8-7-5.4-7-10V6zM9 12l2 2 4-4',
+  handoff: 'M4 8h14M15 5l3 3-3 3M20 16H6M9 13l-3 3 3 3',
   other: 'M12 4a5 5 0 0 0-5 5v4l-2 3h14l-2-3V9a5 5 0 0 0-5-5zM10 19a2 2 0 0 0 4 0',
 }
 // 清單上的時間：今天只寫時:分，其他天寫 月/日 時:分（本機時區）

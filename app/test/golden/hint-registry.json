@@ -7,7 +7,7 @@
   "m-banner": {"classes": ["m-banner","m-banner-act","m-banner-tx"], "uses": 12},
   "sys": {"classes": ["sys"], "uses": 8},
   "typing": {"classes": ["lc-typing","typing","typing-ask","typing-danger","typing-info","typing-op","typing-remote","typing-warn"], "uses": 19},
-  "unread": {"classes": ["nt-unread","unread"], "uses": 24}
+  "unread": {"classes": ["nt-unread","unread"], "uses": 22}
  },
  "native": {
   "kotlin-biometric": {"ViewerConfirm.kt": 2},

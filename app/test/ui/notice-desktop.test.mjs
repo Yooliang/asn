@@ -24,10 +24,33 @@ test('noticeCategory：只看 kind；卡住／登入／額度／安全，其餘�
   for (const k of [undefined, null, '', 'login', 'quota', 3, {}, 'chat:login']) assert.equal(noticeCategory(k), 'other', String(k))
 })
 
-test('分類標籤：全部／卡住／登入／額度／安全／其他，每個分類都有圖示', () => {
-  assert.deepEqual(NOTICE_CATS.map(c => c.label), ['全部', '卡住', '登入', '額度', '安全', '其他'])
+test('分類標籤：全部／卡住／登入／額度／安全／交接／其他，每個分類都有圖示', () => {
+  assert.deepEqual(NOTICE_CATS.map(c => c.label), ['全部', '卡住', '登入', '額度', '安全', '交接', '其他'])
   assert.equal(NOTICE_CATS[0].key, NOTICE_CAT_ALL)
   for (const c of NOTICE_CATS.slice(1)) { assert.equal(NOTICE_CAT_LABEL[c.key], c.label); assert.equal(typeof NOTICE_CAT_ICON[c.key], 'string') }
+})
+
+test('#3044 壓縮與交接的通知歸「交接」，不再混在「卡住」裡（信文照後台 asn_relay_compact_notice 組的格式）', () => {
+  const log = [
+    { k: 'them', id: 'wait', kind: 'notice:waiting', t: 1, text: '工作機：夥伴「demo」在等你回答' },
+    { k: 'them', id: 'auto', kind: 'notice:compact', t: 2, text: '工作機：asn佩 壓縮 1 次，已自動交接\n「asn佩」這次開窗後已壓縮 1 次，額度還夠，已經交給新視窗接手。' },
+    { k: 'them', id: 'ask', kind: 'notice:compact', t: 3, text: '工作機：asn佩 壓縮 2 次，請交接\n「asn佩」這次開窗後已壓縮 2 次，讀不到額度，沒有自動交接。' },
+    { k: 'them', id: 'fail', kind: 'notice:compact', t: 4, text: '工作機：asn佩 壓縮 3 次，自動交接沒成功\n這次自動交接沒成功。之後用量再快滿時，我會再叫它交接一次。' },
+  ]
+  const rows = noticeRows(log)
+  assert.deepEqual(filterNoticeRows(rows, 'handoff').map(r => r.key), ['fail', 'ask', 'auto'])
+  assert.deepEqual(filterNoticeRows(rows, 'stuck').map(r => r.key), ['wait'])
+  assert.equal(NOTICE_CAT_LABEL.handoff, '交接')
+})
+
+test('#3044 清單上方沒有「通知（數字）」標題；「全部標為已讀」排在分類列最後面', () => {
+  const html = read('pages/list/list.html'), css = styleCss()
+  const list = html.slice(html.indexOf('<div class="list notice-list"'), html.indexOf('<div class="list guide-list"'))
+  assert.ok(list.length > 100, '通知清單找得到')
+  assert.ok(!/nt-head|nt-title|\{\{ noticeUnreadN \}\}/.test(list), '清單裡不再有標題與標題旁的未讀數（數字只留在上方分頁）')
+  assert.match(list, /<div class="nt-chips"[^>]*>\s*<button v-for="c in NOTICE_CATS"[^\n]*<\/button>\s*<button class="gs-btn nt-all" type="button" :disabled="!noticeUnreadN" @click="markAllNotices">全部標為已讀<\/button>\s*<\/div>/, '按鈕在分類列裡、排在所有分類鈕之後')
+  assert.match(css, /\.nt-chips \.nt-all\{[^}]*margin-left:auto/, '按鈕靠右')
+  assert.ok(!/\.nt-head|\.nt-title/.test(css), '拿掉的標題樣式不留著')
 })
 
 test('noticeLines：第一個非空行是標題、第二個是摘要', () => {
