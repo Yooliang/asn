@@ -79,13 +79,13 @@ ASN 是讓人與各家 AI 夥伴（Claude Code、Codex、Gemini、Grok、agy…�
 
 ## 授權
 
-ASN 以 [MIT](LICENSE) 授權釋出。例外：`cloudflare/edge-tts/drm.js` 移植自 [edge-tts](https://github.com/rany2/edge-tts)，照 LGPL-3.0 授權；這個檔案和其他第三方元件的授權見 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+Copyright (c) 2026 Yooliang，保留所有權利（見 [LICENSE](LICENSE)）。原始碼公開僅供檢視：GitHub 服務條款賦予的檢視與 fork 權利之外不授予任何權利，未經書面同意不得使用、修改、散布或販售。先前以 MIT 授權發布的版本仍依 MIT。例外：`cloudflare/edge-tts/drm.js` 移植自 [edge-tts](https://github.com/rany2/edge-tts)，照 LGPL-3.0 授權；這個檔案和其他第三方元件的授權見 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 
-## 開源狀態
+## 公開狀態
 
 本 repo 已於 2026-10-27 公開。公開前後的檢查與決定記在 [#326](https://github.com/Yooliang/asn/issues/326)。
 
-- [x] **授權條款**：MIT（[LICENSE](LICENSE)）。第三方元件與例外檔案（`cloudflare/edge-tts/drm.js` 照 LGPL-3.0）見 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。之後加密相關選型仍要避開 AGPL／GPL 實作（見 [docs/research/03-encryption-protocols.md](docs/research/03-encryption-protocols.md)）。
+- [x] **授權條款**：保留所有權利（[LICENSE](LICENSE)；2026-12-08 由 MIT 改，先前發布的版本仍依 MIT）。第三方元件與例外檔案（`cloudflare/edge-tts/drm.js` 照 LGPL-3.0）見 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。之後加密相關選型仍要避開 AGPL／GPL 實作（見 [docs/research/03-encryption-protocols.md](docs/research/03-encryption-protocols.md)）。
 - [x] **金鑰掃描**：2026-10-27 用 gitleaks 掃過全部分支的歷史（`--log-opts=--all`），12 筆命中逐筆看過，都不是真的機密（Supabase anon 公開金鑰、測試用假字串、edge-tts 的公開常數），沒有 service role 金鑰。結果記在 [#326](https://github.com/Yooliang/asn/issues/326)。
 - [x] **歷史紀錄**：決定**不改寫歷史**，直接公開現有歷史（含從 Irori 抽出的部分）。依據是上面的金鑰掃描沒有找到要靠改寫歷史才能清掉的機密；整理歷史另案處理，不擋公開。
 - [x] **漏洞回報管道**：見 [SECURITY.md](SECURITY.md)。
@@ -93,4 +93,4 @@ ASN 以 [MIT](LICENSE) 授權釋出。例外：`cloudflare/edge-tts/drm.js` 移�
 - [x] **`.gitignore`**：已涵蓋 `.env`、`*.key`、`.asn/`、`.irori-relay/`、`supabase/.temp/`、`site/.firebase/`。
 - [ ] **清理既有檔案中的私人資訊**：文件裡的本機絕對路徑已陸續換成泛用寫法；個人暱稱、內部工作階段名稱、設備與使用者的對應等仍散見於交接與設計文件，繼續分批清理。
 - [x] **移除舊後台程式**：後台已在 2026-10-21 切換到新專案（見 [docs/MIGRATION.md](docs/MIGRATION.md)）；舊後台的仲介函式與編號 SQL 已從 repo 刪除（見 [docs/退場清單.md](docs/退場清單.md)）。
-- [ ] 補 `CONTRIBUTING`、行為準則；確認官網隱私權政策與條款與開源後的實際行為一致。
+- [ ] 補 `CONTRIBUTING`、行為準則；確認官網隱私權政策與條款與公開後的實際行為一致。

@@ -1,6 +1,6 @@
 # 第三方元件與授權
 
-ASN 自己的程式碼採用 **MIT** 授權（根目錄的 `LICENSE`，擁有者 2026-10-27 決定，見 #326）。下列元件來自第三方，各自沿用原本的授權。
+ASN 自己的程式碼**保留所有權利**（根目錄的 `LICENSE`，擁有者 2026-12-08 決定；先前以 MIT 授權發布的版本仍依 MIT）。下列元件來自第三方，各自沿用原本的授權。
 
 | 元件 | 用在哪裡 | 授權 | 說明 |
 |---|---|---|---|
@@ -12,6 +12,6 @@ ASN 自己的程式碼採用 **MIT** 授權（根目錄的 `LICENSE`，擁有者
 | [Vue](https://vuejs.org/) | 介面框架（建置時打包成 `ui/vendor/`） | MIT | |
 | [secret-service](https://github.com/hwchen/secret-service-rs) 5.2.0（Rust crate，連同相依的 aes、cbc、hkdf、hmac、sha2、num 等） | Linux 版用系統金鑰庫保護登入資料和設備金鑰（`src-tauri/src/device/keystore.rs`），只編進 Linux 版 | MIT OR Apache-2.0 | 編譯時連結，不放原始碼進倉庫。 |
 
-**從 Irori 移植的程式**（`app/ui/lib/voice/stt-text.mjs`、`voice-activity.mjs` 等）：Irori 是同一位作者的專案，跟 ASN 用同一個授權，不另外列出。
+**從 Irori 移植的程式**（`app/ui/lib/voice/stt-text.mjs`、`voice-activity.mjs` 等）：Irori 是同一位作者的專案，隨 ASN 主授權，不另外列出。
 
-**Edge TTS 代理**（`cloudflare/edge-tts/`）呼叫的是微軟 Edge「大聲朗讀」的非公開介面，見該資料夾的 README。開源版預設不啟用。
+**Edge TTS 代理**（`cloudflare/edge-tts/`）呼叫的是微軟 Edge「大聲朗讀」的非公開介面，見該資料夾的 README。公開版預設不啟用。

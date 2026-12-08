@@ -4,7 +4,7 @@ version = "0.3.10"
 description = "ASN 即時通：懷舊風格的桌面介面"
 edition = "2021"
 publish = false
-license = "MIT"
+license-file = "../../LICENSE"
 default-run = "asn"
 
 [[bin]]
