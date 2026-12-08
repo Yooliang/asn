@@ -40,8 +40,10 @@ test('nextPollMs：隱藏且沒進行中 → null；隱藏但有進行中 → 15
 })
 
 test('list.js 守門：不再 setInterval 打 refreshRemoteUpd；用 nextPollMs、visibilitychange、clearTimeout', () => {
+  const flow = fs.readFileSync(new URL('../../ui/lib/update/remote-update-flow.mjs', import.meta.url), 'utf8')   // 輪詢搬到電腦與手機共用的這一支（#2984）
   assert.ok(!/setInterval\(\s*\(\)\s*=>\s*void refreshRemoteUpd/.test(js), '不得退回固定 setInterval')
-  assert.ok(js.includes('nextPollMs('))
-  assert.ok(js.includes('visibilitychange'))
-  assert.ok(js.includes('clearTimeout(remoteTimer)'))
+  assert.ok(!flow.includes('setInterval'), '共用流程也不用固定 setInterval')
+  assert.ok(flow.includes('nextPollMs('))
+  assert.ok(js.includes('createRemoteUpdateFlow(') && js.includes('visibilitychange'))
+  assert.ok(flow.includes('clearTimer(timer)'))
 })

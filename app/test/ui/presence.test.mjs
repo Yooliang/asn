@@ -30,14 +30,12 @@ test('compareVersion：照數字比（0.1.9 < 0.1.13）；格式不對不亂提�
   assert.equal(compareVersion('0.1.13', undefined), 0)
 })
 
-test('deviceAsn：沒有 ASN＝null；提示文字「ASN 版本 狀態」；比自己舊才標有新版；多視窗取最在線的狀態與最新版', () => {
-  assert.equal(deviceAsn(undefined, '0.1.13'), null)
-  assert.equal(deviceAsn([], '0.1.13'), null)
-  const on = deviceAsn([{ window_name: 'a', version: '0.1.13', status: 'online' }], '0.1.13')
-  assert.deepEqual(on, { status: 'online', version: '0.1.13', outdated: false, tip: 'ASN 0.1.13 線上' })
-  assert.equal(deviceAsn([{ window_name: 'a', version: '0.1.12', status: 'busy' }], '0.1.13').outdated, true)
-  assert.equal(deviceAsn([{ window_name: 'a', version: '0.2.0', status: 'away' }], '0.1.13').outdated, false, '對方比自己新不提示')
-  const multi = deviceAsn([{ window_name: 'a', version: '0.1.10', status: 'away' }, { window_name: 'b', version: '0.1.13', status: 'busy' }], '0.1.13')
+test('deviceAsn：沒有 ASN＝null；提示文字「ASN 版本 狀態」；多視窗取最在線的狀態與最新版', () => {
+  assert.equal(deviceAsn(undefined), null)
+  assert.equal(deviceAsn([]), null)
+  const on = deviceAsn([{ window_name: 'a', version: '0.1.13', status: 'online' }])
+  assert.deepEqual(on, { status: 'online', version: '0.1.13', tip: 'ASN 0.1.13 線上' })
+  const multi = deviceAsn([{ window_name: 'a', version: '0.1.10', status: 'away' }, { window_name: 'b', version: '0.1.13', status: 'busy' }])
   assert.equal(multi.status, 'busy')
   assert.equal(multi.version, '0.1.13')
   assert.equal(multi.tip, 'ASN 0.1.13 忙碌')

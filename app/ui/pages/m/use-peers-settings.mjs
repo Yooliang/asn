@@ -50,7 +50,7 @@ import { createLeaveAsk, pageTitle } from '../../lib/mobile/mobile-nav.mjs'
 import { followSelfRename } from '../../lib/device/device-rename.mjs'
 import {
   setFgListener, info, nav, fourthSt, fourthNav, me, prefs, friends, nodeOrder, nodeNames, devPrefs,
-  notifyResult, upd, core, setKeyBackGuard, go, goTab, fourthKeepMs, setFourthKeepMs, setCheckFourth
+  notifyResult, upd, core, setKeyBackGuard, go, goTab, fourthKeepMs, setFourthKeepMs, setCheckFourth, releasesHook
 } from './boot.mjs'
 
 const { reactive, ref, computed, watch } = Vue
@@ -228,6 +228,7 @@ export function usePeersSettings({ playNewVersion, noticeLog, fourthPage }) {
     // 不能自己更新的版本（Play）：啟動讀、資料過期（30 分鐘）時回前景／進設定分頁／進更新頁再讀、讀失敗退避重試（30 秒、2 分、5 分、15 分，之後每 30 分；背景不試）
     const relRefresh = createReleasesRefresher({ getRel: () => rel, load: () => loadRel(), isForeground: () => document.visibilityState === 'visible', enabled: () => upd.enabled === false })
     setFgListener(fg => relRefresh.onForeground(fg))
+    releasesHook.refresh = () => loadRel()   // 自行安裝版也跟著 6 小時的更新檢查重讀（遠端「更新」鈕靠版本紀錄知道最新版號，#2984）
     const relLog = computed(() => buildLogView({ entries: rel.entries, current: info.version, available: null }))
     const relNote = computed(() => releasesNote(rel))
     const playView = computed(() => (upd.enabled ? { kind: 'unknown' } : playUpdateView(rel, info.version)))

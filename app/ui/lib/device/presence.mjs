@@ -29,13 +29,12 @@ export function compareVersion(a, b) {
   return 0
 }
 
-// 設備分組標題旁的標記：{ status, version, tip, outdated }；那台沒有在線的 ASN 回傳 null。
-// 一台設備有多個 ASN 視窗時，狀態取最「在線」的（線上 > 忙碌 > 暫離）、版本取最新的；outdated＝比自己的版本舊（只是提示）。
-export function deviceAsn(rows, myVersion) {
+// 設備分組標題旁的標記：{ status, version, tip }；那台沒有在線的 ASN 回傳 null。
+// 一台設備有多個 ASN 視窗時，狀態取最「在線」的（線上 > 忙碌 > 暫離）、版本取最新的。要不要標「有新版」看 lib/update/remote-update.mjs。
+export function deviceAsn(rows) {
   if (!Array.isArray(rows) || !rows.length) return null
   const rank = s => ({ online: 0, busy: 1, away: 2 })[s] ?? 3
   const status = rows.map(r => r.status).sort((a, b) => rank(a) - rank(b))[0]
   const version = rows.map(r => r.version).sort((a, b) => compareVersion(b, a))[0]
-  const outdated = compareVersion(version, myVersion) < 0
-  return { status, version, outdated, tip: `ASN ${version} ${LABEL[status]}` }
+  return { status, version, tip: `ASN ${version} ${LABEL[status]}` }
 }
