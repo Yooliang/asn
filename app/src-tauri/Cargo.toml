@@ -31,7 +31,7 @@ path = "src/bin/asn_bridge.rs"
 [features]
 # gui（預設開）＝ Tauri 視窗版（電腦版與安卓版）。關掉（--no-default-features）就只剩收發室核心，供 asn-bridge 使用，不連 webkit／gtk
 default = ["gui"]
-gui = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-dialog", "dep:tauri-plugin-updater", "dep:tauri-plugin-opener", "dep:tauri-plugin-deep-link"]
+gui = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-dialog", "dep:tauri-plugin-updater", "dep:tauri-plugin-opener", "dep:tauri-plugin-deep-link", "dep:webview2-com", "dep:webkit2gtk"]
 sideload = []
 # 測試掛鉤（#2163 PR-3a）：開了才讓正式建置也讀「測試／CI／除錯」類的環境變數（見 src/flags/test_var.rs）。
 # 預設不開；發版建置絕不能帶。e2e 專用的建置由 PR-3b 處理
@@ -93,6 +93,8 @@ reqwest = { version = "0.12", default-features = false, features = ["json", "rus
 tokio-tungstenite = { version = "0.26", features = ["rustls-tls-webpki-roots"] }
 # 讀開機後時間（boottime.rs）
 libc = "0.2"
+# 畫面程序掛掉時寫記錄（shell/webview_watch.rs，asn#2968）：版本跟著 tauri 本來就帶的那一份；只有視窗版才編
+webkit2gtk = { version = "2.0", features = ["v2_20"], optional = true }
 
 # 安卓版專屬：純 Rust 的加密連線（不用交叉編譯 OpenSSL）、開系統瀏覽器的外掛
 [target.'cfg(target_os = "android")'.dependencies]
@@ -112,6 +114,8 @@ notify = { version = "=8.2.0", default-features = false, features = ["macos_fsev
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.59", features = ["Win32_System_Console", "Win32_Foundation", "Win32_System_Threading", "Win32_System_JobObjects", "Win32_Graphics_Gdi", "Win32_UI_WindowsAndMessaging", "Win32_Security_Cryptography", "Win32_Security_Credentials", "Win32_UI_Shell", "Win32_System_Diagnostics_Debug", "Win32_System_Diagnostics_ToolHelp", "Win32_Storage_FileSystem", "Win32_Security", "Win32_System_Time", "Win32_System_Pipes", "Win32_Security_Authorization", "Win32_Security_WinTrust", "Win32_Security_Cryptography_Catalog", "Win32_Security_Cryptography_Sip", "Win32_System_Registry", "Win32_System_EventLog", "Win32_System_ProcessStatus", "Win32_System_Com"] }
+# 畫面程序掛掉時寫記錄（shell/webview_watch.rs，asn#2968）：版本跟著 tauri 本來就帶的那一份；只有視窗版才編
+webview2-com = { version = "0.39", optional = true }
 
 [target.'cfg(windows)'.dependencies.windows]
 version = "0.62"

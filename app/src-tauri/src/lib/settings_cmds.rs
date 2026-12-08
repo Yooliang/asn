@@ -316,3 +316,11 @@ pub(super) fn bridge_set_screen_watch(m: State<'_, bridge::Manager>, on: bool) -
 pub(super) fn bridge_set_unaddressed_to(m: State<'_, bridge::Manager>, name: String) -> Result<bridge::Status, String> {
     m.set_unaddressed_to(&name)
 }
+
+/// 「改由 ASN 負責」：停掉舊版收發室橋（要使用者確認、要設定開關放行）再啟動內建橋
+#[cfg(feature = "gui")]
+#[cfg(desktop)]
+#[tauri::command]
+pub(super) async fn bridge_takeover(m: State<'_, bridge::Manager>, confirmed: bool) -> Result<bridge::Status, String> {
+    m.takeover(confirmed).await
+}
