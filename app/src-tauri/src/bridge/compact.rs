@@ -323,8 +323,9 @@ pub struct Tracker {
     ledger: Ledger,
     /// 每個視窗這一輪看過的用量讀數（只在記憶體，見 gauge.rs）
     seen: SessionIdTable<Seen>,
-    /// 上次叫了卻沒動手的視窗：下一輪排在後面，別讓它一直佔著「一輪一個」的名額
-    deferred: SessionIdTable<()>,
+    /// 上次叫了卻沒動手的視窗 → 第幾個延後的：排在沒延後的後面、彼此間最久沒被叫的在前，別讓誰一直佔著「一輪一個」的名額
+    deferred: SessionIdTable<u64>,
+    defer_seq: u64,
 }
 
 /// 這一輪的判斷輸入
@@ -414,7 +415,7 @@ impl Tracker {
         let live_keys: HashSet<AlertKey> = i.wins.iter().filter_map(|w| AlertKey::of(None, Some(&w.sid))).collect();
         self.ledger.prune(i.now, &live_keys);
         let mut order: Vec<&Win> = i.wins.iter().collect();
-        order.sort_by_key(|w| self.deferred.contains_key(&w.sid));
+        order.sort_by_key(|w| self.deferred.get(&w.sid).copied().unwrap_or(0));
         self.deferred.retain(|sid, _| live.contains(sid.as_str()));
         for w in order {
             // 對話編號格式不對＝沒有鍵，沒辦法記「叫過哪一輪」，不自動交接（掃描那一關已經擋掉這種編號，這裡只是保險）
@@ -528,7 +529,8 @@ impl Tracker {
             if let Some(key) = AlertKey::of(None, Some(sid)) {
                 self.ledger.unmark_called(&key, s.called_before);
             }
-            self.deferred.insert(sid.to_string(), ());
+            self.defer_seq += 1;
+            self.deferred.insert(sid.to_string(), self.defer_seq);
         }
         self.abandon(sid);
     }
@@ -548,23 +550,82 @@ pub struct RowView {
 
 // ---------- 手動交接的請求與畫面讀數（程式內部共用，後台佇列碰不到） ----------
 
-static MANUAL: Mutex<Vec<String>> = Mutex::new(Vec::new());
+/// 按了「交接」之後電腦端的答覆
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum ManualAnswer {
+    /// 開始交接了
+    Started,
+    /// 那位正在處理另一個操作，這次沒有交接
+    Busy,
+    /// 找不到可以交接的視窗
+    Gone,
+}
+
+pub type ManualReply = tokio::sync::oneshot::Sender<ManualAnswer>;
+/// 一個對話的手動交接請求，和在等答覆的人
+pub type ManualAsk = (String, Vec<ManualReply>);
+
+/// 巡檢這麼久都沒來拿請求（內建收發室沒在跑）就撤掉
+pub const MANUAL_WAIT: std::time::Duration = std::time::Duration::from_secs(30);
+
+static MANUAL: Mutex<Vec<ManualAsk>> = Mutex::new(Vec::new());
 static VIEW: Mutex<Option<SessionIdTable<RowView>>> = Mutex::new(None);
 
 /// 工作管理員按「交接」：記下那個視窗現在的對話編號（命令入口問夥伴目錄得來，不是名字），下一輪由內建收發室驗證後執行
-pub fn request_manual(session: &crate::partner::id::SessionId) {
+pub fn request_manual(session: &crate::partner::id::SessionId) -> tokio::sync::oneshot::Receiver<ManualAnswer> {
+    // 沒排進去的（太長、排太多）送端直接丟掉，等的人會收到「沒有交接」
+    let (reply, answer) = tokio::sync::oneshot::channel();
     let sid = session.to_string();
     if sid.chars().count() > 80 {
-        return;
+        return answer;
     }
     let mut q = MANUAL.lock().unwrap_or_else(|e| e.into_inner());
-    if !q.iter().any(|s| *s == sid) && q.len() < 50 {
-        q.push(sid);
+    if let Some((_, waiting)) = q.iter_mut().find(|(s, _)| *s == sid) {
+        waiting.push(reply);
+    } else if q.len() < 50 {
+        q.push((sid, vec![reply]));
+    }
+    answer
+}
+
+pub fn take_manual() -> Vec<ManualAsk> {
+    std::mem::take(&mut *MANUAL.lock().unwrap_or_else(|e| e.into_inner()))
+}
+
+/// 把答覆交給在等的人
+pub fn answer_manual(waiting: Vec<ManualReply>, answer: ManualAnswer) {
+    for reply in waiting {
+        let _ = reply.send(answer); // 按鈕那邊已經不等了就算了
     }
 }
 
-pub fn take_manual() -> Vec<String> {
-    std::mem::take(&mut *MANUAL.lock().unwrap_or_else(|e| e.into_inner()))
+/// 等答覆：`Ok(true)`＝那位在忙、這次沒交接；`Ok(false)`＝開始交接了；`Err`＝沒有交接。
+/// 超過 `wait` 還排在隊裡就撤掉（之後不會冷不防才交接）；巡檢已經拿走的就等它答
+pub async fn manual_outcome(sid: &str, answer: tokio::sync::oneshot::Receiver<ManualAnswer>, wait: std::time::Duration) -> Result<bool, String> {
+    manual_outcome_in(&MANUAL, sid, answer, wait).await
+}
+
+/// 本體；隊伍由呼叫端給（測試用自己的一列，不被別的巡檢拿走）
+pub(crate) async fn manual_outcome_in(queue: &Mutex<Vec<ManualAsk>>, sid: &str, mut answer: tokio::sync::oneshot::Receiver<ManualAnswer>, wait: std::time::Duration) -> Result<bool, String> {
+    let got = match tokio::time::timeout(wait, &mut answer).await {
+        Ok(got) => got,
+        Err(_) => {
+            {
+                let mut q = queue.lock().unwrap_or_else(|e| e.into_inner());
+                let before = q.len();
+                q.retain(|(s, _)| s != sid);
+                if q.len() != before {
+                    return Err("內建收發室沒有來拿這個交接請求，已撤掉".into());
+                }
+            }
+            answer.await
+        }
+    };
+    match got {
+        Ok(ManualAnswer::Busy) => Ok(true),
+        Ok(ManualAnswer::Started) => Ok(false),
+        Ok(ManualAnswer::Gone) | Err(_) => Err("找不到可以交接的視窗，這次沒有交接".into()),
+    }
 }
 
 pub fn publish_view(v: SessionIdTable<RowView>) {
@@ -619,6 +680,8 @@ mod tests_abandon;
 mod tests_calibrate;
 #[cfg(test)]
 mod tests_ledger;
+#[cfg(test)]
+mod tests_postpone;
 #[cfg(test)]
 mod tests_retry;
 #[cfg(test)]

@@ -16,6 +16,16 @@ fn partner_rig(o: Opt) -> (Rig, String) {
     (r, me)
 }
 
+#[test]
+fn _2990_本機副本_畫面可不可看與分頁改名都問原本的環境() {
+    let r = rig(Opt::default());
+    r.env.auto_off.store(true, Ordering::SeqCst);
+    let twin = r.ops.local_twin();
+    assert_eq!(twin.env.headless_viewable(), Some(false));
+    twin.env.relabel_terminal("舊名", "新名");
+    assert_eq!(*r.env.relabeled.lock().unwrap(), vec![("舊名".to_string(), "新名".to_string())]);
+}
+
 #[tokio::test]
 async fn _2990_本機交接等前任太久_通知擁有者() {
     let (r, _) = partner_rig(Opt::default());
@@ -92,6 +102,46 @@ async fn _2990_遠端操作中_自動交接延後_不寄信不耗掉這一輪_�
     r.ops.compact_round(true, 2, quota_ok).await;
     assert!(wait_for(|| got.lock().unwrap().len() == 1).await, "{:?}", r.log.recent());
     assert_eq!(got.lock().unwrap()[0]["kind"], json!("auto"));
+}
+
+/// 按一次「交接」走一輪巡檢，回按鈕拿到的結果
+async fn press_through_patrol(r: &Rig) -> Result<bool, String> {
+    let (reply, answer) = tokio::sync::oneshot::channel();
+    r.ops.compact_rewind_throttle();
+    r.ops.compact_round_with(vec![("sid-220".into(), vec![reply])], false, 2, quota_ok).await;
+    crate::bridge::compact::manual_outcome("sid-220", answer, std::time::Duration::from_secs(10)).await
+}
+
+#[tokio::test]
+async fn _2990_按交接_那位在忙回在忙_閒著回開始_沒有這個視窗回沒交接() {
+    let got = Arc::new(Mutex::new(Vec::new()));
+    let r = rig_notice(Opt::default(), got);
+    write_compacts(&r, 1);
+    let me = r.ops.partner_of_session("sid-220").unwrap().to_string();
+    assert_eq!(r.ops.take_turn(&me, "rename").1, Turn::First);
+    assert_eq!(press_through_patrol(&r).await, Ok(true), "遠端操作中：{:?}", r.log.recent());
+    assert!(r.env.told.lock().unwrap().is_empty(), "沒有請前任寫交接");
+    r.ops.release(std::slice::from_ref(&me));
+    // 前任遲遲不寫：第一次按會開始，交接中再按一次回在忙
+    r.env.write_on_tell.store(false, Ordering::SeqCst);
+    let hold = Hold::install(&r, |_| {});
+    assert_eq!(press_through_patrol(&r).await, Ok(false), "{:?}", r.log.recent());
+    assert!(hold.reached().await, "{:?}", r.log.recent());
+    assert_eq!(press_through_patrol(&r).await, Ok(true), "交接中又按：{:?}", r.log.recent());
+    hold.release();
+    let (reply, answer) = tokio::sync::oneshot::channel();
+    r.ops.compact_round_with(vec![("sid-沒有".into(), vec![reply])], false, 2, quota_ok).await;
+    assert!(crate::bridge::compact::manual_outcome("sid-沒有", answer, std::time::Duration::from_secs(10)).await.is_err());
+}
+
+#[tokio::test]
+async fn _2990_按交接_一直沒人來拿就撤掉並回沒交接() {
+    let (reply, answer) = tokio::sync::oneshot::channel();
+    let queue = Mutex::new(vec![("sid-220".to_string(), vec![reply])]);
+    let wait = crate::bridge::compact::manual_outcome_in(&queue, "sid-220", answer, std::time::Duration::ZERO);
+    let out = tokio::time::timeout(std::time::Duration::from_secs(5), wait).await.expect("不能一直等");
+    assert!(out.is_err());
+    assert!(queue.lock().unwrap().is_empty(), "撤掉了，之後不會冷不防才交接");
 }
 
 #[tokio::test]
