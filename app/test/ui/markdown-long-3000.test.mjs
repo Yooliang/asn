@@ -36,6 +36,7 @@ test('表格格數太多就整則原樣顯示；上限內照樣是表格，前�
 test('文件排版超過時間上限就整份原樣顯示，之後照常排版', () => {
   const src = '# 標題\n\n**粗體**'
   assert.equal(renderDocument(src, -1), '# 標題<br><br>**粗體**')
+  assert.match(renderMarkdown('# 期限過了的聊天'), /<h1>期限過了的聊天<\/h1>/)   // 文件的期限不能留到聊天訊息上
   assert.match(renderDocument(src), /<h1>標題<\/h1>/)
   assert.match(renderMarkdown(`${src}\n\n聊天`), /<h1>標題<\/h1>/)
 })

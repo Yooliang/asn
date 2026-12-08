@@ -19,6 +19,18 @@ pub(super) struct SetupCtx {
     pub(super) anon_url: Option<String>,
 }
 
+/// 建主視窗之前做的事（#3080）：先啟動內建收發室橋，再記一行。lib.rs 在建 Tauri 之前呼叫。
+/// 畫面引擎沒回應時主執行緒會停在建視窗，啟動步驟（下面的 setup）跑不到；橋放在啟動步驟裡的話信就沒人轉交。
+/// 呼叫位置的兩個前提：在「同一個視窗名只留一個」之後（不然兩支橋、信轉兩次）、在開機接回讀完存檔之後。
+/// 橋拿不到主視窗，畫面卡住不會拖住它（test/rust/bridge-before-window-3080.test.mjs 守）。--shot 截圖模式不啟動
+#[cfg(desktop)]
+pub(super) fn before_window(bridge_mgr: &bridge::Manager, is_shot: bool) {
+    if !is_shot {
+        bridge_mgr.start_if_enabled();
+    }
+    elog!("啟動：開始建主視窗");   // 和 setup 開頭那一行成對：只有這行、沒有下一行，就是停在建主視窗
+}
+
 pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn std::error::Error>> {
     let SetupCtx {
         #[cfg(desktop)]
@@ -35,6 +47,9 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
         work_dir,
         anon_url,
     } = ctx;
+    // Tauri 先建好主視窗才呼叫這裡
+    #[cfg(desktop)]
+    elog!("啟動：主視窗建好");
     let handle = app.handle().clone();
     let _ = AUTH_APP.set(handle.clone());   // 清掉登入時發事件用
     // 邀請連結一鍵開啟：asn://invite/<碼>（電腦）、https://asnmessenger.web.app/i/<碼>（安卓 App Links）。
@@ -175,10 +190,9 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
     if handle.state::<App>().shot.is_none() {
         askpass::dialog::start(&handle);
     }
-    // 內建收發室橋：設定打開才啟動（預設關）；--shot 截圖模式不啟動
+    // 內建收發室橋在建主視窗之前就啟動了（上面的 before_window）。這裡只留：啟動時舊版收發室橋在跑而讓步的話，
+    // 舊橋一退出就自動接手（設定仍開著）；--shot 截圖模式不啟動
     if handle.state::<App>().shot.is_none() {
-        handle.state::<bridge::Manager>().start_if_enabled();
-        // 啟動時舊版收發室橋在跑而讓步的話，舊橋一退出就自動接手（設定仍開著）
         let h2 = handle.clone();
         tauri::async_runtime::spawn(async move {
             loop {
