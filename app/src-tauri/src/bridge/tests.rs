@@ -3051,7 +3051,7 @@ mod slash_it {
         fn tell(&self, _name: &str, _text: &str) -> Result<(), String> {
             Ok(())
         }
-        fn progress(&self, _op_id: &str, _detail: &str) {}
+        fn progress(&self, _op_id: &str, _detail: &str) -> Result<(), String> { Ok(()) }
         fn handoff_wait_ms(&self) -> u64 {
             0
         }
