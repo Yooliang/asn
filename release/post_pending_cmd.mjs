@@ -3,13 +3,17 @@
 // 「已過時、直接丟棄」（#2790）的判斷在 post_pending_stale.mjs。
 // 輸出（回傳的 lines）只由固定句、平台、版號、kind、結果組成：不印待貼檔內容、lastError、群組內容或外部指令的輸出。
 import { atomicWrite, releaseLock, makeAlerts } from './auto_publish.mjs'
+import { compareVersions } from './auto_publish_core.mjs'
 import { readPending, acquirePendingLock, pendingPathOf, quarantine, saveRejected, stampOf, cleanLastError, MAX_ATTEMPTS, FUTURE_TIME_MS } from './post_pending.mjs'
-import { MAX_AGE_MS, MAX_PER_RUN, CLAIM_TIMEOUT_MS, POST_FAILED_FIXED, EXPIRED_FIXED, BAD_CLAIM_FIXED, STALE_SUPERSEDED_LINE, STALE_TAG_MOVED_LINE, labelOf, composeMessage, loadRoom, defaultConfigPath, checkGithub, roomHas, selfFrom } from './post_pending_rules.mjs'
+import { MAX_AGE_MS, MAX_PER_RUN, CLAIM_TIMEOUT_MS, POST_FAILED_FIXED, EXPIRED_FIXED, BAD_CLAIM_FIXED, STALE_SUPERSEDED_LINE, STALE_TAG_MOVED_LINE, labelOf, composeMessage, composeNotices, loadRoom, defaultConfigPath, checkGithub, readRoom, selfFrom } from './post_pending_rules.mjs'
 import { findStale, STALE_SUPERSEDED } from './post_pending_stale.mjs'
 
 const iso = (ms) => new Date(ms).toISOString()
 const refOf = (item) => `${item.platform}@${item.version}`
 const BUSY_LINE = '待貼佇列正在被另一個程序使用，請稍後再試'
+const NOT_READ = '讀不到群組最近的訊息，或確認不了自己的身分'
+// 合成一則裡的順序：版號由舊到新、同版電腦版在前
+const noticeOrder = (a, b) => compareVersions(a.version, b.version) || a.platform.localeCompare(b.platform)
 
 // 在待貼鎖內讀、改、寫佇列。fn(items) 回 { items: 新的陣列或 null（不改）, value }。
 // 壞檔、不合格的單筆照 PR-1 的規則隔離並發告警。回 { ok:true, items, value } 或 { ok:false }（拿不到鎖）
@@ -131,51 +135,106 @@ export function runPostPending(opts, deps) {
   if (scan.value.length > 0) alerts.raiseLine('pending-bad', 'pending-bad', EXPIRED_FIXED, 'post-pending')
 
   const snapshot = [...scan.items].sort((a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : a.id < b.id ? -1 : 1))
-  let handled = 0
   // 這一輪確實處理完（已貼出、或群組已有而清掉待貼檔）的項目；只有它們算「恢復」
   const cleared = []
   // 自己的身分（群組裡每則的 from）：整輪只查一次，拿不到就當成讀不到群組、不送
   let meCache
   const me = () => (meCache === undefined ? (meCache = selfFrom(deps)) : meCache)
-  const NOT_READ = '讀不到群組最近的訊息，或確認不了自己的身分'
-  for (const item of snapshot) {
-    if (handled >= MAX_PER_RUN) break
+  const room = () => readRoom(cfg.room, me(), deps)
+  const done = (item, s) => out(`${labelOf(item)}：${s}`)
+  // 待貼檔沒更新成（拿不到鎖等）：這一筆不算處理完，告警維持
+  const clear = (item, okText) => {
+    const head = okText.startsWith('已貼') ? '已貼' : '群組已經有這則'
+    const r = removeItem(opts, deps, item)
+    if (!r.ok) done(item, `${head}，但待貼檔沒更新`)
+    else if (r.value === true) { cleared.push(refOf(item)); done(item, okText) }
+    else done(item, `${head}，但佇列裡這筆已換成新的版本，留給下一輪處理`)
+  }
+  // 別人的認領還有效就不能處理
+  const takeable = (item) => {
     if (claimFuture(item, deps.now())) {
       deps.log(`待貼項目的認領時間比現在晚，當成認領逾時處理：${refOf(item)}#${item.kind}`)
       alerts.raiseLine('pending-bad', 'pending-bad', BAD_CLAIM_FIXED, 'post-pending')
     }
-    if (claimLive(item, deps.now())) { out(`${labelOf(item)}：別人正在處理，略過`); continue }
-    handled += 1
-    const done = (s) => out(`${labelOf(item)}：${s}`)
-    // 待貼檔沒更新成（拿不到鎖等）：這一筆不算處理完，告警維持
-    const clear = (okText) => {
-      const head = okText.startsWith('已貼') ? '已貼' : '群組已經有這則'
-      const r = removeItem(opts, deps, item)
-      if (!r.ok) done(`${head}，但待貼檔沒更新`)
-      else if (r.value === true) { cleared.push(refOf(item)); done(okText) }
-      else done(`${head}，但佇列裡這筆已換成新的版本，留給下一輪處理`)
-    }
-    // 認領前先比對一次：群組已經有就只清，不必佔認領
-    const pre = roomHas(item, cfg.room, me(), deps)
-    if (pre.ok && pre.found) { clear('群組已經有這則，只清掉待貼'); continue }
+    if (!claimLive(item, deps.now())) return true
+    done(item, '別人正在處理，略過')
+    return false
+  }
+  const take = (item) => {
     const at = claim(opts, deps, item)
-    if (at === null) { done('認領沒成功（別人先處理了），略過'); continue }
-    const stop = (why) => {
-      const f = fail(opts, deps, item, at, why)
-      alerts.raise('post-failed', 'post-failed', POST_FAILED_FIXED, refOf(item))
-      done(f.ok ? `沒有貼：${why}` : `沒有貼：${why}，而且待貼檔沒更新`)
-    }
-    if (!pre.ok) { stop(NOT_READ); continue }
-    const gh = checkGithub(item, deps)
-    if (!gh.ok) { stop(gh.why); continue }
-    // 認領到送出之間可能有別人貼了：真正送出前再比對一次
-    const again = roomHas(item, cfg.room, me(), deps)
-    if (!again.ok) { stop(NOT_READ); continue }
-    if (again.found) { clear('群組已經有這則，只清掉待貼'); continue }
+    if (at === null) done(item, '認領沒成功（別人先處理了），略過')
+    return at
+  }
+  const stop = (item, at, why) => {
+    const f = fail(opts, deps, item, at, why)
+    alerts.raise('post-failed', 'post-failed', POST_FAILED_FIXED, refOf(item))
+    done(item, f.ok ? `沒有貼：${why}` : `沒有貼：${why}，而且待貼檔沒更新`)
+  }
+  // 回 null＝送出了；否則回固定句
+  const send = (body, items) => {
     let r
-    try { r = deps.asnCli(['send', '--room', cfg.room, '--body', composeMessage(item)]) } catch { r = { status: 1 } }
-    if (r?.status !== 0) { deps.log(`貼群組失敗：${labelOf(item)}，結束碼 ${Number.isInteger(r?.status) ? r.status : '未知'}`); stop(`送出失敗（結束碼 ${Number.isInteger(r?.status) ? r.status : '未知'}）`); continue }
-    clear('已貼到群組')
+    try { r = deps.asnCli(['send', '--room', cfg.room, '--body', body]) } catch { r = { status: 1 } }
+    if (r?.status === 0) return null
+    const code = Number.isInteger(r?.status) ? r.status : '未知'
+    for (const x of items) deps.log(`貼群組失敗：${labelOf(x)}，結束碼 ${code}`)
+    return `送出失敗（結束碼 ${code}）`
+  }
+
+  // 已發佈通知整批合成一則（#3016），不受每輪 4 筆限制：慢的 GitHub 檢查在認領前做完，認領後只讀一次群組、送一次，
+  // 認領到送出的時間才不會跟著筆數拉長（認領有逾時，逾時會被別人接手重貼）
+  const postNotices = (items) => {
+    if (items.length === 0) return
+    const pre = room()
+    const ready = []
+    for (const item of items) {
+      if (pre.ok && pre.has(item)) { clear(item, '群組已經有這則，只清掉待貼'); continue }
+      const checked = pre.ok ? checkGithub(item, deps) : { ok: false, why: NOT_READ }
+      if (checked.ok) { ready.push(item); continue }
+      const at = take(item)
+      if (at !== null) stop(item, at, checked.why)
+    }
+    const held = ready.flatMap((item) => { const at = take(item); return at === null ? [] : [{ item, at }] })
+    if (held.length === 0) return
+    // 認領到送出之間可能有別人貼了：真正送出前再比對一次
+    const again = room()
+    if (!again.ok) { for (const h of held) stop(h.item, h.at, NOT_READ); return }
+    const todo = []
+    for (const h of held) {
+      if (again.has(h.item)) clear(h.item, '群組已經有這則，只清掉待貼')
+      else todo.push(h)
+    }
+    if (todo.length === 0) return
+    const why = send(composeNotices(todo.map((h) => h.item)), todo.map((h) => h.item))
+    for (const h of todo) {
+      if (why === null) clear(h.item, '已貼到群組')
+      else stop(h.item, h.at, why)
+    }
+  }
+
+  // 失敗類回報照舊一筆一則
+  const postReport = (item) => {
+    const pre = room()
+    if (pre.ok && pre.has(item)) { clear(item, '群組已經有這則，只清掉待貼'); return }
+    const at = take(item)
+    if (at === null) return
+    if (!pre.ok) { stop(item, at, NOT_READ); return }
+    const checked = checkGithub(item, deps)
+    if (!checked.ok) { stop(item, at, checked.why); return }
+    const again = room()
+    if (!again.ok) { stop(item, at, NOT_READ); return }
+    if (again.has(item)) { clear(item, '群組已經有這則，只清掉待貼'); return }
+    const why = send(composeMessage(item), [item])
+    if (why === null) clear(item, '已貼到群組')
+    else stop(item, at, why)
+  }
+
+  postNotices(snapshot.filter((x) => x.kind === 'published').filter(takeable).sort(noticeOrder))
+  let handled = 0
+  for (const item of snapshot.filter((x) => x.kind !== 'published')) {
+    if (handled >= MAX_PER_RUN) break
+    if (!takeable(item)) continue
+    handled += 1
+    postReport(item)
   }
 
   // 恢復的條件要同時成立：這一輪至少處理完一筆（貼出、群組已有而清掉、或已過時而丟棄）、佇列已空、而且 post-failed 的每個來源都是這一輪處理完的。

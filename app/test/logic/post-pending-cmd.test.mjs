@@ -250,14 +250,14 @@ test('#2345 PR-2 超過 48 小時：不貼、移到 .expired 檔、記 warn 並�
 })
 
 test('#2345 PR-2 一次 6 筆：只處理 4 筆（由舊到新），剩下 2 筆留到下次，告警維持', () => {
-  const items = [1, 2, 3, 4, 5, 6].map((n) => mk('published', 'desktop', `0.2.${90 + n}`, n, (10 - n) * 60_000))
+  const items = [1, 2, 3, 4, 5, 6].map((n) => mk('ci-failed', 'desktop', `0.2.${90 + n}`, n, (10 - n) * 60_000))   // 上限只管失敗類回報（#3016）
   const e = setup(items); raise(e, 'active', items.map((x) => `${x.platform}@${x.version}`))
   // createdAt 越小越舊：n=1 最舊
   run(e)
   assert.equal(MAX_PER_RUN, 4)
   assert.equal(e.calls.sends.length, 4)
   assert.deepEqual(e.calls.sends.map((s) => /v(0\.2\.\d+)/.exec(s.body)[1]), ['0.2.91', '0.2.92', '0.2.93', '0.2.94'])
-  assert.deepEqual(ids(e).sort(), ['desktop@0.2.95#published', 'desktop@0.2.96#published'])
+  assert.deepEqual(ids(e).sort(), ['desktop@0.2.95#ci-failed', 'desktop@0.2.96#ci-failed'])
   assert.equal(alertOf(e).alerts['post-failed'].status, 'active')
   run(e)
   assert.deepEqual(ids(e), [])
@@ -321,8 +321,8 @@ test('#2345 PR-2 送出失敗：項目留著、attempts 加 1、lastError 經過
 })
 
 test('#2345 PR-2 多筆只成功一筆：只清那一筆，告警仍 active；全部處理完才 resolve', () => {
-  const a = mk('published', 'desktop', '0.2.91', 1, 3 * HOUR)
-  const b = mk('published', 'desktop', '0.2.92', 2, 2 * HOUR)
+  const a = mk('ci-failed', 'desktop', '0.2.91', 1, 3 * HOUR)
+  const b = mk('ci-failed', 'desktop', '0.2.92', 2, 2 * HOUR)
   const e = setup([a, b]); raise(e, 'active', ['desktop@0.2.91', 'desktop@0.2.92'])
   e.deps.asnCli = (args) => {
     if (isWhoami(args)) return whoamiOut()
@@ -331,7 +331,7 @@ test('#2345 PR-2 多筆只成功一筆：只清那一筆，告警仍 active；�
   }
   e.calls.sends = []
   run(e)
-  assert.deepEqual(ids(e), ['desktop@0.2.92#published'])
+  assert.deepEqual(ids(e), ['desktop@0.2.92#ci-failed'])
   assert.equal(alertOf(e).alerts['post-failed'].status, 'active')
   fakeCli(e)
   e.clock.t = T0 + 1000
@@ -499,8 +499,8 @@ test('#2345 PR-2 告警記的另一個來源這一輪沒處理到（例如已逾
 })
 
 test('#2345 PR-2 一輪貼成一個來源、另一個失敗：只把貼成的來源從告警拿掉，告警維持 active', () => {
-  const a = mk('published', 'desktop', '0.2.91', 1, 3 * HOUR)
-  const b = mk('published', 'desktop', '0.2.92', 2, 2 * HOUR)
+  const a = mk('ci-failed', 'desktop', '0.2.91', 1, 3 * HOUR)
+  const b = mk('ci-failed', 'desktop', '0.2.92', 2, 2 * HOUR)
   const e = setup([a, b]); raise(e, 'active', ['desktop@0.2.91', 'desktop@0.2.92'])
   e.deps.asnCli = (args) => {
     if (isWhoami(args)) return whoamiOut()

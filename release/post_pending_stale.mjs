@@ -1,8 +1,8 @@
 // 待貼項目「已過時」的判斷（#2790）：--post-pending 在認領與貼出之前，先找出不用再貼的項目。
 // 只有兩種，而且都要「明確確認」，不確定一律不算過時（照舊留在佇列、照舊 stop）：
 //   1. 標籤已指向別的提交：GitHub 上標籤存在、而且指向的 commit 開頭不等於這一筆的 commit。查不到、gh 出錯、逾時都不算。
-//   2. 已被更新的版本取代：state.json 的 done 裡，同平台有 result 為 published 的紀錄，版號（逐段比數字）
-//      比這一筆大，或者與這一筆相同、而這一筆不是 published（同版已發佈成功，失敗回報就沒意義了）。
+//   2. 已被更新的版本取代（只丟失敗類回報）：state.json 的 done 裡，同平台有 result 為 published 的紀錄，版號（逐段比數字）
+//      不比這一筆小（那一版之後或同版已發佈成功，失敗回報就沒意義了）。已發佈通知不因為有新版就丟（#3016）。
 //      state 讀不到、壞掉、結構不認得時，當作沒有這個資訊。
 // 這裡只判斷，不改佇列；移除由呼叫端在待貼鎖內一次做完。
 import { validateState, compareVersions } from './auto_publish_core.mjs'
@@ -33,12 +33,11 @@ export function latestPublished(opts, deps) {
   }
 }
 
-// 更新的版本已發佈：版號比這一筆大（任何種類）；或版號相同而這一筆不是 published
+// 同版或更新的版本已發佈：失敗類回報沒意義了。已發佈通知一律不算（#3016）
 export function supersededBy(item, latest) {
   const v = latest[item.platform]
-  if (v === undefined) return false
-  const c = compareVersions(v, item.version)
-  return c > 0 || (c === 0 && item.kind !== 'published')
+  if (v === undefined || item.kind === 'published') return false
+  return compareVersions(v, item.version) >= 0
 }
 
 // 回 [{ item, why }]：items 裡確認已過時的項目，why 是 STALE_SUPERSEDED 或 STALE_TAG_MOVED。
