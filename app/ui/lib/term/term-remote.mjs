@@ -5,6 +5,8 @@ import { frameToWrite, loadXterm, xtermOptions } from './term-view.mjs'
 import { installWideChars } from './term-width.mjs'
 import { GRACE_ENDED_TEXT } from './term-grace.mjs'
 import { HUB_NOT_READY_CODE } from '../core/rust-bridge.mjs'
+import { attachTermCopy, copyNoteInto, drawUnlessSelecting } from './term-copy.mjs'
+import { createCursorFollow, cursorScrollTop } from './term-cursor.mjs'
 const { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } = globalThis.Vue ?? {}
 
 // 第 2 格的字和本機終端一樣（#1029 前是「看畫面」）
@@ -74,54 +76,8 @@ export async function askRemote(api, node) {
   }
 }
 
-/**
- * 手機看終端：xterm 依電腦端的列數固定高度，區塊比它矮（鍵盤開著）時，最底下的輸入列會在可見範圍外。
- * 回傳要把外層 scrollTop 設成多少，才讓游標那一整列看得到；不用動回 null。
- * follow＝使用者沒有自己捲離底部（false 就完全不動，不把正在看舊內容的人拉回來）。
- * offset＝畫面頂端離外層內容頂端的距離（內距）。
- */
-export function cursorScrollTop({ cursorRow, rowHeight, viewHeight, scrollTop, maxScroll, follow, offset = 0 }) {
-  if (!follow) return null
-  const row = Number(cursorRow), h = Number(rowHeight), view = Number(viewHeight)
-  if (!(h > 0) || !(view > 0) || !Number.isFinite(row) || row < 0) return null
-  const top = offset + row * h, bottom = top + h
-  const cur = Number(scrollTop) || 0
-  let want = null
-  if (bottom > cur + view) want = bottom - view
-  else if (top < cur) want = top
-  if (want === null) return null
-  const t = Math.min(Math.max(0, Number(maxScroll) || 0), Math.max(0, Math.ceil(want)))
-  return Math.abs(t - cur) < 0.5 ? null : t
-}
-
-/** 位置差在這個像素內，不算使用者捲的（鍵盤開關造成的版面夾值、慣性殘留、瀏覽器多送的 scroll 事件） */
-export const USER_SCROLL_SLACK = 8
-
-/**
- * 手機看終端的「使用者是否自己捲離」狀態。和電腦版 createFollow 不同：我們把 scrollTop 設在游標列下緣（不是最底），
- * 所以不能用「在最底」判斷。
- * - onProgrammatic(t)：我們自己設了 scrollTop；之後離 t 在 USER_SCROLL_SLACK 內的 scroll 事件都不算使用者捲的。
- * - onScroll(scrollTop, { cursorVisible })：離最後一次自己設的位置超過 SLACK 才算使用者捲的；
- *   捲到游標看不到的地方就 away，捲回游標看得到的位置就恢復（不是捲到最底）。
- * - away()：true 時 cursorScrollTop 要用 follow=false。reset()：重新開始。
- */
-export function createCursorFollow(slack = USER_SCROLL_SLACK) {
-  let userAway = false, lastSet = null
-  return {
-    away: () => userAway,
-    onProgrammatic: t => { lastSet = Number(t) },
-    // 容器大小變了（鍵盤收起／長高）：瀏覽器會把 scrollTop 夾回新範圍並送 scroll 事件，那不是使用者捲的。
-    // 還沒捲離時，把夾值後的位置當成「自己設的」，讓那次事件落在 slack 內；已經捲離的不動（使用者的意思照舊）
-    onLayout: scrollTop => { if (!userAway) lastSet = Number(scrollTop) },
-    onScroll: (scrollTop, { cursorVisible }) => {
-      // 小幅變動不會讓人「捲離」，但游標看得到時可以恢復
-      if (lastSet !== null && Math.abs(scrollTop - lastSet) <= slack) { if (cursorVisible) userAway = false; return false }
-      userAway = !cursorVisible
-      return true
-    },
-    reset: () => { userAway = false; lastSet = null },
-  }
-}
+/** 別台打字畫一幅：選字中先不畫（#3113） */
+export const drawRemoteFrame = (term, f) => drawUnlessSelecting(term, () => term.write(frameToWrite(f)))
 
 /** 唯讀的 xterm 設定：在本機看畫面的設定上關掉輸入 */
 export const remoteXtermOptions = size => ({ ...xtermOptions(size), disableStdin: true })
@@ -130,7 +86,7 @@ export const remoteXtermOptions = size => ({ ...xtermOptions(size), disableStdin
  * 開始之後才建 xterm：等畫面元素真的掛上去。元素不在（例如發起時這一格被收掉了）就回 null，
  * 由呼叫的一方結束這次觀看，不丟「Terminal requires a parent element」。
  */
-export async function openTerm(Terminal, options, hostRef, tick, alive) {
+export async function openTerm(Terminal, options, hostRef, tick, alive, onNote) {
   for (let i = 0; i < 3; i++) {
     if (!alive()) return null
     const el = hostRef.value
@@ -138,6 +94,7 @@ export async function openTerm(Terminal, options, hostRef, tick, alive) {
       const term = new Terminal(options)
       installWideChars(term)
       term.attachCustomWheelEventHandler(() => false)
+      attachTermCopy(term, { onNote })   // 選字複製（#3113）
       term.open(el)
       return term
     }
@@ -178,10 +135,10 @@ export const RemoteView = {
   // started：發起成功（帶 Rust 回的資料，手機用來顯示那台的確認狀態）；ended：這次觀看結束或被收掉
   emits: ['cancel', 'status', 'started', 'ended', 'screen'],   // screen：最新一幅的字與欄數（#1512 B：複製畫面文字、找登入網址用）
   setup(props, { emit }) {
-    const host = ref(null), phase = ref(props.endedNote ? 'ended' : 'starting'), note = ref(props.endedNote), soon = ref(false)
+    const host = ref(null), phase = ref(props.endedNote ? 'ended' : 'starting'), note = ref(props.endedNote), soon = ref(false), copyWarn = ref('')
     const expired = ref(Boolean(props.endedNote))   // 電腦版：離開分頁而結束（終端那一格改寫「要再看，請把上面的『終端』關掉再打開」，條上沒有鈕）
     const stateView = computed(() => remoteStateView({ phase: phase.value, note: note.value, restartInBar: !props.barInline && expired.value }))
-    const bar = computed(() => remoteBarState({ phase: phase.value, soon: soon.value, note: note.value, warn: '', main: { waiting: REMOTE_TEXT.waiting } }))
+    const bar = computed(() => remoteBarState({ phase: phase.value, soon: soon.value, note: note.value, warn: copyWarn.value, main: { waiting: REMOTE_TEXT.waiting } }))
     watch(() => (bar.value ? bar.value.level + '|' + bar.value.text + '|' + expired.value : ''), () => { if (!props.barInline) emit('status', bar.value ? { ...bar.value, restartable: expired.value } : null) }, { immediate: true })
     let id = '', term = null, offFrame = null, offEnd = null, warnTimer = 0, alive = true
     // 手機：游標那一列要看得到。follow＝使用者沒自己捲離底部；程式自己設的捲動位置不算使用者捲的（createFollow 內處理）
@@ -241,7 +198,7 @@ export const RemoteView = {
       const my = ++gen
       const wanted = () => alive && my === gen
       cleanup()
-      phase.value = 'starting'; note.value = ''; soon.value = false; expired.value = false
+      phase.value = 'starting'; note.value = ''; soon.value = false; copyWarn.value = ''; expired.value = false
       try {
         const Terminal = await loadXterm()
         if (!wanted()) return
@@ -253,8 +210,10 @@ export const RemoteView = {
           if (phase.value !== 'watching') phase.value = 'watching'
           // 窗格的欄、列數和畫面不一樣就跟著改（#903）：游標列是窗格內的列號，xterm 的列數不同時最後一列會落在別處
           const c = Number(f.meta?.cols), r = Number(f.meta?.rows)
-          if (Number.isInteger(c) && Number.isInteger(r) && c > 0 && r > 0 && (term.cols !== c || term.rows !== r) && typeof term.resize === 'function') term.resize(c, r)
-          term.write(frameToWrite(f), keepCursorVisible)   // 寫完（游標位置更新後）再調捲動位置
+          drawUnlessSelecting(term, () => {   // 選字中先不畫（#3113）
+            if (Number.isInteger(c) && Number.isInteger(r) && c > 0 && r > 0 && (term.cols !== c || term.rows !== r) && typeof term.resize === 'function') term.resize(c, r)
+            term.write(frameToWrite(f), keepCursorVisible)   // 寫完（游標位置更新後）再調捲動位置
+          })
           emit('screen', { text: String(f.text ?? ''), cols: c > 0 ? c : 0 })
         })
         offEnd = props.eventHub.subscribe(END_EVENT, e => { if (e?.id === id) finish(e.text || '') })
@@ -266,7 +225,7 @@ export const RemoteView = {
         id = r.id
         phase.value = 'waiting'
         emit('started', { ...r, machine: props.machine || props.node })
-        term = await openTerm(Terminal, remoteXtermOptions({ cols: 120, rows: 40 }), host, nextTick, () => alive)
+        term = await openTerm(Terminal, remoteXtermOptions({ cols: 120, rows: 40 }), host, nextTick, () => alive, copyNoteInto(copyWarn))
         if (!term) { stop(); if (alive) finish(REMOTE_TEXT.failed); return }
         document.addEventListener('visibilitychange', onVisible)
         follow = createCursorFollow()
@@ -293,12 +252,13 @@ export const RemoteView = {
     const refit = () => { if (term) { term.refresh?.(0, Math.max(0, (term.rows || 1) - 1)); keepCursorVisible() } }
     onMounted(() => { if (props.active && !props.endedNote) void start() })
     onBeforeUnmount(() => { alive = false; gen++; stop(); cleanup(); if (!props.barInline) emit('status', null) })
-    return { host, phase, note, soon, stateView, again: start, expire, refit, expired, TEXT: REMOTE_TEXT }
+    return { host, phase, note, soon, stateView, again: start, expire, refit, expired, copyWarn, TEXT: REMOTE_TEXT }
   },
   template: `
 <div class="term-view term-remote" :class="{ 'term-desk': !barInline }" :data-toast-anchor="phase === 'ended' ? 'chat' : null">
   <p class="term-view-ask" role="status" v-if="barInline && (phase === 'starting' || phase === 'waiting')">{{ TEXT.waiting }}</p>
   <p class="term-view-lost" role="status" v-if="barInline && soon && phase !== 'ended'">{{ TEXT.soon }}</p>
+  <p class="term-view-lost" role="alert" v-if="barInline && copyWarn">{{ copyWarn }}</p>
   <div class="term-view-screen" data-toast-anchor="chat" data-toast-edge="top" ref="host" aria-label="別台電腦上的畫面" v-show="phase === 'waiting' || phase === 'watching'"></div>
   <div class="term-remote-state" role="status" v-if="stateView && phase !== 'ended'"><p class="term-remote-state-t">{{ stateView.title }}</p><p class="term-remote-state-h">{{ stateView.hint }}</p></div>
   <p class="term-view-lost" role="status" v-if="phase === 'ended'">{{ stateView.title }}　{{ stateView.hint }}<button class="aero-btn" type="button" v-if="barInline || !expired" @click="again">{{ TEXT.again }}</button></p>
