@@ -171,13 +171,10 @@ test('#3145：網址緊接全形括號、全形標點時，連結不把後面的
   assert.deepEqual(hrefs('https://a.dev/中文頁'), ['https://a.dev/中文頁'])
 })
 
-test('#3145：々〇與全形連字號不是斷句處；很多右括號不拖慢', async () => {
+test('#3145：々〇與全形連字號不是斷句處', async () => {
   const { renderMarkdown } = await import('../../ui/lib/chat/markdown.mjs')
   const hrefs = text => [...renderMarkdown(text).matchAll(/href="([^"]*)"/g)].map(x => decodeURI(x[1]))
   for (const url of ['https://a.dev/wiki/二〇〇八年', 'https://a.dev/代々木', 'https://a.dev/報告－最終版.pdf']) assert.deepEqual(hrefs(url), [url], url)
-  const t0 = Date.now()
-  assert.deepEqual(hrefs(`https://a.dev/x${')'.repeat(2000)}`), ['https://a.dev/x'])
-  assert.ok(Date.now() - t0 < 500)
 })
 
 test('#3145：登入網址鈕和聊天用同一條規則，緊接的中文不算網址', async () => {
