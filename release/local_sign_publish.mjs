@@ -21,13 +21,12 @@ import { SiteFilesError, SITE_BASE as SHARED_SITE_BASE, buildSiteFiles, compareV
 import { verifyOnline } from './verify_online.mjs'
 import { checkRecord } from './site_record_check.mjs'
 import { listZip } from './zip_lite.mjs'
-import { publishRelease as realPublishRelease, attachToRelease as realAttachToRelease, sha256 } from './github_release.mjs'
+import { REPO, publishRelease as realPublishRelease, attachToRelease as realAttachToRelease, sha256 } from './github_release.mjs'
 import { linuxSignPublish } from './linux_publish.mjs'
 import { makeAsnCli, asnCliFail, formatPostFailedMarker } from './asn_cli.mjs'
 import { onlineAheadOfMain } from './abort_notice.mjs'
 import { EXIT_HEAD_BEHIND } from './auto_publish_core.mjs'
 
-export const REPO = 'Yooliang/asn'
 export const WORKFLOW = '.github/workflows/asn-release.yml'
 // asn-installer-signed：#2024 起 CI 的 desktop-sign 會多產這一包（GitHub 上簽好的安裝檔）。這裡只允許它存在、不使用，
 // 本機照舊下載 asn-installer-unsigned 自己簽（#2061）

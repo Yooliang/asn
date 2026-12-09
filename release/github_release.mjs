@@ -69,7 +69,7 @@ export async function attachToRelease({ version, files, gh, ghDownload, fetchFn 
   return { attached: want.map(w => w.name) }
 }
 
-async function download(fetchFn, url) {
+export async function download(fetchFn, url) {
   const res = await fetchFn(url, { headers: { 'accept-encoding': 'identity' } })
   if (!res.ok) { await res.body?.cancel?.(); throw new Error(`下載失敗（HTTP ${res.status}）：${url}`) }
   return Buffer.from(await res.arrayBuffer())
