@@ -13,9 +13,8 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { REPO, SITE_UPDATE, download, githubUrl, sha256, tagOf } from './github_release.mjs'
+import { REPO, SITE_UPDATE, download, githubUrl, realGh, sha256, tagOf } from './github_release.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 export { REPO, githubUrl }
@@ -108,8 +107,6 @@ export async function verify(manifest, { fetchFn = fetch, log = () => {} } = {})
   return { ok, bad }
 }
 
-const realGh = args => execFileSync('gh', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
-
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const mode = process.argv[2] ?? ''
   if (!['', '--apply', '--verify'].includes(mode)) { console.error(`不認得的參數：${mode}`); process.exit(2) }
@@ -120,11 +117,10 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       if (r.bad.length) { console.error(`有 ${r.bad.length} 個不一致：\n${r.bad.join('\n')}`); process.exit(1) }
       console.log(`全部一致：${r.ok.length} 個檔`)
     } else {
-      const gh = args => { try { return realGh(args) } catch (e) { throw new Error(String(e.stderr || e.message)) } }
-      const steps = plan(manifest, gh)
+      const steps = plan(manifest, realGh)
       for (const s of steps) console.log(`${tagOf(s.version)}：${s.create ? '要建 Release、' : ''}要上傳 ${s.upload.length} 個${s.skip.length ? `、已經有 ${s.skip.length} 個` : ''}`)
       if (mode === '--apply') {
-        await apply(steps, { gh, log: m => console.log(m) })
+        await apply(steps, { gh: realGh, log: m => console.log(m) })
         console.log('做完了。接著跑 --verify 確認 GitHub 上的檔全部一致')
       } else console.log('這是預覽，什麼都沒改；加 --apply 才會照做')
     }

@@ -132,7 +132,12 @@ export async function publishRelease({ version, files, notes = '', target, gh, g
   return { created: true, published: true }
 }
 
-const realGh = args => { try { return execFileSync('gh', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }) } catch (e) { throw new Error(String(e.stderr || e.message)) } }
+/** 真的跑一次 gh，回標準輸出；失敗丟的錯只取 gh 印的錯誤（沒有就取指令列），不含 input。input 走標準輸入（寫 secret 用） */
+export const realGh = (args, { input, cwd } = {}) => {
+  try {
+    return execFileSync('gh', args, { encoding: 'utf8', input, cwd, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 })
+  } catch (e) { throw new Error(String(e.stderr || e.message)) }
+}
 const realGhDownload = (version, name, dir) => realGh(['release', 'download', tagOf(version), '--repo', REPO, '--pattern', name, '--dir', dir])
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

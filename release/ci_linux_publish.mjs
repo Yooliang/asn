@@ -5,9 +5,8 @@
 // 與本機版（linux_publish.mjs）共用 linux_latest_lib.mjs 的合併邏輯與 github_release.mjs 的 attachToRelease。不讀任何金鑰；GH_TOKEN 由環境帶入。
 import fs from 'node:fs'
 import path from 'node:path'
-import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { attachToRelease, releaseState, sha256 } from './github_release.mjs'
+import { attachToRelease, releaseState, realGh, sha256 } from './github_release.mjs'
 import { StepError, bad, mergeLinuxLatest, patchLinuxLinks, appImageName, debName, bridgeNames, linuxUrl, LINUX_PLATFORM } from './linux_latest_lib.mjs'
 
 const KEYS = ['--version', '--signed-dir', '--unsigned-dir', '--index', '--latest', '--out']
@@ -78,8 +77,6 @@ export async function run(opts, { gh, fetchFn = fetch, attach = attachToRelease,
   await attach({ version, files, gh, fetchFn, log })
   return { latest: merged.latest }
 }
-
-const realGh = args => { try { return execFileSync('gh', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }) } catch (e) { throw new Error(String(e.stderr || e.message)) } }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try { await run(parseArgs(process.argv.slice(2)), { gh: realGh, log: m => console.log(m) }) } catch (e) {

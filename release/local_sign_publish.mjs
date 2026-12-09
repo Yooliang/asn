@@ -21,7 +21,7 @@ import { SiteFilesError, SITE_BASE as SHARED_SITE_BASE, buildSiteFiles, compareV
 import { verifyOnline } from './verify_online.mjs'
 import { checkRecord } from './site_record_check.mjs'
 import { listZip } from './zip_lite.mjs'
-import { REPO, publishRelease as realPublishRelease, attachToRelease as realAttachToRelease, sha256 } from './github_release.mjs'
+import { REPO, publishRelease as realPublishRelease, attachToRelease as realAttachToRelease, realGh, sha256 } from './github_release.mjs'
 import { linuxSignPublish } from './linux_publish.mjs'
 import { makeAsnCli, asnCliFail, formatPostFailedMarker } from './asn_cli.mjs'
 import { onlineAheadOfMain } from './abort_notice.mjs'
@@ -421,7 +421,7 @@ export async function localSignPublish(opts, deps) {
 // ---- 真的接線（只有直接執行才用到；測試不碰）
 function realDeps(repoRoot, env) {
   const git = args => execFileSync('git', args, { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 })
-  const gh = args => { try { return execFileSync('gh', args, { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 }) } catch (e) { throw new Error(String(e.stderr || e.message)) } }
+  const gh = args => realGh(args, { cwd: repoRoot })
   const keyDir = env.ASN_UPDATER_KEY_DIR || path.join(os.homedir(), '.asn', 'updater')
   const keyFile = path.join(keyDir, 'asn.key'), passFile = path.join(keyDir, 'asn.key.password')
   const tauriJs = path.join(repoRoot, 'app', 'node_modules', '@tauri-apps', 'cli', 'tauri.js')
