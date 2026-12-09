@@ -14,7 +14,7 @@ probe.unmount()
 if (hadVue) Object.defineProperty(globalThis, 'Vue', hadVue); else delete globalThis.Vue
 
 export const settle = async m => { for (let i = 0; i < 10; i++) { await new Promise(r => setTimeout(r, 0)); await m.nextTick() } }
-export const NAME = 'asn西川'
+export const NAME = 'asn阿藍'
 export const FAR = '2099-01-01T00:00:00Z'
 export const PAST = '2020-01-01T00:00:00Z'
 const THUMB = 'data:image/webp;base64,UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA=='
@@ -29,7 +29,7 @@ export const GRID_2 = image('55555555-5555-4555-8555-555555555555', '配電盤�
 export const OLD_FILE = file('66666666-6666-4666-8666-666666666666', '去年的合約.pdf', { expires_at: PAST })
 export const OLD_IMG = image('77777777-7777-4777-8777-777777777777', '去年的照片.webp', { expires_at: PAST })
 const F = (o = {}) => ({ id: 'M1/p1', node: 'M1', agent: 'a', nick: NAME, engine: 'claude', status: 'idle', partnerId: 'p_' + 'a'.repeat(20), ...o })
-export const DESK_DIR = 'C:\\Users\\asn西川\\Downloads\\ASN\\'
+export const DESK_DIR = 'D:\\work\\asn阿藍\\Downloads\\ASN\\'
 const OPENABLE = /\.(webp|png|jpe?g|gif|bmp|pdf|txt|md|json|log)$/i   // 假的放行清單（Rust 那份才是真的，這裡只模擬它的答案）
 
 // openable＝false：假的 Rust 對每個檔案都回 can_open: false（專測「只能開資料夾」）。

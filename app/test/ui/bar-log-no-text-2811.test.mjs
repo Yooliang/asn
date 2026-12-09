@@ -69,8 +69,8 @@ if (hadVue) Object.defineProperty(globalThis, 'Vue', hadVue); else delete global
 
 const settle = async m => { for (let i = 0; i < 8; i++) { await new Promise(r => setTimeout(r, 0)); await m.nextTick() } }
 const PID = 'p_' + 'a'.repeat(20)
-const F = (o = {}) => ({ id: 'M1/' + PID, node: 'M1', agent: 'a', nick: 'asn西川', engine: 'claude', status: 'idle', partnerId: PID, ...o })
-const V = (o = {}) => ({ id: 'v1', who: 'DESKTOP-WANG（指紋 1a2b3c4d）', window: 'asn西川', input: false, partnerId: PID, ...o })
+const F = (o = {}) => ({ id: 'M1/' + PID, node: 'M1', agent: 'a', nick: 'asn阿藍', engine: 'claude', status: 'idle', partnerId: PID, ...o })
+const V = (o = {}) => ({ id: 'v1', who: 'DESKTOP-WANG（指紋 1a2b3c4d）', window: 'asn阿藍', input: false, partnerId: PID, ...o })
 const Shell = { inheritAttrs: false, render() { return globalThis.Vue.h(ChatPane, { ...this.$attrs }) } }
 
 // 把 console.info 的 [ASN] 行經真的 installUiLog 交給假的 ui_log 指令，回收到的行；順便回條上的字

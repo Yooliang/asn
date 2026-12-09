@@ -102,8 +102,8 @@ test('#1860F 收合：只記被收起的鍵，回新清單，再按一次展開'
 })
 
 test('#1860F 控制器：view().tree 與平的 rows 同一批；確認框的主詞前綴可由外面給（別台用）', async () => {
-  const snapshot = { rows: [asn(), mux(500, 1), base({ name: '西川', partner_id: PID(SELF, '西川'), pid: 11, mux_pid: 500, by_asn: true })], known: [] }
-  const friends = [{ id: fid(SELF, '西川'), partnerId: PID(SELF, '西川'), node: SELF, agent: '西川', engine: 'claude', status: 'idle' }]   // 清單那一列與名單上的好友靠夥伴代號對上
+  const snapshot = { rows: [asn(), mux(500, 1), base({ name: '阿藍', partner_id: PID(SELF, '阿藍'), pid: 11, mux_pid: 500, by_asn: true })], known: [] }
+  const friends = [{ id: fid(SELF, '阿藍'), partnerId: PID(SELF, '阿藍'), node: SELF, agent: '阿藍', engine: 'claude', status: 'idle' }]   // 清單那一列與名單上的好友靠夥伴代號對上
   const ops = { signedIn: true, loaded: true, checking: false, machines: { [SELF]: { online: true, launcher: { profiles: [] } } } }
   const mk = prefix => createTaskManager({ api: { taskManagerList: async () => snapshot }, getFriends: () => friends, getSelfNode: () => SELF, getOpsCtx: () => ops, now: () => NOW, setTimer: () => 1, clearTimer: () => {}, state: initialState(), confirmPrefix: prefix, log: () => {} })
   const tm = mk(undefined)
@@ -115,13 +115,13 @@ test('#1860F 控制器：view().tree 與平的 rows 同一批；確認框的主�
   assert.equal(v.tree.root.statusText, '運作中')
   assert.equal(v.rows.length, 3)
   tm.ask(v.tree.groups[0].agents[0].key)
-  assert.equal(tm.view().confirm.title, '要停止「西川」的這個視窗嗎？', '這台自己不加前綴')
-  const other = mk(() => '「工作機」的')
+  assert.equal(tm.view().confirm.title, '要停止「阿藍」的這個視窗嗎？', '這台自己不加前綴')
+  const other = mk(() => '「書房電腦」的')
   other.open()
   await new Promise(r => setTimeout(r, 5))
   other.ask(other.view().tree.groups[0].agents[0].key)
-  assert.equal(other.view().confirm.title, '「工作機」的要停止「西川」的這個視窗嗎？')
-  assert.equal(confirmView(base({ name: '西川' }), [], NOW, '「X」的').title.startsWith('「X」的'), true)
+  assert.equal(other.view().confirm.title, '「書房電腦」的要停止「阿藍」的這個視窗嗎？')
+  assert.equal(confirmView(base({ name: '阿藍' }), [], NOW, '「X」的').title.startsWith('「X」的'), true)
 })
 
 test('#1860F 小字欄位：壓縮次數只有 Claude 視窗有；其他列只寫引擎、編號、記憶體、開了多久', () => {

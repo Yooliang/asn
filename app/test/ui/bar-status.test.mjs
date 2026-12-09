@@ -34,7 +34,7 @@ const make = (o = {}) => {
   return { bar, clock, logs, records }
 }
 const texts = bar => bar.list().map(x => x.text)
-const NAME = 'asn西川'
+const NAME = 'asn阿藍'
 
 // ---------- 優先級的數字 ----------
 test('優先級：集中在 BAR_PRIORITY，全部是 0～99 的整數，先後關係保留 #2177（遠端打字送不出去的紅字 > 語音 > 遠端提示 > 存檔＝失敗 > 進度 > 其他）', () => {
@@ -250,8 +250,8 @@ test('跳轉類長提示不留記錄：長按編號的「開啟 GitHub 倉庫#�
 test('固定頭尾：barTextParts 把整句拆成頭、中間、尾；頭尾對不上整句就整句當中間（不憑空出字）', () => {
   // 固定尾取自別台連線的真句子（「名字 」＋「正在遠端操控」）；固定頭目前沒有來源在用（遠端打字那一句 #2762 拿掉了），函式仍支援，這裡用假想的「前綴・」測
   const head = '前綴・', tail = '正在遠端操控'
-  const text = `${head}30家用 ${tail}`
-  assert.deepEqual(barTextParts(text, head, tail), { head, mid: '30家用 ', tail })
+  const text = `${head}客廳電腦 ${tail}`
+  assert.deepEqual(barTextParts(text, head, tail), { head, mid: '客廳電腦 ', tail })
   assert.deepEqual(barTextParts('等那台電腦回應……・1 分鐘後結束', '', '・1 分鐘後結束'), { head: '', mid: '等那台電腦回應……', tail: '・1 分鐘後結束' }, '只有尾巴也行（等待中快到期）')
   assert.deepEqual(barTextParts('一般訊息', undefined, undefined), { head: '', mid: '一般訊息', tail: '' }, '沒給頭尾＝整句是中間')
   assert.deepEqual(barTextParts(text, '別的開頭', tail), { head: '', mid: text, tail: '' }, '頭對不上')
@@ -281,9 +281,9 @@ test('固定頭尾：show 帶 head、tail 時 current() 回三段，title 與 te
 
 test('固定頭尾對不上整句：整句照畫、不拆，並寫進 console 提醒呼叫端', () => {
   const { bar, logs } = make()
-  bar.show({ key: 'x', text: '30家用 正在遠端操控', head: '別的開頭', tail: '別的結尾', seconds: 0 })
+  bar.show({ key: 'x', text: '客廳電腦 正在遠端操控', head: '別的開頭', tail: '別的結尾', seconds: 0 })
   const c = bar.current()
-  assert.deepEqual([c.head, c.mid, c.tail], ['', '30家用 正在遠端操控', ''])
+  assert.deepEqual([c.head, c.mid, c.tail], ['', '客廳電腦 正在遠端操控', ''])
   assert.ok(logs.some(l => l.includes('固定頭尾')))
 })
 

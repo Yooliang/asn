@@ -833,7 +833,7 @@
     {
      "cmd": "cloud_agent_rename",
      "args": {
-      "name": "小真",
+      "name": "阿白",
       "node": "C1"
      },
      "err": "command cloud_agent_rename not found"
@@ -3453,7 +3453,7 @@
     {
      "cmd": "cloud_agent_rename",
      "args": {
-      "name": "小真",
+      "name": "阿白",
       "node": "C1"
      },
      "err": "command cloud_agent_rename not found"

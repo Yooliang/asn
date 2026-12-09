@@ -75,7 +75,7 @@ const claudeAcct = (account, plan, node, left5, leftWeek, now) => {
 }
 const roster = (now, accounts) => ({ now: toMinute(now), accounts })
 const cloudNodes = now => ({ nodes: [
-  { id: 'C1', name: '小真', last_seen_at: new Date(now - 60_000).toISOString(), online: true },
+  { id: 'C1', name: '阿白', last_seen_at: new Date(now - 60_000).toISOString(), online: true },
   { id: 'C2', name: '虛擬機', last_seen_at: new Date(now - 5 * 3600_000).toISOString(), online: false },
   { id: 'C3', name: '新代理', last_seen_at: null, online: false },
 ] })

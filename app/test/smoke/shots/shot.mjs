@@ -53,15 +53,15 @@ export const demoMembers = [
   ] },
   { id: 'W', name: '書房電腦', kind: 'claude', agents: [
     { name: 'W-新視窗', status: 'idle', cwd_label: 'scratch' },   // 沒回報 engine：用節點 kind 推斷成 Claude
-    { name: 'W-政策', status: 'idle', cwd_label: 'demo-site', engine: 'claude' },
-    { name: 'W-日本', status: 'busy', cwd_label: 'demo-site-2', engine: 'claude' },
+    { name: 'W-網站', status: 'idle', cwd_label: 'demo-site', engine: 'claude' },
+    { name: 'W-網站二', status: 'busy', cwd_label: 'demo-site-2', engine: 'claude' },
   ] },
   { id: 'aegis', name: '示範 Aegis', kind: 'other', agents: [{ name: '阿灰', status: 'idle', cwd_label: 'aegis' }, { name: '阿金', status: 'waiting', cwd_label: 'ops' }] },
   { id: 'G', name: 'Grok 機', kind: 'grok', agents: [{ name: 'G-研究', status: 'idle', cwd_label: 'lab' }] },
 ]
 
 export const demoRooms = [
-  { id: 'room-policy', name: '示範群', created_at: '2026-10-10T00:00:00Z', last_at: '2026-10-20T07:30:00Z', last_from_name: 'W-政策', last_body: '今天的資料都補完了', members: [{}, {}, {}, {}] },
+  { id: 'room-demo', name: '示範群', created_at: '2026-10-10T00:00:00Z', last_at: '2026-10-20T07:30:00Z', last_from_name: 'W-網站', last_body: '今天的資料都補完了', members: [{}, {}, {}, {}] },
   { id: 'room-project', name: '專案討論', created_at: '2026-10-12T00:00:00Z', members: [{}, {}] },
 ]
 
@@ -74,9 +74,9 @@ export async function runShot(outDir, exe = defaultExe, { timeoutMs = 90_000, no
   const members = all.map(m => (demoAsn[m.id] ? { ...m, asn: demoAsn[m.id] } : m))
   const relay = await startFakeRelay({ node: 'H', members, rooms: demoRooms, acctRemote, claim, avatars: avatars ? { H: demoUploadUrl(), K: pngDataUrl(96, 96, (x, y) => (((x >> 4) + (y >> 4)) % 2 ? [70, 130, 200] : [250, 210, 90])) } : {} })
   if (avatars) relay.mail(3, { from_node: 'K', from_agent: 'K-ASN', to_node: 'H', to_agent: 'H-ASN', body: '嗨，我是另一台的 ASN 使用者 :)', created_at: new Date(Date.now() - 60_000).toISOString() })
-  relay.mail(1, { from_node: 'W', from_agent: 'W-政策', to_node: 'H', to_agent: 'H-ASN', body: '資料補完了，幫我看一下 (Y)\n明天要上線 :)', created_at: new Date(Date.now() - 4 * 60_000).toISOString() })
+  relay.mail(1, { from_node: 'W', from_agent: 'W-網站', to_node: 'H', to_agent: 'H-ASN', body: '資料補完了，幫我看一下 (Y)\n明天要上線 :)', created_at: new Date(Date.now() - 4 * 60_000).toISOString() })
   // 改名後的舊名：還沒過期，所以 asn.exe 也要用 inbox&agent=H-舊名 收信、對同一個名字 ack、並寫它的心跳
-  relay.mail(2, { from_node: 'W', from_agent: 'W-政策', to_node: 'H', to_agent: 'H-舊名', body: '這封是寄給改名前的名字', created_at: new Date(Date.now() - 2 * 60_000).toISOString() })
+  relay.mail(2, { from_node: 'W', from_agent: 'W-網站', to_node: 'H', to_agent: 'H-舊名', body: '這封是寄給改名前的名字', created_at: new Date(Date.now() - 2 * 60_000).toISOString() })
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'asn-shot-'))
   const env = {
     ...process.env, ASN_RELAY_URL: relay.url, ASN_RELAY_ID: 'H', ASN_RELAY_KEY: FAKE_KEY, ASN_RELAY_ANON_KEY: signedIn ? 'fake-anon-key' : '',   // 登入相關的動作要有 anon；其他情境維持空的
