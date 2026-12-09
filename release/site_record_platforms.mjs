@@ -13,8 +13,8 @@ import { execFileSync } from 'node:child_process'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import path from 'node:path'
 import { makeAsnCli, asnCliFail } from './asn_cli.mjs'
+import { REPO } from './github_release.mjs'
 
-export const REPO = 'Yooliang/asn'
 export const PLATFORM_ORDER = ['官網', 'Linux', 'Play']
 const VERSION_RE = /^\d{1,4}\.\d{1,4}\.\d{1,4}$/
 
