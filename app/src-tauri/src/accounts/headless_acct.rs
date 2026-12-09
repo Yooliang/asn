@@ -55,8 +55,22 @@ pub fn unreadable_line(login: &Login) -> Option<String> {
 /// 無視窗版的帳號背景工作：定時回報帳號清單、取別台送來的切換指令並執行。`data_dir` 放取走記錄與許可設定
 pub async fn run(relay: Arc<Relay>, log: Arc<BridgeLog>, data_dir: std::path::PathBuf) {
     let log2 = log.clone();
-    let incoming = crate::acct_remote::run_incoming(relay.clone(), data_dir, crate::acct_remote::ASK_NO_SCREEN, move |l| log2.line(&l), || {});
+    // 遠端管理總開關（bridge 設定的 allow_remote_launch，預設關）：每一輪取之前重讀，關著就不取、也不碰網路（與自我更新、看畫面同一條原則）
+    let gate_dir = data_dir.clone();
+    let incoming = crate::acct_remote::run_incoming_gated(relay.clone(), data_dir, crate::acct_remote::ASK_NO_SCREEN, move |l| log2.line(&l), || {}, move || remote_on(&gate_dir));
     tokio::join!(report_loop(relay, log), incoming);
+}
+
+/// 這台有沒有開遠端管理（bridge 設定的總開關）。每次都重讀，開關改了不用重開橋
+pub fn remote_on(work_dir: &Path) -> bool {
+    crate::bridge::read_settings(work_dir).allow_remote_launch
+}
+
+/// 讀登入與帳號庫，組成要回報的清單。`library` 正式是 `claude_accounts::local_list`（持帳號鎖讀），測試給指到暫存資料夾的
+pub fn gather(home: &Path, cfg_env: Option<OsString>, library: impl FnOnce() -> Vec<AccountInfo>) -> (Login, Vec<AccountInfo>) {
+    let login = read_in(home, cfg_env);
+    let list = accounts_with_library(&login, library());
+    (login, list)
 }
 
 /// 定時回報：啟動後 5 秒起每 5 分鐘一次（同電腦版）。失敗也繼續，下一輪再試
@@ -66,7 +80,7 @@ async fn report_loop(relay: Arc<Relay>, log: Arc<BridgeLog>) {
     crate::acct_remote::report_loop(Duration::from_secs(5), Duration::from_secs(300), move || {
         let (relay, log, report_log, last) = (relay.clone(), log.clone(), report_log.clone(), last_unreadable.clone());
         async move {
-            let (login, library) = tokio::task::spawn_blocking(|| (read_in(&claude_accounts::claude_home(), std::env::var_os("CLAUDE_CONFIG_DIR")), claude_accounts::local_list())).await.map_err(|e| {
+            let (login, accounts) = tokio::task::spawn_blocking(|| gather(&claude_accounts::claude_home(), std::env::var_os("CLAUDE_CONFIG_DIR"), claude_accounts::local_list)).await.map_err(|e| {
                 let msg = format!("讀不到這台的 Claude 登入（背景工作失敗）：{e}");
                 log.line(&msg);
                 msg
@@ -79,7 +93,7 @@ async fn report_loop(relay: Arc<Relay>, log: Arc<BridgeLog>) {
                 }
                 *last.lock().unwrap_or_else(|e| e.into_inner()) = now;
             }
-            let r = crate::acct_remote::report(&relay, &accounts_with_library(&login, library), None, &HashMap::new(), &[], &[], &[], false, (None, Sub::Unknown), &|l| log.line(&l)).await;
+            let r = crate::acct_remote::report(&relay, &accounts, None, &HashMap::new(), &[], &[], &[], false, (None, Sub::Unknown), &|l| log.line(&l)).await;
             if let Some(l) = report_log.lock().unwrap_or_else(|e| e.into_inner()).line(&r) {
                 log.line(&l);
             }
@@ -183,5 +197,38 @@ mod tests {
             assert_eq!(got.len(), 1);
             assert!(!got[0].current);
         }
+    }
+    /// 帳號庫回報（#3166）：真的登入檔（含假權杖）存進真的帳號庫，回報內容有庫裡的帳號、沒有任何權杖
+    #[test]
+    fn 帳號庫裡的帳號都回報_使用中的標出來_內容沒有權杖() {
+        let home = tempfile::tempdir().unwrap();
+        let login_as = |email: &str, uuid: &str, tag: &str| {
+            std::fs::create_dir_all(home.path().join(".claude")).unwrap();
+            std::fs::write(home.path().join(".claude/.credentials.json"), format!(r#"{{"claudeAiOauth":{{"accessToken":"sk-ant-oat01-SECRET{tag}","refreshToken":"sk-ant-ort01-SECRET{tag}","subscriptionType":"max"}}}}"#)).unwrap();
+            std::fs::write(home.path().join(".claude.json"), format!("{{\n  \"oauthAccount\": {{\n    \"accountUuid\": \"{uuid}\",\n    \"emailAddress\": \"{email}\"\n  }}\n}}\n")).unwrap();
+        };
+        login_as("one@example.com", "11111111-1111-4111-8111-111111111111", "A");
+        claude_accounts::save_current(home.path()).unwrap();
+        login_as("two@example.com", "22222222-2222-4222-8222-222222222222", "B");
+        claude_accounts::save_current(home.path()).unwrap();
+        let (login, list) = gather(home.path(), None, || claude_accounts::list(home.path()));
+        assert_eq!(login, Login::In("two@example.com".into()));
+        let body = crate::acct_remote::build_report(&list, None);
+        let rows: Vec<(String, bool)> = body["accounts"].as_array().unwrap().iter().map(|r| (r["email"].as_str().unwrap().to_string(), r["current"].as_bool().unwrap())).collect();
+        assert!(rows.contains(&("one@example.com".into(), false)) && rows.contains(&("two@example.com".into(), true)), "{rows:?}");
+        let text = body.to_string();
+        for secret in ["SECRET", "sk-ant", "accessToken", "refreshToken", "11111111-1111", "22222222-2222"] {
+            assert!(!text.contains(secret), "回報內容不該含 {secret}：{text}");
+        }
+    }
+
+    #[test]
+    fn 遠端管理總開關_每次重讀_預設關() {
+        let d = tempfile::tempdir().unwrap();
+        assert!(!remote_on(d.path()), "沒設定過＝關");
+        crate::bridge::update_settings(d.path(), |s| s.allow_remote_launch = true).unwrap();
+        assert!(remote_on(d.path()));
+        crate::bridge::update_settings(d.path(), |s| s.allow_remote_launch = false).unwrap();
+        assert!(!remote_on(d.path()), "關回去下一次就生效");
     }
 }

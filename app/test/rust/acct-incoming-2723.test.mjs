@@ -43,10 +43,14 @@ test('畫面來讀只讀背景手上的，不自己去後台取', () => {
 })
 
 test('取指令只有一份迴圈（run_incoming）：電腦版與無視窗版各從一個地方呼叫，沒有畫面時用「不等確認」的收法（#3166）', () => {
-  const callers = rustFiles('.').filter(f => !/tests?\.rs$|\/incoming\.rs$/.test(f) && /\btake_incoming\(|\bstart_acct_incoming\(|\brun_incoming\(/.test(code(f))).sort()
+  const callers = rustFiles('.').filter(f => !/tests?\.rs$|\/incoming\.rs$/.test(f) && /\btake_incoming\(|\bstart_acct_incoming\(|\brun_incoming\(|\brun_incoming_gated\(/.test(code(f))).sort()
   assert.deepEqual(callers, ['accounts/headless_acct.rs', 'lib/quota_cmds.rs', 'lib/setup.rs'])
   assert.match(code('lib/quota_cmds.rs'), /run_incoming\([^\n]*ASK_ON_SCREEN/, '電腦版：掛著等畫面來讀')
-  assert.match(code('accounts/headless_acct.rs'), /run_incoming\([^\n]*ASK_NO_SCREEN/, '無視窗版：沒有畫面，要確認的當場回報，不自動放行')
+  const headless = code('accounts/headless_acct.rs')
+  assert.match(headless, /run_incoming_gated\([^\n]*ASK_NO_SCREEN/, '無視窗版：沒有畫面，要確認的當場回報，不自動放行')
+  assert.match(headless, /run_incoming_gated\([^\n]*remote_on\(/, '無視窗版每一輪取之前要看遠端管理總開關')
+  assert.match(fnBody(headless, 'pub fn remote_on('), /read_settings\([^)]*\)\.allow_remote_launch/, '總開關讀 bridge 設定的 allow_remote_launch（預設關）')
+  assert.match(headless, /gather\([^\n]*claude_accounts::local_list\)/, '帳號回報要放帳號庫的清單，不是只放登入中的')
   assert.doesNotMatch(code('accounts/headless_acct.rs'), /\btake_incoming\(|\bapply_with\(|\bgive_up_unread/, '無視窗版不自己另寫取指令或放行')
   // 反向：呼叫端不准用 incoming_round 加自己的 sleep 另寫一圈迴圈（同時留著 run_incoming 也不行）
   for (const f of ['lib/quota_cmds.rs', 'accounts/headless_acct.rs']) assert.doesNotMatch(code(f), /\bincoming_round\(|tokio::time::sleep/, `${f} 不自己寫迴圈`)

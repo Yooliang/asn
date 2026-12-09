@@ -75,7 +75,11 @@ pub async fn take_incoming(relay: &Relay, data_dir: &Path, switch_of: impl Fn(&s
 /// 取指令迴圈的一輪：取一次；取不到的原因同一句只交給 `log` 一次（恢復後再失敗會再交）；有新要確認的或剛切好的就叫 `notify`；
 /// 要確認的指令掛了 `ask.wait` 還沒有畫面來讀就放棄並回報失敗（`give_up_unread_with`）。
 /// 電腦版、無視窗版與測試共用這一份；`switch_of` 與 `ask` 正式是 `local_switch_of` 與 `ASK_ON_SCREEN`／`ASK_NO_SCREEN`，測試給假的
-pub(crate) async fn incoming_round(relay: &std::sync::Arc<Relay>, data_dir: &Path, switch_of: impl Fn(&str) -> Switch, ask: AskPolicy, last_fail: &Mutex<String>, log: &(dyn Fn(String) + Send + Sync), notify: &(dyn Fn() + Send + Sync)) -> Result<(), String> {
+pub(crate) async fn incoming_round(relay: &std::sync::Arc<Relay>, data_dir: &Path, switch_of: impl Fn(&str) -> Switch, ask: AskPolicy, last_fail: &Mutex<String>, log: &(dyn Fn(String) + Send + Sync), notify: &(dyn Fn() + Send + Sync), gate: &(dyn Fn() -> bool + Send + Sync)) -> Result<(), String> {
+    // 這一輪不取（無視窗版的遠端管理總開關關著）：不碰網路、不動取走記錄
+    if !gate() {
+        return Ok(());
+    }
     let r = take_incoming(relay, data_dir, switch_of).await;
     let fail = r.as_ref().err().cloned().unwrap_or_default();
     if std::mem::replace(&mut *last_fail.lock().unwrap_or_else(|e| e.into_inner()), fail.clone()) != fail && !fail.is_empty() {
@@ -97,11 +101,16 @@ pub(crate) async fn incoming_round(relay: &std::sync::Arc<Relay>, data_dir: &Pat
 
 /// 取指令迴圈（啟動後 5 秒起每 `INCOMING_EVERY` 一次，門鈴響 `INCOMING_WAKE` 立刻取）。不會結束，呼叫端 spawn 它
 pub async fn run_incoming(relay: std::sync::Arc<Relay>, data_dir: std::path::PathBuf, ask: AskPolicy, log: impl Fn(String) + Send + Sync + 'static, notify: impl Fn() + Send + Sync + 'static) {
+    run_incoming_gated(relay, data_dir, ask, log, notify, || true).await
+}
+
+/// 同上，每一輪取之前先問 `gate`：回 false 這一輪就不取（無視窗版傳「遠端管理總開關有沒有開」，電腦版用上面那個，恆為真）
+pub async fn run_incoming_gated(relay: std::sync::Arc<Relay>, data_dir: std::path::PathBuf, ask: AskPolicy, log: impl Fn(String) + Send + Sync + 'static, notify: impl Fn() + Send + Sync + 'static, gate: impl Fn() -> bool + Send + Sync + 'static) {
     let last_fail = std::sync::Arc::new(Mutex::new(String::new()));
-    let (log, notify) = (std::sync::Arc::new(log), std::sync::Arc::new(notify));
+    let (log, notify, gate) = (std::sync::Arc::new(log), std::sync::Arc::new(notify), std::sync::Arc::new(gate));
     report_loop_with(&INCOMING_WAKE, Duration::from_secs(5), INCOMING_EVERY, move || {
-        let (relay, data_dir, last_fail, log, notify) = (relay.clone(), data_dir.clone(), last_fail.clone(), log.clone(), notify.clone());
-        async move { incoming_round(&relay, &data_dir, local_switch_of, ask, &last_fail, &*log, &*notify).await }
+        let (relay, data_dir, last_fail, log, notify, gate) = (relay.clone(), data_dir.clone(), last_fail.clone(), log.clone(), notify.clone(), gate.clone());
+        async move { incoming_round(&relay, &data_dir, local_switch_of, ask, &last_fail, &*log, &*notify, &*gate).await }
     })
     .await
 }
