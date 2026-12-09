@@ -74,7 +74,7 @@ export default {
   ],
   'app/ui/pages/list/list.html': [
     { op: 'match', pat: /a\.quotaText/, why: '接線：電腦打開「設備」或「帳號」讀一次、開著時跟 5 分鐘排程一起讀；手機用 android_acct_roster、進頁讀一次', from: 'account-roster.test.mjs:443', lf: true },
-    { op: 'match', pat: /<span class="dp xs room-av/, why: '群組列表：未讀徽章垂直置中、不被拉長；大頭像與個人名單同一個 dp xs 尺寸', from: 'actionbar.test.mjs:109' },
+    { op: 'match', pat: /<asn-room-avatar :name="x\.room\.name"/, why: '群組列表：未讀徽章垂直置中、不被拉長；大頭像與個人名單同一個 dp xs 尺寸', from: 'actionbar.test.mjs:109', msg: '群組頭像走共用元件（#3003），dp xs 尺寸由 unread-group-desk-3003 測' },
     { op: 'match', pat: /<asn-avatar :src="avOf\(c\)" :friend="c" :status="g\.kind === 'archived' \? 'offline' : c\.status"/, why: '群組列表：未讀徽章垂直置中、不被拉長；大頭像與個人名單同一個 dp xs 尺寸', from: 'actionbar.test.mjs:110', msg: '個人名單用統一頭像（預設 xs，同 dp xs 尺寸；已封存群組一律灰）' },
     { op: 'notMatch', pat: /room-ic/, why: '群組列表：未讀徽章垂直置中、不被拉長；大頭像與個人名單同一個 dp xs 尺寸', from: 'actionbar.test.mjs:111' },
     { op: 'match', pat: /@contextmenu\.prevent="g\.kind !== 'archived' && openDeviceMenu/, why: '接線：電腦版右鍵與手機「⋯」只用 manageItems；已封存另成群組；取消封存有入口；介面名單與 Rust 指令', from: 'archive.test.mjs:100', msg: '已封存群組標題沒有設備選單', lf: true },
@@ -85,7 +85,7 @@ export default {
     { op: 'match', pat: /menu-title[^<]*>\{\{ buddyMenuTitle \}\}/, why: '接線：電腦版對話名單依釘選排序、右鍵一對一與群組都有選單、存進 asn-me.json 的 chatPins', from: 'chat-pins.test.mjs:242', msg: '選單最上面是名稱' },
     { op: 'match', pat: /buddyMenuTogglePin/, why: '接線：電腦版對話名單依釘選排序、右鍵一對一與群組都有選單、存進 asn-me.json 的 chatPins', from: 'chat-pins.test.mjs:243' },
     { op: 'match', pat: /:pinned="isChatPinned\(x\.id\)"/, why: '接線：電腦版對話名單依釘選排序、右鍵一對一與群組都有選單、存進 asn-me.json 的 chatPins', from: 'chat-pins.test.mjs:244' },
-    { op: 'match', pat: /<pin-dot v-if="isChatPinned\(x\.id\)">/, why: '接線：電腦版對話名單依釘選排序、右鍵一對一與群組都有選單、存進 asn-me.json 的 chatPins', from: 'chat-pins.test.mjs:245', msg: '群組頭像也有徽章' },
+    { op: 'match', pat: /<asn-room-avatar :name="x\.room\.name" :pinned="isChatPinned\(x\.id\)">/, why: '接線：電腦版對話名單依釘選排序、右鍵一對一與群組都有選單、存進 asn-me.json 的 chatPins', from: 'chat-pins.test.mjs:245', msg: '群組頭像也有徽章' },
     { op: 'match', pat: /name="device-acct"[^>]*:disabled="a\.current \|\| a\.incomplete/, why: '畫面接線：切換按鈕在登入不完整時反灰，並寫出標籤與原因', from: 'claude-login-incomplete.test.mjs:78', msg: '遠端切換對話框的選項', lf: true },
     { op: 'has', pat: '{{ a.incompleteReason }}', why: '畫面接線：切換按鈕在登入不完整時反灰，並寫出標籤與原因', from: 'claude-login-incomplete.test.mjs:79', lf: true },
     { op: 'match', pat: /<option value="">不指定（照預設）<\/option>\s*<option v-for="m in launchModel\.models"/, why: '隱藏的型號不在清單：解析只認 list（後端 Rust 測試鎖住）；前端對後端給的清單原樣列、第一項是不指定', from: 'codex-model-2353d.test.mjs:43', lf: true },
