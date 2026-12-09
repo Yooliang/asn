@@ -1,0 +1,144 @@
+import { FOURTH_SLOT } from '../mobile/mobile.mjs'
+import { fourthExpired, fourthOnNotice, normalizePage, pageLayers, pageTabName } from '../mobile/mobile-fourth.mjs'
+import { pageTitle } from '../mobile/mobile-nav.mjs'
+import { createHistoryGate } from '../core/history-gate.mjs'
+
+export const NARROW_PAGE = 'narrow-page'
+export const FOURTH_CHECK_MS = 15_000
+
+const KEY = 'asnNarrow'
+const record = depth => ({ [KEY]: NARROW_PAGE, depth })
+const depthOf = s => (s?.[KEY] === NARROW_PAGE && Number.isInteger(s.depth) && s.depth > 0 ? s.depth : 0)
+
+export const narrowFourthState = () => ({ fourth: null, viewing: false })
+
+export const narrowFourthLabel = (fourth, titleOf = pageTitle) => (fourth?.page ? pageTabName(fourth.page) || titleOf(fourth.page) : null)
+
+export function createNarrowFourth({ history, st, isNarrow, column, showList, now = () => Date.now() }) {
+  const gate = createHistoryGate(history)
+  let held = 0
+  let inflight = []
+  let drained = []
+
+  const sent = () => inflight.reduce((a, b) => a + b, 0)
+  const busy = () => gate.busy() || inflight.length > 0
+  const whenSettled = () => (inflight.length ? new Promise(resolve => drained.push(resolve)) : gate.whenSettled())
+
+  function request(steps) {
+    inflight.push(steps)
+    history.go(-steps)
+  }
+
+  function drain() {
+    if (inflight.length) inflight.shift()
+    if (inflight.length || !drained.length) return
+    const waiting = drained
+    drained = []
+    for (const resolve of waiting) resolve()
+  }
+
+  function show() {
+    const layers = pageLayers(st.fourth?.page)
+    if (!layers.length) return false
+    for (let i = 1; i <= layers.length; i++) history.pushState(record(i), '')
+    held = layers.length
+    st.fourth = { ...st.fourth, leftAt: 0 }
+    st.viewing = true
+    return true
+  }
+
+  function finish(then) {
+    if (then.close) st.fourth = null
+    if (then.page) { st.fourth = { page: then.page, leftAt: 0 }; show() }
+    if (then.run) then.run()
+  }
+
+  function leave(then = {}) {
+    if (busy()) return false
+    if (!st.viewing || held < 1) { st.viewing = false; held = 0; finish(then); return true }
+    gate.go(then, -held)
+    return true
+  }
+
+  function open(raw) {
+    const page = normalizePage(raw)
+    if (!page || busy() || !isNarrow() || column() !== 'list') return false
+    if (st.viewing) return leave({ page })
+    st.fourth = { page, leftAt: 0 }
+    showList()
+    return show()
+  }
+
+  function resume() {
+    if (!st.fourth || st.viewing || busy() || !isNarrow() || column() !== 'list') return false
+    return show()
+  }
+
+  function back() {
+    if (!st.viewing || gate.busy() || sent() >= held) return false
+    request(1)
+    return true
+  }
+
+  function close() {
+    if (!st.viewing || busy() || held < 1) return false
+    request(held)
+    return true
+  }
+
+  function pushLayer(raw, { replace = false } = {}) {
+    const page = normalizePage(raw)
+    if (!page || !st.viewing || busy()) return false
+    if (replace && held > 1) history.replaceState(record(held), '')
+    else { history.pushState(record(held + 1), ''); held++ }
+    st.fourth = { ...st.fourth, page }
+    return true
+  }
+
+  function onPop(state) {
+    land(depthOf(state))
+    drain()
+    gate.settle()
+  }
+
+  function land(depth) {
+    const then = gate.take()
+    if (then) {
+      held = 0
+      st.viewing = false
+      if (st.fourth) st.fourth = { ...st.fourth, leftAt: now() }
+      finish(then)
+      return
+    }
+    if (!isNarrow()) return
+    if (st.viewing) {
+      if (depth >= held) return
+      if (depth === 0) { held = 0; st.viewing = false; st.fourth = null; return }
+      held = depth
+      st.fourth = { ...st.fourth, page: pageLayers(st.fourth.page)[depth - 1] }
+      return
+    }
+    const layers = pageLayers(st.fourth?.page)
+    if (depth > 0 && layers.length >= depth && column() === 'list') {
+      held = depth
+      st.fourth = { ...st.fourth, page: layers[depth - 1], leftAt: 0 }
+      st.viewing = true
+    }
+  }
+
+  function check(keep) {
+    if (st.viewing || !fourthExpired(st.fourth, now(), keep)) return false
+    st.fourth = null
+    return true
+  }
+
+  function noticeArrived() {
+    if (!st.fourth || st.viewing) return false
+    st.fourth = fourthOnNotice(st.fourth)
+    return st.fourth === null
+  }
+
+  const holds = () => !!st.fourth
+
+  return { open, resume, back, close, leave, pushLayer, onPop, check, noticeArrived, holds, held: () => held, busy, whenSettled, SLOT: FOURTH_SLOT }
+}

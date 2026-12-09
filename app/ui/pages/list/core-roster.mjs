@@ -20,6 +20,7 @@ import { avatarSrc, isAvatarDataUrl, selfAvatarSrc } from '../../lib/avatar/avat
 import { normalizeLook, normalizeMode, normalizeSize, chatShown } from '../../lib/roster/merge.mjs'
 import { narrowShell, onDesktopResize } from '../../lib/roster/narrow-shell.mjs'
 import { createNarrowBack } from '../../lib/roster/narrow-back.mjs'
+import { createNarrowFourth, narrowFourthState } from '../../lib/roster/narrow-fourth.mjs'
 import { normalizeSession, snapshotSession } from '../../lib/chat/session.mjs'
 import { normalizePinned } from '../../lib/roster/ctabs.mjs'
 import { plainMessage } from '../../lib/notice/plain-errors.mjs'
@@ -151,8 +152,19 @@ export const narrowBack = createNarrowBack({
   showList: () => { pane.showList = true },
   showChat: () => { pane.showList = false },
 })
-export const enterChatPane = narrowBack.enter
-window.addEventListener('popstate', e => narrowBack.onPop(e.state))
+export const narrowFourthSt = reactive(narrowFourthState())
+export const narrowFourth = createNarrowFourth({
+  history: window.history,
+  st: narrowFourthSt,
+  isNarrow: () => narrowNow().narrow,
+  column: () => narrowNow().column,
+  showList: () => { pane.showList = true },
+})
+export const enterChatPane = () => {
+  if (!narrowFourthSt.viewing) { narrowBack.enter(); return }
+  if (!narrowFourth.leave({ run: narrowBack.enter })) void narrowFourth.whenSettled().then(enterChatPane)
+}
+window.addEventListener('popstate', e => { narrowBack.onPop(e.state); narrowFourth.onPop(e.state) })
 // 實際生效的頭像模式與文字底色（LINE 風格固定、其他外觀照使用者的值）。只用來「讀」；存檔與設定頁仍是 ui.dpMode／ui.bubble 自己的值，不會被洗掉
 export const lookNow = computed(() => effectiveLook(skin.value, { dpMode: ui.dpMode, bubble: ui.bubble }))
 export const sizes = reactive({ split: normalizeSize(savedMe.splitSize, 'split'), merged: normalizeSize(savedMe.mergedSize, 'merged'), guide: normalizePanelSize(savedMe.guideSize), setting: normalizePanelSize(savedMe.settingSize) })   // guide／setting＝分離模式兩扇視窗的大小
