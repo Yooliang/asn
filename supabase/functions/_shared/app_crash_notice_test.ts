@@ -8,8 +8,17 @@ const code = start >= 0 ? src.slice(start, src.indexOf("\n  }\n", start)) : "";
 
 Deno.test("app_crash_notice：POST 動作存在，只呼叫一支 RPC，參數只有節點", () => {
   assert(start >= 0, "找不到 app_crash_notice 動作");
-  assertEquals((code.match(/db\.rpc\(/g) ?? []).length, 1);
+  // 只算「直接呼叫資料庫函式」（函式名是字串）；推播那一行裡轉傳 rpc 的包裝不算
+  assertEquals((code.match(/db\.rpc\("/g) ?? []).length, 1);
   assert(code.includes('db.rpc("asn_relay_app_crash_notice", { p_node: me.id })'));
+});
+
+Deno.test("app_crash_notice：通知真的寄出了才推播，沿用夥伴在等你那一種（固定文字），收件人只由伺服器端用金鑰所屬節點查", () => {
+  const pushes = [...code.matchAll(/notifyPush\(\{.*?, fcm \}, "(\w+)", ([^)]*)\)/g)].map((m) => [m[1], m[2].trim()]);
+  assertEquals(pushes, [["waiting", "me.id, null"]]);
+  assert(code.includes('if (data?.notify === "sent") signal.background(notifyPush('), "只有 notify=sent 才推，而且放背景跑，不拖慢也不影響回應");
+  assert(code.indexOf("await ring(t)") < code.indexOf("notifyPush("), "先敲門鈴，再推播");
+  assertEquals(code.includes("p_user"), false, "不自己組收件人");
 });
 
 Deno.test("app_crash_notice：不讀請求內容、不碰 kind，錯誤碼與 outbox_bad_notice 一致", () => {
