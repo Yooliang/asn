@@ -6,6 +6,7 @@ import path from 'node:path'
 import {
   ackEntry,
   cleanWindowName,
+  MAX_NAME,
   RESPONSIVE_NOTE,
   formatInjection,
   nextEntries,
@@ -33,7 +34,7 @@ test('視窗名：ASN_PI_NAME > pi 工作階段名 > pi-資料夾名；清掉控
   assert.equal(resolveWindowName({ env: {}, sessionName: '  ', cwd: '/home/u/proj/' }), 'pi-proj')
   assert.equal(resolveWindowName({ env: {}, cwd: '' }), 'pi')
   assert.equal(cleanWindowName('a/b\nc\u0007d'), 'a-b c d')
-  assert.equal(cleanWindowName('x'.repeat(100)).length, 40)
+  assert.equal(cleanWindowName('x'.repeat(100)).length, MAX_NAME)   // 上限引用外掛自己的 MAX_NAME；夥伴名字上限只有一個數字，守門 partner-name-max 鎖四處一致
 })
 
 test('sessionId 只收一般字元，不能當路徑跳出去', () => {
