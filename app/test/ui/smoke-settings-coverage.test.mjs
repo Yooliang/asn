@@ -19,6 +19,9 @@ const deskNames = SETTING_CATS.flatMap(c => SKINS.map(k => `list-set-${c.key}-${
 const phoneNames = MOBILE_SETTING_KEYS.flatMap(k => SKINS.map(sk => `m-set-${k}-${sk}`))
 const phone360 = PHONE_360.map(k => `m-set-${k}-360`)
 const stateNames = STATE_CATS.flatMap(c => STATES.filter(st => !(`${c}:${st}` in SET_STATE_GAPS)).flatMap(st => [`list-set-${c}-${st}`, `m-set-${c}-${st}`]))
+// 電腦窄版（階段 3b，#3182）：整合模式視窗 360 寬（窄版門檻 520 以下），每一類 × 三套外觀。名稱不用「-360」結尾：上面推外觀用的是名稱最後一段
+const NARROW_W = 360
+const narrowNames = SETTING_CATS.flatMap(c => SKINS.map(k => `list-set-narrow-${c.key}-${k}`))
 
 test('分類來源：電腦 13 類、手機 9 類、手機的類都在電腦那份裡（來源改了這支要跟著看）', () => {
   assert.equal(SETTING_CATS.length, 13)
@@ -39,6 +42,30 @@ test('覆蓋清單：每一類 × 三套外觀（電腦 900、手機 412）、�
   for (const n of phone360) { const s = byName.get(n); assert.equal(s.page, 'pages/m/m.html', n); assert.equal(s.width, 360, n); assert.equal(s.state.skin ?? 'aero', 'aero', n) }
 })
 
+test('電腦窄版：每一類 × 三套外觀共 39 個，360 寬、整合模式、帶窄版探測；外觀取自名稱最後一段；不跟 900 寬的情境混用名稱', () => {
+  assert.equal(narrowNames.length, 39)
+  const missing = narrowNames.filter(n => !byName.has(n))
+  assert.deepEqual(missing, [], `少了這些電腦窄版設定情境：${missing.join('、')}`)
+  for (const n of narrowNames) {
+    const s = byName.get(n)
+    assert.equal(s.page, 'pages/list/list.html', n)
+    assert.equal(s.width, NARROW_W, n)
+    assert.ok(s.width < 520, `${n} 的寬度要在窄版門檻（520）以下`)
+    assert.equal(s.probe.mode, 'desk', n)
+    assert.equal(s.probe.narrow, true, `${n} 的探測要帶 narrow（才會跑「進、退、再進」那一段）`)
+    assert.equal(s.state.skin ?? 'aero', n.split('-').pop(), n)
+    // 存檔是整合模式、停在該類：窄版只在整合模式才存在（分離模式的視窗不看寬度）
+    const me = JSON.parse(tableFor(s).store_load.values.me)
+    assert.equal(me.winMode, 'merged', `${n} 要是整合模式`)
+    assert.equal(me.session.panel.setting, n.split('-')[3], `${n} 的存檔沒有停在那一類`)
+  }
+  // 900 寬的電腦與手機情境都不帶窄版探測（窄版那一段只跑在 360 寬）
+  for (const n of [...deskNames, ...phoneNames, ...phone360, ...stateNames]) assert.ok(!byName.get(n).probe.narrow, `${n} 不該帶窄版探測`)
+  // 窄版探測的內容：真的有「返回名單」「設定分頁」「設定清單那一列」三個動作，而且只有帶 narrow 的情境才有
+  const withNarrow = probeSource(byName.get('list-set-narrow-me-aero').probe), without = probeSource(byName.get('list-set-me-aero').probe)
+  for (const part of ['返回名單', '從設定清單點進去後', '字被裁掉', '字被省略號截掉', '跑出視窗']) { assert.ok(withNarrow.includes(part), `窄版探測少了「${part}」`); assert.ok(!without.includes(part), `一般探測不該有「${part}」`) }
+})
+
 test('多狀態：設備、帳號、雲端代理三類的每個狀態，不是有情境就是有寫明做不出來的原因（沒有第三種）', () => {
   for (const c of STATE_CATS) for (const st of STATES) {
     const key = `${c}:${st}`
@@ -53,7 +80,7 @@ test('多狀態：設備、帳號、雲端代理三類的每個狀態，不是�
 })
 
 test('新增的情境全部帶 shot、探測（等標題＋代表字）、特徵選擇器；名稱不重複；接在既有情境後面', () => {
-  const all = [...deskNames, ...phoneNames, ...phone360, ...stateNames]
+  const all = [...deskNames, ...phoneNames, ...phone360, ...stateNames, ...narrowNames]
   assert.equal(new Set(all).size, all.length, '應有的情境名不重複')
   assert.equal(SET_SCENARIOS.length, all.length, '設定頁基準情境的總數跟覆蓋清單算的不同（多了或少了情境）')
   assert.deepEqual(SET_SCENARIOS.map(s => s.name).sort(), [...all].sort())
@@ -72,7 +99,7 @@ test('新增的情境全部帶 shot、探測（等標題＋代表字）、特徵
 })
 
 test('標題斷言：電腦是「設定：<分類名>」、手機是內頁標題（分類名），都從來源的 title 算，不寫死', () => {
-  for (const c of SETTING_CATS) for (const k of SKINS) assert.equal(byName.get(`list-set-${c.key}-${k}`).probe.heading, `設定：${c.title}`)
+  for (const c of SETTING_CATS) for (const k of SKINS) { assert.equal(byName.get(`list-set-${c.key}-${k}`).probe.heading, `設定：${c.title}`); assert.equal(byName.get(`list-set-narrow-${c.key}-${k}`).probe.heading, `設定：${c.title}`) }
   for (const k of MOBILE_SETTING_KEYS) for (const sk of SKINS) { const p = byName.get(`m-set-${k}-${sk}`).probe; assert.equal(p.heading, mobileSettingTitle(k)); assert.equal(p.row, mobileSettingTitle(k)) }
   // 設定類彼此標題不同，才能分辨「畫的是別類」
   assert.equal(new Set(SETTING_CATS.map(c => c.title)).size, SETTING_CATS.length)
