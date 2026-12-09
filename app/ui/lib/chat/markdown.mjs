@@ -5,6 +5,7 @@
 //      沒有任何一條路徑能把原文的 HTML 原樣帶進輸出。
 //   2. 輸出再過一次白名單淨化（sanitize）：標籤、屬性、連結協定逐一檢查，有任何一項不合就整則退回「跳脫成純文字」。
 // 不支援圖片（避免外連追蹤）；連結只准 http／https／mailto，點擊由外層攔下、改用系統瀏覽器開。
+import { BARE_URL } from './bare-url.mjs'
 import { emo, esc } from './text.mjs'
 
 const MAX_LEN = 60000          // 超過就不做 Markdown（退回純文字），避免長訊息卡畫面
@@ -43,18 +44,20 @@ const spend = cells => {
   if (cellsLeft < 0 || Date.now() > deadline) throw new RangeError('內容太多，改用純文字')
 }
 
-// 裸網址的唯一寫法（念訊息時拿掉網址也用它）：空白、少數符號與全形標點就停，中文字本身不停（中文網域、中文路徑）
-export const BARE_URL = /https?:\/\/[^\s<>\"'`\\\u2018-\u201F\u2014\u2026\u3000-\u303F\uFF00-\uFF0F\uFF1A-\uFF20\uFF3B-\uFF40\uFF5B-\uFF65]+/i
 const AT_URL = new RegExp(`^${BARE_URL.source}`, 'i')
 
 function trimUrl(u) {
-  // 去掉句尾標點與不成對的右括號
-  for (;;) {
-    const last = u[u.length - 1]
-    if (/[.,;:!?'")]/.test(last ?? '') && !(last === ')' && (u.match(/\(/g) || []).length >= (u.match(/\)/g) || []).length)) u = u.slice(0, -1)
-    else break
+  // 去掉句尾標點與不成對的右括號（括號只數一次，很多右括號的長訊息才不會變慢）
+  const open = u.split('(').length - 1
+  let close = u.split(')').length - 1, end = u.length
+  while (end > 0 && /[.,;:!?'")]/.test(u[end - 1])) {
+    if (u[end - 1] === ')') {
+      if (open >= close) break
+      close--
+    }
+    end--
   }
-  return u
+  return u.slice(0, end)
 }
 
 // [文字](網址 "標題")；第二條是沒有網址、只有標題的寫法

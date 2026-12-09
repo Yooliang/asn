@@ -1,6 +1,7 @@
 // 手機看別台終端時的按鍵列與「複製畫面文字」（#1512 B）。這裡只放純函式與固定字，不碰網路與 Tauri。
 // 按鍵一律走打字的同一條路（remoteInputApi.send，那台交給窗格前照樣重讀畫面）：
 // 停在需要人確認的畫面（認不出的選單、額度選單）時，數字、Enter、方向鍵在那台會被拿掉，不另開繞過檢查的入口。
+import { BARE_URL } from '../chat/bare-url.mjs'
 import { stringWidth } from './term-width.mjs'
 
 /**
@@ -74,7 +75,7 @@ export function joinWrapped(text, cols) {
 export const LOGIN_HOSTS = Object.freeze(['claude.ai', 'claude.com', 'console.anthropic.com', 'platform.claude.com', 'auth.openai.com'])
 /** 畫面上最多列幾個網址：兩個以上時由下方抽屜（可捲動）讓本人挑，所以放寬到 8（原本 2，#2738；上面的網域白名單沒動） */
 export const LOGIN_MAX = 8
-const URL_RE = /https:\/\/[^\s"'<>`]+/g
+const URL_RE = new RegExp(BARE_URL.source.replace('https?', 'https'), 'g')   // 和聊天訊息同一條規則，緊接的中文不算網址
 
 /** 從（接回折行後的）畫面文字找出登入網址：只收 https、官方網域、沒有帳密；結尾的標點拿掉，重複的只留一個 */
 export function findLoginUrls(text) {

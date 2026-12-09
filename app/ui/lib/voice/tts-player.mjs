@@ -2,7 +2,7 @@
 //   fetchAudio(text) → Promise<{ mime, audio（base64） }>（金鑰與 HTTP 都在 Rust 端）
 //   createAudio(b64, mime) → { play(): Promise<void>, stop(), onended: fn 可設 }
 // 同一時間只播一則；再按同一則＝停止；按另一則＝換過去。自動念的信排隊（最多 3 則，超過丟掉最舊的）。
-import { BARE_URL } from '../chat/markdown.mjs'
+import { BARE_URL } from '../chat/bare-url.mjs'
 import { EMO } from '../chat/text.mjs'
 import { speechSegments } from './speech-split.mjs'
 
