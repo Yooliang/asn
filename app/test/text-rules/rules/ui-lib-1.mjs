@@ -236,6 +236,11 @@ export default {
   'app/ui/lib/core/report-send.mjs': [
     { op: 'has', pat: 'reportApi.send(kind, data)', why: '守門：reportSend 只透過 tauri.mjs 的 reportApi.send', from: 'report-bus.test.mjs:299' },
   ],
+  'app/ui/lib/core/swipe-pager.mjs': [
+    // 手勢本體在 #3248 從 pages/m/m.js 搬進共用控制器：這兩條原本守 m.js，變數 sw 改叫 state，其餘字樣不變
+    { op: 'match', pat: /state\.dragging = false; state\.locked = ''\n[^\n]*\n\s+state\.shift = 0/, why: '接線：pager 掛 moving 與 transitionend；位移一變（不是手指拖動）就標 moving、排逾時；只認 pager 自己的 transform 轉場', from: 'pager-raster.test.mjs:32', lf: true },
+    { op: 'match', pat: /if \(inScrollableX\(e\.target\)\) return/, why: '接線守門：滑動起手會先問 inScrollableX；樣式有 md-tablewrap 橫向捲動', from: 'swipe-scrollx.test.mjs:21' },
+  ],
   'app/ui/lib/rooms/room-hub.mjs': [
     { op: 'match', pat: /api\.post\(/, why: '手機群組對話：讀走節點金鑰、發言走要本人簽章的專用指令；手機清單沒有電腦端模組；畫面不叫沒簽章的發言路徑', from: 'android.test.mjs:512', lf: true },
     { op: 'match', pat: /api\.read\(/, why: '手機群組對話：讀走節點金鑰、發言走要本人簽章的專用指令；手機清單沒有電腦端模組；畫面不叫沒簽章的發言路徑', from: 'android.test.mjs:512', lf: true },
@@ -409,7 +414,7 @@ export default {
     { op: 'match', pat: /subscribe\('attach-cache-cleared', \(\) => shownPhotos\.clear\(\)\)/, why: '看大圖記住的圖：登入、登出、Rust 通知快取清空時都丟掉；到期時間交給 Rust（#1493）', from: 'photo.test.mjs:466' },
     { op: 'match', pat: /getChatPins: \(\) => invoke\('auth_chat_pins_get'\)/, why: '接線：電腦與手機都接上同步；手機搜尋時不再藏起釘選那一組；封存優先', from: 'pins-sync.test.mjs:279' },
     { op: 'match', pat: /setChatPins: pins => invoke\('auth_chat_pins_set', \{ pins \}\)/, why: '接線：電腦與手機都接上同步；手機搜尋時不再藏起釘選那一組；封存優先', from: 'pins-sync.test.mjs:280' },
-    { op: 'match', pat: /siteReleases: force => invoke\('site_releases', \{ force: force === true \}\)/, why: '接線：電腦版與手機版都走 site_releases 指令；介面不 fetch、不讀打包的 changelog', from: 'releases.test.mjs:56' },
+    { op: 'match', pat: /siteReleases: force => call\('site_releases', \{ force: force === true \}\)/, why: '接線：電腦版與手機版都走 site_releases 指令；介面不 fetch、不讀打包的 changelog', from: 'releases.test.mjs:56' },
     { op: 'match', pat: /invoke\('update_remote_request', \{ node \}\)/, why: '接線：「更新」鈕在「有新版」旁、點擊不展開分組、只呼叫 Rust 命令（不碰金鑰與憑證）', from: 'remote-update.test.mjs:56', lf: true },
     { op: 'match', pat: /invoke\('update_remote_status'\)/, why: '接線：「更新」鈕在「有新版」旁、點擊不展開分組、只呼叫 Rust 命令（不碰金鑰與憑證）', from: 'remote-update.test.mjs:57', lf: true },
     { op: 'match', pat: /call\('android_secret_pending'\)/, why: '守門：手機面板接線——只呼叫兩個指令，密碼只進輸入欄與 invoke，不進儲存／網址／console', from: 'secret-ask.test.mjs:67', lf: true },

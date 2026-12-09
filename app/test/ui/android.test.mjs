@@ -232,15 +232,15 @@ test('四個大分頁：夥伴／對話／設定／通知（#1429），橫向翻
   assert.equal((html.match(/<nav class="m-tabs"/g) || []).length, 1, '只有一個分頁列')
   // 手勢：頁面並排區接觸控（對話分頁在裡面，所以對話上也能左右滑；輸入框與工具列不接手）
   // 邏輯接線：邊緣、輸入、選取、水平鎖定、吸附
-  const start = /function swipeStart\(e, mode\) \{([\s\S]*?)\n    \}\n/.exec(js)[1]
-  assert.match(start, /swipeStartOk\(t\.clientX, window\.innerWidth\)/, '邊緣不接手'); assert.match(start, /closest\?\.\(SWIPE_BLOCK_SELECTOR\)/); assert.match(start, /getSelection/, '正在選文字不接手')
-  const move = /function swipeMove\(e\) \{([\s\S]*?)\n    \}\n/.exec(js)[1]
-  assert.match(move, /swipeLock\(dx, dy\)/); assert.match(move, /if \(l === 'v'\) \{ sw\.mode = ''; return \}/, '垂直就放手給系統捲動')
-  assert.match(js, /swipeTarget\(\{ index: idx\.value, dx, dt: Date\.now\(\) - t0, width, count: pages\.value \}\)/)
+  // 手勢本體在共用的 lib/core/swipe-pager.mjs（行為由 swipe-pager.test.mjs 用假觸控事件驗），手機這邊只驗接線
+  assert.match(js, /createSwipePager\(\{[\s\S]*?blocked: \(\) => !!nav\.sheet,\s*blockSelector: SWIPE_BLOCK_SELECTOR,/, '浮層開著不接手、多擋拖排序把手'); assert.match(js, /commit: target => goTab\(tabs\.value\[target\]\)/, '放開換頁走 goTab')
+  const pager = read('ui', 'lib', 'core/swipe-pager.mjs')
+  assert.match(pager, /swipeStartOk\(t\.clientX, width\)/, '邊緣不接手'); assert.match(pager, /closest\?\.\(blockSelector\)/); assert.match(pager, /env\.selection\(\)\.length > 0/, '正在選文字不接手')
+  assert.match(pager, /swipeLock\(dx, dy\)/); assert.match(pager, /if \(l === 'v'\) \{ state\.mode = ''; return \}/, '垂直就放手給系統捲動')
   assert.match(js, /if \(sw\.locked === 'h'\) \{ y0 = null/, '左右滑動時不觸發下拉重整')
   // 返回：對話 → 回到清單；非對話的分頁 → 回對話分頁（底）
   assert.match(js, /const goTab = t => fourthNav\.goTab\(t\)/)
-  assert.match(read('ui', 'lib', 'mobile/mobile-nav.mjs'), /function switchTab\(t, \{ chat = false \} = \{\}\) \{[\s\S]*?if \(nav\.tab === HOME_TAB\) go\(tabNav\(t\)\)[\s\S]*?else if \(t === HOME_TAB\) \{ pending = chat \? \{ tab: HOME_TAB, chat: true \} : \{ tab: HOME_TAB \}; history\.back\(\) \}/, '退回對話分頁一律記著導覽中（whenSettled 要等 popstate，#1438）')
+  assert.match(read('ui', 'lib', 'mobile/mobile-nav.mjs'), /function switchTab\(t, \{ chat = false \} = \{\}\) \{[\s\S]*?if \(nav\.tab === HOME_TAB\) go\(tabNav\(t\)\)[\s\S]*?else if \(t === HOME_TAB\) gate\.back\(chat \? \{ tab: HOME_TAB, chat: true \} : \{ tab: HOME_TAB \}\)/, '退回對話分頁一律記著導覽中（走共用等待閘的 back，先記再退；whenSettled 要等 popstate，#1438）')
   // 設定頁沒有下拉重整；舊的 goMe／goList 都不見了
   assert.doesNotMatch(js, /goMe|goList/)
 })

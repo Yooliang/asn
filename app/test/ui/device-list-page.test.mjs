@@ -14,6 +14,7 @@ import { buildDeviceTree } from '../../ui/lib/device/device-tree.mjs'
 import { deviceTabs } from '../../ui/lib/roster/tabs.mjs'
 import { pageTabs } from '../../ui/lib/roster/dims.mjs'
 import { acctDeviceTree } from '../../ui/lib/mobile/mobile-acct.mjs'
+import { SWIPE_BLOCK_SELECTOR } from '../../ui/lib/mobile/mobile.mjs'
 import { SETTING_OPS, SettingsPanel } from '../../ui/lib/settings/settings-panel.mjs'
 import { AsnDeviceList, AsnDeviceRow } from '../../ui/parts/device-list.mjs'
 
@@ -288,7 +289,7 @@ test('手機列表：每列右邊直接一顆「詳情」（不展開、沒有�
   const gripW = /\.m-dv-grip\{[^}]*width:\s*(\d+)px/.exec(css)[1]
   assert.equal(/\.m-dv-grip-gap\{[^}]*width:\s*(\d+)px/.exec(css)[1], gripW, '「這支手機」左邊的空位和把手同寬，圓點才對齊（#930）')
   assert.match(/\.m-dv-row\.hid\{([^}]*)\}/.exec(css)[1], /opacity/)
-  assert.match(read('ui/lib/mobile/mobile.mjs'), /SWIPE_BLOCK_SELECTOR = '[^']*\.m-dv-grip/, '拖把手時不能被分頁左右滑手勢搶走')
+  assert.match(SWIPE_BLOCK_SELECTOR, /\.m-dv-grip/, '拖把手時不能被分頁左右滑手勢搶走')
   for (const gone of ['重新整理', 'refreshAcct', 'm-dv-hidden', '已隱藏的設備（', 'm-dv-tabs']) assert.ok(!pane.includes(gone) && !css.includes(gone === 'm-dv-hidden' ? '.m-dv-hidden' : '@@'), `手機不該還有「${gone}」`)
 })
 
