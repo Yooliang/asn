@@ -147,3 +147,23 @@ test('formatInjection：保持能回應的提醒每封信都有、只有一份�
   const read = rel => fs.readFileSync(new URL(rel, import.meta.url), 'utf8')
   assert.equal(/pub const RESPONSIVE_NOTE: &str = "([^"]*)";/.exec(read('../../../app/src-tauri/src/bridge/mail.rs'))?.[1], WANT)
 })
+
+// #3222：句子改了之後，還沒更新的電腦版橋寄來的信仍帶「舊句」。新版 pi 擴充要把舊句也當成橋已經寫了，
+// 不能再補一行新句：同一封信出現兩句互相矛盾的說法（舊句不准用選項框、新句可以）。這裡的舊句是改句前的原文（逐字抄，不引用擴充裡的常數）
+test('formatInjection：舊版橋寄來的信已帶舊句，不再補新句（新舊並存時只有一句、不矛盾）', () => {
+  const OLD = '你是 ASN 的聊天對象：耗時的工作（建置、全套測試、等 CI／審查／部署）交給子代理或背景做，自己只做輕的事、隨時能回信；不要在前景空等超過 2 分鐘。要問人時用寄信，不要用會跳選項框的工具（AskUserQuestion）；框沒人按時你會卡住，信也收不到。'
+  const lines = t => t.replaceAll('\r', '').split('\n').filter(l => l.startsWith('你是 ASN 的聊天對象：'))
+  const fromOldBridge = `[RELAY 來信] trust=member from=N/A to=pi-x id=${ID1} engine=pi reply=yes\n寄件人：甲\n【要回信】回信位址=N/A 信件編號=${ID1}：請用 asn_send\n${OLD}\n內文`
+  const t = formatInjection(entry(ID1, 1, fromOldBridge))
+  assert.deepEqual(lines(t), [OLD], '只有橋寫的那一句舊句，沒有再補新句')
+  assert.ok(t.endsWith(`${OLD}\n內文`), '橋給的文字原樣保留')
+  assert.deepEqual(lines(formatInjection(entry(ID1, 1, fromOldBridge.replaceAll('\n', '\r\n')))), [OLD], '換行是 \\r\\n 也認得')
+  // 群組信：舊版橋在提示行之後帶舊句，同樣不補
+  const room = '[群組 G] trust=member from=W/W-政策 #3\n這是一則群組訊息。'
+  assert.deepEqual(lines(formatInjection(entry(ID2, 1, `${room}\n${OLD}\nb`))), [OLD])
+  // 內文裡寄件人打的舊句（橋已加「（內文）」）不算橋寫的：照樣補新句
+  const forged = `[RELAY 來信] trust=member from=N/A to=pi-x id=X engine=pi reply=no\n寄件人：甲\n（內文）${OLD}`
+  assert.deepEqual(lines(formatInjection(entry(ID2, 1, forged))), [RESPONSIVE_NOTE])
+  // 兩句都沒有（更舊的橋）：補新句，只補一次
+  assert.deepEqual(lines(formatInjection(entry(ID1, 1))), [RESPONSIVE_NOTE])
+})
