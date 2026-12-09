@@ -54,6 +54,7 @@ export const UNSTABLE_SCENARIOS = {
   'm-msg-ref': '頭像右下角小徽章與氣泡邊緣的反鋸齒每次差零點幾個色階，約 1～10 個像素（0.001%～0.012%），同一份程式碼連跑 12 次有 9 次不同；結構快照完全一致，延長等待 2.5 秒與捲動位置取整都沒用（排除了動畫沒停與小數捲動），根因未明，疑似頁面載入大量頭像時的光柵化不確定（#3251 手機組容許值 0 本機實測）',
   'm-msg-ref-modern': '同上（modern 外觀）',
   'm-msg-ref-line': '同上（line 外觀）',
+  'm-line-compose-ui': '含頭像，Linux CI 偶發 3 個像素左右的反鋸齒差異（0.001%，結構快照一致；#3254 第二次實跑 4/6 片，同一份 ui 第一次實跑全綠），與 m-msg-ref 同一族（頭像邊緣光柵化不確定），根因追蹤在 #3261',
 }
 export const pageOf = s => s.page.split('?')[0].split('/')[1] ?? ''   // pages/m/m.html -> m
 export const shotScenarios = (all, only = [], { includeUnstable = false, page = '' } = {}) => all.filter(s => s.shot && (!page || pageOf(s) === page) && (includeUnstable || !(s.name in UNSTABLE_SCENARIOS)) && (!only.length || only.some(f => s.name.includes(f))))
