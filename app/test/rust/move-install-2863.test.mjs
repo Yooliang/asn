@@ -31,7 +31,7 @@ case "$*" in
   is-active*) exit ${active ? 0 : 3} ;;
 esac
 `, 0o755)
-  const env = { ...process.env, ASN_MOVE_SYSTEMCTL: p('systemctl'), ASN_MOVE_UNIT_DIR: p('units'), ASN_MOVE_LIB_DIR: p('lib'), ASN_MOVE_HOME: p('home'), ASN_MOVE_SETTLE: '0' }
+  const env = { ...process.env, ASN_MOVE_SYSTEMCTL: p('systemctl'), ASN_MOVE_UNIT_DIR: p('units'), ASN_MOVE_LIB_DIR: p('lib'), ASN_MOVE_HOME: p('home'), ASN_MOVE_SETTLE: '0', ASN_MOVE_TEST: '1' }
   const run = (...args) => spawnSync('sh', [SCRIPT, ...args], { env, encoding: 'utf8' })
   const dir = p('home/.local/lib/asn-bridge')
   const drop = p('units/asn-bridge.service.d/50-asn-self-update.conf')
@@ -99,7 +99,7 @@ function guardWorld() {
   write(path.join(dir, 'update-pending'), 'from=1.0.0\nto=2.0.0\ntries=0\n')
   const step = (name, env = {}) => assert.equal(spawnSync(guard, [name, dir], { env: { ...process.env, ...env } }).status, 0)
   const at = n => path.join(dir, n)
-  return { step, at }
+  return { step, at, guard, dir }
 }
 
 test('啟動前步驟：新版三次都沒確認，第四次啟動前換回兩個檔並留紀錄', { skip }, () => {
@@ -134,4 +134,28 @@ test('停止後步驟：新版以不重啟的結束碼離開就立刻換回；�
   done.step('stopped', { EXIT_STATUS: '2' })
   done.step('prestart')
   assert.equal(read(done.at('asn-bridge')), 'new asn-bridge', '確認過的版本不動')
+})
+
+test('管理者那一步：只放一個空的記號檔不會啟動服務；要服務自己以 2 或 3 結束才會', { skip }, () => {
+  const g = guardWorld()
+  const marker = g.at('update-restart')
+  // 用使用者層的指令對一個不存在的服務；記號檔有沒有被拿掉就是「有沒有走到啟動」
+  const run = env => spawnSync(g.guard, ['restart', g.dir, 'asn-no-such-2863.service', '--user'], { env: { PATH: process.env.PATH, ...env }, encoding: 'utf8', timeout: 20000 })
+  for (const env of [{}, { SERVICE_RESULT: 'success', EXIT_STATUS: 'TERM' }, { SERVICE_RESULT: 'success', EXIT_STATUS: '2' }, { SERVICE_RESULT: 'exit-code', EXIT_STATUS: '1' }]) {
+    fs.writeFileSync(marker, '')
+    assert.equal(run(env).status, 0)
+    assert.ok(fs.existsSync(marker), `不該啟動：${JSON.stringify(env)}`)
+  }
+  fs.writeFileSync(marker, '')
+  assert.equal(run({ SERVICE_RESULT: 'exit-code', EXIT_STATUS: '2' }).status, 0)
+  assert.ok(!fs.existsSync(marker), '服務自己以 2 結束又有記號：走到啟動')
+})
+
+test('腳本的 ASN_MOVE_* 沒有 ASN_MOVE_TEST=1 就一律忽略', { skip }, () => {
+  const w = world()
+  const env = { ...process.env, ASN_MOVE_SYSTEMCTL: w.p('systemctl'), ASN_MOVE_UNIT_DIR: w.p('units'), ASN_MOVE_LIB_DIR: w.p('lib'), ASN_MOVE_HOME: w.p('home') }
+  delete env.ASN_MOVE_TEST
+  const r = spawnSync('sh', [SCRIPT, '--from', w.p('new')], { env, encoding: 'utf8' })
+  assert.notEqual(r.status, 0)
+  assert.ok(!fs.existsSync(w.p('lib')) && !fs.existsSync(w.dir), '沒有照測試路徑寫東西')
 })

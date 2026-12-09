@@ -11,6 +11,10 @@
 # 重跑沒有害處。還原：刪掉那個覆寫檔，systemctl daemon-reload 後重啟服務。
 set -eu
 
+# ASN_MOVE_* 只給測試改路徑；正式執行（沒有 ASN_MOVE_TEST=1）一律忽略，免得 sudo -E 帶進來
+if [ "${ASN_MOVE_TEST:-}" != 1 ]; then
+  unset ASN_MOVE_LIB_DIR ASN_MOVE_UNIT_DIR ASN_MOVE_SYSTEMCTL ASN_MOVE_HOME ASN_MOVE_SETTLE
+fi
 GUARD_DIR=${ASN_MOVE_LIB_DIR:-/usr/local/lib/asn-bridge}
 UNIT_DIR=${ASN_MOVE_UNIT_DIR:-/etc/systemd/system}
 SYSTEMCTL=${ASN_MOVE_SYSTEMCTL:-systemctl}
@@ -63,6 +67,9 @@ case "$step" in
     esac
     ;;
   restart)
+    # 只認 systemd 自己給的值（服務帳號偽造不了）：服務自己以 2 或 3 結束；管理者手動停止時不會符合，不會被再啟動
+    [ "${SERVICE_RESULT:-}" = exit-code ] || exit 0
+    case "${EXIT_STATUS:-}" in 2 | 3) ;; *) exit 0 ;; esac
     [ -e "$dir/update-restart" ] || exit 0
     rm -f "$dir/update-restart"
     systemctl ${4:-} --no-block start "$3"
