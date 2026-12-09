@@ -1,9 +1,3 @@
-// 冒煙探測「電腦窄版借第 4 格的內頁檢查」（probe.narrowFourth，#3183 階段 3 的接縫）。test/smoke/probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
-// 真的瀏覽器走一遍（寬 500 的窄視窗）：先「‹ 名單」回名單，再從名單頁的接縫打開內頁（接縫現在沒有產品入口，3b／3c 才接，所以這裡直接叫 narrowFourth.open）：
-//   兩層的內頁（指引單篇）：推兩筆記錄、第 4 格的字換成標題並亮起來、內頁位置出現、左上返回箭頭、沒有另開的返回列或對話分頁列、設備頁籤欄不見；
-//   點返回箭頭退一層（回篇目列表、字變「使用指引」），再點收起、第 4 格變回「通知」、記錄退乾淨；
-//   單層的內頁：點別的大分頁先退記錄再切、內容與第 4 格的字留著，點第 4 格切回內頁、再用瀏覽器真的 history.back（等同系統返回）收起。
-// 注意：驗的是瀏覽器的瀏覽記錄與 popstate；Tauri 的 WebView2 上滑鼠側鍵與 Alt+← 有沒有觸發同一條，要在真的視窗上試
 import { LIST_SHOWN_JS, OK_CATCH_END_JS, SHOWN_JS, SLEEP_JS } from '../smoke-probe-js.mjs'
 
 export const narrowFourthProbeSource = () => `(async () => {
@@ -22,7 +16,6 @@ export const narrowFourthProbeSource = () => `(async () => {
   const onKey = () => keyOf(document.querySelector('.top-tabs .ttab.on'));
   const host = () => document.querySelector('.nf-host');
   const depth = () => (history.state && history.state.asnNarrow === 'narrow-page' ? history.state.depth : 0);
-  // 先回名單（一開始停在對話）
   if (shown(backBtn())) { backBtn().click(); if (!await until(() => listShown(list()) && !shown(backBtn()))) return { ok: false, why: '「‹ 名單」沒有回到名單' } }
   if (!listShown(list())) return { ok: false, why: '一開始應該能回到名單欄' };
   if (tabs().length !== 4) return { ok: false, why: '大分頁應有 4 個，實際 ' + tabs().length };
@@ -31,7 +24,6 @@ export const narrowFourthProbeSource = () => `(async () => {
   const api = px();
   if (!api || !api.narrowFourth || !api.GUIDES || !api.GUIDES.length) return { ok: false, why: '拿不到名單頁的 narrowFourth 或指引清單' };
   const base = history.length;
-  // 1 兩層的內頁：指引單篇
   if (api.narrowFourth.open({ kind: 'guide', guide: api.GUIDES[0].key }) !== true) return { ok: false, why: 'open 指引單篇回 false' };
   if (!await until(() => shown(host()))) return { ok: false, why: '開了內頁，內頁位置沒出現' };
   if (history.length !== base + 2 || depth() !== 2) return { ok: false, why: '兩層的內頁應推兩筆記錄（長度 ' + base + ' → ' + history.length + '，depth ' + depth() + '）' };
@@ -43,7 +35,6 @@ export const narrowFourthProbeSource = () => `(async () => {
   if (shown(backBtn()) || shown(document.querySelector('.chat-area .tabbar'))) return { ok: false, why: '內頁不該另開返回列或對話分頁列' };
   if (shown(document.querySelector('.rail'))) return { ok: false, why: '內頁開著時設備頁籤欄不該顯示' };
   if (tabs().length !== 4) return { ok: false, why: '內頁開著時大分頁仍應是 4 個，實際 ' + tabs().length };
-  // 2 返回箭頭：退一層（回篇目列表），再點收起
   document.querySelector('.nf-host .nf-back').click();
   if (!await until(() => depth() === 1)) return { ok: false, why: '點返回箭頭應退一層（depth 2 → 1），實際 ' + depth() };
   if (slotText() !== '使用指引') return { ok: false, why: '退到篇目列表，第 4 格應寫「使用指引」，實際「' + slotText() + '」' };
@@ -51,7 +42,6 @@ export const narrowFourthProbeSource = () => `(async () => {
   if (!await until(() => !host() && depth() === 0)) return { ok: false, why: '再點返回箭頭應收起內頁並把記錄退乾淨（depth ' + depth() + '）' };
   if (slotText() !== '通知') return { ok: false, why: '收起後第 4 格應變回「通知」，實際「' + slotText() + '」' };
   if (onKey() !== first) return { ok: false, why: '收起後應回到原本亮的分頁 ' + first + '，實際 ' + onKey() };
-  // 3 單層的內頁：點別的大分頁先退記錄再切、內容留著
   const other = tabs().map(keyOf).find(k => k !== 'notice' && k !== first);
   if (api.narrowFourth.open({ kind: 'setting', cat: 'me' }) !== true) return { ok: false, why: 'open 設定的某一項回 false' };
   if (!await until(() => shown(host()) && depth() === 1)) return { ok: false, why: '單層的內頁應推一筆記錄並顯示內頁位置' };
@@ -59,18 +49,24 @@ export const narrowFourthProbeSource = () => `(async () => {
   tabs().find(b => keyOf(b) === other).click();
   if (!await until(() => !host() && depth() === 0 && onKey() === other)) return { ok: false, why: '點「' + other + '」應先退掉內頁的記錄再切過去（內頁位置 ' + !!host() + '，depth ' + depth() + '，亮 ' + onKey() + '）' };
   if (slotText() !== title1) return { ok: false, why: '離開內頁後第 4 格的字應留著「' + title1 + '」，實際「' + slotText() + '」' };
-  // 3b 程式直接換了分頁（不是點分頁列，例如別的功能跳到「對話」）而內頁還開著：內頁的記錄也要先退掉，不能留在記錄上
   if (api.narrowFourth.open({ kind: 'setting', cat: 'me' }) !== true || !await until(() => shown(host()) && depth() === 1)) return { ok: false, why: '程式換分頁前開內頁沒成功' };
   api.tab = tabs().map(keyOf).find(k => k !== 'notice' && k !== other);
   if (!await until(() => !host() && depth() === 0)) return { ok: false, why: '程式直接換分頁時，內頁應收起並退掉記錄（內頁位置 ' + !!host() + '，depth ' + depth() + '）' };
   if (slotText() !== title1) return { ok: false, why: '程式換分頁後第 4 格的字應留著「' + title1 + '」，實際「' + slotText() + '」' };
-  // 4 點第 4 格切回內頁，再用瀏覽器真的 history.back 收起
   slot().click();
   if (!await until(() => shown(host()) && depth() === 1)) return { ok: false, why: '點第 4 格應切回內頁並把記錄推回去（depth ' + depth() + '）' };
   history.back();
   if (!await until(() => !host() && depth() === 0)) return { ok: false, why: '瀏覽器返回應收起內頁（內頁位置 ' + !!host() + '，depth ' + depth() + '）' };
   if (slotText() !== '通知') return { ok: false, why: '系統返回收起後第 4 格應變回「通知」，實際「' + slotText() + '」' };
-  // 5 內頁開著、程式要進對話（例如點了通知）：先退掉內頁的記錄、退完才進對話（推對話那一筆），內頁內容留著；「‹ 名單」回來後第 4 格還是內頁的標題
+  if (api.narrowFourth.open({ kind: 'setting', cat: 'me' }) !== true || !await until(() => shown(host()) && depth() === 1)) return { ok: false, why: '連按檢查前開內頁沒成功' };
+  const hrefBefore = location.href;
+  const nfBack = document.querySelector('.nf-host .nf-back');
+  nfBack.click(); nfBack.click(); nfBack.click();
+  if (!await until(() => !host() && depth() === 0)) return { ok: false, why: '連按返回箭頭後內頁應收起並退乾淨（內頁位置 ' + !!host() + '，depth ' + depth() + '）' };
+  await sleep(500);
+  if (location.href !== hrefBefore) return { ok: false, why: '連按返回箭頭不該多退到名單頁以外（' + hrefBefore + ' → ' + location.href + '）' };
+  if (host() || shown(backBtn()) || !listShown(list())) return { ok: false, why: '連按返回箭頭後應停在名單欄、不多退一層' };
+  if (slotText() !== '通知') return { ok: false, why: '連按收起後第 4 格應變回「通知」，實際「' + slotText() + '」' };
   const chatId = api.ui && api.ui.tabs && api.ui.tabs[0];
   if (!chatId) return { ok: false, why: '情境應有開著的對話分頁可進' };
   if (api.narrowFourth.open({ kind: 'setting', cat: 'me' }) !== true || !await until(() => shown(host()) && depth() === 1)) return { ok: false, why: '第二輪開內頁沒成功' };

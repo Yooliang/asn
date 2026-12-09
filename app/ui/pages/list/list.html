@@ -78,7 +78,6 @@
     <nav class="top-tabs" role="tablist" aria-label="大分頁">
       <button v-for="t in (skin === 'line' ? TOP_TABS_LINE : TOP_TABS)" :key="t.key" class="ttab" :class="['ttab-' + t.key, { on: topShown === t.key }]" type="button" role="tab" :aria-selected="topShown === t.key" :aria-label="t.key === 'notice' && fourthLabel ? fourthLabel : t.key === 'notice' && noticeUnreadN ? t.label + '（' + noticeUnreadN + ' 則未讀）' : t.label" :title="skin === 'line' ? t.label : null" @click="pickTop(t.key)">
         <line-icon class="ttab-ic" v-if="skin === 'line'" :name="t.key" :size="22"></line-icon>
-        <!-- 窄版借第 4 格（階段 3 的接縫）：有內頁時，第 4 格（通知）的字暫時換成內頁標題 -->
         <span>{{ t.key === 'notice' && fourthLabel ? fourthLabel : t.label }}</span>
         <!-- 紅點掛在「夥伴」（#1429）：對話清單的未讀（原本掛在「對話」，算法不變）或任一台設備頁籤有未讀；「對話」分頁不再掛紅點 -->
         <span class="red" v-if="t.key === 'partners' && (chatsUnreadN || partnersUnread)"></span>
@@ -105,8 +104,6 @@
         </div>
       </nav>
       <div class="content" role="tabpanel" data-toast-anchor="list">
-        <!-- 窄版借第 4 格的內頁（階段 3 的接縫，lib/roster/narrow-fourth.mjs）：蓋在名單欄上；返回箭頭在左上，標題在上面第 4 格，不另開返回列。
-             3b（設定子頁）、3c（通知內頁）各自在 .nf-body 裡照 fourthPage.kind 加一個 v-if 分支，不要另外找位置掛 -->
         <section class="nf-host" v-if="fourthViewing" :aria-label="fourthLabel" :data-kind="fourthPage && fourthPage.kind">
           <header class="nf-head">
             <button class="nf-back" type="button" aria-label="返回" title="返回" @click="fourthBack"><svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M15 4.5L7.5 12 15 19.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>

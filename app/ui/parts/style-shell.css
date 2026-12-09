@@ -143,7 +143,6 @@ html.toast-page,html.toast-page body{background:transparent}
 .shell.only-list > .list-pane > .body, .shell.only-chat > .chat-area{transition:transform .18s ease-out}
 .shell.nsw-drag.only-list > .list-pane > .body, .shell.nsw-drag.only-chat > .chat-area{transform:translateX(var(--nsw-x,0px));transition:none}
 @media (prefers-reduced-motion:reduce){.shell.only-list > .list-pane > .body, .shell.only-chat > .chat-area{transition:none}}
-/* 窄版借第 4 格的內頁（階段 3 的接縫，lib/roster/narrow-fourth.mjs）：蓋在名單欄的內容區上，左上一顆返回箭頭（點擊範圍 44px），標題在上面第 4 格，其餘是內頁自己的內容 */
 .body.nf-on > .rail{display:none}
 .nf-host{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--panel)}
 .nf-head{flex:none;display:flex;align-items:center;min-height:44px;padding:0 4px}

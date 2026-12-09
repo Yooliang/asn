@@ -152,8 +152,6 @@ export const narrowBack = createNarrowBack({
   showList: () => { pane.showList = true },
   showChat: () => { pane.showList = false },
 })
-// 窄版的內頁借第 4 格（階段 3 的接縫，#3183）：內頁每層占一筆瀏覽記錄，規則在 lib/roster/narrow-fourth.mjs（用手機現有的內頁描述與計時），這裡只接線。
-// 內頁蓋在名單欄上；進對話要先退掉它占的記錄（不然退回名單時系統返回會多一下沒反應），所以進對話一律走 enterChatPane
 export const narrowFourthSt = reactive(narrowFourthState())
 export const narrowFourth = createNarrowFourth({
   history: window.history,
@@ -164,7 +162,7 @@ export const narrowFourth = createNarrowFourth({
 })
 export const enterChatPane = () => {
   if (!narrowFourthSt.viewing) { narrowBack.enter(); return }
-  if (!narrowFourth.leave({ run: narrowBack.enter })) void narrowFourth.whenSettled().then(enterChatPane)   // 正在退記錄就等退完再進，不丟掉這一次
+  if (!narrowFourth.leave({ run: narrowBack.enter })) void narrowFourth.whenSettled().then(enterChatPane)
 }
 window.addEventListener('popstate', e => { narrowBack.onPop(e.state); narrowFourth.onPop(e.state) })
 // 實際生效的頭像模式與文字底色（LINE 風格固定、其他外觀照使用者的值）。只用來「讀」；存檔與設定頁仍是 ui.dpMode／ui.bubble 自己的值，不會被洗掉

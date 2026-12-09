@@ -1,6 +1,3 @@
-// 電腦窄版「借第 4 格」內頁接縫的接線守門（#3183，lib/roster/narrow-fourth.mjs 的邏輯由 narrow-fourth.test.mjs 驗）：
-// 讀名單頁的原始碼，確認狀態、popstate、分頁列、內頁位置都接在同一組接縫上，3b／3c 只往 .nf-body 裡加內容。
-// 每一條都有還原驗證：拿掉對應那一行，這裡就紅。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -34,6 +31,9 @@ test('分頁列：第 4 格的字與亮的那一格、點它都走內頁接縫',
 test('計時與通知：3 分鐘收起、有新通知讓回、程式直接換分頁要先退掉內頁', () => {
   const v = voice()
   assert.match(v, /setInterval\(\(\) => narrowFourth\.check\(\), FOURTH_CHECK_MS\)/)
+  assert.match(v, /const fourthVisible = \(\) => \{ if \(document\.visibilityState === 'visible'\) narrowFourth\.check\(\) \}/, '回到前景要檢查一次')
+  assert.match(v, /document\.addEventListener\('visibilitychange', fourthVisible\)/)
+  assert.match(v, /document\.removeEventListener\('visibilitychange', fourthVisible\)/, '離開頁面要拆掉監聽')
   assert.match(v, /watch\(noticeUnreadN, \(n, before\) => \{ if \(n > before\) narrowFourth\.noticeArrived\(\) \}\)/)
   assert.match(v, /watch\(tab, t => \{[\s\S]*?if \(narrowFourthSt\.viewing\) narrowFourth\.leave\(/)
 })

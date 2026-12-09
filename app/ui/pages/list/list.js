@@ -427,7 +427,7 @@ const app = createApp({
       buddyMenu, buddyMenuPos, openBuddyMenu, closeBuddyMenu, buddySlots, buddyModelItem, buddyMenuOpenChat, toggleBuddyConsole,
       buddyModel, buddyModelOp, buddyModelLabel, buddyModelWhy, buddyMenuView, buddyWhyOf, pickBuddyModel, modelDlg, modelDlgText, closeModelDlg, submitModelDlg, copyModelManual,
       launchToolRows, launchPrefs, launchCwdMsg, saveLaunchPrefs,
-      fourthViewing, fourthLabel, topShown, fourthPage, fourthBack, narrowFourth,   // 窄版借第 4 格的內頁（lib/roster/narrow-fourth.mjs）：3b／3c 的內容從這裡接
+      fourthViewing, fourthLabel, topShown, fourthPage, fourthBack, narrowFourth,
     }
   },
 })

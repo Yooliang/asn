@@ -81,7 +81,6 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     const backToList = () => narrowBack.back()
     // 四個大分頁（階段 3a，#3181）：窄版的對話頁上方也有這一排（和手機一樣在最上面），在那裡點哪一個，除了換分頁，還要回到名單，
     // 不然名單窗格被隱藏，點了看不到變化。並排或名單在前時，點分頁就只是換分頁（和以前一樣）
-    // 窄版借第 4 格（階段 3 的接縫，#3183）：內頁蓋在名單欄上，第 4 格（平時「通知」）的字換成內頁標題；點它是切回內頁。規則在 lib/roster/narrow-fourth.mjs，接線在 core-roster.mjs
     const fourthViewing = computed(() => narrowFourthSt.viewing && paneOnly.value === 'list')
     const fourthLabel = computed(() => (paneOnly.value === '' ? null : narrowFourthLabel(narrowFourthSt.fourth)))
     const topShown = computed(() => (fourthViewing.value ? FOURTH_SLOT : topOf(tab.value)))
@@ -95,9 +94,10 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       }
       narrowFourth.leave({ run: () => { goTop(key); if (paneOnly.value === 'chat') backToList() } })
     }
-    // 離開內頁超過 3 分鐘、或這段時間有新通知進來，第 4 格變回通知；程式直接換了分頁（不是點分頁）而內頁還開著，也要先退掉內頁
     const fourthTick = setInterval(() => narrowFourth.check(), FOURTH_CHECK_MS)
-    onBeforeUnmount(() => clearInterval(fourthTick))
+    const fourthVisible = () => { if (document.visibilityState === 'visible') narrowFourth.check() }
+    document.addEventListener('visibilitychange', fourthVisible)
+    onBeforeUnmount(() => { clearInterval(fourthTick); document.removeEventListener('visibilitychange', fourthVisible) })
     watch(noticeUnreadN, (n, before) => { if (n > before) narrowFourth.noticeArrived() })
     watch(tab, t => {
       narrowFourth.check()
