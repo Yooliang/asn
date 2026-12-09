@@ -36,7 +36,7 @@ import {
 } from '../../lib/core/tauri.mjs'
 import { createRoomBellGate } from '../../lib/rooms/bell-rooms.mjs'
 import { createReloginWatch } from '../../lib/account/relogin-bar.mjs'
-import { PAGE_TAB, FOURTH_KEEP_MS, fourthMsLeft, samePage } from '../../lib/mobile/mobile-fourth.mjs'
+import { PAGE_TAB, FOURTH_KEEP_MS, fourthMsLeft, openFourth, samePage } from '../../lib/mobile/mobile-fourth.mjs'
 import { createMobileNav } from '../../lib/mobile/mobile-nav.mjs'
 import { alignDeviceName } from '../../lib/device/device-rename.mjs'
 import { setDeviceNameOnboard, syncPendingDeviceName } from '../../lib/device/device-rename.mjs'
@@ -285,7 +285,7 @@ window.addEventListener('popstate', e => {
     history.replaceState(rest, '')
     const page = back ? memberJump.page : null   // 從設備詳情跳過來的（#2983）：回的是那台的詳情（from 就是那一位，下一行不會換人）
     if (back) { memberJump = null; lastChat.value = jumpFrom }
-    if (page) { fourthNav.onPop(e.state); if (page.tab !== HOME_TAB) fourthNav.goTab(page.tab); fourthNav.openPage(page.page); return }
+    if (page) fourthSt.fourth = openFourth(page.page, page.tab)   // 詳情那幾筆記錄跳過去時已經鋪好（#3132），這裡只把內頁接回來、不推記錄
   }
   fourthNav.onPop(e.state)
 })
