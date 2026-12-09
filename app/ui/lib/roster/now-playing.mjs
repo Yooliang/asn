@@ -1,6 +1,12 @@
 // 「顯示正在聽的歌」的純邏輯（開關預設關；實際讀系統媒體與組字串在 Rust 端 nowplaying.rs，這裡只管存檔值與顯示字）。
 export const NOW_PLAYING_PREFIX = '♪ 正在聽：'
 
+export const NOW_PLAYING_TEXT = Object.freeze({
+  title: '正在聽的歌',
+  label: '顯示正在聽的歌',
+  note: '開啟後，好友會在你的狀態看到「♪ 正在聽：歌名 - 歌手」。只送歌名與歌手，播放中才顯示，暫停就不顯示；預設關閉。',
+})
+
 // 存檔值：只有明確存了 true 才開；沒這個欄位的舊存檔、壞值一律是關（隱私預設）
 export const normalizeNowPlaying = v => v === true
 

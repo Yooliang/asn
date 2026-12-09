@@ -145,6 +145,15 @@ test('設備摘要一行：手機沒有、離線看不到、沒收到回報只�
   assert.equal(deviceStateLine({}), '')
 })
 
+test('雲端代理自己一類：傳 stack 時只有「雲端代理」那頁畫出手機版面，設備頁、帳號頁沒有雲端代理（漏傳 :layout 會紅）', async () => {
+  globalThis.Vue = Vue
+  const page = async (catKey, layout) => renderToString(Vue.createSSRApp({ render: () => Vue.h(SettingsPanel, { st: state([], null), catKey, meAv: '', layout }) }))
+  assert.match(await page('cloud', 'stack'), /m-cloud[^>]*is-stack|is-stack[^>]*m-cloud/)
+  assert.match(await page('cloud', 'split'), /cloud-set[^>]*is-split|is-split[^>]*cloud-set/)
+  assert.doesNotMatch(await page('cloud', 'stack'), /is-split/)
+  for (const cat of ['devices', 'accounts']) for (const layout of ['stack', 'split']) assert.doesNotMatch(await page(cat, layout), /cloud-set|m-cloud/, `${cat}（${layout}）不放雲端代理`)
+})
+
 test('守門：分類鍵在 list.js 兩個都認；畫面上沒有「設備與帳號」；雲端代理自己一類、不在設備或帳號頁', () => {
   const list = jsSource('ui/pages/list/list.js')
   assert.match(list, /\['devices', 'accounts'\]\.includes\(normalizeCatKey\(ui\.panel\.setting\)\)/)

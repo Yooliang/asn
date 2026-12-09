@@ -93,6 +93,21 @@ for (const [name, mk] of SHELLS) {
     } finally { s.done() }
   })
 }
+for (const [layout, root, other, mark] of [[undefined, '.cloud-set', '.is-stack', 'is-split'], ['split', '.cloud-set', '.is-stack', 'is-split'], ['stack', '.m-cloud', '.is-split', 'is-stack']]) {
+  test(`版面接線（設定面板的雲端代理頁，傳 ${layout ?? '不傳'}）：真的掛載 SettingsPanel，雲端代理跟著面板的版面畫（漏傳 :layout 會紅）`, async () => {
+    const { SettingsPanel } = await import('../../ui/lib/settings/settings-panel.mjs')
+    const be = fakeBackend()
+    setHost(makeHost({ core: { invoke: be.invoke } }))
+    const m = mountComponent(SettingsPanel, { st: { version: '9.9.9' }, catKey: 'cloud', ...(layout === undefined ? {} : { layout }) })
+    try {
+      await settle()
+      const el = m.find(root)
+      assert.ok(el, `雲端代理要畫成 ${root}`)
+      assert.ok(el.classList.contains('asn-cloud-card') && el.classList.contains(mark))
+      assertNoEl(m, other)
+    } finally { m.unmount(); setHost(originalHost) }
+  })
+}
 test('殼的接線字面：電腦取 ATTRS_DESKTOP.layout（split）、手機取 ATTRS_ANDROID.layout（stack）；m.html 傳 :layout，且手機不再有自己的 m-cloud-* 樣板', () => {
   assert.equal(ATTRS_DESKTOP.layout, 'split'); assert.equal(ATTRS_ANDROID.layout, 'stack')
   assert.match(read('../../ui/lib/account/cloud-invite.mjs'), /props: \{ layout: \{ type: String, default: ATTRS_DESKTOP\.layout \} \}/)

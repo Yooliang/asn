@@ -39,6 +39,8 @@ export function narrowPageTabName(raw, ctx = {}) {
   return page && !isNarrowOnly(page, ctx) ? pageTabName(page) : ''
 }
 
+export const narrowNowPlayingInNotify = (layout, { phone = false } = {}) => layout === NARROW_PANEL_LAYOUT && phone !== true
+
 export function narrowPanelProps(raw, ctx = {}) {
   const page = narrowNormalizePage(raw, ctx)
   if (page?.kind !== 'setting') return null
