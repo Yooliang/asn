@@ -42,7 +42,7 @@
 .launch-cwd-list .launch-cwd-path{flex:1;min-width:0;overflow-wrap:anywhere}
 .launch-cwd-list .asn-btn{margin-left:auto}
 .launch-cwd-add{display:flex;justify-content:flex-start}
-@media (max-width:560px){.launch-cwd-add{justify-content:flex-end}}
+@media (max-width:520px){.launch-cwd-add{justify-content:flex-end}}
 .launch-set .set-adv>summary{font-size:13px;font-weight:700;color:var(--title-fg);margin:8px 0}
 /* 設定「設備與帳號」：設備頁籤 → 廠商卡片 → 帳號列（只用上面的 CSS 變數，深色時跟著變） */
 .dv-set{display:flex;flex-direction:column;gap:12px;min-width:0}
