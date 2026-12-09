@@ -56,15 +56,8 @@ pub fn too_little_memory(free: Option<u64>) -> bool {
     free.is_some_and(|b| b < MIN_FREE_BYTES)
 }
 
-/// `claude --version` 的版本（第一個詞）；跑不起來是 None
-pub fn claude_version(claude: &str) -> Option<String> {
-    use crate::nowin::NoWindow;
-    let out = Command::new(claude).no_window().arg("--version").stdin(Stdio::null()).output().ok()?;
-    if !out.status.success() {
-        return None;
-    }
-    String::from_utf8_lossy(&out.stdout).split_whitespace().next().map(String::from).filter(|s| s.chars().next().is_some_and(|c| c.is_ascii_digit()))
-}
+mod version;
+pub use version::claude_version;
 
 // ───────── 比對 ─────────
 
@@ -465,6 +458,9 @@ fn probe_in(claude: &str, d: &Path, gate: &Path, cfg: &Path, cwd_r: &Path, cwd_s
     let _ = srv.join();
     result
 }
+
+#[cfg(test)]
+mod version_tests;
 
 #[cfg(test)]
 mod tests {
