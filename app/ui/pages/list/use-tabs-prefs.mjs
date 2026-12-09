@@ -136,7 +136,7 @@ export function useTabsPrefs() {
     }
     const setAutostart = async on => {
       autostart.busy = true
-      try { await autostartApi.set(on); autostart.on = on } catch (e) { say(plainMessage(e)); autostart.on = await autostartApi.get().catch(() => autostart.on) } finally { autostart.busy = false }
+      try { await autostartApi.set(on); autostart.on = on } catch (e) { say(plainMessage(e)); autostart.on = await autostartApi.get().catch(() => autostart.on) } finally { autostart.note = (await autostartApi.note().catch(() => null)) || ''; autostart.busy = false }   // 接手後啟動項是這份的，提示要跟著消失
     }
     // 設定頁「讓 ASN 負責這台的收發室」與「改由 ASN 負責」（停舊版收發室橋，要再按一次確認）
     const runBridge = async fn => {
