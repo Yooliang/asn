@@ -99,8 +99,10 @@ test('#1972 trigger paths：真 workflow 檔（linux-build／ui-shots 有 paths�
   assert.equal(shouldTrigger(build, ['app/src/a.rs']), true)
   assert.equal(shouldTrigger(shots, ['app/ui/x/y.js']), true)
   assert.equal(shouldTrigger(shots, ['app/test/smoke/smoke-lib.mjs']), false)   // #2834：只動測試不會讓畫面變，不觸發
-  assert.equal(shouldTrigger(shots, ['relay/asn/scripts/smoke-ui.mjs']), true)   // 截圖工具本身要觸發
-  assert.equal(shouldTrigger(shots, ['relay/asn/scripts/other.mjs']), false)
+  assert.equal(shouldTrigger(shots, ['app/test/smoke/shots/ui-shots.mjs']), true)   // 截圖比對工具本身要觸發（#3251）
+  assert.equal(shouldTrigger(shots, ['shared/agents.example.json']), true)   // #3251：shared/ 與 vendor 產生器會讓畫面變
+  assert.equal(shouldTrigger(shots, ['release/prep.mjs']), true)
+  assert.equal(shouldTrigger(shots, ['relay/asn/scripts/smoke-ui.mjs']), false)   // 舊的不存在路徑已移除
   assert.equal(shouldTrigger(null, ['x']), true)   // 讀不到 workflow 檔 → 保守當會觸發
 })
 
