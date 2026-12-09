@@ -51,9 +51,9 @@ test('邀請（一對一）：先預覽「對方會看到這些內容」並確�
   const t = setup({ log, respond: { group_invite_create: { id: 'inv1', kind: 'conversation', expires_at: '2026-10-24T10:00:00Z', code: CODE, link: `https://asnmessenger.web.app/i/${CODE}` }, group_invite_revoke: { ok: true } } })
   t.flow.openInvite({ type: 'friend', friend: F('T', '財務') })
   const s = t.flow.state
-  assert.equal(s.step, 'confirm'); assert.equal(s.seed, 40); assert.equal(s.preview.length, 40); assert.match(s.lead, /40 則/); assert.equal(s.preview.at(-1).text, '第 59 句')
+  assert.equal(s.step, 'confirm'); assert.equal(s.seed, 40); assert.equal(s.preview.length, 40); assert.equal(s.lead, ''); assert.equal(s.preview.at(-1).text, '第 59 句')
   assert.equal(t.calls.length, 0, '確認前沒有打後台')
-  t.flow.setSeed(5); assert.equal(s.preview.length, 5); t.flow.setSeed(999); assert.equal(s.seed, 50); assert.equal(s.preview.length, 50); t.flow.setSeed(0); assert.equal(s.preview.length, 0); assert.match(s.lead, /不會複製/)
+  t.flow.setSeed(5); assert.equal(s.preview.length, 5); t.flow.setSeed(999); assert.equal(s.seed, 50); assert.equal(s.preview.length, 50); t.flow.setSeed(0); assert.equal(s.preview.length, 0)
   t.flow.setSeed(10)
   await t.flow.confirmInvite()
   assert.deepEqual(t.calls[0], ['relay_group', { action: 'group_invite_create', body: { kind: 'conversation', node: 'T', agent: '財務', seed: 10 } }])
@@ -63,10 +63,10 @@ test('邀請（一對一）：先預覽「對方會看到這些內容」並確�
   assert.deepEqual(t.calls.at(-1), ['relay_group', { action: 'group_invite_revoke', body: { id: 'inv1' } }]); assert.equal(s.step, 'revoked'); assert.equal(s.link, null)
 })
 
-test('邀請（群組）：只看得到加入後的新訊息，不複製紀錄', async () => {
+test('邀請（群組）：只看得到加入後的訊息，不帶紀錄', async () => {
   const t = setup({ respond: { group_invite_create: { id: 'inv2', code: CODE, expires_at: '2026-10-24T10:00:00Z' } } })
   t.flow.openInvite({ type: 'room', roomId: 'g1', name: '財務小組' })
-  assert.match(t.flow.state.lead, /加入之後/); assert.equal(t.flow.state.preview.length, 0)
+  assert.match(t.flow.state.lead, /加入後的訊息/); assert.equal(t.flow.state.preview.length, 0)
   await t.flow.confirmInvite()
   assert.deepEqual(t.calls[0][1], { action: 'group_invite_create', body: { kind: 'room', room: 'g1' } })
   assert.equal(t.flow.state.link.link, `https://asnmessenger.web.app/i/${CODE}`, '後台沒回連結就自己組')

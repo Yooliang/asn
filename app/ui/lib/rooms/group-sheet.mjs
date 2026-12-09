@@ -1,19 +1,21 @@
 // 群組的對話框畫面（建立群組、邀請別人、加入群組、成員與設定）與「待主持人確認」卡片。電腦版與手機版共用。
 // 只顯示、只呼叫 flow（lib/rooms/group-flow.mjs）的方法；不碰網路與 Tauri。畫面上不出現任何節點代號、成員鍵或 x: 代號。
-import { INVITE_NOTE, PRIVACY_NOTE, SEED_MAX, GROUP_NAME_MAX, aiRowInfo } from './groups.mjs'
+import { INVITE_NOTE, INVITE_HELP, PRIVACY_NOTE, SEED_MAX, GROUP_NAME_MAX, aiRowInfo } from './groups.mjs'
+import { AsnHelp } from '../core/ui-kit.mjs'
 
 const { computed } = Vue
 const TITLE = { create: '建立群組', invite: '邀請別人加入', join: '加入群組', manage: '成員與設定' }
 
 export const GroupSheet = {
   name: 'GroupSheet',
+  components: { AsnHelp },
   props: { flow: { type: Object, required: true } },
   setup(props) {
     const s = props.flow.state
     const title = computed(() => (s.view === 'manage' && s.roomName ? `${s.roomName}：成員與設定` : TITLE[s.view] ?? ''))
     const fmtTime = t => (t ? new Date(t).toLocaleString('zh-TW', { hour12: false, month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '')
     const onSeed = ev => props.flow.setSeed(ev.target.value)
-    return { s, title, fmtTime, onSeed, aiRowInfo, INVITE_NOTE, PRIVACY_NOTE, SEED_MAX, GROUP_NAME_MAX }
+    return { s, title, fmtTime, onSeed, aiRowInfo, INVITE_NOTE, INVITE_HELP, PRIVACY_NOTE, SEED_MAX, GROUP_NAME_MAX }
   },
   template: `
 <div class="gs-back" v-if="s.view" @click.self="flow.close()" @keydown.esc="flow.close()">
@@ -38,15 +40,20 @@ export const GroupSheet = {
 
       <template v-else-if="s.view === 'invite'">
         <template v-if="s.step === 'confirm'">
-          <p class="gs-lead">{{ s.lead }}</p>
-          <label class="gs-field gs-seed" v-if="s.target && s.target.type === 'friend'">複製最近幾則（0 到 {{ SEED_MAX }}）
-            <input class="gs-input gs-num" type="number" inputmode="numeric" min="0" :max="SEED_MAX" :value="s.seed" aria-label="複製最近幾則" @input="onSeed">
-          </label>
+          <div class="gs-seedrow" v-if="s.target && s.target.type === 'friend'">
+            <label class="gs-seed">讓對方看到最近
+              <input class="gs-input gs-num" type="number" inputmode="numeric" min="0" :max="SEED_MAX" :value="s.seed" aria-label="讓對方看到最近幾則" @input="onSeed">則
+            </label>
+            <asn-help label="說明" :text="'原本的一對一對話不受影響；' + INVITE_HELP"></asn-help>
+          </div>
+          <div class="gs-seedrow" v-else>
+            <p class="gs-lead">{{ s.lead }}</p>
+            <asn-help label="說明" :text="INVITE_HELP"></asn-help>
+          </div>
           <ol class="gs-seedlist" v-if="s.preview.length" aria-label="對方會看到的內容">
             <li v-for="(m, i) in s.preview" :key="i"><b>{{ m.who }}</b><span>{{ m.text }}</span></li>
           </ol>
-          <p class="gs-note" v-else-if="s.target && s.target.type === 'friend' && s.seed > 0">這段對話在這台裝置上沒有可預覽的內容（實際複製的是雲端上最近的紀錄）。</p>
-          <p class="gs-note">{{ PRIVACY_NOTE }}</p>
+          <p class="gs-note" v-else-if="s.target && s.target.type === 'friend' && s.seed > 0">這段對話在這台裝置上沒有可預覽的內容（對方看到的是雲端上最近的紀錄）。</p>
         </template>
         <template v-else-if="s.step === 'link' && s.link">
           <p class="gs-lead">把這個連結傳給要邀請的人：</p>

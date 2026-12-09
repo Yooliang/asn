@@ -13,6 +13,7 @@ export const GROUP_NAME_MAX = 60
 export const INVITE_BASE = 'https://asnmessenger.web.app/i/'
 export const INVITE_NOTE = '一次性、24 小時內有效。'
 export const PRIVACY_NOTE = '群組內的人與他們的 AI 都看得到你在群組說的話。'
+export const INVITE_HELP = '群組裡的人和他們的 AI 都看得到你在群組說的話。'   // 邀請確認頁「？」裡的字
 export const INVITE_CODE_RE = /^[A-Za-z0-9_-]{16,64}$/
 
 // ---------- 邀請碼與連結 ----------
@@ -124,11 +125,9 @@ export function seedPreview(log, friendName, n) {
   const rows = (Array.isArray(log) ? log : []).filter(m => m && m.k !== 'sys' && String(m.text ?? '').trim())
   return rows.slice(Math.max(0, rows.length - count)).map(m => ({ who: m.k === 'me' ? '我' : String(m.who || friendName || '夥伴'), text: oneLine(m.text, 120), t: Number(m.t) || 0 }))
 }
-// 邀請對話框的說明（預覽前的確認）：一對一＝對方會看到最後 N 則；群組＝只看得到加入之後的新訊息
-export function inviteLead(target, n) {
-  if (target?.type === 'room') return '對方加入後，只看得到加入之後的新訊息，看不到加入前的紀錄。'
-  const c = clampSeed(n)
-  return c === 0 ? '新群組不會複製這段對話的任何內容，對方從空白開始。' : `對方會看到這段對話最近 ${c} 則（下面是預覽）。原本的一對一對話不會被動到，更早的內容也不會搬過去。`
+// 邀請對話框的說明（預覽前的確認）：群組＝只看得到加入之後的新訊息；一對一不另寫說明，由「讓對方看到最近 N 則」那一列表達
+export function inviteLead(target) {
+  return target?.type === 'room' ? '對方只看得到加入後的訊息。' : ''
 }
 export function inviteBody(target, seed) {
   if (target?.type === 'room') return { kind: 'room', room: target.roomId }
