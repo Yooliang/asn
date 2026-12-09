@@ -72,7 +72,7 @@ test('resizeState 不改傳入的物件，壞值收斂成預設', () => {
   assert.deepEqual(resizeState(undefined, { mode: 'merged', from: 600, to: 700 }), { selected: '', showList: false, tab: 'chats' })
 })
 
-test('一整段操作：窄版按返回名單 → 放寬 → 再縮窄，回到選中夥伴的對話（不留在名單）', () => {
+test('跨門檻重置的一整段操作（純函式；手機端接上時走這條）：返回名單 → 放寬 → 再縮窄，回到選中夥伴的對話', () => {
   let st = { selected: 'W-網站', showList: false }
   const view = width => narrowShell({ mode: 'merged', width, active: st.selected, hasTabs: true, showList: st.showList }).column
   const resize = (from, to) => { st = { ...st, ...resizeState(st, { mode: 'merged', from, to }) } }
@@ -86,6 +86,20 @@ test('一整段操作：窄版按返回名單 → 放寬 → 再縮窄，回到�
   assert.equal(view(400), 'chat')
 })
 
+test('電腦端維持舊行為：窄版按返回名單 → 放寬 → 再縮窄，仍停在名單（旗標不因跨門檻重置）', () => {
+  // 電腦名單頁只更新寬度、不重置旗標：同一組狀態只換寬度，旗標照舊留著
+  const state = { selected: 'W-網站', showList: true }
+  const view = width => narrowShell({ mode: 'merged', width, active: state.selected, hasTabs: true, showList: state.showList }).column
+  assert.equal(view(400), 'list')
+  assert.equal(view(800), '')
+  assert.equal(view(400), 'list')                 // 以前就是這樣：旗標一直留著
+  // 守門：電腦端的 resize 監聽只改寬度，不叫 resizeState（拿掉這條會讓電腦端行為悄悄變掉）
+  const roster = code(read('pages/list/core-roster.mjs'))
+  assert.match(roster, /window\.addEventListener\('resize', \(\) => \{ win\.width = window\.innerWidth \}\)/)
+  assert.ok(!/resizeState/.test(roster), 'core-roster 不該叫 resizeState：電腦端跨門檻不重置（#3180 ①，重置只在手機端接）')
+  for (const name of ['use-devices-voice.mjs', 'chat-open.mjs']) assert.ok(!/resizeState/.test(code(read(`pages/list/${name}`))), name)
+})
+
 test('守門：名單頁的視窗寬度只有一個來源（core-roster 的 win），不各自讀 window.innerWidth、不直接叫 singlePane', () => {
   const dir = path.join(UI, 'pages', 'list')
   for (const name of fs.readdirSync(dir).filter(n => /\.m?js$/.test(n))) {
@@ -95,7 +109,6 @@ test('守門：名單頁的視窗寬度只有一個來源（core-roster 的 win�
   }
   const roster = code(read('pages/list/core-roster.mjs'))
   assert.match(roster, /export const win = reactive\(\{ width: window\.innerWidth \}\)/)
-  assert.match(roster, /resizeState\(/)                                // 跨門檻的規則走共用函式，不在頁面裡另寫
   const voice = code(read('pages/list/use-devices-voice.mjs'))
   const open = code(read('pages/list/chat-open.mjs'))
   assert.match(voice, /narrowShell\(\{[^}]*width: win\.width/)
