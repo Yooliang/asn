@@ -1,12 +1,13 @@
 // list.js 的「聊天分頁選單與拖曳、語音、帳號與設備選單」（#2479 清債，只搬不改）：setup() 的中間一段，原本在 list.js 第 316～613 行（catSub～otherDeviceNodes）。
 // 組合函式：主檔的 setup() 依原順序呼叫；不 import list.js（互相 import 載入會卡住），需要的東西由外面傳進來或從前面的檔案 import。
 import { isMergedAway } from '../../lib/notice/notice.mjs'
-import { AD_PAGE_MS, adPageUrl } from '../../lib/roster/tabs.mjs'
+import { AD_PAGE_MS, TOP_TABS, TOP_TABS_LINE, adPageUrl, topOf } from '../../lib/roster/tabs.mjs'
 import { isPanelTab, panelTabItem } from '../../lib/settings/panels.mjs'
 import { catSummary, normalizeCatKey } from '../../lib/settings/settings-cats.mjs'
 import { loadCloudNodes, saveCloudNodes, nextCloudNodes, sameNodes } from '../../lib/account/cloud-memory.mjs'
 import { autoFoldSide, sideAutoFolded, toggleCollapsed } from '../../lib/roster/merge.mjs'
 import { narrowShell } from '../../lib/roster/narrow-shell.mjs'
+import { createNarrowSwipe, narrowSwipeShift, narrowSwipeState } from '../../lib/roster/narrow-swipe.mjs'
 import {
   chatTabSameZone, closeAllChatTabs, closeIdleChatTabs, idleTabIds, withCallState, dropInsertBefore,
   closeChatTab, closeOtherChatTabs, closeRightChatTabs, isPinned, moveChatTab, toggleChatPin
@@ -79,6 +80,12 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     // 四個大分頁（階段 3a，#3181）：窄版的對話頁上方也有這一排（和手機一樣在最上面），在那裡點哪一個，除了換分頁，還要回到名單，
     // 不然名單窗格被隱藏，點了看不到變化。並排或名單在前時，點分頁就只是換分頁（和以前一樣）
     const pickTop = key => { goTop(key); if (paneOnly.value === 'chat') backToList() }
+    // 左右滑動切換四個大分頁（#3248 S2）：只有窄版接手；順序跟上方分頁列一樣（LINE 外觀的順序不同）；放開換頁走 pickTop。規則在 lib/roster/narrow-swipe.mjs
+    const swipe = reactive(narrowSwipeState())
+    const { start: swipeStart, move: swipeMove, end: swipeEnd } = createNarrowSwipe({
+      state: swipe, order: () => (skin.value === 'line' ? TOP_TABS_LINE : TOP_TABS).map(t => t.key), current: () => topOf(tab.value), pick: pickTop, narrow: () => paneOnly.value !== '',
+    })
+    const swipeStyle = computed(() => ({ '--nsw-x': narrowSwipeShift(swipe) + 'px' }))
     // 大幅廣告的網頁（iframe）：--shot 不載入；載入失敗或 5 秒內沒載入完就退回樣板（load 事件才算成功）
     const pageSrc = a => (info.shot || pageFail[a.key] ? '' : adPageUrl(a))
     const pageLoaded = reactive({})
@@ -349,5 +356,5 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       const missing = otherDeviceNodes().filter(k => !accounts.state.reports[k])
       if (missing.length) void accounts.loadReports(missing)
     }, { immediate: true })
-  return { catSub, view, paneOnly, sideFolded, sideLocked, toggleDp, backToList, pickTop, pageSrc, pageDone, pageBroken, tabItems, mergedTabs, chatTabMenu, closeChatTabMenu, chatTabMenuPos, openChatTabMenu, tabPinLabel, menuCloseTab, menuCloseOther, menuCloseRight, menuCloseAll, hasIdleTabs, menuCloseIdle, menuTogglePin, chatTabMenuPanel, isChatTabPinned, deviceDrag, deviceDrop, clearDeviceDrag, onDeviceDragStart, onDeviceDragOver, onDeviceDrop, onDeviceTabKey, onTabDragStart, onTabDragEnd, onTabDragOver, onTabDrop, tabDragClass, ttsVoices, sttSt, voiceMsg, sttText, refreshVoice, saveVoice, accounts, usage, agentInstall, reloginFlow, guideHidden, guideMsg, guideRowList, guideOnPartners, guideOnChats, guideReshowPartners, guideReshowChats, guideRechecking, guideRecheck, setGuideHidden, guideAct, guideSite, devicesOpen, deviceMenu, deviceMenuPos, deviceAcct, openDeviceMenu, closeDeviceMenu, openDeviceAcct, deviceMenuSwitch, deviceTree, otherDeviceNodes }
+  return { catSub, view, paneOnly, sideFolded, sideLocked, toggleDp, backToList, pickTop, swipe, swipeStart, swipeMove, swipeEnd, swipeStyle, pageSrc, pageDone, pageBroken, tabItems, mergedTabs, chatTabMenu, closeChatTabMenu, chatTabMenuPos, openChatTabMenu, tabPinLabel, menuCloseTab, menuCloseOther, menuCloseRight, menuCloseAll, hasIdleTabs, menuCloseIdle, menuTogglePin, chatTabMenuPanel, isChatTabPinned, deviceDrag, deviceDrop, clearDeviceDrag, onDeviceDragStart, onDeviceDragOver, onDeviceDrop, onDeviceTabKey, onTabDragStart, onTabDragEnd, onTabDragOver, onTabDrop, tabDragClass, ttsVoices, sttSt, voiceMsg, sttText, refreshVoice, saveVoice, accounts, usage, agentInstall, reloginFlow, guideHidden, guideMsg, guideRowList, guideOnPartners, guideOnChats, guideReshowPartners, guideReshowChats, guideRechecking, guideRecheck, setGuideHidden, guideAct, guideSite, devicesOpen, deviceMenu, deviceMenuPos, deviceAcct, openDeviceMenu, closeDeviceMenu, openDeviceAcct, deviceMenuSwitch, deviceTree, otherDeviceNodes }
 }

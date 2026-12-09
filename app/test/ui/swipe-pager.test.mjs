@@ -4,7 +4,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  COMMIT_FRAC, EDGE_PX, LOCK_PX, SCROLLX_SELECTOR, SCROLL_TERM_SELECTOR, SWIPE_BLOCK_BASE,
+  COMMIT_FRAC, COMMIT_VELOCITY, EDGE_PX, EDGE_RESIST, LOCK_PX, SCROLLX_SELECTOR, SCROLL_TERM_SELECTOR, SWIPE_BLOCK_BASE, SWIPE_RATIO,
   createSwipePager, pagerShift, swipeLock, swipeStartOk, swipeTarget
 } from '../../ui/lib/core/swipe-pager.mjs'
 import * as mobile from '../../ui/lib/mobile/mobile.mjs'
@@ -248,4 +248,25 @@ test('手機不擋的、多擋的：手機的清單＝兩邊共同的清單＋�
   for (const k of ['EDGE_PX', 'LOCK_PX', 'SWIPE_RATIO', 'COMMIT_FRAC', 'COMMIT_VELOCITY', 'EDGE_RESIST', 'swipeStartOk', 'swipeLock', 'pagerShift', 'swipeTarget', 'inScrollableX', 'SCROLLX_SELECTOR', 'SCROLL_TERM_SELECTOR']) {
     assert.equal(k in mobile, false, `${k} 要從共用的 lib/core/swipe-pager.mjs 拿，mobile.mjs 不另放一份`)
   }
+})
+
+// 門檻釘成字面值（雯在 #3253 的觀察）：手機與電腦窄版共用這一份，改任何一個數字都要在這裡一起改、PR 說明講明兩邊的手感都會變。
+// 不用常數對常數比（改常數時測試跟著動，等於沒釘）：每一個數字各用一個行為在邊界上驗。
+test('門檻釘成字面值：邊緣 24px、鎖定 14px、水平要垂直的 2 倍、拖過寬度 22%、速度 0.5 px/ms 且至少 30px、橡皮筋 0.3', () => {
+  assert.deepEqual(
+    { EDGE_PX, LOCK_PX, SWIPE_RATIO, COMMIT_FRAC, COMMIT_VELOCITY, EDGE_RESIST },
+    { EDGE_PX: 24, LOCK_PX: 14, SWIPE_RATIO: 2, COMMIT_FRAC: 0.22, COMMIT_VELOCITY: 0.5, EDGE_RESIST: 0.3 })
+  // 邊緣 24px：寬 400，24 與 376 接手、23 與 377 不接手
+  assert.deepEqual([23, 24, 376, 377].map(x => swipeStartOk(x, 400)), [false, true, true, false])
+  // 鎖定 14px、水平要垂直的 2 倍：13 還看不出來、14 算水平；水平 28／垂直 14 剛好算水平、27／14 算垂直
+  assert.deepEqual([swipeLock(13, 0), swipeLock(14, 0), swipeLock(28, 14), swipeLock(27, 14), swipeLock(0, 14)], [null, 'h', 'h', 'v', 'v'])
+  // 拖過寬度 22%：寬 400 → 88px 換頁、87px 不換（慢慢拖，不靠速度）
+  assert.equal(swipeTarget({ index: 1, dx: -88, dt: 5000, width: 400, count: 4 }), 2)
+  assert.equal(swipeTarget({ index: 1, dx: -87, dt: 5000, width: 400, count: 4 }), 1)
+  // 速度 0.5 px/ms 且至少 30px：30px 用 60ms 剛好 0.5 換頁、61ms 不換；快但只有 29px 不換
+  assert.equal(swipeTarget({ index: 1, dx: -30, dt: 60, width: 400, count: 4 }), 2)
+  assert.equal(swipeTarget({ index: 1, dx: -30, dt: 61, width: 400, count: 4 }), 1)
+  assert.equal(swipeTarget({ index: 1, dx: -29, dt: 10, width: 400, count: 4 }), 1)
+  // 橡皮筋 0.3：頭尾往外拉 100px 只走 30px；中間一比一
+  assert.deepEqual([pagerShift(0, 100, 4), pagerShift(3, -100, 4), pagerShift(1, 100, 4)], [30, -30, 100])
 })
