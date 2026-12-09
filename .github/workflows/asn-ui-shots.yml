@@ -52,7 +52,7 @@ jobs:
           else
             base="$BASE_SHA"
           fi
-          if ! files=$(git diff --name-only "$base" HEAD); then
+          if ! files=$(git -c core.quotepath=false diff --no-renames --name-only "$base" HEAD); then
             echo "::warning::git diff 失敗，無法判斷變更檔，保守當作有動到畫面"
             emit true "git diff 失敗，寧可多跑"
             exit 0

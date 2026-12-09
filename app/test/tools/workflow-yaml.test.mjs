@@ -10,6 +10,7 @@ import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { parseWorkflowYaml, WorkflowYamlError } from '../helpers/workflow-yaml.mjs'
 import { loadWorkflow, parseFailure, isMap, stepsOf } from '../helpers/workflow-model.mjs'
+import { importSpecs } from '../helpers/import-specs.mjs'
 
 const root = new URL('../../../', import.meta.url)
 const read = rel => fs.readFileSync(new URL(rel, root), 'utf8').replace(/\r\n/g, '\n')
@@ -197,23 +198,43 @@ test('scope：「檔名清單 → windows／android／smoke」的表（假 gh �
 })
 
 const shotsRun = () => stepsOf(loadWorkflow(read('.github/workflows/asn-ui-shots.yml'), 'asn-ui-shots.yml').wf.jobs.changes).find(s => s.id === 'diff').run
-const shotsDecision = files => {
+const shotsDecisionAfter = (change, before = []) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'shots-scope-'))
   try {
+    const repo = path.join(dir, 'repo')
+    fs.mkdirSync(repo)
+    const git = (...args) => {
+      const r = spawnSync('git', ['-c', 'user.email=t@example.com', '-c', 'user.name=t', ...args], { cwd: repo, encoding: 'utf8' })
+      assert.equal(r.status, 0, `git ${args.join(' ')}：${r.stderr}`)
+      return r.stdout.trim()
+    }
+    const write = file => {
+      fs.mkdirSync(path.dirname(path.join(repo, file)), { recursive: true })
+      fs.writeFileSync(path.join(repo, file), `${file}\n`.repeat(5))
+    }
+    const commit = () => { git('add', '-A'); git('commit', '-q', '--allow-empty', '-m', 'x') }
+    git('init', '-q')
+    git('config', 'core.quotepath', 'true')
+    git('config', 'diff.renames', 'true')
+    before.forEach(write)
+    commit()
+    const base = git('rev-parse', 'HEAD')
+    change({ write, git, mkdir: d => fs.mkdirSync(path.join(repo, d), { recursive: true }) })
+    commit()
     const out = path.join(dir, 'out')
-    const fake = 'git() { if [ "$1" = diff ]; then printf \'%s\' "$FAKE_FILES"; else return 1; fi; }\n'
-    const r = spawnSync(BASH, ['-c', fake + shotsRun()], { cwd: dir, encoding: 'utf8', env: { ...process.env, EVENT: 'pull_request', BASE_SHA: 'base', GITHUB_OUTPUT: posix(out), FAKE_FILES: files.join('\n') } })
+    const r = spawnSync(BASH, ['-c', shotsRun()], { cwd: repo, encoding: 'utf8', env: { ...process.env, EVENT: 'pull_request', BASE_SHA: base, GITHUB_OUTPUT: posix(out) } })
     assert.equal(r.status, 0, `changes 結束碼 ${r.status}：${r.stderr}`)
     return fs.readFileSync(out, 'utf8').trim()
   } finally {
     fs.rmSync(dir, { recursive: true, force: true })
   }
 }
+const shotsDecision = files => shotsDecisionAfter(({ write }) => files.forEach(write))
 
-const relativeImportsOf = (file, seen = new Set()) => {
-  for (const [, spec] of read(file).matchAll(/^(?:import|export)\b[^'\n]*'(\.{1,2}\/[^']+)'/gm)) {
+const relativeImportsOf = (file, seen = new Set(), source = read) => {
+  for (const spec of importSpecs(source(file)).filter(s => s.startsWith('.'))) {
     const target = path.posix.join(path.posix.dirname(file), spec)
-    if (!seen.has(target)) { seen.add(target); relativeImportsOf(target, seen) }
+    if (!seen.has(target)) { seen.add(target); relativeImportsOf(target, seen, source) }
   }
   return [...seen]
 }
@@ -234,6 +255,20 @@ test('#3258 畫面比對：不影響畫面輸入的檔不跑比對', skipWithout
   for (const f of ['docs/開發紀律.md', 'app/test/ui/x.test.mjs', 'build/lib/file-out.mjs', 'app/src-tauri/Cargo.lock', 'app/package.json.bak']) {
     assert.equal(shotsDecision(['docs/a.md', f]), 'run=false', f)
   }
+})
+
+test('#3259 畫面比對：把檔案從共用畫面路徑搬到外面也要跑比對（舊路徑不能被改名偵測吃掉）', skipWithoutBash, () => {
+  const moved = shotsDecisionAfter(({ git, mkdir }) => { mkdir('lib'); git('mv', 'app/ui/x.mjs', 'lib/x.mjs') }, ['app/ui/x.mjs'])
+  assert.equal(moved, 'run=true')
+})
+
+test('#3259 畫面比對：非英數檔名不會因為被引號跳脫而比不到', skipWithoutBash, () => {
+  assert.equal(shotsDecision(['app/ui/畫面.mjs']), 'run=true')
+})
+
+test('#3259 畫面比對：匯入推導吃得下多行、雙引號與只匯入副作用的寫法', () => {
+  const sources = { 'release/a.mjs': 'import {\n  one,\n  two,\n} from "../build/b.mjs"\nimport \'./c.mjs\'\n', 'build/b.mjs': 'export {\n  x,\n} from \'./d.mjs\'\n' }
+  assert.deepEqual(relativeImportsOf('release/a.mjs', new Set(), f => sources[f] ?? '').sort(), ['build/b.mjs', 'build/d.mjs', 'release/c.mjs'])
 })
 
 /** 獨立的數法（不經解析器）：每個 `steps:` 底下、縮排比它多 2（或同縮排的簡寫清單）的「- 」行各算一個步驟 */

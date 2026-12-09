@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { builtinModules } from 'node:module'
 import { fileURLToPath } from 'node:url'
+import { importSpecs } from '../helpers/import-specs.mjs'
 
 // 發版、建置、CI 的腳本放在倉庫根的 release/、build/、ci/；第三方套件只裝在 app/node_modules，
 // 從這三個資料夾往上找不到。直接 import 第三方套件，本機（vendor 早就產生過）看不出來，到乾淨的 CI 才炸
@@ -13,14 +14,7 @@ const repo = fileURLToPath(new URL('../../../', import.meta.url))
 const DIRS = ['release', 'build', 'ci']
 const BUNDLED = new Set(['build/dicebear-entry.mjs'])
 
-const FROM = /^\s*(?:import|export)\s[^'";]*?\bfrom\s*['"]([^'"]+)['"]/gm
-const SIDE = /^\s*import\s*['"]([^'"]+)['"]/gm
-
-function bareSpecs(src) {
-  const out = []
-  for (const re of [FROM, SIDE]) for (const m of src.matchAll(re)) out.push(m[1])
-  return out.filter((s) => !s.startsWith('.') && !s.startsWith('/') && !s.startsWith('node:') && !builtinModules.includes(s))
-}
+const bareSpecs = (src) => importSpecs(src).filter((s) => !s.startsWith('.') && !s.startsWith('/') && !s.startsWith('node:') && !builtinModules.includes(s))
 
 function listScripts(dir) {
   const abs = path.join(repo, dir)
