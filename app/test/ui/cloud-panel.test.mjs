@@ -95,7 +95,8 @@ for (const [name, mk] of SHELLS) {
 }
 test('殼的接線字面：電腦取 ATTRS_DESKTOP.layout（split）、手機取 ATTRS_ANDROID.layout（stack）；m.html 傳 :layout，且手機不再有自己的 m-cloud-* 樣板', () => {
   assert.equal(ATTRS_DESKTOP.layout, 'split'); assert.equal(ATTRS_ANDROID.layout, 'stack')
-  assert.match(read('../../ui/lib/account/cloud-invite.mjs'), /layout: ATTRS_DESKTOP\.layout/)
+  assert.match(read('../../ui/lib/account/cloud-invite.mjs'), /props: \{ layout: \{ type: String, default: ATTRS_DESKTOP\.layout \} \}/)
+  assert.match(read('../../ui/lib/account/cloud-invite.mjs'), /const layout = computed\(\(\) => \(props\.layout === 'stack' \? 'stack' : 'split'\)\)/)
   assert.match(TAG, /\s:layout="cloudLayout"/, '元件預設是 split，手機沒傳 :layout 會靜默畫成電腦版面')
   const html = read('../../ui/pages/m/m.html')
   assert.equal((html.match(/m-cloud/g) || []).length, 0, 'm.html 不再有自己刻的雲端代理樣板（約 68 行）')

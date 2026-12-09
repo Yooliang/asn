@@ -56,7 +56,7 @@ export const SETTING_OPS = [
 
 export const SettingsPanel = {
   components: { ...UI_KIT, AsnAvatarStylePage, AsnAboutPanel,AsnNotifyPanel, AsnLookPanel, AsnUpdatePanel, AsnReleaseLog, AsnProfilePanel, AsnDeviceList, AsnAccountList, AsnAccountCard, AsnAccountAction, AsnDeviceDetail, AsnDeviceReplace, AsnPeerBlocked, AsnForgetConfirm, AsnDialog, LoginPanel, LogoutPanel, OtherAccountAutoPanel, CloudInvitePanel, FpMark, TaskTree, AsnAdvancedSettings },
-  props: { title: { type: String, default: '' }, st: { type: Object, required: true }, catKey: { type: String, required: true }, meAv: { type: String, default: '' }, dev: { type: String, default: '' }, askRemove: { type: Boolean, default: false } },
+  props: { title: { type: String, default: '' }, st: { type: Object, required: true }, catKey: { type: String, required: true }, meAv: { type: String, default: '' }, dev: { type: String, default: '' }, askRemove: { type: Boolean, default: false }, layout: { type: String, default: ATTRS_DESKTOP.layout } },
   emits: ['act', 'avatar-file'],
   setup(props, { emit }) {
     const { ref, computed, watch, onMounted, onBeforeUnmount } = globalThis.Vue
@@ -66,7 +66,8 @@ export const SettingsPanel = {
     // 進階設定（#2923）：清單或某一家；換頁交給樞紐（open-setting），分頁標題才跟著變
     const advVendor = computed(() => advancedVendorOf(cat.value))
     const isAdvanced = computed(() => cat.value === ADVANCED_KEY || advVendor.value !== '')
-    const advancedLayout = ATTRS_DESKTOP.layout
+    const panelLayout = computed(() => (props.layout === 'stack' ? 'stack' : 'split'))
+    const advancedLayout = panelLayout
     // 設備與帳號：選中的設備頁籤（元件自己記；沒選或選的不在了就用這台，再不然第一台）
     // 進來先看「全部設備的列表」；點一列進該設備的細部頁（picked＝設備鍵），返回回列表。dev 屬性＝直接開某台的細部頁
     const picked = ref(props.dev)
@@ -146,14 +147,14 @@ export const SettingsPanel = {
     }
     const act = (op, value) => emit('act', op, value)
     const about = computed(() => aboutView({ deviceName: props.st.deviceName }))
-    const deviceListLayout = ATTRS_DESKTOP.layout   // 「設備列表」版面（電腦是 split，排序用 HTML5 拖放；畫面在 parts/device-list.mjs，行為仍在上面的 dragStart／dragOver／drop／gripKey）
-    const peerBlockedLayout = ATTRS_DESKTOP.layout   // 「被擋下的提示」的版面（電腦是 split；畫面在 parts/known-peers.mjs，行為仍在這個檔）
-    const deviceDetailLayout = ATTRS_DESKTOP.layout  // 「設備詳情」「換新電腦」卡片的版面（電腦是 split；畫面在 parts/device-detail.mjs、parts/device-replace.mjs，行為仍在這個檔）
-    const profileLayout = ATTRS_DESKTOP.layout  // 「個人」頁版面（電腦是 split；大頭貼選檔後的裁切流程仍在 pickFile／panel.js，元件只畫畫面）
-    const updateList = updateItems(capsDesktop), updateLayout = ATTRS_DESKTOP.layout   // 「更新」頁的項目（shellSelfUpdate；電腦一定是自己安裝）與版面
-    const notifyList = notifyItems(capsDesktop), notifyLayout = ATTRS_DESKTOP.layout   // 「提醒與聲音」頁的項目（由電腦的能力表算出）與版面
-    const lookList = lookItems(capsDesktop, LOOK_CUSTOM.desktop), lookLayout = ATTRS_DESKTOP.layout   // 「外觀」頁的項目（由電腦的能力表與設定值清單的平台欄算出）與版面
-    const aboutLayout = ATTRS_DESKTOP.layout, aboutLogViewer = ABOUT_LOG_VIEWER.desktop   // 「關於」頁版面與「記錄」卡（有沒有看設定值清單 open-ui-log 那一列）
+    const deviceListLayout = panelLayout  // 「設備列表」版面（電腦是 split，排序用 HTML5 拖放；畫面在 parts/device-list.mjs，行為仍在上面的 dragStart／dragOver／drop／gripKey）
+    const peerBlockedLayout = panelLayout  // 「被擋下的提示」的版面（電腦是 split；畫面在 parts/known-peers.mjs，行為仍在這個檔）
+    const deviceDetailLayout = panelLayout // 「設備詳情」「換新電腦」卡片的版面（電腦是 split；畫面在 parts/device-detail.mjs、parts/device-replace.mjs，行為仍在這個檔）
+    const profileLayout = panelLayout // 「個人」頁版面（電腦是 split；大頭貼選檔後的裁切流程仍在 pickFile／panel.js，元件只畫畫面）
+    const updateList = updateItems(capsDesktop), updateLayout = panelLayout  // 「更新」頁的項目（shellSelfUpdate；電腦一定是自己安裝）與版面
+    const notifyList = notifyItems(capsDesktop), notifyLayout = panelLayout  // 「提醒與聲音」頁的項目（由電腦的能力表算出）與版面
+    const lookList = lookItems(capsDesktop, LOOK_CUSTOM.desktop), lookLayout = panelLayout  // 「外觀」頁的項目（由電腦的能力表與設定值清單的平台欄算出）與版面
+    const aboutLayout = panelLayout, aboutLogViewer = ABOUT_LOG_VIEWER.desktop   // 「關於」頁版面與「記錄」卡（有沒有看設定值清單 open-ui-log 那一列）
     // 帳號卡片的設備列（#2111 ②）：一台一列，列的狀態由共用的 accountDeviceRows 決定（手機同一個函式）。
     // 按下「切換」＝交給樞紐（row-switch）：該列顯示「切換中…」，結果在那一列下方原位顯示（#2111 ③；狀態在 st.accounts.rowSwitch，手機用同一份流程與文字）
     const rowState = computed(() => (props.st.accounts && props.st.accounts.rowSwitch) || {})
@@ -163,7 +164,7 @@ export const SettingsPanel = {
       return accountDeviceRows(allDevs.value, vendor, a?.account, a?.usedOn, { switchingNode: busy ? busy.slice(prefix.length) : '' })
     }
     const rowResult = (vendor, a, node) => switchResultOf(rowState.value, switchRowKey(vendor, a?.account, node))
-    const accountLayout = ATTRS_DESKTOP.layout   // 帳號卡（parts/account-card.mjs）的版面：電腦是 split（左欄額度圓環、右欄設備列）
+    const accountLayout = panelLayout  // 帳號卡（parts/account-card.mjs）的版面：電腦是 split（左欄額度圓環、右欄設備列）
     // 登入失效（#1960）：卡片頂端標籤、額度區、名單上方提示都從設備列算，手機用同一組函式
     const loginLostOf = (vendor, a) => accountLoginLost(devRows(vendor, a))
     const loginNotices = computed(() => loginLostNotices(vendorSections(props.st.myAccounts, props.st.quotaReaders), devRows))
@@ -226,7 +227,7 @@ export const SettingsPanel = {
       mmOpen.value = false
     }
     const pickFile = ev => { const f = ev.target.files?.[0]; ev.target.value = ''; if (f) emit('avatar-file', f) }
-    return { peerBlockedLayout, LAUNCH_MAX_NOTE, TM, openTasks, KNOWN, deskFpMark, groupFp, shortFp, NAME_MAX, deviceNameError, view, setView, curBlocked, blockedKey, deskRowFp, deskRowBlocked, deviceListLayout, deviceDetailLayout, deviceFp, openInfo, renaming, renameText, renameErr, renameStart, renameCancel, renameSave, joined, removed, curKnown, forgetBox, forget, gripKey, rowLine,
+    return { panelLayout, peerBlockedLayout, LAUNCH_MAX_NOTE, TM, openTasks, KNOWN, deskFpMark, groupFp, shortFp, NAME_MAX, deviceNameError, view, setView, curBlocked, blockedKey, deskRowFp, deskRowBlocked, deviceListLayout, deviceDetailLayout, deviceFp, openInfo, renaming, renameText, renameErr, renameStart, renameCancel, renameSave, joined, removed, curKnown, forgetBox, forget, gripKey, rowLine,
       accountLayout, QUOTA_TEXT, quotaGuideFor, shareKey, vendorSections, mmEmail, mmKey, mmOpen, addMinimax, devRows, rowResult, pickMenu, pressShareYes, accountMenuItems, shareConfirmOf, loginLostOf, loginNotices, reloginHere, busyNow, pressDev,
       act, profileLayout, updateList, updateLayout, notifyList, notifyLayout, about, aboutLayout, aboutLogViewer, modLine: modStatusLine, pickFile, USAGE_NOTE, accountLine, termServerNote, termFetchLine, TERM_SERVER_MISSING_NOTE, termServerWhyLine, keyProtectionNote,
       rp, REPLACE_TEXT, cat, catIcon, ROSTER_TEXT, usedOnText, DESK_RELOGIN_TEXT, switchTargets, devs, curDev, askRemove, backToList, removeNow, dragKey, overKey, overAfter, clearDrag, dragStart, dragOver, drop, DEVICE_TEXT, canRemoveRow, NO_QUOTA_TEXT, isIncomplete: loginIncomplete, INCOMPLETE_LABEL, INCOMPLETE_REASON, usableAt: a => usableAtText(a),
@@ -270,7 +271,7 @@ export const SettingsPanel = {
         </div>
       </template>
       <template v-if="cat === 'cloud'">
-        <cloud-invite-panel></cloud-invite-panel>
+        <cloud-invite-panel :layout="panelLayout"></cloud-invite-panel>
       </template>
       <template v-if="cat === 'accounts'">
         <div class="dv-set dv-acctpage">
