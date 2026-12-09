@@ -41,6 +41,16 @@ test('語音輸入：辨識完的字交給輸入框的回呼，不呼叫任何�
   assert.deepEqual(r.calls.map(c => c[0]), ['stt_status', 'stt_transcribe'])
 })
 
+test('麥克風開不起來：提示算失敗（#2771）', async () => {
+  const ui = createVoiceUi({
+    invoke: async () => ({ ready: true }),
+    createMic: () => ({ start: async () => { throw new Error('麥克風被別的程式占用了。') }, stop: async () => null }),
+    createAudio: () => ({ play: async () => {}, stop() {}, onended: null }),
+  })
+  await ui.toggleMic(() => {})
+  assert.deepEqual([ui.state.note, ui.state.noteFail], ['麥克風被別的程式占用了。', true])
+})
+
 test('還沒下載辨識：先顯示下載提示，不開麥克風', async () => {
   const r = rig({ ready: false })
   await r.ui.toggleMic(() => {})
