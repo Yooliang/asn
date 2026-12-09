@@ -129,7 +129,7 @@ impl PartnerOps {
             let mut body = json!({ "id": left.id, "status": status, "detail": detail });
             // #3066：還沒動手就被重啟的 Claude 換班，舊視窗沒被動過，補一行「沒有換班」；動手做到一半的結果不確定，不寫
             let mut noted = left.noted;
-            if !left.acting && self.chat_note(&left.partner_id, "handover_kept").await {
+            if !left.acting && self.chat_note(&left.partner_id, "handover_kept").await.is_some() {
                 noted = true;
                 // 先記下已經寄過：結果回報失敗、下次再試時不重寄
                 self.with_record(|all| {

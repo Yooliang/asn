@@ -49,13 +49,13 @@ export const mlayoutProbeSource = ({ tab, big }) => `(async () => {
     if (rows.some(r => [...r.querySelectorAll('button')].some(b => /上移|下移/.test(b.getAttribute('aria-label') || b.textContent)))) return { ok: false, why: '設備列上不該再有上移／下移' };
     if (rows.some(r => !r.querySelector('.asn-btn') || r.querySelector('.asn-btn').textContent.trim() !== '詳情')) return { ok: false, why: '每一列都該直接有一顆「詳情」' };
     if (rows.some(r => r.textContent.includes('離線') && !r.textContent.includes('離線中'))) return { ok: false, why: '離線的設備該寫「離線中」' };
-    const info = [...document.querySelectorAll('.m-dv-row button')].find(b => vis(b) && b.getAttribute('aria-label') === '查看「工作機」的詳情');
-    if (!info) return { ok: false, why: '找不到工作機的「詳情」' };
+    const info = [...document.querySelectorAll('.m-dv-row button')].find(b => vis(b) && b.getAttribute('aria-label') === '查看「書房電腦」的詳情');
+    if (!info) return { ok: false, why: '找不到書房電腦的「詳情」' };
     info.scrollIntoView({ block: 'center' }); await sleep(150);
     { const r = R(info); globalThis.__smokeInput(JSON.stringify({ click: [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)] })) }
     let st = null;
     for (let i = 0; i < 30 && !st; i++) { st = [...document.querySelectorAll('.dvid-note')].find(vis) || null; if (!st) await sleep(100) }
-    if (!st || !st.textContent.includes('正在讀取這台的帳號資料…') || !st.querySelector('.asn-spin')) return { ok: false, why: '工作機的詳情裡看不到「正在讀取這台的帳號資料…」與轉圈' };
+    if (!st || !st.textContent.includes('正在讀取這台的帳號資料…') || !st.querySelector('.asn-spin')) return { ok: false, why: '書房電腦的詳情裡看不到「正在讀取這台的帳號資料…」與轉圈' };
     // 正向檢查：「讀取中」真的是灰字（和一般內文不同色），不是被樣式吃掉變成黑字或看不見
     if (getComputedStyle(st).color === getComputedStyle(document.body).color || getComputedStyle(st).visibility === 'hidden') return { ok: false, why: '「正在讀取這台的帳號資料…」不是灰字' };
     if (document.body.textContent.includes('沒回報')) return { ok: false, why: '畫面上不該再有「沒回報」' };

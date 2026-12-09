@@ -8,6 +8,7 @@ import { GuideDoc } from '../../lib/settings/guide-doc.mjs'
 import { SettingsPanel } from '../../lib/settings/settings-panel.mjs'
 import { PANEL_KINDS, panelItem, panelTitle } from '../../lib/settings/panels.mjs'
 import { selfAvatarSrc } from '../../lib/avatar/avatar.mjs'
+import { currentAvatarStyle, loadAvatarStyle, syncAvatarStyle } from '../../lib/avatar/avatar-style.mjs'
 import { plainMessage } from '../../lib/notice/plain-errors.mjs'
 import { avatarFromFile } from '../../lib/avatar/avatar-canvas.mjs'
 import { RESIZE_DIRS, createWindowHub, ctl, emit, fpShowCancel, initFrame, knownDeviceApi, resizeFrom } from '../../lib/core/tauri.mjs'
@@ -68,6 +69,7 @@ const app = createApp({
     eventHub.subscribe('asn:panel', p => { if (p.kind === kind) { key.value = p.key; document.title = panelTitle(kind, p.key) } })
     eventHub.subscribe('asn:settings', s => { settings.value = s; localMsg.value = '' })
     eventHub.subscribe('asn:state', s => { snap.value = s })
+    eventHub.subscribe('asn:avatar-style', syncAvatarStyle)
     eventHub.subscribe('asn:avatars', a => { avatars.value = a ?? {} })
     let sizeTimer = null
     const fpShow = kind === 'fpshow' ? useFpShow(eventHub) : { fps: null, fpsCancel: () => {} }
@@ -100,5 +102,6 @@ app.component('line-icon', LineIcon)
 app.component('settings-panel', SettingsPanel)
 app.component('fp-qr-canvas', FpQrCanvas)
 app.component('asn-button', AsnButton)
+await loadAvatarStyle(currentAvatarStyle())
 app.mount('#app')
 blockContextMenu(document)

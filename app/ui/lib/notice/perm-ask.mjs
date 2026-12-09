@@ -140,7 +140,7 @@ export function watchOutcome(alive) {
 export function resultOf(raw, id) {
   const r = Array.isArray(raw?.recent) ? raw.recent.find(x => x?.id === id) : null
   if (!r) return null
-  if (r.status === 'done') return { ok: true, text: TEXT.done }
+  if (r.status === 'done') return { ok: true, text: TEXT.done, ...(r.detail === 'noted' ? { noted: true } : {}) }   // noted＝對話小字後台記了（#3163）
   if (r.status === 'failed') return { ok: false, text: `${TEXT.failed}${r.detail ? `：${clean(r.detail, 200)}` : ''}` }
   if (r.status === 'cancelled') return { ok: false, text: TEXT.gone }
   if (r.status === 'expired') return { ok: false, text: TEXT.noReply }

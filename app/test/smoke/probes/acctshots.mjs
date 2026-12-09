@@ -83,8 +83,8 @@ export const acctshotsProbeSource = ({ acctshots, skin }) => `(async () => {
   const hit = (p, q) => p.left < q.right - 0.5 && q.left < p.right - 0.5 && p.top < q.bottom - 0.5 && q.top < p.bottom - 0.5;
   if (hit(boxes[0], boxes[1]) || hit(boxes[0], boxes[2]) || hit(boxes[1], boxes[2])) return { ok: false, why: '長名字、「N 天前」、鈕互相重疊' };
   if (age.scrollWidth > age.clientWidth + 1 || btn.scrollWidth > btn.clientWidth + 1) return { ok: false, why: '「N 天前」或鈕的字被切' };
-  const off = rowOf(b, '工作機');
-  if (!off || off.querySelector('.dv-devbtn').textContent.trim() !== '離線中') return { ok: false, why: '離線的工作機那一列應是「離線中」：' + (off?.textContent ?? '沒有這一列') };
+  const off = rowOf(b, '書房電腦');
+  if (!off || off.querySelector('.dv-devbtn').textContent.trim() !== '離線中') return { ok: false, why: '離線的書房電腦那一列應是「離線中」：' + (off?.textContent ?? '沒有這一列') };
   if (document.querySelector(root).textContent.includes('額度回報')) return { ok: false, why: '畫面上不該再有「額度回報」' };
   return { ok: true, why: (mobile ? '手機' : '電腦') + '：5 張卡，圓環與橫條的顏色、80% 寬、長名字截斷、離線中、N 天前都對' };
   ${CATCH_END_JS}`
@@ -126,7 +126,7 @@ export const acctshotsRoster = (now = Date.now()) => {
 // 電腦版的設備列看「後台說這台用過這個帳號」（夥伴沒有 engine＝設備樹裡沒有 Claude 的登入資料）；離線＝夥伴標 online: false
 const members = () => [
   { id: 'Q', name: '辦公室', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo' }] },
-  { id: 'R', name: '工作機', agents: [{ name: 'demo', status: 'idle', online: false, cwd_label: 'demo' }] },
+  { id: 'R', name: '書房電腦', agents: [{ name: 'demo', status: 'idle', online: false, cwd_label: 'demo' }] },
   { id: 'S', name: LONG_NAME, agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo' }] },
 ]
 

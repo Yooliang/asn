@@ -118,7 +118,7 @@ export function createAskSession({ api, chat: pqChat, friends, deviceName: pqDev
   const permTrunc = computed(() => pqTruncNote(pq.cur))
   const permHold = createHold({ onDone: n => { void decidePermReq(n) }, vibrate: ms => { if (navigator.userActivation?.hasBeenActive !== false) navigator.vibrate?.(ms) }, state: reactive({ key: null }) })   // 沒真的點過畫面時瀏覽器不准震，也不要叫
   watch(() => [pq.cur?.id, pq.busy, pq.waiting], () => permHold.cancel())
-  // 按住到一半 App 被切走、失去焦點：取消（不能在背景按滿送出；asn真 審查）
+  // 按住到一半 App 被切走、失去焦點：取消（不能在背景按滿送出；審查要求）
   screen.onBlur(() => permHold.cancel())
   screen.onVisibility(() => { if (!screen.visible()) permHold.cancel() })
   const permPress = o => { if (!o.hold) void decidePermReq(o.n) }   // 點一下只算不用按住的；要按住的放開時的 click 不算
@@ -128,7 +128,8 @@ export function createAskSession({ api, chat: pqChat, friends, deviceName: pqDev
   watch(() => pq.result, r => {
     if (!r || r.auto) return
     // 走對話窗格那一條的固定函式：不給識別鍵＝不上底部條、只在那位的對話尾端留一行
-    say({ text: pqRecord(pq.cur, pq.choice, r), friendId: pq.friendId, record: true })
+    // 電腦端已經請後台記了（#3163，各裝置都看得到）：這裡不另寫
+    if (!r.noted) say({ text: pqRecord(pq.cur, pq.choice, r), friendId: pq.friendId, record: true })
     pqBoxEnd(r.ok === true)
   })
   // 換到別則或離開對話：框收掉（送出中、等結果的留著，結果照樣記回那位的對話）；進到一則一對一對話就查一次，不等下一輪

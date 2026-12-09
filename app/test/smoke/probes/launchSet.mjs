@@ -49,11 +49,11 @@ export const LAUNCH_SET_MODS = {
   no_claude: { report: { state: 'no_claude' }, text: '這台電腦沒有 Claude，裝好 Claude 後重新開啟 ASN 會自動安裝' },
   failed: { report: { state: 'failed', reason: 'spawn ENOENT secret-detail' }, text: '安裝沒有成功，重新開啟 ASN 會再試一次' },
 }
-const SUGGEST = 'D:\\demo'
-const SUGGEST2 = 'D:\\tmp'
-const CWD_A = 'D:\\work'
-const CWD_B = 'D:\\Yooliang\\asn'
-const CWD_NEW = 'D:\\new'
+const SUGGEST = 'D:\\work\\demo'
+const SUGGEST2 = 'D:\\work\\tmp'
+const CWD_A = 'D:\\work\\main'
+const CWD_B = 'D:\\work\\asn'
+const CWD_NEW = 'D:\\work\\new'
 const ME = settingMe('launch')
 
 const CLICK_CWD_FIRST_JS = `await real({ click: at(cwdRows()[0].querySelector('button')) });`
@@ -207,7 +207,7 @@ export default {
     const k = scenario.state?.launchSet
     if (!k) return undefined
     const o = {
-      ai_cli_detect: LAUNCH_SET_TOOLS, ...(scenario.state.launchStatus === 'fail' ? {} : { ai_cli_status: scenario.state.launchStatus === 'out' ? LAUNCH_SET_STATUS_OUT : LAUNCH_SET_STATUS }), pi_setup_status: { pi: true, ext: true, installed: true, stale: false }, askpass_helper_info: { path: 'C:/asn/asn-askpass.exe', example: 'setx SSH_ASKPASS "C:/asn/asn-askpass.exe"' }, claude_mod_report: LAUNCH_SET_MODS[scenario.state.launchMod || 'installed'].report,
+      ai_cli_detect: LAUNCH_SET_TOOLS, ...(scenario.state.launchStatus === 'fail' ? {} : { ai_cli_status: scenario.state.launchStatus === 'out' ? LAUNCH_SET_STATUS_OUT : LAUNCH_SET_STATUS }), pi_setup_status: { pi: true, ext: true, installed: true, stale: false }, askpass_helper_info: { path: 'D:/work/asn/asn-askpass.exe', example: 'setx SSH_ASKPASS "D:/work/asn/asn-askpass.exe"' }, claude_mod_report: LAUNCH_SET_MODS[scenario.state.launchMod || 'installed'].report,
       launch_prefs_get: { maxPerHour: 6, maxPerHourEffective: 3, cwdAllow: [CWD_A, CWD_B], recentCwd: [SUGGEST, SUGGEST2] },   // 舊程式寫的 maxPerHour:6 不算；生效值 3（例如 launcher.json 寫的）
       store_load: storeWithMe(t, ME),
     }

@@ -44,6 +44,7 @@ export const AsnAboutPanel = {
       <small v-if="logMsg" role="status">{{ logMsg }}</small>
     </section>
     <small class="asn-about-maker" :class="lay">{{ about.maker }}</small>
+    <small class="asn-about-art" :class="lay">{{ about.art }}</small>
   </template>
   <template v-else>
     <div class="m-card m-form asn-about-card">
@@ -59,5 +60,6 @@ export const AsnAboutPanel = {
       </ul>
     </div>
     <p class="m-ver asn-about-maker" :class="lay">{{ about.maker }}</p>
+    <p class="m-ver asn-about-art" :class="lay">{{ about.art }}</p>
   </template>`,
 }

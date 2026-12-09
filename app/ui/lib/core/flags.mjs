@@ -12,7 +12,7 @@ export const AGENT_INSTALL_UI = false
 export const LAUNCH_INSTALL_BTN = false
 
 // pi 是通道不是廠牌，最後不列在廠牌裡；但「經 pi」要等後端能帶提供者與模型開 pi（0.1.90 後續）才能選，
-// 在那之前先留著 pi 這一列，不然使用者完全開不了 pi 夥伴（小東 #737）
+// 在那之前先留著 pi 這一列，不然使用者完全開不了 pi 夥伴（#737）
 export const PI_VIA_READY = true
 
 /**

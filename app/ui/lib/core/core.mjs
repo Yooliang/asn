@@ -263,7 +263,7 @@ export class AsnCore {
   }
 
   // 寄件節點是不是同一個帳號的（只在信上沒有 from_owner 時用，也就是舊後台）：名單（後台只列同租戶的節點）有這個節點，或就是本機。
-  // 這條退路的前提是「租戶＝帳號」（目前每個租戶只有一個擁有者，asn真 2026-11-07 查證）。名單還沒載入＝不知道：
+  // 這條退路的前提是「租戶＝帳號」（目前每個租戶只有一個擁有者，2026-11-07 查證）。名單還沒載入＝不知道：
   // 除了本機一律先當一般信（長出聯絡人列），名單載入後由 #mergeLegacyNotice 併進「通知」。
   // #mergeLegacyNotice 處理的舊列沒有 from_owner（只有節點），所以仍然看名單
   #sameAccountNode(node) {
@@ -569,12 +569,13 @@ export class AsnCore {
   }
 
   // 對話底部那一條留下的記錄（失敗、被截掉的長訊息、換班接手的結果）：在那位夥伴對話尾端加一行小字（k:'sys'，同「沒有傳出去：…」）。
-  // 不算未讀、不跳提示、不動已讀位置；不在名單（已移除、群組）或沒有字就不寫。回有沒有寫進去
-  addBarRecord(id, text) {
+  // 不算未讀、不跳提示、不動已讀位置；不在名單（已移除、群組）或沒有字就不寫。回有沒有寫進去。rid（#3163）＝後台同一件事那則的編號：到了就換成這行，沒到的靠它不再加
+  addBarRecord(id, text, rid) {
     const line = String(text ?? '').replace(/\s+/g, ' ').trim().slice(0, BAR_RECORD_MAX_CHARS)
     if (!this.friends.has(id) || !line) return false
-    this.#log(id).push(barRecordEntry({ text: line, t: this.now() })); this.#scheduleSave(); this.emit('log', id)
-    return true
+    const lg = this.#log(id), at = rid ? lg.findIndex(m => m.rid === rid) : -1
+    if (at >= 0) lg[at] = { ...lg[at], text: line }; else lg.push(barRecordEntry({ text: line, t: this.now(), rid: rid || undefined }))
+    this.#scheduleSave(); this.emit('log', id); return true
   }
 
   // 以「人」寄出（#108）：登入時由 Rust 端帶憑證才會生效（沒登入＝照舊以這台設備的視窗名寄出）。寄給自己帳號另一台 ASN 的設備互聊不套用（對方要看到是哪台設備）

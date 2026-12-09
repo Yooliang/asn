@@ -23,7 +23,7 @@ export async function startFakeRelay({ node = 'T', members = [], mails = [], roo
     node, members, mails: [...mails], outbox: [], rooms,
     avatars: Object.fromEntries(Object.entries(avatars).map(([n, d]) => [n, { data: d, at: '2026-10-20T08:00:00Z' }])),
     reqs: [], sent: [], clientIds: [], historyRows: [], historyStatus: 0, launches: [], presence: [], asnPresenceStatus: 0,
-    launchers: { profiles: [{ id: 'claude', label: 'Claude' }], cwd_allow: ['C:/work'], max_per_hour: 6 },
+    launchers: { profiles: [{ id: 'claude', label: 'Claude' }], cwd_allow: ['D:/work'], max_per_hour: 6 },
     acctRemote: { ...acctRemote }, acctReports: [], acctSwitches: [], acctIncoming: [], acctResults: [],
     setCount: 1, port: 0, url: '',
   }

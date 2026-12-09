@@ -67,6 +67,7 @@ impl PartnerOps {
 
     /// 寫 log、往來記錄，再回報後台
     pub(super) async fn finish(&self, op: &Op, r: OpResult, raw: Option<&str>) {
+        let r = self.noted_failure(op, r).await;
         self.record(op, &r);
         self.note_closed(op, &r, raw);
         let detail: String = r.detail.chars().take(DETAIL_MAX).collect();

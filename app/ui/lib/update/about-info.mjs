@@ -5,6 +5,8 @@ import { GUIDE_ENTRY_LABEL } from '../mobile/mobile-guides.mjs'
 export const ABOUT_TITLE = '關於 ASN'
 export const ABOUT_INTRO = 'ASN（Agent Sync Network）是讓你的 AI 夥伴和人互相寄信、一起工作的收發室，電腦和手機都能用。'
 export const ABOUT_MAKER = '出品：Yooliang'
+// 「機器人臉」「機器人」兩種頭像風格的圖案作者（#2826：授權不要求署名，仍列出）
+export const ABOUT_ART = '機器人頭像圖案：Pablo Stanley'
 
 const SITE = 'https://asnmessenger.web.app'
 // 「關於」的連結列，照順序：官網、版本紀錄、隱私權政策、使用指引。
@@ -37,5 +39,6 @@ export function aboutView({ deviceName = '' } = {}) {
     deviceLine: name ? `這台設備：${name}` : '',
     items: ABOUT_ITEMS,
     maker: ABOUT_MAKER,
+    art: ABOUT_ART,
   }
 }

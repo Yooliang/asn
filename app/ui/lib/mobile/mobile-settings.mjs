@@ -2,6 +2,7 @@
 // 分類的鍵、名稱、圖示、摘要文字沿用電腦版的 settings-cats.mjs；手機只放手機有的設定，存檔格式不動。
 import { SETTING_CATS, catByKey, catSummary } from '../settings/settings-cats.mjs'
 import { ADVANCED_KEY, advancedVendorOf } from '../settings/advanced.mjs'
+import { AVATAR_STYLE_PAGE } from '../avatar/avatar-styles.mjs'
 import { PLAY_LATEST_TEXT, playNewText } from '../update/play-update.mjs'
 import { capsAndroid } from '../../shells/caps-android.mjs'
 import { catsFor } from '../settings/setting-needs.mjs'
@@ -17,7 +18,7 @@ const catOf = key => { const c = catByKey(key); return c && MOBILE_CAT_TITLE[key
 export const ACCT_SETTING_KEYS = ['devices', 'accounts']
 // 設定頁的圖示（line-icons.mjs 的 key）：設定清單每一列、分頁列第四格（內頁佔著時）都讀這一個；圖示 key 就是分類鍵本身
 export const settingIcon = key => {
-  const k = advancedVendorOf(key) ? ADVANCED_KEY : key   // 進階設定的某一家沿用「進階設定」的圖
+  const k = advancedVendorOf(key) ? ADVANCED_KEY : key === AVATAR_STYLE_PAGE ? 'me' : key   // 底下那一層的頁沿用上一層的圖
   return MOBILE_SETTING_KEYS.includes(k) ? k : ''
 }
 export const SETTING_SHEET_KEYS = MOBILE_SETTING_KEYS.filter(k => !ACCT_SETTING_KEYS.includes(k))

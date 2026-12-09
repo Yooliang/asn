@@ -14,6 +14,8 @@ pub(super) struct Srv {
     pub(super) mails: Vec<Value>,
     /// 模擬舊後台：不認得 chat_note
     pub(super) no_chat_note: bool,
+    /// 模擬超過每小時額度：後台沒記
+    pub(super) note_full: bool,
 }
 
 fn start_srv(st: Arc<Mutex<Srv>>) -> String {
@@ -62,9 +64,10 @@ fn start_srv(st: Arc<Mutex<Srv>>) -> String {
                         code => (code, json!({ "error": "not_found" })),
                     }
                 }
+                "chat_note" if s.note_full => (200, json!({ "ok": true, "notify": "rate_limited" })),
                 "chat_note" if !s.no_chat_note => {
                     s.notes.push(body);
-                    (200, json!({ "ok": true, "notify": "sent" }))
+                    (200, json!({ "ok": true, "notify": "sent", "id": "00000000-0000-0000-0000-000000003163" }))
                 }
                 "compact_notice" => {
                     s.mails.push(body);

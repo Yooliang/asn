@@ -263,7 +263,7 @@ export function viewRow(r, now, ctx) {
 
 /**
  * 停止確認框的內容（照設計稿：誰、哪一個、不受影響的是誰、會留下什麼）。
- * prefix：標題最前面加的主詞（看別台設備時寫那一台的名字，例如「工作機」的）；這台自己不用給
+ * prefix：標題最前面加的主詞（看別台設備時寫那一台的名字，例如「某台電腦」的）；這台自己不用給
  */
 export function confirmView(r, rows, now, prefix = '') {
   const c = confirmBody(r, rows, now)

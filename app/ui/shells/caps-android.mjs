@@ -1,5 +1,5 @@
 // 平台能力表：手機版（Tauri 安卓外殼）。鍵與順序和 caps-desktop.mjs 完全一致；每個能力的意思看 caps-desktop.mjs 的註解。
-// 能力名稱 11-26 依調查員審查定案，之後不改（#1763 F1；#1853 第 3 張會直接引用）。
+// 能力名稱 11-26 依審查定案，之後不改（#1763 F1；#1853 第 3 張會直接引用）。
 export const capsAndroid = Object.freeze({
   tray: false,             // 手機沒有系統匣
   desktopWindow: false,    // 手機沒有視窗與視窗外框
