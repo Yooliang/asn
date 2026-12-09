@@ -1,7 +1,8 @@
 //! 主視窗的記錄寫進檔案（#339 收尾）：畫面上 `[ASN]` 開頭的 console 記錄（收信失敗、ack 失敗、連線原因…）以前只進 devtools，
 //! 事後查不到。前端（ui/lib/core/ui-log.mjs）每隔幾秒整批送來，這裡附加到機器資料夾的 ui.log（跟 bridge.log 放一起）。
 //! 每行限長、拿掉控制字元；檔案超過 1 MB 就輪替：現有的 ui.log 改名成 ui.log.1（舊的 .1 直接覆蓋，只留一份），再開新的 ui.log。
-//! 改名失敗才退回舊做法（只留 ui.log 的後半），不讓寫入失敗也不清空記錄。寫不進去不影響畫面。
+//! 改名失敗才退回舊做法（只留 ui.log 的後半），不讓寫入失敗也不清空記錄。寫不進去不影響畫面，但也不無聲消失：
+//! 漏掉的行數記在記憶體，下一次寫成功時先補一行「過去 N 行記錄寫入失敗」（#3201）。
 //! 後端的 `elog!`（stderr 輸出）也寫進同一個檔（#2104）：啟動時用 `set_elog_dir` 設好機器資料夾，之前的呼叫只寫 stderr；
 //! 每行前綴 `[elog]`，跟前端的 `[ASN]` 分得出來。elog 與前端整批寫入都走 `append`，共用同一把鎖。
 use std::path::{Path, PathBuf};
@@ -73,11 +74,56 @@ pub fn append(dir: &Path, lines: &[String]) -> Result<usize, String> {
             trim_to_second_half(&p);
         }
     }
-    let mut f = std::fs::OpenOptions::new().create(true).append(true).open(&p).map_err(|e| e.to_string())?;
-    let mut text = rows.join("\n");
+    // 以前寫不進去的，這次寫成功時先補一行說明漏了幾行（#3201）；說明跟這批在同一次寫入，寫不進去就連它一起留到下次
+    let note = missed_note(dir, crate::heartbeat::now_ms() as i64);
+    let mut text = note.iter().chain(rows.iter()).cloned().collect::<Vec<_>>().join("\n");
     text.push('\n');
-    f.write_all(text.as_bytes()).map_err(|e| e.to_string())?;
-    Ok(rows.len())
+    let wrote = std::fs::OpenOptions::new().create(true).append(true).open(&p).and_then(|mut f| f.write_all(text.as_bytes()));
+    match wrote {
+        Ok(()) => {
+            forget_missed(dir);
+            Ok(rows.len())
+        }
+        Err(e) => {
+            count_missed(dir, rows.len(), &e.to_string());
+            Err(e.to_string())
+        }
+    }
+}
+
+// ---------- 寫不進去的記錄不能無聲消失（#3201 第 2 點） ----------
+
+/// 這個資料夾的 ui.log 寫不進去而漏掉的記錄：行數與最近一次的原因
+#[derive(Default)]
+struct Missed {
+    lines: u64,
+    last: String,
+}
+
+/// 依資料夾分開記（正式只有機器資料夾一個；測試各用各的暫存資料夾，互不影響）。只在 append 的鎖內動
+static MISSED: std::sync::Mutex<std::collections::BTreeMap<PathBuf, Missed>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
+
+fn count_missed(dir: &Path, lines: usize, why: &str) {
+    let mut m = MISSED.lock().unwrap_or_else(|e| e.into_inner());
+    let e = m.entry(dir.to_path_buf()).or_default();
+    e.lines = e.lines.saturating_add(lines as u64);
+    e.last = why.to_string();
+}
+
+fn forget_missed(dir: &Path) {
+    MISSED.lock().unwrap_or_else(|e| e.into_inner()).remove(dir);
+}
+
+/// 補的那一行：漏了幾行、最近一次為什麼寫不進去（給查問題的人看，不上畫面）
+pub fn missed_line(now_ms: i64, lines: u64, why: &str) -> String {
+    format!("{} warn [ASN] 過去 {lines} 行記錄寫入失敗（最近一次原因：{why}）", crate::auth_notice::iso_secs(now_ms))
+}
+
+/// 要補的那一行；沒漏過回 None。先不清掉計數，寫成功了才清
+fn missed_note(dir: &Path, now_ms: i64) -> Option<String> {
+    let m = MISSED.lock().unwrap_or_else(|e| e.into_inner());
+    let e = m.get(dir)?;
+    clean_line(&mask_emails(&missed_line(now_ms, e.lines, &e.last)))
 }
 
 // ---------- elog! 也寫進 ui.log（#2104） ----------
@@ -305,6 +351,10 @@ pub fn relaunch_self() -> Result<(), String> {
     let old: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
     relaunch_command(&exe, &relaunch_args(&old, std::process::id())).spawn().map(|_| ()).map_err(|e| e.to_string())
 }
+
+#[path = "ui_log/missed_tests.rs"]
+#[cfg(test)]
+mod missed_tests;
 
 #[cfg(test)]
 mod tests {
