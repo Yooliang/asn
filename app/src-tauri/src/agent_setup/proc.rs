@@ -234,6 +234,29 @@ pub fn run_capture(exe: &Path, args: &[&str], timeout: Duration) -> Result<(i32,
     run_capture_with(exe, args, None, timeout, &OPTS)
 }
 
+/// 啟動子程序。剛寫好的執行檔（下載下來的更新檔、剛裝好的工具）可能還有一個寫入端沒關：
+/// 同一時間別的執行緒啟動子程序，會把還開著的寫入端帶進去，直到那個子程序真的開始執行才關掉；這段時間去執行那個檔，核心回「執行檔忙碌」（Linux 的 ETXTBSY）。
+/// 這是暫時的，等一下就好，所以只對這個錯誤重試（每次 50 毫秒、最多 40 次，約 2 秒）；其他錯誤與重試用完都照實回。其他系統沒有這個錯誤，一次就回
+fn spawn_retrying_busy(cmd: &mut Command) -> std::io::Result<Child> {
+    const TRIES: u32 = 40;
+    for _ in 1..TRIES {
+        match cmd.spawn() {
+            Err(e) if is_text_file_busy(&e) => std::thread::sleep(Duration::from_millis(50)),
+            done => return done,
+        }
+    }
+    cmd.spawn()
+}
+
+#[cfg(unix)]
+fn is_text_file_busy(e: &std::io::Error) -> bool {
+    e.raw_os_error() == Some(26) // ETXTBSY（Linux 與 macOS 都是 26）
+}
+#[cfg(not(unix))]
+fn is_text_file_busy(_: &std::io::Error) -> bool {
+    false
+}
+
 /// `run_capture` 的本體：啟動（`cwd` 有給就在那個資料夾跑）、輪詢、逾時只結束自己啟動的這一棵、讀標準輸出；有差別的值由 `o` 帶進來。
 /// `o.max_out` 是 `None` 時不收輸出（官方安裝程式用），回的字串是空的
 pub(super) fn run_capture_with(exe: &Path, args: &[&str], cwd: Option<&Path>, timeout: Duration, o: &CaptureOpts) -> Result<(i32, String), String> {
@@ -243,12 +266,8 @@ pub(super) fn run_capture_with(exe: &Path, args: &[&str], cwd: Option<&Path>, ti
     if let Some(dir) = cwd {
         cmd.current_dir(dir);
     }
-    let mut child = cmd
-        .stdin(Stdio::null())
-        .stdout(if o.max_out.is_some() { Stdio::piped() } else { Stdio::null() })
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|e| format!("{}：{e}", o.spawn_fail))?;
+    cmd.stdin(Stdio::null()).stdout(if o.max_out.is_some() { Stdio::piped() } else { Stdio::null() }).stderr(Stdio::null());
+    let mut child = spawn_retrying_busy(&mut cmd).map_err(|e| format!("{}：{e}", o.spawn_fail))?;
     let pid = child.id();
     let start = Instant::now();
     let code = loop {
@@ -310,6 +329,50 @@ pub fn reap_stale(path: &Path) -> bool {
 mod tests {
     use super::*;
     use std::cell::RefCell;
+
+    #[cfg(unix)]
+    #[test]
+    fn 執行檔還被別處開著寫_忙碌時等一下再試_不當成失敗() {
+        // 剛寫好的檔，寫入端還沒關（例如別的執行緒剛好在啟動子程序、把寫入端帶進去了）：核心會回「執行檔忙碌」。這是暫時的，等寫入端關掉就能跑
+        use std::os::unix::fs::PermissionsExt;
+        let d = tempfile::tempdir().unwrap();
+        let exe = d.path().join("tool");
+        let mut writer = std::fs::File::create(&exe).unwrap();
+        writer.write_all(b"#!/bin/sh\necho 1.2.3\n").unwrap();
+        std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let closer = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(300));
+            drop(writer);
+        });
+        let (code, out) = run_capture(&exe, &["--version"], Duration::from_secs(10)).expect("忙碌是暫時的，要等到能跑");
+        closer.join().unwrap();
+        assert_eq!((code, out.trim()), (0, "1.2.3"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn 執行檔一直被開著寫_重試有上限_最後照實回錯() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = tempfile::tempdir().unwrap();
+        let exe = d.path().join("tool");
+        let mut writer = std::fs::File::create(&exe).unwrap();
+        writer.write_all(b"#!/bin/sh\n").unwrap();
+        std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let started = Instant::now();
+        let err = run_capture(&exe, &[], Duration::from_secs(10)).unwrap_err();
+        drop(writer);
+        assert!(err.starts_with("無法執行指令"), "{err}");
+        assert!(started.elapsed() < Duration::from_secs(5), "重試不能無限等：{:?}", started.elapsed());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn 檔案根本不存在_不重試_馬上回錯() {
+        let started = Instant::now();
+        let err = run_capture(Path::new("/nonexistent/asn-3194-tool"), &[], Duration::from_secs(10)).unwrap_err();
+        assert!(err.starts_with("無法執行指令"), "{err}");
+        assert!(started.elapsed() < Duration::from_millis(500), "不是忙碌就不該等：{:?}", started.elapsed());
+    }
 
     #[test]
     fn 控制序列去掉_只留文字() {
