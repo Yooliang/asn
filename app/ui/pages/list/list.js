@@ -31,9 +31,11 @@ import { ActionBar } from '../../lib/chat/actionbar.mjs'
 import { AsnButton, AsnNote, AsnToast } from '../../lib/core/ui-kit.mjs'
 import { AsnAvatar } from '../../lib/avatar/avatar-badge.mjs'
 import { GroupSheet } from '../../lib/rooms/group-sheet.mjs'
-import { roomHue, roomInitial } from '../../lib/rooms/groups.mjs'
+import { AsnRoomAvatar } from '../../lib/avatar/room-avatar.mjs'
 import { isRoomChat, roomIdOf } from '../../lib/mobile/mobile-rooms.mjs'
-import { uploadAvatarFile } from '../../lib/avatar/avatar.mjs'
+import { selfSeed, uploadAvatarFile } from '../../lib/avatar/avatar.mjs'
+import { currentAvatarStyle, loadAvatarStyle, setAvatarStyle } from '../../lib/avatar/avatar-style.mjs'
+import { sampleSeeds } from '../../lib/avatar/avatar-styles.mjs'
 import {
   BUBBLES, BUBBLE_LABEL, TOOLBARS, TOOLBAR_LABEL, DP_LABEL, DP_MODES, MODES, MODE_LABEL, normalizeBubble,
   normalizeDpMode
@@ -155,7 +157,7 @@ const app = createApp({
   setup() {
     const {
       tab, moreOpen, stepAd, jumpAd, query, collapsed, dev, isDevice, top, moreWrap, goTop, chatQuery,
-      chatRows, chatRowsPinned, chatsUnreadN, partnersUnread, moreOn, moreUnreadN, shown, emptyText, openAd,
+      chatRows, chatRowsPinned, chatsUnreadN, partnersUnread, moreOn, moreUnreadN, shown, partnerGroups, emptyText, openAd,
       avBusy, avMsg, avFile, selfHasUpload, say, avMenu, pickAvatar, removeAvatar, setFrame, setCloseTo,
       setGuard, resumeGuard, setAutostart, setBridgeRemoteLaunch, setBridgeAutoResume, setBridgeCompact,
       setBridgeTermServer, retryBridgeTermFetch, setBridgePermPhone, setBridgeMobileView,
@@ -232,7 +234,8 @@ const app = createApp({
     const settingsState = computed(() => ({
       nowPlaying: { on: showNowPlaying.value, current: nowPlaying.value },
       status: me.status, hasUpload: selfHasUpload.value, avBusy: avBusy.value, avMsg: avMsg.value,
-      notify: notifyPrefs.value, skin: skin.value, frame: frame.value, mode: ui.mode, dpMode: ui.dpMode, toolbar: ui.toolbar, bubble: ui.bubble,
+      avSelf: selfSeed(info.node, info.window_name), avMates: sampleSeeds(friends.value),
+      notify: notifyPrefs.value,skin: skin.value, frame: frame.value, mode: ui.mode, dpMode: ui.dpMode, toolbar: ui.toolbar, bubble: ui.bubble,
       tabDim: dims.tabDim, groupDim: dims.groupDim,
       voice: { cfg: { tts_voice: voiceCfg.tts_voice, tts_auto: voiceCfg.tts_auto, stt_lang: voiceCfg.stt_lang, stt_model: voiceCfg.stt_model }, enabled: ttsVoices.value.enabled, voices: ttsVoices.value.voices, sttReady: Boolean(sttSt.value?.ready), installBusy: voice.state.install.busy, note: voice.state.install.text || voiceMsg.value || sttText.value },
       taskMgr: taskMgr.view(),
@@ -268,6 +271,7 @@ const app = createApp({
         case 'toolbar': ui.toolbar = TOOLBARS.includes(value) ? value : ui.toolbar; break
         case 'bubble': ui.bubble = normalizeBubble(value); break
         case 'skin': skin.value = normalizeSkin(value); break
+        case 'avatar-style': setAvatarStyle(value, emit); break
         case 'tabDim': setTabDim(value); break
         case 'groupDim': dims.groupDim = value; break
         case 'voice-save': await saveVoice(value); break
@@ -406,7 +410,7 @@ const app = createApp({
       MY_STATUS: MY_STATUS_OPTIONS, selfDeviceName, CONN_LABEL, connWhy, TOP_TABS_LINE, FIXED_TABS, TOP_TABS, top, goTop, chatRows, chatQuery, chatsUnreadN, partnersUnread, listTimeText, chatRowsPinned, isChatPinned, buddyMenuTitle, buddyPinLabel, buddyMenuTogglePin, roomMenu, roomMenuPos, roomMenuEl, roomMenuItems, roomPinLabel, openRoomMenu, roomMenuTogglePin, roomMenuPick, onPartnerOpDone, GUIDE_ENTRY_LABEL, GUIDE_ENTRY_SUB, ads, adImageSrc, pageSrc, pageDone, pageBroken, DIMS, dims, setTabDim, groupOptions, dev, dimTab: computed(() => dims.tabDim), isDevice, moreOn, moreOpen, moreWrap, moreUnreadN, me, nowPlayingText: computed(() => nowPlayingLine(nowPlaying.value)), notifyPrefs, friends, conn, shown, query, collapsed,
       deviceDrag, deviceDrop, onDeviceDragStart, onDeviceDragOver, onDeviceDrop, onDeviceTabKey, clearDeviceDrag,
       GUIDE_TEXT, guideRechecking, guideRecheck, guideHidden, guideMsg, guideRowList, guideOnPartners, guideOnChats, guideReshowPartners, guideReshowChats, setGuideHidden, guideAct, guideSite,
-      tab, adI, hub, roomRows, roomHue, roomInitial, groupFlow, openGroupMenu, decideCard, emptyText, openAd, stepAd, jumpAd, groupHeading, statusNote, asnBadge, behindLatest, remoteBtn, requestRemoteUpdate,
+      tab, adI, hub, roomRows, groupFlow, openGroupMenu, decideCard, partnerGroups, emptyText, openAd, stepAd, jumpAd, groupHeading, statusNote, asnBadge, behindLatest, remoteBtn, requestRemoteUpdate,
       GUIDES, view, SETTING_CATS, catSub, PANEL_KINDS, panelTabId, panelGuide, panelTitle, openPanel, closePanel, settingsState, applySetting, pickAvatarFile,
       selfNode: info.node, transport, remotePiModelsFor, emo, initial, openChat, ctl, vendorIcon: vendorIconSvg,
       searchInput, focusSearch, launchPicker, launchPickerPos, launchPickerEl, openLaunchPicker, closeLaunchPicker, launchDeviceRows: launchDeviceRowsList, launchDisableReason: launchDisableReasonFor, pickPartnerDevice, partnerDevKey, partnerCanNext, partnerNext,
@@ -438,6 +442,7 @@ app.component('group-sheet', GroupSheet)
 app.component('asn-dialog', AsnDialog)
 app.component('asn-avatar', AsnAvatar)
 app.component('pin-dot', PinDot)
+app.component('asn-room-avatar', AsnRoomAvatar)   // 群組列的大頭像（#3003）
 app.component('new-guide-card', NewGuideCard)
 app.component('partner-op-dialog', PartnerOpDialog)
 app.component('partner-op-strip', PartnerOpStrip)
@@ -449,6 +454,7 @@ app.component('partner-sync-bar', PartnerSyncBar)   // 夥伴資料同步不上�
 app.component('asn-notice-list', AsnNoticeList)   // 通知分頁最上面的本機通知（舊內建通道夥伴、還沒更新的電腦上的夥伴）
 app.component('sys-alert-bar', SysAlertBar)   // 自動發佈的告警沒能送到群組的橫幅（#2440）
 app.component('roster-fail-bar', RosterFailBar)   // 名單傳不上去的橫幅（#2504）
+await loadAvatarStyle(currentAvatarStyle())   // 選的是分檔的頭像風格就先載入，第一屏才不會先出別的樣子（#2826）
 const root = app.mount('#app')
 
 await core.start()
@@ -537,7 +543,7 @@ if (info.shot) {
   }
   await sleep(1500)
   await shellApi.takeShot()
-  // 沒開對話的整合模式：再各拍一張別則大幅廣告（正見、招租＝按鈕不可點）
+  // 沒開對話的整合模式：再各拍一張別則大幅廣告（政見追蹤、招租＝按鈕不可點）
   if (savedMe.shotNoChat && ui.mode === 'merged') {
     for (const [name, i] of [['ad-policy', Math.max(0, ads.value.findIndex(a => a.key === 'policy'))], ['ad-rent', ads.value.length - 1]]) { adI.value = i; await sleep(700); await shellApi.takeShot(name) }
     adI.value = Number.isInteger(savedMe.shotAd) ? savedMe.shotAd : 0

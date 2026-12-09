@@ -64,7 +64,7 @@ impl std::fmt::Display for Failure {
             Failure::Denied => f.write_str("你的設備上有人按了取消，沒有取得密碼"),
             Failure::Expired => f.write_str("等不到確認，請求已過期"),
             Failure::Cancelled => f.write_str("已取消，沒有取得密碼"),
-            Failure::Backend(e) => write!(f, "{e}"),
+            Failure::Backend(e) => write!(f, "{}", crate::err_code::strip_code(e)),
             Failure::DecryptFailed => f.write_str("收到的內容解不開，已丟棄，沒有交付任何東西"),
         }
     }

@@ -44,7 +44,7 @@ export async function runPartnerOp(api, friend, op, input, { onUpdate = () => {}
   try { id = (await api.partnerOp(buildOpRequest(friend, op, input)))?.id ?? '' } catch (e) {
     console.info('[ASN] 夥伴操作送出失敗', op, rawText(e))   // 原文進 log，畫面只講白話
     // 後台在送出時就回 no_session（這位夥伴沒有可接回的對話紀錄）：opErrorText 已寫成白話；#1907 狀態列不放按鈕，所以不再附「開新夥伴」
-    const v = failView(opErrorText(e?.message))
+    const v = failView(opErrorText(e))
     if (String(e?.message ?? '').includes(NO_RECORD_CODE) || isUnknownPartner(e?.message) || isNoPartnerTarget(e?.message) || isBadRequest(e?.message)) v.noRetry = true   // 沒有對話紀錄、認不得這位夥伴、送出的內容不合格：再按一次也沒用，不接重試句
     onUpdate(v); return v
   }

@@ -67,7 +67,7 @@ export const isAsnWindow = f => String(f?.engine ?? '').trim().toLowerCase() ===
 // 雲端代理節點（#2867）：後台用邀請建立雲端代理時，把節點的 machine 寫死成「雲端代理」
 // （supabase/migrations/20261022050000_cloud_agent_invite.sql；設定頁「雲端代理」區塊邀請的就是這種）。名單成員本來就帶 machine，
 // 這裡轉成夥伴資料的 cloudNode；設備的「雲端」標示靠它認，因為雲端代理回報的引擎各家自己設（Claude 雲端是 claude、Grok 雲端是 agent），
-// 光看引擎分不出它和自己的機器（日本VM、無視窗主機的引擎也是 claude）。在線與離線的夥伴列都帶（名單的離線成員同樣帶節點的 machine）
+// 光看引擎分不出它和自己的機器（虛擬機、無視窗主機的引擎也是 claude）。在線與離線的夥伴列都帶（名單的離線成員同樣帶節點的 machine）
 export const CLOUD_AGENT_MACHINE = '雲端代理'
 export const isCloudAgentNode = m => m?.machine === CLOUD_AGENT_MACHINE   // 只認完全相等：機器名字剛好像它的電腦不算
 // 名單每次都重新告訴我們這個節點是不是雲端代理：舊列帶的 cloudNode 不能留到新列上（節點後來不是雲端代理了，就不該殘留）

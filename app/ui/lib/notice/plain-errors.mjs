@@ -18,7 +18,12 @@ export const isBadRequest = msg => /HTTP \d+\s*bad_request/.test(String(msg ?? '
 
 /** 連不上、逾時。Rust 端的字串是「<動作> 連線失敗：<英文原因鏈>」，裡面有中文也不能原樣給人看（#2721） */
 export const OFFLINE_TEXT = '連不上 ASN，請檢查網路'
-export const isOffline = msg => /連線失敗|逾時|timed? ?out/i.test(String(msg ?? ''))
+// 這兩個字樣跟 Rust 端 util/err_code.rs 是同一份約定（test/ui/offline-words-2814.test.mjs 守著）；畫面別處不自己寫比對
+export const CONNECT_FAILED = '連線失敗'
+export const TIMED_OUT = '逾時'
+export const isConnectFailed = msg => String(msg ?? '').includes(CONNECT_FAILED)
+export const isTimeout = msg => String(msg ?? '').includes(TIMED_OUT) || /timed? ?out/i.test(String(msg ?? ''))
+export const isOffline = msg => isConnectFailed(msg) || isTimeout(msg)
 
 /**
  * 後端設定層的錯誤開頭有固定代號，invoke 出口（ui/lib/core/tauri.mjs）已把它拆到 err.code、message 只剩白話句，所以正常情況這裡用不到；
@@ -82,7 +87,7 @@ export const USAGE_SINCE_TEXT = Object.freeze({
 export function usageRecalcErrorText(raw) {
   const s = String(typeof raw === 'string' ? raw : raw?.message ?? raw ?? '')
   if (/ENOENT|not found|找不到|no such file/i.test(s)) return USAGE_RECALC_TEXT.failMissing
-  if (/timeout|timed out|逾時|太久/i.test(s)) return USAGE_RECALC_TEXT.failTimeout
+  if (isTimeout(s) || /太久/.test(s)) return USAGE_RECALC_TEXT.failTimeout
   if (/offline|unreachable|離線|連不上|not connected/i.test(s)) return USAGE_RECALC_TEXT.failOffline
   return USAGE_RECALC_TEXT.failDefault
 }
@@ -109,5 +114,9 @@ export function knownPeerErrorText(e) {
   return KNOWN_PEER_FAILED_TEXT
 }
 
+/** 要本人登入卻沒登入、語音辨識還沒下載：認 invoke 出口拆出來的代號（#2814）。傳整個錯誤進來，不要只傳 message；中文比對只給沒帶代號的字串 */
+export const isSignedOut = e => e?.code === 'auth:signed_out' || /尚未登入/.test(msgOf(e))
+export const isSttMissing = e => e?.code === 'stt:not_downloaded' || /還沒下載/.test(msgOf(e))
+
 /** 查詢代碼操作失敗：後台說「尚未登入」就請使用者先登入，其他一律說白話；原文由出口寫進 ui.log。文字表由呼叫端傳入（避免跟 quota-readers 互相引用） */
-export const quotaShareErrorText = (e, text) => (/尚未登入/.test(typeof e === 'string' ? e : e?.message ?? '') ? text.failLogin : text.failShare)
+export const quotaShareErrorText = (e, text) => (isSignedOut(e) ? text.failLogin : text.failShare)

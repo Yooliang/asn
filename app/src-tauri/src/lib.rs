@@ -14,6 +14,7 @@ mod elog;
 mod cell_macros;
 mod settings;
 // ---- 手機與電腦都有的模組 ----
+#[path = "util/err_code.rs"] mod err_code;
 #[path = "accounts/account.rs"] #[cfg(feature = "gui")]
 mod account;
 #[path = "paths/appdir.rs"] mod appdir;
@@ -145,8 +146,8 @@ mod bridge;
 mod golden_util;
 #[cfg(desktop)]
 pub mod headless;
-#[path = "shell/headless_remote.rs"] #[cfg(desktop)]
-mod headless_remote;   // asn-bridge remote on|off|status（#2863）：無視窗橋的遠端管理開關
+#[path = "shell/headless_remote.rs"] #[cfg(desktop)] mod headless_remote;   // asn-bridge remote on|off|status（#2863）：無視窗橋的遠端管理開關
+#[path = "shell/self_update.rs"] #[cfg(desktop)] mod self_update;   // 無視窗橋從手機遠端更新自己（#2863）
 #[cfg(desktop)]
 pub mod inbox_mode;
 // 往資料夾裡的記錄檔加一行、超過上限只留後半（安裝記錄與 mux 記錄共用）

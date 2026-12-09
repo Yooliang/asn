@@ -1,0 +1,38 @@
+:root { color-scheme: light; --ink: #1d2733; --dim: #6b7785; --line: #d5dde6; --bg: #eef1f5; --card: #fff; --on: #1d2733; }
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { margin: 0; display: flex; flex-direction: column; background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, "Microsoft JhengHei", "PingFang TC", sans-serif; }
+/* 最上面一條固定的白色控制列：分組，每組前面一個灰字組名。選中的整顆深色底白字 */
+.top { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 28px; padding: 10px 20px; background: var(--card); border-bottom: 1px solid var(--line); }
+h1 { margin: 0; font-size: 18px; }
+.group { display: flex; align-items: center; gap: 8px; }
+.gname { flex: none; color: var(--dim); font-size: 13px; }
+.open { margin-left: auto; color: #1f6fd1; font-size: 13px; white-space: nowrap; }
+.seg { display: flex; flex-wrap: wrap; gap: 6px; }
+.seg button { font: inherit; font-size: 13px; padding: 3px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--ink); cursor: pointer; white-space: nowrap; }
+.seg button[aria-pressed="true"] { background: var(--on); border-color: var(--on); color: #fff; }
+.body { flex: 1; min-height: 0; display: flex; }
+/* 左邊：情境（狀態）清單。畫面名稱只當小標題；清單自己捲動 */
+.menu { flex: none; width: 200px; overflow-y: auto; padding: 12px 8px 24px; background: var(--card); border-right: 1px solid var(--line); }
+.scene { display: grid; gap: 2px; margin-bottom: 14px; }
+h3 { margin: 0; padding: 0 8px 2px; font-size: 12px; color: var(--dim); font-weight: 600; }
+.menu button { font: inherit; font-size: 14px; text-align: left; padding: 4px 10px 4px 16px; border: 0; border-radius: 6px; background: transparent; color: var(--ink); cursor: pointer; }
+.menu button:hover { background: var(--bg); }
+.menu button.gone { color: #a3adb9; }
+.menu .tag { margin-left: 6px; padding: 0 6px; border: 1px solid #d9a441; border-radius: 4px; font-size: 11px; color: #9a6a10; white-space: nowrap; }
+.menu button[aria-current="true"] .tag { border-color: #f1c97a; color: #f1c97a; }
+.menu button[aria-current="true"] { background: var(--on); color: #fff; }
+/* 舞台：只放一個畫面。電腦版滿版；手機版寬 390、高滿展示區、圓角、置中 */
+.stage { flex: 1; min-width: 0; display: flex; justify-content: center; padding: 16px; }
+.frame { flex: 1; min-width: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+.stage[data-device="phone"] .frame { flex: none; width: 392px; box-shadow: 0 6px 24px rgba(29, 39, 51, .12); }
+.frame iframe { display: block; border: 0; width: 100%; height: 100%; }
+.none { margin: auto; padding: 40px 60px; border: 1px dashed var(--line); border-radius: 8px; color: var(--dim); }
+@media (max-width: 700px) {
+  html, body { height: auto; }
+  .top { padding: 8px 12px; }
+  .body { display: block; }
+  .menu { width: auto; display: flex; flex-wrap: wrap; gap: 0 12px; border-right: 0; border-bottom: 1px solid var(--line); }
+  .scene { margin-bottom: 8px; }
+  .stage { height: 80vh; padding: 12px; }
+}

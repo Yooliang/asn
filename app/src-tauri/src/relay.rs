@@ -126,7 +126,7 @@ impl Relay {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 #[cfg(test)]
 mod partner_op_contract_tests;
 #[cfg(test)]

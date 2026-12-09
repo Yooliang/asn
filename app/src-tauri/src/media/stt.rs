@@ -126,7 +126,7 @@ pub async fn download_verified(client: &reqwest::Client, url: &str, dest: &Path,
 }
 
 async fn download_inner(client: &reqwest::Client, url: &str, part: &Path, sha256: &str, max_bytes: u64, progress: &mut impl FnMut(u64, u64)) -> Result<(), String> {
-    let mut res = client.get(url).send().await.map_err(|e| format!("下載連線失敗：{}", e.without_url()))?;
+    let mut res = client.get(url).send().await.map_err(|e| format!("下載{}：{}", crate::err_code::CONNECT_FAILED, e.without_url()))?;
     if !res.status().is_success() {
         return Err(format!("下載失敗：HTTP {}", res.status().as_u16()));
     }
@@ -433,7 +433,7 @@ pub async fn run_with_deadline(mut cmd: tokio::process::Command, timeout: Durati
         r = child.wait() => r.map_err(|e| format!("辨識引擎執行失敗：{e}")),
         _ = tokio::time::sleep(timeout) => {
             let _ = child.kill().await;
-            Err("辨識逾時".to_string())
+            Err(format!("辨識{}", crate::err_code::TIMED_OUT))
         }
         _ = cancel.notified() => {
             let _ = child.kill().await;
@@ -568,7 +568,7 @@ pub async fn stt_transcribe(app: State<'_, App>, wav: String, names: Option<Vec<
     let cfg = crate::voicecfg::load(&app.data_dir);
     let model = model_of(&cfg.stt_model).ok_or("語音輸入的模型不認得")?;
     if !engine_ready(&app.data_dir) || !model_ready(&app.data_dir, model) {
-        return Err("還沒下載語音辨識".into());
+        return Err(crate::err_code::stt_missing());
     }
     run_engine(&app.data_dir, model, &bytes, &cfg.stt_lang, &names.unwrap_or_default()).await
 }

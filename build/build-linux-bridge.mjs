@@ -1,8 +1,8 @@
-// 在 Windows／macOS／Linux 本機交叉編譯 Linux 靜態的 asn-bridge（無視窗橋）：x86_64（預設）與 aarch64。發版流程（asn-release-linux.yml）也走這一支。
+// 在 Windows／macOS／Linux 本機交叉編譯 Linux 靜態的 asn-bridge（無視窗橋）與 asn-cli（一起發、一起更新，#2863）：x86_64（預設）與 aarch64。發版流程（asn-release-linux.yml）也走這一支。
 // 做法：<架構>-unknown-linux-musl 目標＋cargo-zigbuild（zig 當連結器，ring 的 C 程式也能編）。
 // 用法：npm run build:linux-bridge [-- --target <三元組>] [-- --skip-build] [-- --target-dir <路徑>]
 // ELF 的機器型別跟著 --target 的架構檢查；不認得的架構直接失敗。
-// 產物：<src-tauri>/target/linux/asn-bridge（x86_64）或 asn-bridge-<架構>（在 .gitignore 內，不進 git）。
+// 產物：<src-tauri>/target/linux/asn-bridge、asn-cli（x86_64）或 asn-bridge-<架構>、asn-cli-<架構>（在 .gitignore 內，不進 git）。
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -13,6 +13,7 @@ import { sha256 } from '../release/github_release.mjs'
 export { sha256 }
 export const ROOT = root
 export const DEFAULT_TARGET = 'x86_64-unknown-linux-musl'
+export const BINS = ['asn-bridge', 'asn-cli']
 // libssl 不能只比字面：程式自己有一句「缺少系統函式庫 libssl…」的白話訊息（launch/wezterm_fetch.rs）。
 // 只認 soname（libssl.so）與靜態連進 OpenSSL 才會帶的版本字串（OpenSSL 3.0.13 …）；ring 裡的 appro@openssl.org 署名不算。
 const FORBIDDEN = [['webkit', /webkit/], ['gtk', /gtk/], ['libsoup', /libsoup/], ['libssl', /libssl\.so|openssl \d+\.\d+\.\d+/]]
@@ -46,15 +47,15 @@ export function parseArgs(argv) {
 export function resolvePaths({ target = DEFAULT_TARGET, targetDir = null, env = process.env, root = ROOT } = {}) {
   const manifest = path.join(root, 'src-tauri', 'Cargo.toml')
   const cargoTarget = path.resolve(targetDir || env.CARGO_TARGET_DIR || path.join(root, 'src-tauri', 'target'))
-  const built = path.join(cargoTarget, target, 'release', 'asn-bridge')
   const outDir = path.join(root, 'src-tauri', 'target', 'linux')
   const arch = archOf(target)
-  return { manifest, cargoTarget, built, outDir, out: path.join(outDir, arch === 'x86_64' ? 'asn-bridge' : `asn-bridge-${arch}`) }
+  const files = BINS.map(bin => ({ bin, built: path.join(cargoTarget, target, 'release', bin), out: path.join(outDir, arch === 'x86_64' ? bin : `${bin}-${arch}`) }))
+  return { manifest, cargoTarget, outDir, files, built: files[0].built, out: files[0].out }
 }
 
 /** cargo zigbuild 的參數。 */
 export function buildArgs({ manifest, target }) {
-  return ['zigbuild', '--manifest-path', manifest, '--release', '--locked', '--no-default-features', '--bin', 'asn-bridge', '--target', target]
+  return ['zigbuild', '--manifest-path', manifest, '--release', '--locked', '--no-default-features', ...BINS.flatMap(b => ['--bin', b]), '--target', target]
 }
 
 /** 讀 ELF 標頭，確認機器型別、靜態（沒有 PT_INTERP／PT_DYNAMIC）、不含視窗函式庫字串。 */
@@ -110,17 +111,19 @@ function main() {
       process.exit(r.status || 1)
     }
   }
-  if (!fs.existsSync(p.built)) { console.error(`找不到編譯產物：${p.built}`); process.exit(1) }
-  const buf = fs.readFileSync(p.built)
   const arch = archOf(opts.target)
-  const v = verifyElf(buf, arch)
-  if (!v.ok) { console.error('ELF 驗證失敗：' + v.problems.join('；')); process.exit(1) }
   fs.mkdirSync(p.outDir, { recursive: true })
-  fs.copyFileSync(p.built, p.out)
-  console.log(`產物：${p.out}`)
-  console.log(`大小：${buf.length} 位元組`)
-  console.log(`sha256：${sha256(buf)}`)
-  console.log(`驗證：${MACHINES[arch].name} ELF、靜態連結、不含視窗函式庫字串`)
+  for (const { built, out } of p.files) {
+    if (!fs.existsSync(built)) { console.error(`找不到編譯產物：${built}`); process.exit(1) }
+    const buf = fs.readFileSync(built)
+    const v = verifyElf(buf, arch)
+    if (!v.ok) { console.error(`ELF 驗證失敗（${path.basename(out)}）：` + v.problems.join('；')); process.exit(1) }
+    fs.copyFileSync(built, out)
+    console.log(`產物：${out}`)
+    console.log(`大小：${buf.length} 位元組`)
+    console.log(`sha256：${sha256(buf)}`)
+    console.log(`驗證：${MACHINES[arch].name} ELF、靜態連結、不含視窗函式庫字串`)
+  }
 }
 
 if (isMainScript(import.meta.url)) main()

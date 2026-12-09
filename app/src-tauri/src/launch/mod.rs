@@ -282,7 +282,7 @@ pub async fn relay_launch(relay: &Relay, body: Value, token: Option<&str>, log: 
 /// 錯誤代碼對照 supabase/functions/_shared/launch.ts 的 ERROR_TEXT；不認得的代碼與狀態碼走最後一句，不把原字串秀出來
 /// `signed`＝這次有沒有帶本人簽章：沒登入又被擋（forbidden），要請他先登入，不是「兩台不同帳號」
 pub fn launch_error_text(e: &str, signed: bool) -> String {
-    if e.contains("連線失敗") || e.contains("讀回應中斷") {
+    if crate::err_code::is_connect_failed(e) || e.contains(crate::err_code::READ_BROKEN) {
         return "連不上收發室，請確認網路後再試一次".into();
     }
     let code = e.split("HTTP").nth(1).map(|r| r.trim().splitn(2, ' ').nth(1).unwrap_or("").trim()).unwrap_or("");

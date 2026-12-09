@@ -16,13 +16,13 @@ const request = () => ({ id: ID, node: 'w', partner_id: PID, window_name: '小�
 const flush = async () => { for (let i = 0; i < 8; i++) await Promise.resolve() }
 
 // 一頁正在看那位的對話；後台有一筆在等。決定送出去之後，那筆從清單移到最近結束的
-function start(t, { signedIn = () => true, blocked = () => false } = {}) {
+function start(t, { signedIn = () => true, blocked = () => false, detail = undefined } = {}) {
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] })
   const sent = [], said = [], recent = []
   let requests = [request()], listed = 0, session
   const api = {
     permReqList: async () => { listed++; return { requests, recent } },
-    permReqDecide: async a => { sent.push(a); requests = []; recent.push({ id: a.id, status: 'done' }) },
+    permReqDecide: async a => { sent.push(a); requests = []; recent.push({ id: a.id, status: 'done', detail }) },
   }
   // 這份狀態跟頁面一樣長、自己不拆監聽；測試之間要拆，不然上一支的狀態會在下一支裡跟著動、清掉人家的計時器
   const offs = []
@@ -71,6 +71,21 @@ test('結果回來：在那位的對話留一行、收框', async t => {
   assert.deepEqual(said, [{ text: '已選擇第 1 項', friendId: 'f1', record: true }])
   assert.equal(s.pq.cur, null)
 })
+
+// #3163：電腦說後台記過了就不另寫；沒記到（超過每小時額度、舊版電腦）照舊自己記一行
+for (const [name, detail, lines] of [['電腦說記過了（noted）', 'noted', 0], ['電腦沒記到（超過額度、舊版）', '', 1]]) {
+  test(`${name}：按的那台寫 ${lines} 行`, async t => {
+    const { s, m, said } = start(t, { detail })
+    await s.checkPermReqs()
+    t.mock.timers.tick(ARM_MS)
+    await s.decidePermReq(1)
+    t.mock.timers.tick(RESULT_EVERY_MS)
+    await flush()
+    await m.nextTick()
+    assert.equal(s.pq.cur, null, '前提：結果收到、框收掉')
+    assert.equal(said.filter(x => x.record).length, lines)
+  })
+}
 
 test('按住到一半視窗失去焦點就取消，不會在背景按滿送出', async t => {
   const { s, m, sent } = start(t)

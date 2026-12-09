@@ -7,7 +7,7 @@ import { closedReasonOf } from './partner-launch-ui.mjs'
 import { TERM_STATE_TEXT } from '../term/term-entry.mjs'
 import { DETAIL_TEXT } from './partner-status.mjs'
 import { sameAsCurrentName } from '../partner-id.mjs'
-import { BAD_REQUEST_TEXT, OFFLINE_TEXT, hasCjk, isOffline } from '../notice/plain-errors.mjs'
+import { BAD_REQUEST_TEXT, OFFLINE_TEXT, hasCjk, isOffline, isSignedOut, msgOf } from '../notice/plain-errors.mjs'
 
 export const OPS = ['info', 'rename', 'model', 'close', 'handover', 'resume', 'restart', 'remove']
 // Claude 視窗：在線的五項；離線的只有「喚醒」
@@ -386,9 +386,9 @@ const CODE_TEXT = {
 }
 // Rust／後台的錯誤字串（例如「partner_op HTTP 409 busy」）→ 給人看的中文
 export function opErrorText(msg) {
-  const m = String(msg ?? '')
+  const m = msgOf(msg)
   if (isUnknownPartner(m)) return UNKNOWN_PARTNER_PLAIN
-  if (/尚未登入/.test(m)) return REASON.needLogin
+  if (isSignedOut(msg)) return REASON.needLogin
   if (isOffline(m)) return OFFLINE_TEXT
   const code = /HTTP (\d+) ?(\w*)/.exec(m)
   if (code && CODE_TEXT[code[2]]) return CODE_TEXT[code[2]]
@@ -486,6 +486,7 @@ function handoverLog(result) {
 export function opProgressView(row, opts) {
   const v = progressOf(row, opts)
   if (v.done && row?.result?.noted === true) v.noted = true   // #3066：電腦端已在對話裡記了系統小字，這裡不用再留本機那行
+  if (v.done && typeof row?.result?.note_rid === 'string') v.noteRid = row.result.note_rid   // #3163：後台那則沒帶原因，這裡的完整那行用同一個編號取代它
   return v
 }
 function progressOf(row, { op = row?.op, sentAt = 0, now = Date.now() } = {}) {

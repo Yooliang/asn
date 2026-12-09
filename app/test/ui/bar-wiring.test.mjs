@@ -14,11 +14,11 @@ probe.unmount()
 if (hadVue) Object.defineProperty(globalThis, 'Vue', hadVue); else delete globalThis.Vue
 
 const settle = async m => { for (let i = 0; i < 6; i++) { await new Promise(r => setTimeout(r, 0)); await m.nextTick() } }
-const NAME = 'asn西川'
+const NAME = 'asn阿藍'
 const FAR = '2099-01-01T00:00:00Z'
 const FILE = { id: '11111111-1111-4111-8111-111111111111', kind: 'file', name: '十二月電費單.pdf', mime: 'application/pdf', bytes: 120_000, expires_at: FAR }
 const F = (o = {}) => ({ id: 'M1/p1', node: 'M1', agent: 'a', nick: NAME, engine: 'claude', status: 'idle', partnerId: 'p_' + 'a'.repeat(20), ...o })
-const SAVED = 'C:\\Users\\asn西川\\Downloads\\ASN\\十二月電費單.pdf'
+const SAVED = 'D:\\work\\asn阿藍\\Downloads\\ASN\\十二月電費單.pdf'
 const bar = m => m.find('.typing')
 const barText = m => bar(m).textContent.replace(/\s+/g, ' ').trim()
 
@@ -148,7 +148,7 @@ test('終端切換結束遠端打字與觀看（電腦：功能列的「終端�
   globalThis.Terminal = class { attachCustomWheelEventHandler() {} open() {} onData() {} write() {} dispose() {} }   // 假 xterm：真的載入器在測試環境載不到
   for (const phone of [false, true]) {
     stops.length = 0
-    const m = await mountShell(V => V.reactive({ friend: F({ node: 'M2', device: '30家用' }), log: [], selfNode: 'M1', noBar: phone, remoteViewApi, remoteInputApi, eventHub: hub, viewActive: phone ? true : null }))
+    const m = await mountShell(V => V.reactive({ friend: F({ node: 'M2', device: '客廳電腦' }), log: [], selfNode: 'M1', noBar: phone, remoteViewApi, remoteInputApi, eventHub: hub, viewActive: phone ? true : null }))
     try {
       await settle(m)
       cp.remoteOn = true; await settle(m)
@@ -288,7 +288,7 @@ test('手機：存檔進行中切到另一位夥伴，失敗與記錄落在當�
     props.friend = F({ id: 'M1/p2', partnerId: 'p_' + 'b'.repeat(20), nick: '小文' }); await settle(m)
     rejectSave(new Error('磁碟已滿，沒有存好')); await settle(m)
     assert.equal(records.length, 1, '失敗留一筆記錄')
-    assert.equal(records[0].friendId, 'M1/p1', '記在當初存檔的那一位（asn西川），不是現在看著的小文'); assert.equal(records[0].tone, 'fail'); assert.match(records[0].text, /磁碟已滿/)
+    assert.equal(records[0].friendId, 'M1/p1', '記在當初存檔的那一位（asn阿藍），不是現在看著的小文'); assert.equal(records[0].tone, 'fail'); assert.match(records[0].text, /磁碟已滿/)
     assert.ok(m.find('.typing .usage-bar'), '新那位的條上沒有那一位的失敗說明')
   } finally { m.unmount() }
 })

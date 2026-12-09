@@ -33,7 +33,7 @@ export function createCardGate({ counter = null } = {}) {
       if (all || (await Promise.resolve().then(() => isVisible(id)).catch(() => false)) === true || (why === 'bell' && changed)) out.add(id)
       else counter?.hit('cards:skippedBackground', id)
     }
-    // 快照＝『上次真的重抓確認清單時』的列狀態：沒打到的群組不覆寫，否則計時器那一輪會把變化吃掉、門鈴就看不出來（asn真 一審）
+    // 快照＝『上次真的重抓確認清單時』的列狀態：沒打到的群組不覆寫，否則計時器那一輪會把變化吃掉、門鈴就看不出來（一審）
     const next = new Map(prev)
     for (const id of ids) {
       const row = rowOf(id)
@@ -101,7 +101,7 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
       if (seen) for (const m of room.mine ?? []) if (m.member === ident.key) m.unread = 0
       st.note = ''
       return true
-    } catch (e) { st.note = roomErrorText(e?.message) || ROOM_LOAD_FAIL_TEXT; return false } finally { reading.delete(id) }
+    } catch (e) { st.note = roomErrorText(e) || ROOM_LOAD_FAIL_TEXT; return false } finally { reading.delete(id) }
   }
 
   // 點了群組訊息編號（#1530）、那一則還沒載入：從那一則的前一則往後讀，一直接到已載入最舊的那則（每次最多 200 則）。
@@ -174,7 +174,7 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
       if (warn) st.notices[id] = [...(st.notices[id] ?? []), { seq: Number.isInteger(r?.seq) ? r.seq : null, text: warn, t: now() }].slice(-20)   // 只留在本機畫面，不寄出去
       await refresh(); await read(id, { force: true })
       return true
-    } catch (e) { st.note = roomErrorText(e?.message); return false }
+    } catch (e) { st.note = roomErrorText(e); return false }
   }
 
   // 畫面上看到的記錄：對話記錄加上本機提示（接在該則發言之後；沒有序號就放最後）
@@ -198,7 +198,7 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
       st.note = ''
       await refresh(); await read(id, { force: true })
       return true
-    } catch (e) { st.note = roomErrorText(e?.message); return false }
+    } catch (e) { st.note = roomErrorText(e); return false }
   }
 
   // 主持人按「同意」「拒絕」：後台用本人簽章核對，不是主持人或沒簽章會被擋
@@ -210,7 +210,7 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
       st.note = ''
       await Promise.all([loadCards(id), read(id, { force: true })])
       return true
-    } catch (e) { st.note = groupErrorText(e?.message); await loadCards(id); return false } finally { st.deciding = false }
+    } catch (e) { st.note = groupErrorText(e); await loadCards(id); return false } finally { st.deciding = false }
   }
 
   return { st, raw, rows, rowOf, identityOf, refresh, read, loadBack, loadCards, open, view, post, postAttachment, decide }

@@ -12,9 +12,17 @@
 // 手機的輸入框原本是 v-model：這裡用 computed 的 get／set 包住（讀 props、寫就送 update 事件），仍是 v-model，不會多寫 HTML 屬性。
 import { AsnButton } from '../lib/core/ui-kit.mjs'
 import { AI_WAKE_LIMIT_LABEL, AI_WAKE_LIMIT_NOTE } from '../lib/settings/ai-wake-limit.mjs'
+import { autoAvatarDataUrl } from '../lib/avatar/avatar.mjs'
+import { currentAvatarStyle } from '../lib/avatar/avatar-style.mjs'
+import { AVATAR_STYLE_TEXT, avatarStyleOf } from '../lib/avatar/avatar-styles.mjs'
 import { useStack } from './layout.mjs'
 
 export const PROFILE_LAYOUTS = Object.freeze(['split', 'stack'])
+
+// 「頭像風格」入口列（#2826）：小圖畫自己在目前風格下的樣子（有上傳大頭貼也一樣）、旁邊寫目前的風格。
+// 進下一頁的按法照各版面的慣例：電腦在右側放共用按鈕，手機整列可點。
+const STYLE_ROW_INFO = `<span class="avs-pv"><img :src="styleThumb" alt=""></span>
+        <span class="avs-tx"><b>{{ AVATAR_STYLE_TEXT.title }}</b><span>{{ styleName }}</span></span>`
 
 export const AsnProfilePanel = {
   name: 'AsnProfilePanel',
@@ -22,6 +30,7 @@ export const AsnProfilePanel = {
   props: {
     layout: { type: String, default: 'split' },                               // split＝電腦、stack＝手機（填別的值一律當 split）
     meAv: { type: String, default: '' },                                      // 我的大頭貼圖片網址
+    avSelf: { type: String, default: '' },                                    // 我的代號（節點/視窗名）：頭像風格列的小圖用
     status: { type: String, default: '' },                                    // 我的狀態（大頭貼外框顏色用）：電腦是 st.status，手機是 me.status
     avBusy: { type: Boolean, default: false },                                // 大頭貼正在上傳或移除（按鈕變灰）
     hasUpload: { type: Boolean, default: false },                             // 目前用的是不是自己上傳的大頭貼
@@ -39,13 +48,15 @@ export const AsnProfilePanel = {
     psm: { type: String, default: '' },                                       // （手機）個人訊息
     loggingOut: { type: Boolean, default: false },                            // （手機）正在登出（按鈕變灰）
   },
-  emits: ['pick-avatar', 'remove-avatar', 'now-playing', 'commit-name', 'commit-wake', 'logout','update:nameDraft','update:wakeDraft', 'update:statusValue', 'update:psm'],
+  emits: ['pick-avatar', 'remove-avatar', 'open-avatar-style', 'now-playing','commit-name', 'commit-wake', 'logout','update:nameDraft','update:wakeDraft', 'update:statusValue', 'update:psm'],
   setup(props, { emit }) {
     const { computed, ref } = globalThis.Vue
     const stack = useStack(props)
     const fileEl = ref(null)
     const model = key => computed({ get: () => props[key], set: v => emit(`update:${key}`, v) })
-    return { stack, fileEl, nameModel: model('nameDraft'), wakeModel: model('wakeDraft'), statusModel: model('statusValue'), psmModel: model('psm'), AI_WAKE_LIMIT_LABEL, AI_WAKE_LIMIT_NOTE }
+    const styleThumb = computed(() => autoAvatarDataUrl(props.avSelf))
+    const styleName = computed(() => avatarStyleOf(currentAvatarStyle()).name)
+    return { stack, fileEl, nameModel: model('nameDraft'), wakeModel: model('wakeDraft'), statusModel: model('statusValue'), psmModel: model('psm'), AI_WAKE_LIMIT_LABEL, AI_WAKE_LIMIT_NOTE, AVATAR_STYLE_TEXT, styleThumb, styleName }
   },
   template: `<template v-if="!stack">
     <slot name="login"></slot>
@@ -60,6 +71,10 @@ export const AsnProfilePanel = {
         </div>
       </div>
       <small role="status">{{ avMsg || (hasUpload ? '目前用的是這台設備上傳的大頭貼。' : '目前用的是自動產生的大頭貼。') }}</small>
+      <div class="avs-row">
+        ${STYLE_ROW_INFO}
+        <asn-button :aria-label="AVATAR_STYLE_TEXT.change + AVATAR_STYLE_TEXT.title" @click="$emit('open-avatar-style')">{{ AVATAR_STYLE_TEXT.change }}</asn-button>
+      </div>
     </div>
     <div class="np-set">
       <b>正在聽的歌</b>
@@ -76,6 +91,12 @@ export const AsnProfilePanel = {
       <p class="m-hint">點一下換大頭貼</p>
       <button class="m-link" type="button" v-if="hasUpload" :disabled="avBusy" @click="$emit('remove-avatar')">改回自動產生</button>
       <p class="m-note" v-if="avMsg" role="status">{{ avMsg }}</p>
+    </div>
+    <div class="avs-rows">
+      <button type="button" class="avs-row" @click="$emit('open-avatar-style')">
+        ${STYLE_ROW_INFO}
+        <span class="avs-chev" aria-hidden="true">›</span>
+      </button>
     </div>
     <div class="m-card m-form">
       <label>我的名字<input class="set-input" v-model="nameModel" maxlength="40" enterkeyhint="done" @change="$emit('commit-name')" @keydown.enter="$event.target.blur()"><small class="m-fine">帳號的名字，所有設備共用，改了每台設備都會跟著變。</small></label>

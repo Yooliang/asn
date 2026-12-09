@@ -78,6 +78,11 @@ impl PartnerOps {
         }
     }
 
+    /// 有沒有任何一位的操作（換班、重開、喚醒、斜線指令）做到一半（#2863：自己更新要等）
+    pub(crate) fn busy(&self) -> bool {
+        !self.inflight.lock().unwrap_or_else(|e| e.into_inner()).is_empty() || !self.handing.lock().unwrap_or_else(|e| e.into_inner()).is_empty()
+    }
+
     /// 搶這位夥伴的操作位；結果是 `Turn::First` 時做完要 `release`
     pub(super) fn take_turn_with(&self, id: &WindowIdent, op: &str) -> Turn {
         if self.claim(std::slice::from_ref(&id.key)) {

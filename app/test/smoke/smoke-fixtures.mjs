@@ -75,7 +75,7 @@ export const DEVMORE_PROBE = { devMore: true }
 export const LINE_TABLE_MSGS = [
   { id: '00000000-0000-4000-8000-0000000000e1', dir: 'me', body: '幫我整理這週三台電腦的測試結果，列成表格給我看', created_at: '2026-11-15T01:00:00Z', delivered_at: '2026-11-15T01:00:01Z', acked_at: '2026-11-15T01:00:02Z' },
   { id: '00000000-0000-4000-8000-0000000000e2', dir: 'them', body: '整理好了，三台都跑完全套冒煙，下面是每一台的結果和花的時間：', created_at: '2026-11-15T01:01:00Z' },
-  { id: '00000000-0000-4000-8000-0000000000e3', dir: 'them', body: ['| 電腦 | 版本 | 情境數 | 通過 | 失敗 | 花費時間 | 備註 |', '|---|---|---|---|---|---|---|', '| 工作機 | 0.2.23 | 207 | 207 | 0 | 12 分 30 秒 | 全綠，沒有雜訊 |', '| 40家用 | 0.2.23 | 207 | 206 | 1 | 13 分 05 秒 | 終端計時那張是雜訊 |', '| 30家用 | 0.2.22 | 193 | 193 | 0 | 11 分 48 秒 | 還沒更新到新版 |'].join(String.fromCharCode(10)), created_at: '2026-11-15T01:01:30Z' },
+  { id: '00000000-0000-4000-8000-0000000000e3', dir: 'them', body: ['| 電腦 | 版本 | 情境數 | 通過 | 失敗 | 花費時間 | 備註 |', '|---|---|---|---|---|---|---|', '| 書房電腦 | 0.2.23 | 207 | 207 | 0 | 12 分 30 秒 | 全綠，沒有雜訊 |', '| 臥室電腦 | 0.2.23 | 207 | 206 | 1 | 13 分 05 秒 | 終端計時那張是雜訊 |', '| 客廳電腦 | 0.2.22 | 193 | 193 | 0 | 11 分 48 秒 | 還沒更新到新版 |'].join(String.fromCharCode(10)), created_at: '2026-11-15T01:01:30Z' },
   { id: '00000000-0000-4000-8000-0000000000e4', dir: 'them', body: '好', created_at: '2026-11-15T01:01:40Z' },
 ]
 // 看大圖縮放（#1498）：一則帶照片的信；大圖用 800×600 的 svg（縮圖是 1×1 的 webp）
@@ -89,7 +89,7 @@ export const PHOTO_ZOOM_FULL = "data:image/svg+xml;utf8,<svg xmlns='http://www.w
 // desk＝電腦版設定的設備頁（兩支手機：一支記住了指紋、一支還沒）；phone＝手機設定的設備頁（兩台電腦：一台確認過、一台還沒，長按看說明）
 export const FPMARK_MEMBERS = {
   desk: [{ id: 'Q', name: '辦公室', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo' }] }, { id: 'M1', name: '擁有者的手機', agents: [{ name: 'm1', status: 'idle', cwd_label: 'm' }] }, { id: 'M2', name: '舊手機', agents: [{ name: 'm2', status: 'idle', cwd_label: 'm' }] }],
-  phone: [{ id: 'Q', name: '辦公室', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo' }] }, { id: 'R', name: '工作機', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo' }] }],
+  phone: [{ id: 'Q', name: '辦公室', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo' }] }, { id: 'R', name: '書房電腦', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo' }] }],
 }
 export const PARTNER_ME = deskMe({ tabs: [fid('P', 'demo')] })
 export const CLOUD_BAR_ME = deskMe({ tabs: [fid('C', 'demo')] })   // 雲端代理那一位（BAR_MEMBERS.cloud、cloudOffline）
@@ -234,7 +234,7 @@ export const MACCT_BACK_PROBE = { macctBack: true }
 export const MACCT_ME = { navTab: 'list' }
 export const MACCT_MEMBERS = {
   one: [{ id: 'Q', name: '辦公室', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo' }] }],
-  two: [{ id: 'Q', name: '辦公室', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo' }] }, { id: 'R', name: '工作機', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo' }] }],
+  two: [{ id: 'Q', name: '辦公室', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo' }] }, { id: 'R', name: '書房電腦', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo' }] }],
 }
 // 手機設定頁排版（#930）：設定 → 設備／帳號，412、360 寬與大字型（字放大 1.3 倍，模擬手機系統的大字型）各一張。
 // 檢查：分頁鈕的字沒被切、每列三行都在列內、「這支手機」的圓點和別列對齊、設備頁沒有額度註腳；
@@ -247,27 +247,27 @@ export const MLAYOUT_PROBES = {
 }
 // 帳號卡片的設備按鈕（擁有者 11-09）：用過這個帳號的每台一顆；使用中＝黃色、選中（aria-pressed）、有勾與「使用中」（不能只靠顏色）、
 // 不停用但按了不做事（不發出任何切換指令）；「用在：」一行與「切換到…」按鈕都拿掉；按鈕不超出卡片；手機不能切換自己
-// 工作管理員（0.2.21）：設定 → 設備 → 這台電腦 → 工作管理員。兩個同名的 asn真（重複）、一般視窗、pi、內建工作者、自己開的前景程式、終端服務、ASN 本體
+// 工作管理員（0.2.21）：設定 → 設備 → 這台電腦 → 工作管理員。兩個同名的阿青（重複）、一般視窗、pi、內建工作者、自己開的前景程式、終端服務、ASN 本體
 export const TASKMGR_ME = settingMe('devices')
 export const TASKMGR_MEMBERS = [{ id: 'P', agents: [
-  { name: 'asn真', status: 'idle', cwd_label: 'asn' }, { name: '西川', status: 'busy', cwd_label: 'asn' },
-  { name: '小東', status: 'idle', engine: 'pi', cwd_label: 'pi' }, { name: '小雙', status: 'idle', engine: 'gemini', cwd_label: 'agy' },
+  { name: '阿青', status: 'idle', cwd_label: 'asn' }, { name: '阿藍', status: 'busy', cwd_label: 'asn' },
+  { name: '阿橙', status: 'idle', engine: 'pi', cwd_label: 'pi' }, { name: '阿紫', status: 'idle', engine: 'gemini', cwd_label: 'agy' },
 ] }]
 export const taskmgrSnapshot = (now = Date.now()) => ({
   now_ms: now,
   rows: [
-    { kind: 'claude', name: 'asn真', engine: 'claude', pid: 18420, memory_bytes: 412 * 1024 * 1024, started_ms: now - (3 * 60 + 12) * 60_000, status: 'idle', detail: null, by_asn: true, cwd: 'G:\\Yooliang\\asn', session_id: 's1', term_id: null, live: true, inside: null, term: 'mux', mux_pid: 6000 },
-    { kind: 'claude', name: 'asn真', engine: 'claude', pid: 21096, memory_bytes: 380 * 1024 * 1024, started_ms: now - 41 * 60_000, status: 'idle', detail: null, by_asn: false, cwd: 'G:\\Yooliang\\asn', session_id: 's2', term_id: null, live: true, inside: null, mux_pid: null },
-    { kind: 'claude', name: '西川', engine: 'claude', pid: 3001, memory_bytes: 520 * 1024 * 1024, started_ms: now - 5 * 3600_000, status: 'busy', detail: null, by_asn: true, cwd: 'G:\\Yooliang\\asn', session_id: 's3', term_id: null, live: true, inside: null, term: 'native', mux_pid: null },
+    { kind: 'claude', name: '阿青', engine: 'claude', pid: 18420, memory_bytes: 412 * 1024 * 1024, started_ms: now - (3 * 60 + 12) * 60_000, status: 'idle', detail: null, by_asn: true, cwd: 'D:\\work\\asn', session_id: 's1', term_id: null, live: true, inside: null, term: 'mux', mux_pid: 6000 },
+    { kind: 'claude', name: '阿青', engine: 'claude', pid: 21096, memory_bytes: 380 * 1024 * 1024, started_ms: now - 41 * 60_000, status: 'idle', detail: null, by_asn: false, cwd: 'D:\\work\\asn', session_id: 's2', term_id: null, live: true, inside: null, mux_pid: null },
+    { kind: 'claude', name: '阿藍', engine: 'claude', pid: 3001, memory_bytes: 520 * 1024 * 1024, started_ms: now - 5 * 3600_000, status: 'busy', detail: null, by_asn: true, cwd: 'D:\\work\\asn', session_id: 's3', term_id: null, live: true, inside: null, term: 'native', mux_pid: null },
     // 後台沒給運行位置欄位的舊資料：要落在「不明」
-    { kind: 'claude', name: '小雙', engine: 'claude', pid: 4410, memory_bytes: 520 * 1024 * 1024, started_ms: now - 5 * 3600_000, status: 'busy', detail: null, by_asn: true, cwd: 'G:\\Yooliang\\asn', session_id: 's5', term_id: null, live: true, inside: null, mux_pid: null },
-    { kind: 'pi', name: '小東', engine: 'pi', pid: 4002, memory_bytes: 210 * 1024 * 1024, started_ms: now - 90 * 60_000, status: 'idle', detail: null, by_asn: true, cwd: 'G:\\work', session_id: null, term_id: null, live: true, inside: null, term: 'mux', mux_pid: 6000 },
-    { kind: 'resuming', name: '小乙', engine: 'claude', pid: 23100, memory_bytes: 96 * 1024 * 1024, started_ms: now - 8 * 60_000, status: 'stuck', detail: null, by_asn: true, cwd: 'G:\\work', session_id: TASKMGR_RESUMING_SID, term_id: '7', live: true, inside: null, term: 'mux', mux_pid: 6000 },
+    { kind: 'claude', name: '阿紫', engine: 'claude', pid: 4410, memory_bytes: 520 * 1024 * 1024, started_ms: now - 5 * 3600_000, status: 'busy', detail: null, by_asn: true, cwd: 'D:\\work\\asn', session_id: 's5', term_id: null, live: true, inside: null, mux_pid: null },
+    { kind: 'pi', name: '阿橙', engine: 'pi', pid: 4002, memory_bytes: 210 * 1024 * 1024, started_ms: now - 90 * 60_000, status: 'idle', detail: null, by_asn: true, cwd: 'D:\\work', session_id: null, term_id: null, live: true, inside: null, term: 'mux', mux_pid: 6000 },
+    { kind: 'resuming', name: '小乙', engine: 'claude', pid: 23100, memory_bytes: 96 * 1024 * 1024, started_ms: now - 8 * 60_000, status: 'stuck', detail: null, by_asn: true, cwd: 'D:\\work', session_id: TASKMGR_RESUMING_SID, term_id: '7', live: true, inside: null, term: 'mux', mux_pid: 6000 },
     { kind: 'process', name: 'pi #5120（前景）', engine: 'pi', pid: 5120, memory_bytes: null, started_ms: null, status: 'running', detail: null, by_asn: null, cwd: '', session_id: null, term_id: null, live: true, inside: null, mux_pid: null },
     { kind: 'mux', name: '終端服務', engine: '', pid: 6000, memory_bytes: 98 * 1024 * 1024, started_ms: now - 2 * 86400_000, status: 'running', detail: null, by_asn: true, cwd: '', session_id: null, term_id: null, live: true, inside: 3, mux_pid: null },
     { kind: 'asn', name: 'ASN', engine: 'asn', pid: 7000, memory_bytes: 310 * 1024 * 1024, started_ms: now - 6 * 3600_000, status: 'running', detail: null, by_asn: true, cwd: '', session_id: null, term_id: null, live: true, inside: null, mux_pid: null },
   ].map(r => (['claude', 'pi', 'acp'].includes(r.kind) ? { ...r, partner_id: PID('P', r.name) } : r)),   // 夥伴視窗的列帶夥伴代號（本機端問目錄補上，與名單同一個代號）；重複的兩列是同一位夥伴，代號相同
-  known: [{ name: '阿福', engine: 'claude', cwd: 'G:\\work' }],
+  known: [{ name: '阿松', engine: 'claude', cwd: 'D:\\work' }],
 })
 export const TASKMGR_PROBES = { taskmgr: { taskmgr: true } }
 export const DEVBTN_PROBES = { desktop: { devbtn: 'desktop' }, mobile: { devbtn: 'mobile', open: '帳號' } }
@@ -328,8 +328,8 @@ export function cardsRoster(now = SMOKE_NOW) {
       windows: [{ name: 'five_hour', left_pct: 55, resets_at: toMinute(now + 2 * 3600_000), read_at: old, read_node: 'P' }, { name: 'weekly', left_pct: 81, resets_at: toMinute(now + 4 * 24 * 3600_000), read_at: old, read_node: 'P' }] },
     { vendor: 'codex', account: 'me@example.com', plan: 'plus', windows: [], seen_at: old, seen_node: 'P', nodes: [] }] }
 }
-// #930 手機設定頁排版：這支手機＋兩台電腦（工作機的回報是舊的；#1499 起狀態那一行搬到詳情，列上不再出現）；
-// 辦公室有兩個 Claude 帳號、ASN 在線（可以切換）；工作機也存了兩個但 ASN 不在線（按鈕停用、左邊有說明字），第 8 點的對齊才看得到
+// #930 手機設定頁排版：這支手機＋兩台電腦（書房電腦的回報是舊的；#1499 起狀態那一行搬到詳情，列上不再出現）；
+// 辦公室有兩個 Claude 帳號、ASN 在線（可以切換）；書房電腦也存了兩個但 ASN 不在線（按鈕停用、左邊有說明字），第 8 點的對齊才看得到
 export function layoutRoster(now = SMOKE_NOW) {
   const r = resetRoster(now)
   const read = readMinute(now)
@@ -344,15 +344,15 @@ export function noselfRoster(now = SMOKE_NOW) {
   return { ...r, accounts: r.accounts.map(a => (a.account === 'work@example.com' ? { ...a, nodes: [...a.nodes, { node: 'P', current: false, reported_at: read }] } : a)) }
 }
 export const layoutAcctList = (now = SMOKE_NOW) => phoneAcctList(now)
-// 手機設備列的「雲端」標示（#930，0.2.15；#2867 起只標大廠的雲端代理）：一開始沒有任何帳號回報，進設備頁後讀到（不點進任何一台）→ Aegis（只有橋）、日本VM（橋＋代理）、Grok 雲端、Claude 雲端（雲端代理）各自一列，
-// 只有兩個雲端代理種類旁標「雲端」，Aegis、日本VM 是自己的機器、寫「電腦」；實體電腦不標；這支手機一定是「手機」、不標雲端（平台還沒讀到 noplat、讀到 android 兩種都驗）。
+// 手機設備列的「雲端」標示（#930，0.2.15；#2867 起只標大廠的雲端代理）：一開始沒有任何帳號回報，進設備頁後讀到（不點進任何一台）→ Aegis（只有橋）、虛擬機（橋＋代理）、Grok 雲端、Claude 雲端（雲端代理）各自一列，
+// 只有兩個雲端代理種類旁標「雲端」，Aegis、虛擬機是自己的機器、寫「電腦」；實體電腦不標；這支手機一定是「手機」、不標雲端（平台還沒讀到 noplat、讀到 android 兩種都驗）。
 // 雲端代理用線上的真實形狀：邀請建的節點，節點 kind 是 other、machine 是「雲端代理」，視窗引擎各家自己回報（Grok 雲端 agent、Claude 雲端 claude）；
 // 自己的機器同樣有 claude／agent 引擎的視窗，只差 machine 不是「雲端代理」
 export const MCLOUD_MEMBERS = [
   officeMember(),
-  { id: 'A', name: '牧陽 Aegis', kind: 'other', machine: 'Linux 虛擬機', agents: [{ name: '麗麗', status: 'idle', engine: 'agent', cwd_label: '' }] },   // 引擎也是 agent（和 Grok 雲端一樣），只差 machine
-  { id: 'J', name: '日本VM', kind: 'other', machine: 'Linux 虛擬機', agents: [{ name: 'jp-claude', status: 'idle', engine: 'claude', cwd_label: 'jp' }, { name: 'jp-pi', status: 'working', engine: 'pi', cwd_label: 'jp' }] },
-  { id: 'G', name: 'Grok 雲端', kind: 'other', machine: '雲端代理', agents: [{ name: 'Grok正見', status: 'idle', engine: 'agent', cwd_label: '' }] },
+  { id: 'A', name: '示範 Aegis', kind: 'other', machine: 'Linux 虛擬機', agents: [{ name: '阿綠', status: 'idle', engine: 'agent', cwd_label: '' }] },   // 引擎也是 agent（和 Grok 雲端一樣），只差 machine
+  { id: 'J', name: '虛擬機', kind: 'other', machine: 'Linux 虛擬機', agents: [{ name: 'vm-claude', status: 'idle', engine: 'claude', cwd_label: 'vm' }, { name: 'vm-pi', status: 'working', engine: 'pi', cwd_label: 'vm' }] },
+  { id: 'G', name: 'Grok 雲端', kind: 'other', machine: '雲端代理', agents: [{ name: 'Grok助手', status: 'idle', engine: 'agent', cwd_label: '' }] },
   { id: 'C', name: 'Claude 雲端', kind: 'other', machine: '雲端代理', agents: [{ name: '雲端Claude', status: 'idle', engine: 'claude', cwd_label: '' }] },
 ]
 export const mcloudAcctList = (now = SMOKE_NOW) => cloudAcctList(now, ['A', 'J', 'G', 'C'])
@@ -371,7 +371,7 @@ MLAUNCH_PROBES.big = { ...MLAUNCH_PROBES.base, big: true }
 export const MNOTICE_ME = { tab: { navTab: 'notice' }, dot: { navTab: 'me' } }
 export const noticeMails = (now = Date.now()) => [
   { id: '00000000-0000-4000-8000-0000000000a1', from_node: 'Q', from_agent: '額度通知收發室', kind: 'notice:quota', body: '辦公室：Claude 額度剩 18%，約 2 小時後重置。', trust: 'member', to_agent: '測試機', created_at: new Date(now - 9 * 60_000).toISOString() },
-  { id: '00000000-0000-4000-8000-0000000000a2', from_node: 'R', from_agent: 'ASN 通知', kind: 'notice:waiting', body: '工作機：夥伴 demo 正在等你確認。', trust: 'member', to_agent: '測試機', created_at: new Date(now - 5 * 60_000).toISOString() },
+  { id: '00000000-0000-4000-8000-0000000000a2', from_node: 'R', from_agent: 'ASN 通知', kind: 'notice:waiting', body: '書房電腦：夥伴 demo 正在等你確認。', trust: 'member', to_agent: '測試機', created_at: new Date(now - 5 * 60_000).toISOString() },
   { id: '00000000-0000-4000-8000-0000000000a3', from_node: 'Q', from_agent: 'ASN 通知', kind: 'notice:device_key', body: '辦公室：這台的設備金鑰剛換過。', trust: 'member', to_agent: '測試機', created_at: new Date(now - 60_000).toISOString() },
 ]
 // 電腦版「通知」大分頁（方案 A；0.2.18 起是名單上方的大分頁，#1429 起在最後，和手機一樣）：右上角有未讀數；點開是通知清單（分類小籤、新的在前）；名單裡沒有「通知」；
@@ -389,8 +389,8 @@ export const MNOTICE_PROBES = {
 const LEGACY_NODE = 'Q'
 const LEGACY_T = Date.parse('2026-11-05T08:00:00Z')
 export const legacyMembers = () => [
-  { id: LEGACY_NODE, name: '30家用', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo' }, { name: '小工', status: 'idle', cwd_label: 'work' }] },
-  { id: 'R', name: '工作機', agents: [{ name: 'alpha', status: 'idle', cwd_label: 'alpha' }] },
+  { id: LEGACY_NODE, name: '客廳電腦', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo' }, { name: '小工', status: 'idle', cwd_label: 'work' }] },
+  { id: 'R', name: '書房電腦', agents: [{ name: 'alpha', status: 'idle', cwd_label: 'alpha' }] },
 ]
 // 本機存檔只認「節點/夥伴代號」的鍵（舊的「節點/名字」鍵載入時一律忽略），所以這份假存檔也用代號鍵、列上帶 partnerId：
 // 這樣「舊版自動長出來的收發室列併進通知」那段合併邏輯才還被驗到
@@ -399,7 +399,7 @@ export const legacyChats = () => ({
   logs: Object.fromEntries(LEGACY_SENDERS.map((s, i) => [fid(LEGACY_NODE, s.agent), [{ k: 'them', text: s.text, t: LEGACY_T + i * 60_000, id: `00000000-0000-4000-8000-00000000b0${i}1` }]])),
 })
 export const legacyMails = (now = Date.now()) => [
-  { id: '00000000-0000-4000-8000-00000000c001', from_node: LEGACY_NODE, from_agent: 'ASN 通知', kind: 'notice:device_key', body: '30家用：這台的設備金鑰剛換過。', trust: 'member', to_agent: '測試機', created_at: new Date(now - 120_000).toISOString() },
+  { id: '00000000-0000-4000-8000-00000000c001', from_node: LEGACY_NODE, from_agent: 'ASN 通知', kind: 'notice:device_key', body: '客廳電腦：這台的設備金鑰剛換過。', trust: 'member', to_agent: '測試機', created_at: new Date(now - 120_000).toISOString() },
   { id: '00000000-0000-4000-8000-00000000c002', from_node: LEGACY_NODE, from_agent: 'H-收發室', body: 'H 設備：舊寄件名、沒有類別的新信。', trust: 'member', to_agent: '測試機', created_at: new Date(now - 60_000).toISOString() },
 ]
 export const legacyMe = view => (view === 'lastchat' ? { navTab: 'list', lastChat: fid(LEGACY_NODE, LEGACY_SENDERS[0].agent) } : { navTab: 'list' })

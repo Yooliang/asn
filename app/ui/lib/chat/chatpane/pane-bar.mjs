@@ -43,7 +43,7 @@ export function useBarSources({ bar, say, fid, opLine, voiceNote, voiceFail, sho
       if (recordedOps.has(once)) record = false
       else recordedOps.add(once)
     }
-    say({ key: 'op', text: n.text, tone, priority: tone === 'fail' ? BAR_PRIORITY.failure : BAR_PRIORITY.progress, seconds: 0, record })
+    say({ key: 'op', text: n.text, tone, priority: tone === 'fail' ? BAR_PRIORITY.failure : BAR_PRIORITY.progress, seconds: 0, record, rid: n.rid })
   }, { immediate: true })
   // seen：這個窗格已經見過的語音提示。見過就不再留記錄——掛上時就已經在的、看不到時別的窗格說的、換成看得到時才輪到的，都不是在這個窗格發生的事
   let seen = voiceNote.value

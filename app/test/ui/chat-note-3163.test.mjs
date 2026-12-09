@@ -1,0 +1,77 @@
+// #3163 操作失敗與詢問框允許／拒絕的小字改由後台記。
+// 還原驗證：addBarRecord 不認 rid → 「同一件事一行」紅；ask-session 不看 noted → ask-session.test.mjs「電腦說記過了」紅；chatNoteEntry 一律接名字 → 句子那支紅。
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import { AsnCore } from '../../ui/lib/core/core.mjs'
+import { CHAT_NOTE_TEXT, chatNoteEntry, takeChatNote } from '../../ui/lib/chat/chat-note.mjs'
+import { mergeHistory } from '../../ui/lib/chat/history.mjs'
+import { opLineNote, runBanner } from '../../ui/lib/mobile/mobile-ops.mjs'
+import { opProgressView } from '../../ui/lib/partner/partner-ops.mjs'
+import { recordText } from '../../ui/lib/notice/ask-box.mjs'
+import { resultOf } from '../../ui/lib/notice/perm-ask.mjs'
+import { createDeskAskApi } from '../../ui/lib/notice/desk-ask-api.mjs'
+import { createBarStatus } from '../../ui/lib/status/bar-status.mjs'
+import { memStore } from '../helpers.mjs'
+
+const golden = JSON.parse(fs.readFileSync(new URL('../golden/op-note-3163.json', import.meta.url), 'utf8'))
+const RID = '00000000-0000-0000-0000-000000003163'
+const view = (op, detail, result) => opProgressView({ status: 'failed', op, detail, result }, { op })
+
+test('認得的原因：後台那一句和下令那台狀態列的字一模一樣', () => {
+  for (const { code, op, detail } of golden.reasons) {
+    assert.equal(CHAT_NOTE_TEXT[code], `：${runBanner({ view: view(op, detail) }).text}`, code)
+  }
+  assert.deepEqual(Object.keys(CHAT_NOTE_TEXT).filter(k => k.startsWith('fail_')).sort(), golden.reasons.map(r => r.code).sort())
+})
+
+test('詢問框三句不接名字；失敗那行接名字；判斷哪一種和 recordText 同一套', () => {
+  const text = (code) => chatNoteEntry({ kind: `sys:${code}`, body: 'x', nick: '小橘', rid: RID, t: 1 }).text
+  assert.deepEqual(['ask_allowed', 'ask_allowed_always', 'ask_denied', 'op_failed'].map(text), ['已同意', '已同意，之後不再詢問', '已拒絕', '小橘：沒有成功'])
+  for (const { kind, label, code } of golden.ask) {
+    const line = recordText({ full: [{ n: 2, label, kind }], options: [] }, 2, { ok: true })
+    assert.equal(line, code ? CHAT_NOTE_TEXT[code] : '已選擇第 2 項', `${kind} ${label}`)
+  }
+})
+
+test('原因認得：本機不寫；原因不認得：本機寫完整那行、帶後台那則的編號', () => {
+  const line = result => opLineNote({ op: 'rename', name: '小橘', seq: 1, view: view('rename', '臨時狀況', result) })
+  assert.equal(line({ noted: true }).record, false)
+  const lost = line(undefined)   // 後台沒記到（超過每小時額度、舊版電腦）：照舊自己記一行
+  assert.deepEqual([lost.record, lost.rid], [true, undefined])
+  const n = line({ note_rid: RID })
+  assert.deepEqual([n.record, n.rid, n.text], [true, RID, '小橘：沒有成功：臨時狀況，再按一次就會重試'])
+  const got = []
+  createBarStatus({ record: e => got.push(e), log: () => {} }).show({ key: 'op', text: n.text, tone: 'fail', record: true, rid: n.rid })
+  assert.equal(got[0].rid, RID, '底部條的記錄要把編號帶到寫記錄的出口')
+})
+
+test('同一件事一行：後台那則先到或後到，下令那台都只留完整那行', () => {
+  const FULL = '小橘：沒有成功：臨時狀況，再按一次就會重試'
+  const mail = { id: RID, kind: 'sys:op_failed', body: '小橘：沒有成功', from_node: 'W', created_at: '2026-12-09T01:00:00Z' }
+  for (const first of ['後台先到', '本機先寫']) {
+    const core = new AsnCore({ transport: {}, store: memStore(), selfNode: 'T', windowName: 'T-ASN', log: () => {} })
+    const id = 'W/p_0123456789abcdef0123'
+    core.friends.set(id, { id, node: 'W', agent: '小橘', nick: '小橘', partnerId: 'p_0123456789abcdef0123' })
+    const friends = core.friends
+    const logOf = i => { if (!core.logs.has(i)) core.logs.set(i, []); return core.logs.get(i) }   // 和核心收信給的同一種：沒有就建
+    const arrive = () => takeChatNote({ ...mail, from_agent: '小橘', from_partner_id: 'p_0123456789abcdef0123' }, { friends, logOf, changed: () => {}, log: () => {}, now: () => 1 })
+    if (first === '後台先到') { arrive(); assert.equal(core.logOf(id).length, 1, '前提：後台那則收進這位的對話'); core.addBarRecord(id, FULL, RID) }
+    else { core.addBarRecord(id, FULL, RID); arrive() }
+    assert.deepEqual(core.logOf(id).map(m => m.text), [FULL], first)
+    assert.equal(mergeHistory(core.logOf(id), [{ id: RID, dir: 'them', kind: 'sys:op_failed', body: mail.body, created_at: mail.created_at }], '小橘').added, 0, `${first}：往來記錄補回來也不多一行`)
+  }
+})
+
+test('詢問框：電腦說記過了（noted）就帶到結果；舊電腦沒說照舊', async () => {
+  const done = detail => resultOf({ recent: [{ id: RID, status: 'done', detail }] }, RID)
+  assert.equal(done('noted').noted, true)
+  assert.equal(done('').noted, undefined)
+  for (const [answer, noted] of [[true, true], [false, undefined], [null, undefined]]) {
+    const f = { id: 'T/p_0123456789abcdef0123', node: 'T', partnerId: 'p_0123456789abcdef0123' }
+    const api = createDeskAskApi({ friend: () => f, selfNode: () => 'T', local: { offer: async () => ({ hash: 'a'.repeat(64) }), choose: async () => answer }, remote: {} })
+    const [row] = (await api.permReqList()).requests
+    await api.permReqDecide({ id: row.id, hash: row.body_hash, choiceN: 1 })
+    assert.equal(resultOf(await api.permReqList(), row.id).noted, noted, `這台的框 choose 回 ${answer}`)
+  }
+})

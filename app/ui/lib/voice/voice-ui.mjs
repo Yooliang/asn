@@ -6,7 +6,7 @@ import { VoiceInput } from './voice-input.mjs'
 import { setNote } from './voice-note.mjs'
 import { createCallSession, isCallActive } from '../call/call-session.mjs'
 import { makeVoiceApi } from '../core/tauri.mjs'
-import { plainMessage } from '../notice/plain-errors.mjs'
+import { plainMessage, isSttMissing } from '../notice/plain-errors.mjs'
 import { sttProgressText } from '../core/progress-events.mjs'
 import { subscribeTo } from '../core/subscribers.mjs'
 
@@ -31,7 +31,7 @@ export function createVoiceUi({ invoke, hub = null, createMic, createAudio, reac
     mic: createMic(),
     transcribe: async wav => {
       try { return await api.sttTranscribe(wav) }
-      catch (e) { if (/還沒下載/.test(e?.message || '')) { sttReady = false; state.install.needed = true }; throw e }
+      catch (e) { if (isSttMissing(e)) { sttReady = false; state.install.needed = true }; throw e }
     },
     onCancelRecognize: () => { void Promise.resolve().then(() => api.sttCancel()).catch(() => { /* 取消辨識失敗不影響畫面（結果本來就丟棄）；出口已把失敗寫進 log */ }) },   // 請 Rust 端結束正在跑的辨識程式
     onState: s => { state.mic.phase = s },
@@ -101,7 +101,7 @@ export function createVoiceUi({ invoke, hub = null, createMic, createAudio, reac
       },
       transcribe: async (wav, names) => {
         try { return await api.sttTranscribe(wav, names) }   // 沒有名字就照舊不帶
-        catch (e) { if (/還沒下載/.test(e?.message || '')) { sttReady = false; state.install.needed = true }; throw e }
+        catch (e) { if (isSttMissing(e)) { sttReady = false; state.install.needed = true }; throw e }
       },
       canStart: () => (input.state !== 'idle' || checking ? '語音輸入進行中，請先結束再通話。' : ''),
     }),

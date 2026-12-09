@@ -4,7 +4,7 @@
 // 存不進去（私密模式、被擋）就當沒存，讀不到就回 null，絕不丟錯出去；
 // 但傳進來的鍵不在清單裡是程式寫錯，會立刻丟錯。這份是唯一來源（測試不再抄第二份）；新增鍵必須同時在 docs/設定值清單.md 登記 file.local.<鍵>，沒登記守門（test/ui/settings-list.test.mjs）就紅。
 // storage 參數只給測試與既有函式注入假的存放區用；不給就用 globalThis.localStorage。
-export const LOCAL_KEYS = ['asnSkin', 'asnCloudNodes', 'asnNewComputerGuideHidden', 'asnUsageBar', 'asnNoticeDismissedBatch']
+export const LOCAL_KEYS = ['asnSkin', 'asnCloudNodes', 'asnNewComputerGuideHidden', 'asnUsageBar', 'asnNoticeDismissedBatch', 'asnAvatarStyle']
 
 const check = key => { if (!LOCAL_KEYS.includes(key)) throw new Error(`本機偏好的鍵不在允許清單裡：${key}（要新增請同時改 local-prefs.mjs 與守門測試）`) }
 const defaultStorage = () => { try { return globalThis.localStorage ?? null } catch { return null } }

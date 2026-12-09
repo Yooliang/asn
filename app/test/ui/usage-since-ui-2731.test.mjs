@@ -220,7 +220,7 @@ test('Rust 命令必走本人簽章：電腦與手機的重新起算命令都先
   const rust = f => fs.readFileSync(new URL(`../../src-tauri/src/${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
   assert.match(rust('lib/relay_ui_cmds.rs'), /pub\(super\) async fn relay_partner_usage_since\b[\s\S]*?signing_token\(&auth\)\.await[\s\S]*?partner_usage_since_signed\(&body, token\.as_deref\(\)\)/)
   assert.match(rust('android/android.rs'), /pub async fn android_partner_usage_since\b[\s\S]*?signing_token\(&auth\)\.await[\s\S]*?partner_usage_since_signed\(&body, token\.as_deref\(\)\)/)
-  assert.match(rust('relay/signed_calls.rs'), /pub async fn partner_usage_since_signed\b[\s\S]*?build_partner_usage_since_body\(body\)\?;[\s\S]*?ok_or\("尚未登入[^"]*"\)\?;[\s\S]*?api_signed\("partner_usage_since", Some\(b\), Some\(t\)\)/, '先擋格式、再要憑證、最後才打後台')
+  assert.match(rust('relay/signed_calls.rs'), /pub async fn partner_usage_since_signed\b[\s\S]*?build_partner_usage_since_body\(body\)\?;[\s\S]*?ok_or_else\(\|\| crate::err_code::signed_out\("[^"]*"\)\)\?;[\s\S]*?api_signed\("partner_usage_since", Some\(b\), Some\(t\)\)/, '先擋格式、再要憑證、最後才打後台')
   const lib = rust('lib.rs'); assert.match(lib, /relay_ui_cmds::\{[^}]*relay_partner_usage_since[^}]*\}/, '電腦：匯入'); assert.match(lib, /\brelay_partner_usage_since,/, '電腦：登記進命令清單'); assert.match(lib, /android::android_partner_usage_since/, '手機：登記進手機的命令清單')
 })
 

@@ -1,12 +1,13 @@
 // 大頭貼（純函式，介面與測試共用）：
-//   1. 自動產生：DiceBear 的 shapes 風格（離線，由 release/prep.mjs 打包成 ui/vendor/dicebear.mjs），
-//      種子＝好友 id（`節點/視窗名`），每人固定、不同人不同。
+//   1. 自動產生：DiceBear 的風格（這台設備選的那一種，見 avatar-style.mjs；離線，由 release/prep.mjs 打包進 ui/vendor/），
+//      種子＝好友 id（`節點/視窗名`），同一種風格下每人固定。
 //   2. 設備上傳的大頭貼：96×96、png 或 webp、≤ 32 KB 的 data URL；上傳前與收到時都要檢查格式與大小。
 //   3. 顯示規則：AI 視窗（在名單上）→ 夥伴自己換的頭像（asn avatar set），沒有就自動產生；不在名單上的寄件人 → 用他那台設備上傳的圖，沒有就自動產生；
 //      自己 → 本機節點有上傳就用上傳的，沒有就自動產生。
 
-import { createAvatar, shapes } from '../../vendor/dicebear.mjs'
-import { plainMessage } from '../notice/plain-errors.mjs'
+import { createAvatar } from '../../vendor/dicebear.mjs'
+import { currentAvatarStyle, drawableStyle } from './avatar-style.mjs'
+import { plainMessage, isConnectFailed } from '../notice/plain-errors.mjs'
 import { isPartnerId } from '../partner-id.mjs'
 
 export const AVATAR_PX = 96
@@ -15,17 +16,19 @@ export const AVATAR_MAX_CHARS = 48000            // data URL 全長上限（與�
 const PREFIX_RE = /^data:image\/(png|webp);base64,/
 const B64_RE = /^[A-Za-z0-9+/]+={0,2}$/
 
-// ---------- 自動產生（DiceBear shapes 風格，離線） ----------
-// 用打包進 ui/vendor/dicebear.mjs 的官方套件在本機產生，不連 api.dicebear.com；同一個種子永遠同一張。
+// ---------- 自動產生（DiceBear，離線） ----------
+// 用打包進 ui/vendor/ 的官方套件在本機產生，不連 api.dicebear.com；同一個種子、同一種風格永遠同一張。
+// style 不給＝這台設備目前選的；選單頁畫各風格的範例時才給
 const memo = new Map()
-export function autoAvatarSvg(seed) {
-  return createAvatar(shapes, { seed: String(seed) }).toString()
+export function autoAvatarSvg(seed, style = currentAvatarStyle()) {
+  return createAvatar(drawableStyle(style)[1], { seed: String(seed) }).toString()
 }
-export function autoAvatarDataUrl(seed) {
-  const k = String(seed)
+export function autoAvatarDataUrl(seed, style = currentAvatarStyle()) {
+  const [id] = drawableStyle(style)
+  const k = `${id}|${seed}`
   let u = memo.get(k)
   if (!u) {
-    u = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(autoAvatarSvg(k))
+    u = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(autoAvatarSvg(seed, id))
     if (memo.size > 500) memo.clear()
     memo.set(k, u)
   }
@@ -92,9 +95,10 @@ export function avatarFor(friend, { avatars } = {}) {
   return up ? { kind: 'upload', src: up } : { kind: 'auto', seed: friend?.id ?? '' }
 }
 // 自己：本機節點有上傳就用，沒有就自動產生（種子＝別人看到我的 id：節點/視窗名）
+export const selfSeed = (selfNode, windowName) => `${selfNode}/${windowName}`
 export function selfAvatarFor({ selfNode, windowName, avatars }) {
   const up = pick(avatars, selfNode)
-  return up ? { kind: 'upload', src: up } : { kind: 'auto', seed: `${selfNode}/${windowName}` }
+  return up ? { kind: 'upload', src: up } : { kind: 'auto', seed: selfSeed(selfNode, windowName) }
 }
 export const avatarSrcOf = a => (a.kind === 'upload' ? a.src : autoAvatarDataUrl(a.seed))
 export const avatarSrc = (friend, ctx) => avatarSrcOf(avatarFor(friend, ctx))
@@ -107,7 +111,7 @@ export function friendlyAvatarError(message) {
   if (/bad_avatar|avatar_bad|不是有效|對不上|只接受/.test(m)) return '這個圖片格式不能用，請選 png、jpg 或 webp。'
   if (/HTTP 404|not_found/.test(m)) return 'ASN 服務還不支援大頭貼，請稍後再試。'
   if (/HTTP 401|unauthorized/.test(m)) return 'ASN 不認得這台設備的金鑰。'
-  if (/連線失敗/.test(m)) return '連不上 ASN，請稍後再試。'
+  if (isConnectFailed(m)) return '連不上 ASN，請稍後再試。'
   return `上傳沒有成功：${m}`
 }
 

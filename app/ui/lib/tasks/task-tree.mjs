@@ -23,7 +23,7 @@ export const TREE_TEXT = Object.freeze({
   muxNone: '沒有在運行',
 })
 
-/** 重啟確認框的字。prefix 是別台設備才加的主詞（例如「工作機」的），這台自己不給。
+/** 重啟確認框的字。prefix 是別台設備才加的主詞（例如「某台電腦」的），這台自己不給。
  *  pending：上次重啟終端服務失敗、還沒接回的代理數。名單只放記憶體，重啟 ASN 就沒了，所以有人沒接回時整句換成提醒（確認鈕照樣能按，讓本人決定） */
 export const restartAsnText = (prefix = '', pending = 0) =>
   pending > 0

@@ -3,6 +3,7 @@
 //   transport: { list(), inbox(), ack(ids), send(payload), avatar?(node), partnerAvatar?(partnerId), setAvatar?(dataUrl|null), sendAttachment?(payload), history?(node, agent, partnerId) }
 //   store:     { load() → 物件|null, save(物件) }
 //   isChatVisible(id) → Promise<boolean>：該好友的對話視窗是否開著且沒最小化
+import { TIMED_OUT, isConnectFailed, isTimeout } from '../notice/plain-errors.mjs'
 import { createEventHub } from './event-hub.mjs'
 import { createCoreTimers } from './core-timers.mjs'
 import { isAvatarDataUrl, partnerAvatarKey } from '../avatar/avatar.mjs'
@@ -45,7 +46,7 @@ const STEP_MS = 60_000              // 收信流程裡任何一個「等外面�
 // 等一個承諾，最久 ms 毫秒；逾時就以錯誤結束（原承諾若之後才回來，結果丟掉）
 function withTimeout(p, ms, what) {
   return new Promise((resolve, reject) => {
-    const t = setTimeout(() => reject(new Error(`${what} 逾時`)), ms)
+    const t = setTimeout(() => reject(new Error(`${what} ${TIMED_OUT}`)), ms)
     Promise.resolve(p).then(v => { clearTimeout(t); resolve(v) }, e => { clearTimeout(t); reject(e) })
   })
 }
@@ -53,12 +54,12 @@ function withTimeout(p, ms, what) {
 // 連線中斷的簡短原因（給畫面顯示；原始錯誤只進 log）：分不出來就回空字串，畫面維持原本的說法
 export function connReason(e) {
   const m = String(e?.message ?? e ?? '')
-  if (/逾時|timeout|timed out/i.test(m)) return '請求逾時'
+  if (isTimeout(m)) return '請求逾時'
   if (/HTTP 401|HTTP 403|unauthorized|forbidden/i.test(m)) return '憑證被拒（請重新登入或重新設定）'
   if (/HTTP 5\d\d/.test(m)) return '後台暫時出錯'
   if (/格式不對/.test(m)) return '本機送出的資料格式不對（詳見記錄）'
   if (/HTTP 400/.test(m)) return '後台拒絕了這次請求'
-  if (/連線失敗|network|dns|connect/i.test(m)) return '連不上後台（請檢查網路或代理）'
+  if (isConnectFailed(m) || /network|dns|connect/i.test(m)) return '連不上後台（請檢查網路或代理）'
   if (/save|儲存|寫入/i.test(m)) return '本機存檔失敗（磁碟滿了或檔案被占用？）'
   return ''
 }
@@ -262,7 +263,7 @@ export class AsnCore {
   }
 
   // 寄件節點是不是同一個帳號的（只在信上沒有 from_owner 時用，也就是舊後台）：名單（後台只列同租戶的節點）有這個節點，或就是本機。
-  // 這條退路的前提是「租戶＝帳號」（目前每個租戶只有一個擁有者，asn真 2026-11-07 查證）。名單還沒載入＝不知道：
+  // 這條退路的前提是「租戶＝帳號」（目前每個租戶只有一個擁有者，2026-11-07 查證）。名單還沒載入＝不知道：
   // 除了本機一律先當一般信（長出聯絡人列），名單載入後由 #mergeLegacyNotice 併進「通知」。
   // #mergeLegacyNotice 處理的舊列沒有 from_owner（只有節點），所以仍然看名單
   #sameAccountNode(node) {
@@ -568,12 +569,13 @@ export class AsnCore {
   }
 
   // 對話底部那一條留下的記錄（失敗、被截掉的長訊息、換班接手的結果）：在那位夥伴對話尾端加一行小字（k:'sys'，同「沒有傳出去：…」）。
-  // 不算未讀、不跳提示、不動已讀位置；不在名單（已移除、群組）或沒有字就不寫。回有沒有寫進去
-  addBarRecord(id, text) {
+  // 不算未讀、不跳提示、不動已讀位置；不在名單（已移除、群組）或沒有字就不寫。回有沒有寫進去。rid（#3163）＝後台同一件事那則的編號：到了就換成這行，沒到的靠它不再加
+  addBarRecord(id, text, rid) {
     const line = String(text ?? '').replace(/\s+/g, ' ').trim().slice(0, BAR_RECORD_MAX_CHARS)
     if (!this.friends.has(id) || !line) return false
-    this.#log(id).push(barRecordEntry({ text: line, t: this.now() })); this.#scheduleSave(); this.emit('log', id)
-    return true
+    const lg = this.#log(id), at = rid ? lg.findIndex(m => m.rid === rid) : -1
+    if (at >= 0) lg[at] = { ...lg[at], text: line }; else lg.push(barRecordEntry({ text: line, t: this.now(), rid: rid || undefined }))
+    this.#scheduleSave(); this.emit('log', id); return true
   }
 
   // 以「人」寄出（#108）：登入時由 Rust 端帶憑證才會生效（沒登入＝照舊以這台設備的視窗名寄出）。寄給自己帳號另一台 ASN 的設備互聊不套用（對方要看到是哪台設備）
@@ -744,7 +746,7 @@ export class AsnCore {
       if (Object.keys(this.readDirty).length) this.#scheduleReadSync()
     } catch (e) {
       if (readSyncUnsupported(e.message)) this.readOff = true
-      else if (!readSyncSignedOut(e.message)) this.log(`read_sync failed: ${e.message}`)
+      else if (!readSyncSignedOut(e)) this.log(`read_sync failed: ${e.message}`)
     } finally { this.readBusy = false }
   }
   #applyRemoteMarks(remote) {

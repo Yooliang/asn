@@ -398,7 +398,7 @@ impl Rpc {
             Ok(Err(_)) => Err(RpcError { message: format!("{method}: 通道關閉"), code: None }),
             Err(_) => {
                 self.0.pending.lock().unwrap().remove(&id);
-                Err(RpcError { message: format!("{method}: 逾時"), code: None })
+                Err(RpcError { message: format!("{method}: {}", crate::err_code::TIMED_OUT), code: None })
             }
         }
     }

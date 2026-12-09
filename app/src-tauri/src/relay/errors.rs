@@ -123,7 +123,7 @@ pub(crate) fn with_client_id(name: &str, body: Option<Value>) -> (Option<Value>,
 /// 其他 4xx 後台是明確拒絕了，重寄也一樣（#1135 回信寄件匣用；目前只有寄件匣呼叫它）。
 /// 錯誤字串格式見 api_inner：`<動作> 連線失敗：…` 與 `<動作> HTTP <碼> <錯誤碼>`
 pub(crate) fn is_transient_api_err(e: &str) -> bool {
-    if e.contains(" 連線失敗：") {
+    if crate::err_code::is_api_connect_failed(e) {
         return true;
     }
     matches!(e.split(" HTTP ").nth(1).and_then(|r| r.split_whitespace().next()), Some("408" | "429" | "500" | "502" | "503" | "504"))
@@ -218,7 +218,7 @@ pub(crate) fn server_error_line(name: &str, status: u16, attempt: usize, body: &
 
 pub(crate) fn net_err(e: reqwest::Error) -> String {
     let kind = if e.is_timeout() {
-        "逾時"
+        crate::err_code::TIMED_OUT
     } else if e.is_connect() {
         "連線階段"
     } else if e.is_body() || e.is_decode() {

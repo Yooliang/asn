@@ -5,7 +5,7 @@ import { isAsnWindow, isRelayRoom } from '../roster/roster.mjs'
 import { makeGroupActApi } from '../core/tauri.mjs'
 import { STATUS_NOTE, STATUS_RANK } from '../partner/partner-status.mjs'
 import { friendId, isPartnerId } from '../partner-id.mjs'
-import { BAD_REQUEST_TEXT, OFFLINE_TEXT, hasCjk, isOffline } from '../notice/plain-errors.mjs'
+import { BAD_REQUEST_TEXT, OFFLINE_TEXT, hasCjk, isOffline, isSignedOut, msgOf } from '../notice/plain-errors.mjs'
 
 export const SEED_DEFAULT = 40            // 一對一升級成群組時，複製最後幾則當開頭紀錄（預設）
 export const SEED_MAX = 50
@@ -65,11 +65,11 @@ function badMemberText(key, choices) {
   return `「${name}」${twin ? `（${oneLine(hit.device, GROUP_NAME_MAX)}）` : ''}不在你的名單裡，帶不進來。`
 }
 export function groupErrorText(raw, choices = []) {
-  const s = String(raw ?? '')
+  const s = msgOf(raw)
   const bad = BAD_MEMBER_AT.exec(s)
   if (bad) return badMemberText(bad[1], choices)
   for (const code of Object.keys(ERR)) if (new RegExp(`\\b${code}\\b`).test(s)) return ERR[code]
-  if (/尚未登入/.test(s)) return ERR.unauthorized
+  if (isSignedOut(raw)) return ERR.unauthorized
   if (isOffline(s)) return `${OFFLINE_TEXT}。`
   const h = /HTTP (\d{3})/.exec(s)
   if (h && HTTP_STATUS[h[1]]) return ERR[HTTP_STATUS[h[1]]]

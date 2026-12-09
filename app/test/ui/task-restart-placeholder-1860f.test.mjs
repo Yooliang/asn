@@ -16,10 +16,10 @@ const noMux = (extra = {}) => {
   const s = taskmgrSnapshot(NOW)
   return { ...s, rows: s.rows.filter(r => r.kind !== 'mux').map(r => ({ ...r, mux_pid: null })), mux_expected: true, ...extra }
 }
-// 新服務起來了，但只接回其中一位（名單裡有 asn真、小東）
+// 新服務起來了，但只接回其中一位（名單裡有 阿青、阿橙）
 const partlyBack = () => {
   const s = taskmgrSnapshot(NOW)
-  return { ...s, rows: s.rows.filter(r => !(r.mux_pid === 6000 && r.name !== 'asn真')) }
+  return { ...s, rows: s.rows.filter(r => !(r.mux_pid === 6000 && r.name !== '阿青')) }
 }
 
 function mk(snapshot) {
@@ -36,14 +36,14 @@ function mk(snapshot) {
 const opened = async o => { o.tm.open(); await tick(); return o }
 
 test('#1860F-3 R1 佔位組重啟：新服務出現但名單裡的代理沒回齊，還是「重啟中」；回齊才放掉', async () => {
-  const o = await opened(mk(noMux({ restart_pending: 2, restart_pending_names: ['asn真', '小東'] })))
+  const o = await opened(mk(noMux({ restart_pending: 2, restart_pending_names: ['阿青', '阿橙'] })))
   o.tm.askRestart(PLACEHOLDER)
   await o.tm.confirmRestart()
   assert.equal(o.tm.state.restart, 'mux:*', '剛重啟完還沒回來')
-  assert.deepEqual(o.tm.state.restartWant, ['asn真', '小東'], '等的是存下名單的人')
+  assert.deepEqual(o.tm.state.restartWant, ['阿青', '阿橙'], '等的是存下名單的人')
   o.snap.current = partlyBack()
   await o.tm.refresh()
-  assert.equal(o.tm.state.restart, 'mux:*', '服務列有了、但小東還沒接回：不能放掉')
+  assert.equal(o.tm.state.restart, 'mux:*', '服務列有了、但阿橙還沒接回：不能放掉')
   o.snap.current = taskmgrSnapshot(NOW)
   await o.tm.refresh()
   assert.equal(o.tm.state.restart, null, '名單都回來了才放掉')
@@ -51,7 +51,7 @@ test('#1860F-3 R1 佔位組重啟：新服務出現但名單裡的代理沒回�
 })
 
 test('#1860F-3 R1 佔位組重啟：逾時還沒回齊就放掉並寫 log', async () => {
-  const o = await opened(mk(noMux({ restart_pending: 2, restart_pending_names: ['asn真', '小東'] })))
+  const o = await opened(mk(noMux({ restart_pending: 2, restart_pending_names: ['阿青', '阿橙'] })))
   o.tm.askRestart(PLACEHOLDER)
   await o.tm.confirmRestart()
   o.snap.current = partlyBack()

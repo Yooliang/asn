@@ -1,6 +1,7 @@
 // 已讀多端同步的純函式（電腦版與手機版共用；設計見 docs/design/READ-SYNC.md）。
 // 已讀位置＝該對話「最後一則收到的信」的時間（毫秒，信件自己的時間，不是設備時鐘）；只往前不往後。
 // 後台鍵與資料庫的封存鍵同一套寫法：夥伴代號（p_…），群組「g:群組代號」。舊的「n:節點/名字」鍵不再產生，也不認（讀到就丟掉，已讀位置會重算）。
+import { isSignedOut } from '../notice/plain-errors.mjs'
 import { isPartnerId } from '../partner-id.mjs'
 
 const ROOM_ID = /^[A-Za-z0-9_-]{1,64}$/
@@ -61,4 +62,4 @@ export function batchOf(dirty) {
 // 這次錯誤是不是「後台還不支援」（舊後台對沒見過的動作回 404）
 export const readSyncUnsupported = msg => /HTTP 404/.test(String(msg ?? ''))
 // 沒登入：Rust 端在打後台之前就回的錯，靜默略過
-export const readSyncSignedOut = msg => /尚未登入/.test(String(msg ?? ''))
+export const readSyncSignedOut = e => isSignedOut(e)

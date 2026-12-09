@@ -55,6 +55,14 @@
     { "glob": "app/package-lock.json", "platforms": ["desktop", "linux", "android"], "說明": "（12-04 relay/asn 改名 app 後的新位置，原 relay/asn/package-lock.json；舊位置那條保留，理由同上）前端依賴鎖定，三個平台共用；領隊 #4501 定" },
     { "glob": "patches/wezterm/**", "platforms": [], "說明": "WezTerm 修補本身不進產品，要等 pins 改指向新版才生效，平台由 pins 那條帶出。領隊 #2010 定" },
     { "glob": ".gitattributes", "platforms": [], "說明": "repo 設定。領隊 #2010 定" },
+    { "glob": "web/build.mjs", "platforms": [], "說明": "網頁預覽版的建置腳本；預覽站只部署網頁，不進任何安裝檔。web/ 底下的檔逐一列出（不用 web/**），沒列的路徑（例如 web/relay/**）仍判斷不出來" },
+    { "glob": "web/check.mjs", "platforms": [], "說明": "網頁預覽版的檢查腳本，不進安裝檔" },
+    { "glob": "web/serve.mjs", "platforms": [], "說明": "網頁預覽版的本機預覽伺服器，不進安裝檔" },
+    { "glob": "web/README.md", "platforms": [], "說明": "文件" },
+    { "glob": "web/firebase.json", "platforms": [], "說明": "預覽站的靜態託管設定，只部署預覽站，不進安裝檔" },
+    { "glob": "web/.gitignore", "platforms": [], "說明": "repo 設定" },
+    { "glob": "web/catalog/**", "platforms": [], "說明": "預覽站的目錄頁，不進安裝檔" },
+    { "glob": "web/lib/**", "platforms": [], "說明": "網頁預覽版的建置與檢查零件，不進安裝檔" },
     { "glob": "supabase/**", "platforms": [], "說明": "後台（migration、Edge Function）另外部署，不進安裝檔" }
   ]
 }

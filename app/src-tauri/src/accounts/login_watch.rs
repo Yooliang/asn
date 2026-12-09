@@ -381,7 +381,7 @@ pub fn classify_error(e: &str) -> &'static str {
             return c;
         }
     }
-    if e.contains("連線失敗") {
+    if crate::err_code::is_connect_failed(e) {
         "network"
     } else {
         "other"

@@ -7,7 +7,7 @@ import fs from 'node:fs'
 import { secretUsageProblems, allowedSecrets } from '../helpers/workflow-secrets.mjs'
 import { loadWorkflow, parseFailure, flowProblems, tagTriggerProblems, topPermsProblems, usesProblems, checkoutProblems, pipefailProblems, runProblems, runBlocks, usesOf, needsOf, permsOf, stepsOf, hasKeyDeep, envNameOf, secretsOf, textOf, sorted, isMap } from '../helpers/workflow-model.mjs'
 import { GUARD_STEPS, ALL_JOBS } from '../../../release/notify_status.mjs'
-import { BRIDGE_ARCHS, bridgeName } from '../../../release/linux_latest_lib.mjs'
+import { BRIDGE_ARCHS, bridgeName, cliName } from '../../../release/linux_latest_lib.mjs'
 
 const root = new URL('../../../', import.meta.url)
 const FILE = '.github/workflows/asn-release-linux.yml'
@@ -187,7 +187,7 @@ const checkBridge = wf => {
     const asset = bridgeName('*', arch)
     if (!has(build, `npm run build:linux-bridge -- --target ${arch}-unknown-linux-musl`)) bad.push(`${arch}：linux-bridge 沒有建 asn-bridge`)
     if (!has(build, `cp src-tauri/target/linux/${out} "$out/${bridgeName('${VERSION}', arch)}"`)) bad.push(`${arch}：asn-bridge 沒有收進成品資料夾`)
-    if (!has(merge, `for arch in ${BRIDGE_ARCHS.join(' ')}; do`)) bad.push(`${arch}：asn-bridge 沒有併進未簽章包`)
+    if (!has(merge, `for bridge in ${[bridgeName, cliName].flatMap(n => BRIDGE_ARCHS.map(a => n('${version}', a))).join(' ')}; do`)) bad.push(`${arch}：asn-bridge 沒有併進未簽章包`)
     if (!has(attested, `linux-in/${asset}`)) bad.push(`${arch}：asn-bridge 沒有來源證明`)
     if (!has(sign, `for bridge in ${BRIDGE_ARCHS.map(a => `"$BRIDGE_${a.toUpperCase()}"`).join(' ')}; do`)) bad.push(`${arch}：asn-bridge 沒有簽章`)
     if (!has(sign, `node release/ci_verify_sig.mjs --conf app/src-tauri/tauri.conf.json --exe "linux-in/$BRIDGE_${ARCH}" --before-sha "$BEFORE_SHA_${ARCH}"`)) bad.push(`${arch}：asn-bridge 簽完沒有驗簽`)

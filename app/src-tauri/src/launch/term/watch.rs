@@ -351,14 +351,15 @@ pub fn live(data_dir: &Path, work_dir: &Path) -> LiveTerms {
     live_with(data_dir, super::mux::default_base(), !cfg!(test), std::sync::Arc::new(ledger))
 }
 
-/// 測試專用：mux 資料夾固定用新的暫存位置、不開任何背景工作。測試一律走這個，不直接呼叫 `live`（有原始碼守衛測試把關）
+/// 測試專用：mux 資料夾固定用新的暫存位置、不開任何背景工作、不改整個程序共用的開關。測試一律走這個，不直接呼叫 `live`（有原始碼守衛測試把關）
 #[cfg(all(test, feature = "gui"))]
 pub fn live_for_test(data_dir: &Path) -> LiveTerms {
     live_with(data_dir, Some(crate::test_guard::mux_base()), false, std::sync::Arc::new(super::watch_ledger::WatchLedger::memory()))
 }
 
 /// `live` 的本體：mux 的上層資料夾與「是否開背景工作」都由呼叫的人給。
-/// `background`＝false 時不開：背景取 WezTerm（wezterm_fetch）與啟動時收空 mux（asn-mux-collect，會對真的 mux 下 stop）
+/// `background`＝false 時不開：背景取 WezTerm（wezterm_fetch）與啟動時收空 mux（asn-mux-collect，會對真的 mux 下 stop）；
+/// 也不寫 `win_term` 的程序共用開關（#2722：測試同一個程序平行跑，寫了又沒還原，別支測試看到的就不是預設值）
 #[cfg(term_host)]
 pub(super) fn live_with(data_dir: &Path, mux_base: Option<PathBuf>, background: bool, ledger: std::sync::Arc<super::watch_ledger::WatchLedger>) -> LiveTerms {
     let mut svc = TermService::from_env(data_dir.join("wezterm-term.lua"), data_dir.join("wezterm-terms.json"), crate::identity::home_dir(), wezterm::RealRunner, wezterm::RealFs);
@@ -390,7 +391,7 @@ pub(super) fn live_with(data_dir: &Path, mux_base: Option<PathBuf>, background: 
     if locked {
         elog!("夥伴共用終端服務：環境變數 {}=0 固定關閉，設定頁的開關不會生效", super::win_term::ENV_MUX);
     }
-    super::win_term::set_wezterm_windows(wez);
+    if background { super::win_term::set_wezterm_windows(wez); }
     svc.set_hold_config(wez);
     let (inside, limit) = super::mux::own_job();
     let earlier_mux = mux && svc.dir().ok().is_some_and(|d| svc.mux_handle(&d, BTreeMap::new()).is_ok_and(|m| m.live_pid().is_some()));
@@ -403,7 +404,7 @@ pub(super) fn live_with(data_dir: &Path, mux_base: Option<PathBuf>, background: 
         let _ = MUX_OFF_REASON.set(why);
     }
     svc.set_use_mux(mux);
-    super::win_term::set_term_server_state(mux, locked);   // 設定頁用：這次實際有沒有在用、是不是被系統設定固定關
+    if background { super::win_term::set_term_server_state(mux, locked); }   // 設定頁用：這次實際有沒有在用、是不是被系統設定固定關
     if let Err(e) = svc.reclaim() {
         elog!("終端對照表接手失敗（不中斷啟動）：{e}");
     }

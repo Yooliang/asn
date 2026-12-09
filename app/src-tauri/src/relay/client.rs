@@ -191,10 +191,17 @@ impl Relay {
 
     /// 遠端更新的結果：ok＝不用更新（已是最新版）；失敗帶原因（後台只留前 200 字）。失敗只記 log
     pub async fn report_update_result(&self, ok: bool, detail: &str) {
+        let _ = self.try_report_update_result(ok, detail).await;
+    }
+
+    /// 同上，回報有沒有送到（無視窗版換回舊版後要送到了才清掉記號，#2863）
+    pub async fn try_report_update_result(&self, ok: bool, detail: &str) -> bool {
         let body = json!({ "ok": ok, "detail": detail.chars().filter(|c| !c.is_control()).take(200).collect::<String>() });
         if let Err(e) = self.api_with("asn_update_result", Some(body), Duration::from_secs(10)).await {
             elog!("asn_update_result failed: {e}");
+            return false;
         }
+        true
     }
 
     /// 關閉時盡力回報一次離線（失敗、逾時都不擋關閉）；只送一次。在獨立執行緒裡跑，不論從哪個執行緒呼叫都安全。
@@ -298,7 +305,7 @@ impl Relay {
             Some(b) => self.client.post(&url).json(b),
             None => self.client.get(&url),
         };
-        let res = req.header("x-relay-key", key).timeout(Duration::from_secs(20)).send().await.map_err(|e| format!("{name} 連線失敗：{}", net_err(e)))?;
+        let res = req.header("x-relay-key", key).timeout(Duration::from_secs(20)).send().await.map_err(|e| crate::err_code::connect_failed(name, &net_err(e)))?;
         let status = res.status().as_u16();
         let text = res.text().await.unwrap_or_default();
         if status >= 500 {
@@ -360,7 +367,7 @@ impl Relay {
                         }
                         // 重試用盡仍讀不到回應：帶 client_id 的寄信不能當成功（後台有沒有收下不知道），回暫時性錯誤，
                         // 由呼叫端用同一個 client_id 再寄（後台去重）。其餘動作維持原行為
-                        Err(_) if idem => return Err(format!("{name} 連線失敗：讀回應中斷")),
+                        Err(_) if idem => return Err(crate::err_code::connect_failed(name, crate::err_code::READ_BROKEN)),
                         Err(_) => break (status, String::new()),
                     }
                 }
@@ -371,7 +378,7 @@ impl Relay {
                     tokio::time::sleep(Duration::from_millis(wait.unwrap_or(0))).await;
                     attempt += 1;
                 }
-                Err(e) => return Err(format!("{name} 連線失敗：{}", net_err(e))),
+                Err(e) => return Err(crate::err_code::connect_failed(name, &net_err(e))),
             }
         };
         let data: Option<Value> = serde_json::from_str(&text).ok();
@@ -393,7 +400,7 @@ impl Relay {
     pub async fn api_bytes(&self, action: &str, body: Value, max: usize, timeout: Duration) -> Result<(Vec<u8>, String), String> {
         let url = format!("{}?action={}", self.base, action);
         let name = action.split('&').next().unwrap_or(action);
-        let res = self.client.post(&url).json(&body).header("x-relay-key", self.key()).timeout(timeout).send().await.map_err(|e| format!("{name} 連線失敗：{}", net_err(e)))?;
+        let res = self.client.post(&url).json(&body).header("x-relay-key", self.key()).timeout(timeout).send().await.map_err(|e| crate::err_code::connect_failed(name, &net_err(e)))?;
         let status = res.status();
         let mime = res.headers().get("content-type").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
         let bytes = res.bytes().await.map_err(|e| format!("{name} 讀取失敗：{}", net_err(e)))?;

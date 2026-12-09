@@ -608,7 +608,7 @@ fn 守門_本人設備的動作一定經過本人簽章的後端介面() {
     }
     let w = code_only(&std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("src/secret_remote/wire.rs")).unwrap());
     assert_eq!(w.matches("api_signed(").count(), 3, "只有 pending、reply 與帶登入網址的 request_signed 三處帶本人簽章");
-    assert_eq!(w.matches("filter(|t| !t.is_empty()).ok_or(NOT_SIGNED)?").count(), 2, "pending、reply 兩處都要先驗有憑證");
+    assert_eq!(w.matches("filter(|t| !t.is_empty()).ok_or_else(not_signed)?").count(), 2, "pending、reply 兩處都要先驗有憑證");
     // 帶登入網址的請求：憑證是空的就不送（後台也會擋，這裡先擋）
     assert!(w.contains("if token.is_empty() {") && w.contains("api_signed(\"secret_request\""), "request_signed 要先驗有憑證");
 }

@@ -3,7 +3,7 @@
 //!
 //! 資料夾：`ASN_HOME`（舊名 `IRORI_HOME`）→ `~/.asn` → 舊的 `~/.irori-relay`（規則寫在 `home.rs`）。
 //! 金鑰、節點代號、anon 金鑰的讀法與電腦版同一份（`identity.rs`）：環境變數優先，其次資料夾裡的檔案；金鑰絕不進 log。
-//! 結束碼：0 正常結束、2 設定錯誤（找不到金鑰等）、3 另一個收信者在跑（單元檔用 `RestartPreventExitStatus=3 2` 不重啟）。
+//! 結束碼：75 更新換好檔、要服務重新拉起（#2863）、0 正常結束、2 設定錯誤（找不到金鑰等）、3 另一個收信者在跑（單元檔用 `RestartPreventExitStatus=3 2` 不重啟）。
 
 use std::io::Write;
 use std::sync::Arc;
@@ -16,6 +16,8 @@ pub enum Cmd {
     Run(RunOpts),
     /// 裝置授權登入：印短碼、等人在已登入的 ASN 核准、把金鑰存進資料夾
     Login(LoginOpts),
+    /// 自我檢查：讀得到節點設定就結束碼 0（換上新版之前試跑用，#2863）
+    SelfCheck,
     /// 遠端管理開關：on／off／status，以及遠端打字、手機可看（#2863）
     Remote(crate::headless_remote::RemoteCmd),
 }
@@ -51,6 +53,7 @@ const USAGE: &str = "用法：asn-bridge run [--engine-only | --inbox | --respon
 \x20\x20\x20\x20remote on|off         開或關遠端管理（同一個帳號的其他設備能不能看這台的終端畫面、替這台開關視窗）\n\
 \x20\x20\x20\x20remote input on|off   開或關遠端打字（要先開遠端管理才有作用；預設開）\n\
 \x20\x20\x20\x20remote mobile on|off  開或關手機可看（要先開遠端管理才有作用；預設開）\n\
+  selfcheck      檢查這個執行檔在這台讀得到節點設定（更新換檔前試跑用）\n\
   --version      顯示版本\n\
   --help         顯示這段說明";
 
@@ -86,6 +89,7 @@ pub fn parse_args_envs(args: &[String], env_engine_only: Option<&str>, env_inbox
             }
             Ok(Cmd::Login(o))
         }
+        Some("selfcheck") => Ok(Cmd::SelfCheck),
         Some("remote") => crate::headless_remote::parse(&it.cloned().collect::<Vec<_>>()).map(Cmd::Remote),
         Some("run") => {
             let mut o = RunOpts { engine_only: truthy(env_engine_only), inbox: truthy(env_inbox), respond: truthy(env_respond) };
@@ -137,6 +141,7 @@ pub fn main_with(args: &[String]) -> i32 {
             let _ = writeln!(std::io::stdout(), "asn-bridge {}", env!("CARGO_PKG_VERSION"));
             0
         }
+        Ok(Cmd::SelfCheck) => selfcheck(),
         Ok(Cmd::Run(o)) => run(o),
         Ok(Cmd::Login(o)) => login(o),
         Ok(Cmd::Remote(c)) => crate::headless_remote::run(c),
@@ -214,7 +219,20 @@ fn login_hint(dir: &std::path::Path, id: &str) -> String {
     "要從手機或電腦遠端管理這台，請執行 asn-bridge remote on".into()
 }
 
+fn selfcheck() -> i32 {
+    match crate::identity::resolve_in(&crate::home::resolve()) {
+        Ok(_) => 0,
+        Err(e) => {
+            say(&format!("asn-bridge：讀不到節點設定：{e}"));
+            2
+        }
+    }
+}
+
 fn run(o: RunOpts) -> i32 {
+    // 要在任何換檔之前記下自己在哪裡（改名之後系統回的路徑就不是原來那個了）；剛換上的新版從這裡開始限時確認（#2863）
+    let install = crate::self_update::Install::here();
+    install.on_start();
     let home = crate::home::resolve();
     let id = match crate::identity::resolve_in(&home) {
         Ok(i) => i,
@@ -236,7 +254,7 @@ fn run(o: RunOpts) -> i32 {
     relay.set_owner_dir(work_dir.clone());
     let anon_url = id.anon.as_deref().and_then(|a| crate::bell::ws_url(relay.base(), a));
     if o.inbox {
-        return run_inbox(&id.node, &home.primary, work_dir, relay, anon_url);
+        return run_inbox(&id.node, &home.primary, work_dir, relay, anon_url, install);
     }
 
     let mut cfg = crate::bridge::core::Config::from_env(&id.node, work_dir.clone());
@@ -289,13 +307,19 @@ fn run(o: RunOpts) -> i32 {
         // 回報這台使用中的 Claude 帳號（#2856）：桌面版額度列的帳號信箱靠它；原因與失敗寫 bridge.log
         let acct_log = Arc::new(crate::bridge::core::BridgeLog::new(Some(work_dir.join("bridge.log"))));
         let acct = crate::rt::spawn(crate::headless_acct::run(relay.clone(), acct_log));
-        // 在線與版本回報（#2865）：與電腦版同一個迴圈；更新與安裝請求一律回報「不能」
-        let presence = crate::relay::spawn_headless(relay.clone());
+        // 在線與版本回報（#2865）：與電腦版同一個迴圈；更新請求自己更新（#2863），安裝請求回報「不能」
+        let agent = crate::self_update::Agent::new(relay.clone(), install, work_dir.clone(), running.window_busy.clone());
+        let restart = agent.restart.clone();
+        let presence = crate::relay::spawn_headless(relay.clone(), move || agent.clone().on_report());
         let view = view_wake.and_then(|wake| start_view(&relay, view_dir, view_node, view_url, wake));
-        wait_for_stop().await;
+        let code = wait_for_stop_or_update(&restart).await;
         acct.abort();
         say("asn-bridge：收到停止訊號，收尾中");
         presence.abort();
+        // 為了更新重啟：先讓手上的送出與回覆做完
+        if code != 0 {
+            running.drain(std::time::Duration::from_secs(10)).await;
+        }
         if let Some(v) = view {
             v.abort();
         }
@@ -305,7 +329,7 @@ fn run(o: RunOpts) -> i32 {
         if !crate::bridge::orphans::wait_stopping(std::time::Duration::from_secs(8)).await {
             say("asn-bridge：有子程序在時限內沒有收完");
         }
-        0
+        code
     })
 }
 
@@ -379,7 +403,7 @@ fn inbox_start_line(node: &str, label: &str, known: usize) -> String {
 }
 
 /// 收件匣模式：不啟動 worker 與引擎，只收信存檔、回報名單。結束碼沿用：2 設定錯、3 另一個收信者在跑
-fn run_inbox(node: &str, relay_home: &std::path::Path, work_dir: std::path::PathBuf, relay: Arc<crate::relay::Relay>, anon_url: Option<String>) -> i32 {
+fn run_inbox(node: &str, relay_home: &std::path::Path, work_dir: std::path::PathBuf, relay: Arc<crate::relay::Relay>, anon_url: Option<String>, install: crate::self_update::Install) -> i32 {
     use crate::bridge::{core::BridgeLog, lock};
     let base = crate::bridge::core::Config::from_env(node, work_dir.clone());
     let cfg = crate::inbox_mode::InboxCfg::from_env(node, relay_home, &base);
@@ -413,12 +437,14 @@ fn run_inbox(node: &str, relay_home: &std::path::Path, work_dir: std::path::Path
                 None
             }
         };
-        // 在線與版本回報（#2865）：與電腦版同一個迴圈；更新與安裝請求一律回報「不能」
-        let presence = crate::relay::spawn_headless(relay.clone());
+        // 在線與版本回報（#2865）：與電腦版同一個迴圈；更新請求自己更新（#2863），安裝請求回報「不能」
+        let agent = crate::self_update::Agent::new(relay.clone(), install, work_dir.clone(), Arc::new(|| false));
+        let restart = agent.restart.clone();
+        let presence = crate::relay::spawn_headless(relay.clone(), move || agent.clone().on_report());
         let main = crate::rt::spawn(crate::inbox_mode::run_loop(relay.clone(), store, cfg, log.clone(), wake, shutdown.clone()));
         // 回報這台使用中的 Claude 帳號（#2856）：桌面版額度列的帳號信箱靠它
         let acct = crate::rt::spawn(crate::headless_acct::run(relay.clone(), log.clone()));
-        wait_for_stop().await;
+        let code = wait_for_stop_or_update(&restart).await;
         say("asn-bridge：收到停止訊號，收尾中");
         shutdown.notify_one();
         let _ = tokio::time::timeout(std::time::Duration::from_secs(3), main).await;
@@ -428,8 +454,16 @@ fn run_inbox(node: &str, relay_home: &std::path::Path, work_dir: std::path::Path
             b.abort();
         }
         lock.release();
-        0
+        code
     })
+}
+
+/// 等停止訊號（回 0），或更新換好檔要重啟（回會被服務重新拉起的結束碼）
+async fn wait_for_stop_or_update(restart: &tokio::sync::Notify) -> i32 {
+    tokio::select! {
+        _ = wait_for_stop() => 0,
+        _ = restart.notified() => crate::self_update::RESTART_CODE,
+    }
 }
 
 async fn wait_for_stop() {
@@ -465,6 +499,17 @@ mod tests {
 
     fn a(v: &[&str]) -> Vec<String> {
         v.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[tokio::test]
+    async fn _2863_更新換好檔_離開用會被服務拉起的結束碼() {
+        let restart = tokio::sync::Notify::new();
+        restart.notify_one();
+        let code = wait_for_stop_or_update(&restart).await;
+        assert_eq!(code, 75);
+        assert!(![0, 2, 3].contains(&code), "2、3 是服務設定裡不重啟的結束碼");
+        assert_eq!(parse_args(&a(&["selfcheck"]), None).unwrap(), Cmd::SelfCheck);
+        assert!(usage().contains("selfcheck"), "搬安裝位置的腳本靠說明裡這個字判斷能不能自己更新");
     }
 
     #[test]

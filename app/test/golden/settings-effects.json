@@ -833,7 +833,7 @@
     {
      "cmd": "cloud_agent_rename",
      "args": {
-      "name": "小真",
+      "name": "阿白",
       "node": "C1"
      },
      "err": "command cloud_agent_rename not found"
@@ -902,7 +902,7 @@
     {
      "cmd": "cloud_agent_rename",
      "args": {
-      "name": "日本VM",
+      "name": "虛擬機",
       "node": "C2"
      },
      "err": "command cloud_agent_rename not found"
@@ -1959,6 +1959,353 @@
    "platform": "desk",
    "cat": "me",
    "kind": "button",
+   "label": "更換",
+   "nth": 1,
+   "input": "按一下",
+   "reveals": [
+    "button|‹ 個人#1",
+    "button|？#1",
+    "radio|✓機器人臉預設免署名#1",
+    "radio|幾何圖形CC0#1",
+    "radio|機器人免署名#1",
+    "radio|拇指小人CC0#1",
+    "radio|線條人像CC0#1",
+    "radio|手繪人像CC0#1",
+    "radio|手繪人物CC0#1",
+    "radio|像素人物CC0#1",
+    "radio|大耳卡通臉CC BY 需署名#1"
+   ],
+   "calls": [
+    {
+     "cmd": "show_main",
+     "args": null
+    },
+    {
+     "cmd": "claude_quota_state",
+     "args": null,
+     "err": "command claude_quota_state not found"
+    }
+   ],
+   "prefs": [
+    {
+     "from": "me",
+     "path": "session.panel.setting",
+     "to": "me:avatar-style"
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "open-setting"
+   ],
+   "platformOnly": "desk"
+  },
+  {
+   "platform": "desk",
+   "cat": "me",
+   "via": "button|更換#1",
+   "kind": "button",
+   "label": "‹ 個人",
+   "nth": 1,
+   "input": "按一下",
+   "reveals": [
+    "text|我的名字 儲存帳號的名字，所有設備共用。#1",
+    "button|儲存#1",
+    "number|AI 之間互相叫醒的上限（每次你發言後） 儲存你在群組發言後，AI 之間最多可以互相叫醒幾輪。0#1",
+    "button|儲存#2",
+    "button|選擇圖片…#1",
+    "button|更換#1",
+    "checkbox|顯示正在聽的歌#1",
+    "button|登出#1"
+   ],
+   "calls": [
+    {
+     "cmd": "show_main",
+     "args": null
+    },
+    {
+     "cmd": "claude_quota_state",
+     "args": null,
+     "err": "command claude_quota_state not found"
+    },
+    {
+     "cmd": "auth_status",
+     "args": null
+    },
+    {
+     "cmd": "auth_status",
+     "args": null
+    },
+    {
+     "cmd": "autostart_get",
+     "args": null
+    },
+    {
+     "cmd": "auth_account_info",
+     "args": null
+    },
+    {
+     "cmd": "auth_ai_wake_limit_get",
+     "args": null,
+     "err": "command auth_ai_wake_limit_get not found"
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "open-setting"
+   ],
+   "platformOnly": "desk"
+  },
+  {
+   "platform": "desk",
+   "cat": "me",
+   "via": "button|更換#1",
+   "kind": "button",
+   "label": "？",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "me",
+   "via": "button|更換#1",
+   "kind": "radio",
+   "label": "✓機器人臉預設免署名",
+   "nth": 1,
+   "input": "點選（原本就選著）",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "me",
+   "via": "button|更換#1",
+   "kind": "radio",
+   "label": "像素人物CC0",
+   "nth": 1,
+   "input": "點選",
+   "reveals": [
+    "radio|機器人臉預設免署名#1",
+    "radio|✓像素人物CC0#1"
+   ],
+   "calls": [],
+   "prefs": [],
+   "storage": [
+    {
+     "key": "asnAvatarStyle",
+     "from": null,
+     "to": "pixel-art"
+    }
+   ],
+   "dialog": null,
+   "acts": [
+    "avatar-style"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "me",
+   "via": "button|更換#1",
+   "kind": "radio",
+   "label": "大耳卡通臉CC BY 需署名",
+   "nth": 1,
+   "input": "點選",
+   "reveals": [
+    "radio|機器人臉預設免署名#1",
+    "radio|✓大耳卡通臉CC BY 需署名#1"
+   ],
+   "calls": [],
+   "prefs": [],
+   "storage": [
+    {
+     "key": "asnAvatarStyle",
+     "from": null,
+     "to": "big-ears-neutral"
+    }
+   ],
+   "dialog": null,
+   "acts": [
+    "avatar-style"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "me",
+   "via": "button|更換#1",
+   "kind": "radio",
+   "label": "幾何圖形CC0",
+   "nth": 1,
+   "input": "點選",
+   "reveals": [
+    "radio|機器人臉預設免署名#1",
+    "radio|✓幾何圖形CC0#1"
+   ],
+   "calls": [],
+   "prefs": [],
+   "storage": [
+    {
+     "key": "asnAvatarStyle",
+     "from": null,
+     "to": "shapes"
+    }
+   ],
+   "dialog": null,
+   "acts": [
+    "avatar-style"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "me",
+   "via": "button|更換#1",
+   "kind": "radio",
+   "label": "手繪人像CC0",
+   "nth": 1,
+   "input": "點選",
+   "reveals": [
+    "radio|機器人臉預設免署名#1",
+    "radio|✓手繪人像CC0#1"
+   ],
+   "calls": [],
+   "prefs": [],
+   "storage": [
+    {
+     "key": "asnAvatarStyle",
+     "from": null,
+     "to": "notionists"
+    }
+   ],
+   "dialog": null,
+   "acts": [
+    "avatar-style"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "me",
+   "via": "button|更換#1",
+   "kind": "radio",
+   "label": "手繪人物CC0",
+   "nth": 1,
+   "input": "點選",
+   "reveals": [
+    "radio|機器人臉預設免署名#1",
+    "radio|✓手繪人物CC0#1"
+   ],
+   "calls": [],
+   "prefs": [],
+   "storage": [
+    {
+     "key": "asnAvatarStyle",
+     "from": null,
+     "to": "open-peeps"
+    }
+   ],
+   "dialog": null,
+   "acts": [
+    "avatar-style"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "me",
+   "via": "button|更換#1",
+   "kind": "radio",
+   "label": "拇指小人CC0",
+   "nth": 1,
+   "input": "點選",
+   "reveals": [
+    "radio|機器人臉預設免署名#1",
+    "radio|✓拇指小人CC0#1"
+   ],
+   "calls": [],
+   "prefs": [],
+   "storage": [
+    {
+     "key": "asnAvatarStyle",
+     "from": null,
+     "to": "thumbs"
+    }
+   ],
+   "dialog": null,
+   "acts": [
+    "avatar-style"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "me",
+   "via": "button|更換#1",
+   "kind": "radio",
+   "label": "機器人免署名",
+   "nth": 1,
+   "input": "點選",
+   "reveals": [
+    "radio|機器人臉預設免署名#1",
+    "radio|✓機器人免署名#1"
+   ],
+   "calls": [],
+   "prefs": [],
+   "storage": [
+    {
+     "key": "asnAvatarStyle",
+     "from": null,
+     "to": "bottts"
+    }
+   ],
+   "dialog": null,
+   "acts": [
+    "avatar-style"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "me",
+   "via": "button|更換#1",
+   "kind": "radio",
+   "label": "線條人像CC0",
+   "nth": 1,
+   "input": "點選",
+   "reveals": [
+    "radio|機器人臉預設免署名#1",
+    "radio|✓線條人像CC0#1"
+   ],
+   "calls": [],
+   "prefs": [],
+   "storage": [
+    {
+     "key": "asnAvatarStyle",
+     "from": null,
+     "to": "lorelei"
+    }
+   ],
+   "dialog": null,
+   "acts": [
+    "avatar-style"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "me",
+   "kind": "button",
    "label": "登出",
    "nth": 1,
    "input": "按一下",
@@ -2723,7 +3070,7 @@
     "button|詳情#1",
     "button|拖曳調整「辦公室」的順序，或按鍵盤的上下鍵#1",
     "button|詳情#2",
-    "button|拖曳調整「工作機」的順序，或按鍵盤的上下鍵#1",
+    "button|拖曳調整「書房電腦」的順序，或按鍵盤的上下鍵#1",
     "button|詳情#3"
    ],
    "calls": [
@@ -2743,7 +3090,7 @@
    "cat": "accounts",
    "via": "button|設備#1",
    "kind": "button",
-   "label": "拖曳調整「工作機」的順序，或按鍵盤的上下鍵",
+   "label": "拖曳調整「書房電腦」的順序，或按鍵盤的上下鍵",
    "nth": 1,
    "input": "按一下",
    "calls": [],
@@ -3106,7 +3453,7 @@
     {
      "cmd": "cloud_agent_rename",
      "args": {
-      "name": "小真",
+      "name": "阿白",
       "node": "C1"
      },
      "err": "command cloud_agent_rename not found"
@@ -3175,7 +3522,7 @@
     {
      "cmd": "cloud_agent_rename",
      "args": {
-      "name": "日本VM",
+      "name": "虛擬機",
       "node": "C2"
      },
      "err": "command cloud_agent_rename not found"
@@ -3510,7 +3857,7 @@
    "platform": "phone",
    "cat": "devices",
    "kind": "button",
-   "label": "拖曳調整「工作機」的順序，或按鍵盤的上下鍵",
+   "label": "拖曳調整「書房電腦」的順序，或按鍵盤的上下鍵",
    "nth": 1,
    "input": "按一下",
    "calls": [],
@@ -3682,7 +4029,7 @@
    "calls": [],
    "prefs": [],
    "storage": [],
-   "dialog": "確認「工作機」的指紋請在那台電腦的設定頁按「顯示 QR code」，再用相機掃它；也可以改成用選",
+   "dialog": "確認「書房電腦」的指紋請在那台電腦的設定頁按「顯示 QR code」，再用相機掃它；也可以改成用",
    "platformOnly": "phone"
   },
   {
@@ -3833,6 +4180,251 @@
    "storage": [],
    "dialog": null,
    "platformOnly": "phone"
+  },
+  {
+   "platform": "phone",
+   "cat": "me",
+   "kind": "button",
+   "label": "頭像風格機器人臉",
+   "nth": 1,
+   "input": "按一下",
+   "reveals": [
+    "button|？#1",
+    "radio|✓機器人臉預設免署名#1",
+    "radio|幾何圖形CC0#1",
+    "radio|機器人免署名#1",
+    "radio|拇指小人CC0#1",
+    "radio|線條人像CC0#1",
+    "radio|手繪人像CC0#1",
+    "radio|手繪人物CC0#1",
+    "radio|像素人物CC0#1",
+    "radio|大耳卡通臉CC BY 需署名#1"
+   ],
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": "phone"
+  },
+  {
+   "platform": "phone",
+   "cat": "me",
+   "via": "button|頭像風格機器人臉#1",
+   "kind": "button",
+   "label": "？",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "me",
+   "via": "button|頭像風格機器人臉#1",
+   "kind": "radio",
+   "label": "✓機器人臉預設免署名",
+   "nth": 1,
+   "input": "點選（原本就選著）",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "me",
+   "via": "button|頭像風格機器人臉#1",
+   "kind": "radio",
+   "label": "像素人物CC0",
+   "nth": 1,
+   "input": "點選",
+   "reveals": [
+    "radio|機器人臉預設免署名#1",
+    "radio|✓像素人物CC0#1"
+   ],
+   "calls": [],
+   "prefs": [],
+   "storage": [
+    {
+     "key": "asnAvatarStyle",
+     "from": null,
+     "to": "pixel-art"
+    }
+   ],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "me",
+   "via": "button|頭像風格機器人臉#1",
+   "kind": "radio",
+   "label": "大耳卡通臉CC BY 需署名",
+   "nth": 1,
+   "input": "點選",
+   "reveals": [
+    "radio|機器人臉預設免署名#1",
+    "radio|✓大耳卡通臉CC BY 需署名#1"
+   ],
+   "calls": [],
+   "prefs": [],
+   "storage": [
+    {
+     "key": "asnAvatarStyle",
+     "from": null,
+     "to": "big-ears-neutral"
+    }
+   ],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "me",
+   "via": "button|頭像風格機器人臉#1",
+   "kind": "radio",
+   "label": "幾何圖形CC0",
+   "nth": 1,
+   "input": "點選",
+   "reveals": [
+    "radio|機器人臉預設免署名#1",
+    "radio|✓幾何圖形CC0#1"
+   ],
+   "calls": [],
+   "prefs": [],
+   "storage": [
+    {
+     "key": "asnAvatarStyle",
+     "from": null,
+     "to": "shapes"
+    }
+   ],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "me",
+   "via": "button|頭像風格機器人臉#1",
+   "kind": "radio",
+   "label": "手繪人像CC0",
+   "nth": 1,
+   "input": "點選",
+   "reveals": [
+    "radio|機器人臉預設免署名#1",
+    "radio|✓手繪人像CC0#1"
+   ],
+   "calls": [],
+   "prefs": [],
+   "storage": [
+    {
+     "key": "asnAvatarStyle",
+     "from": null,
+     "to": "notionists"
+    }
+   ],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "me",
+   "via": "button|頭像風格機器人臉#1",
+   "kind": "radio",
+   "label": "手繪人物CC0",
+   "nth": 1,
+   "input": "點選",
+   "reveals": [
+    "radio|機器人臉預設免署名#1",
+    "radio|✓手繪人物CC0#1"
+   ],
+   "calls": [],
+   "prefs": [],
+   "storage": [
+    {
+     "key": "asnAvatarStyle",
+     "from": null,
+     "to": "open-peeps"
+    }
+   ],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "me",
+   "via": "button|頭像風格機器人臉#1",
+   "kind": "radio",
+   "label": "拇指小人CC0",
+   "nth": 1,
+   "input": "點選",
+   "reveals": [
+    "radio|機器人臉預設免署名#1",
+    "radio|✓拇指小人CC0#1"
+   ],
+   "calls": [],
+   "prefs": [],
+   "storage": [
+    {
+     "key": "asnAvatarStyle",
+     "from": null,
+     "to": "thumbs"
+    }
+   ],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "me",
+   "via": "button|頭像風格機器人臉#1",
+   "kind": "radio",
+   "label": "機器人免署名",
+   "nth": 1,
+   "input": "點選",
+   "reveals": [
+    "radio|機器人臉預設免署名#1",
+    "radio|✓機器人免署名#1"
+   ],
+   "calls": [],
+   "prefs": [],
+   "storage": [
+    {
+     "key": "asnAvatarStyle",
+     "from": null,
+     "to": "bottts"
+    }
+   ],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "me",
+   "via": "button|頭像風格機器人臉#1",
+   "kind": "radio",
+   "label": "線條人像CC0",
+   "nth": 1,
+   "input": "點選",
+   "reveals": [
+    "radio|機器人臉預設免署名#1",
+    "radio|✓線條人像CC0#1"
+   ],
+   "calls": [],
+   "prefs": [],
+   "storage": [
+    {
+     "key": "asnAvatarStyle",
+     "from": null,
+     "to": "lorelei"
+    }
+   ],
+   "dialog": null,
+   "platformOnly": null
   },
   {
    "platform": "phone",

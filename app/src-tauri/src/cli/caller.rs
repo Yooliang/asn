@@ -259,7 +259,7 @@ pub fn identity(env: &Env, need_key: bool) -> R<Ident> {
 
 /// 後端錯誤字串（形如「send HTTP 404 not_found」）→ 結束碼 4
 pub fn backend(e: String) -> Fail {
-    if e.contains("連線失敗") {
+    if crate::err_code::is_connect_failed(&e) {
         Fail::new(4, format!("錯誤：{e}"))
     } else {
         Fail::new(4, e)

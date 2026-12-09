@@ -43,6 +43,9 @@ import { PLAY_ITEMS } from '../../parts/update-panel.mjs'
 import { phoneGuide, phoneGuideList } from '../../lib/mobile/mobile-guides.mjs'
 import { ACCT_SETTING_KEYS, mobileSettingRows, mobileSettingTitle } from '../../lib/mobile/mobile-settings.mjs'
 import { ADVANCED_KEY, ADVANCED_TEXT, advancedKey, advancedVendorOf } from '../../lib/settings/advanced.mjs'
+import { selfSeed } from '../../lib/avatar/avatar.mjs'
+import { setAvatarStyle } from '../../lib/avatar/avatar-style.mjs'
+import { AVATAR_STYLE_PAGE, sampleSeeds } from '../../lib/avatar/avatar-styles.mjs'
 import {
   PAGE_TAB, FOURTH_KEEP_MS, LEAVE_ASK_TEXT, fourthExpired, guidePage, launchPage, needsLeaveAsk,
   settingPage
@@ -214,6 +217,10 @@ export function usePeersSettings({ playNewVersion, noticeLog, fourthPage, openCh
     const isAdvanced = computed(() => settingCat.value === ADVANCED_KEY || advVendor.value !== '')
     const advancedLayout = ATTRS_ANDROID.layout
     const openAdvanced = vendor => fourthNav.pushLayer(settingPage(advancedKey(vendor)))
+    // 頭像風格（#2826）：「個人」底下多一層，系統返回鍵回「個人」
+    const avSelf = computed(() => selfSeed(info.node, info.window_name))
+    const avMates = computed(() => sampleSeeds(friends.value))
+    const openAvatarStyle = () => fourthNav.pushLayer(settingPage(AVATAR_STYLE_PAGE))
     // 設定 → 更新：版本紀錄從後台公開的 asn_site_releases 讀（Rust 端讀成功的留 10 分鐘），讀不到照實說（#462）
     const rel = reactive(initialReleases())
     let relBusy = false
@@ -334,7 +341,7 @@ export function usePeersSettings({ playNewVersion, noticeLog, fourthPage, openCh
     function pickLaunchVendor(v) { if (v.disabled) return; Object.assign(lch, { vendor: v.id, profile: v.profileId, piModel: '', model: '' }) }
     async function loadLaunchers() {
       lchData.error = ''
-      try { lchData.machines = machinesByNode(await mobileLaunchApi.launchers()); lchData.loaded = true } catch (e) { lchData.loaded = false; lchData.error = launchErrorText(e.message) }
+      try { lchData.machines = machinesByNode(await mobileLaunchApi.launchers()); lchData.loaded = true } catch (e) { lchData.loaded = false; lchData.error = launchErrorText(e) }
     }
     function pickLaunchDevice(node) {
       if (!launchEligibility(node, lchCtx.value).ok) return
@@ -392,6 +399,7 @@ export function usePeersSettings({ playNewVersion, noticeLog, fourthPage, openCh
       lchVendors, lchRow, lchPi, lchAuto, lchModelLoader, lchModelChoice, lchModel, reloadLchModels, lchReq,
       lchFormErr, pickLaunchVendor, loadLaunchers, pickLaunchDevice, openLaunch, lchStep2, lchTitle,
       lchCanNext, nextLaunch, closeLaunch, bindLate,
-      advVendor, isAdvanced, advancedLayout, openAdvanced, ADVANCED_TEXT
+      advVendor, isAdvanced, advancedLayout, openAdvanced, ADVANCED_TEXT,
+      avSelf, avMates, openAvatarStyle, setAvatarStyle, AVATAR_STYLE_PAGE
     }
 }

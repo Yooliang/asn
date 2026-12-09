@@ -7,11 +7,11 @@ pub(crate) fn client() -> Result<reqwest::Client, Failure> {
         .timeout(std::time::Duration::from_secs(HTTP_TIMEOUT_SECS))
         .redirect(reqwest::redirect::Policy::none())
         .build()
-        .map_err(|_| Failure::Other("連線失敗".into()))
+        .map_err(|_| Failure::Other(crate::err_code::CONNECT_FAILED.into()))
 }
 
 pub(crate) async fn get_json(req: reqwest::RequestBuilder) -> Result<Value, Failure> {
-    let resp = req.send().await.map_err(|_| Failure::Other("連線失敗".into()))?;
+    let resp = req.send().await.map_err(|_| Failure::Other(crate::err_code::CONNECT_FAILED.into()))?;
     let status = resp.status();
     if status == 401 || status == 403 {
         return Err(Failure::Auth);
@@ -67,7 +67,7 @@ pub(super) async fn run_with_timeout(program: &std::ffi::OsStr, args: &[&str], e
         Ok(r) => r.map_err(|_| Failure::Other("無法執行".into())),
         Err(_) => {
             kill_tree(pid).await;
-            Err(Failure::Other("逾時".into()))
+            Err(Failure::Other(crate::err_code::TIMED_OUT.into()))
         }
     }
 }

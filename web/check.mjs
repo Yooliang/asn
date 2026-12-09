@@ -1,0 +1,162 @@
+// 用無頭瀏覽器把 web/dist 的每個畫面、每個狀態、每套外觀打開一次：畫得出來、主控台沒有錯誤、沒有任何對外連線；
+// 每套外觀另外挑一個畫面驗證站外連結一律被擋（window.open 空操作、點站外連結不導覽、不開新分頁）。
+//   node web/check.mjs [--only 畫面代號,…] [--skin aero,…] [--shots 資料夾] [--browser 路徑]
+// --shots：另外存截圖（每個狀態一張在 states/，目錄頁每套外觀、手機與桌面、左邊每一列各一張）。要先跑過 node web/build.mjs。
+import fs from 'node:fs'
+import path from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { capturePng, closeTarget, evalValue, listenLocal, makeBrowserSession, openTarget } from '../app/test/smoke/lib/cdp-lib.mjs'
+import { findBrowser } from '../app/test/smoke/smoke-lib.mjs'
+import { eachFlag, printVerdict, takeDriverFlag } from '../build/lib/cli-flags.mjs'
+import { writeFileDeep } from '../build/lib/file-out.mjs'
+import { DIST } from './build.mjs'
+import { linkGuardProblems } from './lib/link-guard-check.mjs'
+import { makePreviewServer } from './serve.mjs'
+
+const WAIT_MS = 30_000
+const SETTLE_MS = 500   // 走到定位後再收一下遲到的錯誤
+const nap = ms => new Promise(r => setTimeout(r, ms))
+
+const readArgs = argv => {
+  const opts = { only: [], skins: [], shots: '', out: '', timeoutMs: WAIT_MS, browser: '' }
+  eachFlag(argv, (flag, value, raw) => {
+    if (flag === '--skin') opts.skins.push(...String(value() ?? '').split(',').filter(Boolean))
+    else if (flag === '--shots') opts.shots = path.resolve(value() ?? '')
+    else if (!takeDriverFlag(opts, flag, value)) throw new Error(`看不懂的參數：${raw}`)
+  })
+  return opts
+}
+
+// 開一個分頁到 url，邊跑邊收錯誤與對外連線；body 做完就關掉
+const withPage = async (cdp, { base, width, height, mobile }, body) => {
+  const { targetId, sessionId, S } = await openTarget(cdp)
+  const problems = []
+  const off = cdp.on(d => {
+    if (d.sessionId !== sessionId) return
+    const p = d.params
+    if (d.method === 'Runtime.exceptionThrown') problems.push(`未捕捉的錯誤：${p.exceptionDetails.exception?.description ?? p.exceptionDetails.text}`)
+    if (d.method === 'Runtime.consoleAPICalled' && p.type === 'error') problems.push(`主控台錯誤：${p.args.map(a => a.value ?? a.description ?? '').join(' ')}`)
+    if (d.method === 'Log.entryAdded' && p.entry.level === 'error') problems.push(`瀏覽器錯誤：${p.entry.text} ${p.entry.url ?? ''}`)
+    if (d.method === 'Network.requestWillBeSent' && !/^(data|blob|about):/.test(p.request.url) && !p.request.url.startsWith(`${base}/`)) problems.push(`對外連線：${p.request.url}`)
+    if (d.method === 'Network.webSocketCreated') problems.push(`對外連線：${p.url}`)
+  })
+  try {
+    for (const domain of ['Runtime', 'Page', 'Log', 'Network']) await S(`${domain}.enable`)
+    await S('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile })
+    await body(S)
+  } catch (e) {
+    problems.push(`檢查本身出錯：${e.message}`)
+  } finally {
+    off()
+    await closeTarget(cdp, targetId)
+  }
+  return problems
+}
+
+const until = async (S, expr, timeoutMs) => {
+  const end = Date.now() + timeoutMs
+  for (;;) {
+    const v = await evalValue(S, expr).catch(() => null)
+    if (v) return v
+    if (Date.now() > end) return null
+    await nap(100)
+  }
+}
+
+const sizeOf = (base, screen, state) => ({ base, width: state.width, height: state.height, mobile: screen.device === 'phone' })
+
+// 開到這個狀態、等它走到定位（失敗就丟錯），再收一下遲到的錯誤
+const openState = async (S, { base, state, skin }, timeoutMs) => {
+  await S('Page.navigate', { url: `${base}/${state.url}?skin=${skin}` })
+  const result = await until(S, `document.documentElement.dataset.preview ?? ''`, timeoutMs)
+  if (result !== 'ready') throw new Error((await evalValue(S, `document.documentElement.dataset.previewWhy ?? ''`)) || '一直沒有走到定位')
+  await nap(SETTLE_MS)
+}
+
+// 每套外觀挑一個畫面：站外連結一律擋（window.open 空操作、點站外連結不導覽、不開新分頁）
+const checkLinkGuard = async (cdp, base, { screen, state, skin }, timeoutMs) => {
+  let found = []
+  const problems = await withPage(cdp, sizeOf(base, screen, state), async S => {
+    await openState(S, { base, state, skin }, timeoutMs)
+    found = await linkGuardProblems(cdp, S)
+  })
+  return [...problems, ...found]
+}
+
+const checkState = async (cdp, base, { screen, state, skin, file }, timeoutMs) => {
+  let missing = []
+  const problems = await withPage(cdp, sizeOf(base, screen, state), async S => {
+    await openState(S, { base, state, skin }, timeoutMs)
+    const got = await evalValue(S, `({ app: document.querySelector('#app')?.innerText.trim().length ?? 0, raw: /\\{\\{/.test(document.querySelector('#app')?.innerHTML ?? ''), saved: document.documentElement.dataset.skin ?? '', frames: document.querySelectorAll('iframe').length, missing: [...new Set(window.__smokeMissing ?? [])] })`)
+    if (!got.app || got.raw) throw new Error('畫面沒有畫出來')
+    if (got.saved !== skin) throw new Error(`外觀沒有套上：要 ${skin}、畫面是 ${got.saved || '沒有標記'}`)
+    if (got.frames) throw new Error('畫面裡還有外框')
+    missing = got.missing
+    if (file) writeFileDeep(file, await capturePng(S))
+  })
+  return { problems, missing }
+}
+
+// 目錄頁：電腦版、手機版各走一遍，左邊每一格情境都按一次；舞台要不是畫好的框，就是「沒有…畫面」。有給 shots 就每一格拍一張
+const STAGE_READY = `(() => {
+  if (document.querySelector('.stage .none')) return 'none';
+  const frames = [...document.querySelectorAll('.stage .frame iframe')];
+  return frames.length > 0 && frames.every(f => f.contentDocument?.documentElement.dataset.preview === 'ready') ? 'frame' : '';
+})()`
+const checkCatalog = (cdp, base, { skin, shots }, timeoutMs) => withPage(cdp, { base, width: 1600, height: 900, mobile: false }, async S => {
+  await S('Page.navigate', { url: `${base}/?skin=${skin}` })
+  const rows = await until(S, `document.querySelectorAll('.menu button').length`, timeoutMs)
+  if (!rows) throw new Error('目錄頁左邊沒有任何情境可選')
+  for (const device of ['desk', 'phone']) {
+    await evalValue(S, `document.querySelector('.devices button[data-key="${device}"]').click()`)
+    for (let i = 0; i < rows; i++) {
+      const at = await evalValue(S, `(() => { document.querySelectorAll('.menu button')[${i}].click(); const q = new URLSearchParams(location.search); return q.get('device') + '：' + q.get('at') })()`)
+      if (!(await until(S, STAGE_READY, timeoutMs))) throw new Error(`「${at}」舞台上的畫面一直沒有畫好`)
+      await nap(SETTLE_MS)
+      if (shots) writeFileDeep(path.join(shots, `catalog-${skin}-${device}-${String(i).padStart(2, '0')}.png`), await capturePng(S))
+    }
+  }
+})
+
+const run = async () => {
+  const opts = readArgs(process.argv.slice(2))
+  if (!fs.existsSync(path.join(DIST, 'screens.js'))) throw new Error('web/dist 還沒建：先跑 node web/build.mjs')
+  const { SCREENS, SKINS } = await import(`${pathToFileURL(path.join(DIST, 'screens.js')).href}?t=${Date.now()}`)
+  const skins = opts.skins.length ? opts.skins : SKINS.map(s => s.key)
+  const jobs = skins.flatMap(skin => SCREENS.filter(s => !opts.only.length || opts.only.includes(s.id)).flatMap(screen => screen.states.map(state => ({ screen, state, skin }))))
+  const server = makePreviewServer(DIST)
+  const failed = []
+  const missing = new Set()
+  const session = makeBrowserSession({ dirs: [], files: [] })
+  await session.run({
+    browserPath: findBrowser({ explicit: opts.browser }), tmpPrefix: 'asn-web-check-', fatal: m => { throw new Error(m) },
+    onError: e => failed.push(`瀏覽器出錯：${e.message}`),
+    body: async cdp => {
+      const base = await listenLocal(server)
+      for (const job of jobs) {
+        const name = `${job.screen.id}／${job.state.id}（${job.skin}）`
+        const file = opts.shots ? path.join(opts.shots, 'states', `${job.screen.id}-${job.state.id}-${job.skin}.png`) : ''
+        const r = await checkState(cdp, base, { ...job, file }, opts.timeoutMs)
+        r.missing.forEach(m => missing.add(m))
+        failed.push(...r.problems.map(p => `${name} ${p}`))
+        printVerdict({ ok: !r.problems.length, message: name })
+      }
+      for (const skin of skins) {
+        const job = jobs.find(j => j.skin === skin) ?? { screen: SCREENS[0], state: SCREENS[0].states[0], skin }
+        const guard = await checkLinkGuard(cdp, base, job, opts.timeoutMs)
+        failed.push(...guard.map(p => `擋站外連結（${skin}） ${p}`))
+        printVerdict({ ok: !guard.length, message: `擋站外連結（${skin}）` })
+      }
+      for (const skin of skins) {
+        failed.push(...(await checkCatalog(cdp, base, { skin, shots: opts.shots }, opts.timeoutMs)).map(p => `目錄頁（${skin}） ${p}`))
+      }
+    },
+  })
+  server.close()
+  if (missing.size) console.log(`假後台沒有的指令（畫面當成呼叫失敗處理）：${[...missing].sort().join('、')}`)
+  if (failed.length) console.error(failed.join('\n'))
+  printVerdict({ ok: !failed.length, message: failed.length ? `${failed.length} 個問題` : `${jobs.length} 個畫面狀態與目錄頁，沒有錯誤、沒有對外連線` })
+  process.exitCode = failed.length ? 1 : 0
+}
+
+run().catch(e => { console.error(e.message); process.exitCode = 1 })

@@ -43,7 +43,7 @@ export function groupHeading(g) {
   const items = g?.items ?? []
   if (g?.kind === 'notice') return g.label
   if (g?.kind === 'archived') return `${g.label}（${items.length}）`   // 名單最底下收合的「已封存」群組
-  if (g?.kind === 'status') return `${g.label} (${items.length})`
+  if (g?.kind === 'status' || g?.kind === 'unread') return `${g.label} (${items.length})`   // 依狀態分的組與最上面的「未讀」（#3003）只寫人數
   return `${g?.label ?? ''} (${items.filter(c => c.status !== 'offline').length}/${items.length})`
 }
 
@@ -98,7 +98,7 @@ export function deviceItems(friends, key, match = () => true) {
 
 // ---------- 廣告：底部小輪播與整合模式「開始」頁的大幅輪播共用這份資料。自家產品宣傳＋一則招租，輪播。不用任何 AdSense 或外部廣告程式碼 ----------
 // 平常從官網 site/public/ads.json 線上抓（Rust 的 ads_fetch）；下面這份是打包備用，抓不到時才用，key 集合要跟 ads.json 一致（有守門測試）。
-// 可點的網址只准 https 且網域在 Rust 端 ads.rs 的 ALLOWED_HOSTS 內。正見＝Yooliang/policy-tw 的 README（政見追蹤平台、每筆都附來源網址）。
+// 可點的網址只准 https 且網域在 Rust 端 ads.rs 的 ALLOWED_HOSTS 內。政見追蹤那一則的文案出自該專案的 README（政見追蹤平台、每筆都附來源網址）。
 // 招租的聯絡方式還沒給：AD_CONTACT_URL 是空字串時，招租那則照常輪播顯示，但按鈕不可點、不會開任何網址。
 export const AD_CONTACT_URL = ''
 export const ADS = [

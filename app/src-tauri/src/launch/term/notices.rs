@@ -158,11 +158,11 @@ pub fn partner_phone_offer(terms: &LiveTerms, partner: &PartnerId) -> Result<Pho
     terms.phone_offer_with(partner, terms.live_session_of(partner))
 }
 
-/// 手機按了一個選項（只給 `perm_remote` 用）
+/// 手機按了一個選項（只給 `perm_remote` 用）。回送出的那一項要記哪一句對話小字（#3163）
 #[cfg(feature = "gui")]
-pub fn partner_phone_answer(terms: &LiveTerms, partner: &PartnerId, hash: &str, n: u32) -> Result<(), String> {
+pub fn partner_phone_answer(terms: &LiveTerms, partner: &PartnerId, hash: &str, n: u32) -> Result<Option<&'static str>, String> {
     screen_watch_required()?;
-    terms.phone_answer_with(partner, hash, n, terms.live_session_of(partner))
+    terms.phone_answer_noting(partner, hash, n, terms.live_session_of(partner))
 }
 
 /// 本機畫面的命令用：權限詢問的文字

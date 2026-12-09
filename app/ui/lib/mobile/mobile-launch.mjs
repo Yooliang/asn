@@ -10,7 +10,7 @@ import { isValidModelId } from '../launch/model-id.mjs'
 import { remoteLaunchModelChoice } from '../launch/remote-launch-models.mjs'
 import { PARTNER_NAME_MAX } from '../partner/partner-name.mjs'
 import { resolveTyped } from '../partner-id.mjs'
-import { BAD_REQUEST_TEXT, OFFLINE_TEXT, isOffline } from '../notice/plain-errors.mjs'
+import { BAD_REQUEST_TEXT, OFFLINE_TEXT, isOffline, isSignedOut, msgOf } from '../notice/plain-errors.mjs'
 
 export const REASON = {
   needLogin: '要先登入，才能替電腦開新夥伴',
@@ -87,7 +87,7 @@ export function launchFormError(f, elig, { run = 'term', piOk = true, why = '', 
 // 那台要開放遠端管理（設定頁「允許我的其他設備替這台開新視窗」），名單回報才會帶它的 pi 模型清單（launcher.pi_models）
 export const PI_REMOTE_NO_LIST = '查不到那台的 pi 模型清單，請到那台電腦的設定打開「允許我的其他設備替這台開新視窗」'
 export const PI_REMOTE_NO_PI = '那台電腦沒有偵測到 pi'
-// 0.1.101 以前的電腦會略過選的模型、用 pi 自己的預設開（asn真 決定不加能力旗標，改成提醒＋開好時寫出實際模型）
+// 0.1.101 以前的電腦會略過選的模型、用 pi 自己的預設開（決定不加能力旗標，改成提醒＋開好時寫出實際模型）
 export const PI_REMOTE_VERSION_NOTE = '那台的 ASN 版本較舊時，會改用 pi 的預設模型開；開好後會寫出實際用的模型'
 // 手機遠端開窗時，前台或背景由那台電腦自己的設定決定（手機不送這個選項，畫面也不再說明，#2354）
 export const PI_ONLY_CHANNELS = { acp: { status: 'no', why: '不支援' }, pi: { status: 'ok', why: '只能用 asn終端（pi shell）開' }, term: { status: 'no', why: '只能用 asn終端（pi shell）開' } }
@@ -177,8 +177,8 @@ export const CODE_TEXT = {
   internal: 'ASN 暫時有問題，稍後再試',
 }
 export function launchErrorText(msg) {
-  const m = String(msg ?? '')
-  if (/尚未登入/.test(m)) return REASON.needLogin
+  const m = msgOf(msg)
+  if (isSignedOut(msg)) return REASON.needLogin
   if (isOffline(m)) return OFFLINE_TEXT
   const code = /HTTP \d+ (\w+)/.exec(m)?.[1]
   if (code && CODE_TEXT[code]) return CODE_TEXT[code]

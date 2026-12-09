@@ -91,7 +91,7 @@ fn kill_with(sh: &Arc<Shared>, why: &'static str) {
             e
         }
         ("stop", _) => WorkerError::new("stopped", "工作者被停止"),
-        _ => WorkerError::new("timeout", "逾時"),
+        _ => WorkerError::new("timeout", crate::err_code::TIMED_OUT),
     };
     sh.finish(Err(err));
     if let Some(r) = sh.rpc.lock().unwrap().as_ref() {

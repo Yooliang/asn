@@ -290,7 +290,7 @@ test('#1840 守門：改名的前端不准再用正規表示式比對錯誤的�
   const withCjk = regexLiterals.filter(r => /[　-鿿＀-￯]/.test(r))
   assert.deepEqual(withCjk, [], '改名的分類只能看 err.code')
   assert.ok(!/\.(message|toString\(\))\s*\)?\s*\.?(includes|startsWith|match)\(/.test(src), '不准用 includes／match 比對 e.message')
-  assert.match(read('ui/lib/core/tauri.mjs'), /\\\[\(settings\|report\|rename\):/, 'invoke 出口要拆 rename 代號')
+  assert.match(read('ui/lib/core/tauri.mjs'), /\\\[\(settings\|report\|rename\|auth\|stt\):/, 'invoke 出口要拆 rename 代號')
 })
 
 test('#1839 首次引導存的待送名字，不能蓋掉之後在設備頁改的新名字（兩道防線）', async () => {

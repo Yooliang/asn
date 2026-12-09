@@ -22,7 +22,9 @@ pub const TTL_MAX: u64 = 600;
 pub const TTL_DEFAULT: u64 = 180;
 pub const PROGRAM_MAX: usize = 80;
 pub const PURPOSE_MAX: usize = 200;
-const NOT_SIGNED: &str = "尚未登入，無法確認密碼請求";
+fn not_signed() -> String {
+    crate::err_code::signed_out("無法確認密碼請求")
+}
 
 pub trait Backend: Send + Sync {
     /// 請求端：建立請求（節點金鑰）。回 { id, seconds_left }
@@ -46,7 +48,7 @@ impl Backend for Relay {
     fn request_signed<'a>(&'a self, body: Value, token: &'a str) -> BoxFut<'a, Result<Value, String>> {
         Box::pin(async move {
             if token.is_empty() {
-                return Err(NOT_SIGNED.to_string());
+                return Err(not_signed());
             }
             self.api_signed("secret_request", Some(body), Some(token)).await
         })
@@ -56,13 +58,13 @@ impl Backend for Relay {
     }
     fn pending<'a>(&'a self, token: Option<&'a str>) -> BoxFut<'a, Result<Value, String>> {
         Box::pin(async move {
-            let t = token.filter(|t| !t.is_empty()).ok_or(NOT_SIGNED)?;
+            let t = token.filter(|t| !t.is_empty()).ok_or_else(not_signed)?;
             self.api_signed("secret_pending", Some(json!({})), Some(t)).await
         })
     }
     fn reply<'a>(&'a self, body: Value, token: Option<&'a str>) -> BoxFut<'a, Result<Value, String>> {
         Box::pin(async move {
-            let t = token.filter(|t| !t.is_empty()).ok_or(NOT_SIGNED)?;
+            let t = token.filter(|t| !t.is_empty()).ok_or_else(not_signed)?;
             self.api_signed("secret_reply", Some(body), Some(t)).await
         })
     }

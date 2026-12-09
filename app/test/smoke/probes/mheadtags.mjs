@@ -56,7 +56,7 @@ export const mheadtagsProbeSource = () => `(async () => {
 export const mheadtagsTable = (t, now = Date.now()) => ({
   relay_list: { members: [
     officeMember(),
-    { id: 'G', name: LONG_NAME, agents: [{ name: 'Grok正見', status: 'idle', engine: 'cloud', cwd_label: '' }] },
+    { id: 'G', name: LONG_NAME, agents: [{ name: 'Grok助手', status: 'idle', engine: 'cloud', cwd_label: '' }] },
   ] },
   store_load: storeWithMe(t, { navTab: 'me' }),
   android_launchers: { machines: [] },

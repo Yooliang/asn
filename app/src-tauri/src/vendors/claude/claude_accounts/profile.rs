@@ -185,7 +185,7 @@ pub(super) fn verdict(l: &Lookup, owner_uuid: &str, owner_email: &str) -> (bool,
         Lookup::Account { uuid, email } if (!uuid.is_empty() && uuid == owner_uuid) || email == owner_email => (true, "相符".into()),
         Lookup::Account { email, .. } => (false, format!("不符（權杖其實是 {email}）")),
         Lookup::Unauthorized => (false, "401".into()),
-        Lookup::Timeout => (false, "逾時".into()),
+        Lookup::Timeout => (false, crate::err_code::TIMED_OUT.into()),
         Lookup::Failed => (false, "查詢失敗".into()),
     }
 }
