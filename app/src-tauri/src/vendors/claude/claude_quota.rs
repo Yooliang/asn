@@ -429,8 +429,8 @@ pub struct Loop {
     gate: Gate,
     seen_kicks: u64,
     logged: Option<&'static str>,
-    /// 「這一輪沒查」的原因，同一個原因連續發生只記一次 log
-    logged_skip: Option<Skip>,
+    /// 「這一輪沒查」的原因：同一個原因第一次記一行，之後每小時再記一行（#3197，不再有沉默的略過）
+    skips: SkipReport,
     /// 上一輪是「沒有登入」時，當時憑證檔的修改時間：每分鐘只在本機看一眼，登入了或憑證檔變了就立刻查
     no_login_mark: Option<Option<i64>>,
     /// 訂閱狀態變動的 log（只有帳號資料查詢真的有回應的那一輪才觀察；逾時、401 這類暫時失敗不當成「不明」，免得來回洗版）
@@ -481,20 +481,15 @@ impl Loop {
         match read_round(home, now_ms, net, busy) {
             // 沒查：不算失敗、不退避，下一分鐘再看
             Err(skip) => {
-                if self.logged_skip != Some(skip) {
-                    self.logged_skip = Some(skip);
-                    match skip {
-                        Skip::Switching => {}
-                        Skip::Mismatch => log("額度讀取 Claude：這一輪沒查（憑證和目前登入的帳號對不上，可能正在切換）".into()),
-                        Skip::Changed => log("額度讀取 Claude：這一輪沒查（查的過程中登入變了）".into()),
-                    }
+                for line in self.skips.note(skip, now_ms, claude_accounts::lock_holder()) {
+                    log(line);
                 }
                 false
             }
             Ok((state, None)) => {
                 self.gate.success(now_ms);
                 self.logged = None;
-                self.logged_skip = None;
+                self.skips.clear();
                 self.no_login_mark = (state.email.is_none()).then_some(mark);
                 self.watch_sub(&state, log);
                 set_state(state);
@@ -504,7 +499,7 @@ impl Loop {
                 let failure = if f == HttpFail::Unauthorized { Failure::Auth } else { Failure::Other(fail_text(f).into()) };
                 // 登入過期用憑證檔的記號：檔案變了才再試；其他失敗指數退避（上限 6 小時）
                 self.gate.failure(&failure, now_ms, mark);
-                self.logged_skip = None;
+                self.skips.clear();
                 let text = fail_text(f);
                 if self.logged != Some(text) {
                     self.logged = Some(text);
@@ -519,22 +514,19 @@ impl Loop {
 }
 
 /// 背景迴圈：每分鐘看一次（查詢本身每 10 分鐘一次）。查詢在背景執行緒跑，不佔畫面。
+/// 一輪讀取超過 60 秒沒回來就記 log、迴圈照常繼續，不會卡死（#3197；細節見 `stall.rs`）
 pub async fn run_loop(home: std::path::PathBuf, log: impl Fn(String) + Sync + Send + 'static) {
-    let mut lp = Loop::default();
-    let log = std::sync::Arc::new(log);
-    loop {
-        let (h, l) = (home.clone(), log.clone());
-        let handed = tokio::task::spawn_blocking(move || {
-            let mut moved = lp;
-            moved.tick(&h, crate::heartbeat::now_ms() as i64, &HttpNet::real(), &claude_accounts::switch_busy, &|s| l(s));
-            moved
-        })
-        .await;
-        lp = handed.unwrap_or_default();
-        tokio::time::sleep(std::time::Duration::from_secs(60)).await;
-    }
+    let make_net: std::sync::Arc<dyn Fn() -> Box<dyn Net + Send> + Send + Sync> = std::sync::Arc::new(|| Box::new(HttpNet::real()));
+    stall::run_rounds(home, std::sync::Arc::new(log), stall::REAL, make_net, claude_accounts::switch_busy, None).await
 }
+
+#[path = "claude_quota/stall.rs"]
+mod stall;
+use stall::SkipReport;
 
 #[path = "claude_quota/tests.rs"]
 #[cfg(test)]
 mod tests;
+#[path = "claude_quota/stall_tests.rs"]
+#[cfg(test)]
+mod stall_tests;

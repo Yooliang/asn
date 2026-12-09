@@ -155,7 +155,7 @@ async fn off_main<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> 
 #[cfg_attr(feature = "gui", tauri::command)]
 pub async fn claude_accounts_list() -> Result<Vec<AccountInfo>, String> {
     off_main(|| {
-        let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _g = lock_as("list");
         list(&claude_home())
     })
     .await
@@ -163,7 +163,7 @@ pub async fn claude_accounts_list() -> Result<Vec<AccountInfo>, String> {
 #[cfg_attr(feature = "gui", tauri::command)]
 pub async fn claude_account_current() -> Result<Option<AccountInfo>, String> {
     off_main(|| {
-        let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _g = lock_as("current");
         let home = claude_home();
         // 檔案在、卻讀不出帳號：回錯誤讓畫面寫「讀不到」，不當成沒登入（#1880）
         let path = crate::claude_login::live_json_path(&home, std::env::var_os("CLAUDE_CONFIG_DIR"));
@@ -178,7 +178,7 @@ pub async fn claude_account_current() -> Result<Option<AccountInfo>, String> {
 #[cfg_attr(feature = "gui", tauri::command)]
 pub async fn claude_account_save() -> Result<AccountInfo, String> {
     off_main(|| {
-        let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _g = lock_as("save");
         save_current(&claude_home()).map_err(|e| e.to_string())
     })
     .await?
@@ -190,7 +190,7 @@ pub async fn claude_account_switch(email: String) -> Result<SwitchOutcome, Strin
 #[cfg_attr(feature = "gui", tauri::command)]
 pub async fn claude_account_delete(email: String) -> Result<(), String> {
     off_main(move || {
-        let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _g = lock_as("delete");
         delete(&claude_home(), &email).map_err(|e| e.to_string())
     })
     .await?
@@ -198,7 +198,7 @@ pub async fn claude_account_delete(email: String) -> Result<(), String> {
 #[cfg_attr(feature = "gui", tauri::command)]
 pub async fn claude_account_undo() -> Result<String, String> {
     off_main(|| {
-        let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _g = lock_as("undo");
         undo_last_switch(&claude_home()).map_err(|e| e.to_string())
     })
     .await?
@@ -209,20 +209,23 @@ pub fn local_switch(email: &str) -> Result<SwitchOutcome, String> {
     let home = claude_home();
     let cfg = std::env::var_os("CLAUDE_CONFIG_DIR");
     let (out, seq) = {
-        let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _g = lock_as("local_switch");
         let out = switch_verified(&home, email, cfg.clone(), std::time::Duration::ZERO).map_err(|e| e.to_string())?;
         (out, switch_seq(&home))
     };
     std::thread::sleep(std::time::Duration::from_secs(2));
-    let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let _g = lock_as("local_switch_recheck");
     recheck_switched(&home, out, seq, &cfg, std::time::Duration::from_millis(150)).map_err(|e| e.to_string())
 }
 /// 帳號庫清單（遠端回報用）
 pub fn local_list() -> Vec<AccountInfo> {
-    let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let _g = lock_as("local_list");
     list(&claude_home())
 }
 
+#[path = "claude_accounts/hold_tests.rs"]
+#[cfg(test)]
+mod hold_tests;
 #[path = "claude_accounts/tests.rs"]
 #[cfg(test)]
 mod tests;
@@ -266,9 +269,11 @@ pub(crate) use self::store::TEST_HOME;
 #[allow(unused_imports)]
 pub(crate) use self::store::{cred_path};
 #[allow(unused_imports)]
-use self::switching::{ABSENT_CJ, ABSENT_CRED, LOCK, SWITCH_SEQ, bump_switch_seq, why_text};
+use self::switching::{ABSENT_CJ, ABSENT_CRED, LOCK, SWITCH_SEQ, bump_switch_seq, lock_as, lock_on, why_text};
 #[allow(unused_imports)]
 pub use self::switching::{check_switched, finish_switch, recheck_switched, switch_impl, switch_seq, switch_to, switch_verified, undo_last_switch};
 #[allow(unused_imports)]
-pub(crate) use self::switching::{switch_busy};
+pub(crate) use self::switching::{HoldInfo, lock_holder, switch_busy};
+#[cfg(test)]
+pub(crate) use self::switching::lock_for_test;
 

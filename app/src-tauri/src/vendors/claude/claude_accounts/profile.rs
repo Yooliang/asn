@@ -60,16 +60,20 @@ pub enum HttpFail {
     Other,
 }
 
+/// 查詢執行緒在請求逾時之外多給的寬限：超過就不再等它，直接回逾時（#3197）
+pub(super) const THREAD_GRACE: std::time::Duration = std::time::Duration::from_secs(10);
+
 /// 拿現成的 access token 向 Anthropic 的唯讀端點 GET 一次（另開執行緒跑，呼叫端可能在非同步環境裡）。
 /// 權杖只放在請求標頭（Bearer）；只讀 access token，沒有任何換新（refresh）的路徑；不跟隨轉址；
 /// 錯誤一律轉成 `HttpFail` 的類別，不帶原始錯誤訊息。查帳號（`fetch_profile`）與查額度（claude_quota.rs）共用這一支。
+/// 不會無限等：執行緒超過「逾時 + 寬限」還沒結束（網址解析卡死這類取消不了的事）就回逾時並記 log，那條執行緒留在背景自己收（#3197）
 pub(crate) fn fetch_json(url: &str, cred: &[u8], timeout: std::time::Duration) -> Result<serde_json::Value, HttpFail> {
     let Some(tok) = access_token(cred) else { return Err(HttpFail::Other) };
     let url = url.to_string();
-    let t = std::thread::spawn(move || -> Result<serde_json::Value, HttpFail> {
-        let Ok(rt) = tokio::runtime::Builder::new_current_thread().enable_all().build() else { return Err(HttpFail::Other) };
-        rt.block_on(async move {
-            let Ok(c) = reqwest::Client::builder().timeout(timeout).redirect(reqwest::redirect::Policy::none()).build() else { return Err(HttpFail::Other) };
+    let limit = timeout + THREAD_GRACE;
+    match run_bounded(limit, move || {
+        block_on_fresh(async move {
+            let Ok(c) = reqwest::Client::builder().timeout(timeout).connect_timeout(timeout).redirect(reqwest::redirect::Policy::none()).build() else { return Err(HttpFail::Other) };
             match c.get(&url).bearer_auth(&tok).header("anthropic-beta", "oauth-2025-04-20").send().await {
                 Err(e) if e.is_timeout() => Err(HttpFail::Timeout),
                 Err(_) => Err(HttpFail::Other),
@@ -84,8 +88,45 @@ pub(crate) fn fetch_json(url: &str, cred: &[u8], timeout: std::time::Duration) -
                 },
             }
         })
+    }) {
+        Ok(r) => r,
+        Err(Unfinished::TooLong) => {
+            crate::claude_login::log(&format!("查詢執行緒超過 {} 秒沒結束，這次當成逾時", limit.as_secs()));
+            Err(HttpFail::Timeout)
+        }
+        Err(Unfinished::Died) => Err(HttpFail::Other),
+    }
+}
+
+/// `run_bounded` 沒等到結果的兩種原因
+#[derive(Debug, PartialEq)]
+pub(super) enum Unfinished {
+    /// 超過時限還沒結束
+    TooLong,
+    /// 執行緒自己出錯（panic）結束
+    Died,
+}
+
+/// 另開執行緒跑 `work`，最多等 `limit`：不用無限的 `join`（執行緒卡住就會把呼叫端一起卡死）。逾時的執行緒不管它，留在背景
+pub(super) fn run_bounded<T: Send + 'static>(limit: std::time::Duration, work: impl FnOnce() -> T + Send + 'static) -> Result<T, Unfinished> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(work()); // 呼叫端已經不等了（逾時）就送不出去，沒人要這個結果，不用處理
     });
-    t.join().unwrap_or(Err(HttpFail::Other))
+    match rx.recv_timeout(limit) {
+        Ok(v) => Ok(v),
+        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => Err(Unfinished::TooLong),
+        Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => Err(Unfinished::Died),
+    }
+}
+
+/// 開一個用完即丟的單執行緒 runtime 跑完 `fut`。收掉時用 `shutdown_background`：一般的丟棄會等背景池裡的阻塞工作
+/// （例如卡住的網址解析）做完，那就整條執行緒跟著卡死（#3197）。建不起 runtime 回 `HttpFail::Other`
+pub(super) fn block_on_fresh<T>(fut: impl std::future::Future<Output = Result<T, HttpFail>>) -> Result<T, HttpFail> {
+    let Ok(rt) = tokio::runtime::Builder::new_current_thread().enable_all().build() else { return Err(HttpFail::Other) };
+    let out = rt.block_on(fut);
+    rt.shutdown_background();
+    out
 }
 
 /// 拿權杖查一次帳號資料（走 `fetch_json`）。權杖只放在請求標頭，錯誤一律轉成 `Lookup` 的類別，不帶原始錯誤訊息；不跟隨轉址

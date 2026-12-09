@@ -837,7 +837,7 @@ fn 背景工作與_Tauri_指令用同一把鎖() {
     assert!(src.contains("auto_tick(&LOCK, &home)"), "背景工作要用和切換同一把 LOCK");
     // 切換與「隔一下再讀」兩段都要拿同一把鎖；睡的那 2 秒不佔著鎖（#1927 一審）
     let body = src.split("pub fn local_switch(email: &str)").nth(1).unwrap().split("/// 帳號庫清單").next().unwrap();
-    assert_eq!(body.matches("LOCK.lock()").count(), 2);
+    assert_eq!(body.matches("lock_as(").count(), 2, "切換與重讀兩段各拿一次 LOCK（經 lock_as 記下是誰）");
     assert!(body.contains("recheck_switched("), "等待之後走不還原的重讀");
     assert!(body.find("sleep").unwrap() > body.find("};").unwrap(), "睡之前第一把鎖已放掉");
 }
