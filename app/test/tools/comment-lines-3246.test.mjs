@@ -83,18 +83,31 @@ test('#3246 範圍：app/src-tauri/gen/ 只排除 Tauri 產生的檔（明確清
   assert.equal(isToolGenerated(`${GEN}gradle.properties.bak`), false, '單檔要整個路徑相同')
 })
 
-test('#3246 範圍：被排除的產生檔都還在版控裡，而且只有 Tauri 範本的英文註釋——沒有中文或單號（有就是我們改過它，要從清單拿掉）', () => {
-  const tracked = trackedByGit()
-  for (const p of TOOL_GENERATED) {
-    const hits = [...tracked].filter(f => (p.endsWith('/') ? f.startsWith(p) : f === p))
-    assert.ok(hits.length > 0, `${p}：版控裡已經沒有這個檔，請從 TOOL_GENERATED 拿掉`)
-    for (const f of hits) {
-      const kind = kindOfFile(f)
-      if (!kind) continue
-      const ours = commentLines(fs.readFileSync(path.join(repoRoot, f), 'utf8'), kind).filter(r => /[一-鿿]|#\d{2,}/.test(r.text))
-      assert.deepEqual(ours, [], `${f}：有中文或單號的註釋，是我們寫的，不是工具產生的；請從 TOOL_GENERATED 拿掉並改成沒有註釋`)
-    }
-  }
+const TEMPLATE_BLOBS = Object.freeze({
+  [`${GEN}app/proguard-rules.pro`]: '481bb434814107eb79d7a30b676d344b0df2f8ce',
+  [`${GEN}app/src/main/res/values-night/themes.xml`]: '6d1edf271b74a04fc8f1f63963d6f31f9a52deb3',
+  [`${GEN}app/src/main/res/values/themes.xml`]: '6d1edf271b74a04fc8f1f63963d6f31f9a52deb3',
+  [`${GEN}buildSrc/build.gradle.kts`]: 'cc18ea88c4637856f399ec804bfa8f5fa967b1af',
+  [`${GEN}buildSrc/src/main/java/tw/yooliang/asn/kotlin/BuildTask.kt`]: '09a45d99be1f52529885804c290b0bc2f0a99856',
+  [`${GEN}buildSrc/src/main/java/tw/yooliang/asn/kotlin/RustPlugin.kt`]: '3309f1cc4b4435998e33df8d0be8e223108fb6cc',
+  [`${GEN}gradle.properties`]: '9e6e7b95e80eba8a6b5e1367cbea39b8f14c9aee',
+  [`${GEN}gradle/wrapper/gradle-wrapper.jar`]: 'b1b8ef56b44f16b14dc800fa8103a6d89abb526f',
+  [`${GEN}gradle/wrapper/gradle-wrapper.properties`]: '86286977680bee04e2a291b63de55c42fdc281ae',
+  [`${GEN}settings.gradle`]: '39391166fb1cbf120ba1e604338702f148eb7966',
+})
+
+const blobsOf = (repoDir, files) => {
+  const ids = execFileSync('git', ['hash-object', '--', ...files], { cwd: repoDir, encoding: 'utf8' }).trim().split('\n')
+  return Object.fromEntries(files.map((f, i) => [f, ids[i]]))
+}
+
+test('#3264 範圍：被排除的產生檔和登記的範本逐字相同（改一個英文字、加檔、少檔都紅）', () => {
+  const listed = execFileSync('git', ['-c', 'core.quotepath=off', 'ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: repoRoot, encoding: 'utf8', maxBuffer: 1 << 28 })
+    .split('\0').filter(f => f && isToolGenerated(f))
+  const files = [...new Set(listed)].sort()
+  assert.deepEqual(files, Object.keys(TEMPLATE_BLOBS).sort(), 'TOOL_GENERATED 底下的檔和登記的不一樣：多出來的檔要照掃（把清單改精確），少掉的要從清單與指紋表拿掉')
+  assert.deepEqual(blobsOf(repoRoot, files), TEMPLATE_BLOBS, '被排除的產生檔內容變了：不是 Tauri 重新產生的就改回去；要自己改它，就從 TOOL_GENERATED 拿掉照掃。是 Tauri 升版重新產生的，才更新指紋表')
+  for (const p of TOOL_GENERATED) assert.ok(files.some(f => (p.endsWith('/') ? f.startsWith(p) : f === p)), `${p}：版控裡已經沒有這個檔，請從 TOOL_GENERATED 拿掉`)
 })
 
 test('#3246 範圍：基準裡有我們自己寫的 Kotlin，沒有被排除的產生檔', () => {
@@ -208,7 +221,7 @@ test('#3246 自證 shell／YAML／TOML／Python／properties／unit：# 開頭�
 
 test('#3246 自證 允許清單：只放行工具指令（@ts-*、eslint-*、deno-lint-ignore、SPDX、shebang、編碼宣告），其餘一律算', () => {
   assert.equal(n('// @ts-ignore\nconst a = 1', 'js'), 0)
-  assert.equal(n('// @ts-expect-error 原因\nconst a = 1', 'js'), 0)
+  assert.equal(n('// @ts-expect-error\nconst a = 1', 'js'), 0)
   assert.equal(n('// eslint-disable-next-line no-control-regex\nconst a = 1', 'js'), 0)
   assert.equal(n('// deno-lint-ignore no-explicit-any\nconst a = 1', 'js'), 0)
   assert.equal(n('// SPDX-License-Identifier: MIT\nconst a = 1', 'js'), 0)
@@ -221,6 +234,61 @@ test('#3246 自證 允許清單：只放行工具指令（@ts-*、eslint-*、den
   assert.equal(n('// eslint 的設定在別處\nconst a = 1', 'js'), 1)
 })
 
+test('#3264 自證 允許清單：指令本身（含規則名、代號、屬性）放行；指令後面夾說明就算註釋', () => {
+  for (const [text, kind] of [
+    ['/* eslint-disable no-a, @scope/no-b */\nconst a = 1', 'js'],
+    ['// eslint-disable-line\nconst a = 1', 'js'],
+    ['/* eslint-env browser, node */\nconst a = 1', 'js'],
+    ['// deno-lint-ignore-file no-explicit-any camelcase\nconst a = 1', 'js'],
+    ['// SPDX-License-Identifier: (MIT OR Apache-2.0)\nconst a = 1', 'js'],
+    ['/// <reference types="node" />\nconst a = 1', 'js'],
+    ['#!/usr/bin/env bash\necho hi', 'sh'],
+    ['#!/bin/bash -euo pipefail\necho hi', 'sh'],
+    ['# coding: utf-8\nx = 1', 'py'],
+  ]) assert.equal(n(text, kind), 0, text)
+  for (const [text, kind] of [
+    ['// @ts-ignore 之後再修\nconst a = 1', 'js'],
+    ['// @ts-expect-error the type is wrong upstream\nconst a = 1', 'js'],
+    ['// eslint-disable-next-line no-a -- legacy code\nconst a = 1', 'js'],
+    ['// eslint-disable this whole thing is odd\nconst a = 1', 'js'],
+    ['// deno-lint-ignore no-explicit-any because upstream\nconst a = 1', 'js'],
+    ['// SPDX-License-Identifier: MIT but see the notes\nconst a = 1', 'js'],
+    ['/// <reference lib="deno.ns" /> 給編輯器看的\nconst a = 1', 'js'],
+    ['/* eslint-disable */ f() /* 說明 */', 'js'],
+    ['#!/bin/sh run this every day\necho hi', 'sh'],
+    ['# coding: utf-8 and some more words\nx = 1', 'py'],
+    ['# about coding: utf-8\nx = 1', 'py'],
+  ]) assert.equal(n(text, kind), 1, text)
+})
+
+test('#3264 自證 失敗訊息：列的是這次新增的行，不是檔案裡最前面的舊註釋', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'asn-comment-3264-'))
+  try {
+    const git = (...args) => execFileSync('git', ['-c', 'user.email=t@example.com', '-c', 'user.name=t', ...args], { cwd: dir, encoding: 'utf8' })
+    const old = Array.from({ length: 8 }, (_, i) => `const o${i} = ${i} // 舊註釋${i}`).join('\n') + '\n'
+    fs.writeFileSync(path.join(dir, 'a.mjs'), old)
+    git('init', '-q')
+    git('add', '.')
+    git('commit', '-q', '-m', 'base')
+    fs.appendFileSync(path.join(dir, 'a.mjs'), 'const x = 1\n// 這次加的\n')
+    const added = explainWorse([{ file: 'a.mjs', now: 9, allowed: 8, isNew: false }], dir, 'HEAD')
+    assert.match(added, /這次新增：\n\s+第 10 行：這次加的$/)
+    assert.doesNotMatch(added, /舊註釋/)
+
+    git('checkout', '-q', '--', 'a.mjs')
+    git('mv', 'a.mjs', 'b.mjs')
+    fs.appendFileSync(path.join(dir, 'b.mjs'), '// 搬過去加的\n')
+    git('add', '.')
+    const moved = explainWorse([{ file: 'b.mjs', now: 9, allowed: 0, isNew: true }], dir, 'HEAD')
+    assert.match(moved, /這次新增：\n\s+第 9 行：搬過去加的$/)
+    assert.doesNotMatch(moved, /舊註釋/)
+
+    assert.match(explainWorse([{ file: 'b.mjs', now: 9, allowed: 0, isNew: false }], dir, null), /比不出新增的是哪幾行，列出全部/)
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 test('#3246 自證 紅燈：新增一行註釋 → 紅（寫出檔案與行）；刪掉 → 綠；新檔案帶註釋 → 紅', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'asn-comment-3246-'))
   try {
@@ -228,7 +296,7 @@ test('#3246 自證 紅燈：新增一行註釋 → 紅（寫出檔案與行）�
     fs.writeFileSync(path.join(dir, 'ui', 'a.mjs'), 'const a = 1\n// 新增的說明\nconst b = 2\n')
     const worse = compareComments({}, { 'ui/a.mjs': 1 }).worse
     assert.deepEqual(worse, [{ file: 'ui/a.mjs', now: 1, allowed: 0, isNew: true }])
-    const msg = explainWorse(worse, dir)
+    const msg = explainWorse(worse, dir, null)
     assert.match(msg, /ui\/a\.mjs：現在 1 行有註釋，基準 0 行（新檔案）/)
     assert.match(msg, /第 2 行：新增的說明/)
     assert.deepEqual(compareComments({ 'ui/a.mjs': 1 }, { 'ui/a.mjs': 1 }), { worse: [], better: [] })
