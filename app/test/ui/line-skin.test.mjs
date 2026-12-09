@@ -59,11 +59,11 @@ test('#2985 不用「LINE」稱呼外觀：選項、摘要、更新說明（CHAN
 test('設定頁（#1547）：被當前外觀用不到的選項整個藏起來，不再變灰加說明；選單顯示存檔的原值', async () => {
   // 「外觀」頁已搬進共用元件 AsnLookPanel（#1763 C3）：原本比對原始碼字串的那幾行，改成真的掛載電腦設定頁，數畫出來的選單（意圖不變：LINE 藏頭像、底色、分頁依；選單顯示存檔的原值）
   const { SettingsPanel } = await import('../../ui/lib/settings/settings-panel.mjs')
-  const { mountComponent } = await import('../helpers/render.mjs')
+  const { mountComponent, assertNoEl } = await import('../helpers/render.mjs')
   const st0 = { skin: 'line', frame: 'custom', mode: 'merged', dpMode: 'right', toolbar: 'bottom', bubble: 'color', tabDim: 'engine', groupDim: 'device' }
   const ml = mountComponent(SettingsPanel, { st: st0, catKey: 'look' })
   try {
-    for (const label of ['頭像模式', '文字底色', '分頁依']) assert.equal(ml.find(`select[aria-label="${label}"]`), null, `${label} 在 LINE 下藏起來`)
+    for (const label of ['頭像模式', '文字底色', '分頁依']) assertNoEl(ml, `select[aria-label="${label}"]`, `${label} 在 LINE 下藏起來`)
     for (const label of ['視窗外框', '視窗模式', '工具列位置', '分組依']) assert.ok(ml.find(`select[aria-label="${label}"]`), `${label} 在 LINE 下還在`)
   } finally { ml.unmount() }
   const ma = mountComponent(SettingsPanel, { st: { ...st0, skin: 'aero' }, catKey: 'look' })

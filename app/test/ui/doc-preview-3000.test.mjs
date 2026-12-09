@@ -7,6 +7,7 @@ import { SHARE_FILE_NO_SUPPORT, fileCardHint, fileCardMode, previewFileItems, sh
 import { renderDocument, renderMarkdown } from '../../ui/lib/chat/markdown.mjs'
 import { OLD_FILE, PAST, acts, att, backend, cardSub, clickCard, file, mountPane, settle, viewer } from '../helpers/saved-loc-pane.mjs'
 import { jsSource } from '../helpers/js-module.mjs'
+import { assertNoEl } from '../helpers/render.mjs'
 
 const md = (o = {}) => file('88888888-8888-4888-8888-888888888888', '交接說明.md', { mime: 'text/markdown', bytes: 2_000, ...o })
 const urlOf = (body, mime = 'text/markdown') => `data:${mime};base64,${Buffer.from(body).toString('base64')}`
@@ -87,9 +88,9 @@ test('電腦：點 md 卡片是預覽（不跳另存）；看得到排好的內�
     await clickCard(m, doc); await settle(m)
     assert.deepEqual([b.calls.fetch, b.calls.save], [[doc.id], []])
     assert.match(paper(m).innerHTML, /<h1>交接說明<\/h1>/)
-    assert.equal(paper(m).querySelector('script, img'), null)
+    assertNoEl(paper(m), 'script, img')
     assert.ok(viewer(m).querySelector('.pv-meta').textContent.includes(doc.name))
-    assert.equal(viewer(m).querySelector('.pv-nav'), null, '文件沒有上一張下一張')
+    assertNoEl(viewer(m), '.pv-nav', '文件沒有上一張下一張')
     assert.equal(viewer(m).querySelector('.pv-sub') !== null, true, '寄件人與時間')
     const click = new m.window.MouseEvent('click', { bubbles: true, cancelable: true })
     paper(m).querySelector('a[href]').dispatchEvent(click)
@@ -99,7 +100,7 @@ test('電腦：點 md 卡片是預覽（不跳另存）；看得到排好的內�
     assert.equal(note(m).startsWith('已儲存'), true)
     assert.ok(paper(m), '存完內容還在')
     m.window.dispatchEvent(new m.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await settle(m)
-    assert.equal(viewer(m), null)
+    assert.ok(!viewer(m), '沒有預覽視窗')
   } finally { m.unmount() }
 })
 
@@ -117,7 +118,7 @@ test('看不了的時候講白話，另存仍然能按：太大（不下載）�
       await clickCard(m, doc); await settle(m)
       assert.equal(note(m), want)
       assert.equal(b.calls.fetch.length, fetched, want)
-      assert.equal(paper(m), null, want)
+      assert.ok(!paper(m), want)
       assert.equal(saveBtn(m).disabled, false, `${want}：另存要能按`)
       await m.trigger(saveBtn(m), 'click'); await settle(m)
       assert.deepEqual(b.calls.save, [[doc.id, doc.name]], want)
@@ -131,7 +132,7 @@ test('過期的 md 卡片照舊變灰，點了不開預覽', async () => {
   try {
     assert.equal(att(m, doc).querySelector('.filecard').disabled, true)
     assert.equal(cardSub(m, doc), '已過期，檔案已刪除')
-    assert.equal(viewer(m), null)
+    assert.ok(!viewer(m), '沒有預覽視窗')
   } finally { m.unmount() }
 })
 

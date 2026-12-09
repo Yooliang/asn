@@ -11,7 +11,7 @@ import { CloudInvitePanel, COPY_NOTE, INVITE_NOTE, rowsFromList } from '../../ui
 import { CLOUD_TEXT, createMobileCloud } from '../../ui/lib/mobile/mobile-cloud.mjs'
 import { makeHost, setHost, host as originalHost } from '../../ui/lib/core/host.mjs'
 import { ATTRS_ANDROID, ATTRS_DESKTOP } from '../../ui/shells/platform-attrs.mjs'
-import { mountComponent } from '../helpers/render.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { mountComponent, assertNoEl } from '../helpers/render.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const FAKE_KEY = 'TEST-KEY-0000'
@@ -87,7 +87,7 @@ for (const [name, mk] of SHELLS) {
       const root = s.m.find(s.root)
       assert.ok(root, '有雲端代理的根元素')
       assert.ok(root.classList.contains('asn-cloud-card') && root.classList.contains(s.layoutClass))
-      assert.equal(s.m.find(s.other), null)
+      assertNoEl(s.m, s.other)
       assert.equal(s.m.findAll('li').length, 2, '清單兩列')
       assert.ok(s.m.container.textContent.includes('邀請雲端代理') && s.m.container.textContent.includes('還沒有').valueOf() === false)
     } finally { s.done() }
@@ -117,13 +117,13 @@ for (const [name, mk] of SHELLS) {
       await click(s.m, '顯示'); assert.equal(keyInput(s.m).type, 'text', '按顯示才看得到')
       await click(s.m, '隱藏'); assert.equal(keyInput(s.m).type, 'password')
       await click(s.m, '完成（關掉後看不到金鑰）')
-      assert.equal(keyInput(s.m), null, '按完成就丟：欄位消失')
+      assert.ok(!keyInput(s.m), '按完成就丟：欄位消失')
       if (s.held) assert.equal(s.held(), null, '按完成就丟：手機殼的狀態裡也不再留著金鑰（不只是畫面藏起來）')
       assert.ok(!s.m.container.innerHTML.includes(FAKE_KEY), '完成後畫面裡完全找不到金鑰')
       assert.ok(!s.m.container.textContent.includes('已建立'))
       // 沒有任何路徑能再看到同一把金鑰：清單與按鈕都不含它
       await click(s.m, '邀請雲端代理')
-      assert.equal(keyInput(s.m), null)
+      assert.ok(!keyInput(s.m), '金鑰欄位已經消失')
     } finally { s.done() }
   })
   test(`資安（${name}）：複製金鑰與「給代理的說明」各呼叫一次原本的剪貼簿函式；說明裡沒有金鑰；沒按就不複製`, async () => {
@@ -225,9 +225,9 @@ for (const layout of ['split', 'stack']) {
         try {
           m.document.documentElement.setAttribute('data-skin', skin)
           assert.ok(m.find(layout === 'stack' ? '.m-cloud.is-stack' : '.cloud-set.is-split'))
-          assert.equal(m.find(layout === 'stack' ? '.is-split' : '.is-stack'), null)
+          assertNoEl(m, layout === 'stack' ? '.is-split' : '.is-stack')
           const k = keyInput(m)
-          if (st.stage === 'created') { assert.equal(k.type, st.reveal ? 'text' : 'password'); assert.equal(k.value, FAKE_KEY) } else assert.equal(k, null)
+          if (st.stage === 'created') { assert.equal(k.type, st.reveal ? 'text' : 'password'); assert.equal(k.value, FAKE_KEY) } else assert.ok(!k, '這個階段沒有金鑰欄位')
           assert.ok(!m.container.textContent.includes(FAKE_KEY))
           assert.equal(m.findAll('button:not(.asn-btn)').length, 0, '全是共用按鈕')
           assert.equal(m.findAll('button.asn-btn').filter(b => b.disabled).length > 0, st.busy === true && st.stage === 'list', '只有忙碌時按鈕才變灰')

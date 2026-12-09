@@ -2,7 +2,7 @@
 // tauri.mjs 在載入時就把 __TAURI__ 抓起來，所以要先放假的、再動態載入設定頁；node --test 每支測試檔各自一個行程。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mountComponent } from '../helpers/render.mjs'
+import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 import { jsSource } from '../helpers/js-module.mjs'
 import { withCodes } from '../fake-relay.mjs'
 import { styleCss } from '../helpers/ui-css.mjs'
@@ -73,7 +73,7 @@ for (const layout of ['split', 'stack']) {
       setAvatarStyle('shapes')
       await m.nextTick()
       assert.ok(card(m, 'shapes').classList.contains('on') && card(m, 'shapes').querySelector('.avs-ck'))
-      assert.equal(m.find('.asn-note'), null)
+      assertNoEl(m, '.asn-note')
       await m.trigger(m.find('.asn-help'), 'click')
       assert.equal(m.find('.asn-note').textContent, AVATAR_STYLE_TEXT.help)
     } finally { m.unmount(); setAvatarStyle(DEFAULT_AVATAR_STYLE) }
@@ -82,7 +82,7 @@ for (const layout of ['split', 'stack']) {
 
 test('名單上還沒有夥伴：每格不畫小圖列', () => {
   const m = mountComponent(AsnAvatarStylePage, { self: SELF }, DOC)
-  try { assert.equal(m.find('.avs-others'), null) } finally { m.unmount() }
+  try { assertNoEl(m, '.avs-others') } finally { m.unmount() }
 })
 
 test('樣式不撞全站規則：格子與入口列的內層類名都帶 avs-（全站的 .lic 是 display:none，授權小標整個不見過）；置中蓋得過 label 的通用規則', () => {

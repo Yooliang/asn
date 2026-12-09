@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { mountComponent } from '../helpers/render.mjs'
+import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 import { SETTING_CATS, SETTING_KEYS, catByKey, catSummary } from '../../ui/lib/settings/settings-cats.mjs'
 import { SETTING_OPS, SettingsPanel } from '../../ui/lib/settings/settings-panel.mjs'
 import { closesDialog } from '../../ui/lib/core/dialog.mjs'
@@ -157,7 +157,7 @@ test('設定表單：照目前的值顯示（選中項、勾選、數字、文�
   await withCat('window', undefined, (m) => {
     const win = seen(m)
     assert.ok(win.includes('關閉視窗時'), '視窗與系統匣分類有渲染')
-    assert.equal(m.find('code'), null)
+    assertNoEl(m, 'code')
     // 查整份 HTML（含隱藏的屬性、data-*），不只看使用者看得到的字
     const raw = m.container.innerHTML
     for (const bad of ['寄信指令', '密碼小幫手', 'asn-cli', 'SSH_ASKPASS']) assert.ok(!raw.includes(bad) && !win.includes(bad), `視窗與系統匣不該出現「${bad}」`)
@@ -255,13 +255,13 @@ test('電腦設定第一頁（真的渲染）——登入帳號資訊與我的�
     const login = m.find('.login-set'), av = m.find('.av-set'), np = m.find('.np-set')
     assert.ok(login && av && np, '第一頁有登入狀態、大頭貼、正在聽的歌')
     assert.ok(after(login, av), '登入狀態（含我的名字）在第一頁最前面')
-    assert.equal(m.find('.settings').firstElementChild, login, '登入狀態是第一頁第一個項目')
+    assert.ok(m.find('.settings').firstElementChild === login, '登入狀態是第一頁第一個項目')
     // 登出區塊（登入後或有訊息時才出現）：一出現就必須是最後一個項目，也在所有項目之後
     for (let i = 0; i < 5 && !m.find('.logout-set'); i++) await new Promise((r) => setTimeout(r, 10))
     const out = m.find('.logout-set')
     assert.ok(out, '登出區塊有渲染（沒登入時顯示錯誤訊息的那一塊）')
     assert.ok(after(np, out), '登出鈕在第一頁所有項目之後')
-    assert.equal(m.find('.settings').lastElementChild, out, '登出區塊自成一塊、在最下面')
+    assert.ok(m.find('.settings').lastElementChild === out, '登出區塊自成一塊、在最下面')
   })
   // 負向斷言（找不到）一定要先證明這一頁真的渲染了、而且用的選擇器在「該出現的那一頁」找得到，否則選擇器寫錯也會永遠過關
   await withCat('cloud', undefined, (m) => {
@@ -269,27 +269,27 @@ test('電腦設定第一頁（真的渲染）——登入帳號資訊與我的�
     const cloud = m.find('.cloud-set')
     assert.ok(cloud, '對照組：.cloud-set 在雲端代理分類找得到（下面設備頁的負向斷言用的就是這個選擇器）')
     assert.equal(cloud.getAttribute('aria-label'), '雲端代理')
-    assert.equal(m.find('[aria-label="雲端代理"]'), cloud, '依 aria-label 也找得到同一塊')
+    assert.ok(m.find('[aria-label="雲端代理"]') === cloud, '依 aria-label 也找得到同一塊')
   })
   await withCat('devices', undefined, (m) => {
     assert.ok(m.find('.settings'), '設備分類有渲染')
     assert.ok(m.find('.dv-set') && m.container.textContent.includes('家用機'), '設備分類特有的內容（設備列表）在')
-    assert.equal(m.find('.login-set'), null, '設備分類不再放登入狀態')
-    assert.equal(m.find('.logout-set'), null, '設備分類不再放登出')
-    assert.equal(m.find('.cloud-set'), null, '雲端代理搬到自己一類，設備頁不再放')
-    assert.equal(m.find('[aria-label="雲端代理"]'), null, '設備頁也沒有雲端代理的標籤')
+    assertNoEl(m, '.login-set', '設備分類不再放登入狀態')
+    assertNoEl(m, '.logout-set', '設備分類不再放登出')
+    assertNoEl(m, '.cloud-set', '雲端代理搬到自己一類，設備頁不再放')
+    assertNoEl(m, '[aria-label="雲端代理"]', '設備頁也沒有雲端代理的標籤')
   })
   await withCat('accounts', undefined, (m) => {
     assert.ok(m.find('.settings'), '帳號分類有渲染')
     assert.ok(m.find('.dv-acctpage'), '帳號分類特有的區塊在')
-    assert.equal(m.find('.login-set'), null)
-    assert.equal(m.find('.logout-set'), null)
+    assertNoEl(m, '.login-set')
+    assertNoEl(m, '.logout-set')
   })
   const withIds = fullState(); withIds.devices = withIds.devices.map(withIdentity)
   await withCat('devices', withIds, (m) => {
     assert.ok(m.findAll('label.chk').some((l) => l.textContent.includes('允許別台設備替這台切換帳號')), '切換帳號的允許選項在這台詳情的連線安全裡（#1860）')
-    assert.equal(m.find('.login-set'), null)
-    assert.equal(m.find('.logout-set'), null)
+    assertNoEl(m, '.login-set')
+    assertNoEl(m, '.logout-set')
   }, { dev: 'H' })
   // 登出鈕離上面的項目有一段距離（實際算出來的 margin-top，不讀 CSS 字串）
   const css = styleCss()

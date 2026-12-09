@@ -6,7 +6,7 @@ import { UsageBar, UsageSheet } from '../../ui/lib/usage/usage-bar.mjs'
 import { usageView } from '../../ui/lib/usage/usage-model.mjs'
 import { AsnLookPanel } from '../../ui/parts/look-panel.mjs'
 import { currentResult, dismissResult } from '../../ui/lib/core/ui-kit.mjs'
-import { mountComponent } from '../helpers/render.mjs'
+import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 import { styleCss } from '../helpers/ui-css.mjs'
 
 const read = f => fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -31,7 +31,7 @@ const STATES = {
 test('欄寬固定：各狀態（閒著、太舊、計算中、快滿、失敗、非本機、次數未知、百分比未知）各欄一個都不少（電腦與手機都是三欄、條上沒有鈕），右側欄不被失敗文字擠掉', () => {
   for (const phone of [false, true]) for (const [name, v] of Object.entries(STATES)) {
     const m = mountComponent(UsageBar, { view: v, phone })
-    try { assert.deepEqual(cols(m), [true, true, true], `${phone ? '手機' : '電腦'}「${name}」每一欄都要在原位`); assert.deepEqual(m.findAll('.usage-bar button').filter(b => !b.closest('.usage-pop')), [], `${name}：條上沒有任何鈕`) } finally { m.unmount() }
+    try { assert.deepEqual(cols(m), [true, true, true], `${phone ? '手機' : '電腦'}「${name}」每一欄都要在原位`); assert.equal(m.findAll('.usage-bar button').filter(b => !b.closest('.usage-pop')).length, 0, `${name}：條上沒有任何鈕`) } finally { m.unmount() }
   }
 })
 
@@ -40,7 +40,7 @@ test('欄寬固定：沒資料的欄放「—」或淡色空槽佔位；計算�
   try {
     assert.equal(unk.find('.usage-ctx .usage-ph').textContent, '—'); assert.ok(unk.find('.usage-ctx .usage-meter.is-pending'), '條位置是淡色空條')
     assert.equal(ck.find('.usage-compact b').textContent, '—')
-    assert.ok(run.find('.usage-tokens .usage-meter.is-pending'), '計算中 token 位置是淡色空槽'); assert.equal(run.find('.usage-tokens b'), null)
+    assert.ok(run.find('.usage-tokens .usage-meter.is-pending'), '計算中 token 位置是淡色空槽'); assertNoEl(run, '.usage-tokens b')
   } finally { unk.unmount(); run.unmount(); bad.unmount(); ck.unmount() }
 })
 
@@ -49,7 +49,7 @@ test('欄寬固定：失敗時右側各欄原位不動、數字保留，條上�
     const bad = mountComponent(UsageBar, { view: STATES.失敗, phone }), ok = mountComponent(UsageBar, { view: STATES.閒著, phone })
     try {
       const names = m => [...m.find('.usage-bar').children].map(e => e.className.split(' ').slice(0, 2).join(' '))
-      assert.deepEqual(names(bad), names(ok), '失敗與閒著的欄一模一樣'); assert.equal(bad.find('.usage-bad'), null)
+      assert.deepEqual(names(bad), names(ok), '失敗與閒著的欄一模一樣'); assertNoEl(bad, '.usage-bad')
       assert.equal(bad.find('.usage-tokens b').textContent, ok.find('.usage-tokens b').textContent)
     } finally { bad.unmount(); ok.unmount() }
   }
@@ -94,8 +94,8 @@ test('停住提示（電腦）：黑底圓角提示框，元件用 aria-describe
   try {
     const c = d.find('.usage-compact'), tip = d.find('.usage-compact .usage-hover')
     assert.equal(tip.getAttribute('role'), 'tooltip'); assert.equal(c.getAttribute('aria-describedby'), tip.getAttribute('id')); assert.equal(c.getAttribute('title'), null)
-    const rc = d.find('.usage-pop-since-btn'); assert.equal(rc.getAttribute('title'), null); assert.equal(rc.querySelector('.usage-hover'), null, '明細裡的鈕不再掛停住提示框；說明是鈕旁邊的一行字')
-    assert.equal(p.find('.usage-hover'), null); assert.equal(p.find('.usage-compact').getAttribute('title'), '已壓縮 3 次，請交接')
+    const rc = d.find('.usage-pop-since-btn'); assert.equal(rc.getAttribute('title'), null); assertNoEl(rc, '.usage-hover', '明細裡的鈕不再掛停住提示框；說明是鈕旁邊的一行字')
+    assertNoEl(p, '.usage-hover'); assert.equal(p.find('.usage-compact').getAttribute('title'), '已壓縮 3 次，請交接')
     const base = styleCss().replace(/\s+/g, ' ')
     assert.match(base, /\.usage-hover\{display:none;position:absolute;[^}]*border-radius:6px;background:var\(--usage-hover-bg\)/); assert.match(base, /--usage-hover-bg:#2b2f36/)
     assert.match(base, /\.usage-hover::after\{[^}]*border-top-color:var\(--usage-hover-bg\)/, '箭頭朝下指向元件')
@@ -141,7 +141,7 @@ test('設計稿色碼：三外觀的長條、琥珀膠囊、旗子鈕、小黃�
 test('燒橘 Claude 圖示、抽屜頂端把手、抽屜字級列高照設計稿；不畫子代理；還沒到自動交接那一輪，抽屜沒有「請交接」', () => {
   const hot = view(F({ contextPct: 91 }, U({ compact: 3 }))), s = mountComponent(UsageSheet, { view: hot }), plain = mountComponent(UsageSheet, { view: view() })
   try {
-    assert.ok(s.find('.usage-sheet-grip')); assert.doesNotMatch(s.find('.usage-sheet').textContent, /子代理/); assert.equal(plain.find('.usage-sheet-hot'), null); assert.doesNotMatch(plain.find('.usage-sheet').textContent, /請交接/)
+    assert.ok(s.find('.usage-sheet-grip')); assert.doesNotMatch(s.find('.usage-sheet').textContent, /子代理/); assertNoEl(plain, '.usage-sheet-hot'); assert.doesNotMatch(plain.find('.usage-sheet').textContent, /請交接/)
     assert.deepEqual(s.findAll('.usage-sheet .usage-row span').map(e => e.textContent), ['這位夥伴合計', '本視窗', '之前的視窗'])
     const M = MOBILE.replace(/\s+/g, ' ')
     assert.match(M, /\.usage-sheet-grip\{[^}]*width:36px;height:4px/); assert.match(M, /\.usage-sheet-acct \.usage-ic-claude\{color:var\(--usage-claude\)\}/)
@@ -175,8 +175,8 @@ test('累積 token 數字貼著圖示，欄寬固定不變；手機設定外觀�
 test('灰鈕有說明：明細裡的「重新起算」（連不上、起算中）變灰；連不上時鈕上方留一行說明、點下去用結果提示說同一句；明細裡灰掉的「校準數字」也一樣（不在這台）', async () => {
   const off = mountComponent(UsageBar, { view: STATES.起算連不上 }), run = mountComponent(UsageBar, { view: STATES.起算中 })
   try {
-    assert.equal(off.find('.usage-pop-since .usage-pop-small').textContent, '現在連不上，連線後才能重新起算'); assert.equal(off.find('.usage-pop-since-btn').previousElementSibling, off.find('.usage-pop-small'), '說明緊貼在鈕上方')
-    assert.equal(run.find('.usage-pop-small'), null, '起算中不另寫說明字'); assert.ok(run.find('.usage-pop-since-btn.is-busy'))
+    assert.equal(off.find('.usage-pop-since .usage-pop-small').textContent, '現在連不上，連線後才能重新起算'); assert.ok(off.find('.usage-pop-since-btn').previousElementSibling === off.find('.usage-pop-small'), '說明緊貼在鈕上方')
+    assertNoEl(run, '.usage-pop-small', '起算中不另寫說明字'); assert.ok(run.find('.usage-pop-since-btn.is-busy'))
   } finally { off.unmount(); run.unmount() }
   for (const [name, text] of [['起算連不上', '現在連不上，連線後才能重新起算'], ['起算中', '起算中…']]) {
     dismissResult()
@@ -186,7 +186,7 @@ test('灰鈕有說明：明細裡的「重新起算」（連不上、起算中�
       assert.equal(b.getAttribute('aria-disabled'), 'true', '用 aria-disabled，不是 disabled：停用的按鈕收不到點擊就沒有說明'); assert.equal(b.getAttribute('disabled'), null)
       await d.trigger(b, 'click')
       assert.deepEqual([currentResult().kind, currentResult().text, currentResult().at], ['ok', text, 'chat'], `${name}：按一下灰鈕就看得到說明（結果提示，位置同校準失敗：訊息區下緣）`)
-      assert.equal((d.emitted('since') ?? []).length, 0, `${name}：灰的鈕不發事件`); assert.equal(d.find('.usage-bubble'), null, '不另開泡泡')
+      assert.equal((d.emitted('since') ?? []).length, 0, `${name}：灰的鈕不發事件`); assertNoEl(d, '.usage-bubble', '不另開泡泡')
     } finally { d.unmount(); dismissResult() }
   }
   const remote = mountComponent(UsageBar, { view: STATES.非本機 })

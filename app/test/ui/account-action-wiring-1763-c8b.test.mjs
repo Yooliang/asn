@@ -12,7 +12,7 @@ import { LOGIN_LOST_TEXT, accountDeviceRows, rosterView } from '../../ui/lib/acc
 import { DESK_RELOGIN_TEXT } from '../../ui/lib/account/relogin-flow.mjs'
 import { SETUP_TEXT } from '../../ui/lib/mobile/mobile-setup.mjs'
 import { LOGIN_TEXT, VENDORS as LOGIN_VENDORS } from '../../ui/lib/mobile/mobile-device-login.mjs'
-import { mountComponent } from '../helpers/render.mjs'
+import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 
 const read = p => fs.readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 // 頁面原始碼：拿掉 HTML 註解與整行的 // 註解（註解裡提到舊名字不算）
@@ -90,10 +90,10 @@ const mountDesk = relogin => mountComponent(SettingsPanel, { st: { devices: fail
 
 test('電腦殼（真的掛載）：那台正在重新登入才畫確認或進度，畫在那台設備列底下（帳號卡的 dev-extra 插槽）；idle 時沒有；按鈕送回原本的 act', async () => {
   const none = mountDesk(idle)
-  try { await settle(none); assert.equal(none.find('.dv-devconfirm'), null, 'idle 時沒有確認也沒有進度') } finally { none.unmount() }
+  try { await settle(none); assertNoEl(none, '.dv-devconfirm', 'idle 時沒有確認也沒有進度') } finally { none.unmount() }
   // 不是這台（target 指到別台）也不畫
   const other = mountDesk({ ...idle, target: 'H', stage: 'confirm' })
-  try { await settle(other); assert.equal(other.find('.dv-devconfirm'), null) } finally { other.unmount() }
+  try { await settle(other); assertNoEl(other, '.dv-devconfirm') } finally { other.unmount() }
 
   const m = mountDesk({ ...idle, target: 'W', stage: 'confirm' })
   try {
@@ -115,7 +115,7 @@ test('電腦殼（真的掛載）：那台正在重新登入才畫確認或進�
     await settle(local)
     const box = local.find('.dv-confirm.dv-devconfirm')
     assert.equal(box.querySelector('b').textContent, DESK_RELOGIN_TEXT.localTitle)
-    assert.equal(box.querySelector('small'), null, '本機沒有補充')
+    assertNoEl(box, 'small', '本機沒有補充')
     assert.equal(local.findAll('button', box)[1].textContent.trim(), DESK_RELOGIN_TEXT.localYes)
   } finally { local.unmount() }
 })
@@ -128,8 +128,8 @@ test('電腦殼（真的掛載）：進度與結果：等待中沒有關閉鈕�
     assert.ok(prog)
     assert.equal(prog.getAttribute('role'), 'status')
     assert.deepEqual([...prog.querySelectorAll('p')].map(p => p.textContent), [SETUP_TEXT.already, SETUP_TEXT.pending])
-    assert.equal(prog.querySelector('.dv-ibtns'), null)
-    assert.equal(wait.find('.dv-confirm'), null, '進度中不再有確認框')
+    assertNoEl(prog, '.dv-ibtns')
+    assertNoEl(wait, '.dv-confirm', '進度中不再有確認框')
   } finally { wait.unmount() }
   const bad = mountDesk({ ...idle, target: 'W', stage: 'done', ok: false, text: '這台電腦還沒安裝 Claude Code', note: '舊的設定被換掉了' })
   try {
@@ -172,9 +172,9 @@ const mountPhone = async opts => {
 test('手機殼（真的掛載）：m.html 裡真的標籤：安裝並登入的確認、進度與失敗結果（role=alert、紅框）；登入 Codex 的確認、登入顯示、進度；idle 或別台就都不畫', async () => {
   assert.equal(TAGS.length, 2, '前提：取得 m.html 兩段標籤')
   const idle1 = await mountPhone()
-  try { assert.equal(idle1.m.find('.m-dv-setup'), null, 'idle 兩個都不畫') } finally { idle1.m.unmount() }
+  try { assertNoEl(idle1.m, '.m-dv-setup', 'idle 兩個都不畫') } finally { idle1.m.unmount() }
   const elsewhere = await mountPhone({ setup: { node: 'Z', stage: 'confirm' }, login: { node: 'Z', stage: 'confirm' } })
-  try { assert.equal(elsewhere.m.find('.m-dv-setup'), null, '不是這台就不畫') } finally { elsewhere.m.unmount() }
+  try { assertNoEl(elsewhere.m, '.m-dv-setup', '不是這台就不畫') } finally { elsewhere.m.unmount() }
 
   const a = await mountPhone({ setup: { stage: 'confirm' } })
   try {

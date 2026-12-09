@@ -7,7 +7,7 @@
 // tauri.mjs 在載入時就把 __TAURI__ 抓起來，所以要先放假的、再動態載入元件；node --test 每支測試檔各自一個行程，不會污染別支。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mountComponent } from '../helpers/render.mjs'
+import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 import { waitFor } from '../helpers/wait-for.mjs'
 
 const calls = []
@@ -40,7 +40,7 @@ test('已登入：渲染出一顆「登出」鈕，是危險（紅）鈕、可�
     const btn = await waitFor(() => logoutBtn(m), { what: '登出鈕出現' })
     assert.ok(btn.classList.contains('st-danger'), '危險鈕（紅）')
     assert.equal(btn.disabled, false, '閒置時可以按')
-    assert.equal(m.find('[role=alertdialog]'), null, '還沒按之前沒有確認框')
+    assertNoEl(m, '[role=alertdialog]', '還沒按之前沒有確認框')
   })
 })
 
@@ -49,12 +49,12 @@ test('按「登出」先出確認框（說明＋取消／只登出／登出並�
     await m.trigger(await waitFor(() => logoutBtn(m)), 'click')
     const ask = m.find('[role=alertdialog][aria-label="確認登出"]')
     assert.ok(ask, '出現確認登出框')
-    assert.equal(logoutBtn(m), null, '確認框出現時，原本的登出鈕收起來')
+    assert.ok(logoutBtn(m) === null, '確認框出現時，原本的登出鈕收起來')
     const labels = m.findAll('button', ask).map((b) => b.textContent.trim())
     assert.deepEqual(labels, [LOGOUT_CANCEL_LABEL, LOGOUT_ONLY_LABEL, LOGOUT_STOP_LABEL])
     assert.equal(logoutCalls().length, 0, '還沒選之前不登出')
     await m.trigger(m.findByText(LOGOUT_CANCEL_LABEL, 'button', ask), 'click')
-    assert.equal(m.find('[role=alertdialog]'), null, '取消後框收起來')
+    assertNoEl(m, '[role=alertdialog]', '取消後框收起來')
     assert.ok(logoutBtn(m), '取消後登出鈕回來')
     assert.equal(logoutCalls().length, 0, '取消沒有呼叫後端')
   })
@@ -69,7 +69,7 @@ test('登出進行中（忙）：登出鈕變灰、按不動；做完恢復並�
     assert.equal(busyBtn.disabled, true, '忙的時候登出鈕變灰')
     assert.ok(busyBtn.classList.contains('st-danger'))
     await m.trigger(busyBtn, 'click')
-    assert.equal(m.find('[role=alertdialog]'), null, '灰的鈕按下去不會又開確認框')
+    assertNoEl(m, '[role=alertdialog]', '灰的鈕按下去不會又開確認框')
     release(null)
     await waitFor(() => m.container.textContent.includes(LOGOUT_DONE_TEXT), { what: '顯示已登出的說明' })
     assert.equal(logoutBtn(m).disabled, false, '做完後恢復可按')
@@ -89,7 +89,7 @@ test('沒登入、也沒有訊息：整塊登出區都不出現（沒有登出�
     await waitFor(() => calls.some(([c]) => c === 'auth_status'), { what: '查過登入狀態' })
     await new Promise((r) => setTimeout(r, 30))   // 讓 refresh 的非同步更新跑完，確認「查完了還是沒登入」才算數
     await m.nextTick()
-    assert.equal(m.find('.logout-set'), null)
-    assert.equal(logoutBtn(m), null)
+    assertNoEl(m, '.logout-set')
+    assert.ok(logoutBtn(m) === null, '沒有登出鈕')
   }, { in: false })
 })

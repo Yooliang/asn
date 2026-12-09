@@ -8,7 +8,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { mountComponent } from '../helpers/render.mjs'
+import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 import { rigHub } from '../helpers/rig-hub.mjs'
 
 const hadVue = Object.getOwnPropertyDescriptor(globalThis, 'Vue')
@@ -71,7 +71,7 @@ for (const phone of [false, true]) {
       assert.ok(m.find('.typing .usage-bar'), '打字中：條上不寫字，回到額度列')
       assert.doesNotMatch(bar(m).textContent, OLD_SENTENCE)
       assert.deepEqual(cp.bar.list(), [], '底部條沒有任何訊息排著（等待那一句也撤掉了）')
-      assert.equal(bar(m).querySelector('button'), null, '條上沒有按鈕')
+      assertNoEl(bar(m), 'button', '條上沒有按鈕')
     } finally { m.unmount() }
   })
 

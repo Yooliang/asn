@@ -12,7 +12,7 @@ import { capsDesktop } from '../../ui/shells/caps-desktop.mjs'
 import { capsAndroid } from '../../ui/shells/caps-android.mjs'
 import { capsWeb } from '../../ui/shells/caps-web.mjs'
 import { ATTRS_DESKTOP, ATTRS_ANDROID, ATTRS_WEB } from '../../ui/shells/platform-attrs.mjs'
-import { mountComponent } from '../helpers/render.mjs'
+import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 import { COLS, colOf, parsePlatform, parseList } from '../settings-list-check.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -57,7 +57,7 @@ test('split（電腦）：每項一個 .chk、沒有卡片與推播說明；stac
     assert.equal(s.findAll('.m-card.m-form').length, 1)
     assert.equal(s.findAll('label.m-check').length, 3)
     assert.equal(s.find('.m-fine').textContent, PUSH_TEXT.note)
-    assert.equal(s.find('.m-err'), null)
+    assertNoEl(s, '.m-err')
     assert.equal(s.findAll('.chk').length, 0)
   } finally { s.unmount() }
 })
@@ -65,11 +65,11 @@ test('split（電腦）：每項一個 .chk、沒有卡片與推播說明；stac
 test('手機推播開關三種狀態：可用（勾著）、被拒（勾著但提示去系統設定）、不可用（整組不顯示，只剩兩個震動）', () => {
   const mk = view => { const m = mountComponent(AsnNotifyPanel, { items: notifyItems(capsAndroid), values: VALUES, push: view, layout: 'stack' }); return m }
   const ok = mk(pushSettingView('granted', true))
-  try { assert.equal(ok.findAll('label.m-check').length, 3); assert.equal(ok.findAll('input')[2].checked, true); assert.equal(ok.find('.m-err'), null) } finally { ok.unmount() }
+  try { assert.equal(ok.findAll('label.m-check').length, 3); assert.equal(ok.findAll('input')[2].checked, true); assertNoEl(ok, '.m-err') } finally { ok.unmount() }
   const denied = mk(pushSettingView('denied', true))
   try { assert.equal(denied.findAll('label.m-check').length, 3); assert.equal(denied.find('.m-err').textContent, PUSH_TEXT.denied); assert.equal(denied.find('.m-err').getAttribute('role'), 'status') } finally { denied.unmount() }
   const none = mk(pushSettingView('unavailable', true))
-  try { assert.equal(none.findAll('label.m-check').length, 2); assert.equal(none.find('.m-fine'), null); assert.equal(none.find('.m-err'), null) } finally { none.unmount() }
+  try { assert.equal(none.findAll('label.m-check').length, 2); assertNoEl(none, '.m-fine'); assertNoEl(none, '.m-err') } finally { none.unmount() }
 })
 
 test('按勾選送對的事件：toggle 帶 { key, on }（兩種版面一樣）、推播送 push(on)', async () => {
@@ -146,7 +146,7 @@ test('版面接線：電腦殼真的掛載，「提醒與聲音」畫成 split�
   const m = mountComponent(SettingsPanel, { st: { notify: { toast: true, msg: true, nudge: true, file: true } }, catKey: 'notify' })
   try {
     assert.equal(m.findAll('label.chk.is-split').length, 4, '電腦的提醒要帶 is-split')
-    assert.equal(m.find('.is-stack'), null)
+    assertNoEl(m, '.is-stack')
     assert.equal(m.findAll('.m-check').length, 0)
   } finally { m.unmount() }
 })
@@ -164,7 +164,7 @@ test('版面接線：手機殼把 ATTRS_ANDROID.layout（stack）傳給元件；
   const m = mountComponent(hostFor(ATTRS_ANDROID.layout).Host)
   try {
     assert.ok(m.find('.asn-notify-card.is-stack'), '手機的提醒要帶 is-stack')
-    assert.equal(m.find('.is-split'), null)
+    assertNoEl(m, '.is-split')
     assert.equal(m.findAll('.chk').length, 0)
     assert.equal(m.findAll('label.m-check').length, 3)
   } finally { m.unmount() }

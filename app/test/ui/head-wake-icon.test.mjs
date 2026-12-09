@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import { ActionBar } from '../../ui/lib/chat/actionbar.mjs'
 import { headCallView } from '../../ui/lib/call/head-call.mjs'
 import { machinesByNode } from '../../ui/lib/mobile/mobile-launch.mjs'
-import { mountComponent } from '../helpers/render.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { mountComponent, assertNoEl } from '../helpers/render.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const LAUNCHER = { profiles: [{ id: 'claude' }], cwd_allow: ['D:/x'] }
@@ -33,7 +33,7 @@ test('#1866 電腦：離線可喚醒時右上角是紅色喚醒圖示，沒有�
     assert.equal(w.getAttribute('title'), '喚醒')
     assert.match(w.className, /mbtn-wake/)
     assert.equal(w.textContent.trim(), '', '只有圖示、沒有文字')
-    assert.equal(m.find('.mbar-acts [data-slot="line-call"]'), null, '通話鍵被換掉')
+    assertNoEl(m, '.mbar-acts [data-slot="line-call"]', '通話鍵被換掉')
     await m.trigger(w, 'click'); await settle(m)
     for (let i = 0; i < 20 && sent.length === 0; i++) await settle(m)
     assert.deepEqual(sent.map(b => [b.node, b.name, b.op]), [['M1', '小牧', 'resume']], '送出的是喚醒操作')
@@ -44,14 +44,14 @@ test('#1866 電腦：在線照舊是通話鍵、不出現喚醒圖示', async ()
   const m = await bar(friend({ status: 'online' }))
   try {
     assert.ok(m.find('.mbar-acts [data-slot="line-call"]'))
-    assert.equal(m.find('.mbar-acts [data-slot="line-wake"]'), null)
+    assertNoEl(m, '.mbar-acts [data-slot="line-wake"]')
   } finally { m.unmount() }
 })
 
 test('#1866 電腦：離線但電腦沒開（asis）：維持原本的通話鍵，不出現喚醒圖示', async () => {
   const m = await bar(friend(), api(false))
   try {
-    assert.equal(m.find('.mbar-acts [data-slot="line-wake"]'), null)
+    assertNoEl(m, '.mbar-acts [data-slot="line-wake"]')
     assert.ok(m.find('.mbar-acts [data-slot="line-call"]'))
   } finally { m.unmount() }
 })

@@ -9,6 +9,7 @@ import { chatStateIn } from '../../ui/lib/notice/ask-box.mjs'
 import { buildFriends } from '../../ui/lib/roster/roster.mjs'
 import { STUCK_SCREENS } from '../../ui/lib/launch/stuck-screens.mjs'
 import { memStore } from '../helpers.mjs'
+import { assertNoEl } from '../helpers/render.mjs'
 
 const NAME = 'T-ASN'
 const P1 = 'p_' + '1'.repeat(20)
@@ -65,12 +66,12 @@ test('通知對話（手機通知頁、分開的通知視窗）：引導句在�
       await settle(m)
       const first = m.find('.m-body'), fold = m.find('details.m-screen-fold')
       if (!about) {
-        assert.equal(fold, null, '沒帶代號的舊通知照舊')
+        assert.ok(!fold, '沒帶代號的舊通知照舊')
         assert.equal(first.querySelector('pre.md-code').textContent, SCREEN)
         continue
       }
       assert.ok(first.textContent.includes(NOTICE_CHAT_LEAD))
-      assert.equal(first.querySelector('pre'), null)
+      assertNoEl(first, 'pre')
       assert.equal(fold.getAttribute('open'), null, '預設收著')
       assert.equal(fold.querySelector('summary').textContent, NOTICE_SCREEN_LABEL)
       assert.equal(fold.querySelector('pre.md-code').textContent, SCREEN)

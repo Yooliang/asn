@@ -9,6 +9,7 @@ import { jsSource } from '../helpers/js-module.mjs'
 import {
   FILE_A, FILE_B, GRID_1, GRID_2, IMG_C, OLD_FILE, act, acts, backend, cardAria, cardSub, clickCard, file, focusWindow, image, labels, mountPane, settle, viewer, viewerButtons,
 } from '../helpers/saved-loc-pane.mjs'
+import { assertNoEl } from '../helpers/render.mjs'
 
 const FILE_X = file('88888888-8888-4888-8888-888888888888', '設備清冊.pdf')   // 使用者在另存對話框把它改名成 .bat：還在，但不能直接開
 const IMG_D = image('99999999-9999-4999-8999-999999999999', '主控室.webp')
@@ -115,7 +116,7 @@ test('看大圖：可開 → 訊息列兩顆「開啟檔案」「開啟資料夾
   try {
     await m.trigger(m.find(`[data-att="${IMG_C.id}"]`), 'click'); await settle(m)
     assert.deepEqual(viewerButtons(m), ['開啟檔案', '開啟資料夾'])
-    assert.equal(viewer(m).querySelector('.pv-save'), null)
+    assertNoEl(viewer(m), '.pv-save')
     await m.trigger([...viewer(m).querySelectorAll('.pv-msg button')][0], 'click')
     assert.deepEqual(b.calls.open, [[IMG_C.id]], '看大圖的「開啟檔案」也只送附件編號')
     b.disk.clear(); await focusWindow(m)

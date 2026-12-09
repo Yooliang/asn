@@ -6,7 +6,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { mountComponent } from '../helpers/render.mjs'
+import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 import { waitFor } from '../helpers/wait-for.mjs'
 import { ATTRS_DESKTOP, ATTRS_ANDROID, ATTRS_WEB } from '../../ui/shells/platform-attrs.mjs'
 import { AI_WAKE_LIMIT_LABEL, AI_WAKE_LIMIT_NOTE, checkAiWakeLimit } from '../../ui/lib/settings/ai-wake-limit.mjs'; import { jsSource } from '../helpers/js-module.mjs'
@@ -48,10 +48,10 @@ for (const [pname, attrs] of PLATFORMS) {
         assert.ok(m.container.textContent.length > 0)
         if (attrs.layout === 'stack') {
           assert.ok(m.find('.m-card.m-card-av') && m.find('.m-card.m-form') && m.find('.m-logout'))
-          assert.equal(m.find('.av-set'), null)
+          assertNoEl(m, '.av-set')
         } else {
           assert.ok(m.find('.av-set') && m.find('.np-set'))
-          assert.equal(m.find('.m-card'), null)
+          assertNoEl(m, '.m-card')
         }
       } finally { m.unmount() }
     })
@@ -108,8 +108,8 @@ test('手機版面（stack）：大頭貼卡 → 表單卡（名字、上限、�
   const n = mountComponent(AsnProfilePanel, { ...STACK_PROPS, signedIn: false })
   try {
     assert.deepEqual(n.findAll('.m-form > label').map(l => l.firstChild.textContent), ['我的名字', '狀態', '個人訊息'], '沒登入不顯示上限')
-    assert.equal(n.find('.m-link'), null, '沒上傳過沒有「改回自動產生」')
-    assert.equal(n.find('.m-err'), null)
+    assertNoEl(n, '.m-link', '沒上傳過沒有「改回自動產生」')
+    assertNoEl(n, '.m-err')
   } finally { n.unmount() }
 })
 
@@ -171,7 +171,7 @@ test('版面接線（電腦殼）：真的掛載設定頁的「個人」頁，�
     await waitFor(() => m.find('.logout-set button') && m.find('.login-name'), { what: '登入與登出區塊都載入完' })
     const kids = [...m.find('.settings').children].map(e => e.className)
     assert.deepEqual(kids.filter(c => /login-set|av-set|np-set|logout-set/.test(c)), ['set-card login-set', 'av-set', 'np-set', 'logout-set'])
-    assert.equal(m.find('.m-card'), null)
+    assertNoEl(m, '.m-card')
     assert.equal(m.find('.np-set input').checked, true)
     await m.trigger(m.find('.np-set input'), 'change', { checked: false })
     assert.deepEqual(m.emitted('act').at(-1), ['now-playing', false])
@@ -261,8 +261,8 @@ test('版面接線（手機殼）：標籤傳 ATTRS_ANDROID.layout（stack）；
   const m = mountComponent(Host)
   try {
     assert.ok(m.find('.m-card.m-card-av') && m.find('.m-card.m-form') && m.find('.m-logout'))
-    assert.equal(m.find('.av-set'), null)
-    assert.equal(m.find('.np-set'), null, '正在聽的歌是電腦限定')
+    assertNoEl(m, '.av-set')
+    assertNoEl(m, '.np-set', '正在聽的歌是電腦限定')
   } finally { m.unmount() }
 })
 

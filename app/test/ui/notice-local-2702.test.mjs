@@ -4,7 +4,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { mountComponent } from '../helpers/render.mjs'
+import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 import {
   DISMISSED_KEY, AsnNoticeList, buildLocalNotices, confirmOf, createLocalNoticeStore, pruneDismissed, readDismissed, runLocalConfirm, unnumberedBatchKey, writeDismissed
 } from '../../ui/lib/notice/notice-local.mjs'
@@ -199,7 +199,7 @@ test('_2702_元件_確認框取代那則通知的內容_確定與取消各發一
   const m = mountComponent(AsnNoticeList, V => V.reactive({ rows, confirm: { key: rows[0].key, ...confirmOf('fill', KL) } }))
   try {
     assert.equal(m.find('.asn-confirm-text').textContent, confirmOf('fill', KL).text)
-    assert.equal(m.find('.ln-title'), null, '確認時不重複標題')
+    assertNoEl(m, '.ln-title', '確認時不重複標題')
     await m.trigger(m.findByText('取消', 'button'), 'click'); assert.equal(m.emitted('no').length, 1)
     await m.trigger(m.findByText('修好並重新載入', '.asn-confirm button'), 'click'); assert.equal(m.emitted('yes').length, 1)
   } finally { m.unmount() }

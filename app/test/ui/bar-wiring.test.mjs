@@ -3,7 +3,7 @@
 // 時間用換掉全域 setTimeout 的假時鐘（只收 5 秒那一種），不真的等；文字用真的夥伴名與檔名。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mountComponent } from '../helpers/render.mjs'
+import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 import { setNote } from '../../ui/lib/voice/voice-note.mjs'
 
 const hadVue = Object.getOwnPropertyDescriptor(globalThis, 'Vue')
@@ -49,7 +49,7 @@ test('存檔成功：條上只寫結果「已儲存」、不寫存到哪（成�
     assert.equal(barText(m), '已儲存', '只寫結果，不寫存到哪（#2750：電腦的位置含家目錄名；位置由附件下面的「開啟資料夾」給）')
     assert.ok(!barText(m).includes('Users') && !barText(m).includes(FILE.name), '條上沒有路徑與檔名')
     assert.match(bar(m).className, /typing-op/); assert.match(bar(m).className, /is-done/)
-    assert.equal(bar(m).querySelector('button'), null, '條上沒有按鈕')
+    assertNoEl(bar(m), 'button', '條上沒有按鈕')
     assert.equal(t.pending.size, 1, '排了 5 秒')
     t.fire(); await settle(m)
     assert.ok(m.find('.typing .usage-bar'), '5 秒後切回額度列')
@@ -116,7 +116,7 @@ test('先後：遠端打字送不出去的紅字（90）蓋住語音提示（70�
     assert.equal(barText(m), SEND_FAIL)
     assert.match(bar(m).className, /typing-danger/)
     assert.equal(cp.bar.list()[0].priority, 90, '送不出去的紅字是 remoteTyping 的 90')
-    assert.equal(bar(m).querySelector('button'), null, '打字送不出去的紅字旁沒有「結束打字」鈕')
+    assertNoEl(bar(m), 'button', '打字送不出去的紅字旁沒有「結束打字」鈕')
     cp.setRemoteBar('input', null); await settle(m)
     assert.equal(barText(m), '通話中，不能同時用語音輸入。')
     setNote(vs, ''); await settle(m)
@@ -154,7 +154,7 @@ test('終端切換結束遠端打字與觀看（電腦：功能列的「終端�
       cp.remoteOn = true; await settle(m)
       cp.remoteTyping = true; await settle(m)
       assert.equal(cp.typingShown, true, (phone ? '手機' : '電腦') + '：進到打字')
-      assert.equal(m.find('.typing button'), null, '條上沒有按鈕')
+      assertNoEl(m, '.typing button', '條上沒有按鈕')
       if (phone) cp.showMsgs(); else cp.toggleTerm()
       await settle(m)
       assert.equal(cp.typingShown, false, (phone ? '手機' : '電腦') + '：打字結束')
@@ -187,7 +187,7 @@ test('拍照：沒拍到照片是失敗（紅邊）：條上寫白話說明、�
     cp.openCamera(); cp.cameraMissed(); await settle(m)
     assert.match(barText(m), /^沒有拍到照片：可能取消了，或沒有允許 ASN 使用相機/)
     assert.match(bar(m).className, /is-failed/)
-    assert.equal(bar(m).querySelector('button'), null)
+    assertNoEl(bar(m), 'button')
     assert.equal(records.length, 1, '失敗留記錄一次')
     assert.equal(records[0].friendId, 'M1/p1'); assert.equal(records[0].tone, 'fail'); assert.equal(records[0].key, 'camera')
     assert.equal(t.armed.length, 1); assert.ok(t.armed[0] >= 6000, '失敗用結果提示的秒數（6 秒起）')
@@ -308,7 +308,7 @@ test('遠端等待中快到期的固定尾巴：條上分兩段，等待那一�
     assert.deepEqual(spans.map(x => x.textContent), [INPUT_TEXT.waiting, tail], '沒有固定頭：前面只有 .bar-text，後面是固定尾')
     assert.ok(spans[0].classList.contains('bar-text'), '只有前面那段是會被截尾的 .bar-text')
     assert.equal(spans.every(x => x.getAttribute('title') === text), true, '完整字放 tooltip')
-    assert.match(b.className, /typing-warn/); assert.equal(b.querySelector('button'), null)
+    assert.match(b.className, /typing-warn/); assertNoEl(b, 'button')
     // 沒有固定頭尾的訊息：只有 .bar-text 一段
     cp.setRemoteBar('input', null); await settle(m)
     cp.setRemoteBar('view', { level: 'warn', text: '看畫面的時間快到了' }); await settle(m)

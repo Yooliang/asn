@@ -3,6 +3,7 @@
 // 用法：const m = mountComponent(SettingsPanel, { st, catKey: 'update' }); await m.trigger(m.find('input'), 'change', { checked: false }); m.emitted('act')
 // 限制：happy-dom 不排版——getBoundingClientRect 全是 0、沒有 CSS 檔的樣式；尺寸、溢出、觸控目標大小要用真瀏覽器探測（test/smoke/probes）。
 import { createRequire } from 'node:module'
+import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { Window } from 'happy-dom'
 
@@ -97,4 +98,13 @@ export function mountComponent(Component, props = {}, { globals = {}, slots } = 
     if (--active === 0) { uninstall(env); env = null }
   }
   return { container, app, Vue, window: win, document: win.document, find, findAll, findByText, trigger, emitted, clearEmitted: () => { events.length = 0 }, nextTick: () => Vue.nextTick(), unmount }
+}
+
+// 斷言「畫面上沒有這個元素」（asn#3219）。不要寫 assert.equal(m.find(選擇器), null)：失敗時 node 為了印差異，
+// 會把元素連同整棵畫面樹遞迴印出來（一個失敗案例吃數十 GB 記憶體，#3217 的事故就是這樣來的）。
+// root 可以是 mountComponent 回傳的物件（用它的 find）或一個元素（用 querySelector）；失敗只印選擇器、標籤名與說明，不印元素。
+// 「有這個元素」用 assert.ok(m.find(選擇器), 說明)；要比內容就先取 .textContent／.getAttribute(…) 再比。守門：ui/dom-assert-guard-3219.test.mjs。
+export function assertNoEl(root, selector, msg = '') {
+  const el = typeof root.find === 'function' ? root.find(selector) : root.querySelector(selector)
+  if (el) assert.fail(`${msg ? `${msg}：` : ''}不該有「${selector}」，但畫面上找到了 <${String(el.tagName).toLowerCase()}>`)
 }

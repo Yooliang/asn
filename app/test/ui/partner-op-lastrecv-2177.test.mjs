@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import * as mobileOps from '../../ui/lib/mobile/mobile-ops.mjs'
 import { OP_DONE_HIDE_MS, OP_POLL_MS, OP_UNCONFIRMED_HIDE_MS } from '../../ui/lib/partner/partner-ops.mjs'
-import { mountComponent } from '../helpers/render.mjs'
+import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 import { currentResult, dismissResult } from '../../ui/lib/core/ui-kit.mjs'
 import { styleCss } from '../helpers/ui-css.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
@@ -63,11 +63,11 @@ test('#2177 電腦：進度中最下面只有一條狀態列，進度取代「�
     assert.ok(m.find('.typing .usage-bar'), '沒操作時是用量列（#2708 取代「上次接收訊息」）')
     await wake(m)
     assert.equal(lines(m).length, 1, '還是只有一條')
-    assert.equal(m.find('.usage-bar'), null, '進度取代了用量列')
+    assertNoEl(m, '.usage-bar', '進度取代了用量列')
     assert.match(text(m), /^小文：/, '沿用原本的「夥伴名：進度句」')
     assert.ok(m.find('.typing.typing-op'))
-    assert.equal(m.find('.op-strip-row'), null, '沒有獨立的進度列')
-    assert.equal(m.find('.op-slot'), null)
+    assertNoEl(m, '.op-strip-row', '沒有獨立的進度列')
+    assertNoEl(m, '.op-slot')
   } finally { status.value = 'failed'; m.unmount() }   // 讓背景輪詢下一輪就收工，不拖住測試行程
 })
 
@@ -79,12 +79,12 @@ test('#2177 電腦：操作結束、結果顯示完後，那一行恢復成「�
     assert.ok(m.find('.usage-bar'))
     await wake(m)
     await until(m, () => /已喚醒/.test(text(m)), 8000)
-    assert.equal(m.find('.usage-bar'), null, '結果還在顯示，還是同一條')
+    assertNoEl(m, '.usage-bar', '結果還在顯示，還是同一條')
     assert.equal(lines(m).length, 1)
     assert.deepEqual(ft.armed, [OP_DONE_HIDE_MS], '成功排了 4 秒後消失')
     ft.fire(); await settle(m)   // 「成功 4 秒後自己消失」的時間到
     assert.ok(m.find('.typing .usage-bar'), '恢復成用量列')
-    assert.equal(m.find('.typing.typing-op'), null)
+    assertNoEl(m, '.typing.typing-op')
   } finally { ft.restore(); m.unmount() }
 })
 
@@ -115,7 +115,7 @@ test('#2177 手機：ChatPane 收到 opNote 就取代「上次接收訊息」，
     await settle(m)
     assert.equal(lines(m).length, 1)
     assert.equal(text(m), '小文：請前任寫交接中…（第 1 / 3 步）')
-    assert.equal(lines(m)[0].querySelector('button'), null, '一行字、沒有按鈕')
+    assertNoEl(lines(m)[0], 'button', '一行字、沒有按鈕')
     assert.match(lines(m)[0].className, /typing-op/)
     await m.trigger(lines(m)[0], 'pointerenter'); await m.trigger(lines(m)[0], 'pointerleave')
     assert.deepEqual(m.emitted('op-hold'), [[]]); assert.deepEqual(m.emitted('op-release'), [[]])
@@ -124,7 +124,7 @@ test('#2177 手機：ChatPane 收到 opNote 就取代「上次接收訊息」，
     props.opNote = null
     await settle(m)
     assert.ok(m.find('.typing .usage-bar'), '進度結束就恢復成用量列')
-    assert.equal(m.find('.typing.typing-op'), null)
+    assertNoEl(m, '.typing.typing-op')
   } finally { m.unmount() }
 })
 
@@ -163,7 +163,7 @@ test('#2177 優先順序（改由固定函式決定）：打字警示（90）蓋
     assert.equal(lines(m).length, 1)
     assert.equal(text(m), '正在別台打字', '只顯示最優先的那一則，不再把進度字接在後面')
     assert.match(cls(m), /typing-danger/); assert.doesNotMatch(cls(m), /typing-op/)
-    assert.equal(lines(m)[0].querySelector('button'), null, '沒有結束打字的鈕（要結束用「終端」切換）')
+    assertNoEl(lines(m)[0], 'button', '沒有結束打字的鈕（要結束用「終端」切換）')
     setBar(m, null); await settle(m)
     assert.equal(text(m), NOTE.text, '警示沒了，被蓋住的進度露出來')
   } finally { m.unmount() }
@@ -177,7 +177,7 @@ test('#2177 優先順序：ask／warn 的遠端提示（60）蓋住進度（40�
       assert.equal(lines(m).length, 1)
       assert.equal(text(m), bar.text, bar.level + '：只顯示提示')
       assert.match(cls(m), new RegExp('typing-' + bar.level)); assert.doesNotMatch(cls(m), /typing-op/, '不同時掛兩組')
-      assert.equal(lines(m)[0].querySelector('button'), null, bar.level + '：條上沒有按鈕')
+      assertNoEl(lines(m)[0], 'button', bar.level + '：條上沒有按鈕')
     }
   } finally { m.unmount() }
 })

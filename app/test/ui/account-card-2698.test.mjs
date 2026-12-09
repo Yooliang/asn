@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import { AsnAccountCard, HOLD_MS, SHOW_MS } from '../../ui/parts/account-card.mjs'
 import { DEVICE_ROW_TEXT, LOGIN_LOST_TEXT, SUB_LAPSED_TEXT, accountDeviceRows, accountLoginLost, rosterView } from '../../ui/lib/account/account-roster.mjs'
 import { PLAN_UNKNOWN } from '../../ui/lib/account/account-quota.mjs'
-import { mountComponent } from '../helpers/render.mjs'
+import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 
 const NOW = Date.parse('2026-12-04T10:00:00Z')
 const H = 3600_000
@@ -47,7 +47,7 @@ test('#2698 沒有回報方案時寫「方案未知」（電腦與手機同一�
   const lapsed = cardOf(TWO, { nodes: [{ node: 'W', current: true, sub_state: 'lapsed' }, { node: 'H', current: true, sub_state: 'lapsed' }] })
   withCard(lapsed, m => {
     assert.equal(m.find('.asn-acct-head .asn-tag-fail').textContent, SUB_LAPSED_TEXT.tag)
-    assert.equal(m.find('.asn-acct-plan'), null)
+    assertNoEl(m, '.asn-acct-plan')
   })
 })
 
@@ -65,7 +65,7 @@ test('#2698 登入失效：標頭多一個「登入已失效」標籤；灰色�
     assert.equal(m.find('.asn-acct-head .asn-acct-lost').textContent, LOGIN_LOST_TEXT.tag)
     assert.ok(m.find('.asn-acct-quota .asn-ring.is-blank'))
     assert.ok(m.find('.asn-acct-quota').textContent.includes(LOGIN_LOST_TEXT.quota))
-    assert.equal(m.find('.asn-acct-quota .asn-acct-five'), null, '失效時不畫橫條')
+    assertNoEl(m, '.asn-acct-quota .asn-acct-five', '失效時不畫橫條')
   })
 })
 
@@ -107,7 +107,7 @@ test('#2698 剩不到三成橘、不到一成紅：圓環與橫條各自換色�
 test('#2698 只有一種額度：沒有橫條、也不留空位（左欄裡沒有 5 小時那一塊）', () => {
   withCard(cardOf([win('w43200', 92, 70, 4)]), m => {
     assert.equal(m.find('.asn-acct-qname').textContent, '30 天')
-    assert.equal(m.find('.asn-acct-five'), null)
+    assertNoEl(m, '.asn-acct-five')
     assert.equal(m.findAll('.asn-acct-quota > *').length, 3, '只有圓環、額度名稱、重置時間')
   })
 })
@@ -130,7 +130,7 @@ test('#2698 已重置待更新、讀不到額度：灰色虛線圈（不隱藏�
 test('#2698 5 小時那條被拿掉時，左欄底下仍有那行灰字說明', () => {
   withCard(cardOf([win('five_hour', 66, 3, 200), win('weekly', 48, 60, 5)]), m => {
     assert.ok(m.find('.asn-acct-fivegone').textContent.length > 0)
-    assert.equal(m.find('.asn-acct-five'), null)
+    assertNoEl(m, '.asn-acct-five')
   })
 })
 
@@ -161,7 +161,7 @@ test('#2698 「N 天前」只出現在負責回報額度的那台設備旁（取
     const row = ages[0].closest('.asn-acct-dev')
     assert.equal(row.querySelector('.asn-acct-devlabel').textContent, '30家用')
     assert.match(ages[0].textContent, /^\d+ 分鐘前$/)
-    assert.equal(m.find('.asn-acct-head .asn-acct-age'), null)
+    assertNoEl(m, '.asn-acct-head .asn-acct-age')
     assert.ok(!m.container.textContent.includes('額度回報' + ''), '不再出現「額度回報」字樣（提示文字是「額度回報時間」，只在停住／長按時才出現）')
   })
 })
@@ -171,39 +171,39 @@ test('#2698 停住（電腦）或長按（手機）「N 天前」時顯示「額
   const m = mount(cardOf(TWO))
   try {
     const age = m.find('.asn-acct-age')
-    assert.equal(m.find('.asn-acct-bubble'), null, '平常不顯示')
+    assertNoEl(m, '.asn-acct-bubble', '平常不顯示')
     assert.equal(DEVICE_ROW_TEXT.readTip, '額度回報時間')
     assert.ok(age.getAttribute('aria-label').includes(DEVICE_ROW_TEXT.readTip), '讀屏也唸得到')
     await m.trigger(age, 'focus')
     assert.equal(m.find('.asn-acct-bubble').textContent, '額度回報時間', '鍵盤聚焦也看得到')
     await m.trigger(age, 'blur')
-    assert.equal(m.find('.asn-acct-bubble'), null)
+    assertNoEl(m, '.asn-acct-bubble')
     // 滑鼠停住：要停一下才出現（滑過去不閃一下）
     await m.trigger(age, 'pointerenter', { pointerType: 'mouse' })
-    assert.equal(m.find('.asn-acct-bubble'), null, '剛進入還沒到停住的時間')
+    assertNoEl(m, '.asn-acct-bubble', '剛進入還沒到停住的時間')
     mock.timers.tick(HOLD_MS - 1); await m.nextTick()
-    assert.equal(m.find('.asn-acct-bubble'), null, '差一點點還不顯示')
+    assertNoEl(m, '.asn-acct-bubble', '差一點點還不顯示')
     mock.timers.tick(1); await m.nextTick()
     assert.equal(m.find('.asn-acct-bubble')?.textContent, '額度回報時間', '停住夠久就顯示')
     await m.trigger(age, 'pointerleave', { pointerType: 'mouse' })
-    assert.equal(m.find('.asn-acct-bubble'), null, '移開就收起')
+    assertNoEl(m, '.asn-acct-bubble', '移開就收起')
     // 滑鼠滑過去就離開：不會顯示
     await m.trigger(age, 'pointerenter', { pointerType: 'mouse' })
     await m.trigger(age, 'pointerleave', { pointerType: 'mouse' })
     mock.timers.tick(HOLD_MS * 2); await m.nextTick()
-    assert.equal(m.find('.asn-acct-bubble'), null, '滑過去不閃一下')
+    assertNoEl(m, '.asn-acct-bubble', '滑過去不閃一下')
     // 手指長按
     await m.trigger(age, 'pointerdown', { pointerType: 'touch' })
-    assert.equal(m.find('.asn-acct-bubble'), null, '剛按下還不算長按')
+    assertNoEl(m, '.asn-acct-bubble', '剛按下還不算長按')
     mock.timers.tick(HOLD_MS); await m.nextTick()
     assert.equal(m.find('.asn-acct-bubble')?.textContent, '額度回報時間', '長按夠久就顯示')
     mock.timers.tick(SHOW_MS); await m.nextTick()
-    assert.equal(m.find('.asn-acct-bubble'), null, '顯示一陣子自己收起（手指放開後不用再點一次）')
+    assertNoEl(m, '.asn-acct-bubble', '顯示一陣子自己收起（手指放開後不用再點一次）')
     // 短按（沒到長按時間就放開）不會顯示
     await m.trigger(age, 'pointerdown', { pointerType: 'touch' })
     await m.trigger(age, 'pointerup', { pointerType: 'touch' })
     mock.timers.tick(HOLD_MS * 2); await m.nextTick()
-    assert.equal(m.find('.asn-acct-bubble'), null, '短按放開後不顯示')
+    assertNoEl(m, '.asn-acct-bubble', '短按放開後不顯示')
   } finally { m.unmount(); mock.timers.reset() }
 })
 
@@ -224,7 +224,7 @@ test('#2698 離線設備列：只有「離線中」鈕（不能按），設備�
   withCard(cardOf(TWO), m => {
     const off = m.findAll('.asn-acct-dev').find(r => r.textContent.includes('40家用'))
     assert.equal(off.querySelector('.dv-devbtn').textContent.trim(), DEVICE_ROW_TEXT.offline)
-    assert.equal(off.querySelector('.asn-acct-reason'), null)
+    assertNoEl(off, '.asn-acct-reason')
   })
 })
 

@@ -11,7 +11,7 @@ import { AsnDeviceList, AsnDeviceRow, DEVICE_LIST_LAYOUTS } from '../../ui/parts
 import { SettingsPanel } from '../../ui/lib/settings/settings-panel.mjs'
 import { ATTRS_ANDROID, ATTRS_DESKTOP } from '../../ui/shells/platform-attrs.mjs'
 import { withIdentity } from '../helpers/with-identity.mjs'
-import { mountComponent } from '../helpers/render.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { mountComponent, assertNoEl } from '../helpers/render.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const settle = async (m, n = 4) => { for (let i = 0; i < n; i++) { await new Promise(r => setTimeout(r, 0)); await m.nextTick() } }
@@ -58,7 +58,7 @@ test('版面接線（電腦）：真的掛載 SettingsPanel，畫出 split 版�
   try {
     await settle(m)
     assert.ok(m.find('ul.dv-list'), '有電腦的設備清單')
-    assert.equal(m.find('.m-dv-list'), null)
+    assertNoEl(m, '.m-dv-list')
     const rows = m.findAll('li.dv-row')
     assert.deepEqual(rows.map(r => r.getAttribute('data-dev')), ['H', 'W', 'G', 'P'], '含已隱藏、不含永久移除')
     assert.ok(rows[2].classList.contains('hid') && rows[2].classList.contains('off'), '已隱藏、離線的標 hid、off')
@@ -75,7 +75,7 @@ test('版面接線（手機）：真的掛載 m.html 的標籤，畫出 stack �
   try {
     await settle(m)
     assert.ok(m.find('ul.m-dv-list'))
-    assert.equal(m.find('.dv-list'), null)
+    assertNoEl(m, '.dv-list')
     const rows = m.findAll('li.m-dv-row')
     assert.deepEqual(rows.map(r => r.getAttribute('data-dev')), ['H', 'W', 'G', 'P'])
     assert.ok(rows[0].querySelector('.m-dv-grip-gap') && !rows[0].querySelector('.m-dv-grip'), '本機沒有把手')
@@ -187,8 +187,8 @@ test('沒有設備（電腦、手機）：各畫原本的提示字', () => {
   const d = mountComponent(AsnDeviceList, { layout: 'split', devs: [] })
   const p = mountComponent(AsnDeviceList, { layout: 'stack', devs: [] })
   try {
-    assert.equal(d.find('small').textContent.trim(), '還沒有設備。'); assert.equal(d.find('ul'), null)
-    assert.ok(p.find('p.m-note').textContent.trim() === '還沒有設備。'); assert.equal(p.find('ul'), null)
+    assert.equal(d.find('small').textContent.trim(), '還沒有設備。'); assertNoEl(d, 'ul')
+    assert.ok(p.find('p.m-note').textContent.trim() === '還沒有設備。'); assertNoEl(p, 'ul')
   } finally { d.unmount(); p.unmount() }
 })
 
@@ -223,7 +223,7 @@ test('已永久移除（元件，電腦與手機）：「恢復」與「忘記�
       assert.deepEqual(free.emitted('forget'), [[REMOVED.items[1]]], layout)
     } finally { free.unmount() }
     const none = mountComponent(AsnDeviceList, { layout, devs: [], removed: { count: 0, items: [] } })
-    try { assert.equal(none.find('details'), null, layout) } finally { none.unmount() }
+    try { assertNoEl(none, 'details', layout) } finally { none.unmount() }
   }
 })
 test('已永久移除（手機）：m.html 的標籤把恢復與忘記接到 acctRestore／forgetKnown，帶的是那一列的 key', async () => {

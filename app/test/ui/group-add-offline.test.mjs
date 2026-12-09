@@ -154,9 +154,9 @@ for (const [view, c] of Object.entries(FAILS)) {
       assert.equal(err.getAttribute('role'), 'alert')
       const body = t.m.find('.gs-body'), foot = t.m.find('.gs-foot')
       assert.ok(!body.contains(err), '不在 .gs-body（會捲動的內容區）裡面')
-      assert.equal(err.parentElement, body.parentElement, '跟內容區、按鈕列同一層')
-      assert.equal(err.previousElementSibling, body, '緊接在內容區後面')
-      assert.equal(err.nextElementSibling, foot, '緊接在按鈕列前面')
+      assert.ok(err.parentElement === body.parentElement, '跟內容區、按鈕列同一層')
+      assert.ok(err.previousElementSibling === body, '緊接在內容區後面')
+      assert.ok(err.nextElementSibling === foot, '緊接在按鈕列前面')
     } finally { t.m.unmount() }
   })
 }
