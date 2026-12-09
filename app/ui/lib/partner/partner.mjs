@@ -39,14 +39,14 @@ export function pendingFriend({ node, device, name, profileId, mode, launchDispl
 
 export function injectPendingGroups(groups, pending) {
   if (!pending.length) return groups
-  // 分組依設備時放進那台的組；依活躍度、廠商分組時沒有對得上的組，另立最上面的「開啟中」組（#3113：以前整列不見）
+  // 分組依設備時放進那台的組；依活躍度、廠商分組時沒有對得上的組，另立最上面的「待處理」組（#3113：以前整列不見；列上的狀態字仍是「開啟中」）
   const inGroup = (g, p) => g.kind === 'device' && g.node === p.node
   const loose = pending.filter(p => !groups.some(g => inGroup(g, p)))
   const out = groups.map(g => {
     const extra = pending.filter(p => inGroup(g, p))
     return extra.length ? { ...g, items: [...extra, ...g.items] } : g
   })
-  return loose.length ? [{ key: 'pending', label: OPENING_TEXT, items: loose }, ...out] : out
+  return loose.length ? [{ key: 'pending', label: '待處理', items: loose }, ...out] : out
 }
 
 // 還沒出現在名單上的啟動中列（使用者打的名字 → 名單上有沒有這位：partner-id.mjs 的打字入口）

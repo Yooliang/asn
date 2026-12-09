@@ -128,3 +128,12 @@ test('連上時只在原地換分頁，不把 ASN 拉到前面', () => {
   assert.doesNotMatch(swap, /showMain|openChat\(/)
   assert.match(src('pages/chat/chat.js'), /to && document\.hasFocus\(\)/)
 })
+
+test('暫時列換成夥伴分頁時，人沒在看這扇窗就不標已讀', async () => {
+  const { readFileSync } = await import('node:fs')
+  const s = readFileSync(new URL('../../ui/pages/list/chat-open.mjs', import.meta.url), 'utf8').replace(/\r/g, '')
+  const part = s.slice(s.indexOf('const readIfWatching'), s.indexOf('export async function openPanel'))
+  assert.match(part, /if \(id && document\.hasFocus\(\)\) core\.markRead\(id\)/)
+  assert.equal(part.match(/core\.markRead/g).length, 1, '換分頁、收分頁都要走 readIfWatching')
+  assert.doesNotMatch(part, /closeOneChatTab\(/)
+})

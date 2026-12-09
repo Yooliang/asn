@@ -28,7 +28,7 @@ test('啟動中列會插入名單分組', () => {
   // 預設的分組（活躍度）與依廠商：組鍵不是設備，暫時列照樣要看得到（#3113）
   for (const dim of ['status', 'engine']) {
     const out = injectPendingGroups(groupItems(friends, dim, { selfNode: 'H' }), [p])
-    assert.equal(out[0].label, '開啟中', dim)
+    assert.equal(out[0].label, '待處理', dim)
     assert.equal(out[0].items[0].id, p.id, dim)
   }
 })

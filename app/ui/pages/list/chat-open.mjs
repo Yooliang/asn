@@ -205,9 +205,11 @@ async function openPendingChat(id) {
   sync()
 }
 // 在原地換成那位夥伴的分頁：不叫出主視窗，人可能正在別的程式打字
+// 人沒在看這扇窗就不標已讀（回到視窗時才標）
+const readIfWatching = id => { if (id && document.hasFocus()) core.markRead(id) }
 function swapPendingTab(from, to) {
   Object.assign(ui, { tabs: ui.tabs.map(x => (x === from ? to : x)), active: to })
-  core.markRead(to)
+  readIfWatching(to)
   void core.syncHistory(to)
   pushLog(to)
 }
@@ -219,8 +221,9 @@ watch(launchPending, (list, before) => {
     const was = ui.active === from
     if (to && was && !ui.tabs.includes(to)) swapPendingTab(from, to)
     else {
-      closeOneChatTab(from)
+      Object.assign(ui, closeChatTab(ui, from))
       if (to && was) ui.active = to
+      readIfWatching(ui.active)
     }
   }
   sync()
