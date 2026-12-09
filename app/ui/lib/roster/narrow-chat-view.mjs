@@ -38,9 +38,9 @@ export function narrowHeadView({ friend, skin = 'aero', askLine = '', hasOps = f
   }
 }
 
-export function narrowOpsView({ friend, ctx = {}, usage = null } = {}) {
+export function narrowOpsView({ friend, ctx = {}, usage = null, isPhone = false } = {}) {
   if (!friend) return { title: '', usage: null, notes: [], rows: [], groups: [] }
-  const shared = sharedWhy(buildPartnerMenu(friend, ctx, 'phone'))
+  const shared = sharedWhy(buildPartnerMenu(friend, { ...ctx, phone: isPhone }, 'phone'))
   return { title: text(friend.nick), usage: usage ?? null, notes: shared.notes, rows: shared.rows, groups: chatGroupItems(friend) }
 }
 

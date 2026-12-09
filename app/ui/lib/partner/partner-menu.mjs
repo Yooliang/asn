@@ -74,7 +74,7 @@ function deskRows(friend, ctx) {
 export function buildPartnerMenu(friend, ctx = {}, surface, opts = {}) {
   if (surface === 'context') return deskRows(friend, ctx)
   if (surface === 'panel') return deskRows(friend, ctx).filter(i => i.key !== 'p:resume')
-  if (surface === 'phone') return phoneOpsRows(manageItems(friend, { ...ctx, phone: true }), friend)   // 手機入口：剛開不久那句取手機句（#2735）
+  if (surface === 'phone') return phoneOpsRows(manageItems(friend, { ...ctx, phone: ctx.phone !== false }), friend)
   if (surface === 'more') return phoneOpsRows(manageItems(friend, ctx), friend).map(i => moreRow(i, opts.slots ?? {}))
   throw new Error(`不認得的選單入口：${surface}`)
 }

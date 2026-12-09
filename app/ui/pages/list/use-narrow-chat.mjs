@@ -34,7 +34,7 @@ export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, 
 
   const usageAvailable = computed(() => !!friend.value && friend.value.room !== true)
   const usageRow = computed(() => (!usageBar.value && usageAvailable.value ? { label: USAGE_TEXT.sheetTitle } : null))
-  const opsView = computed(() => narrowOpsView({ friend: friend.value, ctx: opsCtx.value, usage: usageRow.value }))
+  const opsView = computed(() => narrowOpsView({ friend: friend.value, ctx: opsCtx.value, usage: usageRow.value, isPhone }))
   const hasOps = computed(() => narrowHasOps(opsView.value))
   const wake = computed(() => (friend.value ? headCallView(friend.value, opsCtx.value).kind === 'wake' : false))
   const term = computed(() => { const p = pane.value; return p && p.mSwitch ? { ...p.mToggle, on: p.remoteShown === true } : null })
