@@ -38,7 +38,7 @@ import {
   nowPlaying, savedMe, showNowPlaying, skin
 } from './startup-prefs.mjs'
 import {
-  avatars, beingViewed, core, currentSession, dims, friends, groupApi, hub, loadOlder, logs, openedRooms, pane, pendingRows,
+  avatars, beingViewed, core, currentSession, dims, enterChatPane, friends, groupApi, hub, loadOlder, logs, openedRooms, pane, pendingRows,
   pushLog, refreshRooms, roomBells, roomFriends, sess, sizes, sync, ui, win
 } from './core-roster.mjs'
 import { winSize } from '../../lib/core/win-size.mjs'
@@ -80,7 +80,7 @@ async function openRoomChat(id) {
   openedRooms.add(id)
   if (ui.mode === 'merged') {
     Object.assign(ui, openChatTab(ui, id, ui.pinnedChat))
-    pane.showList = false   // 窄視窗只顯示一個窗格時：點了就切到右邊（即使那個分頁本來就開著、active 沒變）
+    enterChatPane()   // 窄視窗只顯示一個窗格時：點了就切到右邊（即使那個分頁本來就開著、active 沒變），並推一筆瀏覽記錄讓系統返回退回名單
     pushLog(id)
     await shellApi.showMain()
     sync()
@@ -153,7 +153,7 @@ export async function openNoticeRow(key) {
   if (ui.mode === 'merged') {
     if (key) markNoticeOne(key)
     Object.assign(ui, openChatTab(ui, NOTICE_TAB, ui.pinnedChat))
-    pane.showList = false   // 窄視窗只顯示一個窗格時：點了就切到右邊（返回鈕寫「通知」）
+    enterChatPane()   // 窄視窗只顯示一個窗格時：點了就切到右邊（返回鈕寫「通知」）
     await shellApi.showMain()
     sync()
     return
@@ -185,7 +185,7 @@ export async function openChat(id) {
   void core.syncHistory(id)   // 打開對話：向後台補這位夥伴的往來（以後台為準；失敗就用本機快取）
   if (ui.mode === 'merged') {   // 整合模式：在右邊開分頁（或切過去），不開新視窗
     Object.assign(ui, openChatTab(ui, id, ui.pinnedChat))
-    pane.showList = false   // 窄視窗只顯示一個窗格時：點了就切到右邊（即使那個分頁本來就開著、active 沒變）
+    enterChatPane()   // 窄視窗只顯示一個窗格時：點了就切到右邊（即使那個分頁本來就開著、active 沒變），並推一筆瀏覽記錄讓系統返回退回名單
     pushLog(id)
     await shellApi.showMain()
     sync()
@@ -200,7 +200,7 @@ async function openPendingChat(id) {
   const p = pendingRows.value.find(x => x.id === id); if (!p) return
   if (ui.mode === 'merged') {
     Object.assign(ui, openChatTab(ui, id, ui.pinnedChat))
-    pane.showList = false
+    enterChatPane()
     await shellApi.showMain()
   } else await windowApi.openChat(id, `${plain(p.nick)} - 對話`)
   sync()
@@ -238,7 +238,7 @@ export async function openPanel(kind, key) {
   if (kind === 'setting' && key === 'devices') void replacePace.wake()   // 打開設備頁（新設備卡片在這裡）立刻補查（#2161）
   if (ui.mode === 'merged') {
     Object.assign(ui, openChatTab(ui, panelTabId(kind), ui.pinnedChat))
-    pane.showList = false   // 窄視窗只顯示一個窗格時：點了就切到右邊（即使那個分頁本來就開著、active 沒變）
+    enterChatPane()   // 窄視窗只顯示一個窗格時：點了就切到右邊（即使那個分頁本來就開著、active 沒變），並推一筆瀏覽記錄讓系統返回退回名單
     await shellApi.showMain()
     sync()
     return
