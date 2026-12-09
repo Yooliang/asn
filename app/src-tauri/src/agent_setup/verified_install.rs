@@ -108,6 +108,25 @@ pub trait Exec {
     fn run_installer(&self, exe: &Path, args: &[&str], cwd: &Path, timeout: Duration) -> Result<i32, String>;
     /// 執行 `exe --version` 取標準輸出（逾時殺掉並回錯）
     fn version_output(&self, exe: &Path, timeout: Duration) -> Result<String, String>;
+    /// 同 `version_output`，但分出「指令結束了、輸出卻沒讀完」（#3238）。不另外實作的（測試用的假執行）就是 `version_output` 的結果；
+    /// 檢查現有安裝（`inspect`）用這個：沒讀完不能當成「跑不起來」而重裝
+    fn version_probe(&self, exe: &Path, timeout: Duration) -> VersionProbe {
+        match self.version_output(exe, timeout) {
+            Ok(out) => VersionProbe::Output(out),
+            Err(e) => VersionProbe::Failed(e),
+        }
+    }
+}
+
+/// `exe --version` 的結果
+#[derive(Debug, PartialEq, Eq)]
+pub enum VersionProbe {
+    /// 讀完的輸出（可能是空的）
+    Output(String),
+    /// 指令結束了，但輸出沒讀完（它留下的背景程序握著輸出管線）：不知道它說了什麼，不是「沒有輸出」
+    Incomplete,
+    /// 起不來、等不到結束或逾時，帶原因（寫 log）
+    Failed(String),
 }
 
 pub struct Deps<'a> {
@@ -428,6 +447,8 @@ pub enum Existing {
     Healthy(String),
     /// 有檔案但不能用：要重裝。`kind` 區分「簽章或簽署者不對（那支程式可能被換過）」和「跑不起來」，本人要看得到；`String` 是細節（寫 log，不上畫面）
     Broken(BrokenKind, String),
+    /// 無法確認（#3238）：簽章沒問題，`--version` 結束了但輸出沒讀完。不是壞掉，**不重裝、不動現有的檔案**，停下來請本人稍後再試；`String` 是細節（寫 log，不上畫面）
+    Unknown(String),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -447,12 +468,13 @@ pub fn inspect(d: &Deps, spec: &Spec, final_exe: &Path) -> Existing {
         Ok(_) => return Existing::Broken(BrokenKind::BadSignature, format!("現有的 {} 簽署者不是 {}", spec.exe, spec.signer)),
         Err(e) => return Existing::Broken(BrokenKind::BadSignature, format!("現有的 {} 數位簽章沒通過：{e}", spec.exe)),
     }
-    match d.exec.version_output(final_exe, VERSION_TIMEOUT) {
-        Ok(out) => match out.split_whitespace().next() {
+    match d.exec.version_probe(final_exe, VERSION_TIMEOUT) {
+        VersionProbe::Output(out) => match out.split_whitespace().next() {
             Some(v) if valid_version(v) => Existing::Healthy(v.to_string()),
             _ => Existing::Broken(BrokenKind::CannotRun, format!("現有的 {} 的版本輸出看不懂", spec.exe)),
         },
-        Err(e) => Existing::Broken(BrokenKind::CannotRun, format!("現有的 {} 跑不起來：{e}", spec.exe)),
+        VersionProbe::Incomplete => Existing::Unknown(format!("現有的 {} 的 --version 結束了，輸出卻沒讀完（背景程序握著輸出管線）", spec.exe)),
+        VersionProbe::Failed(e) => Existing::Broken(BrokenKind::CannotRun, format!("現有的 {} 跑不起來：{e}", spec.exe)),
     }
 }
 
@@ -482,7 +504,16 @@ pub struct RealExec;
 
 impl Exec for RealExec {
     fn version_output(&self, exe: &Path, timeout: Duration) -> Result<String, String> {
-        Self::version_impl(exe, timeout)
+        // 沒讀完當空輸出（和以前一樣）：裝好的新檔驗版本時，空輸出就是「版本對不上」，驗不過、不放行
+        Self::version_impl(exe, timeout).map(|out| out.unwrap_or_default())
+    }
+
+    fn version_probe(&self, exe: &Path, timeout: Duration) -> VersionProbe {
+        match Self::version_impl(exe, timeout) {
+            Ok(Some(out)) => VersionProbe::Output(out),
+            Ok(None) => VersionProbe::Incomplete,
+            Err(e) => VersionProbe::Failed(e),
+        }
     }
 
     fn run_installer(&self, exe: &Path, args: &[&str], cwd: &Path, timeout: Duration) -> Result<i32, String> {
@@ -495,8 +526,9 @@ impl Exec for RealExec {
 }
 
 impl RealExec {
-    fn version_impl(exe: &Path, timeout: Duration) -> Result<String, String> {
-        use super::proc::{run_capture_with, CaptureOpts};
+    /// 讀完的輸出；`None`＝指令結束了但輸出沒讀完
+    fn version_impl(exe: &Path, timeout: Duration) -> Result<Option<String>, String> {
+        use super::proc::{run_capture_opt, CaptureOpts};
         const OPTS: CaptureOpts = CaptureOpts {
             poll: Duration::from_millis(100),
             max_out: Some(4096),
@@ -504,7 +536,7 @@ impl RealExec {
             wait_fail: "等不到 --version 結束",
             timed_out: "--version 跑太久，已結束它",
         };
-        run_capture_with(exe, &["--version"], None, timeout, &OPTS).map(|(_, out)| out)
+        run_capture_opt(exe, &["--version"], None, timeout, &OPTS).map(|(_, out)| out)
     }
 }
 

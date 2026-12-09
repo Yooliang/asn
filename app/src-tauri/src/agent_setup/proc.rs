@@ -259,8 +259,14 @@ fn is_text_file_busy(_: &std::io::Error) -> bool {
 }
 
 /// `run_capture` 的本體：啟動（`cwd` 有給就在那個資料夾跑）、輪詢、逾時只結束自己啟動的這一棵、讀標準輸出；有差別的值由 `o` 帶進來。
-/// `o.max_out` 是 `None` 時不收輸出（官方安裝程式用），回的字串是空的
+/// `o.max_out` 是 `None` 時不收輸出（官方安裝程式用），回的字串是空的。
+/// 輸出沒讀完（指令結束後管線還被背景程序握著）時回空字串、結束碼照給；呼叫端要分得出「沒讀完」和「真的沒輸出」就用 `run_capture_opt`
 pub(super) fn run_capture_with(exe: &Path, args: &[&str], cwd: Option<&Path>, timeout: Duration, o: &CaptureOpts) -> Result<(i32, String), String> {
+    run_capture_opt(exe, args, cwd, timeout, o).map(|(code, out)| (code, out.unwrap_or_default()))
+}
+
+/// 同 `run_capture_with`，但輸出沒讀完時輸出是 `None`（不是空字串）：#3238，版本輸出沒讀完不能當成「真的沒輸出」
+pub(super) fn run_capture_opt(exe: &Path, args: &[&str], cwd: Option<&Path>, timeout: Duration, o: &CaptureOpts) -> Result<(i32, Option<String>), String> {
     let mut cmd = Command::new(exe);
     cmd.no_window().args(args);
     if let Some(dir) = cwd {
@@ -289,7 +295,7 @@ pub(super) fn run_capture_with(exe: &Path, args: &[&str], cwd: Option<&Path>, ti
     // 指令結束後管線還被它留下的背景程序握著：最多再等 PIPE_DRAIN。沒讀完的輸出不交出去——
     // 半截的 JSON 或版本號比沒有更糟（呼叫端把空輸出當「看不懂」，結束碼照給）
     let got = pipes.finish(PIPE_DRAIN);
-    let out = if got.complete { String::from_utf8_lossy(&got.out).into_owned() } else { String::new() };
+    let out = got.complete.then(|| String::from_utf8_lossy(&got.out).into_owned());
     Ok((code, out))
 }
 
