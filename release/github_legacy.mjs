@@ -13,15 +13,14 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import crypto from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import { sha256 } from './github_release.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 export const REPO = 'Yooliang/asn'
 export const SITE = 'https://asnmessenger.web.app/update/'
 export const MANIFEST = path.join(here, 'legacy-installers.json')
-const sha256 = buf => crypto.createHash('sha256').update(buf).digest('hex')
 
 export const tagOf = v => `v${v}`
 export const siteUrl = name => `${SITE}${encodeURIComponent(name)}`

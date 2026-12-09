@@ -7,9 +7,10 @@ import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import {
-  EXPECTED_MEMBERS, planFromPins, parseTar, memberProblems, bytesProblems, sha256Hex, verifyLinuxPins, attestationArgs,
+  EXPECTED_MEMBERS, planFromPins, parseTar, memberProblems, bytesProblems, verifyLinuxPins, attestationArgs,
 } from '../../../release/wezterm_linux_pins.mjs'
 import { main, realIo } from '../../../release/verify_wezterm_linux_pins.mjs'
+import { sha256 } from '../../../release/github_release.mjs'
 
 /** 打一個 ustar tar（未壓縮）。members: [{name, type='0', data='', link=''}] */
 function makeTar(members) {
@@ -42,7 +43,7 @@ const xz = tar => {
 const TAG = 'wezterm-20240203-110809-5046fc22-asn.3'
 const pinsFor = (files, extra = {}) => {
   const linux = {}
-  for (const [key, tarball, buf] of files) linux[key] = { tarball, sha256: sha256Hex(buf), size: buf.length }
+  for (const [key, tarball, buf] of files) linux[key] = { tarball, sha256: sha256(buf), size: buf.length }
   return {
     version: '20240203-110809-5046fc22',
     windows_bundle: { repo: 'Yooliang/asn', tag: TAG, signer_workflow: 'Yooliang/asn/.github/workflows/wezterm-build.yml' },
@@ -222,8 +223,8 @@ test('#1258 壞掉的 tar（檢查碼錯、被截斷）→ 紅，不丟例外', 
 
 test('#1258 bytesProblems：先比大小再比雜湊', () => {
   const b = Buffer.from('abc')
-  assert.deepEqual(bytesProblems(b, { size: 3, sha256: sha256Hex(b) }), [])
-  assert.equal(bytesProblems(b, { size: 4, sha256: sha256Hex(b) }).length, 1)
+  assert.deepEqual(bytesProblems(b, { size: 3, sha256: sha256(b) }), [])
+  assert.equal(bytesProblems(b, { size: 4, sha256: sha256(b) }).length, 1)
 })
 
 // ---- #2863 2a：linux_aarch64 表（空表合法；有鍵時每個鍵都要驗）
@@ -231,7 +232,7 @@ const armName = d => `wezterm-20240203-110809-5046fc22-asn.3.${d}.aarch64.tar.xz
 const withArm = (x64Files, armFiles, extra = {}) => {
   const pins = pinsFor(x64Files, extra)
   pins.linux_aarch64 = {}
-  for (const [key, tarball, buf] of armFiles) pins.linux_aarch64[key] = { tarball, sha256: sha256Hex(buf), size: buf.length }
+  for (const [key, tarball, buf] of armFiles) pins.linux_aarch64[key] = { tarball, sha256: sha256(buf), size: buf.length }
   return pins
 }
 

@@ -5,15 +5,13 @@
 // 與本機版（linux_publish.mjs）共用 linux_latest_lib.mjs 的合併邏輯與 github_release.mjs 的 attachToRelease。不讀任何金鑰；GH_TOKEN 由環境帶入。
 import fs from 'node:fs'
 import path from 'node:path'
-import crypto from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { attachToRelease, releaseState } from './github_release.mjs'
+import { attachToRelease, releaseState, sha256 } from './github_release.mjs'
 import { StepError, bad, mergeLinuxLatest, patchLinuxLinks, appImageName, debName, bridgeNames, linuxUrl, LINUX_PLATFORM } from './linux_latest_lib.mjs'
 
 const KEYS = ['--version', '--signed-dir', '--unsigned-dir', '--index', '--latest', '--out']
 const camel = k => k.slice(2).replace(/-(\w)/g, (_, c) => c.toUpperCase())
-const sha256 = buf => crypto.createHash('sha256').update(buf).digest('hex')
 
 export function parseArgs(argv) {
   const o = {}

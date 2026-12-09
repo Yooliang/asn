@@ -13,7 +13,6 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import crypto from 'node:crypto'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { PLATFORM, installerName } from './release-lib.mjs'
@@ -22,7 +21,7 @@ import { SiteFilesError, SITE_BASE as SHARED_SITE_BASE, buildSiteFiles, compareV
 import { verifyOnline } from './verify_online.mjs'
 import { checkRecord } from './site_record_check.mjs'
 import { listZip } from './zip_lite.mjs'
-import { publishRelease as realPublishRelease, attachToRelease as realAttachToRelease } from './github_release.mjs'
+import { publishRelease as realPublishRelease, attachToRelease as realAttachToRelease, sha256 } from './github_release.mjs'
 import { linuxSignPublish } from './linux_publish.mjs'
 import { makeAsnCli, asnCliFail, formatPostFailedMarker } from './asn_cli.mjs'
 import { onlineAheadOfMain } from './abort_notice.mjs'
@@ -41,7 +40,6 @@ export const SITE_FILES = ['site/public/update/latest.json', 'site/public/index.
 export const SITE_BASE = SHARED_SITE_BASE
 const FIREBASE_PROJECT = 'asnmessenger'
 
-const sha256 = buf => crypto.createHash('sha256').update(buf).digest('hex')
 class StepError extends Error {}
 const bad = msg => { throw new StepError(msg) }
 const first = s => String(s ?? '').trim()

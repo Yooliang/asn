@@ -6,11 +6,9 @@
 // 用法：node release/ci_verify_sig.mjs --conf <tauri.conf.json> --exe <安裝檔> --before-sha <64 位十六進位> [--sig <.sig，預設 <exe>.sig>]
 import fs from 'node:fs'
 import path from 'node:path'
-import crypto from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { verifyAll, verifySig } from './verify_sig.mjs'
-
-const sha256 = buf => crypto.createHash('sha256').update(buf).digest('hex')
+import { sha256 } from './github_release.mjs'
 
 /** 純函式：回 { ok, problems }；不碰檔案系統 */
 export function ciVerify({ pubkeyText, sigText, fileBytes, expectedFileName, beforeSha }) {
