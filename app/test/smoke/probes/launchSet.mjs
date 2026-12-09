@@ -12,6 +12,7 @@
 //    status=fail 情境（後端查不到）全部寫「暫時查不到」、不出現「過期」；按「重新檢查」會用略過快取（force:true）再查一次
 // 5. 三區標題與順序（已安裝的工具／安全限制／進階）、CLI 清單每列名稱與版本分欄（量得到不重疊）
 import { AT_JS, CALLS_JS, LAUNCH_SET_BOX_JS, NO_LAUNCH_BOX_GUARD_JS, OK_CATCH_END_JS, SLEEP_JS, VIS_JS, pollJs, realJs } from '../smoke-probe-js.mjs'
+import { SINGLE_PANE_BELOW } from '../../../ui/lib/roster/merge.mjs'
 import { settingMe, storeWithMe } from '../smoke-me.mjs'
 
 export const LAUNCH_SET_TOOLS = {
@@ -141,7 +142,7 @@ export const launchSetProbeSource = ({ err = false, mod = 'installed', status = 
   const addBtn = [...cwdBox.querySelectorAll('.launch-cwd-add button')].find(vis);
   if (!addBtn || addBtn.textContent.trim() !== '＋ 加入資料夾…') return { ok: false, why: '找不到「＋ 加入資料夾…」' };
   const ab = addBtn.getBoundingClientRect(), cb = cwdBox.getBoundingClientRect();
-  if (window.innerWidth <= 560 ? !edgeOk(ab, cb, 4) : ab.left - cb.left > 4) return { ok: false, why: '加入資料夾的位置不對（窄版要靠右、寬版靠左）：' + JSON.stringify([ab.left, ab.right, cb.left, cb.right]) };
+  if (window.innerWidth <= ${SINGLE_PANE_BELOW} ? !edgeOk(ab, cb, 4) : ab.left - cb.left > 4) return { ok: false, why: '加入資料夾的位置不對（窄版要靠右、寬版靠左）：' + JSON.stringify([ab.left, ab.right, cb.left, cb.right]) };
   const n0 = sets().length, r0 = refused();
   input.scrollIntoView({ block: 'center' }); await sleep(150);
   await real({ dblclick: at(input) });

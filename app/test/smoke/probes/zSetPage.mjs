@@ -14,6 +14,7 @@ import { SETTING_CATS } from '../../../ui/lib/settings/settings-cats.mjs'
 import { SLEEP_JS, VIS_OFFSET_JS } from '../smoke-probe-js.mjs'
 import { settingMe, storeWithMe } from '../smoke-me.mjs'
 import { phoneAcctList, readMinute, toMinute } from '../smoke-roster.mjs'
+import { SET_NARROW_JS, SET_NARROW_W } from '../smoke-set-narrow.mjs'
 import { SKIN_NAMES } from '../smoke-skins.mjs'
 
 export const SET_SKINS = SKIN_NAMES
@@ -40,7 +41,7 @@ const SET_WANT_STATE = {
   'phone:accounts': { empty: ['帳號'], error: ['現在讀不到帳號列表'] },
   'phone:cloud': { empty: ['還沒有邀請過雲端代理'], error: ['連線逾時，請稍後再試'], busy: ['代理的名字'] },
 }
-const setScenario = ({ name, mode, cat, skin, width, fx }) => {
+const setScenario = ({ name, mode, cat, skin, width, fx, narrow }) => {
   const desk = mode === 'desk'
   const title = desk ? SETTING_CATS.find(c => c.key === cat).title : mobileSettingTitle(cat)
   const want = fx ? SET_WANT_STATE[`${mode}:${cat}`]?.[fx] ?? [] : (desk ? SET_WANT_DESK : SET_WANT_PHONE)[cat]
@@ -48,7 +49,7 @@ const setScenario = ({ name, mode, cat, skin, width, fx }) => {
     name, page: desk ? 'pages/list/list.html' : 'pages/m/m.html', ...(desk ? { width: width ?? 900, height: 640 } : width ? { width } : {}),
     state: { signedIn: true, ...(skin && skin !== 'aero' ? { skin } : {}), setPage: { mode, cat, fx: fx ?? 'data' } },
     ready: desk ? (cat === 'devices' ? '#app.win .panel-pane .dv-set' : '#app.win .panel-pane .panel-h') : '#app.m .m-row-btn',
-    probe: { setPage: true, skin: skin ?? 'aero', ...(fx === 'busy' && cat === 'cloud' ? { flow: 'cloud-busy' } : {}), mode, key: cat, heading: desk ? `設定：${title}` : title, want, row: title, settle: fx ? 1500 : 600 },
+    probe: { setPage: true, skin: skin ?? 'aero', ...(fx === 'busy' && cat === 'cloud' ? { flow: 'cloud-busy' } : {}), ...(narrow ? { narrow: true } : {}), mode, key: cat, heading: desk ? `設定：${title}` : title, want, row: title, settle: fx ? 1500 : 600 },
     shot: `${name}.png`,
   }
 }
@@ -60,6 +61,8 @@ export const SET_SCENARIOS = Object.freeze([
     setScenario({ name: `list-set-${k}-${fx}`, mode: 'desk', cat: k, skin: 'aero', fx }),
     setScenario({ name: `m-set-${k}-${fx}`, mode: 'phone', cat: k, skin: 'aero', width: 412, fx }),
   ])),
+  // 電腦窄版（階段 3b，#3182）：整合模式視窗縮到 360 寬，每一類 × 三套外觀。名稱刻意不叫 list-set-<類>-360：覆蓋清單測試用 .split('-').pop() 推外觀
+  ...SETTING_CATS.flatMap(c => SET_SKINS.map(skin => setScenario({ name: `list-set-narrow-${c.key}-${skin}`, mode: 'desk', cat: c.key, skin, width: SET_NARROW_W, narrow: true }))),
 ])
 
 // ---- 假後台資料（自給自足）----
@@ -121,7 +124,7 @@ export const setPageTable = ({ mode, cat, fx }, t, now = Date.now()) => {
   return patch
 }
 
-export const setPageProbeSource = ({ skin = 'aero', mode, key, heading, want = [], row = '', settle = 600, flow = '' }) => `(async () => { try {
+export const setPageProbeSource = ({ skin = 'aero', mode, key, heading, want = [], row = '', settle = 600, flow = '', narrow = false }) => `(async () => { try {
   ${SLEEP_JS}
   const skin = ${JSON.stringify(skin)}, mode = ${JSON.stringify(mode)}, key = ${JSON.stringify(key)}, heading = ${JSON.stringify(heading)}, want = ${JSON.stringify(want)}, rowName = ${JSON.stringify(row)}, flow = ${JSON.stringify(flow)};
   ${VIS_OFFSET_JS}
@@ -172,13 +175,14 @@ export const setPageProbeSource = ({ skin = 'aero', mode, key, heading, want = [
   const body = root.textContent.replace(heading, '').replace(/\\s+/g, '');
   if (body.length < 8) return { ok: false, why: '設定「' + key + '」頁幾乎是空的（' + body.length + ' 字）' };
   if (!vis(root) || root.getBoundingClientRect().height < 100) return { ok: false, why: '設定「' + key + '」頁高度不足' };
+  ${narrow && mode === 'desk' ? SET_NARROW_JS : ''}
   return { ok: true, why: '' };
 } catch (e) { return { ok: false, why: '探測丟出例外：' + (e && e.message) } } })()`
 
 export default {
   key: 'zSetPage',   // 登記表要求 key＝檔名；z 開頭讓它排在所有探測檔最後（見檔頭）。情境的 probe 寫 setPage: true（has 對應）
   has: probe => probe.setPage === true,
-  kind: probe => (probe.mode === 'phone' ? '手機設定內頁' : '電腦設定頁') + '檢查（' + probe.key + '）',
+  kind: probe => (probe.mode === 'phone' ? '手機設定內頁' : probe.narrow ? '電腦窄版設定頁' : '電腦設定頁') + '檢查（' + probe.key + '）',
   source: probe => setPageProbeSource(probe),
   scenarios: SET_SCENARIOS,
   table: (scenario, t) => (scenario.state.setPage ? setPageTable(scenario.state.setPage, t) : undefined),
