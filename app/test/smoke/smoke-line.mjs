@@ -354,13 +354,14 @@ export const lineProbeSource = kind => `(async () => {
   }
 
   if (kind === 'desk-narrow') {
-    const bar = await wait(() => document.querySelector('.mbar'));
+    const bar = await wait(() => document.querySelector('.chat-area .m-chathead'));
     if (!bar) return { ok: false, why: 'LINE 外觀：' + '窄視窗找不到標題列' };
-    const back = bar.querySelector('.mbar-back');
+    const back = bar.querySelector('.m-back');
     if (!vis(back)) return { ok: false, why: 'LINE 外觀：' + '窄視窗單窗格，標題列要有返回鍵' };
     if (back.getBoundingClientRect().left > bar.getBoundingClientRect().left + 24) return { ok: false, why: 'LINE 外觀：' + '返回鍵要在最左邊' };
-    if (back.getAttribute('aria-label') !== '返回名單') return { ok: false, why: 'LINE 外觀：' + '返回鍵要有文字說明' };
+    if (back.getAttribute('aria-label') !== '回夥伴') return { ok: false, why: 'LINE 外觀：' + '返回鍵要有文字說明' };
     if (vis(document.querySelector('.shell.only-chat .tabbar'))) return { ok: false, why: 'LINE 外觀：' + '返回鍵搬進標題列後，上面那一列不該還在' };
+    if (vis(document.querySelector('.chat-area .mbar'))) return { ok: false, why: 'LINE 外觀：' + '電腦版的標題列不該還在' };
     await real({ click: at(back) });
     if (!(await wait(() => document.querySelector('.shell.only-list') && vis(document.querySelector('.top-tabs')), 20))) return { ok: false, why: 'LINE 外觀：' + '按返回鍵沒有回到名單' };
     return { ok: true, why: '' };

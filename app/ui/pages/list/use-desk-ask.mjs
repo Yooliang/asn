@@ -14,5 +14,6 @@ export function useDeskAsk({ view, ui, friends, selfNode, signedIn, say, hub }) 
     pane: () => panes[ui.active] ?? null,
     local: { offer: transport.partnerAskOffer, choose: transport.partnerAskChoose }, remote: permAskApi,
   })
-  return { ...ask, setPane }
+  const paneOf = id => panes[id] ?? null
+  return { ...ask, setPane, paneOf }
 }

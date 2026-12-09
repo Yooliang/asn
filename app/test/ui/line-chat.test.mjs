@@ -185,7 +185,7 @@ function rulesWith(css, prop) {
   for (const m of css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
     if (!new RegExp(String.raw`(^|;)\s*${prop}\s*:`).test(m[2])) continue
     const value = m[2].match(new RegExp(String.raw`(?:^|;)\s*${prop}\s*:\s*([^;]+)`))[1].trim()
-    for (const sel of m[1].split(',')) out.push({ sel: sel.trim(), value })
+    for (const sel of m[1].split(',')) out.push({ sel: sel.trim().replace(/:where\(:not\([^()]*\)\)/g, ''), value })
   }
   return out
 }

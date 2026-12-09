@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import { cases, row } from '../partner-menu-cases.mjs'
 import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 import { MOBILE_FIXED_LOOK } from '../../ui/lib/settings/look-info.mjs'
-import { NARROW_CHAT_PANE_PROPS, narrowHasOps, narrowHeadView, narrowOpsView } from '../../ui/lib/roster/narrow-chat-view.mjs'
+import { NARROW_CHAT_PANE_PROPS, narrowChatPaneProps, narrowHasOps, narrowHeadView, narrowOpsView } from '../../ui/lib/roster/narrow-chat-view.mjs'
 import { NarrowChatHead } from '../../ui/lib/roster/narrow-chat-head.mjs'
 import { NarrowOpsSheet } from '../../ui/lib/roster/narrow-ops-sheet.mjs'
 
@@ -14,15 +14,19 @@ const BY_CASE = new Map(CASES.map(c => [c.name, c]))
 const pick = caseKey => { const c = BY_CASE.get(caseKey); assert.ok(c, `對照表少了 ${caseKey}`); return c }
 const friendOf = (name, extra = {}) => ({ ...pick(name).friend, device: '工作機', ...extra })
 
-test('手機參數單一來源：固定的那幾個參數與手機 m.html 一致，頭像／泡泡／工具列取手機的固定長相', () => {
+test('手機參數單一來源：固定的那幾個參數與手機 m.html 一致，頭像／泡泡／工具列取手機的固定長相；鍵盤行為跟著「是不是手機」', () => {
   assert.ok(Object.isFrozen(NARROW_CHAT_PANE_PROPS))
   assert.deepEqual({ ...NARROW_CHAT_PANE_PROPS }, {
-    noBar: true, camera: true, phone: true, winMode: 'merged', hideBusyWarn: true, enterSends: false, active: false,
+    noBar: true, camera: true, phone: true, winMode: 'merged', hideBusyWarn: true,
     dpMode: 'inline', bubble: 'auto', toolbar: 'bottom',
   })
   assert.equal(NARROW_CHAT_PANE_PROPS.dpMode, MOBILE_FIXED_LOOK.dpMode)
   assert.equal(NARROW_CHAT_PANE_PROPS.bubble, MOBILE_FIXED_LOOK.bubble)
   assert.equal(NARROW_CHAT_PANE_PROPS.toolbar, MOBILE_FIXED_LOOK.toolbar)
+  const onPhone = narrowChatPaneProps({ isPhone: true })
+  assert.ok(Object.isFrozen(onPhone))
+  assert.deepEqual({ ...onPhone }, { ...NARROW_CHAT_PANE_PROPS, enterSends: false, active: false })
+  assert.deepEqual({ ...narrowChatPaneProps({ isPhone: false }) }, { ...NARROW_CHAT_PANE_PROPS }, '電腦不帶這兩項：沿用電腦自己的 Enter 送出與聚焦')
 })
 
 test('⋯ 選單：234 個真實情境，項目、順序、變灰原因逐格等於手機的輸出（管理項目＋邀請／群組項目）', () => {

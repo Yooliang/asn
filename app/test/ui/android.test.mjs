@@ -167,7 +167,7 @@ test('手機頁面：不載電腦端的樣式與腳本；觸控目標有放大�
   const av = /\.m-pic\{[^}]*\}/.exec(css)[0]
   const px = k => Number(new RegExp(`${k}:(\\d+)px`).exec(av)?.[1])
   assert.ok(px('width') <= 48 && px('height') <= 48 && px('max-width') <= 48 && px('max-height') <= 48, '標題列大頭貼尺寸上限 48px')
-  for (const f of ['pages/list/list.html', 'pages/chat/chat.html', 'pages/login/login.html']) assert.doesNotMatch(read('ui', f), /mobile\.css|m\.js/, f)
+  for (const f of ['pages/list/list.html', 'pages/chat/chat.html', 'pages/login/login.html']) assert.doesNotMatch(read('ui', f).replace(/<link id="narrow-phone-css"[^>]*media="not all">/, ''), /mobile\.css|m\.js/, f)
 })
 
 test('縮放鎖定：viewport 與 WebView 都關掉縮放；輸入框 16px 以上；#app 掛上前整個藏起來', () => {

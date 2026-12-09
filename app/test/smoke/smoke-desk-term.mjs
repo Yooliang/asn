@@ -46,8 +46,10 @@ export const dtermProbeSource = ({ kind }) => `(async () => {
   ${SLEEP_JS}
   ${pollJs('wait', 80)}
   const kind = ${JSON.stringify(kind)};
-  const entry = await wait(() => [...document.querySelectorAll('.actionbar button')].find(b => (b.getAttribute('aria-label') || b.textContent || '').includes('終端')));
+  const entries = () => [...document.querySelectorAll('.actionbar button, .chat-area .m-chathead .m-head-term, .chat-area .toolbar .m-term-switch')].filter(b => (b.getAttribute('aria-label') || b.textContent || '').includes('終端'));
+  const entry = await wait(() => entries().find(b => b.getClientRects().length > 0) || entries()[0]);
   ${NO_TERM_ENTRY_GUARD_JS}
+  const phoneLook = !!document.querySelector('.chat-area .m-chathead');
   // compose（#1642）：用真的點擊在對話與終端之間來回切，輸入列的工具（＋、表情、震動、傳照片、傳檔案、截圖、通話）只在對話模式出現；終端模式只留輸入框、送出鈕和麥克風
   if (kind === 'compose') {
     ${VIS_STRICT_JS}
@@ -194,9 +196,13 @@ export const dtermProbeSource = ({ kind }) => `(async () => {
     if (!(await wait(() => rowsOf().includes('測試通過')))) return { ok: false, why: '打字的終端畫面沒有出現假畫面的字' };
     // 同時有語音提示：按麥克風（假的語音引擎已就緒、瀏覽器沒有麥克風，會留下一句提示）。打字中條上不寫字，語音提示照常出現，不會被什麼蓋掉
     const mic = document.querySelector('.chatpane .compose-row .tool.mic');
-    if (!mic) return { ok: false, why: '找不到麥克風按鈕' };
-    mic.click();
-    if (!(await wait(() => document.querySelector('.chatpane .typing .bar-text')?.textContent.trim()))) return { ok: false, why: '打字中按麥克風後，語音提示沒有出現在條上：' + (document.querySelector('.typing')?.textContent || '').slice(0, 60) };
+    if (phoneLook) {
+      if (mic && mic.getClientRects().length) return { ok: false, why: '窄版對話頁沒有麥克風（照手機），卻看得到' };
+    } else {
+      if (!mic) return { ok: false, why: '找不到麥克風按鈕' };
+      mic.click();
+      if (!(await wait(() => document.querySelector('.chatpane .typing .bar-text')?.textContent.trim()))) return { ok: false, why: '打字中按麥克風後，語音提示沒有出現在條上：' + (document.querySelector('.typing')?.textContent || '').slice(0, 60) };
+    }
     if ((document.querySelector('.chatpane .typing')?.textContent || '').includes('遠端打字')) return { ok: false, why: '打字中條上不該有「遠端打字」那一句（#2762）：' + (document.querySelector('.typing')?.textContent || '').slice(0, 60) };
   }
   await sleep(400);
@@ -228,11 +234,16 @@ export const dtermProbeSource = ({ kind }) => `(async () => {
   const prevEl = view.previousElementSibling;
   const prevBottom = prevEl ? prevEl.getBoundingClientRect().bottom : P.top;
   const lineSkin = document.documentElement.dataset.skin === 'line';   // LINE 外觀的輸入框本來就比黑色畫面寬一圈，左右對齊與間距一致只在另兩套檢查
-  if (!lineSkin && (Math.abs(S.left - M.left) > 1 || Math.abs(S.right - M.right) > 1)) return { ok: false, why: '黑色畫面和訊息框沒有左右對齊：畫面 ' + [S.left, S.right].map(Math.round).join('~') + '、訊息框 ' + [M.left, M.right].map(Math.round).join('~') };
   const side = S.left - P.left, top = S.top - prevBottom, bottom = M.top - S.bottom;
   const gaps = '左 ' + side.toFixed(1) + '、上 ' + top.toFixed(1) + '、下 ' + bottom.toFixed(1) + '、右 ' + (P.right - S.right).toFixed(1);
-  if (!(side > 0 && top > 0 && bottom > 0 && P.right - S.right > 0)) return { ok: false, why: '黑色畫面四周沒有間距：' + gaps };
-  if (!lineSkin && (Math.abs(top - side) > 1 || Math.abs(bottom - side) > 1 || Math.abs((P.right - S.right) - side) > 1)) return { ok: false, why: '黑色畫面四周的間距不一致（要和訊息框一樣）：' + gaps };
+  if (phoneLook) {
+    if (Math.abs(side) > 1 || Math.abs(P.right - S.right) > 1) return { ok: false, why: '窄版對話頁的黑色畫面要左右貼滿（照手機）：' + gaps };
+    if (S.bottom > M.top + 1) return { ok: false, why: '黑色畫面蓋到訊息框：' + gaps };
+  } else {
+    if (!lineSkin && (Math.abs(S.left - M.left) > 1 || Math.abs(S.right - M.right) > 1)) return { ok: false, why: '黑色畫面和訊息框沒有左右對齊：畫面 ' + [S.left, S.right].map(Math.round).join('~') + '、訊息框 ' + [M.left, M.right].map(Math.round).join('~') };
+    if (!(side > 0 && top > 0 && bottom > 0 && P.right - S.right > 0)) return { ok: false, why: '黑色畫面四周沒有間距：' + gaps };
+    if (!lineSkin && (Math.abs(top - side) > 1 || Math.abs(bottom - side) > 1 || Math.abs((P.right - S.right) - side) > 1)) return { ok: false, why: '黑色畫面四周的間距不一致（要和訊息框一樣）：' + gaps };
+  }
   // (d) 沒有橫向溢出
   if (document.documentElement.scrollWidth > window.innerWidth + 1 || document.body.scrollWidth > window.innerWidth + 1) return { ok: false, why: '整頁橫向溢出：' + document.documentElement.scrollWidth + ' > ' + window.innerWidth };
   if (pane.scrollWidth > pane.clientWidth + 1 || view.scrollWidth > view.clientWidth + 1) return { ok: false, why: '對話區橫向溢出：對話區 ' + pane.scrollWidth + '/' + pane.clientWidth + '、終端區 ' + view.scrollWidth + '/' + view.clientWidth };

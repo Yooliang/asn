@@ -14,7 +14,7 @@ export const narrowSwipeProbeSource = () => `(async () => {
   ${LIST_SHOWN_JS}
   ${realJs(500)}
   const list = () => document.querySelector('.shell > .list-pane');
-  const backBtn = () => document.querySelector('.chat-area .pane-back');
+  const backBtn = () => document.querySelector('.chat-area .m-chathead .m-back');
   const onList = () => listShown(list()) && !shown(backBtn());
   const onChat = () => !listShown(list()) && shown(backBtn());
   const until = async (f, n = 40) => { for (let i = 0; i < n; i++) { if (f()) return true; await sleep(50) } return !!f() };
@@ -34,7 +34,7 @@ export const narrowSwipeProbeSource = () => `(async () => {
   if (order.length !== 4 || order.some(k => !k)) return { ok: false, why: '上方分頁列不是四個大分頁：' + JSON.stringify(order) };
   if (!await until(onChat)) return { ok: false, why: '窄視窗一開始應停在對話（有記住的分頁）' };
   backBtn().click();
-  if (!await until(onList)) return { ok: false, why: '按「‹ 名單」沒有回到名單' };
+  if (!await until(onList)) return { ok: false, why: '按標題列返回鈕沒有回到名單' };
   const i0 = order.indexOf(topKey());
   if (i0 !== 0) return { ok: false, why: '名單一開始應停在第一個大分頁（' + order[0] + '），實際是 ' + topKey() };
   const body = list().querySelector('.body'), bar = list().querySelector('.top-tabs');
@@ -103,6 +103,6 @@ export default {
   kind: '電腦窄版左右滑動檢查',
   source: () => narrowSwipeProbeSource(),
   scenarios: [
-    { name: 'list-narrow-swipe', page: 'pages/list/list.html', width: 500, height: 640, state: { signedIn: true, partnerTab: true }, ready: '#app.win .chat-area .tabbar .pane-back', probe: { narrowSwipe: true }, shot: 'list-narrow-swipe.png' },
+    { name: 'list-narrow-swipe', page: 'pages/list/list.html', width: 500, height: 640, state: { signedIn: true, partnerTab: true }, ready: '#app.win .chat-area .m-chathead .m-back', probe: { narrowSwipe: true }, shot: 'list-narrow-swipe.png' },
   ],
 }

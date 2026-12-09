@@ -252,6 +252,7 @@ html.frame-native .titlebar,html.frame-native .rz{display:none}
 html.frame-native .win{padding:6px;border:0;box-shadow:none}
 .ctab.home img{display:block;flex:none}
 .chat-stack > .pane:only-child{background:linear-gradient(var(--panel-head),var(--panel) 80px)}
+.chat-area.m-body{font-size:16px}
 
 /* ---------- 整合模式「開始」頁：大幅廣告輪播（純 CSS 畫，不用外部圖片） ---------- */
 .home-pane{position:relative;background:var(--panel)}

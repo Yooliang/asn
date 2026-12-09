@@ -17,7 +17,7 @@
 }
 /* 基準字級：電腦 14px、手機 15px（Aero 是 13px／16px） */
 :root[data-skin="modern"] body{font-size:14px}
-:root[data-skin="modern"] body.m-body{font-size:15px}
+:root[data-skin="modern"] body.m-body,:root[data-skin="modern"] .chat-area.m-body{font-size:15px}
 
 /* ---------- 電腦版：視窗外框、標題列 ---------- */
 :root[data-skin="modern"] .tb:hover{background:var(--modern-hover);border-color:transparent}
