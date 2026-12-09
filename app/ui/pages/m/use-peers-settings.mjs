@@ -19,10 +19,10 @@ import { chatStateIn } from '../../lib/notice/ask-box.mjs'
 import { claudeLoginLostEither, claudeQuotaOutFromRoster } from '../../lib/account/account-roster.mjs'
 import { createReplaceFlow, newReplaceState, syncAfterReplace } from '../../lib/device/device-replace.mjs'
 import {
-  authApi, cloudApi, deviceReplaceApi, makeFpShowApi, mobileSiteApi, openLink
+  authApi, cloudApi, deviceReplaceApi, makeFpShowApi, openLink
 } from '../../lib/core/tauri.mjs'
 import { transportsFor } from '../../shells/transports.mjs'
-const { launch: mobileLaunchApi } = transportsFor(capsAndroid)   // 啟動夥伴：依能力表挑傳輸（#3185）
+const { site: siteApi, launch: mobileLaunchApi } = transportsFor(capsAndroid)   // 啟動夥伴：依能力表挑傳輸（#3185）
 import { deviceNameError, unnamedLabelOf } from '../../lib/device/device-known.mjs'
 import {
   TEXT as KNOWN_TEXT, errorText as knownErrorText, knownPeers,
@@ -232,7 +232,7 @@ export function usePeersSettings({ playNewVersion, noticeLog, fourthPage, openCh
       const prev = { ...rel }
       if (prev.phase !== 'ok') rel.phase = 'loading'   // 已有資料的重讀不閃成「讀取中」（紅點不能跟著閃掉）
       // force 預設 false：Rust 端讀成功的只留 10 分鐘，比我們的 30 分鐘過期短，所以重讀不會拿到比 30 分鐘更舊的快取
-      const res = await loadReleases(f => mobileSiteApi.releases(f), { force })
+      const res = await loadReleases(f => siteApi.siteReleases(f), { force })
       Object.assign(rel, stampReleases(prev, res, Date.now()))
       relBusy = false
     }

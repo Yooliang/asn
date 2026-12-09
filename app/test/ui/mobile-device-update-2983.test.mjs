@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { host, makeHost, setHost } from '../../ui/lib/core/host.mjs'
-import { mobileSiteApi, updateApi } from '../../ui/lib/core/tauri.mjs'
+import { siteApi, updateApi } from '../../ui/lib/core/tauri.mjs'
 import { acctDeviceTree } from '../../ui/lib/mobile/mobile-acct.mjs'
 import { plainMessage } from '../../ui/lib/notice/plain-errors.mjs'
 import { initialReleases, loadReleases, stampReleases } from '../../ui/lib/update/releases.mjs'
@@ -63,7 +63,7 @@ const open = (first, o = {}) => {
       box.dev = shallowRef(first)
       box.onScreen = ref(false)
       box.rel = reactive(initialReleases())   // 剛開 App：版本紀錄還沒讀過
-      const loadRel = async () => { box.rel.phase = 'loading'; Object.assign(box.rel, stampReleases(initialReleases(), await loadReleases(f => mobileSiteApi.releases(f)), Date.now())) }
+      const loadRel = async () => { box.rel.phase = 'loading'; Object.assign(box.rel, stampReleases(initialReleases(), await loadReleases(f => siteApi.siteReleases(f)), Date.now())) }
       const { devUpdate, pressDevUpdate } = useDeviceUpdate({
         cur: box.dev, onScreen: box.onScreen, rel: box.rel, loadRel, api: updateApi, errorText: plainMessage,
         playView: ref(o.play ?? { kind: 'unknown' }), openPlay: () => { box.played++ },

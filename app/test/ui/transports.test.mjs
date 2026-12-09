@@ -127,6 +127,18 @@ test('models：電腦把 vendor／force 送給 agent_models；手機沒有本機
   assert.deepEqual(both.phone, [], '手機不送任何指令')
 })
 
+test('site：兩邊都取得到、方法齊全，且都送 site_releases（force 只認 true）', async () => {
+  for (const caps of [capsDesktop, capsAndroid]) assert.equal(typeof transportsFor(caps).site.siteReleases, 'function', transportKindOf(caps))
+  assert.deepEqual(TRANSPORT_METHODS.site, ['siteReleases'])
+  assert.equal(transportsFor(capsDesktop).site, DEFAULT_IMPLS.desktop.site)
+  assert.equal(transportsFor(capsAndroid).site, DEFAULT_IMPLS.phone.site)
+  const both = await sendBoth(phoneImpls(), async t => { await t.site.siteReleases(true); await t.site.siteReleases(); await t.site.siteReleases('x') })
+  const want = [['site_releases', { force: true }], ['site_releases', { force: false }], ['site_releases', { force: false }]]
+  assert.deepEqual(both.desktop, want)
+  assert.deepEqual(both.phone, want)
+  assert.ok(missingMethods({ ...DEFAULT_IMPLS.desktop, site: {} }).includes('site.siteReleases'))
+})
+
 test('手機本人確認沒過就什麼都不送（取消與沒設鎖）', async () => {
   for (const r of ['cancel', 'no_lock']) {
     await withFakeHost(async calls => {
@@ -194,6 +206,12 @@ test('接線：名單核心與手機啟動前段只經 transportsFor 取傳輸�
   assert.match(read('pages/list/ops-transport.mjs'), /transportsFor\(capsDesktop\)/)
   // 本機型號清單（#3185 4-3）：開新夥伴對話框經 ops-transport 的 modelsApi，不再直接用電腦的 transport.agentModels
   assert.match(read('pages/list/ops-transport.mjs'), /models: modelsApi/)
+  // 版本紀錄（#3185 4-5b）：電腦經 ops-transport 的 siteApi、手機經 transportsFor 的 site 組；兩邊都不直接用 transport.siteReleases／mobileSiteApi
+  assert.match(read('pages/list/ops-transport.mjs'), /site: siteApi/)
+  assert.match(read('pages/list/startup-prefs.mjs'), /siteApi\.siteReleases\(f\)/)
+  assert.doesNotMatch(read('pages/list/startup-prefs.mjs'), /\btransport\.siteReleases\b/)
+  assert.match(read('pages/m/use-peers-settings.mjs'), /site: siteApi, launch: mobileLaunchApi \} = transportsFor\(capsAndroid\)/)
+  assert.equal(importOf(read('pages/m/use-peers-settings.mjs'), 'siteApi'), false)
   assert.match(read('pages/list/partner-dialog.mjs'), /from '\.\/ops-transport\.mjs'/)
   assert.doesNotMatch(read('pages/list/partner-dialog.mjs'), /\btransport\.agentModels\b/)
   for (const f of ['pages/list/buddy-menu.mjs', 'pages/list/launch-state.mjs', 'pages/list/ads-terms.mjs']) {
