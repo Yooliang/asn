@@ -56,8 +56,8 @@ pub fn unreadable_line(login: &Login) -> Option<String> {
 pub async fn run(relay: Arc<Relay>, log: Arc<BridgeLog>, data_dir: std::path::PathBuf) {
     let log2 = log.clone();
     // 遠端管理總開關（bridge 設定的 allow_remote_launch，預設關）：每一輪取之前重讀，關著就不取、也不碰網路（與自我更新、看畫面同一條原則）
-    let gate_dir = data_dir.clone();
-    let incoming = crate::acct_remote::run_incoming_gated(relay.clone(), data_dir, crate::acct_remote::ASK_NO_SCREEN, move |l| log2.line(&l), || {}, move || remote_on(&gate_dir));
+    let (gate_dir, log3) = (data_dir.clone(), log.clone());
+    let incoming = crate::acct_remote::run_incoming_gated(relay.clone(), data_dir, crate::acct_remote::ASK_NO_SCREEN, move |l| log2.line(&l), || {}, gate_of(gate_dir, move |l| log3.line(&l)));
     tokio::join!(report_loop(relay, log), incoming);
 }
 
@@ -65,6 +65,22 @@ pub async fn run(relay: Arc<Relay>, log: Arc<BridgeLog>, data_dir: std::path::Pa
 pub fn remote_on(work_dir: &Path) -> bool {
     crate::bridge::read_settings(work_dir).allow_remote_launch
 }
+
+/// 取切換指令的閘：每次被問都重讀總開關（不快取），開關的狀態每次改變（含第一次）交給 `note` 記一行，同一個狀態不重複記。
+/// 無視窗版的取指令迴圈每一輪問它一次；關著就不取、也不碰網路
+pub fn gate_of(work_dir: std::path::PathBuf, note: impl Fn(String) + Send + Sync + 'static) -> impl Fn() -> bool + Send + Sync + 'static {
+    let last: Mutex<Option<bool>> = Mutex::new(None);
+    move || {
+        let on = remote_on(&work_dir);
+        if last.lock().unwrap_or_else(|e| e.into_inner()).replace(on) != Some(on) {
+            note(if on { GATE_ON_LINE } else { GATE_OFF_LINE }.to_string());
+        }
+        on
+    }
+}
+
+pub const GATE_OFF_LINE: &str = "遠端管理關著，這台不取別台送來的切換指令";
+pub const GATE_ON_LINE: &str = "遠端管理已開，開始取別台送來的切換指令";
 
 /// 讀登入與帳號庫，組成要回報的清單。`library` 正式是 `claude_accounts::local_list`（持帳號鎖讀），測試給指到暫存資料夾的
 pub fn gather(home: &Path, cfg_env: Option<OsString>, library: impl FnOnce() -> Vec<AccountInfo>) -> (Login, Vec<AccountInfo>) {
@@ -230,5 +246,34 @@ mod tests {
         assert!(remote_on(d.path()));
         crate::bridge::update_settings(d.path(), |s| s.allow_remote_launch = false).unwrap();
         assert!(!remote_on(d.path()), "關回去下一次就生效");
+    }
+    #[test]
+    fn 取指令的閘_同一個閘在呼叫之間翻開關_每次都照當下的設定() {
+        let d = tempfile::tempdir().unwrap();
+        let gate = gate_of(d.path().to_path_buf(), |_| {});
+        assert!(!gate(), "預設關");
+        crate::bridge::update_settings(d.path(), |s| s.allow_remote_launch = true).unwrap();
+        assert!(gate(), "同一個閘，開了就取");
+        crate::bridge::update_settings(d.path(), |s| s.allow_remote_launch = false).unwrap();
+        assert!(!gate(), "再關回去就不取（不是啟動時讀一次）");
+    }
+
+    #[test]
+    fn 取指令的閘_狀態改變才記一行_連續關著只記一行() {
+        let d = tempfile::tempdir().unwrap();
+        let logs: std::sync::Arc<Mutex<Vec<String>>> = Default::default();
+        let l2 = logs.clone();
+        let gate = gate_of(d.path().to_path_buf(), move |l| l2.lock().unwrap().push(l));
+        for _ in 0..3 {
+            gate();
+        }
+        assert_eq!(*logs.lock().unwrap(), [GATE_OFF_LINE], "第一輪記一行，連續關著不重複");
+        crate::bridge::update_settings(d.path(), |s| s.allow_remote_launch = true).unwrap();
+        gate();
+        gate();
+        crate::bridge::update_settings(d.path(), |s| s.allow_remote_launch = false).unwrap();
+        gate();
+        assert_eq!(*logs.lock().unwrap(), [GATE_OFF_LINE, GATE_ON_LINE, GATE_OFF_LINE]);
+        assert!(GATE_OFF_LINE.contains("關著") && GATE_ON_LINE.contains("已開"), "白話");
     }
 }

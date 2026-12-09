@@ -48,7 +48,11 @@ test('取指令只有一份迴圈（run_incoming）：電腦版與無視窗版�
   assert.match(code('lib/quota_cmds.rs'), /run_incoming\([^\n]*ASK_ON_SCREEN/, '電腦版：掛著等畫面來讀')
   const headless = code('accounts/headless_acct.rs')
   assert.match(headless, /run_incoming_gated\([^\n]*ASK_NO_SCREEN/, '無視窗版：沒有畫面，要確認的當場回報，不自動放行')
-  assert.match(headless, /run_incoming_gated\([^\n]*remote_on\(/, '無視窗版每一輪取之前要看遠端管理總開關')
+  assert.match(headless, /run_incoming_gated\([^\n]*gate_of\(/, '無視窗版每一輪取之前要問 gate_of（每輪重讀遠端管理總開關）')
+  // 閘只能在 gate_of 裡讀開關：外面先讀一次再包成 closure（啟動時快取），或寫死恆為真，都不行
+  const gateBody = fnBody(headless, 'pub fn gate_of(')
+  assert.match(gateBody, /move \|\| \{\s*let on = remote_on\(/, 'gate_of 的 closure 裡每次呼叫都讀 remote_on')
+  assert.doesNotMatch(headless.replace(gateBody, ''), /let\s+[^=;]*=\s*(crate::)?(headless_acct::)?remote_on\(/, 'gate_of 以外不准先讀開關存起來')
   assert.match(fnBody(headless, 'pub fn remote_on('), /read_settings\([^)]*\)\.allow_remote_launch/, '總開關讀 bridge 設定的 allow_remote_launch（預設關）')
   assert.match(headless, /gather\([^\n]*claude_accounts::local_list\)/, '帳號回報要放帳號庫的清單，不是只放登入中的')
   assert.doesNotMatch(code('accounts/headless_acct.rs'), /\btake_incoming\(|\bapply_with\(|\bgive_up_unread/, '無視窗版不自己另寫取指令或放行')
