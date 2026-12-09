@@ -36,9 +36,11 @@ export const autoFoldSide = ({ mode, width }) => normalizeMode(mode) === 'merged
 // 大頭貼欄現在是否被「窗太窄」自動收起（使用者設定是展開的）；這時展開鈕要反灰，使用者自己收起的不算
 export const sideAutoFolded = ({ mode, width, collapsed }) => autoFoldSide({ mode, width }) && collapsed !== true
 export const SIDE_FOLD_LOCK_TIP = '視窗太窄，放寬就會恢復'
+// 現在是不是窄版（一次只顯示一個窗格）：只有整合模式才會窄，分開模式永遠不窄。singlePane 與窄殼狀態（narrow-shell.mjs）共用這一個判斷
+export const isNarrow = ({ mode, width }) => normalizeMode(mode) === 'merged' && width < SINGLE_PANE_BELOW
 // 回傳 ''（左右並排）、'list'（只顯示名單）、'chat'（只顯示右邊）
 export function singlePane({ mode, width, hasTabs, showList }) {
-  if (normalizeMode(mode) !== 'merged' || !(width < SINGLE_PANE_BELOW)) return ''
+  if (!isNarrow({ mode, width })) return ''
   return !hasTabs || showList ? 'list' : 'chat'
 }
 
