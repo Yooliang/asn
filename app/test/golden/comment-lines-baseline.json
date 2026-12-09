@@ -11,7 +11,7 @@
     ".github/workflows/asn-release-linux.yml": 79,
     ".github/workflows/asn-release-rehearsal.yml": 24,
     ".github/workflows/asn-release.yml": 70,
-    ".github/workflows/asn-ui-shots.yml": 43,
+    ".github/workflows/asn-ui-shots.yml": 42,
     ".github/workflows/asn-wezterm-linux-probe.yml": 4,
     ".github/workflows/site-deploy.yml": 14,
     ".github/workflows/wezterm-build.yml": 61,
