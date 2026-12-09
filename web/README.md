@@ -1,0 +1,53 @@
+# ASN 網頁
+
+日後網頁版的家。現在只有「畫面預覽」：`app/ui` 的真畫面配冒煙測試的假後台，建成只靠靜態託管就能開的網站。
+
+- 只部署預覽站：Firebase 站台 `asnmessenger-app`，網址 https://asnmessenger-app.web.app 。官網（`site/`）是另一份設定，這裡的指令不會動到它。
+- 畫面裡全部是假資料，不連任何後台、不收集任何資料（沒有統計追蹤，也不送出任何表單）。
+- 外部連結一律擋：預覽頁裡點站外連結不會導覽也不會開新分頁，`window.open` 什麼都不做；站內連結照舊。
+- 不給搜尋引擎收錄：每個頁面都有 noindex，託管標頭也帶 `X-Robots-Tag`。
+
+## 建
+
+在要看的分支上（先在 `app` 裝好相依套件）：
+
+```sh
+node web/build.mjs                     # 目前分支的畫面（只收 git 追蹤的檔，含尚未提交的修改）
+node web/build.mjs --with <分支>       # 目前分支的最新提交＋那支分支（不動工作樹，尚未提交的修改不算）
+```
+
+輸出在 `web/dist/`（不進版控）。要加畫面或狀態改 `web/lib/screens.mjs`；假資料名稱用通用示範名。
+
+建置會把畫面程式與冒煙假資料原樣放進輸出，所以先做公開前的檢查：
+
+1. 廣告資料一律清空：畫面上的廣告區塊在預覽頁已拿掉，`app/ui/lib/roster/tabs.mjs` 裡的廣告清單（`ADS`）也整段換成空陣列。找不到那個陣列（app 改了寫法）就建置失敗，不會默默讓廣告字串漏出去。規則在 `web/lib/ads.mjs`。
+2. 非 `vendor`（第三方程式）的文字檔裡，站外網址一律換成 `https://example.com`。
+3. 再套本機換名表（見下）。
+4. 最後整個輸出掃一遍：本機路徑、信箱（`example.com`、`example.org` 之外）、內網位址、站外網址只要還有，建置就失敗、不產出 `dist`。`vendor` 資料夾不處理也不掃。
+
+規則寫在 `web/lib/names.mjs`。
+
+### 本機換名表
+
+像真的人名、設備名、專案名只有自己的電腦才知道，不寫進版控。要擋這類字，在自己的電腦放 `web/lib/names.local.mjs`（已加進 `web/.gitignore`，不會被提交）。
+
+- 沒有這個檔：建置時印一行「沒有本機換名表，只做通用檢查」，照樣建。
+- 有這個檔：匯出兩個陣列。`RENAMES` 是建置時要換掉的（正規表示式與取代字串成對）；`EXTRA_FORBIDDEN` 是輸出裡不准出現的（類別名稱與正規表示式成對），在通用檢查之外再加。兩個可以只給一個。
+- 形狀不對會直接丟錯，不會默默略過。載入的程式在 `web/lib/local-names.mjs`。
+
+## 檢查與本機看
+
+```sh
+node web/check.mjs                     # 無頭瀏覽器逐一打開每個畫面、狀態、外觀：有錯誤或對外連線就失敗；每套外觀另驗站外連結被擋
+node web/serve.mjs                     # http://127.0.0.1:5050/，標頭同 web/firebase.json
+```
+
+檢查之前要先建過（`web/dist/` 要在）。
+
+## 部署（只部預覽站）
+
+版本照 `release/FIREBASE_TOOLS_VERSION`。先建好、看過、檢查通過，在 `web` 資料夾裡執行：
+
+```sh
+npx firebase-tools@15.35.0 deploy --only hosting:asnmessenger-app --project asnmessenger
+```
