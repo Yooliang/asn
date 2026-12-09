@@ -10,6 +10,20 @@ pub const INCOMING_EVERY: Duration = Duration::from_secs(60);
 pub const ASK_WAIT: Duration = Duration::from_secs(30);
 /// 回給發起端的原因（發起端的畫面前面會接「那台沒有完成切換：」）
 pub const NO_WINDOW: &str = "沒辦法跳出確認框，請到那台打開或重開 ASN";
+/// 回給發起端的原因（無視窗版）：沒有畫面可以按確認，要確認的一律不切
+pub const HEADLESS_NO_CONFIRM: &str = "這台是無視窗版，沒有畫面可以按確認，這次沒有切換";
+
+/// 要確認的指令怎麼收：掛多久沒人讀就放棄、放棄時回給發起端的原因
+#[derive(Clone, Copy, Debug)]
+pub struct AskPolicy {
+    pub wait: Duration,
+    pub reason: &'static str,
+}
+
+/// 有畫面（電腦版）：掛 `ASK_WAIT` 等畫面來讀
+pub const ASK_ON_SCREEN: AskPolicy = AskPolicy { wait: ASK_WAIT, reason: NO_WINDOW };
+/// 沒有畫面（無視窗版）：沒有人能按確認，當場放棄；本人簽章且免確認的照常切，不自動放行要確認的
+pub const ASK_NO_SCREEN: AskPolicy = AskPolicy { wait: Duration::ZERO, reason: HEADLESS_NO_CONFIRM };
 /// 門鈴叫一聲就立刻取一次
 pub static INCOMING_WAKE: tokio::sync::Notify = tokio::sync::Notify::const_new();
 
@@ -59,9 +73,9 @@ pub async fn take_incoming(relay: &Relay, data_dir: &Path, switch_of: impl Fn(&s
 }
 
 /// 取指令迴圈的一輪：取一次；取不到的原因同一句只交給 `log` 一次（恢復後再失敗會再交）；有新要確認的或剛切好的就叫 `notify`；
-/// 要確認的指令掛了 `ask_wait` 還沒有畫面來讀就放棄並回報失敗（`give_up_unread`）。
-/// 電腦版與測試共用這一份；`switch_of` 與 `ask_wait` 正式分別是 `local_switch_of`、`ASK_WAIT`，測試給假的與短的
-pub async fn incoming_round(relay: &std::sync::Arc<Relay>, data_dir: &Path, switch_of: impl Fn(&str) -> Switch, ask_wait: Duration, last_fail: &Mutex<String>, log: &(dyn Fn(String) + Send + Sync), notify: &(dyn Fn() + Send + Sync)) -> Result<(), String> {
+/// 要確認的指令掛了 `ask.wait` 還沒有畫面來讀就放棄並回報失敗（`give_up_unread_with`）。
+/// 電腦版、無視窗版與測試共用這一份；`switch_of` 與 `ask` 正式是 `local_switch_of` 與 `ASK_ON_SCREEN`／`ASK_NO_SCREEN`，測試給假的
+pub(crate) async fn incoming_round(relay: &std::sync::Arc<Relay>, data_dir: &Path, switch_of: impl Fn(&str) -> Switch, ask: AskPolicy, last_fail: &Mutex<String>, log: &(dyn Fn(String) + Send + Sync), notify: &(dyn Fn() + Send + Sync)) -> Result<(), String> {
     let r = take_incoming(relay, data_dir, switch_of).await;
     let fail = r.as_ref().err().cloned().unwrap_or_default();
     if std::mem::replace(&mut *last_fail.lock().unwrap_or_else(|e| e.into_inner()), fail.clone()) != fail && !fail.is_empty() {
@@ -74,20 +88,20 @@ pub async fn incoming_round(relay: &std::sync::Arc<Relay>, data_dir: &Path, swit
     for id in took.ask {
         let (relay, data_dir) = (relay.clone(), data_dir.to_path_buf());
         crate::rt::spawn(async move {
-            tokio::time::sleep(ask_wait).await;
-            give_up_unread(&relay, &data_dir, &id).await;
+            tokio::time::sleep(ask.wait).await;
+            give_up_unread_with(&relay, &data_dir, &id, ask.reason).await;
         });
     }
     Ok(())
 }
 
 /// 取指令迴圈（啟動後 5 秒起每 `INCOMING_EVERY` 一次，門鈴響 `INCOMING_WAKE` 立刻取）。不會結束，呼叫端 spawn 它
-pub async fn run_incoming(relay: std::sync::Arc<Relay>, data_dir: std::path::PathBuf, log: impl Fn(String) + Send + Sync + 'static, notify: impl Fn() + Send + Sync + 'static) {
+pub async fn run_incoming(relay: std::sync::Arc<Relay>, data_dir: std::path::PathBuf, ask: AskPolicy, log: impl Fn(String) + Send + Sync + 'static, notify: impl Fn() + Send + Sync + 'static) {
     let last_fail = std::sync::Arc::new(Mutex::new(String::new()));
     let (log, notify) = (std::sync::Arc::new(log), std::sync::Arc::new(notify));
     report_loop_with(&INCOMING_WAKE, Duration::from_secs(5), INCOMING_EVERY, move || {
         let (relay, data_dir, last_fail, log, notify) = (relay.clone(), data_dir.clone(), last_fail.clone(), log.clone(), notify.clone());
-        async move { incoming_round(&relay, &data_dir, local_switch_of, ASK_WAIT, &last_fail, &*log, &*notify).await }
+        async move { incoming_round(&relay, &data_dir, local_switch_of, ask, &last_fail, &*log, &*notify).await }
     })
     .await
 }
@@ -112,14 +126,19 @@ pub fn inbox() -> Inbox {
 
 /// 要確認的指令掛了 `ASK_WAIT` 還沒有畫面來讀：拿掉並回報失敗。畫面讀過的、已經處理掉的不動。回傳有沒有放棄
 pub async fn give_up_unread(relay: &Relay, data_dir: &Path, id: &str) -> bool {
+    give_up_unread_with(relay, data_dir, id, NO_WINDOW).await
+}
+
+/// 同上，原因由呼叫端給（有畫面的電腦版是 `NO_WINDOW`，無視窗版是 `HEADLESS_NO_CONFIRM`）
+pub async fn give_up_unread_with(relay: &Relay, data_dir: &Path, id: &str, reason: &str) -> bool {
     let gone = with_taken(|m| {
         let read = ASK.lock().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|a| a.get(id).copied());
         read == Some(false) && m.remove(id).is_some()
     });
     if gone {
-        log_event(data_dir, "no_window", id, NO_WINDOW);
+        log_event(data_dir, "no_window", id, reason);
         taken_persist(data_dir);
-        send_result(relay, data_dir, id, "failed", NO_WINDOW).await;
+        send_result(relay, data_dir, id, "failed", reason).await;
     }
     gone
 }

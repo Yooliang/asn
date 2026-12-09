@@ -1,9 +1,11 @@
-//! 無視窗版回報「這台使用中的 Claude 帳號」（#2856）。
+//! 無視窗版回報「這台使用中與帳號庫裡的 Claude 帳號」（#2856、#3166），並接手機或別台送來的切換指令（#3166）。
 //!
 //! 電腦版靠 setup.rs 的背景迴圈定期呼叫 `acct_remote::report`；無視窗版沒有 Tauri，那個迴圈不會跑，
 //! 後台就沒有這台的帳號名冊，桌面版看這台夥伴的額度列只能寫「帳號不明」。這裡補上同一條路：
 //! - 讀帳號：沿用 `claude_login::read_login`（只取 `.claude.json` 的 `oauthAccount.emailAddress`，不開權杖檔），位置規則同電腦版（CLAUDE_CONFIG_DIR 優先）。
-//! - 組內容：沿用 `acct_remote::build_report`，只放使用中的那一個帳號（email、使用中），方案留空；沒有任何權杖、帳號編號。
+//! - 組內容：沿用 `acct_remote::build_report`，放帳號庫裡的帳號（`claude_accounts::local_list`，只有 email、方案、使用中）；
+//!   庫裡沒有、但這台確實登入著的那一個也放進去（標使用中）。沒有任何權杖、帳號編號。
+//! - 切換指令：沿用 `acct_remote::run_incoming`（和電腦版同一個迴圈）。沒有畫面可以按確認：本人簽章且免確認的照常切，要確認的當場回報失敗，不自動放行。
 //! - 送出與失敗記錄：沿用 `acct_remote::report`、`ReportLog`。
 //! 沒登入或讀不到：送空名單（電腦版帳號庫是空的時候也是送空名單），額度列維持「帳號不明」，讀不到的原因寫進 bridge.log。
 use crate::bridge::core::BridgeLog;
@@ -21,7 +23,20 @@ pub fn read_in(home: &Path, cfg_env: Option<OsString>) -> Login {
     claude_login::read_login_retry(&claude_login::live_json_path(home, cfg_env), Duration::from_millis(150))
 }
 
-/// 要回報的帳號清單：登入了就是那一個（使用中）；沒登入或讀不到就是空的
+/// 要回報的帳號清單：帳號庫的清單，加上這台目前登入、但還不在庫裡的那一個（標使用中）；庫裡已有的以庫為準，只確保它標了使用中。
+/// 沒登入或讀不到：只有庫裡的清單（沒有人標使用中）
+pub fn accounts_with_library(login: &Login, library: Vec<AccountInfo>) -> Vec<AccountInfo> {
+    let mut out = library;
+    if let Login::In(email) = login {
+        match out.iter_mut().find(|a| a.email == *email) {
+            Some(a) => a.current = true,
+            None => out.extend(accounts_of(login)),
+        }
+    }
+    out
+}
+
+/// 目前登入的那一個（使用中）；沒登入或讀不到就是空的
 pub fn accounts_of(login: &Login) -> Vec<AccountInfo> {
     match login {
         Login::In(email) => vec![AccountInfo { email: email.clone(), current: true, ..Default::default() }],
@@ -37,14 +52,21 @@ pub fn unreadable_line(login: &Login) -> Option<String> {
     }
 }
 
+/// 無視窗版的帳號背景工作：定時回報帳號清單、取別台送來的切換指令並執行。`data_dir` 放取走記錄與許可設定
+pub async fn run(relay: Arc<Relay>, log: Arc<BridgeLog>, data_dir: std::path::PathBuf) {
+    let log2 = log.clone();
+    let incoming = crate::acct_remote::run_incoming(relay.clone(), data_dir, crate::acct_remote::ASK_NO_SCREEN, move |l| log2.line(&l), || {});
+    tokio::join!(report_loop(relay, log), incoming);
+}
+
 /// 定時回報：啟動後 5 秒起每 5 分鐘一次（同電腦版）。失敗也繼續，下一輪再試
-pub async fn run(relay: Arc<Relay>, log: Arc<BridgeLog>) {
+async fn report_loop(relay: Arc<Relay>, log: Arc<BridgeLog>) {
     let report_log = Arc::new(Mutex::new(crate::acct_remote::ReportLog::new()));
     let last_unreadable: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
     crate::acct_remote::report_loop(Duration::from_secs(5), Duration::from_secs(300), move || {
         let (relay, log, report_log, last) = (relay.clone(), log.clone(), report_log.clone(), last_unreadable.clone());
         async move {
-            let login = tokio::task::spawn_blocking(|| read_in(&claude_accounts::claude_home(), std::env::var_os("CLAUDE_CONFIG_DIR"))).await.map_err(|e| {
+            let (login, library) = tokio::task::spawn_blocking(|| (read_in(&claude_accounts::claude_home(), std::env::var_os("CLAUDE_CONFIG_DIR")), claude_accounts::local_list())).await.map_err(|e| {
                 let msg = format!("讀不到這台的 Claude 登入（背景工作失敗）：{e}");
                 log.line(&msg);
                 msg
@@ -57,7 +79,7 @@ pub async fn run(relay: Arc<Relay>, log: Arc<BridgeLog>) {
                 }
                 *last.lock().unwrap_or_else(|e| e.into_inner()) = now;
             }
-            let r = crate::acct_remote::report(&relay, &accounts_of(&login), None, &HashMap::new(), &[], &[], &[], false, (None, Sub::Unknown), &|l| log.line(&l)).await;
+            let r = crate::acct_remote::report(&relay, &accounts_with_library(&login, library), None, &HashMap::new(), &[], &[], &[], false, (None, Sub::Unknown), &|l| log.line(&l)).await;
             if let Some(l) = report_log.lock().unwrap_or_else(|e| e.into_inner()).line(&r) {
                 log.line(&l);
             }
@@ -141,5 +163,25 @@ mod tests {
         // 設了但那邊沒有 .claude.json：退回家目錄（同電腦版 live_json_path）
         let empty = tempfile::tempdir().unwrap();
         assert_eq!(read_in(home.path(), Some(empty.path().as_os_str().to_owned())), Login::In("old@example.com".into()));
+    }
+    #[test]
+    fn 帳號庫的帳號一起回報_目前登入的標使用中_庫裡沒有的也補上() {
+        let acct = |email: &str, current: bool| AccountInfo { email: email.into(), current, saved: true, ..Default::default() };
+        // 庫裡有兩個，登入的是第二個：兩個都報，只有登入的那個使用中
+        let got = accounts_with_library(&Login::In("b@example.com".into()), vec![acct("a@example.com", false), acct("b@example.com", false)]);
+        assert_eq!(got.iter().map(|a| (a.email.as_str(), a.current)).collect::<Vec<_>>(), [("a@example.com", false), ("b@example.com", true)]);
+        // 庫是空的（還沒存過）：登入的那一個照樣報
+        let got = accounts_with_library(&Login::In("c@example.com".into()), vec![]);
+        assert_eq!(got.iter().map(|a| (a.email.as_str(), a.current)).collect::<Vec<_>>(), [("c@example.com", true)]);
+        // 登入的不在庫裡：補在後面，庫裡的不動
+        let got = accounts_with_library(&Login::In("c@example.com".into()), vec![acct("a@example.com", false)]);
+        assert_eq!(got.len(), 2);
+        assert!(got[0].saved && !got[1].saved, "庫裡的 saved 照舊，補的那一個不是庫裡的");
+        // 沒登入或讀不到：只有庫裡的，沒有人標使用中
+        for login in [Login::NotLoggedIn, Login::Unreadable("x".into())] {
+            let got = accounts_with_library(&login, vec![acct("a@example.com", false)]);
+            assert_eq!(got.len(), 1);
+            assert!(!got[0].current);
+        }
     }
 }

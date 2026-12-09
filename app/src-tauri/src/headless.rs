@@ -306,7 +306,7 @@ fn run(o: RunOpts) -> i32 {
         relay.set_bridge_running(true);
         // 回報這台使用中的 Claude 帳號（#2856）：桌面版額度列的帳號信箱靠它；原因與失敗寫 bridge.log
         let acct_log = Arc::new(crate::bridge::core::BridgeLog::new(Some(work_dir.join("bridge.log"))));
-        let acct = crate::rt::spawn(crate::headless_acct::run(relay.clone(), acct_log));
+        let acct = crate::rt::spawn(crate::headless_acct::run(relay.clone(), acct_log, work_dir.clone()));
         // 在線與版本回報（#2865）：與電腦版同一個迴圈；更新請求自己更新（#2863），安裝請求回報「不能」
         let agent = crate::self_update::Agent::new(relay.clone(), install, work_dir.clone(), running.window_busy.clone());
         let restart = agent.restart.clone();
@@ -443,7 +443,7 @@ fn run_inbox(node: &str, relay_home: &std::path::Path, work_dir: std::path::Path
         let presence = crate::relay::spawn_headless(relay.clone(), move || agent.clone().on_report());
         let main = crate::rt::spawn(crate::inbox_mode::run_loop(relay.clone(), store, cfg, log.clone(), wake, shutdown.clone()));
         // 回報這台使用中的 Claude 帳號（#2856）：桌面版額度列的帳號信箱靠它
-        let acct = crate::rt::spawn(crate::headless_acct::run(relay.clone(), log.clone()));
+        let acct = crate::rt::spawn(crate::headless_acct::run(relay.clone(), log.clone(), work_dir.clone()));
         let code = wait_for_stop_or_update(&restart).await;
         say("asn-bridge：收到停止訊號，收尾中");
         shutdown.notify_one();
