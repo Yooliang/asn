@@ -10,7 +10,7 @@ import { Window } from 'happy-dom'
 const require = createRequire(import.meta.url)
 
 // 掛載期間要放到 globalThis 的 DOM 名稱（其餘名稱 Vue 與元件用不到）
-const DOM_GLOBALS = ['window', 'document', 'navigator', 'Node', 'Element', 'HTMLElement', 'SVGElement', 'Event', 'CustomEvent', 'MouseEvent', 'KeyboardEvent', 'InputEvent', 'DocumentFragment', 'Text', 'Comment', 'getComputedStyle', 'requestAnimationFrame', 'cancelAnimationFrame']
+const DOM_GLOBALS = ['window', 'document', 'navigator', 'Node', 'Element', 'HTMLElement', 'SVGElement', 'Event', 'CustomEvent', 'MouseEvent', 'KeyboardEvent', 'InputEvent', 'Document', 'ShadowRoot', 'DocumentFragment', 'Text', 'Comment', 'getComputedStyle', 'requestAnimationFrame', 'cancelAnimationFrame']
 
 let vueSrc = null
 const loadVueFactory = () => {

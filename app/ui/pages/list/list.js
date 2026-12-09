@@ -233,7 +233,7 @@ const app = createApp({
     // 改了什麼用 asn:set 事件送回來，一律進同一個 applySetting。金鑰、存檔、Rust 指令都不離開這個視窗。
     const settingsState = computed(() => ({
       nowPlaying: { on: showNowPlaying.value, current: nowPlaying.value },
-      status: me.status, hasUpload: selfHasUpload.value, avBusy: avBusy.value, avMsg: avMsg.value,
+      status: me.status, psm: me.psm, hasUpload: selfHasUpload.value, avBusy: avBusy.value, avMsg: avMsg.value,
       avSelf: selfSeed(info.node, info.window_name), avMates: sampleSeeds(friends.value),
       notify: notifyPrefs.value,skin: skin.value, frame: frame.value, mode: ui.mode, dpMode: ui.dpMode, toolbar: ui.toolbar, bubble: ui.bubble,
       tabDim: dims.tabDim, groupDim: dims.groupDim,
@@ -265,6 +265,8 @@ const app = createApp({
       switch (op) {
         case 'notify': notifyPrefs.value = notifyWith(notifyPrefs.value, value?.key, value?.on); break
         case 'now-playing': showNowPlaying.value = value === true; break
+        case 'me-status': if (Object.hasOwn(MY_STATUS_OPTIONS, value)) me.status = value; break
+        case 'me-psm': me.psm = typeof value === 'string' ? value.slice(0, 60) : me.psm; break
         case 'frame': await setFrame(value); break
         case 'mode': await setMode(value); break
         case 'dpMode': ui.dpMode = normalizeDpMode(value); break

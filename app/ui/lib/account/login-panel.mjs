@@ -12,7 +12,8 @@ import { AsnOtherAccountAuto } from '../../parts/other-account-auto.mjs'
 
 export const LoginPanel = {
   components: { ...UI_KIT },
-  setup() {
+  emits: ['changed'],
+  setup(_props, { emit }) {
     const { ref, computed, onMounted } = globalThis.Vue
     const status = ref(null), info = ref(null), busy = ref(false), msg = ref(''), waiting = ref(false)
     // 帳號名稱（我的名字，所有設備共用）：登入後才有；改了走後台 account_name
@@ -32,6 +33,7 @@ export const LoginPanel = {
       busy.value = true; msg.value = ''
       try { await fn(); if (ok) msg.value = ok } catch (e) { msg.value = errorText(e) } finally { busy.value = false; waiting.value = false }
       await refresh()
+      emit('changed')
     }
     // 登入完成後自動綁定這台電腦（舊租戶還沒被認領時不擋，小字會提示）
     const login = key => run(async () => { waiting.value = true; await authApi.login(key); waiting.value = false; const out = await authApi.bind(); if (out?.restart_failed) throw new Error(out.restart_failed) })   // 綁定好但沒能自動重開：把提示顯示在小字（#2204）
@@ -99,7 +101,8 @@ export const OtherAccountAutoPanel = {
 // 登出鈕：獨立放在設定第一頁最下面，與其他項目隔開；只在已登入時出現
 export const LogoutPanel = {
   components: { ...UI_KIT },
-  setup() {
+  emits: ['changed'],
+  setup(_props, { emit }) {
     const { ref, onMounted } = globalThis.Vue
     const signedIn = ref(false), busy = ref(false), msg = ref(''), asking = ref(false), autostartOn = ref(false)
     const refresh = async () => { try { signedIn.value = !!(await authApi.status())?.signed_in } catch (e) { msg.value = errorText(e) } }
@@ -111,6 +114,7 @@ export const LogoutPanel = {
       busy.value = true; msg.value = ''; asking.value = false
       try { await authApi.logout(stop === true); msg.value = stop === true ? LOGOUT_STOP_DONE_TEXT : LOGOUT_DONE_TEXT } catch (e) { msg.value = errorText(e) } finally { busy.value = false }
       await refresh()
+      emit('changed')
     }
     // 有設開機自動啟動：關閉 ASN 後下次開機會自己開，要讓人知道
     const loadAutostart = async () => { try { autostartOn.value = (await autostartApi.get()) === true } catch { autostartOn.value = false } }

@@ -29,7 +29,7 @@ import { OnboardCard } from '../../lib/onboard/onboard-card.mjs'
 import { UI_KIT } from '../../lib/core/ui-kit.mjs'
 import { AsnReloginDrawer } from '../../parts/relogin-drawer.mjs'
 import { pushSettingView } from '../../lib/mobile/mobile-push.mjs'
-import { TEXT as ONBOARD_TEXT, checkName } from '../../lib/onboard/onboard.mjs'
+import { TEXT as ONBOARD_TEXT } from '../../lib/onboard/onboard.mjs'
 import { TEXT as SECRET_TEXT } from '../../lib/notice/secret-ask.mjs'
 import { TEXT as TERMREQ_TEXT } from '../../lib/term/term-ask.mjs'
 import { OP_PROGRESS_TEXT } from '../../lib/partner/partner-ops.mjs'
@@ -77,7 +77,7 @@ import { AsnDeviceDetail, AsnDeviceReplace } from '../../parts/device-detail.mjs
 import { AsnPeerBlocked, AsnPeerFingerprint } from '../../parts/known-peers.mjs'
 import { GUIDE_ENTRY_LABEL, GUIDE_ENTRY_SUB } from '../../lib/mobile/mobile-guides.mjs'
 import { PAGE_TAB, LEAVE_ASK_TEXT } from '../../lib/mobile/mobile-fourth.mjs'
-import { checkAiWakeLimit } from '../../lib/settings/ai-wake-limit.mjs'
+import { profileAccountText, profileFieldsState } from '../../lib/settings/profile-fields.mjs'
 import { otherAccountAutoState } from '../../lib/settings/other-account-auto.mjs'
 import { GuideDoc } from '../../lib/settings/guide-doc.mjs'
 import { MY_STATUS_OPTIONS, friendStatusText } from '../../lib/partner/partner-status.mjs'   // 對話標題副標與「我的狀態」下拉的字都來自唯一的對照表（#2441）
@@ -264,24 +264,7 @@ const app = createApp({
     }
 
     // 我的名字（帳號層）可改：走後台 account_name，所有設備共用；不合格或失敗就還原並提示
-    const nameErr = ref('')
-    const nameDraft = ref('')
-    const commitName = async () => {
-      const c = checkName(nameDraft.value)
-      if (!c.ok) { nameErr.value = c.error; nameDraft.value = myName.value; setTimeout(() => { nameErr.value = '' }, 5000); return }
-      if (c.name === myName.value) { nameDraft.value = myName.value; nameErr.value = ''; return }
-      try { ownerName.value = await authApi.setAccountName(c.name); nameErr.value = ''; nameDraft.value = c.name }
-      catch (e) { nameDraft.value = myName.value; nameErr.value = plainMessage(e); setTimeout(() => { nameErr.value = '' }, 5000) }
-    }
-    // 群組裡 AI 之間互相叫醒的上限（帳號層設定，預設 20）：改了存後台；不合格或失敗就還原並提示
-    const wakeDraft = ref('20'), wakeErr = ref('')
-    const commitWake = async () => {
-      const c = checkAiWakeLimit(wakeDraft.value)
-      if (!c.ok) { wakeErr.value = c.error; setTimeout(() => { wakeErr.value = '' }, 5000); void loadWake(); return }
-      try { wakeDraft.value = String(await authApi.setAiWakeLimit(c.value)); wakeErr.value = '' }
-      catch (e) { wakeErr.value = plainMessage(e); setTimeout(() => { wakeErr.value = '' }, 5000); void loadWake() }
-    }
-    const loadWake = () => authApi.getAiWakeLimit().then(n => { wakeDraft.value = String(n) }).catch(() => {})
+    const { nameDraft, nameErr, commitName, wakeDraft, wakeErr, commitWake, loadWake } = profileFieldsState(ref, authApi, plainMessage, { accountName: () => myName.value, setAccountName: v => { ownerName.value = v } })
     void loadWake()
     const autoContinue = otherAccountAutoState(ref, authApi, plainMessage)   // 換帳號後自動選繼續（帳號層設定，#2725）
     void autoContinue.load()
@@ -297,7 +280,7 @@ const app = createApp({
     bindLate2({ myName })
     watch(myName, v => { nameDraft.value = v }, { immediate: true })
     const meForChat = computed(() => ({ ...me, nick: myName.value }))   // 對話裡自己的名字用帳號名；設備名只在「從 …」小標
-    const accountText = computed(() => (acct.value.signed_in ? `已登入：${acct.value.email || '（沒有 email）'}` : '尚未登入'))
+    const accountText = computed(() => profileAccountText(acct.value))
     const loggingOut = ref(false)
     async function doLogout() {
       if (loggingOut.value) return
