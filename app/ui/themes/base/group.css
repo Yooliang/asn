@@ -12,6 +12,9 @@
 .gs-input{width:100%;border:1px solid #7a9ec4;border-radius:4px;padding:7px 9px;font-size:14px;background:#fff;color:var(--fg)}
 .gs-input:focus{outline:2px solid var(--accent);outline-offset:0}
 .gs-num{width:90px}
+.gs-seedrow{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.gs-seed{display:flex;align-items:center;gap:6px;font-size:14px}
+.gs-seedrow .asn-help + .asn-note{justify-content:flex-start}   /* 邀請確認頁「？」點開那行靠左（#3155；共用樣式是靠右） */
 .gs-link{font-size:13px}
 .gs-fs{border:1px solid var(--line);border-radius:6px;padding:6px 10px;margin:0;display:flex;flex-direction:column;gap:2px}
 .gs-fs legend{font-size:12px;color:var(--muted);padding:0 4px}
