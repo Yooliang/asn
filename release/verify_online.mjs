@@ -11,23 +11,15 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { INSTALLER_HREF_RE, PLATFORM, installerName, installerUrl } from './release-lib.mjs'
-import { sha256, getOnline, sigProblems, digestProblems, skillProblems } from './online_checks.mjs'
-
-export const DEFAULT_BASE = 'https://asnmessenger.web.app'
+import { sha256, getOnline, sigProblems, digestProblems, skillProblems, retryChecks } from './online_checks.mjs'
+import { SITE_BASE as DEFAULT_BASE } from './github_release.mjs'
 
 /**
  * expected：{ version, notes, signature（latest.json 的 signature 欄）, sigText（.sig 原文）, exeSha256, exeSize, skill: { version, sha256 } }
  * 回 { ok, attempts, problems }（problems＝最後一輪沒過的項目；ok 時為空）
  */
 export async function verifyOnline({ expected, base = DEFAULT_BASE, fetchFn = fetch, sleep = ms => new Promise(r => setTimeout(r, ms)), now = Date.now, attempts = 10, intervalMs = 15000, log = () => {} }) {
-  let problems = []
-  for (let n = 1; n <= attempts; n++) {
-    problems = await checkOnce({ expected, base, fetchFn, t: now() })
-    if (problems.length === 0) return { ok: true, attempts: n, problems }
-    log(`線上核對第 ${n}／${attempts} 次沒過（${problems.length} 項）：${problems[0]}`)
-    if (n < attempts) await sleep(intervalMs)
-  }
-  return { ok: false, attempts, problems }
+  return retryChecks(() => checkOnce({ expected, base, fetchFn, t: now() }), { label: '線上核對', attempts, intervalMs, sleep, log })
 }
 
 export async function checkOnce({ expected: e, base, fetchFn, t }) {
@@ -71,14 +63,7 @@ export async function checkOnce({ expected: e, base, fetchFn, t }) {
 // ---- Linux 版線上核對（附加在電腦版之後）：電腦版項不准被動到，Linux 項與檔案、首頁連結都要對
 // expected：{ version, windows: { signature, url }, linux: { signature, url, sigText, appImage: { name, sha256, size }, deb: { name, sha256, size } } }
 export async function verifyOnlineLinux({ expected, base = DEFAULT_BASE, fetchFn = fetch, sleep = ms => new Promise(r => setTimeout(r, ms)), now = Date.now, attempts = 10, intervalMs = 15000, log = () => {} }) {
-  let problems = []
-  for (let n = 1; n <= attempts; n++) {
-    problems = await checkLinuxOnce({ expected, base, fetchFn, t: now() })
-    if (problems.length === 0) return { ok: true, attempts: n, problems }
-    log(`線上核對（Linux）第 ${n}／${attempts} 次沒過（${problems.length} 項）：${problems[0]}`)
-    if (n < attempts) await sleep(intervalMs)
-  }
-  return { ok: false, attempts, problems }
+  return retryChecks(() => checkLinuxOnce({ expected, base, fetchFn, t: now() }), { label: '線上核對（Linux）', attempts, intervalMs, sleep, log })
 }
 
 export async function checkLinuxOnce({ expected: e, base, fetchFn, t }) {

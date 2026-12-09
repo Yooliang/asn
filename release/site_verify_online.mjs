@@ -14,10 +14,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { fileURLToPath } from 'node:url'
-import { INSTALLER_FILE_RE, REPO, tagOf } from './github_release.mjs'
-import { ONLINE_HEADERS, withT, sigProblems, skillProblems, digestProblems, downloadDigest } from './online_checks.mjs'
-
-export const DEFAULT_BASE = 'https://asnmessenger.web.app'
+import { INSTALLER_FILE_RE, REPO, SITE_BASE as DEFAULT_BASE, tagOf } from './github_release.mjs'
+import { ONLINE_HEADERS, withT, sigProblems, skillProblems, digestProblems, downloadDigest, retryChecks } from './online_checks.mjs'
 export const UPDATE_HREF_RE = /href="([^"]*\/update\/ASN_\d+\.\d+\.\d+_[^"]+)"/g
 const GITHUB_API = 'https://api.github.com'
 const SHA256_DIGEST_RE = /^sha256:([0-9a-f]{64})$/i
@@ -111,14 +109,8 @@ export async function checkOnce({ expectedLatest, expectedSkill, base, fetchFn, 
 export async function verifySiteOnline({ expectedLatest, expectedSkill, base = DEFAULT_BASE, fetchFn = fetch, sleep = ms => new Promise(r => setTimeout(r, ms)), now = Date.now, attempts = 10, intervalMs = 15000, downloadTimeoutMs = 120000, log = () => {} }) {
   if (!Number.isInteger(expectedSkill?.version) || !/^[0-9a-f]{64}$/.test(String(expectedSkill?.sha256 ?? ''))) throw new Error('缺少預期的技能說明版本與雜湊（site/public/skill/version.json）')
   const ctx = { passed: new Set(), releases: new Map() }
-  let problems = []
-  for (let n = 1; n <= attempts; n++) {
-    problems = await checkOnce({ expectedLatest, expectedSkill, base, fetchFn, t: now(), ctx, downloadTimeoutMs })
-    if (problems.length === 0) return { ok: true, attempts: n, problems, installers: [...ctx.passed] }
-    log(`官網線上核對第 ${n}／${attempts} 次沒過（${problems.length} 項）：${problems[0]}`)
-    if (n < attempts) await sleep(intervalMs)
-  }
-  return { ok: false, attempts, problems, installers: [...ctx.passed] }
+  const r = await retryChecks(() => checkOnce({ expectedLatest, expectedSkill, base, fetchFn, t: now(), ctx, downloadTimeoutMs }), { label: '官網線上核對', attempts, intervalMs, sleep, log })
+  return { ...r, installers: [...ctx.passed] }
 }
 
 // 薄 CLI：node release/site_verify_online.mjs [--site site] [--base 網址] [--attempts N] [--interval 毫秒]

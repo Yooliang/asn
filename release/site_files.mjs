@@ -4,9 +4,9 @@
 import { buildLatestJson, installerUrl, patchDownloadLink, resolveNotes, INSTALLER_HREF_RE } from './release-lib.mjs'
 import { sigMatchesLatest } from './verify_sig.mjs'
 import { compareVersions } from './auto_publish_core.mjs'
+import { SITE_BASE } from './github_release.mjs'
 
-export { compareVersions } // 呼叫端（本機版、CI 版）照舊從這裡拿
-export const SITE_BASE = 'https://asnmessenger.web.app'
+export { compareVersions, SITE_BASE } // 呼叫端（本機版、CI 版）照舊從這裡拿
 
 export class SiteFilesError extends Error {}
 const bad = msg => { throw new SiteFilesError(msg) }
