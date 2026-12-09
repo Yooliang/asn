@@ -7,17 +7,17 @@ use crate::nowin::NoWindow;
 use std::time::Instant;
 
 /// 根開兩支長睡的 ping：`lost` 由中間那層開、中間層隨即結束（依父 pid 找不到它）；`child` 由根直接開。
-/// `ASN_TREE_MODE=exit` 時根開完就自己結束。不用 `Start-Process -Wait`（它會連子孫一起等）
-const TREE: &str = r#"$d = $env:ASN_TREE_DIR
+/// `JOB_TREE_MODE=exit` 時根開完就自己結束。不用 `Start-Process -Wait`（它會連子孫一起等）
+const TREE: &str = r#"$d = $env:JOB_TREE_DIR
 $lost = '"' + (Join-Path $d 'lost.ps1') + '"'
 $mid = Start-Process powershell.exe -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File',$lost -WindowStyle Hidden -PassThru
 $mid.WaitForExit()
 $p = Start-Process ping.exe -ArgumentList '-n','120','127.0.0.1' -WindowStyle Hidden -PassThru
 Set-Content -Path (Join-Path $d 'child') -Value $p.Id
-if ($env:ASN_TREE_MODE -ne 'exit') { Start-Sleep -Seconds 120 }
+if ($env:JOB_TREE_MODE -ne 'exit') { Start-Sleep -Seconds 120 }
 "#;
 const LOST: &str = r#"$p = Start-Process ping.exe -ArgumentList '-n','120','127.0.0.1' -WindowStyle Hidden -PassThru
-Set-Content -Path (Join-Path $env:ASN_TREE_DIR 'lost') -Value $p.Id
+Set-Content -Path (Join-Path $env:JOB_TREE_DIR 'lost') -Value $p.Id
 "#;
 
 struct Tree {
@@ -36,7 +36,7 @@ impl Tree {
         ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"].map(String::from).into_iter().chain([self.dir.path().join("tree.ps1").display().to_string()]).collect()
     }
     fn env(&self, mode: &str) -> Vec<(String, String)> {
-        vec![("ASN_TREE_DIR".into(), self.dir.path().display().to_string()), ("ASN_TREE_MODE".into(), mode.into())]
+        vec![("JOB_TREE_DIR".into(), self.dir.path().display().to_string()), ("JOB_TREE_MODE".into(), mode.into())]
     }
     async fn ready(&mut self) {
         let end = Instant::now() + Duration::from_secs(60);
