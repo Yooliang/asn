@@ -103,6 +103,30 @@ test('launch：啟動夥伴兩個方法，兩邊只差指令前綴，參數相�
   assert.deepEqual(both.phone.map(c => c[1]), both.desktop.map(c => c[1]))
 })
 
+test('launchers 的參數：不帶參數時電腦送 { ids: null }、手機送 {}；帶陣列時兩邊都送 { ids: [...] }', async () => {
+  const none = await sendBoth(phoneImpls(), async t => { await t.launch.launchers() })
+  assert.deepEqual(none.desktop, [['relay_launchers', { ids: null }]])
+  assert.deepEqual(none.phone, [['android_launchers', {}]])
+  // sendBoth 經 JSON 複製會吃掉值為 undefined 的欄位，手機「不帶 ids」要看原始參數的鍵
+  await withFakeHost(async calls => {
+    await transportsFor(capsAndroid, phoneImpls()).launch.launchers()
+    assert.deepEqual(Object.keys(calls[0][1]), [], '手機不帶參數時連 ids 這個鍵都不送')
+  })
+  const some = await sendBoth(phoneImpls(), async t => { await t.launch.launchers(['l1', 'l2']) })
+  assert.deepEqual(some.desktop, [['relay_launchers', { ids: ['l1', 'l2'] }]])
+  assert.deepEqual(some.phone, [['android_launchers', { ids: ['l1', 'l2'] }]])
+})
+
+test('models：電腦把 vendor／force 送給 agent_models；手機沒有本機探測，什麼都不送、回 { models: null }', async () => {
+  const both = await sendBoth(phoneImpls(), async t => {
+    assert.equal(typeof t.models.agentModels, 'function')
+    const r = await t.models.agentModels({ vendor: 'pi', force: true })
+    if (t.kind === 'phone') assert.deepEqual(r, { models: null })
+  })
+  assert.deepEqual(both.desktop, [['agent_models', { vendor: 'pi', force: true }]])
+  assert.deepEqual(both.phone, [], '手機不送任何指令')
+})
+
 test('手機本人確認沒過就什麼都不送（取消與沒設鎖）', async () => {
   for (const r of ['cancel', 'no_lock']) {
     await withFakeHost(async calls => {
@@ -128,6 +152,9 @@ test('挑選：電腦拿電腦那份、手機拿手機那份（同一個物件�
   assert.equal(d.launch, DEFAULT_IMPLS.desktop.launch)
   assert.equal(p.partnerOps, DEFAULT_IMPLS.phone.partnerOps)
   assert.equal(p.launch, DEFAULT_IMPLS.phone.launch)
+  assert.equal(d.models, DEFAULT_IMPLS.desktop.models)
+  assert.equal(p.models, DEFAULT_IMPLS.phone.models)
+  assert.notEqual(d.models, p.models)
   assert.notEqual(d.partnerOps, p.partnerOps)
   assert.notEqual(d.relay, p.relay)
   assert.equal(transportKindOf(capsWeb), 'web')
@@ -165,8 +192,28 @@ test('接線：名單核心與手機啟動前段只經 transportsFor 取傳輸�
     assert.equal(importOf(read(f), 'mobileLaunchApi'), false, `${f} 不直接 import 手機的啟動實作`)
   }
   assert.match(read('pages/list/ops-transport.mjs'), /transportsFor\(capsDesktop\)/)
+  // 本機型號清單（#3185 4-3）：開新夥伴對話框經 ops-transport 的 modelsApi，不再直接用電腦的 transport.agentModels
+  assert.match(read('pages/list/ops-transport.mjs'), /models: modelsApi/)
+  assert.match(read('pages/list/partner-dialog.mjs'), /from '\.\/ops-transport\.mjs'/)
+  assert.doesNotMatch(read('pages/list/partner-dialog.mjs'), /\btransport\.agentModels\b/)
   for (const f of ['pages/list/buddy-menu.mjs', 'pages/list/launch-state.mjs', 'pages/list/ads-terms.mjs']) {
     assert.match(read(f), /from '\.\/ops-transport\.mjs'/, f)
     assert.doesNotMatch(read(f), /\btransport\.(launchers?|partnerOps?|partnerArchive|partnerUsageSince)\b/, `${f} 不再直接用電腦的 transport 做夥伴管理與啟動`)
+  }
+})
+
+// 還直送電腦 transport 的點（docs/唯一出口.md「依平台能力挑傳輸」那列有點名）：哪天搬走了，這裡會紅，提醒同步改那份文件並把這張清單拿掉
+const STILL_DIRECT = [
+  ['pages/list/list.html', /<partner-op-dialog[^>]*:api="transport"/, '夥伴操作對話框（partner-ops-ui.mjs）'],
+  ['pages/chat/chat.html', /:agent-api="transport"/, '聊天窗上方功能列 agentApi'],
+  ['lib/chat/chatpane/pane-usage.mjs', /props\.usageApi \|\| props\.agentApi/, '聊天窗用量 usageApi／agentApi'],
+  ['pages/list/chat-open.mjs', /createTaskManager\(\{ api: transport/, '工作管理員的 api'],
+  ['pages/list/ads-terms.mjs', /closeTermRun\(transport,/, 'closeTermRun(transport, …)'],
+]
+test('守門：清單裡的點還直送 transport；搬走了就要更新 docs/唯一出口.md 與這張清單', () => {
+  const doc = fs.readFileSync(fileURLToPath(new URL('../../../docs/唯一出口.md', import.meta.url)), 'utf8')
+  for (const [f, re, what] of STILL_DIRECT) {
+    assert.match(read(f), re, `${f}（${what}）已不再直送 transport：請把它從 docs/唯一出口.md 與 STILL_DIRECT 拿掉`)
+    assert.ok(doc.includes(f.split('/').pop()) || doc.includes(what.split('（')[0]), `docs/唯一出口.md 沒點名 ${f}`)
   }
 })

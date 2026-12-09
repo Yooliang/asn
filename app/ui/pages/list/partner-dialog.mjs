@@ -3,6 +3,7 @@
 import { PI_VIA_READY } from '../../lib/core/flags.mjs'
 import { plainMessage } from '../../lib/notice/plain-errors.mjs'
 import { transport } from '../../lib/core/tauri.mjs'
+import { modelsApi } from './ops-transport.mjs'
 import { MODEL_CATALOG, cliInstalled, defaultPartnerName, modelUiRow } from '../../lib/partner/partner.mjs'
 import { cwdChoices, mergeCwdLists, withPickedCwd } from '../../lib/launch/launch-prefs.mjs'
 import {
@@ -81,7 +82,7 @@ export const dlgAuto = computed(() => autoRunFor(dlgRow.value, {
 const launchModelViews = ref({})
 const remoteModelViews = ref({})
 // Codex 的型號代號走統一規則（後端 launch_model_plan 對 Codex 也只驗統一規則），不套切換模型的窄規則（narrow）
-const modelLoader = createModelLoader({ fetch: a => transport.agentModels(a), vendorLabel: v => (v === 'gemini' ? 'Gemini' : v === 'codex' ? 'Codex' : v), narrow: v => v !== 'codex', onChange: viewsSetter(launchModelViews) })
+const modelLoader = createModelLoader({ fetch: a => modelsApi.agentModels(a), vendorLabel: v => (v === 'gemini' ? 'Gemini' : v === 'codex' ? 'Codex' : v), narrow: v => v !== 'codex', onChange: viewsSetter(launchModelViews) })
 const remoteModelLoader = createModelLoader({
   where: 'remote', vendorLabel: v => (v === 'gemini' ? 'Gemini' : v),
   fetch: async ({ force, retry }) => { if (force || retry) await refreshLaunchers(); return remoteLaunchers.value[partnerDlg.node] ?? null },
