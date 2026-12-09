@@ -28,6 +28,9 @@ export const mobileGateProblems = src => {
     if (!/name: 手機畫面比對（彙總）/.test(gate)) p.push('彙總檢查名稱要固定')
     if (!/needs: \[changes, ui-shots-mobile\]/.test(gate)) p.push('彙總要 needs changes 與手機組')
     if (!/if: always\(\)/.test(gate)) p.push('彙總要 if: always()（分片失敗時也要紅，不能被略過）')
+    for (const [name, expr] of [['CHANGES', 'needs.changes.result'], ['RUN', 'needs.changes.outputs.run'], ['MOBILE', 'needs.ui-shots-mobile.result']]) {
+      if (!new RegExp(`^ {10}${name}: \\$\\{\\{ ${expr.replaceAll('.', '\\.')} \\}\\}$`, 'm').test(gate)) p.push(`彙總的環境變數 ${name} 必須接到 \${{ ${expr} }}（不准寫死）`)
+    }
     if (!/\[ "\$CHANGES" != "success" \]/.test(gate)) p.push('彙總：changes 結果必須是 success')
     if (!/\[ "\$RUN" = "true" \]/.test(gate) || !/\[ "\$MOBILE" = "success" \] \|\|/.test(gate)) p.push('彙總：run=true 時分片必須 success')
     if (!/\[ "\$RUN" = "false" \]/.test(gate) || !/\[ "\$MOBILE" = "skipped" \] \|\|/.test(gate)) p.push('彙總：run=false 時分片必須 skipped')
@@ -69,6 +72,10 @@ test('#3251 守門自我測試：拿掉或改鬆任一條件都要紅（改的�
   assert.ok(broken('[ "$MOBILE" = "success" ] ||', 'true ||') > 0, 'run=true 時不檢查分片成功')
   assert.ok(broken('[ "$MOBILE" = "skipped" ] ||', 'true ||') > 0, 'run=false 時不檢查分片略過')
   assert.ok(broken('[ "$CHANGES" != "success" ]', 'false') > 0, '不檢查 changes 成功')
+  assert.ok(broken('MOBILE: ${{ needs.ui-shots-mobile.result }}', 'MOBILE: success') > 0, 'MOBILE 寫死 success')
+  assert.ok(broken('CHANGES: ${{ needs.changes.result }}', 'CHANGES: success') > 0, 'CHANGES 寫死 success')
+  assert.ok(broken('RUN: ${{ needs.changes.outputs.run }}', 'RUN: false') > 0, 'RUN 寫死 false')
+  assert.ok(broken('MOBILE: ${{ needs.ui-shots-mobile.result }}', 'MOBILE: ${{ needs.changes.result }}') > 0, 'MOBILE 接到別的 needs')
   assert.ok(broken('needs: [changes, ui-shots-mobile]', 'needs: ui-shots-mobile') > 0, '彙總沒等 changes')
   assert.ok(broken('echo "無法辨識的判斷輸出：$RUN"\n            exit 1', 'echo "無法辨識的判斷輸出：$RUN"') > 0, '未知輸出值不紅')
   assert.ok(broken('沒動到共用畫面路徑，略過手機畫面比對', '略過') > 0, '略過時沒講明')
