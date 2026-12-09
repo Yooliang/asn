@@ -9,7 +9,7 @@ import { OLD_FILE, PAST, acts, att, backend, cardSub, clickCard, file, mountPane
 import { jsSource } from '../helpers/js-module.mjs'
 import { assertNoEl } from '../helpers/render.mjs'
 
-const md =(o = {}) => file('88888888-8888-4888-8888-888888888888', '交接說明.md', { mime: 'text/markdown', bytes: 2_000, ...o })
+const md = (o = {}) => file('88888888-8888-4888-8888-888888888888', '交接說明.md', { mime: 'text/markdown', bytes: 2_000, ...o })
 const urlOf = (body, mime = 'text/markdown') => `data:${mime};base64,${Buffer.from(body).toString('base64')}`
 const TEXT_MD = '# 交接說明\n\n- 先看**這段** :)\n- [倉庫](https://github.com/Yooliang/asn)\n\n<script>window.__x = 1</script>\n\n![圖](https://example.com/a.png)\n'
 

@@ -86,9 +86,9 @@ test('U1 事件：開關、下拉、輸入框在確認時才送出；Enter 會�
     assert.equal(inp.getAttribute('enterkeyhint'), 'send'); assert.equal(inp.getAttribute('inputmode'), 'numeric'); assert.equal(inp.getAttribute('maxlength'), '5')
     await x.trigger(inp, 'input', { value: '12' }); assert.deepEqual(x.emitted('update:modelValue'), [['12']])
     assert.equal(x.emitted('change').length, 0, '還沒確認就不送 change')
-    inp.focus(); assert.equal(x.document.activeElement, inp)
+    inp.focus(); assert.ok(x.document.activeElement === inp, '聚焦後焦點在輸入框')
     await x.trigger(inp, 'keydown', { key: 'Enter' })
-    assert.notEqual(x.document.activeElement, inp, '按 Enter 後失焦')
+    assert.ok(x.document.activeElement !== inp, '按 Enter 後失焦')
   } finally { x.unmount() }
   const b = mountComponent(AsnPartButton, { state: 'busy' }, { slots: { default: () => '走' } })
   try {

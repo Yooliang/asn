@@ -71,6 +71,54 @@ test('掃描器的零件：切參數只切頂層逗號，字串與括號裡的�
   assert.equal(isElementExpr("m.find('.a, .b')"), true)
   assert.equal(isElementExpr("m.find(sel => sel.ok)"), false)
   assert.equal(isElementExpr("find('x')"), false, '單獨的 find 函式不是元素查詢')
+  assert.equal(isElementExpr('drawer(m)'), false, '不知道 drawer 是什麼就不算')
+  assert.equal(isElementExpr('drawer(m)', new Set(['drawer'])), true, '本檔宣告過會回傳元素的輔助函式才算')
+})
+
+test('掃描器：取元素的屬性（父層、前後兄弟、焦點元素）拿來互比也抓；取了屬性之後才比的不算', () => {
+  const bad = [
+    "assert.equal(err.parentElement, body.parentElement, '同一層')",
+    'assert.equal(err.previousElementSibling, body)',
+    "assert.equal(err.nextElementSibling, foot, '緊接在前面')",
+    'assert.equal(x.document.activeElement, inp)',
+    "assert.notEqual(x.document.activeElement, inp, '失焦')",
+    'assert.equal(el.firstElementChild, null)',
+    'assert.equal(el?.parentElement, null)',
+  ]
+  for (const s of bad) assert.equal(scanDomAsserts(s).length, 1, `要抓到：${s}`)
+  const fine = [
+    "assert.equal(err.parentElement.className, 'gs-wrap')",
+    "assert.ok(err.nextElementSibling === foot, '緊接在按鈕列前面')",
+    "assert.equal(x.document.activeElement.tagName, 'INPUT')",
+    "assert.equal(x.document.activeElement?.id, 'a')",
+  ]
+  for (const s of fine) assert.deepEqual(scanDomAsserts(s), [], `不該抓：${s}`)
+})
+
+test('掃描器：本檔的輔助函式回傳元素，拿它的結果去比也抓（單行箭頭、區塊 return、function、再包一層）', () => {
+  const hit = [
+    ["const drawer = m => m.find('.m-ops')", "assert.equal(drawer(m), null, '沒開')"],
+    ["const drawer = (m) => m.find('.m-ops') // 回傳元素", 'assert.equal(drawer(t.m), null)'],
+    ["const drawer = async (m) => { await m.nextTick(); return m.find('.m-ops') }", 'assert.equal(drawer(m), null)'],
+    ["function drawer(m) { return m.find('.m-ops') }", 'assert.equal(drawer(m), null)'],
+    ["function drawer(m) {\n  const s = 1\n  return m.querySelector('.m-ops')\n}", 'assert.notEqual(drawer(m), null)'],
+    ["const rows = m => m.findAll('.m-ops-item')", 'assert.deepEqual(rows(m), [])'],
+    ["const drawer = m => m.find('.m-ops')\nconst box = s => drawer(s.m)", 'assert.equal(box(s), null)'],
+    ["const drawer = m => m.find('.m-ops')", 'assert.equal(a, drawer(m))'],
+  ]
+  for (const [def, use] of hit) assert.equal(scanDomAsserts(`${def}\n${use}`).length, 1, `要抓到：${def} → ${use}`)
+  const fine = [
+    ["const drawer = m => m.find('.m-ops')", "assert.ok(drawer(m), '抽屜升起')"],
+    ["const drawer = m => m.find('.m-ops')", "assert.equal(drawer(m).textContent, '好')"],
+    ["const label = m => m.find('.x').textContent", "assert.equal(label(m), '好')"],
+    ["const count = m => m.findAll('li').length", 'assert.equal(count(m), 3)'],
+    ["const names = m => m.findAll('li').map(e => e.textContent)", "assert.deepEqual(names(m), ['a'])"],
+    ["const drawer = m => m.find('.m-ops')", 'assert.equal(other(m), null)'],
+    ["const drawer = m => m.find('.m-ops')", 'assert.equal(x.drawer(m), null)'],
+    ["// const drawer = m => m.find('.m-ops')", 'assert.equal(drawer(m), null)'],
+    ["const drawer = m => m.find('.m-ops')", "assertNoEl(m, '.m-ops')"],
+  ]
+  for (const [def, use] of fine) assert.deepEqual(scanDomAsserts(`${def}\n${use}`), [], `不該抓：${def} → ${use}`)
 })
 
 test('整個 app/test 沒有任何把元素交給斷言比對的寫法（要是紅了：改用 assertNoEl／assert.ok）', () => {

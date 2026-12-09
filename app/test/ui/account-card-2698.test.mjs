@@ -108,7 +108,7 @@ test('#2698 只有一種額度：沒有橫條、也不留空位（左欄裡沒�
   withCard(cardOf([win('w43200', 92, 70, 4)]), m => {
     assert.equal(m.find('.asn-acct-qname').textContent, '30 天')
     assertNoEl(m, '.asn-acct-five')
-    assert.equal(m.findAll('.asn-acct-quota > *').length, 3,'只有圓環、額度名稱、重置時間')
+    assert.equal(m.findAll('.asn-acct-quota > *').length, 3, '只有圓環、額度名稱、重置時間')
   })
 })
 
