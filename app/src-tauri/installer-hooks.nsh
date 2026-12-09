@@ -104,6 +104,8 @@
 !macroend
 
 !macro NSIS_HOOK_POSTUNINSTALL
+  ; 裝完留下的「剛裝過」記號：新版沒開過就解除安裝時，不刪的話安裝資料夾會因為多一個檔案而清不乾淨
+  Delete "$INSTDIR\asn-installed"
   Delete "$INSTDIR\asn-cli.old"
   Delete "$INSTDIR\asn-askpass.old"
   Delete "$INSTDIR\wezterm\*.old*"

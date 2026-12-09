@@ -9,12 +9,29 @@ import { fileURLToPath } from 'node:url'
 const SRC = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../src-tauri/src')
 const code = rel => fs.readFileSync(path.join(SRC, rel), 'utf8').split(/\r?\n/).filter(l => !l.trim().startsWith('//')).join('\n')
 
+// 取出 `fn name(...) ... { ... }` 的函式本體（用大括號配對，不依賴簽名長相；字串裡的 {e} 這類成對大括號不影響）
+function fnBody(src, name) {
+  const at = src.search(new RegExp(`fn ${name}\\(`))
+  assert.ok(at >= 0, `找不到 fn ${name}`)
+  const open = src.indexOf('{', at)
+  let depth = 0
+  for (let i = open; i < src.length; i++) {
+    if (src[i] === '{') depth++
+    else if (src[i] === '}' && --depth === 0) return src.slice(open, i + 1)
+  }
+  assert.fail(`fn ${name} 的大括號沒有配成對`)
+}
+
 test('開機只走 crash_notice::on_start：不另外直接呼叫 note_start，ASN 自己重開（--after-pid）不算意外', () => {
   const lib = code('lib.rs')
   assert.match(lib, /guard::crash_notice::on_start\([^;]*after_pid\(&args\)\.is_some\(\)/, '開機走 on_start，並帶 --after-pid 的判斷')
   assert.doesNotMatch(lib, /note_start\(/, '直接呼叫 note_start 會繞過先判定再清痕跡的順序')
   const cn = code('guard/crash_notice.rs')
-  assert.match(cn, /fn on_start\([^)]*\)[^{]*\{[^}]*boot\(/, 'on_start 交給 boot')
+  assert.match(fnBody(cn, 'on_start'), /\bboot\(/, 'on_start 交給 boot')
+  const boot = fnBody(cn, 'boot')
+  const judge = boot.indexOf('mark_if_crashed('), clear = boot.indexOf('note_start(')
+  assert.ok(judge >= 0 && clear >= 0, 'boot 有判定也有 note_start')
+  assert.ok(judge < clear, '判定要在 note_start 之前，不然心跳檔已被蓋掉（行為由 Rust 測試真的跑一遍守，這裡擋有人改順序又改測試）')
   assert.match(cn, /INSTALLED_FILE/, '安裝程式裝完的記號有被看')
 })
 

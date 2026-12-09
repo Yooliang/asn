@@ -142,6 +142,18 @@ fn 刪檔刪不掉要記一行_本來就不在不算() {
 }
 
 #[test]
+fn 開機_剛裝過的記號刪不掉_記一行不當機_心跳照常換成自己() {
+    let exe = tempfile::tempdir().unwrap();
+    // 記號的位置是個資料夾：刪不掉（和唯讀、被占用同樣是「刪檔失敗」）
+    std::fs::create_dir(exe.path().join(INSTALLED_FILE)).unwrap();
+    let d = crashed_dir(NOW - 1000);
+    let l = RefCell::new(Vec::<String>::new());
+    boot(d.path(), 7, false, Some(exe.path()), NOW, |s| l.borrow_mut().push(s.to_string()));
+    assert!(l.borrow().iter().any(|s| s.starts_with("安裝完成的記號刪不掉（")), "刪不掉要記一行：{:?}", l.borrow());
+    assert_eq!(read_alive(d.path()), Some(Alive { pid: 7, t: NOW }), "刪不掉也照常 note_start，心跳換成這個新程序");
+}
+
+#[test]
 fn 安裝程式掛勾_裝完留剛裝過的記號_寫不進去不擋安裝_檔名一致() {
     let nsh = include_str!("../../../installer-hooks.nsh").replace("\r\n", "\n");
     let start = nsh.find("!macro NSIS_HOOK_POSTINSTALL\n").expect("少了 NSIS_HOOK_POSTINSTALL");
@@ -154,6 +166,10 @@ fn 安裝程式掛勾_裝完留剛裝過的記號_寫不進去不擋安裝_檔�
     assert!(post[open..].contains("${IfNot} ${Errors}") && post[open..].contains("ClearErrors"), "開不了只是不寫，結束前把錯誤旗標清掉，不擋安裝");
     assert!(!post.contains("MessageBox") && !post.contains("Abort"), "寫不進去不跳框、不中止");
     assert!(post.contains(&format!("Delete \"$INSTDIR\\{INSTALLING_FILE}\"")), "守護用的安裝中記號照舊裝完就刪（不受影響）");
+    // 新版沒開過就解除安裝：剛裝過的記號也要刪，不然安裝資料夾清不乾淨
+    let start = nsh.find("!macro NSIS_HOOK_POSTUNINSTALL\n").expect("少了 NSIS_HOOK_POSTUNINSTALL");
+    let rest = &nsh[start..];
+    assert!(rest[..rest.find("!macroend").unwrap()].contains(&format!("Delete \"$INSTDIR\\{INSTALLED_FILE}\"")), "解除安裝時刪剛裝過的記號");
 }
 
 #[test]
