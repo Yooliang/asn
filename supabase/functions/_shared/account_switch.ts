@@ -54,7 +54,10 @@ export function cleanEmail(v: unknown): string | null {
 export type QuotaWindow = { name: string; left_pct: number; resets_at: string | null; read_at: string };
 export type SubState = "active" | "lapsed" | "unknown";
 const SUB_STATES = new Set<string>(["active", "lapsed", "unknown"]);
-export type ReportedAccount = { vendor: "claude" | "codex" | "grok" | "gemini" | "minimax"; email: string; plan: string; current: boolean; extra?: true; login_failed?: true; login_incomplete?: true; sub_state?: SubState; usable_at?: string; five_hour_pct?: number; weekly_pct?: number; reset_at?: string; five_reset_at?: string; week_reset_at?: string; at?: string; windows?: QuotaWindow[] };
+// 額度讀不到的原因（#3196）：只有「這台目前登入的那個 Claude 帳號」那一列、額度讀不到時才帶，只收這四個值
+export type QuotaFail = "timeout" | "rate_limited" | "login_expired" | "unavailable";
+const QUOTA_FAILS = new Set<string>(["timeout", "rate_limited", "login_expired", "unavailable"]);
+export type ReportedAccount = { vendor: "claude" | "codex" | "grok" | "gemini" | "minimax"; email: string; plan: string; current: boolean; extra?: true; login_failed?: true; login_incomplete?: true; sub_state?: SubState; usable_at?: string; quota_fail?: QuotaFail; quota_ok_at?: string; five_hour_pct?: number; weekly_pct?: number; reset_at?: string; five_reset_at?: string; week_reset_at?: string; at?: string; windows?: QuotaWindow[] };
 
 // 剩餘額度（#228，全部選填）：five_hour_pct／weekly_pct 是 0～100 的剩餘百分比，reset_at 是重置時間，at 是那台電腦記下數字的時間。
 // five_reset_at／week_reset_at（#374，選填）：兩條各自的重置時間（reset_at 是舊的、兩條共用一個，照收）。
@@ -168,8 +171,12 @@ function parseAccount(a: Json): ReportedAccount | string {
   const cleaned = allowed ? parsed.filter((w) => allowed.has(w.name)) : parsed;
   const windows = cleaned.length ? { windows: cleaned } : {};
   const usable = a.vendor === "claude" ? parseUsableAt(a.usable_at) : null;
+  // 額度讀不到的原因（#3196）：只收 claude；值不在四個白名單內就把這組欄位丟掉（不退回整列）；quota_ok_at 只在有 quota_fail 時才收，格式與範圍同 usable_at。
+  // 「只在有問題時才帶，沒帶就是恢復」：資料庫每次整列覆寫，所以這裡不沿用上次的值
+  const quotaFail = a.vendor === "claude" && typeof a.quota_fail === "string" && QUOTA_FAILS.has(a.quota_fail) ? (a.quota_fail as QuotaFail) : null;
+  const quotaOkAt = quotaFail ? parseUsableAt(a.quota_ok_at) : null;
   // 額外帳號（只有 Claude）：不在這台的帳號庫，不能切換，所以不進舊表，只進帳號列表
-  return { vendor: a.vendor, email, plan, current: a.current === true, ...(a.extra === true && a.vendor === "claude" ? { extra: true as const } : {}), ...(a.login_failed === true ? { login_failed: true as const } : {}), ...(a.login_incomplete === true ? { login_incomplete: true as const } : {}), ...(a.sub_state != null ? { sub_state: a.sub_state as SubState } : {}), ...(usable ? { usable_at: usable } : {}), ...(a.vendor === "claude" ? parseQuota(a) : {}), ...windows };
+  return { vendor: a.vendor, email, plan, current: a.current === true, ...(a.extra === true && a.vendor === "claude" ? { extra: true as const } : {}), ...(a.login_failed === true ? { login_failed: true as const } : {}), ...(a.login_incomplete === true ? { login_incomplete: true as const } : {}), ...(a.sub_state != null ? { sub_state: a.sub_state as SubState } : {}), ...(usable ? { usable_at: usable } : {}), ...(quotaFail ? { quota_fail: quotaFail, ...(quotaOkAt ? { quota_ok_at: quotaOkAt } : {}) } : {}), ...(a.vendor === "claude" ? parseQuota(a) : {}), ...windows };
 }
 export function parseReportEntries(b: Json): ParsedReport | null {
   if (!b || typeof b !== "object" || !Array.isArray(b.accounts) || b.accounts.length > MAX_ACCOUNTS) return null;

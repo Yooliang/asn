@@ -3,6 +3,8 @@
 // 後台回傳（supabase/migrations/20261029100000_acct_roster.sql 的 asn_relay_acct_roster）：
 //   { now, accounts: [{ vendor, account, plan, windows:[{ name, left_pct, resets_at, read_at, read_node }], seen_at, seen_node, nodes:[{ node, current, reported_at }] }] }
 //   windows 空陣列＝沒有額度資料；nodes 空陣列＝目前沒有任何一台還在回報它（後台保留 30 天）。
+//   nodes[] 每台另有 login_failed、login_incomplete、sub_state；某台額度讀不到時多 quota_fail（timeout／rate_limited／login_expired／unavailable）與選填的 quota_ok_at
+//   （該台最後一次成功讀到額度的時間，UTC 到秒的 ISO 字串）。沒有問題時這兩個鍵不存在（#3196）。
 // 後台沒部署、沒登入、回錯（404／forbidden）時一律當「沒有列表」（null），畫面退回各設備自己回報的數字。
 import { deviceNameOf } from '../device/device-known.mjs'
 import { agoText } from './cloud-invite.mjs'
@@ -34,6 +36,8 @@ const VENDOR_NAME = { claude: 'Claude', codex: 'OpenAI（Codex）', gemini: 'Gem
 const NO_WINDOW_TEXT = { codex: 'codexOff', gemini: 'geminiOff' }
 
 const time = v => { const t = Date.parse(typeof v === 'string' ? v : ''); return Number.isFinite(t) ? t : null }
+// 毫秒時間 → 「3 天前」「5 小時前」（沒有時間回空字串）。「我的帳號」的額度時間與設備列的「最後成功」共用這一個組字
+const agoFrom = (at, now) => (Number.isFinite(at) ? agoText(new Date(at).toISOString(), now) : '')
 const keyOf = (vendor, account) => `${String(vendor ?? '').toLowerCase()}\n${String(account ?? '').trim().toLowerCase()}`
 
 /** 後台回的是不是一份能用的列表（有 accounts 陣列、沒有 error） */
@@ -109,7 +113,7 @@ function rosterQuotaInner(entry, { nodeLabel = node => unnamedLabelOf(node), now
   // 看不出有沒有設備還在回報，所以不當成「沒有設備在回報」
   const gone = entry?.vendor !== 'gemini' && entry?.vendor !== 'minimax' && (!Array.isArray(entry?.nodes) || entry.nodes.length === 0)
   const readNodesOf = list => [...new Set(list.map(w => w.node).filter(Boolean))]   // 這幾窗是哪幾台讀的（設備按鈕上標藍線用）
-  const agoOf = at => (at != null ? agoText(new Date(at).toISOString(), now) : '')   // 「3 天前」（「我的帳號」卡片帳號後面的括號用，不加「讀的」）
+  const agoOf = at => agoFrom(at, now)   // 「3 天前」（「我的帳號」卡片帳號後面的括號用，不加「讀的」）
   const stamp = (at, node) => {
     const ago = agoOf(at)
     const when = ago && gone ? `${ago}讀的` : ago
@@ -247,7 +251,17 @@ export function rosterView(roster, opts = {}) {
   return { title: ROSTER_TEXT.title, empty: vendors.length ? '' : ROSTER_TEXT.empty, vendors }
 }
 
-/** 這個帳號用在哪幾台：後台 nodes（目前還有在回報它的設備）→ [{ node, label, current }]，使用中的排前面 */
+// 某一台讀不到額度的原因（#3196）：後台 nodes[].quota_fail 四選一，各自一句白話（字在 account-quota.mjs 的 QUOTA_LINES）
+const QUOTA_FAIL_TEXT = Object.freeze({ timeout: QUOTA_LINES.failTimeout, rate_limited: QUOTA_LINES.failRateLimited, login_expired: QUOTA_LINES.failLoginExpired, unavailable: QUOTA_LINES.failUnavailable })
+const QUOTA_FAIL_CODES = Object.keys(QUOTA_FAIL_TEXT)
+/** 後台的 quota_fail → 四種之一；沒帶、空字串、不是字串＝這台沒問題（回空字串）；後台之後多一種這邊還不認得的字串，當作「其他」（unavailable），免得有問題卻沒說 */
+const quotaFailOf = v => { const s = typeof v === 'string' ? v.trim() : ''; return !s ? '' : QUOTA_FAIL_CODES.includes(s) ? s : 'unavailable' }
+
+/**
+ * 這個帳號用在哪幾台：後台 nodes（目前還有在回報它的設備）→ [{ node, label, current }]，使用中的排前面。
+ * 某台回報了額度讀不到（quota_fail）時，那一格另外帶 quotaFail 與 quotaOkAt（最後成功讀到的時間，毫秒；後台沒給或解析不了就沒有這個鍵）；
+ * 沒回報問題的台一個鍵都不多，形狀和 #3196 之前逐字相同。
+ */
 function usedOnOf(e, opts) {
   const label = typeof opts?.nodeLabel === 'function' ? opts.nodeLabel : () => ''
   const seen = new Set()
@@ -256,7 +270,12 @@ function usedOnOf(e, opts) {
     const node = typeof n?.node === 'string' ? n.node : ''
     if (!node || seen.has(node)) continue
     seen.add(node)
-    list.push({ node, label: label(node) || unnamedLabelOf(node), current: n.current === true })
+    const fail = quotaFailOf(n.quota_fail)
+    const okAt = time(n.quota_ok_at)
+    list.push({
+      node, label: label(node) || unnamedLabelOf(node), current: n.current === true,
+      ...(fail ? { quotaFail: fail, ...(okAt != null ? { quotaOkAt: okAt } : {}) } : {}),
+    })
   }
   return list.sort((a, b) => Number(b.current) - Number(a.current))   // 使用中的排前面，其餘保持後台給的順序（不依語系排，免得不同機器順序不一樣）
 }
@@ -328,16 +347,27 @@ function rowStateOf(d, v, has, vendor, isCurrent, vendors) {
   return { state: 'blocked', reason: count < 2 ? DEVICE_BLOCK_REASON.single : DEVICE_BLOCK_REASON.unknown }
 }
 
+/** usedOn 的一格（usedOnOf 的輸出）→ 設備列上額度讀不到的一句：「原因，最後成功讀到是 N 小時前」；沒有問題回空字串，沒有最後成功時間就只寫原因（#3196） */
+function quotaNoteOf(u, now) {
+  const code = typeof u?.quotaFail === 'string' ? u.quotaFail : ''
+  if (!QUOTA_FAIL_CODES.includes(code)) return ''
+  const ago = agoFrom(u.quotaOkAt, now)
+  return ago ? `${QUOTA_FAIL_TEXT[code]}，${QUOTA_LINES.lastOk} ${ago}` : QUOTA_FAIL_TEXT[code]
+}
+
 /**
  * 帳號卡的「用在哪幾台」：一台一列（#2111 ②、#2110、#1858，電腦與手機共用這一個函式）。
  * devices＝設備樹（{ key, label, self, hidden, removed, phone, kind, vendors }）；usedOn＝後台回報的 [{ node, label, current }]；
  * opts.switchingNode＝正在切換的那台（該列顯示「切換中…」）；opts.vendors＝這個平台能切換的服務（預設 Claude、Grok；手機只有 Claude）。
- * 回 [{ node, label, self, current, state: 'current'|'switch'|'busy'|'blocked', reason }]，使用中的排前面。
+ * 回 [{ node, label, self, current, state: 'current'|'switch'|'busy'|'blocked', reason, quotaNote? }]，使用中的排前面。
  * 不列：設備代號在設備樹找不到的舊紀錄、已隱藏、已永久移除、沒登入這個帳號的設備。
  * 本機以本機帳號庫（設備樹裡本機自己的帳號）為準：它說在用就是「使用中」，不管後台列表怎麼說。
+ * 某台回報了額度讀不到（usedOn 那一格有 quotaFail，#3196）：那一列多一個 quotaNote，寫白話原因與最後成功的時間（opts.now＝現在，預設系統時間）；
+ * 沒回報問題的台沒有這個鍵；離線中的列不加（不拿舊回報說話）；已經寫了「登入已失效」的列不再重複寫登入過期。
  */
 export function accountDeviceRows(devices, vendor, email, usedOn, opts = {}) {
   const mail = String(email ?? '').trim().toLowerCase()
+  const now = Number.isFinite(opts.now) ? opts.now : Date.now()
   const used = new Map((Array.isArray(usedOn) ? usedOn : []).filter(u => u && typeof u.node === 'string' && u.node).map(u => [u.node, u]))
   const rows = []
   for (const d of inDevicePageOrder(devices)) {
@@ -358,14 +388,17 @@ export function accountDeviceRows(devices, vendor, email, usedOn, opts = {}) {
     const st = offline ? { state: 'offline', reason: '' } : rowStateOf(d, v ?? { accounts: [] }, has, vendor, current, Array.isArray(opts.vendors) ? opts.vendors : ['claude', 'grok'])
     const busy = st.state !== 'current' && st.state !== 'offline' && opts.switchingNode === d.key
     const label = d.label || u?.label || unnamedLabelOf(d.key)
+    const quotaNote = offline ? '' : quotaNoteOf(u, now)
     // 登入失效（#1960）：沿用各台帳號回報裡的旗標（device-tree 的 loginFailed）；能不能從這裡替它重新登入看設備樹算好的 relogin 入口（本機／別台）
     if (vendor === 'claude' && has?.loginFailed === true) {
       const kind = v?.relogin?.kind === 'local' || v?.relogin?.kind === 'remote' ? v.relogin.kind : ''
-      rows.push({ node: d.key, label, self: d.self === true, current, loginFailed: true, relogin: kind, state: kind ? 'relogin' : 'expired', look: kind ? 'relogin' : 'expired', reason: kind ? LOGIN_LOST_TEXT.row : LOGIN_LOST_TEXT.rowElsewhere })
+      // 這一列已經寫了「登入已失效」，額度那邊說的登入過期是同一件事，不再重複寫（其他原因照寫）
+      const note = u?.quotaFail === 'login_expired' ? '' : quotaNote
+      rows.push({ node: d.key, label, self: d.self === true, current, loginFailed: true, relogin: kind, state: kind ? 'relogin' : 'expired', look: kind ? 'relogin' : 'expired', reason: kind ? LOGIN_LOST_TEXT.row : LOGIN_LOST_TEXT.rowElsewhere, ...(note ? { quotaNote: note } : {}) })
       continue
     }
     const state = busy ? 'busy' : st.state
-    rows.push({ node: d.key, label, self: d.self === true, current, state, look: rowLook(state), reason: busy ? '' : st.reason })
+    rows.push({ node: d.key, label, self: d.self === true, current, state, look: rowLook(state), reason: busy ? '' : st.reason, ...(quotaNote ? { quotaNote } : {}) })
   }
   return rows   // 順序＝「設備」頁的順序（這台第一，其餘照設備頁），每張帳號卡一致；使用中的不再排前面（#2111 ⑥）
 }

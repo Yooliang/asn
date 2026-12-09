@@ -27,7 +27,7 @@ export const AsnAccountCard = {
   props: {
     vendor: { type: String, required: true },
     acct: { type: Object, required: true },                                      // 一個帳號（rosterView 的一列：account、plan、quota、subLapsed…）
-    rows: { type: Array, default: () => [] },                                    // 這個帳號的設備列（accountDeviceRows 的結果）
+    rows: { type: Array, default: () => [] },                                    // 這個帳號的設備列（accountDeviceRows 的結果；某台額度讀不到時那一列帶 quotaNote，畫在名稱與鈕那一行的下面）
     loginLost: { type: Boolean, default: false },                                // 有哪一台登入失效（accountLoginLost）
     busy: { type: Boolean, default: false },                                     // 有動作進行中：「切換」「重新登入」都不能按
     layout: { type: String, default: 'split' },                                  // split＝電腦、stack＝手機（填別的值一律當 split）
@@ -101,6 +101,7 @@ export const AsnAccountCard = {
             <asn-button fixed class="dv-devbtn" v-if="b.state !== 'expired' && b.state !== 'relogin'" :state="b.look === 'switch' ? '' : b.look" :disabled="b.state !== 'switch' || busy" :aria-describedby="b.reason ? whyId(b) : null" @click="$emit('switch', b)">{{ DEVICE_ROW_TEXT[b.state] }}</asn-button>
             <asn-button fixed class="dv-devbtn dv-relogin-btn" :state="b.state" v-else-if="b.state === 'relogin'" :disabled="busy || reloginDisabled(b)" @click="$emit('relogin', b)">{{ LOGIN_LOST_TEXT.button }}</asn-button>
           </div>
+          <small class="asn-acct-quotafail" v-if="b.quotaNote">{{ b.quotaNote }}</small>
           <slot name="dev-extra" :b="b"></slot>
           <span :class="['dv-devres', resultOf(b.node).phase]" role="status" v-if="resultOf(b.node)">{{ resultOf(b.node).text }}</span>
         </div>

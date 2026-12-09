@@ -59,6 +59,8 @@
 .asn-acct-age:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .asn-acct-bubble{position:absolute;left:0;bottom:calc(100% + 4px);z-index:5;padding:3px 8px;border-radius:4px;background:var(--kit-toast-bg);color:var(--kit-toast-fg);font-size:var(--fs-1);white-space:nowrap;pointer-events:none;box-shadow:var(--shadow-pop)}
 .asn-acct-reason{font-size:var(--fs-1);color:var(--muted)}
+/* 這台額度讀不到（#3196）：名稱與鈕那一行的下面多一行灰色小字（原因＋最後成功時間），整句寬度用滿、窄螢幕換行；是一般說明，不用紅字 */
+.asn-acct-quotafail{display:block;margin-top:2px;font-size:var(--fs-1);line-height:1.4;color:var(--muted);overflow-wrap:anywhere}
 .asn-acct .dv-devbtn{flex:none;margin-left:auto}
 /* 卡片窄到放不下兩欄（窗子拖到很窄、右邊窗格只剩一小條）：上下疊，圓環在上、設備列在下，什麼都不超出卡片 */
 @container (max-width: 280px){

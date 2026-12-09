@@ -132,6 +132,25 @@ pub fn with_sub_state(mut attempts: Vec<Value>, login_email: Option<&str>, sub: 
     attempts
 }
 
+/// 額度讀不到的原因（#3196）：只在「使用中那個 Claude 帳號」那列帶 `quota_fail`（timeout／rate_limited／login_expired／unavailable），
+/// 有最後成功時間再帶 `quota_ok_at`（UTC、到秒，同 `usable_at`）。手機帳號頁據此對該台寫白話原因。
+/// - 語意是「只有出問題才帶，沒帶就是恢復」（跟 `login_failed` 一樣；不學 `sub_state` 的沿用上次）：後台每次回報整列覆寫，恢復後欄位自然消失。
+/// - 沒有讀不到（`None`）就原樣回傳，回報跟以前逐字相同。
+/// - 舊後台會把這兩個鍵丟掉、不退回整份，所以每一份（含退路）都帶，不必多送一輪。
+pub fn with_quota_fail(mut attempts: Vec<Value>, fail: Option<&crate::claude_quota::FailReport>) -> Vec<Value> {
+    let Some(f) = fail else { return attempts };    for a in attempts.iter_mut() {
+        for r in a["accounts"].as_array_mut().into_iter().flatten() {
+            if r["vendor"] == "claude" && r["email"].as_str().is_some_and(|e| e.eq_ignore_ascii_case(&f.email)) {
+                r["quota_fail"] = json!(f.fail.wire());
+                if let Some(ms) = f.ok_at_ms {
+                    r["quota_ok_at"] = json!(crate::quota_core::iso_secs(ms));
+                }
+            }
+        }
+    }
+    attempts
+}
+
 pub(super) fn sub_state_str(sub: Sub) -> Option<&'static str> {
     match sub {
         Sub::Active => Some("active"),

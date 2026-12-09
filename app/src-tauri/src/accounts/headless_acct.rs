@@ -109,7 +109,7 @@ async fn report_loop(relay: Arc<Relay>, log: Arc<BridgeLog>) {
                 }
                 *last.lock().unwrap_or_else(|e| e.into_inner()) = now;
             }
-            let r = crate::acct_remote::report(&relay, &accounts, None, &HashMap::new(), &[], &[], &[], false, (None, Sub::Unknown), &|l| log.line(&l)).await;
+            let r = crate::acct_remote::report(&relay, &accounts, None, &HashMap::new(), &[], &[], &[], false, (None, Sub::Unknown), None, &|l| log.line(&l)).await;
             if let Some(l) = report_log.lock().unwrap_or_else(|e| e.into_inner()).line(&r) {
                 log.line(&l);
             }
