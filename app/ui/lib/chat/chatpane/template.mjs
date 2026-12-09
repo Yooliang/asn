@@ -1,10 +1,12 @@
 // 對話區的模板字串（#2479 清債，只搬不改）：原本是 chatpane.mjs 裡 ChatPane 的 template，跳脫字元與 ${} 原樣保留。
 export const CHATPANE_TEMPLATE = `
-<div class="pane chatpane" :class="classes" v-if="friend">
+<open-wait-pane v-if="friend && friend.pending" :friend="friend" :friends="hintNames" :self-node="selfNode" :api="termViewApi" :event-hub="eventHub" :active="active"></open-wait-pane>
+<div class="pane chatpane" :class="classes" v-else-if="friend">
+  <open-wait-pane v-if="friend.entryKind === 'process'" :friend="friend" :friends="hintNames" :self-node="selfNode" :api="termViewApi" :event-hub="eventHub" :active="active" @term="v => { waitTermOn = v }"></open-wait-pane>
   <action-bar :friend="friend" :self-node="selfNode" :api="agentApi" ref="abEl" :op-line="true" @op-note="onOpNote" :active="active" :callable="!!call && !callApi" :term="termBar" v-if="!noBar && !isNotice && (!isRoom || opsItems.length || groupItems.length)" :ops="opsItems" :group="groupItems" :pi-models-for="piModelsFor" @ops="pickMenu" @call="startCall" @term="toggleTerm" :avatar="friendAv" :skin="skin" :show-back="showBack" @back="$emit('back')" @member="jumpMember"></action-bar>
   <p class="term-reopen-note term-stuck-note" v-if="!noBar && !isRoom && stuckNoteText" role="note">{{ stuckNoteText }}</p>
   <p class="term-reopen-note term-confirm-note" v-if="confirmNote" role="note">{{ confirmNote }}</p>
-  <div class="chatpane-body">
+  <div class="chatpane-body" v-show="!waitTermOn">
   <div class="chatpane-main">
   <term-view v-if="termShown" ref="tvEl" @unsent="restoreDraft" @used="onTermUsed":api="termViewApi" :event-hub="eventHub" :partner-id="termPartnerId" :name="termViewName" :active="active" :keep="viewActive === null"></term-view>
   <remote-view v-if="remoteShown && !typingShown" ref="rvEl" :ended-note="typingEndedNote" :api="remoteViewApi" :event-hub="eventHub" :node="friend.node" :name="termViewName" :machine="friend.device || friend.machine || friend.nodeName || ''" :active="remoteLive" :bar-inline="false" @cancel="showMsgs" @status="s => setRemoteBar('view', s)" @started="$emit('remote-started', $event)" @ended="$emit('remote-ended')" @screen="onRemoteScreen"></remote-view>

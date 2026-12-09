@@ -1,7 +1,7 @@
 //! 遠端開 Claude 視窗（第三段）：設計見 docs/relay/LAUNCHER.md。
 //! - 摘要（profile 名與標籤、cwd 白名單、每小時上限；**不含指令**）附在名單回報，別台的「開新夥伴」才有下拉選單；
 //! - 門鈴／輪詢時 `launch_pending` 取走待辦 → 執行前再驗一次（profile、名字格式、不重名、cwd 白名單、每小時上限）
-//!   → 開視窗（含自動信任資料夾）→ 等它出現在 `~/.claude/sessions`（30 秒沒出現先回 unconfirmed，3 分鐘內出現補 ok）→ `launch_result`；
+//!   → 開視窗（含自動信任資料夾）→ 等它出現在 `~/.claude/sessions`（60 秒沒出現先回 unconfirmed，3 分鐘內出現補 ok）→ `launch_result`；
 //! - 有第一句話就當成 owner 的來信經收發室送進去（由 core.rs 的 `on_launched` 處理）。
 //!
 //! 指令一律來自本機設定（launcher.json、ASN 偵測到的 CLI）；遠端請求只有 profile 名、視窗名、cwd 三個欄位會被採用。
@@ -388,7 +388,7 @@ pub struct Launcher {
 
 impl Launcher {
     pub fn new(relay: Arc<Relay>, log: Arc<BridgeLog>, work_dir: PathBuf, env: Arc<dyn LaunchEnv>, names: Arc<dyn Fn() -> Option<Vec<String>> + Send + Sync>) -> (Arc<Launcher>, mpsc::UnboundedReceiver<Launched>) {
-        Launcher::new_with(relay, log, work_dir, env, names, (30_000, 180_000, 2_000))
+        Launcher::new_with(relay, log, work_dir, env, names, (WINDOW_CONFIRM_MS, 180_000, 2_000))
     }
 
     /// timing＝（多久沒出現先回 unconfirmed，最久等多久，輪詢間隔），單位毫秒；測試用短的
@@ -756,7 +756,7 @@ impl Launcher {
                 Some(Err(e)) => return self.report(&l, "failed", &format!("開不起來：{e}")).await,
                 None => {}
             }
-            if !unconfirmed && t0.elapsed().as_millis() >= self.confirm_ms as u128 {
+            if !unconfirmed && t0.elapsed().as_millis() >= self.confirm_ms.min(BG_CONFIRM_MS) as u128 {
                 unconfirmed = true;
                 self.report(&l, "unconfirmed", BG_HINT).await;
             }
@@ -789,7 +789,7 @@ mod fresh;
 mod hints;
 mod remote_model;
 #[allow(unused_imports)]
-pub use self::hints::{headless_closed_reason, headless_hint, setup_error, HEADLESS_NO_CONFIG, AGY_LIST_UNREADABLE, HEADLESS_CLOSED_NO_CONSENT, HEADLESS_CLOSED_NO_CWD, HEADLESS_NO_TERM, BG_HINT, CLOSED_NO_CONSENT, CLOSED_NO_CWD, CLOSED_NO_PROFILE, MODEL_BG_FORMAT, MODEL_BG_UNSUPPORTED, MODEL_TERM, MODEL_WITH_PI, NO_CONFIG, NO_CWD, NO_REMOTE_PROFILE, PI_HINT, TERM_EXTRA, TERM_NO_CONSENT, TERM_NO_SERVICE, TRUST_HINT};
+pub use self::hints::{headless_closed_reason, headless_hint, setup_error, HEADLESS_NO_CONFIG, AGY_LIST_UNREADABLE, HEADLESS_CLOSED_NO_CONSENT, HEADLESS_CLOSED_NO_CWD, HEADLESS_NO_TERM, BG_HINT, CLOSED_NO_CONSENT, CLOSED_NO_CWD, CLOSED_NO_PROFILE, MODEL_BG_FORMAT, MODEL_BG_UNSUPPORTED, MODEL_TERM, MODEL_WITH_PI, NO_CONFIG, NO_CWD, NO_REMOTE_PROFILE, PI_HINT, TERM_EXTRA, TERM_NO_CONSENT, TERM_NO_SERVICE, TRUST_HINT, BG_CONFIRM_MS, WINDOW_CONFIRM_MS};
 #[allow(unused_imports)]
 use self::remote_model::{bg_model_valid};
 #[allow(unused_imports)]

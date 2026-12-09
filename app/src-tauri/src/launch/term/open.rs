@@ -52,7 +52,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         if !cwd.is_dir() {
             return Err(NotStarted(format!("工作資料夾不存在：{}", cwd.display())));
         }
-        self.open_staged("pi", cwd.to_path_buf(), argv, Some(env), &OpenExtra::default())
+        self.open_staged("pi", cwd.to_path_buf(), argv, Some(env), &super::open_wait::pi_extra(env)).inspect(|(id, _)| self.note_opened(id))
     }
 
     /// 開窗點（local::start_window）開夥伴視窗（0.2.0 第 1 階段，設計 1.1～1.2）。指令與參數由呼叫端照本機啟動設定組好，這裡不改一個字；
@@ -70,7 +70,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             return Err(NotStarted(format!("工作資料夾不存在：{}", cwd.display())));
         }
         let extra = OpenExtra { kind: spec.kind.to_string(), session_id: spec.session_id.clone(), label: normalize_title(&spec.title).ok(), hidden: spec.hidden };
-        self.open_staged(spec.kind, cwd.to_path_buf(), &spec.argv, Some(&spec.env), &extra)
+        self.open_staged(spec.kind, cwd.to_path_buf(), &spec.argv, Some(&spec.env), &extra).inspect(|(id, _)| self.note_opened(id))
     }
 
     /// 開窗前會做、做不成就開不了窗的兩步先做掉：終端設定、共用終端服務（和 `open_mux` 同一支 `ensure`）

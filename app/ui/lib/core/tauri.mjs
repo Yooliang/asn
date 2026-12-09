@@ -145,6 +145,7 @@ export const usageApi = {
 export const termViewApi = {
   open: ({ id, partnerId }) => invoke('term_view_open', { id: id ?? null, partnerId: partnerId || null }),   // 給終端編號或夥伴代號 → 觀看編號
   close: viewId => invoke('term_view_close', { viewId }),
+  pane: ({ typed, pid }) => invoke('term_view_pane', { typed: typed ?? null, pid: pid ?? null }),   // 暫時列給名字、codex 僅顯示列給程序編號（#3113）→ { id, name, since_ms } 或 null
   // 分頁不在畫面上就暫停讀取窗格（連線和畫面留著），切回來再恢復並補推最新的一幅。舊版沒有這個指令，呼叫會失敗（畫面端吞掉）
   pause: (viewId, paused) => invoke('term_view_set', { viewId, paused: !!paused }),
   available: partnerId => invoke('term_view_available', { partnerId }),   // 這位夥伴在不在共用終端服務裡（#900）→ true／false

@@ -21,6 +21,8 @@ pub const RESTART_CODE: i32 = 75;
 const BINS: [&str; 2] = ["asn-bridge", "asn-cli"];
 const PENDING: &str = "update-pending";
 const ROLLED_BACK: &str = "update-rolled-back";
+/// 換回上一版時寫不進檔案：記號留著、這個檔記原文，等回報給手機
+const ROLLBACK_FAILED: &str = "update-rollback-failed";
 const LOCK: &str = "update.lock";
 const DOWNLOAD_DIR: &str = ".update-download";
 const REPO_PATH: &str = "/Yooliang/asn/releases/download/";
@@ -49,6 +51,7 @@ pub const ALREADY_RUNNING: &str = "這台已經有一個更新在進行";
 pub const STAYED_BUSY: &str = "這台有夥伴正在開窗或換班，等太久了，這次沒有更新";
 pub const SWAP_FAILED: &str = "換上新版時寫不進檔案，沒有更新";
 pub const ROLLED_BACK_TEXT: &str = "新版啟動不了，已換回原來的版本";
+pub const ROLLBACK_FAILED_TEXT: &str = "新版啟動不了，換回原來的版本時寫不進檔案，請到那台處理";
 pub const ALREADY_LATEST: &str = "已是最新版";
 
 /// 失敗：`say` 給手機看的固定句子，`raw` 原文只寫 log
@@ -205,8 +208,26 @@ pub enum Plan {
     Ready { version: String, files: Vec<(&'static str, PathBuf)> },
 }
 
-/// 到換檔之前為止的每一步；任何一步不過，現有的檔完全不動
+/// 到換檔之前為止的每一步；任何一步不過，現有的檔完全不動，下載資料夾也當場清掉
 pub fn prepare(env: &Env, dir: &Path) -> Result<Plan, Fail> {
+    let plan = prepare_in(env, dir);
+    if plan.is_err() {
+        clean_download(dir);
+    }
+    plan
+}
+
+/// 清下載資料夾。清不掉不擋更新（下次啟動與下次更新還會再清），但原因寫進 log
+fn clean_download(dir: &Path) {
+    let work = dir.join(DOWNLOAD_DIR);
+    if let Err(e) = std::fs::remove_dir_all(&work) {
+        if e.kind() != std::io::ErrorKind::NotFound {
+            elog!("self-update: cannot remove {}: {e}", work.display());
+        }
+    }
+}
+
+fn prepare_in(env: &Env, dir: &Path) -> Result<Plan, Fail> {
     if !matches!(env.arch, "x86_64" | "aarch64") {
         return Err(fail(BAD_ARCH, env.arch));
     }
@@ -220,7 +241,7 @@ pub fn prepare(env: &Env, dir: &Path) -> Result<Plan, Fail> {
         return Ok(Plan::Latest);
     }
     let work = dir.join(DOWNLOAD_DIR);
-    let _ = std::fs::remove_dir_all(&work);
+    clean_download(dir);
     std::fs::create_dir_all(&work).map_err(|e| fail(NOT_MOVED, format!("{}: {e}", work.display())))?;
     let mut files = vec![];
     for bin in BINS {
@@ -302,9 +323,14 @@ pub fn swap(dir: &Path, files: &[(&'static str, PathBuf)], from: &str, to: &str)
     crate::settings::atomic::write(&dir.join(PENDING), mark(from, to).as_bytes(), crate::settings::atomic::SETTINGS).map_err(|e| io("寫記號", e))?;
     for (bin, new) in files.iter().rev() {
         if let Err(e) = std::fs::rename(new, dir.join(bin)) {
-            restore(dir);
-            let _ = std::fs::remove_file(dir.join(PENDING));
-            return Err(io("換上", e));
+            // 換回去也失敗時記號留著，由啟動時或啟動前步驟再換一次
+            return Err(match rollback(dir) {
+                Ok(()) => {
+                    let _ = std::fs::remove_file(dir.join(PENDING));
+                    io("換上", e)
+                }
+                Err(back) => fail(SWAP_FAILED, format!("換上: {e}；換回: {back}")),
+            });
         }
     }
     Ok(())
@@ -317,14 +343,77 @@ fn copy_over(from: &Path, to: &Path) -> std::io::Result<()> {
     std::fs::rename(&tmp, to)
 }
 
-/// 兩個檔換回上一版（沒有上一版的不動）
-fn restore(dir: &Path) {
+/// 兩個檔換回上一版（沒有上一版的不動）。先把兩個都複製成暫存檔，全部成功才改名蓋過去；
+/// 複製失敗（例如磁碟滿了）就一個都不動，不會留下新的指令列配舊的橋
+fn restore(dir: &Path) -> std::io::Result<()> {
+    let mut staged = vec![];
     for bin in BINS {
         let prev = dir.join(format!("{bin}.prev"));
         if prev.exists() {
-            let _ = copy_over(&prev, &dir.join(bin));
+            let tmp = dir.join(format!("{bin}.back.tmp"));
+            if let Err(e) = std::fs::copy(&prev, &tmp) {
+                for (t, _) in &staged {
+                    let _ = std::fs::remove_file(t);
+                }
+                let _ = std::fs::remove_file(&tmp);
+                return Err(e);
+            }
+            staged.push((tmp, dir.join(bin)));
         }
     }
+    // 改名蓋過去之前，現在的檔先留一個硬連結（.undo）：後面的改名失敗時，已經換過的用它換回原狀，不留半套
+    let mut swapped: Vec<(PathBuf, Option<PathBuf>)> = vec![];
+    let mut failed = None;
+    for (tmp, to) in &staged {
+        let undo = PathBuf::from(format!("{}.undo", to.display()));
+        let _ = std::fs::remove_file(&undo); // 上次留下的殘檔；清不掉（例如被資料夾佔住）時下一行的連結會失敗而中止
+        let had = to.exists(); // 現在的檔不見了也要能換回
+        let step = (if had { std::fs::hard_link(to, &undo) } else { Ok(()) }).and_then(|_| {
+            std::fs::rename(tmp, to).inspect_err(|_| {
+                let _ = std::fs::remove_file(&undo);
+            })
+        });
+        match step {
+            Ok(()) => swapped.push((to.clone(), had.then_some(undo))),
+            Err(e) => {
+                failed = Some(e);
+                break;
+            }
+        }
+    }
+    if let Some(e) = failed {
+        for (to, undo) in swapped.iter().rev() {
+            let back = match undo {
+                Some(undo) => std::fs::rename(undo, to),
+                None => std::fs::remove_file(to),
+            };
+            if let Err(back) = back {
+                elog!("self-update: cannot undo {}: {back}", to.display());
+            }
+        }
+        for (tmp, _) in &staged {
+            let _ = std::fs::remove_file(tmp);
+        }
+        return Err(e);
+    }
+    for undo in swapped.into_iter().filter_map(|(_, u)| u) {
+        let _ = std::fs::remove_file(undo);
+    }
+    Ok(())
+}
+
+/// 換回上一版；失敗時把原文記進「換回失敗」記號檔（等回報給手機），並回原文。呼叫端失敗時不准清「等確認」記號
+fn rollback(dir: &Path) -> Result<(), String> {
+    let Err(e) = restore(dir) else {
+        // 換回成功：先前換回失敗留下的記號作廢，不然之後會向手機回報「寫不進檔案」，跟「已換回」互相矛盾
+        let _ = std::fs::remove_file(dir.join(ROLLBACK_FAILED));
+        return Ok(());
+    };
+    let raw = e.to_string();
+    elog!("self-update: rollback failed: {raw}");
+    // 記號寫不進去（磁碟滿了）也只能留 log：「等確認」記號還在，下次啟動會再換一次
+    let _ = crate::settings::atomic::write(&dir.join(ROLLBACK_FAILED), format!("error={raw}\n").as_bytes(), crate::settings::atomic::SETTINGS);
+    Err(raw)
 }
 
 /// 跨程序鎖：拿得到回握著的檔（放掉＝解鎖，程序結束也會放）
@@ -364,14 +453,20 @@ impl Install {
         if field(&text, "to").as_deref() == Some(self.version) {
             return true;
         }
-        restore(&dir);
-        let _ = crate::settings::atomic::write(&dir.join(ROLLED_BACK), text.as_bytes(), crate::settings::atomic::SETTINGS);
-        let _ = std::fs::remove_file(dir.join(PENDING));
+        if rollback(&dir).is_ok() {
+            let _ = crate::settings::atomic::write(&dir.join(ROLLED_BACK), text.as_bytes(), crate::settings::atomic::SETTINGS);
+            let _ = std::fs::remove_file(dir.join(PENDING));
+        }
         false
     }
 
     /// `run` 一開始呼叫：剛換上的新版在時限內沒回報成功，就自己離開讓服務重新拉起（次數到了由啟動前步驟換回上一版）
     pub fn on_start(&self) {
+        // 同一個資料夾可能還有別的橋（asn-bridge 與 asn-inbox）正在下載或等開窗：拿不到鎖就不清
+        match lock(&self.dir()) {
+            Ok(_held) => clean_download(&self.dir()),
+            Err(e) => elog!("self-update: skip cleaning the download folder: {} ({})", e.say, e.raw),
+        }
         self.watch(CONFIRM_WITHIN, || {
             elog!("self-update: the new version did not report presence in time, exiting");
             std::process::exit(RESTART_CODE);
@@ -396,8 +491,19 @@ impl Install {
     pub async fn after_report(&self, r: &Relay) {
         let dir = self.dir();
         self.confirmed.store(true, Ordering::SeqCst);
-        if std::fs::read_to_string(dir.join(PENDING)).is_ok_and(|t| field(&t, "to").as_deref() == Some(self.version)) {
+        let confirmed_new = std::fs::read_to_string(dir.join(PENDING)).is_ok_and(|t| field(&t, "to").as_deref() == Some(self.version));
+        if confirmed_new {
             let _ = std::fs::remove_file(dir.join(PENDING));
+        }
+        if let Ok(raw) = std::fs::read_to_string(dir.join(ROLLBACK_FAILED)) {
+            if confirmed_new {
+                // 新版自己起得來了，換回失敗已經不重要，只留 log
+                elog!("self-update: stale rollback failure ignored ({})", raw.trim());
+                let _ = std::fs::remove_file(dir.join(ROLLBACK_FAILED));
+            } else if r.try_report_update_result(false, ROLLBACK_FAILED_TEXT).await {
+                elog!("self-update: reported rollback failure ({})", raw.trim());
+                let _ = std::fs::remove_file(dir.join(ROLLBACK_FAILED));
+            }
         }
         if dir.join(ROLLED_BACK).exists() && r.try_report_update_result(false, ROLLED_BACK_TEXT).await {
             let _ = std::fs::remove_file(dir.join(ROLLED_BACK));
@@ -432,13 +538,19 @@ impl Agent {
             return;
         }
         self.install.after_report(&self.relay).await;
-        if self.relay.take_update_request() && !self.running.swap(true, Ordering::SeqCst) {
-            let me = self.clone();
-            crate::rt::spawn(async move {
-                me.update(IDLE_WAIT, Duration::from_secs(5)).await;
-                me.running.store(false, Ordering::SeqCst);
-            });
+        if !self.relay.take_update_request() {
+            return;
         }
+        if self.running.swap(true, Ordering::SeqCst) {
+            // 手機按了第二次：正在更新的那一個照常做，這一次回一句話，不要讓手機等不到回音
+            self.log("requested again while an update is running");
+            return self.relay.report_update_result(false, ALREADY_RUNNING).await;
+        }
+        let me = self.clone();
+        crate::rt::spawn(async move {
+            me.update(IDLE_WAIT, Duration::from_secs(5)).await;
+            me.running.store(false, Ordering::SeqCst);
+        });
     }
 
     /// 能不能更新（遠端管理、服務設定），能就下載到換檔之前。回握著的鎖與計畫
@@ -478,8 +590,16 @@ impl Agent {
         }
     }
 
-    /// 等開窗、換班做完才換檔並要求重啟
+    /// 等開窗、換班做完才換檔並要求重啟；沒換成就當場清掉下載資料夾（檔案還握著鎖時清，不會清到別人的下載）
     async fn apply(&self, version: &str, files: &[(&'static str, PathBuf)], idle_wait: Duration, step: Duration) -> Result<(), Fail> {
+        let done = self.apply_in(version, files, idle_wait, step).await;
+        if done.is_err() {
+            clean_download(&self.install.dir());
+        }
+        done
+    }
+
+    async fn apply_in(&self, version: &str, files: &[(&'static str, PathBuf)], idle_wait: Duration, step: Duration) -> Result<(), Fail> {
         let end = tokio::time::Instant::now() + idle_wait;
         if (self.window_busy)() {
             self.log("waiting: a window launch or handover is in progress");
@@ -500,3 +620,7 @@ impl Agent {
 #[cfg(test)]
 #[path = "self_update_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "self_update_followup_tests.rs"]
+mod followup_tests;

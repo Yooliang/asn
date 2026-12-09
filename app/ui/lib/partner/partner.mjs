@@ -1,6 +1,7 @@
 // 開新夥伴：對話框狀態、預設名字、啟動中列、輪詢遠端 launch 結果。
 import { MODEL_CATALOG } from '../launch/model-catalog.mjs'
 import { hasTyped } from '../partner-id.mjs'
+import { OPENING_TEXT } from '../launch/open-wait.mjs'
 
 export { MODEL_CATALOG } from '../launch/model-catalog.mjs'
 
@@ -24,7 +25,7 @@ export function pendingFriend({ node, device, name, profileId, mode, launchDispl
     device,
     agent: name,
     nick: name,
-    psm: '啟動中…',
+    psm: OPENING_TEXT,
     status: 'away',
     onRoster: false,
     pending: true,
@@ -38,16 +39,14 @@ export function pendingFriend({ node, device, name, profileId, mode, launchDispl
 
 export function injectPendingGroups(groups, pending) {
   if (!pending.length) return groups
-  const byNode = new Map()
-  for (const p of pending) {
-    if (!byNode.has(p.node)) byNode.set(p.node, [])
-    byNode.get(p.node).push(p)
-  }
-  return groups.map(g => {
-    const extra = byNode.get(g.key)
-    if (!extra?.length) return g
-    return { ...g, items: [...extra, ...g.items] }
+  // 分組依設備時放進那台的組；依活躍度、廠商分組時沒有對得上的組，另立最上面的「待處理」組（#3113：以前整列不見；列上的狀態字仍是「開啟中」）
+  const inGroup = (g, p) => g.kind === 'device' && g.node === p.node
+  const loose = pending.filter(p => !groups.some(g => inGroup(g, p)))
+  const out = groups.map(g => {
+    const extra = pending.filter(p => inGroup(g, p))
+    return extra.length ? { ...g, items: [...extra, ...g.items] } : g
   })
+  return loose.length ? [{ key: 'pending', label: '待處理', items: loose }, ...out] : out
 }
 
 // 還沒出現在名單上的啟動中列（使用者打的名字 → 名單上有沒有這位：partner-id.mjs 的打字入口）
