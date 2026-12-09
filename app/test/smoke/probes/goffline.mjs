@@ -5,10 +5,11 @@ export const gofflineProbeSource = ({ goffline }) => `(async () => {
   const want = ${JSON.stringify(goffline)};
   ${SLEEP_JS}
   const vis = sel => [...document.querySelectorAll(sel)].filter(e => e.offsetParent !== null || getComputedStyle(e).position === 'fixed');
-  const rows = () => [...document.querySelectorAll('.offline-menu .menu-note')].map(e => e.textContent.trim());
+  const rows = () => [...document.querySelectorAll('.offline-menu .menu-note, .chat-area .m-offline-menu li')].map(e => e.textContent.trim());
   ${ESC_JS}
   let btn = null;
-  for (let i = 0; i < 30 && !btn; i++) { btn = vis(".mbar .mbtn-offline")[0] || null; if (!btn) await sleep(100) }
+  for (let i = 0; i < 30 && !btn; i++) { btn = vis(".mbar .mbtn-offline, .chat-area .m-chathead .m-offline-btn")[0] || null; if (!btn) await sleep(100) }
+  const narrowHead = document.querySelector('.chat-area .m-chathead');
   if (want.center) {
     const pl = document.querySelector('.mbar .mbar-plate'), bar = document.querySelector('.mbar');
     if (!pl || !bar) return { ok: false, why: '找不到名牌或標題列' };
@@ -26,7 +27,7 @@ export const gofflineProbeSource = ({ goffline }) => `(async () => {
   if (want.fit) {
     // 字型還沒載好時量出來的寬度都不準：先等字型，再每 100ms 量一次、最多 6 秒，這一輪的條件全部成立才往下（#1955）
     ${FONTS_READY_JS}
-    const pl = document.querySelector('.mbar .mbar-plate');
+    const pl = document.querySelector(narrowHead ? '.chat-area .m-chathead .m-plate' : '.mbar .mbar-plate');
     ${OFFLINE_FIT_JS}
     if (want.ell && !ell) return { ok: false, why: '長名字沒有出現省略號（名牌寬 ' + p.width + '、視窗 ' + innerWidth + '、按鈕左 ' + b.left + '、名牌右 ' + p.right + '）' };
     window.__note = '按鈕左緣 ' + b.left + '／名牌右緣 ' + p.right + '／省略號 ' + ell;
@@ -39,7 +40,10 @@ export const gofflineProbeSource = ({ goffline }) => `(async () => {
   if (rows().length) return { ok: false, why: 'Esc 關不掉名單' };
   btn.click(); await sleep(250);
   if (!rows().length) return { ok: false, why: '第二次點不開名單' };
-  document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); await sleep(200);
+  const backdrop = narrowHead && narrowHead.querySelector('.m-plus-back');
+  if (narrowHead && !backdrop) return { ok: false, why: '窄版名單打開時沒有背板，點外面關不掉' };
+  if (backdrop) backdrop.click(); else document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+  await sleep(200);
   if (rows().length) return { ok: false, why: '點外面關不掉名單' };
   return { ok: true, why: window.__note || (window.__center ? '名牌中心差 ' + window.__center.diff + '、名牌寬 ' + window.__center.width + '／內容寬 ' + window.__center.natural : '') };
 })()`

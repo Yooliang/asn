@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { mountComponent } from '../helpers/render.mjs'
-import { NARROW_CHAT_PANE_PROPS, narrowHeadView, narrowOpsView } from '../../ui/lib/roster/narrow-chat-view.mjs'
+import { narrowChatPaneProps, narrowHeadView, narrowOpsView } from '../../ui/lib/roster/narrow-chat-view.mjs'
 import { NARROW_HEAD_TEMPLATE, NarrowChatHead } from '../../ui/lib/roster/narrow-chat-head.mjs'
 import { NARROW_OPS_TEMPLATE, NarrowOpsSheet } from '../../ui/lib/roster/narrow-ops-sheet.mjs'
 import { cases } from '../partner-menu-cases.mjs'
@@ -66,7 +66,7 @@ const BOTH_SHEET = [
 ]
 
 const ROOT_CLASSES = Object.keys(narrowHeadView({ friend: cases()[0].friend }).rootClass)
-const NARROW = { head: NARROW_HEAD_TEMPLATE, headClasses: ROOT_CLASSES, sheet: NARROW_OPS_TEMPLATE, props: NARROW_CHAT_PANE_PROPS }
+const NARROW = { head: NARROW_HEAD_TEMPLATE, headClasses: ROOT_CLASSES, sheet: NARROW_OPS_TEMPLATE, props: narrowChatPaneProps({ isPhone: true }) }
 
 export function driftProblems(phoneSrc, narrow = NARROW) {
   const problems = []
@@ -117,7 +117,7 @@ export function driftProblems(phoneSrc, narrow = NARROW) {
     phoneProps[k] = narrow.props[k]
   }
   for (const [k, v] of Object.entries(phoneProps)) {
-    if (!(k in narrow.props)) problems.push(`${PREFIX}：手機對話窗格多了固定參數 ${k}="${v}"，NARROW_CHAT_PANE_PROPS（lib/roster/narrow-chat-view.mjs）沒有`)
+    if (!(k in narrow.props)) problems.push(`${PREFIX}：手機對話窗格多了固定參數 ${k}="${v}"，narrowChatPaneProps（lib/roster/narrow-chat-view.mjs）沒有`)
     else if (narrow.props[k] !== v) problems.push(`${PREFIX}：手機對話窗格的 ${k} 是 ${JSON.stringify(v)}，窄版是 ${JSON.stringify(narrow.props[k])}`)
   }
   for (const k of Object.keys(narrow.props)) if (!(k in phoneProps)) problems.push(`${PREFIX}：窄版固定參數 ${k} 手機已經不寫死了`)

@@ -349,6 +349,12 @@
 .skin-mini-modern b{left:8px;right:8px;top:18px;bottom:8px;background:#fff;border:1px solid #e4e2dc;border-radius:8px}
 /* #1421 B：現代外觀才用的新節點，復古 Aero 一律不顯示（版面與像素不變）；現代的樣式在 modern.css 檔尾 */
 .mbar,.me-this,.search-plus{display:none}
+.asn-look-usage .asn-look-usage-row{display:flex;align-items:center;gap:var(--sp-3);min-height:60px}
+.asn-look-usage .asn-look-usage-ic{display:flex;align-items:center;justify-content:center;width:30px;height:30px;flex:none;border-radius:50%;background:var(--panel-soft);color:var(--title-fg)}
+.asn-look-usage .asn-look-usage-txt{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px}
+.asn-look-usage .asn-look-usage-txt b{font-size:14px;font-weight:700}
+.asn-look-usage .asn-look-usage-txt .m-fine{font-size:12px;font-weight:400;color:var(--muted);line-height:1.4}
+.asn-look-usage .asn-look-usage-row input{order:3}
 
 /* 設定「設備」→ 這台電腦 → 工作管理員（0.2.21；#1860 F 改成樹）：ASN ＞ 終端服務 ＞ 代理，一個節點一張卡，名字旁「重複」標記，最右是「停止」等按鈕。字級只用 --fs-*（#1864） */
 .tm{display:flex;flex-direction:column;gap:8px;min-width:0}

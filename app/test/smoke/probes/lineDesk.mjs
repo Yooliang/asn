@@ -11,8 +11,9 @@ export const lineDeskProbeSource = mode => `(async () => {
   ${realFixedJs(350)}
   ${R_JS}
   const hscroll = () => document.documentElement.scrollWidth > innerWidth + 1;
-  // 窄視窗一開始停在對話，先按標題列的「返回名單」
-  const back = [...document.querySelectorAll('.mbar-back')].find(vis);
+  // 窄視窗一開始停在對話，先按標題列的返回鈕
+  const narrow = ${JSON.stringify(mode)} === 'narrow';
+  const back = [...document.querySelectorAll('.mbar-back, .chat-area .m-chathead .m-back')].find(vis);
   if (back) await real({ click: at(back) });
   if (vis(document.querySelector('.rail'))) return { ok: false, why: '還有左邊的設備頁籤欄' };
   const me = document.querySelector('.list-pane > .me'), search = document.querySelector('.content .search');
@@ -36,19 +37,22 @@ export const lineDeskProbeSource = mode => `(async () => {
   if (!buddy) return { ok: false, why: '分組裡沒有夥伴' };
   await real({ click: at(buddy) });
   let ta = null;
-  for (let i = 0; i < 40 && !ta; i++) { ta = [...document.querySelectorAll('.compose-main.lc-row textarea')].find(vis) || null; if (!ta) await sleep(100) }
-  if (!ta) return { ok: false, why: '點夥伴沒有打開對話（或輸入列不是按鈕區版）' };
+  const box = narrow ? '.chat-area .compose-main textarea' : '.compose-main.lc-row textarea';
+  for (let i = 0; i < 40 && !ta; i++) { ta = [...document.querySelectorAll(box)].find(vis) || null; if (!ta) await sleep(100) }
+  if (!ta) return { ok: false, why: '點夥伴沒有打開對話（或輸入列版面不對）' };
+  if (narrow && (ta.closest('.compose-main.lc-row') || !vis(document.querySelector('.chat-area .m-chathead')))) return { ok: false, why: '窄視窗的對話要是手機長相：標題列＋手機輸入列' };
   await sleep(300);
   const pane = ta.closest('.chatpane'), main = ta.closest('.compose-main'), row = main.querySelector(':scope > .toolbar'), msgs = pane.querySelector('.msgs');
   if (hscroll()) return { ok: false, why: '視窗出現橫向捲動' };
   if (msgs.scrollWidth > msgs.clientWidth + 1) return { ok: false, why: '對話區出現橫向捲動' };
   if (getComputedStyle(msgs).overflowY !== 'auto') return { ok: false, why: '訊息區不是直向捲動' };
   for (const el of [pane.querySelector('.conv'), pane.querySelector('.conv-main')]) if (['auto', 'scroll'].includes(getComputedStyle(el).overflowY) || ['auto', 'scroll'].includes(getComputedStyle(el).overflowX)) return { ok: false, why: '訊息區外層也會捲動（' + el.className + '）' };
-  const tool = name => [...row.querySelectorAll('.tool')].find(b => vis(b) && b.getAttribute('aria-label') === name);
+  const tools = narrow ? main : row;
+  const tool = name => [...tools.querySelectorAll(narrow ? '.lc-emo, .lc-photo' : '.tool')].find(b => vis(b) && b.getAttribute('aria-label') === name);
   const emo = tool('表情符號');
-  if (!emo) return { ok: false, why: '按鈕區沒有表情鈕' };
+  if (!emo) return { ok: false, why: '輸入區沒有表情鈕' };
   await real({ click: at(emo) });
-  const pk = [...row.querySelectorAll('.picker')].find(vis);
+  const pk = [...tools.querySelectorAll('.picker')].find(vis);
   if (!pk) return { ok: false, why: '按表情鈕沒有出現表情選單' };
   const first = pk.querySelector('button'), code = first.getAttribute('title');
   await real({ click: at(first) });
@@ -58,8 +62,10 @@ export const lineDeskProbeSource = mode => `(async () => {
   await real({ key: 'Enter' });
   const sent = (globalThis.__smokeCalls || []).filter(c => c[0] === 'relay_send');
   if (sent.length !== 1 || !JSON.stringify(sent[0][1]).includes(JSON.stringify(code).slice(1, -1))) return { ok: false, why: '表情沒有送出' };
+  const more = narrow && [...main.querySelectorAll('.lc-more')].find(vis);
+  if (more) await real({ click: at(more) });
   const ph = tool('傳照片');
-  if (!ph) return { ok: false, why: '按鈕區沒有圖片鈕' };
+  if (!ph) return { ok: false, why: '輸入區沒有圖片鈕' };
   globalThis.__smokeChooser = undefined;
   globalThis.__smokeInput(JSON.stringify({ choose: [...at(ph), 'ok1.png'] }));
   ${WAIT_CHOOSER_JS}
