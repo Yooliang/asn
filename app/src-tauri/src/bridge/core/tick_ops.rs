@@ -163,7 +163,7 @@ impl Core {
                 } else if self.bounce_notices.contains(&id) {
                     self.log.line(&format!("forward timeout notice not sent id={id}: the failed mail is itself a notice"));
                 } else {
-                    self.send_back(&Origin::of(&p), &format!("轉交給 {} 逾時（收發室沒有完成轉交）", p.target), None, None).await;
+                    self.send_back(&Origin::of(&p), &format!("轉交給 {} {}（收發室沒有完成轉交）", p.target, crate::err_code::TIMED_OUT), None, None).await;
                 }
                 self.ack_ids(&[id.clone()]).await;
                 self.remove(&id);

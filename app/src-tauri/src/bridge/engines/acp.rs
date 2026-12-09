@@ -268,7 +268,7 @@ impl Driver for AcpDriver {
                 None => {
                     client.cancel(&sid);
                     client.stop();
-                    Err(WorkerError::new("timeout", "逾時"))
+                    Err(WorkerError::new("timeout", crate::err_code::TIMED_OUT))
                 }
                 Some(Err(e)) => {
                     if self.sh.stopped.load(Ordering::SeqCst) {

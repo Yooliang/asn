@@ -299,7 +299,7 @@ fn fail_code_text(f: HttpFail) -> String {
         HttpFail::Unauthorized => "HTTP 401".into(),
         HttpFail::RateLimited => "HTTP 429".into(),
         HttpFail::Server(c) | HttpFail::Status(c) => format!("HTTP {c}"),
-        HttpFail::Timeout => "逾時".into(),
+        HttpFail::Timeout => crate::err_code::TIMED_OUT.into(),
         HttpFail::Other => crate::err_code::CONNECT_FAILED.into(),
     }
 }
@@ -419,7 +419,7 @@ fn fail_text(f: HttpFail) -> &'static str {
         HttpFail::RateLimited => "查詢太頻繁（429），已退避",
         HttpFail::Server(_) => "對方暫時有問題（5xx）",
         HttpFail::Status(_) => "對方回了意外的狀態",
-        HttpFail::Timeout => "逾時",
+        HttpFail::Timeout => crate::err_code::TIMED_OUT,
         HttpFail::Other => "連不上或回應看不懂",
     }
 }
