@@ -7,7 +7,7 @@
 /* 電腦（split） */
 .asn-about-ver.is-split { display: block; margin-top: 12px; color: #6b7a8c; }
 .asn-about-intro.is-split { margin: 0; line-height: 1.6; }
-.asn-about-device.is-split, .asn-about-maker.is-split { display: block; margin-top: 4px; color: #6b7a8c; }
+.asn-about-device.is-split, .asn-about-maker.is-split, .asn-about-art.is-split { display: block; margin-top: 4px; color: #6b7a8c; }
 .asn-about-links.is-split { margin-top: 12px; }
 .asn-about-maker.is-split { margin-top: 12px; }
 

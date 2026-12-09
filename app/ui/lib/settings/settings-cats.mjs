@@ -7,6 +7,7 @@ import { SKIN_SHORT, normalizeSkin } from './skin.mjs'
 import { deviceSummary } from '../device/device-tree.mjs'
 import { AUTO_LABEL, STT_LANG_LABEL } from '../voice/voice-prefs.mjs'
 import { ADVANCED_KEY, ADVANCED_TEXT, advancedVendor, advancedVendorOf } from './advanced.mjs'
+import { AVATAR_STYLE_PAGE, AVATAR_STYLE_TEXT } from '../avatar/avatar-styles.mjs'
 
 // 每類的圖示：24x24 的線條路徑（畫面用 svg 的 path 顯示，不用 v-html）
 export const SETTING_CATS = [
@@ -35,6 +36,7 @@ export const catByKey = key => {
   const k = normalizeCatKey(key)
   const vendor = advancedVendorOf(k)   // 進階設定的某一家：標題是那一家，圖示沿用進階設定
   if (vendor) return { ...SETTING_CATS.find(c => c.key === ADVANCED_KEY), key: k, title: advancedVendor(vendor).title }
+  if (k === AVATAR_STYLE_PAGE) return { ...SETTING_CATS.find(c => c.key === 'me'), key: k, title: AVATAR_STYLE_TEXT.title }   // 「個人」底下那一頁（#2826）
   return SETTING_CATS.find(c => c.key === k) ?? null
 }
 

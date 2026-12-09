@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url'
 import { MOBILE_SETTING_KEYS } from '../../ui/lib/mobile/mobile-settings.mjs'
 import { SETTING_CATS } from '../../ui/lib/settings/settings-cats.mjs'
 import { SETTING_OPS } from '../../ui/lib/settings/settings-panel.mjs'
-import { baselineMe, compareEffects, diffPrefs, diffStorage, dropNoise, entryId, findSecrets, maskTime, sortEntries, stripDefaultWrites } from '../smoke/shots/settings-effects-lib.mjs'
+import { baselineMe, compareEffects, diffPrefs, diffStorage, dropNoise, entryId, findSecrets, maskTime, recorderSource, sortEntries, stripDefaultWrites } from '../smoke/shots/settings-effects-lib.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const GOLDEN = path.join(root, 'test', 'golden', 'settings-effects.json')
@@ -143,6 +143,12 @@ test('預設值跟著寫：同一平台多個控制項的存檔裡值都一樣�
   const e = (label, prefs) => ({ platform: 'desk', cat: 'look', kind: 'select', label, nth: 1, prefs })
   const out = stripDefaultWrites([e('a', [p('x', 1), p('skin', 'aero')]), e('b', [p('x', 1), p('skin', 'aero')]), e('c', [p('x', 1), p('skin', 'line')]), e('d', [p('x', 2), p('skin', 'aero')])])
   assert.deepEqual(out.map(r => r.prefs.map(q => `${q.path}=${q.to}`)), [[], [], ['skin=line'], ['x=2']])
+})
+
+test('錄製器每一頁都從預設頭像風格開始，別的本機偏好不動（#2826：入口列的名字帶目前風格，留著上一頁的值會找不到控制項）', () => {
+  const store = new Set(['asnAvatarStyle', 'asnSkin'])
+  new Function('globalThis', 'localStorage', recorderSource())({}, { removeItem: k => store.delete(k) })
+  assert.deepEqual([...store], ['asnSkin'])
 })
 
 const latestPath = process.env.ASN_SETTINGS_EFFECTS_LATEST

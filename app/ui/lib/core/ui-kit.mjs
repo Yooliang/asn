@@ -139,7 +139,7 @@ export const AsnNote = {
 }
 
 // ---------- 「？」說明鈕（#2983；規範見 docs/畫面規範.md 2-1 的例外） ----------
-// 不能按的原因收在旁邊的「？」裡：點一下在下面出一行，再點收起。只放原因；要使用者去做事的提醒用 AsnNote 常駐。
+// 不能按的原因、或整頁的補充說明收在「？」裡：點一下在下面出一行，再點收起。要使用者去做事的提醒用 AsnNote 常駐。
 export const AsnHelp = {
   name: 'AsnHelp',
   components: { AsnNote },

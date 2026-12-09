@@ -4,6 +4,7 @@ import { blockContextMenu } from '../../lib/core/nomenu.mjs'
 import { ChatPane } from '../../lib/chat/chatpane.mjs'
 import { AsnToast } from '../../lib/core/ui-kit.mjs'
 import { avatarSrc, selfAvatarSrc } from '../../lib/avatar/avatar.mjs'
+import { currentAvatarStyle, loadAvatarStyle, syncAvatarStyle } from '../../lib/avatar/avatar-style.mjs'
 import { normalizeLook } from '../../lib/roster/merge.mjs'
 import { effectiveLook, initSkin, normalizeSkin } from '../../lib/settings/skin.mjs'
 import { plain } from '../../lib/chat/text.mjs'
@@ -44,6 +45,7 @@ const app = createApp({
     const voice = createVoiceUi({ invoke, hub: eventHub, createMic, createAudio: browserAudio, reactive })   // 念出訊息＋語音輸入（金鑰與辨識都在 Rust 端）
     // 視窗之間的事件（名單視窗的樞紐送來）：同一座事件中心，視窗關閉時一起消失，不單獨退訂
     eventHub.subscribe('asn:avatars', a => { avatars.value = a ?? {} })
+    eventHub.subscribe('asn:avatar-style', syncAvatarStyle)
     eventHub.subscribe('asn:state', s => { snap.value = s })
     eventHub.subscribe('asn:log', p => { if (p.id === id) log.value = p.log })
     const cards = ref([])   // 群組：待主持人確認的卡片（名單視窗的樞紐讀好推來）
@@ -133,5 +135,6 @@ app.component('chat-pane', ChatPane)
 app.component('asn-ask-box', AsnAskBox)
 app.component('AsnToast', AsnToast)   // 結果提示（封存結果等）：頁面根部掛一個，呼叫端用 showResult
 app.component('line-icon', LineIcon)
+await loadAvatarStyle(currentAvatarStyle())
 app.mount('#app')
 blockContextMenu(document)

@@ -54,9 +54,9 @@ test('掃描有抓到東西：事件數對得上表（掃描規則壞掉不會�
   for (const must of ['agent-setup', 'asn:frame', 'auth-signed-out', 'attach-cache-cleared', 'term-view-remote-input-stalled', 'term-view-remote-end']) assert.ok(rustNames.has(must), `常數／間接送出的事件也要抓到：${must}`)
 })
 
-test('JS 事件：正向有 12 種、與 Rust 送的名字不相交、from／to 都有值（過濾壞了不會兩邊都空集合照綠）', () => {
+test('JS 事件：正向有 13 種、與 Rust 送的名字不相交、from／to 都有值（過濾壞了不會兩邊都空集合照綠）', () => {
   const js = jsEventNames()
-  assert.equal(js.length, 12)
+  assert.equal(js.length, 13)
   assert.ok(js.includes('asn:cmd') && js.includes('asn:skin'))
   assert.ok(isJsEvent('asn:cmd') && !isJsEvent('asn:fpshow') && !isJsEvent('asn:frame'))
   assert.deepEqual(js.filter(n => rustNames.has(n)), [], '標成 JS 的事件，Rust 不該也送')
