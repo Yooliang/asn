@@ -77,7 +77,7 @@ export function useOpsRequests({
         if (!r?.id) throw new Error('送出失敗')
         Object.assign(lch, { phase: 'progress', id: r.id, since: Date.now(), friendId: '', detail: '', ...(({ phase, text }) => ({ vphase: phase, text }))(launchProgressView(null, false)) })
         void followLaunch({ id: r.id, node: lch.node, name, model: body.model ?? '' })
-      } catch (e) { lch.error = launchErrorText(e.message) } finally { lch.busy = false }
+      } catch (e) { lch.error = launchErrorText(e) } finally { lch.busy = false }
     }
     // 開好了「開始對話」：收起內頁並直接切到對話分頁（對話分頁就是那一位，#1438）；不再多推「進那一則」的記錄，返回鍵不會多按一次（#1442）
     function openLaunched() {

@@ -7,10 +7,10 @@ pub(crate) fn relay_of(app: &App) -> Result<Arc<Relay>, String> {
 
 /// 一定要本人簽章的後台動作（終端請求、權限框、指紋 QR 這幾組共用）：沒登入就回 `need_login`，不打後台
 #[cfg(feature = "gui")]
-pub(crate) async fn api_signed_by_owner(app: &App, auth: &auth::AuthState, need_login: &str, action: &str, body: Option<Value>) -> Result<Value, String> {
+pub(crate) async fn api_signed_by_owner(app: &App, auth: &auth::AuthState, doing: &str, action: &str, body: Option<Value>) -> Result<Value, String> {
     let r = relay_of(app)?;
     let token = crate::account::signing_token(auth).await;
-    let Some(t) = token.as_deref().filter(|t| !t.is_empty()) else { return Err(need_login.into()) };
+    let Some(t) = token.as_deref().filter(|t| !t.is_empty()) else { return Err(crate::err_code::signed_out(doing)) };
     r.api_signed(action, body, Some(t)).await
 }
 
@@ -20,7 +20,7 @@ pub(crate) async fn api_signed_by_owner(app: &App, auth: &auth::AuthState, need_
 #[cfg(feature = "gui")]
 #[tauri::command]
 pub(super) async fn perm_req_list(app: State<'_, App>, auth: State<'_, auth::AuthState>) -> Result<Value, String> {
-    api_signed_by_owner(&app, &auth, "尚未登入，不能回答權限提示", "perm_req_list", None).await
+    api_signed_by_owner(&app, &auth, "不能回答權限提示", "perm_req_list", None).await
 }
 
 /// 本人按了一個選項：只有編號、數字、雜湊，沒有文字欄位
@@ -28,7 +28,7 @@ pub(super) async fn perm_req_list(app: State<'_, App>, auth: State<'_, auth::Aut
 #[tauri::command]
 pub(super) async fn perm_req_decide(app: State<'_, App>, auth: State<'_, auth::AuthState>, id: String, choice_n: i64, hash: String) -> Result<Value, String> {
     let body = crate::relay::build_perm_decide_body(&id, choice_n, &hash)?;
-    api_signed_by_owner(&app, &auth, "尚未登入，不能回答權限提示", "perm_req_decide", Some(body)).await
+    api_signed_by_owner(&app, &auth, "不能回答權限提示", "perm_req_decide", Some(body)).await
 }
 
 #[cfg(feature = "gui")]

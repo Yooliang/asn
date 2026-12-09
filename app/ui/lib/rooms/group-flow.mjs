@@ -20,7 +20,7 @@ const blank = () => ({
 export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends, getRoom, logOf, reactive = x => x }) {
   const state = reactive(blank())
   const reset = (over = {}) => { Object.assign(state, blank(), over) }
-  const fail = e => { state.error = groupErrorText(e?.message ?? e, [...state.choices, ...state.addable]); state.busy = false }
+  const fail = e => { state.error = groupErrorText(e, [...state.choices, ...state.addable]); state.busy = false }
   const guard = async fn => {
     if (state.busy) return
     state.busy = true; state.error = ''

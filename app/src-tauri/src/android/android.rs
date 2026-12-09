@@ -174,14 +174,14 @@ pub async fn android_acct_status(app: State<'_, App>, ids: Vec<String>) -> Resul
 /// 待確認的終端請求（哪台電腦、哪個終端與資料夾、預覽前 200 字、有沒有 Enter、選項、雜湊、到期時間）。要本人簽章；沒登入回錯，不打後台。回 { requests: [...] }
 #[tauri::command]
 pub async fn android_term_req_list(app: State<'_, App>, auth: State<'_, crate::auth::AuthState>) -> Result<serde_json::Value, String> {
-    api_signed_by_owner(&app, &auth, "尚未登入，不能確認終端請求", "term_req_list", None).await
+    api_signed_by_owner(&app, &auth, "不能確認終端請求", "term_req_list", None).await
 }
 
 /// 本人按了確認或拒絕：欄位先在這裡檢查（編號、決定、雜湊、選項）才送；雜湊由桌面算、原樣帶回，後台比對。要本人簽章；沒登入回錯，不打後台
 #[tauri::command]
 pub async fn android_term_req_decide(app: State<'_, App>, auth: State<'_, crate::auth::AuthState>, id: String, decision: String, choice_n: Option<i64>, hash: String) -> Result<serde_json::Value, String> {
     let body = crate::relay::build_term_decide_body(&id, &decision, choice_n, &hash)?;
-    api_signed_by_owner(&app, &auth, "尚未登入，不能確認終端請求", "term_req_decide", Some(body)).await
+    api_signed_by_owner(&app, &auth, "不能確認終端請求", "term_req_decide", Some(body)).await
 }
 
 // ---------- 核對電腦指紋時請那台電腦自動跳出 QR Code（#1863；後台 fp_show_request／status／end，一定要本人簽章） ----------
@@ -192,19 +192,19 @@ pub async fn android_fp_show_request(app: State<'_, App>, auth: State<'_, crate:
     if node.is_empty() || node.len() > 32 || !node.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-') {
         return Err("fp_show_request bad_node".into());
     }
-    api_signed_by_owner(&app, &auth, "尚未登入，不能核對指紋", "fp_show_request", Some(serde_json::json!({ "node": node }))).await
+    api_signed_by_owner(&app, &auth, "不能核對指紋", "fp_show_request", Some(serde_json::json!({ "node": node }))).await
 }
 
 /// 查那台電腦跳出來了沒：回 { status: pending｜shown｜pc_cancelled｜ended｜superseded｜expired }
 #[tauri::command]
 pub async fn android_fp_show_status(app: State<'_, App>, auth: State<'_, crate::auth::AuthState>, id: String) -> Result<serde_json::Value, String> {
-    api_signed_by_owner(&app, &auth, "尚未登入，不能核對指紋", "fp_show_status", Some(serde_json::json!({ "id": id }))).await
+    api_signed_by_owner(&app, &auth, "不能核對指紋", "fp_show_status", Some(serde_json::json!({ "id": id }))).await
 }
 
 /// 掃完、取消、離開畫面：請那台電腦把 QR Code 視窗收掉
 #[tauri::command]
 pub async fn android_fp_show_end(app: State<'_, App>, auth: State<'_, crate::auth::AuthState>, id: String) -> Result<serde_json::Value, String> {
-    api_signed_by_owner(&app, &auth, "尚未登入，不能核對指紋", "fp_show_end", Some(serde_json::json!({ "id": id }))).await
+    api_signed_by_owner(&app, &auth, "不能核對指紋", "fp_show_end", Some(serde_json::json!({ "id": id }))).await
 }
 
 // ---------- 遠端密碼請求的確認（#26 第二期；別台電腦／雲端代理要密碼，由手機本人確認；設計見 docs/design/SECRET-REMOTE.md） ----------

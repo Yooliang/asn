@@ -4,7 +4,7 @@ use super::*;
 /// 本人簽章的權杖（看別台畫面的發起與回報要用）
 #[cfg(feature = "gui")]
 pub(super) async fn pair_token(auth: &auth::AuthState) -> Result<String, String> {
-    account::signing_token(auth).await.filter(|t| !t.is_empty()).ok_or_else(|| "尚未登入".to_string())
+    account::signing_token(auth).await.filter(|t| !t.is_empty()).ok_or_else(|| crate::err_code::signed_out(""))
 }
 
 /// 看別台畫面（D）用的真實後端：本人簽章的權杖、設備金鑰、後台、認得的電腦。電腦與手機共用

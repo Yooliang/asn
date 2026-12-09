@@ -10,7 +10,7 @@ import { isValidModelId } from '../launch/model-id.mjs'
 import { remoteLaunchModelChoice } from '../launch/remote-launch-models.mjs'
 import { PARTNER_NAME_MAX } from '../partner/partner-name.mjs'
 import { resolveTyped } from '../partner-id.mjs'
-import { BAD_REQUEST_TEXT, OFFLINE_TEXT, isOffline } from '../notice/plain-errors.mjs'
+import { BAD_REQUEST_TEXT, OFFLINE_TEXT, isOffline, isSignedOut, msgOf } from '../notice/plain-errors.mjs'
 
 export const REASON = {
   needLogin: '要先登入，才能替電腦開新夥伴',
@@ -177,8 +177,8 @@ export const CODE_TEXT = {
   internal: 'ASN 暫時有問題，稍後再試',
 }
 export function launchErrorText(msg) {
-  const m = String(msg ?? '')
-  if (/尚未登入/.test(m)) return REASON.needLogin
+  const m = msgOf(msg)
+  if (isSignedOut(msg)) return REASON.needLogin
   if (isOffline(m)) return OFFLINE_TEXT
   const code = /HTTP \d+ (\w+)/.exec(m)?.[1]
   if (code && CODE_TEXT[code]) return CODE_TEXT[code]

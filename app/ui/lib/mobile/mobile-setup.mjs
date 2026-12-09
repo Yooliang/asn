@@ -2,6 +2,7 @@
 // 送出後每 5 秒查一次狀態、狀態對應成畫面上的字。node 與瀏覽器都能跑，不碰 DOM、不碰 Tauri。給人看的文字純繁體中文。
 // 真正的安裝與登入在電腦上做（要電腦開著「允許從手機替這台安裝並登入」）；登入網址送到這支手機後，會用既有的「要你確認」頁打開，
 // 在那裡開啟網址、貼回授權碼，所以這裡不碰網址與授權碼。
+import { isSignedOut } from '../notice/plain-errors.mjs'
 export const POLL_MS = 5000
 /** 等太久就不再等：後台 10 分鐘沒被電腦接手會自己當作過期；接手後 40 分鐘沒結果也會當作逾時 */
 export const GIVE_UP_MS = 45 * 60 * 1000
@@ -51,10 +52,9 @@ const ERR = [
   ['rate_limited', '要求太頻繁了，請稍候幾分鐘再試'],
   ['not_found', '找不到這台設備（它不在你的帳號底下）'],
   ['unauthorized', '請先登入 ASN 帳號'],
-  ['尚未登入', '請先登入 ASN 帳號'],
 ]
 export function setupErrorText(e) {
-  const s = String(e?.message ?? e ?? '')
+  const s = isSignedOut(e) ? 'unauthorized' : String(e?.message ?? e ?? '')
   for (const [k, t] of ERR) if (s.includes(k)) return t
   // 連不上之類沒有代碼的錯誤，Rust 端已經是人話
   return /^[一-鿿]/.test(s) && s.length <= 60 ? s : SETUP_TEXT.unknown

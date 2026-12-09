@@ -23,7 +23,7 @@ import { normalizePhotos } from '../photo/photo.mjs'
 import { modelVendorKey } from '../roster/vendor-icons.mjs'
 import { offlineNames } from '../rooms/group-offline.mjs'
 import { KIND_BADGE, isAiMember, kindOf, memberPartners, safeLabel, speakerAvatarSeed, speakerLabels } from '../rooms/groups.mjs'
-import { OFFLINE_TEXT, isOffline } from '../notice/plain-errors.mjs'
+import { OFFLINE_TEXT, isOffline, isSignedOut, msgOf } from '../notice/plain-errors.mjs'
 
 const oneLine = (s, n) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n)
 const memberList = r => (Array.isArray(r?.mine) ? r.mine : [])
@@ -206,8 +206,8 @@ export function postError(text, { signedIn, identity }) {
 
 // 後台與 Rust 回來的錯誤 → 中文（不顯示原始代碼）
 export function roomErrorText(msg) {
-  const s = String(msg ?? '')
-  if (/尚未登入/.test(s)) return '要先登入，才能在群組發言。'
+  const s = msgOf(msg)
+  if (isSignedOut(msg)) return '要先登入，才能在群組發言。'
   if (/rate_limited|HTTP 429/.test(s)) return '發言太頻繁了（每小時有上限），晚點再試。'
   if (/not_member|HTTP 403|forbidden|unknown_agent/.test(s)) return '你已經不在這個群組裡，沒辦法發言。'
   if (/HTTP 404|not_found/.test(s)) return '找不到這個群組。'

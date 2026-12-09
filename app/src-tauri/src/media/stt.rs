@@ -568,7 +568,7 @@ pub async fn stt_transcribe(app: State<'_, App>, wav: String, names: Option<Vec<
     let cfg = crate::voicecfg::load(&app.data_dir);
     let model = model_of(&cfg.stt_model).ok_or("語音輸入的模型不認得")?;
     if !engine_ready(&app.data_dir) || !model_ready(&app.data_dir, model) {
-        return Err("還沒下載語音辨識".into());
+        return Err(crate::err_code::stt_missing());
     }
     run_engine(&app.data_dir, model, &bytes, &cfg.stt_lang, &names.unwrap_or_default()).await
 }

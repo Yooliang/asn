@@ -7,6 +7,7 @@
 //   send(text)：寄出（對話區的 send 事件，也就是現有的寄信路徑，含本人簽章）
 // 階段（phase）：starting 準備麥克風｜listening 聆聽中｜recognizing 辨識中｜waiting 等對方回信｜speaking 念出中
 // 收音規則：念出回覆時不收音（不會聽到自己，也不做插話）；靜音時不收音；其餘時間（含等回信）都在聽。
+import { isSttMissing } from '../notice/plain-errors.mjs'
 import { SILENCE_PEAK, analyze, peakOf, secondsOf, trim } from '../voice/voice-activity.mjs'
 import { isHallucination, normalize } from '../voice/stt-text.mjs'
 import { takeToWavBase64 } from '../voice/wav.mjs'
@@ -129,7 +130,7 @@ export function createCallSession({
       raw = await Promise.race([Promise.resolve(transcribe(takeToWavBase64(trim(take, r)), names)), late])
     } catch (e) {
       if (my !== gen) return
-      if (/還沒下載/.test(e?.message || '')) { setNote(state, '語音辨識還沒準備好，通話已結束。', true); void end({ keepNote: true }); return }
+      if (isSttMissing(e)) { setNote(state, '語音辨識還沒準備好，通話已結束。', true); void end({ keepNote: true }); return }
       setNote(state, `這句沒辨識成功：${e?.message || '辨識失敗'}`, true)
       return
     } finally { clearTimer(timer) }

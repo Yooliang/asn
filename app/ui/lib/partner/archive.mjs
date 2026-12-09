@@ -87,6 +87,6 @@ export async function runArchive(api, friend, archived, forget = forgetter) {
     if (NOT_FOUND.test(String(e?.message ?? '')) && forget && forget(friend)) return { ok: true, text: GONE_TEXT }
     // 畫面講白話，原文寫進 log（不准靜默失敗）
     console.warn('[ASN]', `封存${archived === true ? '' : '（取消）'}失敗：${friend?.agent ?? ''}`, String(e?.message ?? e ?? ''))
-    return { ok: false, text: opErrorText(e?.message) }
+    return { ok: false, text: opErrorText(e) }
   }
 }

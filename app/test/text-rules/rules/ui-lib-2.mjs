@@ -54,7 +54,7 @@ export default {
     { op: 'notMatch', pat: /clearTimer\s*=\s*clearTimeout\b/, why: '計時器預設值不能直接放 setTimeout／clearTimeout（WebView2 當成 this.setTimer() 呼叫會丟 Illegal invocation）', from: 'voice-stop.test.mjs:230' },
   ],
   'app/ui/lib/voice/voice-ui.mjs': [
-    { op: 'match', pat: /import \{ plainMessage \} from '\.\.\/notice\/plain-errors\.mjs'/, why: 'voice-ui 畫面上的錯誤文字走 plain-errors，不直接放 e.message', from: 'plain-errors.test.mjs:93', lf: true },
+    { op: 'match', pat: /import \{ plainMessage(, isSttMissing)? \} from '\.\.\/notice\/plain-errors\.mjs'/, why: 'voice-ui 畫面上的錯誤文字走 plain-errors，不直接放 e.message', from: 'plain-errors.test.mjs:93', lf: true },
     { op: 'notMatch', pat: /setNote\(state, e\??\.message/, why: 'voice-ui 畫面上的錯誤文字走 plain-errors，不直接放 e.message', from: 'plain-errors.test.mjs:94', lf: true },
     { op: 'notMatch', pat: /listen\('asn:stt-progress'/, why: '畫面接線：三種進度都走事件中心，不再直接 listen', from: 'progress-events.test.mjs:114', lf: true },
   ],

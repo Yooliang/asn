@@ -744,7 +744,7 @@ export class AsnCore {
       if (Object.keys(this.readDirty).length) this.#scheduleReadSync()
     } catch (e) {
       if (readSyncUnsupported(e.message)) this.readOff = true
-      else if (!readSyncSignedOut(e.message)) this.log(`read_sync failed: ${e.message}`)
+      else if (!readSyncSignedOut(e)) this.log(`read_sync failed: ${e.message}`)
     } finally { this.readBusy = false }
   }
   #applyRemoteMarks(remote) {
