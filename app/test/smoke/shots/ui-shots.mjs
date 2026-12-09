@@ -6,7 +6,7 @@
 // 起瀏覽器、假 Tauri、視窗尺寸、等 Vue 掛上都沿用 smoke-ui／smoke-lib 的做法；只用系統已裝的 Chrome／Edge，不下載；伺服器只綁 127.0.0.1。
 import fs from 'node:fs'
 import path from 'node:path'
-import { capturePng, closeTarget, emulateReproducible, evalValue, makeBrowserSession, openTarget, secondsSince, sleep } from '../lib/cdp-lib.mjs'
+import { capturePng, closeTarget, emulateReproducible, evalValue, makeBrowserSession, openTarget, secondsSince, shotFixes, sleep } from '../lib/cdp-lib.mjs'
 import { writeFileDeep } from '../../../../build/lib/file-out.mjs'
 import { outDirOf } from '../../../../build/lib/cli-flags.mjs'
 import { SCENARIOS, findBrowser, probeKind, probeSource } from '../smoke-lib.mjs'
@@ -87,6 +87,8 @@ async function runShot(cdp, sc, base, { wantCjk = false } = {}) {
     if (fz?.dpr !== 1 || (fz?.scale ?? 1) !== 1) res.notes.push(`縮放不是 1（dpr ${fz?.dpr}、scale ${fz?.scale}）`)
     if (wantCjk) res.cjk = cjkVerdict(await evalValue(S, cjkProbeSource()))
     res.lines = await evalValue(S, snapshotSource())
+    // #3261 實驗（ASN_SHOTS_FIX 含 raf）：截圖前等所有圖片 decode 完成，再等兩格畫面；預設不做
+    if (shotFixes().has('raf')) await evalValue(S, `(async () => { await Promise.all([...document.images].map(i => i.decode().catch(() => {}))); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); return true })()`, true)
     res.png = await capturePng(S)
     if (errors.length) res.notes.push(`頁面錯誤 ${errors.length} 筆：${errors[0].slice(0, 100)}`)
     return res

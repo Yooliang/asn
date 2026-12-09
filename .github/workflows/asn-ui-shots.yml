@@ -12,6 +12,12 @@ name: ASN 畫面截圖比對
 on:
   pull_request:
   workflow_dispatch:
+    inputs:
+      fix:
+        description: '#3261 實驗：截圖穩定化候選（逗號分隔 raf,canvas,srgb,aa；空＝不啟用）。只影響手動觸發'
+        required: false
+        default: ''
+        type: string
 
 # 整支 workflow 只讀（#947）：只跑比對與上傳成品，不需要寫入 repo。
 permissions:
@@ -276,7 +282,10 @@ jobs:
         id: shots
         working-directory: new/app
         shell: bash
+        env:
+          ASN_SHOTS_FIX: ${{ github.event_name == 'workflow_dispatch' && inputs.fix || '' }}
         run: |
+          echo "截圖穩定化候選：${ASN_SHOTS_FIX:-（無）}"
           node test/smoke/shots/ui-shots.mjs --base "$GITHUB_WORKSPACE/base/app/ui" --new "$GITHUB_WORKSPACE/new/app/ui" --out "$RUNNER_TEMP/ui-shots" --page m --shard ${{ matrix.shard }}/6 --strict --pixel-tolerance 0
 
       - name: 報告寫進摘要

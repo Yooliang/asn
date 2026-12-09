@@ -38,9 +38,16 @@ export const listenLocal = async server => {
 //             失敗訊息帶結束碼／訊號／stderr（#752）；不開時（hit-targets、settings-effects）只看結束碼，失敗訊息只有一句
 //   exitNote：detailed 失敗訊息裡「（」後面、結束碼前的補充說明（smoke-ui 是「無頭模式啟動失敗；」）
 // fatal：瀏覽器行程本身啟動不起來（找不到執行檔之類）時，呼叫端的「無法執行」處理
+// #3261 實驗：ASN_SHOTS_FIX（逗號分隔：raf、canvas、srgb、aa；預設空＝行為不變）。canvas／srgb／aa 是額外的 Chrome 參數，只在 fixedScale（截圖與量測）時加
+export const shotFixes = (env = process.env) => new Set(String(env.ASN_SHOTS_FIX ?? '').split(',').map(x => x.trim()).filter(Boolean))
+export const fixChromeArgs = (env = process.env) => {
+  const f = shotFixes(env)
+  return [...(f.has('canvas') ? ['--disable-accelerated-2d-canvas'] : []), ...(f.has('srgb') ? ['--force-color-profile=srgb'] : []),
+    ...(f.has('aa') ? ['--disable-lcd-text', '--disable-font-subpixel-positioning'] : [])]
+}
 export function launchBrowser({ browserPath, profile, fatal, fixedScale = false, detailed = false, exitNote = '' }) {
   const args = ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-background-networking',
-    ...(fixedScale ? ['--force-device-scale-factor=1', '--font-render-hinting=none'] : []),
+    ...(fixedScale ? ['--force-device-scale-factor=1', '--font-render-hinting=none', ...fixChromeArgs()] : []),
     `--user-data-dir=${profile}`, '--remote-debugging-port=0', 'about:blank']
   const child = spawn(browserPath, args, { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: detailed })
   let browserErr = ''
