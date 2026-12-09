@@ -7,7 +7,7 @@ import { createEventHub } from './event-hub.mjs'
 import { createCoreTimers } from './core-timers.mjs'
 import { isAvatarDataUrl, partnerAvatarKey } from '../avatar/avatar.mjs'
 import { renamedInfo } from '../partner/rename.mjs'
-import { asnByNode } from '../device/presence.mjs'
+import { asnByNode, cloudOnlineNodes } from '../device/presence.mjs'
 import { deviceNameOf, nodeNamesOf, nodeFactsOf, unnamedLabelOf } from '../device/device-known.mjs'
 import { WAKE_ENGINES, partnerEngine } from '../partner/partner-ops.mjs'
 import { coalesced, overlayLocal } from '../partner/local-status.mjs'
@@ -110,7 +110,7 @@ export class AsnCore {
     this.nodeOrder = []        // 收發室名單裡的節點順序（設備頁籤照這個排）
     this.nodeFacts = {}        // 節點 → { createdMs, seenMs }（設備詳情的辨認區用）
     this.nodeNames = {}        // 節點 → 後台記的設備名（名單每個成員的 name；沒有夥伴的設備，例如手機，名字也在這裡）
-    this.asn = {}              // 節點 → 在線的 ASN 視窗（名單帶的 asn：版本與狀態）
+    this.asn = {}; this.cloudOnline = []   // asn：節點 → 在線的 ASN 視窗（名單帶的版本與狀態）；cloudOnline：在線的雲端代理節點（#3147）
     this.avatars = new Map()   // 節點（或 p:夥伴編號）→ { at, data }：各設備、各夥伴上傳的大頭貼（名單只帶更新時間，圖按需取、依更新時間快取）
     this.conn = 'connecting'   // connecting | on | off
     this.connWhy = ''          // conn 為 off 時的簡短原因（connReason）
@@ -200,7 +200,7 @@ export class AsnCore {
     catch (e) { this.log(`list failed: ${e.message}`); this.#setConn('off', connReason(e)); return }
     const locals = await this.#readLocal()   // 先讀本機再換名單（#3035）：換上名單到蓋回本機狀態之間不能有 await，否則別的更新會把後台舊狀態畫出去
     this.nodeOrder = (Array.isArray(members) ? members : []).map(m => m?.id).filter(x => typeof x === 'string')
-    this.asn = asnByNode(members)
+    this.asn = asnByNode(members); this.cloudOnline = cloudOnlineNodes(members)
     this.nodeNames = nodeNamesOf(members)
     this.nodeFacts = nodeFactsOf(members)
     const skipped = []
@@ -764,7 +764,7 @@ export class AsnCore {
   logOf(id) { return this.logs.get(id) ?? [] }
   // 畫面要顯示的範圍：最近 VIEW_BASE 列，加上往上載入而多出來的
   viewOf(id) { return this.logOf(id).slice(-(VIEW_BASE + (this.olderExtra.get(id) ?? 0))) }
-  snapshot() { return { conn: this.conn, connWhy: this.connWhy, unnumbered: this.unnumbered.length, unnumberedList: this.unnumbered.map(u => ({ node: u.node, name: u.name })), windowName: this.windowName, selfNode: this.selfNode, nodeOrder: [...this.nodeOrder], nodeNames: { ...this.nodeNames }, nodeFacts: { ...this.nodeFacts }, asn: this.asn, friends: [...this.friends.values()].map(f => ({ ...f })) } }
+  snapshot() { return { conn: this.conn, connWhy: this.connWhy, unnumbered: this.unnumbered.length, unnumberedList: this.unnumbered.map(u => ({ node: u.node, name: u.name })), windowName: this.windowName, selfNode: this.selfNode, nodeOrder: [...this.nodeOrder], nodeNames: { ...this.nodeNames }, nodeFacts: { ...this.nodeFacts }, asn: this.asn, cloudOnline: this.cloudOnline, friends:[...this.friends.values()].map(f => ({ ...f })) } }
 
   // ---------- 存檔 ----------
   #scheduleSave() { if (!this.saveTimer) this.saveTimer = setTimeout(() => { this.saveTimer = null; void this.flush() }, 300) }

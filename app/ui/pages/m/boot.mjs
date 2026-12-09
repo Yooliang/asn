@@ -158,6 +158,7 @@ export const readVoices = () => (bridge?.read ? bridge.read.voices() : Promise.r
 export const unnumberedList = ref(null)   // 名單上在線、卻沒有夥伴代號的條目 [{ node, name }]（名單還沒載入前是 null）：沒辦法對話，通知分頁列出是哪幾位、在哪台電腦
 export const friends = ref([]), conn = ref('connecting'), nodeOrder = ref([]), nodeFacts = ref({}), nodeNames = ref({})   // nodeNames＝節點 → 後台記的設備名（手機自己沒有夥伴列，名字只在這裡）
 export const nodeAsn = ref({})   // 節點 → 正在跑的 ASN（版本、狀態）；設備詳情的版本與在線判斷用（#2983）
+export const nodeCloudOnline = ref([])   // 在線的雲端代理節點（#3147）：設備在線與開新夥伴的判斷用
 // 通知分頁最上面的本機通知（位置 G）：還沒更新的電腦上的夥伴（等級 C，可關；關掉的記錄存在這支手機的本機設定）。舊內建通道夥伴只在電腦版有，手機沒有這條路
 export const localDismiss = createLocalNoticeStore({ reactive })
 export const localNotices = computed(() => buildLocalNotices({ unnumberedList: unnumberedList.value ?? [], nodeNames: nodeNames.value, dismissed: localDismiss.st }))
@@ -234,7 +235,7 @@ watch([me, prefs, devPrefs, ownerName, lastChat, () => nav.tab, () => nav.chat],
   bindRustEvents(core.hub)   // Rust 事件從 core 訂閱（#2038）
   reloginWatch.attach(core.hub)   // 登入被清掉的事件（#2038 PR-3）
   setForgetter(f => core.forgetFriend(f))   // 封存時後台查不到的舊好友：從名單拿掉
-  const sync = () => { const s = core.snapshot(); friends.value = s.friends; conn.value = s.conn; unnumberedList.value = core.rosterLoaded === true ? (s.unnumberedList ?? []) : null; localDismiss.prune({ unnumberedList: unnumberedList.value }); nodeOrder.value = s.nodeOrder; nodeNames.value = s.nodeNames ?? {}; nodeFacts.value = s.nodeFacts ?? {}; nodeAsn.value = s.asn ?? {}; for (const f of s.friends) refreshLast(f.id) }
+  const sync = () => { const s = core.snapshot(); friends.value = s.friends; conn.value = s.conn; unnumberedList.value = core.rosterLoaded === true ? (s.unnumberedList ?? []) : null; localDismiss.prune({ unnumberedList: unnumberedList.value }); nodeOrder.value = s.nodeOrder; nodeNames.value = s.nodeNames ?? {}; nodeFacts.value = s.nodeFacts ?? {}; nodeAsn.value = s.asn ?? {}; nodeCloudOnline.value = s.cloudOnline ?? [];for (const f of s.friends) refreshLast(f.id) }
   core.on('state', sync)
   core.on('log', id => { pushLog(id); refreshLast(id) })
   core.on('avatars', () => { avatars.value = core.avatarMap() })
