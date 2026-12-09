@@ -138,7 +138,8 @@ pub fn with_sub_state(mut attempts: Vec<Value>, login_email: Option<&str>, sub: 
 /// - 沒有讀不到（`None`）就原樣回傳，回報跟以前逐字相同。
 /// - 舊後台會把這兩個鍵丟掉、不退回整份，所以每一份（含退路）都帶，不必多送一輪。
 pub fn with_quota_fail(mut attempts: Vec<Value>, fail: Option<&crate::claude_quota::FailReport>) -> Vec<Value> {
-    let Some(f) = fail else { return attempts };    for a in attempts.iter_mut() {
+    let Some(f) = fail else { return attempts };
+    for a in attempts.iter_mut() {
         for r in a["accounts"].as_array_mut().into_iter().flatten() {
             if r["vendor"] == "claude" && r["email"].as_str().is_some_and(|e| e.eq_ignore_ascii_case(&f.email)) {
                 r["quota_fail"] = json!(f.fail.wire());

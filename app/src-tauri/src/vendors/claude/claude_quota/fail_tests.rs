@@ -105,10 +105,32 @@ fn log_讀不到之後又讀到_記一行恢復_一直讀得到不洗版_沒登�
     assert!(all[1].contains("已恢復"), "{all:?}");
     assert!(lp.tick_at(0, h.path(), NOW + 20 * HOUR, &ok.net, &idle, &log));
     assert_eq!(l.lock().unwrap().len(), 2, "恢復之後再讀到不重複記");
-    // 失敗之後變成沒登入：不是恢復
+    // 失敗之後變成沒登入：不是恢復。切換次數維持 0：切換叫過會連「記著的失敗」一起清掉，那樣就走不到「失敗之後讀到沒登入」這一步
     assert!(lp.tick_at(0, h.path(), NOW + 30 * HOUR, &Failing(HttpFail::Timeout), &idle, &log));
+    let before = l.lock().unwrap().clone();
+    assert_eq!(before.len(), 3, "第二次失敗又記一行：{before:?}");
     std::fs::remove_file(h.path().join(".claude.json")).unwrap();
     std::fs::remove_file(claude_accounts::cred_path(h.path())).unwrap();
-    assert!(lp.tick_at(1, h.path(), NOW + 40 * HOUR, &ok.net, &idle, &log));
-    assert!(!l.lock().unwrap().iter().skip(2).any(|s| s.contains("已恢復")), "沒登入不能寫成恢復");
+    assert!(lp.tick_at(0, h.path(), NOW + 40 * HOUR, &ok.net, &idle, &log), "退避已過，這一輪真的會讀");
+    assert_eq!(report_fail(h.path(), NOW + 40 * HOUR), None, "沒登入：沒有失敗要帶");
+    let all = l.lock().unwrap().clone();
+    assert_eq!(all.len(), 3, "沒登入不能寫成恢復：{all:?}");
+    assert!(!all[2].contains("已恢復"), "{all:?}");
+}
+
+#[test]
+fn 額度讀不到_電腦時鐘被往前撥過_最後成功時間比現在晚就不帶() {
+    let _g = GUARD.lock().unwrap_or_else(|e| e.into_inner());
+    let h = home("fail3196f@x.test", NOW + 48 * HOUR);
+    let ok = serve(profile_ok("fail3196f@x.test"), usage_ok());
+    let (_l, log) = lines();
+    let mut lp = Loop::default();
+    assert!(lp.tick_at(0, h.path(), NOW, &ok.net, &idle, &log));
+    assert!(lp.tick_at(0, h.path(), NOW + HOUR, &Failing(HttpFail::Timeout), &idle, &log));
+    let at = |now: i64| report_fail(h.path(), now).map(|r| (r.fail, r.ok_at_ms));
+    assert_eq!(at(NOW + HOUR), Some((QuotaFail::Timeout, Some(NOW))), "時鐘正常：帶最後成功時間");
+    // 時鐘被撥回：最後成功時間在容許範圍（5 分鐘）內仍帶，剛好到邊界也帶；超過一毫秒就只寫原因
+    assert_eq!(at(NOW - FUTURE_MS), Some((QuotaFail::Timeout, Some(NOW))), "邊界：還算正常");
+    assert_eq!(at(NOW - FUTURE_MS - 1), Some((QuotaFail::Timeout, None)), "時鐘被撥回：最後成功時間比現在晚，不能帶出去");
+    assert_eq!(at(NOW - 24 * HOUR), Some((QuotaFail::Timeout, None)), "撥回一天：只寫原因，不編造時間");
 }

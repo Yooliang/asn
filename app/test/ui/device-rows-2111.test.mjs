@@ -175,16 +175,16 @@ const qDevices = (over = {}) => [
 const qRows = (nodes, devices = qDevices(), opts = {}) => accountDeviceRows(devices, 'claude', MAIL, qUsedOn(nodes), { now: NOW, ...opts })
 const qRow = (rs, node) => rs.find(r => r.node === node)
 const Q_WANT = Object.freeze({
-  timeout: '額度暫時讀不到（連線逾時）',
+  timeout: '額度暫時讀不到（連線逾時，會自動重試）',
   rate_limited: '額度暫時讀不到（查詢太頻繁，會自動重試）',
-  login_expired: '額度暫時讀不到（登入已過期）',
-  unavailable: '額度暫時讀不到（Claude 暫時沒有回應）',
+  login_expired: '額度暫時讀不到（登入過期，用這個帳號開一次 Claude 就會恢復）',
+  unavailable: '額度暫時讀不到（Claude 暫時沒有回應，會自動重試）',
 })
 const Q_OLD_KEYS = ['current', 'label', 'look', 'node', 'reason', 'self', 'state']   // 沒有額度問題的設備列在這次修改前就是這幾個欄位
 
 test('#3196 某台帶 quota_fail＋quota_ok_at：只有那一台那一列有原因與「最後成功讀到是 N 小時前」，其他台沒有這個欄位', () => {
   const rs = qRows([qNode('W', { quota_fail: 'timeout', quota_ok_at: iso(NOW - 3 * QH) }), qNode('V')])
-  assert.equal(qRow(rs, 'W').quotaNote, '額度暫時讀不到（連線逾時），最後成功讀到是 3 小時前')
+  assert.equal(qRow(rs, 'W').quotaNote, '額度暫時讀不到（連線逾時，會自動重試），最後成功讀到是 3 小時前')
   for (const n of ['V', 'H']) assert.ok(!('quotaNote' in qRow(rs, n)), `${n} 沒有回報問題，不該有 quotaNote`)
   assert.deepEqual(Object.keys(qRow(rs, 'V')).sort(), Q_OLD_KEYS, '沒問題的那台和修改前的欄位完全一樣')
 })
@@ -224,9 +224,9 @@ test('#3196 沒有 quota_ok_at（或解析不了）：只寫原因，不寫最�
 
 test('#3196 最後成功時間的說法：分鐘、小時、天（失敗退避最長 6 小時，久了才會到「N 天前」）', () => {
   const note = ms => qRow(qRows([qNode('W', { quota_fail: 'timeout', quota_ok_at: iso(NOW - ms) })]), 'W').quotaNote
-  assert.equal(note(30 * 60_000), '額度暫時讀不到（連線逾時），最後成功讀到是 30 分鐘前')
-  assert.equal(note(6 * QH), '額度暫時讀不到（連線逾時），最後成功讀到是 6 小時前')
-  assert.equal(note(2 * 24 * QH), '額度暫時讀不到（連線逾時），最後成功讀到是 2 天前')
+  assert.equal(note(30 * 60_000), '額度暫時讀不到（連線逾時，會自動重試），最後成功讀到是 30 分鐘前')
+  assert.equal(note(6 * QH), '額度暫時讀不到（連線逾時，會自動重試），最後成功讀到是 6 小時前')
+  assert.equal(note(2 * 24 * QH), '額度暫時讀不到（連線逾時，會自動重試），最後成功讀到是 2 天前')
 })
 
 test('#3196 時間跟著呼叫時的現在走（opts.now）：同一筆資料過了兩小時，重畫就變成「5 小時前」', () => {
