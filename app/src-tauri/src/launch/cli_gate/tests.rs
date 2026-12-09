@@ -331,7 +331,8 @@ fn 出口只有_realrunner_的兩個函式_逾時有收屍() {
         assert!(body.contains("cli_gate::gated("), "{f} 要經過統一出口");
     }
     // 逾時：結束之後一定 wait（收屍，不留殭屍程序）
-    let exec = src.split("fn exec_typed").nth(1).unwrap().split("const PIPE_DRAIN").next().unwrap();
+    // 到函式結束（第一個頂格的右大括號）為止；讀管線那一段搬到 launch/child_pipes.rs 之後，不能再拿常數當結尾（#3232）
+    let exec = src.split("fn exec_typed").nth(1).unwrap().split("\n}\n").next().unwrap();
     let (k, w) = (exec.find("child.kill()").unwrap(), exec.find("child.wait()").unwrap());
     assert!(k < w, "kill 之後要 wait");
 }

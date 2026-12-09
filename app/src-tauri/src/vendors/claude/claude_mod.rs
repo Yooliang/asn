@@ -15,11 +15,11 @@
 use crate::nowin::NoWindow;
 use std::collections::HashMap;
 use std::ffi::OsStr;
-use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
+use crate::launch::child_pipes::{ChildPipes, PIPE_DRAIN};
 
 /// 外掛在 marketplace 裡的識別（外掛名@marketplace 名）
 pub const PLUGIN_ID: &str = "asn@asn";
@@ -91,6 +91,9 @@ pub struct RunOut {
     pub code: Option<i32>,
     pub stdout: String,
     pub stderr: String,
+    /// 指令已經結束（結束碼可信），但輸出管線被它留下的背景程序握著、結束後多等了一下還沒讀完：
+    /// `stdout`／`stderr` 只是目前讀到的部分。靠輸出內容做判斷的地方不能把它當完整答案（#3232）
+    pub truncated: bool,
 }
 
 pub trait Runner {
@@ -115,22 +118,9 @@ impl Runner for RealRunner {
             .no_window()
             .spawn()
             .map_err(|e| format!("無法執行 Claude Code（{e}）"))?;
-        // 讀管線放到執行緒，避免輸出塞滿卡住；逾時殺掉後不等這些執行緒（孫程序可能還握著管線）
-        let out = Arc::new(Mutex::new(Vec::<u8>::new()));
-        let err = Arc::new(Mutex::new(Vec::<u8>::new()));
-        let pump = |mut r: Box<dyn Read + Send>, sink: Arc<Mutex<Vec<u8>>>| {
-            std::thread::spawn(move || {
-                let mut buf = [0u8; 4096];
-                while let Ok(n) = r.read(&mut buf) {
-                    if n == 0 {
-                        break;
-                    }
-                    sink.lock().unwrap().extend_from_slice(&buf[..n]);
-                }
-            })
-        };
-        let h1 = child.stdout.take().map(|s| pump(Box::new(s), out.clone()));
-        let h2 = child.stderr.take().map(|s| pump(Box::new(s), err.clone()));
+        // 讀管線放到執行緒，避免輸出塞滿卡住（做法在 launch/child_pipes.rs，#3232）。
+        // 逾時殺掉後不等這些執行緒（孫程序可能還握著管線）；正常結束後也只多等 PIPE_DRAIN，讀不完就拿目前讀到的並標示 truncated
+        let pipes = ChildPipes::start(&mut child);
         let start = Instant::now();
         let code = loop {
             match child.try_wait() {
@@ -145,11 +135,8 @@ impl Runner for RealRunner {
             }
             std::thread::sleep(Duration::from_millis(30));
         };
-        for h in [h1, h2].into_iter().flatten() {
-            let _ = h.join();
-        }
-        let text = |b: &Arc<Mutex<Vec<u8>>>| String::from_utf8_lossy(&b.lock().unwrap()).into_owned();
-        Ok(RunOut { code, stdout: text(&out), stderr: text(&err) })
+        let got = pipes.finish(PIPE_DRAIN);
+        Ok(RunOut { code, stdout: String::from_utf8_lossy(&got.out).into_owned(), stderr: String::from_utf8_lossy(&got.err).into_owned(), truncated: !got.complete })
     }
 }
 
@@ -218,10 +205,14 @@ fn parse_listing(stdout: &str) -> Option<Listed> {
 }
 
 fn list_asn(runner: &dyn Runner, claude: &Path) -> Result<Option<Listed>, String> {
+    // 輸出被截斷（#3232）不能當完整答案：少了的那段可能正好是 asn@asn，「沒找到」會被當成使用者自己解除安裝，
+    // 後面就會寫標記、不再更新外掛。不完整就試另一種寫法，還是不完整就回錯，下次啟動再試
+    let usable = |r: &RunOut| r.code == Some(0) && !r.truncated;
     let listed = match runner.run(claude, &["plugin", "list", "--json"]) {
-        Ok(r) if r.code == Some(0) => r,
+        Ok(r) if usable(&r) => r,
         _ => match runner.run(claude, &["plugin", "list"]) {
-            Ok(r) if r.code == Some(0) => r,
+            Ok(r) if usable(&r) => r,
+            Ok(r) if r.code == Some(0) => return Err("查詢已安裝外掛的輸出不完整（指令留下了背景程序），下次啟動再試".into()),
             Ok(r) => return Err(fail_text("查詢已安裝外掛", &r)),
             Err(e) => return Err(e),
         },
@@ -281,7 +272,8 @@ fn first_install(runner: &dyn Runner, claude: &Path, mod_dir: &Path, data_dir: &
     match runner.run(claude, &["plugin", "marketplace", "add", &dir]) {
         Ok(r) if r.code == Some(0) => {}
         other => {
-            // marketplace 可能早就加過了：列出來有 asn 就繼續，否則回報原因
+            // marketplace 可能早就加過了：列出來有 asn 就繼續，否則回報原因。
+            // 輸出若被截斷（#3232）只會讓「含 asn」變得更難成立，結果是回報失敗、下次再試，不會誤判成功，所以不用另外處理
             let known = matches!(runner.run(claude, &["plugin", "marketplace", "list"]), Ok(l) if l.code == Some(0) && l.stdout.to_ascii_lowercase().contains("asn"));
             if !known {
                 return Outcome::Failed(match other {
@@ -444,3 +436,6 @@ pub async fn claude_mod_check(app: tauri::State<'_, crate::App>, handle: tauri::
 #[path = "claude_mod/tests.rs"]
 #[cfg(test)]
 mod tests;
+#[path = "claude_mod/pipe_tests.rs"]
+#[cfg(test)]
+mod pipe_tests;

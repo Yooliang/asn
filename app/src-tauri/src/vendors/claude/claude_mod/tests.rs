@@ -7,10 +7,10 @@ struct Fake {
     replies: RefCell<Vec<Result<RunOut, String>>>,
 }
 fn ok(out: &str) -> Result<RunOut, String> {
-    Ok(RunOut { code: Some(0), stdout: out.into(), stderr: String::new() })
+    Ok(RunOut { code: Some(0), stdout: out.into(), stderr: String::new(), truncated: false })
 }
 fn bad(err: &str) -> Result<RunOut, String> {
-    Ok(RunOut { code: Some(1), stdout: String::new(), stderr: err.into() })
+    Ok(RunOut { code: Some(1), stdout: String::new(), stderr: err.into(), truncated: false })
 }
 impl Fake {
     fn new(replies: Vec<Result<RunOut, String>>) -> Self {
@@ -27,7 +27,7 @@ impl Runner for Fake {
     }
 }
 
-fn dirs() -> (tempfile::TempDir, PathBuf, PathBuf) {
+pub(super) fn dirs() -> (tempfile::TempDir, PathBuf, PathBuf) {
     let t = tempfile::tempdir().unwrap();
     let m = t.path().join("claude-mod");
     std::fs::create_dir_all(m.join(".claude-plugin")).unwrap();
@@ -36,7 +36,7 @@ fn dirs() -> (tempfile::TempDir, PathBuf, PathBuf) {
     std::fs::create_dir_all(&d).unwrap();
     (t, m, d)
 }
-fn marker(d: &Path) -> Option<serde_json::Value> {
+pub(super) fn marker(d: &Path) -> Option<serde_json::Value> {
     serde_json::from_str(&std::fs::read_to_string(d.join(MARKER_FILE)).ok()?).ok()
 }
 const CLAUDE: &str = "claude";
@@ -222,7 +222,7 @@ fn 狀態文字都是純中文() {
 }
 
 // ---- 以下用「假的 claude 執行檔」（腳本）驗證真的子程序：參數、乾淨環境、逾時 ----
-fn script(dir: &Path, body_win: &str, body_unix: &str) -> PathBuf {
+pub(super) fn script(dir: &Path, body_win: &str, body_unix: &str) -> PathBuf {
     if cfg!(windows) {
         let p = dir.join("claude.cmd");
         std::fs::write(&p, format!("@echo off\r\n{body_win}\r\n")).unwrap();
@@ -238,7 +238,7 @@ fn script(dir: &Path, body_win: &str, body_unix: &str) -> PathBuf {
         p
     }
 }
-fn test_env(extra: &[(&str, &str)]) -> HashMap<String, String> {
+pub(super) fn test_env(extra: &[(&str, &str)]) -> HashMap<String, String> {
     // 真的系統變數（cmd 需要 SystemRoot 等）＋幾個一定要被清掉的；再疊上測試用的暫存 home
     let mut vars: Vec<(String, String)> = std::env::vars().collect();
     vars.push(("CLAUDECODE".into(), "1".into()));

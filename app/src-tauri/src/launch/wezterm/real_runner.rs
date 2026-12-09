@@ -1,6 +1,7 @@
 //! Runner 的真實實作：啟動子程序、等待、結束程序樹、組命令列引數與環境、脫離主控台啟動。
 use super::*;
 use crate::env_table::EnvVars;
+use crate::launch::child_pipes::{ChildPipes, PIPE_DRAIN};
 
 pub struct RealRunner;
 
@@ -190,23 +191,18 @@ pub(super) fn exec_typed(mut cmd: Command, program: &Path, timeout: Duration) ->
     use super::cli_gate::ExecErr;
     let mut child = cmd.spawn().map_err(|e| ExecErr::CannotRun(format!("{CANNOT_RUN} {}：{e}", program.display())))?;
     // 兩條管道各用一條執行緒邊讀邊放進共用緩衝：子程序結束後，孫程序（例如 cli 自己拉起的 mux-server）可能還握著管道的寫入端，
-    // 讀取永遠不會結束，所以結束後最多等 [`PIPE_DRAIN`]，讀不完就拿目前讀到的（執行緒留著，等孫程序放掉管道自然結束）
-    let (buf_out, t_out) = drain_pipe(child.stdout.take());
-    let (buf_err, t_err) = drain_pipe(child.stderr.take());
+    // 讀取永遠不會結束，所以結束後最多等 [`PIPE_DRAIN`]，讀不完就拿目前讀到的（執行緒留著，等孫程序放掉管道自然結束）。
+    // 收集的做法在 `launch/child_pipes.rs`（#3232 抽成共用，Claude 外掛安裝檢查也用同一份）
+    let pipes = ChildPipes::start(&mut child);
     let start = Instant::now();
     loop {
         match child.try_wait() {
             Ok(Some(st)) => {
-                let until = Instant::now() + PIPE_DRAIN;
-                while !(t_out.is_finished() && t_err.is_finished()) && Instant::now() < until {
-                    std::thread::sleep(Duration::from_millis(10));
-                }
-                let so = buf_out.lock().map(|b| b.clone()).unwrap_or_default();
-                let se = buf_err.lock().map(|b| b.clone()).unwrap_or_default();
+                let got = pipes.finish(PIPE_DRAIN);
                 return Ok(RunOutput {
                     success: st.success(),
-                    stdout: String::from_utf8_lossy(&so).into_owned(),
-                    stderr: String::from_utf8_lossy(&se).into_owned(),
+                    stdout: String::from_utf8_lossy(&got.out).into_owned(),
+                    stderr: String::from_utf8_lossy(&got.err).into_owned(),
                     code: st.code(),
                 });
             }
@@ -228,30 +224,6 @@ pub(super) fn exec_typed(mut cmd: Command, program: &Path, timeout: Duration) ->
             }
         }
     }
-}
-
-/// 子程序結束後，最多再等多久讓讀管道的執行緒把剩下的讀完
-pub(super) const PIPE_DRAIN: Duration = Duration::from_secs(1);
-
-/// 開一條執行緒把管道讀進共用緩衝（一塊一塊放，讀到哪放到哪）
-pub(super) fn drain_pipe<R: Read + Send + 'static>(pipe: Option<R>) -> (std::sync::Arc<std::sync::Mutex<Vec<u8>>>, std::thread::JoinHandle<()>) {
-    let buf = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
-    let shared = buf.clone();
-    let t = std::thread::spawn(move || {
-        let Some(mut p) = pipe else { return };
-        let mut chunk = [0u8; 8192];
-        loop {
-            match p.read(&mut chunk) {
-                Ok(0) | Err(_) => break,
-                Ok(n) => {
-                    if let Ok(mut b) = shared.lock() {
-                        b.extend_from_slice(&chunk[..n]);
-                    }
-                }
-            }
-        }
-    });
-    (buf, t)
 }
 
 /// Windows 命令列的單一參數引號（照 MSVC 的拆參數規則：引號前的反斜線加倍、結尾反斜線加倍）

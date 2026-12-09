@@ -140,6 +140,7 @@ mod tests {
     const ALLOW: &[(&str, &str, Scope, &str)] = &[
         // claude_mod／pi_setup 各自有同名但無關的 RealRunner（只跑 claude／pi 的小指令，與 mux 無關）
         ("src/vendors/claude/claude_mod/tests.rs", "RealRunner", Scope::File, "同上（claude_mod 的測試搬到獨立檔）"),
+        ("src/vendors/claude/claude_mod/pipe_tests.rs", "RealRunner", Scope::File, "同上（claude_mod 的真子程序測試：只跑自己寫的假 claude 腳本，env 用測試環境，不碰 mux、也不碰真的 claude）"),
         ("src/launch/pi_setup/tests.rs", "RealRunner", Scope::File, "同上（pi_setup 的測試搬到獨立檔）"),
         ("src/launch/config.rs", "RealRunner", Scope::File, "只做原始碼字串檢查（assert 內文），不執行"),
         ("src/launch/cli_gate/tests.rs", "RealRunner", Scope::File, "同上（cli_gate 的測試搬到獨立檔）"),
