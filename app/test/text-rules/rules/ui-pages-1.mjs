@@ -420,10 +420,8 @@ export default {
     { op: 'match', pat: /app\.component\('AsnDeviceList', AsnDeviceList\)/, why: '#2105 手機設備列表（AsnDeviceList／AsnDeviceRow 的手機版面）：共用按鈕 3 顆、沒有 m-btn；忘記是危險鈕；m.js 註冊元件', from: 'm-settings-kit-guard.test.mjs:157', lf: true },
     { op: 'match', pat: /watch\(\(\) => pagerStyle\.value\.transform, \(\) => \{\n\s+if \(sw\.dragging\) return\n\s+sw\.moving = true\n\s+clearTimeout\(settleTimer\)\n\s+settleTimer = setTimeout\(pagerSettled, PAGER_SETTLE_MS\)/, why: '接線：pager 掛 moving 與 transitionend；位移一變（不是手指拖動）就標 moving、排逾時；只認 pager 自己的 transform 轉場', from: 'pager-raster.test.mjs:28', lf: true },
     { op: 'match', pat: /const pagerSettled = \(\) => \{ clearTimeout\(settleTimer\); settleTimer = 0; sw\.moving = false \}/, why: '接線：pager 掛 moving 與 transitionend；位移一變（不是手指拖動）就標 moving、排逾時；只認 pager 自己的 transform 轉場', from: 'pager-raster.test.mjs:30', lf: true },
-    { op: 'match', pat: /sw\.dragging = false; sw\.locked = ''\n[^\n]*\n\s+sw\.shift = 0/, why: '接線：pager 掛 moving 與 transitionend；位移一變（不是手指拖動）就標 moving、排逾時；只認 pager 自己的 transform 轉場', from: 'pager-raster.test.mjs:32', lf: true },
     { op: 'match', pat: /import \{[^}]*friendStatusText[^}]*\} from '\.\.\/\.\.\/lib\/partner\/partner-status\.mjs'/, why: '手機對話標題副標（friendStatusText）：每一種狀態都有正確白話字，不再是空白', from: 'roster-status-2441.test.mjs:151', msg: 'm.js 用的是共用那一支，不自己寫' },
     { op: 'notMatch', pat: /const friendStatusText/, why: '手機對話標題副標（friendStatusText）：每一種狀態都有正確白話字，不再是空白', from: 'roster-status-2441.test.mjs:152' },
     { op: 'notMatch', pat: /const STATUS = \{/, why: '手機對話標題副標（friendStatusText）：每一種狀態都有正確白話字，不再是空白', from: 'roster-status-2441.test.mjs:153' },
-    { op: 'match', pat: /if \(inScrollableX\(e\.target\)\) return/, why: '接線守門：手機滑動起手會先問 inScrollableX；樣式有 md-tablewrap 橫向捲動', from: 'swipe-scrollx.test.mjs:21' },
   ],
 }

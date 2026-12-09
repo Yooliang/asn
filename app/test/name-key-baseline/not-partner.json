@@ -51,7 +51,6 @@
   {"rule":"R2","file":"app/src-tauri/src/settings/migrate.rs","text":"*n != keep_name","count":1,"reason":"檔名"},
   {"rule":"R2","file":"app/ui/lib/photo/annotator.mjs","text":"e.target === capEl.value","count":1,"reason":"瀏覽器事件的目標元素"},
   {"rule":"R2","file":"app/ui/lib/settings/settings-panel.mjs","text":"props.st.relogin.target === node","count":1,"reason":"重新登入的目標設備代號"},
-  {"rule":"R2","file":"app/ui/pages/m/m.js","text":"if (target !== idx.value)","count":1,"reason":"分頁索引"},
   {"rule":"R2","file":"plugins/claude-mod/hooks/register.ts","text":"e.tool_name !== 'AskUserQuestion'","count":1,"reason":"工具名"},
   {"rule":"R2","file":"release/setup_ci_secrets.mjs","text":"r.target === 'tag'","count":1,"reason":"版本庫規則套用的對象類型"},
   {"rule":"R3","file":"app/src-tauri/src/agent_tools/detect.rs","text":"pick_windows_candidate(&path_candidates","count":1,"reason":"在 PATH 裡挑工具程式"},

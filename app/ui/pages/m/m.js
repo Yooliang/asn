@@ -17,11 +17,12 @@ import { PROVIDERS, canStart } from '../../lib/account/login.mjs'
 import { contextLabel } from '../../lib/account/context-usage.mjs'
 import { elevatedBadge } from '../../lib/partner/elevated.mjs'
 import {
-  TAB_LABEL, tabList, accountDisplayName, SWIPE_BLOCK_SELECTOR, SCROLL_TERM_SELECTOR, inScrollableX,
-  indicatorPos, pagerShift, PAGER_SETTLE_MS, swipeLock, swipeStartOk, swipeTarget, tabIndex,
+  TAB_LABEL, tabList, accountDisplayName, SWIPE_BLOCK_SELECTOR,
+  indicatorPos, PAGER_SETTLE_MS, tabIndex,
   PTR_LOADING_H, pullHeight, pullPhase, pullRatio,
   shouldRefreshOnRelease, BACKFILL_GAP_MS, backfillQueue
 } from '../../lib/mobile/mobile.mjs'
+import { createSwipePager } from '../../lib/core/swipe-pager.mjs'
 import { PI_REMOTE_VERSION_NOTE } from '../../lib/mobile/mobile-launch.mjs'
 import { PARTNER_NAME_MAX } from '../../lib/partner/partner-name.mjs'
 import { OnboardCard } from '../../lib/onboard/onboard-card.mjs'
@@ -241,40 +242,17 @@ const app = createApp({
       settleTimer = setTimeout(pagerSettled, PAGER_SETTLE_MS)
     })
     function pagerMoved(e) { if (e.target === e.currentTarget && e.propertyName === 'transform' && !sw.dragging) pagerSettled() }
-    function swipeStart(e, mode) {
-      sw.mode = ''; sw.locked = ''
-      if (e.touches.length !== 1 || nav.sheet) return
-      const t = e.touches[0]
-      if (!swipeStartOk(t.clientX, window.innerWidth)) return
-      if (e.target?.closest?.(SWIPE_BLOCK_SELECTOR)) return
-      if (e.target?.closest?.(SCROLL_TERM_SELECTOR)) return   // 在終端畫面上滑：交給終端自己捲，不換頁
-      if (inScrollableX(e.target)) return   // 在橫向可捲的表格／程式碼上滑：只捲它，不換頁
-      if (String(window.getSelection?.() ?? '').length > 0) return   // 正在選文字
-      Object.assign(sw, { mode, x0: t.clientX, y0: t.clientY, t0: Date.now(), dx: 0, shift: 0, width: window.innerWidth })
-    }
-    function swipeMove(e) {
-      if (!sw.mode) return
-      const t = e.touches[0]
-      const dx = t.clientX - sw.x0, dy = t.clientY - sw.y0
-      if (!sw.locked) {
-        const l = swipeLock(dx, dy)
-        if (l === 'v') { sw.mode = ''; return }
-        if (l !== 'h') return
-        sw.locked = 'h'; sw.dragging = true
-        for (const z of [pf]) { z.ptr.dragging = false; if (z.ptr.h && !refreshing.value) { z.ptr.h = 0; z.ptr.ratio = 0; z.ptr.phase = 'idle' } }
-      }
-      if (e.cancelable) e.preventDefault()
-      sw.dx = dx
-      sw.shift = pagerShift(idx.value, dx, pages.value)
-    }
-    function swipeEnd() {
-      const { mode, locked, dx, t0, width } = sw
-      if (!mode || locked !== 'h') { sw.mode = ''; sw.locked = ''; sw.dragging = false; return }
-      sw.dragging = false; sw.locked = ''
-      const target = swipeTarget({ index: idx.value, dx, dt: Date.now() - t0, width, count: pages.value })
-      sw.shift = 0; sw.mode = ''
-      if (target !== idx.value) goTab(tabs.value[target])
-    }
+    // 手勢本體（起手判斷、鎖定、跟手、吸附）在共用的 lib/core/swipe-pager.mjs，電腦窄版也用它；這裡只接手機自己的部分：
+    // 浮層開著不接手、多擋拖排序把手、剛判定左右滑時叫掉下拉重整、放開換到哪一頁就走 goTab
+    const { start: swipeStart, move: swipeMove, end: swipeEnd } = createSwipePager({
+      state: sw,
+      index: () => idx.value,
+      count: () => pages.value,
+      blocked: () => !!nav.sheet,
+      blockSelector: SWIPE_BLOCK_SELECTOR,
+      onLock: () => { for (const z of [pf]) { z.ptr.dragging = false; if (z.ptr.h && !refreshing.value) { z.ptr.h = 0; z.ptr.ratio = 0; z.ptr.phase = 'idle' } } },
+      commit: target => goTab(tabs.value[target]),
+    })
 
     // 「我」：大頭貼（裁成正方形縮成 96×96 上傳）。設備名稱不在這裡改（#1803）：只有設備頁一個改名入口，這裡一行連結帶過去
     const { avBusy, avMsg, say, avApi, pickAvatar } = useAvatarPick(ref, v => core.setSelfAvatar(v))
