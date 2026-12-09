@@ -9,8 +9,9 @@
 - **動手前先查 [docs/唯一出口.md](docs/唯一出口.md)**：要做的事表上有出口，就走那個出口，不准另寫一份；新增一類共用出口要登記進去。
 - **[docs/退場清單.md](docs/退場清單.md) 上的資料夾只修不加**：新功能做在取代它的那一邊；單上要求「兩邊都做」時先問領隊，不要照抄一份過去。
 - **新增系統通知先登記 [docs/通知種類.md](docs/通知種類.md)**；通知的前綴與用字照開發紀律第四之一節。
+- **程式裡不寫註釋**（整行、行尾、區塊都算，只放行工具指令）：理由寫在 PR 說明與議題，限制寫成測試；機器擋新增，見開發紀律第二之二節。
 
-- 回覆一律使用繁體中文；給人看的文字不要中英夾雜（型別、變數的英文名稱只留在註解與 log）。
+- 回覆一律使用繁體中文；給人看的文字不要中英夾雜（型別、變數的英文名稱只留在 log）。
 - ASN 的資料夾（`~/.asn`、舊位置 `~/.irori-relay`、`%APPDATA%`／`%LOCALAPPDATA%\tw.yooliang.asn`）預設不開，只有下列檔查問題時可以讀，只取相關的時段和行：
   - log：`ui.log`、`bridge.log`、`mux.log`、`guard.log`，以及其他 `*.log`（例如 `claude-quota.log`、`gemini-quota.log`）
   - 狀態檔：`claude-quota.json`、`claude-quota-state.json`、`gemini-quota.json`、`quota-readers.json`、`claude-owner-cache.json`、`mux-resume.json`、`known-windows.json`、`auto-resume.json`、`stuck-prompt-state.json`（只有視窗名、畫面雜湊、時間）
