@@ -225,3 +225,26 @@ fn _2578_接線_啟動收空服務看當掉名單_監看每輪取走() {
     let watch = crate::settings::src_scan::module_source("launch/mux_watch.rs").replace("\r\n", "\n");
     assert!(watch.contains("&terms.take_exited(), &terms.take_crashed(), now,"), "監看每輪要取走當掉名單");
 }
+
+/// 監看一輪裡「讀到服務活著」和「收夥伴名單」之間要下 cli；服務剛好在中間沒了、別的操作核對時把列拿掉，
+/// 這一輪不能拿空名單蓋掉記住的那份
+#[test]
+fn _2578_讀清單途中服務沒了_記住的名單不蓋成空的_中斷仍帶得到夥伴() {
+    fix_nonce();
+    let (rig, _) = mux_rig();
+    let rig = std::rc::Rc::new(rig);
+    let id = open_partner(&rig);
+    let mut w = Watch::default();
+    assert!(w.tick(&snap(&rig.svc).unwrap(), 1_000).is_none(), "第一輪記下名單");
+    let inside = rig.clone();
+    *rig.runner.inner.on_list.borrow_mut() = Some(Box::new(move || {
+        *inside.runner.inner.proc_dead.borrow_mut() = true;
+        // 讀畫面等操作走的那條核對：服務不在，這一列被拿掉
+        assert!(inside.svc.snapshot_p(&id, true).is_err());
+    }));
+    let o = snap(&rig.svc).unwrap();
+    assert!(o.partners.is_empty(), "前提：這一輪收名單時列已經不在");
+    assert!(w.tick(&o, 2_000).is_none());
+    let inc = (3..=4).find_map(|n| w.tick(&snap(&rig.svc).unwrap(), n * 1_000)).expect("服務沒了要判成中斷");
+    assert_eq!(inc.partners, names(&["小乙"]));
+}

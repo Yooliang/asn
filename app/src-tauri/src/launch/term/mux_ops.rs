@@ -168,6 +168,15 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             }));
             (in_table, waiting)
         };
+        // 名單收完再問一次服務：開頭讀完到這裡之間要下 cli（可能卡很久），服務可能在中間沒了、別的操作核對時
+        // 已經把列拿掉。這時當成這一輪看不到服務，監看才不會用空名單蓋掉記住的那份（#2578）
+        let live = live.filter(|_| {
+            let same = m.live_pid() == live;
+            if !same {
+                elog!("終端：監看這一輪的中途終端服務沒了，不拿這一輪的名單蓋掉上一份");
+            }
+            same
+        });
         Some(super::mux_watch::Observed { live, partners, parked, keyless, stopped: super::mux::stopped_mark(&m.paths.dir), record: m.recorded(), hb, hb_at })
     }
 
