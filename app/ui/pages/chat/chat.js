@@ -16,13 +16,14 @@ import { usageAccountFromShare } from '../../lib/usage/usage-account.mjs'
 import { RESIZE_DIRS, createWindowHub, ctl, emit, initFrame, invoke, permAskApi, photoApi, resizeFrom, shotApi, termViewApi, transport, usageApi, windowApi } from '../../lib/core/tauri.mjs'
 import { installUiLog } from '../../lib/core/ui-log.mjs'
 import { createDeskAsk } from '../../lib/notice/desk-ask.mjs'
+import { pendingHandover } from '../../lib/launch/open-wait.mjs'
 import { setForgetter } from '../../lib/partner/archive.mjs'
 import { AsnAskBox } from '../../parts/ask-box.mjs'
 import { pageScreen, windowScreen } from '../../shells/page-screen.mjs'
 // 這個視窗的 [ASN] 記錄也寫進 ui.log（#2106 ⑥），行裡帶視窗名
 installUiLog({ source: 'chat' })
 
-const { createApp, ref, computed, onMounted, reactive } = Vue
+const { createApp, ref, computed, onMounted, reactive, watch } = Vue
 await initFrame()
 const id = new URLSearchParams(location.search).get('id') ?? ''
 setForgetter(f => { void emit('asn:cmd', { op: 'forget', id: f.id }); return true })   // 名單在名單視窗手上：請它拿掉
@@ -32,6 +33,13 @@ const app = createApp({
     const snap = ref(null), log = ref([])
     const f = computed(() => snap.value?.friends.find(x => x.id === id) ?? null)
     const roster = computed(() => snap.value?.friends ?? [])   // 名單上的夥伴：通話辨識偏向這些名字
+    // 暫時列的視窗（#3113）：那一列消失了就請名單視窗開那位夥伴的對話，這扇收掉
+    if (id.startsWith('pending:')) watch(f, (now, was) => {
+      if (now || !was) return
+      const to = pendingHandover([was], [], roster.value)[0].to
+      if (to) void emit('asn:cmd', { op: 'open-chat', id: to })
+      ctl('close')
+    })
     const me = computed(() => snap.value?.me ?? { nick: '我', status: 'online' })
     // 外觀：開窗時讀一次，之後別的視窗改了會改 <html data-skin>（skin-boot.js），這裡跟著看；LINE 固定頭像在旁、底色自動（只在讀的時候覆寫，不寫回）
     const skin = ref(initSkin())

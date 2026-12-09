@@ -337,6 +337,8 @@ struct Inner {
     parked: Vec<StoreTerm>,
     /// parked 裡「暫時接不回」的列（終端編號 → 次數與原因，只放記憶體）：背景重試只動這些；有意先不碰的（開關關著）不在裡面（#2424）
     parked_info: TermIdMap<reclaim_rows::ParkInfo>,
+    /// 這次執行中開成的夥伴窗格 → 開成的時間（Unix 毫秒），畫面的 1 分鐘從這裡起算（#3113）
+    opened_ms: TermIdMap<u64>,
     /// 確定自己結束、已經收掉的夥伴，等監看拿走交給收發室（寄給它們的信馬上退回）
     exited: Vec<super::mux_watch::Member>,
     /// 以當掉類結束碼結束、已經收掉的夥伴（誰, 結束碼），等監看拿走併進事故（接回或通知本人，#2578 S0）；不能放進 `exited`
@@ -621,6 +623,8 @@ mod open;
 mod read;
 mod port_impl;
 mod lookup;
+mod open_wait;
+pub use self::open_wait::OpenPane;
 mod viewer;
 mod mux_ops;
 mod status;

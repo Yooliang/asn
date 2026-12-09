@@ -22,7 +22,7 @@ test('啟動中列會插入名單分組', () => {
   const p = pendingFriend({ node: 'H', device: '家用', name: 'Gemini-2', profileId: 'gemini', mode: 'background' })
   const out = injectPendingGroups(groups, [p])
   assert.equal(out[0].items[0].pending, true)
-  assert.match(out[0].items[0].psm, /啟動中/)
+  assert.match(out[0].items[0].psm, /^開啟中$/)
 })
 
 test('啟動中列的鍵是 pending:節點:時間-序號，不是夥伴的鍵（開窗時還沒有代號）', () => {

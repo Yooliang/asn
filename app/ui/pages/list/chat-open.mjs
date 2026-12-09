@@ -37,11 +37,12 @@ import {
   nowPlaying, savedMe, showNowPlaying, skin
 } from './startup-prefs.mjs'
 import {
-  avatars, beingViewed, core, currentSession, dims, friends, groupApi, hub, loadOlder, logs, openedRooms, pane,
+  avatars, beingViewed, core, currentSession, dims, friends, groupApi, hub, loadOlder, logs, openedRooms, pane, pendingRows,
   pushLog, refreshRooms, roomBells, roomFriends, sess, sizes, sync, ui
 } from './core-roster.mjs'
 import { winSize } from '../../lib/core/win-size.mjs'
-import { refreshLaunchersOnBell, replacePace, stopBeingViewed } from './launch-state.mjs'
+import { launchPending, refreshLaunchersOnBell, replacePace, stopBeingViewed } from './launch-state.mjs'
+import { pendingHandover } from '../../lib/launch/open-wait.mjs'
 import {
   buddyOpsCtx, closeRoomMenu, onBuddyMenuPick, refreshOpsCtx, roomMenu
 } from './buddy-menu.mjs'
@@ -177,7 +178,7 @@ export function openMember(key, partnerId) {
 export async function openChat(id) {
   if (isRoomChat(id)) return openRoomChat(id)
   if (id === NOTICE_ID || id === NOTICE_TAB) return openNoticeFromChat()
-  if (String(id).startsWith('pending:')) return
+  if (String(id).startsWith('pending:')) return openPendingChat(id)
   const f = core.friends.get(id); if (!f) return
   core.markRead(id)
   void core.syncHistory(id)   // 打開對話：向後台補這位夥伴的往來（以後台為準；失敗就用本機快取）
@@ -192,6 +193,28 @@ export async function openChat(id) {
   await windowApi.openChat(id, `${plain(f.nick)} - 對話`)
   sync(); pushLog(id)
 }
+
+// 開窗中的暫時列（#3113）：點進去只看「開啟中」與終端入口，不讀信、不補往來
+async function openPendingChat(id) {
+  const p = pendingRows.value.find(x => x.id === id); if (!p) return
+  if (ui.mode === 'merged') {
+    Object.assign(ui, openChatTab(ui, id, ui.pinnedChat))
+    pane.showList = false
+    await shellApi.showMain()
+  } else await windowApi.openChat(id, `${plain(p.nick)} - 對話`)
+  sync()
+}
+// 暫時列消失（連上了或開不起來）：開著的分頁換成那位夥伴，開不起來就收掉
+watch(launchPending, (list, before) => {
+  pendingRows.value = list
+  for (const { from, to } of pendingHandover(before, list, friends.value)) {
+    if (!ui.tabs.includes(from)) continue
+    const was = ui.active === from
+    closeOneChatTab(from)
+    if (was && to) void openChat(to)
+  }
+  sync()
+})
 
 // 指引、設定的聊天窗（跟 openChat 同一套）：整合模式＝右邊開（或換內容並切到）那個分頁；分離模式＝開（或叫出）那扇視窗並換內容
 export async function openPanel(kind, key) {

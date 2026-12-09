@@ -1,6 +1,7 @@
 // 開新夥伴：對話框狀態、預設名字、啟動中列、輪詢遠端 launch 結果。
 import { MODEL_CATALOG } from '../launch/model-catalog.mjs'
 import { hasTyped } from '../partner-id.mjs'
+import { OPENING_TEXT } from '../launch/open-wait.mjs'
 
 export { MODEL_CATALOG } from '../launch/model-catalog.mjs'
 
@@ -24,7 +25,7 @@ export function pendingFriend({ node, device, name, profileId, mode, launchDispl
     device,
     agent: name,
     nick: name,
-    psm: '啟動中…',
+    psm: OPENING_TEXT,
     status: 'away',
     onRoster: false,
     pending: true,

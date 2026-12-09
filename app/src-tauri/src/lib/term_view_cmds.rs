@@ -299,6 +299,27 @@ pub(super) fn term_view_state(terms: State<'_, Arc<launch::term::LiveTerms>>, pa
     terms.partner_term_state(partner_id.as_ref())
 }
 
+/// 開窗中的暫時列（給打的名字）或 codex「僅顯示」列（給程序編號）要打開哪個窗格（#3113）。
+/// 還沒有、不是 ASN 開的、認不準＝null；認窗規則見 `launch/term/open_wait.rs`
+#[cfg(feature = "gui")]
+#[cfg(desktop)]
+#[tauri::command]
+pub(super) async fn term_view_pane(terms: State<'_, Arc<launch::term::LiveTerms>>, typed: Option<String>, pid: Option<u32>) -> Result<Option<launch::term::OpenPane>, String> {
+    let terms = terms.inner().clone();
+    launch::blocking_timeout(move || match (typed, pid) {
+        (Some(typed), None) => terms.launch_pane(&typed),
+        (None, Some(pid)) => {
+            #[cfg(windows)]
+            let os = launch::switch::RealOs;
+            #[cfg(not(windows))]
+            let os = launch::term::term_ident::ProcOs::new();
+            terms.process_pane(&os, pid)
+        }
+        _ => Err("要指定名字或程序".to_string()),
+    })
+    .await
+}
+
 /// 停止看
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
