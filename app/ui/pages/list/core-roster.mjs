@@ -135,7 +135,7 @@ const pinnedChat = normalizePinned(savedMe.pinnedChat)
 export const pane = reactive({ showList: false })
 export const ui = reactive({ mode: normalizeMode(savedMe.winMode), ...normalizeLook(savedMe), tabs: [], active: '', pinnedChat, panel: { guide: '', setting: '' } })
 // 視窗寬度的唯一來源（#3180）：窄版、大頭貼欄自動收起、底部訊息列要不要出，都讀這個，不直接讀 window.innerWidth（守門：narrow-shell.test.mjs）。
-// 電腦端寬度跨過窄版門檻時維持舊行為（pane.showList 照舊留著）；「跨門檻只留選中的夥伴」的規則在 lib/roster/narrow-shell.mjs 的 resizeState，由手機端接上（#3180 第二張）
+// 電腦端寬度跨過窄版門檻時維持舊行為（pane.showList 照舊留著）；「跨門檻只留選中的夥伴」的規則在 lib/roster/narrow-shell.mjs 的 resizeState，目前只有測試在叫，呼叫端要到階段 3a／階段 5 才有（追蹤單 #3206）
 export const win = reactive({ width: window.innerWidth })
 window.addEventListener('resize', () => { win.width = window.innerWidth })
 // 實際生效的頭像模式與文字底色（LINE 風格固定、其他外觀照使用者的值）。只用來「讀」；存檔與設定頁仍是 ui.dpMode／ui.bubble 自己的值，不會被洗掉
