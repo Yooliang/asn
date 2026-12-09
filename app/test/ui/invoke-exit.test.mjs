@@ -287,7 +287,7 @@ test('手機第二批出口：指令名與參數形狀不變', async () => {
   const l = m.makeMobileLaunchApi(m.invoke)
   await l.launchers(); await l.launchers(['i1']); await l.launch({ b: 1 })
   const p = m.makeMobilePushApi(m.invoke); await p.register('tok'); await p.unregister()
-  await m.shellApi.startupInfo(); const w = m.makeMobileSiteApi(m.invoke); await w.releases(true); await w.releases(); await m.openLink('https://x.test/')
+  await m.shellApi.startupInfo(); const w = m.makeSiteApi(m.invoke); await w.siteReleases(true); await w.siteReleases(); await m.openLink('https://x.test/')
   assert.deepEqual(calls, [
     ['setup_remote_status', undefined], ['setup_remote_request', { node: 'N' }], ['setup_remote_request', { node: 'N', mode: 'relogin' }], ['setup_remote_request', { node: 'N' }],
     ['setup_device_request', { node: 'N', vendor: 'codex' }], ['setup_device_fetch', { rid: 'r1' }], ['setup_device_cancel', { rid: 'r2' }],
@@ -305,7 +305,7 @@ test('m.js 第二批：已搬的指令不再直接 invoke、走具名出口；�
     'invite_pending', 'open_link', 'site_releases', 'android_launchers', 'android_launch', 'android_push_register', 'android_push_unregister']
   for (const c of moved) assert.ok(!s.includes(`'${c}'`), `${c} 還在 m.js 直接呼叫`)
   for (const api of ['mobileSetupApi.remoteRequest(node, false)', 'mobileSetupApi.deviceRequest(node, vendor)', 'mobileSetupApi.deviceFetch(rid)', 'mobileSetupApi.deviceCancel(loginSt.rid)',
-    "mobileStateApi.presence(me.status, me.psm ?? '')", 'mobileStateApi.foreground(fg)', 'mobileStateApi.invitePending()', 'shellApi.startupInfo()', 'mobileSiteApi.releases(f)',
+    "mobileStateApi.presence(me.status, me.psm ?? '')", 'mobileStateApi.foreground(fg)', 'mobileStateApi.invitePending()', 'shellApi.startupInfo()', 'siteApi.siteReleases(f)',
     'mobileLaunchApi.launchers()', 'api: mobileLaunchApi','mobileLaunchApi.launch(body)', 'mobilePushApi.register(token)', 'mobilePushApi.unregister()']) assert.ok(s.includes(api), api)
   assert.equal((s.match(/mobileSetupApi\.remoteStatus\(\)/g) ?? []).length, 2)
   assert.equal((s.match(/openLink\(/g) ?? []).length, 4)   // 四處開連結（Play 商店、關於頁、官網、登入頁）都走 openLink

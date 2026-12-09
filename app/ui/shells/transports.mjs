@@ -3,7 +3,7 @@
 // 其他傳輸（夥伴管理、照片、帳號切換…）還是各入口自己接，後續一組一組搬進來（見 docs/唯一出口.md 該列的「還沒收斂的副本」）。
 // 不求通用：只有 desktop（電腦本機）、phone（手機）兩種，web（網頁）只預留位置，要選到時丟白話錯誤、不假裝能用。
 // 這裡是唯一認得「電腦那份」與「手機那份」兩邊實作的地方（shells/ 本來就是唯一可以看平台的地方）；加一種傳輸只改這個檔。
-import { mobileLaunchApi, mobileModelsApi, mobileOpsApi, mobileRelayApi, remoteInputApi, remoteViewApi, transport as desktopRelay } from '../lib/core/tauri.mjs'
+import { mobileLaunchApi, mobileModelsApi, mobileOpsApi, mobileRelayApi, remoteInputApi, remoteViewApi, siteApi, transport as desktopRelay } from '../lib/core/tauri.mjs'
 import { mobileRemoteInputApi, mobileRemoteViewApi } from '../lib/mobile/mobile-remote-view.mjs'
 
 /** 每一組傳輸最少要有的方法（兩種傳輸都必須有；電腦那份另有只在電腦才有的方法，不在這裡）。名稱照 AsnCore 與聊天窗現在呼叫的樣子 */
@@ -14,6 +14,7 @@ export const TRANSPORT_METHODS = Object.freeze({
   partnerOps: ['partnerOp', 'partnerOps', 'partnerArchive', 'partnerUsageSince'],   // 管理夥伴（#3185 4-2）：電腦送 relay_partner_*、手機送 android_partner_*
   launch: ['launch', 'launchers'],   // 啟動夥伴：電腦送 relay_launch*、手機送 android_launch*
   models: ['agentModels'],   // 本機各家 CLI 的型號清單（#3185 4-3）：電腦送 agent_models、手機沒有本機探測，回 { models: null } 不送指令
+  site: ['siteReleases'],   // 版本紀錄（#3185 4-5b）：兩邊都送 site_releases
 })
 
 /**
@@ -21,8 +22,8 @@ export const TRANSPORT_METHODS = Object.freeze({
  * 方法名與送出的指令一致。web 先留空：階段 6（#1751）才補。
  */
 export const DEFAULT_IMPLS = Object.freeze({
-  desktop: Object.freeze({ relay: desktopRelay, remoteView: remoteViewApi, remoteInput: remoteInputApi, partnerOps: desktopRelay, launch: desktopRelay, models: desktopRelay }),
-  phone: Object.freeze({ relay: mobileRelayApi, remoteView: mobileRemoteViewApi, remoteInput: mobileRemoteInputApi, partnerOps: mobileOpsApi, launch: mobileLaunchApi, models: mobileModelsApi }),
+  desktop: Object.freeze({ relay: desktopRelay, remoteView: remoteViewApi, remoteInput: remoteInputApi, partnerOps: desktopRelay, launch: desktopRelay, models: desktopRelay, site: siteApi }),
+  phone: Object.freeze({ relay: mobileRelayApi, remoteView: mobileRemoteViewApi, remoteInput: mobileRemoteInputApi, partnerOps: mobileOpsApi, launch: mobileLaunchApi, models: mobileModelsApi, site: siteApi }),
   web: null,
 })
 
@@ -40,12 +41,12 @@ export function missingMethods(set) {
   return out
 }
 
-/** 依能力挑傳輸：回 { kind, relay, remoteView, remoteInput, partnerOps, launch, models }。impls 只給測試換假的 */
+/** 依能力挑傳輸：回 { kind, relay, remoteView, remoteInput, partnerOps, launch, models, site }。impls 只給測試換假的 */
 export function transportsFor(caps, impls = DEFAULT_IMPLS) {
   const kind = transportKindOf(caps)
   const set = impls[kind]
   if (!set) throw new Error(`這個平台（${kind}）的傳輸還沒做，現在只有電腦與手機`)
   const miss = missingMethods(set)
   if (miss.length) throw new Error(`${kind} 傳輸缺少方法：${miss.join('、')}`)
-  return { kind, relay: set.relay, remoteView: set.remoteView, remoteInput: set.remoteInput, partnerOps: set.partnerOps, launch: set.launch, models: set.models }
+  return { kind, relay: set.relay, remoteView: set.remoteView, remoteInput: set.remoteInput, partnerOps: set.partnerOps, launch: set.launch, models: set.models, site: set.site }
 }

@@ -240,7 +240,7 @@ test('四個大分頁：夥伴／對話／設定／通知（#1429），橫向翻
   assert.match(js, /if \(sw\.locked === 'h'\) \{ y0 = null/, '左右滑動時不觸發下拉重整')
   // 返回：對話 → 回到清單；非對話的分頁 → 回對話分頁（底）
   assert.match(js, /const goTab = t => fourthNav\.goTab\(t\)/)
-  assert.match(read('ui', 'lib', 'mobile/mobile-nav.mjs'), /function switchTab\(t, \{ chat = false \} = \{\}\) \{[\s\S]*?if \(nav\.tab === HOME_TAB\) go\(tabNav\(t\)\)[\s\S]*?else if \(t === HOME_TAB\) \{ pending = chat \? \{ tab: HOME_TAB, chat: true \} : \{ tab: HOME_TAB \}; history\.back\(\) \}/, '退回對話分頁一律記著導覽中（whenSettled 要等 popstate，#1438）')
+  assert.match(read('ui', 'lib', 'mobile/mobile-nav.mjs'), /function switchTab\(t, \{ chat = false \} = \{\}\) \{[\s\S]*?if \(nav\.tab === HOME_TAB\) go\(tabNav\(t\)\)[\s\S]*?else if \(t === HOME_TAB\) gate\.back\(chat \? \{ tab: HOME_TAB, chat: true \} : \{ tab: HOME_TAB \}\)/, '退回對話分頁一律記著導覽中（走共用等待閘的 back，先記再退；whenSettled 要等 popstate，#1438）')
   // 設定頁沒有下拉重整；舊的 goMe／goList 都不見了
   assert.doesNotMatch(js, /goMe|goList/)
 })

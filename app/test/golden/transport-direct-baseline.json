@@ -61,9 +61,6 @@
       "piModels": 1,
       "piProviders": 1
     },
-    "pages/list/startup-prefs.mjs": {
-      "siteReleases": 2
-    },
     "pages/list/use-desk-ask.mjs": {
       "partnerAskChoose": 1,
       "partnerAskOffer": 1

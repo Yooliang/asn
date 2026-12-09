@@ -7,7 +7,7 @@ import { normalizeNowPlaying } from '../../lib/roster/now-playing.mjs'
 import { normalizeClose, normalizeFrame, notifyFromSaved } from '../../lib/settings/prefs.mjs'
 import { plainMessage } from '../../lib/notice/plain-errors.mjs'
 import {
-  authApi, autostartApi, bridgeApi, emit, initFrame, settingsApi, updateApi, shellApi, store, transport
+  authApi, autostartApi, bridgeApi, emit, initFrame, settingsApi, updateApi, shellApi, store
 } from '../../lib/core/tauri.mjs'
 import { clampCompactN } from '../../lib/settings/compact-handoff.mjs'
 import { ONBOARD_STORE, planOnboarding } from '../../lib/onboard/onboard.mjs'
@@ -19,6 +19,7 @@ import {
   CHECK_MS, autoCheckFromSaved, initialUpdateState, manualResultText, withAvailable, withFailure,
   withInstalling
 } from '../../lib/update/update.mjs'
+import { siteApi } from './ops-transport.mjs'
 import { reactive, ref, watch } from './boot.mjs'
 
 export const CONN_LABEL = { connecting: '連線中…', on: '已連線', off: '連線中斷，重試中' }
@@ -144,7 +145,7 @@ export const releases = reactive(initialReleases())
 export const reloadReleases = async (force = false) => {
   if (info.shot || releases.phase === 'loading') return
   releases.phase = 'loading'
-  Object.assign(releases, await loadReleases(f => transport.siteReleases(f), { force }))
+  Object.assign(releases, await loadReleases(f => siteApi.siteReleases(f), { force }))
 }
 export const setUpd = next => Object.assign(upd, next)
 export const checkUpdate = async (manual = false) => {
@@ -169,7 +170,7 @@ export const installUpdate = async () => {
 // 背景重讀版本紀錄（別台的「更新」鈕靠它知道最新版號）：不閃「讀取中」，讀不到就留著上一次的
 const refreshReleases = async () => {
   if (releases.phase === 'loading') return
-  const next = await loadReleases(f => transport.siteReleases(f))
+  const next = await loadReleases(f => siteApi.siteReleases(f))
   if (next.phase === 'ok') Object.assign(releases, next)
 }
 if (!info.shot) {

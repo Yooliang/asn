@@ -54,7 +54,7 @@ test('接進既有的條目排法：目前版本標出來、比目前新又還�
 test('接線：電腦版與手機版都走 site_releases 指令；介面不 fetch、不讀打包的 changelog', () => {
   assert.match(srcModule('lib.rs'), /site_releases::site_releases,/)
   const list = read('ui/pages/list/list.js'), m = jsSource('ui/pages/m/m.js')
-  assert.match(m, /loadReleases\(f => mobileSiteApi\.releases\(f\)/)   // 指令名在出口 mobileSiteApi（#2106 ⑪）；電腦版的 siteReleases 在 transport
+  assert.match(m, /loadReleases\(f => siteApi\.siteReleases\(f\)/)   // 指令名在出口 siteApi（電腦與手機同一份，經 transportsFor 的 site 組取；#3185 4-5b）
   for (const f of ['ui/pages/list/list.js', 'ui/pages/m/m.js', 'ui/lib/update/releases.mjs']) assert.doesNotMatch(read(f), /fetch\([^)]*supabase/, f)
   assert.doesNotMatch(read('../release/prep.mjs'), /changelog\.(json|mjs)/)
 })
