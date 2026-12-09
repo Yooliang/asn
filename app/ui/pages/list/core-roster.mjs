@@ -18,6 +18,7 @@ import { pageNetwork, pageScreen, windowScreen } from '../../shells/page-screen.
 import { isRoomChat, roomChatId, roomIdOf, roomPseudoFriend } from '../../lib/mobile/mobile-rooms.mjs'
 import { avatarSrc, isAvatarDataUrl, selfAvatarSrc } from '../../lib/avatar/avatar.mjs'
 import { normalizeLook, normalizeMode, normalizeSize, chatShown } from '../../lib/roster/merge.mjs'
+import { onDesktopResize } from '../../lib/roster/narrow-shell.mjs'
 import { normalizeSession, snapshotSession } from '../../lib/chat/session.mjs'
 import { normalizePinned } from '../../lib/roster/ctabs.mjs'
 import { plainMessage } from '../../lib/notice/plain-errors.mjs'
@@ -135,9 +136,9 @@ const pinnedChat = normalizePinned(savedMe.pinnedChat)
 export const pane = reactive({ showList: false })
 export const ui = reactive({ mode: normalizeMode(savedMe.winMode), ...normalizeLook(savedMe), tabs: [], active: '', pinnedChat, panel: { guide: '', setting: '' } })
 // 視窗寬度的唯一來源（#3180）：窄版、大頭貼欄自動收起、底部訊息列要不要出，都讀這個，不直接讀 window.innerWidth（守門：narrow-shell.test.mjs）。
-// 電腦端寬度跨過窄版門檻時維持舊行為（pane.showList 照舊留著）；「跨門檻只留選中的夥伴」的規則在 lib/roster/narrow-shell.mjs 的 resizeState，目前只有測試在叫，呼叫端要到階段 3a／階段 5 才有（追蹤單 #3206）
+// 寬度跨過窄版門檻時，「返回名單」旗標（pane.showList）回到預設、只留選中的夥伴（階段 3a，追蹤單 #3206）；規則在 lib/roster/narrow-shell.mjs 的 resizeState，這裡只接線
 export const win = reactive({ width: window.innerWidth })
-window.addEventListener('resize', () => { win.width = window.innerWidth })
+window.addEventListener('resize', () => onDesktopResize({ win, pane, mode: ui.mode }, window.innerWidth))
 // 實際生效的頭像模式與文字底色（LINE 風格固定、其他外觀照使用者的值）。只用來「讀」；存檔與設定頁仍是 ui.dpMode／ui.bubble 自己的值，不會被洗掉
 export const lookNow = computed(() => effectiveLook(skin.value, { dpMode: ui.dpMode, bubble: ui.bubble }))
 export const sizes = reactive({ split: normalizeSize(savedMe.splitSize, 'split'), merged: normalizeSize(savedMe.mergedSize, 'merged'), guide: normalizePanelSize(savedMe.guideSize), setting: normalizePanelSize(savedMe.settingSize) })   // guide／setting＝分離模式兩扇視窗的大小
