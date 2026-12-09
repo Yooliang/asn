@@ -216,7 +216,7 @@ pub async fn read_dir(home: &Path, name: &str, dir: &Path, may_refresh: bool, no
     // 查帳號與用量：跟正式的 Claude 額度查詢是同一個函式（claude_quota::query），這裡只把失敗換成這邊的說法
     oauth["accessToken"].as_str().filter(|t| !t.trim().is_empty()).ok_or(Failure::Auth)?;
     let cred = json!({ OAUTH_KEY: oauth }).to_string().into_bytes();
-    let got = tokio::task::spawn_blocking(move || crate::claude_quota::query(&crate::claude_quota::HttpNet::real(), &cred, now_ms, None)).await.map_err(|_| fail("連線失敗"))?;
+    let got = tokio::task::spawn_blocking(move || crate::claude_quota::query(&crate::claude_quota::HttpNet::real(), &cred, now_ms, None)).await.map_err(|_| fail(crate::err_code::CONNECT_FAILED))?;
     use crate::claude_accounts::HttpFail as H;
     use crate::claude_quota::QueryFail as Q;
     match got {
@@ -224,7 +224,7 @@ pub async fn read_dir(home: &Path, name: &str, dir: &Path, may_refresh: bool, no
         Err(Q::Http(H::Unauthorized)) => Err(Failure::Auth),
         Err(Q::Http(H::RateLimited)) => Err(fail("HTTP 429")),
         Err(Q::Http(H::Server(c) | H::Status(c))) => Err(Failure::Other(format!("HTTP {c}"))),
-        Err(Q::Http(_)) => Err(fail("連線失敗")),
+        Err(Q::Http(_)) => Err(fail(crate::err_code::CONNECT_FAILED)),
         Err(Q::NoAccount) | Err(Q::Mismatch) => Err(fail("查不到帳號")),
         Err(Q::Unreadable) => Err(fail("回應看不懂")),
     }

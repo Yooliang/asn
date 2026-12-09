@@ -51,7 +51,7 @@ pub fn friendly_error(e: &str) -> String {
         format!("一次最多念 {MAX_CHARS} 字。")
     } else if e.contains("tts_failed") || e.contains("HTTP 502") {
         "語音合成暫時失敗，請稍後再試。".into()
-    } else if e.contains("連線失敗") {
+    } else if crate::err_code::is_connect_failed(e) {
         "連不上 ASN。".into()
     } else {
         "念出訊息失敗。".into()

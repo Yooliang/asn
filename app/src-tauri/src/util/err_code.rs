@@ -13,6 +13,28 @@ pub fn stt_missing() -> String {
     "[stt:not_downloaded] 還沒下載語音辨識".into()
 }
 
+// 連不上／逾時不加代號（這幾句會流進命令列、橋的回報、再包一層的句子，代號拆不乾淨）：字樣只寫在這裡，
+// 產生與判斷都引用它；畫面端那一份在 ui/lib/notice/plain-errors.mjs，由 test/ui/offline-words-2814.test.mjs 守著兩邊一致
+pub const CONNECT_FAILED: &str = "連線失敗";
+pub const TIMED_OUT: &str = "逾時";
+pub const READ_BROKEN: &str = "讀回應中斷";
+/// 終端服務的指令沒有在時間內回來
+pub const CMD_TIMED_OUT: &str = "指令逾時";
+
+/// 傳輸層連不上後台：`<動作> 連線失敗：<原因>`
+pub fn connect_failed(action: &str, why: &str) -> String {
+    format!("{action} {CONNECT_FAILED}：{why}")
+}
+
+pub fn is_connect_failed(e: &str) -> bool {
+    e.contains(CONNECT_FAILED)
+}
+
+/// 只認傳輸層產生的那個格式（重寄安不安全看它）
+pub fn is_api_connect_failed(e: &str) -> bool {
+    e.contains(&connect_failed("", ""))
+}
+
 /// 拿掉開頭的 `[前綴:名稱]`。不經 invoke 出口、直接給人看的路徑（命令列等）要先過這支
 pub fn strip_code(e: &str) -> &str {
     let code = |c: &str| c.split_once(':').is_some_and(|(a, b)| [a, b].iter().all(|s| !s.is_empty() && s.bytes().all(|x| x.is_ascii_lowercase() || x == b'_')));

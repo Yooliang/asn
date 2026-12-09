@@ -298,7 +298,7 @@ impl Relay {
             Some(b) => self.client.post(&url).json(b),
             None => self.client.get(&url),
         };
-        let res = req.header("x-relay-key", key).timeout(Duration::from_secs(20)).send().await.map_err(|e| format!("{name} 連線失敗：{}", net_err(e)))?;
+        let res = req.header("x-relay-key", key).timeout(Duration::from_secs(20)).send().await.map_err(|e| crate::err_code::connect_failed(name, &net_err(e)))?;
         let status = res.status().as_u16();
         let text = res.text().await.unwrap_or_default();
         if status >= 500 {
@@ -360,7 +360,7 @@ impl Relay {
                         }
                         // 重試用盡仍讀不到回應：帶 client_id 的寄信不能當成功（後台有沒有收下不知道），回暫時性錯誤，
                         // 由呼叫端用同一個 client_id 再寄（後台去重）。其餘動作維持原行為
-                        Err(_) if idem => return Err(format!("{name} 連線失敗：讀回應中斷")),
+                        Err(_) if idem => return Err(crate::err_code::connect_failed(name, crate::err_code::READ_BROKEN)),
                         Err(_) => break (status, String::new()),
                     }
                 }
@@ -371,7 +371,7 @@ impl Relay {
                     tokio::time::sleep(Duration::from_millis(wait.unwrap_or(0))).await;
                     attempt += 1;
                 }
-                Err(e) => return Err(format!("{name} 連線失敗：{}", net_err(e))),
+                Err(e) => return Err(crate::err_code::connect_failed(name, &net_err(e))),
             }
         };
         let data: Option<Value> = serde_json::from_str(&text).ok();
@@ -393,7 +393,7 @@ impl Relay {
     pub async fn api_bytes(&self, action: &str, body: Value, max: usize, timeout: Duration) -> Result<(Vec<u8>, String), String> {
         let url = format!("{}?action={}", self.base, action);
         let name = action.split('&').next().unwrap_or(action);
-        let res = self.client.post(&url).json(&body).header("x-relay-key", self.key()).timeout(timeout).send().await.map_err(|e| format!("{name} 連線失敗：{}", net_err(e)))?;
+        let res = self.client.post(&url).json(&body).header("x-relay-key", self.key()).timeout(timeout).send().await.map_err(|e| crate::err_code::connect_failed(name, &net_err(e)))?;
         let status = res.status();
         let mime = res.headers().get("content-type").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
         let bytes = res.bytes().await.map_err(|e| format!("{name} 讀取失敗：{}", net_err(e)))?;
