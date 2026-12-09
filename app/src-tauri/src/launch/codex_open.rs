@@ -173,6 +173,12 @@ pub(crate) const MODEL_NOT_APPLIED_NOTE: &str = "接續舊對話，沿用原本�
 /// 真實環境：本機開新夥伴與遠端開窗都經這裡。只處理 engine＝codex（其他引擎什麼都沒做）。
 /// model＝開新夥伴選的型號（沒選＝None）；交給 thread/start（見 [`Input::model`]）
 pub(super) fn apply_codex_open_real(args: &mut Vec<String>, command: &str, engine: &str, name: &str, cwd: &str, model: Option<&str>) -> Result<(), String> {
+    let env: Vec<(String, String)> = std::env::vars().collect();
+    apply_codex_open_env(args, command, engine, name, cwd, model, &env)
+}
+
+/// 出口本體；環境由呼叫端給（測試用它把 Codex 的設定目錄指到暫存資料夾）
+fn apply_codex_open_env(args: &mut Vec<String>, command: &str, engine: &str, name: &str, cwd: &str, model: Option<&str>, env: &[(String, String)]) -> Result<(), String> {
     if engine != "codex" {
         return Ok(());
     }
@@ -185,26 +191,24 @@ pub(super) fn apply_codex_open_real(args: &mut Vec<String>, command: &str, engin
     if !super::opening::claim("", typed.clone()) {
         return Err(format!("{}，請稍候幾秒再看名單", super::opening::BUSY));
     }
-    let out = apply_real_inner(args, command, name, cwd, model);
+    let out = apply_real_inner(args, command, name, cwd, model, env);
     if out.is_ok() {
-        let env: Vec<(String, String)> = std::env::vars().collect();
-        let home = crate::bridge::engines::codex::codex_home(&env, &crate::identity::home_dir());
+        let home = crate::bridge::engines::codex::codex_home(env, &crate::identity::home_dir());
         trust::add_trust(args, command, cwd, cfg!(windows), &home, &|m| elog!("{m}"));
     }
     super::opening::release("", typed);
     out
 }
 
-fn apply_real_inner(args: &mut Vec<String>, command: &str, name: &str, cwd: &str, model: Option<&str>) -> Result<(), String> {
-    let env: Vec<(String, String)> = std::env::vars().collect();
-    let home = crate::bridge::engines::codex::codex_home(&env, &crate::identity::home_dir());
+fn apply_real_inner(args: &mut Vec<String>, command: &str, name: &str, cwd: &str, model: Option<&str>, env: &[(String, String)]) -> Result<(), String> {
+    let home = crate::bridge::engines::codex::codex_home(env, &crate::identity::home_dir());
     let candidates = crate::bridge::engines::codex_state::read_name_index_checked(&home)
         .map(|(_, by_name)| by_name.get(name).cloned().unwrap_or_default())
         .map_err(|e| e.to_string());
     let locked = crate::bridge::engines::codex_state::locked_thread_ids(&home, !cfg!(windows));
     let log = |m: String| elog!("{m}");
     let mut open = || -> Result<Box<dyn Server>, String> {
-        let l = real_launch(&env, cwd)?;
+        let l = real_launch(env, cwd)?;
         Ok(Box::new(AppServer::open(l)?))
     };
     apply_core(args, command, name, candidates, &locked, cwd, model, &mut open, &log)
