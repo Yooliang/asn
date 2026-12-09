@@ -646,7 +646,7 @@ mod handoff_wait;
 mod inherit;
 mod launch_inherit;
 mod restart_left;
-mod chat_note;
+pub(crate) mod chat_note;
 
 #[cfg(test)]
 mod tests;

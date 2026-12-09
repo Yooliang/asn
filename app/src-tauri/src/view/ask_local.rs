@@ -27,16 +27,21 @@ pub(crate) async fn partner_ask_offer(terms: State<'_, Arc<LiveTerms>>, partner_
     launch::blocking_timeout(move || Ok(launch::term::partner_phone_offer(&terms, &partner_id).ok().map(|o| crate::perm_remote::offer_body(&o)))).await
 }
 
-/// 本人在對話裡按了框的某個選項。送之前全部重查（框還在、內容沒變、這個選項還在）
+/// 本人在對話裡按了框的某個選項。送之前全部重查（框還在、內容沒變、這個選項還在）。
+/// 回 true＝對話小字已經由後台記了（#3163），畫面不另寫本機那行
 #[tauri::command]
-pub(crate) async fn partner_ask_choose(app: State<'_, crate::App>, terms: State<'_, Arc<LiveTerms>>, partner_id: PartnerId, hash: String, n: u32) -> Result<(), String> {
+pub(crate) async fn partner_ask_choose(app: State<'_, crate::App>, terms: State<'_, Arc<LiveTerms>>, partner_id: PartnerId, hash: String, n: u32) -> Result<bool, String> {
     let terms = terms.inner().clone();
     let (id, want) = (partner_id.to_string(), hash.clone());
     let sent = launch::blocking_timeout(move || launch::term::partner_phone_answer(&terms, &partner_id, &hash, n)).await;
     let (event, detail) = match &sent {
-        Ok(()) => ("perm_local_done", ""),
+        Ok(_) => ("perm_local_done", ""),
         Err(e) => ("perm_local_failed", e.as_str()),
     };
     crate::term_remote::log_event(&app.data_dir, event, &id, &want, 0, detail);
-    sent
+    let code = sent?;
+    Ok(match &app.relay {
+        Some(relay) => super::note_answer(relay, &id, code).await,
+        None => false,
+    })
 }

@@ -104,7 +104,7 @@ const app = createApp({
       if (over) return   // 等的期間已經逾時結束
       emit('asn:cmd', { op: 'attach', id, photo, caption, token })   // 先掛好再送，回報不會比接收處早到
     }
-    const barRecord = e => emit('asn:cmd', { op: 'bar-record', id: e?.friendId || id, text: e?.text })   // 底部那一條要留的記錄：請名單視窗寫進這位夥伴對話尾端
+    const barRecord = e => emit('asn:cmd', { op: 'bar-record', id: e?.friendId || id, text: e?.text, rid: e?.rid })   // 底部那一條要留的記錄：請名單視窗寫進這位夥伴對話尾端
     // 對話裡的選項框（asn#2439）：和名單視窗的合併模式同一份
     const paneEl = ref(null)
     const deskAsk = createDeskAsk({

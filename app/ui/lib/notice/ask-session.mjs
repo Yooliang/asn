@@ -128,7 +128,8 @@ export function createAskSession({ api, chat: pqChat, friends, deviceName: pqDev
   watch(() => pq.result, r => {
     if (!r || r.auto) return
     // 走對話窗格那一條的固定函式：不給識別鍵＝不上底部條、只在那位的對話尾端留一行
-    say({ text: pqRecord(pq.cur, pq.choice, r), friendId: pq.friendId, record: true })
+    // 電腦端已經請後台記了（#3163，各裝置都看得到）：這裡不另寫
+    if (!r.noted) say({ text: pqRecord(pq.cur, pq.choice, r), friendId: pq.friendId, record: true })
     pqBoxEnd(r.ok === true)
   })
   // 換到別則或離開對話：框收掉（送出中、等結果的留著，結果照樣記回那位的對話）；進到一則一對一對話就查一次，不等下一輪

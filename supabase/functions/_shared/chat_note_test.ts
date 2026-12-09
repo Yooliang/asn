@@ -17,6 +17,14 @@ Deno.test("t3066 只帶夥伴編號與代碼進資料庫；用戶端多給的節
   assertEquals(x.rung, ["b1", "b2"]);
 });
 
+Deno.test("t3163 寄出的那則編號原樣帶回；沒寄出的不帶", async () => {
+  const id = "11111111-2222-3333-4444-555555555555";
+  const ok = await handleChatNote(deps({ ok: true, notify: "sent", id }).d, "H", { partner_id: PID, code: "op_failed" });
+  assertEquals(ok.body, { ok: true, notify: "sent", id });
+  const no = await handleChatNote(deps({ ok: true, notify: "rate_limited", id }).d, "H", { partner_id: PID, code: "op_failed" });
+  assertEquals(no.body, { ok: true, notify: "rate_limited" });
+});
+
 Deno.test("t3066 網頁不能叫這個動作（電腦端用節點金鑰打的）", () => {
   assertEquals(WEB_DENIED_ACTIONS.has("chat_note"), true);
 });
