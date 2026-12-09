@@ -1,7 +1,3 @@
-// 電腦窄版對話頁的手機長相（#3179 階段 4 PR-1）：lib/roster/narrow-chat-view.mjs 的檢視模型、narrow-chat-head.mjs 與 narrow-ops-sheet.mjs 兩個元件。
-// 資料用的是夥伴選單對照表的真實情境（test/partner-menu-cases.mjs，234 格：夥伴種類 × 狀態 × 電腦 × 登入／設定），
-// ⋯ 選單的項目、順序、變灰原因逐格對手機的輸出（fixtures/partner-menu-matrix.json 的 phone 欄）；元件用 happy-dom 真的掛載，查 DOM、點按鈕、收事件。
-// 版面（尺寸、溢出、觸控目標）happy-dom 量不到，由冒煙探測在 PR-2 掛上去之後驗。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'

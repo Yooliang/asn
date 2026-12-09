@@ -1,9 +1,3 @@
-// 電腦窄版對話頁的「⋯」選單元件（#3179 階段 4 的 PR-1；掛上去是 PR-2）：長相、項目與順序和手機（pages/m/m.html 的 ⋯ 選單，選單那一頁）一樣——
-// 底部浮層、標題是夥伴名字、用量（關掉用量列後才有）、同一個原因只寫一次的說明、管理項目（喚醒、切換模型排最前，不能按的變灰並寫原因）、
-// 邀請與群組項目、取消。手機長按名單才有的「置頂」不在這裡（窄版名單的長按選單是名單自己的）。
-// 項目全來自 narrowOpsView（lib/roster/narrow-chat-view.mjs，用手機同一份 buildPartnerMenu／sharedWhy／chatGroupItems）；
-// 這裡只畫出來與發事件：pick（{ kind: 'usage' | 'op' | 'group', key }，按了變灰的項目不發）、close（點外面、取消）。
-// 按下去做什麼（改名、切換模型、邀請…）由 PR-2 接到電腦現有的對話框，不在這裡。手機改了選單，由 narrow-phone-drift.test.mjs 逼這裡跟著改。
 import { LineIcon, itemIcon, isDangerItem } from '../chat/line-icons.mjs'
 import { UsageIcon } from '../usage/usage-bar.mjs'
 
@@ -19,10 +13,6 @@ const TEMPLATE = `
   </section>
 </div>`
 
-/**
- * <narrow-ops-sheet :view="narrowOpsView(...)" @pick="..." @close="...">
- * view 是 narrowOpsView 的結果。管理項目變灰（ok 為假）時按了不發 pick，原因（why）就寫在那一列下面。
- */
 export const NarrowOpsSheet = {
   name: 'NarrowOpsSheet',
   components: { LineIcon, UsageIcon },
@@ -35,5 +25,4 @@ export const NarrowOpsSheet = {
   template: TEMPLATE,
 }
 
-// 給守門測試對照手機原始碼用：選單的範本原文
 export const NARROW_OPS_TEMPLATE = TEMPLATE

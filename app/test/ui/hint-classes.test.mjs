@@ -15,7 +15,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { scanText, scanUi, scanUiAt, scanSources, countUses, isScanPath, evaluateMoves, MOVE_NOTE } from '../helpers/hint-classes-scan.mjs'
+import { scanText, scanUi, scanUiAt, scanSources, countUses, isScanPath, evaluateMoves, MOVE_NOTE, PAIRED_ALLOWED, PAIRED_NOTE, pairedAllowedKeys, pairedProblems, withoutPaired } from '../helpers/hint-classes-scan.mjs'
 import { gitAt as gitIn, resolveBaseRef, existsAt, showAt } from '../helpers/pr-base.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -28,7 +28,9 @@ const readGolden = () => JSON.parse(fs.readFileSync(GOLDEN, 'utf8'))
 const serialize = g => {
   const moved = Object.keys(g.moved ?? {}).sort()
   const movedText = moved.length ? `,\n "moved": {\n${moved.map(k => `  ${JSON.stringify(k)}: ${JSON.stringify(g.moved[k])}`).join(',\n')}\n }` : ''
-  return `{\n "note": ${JSON.stringify(g.note)},\n "classes": {\n${Object.keys(g.classes).sort().map(k => `  ${JSON.stringify(k)}: ${JSON.stringify(g.classes[k])}`).join(',\n')}\n }${movedText}\n}\n`
+  const paired = Object.keys(g.paired ?? {}).sort()
+  const pairedText = paired.length ? `,\n "paired": {\n${paired.map(k => `  ${JSON.stringify(k)}: ${JSON.stringify(g.paired[k])}`).join(',\n')}\n }` : ''
+  return `{\n "note": ${JSON.stringify(g.note)},\n "classes": {\n${Object.keys(g.classes).sort().map(k => `  ${JSON.stringify(k)}: ${JSON.stringify(g.classes[k])}`).join(',\n')}\n }${movedText}${pairedText}\n}\n`
 }
 
 // 比對：回傳 { added: 找到但基準沒有, gone: 基準有但找不到 }
@@ -39,11 +41,11 @@ export const compareHintClasses = (baselineNames, foundNames) => {
 
 // 比對使用的檔案（class 都在基準裡的前提下）：
 //  spread＝class 出現在基準沒記錄的檔（舊 class 擴散到新檔）；stale＝基準記著、實際已不用的檔（要從基準刪掉）
-export const compareHintFiles = (baselineClasses, foundClasses) => {
+export const compareHintFiles = (baselineClasses, foundClasses, paired = {}) => {
   const spread = []; const stale = []
   for (const [k, files] of foundClasses) {
     const bf = baselineClasses[k]; if (!bf) continue
-    for (const f of files) if (!bf.includes(f)) spread.push(`${k}（${f}）`)
+    for (const f of files) if (!bf.includes(f) && !(`${k}（${f}）` in paired)) spread.push(`${k}（${f}）`)
   }
   for (const [k, bf] of Object.entries(baselineClasses)) {
     const ff = foundClasses.get(k); if (!ff) continue
@@ -63,6 +65,7 @@ if (process.env.ASN_GOLDEN_UPDATE === '1') {
   // 搬家註記：對應的 class／檔已經從基準消失的就一起清掉（搬家帶進共用元件的那一列換成 AsnStatus 時）
   const keptMoved = Object.entries(g.moved ?? {}).filter(([key]) => { const m = /^(.+)（(.+)）$/.exec(key); return m && next.classes[m[1]]?.includes(m[2]) })
   if (keptMoved.length) next.moved = Object.fromEntries(keptMoved)
+  if (g.paired) next.paired = g.paired
   const text = serialize(next)
   if (text !== fs.readFileSync(GOLDEN, 'utf8').replace(/\r\n/g, '\n')) fs.writeFileSync(GOLDEN, text)
 }
@@ -89,7 +92,7 @@ test('#2425 棘輪：基準裡的 class 都還找得到；找不到就從基準�
 })
 
 test('#2425 棘輪（檔案層）：舊 class 不准擴散到基準沒記錄的檔；不再用的檔要從基準刪掉', () => {
-  const { spread, stale } = compareHintFiles(golden.classes, scan.classes)
+  const { spread, stale } = compareHintFiles(golden.classes, scan.classes, golden.paired)
   assert.deepEqual(spread, [], `舊 class 不准用在新的檔案。${MSG}。出現在這些檔：`)
   assert.deepEqual(stale, [], '這些檔已經不用那個 class，請從 test/golden/hint-classes.json 刪掉（ASN_GOLDEN_UPDATE=1 會代刪）')
 })
@@ -141,11 +144,11 @@ test('#2425 基準檔只准刪不准加：必須是 PR base（或本機 origin/m
   // 檔案存在卻讀不出來或解析失敗，也一律紅，不能略過
   if (!baseHasGolden(ref)) { t.skip(`${ref} 上還沒有基準檔（第一次加入）`); return }
   const main = JSON.parse(showAt(root, ref, GOLDEN_GIT))
-  const baseScan = scanAt(ref)   // base 的用處數與各檔次數：用掃描器數 base 提交上的檔（不是讀基準檔）
+  const baseScan = withoutPaired(scanAt(ref), golden.paired)
   // 一次比對整個結果等於全空。各欄的意思：extra＝新 class；moreFiles＝檔案數增加不合規（只有搬進 ui/parts/ 且只多一個檔才准）；
   // usesGrew＝總用處數增加；missingNote／noFrom／badSource＝搬進 ui/parts/ 的註記沒寫、沒寫來源檔、來源檔沒減夠；
   // orphanNote＝註記對不上基準；droppedNote＝偷刪註記
-  assert.deepEqual(wire(main, baseScan, golden, scan), EMPTY, `基準檔只准減少（${MSG}）。上面哪一欄不是空的就是哪一條沒過；搬家的規則見畫面規範 4A-4`)
+  assert.deepEqual(wire(main, baseScan, golden, withoutPaired(scan, golden.paired)), EMPTY, `基準檔只准減少（${MSG}）。上面哪一欄不是空的就是哪一條沒過；搬家的規則見畫面規範 4A-4`)
 })
 
 // ── 搬家的純邏輯（假資料；形狀照 #1763 C4 的真實情況）──
@@ -321,6 +324,60 @@ test('#2425 檔案層比對的純邏輯：擴散到新檔、已不用的檔各�
   assert.deepEqual(compareHintFiles(b, new Map([['a-note', ['x.mjs', 'y.mjs']], ['b-err', ['z.mjs']]])), { spread: [], stale: [] })
   assert.deepEqual(compareHintFiles(b, new Map([['a-note', ['x.mjs', 'n.mjs']], ['b-err', ['z.mjs']]])), { spread: ['a-note（n.mjs）'], stale: ['a-note（y.mjs）'] })
   assert.deepEqual(compareHintFiles(b, new Map([['c-new', ['q.mjs']]])), { spread: [], stale: [] })
+})
+
+const PAIRED_FILE = PAIRED_ALLOWED.file
+const PAIRED_KEYS = pairedAllowedKeys()
+const pairedEntry = { note: PAIRED_NOTE, with: PAIRED_ALLOWED.with }
+const pairedGolden = (paired = Object.fromEntries(PAIRED_KEYS.map(k => [k, pairedEntry]))) => ({ classes: { 'm-ops-shared': [PAIRED_ALLOWED.with], 'm-opt-why': [PAIRED_ALLOWED.with] }, paired })
+const pairedFound = (files = [PAIRED_ALLOWED.with, PAIRED_FILE]) => new Map([['m-ops-shared', files], ['m-opt-why', files]])
+const EMPTY_PAIRED = { notAllowed: [], badNote: [], unknownClass: [], notUsed: [], phoneGone: [] }
+
+test('#2425 配對：窄版 ⋯ 選單與手機同一個畫面，m-ops-shared、m-opt-why 只准 narrow-ops-sheet.mjs 這一個新檔用，基準裡的配對沒有別的', () => {
+  assert.deepEqual(PAIRED_KEYS, [`m-ops-shared（${PAIRED_FILE}）`, `m-opt-why（${PAIRED_FILE}）`])
+  assert.deepEqual(Object.keys(golden.paired ?? {}).sort(), PAIRED_KEYS)
+  assert.deepEqual(pairedProblems({ golden, foundClasses: scan.classes }), EMPTY_PAIRED)
+  assert.ok(scan.classes.get('m-ops-shared').includes(PAIRED_FILE) && scan.classes.get('m-opt-why').includes(PAIRED_FILE), '窄版選單真的用了這兩個 class，配對才有意義')
+  assert.ok(!golden.classes['m-ops-shared'].includes(PAIRED_FILE) && !golden.classes['m-opt-why'].includes(PAIRED_FILE), '配對不是把新檔記進一般的檔案清單')
+})
+
+test('#2425 配對（紅）：別的新檔用同一個 class 仍然紅，配對只放行 narrow-ops-sheet.mjs', () => {
+  const g = pairedGolden()
+  const f = new Map([['m-ops-shared', [PAIRED_ALLOWED.with, PAIRED_FILE, 'ui/lib/roster/other.mjs']], ['m-opt-why', [PAIRED_ALLOWED.with, PAIRED_FILE]]])
+  assert.deepEqual(compareHintFiles(g.classes, f, g.paired), { spread: ['m-ops-shared（ui/lib/roster/other.mjs）'], stale: [] })
+  assert.deepEqual(compareHintFiles(g.classes, pairedFound(), {}).spread, [`m-ops-shared（${PAIRED_FILE}）`, `m-opt-why（${PAIRED_FILE}）`].sort(), '沒有配對時窄版選單也是擴散')
+  assert.deepEqual(compareHintFiles(g.classes, pairedFound(), g.paired), { spread: [], stale: [] })
+})
+
+test('#2425 配對（紅）：多記一個配對、別的 class、別的檔、註記寫錯，都紅', () => {
+  const g = pairedGolden({ ...pairedGolden().paired, 'm-err（ui/lib/roster/other.mjs）': pairedEntry })
+  assert.deepEqual(pairedProblems({ golden: g, foundClasses: pairedFound() }).notAllowed, ['m-err（ui/lib/roster/other.mjs）'])
+  const wrongFile = pairedGolden({ [`m-ops-shared（ui/lib/roster/other.mjs）`]: pairedEntry })
+  assert.deepEqual(pairedProblems({ golden: wrongFile, foundClasses: pairedFound() }).notAllowed, ['m-ops-shared（ui/lib/roster/other.mjs）'])
+  const badNote = pairedGolden({ [PAIRED_KEYS[0]]: { note: '待換', with: PAIRED_ALLOWED.with }, [PAIRED_KEYS[1]]: { note: PAIRED_NOTE, with: 'ui/pages/other.html' } })
+  assert.deepEqual(pairedProblems({ golden: badNote, foundClasses: pairedFound() }).badNote, PAIRED_KEYS)
+  const notBase = { classes: {}, paired: pairedGolden().paired }
+  assert.deepEqual(pairedProblems({ golden: notBase, foundClasses: pairedFound() }).unknownClass, PAIRED_KEYS)
+})
+
+test('#2425 配對（紅）：手機頁不再用這兩個 class（手機退場）而配對還在，要把基準搬成窄版自己的條目；窄版不用了配對也要刪', () => {
+  const g = pairedGolden()
+  const phoneGone = pairedProblems({ golden: g, foundClasses: pairedFound([PAIRED_FILE]) })
+  assert.deepEqual(phoneGone.phoneGone, PAIRED_KEYS)
+  assert.deepEqual(pairedProblems({ golden: g, foundClasses: pairedFound([PAIRED_ALLOWED.with]) }).notUsed, PAIRED_KEYS)
+  assert.deepEqual(pairedProblems({ golden: g, foundClasses: pairedFound() }), EMPTY_PAIRED)
+})
+
+test('#2425 配對：配對的檔用處數不算進總用處數與各檔次數（不然「總用處數不增加」永遠過不了）', () => {
+  const html = '<p class="m-ops-shared" role="note">x</p>'.repeat(3)
+  const s = scanSources([{ rel: PAIRED_ALLOWED.with, text: html }, { rel: PAIRED_FILE, text: 'export const t = `<p class="m-ops-shared" role="note">a</p><p class="m-ops-shared" role="note">b</p>`' }])
+  assert.equal(s.uses.get('m-ops-shared'), 5)
+  const w = withoutPaired(s, pairedGolden().paired)
+  assert.equal(w.uses.get('m-ops-shared'), 3)
+  assert.equal(w.byFile.get('m-ops-shared').has(PAIRED_FILE), false)
+  assert.equal(w.byFile.get('m-ops-shared').get(PAIRED_ALLOWED.with), 3)
+  assert.equal(s.uses.get('m-ops-shared'), 5, '原來的掃描結果不被改動')
+  assert.equal(withoutPaired(s, {}).uses.get('m-ops-shared'), 5, '沒有配對就照舊')
 })
 
 test('#2425 比對的純邏輯：多出來的、消失的各自抓得到', () => {

@@ -1,8 +1,3 @@
-// 過渡期的漂移守門（#3179 階段 4 PR-1）：電腦窄版對話頁照手機現有畫面做成新元件（lib/roster/narrow-chat-head.mjs、narrow-ops-sheet.mjs、
-// narrow-chat-view.mjs 的 NARROW_CHAT_PANE_PROPS），不改手機檔。擁有者決定手機最後直接用電腦窄版（階段 5），在那之前手機（pages/m/m.html）可能還會被修，
-// 這支測試讀手機頁的原始碼，對照窄版元件的原文與實際渲染：標題列的 class 全集與順序、返回箭頭、頭像、狀態行、⋯、選單項目與順序、對話窗格的固定參數。
-// 手機改了、窄版沒跟著改，這裡就紅，訊息開頭是「過渡期手機改了窄版要跟著改」。階段 5 手機換成窄版根畫面、手機那份退場時，這支測試與手機那份一起刪。
-// 檢查寫成純函式 driftProblems(手機頁原文)：真的 m.html 要回空陣列；另有幾個「手機被改過的原文」要被抓到（守門自己的還原驗證）。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -15,7 +10,6 @@ import { cases } from '../partner-menu-cases.mjs'
 const read = rel => fs.readFileSync(new URL(`../../ui/${rel}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const PREFIX = '過渡期手機改了窄版要跟著改'
 
-// ---------- 從手機頁切出三段 ----------
 const slice = (src, from, to, what) => {
   const a = src.indexOf(from)
   if (a < 0) return { error: `${PREFIX}：手機頁找不到「${what}」的起點（${from}）；請確認它搬去哪裡、窄版元件要跟著對` }
@@ -29,11 +23,9 @@ const phoneParts = src => ({
   pane: slice(src, '<chat-pane v-if="chatFriend"', 'ref="chatPaneEl">', '對話窗格'),
 })
 
-// ---------- class 全集（靜態的 class 與 :class 裡的名字；'st-' 這類結尾是橫線的當前綴） ----------
 const classTokens = html => {
   const out = new Set()
   for (const m of html.matchAll(/(?<![:\w-])class="([^"]*)"/g)) for (const t of m[1].split(/\s+/).filter(Boolean)) out.add(t)
-  // :class 裡的名字：物件的 key（'is-busy': 條件、on: 條件）、字串接上變數的前綴（'st-' + 狀態）；條件式裡拿來比較的字串（=== 'busy'）不算
   for (const m of html.matchAll(/:class="([^"]*)"/g)) {
     for (const q of m[1].matchAll(/'([\w-]+)'\s*[:+]/g)) out.add(q[1])
     for (const k of m[1].matchAll(/[{,]\s*(\w+)\s*:/g)) out.add(k[1])
@@ -42,10 +34,8 @@ const classTokens = html => {
 }
 const diffSets = (a, b) => [[...a].filter(x => !b.has(x)), [...b].filter(x => !a.has(x))]
 
-// 一份原文裡這幾個標記出現的先後順序（找不到的標記不排）
 const orderOf = (html, marks) => marks.map(m => [m, html.indexOf(m)]).filter(([, i]) => i >= 0).sort((a, b) => a[1] - b[1]).map(([m]) => m)
 
-// 兩邊都要找得到的小地方：同一個正規式對手機原文與窄版範本各比一次
 const BOTH_HEAD = [
   ['返回鈕 class', /<button class="m-icon-btn m-back"/],
   ['返回箭頭的線條', /<path d="M15 4\.5L7\.5 12 15 19\.5"[^>]*stroke-width="2\.6"/],
@@ -75,7 +65,6 @@ const BOTH_SHEET = [
   ['取消鈕', /<button type="button" class="m-btn m-ops-cancel"[^>]*>取消<\/button>/],
 ]
 
-// 窄版標題列根元素的底色 class 由 narrowHeadView 的 rootClass 產生（範本只寫 :class="view.rootClass"），也算窄版標題列的 class
 const ROOT_CLASSES = Object.keys(narrowHeadView({ friend: cases()[0].friend }).rootClass)
 const NARROW = { head: NARROW_HEAD_TEMPLATE, headClasses: ROOT_CLASSES, sheet: NARROW_OPS_TEMPLATE, props: NARROW_CHAT_PANE_PROPS }
 
@@ -86,7 +75,6 @@ export function driftProblems(phoneSrc, narrow = NARROW) {
   if (problems.length) return problems
   const { head, sheet, pane } = { head: parts.head.text, sheet: parts.sheet.text, pane: parts.pane.text }
 
-  // 標題列：class 全集、順序、各小地方、底色規則
   const [onlyPhoneH, onlyNarrowH] = diffSets(classTokens(head), new Set([...classTokens(narrow.head), ...narrow.headClasses]))
   if (onlyPhoneH.length) problems.push(`${PREFIX}：手機標題列多了 class ${onlyPhoneH.join('、')}，窄版標題列（lib/roster/narrow-chat-head.mjs）沒有`)
   if (onlyNarrowH.length) problems.push(`${PREFIX}：窄版標題列多了 class ${onlyNarrowH.join('、')}，手機標題列已經沒有`)
@@ -100,12 +88,10 @@ export function driftProblems(phoneSrc, narrow = NARROW) {
   if (!/headTone\(chatFriend\.status, chatFriend\) === 'busy'/.test(head)) problems.push(`${PREFIX}：手機標題列忙碌底色的規則變了，narrowHeadView 的 is-busy 要跟著改`)
   if (!/!chatFriend\.room && headTone\(chatFriend\.status, chatFriend\) === 'offline'/.test(head)) problems.push(`${PREFIX}：手機標題列離線底色的規則變了，narrowHeadView 的 is-offline 要跟著改`)
 
-  // ⋯ 選單：class 全集、項目順序（窄版沒有手機長按名單才有的置頂）、各小地方
   const menuOnly = sheet.slice(0, sheet.indexOf('</template>'))
   const [onlyPhoneS, onlyNarrowS] = diffSets(classTokens(menuOnly), classTokens(narrow.sheet))
   if (onlyPhoneS.length) problems.push(`${PREFIX}：手機 ⋯ 選單多了 class ${onlyPhoneS.join('、')}，窄版選單（lib/roster/narrow-ops-sheet.mjs）沒有`)
   if (onlyNarrowS.length) problems.push(`${PREFIX}：窄版選單多了 class ${onlyNarrowS.join('、')}，手機選單已經沒有`)
-  // [名稱, 手機的標記, 窄版的標記]：兩邊 v-for 的寫法不同，順序比的是名稱；置頂只有手機（從名單長按才有）
   const SHEET_MARKS = [
     ['標題', 'm-ops-h', 'm-ops-h'], ['用量', 'usage-menu-item', 'usage-menu-item'], ['置頂', 'pickPin', null], ['共用說明', 'm-ops-shared', 'm-ops-shared'],
     ['管理項目', 'v-for="i in opsView.rows"', 'v-for="i in view.rows"'], ['邀請與群組', 'v-for="g in groupItems"', 'v-for="g in view.groups"'], ['取消', 'm-ops-cancel', 'm-ops-cancel'],
@@ -121,7 +107,6 @@ export function driftProblems(phoneSrc, narrow = NARROW) {
   }
   if (!/@click\.self="back"/.test(sheet.slice(0, 300))) problems.push(`${PREFIX}：手機 ⋯ 選單點浮層外面收起的寫法變了`)
 
-  // 對話窗格：手機寫死的字面參數（:x="true"、x="字串"），逐個等於窄版的單一來源；固定外觀三個都取固定長相
   const literal = {}
   for (const m of pane.matchAll(/ :([a-z]+(?:-[a-z]+)*)="(true|false)"/g)) literal[m[1]] = m[2] === 'true'
   for (const m of pane.matchAll(/ ([a-z]+(?:-[a-z]+)*)="([^"]+)"/g)) if (!/^(ref|key|v-.*)$/.test(m[1])) literal[m[1]] = m[2]
@@ -139,7 +124,6 @@ export function driftProblems(phoneSrc, narrow = NARROW) {
   return problems
 }
 
-// ---------- 守門本身 ----------
 const PHONE = read('pages/m/m.html')
 
 test('漂移守門：手機現在的標題列、⋯ 選單、對話窗格固定參數，窄版元件都對得上', () => {

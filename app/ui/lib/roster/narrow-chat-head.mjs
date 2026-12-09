@@ -1,11 +1,7 @@
-// 電腦窄版對話頁的標題列元件（#3179 階段 4 的 PR-1；掛上去是 PR-2）：長相與手機對話頁（pages/m/m.html 的標題列）一樣——
-// 左上返回箭頭、現代外觀的置中名牌（頭像、名字、哪台電腦・狀態）、看終端、群組的「N 人離線」、LINE 外觀的通話／喚醒、頭像、名字與狀態行、右上 ⋯。
-// 用的 class 全是手機樣式表（themes/base/mobile.css 的 .m-*）現成的，不另造樣式；要不要顯示、字寫什麼都來自 narrowHeadView（lib/roster/narrow-chat-view.mjs），
-// 這裡只負責畫出來與發事件：back、more、term、offline（開關名單）、pick-offline（點名單裡的人）、call、wake。手機改了標題列，由 narrow-phone-drift.test.mjs 逼這裡跟著改。
 import { emo } from '../chat/text.mjs'
 import { LineIcon } from '../chat/line-icons.mjs'
 
-const BACK_ARIA = '回夥伴'   // 手機的字（對話頁是夥伴名單的下一層）；窄版返回的也是名單，字不另改
+const BACK_ARIA = '回夥伴'
 const MORE_ARIA = '更多操作'
 
 const TEMPLATE = `
@@ -29,10 +25,6 @@ const TEMPLATE = `
   <button class="m-icon-btn m-head-more" type="button" :aria-label="MORE_ARIA" v-if="view.more" @click="$emit('more')"><svg class="m-ic" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><circle cx="5" cy="12" r="2.4" fill="currentColor"/><circle cx="12" cy="12" r="2.4" fill="currentColor"/><circle cx="19" cy="12" r="2.4" fill="currentColor"/></svg></button>
 </header>`
 
-/**
- * <narrow-chat-head :view="narrowHeadView(...)" :friend="friend" :avatar="頭像網址" :offline-open="名單開著嗎" @back @more @term @offline @pick-offline @call @wake>
- * view 是 narrowHeadView 的結果（非 null）；friend 只用來取狀態（頭像外框顏色）與名字。
- */
 export const NarrowChatHead = {
   name: 'NarrowChatHead',
   components: { LineIcon },
@@ -47,5 +39,4 @@ export const NarrowChatHead = {
   template: TEMPLATE,
 }
 
-// 給守門測試對照手機原始碼用：標題列的範本原文
 export const NARROW_HEAD_TEMPLATE = TEMPLATE
