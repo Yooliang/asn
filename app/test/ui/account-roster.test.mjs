@@ -12,7 +12,7 @@ import {
 } from '../../ui/lib/account/account-roster.mjs'
 import { buildDeviceTree } from '../../ui/lib/device/device-tree.mjs'
 import { dialogView } from '../../ui/lib/device/device-acct-dialog.mjs'
-import { acctDeviceTree, acctRosterView, acctSheetView } from '../../ui/lib/mobile/mobile-acct.mjs'
+import { acctDeviceTree, acctRosterView } from '../../ui/lib/mobile/mobile-acct.mjs'
 import { SettingsPanel } from '../../ui/lib/settings/settings-panel.mjs'
 import { createAccountsUi } from '../../ui/lib/account/claude-accounts.mjs'
 import { ROSTER_SAMPLE, SCENARIOS, tableFor } from '../smoke/smoke-lib.mjs'; import { jsSource } from '../helpers/js-module.mjs'
@@ -274,17 +274,6 @@ test('電腦切換對話框：每個帳號帶列表的額度；列表沒有就�
   assert.equal(v.rows[0].quotaMeta, '3 小時前・工作機')
   assert.equal(v.rows[1].quotaText, '')
   assert.equal(dialogView(remote, '', NOW).rows[0].quotaText, '', '沒給列表＝舊顯示')
-})
-
-test('手機切換選單（acctSheetView）用同一份列表；沒有列表照舊', () => {
-  const r = roster([entry()])
-  const v = acctSheetView(remote, 'z@x.test', NOW, { roster: r, friends, selfNode: 'phone' })
-  assert.equal(v.rows[0].quotaText, '5 小時剩 40%、每週剩 72%')
-  assert.equal(v.rows[0].quotaMeta, '3 小時前・工作機')
-  assert.equal(v.pickEmail, 'z@x.test')
-  const plain = acctSheetView(remote, 'z@x.test', NOW)
-  assert.equal(plain.rows[0].quotaText, '')
-  assert.equal(plain.canPick, v.canPick)
 })
 
 test('手機設備卡與「我的帳號」：跟電腦版同一套轉換', () => {

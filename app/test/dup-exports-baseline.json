@@ -177,13 +177,6 @@
       "ui/lib/mobile/mobile-known-peers.mjs"
     ]
   },
-  "confirmText": {
-    "copies": 2,
-    "files": [
-      "ui/lib/launch/model-switch.mjs",
-      "ui/lib/mobile/mobile-acct.mjs"
-    ]
-  },
   "conn": {
     "copies": 2,
     "files": [

@@ -4,7 +4,6 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { INCOMPLETE_LABEL, INCOMPLETE_REASON, createAccountsUi, loginIncomplete } from '../../ui/lib/account/claude-accounts.mjs'
 import { dialogView } from '../../ui/lib/device/device-acct-dialog.mjs'
-import { acctSheetView } from '../../ui/lib/mobile/mobile-acct.mjs'
 import { buildDeviceTree } from '../../ui/lib/device/device-tree.mjs'
 
 const NOW = Date.parse('2026-10-30T10:00:00Z')
@@ -60,12 +59,4 @@ test('電腦版遠端切換對話框：登入不完整的帳號選了也不能�
   assert.deepEqual([row.incomplete, row.picked, row.incompleteLabel, row.incompleteReason], [true, false, INCOMPLETE_LABEL, INCOMPLETE_REASON])
   assert.equal(v.rows.find(r => r.email === 'c@x.test').incomplete, false)
   assert.equal(dialogView(remote, 'c@x.test', NOW).canSwitch, true)
-})
-
-test('手機切換畫面：登入不完整的帳號不能選', () => {
-  const remote = { loading: false, asnOnline: true, reportedAt: '2026-10-30T09:59:00Z', msg: '', list: list().map(a => ({ vendor: 'claude', ...a })) }
-  const v = acctSheetView(remote, 'b@x.test', NOW)
-  assert.equal(v.pickEmail, '')
-  assert.equal(v.rows.find(r => r.email === 'b@x.test').incomplete, true)
-  assert.equal(acctSheetView(remote, 'c@x.test', NOW).pickEmail, 'c@x.test')
 })

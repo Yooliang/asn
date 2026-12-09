@@ -1,6 +1,6 @@
 // 守門：手機結果提示避開底部控制項（#2604／1763-17，畫面規範〈四之一〉位置 D 的手機規則）。
 // 手機沒有「哪一區」可說（呼叫端不給 at），提示改找底部的控制項、放在它的上方：
-//   data-toast-anchor="sheet"＝底部浮層（抽屜、選單），開著時優先；"foot"＝頁面底部的控制項（輸入列、終端按鍵列、個人頁的狀態與個人訊息與登出、帳號頁的關閉鈕）。
+//   data-toast-anchor="sheet"＝底部浮層（抽屜、選單），開著時優先；"foot"＝頁面底部的控制項（輸入列、終端按鍵列、個人頁的狀態與個人訊息與登出、設備詳情的改名與移除）。
 // 這支分三段：
 //   ① 純函式 toastPlace 的 'above' 模式（要不要移位、多行長提示不出畫面頂端）、toastAnchorStyle 的找錨點（順序、同名合成一組）、toastViewH（happy-dom 不排版，方框用假的）
 //   ② 結構守門：每個手機的底部浮層、對話輸入列、個人頁、帳號頁都掛了錨點；錨點名稱不打錯；電腦版的畫面不多出錨點
@@ -302,11 +302,7 @@ test('#2604 結構：通知頁底部的去處列是 foot 錨點', () => {
   assert.match(read('pages/m/m.html'), /<ul class="m-notice-go" data-toast-anchor="foot"/)
 })
 
-test('#2604 結構：帳號頁底部的控制項都是 foot 錨點——切換進度的「關閉／返回」鈕、設備詳情的改名與移除（#2983 起詳情沒有「關閉」鈕）', () => {
-  const html = read('pages/m/m.html')
-  const closes = [...html.matchAll(/<button[^>]*\bm-ops-cancel\b[^>]*@click="closePage"[^>]*>/g)].map(m => m[0])
-  assert.equal(closes.length, 1, '只剩切換進度那一個（清單那一頁、設備詳情沒有）')
-  assert.deepEqual(closes.filter(b => !/data-toast-anchor="foot"/.test(b)), [], '每一個都要是 foot 錨點')
+test('#2604 結構：帳號頁底部的控制項是 foot 錨點——設備詳情的改名與移除（#2983 起詳情沒有「關閉」鈕）', () => {
   const detail = read('parts/device-detail.mjs')
   const stack = detail.slice(detail.indexOf('<section class="m-dv-node"'), detail.indexOf('// 「換新電腦」取代卡片共用元件'))
   assert.match(stack, /<div data-toast-anchor="foot">\s*<form class="m-known-edit"[\s\S]*<div class="m-dv-btns m-dv-actions" v-else>/, '詳情最下面的改名表單／動作列包在 foot 錨點裡')
@@ -318,7 +314,7 @@ test('設備與帳號的清單頁底部沒有「關閉」鈕（左上有返回�
   const from = html.indexOf(`v-if="acctSw.phase === 'pick' && !acctCur"`), to = html.indexOf(`<template v-else-if="acctSw.phase === 'pick'">`)
   assert.ok(from > 0 && to > from, '找得到清單那一段')
   const list = html.slice(from, to)
-  assert.equal(/@click="closePage"/.test(list), false)
+  assert.equal(/m-ops-cancel/.test(list), false)
   assert.doesNotMatch(list, /<asn-other-account-auto\b|type="checkbox"/, '帳號分頁最下面沒有開關了；要再放就得掛回 data-toast-anchor="foot"')
   assert.match(html, /<template #claude>\s*(<!--[\s\S]*?-->\s*)?<asn-other-account-auto\b/, '開關是進階設定 Claude 內頁的第一項，離底部的結果提示很遠')
   assert.match(html.slice(0, from), /aria-label="返回" @click="back"/, '左上的返回要留著')

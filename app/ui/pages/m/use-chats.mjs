@@ -48,7 +48,7 @@ import {
 const { reactive, ref, computed, watch } = Vue
 
 export function useChats() {
-    let rel, cloudSt, askBeforeLeave, loadLaunchers, openLaunch, lchStep2, lchTitle, acctSw, acctTitle,
+    let rel, cloudSt, loadLaunchers, openLaunch, lchStep2, lchTitle, acctSw, acctTitle,
       acctCur, opsFriend, opsItems, openRowMenu, openOps, pickOp
     // 已封存的不放進名單，另成最底下一個預設收合的「已封存（N）」群組（搜尋字同樣適用）
     const groups = computed(() => {
@@ -282,8 +282,6 @@ export function useChats() {
     const fourthTitle = computed(() => (fourthPage.value?.kind === 'launch' ? lchTitle.value : fourthPage.value?.kind === 'acct' ? acctTitle.value : pageTitle(fourthPage.value)))   // 開新夥伴的標題跟著畫面（送出後的進度畫面叫「開新夥伴」）
     const tabIconOf = t => (t === PAGE_TAB ? pageIcon(fourthPage.value, acctCur.value ? 'devices' : acctSw.tab) : tabIcon(t))   // 第四格有內頁時用內頁自己的圖示（設定的某一項＝設定清單那一列的圖）
     const tabLabel = t => tabLabelOf(t, pageTabName(fourthPage.value) || fourthTitle.value)   // 第四格有內頁時寫內頁的標題（進階設定的某一家除外）
-    // 內頁的「關閉」：整個收起內頁，回到底下那個分頁（雲端代理的金鑰還在畫面上時先問）
-    const closePage = () => askBeforeLeave(null, () => fourthNav.closePage())
     const openBanner = () => { const b = banner.value; banner.value = null; if (b) openChat(b.id) }
     // 橫幅上的「換班接手」：開啟那位的對話，直接帶到「換班接手」的確認框（不能換手時停在「⋯」選單，由選單說明原因）
     async function bannerHandover() {
@@ -316,7 +314,7 @@ export function useChats() {
     const sendAttachTo = createSendAttachTo({ hub, getCore: () => core, afterRoomPost: () => { if (nav.tab === 'chats') void showRoom() } })
     const bindLate = v => {
       ({
-        rel = rel, cloudSt = cloudSt, askBeforeLeave = askBeforeLeave, loadLaunchers = loadLaunchers,
+        rel = rel, cloudSt = cloudSt, loadLaunchers = loadLaunchers,
         openLaunch = openLaunch, lchStep2 = lchStep2, lchTitle = lchTitle, acctSw = acctSw,
         acctTitle = acctTitle, acctCur = acctCur, opsFriend = opsFriend, opsItems = opsItems,
         openRowMenu = openRowMenu, openOps = openOps, pickOp = pickOp
@@ -329,7 +327,7 @@ export function useChats() {
       tabHasDot, emptyText, avOf, avById, meAv, chatFriend, chatEmptyText, chatPlate, chatPaneEl,
       chatOffline, lineChat, offlineOpen, closeOffline, toggleOffline, onPhotoViewer, headTerm,
       toggleHeadTerm, chatLog, openMember, pickOffline, openRoom, openChat, openDeviceBuddy, chatBack, loadOlder, noticeChat, noticeLog,
-      back, fourthPage, fourthTitle, tabIconOf, tabLabel, closePage, openBanner, bannerHandover, callApi,
+      back, fourthPage, fourthTitle, tabIconOf, tabLabel, openBanner, bannerHandover, callApi,
       dictApi, onCallState, sendTo, nudgeTo, addBarRecord, sendAttachTo, bindLate
     }
 }
