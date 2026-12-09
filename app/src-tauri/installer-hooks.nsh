@@ -68,8 +68,21 @@
   !insertmacro ASN_ROTATE 7 libGLESv2.dll
 !macroend
 
+; 「剛裝過」記號（#3217）：安裝程式強制結束舊 ASN 不會留「正常結束」記號，新版開起來如果只看 asn-installing（上面裝完就刪了），
+; 會把這次覆蓋安裝誤判成「上次意外關閉」。所以另外在裝完時留一個 asn-installed（不是守護用的那個，守護還是裝完就能重開），
+; 新版開起來判定「上次是不是意外關閉」時，看它的時間是否晚於舊程序最後一次心跳，判完就刪；超過一天沒人刪（新版一直沒開）就當作不存在。
+; 檔名要和 src/guard/crash_notice.rs 的 INSTALLED_FILE 一致（有測試核對）。寫不進去（唯讀、權限）只是不寫，不跳框、不擋安裝。
 !macro NSIS_HOOK_POSTINSTALL
   Delete "$INSTDIR\asn-installing"
+  Push $R9
+  ClearErrors
+  FileOpen $R9 "$INSTDIR\asn-installed" w
+  ${IfNot} ${Errors}
+    FileWrite $R9 "1"
+    FileClose $R9
+  ${EndIf}
+  ClearErrors
+  Pop $R9
   Delete "$INSTDIR\asn-cli.old"
   Delete "$INSTDIR\asn-askpass.old"
   Delete "$INSTDIR\wezterm\*.old*"
@@ -91,6 +104,8 @@
 !macroend
 
 !macro NSIS_HOOK_POSTUNINSTALL
+  ; 裝完留下的「剛裝過」記號：新版沒開過就解除安裝時，不刪的話安裝資料夾會因為多一個檔案而清不乾淨
+  Delete "$INSTDIR\asn-installed"
   Delete "$INSTDIR\asn-cli.old"
   Delete "$INSTDIR\asn-askpass.old"
   Delete "$INSTDIR\wezterm\*.old*"
