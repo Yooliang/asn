@@ -340,7 +340,7 @@ pub(super) fn term_view_input(window: tauri::WebviewWindow, app: State<'_, App>,
             _ => return Err("這個畫面沒有開著，不送".into()),
         }
     };
-    if !window.is_focused().unwrap_or(false) {
+    if !crate::window_front::window_in_front(&window) {
         return Err("視窗不在前景，不送".into());
     }
     launch::term_view::check_input(&data)?;
