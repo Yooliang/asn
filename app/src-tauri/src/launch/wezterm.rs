@@ -82,6 +82,8 @@ impl<'a> WezTerm<'a> {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod exec_hold_tests;
 
 mod traits;
 mod real_runner;
@@ -98,7 +100,7 @@ pub use self::pane_types::{PaneInfo, PaneSize, SockFail, WezClientInfo, WezDurat
 #[allow(unused_imports)]
 pub(crate) use self::pane_types::{PANE_PROBE_LINES, pane_exit_from_screen, workspace_name_ok};
 #[allow(unused_imports)]
-use self::real_runner::{KILL_TREE_LIMIT, PIPE_DRAIN, drain_pipe, exec_typed, exec_with_timeout, kill_tree_bounded, wait_bounded};
+use self::real_runner::{KILL_TREE_LIMIT, exec_typed, exec_with_timeout, kill_tree_bounded, wait_bounded};
 #[allow(unused_imports)]
 #[cfg(not(windows))]
 use self::real_runner::{create_detached};

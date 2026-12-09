@@ -79,6 +79,10 @@ pub(crate) mod wezterm;
 pub(crate) mod wezterm_fetch;
 #[cfg(desktop)]
 pub(crate) mod proc_tree;
+/// 子程序輸出的收集：結束後最多再等一下管線，不被孫程序握著的管線卡住（#3232）
+pub(crate) mod child_pipes;
+#[cfg(test)]
+mod child_pipes_tests;
 #[cfg(desktop)]
 pub(crate) mod cli_gate;
 #[cfg(desktop)]
