@@ -7,8 +7,7 @@
 //   → 附加 deb、AppImage、AppImage.sig 到既有 Release v<版本>（不建、不轉正式、同名檔已存在就停）→ firebase 部署 → 線上核對 → 貼群組 → 提交回 main。
 // 設計跟電腦版一樣：會碰外面的東西全部注入；簽章金鑰與密碼這裡不讀、不經手、不印。
 import path from 'node:path'
-import crypto from 'node:crypto'
-import { REPO, releaseState } from './github_release.mjs'
+import { REPO, releaseState, sha256 } from './github_release.mjs'
 import { verifyAll, sigMatchesLatest } from './verify_sig.mjs'
 import { verifyOnlineLinux } from './verify_online.mjs'
 import { listZip } from './zip_lite.mjs'
@@ -28,7 +27,6 @@ export { LINUX_PLATFORM, LATEST_PATH, INDEX_PATH, SITE_BASE, linuxTag, appImageN
 export const LINUX_SITE_FILES = [LATEST_PATH, INDEX_PATH]
 const FIREBASE_PROJECT = 'asnmessenger'
 
-const sha256 = buf => crypto.createHash('sha256').update(buf).digest('hex')
 const first = s => String(s ?? '').trim()
 
 /**

@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { ACCT_TEXT, acctButtonDevices, acctSheetView, confirmText, runAcctSwitch } from '../../ui/lib/mobile/mobile-acct.mjs'
+import { ACCT_TEXT, acctButtonDevices, runAcctSwitch } from '../../ui/lib/mobile/mobile-acct.mjs'
 import { acctErrorText } from '../../ui/lib/account/acct-error.mjs'
 import { normalizeNav, pageNav, tabLabel, tabNav } from '../../ui/lib/mobile/mobile.mjs'
 import { PAGE_TAB, acctPage } from '../../ui/lib/mobile/mobile-fourth.mjs'
@@ -26,27 +26,8 @@ test('導覽：設備與帳號是一個內頁（#461）；舊的 acct 浮層記�
   assert.deepEqual(normalizeNav(pageNav(acctPage('W'))), pageNav(acctPage('W')))
 })
 
-test('帳號清單的畫面資料：顯示 email 與方案、使用中的不能選、離線時不能送', () => {
-  const remote = { loading: false, asnOnline: true, reportedAt: '', msg: '', list: [{ email: 'a@x.test', plan: 'max', current: true }, { email: 'b@x.test', plan: 'pro', current: false }] }
-  const v = acctSheetView(remote, 'b@x.test')
-  assert.equal(v.currentText, '目前使用：a@x.test')
-  assert.deepEqual(v.rows.map(r => [r.email, r.plan, r.current, r.picked]), [['a@x.test', 'max', true, false], ['b@x.test', 'pro', false, true]])
-  assert.equal(v.canPick, true)
-  assert.equal(v.pickEmail, 'b@x.test')
-  assert.equal(acctSheetView(remote, 'a@x.test').pickEmail, '', '使用中的帳號不能當切換目標')
-  assert.equal(acctSheetView({ ...remote, asnOnline: false }, 'b@x.test').canPick, false)
-  assert.match(acctSheetView({ ...remote, asnOnline: false }, '').onlineText, /沒有在線/)
-  assert.equal(acctSheetView({ ...remote, list: [] }, '').empty, ACCT_TEXT.empty)
-  assert.match(ACCT_TEXT.quotaNote, /額度/, '要老實說明手機看不到剩餘額度')
-})
-
-test('切換前確認：寫清楚哪台電腦、從哪個換到哪個、對方要按同意、開著的 Claude 視窗不用重開', () => {
-  const c = confirmText('工作機', 'a@x.test', 'b@x.test')
-  assert.match(c.lead, /工作機/)
-  assert.ok(c.lead.includes('a@x.test') && c.lead.includes('b@x.test'))
-  assert.ok(c.points.some(p => p.includes('同意')))
-  assert.ok(c.points.some(p => p.includes('不用重開')))
-  assert.equal(confirmText('工作機', '', 'b@x.test').lead.includes('undefined'), false)
+test('帳號頁底下要老實說明手機看不到剩餘額度', () => {
+  assert.match(ACCT_TEXT.quotaNote, /額度/)
 })
 
 test('錯誤原因翻成中文：沒有權限、不在線、對方沒這個帳號、太頻繁、後台還沒支援、沒登入', () => {
@@ -118,7 +99,6 @@ test('入口改成低調的「選項」小按鈕，按下當內頁整頁顯示�
   // 畫面：在內頁裡，有返回鍵；對話分頁不再被借用
   const fourth = html.slice(html.indexOf('<section class="m-pg m-fourth"'), html.indexOf('<!-- /內頁 -->'))
   assert.match(fourth, /v-if="fourthPage\.kind === 'acct'"/)
-  assert.match(fourth, /acctSw\.phase === 'confirm'/)
   assert.match(fourth, /aria-label="返回"[^>]*@click="back"/)   // 標題列返回鍵＝系統返回鍵：細部頁先回列表，列表才收起
   const chat = /<section class="m-pg m-chat" :class="\{ shake[\s\S]*?<!-- 設定 -->/.exec(html)[0]   // #1438：對話分頁直接就是那一則
   assert.doesNotMatch(chat, /acctSw|m-keep/)

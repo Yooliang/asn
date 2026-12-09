@@ -1,7 +1,7 @@
 // #1258 ① 發版前守門：wezterm-pins.json 的 linux 段每一包，都要真的是「本 repo 的 wezterm-build.yml 在 main 建出來的那個檔」。
 // 這支只放純函式（解析 pins、比對雜湊與大小、讀 tar、檢查成員）和「I/O 由外面注入」的總驗證 verifyLinuxPins；
 // 下載、gh、xz 這些真的動作在 verify_wezterm_linux_pins.mjs。規則與 Windows 的 fetch-wezterm.mjs 一致：同 repo、同 workflow、source-ref 必須是 main。
-import crypto from 'node:crypto'
+import { sha256 } from './github_release.mjs'
 
 /** 自建包解開後必須恰好是這四個一般檔（wezterm-build-linux.sh 的打包內容），不多、不少、不是連結 */
 export const EXPECTED_MEMBERS = Object.freeze(['wezterm', 'wezterm-mux-server', 'LICENSE.md', 'SOURCE.txt'])
@@ -95,12 +95,10 @@ export function attestationArgs(file, plan) {
   return ['attestation', 'verify', file, '--repo', plan.repo, '--signer-workflow', plan.signerWorkflow, '--source-ref', SOURCE_REF]
 }
 
-export const sha256Hex = buf => crypto.createHash('sha256').update(buf).digest('hex')
-
 /** 大小與雜湊：回傳問題清單（空＝通過）。先比大小，不符就不必算雜湊 */
 export function bytesProblems(buf, entry) {
   if (buf.length !== entry.size) return [`大小不符：pins 寫 ${entry.size}，實際 ${buf.length}`]
-  const got = sha256Hex(buf)
+  const got = sha256(buf)
   return got === entry.sha256 ? [] : [`雜湊不符：pins 寫 ${entry.sha256}，實際 ${got}`]
 }
 

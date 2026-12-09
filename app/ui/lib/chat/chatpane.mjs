@@ -84,7 +84,7 @@ export const ChatPane = {
       insertEmo, micClick, canReply, startReply, actAt, tapMsg, cancelReply, msgQuote, jumpTo,
       onRefDown, onRefMove, onRefUp, onRefMenu, onRefKey, spkOff, spkVendorKey, speakerAv, msgKey, msgTier,
       msgStatusTip, spk, speaking, speakTip, speak, micTip, call, showCallBtn, callActive, startCall, hangUp,
-      showDictBtn, dictPhase, dictLabel, dictTip, dictClick, shownBody, voiceNote, closeDup, dupPressed, docEl,
+      showDictBtn, dictPhase, dictLabel, dictTip, dictClick, shownBody, voiceNote, voiceFail, closeDup, dupPressed, docEl,
       onBodyClick
     } = usePaneTalk({
       props, emit, draft, pickerOpen, replying, msgsEl, composeEl, isRoom, displayOnly, isNotice, scrollDown,
@@ -106,7 +106,7 @@ export const ChatPane = {
     // 用量列（#2708）：閒著時（沒有任何訊息要說）佔用最下面那一條；手機關掉開關時閒著就整條不顯示
     const { usageV, usageShown, usageRecalc, usageSince, usageSinceReset } = usePaneUsage({ props, isRoom, isNotice })
     const viewedLine = computed(() => viewedBarLine(props.beingViewed))   // 別台電腦連到這台的終端：誰、看還是打字（沒人連回 null）
-    useBarSources({ bar, say, fid, opLine, voiceNote, showWaiting, visible: remoteLive, viewedLine })   // 會自己變化的來源（夥伴操作進度、語音提示、等回信、別台連到這台）：字串變了就說、沒了就撤回
+    useBarSources({ bar, say, fid, opLine, voiceNote, voiceFail, showWaiting, visible: remoteLive, viewedLine })   // 會自己變化的來源（夥伴操作進度、語音提示、等回信、別台連到這台）：字串變了就說、沒了就撤回
     const barLook = useBarLook({ props, barMsg, usageShown })
     const toPsm = computed(() => (props.friend?.room === true || props.noBar ? props.friend?.psm ?? '' : headerPsm(props.friend?.psm)))
     // 僅顯示列在這裡打開終端時（#3113），下面的訊息區收起來；換夥伴就放開

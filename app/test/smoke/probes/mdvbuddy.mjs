@@ -65,12 +65,12 @@ export const mdvbuddyProbeSource = () => `(async () => {
   history.back(); bad = await reach('系統返回回到這台（名單入口）', onDevice); if (bad) return bad;
   history.back(); bad = await reach('回設備列表（名單入口）', () => onScreen(document.querySelector('.m-fourth .m-dv-list'))); if (bad) return bad;
   history.back(); bad = await reach('回夥伴分頁', () => curTab().startsWith('夥伴')); if (bad) return bad;
-  // 跳轉後點第四格回詳情、再點另一位：舊的那一筆退掉再推新的，不累積（#3009）
+  // 跳轉後點第四格回詳情、再點另一位：舊的退掉再鋪新的，不累積（#3009、#3132）
   listGroup().querySelector('.m-ghead-act').click(); bad = await reach('第三次進詳情', onDevice); if (bad) return bad;
   pick(); bad = await reach('第五次進對話', chatWith(target)); if (bad) return bad;
   tabs()[3].click(); bad = await reach('點第四格回詳情', onDevice); if (bad) return bad;
   rows()[0].click(); bad = await reach('改點另一位', chatWith(names[0])); if (bad) return bad;
-  if (depth() !== 1) return fail('回內頁再點另一位後，記錄應該只比底層多一筆（深度 ' + depth() + '）');
+  if (depth() !== 4) return fail('回內頁再點另一位後，底層上面只該有回程那 4 筆：夥伴分頁、設備列表、詳情、對話（深度 ' + depth() + '）');
   history.back(); bad = await reach('系統返回回到這台（第二位）', onDevice); if (bad) return bad;
   ${OK_CATCH_END_JS}`
 

@@ -4,6 +4,7 @@
 //   每一個會等外部的步驟（開麥克風、停麥克風、辨識）都有逾時，而且任何時候再按一下都停得下來，不會卡在某個狀態。
 //   mic：{ start() → Promise<void>, stop() → Promise<{samples, rate}> }（失敗丟 Error，訊息是給人看的；stop 也要能中斷還在等的 start）
 //   transcribe(wavBase64) → Promise<string>
+//   onNote(提示字, 算不算失敗)
 import { SILENCE_PEAK, analyze, peakOf, secondsOf, trim } from './voice-activity.mjs'
 import { normalize, isHallucination } from './stt-text.mjs'
 import { takeToWavBase64 } from './wav.mjs'
@@ -57,7 +58,7 @@ export class VoiceInput {
       if (gen !== this.gen) return false   // 已被取消（取消時已放掉麥克風）
       Promise.resolve().then(() => this.mic.stop()).catch(() => {})   // 逾時或失敗：放掉可能晚到的麥克風
       this.#set('idle')
-      this.onNote(e?.message || '無法使用麥克風')
+      this.onNote(e?.message || '無法使用麥克風', true)
       return false
     }
     if (gen !== this.gen) return false
@@ -88,7 +89,7 @@ export class VoiceInput {
     this.finishing = gen
     this.clearTimer(this.limitTimer)
     try { return await this.#finish(gen) }
-    catch (e) { if (e === CANCELLED || gen !== this.gen) return null; return this.#end(e?.message || '辨識失敗') }
+    catch (e) { if (e === CANCELLED || gen !== this.gen) return null; return this.#end(e?.message || '辨識失敗', true) }
     finally { if (this.finishing === gen) this.finishing = 0 }
   }
 
@@ -99,9 +100,9 @@ export class VoiceInput {
     this.onNote('辨識中…按一下取消（Esc 也可以）')
     let take
     try { take = await this.#race(this.mic.stop(), this.stopTimeoutMs, '錄音沒有回應，請再試一次。') }
-    catch (e) { if (e === CANCELLED || gen !== this.gen) return null; return this.#end(e?.message || '錄音失敗') }
+    catch (e) { if (e === CANCELLED || gen !== this.gen) return null; return this.#end(e?.message || '錄音失敗', true) }
     if (gen !== this.gen) return null
-    if (secondsOf(take) < MIN_SECONDS) return this.#end('說話時間太短。')
+    if (secondsOf(take) < MIN_SECONDS) return this.#end('說話時間太短。', true)
     if (peakOf(take) < SILENCE_PEAK) return this.#end('沒聽到聲音。')
     const r = analyze(take)
     if (!r.hasSpeech) { this.log(`沒人聲：${JSON.stringify({ voiced: r.voicedSeconds, peak: r.peakRms, floor: r.floorRms })}`); return this.#end('沒聽到聲音。') }
@@ -109,8 +110,9 @@ export class VoiceInput {
     try { raw = await this.#race(Promise.resolve(this.transcribe(takeToWavBase64(trim(take, r)))), this.recognizeTimeoutMs, '辨識逾時，請再試一次。') }
     catch (e) {
       if (e === CANCELLED || gen !== this.gen) return null
-      if (/逾時/.test(e?.message || '')) { try { this.onCancelRecognize() } catch { /* 忽略 */ } }   // 前端先到期：也請後端結束辨識程式
-      return this.#end(e?.message || '辨識失敗')
+      const timedOut = /逾時/.test(e?.message || '')
+      if (timedOut) { try { this.onCancelRecognize() } catch { /* 忽略 */ } }   // 前端先到期：也請後端結束辨識程式
+      return this.#end(e?.message || '辨識失敗', !timedOut)   // 逾時照舊當一般提示（asn#2771 留言列著，改不改另定）
     }
     if (gen !== this.gen) return null
     const text = normalize(raw)
@@ -125,5 +127,5 @@ export class VoiceInput {
     return text
   }
 
-  #end(note) { this.#set('idle'); this.onNote(note); return null }
+  #end(note, fail = false) { this.#set('idle'); this.onNote(note, fail); return null }
 }

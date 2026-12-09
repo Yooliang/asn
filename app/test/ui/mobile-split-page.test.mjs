@@ -72,18 +72,16 @@ test('帳號分頁的「切換到…」：能切的可以按；不能切的反�
   assert.deepEqual(acctSwitchTargets(devs, 'claude', null), [])
 })
 
-test('接線與樣板守門：openSetting 兩列都進同一頁並帶分頁、帳號分頁的切換走現有流程、設備列有狀態行', () => {
+test('接線與樣板守門：openSetting 兩列都進同一頁並帶分頁、帳號分頁的切換走設備列、設備列有狀態行', () => {
   const js = jsSource('ui/pages/m/m.js'), html = read('ui/pages/m/m.html'), css = read('ui/themes/base/mobile.css')
   assert.match(js, /ACCT_SETTING_KEYS\.includes\(key\)\) void openAcct\(\{ tab: key \}\)/)
   assert.match(js, /tab: acctTabOf\(g\?\.tab\)/, '開頁時設分頁；從夥伴列表設備旁「選項」進來是設備')
-  assert.match(js, /const acctSwitchOn = async \(node, email\) => \{ if \(!acctCanSwitchTo\(node\)\) return; await openAcctDevice\(node\); startAcctSwitch\(email\) \}/, '先開那台、等帳號讀回來，再進確認畫面（不另做一套切換；不能切到這支手機自己，#930）')
-  assert.match(js, /return loadAcct\(key\)/, 'openAcctDevice 要把讀取的 promise 交出來，acctSwitchOn 才等得到')
   // 辨認區搬進 AsnDeviceDetail 的手機版面（#1763 C7b-1）：元件吃 :dev="acctCur"
   assert.match(read('ui/parts/device-detail.mjs'), /<device-identity :identity="dev\.identity" :note="dev\.reportNote \? dev\.reportNote\.text : ''" :busy="Boolean\(dev\.reportNote && dev\.reportNote\.busy\)">/, '回報狀態那一行在詳情（#2158 改：不再是「還沒收到這台的回報」，改成讀取中／讀不到）')
   // 帳號卡片的設備按鈕（原本的「用在：」一行和「切換到…」按鈕合在一起）：按了走原本的切換流程，使用中的按了不做事
   assert.ok(!html.includes('m-dv-devck') && !html.includes('✓') && !html.includes('DEVICE_BUTTON_TEXT.current'), '設備按鈕沒有勾勾與「使用中」小字')
   assert.ok(!html.includes('ROSTER_TEXT.usedOn') && !html.includes('切換到{{'), '拿掉「用在：」與「切換到…」')
-  // #2111 ③：帳號卡設備列的「切換」改成原位顯示結果、不進確認頁（和電腦同一份流程 switch-result.mjs）；acctSwitchOn（細部頁走確認畫面）照舊留著
+  // #2111 ③：帳號卡設備列的「切換」原位顯示結果、不進確認頁（和電腦同一份流程 switch-result.mjs）
   assert.match(js, /const acctDevPress = \(b, a, vendor = 'claude'\) => \{\s*if \(b\.state !== 'switch' \|\| !acctCanSwitchTo\(b\.node\)\) return/,'不是「切換」的、不能切到的按了不做事；其餘走共用的原位結果流程')
   for (const cls of ['m-dv-seg', 'm-dv-segbtn', 'm-dv-dev'])assert.ok(css.includes(`.${cls}`), `mobile.css 要有 .${cls}`)
   // 畫面上沒有「設備與帳號」當作設定列的名稱（頁標題仍是這個內頁的名字）
@@ -105,10 +103,10 @@ test('#930 帳號永遠不能切到這支手機自己：平台還沒讀到被當
   assert.equal(isSwitchTarget(null, SELF), false)
 })
 
-test('#930 判斷分兩層：已隱藏的電腦細部頁照樣能切；帳號頁的「切換到…」才排掉已隱藏、已移除的', () => {
+test('#930 判斷分兩層：能不能切不看有沒有隱藏；帳號頁的清單才排掉已隱藏、已移除的', () => {
   const hidden = { key: 'H', label: '藏起來的', kind: '電腦', hidden: true }
   const removed = { key: 'X', label: '移除的', kind: '電腦', removed: true }
-  assert.equal(isSwitchTarget(hidden, SELF), true, '已隱藏的電腦一樣點得進細部頁，細部頁照樣能切')
+  assert.equal(isSwitchTarget(hidden, SELF), true, '已隱藏的電腦一樣能切')
   assert.equal(isSwitchTarget(removed, SELF), true)
   assert.equal(isListedSwitchTarget(hidden, SELF), false, '帳號頁不列已隱藏的')
   assert.equal(isListedSwitchTarget(removed, SELF), false, '帳號頁不列已移除的')
@@ -118,11 +116,9 @@ test('#930 判斷分兩層：已隱藏的電腦細部頁照樣能切；帳號頁
   assert.deepEqual(acctSwitchTargets([{ ...hidden, vendors: [claudeOn] }, { ...removed, vendors: [claudeOn] }], 'claude', { account: 'w@example.test' }), [], '帳號頁不列已隱藏、已移除的')
 })
 
-test('#930 細部頁與送出也走同一個判斷：本機的細部頁不出現「切換」，送出前再擋一次', () => {
+test('#930 送出也走同一個判斷：切不到本機，送出前再擋一次', () => {
   const js = jsSource('ui/pages/m/m.js')
   assert.match(js, /const acctCanSwitchTo = node => isSwitchTarget\(/)
   assert.match(js, /acctSwitchTargetsOf\(acctDevs\.value, vendor, a, info\.node\)/)
-  assert.match(js, /const acctSwitchOn = async \(node, email\) => \{ if \(!acctCanSwitchTo\(node\)\) return;/)
-  assert.match(js, /function startAcctSwitch\(email\) \{\s*if \(acctSw\.phase !== 'pick' \|\| !acctCanSwitchTo\(acctCur\.value\?\.key\)\) return/)
-  assert.match(js, /acctSw\.phase !== 'confirm' \|\| !acctView\.value\.pickEmail \|\| !acctCanSwitchTo\(acctCur\.value\?\.key\)/)
+  assert.match(js, /if \(b\.state !== 'switch' \|\| !acctCanSwitchTo\(b\.node\)\) return/)
 })

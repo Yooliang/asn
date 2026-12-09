@@ -1,11 +1,8 @@
-// 手機版替電腦切換 Claude 帳號（#227）的純邏輯：哪些設備卡有按鈕、帳號清單怎麼顯示、切換前的確認字、送出後等結果、錯誤原因。
+// 手機版替電腦切換 Claude 帳號（#227）的純邏輯：哪些設備卡有按鈕、設備與帳號頁的資料怎麼整理、送出切換後等結果。
 // 後台動作與電腦版相同（acct_list／acct_switch／acct_switch_status）：手機只下指令，對方電腦預設要使用者按「同意」才會在本機換檔；
 // 權杖只在各自那台電腦搬，不經過手機也不進收發室（清單裡只有 email、方案、是否使用中）。
 // node 與瀏覽器都能跑，不碰 DOM、不碰 Tauri。給人看的文字純繁體中文。
-import { agoText } from '../account/cloud-invite.mjs'
-import { CLOSE_NOTE, incompleteRow, rowQuota } from '../device/device-acct-dialog.mjs'
-import { loginIncomplete } from '../account/claude-accounts.mjs'
-import { DEVICE_BLOCK_REASON, nodeLabelOf, rosterQuotaFor, rosterView } from '../account/account-roster.mjs'
+import { DEVICE_BLOCK_REASON, nodeLabelOf, rosterView } from '../account/account-roster.mjs'
 import { isFinalStatus, remoteStatusText } from '../account/claude-accounts.mjs'
 import { QUOTA_NOTE } from '../account/account-quota.mjs'
 import { buildDeviceTree } from '../device/device-tree.mjs'
@@ -21,14 +18,7 @@ import { uniqueStrings } from '../core/value.mjs'
 
 export const ACCT_TEXT = {
   button: '選項',
-  empty: '這台電腦還沒有可切換的帳號（請在那台電腦開著 ASN，一分鐘內會自動加入目前登入的帳號）。',
-  needTwo: '這台電腦只有一個帳號，沒有可以換的。',
   quotaNote: QUOTA_NOTE,
-  pick: '點選要換成哪一個帳號',
-  confirmOk: '確定切換',
-  back: '返回',
-  close: '關閉',
-  backToList: '回上一頁',   // 切換還在進行：離開這一頁（切換在電腦上照常做完），按下去就是回上一頁
 }
 
 // 「選項」整頁＝電腦版「設備與帳號」：橫向設備頁籤 → 廠商卡片 → 帳號列。資料用電腦版同一份整理函式（device-tree），不另寫一套。
@@ -59,8 +49,6 @@ export function acctReportEntry(prev, outcome, now = Date.now()) {
   const r = nextReport(prev, outcome, now)
   return { loading: false, asnOnline: r.asnOnline, reportedAt: r.reportedAt, msg: r.error, list: r.accounts, readAt: r.readAt, ...(r.failedAt ? { failedAt: r.failedAt } : {}), failCount: r.failCount, ...(r.countedAt ? { countedAt: r.countedAt } : {}) }
 }
-// 切換流程只認 Claude：把某台的回報濾成 acctSheetView 要的形狀
-export const acctClaudeRemote = r => ({ loading: r?.loading === true, asnOnline: r?.asnOnline === true, reportedAt: r?.reportedAt ?? '', msg: r?.msg ?? '', list: (Array.isArray(r?.list) ? r.list : []).filter(a => a?.vendor === 'claude') })
 
 // roster：後台帳號列表（android_acct_roster，#374）；跟電腦版同一套 account-roster.mjs，讀不到（null）就退回各台自己回報的
 // 詳情頁另外要的兩欄（#2983）：
@@ -96,52 +84,9 @@ export function acctButtonDevices(groups, selfNode) {
 export const acctRosterView = (roster, { friends = [], nodeNames = null, selfNode = '', now = Date.now() } = {}) =>
   rosterView(roster, { nodeLabel: nodeLabelOf(friends, { nodeNames }), now })
 
-// remote：{ loading, asnOnline, reportedAt, msg, list:[{email,plan,current}] }；picked：使用者點選的 email
-// roster：後台帳號列表（#374）；有的話每列帶額度（quotaText／quotaMeta），沒有就不寫額度
-export function acctSheetView(remote, picked = '', now = Date.now(), { roster = null, friends = [], nodeNames = null, selfNode = '' } = {}) {
-  const nodeLabel = nodeLabelOf(friends, { nodeNames })
-  const quotaOf = email => rosterQuotaFor(roster, 'claude', email, { nodeLabel, now })
-  const list = Array.isArray(remote?.list) ? remote.list : []
-  const cur = list.find(a => a.current)
-  const online = remote?.asnOnline === true
-  const ago = agoText(remote?.reportedAt, now)
-  const pick = list.find(a => a.email === picked && !a.current && !loginIncomplete(a))
-  return {
-    online,
-    onlineText: remote?.loading ? '讀取中…' : online ? '那台電腦的 ASN 在線' : '那台電腦的 ASN 目前沒有在線，無法切換',
-    currentText: cur ? `目前使用：${cur.email}` : '目前使用：（那台沒有回報）',
-    currentEmail: cur?.email ?? '',
-    reportedText: ago ? `最後回報：${ago}` : '',
-    rows: list.map(a => ({ email: a.email, plan: a.plan || '', current: a.current === true, picked: a === pick, ...incompleteRow(a), ...rowQuota(quotaOf(a.email)) })),
-    empty: !remote?.loading && !list.length ? ACCT_TEXT.empty : (!remote?.loading && list.length < 2 ? ACCT_TEXT.needTwo : ''),
-    canPick: online && !remote?.loading && list.length >= 2,
-    pickEmail: pick ? pick.email : '',
-    status: remote?.loading ? '' : remote?.msg || '',
-  }
-}
-
-// 切換前的確認：避免誤觸
-export function confirmText(label, fromEmail, toEmail) {
-  const name = label || '這台設備'
-  return {
-    lead: fromEmail ? `要把「${name}」的 Claude 帳號從 ${fromEmail} 換成 ${toEmail} 嗎？` : `要把「${name}」的 Claude 帳號換成 ${toEmail} 嗎？`,
-    points: [
-      '送出後，那台電腦會跳出確認視窗，對方按「同意」後才會切換；如果對方設定了信任自己的設備，就會直接切換。',
-      CLOSE_NOTE,
-    ],
-  }
-}
-
 // 送出切換並等結果。transport：{ acctSwitch(node, email) → { id }, acctStatus(ids) → { switches } }
 // 每次狀態變化都用 onUpdate 回報 { phase: sending|waiting|done|failed, text, done }；最後也回傳最後一個
-// 帳號切換的結果提示：使用者已經離開進行中的畫面（退回設備列表、離開設備與帳號、切到別的分頁）時，完成或失敗都跳一句告訴他；還在畫面上就照原本在畫面上顯示
-export function acctResultToast(v, { label = '', email = '' } = {}) {
-  if (!v?.done) return ''
-  const where = label ? `${label}：` : ''
-  return v.phase === 'done' ? `${where}已切換到 ${email} 帳號` : `${where}切換沒有成功：${String(v.text ?? '').trim() || '原因不明'}`
-}
-
-export async function runAcctSwitch(transport, node, email, { onUpdate = () => {}, sleep = ms => new Promise(r => setTimeout(r, ms)), pollMs = 3000, pollMax = 80, cancelled = () => false } = {}) {
+export async function runAcctSwitch(transport, node, email, { onUpdate = () => {}, sleep = ms => new Promise(r => setTimeout(r, ms)), pollMs = 3000, pollMax = 80 } = {}) {
   const emit = v => { onUpdate(v); return v }
   emit({ phase: 'sending', text: '送出中…', done: false })
   let sent
@@ -150,7 +95,6 @@ export async function runAcctSwitch(transport, node, email, { onUpdate = () => {
   emit({ phase: 'waiting', text: remoteStatusText({ status: 'pending' }), done: false })
   for (let i = 0; i < pollMax; i++) {
     await sleep(pollMs)
-    if (cancelled()) return { phase: 'waiting', text: '', done: false }
     let st
     try { st = ((await transport.acctStatus([sent.id]))?.switches ?? []).find(x => x.id === sent.id) } catch (e) { return emit({ phase: 'failed', text: acctErrorText(e), done: true, fail: { error: e } }) }
     if (!st) return emit({ phase: 'failed', text: '查不到這個指令的結果。', done: true, fail: { code: 'missing' } })

@@ -77,7 +77,7 @@
 | **desktopExtras / ops**（經後台、Rust 簽章的遠端管理，7 個） | `rooms`(17) `partnerOp`(20) `partnerOps`(23) `partnerArchive`(25) `authStatus`(26) `launch`(32) `launchers`(33) | 不是信，但電腦與手機都用（手機走 `opsTransport`）。`rooms` 在 UI 搜不到直接呼叫點（推斷：由其他模組間接用，0.2.19 開工時再查） |
 | **desktopExtras / self**（本機視窗登記，2 個） | `selfWindowDefault`(21) `selfWindowRegister`(22) | 「接進收發室」 |
 | **desktopExtras / launch**（啟動與設定，8 個） | `cliDetect`(34) `partnerLaunchLocal`(35) `partnerConsoleQuery`(36) `partnerConsoleSet`(37) `launchCwdCandidates`(58) `launchCwdBrowse`(59) `launchPrefsGet`(60) `launchPrefsSet`(61) | |
-| **desktopExtras / term**（ASN 自帶終端，11 個） | `termStart`(38) `termEnvNotice`(39) `termList`(45) `termStatus`(46) `termRead`(47) `termSend`(48) `termStop`(49) `termAdoptCandidates`(50) `termAdopt`(51) `termAdoptUnlock`(52) `termAnswer`(53) | **碰畫面與送字**，是權限檢查最敏感的一組 |
+| **desktopExtras / term**（ASN 自帶終端，10 個） | `termEnvNotice`(39) `termList`(45) `termStatus`(46) `termRead`(47) `termSend`(48) `termStop`(49) `termAdoptCandidates`(50) `termAdopt`(51) `termAdoptUnlock`(52) `termAnswer`(53) | **碰畫面與送字**，是權限檢查最敏感的一組 |
 | **desktopExtras / screen**（讀畫面判斷、權限框，5 個） | `partnerPermissionPrompt`(40) `partnerPermissionAnswer`(41) `autoResumeStatus`(42) `partnerNoticesActive`(43) `partnerNotices`(44) | 同上，敏感 |
 | **desktopExtras / switch**（Claude 視窗資訊與換模型，4 個） | `modelSwitchQuery`(54) `modelSwitchRun`(55) `subagentsQuery`(56) `tasksQuery`(57) | 只有 Claude 視窗有意義 |
 | **desktopExtras / quota**（3 個） | `quotaHookStatus`(62) `quotaHookConnect`(63) `quotaHookDisconnect`(64) | |

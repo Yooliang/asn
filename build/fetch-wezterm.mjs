@@ -4,11 +4,11 @@
 //   ASN_SKIP_WEZTERM=1                       略過（不打包 WezTerm；例如只想快速試別的）。會清空 resources/wezterm；發版（release.mjs）不准略過
 // 來源是本 repo 的 wezterm-build.yml 建出來的 release（上游 20240203 加上上游 #7706 與 ASN 修補 0001（build_proc 改迭代、深度上限 64，修 mux-server 的堆疊溢位）、0002（父行程啟動時間要早於子行程，PID 重用不錯接）、0003（mux-server 定時寫存活訊號 heartbeat.json，供 ASN 判斷終端服務是否卡死）；清單見 docs/design/WEZTERM-自建修改清單.md）。
 // 來源證明、雜湊、大小任何一項不符都讓建置失敗，不退回上游官方版。驗來源證明要用 gh CLI（發版機本來就有）。只在 Windows 上做。
-import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { isMainScript, root } from './lib/root.mjs'
+import { sha256 } from '../release/github_release.mjs'
 
 // 版本與雜湊的唯一來源是 build/wezterm-pins.json（Linux 的 Rust 程式與 CI 也讀同一份）
 const PINS = JSON.parse(fs.readFileSync(new URL('./wezterm-pins.json', import.meta.url), 'utf8'))
@@ -25,7 +25,6 @@ export const WEZTERM_FILES = ['wezterm-gui.exe', 'wezterm.exe', 'wezterm-mux-ser
 const ZIP_NAME = BUNDLE.zip
 export const WEZTERM_ZIP_URL = `https://github.com/${WEZTERM_BUNDLE_REPO}/releases/download/${WEZTERM_BUNDLE_TAG}/${ZIP_NAME}`
 
-const sha256 = buf => crypto.createHash('sha256').update(buf).digest('hex')
 const outDir = path.join(root, 'src-tauri', 'resources', 'wezterm')
 const cacheDir = path.join(root, '.cache', 'wezterm')
 

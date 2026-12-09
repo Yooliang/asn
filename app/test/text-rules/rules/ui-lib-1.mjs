@@ -415,7 +415,6 @@ export default {
     { op: 'match', pat: /call\('android_secret_pending'\)/, why: '守門：手機面板接線——只呼叫兩個指令，密碼只進輸入欄與 invoke，不進儲存／網址／console', from: 'secret-ask.test.mjs:67', lf: true },
     { op: 'match', pat: /secretReply: \(id, secret\) => call\('android_secret_reply', \{ id, secret \}\)/, why: '守門：手機面板接線——只呼叫兩個指令，密碼只進輸入欄與 invoke，不進儲存／網址／console', from: 'secret-ask.test.mjs:67', lf: true },
     { op: 'match', pat: /call\('android_term_req_list'\)/, why: '守門：只呼叫兩個指令、只在本人按鈕時決定；預覽與雜湊不進儲存／網址／console；沒登入不打；Rust 端有註冊且是手機專用', from: 'term-ask.test.mjs:83', lf: true },
-    { op: 'has', pat: "termStart: req => invoke('term_start', { req })", why: '接線：term_start 只在開新夥伴對話框選「ASN 開的終端」（Grok／Gemini）時呼叫一次', from: 'term-chat.test.mjs:166' },
     { op: 'match', pat: /open: \(\{ id, partnerId \}\) => invoke\('term_view_open', \{ id: id \?\? null, partnerId: partnerId \|\| null \}\)/, why: '出口：看畫面三個指令與開畫面都送夥伴代號，不送名字', from: 'term-entry.test.mjs:131', lf: true },
     { op: 'match', pat: /available: partnerId => invoke\('term_view_available', \{ partnerId \}\)/, why: '出口：看畫面三個指令與開畫面都送夥伴代號，不送名字', from: 'term-entry.test.mjs:132', lf: true },
     { op: 'match', pat: /state: partnerId => invoke\('term_view_state', \{ partnerId \}\)/, why: '出口：看畫面三個指令與開畫面都送夥伴代號，不送名字', from: 'term-entry.test.mjs:133', lf: true },

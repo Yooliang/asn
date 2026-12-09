@@ -48,7 +48,7 @@ import {
 const { reactive, ref, computed, watch } = Vue
 
 export function useChats() {
-    let rel, cloudSt, askBeforeLeave, loadLaunchers, openLaunch, lchStep2, lchTitle, acctSw, acctTitle,
+    let rel, cloudSt, loadLaunchers, openLaunch, lchStep2, lchTitle, acctSw, acctTitle,
       acctCur, opsFriend, opsItems, openRowMenu, openOps, pickOp
     // 已封存的不放進名單，另成最底下一個預設收合的「已封存（N）」群組（搜尋字同樣適用）
     const groups = computed(() => {
@@ -242,7 +242,7 @@ export function useChats() {
       fourthNav.openChat()
     }
     // 設備詳情裡點夥伴（#2983）：開那位的對話，按返回（系統鍵或左上）回到那台的詳情。沿用群組點成員那一套（jumpFrom／jumpTo＋memberJump）：
-    // 內頁的記錄要先退完才進得了對話，所以等導覽結束，再在對話那一筆記標記、上面推一筆
+    // 內頁的記錄要先退完才進得了對話，所以等導覽結束，再把回程的記錄鋪回去（#3132，見 mobile-nav.mjs 的 layJump）
     let buddyTap = 0   // 內頁退完之前連按，每一下都等在同一次導覽上：只讓最後一下推跳轉記錄（#2836）
     async function openDeviceBuddy(id) {
       const f = fourthSt.fourth
@@ -253,9 +253,8 @@ export function useChats() {
       openChat(id)
       await fourthNav.whenSettled()
       if (tap !== buddyTap || nav.tab !== HOME_TAB || lastChat.value !== id) return
-      history.replaceState({ ...(history.state ?? {}), jumpFrom: id, jumpTo: id }, '')
       setMemberJump({ from: id, to: id, page: to })
-      history.pushState({ ...tabNav(HOME_TAB), jumpBack: true }, '')
+      fourthNav.layJump(to, { jumpFrom: id, jumpTo: id })
     }
     // 對話左上「返回」：從設備詳情點進來的回那台（跟系統返回鍵同一步），其他回「夥伴」分頁
     const chatBack = () => { if (history.state?.jumpBack === true && pageJumpActive()) history.back(); else goTab('list') }
@@ -283,8 +282,6 @@ export function useChats() {
     const fourthTitle = computed(() => (fourthPage.value?.kind === 'launch' ? lchTitle.value : fourthPage.value?.kind === 'acct' ? acctTitle.value : pageTitle(fourthPage.value)))   // 開新夥伴的標題跟著畫面（送出後的進度畫面叫「開新夥伴」）
     const tabIconOf = t => (t === PAGE_TAB ? pageIcon(fourthPage.value, acctCur.value ? 'devices' : acctSw.tab) : tabIcon(t))   // 第四格有內頁時用內頁自己的圖示（設定的某一項＝設定清單那一列的圖）
     const tabLabel = t => tabLabelOf(t, pageTabName(fourthPage.value) || fourthTitle.value)   // 第四格有內頁時寫內頁的標題（進階設定的某一家除外）
-    // 內頁的「關閉」：整個收起內頁，回到底下那個分頁（雲端代理的金鑰還在畫面上時先問）
-    const closePage = () => askBeforeLeave(null, () => fourthNav.closePage())
     const openBanner = () => { const b = banner.value; banner.value = null; if (b) openChat(b.id) }
     // 橫幅上的「換班接手」：開啟那位的對話，直接帶到「換班接手」的確認框（不能換手時停在「⋯」選單，由選單說明原因）
     async function bannerHandover() {
@@ -317,7 +314,7 @@ export function useChats() {
     const sendAttachTo = createSendAttachTo({ hub, getCore: () => core, afterRoomPost: () => { if (nav.tab === 'chats') void showRoom() } })
     const bindLate = v => {
       ({
-        rel = rel, cloudSt = cloudSt, askBeforeLeave = askBeforeLeave, loadLaunchers = loadLaunchers,
+        rel = rel, cloudSt = cloudSt, loadLaunchers = loadLaunchers,
         openLaunch = openLaunch, lchStep2 = lchStep2, lchTitle = lchTitle, acctSw = acctSw,
         acctTitle = acctTitle, acctCur = acctCur, opsFriend = opsFriend, opsItems = opsItems,
         openRowMenu = openRowMenu, openOps = openOps, pickOp = pickOp
@@ -330,7 +327,7 @@ export function useChats() {
       tabHasDot, emptyText, avOf, avById, meAv, chatFriend, chatEmptyText, chatPlate, chatPaneEl,
       chatOffline, lineChat, offlineOpen, closeOffline, toggleOffline, onPhotoViewer, headTerm,
       toggleHeadTerm, chatLog, openMember, pickOffline, openRoom, openChat, openDeviceBuddy, chatBack, loadOlder, noticeChat, noticeLog,
-      back, fourthPage, fourthTitle, tabIconOf, tabLabel, closePage, openBanner, bannerHandover, callApi,
+      back, fourthPage, fourthTitle, tabIconOf, tabLabel, openBanner, bannerHandover, callApi,
       dictApi, onCallState, sendTo, nudgeTo, addBarRecord, sendAttachTo, bindLate
     }
 }

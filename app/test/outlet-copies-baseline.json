@@ -47,8 +47,6 @@
  "app/ui/pages/m/m.html": 1,
  "app/ui/pages/m/use-urls-sheet.mjs": 1,
  "app/ui/themes/skin-boot.js": 3,
- "ci/fixed-sleeps.mjs": 1,
- "ci/test-audit.mjs": 1,
  "plugins/claude-mod/hooks/control.ts": 1,
  "plugins/claude-mod/hooks/status.ts": 1,
  "plugins/pi/inbox.mjs": 1,

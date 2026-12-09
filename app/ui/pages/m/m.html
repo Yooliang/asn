@@ -263,7 +263,7 @@
           <!-- 內頁（#461）：設備與帳號、設定的某一項、使用指引、開新夥伴。暫時佔用第四格（蓋在通知上，分頁字換成內頁的標題），跟其他頁一樣滑；切走後留著（內容不卸載），切回第四格就回到內頁，3 分鐘沒回來、或這段時間有新通知進來，第四格就變回通知（#1429） -->
           <section class="m-pg m-fourth" v-if="fourthPage && pageSlot >= 0" :style="{ '--host': pageSlot }" :aria-label="fourthTitle">
             <template v-if="fourthPage.kind === 'acct'">
-              <!-- 設備與帳號（替電腦切換 Claude 帳號）：先看設備列表，點一台進細部（多一層，返回鍵回列表）；選帳號 → 確認 → 送出並等對方電腦回報 -->
+              <!-- 設備與帳號（替電腦切換 Claude 帳號）：先看設備列表，點一台進細部（多一層，返回鍵回列表）；切換在帳號分頁的設備列 -->
               <header class="m-head m-chathead">
                 <button class="m-icon-btn" type="button" aria-label="返回" @click="back"><svg class="m-ic" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M15 4.5L7.5 12 15 19.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
                 <div class="m-head-tx m-dv-headtx"><div class="m-title">{{ acctHead.title }}</div><span class="m-dv-tag" :class="t.cls" v-for="t in acctHead.tags" :key="t.cls">{{ t.text }}</span></div>
@@ -344,17 +344,6 @@
               <button type="button" class="m-btn m-btn-big m-dv-danger" :disabled="!acctCanRemove" @click="acctRemoveNow">{{ DEVICE_TEXT.removeYes }}</button>
               <asn-note v-if="!acctCanRemove">{{ ACTION_TEXT.removeAfterOffline }}</asn-note>
               <button type="button" class="m-btn m-ops-cancel" @click="acctBackToPick">{{ DEVICE_TEXT.cancel }}</button>
-            </template>
-            <template v-else-if="acctSw.phase === 'confirm'">
-              <p class="m-ops-lead">{{ acctConfirm.lead }}</p>
-              <ul class="m-ops-points"><li v-for="p in acctConfirm.points" :key="p">{{ p }}</li></ul>
-              <button type="button" class="m-btn m-btn-big" @click="submitAcct">{{ ACCT_TEXT.confirmOk }}</button>
-              <button type="button" class="m-btn m-ops-cancel" @click="acctBackToPick">{{ ACCT_TEXT.back }}</button>
-            </template>
-            <template v-else>
-              <p class="m-prog" :class="acctSw.view ? 'is-' + acctSw.view.phase : ''" role="status">{{ acctSw.view ? acctSw.view.text : '' }}</p>
-              <div class="m-bar" v-if="acctSw.view && !acctSw.view.done" aria-hidden="true"><i></i></div>
-              <button type="button" class="m-btn m-ops-cancel" data-toast-anchor="foot" @click="closePage">{{ acctSw.view && acctSw.view.done ? ACCT_TEXT.close : ACCT_TEXT.backToList }}</button>
             </template>
           </div>
             </template>

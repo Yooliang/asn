@@ -4,6 +4,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mountComponent } from '../helpers/render.mjs'
+import { setNote } from '../../ui/lib/voice/voice-note.mjs'
 
 const hadVue = Object.getOwnPropertyDescriptor(globalThis, 'Vue')
 const probe = mountComponent({ render() { return globalThis.Vue.h('i') } })
@@ -108,7 +109,7 @@ test('先後：遠端打字送不出去的紅字（90）蓋住語音提示（70�
   try {
     cp.setRemoteBar('view', { level: 'warn', text: '看畫面的時間快到了' }); await settle(m)
     assert.equal(barText(m), '看畫面的時間快到了')
-    vs.note = '通話中，不能同時用語音輸入。'; await settle(m)
+    setNote(vs, '通話中，不能同時用語音輸入。', true); await settle(m)
     assert.equal(barText(m), '通話中，不能同時用語音輸入。', '語音提示蓋住其他遠端提示')
     assert.match(bar(m).className, /is-failed/, '語音失敗用失敗的樣式')
     cp.setRemoteBar('input', sendFailState); await settle(m)
@@ -118,7 +119,7 @@ test('先後：遠端打字送不出去的紅字（90）蓋住語音提示（70�
     assert.equal(bar(m).querySelector('button'), null, '打字送不出去的紅字旁沒有「結束打字」鈕')
     cp.setRemoteBar('input', null); await settle(m)
     assert.equal(barText(m), '通話中，不能同時用語音輸入。')
-    vs.note = ''; await settle(m)
+    setNote(vs, ''); await settle(m)
     assert.equal(barText(m), '看畫面的時間快到了')
     cp.setRemoteBar('view', null); await settle(m)
     assert.ok(m.find('.typing .usage-bar'))
@@ -226,7 +227,7 @@ test('語音失敗只寫進看得到的那個窗格：兩個窗格共用同一�
   const bars = () => m.findAll('.typing').map(x => x.textContent.replace(/\s+/g, ' ').trim())
   try {
     await settle(m)
-    vs.note = MIC_FAIL; await settle(m)
+    setNote(vs, MIC_FAIL, true); await settle(m)
     assert.deepEqual(records, [{ friendId: 'M1/p1', text: MIC_FAIL, tone: 'fail', key: 'voice' }], '只有看得到的那位（M1/p1）多一筆，沒有寫進 M1/p2')
     assert.equal(bars()[0], MIC_FAIL, '看得到的窗格條上有失敗說明')
     assert.notEqual(bars()[1], MIC_FAIL, '藏起來的窗格條上沒有')
@@ -235,9 +236,13 @@ test('語音失敗只寫進看得到的那個窗格：兩個窗格共用同一�
     assert.equal(bars()[1], MIC_FAIL, '換過來之後條上看得到')
     assert.equal(records.length, 1, '同一句不會因為切分頁又寫進另一位的對話')
     // 之後在 M1/p2 發生的新失敗，才寫進 M1/p2
-    vs.note = ''; await settle(m)
-    vs.note = '通話中，不能同時用語音輸入。'; await settle(m)
+    setNote(vs, ''); await settle(m)
+    setNote(vs, '通話中，不能同時用語音輸入。', true); await settle(m)
     assert.deepEqual(records.slice(1), [{ friendId: 'M1/p2', text: '通話中，不能同時用語音輸入。', tone: 'fail', key: 'voice' }])
+    // 算不算失敗看來源給的，不看字（#2771）
+    setNote(vs, ''); await settle(m)
+    setNote(vs, '錄音太長（上限 60 秒）', true); await settle(m)
+    assert.deepEqual(records.slice(2), [{ friendId: 'M1/p2', text: '錄音太長（上限 60 秒）', tone: 'fail', key: 'voice' }])
   } finally { m.unmount() }
 })
 

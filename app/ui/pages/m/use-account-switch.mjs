@@ -5,7 +5,6 @@ import { ATTRS_ANDROID } from '../../shells/platform-attrs.mjs'
 import { phoneFpMark } from '../../lib/device/fp-mark.mjs'
 import { launchEligibility } from '../../lib/mobile/mobile-launch.mjs'
 import { createReloginDrawer } from '../../lib/account/relogin-drawer.mjs'
-import { showResult } from '../../lib/core/ui-kit.mjs'
 import { TEXT as SECRET_TEXT } from '../../lib/notice/secret-ask.mjs'
 import {
   accountDeviceRows, accountLoginLost, deviceLoginLost, loginLostNotices, fetchRoster,
@@ -24,12 +23,10 @@ import {
 } from '../../lib/device/new-computer-guide.mjs'
 import { STATE } from '../../lib/device/device-state.mjs'
 import { createSwitchTracker, switchRowKey, switchResultOf, switchBusyNode } from '../../lib/account/switch-result.mjs'
-import { viewUpdater } from '../../lib/mobile/mobile-ops.mjs'
 import { createReportScheduler, reportsDue } from '../../lib/core/report-reload.mjs'
 import {
-  isSwitchTarget, acctPageTitle, acctHeadView, acctButtonDevices, acctRosterView, acctClaudeRemote,
-  acctDeviceTree, acctNeedsLoad, acctSheetView, confirmText as acctConfirmText,
-  runAcctSwitch, acctResultToast, acctTabOf, createReportPrefetch, isFailedReport, acctReportEntry
+  isSwitchTarget, acctPageTitle, acctHeadView, acctButtonDevices, acctRosterView,
+  acctDeviceTree, acctNeedsLoad, runAcctSwitch, acctTabOf, createReportPrefetch, isFailedReport, acctReportEntry
 } from '../../lib/mobile/mobile-acct.mjs'
 import { acctErrorText } from '../../lib/account/acct-error.mjs'
 import {
@@ -40,7 +37,7 @@ import { activeFriends } from '../../lib/partner/archive.mjs'
 import { isMergedAway, isNoticeFriend } from '../../lib/notice/notice.mjs'
 import { mobileAskApi, mobileSetupApi, openLink } from '../../lib/core/tauri.mjs'
 import { joinKnown, removedDevices } from '../../lib/device/device-known.mjs'
-import { PAGE_TAB, acctPage } from '../../lib/mobile/mobile-fourth.mjs'
+import { acctPage } from '../../lib/mobile/mobile-fourth.mjs'
 import {
   acctTransport, info, nav, fourthNav, friends, conn, nodeOrder, nodeFacts, nodeNames, nodeAsn, devPrefs,
   prefs, notifyResult, go
@@ -53,10 +50,10 @@ export function useAccountSwitch({
   lchData, lchCtx, loadLaunchers, openLaunch
 }) {
     let pqDeviceName
-    // ---------- 設備卡「切換 Claude 帳號」：選帳號 → 確認 → 送出並等對方電腦回報 ----------
+    // ---------- 設備與帳號：設備列表／詳情，帳號頁的設備列可以把那台切換到某個 Claude 帳號 ----------
     const acctKeys = computed(() => new Set(acctButtonDevices(groups.value, info.node).filter(g => !devPrefs.deviceRemoved.includes(g.node)).map(g => g.key)))
     // 整頁＝電腦版「設備與帳號」：資料用電腦版同一份整理函式；別台電腦的帳號逐台向後台讀（只讀選到的那台）
-    const acctSw = reactive({ phase: 'pick', page: 'list', tab: 'devices', node: '', picked: '', reports: {}, view: null })
+    const acctSw = reactive({ phase: 'pick', page: 'list', tab: 'devices', node: '', reports: {} })   // phase：pick＝平常；rm＝停在移除確認
     // 帳號列表（#374）：進「設備與帳號」讀一次，開著時每 5 分鐘再讀（跟電腦版同一個節奏）；
     // 讀不到沿用上一次讀成功的，從沒成功過才是 null（畫面退回各台自己回報的）
     const acctRoster = ref(null)
@@ -90,11 +87,8 @@ export function useAccountSwitch({
     const acctCanShowBack = computed(() => canShowBackRow(acctCur.value))   // 和電腦版同一個函式（#1829）
     // 設備活過來（又有在線視窗或未讀）就自動從永久移除名單解除
     watch([() => friends.value, () => devPrefs.deviceRemoved], () => { const next = pruneRemoved(devPrefs.deviceRemoved, friends.value, { selfNode: info.node }); if (next.length !== devPrefs.deviceRemoved.length) devPrefs.deviceRemoved = next }, { deep: true })
-    const acctLabel = computed(() => acctCur.value?.label ?? '')
     const acctRep = computed(() => acctSw.reports[acctCur.value?.key] ?? null)
-    const acctView = computed(() => acctSheetView(acctClaudeRemote(acctRep.value), acctSw.picked, Date.now(), { roster: acctRoster.value, friends: friends.value, nodeNames: nodeNames.value, selfNode: info.node }))
-    const acctConfirm = computed(() => acctConfirmText(acctLabel.value, acctView.value.currentEmail, acctView.value.pickEmail))
-    let acctToken = 0, acctEpoch = 0, acctRunSeq = 0   // acctToken：畫面還在不在（離開就換）；acctRunSeq：第幾個切換（送出新的才換）
+    let acctEpoch = 0   // 重開或離開設備與帳號就換：之前發出的讀取不再寫進畫面
     async function loadAcct(node, force = false) {
       if (!acctNeedsLoad(acctDevs.value.find(d => d.key === node))) return
       const old = acctSw.reports[node]
@@ -147,8 +141,8 @@ export function useAccountSwitch({
     const openAcct = g => askBeforeLeave(acctPage(), () => void openAcctNow(g))
     async function openAcctNow(g) {
       if (nav.sheet) return
-      acctEpoch++; acctToken++   // 重新打開：之前還在跑的讀取與切換不再更新這個畫面（切換的結果改用提示說）
-      Object.assign(acctSw, { phase: 'pick', page: 'list', picked: '', view: null, reports: {}, tab: acctTabOf(g?.tab) })
+      acctEpoch++
+      Object.assign(acctSw, { phase: 'pick', page: 'list', reports: {}, tab: acctTabOf(g?.tab) })
       if (g?.tab === 'devices' || !g?.tab) { void loadKnown(); void replaceFlow.load() }
       // 從夥伴列表某台設備旁的「選項」進來：直接開那一台的細部頁（底下墊一層列表，返回鍵回列表）；從別處進來先看列表
       if (g?.node && acctDevs.value.some(d => d.key === g.node)) { acctSw.node = g.node; acctSw.page = 'detail' } else acctSw.node = ''
@@ -158,15 +152,12 @@ export function useAccountSwitch({
       void prefetchReports()
       if (acctSw.page === 'detail') void loadAcct(g.node)
     }
-    function openAcctDevice(key) {
-      if (pushAcctDetail(key)) return loadAcct(key)
-    }
     // 開某一台的細部頁（底下墊一層列表）：細部那台不見了（畫面退回列表）又點另一台，取代那一層，不多留一筆。
-    // 不在選擇階段（切換進行中）就什麼都不做、回 false；beforePush（選填）在記完要看哪一台之後、推頁之前跑
+    // 停在移除確認時什麼都不做、回 false；beforePush（選填）在記完要看哪一台之後、推頁之前跑
     function pushAcctDetail(key, beforePush) {
       if (acctSw.phase !== 'pick') return false
       const stale = !!fourthPage.value?.node
-      acctSw.node = key; acctSw.picked = ''; acctSw.page = 'detail'
+      acctSw.node = key; acctSw.page = 'detail'
       beforePush?.()
       fourthNav.pushLayer(acctPage(key), { replace: stale })
       return true
@@ -178,13 +169,11 @@ export function useAccountSwitch({
       void loadKnown()
       void loadAcct(key)
     }
-    // 帳號分頁的「切換到某台」：開那台的細部頁、等它的帳號讀回來，再進確認畫面（現有的選帳號→確認→送出流程，不另做一套）
     const setAcctTab = t => { acctSw.tab = acctTabOf(t); if (acctSw.tab === 'devices') void replaceFlow.load() }
     // 能不能把帳號切到這一台：手機版的本機永遠不行（判斷只在 isSwitchTarget 一處）
     const acctCanSwitchTo = node => isSwitchTarget(acctDevs.value.find(d => d.key === node), info.node)
-    const acctSwitchOn = async (node, email) => { if (!acctCanSwitchTo(node)) return; await openAcctDevice(node); startAcctSwitch(email) }
     // 帳號卡片的設備列（#2111 ②）：一台一列，列的狀態由共用的 accountDeviceRows 決定（電腦同一個函式；手機只有 Claude 能切換）；切換進行中的那台顯示「切換中…」
-    const acctDevRows = (vendor, a) => accountDeviceRows(acctDevs.value, vendor, a?.account, a?.usedOn, { vendors: ['claude'], switchingNode: acctSw.phase === 'run' ? acctSw.node : switchBusyNode(acctRowSwitch, vendor, a?.account, acctDevs.value.map(d => d.key)) })
+    const acctDevRows = (vendor, a) => accountDeviceRows(acctDevs.value, vendor, a?.account, a?.usedOn, { vendors: ['claude'], switchingNode: switchBusyNode(acctRowSwitch, vendor, a?.account, acctDevs.value.map(d => d.key)) })
     // 登入失效（#1960）：和電腦同一組函式（account-roster.mjs）；「重新登入」開專屬抽屜（#2557，lib/account/relogin-drawer.mjs）
     const acctLoginLostOf = (vendor, a) => accountLoginLost(acctDevRows(vendor, a))
     const acctLoginNotices = computed(() => loginLostNotices(acctMy.value?.vendors ?? [], acctDevRows))
@@ -384,12 +373,11 @@ export function useAccountSwitch({
     document.addEventListener('visibilitychange', () => { if (document.hidden && loginSt.stage === 'show') loginEnd(LOGIN_TEXT.expired) })
     // 返回：細部頁回列表＝退一筆記錄（細部是內頁的一層；退回列表時 acctSw 由下面的監看整理）。細部頁頂端的「‹ 返回」、標題列返回鍵、系統返回鍵都一樣
     const acctBackToList = () => back()
-    // 內頁換了：設備與帳號的列表／細部跟著記錄走；離開設備與帳號就讓還在跑的讀取與切換不再更新畫面
+    // 內頁換了：設備與帳號的列表／細部跟著記錄走；離開設備與帳號就讓還在跑的讀取不再更新畫面
     watch(fourthPage, (p, old) => {
-      if (p?.kind !== 'acct') { if (old?.kind === 'acct') { acctToken++; acctEpoch++; setupReset(); loginReset() } return }
+      if (p?.kind !== 'acct') { if (old?.kind === 'acct') { acctEpoch++; setupReset(); loginReset() } return }
       if (p.node) { acctSw.node = p.node; acctSw.page = 'detail'; return }
-      if (old?.kind === 'acct' && old.node) acctToken++   // 細部退回列表：進行中的切換不再更新畫面
-      Object.assign(acctSw, { phase: 'pick', page: 'list', node: '', picked: '' })
+      Object.assign(acctSw, { phase: 'pick', page: 'list', node: '' })
     })
     // 離開或重進詳情：清掉詳情裡開確認留下的失敗提示（成功時 scanPeer／choosePeer 已清）、收掉沒送出的改名
     watch(() => acctSw.page === 'detail', (now, was) => { if (now !== was) { if (vp.noteOwn) { vp.note = ''; vp.noteOwn = false }; kp.error = ''; if (!dn.busy) Object.assign(dn, { node: '', text: '', err: '' }) } })
@@ -425,34 +413,18 @@ export function useAccountSwitch({
       Object.assign(acctDrag, { key: '', over: '', after: false })
     }
     const gripKey = (key, e) => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); acctMove(key, e.key === 'ArrowUp' ? -1 : 1) } }
-    // 點某個帳號的「切換」＝選好它並進確認畫面（要先看過確認才能送出）
-    function startAcctSwitch(email) {
-      if (acctSw.phase !== 'pick' || !acctCanSwitchTo(acctCur.value?.key)) return
-      acctSw.picked = email
-      if (acctView.value.canPick && acctView.value.pickEmail) acctSw.phase = 'confirm'
-      else acctSw.picked = ''
-    }
-    const acctBackToPick = () => { acctSw.phase = 'pick'; acctSw.picked = '' }
-    async function submitAcct() {
-      if (acctSw.phase !== 'confirm' || !acctView.value.pickEmail || !acctCanSwitchTo(acctCur.value?.key)) return   // 一定要先看過確認畫面才送；不能切到這支手機自己
-      const token = ++acctToken, run = ++acctRunSeq, email = acctView.value.pickEmail, node = acctCur.value.key, label = acctCur.value.label
-      acctSw.phase = 'run'
-      // 離開進行中的畫面（退回列表、離開設備與帳號）後：指令照樣送出、照樣等結果，只是不再更新畫面；送出另一個切換才停止等這一個
-      const v = await runAcctSwitch(acctTransport, node, email, { onUpdate: viewUpdater(acctSw, token, () => acctToken), cancelled: () => run !== acctRunSeq })
-      // 結果出來時使用者已經不在那個畫面（離開了，或切到別的分頁）：跳一句提示；還在畫面上就照原本在畫面上顯示
-      if (run === acctRunSeq && (token !== acctToken || nav.tab !== PAGE_TAB)) showResult(v.phase === 'done' ? 'ok' : 'fail', acctResultToast(v, { label, email }))
-    }
+    const acctBackToPick = () => { acctSw.phase = 'pick' }
     const bindLate = v => { ({ pqDeviceName = pqDeviceName } = v) }
     return {
       acctRoster, acctKeys, acctSw, acctMy, acctAllDevs, acctDevs, joined, removedBlock, acctRowLine, deviceListLayout,
       peerBlockedLayout, deviceDetailLayout, acctRowFp, acctRowBlocked, curKnown, acctTitle, acctHead,
-      acctCur, acctCanRemove, acctCanShowBack, acctRep, acctView, acctConfirm, openAcct, openAcctDevice,
-      openAcctInfo, setAcctTab, acctCanSwitchTo, acctSwitchOn, acctDevRows, acctLoginLostOf,
+      acctCur, acctCanRemove, acctCanShowBack, acctRep, openAcct,
+      openAcctInfo, setAcctTab, acctCanSwitchTo, acctDevRows, acctLoginLostOf,
       acctLoginNotices, acctLoginTargets, acctLoginPress, acctReloginPress, acctCurLost, acctDevPress,
       acctRowResult, setupSt, setupAsk, reloginDrawer, setupNo, setupYes, setupClose, guideNode,
       guideRowList, guideOn, guideReshow, guideHintView, setGuideHidden, guideSite, guideAct, loginSt,
       loginOpenPage, loginAsk, loginNo, loginYes, loginClose, acctBackToList, acctShowBack, acctAskRemove,
       acctRemoveText, acctRemoveNow, acctRestore, acctDrag, acctMove, gripDown, gripMove, gripUp, gripKey,
-      startAcctSwitch, acctBackToPick, submitAcct, bindLate
+      acctBackToPick, bindLate
     }
 }

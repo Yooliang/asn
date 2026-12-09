@@ -310,7 +310,6 @@ export default {
     { op: 'match', pat: /fourthPage\.kind === 'acct'/, why: '頁面接線：m.js 走 android_acct_* 指令且不碰電腦端指令；m.html 有按鈕與浮層、先確認再送', from: 'mobile-acct.test.mjs:102', lf: true },
     { op: 'match', pat: /切換 Claude 帳號/, why: '頁面接線：m.js 走 android_acct_* 指令且不碰電腦端指令；m.html 有按鈕與浮層、先確認再送', from: 'mobile-acct.test.mjs:103', lf: true },
     { op: 'match', pat: /@click="[^"]*openAcct\(/, why: '頁面接線：m.js 走 android_acct_* 指令且不碰電腦端指令；m.html 有按鈕與浮層、先確認再送', from: 'mobile-acct.test.mjs:104', lf: true },
-    { op: 'match', pat: /acctSw\.phase === 'confirm'/, why: '頁面接線：m.js 走 android_acct_* 指令且不碰電腦端指令；m.html 有按鈕與浮層、先確認再送', from: 'mobile-acct.test.mjs:105', lf: true },
     { op: 'match', pat: /\{\{ tabLabel\(t\) \}\}/, why: '入口改成低調的「選項」小按鈕，按下當內頁整頁顯示（#461：不再借用對話分頁），不是浮層', from: 'mobile-acct.test.mjs:121', msg: '分頁列標籤走 tabLabel', lf: true },
     { op: 'notMatch', pat: /<div class="m-ops"[^>]*acct/, why: '入口改成低調的「選項」小按鈕，按下當內頁整頁顯示（#461：不再借用對話分頁），不是浮層', from: 'mobile-acct.test.mjs:129', lf: true },
     { op: 'notMatch', pat: /<section class="m-sheet"[^>]*acct/, why: '入口改成低調的「選項」小按鈕，按下當內頁整頁顯示（#461：不再借用對話分頁），不是浮層', from: 'mobile-acct.test.mjs:130', lf: true },

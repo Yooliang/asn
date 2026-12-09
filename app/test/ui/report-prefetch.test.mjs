@@ -63,7 +63,7 @@ test('讀到帳號回報之後，Aegis／日本VM 仍是「電腦」，只有雲
 
 test('守門：手機進設備頁時呼叫預讀（只在 openAcctNow，一次），預讀結果不蓋掉已經讀到的', () => {
   const src = jsSource('ui/pages/m/m.js').replace(/\r\n/g, '\n')
-  const open = src.slice(src.indexOf('async function openAcctNow('), src.indexOf('function openAcctDevice('))
+  const open = src.slice(src.indexOf('async function openAcctNow('), src.indexOf('function pushAcctDetail('))
   assert.equal(open.split('void prefetchReports()').length - 1, 1)
   assert.equal(src.split('prefetchReports()').length - 1, 2, '定義一次、呼叫一次')
   assert.match(src, /if \(epoch === acctEpoch && \(!acctSw\.reports\[node\] \|\| isFailedReport\(acctSw\.reports\[node\]\)\)\) acctSw\.reports\[node\] = r/)

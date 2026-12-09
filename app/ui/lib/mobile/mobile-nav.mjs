@@ -71,6 +71,15 @@ export function createMobileNav({ history, nav, st, now = () => Date.now(), jump
     setNav({ tab: PAGE_TAB, sheet: '' })
   }
   const leavePage = then => { pending = then; history.go(-depth()) }
+  // 從設備詳情點夥伴的回程（#3132）：人剛點過，這時就把「分頁 → 內頁各層 → 對話」鋪進瀏覽記錄，之後返回鍵一路退就是回程。
+  // 不能等返回的當下才推：那樣推出來的記錄，手機外殼的返回鍵會整段跳過，App 直接結束。呼叫時停在最底層的對話分頁
+  function layJump({ tab, page }, mark) {
+    const inner = pageLayers(page)
+    const way = [...(tab === HOME_TAB ? [] : [tabNav(tab)]), ...inner.map(pageNav)]
+    for (const [i, n] of way.entries()) history.pushState(i === way.length - 1 ? { ...n, ...mark } : n, '')
+    history.pushState({ ...tabNav(HOME_TAB), jumpBack: true }, '')
+    layers = inner.length
+  }
   // 跳轉時多推的那一筆（記錄上的 jumpBack）：停在對話分頁、腳下是它、而這次跳轉已經不算數＝退掉，不然返回鍵會有一下沒反應（#3009）
   function dropSpentJump() {
     if (pending || nav.tab !== HOME_TAB || nav.sheet || history.state?.jumpBack !== true || jumpAlive()) return
@@ -138,6 +147,8 @@ export function createMobileNav({ history, nav, st, now = () => Date.now(), jump
     const n = normalizeNav(raw)
     if (pending) {
       const then = pending
+      // 要回最底層的對話分頁、退到的還不是：直接再退一筆，中間那幾筆不畫出來（作廢的跳轉底下有好幾筆）
+      if (then.tab === HOME_TAB && n.tab !== HOME_TAB) { history.back(); return }
       pending = null
       if (then.close) st.fourth = null
       setNav(n)
@@ -173,7 +184,7 @@ export function createMobileNav({ history, nav, st, now = () => Date.now(), jump
     st.fourth = fourthOnNotice(st.fourth)
     return st.fourth === null
   }
-  return { go, goTab, openChat, openPage, pushLayer, closePage, onPop, check, noticeArrived, state, depth, whenSettled, useSheetCloser, busy: () => !!pending }
+  return { go, goTab, openChat, openPage, pushLayer, closePage, layJump, onPop, check, noticeArrived, state, depth, whenSettled, useSheetCloser, busy: () => !!pending }
 }
 
 // 換內頁前先問一句（例如開新夥伴第 2 步還沒送出）：needs(next) 說要不要問；要問就開一層底部浮層（sheet: 'leave'，系統返回鍵＝留下）。

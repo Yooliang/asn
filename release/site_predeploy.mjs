@@ -15,16 +15,14 @@
 // 用法：node release/site_predeploy.mjs [--site <site 資料夾>] [--base <網站網址>]
 import fs from 'node:fs'
 import path from 'node:path'
-import crypto from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { INSTALLER_FILE_RE, githubUrl, githubUrlForSite } from './github_release.mjs'
+import { INSTALLER_FILE_RE, githubUrl, githubUrlForSite, sha256 } from './github_release.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 export const DEFAULT_SITE = path.resolve(here, '..', 'site')
 export const DEFAULT_BASE = 'https://asnmessenger.web.app'
 
-const sha256 = buf => crypto.createHash('sha256').update(buf).digest('hex')
 const readJson = file => {
   try { return JSON.parse(fs.readFileSync(file, 'utf8')) } catch { return null }
 }

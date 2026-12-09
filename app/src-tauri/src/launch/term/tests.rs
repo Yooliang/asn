@@ -490,7 +490,7 @@ fn 通訊檔不見就拒絕送字與讀取且不執行_cli() {
 fn 指令只收自己的編號_不能傳程序編號或通訊路徑() {
     let src = crate::settings::src_scan::module_source("launch/term.rs");
     let lib = crate::settings::src_scan::module_source("lib.rs");
-    for name in ["TermStartReq", "TermSendReq", "TermReadReq", "TermStopReq", "TermStatusReq", "TermRenameReq", "TermAnswerReq"] {
+    for name in ["TermSendReq","TermReadReq", "TermStopReq", "TermStatusReq", "TermRenameReq", "TermAnswerReq"] {
         let marker = format!("struct {name}");
         let rest = src.split(&marker).nth(1).unwrap_or_else(|| panic!("找不到 {name}"));
         let body = rest.split('}').next().unwrap();

@@ -261,16 +261,6 @@ pub(super) async fn pi_setup_remove() -> Result<Value, String> {
     tauri::async_runtime::spawn_blocking(launch::pi_setup::remove_real).await.map_err(|e| e.to_string())?
 }
 
-/// 開一個 WezTerm 終端（只允許 agy 與 grok），回傳這次的編號。
-#[cfg(feature = "gui")]
-#[cfg(desktop)]
-#[tauri::command]
-pub(super) async fn term_start(app: State<'_, App>, terms: State<'_, Arc<launch::term::LiveTerms>>, req: launch::term::TermStartReq) -> Result<launch::term::TermStarted, String> {
-    let terms = terms.inner().clone();
-    let data_dir = app.data_dir.clone();
-    launch::blocking_timeout(move || launch::term::start_live(&terms, &req.profile, &req.cwd, &data_dir)).await
-}
-
 /// 使用者在 UI 確認後才把文字送進自己開的終端。這個命令本身證明不了有按確認。
 /// UI 的確認必須是唯一入口；後端其他路徑不得呼叫。只收編號、文字、是否換行。
 /// 工作資料夾沒有授權記錄就拒絕，不送字。enter 為真時，文字送出後再另外送一次 Enter。

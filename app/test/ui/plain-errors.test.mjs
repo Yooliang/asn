@@ -82,7 +82,7 @@ test('mobile-known-peers 照舊匯出同一份轉白話函式', () => {
 
 test('voice-ui 畫面上的錯誤文字走 plain-errors，不直接放 e.message', () => {
   const s = read('lib/voice/voice-ui.mjs')
-  assert.equal((s.match(/state\.note = plainMessage\(e\)/g) ?? []).length, 2)
+  assert.equal((s.match(/setNote\(state, plainMessage\(e\), true\)/g) ?? []).length, 2)
 })
 
 // ---- ④：onboard／login／relogin-flow ----

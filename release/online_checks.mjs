@@ -4,8 +4,9 @@
 // 不碰檔案系統、不碰金鑰；fetch 由呼叫端注入（測試不連網）；訊息只寫哪一項不符，不貼內容。
 import crypto from 'node:crypto'
 import { skillVersionInfo } from '../site/make-skill-version.mjs'
+import { sha256 } from './github_release.mjs'
 
-export const sha256 = buf => crypto.createHash('sha256').update(buf).digest('hex')
+export { sha256 }
 /** 要原樣的位元組（不壓縮）、不讓 CDN 給舊的 */
 export const ONLINE_HEADERS = { 'accept-encoding': 'identity', 'cache-control': 'no-cache' }
 /** 網址後面加 ?t=（避開 CDN 快取） */

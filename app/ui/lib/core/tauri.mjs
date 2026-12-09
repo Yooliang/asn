@@ -89,7 +89,6 @@ export const transport = {
   partnerLaunchLocal: req => invoke('partner_launch_local', { req }),
   partnerConsoleQuery: req => invoke('partner_console_query', { req }),
   partnerConsoleSet: req => invoke('partner_console_set', { req }),
-  termStart: req => invoke('term_start', { req }),           // { profile: 'grok'|'agy', cwd } → { id }；只在使用者於「開終端…」按「開啟」後呼叫
   termEnvNotice: () => invoke('term_env_notice'),            // 共用終端服務開著、而且使用者環境變數裡有看起來像金鑰的變數時回一句話（只含變數名字），否則 null（只在電腦版）
   partnerPermissionPrompt: partnerId => invoke('partner_permission_prompt', { partnerId }),   // { name, text, hash, complete }；照夥伴代號找視窗
   partnerPermissionChoose: (partnerId, hash, n) => invoke('partner_permission_choose', { partnerId, hash, n }),

@@ -13,19 +13,15 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import crypto from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import { REPO, SITE_UPDATE, download, githubUrl, sha256, tagOf } from './github_release.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
-export const REPO = 'Yooliang/asn'
-export const SITE = 'https://asnmessenger.web.app/update/'
+export { REPO, githubUrl }
 export const MANIFEST = path.join(here, 'legacy-installers.json')
-const sha256 = buf => crypto.createHash('sha256').update(buf).digest('hex')
 
-export const tagOf = v => `v${v}`
-export const siteUrl = name => `${SITE}${encodeURIComponent(name)}`
-export const githubUrl = (v, name) => `https://github.com/${REPO}/releases/download/${tagOf(v)}/${encodeURIComponent(name)}`
+export const siteUrl = name => `${SITE_UPDATE}${encodeURIComponent(name)}`
 
 /** 清單檢查：版本、commit、檔名、大小、sha256 都要像樣；檔名只能是那一版的三種安裝檔 */
 export function checkManifest(m) {
@@ -74,11 +70,6 @@ export function plan(manifest, gh) {
   })
 }
 
-async function download(fetchFn, url) {
-  const res = await fetchFn(url, { headers: { 'accept-encoding': 'identity' } })
-  if (!res.ok) { await res.body?.cancel?.(); throw new Error(`下載失敗（HTTP ${res.status}）：${url}`) }
-  return Buffer.from(await res.arrayBuffer())
-}
 function verifyBuf(buf, a, where) {
   if (buf.length !== a.size) throw new Error(`${where} 的 ${a.name}：大小 ${buf.length}，清單是 ${a.size}`)
   if (sha256(buf) !== a.sha256) throw new Error(`${where} 的 ${a.name}：sha256 對不起來`)
