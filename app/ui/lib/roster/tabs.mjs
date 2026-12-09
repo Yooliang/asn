@@ -42,7 +42,7 @@ export const statusNote = status => (Object.prototype.hasOwnProperty.call(STATUS
 export function groupHeading(g) {
   const items = g?.items ?? []
   if (g?.kind === 'notice') return g.label
-  if (g?.kind === 'archived') return `${g.label}（${items.length}）`   // 名單最底下收合的「已封存」群組
+  if (g?.kind === 'archived' || g?.kind === 'unread') return `${g.label}（${items.length}）`   // 名單最底下收合的「已封存」群組；最上面的「未讀」（寫法同手機）
   if (g?.kind === 'status') return `${g.label} (${items.length})`
   return `${g?.label ?? ''} (${items.filter(c => c.status !== 'offline').length}/${items.length})`
 }

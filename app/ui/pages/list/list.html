@@ -114,17 +114,19 @@
           </div>
           <partner-op-strip :runner="opRunner" :runs="opRun.runs"></partner-op-strip>
           <div class="list">
-            <div v-for="g in shown" :key="g.key">
+            <!-- 最上面的「未讀」（#3003，行為同手機版）：夥伴與群組、最新的在前，讀完整組消失；群組那一列帶 roomRow -->
+            <div v-for="g in partnerGroups" :key="g.key">
               <button class="g-head" type="button" @click="collapsed[g.key] = !collapsed[g.key]" @contextmenu.prevent="g.kind !== 'archived' && openDeviceMenu(g, $event)" :aria-expanded="!collapsed[g.key]">
                 <span class="box">{{ collapsed[g.key] ? '+' : '−' }}</span>{{ groupHeading(g) }}
                 <template v-if="g.kind === 'device' && asnBadge(g.node)"><span class="dot asn-dot" :class="'st-' + asnBadge(g.node).status" :aria-label="asnBadge(g.node).tip"></span><span class="asn-new" v-if="behindLatest(g.node)" title="這台的 ASN 不是最新版">有新版</span><span class="asn-upd" :class="'tone-' + remoteBtn(g.node).tone" role="button" tabindex="0" v-if="remoteBtn(g.node)" :aria-disabled="remoteBtn(g.node).busy" :title="remoteBtn(g.node).title" @click.stop="requestRemoteUpdate(g.node)" @keydown.enter.stop.prevent="requestRemoteUpdate(g.node)" @keydown.space.stop.prevent="requestRemoteUpdate(g.node)">{{ remoteBtn(g.node).label }}</span></template>
               </button>
               <ul v-show="!collapsed[g.key]">
-                <li v-for="c in g.items" :key="c.id" @contextmenu.prevent="openBuddyMenu(c, $event)">
+                <li v-for="c in g.items" :key="c.id" @contextmenu.prevent="c.roomRow ? openRoomMenu(c.roomRow, $event) : openBuddyMenu(c, $event)">
                   <button class="buddy" :class="{ offline: c.status === 'offline', pending: c.pending, on: ui.mode === 'merged' && view === 'chat' && ui.active === c.id }" @click="openChat(c.id)">
-                    <asn-avatar :src="avOf(c)" :friend="c" :status="g.kind === 'archived' ? 'offline' : c.status" :off="c.status === 'offline'" :pinned="isChatPinned(c.id)"></asn-avatar>
+                    <span class="room-av-wrap" v-if="c.roomRow"><span class="dp xs room-av st-online" :style="{ '--h': roomHue(c.nick) }" aria-hidden="true"><span>{{ roomInitial(c.nick) }}</span></span><pin-dot v-if="isChatPinned(c.id)"></pin-dot></span>
+                    <template v-else><asn-avatar :src="avOf(c)" :friend="c" :status="g.kind === 'archived' ? 'offline' : c.status" :off="c.status === 'offline'" :pinned="isChatPinned(c.id)"></asn-avatar></template>
                     <span class="b-text">
-                      <span class="b-line"><span class="b-nick" v-html="emo(c.nick)"></span><span class="b-ctx" :class="{ danger: contextLabel(c).danger }" v-if="contextLabel(c)">{{ contextLabel(c).text }}</span><span class="b-ctx danger b-elev" v-if="elevatedBadge(c)" :title="elevatedBadge(c).tip">{{ elevatedBadge(c).text }}</span><span class="b-st" v-if="!c.isNotice && statusNote(c.status)">{{ statusNote(c.status) }}</span></span>
+                      <span class="b-line"><span class="b-nick" v-html="emo(c.nick)"></span><span class="b-st" v-if="c.roomRow">({{ c.roomRow.count }} 人)</span><span class="b-ctx" :class="{ danger: contextLabel(c).danger }" v-if="contextLabel(c)">{{ contextLabel(c).text }}</span><span class="b-ctx danger b-elev" v-if="elevatedBadge(c)" :title="elevatedBadge(c).tip">{{ elevatedBadge(c).text }}</span><span class="b-st" v-if="!c.isNotice && statusNote(c.status)">{{ statusNote(c.status) }}</span></span>
                       <span class="b-psm" v-if="c.psm" v-html="emo(c.psm)"></span>
                     </span>
                     <span class="l-time" v-if="skin === 'line' && listTimeText(c.lastAt)">{{ listTimeText(c.lastAt) }}</span>
