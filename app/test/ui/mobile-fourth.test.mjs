@@ -269,8 +269,11 @@ test('畫面接線：四個分頁在 pager 裡；內頁蓋在進來的那一格�
   assert.match(js, /const pageSlot = computed\(\(\) => tabs\.value\.indexOf\(PAGE_TAB\)\)/)
   assert.match(js, /const idx = computed\(\(\) => tabIndex\(curTab\.value, tabs\.value\)\)/)
   assert.match(js, /indicatorPos\(idx\.value, sw\.mode === 'pager' \? sw\.shift : 0, sw\.width, pages\.value\)/)
-  assert.match(js, /swipeTarget\(\{ index: idx\.value, dx, dt: Date\.now\(\) - t0, width, count: pages\.value \}\)/)
-  assert.match(js, /pagerShift\(idx\.value, dx, pages\.value\)/)
+  // 滑動的頁數與目前頁都來自 idx／pages（不寫死四頁）：手機把它們交給共用的手勢控制器，控制器算跟手位移與吸附時只用交進去的 index／count
+  assert.match(js, /createSwipePager\(\{\s*state: sw,\s*index: \(\) => idx\.value,\s*count: \(\) => pages\.value,/)
+  const pager = read('ui', 'lib', 'core/swipe-pager.mjs')
+  assert.match(pager, /swipeTarget\(\{ index: index\(\), dx, dt: now\(\) - t0, width, count: count\(\) \}\)/)
+  assert.match(pager, /pagerShift\(index\(\), dx, count\(\)\)/)
   // 分頁順序（#1429）：夥伴、對話、設定、通知，內頁在最後（蓋在 host 那一格上）；DOM 順序＝滑動的順序，要和 TABS 一致
   const pos = ['<section class="m-pg" aria-label="夥伴">', '<section class="m-pg m-chat" :class="{ shake', '<section class="m-pg" aria-label="設定">', '<section class="m-pg m-chat m-notice" aria-label="通知">', '<section class="m-pg m-fourth"'].map(x => html.indexOf(x))
   assert.ok(pos.every(p => p > 0), JSON.stringify(pos)); assert.deepEqual([...pos].sort((a, b) => a - b), pos, '順序：夥伴、對話、設定、通知、內頁')

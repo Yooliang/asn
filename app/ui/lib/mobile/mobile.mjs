@@ -11,6 +11,7 @@ import { totalUnread } from '../settings/prefs.mjs'
 import { EMPTY_PINS, normalizePins } from '../chat/chat-pins.mjs'
 import { normalizeCfg } from '../voice/voice-prefs.mjs'
 import { subscribeTo } from '../core/subscribers.mjs'
+import { SWIPE_BLOCK_BASE } from '../core/swipe-pager.mjs'
 import { OPEN_FAIL_TEXT, exportFailText, parseExportResult, parseOpenResult, parseStillThere } from './mobile-saved.mjs'
 
 // ---------- 單欄導覽 ----------
@@ -81,43 +82,13 @@ export function normalizeNav(raw) {
 }
 
 // ---------- 左右滑動切換大分頁（跟手、放開吸附；對話畫面裡也能滑） ----------
-export const EDGE_PX = 24, LOCK_PX = 14, SWIPE_RATIO = 2, COMMIT_FRAC = 0.22, COMMIT_VELOCITY = 0.5, EDGE_RESIST = 0.3
-// 只有離螢幕左右邊緣一段距離才接手（邊緣留給安卓系統的返回手勢）
-export const swipeStartOk = (x, width, edge = EDGE_PX) => x >= edge && x <= width - edge
-// 這次手指動作算水平滑動（h）、垂直捲動（v），還是還看不出來（null）。水平位移要明顯大於垂直位移（SWIPE_RATIO 倍）才算 h；斜的算 v（文字選取、上下捲動不會被誤判）
-export function swipeLock(dx, dy) {
-  const ax = Math.abs(dx), ay = Math.abs(dy)
-  if (ax < LOCK_PX && ay < LOCK_PX) return null
-  if (ay >= LOCK_PX && ax < ay * SWIPE_RATIO) return 'v'
-  if (ax >= LOCK_PX && ax >= ay * SWIPE_RATIO) return 'h'
-  return null
-}
-// 跟手位移：到了最左或最右那一頁還往外拉，就打折（橡皮筋）
-export function pagerShift(index, dx, count = TABS.length) {
-  if ((index <= 0 && dx > 0) || (index >= count - 1 && dx < 0)) return dx * EDGE_RESIST
-  return dx
-}
+// 手勢本體（數字、起手判斷、鎖定、跟手、吸附）在共用的 lib/core/swipe-pager.mjs（#3248，電腦窄版也用它）；這裡只留手機自己的：指示條、轉場保險、多擋的把手。
 // 滑頁轉場（mobile.css 的 .m-pager，0.28 秒）結束的保險：transitionend 沒來（被打斷、減少動態效果時沒有轉場）也在這之後拿掉 will-change（#1565）
 export const PAGER_SETTLE_MS = 500
-// 放開時吸附到哪一頁：拖過寬度的一定比例，或夠快（px/ms）
-export function swipeTarget({ index, dx, dt, width, count = TABS.length }) {
-  const v = dt > 0 ? Math.abs(dx) / dt : 0
-  const far = Math.abs(dx) >= width * COMMIT_FRAC || (v >= COMMIT_VELOCITY && Math.abs(dx) >= 30)
-  if (!far) return index
-  return Math.max(0, Math.min(count - 1, index + (dx < 0 ? 1 : -1)))
-}
 // 底部指示條的位置（以分頁為單位的小數，跟著手指）
 export const indicatorPos = (index, shift, width, count = TABS.length) => Math.max(0, Math.min(count - 1, index - (width > 0 ? shift / width : 0)))
-// 手指按下的地方能不能開始滑：輸入框、下拉選單、可橫向捲動的工具列、放大看照片的畫面都不接手
-// 訊息裡橫向可捲動的區塊（寬表格、程式碼）：手指在上面橫向滑是要捲動它，不是換頁。只在「真的寬到需要捲」時才擋，沒溢出的表格照常可換頁
-export const SCROLLX_SELECTOR = '.md-tablewrap, .md-code'
-export function inScrollableX(target) {
-  const el = target?.closest?.(SCROLLX_SELECTOR)
-  return !!el && Number(el.scrollWidth) > Number(el.clientWidth) + 1
-}
-// 終端畫面（看別台電腦的終端）：手指在上面橫向滑是要讓終端自己捲，不換分頁；沒有可捲內容也不換（整個區域不接手）
-export const SCROLL_TERM_SELECTOR = '.term-view-screen'
-export const SWIPE_BLOCK_SELECTOR = 'input, textarea, select, [contenteditable="true"], .toolbar, .photo-viewer, .picker, .m-dv-grip'
+// 一律不接手的元素：兩邊共同的（輸入框、下拉選單、工具列、放大看照片的畫面…）加上手機設備頁拖排序的把手
+export const SWIPE_BLOCK_SELECTOR = `${SWIPE_BLOCK_BASE}, .m-dv-grip`
 
 // ---------- 名單 ----------
 // 單欄名單：所有設備的夥伴放在同一頁，依設備分組（本機那組在最前），有搜尋字就只留符合的。

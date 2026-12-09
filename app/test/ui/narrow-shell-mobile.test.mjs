@@ -3,7 +3,8 @@
 // 手機端（pages/m、lib/mobile）要是自己讀視窗寬度去比門檻、自己寫 matchMedia、或抄一份 520，之後門檻改了、
 // 或階段 5 換成合併根畫面，手機和電腦就會各說各話。要判斷窄版，一律走 isNarrow／narrowShell。
 //
-// 守門讀原始碼。白名單只有兩處左右滑手勢在讀螢幕寬度（量邊緣、換算滑了幾分之幾），那不是判斷窄版；
+// 守門讀原始碼。白名單只有一處：左右滑手勢的共用控制器（lib/core/swipe-pager.mjs，#3248 起手機與電腦窄版共用）讀螢幕寬度（量邊緣、換算滑了幾分之幾），那不是判斷窄版；
+// 手機端自己一處都不讀；
 // 白名單用固定字樣比對，不用行號（行號一動就誤報）；每一條在指定的檔案裡必須剛好出現一次。
 // 最後一組是還原驗證：把各種「手機端自己判斷窄版」的寫法丟給掃描器，確認每一種都抓得到，正常的手勢計算不會被誤抓。
 //
@@ -57,10 +58,10 @@ function narrowJudgeHits(text) {
   return RULES.filter(r => r.re.test(code)).map(r => r.name)
 }
 
-// 白名單：手機端唯二讀螢幕寬度的地方，都是左右滑手勢。每條的 re 都要帶 g，在該檔必須剛好出現一次
+// 白名單：讀螢幕寬度的只有左右滑手勢的共用控制器（#3248 起手勢本體搬到 lib/core/swipe-pager.mjs，手機與電腦窄版共用；
+// 量起點有沒有避開邊緣、換算滑了幾分之幾）。手機端（pages/m、lib/mobile）自己一處都不讀。每條的 re 都要帶 g，在該檔必須剛好出現一次
 const ALLOWED = [
-  { file: 'pages/m/m.js', why: '左右滑的起點要避開螢幕邊緣', re: /swipeStartOk\(t\.clientX, window\.innerWidth\)/g },
-  { file: 'pages/m/m.js', why: '記下這次滑動開始時的螢幕寬度，換算滑了幾分之幾', re: /Object\.assign\(sw, \{[^}\n]*\bwidth: window\.innerWidth \}\)/g },
+  { file: 'lib/core/swipe-pager.mjs', why: '左右滑手勢的共用控制器讀螢幕寬度（起點避開邊緣、換算滑了幾分之幾）', re: /width: \(\) => window\.innerWidth\b/g },
 ]
 const countOf = (text, re) => [...stripComments(text).matchAll(re)].length
 const withoutAllowed = (file, text) => ALLOWED.filter(a => a.file === file).reduce((t, a) => t.replace(a.re, ''), stripComments(text))
@@ -71,16 +72,19 @@ test('守門：手機端（pages/m、lib/mobile）不自己判斷窄版——不
   assert.ok(files.includes('pages/m/m.js') && files.includes('lib/mobile/mobile.mjs'), '主要的手機檔不在掃描範圍內')
   const hits = files.flatMap(f => narrowJudgeHits(withoutAllowed(f, read(f))).map(h => `${f}：${h}`))
   assert.deepEqual(hits, [], `手機端不該自己判斷窄版（${hits.join('；')}）。要判斷窄版就用 lib/roster/merge.mjs 的 isNarrow 或 lib/roster/narrow-shell.mjs 的 narrowShell，不要另寫一份。`)
+  // 手勢的共用控制器讀寬度只為了量邊緣與滑動比例：它自己也不准判斷窄版（白名單那一行之外不能有任何窄版判斷的寫法）
+  const swipeHits = narrowJudgeHits(withoutAllowed('lib/core/swipe-pager.mjs', read('lib/core/swipe-pager.mjs')))
+  assert.deepEqual(swipeHits, [], `左右滑手勢的共用控制器不該判斷窄版（${swipeHits.join('；')}）`)
 })
 
-test('守門：讀視窗寬度的白名單只有兩處左右滑手勢，各自在原檔剛好出現一次', () => {
-  assert.equal(ALLOWED.length, 2)
+test('守門：讀視窗寬度只有左右滑手勢的共用控制器一處，手機端自己一處都不讀', () => {
+  assert.equal(ALLOWED.length, 1)
   for (const a of ALLOWED) {
     assert.equal(countOf(read(a.file), a.re), 1, `${a.file} 裡「${a.why}」那一行的固定字樣要剛好一個（0＝字樣過期要改白名單，2 以上＝有人抄了一份）`)
   }
-  // 全手機端讀視窗寬度的總次數就是白名單這兩處，一處都不能多
-  const reads = mobileFiles().reduce((n, f) => n + (stripComments(read(f)).match(/\binnerWidth\b/g) ?? []).length, 0)
-  assert.equal(reads, ALLOWED.length)
+  const readsIn = files => files.reduce((n, f) => n + (stripComments(read(f)).match(/\binnerWidth\b/g) ?? []).length, 0)
+  assert.equal(readsIn(mobileFiles()), 0, '手機端自己不讀視窗寬度（手勢的邊緣與寬度由共用控制器讀）')
+  assert.equal(readsIn(['lib/core/swipe-pager.mjs']), ALLOWED.length, '共用控制器讀視窗寬度的總次數就是白名單這一處')
 })
 
 test('還原驗證：各種「手機端自己判斷窄版」的寫法掃描器都抓得到', () => {

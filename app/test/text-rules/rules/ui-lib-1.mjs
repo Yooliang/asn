@@ -236,6 +236,11 @@ export default {
   'app/ui/lib/core/report-send.mjs': [
     { op: 'has', pat: 'reportApi.send(kind, data)', why: '守門：reportSend 只透過 tauri.mjs 的 reportApi.send', from: 'report-bus.test.mjs:299' },
   ],
+  'app/ui/lib/core/swipe-pager.mjs': [
+    // 手勢本體在 #3248 從 pages/m/m.js 搬進共用控制器：這兩條原本守 m.js，變數 sw 改叫 state，其餘字樣不變
+    { op: 'match', pat: /state\.dragging = false; state\.locked = ''\n[^\n]*\n\s+state\.shift = 0/, why: '接線：pager 掛 moving 與 transitionend；位移一變（不是手指拖動）就標 moving、排逾時；只認 pager 自己的 transform 轉場', from: 'pager-raster.test.mjs:32', lf: true },
+    { op: 'match', pat: /if \(inScrollableX\(e\.target\)\) return/, why: '接線守門：滑動起手會先問 inScrollableX；樣式有 md-tablewrap 橫向捲動', from: 'swipe-scrollx.test.mjs:21' },
+  ],
   'app/ui/lib/rooms/room-hub.mjs': [
     { op: 'match', pat: /api\.post\(/, why: '手機群組對話：讀走節點金鑰、發言走要本人簽章的專用指令；手機清單沒有電腦端模組；畫面不叫沒簽章的發言路徑', from: 'android.test.mjs:512', lf: true },
     { op: 'match', pat: /api\.read\(/, why: '手機群組對話：讀走節點金鑰、發言走要本人簽章的專用指令；手機清單沒有電腦端模組；畫面不叫沒簽章的發言路徑', from: 'android.test.mjs:512', lf: true },

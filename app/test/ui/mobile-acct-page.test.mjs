@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { acctPageTitle, acctDeviceTree, acctNeedsLoad, acctPickDevice, acctReportOf } from '../../ui/lib/mobile/mobile-acct.mjs'
 import { buildDeviceTree } from '../../ui/lib/device/device-tree.mjs'
-import { tabLabel } from '../../ui/lib/mobile/mobile.mjs'
+import { SWIPE_BLOCK_SELECTOR, tabLabel } from '../../ui/lib/mobile/mobile.mjs'
 import { PAGE_TAB, acctPage } from '../../ui/lib/mobile/mobile-fourth.mjs'
 import { pageTitle } from '../../ui/lib/mobile/mobile-nav.mjs'
 import { nodeTail } from '../../ui/lib/device/device-identity.mjs'
@@ -111,7 +111,7 @@ test('整頁畫面接線（細部頁）：廠商卡片、帳號列、虛線未�
   assert.match(/\.m-dv-sw\{([^}]*)\}/.exec(css)[1], /min-height:\s*4\dpx/)
   for (const gone of ['m-dv-vendor', 'm-dv-none', 'm-dv-empty', 'm-dv-subbtn']) assert.ok(!css.includes(`.${gone}`), `#1860：沒人用的 ${gone} 樣式已刪`)
   assert.match(/\.m-dv-body\.off\{([^}]*)\}/.exec(css)[1], /grayscale/)
-  assert.match(read('ui', 'lib', 'mobile/mobile.mjs'), /SWIPE_BLOCK_SELECTOR = '[^']*\.m-dv-grip/, '拖排序把手時不能被分頁手勢搶走')
+  assert.match(SWIPE_BLOCK_SELECTOR, /\.m-dv-grip/, '拖排序把手時不能被分頁手勢搶走')
 })
 
 test('流程行為：從夥伴列表進來直接開那台的細部頁；切換走設備列；導覽與分頁標籤維持', () => {

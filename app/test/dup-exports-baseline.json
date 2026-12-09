@@ -124,7 +124,7 @@
   "SWIPE_RATIO": {
     "copies": 2,
     "files": [
-      "ui/lib/mobile/mobile.mjs",
+      "ui/lib/core/swipe-pager.mjs",
       "ui/lib/photo/photo-nav.mjs"
     ]
   },
