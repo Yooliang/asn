@@ -632,3 +632,4 @@ pub async fn guard_resume() -> Result<(), String> {
 
 #[cfg(test)]
 mod tests;
+pub mod crash_notice;
