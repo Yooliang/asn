@@ -88,7 +88,7 @@ test('版面接線（手機）：真的掛載 m.html 的標籤，畫出 stack �
 test('殼的接線字面：電腦取 ATTRS_DESKTOP.layout（split）、手機取 ATTRS_ANDROID.layout（stack）；m.html 傳 :layout，且不再有自己刻的設備列樣板', () => {
   assert.equal(ATTRS_DESKTOP.layout, 'split'); assert.equal(ATTRS_ANDROID.layout, 'stack')
   assert.deepEqual([...DEVICE_LIST_LAYOUTS], ['split', 'stack'])
-  assert.match(read('../../ui/lib/settings/settings-panel.mjs'), /const deviceListLayout = ATTRS_DESKTOP\.layout/)
+  assert.match(read('../../ui/lib/settings/settings-panel.mjs'), /const deviceListLayout = panelLayout/)
   assert.match(jsSource('ui/pages/m/m.js'), /const deviceListLayout = ATTRS_ANDROID\.layout/)
   assert.match(TAG, /\s:layout="deviceListLayout"/, '元件預設是 split，手機沒傳 :layout 會靜默畫成電腦版面')
   assert.match(read('../../ui/lib/settings/settings-panel.mjs'), /<asn-device-list :layout="deviceListLayout"/)
