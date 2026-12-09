@@ -26,11 +26,12 @@ test('視窗程式啟動時就開背景迴圈（截圖模式除外），門鈴�
 })
 
 test('迴圈：取指令、通知畫面、沒人讀就放棄；60 秒一次、等畫面 30 秒', () => {
+  // 電腦版只接畫面與 ui.log；迴圈本體（取、記失敗、通知、放棄）在不掛 tauri 的 incoming.rs，之後無視窗版共用（#3166）
   const body = fnBody(code('lib/quota_cmds.rs'), 'fn start_acct_incoming(')
-  for (const must of ['report_loop_with(&acct_remote::INCOMING_WAKE', 'acct_remote::INCOMING_EVERY', 'acct_remote::take_incoming(', 'emit("acct-incoming"', 'sleep(acct_remote::ASK_WAIT)', 'acct_remote::give_up_unread(']) {
-    assert.ok(body.includes(must), `少了 ${must}`)
-  }
+  for (const must of ['acct_remote::run_incoming(', 'emit("acct-incoming"']) assert.ok(body.includes(must), `少了 ${must}`)
+  assert.doesNotMatch(body, /take_incoming\(|give_up_unread\(|report_loop_with\(/, '電腦版不再自己寫一份迴圈')
   const incoming = code('accounts/acct_remote/incoming.rs')
+  for (const must of ['report_loop_with(&INCOMING_WAKE', 'INCOMING_EVERY', 'take_incoming(', 'tokio::time::sleep(ask_wait)', 'give_up_unread(', 'notify()']) assert.ok(incoming.includes(must), `incoming.rs 少了 ${must}`)
   assert.match(incoming, /INCOMING_EVERY: Duration = Duration::from_secs\(60\);/, '後台 3 分鐘沒人取就作廢，60 秒保底有 3 倍餘裕')
   assert.match(incoming, /ASK_WAIT: Duration = Duration::from_secs\(30\);/)
 })
@@ -42,7 +43,7 @@ test('畫面來讀只讀背景手上的，不自己去後台取', () => {
 })
 
 test('只有視窗程式會取指令（無視窗版不接，免得收了沒地方確認）', () => {
-  const callers = rustFiles('.').filter(f => !/tests?\.rs$|\/incoming\.rs$/.test(f) && /\btake_incoming\(|\bstart_acct_incoming\(/.test(code(f))).sort()
+  const callers = rustFiles('.').filter(f => !/tests?\.rs$|\/incoming\.rs$/.test(f) && /\btake_incoming\(|\bstart_acct_incoming\(|\brun_incoming\(/.test(code(f))).sort()
   assert.deepEqual(callers, ['lib/quota_cmds.rs', 'lib/setup.rs'])
 })
 
