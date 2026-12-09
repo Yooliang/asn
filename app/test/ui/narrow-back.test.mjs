@@ -242,12 +242,13 @@ test('對話關光後（名單自己顯示）又從名單進對話：還是只�
 test('接線：名單頁的 popstate、回名單與進對話都走 narrowBack（拿掉就沒有返回記錄）', () => {
   const src = jsSource('ui/pages/list/list.js')
   assert.match(src, /export const narrowBack = createNarrowBack\(\{[\s\S]*?history: window\.history,[\s\S]*?isNarrow: \(\) => narrowNow\(\)\.narrow,[\s\S]*?column: \(\) => narrowNow\(\)\.column,/)
-  assert.match(src, /window\.addEventListener\('popstate', e => narrowBack\.onPop\(e\.state\)\)/)
-  assert.match(src, /export const enterChatPane = narrowBack\.enter/)
+  assert.match(src, /window\.addEventListener\('popstate', e => \{ narrowBack\.onPop\(e\.state\); narrowFourth\.onPop\(e\.state\) \}\)/)
+  assert.match(src, /export const enterChatPane = \(\) => \{\s*if \(!narrowFourthSt\.viewing\) \{ narrowBack\.enter\(\); return \}/, '沒開內頁就是原本的 narrowBack.enter')
+  assert.match(src, /narrowFourth\.leave\(\{ run: narrowBack\.enter \}\)/, '開著內頁：先退掉內頁的記錄，退完才進對話')
   assert.match(src, /const backToList = \(\) => narrowBack\.back\(\)/)
   // 進對話的入口（開好友、群組、通知、終端、設定／指引、開窗中的暫時列）全走 enterChatPane
   for (const f of ['chat-open.mjs', 'ads-terms.mjs']) assert.match(fs.readFileSync(new URL(`../../ui/pages/list/${f}`, import.meta.url), 'utf8'), /enterChatPane\(\)/, f)
   // 電腦窄版只有一處讀瀏覽記錄：不另外有人在名單頁 pushState／history.back
   const direct = src.split('\n').filter(l => /history\.(pushState|back|go|replaceState)\(/.test(l.replace(/\/\/.*$/, '')))
-  assert.deepEqual(direct, [], '名單頁的瀏覽記錄只由 lib/roster/narrow-back.mjs 動')
+  assert.deepEqual(direct, [], '名單頁的瀏覽記錄只由 lib/roster/narrow-back.mjs 與 narrow-fourth.mjs 動')
 })

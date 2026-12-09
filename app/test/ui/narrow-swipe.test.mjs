@@ -141,7 +141,7 @@ test('接線：名單頁換分頁走 pickTop（點上方分頁列同一條）、
   const call = src.slice(src.indexOf('createNarrowSwipe({'), src.indexOf('createNarrowSwipe({') + 400)
   assert.match(call, /pick: pickTop\b/, '放開換頁叫 pickTop，不另開第二條切分頁的路')
   assert.match(call, /skin\.value === 'line' \? TOP_TABS_LINE : TOP_TABS/, '順序跟分頁列（list.html）用同一份')
-  assert.match(call, /current: \(\) => topOf\(tab\.value\)/)
+  assert.match(call, /current: \(\) => topShown\.value/, '目前第幾個＝上方分頁列亮的那一格（正在看借第 4 格的內頁時是第 4 格）')
   assert.match(call, /narrow: \(\) => paneOnly\.value !== ''/)
   assert.match(read('pages/list/list.html'), /v-for="t in \(skin === 'line' \? TOP_TABS_LINE : TOP_TABS\)"/, '分頁列自己也是這個順序')
   for (const name of ['swipe', 'swipeStart', 'swipeMove', 'swipeEnd', 'swipeStyle']) assert.match(jsSource('ui/pages/list/list.js'), new RegExp(`\\b${name}\\b`), `list.js 要把 ${name} 交給畫面`)
