@@ -123,7 +123,7 @@ impl ExternalChange {
 
 /// 拿著 `lock` 做一次 `auto_sync`（背景工作傳進和切換、加入、刪除共用的那把 `LOCK`）
 pub fn auto_tick(lock: &std::sync::Mutex<()>, home: &Path) -> R<AutoOutcome> {
-    let _g = lock.lock().unwrap_or_else(|e| e.into_inner());
+    let _g = lock_on(lock, "auto_tick");
     auto_sync(home)
 }
 
@@ -157,7 +157,7 @@ pub async fn auto_loop(data_dir: PathBuf, first: std::time::Duration, every: std
             let home = claude_home();
             let mut outs = vec![];
             if steady_in.settled(&home) {
-                let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+                let _g = lock_as("auto_loop");
                 if let Some(x) = watch_in.check(&home) {
                     elog!("{}", x.line());
                     outs.push(x.outcome());

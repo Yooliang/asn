@@ -74,7 +74,85 @@ pub fn finish_switch(home: &Path, out: SwitchOutcome, check: Result<(), crate::c
 /// 帳號正在切換、加入、刪除（或背景同步正在動登入檔）：額度查詢這一輪不查，免得把「切到一半」的登入記到錯的帳號。
 /// 只看一眼，不佔著鎖。
 pub(crate) fn switch_busy() -> bool {
-    LOCK.try_lock().is_err()
+    busy_of(LOCK.try_lock())
+}
+
+/// 只有「真的被別人佔著」（WouldBlock）才算忙。鎖被毒化（持有者 panic）時 try_lock 其實已經拿到鎖了，
+/// 沒有人佔著，不能當成忙碌（否則額度每一輪都被略過、永遠不會好）；只記一行，不重複洗版（#3197）
+pub(super) fn busy_of<T>(r: Result<std::sync::MutexGuard<'_, T>, std::sync::TryLockError<std::sync::MutexGuard<'_, T>>>) -> bool {
+    static POISON_LOGGED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    match r {
+        Ok(_) => false,
+        Err(std::sync::TryLockError::WouldBlock) => true,
+        Err(std::sync::TryLockError::Poisoned(_)) => {
+            if !POISON_LOGGED.swap(true, std::sync::atomic::Ordering::Relaxed) {
+                crate::claude_login::log("帳號鎖的持有者曾經異常結束（鎖被毒化），額度讀取不把它當成忙碌");
+            }
+            false
+        }
+    }
+}
+
+// ---------- 誰佔著 LOCK（只給 log 看，#3197） ----------
+/// 鎖現在是誰、什麼時候拿的。`who` 是固定字串（呼叫點的名字），`seq` 每次取得加一，用來分辨「同一次佔用」
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct HoldInfo {
+    pub who: &'static str,
+    pub age: std::time::Duration,
+    pub seq: u64,
+}
+
+struct Hold {
+    who: &'static str,
+    at: std::time::Instant,
+    seq: u64,
+}
+
+static HOLDER: std::sync::Mutex<Option<Hold>> = std::sync::Mutex::new(None);
+static HOLD_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// 佔著 `LOCK` 的人與已佔多久；沒人佔著回 None。只看一眼，不拿 `LOCK`
+pub(crate) fn lock_holder() -> Option<HoldInfo> {
+    let h = HOLDER.lock().unwrap_or_else(|e| e.into_inner());
+    h.as_ref().map(|h| HoldInfo { who: h.who, age: h.at.elapsed(), seq: h.seq })
+}
+
+/// 拿著鎖的憑證：放掉時一併清掉「誰佔著」的記錄（先清記錄、再放鎖）
+pub(crate) struct LockGuard<'a> {
+    _g: std::sync::MutexGuard<'a, ()>,
+    mine: bool,
+}
+
+impl Drop for LockGuard<'_> {
+    fn drop(&mut self) {
+        if self.mine {
+            *HOLDER.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        }
+    }
+}
+
+/// 拿 `lock`（毒化照舊容忍）；拿的是 `LOCK` 就記下是誰拿的
+pub(super) fn lock_on<'a>(lock: &'a std::sync::Mutex<()>, who: &'static str) -> LockGuard<'a> {
+    let g = lock.lock().unwrap_or_else(|e| e.into_inner());
+    let mine = std::ptr::eq(lock, &LOCK);
+    if mine {
+        let seq = HOLD_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+        *HOLDER.lock().unwrap_or_else(|e| e.into_inner()) = Some(Hold { who, at: std::time::Instant::now(), seq });
+    }
+    LockGuard { _g: g, mine }
+}
+
+/// 拿 `LOCK`（所有帳號動作與背景同步的共用入口，`who` 是給 log 看的固定名字）
+pub(super) fn lock_as(who: &'static str) -> LockGuard<'static> {
+    lock_on(&LOCK, who)
+}
+
+/// 測試用：從外面佔著 `LOCK`，並讓「看鎖的持有者」的測試排隊跑（全域的鎖與持有者記錄，同時測會互相看到）
+#[cfg(test)]
+pub(crate) fn lock_for_test(who: &'static str) -> (LockGuard<'static>, std::sync::MutexGuard<'static, ()>) {
+    static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let q = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    (lock_as(who), q) // 先放鎖、再放排隊的那把
 }
 
 /// `who`：查這份權杖是哪個帳號（正式是 `profile_lookup`，測試傳假的）。查不到或對不上只是「不回存」，切換照常
