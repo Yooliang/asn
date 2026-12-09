@@ -219,3 +219,41 @@ export function evaluateMoves({ baseGolden, headGolden, baseUses, headUses, base
   for (const v of Object.values(out)) v.sort()
   return out
 }
+
+export const PAIRED_NOTE = '窄版配對手機的同一個畫面，階段 5 手機退場時一對一搬家'
+export const PAIRED_ALLOWED = Object.freeze({
+  file: 'ui/lib/roster/narrow-ops-sheet.mjs',
+  with: 'ui/pages/m/m.html',
+  classes: Object.freeze(['m-ops-shared', 'm-opt-why']),
+})
+export const pairedAllowedKeys = () => PAIRED_ALLOWED.classes.map(c => moveKey(c, PAIRED_ALLOWED.file)).sort()
+const splitKey = key => { const m = /^(.+)（(.+)）$/.exec(key); return m ? { cls: m[1], file: m[2] } : null }
+
+export function pairedProblems({ golden, foundClasses }) {
+  const out = { notAllowed: [], badNote: [], unknownClass: [], notUsed: [], phoneGone: [] }
+  const allowed = new Set(pairedAllowedKeys())
+  for (const [key, e] of Object.entries(golden.paired ?? {})) {
+    const k = splitKey(key)
+    if (!k || !allowed.has(key)) { out.notAllowed.push(key); continue }
+    if (e?.note !== PAIRED_NOTE || e?.with !== PAIRED_ALLOWED.with) out.badNote.push(key)
+    if (!golden.classes[k.cls]) out.unknownClass.push(key)
+    const files = (foundClasses instanceof Map ? foundClasses.get(k.cls) : foundClasses?.[k.cls]) ?? []
+    if (!files.includes(k.file)) out.notUsed.push(key)
+    if (!files.includes(PAIRED_ALLOWED.with)) out.phoneGone.push(key)
+  }
+  for (const v of Object.values(out)) v.sort()
+  return out
+}
+
+export function withoutPaired(scan, paired = {}) {
+  const uses = new Map(scan.uses)
+  const byFile = new Map([...scan.byFile].map(([cls, files]) => [cls, new Map(files)]))
+  for (const key of Object.keys(paired)) {
+    const k = splitKey(key)
+    const n = k ? byFile.get(k.cls)?.get(k.file) ?? 0 : 0
+    if (!n) continue
+    uses.set(k.cls, (uses.get(k.cls) ?? 0) - n)
+    byFile.get(k.cls).delete(k.file)
+  }
+  return { ...scan, uses, byFile }
+}

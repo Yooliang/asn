@@ -271,8 +271,9 @@ test('#2604 結構：手機每一個底部浮層（m-ops-panel）都掛 sheet �
     for (const m of fs.readFileSync(p, 'utf8').matchAll(/<section\b[^>]*\bm-ops-panel\b[^>]*>/g)) found.push({ file: rel(p), tag: m[0] })
   }
   const files = new Set(found.map(f => f.file))
-  assert.deepEqual([...files].sort(), ['pages/m/m.html', 'parts/relogin-drawer.mjs'], '底部浮層只在手機頁與重新登入抽屜（多了一處就要決定它掛不掛錨點）')
-  assert.ok(found.length >= 10, `應有 10 個以上（m.html 九個、重新登入抽屜一個），實際 ${found.length}`)
+  assert.deepEqual([...files].sort(), ['lib/roster/narrow-ops-sheet.mjs', 'pages/m/m.html', 'parts/relogin-drawer.mjs'], '底部浮層只在手機頁、電腦窄版對話頁的「⋯」選單與重新登入抽屜（多了一處就要決定它掛不掛錨點）')
+  assert.ok(found.length >= 11, `應有 11 個以上（m.html 九個、窄版「⋯」選單一個、重新登入抽屜一個），實際 ${found.length}`)
+  assert.ok(found.some(f => f.file === 'lib/roster/narrow-ops-sheet.mjs' && anchored(f.tag)), '電腦窄版的「⋯」選單與手機一樣掛 sheet 錨點')
   const bare = found.filter(f => !anchored(f.tag))
   assert.deepEqual(bare.map(f => `${f.file}：${f.tag.slice(0, 90)}`), [], '這些底部浮層沒有 data-toast-anchor="sheet"，手機的提示會壓在它上面')
   assert.ok(found.some(f => f.file === 'parts/relogin-drawer.mjs' && anchored(f.tag)), '重新登入抽屜（風險最高：整個抽屜都是控制項）要有 sheet 錨點')

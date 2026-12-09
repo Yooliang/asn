@@ -216,5 +216,9 @@
   "voice-note（ui/parts/style-chat-media.css）": {"note":"搬家帶進共用元件、待換","from":"ui/themes/base/style.css"},
   "warn（ui/parts/device-list.mjs）": {"note":"搬家帶進共用元件、待換","from":["ui/lib/settings/settings-panel.mjs","ui/pages/m/m.html"]},
   "warn（ui/parts/style-settings.css）": {"note":"搬家帶進共用元件、待換","from":"ui/themes/base/style.css"}
+ },
+ "paired": {
+  "m-ops-shared（ui/lib/roster/narrow-ops-sheet.mjs）": {"note":"窄版配對手機的同一個畫面，階段 5 手機退場時一對一搬家","with":"ui/pages/m/m.html"},
+  "m-opt-why（ui/lib/roster/narrow-ops-sheet.mjs）": {"note":"窄版配對手機的同一個畫面，階段 5 手機退場時一對一搬家","with":"ui/pages/m/m.html"}
  }
 }
