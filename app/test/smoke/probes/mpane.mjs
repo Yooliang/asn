@@ -1,10 +1,14 @@
 // 冒煙探測「整合模式窄視窗檢查」（probe.mpane）。test/smoke/probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
 import { CHAT_PANE_MIN_W, SIDE_OPEN_W } from '../../../ui/lib/roster/merge.mjs'
-import { NO_SCROLL_GUARD_JS, NO_SCROLL_JS, OK_END_JS, Q_JS, SHOWN_JS, SLEEP_JS } from '../smoke-probe-js.mjs'
+import { LIST_SHOWN_JS, NO_SCROLL_GUARD_JS, NO_SCROLL_JS, OK_END_JS, Q_JS, SHOWN_JS, SLEEP_JS } from '../smoke-probe-js.mjs'
 
 const NO_LIST_CHAT_GUARD_JS = `if (!list || !chat) return { ok: false, why: '找不到名單或對話窗格' };`
 
-const BOTH_JS = `const both = shown(list) && shown(chat);`
+// 「兩個窗格並排」＝名單本身與對話都看得到。窄版的對話頁（階段 3a）名單窗格還留著上方四個大分頁，所以名單要看 listShown，不能只看窗格自己
+const BOTH_JS = `${LIST_SHOWN_JS}
+  const both = listShown(list) && shown(chat);
+  // 窄版對話頁：上方的四個大分頁在對話上方、不超出視窗
+  const tabsAbove = () => { const t = list.querySelector('.top-tabs'); return !!t && shown(t) && t.querySelectorAll('.ttab').length === 4 && t.getBoundingClientRect().bottom <= chat.getBoundingClientRect().top + 1 && t.getBoundingClientRect().right <= window.innerWidth + 1 };`
 
 export const MPANE_CHAT_MIN = CHAT_PANE_MIN_W   // 跟斷點用同一個常數（200）
 
@@ -30,11 +34,12 @@ export const mpaneProbeSource = ({ single }) => `(async () => {
   const card = document.querySelector('.panel-pane .asn-acct');   // #2698：共用的帳號卡元件
   if (!card || !shown(card) || card.getBoundingClientRect().width < 120) return { ok: false, why: '帳號卡看不到或太窄：' + (card ? Math.round(card.getBoundingClientRect().width) : '不存在') };
   if (wantSingle) {
+    if (!tabsAbove()) return { ok: false, why: '單窗格顯示右邊時，上方要有四個大分頁（在對話上方、不超出視窗寬 ' + W + '）' };
     const back = chat.querySelector('button[aria-label="返回名單"]');
     if (!back || !shown(back)) return { ok: false, why: '單窗格顯示右邊時沒有「返回名單」按鈕' };
     if (back.disabled) return { ok: false, why: '返回名單按鈕不能按' };
     back.click(); await sleep(400);
-    if (!shown(list) || shown(chat)) return { ok: false, why: '按返回名單後應只剩名單' };
+    if (!listShown(list) || shown(chat)) return { ok: false, why: '按返回名單後應只剩名單' };
     if (list.getBoundingClientRect().right > W + 1 || !noScroll()) return { ok: false, why: '名單單獨顯示時超出視窗寬 ' + W };
     // 從名單再開一次設定的帳號：應切回右窗格、看得到帳號卡
     const gear = [...list.querySelectorAll('.top-tabs .ttab')].find(e => e.getAttribute('aria-label') === '設定');   // 0.2.18：齒輪拿掉，改成上方的「設定」分頁
@@ -43,7 +48,13 @@ export const mpaneProbeSource = ({ single }) => `(async () => {
     const acct = [...list.querySelectorAll('.cat-list .buddy')].find(e => e.textContent.includes('帳號'));
     if (!acct) return { ok: false, why: '設定清單找不到帳號' };
     acct.click(); await sleep(500);
-    if (!shown(chat) || shown(list) || !shown(chat.querySelector('.asn-acct'))) return { ok: false, why: '從名單開帳號後應只顯示右窗格與帳號卡' };
+    if (!shown(chat) || listShown(list) || !shown(chat.querySelector('.asn-acct'))) return { ok: false, why: '從名單開帳號後應只顯示右窗格與帳號卡' };
+    // 對話頁上方的大分頁點了要回到名單，而且亮在點的那一個（階段 3a）；放在最後，免得改了後面步驟的起點
+    const noticeTab = [...list.querySelectorAll('.top-tabs .ttab')].find(e => (e.getAttribute('aria-label') || '').startsWith('通知'));
+    if (!noticeTab) return { ok: false, why: '對話頁上方找不到「通知」分頁' };
+    noticeTab.click(); await sleep(400);
+    if (!listShown(list) || shown(chat)) return { ok: false, why: '在對話頁點上方的大分頁，應該回到名單' };
+    if (!noticeTab.classList.contains('on')) return { ok: false, why: '點了「通知」分頁，分頁要亮在通知' };
   }
   ${OK_END_JS}`
 
@@ -66,6 +77,7 @@ export const mpaneChatProbeSource = ({ single, folded }) => `(async () => {
   ${BOTH_JS}
   if (wantSingle && both) return { ok: false, why: '寬 ' + W + ' 應該一次只顯示一個窗格：' + JSON.stringify(m) };
   if (!wantSingle && !both) return { ok: false, why: '寬 ' + W + ' 應該左右並排：' + JSON.stringify(m) };
+  if (wantSingle && !tabsAbove()) return { ok: false, why: '寬 ' + W + ' 單窗格顯示對話時，上方要有四個大分頁（在對話上方、不超出視窗）：' + JSON.stringify(m) };
   if (document.documentElement.scrollWidth > W + 1 || document.body.scrollWidth > W + 1) return { ok: false, why: '寬 ' + W + ' 出現橫向捲動：' + JSON.stringify(m) };
   const send = q('.chat-area .composer .aero-btn');
   const cr = chat.getBoundingClientRect();

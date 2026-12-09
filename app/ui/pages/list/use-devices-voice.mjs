@@ -56,7 +56,7 @@ const dragState = () => {
   return { drag, drop, clear: () => { drag.value = ''; drop.over = ''; drop.after = false } }
 }
 
-export function useDevicesVoice({ tab, query, dev, chatQuery, chatRowsPinned, shown, selfHasUpload }) {
+export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPinned, shown, selfHasUpload }) {
     const catSub = key => catSummary(key, {
       devices: visibleRows(deviceTree.value),
       hasUpload: selfHasUpload.value, nowPlayingOn: showNowPlaying.value, accountCount: accounts.state.list.length, accountCurrent: accounts.state.current?.email ?? '',
@@ -75,6 +75,9 @@ export function useDevicesVoice({ tab, query, dev, chatQuery, chatRowsPinned, sh
     // 自動收起鎖定時不改 ui.collapsed（鈕已反灰，這裡再擋一次，鍵盤或程式觸發也一樣）
     const toggleDp = () => { if (sideLocked.value) return; ui.collapsed = toggleCollapsed(ui.collapsed) }
     const backToList = () => { pane.showList = true }
+    // 四個大分頁（階段 3a，#3181）：窄版的對話頁上方也有這一排（和手機一樣在最上面），在那裡點哪一個，除了換分頁，還要回到名單，
+    // 不然名單窗格被隱藏，點了看不到變化。並排或名單在前時，點分頁就只是換分頁（和以前一樣）
+    const pickTop = key => { goTop(key); if (paneOnly.value === 'chat') backToList() }
     // 大幅廣告的網頁（iframe）：--shot 不載入；載入失敗或 5 秒內沒載入完就退回樣板（load 事件才算成功）
     const pageSrc = a => (info.shot || pageFail[a.key] ? '' : adPageUrl(a))
     const pageLoaded = reactive({})
@@ -345,5 +348,5 @@ export function useDevicesVoice({ tab, query, dev, chatQuery, chatRowsPinned, sh
       const missing = otherDeviceNodes().filter(k => !accounts.state.reports[k])
       if (missing.length) void accounts.loadReports(missing)
     }, { immediate: true })
-  return { catSub, view, paneOnly, sideFolded, sideLocked, toggleDp, backToList, pageSrc, pageDone, pageBroken, tabItems, mergedTabs, chatTabMenu, closeChatTabMenu, chatTabMenuPos, openChatTabMenu, tabPinLabel, menuCloseTab, menuCloseOther, menuCloseRight, menuCloseAll, hasIdleTabs, menuCloseIdle, menuTogglePin, chatTabMenuPanel, isChatTabPinned, deviceDrag, deviceDrop, clearDeviceDrag, onDeviceDragStart, onDeviceDragOver, onDeviceDrop, onDeviceTabKey, onTabDragStart, onTabDragEnd, onTabDragOver, onTabDrop, tabDragClass, ttsVoices, sttSt, voiceMsg, sttText, refreshVoice, saveVoice, accounts, usage, agentInstall, reloginFlow, guideHidden, guideMsg, guideRowList, guideOnPartners, guideOnChats, guideReshowPartners, guideReshowChats, guideRechecking, guideRecheck, setGuideHidden, guideAct, guideSite, devicesOpen, deviceMenu, deviceMenuPos, deviceAcct, openDeviceMenu, closeDeviceMenu, openDeviceAcct, deviceMenuSwitch, deviceTree, otherDeviceNodes }
+  return { catSub, view, paneOnly, sideFolded, sideLocked, toggleDp, backToList, pickTop, pageSrc, pageDone, pageBroken, tabItems, mergedTabs, chatTabMenu, closeChatTabMenu, chatTabMenuPos, openChatTabMenu, tabPinLabel, menuCloseTab, menuCloseOther, menuCloseRight, menuCloseAll, hasIdleTabs, menuCloseIdle, menuTogglePin, chatTabMenuPanel, isChatTabPinned, deviceDrag, deviceDrop, clearDeviceDrag, onDeviceDragStart, onDeviceDragOver, onDeviceDrop, onDeviceTabKey, onTabDragStart, onTabDragEnd, onTabDragOver, onTabDrop, tabDragClass, ttsVoices, sttSt, voiceMsg, sttText, refreshVoice, saveVoice, accounts, usage, agentInstall, reloginFlow, guideHidden, guideMsg, guideRowList, guideOnPartners, guideOnChats, guideReshowPartners, guideReshowChats, guideRechecking, guideRecheck, setGuideHidden, guideAct, guideSite, devicesOpen, deviceMenu, deviceMenuPos, deviceAcct, openDeviceMenu, closeDeviceMenu, openDeviceAcct, deviceMenuSwitch, deviceTree, otherDeviceNodes }
 }

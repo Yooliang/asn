@@ -51,6 +51,8 @@ pub enum Finish {
 pub const LOGIN_HEALTHY: &str = "這台電腦的 Claude 目前登入正常，不需要重新登入";
 pub const REFUSE_NOT_INSTALLED: &str = "這台電腦還沒安裝 Claude Code，重新登入不會替你安裝；要安裝請在這台電腦打開「允許從手機安裝並登入」";
 pub const REFUSE_BROKEN: &str = "這台電腦的 Claude Code 看起來壞了，重新登入不會替你重新安裝；請在這台電腦上處理";
+/// 現有的 Claude Code 版本沒能確認（#3238）：不是壞了，所以不重裝、不動現有的檔案；安裝並登入與重新登入都停在這一句
+pub const UNKNOWN_TEXT: &str = "暫時無法確認這台電腦上的 Claude Code，請稍後再試";
 
 impl Finish {
     /// 結果的類別，固定詞，只給 ui.log 用（不帶版本、路徑、網址、授權碼）
@@ -239,7 +241,13 @@ pub fn run_with(s: &Steps, phone: &dyn Phone, report: &dyn Fn(Event)) -> Done {
                 installed: false,
             };
         }
-        existing => {
+        Existing::Unknown(detail) => {
+            // 沒讀完不是壞掉：重裝可能把使用者好好的（甚至自己更新過的）安裝換掉，所以停下來；細節只進 log
+            elog!("現有的 claude.exe 的版本沒能確認，不重新安裝、不動它：{detail}");
+            return Done { finish: Finish::Failed(UNKNOWN_TEXT.to_string()), replaced: None, installed: false };
+        }
+        // 這裡明列兩種：之後再多一種現況，編譯會逼著回來決定它該不該重裝
+        existing @ (Existing::Missing | Existing::Broken(..)) => {
             if let Existing::Broken(k, detail) = &existing {
                 // 原因不丟掉：寫 log、進度事件、結果都帶到
                 elog!("現有的 claude.exe 不能用，將重新安裝官方版（{k:?}）：{detail}");
@@ -314,6 +322,10 @@ pub fn run_relogin_with(s: &Steps, phone: &dyn Phone, report: &dyn Fn(Event)) ->
         Existing::Broken(k, detail) => {
             elog!("重新登入：現有的 claude.exe 不能用，不處理（{k:?}）：{detail}");
             return done(Finish::Failed(REFUSE_BROKEN.to_string()));
+        }
+        Existing::Unknown(detail) => {
+            elog!("重新登入：現有的 claude.exe 的版本沒能確認，先不處理：{detail}");
+            return done(Finish::Failed(UNKNOWN_TEXT.to_string()));
         }
     };
     report(Event::Installed(version.clone()));
@@ -395,3 +407,5 @@ fn spawn_round(round: Round, relay: Arc<Relay>, token: TokenFn, relogin_evidence
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod unknown_tests;
