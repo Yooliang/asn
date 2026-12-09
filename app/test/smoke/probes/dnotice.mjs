@@ -1,9 +1,10 @@
 // 冒煙探測「電腦版通知頁籤檢查」（probe.dnotice）。test/smoke/probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
-import { NO_SCROLL_GUARD_JS, NO_SCROLL_JS, SHOWN_JS, SLEEP_JS, TOP_TABS_ORDER_GUARD_JS } from '../smoke-probe-js.mjs'
+import { LIST_SHOWN_JS, NO_SCROLL_GUARD_JS, NO_SCROLL_JS, SHOWN_JS, SLEEP_JS, TOP_TABS_ORDER_GUARD_JS } from '../smoke-probe-js.mjs'
 
 export const dnoticeProbeSource = ({ dnotice }) => `(async () => {
   ${SLEEP_JS}
   ${SHOWN_JS}
+  ${LIST_SHOWN_JS}
   const mode = ${JSON.stringify(dnotice)}, W = window.innerWidth;
   ${NO_SCROLL_JS}
   const badge = () => { const c = document.querySelector('.top-tabs .ttab-notice .rtab-count'); return c ? c.textContent.trim() : '' };
@@ -55,14 +56,14 @@ export const dnoticeProbeSource = ({ dnotice }) => `(async () => {
   if (badge() !== '3') return { ok: false, why: '點開一則後未讀數應剩 3，實際：' + (badge() || '沒有') };
   if (mode === 'narrow') {
     const list = document.querySelector('.shell > .list-pane');
-    if (shown(list)) return { ok: false, why: '窄視窗點開通知後應只顯示右邊' };
+    if (listShown(list)) return { ok: false, why: '窄視窗點開通知後應只顯示右邊' };   // 名單窗格上方的四個大分頁會留著（階段 3a），所以看名單本身
     const back = document.querySelector('.chat-area .pane-back');
     if (!shown(back) || back.textContent.replace(/\\s+/g, '') !== '‹通知') return { ok: false, why: '返回鈕應寫「‹ 通知」，實際：' + (back ? back.textContent.trim() : '沒有') };
     back.click(); await sleep(400);
-    if (!shown(list) || !document.querySelector('.notice-list')) return { ok: false, why: '按返回後應回到通知清單' };
+    if (!listShown(list) || !document.querySelector('.notice-list')) return { ok: false, why: '按返回後應回到通知清單' };
     if (!noScroll()) return { ok: false, why: '通知清單單獨顯示時出現橫向捲動' };
     document.querySelector('.notice-list .nt-row').click(); await sleep(400);
-    if (shown(list) || !shown(document.querySelector('.notice-pane'))) return { ok: false, why: '再點一次應切回右邊的通知內容' };
+    if (listShown(list) || !shown(document.querySelector('.notice-pane'))) return { ok: false, why: '再點一次應切回右邊的通知內容' };
   }
   return noScroll() ? { ok: true, why: '' } : { ok: false, why: '點開後出現橫向捲動：' + document.documentElement.scrollWidth };
 })()`

@@ -13,6 +13,8 @@ export const VIS_OFFSET_JS = `const vis = e => e && e.offsetParent !== null;`
 export const VIS_RECT_JS = `const vis = e => e && e.getClientRects().length > 0;`
 export const VIS_SEL_JS = `const vis = sel => [...document.querySelectorAll(sel)].filter(e => e.getClientRects().length > 0);`
 export const SHOWN_JS = `const shown = e => { if (!e) return false; const r = e.getBoundingClientRect(); return getComputedStyle(e).display !== 'none' && r.width > 0 && r.height > 0 };`
+// 名單窗格有沒有露出「名單」本身：窄版的對話頁（階段 3a）上方會留著名單窗格裡的四個大分頁，所以不能只看名單窗格自己看不看得到。要先有 SHOWN_JS
+export const LIST_SHOWN_JS = `const listShown = l => !!l && shown(l.querySelector('.body'));`
 export const SHOWN_SEL_JS = `const shown = sel => [...document.querySelectorAll(sel)].filter(e => e.offsetParent !== null);`
 
 // ─── 取文字 ───

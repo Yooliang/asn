@@ -131,8 +131,13 @@ html.toast-page,html.toast-page body{background:transparent}
 .shell > .list-pane{min-width:0}
 .shell.merged > .list-pane{flex:none;width:300px}
 /* 窄視窗（寬度 < SINGLE_PANE_BELOW，見 lib/roster/merge.mjs）：一次只顯示一個窗格，顯示的那個佔滿整個寬度 */
-.shell.only-list > .chat-area,.shell.only-chat > .list-pane{display:none}
+.shell.only-list > .chat-area{display:none}
 .shell.merged.only-list > .list-pane{flex:1;width:auto}
+/* 窄版的對話頁（階段 3a，#3181）：名單窗格縮成只剩上方四個大分頁（和手機一樣在最上面），下面是對話；
+   點分頁會回到名單（use-devices-voice.mjs 的 pickTop）。名單窗格裡其餘的東西照舊藏起來，分頁列只有這一份，不另寫第二份 */
+.shell.only-chat{flex-direction:column;gap:0}
+.shell.merged.only-chat > .list-pane{flex:none;width:auto}
+.shell.only-chat > .list-pane > :not(.top-tabs){display:none}
 .pane-back{flex:none;align-self:center;height:26px;margin-right:4px;padding:0 10px 0 7px;border:1px solid rgba(40,80,130,.45);border-radius:5px;background:linear-gradient(#e4f0fc,#c4dbf2);color:var(--title-fg);font:inherit;font-weight:600;cursor:pointer}
 .pane-back:hover{background:linear-gradient(#f4faff,#d3e6f8)}
 .pane-back:focus-visible{outline:2px solid #1a6fb5;outline-offset:1px}
