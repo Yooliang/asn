@@ -53,6 +53,38 @@ pub enum Status {
     None,
 }
 
+/// 額度讀不到的原因（#3196）：隨帳號回報送給後台，手機帳號頁據此對該台寫白話原因。
+/// 和 `Status` 不同：`Status::Unavailable` 把逾時、5xx、連不上都併成一個，畫面分不出「逾時」；這裡留下逾時。
+/// 沿用 `HttpFail` 的分類（`fail_of`），沒有第二份分類程式
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum QuotaFail {
+    Timeout,
+    RateLimited,
+    LoginExpired,
+    Unavailable,
+}
+
+impl QuotaFail {
+    /// 回報的線上寫法（後台只認這四個值）
+    pub fn wire(self) -> &'static str {
+        match self {
+            QuotaFail::Timeout => "timeout",
+            QuotaFail::RateLimited => "rate_limited",
+            QuotaFail::LoginExpired => "login_expired",
+            QuotaFail::Unavailable => "unavailable",
+        }
+    }
+}
+
+fn fail_of(f: HttpFail) -> QuotaFail {
+    match f {
+        HttpFail::Unauthorized => QuotaFail::LoginExpired,
+        HttpFail::RateLimited => QuotaFail::RateLimited,
+        HttpFail::Timeout => QuotaFail::Timeout,
+        HttpFail::Server(_) | HttpFail::Status(_) | HttpFail::Other => QuotaFail::Unavailable,
+    }
+}
+
 /// 一輪讀取的結果。`windows` 只有 `Ok` 時有內容
 #[derive(Clone, Debug, PartialEq)]
 pub struct State {
@@ -63,14 +95,27 @@ pub struct State {
     /// 這一輪帳號資料查詢有回應時，回應裡的訂閱欄位（#1646 拆項 C）；查詢沒回應（逾時、401、沒登入）就是 None＝不明。
     /// 只留在記憶體給拆項 E 用，不進 `view()`（畫面）也不進回報
     pub org: Option<OrgInfo>,
+    /// 這一輪讀不到的原因（#3196）；讀到了、沒登入都是 None。由背景迴圈在失敗時補上（`tick_at`）
+    pub fail: Option<QuotaFail>,
+    /// 這個帳號最後一次成功讀到額度的時間（毫秒）。失敗的那一輪由 `set_state` 從上一筆（同一個帳號）帶過來，不被失敗洗掉
+    pub last_ok_ms: Option<i64>,
+}
+
+/// 這台目前登入帳號「額度讀不到」的回報內容（#3196）：隨帳號回報帶給後台，恢復後就不再帶
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FailReport {
+    pub email: String,
+    pub fail: QuotaFail,
+    /// 最後一次成功讀到的時間（毫秒）；這次執行後還沒成功過就沒有
+    pub ok_at_ms: Option<i64>,
 }
 
 impl State {
     fn none(email: Option<String>) -> State {
-        State { email, status: Status::None, read_at: None, windows: vec![], org: None }
+        State { email, status: Status::None, read_at: None, windows: vec![], org: None, fail: None, last_ok_ms: None }
     }
     fn failed(email: &str, status: Status) -> State {
-        State { email: Some(email.to_string()), status, read_at: None, windows: vec![], org: None }
+        State { email: Some(email.to_string()), status, read_at: None, windows: vec![], org: None, fail: None, last_ok_ms: None }
     }
     /// 這一輪的訂閱狀態；沒有回應過就是不明
     pub fn sub(&self) -> Sub {
@@ -236,7 +281,7 @@ pub fn read_round(home: &Path, now_ms: i64, net: &dyn Net, busy: &dyn Fn() -> bo
         // 介面變了或回應不齊：照實顯示讀不到，不補 0
         return failed(Status::Unavailable, HttpFail::Other);
     }
-    Ok((State { email: Some(email), status: Status::Ok, read_at: Some(iso_secs(now_ms)), windows, org }, None))
+    Ok((State { email: Some(email), status: Status::Ok, read_at: Some(iso_secs(now_ms)), windows, org, fail: None, last_ok_ms: Some(now_ms) }, None))
 }
 
 // ---------- 除錯用：只印回應的欄位結構 ----------
@@ -346,8 +391,13 @@ pub fn profile_shape_report(home: &Path, now_ms: i64, net: &dyn Net) -> String {
 static STATE: Mutex<Option<State>> = Mutex::new(None);
 static KICKS: AtomicU64 = AtomicU64::new(0);
 
-fn set_state(s: State) {
-    *STATE.lock().unwrap_or_else(|e| e.into_inner()) = Some(s);
+fn set_state(mut s: State) {
+    let mut g = STATE.lock().unwrap_or_else(|e| e.into_inner());
+    // 失敗一次不能洗掉「最後成功時間」：同一個帳號就從上一筆帶過來（換了帳號或沒登入就不帶，免得拿 A 的時間說 B）
+    if s.last_ok_ms.is_none() && s.email.is_some() {
+        s.last_ok_ms = g.as_ref().filter(|p| p.email == s.email).and_then(|p| p.last_ok_ms);
+    }
+    *g = Some(s);
 }
 
 /// 切換帳號之後叫一聲：背景迴圈立刻查一次（不等退避、不等 10 分鐘）
@@ -389,6 +439,20 @@ pub fn claude_subscription(home: &Path) -> (Sub, Option<String>, Option<String>)
         }
         _ => (Sub::Unknown, None, None),
     }
+}
+
+/// 這台目前登入帳號「額度讀不到」的原因與最後成功時間（#3196，給帳號回報帶出去）。
+/// 記著的那一筆要屬於現在登入的帳號、而且最近一輪是讀不到才有；讀到了、還沒讀過、換了帳號、沒登入都回 None（畫面當作正常）。
+/// 「這一輪沒查」（切換中等）不改狀態，所以維持上一輪的結果
+pub fn report_fail(home: &Path, now_ms: i64) -> Option<FailReport> {
+    let email = claude_accounts::current_email(home)?;
+    let s = STATE.lock().unwrap_or_else(|e| e.into_inner()).clone()?;
+    if s.email.as_deref() != Some(email.as_str()) {
+        return None;
+    }
+    // 電腦時鐘被往前撥過：最後成功時間比現在晚就不帶（只寫原因）
+    let ok_at_ms = s.last_ok_ms.filter(|t| *t <= now_ms + FUTURE_MS);
+    Some(FailReport { email, fail: s.fail?, ok_at_ms })
 }
 
 /// 隨帳號回報送出的額度窗（email → 窗）：只有剛讀到（Ok）、還在 `KEEP_MS` 內、而且屬於現在登入帳號的才送
@@ -488,14 +552,18 @@ impl Loop {
             }
             Ok((state, None)) => {
                 self.gate.success(now_ms);
-                self.logged = None;
+                // 讀不到之後又讀到了：記一行恢復（#3196），事後才分得出「恢復」還是「一直逾時」；沒登入不算恢復
+                if self.logged.take().is_some() && state.status == Status::Ok {
+                    log("額度讀取 Claude：已恢復".to_string());
+                }
                 self.skips.clear();
                 self.no_login_mark = (state.email.is_none()).then_some(mark);
                 self.watch_sub(&state, log);
                 set_state(state);
                 true
             }
-            Ok((state, Some(f))) => {
+            Ok((mut state, Some(f))) => {
+                state.fail = Some(fail_of(f));
                 let failure = if f == HttpFail::Unauthorized { Failure::Auth } else { Failure::Other(fail_text(f).into()) };
                 // 登入過期用憑證檔的記號：檔案變了才再試；其他失敗指數退避（上限 6 小時）
                 self.gate.failure(&failure, now_ms, mark);
@@ -530,3 +598,6 @@ mod tests;
 #[path = "claude_quota/stall_tests.rs"]
 #[cfg(test)]
 mod stall_tests;
+#[path = "claude_quota/fail_tests.rs"]
+#[cfg(test)]
+mod fail_tests;

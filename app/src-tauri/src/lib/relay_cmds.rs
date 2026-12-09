@@ -207,5 +207,7 @@ pub(super) async fn collect_and_report(relay: Arc<Relay>, work_dir: std::path::P
     })
     .await
     .unwrap_or((None, claude_accounts::Sub::Unknown));
-    acct_remote::report(relay.as_ref(), &list, codex.as_ref(), &quotas, &grok, &codex_windows, &gemini, login_failed, sub, write).await
+    // 額度讀不到的原因與最後成功時間（#3196）：讀得到就是 None，回報跟以前一樣；手機帳號頁據此對這一台寫白話原因
+    let quota_fail = tauri::async_runtime::spawn_blocking(|| claude_quota::report_fail(&claude_accounts::claude_home(), heartbeat::now_ms() as i64)).await.unwrap_or(None);
+    acct_remote::report(relay.as_ref(), &list, codex.as_ref(), &quotas, &grok, &codex_windows, &gemini, login_failed, sub, quota_fail.as_ref(), write).await
 }

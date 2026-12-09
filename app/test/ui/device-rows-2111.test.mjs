@@ -9,6 +9,7 @@ import { renderToString as ssrRender } from 'vue/server-renderer'
 const renderToString = async app => (await ssrRender(app)).replace(/<!--\[-->|<!--\]-->/g, '')
 import { SettingsPanel } from '../../ui/lib/settings/settings-panel.mjs'
 import { DEVICE_BLOCK_REASON, DEVICE_ROW_TEXT, accountDeviceRows, accountInUse, rosterView } from '../../ui/lib/account/account-roster.mjs'
+import { QUOTA_LINES } from '../../ui/lib/account/account-quota.mjs'
 import { ACCT_SWITCH_REASON } from '../../ui/lib/mobile/mobile-acct.mjs'
 import { styleCss } from '../helpers/ui-css.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
@@ -155,4 +156,125 @@ test('#2111 手機 Claude 卡：後台說手機（P）在用、手機設備樹�
   assert.deepEqual(accountDeviceRows([phone], 'claude', 'me@example.com', [{ node: 'P', label: '手機（P）', current: false }], { vendors: ['claude'] }), [])
   const has = dev('P', '手機（P）', [claude([acc('me@example.com'), acc(OTHER)])], { self: true, kind: '手機' })
   assert.deepEqual(brief(accountDeviceRows([has], 'claude', 'me@example.com', [], { vendors: ['claude'] })), [['P', 'blocked', DEVICE_BLOCK_REASON.phone]])
+})
+
+// ---- #3196 某台電腦額度讀不到：那一台的設備列多一行白話原因與最後成功時間，恢復後自動消失（電腦、手機同一個 accountDeviceRows）----
+// 資料從真的 rosterView 走一遍（後台 nodes[] 的 quota_fail、quota_ok_at → usedOn → 設備列的 quotaNote），不手造 usedOn
+const QH = 3600_000
+const Q_LABELS = { H: '家用機', W: '工作機', V: '備用機' }
+const qNode = (node, over = {}) => ({ node, current: true, reported_at: iso(NOW - QH), ...over })
+const qUsedOn = nodes => rosterView(
+  { now: iso(NOW), accounts: [{ vendor: 'claude', account: MAIL, plan: 'claude_max', windows: [], seen_at: iso(NOW - QH), seen_node: 'W', nodes }] },
+  { nodeLabel: n => Q_LABELS[n] ?? '', now: NOW },
+).vendors[0].accounts[0].usedOn
+const qDevices = (over = {}) => [
+  dev('H', '家用機', [claude([acc(MAIL, true)])], { self: true }),
+  dev('W', '工作機', [claude([acc(MAIL, true)])], over.W),
+  dev('V', '備用機', [claude([acc(MAIL, true)])], over.V),
+]
+const qRows = (nodes, devices = qDevices(), opts = {}) => accountDeviceRows(devices, 'claude', MAIL, qUsedOn(nodes), { now: NOW, ...opts })
+const qRow = (rs, node) => rs.find(r => r.node === node)
+const Q_WANT = Object.freeze({
+  timeout: '額度暫時讀不到（連線逾時，會自動重試）',
+  rate_limited: '額度暫時讀不到（查詢太頻繁，會自動重試）',
+  login_expired: '額度暫時讀不到（登入過期，在那台用這個帳號開一次 Claude 就會恢復）',
+  unavailable: '額度暫時讀不到（Claude 暫時沒有回應，會自動重試）',
+})
+const Q_OLD_KEYS = ['current', 'label', 'look', 'node', 'reason', 'self', 'state']   // 沒有額度問題的設備列在這次修改前就是這幾個欄位
+
+test('#3196 某台帶 quota_fail＋quota_ok_at：只有那一台那一列有原因與「最後成功讀到是 N 小時前」，其他台沒有這個欄位', () => {
+  const rs = qRows([qNode('W', { quota_fail: 'timeout', quota_ok_at: iso(NOW - 3 * QH) }), qNode('V')])
+  assert.equal(qRow(rs, 'W').quotaNote, '額度暫時讀不到（連線逾時，會自動重試），最後成功讀到是 3 小時前')
+  for (const n of ['V', 'H']) assert.ok(!('quotaNote' in qRow(rs, n)), `${n} 沒有回報問題，不該有 quotaNote`)
+  assert.deepEqual(Object.keys(qRow(rs, 'V')).sort(), Q_OLD_KEYS, '沒問題的那台和修改前的欄位完全一樣')
+})
+
+test('#3196 恢復（後台不再帶 quota_fail）：每一列與修改前逐字相同，沒有 quotaNote 這個鍵；帶了又恢復、第二次輸出也乾淨', () => {
+  const failing = qRows([qNode('W', { quota_fail: 'unavailable', quota_ok_at: iso(NOW - QH) }), qNode('V')])
+  assert.ok(qRow(failing, 'W').quotaNote, '前提：出問題時有那一行')
+  const healed = qRows([qNode('W'), qNode('V')])
+  assert.deepEqual(qRow(healed, 'W'), { node: 'W', label: '工作機', self: false, current: true, state: 'current', look: 'current', reason: '' })
+  for (const r of healed) assert.deepEqual(Object.keys(r).sort(), Q_OLD_KEYS)
+  // 後台沒帶、帶空字串、null、false、數字、物件：都當沒有問題
+  for (const v of [undefined, '', null, false, 0, 5, {}, []]) {
+    const rs = qRows([qNode('W', { quota_fail: v, quota_ok_at: iso(NOW - QH) })])
+    assert.ok(!('quotaNote' in qRow(rs, 'W')), `quota_fail=${JSON.stringify(v)} 不該出現那一行`)
+  }
+  // 只帶了 quota_ok_at、沒有 quota_fail：不算有問題
+  assert.ok(!('quotaNote' in qRow(qRows([qNode('W', { quota_ok_at: iso(NOW - QH) })]), 'W')))
+})
+
+test('#3196 四種 quota_fail 各自的白話原因；畫面上不放代碼、狀態碼；後台出現沒見過的字串時寫最後一種（其他）', () => {
+  for (const [code, want] of Object.entries(Q_WANT)) {
+    const rs = qRows([qNode('W', { quota_fail: code })])
+    assert.equal(qRow(rs, 'W').quotaNote, want, code)
+    assert.doesNotMatch(qRow(rs, 'W').quotaNote, /timeout|rate_limited|login_expired|unavailable|HTTP|\d{3}/, `${code}：不放代碼與狀態碼`)
+  }
+  assert.equal(qRow(qRows([qNode('W', { quota_fail: 'brand_new_reason' })]), 'W').quotaNote, Q_WANT.unavailable, '之後後台多一種原因、這邊還沒跟上：照樣告訴使用者讀不到')
+  // 文案只從 QUOTA_LINES 引用（頁面不各寫一次）
+  assert.deepEqual(Object.values(Q_WANT).sort(), [QUOTA_LINES.failTimeout, QUOTA_LINES.failRateLimited, QUOTA_LINES.failLoginExpired, QUOTA_LINES.failUnavailable].sort())
+})
+
+test('#3196 沒有 quota_ok_at（或解析不了）：只寫原因，不寫最後成功時間', () => {
+  for (const at of [undefined, null, '', 'not-a-time', 123]) {
+    const rs = qRows([qNode('W', { quota_fail: 'rate_limited', quota_ok_at: at })])
+    assert.equal(qRow(rs, 'W').quotaNote, Q_WANT.rate_limited, `quota_ok_at=${JSON.stringify(at)}`)
+  }
+})
+
+test('#3196 最後成功時間的說法：分鐘、小時、天（失敗退避最長 6 小時，久了才會到「N 天前」）', () => {
+  const note = ms => qRow(qRows([qNode('W', { quota_fail: 'timeout', quota_ok_at: iso(NOW - ms) })]), 'W').quotaNote
+  assert.equal(note(30 * 60_000), '額度暫時讀不到（連線逾時，會自動重試），最後成功讀到是 30 分鐘前')
+  assert.equal(note(6 * QH), '額度暫時讀不到（連線逾時，會自動重試），最後成功讀到是 6 小時前')
+  assert.equal(note(2 * 24 * QH), '額度暫時讀不到（連線逾時，會自動重試），最後成功讀到是 2 天前')
+})
+
+test('#3196 時間跟著呼叫時的現在走（opts.now）：同一筆資料過了兩小時，重畫就變成「5 小時前」', () => {
+  const nodes = [qNode('W', { quota_fail: 'timeout', quota_ok_at: iso(NOW - 3 * QH) })]
+  assert.match(qRow(qRows(nodes), 'W').quotaNote, /3 小時前$/)
+  assert.match(qRow(qRows(nodes, qDevices(), { now: NOW + 2 * QH }), 'W').quotaNote, /5 小時前$/)
+})
+
+test('#3196 離線中的設備列不加原因（離線就是離線，不拿舊回報說話）：設備樹說離線、或對方 ASN 沒開都一樣', () => {
+  const nodes = [qNode('W', { quota_fail: 'timeout', quota_ok_at: iso(NOW - QH) }), qNode('V', { quota_fail: 'timeout', quota_ok_at: iso(NOW - QH) })]
+  const rs = qRows(nodes, qDevices({ W: { online: false }, V: { vendors: [claude([acc(MAIL, true)], { switchHint: '對方電腦的 ASN 沒有在線，無法切換' })] } }))
+  for (const n of ['W', 'V']) {
+    assert.equal(qRow(rs, n).state, 'offline', `前提：${n} 是離線中`)
+    assert.ok(!('quotaNote' in qRow(rs, n)), `${n} 離線中不加原因`)
+  }
+})
+
+test('#3196 能切換的、不能切換的、切換中的列也一樣有原因（不管按鈕是哪一種）', () => {
+  const sw = [dev('W', '工作機', [claude([acc(MAIL, false), acc(OTHER, true)], { switchable: true })])]
+  const bad = [qNode('W', { current: false, quota_fail: 'timeout' })]
+  assert.deepEqual(brief(qRows(bad, sw)), [['W', 'switch', '']])
+  assert.equal(qRow(qRows(bad, sw), 'W').quotaNote, Q_WANT.timeout)
+  assert.equal(qRow(qRows(bad, sw, { switchingNode: 'W' }), 'W').quotaNote, Q_WANT.timeout, '切換中…')
+  const blocked = [dev('W', '工作機', [claude([acc(MAIL, false)])])]
+  assert.equal(qRow(qRows(bad, blocked), 'W').state, 'blocked')
+  assert.equal(qRow(qRows(bad, blocked), 'W').quotaNote, Q_WANT.timeout)
+})
+
+test('#3196 登入過期（login_expired）：這一列已經寫了「登入已失效」就不重複；其他原因照寫；沒寫登入失效的列照寫', () => {
+  const lostDev = over => [dev('W', '工作機', [claude([acc(MAIL, true, { loginFailed: true })], { relogin: { kind: 'remote' }, ...over })])]
+  const expired = qRows([qNode('W', { quota_fail: 'login_expired', quota_ok_at: iso(NOW - QH) })], lostDev())
+  assert.equal(qRow(expired, 'W').loginFailed, true, '前提：這一列有「登入已失效」')
+  assert.equal(qRow(expired, 'W').reason, '登入已失效')
+  assert.ok(!('quotaNote' in qRow(expired, 'W')), '登入已失效的列不再重複寫登入過期')
+  // 現在沒辦法從這裡替那台重新登入（寫「到那台重新登入」）的那種寫法也是同一個規則
+  const elsewhere = qRows([qNode('W', { quota_fail: 'login_expired' })], lostDev({ relogin: undefined }))
+  assert.ok(qRow(elsewhere, 'W').reason.includes('登入已失效'))
+  assert.ok(!('quotaNote' in qRow(elsewhere, 'W')))
+  // 其他原因在登入失效的列上照寫（那是另一件事）
+  const timeout = qRows([qNode('W', { quota_fail: 'timeout' })], lostDev())
+  assert.equal(qRow(timeout, 'W').quotaNote, Q_WANT.timeout)
+  // 設備樹沒說這一列登入失效（只有後台說額度的登入過期）：照寫
+  const fine = qRows([qNode('W', { quota_fail: 'login_expired' })])
+  assert.equal(qRow(fine, 'W').quotaNote, Q_WANT.login_expired)
+})
+
+test('#3196 設備樹還沒有這台的回報、只有後台說它用過這個帳號（沒有廠牌資料）：也能畫出原因', () => {
+  const rs = qRows([qNode('W', { current: false, quota_fail: 'rate_limited' })], [dev('W', '工作機', [])])
+  assert.equal(qRow(rs, 'W').state, 'blocked')
+  assert.equal(qRow(rs, 'W').quotaNote, Q_WANT.rate_limited)
 })

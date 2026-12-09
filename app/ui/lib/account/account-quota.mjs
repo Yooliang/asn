@@ -55,4 +55,12 @@ export const QUOTA_LINES = Object.freeze({
   loginExpired: '登入過期，用這個帳號開一次 Claude 就會恢復',
   rateLimited: '查詢太頻繁，稍後再試',
   unavailable: '暫時查不到',
+  // 某一台電腦讀不到額度時，那一台的設備列多一行的字（#3196；電腦與手機同一份，由 account-roster.mjs 的 accountDeviceRows 組成 quotaNote）。
+  // 前四句各自說原因與接下來會怎樣（會自己重試，或使用者要做什麼）；有最後成功的時間時，後面接「，最後成功讀到是 N 小時前」。
+  // 登入過期這句是從別台看的（出現在那一台的設備列上），所以要寫「在那台」；上面 loginExpired 是看自己這台，不寫「那台」，兩句不共用
+  failTimeout: '額度暫時讀不到（連線逾時，會自動重試）',
+  failRateLimited: '額度暫時讀不到（查詢太頻繁，會自動重試）',
+  failLoginExpired: '額度暫時讀不到（登入過期，在那台用這個帳號開一次 Claude 就會恢復）',
+  failUnavailable: '額度暫時讀不到（Claude 暫時沒有回應，會自動重試）',
+  lastOk: '最後成功讀到是',
 })

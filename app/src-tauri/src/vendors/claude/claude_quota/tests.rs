@@ -3,23 +3,23 @@ use super::*;
 use std::sync::{Arc, Mutex as StdMutex};
 
 // 2026-10-24T12:00:00Z
-const NOW: i64 = 1_792_843_200_000;
+pub(super) const NOW: i64 = 1_792_843_200_000;
 const TOKEN: &str = "FAKE-ACCESS-SENTINEL-7f3a91";
 const REFRESH: &str = "FAKE-REFRESH-SENTINEL-9c1d44";
 const ERR_BODY: &str = "SECRET-ERROR-BODY-5e5e";
 
 /// 會碰全域狀態（最近一次的讀取狀態）的測試排隊跑
-static GUARD: StdMutex<()> = StdMutex::new(());
+pub(super) static GUARD: StdMutex<()> = StdMutex::new(());
 
 fn cred_json(expires_at: i64) -> String {
     json!({ "claudeAiOauth": { "accessToken": TOKEN, "refreshToken": REFRESH, "expiresAt": expires_at, "subscriptionType": "max" } }).to_string()
 }
 
-fn login(h: &Path, email: &str) {
+pub(super) fn login(h: &Path, email: &str) {
     std::fs::write(h.join(".claude.json"), json!({ "oauthAccount": { "accountUuid": "u-1", "emailAddress": email } }).to_string()).unwrap();
 }
 
-fn home(email: &str, expires_at: i64) -> tempfile::TempDir {
+pub(super) fn home(email: &str, expires_at: i64) -> tempfile::TempDir {
     let d = tempfile::tempdir().unwrap();
     std::fs::create_dir_all(d.path().join(".claude")).unwrap();
     std::fs::write(claude_accounts::cred_path(d.path()), cred_json(expires_at)).unwrap();
@@ -31,13 +31,13 @@ fn http(status: &str, body: &str) -> String {
     format!("HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len())
 }
 
-struct Fake {
-    net: HttpNet,
+pub(super) struct Fake {
+    pub(super) net: HttpNet,
     hits: Arc<StdMutex<Vec<String>>>,
 }
 
 impl Fake {
-    fn count(&self) -> usize {
+    pub(super) fn count(&self) -> usize {
         self.hits.lock().unwrap().len()
     }
     fn requests(&self) -> String {
@@ -46,7 +46,7 @@ impl Fake {
 }
 
 /// 本機假伺服器：依路徑回 profile／usage 的假回應，記下收到的請求
-fn serve(profile: String, usage: String) -> Fake {
+pub(super) fn serve(profile: String, usage: String) -> Fake {
     use std::io::{Read, Write};
     let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let base = format!("http://{}", l.local_addr().unwrap());
@@ -66,11 +66,11 @@ fn serve(profile: String, usage: String) -> Fake {
     Fake { net: HttpNet::at(&format!("{base}/api/oauth/profile"), &format!("{base}/api/oauth/usage")), hits }
 }
 
-fn profile_ok(email: &str) -> String {
+pub(super) fn profile_ok(email: &str) -> String {
     http("200 OK", &json!({ "account": { "uuid": "u-1", "email": email }, "organization": { "uuid": "o" } }).to_string())
 }
 
-fn usage_ok() -> String {
+pub(super) fn usage_ok() -> String {
     http(
         "200 OK",
         &json!({
@@ -82,7 +82,7 @@ fn usage_ok() -> String {
     )
 }
 
-fn idle() -> bool {
+pub(super) fn idle() -> bool {
     false
 }
 
@@ -217,7 +217,7 @@ fn 查的過程中切換進行到一半_這輪的數字不記() {
 }
 
 // ---------- 排程：10 分鐘、切換後立刻、失敗退避不加速 ----------
-fn lines() -> (Arc<StdMutex<Vec<String>>>, impl Fn(String) + Sync) {
+pub(super) fn lines() -> (Arc<StdMutex<Vec<String>>>, impl Fn(String) + Sync) {
     let v = Arc::new(StdMutex::new(vec![]));
     let w = v.clone();
     (v, move |s: String| w.lock().unwrap().push(s))

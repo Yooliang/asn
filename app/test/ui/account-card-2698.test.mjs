@@ -22,7 +22,7 @@ const rosterOf = (windows, over = {}) => ({ now: iso(NOW), accounts: [{ vendor: 
   nodes: [{ node: 'W', current: true, reported_at: iso(NOW) }, { node: 'H', current: true, reported_at: iso(NOW) }], ...over }] })
 const cardOf = (windows, over, devs = devices()) => {
   const acct = rosterView(rosterOf(windows, over), { nodeLabel: n => NAMES[n] ?? '', now: NOW }).vendors[0].accounts[0]
-  return { vendor: 'claude', acct, rows: accountDeviceRows(devs, 'claude', MAIL, acct.usedOn), loginLost: false }
+  return { vendor: 'claude', acct, rows: accountDeviceRows(devs, 'claude', MAIL, acct.usedOn, { now: NOW }), loginLost: false }
 }
 const TWO = [win('five_hour', 66, 3, 4), win('weekly', 48, 60, 10)]
 const NOT_ON_H = { nodes: [{ node: 'W', current: true, reported_at: iso(NOW) }, { node: 'H', current: false, reported_at: iso(NOW) }] }   // 後台說 H 這台目前不是用這個帳號（才會出現「切換」）
@@ -285,4 +285,86 @@ test('#2698 卡片識別與狀態照舊（給截圖與冒煙探測用）', () =>
     assert.equal(li.getAttribute('data-status'), 'normal')
   })
   withCard({ ...cardOf(TWO), loginLost: true }, m => assert.equal(m.find('li.asn-acct').getAttribute('data-status'), 'lost'))
+})
+
+// ---- #3196 某台電腦額度讀不到：那一台的設備列多一行白話原因與最後成功時間，恢復後自動消失 ----
+const FAIL_H = { nodes: [{ node: 'W', current: true, reported_at: iso(NOW) }, { node: 'H', current: true, reported_at: iso(NOW), quota_fail: 'rate_limited', quota_ok_at: iso(NOW - 2 * H) }] }
+const FAIL_NOTE = '額度暫時讀不到（查詢太頻繁，會自動重試），最後成功讀到是 2 小時前'
+const noteRows = m => m.findAll('.asn-acct-devrow').filter(r => r.querySelector('.asn-acct-quotafail'))
+
+test('#3196 只有回報了問題的那一列有說明：一般小字（不是紅字、不是狀態框），在名稱與鈕那一行的下面；電腦與手機標記逐字相同', () => {
+  for (const layout of ['split', 'stack']) withCard(cardOf(TWO, FAIL_H), m => {
+    const notes = m.findAll('.asn-acct-quotafail')
+    assert.equal(notes.length, 1, `${layout}：只有 H 這一列`)
+    assert.equal(notes[0].textContent, FAIL_NOTE)
+    const row = notes[0].closest('.asn-acct-devrow')
+    assert.equal(row.querySelector('.asn-acct-devlabel').textContent, '30家用')
+    assert.ok(notes[0].previousElementSibling.classList.contains('asn-acct-dev'), '緊接在「名稱＋鈕」那一行後面，不擠進名稱欄')
+    assert.ok(notes[0].parentElement === row, '說明是設備列的直接子元素')   // 不用 assert.equal 比元素：失敗時 node 會把整個 DOM 印出來，吃掉幾十 GB 記憶體
+    assert.equal(notes[0].getAttribute('class'), 'asn-acct-quotafail', '一般說明：不帶紅字（autostart-blocked）、失敗色（fail）等 class')
+    assert.equal(notes[0].getAttribute('role'), null, '不是狀態框、不會被讀屏當成即時通知')
+    const w = m.findAll('.asn-acct-devrow').find(r => r.textContent.includes('工作機'))
+    assert.ok(!w.querySelector('.asn-acct-quotafail'), '沒有問題的那台完全沒有')
+    assert.ok(row.querySelector('.dv-devbtn'), '那一列的鈕還在')
+  }, layout)
+  const html = layout => withCard(cardOf(TWO, FAIL_H), m => m.container.innerHTML.replace(/is-(split|stack)/g, 'is-X').replace(/<!--[\s\S]*?-->/g, ''), layout)
+  assert.equal(html('split'), html('stack'))
+})
+
+test('#3196 恢復（後台不再帶 quota_fail）：說明整行消失，卡片其餘部分與沒出過問題時一模一樣', () => {
+  const clean = { nodes: FAIL_H.nodes.map(({ node, current, reported_at }) => ({ node, current, reported_at })) }
+  const shown = withCard(cardOf(TWO, FAIL_H), m => m.container.innerHTML.replace(/<!--[\s\S]*?-->/g, ''))
+  const healed = withCard(cardOf(TWO, clean), m => m.container.innerHTML.replace(/<!--[\s\S]*?-->/g, ''))
+  const never = withCard(cardOf(TWO), m => m.container.innerHTML.replace(/<!--[\s\S]*?-->/g, ''))
+  assert.ok(shown.includes('asn-acct-quotafail'))
+  assert.ok(!healed.includes('asn-acct-quotafail') && !healed.includes('額度暫時讀不到'))
+  assert.equal(healed, never, '恢復後的標記與從沒出過問題時逐字相同')
+  assert.equal(shown.replace(/<small class="asn-acct-quotafail">[^<]*<\/small>/, ''), never, '出問題時只多了那一行，其餘不動')
+})
+
+test('#3196 額度只標最後讀到的那台：另一台出問題，「N 天前」小標籤還在原來那台，沒有搬家', () => {
+  withCard(cardOf(TWO, FAIL_H), m => {
+    const ages = m.findAll('.asn-acct-age')
+    assert.equal(ages.length, 1)
+    assert.equal(ages[0].closest('.asn-acct-dev').querySelector('.asn-acct-devlabel').textContent, '30家用', 'TWO 的額度是 H 讀的，H 自己讀不到時照舊標在 H')
+  })
+  const onW = { nodes: [{ node: 'W', current: true, reported_at: iso(NOW), quota_fail: 'timeout' }, { node: 'H', current: true, reported_at: iso(NOW) }] }
+  withCard(cardOf(TWO, onW), m => {
+    assert.equal(m.findAll('.asn-acct-age').length, 1)
+    assert.equal(m.find('.asn-acct-age').closest('.asn-acct-dev').querySelector('.asn-acct-devlabel').textContent, '30家用', '出問題的是 W，額度標籤不因此搬到 W')
+    assert.equal(noteRows(m).length, 1)
+    assert.ok(noteRows(m)[0].textContent.includes('工作機'))
+  })
+})
+
+test('#3196 離線中的設備列不加說明：後台舊回報說它讀不到也一樣', () => {
+  const offline = { nodes: [...FAIL_H.nodes, { node: 'F', current: false, reported_at: iso(NOW - 5 * H), quota_fail: 'timeout', quota_ok_at: iso(NOW - 9 * H) }] }
+  withCard(cardOf(TWO, offline), m => {
+    const f = m.findAll('.asn-acct-devrow').find(r => r.textContent.includes('40家用'))
+    assert.equal(f.querySelector('.dv-devbtn').textContent.trim(), DEVICE_ROW_TEXT.offline, '前提：它是離線中')
+    assert.ok(!f.querySelector('.asn-acct-quotafail'), '離線中不加說明')
+    assert.equal(noteRows(m).length, 1, '只有 H')
+  })
+})
+
+test('#3196 這一列已經寫了「登入已失效」：額度的登入過期不再重複寫一遍', () => {
+  const lost = devices({ H: { vendors: [{ key: 'claude', label: 'Claude', reported: true, switchable: true, switchHint: '', relogin: { kind: 'remote' }, accounts: [{ email: MAIL, plan: 'max', current: true, loginFailed: true }] }] } })
+  const nodes = { nodes: [{ node: 'W', current: true }, { node: 'H', current: true, quota_fail: 'login_expired', quota_ok_at: iso(NOW - H) }] }
+  const props = cardOf(TWO, nodes, lost)
+  assert.ok(props.rows.find(r => r.node === 'H').loginFailed, '前提：H 這一列登入失效')
+  withCard({ ...props, loginLost: true }, m => {
+    const row = m.findAll('.asn-acct-devrow').find(r => r.textContent.includes('30家用'))
+    assert.equal(row.querySelector('.asn-acct-reason').textContent, LOGIN_LOST_TEXT.row)
+    assert.ok(!row.querySelector('.asn-acct-quotafail'), '登入已失效的列不重複寫登入過期')
+    assert.ok(!row.textContent.includes('額度暫時讀不到'), '登入已失效的列不另外寫額度讀不到')
+    assert.ok(!row.textContent.includes('登入過期'), '也不寫「登入過期」（這張卡上登入失效那句已經講了）')
+  })
+})
+
+test('#3196 太長的說明在窄螢幕換行、不超出卡片：說明是一個獨立的區塊元素（樣式測試確認會換行）', () => {
+  const long = { nodes: [{ node: 'W', current: true }, { node: 'H', current: true, quota_fail: 'rate_limited', quota_ok_at: iso(NOW - 2 * 24 * H) }] }
+  for (const layout of ['split', 'stack']) withCard(cardOf(TWO, long), m => {
+    assert.equal(m.find('.asn-acct-quotafail').textContent, '額度暫時讀不到（查詢太頻繁，會自動重試），最後成功讀到是 2 天前')
+    assert.ok(m.find('.asn-acct-devs').contains(m.find('.asn-acct-quotafail')), '在右欄設備列裡面')
+  }, layout)
 })

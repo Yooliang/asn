@@ -89,7 +89,7 @@ use super::*;
 
 const U: &str = "11111111-2222-3333-4444-555555555555";
 
-fn acct(email: &str, current: bool) -> AccountInfo {
+pub(super) fn acct(email: &str, current: bool) -> AccountInfo {
     AccountInfo { email: email.into(), plan: "max".into(), org: "ORG-SECRET".into(), current, saved: true, login_incomplete: false, usable_at_ms: None, plan_from: "" }
 }
 
@@ -296,7 +296,7 @@ fn 指令的廠商只認_claude_與_grok_其他一律拒絕() {
     assert_eq!(row_vendor(&row("claude")), "claude");
 }
 
-fn codex(email: &str, plan: &str, mode: &str) -> CodexLogin {
+pub(super) fn codex(email: &str, plan: &str, mode: &str) -> CodexLogin {
     CodexLogin { email: email.into(), plan: plan.into(), mode: mode.into() }
 }
 

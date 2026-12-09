@@ -112,3 +112,19 @@ test('#2698 舊的額度條、帳號卡樣式從 style-settings.css 與 mobile.c
   for (const keep of ['dv-acct', 'dv-mail', 'dv-side', 'dv-devres', 'dv-devconfirm']) assert.match(ss, new RegExp(`\\.${keep}[{.,]`), `style-settings.css 還要有 .${keep}`)
   for (const keep of ['m-dv-devrow', 'm-dv-dev', 'm-dv-devname']) assert.match(mc, new RegExp(`\\.${keep}[{.,]`), `mobile.css 還要有 .${keep}`)
 })
+
+test('#3196 設備列的「額度讀不到」說明：獨立一行、灰色小字、窄螢幕換行；不用紅字；字從 QUOTA_LINES 來、頁面不各寫一份', () => {
+  const note = rule(partCss, '.asn-acct-quotafail')
+  assert.match(note, /display:block/, '獨立一行，不擠在名稱與鈕的同一行')
+  assert.match(note, /font-size:var\(--fs-1\)/)
+  assert.match(note, /color:var\(--muted\)/, '一般說明，不是失敗色')
+  assert.match(note, /overflow-wrap:anywhere/, '手機窄（約 360px）時整句換行，不超出卡片')
+  assert.ok(!/white-space:\s*nowrap/.test(note) && !/#[0-9a-f]{3,6}/i.test(note), '不鎖單行、不寫死紅色')
+  const card = noMarkupComments(read('ui/parts/account-card.mjs'))
+  assert.match(card, /<small class="asn-acct-quotafail" v-if="b\.quotaNote">\{\{ b\.quotaNote \}\}<\/small>/, '畫面只畫設備列算好的 quotaNote')
+  assert.ok(!card.includes('autostart-blocked'), '紅字 class 只給真的被擋住的錯誤')
+  for (const [name, src] of [['settings-panel.mjs', panel], ['m.html', mhtml], ['account-card.mjs', card]]) assert.ok(!src.includes('額度暫時讀不到') && !src.includes('最後成功讀到'), `${name} 不自己寫這句話`)
+  // 電腦與手機都走同一個設備列函式、同一個元件，不分開寫
+  assert.match(panel, /accountDeviceRows\(/)
+  assert.match(read('ui/pages/m/use-account-switch.mjs'), /accountDeviceRows\(/)
+})
