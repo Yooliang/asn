@@ -10,11 +10,11 @@ fn golden() -> Value {
     serde_json::from_str(include_str!("../../../../../test/golden/op-note-3163.json")).unwrap()
 }
 
-async fn remote(op: &str, new_name: &str, old_backend: bool) -> (Value, Vec<Value>, String) {
+async fn remote(op: &str, typed: &str, old_backend: bool) -> (Value, Vec<Value>, String) {
     let st = Arc::new(Mutex::new(Srv { no_chat_note: old_backend, ..Default::default() }));
     let r = rig_with_server(Opt::default(), st.clone());
     let id = rig_partner(&r, "目標");
-    st.lock().unwrap().ops = vec![json!({ "id": "o1", "name": "目標", "partner_id": id, "op": op, "new_name": new_name, "requested_by": "U1", "created_at": "t" })];
+    st.lock().unwrap().ops = vec![json!({ "id": "o1", "name": "目標", "partner_id": id, "op": op, "new_name": typed,"requested_by": "U1", "created_at": "t" })];
     r.ops.pull().await;
     let res = wait_results(&st, 1).await;
     let notes = st.lock().unwrap().notes.clone();
