@@ -100,7 +100,7 @@ export function useTabsPrefs() {
       const base = withoutNoticeItems(rosterShownGroups(activeFriends(friendsAct.value), o))
       // 已封存的不放進名單，另成最底下一個預設收合的「已封存（N）」群組（同一個分頁與搜尋字）
       const archived = rosterShownGroups(archivedFriends(friendsAct.value), o).flatMap(g => g.items).filter(f => !isNoticeFriend(f))
-      return withArchivedGroup(injectPendingGroups(base, launchPending.value.filter(p => flat || !tab.value || p.node === tab.value)), archived)
+      return withArchivedGroup(injectPendingGroups(base, launchPending.value.filter(p => flat || !tab.value || dims.tabDim !== 'device' || p.node === tab.value)), archived)
     })
     // 畫面上的分組：最上面多一組「未讀」（#3003），不分設備頁籤與分組方式；和紅點同一份 chatAll
     const partnerGroups = computed(() => (isDevice.value ? withUnreadGroup(shown.value, chatAll.value, normalizeSearchQuery(query.value), id => lastWords(core.viewOf(id) ?? [])) : []))

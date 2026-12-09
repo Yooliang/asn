@@ -3,6 +3,7 @@ import test from 'node:test'
 import { MODEL_CATALOG as sharedCatalog } from '../../../shared/launcher-profiles.mjs'
 import { MODEL_CATALOG as uiCatalog, RUN_OPTION_LABEL, customRunOptions } from '../../ui/lib/launch/model-catalog.mjs'
 import { remoteModelRows } from '../../ui/lib/partner/partner-launch-ui.mjs'
+import { groupItems } from '../../ui/lib/roster/dims.mjs'
 import { defaultPartnerName, injectPendingGroups, pendingFriend, resolvePending } from '../../ui/lib/partner/partner.mjs'
 import { bumpRecentCwd, cwdChoices, normalizeLaunchPrefs } from '../../ui/lib/launch/launch-prefs.mjs'
 import { isChatKey } from '../../ui/lib/partner-id.mjs'
@@ -18,11 +19,18 @@ test('預設夥伴名字會遞增', () => {
 })
 
 test('啟動中列會插入名單分組', () => {
-  const groups = [{ key: 'H', label: '家用', items: [] }]
+  const friends = [{ id: 'a', node: 'H', nick: '甲', device: '家用' }]
   const p = pendingFriend({ node: 'H', device: '家用', name: 'Gemini-2', profileId: 'gemini', mode: 'background' })
-  const out = injectPendingGroups(groups, [p])
-  assert.equal(out[0].items[0].pending, true)
-  assert.match(out[0].items[0].psm, /啟動中/)
+  const byDevice = injectPendingGroups(groupItems(friends, 'device', { selfNode: 'H' }), [p])
+  assert.equal(byDevice.length, 1)
+  assert.equal(byDevice[0].items[0].pending, true)
+  assert.match(byDevice[0].items[0].psm, /^開啟中$/)
+  // 預設的分組（活躍度）與依廠商：組鍵不是設備，暫時列照樣要看得到（#3113）
+  for (const dim of ['status', 'engine']) {
+    const out = injectPendingGroups(groupItems(friends, dim, { selfNode: 'H' }), [p])
+    assert.equal(out[0].label, '待處理', dim)
+    assert.equal(out[0].items[0].id, p.id, dim)
+  }
 })
 
 test('啟動中列的鍵是 pending:節點:時間-序號，不是夥伴的鍵（開窗時還沒有代號）', () => {
@@ -80,4 +88,10 @@ test('三條通道（#351 第 1 步）：每個模型都有 term／acp／pi 的�
   assert.equal(by('grok').find(r => r.recommended).key, 'acp', 'Grok 建議內建通道')
   assert.equal(by('pi').find(r => r.recommended).key, 'pi', 'pi 本身建議經 pi')
   assert.equal(by('claude').find(r => r.recommended), undefined, 'Claude 三條都不是「可用」：不標建議（它走自己的視窗加外掛）')
+})
+
+test('分頁不是依設備時，啟動中列不照分頁鍵濾掉（#3113）', async () => {
+  const { readFileSync } = await import('node:fs')
+  const code = readFileSync(new URL('../../ui/pages/list/use-tabs-prefs.mjs', import.meta.url), 'utf8')
+  assert.ok(code.includes("dims.tabDim !== 'device' || p.node === tab.value"))
 })

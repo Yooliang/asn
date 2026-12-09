@@ -16,9 +16,14 @@ impl<R: Runner, F: Fs> TermService<R, F> {
 
     /// 兩種查法共用：`wanted` 挑出要找的夥伴視窗列，回它的終端編號。已結束的窗格不算；活著的不只一個回 `many`
     pub(super) fn live_partner_row(&self, wanted: impl Fn(&Session) -> bool, many: &str) -> Result<String, String> {
+        self.live_row(|s| !s.kind.is_empty() && wanted(s), many)
+    }
+
+    /// 同上，但不限夥伴視窗列（pi 的列沒有種類，見 `open_wait`）
+    pub(super) fn live_row(&self, wanted: impl Fn(&Session) -> bool, many: &str) -> Result<String, String> {
         let hits: Vec<(String, u64, PathBuf, Option<String>)> = {
             let g = self.inner.lock().unwrap();
-            g.sessions.iter().filter(|s| !s.kind.is_empty() && wanted(s)).map(|s| (s.id.clone(), s.pane_id, s.window.sock.clone(), s.exit_nonce.clone())).collect()
+            g.sessions.iter().filter(|s| wanted(s)).map(|s| (s.id.clone(), s.pane_id, s.window.sock.clone(), s.exit_nonce.clone())).collect()
         };
         if hits.is_empty() {
             return Err("這位夥伴不是 ASN 開的視窗，這裡看不到畫面".into());
