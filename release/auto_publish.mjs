@@ -21,6 +21,7 @@ import { enqueuePending } from './post_pending.mjs'
 import { POST_FAILED_FIXED, PENDING_WRITE_FAILED_FIXED, SEND_TIMEOUT_MS, READ_TIMEOUT_MS } from './post_pending_rules.mjs'
 import { runPostPending } from './post_pending_cmd.mjs'
 import { sweepAfterIdle, realReadPlatforms, FAILED_CAUSE as PLATFORMS_FAILED } from './auto_publish_platforms.mjs'
+import { SITE_UPDATE } from './github_release.mjs'
 
 // 決定階段的回報裡，貼群組失敗時要另寫進待貼佇列的類別（其餘回報沒有版號與 commit）
 const PENDING_REPORT_KINDS = ['ci-failed', 'blocked']
@@ -587,7 +588,7 @@ export function checkStartup(opts, deps) {
 }
 
 // --seed / --ack 子命令：取鎖（免得和常駐程式同時寫 state）、做完存檔、回 { code, msg }
-export const ONLINE_LATEST = 'https://asnmessenger.web.app/update/latest.json'
+export const ONLINE_LATEST = `${SITE_UPDATE}latest.json`
 
 export async function runCommand(opts, deps) {
   const lockPath = `${opts.state}.lock`
