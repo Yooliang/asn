@@ -62,7 +62,7 @@ impl Finish {
             Finish::NeedTerminal(_) => "需在終端機處理",
             Finish::Cancelled => "已取消",
             Finish::Declined => "手機拒絕",
-            Finish::TimedOut => "逾時",
+            Finish::TimedOut => crate::err_code::TIMED_OUT,
             Finish::Failed(_) => "失敗",
         }
     }

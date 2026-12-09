@@ -13,8 +13,10 @@ import { launchersErrorText } from '../../ui/lib/launch/launcher-poll.mjs'
 import { readSyncSignedOut } from '../../ui/lib/chat/read-sync.mjs'
 import { looksLikeLoginLost } from '../../ui/lib/account/relogin-bar.mjs'
 import { setupErrorText } from '../../ui/lib/mobile/mobile-setup.mjs'
+import { loginErrorText } from '../../ui/lib/mobile/mobile-device-login.mjs'
 import { errorText as secretText } from '../../ui/lib/notice/secret-ask.mjs'
 import { errorText as termText } from '../../ui/lib/term/term-ask.mjs'
+import { jsSource } from '../helpers/js-module.mjs'
 import { runSince } from '../../ui/lib/usage/usage-since.mjs'
 
 const coded = (code, message) => Object.assign(new Error(message), { code })
@@ -27,7 +29,7 @@ test('沒登入：措辭改了，每個分流仍認得', () => {
     assert.equal(f(OTHER), false)
     assert.equal(f('尚未登入，沒帶代號的舊字串'), true)
   }
-  for (const f of [opErrorText, roomErrorText, launchErrorText, groupErrorText, launchersErrorText, setupErrorText, secretText, termText]) {
+  for (const f of [opErrorText, roomErrorText, launchErrorText, groupErrorText, launchersErrorText, setupErrorText, loginErrorText, secretText, termText]) {
     assert.equal(f(REWORDED), f(new Error('尚未登入')), f.name)
     assert.notEqual(f(REWORDED), f(OTHER), f.name)
   }
@@ -61,6 +63,12 @@ test('守門：Rust 的這兩類錯誤都帶代號', () => {
 
 test('守門：畫面不自己比對這兩句', () => {
   assert.deepEqual(offenders('ui', /\.m?js$/, /\/[^/\n]*(尚未登入|還沒下載)[^/\n]*\/\.test|(includes|startsWith)\(['"](尚未登入|還沒下載)|\['(尚未登入|還沒下載)'/, ['ui/lib/notice/plain-errors.mjs']), [])
+})
+
+// 下面那條正規式的名單寫的是各頁匯入時取的別名（tqError、pqError…）；別名要指到上面行為測試過的那一支，不然名單只是名字
+test('守門名單的別名指到被測的那一支：tqError 是 term-ask 的 errorText', () => {
+  assert.match(jsSource('ui/pages/m/use-ops-requests.mjs'), /errorText as tqError[^}]*\}\s*from '\.\.\/\.\.\/lib\/term\/term-ask\.mjs'/)
+  assert.match(jsSource('ui/lib/mobile/mobile-device-login.mjs'), /export const loginErrorText = e => setupErrorText\(e\)/)
 })
 
 // 代號在 err.code 上：只傳 message 給分流函式就丟了（一審抓到手機開新夥伴頁那一處）

@@ -3,7 +3,7 @@
 //   transport: { list(), inbox(), ack(ids), send(payload), avatar?(node), partnerAvatar?(partnerId), setAvatar?(dataUrl|null), sendAttachment?(payload), history?(node, agent, partnerId) }
 //   store:     { load() → 物件|null, save(物件) }
 //   isChatVisible(id) → Promise<boolean>：該好友的對話視窗是否開著且沒最小化
-import { isConnectFailed, isTimeout } from '../notice/plain-errors.mjs'
+import { TIMED_OUT, isConnectFailed, isTimeout } from '../notice/plain-errors.mjs'
 import { createEventHub } from './event-hub.mjs'
 import { createCoreTimers } from './core-timers.mjs'
 import { isAvatarDataUrl, partnerAvatarKey } from '../avatar/avatar.mjs'
@@ -46,7 +46,7 @@ const STEP_MS = 60_000              // 收信流程裡任何一個「等外面�
 // 等一個承諾，最久 ms 毫秒；逾時就以錯誤結束（原承諾若之後才回來，結果丟掉）
 function withTimeout(p, ms, what) {
   return new Promise((resolve, reject) => {
-    const t = setTimeout(() => reject(new Error(`${what} 逾時`)), ms)
+    const t = setTimeout(() => reject(new Error(`${what} ${TIMED_OUT}`)), ms)
     Promise.resolve(p).then(v => { clearTimeout(t); resolve(v) }, e => { clearTimeout(t); reject(e) })
   })
 }

@@ -50,7 +50,7 @@ impl RunFail {
     pub fn reason(&self, what: &str) -> String {
         match self {
             RunFail::Spawn(e) => format!("{what} 起不來：{e}"),
-            RunFail::Timeout => format!("{what} 逾時沒有回應"),
+            RunFail::Timeout => format!("{what} {}沒有回應", crate::err_code::TIMED_OUT),
             RunFail::TooLarge => format!("{what} 的輸出超過 {} 位元組上限", STDOUT_CAP),
             RunFail::Exit(c) => format!("{what} 結束碼 {}", c.map_or("無".to_string(), |c| c.to_string())),
             RunFail::Io(e) => format!("{what} 的輸出讀到一半出錯：{e}"),

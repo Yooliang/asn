@@ -120,7 +120,7 @@ async fn run_codex(bin: &CodexBin, args: &[String], env: &[(String, String)], cw
     let out = match tokio::time::timeout(std::time::Duration::from_millis(timeout_ms), cmd.output()).await {
         Ok(Ok(o)) => o,
         Ok(Err(e)) => return Err(e.to_string()),
-        Err(_) => return Err("逾時".into()),
+        Err(_) => return Err(crate::err_code::TIMED_OUT.into()),
     };
     if !out.status.success() {
         let stderr = String::from_utf8_lossy(&out.stderr).to_string();

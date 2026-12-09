@@ -437,7 +437,7 @@ impl CliGate {
             // 執行檔起不來是這台電腦的問題，不是終端服務沒回應：只記一行，不暫停
             Err(ExecErr::CannotRun(_)) => (self.log)(&fail_line(sub, ms, "起不來", None)),
             Err(e) => {
-                let what = if matches!(e, ExecErr::Timeout(_)) { "逾時" } else { "出錯" };
+                let what = if matches!(e, ExecErr::Timeout(_)) { crate::err_code::TIMED_OUT } else { "出錯" };
                 let pause = self.mark(key);
                 (self.log)(&fail_line(sub, ms, what, pause));
             }

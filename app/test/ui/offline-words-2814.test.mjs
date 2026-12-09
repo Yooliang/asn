@@ -36,6 +36,29 @@ test('守門：Rust 別處不自己比對這些字樣，也不手寫「連線失
   assert.deepEqual(offenders('src-tauri/src', /\.rs$/, /"[^"]*(連線失敗|讀回應中斷)/, ['src-tauri/src/util/err_code.rs']), [])
 })
 
+// 單獨的「逾時」（整個字串就是它，或前面接空白、佔位符）也只能寫在共用常數那一處。
+// 「登入逾時」「指令逾時」這種詞組是另一句話，不算；註解（整行或行尾）不算
+const LONE_TIMEOUT = /(["'`])逾時\1|["'`][^"'`]*[\s}]逾時/
+const lone = { test: l => !/^\s*\*/.test(l) && LONE_TIMEOUT.test(l.replace(/\s\/\/.*$/, '')) }
+
+test('守門：單獨的「逾時」只寫在共用常數那一處（Rust 與畫面各一）', () => {
+  assert.deepEqual(offenders('src-tauri/src', /\.rs$/, lone, ['src-tauri/src/util/err_code.rs']), [])
+  assert.deepEqual(offenders('ui', /\.m?js$/, lone, ['ui/lib/notice/plain-errors.mjs']), [])
+})
+
+test('守門的正規式：抓得到單獨的逾時，放過詞組與註解', () => {
+  for (const hit of ['Err("逾時".into())', 'format!("{method}: 逾時")', 'new Error(`${what} 逾時`)', "x = '逾時'", 'format!("轉交給 {} 逾時（…）", t)']) assert.ok(lone.test(hit), hit)
+  for (const miss of ['Err("登入逾時，請再試一次".into())', '"指令逾時"', "'請求逾時'", 'crate::err_code::TIMED_OUT', 'f("x"); // 等 逾時就收掉', ' * 傳 "x" 逾時']) assert.ok(!lone.test(miss), miss)
+})
+
+test('逾時改叫共用常數的幾處：Rust 讀額度、Claude 額度、帳號資料，畫面組句', () => {
+  for (const f of ['quota/quota_readers/readers.rs', 'vendors/claude/claude_quota.rs', 'vendors/claude/claude_accounts/profile.rs']) {
+    assert.ok(read(join(APP, 'src-tauri/src', f)).includes('crate::err_code::TIMED_OUT'), f)
+  }
+  assert.equal(read(join(APP, 'src-tauri/src/vendors/claude/claude_quota.rs')).split('crate::err_code::TIMED_OUT').length - 1, 2, 'claude_quota 兩處')
+  assert.ok(read(join(APP, 'ui/lib/core/core.mjs')).includes('new Error(`${what} ${TIMED_OUT}`)'))
+})
+
 test('守門：畫面別處不自己比對這些字樣', () => {
   const matching = new RegExp(`/[^/\\n]*${WORDS}[^/\\n]*/[a-z]*\\.(test|exec)|\\.(match|search|split|includes|startsWith|endsWith|indexOf)\\(\\s*['"\`/][^)]*${WORDS}|new RegExp\\([^)]*${WORDS}`)
   assert.deepEqual(offenders('ui', /\.m?js$/, matching, ['ui/lib/notice/plain-errors.mjs']), [])
