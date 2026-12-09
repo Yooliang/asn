@@ -62,6 +62,10 @@ test('守門：開機啟動項指向另一份還在的 ASN 時，設定頁只多
   // 設定頁：提示寫在原因同一行（同一個 small、同一個 class，沒有新元件）；反灰條件只看原因、不看提示
   assert.ok(panel.includes(':disabled="st.autostart.busy || (!!st.autostart.blocked && !st.autostart.on)"'), '反灰只看 blocked，不看 note')
   assert.ok(panel.includes('(st.autostart.blocked || st.autostart.note)') && panel.includes('{{ st.autostart.blocked || st.autostart.note }}'), '提示顯示在開關旁')
+  // 紅字（autostart-blocked）只留給真被擋的開發版原因；提示是一句普通說明，不帶紅字 class
+  const small = panel.slice(panel.lastIndexOf('<small', panel.indexOf('{{ st.autostart.blocked || st.autostart.note }}')), panel.indexOf('{{ st.autostart.blocked || st.autostart.note }}'))
+  assert.ok(small.includes(`:class="{ 'autostart-blocked': !!st.autostart.blocked }"`), '只有 blocked 有值時才加紅字 class')
+  assert.ok(!/\sclass="[^"]*autostart-blocked/.test(small), '提示那一行不能固定帶紅字 class（note 顯示時要是一般小字）')
   // 接手後啟動項變成這一份，提示要跟著消失
   assert.ok(between(js, 'const setAutostart', 'const runBridge').includes('autostart.note = (await autostartApi.note()'), '打勾或取消後重讀提示')
   assert.match(tray, /fn autostart_mine\(exe: &std::path::Path\) -> bool \{\s*entry_mine\(sys::entry\(\), exe, std::path::Path::exists\)\s*\}/, '是不是這份的走 entry_mine（單元測試吃假的啟動項）')

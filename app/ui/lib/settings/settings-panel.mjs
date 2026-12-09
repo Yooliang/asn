@@ -413,7 +413,7 @@ export const SettingsPanel = {
         </label>
         <small v-if="!st.trayOk">這台電腦建不起系統匣圖示，關閉視窗一律結束程式。</small>
         <label class="chk" v-if="st.autostart.supported"><input type="checkbox" :checked="st.autostart.on" :disabled="st.autostart.busy || (!!st.autostart.blocked && !st.autostart.on)" @change="act('autostart', $event.target.checked)" aria-label="登入時自動啟動 ASN" /><span>登入時自動啟動 ASN</span></label>
-        <small v-if="st.autostart.supported && (st.autostart.blocked || st.autostart.note)" class="autostart-blocked">{{ st.autostart.blocked || st.autostart.note }}</small>
+        <small v-if="st.autostart.supported && (st.autostart.blocked || st.autostart.note)" :class="{ 'autostart-blocked': !!st.autostart.blocked }">{{ st.autostart.blocked || st.autostart.note }}</small>
         <template v-if="st.guard && st.guard.supported">
           <label class="chk"><input type="checkbox" :checked="st.guard.on" :disabled="st.guard.busy || (!!st.guard.blocked && !st.guard.on)" @change="act('guard', $event.target.checked)" aria-label="ASN 意外關閉時自動重新開啟" /><span>ASN 意外關閉時自動重新開啟</span></label>
           <small>只在 ASN 意外關閉時重開，你自己按結束不會重開。</small>
