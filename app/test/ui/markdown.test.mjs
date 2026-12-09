@@ -102,6 +102,9 @@ test('清單：項目之間用空行隔開，仍是同一個清單（序號 1 2 
   assert.equal(md('1. 甲\n\n2. 乙\n\n3. 丙'), '<ol><li>甲</li><li>乙</li><li>丙</li></ol>', '一個清單、三項')
   assert.equal((md('1. 甲\n\n2. 乙\n\n3. 丙').match(/<ol>/g) || []).length, 1, '不能是三個 <ol>（每個都從 1 開始）')
   assert.equal(md('1. 甲\n\n\n\n2. 乙'), '<ol><li>甲</li><li>乙</li></ol>', '空好幾行也算')
+  // 合併之後，清單後面接的段落、結尾的空行都不多出東西
+  assert.equal(md('1. 甲\n\n2. 乙\n\n之後的段落'), '<ol><li>甲</li><li>乙</li></ol><p>之後的段落</p>')
+  assert.equal(md('1. 甲\n\n2. 乙\n\n\n'), '<ol><li>甲</li><li>乙</li></ol>')
   assert.equal(md('1) 甲\n\n2) 乙'), '<ol><li>甲</li><li>乙</li></ol>', '1) 的寫法一樣')
   assert.equal(md('- 甲\n\n- 乙\n\n- 丙'), '<ul><li>甲</li><li>乙</li><li>丙</li></ul>', '無序清單一樣')
   // 每項底下有縮排的說明、項目之間空行：說明歸給該項，下一項還是同一個清單
@@ -120,12 +123,24 @@ test('清單：空行之後不是同縮排同類型的清單項，就照舊結�
   // 換了類型：無序接編號、編號接無序，各是各的清單
   assert.equal(md('1. 甲\n\n- 乙'), '<ol><li>甲</li></ol><ul><li>乙</li></ul>')
   assert.equal(md('- 甲\n\n1. 乙'), '<ul><li>甲</li></ul><ol><li>乙</li></ol>')
-  // 清單後面接段落、標題、結尾空行：不多出東西
-  assert.equal(md('1. 甲\n\n2. 乙\n\n之後的段落'), '<ol><li>甲</li><li>乙</li></ol><p>之後的段落</p>')
+  // 空行之後是標題：清單照舊結束
   assert.equal(md('1. 甲\n\n## 標題\n\n2. 乙'), '<ol><li>甲</li></ol><h2>標題</h2><ol><li>乙</li></ol>')
-  assert.equal(md('1. 甲\n\n2. 乙\n\n\n'), '<ol><li>甲</li><li>乙</li></ol>')
   // 縮排更深的編號項（是巢狀、不是同一層的下一項）：照舊歸給上一項
   assert.equal(md('1. 甲\n\n    2. 深一層'), '<ol><li>甲<ol><li>深一層</li></ol></li></ol>')
+})
+
+// 分隔線（* * *、- - -、- ---）長得像清單項，但一向先被當成分隔線；空行之後也不能被新的合併判斷吞成一項（#3212 一審）。
+// 這幾句在舊程式上本來就是這樣，是純粹的「不變」守門
+test('清單：空行之後的分隔線仍是分隔線，不是清單項（#3209）', () => {
+  assert.equal(md('- a\n\n* * *\n\nafter'), '<ul><li>a</li></ul><hr><p>after</p>')
+  assert.equal(md('- a\n\n- - -'), '<ul><li>a</li></ul><hr>')
+  assert.equal(md('- a\n\n- ---'), '<ul><li>a</li></ul><hr>')
+  assert.equal(md('1. a\n\n---\n\nafter'), '<ol><li>a</li></ol><hr><p>after</p>')
+  assert.equal(md('1. a\n\n_ _ _\n\nb'), '<ol><li>a</li></ol><hr><p>b</p>')
+  // 分隔線之後又出現清單項：是新的清單，不接回前面那個
+  assert.equal(md('- a\n\n* * *\n\n- b'), '<ul><li>a</li></ul><hr><ul><li>b</li></ul>')
+  // 沒有空行時的舊行為不動（緊接著的 * * * 本來就被當成一項，與這次修正無關）
+  assert.equal(md('- a\n* * *'), '<ul><li>a</li><li>* *</li></ul>')
 })
 
 test('清單：很多項、很多空行也不會變慢（#3209）', () => {

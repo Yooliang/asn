@@ -245,18 +245,23 @@ function blocks(lines, depth, tight) {
         const m = ordered ? OLI.exec(l) : ULI.exec(l)
         return m && indentOf(m[1]) <= base + 1 && indentOf(m[1]) >= base - 1 ? m : null
       }
-      // 空行之後第一個有字的行的位置（沒有就是行數）
-      const nextFilled = from => { while (from < lines.length && !lines[from].trim()) from++; return from }
+      // 從 from 往下，第一個有字的行若是這個清單的下一項，回它的位置，否則 -1。
+      // 分隔線（* * *、- - -、- ---）長得像清單項，但外層一向先把它當分隔線，這裡也不能吞掉，不然空行後的分隔線會變成一項
+      const nextItemAfterBlank = from => {
+        let k = from
+        while (k < lines.length && !lines[k].trim()) k++
+        return k < lines.length && !HR.test(lines[k]) && sibling(lines[k]) ? k : -1
+      }
       while (i < lines.length) {
         const l = lines[i]
         const mm = sibling(l)
         if (mm) {
           items.push({ head: ordered ? mm[3] : mm[2], rest: [], n: ordered ? Number(mm[2]) : 0 })
           i++
-        } else if (l.trim() === '' && nextFilled(i + 1) < lines.length && sibling(lines[nextFilled(i + 1)])) {
+        } else if (l.trim() === '' && nextItemAfterBlank(i + 1) > -1) {
           // 空行之後緊接著同類型、同縮排的下一項：還是同一個清單（AI 常用空行隔開編號項，#3209）；
-          // 空行之後是別的東西（不縮排的段落、別種清單）就照舊結束，那之後的項目是新的清單
-          i = nextFilled(i + 1)
+          // 空行之後是別的東西（不縮排的段落、別種清單、分隔線）就照舊結束，那之後的項目是新的清單
+          i = nextItemAfterBlank(i + 1)
         } else if (items.length && (l.trim() === '' ? (i + 1 < lines.length && lines[i + 1].trim() && indentOf(lines[i + 1]) > base) : indentOf(l) > base)) {
           items[items.length - 1].rest.push(l); i++
         } else break
