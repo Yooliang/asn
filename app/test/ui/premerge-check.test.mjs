@@ -84,25 +84,21 @@ test('#1972 pickLatestRun 取最新 run；extractMergeSha 只認這張 PR', () =
   assert.equal(extractMergeSha('', 1971), null)
 })
 
-test('#1972 trigger paths：真 workflow 檔（linux-build／ui-shots 有 paths、backend-tests／checklist 沒有）', () => {
+test('#1972 trigger paths：真 workflow 檔（linux-build 有 paths；ui-shots、backend-tests、checklist 沒有）', () => {
   const read = f => fs.readFileSync(new URL(`../../../.github/workflows/${f}`, import.meta.url), 'utf8')
   const build = read('asn-linux-build.yml'), shots = read('asn-ui-shots.yml')
   assert.ok(parsePullRequestPaths(build).paths.includes('app/**'))
-  assert.ok(parsePullRequestPaths(shots).paths.includes('app/ui/**'))
+  // 畫面比對不再用 paths 篩選（每張 PR 都要有「手機畫面比對（彙總）」），是否真的跑改由 job 內的 changes 判斷
+  assert.equal(parsePullRequestPaths(shots).paths, null)
   assert.equal(parsePullRequestPaths(read('asn-backend-tests.yml')).paths, null)
   assert.equal(parsePullRequestPaths(read('asn-pr-checklist.yml')).paths, null)
-  // 只改文件：linux-build、ui-shots 都不觸發；backend-tests／checklist 沒 paths，一定觸發
+  // 只改文件：linux-build 不觸發；ui-shots、backend-tests、checklist 沒 paths，一定觸發（所以合併前檢查要求它們都有 run）
   assert.equal(shouldTrigger(build, ['docs/開發紀律.md']), false)
-  assert.equal(shouldTrigger(shots, ['docs/開發紀律.md']), false)
+  assert.equal(shouldTrigger(shots, ['docs/開發紀律.md']), true)
   assert.equal(shouldTrigger(read('asn-backend-tests.yml'), ['docs/開發紀律.md']), true)
-  // 碰到 paths 就觸發；`*` 不跨資料夾
+  // 碰到 paths 就觸發
   assert.equal(shouldTrigger(build, ['app/src/a.rs']), true)
   assert.equal(shouldTrigger(shots, ['app/ui/x/y.js']), true)
-  assert.equal(shouldTrigger(shots, ['app/test/smoke/smoke-lib.mjs']), false)   // #2834：只動測試不會讓畫面變，不觸發
-  assert.equal(shouldTrigger(shots, ['app/test/smoke/shots/ui-shots.mjs']), true)   // 截圖比對工具本身要觸發（#3251）
-  assert.equal(shouldTrigger(shots, ['shared/agents.example.json']), true)   // #3251：shared/ 與 vendor 產生器會讓畫面變
-  assert.equal(shouldTrigger(shots, ['release/prep.mjs']), true)
-  assert.equal(shouldTrigger(shots, ['relay/asn/scripts/smoke-ui.mjs']), false)   // 舊的不存在路徑已移除
   assert.equal(shouldTrigger(null, ['x']), true)   // 讀不到 workflow 檔 → 保守當會觸發
 })
 

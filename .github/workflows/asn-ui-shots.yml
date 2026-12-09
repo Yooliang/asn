@@ -4,17 +4,13 @@ name: ASN 畫面截圖比對
 # 比結構快照（位置、文字、計算樣式）與像素，報告與差異圖上傳成品。基準不存進 repo（避免不同機器的字型造成誤差）。
 # ui-shots 這個 job 仍只報告、不擋 PR（continue-on-error）；#3251：手機（m 頁）情境另成「手機畫面比對」一組（全跑、分片並行、嚴格、容許值 0），那一組會擋，
 # 由「手機畫面比對（彙總）」這個檢查代表；要設成必過檢查只需設那一個。
-# 只有動到畫面、冒煙工具或這支工作流程本身才跑；很輕：只 npm ci＋prep＋瀏覽器，不建 Rust。
+# 很輕：只 npm ci＋prep＋瀏覽器，不建 Rust。
+# 每張 PR 都會觸發這支 workflow（沒有 paths 篩選），這樣「手機畫面比對（彙總）」才會出現在每張 PR 上、之後才能設成必過檢查。
+# 是否真的要跑比對，改由 changes 這個 job 判斷（#2834 分層：只動別的測試不會讓畫面變）：只有動到下列「共用畫面路徑」才跑：
+# app/ui/**、shared/**、release/prep.mjs（產生 vendor）、app/test/smoke/shots/**（比對工具）、這支工作流程本身。
+# 路徑清單只寫在 changes job 的 case 裡一處。沒動到就略過兩組比對，彙總很快回報成功。
 on:
   pull_request:
-    paths:
-      - 'app/ui/**'
-      - 'shared/**'
-      - 'release/prep.mjs'
-      - 'app/test/smoke/shots/**'
-      - '.github/workflows/asn-ui-shots.yml'
-    # #2834 分層：只動別的測試（app/test 其他資料夾）不會讓畫面變，不再觸發；會影響畫面的是 app/ui、shared/、產生 vendor 的 release/prep.mjs，
-    # 以及截圖比對工具（app/test/smoke/shots，#2834 的分層不變：smoke 其他檔只動測試不觸發）與這支工作流程本身。#3251：舊的 relay/asn/scripts/* 路徑早已不存在，已移除。
   workflow_dispatch:
 
 # 整支 workflow 只讀（#947）：只跑比對與上傳成品，不需要寫入 repo。
@@ -27,7 +23,52 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # 判斷這張 PR 有沒有動到共用畫面路徑。輸出 run=true／false。判斷不了（git 出錯）一律當 true：寧可多跑，不可靜默略過。
+  changes:
+    name: 判斷是否動到畫面
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.diff.outputs.run }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 2
+
+      - name: 比對變更檔
+        id: diff
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -uo pipefail
+          emit() { echo "run=$1" >> "$GITHUB_OUTPUT"; echo "是否跑畫面比對：$1（$2）"; }
+          if [ "$EVENT" != "pull_request" ]; then
+            emit true "不是 pull_request 事件，一律跑"
+            exit 0
+          fi
+          if git rev-parse --verify -q HEAD^2 >/dev/null; then
+            base=$(git rev-parse HEAD^1)
+          else
+            base="$BASE_SHA"
+          fi
+          if ! files=$(git diff --name-only "$base" HEAD); then
+            echo "::warning::git diff 失敗，無法判斷變更檔，保守當作有動到畫面"
+            emit true "git diff 失敗，寧可多跑"
+            exit 0
+          fi
+          hit=false
+          while IFS= read -r f; do
+            case "$f" in
+              app/ui/*|shared/*|release/prep.mjs|app/test/smoke/shots/*|.github/workflows/asn-ui-shots.yml) hit=true; echo "命中共用畫面路徑：$f" ;;
+            esac
+          done <<< "$files"
+          emit "$hit" "比對基準 $base"
+
   ui-shots:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -168,6 +209,8 @@ jobs:
   # 檢查名稱：「手機畫面比對 1/6」…「手機畫面比對 6/6」，以及彙總「手機畫面比對（彙總）」。
   ui-shots-mobile:
     name: 手機畫面比對 ${{ matrix.shard }}/6
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
@@ -257,18 +300,33 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # 彙總：必過檢查只要設這一個。任何一片失敗、被取消或沒跑（needs 結果不是 success）都紅。
+  # 彙總：必過檢查只要設這一個，每張 PR 都會有。規則：changes 必須成功；
+  # 要跑（run=true）時分片結果必須是 success；不用跑（run=false）時分片結果必須是 skipped；其他任何組合（失敗、取消…）都紅。
   ui-shots-mobile-gate:
     name: 手機畫面比對（彙總）
-    needs: ui-shots-mobile
+    needs: [changes, ui-shots-mobile]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: 全部分片都要成功
+      - name: 依是否動到畫面判斷結果
         shell: bash
         env:
-          RESULT: ${{ needs.ui-shots-mobile.result }}
+          CHANGES: ${{ needs.changes.result }}
+          RUN: ${{ needs.changes.outputs.run }}
+          MOBILE: ${{ needs.ui-shots-mobile.result }}
         run: |
-          echo "手機畫面比對各分片結果：$RESULT"
-          [ "$RESULT" = "success" ]
+          echo "判斷結果：$CHANGES、是否跑比對：$RUN、手機分片結果：$MOBILE"
+          if [ "$CHANGES" != "success" ]; then
+            echo "判斷是否動到畫面的工作沒有成功（$CHANGES）"
+            exit 1
+          fi
+          if [ "$RUN" = "true" ]; then
+            [ "$MOBILE" = "success" ] || { echo "手機分片結果不是 success（$MOBILE）"; exit 1; }
+          elif [ "$RUN" = "false" ]; then
+            [ "$MOBILE" = "skipped" ] || { echo "沒動到畫面卻不是略過（$MOBILE）"; exit 1; }
+            echo "沒動到共用畫面路徑，略過手機畫面比對"
+          else
+            echo "無法辨識的判斷輸出：$RUN"
+            exit 1
+          fi
