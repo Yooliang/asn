@@ -30,7 +30,7 @@ import { deviceNameOf } from '../../lib/device/device-known.mjs'
 import { computed, reactive, ref, watch } from './boot.mjs'
 import { devPrefs, info, savedMe } from './startup-prefs.mjs'
 import {
-  cloudOnline, core, dims, friends, friendsAct, nodeNames, nodeOrder, pane, roomsPace, setRailTabNow, sync, ui
+  cloudOnline, core, dims, enterChatPane, friends, friendsAct, nodeNames, nodeOrder, roomsPace, setRailTabNow, sync, ui
 } from './core-roster.mjs'
 import {
   closeLaunchNotice, launchNotice, launchPending, launchPrefs, launchTrack, launchersPace, listScreen, refreshKnown, replacePace,
@@ -254,7 +254,7 @@ export async function openTermTab(id) {
   if (!terms.rows.some(r => r.id === id)) return
   if (ui.mode !== 'merged') { terms.open = true; return }   // 分離模式沒有分頁區：先用舊的終端面板
   Object.assign(ui, openChatTab(ui, termFriendId(id), ui.pinnedChat))
-  pane.showList = false   // 窄視窗只顯示一個窗格時：點終端（含「N 個終端等你回答」）就切到右邊
+  enterChatPane()   // 窄視窗只顯示一個窗格時：點終端（含「N 個終端等你回答」）就切到右邊
   await shellApi.showMain()
   sync()
 }

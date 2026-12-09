@@ -275,12 +275,13 @@ test('窄視窗：並排但放不下展開的大頭貼欄就自動收起', () =>
   assert.equal(autoFoldSide({ mode: 'split', width: 300 }), false)
 })
 
-test('守門（#1192）：list.js 每個從名單開分頁的入口（openChatTab）之後都設 pane.showList = false，也不監看 tabs／active 來切窗格', () => {
+test('守門（#1192）：list.js 每個從名單開分頁的入口（openChatTab）之後都叫 enterChatPane（窄版切到右邊並推一筆瀏覽記錄），也不監看 tabs／active 來切窗格', () => {
   const src = jsSource('ui/pages/list/list.js')
   const lines = src.split(/\r?\n/)
   const calls = lines.map((l, i) => [l, i]).filter(([l]) => /Object\.assign\(ui, openChatTab\(/.test(l))
   assert.ok(calls.length >= 4, `openChatTab 的入口太少（${calls.length}），規則可能失效`)
-  for (const [l, i] of calls) assert.match(lines[i + 1] ?? '', /^\s*pane\.showList = false\b/, `第 ${i + 1} 行之後沒有切回右邊：${l.trim()}`)
+  for (const [l, i] of calls) assert.match(lines[i + 1] ?? '', /^\s*enterChatPane\(\)/, `第 ${i + 1} 行之後沒有切回右邊：${l.trim()}`)
+  assert.ok(!/pane\.showList = false/.test(src.replace(/\/\/.*$/gm, '').replace(/showChat: \(\) => \{ pane\.showList = false \}/, '')), '各入口不直接寫 pane.showList = false：切到右邊只走 enterChatPane（窄版的返回記錄由它推，#3181 4b）')
   assert.ok(!/watch\(\[\(\) => ui\.tabs, \(\) => ui\.active\]/.test(src), '不監看 ui.tabs／ui.active（終端消失自動關分頁時會把使用者從名單切走）')
 })
 

@@ -18,7 +18,8 @@ import { pageNetwork, pageScreen, windowScreen } from '../../shells/page-screen.
 import { isRoomChat, roomChatId, roomIdOf, roomPseudoFriend } from '../../lib/mobile/mobile-rooms.mjs'
 import { avatarSrc, isAvatarDataUrl, selfAvatarSrc } from '../../lib/avatar/avatar.mjs'
 import { normalizeLook, normalizeMode, normalizeSize, chatShown } from '../../lib/roster/merge.mjs'
-import { onDesktopResize } from '../../lib/roster/narrow-shell.mjs'
+import { narrowShell, onDesktopResize } from '../../lib/roster/narrow-shell.mjs'
+import { createNarrowBack } from '../../lib/roster/narrow-back.mjs'
 import { normalizeSession, snapshotSession } from '../../lib/chat/session.mjs'
 import { normalizePinned } from '../../lib/roster/ctabs.mjs'
 import { plainMessage } from '../../lib/notice/plain-errors.mjs'
@@ -139,6 +140,19 @@ export const ui = reactive({ mode: normalizeMode(savedMe.winMode), ...normalizeL
 // 寬度跨過窄版門檻時，「返回名單」旗標（pane.showList）回到預設、只留選中的夥伴（階段 3a，追蹤單 #3206）；規則在 lib/roster/narrow-shell.mjs 的 resizeState，這裡只接線
 export const win = reactive({ width: window.innerWidth })
 window.addEventListener('resize', () => onDesktopResize({ win, pane, mode: ui.mode }, window.innerWidth))
+// 窄版的返回（階段 3a 的 4b，#3181）：名單是底層，進對話推一筆瀏覽記錄，系統返回或「‹ 名單」退掉那一筆；規則在 lib/roster/narrow-back.mjs，這裡只接線。
+// 切到右邊（進對話）一律叫 enterChatPane，不直接寫 pane.showList；回名單叫 narrowBack.back（見 use-devices-voice.mjs 的 backToList）
+const narrowNow = () => narrowShell({ mode: ui.mode, width: win.width, active: ui.active, hasTabs: ui.tabs.length > 0, showList: pane.showList })
+export const narrowBack = createNarrowBack({
+  history: window.history,
+  isNarrow: () => narrowNow().narrow,
+  column: () => narrowNow().column,
+  hasChat: () => ui.tabs.length > 0,
+  showList: () => { pane.showList = true },
+  showChat: () => { pane.showList = false },
+})
+export const enterChatPane = narrowBack.enter
+window.addEventListener('popstate', e => narrowBack.onPop(e.state))
 // 實際生效的頭像模式與文字底色（LINE 風格固定、其他外觀照使用者的值）。只用來「讀」；存檔與設定頁仍是 ui.dpMode／ui.bubble 自己的值，不會被洗掉
 export const lookNow = computed(() => effectiveLook(skin.value, { dpMode: ui.dpMode, bubble: ui.bubble }))
 export const sizes = reactive({ split: normalizeSize(savedMe.splitSize, 'split'), merged: normalizeSize(savedMe.mergedSize, 'merged'), guide: normalizePanelSize(savedMe.guideSize), setting: normalizePanelSize(savedMe.settingSize) })   // guide／setting＝分離模式兩扇視窗的大小

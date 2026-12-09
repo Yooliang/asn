@@ -143,7 +143,7 @@ test('電腦端分開模式：任何寬度都不重置（分開模式沒有窄�
 test('守門：電腦名單頁的 resize 監聽走 onDesktopResize（拿掉接線，跨門檻就不重置了）；別的檔案不叫 resizeState', () => {
   const roster = code(read('pages/list/core-roster.mjs'))
   assert.match(roster, /window\.addEventListener\('resize', \(\) => onDesktopResize\(\{ win, pane, mode: ui\.mode \}, window\.innerWidth\)\)/)
-  assert.match(roster, /import \{ onDesktopResize \} from '\.\.\/\.\.\/lib\/roster\/narrow-shell\.mjs'/)
+  assert.match(roster, /import \{ narrowShell, onDesktopResize \} from '\.\.\/\.\.\/lib\/roster\/narrow-shell\.mjs'/)
   assert.ok(!/win\.width = window\.innerWidth/.test(roster), 'core-roster 不該自己寫寬度，走 onDesktopResize（單一出口）')
   for (const name of fs.readdirSync(path.join(UI, 'pages', 'list')).filter(n => /\.m?js$/.test(n) && n !== 'core-roster.mjs')) {
     assert.ok(!/resizeState|onDesktopResize/.test(code(read(`pages/list/${name}`))), `${name} 不該自己叫 resizeState／onDesktopResize：跨門檻的重置只在 core-roster 的 resize 監聽接一次`)
