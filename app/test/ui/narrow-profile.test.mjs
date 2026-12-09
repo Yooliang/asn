@@ -5,7 +5,7 @@ import { mountComponent } from '../helpers/render.mjs'
 import { waitFor } from '../helpers/wait-for.mjs'
 
 const calls = []
-const backend = { signedIn: true, email: 'me@example.com', ownerName: '小明', wake: 20, failName: false, logoutHang: false }
+const backend = { signedIn: true, email: 'me@example.com', ownerName: '小明', wake: 20, failName: false }
 globalThis.__TAURI__ = {
   core: {
     invoke: async (cmd, args) => {
@@ -16,7 +16,7 @@ globalThis.__TAURI__ = {
       if (cmd === 'auth_ai_wake_limit_get') return backend.wake
       if (cmd === 'auth_ai_wake_limit_set') return args.limit
       if (cmd === 'autostart_get') return false
-      if (cmd === 'auth_logout') return backend.logoutHang ? new Promise(() => {}) : null
+      if (cmd === 'auth_logout') { backend.signedIn = false; backend.email = ''; return null }
       return null
     },
   },
@@ -28,7 +28,11 @@ const { authApi } = await import('../../ui/lib/core/tauri.mjs')
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const ST = { avSelf: 'self', status: 'busy', psm: '寫報告', hasUpload: false, avBusy: false, avMsg: '', nowPlaying: { on: false } }
 const count = cmd => calls.filter(c => c[0] === cmd).length
-const reset = (o = {}) => { calls.length = 0; Object.assign(backend, { signedIn: true, email: 'me@example.com', ownerName: '小明', wake: 20, failName: false, logoutHang: false }, o) }
+const reset = (o = {}) => { calls.length = 0; Object.assign(backend, { signedIn: true, email: 'me@example.com', ownerName: '小明', wake: 20, failName: false }, o) }
+const logoutOnly = async m => {
+  await m.trigger(await waitFor(() => [...m.container.querySelectorAll('.m-logout button')].find(b => b.textContent.trim() === '登出'), { what: '登出鈕' }), 'click')
+  await m.trigger(m.findAll('button').find(b => b.textContent.trim() === '只登出'), 'click')
+}
 const field = (m, label) => m.findAll('label').find(l => l.textContent.trim().startsWith(label))?.querySelector('input, select') ?? null
 const withPage = async (fn, { st = ST, signedIn } = {}) => {
   reset(signedIn === undefined ? {} : { signedIn })
@@ -137,6 +141,35 @@ test('窄版個人頁：已登入就有登出，按了先問（說明＋取消�
   })
 })
 
+test('窄版個人頁：只登出之後，名字欄與頁首不再是上一個帳號的名字', async () => {
+  await withPage(async m => {
+    await waitFor(() => field(m, '我的名字').value === '小明', { what: '登出前是帳號名稱' })
+    await logoutOnly(m)
+    await waitFor(() => m.find('.login-set'), { what: '登出後出現登入卡' })
+    assert.equal(field(m, '我的名字').value, '我')
+    assert.ok(!m.find('.m-card-av').textContent.includes('小明'), '頁首不留上一個帳號的名字')
+  })
+})
+
+test('窄版個人頁：登出後才回來的舊帳號名稱不套上去', async () => {
+  reset()
+  let answer
+  const api = {
+    status: async () => ({ signed_in: backend.signedIn, email: backend.email }),
+    accountInfo: () => new Promise(r => { answer = r }),
+    getAiWakeLimit: async () => 20, setAccountName: async n => n, setAiWakeLimit: async n => n,
+  }
+  const m = mountComponent(NarrowProfile, { api, st: ST, meAv: '' })
+  try {
+    await waitFor(() => answer, { what: '帳號名稱查詢送出' })
+    await logoutOnly(m)
+    await waitFor(() => m.find('.login-set'), { what: '登出後出現登入卡' })
+    answer({ owner_name: '小明' })
+    await new Promise(r => setTimeout(r, 20))
+    assert.equal(field(m, '我的名字').value, '我')
+  } finally { m.unmount() }
+})
+
 test('窄版個人頁：還沒登入就放登入卡（電腦原本的登入元件），不放登出，叫醒上限不顯示', async () => {
   await withPage(async m => {
     assert.ok(m.find('.login-set'), '有登入卡')
@@ -220,7 +253,7 @@ test('窄版個人頁：登入狀態還沒讀到時不放登入卡、不寫「�
   } finally { m.unmount() }
 })
 
-test('設定面板：外殼沒給帳號指令時，窄版「個人」頁照舊畫個人頁元件，不是空白', async () => {
+test('設定面板：外殼沒給帳號指令時，窄版「個人」頁畫沒有名字資料的個人頁元件，不是空白', async () => {
   reset()
   const m = mountComponent(SettingsPanel, { st: ST, catKey: 'me', meAv: '', layout: 'stack' })
   try {

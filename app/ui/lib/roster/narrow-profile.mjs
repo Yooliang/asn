@@ -36,8 +36,8 @@ export const NarrowProfile = {
         console.info('[ASN] 讀不到登入狀態', String(e?.message ?? e))
         return
       }
-      if (!acct.value.signed_in) return
-      void props.api.accountInfo().then(i => { if (typeof i?.owner_name === 'string') ownerName.value = i.owner_name }).catch(e => console.info('[ASN] 讀不到帳號名稱', String(e?.message ?? e)))
+      if (!acct.value.signed_in) { ownerName.value = ''; return }
+      void props.api.accountInfo().then(i => { if (acct.value.signed_in && typeof i?.owner_name === 'string') ownerName.value = i.owner_name }).catch(e => console.info('[ASN] 讀不到帳號名稱', String(e?.message ?? e)))
       void loadWake()
     }
     onMounted(refresh)

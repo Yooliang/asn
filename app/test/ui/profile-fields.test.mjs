@@ -48,6 +48,7 @@ test('名字：改了就存後台，存成的值同時交給殼與草稿，錯�
   const { f, calls, state } = setup({ api: { setAccountName: async v => { calls2.push(v); return `${v}（已存）` } } })
   const calls2 = []
   f.nameDraft.value = '小華'
+  f.nameErr.value = '上一次的錯誤'
   await f.commitName()
   assert.deepEqual(calls2, ['小華'])
   assert.equal(state.name, '小華（已存）')
