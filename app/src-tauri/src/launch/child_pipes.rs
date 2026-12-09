@@ -23,7 +23,8 @@ struct Drain {
 }
 
 impl Drain {
-    fn spawn<R: Read + Send + 'static>(pipe: Option<R>) -> Drain {
+    /// `cap`：最多留幾位元組（超過的照樣讀掉丟棄，子程序才不會卡在寫入）
+    fn spawn<R: Read + Send + 'static>(pipe: Option<R>, cap: usize) -> Drain {
         let buf = Arc::new(Mutex::new(Vec::new()));
         let shared = buf.clone();
         let thread = std::thread::spawn(move || {
@@ -34,7 +35,8 @@ impl Drain {
                     Ok(0) | Err(_) => break,
                     Ok(n) => {
                         if let Ok(mut b) = shared.lock() {
-                            b.extend_from_slice(&chunk[..n]);
+                            let room = cap.saturating_sub(b.len());
+                            b.extend_from_slice(&chunk[..n.min(room)]);
                         }
                     }
                 }
@@ -64,12 +66,22 @@ pub(crate) struct Collected {
 impl ChildPipes {
     /// 把 `child` 的標準輸出與標準錯誤（要是 `Stdio::piped()`）交給讀管線的執行緒；沒接管線的那條當作空的
     pub(crate) fn start(child: &mut Child) -> ChildPipes {
-        ChildPipes::from_readers(child.stdout.take(), child.stderr.take())
+        ChildPipes::start_capped(child, usize::MAX)
+    }
+
+    /// 同 [`ChildPipes::start`]，但每一條最多只留 `cap` 位元組：超過的照樣讀掉丟棄（子程序不會卡在寫入，也不會讀到記憶體爆掉）
+    pub(crate) fn start_capped(child: &mut Child, cap: usize) -> ChildPipes {
+        ChildPipes::from_readers_capped(child.stdout.take(), child.stderr.take(), cap)
     }
 
     /// 同 [`ChildPipes::start`]，直接給兩條可讀的東西（測試用）
     pub(crate) fn from_readers<O: Read + Send + 'static, E: Read + Send + 'static>(out: Option<O>, err: Option<E>) -> ChildPipes {
-        ChildPipes { out: Drain::spawn(out), err: Drain::spawn(err) }
+        ChildPipes::from_readers_capped(out, err, usize::MAX)
+    }
+
+    /// 同 [`ChildPipes::start_capped`]，直接給兩條可讀的東西（測試用）
+    pub(crate) fn from_readers_capped<O: Read + Send + 'static, E: Read + Send + 'static>(out: Option<O>, err: Option<E>, cap: usize) -> ChildPipes {
+        ChildPipes { out: Drain::spawn(out, cap), err: Drain::spawn(err, cap) }
     }
 
     /// 子程序結束後呼叫：最多再等 `limit` 讓兩條讀完；沒讀完就拿目前讀到的
