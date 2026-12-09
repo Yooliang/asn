@@ -96,6 +96,46 @@ test('區塊元素：標題、清單（含巢狀）、引用、分隔線、表�
   assert.equal((t.match(/<tr>/g) || []).length, 3)
 })
 
+// #3209：AI 最常這樣寫編號清單——每項之間空一行。以前遇到空行就把清單結束，每項各成一個 <ol>、每個都從 1 開始（手機截圖三件事都是「1.」）。
+// 這一支解析電腦與手機共用（renderMarkdown），所以兩邊一起修好；畫面上的序號是 <ol> 自己數的，一個清單才會 1 2 3
+test('清單：項目之間用空行隔開，仍是同一個清單（序號 1 2 3，不是各自 1）（#3209）', () => {
+  assert.equal(md('1. 甲\n\n2. 乙\n\n3. 丙'), '<ol><li>甲</li><li>乙</li><li>丙</li></ol>', '一個清單、三項')
+  assert.equal((md('1. 甲\n\n2. 乙\n\n3. 丙').match(/<ol>/g) || []).length, 1, '不能是三個 <ol>（每個都從 1 開始）')
+  assert.equal(md('1. 甲\n\n\n\n2. 乙'), '<ol><li>甲</li><li>乙</li></ol>', '空好幾行也算')
+  assert.equal(md('1) 甲\n\n2) 乙'), '<ol><li>甲</li><li>乙</li></ol>', '1) 的寫法一樣')
+  assert.equal(md('- 甲\n\n- 乙\n\n- 丙'), '<ul><li>甲</li><li>乙</li><li>丙</li></ul>', '無序清單一樣')
+  // 每項底下有縮排的說明、項目之間空行：說明歸給該項，下一項還是同一個清單
+  assert.equal(md('1. **甲**\n   說明甲\n\n2. **乙**\n   說明乙'), '<ol><li><strong>甲</strong><br>說明甲</li><li><strong>乙</strong><br>說明乙</li></ol>')
+  // 項目裡有空行隔開的縮排段落：段落留在第一項，後面的項目仍接得上（段落之間怎麼分隔是既有行為，這裡不鎖）
+  const multi = md('1. 甲\n\n   縮排的第二段\n\n2. 乙')
+  assert.equal((multi.match(/<ol>/g) || []).length, 1, multi)
+  assert.ok(multi.startsWith('<ol><li>甲') && multi.includes('縮排的第二段</li><li>乙</li></ol>'), multi)
+  // 巢狀：外層用空行隔開，裡層的清單照舊
+  assert.equal(md('1. 甲\n   - 小一\n   - 小二\n\n2. 乙'), '<ol><li>甲<ul><li>小一</li><li>小二</li></ul></li><li>乙</li></ol>')
+})
+
+test('清單：空行之後不是同縮排同類型的清單項，就照舊結束（#3209）', () => {
+  // 中間夾了一段不縮排的文字：兩個清單
+  assert.equal(md('1. 甲\n\n中間一段話\n\n2. 乙'), '<ol><li>甲</li></ol><p>中間一段話</p><ol><li>乙</li></ol>')
+  // 換了類型：無序接編號、編號接無序，各是各的清單
+  assert.equal(md('1. 甲\n\n- 乙'), '<ol><li>甲</li></ol><ul><li>乙</li></ul>')
+  assert.equal(md('- 甲\n\n1. 乙'), '<ul><li>甲</li></ul><ol><li>乙</li></ol>')
+  // 清單後面接段落、標題、結尾空行：不多出東西
+  assert.equal(md('1. 甲\n\n2. 乙\n\n之後的段落'), '<ol><li>甲</li><li>乙</li></ol><p>之後的段落</p>')
+  assert.equal(md('1. 甲\n\n## 標題\n\n2. 乙'), '<ol><li>甲</li></ol><h2>標題</h2><ol><li>乙</li></ol>')
+  assert.equal(md('1. 甲\n\n2. 乙\n\n\n'), '<ol><li>甲</li><li>乙</li></ol>')
+  // 縮排更深的編號項（是巢狀、不是同一層的下一項）：照舊歸給上一項
+  assert.equal(md('1. 甲\n\n    2. 深一層'), '<ol><li>甲<ol><li>深一層</li></ol></li></ol>')
+})
+
+test('清單：很多項、很多空行也不會變慢（#3209）', () => {
+  const src = Array.from({ length: 4000 }, (_, i) => `${i + 1}. 項目${i + 1}`).join('\n\n\n')
+  const t0 = Date.now(), html = md(src)
+  assert.equal((html.match(/<li>/g) || []).length, 4000)
+  assert.equal((html.match(/<ol>/g) || []).length, 1)
+  assert.ok(Date.now() - t0 < 1500, `解析花了 ${Date.now() - t0} 毫秒`)
+})
+
 test('程式碼區塊：等寬容器、保留縮排、跳脫、不換表情、沒收尾也安全', () => {
   const h = md('```js\nif (a) {\n    x(":)", (Y))\n}\n```\n後面 :)')
   assert.ok(h.startsWith('<pre class="md-code"><code>if (a) {\n    x(&quot;:)&quot;, (Y))\n}</code></pre>'), h)
