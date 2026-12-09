@@ -966,12 +966,12 @@ async fn 遠端開終端_終端開不起來回報_failed_並留紀錄() {
 #[test]
 fn 守門_遠端終端路徑不碰本機授權與本機開窗入口_start_term_只收工具_名稱_資料夾() {
     let launcher_src = &crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("bridge/launcher.rs"));
-    assert!(!launcher_src.contains("grant_local_cwd") && !launcher_src.contains("start_live"), "遠端不能替資料夾補授權，也不走本機點按的入口");
+    assert!(!launcher_src.contains("grant_local_cwd"), "遠端不能替資料夾補授權");
     assert!(launcher_src.contains("fn start_term(&self, _config: &LaunchConfig, _tool: &str, _name: &str, _cwd: &str) -> Result<String, String>"), "start_term 只收 config、tool、name、cwd");
     assert!(launcher_src.contains("fn start_term(&self, config: &LaunchConfig, tool: &str, name: &str, cwd: &str) -> Result<String, String>"));
     let term_src = crate::settings::src_scan::module_source("launch/term.rs");
     let body = term_src.split("pub fn start_remote(").nth(1).unwrap().split("\n}").next().unwrap();
-    assert!(!body.contains("grant_local_cwd") && !body.contains("start_live"), "{body}");
+    assert!(!body.contains("grant_local_cwd"), "{body}");
     assert!(body.contains("terms.start(tool, cwd, config)"), "只把 tool、cwd、設定交給 TermService::start");
     // begin_term 開終端只呼叫 env.start_term，不碰 env.start／enqueue_background
     let bt = launcher_src.split("async fn begin_term(").nth(1).unwrap().split("async fn wait_for_window(").next().unwrap();

@@ -67,7 +67,7 @@ test('接線（#351）：經 pi 開新夥伴一律用 pi 的啟動設定，帶 p
   const fs = await import('node:fs')
   const js = jsSource('ui/pages/list/list.js')
   const html = fs.readFileSync(new URL('../../ui/pages/list/list.html', import.meta.url), 'utf8')
-  const submit = js.slice(js.indexOf('async function submitPartnerDlg'), js.indexOf('async function submitTermViaDialog'))
+  const submit = js.slice(js.indexOf('async function submitPartnerDlg'), js.indexOf('async function pollLaunchResults'))
   assert.ok(submit.includes("dlgAuto.value.run === 'pi' ? piLaunchArgs("), '送出前先過 piLaunchArgs')
   const lib = fs.readFileSync(new URL('../../ui/lib/launch/auto-run.mjs', import.meta.url), 'utf8')
   assert.ok(submit.includes('localLaunchRequest(dlgAuto.value,') && submit.includes('viaPi }'), '送出內容由 localLaunchRequest 組，帶驗過的 viaPi')

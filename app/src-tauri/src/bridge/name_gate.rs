@@ -472,7 +472,6 @@ mod tests {
             ("term_view_remote_start", "送去別台，對方用 ASN 用的名字"),
             ("bridge_set_unaddressed_to", "存的是名單上的名字，不比 sessions"),
             ("term_stop", "awaiting_name 是還沒上線、等人按確認的視窗，沒有 sessions 檔可比，比的是視窗標題上的名字"),
-            ("term_start", "請求只有啟動設定名與資料夾，沒有夥伴名字"),
             ("term_send", "用終端編號找，沒有夥伴名字"),
             ("term_read", "用終端編號找，沒有夥伴名字"),
             ("term_status", "用終端編號找，沒有夥伴名字"),

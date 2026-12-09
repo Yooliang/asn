@@ -650,7 +650,7 @@ use self::facade::{GLOBAL, MUX_OFF_REASON};
 pub use self::facade::{Guarded, HELD_ANSWER_REFUSED, HELD_LOCAL_REFUSED, Relabel, RemoteGuard, guard_batch, remote_guard_of, text_only};
 #[allow(unused_imports)]
 #[cfg(feature = "gui")]
-pub use self::facade::{TermAdoptReq, TermAdoptUnlockReq, TermAnswerReq, TermReadReq, TermRenameReq, TermSendReq, TermStartReq, TermStarted, TermStatusReq, TermStopReq, adopt_candidates_live, adopt_live, start_live, start_remote};
+pub use self::facade::{TermAdoptReq, TermAdoptUnlockReq, TermAnswerReq, TermReadReq, TermRenameReq, TermSendReq, TermStarted, TermStatusReq, TermStopReq, adopt_candidates_live, adopt_live, start_remote};
 #[allow(unused_imports)]
 #[cfg(term_host)]
 pub use self::facade::{set_global};
@@ -723,7 +723,6 @@ use super::claude_screen;
 use super::cli_gate;
 use super::config;
 use super::console;
-use super::cwds;
 use super::mux;
 use super::mux_heartbeat;
 use super::mux_restart;

@@ -3,13 +3,6 @@ use super::*;
 use crate::env_table::EnvVars;
 
 #[cfg(feature = "gui")]
-#[derive(Debug, serde::Deserialize)]
-pub struct TermStartReq {
-    pub profile: String,
-    pub cwd: String,
-}
-
-#[cfg(feature = "gui")]
 #[derive(Debug, Serialize)]
 pub struct TermStarted {
     pub id: String,
@@ -591,16 +584,6 @@ impl super::pi_term::PiTermHost for LiveTerms {
         }
         Ok(gui)
     }
-}
-
-/// 正式路徑：讀啟動設定、沿用本機資料夾授權，再交給 TermService。
-#[cfg(feature = "gui")]
-pub fn start_live(terms: &LiveTerms, profile: &str, cwd: &str, data_dir: &Path) -> Result<TermStarted, String> {
-    let mut config = super::config::load_launch_config()?;
-    super::cwds::grant_local_cwd(&mut config, cwd, &crate::identity::home_dir(), data_dir)?;
-    terms.ensure_config()?;
-    let id = terms.start(profile, cwd, &config)?;
-    Ok(TermStarted { id })
 }
 
 /// 遠端（同一個人的其他設備）要開 agy／grok 終端的入口。只收 tool、name、cwd：
