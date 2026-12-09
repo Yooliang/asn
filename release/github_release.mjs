@@ -19,7 +19,8 @@ import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
 export const REPO = 'Yooliang/asn'
-export const SITE_UPDATE = 'https://asnmessenger.web.app/update/'
+export const SITE_BASE = 'https://asnmessenger.web.app'
+export const SITE_UPDATE = `${SITE_BASE}/update/`
 export const tagOf = v => `v${v}`
 export const githubUrl = (v, name) => `https://github.com/${REPO}/releases/download/${tagOf(v)}/${encodeURIComponent(name)}`
 export const installerFiles = v => [`ASN_${v}_x64-setup.exe`, `ASN_${v}_x64-setup.exe.sig`]

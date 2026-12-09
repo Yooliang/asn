@@ -1,6 +1,6 @@
 // 線上核對共用的判斷（唯一出口，登記在 docs/唯一出口.md）：
 //   本機發版後的 verify_online.mjs、官網部署後在 CI 跑的 site_verify_online.mjs，都從這裡取，不各寫一份。
-// 只放「從網路取一個東西、跟預期比」的零件：取文字或位元組、.sig 比對、安裝檔大小與雜湊比對、技能說明檔核對、串流下載算雜湊。
+// 只放「從網路取一個東西、跟預期比」的零件：取文字或位元組、.sig 比對、安裝檔大小與雜湊比對、技能說明檔核對、串流下載算雜湊，以及整批重試。
 // 不碰檔案系統、不碰金鑰；fetch 由呼叫端注入（測試不連網）；訊息只寫哪一項不符，不貼內容。
 import crypto from 'node:crypto'
 import { skillVersionInfo } from '../site/make-skill-version.mjs'
@@ -11,6 +11,18 @@ export { sha256 }
 export const ONLINE_HEADERS = { 'accept-encoding': 'identity', 'cache-control': 'no-cache' }
 /** 網址後面加 ?t=（避開 CDN 快取） */
 export const withT = (url, t) => `${url}${url.includes('?') ? '&' : '?'}t=${t}`
+
+/** 整批核對重試到全部通過或用完次數：once() 回這一輪沒過的項目；回 { ok, attempts, problems } */
+export async function retryChecks(once, { label, attempts, intervalMs, sleep, log }) {
+  let problems = []
+  for (let n = 1; n <= attempts; n++) {
+    problems = await once()
+    if (problems.length === 0) return { ok: true, attempts: n, problems }
+    log(`${label}第 ${n}／${attempts} 次沒過（${problems.length} 項）：${problems[0]}`)
+    if (n < attempts) await sleep(intervalMs)
+  }
+  return { ok: false, attempts, problems }
+}
 
 /** 取一個網址（跟著轉址走）：as＝'text'｜'buffer'；回 { value }，連不上或 HTTP 不是 2xx 回 { err } */
 export async function getOnline(fetchFn, url, t, as) {
