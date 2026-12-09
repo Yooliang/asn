@@ -1,5 +1,5 @@
 //! 開窗前信任工作資料夾（#3113）
-use super::apply_codex_open_real;
+use super::{apply_codex_open_real, TEST_ENV};
 
 fn sv(a: &[&str]) -> Vec<String> {
     a.iter().map(|s| s.to_string()).collect()
@@ -20,6 +20,9 @@ fn trusted(command: &str, args: Vec<String>, cwd: &str, windows: bool) -> (Vec<S
 fn 唯一出口開出來的參數帶著只限這次的資料夾信任() {
     // 使用者自己寫了接續寫法：出口不開 app-server 就放行，信任照樣要帶
     let mut a = sv(&["/c", r"C:\npm\codex.cmd", "resume", "--last"]);
+    // 設定目錄指到暫存資料夾，不讀測試機的 Codex 設定
+    let home = tempfile::tempdir().unwrap();
+    TEST_ENV.with(|e| *e.borrow_mut() = Some(vec![("CODEX_HOME".to_string(), home.path().to_string_lossy().into_owned())]));
     assert_eq!(apply_codex_open_real(&mut a, "cmd.exe", "codex", "小信任", r"C:\w\專 案", None), Ok(()));
     assert_eq!(a, sv(&["/c", r"C:\npm\codex.cmd", "-c",r"projects={'C:\w\專 案'={trust_level='trusted'}}", "resume", "--last"]));
 }
@@ -98,6 +101,44 @@ fn git_worktree_主專案有紀錄也照使用者的() {
     std::fs::write(wt.join(".git"), format!("gitdir: {}\n", main.join(".git").join("worktrees").join("wt").display())).unwrap();
     let config = format!("[projects.'{}']\ntrust_level = \"untrusted\"\n", main.display());
     assert_eq!(with_config(&config, &wt), (false, vec![]));
+}
+
+/// 做一個指向 target 的資料夾連結（Windows 用 junction，不需要特別權限）
+fn link_dir(target: &std::path::Path, link: &std::path::Path) {
+    #[cfg(windows)]
+    {
+        use crate::nowin::NoWindow;
+        let out = std::process::Command::new("cmd").args(["/c", "mklink", "/J"]).arg(link).arg(target).no_window().output().unwrap();
+        assert!(out.status.success(), "mklink 失敗：{out:?}");
+    }
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(target, link).unwrap();
+}
+
+#[test]
+fn 比對也看實際路徑_本身與_git_根目錄() {
+    let d = tempfile::tempdir().unwrap();
+    // 暫存資料夾本身可能不是實際寫法，設定檔的鍵一律用解析後的
+    let base = std::path::PathBuf::from(crate::launch::local::strip_verbatim_prefix(&d.path().canonicalize().unwrap().to_string_lossy()));
+    let (root, sub, link) = (base.join("repo"), base.join("repo").join("sub"), base.join("link"));
+    std::fs::create_dir_all(&sub).unwrap();
+    std::fs::create_dir_all(root.join(".git")).unwrap();
+    link_dir(&sub, &link);
+    for key in [&sub, &root, &link] {
+        let config = format!("[projects.'{}']\ntrust_level = \"untrusted\"\n", key.display());
+        assert_eq!(with_config(&config, &link), (false, vec![]), "{}", key.display());
+    }
+}
+
+#[test]
+fn 實際路徑解析不了_照原路徑比並留紀錄() {
+    let d = tempfile::tempdir().unwrap();
+    let gone = d.path().join("gone");
+    let (added, logs) = with_config(&format!("[projects.'{}']\ntrust_level = \"untrusted\"\n", gone.display()), &gone);
+    assert!(!added && logs.len() == 1, "{logs:?}");
+    let other = format!("[projects.'{}']\ntrust_level = \"untrusted\"\n", d.path().join("別的").display());
+    let (added, logs) = with_config(&other, &gone);
+    assert!(added && logs.len() == 1, "{logs:?}");
 }
 
 #[test]
