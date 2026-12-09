@@ -63,7 +63,10 @@ for (const layout of ['split', 'stack']) {
       assert.equal(m.findAll('.avs-nm small').length, 1)
       assert.deepEqual(m.findAll('.avs-lic').map(e => e.textContent), AVATAR_STYLES.map(s => s.license))
       assert.equal(m.findAll('.avs-others img').length, AVATAR_STYLES.length * 3)
-      assert.equal(m.find('.avs-credit').textContent, '大耳卡通臉：The Visual Team（CC BY 4.0）')
+      // CC BY 4.0 要寫的幾樣一樣都不能少：作者、作品名、來源網址、授權與授權網址、改作
+      const credit = m.find('.avs-credit').textContent
+      assert.ok(credit.startsWith('大耳卡通臉：改作自 '), credit)
+      for (const need of ['The Visual Team', 'Face Generator', 'https://www.figma.com/community/file/986078800058673824', 'CC BY 4.0', 'https://creativecommons.org/licenses/by/4.0/']) assert.ok(credit.includes(need), need)
       assert.equal(!!m.find('.dv-back'), layout === 'split', '手機的返回鈕在內頁標頭，這裡不畫')
       await m.trigger(card(m, 'shapes').querySelector('input'), 'change', { checked: true })
       assert.deepEqual(m.emitted('pick'), [['shapes']])
@@ -121,6 +124,14 @@ test('手機：是「個人」底下的一層（返回回個人），標題是�
   assert.equal(pageTabName(page), '個人')
   assert.equal(settingIcon(AVATAR_STYLE_PAGE), 'me')
   assert.match(jsSource('ui/pages/m/m.js'), /app\.component\('AsnAvatarStylePage', AsnAvatarStylePage\)/)
+})
+
+test('每個視窗在畫第一屏之前先載好目前的風格', () => {
+  for (const page of ['chat', 'list', 'm', 'panel', 'toast']) {
+    const src = jsSource(`ui/pages/${page}/${page}.js`)   // 入口檔接在最後，用最後一次出現的位置
+    const load = src.lastIndexOf('\nawait loadAvatarStyle(currentAvatarStyle())')
+    assert.ok(load >= 0 && load < src.lastIndexOf(".mount('#app')"), page)
+  }
 })
 
 test('電腦：選了之後廣播給其他視窗，對話視窗與分離的設定視窗都有接', () => {

@@ -12,7 +12,7 @@ ASN 自己的程式碼採用 **MIT** 授權（根目錄的 `LICENSE`，擁有者
 | 線條人像（`@dicebear/lorelei`） | 頭像圖案 | CC0 1.0 | 「Lorelei by Lisa Wischofsky」。 |
 | 手繪人像（`@dicebear/notionists`） | 頭像圖案 | CC0 1.0 | 「Notionists by Zoish」。 |
 | 手繪人物（`@dicebear/open-peeps`） | 頭像圖案 | CC0 1.0 | 「Open Peeps by Pablo Stanley」（<https://www.openpeeps.com/>）。 |
-| 大耳卡通臉（`@dicebear/big-ears-neutral`） | 頭像圖案 | CC BY 4.0（需署名） | 「Face Generator by The Visual Team, licensed under CC BY 4.0」（<https://creativecommons.org/licenses/by/4.0/>）；App 內在頭像風格頁署名。 |
+| 大耳卡通臉（`@dicebear/big-ears-neutral`） | 頭像圖案 | CC BY 4.0（需署名） | 改作自「Face Generator by The Visual Team, licensed under CC BY 4.0」。來源 <https://www.figma.com/community/file/986078800058673824>；授權 <https://creativecommons.org/licenses/by/4.0/>；App 內在頭像風格頁署名。 |
 | [WezTerm](https://github.com/wez/wezterm) 20240203 | 隨電腦版安裝檔附帶（建置時放進 `src-tauri/resources/wezterm/`，不放進倉庫） | MIT | 安裝檔裡附上原授權文字 `LICENSE.md` 和來源說明 `SOURCE.txt`。 |
 | [xterm.js](https://xtermjs.org/) `@xterm/xterm` 5.5.0 | 在畫面裡看終端（建置時打包成 `ui/vendor/`） | MIT | |
 | [Vue](https://vuejs.org/) | 介面框架（建置時打包成 `ui/vendor/`） | MIT | |
