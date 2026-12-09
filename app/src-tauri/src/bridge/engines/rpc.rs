@@ -158,7 +158,7 @@ struct Inner {
     kill: Notify,
     /// 強制結束時連子孫一起收（停止流程用；絆線要的是「立刻」，不走這條）
     kill_tree: AtomicBool,
-    /// 子程序自己的 process group（Linux／macOS）：停止時整組收
+    /// 子程序自己的群組（Linux／macOS 是 process group，Windows 是 Job）：停止時整組收
     group: OwnGroup,
 }
 
