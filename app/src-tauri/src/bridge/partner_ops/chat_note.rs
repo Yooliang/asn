@@ -16,7 +16,8 @@ pub(crate) async fn send_chat_note(relay: &Relay, partner_id: &str, code: &str) 
 const NOTED_OPS: [&str; 5] = ["resume", "restart", "close", "rename", "model"];
 /// 不認得的失敗原因：後台只記「沒有成功」，原因不上傳
 pub(crate) const OP_FAILED: &str = "op_failed";
-/// 換班記一行最多等這麼久：後台那一次請求自己逾時 20 秒，再多給 5 秒寬限（#3201）
+/// 換班記一行最多等這麼久：後台那一次請求自己逾時 20 秒，再多給 5 秒寬限（#3201）。
+/// 這只是防呆：正常情況請求 20 秒就先結束，等待的上限不變；請求自己的逾時萬一沒作用，才輪到這個時限把它截斷
 const CHAT_NOTE_CAP: std::time::Duration = std::time::Duration::from_secs(25);
 
 /// 認得的固定失敗原因 → 代碼。只認一字不差的整句；後台只收代碼，句子在後台與畫面各自的清單

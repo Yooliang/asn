@@ -447,11 +447,16 @@ fn note(line: &str) {
     super::term::file_log(line);
 }
 
+/// 取得用的資料夾（下載暫存、正式位置、失敗紀錄都在裡面）。`base` 是 mux 檔案的上層資料夾
+fn fetch_root(base: &Path) -> PathBuf {
+    base.join("ASN").join("wezterm")
+}
+
 /// 取得（已經有就直接回）。成功回正式位置，裡面有 `wezterm`、`wezterm-mux-server`，並清掉失敗紀錄。
 /// 失敗會記下原因分類與時間；`force` 為假時，上次失敗在一天內就不連網（`skipped`）。
 /// `base` 是 mux 檔案的上層資料夾（`mux::default_base()`）
 pub(crate) async fn ensure_with<H: Downloader>(http: &H, base: &Path, force: bool, now_ms: u64, plan: &Plan<'_>) -> Result<PathBuf, FetchError> {
-    let root = base.join("ASN").join("wezterm");
+    let root = fetch_root(base);
     let result = ensure_inner(http, &root, force, now_ms, plan).await;
     match &result {
         Ok(_) => clear_fail(&root),
@@ -544,7 +549,7 @@ pub(crate) struct FetchStatus {
 }
 
 pub(crate) fn status(base: &Path) -> FetchStatus {
-    let root = base.join("ASN").join("wezterm");
+    let root = fetch_root(base);
     let mut st = status_from(is_fetching(), read_fail(&root).map(|(k, _)| k), !fetched_dirs(base).is_empty());
     if st.state == "failed" {
         st.detail = read_fail_lib(&root).unwrap_or_default();
@@ -560,21 +565,38 @@ pub(crate) fn status_from(fetching: bool, failed: Option<FailKind>, have: bool) 
     }
 }
 
-/// 背景取得整件事最多做這麼久（下載本身上限 `TOTAL_TIMEOUT`，再加解壓縮與版本檢查）。超過就放棄這一次，旗標放掉，下次開機再試（#3201）
+/// 背景取得整件事最多做這麼久（下載本身上限 `TOTAL_TIMEOUT`，再加解壓縮與版本檢查）。超過就放棄這一次：
+/// 記一筆網路失敗（設定頁顯示失敗與重試鈕）、放掉旗標；一天後自動再試，本人按重試則馬上試（#3201）
 const FETCH_CAP: Duration = Duration::from_secs(20 * 60);
 
 /// 背景取得（同時只跑一個）。`force`＝本人按了「重試」，忽略退避。完成後要重開 ASN 才會用上；結果只寫 log 與失敗紀錄
 pub(crate) fn spawn_background(force: bool) {
     let Some(base) = super::mux::default_base() else { return };
-    spawn_job(&IN_FLIGHT, FETCH_CAP, move || async move {
+    spawn_fetch(&IN_FLIGHT, FETCH_CAP, base, move |base| async move {
         let _ = ensure(&base, force).await;
     });
 }
 
-/// 背景取得的骨架：旗標 `flag` 先搶、另開執行緒跑 `make()` 做出來的工作、跑完（或超過 `cap`）一定放掉旗標。
+/// 背景取得的接線：`spawn_job` 加上「超時就補寫一筆網路失敗紀錄」。超時時 `ensure` 整個被取消，沒有機會自己寫失敗紀錄；
+/// 設定頁的取得狀態只認失敗紀錄（沒有紀錄，旗標一放掉畫面就什麼都不顯示、也沒有重試鈕），所以要在放掉旗標之前補寫。
+/// 之後照一般失敗走一天的退避，本人按重試才馬上再試（#3201）
+fn spawn_fetch<Fut: std::future::Future<Output = ()>>(flag: &'static std::sync::atomic::AtomicBool, cap: Duration, base: PathBuf, make: impl FnOnce(PathBuf) -> Fut + Send + 'static) {
+    let root = fetch_root(&base);
+    spawn_job(flag, cap, move || make(base), move || write_fail_with(&root, FailKind::Network, now_ms(), None));
+}
+
+/// 背景取得的骨架：旗標 `flag` 先搶、另開執行緒跑 `make()` 做出來的工作、跑完（或超過 `cap`）一定放掉旗標；
+/// 超過 `cap` 時，先做 `on_timeout`（放掉旗標之前），再寫一行 log。
 /// 不會讓旗標永遠卡著：一次性 runtime 用 `shutdown_background` 收掉（一般丟棄會等卡住的網址解析，旗標就永遠不放，之後不再查）；
-/// 整件事再包一層時限，超過就取消這一輪（#3201，同 #3197 的寫法）。工作在新執行緒裡才做出來，所以不要求它能跨執行緒
-fn spawn_job<Fut: std::future::Future<Output = ()>>(flag: &'static std::sync::atomic::AtomicBool, cap: Duration, make: impl FnOnce() -> Fut + Send + 'static) {
+/// 整件事再包一層時限，超過就取消這一輪（#3201，同 #3197 的寫法）。工作在新執行緒裡才做出來，所以不要求它能跨執行緒。
+/// 這裡刻意不用 `rt::run_bounded`：它逾時只是「不等了」，工作還留在背景繼續跑；旗標放掉後就會有第二個取得同時開始，
+/// 重複下載、兩邊同時裝進同一個正式資料夾、同寫一份失敗紀錄。`timeout` 是真的把這一輪取消掉
+fn spawn_job<Fut: std::future::Future<Output = ()>>(
+    flag: &'static std::sync::atomic::AtomicBool,
+    cap: Duration,
+    make: impl FnOnce() -> Fut + Send + 'static,
+    on_timeout: impl FnOnce() + Send + 'static,
+) {
     use std::sync::atomic::Ordering::SeqCst;
     if flag.swap(true, SeqCst) {
         return;
@@ -582,7 +604,10 @@ fn spawn_job<Fut: std::future::Future<Output = ()>>(flag: &'static std::sync::at
     let spawned = std::thread::Builder::new().name("asn-wezterm-fetch".into()).spawn(move || {
         match crate::rt::block_on_oneshot(async move { tokio::time::timeout(cap, make()).await }) {
             Ok(Ok(())) => {}
-            Ok(Err(_)) => note(&format!("取得 WezTerm 超過 {} 分鐘沒做完，這次放棄，下次開機再試", cap.as_secs() / 60)),
+            Ok(Err(_)) => {
+                on_timeout();
+                note(&format!("取得 WezTerm 超過 {} 分鐘沒做完，這次放棄、記為失敗；一天後會再自動試，或在設定頁按重試", cap.as_secs() / 60));
+            }
             Err(e) => note(&format!("取得 WezTerm 失敗：{e}")),
         }
         flag.store(false, SeqCst);
