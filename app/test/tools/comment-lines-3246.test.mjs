@@ -5,8 +5,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import {
-  COMMENT_BASELINE, COMMENT_BASELINE_GIT, COMMENT_UPDATE_CMD, SKIPPED_PATHS, UNSCANNED_EXT, baselineGrowth, commentBaselineText, commentLines, compareComments,
-  countCommentLines, explainWorse, isScannedFile, kindOfFile, readCommentBaseline, renamedSince, scanComments, scannedFiles,
+  COMMENT_BASELINE, COMMENT_BASELINE_GIT, COMMENT_UPDATE_CMD, SKIPPED_PATHS, TOOL_GENERATED, UNSCANNED_EXT, baselineGrowth, commentBaselineText, commentLines,
+  compareComments, countCommentLines, explainWorse, isScannedFile, isToolGenerated, kindOfFile, readCommentBaseline, renamedSince, scanComments, scannedFiles,
 } from '../../../ci/comment-lines.mjs'
 import { repoRoot } from '../../../build/lib/root.mjs'
 import { resolveBaseRef, existsAt, showAt } from '../helpers/pr-base.mjs'
@@ -56,21 +56,52 @@ test('#3246 副檔名不漏：版控裡每一種副檔名，不是有掃，就�
     if (isScannedFile(file) || kindOfFile(file) !== null) continue
     const ext = path.posix.extname(file)
     if (!ext || UNSCANNED_EXT.includes(ext) || /_linux_(?:x86_64|aarch64)$/.test(file)) continue
-    if (SKIPPED_PATHS.test(file)) continue
+    if (SKIPPED_PATHS.test(file) || isToolGenerated(file)) continue
     unknown.set(ext, [...(unknown.get(ext) ?? []), file])
   }
   assert.deepEqual([...unknown.keys()], [], `新的副檔名要表態：能寫註釋的加進 ci/comment-lines.mjs 的 KIND_BY_EXT，不能寫的列進 UNSCANNED_EXT。\n${[...unknown].map(([e, f]) => `${e}：${f.slice(0, 3).join('、')}`).join('\n')}`)
 })
 
-test('#3246 範圍：工具產生的 app/src-tauri/gen/ 整個不掃，只在掃描器的 SKIPPED_PATHS 一處排除', () => {
-  assert.equal(isScannedFile('app/src-tauri/gen/android/app/build.gradle.kts'), false)
-  assert.equal(isScannedFile('app/src-tauri/gen/android/app/src/main/java/tw/yooliang/asn/AsnBridge.kt'), false)
-  assert.equal(isScannedFile('app/src-tauri/gen/android/gradle.properties'), false)
-  assert.equal(isScannedFile('app/src-tauri/src/lib.rs'), true, '同一層的其他資料夾照掃')
-  assert.equal(isScannedFile('app/src-tauri/gen2/a.rs'), true, '只排 gen/，名字開頭像的不排')
-  assert.deepEqual(scannedFiles().filter(f => f.startsWith('app/src-tauri/gen/')), [])
-  assert.deepEqual(Object.keys(baseline).filter(f => f.startsWith('app/src-tauri/gen/')), [], '基準裡不留 gen/ 的條目')
-  assert.ok(SKIPPED_PATHS.test('app/src-tauri/gen/android/x.kt'))
+const GEN = 'app/src-tauri/gen/android/'
+const OUR_KOTLIN = ['AsnBridge', 'AsnMessagingService', 'AsnPush', 'CallVoice', 'ExportPath', 'ExportedItem', 'FingerprintScan', 'FingerprintScanActivity', 'MainActivity', 'ReadAloud', 'ViewerConfirm']
+
+test('#3246 範圍：app/src-tauri/gen/ 只排除 Tauri 產生的檔（明確清單，只寫在 TOOL_GENERATED 一處）；我們自己寫的 Kotlin 與改過的檔照掃', () => {
+  for (const f of ['gradle.properties', 'settings.gradle', 'app/proguard-rules.pro', 'gradle/wrapper/gradle-wrapper.properties', 'buildSrc/build.gradle.kts',
+    'buildSrc/src/main/java/tw/yooliang/asn/kotlin/BuildTask.kt', 'buildSrc/src/main/java/tw/yooliang/asn/kotlin/RustPlugin.kt',
+    'app/src/main/res/values/themes.xml', 'app/src/main/res/values-night/themes.xml']) {
+    assert.equal(isToolGenerated(GEN + f), true, `${f}：Tauri 產生的檔不掃`)
+    assert.equal(isScannedFile(GEN + f), false)
+  }
+  for (const name of OUR_KOTLIN) assert.equal(isScannedFile(`${GEN}app/src/main/java/tw/yooliang/asn/${name}.kt`), true, `${name}.kt 是我們自己寫的：照掃`)
+  for (const name of ['ExportPathTest', 'ExportedItemTest']) assert.equal(isScannedFile(`${GEN}app/src/test/java/tw/yooliang/asn/${name}.kt`), true)
+  for (const f of ['app/build.gradle.kts', 'build.gradle.kts', 'app/src/main/AndroidManifest.xml', 'app/src/main/res/drawable/ic_launcher_background.xml', 'app/src/main/res/xml/backup_rules.xml', 'app/src/main/res/xml/data_extraction_rules.xml']) {
+    assert.equal(isScannedFile(GEN + f), true, `${f}：我們改過的檔照掃`)
+  }
+  assert.equal(isScannedFile('app/src-tauri/src/lib.rs'), true)
+  assert.equal(isScannedFile('app/src-tauri/gen2/a.rs'), true, '名字開頭像 gen 的不受影響')
+  assert.equal(isToolGenerated(`${GEN}buildSrc2/a.kt`), false, '資料夾比對要整段，不能只比開頭字')
+  assert.equal(isToolGenerated(`${GEN}gradle.properties.bak`), false, '單檔要整個路徑相同')
+})
+
+test('#3246 範圍：被排除的產生檔都還在版控裡，而且只有 Tauri 範本的英文註釋——沒有中文或單號（有就是我們改過它，要從清單拿掉）', () => {
+  const tracked = trackedByGit()
+  for (const p of TOOL_GENERATED) {
+    const hits = [...tracked].filter(f => (p.endsWith('/') ? f.startsWith(p) : f === p))
+    assert.ok(hits.length > 0, `${p}：版控裡已經沒有這個檔，請從 TOOL_GENERATED 拿掉`)
+    for (const f of hits) {
+      const kind = kindOfFile(f)
+      if (!kind) continue
+      const ours = commentLines(fs.readFileSync(path.join(repoRoot, f), 'utf8'), kind).filter(r => /[一-鿿]|#\d{2,}/.test(r.text))
+      assert.deepEqual(ours, [], `${f}：有中文或單號的註釋，是我們寫的，不是工具產生的；請從 TOOL_GENERATED 拿掉並改成沒有註釋`)
+    }
+  }
+})
+
+test('#3246 範圍：基準裡有我們自己寫的 Kotlin，沒有被排除的產生檔', () => {
+  assert.ok((baseline[`${GEN}app/src/main/java/tw/yooliang/asn/AsnBridge.kt`] ?? 0) > 0, 'AsnBridge.kt 的註釋要在基準裡')
+  assert.deepEqual(Object.keys(baseline).filter(isToolGenerated), [], '基準裡不留被排除的產生檔')
+  const ours = Object.keys(baseline).filter(f => f.startsWith(`${GEN}app/src/`) && f.endsWith('.kt'))
+  assert.ok(ours.length >= 10, `自己寫的 Kotlin 應該有十幾個在基準裡，現在 ${ours.length} 個`)
 })
 
 test('#3246 範圍：掃描的是版控裡的程式檔，vendor、node_modules、*.min.js、archive、docs、patches 不掃', () => {

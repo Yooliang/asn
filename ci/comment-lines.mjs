@@ -41,13 +41,25 @@ const STRIP = Object.freeze({
   unit: text => stripHashComments(text, 'unit'),
 })
 
-export const SKIPPED_PATHS = /(?:^|\/)(?:vendor|node_modules|target)\/|\.min\.js$|^archive\/|^docs\/|^patches\/|^app\/src-tauri\/gen\//
+export const SKIPPED_PATHS = /(?:^|\/)(?:vendor|node_modules|target)\/|\.min\.js$|^archive\/|^docs\/|^patches\//
+
+export const TOOL_GENERATED = Object.freeze([
+  'app/src-tauri/gen/android/buildSrc/',
+  'app/src-tauri/gen/android/gradle/',
+  'app/src-tauri/gen/android/gradle.properties',
+  'app/src-tauri/gen/android/settings.gradle',
+  'app/src-tauri/gen/android/app/proguard-rules.pro',
+  'app/src-tauri/gen/android/app/src/main/res/values/themes.xml',
+  'app/src-tauri/gen/android/app/src/main/res/values-night/themes.xml',
+])
+
+export const isToolGenerated = file => TOOL_GENERATED.some(p => (p.endsWith('/') ? file.startsWith(p) : file === p))
 
 const DIRECTIVE = /^(?:@ts-(?:ignore|expect-error|nocheck|check)\b|eslint-(?:disable|enable|env)\b|deno-lint-ignore\b|SPDX-License-Identifier:|<reference\s)/
 const MARKERS = /^\s*(?:\/\/[\/!]?|\/\*[*!]?|\*+\/?|#|--|<!--|;|!)\s*/
 
 export const kindOfFile = file => KIND_BY_EXT[path.posix.extname(file)] ?? null
-export const isScannedFile = file => kindOfFile(file) !== null && !SKIPPED_PATHS.test(file)
+export const isScannedFile = file => kindOfFile(file) !== null && !SKIPPED_PATHS.test(file) && !isToolGenerated(file)
 
 const commentPart = (line, stripped) => {
   let from = 0
