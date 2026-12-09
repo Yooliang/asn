@@ -196,6 +196,46 @@ test('scope：「檔名清單 → windows／android／smoke」的表（假 gh �
   }
 })
 
+const shotsRun = () => stepsOf(loadWorkflow(read('.github/workflows/asn-ui-shots.yml'), 'asn-ui-shots.yml').wf.jobs.changes).find(s => s.id === 'diff').run
+const shotsDecision = files => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'shots-scope-'))
+  try {
+    const out = path.join(dir, 'out')
+    const fake = 'git() { if [ "$1" = diff ]; then printf \'%s\' "$FAKE_FILES"; else return 1; fi; }\n'
+    const r = spawnSync(BASH, ['-c', fake + shotsRun()], { cwd: dir, encoding: 'utf8', env: { ...process.env, EVENT: 'pull_request', BASE_SHA: 'base', GITHUB_OUTPUT: posix(out), FAKE_FILES: files.join('\n') } })
+    assert.equal(r.status, 0, `changes 結束碼 ${r.status}：${r.stderr}`)
+    return fs.readFileSync(out, 'utf8').trim()
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+const relativeImportsOf = (file, seen = new Set()) => {
+  for (const [, spec] of read(file).matchAll(/^(?:import|export)\b[^'\n]*'(\.{1,2}\/[^']+)'/gm)) {
+    const target = path.posix.join(path.posix.dirname(file), spec)
+    if (!seen.has(target)) { seen.add(target); relativeImportsOf(target, seen) }
+  }
+  return [...seen]
+}
+
+const skipWithoutBash = { skip: BASH ? false : '找不到 bash（Windows 需要 Git Bash）' }
+
+test('#3258 畫面比對：prep.mjs 本身、它相對匯入的檔（連帶匯入）、打包入口與相依清單，改了都要跑比對', skipWithoutBash, () => {
+  const imports = relativeImportsOf('release/prep.mjs')
+  assert.ok(imports.includes('build/lib/root.mjs') && imports.includes('app/ui/lib/avatar/avatar-styles.mjs'), `匯入推導失效：${imports.join('、')}`)
+  assert.match(read('release/prep.mjs'), /'\.\.\/build', 'dicebear-entry\.mjs'/, '打包入口換了：下面的清單要跟著改')
+  for (const f of ['release/prep.mjs', ...imports, 'build/dicebear-entry.mjs', 'app/package.json', 'app/package-lock.json']) {
+    assert.ok(fs.existsSync(new URL(f, root)), `${f}：檔案不存在`)
+    assert.equal(shotsDecision([f]), 'run=true', `${f}：會改到 ui/vendor 或畫面，要跑比對`)
+  }
+})
+
+test('#3258 畫面比對：不影響畫面輸入的檔不跑比對', skipWithoutBash, () => {
+  for (const f of ['docs/開發紀律.md', 'app/test/ui/x.test.mjs', 'build/lib/file-out.mjs', 'app/src-tauri/Cargo.lock', 'app/package.json.bak']) {
+    assert.equal(shotsDecision(['docs/a.md', f]), 'run=false', f)
+  }
+})
+
 /** 獨立的數法（不經解析器）：每個 `steps:` 底下、縮排比它多 2（或同縮排的簡寫清單）的「- 」行各算一個步驟 */
 const rawStepCount = raw => {
   const lines = raw.split('\n')

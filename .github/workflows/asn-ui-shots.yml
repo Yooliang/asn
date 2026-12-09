@@ -6,8 +6,7 @@ name: ASN 畫面截圖比對
 # 由「手機畫面比對（彙總）」這個檢查代表；要設成必過檢查只需設那一個。
 # 很輕：只 npm ci＋prep＋瀏覽器，不建 Rust。
 # 每張 PR 都會觸發這支 workflow（沒有 paths 篩選），這樣「手機畫面比對（彙總）」才會出現在每張 PR 上、之後才能設成必過檢查。
-# 是否真的要跑比對，改由 changes 這個 job 判斷（#2834 分層：只動別的測試不會讓畫面變）：只有動到下列「共用畫面路徑」才跑：
-# app/ui/**、shared/**、release/prep.mjs（產生 vendor）、app/test/smoke/shots/**（比對工具）、這支工作流程本身。
+# 是否真的要跑比對，改由 changes 這個 job 判斷（#2834 分層：只動別的測試不會讓畫面變）：只有動到「共用畫面路徑」才跑。
 # 路徑清單只寫在 changes job 的 case 裡一處。沒動到就略過兩組比對，彙總很快回報成功。
 on:
   pull_request:
@@ -61,7 +60,7 @@ jobs:
           hit=false
           while IFS= read -r f; do
             case "$f" in
-              app/ui/*|shared/*|release/prep.mjs|app/test/smoke/shots/*|.github/workflows/asn-ui-shots.yml) hit=true; echo "命中共用畫面路徑：$f" ;;
+              app/ui/*|shared/*|release/prep.mjs|app/package.json|app/package-lock.json|build/dicebear-entry.mjs|build/lib/root.mjs|app/test/smoke/shots/*|.github/workflows/asn-ui-shots.yml) hit=true; echo "命中共用畫面路徑：$f" ;;
             esac
           done <<< "$files"
           emit "$hit" "比對基準 $base"
