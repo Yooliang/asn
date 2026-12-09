@@ -111,8 +111,12 @@ for (const sync of [false, true]) {
     // 退回名單、關光對話後前進：沒東西可看，留在名單
     w.history.back(); w.history.flush()
     w.ui.tabs.length = 0; w.ui.active = ''
+    assert.equal(w.pane.showList, true, '前提：退回名單後「返回名單」旗標是開著的')
     w.history.forward(); w.history.flush()
     assert.equal(w.column(), 'list')
+    // 沒有對話分頁時 column() 不看旗標（一律是名單），所以只看欄位抓不到「前進時多切了一次」：要看旗標沒被動到
+    assert.equal(w.pane.showList, true, '沒有對話分頁時，前進不去動「返回名單」旗標（hasChat 為假就不切）')
+    assert.equal(w.ctl.pushed(), true, '但記錄走到了那一筆，要記得')
   })
 }
 

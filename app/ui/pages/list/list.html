@@ -31,7 +31,8 @@
       <button class="tb close" @click="ctl('close')" aria-label="關閉並結束" title="關閉"><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2.6 2.6l6.8 6.8M9.4 2.6l-6.8 6.8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
     </span>
   </header>
-  <div class="shell" :class="[{ merged: ui.mode === 'merged' }, paneOnly ? 'only-' + paneOnly : '']">
+  <!-- 窄版左右滑動切換四個大分頁（#3248 S2）：只接觸控事件（滑鼠不會產生），規則在 lib/roster/narrow-swipe.mjs；拖動時 --nsw-x 是目前這頁跟著手指走的距離 -->
+  <div class="shell" :class="[{ merged: ui.mode === 'merged' }, paneOnly ? 'only-' + paneOnly : '', { 'nsw-drag': swipe.dragging }]" :style="swipeStyle" @touchstart.passive="swipeStart" @touchmove="swipeMove" @touchend="swipeEnd" @touchcancel="swipeEnd">
   <div class="pane list-pane">
     <div class="me">
       <div class="me-av">
