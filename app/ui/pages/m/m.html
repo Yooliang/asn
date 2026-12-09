@@ -200,9 +200,9 @@
                 <img class="m-pic" :class="'st-' + chatFriend.status" :src="avOf(chatFriend)" alt="" width="44" height="44">
                 <div class="m-head-tx">
                   <div class="m-title" v-html="emo(chatFriend.nick)"></div>
-                  <div class="m-conn" v-if="chatFriend.room">{{ chatFriend.psm }}</div>
-                  <div class="m-conn" v-else-if="askBox && askBox.headLine">{{ askBox.headLine }}</div>
-                  <div class="m-conn" v-else>{{ friendStatusText(chatFriend) }}<template v-if="chatFriend.psm"> · <span v-html="emo(chatFriend.psm)"></span></template></div>
+                  <div class="m-conn" v-if="chatFriend.room"><span class="m-conn-tx">{{ chatFriend.psm }}</span></div>
+                  <div class="m-conn" v-else-if="askBox && askBox.headLine"><span class="m-conn-tx">{{ askBox.headLine }}</span></div>
+                  <div class="m-conn" v-else><span class="m-conn-tx">{{ friendStatusText(chatFriend) }}<template v-if="chatFriend.psm"> · <span v-html="emo(chatFriend.psm)"></span></template></span></div>
                 </div>
                 <button class="m-icon-btn m-head-more" type="button" aria-label="更多操作" v-if="opsItems.length || groupItems.length" @click="openOps"><svg class="m-ic" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><circle cx="5" cy="12" r="2.4" fill="currentColor"/><circle cx="12" cy="12" r="2.4" fill="currentColor"/><circle cx="19" cy="12" r="2.4" fill="currentColor"/></svg></button>
               </template>
@@ -398,7 +398,7 @@
               <!-- 使用指引：先列篇目，點一篇看內文（多一層，返回鍵回篇目）。內文一律當純文字顯示（guide-doc） -->
               <header class="m-head m-chathead">
                 <button class="m-icon-btn" type="button" aria-label="返回" @click="back"><svg class="m-ic" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M15 4.5L7.5 12 15 19.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-                <div class="m-head-tx"><div class="m-title">{{ guideOpen ? guideOpen.guide.title : GUIDE_ENTRY_LABEL }}</div><div class="m-conn" v-if="!guideOpen">{{ GUIDE_ENTRY_SUB }}</div></div>
+                <div class="m-head-tx"><div class="m-title">{{ guideOpen ? guideOpen.guide.title : GUIDE_ENTRY_LABEL }}</div><div class="m-conn" v-if="!guideOpen"><span class="m-conn-tx">{{ GUIDE_ENTRY_SUB }}</span></div></div>
               </header>
               <div class="m-sheet-body">
                 <template v-if="guideOpen">
@@ -415,7 +415,7 @@
               <!-- 開新夥伴（遠端開視窗）：視窗開在選的那台電腦上，手機只下指令。第 1 步選電腦、第 2 步（多一層，返回鍵回第 1 步）設定這位夥伴；收起後背景照常開，再進來接著看進度 -->
               <header class="m-head m-chathead">
                 <button class="m-icon-btn" type="button" aria-label="返回" @click="back"><svg class="m-ic" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M15 4.5L7.5 12 15 19.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-                <div class="m-head-tx"><div class="m-title">{{ lchTitle }}</div><div class="m-conn">{{ lchStep2 ? '開在 ' + lch.deviceLabel : '先選一台電腦，夥伴會開在那台上' }}</div></div>
+                <div class="m-head-tx"><div class="m-title">{{ lchTitle }}</div><div class="m-conn"><span class="m-conn-tx">{{ lchStep2 ? '開在 ' + lch.deviceLabel : '先選一台電腦，夥伴會開在那台上' }}</span></div></div>
               </header>
               <div class="m-sheet-body">
                 <template v-if="lch.phase === 'form' && !lchStep2">
