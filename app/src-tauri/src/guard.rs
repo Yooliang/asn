@@ -630,6 +630,7 @@ pub async fn guard_resume() -> Result<(), String> {
     .map_err(|e| e.to_string())
 }
 
+pub mod crash_notice;
+
 #[cfg(test)]
 mod tests;
-pub mod crash_notice;

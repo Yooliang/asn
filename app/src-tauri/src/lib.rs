@@ -555,7 +555,7 @@ pub fn run() {
     if !is_shot {
         if let Some(gd) = guard::guard_dir() {
             if std::fs::create_dir_all(&gd).is_ok() {
-                guard::crash_notice::mark_on_start(&gd, std::process::id(), ui_log::after_pid(&args).is_some(), |l| ui_log::log_info(&exit_log_dir, l)); guard::note_start(&gd, std::process::id(), heartbeat::now_ms());
+                guard::crash_notice::on_start(&gd, std::process::id(), ui_log::after_pid(&args).is_some(), |l| ui_log::log_info(&exit_log_dir, l));
                 let spawned = std::thread::Builder::new().name("asn-guard-alive".into()).spawn(move || {
                     // 有勾、排程卻不在（手動覆蓋安裝時被舊版的解除安裝刪掉）：照設定重建（呼叫 schtasks，所以放在背景執行緒）
                     guard::restore_from_intent();

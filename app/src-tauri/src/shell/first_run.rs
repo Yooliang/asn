@@ -380,7 +380,7 @@ mod tests {
         let call = run.find("first_run::run_at_startup(").expect("run() 要呼叫 first_run::run_at_startup");
         assert!(call > startup, "first_run 要在取得 data_dir 之後");
         // 會寫進 data_dir／work_dir 的地方（自帶終端服務、同名檢查、守護心跳、自動接回、橋）都要排在後面
-        for later in [concat!("launch::term::", "live("), "heartbeat::other_instance(", "guard::note_start(", "launch::auto_resume::start(", "auth::default_store(", "bridge::Manager::new("] {
+        for later in [concat!("launch::term::", "live("), "heartbeat::other_instance(", "guard::crash_notice::on_start(","launch::auto_resume::start(", "auth::default_store(", "bridge::Manager::new("] {
             let at = run.find(later).unwrap_or_else(|| panic!("找不到 {later}"));
             assert!(call < at, "first_run 要在 {later} 之前");
         }
