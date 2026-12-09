@@ -263,7 +263,7 @@ test('m.js 第一批：已搬的指令不再直接 invoke、走具名出口', ()
     'relay_set_avatar', 'relay_send_attachment', 'android_partner_op', 'android_partner_ops', 'android_partner_archive', 'relay_attachment_fetch', 'relay_attachment_save', 'relay_attachment_saved_state', 'relay_attachment_saved_record',
     'android_secret_pending', 'android_secret_reply', 'perm_req_list', 'perm_req_decide', 'android_term_req_list', 'android_term_req_decide']
   for (const c of moved) assert.ok(!s.includes(`'${c}'`), `${c} 還在 m.js 直接呼叫`)
-  for (const api of ['const transport = mobileRelayApi', 'const opsTransport = mobileOpsApi', 'mobilePhotoApi.fetch(id, expiresAt)', 'createPhoneSaved({\n  api: mobilePhotoApi,',   // 存檔位置的 save／savedState／savedRecord 經 createPhoneSaved（lib/mobile/mobile-saved.mjs）才打到 mobilePhotoApi
+  for (const api of ['const { relay: transport, remoteView: mobileRemoteViewApi, remoteInput: mobileRemoteInputApi } = transportsFor(capsAndroid)', 'const opsTransport = mobileOpsApi', 'mobilePhotoApi.fetch(id, expiresAt)', 'createPhoneSaved({\n  api: mobilePhotoApi,',   // 存檔位置的 save／savedState／savedRecord 經 createPhoneSaved（lib/mobile/mobile-saved.mjs）才打到 mobilePhotoApi
     'mobileAskApi.secretPending()', 'mobileAskApi.secretReply(cur.id, value)', 'api: mobileAskApi,', 'mobileAskApi.termReqDecide(args)']) assert.ok(s.includes(api), api)
   assert.equal((s.match(/mobileAskApi\.termReqList\(\)/g) ?? []).length, 1)
   // 權限框的清單與決定在共用的 lib/notice/ask-session.mjs（asn#2439）：手機頁把出口整個交給它
