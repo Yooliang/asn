@@ -7,9 +7,11 @@
 // 這一張只搬不改：兩種版面的標籤、順序、字都跟搬家前逐字相同；沿用原本的 class（chk、m-card、m-check、m-fine、m-err），沒有新增樣式，所以沒有 CSS 要搬。
 import { NOTIFY_ITEMS } from '../lib/settings/prefs.mjs'
 import { PUSH_TEXT } from '../lib/mobile/mobile-push.mjs'
+import { NOW_PLAYING_TEXT } from '../lib/roster/now-playing.mjs'
 import { useLayout } from './layout.mjs'
 
 export const NOTIFY_LAYOUTS = Object.freeze(['split', 'stack'])
+export const NOW_PLAYING_KEY = 'nowPlaying'
 
 // 手機的兩個震動開關（字與順序照搬家前的 m.html）；key 是 prefs 的欄位名
 const VIBRATE_ITEMS = [
@@ -18,11 +20,12 @@ const VIBRATE_ITEMS = [
 ]
 
 // 這張能力表下有哪些項目（順序：右下角通知那一組、震動、推播）。token＝設定值清單與 setting-needs 裡的標記，測試用它比對 needs。
-export function notifyItems(caps) {
+export function notifyItems(caps, { nowPlaying = false } = {}) {
   const out = []
   if (caps?.desktopToast === true) for (const i of NOTIFY_ITEMS) out.push({ kind: 'toggle', key: i.key, label: i.label, token: 'notify' })
   if (caps?.vibrate === true) for (const i of VIBRATE_ITEMS) out.push({ kind: 'toggle', key: i.key, label: i.label, token: `prefs.${i.key}` })
   if (caps?.push === true) out.push({ kind: 'push', key: 'push', label: PUSH_TEXT.label, token: 'prefs.push' })
+  if (nowPlaying === true) out.push({ kind: 'toggle', key: NOW_PLAYING_KEY, label: NOW_PLAYING_TEXT.label, note: NOW_PLAYING_TEXT.note, token: 'now-playing' })
   return out
 }
 
@@ -47,7 +50,10 @@ export const AsnNotifyPanel = {
   </template>
   <template v-else>
     <div class="m-card m-form asn-notify-card" :class="lay">
-      <label v-for="i in toggles" :key="i.key" class="m-check asn-notify-item"><input type="checkbox" :checked="values[i.key]" @change="$emit('toggle', { key: i.key, on: $event.target.checked })"> {{ i.label }}</label>
+      <template v-for="i in toggles" :key="i.key">
+        <label class="m-check asn-notify-item"><input type="checkbox" :checked="values[i.key]" @change="$emit('toggle', { key: i.key, on: $event.target.checked })"> {{ i.label }}</label>
+        <p class="m-fine" v-if="i.note">{{ i.note }}</p>
+      </template>
       <template v-if="pushItem && push.show">
         <label class="m-check asn-notify-push"><input type="checkbox" :checked="push.checked" @change="$emit('push', $event.target.checked)"> {{ pushItem.label }}</label>
         <p class="m-fine">{{ push.note }}</p>

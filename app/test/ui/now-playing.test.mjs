@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { NOW_PLAYING_PREFIX, normalizeNowPlaying, nowPlayingLine } from '../../ui/lib/roster/now-playing.mjs'
+import { NOW_PLAYING_PREFIX, NOW_PLAYING_TEXT, normalizeNowPlaying, nowPlayingLine } from '../../ui/lib/roster/now-playing.mjs'
 import { SETTING_OPS, SettingsPanel } from '../../ui/lib/settings/settings-panel.mjs'
 import { AsnProfilePanel } from '../../ui/parts/profile-panel.mjs'
 import { catSummary } from '../../ui/lib/settings/settings-cats.mjs'
@@ -28,7 +28,8 @@ test('設定頁：個人分類有「顯示正在聽的歌」開關，預設未�
   assert.ok(SETTING_OPS.includes('now-playing'))
   // 「個人」頁改由共用元件 AsnProfilePanel 畫（#1763 C5）：開關在元件的電腦版面（送 now-playing 事件），設定頁把事件接成 act('now-playing', 勾選值)
   const t = AsnProfilePanel.template
-  assert.match(t, /顯示正在聽的歌/)
+  assert.match(t, /NOW_PLAYING_TEXT\.label/)
+  assert.equal(NOW_PLAYING_TEXT.label, '顯示正在聽的歌')
   assert.match(t, /\$emit\('now-playing', \$event\.target\.checked\)/)
   assert.match(t, /:checked="nowPlaying"/)
   assert.match(SettingsPanel.template, /:now-playing="st\.nowPlaying\?\.on === true"[^>]*@now-playing="on => act\('now-playing', on\)"/, '沒有狀態時視為未勾；勾選值原樣交給 act')

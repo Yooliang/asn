@@ -15,6 +15,7 @@ import { AI_WAKE_LIMIT_LABEL, AI_WAKE_LIMIT_NOTE } from '../lib/settings/ai-wake
 import { autoAvatarDataUrl } from '../lib/avatar/avatar.mjs'
 import { currentAvatarStyle } from '../lib/avatar/avatar-style.mjs'
 import { AVATAR_STYLE_TEXT, avatarStyleOf } from '../lib/avatar/avatar-styles.mjs'
+import { NOW_PLAYING_TEXT } from '../lib/roster/now-playing.mjs'
 import { useStack } from './layout.mjs'
 
 export const PROFILE_LAYOUTS = Object.freeze(['split', 'stack'])
@@ -56,7 +57,7 @@ export const AsnProfilePanel = {
     const model = key => computed({ get: () => props[key], set: v => emit(`update:${key}`, v) })
     const styleThumb = computed(() => autoAvatarDataUrl(props.avSelf))
     const styleName = computed(() => avatarStyleOf(currentAvatarStyle()).name)
-    return { stack, fileEl, nameModel: model('nameDraft'), wakeModel: model('wakeDraft'), statusModel: model('statusValue'), psmModel: model('psm'), AI_WAKE_LIMIT_LABEL, AI_WAKE_LIMIT_NOTE, AVATAR_STYLE_TEXT, styleThumb, styleName }
+    return { stack, fileEl, nameModel: model('nameDraft'), wakeModel: model('wakeDraft'), statusModel: model('statusValue'), psmModel: model('psm'), AI_WAKE_LIMIT_LABEL, AI_WAKE_LIMIT_NOTE, AVATAR_STYLE_TEXT, NOW_PLAYING_TEXT, styleThumb, styleName }
   },
   template: `<template v-if="!stack">
     <slot name="login"></slot>
@@ -77,9 +78,9 @@ export const AsnProfilePanel = {
       </div>
     </div>
     <div class="np-set">
-      <b>正在聽的歌</b>
-      <label class="chk"><input type="checkbox" :checked="nowPlaying" @change="$emit('now-playing', $event.target.checked)" aria-label="顯示正在聽的歌" /><span>顯示正在聽的歌</span></label>
-      <small>開啟後，好友會在你的狀態看到「♪ 正在聽：歌名 - 歌手」。只送歌名與歌手，播放中才顯示，暫停就不顯示；預設關閉。</small>
+      <b>{{ NOW_PLAYING_TEXT.title }}</b>
+      <label class="chk"><input type="checkbox" :checked="nowPlaying" @change="$emit('now-playing', $event.target.checked)" :aria-label="NOW_PLAYING_TEXT.label" /><span>{{ NOW_PLAYING_TEXT.label }}</span></label>
+      <small>{{ NOW_PLAYING_TEXT.note }}</small>
     </div>
     <slot name="logout"></slot>
   </template>
