@@ -4,8 +4,9 @@
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { addChangelogSection } from '../app/ui/lib/update/changelog.mjs'
+import { SITE_UPDATE as UPDATE_BASE } from './github_release.mjs'
 
-export const UPDATE_BASE = 'https://asnmessenger.web.app/update/'
+export { UPDATE_BASE }
 export const PLATFORM = 'windows-x86_64'
 
 // 發版腳本中止：印原因、結束碼 1（release.mjs 用；release-play.mjs 的開頭是「建置中止」，自己留一份）

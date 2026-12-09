@@ -39,7 +39,7 @@ import { mobileAskApi, mobileSetupApi, openLink } from '../../lib/core/tauri.mjs
 import { joinKnown, removedDevices } from '../../lib/device/device-known.mjs'
 import { acctPage } from '../../lib/mobile/mobile-fourth.mjs'
 import {
-  acctTransport, info, nav, fourthNav, friends, conn, nodeOrder, nodeFacts, nodeNames, nodeAsn, devPrefs,
+  acctTransport, info, nav, fourthNav, friends, conn, nodeOrder, nodeFacts, nodeNames, nodeAsn, nodeCloudOnline, devPrefs,
   prefs, notifyResult, go
 } from './boot.mjs'
 
@@ -63,7 +63,7 @@ export function useAccountSwitch({
     watch(() => nav.tab, t => { if (t === 'notice') void loadRoster() })   // 進通知分頁補讀一次：底部去處列的「登入已恢復就不列」靠這份列表（#2730）
     const acctMy = computed(() => acctRosterView(acctRoster.value, { friends: friends.value, nodeNames: nodeNames.value, selfNode: info.node }))
     const cloudMem = ref(loadCloudNodes())   // 本機記住「上次判成雲端」的節點，離線時標示才不會消失
-    const acctAllDevs = computed(() => acctDeviceTree({ cloudNodes: cloudMem.value, friends: friends.value, nodeNames: nodeNames.value, nodeFacts: nodeFacts.value, nodeOrder: nodeOrder.value, deviceOrder: devPrefs.deviceOrder, shown: devPrefs.deviceShown, removed: devPrefs.deviceRemoved, selfNode: info.node, reports: acctSw.reports, launchers: lchData.machines, machines: lchData.machines, asn: nodeAsn.value, pins: prefs.chatPins, roster: acctRoster.value }))
+    const acctAllDevs = computed(() => acctDeviceTree({ cloudNodes: cloudMem.value, friends: friends.value, nodeNames: nodeNames.value, nodeFacts: nodeFacts.value, nodeOrder: nodeOrder.value, deviceOrder: devPrefs.deviceOrder, shown: devPrefs.deviceShown, removed: devPrefs.deviceRemoved, selfNode: info.node, reports: acctSw.reports, launchers: lchData.machines, machines: lchData.machines, asn: nodeAsn.value, cloudOnline: nodeCloudOnline.value, pins: prefs.chatPins, roster: acctRoster.value }))
     // 整台離線、夥伴全封存、沒未讀的設備不列頁籤；收在「已隱藏的設備」，可手動顯示
     watch(acctAllDevs, rows => { const next = nextCloudNodes(cloudMem.value, rows); if (!sameNodes(next, cloudMem.value)) { cloudMem.value = next; saveCloudNodes(next) } })
     const acctDevs = computed(() => visibleRows(acctAllDevs.value))   // 列表＝全部設備（含已隱藏，淡色標「已隱藏」）；永久移除的收在底部
@@ -86,7 +86,7 @@ export function useAccountSwitch({
     const acctCanRemove = computed(() => canRemoveRow(acctCur.value))
     const acctCanShowBack = computed(() => canShowBackRow(acctCur.value))   // 和電腦版同一個函式（#1829）
     // 設備活過來（又有在線視窗或未讀）就自動從永久移除名單解除
-    watch([() => friends.value, () => devPrefs.deviceRemoved], () => { const next = pruneRemoved(devPrefs.deviceRemoved, friends.value, { selfNode: info.node }); if (next.length !== devPrefs.deviceRemoved.length) devPrefs.deviceRemoved = next }, { deep: true })
+    watch([() => friends.value, () => devPrefs.deviceRemoved], () => { const next = pruneRemoved(devPrefs.deviceRemoved, friends.value, { selfNode: info.node, cloudOnline: nodeCloudOnline.value }); if (next.length !== devPrefs.deviceRemoved.length) devPrefs.deviceRemoved = next }, { deep: true })
     const acctRep = computed(() => acctSw.reports[acctCur.value?.key] ?? null)
     let acctEpoch = 0   // 重開或離開設備與帳號就換：之前發出的讀取不再寫進畫面
     async function loadAcct(node, force = false) {

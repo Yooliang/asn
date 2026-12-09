@@ -26,9 +26,22 @@ fn git_roots(cwd: &Path) -> Vec<PathBuf> {
     out
 }
 
+/// 要拿去比對的資料夾：原路徑與解析後的實際路徑，各自再加上 git 專案根目錄。解析不了就只比原路徑
+fn candidates(cwd: &str, log: &dyn Fn(String)) -> Vec<PathBuf> {
+    let mut paths = vec![PathBuf::from(cwd)];
+    match std::fs::canonicalize(cwd) {
+        // 先去掉 `\\?\` 前綴再找 git 根目錄：帶前綴的路徑接相對路徑時不認 `..` 與斜線
+        Ok(real) => paths.push(PathBuf::from(crate::launch::local::strip_verbatim_prefix(&real.to_string_lossy()))),
+        Err(e) => log(format!("[Codex 開窗] 解析不了工作資料夾的實際路徑（{}），只用原路徑比對：{cwd}", e.kind())),
+    }
+    let roots: Vec<PathBuf> = paths.iter().flat_map(|p| git_roots(p)).collect();
+    paths.extend(roots);
+    paths
+}
+
 /// 使用者的 config.toml 裡有沒有這個資料夾（或專案根目錄）的紀錄。沒有設定檔＝沒有紀錄。
 /// 錯誤訊息不帶設定檔內容（裡面可能有金鑰）
-fn has_record(codex_home: &Path, cwd: &str, windows: bool) -> Result<bool, String> {
+fn has_record(codex_home: &Path, cwd: &str, windows: bool, log: &dyn Fn(String)) -> Result<bool, String> {
     let text = match std::fs::read_to_string(codex_home.join("config.toml")) {
         Ok(t) => t,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
@@ -36,9 +49,7 @@ fn has_record(codex_home: &Path, cwd: &str, windows: bool) -> Result<bool, Strin
     };
     let table: toml::Table = toml::from_str(text.trim_start_matches('\u{feff}')).map_err(|_| "Codex 的設定檔解析不了".to_string())?;
     let Some(projects) = table.get("projects").and_then(|v| v.as_table()) else { return Ok(false) };
-    let mut dirs = git_roots(Path::new(cwd));
-    dirs.push(PathBuf::from(cwd));
-    let dirs: Vec<String> = dirs.iter().map(|d| norm(&d.to_string_lossy(), windows)).collect();
+    let dirs: Vec<String> = candidates(cwd, log).iter().map(|d| norm(&d.to_string_lossy(), windows)).collect();
     Ok(projects.keys().any(|k| dirs.contains(&norm(k, windows))))
 }
 
@@ -71,7 +82,7 @@ pub(super) fn add_trust(args: &mut Vec<String>, command: &str, cwd: &str, window
         return;
     }
     // 設定檔裡這個資料夾或它的 git 專案根目錄已經有紀錄：照使用者的設定
-    match has_record(codex_home, &dir, windows) {
+    match has_record(codex_home, &dir, windows, log) {
         Ok(false) => {}
         Ok(true) => return,
         Err(why) => {

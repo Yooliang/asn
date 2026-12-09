@@ -1,32 +1,34 @@
-//! 自己開的引擎子程序各自一個 process group，停止時整組收（#2374、#2376）。只有 Linux／macOS 有作用；
-//! Windows 這裡全部是空的，照舊靠 `taskkill /T`（Job Object 還沒做，見 #2376）。
+//! 自己開的引擎子程序各自一個群組，停止時整組收（#2374、#2376）。Linux／macOS 用 process group（本檔）；
+//! Windows 用 Job Object（`group/job.rs`）。
 //!
-//! 送群組信號的條件（缺一不送）：
+//! Linux／macOS 送群組信號的條件（缺一不送）：
 //! - 群組是這次 spawn 時自己建的（[`lead_own_group`] 加 [`OwnGroup::of`] 當場核對組長就是這個子程序）；
 //! - 編號大於 1，而且不是自己的群組、不是自己的 pid；
 //! - 組長還沒被回收（[`OwnGroup::release`] 之前）。組長沒回收，這個編號就不會被別的程序拿去用。
 //!   所以等行程要用 [`OwnGroup::exit`]（只看不回收），不能直接 `child.wait()`。
 //!
 //! 另開 session 的子孫（終端服務、tmux、夥伴視窗、刻意脫離的程序）不在群組裡，不會被收。
-use std::time::Duration;
-use tokio::process::{Child, Command};
-
-#[cfg(unix)]
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
 #[cfg(unix)]
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
+use std::time::Duration;
+#[cfg(unix)]
+use tokio::process::Child;
+use tokio::process::Command;
 
-/// SIGTERM 之後等多久才 SIGKILL（與結束終端服務同一個寬限）
-#[cfg(unix)]
+#[cfg(windows)]
+mod job;
+
+/// 叫停之後等多久才強制收（與結束終端服務同一個寬限）
 const GRACE: Duration = crate::launch::proc_tree::GRACE;
-#[cfg(unix)]
 const POLL: Duration = Duration::from_millis(50);
 
 /// 正在停、群組還沒收完的個數（程序要結束前等它歸零）
-#[cfg(unix)]
 static STOPPING: AtomicUsize = AtomicUsize::new(0);
 
-/// 讓這個子程序自己開一個 session（也就自己當 group 組長）。開不成就讓 spawn 失敗，不會悄悄留在 ASN 的群組裡
+/// 讓這個子程序自己開一個 session（也就自己當 group 組長）。開不成就讓 spawn 失敗，不會悄悄留在 ASN 的群組裡。
+/// Windows 開之前不用做事：開好之後在 [`OwnGroup::of`] 放進 Job
 pub fn lead_own_group(cmd: &mut Command) {
     #[cfg(unix)]
     // SAFETY：pre_exec 在 fork 之後、exec 之前跑；setsid 是 async-signal-safe，也不配置記憶體
@@ -71,6 +73,8 @@ impl Drop for Shared {
 pub struct OwnGroup {
     #[cfg(unix)]
     sh: Arc<Shared>,
+    #[cfg(windows)]
+    sh: Arc<job::Shared>,
 }
 
 #[cfg(unix)]
@@ -194,38 +198,16 @@ fn has_live_member(_pgid: i32) -> bool {
     true
 }
 
-#[cfg(not(unix))]
-impl OwnGroup {
-    pub fn of(_child: &Child) -> OwnGroup {
-        OwnGroup {}
-    }
-    pub fn is_group(&self) -> bool {
-        false
-    }
-    pub fn begin_stop(&self) {}
-    pub fn terminate(&self) {}
-    pub async fn exit(&self, child: &mut Child) {
-        let _ = child.wait().await;
-    }
-    pub async fn finish(&self) {}
-    pub fn release(&self) {}
-}
-
-/// 等正在停的群組收完（程序要結束前呼叫，不然寬限後的 SIGKILL 沒機會送）。逾時回 false
+/// 等正在停的群組收完（程序要結束前呼叫，不然寬限後的強制收沒機會做）。逾時回 false
 #[cfg_attr(feature = "gui", allow(dead_code))]
 pub async fn wait_stopping(limit: Duration) -> bool {
-    #[cfg(unix)]
-    {
-        let end = tokio::time::Instant::now() + limit;
-        while STOPPING.load(Ordering::SeqCst) > 0 {
-            if tokio::time::Instant::now() >= end {
-                return false;
-            }
-            tokio::time::sleep(POLL).await;
+    let end = tokio::time::Instant::now() + limit;
+    while STOPPING.load(Ordering::SeqCst) > 0 {
+        if tokio::time::Instant::now() >= end {
+            return false;
         }
+        tokio::time::sleep(POLL).await;
     }
-    #[cfg(not(unix))]
-    let _ = limit;
     true
 }
 

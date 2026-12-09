@@ -2,6 +2,7 @@
 //   fetchAudio(text) → Promise<{ mime, audio（base64） }>（金鑰與 HTTP 都在 Rust 端）
 //   createAudio(b64, mime) → { play(): Promise<void>, stop(), onended: fn 可設 }
 // 同一時間只播一則；再按同一則＝停止；按另一則＝換過去。自動念的信排隊（最多 3 則，超過丟掉最舊的）。
+import { BARE_URL } from '../chat/bare-url.mjs'
 import { EMO } from '../chat/text.mjs'
 import { speechSegments } from './speech-split.mjs'
 
@@ -13,7 +14,7 @@ const EMO_CODES = EMO.map(([k]) => k)
 export function speakableText(raw, max = SPEAK_MAX) {
   let s = String(raw ?? '')
   s = s.replace(/```[\s\S]*?```/g, ' ')                 // 程式碼區塊念出來沒意義
-  s = s.replace(/https?:\/\/\S+/g, ' ')                 // 網址
+  s = s.replace(new RegExp(BARE_URL.source, 'gi'), ' ')   // 網址
   for (const c of EMO_CODES) s = s.split(c).join(' ')   // :) (L) 這類舊式表情代碼
   s = s.replace(/[`*_~#>|]+/g, ' ').replace(/^\s*[-+]\s+/gm, '')
   s = s.replace(/\s+/g, ' ').trim()

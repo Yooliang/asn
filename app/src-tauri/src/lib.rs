@@ -258,6 +258,7 @@ mod view_backend;
 mod view_poller;
 #[path = "lib/term_view_cmds.rs"]
 mod term_view_cmds;
+#[path = "lib/window_front.rs"] mod window_front;
 #[path = "lib/term_cmds.rs"]
 mod term_cmds;
 #[path = "lib/system_cmds.rs"]

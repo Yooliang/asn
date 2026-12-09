@@ -159,3 +159,25 @@ test('守門：Markdown 模組不碰網路、不用 innerHTML／eval、不支援
 test('守門：樣式（電腦＋手機）有 Markdown 區塊；程式碼與表格可橫捲', () => {
   assert.match(fs.readFileSync(path.join(UI, 'themes/base/mobile.css'), 'utf8'), /\.m-chat \.msg \.m-body\.md-on/)
 })
+
+test('#3145：網址緊接全形括號、全形標點時，連結不把後面的中文吃進去', async () => {
+  const { renderMarkdown } = await import('../../ui/lib/chat/markdown.mjs')
+  const hrefs = text => [...renderMarkdown(text).matchAll(/href="([^"]*)"/g)].map(m => m[1])
+  for (const tail of ['（胡某，Win11', '，Win11', '。然後', '「備註」', '：說明', '）']) {
+    assert.deepEqual(hrefs(`https://a.workers.dev${tail}`), ['https://a.workers.dev'], tail)
+  }
+  assert.deepEqual(hrefs('(見 https://a.dev/x)'), ['https://a.dev/x'])
+  assert.deepEqual(hrefs('https://a.dev/wiki/A_(b)'), ['https://a.dev/wiki/A_(b)'])
+  assert.deepEqual(hrefs('https://a.dev/中文頁'), ['https://a.dev/中文頁'])
+})
+
+test('#3145：々〇與全形連字號不是斷句處', async () => {
+  const { renderMarkdown } = await import('../../ui/lib/chat/markdown.mjs')
+  const hrefs = text => [...renderMarkdown(text).matchAll(/href="([^"]*)"/g)].map(x => decodeURI(x[1]))
+  for (const url of ['https://a.dev/wiki/二〇〇八年', 'https://a.dev/代々木', 'https://a.dev/報告－最終版.pdf']) assert.deepEqual(hrefs(url), [url], url)
+})
+
+test('#3145：登入網址鈕和聊天用同一條規則，緊接的中文不算網址', async () => {
+  const { findLoginUrls } = await import('../../ui/lib/term/term-keys.mjs')
+  assert.deepEqual(findLoginUrls('開 https://claude.ai/code/abc（點這裡）繼續').map(x => x.url), ['https://claude.ai/code/abc'])
+})

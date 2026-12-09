@@ -541,7 +541,7 @@ struct Shared {
     pid: AtomicU32,
     stop: AtomicBool,
     kill_now: tokio::sync::Notify,
-    /// 目前這一個 worker 的 process group（Linux／macOS）
+    /// 目前這一個 worker 的群組（Linux／macOS 是 process group，Windows 是 Job）
     group: Mutex<Option<OwnGroup>>,
 }
 
@@ -579,13 +579,13 @@ impl ProcWorker {
         crate::rt::spawn(supervise(spec, sh, line_tx, log));
         (w, line_rx)
     }
-    /// 結束：不再重啟，關掉自己啟動的 worker（記下的 PID，Linux／macOS 連它的 process group）並刪 mailbox.pid
+    /// 結束：不再重啟，關掉自己啟動的 worker（記下的 PID，連它的子孫）並刪 mailbox.pid
     pub fn stop(&self) {
         self.sh.stop.store(true, Ordering::SeqCst);
         self.sh.kill_now.notify_one();
         *self.sh.stdin_tx.lock().unwrap() = None;
         let pid = self.sh.pid.swap(0, Ordering::SeqCst);
-        // 有自己的群組（Linux／macOS）就整組送 SIGTERM，剩下的寬限與 SIGKILL 由監督任務做；沒有就照舊只結束記下的 PID
+        // 有自己的群組就先叫停（Linux／macOS 整組送 SIGTERM，Windows 先結束組長），寬限與強制收由監督任務做；沒有就照舊只結束記下的 PID
         match self.sh.group.lock().unwrap().as_ref().filter(|g| g.is_group()) {
             Some(g) => {
                 g.begin_stop();

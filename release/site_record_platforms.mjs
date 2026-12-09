@@ -9,11 +9,10 @@
 //   platforms 是整份取代，見 supabase/migrations/20261027200000_site_write.sql），所以只帶 --version 與 --platform。
 //   為避免取代掉紀錄裡原有的平台，寫入的清單＝原有平台與算出來平台的聯集（算出來的依官網、Linux、Play 排前）。
 // 平台名稱與 local_sign_publish.mjs 的 buildRecord 相同（官網、Play），Linux 是 #1996 規定的第三個名稱。
-import { execFileSync } from 'node:child_process'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import path from 'node:path'
 import { makeAsnCli, asnCliFail } from './asn_cli.mjs'
-import { REPO } from './github_release.mjs'
+import { REPO, realGh } from './github_release.mjs'
 
 export const PLATFORM_ORDER = ['官網', 'Linux', 'Play']
 const VERSION_RE = /^\d{1,4}\.\d{1,4}\.\d{1,4}$/
@@ -108,8 +107,7 @@ export async function run({ argv, gh, asnCli, readPlatforms, log = console.log }
   return 0
 }
 
-// 真的 gh（只准唯讀查詢）與公開唯讀讀取：官網前端用的 anon 公開金鑰，取自 site/public/link/config.mjs
-const realGh = args => { try { return execFileSync('gh', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 }) } catch (e) { throw new Error(String(e.stderr || e.message)) } }
+// 這支用 gh 只做唯讀查詢。下面是公開唯讀讀取：官網前端用的 anon 公開金鑰，取自 site/public/link/config.mjs
 // 逾時：自動發佈常駐程式也在叫（#2726），這支卡住會拖住整個發版
 export const READ_PLATFORMS_TIMEOUT_MS = 15000
 export const realReadPlatforms = async (version, { fetchImpl = fetch, timeoutMs = READ_PLATFORMS_TIMEOUT_MS } = {}) => {

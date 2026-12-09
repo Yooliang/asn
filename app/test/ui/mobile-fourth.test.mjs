@@ -189,7 +189,7 @@ test('離開再回來：內頁的層照原樣推回，返回鍵還是一層一�
   h.r.goTab(HOME_TAB); h.flush()
   assert.equal(h.nav.tab, HOME_TAB); assert.deepEqual(h.stack(), [initialNav()])
   h.r.goTab(PAGE_TAB)   // 滑回第四格
-  assert.deepEqual(h.stack(), [initialNav(), pageNav(guidePage()), pageNav(guidePage('faq'))])
+  assert.deepEqual(h.stack(), [initialNav(), tabNav('me'), pageNav(guidePage()), pageNav(guidePage('faq'))], '原分頁那一筆在點回來時就鋪好（#3136）')
   h.press(); assert.deepEqual(h.st.fourth.page, guidePage())
   h.press(); h.flush()
   assert.equal(h.st.fourth, null); assert.equal(h.nav.tab, 'me', '從設定進來的，收起回設定')

@@ -118,7 +118,7 @@ pub(super) async fn term_view_remote_start(window: tauri::WebviewWindow, app: St
 #[cfg(desktop)]
 #[tauri::command]
 pub(super) async fn term_view_remote_input(window: tauri::WebviewWindow, inputs: State<'_, Arc<RemoteInputs>>, id: String, data: String, paste: Option<bool>) -> Result<(), String> {
-    if !window.is_focused().unwrap_or(false) {
+    if !crate::window_front::window_in_front(&window) {
         return Err("視窗不在前景，不送".into());
     }
     view_d_input::send(inputs.inner(), &id, &data, paste.unwrap_or(false), auth::now_ms()).await

@@ -2,6 +2,7 @@
 // 後台只回 3 分鐘內有回報的 ASN 視窗；這裡再擋一次格式（外部資料）。之後聽歌狀態會接在同一欄。
 
 const VERSION = /^\d{1,4}\.\d{1,4}\.\d{1,6}(-[0-9A-Za-z.]{1,16})?$/
+import { isCloudAgentNode } from '../roster/roster.mjs'
 import { STATUS_LABEL as LABEL } from '../partner/partner-status.mjs'   // 狀態字取自唯一的對照表（#2441）
 
 // 名單 members → { 節點: [{ window_name, version, status, psm }] }；格式不對的列丟掉，沒有 asn 的節點不列
@@ -19,6 +20,10 @@ export function asnByNode(members) {
   }
   return out
 }
+
+// 在線的雲端代理節點（#3147）：雲端代理沒有電腦版 ASN、不會有 asn 列，夥伴沒帶編號時也沒有夥伴列，設備在線只能看名單成員自己的 online。
+// 另外放一份節點清單、不塞進上面那張 asn 表：那張還用來判斷 ASN 程式有沒有開、能不能更新。一般電腦不看成員的 online（#2161 的在線規則不動）
+export const cloudOnlineNodes = members => (Array.isArray(members) ? members : []).filter(m => typeof m?.id === 'string' && isCloudAgentNode(m) && m.online === true).map(m => m.id)
 
 // 版本比大小：只比 x.y.z 三段數字（預發布字尾不比）；a 比 b 舊回 -1、相同 0、較新 1；格式不對回 0（不亂提示）
 export function compareVersion(a, b) {

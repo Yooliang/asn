@@ -201,7 +201,7 @@ fn hide_all(app: &AppHandle) -> Vec<Hidden> {
     let mut out = vec![];
     for (label, w) in app.webview_windows() {
         if w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(false) {
-            out.push(Hidden { label, focused: w.is_focused().unwrap_or(false) });
+            out.push(Hidden { label, focused: crate::window_front::window_in_front(&w) });
             let _ = w.hide();
         }
     }

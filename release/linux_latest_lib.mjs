@@ -1,9 +1,11 @@
 // Linux 版 latest.json 與首頁連結的合併邏輯（#2022 ③④）：本機腳本（linux_publish.mjs）與 CI（ci_linux_publish.mjs）共用同一份，不各抄一份。
-// 只有純函式與常數，不碰網路、不碰檔案、不讀金鑰。
+// 只有純函式與常數，不碰網路、不碰檔案、不讀金鑰。發版腳本共用的 StepError、bad、trimmed 也放這裡。
+import { SITE_BASE } from './github_release.mjs'
+
+export { SITE_BASE }
 export const LINUX_PLATFORM = 'linux-x86_64'
 export const LATEST_PATH = 'site/public/update/latest.json'
 export const INDEX_PATH = 'site/public/index.html'
-export const SITE_BASE = 'https://asnmessenger.web.app'
 
 export const linuxTag = version => `linux-v${version}`
 export const appImageName = version => `ASN_${version}_amd64.AppImage`
@@ -18,6 +20,8 @@ export const linuxUrl = (version, name) => `${SITE_BASE}/update/${encodeURICompo
 // 兩邊的 catch 都用 instanceof StepError 分辨「預期內的白話錯誤」，所以一定要是同一個 class
 export class StepError extends Error {}
 export const bad = msg => { throw new StepError(msg) }
+// 外部指令的輸出去頭尾空白（空值當空字串）；發版腳本共用
+export const trimmed = s => String(s ?? '').trim()
 
 /** latest.json：既有內容原樣保留，只新增 platforms["linux-x86_64"]；版本不對、沒有電腦版項、已有 Linux 項都擋 */
 export function mergeLinuxLatest({ latestText, version, signature, url }) {
