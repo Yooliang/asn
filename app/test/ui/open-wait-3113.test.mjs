@@ -88,3 +88,19 @@ test('接線：點得進暫時列、對話區掛這一塊、查窗走 term_view_
   assert.match(src('lib/core/tauri.mjs'), /pane: \(\{ typed, pid \}\) => invoke\('term_view_pane'/)
   assert.doesNotMatch(src('lib/term/open-wait-pane.mjs') + src('lib/launch/open-wait.mjs'), /\.input\(|send_line|sendKeys/)
 })
+
+test('不在畫面上的分頁不呼叫 api.pane；切回畫面馬上問一次', async t => {
+  t.mock.timers.enable({ apis: ['setInterval'] })
+  const scope = Vue.effectScope()
+  globalThis.Vue = { ...Vue, onMounted: f => f(), onBeforeUnmount: f => Vue.onScopeDispose(f) }
+  t.after(() => { scope.stop(); globalThis.Vue = Vue })
+  const { OpenWaitPane } = await import('../../ui/lib/term/open-wait-pane.mjs')
+  let calls = 0
+  const props = Vue.reactive({ friend: pend, friends: [], selfNode: 'n1', active: false, api: { pane: async () => { calls++; return null } } })
+  scope.run(() => OpenWaitPane.setup(props, { emit: () => {} }))
+  t.mock.timers.tick(10_000)
+  assert.equal(calls, 0)
+  props.active = true
+  await Vue.nextTick()
+  assert.equal(calls, 1)
+})
