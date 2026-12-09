@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { inScrollableX, SCROLLX_SELECTOR } from '../../ui/lib/mobile/mobile.mjs'
+import { inScrollableX, SCROLLX_SELECTOR } from '../../ui/lib/core/swipe-pager.mjs'
 
 // 假元素：closest 只在選擇器符合時回自己
 const el = (wide, sel = SCROLLX_SELECTOR) => ({ closest: s => (s === sel ? { scrollWidth: wide ? 900 : 300, clientWidth: 300 } : null) })

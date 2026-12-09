@@ -1,7 +1,8 @@
 // 手機版（安卓）的純邏輯：單欄導覽、名單分組、提示規則、外殼橋、登入後的下一步。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { EDGE_PX, TABS, chatNav, TAB_LABEL, indicatorPos, pagerShift, swipeLock, swipeStartOk, swipeTarget, tabIndex, tabNav, SWIPE_BLOCK_SELECTOR, COMMIT_FRAC, ASN_BADGE, BACKFILL_MAX, LAST_WORDS_MAX, accountDisplayName, backfillQueue, lastWords, vendorBadgeHtml, PTR_LOADING_H, PTR_MAX, PTR_THRESHOLD, PULL_TEXT, pageNav, opsNav, urlsNav, pullHeight, pullPhase, pullRatio, shouldRefreshOnRelease } from '../../ui/lib/mobile/mobile.mjs'
+import { EDGE_PX, COMMIT_FRAC, pagerShift as shiftOf, swipeLock, swipeStartOk, swipeTarget as targetOf } from '../../ui/lib/core/swipe-pager.mjs'
+import { TABS, chatNav, TAB_LABEL, indicatorPos, tabIndex, tabNav, SWIPE_BLOCK_SELECTOR, ASN_BADGE, BACKFILL_MAX, LAST_WORDS_MAX, accountDisplayName, backfillQueue, lastWords, vendorBadgeHtml, PTR_LOADING_H, PTR_MAX, PTR_THRESHOLD, PULL_TEXT, pageNav, opsNav, urlsNav, pullHeight, pullPhase, pullRatio, shouldRefreshOnRelease } from '../../ui/lib/mobile/mobile.mjs'
 import { BANNER_MS, DEFAULT_PREFS, MSG_VIBRATE_MS, NUDGE_VIBRATE_MS, afterBind, androidBridge, initialNav, meNav, normalizeNav, normalizePrefs, notifyPlan, rosterGroups, savePhotoOnPhone } from '../../ui/lib/mobile/mobile.mjs'
 import { totalUnread } from '../../ui/lib/settings/prefs.mjs'
 import { groupHeading } from '../../ui/lib/roster/tabs.mjs'
@@ -196,6 +197,8 @@ test('滑動手勢：邊緣不接手、水平要明顯大於垂直才算、斜�
 
 test('滑動吸附：拖過一定比例或夠快才換頁；到頭不能再換；邊界有橡皮筋；指示條跟著手指', () => {
   const W = 360
+  // 手機是四個大分頁：頁數由呼叫端給（共用手勢不預設頁數），這裡固定帶 TABS.length
+  const swipeTarget = a => targetOf({ count: TABS.length, ...a }), pagerShift = (i, dx) => shiftOf(i, dx, TABS.length)
   assert.equal(swipeTarget({ index: 0, dx: -W * COMMIT_FRAC - 1, dt: 600, width: W }), 1, '往左滑＝下一頁')
   assert.equal(swipeTarget({ index: 1, dx: W * COMMIT_FRAC + 1, dt: 600, width: W }), 0, '往右滑＝上一頁')
   assert.equal(swipeTarget({ index: 1, dx: -40, dt: 800, width: W }), 1, '拖得不夠、也不快＝彈回來')
