@@ -1,0 +1,103 @@
+// #3185 階段 4-5 電腦直送 transport 棘輪守門：app/ui 內直接用電腦 transport（core/tauri.mjs）的點，只准減少、不准增加。
+//  - 次數增加、新檔、新方法（含 (bare)＝把 transport 當參數交出去）→ 紅：改走 transportsFor 的組，不准加進基準
+//  - 基準裡有、現況已少或沒了 → 也紅：執行 node ../ci/transport-direct.mjs --update 拿掉，基準才會越變越短
+//  - 基準檔只准刪不准加：必須是 PR base（或本機 origin/main）上基準檔的子集（機制見 helpers/pr-base.mjs）
+//  - 基準裡每個具名方法都要在 docs/唯一出口.md「依平台能力挑傳輸」那一列被點名（漏點名會紅）
+//  - import * as、動態 import、再匯出 tauri.mjs 的 transport 一律紅（要維持 0 處）
+// 掃描規則與已知盲點寫在 ci/transport-direct.mjs 開頭。基準：test/golden/transport-direct-baseline.json。
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import {
+  BARE, UPDATE_CMD, addedSinceBase, compareDirect, countDirect, forbiddenUses, readBaseline, scanDirect, shrinkBaseline, totalOf,
+} from '../../../ci/transport-direct.mjs'
+import { resolveBaseRef, existsAt, showAt } from '../helpers/pr-base.mjs'
+
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
+const GOLDEN_GIT = 'app/test/golden/transport-direct-baseline.json'
+const DOC = path.join(root, '..', 'docs', '唯一出口.md')
+
+const scan = scanDirect()
+const baseline = readBaseline()
+
+const fmt = list => list.map(x => `${x.file} ${x.method}：基準 ${x.base}，現在 ${x.now}`).join('\n')
+
+test('#3185 4-5 前提：掃得到足夠的檔與直送點，基準檔形狀正確（否則守門是空的）', () => {
+  assert.ok(scan.scanned >= 200, `只掃到 ${scan.scanned} 個畫面程式檔`)
+  assert.ok(Object.keys(scan.files).length >= 12, `只掃到 ${Object.keys(scan.files).length} 個直送的檔`)
+  assert.ok(totalOf(scan.files) >= 50, `只掃到 ${totalOf(scan.files)} 處直送`)
+  assert.ok(scan.files['pages/list/ads-terms.mjs'], '應該掃得到 ads-terms.mjs')
+  const keys = Object.keys(baseline)
+  assert.deepEqual(keys, [...keys].sort(), '基準檔的檔名鍵要排序')
+  for (const [f, o] of Object.entries(baseline)) {
+    assert.ok(fs.existsSync(path.join(root, 'ui', f)), `${f}：檔案已不存在（搬檔請同步改基準鍵，數字不准變大），請執行 ${UPDATE_CMD}`)
+    assert.deepEqual(Object.keys(o), Object.keys(o).sort(), `${f}：方法鍵要排序`)
+    for (const [m, n] of Object.entries(o)) assert.ok(Number.isInteger(n) && n > 0, `${f} ${m}：次數要是正整數`)
+  }
+})
+
+test('#3185 4-5 棘輪（不准增加）：沒有新檔、新方法、次數增加；要用電腦專屬傳輸請改走 transportsFor', () => {
+  const { worse } = compareDirect(baseline, scan.files)
+  assert.deepEqual(worse, [], `不准再新增直送電腦 transport 的點（新檔、新方法、次數增加都算；不要加進基準）：\n${fmt(worse)}`)
+})
+
+test('#3185 4-5 棘輪（只准減少）：基準裡的點都還在；已搬走或減少的要更新基準', () => {
+  const { better } = compareDirect(baseline, scan.files)
+  assert.deepEqual(better, [], `這些直送點已減少，請執行 ${UPDATE_CMD} 更新基準（並同步 docs/唯一出口.md）：\n${fmt(better)}`)
+})
+
+test('#3185 4-5 禁止的拿法：import * as、動態 import、再匯出 tauri.mjs 都不准（現在 0 處）', () => {
+  assert.deepEqual(scan.forbidden, [], '這些拿法會讓掃描看不到 transport 的用法')
+})
+
+test('#3185 4-5 基準檔只准刪不准加：必須是 PR base（或本機 origin/main）上基準檔的子集（該處還沒有基準檔時略過）', t => {
+  const { ref, skip } = resolveBaseRef(root)
+  if (skip) { t.skip(skip); return }
+  if (!existsAt(root, ref, GOLDEN_GIT)) { t.skip(`${ref} 上還沒有基準檔（第一次加入）`); return }
+  const base = JSON.parse(showAt(root, ref, GOLDEN_GIT)).files
+  assert.deepEqual(addedSinceBase(base, baseline), [], '基準檔只准減少：這些是這張 PR 加進基準的。新的電腦直送請改走 transportsFor，不要放進基準')
+})
+
+test('#3185 4-5 點名：基準裡每個具名方法都要出現在 docs/唯一出口.md「依平台能力挑傳輸」那一列', () => {
+  const rows = fs.readFileSync(DOC, 'utf8').split(/\r?\n/).filter(l => l.startsWith('| 依平台能力挑傳輸'))
+  assert.equal(rows.length, 1, 'docs/唯一出口.md 要正好有一列「依平台能力挑傳輸」')
+  const names = [...new Set(Object.values(baseline).flatMap(o => Object.keys(o)))].filter(m => m !== BARE)
+  assert.ok(names.length >= 30, `基準只讀到 ${names.length} 個方法名`)
+  // 整字比對：termAdopt 不能靠 termAdoptCandidates 蒙混過去
+  const missing = names.filter(m => !new RegExp(String.raw`(?<![\w])${m}(?![\w])`).test(rows[0]))
+  assert.deepEqual(missing, [], '這些仍直送的方法沒在那一列被點名，請補進 docs/唯一出口.md')
+})
+
+// ── 自證：假字串 ──
+test('#3185 4-5 自證：掃描器的計法（註解、帶 transport 的檔名、別名、解構、多行 import、html）', () => {
+  const imp = "import { transport } from '../../lib/core/tauri.mjs'\n"
+  assert.deepEqual(countDirect(imp + 'transport.a(); transport?.b(); transport.a()'), { a: 2, b: 1 })
+  assert.deepEqual(countDirect(imp + '// transport.foo()\n/* transport.bar() */\nx()'), {}, '註解不算')
+  assert.deepEqual(countDirect(imp + "import { x } from './ops-transport.mjs'\nopsTransport.y()"), {}, '檔名裡的 transport 不算')
+  assert.deepEqual(countDirect(imp + 'const t = transport\nconst { piModels } = transport\nf({ transport, a })'), { [BARE]: 3 })
+  assert.deepEqual(countDirect("import { a,\n  transport as T,\n  b } from '../lib/core/tauri.mjs'\nT.x(); transport.nope()"), { x: 1 }, '別名只認別名')
+  assert.deepEqual(countDirect('transport.x()'), {}, '沒 import 的 .mjs 不算')
+  assert.deepEqual(countDirect('<a :api="transport" :f="transport.piModels">', 'p.html'), { [BARE]: 1, piModels: 1 })
+  assert.deepEqual(countDirect("import { invoke } from '../../lib/core/tauri.mjs'\ntransport.x()"), {}, '只 import 別的不算')
+})
+
+test('#3185 4-5 自證：禁止的拿法會被抓到', () => {
+  assert.equal(forbiddenUses("import * as T from '../../lib/core/tauri.mjs'").length, 1)
+  assert.equal(forbiddenUses("const m = await import('../../lib/core/tauri.mjs')").length, 1)
+  assert.equal(forbiddenUses("export { transport } from '../../lib/core/tauri.mjs'").length, 1)
+  assert.equal(forbiddenUses("// import * as T from './tauri.mjs'").length, 0, '註解不算')
+  assert.equal(forbiddenUses("import { invoke } from '../../lib/core/tauri.mjs'").length, 0)
+})
+
+test('#3185 4-5 自證：比較與縮減只減不增', () => {
+  const base = { 'a.mjs': { x: 2, y: 1 } }
+  assert.deepEqual(compareDirect(base, { 'a.mjs': { x: 2, y: 1 } }), { worse: [], better: [] })
+  assert.equal(compareDirect(base, { 'a.mjs': { x: 3, y: 1 } }).worse.length, 1, '次數增加')
+  assert.equal(compareDirect(base, { 'a.mjs': { x: 2, y: 1, z: 1 } }).worse.length, 1, '新方法')
+  assert.equal(compareDirect(base, { 'a.mjs': { x: 2, y: 1 }, 'b.mjs': { x: 1 } }).worse.length, 1, '新檔')
+  assert.equal(compareDirect(base, { 'a.mjs': { x: 2 } }).better.length, 1, '基準有現況沒有')
+  assert.deepEqual(shrinkBaseline(base, { 'a.mjs': { x: 9, z: 1 } }), { 'a.mjs': { x: 2 } }, '只縮不加')
+  assert.deepEqual(addedSinceBase(base, { 'a.mjs': { x: 3 } }), ['a.mjs x：2 → 3'])
+})

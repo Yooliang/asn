@@ -206,23 +206,13 @@ test('接線：名單核心與手機啟動前段只經 transportsFor 取傳輸�
 // 每筆：[檔案, 還在直送的特徵, 說明, 文件那一列要出現的字]
 const STILL_DIRECT = [
   ['pages/list/list.html', /<partner-op-dialog[^>]*:api="transport"/, '夥伴操作對話框（partner-ops-ui.mjs）', 'list.html 的 partner-op-dialog'],
-  ['pages/list/list.js', /transport\.piSetupInstall\(\)/, '安裝／移除 pi 設定', 'list.js 的 piSetupInstall'],
-  ['pages/list/partner-dialog.mjs', /transport\.piModels\(\)/, 'pi 型號清單', 'partner-dialog.mjs 的 piModels'],
-  ['pages/list/launch-state.mjs', /transport\.cliDetect\(\)/, '啟動狀態的 CLI 偵測與啟動設定', 'launch-state.mjs 的 cliDetect'],
-  ['pages/list/buddy-menu.mjs', /transport\.authStatus\(\)/, '夥伴選單的登入狀態', 'buddy-menu.mjs 的 authStatus'],
-  ['pages/list/buddy-menu.mjs', /transport\.partnerConsoleQuery\(/, '夥伴選單的視窗顯示', 'partnerConsoleQuery'],
-  ['pages/list/buddy-menu.mjs', /transport\.partnerNoticesActive\(\)/, '夥伴選單的通知輪詢', 'partnerNoticesActive'],
   ['pages/list/buddy-menu.mjs', /createModelSwitcher\(\{ transport,/, '型號切換', 'modelSwitchQuery'],
   ['lib/launch/model-switch.mjs', /transport\.modelSwitchRun\(/, '型號切換送出', 'modelSwitchRun'],
-  ['pages/list/use-desk-ask.mjs', /transport\.partnerAskOffer/, '桌面端的許可詢問', 'use-desk-ask.mjs 與 chat.js 的 partnerAskOffer'],
-  ['pages/chat/chat.js', /transport\.partnerAskOffer/, '聊天窗的許可詢問', 'use-desk-ask.mjs 與 chat.js 的 partnerAskOffer'],
-  ['pages/list/use-devices-voice.mjs', /invoke, transport, reactive/, '裝置與語音把 transport 交給子模組', 'use-devices-voice.mjs'],
-  ['pages/onboard/onboard.js', /transport\.piSetupStatus\(\)/, '新手引導的 pi 設定', 'onboard.js 的 piSetupStatus'],
+  ['pages/list/use-devices-voice.mjs', /import \{[^}]*\btransport\b[^}]*\} from '[^']*core\/tauri\.mjs'/, '裝置與語音把 transport 交給子模組（比對 import 那行，不看參數順序；檔內仍有 bare 用法另驗）', 'use-devices-voice.mjs'],
   ['pages/chat/chat.html', /:agent-api="transport"/, '聊天窗上方功能列 agentApi', 'chat.html 的 agentApi'],
   ['lib/chat/chatpane/pane-usage.mjs', /props\.usageApi \|\| props\.agentApi/, '聊天窗用量 usageApi／agentApi', 'pane-usage.mjs 的 usageApi'],
   ['pages/list/chat-open.mjs', /createTaskManager\(\{ api: transport/, '工作管理員的 api', 'chat-open.mjs 的工作管理員'],
   ['pages/list/ads-terms.mjs', /closeTermRun\(transport,/, 'closeTermRun(transport, …)', 'closeTermRun(transport'],
-  ['pages/list/ads-terms.mjs', /transport\.partnerNotices\(\)/, '通知輪詢', 'partnerNotices 輪詢'],
 ]
 // 文件只看「依平台能力挑傳輸」那一列：別列也出現同樣的檔名不算數（拿掉這一列的點名，守門要紅）
 export function transportRowOf(doc) {
@@ -238,4 +228,7 @@ test('守門：清單裡的點還直送 transport；搬走了就要更新 docs/�
     assert.match(read(f), re, `${f}（${what}）已不再直送 transport：請把它從 docs/唯一出口.md 與 STILL_DIRECT 拿掉`)
     assert.ok(row.includes(token), `docs/唯一出口.md「依平台能力挑傳輸」那一列沒點名「${token}」（${f}）`)
   }
+  // use-devices-voice 不只 import：檔內（import 行以外）還要有把 transport 當參數交出去的 bare 用法，避免只剩 import 的死碼
+  const body = read('pages/list/use-devices-voice.mjs').split(/\r?\n/).filter(l => !/^\s*import\b/.test(l)).join('\n')
+  assert.match(body, /\btransport\b(?!\s*\??\.)/, 'use-devices-voice.mjs 已不再把 transport 交出去：請把它從 docs/唯一出口.md 與 STILL_DIRECT 拿掉')
 })
