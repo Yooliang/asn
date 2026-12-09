@@ -36,8 +36,8 @@ test('同一階段只跳一次，換階段才再跳；查失敗不中斷', async
 })
 
 test('接回的名字也列出來（最多 10 位，其餘寫還有幾位）；沒接回的不列接回行', () => {
-  const n = autoResumeNotice({ state: 'done', resumed: ['asn西川', '家用正見'], failed: [] })
-  assert.match(n.body, /接回的是：「asn西川」、「家用正見」/)
+  const n = autoResumeNotice({ state: 'done', resumed: ['asn阿藍', '阿松'], failed: [] })
+  assert.match(n.body, /接回的是：「asn阿藍」、「阿松」/)
   const many = autoResumeNotice({ state: 'done', resumed: Array.from({ length: 12 }, (_, i) => `p${i}`), failed: [] })
   assert.match(many.body, /「p9」，還有 2 位/)
   assert.doesNotMatch(many.body, /p10/)

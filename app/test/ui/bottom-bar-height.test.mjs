@@ -23,7 +23,7 @@ const read = f => fs.readFileSync(path.join(UI, f), 'utf8').replace(/\r\n/g, '\n
 const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => (e.isDirectory() ? (e.name === 'vendor' ? [] : walk(path.join(d, e.name))) : [path.join(d, e.name)]))
 const settle = async m => { for (let i = 0; i < 6; i++) { await new Promise(r => setTimeout(r, 0)); await m.nextTick() } }
 
-const NAME = 'asn西川'   // 真實的夥伴名
+const NAME = 'asn阿藍'   // 示範用的夥伴名（長度與一般夥伴名相近）
 
 // ---- 文字 ----
 test('正在打字時底部條不寫字（#2762）：打字那一句與固定頭尾都拿掉了，舊的長句子也不在', () => {
