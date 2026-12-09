@@ -86,6 +86,7 @@ export function openPartnerOp(it) {
   if (it.key === 'archive' || it.key === 'unarchive') { void setArchived(f, it.key === 'archive'); return }
   Object.assign(opDlg, { open: true, op: it.key, friend: f, item: it, taken: friends.value.filter(x => x && x.node === f.node && x.agent).map(x => String(x.agent)) })
 }
+export function openPartnerOpFor(friend, key) { buddyMenuFriend.value = friend; openPartnerOp({ key, ok: true, reason: '' }) }
 // 封存／取消封存：記在帳號層（後台），立刻重新拉名單；結果用名單上方的一行字說明
 // 使用者環境變數裡有看起來像金鑰的變數時的提醒（共用終端服務開著才有；只含變數名字）。查不到、舊版後端沒有這個命令都當沒有
 // 顯示在設定頁終端區（settingsState.bridge.envNotice），不再放名單上方（#2425 PR-4）

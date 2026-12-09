@@ -87,10 +87,13 @@ export const mpaneChatProbeSource = ({ single, folded }) => `(async () => {
     if (r.left < cr.left - 1 || r.right > cr.right + 1 || r.right > W + 1) return { ok: false, why: name + '被截掉（超出右窗格 ' + Math.round(cr.left) + '~' + Math.round(cr.right) + '）：' + JSON.stringify(m) };
   }
   if (box.getBoundingClientRect().width < 60) return { ok: false, why: '輸入框只剩 ' + Math.round(box.getBoundingClientRect().width) + 'px：' + JSON.stringify(m) };
-  // 大頭貼欄被自動收起（右窗格放不下展開的欄）時展開鈕反灰並寫原因；放得下時照舊可按
+  // 大頭貼欄被自動收起（右窗格放不下展開的欄）時展開鈕反灰並寫原因；放得下時照舊可按。單窗格對話是手機長相：有標題列返回鈕、沒有大頭貼欄
   const strip = q('.chat-area .dp-fold-strip'), foldBtn = strip || q('.chat-area .dp-fold-bar');
-  if (!foldBtn) return { ok: false, why: '找不到大頭貼欄的收合鈕' };
-  if (${folded ? 'true' : 'false'}) {
+  if (wantSingle) {
+    if (!shown(q('.chat-area .m-chathead .m-back'))) return { ok: false, why: '寬 ' + W + ' 單窗格顯示對話應掛手機標題列（返回鈕）：' + JSON.stringify(m) };
+    if (shown(foldBtn)) return { ok: false, why: '寬 ' + W + ' 手機長相沒有大頭貼欄，不該有收合鈕' };
+  } else if (!foldBtn) return { ok: false, why: '找不到大頭貼欄的收合鈕' };
+  else if (${folded ? 'true' : 'false'}) {
     if (!strip) return { ok: false, why: '寬 ' + W + ' 大頭貼欄應該被自動收起' };
     if (!strip.disabled) return { ok: false, why: '自動收起時展開鈕應該反灰' };
     const cs = getComputedStyle(strip);

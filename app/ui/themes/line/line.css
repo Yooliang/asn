@@ -364,29 +364,29 @@
 /* 1. 名單沒有左邊的設備頁籤欄：分組標題直接是第一層，可收合 */
 :root[data-skin="line"] #app.win .list .g-head{padding:8px 14px 4px}
 /* 3、4. 對話區整片白底、拿掉內層框；只留訊息區一條直向捲動，不出現橫向捲動 */
-:root[data-skin="line"] #app.win .chatpane-main,:root[data-skin="line"] #app.win .conv,:root[data-skin="line"] #app.win .conv-main,:root[data-skin="line"] #app.win .msgs{background:#fff}
-:root[data-skin="line"] #app.win .conv{padding:0;gap:0;overflow:hidden}
-:root[data-skin="line"] #app.win .conv-main{border:0;border-radius:0;overflow:hidden}
-:root[data-skin="line"] #app.win .msgs{overflow-x:hidden;--muted:#8a8f99;--msg-st-muted:#8a8f99;--msg-st-read:#2f6fb5}
-:root[data-skin="line"] #app.win .msg .m-body.tone-them{background:#eef0f3}
-:root[data-skin="line"] #app.win .msg .m-body.tone-them::before{background:#eef0f3}
+:root[data-skin="line"] #app.win .chatpane-main:where(:not(.m-chat *)),:root[data-skin="line"] #app.win .conv:where(:not(.m-chat *)),:root[data-skin="line"] #app.win .conv-main:where(:not(.m-chat *)),:root[data-skin="line"] #app.win .msgs:where(:not(.m-chat *)){background:#fff}
+:root[data-skin="line"] #app.win .conv:where(:not(.m-chat *)){padding:0;gap:0;overflow:hidden}
+:root[data-skin="line"] #app.win .conv-main:where(:not(.m-chat *)){border:0;border-radius:0;overflow:hidden}
+:root[data-skin="line"] #app.win .msgs:where(:not(.m-chat *)){overflow-x:hidden;--muted:#8a8f99;--msg-st-muted:#8a8f99;--msg-st-read:#2f6fb5}
+:root[data-skin="line"] #app.win .msg .m-body.tone-them:where(:not(.m-chat *)){background:#eef0f3}
+:root[data-skin="line"] #app.win .msg .m-body.tone-them:where(:not(.m-chat *))::before{background:#eef0f3}
 /* 5. 輸入區：上面一排按鈕（表情、通話、附件／圖片、截圖…），下面一整塊白色輸入框；輸入框左邊的「＋」、圖片鈕、框內的表情鈕和「＞」都不要 */
-:root[data-skin="line"] #app.win .compose-row{padding:0;border-top:1px solid #e6e4df;background:#fff}
-:root[data-skin="line"] #app.win .compose-main.lc-row{flex-direction:column;align-items:stretch;gap:0;background:#fff}
-:root[data-skin="line"] #app.win .compose-main.lc-row > .toolbar{display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;gap:2px;position:relative;padding:6px 8px 0;border:0;background:transparent}
-:root[data-skin="line"] #app.win .compose-main.lc-row > .toolbar .tool{width:34px;height:34px;min-height:34px;justify-content:center;gap:0;padding:0;border-radius:8px;color:var(--muted)}
-:root[data-skin="line"] #app.win .compose-main.lc-row > .toolbar .tool::after{content:none}
-:root[data-skin="line"] #app.win .compose-main.lc-row > .toolbar .tool[aria-expanded="true"]{background:var(--ls-soft);color:var(--accent)}
-:root[data-skin="line"] #app.win .compose-main.lc-row > .toolbar .tool.mic{display:none}
-:root[data-skin="line"] #app.win .compose-main.lc-row > .toolbar .picker{bottom:calc(100% + 4px);top:auto}
-:root[data-skin="line"] #app.win .compose-main.lc-row .composer{display:flex;align-items:flex-end;gap:6px;padding:4px 8px 8px}
-:root[data-skin="line"] #app.win .compose-main.lc-row .composer textarea{order:0;height:56px;min-height:56px;padding:6px;border-radius:0;background:#fff}
+:root[data-skin="line"] #app.win .compose-row:where(:not(.m-chat *)){padding:0;border-top:1px solid #e6e4df;background:#fff}
+:root[data-skin="line"] #app.win .compose-main.lc-row:where(:not(.m-chat *)){flex-direction:column;align-items:stretch;gap:0;background:#fff}
+:root[data-skin="line"] #app.win .compose-main.lc-row > .toolbar:where(:not(.m-chat *)){display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;gap:2px;position:relative;padding:6px 8px 0;border:0;background:transparent}
+:root[data-skin="line"] #app.win .compose-main.lc-row > .toolbar .tool:where(:not(.m-chat *)){width:34px;height:34px;min-height:34px;justify-content:center;gap:0;padding:0;border-radius:8px;color:var(--muted)}
+:root[data-skin="line"] #app.win .compose-main.lc-row > .toolbar .tool:where(:not(.m-chat *))::after{content:none}
+:root[data-skin="line"] #app.win .compose-main.lc-row > .toolbar .tool[aria-expanded="true"]:where(:not(.m-chat *)){background:var(--ls-soft);color:var(--accent)}
+:root[data-skin="line"] #app.win .compose-main.lc-row > .toolbar .tool.mic:where(:not(.m-chat *)){display:none}
+:root[data-skin="line"] #app.win .compose-main.lc-row > .toolbar .picker:where(:not(.m-chat *)){bottom:calc(100% + 4px);top:auto}
+:root[data-skin="line"] #app.win .compose-main.lc-row .composer:where(:not(.m-chat *)){display:flex;align-items:flex-end;gap:6px;padding:4px 8px 8px}
+:root[data-skin="line"] #app.win .compose-main.lc-row .composer textarea:where(:not(.m-chat *)){order:0;height:56px;min-height:56px;padding:6px;border-radius:0;background:#fff}
 /* 工具列位置「輸入框下方」（.tb-bottom 由設定的外觀頁決定）：上面的規則固定工具列在上，style.css 的 .tb-bottom .compose-main{column-reverse} 權重不夠；這裡補一條權重更高的，並把上下內距對調（工具列在下：貼底留 6px；輸入框在上：上方留 8px）。彈出選單仍相對工具列往上開 */
-:root[data-skin="line"] #app.win .tb-bottom .compose-main.lc-row{flex-direction:column-reverse}
-:root[data-skin="line"] #app.win .tb-bottom .compose-main.lc-row > .toolbar{padding:0 8px 6px}
-:root[data-skin="line"] #app.win .tb-bottom .compose-main.lc-row .composer{padding:8px 8px 4px}
-:root[data-skin="line"] #app.win .compose-main.lc-row .mc-plus,:root[data-skin="line"] #app.win .compose-main.lc-row .lc-photo,:root[data-skin="line"] #app.win .compose-main.lc-row .lc-emo,:root[data-skin="line"] #app.win .compose-main.lc-row .lc-more{display:none}
-:root[data-skin="line"] #app.win .compose-main.lc-row > .reply-bar,:root[data-skin="line"] #app.win .compose-main.lc-row > .voice-install{bottom:calc(100% + 8px)}
+:root[data-skin="line"] #app.win .tb-bottom .compose-main.lc-row:where(:not(.m-chat *)){flex-direction:column-reverse}
+:root[data-skin="line"] #app.win .tb-bottom .compose-main.lc-row > .toolbar:where(:not(.m-chat *)){padding:0 8px 6px}
+:root[data-skin="line"] #app.win .tb-bottom .compose-main.lc-row .composer:where(:not(.m-chat *)){padding:8px 8px 4px}
+:root[data-skin="line"] #app.win .compose-main.lc-row .mc-plus:where(:not(.m-chat *)),:root[data-skin="line"] #app.win .compose-main.lc-row .lc-photo:where(:not(.m-chat *)),:root[data-skin="line"] #app.win .compose-main.lc-row .lc-emo:where(:not(.m-chat *)),:root[data-skin="line"] #app.win .compose-main.lc-row .lc-more:where(:not(.m-chat *)){display:none}
+:root[data-skin="line"] #app.win .compose-main.lc-row > .reply-bar:where(:not(.m-chat *)),:root[data-skin="line"] #app.win .compose-main.lc-row > .voice-install:where(:not(.m-chat *)){bottom:calc(100% + 8px)}
 /* =====================================================================
    LINE 外觀手機修正（#1536，擁有者 11-15）
    ===================================================================== */

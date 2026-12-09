@@ -7,7 +7,7 @@ export const narrowFourthProbeSource = () => `(async () => {
   ${LIST_SHOWN_JS}
   const px = () => { const a = document.querySelector('#app'); const v = a && a.__vue_app__; const c = v && v._container && v._container._vnode && v._container._vnode.component; return c && c.proxy };
   const list = () => document.querySelector('.shell > .list-pane');
-  const backBtn = () => document.querySelector('.chat-area .pane-back');
+  const backBtn = () => document.querySelector('.chat-area .pane-back, .chat-area .m-chathead .m-back');
   const until = async (f, n = 60) => { for (let i = 0; i < n; i++) { if (f()) return true; await sleep(50) } return !!f() };
   const tabs = () => [...document.querySelectorAll('.top-tabs .ttab')];
   const keyOf = b => { const c = b && [...b.classList].find(x => /^ttab-(partners|chats|settings|notice)$/.test(x)); return c ? c.slice(5) : '' };

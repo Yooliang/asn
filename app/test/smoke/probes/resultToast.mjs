@@ -9,7 +9,22 @@ import { CATCH_END_JS, COMPOSE_SUBMIT_JS, NO_COMPOSE_GUARD_JS, NO_TERM_ENTRY_GUA
 
 const TERM_SCREEN_TEXT_GUARD_JS = `if (!(await wait(() => (visAll('.term-view-screen .xterm-rows')[0] || {}).textContent?.includes('測試通過')))) return { ok: false, why: '終端畫面沒有出現假畫面的字' };`
 
-const ENTRY_JS = `const entry = await wait(() => visAll('.chatpane .actionbar button').find(b => (b.getAttribute('aria-label') || b.textContent || '').includes('終端')));`
+const ENTRY_JS = `const entry = await wait(() => visAll('.chatpane .actionbar button, .chat-area .m-chathead .m-head-term, .chat-area .toolbar .m-term-switch').find(b => (b.getAttribute('aria-label') || b.textContent || '').includes('終端')));`
+
+const SWITCH_JS = `const switchTo = async i => {
+  const tabs = [...document.querySelectorAll('.ctab')];
+  if (tabs.length > i) { tabs[i].click(); return true }
+  const back = visAll('.chat-area .m-chathead .m-back')[0];
+  if (!back) return false;
+  back.click();
+  const find = () => visAll('.list-pane .buddy:not(.term-buddy):not(.guide-item)')[i];
+  await wait(() => visAll('.rail .rtab').length || find());
+  if (!find()) visAll('.rail .rtab').find(b => (b.title + b.textContent).includes('辦'))?.click();
+  const row = await wait(find);
+  if (!row) return false;
+  row.click();
+  return true;
+};`
 
 const ARCHIVED = '已封存，這位夥伴不會再出現在名單上；它再寄信來或重新上線就會自動回來。'
 const PIN_FULL = '最多只能釘選 50 個對話，請先取消一些再釘選。'
@@ -44,9 +59,9 @@ export const resultToastProbeSource = mode => `(async () => {
   if (kit && typeof kit.showResult === 'function') {
     // 先把畫面弄到該情境要的狀態（二審補的情境：整合模式兩個對話分頁、對話區改看終端、終端上有貼上確認列／打字中的狀態列）
     if (c.prelude === 'two') {
-      const tabs = await wait(() => { const t = [...document.querySelectorAll('.ctab')]; return t.length >= 2 ? t : null });
-      if (!tabs) return { ok: false, why: '整合模式的對話分頁不到兩個' };
-      tabs[1].click();
+      ${SWITCH_JS}
+      if (!(await wait(() => document.querySelectorAll('.msgs').length >= 2 || visAll('.chat-area .m-chathead').length))) return { ok: false, why: '整合模式的對話沒有準備好' };
+      if (!(await switchTo(1))) return { ok: false, why: '切不到第二個對話' };
       await sleep(600);
       const ms = [...document.querySelectorAll('.msgs')];
       if (ms.length < 2) return { ok: false, why: '兩個分頁的訊息區沒有各一個（只有 ' + ms.length + ' 個），測不到「第一個藏起來」' };
@@ -59,12 +74,11 @@ export const resultToastProbeSource = mode => `(async () => {
       ${NO_TERM_ENTRY_GUARD_JS}
       entry.click();
       ${TERM_SCREEN_TEXT_GUARD_JS}
-      const tabs = [...document.querySelectorAll('.ctab')];
-      if (tabs.length < 2) return { ok: false, why: '分頁不到兩個' };
-      tabs[1].click();
+      ${SWITCH_JS}
+      if (!(await switchTo(1))) return { ok: false, why: '切不到第二個對話' };
       if (!(await wait(() => visAll('.term-view-screen').length === 0))) return { ok: false, why: '切到第二個分頁後，第一個分頁的終端還看得到' };
       await sleep(1500);
-      tabs[0].click();
+      if (!(await switchTo(0))) return { ok: false, why: '切不回第一個對話' };
       const bar = () => (visAll('.chatpane .typing')[0] || {}).textContent || '';
       if (!(await wait(() => bar().includes('已結束觀看')))) return { ok: false, why: '切回來狀態列沒有「已結束觀看」：' + bar().slice(0, 60) };
       if (visAll('.msgs').length || visAll('.term-view-screen').length) return { ok: false, why: '已結束時訊息區與終端畫面都該藏著（這個情境要測的狀態）' };
@@ -147,7 +161,7 @@ export const resultToastProbeSource = mode => `(async () => {
   ${CATCH_END_JS}`
 
 const deskBar = (name, mode) => ({ name, page: 'pages/list/list.html', width: 900, height: 640, state: { signedIn: true, bar: 'claude' }, ready: '#app.win .actionbar', probe: { resultToast: mode }, shot: `${name}.png` })
-const deskTerm = (name, mode, width, tabs) => ({ name, page: 'pages/list/list.html', width, height: 640, state: { signedIn: true, dterm: true, ...(tabs ? { dtermTabs: true } : {}) }, ready: '#app.win .chatpane .actionbar', probe: { resultToast: mode }, shot: `${name}.png` })
+const deskTerm = (name, mode, width, tabs) => ({ name, page: 'pages/list/list.html', width, height: 640, state: { signedIn: true, dterm: true, ...(tabs ? { dtermTabs: true } : {}) }, ready: width < 520 ? '#app.win .chat-area .m-chathead' : '#app.win .chatpane .actionbar', probe: { resultToast: mode }, shot: `${name}.png` })
 const phone = (name, mode) => ({ name, page: 'pages/m/m.html', state: { signedIn: true, munread: true, mtab: 'list' }, ready: '#app.m .m-unread', probe: { resultToast: mode }, shot: `${name}.png` })
 
 export default {

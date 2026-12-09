@@ -7,8 +7,13 @@ import { buildPartnerMenu } from '../partner/partner-menu.mjs'
 import { sharedWhy } from '../partner/partner-ops.mjs'
 
 export const NARROW_CHAT_PANE_PROPS = Object.freeze({
-  noBar: true, camera: true, phone: true, winMode: 'merged', hideBusyWarn: true, enterSends: false, active: false,
+  noBar: true, camera: true, phone: true, winMode: 'merged', hideBusyWarn: true,
   dpMode: MOBILE_FIXED_LOOK.dpMode, bubble: MOBILE_FIXED_LOOK.bubble, toolbar: MOBILE_FIXED_LOOK.toolbar,
+})
+
+export const narrowChatPaneProps = ({ isPhone = false } = {}) => Object.freeze({
+  ...NARROW_CHAT_PANE_PROPS,
+  ...(isPhone ? { enterSends: false, active: false } : {}),
 })
 
 const text = v => String(v ?? '')

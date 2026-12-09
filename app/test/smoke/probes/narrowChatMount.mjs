@@ -1,0 +1,80 @@
+import { OK_CATCH_END_JS, SHOWN_JS, SLEEP_JS } from '../smoke-probe-js.mjs'
+
+export const narrowChatMountProbeSource = () => `(async () => {
+  try {
+  ${SLEEP_JS}
+  ${SHOWN_JS}
+  const q = s => document.querySelector(s);
+  const until = async (f, n = 40) => { for (let i = 0; i < n; i++) { if (f()) return true; await sleep(50) } return !!f() };
+  const css = () => q('#narrow-phone-css');
+  const anyShown = sel => [...document.querySelectorAll(sel)].find(shown);
+  const head = '.chat-area .m-chathead ';
+  const opener = () => anyShown(head + '.m-head-more, ' + head + '.m-plate');
+  const present = [
+    ['.chat-area .m-chathead', '手機式的對話標題列'], [head + '.m-back', '返回箭頭'], [head + '.m-title, ' + head + '.m-plate-name', '名字'],
+    [head + '.m-head-more, ' + head + '.m-plate', '打開選單的入口（⋯ 或名牌）'],
+    ['.chat-area .composer textarea', '輸入框'],
+    ...(document.documentElement.dataset.skin === 'line' ? [] : [[head + '.m-pic, ' + head + '.m-plate-pic', '大頭貼']]),
+  ];
+  const absent = [
+    ['.chat-area .tabbar', '分頁列'], ['.chat-area .ctab', '分頁'], ['.chat-area .pane-back', '「‹ 名單」返回列'], ['.chat-area .actionbar', '功能列'],
+    ['.chat-area .toolbar .tool.mic', '麥克風'], ['.chat-area .toolbar .tool.call', '通話鈕'], ['.chat-area .usage-acct', '電腦版用量列的帳號格'],
+  ];
+  if (!await until(() => shown(q('.chat-area .m-chathead')))) return { ok: false, why: '窄版對話頁沒有手機式的標題列' };
+  document.activeElement?.blur();
+  for (const [sel, name] of present) if (!await until(() => anyShown(sel))) return { ok: false, why: '應該有' + name + '（' + sel + '）' };
+  for (const [sel, name] of absent) if (anyShown(sel)) return { ok: false, why: '不該出現' + name + '（' + sel + '）' };
+  if (!q('.chat-area .toolbar .tool.cam')) return { ok: false, why: '輸入列沒有相機（收合狀態也要在）' };
+  if (!css() || css().media !== 'all') return { ok: false, why: '顯示窄版對話頁時，手機樣式表應該啟用（media=' + (css() && css().media) + '）' };
+  if (!q('.chat-area').classList.contains('m-body')) return { ok: false, why: '對話區沒有掛手機的字級與鈕高範圍（m-body）' };
+  opener().click();
+  if (!await until(() => shown(q('.m-ops .m-ops-panel')))) return { ok: false, why: '按「⋯」或名牌沒有升起選單' };
+  if (!q('.m-ops .m-ops-panel').hasAttribute('data-toast-anchor')) return { ok: false, why: '選單沒有掛 sheet 錨點' };
+  if (!q('.m-ops .m-ops-cancel')) return { ok: false, why: '選單沒有「取消」' };
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+  if (!await until(() => !q('.m-ops'))) return { ok: false, why: '按 Esc 沒有收起選單' };
+  opener().click();
+  if (!await until(() => shown(q('.m-ops .m-ops-panel')))) return { ok: false, why: '第二次按「⋯」或名牌沒有升起選單' };
+  q('.m-ops .m-ops-cancel').click();
+  if (!await until(() => !q('.m-ops'))) return { ok: false, why: '按「取消」沒有收起選單' };
+  q('.chat-area .m-chathead .m-back').click();
+  if (!await until(() => !shown(q('.chat-area')))) return { ok: false, why: '按返回箭頭沒有回到名單' };
+  if (css().media !== 'not all') return { ok: false, why: '離開對話頁後手機樣式表應該停用（media=' + css().media + '）' };
+  try {
+    q('.top-tabs .ttab-settings').click();
+    const look = () => [...document.querySelectorAll('.cat-list .buddy')].find(b => shown(b) && b.querySelector('.b-nick').textContent.trim() === '外觀');
+    if (!await until(look)) return { ok: false, why: '設定分頁沒有「外觀」' };
+    look().click();
+    if (!await until(() => shown(q('.asn-look-usage input')))) return { ok: false, why: '窄版的外觀頁沒有用量列開關' };
+    if (!q('.asn-look-usage input').checked) return { ok: false, why: '用量列開關預設要是開的' };
+    q('.asn-look-usage input').click();
+    q('.chat-area .pane-back').click();
+    if (!await until(() => shown(q('.top-tabs .ttab-partners')))) return { ok: false, why: '從外觀頁回不到名單' };
+    q('.top-tabs .ttab-partners').click();
+    const buddy = () => anyShown('.list-pane .buddy:not(.term-buddy):not(.guide-item)');
+    if (!await until(buddy)) return { ok: false, why: '名單上找不到剛才的夥伴' };
+    buddy().click();
+    if (!await until(() => opener())) return { ok: false, why: '從名單回不到窄版對話頁' };
+    if (anyShown('.chat-area .usage-strip')) return { ok: false, why: '關掉用量列後對話頁還看得到用量列' };
+    opener().click();
+    if (!await until(() => shown(q('.m-ops .usage-menu-item')))) return { ok: false, why: '關掉用量列後「⋯」沒有「用量」' };
+    q('.m-ops .usage-menu-item').click();
+    if (!await until(() => shown(q('.m-ops .usage-panel')))) return { ok: false, why: '點「用量」沒有升起用量抽屜' };
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    if (!await until(() => !q('.m-ops'))) return { ok: false, why: '按 Esc 沒有收起用量抽屜' };
+  } finally { localStorage.removeItem('asnUsageBar') }
+  ${OK_CATCH_END_JS}`
+
+const SKINS = [['aero', {}], ['modern', { skin: 'modern' }], ['line', { skin: 'line', lineMsgs: true }]]
+const WIDTHS = [390, 500]
+
+export default {
+  key: 'narrowChatMount',
+  kind: '電腦窄版對話頁掛手機元件的結構檢查',
+  source: () => narrowChatMountProbeSource(),
+  scenarios: WIDTHS.flatMap(width => SKINS.map(([skin, extra]) => ({
+    name: `list-narrow-chat-mount-${width}-${skin}`, page: 'pages/list/list.html', width, height: 780,
+    state: { signedIn: true, partnerTab: true, chatMsgs: !extra.lineMsgs, ...extra },
+    ready: '#app.win .chat-area .m-chathead', probe: { narrowChatMount: true }, shot: `list-narrow-chat-mount-${width}-${skin}.png`,
+  }))),
+}
