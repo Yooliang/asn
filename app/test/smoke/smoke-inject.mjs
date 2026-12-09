@@ -38,7 +38,7 @@ export const tableFor = scenario => {
   if (scenario.state.fpMark === 'phone') {   // 設備頁精簡（#1499）：手機
     setRoster(t, FPMARK_MEMBERS.phone, MROSTER_ME)
     t.android_launchers = { machines: phoneMachines() }
-    t.android_known_list = { peers: [{ node: 'Q', name: '辦公室', confirmed: true, fp: '3fa2c91b7d0e4a5f8c6b2d1e0f9a8b7c', first_seen_ms: 1763000000000 }, { node: 'R', name: '工作機', confirmed: false, first_seen_ms: 1763000000000 }] }
+    t.android_known_list = { peers: [{ node: 'Q', name: '辦公室', confirmed: true, fp: '3fa2c91b7d0e4a5f8c6b2d1e0f9a8b7c', first_seen_ms: 1763000000000 }, { node: 'R', name: '書房電腦', confirmed: false, first_seen_ms: 1763000000000 }] }
   }
   if (scenario.state.manyDevices) t.relay_list = { members: MANY_DEVICES }
   if (scenario.state.partnerTab) setRoster(t, PARTNER_MEMBERS, PARTNER_ME)

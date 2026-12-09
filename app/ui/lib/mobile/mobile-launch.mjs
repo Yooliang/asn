@@ -87,7 +87,7 @@ export function launchFormError(f, elig, { run = 'term', piOk = true, why = '', 
 // 那台要開放遠端管理（設定頁「允許我的其他設備替這台開新視窗」），名單回報才會帶它的 pi 模型清單（launcher.pi_models）
 export const PI_REMOTE_NO_LIST = '查不到那台的 pi 模型清單，請到那台電腦的設定打開「允許我的其他設備替這台開新視窗」'
 export const PI_REMOTE_NO_PI = '那台電腦沒有偵測到 pi'
-// 0.1.101 以前的電腦會略過選的模型、用 pi 自己的預設開（asn真 決定不加能力旗標，改成提醒＋開好時寫出實際模型）
+// 0.1.101 以前的電腦會略過選的模型、用 pi 自己的預設開（決定不加能力旗標，改成提醒＋開好時寫出實際模型）
 export const PI_REMOTE_VERSION_NOTE = '那台的 ASN 版本較舊時，會改用 pi 的預設模型開；開好後會寫出實際用的模型'
 // 手機遠端開窗時，前台或背景由那台電腦自己的設定決定（手機不送這個選項，畫面也不再說明，#2354）
 export const PI_ONLY_CHANNELS = { acp: { status: 'no', why: '不支援' }, pi: { status: 'ok', why: '只能用 asn終端（pi shell）開' }, term: { status: 'no', why: '只能用 asn終端（pi shell）開' } }

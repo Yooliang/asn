@@ -60,7 +60,7 @@ export function engineEvidence(engines = []) {
 
 /**
  * 這台是不是「雲端夥伴」（#930，0.2.15；2026-12-07 擁有者重新定義，#2867）：**大廠自己提供的雲端代理**，例如 Claude、Grok 的雲端代理。
- * 自己的實體機或虛擬機——含無視窗的主機、日本VM、牧陽 Aegis 的轉接橋——一律是電腦，不管有沒有裝電腦版 ASN、有沒有送過帳號回報。手機也不算。
+ * 自己的實體機或虛擬機——含無視窗的主機、虛擬機、Aegis 的轉接橋——一律是電腦，不管有沒有裝電腦版 ASN、有沒有送過帳號回報。手機也不算。
  * 規則若要改（擁有者決定），只改這一個函式；電腦版與手機版的設備分組都呼叫它。
  *
  * 判斷只認一個正面證據：名單上的引擎全部是雲端代理。沒有證據就是 null（暫放電腦），**不從「沒有某種回報」去猜**——
@@ -73,7 +73,7 @@ export function engineEvidence(engines = []) {
  *   - rep：這台的帳號回報（acct_list：{ error, reportedAt, asnOnline }）。電腦版 ASN 與無頭橋都會送，雲端代理不會；
  *     後台存最後一次的時間；回報裡的 asnOnline 是後台查的「3 分鐘內有 ASN 回報在線」，手機讀到的也保留這個欄位
  *   - engines：這台名單上各視窗的引擎；全部是 'cloud'（雲端代理）才是雲端
- * 平台（platform）不能拿來判斷：機器橋也會回報 linux／windows，日本VM 就是 linux。
+ * 平台（platform）不能拿來判斷：機器橋也會回報 linux／windows，有一台虛擬機就是 linux。
  *
  * 判斷順序：
  *   1. 手機、本機 → 不是雲端
@@ -83,7 +83,7 @@ export function engineEvidence(engines = []) {
  *   5. 其他 → null（資料還不夠，不猜）
  *
  * 回傳 true／false／null。null＝資料還不夠，不要猜：例如只有橋或 Claude／Pi 這類引擎的節點，又沒有帳號回報。
- * 呼叫端拿到 null 一律暫放「電腦」，不猜成雲端（asn真 定，#995）。手機版進設備頁時讀一次各台的帳號回報
+ * 呼叫端拿到 null 一律暫放「電腦」，不猜成雲端（#995 定）。手機版進設備頁時讀一次各台的帳號回報
  * （mobile-acct.mjs 的 createReportPrefetch；一分鐘內不重讀、同時最多 3 台）：帳號列表要用，這裡的第 2、3 條也靠它排除「掛著雲端代理視窗的電腦」。
  * 已接受的情況：新裝的電腦剛好離線、又還沒送過帳號回報時是 null（暫放電腦）。
  */
@@ -114,7 +114,7 @@ export const CLOUD_STATE_LINE = '雲端夥伴，沒有安裝電腦版 ASN'
  * prev：上次是否判成雲端（記住的）；now：這次 isCloudNode 的結果（true／false／null）；evidence：這次 engineEvidence 的結果
  * → { cloud, store }：cloud 給畫面用；store 是這台下次要不要繼續記住
  *   這次 true → 記住；這次 null → 沿用記住的（記得是 true 就回 true，否則 null）；這次 false → 取消記住並回 false
- *   例外（#2867）：名單上已經有雲端代理以外的引擎（'machine'）就不沿用——那是自己的機器，舊規則曾把它們（日本VM、Aegis）判成雲端，
+ *   例外（#2867）：名單上已經有雲端代理以外的引擎（'machine'）就不沿用——那是自己的機器，舊規則曾把它們（虛擬機、Aegis）判成雲端，
  *   本機留著的舊記憶不能蓋過這個證據，否則改了定義之後標示還是不會變
  */
 export function rememberCloud(prev, now, evidence = 'none') {

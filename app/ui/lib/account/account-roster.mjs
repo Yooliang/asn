@@ -27,7 +27,7 @@ export const FIVE_ONLY_WEEKLY_TEXT = '這個帳號最近只回報每週額度'
 const FIVE_GONE_MS = 60 * 60_000   // 同一台後來讀到每週、5 小時卻停了這麼久：當作這個帳號已經沒有 5 小時窗（#1736）
 const staleMsOf = name => (name === 'five_hour' || windowMinutes(name) === 300 ? FIVE_HOUR_STALE_MS : STALE_MS)
 export const ROSTER_POLL_MS = 5 * 60_000   // 開著「設備與帳號」時多久重讀一次（跟額度回報同一個節奏，不另開更密的）
-export const DEVICE_MAX = 8  // 「3 小時前・工作機」的設備名最多幾個字
+export const DEVICE_MAX = 8  // 「3 小時前・某台電腦」的設備名最多幾個字
 const VENDOR_RANK = { claude: 0, codex: 1, gemini: 2, grok: 3, minimax: 4 }
 const VENDOR_NAME = { claude: 'Claude', codex: 'OpenAI（Codex）', gemini: 'Gemini', grok: 'Grok', minimax: 'MiniMax' }
 // 沒有額度窗時寫什麼：Codex、Gemini 要開過才讀得到；其他寫「額度讀不到」
@@ -88,10 +88,10 @@ function cleanWindows(entry, keepGone = false) {
 /**
  * 一個帳號的額度顯示（設備卡的樣板直接用）：
  *   { known, text, parts, meta, listMeta, resetText, stale, exhausted, gone }
- *   parts：「我的帳號」區逐窗一句，各窗標自己的讀取時間與哪台讀的（「5 小時剩 40%・2 天前・工作機」）；
+ *   parts：「我的帳號」區逐窗一句，各窗標自己的讀取時間與哪台讀的（「5 小時剩 40%・2 天前・某台電腦」）；
  *     重置時間已經過了的窗寫「5 小時已重置，待更新」（那個百分比已經不代表現在）
  *   text＋meta：設備卡、切換對話框的一行版。只接 5 小時、每週兩窗，跳過已重置的窗；
- *     兩窗讀取時間不同時，meta 標**較舊**的那個（「2 天前・工作機」），stale 也看較舊的——舊數字不能看起來像新的（#527 審查）
+ *     兩窗讀取時間不同時，meta 標**較舊**的那個（「2 天前・某台電腦」），stale 也看較舊的——舊數字不能看起來像新的（#527 審查）
  *   listMeta：「我的帳號」區那一行後面的括號：有窗時只寫哪台讀的（時間各窗自己標了，最多兩台）；沒有任何窗時同 meta（最後一次回報）
  *   目前沒有任何一台還在回報的，時間寫成「3 天前讀的」
  *   bars（#374）：一行版那幾窗的額度條，每條自己寫重置時間（重置時間已過的那一窗不列）；過期（stale）時畫面把額度區改淡色，不另寫「舊資料」字樣（#2111）

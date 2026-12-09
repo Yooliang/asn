@@ -66,7 +66,7 @@ export const SET_SCENARIOS = Object.freeze([
 // 時間跟著「現在」走（畫面用瀏覽器的現在算）：ui-shots 組表時把 Date 換成固定值，所以基準與新版一致
 const desk = (id, name, agent) => ({ id, name, agents: [{ name: agent, status: 'idle', cwd_label: agent }] })
 const DESK_MEMBERS = [desk('Q', '辦公室', 'demo'), desk('M1', '擁有者的手機', 'm1'), desk('M2', '舊手機', 'm2')]
-const PHONE_MEMBERS = [desk('Q', '辦公室', 'demo'), desk('R', '工作機', 'demo')]
+const PHONE_MEMBERS = [desk('Q', '辦公室', 'demo'), desk('R', '書房電腦', 'demo')]
 const FP = '3fa2c91b7d0e4a5f8c6b2d1e0f9a8b7c'
 const claudeAcct = (account, plan, node, left5, leftWeek, now) => {
   const read = readMinute(now)
@@ -76,7 +76,7 @@ const claudeAcct = (account, plan, node, left5, leftWeek, now) => {
 const roster = (now, accounts) => ({ now: toMinute(now), accounts })
 const cloudNodes = now => ({ nodes: [
   { id: 'C1', name: '小真', last_seen_at: new Date(now - 60_000).toISOString(), online: true },
-  { id: 'C2', name: '日本VM', last_seen_at: new Date(now - 5 * 3600_000).toISOString(), online: false },
+  { id: 'C2', name: '虛擬機', last_seen_at: new Date(now - 5 * 3600_000).toISOString(), online: false },
   { id: 'C3', name: '新代理', last_seen_at: null, online: false },
 ] })
 const FAIL_TEXT = '連線逾時，請稍後再試'
@@ -105,7 +105,7 @@ export const setPageTable = ({ mode, cat, fx }, t, now = Date.now()) => {
       Object.assign(patch, {
         relay_list: { members: PHONE_MEMBERS },
         android_launchers: { machines: [] },
-        android_known_list: { peers: [{ node: 'Q', name: '辦公室', confirmed: true, fp: FP, first_seen_ms: 1763000000000 }, { node: 'R', name: '工作機', confirmed: false, first_seen_ms: 1763000000000 }] },
+        android_known_list: { peers: [{ node: 'Q', name: '辦公室', confirmed: true, fp: FP, first_seen_ms: 1763000000000 }, { node: 'R', name: '書房電腦', confirmed: false, first_seen_ms: 1763000000000 }] },
         android_acct_roster: roster(now, [claudeAcct('me@example.com', 'claude_max', 'P', 40, 72, now), claudeAcct('work@example.com', 'claude_pro', 'Q', 64, 50, now)]),
         android_acct_list: phoneAcctList(now),
       })

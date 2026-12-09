@@ -1,4 +1,4 @@
-// 語音辨識結果的整理（純函式，移植自 Irori 的 unity/Assets/Irori/Voice/SpeechToText.cs 的 SttText）：
+// 語音辨識結果的整理（純函式，移植自舊專案的 Voice/SpeechToText.cs 的 SttText）：
 // 去掉 Whisper 在安靜時會冒出來的雜訊標記、整句都是「靜音幻覺」（字幕製作者、謝謝觀看、請訂閱…）就丟掉、簡轉繁、判斷是不是空的。
 import { SIMPLIFIED, TRADITIONAL } from './s2t-table.mjs'
 

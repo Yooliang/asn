@@ -64,7 +64,7 @@ export function termServerNote(st) {
     const left = st.termServerBackground > 0 ? ` 還有 ${st.termServerBackground} 位夥伴在背景跑，這次 ASN 沒有在管它們。` : st.termServerBackground < 0 ? ' 還有夥伴在背景跑，這次 ASN 沒有在管它們。' : ''
     return `${TERM_SERVER_OFF_NOTE} ${TERM_SERVER_LOCKED_NOTE}${left}`
   }
-  // 開關關著（這次也沒在用），而共用服務裡還有夥伴在背景跑：使用者看不到也關不掉，要明說（asn真 #872）
+  // 開關關著（這次也沒在用），而共用服務裡還有夥伴在背景跑：使用者看不到也關不掉，要明說（#872）
   const bg = !st.termServer && !st.termServerActive && st.termServerBackground !== 0 && st.termServerBackground != null ? ` ${termServerBackgroundNote(st.termServerBackground)}` : ''
   const base = `${TERM_SERVER_ON_NOTE} ${TERM_SERVER_OFF_NOTE}`
   // 設定和這次啟動實際在用的不同＝改了還沒生效
@@ -73,7 +73,7 @@ export function termServerNote(st) {
 
 // 這次 ASN 的啟動方式會讓夥伴跟著一起關閉，所以夥伴改開在一般視窗時，告訴使用者怎麼恢復（不出現工作群組、旗標這些字）
 export const TERM_SERVER_WHY_HINT = '從開始選單或桌面捷徑重新開啟 ASN，通常就能回到共用的終端服務。'
-// 設定頁那一行（西川二審）：開關關著就不講（使用者自己關的，原因已不相干）；原因本身已經教了怎麼重開，就不再重複提示
+// 設定頁那一行（二審）：開關關著就不講（使用者自己關的，原因已不相干）；原因本身已經教了怎麼重開，就不再重複提示
 export const termServerWhyLine = b => {
   const why = typeof b?.termServerWhy === 'string' ? b.termServerWhy.trim() : ''
   if (!why || b?.termServer !== true) return ''

@@ -31,11 +31,11 @@ export const devSelProbeSource = () => `(async () => {
   if (!(scroller.scrollTop > top0 + 4)) return { ok: false, why: '手指往上滑沒有真的捲動：scrollTop ' + top0 + ' → ' + scroller.scrollTop };
   if (!rows().length) return { ok: false, why: '手指滑過列（捲動）就進了詳情' };
   // 二、拖拉把手：不會進詳情
-  const grip = row('工作機').querySelector('.m-dv-grip');
+  const grip = row('書房電腦').querySelector('.m-dv-grip');
   if (grip) { const c = at(grip); await real({ gesture: [c[0], c[1], 0, 60] }, 600) }
   if (!rows().length) return { ok: false, why: '拖拉把手就進了詳情' };
   // 三、點「詳情」進那台的頁面，返回回到清單
-  await tap(detailBtn(row('工作機')));
+  await tap(detailBtn(row('書房電腦')));
   let back = null;
   for (let i = 0; i < 30 && !back; i++) { back = [...document.querySelectorAll('.m-icon-btn[aria-label="返回"]')].find(vis) || null; if (!back) await sleep(100) }
   if (!back || rows().length) return { ok: false, why: '按「詳情」沒有進到那台的頁面' };

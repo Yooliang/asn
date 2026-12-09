@@ -68,8 +68,8 @@ export const dreloginProbeSource = (kind = 'remote') => `(async () => {
   ${OK_END_JS}`
 
 const MEMBERS = [
-  { id: 'P', agents: [{ name: 'asn真', status: 'idle', cwd_label: 'asn' }] },
-  { id: 'Q', agents: [{ name: '雯', status: 'idle', cwd_label: 'asn' }] },
+  { id: 'P', agents: [{ name: '阿青', status: 'idle', cwd_label: 'asn' }] },
+  { id: 'Q', agents: [{ name: '阿米', status: 'idle', cwd_label: 'asn' }] },
 ]
 const ME = settingMe('accounts')   // 設定的「帳號」頁（#1860：設備詳情沒有帳號了）
 

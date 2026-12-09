@@ -20,7 +20,7 @@ export const replaceCardProbeSource = mode => `(async () => {
   if (!list) return { ok: false, why: '找不到設備清單' };
   if (!(card.getBoundingClientRect().top < list.getBoundingClientRect().top)) return { ok: false, why: '卡片不在清單最上面' };
   const text = card.textContent.replace(/\\s+/g, ' ');
-  for (const need of ['有一台新的' + (phone ? '手機' : '電腦') + '連上了', '是第一次連上', '40家用', '離線中 · 最後在線 3 天前', '舊筆電', '不是，兩台都留', '取代 40家用', '取代後，40家用 會移到「已移除的設備」，可以恢復；新的這台沿用「40家用」這個名字。']) {
+  for (const need of ['有一台新的' + (phone ? '手機' : '電腦') + '連上了', '是第一次連上', '臥室電腦', '離線中 · 最後在線 3 天前', '舊筆電', '不是，兩台都留', '取代 臥室電腦', '取代後，臥室電腦 會移到「已移除的設備」，可以恢復；新的這台沿用「臥室電腦」這個名字。']) {
     if (!text.includes(need)) return { ok: false, why: '卡片缺少「' + need + '」：' + text };
   }
   if (/nodeNEW|nodeOLD|@/.test(text)) return { ok: false, why: '卡片上出現節點代號或 email：' + text };
@@ -37,8 +37,8 @@ export const replaceCardProbeSource = mode => `(async () => {
 
 const NOW = Date.now()
 const day = n => new Date(NOW - n * 86400000).toISOString()
-const cardsOf = mode => ({ cards: [{ node: 'nodeNEW-aaaa-0001', name: mode === 'phone' ? '手機（X7K2）' : '電腦（X7K2）', platform: mode === 'phone' ? 'android' : 'windows', created_at: day(0), candidates: [{ node: 'nodeOLD-bbbb-0002', name: '40家用', last_seen: day(3) }, { node: 'nodeOLD-cccc-0003', name: '舊筆電', last_seen: day(70) }] }] })
-const members = [{ id: 'Q', name: '辦公室', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo' }] }, { id: 'R', name: '工作機', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo' }] }]
+const cardsOf = mode => ({ cards: [{ node: 'nodeNEW-aaaa-0001', name: mode === 'phone' ? '手機（X7K2）' : '電腦（X7K2）', platform: mode === 'phone' ? 'android' : 'windows', created_at: day(0), candidates: [{ node: 'nodeOLD-bbbb-0002', name: '臥室電腦', last_seen: day(3) }, { node: 'nodeOLD-cccc-0003', name: '舊筆電', last_seen: day(70) }] }] })
+const members = [{ id: 'Q', name: '辦公室', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo' }] }, { id: 'R', name: '書房電腦', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo' }] }]
 const DESK_ME = settingMe('devices')
 const PHONE_ME = { navTab: 'me' }
 

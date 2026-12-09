@@ -214,7 +214,7 @@ export function numberKeys(options) {
 }
 
 /**
- * 按鍵串成一條送（#1561 asn真 審查必修）：前一顆送出、確認回來了（send 的 Promise 結束）才送下一顆，順序不看 IPC 誰先到。
+ * 按鍵串成一條送（#1561 審查必修）：前一顆送出、確認回來了（send 的 Promise 結束）才送下一顆，順序不看 IPC 誰先到。
  * send 回 false（沒送出）或丟錯：後面已經排進來的全部不送（不能少了「↓」還按 Enter）。cancel()：排著還沒送的全部作廢（結束打字時）。
  * push 回的 Promise 在這一顆處理完（送了、或被作廢）時結束
  */

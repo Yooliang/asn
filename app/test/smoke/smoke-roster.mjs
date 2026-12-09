@@ -17,12 +17,12 @@ export const officeMember = () => ({ id: 'Q', name: '辦公室', agents: [{ name
 export const testMachine = agents => [{ id: 'P', name: '測試機', agents }]
 export const normalWin = () => ({ name: 'normal-win', status: 'idle', engine: 'claude', cwd_label: 'demo' })
 
-// 帳號名單裡各台電腦的一列：辦公室（ASN 在線、只有 work@）、沒有任何帳號回報的設備（雲端代理之類）、9 天前才回報過的工作機（ASN 不在線、兩個帳號）
+// 帳號名單裡各台電腦的一列：辦公室（ASN 在線、只有 work@）、沒有任何帳號回報的設備（雲端代理之類）、9 天前才回報過的書房電腦（ASN 不在線、兩個帳號）
 export const officeNode = now => ({ asn_online: true, reported_at: toMinute(now - 5 * 60_000), accounts: [workAcct()] })
 export const noAcctNode = () => ({ asn_online: false, reported_at: '', accounts: [] })
 export const staleNode = now => ({ asn_online: false, reported_at: toMinute(now - 9 * 24 * 3600_000), accounts: [workAcct(), meAcct()] })
 
-// 手機設定頁排版用：辦公室（在線、兩個帳號）＋工作機（9 天前回報、不在線）
+// 手機設定頁排版用：辦公室（在線、兩個帳號）＋書房電腦（9 天前回報、不在線）
 export const phoneAcctList = now => ({ by: 'node', values: { Q: { ...officeNode(now), accounts: [workAcct(), meAcct()] }, R: staleNode(now) }, fallback: null })
-// 雲端標示用：辦公室有 work@，其餘各節點（Aegis、日本VM、Grok 雲端…ids）都沒有帳號回報
+// 雲端標示用：辦公室有 work@，其餘各節點（Aegis、虛擬機、Grok 雲端…ids）都沒有帳號回報
 export const cloudAcctList = (now, cloudIds) => ({ by: 'node', values: { Q: officeNode(now), ...Object.fromEntries(cloudIds.map(id => [id, noAcctNode()])) }, fallback: null })

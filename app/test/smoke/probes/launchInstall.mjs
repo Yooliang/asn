@@ -110,12 +110,12 @@ export default {
     const o = {
       ...(k.end === 'off' ? {} : { __launchInstallBtn: true }),
       ai_cli_detect: tools(k.mode), ai_cli_status: status(k.mode), pi_setup_status: { pi: true, ext: true, installed: true, stale: false },
-      askpass_helper_info: { path: 'C:/asn/asn-askpass.exe', example: 'setx SSH_ASKPASS "C:/asn/asn-askpass.exe"' }, claude_mod_report: { state: 'installed', version: '1.2.3' },
+      askpass_helper_info: { path: 'D:/work/asn/asn-askpass.exe', example: 'setx SSH_ASKPASS "D:/work/asn/asn-askpass.exe"' }, claude_mod_report: { state: 'installed', version: '1.2.3' },
       launch_prefs_get: { maxPerHour: 6, maxPerHourEffective: 3, cwdAllow: ['D:\\work'], recentCwd: [] },
       store_load: storeWithMe(t, ME),
       ai_cli_install: { ok: true, message: 'fake', opened_login: false },
     }
-    if (k.end === 'fail') { o.__fail = { ai_cli_install: 'boom ENOENT 0x80070005 HTTP 503 C:\\secret' } }
+    if (k.end === 'fail') { o.__fail = { ai_cli_install: 'boom ENOENT 0x80070005 HTTP 503 D:\\work\\secret' } }
     if (k.end === 'running') o.__hang = ['ai_cli_install']
     return o
   },

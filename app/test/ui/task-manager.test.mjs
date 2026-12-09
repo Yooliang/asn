@@ -296,7 +296,7 @@ test('冒煙情境：工作管理員 Aero 與現代各一張，探測表達式�
   assert.equal(probeKind(sc[0].probe), '工作管理員檢查')
   assert.doesNotThrow(() => new vm.Script(taskmgrProbeSource(TASKMGR_PROBES.taskmgr)))
   const t = tableFor(sc[0])
-  assert.ok(t.task_manager_list.rows.filter(r => r.kind === 'claude' && r.name === 'asn真').length >= 2, '至少一組重複')
+  assert.ok(t.task_manager_list.rows.filter(r => r.kind === 'claude' && r.name === '阿青').length >= 2, '至少一組重複')
 })
 
 test('不是 ASN 開的視窗只能看：沒有停止鈕、沒有請求（claude、pi 都一樣）', async () => {

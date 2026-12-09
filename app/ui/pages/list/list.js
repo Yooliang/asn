@@ -538,7 +538,7 @@ if (info.shot) {
   }
   await sleep(1500)
   await shellApi.takeShot()
-  // 沒開對話的整合模式：再各拍一張別則大幅廣告（正見、招租＝按鈕不可點）
+  // 沒開對話的整合模式：再各拍一張別則大幅廣告（政見追蹤、招租＝按鈕不可點）
   if (savedMe.shotNoChat && ui.mode === 'merged') {
     for (const [name, i] of [['ad-policy', Math.max(0, ads.value.findIndex(a => a.key === 'policy'))], ['ad-rent', ads.value.length - 1]]) { adI.value = i; await sleep(700); await shellApi.takeShot(name) }
     adI.value = Number.isInteger(savedMe.shotAd) ? savedMe.shotAd : 0

@@ -2,10 +2,10 @@
 import { M_NOTICE_PANE_JS, NOTICE_READONLY_GUARD_JS, NO_NOTICE_PANE_GUARD_JS, OK_END_JS, SLEEP_JS, TAB_BY_LABEL_JS, VIS_OFFSET_JS, fourTabsJs } from '../smoke-probe-js.mjs'
 
 // 手機舊「○○收發室」聯絡人列不再出現在夥伴頁／對話頁、改集中在「通知」分頁（#895 驗收，重現 11-06 截圖）：
-// 「30家用」節點底下本機存檔裡留著五個舊系統寄件人（沒 kind、各有信），後台另來一封新式通知（kind）與一封舊名無 kind 的信，外加兩位正常夥伴。
+// 「客廳電腦」節點底下本機存檔裡留著五個舊系統寄件人（沒 kind、各有信），後台另來一封新式通知（kind）與一封舊名無 kind 的信，外加兩位正常夥伴。
 // view: 'list'＝存檔停在夥伴頁；'lastchat'＝最後使用的對話是某個舊收發室列（升級前的狀態），對話頁不該還開著它
 export const LEGACY_SENDERS = [
-  { agent: '終端服務收發室', text: '終端服務：設備 30家用 的終端已就緒。' },
+  { agent: '終端服務收發室', text: '終端服務：設備 客廳電腦 的終端已就緒。' },
   { agent: '登入通知收發室', text: '登入通知：你的帳號剛在新設備登入。' },
   { agent: '等待確認收發室', text: '等待確認：夥伴 demo 正在等你確認。' },
   { agent: '額度通知收發室', text: '額度通知：Claude 額度剩 25%。' },

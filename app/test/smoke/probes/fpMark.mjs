@@ -16,7 +16,7 @@ export const fpMarkProbeSource = mode => `(async () => {
     if (/已確認|未確認|已登入|未安裝|還沒收到/.test(t)) return { ok: false, why: '列上還有膠囊或狀態那一行：' + t.trim().slice(0, 60) };
     if (r.querySelector(phone ? '.m-dv-line' : '.dv-line')) return { ok: false, why: '列上還有狀態那一行' };
   }
-  const expect = phone ? [['辦公室', 'confirmed', '已確認指紋', 'check'], ['工作機', 'unconfirmed', '尚未確認指紋', 'alert']] : [['擁有者的手機', 'remembered', '已記住指紋 ', ''], ['舊手機', 'unknown', '還沒記住指紋', 'alert']];
+  const expect = phone ? [['辦公室', 'confirmed', '已確認指紋', 'check'], ['書房電腦', 'unconfirmed', '尚未確認指紋', 'alert']] : [['擁有者的手機', 'remembered', '已記住指紋 ', ''], ['舊手機', 'unknown', '還沒記住指紋', 'alert']];
   const colors = new Set();
   for (const [name, cls, label, badge] of expect) {
     const r = row(name);
@@ -41,7 +41,7 @@ export const fpMarkProbeSource = mode => `(async () => {
     if (!/已記住指紋 [0-9a-f]{4} [0-9a-f]{4}$/.test(al)) return { ok: false, why: '電腦版的說明要帶 8 碼指紋：' + al };
   } else {
     // 長按出現說明
-    const m = row('工作機').querySelector('.fpm');
+    const m = row('書房電腦').querySelector('.fpm');
     await real({ hold: [...at(m), 700] }); await sleep(500);   // 按住 700 毫秒才放開，等它放開
     const tip = m.querySelector('.fpm-tip');
     if (!tip || tip.textContent.trim() !== '尚未確認指紋') return { ok: false, why: '長按指紋圖示沒有出現說明' };
