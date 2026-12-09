@@ -104,3 +104,27 @@ test('不在畫面上的分頁不呼叫 api.pane；切回畫面馬上問一次',
   await Vue.nextTick()
   assert.equal(calls, 1)
 })
+
+test('查窗失敗而後端講的是白話：畫面照那句，使用者才知道要做什麼', async () => {
+  for (const why of ['有兩個同名的夥伴視窗，先關掉其中一個', '這位夥伴的視窗已經結束了']) {
+    const st = await probeOpenWait({ pane: async () => { throw why } }, { typed: 'x' }, null, { log: () => {} })
+    assert.equal(openWaitView(pend, st, {}).note, why)
+  }
+  const raw = await probeOpenWait({ pane: async () => { throw '讀不到：os error 5' } }, { typed: 'x' }, null, { log: () => {} })
+  assert.match(openWaitView(pend, raw, {}).note, /查不到它的終端視窗/)
+})
+
+test('開成時間早於這一列的舊同名窗不認', async () => {
+  const api = { pane: async () => ({ ...PANE, since_ms: 500 }) }
+  assert.equal((await probeOpenWait(api, { typed: 'x' }, null, { after: 1000 })).pane, null)
+  assert.equal((await probeOpenWait(api, { typed: 'x' }, null, { after: 400 })).pane.id, '7')
+  assert.match(src('lib/term/open-wait-pane.mjs'), /after: props\.friend\.launchSince/)
+})
+
+test('連上時只在原地換分頁，不把 ASN 拉到前面', () => {
+  const open = src('pages/list/chat-open.mjs')
+  const swap = open.slice(open.indexOf('function swapPendingTab'), open.indexOf('export async function openPanel'))
+  assert.match(swap, /swapPendingTab\(from, to\)/)
+  assert.doesNotMatch(swap, /showMain|openChat\(/)
+  assert.match(src('pages/chat/chat.js'), /to && document\.hasFocus\(\)/)
+})

@@ -204,14 +204,24 @@ async function openPendingChat(id) {
   } else await windowApi.openChat(id, `${plain(p.nick)} - 對話`)
   sync()
 }
+// 在原地換成那位夥伴的分頁：不叫出主視窗，人可能正在別的程式打字
+function swapPendingTab(from, to) {
+  Object.assign(ui, { tabs: ui.tabs.map(x => (x === from ? to : x)), active: to })
+  core.markRead(to)
+  void core.syncHistory(to)
+  pushLog(to)
+}
 // 暫時列消失（連上了或開不起來）：開著的分頁換成那位夥伴，開不起來就收掉
 watch(launchPending, (list, before) => {
   pendingRows.value = list
   for (const { from, to } of pendingHandover(before, list, friends.value)) {
     if (!ui.tabs.includes(from)) continue
     const was = ui.active === from
-    closeOneChatTab(from)
-    if (was && to) void openChat(to)
+    if (to && was && !ui.tabs.includes(to)) swapPendingTab(from, to)
+    else {
+      closeOneChatTab(from)
+      if (to && was) ui.active = to
+    }
   }
   sync()
 })

@@ -22,15 +22,20 @@ export function openWaitQuery(friend, selfNode) {
   return pid > 0 ? { pid } : null
 }
 
-// 問一次窗格。state＝{ pane, since, failed }：since 是窗開成的時間（後端不知道就用第一次看到窗的時間）
-export async function probeOpenWait(api, query, state, { now = Date.now, log = line => console.warn(line) } = {}) {
+// 後端回的是白話（例如同名視窗要先關一個）就照著講，重試不會好的事使用者才知道要做什麼；夾英文原文的用通用句
+const plainWhy = text => (/^[「\u4e00-\u9fff]/.test(text) && !/[A-Za-z]{2}/.test(text) ? text : LOOKUP_FAIL_TEXT)
+
+// 問一次窗格。state＝{ pane, since, failed, why }：since 是窗開成的時間（後端不知道就用第一次看到窗的時間）
+export async function probeOpenWait(api, query, state, { now = Date.now, log = line => console.warn(line), after = 0 } = {}) {
   try {
     const pane = await api.pane(query)
-    if (!pane) return { pane: null, since: state?.since ?? null, failed: false }
+    // 開成時間早於這一列的是舊的同名窗，不是這次開的
+    if (!pane || (pane.since_ms != null && pane.since_ms < after)) return { pane: null, since: state?.since ?? null, failed: false }
     return { pane, since: pane.since_ms ?? state?.since ?? now(), failed: false }
   } catch (e) {
-    if (!state?.failed) log(`[ASN] 找夥伴的終端視窗失敗（#3113）：${e?.message ?? e}`)
-    return { pane: null, since: state?.since ?? null, failed: true }
+    const text = String(e?.message ?? e)
+    if (state?.error !== text) log(`[ASN] 找夥伴的終端視窗失敗（#3113）：${text}`)
+    return { pane: null, since: state?.since ?? null, failed: true, error: text, why: plainWhy(text) }
   }
 }
 
@@ -44,6 +49,6 @@ export function openWaitView(friend, state, { friends = [], now = Date.now() } =
     show,
     label: pending ? OPENING_TEXT : '',
     button: show && pane ? OPEN_TERM_LABEL : '',
-    note: slow ? SLOW_OPEN_TEXT : pending && state?.failed ? LOOKUP_FAIL_TEXT : '',
+    note: slow ? SLOW_OPEN_TEXT : pending && state?.failed ? state.why : '',
   }
 }

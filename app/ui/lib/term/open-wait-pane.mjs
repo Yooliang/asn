@@ -24,7 +24,7 @@ export const OpenWaitPane = {
       if (!q || busy) return
       busy = true
       const id = props.friend.id
-      const next = await probeOpenWait(props.api, q, state.value)
+      const next = await probeOpenWait(props.api, q, state.value, { after: props.friend.launchSince })
       busy = false
       if (props.friend?.id === id) state.value = next
     }

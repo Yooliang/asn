@@ -37,7 +37,7 @@ const app = createApp({
     if (id.startsWith('pending:')) watch(f, (now, was) => {
       if (now || !was) return
       const to = pendingHandover([was], [], roster.value)[0].to
-      if (to) void emit('asn:cmd', { op: 'open-chat', id: to })
+      if (to && document.hasFocus()) void emit('asn:cmd', { op: 'open-chat', id: to })   // 人不在這扇窗就不另開，免得搶走正在打字的程式
       ctl('close')
     })
     const me = computed(() => snap.value?.me ?? { nick: '我', status: 'online' })
