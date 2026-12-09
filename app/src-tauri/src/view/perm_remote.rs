@@ -162,6 +162,14 @@ where
     }
 }
 
+/// 詢問框按下「允許／拒絕」之後在那位的對話記一行（#3163）。回 true＝後台確實寄了；寄不成寫 log
+#[cfg(any(feature = "gui", test))]
+pub(crate) async fn note_answer(relay: &crate::relay::Relay, partner_id: &str, code: Option<&str>) -> bool {
+    let Some(code) = code else { return false };
+    let sent = crate::bridge::partner_ops::chat_note::send_chat_note(relay, partner_id, code).await;
+    sent.map_err(|why| crate::elog!("[ASN] chat-note {code}: {why}")).is_ok()
+}
+
 #[cfg(feature = "gui")]
 mod live {
     use super::*;
@@ -206,10 +214,11 @@ mod live {
             result(relay, data_dir, id, "failed", &hash, "內容已經變了，沒有送出").await;
             return;
         }
-        let (terms, n2, hash2) = (terms.clone(), n, hash.clone());
+        let (terms, n2, hash2, who) = (terms.clone(), n, hash.clone(), partner.to_string());
         let sent = tokio::task::spawn_blocking(move || term::partner_phone_answer(&terms, &partner, &hash2, n2)).await.unwrap_or_else(|e| Err(e.to_string()));
         match sent {
-            Ok(()) => result(relay, data_dir, id, "done", &hash, "").await,
+            // `noted`＝對話小字已經由後台記了（#3163），按的那台看到它不再另寫
+            Ok(code) => result(relay, data_dir, id, "done", &hash, if note_answer(relay, &who, code).await { "noted" } else { "" }).await,
             Err(e) => result(relay, data_dir, id, "failed", &hash, &e).await,
         }
     }

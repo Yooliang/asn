@@ -74,7 +74,7 @@ export function opLineNote(run) {
   const b = runBanner(run)
   if (!b) return null
   const name = String(run?.name ?? '').trim()
-  return { phase: b.phase, done: b.done, text: name ? `${name}：${b.text}` : b.text, record: opWantsRecord(run?.op, b.phase) && run.view.noted !== true, seq: Number(run?.seq) || 0 }
+  return { phase: b.phase, done: b.done, text: name ? `${name}：${b.text}` : b.text, record: opWantsRecord(run?.op, b.phase) && run.view.noted !== true, seq: Number(run?.seq) || 0, ...(run.view.noteRid ? { rid: run.view.noteRid } : {}) }
 }
 // 成功 4 秒後自己消失；「已送出、還沒確認」15 秒後消失（沒有按鈕可按，不能留到按）；失敗與進行中不消失。
 // 有 rows（詳情）的成功結果是給對話框看的，不在狀態列自動收

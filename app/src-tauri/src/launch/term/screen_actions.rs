@@ -176,6 +176,15 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         Ok(phone_offer(&self.row_display(&snap.id), &screen, p, Some(&snap.cwd)))
     }
 
+    /// 同 `phone_answer_with`，送成了另外回按下的那一項要記哪一句對話小字（#3163）；先照同一份內容查種類
+    pub(super) fn phone_answer_noting(&self, partner: &PartnerId, hash: &str, n: u32, session_pid: Option<u32>) -> Result<Option<&'static str>, String> {
+        let code = self.phone_offer_with(partner, session_pid).ok().filter(|o| o.hash == hash).and_then(|o| {
+            let picked = o.options_full.iter().find(|x| x.n == n)?;
+            crate::bridge::partner_ops::chat_note::ask_code(super::claude_screen::option_kind_code(picked.kind), &picked.label)
+        });
+        self.phone_answer_with(partner, hash, n, session_pid).map(|()| code)
+    }
+
     /// 手機按了一個選項。送之前全部重查：框還在、內容和選項沒變、這個數字還在選項裡。只送一個數字鍵，不帶 Enter
     pub(super) fn phone_answer_with(&self, partner: &PartnerId, hash: &str, n: u32, session_pid: Option<u32>) -> Result<(), String> {
         let (snap, screen, p) = self.phone_checked(partner, session_pid)?;

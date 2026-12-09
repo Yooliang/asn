@@ -309,7 +309,7 @@ export function useChats() {
     const onCallState = on => { callOn.value = on; if (on) speaker?.stop(); bridge?.keepAwake(on) }   // 開始通話就停掉念出（兩邊不要同時出聲）
     const sendTo = async (id, text, opts) => { if (isRoomChat(id)) return postRoom(id, text, opts); const r = await core.send(id, text, opts); if (!r.ok) console.info('[ASN] send failed', r.error) }
     const nudgeTo = id => { if (!isRoomChat(id)) core.nudge(id) }   // 群組沒有震動與傳檔（工具列的鈕在群組畫面已藏起來）
-    const addBarRecord = e => { if (!isRoomChat(e?.friendId)) core.addBarRecord(e?.friendId, e?.text) }   // 對話底部那一條要留的記錄：e＝{ friendId, text, tone, key }，寫進那位夥伴對話尾端
+    const addBarRecord = e => { if (!isRoomChat(e?.friendId)) core.addBarRecord(e?.friendId, e?.text, e?.rid) }   // 對話底部那一條要留的記錄：e＝{ friendId, text, tone, key }，寫進那位夥伴對話尾端
     // 送一張附件；done（選填）收 { ok, error }：一次選多張時等這張的結果再送下一張（#1497）。流程跟電腦版共用（lib/photo/attach-send.mjs）；core 開機後才有，所以傳取得它的函式；群組送完在對話分頁時重讀那個群組
     const sendAttachTo = createSendAttachTo({ hub, getCore: () => core, afterRoomPost: () => { if (nav.tab === 'chats') void showRoom() } })
     const bindLate = v => {

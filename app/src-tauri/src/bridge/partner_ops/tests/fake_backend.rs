@@ -64,7 +64,7 @@ fn start_srv(st: Arc<Mutex<Srv>>) -> String {
                 }
                 "chat_note" if !s.no_chat_note => {
                     s.notes.push(body);
-                    (200, json!({ "ok": true, "notify": "sent" }))
+                    (200, json!({ "ok": true, "notify": "sent", "id": "00000000-0000-0000-0000-000000003163" }))
                 }
                 "compact_notice" => {
                     s.mails.push(body);

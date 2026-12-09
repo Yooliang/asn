@@ -486,6 +486,7 @@ function handoverLog(result) {
 export function opProgressView(row, opts) {
   const v = progressOf(row, opts)
   if (v.done && row?.result?.noted === true) v.noted = true   // #3066：電腦端已在對話裡記了系統小字，這裡不用再留本機那行
+  if (v.done && typeof row?.result?.note_rid === 'string') v.noteRid = row.result.note_rid   // #3163：後台那則沒帶原因，這裡的完整那行用同一個編號取代它
   return v
 }
 function progressOf(row, { op = row?.op, sentAt = 0, now = Date.now() } = {}) {
