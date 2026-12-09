@@ -3,20 +3,20 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { CONTEXT_CALL_PCT, USAGE_STALE_MS, USAGE_TEXT, ageText, calcFailText, compactRound, ctxTone, fmtTokens, usageView } from '../../ui/lib/usage/usage-model.mjs'
+import { USAGE_STALE_MS, USAGE_TEXT, ageText, calcFailText, compactRound, ctxTone, fmtTokens, usageView } from '../../ui/lib/usage/usage-model.mjs'
 import { runRecalc } from '../../ui/lib/usage/usage-recalc.mjs'
 import { USAGE_BAR_KEY, readUsageBar, writeUsageBar } from '../../ui/lib/usage/usage-pref.mjs'
 import { usageOf, buildFriends } from '../../ui/lib/roster/roster.mjs'
 import { normalizeNav, usageNav } from '../../ui/lib/mobile/mobile.mjs'
 import { LOCAL_KEYS } from '../../ui/lib/settings/local-prefs.mjs'
-import { CONTEXT_SHOW_PCT, contextLabel } from '../../ui/lib/account/context-usage.mjs'
+import { CONTEXT_SHOW_PCT, CONTEXT_WARN_PCT, contextLabel } from '../../ui/lib/account/context-usage.mjs'
 
 const usage = (o = {}) => ({ has: true, account: null, ctxPct: null, compact: 2, compactLimit: 4, tokens: { total: 1_680_000, here: 410_000, before: 1_270_000, sub: 90_000, cacheRead: 37_770_000 }, ageSec: 60, device: '工作機', calc: 'idle', calcError: '', ...o })
 const friend = (o = {}, u = usage()) => ({ id: 'M1/p1', engine: 'claude', contextPct: 62, usage: u, ...o })
 
 test('內容用量顏色：69 綠、70 黃、79 黃、80 紅（80＝自動交接的門檻）；沒有數字＝沒有顏色', () => {
   assert.equal(ctxTone(0), 'ok'); assert.equal(ctxTone(69), 'ok'); assert.equal(ctxTone(70), 'mid')
-  assert.equal(ctxTone(CONTEXT_CALL_PCT - 1), 'mid'); assert.equal(ctxTone(CONTEXT_CALL_PCT), 'high'); assert.equal(ctxTone(100), 'high')
+  assert.equal(ctxTone(CONTEXT_WARN_PCT - 1), 'mid'); assert.equal(ctxTone(CONTEXT_WARN_PCT), 'high'); assert.equal(ctxTone(100), 'high')
   assert.equal(ctxTone(null), null); assert.equal(ctxTone(101), null); assert.equal(ctxTone(NaN), null)
   assert.equal(usageView(friend({ contextPct: 91 })).ctx.tone, 'high')
   assert.equal(usageView(friend({ contextPct: 91 })).ctx.text, '91%', '數字照寫，不能只靠顏色')
@@ -97,7 +97,7 @@ test('輪數規則與 Rust 自動交接一致（兩種語言沒辦法共用函�
   assert.match(gauge, /Gauge::Stale => false,/, 'Rust 的「讀數太舊先不叫」變了：畫面端對不上這一條，要重新評估 isCompactHot')
   const pct = rs.match(/pub const CONTEXT_CALL_PCT: u8 = (\d+);/)
   assert.ok(pct, 'Rust 的 CONTEXT_CALL_PCT 找不到了')
-  assert.equal(CONTEXT_CALL_PCT, Number(pct[1]), `用量門檻不同：Rust 是 ${pct[1]}、畫面是 ${CONTEXT_CALL_PCT}，兩邊要一起改`)
+  assert.equal(CONTEXT_WARN_PCT, Number(pct[1]), `用量門檻不同：Rust 是 ${pct[1]}、畫面是 ${CONTEXT_WARN_PCT}，兩邊要一起改`)
 })
 
 test('按灰鈕要說的那一句（recalc.hint）：計算中＝ok「計算中…」、不在這台＝ok（一般提示色，不是出錯）「要在這位夥伴所在的電腦上才能校準」（太舊也只這一句）；能按就沒有', () => {

@@ -5,7 +5,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { UsageBar, UsageSheet } from '../../ui/lib/usage/usage-bar.mjs'
-import { CONTEXT_CALL_PCT, compactRound, isCompactHot, usageView } from '../../ui/lib/usage/usage-model.mjs'
+import { compactRound, isCompactHot, usageView } from '../../ui/lib/usage/usage-model.mjs'
+import { CONTEXT_WARN_PCT } from '../../ui/lib/account/context-usage.mjs'
 import { usageOf } from '../../ui/lib/roster/roster.mjs'
 import { mountComponent } from '../helpers/render.mjs'
 
@@ -14,10 +15,10 @@ const U = (o = {}) => ({ has: true, account: null, ctxPct: null, compact: 2, com
 const F = (o = {}, u = U()) => ({ id: 'M1/p1', node: 'M1', agent: 'a', nick: 'a', engine: 'claude', status: 'idle', contextPct: 62, partnerId: 'p_' + 'a'.repeat(20), usage: u, ...o })
 const hotAt = (pct, compact, limit, o = {}) => usageView(F({ contextPct: pct }, U({ compact, compactLimit: limit })), o).compact.hot
 
-const T = CONTEXT_CALL_PCT   // 門檻（以下的 T、T-1 都是這個數字，不寫死）
+const T = CONTEXT_WARN_PCT   // 門檻（以下的 T、T-1 都是這個數字，不寫死）
 
 test('門檻常數是 80（對應 Rust 的 CONTEXT_CALL_PCT）', () => {
-  assert.equal(CONTEXT_CALL_PCT, 80)
+  assert.equal(CONTEXT_WARN_PCT, 80)
 })
 
 test('有用量讀數：輪數 ≥ N 而且用量 ≥ 門檻才亮；用量差一不亮、剛好與 100 亮；用量低輪數到了也不亮；輪數差一不亮', () => {

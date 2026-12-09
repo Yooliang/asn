@@ -15,7 +15,6 @@ import { sinceBar, sincePoint, sinceRows, sinceViewOf } from './usage-since-view
 import { trimmed as nameOf } from '../core/value.mjs'
 
 export const USAGE_STALE_MS = 30 * 60 * 1000   // 暫定 30 分鐘；擁有者說可以調，只改這一個數字
-export const CTX_DANGER_PCT = CONTEXT_WARN_PCT   // 用量長條變紅：和名單小字變紅、自動交接是同一個數字，只在 context-usage.mjs 定義
 
 /**
  * 輪數＝已壓縮次數＋1：與 Rust 自動交接（bridge/compact.rs 的 round_of、compact/gauge.rs 的 call_ready）同一個規則——
@@ -23,9 +22,6 @@ export const CTX_DANGER_PCT = CONTEXT_WARN_PCT   // 用量長條變紅：和名�
  * Rust 與 JS 是兩個程式，沒辦法共用函式；test/ui/usage-model-2708.test.mjs 會讀 Rust 原始碼確認 round_of 仍是 count＋1，改了那邊這裡就紅。
  */
 export const compactRound = count => count + 1
-
-/** 自動交接要用量到這個百分比（含）以上才叫夥伴交接：與 Rust compact.rs 的 CONTEXT_CALL_PCT 同一個數字，測試讀 Rust 原始碼對照，改了那邊這裡就紅 */
-export const CONTEXT_CALL_PCT = CONTEXT_WARN_PCT
 
 /**
  * 這位夥伴現在算不算「到了自動交接」：琥珀色的壓縮次數與手機抽屜的「請交接」共用這一個旗標，規則與 Rust 的 call_ready（compact/gauge.rs）一致：
@@ -36,7 +32,7 @@ export const CONTEXT_CALL_PCT = CONTEXT_WARN_PCT
  */
 export function isCompactHot(count, limit, pct) {
   if (count === null || limit === null || !(limit > 0)) return false
-  return pct === null ? count >= limit : compactRound(count) >= limit && pct >= CONTEXT_CALL_PCT
+  return pct === null ? count >= limit : compactRound(count) >= limit && pct >= CONTEXT_WARN_PCT
 }
 
 // 畫面上的字（電腦與手機同一份）。條上只放圖示和數字，這些說明字只出現在停住提示（title）、明細浮層與手機抽屜
@@ -69,7 +65,7 @@ export const USAGE_TEXT = Object.freeze({
 export function ctxTone(pct) {
   const p = pctOf(pct)
   if (p === null) return null
-  return p >= CTX_DANGER_PCT ? 'high' : p >= CONTEXT_SHOW_PCT ? 'mid' : 'ok'
+  return p >= CONTEXT_WARN_PCT ? 'high' : p >= CONTEXT_SHOW_PCT ? 'mid' : 'ok'
 }
 
 /** token 數字：用量列自己的寫法（usage-format.mjs 的 fmtCount，#2731 規則 ⑦：不到 1 萬照寫、1 萬起「萬」、滿 1 萬萬「億」、再滿「兆」；1,680,000 → 168 萬）。沒有數字回空字串。帳號用量頁另有自己的 fmtTokens，不動 */
