@@ -87,7 +87,7 @@ npx --yes http-server site/public -p 5179
 - 在 Linux 上直接執行的腳本與單元範本一律 LF（見 `.gitattributes`）。
 - 舊後台（Irori 的 Supabase 專案）保留中：任何寫入（資料、migration、函式部署）未經維護者同意不做；停用前先確認 Irori 節點已切換。新後台（asn 專案）的 migration 與函式部署照上面『常用指令』節末「後端部署、migration 套用、官網部署」那一段，由負責的 session 自行判斷。
 - 測試只連 `127.0.0.1` 的假後端，不要把測試指向真實後端。
-- 給人看的文字一律繁體中文、不中英夾雜（英文名稱只留在註解與 log）。
+- 給人看的文字一律繁體中文、不中英夾雜（英文名稱只留在 log）。
 
 ## 2026-10-21 現況（asn session 交接用）
 
