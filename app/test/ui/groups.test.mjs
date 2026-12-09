@@ -52,16 +52,15 @@ test('建立群組：名稱必填、不能太長、最多帶 20 位；內容整�
   assert.deepEqual(buildCreate('空群', undefined), { name: '空群', ai: [] })
 })
 
-test('邀請：複製的則數夾在 0～50；預覽取最近 N 則、系統提示不算；說明文字依一對一／群組不同', () => {
+test('邀請：給對方看的則數夾在 0～50；預覽取最近 N 則、系統提示不算；只有群組邀請有說明句', () => {
   assert.equal(clampSeed(-5), 0); assert.equal(clampSeed(999), SEED_MAX); assert.equal(clampSeed('12'), 12); assert.equal(clampSeed('x'), SEED_DEFAULT); assert.equal(clampSeed(7.9), 7)
   const log = [{ k: 'me', text: '你好', t: 1 }, { k: 'sys', text: '震動' }, { k: 'them', who: '財務', text: '請說', t: 2 }, { k: 'me', text: '   ', t: 3 }, { k: 'me', text: '查一下\n本月  帳', t: 4 }]
   assert.deepEqual(seedPreview(log, '財務', 2).map(r => [r.who, r.text]), [['財務', '請說'], ['我', '查一下 本月 帳']])
   assert.equal(seedPreview(log, '財務', 0).length, 0)
   assert.equal(seedPreview(log, '財務', 40).length, 3)
   assert.equal(seedPreview(null, '財務', 40).length, 0)
-  assert.match(inviteLead({ type: 'friend' }, 40), /最近 40 則/)
-  assert.match(inviteLead({ type: 'friend' }, 0), /不會複製/)
-  assert.match(inviteLead({ type: 'room' }, 40), /加入之後/)
+  assert.equal(inviteLead({ type: 'friend' }), '')
+  assert.equal(inviteLead({ type: 'room' }), '對方只看得到加入後的訊息。')
   const f = F('T', '財務')
   assert.deepEqual(inviteBody({ type: 'friend', friend: f }, 99), { kind: 'conversation', node: 'T', agent: '財務', seed: 50 })
   assert.deepEqual(inviteBody({ type: 'room', roomId: 'g1' }, 5), { kind: 'room', room: 'g1' })
