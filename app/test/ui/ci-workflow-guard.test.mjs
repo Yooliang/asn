@@ -310,8 +310,6 @@ test('#2370 守門自我測試：拿掉或改鬆任一條件都要紅', () => {
 // ---- 12-04 目錄整理（#2479 4b）：workflow 的 run: 指令與 paths: 寫的 repo 內路徑都要真的存在 ----
 // 搬檔後最容易漏的是寫在指令裡的路徑（node scripts/x.mjs、bash .github/scripts/y.sh、paths: 的 glob）：寫錯了要等到 CI 真的跑才紅。
 // 沒有 YAML 套件可用，照縮排切段：job 的 defaults.run.working-directory 與 step 自己的 working-directory 都算進去。
-// asn-ui-shots 的三條舊位置 glob：搬走後沒有檔案符合，但派工單要求保留（還在舊位置改檔的分支照樣觸發），所以列為例外
-const LEGACY_PATH_GLOBS = new Set(['relay/asn/scripts/smoke*', 'relay/asn/scripts/ui-shots*', 'relay/asn/scripts/settings-effects*'])
 const CHECKOUT_DIRS = /^(?:new|base)\//   // asn-ui-shots 把 PR 與基準各 checkout 到 new/、base/，裡面就是整個 repo
 const LEGACY_DIRS = new Set(['scripts', 'tools'])   // 目錄整理時解散的舊資料夾：指令裡再出現就是漏改
 const NOT_EXPECTED = new Set(['app/src-tauri/gen/android/app/google-services.json'])   // 這一步是確認「不能存在」
@@ -361,7 +359,7 @@ function workflowPathProblems(file, text, repo = root) {
       if (!m) break
       const glob = m[1].replace(/^!/, '')
       paths++
-      if (!LEGACY_PATH_GLOBS.has(glob) && !globHasFile(glob, repo)) bad.add(`${file}: paths 的 ${glob} 沒有對到任何檔`)
+      if (!globHasFile(glob, repo)) bad.add(`${file}: paths 的 ${glob} 沒有對到任何檔`)
     }
   })
   const jobsAt = src.search(/^jobs:\s*$/m)
@@ -416,7 +414,7 @@ test('#2479 4b 路徑守門自我測試：假 workflow 缺檔、paths 對不到�
     }
     const repo = pathToFileURL(`${dir}${path.sep}`)
     const wf = [
-      'on:', '  pull_request:', '    paths:', "      - 'release/**'", "      - 'relay/asn/scripts/smoke*'", "      - 'gone/**'",
+      'on:', '  pull_request:', '    paths:', "      - 'release/**'", "      - 'gone/**'",
       'jobs:', '  a:', '    runs-on: ubuntu-24.04', '    defaults:', '      run:', '        working-directory: app', '    steps:',
       '      - name: 對的', '        run: node ../release/ok.mjs --cfg package.json',
       '      - name: 缺檔', '        run: |', '          # 註解裡的 ci/skip.sh 不算', '          node ../release/missing.mjs', '          bash "$GITHUB_WORKSPACE/ci/nothing.sh"',
@@ -430,7 +428,7 @@ test('#2479 4b 路徑守門自我測試：假 workflow 缺檔、paths 對不到�
       'fake.yml: run 裡的 ./nope.mjs 找不到（working-directory：release）',
       'fake.yml: run 裡的 ../release/missing.mjs 找不到（working-directory：app）',
     ].sort())
-    assert.deepEqual([r.paths, r.runs], [3, 5], '舊位置那條 glob 列為例外、不算缺檔；註解行與跑起來才有的資料夾不檢查')
+    assert.deepEqual([r.paths, r.runs], [2, 5], '註解行與跑起來才有的資料夾不檢查')
     const real = workflows.find(([f]) => f === 'asn-linux-build.yml')[1].replace(/\r\n/g, '\n')
     assert.deepEqual(workflowPathProblems('asn-linux-build.yml', real).bad, [])
     assert.ok(workflowPathProblems('asn-linux-build.yml', real.replace('node ../release/prep.mjs', 'node scripts/prep.mjs')).bad.length > 0, '改回舊路徑要紅')

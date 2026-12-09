@@ -7,7 +7,7 @@
 //
 // 判斷：
 //  1. PR head 上所有有 pull_request 觸發的 workflow（動態讀 .github/workflows，新增的不用回來改；目前 6 支）在 PR 目前 head SHA 上最近一次 run 要是 completed＋success。
-//     有 paths 規則的（linux-build、ui-shots），PR 變更檔沒碰到那些 paths → 本來就不會觸發，不算缺。
+//     有 paths 規則的（目前只有 linux-build；ui-shots 已改成每張 PR 都觸發、job 內判斷要不要跑），PR 變更檔沒碰到那些 paths → 本來就不會觸發，不算缺。
 //     該觸發卻沒有 run、還在跑、結論不是 success → 不可合（缺 run 絕不當綠）。
 //  2. 每個 run 實際測的合併提交（從 run 的 checkout 紀錄抓 refs/pull/N/merge 的 SHA），確認它是 [main 當時頂端, PR head] 的合併，
 //     第一個 parent 要等於目前 `git ls-remote origin refs/heads/main`。取不到那個合併提交 → 不可合。

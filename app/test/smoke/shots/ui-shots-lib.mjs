@@ -10,8 +10,15 @@ export const DEFAULT_COLOR_TOLERANCE = 0       // 單點色差上限（四個通
 
 const need = (flag, v) => { if (v === undefined || v === '') throw new Error(`${flag} 後面要接值`); return v }
 const num = (flag, v, min, max) => { const n = Number(need(flag, v)); if (!(n >= min && n <= max)) throw new Error(`${flag} 要是 ${min}～${max} 的數字`); return n }
+// --shard i/n（i 從 1 起算）：把挑好的情境依序輪流分給 n 份，這次只跑第 i 份；n 份合起來剛好是全部、彼此不重疊
+export const parseShard = v => {
+  const m = /^(\d+)\/(\d+)$/.exec(v)
+  if (!m || +m[1] < 1 || +m[2] < 1 || +m[1] > +m[2]) throw new Error('--shard 要寫成 i/n（1 ≤ i ≤ n），例如 2/4')
+  return { index: +m[1], total: +m[2] }
+}
+export const shardScenarios = (list, shard) => shard ? list.filter((_, i) => i % shard.total === shard.index - 1) : list
 export const parseShotArgs = argv => {
-  const o = { base: '', new: '', out: '', only: [], limit: 0, strict: false, pixelTolerance: DEFAULT_PIXEL_TOLERANCE, colorTolerance: DEFAULT_COLOR_TOLERANCE, timeoutMs: 15000, browser: '', list: false, jobs: 1, includeUnstable: false }
+  const o = { base: '', new: '', out: '', only: [], limit: 0, strict: false, pixelTolerance: DEFAULT_PIXEL_TOLERANCE, colorTolerance: DEFAULT_COLOR_TOLERANCE, timeoutMs: 15000, browser: '', list: false, jobs: 1, includeUnstable: false, page: '', shard: null }
   eachFlag(argv, (a, val, raw) => {
     if (a === '--strict') o.strict = true
     else if (a === '--list') o.list = true
@@ -25,6 +32,8 @@ export const parseShotArgs = argv => {
     else if (a === '--color-tolerance') o.colorTolerance = num(a, val(), 0, 255)
     else if (a === '--timeout') o.timeoutMs = num(a, val(), 1000, 600000)
     else if (a === '--jobs') o.jobs = Math.floor(num(a, val(), 1, 16))
+    else if (a === '--page') o.page = need(a, val())
+    else if (a === '--shard') o.shard = parseShard(need(a, val()))
     else if (a === '--browser') o.browser = need(a, val())
     else throw new Error(`不認得的參數：${raw}`)
   })
@@ -42,8 +51,13 @@ export const scenarioGroup = s => `${s.page.split('?')[0]}|${scenarioWidth(s)}|$
 export const UNSTABLE_SCENARIOS = {
   'm-line-table-360': '探測用手指甩動表格，慣性捲動的停點隨速度而變，每次差幾十像素（同一份程式碼跑 5 次，表格左緣 -128、-79、-123、-129…）',
   'm-line-table-412': '同上（同一個探測，412 寬）',
+  'm-msg-ref': '頭像右下角小徽章與氣泡邊緣的反鋸齒每次差零點幾個色階，約 1～10 個像素（0.001%～0.012%），同一份程式碼連跑 12 次有 9 次不同；結構快照完全一致，延長等待 2.5 秒與捲動位置取整都沒用（排除了動畫沒停與小數捲動），根因未明，疑似頁面載入大量頭像時的光柵化不確定（#3251 手機組容許值 0 本機實測）',
+  'm-msg-ref-modern': '同上（modern 外觀）',
+  'm-msg-ref-line': '同上（line 外觀）',
+  'm-line-compose-ui': 'Linux CI 偶發底部輸入列「＋」按鈕圓圈邊框最左緣 2 個像素的反鋸齒浮動（(9,739)、(11,739)，色差 4～5、0.0006%，結構快照一致；#3254 第二次實跑 4/6 片，同一份 ui 第一次實跑全綠），位置不是頭像、與 m-msg-ref 不同處，根因追蹤在 #3261',
 }
-export const shotScenarios = (all, only = [], { includeUnstable = false } = {}) => all.filter(s => s.shot && (includeUnstable || !(s.name in UNSTABLE_SCENARIOS)) && (!only.length || only.some(f => s.name.includes(f))))
+export const pageOf = s => s.page.split('?')[0].split('/')[1] ?? ''   // pages/m/m.html -> m
+export const shotScenarios = (all, only = [], { includeUnstable = false, page = '' } = {}) => all.filter(s => s.shot && (!page || pageOf(s) === page) && (includeUnstable || !(s.name in UNSTABLE_SCENARIOS)) && (!only.length || only.some(f => s.name.includes(f))))
 // --limit：照「頁面×寬度×外觀」輪流各取一個，再取第二個…，限量時矩陣也盡量涵蓋；回傳依原順序排列
 export const sampleScenarios = (list, n) => {
   if (!n || n >= list.length) return list
