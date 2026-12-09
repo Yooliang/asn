@@ -1,15 +1,15 @@
 {
-  "version": "0.3.12",
-  "notes": "- 新功能：md 附件可以在 ASN 裡直接預覽（電腦與手機）\n- 新功能：夥伴在等你回應的通知多一顆「前往對話」，直接跳到那位夥伴的對話\n- 改善：詢問框分紅、黃兩色，紅色表示要特別留意；選項只出現在按鈕上；名單上等待回應的夥伴旁邊多一個手的標示\n- 改善：換班結果在手機與電腦的對話裡都留一行紀錄，系統紀錄前面顯示時間\n- 改善：換班的新視窗沒開成時自動再開一次；做到一半電腦重開，接回的是新視窗；查進度失敗一次不再停住\n- 改善：通知頁新增「交接」分類、版面整理；通知裡的終端畫面照原樣顯示\n- 改善：群組移出夥伴會留下系統訊息；帶夥伴超過人數上限時整批不加入，並寫出是哪一位\n- 改善：外觀名稱改為「復古 Aero」「現代 Flat」「清新 Bubble」\n- 改善：問夥伴「壓縮窗和自動交接次數在哪裡改」，它答得出來\n- 修正：ASN 重新啟動後，不用等畫面開好就開始收發信件\n- 修正：信件重新轉交時不會回覆兩次；在線回報出錯後會繼續重試\n- 修正：「已封存」數量電腦與手機一致；名單不再重複列同一個視窗，重新讀取時不閃出舊狀態\n- 修正：斷網與送出失敗改用中文說明；切換模型沒記下來時會告訴你\n- 修正：額度列最後一欄靠右，右邊不再空一塊\n- 修正（Linux）：夥伴視窗一開就結束時顯示失敗，不再顯示開啟成功\n- 改善：Android 版只透過 Google Play 安裝與更新",
-  "pub_date": "2026-12-08T16:16:24.802Z",
+  "version": "0.3.13",
+  "notes": "- 新功能：頭像風格可以自己選，預設換成機器人臉\n- 新功能：電腦版夥伴頁最上面多一組「未讀」\n- 新功能：App 內終端可以複製文字，往回看增加到 1000 行\n- 新功能（無視窗版）：可以從手機更新自己；手機連按兩次更新會告知已有更新在進行，換回上一版失敗不留半套，更新失敗會清掉下載資料夾\n- 改善：對話底部額度列順序改為壓縮、累積、進度條，電腦版三欄一起靠右\n- 改善：第一次在新資料夾開 Codex 夥伴，不再停在詢問畫面\n- 改善：開夥伴時暫時的那一列放進「待處理」組，點進去可開終端；人沒在看時換分頁不標已讀\n- 改善：邀請確認頁的說明變短，其餘收進「？」\n- 改善：操作失敗與「允許／拒絕」的小字，手機與電腦都看得到\n- 改善：語音失敗的提示（例如麥克風被別的程式占用）改標紅，並在對話留一行紀錄\n- 改善：Claude 設定資料夾有兩處時（例如自訂位置），夥伴名單與對話記錄兩處都找得到，用量總數可能因此變大\n- 修正：電腦版 App 內終端打不進字\n- 修正：電腦版名單裡，沒點開、停在要小心的框的夥伴，舉手圖示由黃變紅，與框一致\n- 修正：手機開新夥伴查不到進度時照實說明；追到上限後再進去不再是空白表單\n- 修正：手機從設備詳情點夥伴進對話，返回時不再提早離開 App，並回到原本進來的分頁\n- 修正：手機標題列的副標太長時顯示省略號\n- 修正：網址後面緊接全形標點時，連結不再吃進後面的中文\n- 修正：在線的雲端代理節點不再標成離線\n- 修正：終端服務在監看中途停掉時，不再誤說裡面沒有夥伴\n- 修正（Windows）：停止或重啟夥伴引擎時，連已退出中間層的殘留程式一起收乾淨",
+  "pub_date": "2026-12-09T10:00:53.059Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybitONEFtdHNFMDVHSm1OVk1mcHlnMDFTOXN1Z0tuenhocHlwY212bk5ZRmVoa2RHM3g1YUFzOGYxVWEyUXJEWkNOUkJDU1J6MGdyU0tEOVdtbjcrU3drPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NzQ2NTg0CWZpbGU6QVNOXzAuMy4xMl94NjQtc2V0dXAuZXhlCmZ3V05QU1c4NC9JSkxVNU1DVHlzcitiazBzTWZoNjExSVZyenZJTGRMclo0KzE2ZDY4VU9BajNLWVlWWDdRZVpkcU1keHp6LzN6NEg4N2lnL1dYRUJnPT0K",
-      "url": "https://asnmessenger.web.app/update/ASN_0.3.12_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybjhwNFl3UGh4Vmtsd3lYNXZ3S0ZiUWFMQzdEUzZCdEg4cmViVkdNMVZ6SytIZnJ0UGZKaG1XV09VMmRMSG9tY2oreG0rTktMblRBRVRhWnJndkNBTVFrPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2ODEwNDUyCWZpbGU6QVNOXzAuMy4xM194NjQtc2V0dXAuZXhlCm9ZUkZVeHNnS0ljSnZ4bzVJNUNjQnRremJvTXBRay9ZT090TnppWDhQSXdOdi9LYWlnaTJMRmlmT0ZrRHVjZU1wMXNRdllxVlVtYmxvMDc4YTNadUNnPT0K",
+      "url": "https://asnmessenger.web.app/update/ASN_0.3.13_x64-setup.exe"
     },
     "linux-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybjN6NlNLd0hQV3BDUEtLUUQrZHJtOGNMVG0wd3I3d3hwMUExbzQ5QUE5Qk5WMVBiTnJybG11YTZGVjluRVA4dnBid3BZQmR6Zkc1MXh0TUxFeEVDcWc4PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NzQ3MjU4CWZpbGU6QVNOXzAuMy4xMl9hbWQ2NC5BcHBJbWFnZQpBMnJZNzZBbTM4VG5KdlhETE04K1A0VXZGQ3FES1J6b2JjQk9YVWc4V0tXTmlHQno1bEdRemlYZTBGRVJlNFB6M1lEMDJ0c0hrQ3ZySE9Vd0N6MUFEQT09Cg==",
-      "url": "https://asnmessenger.web.app/update/ASN_0.3.12_amd64.AppImage"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybndNRDNtY0MyTVJhTmpMRk1JSmR0UzcyMjdlN1dtaHgyRm5JbGFzRlpmZlkzcnlWczMzT2JXMDBnK0dCa3hlRFNKQVJuQzZGQzVMZHYva2IxYzdnQmdvPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2ODExMTc0CWZpbGU6QVNOXzAuMy4xM19hbWQ2NC5BcHBJbWFnZQptVG43WHptbzRzZk1DQXIrNWFTMlBpYkt4UnVWVmFGNStIQUI3UUdpZmM1bC9BV0FMdXM3dzJycFZjVVMxSkk2MUtDeFY3eVp1eVYwaCtGUzZBWkJEZz09Cg==",
+      "url": "https://asnmessenger.web.app/update/ASN_0.3.13_amd64.AppImage"
     }
   }
 }

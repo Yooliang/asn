@@ -57,7 +57,9 @@ mod actions;
 #[path = "acct_remote/incoming.rs"]
 mod incoming;
 #[allow(unused_imports)]
-pub use self::incoming::{ASK_WAIT, INCOMING_EVERY, INCOMING_WAKE, Inbox, NO_WINDOW, Switched, Took, give_up_unread, inbox, take_incoming};
+pub use self::incoming::{ASK_NO_SCREEN, ASK_ON_SCREEN, ASK_WAIT, AskPolicy, HEADLESS_NO_CONFIRM, INCOMING_EVERY, INCOMING_WAKE, Inbox, NO_WINDOW, Switched, Took, give_up_unread, give_up_unread_with, inbox, run_incoming, run_incoming_gated, take_incoming};
+#[allow(unused_imports)]
+pub(crate) use self::incoming::incoming_round;
 #[allow(unused_imports)]
 use self::actions::{refuse};
 #[allow(unused_imports)]

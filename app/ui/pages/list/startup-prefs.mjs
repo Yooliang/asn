@@ -106,7 +106,7 @@ export const trayOk = ref(true)
 export const showNowPlaying = ref(normalizeNowPlaying(savedMe.showNowPlaying))   // 顯示正在聽的歌（預設關；開了 Rust 端才去讀系統媒體、才送出）
 export const nowPlaying = ref('')   // 目前正在聽的「歌名 - 歌手」（Rust 端輪詢後推來；沒在聽＝空）
 export const autoAddClaude = ref(true)   // Claude 帳號自動加入／回存：固定開啟（Rust 背景工作每分鐘執行，不再有開關）
-export const autostart = reactive({ supported: false, on: false, busy: false, blocked: '' })
+export const autostart = reactive({ supported: false, on: false, busy: false, blocked: '', note: '' })
 // ASN 意外關閉時自動重開（todo-next-191 B1；預設關，以系統上的工作排程為準，不另存）
 export const guard = reactive({ supported: false, on: false, busy: false, paused: '', blocked: '' })
 export const applyGuard = v => { if (v) Object.assign(guard, { supported: v.supported === true, on: v.on === true, paused: String(v.paused ?? ''), blocked: String(v.blocked ?? '') }) }
@@ -114,7 +114,11 @@ try {
   await settingsApi.setCloseToTray(closeTo.value === 'tray')
   trayOk.value = await settingsApi.trayAvailable()
   autostart.supported = await autostartApi.supported()
-  if (autostart.supported) { autostart.on = await autostartApi.get(); autostart.blocked = (await autostartApi.blocked().catch(() => null)) || '' }
+  if (autostart.supported) {
+    autostart.on = await autostartApi.get()
+    autostart.blocked = (await autostartApi.blocked().catch(() => null)) || ''
+    autostart.note = (await autostartApi.note().catch(() => null)) || ''   // 舊版後端沒有這個指令就沒有提示
+  }
 } catch { /* 沒有這些指令（舊版後端）就不顯示 */ }
 settingsApi.guardGet().then(applyGuard).catch(() => { /* 舊版後端沒有這個指令：不顯示 */ })
 // 內建收發室橋（預設關）：狀態以 Rust 端為準，不存檔。程式在 bridge/

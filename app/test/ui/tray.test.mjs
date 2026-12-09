@@ -42,6 +42,37 @@ test('守門：開發版（target 資料夾底下的執行檔）不能寫開機�
   assert.ok(read('ui/lib/core/tauri.mjs').includes("invoke('autostart_blocked')") && js.includes('autostartApi.blocked()') && js.includes('blocked: autostart.blocked'))
 })
 
+// 同時裝兩份正式版時，開機啟動項指向另一份還在的 ASN（#3191，領隊拍板）：設定頁在開關旁多提示一句，
+// 不反灰、不擋——打勾照舊接手（寫成這一份，蓋掉另一份的）。判斷本身（autostart_other_copy_note、entry_mine 與 asn.desktop 的讀寫）
+// 的單元測試在 tray.rs（含「另一份在就提示、打勾照樣接手」的真檔案走完整條線），這裡守接線
+test('守門：開機啟動項指向另一份還在的 ASN 時，設定頁只多提示一句，不反灰、不擋打勾（#3191）', () => {
+  const tray = read('src-tauri/src/shell/tray.rs'), panel = read('ui/lib/settings/settings-panel.mjs'), lib = srcModule('lib.rs')
+  const js = jsSource('ui/pages/list/list.js'), between = (src, a, b) => src.slice(src.indexOf(a), src.indexOf(b))
+  // 擋與反灰仍只管開發版：autostart_blocked 不讀系統啟動項
+  const blocked = between(tray, 'pub fn autostart_blocked', 'pub fn autostart_other_copy_note')
+  assert.ok(blocked.includes('is_dev_build_path') && !/sys::entry|note/.test(blocked), 'autostart_blocked 只管開發版')
+  // 提示另走一個指令，開發版不提示也不讀啟動項（單元測試）；指令有註冊、前端接得到
+  assert.ok(tray.includes('autostart_other_copy_note(&exe, sys::entry, std::path::Path::exists).map(str::to_string)'), 'autostart_note 走同一個判斷')
+  assert.ok(lib.includes('tray::autostart_note'), 'Rust 註冊 autostart_note')
+  assert.ok(read('ui/lib/core/tauri.mjs').includes("invoke('autostart_note')") && js.includes('autostartApi.note()') && js.includes('note: autostart.note'), '前端讀得到提示、傳給設定頁')
+  // 打勾（on）不被提示擋住：autostart_set 裡完全沒有讀啟動項或提示的東西
+  const set = between(tray, 'pub fn autostart_set', '/// 開發版（cargo')
+  assert.ok(set.includes('autostart_check(on, &exe)?;') && set.includes('sys::set(on, &exe)'), '寫入前只有原本的檢查')
+  assert.ok(!/sys::entry|autostart_note|autostart_other_copy_note|OTHER_COPY/.test(set), '另一份還在也照樣能打勾接手：autostart_set 不看提示')
+  // 設定頁：提示寫在原因同一行（同一個 small、同一個 class，沒有新元件）；反灰條件只看原因、不看提示
+  assert.ok(panel.includes(':disabled="st.autostart.busy || (!!st.autostart.blocked && !st.autostart.on)"'), '反灰只看 blocked，不看 note')
+  assert.ok(panel.includes('(st.autostart.blocked || st.autostart.note)') && panel.includes('{{ st.autostart.blocked || st.autostart.note }}'), '提示顯示在開關旁')
+  // 紅字（autostart-blocked）只留給真被擋的開發版原因；提示是一句普通說明，不帶紅字 class
+  const small = panel.slice(panel.lastIndexOf('<small', panel.indexOf('{{ st.autostart.blocked || st.autostart.note }}')), panel.indexOf('{{ st.autostart.blocked || st.autostart.note }}'))
+  assert.ok(small.includes(`:class="{ 'autostart-blocked': !!st.autostart.blocked }"`), '只有 blocked 有值時才加紅字 class')
+  assert.ok(!/\sclass="[^"]*autostart-blocked/.test(small), '提示那一行不能固定帶紅字 class（note 顯示時要是一般小字）')
+  // 接手後啟動項變成這一份，提示要跟著消失
+  assert.ok(between(js, 'const setAutostart', 'const runBridge').includes('autostart.note = (await autostartApi.note()'), '打勾或取消後重讀提示')
+  assert.match(tray, /fn autostart_mine\(exe: &std::path::Path\) -> bool \{\s*entry_mine\(sys::entry\(\), exe, std::path::Path::exists\)\s*\}/, '是不是這份的走 entry_mine（單元測試吃假的啟動項）')
+  assert.ok(tray.includes('desktop_file::entry(&config_base())') && tray.includes('desktop_file::set(&config_base(), on, exe)'), 'Linux 的啟動項讀寫都走 desktop_file（單元測試用暫存資料夾）')
+  // 畫面上那句話登記在文案規則表（app/test/text-rules/rules/rust.mjs 的 tray.rs），不在這裡重複斷言
+})
+
 // 判斷本身的單元測試在 tray.rs（CI 編譯後跑）；這裡守接線：讀狀態與刪除前都要先問是不是這份 ASN 的
 test('守門：開發版按「關」不能刪到正式版的開機啟動項與工作排程（#2411）', () => {
   const tray = read('src-tauri/src/shell/tray.rs'), guard = read('src-tauri/src/guard.rs')

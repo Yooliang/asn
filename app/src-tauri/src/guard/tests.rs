@@ -206,6 +206,26 @@ fn 排程指到別的_asn_exe_就重建_路徑不分大小寫() {
 }
 
 #[test]
+fn 排程是不是這份的_照建排程時記下的路徑判斷_真的寫檔再讀回() {
+    let d = tempfile::tempdir().unwrap();
+    let (me, other) = (d.path().join("me-asn.exe"), d.path().join("other-asn.exe"));
+    std::fs::write(&me, b"").unwrap();
+    std::fs::write(&other, b"").unwrap();
+    let dev = Path::new(r"G:\x\target\release\asn.exe");
+    assert!(task_is_ours(Some(d.path()), &me), "沒有紀錄：正式版當自己的");
+    record_task_exe(d.path(), Some(&me));
+    assert!(task_is_ours(Some(d.path()), &me), "紀錄指到自己");
+    assert!(!task_is_ours(Some(d.path()), dev), "開發版按關不能刪到正式版的排程（#2411）");
+    record_task_exe(d.path(), Some(&other));
+    assert!(!task_is_ours(Some(d.path()), &me), "指到另一份還在的 ASN：不是自己的");
+    std::fs::remove_file(&other).unwrap();
+    assert!(task_is_ours(Some(d.path()), &me), "指到的檔已經不在（搬家留下的）：清得掉");
+    record_task_exe(d.path(), Some(dev));
+    assert!(task_is_ours(Some(d.path()), &me), "以前誤寫成開發版的排程：正式版清得掉");
+    assert!(task_is_ours(Some(d.path()), dev), "開發版清得掉自己的");
+}
+
+#[test]
 fn 更新安裝失敗_撤回正常結束記號_補心跳() {
     let d = tempfile::tempdir().unwrap();
     note_user_quit(d.path());
