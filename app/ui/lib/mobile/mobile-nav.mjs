@@ -13,6 +13,7 @@ import { PAGE_TAB, fourthExpired, fourthOnNotice, fourthOnTab, normalizePage, op
 import { mobileSettingTitle } from './mobile-settings.mjs'
 import { GUIDE_ENTRY_LABEL, phoneGuide } from './mobile-guides.mjs'
 import { acctPageTitle } from './mobile-acct.mjs'
+import { createHistoryGate } from '../core/history-gate.mjs'
 
 // 內頁的標題（指引單篇用那一篇的標題；開新夥伴第 2 步叫「設定這位夥伴」）
 export const LAUNCH_TITLE = { 1: '開新夥伴', 2: '設定這位夥伴' }
@@ -27,12 +28,11 @@ export function pageTitle(raw) {
 
 // jumpAlive：跳轉（設備詳情點夥伴、群組點成員）現在還算不算數，呼叫端給
 export function createMobileNav({ history, nav, st, now = () => Date.now(), jumpAlive = () => true }) {
-  // 退掉記錄後要接著做的事（history.go／back 是非同步的，等 popstate 回來才做）：{ tab, chat } 切到某分頁（chat＝進那一則對話）、{ page } 換一個內頁、{ close, tab } 收起後切到某分頁
-  let pending = null
-  // 等導覽結束的人（whenSettled）：pending 清空、畫面切好之後才叫，例如要在那一則對話上再推「⋯」選單的記錄
-  let waiters = []
-  const settle = () => { if (pending) return; const w = waiters; waiters = []; for (const f of w) f() }
-  const whenSettled = () => (pending ? new Promise(r => waiters.push(r)) : Promise.resolve())
+  // 退掉記錄後要接著做的事（history.go／back 是非同步的，等 popstate 回來才做）放在共用的等待閘（lib/core/history-gate.mjs）：
+  // { tab, chat } 切到某分頁（chat＝進那一則對話）、{ page } 換一個內頁、{ close, tab } 收起後切到某分頁；
+  // whenSettled＝等導覽結束（閘清空、畫面切好之後才叫），例如要在那一則對話上再推「⋯」選單的記錄
+  const gate = createHistoryGate(history)
+  const { whenSettled } = gate
   // 底部抽屜的收起函式（createSheetCloser 建立時自己登記）：它記得「已經在收」，導覽要收抽屜時走它，不另外退一次（#2836）
   const closers = new Map()
   const useSheetCloser = (sheet, closer) => { closers.set(sheet, closer) }
@@ -59,7 +59,7 @@ export function createMobileNav({ history, nav, st, now = () => Date.now(), jump
     if (t === nav.tab) return
     if (nav.tab === HOME_TAB) go(tabNav(t))
     // 退回對話分頁一律記著「導覽中」，等 popstate 回來才算結束（whenSettled）：例如從夥伴頁點橫幅的「換班接手」，選單要等這一步做完才推（#1438 起不再多推一層，也要等）
-    else if (t === HOME_TAB) { pending = chat ? { tab: HOME_TAB, chat: true } : { tab: HOME_TAB }; history.back() }
+    else if (t === HOME_TAB) gate.back(chat ? { tab: HOME_TAB, chat: true } : { tab: HOME_TAB })
     else { const n = tabNav(t); history.replaceState(n, ''); setNav(n) }
   }
   // 切到內頁：把內頁的每一層推回記錄
@@ -72,7 +72,7 @@ export function createMobileNav({ history, nav, st, now = () => Date.now(), jump
     layers = ls.length
     setNav({ tab: PAGE_TAB, sheet: '' })
   }
-  const leavePage = then => { pending = then; history.go(-depth()) }
+  const leavePage = then => gate.go(then, -depth())
   // 從設備詳情點夥伴的回程（#3132）：人剛點過，這時就把「分頁 → 內頁各層 → 對話」鋪進瀏覽記錄，之後返回鍵一路退就是回程。
   // 不能等返回的當下才推：那樣推出來的記錄，手機外殼的返回鍵會整段跳過，App 直接結束。呼叫時停在最底層的對話分頁
   function layJump({ tab, page }, mark) {
@@ -84,21 +84,20 @@ export function createMobileNav({ history, nav, st, now = () => Date.now(), jump
   }
   // 跳轉時多推的那一筆（記錄上的 jumpBack）：停在對話分頁、腳下是它、而這次跳轉已經不算數＝退掉，不然返回鍵會有一下沒反應（#3009）
   function dropSpentJump() {
-    if (pending || nav.tab !== HOME_TAB || nav.sheet || history.state?.jumpBack !== true || jumpAlive()) return
-    pending = { tab: HOME_TAB }
-    history.back()
+    if (gate.busy() || nav.tab !== HOME_TAB || nav.sheet || history.state?.jumpBack !== true || jumpAlive()) return
+    gate.back({ tab: HOME_TAB })
   }
   // 點頁籤、左右滑：浮層（開新夥伴、⋯ 選單、要密碼…）開著時不動
   // t＝PAGE_TAB 是第四格的內頁（有內頁時才有）；程式要切到「通知」（例如點了通知的提示）而第四格正被內頁佔著：內頁收起，第四格變回通知
   function goTab(t) {
-    if (pending) return
+    if (gate.busy()) return
     // 群組的離線名單開著（點頁籤）：先退掉名單的那一筆記錄，退完再照一般規則切過去（記錄不殘留）。
-    // 要先叫收、後記 pending：記了 pending 就是「導覽忙」，收起函式會不動作
+    // 要先叫收、後記要等的事：記了就是「導覽忙」，收起函式會不動作
     if (nav.sheet === 'offline') {
       const closer = closers.get('offline')
       if (!closer) history.back()   // 名單還沒掛上收起函式：自己退
       else if (!closer.close() && !closer.isClosing()) return   // 沒有任何一筆在退就不記，不然會一直等不到 popstate
-      if (t !== nav.tab && t !== PAGE_TAB) pending = { goTab: t }
+      if (t !== nav.tab && t !== PAGE_TAB) gate.wait({ goTab: t })
       return
     }
     if (nav.sheet) return
@@ -112,7 +111,7 @@ export function createMobileNav({ history, nav, st, now = () => Date.now(), jump
   // 打開一則對話（點夥伴、群組、橫幅）：切到對話分頁並進那一則。回 false＝沒動（浮層開著）
   // #1438：對話分頁直接就是那一則，所以只切到對話分頁（不再多推一層「進那一則」的記錄）
   function openChat() {
-    if (pending || nav.sheet) return false
+    if (gate.busy() || nav.sheet) return false
     if (nav.tab === PAGE_TAB) leavePage({ tab: HOME_TAB })
     else { switchTab(HOME_TAB); dropSpentJump() }
     return true
@@ -120,7 +119,7 @@ export function createMobileNav({ history, nav, st, now = () => Date.now(), jump
   // 進一個內頁：第四格換成它並切過去（計時歸零），從目前的分頁進來。回 false＝沒打開（浮層開著、描述不合法）
   function openPage(raw) {
     const p = normalizePage(raw)
-    if (!p || pending || nav.sheet) return false
+    if (!p || gate.busy() || nav.sheet) return false
     if (nav.tab === PAGE_TAB) { leavePage({ page: p }); return true }
     st.fourth = openFourth(p, nav.tab)
     showPage()
@@ -136,22 +135,22 @@ export function createMobileNav({ history, nav, st, now = () => Date.now(), jump
   }
   // 整個收起內頁（內頁的「關閉」）：一次退掉它所有的記錄，popstate 回來時收起並回原分頁；給了 tab 就收起後切到那一頁（例如開好夥伴直接去對話，chat＝進那一則）
   function closePage(tab = '', { chat = false } = {}) {
-    if (pending || !depth()) return
+    if (gate.busy() || !depth()) return
     if (tab) leavePage({ close: true, tab, chat })
     else history.go(-depth())
   }
   function onPop(raw) {
     land(raw)
     dropSpentJump()
-    settle()
+    gate.settle()
   }
   function land(raw) {
     const n = normalizeNav(raw)
-    if (pending) {
-      const then = pending
+    const then = gate.pending()
+    if (then) {
       // 要回最底層的對話分頁、退到的還不是：直接再退一筆，中間那幾筆不畫出來（作廢的跳轉底下有好幾筆）
       if (then.tab === HOME_TAB && n.tab !== HOME_TAB) { history.back(); return }
-      pending = null
+      gate.take()
       if (then.close) st.fourth = null
       setNav(n)
       if (then.goTab) goTab(then.goTab)
@@ -186,7 +185,7 @@ export function createMobileNav({ history, nav, st, now = () => Date.now(), jump
     st.fourth = fourthOnNotice(st.fourth)
     return st.fourth === null
   }
-  return { go, goTab, openChat, openPage, pushLayer, closePage, layJump, onPop, check, noticeArrived, state, depth, whenSettled, useSheetCloser, busy: () => !!pending }
+  return { go, goTab, openChat, openPage, pushLayer, closePage, layJump, onPop, check, noticeArrived, state, depth, whenSettled, useSheetCloser, busy: gate.busy }
 }
 
 // 換內頁前先問一句（例如開新夥伴第 2 步還沒送出）：needs(next) 說要不要問；要問就開一層底部浮層（sheet: 'leave'，系統返回鍵＝留下）。
