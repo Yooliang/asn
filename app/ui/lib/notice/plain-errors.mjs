@@ -18,7 +18,12 @@ export const isBadRequest = msg => /HTTP \d+\s*bad_request/.test(String(msg ?? '
 
 /** 連不上、逾時。Rust 端的字串是「<動作> 連線失敗：<英文原因鏈>」，裡面有中文也不能原樣給人看（#2721） */
 export const OFFLINE_TEXT = '連不上 ASN，請檢查網路'
-export const isOffline = msg => /連線失敗|逾時|timed? ?out/i.test(String(msg ?? ''))
+// 這兩個字樣跟 Rust 端 util/err_code.rs 是同一份約定（test/ui/offline-words-2814.test.mjs 守著）；畫面別處不自己寫比對
+export const CONNECT_FAILED = '連線失敗'
+export const TIMED_OUT = '逾時'
+export const isConnectFailed = msg => String(msg ?? '').includes(CONNECT_FAILED)
+export const isTimeout = msg => String(msg ?? '').includes(TIMED_OUT) || /timed? ?out/i.test(String(msg ?? ''))
+export const isOffline = msg => isConnectFailed(msg) || isTimeout(msg)
 
 /**
  * 後端設定層的錯誤開頭有固定代號，invoke 出口（ui/lib/core/tauri.mjs）已把它拆到 err.code、message 只剩白話句，所以正常情況這裡用不到；
@@ -82,7 +87,7 @@ export const USAGE_SINCE_TEXT = Object.freeze({
 export function usageRecalcErrorText(raw) {
   const s = String(typeof raw === 'string' ? raw : raw?.message ?? raw ?? '')
   if (/ENOENT|not found|找不到|no such file/i.test(s)) return USAGE_RECALC_TEXT.failMissing
-  if (/timeout|timed out|逾時|太久/i.test(s)) return USAGE_RECALC_TEXT.failTimeout
+  if (isTimeout(s) || /太久/.test(s)) return USAGE_RECALC_TEXT.failTimeout
   if (/offline|unreachable|離線|連不上|not connected/i.test(s)) return USAGE_RECALC_TEXT.failOffline
   return USAGE_RECALC_TEXT.failDefault
 }

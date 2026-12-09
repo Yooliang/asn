@@ -62,7 +62,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
                 // 3. 執行檔起不來、清單看不懂＝一般失敗，不重啟
                 Err(e) => {
                     let not_sent = super::cli_gate::not_sent(&e) && !e.starts_with(super::wezterm::CANNOT_RUN);
-                    let no_reply = e.contains("指令逾時") || e == super::mux::NOT_RUNNING;
+                    let no_reply = e.contains(crate::err_code::CMD_TIMED_OUT) || e == super::mux::NOT_RUNNING;
                     if not_sent {
                         note("工作管理員重啟終端服務：核對時終端服務忙碌（指令沒送出），不重啟");
                         Err(RestartError::Busy(e))

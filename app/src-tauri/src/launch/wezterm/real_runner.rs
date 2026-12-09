@@ -216,7 +216,7 @@ pub(super) fn exec_typed(mut cmd: Command, program: &Path, timeout: Duration) ->
                     kill_tree_bounded(child.id(), KILL_TREE_LIMIT);
                     let _ = child.kill();
                     let _ = child.wait();
-                    return Err(ExecErr::Timeout(format!("WezTerm 指令逾時（{} 秒），已結束該子行程", timeout.as_secs())));
+                    return Err(ExecErr::Timeout(format!("WezTerm {}（{} 秒），已結束該子行程", crate::err_code::CMD_TIMED_OUT, timeout.as_secs())));
                 }
                 std::thread::sleep(Duration::from_millis(20));
             }

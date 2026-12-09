@@ -300,7 +300,7 @@ fn fail_code_text(f: HttpFail) -> String {
         HttpFail::RateLimited => "HTTP 429".into(),
         HttpFail::Server(c) | HttpFail::Status(c) => format!("HTTP {c}"),
         HttpFail::Timeout => "逾時".into(),
-        HttpFail::Other => "連線失敗".into(),
+        HttpFail::Other => crate::err_code::CONNECT_FAILED.into(),
     }
 }
 

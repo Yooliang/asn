@@ -5,6 +5,7 @@
 //   mic：{ start() → Promise<void>, stop() → Promise<{samples, rate}> }（失敗丟 Error，訊息是給人看的；stop 也要能中斷還在等的 start）
 //   transcribe(wavBase64) → Promise<string>
 //   onNote(提示字, 算不算失敗)
+import { TIMED_OUT } from '../notice/plain-errors.mjs'
 import { SILENCE_PEAK, analyze, peakOf, secondsOf, trim } from './voice-activity.mjs'
 import { normalize, isHallucination } from './stt-text.mjs'
 import { takeToWavBase64 } from './wav.mjs'
@@ -110,7 +111,7 @@ export class VoiceInput {
     try { raw = await this.#race(Promise.resolve(this.transcribe(takeToWavBase64(trim(take, r)))), this.recognizeTimeoutMs, '辨識逾時，請再試一次。') }
     catch (e) {
       if (e === CANCELLED || gen !== this.gen) return null
-      const timedOut = /逾時/.test(e?.message || '')
+      const timedOut = (e?.message || '').includes(TIMED_OUT)
       if (timedOut) { try { this.onCancelRecognize() } catch { /* 忽略 */ } }   // 前端先到期：也請後端結束辨識程式
       return this.#end(e?.message || '辨識失敗', !timedOut)   // 逾時照舊當一般提示（asn#2771 留言列著，改不改另定）
     }

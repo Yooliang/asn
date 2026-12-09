@@ -3,6 +3,7 @@
 //   transport: { list(), inbox(), ack(ids), send(payload), avatar?(node), partnerAvatar?(partnerId), setAvatar?(dataUrl|null), sendAttachment?(payload), history?(node, agent, partnerId) }
 //   store:     { load() → 物件|null, save(物件) }
 //   isChatVisible(id) → Promise<boolean>：該好友的對話視窗是否開著且沒最小化
+import { isConnectFailed, isTimeout } from '../notice/plain-errors.mjs'
 import { createEventHub } from './event-hub.mjs'
 import { createCoreTimers } from './core-timers.mjs'
 import { isAvatarDataUrl, partnerAvatarKey } from '../avatar/avatar.mjs'
@@ -53,12 +54,12 @@ function withTimeout(p, ms, what) {
 // 連線中斷的簡短原因（給畫面顯示；原始錯誤只進 log）：分不出來就回空字串，畫面維持原本的說法
 export function connReason(e) {
   const m = String(e?.message ?? e ?? '')
-  if (/逾時|timeout|timed out/i.test(m)) return '請求逾時'
+  if (isTimeout(m)) return '請求逾時'
   if (/HTTP 401|HTTP 403|unauthorized|forbidden/i.test(m)) return '憑證被拒（請重新登入或重新設定）'
   if (/HTTP 5\d\d/.test(m)) return '後台暫時出錯'
   if (/格式不對/.test(m)) return '本機送出的資料格式不對（詳見記錄）'
   if (/HTTP 400/.test(m)) return '後台拒絕了這次請求'
-  if (/連線失敗|network|dns|connect/i.test(m)) return '連不上後台（請檢查網路或代理）'
+  if (isConnectFailed(m) || /network|dns|connect/i.test(m)) return '連不上後台（請檢查網路或代理）'
   if (/save|儲存|寫入/i.test(m)) return '本機存檔失敗（磁碟滿了或檔案被占用？）'
   return ''
 }

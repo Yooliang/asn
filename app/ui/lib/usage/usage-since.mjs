@@ -2,7 +2,7 @@
 // 起算點存在後台（夥伴代號為單位，電腦與手機同一份），這裡只管：按一下→就地確認（3 秒沒再按就恢復）→再按一次才送出→起算中→結果。
 // 狀態（對某一位夥伴）：idle＝閒著、confirming＝等再按一次、busy＝起算中。確認狀態一次只記一位夥伴：換夥伴就歸零，不能把對上一位的確認帶給下一位。
 // 結果三種：成功（回傳 ok === true）、失敗（ok:false、後台舊版 404、其他錯誤）、連不上（傳輸層丟出連線例外）。畫面只說白話，原文寫進記錄。
-import { USAGE_SINCE_TEXT as TEXT, isSignedOut } from '../notice/plain-errors.mjs'
+import { USAGE_SINCE_TEXT as TEXT, isSignedOut, isConnectFailed } from '../notice/plain-errors.mjs'
 import { clockText } from './usage-format.mjs'
 import { activeAtOf } from '../roster/roster.mjs'
 
@@ -12,9 +12,9 @@ export const SINCE_MIN_GAP_MS = 400  // 進入確認後這麼短的時間內的�
 /** 送給後台的內容：節點與夥伴代號來自名單（認人只送代號，不送名字） */
 export const buildSinceBody = friend => ({ node: friend?.node, partner_id: friend?.partnerId })
 
-const CONNECT_FAILED = /連線失敗/    // 傳輸層（Rust）只有真的連不上才用這個字（"<動作> 連線失敗：…"）；其餘一律當失敗——後台有回話（含 404、409）、格式被擋下、尚未登入，重試也不會變
+// 傳輸層（Rust）只有真的連不上才用「連線失敗」（"<動作> 連線失敗：…"）；其餘一律當失敗——後台有回話（含 404、409）、格式被擋下、尚未登入，重試也不會變
 /** 傳輸層丟出的錯誤原文 → 'offline'（連不上）或 'fail'（失敗）。正向比對「連線失敗」，不用排除法：沒看過的錯誤不會被誤判成連不上而讓鈕灰掉 */
-export const sinceErrorKind = raw => (CONNECT_FAILED.test(String(raw ?? '')) ? 'offline' : 'fail')
+export const sinceErrorKind = raw => (isConnectFailed(raw) ? 'offline' : 'fail')
 
 const jsonOf = v => { try { return JSON.stringify(v) } catch { return String(v) } }
 const fail = (kind, text) => ({ ok: false, kind, text })

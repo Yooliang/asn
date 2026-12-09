@@ -65,6 +65,6 @@ test('守門：畫面不自己比對這兩句', () => {
 
 // 代號在 err.code 上：只傳 message 給分流函式就丟了（一審抓到手機開新夥伴頁那一處）
 test('守門：分流函式收整個錯誤，不收 message', () => {
-  const re = /\b(opErrorText|roomErrorText|launchErrorText|groupErrorText|launchersErrorText|setupErrorText|secretError|pqError|readSyncSignedOut|looksLikeLoginLost|isSignedOut|isSttMissing|quotaShareErrorText|noteError)\([^()]*\??\.message\b/
+  const re = /\b(opErrorText|roomErrorText|launchErrorText|groupErrorText|launchersErrorText|setupErrorText|secretError|pqError|tqError|loginErrorText|readSyncSignedOut|looksLikeLoginLost|isSignedOut|isSttMissing|quotaShareErrorText|noteError)\([^()]*\??\.message\b/
   assert.deepEqual(offenders('ui', /\.m?js$/, re, []), [])
 })

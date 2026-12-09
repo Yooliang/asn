@@ -67,7 +67,7 @@ async fn fetch() -> Result<Vec<Value>, String> {
         .timeout(std::time::Duration::from_secs(10))
         .send()
         .await
-        .map_err(|e| format!("連線失敗：{e}"))?;
+        .map_err(|e| format!("{}：{e}", crate::err_code::CONNECT_FAILED))?;
     if !res.status().is_success() {
         return Err(format!("HTTP {}", res.status().as_u16()));
     }
