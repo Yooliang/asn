@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { writeFileDeep } from '../build/lib/file-out.mjs'
 import { isMainScript, repoRoot } from '../build/lib/root.mjs'
 import { rustNoComments } from '../app/test/helpers/hint-registry-scan.mjs'
+import { gitAt, resolveBaseRef } from '../app/test/helpers/pr-base.mjs'
 import {
   stripCssComments, stripHashComments, stripHtmlComments, stripHtmlStyleComments, stripSlashComments, stripSqlComments, stripXmlComments,
 } from '../app/test/helpers/name-key-strip.mjs'
@@ -55,7 +56,20 @@ export const TOOL_GENERATED = Object.freeze([
 
 export const isToolGenerated = file => TOOL_GENERATED.some(p => (p.endsWith('/') ? file.startsWith(p) : file === p))
 
-const DIRECTIVE = /^(?:@ts-(?:ignore|expect-error|nocheck|check)\b|eslint-(?:disable|enable|env)\b|deno-lint-ignore\b|SPDX-License-Identifier:|<reference\s)/
+const LINT_RULE = '(?:@[\\w-]+\\/)?[\\w-]+(?:\\/[\\w-]+)*'
+const LINT_RULES = `(?:\\s+${LINT_RULE}(?:\\s*,\\s*${LINT_RULE})*)?`
+const DENO_RULE = '(?:[a-z0-9]+(?:-[a-z0-9]+)+|camelcase|eqeqeq)'
+const SPDX_ID = '\\(*[A-Za-z0-9.+-]+\\)*'
+
+const DIRECTIVE = new RegExp(`^(?:${[
+  '@ts-(?:ignore|expect-error|nocheck|check)',
+  `eslint-(?:disable(?:-next-line|-line)?|enable|env)${LINT_RULES}`,
+  `deno-lint-ignore(?:-file)?(?:\\s+${DENO_RULE})*`,
+  `SPDX-License-Identifier:\\s*${SPDX_ID}(?:\\s+(?:AND|OR|WITH)\\s+${SPDX_ID})*`,
+  '<reference(?:\\s+(?:lib|types|path|no-default-lib|resolution-mode|preserve)="[\\w@./:-]*")+\\s*/>',
+].join('|')})$`)
+const SHEBANG = /^\s*#!\s*\/[\w./+-]+(?:\s+-[\w-]+)*(?:\s+[\w.+-]+)?(?:\s+-{1,2}[\w=.-]+)*\s*$/
+const CODING = /^\s*#\s*(?:-\*-\s*coding[:=]\s*[\w.-]+\s*-\*-|coding[:=]\s*[\w.-]+)\s*$/
 const MARKERS = /^\s*(?:\/\/[\/!]?|\/\*[*!]?|\*+\/?|#|--|<!--|;|!)\s*/
 
 export const kindOfFile = file => KIND_BY_EXT[path.posix.extname(file)] ?? null
@@ -72,7 +86,7 @@ const commentPart = (line, stripped) => {
 const bareText = body => body.replace(MARKERS, '').replace(/\s*(?:\*\/|-->)\s*$/, '').trim()
 
 const isDirective = (body, index) =>
-  DIRECTIVE.test(bareText(body)) || (index === 0 && /^\s*#!/.test(body)) || (index <= 1 && /^\s*#.*coding[:=]/.test(body))
+  DIRECTIVE.test(bareText(body)) || (index === 0 && SHEBANG.test(body)) || (index <= 1 && CODING.test(body))
 
 export function commentLines(text, kind) {
   const source = text.replace(/\r\n/g, '\n')
@@ -160,11 +174,38 @@ export function baselineGrowth(oldBase, newBase, renames = new Map()) {
   return { grew, added, totalWas: total(oldBase), totalNow: total(newBase) }
 }
 
-export function explainWorse(worse, repoDir = repoRoot) {
-  return worse.map(({ file, now, allowed, isNew }) => {
+const LISTED_LINES = 20
+
+export function addedLineNumbers(repoDir, ref, file, from = file) {
+  const diff = gitAt(repoDir, ['-c', 'core.quotepath=off', 'diff', '-M', '--no-color', '--no-ext-diff', '-U0', ref, '--', ...new Set([from, file])])
+  const added = new Set()
+  for (const [, start, count = '1'] of diff.matchAll(/^@@ -\S+ \+(\d+)(?:,(\d+))? @@/gm)) {
+    for (let i = 0; i < Number(count); i++) added.add(Number(start) + i)
+  }
+  return added
+}
+
+const newCommentRows = (rows, { file, isNew }, repoDir, ref, renames) => {
+  const from = renames.get(file)
+  if (isNew && !from) return { label: '這次新增', rows }
+  if (ref) {
+    const added = addedLineNumbers(repoDir, ref, file, from)
+    const mine = rows.filter(r => added.has(r.line))
+    if (mine.length) return { label: '這次新增', rows: mine }
+  }
+  return { label: '比不出新增的是哪幾行，列出全部', rows }
+}
+
+export function explainWorse(worse, repoDir = repoRoot, ref = worse.length ? resolveBaseRef(repoDir).ref : undefined) {
+  const renames = ref ? renamedSince(repoDir, ref) : new Map()
+  return worse.map(entry => {
+    const { file, now, allowed, isNew } = entry
     const text = readText(repoDir, file)
-    const rows = text === null ? [] : commentLines(text, kindOfFile(file)).slice(0, 6).map(r => `    第 ${r.line} 行：${r.text.slice(0, 60)}`)
-    return [`${file}：現在 ${now} 行有註釋，基準 ${allowed} 行${isNew ? '（新檔案）' : ''}`, ...rows].join('\n')
+    const all = text === null ? [] : commentLines(text, kindOfFile(file))
+    const { label, rows } = newCommentRows(all, entry, repoDir, ref, renames)
+    const listed = rows.slice(0, LISTED_LINES).map(r => `    第 ${r.line} 行：${r.text.slice(0, 60)}`)
+    if (rows.length > LISTED_LINES) listed.push(`    …共 ${rows.length} 行`)
+    return [`${file}：現在 ${now} 行有註釋，基準 ${allowed} 行${isNew ? '（新檔案）' : ''}；${label}：`, ...listed].join('\n')
   }).join('\n')
 }
 

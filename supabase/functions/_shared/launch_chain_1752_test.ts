@@ -3,7 +3,7 @@
 // 這支把兩段接起來，輸入的形狀由 app/src-tauri/src/bridge/launcher.rs 的 TERM_PROFILES 與 summary() 讀出來，不手寫一份剛好會過的資料。
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import { launchErrorText as backendErrorText, sanitizeLauncher } from "./launch.ts";
-// @ts-ignore 前端的純函式模組，沒有型別宣告
+// @ts-ignore
 import { remoteModelRows, remoteTermProfile } from "../../../app/ui/lib/partner/partner-launch-ui.mjs";
 // @ts-ignore
 import { isTermProfile } from "../../../app/ui/lib/launch/model-catalog.mjs";
