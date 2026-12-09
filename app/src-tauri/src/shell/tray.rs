@@ -109,12 +109,6 @@ pub fn autostart_set(app: State<'_, crate::App>, on: bool) -> Result<(), String>
     }
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     autostart_check(on, &exe)?;
-    if on {
-        // 啟動項指向另一份還在的 ASN：不蓋掉它（設定頁已把開關反灰，這裡擋住直接呼叫指令的路）
-        if let Some(why) = autostart_block_reason(&exe, sys::entry, std::path::Path::exists) {
-            return Err(why.into());
-        }
-    }
     if !on && !autostart_mine(&exe) {
         elog!("開機啟動：沒有這份 ASN 的啟動項，不刪任何東西");
         return Ok(());
@@ -124,8 +118,9 @@ pub fn autostart_set(app: State<'_, crate::App>, on: bool) -> Result<(), String>
 
 /// 開發版（cargo 建置資料夾底下的執行檔）不能寫開機啟動：登錄會指到開發資料夾，正式版收不到更新、建置時檔案被占用
 pub const DEV_BUILD_AUTOSTART_MSG: &str = "開發版不能設定開機自動啟動，請用正式安裝的 ASN";
-/// 同時裝了兩份正式版（MSI 與每人安裝、deb 與 AppImage），開機啟動項指向另一份還在的 ASN：這份動不了它，開關反灰並寫明怎麼辦（#3191）
-pub const OTHER_COPY_AUTOSTART_MSG: &str = "開機啟動目前指向另一份 ASN，請先在那一份關閉";
+/// 同時裝了兩份正式版（MSI 與每人安裝、deb 與 AppImage），開機啟動項指向另一份還在的 ASN：在開關旁提示一句，
+/// 不反灰、不擋，打勾照舊接手（寫成這一份，蓋掉另一份的）（#3191）
+pub const OTHER_COPY_AUTOSTART_NOTE: &str = "開機啟動目前指向另一份 ASN，打勾後會改成這一份";
 
 /// 執行檔路徑是不是在 cargo 的 target 資料夾底下（路徑含 \target\release\ 或 \target\debug\，大小寫不分，斜線反斜線都算）
 pub fn is_dev_build_path(exe: &std::path::Path) -> bool {
@@ -133,25 +128,30 @@ pub fn is_dev_build_path(exe: &std::path::Path) -> bool {
     p.contains("\\target\\release\\") || p.contains("\\target\\debug\\")
 }
 
-/// 這個執行檔不能開機啟動時的中文原因（可以就回 None）。設定頁用它顯示原因、把開關反灰
+/// 這個執行檔不能開機啟動時的中文原因（正式版回 None）。設定頁用它顯示原因、把開關反灰
 #[tauri::command]
 pub fn autostart_blocked() -> Option<String> {
-    let exe = std::env::current_exe().ok()?;
-    autostart_block_reason(&exe, sys::entry, std::path::Path::exists).map(str::to_string)
+    std::env::current_exe().ok().filter(|e| is_dev_build_path(e)).map(|_| DEV_BUILD_AUTOSTART_MSG.to_string())
 }
 
-/// 這份 ASN 現在動不了開機啟動的原因（動得了回 None）：
-/// 開發版一律不行；正式版遇到啟動項指向另一份還在的 ASN 也不行（那一項不是這份的，`entry_is_ours` 不認）。
-/// entry＝讀系統啟動項的函式（None＝沒有；Some(None)＝有但看不出指到哪；Some(Some(路徑))＝指到那個執行檔），開發版不會呼叫它
-pub fn autostart_block_reason(
+/// 設定頁在開關旁多提示的一句（不影響能不能開，沒有就回 None）：開機啟動項指向另一份還在的 ASN（#3191）。
+/// 開發版不提示（它已經被 `autostart_blocked` 擋下，也不去讀系統啟動項）。
+/// entry＝讀系統啟動項的函式（None＝沒有；Some(None)＝有但看不出指到哪；Some(Some(路徑))＝指到那個執行檔）
+pub fn autostart_other_copy_note(
     exe: &std::path::Path,
     entry: impl FnOnce() -> Option<Option<std::path::PathBuf>>,
     exists: impl Fn(&std::path::Path) -> bool,
 ) -> Option<&'static str> {
     if is_dev_build_path(exe) {
-        return Some(DEV_BUILD_AUTOSTART_MSG);
+        return None;
     }
-    entry().filter(|target| !entry_is_ours(target.as_deref(), exe, exists)).map(|_| OTHER_COPY_AUTOSTART_MSG)
+    entry().filter(|target| !entry_is_ours(target.as_deref(), exe, exists)).map(|_| OTHER_COPY_AUTOSTART_NOTE)
+}
+
+#[tauri::command]
+pub fn autostart_note() -> Option<String> {
+    let exe = std::env::current_exe().ok()?;
+    autostart_other_copy_note(&exe, sys::entry, std::path::Path::exists).map(str::to_string)
 }
 
 /// 系統裡那一項（開機啟動的啟動項、自動重新開啟的排程）能不能當成這份 ASN 的：不是的話畫面當沒開、按關也不動它（#2411）。
@@ -165,7 +165,7 @@ pub fn entry_is_ours(target: Option<&std::path::Path>, exe: &std::path::Path, ex
     }
 }
 
-/// 系統上的啟動項（形狀同 `autostart_block_reason` 的 entry）是不是這份 ASN 的：沒有啟動項當然不是
+/// 系統上的啟動項（形狀同 `autostart_other_copy_note` 的 entry）是不是這份 ASN 的：沒有啟動項當然不是
 pub fn entry_mine(entry: Option<Option<std::path::PathBuf>>, exe: &std::path::Path, exists: impl Fn(&std::path::Path) -> bool) -> bool {
     entry.is_some_and(|target| entry_is_ours(target.as_deref(), exe, exists))
 }
@@ -400,20 +400,20 @@ mod tests {
     }
 
     #[test]
-    fn 不能動開機啟動的原因_開發版先說_正式版只在指向另一份還在的_asn_時才說() {
+    fn 另一份的提示_開發版不提示也不讀啟動項_正式版只在指向另一份還在的_asn_時提示() {
         let dev = Path::new(r"D:\g\src-tauri\target\release\asn.exe");
         let installed = Path::new(r"C:\Users\a\AppData\Local\ASN\asn.exe");
         let other = Path::new(r"C:\Program Files\ASN\asn.exe");
         let (there, gone) = (|_: &Path| true, |_: &Path| false);
         let never = || -> Option<Option<std::path::PathBuf>> { panic!("開發版不該去讀系統啟動項") };
-        assert_eq!(autostart_block_reason(dev, never, there), Some(DEV_BUILD_AUTOSTART_MSG));
-        assert_eq!(autostart_block_reason(installed, || None, there), None, "沒有啟動項");
-        assert_eq!(autostart_block_reason(installed, || Some(Some(installed.to_path_buf())), there), None, "自己的");
-        assert_eq!(autostart_block_reason(installed, || Some(None), there), None, "看不出指到哪");
-        assert_eq!(autostart_block_reason(installed, || Some(Some(other.to_path_buf())), there), Some(OTHER_COPY_AUTOSTART_MSG));
-        assert_eq!(autostart_block_reason(installed, || Some(Some(other.to_path_buf())), gone), None, "另一份已經不在：清得掉");
-        assert_eq!(autostart_block_reason(installed, || Some(Some(dev.to_path_buf())), there), None, "以前誤寫成開發版的：清得掉");
-        assert_eq!(OTHER_COPY_AUTOSTART_MSG, "開機啟動目前指向另一份 ASN，請先在那一份關閉");
+        assert_eq!(autostart_other_copy_note(dev, never, there), None, "開發版：已由 autostart_blocked 擋下，不提示、不讀啟動項");
+        assert_eq!(autostart_other_copy_note(installed, || None, there), None, "沒有啟動項");
+        assert_eq!(autostart_other_copy_note(installed, || Some(Some(installed.to_path_buf())), there), None, "自己的");
+        assert_eq!(autostart_other_copy_note(installed, || Some(None), there), None, "看不出指到哪");
+        assert_eq!(autostart_other_copy_note(installed, || Some(Some(other.to_path_buf())), there), Some(OTHER_COPY_AUTOSTART_NOTE));
+        assert_eq!(autostart_other_copy_note(installed, || Some(Some(other.to_path_buf())), gone), None, "另一份已經不在：不提示");
+        assert_eq!(autostart_other_copy_note(installed, || Some(Some(dev.to_path_buf())), there), None, "以前誤寫成開發版的：不提示，照舊清得掉");
+        assert_eq!(OTHER_COPY_AUTOSTART_NOTE, "開機啟動目前指向另一份 ASN，打勾後會改成這一份");
     }
 
     #[test]
@@ -432,20 +432,24 @@ mod tests {
     }
 
     #[test]
-    fn 真的檔案走完整條線_另一份在就擋_另一份不在就放行_自己的不擋() {
+    fn 真的檔案走完整條線_另一份在就提示而且打勾照樣接手_另一份不在就不提示() {
         let d = tempfile::tempdir().unwrap();
         let (me, other) = (d.path().join("me-asn"), d.path().join("other-asn"));
         std::fs::write(&me, b"").unwrap();
         std::fs::write(&other, b"").unwrap();
-        let reason = || autostart_block_reason(&me, || desktop_file::entry(d.path()), Path::exists);
+        let note = || autostart_other_copy_note(&me, || desktop_file::entry(d.path()), Path::exists);
         let mine = || entry_mine(desktop_file::entry(d.path()), &me, Path::exists);
-        assert_eq!((reason(), mine()), (None, false), "還沒有啟動項");
+        assert_eq!((note(), mine()), (None, false), "還沒有啟動項");
         desktop_file::set(d.path(), true, &other).unwrap();
-        assert_eq!((reason(), mine()), (Some(OTHER_COPY_AUTOSTART_MSG), false), "指向另一份還在的 ASN：不是這份的、也動不了它");
-        std::fs::remove_file(&other).unwrap();
-        assert_eq!((reason(), mine()), (None, true), "另一份已經不在：算這份的，清得掉");
+        assert_eq!((note(), mine()), (Some(OTHER_COPY_AUTOSTART_NOTE), false), "指向另一份還在的 ASN：提示一句");
+        // 打勾（on）照樣成功：寫入前的檢查放行，寫進去的啟動項改成這一份，提示跟著消失
+        assert!(autostart_check(true, &me).is_ok(), "提示不擋打勾");
         desktop_file::set(d.path(), true, &me).unwrap();
-        assert_eq!((reason(), mine()), (None, true), "指到自己");
+        assert_eq!(desktop_file::entry(d.path()), Some(Some(me.clone())), "蓋掉另一份的啟動項");
+        assert_eq!((note(), mine()), (None, true), "接手後是這份的，不再提示");
+        desktop_file::set(d.path(), true, &other).unwrap();
+        std::fs::remove_file(&other).unwrap();
+        assert_eq!((note(), mine()), (None, true), "另一份已經不在：不提示，算這份的");
     }
 
     #[test]

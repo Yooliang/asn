@@ -419,6 +419,7 @@ export const autostartApi = {
   get: () => invoke('autostart_get'),
   supported: () => invoke('autostart_supported'),
   blocked: () => invoke('autostart_blocked'),   // → 被擋住的原因文字，沒有就空
+  note: () => invoke('autostart_note'),   // → 開關旁多提示的一句（不影響能不能開，例如啟動項指向另一份 ASN），沒有就空
   set: on => invoke('autostart_set', { on }),
 }
 // 用量統計（usage.mjs）
