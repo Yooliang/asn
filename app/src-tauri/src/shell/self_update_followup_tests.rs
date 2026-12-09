@@ -112,3 +112,62 @@ async fn 換回失敗的記號回報給手機_送到才清() {
     let s = seen.lock().unwrap();
     assert!(s[0].contains(r#""ok":false"#) && s[0].contains(ROLLBACK_FAILED_TEXT), "{}", s[0]);
 }
+
+#[cfg(unix)]
+fn with_prev(d: &Path) {
+    for b in BINS {
+        std::fs::write(d.join(format!("{b}.prev")), format!("prev {b}")).unwrap();
+        std::fs::write(d.join(b), format!("new {b}")).unwrap();
+    }
+    std::fs::write(d.join(PENDING), mark("1.0.0", "2.0.0")).unwrap();
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn 先換回失敗_排除後換回成功_失敗記號作廢_只回報已換回() {
+    let d = tempfile::tempdir().unwrap();
+    with_prev(d.path());
+    std::fs::create_dir(d.path().join("asn-cli.back.tmp")).unwrap();
+    let install = Install::at(d.path().join("asn-bridge"), "1.0.0");
+    assert!(!install.check_pending());
+    assert!(d.path().join(ROLLBACK_FAILED).exists());
+    std::fs::remove_dir(d.path().join("asn-cli.back.tmp")).unwrap();
+    assert!(!install.check_pending());
+    assert!(!d.path().join(ROLLBACK_FAILED).exists(), "換回成功就不留失敗記號");
+    let (url, seen) = fake_server(200);
+    install.after_report(&relay(url)).await;
+    let s = seen.lock().unwrap();
+    assert_eq!(s.len(), 1, "{s:?}");
+    assert!(s[0].contains(ROLLED_BACK_TEXT) && !s[0].contains(ROLLBACK_FAILED_TEXT), "{}", s[0]);
+}
+
+/// 第二個檔改名失敗（留底的位置被非空資料夾佔住）：第一個已經換回去的要還原，兩個檔一起不動、暫存檔收乾淨
+#[cfg(unix)]
+#[test]
+fn 換回到一半改名失敗_已換的還原_不留半套與暫存檔() {
+    let d = tempfile::tempdir().unwrap();
+    with_prev(d.path());
+    std::fs::create_dir_all(d.path().join("asn-cli.undo/x")).unwrap();
+    let install = Install::at(d.path().join("asn-bridge"), "1.0.0");
+    assert!(!install.check_pending());
+    assert_eq!((read(d.path(), "asn-bridge"), read(d.path(), "asn-cli")), ("new asn-bridge".into(), "new asn-cli".into()));
+    assert!(d.path().join(PENDING).exists() && d.path().join(ROLLBACK_FAILED).exists());
+    let left: Vec<String> = std::fs::read_dir(d.path()).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).filter(|n| n.ends_with(".back.tmp") || n == "asn-bridge.undo").collect();
+    assert!(left.is_empty(), "{left:?}");
+    std::fs::remove_dir_all(d.path().join("asn-cli.undo")).unwrap();
+    assert!(!install.check_pending());
+    assert_eq!((read(d.path(), "asn-bridge"), read(d.path(), "asn-cli")), ("prev asn-bridge".into(), "prev asn-cli".into()));
+}
+
+#[cfg(unix)]
+#[test]
+fn 啟動時別的程序握著更新鎖就不清下載資料夾() {
+    let d = installed();
+    let work = leftover(d.path());
+    let held = lock(d.path()).unwrap(); // 同資料夾的另一支橋正在更新
+    Install::at(d.path().join("asn-bridge"), "1.0.0").on_start();
+    assert!(work.exists(), "別人握著鎖就不碰");
+    drop(held);
+    Install::at(d.path().join("asn-bridge"), "1.0.0").on_start();
+    assert!(!work.exists());
+}

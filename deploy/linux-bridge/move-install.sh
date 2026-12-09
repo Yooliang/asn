@@ -56,13 +56,32 @@ rollback() {
       fi
     fi
   done
+  # 改名蓋過去之前，現在的檔先留一個硬連結（.undo）：後面的失敗時，已經換過的用它換回原狀，不留半套
+  swapped=
+  fresh=
   for b in $staged; do
-    if ! err=$(mv -f "$dir/$b.back.tmp" "$dir/$b" 2>&1); then
+    rm -f "$dir/$b.undo"
+    had=0
+    [ -e "$dir/$b" ] && had=1
+    ok=1
+    err=
+    if [ "$had" = 1 ]; then
+      # ln 遇到資料夾會連進資料夾裡面，所以先確認留底的位置是空的
+      if [ -e "$dir/$b.undo" ]; then ok=0; err="$dir/$b.undo 清不掉"; else err=$(ln "$dir/$b" "$dir/$b.undo" 2>&1) || ok=0; fi
+    fi
+    [ "$ok" = 1 ] && { err=$(mv -f "$dir/$b.back.tmp" "$dir/$b" 2>&1) || ok=0; }
+    if [ "$ok" = 1 ]; then
+      if [ "$had" = 1 ]; then swapped="$swapped $b"; else fresh="$fresh $b"; fi
+    else
+      rm -f "$dir/$b.undo"
+      for s in $swapped; do mv -f "$dir/$s.undo" "$dir/$s"; done
+      for s in $fresh; do rm -f "$dir/$s"; done
       for s in $staged; do rm -f "$dir/$s.back.tmp"; done
       rollback_failed "$err"
       return 1
     fi
   done
+  for s in $swapped; do rm -f "$dir/$s.undo"; done
   cp "$pending" "$dir/update-rolled-back"
   rm -f "$pending" "$dir/update-rollback-failed"
 }

@@ -361,15 +361,54 @@ fn restore(dir: &Path) -> std::io::Result<()> {
             staged.push((tmp, dir.join(bin)));
         }
     }
-    for (tmp, to) in staged {
-        std::fs::rename(tmp, to)?;
+    // 改名蓋過去之前，現在的檔先留一個硬連結（.undo）：後面的改名失敗時，已經換過的用它換回原狀，不留半套
+    let mut swapped: Vec<(PathBuf, Option<PathBuf>)> = vec![];
+    let mut failed = None;
+    for (tmp, to) in &staged {
+        let undo = PathBuf::from(format!("{}.undo", to.display()));
+        let _ = std::fs::remove_file(&undo); // 上次留下的殘檔；清不掉（例如被資料夾佔住）時下一行的連結會失敗而中止
+        let had = to.exists(); // 現在的檔不見了也要能換回
+        let step = (if had { std::fs::hard_link(to, &undo) } else { Ok(()) }).and_then(|_| {
+            std::fs::rename(tmp, to).inspect_err(|_| {
+                let _ = std::fs::remove_file(&undo);
+            })
+        });
+        match step {
+            Ok(()) => swapped.push((to.clone(), had.then_some(undo))),
+            Err(e) => {
+                failed = Some(e);
+                break;
+            }
+        }
+    }
+    if let Some(e) = failed {
+        for (to, undo) in swapped.iter().rev() {
+            let back = match undo {
+                Some(undo) => std::fs::rename(undo, to),
+                None => std::fs::remove_file(to),
+            };
+            if let Err(back) = back {
+                elog!("self-update: cannot undo {}: {back}", to.display());
+            }
+        }
+        for (tmp, _) in &staged {
+            let _ = std::fs::remove_file(tmp);
+        }
+        return Err(e);
+    }
+    for undo in swapped.into_iter().filter_map(|(_, u)| u) {
+        let _ = std::fs::remove_file(undo);
     }
     Ok(())
 }
 
 /// 換回上一版；失敗時把原文記進「換回失敗」記號檔（等回報給手機），並回原文。呼叫端失敗時不准清「等確認」記號
 fn rollback(dir: &Path) -> Result<(), String> {
-    let Err(e) = restore(dir) else { return Ok(()) };
+    let Err(e) = restore(dir) else {
+        // 換回成功：先前換回失敗留下的記號作廢，不然之後會向手機回報「寫不進檔案」，跟「已換回」互相矛盾
+        let _ = std::fs::remove_file(dir.join(ROLLBACK_FAILED));
+        return Ok(());
+    };
     let raw = e.to_string();
     elog!("self-update: rollback failed: {raw}");
     // 記號寫不進去（磁碟滿了）也只能留 log：「等確認」記號還在，下次啟動會再換一次
@@ -423,7 +462,11 @@ impl Install {
 
     /// `run` 一開始呼叫：剛換上的新版在時限內沒回報成功，就自己離開讓服務重新拉起（次數到了由啟動前步驟換回上一版）
     pub fn on_start(&self) {
-        clean_download(&self.dir());
+        // 同一個資料夾可能還有別的橋（asn-bridge 與 asn-inbox）正在下載或等開窗：拿不到鎖就不清
+        match lock(&self.dir()) {
+            Ok(_held) => clean_download(&self.dir()),
+            Err(e) => elog!("self-update: skip cleaning the download folder: {} ({})", e.say, e.raw),
+        }
         self.watch(CONFIRM_WITHIN, || {
             elog!("self-update: the new version did not report presence in time, exiting");
             std::process::exit(RESTART_CODE);

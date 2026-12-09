@@ -182,3 +182,20 @@ test('#3175 換回上一版複製失敗：兩個檔都不動、等確認記號�
     assert.ok(!fs.existsSync(g.at('update-pending')) && !fs.existsSync(g.at('update-rollback-failed')), step)
   }
 })
+
+test('#3175 換回到一半改名失敗：已換的還原、不留半套與暫存檔、記號留著；排除後換回成功並清掉失敗記號', { skip }, () => {
+  const g = guardWorld()
+  fs.writeFileSync(g.at('update-pending'), 'from=1.0.0\nto=2.0.0\ntries=3\n')
+  fs.mkdirSync(g.at('asn-cli.undo/x'), { recursive: true }) // 留底的位置被非空資料夾佔住，第二個檔必定失敗
+  g.step('prestart')
+  assert.equal(read(g.at('asn-bridge')), 'new asn-bridge', '第一個已換的要還原')
+  assert.equal(read(g.at('asn-cli')), 'new asn-cli')
+  assert.ok(fs.existsSync(g.at('update-pending')) && fs.existsSync(g.at('update-rollback-failed')))
+  assert.deepEqual(fs.readdirSync(g.dir).filter(f => f.endsWith('.back.tmp') || f === 'asn-bridge.undo'), [])
+  fs.rmSync(g.at('asn-cli.undo'), { recursive: true })
+  g.step('prestart')
+  assert.equal(read(g.at('asn-bridge')), 'old asn-bridge')
+  assert.equal(read(g.at('asn-cli')), 'old asn-cli')
+  assert.ok(!fs.existsSync(g.at('update-pending')) && !fs.existsSync(g.at('update-rollback-failed')))
+  assert.deepEqual(fs.readdirSync(g.dir).filter(f => f.endsWith('.undo') || f.endsWith('.tmp')), [])
+})
