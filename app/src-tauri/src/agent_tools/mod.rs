@@ -11,7 +11,7 @@ pub mod models;
 mod status;
 mod types;
 
-pub use status::{status_here, ToolsStatusSnapshot};
+pub use status::{compare_versions, status_here, ToolsStatusSnapshot, VersionState};
 pub use types::{InstallResult, ToolDetectRow, ToolsDetectSnapshot};
 
 use catalog::{tool, InstallKind, tools};

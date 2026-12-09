@@ -32,3 +32,8 @@ site/public/index.html text eol=lf
 
 # ASN 修補檔一律 LF（git apply 對 CRLF 很敏感）
 patches/wezterm/*.patch text eol=lf
+
+# 無視窗版自己更新的測試檔是真的簽過的：位元組不能被換行轉換動到（#2863）
+app/src-tauri/tests/fixtures/self_update/* binary
+# 在 Linux 主機上執行的腳本
+deploy/linux-bridge/*.sh text eol=lf

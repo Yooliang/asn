@@ -125,6 +125,11 @@ pub fn run(args: &[String], env: &Env, io: &mut Io) -> i32 {
             "who" => who::main(rest, env, io).await,
             "site" => site_cmd::main(rest, env, io).await,
             "forward-gate" => forward_gate_cmd::main(rest, env, io).await,
+            // 無視窗版自己更新時，換檔前用它確認新的執行檔跑得起來、版本對（#2863）
+            "--version" | "-V" => {
+                io.outln(&format!("asn-cli {}", env!("CARGO_PKG_VERSION")));
+                Ok(0)
+            }
             "--help" | "-h" | "help" => {
                 io.outln(TOP_USAGE);
                 Ok(0)

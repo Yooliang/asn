@@ -55,6 +55,35 @@ impl Fetch for RealFetch {
     }
 }
 
+/// 跟轉址、但只跟到名單上主機的 https（GitHub Release 的下載會轉到它自己的檔案主機，#2863 無視窗版自己更新）。
+/// 名單以外的轉址一律當失敗；起點網址由呼叫端先用 `verified_install::url_allowed` 檢查
+pub struct RedirectFetch(pub &'static [&'static str]);
+
+/// 這個轉址目的地跟不跟：https、主機完全等於名單上的一個、沒帶帳密與連接埠
+pub fn redirect_allowed(url: &reqwest::Url, hosts: &[&str]) -> bool {
+    url.scheme() == "https" && url.username().is_empty() && url.password().is_none() && url.port().is_none() && url.host_str().is_some_and(|h| hosts.contains(&h))
+}
+
+/// 下載失敗的原因是不是「那個位置沒有這個檔」（還沒發出）
+pub fn is_missing(error: &str) -> bool {
+    error.starts_with("官方下載網站回 404")
+}
+
+impl Fetch for RedirectFetch {
+    fn get_text(&self, url: &str, max: u64) -> Result<String, String> {
+        let mut buf: Vec<u8> = Vec::new();
+        self.download(url, &mut buf, max)?;
+        String::from_utf8(buf).map_err(|_| "官方回的內容不是文字".to_string())
+    }
+
+    fn download(&self, url: &str, out: &mut dyn Write, max: u64) -> Result<u64, String> {
+        let hosts = self.0;
+        let policy = reqwest::redirect::Policy::custom(move |a| if a.previous().len() < 5 && redirect_allowed(a.url(), hosts) { a.follow() } else { a.stop() });
+        let c = reqwest::Client::builder().redirect(policy).connect_timeout(Duration::from_secs(20)).timeout(Duration::from_secs(600)).build().map_err(|e| format!("無法建立下載連線：{e}"));
+        download_with(c, url, out, max)
+    }
+}
+
 fn download_with(c: Result<reqwest::Client, String>, url: &str, out: &mut dyn Write, max: u64) -> Result<u64, String> {
     crate::rt::block_on(async {
         let c = c?;

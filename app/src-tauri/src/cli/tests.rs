@@ -161,3 +161,11 @@ fn _3061_登記在另一個設定資料夾的視窗認得出寄件名() {
     f.env.sessions_dir = vec![f.home.join(".claude").join("sessions"), custom].into();
     assert_eq!(super::caller::find_caller(&f.env, "寄信").unwrap().name, "T-自訂");
 }
+
+/// 無視窗版自己更新換檔前試跑 asn-cli，靠這一行確認版本（#2863）
+#[test]
+fn _2863_指令列印得出版本() {
+    let f = fx("http://127.0.0.1:1/relay", None);
+    let (code, out, _) = go(&f.env, &["--version"], "");
+    assert_eq!((code, out.trim()), (0, format!("asn-cli {}", env!("CARGO_PKG_VERSION")).as_str()));
+}

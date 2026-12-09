@@ -1,7 +1,7 @@
 // Linux 版的本機簽章與發布（接在電腦版 local_sign_publish.mjs 之後；由 local_sign_publish 用 --platform linux 轉進來）。
 // 前提：同一版的電腦版已經用 v<版本> 發好（Release 已公開、官網 latest.json 已是這一版）。Linux 版：
-//   CI（asn-release-linux.yml、標籤 linux-v<版本>）只建未簽章的 .deb、.AppImage 與兩個架構的 asn-bridge（artifact asn-linux-unsigned）＋來源證明；
-//   asn-bridge 跟 AppImage 走同一套核對、來源證明、簽章與驗簽，連同 .sig 附加到 Release；不進 latest.json 與首頁。
+//   CI（asn-release-linux.yml、標籤 linux-v<版本>）只建未簽章的 .deb、.AppImage 與兩個架構的 asn-bridge、asn-cli（artifact asn-linux-unsigned）＋來源證明；
+//   asn-bridge、asn-cli 跟 AppImage 走同一套核對、來源證明、簽章與驗簽，連同 .sig 附加到 Release；不進 latest.json 與首頁。
 //   這裡做：來源綁定 → 下載核對 → 驗來源證明 → 本機簽章 AppImage（同一把更新金鑰）→ 驗簽＋反向驗證 →
 //   產 latest.json（既有內容不動，只新增 platforms["linux-x86_64"]）與首頁（只加 Linux 下載連結）→（--dry-run 到此為止，全寫暫存資料夾）
 //   → 附加 deb、AppImage、AppImage.sig 到既有 Release v<版本>（不建、不轉正式、同名檔已存在就停）→ firebase 部署 → 線上核對 → 貼群組 → 提交回 main。
@@ -13,7 +13,7 @@ import { verifyOnlineLinux } from './verify_online.mjs'
 import { listZip } from './zip_lite.mjs'
 import { asnCliFail } from './asn_cli.mjs'
 import { onlineAheadOfMain } from './abort_notice.mjs'
-import { LINUX_PLATFORM, LATEST_PATH, INDEX_PATH, SITE_BASE, linuxTag, appImageName, debName, bridgeNames, linuxUrl, mergeLinuxLatest, patchLinuxLinks, StepError, bad, trimmed } from './linux_latest_lib.mjs'
+import { LINUX_PLATFORM, LATEST_PATH, INDEX_PATH, SITE_BASE, linuxTag, appImageName, debName, headlessNames, linuxUrl, mergeLinuxLatest, patchLinuxLinks, StepError, bad, trimmed } from './linux_latest_lib.mjs'
 
 export const LINUX_WORKFLOW = '.github/workflows/asn-release-linux.yml'
 export const LINUX_WORKFLOW_FILE = 'asn-release-linux.yml'
@@ -41,7 +41,7 @@ export async function linuxSignPublish(opts, deps) {
   const completed = []
   const st = { step: 0, name: '' }
   const S = {}
-  const exeName = appImageName(version), dName = debName(version), bNames = bridgeNames(version)
+  const exeName = appImageName(version), dName = debName(version), bNames = headlessNames(version)
   const releaseNames = [dName, exeName, `${exeName}.sig`, ...bNames.flatMap(n => [n, `${n}.sig`])]
 
   const step = async (n, name, fn) => { st.step = n; st.name = name; log(`第 ${n} 步：${name}`); await fn(); completed.push(`${n} ${name}`) }

@@ -29,7 +29,9 @@ test('建置參數含無視窗旗標與目標', () => {
   assert.ok(a.includes('--no-default-features'))
   assert.ok(a.includes('--locked'), '照 Cargo.lock 建，不在建置時改版本（#2863）')
   assert.equal(a[a.indexOf('--target') + 1], 't')
-  assert.equal(a[a.indexOf('--bin') + 1], 'asn-bridge')
+  // #2863：指令列跟橋一起發、一起更新
+  assert.deepEqual(a.filter((_, i) => a[i - 1] === '--bin'), ['asn-bridge', 'asn-cli'])
+  assert.deepEqual(resolvePaths({ target: 'aarch64-unknown-linux-musl' }).files.map(f => path.basename(f.out)), ['asn-bridge-aarch64', 'asn-cli-aarch64'])
 })
 
 function fakeElf({ machine = 62, types = [1, 1], extra = '' } = {}) {

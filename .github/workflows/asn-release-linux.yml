@@ -295,6 +295,8 @@ jobs:
           npm run build:linux-bridge -- --target aarch64-unknown-linux-musl
           got=$(src-tauri/target/linux/asn-bridge --version)
           if [ "$got" != "asn-bridge $VERSION" ]; then echo "asn-bridge 的版本是「$got」，不是 $VERSION" >&2; exit 1; fi
+          got=$(src-tauri/target/linux/asn-cli --version)
+          if [ "$got" != "asn-cli $VERSION" ]; then echo "asn-cli 的版本是「$got」，不是 $VERSION" >&2; exit 1; fi
 
       - name: 整理 asn-bridge 與 SHA256SUMS.txt
         env:
@@ -305,7 +307,9 @@ jobs:
           mkdir -p "$out"
           cp src-tauri/target/linux/asn-bridge "$out/asn-bridge_${VERSION}_linux_x86_64"
           cp src-tauri/target/linux/asn-bridge-aarch64 "$out/asn-bridge_${VERSION}_linux_aarch64"
-          (cd "$out" && sha256sum -- asn-bridge_* > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          cp src-tauri/target/linux/asn-cli "$out/asn-cli_${VERSION}_linux_x86_64"
+          cp src-tauri/target/linux/asn-cli-aarch64 "$out/asn-cli_${VERSION}_linux_aarch64"
+          (cd "$out" && sha256sum -- asn-bridge_* asn-cli_* > SHA256SUMS.txt && cat SHA256SUMS.txt)
 
       - name: 上傳 asn-bridge 與 SHA256SUMS.txt
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -353,8 +357,7 @@ jobs:
           if [ "${#files[@]}" -ne 1 ]; then echo "合併前 AppImage 要剛好一個，實際 ${#files[@]} 個" >&2; exit 1; fi
           version="${files[0]#ASN_}"
           version="${version%_amd64.AppImage}"
-          for arch in x86_64 aarch64; do
-            bridge="asn-bridge_${version}_linux_${arch}"
+          for bridge in asn-bridge_${version}_linux_x86_64 asn-bridge_${version}_linux_aarch64 asn-cli_${version}_linux_x86_64 asn-cli_${version}_linux_aarch64; do
             line=$(awk -v n="$bridge" '$2 == n' ../bridge-in/SHA256SUMS.txt)
             if [ -z "$line" ]; then echo "橋那一包的 SHA256SUMS.txt 沒有 $bridge" >&2; exit 1; fi
             (cd ../bridge-in && printf '%s\n' "$line" | sha256sum -c --strict -)
@@ -371,6 +374,8 @@ jobs:
             linux-in/*.AppImage
             linux-in/asn-bridge_*_linux_x86_64
             linux-in/asn-bridge_*_linux_aarch64
+            linux-in/asn-cli_*_linux_x86_64
+            linux-in/asn-cli_*_linux_aarch64
 
       - name: 上傳合併後的成品與 SHA256SUMS.txt
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -438,6 +443,10 @@ jobs:
             if [ ! -s "$bridge" ]; then echo "缺 $bridge" >&2; exit 1; fi
             echo "bridge_$arch=$bridge" >> "$GITHUB_OUTPUT"
             echo "sha_$arch=$(sha256sum "$bridge" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+            cli="asn-cli_${version}_linux_${arch}"
+            if [ ! -s "$cli" ]; then echo "缺 $cli" >&2; exit 1; fi
+            echo "cli_$arch=$cli" >> "$GITHUB_OUTPUT"
+            echo "cli_sha_$arch=$(sha256sum "$cli" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
           done
 
       - name: 簽章（私鑰只在這一步的 env）
@@ -447,6 +456,8 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           BRIDGE_X86_64: ${{ steps.pre.outputs.bridge_x86_64 }}
           BRIDGE_AARCH64: ${{ steps.pre.outputs.bridge_aarch64 }}
+          CLI_X86_64: ${{ steps.pre.outputs.cli_x86_64 }}
+          CLI_AARCH64: ${{ steps.pre.outputs.cli_aarch64 }}
           APPIMAGE: ${{ steps.pre.outputs.name }}
         run: |
           set -euo pipefail
@@ -457,6 +468,10 @@ jobs:
             node ../app/node_modules/@tauri-apps/cli/tauri.js signer sign "$bridge" > /dev/null
             test -s "$bridge.sig"
           done
+          for cli in "$CLI_X86_64" "$CLI_AARCH64"; do
+            node ../app/node_modules/@tauri-apps/cli/tauri.js signer sign "$cli" > /dev/null
+            test -s "$cli.sig"
+          done
 
       - name: 驗簽、反向驗證、簽章前後雜湊
         env:
@@ -466,13 +481,19 @@ jobs:
           BEFORE_SHA_X86_64: ${{ steps.pre.outputs.sha_x86_64 }}
           BRIDGE_AARCH64: ${{ steps.pre.outputs.bridge_aarch64 }}
           BEFORE_SHA_AARCH64: ${{ steps.pre.outputs.sha_aarch64 }}
+          CLI_X86_64: ${{ steps.pre.outputs.cli_x86_64 }}
+          BEFORE_CLI_SHA_X86_64: ${{ steps.pre.outputs.cli_sha_x86_64 }}
+          CLI_AARCH64: ${{ steps.pre.outputs.cli_aarch64 }}
+          BEFORE_CLI_SHA_AARCH64: ${{ steps.pre.outputs.cli_sha_aarch64 }}
         run: |
           set -euo pipefail
           node release/ci_verify_sig.mjs --conf app/src-tauri/tauri.conf.json --exe "linux-in/$APPIMAGE" --before-sha "$BEFORE_SHA"
           node release/ci_verify_sig.mjs --conf app/src-tauri/tauri.conf.json --exe "linux-in/$BRIDGE_X86_64" --before-sha "$BEFORE_SHA_X86_64"
           node release/ci_verify_sig.mjs --conf app/src-tauri/tauri.conf.json --exe "linux-in/$BRIDGE_AARCH64" --before-sha "$BEFORE_SHA_AARCH64"
+          node release/ci_verify_sig.mjs --conf app/src-tauri/tauri.conf.json --exe "linux-in/$CLI_X86_64" --before-sha "$BEFORE_CLI_SHA_X86_64"
+          node release/ci_verify_sig.mjs --conf app/src-tauri/tauri.conf.json --exe "linux-in/$CLI_AARCH64" --before-sha "$BEFORE_CLI_SHA_AARCH64"
 
-      - name: 上傳已簽章的 AppImage、asn-bridge、.sig 與 SHA256SUMS.txt
+      - name: 上傳已簽章的 AppImage、asn-bridge、asn-cli、.sig 與 SHA256SUMS.txt
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: asn-linux-signed
@@ -483,6 +504,10 @@ jobs:
             linux-in/asn-bridge_*_linux_x86_64.sig
             linux-in/asn-bridge_*_linux_aarch64
             linux-in/asn-bridge_*_linux_aarch64.sig
+            linux-in/asn-cli_*_linux_x86_64
+            linux-in/asn-cli_*_linux_x86_64.sig
+            linux-in/asn-cli_*_linux_aarch64
+            linux-in/asn-cli_*_linux_aarch64.sig
             linux-in/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 14

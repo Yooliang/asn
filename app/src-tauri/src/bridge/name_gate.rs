@@ -305,7 +305,7 @@ mod tests {
         assert!(close_dup.contains("same_name.iter()") && close_dup.contains("self.claim(") && close_dup.contains("self.release("), "信件來的關掉重複視窗也共用同一份 inflight，鍵是那幾位的代號");
         // （bridge/launcher.rs 有它自己的 inflight，是開新視窗的另一回事，不算）
         let ops_inflight: crate::key_tables::SourcePathMap<usize> = counts(&["self.inflight.lock("]).into_iter().filter(|(f, _)| f.starts_with("bridge/partner_ops")).collect();
-        assert_eq!(ops_inflight, expect(&[("bridge/partner_ops/window_find.rs", 2)]), "PartnerOps 的 inflight 只准 claim、release 動它");
+        assert_eq!(ops_inflight, expect(&[("bridge/partner_ops/window_find.rs", 3)]), "PartnerOps 的 inflight 只准 claim、release 動它（busy 只讀有沒有人在做）");
         assert_eq!(counts(&["HandingGuard::new("]), expect(&[("bridge/partner_ops/resume_ops.rs", 1)]));
         // 鍵不准再直接拿手機給的名字轉小寫
         for (file, sig) in [("bridge/partner_ops.rs", "fn begin("), ("bridge/partner_ops.rs", "fn command_blocking("), ("bridge/partner_ops.rs", "fn handover("), ("bridge/partner_ops/dup.rs", "fn close_dup(")] {

@@ -13,7 +13,8 @@ const V = '0.2.38'
 const APP = `ASN_${V}_amd64.AppImage`
 const DEB = `ASN_${V}_amd64.deb`
 const sha = b => crypto.createHash('sha256').update(b).digest('hex')
-const BRIDGES = [`asn-bridge_${V}_linux_x86_64`, `asn-bridge_${V}_linux_aarch64`]
+// 橋與指令列一起發（#2863）
+const BRIDGES = [`asn-bridge_${V}_linux_x86_64`, `asn-bridge_${V}_linux_aarch64`, `asn-cli_${V}_linux_x86_64`, `asn-cli_${V}_linux_aarch64`]
 const BUFS = { [APP]: Buffer.from('appimage-bytes'), [DEB]: Buffer.from('deb-bytes'), [`${APP}.sig`]: Buffer.from('sig-text\n') }
 for (const n of BRIDGES) { BUFS[n] = Buffer.from(`bytes-of-${n}`); BUFS[`${n}.sig`] = Buffer.from(`sig-of-${n}\n`) }
 const INDEX = '<section id="download">\n  <a href="x">下載 Windows 版</a>\n</section>\n'
@@ -46,12 +47,12 @@ function fakeGh(release) {
 const fakeFetch = async url => { const buf = BUFS[decodeURIComponent(url.split('/').pop())]; return { ok: !!buf, status: buf ? 200 : 404, arrayBuffer: async () => buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.length) } }
 const PUBLIC = { tagName: `v${V}`, isDraft: false, assets: [{ name: `ASN_${V}_x64-setup.exe`, size: 1 }] }
 
-test('全綠：附加 deb（取自 unsigned 包）、AppImage、兩個 asn-bridge 與各自的 .sig 共七個檔，並產 latest.json 與 index.html', async () => {
+test('全綠：附加 deb（取自 unsigned 包）、AppImage、兩個 asn-bridge、兩個 asn-cli 與各自的 .sig 共十一個檔，並產 latest.json 與 index.html', async () => {
   const { opts } = fixture()
   assert.ok(!fs.existsSync(path.join(opts.signedDir, DEB)), 'signed 包沒有 deb')
   const gh = fakeGh(PUBLIC)
   const r = await run(opts, { gh, fetchFn: fakeFetch })
-  assert.equal(gh.uploads(), 7)
+  assert.equal(gh.uploads(), 11)
   // #2863：latest.json 逐位元組只多 AppImage 那一項，asn-bridge 不進官網檔
   const before = JSON.parse(fs.readFileSync(opts.latest, 'utf8'))
   assert.equal(fs.readFileSync(path.join(opts.out, 'latest.json'), 'utf8'), mergeLinuxLatest({ latestText: JSON.stringify(before), version: V, signature: 'sig-text', url: `https://asnmessenger.web.app/update/${APP}` }).text)

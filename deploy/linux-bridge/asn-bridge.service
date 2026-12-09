@@ -1,5 +1,6 @@
 # ASN 完整模式單元範本（asn-bridge run：收發信，加上遠端開夥伴、關閉、喚醒、詳情；說明見 docs/design/LINUX-HEADLESS.md「無視窗版接上遠端開窗」）。
 # 使用方式：複製成 /etc/systemd/system/asn-bridge.service，把下面三個 <佔位> 換成實際值，再 daemon-reload、enable --now。
+# 要能從手機遠端更新：啟用之後再用管理者身分跑一次同資料夾的 move-install.sh（搬安裝位置、加上起不來就換回上一版的步驟）。
 #   <USER>      跑夥伴的 Linux 帳號（該帳號已安裝並登入 claude；不要用 root）
 #   <HOME>      該帳號的家目錄（ASN 資料夾放 <HOME>/.asn）
 #   <NODE_ID>   這台主機的節點代號
