@@ -167,7 +167,7 @@ where
 pub(crate) async fn note_answer(relay: &crate::relay::Relay, partner_id: &str, code: Option<&str>) -> bool {
     let Some(code) = code else { return false };
     let sent = crate::bridge::partner_ops::chat_note::send_chat_note(relay, partner_id, code).await;
-    sent.map_err(|why| crate::elog!("[ASN] chat-note {code}: {why}")).is_ok()
+    sent.map_err(|why| elog!("[ASN] chat-note {code}: {why}")).is_ok()
 }
 
 #[cfg(feature = "gui")]

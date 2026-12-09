@@ -2,7 +2,7 @@
 --  1. relay.chat_note_text 多收代碼：ask_*（三種）、op_failed、fail_*。清單就是白名單：後台只存這裡寫得出來的句子，
 --     呼叫端沒有任何地方可以帶文字進來。畫面那一份是 app/ui/lib/chat/chat-note.mjs，兩邊逐字相同。
 --  2. asn_relay_chat_note：簽名與權限不變。ask_* 的句子不接夥伴名字；寄出時回傳多帶那則的編號 id
---     （原因認不得時，下令的畫面用它認出同一則）。其餘和上一版相同。
+--     （原因認不得時，下令的畫面用它認出同一則）。每小時的則數上限分兩份算（換班結果、其餘）。其餘和上一版相同。
 -- 只重定義兩支函式，不改、不刪任何資料列。舊的 relay 函式與電腦端照常可用。
 -- 部署順序：先本 migration、再 relay 函式、最後發 App。
 -- 回復：supabase/rollback/20261209100000_chat_note_op_ask_down.sql
@@ -83,8 +83,10 @@ begin
     return jsonb_build_object('ok', true, 'notify', 'skipped', 'bell_topics', '[]'::jsonb);
   end if;
   perform pg_advisory_xact_lock(hashtext('chat_note:' || p_node));
+  -- 每台每小時 20 則，分兩份各算各的：換班結果（handover_*）一份，其餘（操作失敗、允許／拒絕）一份。
   if (select count(distinct coalesce(fanout_id, id)) from relay.messages
-        where from_node = p_node and kind like 'sys:%' and created_at > now() - interval '1 hour') >= 20 then
+        where from_node = p_node and kind like 'sys:%' and (kind like 'sys:handover%') = (p_code like 'handover%')
+          and created_at > now() - interval '1 hour') >= 20 then
     return jsonb_build_object('ok', true, 'notify', 'rate_limited', 'bell_topics', '[]'::jsonb);
   end if;
   v_res := public.asn_relay_send(p_node, v_name, public.asn_person_alias(v_owner), null, case when left(p_code, 4) = 'ask_' then v_text else v_name || v_text end, null, false, null, false);

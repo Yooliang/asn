@@ -1,6 +1,6 @@
 //! #3163：遠端操作失敗、詢問框允許／拒絕的小字由執行的電腦請後台記。
 //! 還原驗證：`finish` 拿掉 `noted_failure` → 前兩支紅；`note_answer` 不寄 → 詢問框那支紅；
-//! `execute_taken`／`partner_ask_choose` 拿掉 `note_answer` → 接線那支紅。
+//! 兩個詢問框入口任一個拿掉 `note_answer` → 接線那支紅。
 use super::chat_note::{ask_code, reason_code};
 use super::*;
 
@@ -44,6 +44,19 @@ async fn _3163_成功與查詢不記_舊後台不標任何東西() {
     let (res, notes, _) = remote("rename", "目標", true).await;
     assert_eq!(res["status"], "failed");
     assert!(notes.is_empty() && res.get("result").is_none(), "{res}");
+}
+
+#[tokio::test]
+async fn _3163_超過每小時額度_算沒記到() {
+    let st = Arc::new(Mutex::new(Srv { note_full: true, ..Default::default() }));
+    let r = rig_with_server(Opt::default(), st.clone());
+    let id = rig_partner(&r, "目標");
+    assert!(!crate::perm_remote::note_answer(&r.ops.relay, &id, Some("ask_allowed")).await);
+    st.lock().unwrap().ops = vec![json!({ "id": "o1", "name": "目標", "partner_id": id, "op": "rename", "new_name": "目標", "requested_by": "U1", "created_at": "t" })];
+    r.ops.pull().await;
+    let res = wait_results(&st, 1).await;
+    assert_eq!(res[0]["status"], "failed");
+    assert!(res[0].get("result").is_none(), "不標記過了，按的那台照舊自己記：{}", res[0]);
 }
 
 #[tokio::test]

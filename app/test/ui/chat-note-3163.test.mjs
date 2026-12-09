@@ -1,5 +1,5 @@
 // #3163 操作失敗與詢問框允許／拒絕的小字改由後台記。
-// 還原驗證：addBarRecord 不認 rid → 「同一件事一行」紅；ask-session 不看 noted → 詢問框那支紅；chatNoteEntry 一律接名字 → 句子那支紅。
+// 還原驗證：addBarRecord 不認 rid → 「同一件事一行」紅；ask-session 不看 noted → ask-session.test.mjs「電腦說記過了」紅；chatNoteEntry 一律接名字 → 句子那支紅。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -37,6 +37,8 @@ test('詢問框三句不接名字；失敗那行接名字；判斷哪一種和 r
 test('原因認得：本機不寫；原因不認得：本機寫完整那行、帶後台那則的編號', () => {
   const line = result => opLineNote({ op: 'rename', name: '小橘', seq: 1, view: view('rename', '臨時狀況', result) })
   assert.equal(line({ noted: true }).record, false)
+  const lost = line(undefined)   // 後台沒記到（超過每小時額度、舊版電腦）：照舊自己記一行
+  assert.deepEqual([lost.record, lost.rid], [true, undefined])
   const n = line({ note_rid: RID })
   assert.deepEqual([n.record, n.rid, n.text], [true, RID, '小橘：沒有成功：臨時狀況，再按一次就會重試'])
   const got = []
@@ -72,6 +74,4 @@ test('詢問框：電腦說記過了（noted）就帶到結果；舊電腦沒說
     await api.permReqDecide({ id: row.id, hash: row.body_hash, choiceN: 1 })
     assert.equal(resultOf(await api.permReqList(), row.id).noted, noted, `這台的框 choose 回 ${answer}`)
   }
-  const session = fs.readFileSync(new URL('../../ui/lib/notice/ask-session.mjs', import.meta.url), 'utf8')
-  assert.match(session, /if \(!r\.noted\) say\(/, '記過了不另寫本機那行')
 })
