@@ -334,7 +334,7 @@ export function usePeersSettings({ playNewVersion, noticeLog, fourthPage, openCh
     function pickLaunchVendor(v) { if (v.disabled) return; Object.assign(lch, { vendor: v.id, profile: v.profileId, piModel: '', model: '' }) }
     async function loadLaunchers() {
       lchData.error = ''
-      try { lchData.machines = machinesByNode(await mobileLaunchApi.launchers()); lchData.loaded = true } catch (e) { lchData.loaded = false; lchData.error = launchErrorText(e.message) }
+      try { lchData.machines = machinesByNode(await mobileLaunchApi.launchers()); lchData.loaded = true } catch (e) { lchData.loaded = false; lchData.error = launchErrorText(e) }
     }
     function pickLaunchDevice(node) {
       if (!launchEligibility(node, lchCtx.value).ok) return

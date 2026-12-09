@@ -125,7 +125,7 @@ test('守門：Rust 指令——電腦版只在電腦清單、手機只在手機
   const mob = /#\[cfg\(not\(desktop\)\)\]\n\s*let builder = builder\.invoke_handler\(tauri::generate_handler!\[([\s\S]*?)\]\);/.exec(lib)
   assert.match(d[1], /\brelay_partner_archive\b/); assert.doesNotMatch(d[1], /android_partner_archive/)
   assert.match(mob[1], /android::android_partner_archive/); assert.doesNotMatch(mob[1], /\brelay_partner_archive\b/, '電腦端指令不能進手機清單')
-  assert.match(relay, /pub async fn partner_archive_signed[\s\S]*?ok_or\("尚未登入，無法封存夥伴"\)\?;[\s\S]*?api_signed\("partner_archive"/)
+  assert.match(relay, /pub async fn partner_archive_signed[\s\S]*?ok_or_else\(\|\| crate::err_code::signed_out\("無法封存夥伴"\)\)\?;[\s\S]*?api_signed\("partner_archive"/)
   assert.match(read('../supabase/functions/relay/index.ts'), /action === "partner_archive"\) \? await signedUserId/)
 })
 

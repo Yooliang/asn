@@ -283,8 +283,8 @@ test('守門：手機指令清單有兩個簽章指令；沒有電腦端指令�
   const desktop = /#\[cfg\(desktop\)\]\n\s*let builder = builder\.invoke_handler\(tauri::generate_handler!\[([\s\S]*?)\]\);/.exec(lib)
   if (desktop) assert.ok(!desktop[1].includes('android_partner_op'), '電腦版不帶手機指令')
   const relay = srcModule('relay.rs')
-  assert.match(relay, /pub async fn partner_op_signed[\s\S]*?ok_or\("尚未登入，無法管理夥伴視窗"\)\?;[\s\S]*?api_signed\("partner_op"/, '沒憑證在打後台之前就回錯')
-  assert.match(relay, /pub async fn partner_ops_signed[\s\S]*?ok_or\("尚未登入，無法查詢管理操作的進度"\)\?;[\s\S]*?api_signed\("partner_ops"/)
+  assert.match(relay, /pub async fn partner_op_signed[\s\S]*?ok_or_else\(\|\| crate::err_code::signed_out\("無法管理夥伴視窗"\)\)\?;[\s\S]*?api_signed\("partner_op"/, '沒憑證在打後台之前就回錯')
+  assert.match(relay, /pub async fn partner_ops_signed[\s\S]*?ok_or_else\(\|\| crate::err_code::signed_out\("無法查詢管理操作的進度"\)\)\?;[\s\S]*?api_signed\("partner_ops"/)
   assert.match(read('..', 'supabase', 'functions', 'relay', 'index.ts'), /action === "partner_op" \|\| action === "partner_ops" \|\| action === "partner_archive"\) \? await signedUserId/)
 })
 

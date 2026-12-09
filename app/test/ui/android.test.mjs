@@ -195,8 +195,8 @@ test('手機開新夥伴：只走要本人簽章的指令；不用電腦版不�
   assert.ok(names.includes('relay_partner_list') && names.includes('relay_partner_succeed'), '接班設定（#153）也走簽章指令')
   assert.ok(!names.includes('relay_launch') && !names.includes('relay_launchers') && !names.includes('partner_launch_local'), '手機不用電腦版的（不簽章／本機開視窗）指令')
   const relay = srcModule('relay.rs')
-  assert.match(relay, /pub async fn launch_signed[\s\S]*?ok_or\("尚未登入，無法替電腦開新夥伴"\)\?;[\s\S]*?api_signed\("launch"/, '沒憑證在打後台之前就回錯')
-  assert.match(relay, /pub async fn launchers_signed[\s\S]*?ok_or\("尚未登入，無法查詢電腦的啟動設定"\)\?;[\s\S]*?api_signed\("launchers"/)
+  assert.match(relay, /pub async fn launch_signed[\s\S]*?ok_or_else\(\|\| crate::err_code::signed_out\("無法替電腦開新夥伴"\)\)\?;[\s\S]*?api_signed\("launch"/, '沒憑證在打後台之前就回錯')
+  assert.match(relay, /pub async fn launchers_signed[\s\S]*?ok_or_else\(\|\| crate::err_code::signed_out\("無法查詢電腦的啟動設定"\)\)\?;[\s\S]*?api_signed\("launchers"/)
   // 畫面：送出前一定先過 lchFormErr（不在線、沒開放、沒登入、欄位不對都在這裡擋下）
   const js = jsSource('ui/pages/m/m.js')
   const sub = /async function submitLaunch\(\) \{([\s\S]*?)\n    \}\n/.exec(js)[1]
@@ -371,7 +371,7 @@ test('手機群組對話：讀走節點金鑰、發言走要本人簽章的專�
   assert.match(post, /room_post_signed/, '發言走簽章版')
   assert.doesNotMatch(post, /\.api\(/, '發言不能繞過簽章直接打後台')
   const relay = srcModule('relay.rs')
-  assert.match(/pub async fn room_post_signed[\s\S]*?\n    \}/.exec(relay)[0], /ok_or\("尚未登入/, '沒憑證在打後台之前就回錯')
+  assert.match(/pub async fn room_post_signed[\s\S]*?\n    \}/.exec(relay)[0], /ok_or_else\(\|\| crate::err_code::signed_out\(/, '沒憑證在打後台之前就回錯')
   // 群組的讀寫經 lib/rooms/room-hub.mjs（電腦版共用）；手機在建立時指定自己的兩個指令名
   const js = jsSource('ui/pages/m/m.js'), hub = read('ui', 'lib', 'rooms/room-hub.mjs')
   assert.match(js, /readCmd: 'android_room_read'/); assert.match(js, /postCmd: 'android_room_post'/)

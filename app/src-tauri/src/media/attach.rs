@@ -257,7 +257,7 @@ pub async fn send_attachment_signed(relay: &Relay, http: &reqwest::Client, paylo
     let signed = token.map_or(false, |t| !t.is_empty());
     let mut body = if room.is_some() {
         if !signed {
-            return Err("尚未登入，無法在群組傳照片或檔案".into());
+            return Err(crate::err_code::signed_out("無法在群組傳照片或檔案"));
         }
         let mut rp = json!({ "room": room, "body": text });
         if let Some(g) = payload.get("from_agent") {

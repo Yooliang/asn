@@ -1,6 +1,7 @@
 // 「需要重新登入」提醒條（#1764）：電腦（list.html）與手機（m.html）共用這一個元件、這一份文字、這一套判斷。
 // 這台已有節點金鑰、收發信照常，但登入掉了（或選了暫時不登入）時說一次；按「知道了」先不再提，登入後又掉才會再出現。
 // 這個檔在 node 也要能載入（測試），所以不取用 Vue；元件只用 props 的物件寫法，判斷邏輯與畫面分開。
+import { isSignedOut, msgOf } from '../notice/plain-errors.mjs'
 import { ROOM_LOAD_FAIL_TEXT } from '../mobile/mobile-rooms.mjs'
 import { RELOGIN_BAR_ACTION, RELOGIN_BAR_DISMISS, RELOGIN_BAR_HINT, RELOGIN_BAR_TEXT, showReloginBar } from './login.mjs'
 
@@ -29,7 +30,7 @@ export const roomsUnsigned = r => r?.signed === false
 /** 登入已經失效（要重新登入才會好）；暫時連不上不算 */
 export const roomsLoginLost = r => r?.signed === false && (r?.reason === 'login_expired' || r?.reason === 'not_signed_in')
 /** 錯誤訊息像不像「登入失效」：後台回 401、或 Rust 回的登入已過期 */
-export const looksLikeLoginLost = msg => /\b401\b|登入已過期|請重新登入|尚未登入/.test(String(msg ?? ''))
+export const looksLikeLoginLost = e => isSignedOut(e) || /\b401\b|登入已過期|請重新登入/.test(msgOf(e))
 
 /**
  * 提醒條的狀態與觸發。觸發：收到清掉登入的事件、群組列表回報登入已失效、任何請求回 401、回到前景；平常每分鐘也看一次。
@@ -86,7 +87,7 @@ export function createReloginWatch({ status, hub = null, canSkipLogin, reactive 
       return Promise.resolve(st.show)
     },
     /** 任何請求失敗：像登入失效（401…）就立刻再查一次 */
-    noteError: e => (looksLikeLoginLost(e?.message ?? e) ? refresh({ force: true }) : Promise.resolve(st.show)),
+    noteError: e => (looksLikeLoginLost(e) ? refresh({ force: true }) : Promise.resolve(st.show)),
     /** 回到前景（手機不能只在開 App 時查一次） */
     onForeground: () => refresh(),
     /** 掛上事件（重複呼叫先退訂舊的）；收不到事件不影響其他觸發 */

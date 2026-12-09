@@ -18,7 +18,6 @@ const ERR = [
   ['bad_choice', '選的項目不在這筆請求的選項裡'],
   ['busy', '這個終端還有一筆請求在處理中'],
   ['rate_limited', '請求太多次了，請稍後再試'],
-  ['尚未登入', '請先登入再確認'],
   ['unauthorized', '請先登入再確認'],
 ]
 export const errorText = makeErrorText(ERR)

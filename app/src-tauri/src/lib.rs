@@ -14,6 +14,7 @@ mod elog;
 mod cell_macros;
 mod settings;
 // ---- 手機與電腦都有的模組 ----
+#[path = "util/err_code.rs"] mod err_code;
 #[path = "accounts/account.rs"] #[cfg(feature = "gui")]
 mod account;
 #[path = "paths/appdir.rs"] mod appdir;
