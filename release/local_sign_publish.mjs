@@ -26,6 +26,7 @@ import { linuxSignPublish } from './linux_publish.mjs'
 import { makeAsnCli, asnCliFail, formatPostFailedMarker } from './asn_cli.mjs'
 import { onlineAheadOfMain } from './abort_notice.mjs'
 import { EXIT_HEAD_BEHIND } from './auto_publish_core.mjs'
+import { StepError, bad, trimmed } from './linux_latest_lib.mjs'
 
 export const WORKFLOW = '.github/workflows/asn-release.yml'
 // asn-installer-signed：#2024 起 CI 的 desktop-sign 會多產這一包（GitHub 上簽好的安裝檔）。這裡只允許它存在、不使用，
@@ -38,10 +39,6 @@ export const isAllowedArtifact = name => ARTIFACT_WHITELIST.includes(name) || AR
 export const SITE_FILES = ['site/public/update/latest.json', 'site/public/index.html']
 export const SITE_BASE = SHARED_SITE_BASE
 const FIREBASE_PROJECT = 'asnmessenger'
-
-class StepError extends Error {}
-const bad = msg => { throw new StepError(msg) }
-const first = s => String(s ?? '').trim()
 
 export const compareVersions = sharedCompareVersions // 與 CI 版共用（site_files.mjs）
 
@@ -105,7 +102,7 @@ export async function localSignPublish(opts, deps) {
   }
   const gitOk = args => { try { git(args); return true } catch { return false } }
   const showAt = (ref, rel) => git(['show', `${ref}:${rel}`])
-  const blobOf = (ref, rel) => { try { return first(git(['rev-parse', `${ref}:${rel}`])) } catch { return '' } }
+  const blobOf = (ref, rel) => { try { return trimmed(git(['rev-parse', `${ref}:${rel}`])) } catch { return '' } }
 
   const post = async text => {
     if (dryRun) return
@@ -117,25 +114,25 @@ export async function localSignPublish(opts, deps) {
   try {
     // ---- 0 起手檢查
     await step(0, '起手檢查', async () => {
-      if (first(git(['rev-parse', '--is-shallow-repository'])) !== 'false') bad('這是淺複製（shallow clone），git 歷史不完整：改用完整複製再跑')
+      if (trimmed(git(['rev-parse', '--is-shallow-repository'])) !== 'false') bad('這是淺複製（shallow clone），git 歷史不完整：改用完整複製再跑')
       let hist = ''
-      try { hist = first(git(['log', '-n1', '--format=%H', '--', 'site/'])) } catch { hist = '' }
+      try { hist = trimmed(git(['log', '-n1', '--format=%H', '--', 'site/'])) } catch { hist = '' }
       if (!hist) bad('讀不到 site/ 的 git 歷史（git log -- site/ 失敗或沒有結果）：官網部署前檢查會靜默當成沒歷史，不繼續')
       if (!dryRun && !room) bad('沒有群組代號：用 --room 或環境變數 ASN_RELEASE_ROOM（失敗與完成都要貼群組）')
       git(['fetch', 'origin', 'main', '--tags', '--quiet'])
-      S.tagSha = first(git(['rev-parse', `${tag}^{commit}`]))
+      S.tagSha = trimmed(git(['rev-parse', `${tag}^{commit}`]))
       if (!/^[0-9a-f]{40}$/.test(S.tagSha)) bad(`讀不到標籤 ${tag} 的 commit`)
-      const head = first(git(['rev-parse', 'HEAD']))
+      const head = trimmed(git(['rev-parse', 'HEAD']))
       if (head !== S.tagSha) bad(`HEAD（${head.slice(0, 8)}）不是標籤 ${tag} 的 commit（${S.tagSha.slice(0, 8)}）：先切到標籤那個 commit`)
       const dirty = git(['status', '--porcelain']).split('\n').map(l => l.trimEnd()).filter(Boolean).map(l => l.slice(3).replace(/^"|"$/g, '')).filter(p => !SITE_FILES.includes(p))
       if (dirty.length) bad(`工作樹除了兩個網站檔以外不乾淨：${dirty.slice(0, 5).join('、')}${dirty.length > 5 ? ' 等' : ''}`)
-      if (!first(git(['branch', '-r', '--contains', S.tagSha]))) bad(`標籤 ${tag} 的 commit 還沒推上 origin`)
-      S.originMain = first(git(['rev-parse', 'origin/main']))
+      if (!trimmed(git(['branch', '-r', '--contains', S.tagSha]))) bad(`標籤 ${tag} 的 commit 還沒推上 origin`)
+      S.originMain = trimmed(git(['rev-parse', 'origin/main']))
       try { gh(['auth', 'status']) } catch { bad('gh 沒有登入（gh auth status 失敗）') }
       const verFile = fsx.readFileSync(path.join(repoRoot, 'release', 'FIREBASE_TOOLS_VERSION'), 'utf8')
       S.firebaseVersion = verFile.split(/\r?\n/).map(l => l.trim()).find(l => l && !l.startsWith('#'))
       if (!/^\d+\.\d+\.\d+$/.test(S.firebaseVersion ?? '')) bad('release/FIREBASE_TOOLS_VERSION 讀不到固定版本（x.y.z）')
-      const who = first(await firebase({ version: S.firebaseVersion, args: ['login:list'], cwd: path.join(repoRoot, 'site') }))
+      const who = trimmed(await firebase({ version: S.firebaseVersion, args: ['login:list'], cwd: path.join(repoRoot, 'site') }))
       if (!who || /no authorized accounts/i.test(who)) bad('firebase 沒有登入（firebase login:list 沒有帳號）')
       const k = await signer.check()
       if (!k?.ok) bad('簽章金鑰檔不在或是空的（只檢查存在與大小）')
@@ -379,7 +376,7 @@ export async function localSignPublish(opts, deps) {
       const MAX_TRIES = 3
       for (let attempt = 1; attempt <= MAX_TRIES; attempt++) {
         git(['fetch', 'origin', 'main', '--quiet'])
-        const base = first(git(['rev-parse', 'origin/main']))
+        const base = trimmed(git(['rev-parse', 'origin/main']))
         if (!/^[0-9a-f]{40}$/.test(base)) bad('讀不到最新 origin/main 的 commit')
         for (const f of SITE_FILES) {
           const onTag = blobOf(tag, f), onMain = blobOf(base, f)
@@ -397,7 +394,7 @@ export async function localSignPublish(opts, deps) {
           git(['-C', wt, 'add', '--', ...SITE_FILES])
           if (!git(['-C', wt, 'diff', '--cached', '--name-only']).trim()) { log('最新 origin/main 上的兩個網站檔已是這次的內容，不需要提交'); return }
           git(['-C', wt, 'commit', '-m', `發版 v${version}：更新 latest.json 與首頁下載連結`, '--', ...SITE_FILES])
-          sha = first(git(['-C', wt, 'rev-parse', 'HEAD']))
+          sha = trimmed(git(['-C', wt, 'rev-parse', 'HEAD']))
         } finally {
           try { git(['worktree', 'remove', '--force', wt]) } catch { log(`暫存 worktree 沒清掉：${wt}（可手動 git worktree remove）`) }
         }
