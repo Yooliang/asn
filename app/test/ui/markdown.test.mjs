@@ -159,3 +159,14 @@ test('守門：Markdown 模組不碰網路、不用 innerHTML／eval、不支援
 test('守門：樣式（電腦＋手機）有 Markdown 區塊；程式碼與表格可橫捲', () => {
   assert.match(fs.readFileSync(path.join(UI, 'themes/base/mobile.css'), 'utf8'), /\.m-chat \.msg \.m-body\.md-on/)
 })
+
+test('#3145：網址緊接全形括號、全形標點時，連結不把後面的中文吃進去', async () => {
+  const { renderMarkdown } = await import('../../ui/lib/chat/markdown.mjs')
+  const hrefs = text => [...renderMarkdown(text).matchAll(/href="([^"]*)"/g)].map(m => m[1])
+  for (const tail of ['（胡某，Win11', '，Win11', '。然後', '「備註」', '：說明', '）']) {
+    assert.deepEqual(hrefs(`https://a.workers.dev${tail}`), ['https://a.workers.dev'], tail)
+  }
+  assert.deepEqual(hrefs('(見 https://a.dev/x)'), ['https://a.dev/x'])
+  assert.deepEqual(hrefs('https://a.dev/wiki/A_(b)'), ['https://a.dev/wiki/A_(b)'])
+  assert.deepEqual(hrefs('https://a.dev/中文頁'), ['https://a.dev/中文頁'])
+})

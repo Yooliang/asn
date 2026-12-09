@@ -43,11 +43,15 @@ const spend = cells => {
   if (cellsLeft < 0 || Date.now() > deadline) throw new RangeError('內容太多，改用純文字')
 }
 
+// 裸網址的唯一寫法（念訊息時拿掉網址也用它）：空白、少數符號與全形標點就停，中文字本身不停（中文網域、中文路徑）
+export const BARE_URL = /https?:\/\/[^\s<>\"'`\\\u2018-\u201F\u2014\u2026\u3000-\u303F\uFF00-\uFF0F\uFF1A-\uFF20\uFF3B-\uFF40\uFF5B-\uFF65]+/i
+const AT_URL = new RegExp(`^${BARE_URL.source}`, 'i')
+
 function trimUrl(u) {
   // 去掉句尾標點與不成對的右括號
   for (;;) {
     const last = u[u.length - 1]
-    if (/[.,;:!?'"。，、；：！？）」』】》]/.test(last ?? '') && !(last === ')' && (u.match(/\(/g) || []).length >= (u.match(/\)/g) || []).length)) u = u.slice(0, -1)
+    if (/[.,;:!?'")]/.test(last ?? '') && !(last === ')' && (u.match(/\(/g) || []).length >= (u.match(/\)/g) || []).length)) u = u.slice(0, -1)
     else break
   }
   return u
@@ -99,7 +103,7 @@ function inline(s, depth = 0) {
     }
     // 裸網址
     if ((c === 'h' || c === 'H') && !isWord(s[i - 1])) {
-      const m = /^https?:\/\/[^\s<>"'`\\]+/i.exec(s.slice(i, i + 2100))
+      const m = AT_URL.exec(s.slice(i, i + 2100))
       if (m) {
         const u = trimUrl(m[0])
         if (u.length > 8 && linkOf(u)) { flush(); out += aTag(u, esc(u)); i += u.length; continue }
