@@ -19,8 +19,10 @@ import { chatStateIn } from '../../lib/notice/ask-box.mjs'
 import { claudeLoginLostEither, claudeQuotaOutFromRoster } from '../../lib/account/account-roster.mjs'
 import { createReplaceFlow, newReplaceState, syncAfterReplace } from '../../lib/device/device-replace.mjs'
 import {
-  authApi, cloudApi, deviceReplaceApi, makeFpShowApi, mobileLaunchApi, mobileSiteApi, openLink
+  authApi, cloudApi, deviceReplaceApi, makeFpShowApi, mobileSiteApi, openLink
 } from '../../lib/core/tauri.mjs'
+import { transportsFor } from '../../shells/transports.mjs'
+const { launch: mobileLaunchApi } = transportsFor(capsAndroid)   // 啟動夥伴：依能力表挑傳輸（#3185）
 import { deviceNameError, unnamedLabelOf } from '../../lib/device/device-known.mjs'
 import {
   TEXT as KNOWN_TEXT, errorText as knownErrorText, knownPeers,

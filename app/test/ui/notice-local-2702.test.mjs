@@ -472,7 +472,7 @@ test('_2702_操作進行中仍在狀態列_只有失敗搬走', async () => {
   assert.equal(currentResult().text, '', '成功不走失敗提示')
 })
 test('_2702_守門_兩個操作入口都帶結果提示的位置_手機不帶；對話開著時失敗改留在底部那一條（只有名單頁不帶 failInBar）', () => {
-  assert.match(read('ui/pages/list/buddy-menu.mjs'), /createOpRunner\(\{ api: transport, state: opRun, failAt: 'list'/)
+  assert.match(read('ui/pages/list/buddy-menu.mjs'), /createOpRunner\(\{ api: opsApi, state: opRun, failAt: 'list'/)
   assert.doesNotMatch(read('ui/pages/list/buddy-menu.mjs'), /failInBar/, '名單頁沒有那一條，失敗仍走結果提示')
   assert.match(read('ui/lib/chat/actionbar.mjs'), /createOpRunner\(\{ api: props\.api, state: opRun, failAt: 'chat', failInBar: \(\) => props\.opLine === true && props\.active !== false \}\)/)
   assert.doesNotMatch(read('ui/pages/m/use-ops-requests.mjs'), /failAt/)
