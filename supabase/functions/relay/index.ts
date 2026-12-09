@@ -530,6 +530,18 @@ async function handle(req: Request): Promise<Response> {
     for (const t of new Set<string>((Array.isArray(data?.bell_topics) ? data.bell_topics : []).filter((t: unknown): t is string => typeof t === "string" && t.length > 0))) await ring(t);
     return json(200, { ok: true, notify: data?.notify ?? "skipped" });
   }
+  // 電腦版 ASN 意外關閉後重新開啟（#3220）：通知本人一次。不收任何參數：節點取自金鑰，文字固定在資料庫函式，同一台每小時最多 2 則
+  if (action === "app_crash_notice" && req.method === "POST") {
+    const { data, error } = await db.rpc("asn_relay_app_crash_notice", { p_node: me.id });
+    if (error) { console.error(error); return json(500, { error: "internal" }); }
+    if (data?.error === "forbidden") return json(403, { error: "forbidden" });
+    if (data?.error) return json(400, { error: data.error });
+    for (const t of new Set<string>((Array.isArray(data?.bell_topics) ? data.bell_topics : []).filter((t: unknown): t is string => typeof t === "string" && t.length > 0))) await ring(t);
+    // 電腦當機時手機多半沒開 App：通知真的寄出了才推；沿用「夥伴在等你」那一種推播（固定文字「ASN 有新訊息」，同一個每台 60 秒一則的名額、手機在前景時不推），收件人＝金鑰所屬節點的擁有者（伺服器端查）
+    // 電腦當機時手機多半沒開 App：通知真的寄出了才推；沿用「夥伴在等你」那一種推播（固定文字「ASN 有新訊息」，同一個每台 60 秒一則的名額、手機在前景時不推），收件人＝金鑰所屬節點的擁有者（伺服器端查）
+    if (data?.notify === "sent") signal.background(notifyPush({ rpc: async (fn, args) => await db.rpc(fn, args), fcm }, "waiting", me.id, null));
+    return json(200, { ok: true, notify: data?.notify ?? "skipped" });
+  }
   if (action === "mux_down_notice" && req.method === "POST") {
     const p = parseMuxDownNotice(await req.json().catch(() => null));
     if (!p) return json(400, { error: "bad_request" });
