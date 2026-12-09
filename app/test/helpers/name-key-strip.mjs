@@ -119,3 +119,58 @@ export function stripHtmlComments(text) {
   const noHtml = text.replace(/<!--[\s\S]*?-->/g, blank)
   return noHtml.replace(/(<script\b[^>]*>)([\s\S]*?)(<\/script>)/gi, (_, open, body, close) => open + stripSlashComments(body) + close)
 }
+
+export function stripCssComments(text) {
+  let out = ''
+  let i = 0
+  while (i < text.length) {
+    const c = text[i]
+    if (c === '/' && text[i + 1] === '*') {
+      const j = text.indexOf('*/', i + 2)
+      const end = j < 0 ? text.length : j + 2
+      out += blank(text.slice(i, end))
+      i = end
+    } else if (c === '"' || c === "'") {
+      const end = quotedEnd(text, i)
+      out += text.slice(i, end)
+      i = end
+    } else {
+      out += c
+      i++
+    }
+  }
+  return out
+}
+
+export const stripXmlComments = text => text.replace(/<!--[\s\S]*?-->/g, blank)
+
+export const stripHtmlStyleComments = text =>
+  text.replace(/(<style\b[^>]*>)([\s\S]*?)(<\/style>)/gi, (_, open, body, close) => open + stripCssComments(body) + close)
+
+const HASH_WORD_START = new Set([' ', '\t', ';', '|', '&', '('])
+
+function stripHashLine(line, kind) {
+  let quote = ''
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i]
+    if (quote) {
+      if (c === '\\' && quote === '"') i++
+      else if (c === quote) quote = ''
+    } else if (c === '"' || c === "'") quote = c
+    else if (c === '\\' && kind === 'sh') i++
+    else if (c === '#') {
+      const prev = line[i - 1] ?? ' '
+      const starts = kind === 'sh' ? HASH_WORD_START.has(prev) : kind === 'yml' ? /\s/.test(prev) : true
+      if (starts) return line.slice(0, i) + blank(line.slice(i))
+    }
+  }
+  return line
+}
+
+export function stripHashComments(text, kind = 'yml') {
+  if (kind === 'props' || kind === 'unit') {
+    const leaders = kind === 'props' ? '#!' : '#;'
+    return text.split('\n').map(line => (leaders.includes(line.trimStart()[0] ?? '') ? blank(line) : line)).join('\n')
+  }
+  return text.split('\n').map(line => stripHashLine(line, kind)).join('\n')
+}
