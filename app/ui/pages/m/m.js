@@ -111,7 +111,7 @@ const app = createApp({
       tabHasDot, emptyText, avOf, avById, meAv, chatFriend, chatEmptyText, chatPlate, chatPaneEl,
       chatOffline, lineChat, offlineOpen, closeOffline, toggleOffline, onPhotoViewer, headTerm,
       toggleHeadTerm, chatLog, openMember, pickOffline, openRoom, openChat, openDeviceBuddy, chatBack, loadOlder, noticeChat, noticeLog,
-      back, fourthPage, fourthTitle, tabIconOf, tabLabel, closePage, openBanner, bannerHandover, callApi,
+      back, fourthPage, fourthTitle, tabIconOf, tabLabel, openBanner, bannerHandover, callApi,
       dictApi, onCallState, sendTo, nudgeTo, addBarRecord, sendAttachTo, bindLate: bindLate1
     } = useChats()
     const {
@@ -130,18 +130,18 @@ const app = createApp({
       lchCanNext, nextLaunch, closeLaunch, bindLate: bindLate2,
       advVendor, isAdvanced, advancedLayout, openAdvanced, ADVANCED_TEXT
     } = usePeersSettings({ playNewVersion, noticeLog, fourthPage, openChat })
-    bindLate1({ rel, cloudSt, askBeforeLeave, loadLaunchers, openLaunch, lchStep2, lchTitle })
+    bindLate1({ rel, cloudSt, loadLaunchers, openLaunch, lchStep2, lchTitle })
     const {
       acctKeys, acctSw, acctMy, acctAllDevs, acctDevs, joined, removedBlock, acctRowLine, deviceListLayout,
       peerBlockedLayout, deviceDetailLayout, acctRowFp, acctRowBlocked, curKnown, acctTitle, acctHead,
-      acctCur, acctCanRemove, acctCanShowBack, acctRep, acctView, acctConfirm, openAcct, openAcctDevice,
-      openAcctInfo, setAcctTab, acctCanSwitchTo, acctSwitchOn, acctDevRows, acctLoginLostOf,
+      acctCur, acctCanRemove, acctCanShowBack, acctRep, openAcct,
+      openAcctInfo, setAcctTab, acctCanSwitchTo, acctDevRows, acctLoginLostOf,
       acctLoginNotices, acctLoginTargets, acctLoginPress, acctReloginPress, acctCurLost, acctDevPress,
       acctRowResult, setupSt, setupAsk, reloginDrawer, setupNo, setupYes, setupClose, guideNode,
       guideRowList, guideOn, guideReshow, guideHintView, setGuideHidden, guideSite, guideAct, loginSt,
       loginOpenPage, loginAsk, loginNo, loginYes, loginClose, acctBackToList, acctShowBack, acctAskRemove,
       acctRemoveText, acctRemoveNow, acctRestore, acctDrag, acctMove, gripDown, gripMove, gripUp, gripKey,
-      startAcctSwitch, acctBackToPick, submitAcct, acctRoster, bindLate: bindLate3
+      acctBackToPick, acctRoster, bindLate: bindLate3
     } = useAccountSwitch({
       groups, back, fourthPage, kp, loadKnown, reaccept, dn, vp, replaceFlow, openLoginPage, askBeforeLeave,
       lchData, lchCtx, loadLaunchers, openLaunch
@@ -332,7 +332,7 @@ const app = createApp({
       onboard, onboardApi, finishOnboard, ONBOARD_TEXT, acct, nameDraft, nameErr, commitName, wakeDraft, wakeErr, commitWake,
       autoOn: autoContinue.on, autoBusy: autoContinue.busy, autoMsg: autoContinue.msg, toggleAuto: autoContinue.toggle,
       screen, fatal, login, loginNote, PROVIDERS, canStart, startLogin, cancelLogin, reloginBar, LOGIN_NOT_SAVED_TEXT, LOGIN_NOT_SAVED_ACTION, LOGIN_NOT_SAVED_DISMISS, dismissNotSaved, dismissReloginBar, goLogin, backFromLogin,
-      pf, sw, pagerStyle, pagerMoved, indicator, swipeStart, swipeMove, swipeEnd, goTab, tabs, curTab, pages, TAB_LABEL, tabLabel, fourthPage, pageSlot, fourthTitle, closePage, myName, meForChat, lastOf,
+      pf, sw, pagerStyle, pagerMoved, indicator, swipeStart, swipeMove, swipeEnd, goTab, tabs, curTab, pages, TAB_LABEL, tabLabel, fourthPage, pageSlot, fourthTitle, myName, meForChat, lastOf,
       pushView: computed(() => pushSettingView(pushSt.state, prefs.push)), notifyList, notifyLayout, setNotifyPref, lookList, lookLayout, setSkin, fixedLook, setPush: on => { prefs.push = on === true; if (on === true) push?.enable(); else void push?.disable() },
       listTimeText, nav, me, prefs, conn, localNotices, dismissLocalNotice, query, collapsed, groups, unreadTotal, emptyText, MY_STATUS: MY_STATUS_OPTIONS, friendStatusText, headTone, CONN_LABEL, info, banner, shake, refreshing,
       sec, SECRET_TEXT, secCountdown, answerSecret, laterSecret, secOpenPage, loginOpenPage,
@@ -341,7 +341,7 @@ const app = createApp({
       peerBlockedLayout, caps, KNOWN_TEXT, IDENTITY_TEXT, ACTION_TEXT, phoneFpMark, NAME_MAX, kp, forgetKnown, reaccept, reacceptAsk, reacceptNo, reacceptYes, dn, dnBad, dnHint, devRenameStart, devRenameCancel, devRenameSave, removedBlock, acctRowLine, joined, curKnown, openAcctInfo, vp, peerStrip, onRemoteStarted, onRemoteEnded, openPeerSheet, closePeerSheet, choosePeer, openMethodSheet, closeMethodSheet, confirmKnown, methodPickInstead, scanPeer, peerSheetTitle, peerSheetBody, fs, FP_SHOW_TEXT, fpShowStart, fpShowRetry, fpShowEnd, fpShowScan,
       usageAccount, usageSheetView, usageMenuShown, openUsage, closeUsage, pickUsage, recalcUsage, sinceUsage, usageSinceApi, usageBar, setUsageBar, USAGE_TEXT, urlsSheetView, openUrls, closeUrls, pickUrlsRow, URLS_TEXT, avOf, avById, meAv, chatFriend, chatEmptyText, chatPlate, chatPaneEl, onPhotoViewer, headTerm, toggleHeadTerm, headWake, chatOffline, lineChat, offlineOpen, toggleOffline, closeOffline, chatLog, opsItems, opsRows, opsView, opsAcp, opsAcpNote, opsAcpReading, opsAcpCanRetry, opsAcpRetryLabel, reloadOpsAcp, ops, opsText, opsTitle, opsModels, opsModelNote, opsIsPi, opsPiNote, opsPiChoices, opsBanner, openOps, pickOp, submitOp, retryInfo, OP_PROGRESS_TEXT, holdRun, releaseRun, setArchived, photoApi, emo, groupHeading, statusNote,
       GUIDE_TEXT, guideNode, guideOn, guideReshow, guideRowList, guideHintView, setGuideHidden, guideAct, guideSite,
-      setupSt, setupAsk, setupNo, setupYes, setupClose, SETUP_TEXT, reloginDrawer, acctCurLost, loginSt, loginAsk, loginNo, loginYes, loginClose, LOGIN_TEXT, LOGIN_VENDORS, acctSw, setAcctTab, acctSwitchOn, acctCanSwitchTo, ACCT_TABS, acctSwitchTargets: (vendor, a) => acctSwitchTargetsOf(acctDevs.value, vendor, a, info.node), acctDevRows, acctLoginTargets, acctLoginPress, acctLoginLostOf, acctLoginNotices, acctReloginPress, LOGIN_LOST_TEXT, acctDevPress, acctRowResult, usedOnText, ROSTER_TEXT, acctMy, acctDevs, acctCanRemove, acctCanShowBack, acctDrag, acctShowBack, acctAskRemove, acctRemoveText, acctRemoveNow, acctRestore, acctBackToList, openAcctDevice, gripDown, gripMove, gripUp, gripKey, acctMove, DEVICE_TEXT, acctCur, acctRep, acctView, acctConfirm, ACCT_TEXT, acctTitle, acctHead, acctKeys, openAcct, startAcctSwitch, acctBackToPick, submitAcct, PLAN_UNKNOWN, INCOMPLETE_LABEL, INCOMPLETE_REASON, LOGIN_FAILED_LABEL, CURRENT_LABEL, CURRENT_FAILED_ARIA,
+      setupSt, setupAsk, setupNo, setupYes, setupClose, SETUP_TEXT, reloginDrawer, acctCurLost, loginSt, loginAsk, loginNo, loginYes, loginClose, LOGIN_TEXT, LOGIN_VENDORS, acctSw, setAcctTab, acctCanSwitchTo, ACCT_TABS, acctSwitchTargets: (vendor, a) => acctSwitchTargetsOf(acctDevs.value, vendor, a, info.node), acctDevRows, acctLoginTargets, acctLoginPress, acctLoginLostOf, acctLoginNotices, acctReloginPress, LOGIN_LOST_TEXT, acctDevPress, acctRowResult, usedOnText, ROSTER_TEXT, acctMy, acctDevs, acctCanRemove, acctCanShowBack, acctDrag, acctShowBack, acctAskRemove, acctRemoveText, acctRemoveNow, acctRestore, acctBackToList, gripDown, gripMove, gripUp, gripKey, acctMove, DEVICE_TEXT, acctCur, acctRep, ACCT_TEXT, acctTitle, acctHead, acctKeys, openAcct, acctBackToPick,PLAN_UNKNOWN, INCOMPLETE_LABEL, INCOMPLETE_REASON, LOGIN_FAILED_LABEL, CURRENT_LABEL, CURRENT_FAILED_ARIA,
       PARTNER_NAME_MAX, lch, lchData, lchDevices, lchElig, lchFormErr, lchChoices, lchVendors, lchRow, lchAuto, lchPi, lchModel, reloadLchModels, pickLaunchVendor, PI_REMOTE_VERSION_NOTE, lchStep2, lchTitle, lchCanNext, nextLaunch, closeLaunch, openLaunch, pickLaunchDevice, submitLaunch, openLaunched,
       openMember, pickOffline, topGroups, rowPressOf, opsClickGuard, isChatPinned, opsTargetId, opsPinLabel, pickPin, unreadRows, unreadShown, UNREAD_GROUP_KEY, UNREAD_GROUP_LABEL, plusOpen, pickPlus, rooms, roomRows, roomsNote, roomsErr, roomsLoaded, refreshRooms, roomNote, openRoom, ROOM_GROUP_KEY, ROOM_GROUP_LABEL, roomEmptyText, groupFlow, groupItems, pickGroup, chatCards, decideCard, guides, guideOpen, openGuides, openGuide, about, openAboutLink, aboutLayout, aboutLogViewer, GUIDE_ENTRY_LABEL, GUIDE_ENTRY_SUB,
       leaveAsk, answerLeave, LEAVE_ASK_TEXT, leaveText,

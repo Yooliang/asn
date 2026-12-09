@@ -168,7 +168,7 @@ test('接線守門：先確認才送出、送出只在「確認安裝」、離�
   const yes = js.slice(js.indexOf('const setupYes'), js.indexOf('const setupClose'))
   assert.ok(yes.includes("if (setupSt.stage !== 'confirm') return") && yes.includes('mobileSetupApi.remoteRequest(node, false)'), '送出只在確認階段')
   assert.match(js, /setInterval\(\(\) => void setupPoll\(\), SETUP_POLL_MS\)/)
-  assert.match(js, /acctToken\+\+; acctEpoch\+\+; setupReset\(\)/, '離開設備頁就停止輪詢')
+  assert.match(js, /acctEpoch\+\+; setupReset\(\)/, '離開設備頁就停止輪詢')
   assert.match(js, /if \(row\.action === 'install'\) setupAsk\(d\.key\)/, '「安裝並登入」只從新電腦引導卡進確認（#1860：詳情沒有帳號區了）')
   const phone = lib.slice(lib.indexOf('#[cfg(not(desktop))]'), lib.indexOf('let builder = builder\n        .setup'))
   assert.ok(phone.includes('account::setup_remote_request') && phone.includes('account::setup_remote_status'), '手機的指令清單要有')

@@ -1,9 +1,9 @@
 // 手機「選項」整頁改成電腦版同款的「設備與帳號」（10-24）：橫向設備頁籤 → 廠商卡片 → 帳號列。
-// 資料用電腦版同一份整理函式（device-tree），手機只補它拿不到的差異；切換流程（確認 → 送出 → 進度）沿用 mobile-acct.mjs。
+// 資料用電腦版同一份整理函式（device-tree），手機只補它拿不到的差異；切換在帳號卡的設備列，結果原位顯示。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { acctPageTitle, acctClaudeRemote, acctDeviceTree, acctNeedsLoad, acctPickDevice, acctReportOf, acctSheetView } from '../../ui/lib/mobile/mobile-acct.mjs'
+import { acctPageTitle, acctDeviceTree, acctNeedsLoad, acctPickDevice, acctReportOf } from '../../ui/lib/mobile/mobile-acct.mjs'
 import { buildDeviceTree } from '../../ui/lib/device/device-tree.mjs'
 import { tabLabel } from '../../ui/lib/mobile/mobile.mjs'
 import { PAGE_TAB, acctPage } from '../../ui/lib/mobile/mobile-fourth.mjs'
@@ -70,12 +70,7 @@ test('預設選哪個頁籤：指定的設備優先；指定不到選第一台�
   assert.equal(acctNeedsLoad(null), false)
 })
 
-test('Claude 的確認畫面資料：只取 Claude 帳號交給既有的 acctSheetView', () => {
-  const r = acctClaudeRemote(REPORTS[W])
-  assert.deepEqual(r.list.map(a => a.email), ['w1@x.test', 'w2@x.test'])
-  const v = acctSheetView(r, 'w2@x.test')
-  assert.equal(v.pickEmail, 'w2@x.test'); assert.equal(v.canPick, true); assert.equal(v.currentEmail, 'w1@x.test')
-  assert.deepEqual(acctClaudeRemote(undefined).list, [])
+test('還沒讀到或正在讀的回報不當成資料', () => {
   assert.equal(acctReportOf(undefined), undefined)
   assert.equal(acctReportOf({ ...REPORTS[W], loading: true }), undefined)
   assert.equal(acctReportOf({ ...REPORTS[W], msg: '壞了' }).error, '壞了')
@@ -99,9 +94,7 @@ test('整頁畫面接線（細部頁）：廠商卡片、帳號列、虛線未�
   assert.doesNotMatch(pane, /acctLines|acctCardGo/, '#1860：設備頁沒有帳號行，也沒有點進帳號頁的跳轉')
   assert.match(pane, /<asn-account-card[^>]*layout="stack"/, '#2698：帳號頁的卡片是共用的帳號卡元件（手機版面 stack），「使用中」只在設備列的鈕上')
   assert.match(pane, /class="m-dv-body" :class="{ off:/, '新電腦引導卡與確認／進度的容器')
-  assert.doesNotMatch(pane, /@click="startAcctSwitch\(a\.email\)"/, '#2111 ⑦：設備頁沒有切換鈕（切換只在帳號頁的設備列）')
-  assert.match(pane, /acctSw\.phase === 'confirm'/)
-  assert.match(pane, /submitAcct/)
+  assert.doesNotMatch(pane, /acctSw\.phase === 'confirm'|submitAcct|acctSw\.view/, '#3063：沒有另一套確認頁與進度頁，切換只在帳號頁的設備列')
   assert.doesNotMatch(pane, /acctSections|ACCT_TEXT\.title\(/)
   assert.equal(acctPageTitle('devices'), '設備')
   assert.equal(acctPageTitle('accounts'), '帳號')
@@ -121,14 +114,11 @@ test('整頁畫面接線（細部頁）：廠商卡片、帳號列、虛線未�
   assert.match(read('ui', 'lib', 'mobile/mobile.mjs'), /SWIPE_BLOCK_SELECTOR = '[^']*\.m-dv-grip/, '拖排序把手時不能被分頁手勢搶走')
 })
 
-test('流程行為：點「切換」＝選好帳號進確認畫面；從夥伴列表進來直接開那台的細部頁；導覽與分頁標籤維持', () => {
+test('流程行為：從夥伴列表進來直接開那台的細部頁；切換走設備列；導覽與分頁標籤維持', () => {
   const js = jsSource('ui/pages/m/m.js')
   assert.match(js, /async function openAcctNow\(g\)[\s\S]*?acctSw\.node = g\.node/, '直接開點進來的那台設備')
   assert.match(js, /const openAcct = g => askBeforeLeave\(acctPage\(\), \(\) => void openAcctNow\(g\)\)/, '開新夥伴第 2 步還沒送出時先問一句')
-  assert.match(js, /function startAcctSwitch\(email\)[\s\S]*?acctSw\.phase = 'confirm'/)
-  assert.match(js, /acctView\.value\.canPick/, '進確認前仍檢查能不能切換')
-  assert.match(js, /if \(acctSw\.phase !== 'confirm' \|\| !acctView\.value\.pickEmail \|\| !acctCanSwitchTo\(acctCur\.value\?\.key\)\) return/, '一定先看過確認畫面才送（也不能送到這支手機自己，#930）')
-  assert.match(js, /acctSw\.phase = 'run'\n[\s\S]{0,200}const v = await runAcctSwitch\(acctTransport, node, email, \{ onUpdate: viewUpdater\(acctSw, token, \(\) => acctToken\), cancelled: \(\) => run !== acctRunSeq \}\)/, '送出後進進度畫面；離開畫面後照樣等結果（只有送出新的切換才停）')
+  assert.match(js, /run: async note => \{ const v = await runAcctSwitch\(acctTransport, b\.node, email,/, '設備列的「切換」送出並等結果')
   assert.match(js, /acctList: node => mobileAccountApi\.list\(node\)/)
   assert.match(js, /fourthNav\.openPage\(acctPage\(acctSw\.node\)\)/, '當內頁打開（#461；蓋在進來的那個分頁上）')
   assert.equal(pageTitle(acctPage()), '設備', '內頁標題（分頁列照樣標著底下那一格）')

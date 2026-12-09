@@ -358,7 +358,6 @@ test('#2425 第 5 處 手機釘選滿與其餘 showToast 呼叫端：全部改�
   const src = jsSource('ui/pages/m/m.js')
   assert.match(src, /else showResult\('fail', r\.text\)/, '釘選滿')
   assert.match(src, /if \(cloudSt\.msg\) showResult\('fail', cloudSt\.msg\)/, '離開雲端頁的提示')
-  assert.match(src, /showResult\(v\.phase === 'done' \? 'ok' : 'fail', acctResultToast\(v, \{ label, email \}\)\)/, '切換帳號結果：成功 ok、其餘 fail')
   assert.match(src, /notify: notifyResult \}\); await alignDeviceName\(invoke, \{ info, core, me \}, notifyResult\)/, '設備名補送與對齊')
   assert.match(src, /window_rename_failed: r\.windowRenameFailed \}, notifyResult\)/, '改自己這支手機的名字')
   assert.match(src, /const notifyResult = \(text, kind = 'ok'\) => showResult\(kind, text\)/)

@@ -188,9 +188,8 @@ test('頁面保留時間：預設 3 分鐘；金鑰還在畫面上給 30 分鐘�
   assert.equal(CLOUD_KEY_KEEP_MS, 30 * 60_000)
 })
 
-test('內頁「關閉」與頁面過期都走金鑰的判斷（接線）', () => {
+test('頁面過期走金鑰的判斷（接線）', () => {
   const js = jsSource('ui/pages/m/m.js')
-  assert.match(js, /const closePage = \(\) => askBeforeLeave\(null, \(\) => fourthNav\.closePage\(\)\)/, '關閉先問')
   assert.match(js, /setCheckFourth\(\(\) => \{ if \(cloudSt\.created && fourthExpired\(.*?CLOUD_KEY_KEEP_MS\)\) cloud\.markExpired\(\); return fourthNav\.check\(fourthKeepMs\(\)\) \}/)
   assert.match(js, /cloud\.leave\(\)\.then\(\(\) => \{ if \(cloudSt\.msg\) showResult\('fail', cloudSt\.msg\) \}\)/, '頁面關了就用一句話提示')
 })

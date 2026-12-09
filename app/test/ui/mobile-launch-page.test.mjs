@@ -1,4 +1,4 @@
-// 手機「開新夥伴」搬進內頁（#461 第二張）：兩層返回、3 分鐘收起後背景照常開、第 2 步還沒送出時換內頁先問、帳號切換離開畫面後的結果提示。
+// 手機「開新夥伴」搬進內頁（#461 第二張）：兩層返回、3 分鐘收起後背景照常開、第 2 步還沒送出時換內頁先問。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -6,7 +6,7 @@ import { FOURTH_KEEP_MS, LEAVE_ASK_TEXT, PAGE_TAB, acctPage, guidePage, launchPa
 import { createLeaveAsk, createMobileNav, pageTitle } from '../../ui/lib/mobile/mobile-nav.mjs'
 import { HOME_TAB, chatNav, initialNav, normalizeNav, pageNav, tabNav } from '../../ui/lib/mobile/mobile.mjs'
 import { initialLaunch, launchInProgress } from '../../ui/lib/mobile/mobile-launch.mjs'
-import { acctResultToast } from '../../ui/lib/mobile/mobile-acct.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { viewUpdater } from '../../ui/lib/mobile/mobile-ops.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 const read = (...p) => fs.readFileSync(new URL(`../../${p.join('/')}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
@@ -155,18 +155,12 @@ test('畫面接線：開新夥伴在內頁裡、不再是滿版層；先問的�
   assert.match(js, /watch\(\(\) => nav\.sheet, s => leave\.onSheet\(s\)\)/)
 })
 
-test('帳號切換的結果提示：離開進行中的畫面後，完成或失敗都跳一句；還在畫面上就不跳', () => {
-  assert.equal(acctResultToast({ phase: 'done', done: true, text: 'x' }, { label: '公司電腦', email: 'b@x.test' }), '公司電腦：已切換到 b@x.test 帳號')
-  assert.equal(acctResultToast({ phase: 'failed', done: true, text: '對方拒絕了' }, { label: '公司電腦', email: 'b@x.test' }), '公司電腦：切換沒有成功：對方拒絕了')
-  assert.equal(acctResultToast({ phase: 'failed', done: true, text: '' }, { email: 'b@x.test' }), '切換沒有成功：原因不明')
-  assert.equal(acctResultToast({ phase: 'waiting', done: false, text: '' }, { email: 'b@x.test' }), '', '還沒結束（例如被新的切換取代）不跳')
-  assert.equal(acctResultToast(null), '')
-  const js = jsSource('ui/pages/m/m.js'), html = read('ui', 'pages/m/m.html')
-  const submit = /async function submitAcct\(\) \{([\s\S]*?)\n    \}\n/.exec(js)[1]
-  assert.match(submit, /cancelled: \(\) => run !== acctRunSeq/, '離開畫面不停止等結果')
-  assert.match(submit, /onUpdate: viewUpdater\(acctSw, token, \(\) => acctToken\)/, '還在畫面上才更新畫面'); assert.match(read('ui', 'lib', 'mobile/mobile-ops.mjs'), /viewUpdater = \(st, token, currentToken\) => v => \{ if \(token === currentToken\(\)\) st\.view = v \}/, '只有最新那一次才寫進畫面')
-  assert.match(submit, /if \(run === acctRunSeq && \(token !== acctToken \|\| nav\.tab !== PAGE_TAB\)\) showResult\(v\.phase === 'done' \? 'ok' : 'fail', acctResultToast\(v, \{ label, email \}\)\)/, '離開了（或切到別的分頁）才跳提示')
-  assert.match(js, /if \(old\?\.kind === 'acct' && old\.node\) acctToken\+\+/, '細部退回列表＝離開進行中的畫面')
+test('進行中的進度只有最新那一次寫得進畫面', () => {
+  const st = { view: null }
+  viewUpdater(st, 1, () => 2)('舊的')
+  assert.equal(st.view, null)
+  viewUpdater(st, 2, () => 2)('新的')
+  assert.equal(st.view, '新的')
 })
 
 test('舊的 nav（sheet=launch、step）經 normalizeNav 轉成內頁，不會壞', () => {

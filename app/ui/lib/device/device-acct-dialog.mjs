@@ -4,7 +4,7 @@ import { agoText } from '../account/cloud-invite.mjs'
 import { INCOMPLETE_LABEL, INCOMPLETE_REASON, loginIncomplete } from '../account/claude-accounts.mjs'
 
 // 存的登入不完整的帳號：標「登入不完整」、不能選，並寫原因
-export const incompleteRow = a => (loginIncomplete(a) ? { incomplete: true, incompleteLabel: INCOMPLETE_LABEL, incompleteReason: INCOMPLETE_REASON } : { incomplete: false, incompleteLabel: '', incompleteReason: '' })
+const incompleteRow = a => (loginIncomplete(a) ? { incomplete: true, incompleteLabel: INCOMPLETE_LABEL, incompleteReason: INCOMPLETE_REASON } : { incomplete: false, incompleteLabel: '', incompleteReason: '' })
 
 export const CONFIRM_NOTE = '送出後，那台電腦會跳出確認視窗，對方按「同意」後才會切換；如果對方設定了信任自己的設備，就會直接切換、不再詢問。'
 export const CLOSE_NOTE = '切換後馬上生效，那台電腦開著的 Claude 視窗不用重開。'
@@ -12,7 +12,7 @@ export const CLOSE_NOTE = '切換後馬上生效，那台電腦開著的 Claude 
 export const dialogTitle = label => `切換「${label || '這台設備'}」的 Claude 帳號`
 
 // 帳號列的額度（#374）：quotaOf(email) 回 account-roster.mjs 的 rosterQuota（列表裡沒有回 undefined，就不寫額度）
-export const rowQuota = q => (q ? { quotaText: q.text, quotaMeta: q.meta, quotaStale: q.stale === true } : { quotaText: '', quotaMeta: '', quotaStale: false })
+const rowQuota = q => (q ? { quotaText: q.text, quotaMeta: q.meta, quotaStale: q.stale === true } : { quotaText: '', quotaMeta: '', quotaStale: false })
 
 // remote：accounts.state.remote；selected：使用者在清單上選的 email（空＝還沒選）
 export function dialogView(remote, selected = '', now = Date.now(), { quotaOf = () => undefined } = {}) {
