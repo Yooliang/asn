@@ -21,13 +21,13 @@ export function closedReasonOf(machine, fallback) {
 }
 export const OFFLINE_REASON = '這台設備目前離線，開機並打開 ASN 後才能在上面開夥伴'
 // friends／asn：跟設定「設備」頁籤同一份在線判斷（isDeviceOnline）；沒傳 friends 的舊呼叫端不做在線檢查
-export function launchDisableReason(nodeKey, { selfNode, partnerModels, remoteLaunchers, remoteMachines = {}, friends, asn = {} }) {
+export function launchDisableReason(nodeKey, { selfNode, partnerModels, remoteLaunchers, remoteMachines = {}, friends, asn = {}, cloudOnline = [] }) {
   if (nodeKey === selfNode) {
     if (!partnerModels.some(m => m.installed)) return '這台電腦尚未偵測到可開視窗的 AI 指令'
     return ''
   }
   // 那台最後一次回報的啟動設定關機後還留著，不能當作設備在線
-  if (Array.isArray(friends) && !isDeviceOnline(nodeKey, friends, { selfNode, asn })) return OFFLINE_REASON
+  if (Array.isArray(friends) && !isDeviceOnline(nodeKey, friends, { selfNode, asn, cloudOnline })) return OFFLINE_REASON
   const remote = remoteLaunchers[nodeKey]
   if (!remote) return closedReasonOf(remoteMachines[nodeKey], '這台設備尚未回報啟動設定')
   if (!remote.profiles?.length) return '這台設備尚未回報啟動設定'
@@ -69,7 +69,7 @@ export function canLaunchOnNode(nodeKey, ctx) {
 /** 設備列：本機優先，其餘照名單順序 */
 // removed＝使用者「永久移除」的設備（設定 → 設備與帳號）：跟設備頁籤一樣不列出來（本機不會被移除）
 // withMembers＝名單成員（nodeOrder）裡沒有夥伴視窗的設備也各給一列（設備頁用；手機沒有夥伴視窗，不給列就會從清單消失，#1860）。開新夥伴的設備選單不帶，維持只列有夥伴視窗的
-export function launchDeviceRows(allFriends, { selfNode, nodeNames = null, nodeOrder = [], deviceOrder = [], removed = [], withMembers = false }) {
+export function launchDeviceRows(allFriends, { selfNode, nodeNames = null, nodeOrder = [], deviceOrder = [], removed = [], withMembers = false, cloudOnline = [] }) {
   const friends = deviceFriends(allFriends)
   const byNode = new Map()
   for (const f of friends) {
@@ -88,7 +88,7 @@ export function launchDeviceRows(allFriends, { selfNode, nodeNames = null, nodeO
   }
   for (const [k, row] of byNode) if (!seen.has(k)) out.push(row)
   // 排序：本機第一；其餘「有人在線」的設備在前、整台都離線的排後面（各組內維持原順序）。左邊頁籤、設定的設備頁籤、手機的設備順序共用這一份
-  const online = new Set(friends.filter(f => isDeviceLiveStatus(f.status) && !isAsnWindow(f)).map(f => f.node))
+  const online = new Set([...cloudOnline, ...friends.filter(f => isDeviceLiveStatus(f.status) && !isAsnWindow(f)).map(f => f.node)])
   const rank = r => (r.key === selfNode ? 0 : online.has(r.key) ? 1 : 2)
   const auto = out.map((r, i) => ({ r, i })).sort((a, b) => rank(a.r) - rank(b.r) || a.i - b.i).map(x => x.r)
   return applyDeviceOrder(auto, { selfNode, deviceOrder })   // 手動順序（設定檔 deviceOrder）蓋過自動規則

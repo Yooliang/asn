@@ -50,7 +50,7 @@ import {
 import { createLeaveAsk, pageTitle } from '../../lib/mobile/mobile-nav.mjs'
 import { followSelfRename } from '../../lib/device/device-rename.mjs'
 import {
-  setFgListener, info, nav, fourthSt, fourthNav, me, prefs, friends, nodeOrder, nodeNames, devPrefs,
+  setFgListener, info, nav, fourthSt, fourthNav, me, prefs, friends, nodeOrder, nodeNames, nodeCloudOnline, devPrefs,
   notifyResult, core, setKeyBackGuard, go, goTab, fourthKeepMs, setFourthKeepMs, setCheckFourth, releasesHook
 } from './boot.mjs'
 
@@ -300,7 +300,7 @@ export function usePeersSettings({ playNewVersion, noticeLog, fourthPage, openCh
     const lchData = reactive({ machines: {}, loaded: false, error: '' })
     watch(() => lchData.machines, m => setNodePlatforms(m, { node: info.node, phone: true }), { immediate: true })   // 手機還是電腦只有 node-platform.mjs 一份判斷（#1829）
     const acctSigned = () => (acct.value.known ? acct.value.signed_in : null)   // 還沒查到登入狀態＝null，不是「沒登入」
-    const lchCtx = computed(() => ({ machines: lchData.machines, loaded: lchData.loaded, signedIn: acctSigned(), authError: acct.value.error, friends: friends.value }))
+    const lchCtx = computed(() => ({ machines: lchData.machines, loaded: lchData.loaded, signedIn: acctSigned(), authError: acct.value.error, friends: friends.value, cloudOnline: nodeCloudOnline.value }))
     const lchDevices = computed(() => launchDevices(friends.value, { selfNode: info.node, nodeNames: nodeNames.value, nodeOrder: nodeOrder.value, removed: devPrefs.deviceRemoved, ...lchCtx.value }))
     const lchElig = computed(() => (lch.node ? launchEligibility(lch.node, lchCtx.value) : { ok: false, reason: '' }))
     const lchChoices = computed(() => launchChoices(lchData.machines[lch.node]))

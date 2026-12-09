@@ -34,7 +34,7 @@ import {
   autoCheck, autostart, closeTo, devPrefs, frame, info, notifyPrefs, showNowPlaying, skin, trayOk
 } from './startup-prefs.mjs'
 import {
-  asnMap, conn, core, dims, friends, friendsAct, nodeFacts, nodeNames, nodeOrder, pane, rosterReady,
+  asnMap, cloudOnline, conn, core, dims, friends,friendsAct, nodeFacts, nodeNames, nodeOrder, pane, rosterReady,
   tabFriend, ui
 } from './core-roster.mjs'
 import {
@@ -319,7 +319,7 @@ export function useDevicesVoice({ tab, query, dev, chatQuery, chatRowsPinned, sh
     const cloudMem = ref(loadCloudNodes())   // 本機記住「上次判成雲端」的節點，離線時標示才不會消失
     const deviceTree = computed(() => buildDeviceTree({
       cloudNodes: cloudMem.value,
-      friends: friends.value, nodeNames: nodeNames.value, nodeFacts: nodeFacts.value, version: info.version ?? '', nodeOrder: nodeOrder.value, deviceOrder: devPrefs.deviceOrder, shown: devPrefs.deviceShown, removed: devPrefs.deviceRemoved, selfNode: info.node, asn: asnMap.value, launchers: {
+      friends: friends.value, nodeNames: nodeNames.value, nodeFacts: nodeFacts.value, version: info.version ?? '', nodeOrder: nodeOrder.value, deviceOrder: devPrefs.deviceOrder, shown: devPrefs.deviceShown, removed: devPrefs.deviceRemoved, selfNode: info.node, asn: asnMap.value, cloudOnline: cloudOnline.value, launchers: {
         ...remoteLaunchers.value,
         [info.node]: { profiles: partnerModels.value.filter(m => m.installed).map(m => ({ id: m.profileId ?? m.id })), detected: Object.keys(cliTools.value).length > 0 },
       }, machines: remoteMachines.value,

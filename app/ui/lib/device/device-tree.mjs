@@ -61,9 +61,9 @@ function accountView(rows, { loggedOut = false } = {}) {
  * roster：後台的帳號列表（account-roster.mjs，#374）。別台設備的帳號額度只看列表（用廠牌＋帳號對）；列表沒有這個帳號、或後台讀不到（null）就寫「額度讀不到」（#1883，不再看各台自己回報的舊四欄）。
  *   本機這台目前登入的帳號額度看 claudeState（claude_quota_state，本機剛查到的／查不到的原因），其他帳號看列表。
  */
-export function buildDeviceTree({ friends: allFriends = [], nodeOrder = [], deviceOrder = [], shown = [], removed = [], selfNode = '', asn = {}, launchers = {}, machines = {}, reports = {}, self = {}, roster = null, claudeState = null, selfIsPhone = false, now = Date.now(), cloudNodes = [], nodeNames = null, nodeFacts = null, version = '' } = {}) {
+export function buildDeviceTree({ friends: allFriends = [], nodeOrder = [], deviceOrder = [], shown = [], removed = [], selfNode = '', asn = {}, launchers = {}, machines = {}, reports = {}, self = {}, roster = null, claudeState = null, selfIsPhone = false, now = Date.now(), cloudNodes = [], nodeNames = null, nodeFacts = null, version = '', cloudOnline = [] } = {}) {
   const friends = deviceFriends(allFriends)   // 通知對話不是設備（#1830）
-  const rows = launchDeviceRows(friends, { selfNode, nodeNames, nodeOrder, deviceOrder, withMembers: true })   // 名單成員（手機等沒有夥伴視窗的設備）也要有一列（#1860）
+  const rows = launchDeviceRows(friends, { selfNode, nodeNames, nodeOrder, deviceOrder, withMembers: true, cloudOnline })   // 名單成員（手機等沒有夥伴視窗的設備）也要有一列（#1860）
   const look = rosterLookup(roster)
   const nodeLabel = nodeLabelOf(friends, { nodeNames })
   // 別台設備一個帳號的額度：只看列表（Claude 沒有就寫「額度讀不到」；其他廠牌沒有就不帶）
@@ -82,14 +82,15 @@ export function buildDeviceTree({ friends: allFriends = [], nodeOrder = [], devi
     // 手機版（selfIsPhone）的本機一定是手機：不等後台回報的平台（還沒讀到、或舊版沒回報時，不能先顯示成電腦）
     const phone = (isSelf && selfIsPhone) || isPhoneNode(node, { platform, friends: mine })
     const label = named || unnamedLabelOf(node, { friends: mine, platform, phone })   // 本機沒名字也寫辨認線索；「這台」「這支手機」只當旁邊的小標籤（#1803）
-    const isOn = isDeviceOnline(node, friends, { selfNode, asn })
+    const isOn = isDeviceOnline(node, friends, { selfNode, asn, cloudOnline })
     const rep = reports[node] ?? null
     const asnOnline = Array.isArray(asn[node]) && asn[node].length > 0
     // 雲端夥伴（#930、#2867）：只標「大廠自己的雲端代理」，自己的機器（含無視窗的主機、日本VM、Aegis）一律是電腦；只標記，不改這裡的分組與顯示
     // 是不是雲端代理：節點是邀請建的雲端代理（名單成員的 machine＝「雲端代理」，roster.mjs 轉成夥伴的 cloudNode）最準，這是節點的事實：
     // 只要這台有一位夥伴帶 cloudNode，整台都當雲端代理（存檔還原的離線列沒有這個鍵，不能讓它把這台拉成「混著別的引擎」）。
     // 沒帶 machine 的舊資料退回夥伴選單的判斷（partnerEngine：引擎 cloud／cloud-agent，或節點種類 grok 的名單列，文件範例的寫法）。其餘照 engineKey
-    const engines = mine.some(f => f.cloudNode === true) ? ['cloud'] : mine.map(f => (partnerEngine(f) === 'cloud' ? 'cloud' : engineKey(f)))
+    // 在線的雲端代理（cloudOnline，#3147）同樣是這個事實：沒有夥伴列也要認得出來，否則「在線」會讓它寫著「電腦」並一直等帳號回報
+    const engines = cloudOnline.includes(node) || mine.some(f => f.cloudNode === true) ? ['cloud'] :mine.map(f => (partnerEngine(f) === 'cloud' ? 'cloud' : engineKey(f)))
     const judged = isCloudNode({ phone, self: isSelf, asnOnline, rep: reports[node], engines })
     // 判不出來（null）就沿用本機記住的「上次判成雲端」，但名單上已經有別的引擎就不沿用（舊規則記下的自己的機器）；cloudStore＝下次要不要繼續記住（呼叫端存回本機）
     const { cloud, store: cloudStore } = rememberCloud((cloudNodes ?? []).includes(node), judged, engineEvidence(engines))
@@ -164,7 +165,7 @@ export function buildDeviceTree({ friends: allFriends = [], nodeOrder = [], devi
     })
     const reportStatus = deviceReportStatus({ rep, online: isOn, self: isSelf, phone, cloud, now })   // 別台帳號回報在畫面上的四種狀態之一（#2158）
     return {
-      key: node, label, named: Boolean(named), identity: deviceIdentity({ node, label, named: Boolean(named), platform, phone, online: isOn, createdMs: nodeFacts?.[node]?.createdMs ?? 0, seenMs: nodeFacts?.[node]?.seenMs ?? 0, version: isSelf ? version : '', now }), self: isSelf, platform, phone, cloud, missing, cloudStore, stateLine: deviceStateLine({ vendors, missing, phone, online: isOn, self: isSelf, cloud }), reportStatus, reportTag: reportStatus === 'failed' ? REPORT_TEXT.failedTag : '', reportNote: reportNote(reportStatus), hidden: mine.length > 0 && isDeviceHidden(node, friends, { selfNode, shown }), removed: isDeviceRemoved(node, removed, { selfNode }), kind: phone ? '手機' : '電腦', kindLabel: deviceKindLabel({ kind: phone ? '手機' : '電腦', cloud }), online: isOn, onlineText: isOn ? '在線' : '離線中',
+      key: node, label, named: Boolean(named), identity: deviceIdentity({ node, label, named: Boolean(named), platform, phone, online: isOn, createdMs: nodeFacts?.[node]?.createdMs ?? 0, seenMs: nodeFacts?.[node]?.seenMs ?? 0, version: isSelf ? version : '', now }), self: isSelf, platform, phone, cloud, missing, cloudStore, stateLine: deviceStateLine({ vendors, missing, phone, online: isOn, self: isSelf, cloud }), reportStatus, reportTag: reportStatus === 'failed' ? REPORT_TEXT.failedTag : '', reportNote: reportNote(reportStatus), hidden: mine.length > 0 && isDeviceHidden(node, friends, { selfNode, shown, cloudOnline }), removed: isDeviceRemoved(node, removed, { selfNode }), kind: phone ? '手機' : '電腦', kindLabel: deviceKindLabel({ kind: phone ? '手機' : '電腦', cloud }), online: isOn, onlineText: isOn ? '在線' : '離線中',
       reportedText: ago ? `帳號最後回報：${ago}` : (!isSelf && rep?.error ? '帳號回報讀取失敗' : ''),
       vendors, empty: vendors.length ? '' : '這台設備還沒有回報任何廠商',
     }
