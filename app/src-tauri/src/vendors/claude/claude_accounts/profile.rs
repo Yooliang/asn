@@ -98,35 +98,12 @@ pub(crate) fn fetch_json(url: &str, cred: &[u8], timeout: std::time::Duration) -
     }
 }
 
-/// `run_bounded` 沒等到結果的兩種原因
-#[derive(Debug, PartialEq)]
-pub(super) enum Unfinished {
-    /// 超過時限還沒結束
-    TooLong,
-    /// 執行緒自己出錯（panic）結束
-    Died,
-}
+/// 有時限的等待與用完即丟的 runtime 已抽到 `crate::rt`（#3201，別處也要用）；這裡只留這一路原本的名字
+pub(super) use crate::rt::{run_bounded, Unfinished};
 
-/// 另開執行緒跑 `work`，最多等 `limit`：不用無限的 `join`（執行緒卡住就會把呼叫端一起卡死）。逾時的執行緒不管它，留在背景
-pub(super) fn run_bounded<T: Send + 'static>(limit: std::time::Duration, work: impl FnOnce() -> T + Send + 'static) -> Result<T, Unfinished> {
-    let (tx, rx) = std::sync::mpsc::channel();
-    std::thread::spawn(move || {
-        let _ = tx.send(work()); // 呼叫端已經不等了（逾時）就送不出去，沒人要這個結果，不用處理
-    });
-    match rx.recv_timeout(limit) {
-        Ok(v) => Ok(v),
-        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => Err(Unfinished::TooLong),
-        Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => Err(Unfinished::Died),
-    }
-}
-
-/// 開一個用完即丟的單執行緒 runtime 跑完 `fut`。收掉時用 `shutdown_background`：一般的丟棄會等背景池裡的阻塞工作
-/// （例如卡住的網址解析）做完，那就整條執行緒跟著卡死（#3197）。建不起 runtime 回 `HttpFail::Other`
+/// 一次性 runtime（走 `rt::block_on_oneshot`）跑完 `fut`。建不起 runtime 回 `HttpFail::Other`
 pub(super) fn block_on_fresh<T>(fut: impl std::future::Future<Output = Result<T, HttpFail>>) -> Result<T, HttpFail> {
-    let Ok(rt) = tokio::runtime::Builder::new_current_thread().enable_all().build() else { return Err(HttpFail::Other) };
-    let out = rt.block_on(fut);
-    rt.shutdown_background();
-    out
+    crate::rt::block_on_oneshot(fut).unwrap_or(Err(HttpFail::Other))
 }
 
 /// 拿權杖查一次帳號資料（走 `fetch_json`）。權杖只放在請求標頭，錯誤一律轉成 `Lookup` 的類別，不帶原始錯誤訊息；不跟隨轉址

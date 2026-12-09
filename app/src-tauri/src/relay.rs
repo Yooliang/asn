@@ -131,6 +131,8 @@ pub(crate) mod tests;
 mod partner_op_contract_tests;
 #[cfg(test)]
 mod usage_since_tests;
+#[cfg(test)]
+mod offline_3201_tests;
 
 mod errors;
 mod bodies;

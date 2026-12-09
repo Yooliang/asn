@@ -1,6 +1,11 @@
 //! Relay：建構、在線與推播回報、設定結果回報、簽章呼叫與底層請求。
 use super::*;
 
+/// 關閉時回報離線的請求逾時
+pub(super) const OFFLINE_REQUEST_TIMEOUT: Duration = Duration::from_secs(3);
+/// 請求逾時之外多給的寬限：連線失敗的重試、卡住的工作都不准拖住關閉（#3201）
+pub(super) const OFFLINE_GRACE: Duration = Duration::from_secs(2);
+
 impl Relay {
     pub fn new(base: String, key: String, node: String, window: String) -> Relay {
         Relay {
@@ -205,18 +210,26 @@ impl Relay {
     }
 
     /// 關閉時盡力回報一次離線（失敗、逾時都不擋關閉）；只送一次。在獨立執行緒裡跑，不論從哪個執行緒呼叫都安全。
+    /// 最多等 `OFFLINE_REQUEST_TIMEOUT + OFFLINE_GRACE`：請求自己有逾時，但連線失敗的重試與卡住的工作不准拖住關閉（#3201）
     pub fn report_offline_blocking(self: &std::sync::Arc<Self>, version: &str) {
+        self.report_offline_within(version, OFFLINE_REQUEST_TIMEOUT, OFFLINE_REQUEST_TIMEOUT + OFFLINE_GRACE);
+    }
+
+    /// 同上，請求逾時與總共最多等的時間可以指定（測試用假網路永遠不回的情形）
+    pub(crate) fn report_offline_within(self: &std::sync::Arc<Self>, version: &str, request_timeout: Duration, limit: Duration) {
         if self.presence_closed.swap(true, Ordering::Relaxed) {
             return;
         }
         let me = self.clone();
         let body = build_presence_body(&self.window_name(), version, "offline", "");
-        let h = std::thread::spawn(move || {
+        let sent = crate::rt::run_bounded(limit, move || {
             crate::rt::block_on(async move {
-                let _ = me.api_with("asn_presence", Some(body), Duration::from_secs(3)).await;
+                let _ = me.api_with("asn_presence", Some(body), request_timeout).await;
             });
         });
-        let _ = h.join();
+        if sent == Err(crate::rt::Unfinished::TooLong) {
+            self.log_line(&format!("離線回報超過 {limit:?} 沒結束，不再等（不擋關閉）"));
+        }
     }
 
     pub fn window_name(&self) -> String {

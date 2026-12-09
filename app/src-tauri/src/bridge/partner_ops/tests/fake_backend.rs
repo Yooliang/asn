@@ -16,12 +16,15 @@ pub(super) struct Srv {
     pub(super) no_chat_note: bool,
     /// 模擬超過每小時額度：後台沒記
     pub(super) note_full: bool,
+    /// 模擬假網路永遠不回：chat_note 收下連線、握著不放也不回（#3201）
+    pub(super) hang_chat_note: bool,
 }
 
 fn start_srv(st: Arc<Mutex<Srv>>) -> String {
     let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}/", l.local_addr().unwrap());
     std::thread::spawn(move || {
+        let mut held = vec![]; // 握著不回的連線（hang_chat_note）
         for c in l.incoming().flatten() {
             let mut c = c;
             let mut buf = Vec::new();
@@ -63,6 +66,10 @@ fn start_srv(st: Arc<Mutex<Srv>>) -> String {
                         0 => (200, json!({ "ok": true })),
                         code => (code, json!({ "error": "not_found" })),
                     }
+                }
+                "chat_note" if s.hang_chat_note => {
+                    held.push(c);
+                    continue;
                 }
                 "chat_note" if s.note_full => (200, json!({ "ok": true, "notify": "rate_limited" })),
                 "chat_note" if !s.no_chat_note => {

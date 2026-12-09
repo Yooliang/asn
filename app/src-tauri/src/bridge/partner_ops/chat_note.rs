@@ -16,6 +16,9 @@ pub(crate) async fn send_chat_note(relay: &Relay, partner_id: &str, code: &str) 
 const NOTED_OPS: [&str; 5] = ["resume", "restart", "close", "rename", "model"];
 /// 不認得的失敗原因：後台只記「沒有成功」，原因不上傳
 pub(crate) const OP_FAILED: &str = "op_failed";
+/// 換班記一行最多等這麼久：後台那一次請求自己逾時 20 秒，再多給 5 秒寬限（#3201）。
+/// 這只是防呆：正常情況請求 20 秒就先結束，等待的上限不變；請求自己的逾時萬一沒作用，才輪到這個時限把它截斷
+const CHAT_NOTE_CAP: std::time::Duration = std::time::Duration::from_secs(25);
 
 /// 認得的固定失敗原因 → 代碼。只認一字不差的整句；後台只收代碼，句子在後台與畫面各自的清單
 /// （三邊由 `test/golden/op-note-3163.json` 對在一起）
@@ -89,6 +92,28 @@ impl PartnerOps {
         send_chat_note(&self.relay, partner_id, code).await.map_err(|why| self.log.line(&format!("chat-note {code} partner={}: {why}", clean(partner_id, 40)))).ok()
     }
 
+    /// 從同步的地方記一行，最多等 `cap`（#3201）。換一條執行緒等：呼叫端就算在非同步執行環境的執行緒上，也不會因為在裡面再等一次而當掉。
+    /// 時限包在那件事上（`timeout`）：超過就取消這次寄送、寫一行 log、回 None。這件事是純非同步（後台請求自己有 20 秒逾時），
+    /// 取消得掉；換班本身已經做完，記一行不成不影響結果，所以不另開不能取消的背景執行緒
+    pub(super) fn chat_note_within(&self, partner_id: &str, code: &str, cap: std::time::Duration) -> Option<String> {
+        std::thread::scope(|s| {
+            s.spawn(|| {
+                crate::rt::block_on(async {
+                    match tokio::time::timeout(cap, self.chat_note(partner_id, code)).await {
+                        Ok(sent) => sent,
+                        Err(_) => {
+                            self.log.line(&format!("chat-note {code} partner={}: 超過 {cap:?} 沒有結果，不等了", clean(partner_id, 40)));
+                            None
+                        }
+                    }
+                })
+            })
+            .join()
+            .ok()
+            .flatten()
+        })
+    }
+
     /// 遠端操作失敗記一行（#3163）。原因認得：後台那行帶原因，結果標 `noted`，下令的畫面不另寫。
     /// 原因不認得：後台那行不帶原因，結果帶那則的編號 `note_rid`，下令的畫面用自己的完整句子取代那一則（同一件事一行）
     pub(super) async fn noted_failure(&self, op: &Op, mut r: OpResult) -> OpResult {
@@ -120,8 +145,7 @@ impl PartnerOps {
             (_, true) => "handover_kept",
             _ => "handover_noshow",
         };
-        // 換一條執行緒等：呼叫端就算在非同步執行環境的執行緒上，也不會因為在裡面再等一次而當掉
-        let sent = std::thread::scope(|s| s.spawn(|| crate::rt::block_on(self.chat_note(&op.partner_id, code))).join().ok().flatten());
+        let sent = self.chat_note_within(&op.partner_id, code, CHAT_NOTE_CAP);
         if sent.is_some() {
             mark(&mut r, "noted", Value::Bool(true));
         }

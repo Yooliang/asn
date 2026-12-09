@@ -32,7 +32,7 @@ pub(crate) fn cleanup_with(app: &AppHandle, kind: ExitKind) {
         for n in r.active_names() {
             heartbeat::clear_heartbeat(&st.work_dir, &n, std::process::id());
         }
-        // 關閉時盡力回報一次離線（最多等 3 秒，失敗不擋關閉；只送一次）
+        // 關閉時盡力回報一次離線（請求逾時 3 秒、總共最多等 5 秒，失敗不擋關閉；只送一次）
         r.report_offline_blocking(env!("CARGO_PKG_VERSION"));
     }
 }
