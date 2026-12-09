@@ -8,7 +8,8 @@ import { createSendAttachTo } from '../../lib/photo/attach-send.mjs'
 import { copyText, memberFriendId } from '../../lib/rooms/groups.mjs'
 import { isRoomChat, roomIdOf } from '../../lib/mobile/mobile-rooms.mjs'
 import { avatarFor } from '../../lib/avatar/avatar.mjs'
-import { normalizeMode, normalizeSize, sideAutoFolded, singlePane, switchMode, toggleCollapsed } from '../../lib/roster/merge.mjs'
+import { normalizeMode, normalizeSize, sideAutoFolded, switchMode, toggleCollapsed } from '../../lib/roster/merge.mjs'
+import { narrowShell } from '../../lib/roster/narrow-shell.mjs'
 import { friendId } from '../../lib/partner-id.mjs'
 import { createViewedOpener, viewedBarShown } from '../../lib/term/term-viewed.mjs'
 import { trailingThrottle } from '../../lib/chat/session.mjs'
@@ -38,7 +39,7 @@ import {
 } from './startup-prefs.mjs'
 import {
   avatars, beingViewed, core, currentSession, dims, friends, groupApi, hub, loadOlder, logs, openedRooms, pane, pendingRows,
-  pushLog, refreshRooms, roomBells, roomFriends, sess, sizes, sync, ui
+  pushLog, refreshRooms, roomBells, roomFriends, sess, sizes, sync, ui, win
 } from './core-roster.mjs'
 import { winSize } from '../../lib/core/win-size.mjs'
 import { launchPending, refreshLaunchersOnBell, replacePace, stopBeingViewed } from './launch-state.mjs'
@@ -256,7 +257,7 @@ core.hub.on('asn:cmd', async c => {
   if (c.op === 'hello') { sync(); emit('asn:avatars', avatars.value); pushLog(c.id); core.markRead(c.id) }
   else if (c.op === 'read') core.markRead(c.id)
   // 大頭貼欄被視窗太窄自動收起而鎖定時不改（#1293；setup 裡的 sideLocked 在這裡拿不到，用同一個判斷式現算）
-  else if (c.op === 'dp') { if (sideAutoFolded({ mode: ui.mode, width: window.innerWidth, collapsed: ui.collapsed })) return; ui.collapsed = toggleCollapsed(ui.collapsed) }
+  else if (c.op === 'dp') { if (sideAutoFolded({ mode: ui.mode, width: win.width, collapsed: ui.collapsed })) return; ui.collapsed = toggleCollapsed(ui.collapsed) }
   else if (c.op === 'send') {
     if (isRoomChat(c.id)) { await hub.post(roomIdOf(c.id), c.text, { replySeq: c.replySeq }); pushLog(c.id) }
     else { const r = await core.send(c.id, c.text, { voice: c.voice === true }); if (!r.ok) console.info('[ASN] send failed', r.error) }
@@ -339,7 +340,7 @@ watchBeingViewed(core.hub, list => {
 async function barPaneShown() {
   if (ui.mode === 'merged') {
     const activeIsChat = Boolean(ui.active) && (core.friends.has(ui.active) || isRoomChat(ui.active))
-    const listOnly = singlePane({ mode: ui.mode, width: window.innerWidth, hasTabs: ui.tabs.length > 0, showList: pane.showList }) === 'list'
+    const listOnly = narrowShell({ mode: ui.mode, width: win.width, active: ui.active, hasTabs: ui.tabs.length > 0, showList: pane.showList }).column === 'list'
     return viewedBarShown({ merged: true, mainVisible: await windowApi.mainVisible(), activeIsChat, listOnly })
   }
   const [chats] = await windowApi.openWindows()

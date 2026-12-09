@@ -5,7 +5,8 @@ import { AD_PAGE_MS, adPageUrl } from '../../lib/roster/tabs.mjs'
 import { isPanelTab, panelTabItem } from '../../lib/settings/panels.mjs'
 import { catSummary, normalizeCatKey } from '../../lib/settings/settings-cats.mjs'
 import { loadCloudNodes, saveCloudNodes, nextCloudNodes, sameNodes } from '../../lib/account/cloud-memory.mjs'
-import { singlePane, autoFoldSide, sideAutoFolded, toggleCollapsed } from '../../lib/roster/merge.mjs'
+import { autoFoldSide, sideAutoFolded, toggleCollapsed } from '../../lib/roster/merge.mjs'
+import { narrowShell } from '../../lib/roster/narrow-shell.mjs'
 import {
   chatTabSameZone, closeAllChatTabs, closeIdleChatTabs, idleTabIds, withCallState, dropInsertBefore,
   closeChatTab, closeOtherChatTabs, closeRightChatTabs, isPinned, moveChatTab, toggleChatPin
@@ -35,7 +36,7 @@ import {
 } from './startup-prefs.mjs'
 import {
   asnMap, cloudOnline, conn, core, dims, friends,friendsAct, nodeFacts, nodeNames, nodeOrder, pane, rosterReady,
-  tabFriend, ui
+  tabFriend, ui, win
 } from './core-roster.mjs'
 import {
   cliStatus, cliTools, launchPending, launchPrefs, refreshCliTools, remoteLaunchers, remoteMachines,
@@ -67,12 +68,10 @@ export function useDevicesVoice({ tab, query, dev, chatQuery, chatRowsPinned, sh
     const view = computed(() => (ui.tabs.length ? 'chat' : 'home'))
     // 窄視窗（#1192）：兩個窗格放不下就一次只顯示一個。從名單開對話、群組、設定、終端時（每個 openChatTab 之後）直接設 pane.showList = false 切到右邊；
     // 不監看 ui.tabs／ui.active：終端消失自動關分頁也會改到它們，使用者在名單看到一半會被切走。按「返回名單」回名單
-    const winW = ref(window.innerWidth)
-    window.addEventListener('resize', () => { winW.value = window.innerWidth })
-    const paneOnly = computed(() => singlePane({ mode: ui.mode, width: winW.value, hasTabs: ui.tabs.length > 0, showList: pane.showList }))
+    const paneOnly = computed(() => narrowShell({ mode: ui.mode, width: win.width, active: ui.active, hasTabs: ui.tabs.length > 0, showList: pane.showList }).column)
     // 並排但右邊放不下展開的大頭貼欄時，自動收起（不改存檔的設定）
-    const sideFolded = computed(() => ui.collapsed === true || autoFoldSide({ mode: ui.mode, width: winW.value }))
-    const sideLocked = computed(() => sideAutoFolded({ mode: ui.mode, width: winW.value, collapsed: ui.collapsed }))
+    const sideFolded = computed(() => ui.collapsed === true || autoFoldSide({ mode: ui.mode, width: win.width }))
+    const sideLocked = computed(() => sideAutoFolded({ mode: ui.mode, width: win.width, collapsed: ui.collapsed }))
     // 自動收起鎖定時不改 ui.collapsed（鈕已反灰，這裡再擋一次，鍵盤或程式觸發也一樣）
     const toggleDp = () => { if (sideLocked.value) return; ui.collapsed = toggleCollapsed(ui.collapsed) }
     const backToList = () => { pane.showList = true }

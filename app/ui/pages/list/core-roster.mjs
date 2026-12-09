@@ -18,6 +18,7 @@ import { pageNetwork, pageScreen, windowScreen } from '../../shells/page-screen.
 import { isRoomChat, roomChatId, roomIdOf, roomPseudoFriend } from '../../lib/mobile/mobile-rooms.mjs'
 import { avatarSrc, isAvatarDataUrl, selfAvatarSrc } from '../../lib/avatar/avatar.mjs'
 import { normalizeLook, normalizeMode, normalizeSize, chatShown } from '../../lib/roster/merge.mjs'
+import { resizeState } from '../../lib/roster/narrow-shell.mjs'
 import { normalizeSession, snapshotSession } from '../../lib/chat/session.mjs'
 import { normalizePinned } from '../../lib/roster/ctabs.mjs'
 import { plainMessage } from '../../lib/notice/plain-errors.mjs'
@@ -130,6 +131,14 @@ const pinnedChat = normalizePinned(savedMe.pinnedChat)
 // 窄視窗只顯示一個窗格時（#1192），使用者按了「返回名單」＝true；從名單開對話或設定就回到 false（切到右邊）。不存檔
 export const pane = reactive({ showList: false })
 export const ui = reactive({ mode: normalizeMode(savedMe.winMode), ...normalizeLook(savedMe), tabs: [], active: '', pinnedChat, panel: { guide: '', setting: '' } })
+// 視窗寬度的唯一來源（#3180）：窄版、大頭貼欄自動收起、底部訊息列要不要出，都讀這個，不直接讀 window.innerWidth（守門：narrow-shell.test.mjs）。
+// 寬度跨過窄版門檻時只留選中的夥伴（ui.active 不動），「返回名單」的旗標回到預設（規則在 lib/roster/narrow-shell.mjs 的 resizeState）
+export const win = reactive({ width: window.innerWidth })
+window.addEventListener('resize', () => {
+  const next = resizeState({ selected: ui.active, showList: pane.showList }, { mode: ui.mode, from: win.width, to: window.innerWidth })
+  win.width = window.innerWidth
+  pane.showList = next.showList
+})
 // 實際生效的頭像模式與文字底色（LINE 風格固定、其他外觀照使用者的值）。只用來「讀」；存檔與設定頁仍是 ui.dpMode／ui.bubble 自己的值，不會被洗掉
 export const lookNow = computed(() => effectiveLook(skin.value, { dpMode: ui.dpMode, bubble: ui.bubble }))
 export const sizes = reactive({ split: normalizeSize(savedMe.splitSize, 'split'), merged: normalizeSize(savedMe.mergedSize, 'merged'), guide: normalizePanelSize(savedMe.guideSize), setting: normalizePanelSize(savedMe.settingSize) })   // guide／setting＝分離模式兩扇視窗的大小
