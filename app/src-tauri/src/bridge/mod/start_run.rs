@@ -35,6 +35,8 @@ pub struct Running {
     pub(super) keyless: Arc<keyless::KeylessState>,
     /// 夥伴目錄的唯讀把手（#2479）：畫面命令照夥伴代號找人
     pub(super) directory: Option<crate::partner::directory::PartnerDirectory>,
+    /// 現在有沒有開窗、換班這類事做到一半（無視窗版自己更新要等它做完才重啟，#2863）
+    pub(crate) window_busy: Arc<dyn Fn() -> bool + Send + Sync>,
 }
 
 /// 主迴圈任務結束時（不管怎麼結束）把旗標設起來，給 [`Running::drain`] 等
@@ -151,6 +153,7 @@ pub fn start_with(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>, laun
     let wake = Arc::new(Notify::new());
     let shutdown = Arc::new(Notify::new());
     let mut core = Core::new(cfg.clone(), relay.clone(), sink, &nonce, log.clone(), alive.clone(), crate::heartbeat::now_ms());
+    let mut window_work: Vec<Arc<dyn Fn() -> bool + Send + Sync>> = vec![];
     // 遠端開視窗：視窗名單（本機 session ＋ ASN 自己的視窗名）給「不重名」與「等它出現」用
     let launched_rx = launch_env.map(|env| {
         let (sessions, mailbox, r2, sink2, alive2, claude2) = (cfg.sessions_dir.clone(), cfg.mailbox_name.clone(), relay.clone(), core.sink(), alive.clone(), core.claude_check());
@@ -160,12 +163,16 @@ pub fn start_with(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>, laun
         });
         let (l, rx) = Launcher::new(relay.clone(), log.clone(), cfg.work_dir.clone(), env, names);
         core.set_launcher(l.clone());
+        let l3 = l.clone();
+        window_work.push(Arc::new(move || l3.busy()));
         if let Some(dd) = cfg.data_dir.clone() {
             let sink3 = core.sink();
             let ops = PartnerOps::system(relay.clone(), log.clone(), dd, cfg.handoff_dir.clone(), cfg.sessions_dir.clone(), cfg.status_dir.clone(), &cfg.home, cfg.mailbox_name.clone(), Arc::new(move || sink3.pid()));
             // 手機開新夥伴預留了編號（#2903）：遠端開窗在開視窗之前經這個入口登記「新對話是預留的編號」；沒有夥伴遠端操作就沒有這個入口，開窗照舊
             let ops2 = ops.clone();
             l.set_inherit(Arc::new(move |session, id| ops2.note_launch_inherit(session, &id)));
+            let ops3 = ops.clone();
+            window_work.push(Arc::new(move || ops3.busy()));
             core.set_partner_ops(ops);
         }
         rx
@@ -261,7 +268,7 @@ pub fn start_with(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>, laun
         }
         None => log.line("no anon key: doorbell off, polling only"),
     }
-    Ok(Running { shutdown, worker: w, lock, tasks, engines: engine_set, log, loop_done, roster_health, sys_alert_health, partner_health, directory_health, keyless, directory })
+    Ok(Running { window_busy: Arc::new(move || window_work.iter().any(|f| f())), shutdown, worker: w, lock, tasks, engines: engine_set, log, loop_done, roster_health, sys_alert_health, partner_health, directory_health, keyless, directory })
 }
 
 pub(super) fn now() -> u64 {

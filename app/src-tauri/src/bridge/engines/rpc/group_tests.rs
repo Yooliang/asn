@@ -92,5 +92,5 @@ async fn _2376_wait_stopping_回來時_群組已經收完() {
     // 無視窗橋停下之後真的有等
     let src = include_str!("../../../headless.rs");
     let after = &src[src.find("running.stop();").unwrap()..];
-    assert!(after[..after.find("\n        0\n").unwrap()].contains("orphans::wait_stopping("));
+    assert!(after[..after.find("\n        code\n").unwrap()].contains("orphans::wait_stopping("));
 }

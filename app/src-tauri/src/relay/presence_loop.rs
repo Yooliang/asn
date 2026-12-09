@@ -29,25 +29,34 @@ where
     }
 }
 
-pub const HEADLESS_NO_UPDATE: &str = "這台是無視窗版，暫時不能從遠端更新";
 pub const HEADLESS_NO_SETUP: &str = "這台是無視窗版，暫時不能從遠端安裝，請在這台用 asn-bridge login 登入";
 
-/// 無視窗版不能自己更新、也不能從手機安裝並登入；但後台收到請求會記成「已取走」，不回報要等 30～40 分鐘才逾時，
-/// 所以有請求就明確回報「不能」，手機那邊馬上看到白話原因
+/// 無視窗版不能從手機安裝並登入；但後台收到請求會記成「已取走」，不回報要等 30～40 分鐘才逾時，
+/// 所以有請求就明確回報「不能」，手機那邊馬上看到白話原因。更新請求由 `self_update::Agent` 處理（#2863）
 pub async fn refuse_remote_requests(r: &Relay) {
-    if r.take_update_request() {
-        r.report_update_result(false, HEADLESS_NO_UPDATE).await;
-    }
     if r.take_setup_request().is_some() {
         r.report_setup_result(false, HEADLESS_NO_SETUP, None).await;
     }
 }
 
-/// 無視窗版啟動在線回報（run 與 run_inbox 都呼叫）；停止時對回傳的把手 abort
-pub fn spawn_headless(r: std::sync::Arc<Relay>) -> crate::rt::JoinHandle<()> {
+/// 無視窗版啟動在線回報（run 與 run_inbox 都呼叫）；停止時對回傳的把手 abort。
+/// 每次回報後先讓 `on_report` 做事（接更新請求），再回掉安裝請求
+pub fn spawn_headless<F, Fut>(r: std::sync::Arc<Relay>, mut on_report: F) -> crate::rt::JoinHandle<()>
+where
+    F: FnMut() -> Fut + Send + 'static,
+    Fut: std::future::Future<Output = ()> + Send,
+{
     crate::rt::spawn(async move {
         let every = Duration::from_millis(crate::env_ms("ASN_PRESENCE_MS", PRESENCE_EVERY_MS));
-        presence_loop(&r, env!("CARGO_PKG_VERSION"), Duration::from_secs(2), every, || refuse_remote_requests(&r)).await
+        presence_loop(&r, env!("CARGO_PKG_VERSION"), Duration::from_secs(2), every, || {
+            let step = on_report();
+            let r = &r;
+            async move {
+                step.await;
+                refuse_remote_requests(r).await;
+            }
+        })
+        .await
     })
 }
 
@@ -139,23 +148,6 @@ mod tests {
 
     fn no_english(s: &str) -> bool {
         !s.replace("asn-bridge login", "").chars().any(|c| c.is_ascii_alphabetic())
-    }
-
-    #[tokio::test]
-    async fn 無視窗版_要求更新一律明確回報不能() {
-        let (url, seen) = fake_server(200);
-        let r = Relay::new(url, "k".into(), "H".into(), "H-ASN".into());
-        refuse_remote_requests(&r).await;
-        assert!(seen.lock().unwrap().is_empty(), "沒有請求就什麼都不送");
-        r.update_requested.store(true, Ordering::SeqCst);
-        refuse_remote_requests(&r).await;
-        let s = seen.lock().unwrap();
-        assert_eq!(s.len(), 1);
-        assert!(s[0].starts_with("POST /relay?action=asn_update_result"), "{}", s[0]);
-        assert!(s[0].contains(r#""ok":false"#) && s[0].contains(HEADLESS_NO_UPDATE), "{}", s[0]);
-        assert!(no_english(HEADLESS_NO_UPDATE));
-        drop(s);
-        assert!(!r.take_update_request(), "請求已被取走，不重複回報");
     }
 
     #[tokio::test]

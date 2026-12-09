@@ -401,6 +401,9 @@ impl Launcher {
         (Arc::new(l), rx)
     }
 
+    /// 有沒有開新視窗做到一半（#2863：自己更新要等）
+    pub(crate) fn busy(&self) -> bool { !self.inflight.lock().unwrap_or_else(|e| e.into_inner()).is_empty() }
+
     /// 不開放遠端開新視窗的原因句（開放中或原因不明回 None）；讀同一份 30 秒快取的設定，與 summary 一致
     pub fn closed_reason(&self) -> Option<&'static str> {
         closed_reason_of(&self.env.config(false)).map(|r| if self.env.windowless() { headless_closed_reason(r) } else { r })

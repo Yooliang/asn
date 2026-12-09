@@ -191,10 +191,17 @@ impl Relay {
 
     /// 遠端更新的結果：ok＝不用更新（已是最新版）；失敗帶原因（後台只留前 200 字）。失敗只記 log
     pub async fn report_update_result(&self, ok: bool, detail: &str) {
+        let _ = self.try_report_update_result(ok, detail).await;
+    }
+
+    /// 同上，回報有沒有送到（無視窗版換回舊版後要送到了才清掉記號，#2863）
+    pub async fn try_report_update_result(&self, ok: bool, detail: &str) -> bool {
         let body = json!({ "ok": ok, "detail": detail.chars().filter(|c| !c.is_control()).take(200).collect::<String>() });
         if let Err(e) = self.api_with("asn_update_result", Some(body), Duration::from_secs(10)).await {
             elog!("asn_update_result failed: {e}");
+            return false;
         }
+        true
     }
 
     /// 關閉時盡力回報一次離線（失敗、逾時都不擋關閉）；只送一次。在獨立執行緒裡跑，不論從哪個執行緒呼叫都安全。

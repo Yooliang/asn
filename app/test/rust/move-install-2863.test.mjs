@@ -1,0 +1,161 @@
+// #2863 無視窗版搬安裝位置的腳本（deploy/linux-bridge/move-install.sh）與它裝的「起不來就換回上一版」步驟。
+// 用假的 systemctl 與暫存家目錄實跑，不碰這台的任何服務。
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { spawnSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+
+const SCRIPT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../deploy/linux-bridge/move-install.sh')
+const skip = process.platform !== 'linux' && '只在 Linux 跑（腳本只給 Linux 主機）'
+
+const write = (file, text, mode = 0o644) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text, { mode }) }
+const read = file => fs.readFileSync(file, 'utf8')
+
+// 假的 systemctl：show 回固定內容，其餘記下來；active 控制 is-active 的結果
+function world({ argv = 'run', restart = 'on-failure', active = true } = {}) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'asn-move-'))
+  const p = n => path.join(root, n)
+  write(p('old/asn-bridge'), '#!/bin/sh\necho old\n', 0o755)
+  for (const b of ['asn-bridge', 'asn-cli']) write(p(`new/${b}`), `#!/bin/sh\necho "${b} 新版 selfcheck"\n`, 0o755)
+  write(p('home/.local/bin/asn-cli'), 'hand placed', 0o755)
+  write(p('systemctl'), `#!/bin/sh
+echo "$*" >> ${p('calls')}
+case "$*" in
+  *--property=FragmentPath*) echo /etc/systemd/system/asn-bridge.service ;;
+  *--property=User*) id -un ;;
+  *--property=ExecStart*) echo '{ path=${p('old/asn-bridge')} ; argv[]=${p('old/asn-bridge')} ${argv} ; ignore_errors=no ; pid=0 }' ;;
+  *--property=Restart*) echo ${restart} ;;
+  is-active*) exit ${active ? 0 : 3} ;;
+esac
+`, 0o755)
+  const env = { ...process.env, ASN_MOVE_SYSTEMCTL: p('systemctl'), ASN_MOVE_UNIT_DIR: p('units'), ASN_MOVE_LIB_DIR: p('lib'), ASN_MOVE_HOME: p('home'), ASN_MOVE_SETTLE: '0', ASN_MOVE_TEST: '1' }
+  const run = (...args) => spawnSync('sh', [SCRIPT, ...args], { env, encoding: 'utf8' })
+  const dir = p('home/.local/lib/asn-bridge')
+  const drop = p('units/asn-bridge.service.d/50-asn-self-update.conf')
+  return { root, p, run, dir, drop }
+}
+
+test('搬一次：執行檔放到帳號的位置、覆寫檔帶啟動前後步驟與保留夥伴、重跑沒害處', { skip }, () => {
+  const w = world({ argv: 'run --engine-only' })
+  for (let i = 0; i < 2; i++) {
+    const r = w.run('--from', w.p('new'))
+    assert.equal(r.status, 0, r.stderr)
+  }
+  const guard = w.p('lib/guard.sh')
+  assert.deepEqual(read(w.drop).split('\n').filter(l => l && !l.startsWith('#')), [
+    '[Service]', 'ExecStart=', `ExecStart=${w.dir}/asn-bridge run --engine-only`,
+    `ExecStartPre=-${guard} prestart ${w.dir}`, `ExecStopPost=-${guard} stopped ${w.dir}`, `ExecStopPost=-+${guard} restart ${w.dir} %n`,
+    'KillMode=process', `ReadWritePaths=-${w.dir}`,
+  ])
+  assert.ok(read(guard).startsWith('#!/bin/sh'))
+  assert.ok(read(path.join(w.dir, 'asn-bridge')).includes('新版'))
+  assert.equal(fs.readlinkSync(w.p('home/.local/bin/asn-cli')), path.join(w.dir, 'asn-cli'))
+  assert.equal(read(w.p('home/.local/bin/asn-cli.before-move')), 'hand placed')
+  assert.ok(read(w.p('calls')).includes('daemon-reload'))
+})
+
+test('原本不會自動重啟的服務：覆寫檔補上', { skip }, () => {
+  const w = world({ restart: 'no' })
+  assert.equal(w.run('--from', w.p('new')).status, 0)
+  assert.ok(read(w.drop).includes('\nRestart=on-failure\n'))
+})
+
+test('新的位置起不來：撤掉覆寫檔照原樣啟動，並說沒有完成', { skip }, () => {
+  const w = world({ active: false })
+  const r = w.run('--from', w.p('new'))
+  assert.equal(r.status, 1)
+  assert.match(r.stderr, /沒有完成：新的位置起不來/)
+  assert.ok(!fs.existsSync(w.drop))
+  assert.equal(read(w.p('home/.local/bin/asn-cli')), 'hand placed')
+})
+
+test('不能自己更新的舊執行檔：不搬', { skip }, () => {
+  const w = world()
+  const r = w.run('--from', w.p('old'))
+  assert.equal(r.status, 1)
+  assert.match(r.stderr, /找不到 asn-cli/)
+  write(w.p('old/asn-cli'), '#!/bin/sh\n', 0o755)
+  assert.match(w.run('--from', w.p('old')).stderr, /還不能自己更新/)
+  assert.ok(!fs.existsSync(w.drop))
+})
+
+test('現在裝的那一版就能自己更新：不用指定來源、不上網', { skip }, () => {
+  const w = world()
+  for (const b of ['asn-bridge', 'asn-cli']) fs.copyFileSync(w.p(`new/${b}`), w.p(`old/${b}`))
+  const r = w.run()
+  assert.equal(r.status, 0, r.stderr)
+  assert.ok(read(path.join(w.dir, 'asn-cli')).includes('新版'))
+})
+
+function guardWorld() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'asn-guard-'))
+  const guard = path.join(root, 'guard.sh')
+  write(guard, spawnSync('sh', [SCRIPT, '--print-guard'], { encoding: 'utf8' }).stdout, 0o755)
+  const dir = path.join(root, 'bin')
+  for (const b of ['asn-bridge', 'asn-cli']) { write(path.join(dir, b), `new ${b}`, 0o755); write(path.join(dir, `${b}.prev`), `old ${b}`, 0o755) }
+  write(path.join(dir, 'update-pending'), 'from=1.0.0\nto=2.0.0\ntries=0\n')
+  const step = (name, env = {}) => assert.equal(spawnSync(guard, [name, dir], { env: { ...process.env, ...env } }).status, 0)
+  const at = n => path.join(dir, n)
+  return { step, at, guard, dir }
+}
+
+test('啟動前步驟：新版三次都沒確認，第四次啟動前換回兩個檔並留紀錄', { skip }, () => {
+  const g = guardWorld()
+  for (let i = 1; i <= 3; i++) {
+    g.step('prestart')
+    assert.equal(read(g.at('asn-bridge')), 'new asn-bridge')
+    assert.match(read(g.at('update-pending')), new RegExp(`tries=${i}\\n`))
+  }
+  g.step('prestart')
+  assert.equal(read(g.at('asn-bridge')), 'old asn-bridge')
+  assert.equal(read(g.at('asn-cli')), 'old asn-cli')
+  assert.ok(!fs.existsSync(g.at('update-pending')))
+  assert.match(read(g.at('update-rolled-back')), /to=2\.0\.0/)
+  assert.ok(fs.statSync(g.at('asn-bridge')).mode & 0o100, '換回的檔仍可執行')
+})
+
+test('停止後步驟：新版以不重啟的結束碼離開就立刻換回；其他情形不動', { skip }, () => {
+  for (const status of ['2', '3']) {
+    const g = guardWorld()
+    g.step('stopped', { EXIT_STATUS: status })
+    assert.equal(read(g.at('asn-bridge')), 'old asn-bridge')
+    assert.ok(fs.existsSync(g.at('update-restart')))
+  }
+  for (const status of ['0', '1', '75', 'TERM']) {
+    const g = guardWorld()
+    g.step('stopped', { EXIT_STATUS: status })
+    assert.equal(read(g.at('asn-bridge')), 'new asn-bridge', status)
+  }
+  const done = guardWorld()
+  fs.rmSync(done.at('update-pending'))
+  done.step('stopped', { EXIT_STATUS: '2' })
+  done.step('prestart')
+  assert.equal(read(done.at('asn-bridge')), 'new asn-bridge', '確認過的版本不動')
+})
+
+test('管理者那一步：只放一個空的記號檔不會啟動服務；要服務自己以 2 或 3 結束才會', { skip }, () => {
+  const g = guardWorld()
+  const marker = g.at('update-restart')
+  // 用使用者層的指令對一個不存在的服務；記號檔有沒有被拿掉就是「有沒有走到啟動」
+  const run = env => spawnSync(g.guard, ['restart', g.dir, 'asn-no-such-2863.service', '--user'], { env: { PATH: process.env.PATH, ...env }, encoding: 'utf8', timeout: 20000 })
+  for (const env of [{}, { SERVICE_RESULT: 'success', EXIT_STATUS: 'TERM' }, { SERVICE_RESULT: 'success', EXIT_STATUS: '2' }, { SERVICE_RESULT: 'exit-code', EXIT_STATUS: '1' }]) {
+    fs.writeFileSync(marker, '')
+    assert.equal(run(env).status, 0)
+    assert.ok(fs.existsSync(marker), `不該啟動：${JSON.stringify(env)}`)
+  }
+  fs.writeFileSync(marker, '')
+  assert.equal(run({ SERVICE_RESULT: 'exit-code', EXIT_STATUS: '2' }).status, 0)
+  assert.ok(!fs.existsSync(marker), '服務自己以 2 結束又有記號：走到啟動')
+})
+
+test('腳本的 ASN_MOVE_* 沒有 ASN_MOVE_TEST=1 就一律忽略', { skip }, () => {
+  const w = world()
+  const env = { ...process.env, ASN_MOVE_SYSTEMCTL: w.p('systemctl'), ASN_MOVE_UNIT_DIR: w.p('units'), ASN_MOVE_LIB_DIR: w.p('lib'), ASN_MOVE_HOME: w.p('home') }
+  delete env.ASN_MOVE_TEST
+  const r = spawnSync('sh', [SCRIPT, '--from', w.p('new')], { env, encoding: 'utf8' })
+  assert.notEqual(r.status, 0)
+  assert.ok(!fs.existsSync(w.p('lib')) && !fs.existsSync(w.dir), '沒有照測試路徑寫東西')
+})

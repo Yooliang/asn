@@ -65,3 +65,15 @@ fn _2863_3c_喚醒資料夾不在清單_做法照環境給的講() {
     assert!(res.detail.ends_with("；假環境的做法"), "{}", res.detail);
     assert_eq!(r.ops.local_twin().env.allow_folder_hint(), "假環境的做法");
 }
+
+/// 無視窗版自己更新要等開窗、換班做完（#2863）：有任何一位的操作做到一半就算忙
+#[tokio::test]
+async fn _2863_有操作做到一半就算忙() {
+    let r = rig(Opt::default());
+    let keys = vec!["p1".to_string()];
+    assert!(!r.ops.busy());
+    assert!(r.ops.claim(&keys));
+    assert!(r.ops.busy());
+    r.ops.release(&keys);
+    assert!(!r.ops.busy());
+}

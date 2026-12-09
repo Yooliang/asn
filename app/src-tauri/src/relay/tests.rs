@@ -909,10 +909,10 @@ fn 在線回報帶平台_只用後台認得的值() {
 }
 
 /// 本機假後端：每個連線回一個固定狀態碼，並記下請求（只連 127.0.0.1）
-pub(super) fn fake_server(code: u16) -> (String, std::sync::Arc<Mutex<Vec<String>>>) {
+pub(crate) fn fake_server(code: u16) -> (String, std::sync::Arc<Mutex<Vec<String>>>) {
     fake_server_with(code, r#"{"ok":true}"#)
 }
-fn fake_server_with(code: u16, ok_body: &'static str) -> (String, std::sync::Arc<Mutex<Vec<String>>>) {
+pub(crate) fn fake_server_with(code: u16, ok_body: &'static str) -> (String, std::sync::Arc<Mutex<Vec<String>>>) {
     use std::io::{Read, Write};
     let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://127.0.0.1:{}/relay", l.local_addr().unwrap().port());

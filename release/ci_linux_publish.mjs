@@ -7,7 +7,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { attachToRelease, releaseState, realGh, sha256 } from './github_release.mjs'
-import { StepError, bad, mergeLinuxLatest, patchLinuxLinks, appImageName, debName, bridgeNames, linuxUrl, LINUX_PLATFORM } from './linux_latest_lib.mjs'
+import { StepError, bad, mergeLinuxLatest, patchLinuxLinks, appImageName, debName, headlessNames, linuxUrl, LINUX_PLATFORM } from './linux_latest_lib.mjs'
 
 const KEYS = ['--version', '--signed-dir', '--unsigned-dir', '--index', '--latest', '--out']
 const camel = k => k.slice(2).replace(/-(\w)/g, (_, c) => c.toUpperCase())
@@ -49,7 +49,7 @@ export async function run(opts, { gh, fetchFn = fetch, attach = attachToRelease,
   if (!/^\d+\.\d+\.\d+$/.test(version)) bad(`版本號格式不對：${version}`)
   const app = appImageName(version), deb = debName(version), sigName = `${app}.sig`
   // (a) 兩包各自核對 SHA256SUMS；簽章前後的 AppImage 要是同一個檔（簽章只多一個 .sig）
-  const bridges = bridgeNames(version)
+  const bridges = headlessNames(version)
   const signed = checkDir(opts.signedDir, [app, ...bridges])
   const unsigned = checkDir(opts.unsignedDir, [app, deb, ...bridges])
   for (const n of [app, ...bridges]) {

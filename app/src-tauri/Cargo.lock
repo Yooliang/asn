@@ -80,6 +80,7 @@ dependencies = [
  "jni 0.21.1",
  "libc",
  "lzma-rs",
+ "minisign-verify",
  "ndk-context",
  "notify",
  "png 0.17.16",

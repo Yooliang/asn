@@ -19,7 +19,8 @@ const SHA = 'a'.repeat(40)
 const ORIG = 'b'.repeat(40)
 const APP = `ASN_${V}_amd64.AppImage`
 const DEB = `ASN_${V}_amd64.deb`
-const BRIDGES = [`asn-bridge_${V}_linux_x86_64`, `asn-bridge_${V}_linux_aarch64`]
+// 橋與指令列一起發（#2863）
+const BRIDGES = [`asn-bridge_${V}_linux_x86_64`, `asn-bridge_${V}_linux_aarch64`, `asn-cli_${V}_linux_x86_64`, `asn-cli_${V}_linux_aarch64`]
 const BRIDGE_ASSETS = BRIDGES.flatMap(n => [n, `${n}.sig`])
 const sha256 = b => crypto.createHash('sha256').update(b).digest('hex')
 const b64 = b => Buffer.from(b).toString('base64')
@@ -140,7 +141,7 @@ function world(mod = () => {}) {
         ev('sign', [path.basename(f)])
         const bytes = fs.readFileSync(f)
         const base = path.basename(f)
-        if (base.startsWith('asn-bridge_')) {
+        if (/^asn-(bridge|cli)_/.test(base)) {
           if (w.bridgeSignMode === 'tamperAfter') fs.appendFileSync(f, 'X')
           const s = w.bridgeSignMode === 'wrongName' ? minisign(bytes, 'asn-bridge_9.9.9_linux_x86_64') : minisign(bytes, base)
           fs.writeFileSync(`${f}.sig`, s)
@@ -285,7 +286,7 @@ test('流程：附加失敗→不部署、不貼完成', async () => {
 test('來源證明：兩個檔都驗，且帶 --repo／--signer-workflow／--source-ref／--source-digest', async () => {
   const x = await run()
   const att = x.w.events.filter(e => e.k === 'gh' && e.a[0] === 'attestation').map(e => e.a)
-  assert.equal(att.length, 4)
+  assert.equal(att.length, 6)
   assert.deepEqual(att.map(a => path.basename(a[2])).sort(), [APP, DEB, ...BRIDGES].sort())
   for (const a of att) {
     const opt = k => a[a.indexOf(k) + 1]
@@ -333,7 +334,7 @@ test('#2863 asn-bridge 不進 latest.json 與首頁：latest.json 逐位元組�
 for (const [name, mod, step, re] of [
   ['asn-bridge 簽完被改動', w => { w.bridgeSignMode = 'tamperAfter' }, 3, /簽章過程中 asn-bridge_.* 被改動/],
   ['asn-bridge 簽章的檔名不對', w => { w.bridgeSignMode = 'wrongName' }, 4, /驗簽沒過（asn-bridge_/],
-  ...BRIDGES.map(n => [`zip 裡少了 ${n}`, w => { const br = { ...w.bridges }; delete br[n]; w.zip = w.mkZip(w.app, w.deb, undefined, br); w.zipDirty = true }, 2, /artifact 裡沒有 asn-bridge_/]),
+  ...BRIDGES.map(n => [`zip 裡少了 ${n}`, w => { const br = { ...w.bridges }; delete br[n]; w.zip = w.mkZip(w.app, w.deb, undefined, br); w.zipDirty = true }, 2, /artifact 裡沒有 asn-(bridge|cli)_/]),
   ['asn-bridge 與 SHA256SUMS.txt 不符', w => { w.zip = w.mkZip(w.app, w.deb, `${sha256(w.app)}  ${APP}\n${sha256(w.deb)}  ${DEB}\n${w.bridgeSums.replace(/^[0-9a-f]{64}/, '1'.repeat(64))}`); w.zipDirty = true }, 2, /asn-bridge_.*不符/],
   ['Release 上已有 asn-bridge 同名檔', w => { w.release.assets.push({ name: BRIDGES[1], size: 1 }) }, 1, /已經有 asn-bridge_/],
 ]) {
