@@ -76,6 +76,15 @@ test('#3132 設定 → 設備 → 詳情 → 點夥伴 → 返回：一路退回
   assert.deepEqual([p.press(), p.press(), p.press(), p.press(), p.press()], ['page:M2', 'page:', 'me', HOME_TAB, 'exit'])
 })
 
+test('#3136 內頁切到對話再點回第四格：退到頭回原分頁、再退回對話，不提早結束', () => {
+  const p = phone()
+  p.tap(() => p.fourthNav.goTab('me'))
+  p.tap(() => p.fourthNav.openPage(acctPage()))
+  p.tap(() => p.fourthNav.goTab(HOME_TAB))
+  p.tap(() => p.fourthNav.goTab(PAGE_TAB))
+  assert.deepEqual([p.press(), p.press(), p.press()], ['me', HOME_TAB, 'exit'])
+})
+
 test('#3132 從對話分頁進設備頁的同一條路', async () => {
   const p = phone()
   await jumpFrom(p, HOME_TAB)

@@ -66,6 +66,8 @@ export function createMobileNav({ history, nav, st, now = () => Date.now(), jump
   function showPage() {
     const ls = pageLayers(st.fourth?.page)
     if (!ls.length) return
+    // 從最底層點回第四格：原分頁那一筆趁這一下先鋪好（#3136，同 layJump），不然退到頭才補推，下一次返回會直接結束 App
+    if (nav.tab === HOME_TAB && st.fourth.from !== HOME_TAB) history.pushState(tabNav(st.fourth.from), '')
     for (const p of ls) history.pushState(pageNav(p), '')
     layers = ls.length
     setNav({ tab: PAGE_TAB, sheet: '' })
