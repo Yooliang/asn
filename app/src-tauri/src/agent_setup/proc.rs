@@ -2,6 +2,7 @@
 //! 和別處「等它結束」的 Runner 不同：登入子程序要先印出網址、等外面把授權碼送回來才會往下走。
 //! 啟動時把「編號＋建立時間」記到檔案，ASN 被關掉又重開時，只在建立時間相符才清掉上次留下的子程序。
 
+use crate::launch::child_pipes::{ChildPipes, PIPE_DRAIN};
 use crate::nowin::NoWindow;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
@@ -260,7 +261,6 @@ fn is_text_file_busy(_: &std::io::Error) -> bool {
 /// `run_capture` 的本體：啟動（`cwd` 有給就在那個資料夾跑）、輪詢、逾時只結束自己啟動的這一棵、讀標準輸出；有差別的值由 `o` 帶進來。
 /// `o.max_out` 是 `None` 時不收輸出（官方安裝程式用），回的字串是空的
 pub(super) fn run_capture_with(exe: &Path, args: &[&str], cwd: Option<&Path>, timeout: Duration, o: &CaptureOpts) -> Result<(i32, String), String> {
-    use std::io::Read;
     let mut cmd = Command::new(exe);
     cmd.no_window().args(args);
     if let Some(dir) = cwd {
@@ -269,6 +269,8 @@ pub(super) fn run_capture_with(exe: &Path, args: &[&str], cwd: Option<&Path>, ti
     cmd.stdin(Stdio::null()).stdout(if o.max_out.is_some() { Stdio::piped() } else { Stdio::null() }).stderr(Stdio::null());
     let mut child = spawn_retrying_busy(&mut cmd).map_err(|e| format!("{}：{e}", o.spawn_fail))?;
     let pid = child.id();
+    // 一開始就有人讀管線（只留 max_out 位元組，多的讀掉丟棄）：不等程序結束才讀，也不在結束後無限等讀完（#3234，做法在 launch/child_pipes.rs）
+    let pipes = ChildPipes::start_capped(&mut child, o.max_out.map_or(0, |m| m as usize));
     let start = Instant::now();
     let code = loop {
         match child.try_wait() {
@@ -284,10 +286,10 @@ pub(super) fn run_capture_with(exe: &Path, args: &[&str], cwd: Option<&Path>, ti
         }
         std::thread::sleep(o.poll);
     };
-    let mut out = String::new();
-    if let (Some(so), Some(max)) = (child.stdout.take(), o.max_out) {
-        let _ = so.take(max).read_to_string(&mut out);
-    }
+    // 指令結束後管線還被它留下的背景程序握著：最多再等 PIPE_DRAIN。沒讀完的輸出不交出去——
+    // 半截的 JSON 或版本號比沒有更糟（呼叫端把空輸出當「看不懂」，結束碼照給）
+    let got = pipes.finish(PIPE_DRAIN);
+    let out = if got.complete { String::from_utf8_lossy(&got.out).into_owned() } else { String::new() };
     Ok((code, out))
 }
 
@@ -324,6 +326,9 @@ pub fn reap_stale(path: &Path) -> bool {
         let _ = Command::new("taskkill").no_window().args(["/PID", &pid.to_string(), "/T", "/F"]).output();
     })
 }
+
+#[cfg(test)]
+mod hold_tests;
 
 #[cfg(test)]
 mod tests {
