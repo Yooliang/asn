@@ -11,7 +11,7 @@ pub const ASK_WAIT: Duration = Duration::from_secs(30);
 /// 回給發起端的原因（發起端的畫面前面會接「那台沒有完成切換：」）
 pub const NO_WINDOW: &str = "沒辦法跳出確認框，請到那台打開或重開 ASN";
 /// 回給發起端的原因（無視窗版）：沒有畫面可以按確認，要確認的一律不切
-pub const HEADLESS_NO_CONFIRM: &str = "這台是無視窗版，沒有畫面可以按確認，這次沒有切換";
+pub const HEADLESS_NO_CONFIRM: &str = "它是無視窗版，沒有畫面可以按確認";
 
 /// 要確認的指令怎麼收：掛多久沒人讀就放棄、放棄時回給發起端的原因
 #[derive(Clone, Copy, Debug)]
