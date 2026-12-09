@@ -64,6 +64,17 @@ fn 沒接管線的那條當作空的_不卡住() {
     assert_eq!(got.err, b"x");
 }
 
+/// #3234：`run_capture` 要求輸出最多留 8192 位元組；超過的要讀掉丟棄（不是停止讀），子程序才不會卡在寫入
+#[test]
+fn 設了上限_只留前面_超過的照樣讀掉_每一條各自算() {
+    let big: Vec<u8> = (0..20_000u32).map(|i| b'a' + (i % 26) as u8).collect();
+    let small = b"short".to_vec();
+    let got = ChildPipes::from_readers_capped(Some(std::io::Cursor::new(big.clone())), Some(std::io::Cursor::new(small)), 8192).finish(Duration::from_secs(5));
+    assert_eq!(got.out, &big[..8192], "只留前 8192 位元組");
+    assert_eq!(got.err, b"short", "沒超過的那條完整留著");
+    assert!(got.complete, "超過上限的部分讀掉了，讀到結束＝完整（是刻意截短，不是沒讀完）");
+}
+
 #[test]
 fn 時限內管線放掉了_就是完整的() {
     let (out, keep) = held("一半");

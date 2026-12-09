@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { SINGLE_PANE_BELOW, isNarrow, singlePane } from '../../ui/lib/roster/merge.mjs'
-import { narrowShell, resizeState } from '../../ui/lib/roster/narrow-shell.mjs'
+import { narrowShell, onDesktopResize, resizeState } from '../../ui/lib/roster/narrow-shell.mjs'
 
 const UI = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'ui')
 const read = rel => fs.readFileSync(path.join(UI, rel), 'utf8').replaceAll('\r\n', '\n')
@@ -86,18 +86,68 @@ test('跨門檻重置的一整段操作（純函式；手機端接上時走這�
   assert.equal(view(400), 'chat')
 })
 
-test('電腦端維持舊行為：窄版按返回名單 → 放寬 → 再縮窄，仍停在名單（旗標不因跨門檻重置）', () => {
-  // 電腦名單頁只更新寬度、不重置旗標：同一組狀態只換寬度，旗標照舊留著
-  const state = { selected: 'W-網站', showList: true }
-  const view = width => narrowShell({ mode: 'merged', width, active: state.selected, hasTabs: true, showList: state.showList }).column
-  assert.equal(view(400), 'list')
-  assert.equal(view(800), '')
-  assert.equal(view(400), 'list')                 // 以前就是這樣：旗標一直留著
-  // 守門：電腦端的 resize 監聽只改寬度，不叫 resizeState（拿掉這條會讓電腦端行為悄悄變掉）
+// ---- 電腦端接上 resizeState（階段 3a，#3181；追蹤單 #3206）：用電腦名單頁真正叫的那個函式 onDesktopResize ----
+// win／pane 就是 core-roster 裡 reactive 物件的形狀（{ width }、{ showList }）；跑起來的是正式碼，不是另寫一份
+const desktop = (mode = 'merged', width = 400) => {
+  const win = { width }, pane = { showList: false }
+  const resize = to => onDesktopResize({ win, pane, mode }, to)
+  const column = () => narrowShell({ mode, width: win.width, active: 'W-網站', hasTabs: true, showList: pane.showList }).column
+  return { win, pane, resize, column }
+}
+
+test('電腦端跨門檻：窄版按返回名單 → 放寬 → 再縮窄，回到選中夥伴的對話（旗標跨門檻重置，以前會一直停在名單）', () => {
+  const d = desktop()
+  assert.equal(d.column(), 'chat')
+  d.pane.showList = true                          // 使用者按「返回名單」
+  assert.equal(d.column(), 'list')
+  d.resize(800)                                   // 放寬：並排
+  assert.equal(d.win.width, 800)
+  assert.equal(d.column(), '')
+  assert.equal(d.pane.showList, false)            // 跨過門檻就重置
+  d.resize(400)                                   // 再縮窄：回到選中夥伴的對話，不是名單
+  assert.equal(d.column(), 'chat')
+})
+
+test('電腦端沒跨門檻：拖視窗邊緣的每一格都不重置；寬度照常更新', () => {
+  const d = desktop()
+  d.pane.showList = true
+  for (const to of [450, 519, 300, 280]) {
+    d.resize(to)
+    assert.equal(d.win.width, to)
+    assert.equal(d.pane.showList, true, `${to}：沒跨門檻，旗標要留著`)
+    assert.equal(d.column(), 'list')
+  }
+  const wide = desktop('merged', 700)             // 並排下拖寬度也不動旗標（旗標本來就沒用到）
+  wide.pane.showList = true
+  wide.resize(900)
+  assert.equal(wide.pane.showList, true)
+})
+
+test('電腦端剛好在門檻：520 以上算並排，跨到 519 才重置', () => {
+  const d = desktop('merged', 520)
+  d.pane.showList = true
+  d.resize(521)
+  assert.equal(d.pane.showList, true)             // 520→521 都是並排
+  d.resize(519)
+  assert.equal(d.pane.showList, false)            // 並排→窄版：跨過門檻
+})
+
+test('電腦端分開模式：任何寬度都不重置（分開模式沒有窄版）', () => {
+  const d = desktop('split', 900)
+  d.pane.showList = true
+  d.resize(300)
+  d.resize(900)
+  assert.equal(d.pane.showList, true)
+})
+
+test('守門：電腦名單頁的 resize 監聽走 onDesktopResize（拿掉接線，跨門檻就不重置了）；別的檔案不叫 resizeState', () => {
   const roster = code(read('pages/list/core-roster.mjs'))
-  assert.match(roster, /window\.addEventListener\('resize', \(\) => \{ win\.width = window\.innerWidth \}\)/)
-  assert.ok(!/resizeState/.test(roster), 'core-roster 不該叫 resizeState：電腦端跨門檻不重置（#3180 ①，重置只在手機端接）')
-  for (const name of ['use-devices-voice.mjs', 'chat-open.mjs']) assert.ok(!/resizeState/.test(code(read(`pages/list/${name}`))), name)
+  assert.match(roster, /window\.addEventListener\('resize', \(\) => onDesktopResize\(\{ win, pane, mode: ui\.mode \}, window\.innerWidth\)\)/)
+  assert.match(roster, /import \{ onDesktopResize \} from '\.\.\/\.\.\/lib\/roster\/narrow-shell\.mjs'/)
+  assert.ok(!/win\.width = window\.innerWidth/.test(roster), 'core-roster 不該自己寫寬度，走 onDesktopResize（單一出口）')
+  for (const name of fs.readdirSync(path.join(UI, 'pages', 'list')).filter(n => /\.m?js$/.test(n) && n !== 'core-roster.mjs')) {
+    assert.ok(!/resizeState|onDesktopResize/.test(code(read(`pages/list/${name}`))), `${name} 不該自己叫 resizeState／onDesktopResize：跨門檻的重置只在 core-roster 的 resize 監聽接一次`)
+  }
 })
 
 test('守門：名單頁的視窗寬度只有一個來源（core-roster 的 win），不各自讀 window.innerWidth、不直接叫 singlePane', () => {
