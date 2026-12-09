@@ -560,23 +560,35 @@ pub(crate) fn status_from(fetching: bool, failed: Option<FailKind>, have: bool) 
     }
 }
 
+/// 背景取得整件事最多做這麼久（下載本身上限 `TOTAL_TIMEOUT`，再加解壓縮與版本檢查）。超過就放棄這一次，旗標放掉，下次開機再試（#3201）
+const FETCH_CAP: Duration = Duration::from_secs(20 * 60);
+
 /// 背景取得（同時只跑一個）。`force`＝本人按了「重試」，忽略退避。完成後要重開 ASN 才會用上；結果只寫 log 與失敗紀錄
 pub(crate) fn spawn_background(force: bool) {
     let Some(base) = super::mux::default_base() else { return };
-    if IN_FLIGHT.swap(true, std::sync::atomic::Ordering::SeqCst) {
+    spawn_job(&IN_FLIGHT, FETCH_CAP, move || async move {
+        let _ = ensure(&base, force).await;
+    });
+}
+
+/// 背景取得的骨架：旗標 `flag` 先搶、另開執行緒跑 `make()` 做出來的工作、跑完（或超過 `cap`）一定放掉旗標。
+/// 不會讓旗標永遠卡著：一次性 runtime 用 `shutdown_background` 收掉（一般丟棄會等卡住的網址解析，旗標就永遠不放，之後不再查）；
+/// 整件事再包一層時限，超過就取消這一輪（#3201，同 #3197 的寫法）。工作在新執行緒裡才做出來，所以不要求它能跨執行緒
+fn spawn_job<Fut: std::future::Future<Output = ()>>(flag: &'static std::sync::atomic::AtomicBool, cap: Duration, make: impl FnOnce() -> Fut + Send + 'static) {
+    use std::sync::atomic::Ordering::SeqCst;
+    if flag.swap(true, SeqCst) {
         return;
     }
     let spawned = std::thread::Builder::new().name("asn-wezterm-fetch".into()).spawn(move || {
-        match tokio::runtime::Builder::new_current_thread().enable_all().build() {
-            Ok(rt) => {
-                let _ = rt.block_on(ensure(&base, force));
-            }
+        match crate::rt::block_on_oneshot(async move { tokio::time::timeout(cap, make()).await }) {
+            Ok(Ok(())) => {}
+            Ok(Err(_)) => note(&format!("取得 WezTerm 超過 {} 分鐘沒做完，這次放棄，下次開機再試", cap.as_secs() / 60)),
             Err(e) => note(&format!("取得 WezTerm 失敗：{e}")),
         }
-        IN_FLIGHT.store(false, std::sync::atomic::Ordering::SeqCst);
+        flag.store(false, SeqCst);
     });
     if let Err(e) = spawned {
-        IN_FLIGHT.store(false, std::sync::atomic::Ordering::SeqCst);
+        flag.store(false, SeqCst);
         note(&format!("取得 WezTerm 的背景工作開不了：{e}"));
     }
 }
@@ -589,6 +601,8 @@ mod fail_state;
 mod pick;
 #[cfg(test)]
 mod pick_tests;
+#[cfg(test)]
+mod inflight_tests;
 #[allow(unused_imports)]
 use self::pick::{Arch, Picked, fetched_dirs_for, install_stem, pin_key};
 #[allow(unused_imports)]
