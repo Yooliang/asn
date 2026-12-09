@@ -48,7 +48,7 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
   // ---------- 邀請別人加入（一對一或群組） ----------
   function refreshPreview() {
     const t = state.target
-    state.lead = inviteLead(t, state.seed)
+    state.lead = inviteLead(t)
     state.preview = t?.type === 'friend' ? seedPreview(logOf(t.friend), t.friend?.nick, state.seed) : []
   }
   function openInvite(target) {
