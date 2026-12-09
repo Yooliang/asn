@@ -49,7 +49,6 @@ import { emo, plain } from '../../lib/chat/text.mjs'
 import { headTone } from '../../lib/call/head-tone.mjs'
 import { UNREAD_GROUP_KEY, UNREAD_GROUP_LABEL } from '../../lib/roster/recent.mjs'
 import { authApi, updateApi } from '../../lib/core/tauri.mjs'
-import { mobileRemoteInputApi, mobileRemoteViewApi } from '../../lib/mobile/mobile-remote-view.mjs'
 import { TEXT as KNOWN_TEXT, NAME_MAX } from '../../lib/mobile/mobile-known-peers.mjs'
 import { FP_SHOW_TEXT } from '../../lib/device/fp-show.mjs'
 import { CLOUD_TEXT } from '../../lib/mobile/mobile-cloud.mjs'
@@ -86,7 +85,7 @@ import {
   finishOnboard, loginNote, startLogin, cancelLogin, reloginBar, dismissReloginBar, dismissNotSaved,
   goLogin, backFromLogin, nav, go, fourthNav, fourthSt, me, prefs, speakApi, readVoices, friends, conn, localNotices, dismissLocalNotice, avatars,
   query, collapsed, banner, shake, refreshing, ownerName, core,
-  lastMap, refreshLast, startCore, goTab, PtrZone, sw, usageBar, setUsageBar, opsTransport
+  lastMap, refreshLast, startCore, goTab, PtrZone, sw, usageBar, setUsageBar, opsTransport, phoneRemoteView as mobileRemoteViewApi, phoneRemoteInput as mobileRemoteInputApi
 } from './boot.mjs'
 import { useChats } from './use-chats.mjs'
 import { usePeersSettings } from './use-peers-settings.mjs'

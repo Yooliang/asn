@@ -22,9 +22,10 @@ import { normalizeSession, snapshotSession } from '../../lib/chat/session.mjs'
 import { normalizePinned } from '../../lib/roster/ctabs.mjs'
 import { plainMessage } from '../../lib/notice/plain-errors.mjs'
 import {
-  authApi, bindRustEvents, bridgeApi, emit, invoke, updateApi, windowApi, remoteViewApi, store,
-  transport
+  authApi, bindRustEvents, bridgeApi, emit, invoke, updateApi, windowApi, store
 } from '../../lib/core/tauri.mjs'
+import { capsDesktop } from '../../shells/caps-desktop.mjs'
+import { transportsFor } from '../../shells/transports.mjs'
 import { createRosterFailWatch } from '../../lib/roster/roster-fail-bar.mjs'
 import { createSysAlertWatch } from '../../lib/notice/sys-alert-bar.mjs'
 import { createPartnerSyncWatch } from '../../lib/partner/partner-sync-bar.mjs'
@@ -101,6 +102,9 @@ const remoteFlow = createRemoteUpdateFlow({
 })
 const refreshRemoteUpd = remoteFlow.refresh
 const scheduleRemoteUpd = remoteFlow.schedule
+// 傳輸依這個入口的能力表挑（#3185）：名單收寄信給 AsnCore、看別台畫面、別台打字，都從 transportsFor 取
+const { relay: transport, remoteView: remoteViewApi, remoteInput: remoteInputApi } = transportsFor(capsDesktop)
+export { remoteInputApi as deskRemoteInput }
 // 看別台畫面（#597）：只有本人帳號底下的設備才有入口（兩台不是同一個本人時後台也會擋）
 export const mineViewApi = {
   ...remoteViewApi,

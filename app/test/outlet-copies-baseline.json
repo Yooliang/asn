@@ -31,6 +31,7 @@
  "app/ui/lib/account/switch-result.mjs": 1,
  "app/ui/lib/chat/chatpane.mjs": 1,
  "app/ui/lib/core/storage-keys.mjs": 1,
+ "app/ui/lib/core/tauri.mjs": 1,
  "app/ui/lib/launch/model-catalog.mjs": 1,
  "app/ui/lib/mobile/mobile-confirm.mjs": 1,
  "app/ui/lib/mobile/mobile-launch.mjs": 1,

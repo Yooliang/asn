@@ -20,7 +20,7 @@ test('m.html：對話分頁的 chat-pane 給看畫面三樣，打字只接手機
   assert.match(t, /:remote-input-api="mobileRemoteInputApi"/)
   assert.doesNotMatch(tag(html, '<chat-pane v-if="noticeChat"'), /remote-view-api|remote-input-api/, '通知分頁不看終端也不打字')
   assert.match(read('../../ui/pages/m/m.js'), /mobileRemoteViewApi/)
-  assert.match(read('../../ui/pages/m/m.js'), /import \{ mobileRemoteInputApi, mobileRemoteViewApi \} from '\.\.\/\.\.\/lib\/mobile\/mobile-remote-view\.mjs'/)
+  assert.match(read('../../ui/pages/m/boot.mjs'), /remoteView: mobileRemoteViewApi, remoteInput: mobileRemoteInputApi \} = transportsFor\(capsAndroid\)/, '手機的看畫面與打字從依能力挑傳輸取（#3185），不直接 import 手機那份')
 })
 
 const TOKEN = 'a'.repeat(64)
