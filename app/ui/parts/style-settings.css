@@ -457,3 +457,42 @@
 .fps-act{margin-top:6px}
 /* 現代、LINE 外觀沒有標題列，右上角三顆鈕（高 60px）浮在內容上：標題往下讓開，不被鈕蓋住 */
 :root[data-skin="modern"] .fps,:root[data-skin="line"] .fps{padding-top:48px}
+/* 頭像風格（#2826）：「個人」頁的入口列與選單頁（parts/avatar-style-page.mjs），三套外觀、電腦手機共用 */
+.avs-row{display:flex;align-items:center;gap:10px;min-height:48px;box-sizing:border-box;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel-soft);color:var(--fg)}
+.avs-card:hover{background:var(--panel-head)}
+.avs-pv{flex:none;width:32px;height:32px;border-radius:7px;overflow:hidden;border:1px solid var(--line);background:var(--panel)}
+.avs-pv img,.avs-big img{display:block;width:100%;height:100%}
+.avs-tx{flex:1;min-width:0;display:flex;align-items:baseline;gap:10px}
+.avs-tx b{white-space:nowrap;color:var(--title-fg)}
+.avs-tx span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--muted)}
+.avs-chev{flex:none;font-size:18px;line-height:1;color:var(--muted)}
+.avs-page{display:flex;flex-direction:column;gap:12px;min-width:0}
+.avs-head{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.avs-head .asn-help{margin-left:auto}
+.avs-head .asn-note{margin:0}
+.avs-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:10px}
+.avs-card{position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0;padding:12px 8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--fg);text-align:center;cursor:pointer}
+.avs-card.on{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);background:color-mix(in srgb,var(--accent) 7%,var(--panel))}
+.avs-card:focus-within{outline:2px solid var(--accent);outline-offset:1px}
+.avs-card input{position:absolute;opacity:0;pointer-events:none}
+/* 格子是 label：電腦設定頁的 .list.settings label（直排、拉滿）權重比 .avs-card 高，這裡蓋回置中 */
+.avs-page .avs-grid .avs-card{align-items:center;gap:6px}
+.avs-big{width:72px;height:72px;border-radius:14px;overflow:hidden;border:1px solid var(--line);background:var(--panel-soft)}
+.avs-nm{font-weight:700;line-height:1.3;color:var(--title-fg)}
+.avs-nm small{margin-left:4px;font-weight:400;font-size:11.5px;color:var(--muted)}
+.avs-lic{padding:0 8px;border-radius:9px;font-size:11.5px;line-height:18px;background:var(--panel-head);color:var(--muted)}
+.avs-lic.avs-by{background:#fff1d6;color:#7a4b00}
+.avs-others{display:flex;justify-content:center;gap:4px}
+.avs-others img{display:block;width:28px;height:28px;border-radius:6px;border:1px solid var(--line);background:var(--panel-soft)}
+.avs-ck{position:absolute;right:6px;top:6px;width:20px;height:20px;border-radius:50%;font-size:13px;font-weight:700;line-height:20px;background:var(--accent);color:#fff}
+.avs-credit{margin:0;font-size:12px;line-height:1.6;color:var(--muted)}
+/* 手機：入口是「個人」頁大頭貼卡下面的一整列；選單兩欄 */
+.avs-rows{padding:0 8px;border-bottom:1px solid var(--line);background:var(--panel)}
+.avs-rows .avs-row{width:100%;min-height:56px;padding:6px 8px;border:0;border-radius:0;background:none;font:inherit;text-align:left;cursor:pointer}
+.avs-rows .avs-pv{width:40px;height:40px;border-radius:9px}
+.avs-rows .avs-tx{flex-direction:column;align-items:flex-start;gap:2px}
+.avs-page.is-stack{padding:12px}
+.avs-page.is-stack .avs-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.avs-page.is-stack .avs-big{width:80px;height:80px;border-radius:16px}
+.avs-page.is-stack .avs-others img{width:30px;height:30px}
+.avs-page.is-stack .avs-ck{width:24px;height:24px;font-size:15px;line-height:24px}

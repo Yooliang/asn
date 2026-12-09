@@ -10,6 +10,8 @@ export const SETTLE_AFTER_MS = 1000  // 操作後等多久再收紀錄（設定�
 
 // ---------- 頁面內：假 Tauri 的指令紀錄（在 injectSource 之後、頁面程式之前執行）----------
 export const recorderSource = () => `(() => {
+  // 每一頁都從預設頭像風格開始（#2826）：入口列與格子的名字帶著目前風格，同一個瀏覽器上一頁換過的值留著，下一步就找不到控制項
+  try { localStorage.removeItem('asnAvatarStyle'); } catch (e) {}
   const T = globalThis.__TAURI__;
   if (!T || !T.core) return;
   const inv = T.core.invoke;

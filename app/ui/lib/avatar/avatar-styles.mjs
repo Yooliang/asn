@@ -17,3 +17,17 @@ export const AVATAR_STYLES = Object.freeze([
 
 // 不認得的值（舊版留下的、被改壞的）一律當預設
 export const avatarStyleOf = id => AVATAR_STYLES.find(s => s.id === id) ?? AVATAR_STYLES[0]
+
+// 設定「個人」底下那一頁的分類鍵與字（畫面在 parts/avatar-style-page.mjs，電腦與手機同一份）
+export const AVATAR_STYLE_PAGE = 'me:avatar-style'
+export const AVATAR_STYLE_TEXT = Object.freeze({
+  title: '頭像風格',
+  parent: '個人',
+  preset: '預設',
+  change: '更換',
+  helpLabel: '說明',
+  help: '只換自動產生的頭像，自己上傳的圖不變。只影響這台設備。需署名的風格，作者列在頁面最下方。',
+})
+export const AVATAR_CREDITS = Object.freeze(AVATAR_STYLES.filter(s => s.credit).map(s => `${s.name}：${s.credit}`))
+// 選單頁每一格下面的小圖：名單前三位夥伴的代號
+export const sampleSeeds = friends => (friends ?? []).filter(f => f?.onRoster === true).slice(0, 3).map(f => f.id)

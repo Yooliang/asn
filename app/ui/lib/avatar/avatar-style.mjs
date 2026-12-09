@@ -1,12 +1,11 @@
 // 這台設備用哪一種自動頭像風格（#2826）。只存本機，每台設備各自選。
 //   在 computed／畫面樣板裡呼叫的話，換風格或分檔載到時會自己重畫。
-//   別的視窗改了：本視窗聽瀏覽器的 storage 事件，另外由改的那個視窗送 AVATAR_STYLE_EVENT（同外觀的做法）。
+//   別的視窗改了：本視窗聽瀏覽器的 storage 事件，另外由改的那個視窗送 asn:avatar-style 事件（同外觀的做法）。
 import * as vendor from '../../vendor/dicebear.mjs'
 import { getLocal, setLocal } from '../settings/local-prefs.mjs'
 import { DEFAULT_AVATAR_STYLE, avatarStyleOf } from './avatar-styles.mjs'
 
 export const AVATAR_STYLE_KEY = 'asnAvatarStyle'
-export const AVATAR_STYLE_EVENT = 'asn:avatar-style'
 
 const defs = new Map([[DEFAULT_AVATAR_STYLE, vendor.botttsNeutral], ['shapes', vendor.shapes]])
 const loading = new Map()
@@ -51,9 +50,12 @@ export function syncAvatarStyle(id) {
   void loadAvatarStyle(s)
 }
 
-export function setAvatarStyle(id) {
-  setLocal(AVATAR_STYLE_KEY, avatarStyleOf(id).id)
-  syncAvatarStyle(id)
+// 使用者選了一種：記在這台、這個視窗馬上換；電腦版另外給 broadcast（Tauri 的 emit）讓其他視窗跟著換
+export function setAvatarStyle(id, broadcast) {
+  const s = avatarStyleOf(id).id
+  setLocal(AVATAR_STYLE_KEY, s)
+  syncAvatarStyle(s)
+  if (typeof broadcast === 'function') void broadcast('asn:avatar-style', s)
 }
 
 globalThis.window?.addEventListener?.('storage', e => { if (e?.key === AVATAR_STYLE_KEY) syncAvatarStyle(e.newValue) })

@@ -70,6 +70,8 @@ import { AsnAccountCard } from '../../parts/account-card.mjs'
 import { AsnAccountList } from '../../parts/account-list.mjs'
 import { AsnOtherAccountAuto } from '../../parts/other-account-auto.mjs'
 import { AsnAdvancedSettings } from '../../parts/advanced-settings.mjs'
+import { AsnAvatarStylePage } from '../../parts/avatar-style-page.mjs'
+import { currentAvatarStyle, loadAvatarStyle } from '../../lib/avatar/avatar-style.mjs'
 import { AsnAccountAction } from '../../parts/account-action.mjs'
 import { AsnDeviceDetail, AsnDeviceReplace } from '../../parts/device-detail.mjs'
 import { AsnPeerBlocked, AsnPeerFingerprint } from '../../parts/known-peers.mjs'
@@ -128,7 +130,8 @@ const app = createApp({
       lchVendors, lchRow, lchPi, lchAuto, lchModelLoader, lchModelChoice, lchModel, reloadLchModels, lchReq,
       lchFormErr, pickLaunchVendor, loadLaunchers, pickLaunchDevice, openLaunch, lchStep2, lchTitle,
       lchCanNext, nextLaunch, closeLaunch, bindLate: bindLate2,
-      advVendor, isAdvanced, advancedLayout, openAdvanced, ADVANCED_TEXT
+      advVendor, isAdvanced, advancedLayout, openAdvanced, ADVANCED_TEXT,
+      avSelf, avMates, openAvatarStyle, setAvatarStyle, AVATAR_STYLE_PAGE
     } = usePeersSettings({ playNewVersion, noticeLog, fourthPage, openChat })
     bindLate1({ rel, cloudSt, loadLaunchers, openLaunch, lchStep2, lchTitle })
     const {
@@ -347,7 +350,7 @@ const app = createApp({
       leaveAsk, answerLeave, LEAVE_ASK_TEXT, leaveText,
       friends, callApi, dictApi, speakApi, readVoices, onCallState, openChat, openDeviceBuddy, chatBack, nameplateView, plain, back, openBanner, bannerHandover, contextLabel, elevatedBadge, sendTo, nudgeTo, addBarRecord, sendAttachTo, loadOlder, refreshAll,
       deviceListLayout, deviceDetailLayout, devUpdate, pressDevUpdate, acctRowFp, acctRowBlocked, cloud, cloudSt, cloudLayout, CLOUD_TEXT, CLOUD_COPY_NOTE, CLOUD_INVITE_NOTE,
-      settingRows, settingCat, settingTitle, openSetting, advVendor, isAdvanced, advancedLayout, openAdvanced, ADVANCED_TEXT, replaceSt, replaceCards, replacePick, replaceDo, replaceKeep, REPLACE_TEXT, noticeGos, goNotice, noticeChat, noticeLog, tabHasDot, rel, relLog, relNote, loadRel, playView, rowHasDot, openPlay, updateList, updateLayout, profileLayout, avBusy, avMsg, selfHasUpload, pickAvatar, removeAvatar, accountText, loggingOut, doLogout,
+      settingRows, settingCat, settingTitle, openSetting, avSelf, avMates, openAvatarStyle, setAvatarStyle, AVATAR_STYLE_PAGE, advVendor, isAdvanced, advancedLayout, openAdvanced, ADVANCED_TEXT, replaceSt, replaceCards, replacePick, replaceDo, replaceKeep, REPLACE_TEXT, noticeGos, goNotice, noticeChat, noticeLog, tabHasDot, rel, relLog, relNote, loadRel, playView, rowHasDot, openPlay, updateList, updateLayout, profileLayout, avBusy, avMsg, selfHasUpload, pickAvatar, removeAvatar, accountText, loggingOut, doLogout,
     }
   },
 })
@@ -379,6 +382,7 @@ app.component('AsnDeviceList', AsnDeviceList)
 app.component('AsnAccountList', AsnAccountList)
 app.component('AsnOtherAccountAuto', AsnOtherAccountAuto)
 app.component('AsnAdvancedSettings', AsnAdvancedSettings)
+app.component('AsnAvatarStylePage', AsnAvatarStylePage)
 app.component('AsnAccountCard', AsnAccountCard)
 app.component('AsnAccountAction', AsnAccountAction)
 app.component('AsnDeviceDetail', AsnDeviceDetail)
@@ -387,6 +391,7 @@ app.component('AsnPeerBlocked', AsnPeerBlocked)
 app.component('AsnPeerFingerprint', AsnPeerFingerprint)
 app.component('AsnReleaseLog', AsnReleaseLog)
 for (const [name, comp] of Object.entries(UI_KIT)) app.component(name, comp)
+await loadAvatarStyle(currentAvatarStyle())   // 選的是分檔的頭像風格就先載入，第一屏才不會先出別的樣子（#2826）
 app.mount('#app')
 // 根元素（#app）自己的屬性不在 Vue 編譯的樣板裡，:class 綁不上去；登入畫面的背景類別在這裡手動切
 watch(screen, s => document.getElementById('app').classList.toggle('is-login', s === 'login' || s === 'onboard'), { immediate: true })

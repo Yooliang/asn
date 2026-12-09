@@ -95,9 +95,10 @@ export function avatarFor(friend, { avatars } = {}) {
   return up ? { kind: 'upload', src: up } : { kind: 'auto', seed: friend?.id ?? '' }
 }
 // 自己：本機節點有上傳就用，沒有就自動產生（種子＝別人看到我的 id：節點/視窗名）
+export const selfSeed = (selfNode, windowName) => `${selfNode}/${windowName}`
 export function selfAvatarFor({ selfNode, windowName, avatars }) {
   const up = pick(avatars, selfNode)
-  return up ? { kind: 'upload', src: up } : { kind: 'auto', seed: `${selfNode}/${windowName}` }
+  return up ? { kind: 'upload', src: up } : { kind: 'auto', seed: selfSeed(selfNode, windowName) }
 }
 export const avatarSrcOf = a => (a.kind === 'upload' ? a.src : autoAvatarDataUrl(a.seed))
 export const avatarSrc = (friend, ctx) => avatarSrcOf(avatarFor(friend, ctx))

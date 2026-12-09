@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url'
 import { MOBILE_SETTING_KEYS } from '../../ui/lib/mobile/mobile-settings.mjs'
 import { SETTING_CATS } from '../../ui/lib/settings/settings-cats.mjs'
 import { SETTING_OPS } from '../../ui/lib/settings/settings-panel.mjs'
-import { baselineMe, compareEffects, diffPrefs, diffStorage, dropNoise, entryId, findSecrets, maskTime, sortEntries, stripDefaultWrites } from '../smoke/shots/settings-effects-lib.mjs'
+import { baselineMe, compareEffects, diffPrefs, diffStorage, dropNoise, entryId, findSecrets, maskTime, recorderSource, sortEntries, stripDefaultWrites } from '../smoke/shots/settings-effects-lib.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const GOLDEN = path.join(root, 'test', 'golden', 'settings-effects.json')
@@ -30,6 +30,7 @@ export const UNDRIVEN = {
   '本機橋接與系統整合選項（開機啟動、守護、橋接、終端服務、接管、遠端輸入）：要這台機器的支援旗標為真才會顯示，假環境不給': ['autostart', 'guard', 'guard-resume', 'bridge-launch', 'bridge-auto-resume', 'bridge-compact', 'bridge-compact-n', 'bridge-term-server', 'bridge-term-fetch-retry', 'bridge-screen-watch', 'bridge-perm-phone', 'bridge-mobile-view', 'bridge-remote-input', 'bridge-unaddressed', 'bridge-takeover', 'bridge-takeover-yes', 'bridge-takeover-no', 'askpass-copy'],
   '啟動設定的資料夾清單與安裝確認：要先有資料夾項目或偵測到可安裝的 AI 程式，假環境沒有': ['launch-cwd-remove', 'launch-cwd-suggest', 'launch-install-ask', 'launch-install-yes', 'launch-install-no'],
   '個人頁的大頭貼移除：要先有大頭貼才會出現': ['avatar-remove'],
+  '頭像風格是「個人」底下的子頁，錄製器只走設定分類本身；接線由 avatar-style-page.test.mjs 驗': ['avatar-style'],
 }
 const undriven = Object.values(UNDRIVEN).flat()
 const driven = new Set(golden.entries.flatMap(e => e.acts ?? []))
@@ -143,6 +144,12 @@ test('預設值跟著寫：同一平台多個控制項的存檔裡值都一樣�
   const e = (label, prefs) => ({ platform: 'desk', cat: 'look', kind: 'select', label, nth: 1, prefs })
   const out = stripDefaultWrites([e('a', [p('x', 1), p('skin', 'aero')]), e('b', [p('x', 1), p('skin', 'aero')]), e('c', [p('x', 1), p('skin', 'line')]), e('d', [p('x', 2), p('skin', 'aero')])])
   assert.deepEqual(out.map(r => r.prefs.map(q => `${q.path}=${q.to}`)), [[], [], ['skin=line'], ['x=2']])
+})
+
+test('錄製器每一頁都從預設頭像風格開始，別的本機偏好不動（#2826：入口列的名字帶目前風格，留著上一頁的值會找不到控制項）', () => {
+  const store = new Set(['asnAvatarStyle', 'asnSkin'])
+  new Function('globalThis', 'localStorage', recorderSource())({}, { removeItem: k => store.delete(k) })
+  assert.deepEqual([...store], ['asnSkin'])
 })
 
 const latestPath = process.env.ASN_SETTINGS_EFFECTS_LATEST

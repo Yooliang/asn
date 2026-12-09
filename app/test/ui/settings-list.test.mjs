@@ -63,7 +63,7 @@ const defaults = () => {
     { token: 'tabDim', includes: [dimLabel(DEFAULT_DIMS.tabDim)] },
     { token: 'groupDim', includes: [dimLabel(DEFAULT_DIMS.groupDim)] },
     { token: 'skin', includes: [SKIN_LABEL[DEFAULT_SKIN]] },
-    { token: 'app.avatar-style', startsWith: avatarStyleOf(undefined).name },
+    { token: 'avatar-style',startsWith: avatarStyleOf(undefined).name },
     { token: 'frame', includes: [FRAME_LABEL[normalizeFrame(undefined)]] },
     { token: 'closeTo', includes: [CLOSE_LABEL[normalizeClose(undefined)]] },
     { token: 'mode', includes: [MODE_LABEL[normalizeMode(undefined)]] },

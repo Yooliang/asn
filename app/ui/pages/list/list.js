@@ -33,7 +33,9 @@ import { AsnAvatar } from '../../lib/avatar/avatar-badge.mjs'
 import { GroupSheet } from '../../lib/rooms/group-sheet.mjs'
 import { roomHue, roomInitial } from '../../lib/rooms/groups.mjs'
 import { isRoomChat, roomIdOf } from '../../lib/mobile/mobile-rooms.mjs'
-import { uploadAvatarFile } from '../../lib/avatar/avatar.mjs'
+import { selfSeed, uploadAvatarFile } from '../../lib/avatar/avatar.mjs'
+import { currentAvatarStyle, loadAvatarStyle, setAvatarStyle } from '../../lib/avatar/avatar-style.mjs'
+import { sampleSeeds } from '../../lib/avatar/avatar-styles.mjs'
 import {
   BUBBLES, BUBBLE_LABEL, TOOLBARS, TOOLBAR_LABEL, DP_LABEL, DP_MODES, MODES, MODE_LABEL, normalizeBubble,
   normalizeDpMode
@@ -232,7 +234,8 @@ const app = createApp({
     const settingsState = computed(() => ({
       nowPlaying: { on: showNowPlaying.value, current: nowPlaying.value },
       status: me.status, hasUpload: selfHasUpload.value, avBusy: avBusy.value, avMsg: avMsg.value,
-      notify: notifyPrefs.value, skin: skin.value, frame: frame.value, mode: ui.mode, dpMode: ui.dpMode, toolbar: ui.toolbar, bubble: ui.bubble,
+      avSelf: selfSeed(info.node, info.window_name), avMates: sampleSeeds(friends.value),
+      notify: notifyPrefs.value,skin: skin.value, frame: frame.value, mode: ui.mode, dpMode: ui.dpMode, toolbar: ui.toolbar, bubble: ui.bubble,
       tabDim: dims.tabDim, groupDim: dims.groupDim,
       voice: { cfg: { tts_voice: voiceCfg.tts_voice, tts_auto: voiceCfg.tts_auto, stt_lang: voiceCfg.stt_lang, stt_model: voiceCfg.stt_model }, enabled: ttsVoices.value.enabled, voices: ttsVoices.value.voices, sttReady: Boolean(sttSt.value?.ready), installBusy: voice.state.install.busy, note: voice.state.install.text || voiceMsg.value || sttText.value },
       taskMgr: taskMgr.view(),
@@ -268,6 +271,7 @@ const app = createApp({
         case 'toolbar': ui.toolbar = TOOLBARS.includes(value) ? value : ui.toolbar; break
         case 'bubble': ui.bubble = normalizeBubble(value); break
         case 'skin': skin.value = normalizeSkin(value); break
+        case 'avatar-style': setAvatarStyle(value, emit); break
         case 'tabDim': setTabDim(value); break
         case 'groupDim': dims.groupDim = value; break
         case 'voice-save': await saveVoice(value); break
@@ -449,6 +453,7 @@ app.component('partner-sync-bar', PartnerSyncBar)   // 夥伴資料同步不上�
 app.component('asn-notice-list', AsnNoticeList)   // 通知分頁最上面的本機通知（舊內建通道夥伴、還沒更新的電腦上的夥伴）
 app.component('sys-alert-bar', SysAlertBar)   // 自動發佈的告警沒能送到群組的橫幅（#2440）
 app.component('roster-fail-bar', RosterFailBar)   // 名單傳不上去的橫幅（#2504）
+await loadAvatarStyle(currentAvatarStyle())   // 選的是分檔的頭像風格就先載入，第一屏才不會先出別的樣子（#2826）
 const root = app.mount('#app')
 
 await core.start()
