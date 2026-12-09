@@ -57,7 +57,8 @@ export const INVITE_NOTE = '這段說明沒有金鑰，只有公開資訊，可�
 
 export const CloudInvitePanel = {
   components: { AsnCloudPanel },
-  setup() {
+  props: { layout: { type: String, default: ATTRS_DESKTOP.layout } },
+  setup(props) {
     const { ref, computed, reactive, onMounted, onUnmounted } = globalThis.Vue
     const signedIn = ref(null)          // null＝還沒問到
     const rows = ref([]), busy = ref(false), msg = ref('')
@@ -141,7 +142,8 @@ export const CloudInvitePanel = {
     const st = reactive({ signedIn, rows, busy, msg, stage: computed(() => (created.value ? 'created' : form.value ? 'form' : 'list')), created, reveal, copiedKey, copiedInvite, name, approveForm, code, hostName, hostId, approved, renameId, renameName, confirmId })
     onMounted(() => { refresh(); timer = setInterval(refresh, POLL_MS) })
     onUnmounted(() => { clearInterval(timer); created.value = null })
-    return { st, layout: ATTRS_DESKTOP.layout, signedIn, rows, busy, msg, form, name, created, reveal, copiedKey, copiedInvite, confirmId, justJoined, COPY_NOTE, INVITE_NOTE, create, copyKey, copyInvite, done, revoke, openForm, cancelForm, renameId, renameName, openRename, cancelRename, rename, approveForm, code, hostName, hostId, approved, openApprove, cancelApprove, approve }
+    const layout = computed(() => (props.layout === 'stack' ? 'stack' : 'split'))
+    return { st, layout, signedIn, rows, busy, msg, form, name, created, reveal, copiedKey, copiedInvite, confirmId, justJoined, COPY_NOTE, INVITE_NOTE, create, copyKey, copyInvite, done, revoke, openForm, cancelForm, renameId, renameName, openRename, cancelRename, rename, approveForm, code, hostName, hostId, approved, openApprove, cancelApprove, approve }
   },
   template: `<asn-cloud-panel :layout="layout" :st="st" :joined="justJoined" :copy-note="COPY_NOTE" :invite-note="INVITE_NOTE" @open-form="openForm" @cancel-form="cancelForm" @create="create" @copy-key="copyKey" @copy-invite="copyInvite" @done="done" @revoke="revoke" @open-rename="openRename" @cancel-rename="cancelRename" @rename="rename" @open-approve="openApprove" @cancel-approve="cancelApprove" @approve="approve"></asn-cloud-panel>`,
 }

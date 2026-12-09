@@ -114,7 +114,8 @@ test('版面接線：電腦殼真的掛載，「關於」畫成 split（is-split
     assertNoEl(m, '.is-stack')
     assert.equal(m.findAll('.m-row-btn').length, 0)
   } finally { m.unmount() }
-  assert.match(read('../../ui/lib/settings/settings-panel.mjs'), /aboutLayout = ATTRS_DESKTOP\.layout/)
+  assert.match(read('../../ui/lib/settings/settings-panel.mjs'), /aboutLayout = panelLayout/)
+  assert.match(read('../../ui/lib/settings/settings-panel.mjs'), /layout: \{ type: String, default: ATTRS_DESKTOP\.layout \}/, '沒傳版面就是電腦的 split')
   assert.match(read('../../ui/lib/settings/settings-panel.mjs'), /<asn-about-panel [^>]*:layout="aboutLayout"/)
   assert.equal(ATTRS_DESKTOP.layout, 'split')
 })
