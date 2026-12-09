@@ -6,7 +6,13 @@ ASN 自己的程式碼採用 **MIT** 授權（根目錄的 `LICENSE`，擁有者
 |---|---|---|---|
 | [edge-tts](https://github.com/rany2/edge-tts) 7.3.1 的 `drm.py` | `cloudflare/edge-tts/drm.js` | **LGPL-3.0** | 逐行移植成 JavaScript。這個檔案（以及由它衍生的修改）照 LGPL-3.0 授權，不受 ASN 主授權影響。edge-tts 除了 `srt_composer.py`（MIT）以外，其餘檔案都是 LGPLv3。 |
 | [LobeHub Icons](https://github.com/lobehub/lobe-icons)（`@lobehub/icons-static-svg` 1.95.1） | `app/ui/lib/roster/vendor-icons.mjs` 裡的 claude、openai、gemini、grok、deepseek、minimax 圖示 | MIT | 詳見 `docs/ASN-VENDOR-ICONS.md`。pi、acp、aegis、other 的圖示是自己畫的。 |
-| [DiceBear](https://www.dicebear.com/) `@dicebear/core`、`@dicebear/shapes` 9.4.2 | 自動產生的大頭貼（建置時打包成 `ui/vendor/dicebear.mjs`，不放進倉庫） | 程式碼 MIT；Shapes 風格 CC0 1.0 | 「Shapes by DiceBear, licensed under CC0 1.0」。 |
+| [DiceBear](https://www.dicebear.com/) `@dicebear/core` 與各風格套件 9.4.2 | 自動產生的大頭貼（建置時打包成 `ui/vendor/dicebear*.mjs`，不放進倉庫） | 程式碼 MIT；各風格的圖案授權見下面各列 | 依各列。 |
+| 機器人臉、機器人（`@dicebear/bottts-neutral`、`@dicebear/bottts`） | 頭像圖案 | Free for personal and commercial use | 「Bottts by Pablo Stanley」（<https://bottts.com/>）。 |
+| 幾何圖形、拇指小人、像素人物（`@dicebear/shapes`、`thumbs`、`pixel-art`） | 頭像圖案 | CC0 1.0 | 「by DiceBear, licensed under CC0 1.0」。 |
+| 線條人像（`@dicebear/lorelei`） | 頭像圖案 | CC0 1.0 | 「Lorelei by Lisa Wischofsky」。 |
+| 手繪人像（`@dicebear/notionists`） | 頭像圖案 | CC0 1.0 | 「Notionists by Zoish」。 |
+| 手繪人物（`@dicebear/open-peeps`） | 頭像圖案 | CC0 1.0 | 「Open Peeps by Pablo Stanley」（<https://www.openpeeps.com/>）。 |
+| 大耳卡通臉（`@dicebear/big-ears-neutral`） | 頭像圖案 | CC BY 4.0（需署名） | 「Face Generator by The Visual Team, licensed under CC BY 4.0」（<https://creativecommons.org/licenses/by/4.0/>）；App 內在頭像風格頁署名。 |
 | [WezTerm](https://github.com/wez/wezterm) 20240203 | 隨電腦版安裝檔附帶（建置時放進 `src-tauri/resources/wezterm/`，不放進倉庫） | MIT | 安裝檔裡附上原授權文字 `LICENSE.md` 和來源說明 `SOURCE.txt`。 |
 | [xterm.js](https://xtermjs.org/) `@xterm/xterm` 5.5.0 | 在畫面裡看終端（建置時打包成 `ui/vendor/`） | MIT | |
 | [Vue](https://vuejs.org/) | 介面框架（建置時打包成 `ui/vendor/`） | MIT | |

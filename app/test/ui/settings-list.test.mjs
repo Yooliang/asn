@@ -24,6 +24,7 @@ import { AI_WAKE_LIMIT_DEFAULT } from '../../ui/lib/settings/ai-wake-limit.mjs'
 import { LAUNCH_INSTALL_BTN } from '../../ui/lib/core/flags.mjs'
 import { RESUME_WAIT_MS, ASN_RESTART_WAIT_MS } from '../../ui/lib/tasks/task-manager.mjs'
 import { LOCAL_KEYS } from '../../ui/lib/settings/local-prefs.mjs'
+import { avatarStyleOf } from '../../ui/lib/avatar/avatar-styles.mjs'
 import { LAUNCH_PREFS_FIELDS, ME_FIELDS_DESKTOP, ME_FIELDS_MOBILE, ME_FIELDS_PENDING, ONBOARD_FIELDS } from '../../ui/lib/core/storage-keys.mjs'
 import { ITEM_NEEDS, isRegistered, missingCatNeeds, settingNeeds } from '../../ui/lib/settings/setting-needs.mjs'
 import { capsDesktop } from '../../ui/shells/caps-desktop.mjs'
@@ -62,6 +63,7 @@ const defaults = () => {
     { token: 'tabDim', includes: [dimLabel(DEFAULT_DIMS.tabDim)] },
     { token: 'groupDim', includes: [dimLabel(DEFAULT_DIMS.groupDim)] },
     { token: 'skin', includes: [SKIN_LABEL[DEFAULT_SKIN]] },
+    { token: 'app.avatar-style', startsWith: avatarStyleOf(undefined).name },
     { token: 'frame', includes: [FRAME_LABEL[normalizeFrame(undefined)]] },
     { token: 'closeTo', includes: [CLOSE_LABEL[normalizeClose(undefined)]] },
     { token: 'mode', includes: [MODE_LABEL[normalizeMode(undefined)]] },

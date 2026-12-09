@@ -1,4 +1,4 @@
-// 大頭貼：自動產生（DiceBear shapes，離線、決定性、不同人不同圖）、顯示規則、上傳前的格式與大小檢查、
+// 大頭貼：自動產生（DiceBear，離線、決定性、不同人不同圖）、顯示規則、上傳前的格式與大小檢查、
 // AsnCore 對假 relay 的大頭貼同步與上傳。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -6,6 +6,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { AVATAR_MAX_BYTES, AVATAR_MAX_CHARS, autoAvatarDataUrl, autoAvatarSvg, avatarFor, avatarSrc, checkAvatarDataUrl, friendlyAvatarError, selfAvatarFor, selfAvatarSrc, squareCrop } from '../../ui/lib/avatar/avatar.mjs'
+import { AVATAR_STYLES } from '../../ui/lib/avatar/avatar-styles.mjs'
 import { AsnCore } from '../../ui/lib/core/core.mjs'
 import { buildFriends, mergeFriends } from '../../ui/lib/roster/roster.mjs'
 import { startFakeRelay, fid, PID, withCodes } from '../fake-relay.mjs'
@@ -14,7 +15,7 @@ import { demoUploadUrl, pngDataUrl } from '../png.mjs'; import { jsSource } from
 
 const UI = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..', 'ui')
 
-// ---------- 自動產生（DiceBear shapes，離線） ----------
+// ---------- 自動產生（DiceBear，離線；各風格的測試在 avatar-style.test.mjs） ----------
 const PFX = 'data:image/svg+xml;charset=utf-8,'
 const svgOf = u => decodeURIComponent(u.slice(PFX.length))
 
@@ -23,10 +24,11 @@ test('自動產生：同一個種子永遠同一張（決定性）', () => {
   assert.equal(autoAvatarDataUrl('H/H-Irori'), autoAvatarDataUrl('H/H-Irori'))
 })
 
-test('自動產生：不同 id 不同圖（300 個 id 沒有撞圖）', () => {
-  const seen = new Set()
-  for (let i = 0; i < 300; i++) seen.add(autoAvatarSvg(`N${i % 7}/視窗-${i}`))
-  assert.equal(seen.size, 300)
+test('自動產生：不同 id 不同圖（預設風格組合較少：20 個全不同、300 個至少九成不同；幾何圖形 300 個沒有撞圖）', () => {
+  const kinds = (n, style) => new Set(Array.from({ length: n }, (_, i) => autoAvatarSvg(`N${i % 7}/視窗-${i}`, style))).size
+  assert.equal(kinds(20), 20)
+  assert.ok(kinds(300) >= 270, `300 個代號只有 ${kinds(300)} 種`)
+  assert.equal(kinds(300, 'shapes'), 300)
   assert.notEqual(autoAvatarSvg('W/W-政策'), autoAvatarSvg('W/W-政第'))
 })
 
@@ -52,13 +54,13 @@ test('自動產生：離線，不呼叫 fetch／XMLHttpRequest', () => {
   assert.equal(calls, 0)
 })
 
-test('守門：自動產生用的是打包好的 DiceBear shapes（ui/vendor/dicebear.mjs），不連 api.dicebear.com', () => {
-  const src = fs.readFileSync(path.join(UI, 'lib', 'avatar/avatar.mjs'), 'utf8')
-  assert.ok(src.includes("from '../../vendor/dicebear.mjs'") && src.includes('createAvatar') && src.includes('shapes'))
+test('守門：自動產生用打包好的 DiceBear（ui/vendor/），清單裡每種風格的套件都固定版本，不連 api.dicebear.com', () => {
+  const src = fs.readFileSync(path.join(UI, 'lib', 'avatar/avatar-style.mjs'), 'utf8')
+  assert.ok(src.includes("from '../../vendor/dicebear.mjs'") && !src.includes('api.dicebear.com'))
   const prep = fs.readFileSync(path.join(UI, '..', '../release', 'prep.mjs'), 'utf8')
-  assert.ok(prep.includes('esbuild') && prep.includes('dicebear.mjs'))
+  assert.ok(prep.includes('esbuild') && prep.includes('dicebear.mjs') && prep.includes('AVATAR_STYLES'))
   const pkg = JSON.parse(fs.readFileSync(path.join(UI, '..', 'package.json'), 'utf8'))
-  for (const n of ['@dicebear/core', '@dicebear/shapes']) assert.match(pkg.dependencies[n], /^9\.\d+\.\d+$/, `${n} 要固定 9.x 版本`)
+  for (const n of ['core', ...AVATAR_STYLES.map(s => s.id)]) assert.match(pkg.dependencies[`@dicebear/${n}`] ?? '', /^9\.\d+\.\d+$/, `@dicebear/${n} 要固定 9.x 版本`)
   assert.match(pkg.devDependencies.esbuild, /^\d+\.\d+\.\d+$/)
 })
 
