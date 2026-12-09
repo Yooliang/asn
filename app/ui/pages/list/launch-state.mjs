@@ -10,6 +10,7 @@ import {
   transport
 } from '../../lib/core/tauri.mjs'
 import { createStateLog } from '../../lib/core/state-log.mjs'
+import { launchApi } from './ops-transport.mjs'
 import { piSetupError } from '../../lib/launch/pi-setup.mjs'
 import { cwdChoices, hasCwd, launchPrefsToSave, normalizeLaunchPrefs } from '../../lib/launch/launch-prefs.mjs'
 import {
@@ -139,7 +140,7 @@ export async function refreshLaunchers() {
   launchersPace.mark()
   let err = null
   try {
-    const body = await transport.launchers()
+    const body = await launchApi.launchers()
     const { launchers: map, machines: mach } = splitMachines(body)   // 沒開放（launcher 是 null）的不放進 map，照舊算沒開放
     remoteLaunchers.value = map
     remoteMachines.value = mach

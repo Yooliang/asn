@@ -31,7 +31,7 @@ import { NOTICE_ID } from '../../lib/notice/notice.mjs'
 import { HOME_TAB, viewedChatId } from '../../lib/mobile/mobile.mjs'
 import { applySkin } from '../../lib/settings/skin.mjs'
 import {
-  authApi, bindRustEvents, invoke, mobileAccountApi, mobileOpsApi, mobilePhotoApi, mobilePushApi,
+  authApi, bindRustEvents, invoke, mobileAccountApi, mobilePhotoApi, mobilePushApi,
   mobileStateApi, shellApi, store
 } from '../../lib/core/tauri.mjs'
 import { capsAndroid } from '../../shells/caps-android.mjs'
@@ -65,10 +65,10 @@ let liveCall = null
 export function setLiveCall(v) { liveCall = v; return v }
 
 // 手機只用得到這幾個 Rust 指令（金鑰與權杖都在 Rust 端，這裡拿不到）
-const { relay: transport, remoteView: mobileRemoteViewApi, remoteInput: mobileRemoteInputApi } = transportsFor(capsAndroid)   // 依能力表挑傳輸（#3185）；指令名與參數形狀在 lib/core/tauri.mjs（mobileRelayApi）
+const { relay: transport, remoteView: mobileRemoteViewApi, remoteInput: mobileRemoteInputApi, partnerOps: opsTransport } = transportsFor(capsAndroid)   // 依能力表挑傳輸（#3185）；指令名與參數形狀在 lib/core/tauri.mjs（mobileRelayApi）
 export { mobileRemoteViewApi as phoneRemoteView, mobileRemoteInputApi as phoneRemoteInput }
 // 管理夥伴視窗（⋯ 選單）：手機只下指令，視窗在那台電腦上；要本人簽章（Rust 端沒憑證就不送）
-export const opsTransport = mobileOpsApi   // android_partner_*（lib/core/tauri.mjs）
+export { opsTransport }   // android_partner_*（lib/core/tauri.mjs，經 transportsFor 挑）
 // 替電腦切換 Claude 帳號（設備卡的按鈕）：手機只下指令；要本人簽章（Rust 端沒憑證就不送）。清單只有 email、方案、是否使用中
 export const acctTransport = {   // 指令名與參數形狀在 lib/core/tauri.mjs（mobileAccountApi，#2106 ⑬）
   acctList: node => mobileAccountApi.list(node),

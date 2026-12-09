@@ -162,7 +162,7 @@ test('接線：對話分頁直接就是最後那一則（#1438，回到 0.2.17�
 
 test('接線：送出走手機的 Rust 指令、先過 opFormError、輪詢用 runPartnerOp；不能按的不送', () => {
   const js = jsSource('ui/pages/m/m.js'), html = read('ui', 'pages/m/m.html')
-  assert.match(js, /const opsTransport = mobileOpsApi/)
+  assert.match(js, /partnerOps: opsTransport \} = transportsFor\(capsAndroid\)/)
   const fn = /async function submitOp\(op\) \{([\s\S]*?)\n    \}\n/.exec(js)[1]
   assert.ok(fn.indexOf('opFormError(') >= 0 && fn.indexOf('opFormError(') < fn.indexOf('execOp('), '先檢查再送出')
   assert.ok(/async function execOp\(/.test(js) && js.indexOf('runPartnerOp(', js.indexOf('async function execOp(')) > 0, '送出走 runPartnerOp')

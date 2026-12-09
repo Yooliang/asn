@@ -47,7 +47,7 @@ async function boot({ visible = true } = {}) {
     windowApi: { mainVisible: async () => win.visible, openPanel: async () => {} },
     sess, ui, info: { shot: false }, setInterval: add(true), setTimeout: add(false),
     refreshKnown: async () => {}, replaceFlow: { load: async () => { n.candidates++ } },
-    transport: { launchers: async () => { n.launchers++; return {} } },
+    launchApi: { launchers: async () => { n.launchers++; return {} } },
     splitMachines: () => ({ launchers: {}, machines: {} }), remoteLaunchers: {}, remoteMachines: {},
     roomPollCounter: { hit() {} }, roomBells: { noteRefresh() {} }, hub: { refresh: async () => { n.rooms++ }, read: async () => {} },
     cardGate: async () => new Set(), openedRooms: new Set(), chatShownId: async () => false, sync() {}, pushLog() {},

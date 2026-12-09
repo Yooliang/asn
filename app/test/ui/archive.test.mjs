@@ -112,7 +112,7 @@ test('接線：電腦版右鍵與手機「⋯」只用 manageItems；已封存�
   assert.match(m, /op === 'archive' \|\| op === 'unarchive'\) \{ history\.back\(\); void setArchived\(opsFriend\.value, op === 'archive'\)/)
   assert.match(read('ui/lib/core/tauri.mjs'), /partnerArchive: body => invoke\('relay_partner_archive', \{ body \}\)/)
   assert.match(read('ui/lib/core/tauri.mjs'), /partnerArchive: body => call\('android_partner_archive', \{ body \}\)/)   // 指令名在出口（#2106 ⑩）
-  assert.match(m, /const opsTransport = mobileOpsApi/)
+  assert.match(m, /partnerOps: opsTransport \} = transportsFor\(capsAndroid\)/)
   for (const f of [lhtml, mhtml, read('ui/lib/partner/archive.mjs')]) assert.doesNotMatch(f, /archive[^>]*\{\{\s*c\.(node|partnerId)/, '不顯示節點與夥伴 ID')
 })
 

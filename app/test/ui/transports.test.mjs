@@ -35,7 +35,7 @@ function withFakeHost(fn) {
 const phoneImpls = () => ({
   ...DEFAULT_IMPLS,
   phone: {
-    relay: DEFAULT_IMPLS.phone.relay,
+    ...DEFAULT_IMPLS.phone,
     remoteView: makeMobileRemoteViewApi({ confirm: async () => 'ok' }),
     remoteInput: makeMobileRemoteInputApi({ confirm: async () => 'ok' }),
   },
@@ -83,6 +83,26 @@ test('remoteInput：send／pause／stop 相同；start 手機只多一次性憑�
   assert.deepEqual(rest, dArgs, '拿掉 challenge 之後逐欄相同')
 })
 
+test('partnerOps：管理夥伴四個方法，兩邊只差指令前綴（relay_ 對 android_），參數逐筆相同', async () => {
+  const both = await sendBoth(phoneImpls(), async t => {
+    await t.partnerOps.partnerOp({ node: 'N', op: 'rename' }); await t.partnerOps.partnerOps(['o1', 'o2'])
+    await t.partnerOps.partnerArchive({ partner_id: 'p1', archived: true }); await t.partnerOps.partnerUsageSince({ node: 'N', partner_id: 'p1' })
+  })
+  assert.equal(both.desktop.length, TRANSPORT_METHODS.partnerOps.length, '4 個方法各送一筆')
+  assert.deepEqual(both.desktop.map(c => c[0]), ['relay_partner_op', 'relay_partner_ops', 'relay_partner_archive', 'relay_partner_usage_since'])
+  assert.deepEqual(both.phone.map(c => c[0]), ['android_partner_op', 'android_partner_ops', 'android_partner_archive', 'android_partner_usage_since'])
+  assert.deepEqual(both.phone.map(c => c[1]), both.desktop.map(c => c[1]))
+})
+
+test('launch：啟動夥伴兩個方法，兩邊只差指令前綴，參數相同', async () => {
+  const both = await sendBoth(phoneImpls(), async t => {
+    await t.launch.launch({ node: 'N', name: 'x' }); await t.launch.launchers(['l1'])
+  })
+  assert.deepEqual(both.desktop.map(c => c[0]), ['relay_launch', 'relay_launchers'])
+  assert.deepEqual(both.phone.map(c => c[0]), ['android_launch', 'android_launchers'])
+  assert.deepEqual(both.phone.map(c => c[1]), both.desktop.map(c => c[1]))
+})
+
 test('手機本人確認沒過就什麼都不送（取消與沒設鎖）', async () => {
   for (const r of ['cancel', 'no_lock']) {
     await withFakeHost(async calls => {
@@ -104,6 +124,11 @@ test('挑選：電腦拿電腦那份、手機拿手機那份（同一個物件�
   assert.equal(p.relay, DEFAULT_IMPLS.phone.relay)
   assert.equal(p.remoteView, DEFAULT_IMPLS.phone.remoteView)
   assert.equal(p.remoteInput, DEFAULT_IMPLS.phone.remoteInput)
+  assert.equal(d.partnerOps, DEFAULT_IMPLS.desktop.partnerOps)
+  assert.equal(d.launch, DEFAULT_IMPLS.desktop.launch)
+  assert.equal(p.partnerOps, DEFAULT_IMPLS.phone.partnerOps)
+  assert.equal(p.launch, DEFAULT_IMPLS.phone.launch)
+  assert.notEqual(d.partnerOps, p.partnerOps)
   assert.notEqual(d.relay, p.relay)
   assert.equal(transportKindOf(capsWeb), 'web')
   assert.throws(() => transportsFor(capsWeb), /web.*還沒做/)
@@ -132,4 +157,16 @@ test('接線：名單核心與手機啟動前段只經 transportsFor 取傳輸�
   assert.doesNotMatch(m, /from '[^']*mobile-remote-view\.mjs'/, 'm.js 不直接 import 手機的看畫面實作')
   assert.match(m, /phoneRemoteView as mobileRemoteViewApi, phoneRemoteInput as mobileRemoteInputApi/, 'm.js 從 boot 取（boot 經 transportsFor 挑）')
   assert.equal(importOf(read('pages/list/list.js'), 'remoteInputApi'), false)
+  // 夥伴管理與啟動夥伴：手機的 boot／啟動設定／管理請求、電腦的選單／啟動狀態／啟動對話都從 transportsFor 取
+  assert.match(boot, /partnerOps: opsTransport/)
+  assert.equal(importOf(boot, 'mobileOpsApi'), false)
+  for (const f of ['pages/m/use-ops-requests.mjs', 'pages/m/use-peers-settings.mjs']) {
+    assert.match(read(f), /launch: mobileLaunchApi \} = transportsFor\(capsAndroid\)/, f)
+    assert.equal(importOf(read(f), 'mobileLaunchApi'), false, `${f} 不直接 import 手機的啟動實作`)
+  }
+  assert.match(read('pages/list/ops-transport.mjs'), /transportsFor\(capsDesktop\)/)
+  for (const f of ['pages/list/buddy-menu.mjs', 'pages/list/launch-state.mjs', 'pages/list/ads-terms.mjs']) {
+    assert.match(read(f), /from '\.\/ops-transport\.mjs'/, f)
+    assert.doesNotMatch(read(f), /\btransport\.(launchers?|partnerOps?|partnerArchive|partnerUsageSince)\b/, `${f} 不再直接用電腦的 transport 做夥伴管理與啟動`)
+  }
 })

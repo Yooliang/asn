@@ -10,6 +10,7 @@ import {
 import { createPartnerNoticePoller, noticeStillFor, permissionView } from '../../lib/partner/partner-notice.mjs'
 import { createHold } from '../../lib/notice/hold-press.mjs'
 import { closeUnlessBusy } from '../../lib/core/dialog.mjs'
+import { launchApi } from './ops-transport.mjs'
 import { createAutoResumePoller } from '../../lib/launch/auto-resume.mjs'
 import {
   UNLOCK_TEXT, adoptRequest, answerRequest, candidateRows, createTermPoller, promptKey, sendConfirmView,
@@ -78,7 +79,7 @@ export async function submitPartnerDlg() {
       if (partnerDlg.model && !launchModelPick.value) throw new Error(MODEL_PICK_ERR)
       const body = remoteLaunchRequest({ node: partnerDlg.node, profile: partnerDlg.profile, name: partnerDlg.name, cwd: partnerDlg.cwd, first: partnerDlg.firstMessage, piModel: partnerDlg.piModel }, { run: dlgAuto.value.run, row: dlgRow.value, launcher: dlgRemoteLauncher.value, model: launchModelPick.value })
       if (!body) throw new Error('那台的 pi 模型清單裡沒有這個模型，請重新選一次')
-      const r = await transport.launch(body)
+      const r = await launchApi.launch(body)
       if (r?.id) launchTrack.value = [...launchTrack.value, { id: r.id, node: partnerDlg.node, name: partnerDlg.name.trim(), profile: partnerDlg.profile, model: body.model ?? '' }]
     }
     Object.assign(launchPrefs, bumpRecentCwd(launchPrefs, partnerDlg.cwd))

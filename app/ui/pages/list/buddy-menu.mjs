@@ -4,6 +4,7 @@ import { plain } from '../../lib/chat/text.mjs'
 import { showResult } from '../../lib/core/ui-kit.mjs'
 import { closeUnlessBusy } from '../../lib/core/dialog.mjs'
 import { transport } from '../../lib/core/tauri.mjs'
+import { launchApi, opsApi } from './ops-transport.mjs'
 import { resolvePending } from '../../lib/partner/partner.mjs'
 import { loadEnvNotice } from '../../lib/notice/env-notice.mjs'
 import {
@@ -68,7 +69,7 @@ let opsCtxAt = 0
 export async function refreshOpsCtx() {
   if (Date.now() - opsCtxAt < 15000) return
   opsCtxAt = Date.now()
-  const ctx = await loadOpsContext(transport)
+  const ctx = await loadOpsContext({ authStatus: () => transport.authStatus(), launchers: ids => launchApi.launchers(ids) })
   Object.assign(opsCtx, ctx)
   if (ctx.signedIn === null || !ctx.loaded) opsCtxAt = 0   // 查詢失敗不要擋住下一次重查
 }
@@ -93,14 +94,14 @@ void loadEnvNotice(transport).then(t => { bridge.envNotice = t })
 setInterval(() => void loadEnvNotice(transport).then(t => { bridge.envNotice = t }), 10 * 60_000)
 setForgetter(f => core.forgetFriend(f))
 async function setArchived(f, archived) {
-  const r = await runArchive(transport, f, archived)
+  const r = await runArchive(opsApi, f, archived)
   if (r.ok) await core.refreshRoster()
   showResult(r.ok ? 'ok' : 'fail', archiveResultText(f, r), { at: 'list' })
 }
 export function closeOpDlg() { opDlg.open = false }
 // 夥伴操作的進度：對話框送出後收起，進度就地顯示在名單上方的提示列（#1800）；改名完成要讓釘選跟著換位址
 export const opRun = reactive({ runs: {} })
-export const opRunner = createOpRunner({ api: transport, state: opRun, failAt: 'list', onDone: d => onPartnerOpDone({ op: d.op, newName: d.input?.newName, friend: d.friend }) })
+export const opRunner = createOpRunner({ api: opsApi, state: opRun, failAt: 'list', onDone: d => onPartnerOpDone({ op: d.op, newName: d.input?.newName, friend: d.friend }) })
 export const onOpRun = opRunner.onRun(() => opDlg.friend)
 // 喚醒找不到對話紀錄：關掉操作對話框，改開「新增夥伴」，預選原夥伴所在的電腦
 export function launchNewFromOp(e) { closeOpDlg(); openPartnerDlg(e?.node || '') }
@@ -245,7 +246,7 @@ async function pollLaunchResults() {
     try {
       const ids = launchTrack.value.map(t => t.id)
       const trackSnap = launchTrack.value
-      const body = await transport.launchers(ids)
+      const body = await launchApi.launchers(ids)
       for (const fail of collectLaunchFailures(body?.launches, trackSnap)) {
         console.info('[ASN] 開新夥伴失敗', fail.detail)
         showLaunchNotice(launchFailedNoticeText(fail.name, fail.detail))

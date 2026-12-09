@@ -325,7 +325,7 @@ test('#2425 第 1 處 電腦釘選滿：togglePin 失敗（滿 50 個）才提�
 test('#2425 第 2 處 電腦封存結果：封存／取消封存做完都提示，成功 ok、失敗 fail，字用 runArchive 回的原文', () => {
   const src = jsSource('ui/pages/list/list.js')
   const fn = src.slice(src.indexOf('async function setArchived'), src.indexOf('function closeOpDlg'))
-  assert.match(fn, /const r = await runArchive\(transport, f, archived\)\s*\n\s*if \(r\.ok\) await core\.refreshRoster\(\)\s*\n\s*showResult\(r\.ok \? 'ok' : 'fail', archiveResultText\(f, r\), \{ at: 'list' \}\)/)
+  assert.match(fn, /const r = await runArchive\(opsApi, f, archived\)\s*\n\s*if \(r\.ok\) await core\.refreshRoster\(\)\s*\n\s*showResult\(r\.ok \? 'ok' : 'fail', archiveResultText\(f, r\), \{ at: 'list' \}\)/)
   assert.doesNotMatch(src, /archiveNote/)
   // env-notice 已在 PR-4 搬去設定頁終端區（見 list-notes-pr4.test.mjs）；名單上不再有它
   assert.doesNotMatch(read('pages/list/list.html'), /env-notice|archive-note/)

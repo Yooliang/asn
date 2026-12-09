@@ -34,7 +34,10 @@ import { createModelLoader, viewsSetter } from '../../lib/launch/local-models.mj
 import { PENDING_TEXT } from '../../lib/launch/remote-models.mjs'
 import { pickKeptWhenShown } from '../../lib/launch/remote-launch-models.mjs'
 import { switchModelsFor } from '../../lib/launch/model-catalog.mjs'
-import { mobileAskApi, mobileLaunchApi } from '../../lib/core/tauri.mjs'
+import { mobileAskApi } from '../../lib/core/tauri.mjs'
+import { capsAndroid } from '../../shells/caps-android.mjs'
+import { transportsFor } from '../../shells/transports.mjs'
+const { launch: mobileLaunchApi } = transportsFor(capsAndroid)   // 啟動夥伴：依能力表挑傳輸（#3185）
 import { deviceNameOf } from '../../lib/device/device-known.mjs'
 import { isRoomChat, roomIdOf, roomPseudoFriend } from '../../lib/mobile/mobile-rooms.mjs'
 import { PAGE_TAB } from '../../lib/mobile/mobile-fourth.mjs'
