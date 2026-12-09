@@ -1,0 +1,65 @@
+// 電腦窄版「借第 4 格」內頁接縫的接線守門（#3183，lib/roster/narrow-fourth.mjs 的邏輯由 narrow-fourth.test.mjs 驗）：
+// 讀名單頁的原始碼，確認狀態、popstate、分頁列、內頁位置都接在同一組接縫上，3b／3c 只往 .nf-body 裡加內容。
+// 每一條都有還原驗證：拿掉對應那一行，這裡就紅。
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import { jsSource } from '../helpers/js-module.mjs'
+
+const read = rel => fs.readFileSync(new URL(`../../ui/${rel}`, import.meta.url), 'utf8')
+const core = () => jsSource('ui/pages/list/core-roster.mjs')
+const voice = () => read('pages/list/use-devices-voice.mjs')
+const html = () => read('pages/list/list.html')
+
+test('核心：內頁狀態、記錄、popstate 交給 createNarrowFourth，用名單頁同一個窄版判斷', () => {
+  const src = core()
+  assert.match(src, /export const narrowFourthSt = reactive\(narrowFourthState\(\)\)/)
+  assert.match(src, /export const narrowFourth = createNarrowFourth\(\{[\s\S]*?history: window\.history,[\s\S]*?st: narrowFourthSt,[\s\S]*?isNarrow: \(\) => narrowNow\(\)\.narrow,[\s\S]*?column: \(\) => narrowNow\(\)\.column,[\s\S]*?showList: \(\) => \{ pane\.showList = true \},/)
+  assert.match(src, /narrowFourth\.onPop\(e\.state\)/, 'popstate 要交給內頁，不然系統返回退不掉內頁')
+})
+
+test('分頁列：第 4 格的字與亮的那一格、點它都走內頁接縫', () => {
+  const v = voice()
+  assert.match(v, /const fourthViewing = computed\(\(\) => narrowFourthSt\.viewing && paneOnly\.value === 'list'\)/)
+  assert.match(v, /const fourthLabel = computed\(\(\) => \(paneOnly\.value === '' \? null : narrowFourthLabel\(narrowFourthSt\.fourth\)\)\)/, '並排時第 4 格仍是通知')
+  assert.match(v, /const topShown = computed\(\(\) => \(fourthViewing\.value \? FOURTH_SLOT : topOf\(tab\.value\)\)\)/)
+  assert.match(v, /if \(key === FOURTH_SLOT && narrowFourth\.holds\(\)\) \{/, '第 4 格現在是內頁時，點它是切回內頁')
+  assert.match(v, /narrowFourth\.resume/)
+  const h = html()
+  assert.match(h, /\{ on: topShown === t\.key \}/)
+  assert.match(h, /\{\{ t\.key === 'notice' && fourthLabel \? fourthLabel : t\.label \}\}/, '第 4 格的分頁字換成內頁標題')
+  assert.ok(!/\{ on: top === t\.key \}/.test(h), '亮哪一格要看 topShown，不是 top（內頁開著時第 4 格亮）')
+})
+
+test('計時與通知：3 分鐘收起、有新通知讓回、程式直接換分頁要先退掉內頁', () => {
+  const v = voice()
+  assert.match(v, /setInterval\(\(\) => narrowFourth\.check\(\), FOURTH_CHECK_MS\)/)
+  assert.match(v, /watch\(noticeUnreadN, \(n, before\) => \{ if \(n > before\) narrowFourth\.noticeArrived\(\) \}\)/)
+  assert.match(v, /watch\(tab, t => \{[\s\S]*?if \(narrowFourthSt\.viewing\) narrowFourth\.leave\(/)
+})
+
+test('內頁位置：只有一處，蓋在名單欄內容區上，返回箭頭走 fourthBack，3b／3c 在 .nf-body 加分支', () => {
+  const h = html()
+  assert.equal(h.split('class="nf-host"').length - 1, 1, '內頁位置只能有一個')
+  const host = h.slice(h.indexOf('<section class="nf-host"'), h.indexOf('</section>', h.indexOf('<section class="nf-host"')))
+  assert.match(host, /v-if="fourthViewing"/)
+  assert.match(host, /class="nf-back"[^>]*@click="fourthBack"/)
+  assert.match(host, /<div class="nf-body"><\/div>/, '這一張只給位置，沒有內容')
+  assert.ok(!/class="nf-title"|class="pane-back"/.test(host), '標題在第 4 格、返回只有左上箭頭，不另開返回列')
+  assert.match(h, /<template v-else-if="isDevice">/, '內頁蓋住夥伴名單時，原本那串畫面要退到它後面')
+  assert.match(h, /<div class="body" :class="\{ 'nf-on': fourthViewing \}">/, '內頁開著時 .body 掛 nf-on，設備頁籤欄靠它藏起來')
+  assert.match(read('parts/style-shell.css'), /\.body\.nf-on > \.rail\{display:none\}/)
+  assert.match(jsSource('ui/pages/list/list.js'), /fourthViewing, fourthLabel, topShown, fourthPage, fourthBack, narrowFourth,/, '要交給範本')
+})
+
+test('樣式：內頁位置的 CSS 在 style-shell.css，返回箭頭點擊範圍 44px', () => {
+  const css = read('parts/style-shell.css')
+  assert.match(css, /\.nf-back\{[^}]*width:44px;height:44px/)
+  assert.match(css, /\.nf-host\{flex:1;min-height:0;display:flex;flex-direction:column/)
+})
+
+test('進對話與內頁互斥：進對話前先退內頁、退不掉（正在退）就等退完再進，不丟掉這一次', () => {
+  const src = core()
+  assert.match(src, /if \(!narrowFourthSt\.viewing\) \{ narrowBack\.enter\(\); return \}/)
+  assert.match(src, /void narrowFourth\.whenSettled\(\)\.then\(enterChatPane\)/)
+})

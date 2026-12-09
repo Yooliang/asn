@@ -22,7 +22,9 @@ test('四個大分頁在 list.html 只有一份，點了走 pickTop，不是直�
 
 test('pickTop：先換分頁；只有「單窗格顯示對話」時才回到名單，並排或名單在前時就只是換分頁', () => {
   const voice = code('pages/list/use-devices-voice.mjs')
-  assert.match(voice, /const pickTop = key => \{ goTop\(key\); if \(paneOnly\.value === 'chat'\) backToList\(\) \}/)
+  // 並排：只換分頁；窄版：先退掉借第 4 格的內頁（沒開就直接做），再換分頁、在對話欄時回名單（#3183 起多了內頁這一步，規則在 narrow-fourth.mjs）
+  assert.match(voice, /const pickTop = key => \{\s*if \(paneOnly\.value === ''\) \{ goTop\(key\); return \}/)
+  assert.match(voice, /narrowFourth\.leave\(\{ run: \(\) => \{ goTop\(key\); if \(paneOnly\.value === 'chat'\) backToList\(\) \} \}\)/)
   assert.match(voice, /useDevicesVoice\(\{ tab, goTop,/)
   assert.match(voice, /toggleDp, backToList, pickTop,/)
   const list = code('pages/list/list.js')

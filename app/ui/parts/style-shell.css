@@ -143,6 +143,12 @@ html.toast-page,html.toast-page body{background:transparent}
 .shell.only-list > .list-pane > .body, .shell.only-chat > .chat-area{transition:transform .18s ease-out}
 .shell.nsw-drag.only-list > .list-pane > .body, .shell.nsw-drag.only-chat > .chat-area{transform:translateX(var(--nsw-x,0px));transition:none}
 @media (prefers-reduced-motion:reduce){.shell.only-list > .list-pane > .body, .shell.only-chat > .chat-area{transition:none}}
+/* 窄版借第 4 格的內頁（階段 3 的接縫，lib/roster/narrow-fourth.mjs）：蓋在名單欄的內容區上，左上一顆返回箭頭（點擊範圍 44px），標題在上面第 4 格，其餘是內頁自己的內容 */
+.body.nf-on > .rail{display:none}
+.nf-host{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--panel)}
+.nf-head{flex:none;display:flex;align-items:center;min-height:44px;padding:0 4px}
+.nf-back{flex:none;width:44px;height:44px;display:inline-flex;align-items:center;justify-content:center;padding:0;border:0;border-radius:8px;background:transparent;color:var(--title-fg);cursor:pointer}
+.nf-body{flex:1;min-height:0;overflow:auto}
 .pane-back{flex:none;align-self:center;height:26px;margin-right:4px;padding:0 10px 0 7px;border:1px solid rgba(40,80,130,.45);border-radius:5px;background:linear-gradient(#e4f0fc,#c4dbf2);color:var(--title-fg);font:inherit;font-weight:600;cursor:pointer}
 .pane-back:hover{background:linear-gradient(#f4faff,#d3e6f8)}
 .pane-back:focus-visible{outline:2px solid #1a6fb5;outline-offset:1px}

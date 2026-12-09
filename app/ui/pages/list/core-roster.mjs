@@ -20,6 +20,7 @@ import { avatarSrc, isAvatarDataUrl, selfAvatarSrc } from '../../lib/avatar/avat
 import { normalizeLook, normalizeMode, normalizeSize, chatShown } from '../../lib/roster/merge.mjs'
 import { narrowShell, onDesktopResize } from '../../lib/roster/narrow-shell.mjs'
 import { createNarrowBack } from '../../lib/roster/narrow-back.mjs'
+import { createNarrowFourth, narrowFourthState } from '../../lib/roster/narrow-fourth.mjs'
 import { normalizeSession, snapshotSession } from '../../lib/chat/session.mjs'
 import { normalizePinned } from '../../lib/roster/ctabs.mjs'
 import { plainMessage } from '../../lib/notice/plain-errors.mjs'
@@ -151,8 +152,21 @@ export const narrowBack = createNarrowBack({
   showList: () => { pane.showList = true },
   showChat: () => { pane.showList = false },
 })
-export const enterChatPane = narrowBack.enter
-window.addEventListener('popstate', e => narrowBack.onPop(e.state))
+// 窄版的內頁借第 4 格（階段 3 的接縫，#3183）：內頁每層占一筆瀏覽記錄，規則在 lib/roster/narrow-fourth.mjs（用手機現有的內頁描述與計時），這裡只接線。
+// 內頁蓋在名單欄上；進對話要先退掉它占的記錄（不然退回名單時系統返回會多一下沒反應），所以進對話一律走 enterChatPane
+export const narrowFourthSt = reactive(narrowFourthState())
+export const narrowFourth = createNarrowFourth({
+  history: window.history,
+  st: narrowFourthSt,
+  isNarrow: () => narrowNow().narrow,
+  column: () => narrowNow().column,
+  showList: () => { pane.showList = true },
+})
+export const enterChatPane = () => {
+  if (!narrowFourthSt.viewing) { narrowBack.enter(); return }
+  if (!narrowFourth.leave({ run: narrowBack.enter })) void narrowFourth.whenSettled().then(enterChatPane)   // 正在退記錄就等退完再進，不丟掉這一次
+}
+window.addEventListener('popstate', e => { narrowBack.onPop(e.state); narrowFourth.onPop(e.state) })
 // 實際生效的頭像模式與文字底色（LINE 風格固定、其他外觀照使用者的值）。只用來「讀」；存檔與設定頁仍是 ui.dpMode／ui.bubble 自己的值，不會被洗掉
 export const lookNow = computed(() => effectiveLook(skin.value, { dpMode: ui.dpMode, bubble: ui.bubble }))
 export const sizes = reactive({ split: normalizeSize(savedMe.splitSize, 'split'), merged: normalizeSize(savedMe.mergedSize, 'merged'), guide: normalizePanelSize(savedMe.guideSize), setting: normalizePanelSize(savedMe.settingSize) })   // guide／setting＝分離模式兩扇視窗的大小
