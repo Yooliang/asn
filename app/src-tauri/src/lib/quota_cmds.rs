@@ -111,7 +111,7 @@ pub(super) fn start_acct_incoming(app: tauri::AppHandle, relay: std::sync::Arc<R
     let log = move |line: String| {
         let _ = ui_log::append(&work_dir, &[format!("{} info [ASN] {line}", quota_core::iso_secs(heartbeat::now_ms() as i64))]);
     };
-    tauri::async_runtime::spawn(acct_remote::run_incoming(relay, data_dir, log, move || {
+    tauri::async_runtime::spawn(acct_remote::run_incoming(relay, data_dir, acct_remote::ASK_ON_SCREEN, log, move || {
         let _ = app.emit("acct-incoming", ());
     }));
 }
