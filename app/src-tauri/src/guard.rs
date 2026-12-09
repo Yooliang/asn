@@ -445,6 +445,10 @@ fn record_task_exe(dir: &Path, exe: Option<&Path>) {
         }
     }
 }
+/// 工作排程是不是這份 ASN 的（照紀錄的路徑判斷；#2411 同一種毛病：開發版按「關」不能刪到正式版的排程）
+fn task_is_ours(dir: Option<&Path>, exe: &Path) -> bool {
+    crate::tray::entry_is_ours(dir.and_then(recorded_task_exe).as_deref(), exe, Path::exists)
+}
 /// Windows 路徑不分大小寫
 fn same_exe(a: &Path, b: &Path) -> bool {
     a.as_os_str().to_string_lossy().to_lowercase() == b.as_os_str().to_string_lossy().to_lowercase()
@@ -573,14 +577,17 @@ pub fn view(on: bool, paused: bool, exe: Option<&Path>) -> GuardView {
 #[tauri::command]
 pub async fn guard_get() -> GuardView {
     tokio::task::spawn_blocking(|| {
-        let paused = guard_dir().map(|d| read_relaunches(&d).paused).unwrap_or(false);
-        view(sys::exists(), paused, std::env::current_exe().ok().as_deref())
+        let dir = guard_dir();
+        let paused = dir.as_deref().map(|d| read_relaunches(d).paused).unwrap_or(false);
+        let exe = std::env::current_exe().ok();
+        let mine = exe.as_deref().is_some_and(|e| task_is_ours(dir.as_deref(), e));
+        view(mine && sys::exists(), paused, exe.as_deref())
     })
     .await
     .unwrap_or_else(|_| view(false, false, None))
 }
 
-/// 設定頁開關：開＝建排程（開發版拒絕），關＝刪排程。關掉時一併清掉暫停狀態
+/// 設定頁開關：開＝建排程（開發版拒絕），關＝刪排程（只刪這份 ASN 的）。關掉時一併清掉暫停狀態
 #[cfg(feature = "gui")]
 #[tauri::command]
 pub async fn guard_set(on: bool) -> Result<GuardView, String> {
@@ -588,6 +595,11 @@ pub async fn guard_set(on: bool) -> Result<GuardView, String> {
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
         if on && crate::tray::is_dev_build_path(&exe) {
             return Err(DEV_BUILD_MSG.to_string());
+        }
+        // 不是這份的排程就整個不動：勾選記號與路徑紀錄是各份 ASN 共用的
+        if !on && !task_is_ours(guard_dir().as_deref(), &exe) {
+            elog!("自動重新開啟：排程不是這份 ASN 的，不刪任何東西");
+            return Ok(view(false, false, Some(&exe)));
         }
         sys::set(on, &exe)?;
         if let Some(d) = guard_dir() {

@@ -41,3 +41,14 @@ test('守門：開發版（target 資料夾底下的執行檔）不能寫開機�
   assert.ok(lib.includes('tray::autostart_blocked'))
   assert.ok(read('ui/lib/core/tauri.mjs').includes("invoke('autostart_blocked')") && js.includes('autostartApi.blocked()') && js.includes('blocked: autostart.blocked'))
 })
+
+// 判斷本身的單元測試在 tray.rs（CI 編譯後跑）；這裡守接線：讀狀態與刪除前都要先問是不是這份 ASN 的
+test('守門：開發版按「關」不能刪到正式版的開機啟動項與工作排程（#2411）', () => {
+  const tray = read('src-tauri/src/shell/tray.rs'), guard = read('src-tauri/src/guard.rs')
+  const between = (src, a, b) => src.slice(src.indexOf(a), src.indexOf(b))
+  assert.ok(between(tray, 'pub fn autostart_get', 'pub fn autostart_set').includes('autostart_mine('), '不是自己的啟動項要當沒開')
+  const set = between(tray, 'pub fn autostart_set', '/// 開發版（cargo')
+  assert.match(set, /if !on && !autostart_mine\(&exe\) \{[\s\S]*return Ok\(\(\)\);[\s\S]*sys::set\(on, &exe\)/)
+  assert.ok(between(guard, 'pub async fn guard_get', 'pub async fn guard_set').includes('task_is_ours('), '不是自己的排程要當沒開')
+  assert.match(between(guard, 'pub async fn guard_set', 'pub async fn guard_resume'), /if !on && !task_is_ours\([\s\S]*return Ok\(view\(false[\s\S]*sys::set\(on, &exe\)\?/)
+})

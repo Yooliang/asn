@@ -96,10 +96,10 @@ pub fn autostart_supported() -> bool {
     cfg!(any(windows, target_os = "linux"))
 }
 
-/// 現在有沒有開自動啟動（以系統上真實的登錄值／.desktop 檔為準，不另存一份）。--shot 測試模式不碰系統。
+/// 這份 ASN 有沒有開自動啟動（以系統上真實的登錄值／.desktop 檔為準，不另存一份）。--shot 測試模式不碰系統。
 #[tauri::command]
 pub fn autostart_get(app: State<'_, crate::App>) -> bool {
-    app.shot.is_none() && sys::get()
+    app.shot.is_none() && std::env::current_exe().is_ok_and(|exe| autostart_mine(&exe))
 }
 
 #[tauri::command]
@@ -109,6 +109,10 @@ pub fn autostart_set(app: State<'_, crate::App>, on: bool) -> Result<(), String>
     }
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     autostart_check(on, &exe)?;
+    if !on && !autostart_mine(&exe) {
+        elog!("開機啟動：沒有這份 ASN 的啟動項，不刪任何東西");
+        return Ok(());
+    }
     sys::set(on, &exe)
 }
 
@@ -127,7 +131,56 @@ pub fn autostart_blocked() -> Option<String> {
     std::env::current_exe().ok().filter(|e| is_dev_build_path(e)).map(|_| DEV_BUILD_AUTOSTART_MSG.to_string())
 }
 
-/// 寫入前的檢查：開啟時開發版一律拒絕；關閉永遠放行（讓人清掉以前誤寫的項目）
+/// 系統裡那一項（開機啟動的啟動項、自動重新開啟的排程）能不能當成這份 ASN 的：不是的話畫面當沒開、按關也不動它（#2411）。
+/// 指向自己的算；正式版另外把指向開發版、或檔案已經不在的算進來（以前誤寫、搬家留下的要清得掉）。
+/// 看不出指到哪（None）：正式版算，開發版不算。
+pub fn entry_is_ours(target: Option<&std::path::Path>, exe: &std::path::Path, exists: impl Fn(&std::path::Path) -> bool) -> bool {
+    let installed = !is_dev_build_path(exe);
+    match target {
+        None => installed,
+        Some(t) => crate::askpass::pipe::same_path(t, exe) || (installed && (is_dev_build_path(t) || !exists(t))),
+    }
+}
+
+fn autostart_mine(exe: &std::path::Path) -> bool {
+    sys::entry().is_some_and(|target| entry_is_ours(target.as_deref(), exe, std::path::Path::exists))
+}
+
+/// 啟動指令（"路徑" --background）開頭的執行檔路徑
+fn command_exe(command: &str) -> Option<std::path::PathBuf> {
+    let command = command.trim();
+    let path = match command.strip_prefix('"') {
+        Some(rest) => rest.split_once('"').map(|(p, _)| p)?,
+        None => command.split_once(" --").map_or(command, |(p, _)| p),
+    };
+    (!path.is_empty()).then(|| std::path::PathBuf::from(path))
+}
+
+/// `reg query` 輸出裡 ASN 這個值指到哪：沒有這個值回 None；有但看不出路徑回 Some(None)
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn run_target(out: &str) -> Option<Option<std::path::PathBuf>> {
+    let line = out.lines().find(|l| reg_query_has_value(l))?;
+    Some(line.split_once("REG_SZ").and_then(|(_, data)| command_exe(data)))
+}
+
+/// .desktop 的 Exec 指到哪（`desktop_entry` 寫的是加引號、反斜線跳脫的路徑）
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub fn desktop_target(text: &str) -> Option<std::path::PathBuf> {
+    let value = text.lines().find_map(|l| l.strip_prefix("Exec="))?;
+    let Some(rest) = value.strip_prefix('"') else { return command_exe(value) };
+    let mut path = String::new();
+    let mut chars = rest.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '\\' => path.push(chars.next()?),
+            '"' => break,
+            c => path.push(c),
+        }
+    }
+    (!path.is_empty()).then(|| std::path::PathBuf::from(path))
+}
+
+/// 寫入前的檢查：開啟時開發版一律拒絕；關閉放行（讓人清掉以前誤寫的項目；刪不刪得到由 `entry_is_ours` 決定）
 pub fn autostart_check(on: bool, exe: &std::path::Path) -> Result<(), String> {
     if on && is_dev_build_path(exe) {
         return Err(DEV_BUILD_AUTOSTART_MSG.into());
@@ -162,14 +215,19 @@ mod sys {
     use std::process::Command;
     const KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
     use crate::nowin::NO_WINDOW;
-    pub fn get() -> bool {
-        Command::new("reg").args(["query", KEY, "/v", "ASN"]).creation_flags(NO_WINDOW).output().map(|o| o.status.success() && super::reg_query_has_value(&String::from_utf8_lossy(&o.stdout))).unwrap_or(false)
+    /// 沒有啟動項回 None；有的話回它指到的執行檔（中文路徑在主控台編碼下可能讀成亂碼，等同「檔案不在」）
+    pub fn entry() -> Option<Option<std::path::PathBuf>> {
+        let o = Command::new("reg").args(["query", KEY, "/v", "ASN"]).creation_flags(NO_WINDOW).output().ok()?;
+        if !o.status.success() {
+            return None;
+        }
+        super::run_target(&String::from_utf8_lossy(&o.stdout))
     }
     pub fn set(on: bool, exe: &Path) -> Result<(), String> {
         let mut c = Command::new("reg");
         if on {
             c.args(["add", KEY, "/v", "ASN", "/t", "REG_SZ", "/d"]).arg(super::run_value(exe)).arg("/f");
-        } else if !get() {
+        } else if entry().is_none() {
             return Ok(());
         } else {
             c.args(["delete", KEY, "/v", "ASN", "/f"]);
@@ -186,8 +244,9 @@ mod sys {
         let base = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).filter(|p| p.is_absolute()).unwrap_or_else(|| crate::identity::home_dir().join(".config"));
         base.join("autostart").join("asn.desktop")
     }
-    pub fn get() -> bool {
-        file().is_file()
+    pub fn entry() -> Option<Option<PathBuf>> {
+        let f = file();
+        f.is_file().then(|| std::fs::read_to_string(&f).ok().and_then(|text| super::desktop_target(&text)))
     }
     pub fn set(on: bool, exe: &Path) -> Result<(), String> {
         let f = file();
@@ -205,8 +264,8 @@ mod sys {
 
 #[cfg(not(any(windows, target_os = "linux")))]
 mod sys {
-    pub fn get() -> bool {
-        false
+    pub fn entry() -> Option<Option<std::path::PathBuf>> {
+        None
     }
     pub fn set(_on: bool, _exe: &std::path::Path) -> Result<(), String> {
         Err("這個系統不支援自動啟動".into())
@@ -260,6 +319,36 @@ mod tests {
         assert_eq!(autostart_check(true, dev).unwrap_err(), "開發版不能設定開機自動啟動，請用正式安裝的 ASN");
         assert!(autostart_check(false, dev).is_ok(), "關閉要放行，才清得掉以前誤寫的項目");
         assert!(autostart_check(true, Path::new(r"C:\Program Files\ASN\asn.exe")).is_ok());
+    }
+
+    #[test]
+    fn 開發版只當指向自己的啟動項是自己的_正式版另外清得掉誤寫與搬家留下的() {
+        let dev = Path::new(r"D:\g\src-tauri\target\release\asn.exe");
+        let installed = Path::new(r"C:\Users\a\AppData\Local\ASN\asn.exe");
+        let other = Path::new(r"C:\Program Files\ASN\asn.exe");
+        let (there, gone) = (|_: &Path| true, |_: &Path| false);
+        assert!(!entry_is_ours(Some(installed), dev, there), "開發版按關不能刪到正式版的啟動項");
+        assert!(!entry_is_ours(Some(installed), dev, gone));
+        assert!(!entry_is_ours(None, dev, there));
+        assert!(entry_is_ours(Some(dev), dev, there), "開發版清得掉自己的");
+        assert!(entry_is_ours(Some(installed), installed, there));
+        assert!(entry_is_ours(Some(dev), installed, there), "以前誤寫的開發版啟動項");
+        assert!(entry_is_ours(Some(other), installed, gone), "搬家留下、指到不存在的檔");
+        assert!(!entry_is_ours(Some(other), installed, there), "另一份還在的安裝");
+        assert!(entry_is_ours(None, installed, there));
+    }
+
+    #[test]
+    fn 啟動項指到哪_登錄值與_desktop_檔都讀得回寫進去的路徑() {
+        let exe = Path::new(r"C:\Users\a b\asn.exe");
+        let reg = format!("\r\nHKEY_CURRENT_USER\\x\\Run\r\n    ASN    REG_SZ    {}\r\n\r\n", run_value(exe));
+        assert_eq!(run_target(&reg), Some(Some(exe.to_path_buf())));
+        assert_eq!(run_target("    OTHER    REG_SZ    x\r\n"), None);
+        assert_eq!(run_target("    ASN    REG_SZ    \"\r\n"), Some(None));
+        for p in ["/opt/my asn/asn", "/a\"b\\c"] {
+            assert_eq!(desktop_target(&desktop_entry(Path::new(p))), Some(std::path::PathBuf::from(p)), "{p}");
+        }
+        assert_eq!(desktop_target("[Desktop Entry]\n"), None);
     }
 
     #[test]
