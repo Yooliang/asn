@@ -11,7 +11,7 @@ import zlib from 'node:zlib'
 import { SCENARIOS } from '../smoke/smoke-lib.mjs'
 import {
   DEFAULT_COLOR_TOLERANCE, DEFAULT_PIXEL_TOLERANCE, cjkProbeSource, cjkVerdict, clockSource, compareImages, coverage, crc32, decodePng, diffLines, encodePng,
-  formatReport, isMonochrome, parseShotArgs, rowStatus, sampleScenarios, scenarioGroup, shotScenarios, sideBySide, snapshotSource, strictFailed, toolBroken, UNSTABLE_SCENARIOS,
+  formatReport, isMonochrome, pageOf, parseShard, parseShotArgs, shardScenarios, rowStatus, sampleScenarios, scenarioGroup, shotScenarios, sideBySide, snapshotSource, strictFailed, toolBroken, UNSTABLE_SCENARIOS,
 } from '../smoke/shots/ui-shots-lib.mjs'
 
 // 合成圖：fn(x, y) -> [r, g, b, a]
@@ -250,4 +250,31 @@ test('主程式：找不到瀏覽器＝結束碼 3（不是 0），並寫出帶�
     assert.match(fs.readFileSync(path.join(dir, 'report.md'), 'utf8'), /🔴 比對工具自己壞了/)
   }
   fs.rmSync(dir, { recursive: true, force: true })
+})
+
+test('#3251 --page m／--shard i/n：只挑手機頁；各片互不重疊、合起來剛好是全部；壞格式有清楚的錯', () => {
+  const mobile = shotScenarios(SCENARIOS, [], { page: 'm' })
+  assert.ok(mobile.length > 100 && mobile.every(s => pageOf(s) === 'm'))
+  assert.ok(shotScenarios(SCENARIOS).length > mobile.length, '還有別的頁面，--page 真的有篩')
+  for (const n of ['m-msg-ref', 'm-msg-ref-modern', 'm-msg-ref-line']) assert.ok(!new Set(mobile.map(s => s.name)).has(n) && n in UNSTABLE_SCENARIOS && UNSTABLE_SCENARIOS[n].length > 5, `${n} 是本機實測不穩、明列排除的情境（要附原因）`)
+  for (const total of [1, 4, 6]) {
+    const parts = Array.from({ length: total }, (_, i) => shardScenarios(mobile, { index: i + 1, total }).map(s => s.name))
+    assert.deepEqual(parts.flat().sort(), mobile.map(s => s.name).sort(), `${total} 片合起來剛好是全部`)
+    assert.equal(new Set(parts.flat()).size, mobile.length, `${total} 片彼此不重疊`)
+    assert.ok(Math.max(...parts.map(p => p.length)) - Math.min(...parts.map(p => p.length)) <= 1, '各片份量平均')
+  }
+  assert.equal(shardScenarios(mobile, null), mobile)
+  const o = parseShotArgs(['--base', 'a', '--new', 'b', '--page', 'm', '--shard', '2/6', '--pixel-tolerance', '0'])
+  assert.deepEqual([o.page, o.shard, o.pixelTolerance], ['m', { index: 2, total: 6 }, 0])
+  for (const bad of ['0/4', '5/4', '2', 'a/b', '1/0']) assert.throws(() => parseShard(bad), /--shard/, bad)
+})
+
+test('#3251 容許值 0：差一個像素就判不過（--pixel-tolerance 0），預設 0.1% 仍然放行', () => {
+  const a = solid(40, 40, [255, 255, 255, 255]), b = solid(40, 40, [255, 255, 255, 255])
+  b.data.set([0, 0, 0, 255], 0)
+  const row = { structDiff: 0, pixel: compareImages(a, b, { colorTolerance: 0 }) }
+  assert.equal(row.pixel.ratio > 0 && row.pixel.ratio < DEFAULT_PIXEL_TOLERANCE, true)
+  assert.equal(rowStatus(row, { pixelTolerance: 0 }), 'diff')
+  assert.equal(rowStatus(row), 'ok')
+  assert.equal(strictFailed({ rows: [row], cjk: { ok: true }, opts: { pixelTolerance: 0 } }), true)
 })

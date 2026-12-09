@@ -2,17 +2,15 @@ name: ASN 畫面截圖比對
 
 # #1763 T2：同一個工作裡用同一台機器、同一個瀏覽器、同一組字型，把「合併前（基準）」與「合併後（這張 PR）」的 ui 各跑一遍同一組情境，
 # 比結構快照（位置、文字、計算樣式）與像素，報告與差異圖上傳成品。基準不存進 repo（避免不同機器的字型造成誤差）。
-# 目前只報告、不擋 PR（continue-on-error）；T3 的基準涵蓋齊了才改成擋關。
-# 只有動到畫面、冒煙工具或這支工作流程本身才跑；很輕：只 npm ci＋prep＋瀏覽器，不建 Rust。
+# ui-shots 這個 job 仍只報告、不擋 PR（continue-on-error）；#3251：手機（m 頁）情境另成「手機畫面比對」一組（全跑、分片並行、嚴格、容許值 0），那一組會擋，
+# 由「手機畫面比對（彙總）」這個檢查代表；要設成必過檢查只需設那一個。
+# 很輕：只 npm ci＋prep＋瀏覽器，不建 Rust。
+# 每張 PR 都會觸發這支 workflow（沒有 paths 篩選），這樣「手機畫面比對（彙總）」才會出現在每張 PR 上、之後才能設成必過檢查。
+# 是否真的要跑比對，改由 changes 這個 job 判斷（#2834 分層：只動別的測試不會讓畫面變）：只有動到下列「共用畫面路徑」才跑：
+# app/ui/**、shared/**、release/prep.mjs（產生 vendor）、app/test/smoke/shots/**（比對工具）、這支工作流程本身。
+# 路徑清單只寫在 changes job 的 case 裡一處。沒動到就略過兩組比對，彙總很快回報成功。
 on:
   pull_request:
-    paths:
-      - 'app/ui/**'
-      - 'relay/asn/scripts/smoke*'
-      - 'relay/asn/scripts/ui-shots*'
-      - 'relay/asn/scripts/settings-effects*'
-      - '.github/workflows/asn-ui-shots.yml'
-    # #2834 分層：只動測試（app/test）不會讓畫面變，不再觸發；會影響畫面的是 app/ui 與上面幾支截圖工具。
   workflow_dispatch:
 
 # 整支 workflow 只讀（#947）：只跑比對與上傳成品，不需要寫入 repo。
@@ -25,7 +23,52 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # 判斷這張 PR 有沒有動到共用畫面路徑。輸出 run=true／false。判斷不了（git 出錯）一律當 true：寧可多跑，不可靜默略過。
+  changes:
+    name: 判斷是否動到畫面
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.diff.outputs.run }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 2
+
+      - name: 比對變更檔
+        id: diff
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -uo pipefail
+          emit() { echo "run=$1" >> "$GITHUB_OUTPUT"; echo "是否跑畫面比對：$1（$2）"; }
+          if [ "$EVENT" != "pull_request" ]; then
+            emit true "不是 pull_request 事件，一律跑"
+            exit 0
+          fi
+          if git rev-parse --verify -q HEAD^2 >/dev/null; then
+            base=$(git rev-parse HEAD^1)
+          else
+            base="$BASE_SHA"
+          fi
+          if ! files=$(git diff --name-only "$base" HEAD); then
+            echo "::warning::git diff 失敗，無法判斷變更檔，保守當作有動到畫面"
+            emit true "git diff 失敗，寧可多跑"
+            exit 0
+          fi
+          hit=false
+          while IFS= read -r f; do
+            case "$f" in
+              app/ui/*|shared/*|release/prep.mjs|app/test/smoke/shots/*|.github/workflows/asn-ui-shots.yml) hit=true; echo "命中共用畫面路徑：$f" ;;
+            esac
+          done <<< "$files"
+          emit "$hit" "比對基準 $base"
+
   ui-shots:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -160,3 +203,130 @@ jobs:
             ${{ runner.temp }}/ui-settings-effects/settings-effects.json
           if-no-files-found: ignore
           retention-days: 7
+
+  # #3251 手機（m 頁）畫面擋關：全部手機情境（--page m）分成 {shard}/6 片並行跑，嚴格（--strict）、像素容許值 0；
+  # 不加 continue-on-error：有差異、工具自己壞了（結束碼 2、3，例如找不到 Chrome、中文字型缺）都讓這片紅。
+  # 檢查名稱：「手機畫面比對 1/6」…「手機畫面比對 6/6」，以及彙總「手機畫面比對（彙總）」。
+  ui-shots-mobile:
+    name: 手機畫面比對 ${{ matrix.shard }}/6
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
+    steps:
+      # 這張 PR 合併後的樣子（pull_request 預設拿到的是「PR 合進目標分支」的暫時提交）；深度 2 才拿得到它的第一個父提交
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          path: new
+          fetch-depth: 2
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22'
+
+      # 基準＝暫時提交的第一個父提交（目標分支當時的頂端），也就是「這張 PR 合併前」。放到另一個資料夾
+      - name: 取得基準版（合併前）
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd new
+          if git rev-parse --verify -q HEAD^2 >/dev/null; then
+            base_sha=$(git rev-parse HEAD^1)
+          else
+            # 不是合併提交（例如手動觸發）：拿目標分支的提交；都沒有就用上一個提交
+            base_sha="${{ github.event.pull_request.base.sha }}"
+            [ -n "$base_sha" ] || base_sha=$(git rev-parse HEAD^1)
+          fi
+          echo "基準版 $base_sha、新版 $(git rev-parse HEAD)"
+          git worktree add --detach "$GITHUB_WORKSPACE/base" "$base_sha"
+
+      - name: 安裝依賴（新版與基準版各一份）
+        shell: bash
+        run: |
+          set -euo pipefail
+          for d in new base; do
+            (cd "$GITHUB_WORKSPACE/$d/app" && npm ci --ignore-scripts)
+          done
+
+      - name: 產生 ui/vendor（新版與基準版各一份）
+        shell: bash
+        run: |
+          set -euo pipefail
+          for d in new base; do
+            (cd "$GITHUB_WORKSPACE/$d/app" && node ../release/prep.mjs)
+          done
+
+      # 中文字型：不確定 runner 映像有沒有 CJK 字型（未查證）。沒有就補裝 Noto CJK；補裝失敗不讓工作紅，
+      # 比對工具自己會做「中文字確實有畫出來」檢查，缺字型時在報告最上面標紅色警告
+      - name: 檢查中文字型
+        shell: bash
+        run: |
+          if fc-list :lang=zh | grep -q .; then
+            echo "已有中文字型：$(fc-list :lang=zh | head -3)"
+          else
+            echo "::warning::runner 沒有中文字型，嘗試安裝 fonts-noto-cjk"
+            bash "$GITHUB_WORKSPACE/new/ci/apt-install.sh" --no-install-recommends fonts-noto-cjk || echo "::warning::中文字型安裝失敗，報告會標出警告"
+          fi
+
+      - name: 跑手機畫面比對（擋關）
+        id: shots
+        working-directory: new/app
+        shell: bash
+        run: |
+          node test/smoke/shots/ui-shots.mjs --base "$GITHUB_WORKSPACE/base/app/ui" --new "$GITHUB_WORKSPACE/new/app/ui" --out "$RUNNER_TEMP/ui-shots" --page m --shard ${{ matrix.shard }}/6 --strict --pixel-tolerance 0
+
+      - name: 報告寫進摘要
+        if: always()
+        shell: bash
+        run: |
+          if [ -f "$RUNNER_TEMP/ui-shots/report.md" ]; then
+            head -c 900000 "$RUNNER_TEMP/ui-shots/report.md" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "手機畫面比對沒有產生報告（步驟結果：${{ steps.shots.outcome }}）。看上一步的 log。" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: 上傳報告與差異圖
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ui-shots-mobile-${{ github.run_id }}-${{ matrix.shard }}
+          path: |
+            ${{ runner.temp }}/ui-shots/report.md
+            ${{ runner.temp }}/ui-shots/diff/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # 彙總：必過檢查只要設這一個，每張 PR 都會有。規則：changes 必須成功；
+  # 要跑（run=true）時分片結果必須是 success；不用跑（run=false）時分片結果必須是 skipped；其他任何組合（失敗、取消…）都紅。
+  ui-shots-mobile-gate:
+    name: 手機畫面比對（彙總）
+    needs: [changes, ui-shots-mobile]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: 依是否動到畫面判斷結果
+        shell: bash
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          RUN: ${{ needs.changes.outputs.run }}
+          MOBILE: ${{ needs.ui-shots-mobile.result }}
+        run: |
+          echo "判斷結果：$CHANGES、是否跑比對：$RUN、手機分片結果：$MOBILE"
+          if [ "$CHANGES" != "success" ]; then
+            echo "判斷是否動到畫面的工作沒有成功（$CHANGES）"
+            exit 1
+          fi
+          if [ "$RUN" = "true" ]; then
+            [ "$MOBILE" = "success" ] || { echo "手機分片結果不是 success（$MOBILE）"; exit 1; }
+          elif [ "$RUN" = "false" ]; then
+            [ "$MOBILE" = "skipped" ] || { echo "沒動到畫面卻不是略過（$MOBILE）"; exit 1; }
+            echo "沒動到共用畫面路徑，略過手機畫面比對"
+          else
+            echo "無法辨識的判斷輸出：$RUN"
+            exit 1
+          fi
