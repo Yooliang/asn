@@ -15,8 +15,8 @@ fn pubkey() -> String {
     text("test.pub")
 }
 
-const BRIDGE: &str = "asn-bridge_9.9.9_linux_x86_64";
-const CLI: &str = "asn-cli_9.9.9_linux_x86_64";
+pub(super) const BRIDGE: &str = "asn-bridge_9.9.9_linux_x86_64";
+pub(super) const CLI: &str = "asn-cli_9.9.9_linux_x86_64";
 
 fn check(file: &str, bytes: &[u8], bin: &str, arch: &str) -> Result<String, &'static str> {
     verify(&pubkey(), bytes, &text(&format!("{file}.sig")), bin, arch).map_err(|e| e.say)
@@ -75,7 +75,7 @@ fn 轉址只跟到名單上的主機() {
 }
 
 #[derive(Default)]
-struct Files(HashMap<String, Vec<u8>>);
+pub(super) struct Files(HashMap<String, Vec<u8>>);
 impl Fetch for Files {
     fn get_text(&self, url: &str, max: u64) -> Result<String, String> {
         let mut b = vec![];
@@ -89,12 +89,12 @@ impl Fetch for Files {
     }
 }
 
-fn source() -> Source {
+pub(super) fn source() -> Source {
     Source { latest_url: "https://asnmessenger.web.app/update/latest.json".into(), release_base: "https://github.com/Yooliang/asn/releases/download/".into(), pubkey: pubkey() }
 }
 
 /// 官網說最新是 `version`，Release 上 `version` 底下放的是 `signed` 那一版簽過的兩個檔
-fn site(version: &str, signed: &[(&str, &str)]) -> Files {
+pub(super) fn site(version: &str, signed: &[(&str, &str)]) -> Files {
     let mut f = Files::default();
     f.0.insert(source().latest_url, format!(r#"{{"version":"{version}"}}"#).into_bytes());
     for (bin, fixture_name) in signed {
@@ -106,14 +106,14 @@ fn site(version: &str, signed: &[(&str, &str)]) -> Files {
 }
 
 #[cfg(unix)]
-fn plan_with(files: &Files, current: &str, dir: &Path) -> Result<Plan, &'static str> {
+pub(super) fn plan_with(files: &Files, current: &str, dir: &Path) -> Result<Plan, &'static str> {
     let source = source();
     let env = Env { source: &source, latest: files, assets: files, exec: &vi::RealExec, current, arch: "x86_64" };
     prepare(&env, dir).map_err(|e| e.say)
 }
 
 #[cfg(unix)]
-fn installed() -> tempfile::TempDir {
+pub(super) fn installed() -> tempfile::TempDir {
     let d = tempfile::tempdir().unwrap();
     std::fs::write(d.path().join("asn-bridge"), "old bridge").unwrap();
     std::fs::write(d.path().join("asn-cli"), "old cli").unwrap();
@@ -121,7 +121,7 @@ fn installed() -> tempfile::TempDir {
 }
 
 #[cfg(unix)]
-fn read(d: &Path, file: &str) -> String {
+pub(super) fn read(d: &Path, file: &str) -> String {
     std::fs::read_to_string(d.join(file)).unwrap_or_default()
 }
 
@@ -170,7 +170,7 @@ fn 沒有新版_檔還沒發_版本不比現在新_簽章版本對不上_都不�
 }
 
 #[cfg(unix)]
-struct Trial(&'static str, i32);
+pub(super) struct Trial(pub(super) &'static str, pub(super) i32);
 #[cfg(unix)]
 impl Exec for Trial {
     fn run_installer(&self, _: &Path, args: &[&str], _: &Path, _: Duration) -> Result<i32, String> {
@@ -252,7 +252,7 @@ fn 啟動時看記號_新版等確認_換到一半就換回去() {
     assert!(!d.path().join(PENDING).exists() && d.path().join(ROLLED_BACK).exists());
 }
 
-fn relay(url: String) -> Arc<Relay> {
+pub(super) fn relay(url: String) -> Arc<Relay> {
     Arc::new(Relay::new(url, "k".into(), "H".into(), "H-ASN".into()))
 }
 
@@ -287,7 +287,7 @@ async fn 在線回報成功才接更新_遠端管理沒開就回原因() {
     assert!(read_log(d.path()).contains("remote management is off"), "原文寫進 log");
 }
 
-fn read_log(d: &Path) -> String {
+pub(super) fn read_log(d: &Path) -> String {
     std::fs::read_to_string(d.join("bridge.log")).unwrap_or_default()
 }
 

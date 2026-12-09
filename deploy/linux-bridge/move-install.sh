@@ -39,14 +39,37 @@ step=$1
 dir=$2
 pending="$dir/update-pending"
 
+# 換回上一版：先把兩個都複製成暫存檔，全部成功才改名蓋過去，不會留下新的指令列配舊的橋。
+# 複製或改名失敗（例如磁碟滿了）：一個檔都不動、「等確認」記號留著（下次啟動前會再試），
+# 原文寫進 update-rollback-failed 讓程式回報給手機，並回傳失敗。
 rollback() {
+  staged=
   for b in asn-bridge asn-cli; do
     if [ -f "$dir/$b.prev" ]; then
-      cp -p "$dir/$b.prev" "$dir/$b.back.tmp" && mv -f "$dir/$b.back.tmp" "$dir/$b"
+      if err=$(cp -p "$dir/$b.prev" "$dir/$b.back.tmp" 2>&1); then
+        staged="$staged $b"
+      else
+        for s in $staged; do rm -f "$dir/$s.back.tmp"; done
+        rm -f "$dir/$b.back.tmp"
+        rollback_failed "$err"
+        return 1
+      fi
+    fi
+  done
+  for b in $staged; do
+    if ! err=$(mv -f "$dir/$b.back.tmp" "$dir/$b" 2>&1); then
+      for s in $staged; do rm -f "$dir/$s.back.tmp"; done
+      rollback_failed "$err"
+      return 1
     fi
   done
   cp "$pending" "$dir/update-rolled-back"
-  rm -f "$pending"
+  rm -f "$pending" "$dir/update-rollback-failed"
+}
+
+rollback_failed() {
+  # 連記號都寫不進去時只能留著「等確認」記號，下次再試
+  printf 'error=%s\n' "$1" > "$dir/update-rollback-failed" 2>/dev/null || :
 }
 
 case "$step" in

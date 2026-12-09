@@ -159,3 +159,26 @@ test('腳本的 ASN_MOVE_* 沒有 ASN_MOVE_TEST=1 就一律忽略', { skip }, ()
   assert.notEqual(r.status, 0)
   assert.ok(!fs.existsSync(w.p('lib')) && !fs.existsSync(w.dir), '沒有照測試路徑寫東西')
 })
+
+// #3175 換回上一版時複製失敗：不留半套、記號留著、原文留檔。用真的權限做出失敗（沒有讀取權限的上一版）
+const root = process.getuid?.() === 0 && '用 root 跑時權限擋不住'
+
+test('#3175 換回上一版複製失敗：兩個檔都不動、等確認記號留著、不留暫存檔、寫下原文', { skip: skip || root }, () => {
+  for (const step of ['prestart', 'stopped']) {
+    const g = guardWorld()
+    fs.writeFileSync(g.at('update-pending'), 'from=1.0.0\nto=2.0.0\ntries=3\n')
+    fs.chmodSync(g.at('asn-cli.prev'), 0o000)
+    g.step(step, { EXIT_STATUS: '2' })
+    assert.equal(read(g.at('asn-bridge')), 'new asn-bridge', `${step}：橋不能先換回去`)
+    assert.equal(read(g.at('asn-cli')), 'new asn-cli', step)
+    assert.ok(fs.existsSync(g.at('update-pending')), `${step}：記號要留著`)
+    assert.ok(!fs.existsSync(g.at('update-rolled-back')) && !fs.existsSync(g.at('update-restart')), step)
+    assert.deepEqual(fs.readdirSync(path.dirname(g.at('x'))).filter(f => f.endsWith('.back.tmp')), [], `${step}：暫存檔收乾淨`)
+    assert.match(read(g.at('update-rollback-failed')), /^error=.*asn-cli\.prev/, step)
+    // 排除原因後再來一次：換回成功，失敗記號清掉
+    fs.chmodSync(g.at('asn-cli.prev'), 0o755)
+    g.step(step, { EXIT_STATUS: '2' })
+    assert.equal(read(g.at('asn-cli')), 'old asn-cli', step)
+    assert.ok(!fs.existsSync(g.at('update-pending')) && !fs.existsSync(g.at('update-rollback-failed')), step)
+  }
+})
