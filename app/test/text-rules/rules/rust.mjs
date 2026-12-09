@@ -199,6 +199,7 @@ export default {
   ],
   'app/src-tauri/src/shell/tray.rs': [
     { op: 'has', pat: '開發版不能設定開機自動啟動，請用正式安裝的 ASN', why: '守門：開發版（target 資料夾底下的執行檔）不能寫開機啟動，設定頁顯示原因並反灰', from: 'tray.test.mjs:44' },
+    { op: 'has', pat: '開機啟動目前指向另一份 ASN，請先在那一份關閉', why: '守門：開機啟動項指向另一份還在的 ASN 時，設定頁反灰並顯示原因，開啟前也先問（#3191）', from: 'tray.test.mjs:47' },
   ],
   'app/src-tauri/src/logging/ui_log.rs': [
     { op: 'has', pat: 'info [elog] ', why: '#2104 Rust 端：[elog] 前綴、輪替檔、寫檔出口遮 email 都在原始碼裡', from: 'log-guard-2104.test.mjs:68', msg: 'elog 那一行少了 [elog] 前綴' },

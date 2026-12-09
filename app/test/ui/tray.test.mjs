@@ -42,6 +42,21 @@ test('守門：開發版（target 資料夾底下的執行檔）不能寫開機�
   assert.ok(read('ui/lib/core/tauri.mjs').includes("invoke('autostart_blocked')") && js.includes('autostartApi.blocked()') && js.includes('blocked: autostart.blocked'))
 })
 
+// 同時裝兩份正式版時，開機啟動項指向另一份還在的 ASN（#3191）：設定頁開關反灰並寫明原因，寫入前也擋住。
+// 判斷本身（autostart_block_reason、entry_mine 與 asn.desktop 的讀寫）的單元測試在 tray.rs，這裡守接線
+test('守門：開機啟動項指向另一份還在的 ASN 時，設定頁反灰並顯示原因，開啟前也先問（#3191）', () => {
+  const tray = read('src-tauri/src/shell/tray.rs'), panel = read('ui/lib/settings/settings-panel.mjs')
+  const between = (src, a, b) => src.slice(src.indexOf(a), src.indexOf(b))
+  const blocked = between(tray, 'pub fn autostart_blocked', 'pub fn autostart_block_reason')
+  assert.ok(blocked.includes('autostart_block_reason(&exe, sys::entry, std::path::Path::exists)'), '設定頁讀原因要走同一個判斷（開發版與另一份）')
+  const set = between(tray, 'pub fn autostart_set', '/// 開發版（cargo')
+  assert.match(set, /autostart_check\(on, &exe\)\?;\s*if on \{[^}]*autostart_block_reason\(&exe, sys::entry, std::path::Path::exists\)[^}]*return Err\(why\.into\(\)\);[\s\S]*sys::set\(on, &exe\)/, '開啟前先問原因，被擋就回原因、不寫')
+  assert.match(tray, /fn autostart_mine\(exe: &std::path::Path\) -> bool \{\s*entry_mine\(sys::entry\(\), exe, std::path::Path::exists\)\s*\}/, '是不是這份的走 entry_mine（單元測試吃假的啟動項）')
+  assert.ok(tray.includes('desktop_file::entry(&config_base())') && tray.includes('desktop_file::set(&config_base(), on, exe)'), 'Linux 的啟動項讀寫都走 desktop_file（單元測試用暫存資料夾）')
+  assert.ok(panel.includes(':disabled="st.autostart.busy || (!!st.autostart.blocked && !st.autostart.on)"') && panel.includes('{{ st.autostart.blocked }}'), '有原因且沒開就反灰、原因顯示在開關旁')
+  // 畫面上那句話登記在文案規則表（app/test/text-rules/rules/rust.mjs 的 tray.rs），不在這裡重複斷言
+})
+
 // 判斷本身的單元測試在 tray.rs（CI 編譯後跑）；這裡守接線：讀狀態與刪除前都要先問是不是這份 ASN 的
 test('守門：開發版按「關」不能刪到正式版的開機啟動項與工作排程（#2411）', () => {
   const tray = read('src-tauri/src/shell/tray.rs'), guard = read('src-tauri/src/guard.rs')
