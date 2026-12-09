@@ -170,15 +170,22 @@ fn apply_core(
 /// 選了型號、但同名夥伴已經在跑（沒有另開新視窗）時，開窗結果帶給畫面的一句白話
 pub(crate) const MODEL_NOT_APPLIED_NOTE: &str = "接續舊對話，沿用原本的型號，這次選的型號沒有套用；要用新的型號，請換一個名字開新的夥伴";
 
+#[cfg(test)]
+thread_local!(static TEST_ENV: std::cell::RefCell<Option<Vec<(String, String)>>> = const { std::cell::RefCell::new(None) });
+
+/// 出口用的環境；測試可以只替自己這條執行緒換掉（把 Codex 的設定目錄指到暫存資料夾）
+fn open_env() -> Vec<(String, String)> {
+    #[cfg(test)]
+    if let Some(env) = TEST_ENV.with(|e| e.borrow().clone()) {
+        return env;
+    }
+    std::env::vars().collect()
+}
+
 /// 真實環境：本機開新夥伴與遠端開窗都經這裡。只處理 engine＝codex（其他引擎什麼都沒做）。
 /// model＝開新夥伴選的型號（沒選＝None）；交給 thread/start（見 [`Input::model`]）
 pub(super) fn apply_codex_open_real(args: &mut Vec<String>, command: &str, engine: &str, name: &str, cwd: &str, model: Option<&str>) -> Result<(), String> {
-    let env: Vec<(String, String)> = std::env::vars().collect();
-    apply_codex_open_env(args, command, engine, name, cwd, model, &env)
-}
-
-/// 出口本體；環境由呼叫端給（測試用它把 Codex 的設定目錄指到暫存資料夾）
-fn apply_codex_open_env(args: &mut Vec<String>, command: &str, engine: &str, name: &str, cwd: &str, model: Option<&str>, env: &[(String, String)]) -> Result<(), String> {
+    let env = open_env();
     if engine != "codex" {
         return Ok(());
     }
@@ -191,9 +198,9 @@ fn apply_codex_open_env(args: &mut Vec<String>, command: &str, engine: &str, nam
     if !super::opening::claim("", typed.clone()) {
         return Err(format!("{}，請稍候幾秒再看名單", super::opening::BUSY));
     }
-    let out = apply_real_inner(args, command, name, cwd, model, env);
+    let out = apply_real_inner(args, command, name, cwd, model, &env);
     if out.is_ok() {
-        let home = crate::bridge::engines::codex::codex_home(env, &crate::identity::home_dir());
+        let home = crate::bridge::engines::codex::codex_home(&env, &crate::identity::home_dir());
         trust::add_trust(args, command, cwd, cfg!(windows), &home, &|m| elog!("{m}"));
     }
     super::opening::release("", typed);

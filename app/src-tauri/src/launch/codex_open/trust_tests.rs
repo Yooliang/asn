@@ -1,5 +1,5 @@
 //! 開窗前信任工作資料夾（#3113）
-use super::apply_codex_open_env;
+use super::{apply_codex_open_real, TEST_ENV};
 
 fn sv(a: &[&str]) -> Vec<String> {
     a.iter().map(|s| s.to_string()).collect()
@@ -22,8 +22,8 @@ fn 唯一出口開出來的參數帶著只限這次的資料夾信任() {
     let mut a = sv(&["/c", r"C:\npm\codex.cmd", "resume", "--last"]);
     // 設定目錄指到暫存資料夾，不讀測試機的 Codex 設定
     let home = tempfile::tempdir().unwrap();
-    let env = [("CODEX_HOME".to_string(), home.path().to_string_lossy().into_owned())];
-    assert_eq!(apply_codex_open_env(&mut a, "cmd.exe", "codex", "小信任", r"C:\w\專 案", None, &env), Ok(()));
+    TEST_ENV.with(|e| *e.borrow_mut() = Some(vec![("CODEX_HOME".to_string(), home.path().to_string_lossy().into_owned())]));
+    assert_eq!(apply_codex_open_real(&mut a, "cmd.exe", "codex", "小信任", r"C:\w\專 案", None), Ok(()));
     assert_eq!(a, sv(&["/c", r"C:\npm\codex.cmd", "-c",r"projects={'C:\w\專 案'={trust_level='trusted'}}", "resume", "--last"]));
 }
 
@@ -107,7 +107,8 @@ fn git_worktree_主專案有紀錄也照使用者的() {
 fn link_dir(target: &std::path::Path, link: &std::path::Path) {
     #[cfg(windows)]
     {
-        let out = std::process::Command::new("cmd").args(["/c", "mklink", "/J"]).arg(link).arg(target).output().unwrap();
+        use crate::nowin::NoWindow;
+        let out = std::process::Command::new("cmd").args(["/c", "mklink", "/J"]).arg(link).arg(target).no_window().output().unwrap();
         assert!(out.status.success(), "mklink 失敗：{out:?}");
     }
     #[cfg(unix)]
