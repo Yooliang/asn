@@ -5,8 +5,7 @@ import { pageTabs, withTabDim } from '../../lib/roster/dims.mjs'
 import { closeChatTab, openChatTab } from '../../lib/roster/ctabs.mjs'
 import {
   TERM_CLOSE_KEY, closeTermRun, termBarBlocked, termCloseTitle, termManageItems, composerView,
-  screenText, termFriendId, termFriends, termIdOf, termStartChoices, termStartRequest, timelineAdd,
-  timelineSet
+  screenText, termFriendId, termFriends, termIdOf, timelineAdd, timelineSet
 } from '../../lib/term/term-chat.mjs'
 import { createPartnerNoticePoller, noticeStillFor, permissionView } from '../../lib/partner/partner-notice.mjs'
 import { createHold } from '../../lib/notice/hold-press.mjs'
@@ -38,7 +37,7 @@ import {
 } from './launch-state.mjs'
 import { wakeOnForeground } from '../../lib/core/paced-query.mjs'
 import {
-  closeLaunchPicker, closePartnerDlg, dlgAuto, dlgModels, dlgRemoteLauncher, dlgRow, launchModelPick,
+  closeLaunchPicker, closePartnerDlg, dlgAuto, dlgRemoteLauncher, dlgRow, launchModelPick,
   partnerCanRun, partnerDlg, partnerShowDisplay, piChoice, piInfo
 } from './partner-dialog.mjs'
 import { setSetRailTab } from './chat-open.mjs'
@@ -48,8 +47,6 @@ export async function submitPartnerDlg() {
   partnerDlg.error = ''
   if (!partnerDlg.name.trim() || !partnerDlg.cwd) { partnerDlg.error = '請填名字與工作資料夾'; return }
   if (!partnerCanRun.value) { partnerDlg.error = dlgAuto.value.why || '這個廠牌現在不能開'; return }
-  // Grok／Gemini 的 ASN 自帶 WezTerm 終端（term_start）：自動開法已經不選它們的終端（收不到信），這條路只留給將來目錄明寫 term 的 Grok／Gemini
-  if (dlgAuto.value.run === 'term' && partnerDlg.node === info.node && ['grok', 'agy'].includes(dlgRow.value?.toolId)) return submitTermViaDialog()   // 後端 term_start 只收這兩個
   partnerDlg.busy = true
   const mode = MODEL_CATALOG.find(m => m.profileId === partnerDlg.profile)?.mode ?? 'window'
   const foregroundOnly = foregroundOnlyProfile(partnerDlg.profile)
@@ -266,20 +263,6 @@ export function openWaitingTerm() {
   closeLaunchPicker()
   const r = terms.rows.find(x => x.state === 'waiting_user')
   if (r) void openTermTab(r.id)
-}
-// 開新夥伴對話框選「ASN 開的終端」且是 Grok／Gemini 時：呼叫 term_start（唯一呼叫處），開好直接打開那個終端的分頁
-async function submitTermViaDialog() {
-  const req = termStartRequest(dlgRow.value.toolId === 'agy' ? 'agy' : 'grok', partnerDlg.cwd, termStartChoices(dlgModels.value))
-  if (!req) { partnerDlg.error = '這台電腦沒偵測到這個程式，或沒有選工作資料夾'; return }
-  partnerDlg.busy = true
-  try {
-    const r = await transport.termStart(req)
-    Object.assign(launchPrefs, bumpRecentCwd(launchPrefs, partnerDlg.cwd))
-    void saveLaunchPrefs()
-    closePartnerDlg()
-    await termPoller?.tickNow()
-    if (r?.id) await openTermTab(String(r.id))
-  } catch (e) { partnerDlg.error = String(e?.message ?? e) } finally { partnerDlg.busy = false }
 }
 // 終端分頁上方的功能列（#904）：把終端列組成和夥伴一樣的物件；簡版功能列不向後端查詢，所以 api 給空物件即可
 export const termPaneFriend = computed(() => termFriends(termPaneRow.value ? [termPaneRow.value] : [], { selfNode: info.node })[0] ?? null)

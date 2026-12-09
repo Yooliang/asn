@@ -473,7 +473,6 @@
     <li><button type="button" role="menuitem" @click="closeLaunchPicker(); groupFlow.openCreate()">建立群組…</button></li>
     <li><button type="button" role="menuitem" @click="closeLaunchPicker(); groupFlow.openJoin()">加入群組…</button></li>
   </ul>
-  <!-- 在這台開終端（#331）：只開 grok／agy；按「開啟」才呼叫 term_start，開好直接打開它的分頁 -->
 
   <asn-dialog v-if="permissionDlg.open" :title="permissionDlgView.held ? permissionDlgView.title : `「${permissionDlg.name}」在等你同意`" @close="closePermissionDlg">
     <div class="permission-risk" role="alert" v-if="permissionDlgView.risk"><b>{{ permissionDlgView.risk.lead }}</b><p v-for="l in permissionDlgView.risk.more" :key="l">{{ l }}</p></div>

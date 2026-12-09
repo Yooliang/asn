@@ -1,10 +1,9 @@
 // #331 終端整合進對話視窗：純邏輯（名單列、輸入區、確認列狀態機、時間軸、畫面文字）。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { termFriendId, isTermFriend, termIdOf, termFriends, composerView, confirmReduce, confirmBarView, IDLE, timelineAdd, timelineSet, TIMELINE_MAX, entryLabel, remoteStatusToEntry, screenText, SCREEN_LINES, SCREEN_MAX, TERM_START_PROFILES, termStartChoices, termStartRequest } from '../../ui/lib/term/term-chat.mjs'
-import fs from 'node:fs'
+import { termFriendId, isTermFriend, termIdOf, termFriends, composerView, confirmReduce, confirmBarView, IDLE, timelineAdd, timelineSet, TIMELINE_MAX, entryLabel, remoteStatusToEntry, screenText, SCREEN_LINES, SCREEN_MAX } from '../../ui/lib/term/term-chat.mjs'
 import { rowsOf } from '../../ui/lib/term/term-panel.mjs'
-import { vendorBadgeHtml } from '../../ui/lib/roster/vendor-icons.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { vendorBadgeHtml } from '../../ui/lib/roster/vendor-icons.mjs'
 
 const listed = [
   { id: '1', profile: 'grok', cwd: 'D:\\Github\\asn-term-test' },
@@ -141,29 +140,3 @@ test('畫面文字：去掉 ANSI 與控制字元、只留最後幾行、限字�
   assert.equal(screenText(null), '')
 })
 
-test('開終端：只有 grok 與 agy；沒偵測到的反灰；請求要種類有裝、資料夾不空', () => {
-  assert.deepEqual(TERM_START_PROFILES.map(p => p.profile), ['grok', 'agy'], '跟後端 resolve_command 允許的一致')
-  const rows = [{ id: 'grok', toolId: 'grok', installed: true }, { id: 'gemini', toolId: 'agy', installed: false }, { id: 'claude', toolId: 'claude', installed: true }]
-  const c = termStartChoices(rows)
-  assert.deepEqual(c.map(x => [x.profile, x.ok]), [['grok', true], ['agy', false]])
-  assert.match(c[1].why, /沒偵測到/)
-  assert.deepEqual(termStartRequest('grok', ' D:\\w ', c), { profile: 'grok', cwd: 'D:\\w' })
-  assert.equal(termStartRequest('agy', 'D:\\w', c), null, '沒裝的不送')
-  assert.equal(termStartRequest('claude', 'D:\\w', c), null, '不在清單的不送')
-  assert.equal(termStartRequest('grok', '  ', c), null, '沒資料夾不送')
-  assert.deepEqual(termStartChoices(null).map(x => x.ok), [false, false])
-})
-
-test('接線：term_start 只在開新夥伴對話框選「ASN 開的終端」（Grok／Gemini）時呼叫一次', () => {
-  const ui = new URL('../../ui/', import.meta.url)
-  const js = jsSource('ui/pages/list/list.js')
-  const html = fs.readFileSync(new URL('pages/list/list.html', ui), 'utf8')
-  assert.equal((js.match(/transport\.termStart\(/g) ?? []).length, 1, 'list.js 只有一處呼叫 termStart')
-  const submit = js.slice(js.indexOf('async function submitTermViaDialog'), js.indexOf('const termRoster'))
-  assert.ok(submit.includes('termStartRequest(') && submit.includes('transport.termStart(req)'), '先過 termStartRequest 才呼叫')
-  assert.ok(!js.includes("invoke('term_start'"), 'list.js 不直接 invoke term_start')
-  assert.ok(!html.includes('openTermStart') && !html.includes('termStartDlg'), '沒有獨立的「在這台開終端」入口和對話框')
-  const sub = js.slice(js.indexOf('async function submitPartnerDlg'), js.indexOf('async function pollLaunchResults'))
-  assert.ok(sub.includes("dlgAuto.value.run === 'term'") && sub.includes('partnerDlg.node === info.node') && sub.includes("['grok', 'agy'].includes("), '只有本機、自動開法是終端、且是 Grok／Gemini 才走 term_start')
-  assert.ok(sub.indexOf('partnerCanRun.value') < sub.indexOf('submitTermViaDialog()'), '先檢查這個開法現在能不能用')
-})
