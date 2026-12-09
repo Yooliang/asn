@@ -113,7 +113,7 @@ const capital = s => s.charAt(0).toUpperCase() + s.slice(1)
 export const CLAUDE_ALIAS_MODELS = Object.freeze(CLAUDE_ALIASES.map(id => Object.freeze({ id, family: id, label: capital(id) })))
 
 /**
- * 「切換模型」共用的型號清單（#539 之四，asn真 #1556 第 4 點：兩邊是同一份）。
+ * 「切換模型」共用的型號清單（#539 之四，#1556 第 4 點：兩邊是同一份）。
  * engine：claude／pi／gemini／grok／codex…（ACP 工作者用名單上的 engine，例如 gemini）。
  * 只有 Claude 有固定的別名清單；pi 沒有固定清單：傳入向 pi 查到的清單（pi-models.mjs 的 cleanPiModels 結果），原樣回傳。
  * Gemini（agy）的清單改向本機讀（remote-models.mjs 的 modelState，#2355），這裡回空陣列。

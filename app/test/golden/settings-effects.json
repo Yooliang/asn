@@ -902,7 +902,7 @@
     {
      "cmd": "cloud_agent_rename",
      "args": {
-      "name": "日本VM",
+      "name": "虛擬機",
       "node": "C2"
      },
      "err": "command cloud_agent_rename not found"
@@ -2723,7 +2723,7 @@
     "button|詳情#1",
     "button|拖曳調整「辦公室」的順序，或按鍵盤的上下鍵#1",
     "button|詳情#2",
-    "button|拖曳調整「工作機」的順序，或按鍵盤的上下鍵#1",
+    "button|拖曳調整「書房電腦」的順序，或按鍵盤的上下鍵#1",
     "button|詳情#3"
    ],
    "calls": [
@@ -2743,7 +2743,7 @@
    "cat": "accounts",
    "via": "button|設備#1",
    "kind": "button",
-   "label": "拖曳調整「工作機」的順序，或按鍵盤的上下鍵",
+   "label": "拖曳調整「書房電腦」的順序，或按鍵盤的上下鍵",
    "nth": 1,
    "input": "按一下",
    "calls": [],
@@ -3175,7 +3175,7 @@
     {
      "cmd": "cloud_agent_rename",
      "args": {
-      "name": "日本VM",
+      "name": "虛擬機",
       "node": "C2"
      },
      "err": "command cloud_agent_rename not found"
@@ -3510,7 +3510,7 @@
    "platform": "phone",
    "cat": "devices",
    "kind": "button",
-   "label": "拖曳調整「工作機」的順序，或按鍵盤的上下鍵",
+   "label": "拖曳調整「書房電腦」的順序，或按鍵盤的上下鍵",
    "nth": 1,
    "input": "按一下",
    "calls": [],
@@ -3682,7 +3682,7 @@
    "calls": [],
    "prefs": [],
    "storage": [],
-   "dialog": "確認「工作機」的指紋請在那台電腦的設定頁按「顯示 QR code」，再用相機掃它；也可以改成用選",
+   "dialog": "確認「書房電腦」的指紋請在那台電腦的設定頁按「顯示 QR code」，再用相機掃它；也可以改成用",
    "platformOnly": "phone"
   },
   {

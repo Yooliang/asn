@@ -1,6 +1,6 @@
 // 主機接縫（#1763 F3）：前端讀主機物件（Tauri 的 __TAURI__）的唯一一處（不經打包的 skin-boot.js 除外，它不能 import）。
 // 一個執行環境（Tauri 電腦版、Tauri 手機、之後的網頁殼、測試）提供給前端的最小能力，電腦版與手機版共用同一個 host。
-// 名稱是平的（host.listen，不是 host.events.listen）；改名前先在 #1763 通知調查員（#2038 事件中心跟著這個形狀）。
+// 名稱是平的（host.listen，不是 host.events.listen）；改名前先在 #1763 通知審查者（#2038 事件中心跟著這個形狀）。
 //   available：有沒有後端可以呼叫（core.invoke 在不在）
 //   hasEvent：有沒有事件通道（event 在不在；沒有 invoke 只有事件的環境也要能收事件）
 //   invoke：（指令名, 參數）回 Promise；錯誤照原樣丟（拆錯誤代號留在 tauri.mjs 的出口）

@@ -5,7 +5,7 @@ import { AT_JS, OK_CATCH_END_JS, SLEEP_JS, TAP_DETAIL_JS, VIS_JS } from '../smok
 const HSCROLL_HAS_GUARD_JS = `if (document.documentElement.scrollWidth > innerWidth + 1) return { ok: false, why: '有橫向捲動' };`
 //
 // 電腦（panel.html?kind=fpshow）：標題、說明、QR Code 畫布、指紋、倒數、「取消核對」（按下去會叫 fp_show_cancel 帶那筆編號），三套外觀
-// 手機（m.html）：設定 → 設備 → 工作機的「確認」→ 選「用相機掃電腦上的 QR Code」之後的畫面：
+// 手機（m.html）：設定 → 設備 → 書房電腦的「確認」→ 選「用相機掃電腦上的 QR Code」之後的畫面：
 //   wait＝那台在線、後台一直回 pending：等待中（轉圈＋說明＋最多等 20 秒＋取消）
 //   shown＝後台回 shown：「QR Code 出現了」＋「用相機掃」
 //   noreply＝名單上那台的 ASN 不在線：不送請求，直接說沒有回應（重試、取消）
@@ -88,8 +88,8 @@ export const fpShowPhoneSource = mode => `(async () => {
   const setBtn = await find(() => [...document.querySelectorAll('.m-row-btn')].find(b => vis(b) && b.textContent.includes('設備')));
   if (!setBtn) return { ok: false, why: '找不到設定裡的「設備」' };
   await tap(setBtn);
-  const row = await find(() => [...document.querySelectorAll('.m-dv-row')].filter(vis).find(r => (r.querySelector('.m-dv-rn b')?.textContent ?? '').trim() === '工作機'));
-  if (!row) return { ok: false, why: '找不到「工作機」那一列' };
+  const row = await find(() => [...document.querySelectorAll('.m-dv-row')].filter(vis).find(r => (r.querySelector('.m-dv-rn b')?.textContent ?? '').trim() === '書房電腦'));
+  if (!row) return { ok: false, why: '找不到「書房電腦」那一列' };
   ${TAP_DETAIL_JS}
   const confirm = await find(() => [...document.querySelectorAll('.m-dv-fprow button')].find(b => vis(b) && b.textContent.trim() === '確認'));
   if (!confirm) return { ok: false, why: '詳情裡沒有「確認」' };
@@ -103,7 +103,7 @@ export const fpShowPhoneSource = mode => `(async () => {
   await sleep(300);
   const text = sheet.textContent.replace(/\\s+/g, ' ');
   for (const t of E.texts) if (!text.includes(t)) return { ok: false, why: '少了文字：' + t + '｜實際：' + text.slice(0, 160) };
-  if (!text.includes('確認「工作機」的指紋')) return { ok: false, why: '標題要寫是哪一台' };
+  if (!text.includes('確認「書房電腦」的指紋')) return { ok: false, why: '標題要寫是哪一台' };
   const labels = [...sheet.querySelectorAll('button')].filter(vis).map(b => b.textContent.trim());
   if (JSON.stringify(labels) !== JSON.stringify(E.buttons)) return { ok: false, why: '按鈕不對：' + JSON.stringify(labels) };
   for (const b of sheet.querySelectorAll('button')) { const r = b.getBoundingClientRect(); if (r.height < 44) return { ok: false, why: '按鈕太小：' + b.textContent.trim() }; if (r.right > innerWidth + 1) return { ok: false, why: '按鈕超出畫面：' + b.textContent.trim() } }
@@ -118,7 +118,7 @@ const asnRow = version => [{ window_name: 'asn', version, status: 'online', psm:
 const PHONE_MEMBERS = mode => [
   { id: 'Q', name: '辦公室', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo' }] },
   // 在線那台的版本跟著門檻走（門檻改了，假資料不能被誤判成舊版）
-  { id: 'R', name: '工作機', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo' }], ...(mode === 'noreply' ? {} : { asn: asnRow(mode === 'old' ? '0.2.50' : FP_SHOW_MIN_VERSION) }) },
+  { id: 'R', name: '書房電腦', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo' }], ...(mode === 'noreply' ? {} : { asn: asnRow(mode === 'old' ? '0.2.50' : FP_SHOW_MIN_VERSION) }) },
 ]
 
 // until 給很遠的未來：視窗的倒數最多顯示 5 分鐘（panel.js 夾住），截圖每次一樣

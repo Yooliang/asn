@@ -39,7 +39,7 @@ async function restart({ first = before(), next, logs = [] }) {
 }
 
 test('#2470 接回結果完成、沒有沒接回的：不報逾時；不在接回名單的夥伴明列「無法接回」，終端類的列不算', async () => {
-  const done = { id: 11, state: 'done', resumed: ['asn真', '小東', '小乙'], failed: [] }
+  const done = { id: 11, state: 'done', resumed: ['阿青', '阿橙', '小乙'], failed: [] }
   const o = await restart({ next: after({ restart_result: done }) })
   assert.equal(o.tm.state.restart, null, '結果完成就放掉，不用等 90 秒')
   assert.ok(!o.logs.some(l => l.includes('逾時')), '不報逾時')
@@ -47,13 +47,13 @@ test('#2470 接回結果完成、沒有沒接回的：不報逾時；不在接�
   assert.ok(err.includes('「島作」不在 ASN 的記錄裡，無法接回'), err)
   assert.equal(err, '「島作」不在 ASN 的記錄裡，無法接回。', '只有孤兒夥伴一句；終端類的列（畫面上叫「某某 終端」）不是夥伴，不列')
   assert.ok(!err.includes(TERM_NAME) && !err.includes('終端'))
-  assert.ok(!err.includes('asn真') && !err.includes('小東'), '接回了的不列')
+  assert.ok(!err.includes('阿青') && !err.includes('阿橙'), '接回了的不列')
   assert.ok(o.logs.some(l => l.includes('島作')), '名字也寫 log')
 })
 
 test('#2470 全部接回、凍結的都在名單裡：不報錯也不報逾時', async () => {
   const s = taskmgrSnapshot(NOW)
-  const done = { id: 12, state: 'done', resumed: ['asn真', '小東', '小乙'], failed: [] }
+  const done = { id: 12, state: 'done', resumed: ['阿青', '阿橙', '小乙'], failed: [] }
   const o = await restart({ first: s, next: after({ restart_result: done }) })
   assert.equal(o.tm.state.restart, null)
   assert.equal(o.tm.view().tree.root.restart.error, '')
@@ -62,7 +62,7 @@ test('#2470 全部接回、凍結的都在名單裡：不報錯也不報逾時',
 
 test('#2470 結果有沒接回的「乙」：畫面與 log 都講出名字和原因', async () => {
   const reason = '視窗開了，但一直沒看到它上線，可能停在確認畫面，請到它的視窗看一下'
-  const res = { id: 13, state: 'done', resumed: ['asn真', '小東'], failed: [{ name: '乙', reason }] }
+  const res = { id: 13, state: 'done', resumed: ['阿青', '阿橙'], failed: [{ name: '乙', reason }] }
   const o = await restart({ first: taskmgrSnapshot(NOW), next: after({ restart_result: res }) })
   assert.equal(o.tm.state.restart, null)
   const err = o.tm.view().tree.root.restart.error
@@ -74,7 +74,7 @@ test('#2470 結果有沒接回的「乙」：畫面與 log 都講出名字和原
 test('#2470 沒接回的「乙」同時在重啟前那一組裡：只列一次（沒接回），不再被當孤兒重複列', async () => {
   const reason = '視窗開了，但一直沒看到它上線'
   const first = { ...taskmgrSnapshot(NOW), rows: [...taskmgrSnapshot(NOW).rows, row('claude', '乙', 9003)] }
-  const res = { id: 15, state: 'done', resumed: ['asn真', '小東', '小乙'], failed: [{ name: '乙', reason }] }
+  const res = { id: 15, state: 'done', resumed: ['阿青', '阿橙', '小乙'], failed: [{ name: '乙', reason }] }
   const o = await restart({ first, next: after({ restart_result: res }) })
   const err = o.tm.view().tree.root.restart.error
   assert.equal(err.split('「乙」').length - 1, 1, err)
@@ -83,8 +83,8 @@ test('#2470 沒接回的「乙」同時在重啟前那一組裡：只列一次�
 
 test('#2470 沒有重開的夥伴（已經開著、別條路正在開、本人封存）不當孤兒', async () => {
   const res = {
-    id: 16, state: 'done', resumed: ['asn真'], failed: [],
-    skipped: [{ name: '小東', reason: '已經開著' }, { name: '小乙', reason: '正在由別的地方開' }],
+    id: 16, state: 'done', resumed: ['阿青'], failed: [],
+    skipped: [{ name: '阿橙', reason: '已經開著' }, { name: '小乙', reason: '正在由別的地方開' }],
   }
   const o = await restart({ first: taskmgrSnapshot(NOW), next: after({ restart_result: res }) })
   assert.equal(o.tm.state.restart, null)
@@ -93,38 +93,38 @@ test('#2470 沒有重開的夥伴（已經開著、別條路正在開、本人�
   // 對照：同樣的凍結列，沒有 skipped 欄（舊的結果檔）時才會列成孤兒
   const o2 = await restart({ first: taskmgrSnapshot(NOW), next: after({ restart_result: { ...res, skipped: undefined } }) })
   const err = o2.tm.view().tree.root.restart.error
-  assert.ok(err.includes('「小東」不在 ASN 的記錄裡，無法接回') && err.includes('「小乙」'), err)
+  assert.ok(err.includes('「阿橙」不在 ASN 的記錄裡，無法接回') && err.includes('「小乙」'), err)
 })
 
 test('#2470 完成晚於 90 秒（開了卻沒上線的夥伴要等滿 90 秒才寫完）：畫面照樣講出沒接回的名字與原因，log 也寫', async () => {
   const reason = '視窗開了，但一直沒看到它上線，可能停在確認畫面，請到它的視窗看一下'
-  const o = await restart({ first: taskmgrSnapshot(NOW), next: after({ restart_result: { id: 20, state: 'running', resumed: ['asn真', '小乙'], failed: [] } }) })
+  const o = await restart({ first: taskmgrSnapshot(NOW), next: after({ restart_result: { id: 20, state: 'running', resumed: ['阿青', '小乙'], failed: [] } }) })
   o.clock.t = NOW + 90_000
   await o.tm.refresh()
   assert.equal(o.tm.state.restart, null, '90 秒到了畫面先放掉')
   assert.equal(o.tm.view().tree.root.restart.error, '', '這時結果還沒寫完，沒有可講的')
   // 放掉之後再讀一次同一識別、仍在接回中的清單（已有一位記成沒接回）：還沒做完，不能提早講，也不能把盯梢清掉
-  o.snap.current = after({ restart_result: { id: 20, state: 'running', resumed: ['asn真', '小乙'], failed: [{ name: '小東', reason }] } })
+  o.snap.current = after({ restart_result: { id: 20, state: 'running', resumed: ['阿青', '小乙'], failed: [{ name: '阿橙', reason }] } })
   o.clock.t = NOW + 95_000
   o.logs.length = 0
   await o.tm.refresh()
   assert.equal(o.tm.view().tree.root.restart.error, '', '接回還在做，不等完成就講會在這裡紅')
-  assert.ok(!o.logs.some(l => l.includes('小東')), '還沒做完，log 也不寫名字')
+  assert.ok(!o.logs.some(l => l.includes('阿橙')), '還沒做完，log 也不寫名字')
   // 100 秒後結果才完成
-  o.snap.current = after({ restart_result: { id: 20, state: 'done', resumed: ['asn真', '小乙'], failed: [{ name: '小東', reason }] } })
+  o.snap.current = after({ restart_result: { id: 20, state: 'done', resumed: ['阿青', '小乙'], failed: [{ name: '阿橙', reason }] } })
   o.clock.t = NOW + 100_000
   await o.tm.refresh()
   const err = o.tm.view().tree.root.restart.error
-  assert.ok(err.includes('「小東」') && err.includes(reason), err)
-  assert.ok(o.logs.some(l => l.includes('小東') && l.includes(reason)), '名字與原因也寫 log')
+  assert.ok(err.includes('「阿橙」') && err.includes(reason), err)
+  assert.ok(o.logs.some(l => l.includes('阿橙') && l.includes(reason)), '名字與原因也寫 log')
   // 只講一次：再讀一次清單不重複，也不會留到下一次重啟之後
   o.logs.length = 0
   await o.tm.refresh()
-  assert.ok(!o.logs.some(l => l.includes('小東')))
+  assert.ok(!o.logs.some(l => l.includes('阿橙')))
 })
 
 test('#2470 結果還在接回中：繼續標斷線中，不提早放掉；超過時間才放掉並寫 log', async () => {
-  const run = { id: 14, state: 'running', resumed: ['asn真'], failed: [] }
+  const run = { id: 14, state: 'running', resumed: ['阿青'], failed: [] }
   const o = await restart({ first: taskmgrSnapshot(NOW), next: after({ restart_result: run }) })
   assert.equal(o.tm.state.restart, 'mux:*')
   o.clock.t = NOW + 90_000

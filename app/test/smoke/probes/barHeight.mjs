@@ -9,7 +9,7 @@
 import { SKIN_PAIRS } from '../smoke-skins.mjs'
 import { SLEEP_JS } from '../smoke-probe-js.mjs'
 
-// 條高（--bar-h，含上邊線）。量測用的名稱是真的機器名與夥伴名（30家用、asn西川），遠端狀態列的字取自真的常數
+// 條高（--bar-h，含上邊線）。量測用的名稱照一般機器名與夥伴名的長度（客廳電腦、asn阿藍），遠端狀態列的字取自真的常數
 export const BAR_HEIGHT = 32
 // 規範的手機最小觸控目標（畫面規範第二節「手機最小觸控目標 40px 高」）：實測沒有達到，留在這裡只是為了讓報告與探測失敗訊息對照
 export const PHONE_TAP_SPEC = 40
@@ -69,8 +69,8 @@ export const barHeightProbeSource = ({ mode }) => `(async () => {
   const SEND_FAIL = sendError(new Error('打太快了，這段沒有送出，請再試一次'));
   const SEND_FAIL_LONG = ['打太快了，這段沒有送出，請再試一次', '一次貼上的字太多，這段沒有送出，請分段貼上', '這次打字的字數到上限了，這段沒有送出，請結束後再開一次'].map(sendError).join('；');
   const WAIT_SOON = remoteBarState({ phase: 'waiting', soon: true, note: '', warn: '', main: { waiting: REMOTE_TEXT.waiting } });
-  const LONG_PATH = '已存到：C:\\\\Users\\\\asn西川\\\\Downloads\\\\ASN\\\\' + '十二月份各案場電費單彙整'.repeat(10) + '\\\\照片 2026-12-05 14.10.33.webp';
-  const LONG_FAIL = 'asn西川：沒有成功。那台電腦上找不到這個視窗，可能已經關掉了；請到那台電腦確認視窗還在、名字沒有被改過，再試一次。如果還是不行，請把這一行說明給維護的人。';
+  const LONG_PATH = '已存到：D:\\\\work\\\\asn阿藍\\\\Downloads\\\\ASN\\\\' + '十二月份各案場電費單彙整'.repeat(10) + '\\\\照片 2026-12-05 14.10.33.webp';
+  const LONG_FAIL = 'asn阿藍：沒有成功。那台電腦上找不到這個視窗，可能已經關掉了；請到那台電腦確認視窗還在、名字沒有被改過，再試一次。如果還是不行，請把這一行說明給維護的人。';
   const remote = (state, o) => async () => { S.setRemoteBar('probe', { ...state, ...o }) };
   const say = o => async () => { S.say({ seconds: 0, ...o }) };
   const ID = friend ? friend.id : 'x';
@@ -81,8 +81,8 @@ export const barHeightProbeSource = ({ mode }) => `(async () => {
     { name: '存檔提示（路徑很長，字截掉）', cls: 'typing-op', clipped: true, set: say({ key: 'save', text: LONG_PATH, tone: 'ok', priority: BAR_PRIORITY.save }) },
     { name: '照片提示（失敗）', cls: 'typing-op', set: say({ key: 'photo', text: '這張照片超過 5 MB，沒有送出。', tone: 'fail', priority: BAR_PRIORITY.failure }) },
     { name: '語音提示', set: async () => { setVoice('對方結束了通話。') } },
-    { name: '夥伴操作（成功一行）', cls: 'typing-op', set: async () => { S.onOpNote({ friendId: ID, b: { text: 'asn西川：已關閉', phase: 'done' } }) } },
-    { name: '夥伴操作（進行中）', cls: 'typing-op', set: async () => { S.onOpNote({ friendId: ID, b: { text: 'asn西川：正在關閉視窗…', phase: 'working' } }) } },
+    { name: '夥伴操作（成功一行）', cls: 'typing-op', set: async () => { S.onOpNote({ friendId: ID, b: { text: 'asn阿藍：已關閉', phase: 'done' } }) } },
+    { name: '夥伴操作（進行中）', cls: 'typing-op', set: async () => { S.onOpNote({ friendId: ID, b: { text: 'asn阿藍：正在關閉視窗…', phase: 'working' } }) } },
     { name: '夥伴操作（長失敗原因，字截掉）', cls: 'typing-op', clipped: true, set: async () => { S.onOpNote({ friendId: ID, b: { text: LONG_FAIL, phase: 'failed' } }) } },
     { name: '遠端：等回應', cls: 'typing-remote', set: remote({ text: REMOTE_TEXT.waiting, level: 'ask' }) },
     { name: '遠端：只看畫面快到期', cls: 'typing-remote', set: remote({ text: REMOTE_TEXT.soon, level: 'warn' }) },
@@ -92,7 +92,7 @@ export const barHeightProbeSource = ({ mode }) => `(async () => {
     { name: '遠端：正在打字，快到期', cls: 'typing-warn', only: INPUT_TEXT.soon, set: async () => { S.setRemoteBar('probe', typing({ soon: true })) } },
     { name: '遠端：打字送不出去（紅字）', cls: 'typing-danger', only: SEND_FAIL, set: async () => { S.setRemoteBar('probe', typing({ warn: SEND_FAIL })) } },
     { name: '遠端：打字送不出去（說明很長，字截掉）', cls: 'typing-danger', clipped: true, set: async () => { S.setRemoteBar('probe', typing({ warn: SEND_FAIL_LONG })) } },
-    { name: '打字送不出去＋夥伴操作＋語音（只顯示最優先的紅字）', cls: 'typing-danger', only: SEND_FAIL, set: async () => { S.setRemoteBar('probe', typing({ warn: SEND_FAIL })); S.onOpNote({ friendId: ID, b: { text: 'asn西川：已關閉', phase: 'done' } }); setVoice('麥克風沒有授權。請到 Windows「設定」開啟麥克風權限，再按一次麥克風。') } },
+    { name: '打字送不出去＋夥伴操作＋語音（只顯示最優先的紅字）', cls: 'typing-danger', only: SEND_FAIL, set: async () => { S.setRemoteBar('probe', typing({ warn: SEND_FAIL })); S.onOpNote({ friendId: ID, b: { text: 'asn阿藍：已關閉', phase: 'done' } }); setVoice('麥克風沒有授權。請到 Windows「設定」開啟麥克風權限，再按一次麥克風。') } },
   ];
   // 別台電腦連到這台（只有電腦版有 beingViewed，手機不給）：條上寫「名字 正在遠端查看／操控」，紅色（danger）、一行、沒有按鈕。
   // 名單換在名單頁收事件的那個 ref（Rust 事件寫的那一份，名單頁再傳給對話窗）：直接改對話窗的 props，名單頁一重畫就被蓋回去（實測連做 40 次會有 1 次）。
@@ -101,9 +101,9 @@ export const barHeightProbeSource = ({ mode }) => `(async () => {
     try { ({ beingViewed: viewedRef } = await import('/pages/list/core-roster.mjs')) } catch (e) { return { ok: false, why: '載不到名單頁的別台連線名單：' + (e && e.message || e) } }
     if (!viewedRef || !Array.isArray(viewedRef.value)) return { ok: false, why: '名單頁的別台連線名單不是預期的形狀（要是裝著陣列的 ref）' };
   }
-  const viewer = (id, who, input) => ({ id, who, window: 'asn西川', input, partnerId: null });
+  const viewer = (id, who, input) => ({ id, who, window: 'asn阿藍', input, partnerId: null });
   const setViewed = list => async () => { viewedRef.value = list };
-  const VIEWED_WHO = '30家用（指紋 1a2b3c4d）', VIEWED_LONG_WHO = '辦公室三樓會議室旁邊那台很久沒重開的舊電腦'.repeat(3) + '（指紋 1a2b3c4d，第一次連線）';
+  const VIEWED_WHO = '客廳電腦（指紋 1a2b3c4d）', VIEWED_LONG_WHO = '辦公室三樓會議室旁邊那台很久沒重開的舊電腦'.repeat(3) + '（指紋 1a2b3c4d，第一次連線）';
   if (!phone) variants.push(
     { name: '別台連線：只看畫面', cls: 'typing-danger', gap: true, tailFixed: '正在遠端查看', only: VIEWED_WHO + ' 正在遠端查看', set: setViewed([viewer('v1', VIEWED_WHO, false)]) },
     { name: '別台連線：打字', cls: 'typing-danger', gap: true, tailFixed: '正在遠端操控', only: VIEWED_WHO + ' 正在遠端操控', set: setViewed([viewer('v1', VIEWED_WHO, true)]) },

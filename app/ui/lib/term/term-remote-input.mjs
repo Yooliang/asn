@@ -89,7 +89,7 @@ export const RemoteInput = {
       send, askPaste, emit, ready: () => phase.value === 'typing', ended: () => phase.value === 'ended', restart: () => { void start() },
     })
     // 按鍵列的一顆：跟打字同一條路（那台交給窗格前照樣重讀畫面）。輸入框那句排在前面時，等它的 Enter 送完再送。
-    // 按鍵串成一條：前一顆送出、確認回來了才送下一顆，順序不看 IPC 誰先到（「↓」「Enter」反過來就選錯項，#1561 asn真 審查必修）；
+    // 按鍵串成一條：前一顆送出、確認回來了才送下一顆，順序不看 IPC 誰先到（「↓」「Enter」反過來就選錯項，#1561 審查必修）；
     // 有一顆沒送出，後面排著的全部不送（不能少了「↓」還按 Enter）。結束打字時也一併作廢
     const keyChain = createKeyChain(seq => send(seq, false))
     const chainKey = seq => keyChain.push(seq)
@@ -148,7 +148,7 @@ export const RemoteInput = {
       phase.value = 'starting'; note.value = ''; soon.value = false; warn.value = ''; lastDropped = 0
       try {
         const Terminal = await loadXterm()
-        if (!current()) return   // xterm 載入期間已卸載或又重新發起：不訂閱，免得訂閱沒人解除（asn真 一審）
+        if (!current()) return   // xterm 載入期間已卸載或又重新發起：不訂閱，免得訂閱沒人解除（一審）
         // 有最後一幅畫面（snap）：先建 xterm、把原文寫進去，等連上那台的這段保留原本的彩色畫面（#1762）。沒有就照舊，連上了才建
         if (props.snap !== null) {
           await nextTick()
