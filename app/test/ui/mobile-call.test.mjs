@@ -173,6 +173,7 @@ test('沒聽到話：重聽；連續太多次自動結束；聽到話就歸零',
   native.emit({ t: 'result', text: '' })   // 空結果也算沒聽到
   assert.equal(call.state.active, false)
   assert.match(call.state.note, /很久沒聽到聲音/)
+  assert.equal(call.state.noteFail, false)
 
   const b = make()
   await b.call.start([])
@@ -184,7 +185,7 @@ test('沒聽到話：重聽；連續太多次自動結束；聽到話就歸零',
 test('辨識錯誤：沒權限／不支援中文立刻結束；連線問題連續幾次才結束；忙碌會再試', async () => {
   const d = make(); await d.call.start([])
   d.native.emit({ t: 'error', kind: 'denied' })
-  assert.equal(d.call.state.active, false); assert.equal(d.call.state.note, MIC_DENIED_TEXT)
+  assert.equal(d.call.state.active, false); assert.equal(d.call.state.note, MIC_DENIED_TEXT); assert.equal(d.call.state.noteFail, true)
 
   const l = make(); await l.call.start([])
   l.native.emit({ t: 'error', kind: 'language' })
@@ -194,7 +195,7 @@ test('辨識錯誤：沒權限／不支援中文立刻結束；連線問題連�
   for (let i = 0; i < MAX_ERRORS - 1; i++) { n.native.emit({ t: 'error', kind: 'network' }); n.c.advance(1000) }
   assert.equal(n.call.state.active, true)
   n.native.emit({ t: 'error', kind: 'network' })
-  assert.equal(n.call.state.active, false); assert.match(n.call.state.note, /網路/)
+  assert.equal(n.call.state.active, false); assert.match(n.call.state.note, /網路/); assert.equal(n.call.state.noteFail, false)
 
   const b = make(); await b.call.start([])
   b.native.emit({ t: 'error', kind: 'busy' }); b.c.advance(1000)
@@ -218,6 +219,7 @@ test('寄信失敗：顯示原因，回到聽你說，不卡在等回覆', async
   await call.start([])
   native.emit({ t: 'result', text: '喂' }); await tick(); c.advance(300)
   assert.match(call.state.note, /寄不出去：連不上/)
+  assert.equal(call.state.noteFail, true)
   assert.equal(call.state.phase, 'listening')
 })
 

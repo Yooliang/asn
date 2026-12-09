@@ -155,7 +155,9 @@ export function usePaneTalk({
       if (chat) return { ...b, text: [chat.title, chat.rest, NOTICE_CHAT_LEAD].filter(Boolean).join('\n\n'), screen: chat.screen, dup: d.wins }
       return { ...b, text: isNotice.value ? noticeScreen(body)?.markdown ?? body : body, screen: '', dup: d.wins }   // 系統通知裡的終端畫面原樣顯示（#2690）
     }
-    const voiceNote = computed(() => props.voice?.state.note || call?.state.note || dict?.state.note || spk.value?.state.tts.error || '')
+    const noting = computed(() => [props.voice?.state, call?.state, dict?.state].find(s => s?.note))   // 現在有話要說的那一個來源
+    const voiceNote = computed(() => noting.value?.note || spk.value?.state.tts.error || '')
+    const voiceFail = computed(() => (noting.value ? noting.value.noteFail === true : voiceNote.value !== ''))   // 念出的欄位叫 error，有就是失敗
     // 同名兩個視窗的「關掉第 N 個」：本人按了才寄關閉指令（#584）
     const dupDone = ref(new Set())
     const closeDup = (m, i, w) => {
@@ -192,7 +194,7 @@ export function usePaneTalk({
       insertEmo, micClick, canReply, startReply, actAt, tapMsg, cancelReply, msgQuote, jumpTo,
       onRefDown, onRefMove, onRefUp, onRefMenu, onRefKey, spkOff, spkVendorKey, speakerAv, msgKey, msgTier,
       msgStatusTip, spk, speaking, speakTip, speak, micTip, call, showCallBtn, callActive, startCall, hangUp,
-      showDictBtn, dictPhase, dictLabel, dictTip, dictClick, shownBody, voiceNote, closeDup, dupPressed, docEl,
+      showDictBtn, dictPhase, dictLabel, dictTip, dictClick, shownBody, voiceNote, voiceFail, closeDup, dupPressed, docEl,
       onBodyClick
     }
 }

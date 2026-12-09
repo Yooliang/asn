@@ -2,7 +2,6 @@
 // 其他區塊（照片、跳轉、語音、遠端、等回信、夥伴操作、別台連到這台）都只用 say／bar.withdraw 說話，不自己判斷誰先誰後、顯示多久。
 // 條上只有兩種內容：有訊息就畫訊息，沒有就畫額度列；一行、固定高度、沒有按鈕。
 import { BAR_PRIORITY, barView, createBarStatus } from '../../status/bar-status.mjs'
-import { voiceNoteTone } from '../../voice/voice-note.mjs'
 
 /** 建底部條的訊息管理員，並接成響應式。say＝帶上「屬於這位夥伴」的 show；留記錄時往上送 bar-record 事件（由名單視窗／對話視窗／手機寫進對話尾端） */
 export function usePaneBar({ props, emit }) {
@@ -31,7 +30,7 @@ export function usePaneBar({ props, emit }) {
  * visible＝這個窗格現在是不是正被人看著的那一個（電腦：分頁是目前的；手機：在對話分頁）。語音與朗讀的提示來自全域唯一的語音功能
  * （電腦的 props.voice 是整個程式共用一份，每個開著的分頁都讀得到同一句），所以只有看得到的那個窗格才說、才留記錄，不然同一句失敗會寫進每一位夥伴的對話。
  */
-export function useBarSources({ bar, say, fid, opLine, voiceNote, showWaiting, visible, viewedLine }) {
+export function useBarSources({ bar, say, fid, opLine, voiceNote, voiceFail, showWaiting, visible, viewedLine }) {
   const { watch } = globalThis.Vue
   const recordedOps = new Set()   // 已經留過記錄的「夥伴＋第幾次送出」：換到別位夥伴再換回來，同一次的結果不重寫
   watch(() => (opLine.value ? [fid(), opLine.value.phase, opLine.value.text, opLine.value.record === true, opLine.value.seq ?? 0].join('\n') : ''), () => {
@@ -53,7 +52,7 @@ export function useBarSources({ bar, say, fid, opLine, voiceNote, showWaiting, v
     const fresh = text !== seen
     seen = text
     if (!visible.value || !text) { bar.withdraw('voice'); return }
-    say({ key: 'voice', text, tone: voiceNoteTone(text), priority: BAR_PRIORITY.voice, seconds: 0, record: fresh ? undefined : false })
+    say({ key: 'voice', text, tone: voiceFail.value ? 'fail' : 'plain', priority: BAR_PRIORITY.voice, seconds: 0, record: fresh ? undefined : false })
   }, { immediate: true })
   watch(() => (showWaiting.value ? fid() : ''), on => {
     if (on) say({ key: 'waiting', text: '✎ 已送出，等對方回信…', priority: BAR_PRIORITY.other, seconds: 0, record: false })

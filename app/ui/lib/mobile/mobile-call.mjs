@@ -20,6 +20,7 @@ import { isAsnWindow } from '../roster/roster.mjs'
 import { isDisplayOnly } from '../partner/display-only.mjs'
 import { CALL_END_NOTE, splitCallEnd } from '../call/call-end.mjs'
 import { createMicPermission } from '../voice/mic-permission.mjs'
+import { setNote } from '../voice/voice-note.mjs'
 
 export const MOBILE_PHASE_TEXT = {
   starting: '準備中…',
@@ -61,7 +62,7 @@ export function createMobileCall({
   canStart = () => '',
   hints = () => [],   // 這次通話要偏向的名字（通話對象＋名單上的夥伴）；每次開始聽時現取，交給外殼（安卓 13 以上才會用）
 }) {
-  const state = reactive({ active: false, phase: 'idle', muted: false, seconds: 0, note: '', level: 0, heard: '', reply: '' })
+  const state = reactive({ active: false, phase: 'idle', muted: false, seconds: 0, note: '', noteFail: false, level: 0, heard: '', reply: '' })
   let gen = 0, t0 = 0, tick = null, unsub = null
   let listening = false, sending = false, awaiting = 0, guard = false
   let silent = 0, errors = 0, busyCount = 0, spoken = 0
@@ -95,35 +96,35 @@ export function createMobileCall({
     const text = normalize(raw)
     if (!text) { silent++; return silentCheck() }
     silent = 0; errors = 0; busyCount = 0
-    state.note = ''; state.heard = text
+    setNote(state, ''); state.heard = text
     sending = true; awaiting++; sentCalls++
     clearTimer(replyTimer)
-    replyTimer = setTimer(() => { awaiting = 0; state.note = '對方還沒回信，你可以繼續說。'; refresh(); relistenSoon(RELISTEN_MS) }, REPLY_TIMEOUT_MS)
+    replyTimer = setTimer(() => { awaiting = 0; setNote(state, '對方還沒回信，你可以繼續說。'); refresh(); relistenSoon(RELISTEN_MS) }, REPLY_TIMEOUT_MS)
     refresh()
     try { await send(`${CALL_MARKER}\n${text}`, { voice: true }) } catch (e) {
       if (my !== gen) return
       awaiting = Math.max(0, awaiting - 1); clearTimer(replyTimer)
-      state.note = `寄不出去：${e?.message || '失敗'}`
+      setNote(state, `寄不出去：${e?.message || '失敗'}`, true)
     }
     if (my !== gen) return
     sending = false
     refresh(); relistenSoon(RELISTEN_MS)
   }
   function silentCheck() {
-    if (silent >= MAX_SILENT) { state.note = '很久沒聽到聲音，通話已結束。'; void end({ keepNote: true }); return }
+    if (silent >= MAX_SILENT) { setNote(state, '很久沒聽到聲音，通話已結束。'); void end({ keepNote: true }); return }
     relistenSoon(RELISTEN_MS)
   }
 
   function onError(kind) {
     switch (kind) {
       case 'silence': silent++; return silentCheck()
-      case 'denied': state.note = MIC_DENIED_TEXT; void end({ keepNote: true }); return
-      case 'language': state.note = KIND_NOTE.language; void end({ keepNote: true }); return
+      case 'denied': setNote(state, MIC_DENIED_TEXT, true); void end({ keepNote: true }); return
+      case 'language': setNote(state, KIND_NOTE.language, true); void end({ keepNote: true }); return
       case 'busy':
-        if (++busyCount > 5) { state.note = KIND_NOTE.busy; void end({ keepNote: true }); return }
+        if (++busyCount > 5) { setNote(state, KIND_NOTE.busy); void end({ keepNote: true }); return }
         return relistenSoon(BUSY_RELISTEN_MS)
       default:   // network、other
-        if (++errors >= MAX_ERRORS) { state.note = KIND_NOTE[kind] || KIND_NOTE.other; void end({ keepNote: true }); return }
+        if (++errors >= MAX_ERRORS) { setNote(state, KIND_NOTE[kind] || KIND_NOTE.other); void end({ keepNote: true }); return }
         return relistenSoon(BUSY_RELISTEN_MS)
     }
   }
@@ -138,7 +139,7 @@ export function createMobileCall({
   }
   /** 對方要掛斷：最後一句念完（或沒有可念的）就結束通話 */
   function maybeFinish() {
-    if (closing && state.active && !speakingNow()) { state.note = CALL_END_NOTE; void end({ keepNote: true }) }
+    if (closing && state.active && !speakingNow()) { setNote(state, CALL_END_NOTE); void end({ keepNote: true }) }
   }
 
   function onEvent(e) {
@@ -161,10 +162,10 @@ export function createMobileCall({
         if (!speakingNow()) speakDone()
         return
       case 'tts-error':
-        state.note = `念不出來：${plainMessage(e, '語音合成失敗')}`
+        setNote(state, `念不出來：${plainMessage(e, '語音合成失敗')}`, true)
         outstanding.clear(); try { native.stopSpeak() } catch { /* 已停 */ }
         speakDone(); return
-      case 'background': if (state.active) { state.note = BACKGROUND_TEXT; void end({ keepNote: true }) } return
+      case 'background': if (state.active) { setNote(state, BACKGROUND_TEXT); void end({ keepNote: true }) } return
       default:
     }
   }
@@ -183,7 +184,7 @@ export function createMobileCall({
       if (cut.ends && sentCalls > 0) closing = true   // 通話對象回覆通話中的信、最後一行是結束記號：念完掛斷
       if (!text) continue
       fresh = true
-      awaiting = 0; clearTimer(replyTimer); state.reply = text; state.note = ''
+      awaiting = 0; clearTimer(replyTimer); state.reply = text; setNote(state, '')
       const say = speakableText(text, CALL_SPEAK_MAX)
       if (!say) continue
       const segs = speechSegments(say)
@@ -204,14 +205,14 @@ export function createMobileCall({
   async function start(entries = []) {
     if (state.active) return false
     const why = canStart()
-    if (why) { state.note = why; return false }
-    state.note = ''; state.heard = ''; state.reply = ''
+    if (why) { setNote(state, why, true); return false }
+    setNote(state, ''); state.heard = ''; state.reply = ''
     const my = ++gen
     Object.assign(state, { active: true, phase: 'starting', muted: false, seconds: 0, level: 0 })
     seen = new Set((entries ?? []).filter(m => m?.k === 'them').map(logKey))
     listening = sending = guard = closing = false; awaiting = 0; sentCalls = 0; silent = errors = busyCount = 0; outstanding.clear()
     const fail = async msg => {
-      state.note = msg
+      setNote(state, msg, true)
       if (my === gen) await end({ keepNote: true })
       return false
     }
@@ -235,7 +236,7 @@ export function createMobileCall({
     const seconds = t0 ? Math.floor((now() - t0) / 1000) : 0
     gen++
     state.active = false; state.phase = 'idle'; state.level = 0
-    if (!keepNote) state.note = ''
+    if (!keepNote) setNote(state, '')
     if (tick) clearTick(tick)
     for (const t of [relistenTimer, guardTimer, replyTimer, speakDog]) clearTimer(t)
     perm.answer(false)

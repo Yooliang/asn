@@ -6,6 +6,7 @@
 // 階段（phase）：idle｜starting 等權限｜listening 聆聽中
 import { namesJsonOf, normalize } from '../voice/stt-text.mjs'
 import { createMicPermission } from '../voice/mic-permission.mjs'
+import { setNote } from '../voice/voice-note.mjs'
 
 export const DICT_PHASE_TEXT = { starting: '準備中…', listening: '聆聽中…' }
 export const DICT_TIP = { idle: '語音輸入：用說的打字，辨識完放進輸入框，由你確認後再送出', starting: '準備中…按一下取消', listening: '聆聽中…說完會自動停，也可以按一下結束' }
@@ -41,7 +42,7 @@ export function createMobileDictation({
   native, onText, hints = () => [], reactive = x => x,
   setTimer = (f, ms) => setTimeout(f, ms), clearTimer = id => clearTimeout(id), log = () => {},
 }) {
-  const state = reactive({ phase: 'idle', note: '', heard: '' })
+  const state = reactive({ phase: 'idle', note: '', noteFail: false, heard: '' })
   let unsub = null, guardTimer = null, listening = false, gen = 0
   const perm = createMicPermission({ native, setTimer, clearTimer, timeoutMs: DICT_PERM_TIMEOUT_MS })   // 等使用者回答麥克風權限（跟通話共用）
 
@@ -58,8 +59,8 @@ export function createMobileDictation({
   function deliver(raw) {
     const text = normalize(raw)
     finish()
-    if (!text) { state.note = DICT_NOTES.silence; return }
-    state.note = ''
+    if (!text) { setNote(state, DICT_NOTES.silence); return }
+    setNote(state, '')
     try { onText?.(text) } catch (e) { log(`語音輸入放入輸入框失敗：${e?.message}`) }
   }
 
@@ -71,29 +72,29 @@ export function createMobileDictation({
       case 'result': if (listening) deliver(e.text); return
       case 'error':
         if (!listening) return
-        { const kind = DICT_NOTES[e.kind] ? e.kind : 'other'; finish(); state.note = DICT_NOTES[kind] }
+        { const kind = DICT_NOTES[e.kind] ? e.kind : 'other'; finish(); setNote(state, DICT_NOTES[kind], kind === 'denied' || kind === 'language') }
         return
-      case 'background': if (state.phase !== 'idle') { finish(); state.note = DICT_BACKGROUND } return
+      case 'background': if (state.phase !== 'idle') { finish(); setNote(state, DICT_BACKGROUND) } return
       default:
     }
   }
 
   async function start() {
     if (state.phase !== 'idle') return false
-    state.note = ''; state.heard = ''
-    if (!canDictate(native)) { state.note = '這支手機沒有內建的語音辨識服務，不能語音輸入。'; return false }
+    setNote(state, ''); state.heard = ''
+    if (!canDictate(native)) { setNote(state, '這支手機沒有內建的語音辨識服務，不能語音輸入。', true); return false }
     const my = ++gen
     state.phase = 'starting'
     unsub = native.onEvent(onEvent)
     if (native.micState() !== 'granted') {
       const ok = await perm.wait()
       if (my !== gen) return false
-      if (!ok) { finish(); state.note = DICT_DENIED; return false }
+      if (!ok) { finish(); setNote(state, DICT_DENIED, true); return false }
     }
     if (my !== gen) return false
     state.phase = 'listening'; listening = true
     guardTimer = setTimer(() => { guardTimer = null; stop() }, DICT_MAX_MS)
-    try { native.listen(namesJsonOf(hints)) } catch (e) { log(`語音輸入開始聽失敗：${e?.message}`); finish(); state.note = DICT_NOTES.other; return false }
+    try { native.listen(namesJsonOf(hints)) } catch (e) { log(`語音輸入開始聽失敗：${e?.message}`); finish(); setNote(state, DICT_NOTES.other); return false }
     return true
   }
 
@@ -102,7 +103,7 @@ export function createMobileDictation({
     if (state.phase === 'idle') return
     const heard = state.phase === 'listening' ? state.heard : ''
     try { native.stopListen() } catch { /* 已停 */ }
-    if (heard) deliver(heard); else { finish(); state.note = '' }
+    if (heard) deliver(heard); else { finish(); setNote(state, '') }
   }
 
   const toggle = () => (state.phase === 'idle' ? start() : (stop(), Promise.resolve(false)))
