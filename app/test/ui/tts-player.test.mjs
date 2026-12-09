@@ -98,3 +98,8 @@ test('自動念：忙碌中排隊，播完接著念；最多排 3 則，滿了�
   await new Promise(res => setImmediate(res))
   assert.deepEqual(r.fetched, ['第一則', '三'])
 })
+
+test('#3145：念訊息拿掉網址時，緊接在後面的中文要留下', async () => {
+  const { speakableText: clean } = await import('../../ui/lib/voice/tts-player.mjs')
+  assert.match(clean('看 https://a.dev（胡某的機器）'), /胡某的機器/)
+})

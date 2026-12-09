@@ -5,6 +5,7 @@
 //      沒有任何一條路徑能把原文的 HTML 原樣帶進輸出。
 //   2. 輸出再過一次白名單淨化（sanitize）：標籤、屬性、連結協定逐一檢查，有任何一項不合就整則退回「跳脫成純文字」。
 // 不支援圖片（避免外連追蹤）；連結只准 http／https／mailto，點擊由外層攔下、改用系統瀏覽器開。
+import { BARE_URL } from './bare-url.mjs'
 import { emo, esc } from './text.mjs'
 
 const MAX_LEN = 60000          // 超過就不做 Markdown（退回純文字），避免長訊息卡畫面
@@ -43,14 +44,20 @@ const spend = cells => {
   if (cellsLeft < 0 || Date.now() > deadline) throw new RangeError('內容太多，改用純文字')
 }
 
+const AT_URL = new RegExp(`^${BARE_URL.source}`, 'i')
+
 function trimUrl(u) {
-  // 去掉句尾標點與不成對的右括號
-  for (;;) {
-    const last = u[u.length - 1]
-    if (/[.,;:!?'"。，、；：！？）」』】》]/.test(last ?? '') && !(last === ')' && (u.match(/\(/g) || []).length >= (u.match(/\)/g) || []).length)) u = u.slice(0, -1)
-    else break
+  // 去掉句尾標點與不成對的右括號（括號只數一次，很多右括號的長訊息才不會變慢）
+  const open = u.split('(').length - 1
+  let close = u.split(')').length - 1, end = u.length
+  while (end > 0 && /[.,;:!?'")]/.test(u[end - 1])) {
+    if (u[end - 1] === ')') {
+      if (open >= close) break
+      close--
+    }
+    end--
   }
-  return u
+  return u.slice(0, end)
 }
 
 // [文字](網址 "標題")；第二條是沒有網址、只有標題的寫法
@@ -99,7 +106,7 @@ function inline(s, depth = 0) {
     }
     // 裸網址
     if ((c === 'h' || c === 'H') && !isWord(s[i - 1])) {
-      const m = /^https?:\/\/[^\s<>"'`\\]+/i.exec(s.slice(i, i + 2100))
+      const m = AT_URL.exec(s.slice(i, i + 2100))
       if (m) {
         const u = trimUrl(m[0])
         if (u.length > 8 && linkOf(u)) { flush(); out += aTag(u, esc(u)); i += u.length; continue }
