@@ -1,5 +1,5 @@
 // #2983（乙）手機設備詳情的 ASN 版本區：「更新」鈕、第二行寫什麼、什麼時候才查遠端狀態與版本紀錄。
-// 指令走真的 updateApi／mobileSiteApi（只換掉後台），設備列走真的 acctDeviceTree，畫面掛真的 AsnDeviceDetail、接線取自 m.html。
+// 指令走真的 updateApi／siteApi（只換掉後台），設備列走真的 acctDeviceTree，畫面掛真的 AsnDeviceDetail、接線取自 m.html。
 // 剛開 App 的整條路（含手機頁自己的版本紀錄）在冒煙 m-dvupdate（test/smoke/probes/mdvupdate.mjs）。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'

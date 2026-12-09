@@ -210,6 +210,8 @@ test('接線：名單核心與手機啟動前段只經 transportsFor 取傳輸�
   assert.match(read('pages/list/ops-transport.mjs'), /site: siteApi/)
   assert.match(read('pages/list/startup-prefs.mjs'), /siteApi\.siteReleases\(f\)/)
   assert.doesNotMatch(read('pages/list/startup-prefs.mjs'), /\btransport\.siteReleases\b/)
+  assert.match(read('pages/list/startup-prefs.mjs'), /loadReleases\(f => siteApi\.siteReleases\(f\), \{ force \}\)/, '電腦：重試帶的 force 要原樣傳給 loadReleases')
+  assert.match(read('pages/m/use-peers-settings.mjs'), /loadReleases\(f => siteApi\.siteReleases\(f\), \{ force \}\)/, '手機：force 要原樣傳給 loadReleases')
   assert.match(read('pages/m/use-peers-settings.mjs'), /site: siteApi, launch: mobileLaunchApi \} = transportsFor\(capsAndroid\)/)
   assert.equal(importOf(read('pages/m/use-peers-settings.mjs'), 'siteApi'), false)
   assert.match(read('pages/list/partner-dialog.mjs'), /from '\.\/ops-transport\.mjs'/)
