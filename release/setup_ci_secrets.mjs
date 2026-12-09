@@ -14,8 +14,8 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import { realGh } from './github_release.mjs'
 
 export const DEFAULT_REPO = 'Yooliang/asn'
 export const ENV_NAME = 'release'
@@ -214,10 +214,6 @@ export function run({ argv, gh, readFile, log, warn, env, home, root }) {
     warn(`中止：${String(e?.message ?? e).split('\n')[0]}`)
     return 1
   }
-}
-
-const realGh = (args, { input } = {}) => {
-  try { return execFileSync('gh', args, { encoding: 'utf8', input, stdio: ['pipe', 'pipe', 'pipe'] }) } catch (e) { throw new Error(String(e.stderr || e.message)) }
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
