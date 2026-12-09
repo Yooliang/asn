@@ -121,3 +121,68 @@ async fn 設定隔離後還沒重存_別台的切換一律拒絕_在這台重新
         assert!(creds(home.path()).contains("FAKE-B"));
     }
 }
+
+// ---- 取指令迴圈的一輪（電腦版與之後的無視窗版共用同一份，#3166）----
+type Calls = std::sync::Arc<Mutex<Vec<String>>>;
+
+fn recorders() -> (Calls, Calls, impl Fn(String) + Send + Sync, impl Fn() + Send + Sync) {
+    let (logs, notes): (Calls, Calls) = Default::default();
+    let (l2, n2) = (logs.clone(), notes.clone());
+    (logs, notes, move |s: String| l2.lock().unwrap().push(s), move || n2.lock().unwrap().push("通知畫面".into()))
+}
+
+#[tokio::test]
+#[allow(clippy::await_holding_lock)]
+async fn 一輪_簽章的當場切好並通知畫面_不記失敗() {
+    let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    const ID: &str = "31660001-2222-3333-4444-555555555555";
+    let home = two_accounts();
+    let data = tempfile::tempdir().unwrap();
+    let (relay, seen) = relay_of(vec![row(ID, true)]);
+    let (logs, notes, log, notify) = recorders();
+    let last = Mutex::new(String::new());
+    incoming_round(&std::sync::Arc::new(relay), data.path(), switch_in(home.path()), Duration::from_millis(20), &last, &log, &notify).await.unwrap();
+    assert!(creds(home.path()).contains("FAKE-B"));
+    assert_eq!(notes.lock().unwrap().len(), 1);
+    assert!(logs.lock().unwrap().is_empty());
+    assert!(seen.lock().unwrap().iter().any(|r| r.contains("acct_switch_result") && r.contains(ID) && r.contains(r#""status":"ok""#)));
+    inbox();
+}
+
+#[tokio::test]
+#[allow(clippy::await_holding_lock)]
+async fn 一輪_要確認的通知畫面_等太久沒人讀就放棄並回報原因() {
+    let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    const ID: &str = "31660002-2222-3333-4444-555555555555";
+    let home = two_accounts();
+    let data = tempfile::tempdir().unwrap();
+    let (relay, seen) = relay_of(vec![row(ID, false)]);
+    let (_logs, notes, log, notify) = recorders();
+    let last = Mutex::new(String::new());
+    incoming_round(&std::sync::Arc::new(relay), data.path(), switch_in(home.path()), Duration::from_millis(50), &last, &log, &notify).await.unwrap();
+    assert_eq!(notes.lock().unwrap().len(), 1, "有要確認的就叫畫面來讀");
+    assert!(creds(home.path()).contains("FAKE-A"), "沒確認不切");
+    for _ in 0..100 {
+        if seen.lock().unwrap().iter().any(|r| r.contains(ID) && r.contains(NO_WINDOW)) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(seen.lock().unwrap().iter().any(|r| r.contains("acct_switch_result") && r.contains(ID) && r.contains(r#""status":"failed""#) && r.contains(NO_WINDOW)), "沒人讀就回報失敗");
+    assert!(asked(ID).is_none());
+}
+
+#[tokio::test]
+async fn 一輪_取不到_同一個原因只記一次_沒東西不通知() {
+    let data = tempfile::tempdir().unwrap();
+    let relay = std::sync::Arc::new(Relay::new("http://127.0.0.1:1/relay".into(), "k".into(), "W".into(), "W-ASN".into()));
+    let (logs, notes, log, notify) = recorders();
+    let last = Mutex::new(String::new());
+    for _ in 0..2 {
+        assert!(incoming_round(&relay, data.path(), local_switch_of, Duration::from_millis(20), &last, &log, &notify).await.is_err());
+    }
+    let logs = logs.lock().unwrap();
+    assert_eq!(logs.len(), 1, "{logs:?}");
+    assert!(logs[0].starts_with("取別台的切換指令失敗："), "{}", logs[0]);
+    assert!(notes.lock().unwrap().is_empty());
+}

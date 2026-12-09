@@ -1,7 +1,7 @@
 //! 別台送來的切換指令由背景取（asn#2723）：畫面當掉也照樣取走。免確認的直接切；要確認的掛著等畫面來讀，
 //! 等太久沒有畫面來讀就回報失敗，讓發起端看得到原因。畫面只讀這裡手上的東西，不自己打後台。
 //! 要不要確認、允不允許、指令格式、同一筆只處理一次，都在 `pending`／`apply_with` 判斷，這裡不另寫一份。
-//! 無視窗版不呼叫這裡。
+//! 取指令的迴圈本體（`run_incoming`）不靠畫面、不掛 tauri，電腦版（`lib/quota_cmds.rs` 的 `start_acct_incoming`）呼叫它；之後無視窗版也呼叫同一個，不另寫一份（#3166）。
 use super::*;
 
 /// 多久取一次（後端 3 分鐘沒人取就作廢，60 秒保底有 3 倍餘裕）；門鈴響會立刻取
@@ -56,6 +56,40 @@ pub async fn take_incoming(relay: &Relay, data_dir: &Path, switch_of: impl Fn(&s
         took.switched += 1;
     }
     Ok(took)
+}
+
+/// 取指令迴圈的一輪：取一次；取不到的原因同一句只交給 `log` 一次（恢復後再失敗會再交）；有新要確認的或剛切好的就叫 `notify`；
+/// 要確認的指令掛了 `ask_wait` 還沒有畫面來讀就放棄並回報失敗（`give_up_unread`）。
+/// 電腦版與測試共用這一份；`switch_of` 與 `ask_wait` 正式分別是 `local_switch_of`、`ASK_WAIT`，測試給假的與短的
+pub async fn incoming_round(relay: &std::sync::Arc<Relay>, data_dir: &Path, switch_of: impl Fn(&str) -> Switch, ask_wait: Duration, last_fail: &Mutex<String>, log: &(dyn Fn(String) + Send + Sync), notify: &(dyn Fn() + Send + Sync)) -> Result<(), String> {
+    let r = take_incoming(relay, data_dir, switch_of).await;
+    let fail = r.as_ref().err().cloned().unwrap_or_default();
+    if std::mem::replace(&mut *last_fail.lock().unwrap_or_else(|e| e.into_inner()), fail.clone()) != fail && !fail.is_empty() {
+        log(format!("取別台的切換指令失敗：{fail}"));
+    }
+    let took = r?;
+    if !took.ask.is_empty() || took.switched > 0 {
+        notify();
+    }
+    for id in took.ask {
+        let (relay, data_dir) = (relay.clone(), data_dir.to_path_buf());
+        crate::rt::spawn(async move {
+            tokio::time::sleep(ask_wait).await;
+            give_up_unread(&relay, &data_dir, &id).await;
+        });
+    }
+    Ok(())
+}
+
+/// 取指令迴圈（啟動後 5 秒起每 `INCOMING_EVERY` 一次，門鈴響 `INCOMING_WAKE` 立刻取）。不會結束，呼叫端 spawn 它
+pub async fn run_incoming(relay: std::sync::Arc<Relay>, data_dir: std::path::PathBuf, log: impl Fn(String) + Send + Sync + 'static, notify: impl Fn() + Send + Sync + 'static) {
+    let last_fail = std::sync::Arc::new(Mutex::new(String::new()));
+    let (log, notify) = (std::sync::Arc::new(log), std::sync::Arc::new(notify));
+    report_loop_with(&INCOMING_WAKE, Duration::from_secs(5), INCOMING_EVERY, move || {
+        let (relay, data_dir, last_fail, log, notify) = (relay.clone(), data_dir.clone(), last_fail.clone(), log.clone(), notify.clone());
+        async move { incoming_round(&relay, &data_dir, local_switch_of, ASK_WAIT, &last_fail, &*log, &*notify).await }
+    })
+    .await
 }
 
 /// 畫面來讀：要確認的全部給它（記下讀過了，就不會被當成跳不出框），免確認切過的只給一次
