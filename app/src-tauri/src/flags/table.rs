@@ -144,6 +144,7 @@ pub static FLAGS: &[Flag] = &[
     test("ASN_FAKE_CLAUDE", None, "什麼都不做", "測試把自己當假 claude 子程序", &["bridge/tests.rs"]),
     test("ASN_FAKE_ORPHAN", None, "什麼都不做", "孤兒程序測試", &["bridge/tests/rooms_launch.rs"]),
     test("ASN_ORPHAN_OUT", None, "什麼都不做", "孤兒程序測試的輸出檔", &["bridge/tests/rooms_launch.rs"]),
+    test("ASN_CHILD_2722", None, "什麼都不做", "測試用終端服務不改共用開關的子程序測試", &["launch/win_term/tests/live_2722.rs"]),
     test("ASN_E2E_N", None, "4", "真 claude 端到端（花額度）數量", &["bridge/tests/e2e_real.rs"]),
     test("ASN_E2E_ONE_PER_TURN", None, "關", "真 claude 端到端：一輪一封", &["bridge/tests/e2e_real.rs"]),
     test("ASN_TEST_ACL_PATH", None, "—", "測試傳路徑給 PowerShell", &["vendors/claude/claude_accounts/tests.rs"]),
