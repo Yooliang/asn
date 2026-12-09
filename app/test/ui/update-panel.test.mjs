@@ -13,7 +13,7 @@ import { capsDesktop } from '../../ui/shells/caps-desktop.mjs'
 import { capsAndroid } from '../../ui/shells/caps-android.mjs'
 import { capsWeb } from '../../ui/shells/caps-web.mjs'
 import { ATTRS_DESKTOP, ATTRS_ANDROID, ATTRS_WEB } from '../../ui/shells/platform-attrs.mjs'
-import { mountComponent } from '../helpers/render.mjs'
+import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 import { COLS, colOf, parsePlatform, parseList } from '../settings-list-check.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -120,7 +120,7 @@ test('版本記錄：電腦有「目前版本」「可更新」標籤與日期�
     assert.deepEqual(d.findAll('.asn-update-log-tag').map(x => x.textContent), ['可更新', '目前版本'])
     assert.deepEqual(d.findAll('time').map(x => x.textContent), ['2026-11-29', '2026-11-28'])
     assert.ok(d.find('article.update') && d.find('article.current'), '電腦的條目帶 tag 當 class')
-    assert.equal(d.find('p'), null)
+    assertNoEl(d, 'p')
   } finally { d.unmount() }
   const s = mountComponent(AsnReleaseLog, { log, layout: 'stack' })
   try {
@@ -180,7 +180,7 @@ test('版面接線：電腦殼真的掛載，「更新」與版本記錄都畫�
   try {
     assert.ok(m.find('section.asn-update-card.is-split'), '電腦的更新卡要帶 is-split')
     assert.ok(m.find('section.asn-update-log.is-split'), '電腦的版本記錄要帶 is-split')
-    assert.equal(m.find('.is-stack'), null)
+    assertNoEl(m, '.is-stack')
     assert.equal(m.findAll('.m-card').length, 0)
     assert.equal(m.findAll('article.asn-update-log-item.is-split').length, 2)
   } finally { m.unmount() }
@@ -221,7 +221,7 @@ test('版面接線：手機殼把 ATTRS_ANDROID.layout（stack）傳給兩個元
   try {
     assert.ok(m.find('.asn-update-card.is-stack'), '手機的更新卡要帶 is-stack')
     assert.ok(m.find('.asn-update-log.is-stack'), '手機的版本記錄要帶 is-stack')
-    assert.equal(m.find('.is-split'), null)
+    assertNoEl(m, '.is-split')
     assert.equal(m.findAll('section').length, 0)
   } finally { m.unmount() }
 })

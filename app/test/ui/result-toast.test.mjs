@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { AsnToast, TOAST_KINDS, TOAST_MS, UI_KIT, currentResult, dismissResult, pauseResult, resumeResult, showResult, toastAnchorStyle, toastDuration, toastPlace, toastView } from '../../ui/lib/core/ui-kit.mjs'
-import { mountComponent } from '../helpers/render.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { mountComponent, assertNoEl } from '../helpers/render.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 const UI = fileURLToPath(new URL('../../ui/', import.meta.url))
 const read = p => fs.readFileSync(path.join(UI, p), 'utf8').replace(/\r\n/g, '\n')
@@ -45,9 +45,9 @@ test('#2425 showResult／AsnToast：顯示文字與種類；沒有文字什麼�
   const m = mountComponent(AsnToast, {})
   try {
     await settle(m)
-    assert.equal(m.find('.asn-toast'), null, '一開始沒有提示')
+    assertNoEl(m, '.asn-toast', '一開始沒有提示')
     showResult('ok', ''); showResult('ok', '   '); await settle(m)
-    assert.equal(m.find('.asn-toast'), null, '空文字不顯示')
+    assertNoEl(m, '.asn-toast', '空文字不顯示')
     showResult('ok', '已封存'); await settle(m)
     const t = m.find('.asn-toast')
     assert.equal(t.getAttribute('role'), 'status'); assert.ok(t.className.includes('k-ok'))
@@ -69,7 +69,7 @@ test('#2425 會自動消失：成功 4 秒、失敗 6 秒（假時鐘）；時�
       await settle(m)
       assert.ok(m.find('.asn-toast'), `${kind}：時間沒到還在`)
       clock.fire(); await settle(m)
-      assert.equal(m.find('.asn-toast'), null, `${kind}：時間到自己消失`)
+      assertNoEl(m, '.asn-toast', `${kind}：時間到自己消失`)
       assert.equal(currentResult().text, '')
     }
   } finally { dismissResult(); m.unmount() }
@@ -147,7 +147,7 @@ test('#2425 可以手動關掉：按 × 就消失，計時一併作廢；× 有�
       const b = m.find('.asn-toast-close')
       assert.equal(b.getAttribute('aria-label'), '關閉'); assert.equal(b.getAttribute('type'), 'button')
       await m.trigger(b, 'click')
-      assert.equal(m.find('.asn-toast'), null)
+      assertNoEl(m, '.asn-toast')
       assert.equal(clock.live().length, 0, '手動關掉後不再留計時')
     } finally { clock.restore() }
   } finally { dismissResult(); m.unmount() }

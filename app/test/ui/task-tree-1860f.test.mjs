@@ -7,7 +7,7 @@ import { buildTree, treeView, toggleCollapsed, isCollapsed, muxKey, ROOT_KEY, TR
 import { confirmView, createTaskManager, initialState, mergeRows, viewRow } from '../../ui/lib/tasks/task-manager.mjs'
 import { TaskTree, nodeFields } from '../../ui/lib/tasks/task-tree-view.mjs'
 import { taskmgrSnapshot } from '../smoke/smoke-lib.mjs'
-import { mountComponent } from '../helpers/render.mjs'
+import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 import { PID, fid } from '../fake-relay.mjs'
 
 const NOW = 1_800_000_000_000
@@ -202,7 +202,7 @@ test('#1860F 展開狀態記在元件裡：5 秒更新（重新給 tree）不重
     assert.equal(m.findAll('.tm-node').length, 9)
     // 展開控制是主行（可聚焦的按鈕角色），不是收合鈕
     assert.equal(muxMore().getAttribute('role'), 'button')
-    assert.notEqual(muxMore(), m.find('.tm-node[data-kind="mux"] .tm-fold'))
+    assert.ok(muxMore() !== m.find('.tm-node[data-kind="mux"] .tm-fold'), '展開控制與收合鈕應該是不同的元素')
   } finally { m.unmount() }
 })
 
@@ -240,7 +240,7 @@ test('#1860F 畫面：按鈕只往外送 act，納入管理帶那一列的鍵；
   const m = mountComponent(TaskTree, { tree })
   try {
     await settle(m)
-    for (const k of ['asn', 'mux', 'process']) assert.equal(m.find(`.tm-node[data-kind="${k}"] .tm-stop`), null, `${k} 只能看`)
+    for (const k of ['asn', 'mux', 'process']) assertNoEl(m, `.tm-node[data-kind="${k}"] .tm-stop`, `${k} 只能看`)
     // 整個畫面不寫「只能看」（#2242）；ASN 有「重啟」，自己開的前景程式沒有鈕就留白、原因放在細項
     assert.ok(m.find('.tm-node[data-kind="asn"] .tm-restart'))
     const adopt = m.findAll('.tm-adopt')

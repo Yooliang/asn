@@ -10,7 +10,7 @@ import { capsDesktop } from '../../ui/shells/caps-desktop.mjs'
 import { capsAndroid } from '../../ui/shells/caps-android.mjs'
 import { capsWeb } from '../../ui/shells/caps-web.mjs'
 import { ATTRS_DESKTOP, ATTRS_ANDROID, ATTRS_WEB } from '../../ui/shells/platform-attrs.mjs'
-import { mountComponent } from '../helpers/render.mjs'
+import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 import { COLS, colOf, parsePlatform, parseList } from '../settings-list-check.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -82,7 +82,7 @@ test('「記錄」卡：showLogViewer 為 true 才顯示，按了送 open-log，
     assert.equal(on.emitted('open-log').length, 1)
   } finally { on.unmount() }
   const noMsg = mountComponent(AsnAboutPanel, props(ATTRS_DESKTOP, { showLogViewer: true }))
-  try { assert.equal(noMsg.find('[role="status"]'), null) } finally { noMsg.unmount() }
+  try { assertNoEl(noMsg, '[role="status"]') } finally { noMsg.unmount() }
 })
 
 // ---- 「檢視記錄」有沒有，照設定值清單 ----
@@ -111,7 +111,7 @@ test('版面接線：電腦殼真的掛載，「關於」畫成 split（is-split
   const m = mountComponent(SettingsPanel, { st: { version: '9.9.9' }, catKey: 'about' })
   try {
     assert.ok(m.find('.asn-about-intro.is-split'), '電腦的關於要帶 is-split')
-    assert.equal(m.find('.is-stack'), null)
+    assertNoEl(m, '.is-stack')
     assert.equal(m.findAll('.m-row-btn').length, 0)
   } finally { m.unmount() }
   assert.match(read('../../ui/lib/settings/settings-panel.mjs'), /aboutLayout = ATTRS_DESKTOP\.layout/)
@@ -132,7 +132,7 @@ test('版面接線：手機殼把 ATTRS_ANDROID.layout（stack）傳給元件；
   try {
     assert.ok(m.find('.asn-about-intro.is-stack'), '手機的關於要帶 is-stack')
     assert.equal(m.findAll('.m-row-btn').length, 4)
-    assert.equal(m.find('.is-split'), null)
+    assertNoEl(m, '.is-split')
   } finally { m.unmount() }
 })
 

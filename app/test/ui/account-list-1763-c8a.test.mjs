@@ -10,7 +10,7 @@ import { AsnAccountList, ACCOUNT_LIST_LAYOUTS } from '../../ui/parts/account-lis
 import { LOGIN_LOST_TEXT, ROSTER_TEXT, loginLostNotices, rosterView } from '../../ui/lib/account/account-roster.mjs'
 import { quotaGuideFor, vendorSections } from '../../ui/lib/account/quota-readers.mjs'
 import { vendorIconSvg } from '../../ui/lib/roster/vendor-icons.mjs'
-import { mountComponent } from '../helpers/render.mjs'
+import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 
 const NOW = Date.parse('2026-12-06T12:00:00Z')
 const H = 3600_000
@@ -177,7 +177,7 @@ test('登入失效條：有項目才畫（電腦 ul.dv-lostnotes、手機 ul.m-d
       assert.equal(ul.nextElementSibling.className, sec, `${layout}：後面接廠牌區段`)
     } finally { m.unmount() }
     const none = await mountList({ layout, vendors: MY.vendors, title: MY.title, notices: [] }, slots)
-    try { assert.equal(none.find(`.${cls}`), null, `${layout}：空陣列不畫`) } finally { none.unmount() }
+    try { assertNoEl(none, `.${cls}`, `${layout}：空陣列不畫`) } finally { none.unmount() }
   }
 })
 

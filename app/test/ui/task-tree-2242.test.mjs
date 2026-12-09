@@ -6,7 +6,7 @@ import { treeView } from '../../ui/lib/tasks/task-tree.mjs'
 import { mergeRows, viewRow } from '../../ui/lib/tasks/task-manager.mjs'
 import { TaskTree, TaskNode } from '../../ui/lib/tasks/task-tree-view.mjs'
 import { taskmgrSnapshot } from '../smoke/smoke-lib.mjs'
-import { mountComponent } from '../helpers/render.mjs'
+import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 
 const NOW = 1_800_000_000_000
 const SELF = 'P'
@@ -62,13 +62,13 @@ test('#2242 沒有鈕的列留白：原因不在操作區、不在主行，只�
   try {
     await settle(m)
     for (const n of m.findAll('.tm-node')) {
-      assert.equal(n.querySelector('.tm-stop'), null)
+      assertNoEl(n, '.tm-stop')
       assert.equal(n.querySelector('.tm-act').textContent.includes('不能從這裡停止'), false)
-      assert.equal(n.querySelector('.tm-reason'), null, '收起時看不到')
+      assertNoEl(n, '.tm-reason', '收起時看不到')
     }
     await openAll(m)
     assert.match(m.find('.tm-node[data-kind="process"] .tm-detail .tm-reason').textContent, /不能從這裡停止/)
-    assert.equal(m.find('.tm-node[data-kind="process"] .tm-act').querySelector('.tm-reason'), null)
+    assertNoEl(m.find('.tm-node[data-kind="process"] .tm-act'), '.tm-reason')
   } finally { m.unmount() }
 })
 

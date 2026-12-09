@@ -10,6 +10,7 @@ import { NOTICE_ID, noticeFriend, noticeGoRows, noticeLines, noticeRows, noticeS
 import { P, backend, mountPane, settle } from '../helpers/saved-loc-pane.mjs'
 import { memStore } from '../helpers.mjs'
 import { jsSource } from '../helpers/js-module.mjs'
+import { assertNoEl } from '../helpers/render.mjs'
 
 const TITLE = '工作機：夥伴「asn雯」卡在確認框超過 5 分鐘'
 const SCREEN = [
@@ -37,8 +38,8 @@ test('#2690 通知對話裡的確認框畫面原樣顯示：第二個選項仍�
     const pre = body.querySelector('pre.md-code')
     assert.ok(pre, '畫面段是等寬區塊')
     assert.equal(pre.textContent, SCREEN, '一字不差，行首空白也在')
-    assert.equal(body.querySelector('ol'), null, '選項沒被當成清單重新編號')
-    assert.equal(body.querySelector('hr'), null, '橫線沒變分隔線')
+    assertNoEl(body, 'ol', '選項沒被當成清單重新編號')
+    assertNoEl(body, 'hr', '橫線沒變分隔線')
     assert.ok(body.textContent.startsWith(TITLE) && !pre.textContent.includes(TITLE), '標題在區塊外面')
   } finally { m.unmount() }
 })
@@ -77,7 +78,7 @@ test('#2690 通知清單那一列的摘要跳過整行橫線（含截過、行�
 test('#2690 只套在系統通知：夥伴的一般訊息照舊排版', async () => {
   const { m, body } = await bodyOf(STUCK)
   try {
-    assert.equal(body.querySelector('pre'), null)
+    assertNoEl(body, 'pre')
     assert.ok(body.querySelector('ol'), '一般訊息照 Markdown 排')
   } finally { m.unmount() }
 })

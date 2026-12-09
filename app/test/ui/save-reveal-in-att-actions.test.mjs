@@ -10,6 +10,7 @@ import { jsSource } from '../helpers/js-module.mjs'
 import {
   DESK_DIR, FILE_A, FILE_B, GRID_1, GRID_2, IMG_C, OLD_FILE, OLD_IMG, P, act, acts, backend as baseBackend, cardAria, cardSub, clickCard, file, focusWindow, mountPane, settle, viewer, viewerButtons,
 } from '../helpers/saved-loc-pane.mjs'   // 真掛 ChatPane＋假的 Rust 存檔位置表（第二版起兩支測試共用，見該檔開頭）
+import { assertNoEl } from '../helpers/render.mjs'
 
 // 這支測「開啟資料夾」：假的 Rust 一律回 can_open: false（檔案還在，但不是能直接開的那種）；能直接開的另在 open-file-2746.test.mjs
 const backend = o => baseBackend({ openable: false, ...o })
@@ -179,7 +180,7 @@ test('看大圖與單張圖、檔案卡共用同一份查詢結果；方格裡�
     assert.ok(viewer(m), '看大圖開了')
     const btn = [...viewer(m).querySelectorAll('.pv-msg button')].find(x => x.textContent.trim() === '開啟資料夾')
     assert.ok(btn, '存過、檔案還在：看大圖也有開啟資料夾')
-    assert.equal(viewer(m).querySelector('.pv-save'), null, '另存鈕換成開啟資料夾，與單張圖一致')
+    assertNoEl(viewer(m), '.pv-save', '另存鈕換成開啟資料夾，與單張圖一致')
     assert.deepEqual(b.calls.state.flat(), [IMG_C.id], '同一個附件沒有因為開了看大圖又查一次')
     await m.trigger(btn, 'click')
     assert.deepEqual(b.calls.reveal, [[IMG_C.id]])
@@ -187,7 +188,7 @@ test('看大圖與單張圖、檔案卡共用同一份查詢結果；方格裡�
     assert.ok(viewer(m).querySelector('.pv-save'), '檔案被搬走：看大圖的另存鈕也回來')
     assert.ok(![...viewer(m).querySelectorAll('button')].some(x => x.textContent.trim() === '開啟資料夾'))
     await m.trigger(viewer(m).querySelector('.pv-close'), 'click'); await settle(m)
-    assert.equal(viewer(m), null)
+    assert.ok(!viewer(m), '沒有預覽視窗')
     await m.trigger(m.find(`[data-att="${GRID_1.id}"]`), 'click'); await settle(m)
     assert.ok(b.calls.state.flat().includes(GRID_1.id), '方格裡的圖點開大圖之後才查')
     b.disk.add(DESK_DIR + GRID_1.name); await focusWindow(m)

@@ -12,7 +12,7 @@ import { AsnReleaseLog, AsnUpdatePanel, updateItems } from '../../ui/parts/updat
 import { capsDesktop } from '../../ui/shells/caps-desktop.mjs'
 import { aboutView } from '../../ui/lib/update/about-info.mjs'
 import { withIdentity } from '../helpers/with-identity.mjs'
-import { mountComponent } from '../helpers/render.mjs'
+import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 import { styleCss } from '../helpers/ui-css.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -154,7 +154,7 @@ test('#2105 永久移除：危險鈕（st-danger）；按下後原位確認，�
     assert.deepEqual(texts(btns), ['取消', '確定移除'], '取消在左、確定在右')
     assert.ok(btns[1].className.includes('st-danger') && !btns[0].className.includes('st-danger'), '只有右邊那顆是危險鈕')
     await m.trigger(btns[0], 'click'); await settle(m)
-    assert.equal(m.container.querySelector('.asn-confirm'), null, '取消只收起確認')
+    assertNoEl(m.container, '.asn-confirm', '取消只收起確認')
     assert.ok(!m.emitted('act').some(e => e[0] === 'device-remove'), '取消不呼叫後端')
   } finally { m.unmount() }
 })

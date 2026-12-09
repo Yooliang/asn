@@ -6,7 +6,7 @@
 // 文字用真的夥伴名與設備名；時間用假時鐘（只收 5 秒那一種），證明這一條根本沒排計時。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mountComponent } from '../helpers/render.mjs'
+import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 import { jsSource } from '../helpers/js-module.mjs'
 import { BAR_PRIORITY, BAR_PRIORITY_MAX } from '../../ui/lib/status/bar-status.mjs'
 import { VIEWED_VERB, createViewedOpener, viewedBarLine, viewedBarShown, viewedIdsOf, viewedOpenTarget } from '../../ui/lib/term/term-viewed.mjs'
@@ -115,7 +115,7 @@ test('一位在看：條上寫那一句（現有的紅色樣式 danger）、固�
     assert.ok(spans[0].classList.contains('bar-text')); assert.equal(spans[0].textContent, '30家用（指紋 1a2b3c4d） ', '名字後面的空白算在名字這一段（尾巴開頭的空白在 flex 條裡會被吃掉）')
     assert.equal(spans[1].textContent, '正在遠端查看'); assert.equal(spans[1].classList.contains('bar-text'), false, '固定尾巴不是會被截的那一段')
     assert.equal(spans.every(s => s.getAttribute('title') === '30家用（指紋 1a2b3c4d） 正在遠端查看'), true, 'tooltip 就是整句（沒有另外的名冊）')
-    assert.equal(bar(m).querySelector('button'), null, '條上沒有按鈕')
+    assertNoEl(bar(m), 'button', '條上沒有按鈕')
     assert.equal(records.length, 0, '不留記錄')
     assert.equal(t.pending.size, 0, '不排自己消失的計時（seconds: 0）'); assert.deepEqual(t.armed, [])
     t.fire(); await settle(m)

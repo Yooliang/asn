@@ -11,7 +11,7 @@ import { AsnAccountAction, ACCOUNT_ACTION_LAYOUTS } from '../../ui/parts/account
 import { SETUP_TEXT } from '../../ui/lib/mobile/mobile-setup.mjs'
 import { LOGIN_TEXT } from '../../ui/lib/mobile/mobile-device-login.mjs'
 import { DESK_RELOGIN_TEXT } from '../../ui/lib/account/relogin-flow.mjs'
-import { mountComponent } from '../helpers/render.mjs'
+import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 
 const settle = async m => { for (let i = 0; i < 3; i++) { await new Promise(r => setTimeout(r, 0)); await m.nextTick() } }
 const mountAction = async props => { const m = mountComponent(AsnAccountAction, props); await settle(m); return m }
@@ -46,7 +46,7 @@ test('電腦（split）確認：根元素是 div.dv-confirm.dv-devconfirm[role=a
     assert.deepEqual(btns.map(b => b.textContent.trim()), [DESK_RELOGIN_TEXT.no, DESK_RELOGIN_TEXT.remoteYes])
     assert.ok(!btns[0].className.includes('lv-primary') && btns[1].className.includes('lv-primary'), '確認鈕是主要鈕、取消不是')
     assert.ok(btns.every(b => b.className.startsWith('asn-btn') && b.getAttribute('type') === 'button'), '都是共用按鈕')
-    assert.equal(m.find('.m-dv-setup'), null, '沒有手機版面的外層')
+    assertNoEl(m, '.m-dv-setup', '沒有手機版面的外層')
   } finally { m.unmount() }
 })
 
@@ -70,7 +70,7 @@ test('電腦（split）進度：根元素是 div.dv-prog.dv-devconfirm，role=st
     assert.equal(attr(root, 'aria-label'), null)
     assert.deepEqual(tags(root), ['p'], '沒有前導、沒有說明、沒結束：只有一行文字')
     assert.equal(root.textContent.trim(), SETUP_TEXT.pending)
-    assert.equal(m.find('.dv-ibtns'), null)
+    assertNoEl(m, '.dv-ibtns')
   } finally { m.unmount() }
   const full = await mountAction({ ...DESK_REMOTE, stage: 'waiting', lead: SETUP_TEXT.already, text: SETUP_TEXT.pending, note: '舊的設定被換掉了' })
   try {
@@ -123,7 +123,7 @@ test('手機（stack）確認（安裝並登入）：根元素是 div.m-dv-setup
     const btns = m.findAll('.m-dv-sbtns > button', box)
     assert.deepEqual(btns.map(b => b.textContent.trim()), [SETUP_TEXT.yes, SETUP_TEXT.no])
     assert.ok(btns.every(b => b.className === 'm-btn' && b.getAttribute('type') === 'button'))
-    assert.equal(m.find('.dv-confirm'), null, '沒有電腦版面的 class')
+    assertNoEl(m, '.dv-confirm', '沒有電腦版面的 class')
   } finally { m.unmount() }
 })
 
@@ -146,7 +146,7 @@ test('手機（stack）進度（安裝並登入）：div.m-dv-prog，role=status
     assert.equal(attr(prog, 'aria-live'), 'polite')
     assert.deepEqual(tags(prog), ['p.m-fine', 'b'])
     assert.equal(prog.querySelector('b').className, '')
-    assert.equal(m.find('.m-dv-sbtns'), null)
+    assertNoEl(m, '.m-dv-sbtns')
   } finally { m.unmount() }
 })
 
@@ -196,7 +196,7 @@ test('手機（stack）登入顯示：div.m-dv-login[role=region][aria-label=給
     assert.deepEqual(texts(box), [LOGIN_TEXT.forWhom('辦公室', 'Codex'), LOGIN_TEXT.open, LOGIN_TEXT.howTo, 'ABCD-EFGH', '剩下 12 分 34 秒'])
     assert.equal(attr(box.querySelector('.m-dv-code'), 'translate'), 'no')
     assert.equal(attr(box.lastElementChild, 'aria-live'), 'polite')
-    assert.equal(m.find('.m-err'), null)
+    assertNoEl(m, '.m-err')
     assert.equal(m.findAll('button').length, 1, '登入顯示區只有「開啟登入頁」一顆鈕，代碼只給看、沒有複製鈕')
     await m.trigger(box.querySelector('button'), 'click')
     assert.deepEqual(m.emitted('open'), [[]])
@@ -231,7 +231,7 @@ test('版面填錯值（空字串、手機打成別的字）一律當電腦版�
     const m = await mountAction({ ...(layout === undefined ? {} : { layout }), stage: 'confirm', title: 't', body: 'b', yes: 'y', no: 'n' })
     try {
       assert.equal(m.container.firstElementChild.className, 'dv-confirm dv-devconfirm', `layout=${JSON.stringify(layout)}`)
-      assert.equal(m.find('.m-dv-setup'), null)
+      assertNoEl(m, '.m-dv-setup')
     } finally { m.unmount() }
   }
 })

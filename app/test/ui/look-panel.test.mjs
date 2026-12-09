@@ -14,7 +14,7 @@ import { capsDesktop } from '../../ui/shells/caps-desktop.mjs'
 import { capsAndroid } from '../../ui/shells/caps-android.mjs'
 import { capsWeb } from '../../ui/shells/caps-web.mjs'
 import { ATTRS_DESKTOP, ATTRS_ANDROID, ATTRS_WEB } from '../../ui/shells/platform-attrs.mjs'
-import { mountComponent } from '../helpers/render.mjs'
+import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 import { COLS, colOf, parsePlatform, parseList } from '../settings-list-check.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -185,7 +185,7 @@ test('版面接線：電腦殼真的掛載，「外觀」畫成 split（is-split
   const m = mountComponent(SettingsPanel, { st: { ...ST }, catKey: 'look' })
   try {
     assert.ok(m.find('fieldset.asn-look-skin.is-split'), '電腦的外觀要帶 is-split')
-    assert.equal(m.find('.is-stack'), null)
+    assertNoEl(m, '.is-stack')
     assert.equal(m.findAll('.m-card').length, 0)
     assert.equal(m.findAll('select').length, 7)
     await m.trigger(m.find('input[value="line"]'), 'change', { checked: true })
@@ -219,7 +219,7 @@ test('版面接線：手機殼把 ATTRS_ANDROID.layout（stack）傳給元件；
   const m = mountComponent(Host)
   try {
     assert.ok(m.find('.asn-look-skin.is-stack.m-card'), '手機的外觀要帶 is-stack')
-    assert.equal(m.find('.is-split'), null)
+    assertNoEl(m, '.is-split')
     assert.equal(m.findAll('.skin-pick').length, 1)
     assert.equal(m.findAll('label.m-check.skin-opt').length, 3)
     assert.equal(m.findAll('select').length, 0)

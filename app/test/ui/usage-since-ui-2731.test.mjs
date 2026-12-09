@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import { UsageBar, UsageSheet } from '../../ui/lib/usage/usage-bar.mjs'
 import { usageView } from '../../ui/lib/usage/usage-model.mjs'
 import { clockText, stampFull } from '../../ui/lib/usage/usage-format.mjs'
-import { mountComponent } from '../helpers/render.mjs'
+import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 import { currentResult, dismissResult } from '../../ui/lib/core/ui-kit.mjs'
 
 const hadVue = Object.getOwnPropertyDescriptor(globalThis, 'Vue')
@@ -33,15 +33,15 @@ test('電腦：明細裡第一次按「重新起算」只進就地確認（鈕�
   const t = Date.now() - 60_000, { calls, api } = okApi(t)
   const m = await mountPane(V => V.reactive({ friend: F(), log: [], noBar: true, usageApi: api }))
   try {
-    assert.equal(m.find('.usage-bar > button'), null, '條尾沒有鈕'); assert.equal(m.find('.usage-pop-since-btn').textContent.trim(), '重新起算'); assert.equal(m.find('.usage-tokens > b').textContent, '168 萬')
+    assertNoEl(m, '.usage-bar > button', '條尾沒有鈕'); assert.equal(m.find('.usage-pop-since-btn').textContent.trim(), '重新起算'); assert.equal(m.find('.usage-tokens > b').textContent, '168 萬')
     dismissResult(); await click(m, '.usage-pop-since-btn')
     assert.equal(calls.length, 0, '第一次按不送'); assert.ok(m.find('.usage-pop-since-btn.is-stale'), '琥珀色'); assert.equal(m.find('.usage-pop-since-btn').textContent.trim(), '再按一次確認')
     assert.equal(m.find('.usage-pop-since .usage-pop-small').textContent, '累積會從現在重新開始算，原來的總量仍在「全部」裡；3 秒內沒按就取消', '說明在鈕下面，電腦與手機同一句'); assert.equal(currentResult().text, '', '確認中不另跳提示')
     await click(m, '.usage-pop-since-btn')
     assert.deepEqual(calls, [{ node: 'M1', partner_id: PID }], '只送節點與夥伴代號')
     assert.deepEqual([currentResult().kind, currentResult().text, currentResult().at], ['ok', `已從 ${clockText(t)} 重新起算`, 'chat'])
-    assert.equal(m.find('.usage-pop-since-btn.is-stale'), null); assert.equal(m.find('.usage-pop-since-btn').textContent.trim(), '重新起算'); assert.equal(m.find('.usage-pop-since-btn').getAttribute('aria-disabled'), 'false'); assert.equal(m.find('.usage-pop-since .usage-pop-small'), null, '確認的說明收掉')
-    assert.equal(m.find('.usage-tokens > b').textContent, '0', '剛起算就是從 0 起'); assert.equal(m.find('.usage-since-mark'), null, '起算日期不放條上'); assert.doesNotMatch(m.find('.usage-bar').cloneNode(true).textContent.replace(m.find('.usage-pop').textContent, ''), /起/)
+    assertNoEl(m, '.usage-pop-since-btn.is-stale'); assert.equal(m.find('.usage-pop-since-btn').textContent.trim(), '重新起算'); assert.equal(m.find('.usage-pop-since-btn').getAttribute('aria-disabled'), 'false'); assertNoEl(m, '.usage-pop-since .usage-pop-small', '確認的說明收掉')
+    assert.equal(m.find('.usage-tokens > b').textContent, '0', '剛起算就是從 0 起'); assertNoEl(m, '.usage-since-mark', '起算日期不放條上'); assert.doesNotMatch(m.find('.usage-bar').cloneNode(true).textContent.replace(m.find('.usage-pop').textContent, ''), /起/)
     const rows = m.findAll('.usage-pop .usage-row').map(r => [r.querySelector('.usage-row-lab').textContent, r.querySelector('b').textContent, !!r.querySelector('svg.usage-ic-flag')])
     assert.deepEqual(rows, [[`自 ${stampFull(t, Date.now())} 起`, '0', true], ['全部（含起算前）', '168 萬', false], ['本視窗', '41 萬', false], ['之前的視窗', '127 萬', false]])
   } finally { m.unmount(); dismissResult() }
@@ -78,7 +78,7 @@ test('電腦：送出失敗（後台回 ok:false、舊後台 404）：紅色提�
       dismissResult(); await quiet(async () => { await click(m, '.usage-pop-since-btn'); await click(m, '.usage-pop-since-btn') })
       assert.deepEqual([currentResult().kind, currentResult().text], ['fail', '重新起算沒有成功，請稍後再試'])
       assert.doesNotMatch(m.container.textContent, /404|not_found|no_usage|HTTP/); assert.equal(m.find('.usage-tokens > b').textContent, '168 萬', '數字照舊')
-      assert.equal(m.find('.usage-pop-since-btn').getAttribute('aria-disabled'), 'false'); assert.equal(m.find('.usage-pop-since-btn.is-blocked'), null); assert.equal(m.find('.usage-pop-since-btn.is-busy'), null, '失敗後可以再試')
+      assert.equal(m.find('.usage-pop-since-btn').getAttribute('aria-disabled'), 'false'); assertNoEl(m, '.usage-pop-since-btn.is-blocked'); assertNoEl(m, '.usage-pop-since-btn.is-busy', '失敗後可以再試')
       dismissResult(); await click(m, '.usage-pop-since-btn'); assert.ok(m.find('.usage-pop-since-btn.is-stale'), '再按又從確認開始')
     } finally { m.unmount(); dismissResult() }
   }
@@ -90,11 +90,11 @@ test('電腦：連不上（傳輸層丟出連線例外）：不跳提示、鈕�
   try {
     dismissResult(); await quiet(async () => { await click(m, '.usage-pop-since-btn'); await click(m, '.usage-pop-since-btn') })
     assert.equal(n, 1); assert.equal(currentResult().text, '', '連不上不跳提示（避免每次都吵）')
-    const b = m.find('.usage-pop-since-btn'); assert.ok(b.className.includes('is-blocked')); assert.equal(b.getAttribute('aria-disabled'), 'true'); assert.equal(m.find('.usage-pop-small').textContent, '現在連不上，連線後才能重新起算', '連不上的一行在鈕上方'); assert.equal(b.previousElementSibling, m.find('.usage-pop-small'))
+    const b = m.find('.usage-pop-since-btn'); assert.ok(b.className.includes('is-blocked')); assert.equal(b.getAttribute('aria-disabled'), 'true'); assert.equal(m.find('.usage-pop-small').textContent, '現在連不上，連線後才能重新起算', '連不上的一行在鈕上方'); assert.ok(b.previousElementSibling === m.find('.usage-pop-small'))
     await click(m, '.usage-pop-since-btn'); assert.equal(n, 1, '灰的不再送'); assert.deepEqual([currentResult().kind, currentResult().text], ['ok', '現在連不上，連線後才能重新起算'])
     assert.equal(m.find('.usage-tokens > b').textContent, '168 萬')
     props.friend.usage = U({ ageSec: 5 }); await settle(m)
-    assert.equal(m.find('.usage-pop-since-btn.is-blocked'), null, '新一輪名單來了＝後台連得上，解除'); assert.equal(m.find('.usage-pop-since-btn').getAttribute('aria-disabled'), 'false')
+    assertNoEl(m, '.usage-pop-since-btn.is-blocked', '新一輪名單來了＝後台連得上，解除'); assert.equal(m.find('.usage-pop-since-btn').getAttribute('aria-disabled'), 'false')
   } finally { m.unmount(); dismissResult() }
 })
 
@@ -103,9 +103,9 @@ test('電腦：送出到一半鈕轉圈變灰（起算中），按了只說明�
   const m = await mountPane(V => V.reactive({ friend: F(), log: [], noBar: true, usageApi: api }))
   try {
     await click(m, '.usage-pop-since-btn'); await click(m, '.usage-pop-since-btn')
-    const b = m.find('.usage-pop-since-btn'); assert.ok(b.className.includes('is-busy')); assert.equal(b.getAttribute('aria-disabled'), 'true'); assert.equal(b.textContent.trim(), '起算中…', '起算中：鈕字改「起算中…」'); assert.equal(m.find('.usage-pop-small'), null, '起算中不另寫說明字，按了才用結果提示說')
+    const b = m.find('.usage-pop-since-btn'); assert.ok(b.className.includes('is-busy')); assert.equal(b.getAttribute('aria-disabled'), 'true'); assert.equal(b.textContent.trim(), '起算中…', '起算中：鈕字改「起算中…」'); assertNoEl(m, '.usage-pop-small', '起算中不另寫說明字，按了才用結果提示說')
     dismissResult(); await click(m, '.usage-pop-since-btn'); assert.equal(n, 1); assert.deepEqual([currentResult().kind, currentResult().text], ['ok', '起算中…'])
-    release(); await settle(m); assert.equal(m.find('.usage-pop-since-btn.is-busy'), null); assert.equal(m.find('.usage-tokens > b').textContent, '0')
+    release(); await settle(m); assertNoEl(m, '.usage-pop-since-btn.is-busy'); assert.equal(m.find('.usage-tokens > b').textContent, '0')
   } finally { m.unmount(); dismissResult() }
 })
 
@@ -136,12 +136,12 @@ test('換夥伴：對上一位的「再按一次確認」不會帶給下一位�
   try {
     await click(m, '.usage-pop-since-btn'); assert.ok(m.find('.usage-pop-since-btn.is-stale'))
     props.friend = F({ id: 'M1/p2', partnerId: PID2 }); await settle(m)
-    assert.equal(m.find('.usage-pop-since-btn.is-stale'), null, '換人就歸零'); assert.equal(m.find('.usage-pop-since-btn').textContent.trim(), '重新起算')
+    assertNoEl(m, '.usage-pop-since-btn.is-stale', '換人就歸零'); assert.equal(m.find('.usage-pop-since-btn').textContent.trim(), '重新起算')
     await click(m, '.usage-pop-since-btn'); assert.equal(calls.length, 0, '新夥伴第一次按只是確認'); assert.ok(m.find('.usage-pop-since-btn.is-stale'))
     await click(m, '.usage-pop-since-btn'); assert.deepEqual(calls, [{ node: 'M1', partner_id: PID2 }])
     calls.length = 0; props.friend = F(); await settle(m); await click(m, '.usage-pop-since-btn'); assert.ok(m.find('.usage-pop-since-btn.is-stale'))
     props.friend = F({ id: 'M1/p2', partnerId: PID2 }); await settle(m); props.friend = F(); await settle(m)
-    assert.equal(m.find('.usage-pop-since-btn.is-stale'), null, '離開再回來（3 秒內）也是歸零，不是還在等確認'); await click(m, '.usage-pop-since-btn'); assert.equal(calls.length, 0, '回來後第一次按仍只是確認')
+    assertNoEl(m, '.usage-pop-since-btn.is-stale', '離開再回來（3 秒內）也是歸零，不是還在等確認'); await click(m, '.usage-pop-since-btn'); assert.equal(calls.length, 0, '回來後第一次按仍只是確認')
   } finally { m.unmount(); dismissResult() }
 })
 
@@ -167,11 +167,11 @@ test('手機條上沒有任何鈕；抽屜裡「重新起算」整寬：第一�
   }
   const m = mountComponent(Host, { friend: F(), api }); await settle(m)
   try {
-    assert.equal(m.find('.usage-bar button'), null, '條上不放鈕')
+    assertNoEl(m, '.usage-bar button', '條上不放鈕')
     const btn = () => m.find('.usage-sheet-since-btn'); assert.equal(btn().textContent.trim(), '重新起算')
     await click(m, '.usage-sheet-since-btn'); assert.equal(calls.length, 0); assert.equal(btn().textContent.trim(), '再按一次確認'); assert.ok(btn().className.includes('is-stale'))
     assert.equal(m.find('.usage-sheet-since-ask').textContent, '累積會從現在重新開始算，原來的總量仍在「全部」裡；3 秒內沒按就取消')
-    await click(m, '.reset-probe'); assert.equal(btn().textContent.trim(), '重新起算'); assert.equal(m.find('.usage-sheet-since-ask'), null, '抽屜關掉＝確認歸零')
+    await click(m, '.reset-probe'); assert.equal(btn().textContent.trim(), '重新起算'); assertNoEl(m, '.usage-sheet-since-ask', '抽屜關掉＝確認歸零')
     await click(m, '.usage-sheet-since-btn'); await click(m, '.usage-sheet-since-btn'); assert.deepEqual(calls, [{ node: 'M1', partner_id: PID }])
     assert.deepEqual([currentResult().kind, currentResult().text], ['ok', `已從 ${clockText(t)} 重新起算`])
     assert.equal(m.find('.usage-sheet .usage-row b').textContent, '0'); assert.match(m.find('.usage-sheet .usage-row').textContent, new RegExp(`自 ${stampFull(t, Date.now()).replace('/', '\\/')} 起`))
@@ -191,7 +191,7 @@ test('手機：失敗在鈕上方留一行紅字、連不上留一行說明；�
     await quiet(async () => { await click(m, '.usage-sheet-since-btn'); await click(m, '.usage-sheet-since-btn') })
     assert.equal(m.find('.usage-sheet-since-bad').textContent, '重新起算沒有成功，請稍後再試')
     mode = 'offline'; await quiet(async () => { await click(m, '.usage-sheet-since-btn'); await click(m, '.usage-sheet-since-btn') })
-    assert.equal(m.find('.usage-sheet-since-bad'), null, '新的一次嘗試把舊的失敗句拿掉'); assert.equal(m.find('.usage-sheet-since-off').textContent, '現在連不上，連線後才能重新起算')
+    assertNoEl(m, '.usage-sheet-since-bad', '新的一次嘗試把舊的失敗句拿掉'); assert.equal(m.find('.usage-sheet-since-off').textContent, '現在連不上，連線後才能重新起算')
     assert.equal(m.find('.usage-sheet-since-btn').getAttribute('aria-disabled'), 'true')
   } finally { m.unmount(); dismissResult() }
 })
@@ -202,11 +202,11 @@ test('明細裡兩顆鈕的鍵盤與輔助說明：電腦的明細是可操作�
   try {
     const cell = m.find('.usage-tokens'), pop = m.find('.usage-pop'), b = m.find('.usage-pop-since-btn')
     assert.equal(cell.getAttribute('tabindex'), '0', '累積那格能 Tab 到、點一下取得焦點，浮層才釘得住'); assert.equal(pop.getAttribute('role'), 'dialog'); assert.equal(pop.getAttribute('aria-label'), '累積 token 明細')
-    assert.equal(b.getAttribute('disabled'), null); assert.equal(b.getAttribute('type'), 'button'); assert.equal(b.tagName, 'BUTTON'); assert.equal(m.find('.usage-bar > button'), null)
+    assert.equal(b.getAttribute('disabled'), null); assert.equal(b.getAttribute('type'), 'button'); assert.equal(b.tagName, 'BUTTON'); assertNoEl(m, '.usage-bar > button')
     assert.equal(m.find('.usage-pop .usage-pop-since-btn svg.usage-ic-flag') !== null, true, '鈕上有旗子圖示')
-    b.focus(); assert.equal(m.container.ownerDocument.activeElement, b)
+    b.focus(); assert.ok(m.container.ownerDocument.activeElement === b)
     assert.equal(cell.classList.contains('is-dismissed'), false)
-    await m.trigger(cell, 'keydown', { key: 'Escape' }); assert.notEqual(m.container.ownerDocument.activeElement, b, '按 Esc 把焦點放掉，浮層（靠 :focus-within）就收')
+    await m.trigger(cell, 'keydown', { key: 'Escape' }); assert.ok(m.container.ownerDocument.activeElement !== b, '按 Esc 把焦點放掉，浮層（靠 :focus-within）就收')
     assert.equal(cell.classList.contains('is-dismissed'), true, '滑鼠還停在累積格上（:hover 仍成立）也要收：加 is-dismissed 壓過 :hover')
     await m.trigger(cell, 'mouseleave'); assert.equal(cell.classList.contains('is-dismissed'), false, '滑鼠離開就解除，下次停住照常出現')
     await m.trigger(cell, 'keydown', { key: 'Escape' }); assert.equal(cell.classList.contains('is-dismissed'), true); await m.trigger(cell, 'focusin'); assert.equal(cell.classList.contains('is-dismissed'), false, '再次取得焦點（Tab 或按一下）就解除')

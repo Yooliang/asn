@@ -12,7 +12,7 @@ import { SettingsPanel } from '../../ui/lib/settings/settings-panel.mjs'
 import { QUOTA_TEXT, quotaGuideFor } from '../../ui/lib/account/quota-readers.mjs'
 import { ROSTER_TEXT, accountDeviceRows, rosterView } from '../../ui/lib/account/account-roster.mjs'
 import { LOGIN_TEXT, VENDORS as LOGIN_VENDORS } from '../../ui/lib/mobile/mobile-device-login.mjs'
-import { mountComponent } from '../helpers/render.mjs'
+import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 
 const read = p => fs.readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 // 頁面原始碼：拿掉 HTML 註解與整行的 // 註解（註解裡提到舊名字不算）
@@ -109,7 +109,7 @@ test('電腦殼（真的掛載）：帳號頁的「我的帳號」整塊是元�
     assert.deepEqual(m.findAll('.dv-my-v').map(s => s.querySelectorAll('.dv-accts > .asn-acct').length), [2, 1])
     assert.equal(m.findAll('.dv-acctnotes').length, 1, '上方的登入狀態還在（在元件外面）')
     assert.ok(!sec.contains(m.find('.dv-acctnotes')))
-    assert.equal(m.find('.dv-none'), null, '有帳號列表時不寫「讀不到」')
+    assertNoEl(m, '.dv-none', '有帳號列表時不寫「讀不到」')
     // 卡片的「⋯」選單（menu 插槽）接上：電腦有額度讀取器時每張卡一個
     assert.equal(m.findAll('.dv-accts .asn-more-btn').length, 3, '三張卡各有一個「⋯」')
   } finally { m.unmount() }
@@ -133,7 +133,7 @@ test('電腦殼（真的掛載）：沒有帳號列表、也沒有額度讀取�
   const none = mountDesk({ myAccounts: null })
   try {
     await settle(none)
-    assert.equal(none.find('.dv-my'), null)
+    assertNoEl(none, '.dv-my')
     assert.equal(none.find('.dv-none').textContent, ROSTER_TEXT.noList)
   } finally { none.unmount() }
   const empty = mountDesk({ myAccounts: rosterView({ now: iso(NOW), accounts: [] }, { nodeLabel: label, now: NOW }) })
@@ -141,7 +141,7 @@ test('電腦殼（真的掛載）：沒有帳號列表、也沒有額度讀取�
     await settle(empty)
     assert.equal(empty.find('.dv-my').firstElementChild.tagName, 'SMALL')
     assert.equal(empty.find('.dv-my').firstElementChild.textContent, ROSTER_TEXT.empty)
-    assert.equal(empty.find('.dv-none'), null)
+    assertNoEl(empty, '.dv-none')
   } finally { empty.unmount() }
 })
 
@@ -195,8 +195,8 @@ test('手機殼（真的掛載）：m.html 裡真的標籤畫出 section.m-dv-my
     assert.deepEqual(m.findAll('.m-dv-my-v').map(s => s.getAttribute('data-vendor')), ['claude', 'codex'])
     assert.equal(m.findAll('.m-dv-accts > li.asn-acct.is-stack').length, 3, '三張帳號卡都是手機版面')
     assert.ok(!/(^|[^\w-])dv-(my|vh|accts|lostnotes)/.test(m.container.innerHTML), '沒有電腦版面的 class')
-    assert.equal(m.find('.m-dv-logins'), null, '沒有還沒登入的電腦就不畫那一列')
-    assert.equal(m.find('.m-dv-lostnotes'), null)
+    assertNoEl(m, '.m-dv-logins', '沒有還沒登入的電腦就不畫那一列')
+    assertNoEl(m, '.m-dv-lostnotes')
   } finally { m.unmount() }
 })
 

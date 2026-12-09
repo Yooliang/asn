@@ -14,7 +14,7 @@ import { IDENTITY_TEXT } from '../../ui/lib/device/device-identity.mjs'
 import { ACTION_TEXT, DEVICE_DETAIL_TEXT } from '../../ui/lib/device/device-order.mjs'
 import { ATTRS_ANDROID, ATTRS_DESKTOP } from '../../ui/shells/platform-attrs.mjs'
 import { withIdentity } from '../helpers/with-identity.mjs'
-import { mountComponent } from '../helpers/render.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { mountComponent, assertNoEl } from '../helpers/render.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const settle = async (m, n = 4) => { for (let i = 0; i < n; i++) { await new Promise(r => setTimeout(r, 0)); await m.nextTick() } }
@@ -63,7 +63,7 @@ test('版面接線（電腦）：真的掛載 SettingsPanel，進到某台的詳
     const sec = m.find('section.dv-dev')
     assert.ok(sec, '有詳情區')
     assert.equal(sec.getAttribute('aria-label'), '工作機')
-    assert.equal(m.find('.m-dv-node'), null)
+    assertNoEl(m, '.m-dv-node')
     assert.equal(sec.querySelector('.dv-dev-h h3.dv-name').textContent, '工作機')
     assert.equal(sec.querySelector('.dv-dev-h .dv-back').textContent.trim(), '‹')
     assert.ok(sec.querySelector('.dv-dev-h .dv-tag.on'), '在線標籤')
@@ -84,7 +84,7 @@ test('版面接線（手機）：真的掛載 m.html 的標籤，畫出 stack �
     const sec = m.find('section.m-dv-node')
     assert.ok(sec && sec.getAttribute('role') === 'region')
     assert.equal(sec.getAttribute('aria-label'), '工作機')
-    assert.equal(m.find('.dv-dev'), null); assert.equal(m.find('.dv-cards'), null); assert.equal(m.find('.set-card'), null)
+    assertNoEl(m, '.dv-dev'); assertNoEl(m, '.dv-cards'); assertNoEl(m, '.set-card')
     assert.deepEqual(m.findAll('.m-dv-info h4.m-dv-sech').map(h => h.textContent), [DEVICE_DETAIL_TEXT.asn, DEVICE_DETAIL_TEXT.fingerprint], '#2983 沒有「這台是哪一台」「要處理這台設備」兩個標題；這台有 ASN 與指紋兩區')
     assert.ok(m.find('.m-dv-info .dvid .m-dv-logo svg path'), '最上面是平台標誌')
     assert.ok(m.find('.m-dv-info .m-dv-btns.m-dv-actions button.m-dv-refresh'), '改名鈕（#2105 還沒換的裸按鈕，40 高）')
@@ -100,7 +100,7 @@ test('插槽位置（手機）：block 在最前面；fp 在身份之後、after
     assert.deepEqual(kids.filter(Boolean), ['slot-block', 'm-dv-info'])
     const before = (a, b) => Boolean(m.find(a).compareDocumentPosition(m.find(b)) & 4)
     assert.ok(before('.m-dv-info .dvid', '.slot-fp') && before('.slot-fp', '.slot-after') && before('.slot-after', '.m-dv-actions'), '身份 → 指紋 → 插槽區塊 → 動作')
-    assert.equal(m.find('.slot-after').parentElement, m.find('.m-dv-info'), 'after 插槽原位展開')
+    assert.ok(m.find('.slot-after').parentElement === m.find('.m-dv-info'), 'after 插槽原位展開')
     assert.equal(m.find('.slot-fp').parentElement.querySelector('h4.m-dv-sech').textContent, DEVICE_DETAIL_TEXT.fingerprint, 'fp 接在「指紋」標題下面')
   } finally { m.unmount() }
 })
@@ -129,7 +129,7 @@ test('改名（電腦）：改名 → 輸入框（v-model）→ 不合規則的�
   const m = mountDesk({}, { dev: 'W' })
   try {
     await settle(m)
-    assert.equal(m.find('form.dv-rename'), null)
+    assertNoEl(m, 'form.dv-rename')
     await m.trigger(m.findByText('改名'), 'click'); await settle(m)
     assert.deepEqual(m.emitted('act'), [['device-rename-clear', undefined]], '開始改名先清舊錯誤')
     const input = m.find('form.dv-rename input[type="text"]')
@@ -142,11 +142,11 @@ test('改名（電腦）：改名 → 輸入框（v-model）→ 不合規則的�
     assert.equal(save().disabled, false)
     await m.trigger(m.find('form.dv-rename'), 'submit'); await settle(m)
     assert.deepEqual(m.emitted('act').at(-1), ['device-rename', { node: 'W', name: '新名字' }])
-    assert.equal(m.find('form.dv-rename'), null, '儲存後收起輸入框')
+    assertNoEl(m, 'form.dv-rename', '儲存後收起輸入框')
     await m.trigger(m.findByText('改名'), 'click'); await settle(m)
     await m.trigger(m.findByText('取消'), 'click'); await settle(m)
     assert.equal(m.emitted('act').at(-1)[0], 'device-rename-clear')
-    assert.equal(m.find('form.dv-rename'), null)
+    assertNoEl(m, 'form.dv-rename')
   } finally { m.unmount() }
 })
 test('改名（電腦）：名字太長要顯示提示並不能儲存；後台回的改名錯誤顯示在身份卡', async () => {
@@ -212,7 +212,7 @@ test('顯示回來與永久移除（電腦）：已隱藏才有「顯示回名�
     assert.ok(m.find('.asn-confirm'), '按了出現確認')
     assert.ok(!m.findByText('顯示回名單') && !m.find('.dv-card-act button.st-danger'), '確認時收起其他動作')
     await m.trigger(m.findByText('取消', '.asn-confirm button'), 'click'); await settle(m)
-    assert.equal(m.find('.asn-confirm'), null)
+    assertNoEl(m, '.asn-confirm')
     await m.trigger(m.findByText('永久移除'), 'click'); await settle(m)
     await m.trigger(m.findByText('確定移除'), 'click'); await settle(m)
     assert.deepEqual(m.emitted('act').filter(e => e[0] === 'device-remove'), [['device-remove', 'G']])
@@ -271,7 +271,7 @@ test('額度讀取器（電腦）：只有這台自己有；開關反映設定�
     assert.equal(m.findAll('input.dv-qsw').length, 1, 'Gemini 沒有開關，MiniMax 沒有開關')
   } finally { m.unmount() }
   const other = mountDesk({ quotaReaders: READERS() }, { dev: 'W' })
-  try { await settle(other); assert.equal(other.find('.dv-qread'), null, '別台設備不放這一區') } finally { other.unmount() }
+  try { await settle(other); assertNoEl(other, '.dv-qread', '別台設備不放這一區') } finally { other.unmount() }
 })
 test('額度讀取器（電腦）：Claude 額外帳號——自動換新的風險在按鈕之前；確認當下兩條風險都看得到；按鈕送 quota-refresh', async () => {
   const dirs = [{ name: 'a', status: '登入失效，要重新登入' }]
@@ -292,7 +292,7 @@ test('額度讀取器（電腦）：MiniMax——加入帳號才展開輸入欄�
   const m = mountDesk({ quotaReaders: READERS({ minimax: [{ email: 'a@x.test', hasKey: false, status: '' }], confirm: 'minimax\na@x.test' }) }, { dev: 'H' })
   try {
     await settle(m)
-    assert.equal(m.find('form.dv-mm'), null, '沒按「加入帳號」不展開')
+    assertNoEl(m, 'form.dv-mm', '沒按「加入帳號」不展開')
     assert.ok(m.findByText(QUOTA_TEXT.minimaxNoKey, 'small'), '沒金鑰的提示')
     assert.equal(m.find('.dv-acct .dv-side button').textContent.trim(), QUOTA_TEXT.minimaxConfirmRemove, '二次確認的字')
     assert.ok(m.find('.dv-acct .dv-side button').className.includes('st-danger'), '移除是危險鈕')
@@ -306,14 +306,14 @@ test('額度讀取器（電腦）：MiniMax——加入帳號才展開輸入欄�
     await m.trigger(mail, 'input', { value: 'b@x.test' }); await m.trigger(key, 'input', { value: 'SECRET-TEST' })
     await m.trigger(form, 'submit'); await settle(m)
     assert.deepEqual(m.emitted('act').at(-1), ['quota-mm-add', { email: 'b@x.test', key: 'SECRET-TEST' }])
-    assert.equal(m.find('form.dv-mm'), null, '送出後收起並清空')
+    assertNoEl(m, 'form.dv-mm', '送出後收起並清空')
   } finally { m.unmount() }
 })
 test('額度讀取器（電腦）：這台不支援 MiniMax 寫原因；滿 2 個帳號就沒有「加入帳號」', async () => {
   const no = mountDesk({ quotaReaders: READERS({ minimaxSupported: false }) }, { dev: 'H' })
-  try { await settle(no); assert.ok(no.find('li[data-reader="minimax"]').textContent.includes(QUOTA_TEXT.minimaxUnsupported)); assert.equal(no.find('form.dv-mm'), null) } finally { no.unmount() }
+  try { await settle(no); assert.ok(no.find('li[data-reader="minimax"]').textContent.includes(QUOTA_TEXT.minimaxUnsupported)); assertNoEl(no, 'form.dv-mm') } finally { no.unmount() }
   const full = mountDesk({ quotaReaders: READERS({ minimax: [{ email: 'a@x.test', hasKey: true, status: '' }, { email: 'b@x.test', hasKey: true, status: '' }] }) }, { dev: 'H' })
-  try { await settle(full); assert.equal(full.findByText(QUOTA_TEXT.minimaxOpen), null) } finally { full.unmount() }
+  try { await settle(full); assert.ok(full.findByText(QUOTA_TEXT.minimaxOpen) === null, '滿 2 個帳號就沒有「加入帳號」') } finally { full.unmount() }
 })
 
 // ---- 連線安全、信任（電腦） ----
@@ -335,7 +335,7 @@ test('連線安全（電腦）：本機看自己的指紋，別台看認得的�
     assert.ok(!other.find('.dv-safety label.chk'), '別台沒有切換帳號的勾')
   } finally { other.unmount() }
   const none = mountDesk({ known: KNOWN([]) }, { dev: 'W' })
-  try { await settle(none); assert.equal(none.find('.dv-safety'), null, '沒有指紋、又不是本機：整張卡不畫') } finally { none.unmount() }
+  try { await settle(none); assertNoEl(none, '.dv-safety', '沒有指紋、又不是本機：整張卡不畫') } finally { none.unmount() }
 })
 test('信任（電腦）：是手機、或已經勾過才顯示；勾選送 known-login-ok，送出後還原成目前的值（按「先不要」不殘留打勾）', async () => {
   const m = mountDesk({ known: KNOWN([peer('P'), peer('W')]) }, { dev: 'P' })

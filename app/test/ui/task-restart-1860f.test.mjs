@@ -8,7 +8,7 @@ import { createTaskManager, initialState, mergeRows, viewRow, RESUME_WAIT_MS, AS
 import { TaskTree } from '../../ui/lib/tasks/task-tree-view.mjs'
 import { SETTING_OPS } from '../../ui/lib/settings/settings-panel.mjs'
 import { taskmgrSnapshot } from '../smoke/smoke-lib.mjs'
-import { mountComponent } from '../helpers/render.mjs'
+import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'
 
 const NOW = 1_800_000_000_000
@@ -303,7 +303,7 @@ test('#1860F-3 畫面：重啟鈕送 act、確認框原位展開（取消在左�
       assert.equal(no.textContent.trim(), '取消')
       assert.equal(yes.textContent.trim(), '重啟')
       assert.ok(yes.classList.contains('st-danger'))
-      assert.equal(m2.find('.tm-node[data-kind="mux"] .tm-restart'), null, '確認中不再顯示原本的重啟鈕')
+      assertNoEl(m2, '.tm-node[data-kind="mux"] .tm-restart', '確認中不再顯示原本的重啟鈕')
       const muxTitle = () => m2.find('.tm-node[data-kind="mux"] .tm-title').getAttribute('aria-expanded')
       const before = muxTitle()
       await m2.trigger(yes, 'click')
@@ -322,7 +322,7 @@ test('#1860F-3 畫面：重啟鈕送 act、確認框原位展開（取消在左�
       const st = m3.find('.tm-node[data-kind="mux"] .tm-restarting')
       assert.ok(st && st.classList.contains('k-busy') && st.textContent.includes('正在重啟…'))
       assert.ok(st.querySelector('.asn-spin'), '帶轉圈')
-      assert.equal(m3.find('.tm-node[data-kind="mux"] .tm-restart'), null)
+      assertNoEl(m3, '.tm-node[data-kind="mux"] .tm-restart')
       const agentStops = m3.findAll('.tm-node[data-level="3"] .tm-stop')
       assert.ok(agentStops.length > 0 && agentStops.every(b => b.disabled), '底下代理的停止鈕停用')
       assert.ok(m3.container.textContent.includes('斷線中'))
