@@ -41,7 +41,7 @@ const STRIP = Object.freeze({
   unit: text => stripHashComments(text, 'unit'),
 })
 
-export const SKIPPED_PATHS = /(?:^|\/)(?:vendor|node_modules|target)\/|\.min\.js$|^archive\/|^docs\/|^patches\//
+export const SKIPPED_PATHS = /(?:^|\/)(?:vendor|node_modules|target)\/|\.min\.js$|^archive\/|^docs\/|^patches\/|^app\/src-tauri\/gen\//
 
 const DIRECTIVE = /^(?:@ts-(?:ignore|expect-error|nocheck|check)\b|eslint-(?:disable|enable|env)\b|deno-lint-ignore\b|SPDX-License-Identifier:|<reference\s)/
 const MARKERS = /^\s*(?:\/\/[\/!]?|\/\*[*!]?|\*+\/?|#|--|<!--|;|!)\s*/
@@ -123,10 +123,29 @@ export function compareComments(base, cur) {
   return { worse, better }
 }
 
-export function baselineGrowth(oldBase, newBase) {
+export function renamedSince(repoDir, ref) {
+  const parts = execFileSync('git', ['-c', 'core.quotepath=off', 'diff', '-M', '--name-status', '-z', '--diff-filter=R', ref], {
+    cwd: repoDir, encoding: 'utf8', maxBuffer: 1 << 28,
+  }).split('\0').filter(Boolean)
+  const renames = new Map()
+  for (let i = 0; i + 2 < parts.length; i += 3) renames.set(parts[i + 2], parts[i + 1])
+  return renames
+}
+
+export function baselineGrowth(oldBase, newBase, renames = new Map()) {
   const total = files => Object.values(files).reduce((a, b) => a + b, 0)
-  const grew = Object.entries(newBase).filter(([file, n]) => file in oldBase && n > oldBase[file]).map(([file, n]) => ({ file, was: oldBase[file], now: n }))
-  return { grew, totalWas: total(oldBase), totalNow: total(newBase) }
+  const grew = []
+  const added = []
+  for (const [file, now] of Object.entries(newBase)) {
+    if (file in oldBase) {
+      if (now > oldBase[file]) grew.push({ file, was: oldBase[file], now })
+    } else if (renames.has(file)) {
+      const from = renames.get(file)
+      const was = oldBase[from] ?? 0
+      if (now > was) grew.push({ file, was, now, from })
+    } else added.push(file)
+  }
+  return { grew, added, totalWas: total(oldBase), totalNow: total(newBase) }
 }
 
 export function explainWorse(worse, repoDir = repoRoot) {

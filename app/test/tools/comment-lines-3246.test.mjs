@@ -5,8 +5,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import {
-  COMMENT_BASELINE, COMMENT_BASELINE_GIT, COMMENT_UPDATE_CMD, UNSCANNED_EXT, baselineGrowth, commentBaselineText, commentLines, compareComments,
-  countCommentLines, explainWorse, isScannedFile, kindOfFile, readCommentBaseline, scanComments, scannedFiles,
+  COMMENT_BASELINE, COMMENT_BASELINE_GIT, COMMENT_UPDATE_CMD, SKIPPED_PATHS, UNSCANNED_EXT, baselineGrowth, commentBaselineText, commentLines, compareComments,
+  countCommentLines, explainWorse, isScannedFile, kindOfFile, readCommentBaseline, renamedSince, scanComments, scannedFiles,
 } from '../../../ci/comment-lines.mjs'
 import { repoRoot } from '../../../build/lib/root.mjs'
 import { resolveBaseRef, existsAt, showAt } from '../helpers/pr-base.mjs'
@@ -29,10 +29,9 @@ test('#3246 基準檔只准減少：相對 PR base（或本機 origin/main）不
   if (skip) { t.skip(skip); return }
   if (!existsAt(repoRoot, ref, COMMENT_BASELINE_GIT)) { t.skip(`${ref} 上還沒有基準檔（第一次加入）`); return }
   const base = JSON.parse(showAt(repoRoot, ref, COMMENT_BASELINE_GIT)).files
-  const { grew } = baselineGrowth(base, baseline)
-  const added = Object.keys(baseline).filter(file => !(file in base))
-  assert.deepEqual(grew, [], '基準檔只准減少：這些檔案的註釋行數比 base 上的基準多，請刪掉新增的註釋，不要改基準')
-  assert.deepEqual(added, [], '基準檔不准新增檔案：新檔案不要有註釋；這些是這張 PR 加進基準的')
+  const { grew, added } = baselineGrowth(base, baseline, renamedSince(repoRoot, ref))
+  assert.deepEqual(grew, [], '基準檔只准減少：這些檔案的註釋行數比 base 上的基準多（改名的檔案只能沿用舊路徑的數字，不能因為改名變多），請刪掉新增的註釋，不要改基準')
+  assert.deepEqual(added, [], '基準檔不准新增檔案：新檔案不要有註釋；這些是這張 PR 加進基準的（git 認得出來的改名不算新檔案）')
 })
 
 const trackedByGit = () => new Set(execFileSync('git', ['-c', 'core.quotepath=off', 'ls-files', '-z'], { cwd: repoRoot, encoding: 'utf8', maxBuffer: 1 << 28 }).split('\0').filter(Boolean))
@@ -57,10 +56,21 @@ test('#3246 副檔名不漏：版控裡每一種副檔名，不是有掃，就�
     if (isScannedFile(file) || kindOfFile(file) !== null) continue
     const ext = path.posix.extname(file)
     if (!ext || UNSCANNED_EXT.includes(ext) || /_linux_(?:x86_64|aarch64)$/.test(file)) continue
-    if (/(?:^|\/)(?:vendor|node_modules|target)\/|\.min\.js$|^archive\/|^docs\/|^patches\//.test(file)) continue
+    if (SKIPPED_PATHS.test(file)) continue
     unknown.set(ext, [...(unknown.get(ext) ?? []), file])
   }
   assert.deepEqual([...unknown.keys()], [], `新的副檔名要表態：能寫註釋的加進 ci/comment-lines.mjs 的 KIND_BY_EXT，不能寫的列進 UNSCANNED_EXT。\n${[...unknown].map(([e, f]) => `${e}：${f.slice(0, 3).join('、')}`).join('\n')}`)
+})
+
+test('#3246 範圍：工具產生的 app/src-tauri/gen/ 整個不掃，只在掃描器的 SKIPPED_PATHS 一處排除', () => {
+  assert.equal(isScannedFile('app/src-tauri/gen/android/app/build.gradle.kts'), false)
+  assert.equal(isScannedFile('app/src-tauri/gen/android/app/src/main/java/tw/yooliang/asn/AsnBridge.kt'), false)
+  assert.equal(isScannedFile('app/src-tauri/gen/android/gradle.properties'), false)
+  assert.equal(isScannedFile('app/src-tauri/src/lib.rs'), true, '同一層的其他資料夾照掃')
+  assert.equal(isScannedFile('app/src-tauri/gen2/a.rs'), true, '只排 gen/，名字開頭像的不排')
+  assert.deepEqual(scannedFiles().filter(f => f.startsWith('app/src-tauri/gen/')), [])
+  assert.deepEqual(Object.keys(baseline).filter(f => f.startsWith('app/src-tauri/gen/')), [], '基準裡不留 gen/ 的條目')
+  assert.ok(SKIPPED_PATHS.test('app/src-tauri/gen/android/x.kt'))
 })
 
 test('#3246 範圍：掃描的是版控裡的程式檔，vendor、node_modules、*.min.js、archive、docs、patches 不掃', () => {
@@ -202,6 +212,53 @@ test('#3246 自證 紅燈：新增一行註釋 → 紅（寫出檔案與行）�
 test('#3246 自證 基準檔只准減少：對 base 變多、或多出檔案 → 抓得到', () => {
   assert.deepEqual(baselineGrowth({ a: 2, b: 1 }, { a: 1, b: 1 }).grew, [])
   assert.deepEqual(baselineGrowth({ a: 2 }, { a: 3 }).grew, [{ file: 'a', was: 2, now: 3 }])
-  assert.deepEqual(baselineGrowth({ a: 2 }, { a: 2, z: 1 }).grew, [], '新檔案由另一個斷言抓（鍵不在 base）')
-  assert.deepEqual(baselineGrowth({ a: 2, b: 3 }, { a: 1 }), { grew: [], totalWas: 5, totalNow: 1 })
+  assert.deepEqual(baselineGrowth({ a: 2 }, { a: 2, z: 1 }), { grew: [], added: ['z'], totalWas: 2, totalNow: 3 })
+  assert.deepEqual(baselineGrowth({ a: 2, b: 3 }, { a: 1 }), { grew: [], added: [], totalWas: 5, totalNow: 1 })
+})
+
+test('#3246 自證 改名：git 認得出來的改名沿用舊路徑的數字，只准沿用、不准因改名變多', () => {
+  const renames = new Map([['b', 'a']])
+  assert.deepEqual(baselineGrowth({ a: 3 }, { b: 3 }, renames), { grew: [], added: [], totalWas: 3, totalNow: 3 }, '原樣搬過去：不紅')
+  assert.deepEqual(baselineGrowth({ a: 3 }, { b: 1 }, renames).grew, [], '搬過去順手清掉一些：不紅')
+  assert.deepEqual(baselineGrowth({ a: 3 }, { b: 4 }, renames).grew, [{ file: 'b', was: 3, now: 4, from: 'a' }], '搬過去又加註釋：紅')
+  assert.deepEqual(baselineGrowth({ c: 1 }, { b: 2 }, renames).grew, [{ file: 'b', was: 0, now: 2, from: 'a' }], '舊路徑原本沒有註釋：搬過去也不准帶註釋')
+  assert.deepEqual(baselineGrowth({ a: 3 }, { b: 3 }).added, ['b'], '沒有改名資料：就是新檔案，紅')
+  assert.deepEqual(baselineGrowth({ a: 3 }, { z: 3 }, renames).added, ['z'], '改名資料裡沒有這個路徑：還是新檔案')
+})
+
+test('#3246 自證 改名：用真的 git 抓改名（搬過去不紅、搬過去又加註釋紅、改得面目全非不算改名、複製不算改名）', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'asn-comment-3246-mv-'))
+  try {
+    const git = (...args) => execFileSync('git', ['-c', 'user.email=t@example.com', '-c', 'user.name=t', ...args], { cwd: dir, encoding: 'utf8' })
+    const body = Array.from({ length: 20 }, (_, i) => `export const v${i} = ${i}`).join('\n') + '\n'
+    fs.mkdirSync(path.join(dir, 'ui'), { recursive: true })
+    fs.writeFileSync(path.join(dir, 'ui', 'a.mjs'), `${body}export const w = 1 // 舊的行尾\n`)
+    const lines = prefix => Array.from({ length: 20 }, (_, i) => `export const ${prefix}${i} = ${i}`).join('\n') + '\n'
+    fs.writeFileSync(path.join(dir, 'ui', 'c.mjs'), lines('c'))
+    fs.writeFileSync(path.join(dir, 'ui', 'e.mjs'), lines('e'))
+    git('init', '-q')
+    git('add', '.')
+    git('commit', '-q', '-m', 'base')
+    const baseFiles = scanComments(dir, { trackedOnly: true })
+    assert.deepEqual(baseFiles, { 'ui/a.mjs': 1 })
+
+    git('mv', 'ui/a.mjs', 'ui/b.mjs')
+    assert.deepEqual([...renamedSince(dir, 'HEAD')], [['ui/b.mjs', 'ui/a.mjs']])
+    const moved = scanComments(dir, { trackedOnly: true })
+    assert.deepEqual(baselineGrowth(baseFiles, moved, renamedSince(dir, 'HEAD')), { grew: [], added: [], totalWas: 1, totalNow: 1 })
+
+    fs.appendFileSync(path.join(dir, 'ui', 'b.mjs'), '// 搬過去順手加的\n// 又一行\n')
+    const grown = baselineGrowth(baseFiles, scanComments(dir, { trackedOnly: true }), renamedSince(dir, 'HEAD'))
+    assert.deepEqual(grown.grew, [{ file: 'ui/b.mjs', was: 1, now: 3, from: 'ui/a.mjs' }])
+
+    git('mv', 'ui/c.mjs', 'ui/d.mjs')
+    fs.writeFileSync(path.join(dir, 'ui', 'd.mjs'), '// 整個重寫\nexport const z = 0\n')
+    assert.equal(renamedSince(dir, 'HEAD').has('ui/d.mjs'), false, '內容幾乎都換了：git 不當改名，d.mjs 就是新檔案')
+
+    fs.writeFileSync(path.join(dir, 'ui', 'copy.mjs'), `${lines('e')}export const w = 1 // 複製出來的\n`)
+    git('add', 'ui/copy.mjs')
+    assert.equal(renamedSince(dir, 'HEAD').has('ui/copy.mjs'), false, '複製不是改名：新檔案帶註釋，紅')
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
 })
