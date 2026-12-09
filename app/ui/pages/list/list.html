@@ -123,7 +123,7 @@
               <ul v-show="!collapsed[g.key]">
                 <li v-for="c in g.items" :key="c.id" @contextmenu.prevent="c.roomRow ? openRoomMenu(c.roomRow, $event) : openBuddyMenu(c, $event)">
                   <button class="buddy" :class="{ offline: c.status === 'offline', pending: c.pending, on: ui.mode === 'merged' && view === 'chat' && ui.active === c.id }" @click="openChat(c.id)">
-                    <span class="room-av-wrap" v-if="c.roomRow"><span class="dp xs room-av st-online" :style="{ '--h': roomHue(c.nick) }" aria-hidden="true"><span>{{ roomInitial(c.nick) }}</span></span><pin-dot v-if="isChatPinned(c.id)"></pin-dot></span>
+                    <asn-room-avatar v-if="c.roomRow" :name="c.nick" :pinned="isChatPinned(c.id)"></asn-room-avatar>
                     <template v-else><asn-avatar :src="avOf(c)" :friend="c" :status="g.kind === 'archived' ? 'offline' : c.status" :off="c.status === 'offline'" :pinned="isChatPinned(c.id)"></asn-avatar></template>
                     <span class="b-text">
                       <span class="b-line"><span class="b-nick" v-html="emo(c.nick)"></span><span class="b-st" v-if="c.roomRow">({{ c.roomRow.count }} 人)</span><span class="b-ctx" :class="{ danger: contextLabel(c).danger }" v-if="contextLabel(c)">{{ contextLabel(c).text }}</span><span class="b-ctx danger b-elev" v-if="elevatedBadge(c)" :title="elevatedBadge(c).tip">{{ elevatedBadge(c).text }}</span><span class="b-st" v-if="!c.isNotice && statusNote(c.status)">{{ statusNote(c.status) }}</span></span>
@@ -162,7 +162,7 @@
           <ul>
             <li v-for="x in chatRowsPinned" :key="x.id" :class="[x.kind === 'room' ? 'room-item' : '', { 'is-pinned': isChatPinned(x.id) }]" @contextmenu.prevent="x.kind === 'friend' ? openBuddyMenu(x.friend, $event) : openRoomMenu(x.room, $event)">
               <button v-if="x.kind === 'room'" class="room-btn" :class="{ on: ui.mode === 'merged' && view === 'chat' && ui.active === x.room.chatId }" type="button" @click="openChat(x.room.chatId)">
-                <span class="room-av-wrap"><span class="dp xs room-av st-online" :style="{ '--h': roomHue(x.room.name) }" aria-hidden="true"><span>{{ roomInitial(x.room.name) }}</span></span><pin-dot v-if="isChatPinned(x.id)"></pin-dot></span>
+                <asn-room-avatar :name="x.room.name" :pinned="isChatPinned(x.id)"></asn-room-avatar>
                 <span class="b-text"><span class="b-line"><span class="b-nick" v-html="emo(x.room.name)"></span><span class="b-st">({{ x.room.count }} 人)</span></span><span class="b-psm" v-if="x.room.last" v-html="emo(x.room.last)"></span></span>
                 <span class="l-time" v-if="skin === 'line' && listTimeText(x.at)">{{ listTimeText(x.at) }}</span>
                 <span class="unread" v-if="x.room.unread">{{ x.room.unread }}</span>
