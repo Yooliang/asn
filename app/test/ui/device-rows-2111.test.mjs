@@ -177,7 +177,7 @@ const qRow = (rs, node) => rs.find(r => r.node === node)
 const Q_WANT = Object.freeze({
   timeout: '額度暫時讀不到（連線逾時，會自動重試）',
   rate_limited: '額度暫時讀不到（查詢太頻繁，會自動重試）',
-  login_expired: '額度暫時讀不到（登入過期，用這個帳號開一次 Claude 就會恢復）',
+  login_expired: '額度暫時讀不到（登入過期，在那台用這個帳號開一次 Claude 就會恢復）',
   unavailable: '額度暫時讀不到（Claude 暫時沒有回應，會自動重試）',
 })
 const Q_OLD_KEYS = ['current', 'label', 'look', 'node', 'reason', 'self', 'state']   // 沒有額度問題的設備列在這次修改前就是這幾個欄位

@@ -356,7 +356,8 @@ test('#3196 這一列已經寫了「登入已失效」：額度的登入過期�
     const row = m.findAll('.asn-acct-devrow').find(r => r.textContent.includes('30家用'))
     assert.equal(row.querySelector('.asn-acct-reason').textContent, LOGIN_LOST_TEXT.row)
     assert.ok(!row.querySelector('.asn-acct-quotafail'), '登入已失效的列不重複寫登入過期')
-    assert.ok(!row.textContent.includes('額度暫時讀不到') && !row.textContent.includes('登入已過期'))
+    assert.ok(!row.textContent.includes('額度暫時讀不到'), '登入已失效的列不另外寫額度讀不到')
+    assert.ok(!row.textContent.includes('登入過期'), '也不寫「登入過期」（這張卡上登入失效那句已經講了）')
   })
 })
 
