@@ -13,7 +13,7 @@ import { verifyOnlineLinux } from './verify_online.mjs'
 import { listZip } from './zip_lite.mjs'
 import { asnCliFail } from './asn_cli.mjs'
 import { onlineAheadOfMain } from './abort_notice.mjs'
-import { LINUX_PLATFORM, LATEST_PATH, INDEX_PATH, SITE_BASE, linuxTag, appImageName, debName, bridgeNames, linuxUrl, mergeLinuxLatest, patchLinuxLinks, StepError, bad } from './linux_latest_lib.mjs'
+import { LINUX_PLATFORM, LATEST_PATH, INDEX_PATH, SITE_BASE, linuxTag, appImageName, debName, bridgeNames, linuxUrl, mergeLinuxLatest, patchLinuxLinks, StepError, bad, trimmed } from './linux_latest_lib.mjs'
 
 export const LINUX_WORKFLOW = '.github/workflows/asn-release-linux.yml'
 export const LINUX_WORKFLOW_FILE = 'asn-release-linux.yml'
@@ -26,8 +26,6 @@ export const LINUX_ARTIFACT_WHITELIST = [LINUX_ARTIFACT, 'asn-linux-signed', 'as
 export { LINUX_PLATFORM, LATEST_PATH, INDEX_PATH, SITE_BASE, linuxTag, appImageName, debName, linuxUrl, mergeLinuxLatest, patchLinuxLinks }
 export const LINUX_SITE_FILES = [LATEST_PATH, INDEX_PATH]
 const FIREBASE_PROJECT = 'asnmessenger'
-
-const first = s => String(s ?? '').trim()
 
 /**
  * opts＝parseArgs 的結果（platform:'linux'）；deps 與電腦版同一組，另加 attachRelease（附加到既有 Release）。
@@ -49,7 +47,7 @@ export async function linuxSignPublish(opts, deps) {
   const step = async (n, name, fn) => { st.step = n; st.name = name; log(`第 ${n} 步：${name}`); await fn(); completed.push(`${n} ${name}`) }
   const gitOk = args => { try { git(args); return true } catch { return false } }
   const showAt = (ref, rel) => git(['show', `${ref}:${rel}`])
-  const blobOf = (ref, rel) => { try { return first(git(['rev-parse', `${ref}:${rel}`])) } catch { return '' } }
+  const blobOf = (ref, rel) => { try { return trimmed(git(['rev-parse', `${ref}:${rel}`])) } catch { return '' } }
   const post = async text => {
     if (dryRun) return
     let r
@@ -59,28 +57,28 @@ export async function linuxSignPublish(opts, deps) {
 
   try {
     await step(0, '起手檢查', async () => {
-      if (first(git(['rev-parse', '--is-shallow-repository'])) !== 'false') bad('這是淺複製（shallow clone），git 歷史不完整：改用完整複製再跑')
+      if (trimmed(git(['rev-parse', '--is-shallow-repository'])) !== 'false') bad('這是淺複製（shallow clone），git 歷史不完整：改用完整複製再跑')
       let hist = ''
-      try { hist = first(git(['log', '-n1', '--format=%H', '--', 'site/'])) } catch { hist = '' }
+      try { hist = trimmed(git(['log', '-n1', '--format=%H', '--', 'site/'])) } catch { hist = '' }
       if (!hist) bad('讀不到 site/ 的 git 歷史（git log -- site/ 失敗或沒有結果）：官網部署前檢查會靜默當成沒歷史，不繼續')
       if (!dryRun && !room) bad('沒有群組代號：用 --room 或環境變數 ASN_RELEASE_ROOM（失敗與完成都要貼群組）')
       git(['fetch', 'origin', 'main', '--tags', '--quiet'])
-      S.tagSha = first(git(['rev-parse', `${tag}^{commit}`]))
+      S.tagSha = trimmed(git(['rev-parse', `${tag}^{commit}`]))
       if (!/^[0-9a-f]{40}$/.test(S.tagSha)) bad(`讀不到標籤 ${tag} 的 commit`)
-      S.originMain = first(git(['rev-parse', 'origin/main']))
+      S.originMain = trimmed(git(['rev-parse', 'origin/main']))
       // Linux 版要改網站檔：工作樹要正好在最新 origin/main 上、且完全乾淨（標籤可以落後 main，網站檔以 main 為底）
-      const head = first(git(['rev-parse', 'HEAD']))
+      const head = trimmed(git(['rev-parse', 'HEAD']))
       // 這一種失敗只要重切一次工作樹就會過：做記號，讓結束碼分得出來（#2830）。這裡之前只有讀取和 fetch
       S.headBehind = head !== S.originMain
       if (S.headBehind) bad(`HEAD（${head.slice(0, 8)}）不是最新的 origin/main（${S.originMain.slice(0, 8)}）：Linux 版以最新 main 的網站檔為底，先切到 origin/main`)
       const dirty = git(['status', '--porcelain']).split('\n').map(l => l.trimEnd()).filter(Boolean)
       if (dirty.length) bad(`工作樹不乾淨：${dirty.slice(0, 5).join('、')}${dirty.length > 5 ? ' 等' : ''}`)
-      if (!first(git(['branch', '-r', '--contains', S.tagSha]))) bad(`標籤 ${tag} 的 commit 還沒推上 origin`)
+      if (!trimmed(git(['branch', '-r', '--contains', S.tagSha]))) bad(`標籤 ${tag} 的 commit 還沒推上 origin`)
       try { gh(['auth', 'status']) } catch { bad('gh 沒有登入（gh auth status 失敗）') }
       const verFile = fsx.readFileSync(path.join(repoRoot, 'release', 'FIREBASE_TOOLS_VERSION'), 'utf8')
       S.firebaseVersion = verFile.split(/\r?\n/).map(l => l.trim()).find(l => l && !l.startsWith('#'))
       if (!/^\d+\.\d+\.\d+$/.test(S.firebaseVersion ?? '')) bad('release/FIREBASE_TOOLS_VERSION 讀不到固定版本（x.y.z）')
-      const who = first(await firebase({ version: S.firebaseVersion, args: ['login:list'], cwd: path.join(repoRoot, 'site') }))
+      const who = trimmed(await firebase({ version: S.firebaseVersion, args: ['login:list'], cwd: path.join(repoRoot, 'site') }))
       if (!who || /no authorized accounts/i.test(who)) bad('firebase 沒有登入（firebase login:list 沒有帳號）')
       const k = await signer.check()
       if (!k?.ok) bad('簽章金鑰檔不在或是空的（只檢查存在與大小）')
@@ -255,7 +253,7 @@ export async function linuxSignPublish(opts, deps) {
       const MAX_TRIES = 3
       for (let attempt = 1; attempt <= MAX_TRIES; attempt++) {
         git(['fetch', 'origin', 'main', '--quiet'])
-        const base = first(git(['rev-parse', 'origin/main']))
+        const base = trimmed(git(['rev-parse', 'origin/main']))
         if (!/^[0-9a-f]{40}$/.test(base)) bad('讀不到最新 origin/main 的 commit')
         for (const f of LINUX_SITE_FILES) {
           if (!S.siteBlobs[f] || blobOf(base, f) !== S.siteBlobs[f]) bad(`最新 origin/main 上的 ${f} 與發版開始時的不同（之後有人改過）：不覆蓋，請人工處理`)
@@ -272,7 +270,7 @@ export async function linuxSignPublish(opts, deps) {
           git(['-C', wt, 'add', '--', ...LINUX_SITE_FILES])
           if (!git(['-C', wt, 'diff', '--cached', '--name-only']).trim()) { log('最新 origin/main 上的兩個網站檔已是這次的內容，不需要提交'); return }
           git(['-C', wt, 'commit', '-m', `發版 Linux v${version}：latest.json 加 ${LINUX_PLATFORM}、首頁加 Linux 下載連結`, '--', ...LINUX_SITE_FILES])
-          sha = first(git(['-C', wt, 'rev-parse', 'HEAD']))
+          sha = trimmed(git(['-C', wt, 'rev-parse', 'HEAD']))
         } finally {
           try { git(['worktree', 'remove', '--force', wt]) } catch { log(`暫存 worktree 沒清掉：${wt}（可手動 git worktree remove）`) }
         }

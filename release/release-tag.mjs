@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url'
 import { PLATFORMS, PLATFORM_LABEL, loadRules, collectFromTags, renderTable } from './platform_plan.mjs'
 import { changelogSections, draftFromChangelog } from './site_record_check.mjs'
 import { compareVersions } from './auto_publish_core.mjs'
+import { trimmed } from './linux_latest_lib.mjs'
 
 export const FILES = {
   packageJson: 'app/package.json',
@@ -51,7 +52,6 @@ const VERSION_RE = /^\d+\.\d+\.\d+$/
 
 class Stop extends Error {}
 const stop = msg => { throw new Stop(msg) }
-const firstLine = s => String(s ?? '').trim()
 
 export function parseArgs(argv) {
   const o = { version: null, itemsFile: null, allowSkip: false, dryRun: false, error: null }
@@ -234,14 +234,14 @@ export async function releaseTag(opts, deps) {
     }
 
     // 不要求分支名：工作機的發版工作樹是分離的 HEAD（雯 11-21）；要求的是 HEAD 等於最新 origin/main、工作樹乾淨，推送用 HEAD:main
-    if (firstLine(git(['status', '--porcelain']))) problem('工作樹不乾淨：先提交或處理掉')
+    if (trimmed(git(['status', '--porcelain']))) problem('工作樹不乾淨：先提交或處理掉')
     if (!opts.dryRun) git(['fetch', 'origin', 'main', '--tags', '--quiet'])
-    const head = firstLine(git(['rev-parse', 'HEAD']))
-    const originMain = firstLine(git(['rev-parse', 'origin/main']))
+    const head = trimmed(git(['rev-parse', 'HEAD']))
+    const originMain = trimmed(git(['rev-parse', 'origin/main']))
     if (head !== originMain) problem(`HEAD（${head.slice(0, 8)}）不是最新的 origin/main（${originMain.slice(0, 8)}）${opts.dryRun ? '（dry-run 不 fetch，這是本機記得的 origin/main）' : ''}`)
     for (const p of PLATFORMS) {
       const t = `${TAG_PREFIX[p]}${ver}`
-      if (firstLine(git(['tag', '--list', t]))) problem(`標籤 ${t} 已經存在`)
+      if (trimmed(git(['tag', '--list', t]))) problem(`標籤 ${t} 已經存在`)
     }
 
     if (!opts.itemsFile) stop('沒給 --items-file：條目要由人寫，這支程式不自動編')
@@ -334,7 +334,7 @@ export async function releaseTag(opts, deps) {
       if (!r.ok) throw new Stop(`site_record_check 沒過：${String(r.output ?? '').trim()}`)
     } else {
       // 這版不打電腦版標籤，site_record_check 的 --tag 只收 v*，改在程式內用同一支的檢查函式
-      const commit = firstLine(git(['rev-parse', '--short=8', 'HEAD']))
+      const commit = trimmed(git(['rev-parse', '--short=8', 'HEAD']))
       const r = draftFromChangelog({ changelog: readFile(FILES.changelog), commit, version: ver })
       if (!r.ok) throw new Stop(`官網紀錄預檢沒過：${r.problems.map(p => p.message).join('；')}`)
     }
