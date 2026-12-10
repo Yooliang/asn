@@ -236,24 +236,21 @@ export function trackFromText(text: string, turnId: string): ReplyTrack | undefi
   return { turnId, from, id }
 }
 
-// 本輪這個 Bash 命令是不是已回過這封信：只看真正的寄信呼叫（sendInvocations），帶 --reply-to <id> 或 --to <from>
-export function bashRepliedTo(command: string, t: ReplyTrack): boolean {
-  const val = (tokens: string[], name: string): string[] => {
-    const out: string[] = []
+export function bashTargets(command: string): { to?: string; replyTo?: string }[] {
+  const val = (tokens: string[], name: string): string | undefined => {
+    let out: string | undefined
     tokens.forEach((x, k) => {
-      if (x === `--${name}` && k + 1 < tokens.length) out.push(tokens[k + 1])
-      else if (x.startsWith(`--${name}=`)) out.push(x.slice(name.length + 3))
+      if (x === `--${name}` && k + 1 < tokens.length) out = tokens[k + 1]
+      else if (x.startsWith(`--${name}=`)) out = x.slice(name.length + 3)
     })
-    return out
+    return out?.trim()
   }
-  return sendInvocations(command).some(seg =>
-    val(seg.tokens, 'reply-to').some(v => v.trim().toLowerCase() === t.id) ||
-    val(seg.tokens, 'to').some(v => v.trim() === t.from))
+  return sendInvocations(command).map(seg => ({ to: val(seg.tokens, 'to'), replyTo: val(seg.tokens, 'reply-to') }))
 }
 
-// asn_send 的輸入是不是已回過這封信
-export function sendRepliedTo(i: { to?: string; reply_to?: string }, t: ReplyTrack): boolean {
-  return (i.to ?? '').trim() === t.from || (i.reply_to ?? '').trim().toLowerCase() === t.id
+// 本輪這個 Bash 命令是不是已回過這封信：只看真正的寄信呼叫（sendInvocations），帶 --reply-to <id> 或 --to <from>
+export function bashRepliedTo(command: string, t: ReplyTrack): boolean {
+  return bashTargets(command).some(x => x.replyTo?.toLowerCase() === t.id || x.to === t.from)
 }
 
 // 結尾是問句：?／？結尾，或最後一句含「嗎」「呢」「要不要」「是否」

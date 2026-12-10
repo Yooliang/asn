@@ -85,7 +85,7 @@ fn 空框_貼上一次_核對後按_enter_記錄寫在貼上之前() {
 #[test]
 fn 框有字_權限框_讀到別的畫面_都不打也不記() {
     let permission = include_str!("../../tests/fixtures/term-screens/claude-permission-bash.txt").to_string();
-    for screen in [boxed("打到一半"), permission, String::new(), format!("✻ Thinking…\n{}", empty())] {
+    for screen in [boxed("打到一半"), permission.clone(), String::new(), format!("✻ Thinking…\n{permission}")] {
         let rig = typing_rig(vec![], screen.clone());
         let got = type_into(&rig, &Tree { wrapped: true }, MAIL, &|| panic!("不打就不記"));
         assert!(matches!(got, Typed::Skipped(_)), "{screen}：{got:?}");
@@ -114,6 +114,26 @@ fn 貼上後內容對不上_不按_enter() {
 #[test]
 fn 按了_enter_字還在框裡_不算送出() {
     let rig = typing_rig(vec![empty(), empty(), empty()], pasted("[Pasted text #1 +2 lines]"));
+    assert!(matches!(typed(&rig, MAIL), Typed::Unsure(_)));
+    assert_eq!(sent(&rig), vec![MAIL.to_string(), "\r".to_string()]);
+}
+
+fn running(inside: &str) -> String {
+    format!("✢ Nucleating… (6s · thinking)\n{}", boxed(inside).replace("bypass permissions on", "auto mode on · esc to interrupt"))
+}
+
+#[test]
+fn 執行中框是空的_照打_按_enter_後變成排隊提示字_算送出() {
+    let queued = running("\u{1b}[0;2mPress up to edit queued messages\u{1b}[0m");
+    let rig = typing_rig(vec![running(""), running(""), running(""), pasted("[Pasted text #1 +2 lines]")], queued);
+    assert_eq!(typed(&rig, MAIL), Typed::Sent);
+    assert_eq!(sent(&rig), vec![MAIL.to_string(), "\r".to_string()]);
+}
+
+#[test]
+fn 按了_enter_後畫面跳出框_看不出送出沒_回報不確定() {
+    let permission = include_str!("../../tests/fixtures/term-screens/claude-permission-bash.txt").to_string();
+    let rig = typing_rig(vec![running(""), running(""), running(""), pasted("[Pasted text #1 +2 lines]")], permission);
     assert!(matches!(typed(&rig, MAIL), Typed::Unsure(_)));
     assert_eq!(sent(&rig), vec![MAIL.to_string(), "\r".to_string()]);
 }

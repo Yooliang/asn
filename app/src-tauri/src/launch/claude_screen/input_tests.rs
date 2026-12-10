@@ -46,12 +46,51 @@ fn 游標不在提示符號後一格_不算空() {
     assert!(!empty_prompt(&s, 2, -1));
 }
 
+const BUSY_BOX: &str = "\u{1b}[38:2::153:153:153m❯                                        ";
+const QUEUED_BOX: &str = "\u{1b}[38:2::153:153:153m❯ \u{1b}(B\u{1b}[0;2mPress up to edit queued messages\u{1b}(B\u{1b}[0m\u{1b}[38:2::153:153:153m          ";
+const PASTED_BOX: &str = "\u{1b}[38:2::153:153:153m❯ \u{1b}[39m[Pasted\u{1b}[38:2::153:153:153m \u{1b}[39mtext\u{1b}[38:2::153:153:153m \u{1b}[39m#1\u{1b}[38:2::153:153:153m \u{1b}[39m+3\u{1b}[38:2::153:153:153m \u{1b}[39mlines]\u{1b}[38:2::153:153:153m     ";
+const SPINNER: &str = "\u{1b}[38:2::255:153:51m\u{1b}[49m✢\u{1b}[39m \u{1b}[38:2::255:153:51mNucleating… \u{1b}[38:2::153:153:153m(6s · ↓ 679 tokens · thinking)\r\n\u{1b}[39m                        \u{1b}[38:2::153:153:153m◐ medium · /effort  ";
+const BUSY_FOOTER: &str = "\u{1b}[39m  \u{1b}[38:2::255:204:0m⏵⏵ auto mode on \u{1b}[38:2::153:153:153m(shift+tab to cycle) · esc to interrupt · ← 1 agent    ";
+const QUEUED_ABOVE: &str = "\u{1b}[38:2::153:153:153m❯ [RELAY 來信] trust=member from=甲/乙 to=丙     \r\n\u{1b}[39m  \u{1b}[38:2::153:153:153m假的內文  \r\n\u{1b}[49m  ⎿  Queued · ctrl+enter to send now\r\n\r\n";
+const BUSY_TEXT: &str = "第一行\n第二行\n第三行\n第四行";
+
+fn busy(above: &str, boxed: &str, footer: &str) -> String {
+    screen(&format!("{above}{SPINNER}"), boxed, footer)
+}
+
 #[test]
-fn 執行中_不算空() {
-    let spinner = screen("✻ Mustering…\r\n  ⎿  Tip: 假的提示\r\n", GHOST, FOOTER);
-    assert!(!empty(&spinner));
-    let interrupt = screen("● 假的回覆", GHOST, "  ⏵⏵ bypass permissions on · esc to interrupt");
-    assert!(!empty(&interrupt));
+fn 實抓_執行中框是空的_排隊後只剩灰色提示字_都認得是空框() {
+    assert!(empty(&busy("", BUSY_BOX, BUSY_FOOTER)));
+    let queued = busy(QUEUED_ABOVE, QUEUED_BOX, BUSY_FOOTER);
+    assert!(empty(&queued));
+    assert!(released(&queued, BUSY_TEXT));
+    assert!(!holds_only(&queued, BUSY_TEXT));
+}
+
+#[test]
+fn 實抓_執行中貼上多行_認得是自己的內容_還沒送出() {
+    let shown = busy("", PASTED_BOX, EXPAND_HINT);
+    assert!(holds_only(&shown, BUSY_TEXT));
+    assert!(!released(&shown, BUSY_TEXT));
+    assert!(!empty(&shown));
+}
+
+#[test]
+fn 執行中框裡有字_或跳出任何框_或額度用完_不算空_也不算送出() {
+    assert!(!empty(&busy("", "❯ 打到一半", BUSY_FOOTER)));
+    let limit = "❯ 假的問題\r\n  ⎿  You've hit your weekly limit · resets Nov 26, 8pm (Asia/Taipei)\r\n";
+    assert!(!empty(&busy(limit, BUSY_BOX, BUSY_FOOTER)));
+    for dialog in [
+        include_str!("../../../tests/fixtures/term-screens/claude-permission-bash.txt"),
+        include_str!("../../../tests/fixtures/term-screens/claude-ask-user-question.txt"),
+        "Held message from another session\n 假的內文\n❯ Deny\n  Deliver",
+    ] {
+        let shown = format!("{SPINNER}\r\n{dialog}");
+        assert!(!empty_prompt(&shown, 2, row_of(&shown)), "{shown}");
+        assert!(!released(&shown, BUSY_TEXT), "{shown}");
+        assert!(!holds_only(&shown, BUSY_TEXT), "{shown}");
+    }
+    assert!(!released("", BUSY_TEXT));
 }
 
 #[test]
@@ -61,8 +100,12 @@ fn 權限框_選項框_讀不到畫面_不算空() {
     let question = include_str!("../../../tests/fixtures/term-screens/claude-ask-user-question.txt");
     assert!(!empty_prompt(question, 2, 0));
     assert!(!empty_prompt("", 2, 0));
+}
+
+#[test]
+fn 實抓_執行中的畫面_框是空的_算空() {
     let running = include_str!("../../../tests/fixtures/term-screens/claude-running.txt");
-    assert!(!empty(&running.replace("\r\n", "\n")));
+    assert!(empty(&running.replace("\r\n", "\n")));
 }
 
 #[test]

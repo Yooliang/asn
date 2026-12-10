@@ -1,8 +1,5 @@
 use super::{classify, is_agent_row, is_rule, CURSOR, FOOTER_PREFIXES, STATUS_LINE_MARKS};
 
-const SPINNER_GLYPHS: [char; 11] = ['·', '✢', '✳', '✶', '✻', '✽', '✣', '✤', '✱', '*', '∗'];
-const RUNNING_MARKS: [&str; 2] = ["esc to interrupt", "queued messages"];
-const RUNNING_LOOKBACK: usize = 12;
 const MAX_FOOTER_ROWS: usize = 4;
 const PASTE_PLACEHOLDER_HEAD: &str = "[Pastedtext#";
 
@@ -87,15 +84,6 @@ fn plain(rows: &[Vec<Cell>]) -> Vec<String> {
     rows.iter().map(|r| r.iter().map(|c| c.ch).collect::<String>().trim_end().to_string()).collect()
 }
 
-fn is_spinner_row(line: &str) -> bool {
-    let mut it = line.trim_start().chars();
-    it.next().is_some_and(|c| SPINNER_GLYPHS.contains(&c)) && it.next() == Some(' ') && line.contains('…')
-}
-
-fn is_running_row(line: &str) -> bool {
-    is_spinner_row(line) || RUNNING_MARKS.iter().any(|m| line.contains(m))
-}
-
 fn input_frame(lines: &[String], need_status_mark: bool) -> Option<Frame> {
     let mut end = lines.len();
     while end > 0 && (lines[end - 1].is_empty() || is_agent_row(&lines[end - 1])) {
@@ -108,12 +96,9 @@ fn input_frame(lines: &[String], need_status_mark: bool) -> Option<Frame> {
     }
     let footer: Vec<&str> = lines[bottom + 1..end].iter().map(|l| l.trim()).filter(|l| !l.is_empty() && !is_agent_row(l)).collect();
     let blocked = footer.len() > MAX_FOOTER_ROWS
-        || footer.iter().any(|l| l.starts_with(CURSOR) || l.contains("-- NORMAL") || is_running_row(l) || FOOTER_PREFIXES.iter().any(|p| l.starts_with(p)));
+        || footer.iter().any(|l| l.starts_with(CURSOR) || l.contains("-- NORMAL") || FOOTER_PREFIXES.iter().any(|p| l.starts_with(p)));
     let marked = footer.iter().any(|l| STATUS_LINE_MARKS.iter().any(|m| l.contains(m)));
     if blocked || (need_status_mark && !marked) {
-        return None;
-    }
-    if lines[top.saturating_sub(RUNNING_LOOKBACK)..top].iter().any(|l| is_running_row(l)) {
         return None;
     }
     if classify(&lines.join("\n")).is_some() {
@@ -152,14 +137,26 @@ fn is_paste_placeholder(boxed: &str, newlines: usize) -> bool {
     after_number == format!("+{newlines}lines]") || (newlines == 1 && after_number == "+1line]")
 }
 
-pub fn holds_only(escaped: &str, text: &str) -> bool {
+fn boxed_text(escaped: &str) -> Option<String> {
     let rows = parse(escaped);
     let lines = plain(&rows);
-    let Some(frame) = input_frame(&lines, false) else { return false };
+    let frame = input_frame(&lines, false)?;
     let mut boxed = String::new();
     for (i, line) in lines[frame.top + 1..frame.bottom].iter().enumerate() {
         let body = if i == 0 { line.strip_prefix(CURSOR).unwrap_or(line) } else { line };
         boxed.push_str(&squash(body));
     }
-    !boxed.is_empty() && (boxed == squash(text) || is_paste_placeholder(&boxed, text.matches('\n').count()))
+    Some(boxed)
+}
+
+fn is_own(boxed: &str, text: &str) -> bool {
+    !boxed.is_empty() && (boxed == squash(text) || is_paste_placeholder(boxed, text.matches('\n').count()))
+}
+
+pub fn holds_only(escaped: &str, text: &str) -> bool {
+    boxed_text(escaped).is_some_and(|b| is_own(&b, text))
+}
+
+pub fn released(escaped: &str, text: &str) -> bool {
+    boxed_text(escaped).is_some_and(|b| !is_own(&b, text))
 }

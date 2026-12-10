@@ -45,6 +45,7 @@
       "../../plugins/claude-mod/hooks/lib.ts": "claude-mod/hooks/lib.ts",
       "../../plugins/claude-mod/hooks/register.ts": "claude-mod/hooks/register.ts",
       "../../plugins/claude-mod/hooks/status.ts": "claude-mod/hooks/status.ts",
+      "../../plugins/claude-mod/hooks/turns.ts": "claude-mod/hooks/turns.ts",
       "../../plugins/claude-mod/skills/asn/SKILL.md": "claude-mod/skills/asn/SKILL.md",
       "../CHANGELOG.md": "claude-mod/skills/asn/CHANGELOG.md",
       "../../plugins/pi/index.ts": "pi-extension/index.ts",

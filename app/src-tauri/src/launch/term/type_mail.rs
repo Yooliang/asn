@@ -1,5 +1,5 @@
 use super::*;
-use crate::launch::claude_screen::input::{empty_prompt, holds_only};
+use crate::launch::claude_screen::input::{empty_prompt, holds_only, released};
 use crate::launch::switch::Os;
 use crate::launch::term_view::{sanitize_paste, trim_paste_tail, ENTER_GAP_MS, INPUT_CHUNK_BYTES};
 
@@ -85,7 +85,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         w.send_enter(&snap.window.sock, snap.pane_id)?;
         let left = (0..VERIFY_TRIES).any(|_| {
             self.runner.sleep(Duration::from_millis(ENTER_GAP_MS));
-            self.prompt_screen(snap).is_ok_and(|(screen, _, _)| !holds_only(&screen, text))
+            self.prompt_screen(snap).is_ok_and(|(screen, _, _)| released(&screen, text))
         });
         if !left {
             return Err("按了 Enter，但看不出有沒有送出".into());
