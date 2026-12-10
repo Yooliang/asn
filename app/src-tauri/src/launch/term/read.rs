@@ -141,15 +141,10 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         Ok(())
     }
 
-    /// 遠端打字（別台電腦、之後的手機）這一批字交給窗格之前的檢查（#1254）：重讀一次畫面。
-    /// 停在外來訊息的確認框＝這次遠端打字要結束；Claude 停在認不出的選單＝只送文字，不送 Enter 和方向鍵；讀不到畫面也當只送文字
     pub fn remote_input_guard(&self, id: &str) -> RemoteGuard {
-        let Ok(snap) = self.view_snapshot(id) else { return RemoteGuard::TextOnly };
-        let Ok(dir) = self.dir() else { return RemoteGuard::TextOnly };
+        let Ok(snap) = self.view_snapshot(id) else { return RemoteGuard::Normal };
+        let Ok(dir) = self.dir() else { return RemoteGuard::Normal };
         let w = self.wez(&dir);
-        match self.sample(&w, &snap) {
-            Ok(s) => remote_guard_of(&snap.profile, &s.text),
-            Err(_) => RemoteGuard::TextOnly,
-        }
+        self.sample(&w, &snap).map_or(RemoteGuard::Normal, |s| remote_guard_of(&s.text))
     }
 }

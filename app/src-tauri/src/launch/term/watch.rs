@@ -158,6 +158,7 @@ pub fn start_screen_watch(terms: std::sync::Arc<LiveTerms>, work_dir: &Path) {
         let mut notices: crate::key_tables::TermIdMap<PartnerNotice> = Default::default();
         // 已經寫過「認不得的選單」的視窗：同一段停留只寫一次（#1799）
         let mut attention_logged: crate::key_tables::TermIdKeys = Default::default();
+        let mut unknown_menus: crate::key_tables::TermIdKeys = Default::default();
         // 保底通知：每扇視窗「這段畫面從何時起沒變」
         // 已通知的紀錄存檔：重啟 ASN 後 30 分鐘內同一段不重寄（#2264 一審 4）
         let mut stuck = super::stuck_prompt::StuckWatch::load(&log_dir.join(super::stuck_prompt::STATE_FILE), crate::heartbeat::now_ms());
@@ -176,7 +177,11 @@ pub fn start_screen_watch(terms: std::sync::Arc<LiveTerms>, work_dir: &Path) {
             let prompts = !super::screen_watch::user_off();
             if !prompts {
                 notices.clear();
+                unknown_menus.clear();
                 if let Ok(mut g) = PARTNER_NOTICES.lock() {
+                    g.clear();
+                }
+                if let Ok(mut g) = UNKNOWN_MENUS.lock() {
                     g.clear();
                 }
                 if now >= refresh_at {
@@ -214,6 +219,7 @@ pub fn start_screen_watch(terms: std::sync::Arc<LiveTerms>, work_dir: &Path) {
                 }
             }
             notices.retain(|id, _| windows.iter().any(|(w, _)| w == id));
+            unknown_menus.retain(|id| windows.iter().any(|(w, _)| w == id));
             let sid_of = |id: &str| matched.iter().find(|(w, _)| w == id).map(|(_, sid)| sid.as_str());
             let partner_of = |id: &str| rows.iter().find(|(row, _)| row == id).map(|(_, partner)| partner);
             let noticed = terms.notice_partners();
@@ -261,6 +267,12 @@ pub fn start_screen_watch(terms: std::sync::Arc<LiveTerms>, work_dir: &Path) {
                     let text = seen.as_ref().map(|(_, t)| t.as_str());
                     stuck.tick_session(&id, &DisplayName::new(name), partner_of(&id), sid_of(&id), text, now, &|line| note(now, line));
                 }
+                let choosable = view.as_ref().ok().and_then(Option::as_ref).and_then(|(_, text)| super::claude_screen::classify(text)).is_some_and(|s| s.pickable);
+                if choosable {
+                    unknown_menus.insert(id.clone());
+                } else {
+                    unknown_menus.remove(&id);
+                }
                 let result: Result<Option<&'static str>, String> = view.map(|v| v.and_then(|(code, _)| code));
                 // 換帳號畫面剛自動按掉、或還輪得到自動按：先不當成停著等本人（名單不標、不通知，#2439）
                 let code = result.as_ref().ok().copied().flatten().filter(|code| {
@@ -295,6 +307,9 @@ pub fn start_screen_watch(terms: std::sync::Arc<LiveTerms>, work_dir: &Path) {
             }
             if let Ok(mut g) = PARTNER_NOTICES.lock() {
                 *g = notices.values().cloned().collect();   // 提示關著時上面清空了，這裡寫回去也是空的
+            }
+            if let Ok(mut g) = UNKNOWN_MENUS.lock() {
+                *g = noticed.iter().filter(|(row, _)| unknown_menus.contains(row)).map(|(_, partner)| partner.clone()).collect();
             }
             // 兩扇以上同時讀不到畫面：多半是終端服務卡住（程序還在，只看程序的監看看不出來），請監看馬上重看一次（#1887）
             if schedule.take_wake(now) {

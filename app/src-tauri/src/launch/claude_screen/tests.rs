@@ -56,7 +56,7 @@ fn 額度選單_付費選項排在前面_認字不認編號_用畫面上的編�
 }
 
 #[test]
-fn 額度選單_對不上的一律不給按鈕() {
+fn 額度選單_對不上的不當額度選單_舊手機不給按鈕() {
     // 已經設好自動繼續：沒有「Wait here」，只剩停下來和付費 → 需要人工確認
     let armed = classify(&limit_menu("claude-limit-menu-auto-armed.synthetic.txt")).unwrap();
     assert_eq!(armed.kind, K::Attention);
@@ -65,7 +65,7 @@ fn 額度選單_對不上的一律不給按鈕() {
     let not_menu = |t: String, why: &str| {
         let k = classify(&t).map(|s| s.kind);
         assert_ne!(k, Some(K::UsageMenu), "{why}");
-        assert!(k.is_none_or(|k| !goes_to_phone(status_code(k))), "{why}：不上手機");
+        assert!(k.is_none_or(|k| k == K::Attention || !goes_to_phone(status_code(k))), "{why}：只能當認不出的框");
     };
     not_menu(real.replace("What do you want to do?", "What do you want to do next?"), "標題不同");
     not_menu(real.replace("Enter to confirm · Esc to cancel", "Enter to select · Esc to cancel"), "頁尾不同");

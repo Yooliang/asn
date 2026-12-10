@@ -163,10 +163,13 @@ async function loadBuddyModel(c) {
   if (buddyMenuFriend.value !== c) return   // 使用者已經關掉或換開別人的選單
   Object.assign(buddyModel, { state: st.state, reason: st.reason, current: st.current, items: st.items, st })
 }
+export function openModelConfirm({ friend, item, st }) {
+  Object.assign(modelDlg, { open: true, name: friend.agent || friend.nick, target: item, current: st.current, busy: false, error: '', manual: '', done: '', copied: false, st })
+}
 export function pickBuddyModel(item) {
   const c = buddyMenuFriend.value
   if (!c || item.disabled || item.checked || !buddyModel.st) return
-  Object.assign(modelDlg, { open: true, name: c.agent || c.nick, target: item, current: buddyModel.current, busy: false, error: '', manual: '', done: '', copied: false, st: buddyModel.st })
+  openModelConfirm({ friend: c, item, st: buddyModel.st })
   closeBuddyMenu()
 }
 export async function submitModelDlg() {

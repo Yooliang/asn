@@ -17,7 +17,7 @@ export function setNarrowPhoneCss(on, doc = globalThis.document) {
   return !!link
 }
 
-export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, opsCtx, refreshOpsCtx, runOp, openGroup, voice = null, isPhone = false, extraPhoneCss = () => false }) {
+export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, opsCtx, refreshOpsCtx, runOp, openGroup, voice = null, isPhone = false, extraPhoneCss = () => false, selfNode = () => '' }) {
   const friend = computed(() => (paneOnly.value === 'chat' ? mergedTabs.value.find(t => t.id === ui.active) ?? null : null))
   const pane = computed(() => (friend.value ? paneOf(friend.value.id) : null))
   const on = computed(() => friend.value !== null)
@@ -34,7 +34,7 @@ export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, 
 
   const usageAvailable = computed(() => !!friend.value && friend.value.room !== true)
   const usageRow = computed(() => (!usageBar.value && usageAvailable.value ? { label: USAGE_TEXT.sheetTitle } : null))
-  const opsView = computed(() => narrowOpsView({ friend: friend.value, ctx: opsCtx.value, usage: usageRow.value, isPhone }))
+  const opsView = computed(() => narrowOpsView({ friend: friend.value, ctx: opsCtx.value, usage: usageRow.value, isPhone, selfNode: selfNode() || '' }))
   const hasOps = computed(() => narrowHasOps(opsView.value))
   const wake = computed(() => (friend.value ? headCallView(friend.value, opsCtx.value).kind === 'wake' : false))
   const term = computed(() => { const p = pane.value; return p && p.mSwitch ? { ...p.mToggle, on: p.remoteShown === true } : null })

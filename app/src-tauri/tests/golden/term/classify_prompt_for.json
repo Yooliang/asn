@@ -131,6 +131,12 @@
     "grok": "None",
     "pi": "None"
   },
+  "fixture/claude-permission-tab-footer.txt": {
+    "agy": "None",
+    "claude": "None",
+    "grok": "None",
+    "pi": "None"
+  },
   "fixture/claude-permission-webfetch.txt": {
     "agy": "None",
     "claude": "None",

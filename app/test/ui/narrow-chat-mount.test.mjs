@@ -289,7 +289,7 @@ test('接線：list.html 只在對話區一處掛手機元件（標題列＋選�
   assert.match(html, /<section class="chat-area" :class="\{ 'm-body': narrow\.on \}"/)
   assert.match(html, /<link id="narrow-phone-css" rel="stylesheet" href="..\/..\/themes\/base\/mobile\.css" media="not all">/)
   const js = read('pages/list/list.js')
-  assert.match(js, /const narrow = reactive\(useNarrowChat\(\{ ui, paneOnly, mergedTabs, skin, askBox: deskAsk\.askBox, paneOf: deskAsk\.paneOf, opsCtx: buddyOpsCtx, refreshOpsCtx, runOp: openPartnerOpFor, openGroup: openGroupMenu, voice, isPhone: false, extraPhoneCss: [^\n]+\}\)\)/)
+  assert.match(js, /const narrow = reactive\(useNarrowChat\(\{ ui, paneOnly, mergedTabs, skin, askBox: deskAsk\.askBox, paneOf: deskAsk\.paneOf, opsCtx: buddyOpsCtx, refreshOpsCtx, runOp: openPartnerOpFor, openGroup: openGroupMenu, voice, isPhone: false, extraPhoneCss: [^\n]+, selfNode: \(\) => info\.node \}\)\)/)
   assert.match(js, /\n      narrow,\n/)
   for (const n of ['narrow-chat-head', 'narrow-ops-sheet', 'usage-sheet']) assert.ok(js.includes(`app.component('${n}'`), `${n} 要註冊`)
 })

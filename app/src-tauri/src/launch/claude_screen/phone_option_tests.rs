@@ -9,6 +9,7 @@ fn screen() -> ClaudeScreen {
         cursor: 0,
         allow_once: Some(1),
         deny: Some(3),
+        pickable: false,
     }
 }
 

@@ -38,11 +38,11 @@
 .asn-askbox-go{width:100%}
 .asn-askbox-link{display:inline-block;min-height:32px;padding:4px 0;border:0;background:none;color:var(--accent,#0b5fb3);font:inherit;font-size:13px;text-decoration:underline;cursor:pointer}
 /* 電腦頁沒有手機的按鈕樣式（themes/base/mobile.css），框裡的按鈕在這裡給 */
-body:not(.m-body) .asn-askbox{user-select:text}
-body:not(.m-body) .asn-askbox .m-btn{min-height:30px;padding:4px 14px;border:1px solid #7a9ec4;border-radius:6px;background:linear-gradient(#fdfeff 0 45%,#dfeaf6 50%,#eaf2fb);color:var(--title-fg);font:inherit;cursor:pointer;user-select:none}
-body:not(.m-body) .asn-askbox .m-btn:hover:not(:disabled){border-color:var(--accent)}
-body:not(.m-body) .asn-askbox .m-btn:disabled{opacity:.55;cursor:default}
+body:not(.m-body) .asn-askbox:where(:not(.m-body *)){user-select:text}
+body:not(.m-body) .asn-askbox:where(:not(.m-body *)) .m-btn{min-height:30px;padding:4px 14px;border:1px solid #7a9ec4;border-radius:6px;background:linear-gradient(#fdfeff 0 45%,#dfeaf6 50%,#eaf2fb);color:var(--title-fg);font:inherit;cursor:pointer;user-select:none}
+body:not(.m-body) .asn-askbox:where(:not(.m-body *)) .m-btn:hover:not(:disabled){border-color:var(--accent)}
+body:not(.m-body) .asn-askbox:where(:not(.m-body *)) .m-btn:disabled{opacity:.55;cursor:default}
 /* 現代、LINE 兩套外觀：按鈕跟那兩套的一般按鈕一樣（themes/shared/skin-common.css 的 .aero-btn） */
-:root[data-skin="modern"] body:not(.m-body) .asn-askbox .m-btn,:root[data-skin="line"] body:not(.m-body) .asn-askbox .m-btn{border-color:var(--line);border-radius:8px;background:var(--panel);color:var(--fg)}
-:root[data-skin="modern"] body:not(.m-body) .asn-askbox .m-btn:hover:not(:disabled){border-color:var(--accent);background:var(--modern-hover)}
-:root[data-skin="line"] body:not(.m-body) .asn-askbox .m-btn:hover:not(:disabled){border-color:var(--accent);background:var(--ls-hover)}
+:root[data-skin="modern"] body:not(.m-body) .asn-askbox:where(:not(.m-body *)) .m-btn,:root[data-skin="line"] body:not(.m-body) .asn-askbox:where(:not(.m-body *)) .m-btn{border-color:var(--line);border-radius:8px;background:var(--panel);color:var(--fg)}
+:root[data-skin="modern"] body:not(.m-body) .asn-askbox:where(:not(.m-body *)) .m-btn:hover:not(:disabled){border-color:var(--accent);background:var(--modern-hover)}
+:root[data-skin="line"] body:not(.m-body) .asn-askbox:where(:not(.m-body *)) .m-btn:hover:not(:disabled){border-color:var(--accent);background:var(--ls-hover)}

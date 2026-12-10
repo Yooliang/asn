@@ -400,126 +400,14 @@ pub const HELD_ANSWER_REFUSED: &str = "這個窗格正在等你確認一則外�
 /// 本機看畫面時對著停在外來訊息確認框的窗格打字：字不交
 pub const HELD_LOCAL_REFUSED: &str = "這個窗格正在等你確認一則外來訊息，這裡打的字沒有送出。請用跳出的提示框，或到它自己的終端視窗處理";
 
-/// 遠端打字交給窗格之前的判斷結果（#1254）
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RemoteGuard {
-    /// 照常交
     Normal,
-    /// 只交文字：去掉 Enter、方向鍵、Tab、ESC 等控制鍵
-    TextOnly,
-    /// 停在外來訊息的確認框：結束這次遠端打字，一個字都不交
     HeldPrompt,
-    /// 只交 ↑ ↓ 與單獨按下的 Enter（「對話屬於另一個帳號」的兩層選單，#2725）
-    MenuKeys,
 }
 
-/// 依畫面判斷遠端打字能交什麼（純函式）。外來訊息的確認框對任何 CLI 都擋；認不出的選單只看 Claude 的畫面
-pub fn remote_guard_of(profile: &str, text: &str) -> RemoteGuard {
-    if super::claude_screen::is_held_message(text) {
-        return RemoteGuard::HeldPrompt;
-    }
-    // 換帳號後的兩層選單（#2725）：逐字認得才讓本人按 ↑ ↓、Enter 選；像但有一處不對照舊只交文字
-    if profile == super::win_term::KIND_CLAUDE {
-        match super::claude_screen::other_account_screen(text) {
-            Some(super::claude_screen::OtherAccountScreen::Exact) => return RemoteGuard::MenuKeys,
-            Some(super::claude_screen::OtherAccountScreen::Lookalike) => return RemoteGuard::TextOnly,
-            None => {}
-        }
-    }
-    // 額度選單（#1512）也只交文字：裡面有付費選項，遠端打字不能用數字或方向鍵加 Enter 選到它。
-    // 計畫核准（#2439）同樣只交文字：同意要在看得到全文的框裡按
-    use super::claude_screen::ClaudeScreenKind as K;
-    if profile == super::win_term::KIND_CLAUDE && super::claude_screen::classify(text).is_some_and(|s| matches!(s.kind, K::Attention | K::UsageMenu | K::PlanApproval)) {
-        return RemoteGuard::TextOnly;
-    }
-    RemoteGuard::Normal
-}
-
-/// 只留文字（純函式）：ESC 開頭的整段控制序列（CSI、SS3、OSC、DCS 等）、其他控制字元（含 Enter、Tab）、C1 控制字元一律拿掉；
-/// 數字也拿掉：Claude 的編號選單按數字就直接選取，停在認不出的選單時不能讓遠端用數字代選（西川二審）
-pub fn text_only(data: &str) -> String {
-    let mut out = String::new();
-    let mut it = data.chars().peekable();
-    while let Some(c) = it.next() {
-        if c == '\x1b' {
-            match it.peek().copied() {
-                // CSI：ESC [ … 結尾字母
-                Some('[') => {
-                    it.next();
-                    for d in it.by_ref() {
-                        if ('@'..='~').contains(&d) {
-                            break;
-                        }
-                    }
-                }
-                // SS3：ESC O x
-                Some('O') => {
-                    it.next();
-                    it.next();
-                }
-                // OSC（ESC ]）、DCS（ESC P）、SOS（ESC X）、PM（ESC ^）、APC（ESC _）：到 BEL 或 ST（ESC \）為止整段丟掉
-                Some(']') | Some('P') | Some('X') | Some('^') | Some('_') => {
-                    it.next();
-                    while let Some(d) = it.next() {
-                        if d == '\x07' {
-                            break;
-                        }
-                        if d == '\x1b' && it.peek() == Some(&'\\') {
-                            it.next();
-                            break;
-                        }
-                    }
-                }
-                // 其他兩字元序列（ESC 加一個字）：連那個字一起丟
-                Some(_) => {
-                    it.next();
-                }
-                None => {}
-            }
-            continue;
-        }
-        if c.is_control() || c.is_ascii_digit() {
-            continue;
-        }
-        out.push(c);
-    }
-    out
-}
-
-/// 一批遠端按鍵照守門結果處理後的樣子
-pub struct Guarded {
-    /// 和傳進來的一一對應：要交出去的內容，None＝這一顆不交
-    pub send: Vec<Option<String>>,
-    /// 有沒有任何一顆被拿掉或改過（要告訴看的那一端）
-    pub stripped: bool,
-    /// 這批之後，上一個收到的是不是一段字（下一批要帶進來）
-    pub after_text: bool,
-}
-
-/// 一批遠端按鍵（內容, 是不是貼上）照守門結果決定每一顆交什麼（純函式）。
-/// MenuKeys 那個選單打任何字游標都會跳回「離開」，緊接的 Enter 就把視窗關掉：字不交、緊跟在字後面的那個 Enter 也不交；
-/// 交出一個 Enter 後畫面就換了，守門一批只看一次畫面，同一批剩下的不交。
-pub fn guard_batch(guard: RemoteGuard, keys: &[(&str, bool)], after_text: bool) -> Guarded {
-    let (mut after_text, mut entered, mut stripped) = (after_text, false, false);
-    let send = keys
-        .iter()
-        .map(|&(d, paste)| {
-            let was_text = std::mem::replace(&mut after_text, paste || crate::launch::term_view::is_text_key(d));
-            let out = match guard {
-                RemoteGuard::Normal => Some(d.to_string()),
-                RemoteGuard::TextOnly => Some(text_only(d)).filter(|s| !s.is_empty()),
-                RemoteGuard::HeldPrompt => None,
-                RemoteGuard::MenuKeys => {
-                    let ok = !entered && !paste && (matches!(d, "\x1b[A" | "\x1b[B") || (d == "\r" && !was_text));
-                    entered |= ok && d == "\r";
-                    ok.then(|| d.to_string())
-                }
-            };
-            stripped |= out.as_deref() != Some(d);
-            out
-        })
-        .collect();
-    Guarded { send, stripped, after_text }
+pub fn remote_guard_of(text: &str) -> RemoteGuard {
+    if super::claude_screen::is_held_message(text) { RemoteGuard::HeldPrompt } else { RemoteGuard::Normal }
 }
 
 /// 想開 mux 但因工作群組關掉的原因（設定頁 term-server-why 講一次，不再由環境變數提醒重複回）

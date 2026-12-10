@@ -2,33 +2,20 @@ use super::*;
 const HELD: &str = include_str!("../../../tests/fixtures/held-message/claude-held-message.txt");
 
 #[test]
-fn 遠端打字_停在外來訊息的確認框就結束_認不出的選單只交文字_其他照常() {
-    assert_eq!(remote_guard_of("claude", HELD), RemoteGuard::HeldPrompt);
-    assert_eq!(remote_guard_of("pi", HELD), RemoteGuard::HeldPrompt, "對任何 CLI 都擋");
-    let theme = include_str!("../../../tests/fixtures/term-screens/claude-firstrun-theme.txt");
-    assert_eq!(remote_guard_of("claude", theme), RemoteGuard::TextOnly, "認不出的選單：只交文字");
-    let perm = include_str!("../../../tests/fixtures/term-screens/claude-permission-bash.txt");
-    assert_eq!(remote_guard_of("claude", perm), RemoteGuard::Normal, "認得的權限框照常（本人在別台打字回答）");
-    let idle = include_str!("../../../tests/fixtures/term-screens/claude-idle-manual-mode.txt");
-    assert_eq!(remote_guard_of("claude", idle), RemoteGuard::Normal);
-    let usage = include_str!("../../../tests/fixtures/term-screens/claude-limit-menu.real.txt").replace("\r\n", "\n");
-    assert_eq!(remote_guard_of("claude", &usage), RemoteGuard::TextOnly, "額度選單（#1512）裡有付費選項：遠端打字只交文字");
-    let plan = include_str!("../../../tests/fixtures/term-screens/claude-plan-approval.txt").replace("\r\n", "\n");
-    assert_eq!(remote_guard_of("claude", &plan), RemoteGuard::TextOnly, "計畫核准（#2439）按錯就直接開始做：遠端打字只交文字");
-}
-
-#[test]
-fn 只交文字_拿掉_enter_方向鍵_tab_esc_和其他控制字元() {
-    assert_eq!(text_only("你好 abc"), "你好 abc");
-    assert_eq!(text_only("\x1b[B\r"), "", "向下鍵加 Enter：放行外來訊息的那兩下，全部拿掉");
-    assert_eq!(text_only("a\x1b[A\x1bOBb\tc\nd\x03e\x1b"), "abcde");
-    assert_eq!(text_only("\x1b[1;5C中"), "中");
-    assert_eq!(text_only("選1號\r"), "選號", "數字拿掉：認不出的選單按數字會直接選取");
-    assert_eq!(text_only("a\x1b]0;偷改標題\x07b"), "ab", "OSC 到 BEL 整段丟掉");
-    assert_eq!(text_only("a\x1b]2;標題\x1b\\b"), "ab", "OSC 到 ST 整段丟掉");
-    assert_eq!(text_only("a\x1bPq#0;1;2\x1b\\b"), "ab", "DCS 整段丟掉");
-    assert_eq!(text_only("a\u{9b}2Jb\x1bcz"), "aJbz", "C1 控制字元拿掉；ESC 加一個字的序列連那個字一起丟");
-    assert_eq!(text_only("甲\r\n乙"), "甲乙");
+fn 遠端打字_只有停在外來訊息的確認框才停手_其他畫面按什麼送什麼() {
+    assert_eq!(remote_guard_of(HELD), RemoteGuard::HeldPrompt);
+    for screen in [
+        include_str!("../../../tests/fixtures/term-screens/claude-firstrun-theme.txt"),
+        include_str!("../../../tests/fixtures/term-screens/claude-permission-bash.txt"),
+        include_str!("../../../tests/fixtures/term-screens/claude-permission-tab-footer.txt"),
+        include_str!("../../../tests/fixtures/term-screens/claude-idle-manual-mode.txt"),
+        include_str!("../../../tests/fixtures/term-screens/claude-limit-menu.real.txt"),
+        include_str!("../../../tests/fixtures/term-screens/claude-plan-approval.txt"),
+        include_str!("../../../tests/fixtures/other-account/claude-other-account-menu.synthetic.txt"),
+        include_str!("../../../tests/fixtures/other-account/claude-other-account-confirm.synthetic.txt"),
+    ] {
+        assert_eq!(remote_guard_of(&screen.replace("\r\n", "\n")), RemoteGuard::Normal, "{screen}");
+    }
 }
 
 #[test]
@@ -100,8 +87,8 @@ fn 守門_外來訊息的送鍵只有兩個本人按下的入口會呼叫_白名
     let mut files = Vec::new();
     rs_files(&root, &mut files);
     assert!(files.len() > 20, "掃得到 src");
-    // launch/ 底下這兩支是 term/tests.rs 用 include! 放進去的測試（同名兩位的權限答覆、選項框），跟 term/ 底下的測試檔一樣放行
-    let tests = ["term_same_name_tests.rs", "term_sensitive_box_tests.rs"].map(|f| root.join("launch").join(f));
+    // launch/ 底下這幾支是 term/tests.rs 用 include! 放進去的測試（同名兩位的權限答覆、選項框、認不出的選單），跟 term/ 底下的測試檔一樣放行
+    let tests = ["term_same_name_tests.rs", "term_sensitive_box_tests.rs", "term_unknown_menu_tests.rs"].map(|f| root.join("launch").join(f));
     let allowed = [root.join("launch").join("term.rs"), root.join("lib.rs"), root.join("view/perm_remote.rs")];
     // launch/term/ 底下是 term.rs 切出來的子模組（含它的測試檔），一併算白名單
     let term_dir = root.join("launch").join("term");

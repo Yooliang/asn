@@ -1,6 +1,6 @@
 // 手機看別台終端時的按鍵列與「複製畫面文字」（#1512 B）。這裡只放純函式與固定字，不碰網路與 Tauri。
 // 按鍵一律走打字的同一條路（remoteInputApi.send，那台交給窗格前照樣重讀畫面）：
-// 停在需要人確認的畫面（認不出的選單、額度選單）時，數字、Enter、方向鍵在那台會被拿掉，不另開繞過檢查的入口。
+// 按什麼送什麼；只有停在外來訊息的確認框時那台不收（#1254、#3279）。
 import { BARE_URL } from '../chat/bare-url.mjs'
 import { stringWidth } from './term-width.mjs'
 
@@ -27,7 +27,7 @@ export const KEYS_TEXT = Object.freeze({
   urlMany: '多個連結',
   urlListAria: n => `開啟連結清單（${n} 個）`,
   urlSheetTitle: '要開哪個連結？',   // 清單抽屜的標題；抽屜的「取消」用共用的 CONFIRM_NO_DEFAULT（lib/core/ui-kit.mjs），不另寫一份
-  // 那台回報：畫面停在需要人確認的地方，這批有東西沒交出去（認不出的選單只交文字；換帳號的選單只交 ↑ ↓ Enter，#2725）
+  // 還沒更新到 #3279 的電腦會回報：這批有東西沒交出去
   dropped: '這個畫面要人確認，剛才有按鍵或文字沒有送出。↑ ↓、Enter 按了沒反應的話，請到那台電腦上處理。',
 })
 
@@ -141,7 +141,7 @@ export function urlRowView(urls) {
 
 // ---- 編號選項偵測（#2738）：按鍵區第二列的數字鈕 ----
 // 和 Rust 端 launch/claude_screen.rs 的 menu_at_bottom／parse_options 同一個思路（只看畫面最底下的區塊、編號從 1 連續、恰好一個游標），
-// 但這裡只決定「要不要多顯示數字鈕」，按下去走原本打字那條路，那台認不出的選單照樣會拿掉數字（dropped 提示不變），所以不必逐條照抄。
+// 但這裡只決定「要不要多顯示數字鈕」，按下去走原本打字那條路，所以不必逐條照抄。
 // 偵測範圍（用 src-tauri/tests/fixtures/term-screens 的真畫面定的，測試見 test/ui/term-keys.test.mjs）：
 //  1. 從畫面最底下往上，先跳過空行、分隔線、「↑ N more lines」、操作提示頁尾（Esc to cancel／Enter to confirm／Enter to select／Enter to continue／ctrl+g to edit）；
 //     頁尾最多 3 行；碰到狀態列字樣（auto mode on、? for shortcuts 等）＝底下還有輸入框，不是在等人選，一律不算。
@@ -162,7 +162,6 @@ const MORE_LINES = /^[↑↓]\s*\d+\s+more\s+lines?$/u
 const MENU_FOOTER_MAX = 3, MENU_MORE_MAX = 2, MENU_WRAP_MAX = 3, MENU_OPTIONS_MAX = 9, NUMBER_KEYS_MAX = 4
 
 export const isRuleRow = t => /^[─━═╌▔▁]/u.test(t) && /[─━═╌▔▁]$/u.test(t) && (t.match(RULE_CHARS) ?? []).length >= 10
-const indentOf = row => row.length - row.trimStart().length
 const isFooterRow = t => FOOTER_PREFIXES.some(p => t.startsWith(p))
 // 頁尾太長折成兩行時，緊接在頁尾行下面、長得像頁尾後半段的那一行也算頁尾（Rust 端 is_footer_continuation 同一條）
 const isFooterWrap = (rows, i) => {
@@ -200,7 +199,7 @@ export function findNumberedOptions(text) {
       if (found[found.length - 1].n === 1) break
       continue
     }
-    if (DIALOGUE_MARK.test(t) || t.startsWith(CURSOR) || (!found.length && indentOf(row) === 0) || ++wraps > MENU_WRAP_MAX) return []
+    if (DIALOGUE_MARK.test(t) || t.startsWith(CURSOR) || ++wraps > MENU_WRAP_MAX) return []
   }
   found.reverse()
   const cursors = found.filter(o => o.cursor)
