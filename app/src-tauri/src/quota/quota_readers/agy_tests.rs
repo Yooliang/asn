@@ -85,8 +85,8 @@ fn agy_可用夥伴的判斷() {
 }
 
 const AGY_USAGE: &str = r#"{"status":"SUCCESS","command":{"name":"usage","data":{"groups":[
-  {"name":"Gemini Models","buckets":[{"id":"gemini-weekly","window":"weekly","remaining_fraction":0.5,"reset_time":"2030-01-02T00:00:00Z"},
-    {"id":"gemini-5h","window":"5h","remaining_fraction":0.8,"reset_time":"2030-01-01T00:00:00Z"}]},
+  {"name":"Gemini Models","buckets":[{"id":"gemini-weekly","window":"weekly","remaining_fraction":0.5,"reset_time":"2026-10-29T07:33:20Z"},
+    {"id":"gemini-5h","window":"5h","remaining_fraction":0.8,"reset_time":"2026-10-26T10:33:20Z"}]},
   {"name":"Claude and GPT models","buckets":[{"id":"3p-5h","window":"5h","remaining_fraction":0.1}]}]}}}"#;
 
 const AGY_LOG: &str = "W1210 rpcs_plugin_auth.go:110] cannot get the signed-in user: You are not logged into Antigravity.
