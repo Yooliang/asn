@@ -58,6 +58,7 @@ const PENDING_JSON: &[(&str, usize)] = &[
     // ---- #2232 B 擴大規則（檔名常數、File::open／fs::read／rename 等）新掃出的命中；逐一看過都是狀態／佇列／憑證／標記檔，沒有「設定類該走共用層卻沒走」的，所以沒有「待搬」項 ----
     ("bridge/core/outbox.rs", 1),         // OUTBOX_FILE reply-outbox.json：待重送的回信佇列（丙組）。實際計到的只有 1 處：load_with 裡「改名失敗」那句 log 訊息用到 OUTBOX_FILE，且緊鄰標記檔的 read_to_string；真正讀寫寄件匣的地方是用 file 變數（先 join(OUTBOX_FILE) 再傳），守門追不到（已知限制 7）
     ("bridge/core/upstream_retry.rs", 1), // RETRY_FILE retry-pending.json：上游重試佇列（丙組）
+    ("bridge/core/typed_mail.rs", 1),
     ("bridge/engines/partner_queue.rs", 1), // PARTNERS_FILE acp-partners.json：ACP 夥伴的登記狀態（丙組）
     ("bridge/forward_gate.rs", 1),        // INFLIGHT_FILE forward-inflight.json：轉交進行中的標記（狀態）
     ("vendors/claude/claude_accounts/switching.rs", 2),  // 讀寫 Claude 的 .credentials.json／.claude.json（外部程式的檔）與帳號庫的 account.json／憑證備份（憑證類，明確不搬進設定層；以前檔名在常數裡掃不到）。claude_accounts.rs 切檔前合計 9 處；切檔後檔名常數（CRED、FRAG 等）留在 claude_accounts.rs、用到的地方在子模組，守門的常數追蹤只看同一支檔，所以只剩這 2 處直接寫檔名的算得到（已知限制 7）
