@@ -17,12 +17,16 @@ export const TRANSPORT_METHODS = Object.freeze({
   site: ['siteReleases'],   // 版本紀錄（#3185 4-5b）：兩邊都送 site_releases
 })
 
+export const DESKTOP_ONLY_METHODS = Object.freeze({
+  launchSetup: ['cliDetect', 'cliStatus', 'cliInstall', 'launchPrefsGet', 'launchPrefsSet', 'launchCwdCandidates', 'launchCwdBrowse', 'launchCwdRemove'],
+})
+
 /**
  * 各種傳輸的實作。手機看別台的畫面與打字，發起之前要先過本人確認（生物辨識，mobile-remote-view.mjs），這是兩邊唯一刻意的差別，
  * 方法名與送出的指令一致。web 先留空：階段 6（#1751）才補。
  */
 export const DEFAULT_IMPLS = Object.freeze({
-  desktop: Object.freeze({ relay: desktopRelay, remoteView: remoteViewApi, remoteInput: remoteInputApi, partnerOps: desktopRelay, launch: desktopRelay, models: desktopRelay, site: siteApi }),
+  desktop: Object.freeze({ relay: desktopRelay, remoteView: remoteViewApi, remoteInput: remoteInputApi, partnerOps: desktopRelay, launch: desktopRelay, models: desktopRelay, site: siteApi, desktopOnly: Object.freeze({ launchSetup: desktopRelay }) }),
   phone: Object.freeze({ relay: mobileRelayApi, remoteView: mobileRemoteViewApi, remoteInput: mobileRemoteInputApi, partnerOps: mobileOpsApi, launch: mobileLaunchApi, models: mobileModelsApi, site: siteApi }),
   web: null,
 })
@@ -47,6 +51,13 @@ export function transportsFor(caps, impls = DEFAULT_IMPLS) {
   const set = impls[kind]
   if (!set) throw new Error(`這個平台（${kind}）的傳輸還沒做，現在只有電腦與手機`)
   const miss = missingMethods(set)
+  if (kind === 'desktop') miss.push(...missingDesktopOnly(set))
   if (miss.length) throw new Error(`${kind} 傳輸缺少方法：${miss.join('、')}`)
-  return { kind, relay: set.relay, remoteView: set.remoteView, remoteInput: set.remoteInput, partnerOps: set.partnerOps, launch: set.launch, models: set.models, site: set.site }
+  return { kind, relay: set.relay, remoteView: set.remoteView, remoteInput: set.remoteInput, partnerOps: set.partnerOps, launch: set.launch, models: set.models, site: set.site, desktopOnly: kind === 'desktop' ? set.desktopOnly : null }
+}
+
+export function missingDesktopOnly(set) {
+  const out = []
+  for (const [group, names] of Object.entries(DESKTOP_ONLY_METHODS)) for (const n of names) if (typeof set?.desktopOnly?.[group]?.[n] !== 'function') out.push(`desktopOnly.${group}.${n}`)
+  return out
 }

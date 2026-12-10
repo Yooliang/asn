@@ -80,7 +80,7 @@ test('接線：list.js 的三個動作走後端指令、失敗原文進 log 並�
   assert.match(js, /case 'launch-cwd-add': await addLaunchCwd\(\); break/)
   assert.match(js, /case 'launch-cwd-remove': await removeLaunchCwd\(String\(value \?\? ''\)\); break/)
   assert.match(js, /case 'launch-cwd-suggest': await addSuggestedCwd\(String\(value \?\? ''\)\); break/)
-  assert.match(js, /launchPrefs\.cwdAllow = await transport\.launchCwdRemove\(p\)/)
+  assert.match(js, /launchPrefs\.cwdAllow = await launchSetupApi\.launchCwdRemove\(p\)/)
   assert.match(js, /launchCwdMsg\.value = `移除沒有成功：/)
   assert.match(js, /launchCwdMsg\.value = `加入資料夾沒有成功：/)
   assert.match(js, /console\.info\('\[ASN\] 移除工作資料夾'/)

@@ -37,13 +37,6 @@
       "(bare)": 1
     },
     "pages/list/launch-state.mjs": {
-      "cliDetect": 1,
-      "cliInstall": 1,
-      "cliStatus": 1,
-      "launchCwdBrowse": 1,
-      "launchCwdRemove": 1,
-      "launchPrefsGet": 1,
-      "launchPrefsSet": 2,
       "piSetupStatus": 1
     },
     "pages/list/list.html": {
@@ -56,8 +49,6 @@
       "piSetupRemove": 1
     },
     "pages/list/partner-dialog.mjs": {
-      "launchCwdBrowse": 1,
-      "launchCwdCandidates": 1,
       "piModels": 1,
       "piProviders": 1
     },
