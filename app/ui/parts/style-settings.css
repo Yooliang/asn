@@ -46,6 +46,10 @@
 .launch-set .set-adv>summary{font-size:13px;font-weight:700;color:var(--title-fg);margin:8px 0}
 /* 設定「設備與帳號」：設備頁籤 → 廠商卡片 → 帳號列（只用上面的 CSS 變數，深色時跟著變） */
 .dv-set{display:flex;flex-direction:column;gap:12px;min-width:0}
+.dv-set>.dv-list{container-type:inline-size}
+@container (max-width:240px){.dv-row{flex-wrap:wrap}.dv-row>.dv-row-go{flex:1 1 calc(100% - 48px)}.dv-row>.asn-btn{margin:0 0 8px auto}}
+.av-set{container-type:inline-size}
+@container (max-width:240px){.av-set .av-row,.av-set .avs-row{flex-wrap:wrap}.av-set .avs-row>.avs-tx{flex:1 1 6em;flex-wrap:wrap;column-gap:10px}.av-set .avs-row>.asn-btn{margin-left:auto}}
 .dv-acctnotes{display:flex;flex-direction:column;gap:var(--sp-1)}
 .dv-acctnotes:empty{display:none}
 .dv-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}

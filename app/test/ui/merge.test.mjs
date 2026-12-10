@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { splitTabs } from '../../ui/lib/settings/panels.mjs'
-import { DEFAULT_LOOK, DEFAULT_SIZE, closeTab, foldArrow, hasSideCol, isCollapsed, msgLayout, normalizeBubble, normalizeDpMode, normalizeLook, normalizeMode, normalizeSize, normalizeToolbar, openTab, paneClasses, SINGLE_PANE_BELOW, SIDE_FOLD_BELOW, SIDE_FOLD_LOCK_TIP, SIDE_OPEN_W, SIDE_FOLDED_W, LIST_PANE_W, autoFoldSide, sideAutoFolded, singlePane, sideOf, switchMode, tabVisible, toggleCollapsed } from '../../ui/lib/roster/merge.mjs'
+import { DEFAULT_LOOK, DEFAULT_SIZE, MIN_SIZE, closeTab, foldArrow, hasSideCol, isCollapsed, msgLayout, normalizeBubble, normalizeDpMode, normalizeLook, normalizeMode, normalizeSize, normalizeToolbar, openTab, paneClasses, SINGLE_PANE_BELOW, SIDE_FOLD_BELOW, SIDE_FOLD_LOCK_TIP, SIDE_OPEN_W, SIDE_FOLDED_W, LIST_PANE_W, autoFoldSide, sideAutoFolded, singlePane, sideOf, switchMode, tabVisible, toggleCollapsed } from '../../ui/lib/roster/merge.mjs'
 import { styleCss } from '../helpers/ui-css.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 const UI = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..', 'ui')
@@ -76,7 +76,18 @@ test('視窗大小：整合視窗預設 900×640；存檔壞掉／太小／不�
   for (const bad of [{ w: 'x', h: 600 }, { w: 100, h: 100 }, { w: 99999, h: 700 }, { w: NaN, h: 700 }, null, 5]) assert.deepEqual(normalizeSize(bad, 'merged'), { w: 900, h: 640 }, JSON.stringify(bad))
   assert.deepEqual(normalizeSize({ w: 1100.4, h: 700.6 }, 'merged'), { w: 1100, h: 701 })
   assert.deepEqual(normalizeSize({ w: 400, h: 700 }, 'split'), { w: 400, h: 700 })
-  assert.deepEqual(normalizeSize({ w: 400, h: 700 }, 'merged'), { w: 900, h: 640 }, '整合視窗窄於 720 的值不採用')
+  assert.deepEqual(normalizeSize({ w: 359, h: 700 }, 'merged'), { w: 900, h: 640 }, '整合視窗窄於 360 的值不採用')
+})
+
+test('整合視窗拉得到窄版：最小寬度低於窄版門檻、窄的大小記得住、電腦端和畫面用同一組數字', () => {
+  assert.ok(MIN_SIZE.merged.w < SINGLE_PANE_BELOW, `最小寬度 ${MIN_SIZE.merged.w} 要小於窄版門檻 ${SINGLE_PANE_BELOW}`)
+  assert.equal(MIN_SIZE.merged.w, 360)
+  assert.deepEqual(normalizeSize({ w: 360, h: 640 }, 'merged'), { w: 360, h: 640 })
+  assert.equal(singlePane({ mode: 'merged', width: MIN_SIZE.merged.w, hasTabs: false, showList: false }), 'list')
+  const rust = fs.readFileSync(path.join(UI, '..', 'src-tauri', 'src', 'shell', 'wins.rs'), 'utf8')
+  const m = rust.match(/let \(mw, mh\) = if merged \{ \(([\d.]+), ([\d.]+)\) \} else \{ \(([\d.]+), ([\d.]+)\) \};/)
+  assert.ok(m, '找不到 main_layout 的最小尺寸那一行')
+  assert.deepEqual(m.slice(1).map(Number), [MIN_SIZE.merged.w, MIN_SIZE.merged.h, MIN_SIZE.split.w, MIN_SIZE.split.h])
 })
 
 test('三個外觀設定的預設值：視窗模式分離、頭像模式左、文字底色透明、側欄展開；壞值一律退回預設', () => {

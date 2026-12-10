@@ -6,7 +6,7 @@ export const normalizeMode = v => (v === 'merged' ? 'merged' : 'split')
 
 // ---------- 視窗大小 ----------
 export const DEFAULT_SIZE = { split: { w: 360, h: 660 }, merged: { w: 900, h: 640 } }
-export const MIN_SIZE = { split: { w: 280, h: 420 }, merged: { w: 720, h: 480 } }
+export const MIN_SIZE = { split: { w: 280, h: 420 }, merged: { w: 360, h: 480 } }
 const MAX_SIDE = 8000
 // 讀回存檔的大小：不是數字、小於該模式的最小值或大到離譜就用預設（壞檔不會把視窗變成 1 像素）
 export function normalizeSize(raw, mode) {
