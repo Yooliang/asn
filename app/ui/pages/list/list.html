@@ -199,6 +199,10 @@
           <button class="rooms-retry" type="button" v-if="hub.st.err" @click="refreshRooms()">重試</button>
           <p class="gl-empty-hint" v-if="!roomRows.length && !hub.st.err && !chatQuery.trim()">要和好幾位一起聊，可以建立群組，或貼上別人給你的邀請連結加入。</p>
         </div>
+        <section class="m-pgin m-chat" aria-label="通知" v-else-if="tab === 'notice' && paneOnly !== ''">
+          <asn-notice-page :rows="localNotices" :confirm="localConfirm" :chat="narrowNotice.chat" :me="me" :log="narrowNotice.log" :friend-av="narrowNotice.chat ? avOf(narrowNotice.chat) : ''" :me-av="meAv" :pane="narrowNotice.pane" :photo-api="photoApi" :hint-names="friends" :load-older="loadOlder" :gos="narrowNotice.gos"
+            @action="askLocalNotice" @dismiss="dismissLocalNotice" @yes="confirmLocalNotice" @no="cancelLocalNotice" @go="goNotice"></asn-notice-page>
+        </section>
         <div class="list notice-list" v-else-if="tab === 'notice'">
           <asn-notice-list :rows="localNotices" :confirm="localConfirm" @action="askLocalNotice" @dismiss="dismissLocalNotice" @yes="confirmLocalNotice" @no="cancelLocalNotice"></asn-notice-list>
           <div class="nt-chips" role="group" aria-label="通知分類">

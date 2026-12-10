@@ -46,6 +46,7 @@ import { groupHeading, statusNote } from '../../lib/roster/tabs.mjs'
 import { nameplateView } from '../../lib/chat/actionbar.mjs'
 import { AsnNoticeList } from '../../lib/notice/notice-local.mjs'
 import { REPLACE_TEXT } from '../../lib/device/device-replace.mjs'
+import { AsnNoticePage } from '../../parts/notice-page.mjs'
 import { emo, plain } from '../../lib/chat/text.mjs'
 import { headTone } from '../../lib/call/head-tone.mjs'
 import { UNREAD_GROUP_KEY, UNREAD_GROUP_LABEL } from '../../lib/roster/recent.mjs'
@@ -320,6 +321,7 @@ app.component('chat-pane', ChatPane)
 app.component('asn-avatar', AsnAvatar)
 app.component('pin-dot', PinDot)
 app.component('asn-notice-list', AsnNoticeList)   // 通知分頁最上面的本機通知（還沒更新的電腦上的夥伴）
+app.component('asn-notice-page', AsnNoticePage)
 app.component('new-guide-card', NewGuideCard)
 app.component('group-sheet', GroupSheet)
 app.component('usage-sheet', UsageSheet)

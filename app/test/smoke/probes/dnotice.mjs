@@ -20,6 +20,24 @@ export const dnoticeProbeSource = ({ dnotice }) => `(async () => {
   if (document.querySelector('.rail .rtab-notice, .rail .rtab-groups')) return { ok: false, why: '左邊直排頁籤還有通知或群組' };
   if ([...document.querySelectorAll('.content .buddy')].some(b => b.textContent.trim().startsWith('通知'))) return { ok: false, why: '名單裡還有「通知」' };
   bell.click(); await sleep(300);
+  if (mode === 'narrow') {
+    const list = document.querySelector('.shell > .list-pane');
+    const page = () => list.querySelector('.content .m-chat');
+    const bubbles = () => [...page().querySelectorAll('.msg .m-body')];
+    for (let i = 0; i < 40 && !(page() && bubbles().length >= 4 && badge() === ''); i++) await sleep(100);
+    if (!listShown(list) || !shown(page())) return { ok: false, why: '窄視窗的通知分頁應該是整頁的手機通知頁' };
+    if (page().querySelector('.m-chathead .m-title')?.textContent.trim() !== '通知') return { ok: false, why: '通知頁標題列應寫「通知」' };
+    if (document.querySelector('.notice-list, .nt-row, .nt-chip, .notice-pane')) return { ok: false, why: '窄視窗不該再有電腦版的通知清單、分類或右邊內容' };
+    if (bubbles().length !== 4) return { ok: false, why: '通知頁應有 4 則氣泡，實際 ' + bubbles().length };
+    if (page().querySelector('.msg .m-body b') || !page().textContent.includes('<b>不認得</b>')) return { ok: false, why: '通知內容沒有用純文字顯示' };
+    if (page().querySelector('textarea, .compose-row')) return { ok: false, why: '通知頁不該有輸入列' };
+    if (document.getElementById('narrow-phone-css').media !== 'all') return { ok: false, why: '通知頁沒有啟用手機樣式' };
+    if (badge() !== '') return { ok: false, why: '看過通知頁後未讀數應清掉，實際：' + badge() };
+    if (!noScroll()) return { ok: false, why: '通知頁出現橫向捲動' };
+    document.querySelector('.top-tabs .ttab-partners').click(); await sleep(400);
+    if (page() || !listShown(list)) return { ok: false, why: '換到「夥伴」後通知頁應收起' };
+    return noScroll() ? { ok: true, why: '' } : { ok: false, why: '換分頁後出現橫向捲動' };
+  }
   const rows = [...document.querySelectorAll('.notice-list .nt-row')];
   if (rows.length !== 4) return { ok: false, why: '通知清單應有 4 則，實際 ' + rows.length };
   const chips = [...document.querySelectorAll('.notice-list .nt-chip')].map(e => e.textContent.trim()).join('／');
@@ -54,17 +72,6 @@ export const dnoticeProbeSource = ({ dnotice }) => `(async () => {
   if (pane.querySelector('textarea, .compose-row')) return { ok: false, why: '通知內容不該有輸入列' };
   if (document.querySelector('.chat-stack .compose-row')) return { ok: false, why: '通知被開成一般對話分頁' };
   if (badge() !== '3') return { ok: false, why: '點開一則後未讀數應剩 3，實際：' + (badge() || '沒有') };
-  if (mode === 'narrow') {
-    const list = document.querySelector('.shell > .list-pane');
-    if (listShown(list)) return { ok: false, why: '窄視窗點開通知後應只顯示右邊' };   // 名單窗格上方的四個大分頁會留著（階段 3a），所以看名單本身
-    const back = document.querySelector('.chat-area .pane-back');
-    if (!shown(back) || back.textContent.replace(/\\s+/g, '') !== '‹通知') return { ok: false, why: '返回鈕應寫「‹ 通知」，實際：' + (back ? back.textContent.trim() : '沒有') };
-    back.click(); await sleep(400);
-    if (!listShown(list) || !document.querySelector('.notice-list')) return { ok: false, why: '按返回後應回到通知清單' };
-    if (!noScroll()) return { ok: false, why: '通知清單單獨顯示時出現橫向捲動' };
-    document.querySelector('.notice-list .nt-row').click(); await sleep(400);
-    if (listShown(list) || !shown(document.querySelector('.notice-pane'))) return { ok: false, why: '再點一次應切回右邊的通知內容' };
-  }
   return noScroll() ? { ok: true, why: '' } : { ok: false, why: '點開後出現橫向捲動：' + document.documentElement.scrollWidth };
 })()`
 
