@@ -9,6 +9,20 @@ import { attachTermCopy, copyNoteInto, drawUnlessSelecting } from './term-copy.m
 import { createCursorFollow, cursorScrollTop } from './term-cursor.mjs'
 const { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } = globalThis.Vue ?? {}
 
+export function useScreenGrant({ api, shown, friendId }) {
+  const { watch, onMounted, onBeforeUnmount } = globalThis.Vue
+  const revoke = () => {
+    const a = api()
+    if (typeof a?.revoke !== 'function') return
+    void Promise.resolve(a.revoke()).catch(e => console.info('[ASN] 撤銷終端授權沒送到', String(e?.message ?? e)))
+  }
+  const onHidden = () => { if (document.visibilityState === 'hidden') revoke() }
+  watch(shown, on => { if (!on) revoke() })
+  watch(friendId, () => revoke())
+  onMounted(() => document.addEventListener('visibilitychange', onHidden))
+  onBeforeUnmount(() => { document.removeEventListener('visibilitychange', onHidden); revoke() })
+}
+
 // 第 2 格的字和本機終端一樣（#1029 前是「看畫面」）
 export const REMOTE_LABEL = '終端'
 export const REMOTE_TIP = '看這位夥伴在那台電腦上的終端（再按一次回到訊息）'
@@ -237,6 +251,7 @@ export const RemoteView = {
         warnTimer = setTimeout(() => { soon.value = true }, Math.max(0, left))
       } catch (e) {
         if (!wanted()) return   // 已經作廢的那一次：不管結果是什麼都不動畫面
+        if (e?.code === 'cancel') console.info('[ASN] 看別台畫面沒有完成本人驗證')
         if (e?.code === 'cancel') { cleanup(); emit('cancel'); return }   // 什麼都沒送，也不留錯誤
         console.info('[ASN] 看別台畫面沒有開始', String(e?.message ?? e))
         finish(startError(e))

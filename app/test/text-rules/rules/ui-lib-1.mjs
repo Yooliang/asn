@@ -191,8 +191,8 @@ export default {
     { op: 'notMatch', pat: /\.\.\.remoteViewApi/, why: '守門：手機頁不准直接用電腦版的 remoteViewApi（會跳過生物辨識）；只能用 mobileRemoteViewApi', from: 'mobile-term-view.test.mjs:231', msg: '不能整包展開電腦版的介面（會帶進電腦版的 start）' },
     { op: 'notMatch', pat: /start:\s*remoteInputApi\.start/, why: '守門：手機頁不准直接用電腦版的 remoteViewApi（會跳過生物辨識）；只能用 mobileRemoteViewApi', from: 'mobile-term-view.test.mjs:232', msg: '打字的發起也不能是電腦版的 start' },
     { op: 'notMatch', pat: /\.\.\.remoteInputApi/, why: '守門：手機頁不准直接用電腦版的 remoteViewApi（會跳過生物辨識）；只能用 mobileRemoteViewApi', from: 'mobile-term-view.test.mjs:233', msg: '不能整包展開電腦版的打字介面' },
-    { op: 'match', pat: /const r = await confirm\(\)\s+if \(typeof opts\?\.wanted === 'function' && !opts\.wanted\(\)\) throw [^\n]+\s+if \(r === 'ok'\) return api\.start\(toNode, partner, machine\)/, why: '守門：手機頁不准直接用電腦版的 remoteViewApi（會跳過生物辨識）；只能用 mobileRemoteViewApi', from: 'mobile-term-view.test.mjs:245', msg: '發起前一定先本人確認；確認回來時那一次已作廢就不送；ok 才送' },
-    { op: 'match', pat: /confirm = \(\) => confirmViewer\(\)/, why: '守門：手機頁不准直接用電腦版的 remoteViewApi（會跳過生物辨識）；只能用 mobileRemoteViewApi', from: 'mobile-term-view.test.mjs:246', msg: '預設的確認就是 PR③ 的 confirmViewer' },
+    { op: 'match', pat: /const r = await confirm\(challenge\)\s+if \(!wanted\(\)\) throw [^\n]+\s+if \(r === 'ok'\) return api\.startView\(toNode, partner, machine, challenge\)/, why: '守門：手機頁不准直接用電腦版的 remoteViewApi（會跳過生物辨識）；只能用 mobileRemoteViewApi', from: 'mobile-term-view.test.mjs:245', msg: '發起前一定先本人確認；確認回來時那一次已作廢就不送；ok 才送' },
+    { op: 'match', pat: /makeMobileRemoteViewApi\(\{ confirm = challenge => confirmWithToken\(challenge\)/, why: '守門：手機頁不准直接用電腦版的 remoteViewApi（會跳過生物辨識）；只能用 mobileRemoteViewApi', from: 'mobile-term-view.test.mjs:246', msg: '預設的確認是帶憑證的那一種' },
   ],
   'app/ui/lib/mobile/mobile.mjs': [
     { op: 'match', pat: /DEFAULT_PREFS = \{[^}]*push: true/, why: '設定頁（PR④）：開關接到 prefs.push 與同步；預設開；沒有 Firebase 整列不顯示', from: 'android-push.test.mjs:156', lf: true },

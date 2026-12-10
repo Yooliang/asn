@@ -23,7 +23,7 @@ import { stripSlashComments, stripSqlComments, stripHtmlComments } from '../help
 import { BLOCKS, MIGRATIONS, EXEMPT_OLD_MIGRATION, blockOf, isScanned, sourcesOf, scanSources, readRepo, readMigrations, migrationsAt } from '../helpers/name-key-scan.mjs'
 import {
   applyNotPartner, checkNotPartner, countBlock, diffRules, overMessage, underMessage, shrinkRules, shrinkNotPartner,
-  rulesGrowth, grownRows, growthMessage, notPartnerGrowth, serializeBlock, serializeNotPartner, applyPending, pendingGrowth, lagging,
+  rulesGrowth, grownRows, growthMessage, notPartnerGrowth, serializeBlock, serializeNotPartner, applyPending, pendingGrowth, lagging, APPROVED_HITS,
 } from '../helpers/name-key-compare.mjs'
 import { growthSinceBase } from '../helpers/name-key-base.mjs'
 import { ALLOWED_ENTRIES, checkEntries, entriesChanges, callRows, diffCalls } from '../helpers/name-key-entries.mjs'
@@ -47,10 +47,10 @@ const base = resolveBaseRef(root)
 const baseMigrations = base.ref ? migrationsAt(REPO, base.ref) : null
 const sources = readRepo(REPO, entries, { baseMigrations })
 const scan = scanSources(sources, entries, { baseMigrations })
-const named = applyNotPartner(scan.hits, notPartner.entries)
-const stale = named.stale
+const named = applyNotPartner(scan.hits, notPartner.entries), allowed = applyNotPartner(named.rest, APPROVED_HITS)
+const stale = [...named.stale, ...allowed.stale]
 const readBaseline = () => Object.fromEntries(BLOCKS.map(b => [b, hasFile(`${b}.json`) ? readJson(`${b}.json`) : { rules: {} }]))
-const { rest, errors: allowanceErrors, lag: allowanceLag } = applyAllowances(redefine.entries, named.rest,
+const { rest, errors: allowanceErrors, lag: allowanceLag } = applyAllowances(redefine.entries, allowed.rest,
   { migrations: readMigrations(REPO), sources, cutoff: entries.migrationCutoff, baseline: readBaseline() })
 
 // 「少了」：PR 與本機紅，推 main 只警告

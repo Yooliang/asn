@@ -48,8 +48,8 @@ test('mobileRemoteInputApi：先看指紋確認過、再要一次性憑證、本
   assert.deepEqual(await ok.api.start('H', '小乙', '家用機'), { id: 'i1', expires_s: 1 })
   await ok.api.start('H', '小乙', '')
   assert.deepEqual(ok.calls, [
-    ['android_known_list', undefined], ['android_known_token', { action: 'input', node: 'H' }], ['term_view_remote_start', { toNode: 'H', partner: '小乙', machine: '家用機', scope: 'input', challenge: TOKEN }],
-    ['android_known_list', undefined], ['android_known_token', { action: 'input', node: 'H' }], ['term_view_remote_start', { toNode: 'H', partner: '小乙', machine: null, scope: 'input', challenge: TOKEN }],
+    ['android_known_list', undefined], ['term_view_remote_granted', { toNode: 'H', partner: '小乙' }], ['android_known_token', { action: 'input', node: 'H' }], ['term_view_remote_start', { toNode: 'H', partner: '小乙', machine: '家用機', scope: 'input', challenge: TOKEN }],
+    ['android_known_list', undefined], ['term_view_remote_granted', { toNode: 'H', partner: '小乙' }], ['android_known_token', { action: 'input', node: 'H' }], ['term_view_remote_start', { toNode: 'H', partner: '小乙', machine: null, scope: 'input', challenge: TOKEN }],
   ])
   assert.deepEqual(ok.asks, [TOKEN, TOKEN], '每次都重新要憑證、重新驗證本人，驗證拿的是 Rust 發的憑證')
   await ok.api.send('i1', 'ls\r', false)
@@ -83,7 +83,7 @@ test('mobileRemoteInputApi：先看指紋確認過、再要一次性憑證、本
   current = false
   answer('ok')
   await assert.rejects(p, e => e.code === CANCELLED)
-  assert.deepEqual(rust.calls.map(c => c[0]), ['android_known_list', 'android_known_token'], '作廢的那一次就算回 ok 也不發起')
+  assert.deepEqual(rust.calls.map(c => c[0]), ['android_known_list', 'term_view_remote_granted', 'android_known_token'], '作廢的那一次就算回 ok 也不發起')
   // 本人驗證沒回來之前，一定還沒發起
   const order = []
   let ans2
@@ -91,10 +91,10 @@ test('mobileRemoteInputApi：先看指紋確認過、再要一次性憑證、本
   const seq = makeMobileRemoteInputApi({ confirm: () => { order.push('confirm'); return new Promise(r => { ans2 = r }) }, invoke: async (cmd, a) => { order.push(cmd); return r2.invoke(cmd, a) } })
   const q = seq.start('H', '小乙', '家用機')
   await new Promise(r => setTimeout(r, 10))
-  assert.deepEqual(order, ['android_known_list', 'android_known_token', 'confirm'], '驗證還沒回來：不發起')
+  assert.deepEqual(order, ['android_known_list', 'term_view_remote_granted', 'android_known_token', 'confirm'], '驗證還沒回來：不發起')
   ans2('ok')
   await q
-  assert.deepEqual(order, ['android_known_list', 'android_known_token', 'confirm', 'term_view_remote_start'])
+  assert.deepEqual(order, ['android_known_list', 'term_view_remote_granted', 'android_known_token', 'confirm', 'term_view_remote_start'])
   // 打字元件把「這一次還算不算數」交給 start
   assert.match(read('../../ui/lib/term/term-remote-input.mjs'), /props\.api\.start\(props\.node, props\.name, props\.machine, \{ wanted: current \}\)/)   // current＝還在、沒被收掉、沒被重新發起、active 還是 true（#1760）
 })
@@ -117,7 +117,7 @@ test('mobileRemoteInputApi：指紋還沒確認過的電腦，直接講怎麼做
   const rust = fakeRust({ peers: null })
   const api = makeMobileRemoteInputApi({ confirm: async () => 'ok', invoke: rust.invoke })
   await api.start('H', '小乙', '家用機')
-  assert.deepEqual(rust.calls.map(c => c[0]), ['android_known_list', 'android_known_token', 'term_view_remote_start'])
+  assert.deepEqual(rust.calls.map(c => c[0]), ['android_known_list', 'term_view_remote_granted', 'android_known_token', 'term_view_remote_start'])
 })
 
 test('chatpane：切換鈕只在手機且看得到時出現，字與電腦版同一份', () => {
@@ -174,19 +174,26 @@ test('冒煙情境：五個手機看終端情境帶齊假指令與假的本人�
   assert.equal(tableFor(SCENARIOS.find(s => s.name === 'm-term-view-nolock')).__confirmViewer, 'no_lock')
 })
 
-test('mobileRemoteViewApi：每次發起都先本人確認；ok 才送 start，cancel／no_lock 什麼都不送', async () => {
+const viewRust = calls => async (cmd, args) => {
+  if (cmd === 'android_known_token') return TOKEN
+  if (cmd === 'term_view_remote_granted') return false
+  calls.push([cmd, args])
+  return { id: 'v1', expires_s: 1 }
+}
+
+test('mobileRemoteViewApi：沒有本次畫面授權時，發起都先本人確認；ok 才帶憑證送 start，cancel／no_lock 什麼都不送', async () => {
   const { makeMobileRemoteViewApi, CANCELLED } = await import('../../ui/lib/mobile/mobile-remote-view.mjs')
   const { NO_LOCK_TEXT } = await import('../../ui/lib/mobile/mobile-confirm.mjs')
   const run = async results => {
     const calls = [], asks = []
-    const api = makeMobileRemoteViewApi({ confirm: async () => { asks.push(1); return results.shift() }, invoke: async (cmd, args) => { calls.push([cmd, args]); return { id: 'v1', expires_s: 1 } } })
+    const api = makeMobileRemoteViewApi({ confirm: async c => { asks.push(c); return results.shift() }, invoke: viewRust(calls) })
     return { api, calls, asks }
   }
   const ok = await run(['ok', 'ok'])
   assert.deepEqual(await ok.api.start('H', '小乙', '家用機'), { id: 'v1', expires_s: 1 })
   await ok.api.start('H', '小乙', '')
-  assert.deepEqual(ok.calls, [['term_view_remote_start', { toNode: 'H', partner: '小乙', machine: '家用機' }], ['term_view_remote_start', { toNode: 'H', partner: '小乙', machine: null }]])
-  assert.equal(ok.asks.length, 2, '每次都重新確認，不記住上一次')
+  assert.deepEqual(ok.calls, [['term_view_remote_start', { toNode: 'H', partner: '小乙', machine: '家用機', challenge: TOKEN }], ['term_view_remote_start', { toNode: 'H', partner: '小乙', machine: null, challenge: TOKEN }]])
+  assert.deepEqual(ok.asks, [TOKEN, TOKEN], 'Rust 說沒有授權就重新確認，網頁自己不記')
   const cancel = await run(['cancel'])
   await assert.rejects(cancel.api.start('H', '小乙'), e => e.code === CANCELLED && e.message === '')
   assert.deepEqual(cancel.calls, [], '取消：什麼都不送')
@@ -233,7 +240,10 @@ test('守門：手機頁不准直接用電腦版的 remoteViewApi（會跳過生
   assert.ok(order.every(i => i > 0) && order.every((x, i) => i === 0 || order[i - 1] < x), '順序：列表 → 憑證 → 本人驗證 → 帶憑證發起：' + order)
   assert.ok(inputApi.indexOf('if (!wanted()) throw cancelled()', inputApi.indexOf('await confirm(challenge)')) > 0, '驗證回來時那一次已作廢就不發起')
   assert.match(inputApi, /confirm = challenge => confirmWithToken\(challenge\)/, '預設的本人驗證是帶憑證的那一種')
-  assert.equal((inputApi.match(/api\.start(Input)?\(/g) || []).length, 1)
+  assert.deepEqual(inputApi.match(/[^\n]*api\.start(Input)?\([^\n]*/g).map(l => l.trim()), [
+    'if (granted === true) return api.startInput(toNode, partner, machine)',
+    "if (r === 'ok') return api.startInput(toNode, partner, machine, challenge)",
+  ], '只有兩條路能發起：Rust 說有本次畫面授權，或本人剛驗證過')
   // 指令名與參數形狀在出口（lib/core/tauri.mjs，#2106 ③）：打字的發起帶 scope 與憑證
 })
 
@@ -241,15 +251,17 @@ test('確認還在等時切回訊息（那一次作廢），之後才回 ok：�
   const { makeMobileRemoteViewApi, CANCELLED } = await import('../../ui/lib/mobile/mobile-remote-view.mjs')
   const calls = []
   let answer
-  const api = makeMobileRemoteViewApi({ confirm: () => new Promise(r => { answer = r }), invoke: async (cmd, args) => { calls.push([cmd, args]); return { id: 'v1', expires_s: 1 } } })
+  const api = makeMobileRemoteViewApi({ confirm: () => new Promise(r => { answer = r }), invoke: viewRust(calls) })
   let current = true
   const p = api.start('H', '小乙', '家用機', { wanted: () => current })
+  await new Promise(r => setTimeout(r, 10))
   current = false   // 本人切回「訊息」：這一格收掉、序號作廢
   answer('ok')      // 確認很晚才回來
   await assert.rejects(p, e => e.code === CANCELLED)
   assert.deepEqual(calls, [], '作廢的那一次就算回 ok 也不送 start')
   // 重新發起的新一次照常
   const q = api.start('H', '小乙', '家用機', { wanted: () => true })
+  await new Promise(r => setTimeout(r, 10))
   answer('ok')
   assert.deepEqual(await q, { id: 'v1', expires_s: 1 })
   assert.deepEqual(calls.map(c => c[0]), ['term_view_remote_start'])

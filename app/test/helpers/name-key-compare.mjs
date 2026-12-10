@@ -21,6 +21,17 @@ export function applyNotPartner(hits, entries) {
   return { rest, stale, used: entries.map((e, i) => e.count - left[i]) }
 }
 
+const approved = (rule, file, text) => Object.freeze({ rule, file, text, count: 1, reason: '#3290 手機本次畫面授權綁節點與視窗名：只在記憶體、最長 600 秒、對不上只會多驗一次本人' })
+const CONSENT_RS = 'app/src-tauri/src/device/consent.rs'
+export const APPROVED_HITS = Object.freeze([
+  approved('R2', CONSENT_RS, 'g.node == node && g.partner == partner'),
+  approved('R5', CONSENT_RS, 'pub fn granted(&mut self, node: &str, partner: &str, now: Duration)'),
+  approved('R5', CONSENT_RS, 'pub fn gate_start(&mut self, scope: Scope, node: &str, partner: &str,'),
+  approved('R5', CONSENT_RS, 'pub fn gate_start(data_dir: &Path, scope: Scope, node: &str, partner: &str,'),
+  approved('R5', CONSENT_RS, 'pub fn granted(node: &str, partner: &str) -> bool'),
+  approved('R5', 'app/src-tauri/src/android/android.rs', 'pub fn term_view_remote_granted('),
+])
+
 /** 清單格式：規則認得、檔與文字有寫、處數是正整數、理由有寫、不重複 */
 export function checkNotPartner(entries) {
   const bad = []

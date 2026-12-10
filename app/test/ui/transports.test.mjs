@@ -24,6 +24,7 @@ function withFakeHost(fn) {
     invoke: async (cmd, args) => {
       if (cmd === 'android_known_list') return PEERS
       if (cmd === 'android_known_token') return TOKEN
+      if (cmd === 'term_view_remote_granted') return false
       calls.push([cmd, args])
       return cmd === 'relay_sent_status' ? { status: [] } : 'ok'
     },
@@ -60,13 +61,20 @@ test('relay：電腦與手機送出的指令與參數逐筆相同（11 個方法
   assert.deepEqual(both.phone, both.desktop)
 })
 
-test('remoteView：available／start／pause／stop 送出的指令相同', async () => {
+test('remoteView：available／pause／stop 相同；start 手機只多一次性憑證 challenge', async () => {
   const both = await sendBoth(phoneImpls(), async t => {
     assert.equal(await t.remoteView.available('H'), 'ok')
     await t.remoteView.start('H', 'p1', 'm1'); await t.remoteView.pause('v1', true); await t.remoteView.stop('v1')
   })
   assert.equal(both.desktop.length, 4)
-  assert.deepEqual(both.phone, both.desktop)
+  assert.equal(both.phone.length, 4)
+  assert.deepEqual([both.phone[0], ...both.phone.slice(2)], [both.desktop[0], ...both.desktop.slice(2)])
+  const [dCmd, dArgs] = both.desktop[1], [pCmd, pArgs] = both.phone[1]
+  assert.equal(pCmd, dCmd)
+  assert.equal(Object.hasOwn(dArgs, 'challenge'), false)
+  assert.equal(pArgs.challenge, TOKEN)
+  const { challenge, ...rest } = pArgs
+  assert.deepEqual(rest, dArgs, '拿掉 challenge 之後逐欄相同')
 })
 
 test('remoteInput：send／pause／stop 相同；start 手機只多一次性憑證 challenge', async () => {
