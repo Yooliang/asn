@@ -223,7 +223,9 @@ test('#2923 手機接線：清單點一家走 pushLayer；分頁字用 pageTabNa
 })
 
 test('#2923 電腦接線：打開「進階設定 → pi」時重查一次 pi 的狀態', () => {
-  assert.match(read('ui/pages/list/list.js'), /watch\(\(\) => ui\.panel\.setting, k => \{[\s\S]{0,500}?if \(advancedVendorOf\(k\) === 'pi'\) void loadPiSetup\(\)/)
+  const js = read('ui/pages/list/list.js')
+  assert.match(js, /const settingShown = k => \{[\s\S]{0,500}?if \(advancedVendorOf\(k\) === 'pi'\) void loadPiSetup\(\)/)
+  assert.match(js, /watch\(\(\) => ui\.panel\.setting, settingShown, \{ immediate: true \}\)/)
 })
 
 test('#2923 引導頁指的補做位置是「進階設定」', async () => {

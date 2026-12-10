@@ -233,16 +233,7 @@
               <div class="m-head-tx"><div class="m-title">設定</div></div>
             </header>
             <div class="m-scroll m-meview">
-              <div class="m-card m-form m-set-list">
-                <ul class="m-guide-list">
-                  <li v-for="r in settingRows" :key="r.key">
-                    <button class="m-row-btn" type="button" @click="openSetting(r.key)"><svg class="m-row-ic" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path :d="r.icon" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><line-icon class="m-row-lic" :name="r.lic" :size="24"></line-icon><span class="m-row-tx"><b>{{ r.title }}</b><small>{{ r.summary }}</small></span><i class="red m-row-dot" v-if="rowHasDot(r.key)" aria-label="有新版本"></i><span class="m-caret" aria-hidden="true">▸</span></button>
-                  </li>
-                </ul>
-              </div>
-              <div class="m-card m-form m-guide-entry">
-                <button class="m-row-btn" type="button" @click="openGuides"><line-icon class="m-row-lic" name="guide" :size="24"></line-icon><span class="m-row-tx"><b>{{ GUIDE_ENTRY_LABEL }}</b><small>{{ GUIDE_ENTRY_SUB }}</small></span><span class="m-caret" aria-hidden="true">▸</span></button>
-              </div>
+              <asn-setting-home :rows="settingRows" :has-dot="rowHasDot" @open="openSetting" @guides="openGuides"></asn-setting-home>
             </div>
           </section>
 
@@ -271,9 +262,7 @@
           <div class="m-sheet-body m-dv">
             <template v-if="acctSw.phase === 'pick' && !acctCur">
               <!-- 上方兩個分頁（#650）：設備＝設備列表；帳號＝我的帳號（用在哪幾台、切換到…） -->
-              <div class="m-dv-seg" role="tablist" aria-label="設備或帳號">
-                <button type="button" role="tab" class="m-dv-segbtn" :class="{ on: acctSw.tab === t.key }" :aria-selected="acctSw.tab === t.key ? 'true' : 'false'" v-for="t in ACCT_TABS" :key="t.key" :data-tab="t.key" @click="setAcctTab(t.key)">{{ t.label }}</button>
-              </div>
+              <asn-acct-tabs :tab="acctSw.tab" @pick="setAcctTab"></asn-acct-tabs>
               <!-- 我的帳號（#374）：按廠牌列出本人全部帳號；後台讀不到（acctMy 是 null）就寫提示 -->
               <p class="m-fine" v-if="acctSw.tab === 'accounts' && !acctMy">{{ ROSTER_TEXT.noList }}</p>
               <!-- 帳號清單（#1763 C8a）：按廠牌分區與登入失效條的畫面在共用元件 AsnAccountList（和電腦同一個元件，這裡傳 stack）；這裡只接資料與插槽。

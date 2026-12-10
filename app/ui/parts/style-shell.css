@@ -148,6 +148,7 @@ html.toast-page,html.toast-page body{background:transparent}
 .nf-head{flex:none;display:flex;align-items:center;min-height:44px;padding:0 4px}
 .nf-back{flex:none;width:44px;height:44px;display:inline-flex;align-items:center;justify-content:center;padding:0;border:0;border-radius:8px;background:transparent;color:var(--title-fg);cursor:pointer}
 .nf-body{flex:1;min-height:0;overflow:auto}
+.nf-body > .list.settings{flex:none;overflow:visible}
 .pane-back{flex:none;align-self:center;height:26px;margin-right:4px;padding:0 10px 0 7px;border:1px solid rgba(40,80,130,.45);border-radius:5px;background:linear-gradient(#e4f0fc,#c4dbf2);color:var(--title-fg);font:inherit;font-weight:600;cursor:pointer}
 .pane-back:hover{background:linear-gradient(#f4faff,#d3e6f8)}
 .pane-back:focus-visible{outline:2px solid #1a6fb5;outline-offset:1px}

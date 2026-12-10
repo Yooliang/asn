@@ -1,5 +1,11 @@
 // 文字規則表（ui-parts-shells）：被搜的字原樣搬自原測試檔，from＝原測試檔:行號；欄位與判斷方式見 ../../text-rules.test.mjs、../engine.mjs
 export default {
+  'app/ui/parts/setting-home.mjs': [
+    { op: 'match', pat: /<line-icon class="m-row-lic" :name="r\.lic" :size="24">/, why: '第四格圖示：畫面接線，分頁列用 tabIconOf、設定清單用 r.lic，樣式沿用前三格的 m-tab-ic', from: 'line-icons.test.mjs:150', lf: true },
+    { op: 'match', pat: /class="m-dv-seg"[^>]*role="tablist"/, why: '接線與樣板守門：openSetting 兩列都進同一頁並帶分頁、帳號分頁的切換走現有流程、設備列有狀態行', from: 'mobile-split-page.test.mjs:81', lf: true },
+    { op: 'match', pat: /v-for="t in ACCT_TABS"/, why: '接線與樣板守門：openSetting 兩列都進同一頁並帶分頁、帳號分頁的切換走現有流程、設備列有狀態行', from: 'mobile-split-page.test.mjs:82', lf: true },
+    { op: 'match', pat: /hasDot\(r\.key\)/, why: '畫面接線：更新頁、設定列、分頁紅點', from: 'play-update.test.mjs:66' },
+  ],
   // 帳號卡共用元件（#2698）：電腦設定頁與手機帳號頁原本各寫一份的設備列按鈕與文字守門，搬到這一份之後路徑改成這裡（被搜的字沒動）
   'app/ui/parts/account-card.mjs': [
     { op: 'match', pat: /b\.look === 'switch'/, why: '#2111 電腦與手機一致：手機也走同一個設備列函式、同一份文字、同一個鈕樣式欄位，沒有自己的「離線」判斷', from: 'account-card-2111f.test.mjs:147', lf: true },

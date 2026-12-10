@@ -17,7 +17,7 @@ export function setNarrowPhoneCss(on, doc = globalThis.document) {
   return !!link
 }
 
-export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, opsCtx, refreshOpsCtx, runOp, openGroup, voice = null, isPhone = false }) {
+export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, opsCtx, refreshOpsCtx, runOp, openGroup, voice = null, isPhone = false, extraPhoneCss = () => false }) {
   const friend = computed(() => (paneOnly.value === 'chat' ? mergedTabs.value.find(t => t.id === ui.active) ?? null : null))
   const pane = computed(() => (friend.value ? paneOf(friend.value.id) : null))
   const on = computed(() => friend.value !== null)
@@ -82,7 +82,7 @@ export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, 
     if (friend.value) void refreshOpsCtx()
   })
   watch(usageView, v => { if (!v) usageOpen.value = false })
-  watch(on, v => setNarrowPhoneCss(v), { immediate: true, flush: 'sync' })
+  watch(() => on.value || extraPhoneCss(), v => setNarrowPhoneCss(v), { immediate: true, flush: 'sync' })
   window.addEventListener('keydown', e => {
     if (e.key !== 'Escape') return
     if (usageOpen.value) closeUsage()

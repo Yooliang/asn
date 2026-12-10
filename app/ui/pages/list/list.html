@@ -77,7 +77,7 @@
     </div>
     <!-- 四個大分頁（0.2.18，和手機同樣的字、同樣的順序）：夥伴／對話／設定／通知（#1429）。左邊直排的設備頁籤只在「夥伴」裡 -->
     <nav class="top-tabs" role="tablist" aria-label="大分頁">
-      <button v-for="t in (skin === 'line' ? TOP_TABS_LINE : TOP_TABS)" :key="t.key" class="ttab" :class="['ttab-' + t.key, { on: topShown === t.key }]" type="button" role="tab" :aria-selected="topShown === t.key" :aria-label="t.key === 'notice' && fourthLabel ? fourthLabel : t.key === 'notice' && noticeUnreadN ? t.label + '（' + noticeUnreadN + ' 則未讀）' : t.label" :title="skin === 'line' ? t.label : null" @click="pickTop(t.key)">
+      <button v-for="t in (skin === 'line' ? TOP_TABS_LINE : TOP_TABS)" :key="t.key" class="ttab" :class="['ttab-' + t.key, { on: topShown === t.key }]" type="button" role="tab" :aria-selected="topShown === t.key" :aria-label="(t.key === 'notice' && fourthLabel ? fourthLabel : t.label) + (t.key === 'notice' && noticeUnreadN ? '（' + noticeUnreadN + ' 則未讀）' : '')" :title="skin === 'line' ? t.label : null" @click="pickTop(t.key)">
         <line-icon class="ttab-ic" v-if="skin === 'line'" :name="t.key" :size="22"></line-icon>
         <span>{{ t.key === 'notice' && fourthLabel ? fourthLabel : t.label }}</span>
         <!-- 紅點掛在「夥伴」（#1429）：對話清單的未讀（原本掛在「對話」，算法不變）或任一台設備頁籤有未讀；「對話」分頁不再掛紅點 -->
@@ -109,7 +109,10 @@
           <header class="nf-head">
             <button class="nf-back" type="button" aria-label="返回" title="返回" @click="fourthBack"><svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M15 4.5L7.5 12 15 19.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
           </header>
-          <div class="nf-body"></div>
+          <div class="nf-body m-sheet-body" :class="fourthPage && fourthPage.kind === 'acct' ? 'm-dv' : 'm-set-detail'">
+            <asn-acct-tabs v-if="narrowSet.seg" :tab="narrowSet.acctTab" @pick="narrowSet.setAcctTab"></asn-acct-tabs>
+            <settings-panel v-if="narrowSet.panel" v-bind="narrowSet.panel" :st="settingsState" :me-av="meAv" :profile-api="authApi" :usage-bar="narrow.usageBar" @usage-bar="narrow.setUsageBar" @act="narrowSet.act" @avatar-file="pickAvatarFile" @dev="narrowSet.dev"></settings-panel>
+          </div>
         </section>
         <template v-else-if="isDevice">
           <div class="search">
@@ -225,6 +228,9 @@
               </button>
             </li>
           </ul>
+        </div>
+        <div class="list m-meview nf-home" v-else-if="paneOnly !== ''">
+          <asn-setting-home :rows="narrowSet.rows" :has-dot="narrowSet.hasDot" @open="narrowSet.openCat" @guides="tab = 'guide'"></asn-setting-home>
         </div>
         <div class="list cat-list" v-else>
           <ul>

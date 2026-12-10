@@ -4,7 +4,7 @@
 //   1. 進：一次只顯示右邊（名單本身沒露出），設定面板不超出視窗、沒有橫向捲動、沒有被裁掉或被省略號截掉的字。
 //   2. 退：按左上「返回名單」，只剩名單，名單也不超出視窗。
 //   3. 再進：上方「設定」分頁 → 設定清單裡找到這一類那一列（清單同樣不超出視窗）。
-//   4. 點進去：又只顯示右邊，標題還是這一類。
+//   4. 點進去：在名單欄開內頁（亮的分頁字是這一類、有內容、不超出視窗），按返回回到設定清單。
 // 「超出視窗」看每個元素的框；「被裁」看 overflow 隱藏、內容寬大於框寬；「被省略號截掉」看 text-overflow: ellipsis 的內容寬大於框寬。
 // 設定清單每列下面那行摘要本來就是一行省略，清單不算省略號，只看超出視窗與被裁。
 // 這一段接在 zSetPage 探測裡，沿用外層已有的 root、heading、key、sleep；不能放進 probes/（那裡每個檔都會被當成一支探測登記）。
@@ -34,7 +34,6 @@ export const SET_NARROW_JS = `
     return '';
   };
   const where = '寬 ' + W + ' 設定「' + key + '」';
-  const heads = () => [...document.querySelectorAll('#app.win .chat-area .panel-pane .panel-h')].map(h => h.textContent.trim());
   if (listShown(list)) return { ok: false, why: where + '開著時應只顯示右邊（名單不該露出）' };
   if (!noScroll()) return { ok: false, why: where + '出現橫向捲動：' + document.documentElement.scrollWidth };
   const c1 = cut(root, true);
@@ -50,12 +49,24 @@ export const SET_NARROW_JS = `
   if (!setTab) return { ok: false, why: where + '名單上方找不到「設定」分頁' };
   setTab.click(); await sleep(400);
   const title = heading.replace(/^設定：/, '');
-  const row = [...list.querySelectorAll('.cat-list .buddy')].find(e => (e.querySelector('.b-nick')?.textContent ?? '').trim() === title);
+  const row = [...list.querySelectorAll('.nf-home .m-set-list .m-row-btn')].find(e => (e.querySelector('b')?.textContent ?? '').trim() === title);
   if (!row) return { ok: false, why: where + '：設定清單裡找不到「' + title + '」那一列' };
   if (!noScroll()) return { ok: false, why: where + '設定清單出現橫向捲動：' + document.documentElement.scrollWidth };
   const c3 = cut(list, false);
   if (c3) return { ok: false, why: where + '設定清單：' + c3 };
-  row.click(); await sleep(500);
-  if (listShown(list) || !shown(chat)) return { ok: false, why: where + '：從設定清單點進去後應只顯示右邊' };
-  if (!heads().includes(heading)) return { ok: false, why: where + '：從設定清單點進去後標題不是「' + heading + '」：' + heads().join('／') };
+  row.click(); await sleep(700);
+  const host = list.querySelector('.nf-host');
+  if (!listShown(list) || shown(chat) || !host || !shown(host)) return { ok: false, why: where + '：從設定清單點進去後應在名單欄開內頁' };
+  const lit = (list.querySelector('.top-tabs .ttab.on span')?.textContent ?? '').trim();
+  if (lit !== title) return { ok: false, why: where + '：內頁開著時亮的分頁字應是「' + title + '」，實際「' + lit + '」' };
+  if (!host.querySelector('.panel-set') || !(host.querySelector('.nf-body')?.textContent ?? '').trim()) return { ok: false, why: where + '：內頁沒有內容' };
+  if (!noScroll()) return { ok: false, why: where + '內頁出現橫向捲動：' + document.documentElement.scrollWidth };
+  const c4 = cut(host, false);
+  if (c4) return { ok: false, why: where + '內頁：' + c4 };
+  const seg = host.querySelector('.m-dv-seg');
+  if (seg && seg.getBoundingClientRect().height < 30) return { ok: false, why: where + '內頁：「設備／帳號」切換列被壓扁，高 ' + Math.round(seg.getBoundingClientRect().height) };
+  const firstCard = host.querySelector('.panel-set > .m-card:first-child:not(.m-card-av)');
+  if (firstCard && getComputedStyle(firstCard).alignItems === 'center') return { ok: false, why: where + '內頁：第一張卡的內容置中了，應靠左撐滿' };
+  host.querySelector('.nf-back').click(); await sleep(500);
+  if (list.querySelector('.nf-host') || !shown(list.querySelector('.nf-home'))) return { ok: false, why: where + '：內頁按返回後應回到設定清單' };
 `

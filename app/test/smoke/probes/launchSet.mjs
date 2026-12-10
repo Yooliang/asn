@@ -69,14 +69,14 @@ export const launchSetProbeSource = ({ err = false, mod = 'installed', status = 
   const sets = () => (globalThis.__smokeCalls || []).filter(c => c[0] === 'launch_prefs_set');
   const refused = () => (globalThis.__smokeMissing || []).filter(c => c === 'launch_prefs_set').length;   // err 情境：存檔被拒絕的次數
   // 2. 外掛狀態（在「進階設定 → Claude」）：從設定清單走過去看，再回到「啟動設定」
-  const catRow = catTitle => [...document.querySelectorAll('#app.win .cat-list button.guide-item')].find(b => (b.querySelector('.b-nick')?.textContent ?? '').trim() === catTitle);
+  const catRow = catTitle => [...document.querySelectorAll('#app.win .cat-list button.guide-item, #app.win .nf-home .m-set-list .m-row-btn')].find(b => (b.querySelector('.b-nick, .m-row-tx b')?.textContent ?? '').trim() === catTitle);
   const goCat = async catTitle => { document.querySelector('#app.win .ttab-settings')?.click(); const row = await waitFor(() => catRow(catTitle)); row?.click(); return !!row };
   if (!(await waitFor(() => document.querySelector('.launch-set')))) return { ok: false, why: '找不到啟動設定頁' };
   if (!(await goCat('進階設定'))) return { ok: false, why: '設定清單裡沒有「進階設定」' };
-  const openClaude = await waitFor(() => document.querySelector('#app.win .panel-pane li[data-adv="claude"] button'));
+  const openClaude = await waitFor(() => document.querySelector('#app.win :is(.panel-pane, .nf-host) li[data-adv="claude"] button'));
   if (!openClaude) return { ok: false, why: '進階設定的清單裡沒有 Claude' };
   openClaude.click();
-  const modSections = () => [...document.querySelectorAll('#app.win .panel-pane section[aria-label="Claude 外掛"]')];
+  const modSections = () => [...document.querySelectorAll('#app.win :is(.panel-pane, .nf-host) section[aria-label="Claude 外掛"]')];
   const modEl = await waitFor(() => modSections().map(s => s.querySelector('small[role="status"]')).find(e => e && vis(e) && e.textContent.trim() === want.mod));
   if (!modEl) return { ok: false, why: '看不到 Claude 外掛的狀態文字「' + want.mod + '」：' + modSections().map(e => e.textContent.trim()).join('｜') };
   if (modSections().some(s => s.querySelector('input[type="checkbox"]'))) return { ok: false, why: 'Claude 外掛不該再有打勾框' };
@@ -110,7 +110,7 @@ export const launchSetProbeSource = ({ err = false, mod = 'installed', status = 
   // 1b'. 旗標關（正式版預設）：五家都沒有「進行安裝／進行更新」鈕——DOM 裡完全找不到（#1548 第 5 張）
   if (box.querySelector('.launch-act, .launch-install-note') || /進行安裝|進行更新/.test(box.textContent)) return { ok: false, why: '旗標關著時不該有進行安裝／進行更新鈕：' + box.querySelector('.launch-tools').textContent.trim() };
   // 1c. 重新檢查：按下去用略過快取（force:true）再查一次；按鈕在標題列最右邊
-  const rebtn = [...box.querySelectorAll('.sec-head button')].find(b => vis(b) && b.textContent.trim() === '重新檢查');
+  const rebtn = await waitFor(() => [...box.querySelectorAll('.sec-head button')].find(b => vis(b) && b.textContent.trim() === '重新檢查'));
   if (!rebtn) return { ok: false, why: '找不到「重新檢查」鈕' };
   const hr = rebtn.closest('.sec-head').getBoundingClientRect(), br = rebtn.getBoundingClientRect();
   if (br.right < hr.right - 6) return { ok: false, why: '「重新檢查」沒有靠右' };

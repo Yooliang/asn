@@ -2,9 +2,10 @@ import { capsAndroid } from '../../shells/caps-android.mjs'
 import { capsDesktop } from '../../shells/caps-desktop.mjs'
 import { SETTING_CATS, catByKey } from '../settings/settings-cats.mjs'
 import { catsFor } from '../settings/setting-needs.mjs'
-import { MOBILE_SETTING_KEYS } from '../mobile/mobile-settings.mjs'
-import { normalizePage, pageLayers, pageTabName } from '../mobile/mobile-fourth.mjs'
+import { MOBILE_SETTING_KEYS, settingIcon } from '../mobile/mobile-settings.mjs'
+import { normalizePage, pageLayers, pageTabName, samePage } from '../mobile/mobile-fourth.mjs'
 import { pageTitle } from '../mobile/mobile-nav.mjs'
+import { acctPageTitle, acctTabOf } from '../mobile/mobile-acct.mjs'
 
 export const NARROW_PANEL_LAYOUT = 'stack'
 
@@ -31,6 +32,7 @@ export function narrowPageLayers(raw, ctx = {}) {
 export function narrowPageTitle(raw, ctx = {}) {
   const page = narrowNormalizePage(raw, ctx)
   if (!page) return ''
+  if (page.kind === 'acct') return acctPageTitle(page.node ? 'devices' : ctx.acctTab)
   return isNarrowOnly(page, ctx) ? catByKey(page.cat)?.title ?? '' : pageTitle(page)
 }
 
@@ -43,6 +45,20 @@ export const narrowNowPlayingInNotify = (layout, { phone = false } = {}) => layo
 
 export function narrowPanelProps(raw, ctx = {}) {
   const page = narrowNormalizePage(raw, ctx)
-  if (page?.kind !== 'setting') return null
-  return { catKey: page.cat, title: '', layout: NARROW_PANEL_LAYOUT }
+  const shared = { title: '', layout: NARROW_PANEL_LAYOUT, phone: ctx.phone === true }
+  if (page?.kind === 'acct') {
+    const catKey = acctTabOf(ctx.acctTab)
+    return { catKey, ...shared, dev: catKey === 'devices' ? page.node : '' }
+  }
+  return page?.kind === 'setting' ? { catKey: page.cat, ...shared, dev: '' } : null
+}
+
+export const narrowSettingRows = (summary, ctx = {}) => narrowSettingKeys(ctx).map(key => {
+  const { title, icon } = catByKey(key)
+  return { key, title, icon, lic: settingIcon(key) || key, summary: summary(key) }
+})
+
+export function narrowStepsBack(current, target, ctx = {}) {
+  const layers = narrowPageLayers(current, ctx)
+  return layers.length > 1 && samePage(layers.at(-2), target)
 }

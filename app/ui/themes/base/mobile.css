@@ -171,7 +171,7 @@ body.m-body{font-size:16px;user-select:none;-webkit-user-select:none}
 /* 帳號卡（左欄額度圓環、右欄設備列）的版面在共用元件的樣式 parts/account-card.css（#2698，電腦與手機同一份）；這裡只留外面那層清單 */
 .m-dv-foot{margin:10px 0 0;text-align:center}
 /* 設備與帳號內頁上方的兩個分頁（#650）、設備列的一行 AI 狀態、帳號卡的「用在哪幾台」與「切換到…」 */
-.m-dv-seg{display:flex;gap:0;margin:0 0 12px;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--panel-soft)}
+.m-dv-seg{display:flex;flex:none;gap:0;margin:0 0 12px;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--panel-soft)}
 .m-dv-segbtn{flex:1;min-height:44px;padding:8px 6px;border:0;background:none;color:var(--muted);font:inherit;font-size:var(--fs-2);line-height:1.4;cursor:pointer}
 .m-dv-segbtn+.m-dv-segbtn{border-left:1px solid var(--line)}
 .m-dv-segbtn.on{background:var(--accent);color:#fff;font-weight:600}
@@ -403,8 +403,8 @@ html,body.m-body{background:linear-gradient(to bottom,rgba(255,255,255,0) 0,#fff
 .m-row-ic{flex:none;width:24px;height:24px;color:var(--muted)}
 .m-set-list{padding:6px 12px;align-items:stretch}
 .m-set-detail{padding:0;gap:0;background:var(--panel-soft)}
-.m-set-detail > .m-card:first-child{align-items:stretch}
-.m-set-detail > .m-card-av{align-items:center}
+.m-set-detail > .m-card:first-child,.m-set-detail > .panel-set > .m-card:first-child{align-items:stretch}
+.m-set-detail > .m-card-av,.m-set-detail > .panel-set > .m-card-av{align-items:center}
 /* 進階設定的各家清單直接放在內頁裡（不包卡片，免得 LINE 外觀出現兩層框），邊距同設備列表那一頁（#2923） */
 .m-set-detail > .m-dv-list{margin:14px 16px}
 /* 版本更新記錄的規則已搬到 parts/update-panel.css（#1763 C2） */
