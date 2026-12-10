@@ -166,7 +166,20 @@ test('窄版設定內頁：看某台推一層、面板返回退一層；換頁�
   } finally { t.env.unmount() }
 })
 
-const DEVICES = () => [['H', true], ['W', false]].map(([key, self]) => withIdentity({ key, label: key, self, kind: '電腦', online: true, onlineText: '在線', hidden: false, removed: false, reportedText: '', empty: '', vendors: [] }))
+test('窄版「關於」的更新連結在名單欄換到更新頁，返回回設定首頁，不開到右邊', () => {
+  const t = view()
+  try {
+    t.v.openCat('about')
+    t.v.act('open-update')
+    t.history.flush()
+    assert.deepEqual([t.st.fourth.page.cat, t.st.viewing], ['update', true])
+    assert.ok(!t.calls.some(c => c[0] === 'open-update'))
+    t.history.go(-1); t.history.flush()
+    assert.equal(t.st.viewing, false)
+  } finally { t.env.unmount() }
+})
+
+const DEVICES = () =>[['H', true], ['W', false]].map(([key, self]) => withIdentity({ key, label: key, self, kind: '電腦', online: true, onlineText: '在線', hidden: false, removed: false, reportedText: '', empty: '', vendors: [] }))
 
 test('面板的某台細部跟著外面的 dev 走，自己進出也回報', async () => {
   let props
@@ -190,6 +203,7 @@ test('首頁清單與設備帳號切換是手機和電腦共用的元件', async
   const m = mountComponent(AsnSettingHome, { rows, hasDot: k => k === 'look' })
   try {
     assert.ok(m.find('.m-set-list .m-row-dot'))
+    assert.equal(m.find('.m-set-list .m-row-tx small').textContent.trim(), '復古', '每列的摘要要畫出來')
     await m.trigger(m.find('.m-set-list .m-row-btn'), 'click')
     await m.trigger(m.find('.m-guide-entry .m-row-btn'), 'click')
     assert.deepEqual([m.emitted('open'), m.emitted('guides').length], [[['look']], 1])

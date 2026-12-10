@@ -28,6 +28,7 @@ export function useNarrowSettings({ fourth, st, setSt, summary, apply, wakeDevic
   }
 
   function act(op, value) {
+    if (op === 'open-update') return openCat('update')
     if (op !== 'open-setting') return apply(op, value)
     const next = { kind: 'setting', cat: String(value ?? '') }
     if (narrowStepsBack(page.value, next)) fourth.back(); else fourth.pushLayer(next)

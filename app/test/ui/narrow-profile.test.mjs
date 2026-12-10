@@ -5,13 +5,16 @@ import { mountComponent } from '../helpers/render.mjs'
 import { waitFor } from '../helpers/wait-for.mjs'
 
 const calls = []
-const backend = { signedIn: true, email: 'me@example.com', ownerName: '小明', wake: 20, failName: false }
+const DEFAULTS = Object.freeze({ signedIn: true, email: 'me@example.com', ownerName: '小明', wake: 20, failName: false, mine: true, restartFail: '', failInfo: false })
+const backend = { ...DEFAULTS }
 globalThis.__TAURI__ = {
   core: {
     invoke: async (cmd, args) => {
       calls.push([cmd, args])
       if (cmd === 'auth_status') return { signed_in: backend.signedIn, email: backend.email }
-      if (cmd === 'auth_account_info') return { email: backend.email, owner_name: backend.ownerName }
+      if (cmd === 'auth_account_info') { if (backend.failInfo) throw new Error('連線逾時'); return { email: backend.email, owner_name: backend.ownerName, node_count: 2, this_node_mine: backend.mine } }
+      if (cmd === 'auth_login') { backend.signedIn = true; backend.email = 'me@example.com'; return null }
+      if (cmd === 'auth_bind') return backend.restartFail ? { restart_failed: backend.restartFail } : { state: 'bound' }
       if (cmd === 'auth_account_name_set') { if (backend.failName) throw new Error('連線逾時'); return args.name }
       if (cmd === 'auth_ai_wake_limit_get') return backend.wake
       if (cmd === 'auth_ai_wake_limit_set') return args.limit
@@ -24,11 +27,18 @@ globalThis.__TAURI__ = {
 const { SettingsPanel } = await import('../../ui/lib/settings/settings-panel.mjs')
 const { NarrowProfile } = await import('../../ui/lib/roster/narrow-profile.mjs')
 const { authApi } = await import('../../ui/lib/core/tauri.mjs')
+const { PENDING_HINT } = await import('../../ui/lib/account/login.mjs')
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const ST = { avSelf: 'self', status: 'busy', psm: '寫報告', hasUpload: false, avBusy: false, avMsg: '', nowPlaying: { on: false } }
 const count = cmd => calls.filter(c => c[0] === cmd).length
-const reset = (o = {}) => { calls.length = 0; Object.assign(backend, { signedIn: true, email: 'me@example.com', ownerName: '小明', wake: 20, failName: false }, o) }
+const reset = (o = {}) => { calls.length = 0; Object.assign(backend, DEFAULTS, o) }
+const page = async (over, fn) => {
+  reset(over)
+  const m = mountComponent(NarrowProfile, { api: authApi, st: ST, meAv: '' })
+  try { await fn(m) } finally { m.unmount() }
+}
+const shows = (m, text) => waitFor(() => m.container.textContent.includes(text), { what: text })
 const logoutOnly = async m => {
   await m.trigger(await waitFor(() => [...m.container.querySelectorAll('.m-logout button')].find(b => b.textContent.trim() === '登出'), { what: '登出鈕' }), 'click')
   await m.trigger(m.findAll('button').find(b => b.textContent.trim() === '只登出'), 'click')
@@ -48,6 +58,28 @@ test('窄版個人頁：畫出手機的版面（大頭貼卡、頭像風格列�
     assert.equal(field(m, '我的名字').value, '小明')
     assert.equal(field(m, '個人訊息').value, '寫報告')
     assert.equal(field(m, '狀態').value, 'busy')
+  })
+})
+
+test('窄版個人頁：這台有沒有綁到帳號，跟寬版講同一句', async () => {
+  await page({}, m => shows(m, '這台電腦已連到你的帳號，帳號底下共有 2 台電腦。'))
+  await page({ mine: false }, m => shows(m, PENDING_HINT))
+})
+
+test('窄版個人頁：登入成功但沒能自動重新開啟，那句提示在登入卡收起後還在', async () => {
+  const restartFail = '沒能自動重新啟動，請自己重新開啟 ASN'
+  await page({ signedIn: false, email: '', mine: false, restartFail }, async m => {
+    await m.trigger(await waitFor(() => m.find('.login-set button'), { what: '登入鈕' }), 'click')
+    await shows(m, '已登入：me@example.com')
+    await shows(m, restartFail)
+    assert.ok(m.find('.login-set') === null)
+  })
+})
+
+test('窄版個人頁：讀不到帳號資料要講出來，不是無聲', async () => {
+  await page({ failInfo: true }, async m => {
+    const line = await waitFor(() => m.find('.m-fine[role="status"]'), { what: '讀取失敗那句' })
+    assert.ok(line.textContent.trim().length > 0)
   })
 })
 
