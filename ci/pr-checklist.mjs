@@ -351,7 +351,7 @@ function git(args, cwd) {
 
 /** 取 base...HEAD 改到的檔名與新增行（檔名保留原字，不轉義） */
 export function changedFiles(base, cwd) {
-  const files = git(['diff', '--name-only', `${base}...HEAD`], cwd).split(/\r?\n/).filter(Boolean)
+  const files = git(['diff', '--no-renames', '--name-only', `${base}...HEAD`], cwd).split(/\r?\n/).filter(Boolean)
   const added = addedLines(git(['diff', '-U0', '--no-color', `${base}...HEAD`], cwd))
   return { files, added }
 }
