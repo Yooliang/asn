@@ -11,8 +11,9 @@ import { isBadRequest } from '../notice/plain-errors.mjs'
 import { NO_RECORD_CODE, isUnknownPartner, isNoPartnerTarget, ACP_NEWCONV_LABEL, ADOPT_ACK, PI_ADOPT_ACK, LOST_TEXT, OP_LABEL,OP_POLL_MS, OP_PROGRESS_TEXT, PI_MODEL_PICK_ERR, PI_MODEL_REMOTE_NOTE, SELF_PULL_LABEL, buildOpRequest, dialogEngine, infoRows, opErrorText, opFormError, opProgressView, piModelChoices, selfPullPid } from './partner-ops.mjs'
 import { cleanPiModels } from '../launch/pi-models.mjs'
 import { runArchive } from './archive.mjs'
-import { clearRun, moveRun, runBanner, runFor, setRun } from '../mobile/mobile-ops.mjs'
+import { MODEL_NOTE, clearRun, moveRun, runBanner, runFor, setRun } from '../mobile/mobile-ops.mjs'
 import { switchModelsFor } from '../launch/model-catalog.mjs'
+import { createModelSwitcher } from '../launch/model-switch.mjs'
 import { createModelLoader } from '../launch/local-models.mjs'
 
 const errText = e => String(e?.message ?? e ?? '').replace(/\s+/g, ' ').trim().slice(0, 80) || '原因不明'
@@ -225,6 +226,7 @@ export function opDialogText(op, name, device = '', engine = 'claude', { hasList
       title, lead: hasList ? `要把「${name}」${where}內建通道的工作者換成哪個模型？` : `要把「${name}」${where}內建通道的工作者換成哪個模型？請輸入模型代號，例如 grok-4.6 或 gemini-3.8-flash-high。`, ok: '切換', auto: false, placeholder: '例如 grok-4.6',
       points: ['只能選這個工作者列得出來的模型；不在清單裡會被拒絕，並列出可以選的', 'Grok 直接換，不會重開；Gemini 會帶同一段對話短暫重開（幾秒）', '工作者正在處理信件時不能換，等它做完再試', '選好的會記下來，重開 ASN 也照新的模型'],
     }
+    if (engine === 'claude') return { title, lead: '', points: [], ok: '切換', auto: false }
     return {
       title, lead: `要把「${name}」${where}視窗的模型換成哪一個？可以只寫模型，或寫「提供者/模型」，例如 anthropic/claude-sonnet-5。`, ok: '切換', auto: false,
       points: ['只換這個視窗目前用的模型，視窗不會關，對話保留', 'pi 正在工作時會先排隊，做完這一輪就換'],
@@ -278,7 +280,7 @@ export const PartnerOpDialog = {
     selfNode: { type: String, default: '' },   // 這台電腦的節點：「接進收發室」只能接自己這台的視窗
     taken: { type: Array, default: () => [] },  // 名單上這台電腦已經用掉的名字（視窗、pi、夥伴紀錄）：「接進收發室」撞名檢查
   },
-  emits: ['close', 'done', 'launch-new', 'run'],
+  emits: ['close', 'done', 'launch-new', 'run', 'pick-model'],
   setup(props, { emit }) {
     const { ref, reactive, computed, onMounted, onBeforeUnmount } = globalThis.Vue
     const name = props.friend.agent || props.friend.nick
@@ -310,8 +312,27 @@ export const PartnerOpDialog = {
       } catch (e) { console.info('[ASN] 查 pi 模型清單失敗，改用輸入框', e?.message ?? e) }
       pi.loading = false
     }
+    const isClaudeModel = props.op === 'model' && dialogEngine(props.friend) === 'claude'
+    const isLocalClaude = isClaudeModel && Boolean(props.selfNode) && props.friend.node === props.selfNode && typeof props.api?.modelSwitchQuery === 'function'
+    const claudeWindow = reactive({ loading: isLocalClaude, st: null })
+    const claudeChoices = computed(() => {
+      if (!isClaudeModel) return []
+      if (!isLocalClaude) return switchModelsFor('claude').map(m => ({ id: m.id, label: m.label, checked: false, disabled: false }))
+      return (claudeWindow.st?.items ?? []).map(m => ({ ...m, disabled: m.disabled || m.checked }))
+    })
+    const claudeNote = computed(() => (!isClaudeModel ? '' : isLocalClaude ? claudeWindow.st?.reason ?? '' : MODEL_NOTE))
+    async function loadClaudeWindow() {
+      const found = await createModelSwitcher({ transport: props.api, log: m => console.info('[ASN]', m) }).query(props.friend.partnerId)
+      if (found.state === 'none') console.info('[ASN] 查不到可切換模型的視窗', found.reason)
+      Object.assign(claudeWindow, { st: found, loading: false })
+    }
+    async function pickClaude(choice) {
+      if (!isLocalClaude) { form.model = choice.id; await submit(); return }
+      emit('pick-model', { friend: props.friend, item: claudeWindow.st.items.find(m => m.id === choice.id), st: claudeWindow.st })
+      close()
+    }
     let closed = false
-    const isSelfPull = props.op === 'handover' && dialogEngine(props.friend) === 'self_pull'
+    const isSelfPull =props.op === 'handover' && dialogEngine(props.friend) === 'self_pull'
     // 接進收發室：不走後台的管理動作，直接請這台電腦核對程序與名字、寫登記
     async function submitSelfPull() {
       if (props.selfNode && props.friend.node !== props.selfNode) { st.error = '只能在那台電腦的 ASN 上接進收發室'; return }
@@ -354,14 +375,15 @@ export const PartnerOpDialog = {
       if (text.value.auto) void submit()
       if (pi.loading) void loadPiModels()
       if (acpLoader) void acpLoader.load(acpVendor)
+      if (isLocalClaude) void loadClaudeWindow()
     })
     onBeforeUnmount(() => { closed = true; acpLoader?.reset() })
-    return { text, form, st, submit, close, T: OP_PROGRESS_TEXT, launchNew, name, pi, piNote, acpModels, acpView, reloadAcp, isSelfPull, PARTNER_NAME_MAX }
+    return { text, form, st, submit, close, T: OP_PROGRESS_TEXT, launchNew, name, pi, piNote, acpModels, acpView, reloadAcp, isSelfPull, PARTNER_NAME_MAX, isClaudeModel, claudeWindow, claudeChoices, claudeNote, pickClaude }
   },
   template: `
 <asn-dialog :title="text.title" @close="close">
   <template v-if="st.phase === 'form'">
-    <p class="launch-notice-body">{{ text.lead }}</p>
+    <p class="launch-notice-body" v-if="text.lead">{{ text.lead }}</p>
     <label class="op-field" v-if="isSelfPull">名字
       <input class="set-input" type="text" v-model="form.newName" :maxlength="PARTNER_NAME_MAX" aria-label="接進收發室的名字" @keydown.enter.prevent="submit">
     </label>
@@ -379,6 +401,11 @@ export const PartnerOpDialog = {
       </select>
     </label>
     <p class="launch-notice-body" v-else-if="op === 'model' && pi.loading">正在查這台 pi 能用的模型…</p>
+    <div class="op-field" v-else-if="isClaudeModel">
+      <p class="launch-notice-body" v-if="claudeWindow.loading" role="status">正在查這個視窗目前的模型…</p>
+      <button v-for="m in claudeChoices" :key="m.id" type="button" class="aero-btn" :data-model="m.id" :disabled="m.disabled" @click="pickClaude(m)">{{ m.checked ? '✓ ' : '' }}{{ m.label }}</button>
+      <p class="launch-notice-body" v-if="claudeNote" role="status">{{ claudeNote }}</p>
+    </div>
     <label class="op-field" v-else-if="op === 'model'">模型
       <input class="set-input" type="text" v-model="form.model" maxlength="101" autocomplete="off" autocapitalize="off" spellcheck="false" :placeholder="text.placeholder || '例如 anthropic/claude-sonnet-5'" aria-label="模型" @keydown.enter.prevent="submit">
     </label>
@@ -393,7 +420,7 @@ export const PartnerOpDialog = {
     <p class="partner-err" v-if="st.error" role="alert">{{ st.error }}</p>
     <div class="partner-actions">
       <button class="aero-btn" type="button" @click="close">取消</button>
-      <button class="aero-btn" :class="text.danger ? 'danger' : 'primary'" type="button" @click="submit">{{ text.ok }}</button>
+      <button class="aero-btn" :class="text.danger ? 'danger' : 'primary'" type="button" v-if="!isClaudeModel" @click="submit">{{ text.ok }}</button>
     </div>
   </template>
   <template v-else>
