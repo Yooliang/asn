@@ -7,7 +7,7 @@
 // 直接執行（CI 的 PR 事件）時，改動的檔案清單或目標分支的歷史取不到就紅燈：檢查做不了，不能當成通過。
 import fs from 'node:fs'
 import { execFileSync } from 'node:child_process'
-import { fileURLToPath } from 'node:url'
+import { isMainScript } from '../build/lib/root.mjs'
 
 /**
  * 四項必填檢查：key＝範本裡那句問題的關鍵字（用來在 PR 說明找那一行），label＝報錯用的名字。
@@ -406,4 +406,4 @@ function main() {
   return res.pass ? 0 : 1
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) process.exit(main())
+if (isMainScript(import.meta.url)) process.exit(main())

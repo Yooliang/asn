@@ -169,7 +169,7 @@
         </template>
         <!-- 對話：活動中的對話（夥伴與群組，新到舊）；建立／加入群組在「＋」選單裡（#1531 拿掉了搜尋框下面重複的兩顆鈕） -->
         <div class="list" v-else-if="tab === 'chats' && paneOnly !== ''">
-          <div class="empty-list">{{ EMPTY_CHAT_TEXT }}</div>
+          <div class="empty-list">{{ chatHint }}</div>
         </div>
         <div class="list chat-list" v-else-if="tab === 'chats'">
           <div class="search">

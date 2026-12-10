@@ -273,6 +273,12 @@ test('詳情列：中文標籤；沒有的欄位不列；外殼只列程式名�
   assert.deepEqual(infoRows({ pid: 'abc', status: 'weird', started_at: 'nope', context: {} }), [], '壞資料與看不懂的英文不列')
 })
 
+test('#2772 詳情「上下文用量」的 token 數與用量列同一套寫法：不足一萬加千分位、100 以上不留小數', () => {
+  const of = context => infoRows({ context })[0].value
+  assert.equal(of({ used: 9876, limit: 1000000, percent: 1 }), '已用 1%（9,876 / 100 萬）')
+  assert.equal(of({ used: 1234567, limit: 1000000, percent: 123 }), '已用 123%（123 萬 / 100 萬）')
+})
+
 test('守門：手機指令清單有兩個簽章指令；沒有電腦端指令；Rust 沒簽章在打後台之前就回錯；後台只對 partner_op／partner_ops 讀簽章', () => {
   const root = new URL('../..', import.meta.url)
   const read = (...p) => fs.readFileSync(new URL(p.join('/'), root), 'utf8').replace(/\r\n/g, '\n')

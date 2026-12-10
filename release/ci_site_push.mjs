@@ -9,7 +9,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
-import { fileURLToPath } from 'node:url'
+import { isMainScript } from '../build/lib/root.mjs'
 import { SiteFilesError, SITE_BASE, compareVersions, fetchOnlineLatest, versionNotBackProblem } from './site_files.mjs'
 import { keepSameVersionLinux } from './linux_latest_lib.mjs'
 
@@ -113,7 +113,7 @@ export function realGit({ token, cwd = process.cwd(), env = process.env, out = s
   }
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMainScript(import.meta.url)) {
   try {
     const token = process.env.GH_TOKEN
     if (!token) throw new Error('沒有 GH_TOKEN')

@@ -10,7 +10,7 @@
 
 import { USAGE_RECALC_TEXT, usageRecalcErrorText } from '../notice/plain-errors.mjs'
 import { CONTEXT_SHOW_PCT, CONTEXT_WARN_PCT, isCompactHot, pctOf } from '../account/context-usage.mjs'   // pctOf：後台給的百分比（0～100 的有限數字才算，其餘當沒有）全專案只有這一份
-import { countOf, fmtCount } from './usage-format.mjs'
+import { countOf, formatTokenCount } from './usage-format.mjs'
 import { sinceBar, sincePoint, sinceRows, sinceViewOf } from './usage-since-view.mjs'
 import { trimmed as nameOf } from '../core/value.mjs'
 
@@ -50,9 +50,6 @@ export function ctxTone(pct) {
   if (p === null) return null
   return p >= CONTEXT_WARN_PCT ? 'high' : p >= CONTEXT_SHOW_PCT ? 'mid' : 'ok'
 }
-
-/** token 數字：用量列自己的寫法（usage-format.mjs 的 fmtCount，#2731 規則 ⑦：不到 1 萬照寫、1 萬起「萬」、滿 1 萬萬「億」、再滿「兆」；1,680,000 → 168 萬）。沒有數字回空字串。帳號用量頁另有自己的 fmtTokens，不動 */
-export const fmtTokens = fmtCount
 
 /** 距離上次更新多久，寫成「N 分鐘前」「N 小時前」「N 天前」 */
 export function ageText(ms) {
@@ -118,7 +115,7 @@ export function usageView(friend, { staleMs = USAGE_STALE_MS, local = null, acco
   const tokens = !t || calc === 'running' ? null : {
     ...sinceBar(pt, t.total), title: USAGE_TEXT.tokensTip,
     rows: sinceRows(t, pt, now, USAGE_TEXT),
-    cache: countOf(t.cacheRead) !== null ? USAGE_TEXT.cache(fmtTokens(t.cacheRead)) : '',
+    cache: countOf(t.cacheRead) !== null ? USAGE_TEXT.cache(formatTokenCount(t.cacheRead)) : '',
   }
   // 校準數字鈕：notes＝鈕旁邊的說明（資料多舊、不在這台的原因、用途），一行一句；hint＝按一下變灰的鈕要說的那一句（走結果提示）：
   // 計算中是進度、不在這台是這一版的限制，都不是出錯，一律用一般提示色（ok）；紅邊（fail）只留給真的失敗。資料太舊不讓鈕變色，只留說明字與條上的小黃點

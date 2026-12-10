@@ -1,15 +1,19 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { createNarrowChatTab, lastConversation, withRoomsGroup } from '../../ui/lib/roster/narrow-chat-tab.mjs'
+import { chatTabHint, createNarrowChatTab, lastConversation, withRoomsGroup } from '../../ui/lib/roster/narrow-chat-tab.mjs'
 import { groupHeading } from '../../ui/lib/roster/tabs.mjs'
+import { EMPTY_CHAT_TEXT, LOADING_CHAT_TEXT } from '../../ui/lib/mobile/mobile-ops.mjs'
+import { ROSTER_LOAD_FAIL_TEXT } from '../../ui/lib/account/relogin-bar.mjs'
 
 const CHATS = ['a', 'b', 'room:g1']
 
-function build({ column = 'list', active = '', tabs = [], tab = 'Q', chats = CHATS } = {}) {
-  const s = { column, active, tabs: [...tabs], tab, known: [...chats], opened: [], backs: 0 }
+function build({ column = 'list', active = '', tabs = [], tab = 'Q', chats = CHATS, last = '' } = {}) {
+  const s = { column, active, tabs: [...tabs], tab, known: [...chats], opened: [], backs: 0, saved: [], seen: true }
+  const memory = { value: last }
   const ctl = createNarrowChatTab({
     column: () => s.column, active: () => s.active, tabs: () => s.tabs, tab: () => s.tab,
+    memory, save: id => { s.saved.push(id) }, visible: async () => s.seen,
     isChat: id => s.known.includes(id),
     goTop: key => { s.tab = key },
     openChat: id => { s.opened.push(id); s.active = id; s.column = 'chat'; if (!s.tabs.includes(id)) s.tabs.push(id) },
@@ -122,6 +126,100 @@ test('名單頁接上了：點「對話」走窄版那一條、窄版不列對�
   const html = read('list.html')
   const hint = html.indexOf(`v-else-if="tab === 'chats' && paneOnly !== ''"`)
   assert.ok(hint > 0 && hint < html.indexOf('class="list chat-list"'), '窄版的提示要排在對話清單前面，清單才不會先出現')
-  assert.match(html.slice(hint, hint + 200), /\{\{ EMPTY_CHAT_TEXT \}\}/)
+  assert.match(html.slice(hint, hint + 200), /\{\{ chatHint \}\}/)
   assert.match(html, /v-if="paneOnly !== '' && hub\.st\.err" @click="refreshRooms\(\)"/)
+})
+
+const FRIEND = 'w02/p_0123456789abcdef0123'
+const OTHER = 'w02/p_abcdef0123456789abcd'
+
+test('重開後分頁全關掉：靠存下來的最後一則，點「對話」直接開（和手機一樣記得）', () => {
+  const { s, ctl } = build({ chats: [FRIEND, OTHER], last: FRIEND })
+  ctl.open()
+  assert.deepEqual(s.opened, [FRIEND])
+})
+
+test('記到新的一則才寫出去；同一則、設定頁、不是對話鍵的不寫', () => {
+  const { s, ctl } = build({ chats: [FRIEND, 'room:g1', 'pending:1'] })
+  ctl.remember(FRIEND)
+  ctl.remember(FRIEND)
+  ctl.remember('@setting')
+  ctl.remember('')
+  ctl.remember('pending:1')
+  ctl.remember('room:g1')
+  assert.deepEqual(s.saved, [FRIEND, 'room:g1'])
+})
+
+test('名單還沒讀回來就點「對話」：讀到了直接開那一則', async () => {
+  const { s, ctl } = build({ chats: [], last: FRIEND })
+  ctl.open()
+  await ctl.arrive()
+  assert.deepEqual(s.opened, [])
+  s.known = [FRIEND]
+  assert.equal(ctl.target(), FRIEND)
+  await ctl.arrive()
+  await ctl.arrive()
+  assert.deepEqual(s.opened, [FRIEND])
+})
+
+test('等名單的時候點了別的分頁、換了分頁、或根本沒點過「對話」：讀到了也不自己開', async () => {
+  const never = build({ tab: 'chats', chats: [FRIEND], last: FRIEND })
+  await never.ctl.arrive()
+  assert.deepEqual(never.s.opened, [])
+  for (const leave of [w => w.ctl.cancel(), w => { w.s.tab = 'settings' }, w => { w.s.column = 'chat' }]) {
+    const w = build({ chats: [], last: FRIEND })
+    w.ctl.open()
+    leave(w)
+    w.s.known = [FRIEND]
+    await w.ctl.arrive()
+    assert.deepEqual(w.s.opened, [])
+  }
+})
+
+test('主視窗收起來時讀到了：不彈窗也不開（不先標已讀），回到前景才開', async () => {
+  const { s, ctl } = build({ chats: [], last: FRIEND })
+  ctl.open()
+  s.known = [FRIEND]
+  s.seen = false
+  await ctl.arrive()
+  assert.deepEqual(s.opened, [])
+  s.seen = true
+  await ctl.arrive()
+  assert.deepEqual(s.opened, [FRIEND])
+})
+
+test('問視窗看不看得到的空檔裡使用者走開了：不開', async () => {
+  const w = build({ chats: [], last: FRIEND })
+  w.ctl.open()
+  w.s.known = [FRIEND]
+  const pending = w.ctl.arrive()
+  w.ctl.cancel()
+  await pending
+  assert.deepEqual(w.s.opened, [])
+})
+
+test('「對話」分頁的提示：沒聊過照舊；記得是誰但名單還沒到是載入中；連不上要講；讀到了但不在名單回到原提示', () => {
+  const rooms = { loaded: false, err: '' }
+  const hint = patch => chatTabHint({ last: FRIEND, rosterReady: false, offline: false, rooms, ...patch })
+  assert.equal(hint({ last: '' }), EMPTY_CHAT_TEXT)
+  assert.equal(hint({ last: undefined }), EMPTY_CHAT_TEXT)
+  assert.equal(hint({}), LOADING_CHAT_TEXT)
+  assert.equal(hint({ offline: true }), ROSTER_LOAD_FAIL_TEXT)
+  assert.equal(hint({ rosterReady: true }), EMPTY_CHAT_TEXT)
+  assert.equal(hint({ last: 'room:g1', rosterReady: true }), LOADING_CHAT_TEXT)
+  assert.equal(hint({ last: 'room:g1', rooms: { loaded: false, err: '讀不到' } }), ROSTER_LOAD_FAIL_TEXT)
+  assert.equal(hint({ last: 'room:g1', rooms: { loaded: true, err: '' } }), EMPTY_CHAT_TEXT)
+})
+
+test('名單頁接上了：讀回與寫出 lastChat、讀到了與回前景時補開、點別的分頁取消、還原分頁先接回記得的那一則', () => {
+  const read = rel => fs.readFileSync(new URL(`../../ui/pages/list/${rel}`, import.meta.url), 'utf8').replaceAll('\r\n', '\n')
+  const voice = read('use-devices-voice.mjs')
+  assert.match(voice, /const lastChat = ref\(normalizeLastChat\(savedMe\.lastChat\)\)/)
+  assert.match(voice, /patchWithFallback\(meStore, \{ lastChat: id \}, \{ \.\.\.savedMe, lastChat: id \}\)/)
+  assert.doesNotMatch(voice, /meStore\.patch\(/)
+  assert.match(voice, /visible: \(\) => document\.hasFocus\(\) && windowApi\.mainVisible\(\)/)
+  assert.match(voice, /watch\(\(\) => chatTab\.target\(\), \(\) => void chatTab\.arrive\(\)\)/)
+  assert.match(voice, /window\.addEventListener\('focus', \(\) => void chatTab\.arrive\(\)\)/)
+  assert.match(voice, /if \(key !== 'chats'\) chatTab\.cancel\(\)/)
+  assert.match(read('list.js'), /\|\| \(tabs\.includes\(savedMe\.lastChat\) \? savedMe\.lastChat : ''\) \|\| tabs\.at\(-1\)/)
 })

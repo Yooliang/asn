@@ -9,6 +9,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import { isMainScript } from '../build/lib/root.mjs'
 import { planFromPins, verifyLinuxPins, parseTar, downloadUrl, attestationArgs } from './wezterm_linux_pins.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
@@ -92,6 +93,6 @@ export async function main(argv, { log = console.log, errLog = console.error, ma
   return ok ? 0 : 1
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMainScript(import.meta.url)) {
   main(process.argv.slice(2)).then(c => process.exit(c), e => { console.error(String(e.stack || e)); process.exit(1) })
 }

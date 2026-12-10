@@ -16,7 +16,7 @@ import os from 'node:os'
 import path from 'node:path'
 import crypto from 'node:crypto'
 import { execFileSync } from 'node:child_process'
-import { fileURLToPath } from 'node:url'
+import { isMainScript } from '../build/lib/root.mjs'
 
 export const REPO = 'Yooliang/asn'
 export const SITE_BASE = 'https://asnmessenger.web.app'
@@ -141,7 +141,7 @@ export const realGh = (args, { input, cwd } = {}) => {
 }
 const realGhDownload = (version, name, dir) => realGh(['release', 'download', tagOf(version), '--repo', REPO, '--pattern', name, '--dir', dir])
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMainScript(import.meta.url)) {
   const a = process.argv.slice(2)
   const opt = {}
   for (let i = 0; i < a.length; i++) {

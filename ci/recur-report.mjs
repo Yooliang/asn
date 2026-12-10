@@ -9,7 +9,7 @@
 // 只讀本機 git，不連網路、不抓遠端：主線是不是最新，看輸出第一行的「最新一筆」日期。
 // 結束碼：0＝報告印出來了（不管有沒有復發）；1＝參數不對或讀不到歷史。
 // 判斷邏輯都是純函式（test 在 app/test/tools/recur-report.test.mjs）；git 呼叫只在 main 裡。
-import { fileURLToPath } from 'node:url'
+import { isMainScript } from '../build/lib/root.mjs'
 import { historyLines, isFixTitle, scanRecurrences, ticketNumbers } from './pr-checklist.mjs'
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/
@@ -90,4 +90,4 @@ function main() {
   return 0
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) process.exit(main())
+if (isMainScript(import.meta.url)) process.exit(main())

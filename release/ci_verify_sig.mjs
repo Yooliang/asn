@@ -6,7 +6,7 @@
 // 用法：node release/ci_verify_sig.mjs --conf <tauri.conf.json> --exe <安裝檔> --before-sha <64 位十六進位> [--sig <.sig，預設 <exe>.sig>]
 import fs from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { isMainScript } from '../build/lib/root.mjs'
 import { verifyAll, verifySig } from './verify_sig.mjs'
 import { sha256 } from './github_release.mjs'
 
@@ -39,4 +39,4 @@ export function main(argv = process.argv.slice(2), { readFile = p => fs.readFile
   log(`CI 驗簽通過（驗簽、反向驗證、簽章前後 sha256 一致）：${path.basename(exe)}`)
   return 0
 }
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.exit(main())
+if (isMainScript(import.meta.url)) process.exit(main())

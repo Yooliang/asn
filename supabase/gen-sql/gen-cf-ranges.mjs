@@ -5,6 +5,8 @@
 // 的 Cf 區間有沒有涵蓋 Node 的 \p{Cf}（涵蓋即可，SQL 多擋無害）。測試紅燈時：用本腳本產生新區間，
 // 另寫一支新的 migration（create or replace relay.sanitize_launcher_models），不要改舊檔。
 // 資料來自執行這支腳本的 Node 所帶的 Unicode 版本（process.versions.unicode）。
+import { isMainScript } from '../../build/lib/root.mjs'
+
 const CF = /\p{Cf}/u
 
 export function cfRanges() {
@@ -26,7 +28,7 @@ export function cfClassBody() {
 }
 
 // 直接執行（不是被 import）才印出
-if (process.argv[1] && import.meta.url === new URL(`file:///${process.argv[1].replace(/\\/g, '/')}`).href) {
+if (isMainScript(import.meta.url)) {
   process.stdout.write(cfClassBody() + '\n')
   process.stderr.write(`unicode ${process.versions.unicode}, ranges ${cfRanges().length}\n`)
 }

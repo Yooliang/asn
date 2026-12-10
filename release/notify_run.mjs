@@ -3,7 +3,7 @@
 // 輸入全走環境變數：NEEDS_JSON（toJSON(needs)）、RUN_URL、GUARD_STEP（guard 卡在哪一步的中文名，選填）。
 // 文字只含 job 中文名、版本與 run 連結；不貼 log、不貼錯誤原文（留言在公開 issue）。
 import fs from 'node:fs'
-import { fileURLToPath } from 'node:url'
+import { isMainScript } from '../build/lib/root.mjs'
 import { ALL_JOBS, notifyStatus } from './notify_status.mjs'
 
 /** needs 物件（job 代號 → { result, outputs }）轉成 notifyStatus 的輸入；缺的 job 視為 skipped */
@@ -40,4 +40,4 @@ export function main(argv = process.argv.slice(2), env = process.env, {
   log(`通知等級：${r.level}`)
   return 0
 }
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) process.exit(main())
+if (isMainScript(import.meta.url)) process.exit(main())

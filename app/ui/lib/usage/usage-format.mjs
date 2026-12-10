@@ -1,7 +1,6 @@
 // 用量列的數字與日期寫法（#2731）：純函式，條上、電腦的明細浮層、手機抽屜共用同一套。
 // 數字（規則 ⑦）：不到 1 萬照寫加千分位；1 萬起寫「萬」，滿 1 萬萬（1 億）換「億」，再滿一萬換「兆」；
 // 單位內小於 100 多一位小數（1.2 萬、12.3 億），100 以上取整數（168 萬、1,234 億），小數是 .0 就不寫；兆是最後一級，頂多寫「9,999 兆+」。
-// 帳號用量頁另有自己的 fmtTokens（account/usage.mjs），那一個不動；這裡只給用量列用。
 // 日期一律用這台電腦的時區、24 小時制；現在的時間由呼叫端傳進來（測試不用真時鐘）。
 import { isPositive as validMs } from '../core/value.mjs'
 
@@ -13,7 +12,7 @@ const withCommas = n => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
 const roundIn = (whole, size) => (whole / size < 100 ? Math.round((whole * 10) / size) / 10 : Math.round(whole / size))
 
 /** 用量列的數字寫法。不是有限的非負數字（負數、NaN、字串、無限大）回空字串，不寫 0 */
-export function fmtCount(n) {
+export function formatTokenCount(n) {
   if (typeof n !== 'number' || !Number.isFinite(n) || n < 0) return ''
   const whole = Math.floor(n)
   if (whole < UNIT_CARRY) return withCommas(whole)

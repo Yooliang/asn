@@ -2,6 +2,7 @@
 // 這支放在 build/lib/（倉庫根的 build 底下），位置都從「這個檔自己」往上算：repoRoot＝往上兩層，app 在 repoRoot 底下；
 // 之後 app 改名只改下面 root 這一行，各腳本不用動。
 // 沒有 import 任何本機檔，誰都能放心 import。
+import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -12,4 +13,5 @@ export const smokeDir = path.join(root, 'test', 'smoke')   // 煙霧測試腳本
 export const uiDir = path.join(root, 'ui')   // 畫面（網頁）原始檔：冒煙、截圖、量測各腳本都從這裡開
 
 // 這個檔是不是被直接執行（node release/x.mjs），而不是被別人 import；metaUrl 傳呼叫端自己的 import.meta.url
-export const isMainScript = metaUrl => !!process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(metaUrl)
+const realPath = p => { try { return fs.realpathSync(p) } catch { return path.resolve(p) } }
+export const isMainScript = metaUrl => !!process.argv[1] && realPath(process.argv[1]) === realPath(fileURLToPath(metaUrl))

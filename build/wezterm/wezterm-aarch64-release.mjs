@@ -9,7 +9,7 @@ import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
-import { pathToFileURL } from 'node:url'
+import { isMainScript } from '../lib/root.mjs'
 import { parseWorkflowYaml } from '../../app/test/helpers/workflow-yaml.mjs'
 import { sha256 } from '../../release/github_release.mjs'
 
@@ -240,6 +240,6 @@ function main(argv, env) {
   return upload(dir, env, { gh, snapshot })
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href) {
+if (isMainScript(import.meta.url)) {
   try { main(process.argv.slice(2), process.env) } catch (e) { console.error(`::error::${String(e.message).replaceAll('%', '%25').replaceAll('\n', '%0A')}`); process.exit(1) }
 }
