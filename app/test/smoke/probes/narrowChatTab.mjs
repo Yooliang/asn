@@ -16,7 +16,7 @@ const COMMON_JS = `${SLEEP_JS}
 const openedSource = () => `(async () => {
   try {
   ${COMMON_JS}
-  const name = () => { const e = document.querySelector('.chat-area .m-chathead .m-title, .chat-area .m-chathead .m-plate-name'); return e ? e.textContent.trim() : '' };
+  const openedId = () => { const a = document.querySelector('#app'); const v = a && a.__vue_app__; const c = v && v._container && v._container._vnode && v._container._vnode.component; return (c && c.proxy && c.proxy.ui && c.proxy.ui.active) || '' };
   if (!await until(onChat)) return { ok: false, why: '窄視窗一開始應停在對話（有記住的分頁）' };
   if (topKey() !== 'chats') return { ok: false, why: '右邊顯示對話時分頁要亮「對話」，實際 ' + topKey() };
   backBtn().click();
@@ -29,8 +29,8 @@ const openedSource = () => `(async () => {
   if (!buddy) return { ok: false, why: '名單裡找不到夥伴可以點' };
   buddy.click();
   if (!await until(onChat)) return { ok: false, why: '點夥伴沒有切到對話' };
-  const who = name();
-  if (!who) return { ok: false, why: '對話標題列沒有名字' };
+  const lastId = openedId();
+  if (!lastId) return { ok: false, why: '點了夥伴卻沒有開著的對話' };
   for (const from of ['partners', 'settings', 'notice']) {
     backBtn().click();
     if (!await until(onList)) return { ok: false, why: '按返回沒有回到名單' };
@@ -38,10 +38,10 @@ const openedSource = () => `(async () => {
     if (!await until(() => topKey() === from)) return { ok: false, why: '換不到分頁 ' + from };
     tab('chats').click();
     if (!await until(onChat)) return { ok: false, why: '在「' + from + '」點「對話」沒有直接進對話' };
-    if (name() !== who) return { ok: false, why: '點「對話」開的不是最後聊的那一則：要 ' + who + '，實際 ' + name() };
+    if (openedId() !== lastId) return { ok: false, why: '點「對話」開的不是最後聊的那一則：要 ' + lastId + '，實際 ' + openedId() };
     if (chatList()) return { ok: false, why: '窄版不該出現對話清單' };
     tab('chats').click(); await sleep(200);
-    if (!onChat() || name() !== who) return { ok: false, why: '已經在看那一則時再點「對話」不該換畫面' };
+    if (!onChat() || openedId() !== lastId) return { ok: false, why: '已經在看那一則時再點「對話」不該換畫面' };
   }
   backBtn().click();
   if (!await until(() => onList() && topKey() === 'partners')) return { ok: false, why: '從「對話」開的那一則返回應停在「夥伴」，實際 ' + topKey() };
@@ -52,7 +52,7 @@ const openedSource = () => `(async () => {
   if (!await until(() => shown(document.querySelector('.nf-host')))) return { ok: false, why: '點設定的一列沒有開出內頁' };
   tab('chats').click();
   if (!await until(() => onChat() && !document.querySelector('.nf-host'))) return { ok: false, why: '內頁開著時點「對話」應收起內頁並進對話' };
-  if (name() !== who) return { ok: false, why: '內頁開著時點「對話」開的不是最後聊的那一則：' + name() };
+  if (openedId() !== lastId) return { ok: false, why: '內頁開著時點「對話」開的不是最後聊的那一則：' + openedId() };
   if (!history.state || history.state.asnNarrow !== 'narrow-chat') return { ok: false, why: '進對話後記錄上應是對話那一筆（state ' + JSON.stringify(history.state) + '）' };
   backBtn().click();
   if (!await until(() => onList() && topKey() === 'partners' && heads().some(h => h.textContent.includes('群組對話')))) return { ok: false, why: '最後應停在有「群組對話」的「夥伴」名單' };

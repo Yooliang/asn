@@ -74,10 +74,17 @@ test('從「對話」開的那一則返回：停在「夥伴」；從別的分�
   }
 })
 
-test('寬版拉窄（並排變一欄名單）不換分頁', () => {
-  const { s, ctl } = build({ active: 'a', tabs: ['a'], tab: 'chats' })
-  ctl.columnChanged('list', '')
-  assert.equal(s.tab, 'chats')
+test('寬版停在「對話」拉窄成一欄名單、有聊過的：換到「夥伴」，不可以顯示「從夥伴分頁點一位開始對話」；沒聊過或在別的分頁不換', () => {
+  const seen = build({ tabs: [], tab: 'chats' })
+  seen.ctl.remember('a')
+  seen.ctl.columnChanged('list', '')
+  assert.equal(seen.s.tab, 'partners')
+  const never = build({ tab: 'chats' })
+  never.ctl.columnChanged('list', '')
+  assert.equal(never.s.tab, 'chats')
+  const other = build({ active: 'a', tabs: ['a'], tab: 'settings' })
+  other.ctl.columnChanged('list', '')
+  assert.equal(other.s.tab, 'settings')
 })
 
 test('右邊顯示的是對話時分頁亮「對話」；設定頁、名單欄不亮', () => {

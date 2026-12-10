@@ -15,7 +15,7 @@ export function createNarrowChatTab({ column, active, tabs, tab, isChat, goTop, 
     if (column() !== 'chat' || active() !== id) openChat(id)
   }
   function columnChanged(now, before) {
-    if (before === 'chat' && now === 'list' && tab() === 'chats' && target()) goTop('partners')
+    if (now === 'list' && before !== 'list' && tab() === 'chats' && target()) goTop('partners')
   }
   return { open, remember, showing, columnChanged }
 }
