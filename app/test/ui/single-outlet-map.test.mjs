@@ -14,52 +14,16 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { HEADER, isNameLike, isPathLike, parseMap, pathsIn, ticked } from '../helpers/outlet-map.mjs'
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url))
 const DOC = 'docs/唯一出口.md'
 
-export const HEADER = ['要做的事', '唯一出口', '怎麼用（一句話）', '守門測試', '還沒收斂的副本']
 export const NO_GUARD = '無（靠人）'
 export const NO_COPY = '無'
 export const MIN_ROWS = 15
 const [TASK, OUTLET, , GUARD, COPIES] = [0, 1, 2, 3, 4]
 
-/** 表格的一行切成各欄：反引號裡的直線、前面有反斜線的直線都不算分隔 */
-export function splitRow(line) {
-  const cells = []
-  let cur = ''
-  let inCode = false
-  const body = line.trim().replace(/^\|/, '').replace(/\|$/, '')
-  for (let i = 0; i < body.length; i++) {
-    const c = body[i]
-    if (c === '\\' && body[i + 1] === '|') { cur += '|'; i++; continue }
-    if (c === '`') inCode = !inCode
-    if (c === '|' && !inCode) { cells.push(cur.trim()); cur = ''; continue }
-    cur += c
-  }
-  cells.push(cur.trim())
-  return cells
-}
-
-/** 找出表頭等於 HEADER 的那張表；回 { tables: 找到幾張, rows: [{ line: 行號（從 1 起算）, cells }] } */
-export function parseMap(md) {
-  const lines = String(md).replace(/\r\n/g, '\n').split('\n')
-  const isHeader = l => l.trim().startsWith('|') && splitRow(l).join('\u0000') === HEADER.join('\u0000')
-  const heads = lines.map((l, i) => (isHeader(l) ? i : -1)).filter(i => i >= 0)
-  if (heads.length !== 1) return { tables: heads.length, rows: [] }
-  const rows = []
-  for (let i = heads[0] + 2; i < lines.length && lines[i].trim().startsWith('|'); i++) rows.push({ line: i + 1, cells: splitRow(lines[i]) })
-  const sep = lines[heads[0] + 1] ?? ''
-  return { tables: 1, sepOk: /^\|(\s*:?-{3,}:?\s*\|)+\s*$/.test(sep.trim()), rows }
-}
-
-/** 一格裡所有用反引號包起來的字 */
-export const ticked = cell => [...String(cell).matchAll(/`([^`]+)`/g)].map(m => m[1])
-/** 長得像 repo 內路徑：有斜線或句點，而且沒有空白 */
-export const isPathLike = s => /[/.]/.test(s) && !/\s/.test(s)
-/** 長得像函式名、常數名、巨集名（可以帶 :: 與結尾的 () 或 !） */
-export const isNameLike = s => /^[A-Za-z_][A-Za-z0-9_]*(::[A-Za-z_][A-Za-z0-9_]*)*(\(\)|!)?$/.test(s)
-export const pathsIn = cell => ticked(cell).filter(isPathLike)
 /** 路徑要從 repo 根目錄起算：不准絕對路徑、不准往上跳、不准反斜線 */
 const wellFormed = p => !path.isAbsolute(p) && !p.includes('\\') && !p.split('/').includes('..') && !p.startsWith('./')
 const existsInRepo = p => fs.existsSync(path.join(ROOT, p))
