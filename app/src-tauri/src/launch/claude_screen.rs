@@ -662,7 +662,7 @@ mod other_account;
 #[cfg(test)]
 mod other_account_tests;
 #[allow(unused_imports)]
-pub use self::other_account::{OtherAccountMenu, OtherAccountScreen, other_account_menu, other_account_screen};
+pub use self::other_account::{OtherAccountMenu, OtherAccountScreen, other_account_menu, other_account_screen, other_account_unseen};
 use self::other_account::{OTHER_ACCOUNT_HEADS, other_account_choices};
 mod plan;
 #[cfg(test)]

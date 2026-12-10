@@ -159,6 +159,7 @@ pub fn start_screen_watch(terms: std::sync::Arc<LiveTerms>, work_dir: &Path) {
         // 已經寫過「認不得的選單」的視窗：同一段停留只寫一次（#1799）
         let mut attention_logged: crate::key_tables::TermIdKeys = Default::default();
         let mut unknown_menus: crate::key_tables::TermIdKeys = Default::default();
+        let mut account_unseen: crate::key_tables::TermIdKeys = Default::default();
         // 保底通知：每扇視窗「這段畫面從何時起沒變」
         // 已通知的紀錄存檔：重啟 ASN 後 30 分鐘內同一段不重寄（#2264 一審 4）
         let mut stuck = super::stuck_prompt::StuckWatch::load(&log_dir.join(super::stuck_prompt::STATE_FILE), crate::heartbeat::now_ms());
@@ -253,6 +254,21 @@ pub fn start_screen_watch(terms: std::sync::Arc<LiveTerms>, work_dir: &Path) {
                             auto::push_notice(auto::Notice { label: name.clone(), partner_id, continued: pressed.is_ok() });
                         }
                         auto::Act::Nothing => {}
+                    }
+                    match super::claude_screen::other_account_unseen(text) {
+                        Some(tail) => {
+                            if account_unseen.insert(id.clone()) {
+                                note(now, &format!("終端 {id} 停在換帳號的畫面但認不得，沒有按；最後 {} 行（帳號已遮成字母）：", tail.len()));
+                                for l in &tail {
+                                    note(now, &format!("  {l}"));
+                                }
+                                let partner_id = noticed.iter().find(|(row, _)| *row == id).map(|(_, partner)| partner.clone());
+                                auto::push_notice(auto::Notice { label: name.clone(), partner_id, continued: false });
+                            }
+                        }
+                        None => {
+                            account_unseen.remove(&id);
+                        }
                     }
                 }
                 if !prompts {
