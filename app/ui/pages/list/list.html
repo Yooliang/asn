@@ -109,7 +109,8 @@
           <header class="nf-head">
             <button class="nf-back" type="button" aria-label="返回" title="返回" @click="fourthBack"><svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M15 4.5L7.5 12 15 19.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
           </header>
-          <div class="nf-body m-sheet-body" :class="fourthPage && fourthPage.kind === 'acct' ? 'm-dv' : 'm-set-detail'">
+          <div class="nf-body m-sheet-body" :class="fourthPage && fourthPage.kind === 'acct' ? 'm-dv' : fourthPage && fourthPage.kind === 'guide' ? 'm-guide' : 'm-set-detail'">
+            <asn-guide-page v-if="fourthPage && fourthPage.kind === 'guide'" :guides="narrowSet.guides" :open="narrowSet.guideOpen" @pick="narrowSet.pickGuide"></asn-guide-page>
             <asn-acct-tabs v-if="narrowSet.seg" :tab="narrowSet.acctTab" @pick="narrowSet.setAcctTab"></asn-acct-tabs>
             <settings-panel v-if="narrowSet.panel" v-bind="narrowSet.panel" :st="settingsState" :me-av="meAv" :profile-api="authApi" :usage-bar="narrow.usageBar" @usage-bar="narrow.setUsageBar" @act="narrowSet.act" @avatar-file="pickAvatarFile" @dev="narrowSet.dev"></settings-panel>
           </div>
@@ -235,7 +236,7 @@
           </ul>
         </div>
         <div class="list m-meview nf-home" v-else-if="paneOnly !== ''">
-          <asn-setting-home :rows="narrowSet.rows" :has-dot="narrowSet.hasDot" @open="narrowSet.openCat" @guides="tab = 'guide'"></asn-setting-home>
+          <asn-setting-home :rows="narrowSet.rows" :has-dot="narrowSet.hasDot" @open="narrowSet.openCat" @guides="narrowSet.openGuides"></asn-setting-home>
         </div>
         <div class="list cat-list" v-else>
           <ul>

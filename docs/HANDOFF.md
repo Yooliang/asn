@@ -19,7 +19,7 @@ ASN 從 Irori 專案（github.com/cwen0708/irori）拆出，保留 git 歷史。
 | 登入 | 新後台已開 Google（已發布）與 GitHub 登入；`relay.nodes.owner_user` 只有欄位，登入與認領流程還沒做（見 [AUTH.md](AUTH.md)） |
 | 官網 | https://asnmessenger.web.app（首頁、隱私權政策、服務條款），Firebase Hosting；下載區尚未開放 |
 | 訊息保存 | 90 天自動刪除排程（每天 03:17 UTC）新舊後台都已建立 |
-| 授權 | MIT（見 [LICENSE](../LICENSE)）；第三方元件與例外檔案見 [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)。開源現況見 [README](../README.md) 的「開源狀態」 |
+| 授權 | 保留所有權利（2026-12-08 起，先前版本仍依 MIT；見 [LICENSE](../LICENSE)）；第三方元件與例外檔案見 [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)。公開現況見 [README](../README.md) 的「公開狀態」 |
 
 ## 元件與位置
 
@@ -51,7 +51,7 @@ ASN 從 Irori 專案（github.com/cwen0708/irori）拆出，保留 git 歷史。
 
 1. 搬家收尾：舊後台停用前先確認 Irori 也已切換（舊後台的程式碼已從 repo 刪除，[MIGRATION.md](MIGRATION.md)）。
 2. 登入與認領：帳號對應設備（[AUTH.md](AUTH.md)）。
-3. 開源後續（[README](../README.md) 的「開源狀態」）。
+3. 公開後續（[README](../README.md) 的「公開狀態」）。
 4. 其餘設計方向見 [ROADMAP.md](ROADMAP.md)。
 
 ## 常用指令

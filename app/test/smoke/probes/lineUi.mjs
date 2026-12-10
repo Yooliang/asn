@@ -78,6 +78,12 @@ export const lineUiProbeSource = ({ lineUi }) => `(async () => {
   more.focus();
   await real({ key: ' ' });
   if (!vis(plus) || document.activeElement !== plus) return { ok: false, why: '用鍵盤按「＞」展開後，焦點應該在「＋」上（現在在 ' + (document.activeElement && (document.activeElement.className || document.activeElement.tagName)) + '）' };
+  { const ring = getComputedStyle(plus);
+    if (!plus.matches(':focus-visible')) return { ok: false, why: '用鍵盤展開後「＋」沒有進入焦點可見狀態' };
+    if (ring.outlineStyle !== 'solid' || ring.outlineWidth !== '2px' || ring.outlineOffset !== '1px') return { ok: false, why: '「＋」的焦點環不是 2px 實線、間距 1px：' + ring.outlineStyle + ' ' + ring.outlineWidth + ' ' + ring.outlineOffset } }
+  plus.blur();
+  await sleep(100);
+  if (document.activeElement === plus || plus.matches(':focus')) return { ok: false, why: '焦點環檢查完後「＋」沒有失焦' };
   ${OK_CATCH_END_JS}`
 
 export default {
