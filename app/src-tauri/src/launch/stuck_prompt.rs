@@ -180,11 +180,8 @@ fn analyze(screen: &str) -> Option<(String, String)> {
     }
     let text: String = kept.join("\n").chars().take(EXCERPT_MAX_CHARS).collect();
     let top = lines[..idx].iter().rposition(|l| l.trim_start().starts_with("──")).filter(|t| *t >= start);
-    let basis = match top {
-        Some(t) => lines[t..end].iter().map(|l| super::claude_screen::strip_unsafe(l).trim_end().to_string()).collect::<Vec<_>>().join("\n"),
-        None => text.clone(),
-    };
-    Some((text, basis))
+    let basis = lines[top.unwrap_or(start)..end].iter().map(|l| super::claude_screen::strip_unsafe(l).trim_end().to_string()).collect::<Vec<_>>().join("\n");
+    Some((text, super::claude_screen::without_countdown(&basis)))
 }
 
 struct Track {

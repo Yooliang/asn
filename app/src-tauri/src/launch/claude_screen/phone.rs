@@ -169,7 +169,7 @@ pub(super) fn hide_cursor(line: &str) -> String {
 }
 
 fn plain_prompt(text: String) -> PromptText {
-    PromptText { text, complete: true, only_too_long: false, bind: String::new() }
+    PromptText { text, complete: true, only_too_long: false, bind: String::new(), countdown_allowed: false }
 }
 
 /// 整個框照原文給本人（信任資料夾的完整路徑、警告全文、換帳號的兩個帳號都在裡面）。
@@ -204,7 +204,7 @@ fn unknown_menu_box(screen: &str) -> Option<PromptText> {
     }
     let kept: Vec<String> = lines[top..end].iter().skip_while(|l| l.trim().is_empty()).map(|l| hide_cursor(&clean_prompt_line(l))).collect();
     let complete = kept.len() <= PROMPT_TEXT_MAX_LINES && !kept.iter().any(|l| is_elision_line(l));
-    Some(PromptText { text: kept.join("\n"), complete, only_too_long: false, bind: String::new() })
+    Some(PromptText { text: kept.join("\n"), complete, only_too_long: false, bind: String::new(), countdown_allowed: false })
 }
 
 /// 傳到手機的文字：權限框或選項框本身，不含上方的對話
@@ -214,7 +214,7 @@ pub fn phone_text(screen: &str) -> Option<PromptText> {
         ClaudeScreenKind::Attention if found.pickable => unknown_menu_box(screen),
         ClaudeScreenKind::Permission => permission_text(screen),
         // 外來訊息只顯示整理過的摘要（寄件名、前幾行），不放畫面原文
-        ClaudeScreenKind::HeldMessage => Some(PromptText { text: held_phone_text(&held_view(screen)), complete: true, only_too_long: false, bind: held_bind(screen) }),
+        ClaudeScreenKind::HeldMessage => Some(PromptText { text: held_phone_text(&held_view(screen)), complete: true, only_too_long: false, bind: held_bind(screen), countdown_allowed: false }),
         // 額度選單照原文（游標不算）：選項或重置時間變了雜湊就不同，答不出去
         ClaudeScreenKind::UsageMenu => usage_menu_bind(screen).map(plain_prompt),
         ClaudeScreenKind::TrustFolder => whole_box(screen, &[TRUST_HEAD]),
@@ -227,7 +227,7 @@ pub fn phone_text(screen: &str) -> Option<PromptText> {
             // 自由輸入那一行（「N. Type something.」）手機沒有按鈕，內容也不放（#914）
             let kept: Vec<String> = lines[q.top + 1..q.bottom].iter().filter(|l| !is_free_input_row(l)).map(|l| hide_cursor(&clean_prompt_line(l))).collect();
             let complete = kept.len() <= PROMPT_TEXT_MAX_LINES;
-            Some(PromptText { text: kept.join("\n").trim().to_string(), complete, only_too_long: false, bind: String::new() })
+            Some(PromptText { text: kept.join("\n").trim().to_string(), complete, only_too_long: false, bind: String::new(), countdown_allowed: false })
         }
         // 計畫核准的全文在檔案裡，光看畫面組不出來（`term/plan_file.rs`）
         _ => None,

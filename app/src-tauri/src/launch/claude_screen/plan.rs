@@ -86,5 +86,5 @@ pub fn plan_text(plan: &PlanScreen, content: &str) -> Option<PromptText> {
     let text = format!("{HEAD}\n\n{}\n\n{QUESTION}", body.join("\n").trim_matches('\n'));
     let options: Vec<String> = plan.options.iter().map(|o| format!("{}:{}", o.n, o.label)).collect();
     let bind = format!("{}\u{0}{}", options.join("\n"), crate::term_remote::hash_hex(content));
-    Some(PromptText { text, complete: true, only_too_long: false, bind })
+    Some(PromptText { text, complete: true, only_too_long: false, bind, countdown_allowed: false })
 }

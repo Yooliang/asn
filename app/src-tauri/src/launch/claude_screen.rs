@@ -144,6 +144,7 @@ pub struct PromptText {
     pub only_too_long: bool,
     /// 不顯示、只綁進雜湊的內容：外來訊息框是整個框的內文（顯示的只是摘要，兩則摘要相同也要分得出來）；計畫核准是選項加計畫檔原樣的雜湊；其他是空字串
     pub bind: String,
+    pub countdown_allowed: bool,
 }
 
 /// 畫面文字是外部內容：去掉控制字元與會改變顯示順序、藏字的字元，只留換行
@@ -180,7 +181,7 @@ pub fn permission_text(screen: &str) -> Option<PromptText> {
     let elided = kept.iter().any(|l| is_elision_line(l));
     let complete = top.is_some() && kept.len() <= PROMPT_TEXT_MAX_LINES && !elided;
     let only_too_long = top.is_some() && !elided && kept.len() > PROMPT_TEXT_MAX_LINES;
-    Some(PromptText { text: kept.join("\n"), complete, only_too_long, bind: String::new() })
+    Some(PromptText { text: kept.join("\n"), complete, only_too_long, bind: String::new(), countdown_allowed: true })
 }
 
 /// Claude Code 收起長內容時留的記號：「… +N lines」「... +N lines」，或「ctrl+o to expand」這類展開提示。
@@ -649,6 +650,10 @@ mod unknown_menu_tests;
 #[cfg(test)]
 mod input_tests;
 
+mod countdown;
+#[cfg(test)]
+mod countdown_tests;
+pub use self::countdown::without_countdown;
 mod phone;
 mod question;
 pub mod input;
