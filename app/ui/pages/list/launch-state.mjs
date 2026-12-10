@@ -96,7 +96,7 @@ export async function renameDevice(node, name) {
   known.busy = true
   let r
   try {
-    r = await renameDeviceFromPage(invoke, store(ONBOARD_STORE), { node, name })
+    r = await renameDeviceFromPage(invoke, store(ONBOARD_STORE), { node, name, phone: isPhone })
     known.renameError = ''
     if (node === info.node) followSelfRename({ info, core, me }, r, nickNotice)   // 改的是這台：本機視窗名 Rust 也換了，畫面就地跟上
   } catch (e) {

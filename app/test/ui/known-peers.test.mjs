@@ -50,7 +50,7 @@ test('設備改名：名字只有一個（後台）、最多 40 字；只有 dev
   assert.ok(SETTING_OPS.includes('device-rename') && !SETTING_OPS.includes('known-rename'))
   const list = jsSource('ui/pages/list/list.js')
   assert.match(list, /case 'device-rename': if \(value\?\.node\) await renameDevice\(value\.node, value\.name\)/)
-  assert.match(list, /renameDeviceFromPage\(invoke, store\(ONBOARD_STORE\), \{ node, name \}\)/)
+  assert.match(list, /renameDeviceFromPage\(invoke, store\(ONBOARD_STORE\), \{ node, name, phone: isPhone \}\)/)
   assert.doesNotMatch(list, /device_known_rename/)
   assert.doesNotMatch(srcModule('lib.rs'), /device_known_rename/)
 })
