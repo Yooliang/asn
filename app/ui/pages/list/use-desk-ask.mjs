@@ -14,7 +14,7 @@ export function useDeskAsk({ view, ui, friends, selfNode, signedIn, say, hub }) 
   const ask = createDeskAsk({
     friend: viewing, friends: () => friends.value, selfNode: () => selfNode, signedIn, screen: windowScreen(pageScreen, windowApi.mainVisible), say, hub, hands: true,
     pane: () => panes[ui.active] ?? null,
-    local: { offer: deskAskApi.partnerAskOffer, choose: deskAskApi.partnerAskChoose }, remote: permAskApi,
+    local: { offer: deskAskApi?.partnerAskOffer ?? (async () => null), choose: deskAskApi?.partnerAskChoose ?? (async () => null) }, remote: permAskApi,
   })
   const paneOf = id => panes[id] ?? null
   return { ...ask, setPane, paneOf }

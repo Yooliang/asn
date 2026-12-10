@@ -72,6 +72,32 @@ test('#3186 清單頁改設備名在手機上走手機指令', () => {
   assert.match(fs.readFileSync(new URL('../../ui/pages/list/launch-state.mjs', import.meta.url), 'utf8'), /renameDeviceFromPage\(invoke, store\(ONBOARD_STORE\), \{ node, name, phone: isPhone \}\)/)
 })
 
+test('#3185 手機外殼沒有 desktopOnly：掛上桌面提問不丟錯，本機兩支指令退成不回東西', async () => {
+  assert.equal(list.deskAskApi, undefined)
+  const realInterval = globalThis.setInterval
+  const realVue = globalThis.Vue
+  const timers = []
+  globalThis.setInterval = fn => { timers.push(fn); return 0 }
+  globalThis.Vue = new Proxy({}, { get: () => o => o })
+  const target = { addEventListener() {}, visibilityState: 'visible', querySelector: () => null }
+  const realWindow = globalThis.window, realDocument = globalThis.document
+  globalThis.window = target
+  globalThis.document = target
+  try {
+    const { useDeskAsk } = await import('../../ui/pages/list/use-desk-ask.mjs')
+    const hub = { on() {} }
+    const ask = useDeskAsk({ view: { value: 'list' }, ui: { active: '' }, friends: { value: [] }, selfNode: 'n', signedIn: () => true, say() {}, hub })
+    assert.equal(typeof ask.setPane, 'function')
+    assert.equal(typeof ask.askBox, 'function')
+    for (const fn of timers) await fn()
+  } finally {
+    globalThis.setInterval = realInterval
+    globalThis.Vue = realVue
+    if (realWindow === undefined) delete globalThis.window; else globalThis.window = realWindow
+    if (realDocument === undefined) delete globalThis.document; else globalThis.document = realDocument
+  }
+})
+
 test('#3186 清單頁的群組讀寫在手機上叫的都是手機有的指令', async () => {
   const calls = []
   const before = hostSeam.host
