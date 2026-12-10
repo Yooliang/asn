@@ -139,6 +139,7 @@ fn full_kind(screen: &ClaudeScreen, o: &ClaudeOption) -> Option<OptionKind> {
         // 計畫核准只放同意類；「要改什麼」要打字，不放進框（#2439）
         ClaudeScreenKind::PlanApproval if !o.label.starts_with("Yes, ") => return None,
         ClaudeScreenKind::UsageMenu | ClaudeScreenKind::TrustFolder | ClaudeScreenKind::BypassWarning | ClaudeScreenKind::OtherAccount | ClaudeScreenKind::PlanApproval => OptionKind::AllowAlways,
+        ClaudeScreenKind::Attention if screen.pickable => OptionKind::Other,
         _ => return None,
     })
 }
@@ -154,6 +155,7 @@ pub fn goes_to_phone(code: &str) -> bool {
         || code == status_code(ClaudeScreenKind::BypassWarning)
         || code == status_code(ClaudeScreenKind::OtherAccount)
         || code == status_code(ClaudeScreenKind::PlanApproval)
+        || code == status_code(ClaudeScreenKind::Attention)
 }
 
 /// 選項列開頭（可以有縮排）的游標符號換成空格：游標在哪一列不算內容。**雜湊就是從這份文字算的**，建請求和送字前重查
@@ -180,9 +182,36 @@ fn whole_box(screen: &str, heads: &[&str]) -> Option<PromptText> {
     (!kept.iter().any(|l| l.contains('…') || is_elision_line(l))).then(|| plain_prompt(kept.join("\n")))
 }
 
+fn is_first_option(line: &str) -> bool {
+    let t = line.trim_start();
+    numbered(t.strip_prefix(CURSOR).map_or(t, str::trim_start)).is_some_and(|(n, _)| n == 1)
+}
+
+fn unknown_menu_box(screen: &str) -> Option<PromptText> {
+    let lines: Vec<&str> = screen.lines().map(str::trim_end).collect();
+    let end = lines.iter().rposition(|l| !l.trim().is_empty() && !is_rule(l))? + 1;
+    let first = lines[..end].iter().rposition(|l| is_first_option(l))?;
+    let floor = lines[..first].iter().rposition(|l| l.trim_start().starts_with(['●', '✻', '⎿', '⏺'])).map_or(0, |i| i + 1);
+    let ruled = lines[floor..first].iter().rposition(|l| is_rule(l) && l.trim().starts_with('─')).map(|i| floor + i + 1);
+    let mut top = ruled.unwrap_or(first);
+    if ruled.is_none() {
+        while top > floor && lines[top - 1].trim().is_empty() {
+            top -= 1;
+        }
+        while top > floor && first - top < OPTION_LOOKUP_LINES && !lines[top - 1].trim().is_empty() {
+            top -= 1;
+        }
+    }
+    let kept: Vec<String> = lines[top..end].iter().skip_while(|l| l.trim().is_empty()).map(|l| hide_cursor(&clean_prompt_line(l))).collect();
+    let complete = kept.len() <= PROMPT_TEXT_MAX_LINES && !kept.iter().any(|l| is_elision_line(l));
+    Some(PromptText { text: kept.join("\n"), complete, only_too_long: false, bind: String::new() })
+}
+
 /// 傳到手機的文字：權限框或選項框本身，不含上方的對話
 pub fn phone_text(screen: &str) -> Option<PromptText> {
-    match classify(screen)?.kind {
+    let found = classify(screen)?;
+    match found.kind {
+        ClaudeScreenKind::Attention if found.pickable => unknown_menu_box(screen),
         ClaudeScreenKind::Permission => permission_text(screen),
         // 外來訊息只顯示整理過的摘要（寄件名、前幾行），不放畫面原文
         ClaudeScreenKind::HeldMessage => Some(PromptText { text: held_phone_text(&held_view(screen)), complete: true, only_too_long: false, bind: held_bind(screen) }),

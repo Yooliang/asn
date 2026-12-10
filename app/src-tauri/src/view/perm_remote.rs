@@ -185,7 +185,7 @@ mod live {
         if user_off() {
             return Vec::new();
         }
-        let partners: Vec<crate::partner::id::PartnerId> = term::partner_notices().into_iter().filter(|n| crate::launch::claude_screen::goes_to_phone(n.code)).filter_map(|n| n.partner_id).collect();
+        let partners: Vec<crate::partner::id::PartnerId> = term::askable_partners();
         if partners.is_empty() {
             return Vec::new();
         }

@@ -682,6 +682,12 @@ use self::notices::{PHONE_TEXT_MAX, desk_view, phone_offer};
 #[allow(unused_imports)]
 #[cfg(feature = "gui")]
 use self::notices::{PARTNER_NOTICES, screen_watch_required};
+#[cfg(feature = "gui")]
+use self::notices::UNKNOWN_MENUS;
+#[cfg(feature = "gui")]
+pub use self::notices::askable_partners;
+#[cfg(test)]
+pub use self::notices::askable;
 #[allow(unused_imports)]
 pub use self::notices::{ATTENTION_CODE, DeskOption, DeskRisk, PartnerNotice, PermissionPrompt, PhoneOffer, attention_log_line, notice_for};
 #[allow(unused_imports)]
