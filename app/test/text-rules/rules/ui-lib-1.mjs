@@ -464,8 +464,8 @@ export default {
   ],
   'app/ui/lib/term/term-remote.mjs': [
     { op: 'match', pat: /emit\('started', \{ \.\.\.r, machine: props\.machine \|\| props\.node \}\)/, why: 'chatpane／RemoteView 把開始與結束交給手機畫面；開始時帶上那台的名字', from: 'mobile-known-peers.test.mjs:343', lf: true },
-    { op: 'match', pat: /emits: \['cancel', 'denied', 'status', 'started', 'ended', 'screen'\]/, why: 'chatpane／RemoteView 把開始與結束交給手機畫面；開始時帶上那台的名字', from: 'mobile-known-peers.test.mjs:344', lf: true },
-    { op: 'match', pat: /if \(e\?\.code === 'cancel'\) \{ cleanup\(\); emit\('denied', VIEW_NOT_VERIFIED\); emit\('cancel'\); return \}/, why: 'mobileRemoteViewApi：每次發起都先本人確認；ok 才送 start，cancel／no_lock 什麼都不送', from: 'mobile-term-view.test.mjs:206' },
+    { op: 'match', pat: /emits: \['cancel', 'status', 'started', 'ended', 'screen'\]/, why: 'chatpane／RemoteView 把開始與結束交給手機畫面；開始時帶上那台的名字', from: 'mobile-known-peers.test.mjs:344', lf: true },
+    { op: 'match', pat: /if \(e\?\.code === 'cancel'\) \{ cleanup\(\); emit\('cancel'\); return \}/, why: 'mobileRemoteViewApi：每次發起都先本人確認；ok 才送 start，cancel／no_lock 什麼都不送', from: 'mobile-term-view.test.mjs:206' },
     { op: 'match', pat: /const expire = \(\) => \{\s*if \(phase\.value === 'ended'\) return\s*gen\+\+; stop\(\); finish\(GRACE_ENDED_TEXT\); expired\.value = true/, why: '接線：RemoteView 到期當下 stop 並結束，重新看走原本的發起', from: 'term-grace.test.mjs:111', msg: '作廢發起中的、stop、寫下結束說明' },
     { op: 'match', pat: /restartable: expired\.value/, why: '接線：RemoteView 到期當下 stop 並結束，重新看走原本的發起', from: 'term-grace.test.mjs:112', msg: '狀態列拿到可重新開始的旗標' },
     { op: 'match', pat: /expired\.value = false\s*\n?\s*try \{/, why: '接線：RemoteView 到期當下 stop 並結束，重新看走原本的發起', from: 'term-grace.test.mjs:113', msg: '重新開始時清掉旗標' },

@@ -1,13 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mountComponent } from '../helpers/render.mjs'
+import { assertNoEl, mountComponent } from '../helpers/render.mjs'
 import { rigHub } from '../helpers/rig-hub.mjs'
 
 const hadVue = Object.getOwnPropertyDescriptor(globalThis, 'Vue')
 const probe = mountComponent({ render() { return globalThis.Vue.h('i') } })
 globalThis.Vue = probe.Vue
 const { usePaneTerm } = await import('../../ui/lib/chat/chatpane/pane-term.mjs')
-const { RemoteView, VIEW_NOT_VERIFIED } = await import('../../ui/lib/term/term-remote.mjs')
+const { RemoteView } = await import('../../ui/lib/term/term-remote.mjs')
+const { ChatPane } = await import('../../ui/lib/chat/chatpane.mjs')
 const { makeMobileRemoteInputApi, makeMobileRemoteViewApi, CANCELLED } = await import('../../ui/lib/mobile/mobile-remote-view.mjs')
 probe.unmount()
 if (hadVue) Object.defineProperty(globalThis, 'Vue', hadVue); else delete globalThis.Vue
@@ -134,17 +135,28 @@ test('#3290 還在畫面上：切到打字、回到前景都不撤銷，不用�
   v.close()
 })
 
-test('#3290 本人取消驗證：狀態列講白話，不靜默', async () => {
-  const p = phone(), v = await pane(p)
-  v.out.onViewDenied(VIEW_NOT_VERIFIED)
-  assert.equal(v.said.at(-1).text, '沒有完成本人驗證，這次沒有開始看畫面')
-  v.close()
-  const rh = rigHub()
-  const m = mountComponent(RemoteView, { api: { start: async () => { throw Object.assign(new Error(''), { code: CANCELLED }) }, stop: async () => {}, pause: async () => {} }, eventHub: rh.hub, node: 'H', name: '甲', barInline: false }, { globals: { Terminal: class {} } })
-  for (let i = 0; i < 10 && !m.emitted('cancel').length; i++) { await tick(); await m.nextTick() }
-  assert.deepEqual(m.emitted('denied'), [[VIEW_NOT_VERIFIED]])
-  assert.equal(m.emitted('cancel').length, 1)
-  m.unmount()
+test('#3290 本人取消驗證：回到訊息、終端區收掉、沒有發起、沒有多出提示，只留一行紀錄', async () => {
+  const p = phone({ answer: 'cancel' }), logged = [], info = console.info
+  console.info = (...a) => { logged.push(a.join(' ')) }
+  const friend = { id: 'H/p1', node: 'H', nick: '甲', agent: '甲', engine: 'claude', status: 'idle', partnerId: 'p_' + 'a'.repeat(20) }
+  const m = mountComponent(ChatPane, V => V.reactive({ friend, log: [], selfNode: 'S', noBar: true, phone: true, viewActive: true, active: false, remoteViewApi: p.view, remoteInputApi: p.input, eventHub: rigHub().hub }), { globals: { Terminal: class {} } })
+  const settle = async () => { for (let i = 0; i < 20; i++) { await tick(); await m.nextTick() } }
+  try {
+    await settle()
+    const before = m.find('.chatpane-body').innerHTML
+    await m.trigger(m.find('.m-term-switch'), 'click')
+    await settle()
+    assert.equal(p.asks.length, 1)
+    assert.deepEqual(p.starts(), [])
+    assertNoEl(m, '.term-remote')
+    assert.equal(m.find('.m-term-switch').getAttribute('aria-label'), '終端')
+    assert.equal(m.find('.chatpane-body').innerHTML, before)
+    assert.ok(!m.container.textContent.includes('沒有完成本人驗證'))
+    assert.deepEqual(logged.filter(l => l.includes('本人驗證')), ['[ASN] 看別台畫面沒有完成本人驗證'])
+  } finally {
+    console.info = info
+    m.unmount()
+  }
 })
 
 test('#3290 看的連線進背景只暫停、回來只繼續，不重新發起', async () => {
