@@ -67,12 +67,19 @@ const FLOWS = {
   if (!b) return bad('別台的夥伴在問，對話裡沒有出框');
   await sleep(900);
   if (opts().length !== 3 || !inView()) return bad('選項沒有齊或看不到：' + opts().length);
+  if (opts().some(x => getComputedStyle(x).minHeight !== '30px')) return bad('寬版框裡的按鈕要照舊用電腦版的樣式：' + opts().map(x => getComputedStyle(x).minHeight).join('、'));
   if (calls('partner_ask_offer').length) return bad('別台的夥伴不該問這台的程式');
   opts()[0].click();
   if (!await until(() => calls('perm_req_decide').length, 30)) return bad('按了沒有走後台');
   const a = calls('perm_req_decide')[0][1] || {};
   if (a.id !== '${ID}' || a.choiceN !== 1 || a.hash !== '${HASH}') return bad('送出的內容不對：' + JSON.stringify(a));
   if (calls('partner_ask_choose').length) return bad('別台的框送到本機去了');`,
+  narrow: `
+  if (!await until(box)) return bad('窄版對話裡沒有出框');
+  await sleep(900);
+  if (opts().length !== 3) return bad('應該有三顆選項：' + opts().length);
+  const low = [...box().querySelectorAll('.m-btn')].filter(shown).map(x => Math.round(x.getBoundingClientRect().height)).filter(h => h < 44);
+  if (low.length) return bad('窄版框裡的按鈕要和手機一樣高（44）：' + low.join('、'));`,
   term: `
   if (!await until(box)) return bad('對話裡沒有出框');
   const term = await until(() => [...document.querySelectorAll('.chatpane .actionbar .abtn')].find(x => shown(x) && x.getAttribute('aria-label') === '終端' && !x.disabled));
@@ -83,6 +90,7 @@ const FLOWS = {
 
 const own = (name, flow, extra = {}) => ({ name, page: 'pages/list/list.html', state: { signedIn: true, dtermLocal: true, deskAsk: 'own', ...extra }, ready: '#app.win .chatpane .actionbar', probe: { deskAsk: flow }, shot: `${name}.png` })
 // 分開視窗只有 Aero 那個留截圖：每多一組「頁面×寬度×外觀」，限量比對時別組就少一張
+const narrow = (name, extra = {}) => ({ name, page: 'pages/list/list.html', width: 390, height: 780, state: { signedIn: true, deskAsk: 'remote', partnerTab: true, chatMsgs: true, ...extra }, ready: '#app.win .chat-area .m-chathead', probe: { deskAsk: 'narrow', skin: extra.skin ?? '' }, ...(extra.skin ? {} : { shot: `${name}.png` }) })
 const chat = (name, extra = {}) => ({ name, page: `pages/chat/chat.html?id=${encodeURIComponent(CHAT_ID)}`, state: { signedIn: true, dtermLocal: true, deskAsk: 'own', ...extra }, ready: '#app.win', probe: { deskAsk: 'chat', skin: extra.skin ?? '' }, ...(extra.skin ? {} : { shot: `${name}.png` }) })
 
 export default {
@@ -100,6 +108,9 @@ export default {
     chat('chat-askbox'),
     chat('chat-askbox-modern', { skin: 'modern' }),
     chat('chat-askbox-line', { skin: 'line' }),
+    narrow('list-askbox-narrow'),
+    narrow('list-askbox-narrow-modern', { skin: 'modern' }),
+    narrow('list-askbox-narrow-line', { skin: 'line' }),
     { name: 'list-askbox-remote', page: 'pages/list/list.html', state: { signedIn: true, deskAsk: 'remote' }, ready: '#app.win .chatpane .actionbar', probe: { deskAsk: 'remote' }, shot: 'list-askbox-remote.png' },
   ],
   table: (s, t) => {
