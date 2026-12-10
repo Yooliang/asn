@@ -398,7 +398,7 @@ const app = createApp({
     watch(() => ui.panel.setting, settingShown, { immediate: true })
     const narrowSet = reactive(useNarrowSettings({
       fourth: narrowFourth, st: narrowFourthSt, setSt: narrowSetSt, summary: catSub, apply: applySetting,
-      wakeDevices: () => void replacePace.wake(), updateWaiting: () => upd.phase !== 'idle' && !!upd.info,
+      wakeDevices: () => void replacePace.wake(), updateWaiting: () => upd.phase !== 'idle' && !!upd.info, phone: isPhone,
     }))
     watch(() => narrowSet.panel?.catKey, k => { if (k) settingShown(k) })
     const pushSettings = () => { if (ui.mode === 'split') emit('asn:settings', settingsState.value) }
