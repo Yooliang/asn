@@ -5,7 +5,7 @@
 // 時間取到分鐘（畫面用瀏覽器的現在算，所以跟著 now 走）
 export const toMinute = ms => new Date(Math.floor(ms / 60_000) * 60_000).toISOString()
 // 「10 分鐘前讀到的」（帳號回報時間的常用值）
-export const readMinute = now => toMinute(now - 10 * 60_000)
+export const readMinute = now => new Date(now - 10.5 * 60_000).toISOString()
 
 const workAcct = () => ({ vendor: 'claude', email: 'work@example.com', plan: 'claude_pro', current: true })
 const meAcct = () => ({ vendor: 'claude', email: 'me@example.com', plan: 'claude_max', current: false })
