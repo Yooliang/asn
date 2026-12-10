@@ -2,8 +2,7 @@
 // 不 import list.js（互相 import 載入會卡住）；前面的段落由各檔 import 進來，後面的段落與主檔再從這裡 import。
 import { PI_VIA_READY } from '../../lib/core/flags.mjs'
 import { plainMessage } from '../../lib/notice/plain-errors.mjs'
-import { transport } from '../../lib/core/tauri.mjs'
-import { launchSetupApi, modelsApi } from './ops-transport.mjs'
+import { launchSetupApi, modelsApi, piLocalApi } from './ops-transport.mjs'
 import { MODEL_CATALOG, cliInstalled, defaultPartnerName, modelUiRow } from '../../lib/partner/partner.mjs'
 import { cwdChoices, mergeCwdLists, withPickedCwd } from '../../lib/launch/launch-prefs.mjs'
 import {
@@ -42,8 +41,8 @@ export const piInfo = reactive({ models: [], providers: {}, at: 0, done: false }
 async function loadPiInfo() {
   if (Date.now() - piInfo.at < 60_000) return
   piInfo.at = Date.now()
-  try { piInfo.models = cleanPiModels(await transport.piModels()) } catch (e) { console.info('[ASN] pi 模型清單', e?.message ?? e); piInfo.models = [] }
-  try { piInfo.providers = providerStates(await transport.piProviders()) } catch (e) { console.info('[ASN] pi 登入狀態', e?.message ?? e); piInfo.providers = {} }
+  try { piInfo.models = cleanPiModels(await piLocalApi.piModels()) } catch (e) { console.info('[ASN] pi 模型清單', e?.message ?? e); piInfo.models = [] }
+  try { piInfo.providers = providerStates(await piLocalApi.piProviders()) } catch (e) { console.info('[ASN] pi 登入狀態', e?.message ?? e); piInfo.providers = {} }
   piInfo.done = true
 }
 // 這台（或選的那台）確定沒登入的廠牌：{ 廠牌 id: true }；由 setup 裡的 watch 依本機偵測、帳號回報更新（只在拿到新鮮資料時才標）
