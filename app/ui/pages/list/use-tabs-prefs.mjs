@@ -25,9 +25,11 @@ import {
   savedMe, skin
 } from './startup-prefs.mjs'
 import {
-  activityTick, avatars, conn, core, dims, friendsAct, nodeNames, refreshRooms, roomRows,
-  setLastSyncedAvatar, ui
+  activityTick, avatars, conn, core, dims, friendsAct, hub, nodeNames, refreshRooms, roomRows,
+  setLastSyncedAvatar, ui, win
 } from './core-roster.mjs'
+import { isNarrow } from '../../lib/roster/merge.mjs'
+import { withRoomsGroup } from '../../lib/roster/narrow-chat-tab.mjs'
 import { launchPending } from './launch-state.mjs'
 import { adI, ads, pages, selfDeviceName, shotTab } from './ads-terms.mjs'
 
@@ -102,8 +104,9 @@ export function useTabsPrefs() {
       const archived = rosterShownGroups(archivedFriends(friendsAct.value), o).flatMap(g => g.items).filter(f => !isNoticeFriend(f))
       return withArchivedGroup(injectPendingGroups(base, launchPending.value.filter(p => flat || !tab.value || dims.tabDim !== 'device' || p.node === tab.value)), archived)
     })
+    const narrowRooms = computed(() => (isNarrow({ mode: ui.mode, width: win.width }) ? hub.rows({ query: query.value, plainText: plain }) : []))
     // 畫面上的分組：最上面多一組「未讀」（#3003），不分設備頁籤與分組方式；和紅點同一份 chatAll
-    const partnerGroups = computed(() => (isDevice.value ? withUnreadGroup(shown.value, chatAll.value, normalizeSearchQuery(query.value), id => lastWords(core.viewOf(id) ?? [])) : []))
+    const partnerGroups = computed(() => (isDevice.value ? withUnreadGroup(withRoomsGroup(shown.value, narrowRooms.value), chatAll.value, normalizeSearchQuery(query.value), id => lastWords(core.viewOf(id) ?? [])) : []))
     const emptyText = computed(() => (normalizeSearchQuery(query.value) ? '沒有符合的聯絡人。' : conn.value === 'off' ? ROSTER_LOAD_FAIL_TEXT : conn.value !== 'on' ? ROSTER_CONNECTING_TEXT : '這一頁目前沒有視窗。'))
     const openAd = a => openAdWith(a, url => void linkApi.openUrl(url))
     // 左上角的名字＝這台設備的後台名字，只顯示不能改（#1803：設備名稱只在「設定 → 設備」改，全程式只有一個改名入口）

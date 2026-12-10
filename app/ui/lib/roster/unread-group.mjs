@@ -3,12 +3,14 @@
 import { UNREAD_GROUP_KEY, UNREAD_GROUP_LABEL, showUnreadGroup, unreadChatRows } from './recent.mjs'
 import { roomPseudoFriend } from '../mobile/mobile-rooms.mjs'
 
+export const roomListRow = (room, at) => ({ ...roomPseudoFriend(room), unread: room.unread, psm: room.last ?? '', lastAt: at, roomRow: room })
+
 // rows＝chatListRows 的結果；lastOf(id)＝那位最後一句。群組列帶 roomRow（大頭像、人數與右鍵選單用）
 export function withUnreadGroup(groups, rows, q, lastOf = () => '') {
   const unread = unreadChatRows(rows)
   if (!showUnreadGroup(unread, q)) return groups
   const items = unread.map(x => (x.kind === 'room'
-    ? { ...roomPseudoFriend(x.room), unread: x.room.unread, psm: x.room.last ?? '', lastAt: x.at, roomRow: x.room }
+    ? roomListRow(x.room, x.at)
     : { ...x.friend, psm: lastOf(x.id), lastAt: x.at || x.friend.lastAt }))
   return [{ key: UNREAD_GROUP_KEY, kind: UNREAD_GROUP_KEY, label: UNREAD_GROUP_LABEL, items }, ...groups]
 }

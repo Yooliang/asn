@@ -61,7 +61,7 @@ test('#1764 失敗提示只說發生什麼：沒有錯誤碼、內部名稱，�
 test('#1764 重試鈕：電腦與手機同一個 class、同一條樣式（一份畫面一份樣式）', () => {
   const cls = f => [...html(f).matchAll(/<button class="([^"]+)"[^>]*@click="refreshRooms\(\)"/g)].map(m => m[1])
   assert.deepEqual(cls('pages/m/m.html'), ['rooms-retry'], '手機的重試鈕')
-  assert.deepEqual(cls('pages/list/list.html'), ['rooms-retry'], '電腦的重試鈕')
+  assert.deepEqual(cls('pages/list/list.html'), ['rooms-retry', 'rooms-retry'], '電腦的重試鈕：窄版夥伴名單一顆、寬版對話清單一顆')
   // 樣式只准寫一次，而且寫在兩邊都載入的樣式檔
   // 樣式檔搬進 themes/<組>/ 後（#2479 畫面批）：搬前掃的是 ui/ 根上的 .css（7 個），現在是 themes/ 底下各組資料夾裡的 .css（同樣 7 個）
   const themeDirs = fs.readdirSync(new URL('../../ui/themes/', import.meta.url), { withFileTypes: true }).filter(e => e.isDirectory()).map(e => e.name)
