@@ -12,6 +12,8 @@ export const mcardsProbeSource = ({ open }) => `(async () => {
   for (let i = 0; i < 60 && cards.length < 2; i++) { cards = [...document.querySelectorAll('.m-dv-my .asn-acct')].filter(c => c.offsetParent !== null); if (cards.length < 2) await sleep(100) }
   if (cards.length < 2) return { ok: false, why: '帳號卡少於 2 張：' + cards.length };
   await sleep(300);
+  const seg = [...document.querySelectorAll('.m-dv-seg')].find(e => e.offsetParent !== null);
+  if (!seg || seg.getBoundingClientRect().height < 44) return { ok: false, why: '「設備｜帳號」切換列被壓扁或不見：高 ' + (seg ? Math.round(seg.getBoundingClientRect().height) : '無') };
   const rect = (c, sel) => { const e = c.querySelector(sel); return e ? e.getBoundingClientRect() : null };
   // #2698：左右分欄的卡片——標頭（信箱、方案）→ 橫貫整張卡的分隔線 → 左欄額度圓環（約 104 寬、圓環 68）、右欄設備列
   for (const c of cards) {
