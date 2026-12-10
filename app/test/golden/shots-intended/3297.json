@@ -1,0 +1,21 @@
+{
+  "reason": "手機設備／帳號頁的「設備｜帳號」切換列不再被壓扁，列回到正常高度、下面內容下移",
+  "scenarios": [
+    "m-acct-cards",
+    "m-acct-readtag",
+    "m-layout-accounts-big",
+    "m-dev-select",
+    "m-dev-select-modern",
+    "m-dev-select-line",
+    "m-relogin",
+    "m-relogin-modern",
+    "m-relogin-line",
+    "m-relogin-failed",
+    "m-relogin-wait",
+    "m-relogin-noreply",
+    "m-relogin-healthy",
+    "m-relogin-already",
+    "m-relogin-done",
+    "m-set-accounts-line"
+  ]
+}
