@@ -6,6 +6,7 @@
 // 起瀏覽器、假 Tauri、視窗尺寸、等 Vue 掛上都沿用 smoke-ui／smoke-lib 的做法；只用系統已裝的 Chrome／Edge，不下載；伺服器只綁 127.0.0.1。
 import fs from 'node:fs'
 import path from 'node:path'
+import crypto from 'node:crypto'
 import { capturePng, closeTarget, emulateReproducible, evalValue, makeBrowserSession, openTarget, secondsSince, shotFixes, sleep } from '../lib/cdp-lib.mjs'
 import { writeFileDeep } from '../../../../build/lib/file-out.mjs'
 import { outDirOf } from '../../../../build/lib/cli-flags.mjs'
@@ -90,7 +91,12 @@ async function runShot(cdp, sc, base, { wantCjk = false } = {}) {
     res.lines = await evalValue(S, snapshotSource())
     // #3261 實驗（ASN_SHOTS_FIX 含 raf）：截圖前等所有圖片 decode 完成，再等兩格畫面；預設不做
     if (shotFixes().has('raf')) await evalValue(S, `(async () => { await Promise.all([...document.images].map(i => i.decode().catch(() => {}))); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); return true })()`, true)
+    // #3261 根因探針（只在連跑模式 REPEAT>1）：候選 blur＝截圖前讓焦點離開；noring＝截圖前把所有 outline 關掉（只驗證用）
+    if (REPEAT > 1 && shotFixes().has('blur')) await evalValue(S, `(() => { document.activeElement?.blur?.(); return true })()`, true)
+    if (REPEAT > 1 && shotFixes().has('noring')) await evalValue(S, `(() => { const st = document.createElement('style'); st.textContent = '*{outline:none !important}'; document.head.appendChild(st); return true })()`, true)
+    if (REPEAT > 1) res.probeBefore = await evalValue(S, plusProbeSource())
     res.png = await capturePng(S)
+    if (REPEAT > 1) res.probeAfter = await evalValue(S, plusProbeSource())
     if (errors.length) res.notes.push(`頁面錯誤 ${errors.length} 筆：${errors[0].slice(0, 100)}`)
     return res
   } finally {
@@ -107,6 +113,32 @@ let cjk = null
 // 逐輪配對（第 i 輪基準 vs 新版）與同邊穩定性（第 i 張 vs 第 1 張）都以容許值 0 逐像素比；只寫報告，不影響結束碼。預設（N=1）完全不走這條路。
 const REPEAT = Math.floor(Number(process.env.ASN_SHOTS_REPEAT) || 1)
 let repeatDone = false
+// #3261 根因探針：量「＋」按鈕與祖先的位置（含小數）、動畫／轉場、焦點與懸停、合成相關樣式，回傳可 JSON 化的物件
+const plusProbeSource = () => `(() => {
+  const r = e => { const b = e.getBoundingClientRect(); return [b.x, b.y, b.width, b.height] }
+  const props = ['transition', 'animation', 'transform', 'opacity', 'willChange', 'backdropFilter', 'filter', 'outline', 'outlineOffset', 'boxShadow', 'borderRadius', 'border', 'position', 'zIndex', 'overflow', 'contain', 'isolation', 'mixBlendMode', 'display', 'backgroundColor']
+  const cs = e => { const c = getComputedStyle(e); const o = {}; for (const p of props) o[p] = c[p]; return o }
+  const plus = document.querySelector('.m-chat .compose-main .mc-plus') || document.querySelector('.mc-plus')
+  if (!plus) return { noPlus: true }
+  const chain = []
+  for (let e = plus; e && e !== document.documentElement; e = e.parentElement) chain.push({ tag: e.tagName.toLowerCase() + (e.className && typeof e.className === 'string' ? '.' + e.className.trim().split(/\\s+/).join('.') : ''), rect: r(e), cs: cs(e) })
+  const ae = document.activeElement
+  const anims = document.getAnimations().map(a => ({ type: a.constructor.name, state: a.playState, target: a.effect?.target ? (a.effect.target.tagName + '.' + (a.effect.target.className || '')) : null, name: a.animationName || a.transitionProperty || null }))
+  const ta = document.querySelector('.m-chat .compose-main textarea')
+  return {
+    t: Math.round(performance.now()),
+    dpr: devicePixelRatio, inner: [innerWidth, innerHeight],
+    vv: visualViewport ? [visualViewport.width, visualViewport.height, visualViewport.scale, visualViewport.offsetLeft, visualViewport.offsetTop, visualViewport.pageLeft, visualViewport.pageTop] : null,
+    scroll: [scrollX, scrollY, document.scrollingElement?.scrollTop, document.scrollingElement?.scrollLeft],
+    active: ae ? ae.tagName.toLowerCase() + '.' + (ae.className || '') : null,
+    plusFocus: plus.matches(':focus'), plusFocusVisible: plus.matches(':focus-visible'), plusHover: plus.matches(':hover'), plusActive: plus.matches(':active'),
+    plusExpanded: plus.getAttribute('aria-expanded'),
+    docFocus: document.hasFocus(),
+    ta: ta ? { value: ta.value.length, focus: ta.matches(':focus'), selStart: ta.selectionStart, h: ta.getBoundingClientRect().height } : null,
+    animCount: anims.length, anims,
+    chain,
+  }
+})()`
 const pixelDiffs = (a, b) => {
   if (a.width !== b.width || a.height !== b.height) return { sizeMismatch: `${a.width}x${a.height} vs ${b.width}x${b.height}`, count: -1, list: [], maxDelta: 0 }
   const list = []
@@ -123,12 +155,14 @@ async function repeatMode(cdp, bases) {
   const sc = scenarios[0]
   const imgs = { base: [], new: [] }
   const probs = []
+  const probeRows = []
   for (let i = 0; i < REPEAT; i++) {
     const a = await runShot(cdp, sc, bases[0], { wantCjk: !cjk })
     const b = await runShot(cdp, sc, bases[1])
     if (a.cjk) cjk = a.cjk
     for (const [side, r] of [['base', a], ['new', b]]) {
       if (r.problems.length || !r.png) { probs.push(`第 ${i + 1} 輪 ${side}：${r.problems.join('；') || '沒有截圖'}`); imgs[side].push(null) } else imgs[side].push(decodePng(r.png))
+      probeRows.push({ round: i + 1, side, sha: r.png ? crypto.createHash('sha1').update(r.png).digest('hex') : null, before: r.probeBefore ?? null, after: r.probeAfter ?? null })
       if (r.png && i === 0) { fs.mkdirSync(path.join(out, 'diff'), { recursive: true }); fs.writeFileSync(path.join(out, 'diff', `${sc.name}.${side}.first.png`), r.png) }
     }
     console.log(`第 ${i + 1}/${REPEAT} 輪完成`)
@@ -148,6 +182,14 @@ async function repeatMode(cdp, bases) {
   section('基準同邊穩定性（第 i 張 vs 第 1 張）', imgs.base.slice(1).map((x, i) => [`第 ${i + 2} 張`, x, imgs.base[0]]))
   section('新版同邊穩定性（第 i 張 vs 第 1 張）', imgs.new.slice(1).map((x, i) => [`第 ${i + 2} 張`, x, imgs.new[0]]))
   if (probs.length) lines.push('## 出錯', '', ...probs.map(p => `- ${p}`), '')
+  // 每輪一行 JSON（探針資料＋該張與同邊第 1 張是否有差異、差異像素），放進 diff/ 隨報告上傳
+  for (const row of probeRows) {
+    const first = imgs[row.side][0], cur = imgs[row.side][row.round - 1]
+    row.diffVsFirst = first && cur ? (row.round === 1 ? 0 : pixelDiffs(first, cur).count) : null
+    row.diffList = first && cur && row.round > 1 ? pixelDiffs(first, cur).list : []
+  }
+  fs.mkdirSync(path.join(out, 'diff'), { recursive: true })
+  fs.writeFileSync(path.join(out, 'diff', 'probe.jsonl'), probeRows.map(r => JSON.stringify(r)).join('\n') + '\n')
   writeReport(lines.join('\n'))
   console.log(lines.join('\n'))
   repeatDone = true
