@@ -367,7 +367,7 @@ function closeGoneNotice(item) {
 }
 if (!info.shot) { void refreshKnown(); void replacePace.tick(); setInterval(() => { void refreshKnown(); void replacePace.tick() }, 60_000); wakeOnForeground(listScreen, [replacePace, launchersPace, roomsPace]) }
 if (!info.shot) createPartnerNoticePoller({ fetch: () => partnerNoticeApi.partnerNotices(), show: showLaunchNotice, onItem: openPermissionDlg, onGone: closeGoneNotice }).start()
-if (!info.shot && partnerNoticeApi.autoResumeStatus) createAutoResumePoller({ fetch: () => partnerNoticeApi.autoResumeStatus(), show: showLaunchNotice, log: line => console.info('[ASN]', line) }).start()
+if (!info.shot && partnerNoticeApi?.autoResumeStatus) createAutoResumePoller({ fetch: () => partnerNoticeApi.autoResumeStatus(), show: showLaunchNotice, log: line => console.info('[ASN]', line) }).start()
 // 沒有終端或舊版後端（沒有這幾個命令）時 term_list 會失敗，靜默略過；截圖模式不輪詢
 let termSince = {}
 const termPoller = info.shot ? null : createTermPoller({

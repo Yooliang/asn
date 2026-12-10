@@ -189,13 +189,23 @@ test('desktopOnly 本機終端、夥伴提醒與本機啟動：指令與參數�
 })
 
 test('接線：啟動設定、本機終端、夥伴提醒只經 ops-transport 取，不再直接用電腦的 transport', () => {
-  assert.match(read('pages/list/ops-transport.mjs'), /desktopOnly: \{ launchSetup: launchSetupApi, localTerm: localTermApi, partnerNotice: partnerNoticeApi \} \} = transportsFor\(capsDesktop\)/)
+  assert.match(read('pages/list/ops-transport.mjs'), /export const \{ launchSetup: launchSetupApi, localTerm: localTermApi, partnerNotice: partnerNoticeApi \} = picked\.desktopOnly \?\? \{\}/)
   const methods = Object.values(DESKTOP_ONLY_METHODS).flat()
   for (const f of ['pages/list/launch-state.mjs', 'pages/list/partner-dialog.mjs', 'pages/list/ads-terms.mjs']) {
     assert.match(read(f), /import \{[^}]*\blaunchSetupApi\b[^}]*\} from '\.\/ops-transport\.mjs'/, f)
     for (const m of methods) assert.doesNotMatch(read(f), new RegExp(`\\btransport\\??\\.${m}\\b`), `${f}：${m}`)
   }
   assert.match(read('pages/list/ads-terms.mjs'), /import \{[^}]*\blocalTermApi\b[^}]*\bpartnerNoticeApi\b[^}]*\} from '\.\/ops-transport\.mjs'/)
+})
+
+test('ops-transport 在手機能力表下載得起來：電腦專屬匯出是 undefined、共用組照常', () => {
+  const src = read('pages/list/ops-transport.mjs').replace(/^import .*$/gm, '').replace(/^export const /gm, 'const ')
+  const load = caps => new Function('capsDesktop', 'transportsFor', `${src}\nreturn { launchSetupApi, localTermApi, partnerNoticeApi, siteApi }`)(caps, transportsFor)
+  const phone = load(capsAndroid)
+  assert.deepEqual([phone.launchSetupApi, phone.localTermApi, phone.partnerNoticeApi], [undefined, undefined, undefined])
+  assert.equal(phone.siteApi, DEFAULT_IMPLS.phone.site)
+  assert.equal(load(capsDesktop).localTermApi, DEFAULT_IMPLS.desktop.relay)
+  assert.match(read('pages/list/ads-terms.mjs'), /partnerNoticeApi\?\.autoResumeStatus/, '載入時就讀的那一處，手機上不能炸')
 })
 
 test('手機本人確認沒過就什麼都不送（取消與沒設鎖）', async () => {
