@@ -26,10 +26,22 @@ fn own(n: u32, body: &str) -> Value {
     mail(n, json!({"trust": "owner", "from_node": "P", "from_agent": "u:3cda66252c34", "sender_display": "擁有者", "body": body}))
 }
 
-async fn ready(status: &str) -> H {
-    let h = harness(&[("T-乙", status)]).await;
+const SID: &str = "sess-typed-0001";
+
+async fn ready_with(state: &str, plugin: Option<&str>) -> H {
+    let mut h = harness(&[("T-乙", "idle")]).await;
+    std::fs::write(h.sessions.path().join("5000.json"), json!({"pid": 5000, "sessionId": SID, "name": "T-乙", "cwd": "D:\\x", "status": "idle", "kind": "interactive", "entrypoint": "cli", "updatedAt": 100}).to_string()).unwrap();
+    if let Some(plugin) = plugin {
+        std::fs::create_dir_all(&h.core.cfg.status_dir).unwrap();
+        std::fs::write(h.core.cfg.status_dir.join(format!("{SID}.json")), json!({"sessionId": SID, "state": state, "at": T0, "plugin": plugin}).to_string()).unwrap();
+    }
+    h.core.refresh_roster(T0).await;
     h.fr.st.lock().unwrap().bridge_notice_on = true;
     h
+}
+
+async fn ready(state: &str) -> H {
+    ready_with(state, Some("asn@0.3.16")).await
 }
 
 async fn pull(h: &mut H, m: Value) {
@@ -102,12 +114,48 @@ async fn 不是本人簽章的信不打字_內文自稱本人不算() {
 }
 
 #[tokio::test]
-async fn 視窗不是閒置_不打字() {
-    for status in ["busy", "waiting"] {
-        let mut h = ready(status).await;
+async fn 視窗忙碌也照打_排隊半小時以上不寄任何失敗通知() {
+    for state in ["busy", "background", "scheduled"] {
+        let mut h = ready(state).await;
         let calls = typer(&mut h, Typed::Sent);
         pull(&mut h, own(1, "嗨")).await;
-        assert_eq!((count(&calls), h.said().len()), (0, 1), "{status}");
+        assert_eq!((count(&calls), h.said().len()), (1, 0), "{state}");
+        assert_eq!(h.fr.acked(), vec![uid(1)]);
+        h.core.tick(T0 + 2_100_000).await;
+        h.core.tick(T0 + 7_200_000).await;
+        assert_eq!(notices(&h), 0, "{state}");
+        assert!(h.fr.sent().is_empty(), "{state}");
+    }
+}
+
+#[tokio::test]
+async fn 視窗在等本人回應_不打字_照舊代送() {
+    for doc in [json!({"state": "waiting_user"}), json!({"state": "busy", "waitingTool": "Bash"})] {
+        let mut h = ready("idle").await;
+        let mut status = doc.clone();
+        status["sessionId"] = json!(SID);
+        status["at"] = json!(T0);
+        status["plugin"] = json!("asn@0.3.16");
+        std::fs::write(h.core.cfg.status_dir.join(format!("{SID}.json")), status.to_string()).unwrap();
+        let calls = typer(&mut h, Typed::Sent);
+        pull(&mut h, own(1, "嗨")).await;
+        assert_eq!((count(&calls), h.said().len()), (0, 1), "{doc}");
+    }
+}
+
+#[tokio::test]
+async fn 外掛版本舊_沒有外掛_不打字_照舊代送() {
+    for plugin in [Some("asn@0.3.15"), Some("asn@unknown"), Some("asn@0.2.99"), None] {
+        let mut h = ready_with("idle", plugin).await;
+        let calls = typer(&mut h, Typed::Sent);
+        pull(&mut h, own(1, "嗨")).await;
+        assert_eq!((count(&calls), h.said().len()), (0, 1), "{plugin:?}");
+    }
+    for plugin in ["asn@0.3.16", "asn@0.4.0", "asn@1.0.0"] {
+        let mut h = ready_with("idle", Some(plugin)).await;
+        let calls = typer(&mut h, Typed::Sent);
+        pull(&mut h, own(1, "嗨")).await;
+        assert_eq!((count(&calls), h.said().len()), (1, 0), "{plugin}");
     }
 }
 

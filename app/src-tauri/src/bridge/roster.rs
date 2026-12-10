@@ -251,6 +251,27 @@ fn apply_screen_codes(windows: &mut [Window], dir: &Path, now_ms: u64) {
     }
 }
 
+pub const TYPED_MAIL_MOD_MIN: [u64; 3] = [0, 3, 16];
+
+pub fn mod_takes_typed_mail(dir: &Path, sid: &str, now_ms: u64) -> bool {
+    if !valid_sid(sid) {
+        return false;
+    }
+    let path = dir.join(format!("{sid}.json"));
+    if read_mod_status(&path, sid, now_ms).is_none() {
+        return false;
+    }
+    let Some(v) = std::fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()) else { return false };
+    if v.get("state").and_then(Value::as_str) == Some("waiting_user") || v.get("waitingTool").is_some() {
+        return false;
+    }
+    v.get("plugin")
+        .and_then(Value::as_str)
+        .and_then(|p| p.strip_prefix("asn@"))
+        .and_then(|p| p.split('.').map(|n| n.parse::<u64>().ok()).collect::<Option<Vec<u64>>>())
+        .is_some_and(|v| v.as_slice() >= TYPED_MAIL_MOD_MIN.as_slice())
+}
+
 /// 回（名單狀態, 說明, 上下文用量 %, 那個用量的讀取時間 `ctxAt`）。用量 %＝已用 token ÷ 這個視窗的壓縮窗（見 `context_pct`）
 fn read_mod_status(path: &Path, sid: &str, now_ms: u64) -> Option<(String, Option<String>, Option<u8>, Option<u64>)> {
     if std::fs::metadata(path).ok()?.len() > MOD_STATUS_MAX_BYTES {
