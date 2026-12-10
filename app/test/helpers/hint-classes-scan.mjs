@@ -222,9 +222,9 @@ export function evaluateMoves({ baseGolden, headGolden, baseUses, headUses, base
   return out
 }
 
-export function withScanned(baseGolden, baseScan) {
+export function withScanned(baseGolden, rawBaseScan) {
   const classes = { ...baseGolden.classes }
-  for (const [name, files] of baseScan.byFile) if (files.size) classes[name] = [...new Set([...(classes[name] ?? []), ...files.keys()])].sort()
+  for (const [name, files] of withoutPaired(rawBaseScan, baseGolden.paired).byFile) if (files.size) classes[name] = [...new Set([...(classes[name] ?? []), ...files.keys()])].sort()
   return { ...baseGolden, classes }
 }
 

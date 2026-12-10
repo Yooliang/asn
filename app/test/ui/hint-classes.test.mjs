@@ -144,11 +144,12 @@ test('#2425 基準檔只准刪不准加：必須是 PR base（或本機 origin/m
   // 檔案存在卻讀不出來或解析失敗，也一律紅，不能略過
   if (!baseHasGolden(ref)) { t.skip(`${ref} 上還沒有基準檔（第一次加入）`); return }
   const main = JSON.parse(showAt(root, ref, GOLDEN_GIT))
-  const baseScan = withoutPaired(scanAt(ref), golden.paired)
+  const rawBase = scanAt(ref)
+  const baseScan = withoutPaired(rawBase, golden.paired)
   // 一次比對整個結果等於全空。各欄的意思：extra＝新 class；moreFiles＝檔案數增加不合規（只有搬進 ui/parts/ 且只多一個檔才准）；
   // usesGrew＝總用處數增加；missingNote／noFrom／badSource＝搬進 ui/parts/ 的註記沒寫、沒寫來源檔、來源檔沒減夠；
   // orphanNote＝註記對不上基準；droppedNote＝偷刪註記
-  assert.deepEqual(wire(withScanned(main, baseScan), baseScan, golden, withoutPaired(scan, golden.paired)), EMPTY, `基準檔只准減少（${MSG}）。上面哪一欄不是空的就是哪一條沒過；搬家的規則見畫面規範 4A-4`)
+  assert.deepEqual(wire(withScanned(main, rawBase), baseScan, golden, withoutPaired(scan, golden.paired)), EMPTY, `基準檔只准減少（${MSG}）。上面哪一欄不是空的就是哪一條沒過；搬家的規則見畫面規範 4A-4`)
 })
 
 // ── 搬家的純邏輯（假資料；形狀照 #1763 C4 的真實情況）──
@@ -334,8 +335,13 @@ test('#2810 掃描器看得更多時：base 上本來就在用的補得進基準
   const more = scanSources([{ rel: 'ui/parts/a.mjs', text: html }, { rel: 'ui/lib/b.mjs', text: html.replace('old-box', 'new-box') }])
   assert.deepEqual(wire(seen, baseScan, G({ 'old-box': ['ui/parts/a.mjs'], 'new-box': ['ui/lib/b.mjs'] }), more).extra, ['new-box'])
   assert.deepEqual(base.classes, { 'm-err': ['ui/pages/m/m.html'] }, '原本的基準不被改動')
-  const paired = withoutPaired(scanSources([{ rel: PAIRED_ALLOWED.with, text: '<p class="m-ops-shared" role="note">x</p>' }, { rel: PAIRED_ALLOWED.file, text: 'export const t = `<p class="m-ops-shared" role="note">y</p>`' }]), pairedGolden().paired)
-  assert.deepEqual(withScanned(G({}), paired).classes, { 'm-ops-shared': [PAIRED_ALLOWED.with] }, '配對的檔不因此進一般清單')
+})
+
+test('#2810 配對例外改記進一般清單照樣紅：比對對象照 base 的配對清單扣，不看 head 的', () => {
+  const raw = scanSources([{ rel: PAIRED_ALLOWED.with, text: '<p class="m-ops-shared" role="note">x</p>' }, { rel: PAIRED_ALLOWED.file, text: 'export const t = `<p class="m-ops-shared" role="note">y</p>`' }])
+  const main = { classes: { 'm-ops-shared': [PAIRED_ALLOWED.with] }, paired: pairedGolden().paired }
+  const head = { classes: { 'm-ops-shared': [PAIRED_ALLOWED.with, PAIRED_ALLOWED.file] } }
+  assert.deepEqual(wire(withScanned(main, raw), raw, head, raw).moreFiles, [`m-ops-shared（${PAIRED_ALLOWED.file}）`])
 })
 
 test('#2425 白名單是精確清單：asn-note-error／asn-note-ok／asn-note-fail 這種不在清單裡的一律照一般規則抓', () => {
