@@ -109,9 +109,20 @@ test('#3185 pi 的呼叫走 desktopOnly.piLocal；手機拿到的是空的、不
   const read = f => fs.readFileSync(path.join(root, 'ui', 'pages', f), 'utf8')
   for (const f of ['list/list.js', 'list/partner-dialog.mjs', 'onboard/onboard.js']) assert.match(read(f), /piLocalApi\.pi(Setup\w+|Models|Providers)\(/, f)
   assert.match(read('list/list.html'), /\? piLocalApi\?\.piModels :/)
-  assert.match(read('list/ops-transport.mjs'), /piLocal: piLocalApi \} = picked\.desktopOnly \?\? \{\}/)
+  assert.match(read('list/ops-transport.mjs'), /piLocal: piLocalApi, deskAsk: deskAskApi \} = picked\.desktopOnly \?\? \{\}/)
   assert.match(read('onboard/onboard.js'), /transportsFor\(caps\)\.desktopOnly \?\? \{\}/)
   assert.deepEqual(DESKTOP_ONLY_METHODS.piLocal, ['piSetupStatus', 'piSetupInstall', 'piSetupRemove', 'piModels', 'piProviders'])
+  assert.equal(transportsFor(capsAndroid).desktopOnly, null)
+})
+
+test('#3185 桌面提問走 desktopOnly.deskAsk；手機拿到的是空的、不丟錯', () => {
+  const read = f => fs.readFileSync(path.join(root, 'ui', 'pages', f), 'utf8')
+  assert.match(read('list/use-desk-ask.mjs'), /offer: deskAskApi\.partnerAskOffer, choose: deskAskApi\.partnerAskChoose/)
+  assert.match(read('list/use-desk-ask.mjs'), /import \{ deskAskApi \} from '\.\/ops-transport\.mjs'/)
+  assert.match(read('chat/chat.js'), /offer: deskAskApi\.partnerAskOffer, choose: deskAskApi\.partnerAskChoose/)
+  assert.match(read('chat/chat.js'), /deskAsk: deskAskApi \} = transportsFor\(caps\)\.desktopOnly \?\? \{\}/)
+  assert.match(read('list/ops-transport.mjs'), /deskAsk: deskAskApi \} = picked\.desktopOnly \?\? \{\}/)
+  assert.deepEqual(DESKTOP_ONLY_METHODS.deskAsk, ['partnerAskOffer', 'partnerAskChoose'])
   assert.equal(transportsFor(capsAndroid).desktopOnly, null)
 })
 

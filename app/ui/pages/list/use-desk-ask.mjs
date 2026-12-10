@@ -1,6 +1,7 @@
 // 名單視窗（合併模式的對話）接上對話裡的選項框（asn#2439）：只接這一頁的東西，框與保護在 lib/notice/。
 import { createDeskAsk } from '../../lib/notice/desk-ask.mjs'
-import { permAskApi, transport } from '../../lib/core/tauri.mjs'
+import { permAskApi } from '../../lib/core/tauri.mjs'
+import { deskAskApi } from './ops-transport.mjs'
 import { windowPorts as windowApi } from '../../shells/current-shell.mjs'
 import { pageScreen, windowScreen } from '../../shells/page-screen.mjs'
 
@@ -13,7 +14,7 @@ export function useDeskAsk({ view, ui, friends, selfNode, signedIn, say, hub }) 
   const ask = createDeskAsk({
     friend: viewing, friends: () => friends.value, selfNode: () => selfNode, signedIn, screen: windowScreen(pageScreen, windowApi.mainVisible), say, hub, hands: true,
     pane: () => panes[ui.active] ?? null,
-    local: { offer: transport.partnerAskOffer, choose: transport.partnerAskChoose }, remote: permAskApi,
+    local: { offer: deskAskApi.partnerAskOffer, choose: deskAskApi.partnerAskChoose }, remote: permAskApi,
   })
   const paneOf = id => panes[id] ?? null
   return { ...ask, setPane, paneOf }

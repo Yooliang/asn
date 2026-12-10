@@ -5,9 +5,7 @@
       "(bare)": 1
     },
     "pages/chat/chat.js": {
-      "(bare)": 1,
-      "partnerAskChoose": 1,
-      "partnerAskOffer": 1
+      "(bare)": 1
     },
     "pages/list/ads-terms.mjs": {
       "(bare)": 2
@@ -31,10 +29,6 @@
     },
     "pages/list/list.js": {
       "(bare)": 1
-    },
-    "pages/list/use-desk-ask.mjs": {
-      "partnerAskChoose": 1,
-      "partnerAskOffer": 1
     },
     "pages/list/use-devices-voice.mjs": {
       "(bare)": 1
