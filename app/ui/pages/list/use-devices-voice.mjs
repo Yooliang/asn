@@ -9,6 +9,7 @@ import { autoFoldSide, sideAutoFolded, toggleCollapsed } from '../../lib/roster/
 import { narrowShell } from '../../lib/roster/narrow-shell.mjs'
 import { createNarrowSwipe, narrowSwipeShift, narrowSwipeState } from '../../lib/roster/narrow-swipe.mjs'
 import { FOURTH_CHECK_MS, narrowFourthLabel } from '../../lib/roster/narrow-fourth.mjs'
+import { createNarrowChatTab } from '../../lib/roster/narrow-chat-tab.mjs'
 import { FOURTH_SLOT } from '../../lib/mobile/mobile.mjs'
 import {
   chatTabSameZone, closeAllChatTabs, closeIdleChatTabs, idleTabIds, withCallState, dropInsertBefore,
@@ -50,7 +51,7 @@ import {
   openPartnerDlg, partnerDlg, partnerModels, pickPartnerModel
 } from './partner-dialog.mjs'
 import { buddyMenu, buddyModel, closeBuddyMenu, closeRoomMenu, roomMenu } from './buddy-menu.mjs'
-import { applyChatTabClose, callBeats, callTick, mergedCalls, noticeUnreadN, openPanel, voiceCfg } from './chat-open.mjs'
+import { applyChatTabClose, callBeats, callTick, mergedCalls, noticeUnreadN, openChat, openPanel, voiceCfg } from './chat-open.mjs'
 import { adI, ads, isTermTab, pageFail, termTabItem, terms } from './ads-terms.mjs'
 
 // 拖放排序的狀態（左邊設備頁籤與上方聊天分頁共用）：drag＝正在拖的是誰；drop＝拖到哪一個上面、左半還是右半（右半＝插在它後面，才放得到最後一個）；clear＝放掉或取消時全部清空
@@ -83,7 +84,14 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     // 不然名單窗格被隱藏，點了看不到變化。並排或名單在前時，點分頁就只是換分頁（和以前一樣）
     const fourthViewing = computed(() => narrowFourthSt.viewing && paneOnly.value === 'list')
     const fourthLabel = computed(() => (paneOnly.value === '' ? null : narrowFourthLabel(narrowFourthSt.fourth, narrowSetSt)))
-    const topShown = computed(() => (fourthViewing.value ? FOURTH_SLOT : topOf(tab.value)))
+    const chatTab = createNarrowChatTab({
+      column: () => paneOnly.value, active: () => ui.active, tabs: () => ui.tabs, tab: () => tab.value, goTop,
+      isChat: id => { const f = tabFriend(id); return !!f && !isNoticeFriend(f) && !isMergedAway(f) },
+      openChat: id => void openChat(id), backToList,
+    })
+    watch(() => ui.active, chatTab.remember, { immediate: true })
+    watch(paneOnly, chatTab.columnChanged)
+    const topShown = computed(() => (chatTab.showing() ? 'chats' : fourthViewing.value ? FOURTH_SLOT : topOf(tab.value)))
     const fourthPage = computed(() => narrowFourthSt.fourth?.page ?? null)
     const fourthBack = () => { narrowFourth.back() }
     const pickTop = key => {
@@ -94,7 +102,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
         if (paneOnly.value === 'chat') { backToList(); void narrowBack.whenSettled().then(narrowFourth.resume) } else narrowFourth.resume()
         return
       }
-      narrowFourth.leave({ run: () => { goTop(key); if (paneOnly.value === 'chat') backToList() } })
+      narrowFourth.leave({ run: () => { if (key === 'chats') { chatTab.open(); return } goTop(key); if (paneOnly.value === 'chat') backToList() } })
     }
     const fourthTick = setInterval(() => narrowFourth.check(), FOURTH_CHECK_MS)
     const fourthVisible = () => { if (document.visibilityState === 'visible') narrowFourth.check() }

@@ -1,8 +1,8 @@
 // 冒煙探測「電腦窄版左右滑動檢查」（probe.narrowSwipe，#3248 S2）。test/smoke/probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
 // 真的瀏覽器走一遍（寬 500 的窄視窗、有記住的對話分頁）：
 //   先用假的觸控事件拖一小段：目前這頁（分頁列下面的內容）跟著手指走、上方的分頁列不動，退回原位放開不換分頁；
-//   再用偵錯協定送真的觸控（手指從按下、分十步滑、到放開）：名單欄往左滑換到下一個大分頁、往右滑換回來、第一個再往右不換、垂直滑不換、從左邊緣 24px 內起手不換；
-//   從名單點夥伴進對話後在對話欄往左滑：回到名單並換到下一個大分頁（和點上方分頁列同一條，瀏覽記錄也退乾淨）。
+//   再用偵錯協定送真的觸控（手指從按下、分十步滑、到放開）：名單欄往左滑換到「對話」＝直接進最後那一則、往右滑回名單、第一個再往右不換、垂直滑不換、從左邊緣 24px 內起手不換；
+//   從名單點夥伴進對話（分頁亮「對話」）後在對話欄往左滑：回到名單並換到「對話」的下一個大分頁（和點上方分頁列同一條，瀏覽記錄也退乾淨）。
 // 大分頁的順序從上方分頁列的 DOM 順序讀（LINE 外觀順序不同），不寫死。
 // 注意：只驗觸控；手寫筆在 WebView2 上不一定產生觸控事件，這裡測不到；滑鼠不產生觸控事件所以不接（有接線守門測試）
 import { LIST_SHOWN_JS, OK_CATCH_END_JS, SHOWN_JS, SLEEP_JS, realJs } from '../smoke-probe-js.mjs'
@@ -62,13 +62,14 @@ export const narrowSwipeProbeSource = () => `(async () => {
   if (!await until(() => !shell.classList.contains('nsw-drag') && Math.abs(tx(body)) < 0.5, 20)) return { ok: false, why: '放開沒拖夠之後，目前這頁沒有回到原位：' + tx(body) };
   if (topKey() !== order[0]) return { ok: false, why: '沒拖夠不該換分頁：' + order[0] + ' → ' + topKey() };
 
-  // 二、真的觸控（偵錯協定）：往左滑換到下一個、往右滑換回來
+  // 二、真的觸控（偵錯協定）：往左滑換到「對話」＝直接進最後那一則、往右滑回「夥伴」
   await real({ gesture: [420, y, -250, 0] });
-  if (!await until(() => topKey() === order[1])) return { ok: false, why: '名單欄往左滑沒有換到下一個大分頁（' + order[1] + '），實際 ' + topKey() };
-  if (!onList()) return { ok: false, why: '在名單欄換大分頁後不該離開名單' };
-  const y1 = free(list().querySelector('.body'), 300);
-  await real({ gesture: [120, y1 < 0 ? y : y1, 250, 0] });
-  if (!await until(() => topKey() === order[0])) return { ok: false, why: '往右滑沒有換回上一個大分頁（' + order[0] + '），實際 ' + topKey() };
+  if (!await until(() => onChat() && topKey() === 'chats', 60)) return { ok: false, why: '名單欄往左滑到「對話」應直接進最後那一則，實際 ' + (onList() ? '名單' : '對話') + ' ／ ' + topKey() };
+  const y1 = free(document.querySelector('.chat-area'), 120);
+  if (y1 < 0) return { ok: false, why: '對話欄左側找不到可以滑的空位' };
+  await real({ gesture: [120, y1, 250, 0] });
+  if (!await until(() => onList() && topKey() === order[0], 60)) return { ok: false, why: '在對話往右滑應回到名單的「' + order[0] + '」，實際 ' + (onList() ? '名單' : '對話') + ' ／ ' + topKey() };
+  if (!await until(() => !(history.state && history.state.asnNarrow === 'narrow-chat'))) return { ok: false, why: '滑回名單之後記錄上還留著對話那一筆' };
   // 三、第一個再往右拉：不換；垂直滑不換；從左邊緣 24px 內起手不換
   await real({ gesture: [120, y, 250, 0] }); await sleep(300);
   if (topKey() !== order[0]) return { ok: false, why: '第一個大分頁再往右滑不該換：' + topKey() };
@@ -93,8 +94,10 @@ export const narrowSwipeProbeSource = () => `(async () => {
   const area = document.querySelector('.chat-area');
   const yc = free(area, 420);
   if (yc < 0) return { ok: false, why: '對話欄裡找不到可以滑的空位（都被輸入框、工具列或分頁列蓋住）' };
+  if (topKey() !== 'chats') return { ok: false, why: '右邊顯示對話時分頁要亮「對話」，實際 ' + topKey() };
+  const after = order[order.indexOf('chats') + 1];
   await real({ gesture: [420, yc, -250, 0] });
-  if (!await until(() => onList() && topKey() === order[1], 60)) return { ok: false, why: '對話欄往左滑應回到名單並換到下一個大分頁（' + order[1] + '），實際 ' + (onList() ? '名單' : '對話') + ' ／ ' + topKey() };
+  if (!await until(() => onList() && topKey() === after, 60)) return { ok: false, why: '對話欄往左滑應回到名單並換到「對話」的下一個大分頁（' + after + '），實際 ' + (onList() ? '名單' : '對話') + ' ／ ' + topKey() };
   if (!await until(() => !(history.state && history.state.asnNarrow === 'narrow-chat'))) return { ok: false, why: '換回名單之後記錄上還留著對話那一筆' };
   ${OK_CATCH_END_JS}`
 

@@ -19,7 +19,7 @@ test('分頁列：第 4 格的字與亮的那一格、點它都走內頁接縫',
   const v = voice()
   assert.match(v, /const fourthViewing = computed\(\(\) => narrowFourthSt\.viewing && paneOnly\.value === 'list'\)/)
   assert.match(v, /const fourthLabel = computed\(\(\) => \(paneOnly\.value === '' \? null : narrowFourthLabel\(narrowFourthSt\.fourth, narrowSetSt\)\)\)/, '並排時第 4 格仍是通知')
-  assert.match(v, /const topShown = computed\(\(\) => \(fourthViewing\.value \? FOURTH_SLOT : topOf\(tab\.value\)\)\)/)
+  assert.match(v, /const topShown = computed\(\(\) => \(chatTab\.showing\(\) \? 'chats' : fourthViewing\.value \? FOURTH_SLOT : topOf\(tab\.value\)\)\)/)
   assert.match(v, /if \(key === FOURTH_SLOT && narrowFourth\.holds\(\)\) \{/, '第 4 格現在是內頁時，點它是切回內頁')
   assert.match(v, /narrowFourth\.resume/)
   const h = html()

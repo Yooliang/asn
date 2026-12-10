@@ -125,6 +125,8 @@
           </div>
           <partner-op-strip :runner="opRunner" :runs="opRun.runs"></partner-op-strip>
           <div class="list">
+            <p class="gl-empty-hint" v-if="paneOnly !== '' && roomsNote" role="status">{{ roomsNote }}</p>
+            <button class="rooms-retry" type="button" v-if="paneOnly !== '' && hub.st.err" @click="refreshRooms()">重試</button>
             <!-- 最上面的「未讀」（#3003，行為同手機版）：夥伴與群組、最新的在前，讀完整組消失；群組那一列帶 roomRow -->
             <div v-for="g in partnerGroups" :key="g.key">
               <button class="g-head" type="button" @click="collapsed[g.key] = !collapsed[g.key]" @contextmenu.prevent="g.kind !== 'archived' && openDeviceMenu(g, $event)" :aria-expanded="!collapsed[g.key]">
@@ -165,6 +167,9 @@
           </div>
         </template>
         <!-- 對話：活動中的對話（夥伴與群組，新到舊）；建立／加入群組在「＋」選單裡（#1531 拿掉了搜尋框下面重複的兩顆鈕） -->
+        <div class="list" v-else-if="tab === 'chats' && paneOnly !== ''">
+          <div class="empty-list">{{ EMPTY_CHAT_TEXT }}</div>
+        </div>
         <div class="list chat-list" v-else-if="tab === 'chats'">
           <div class="search">
             <input v-model="chatQuery" placeholder="搜尋對話..." aria-label="搜尋對話">

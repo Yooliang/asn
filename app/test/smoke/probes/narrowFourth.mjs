@@ -42,7 +42,7 @@ export const narrowFourthProbeSource = () => `(async () => {
   if (!await until(() => !host() && depth() === 0)) return { ok: false, why: '再點返回箭頭應收起內頁並把記錄退乾淨（depth ' + depth() + '）' };
   if (slotText() !== '通知') return { ok: false, why: '收起後第 4 格應變回「通知」，實際「' + slotText() + '」' };
   if (onKey() !== first) return { ok: false, why: '收起後應回到原本亮的分頁 ' + first + '，實際 ' + onKey() };
-  const other = tabs().map(keyOf).find(k => k !== 'notice' && k !== first);
+  const other = tabs().map(keyOf).find(k => k !== 'notice' && k !== 'chats' && k !== first);
   if (api.narrowFourth.open({ kind: 'setting', cat: 'me' }) !== true) return { ok: false, why: 'open 設定的某一項回 false' };
   if (!await until(() => shown(host()) && depth() === 1)) return { ok: false, why: '單層的內頁應推一筆記錄並顯示內頁位置' };
   const title1 = slotText();
