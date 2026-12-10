@@ -38,6 +38,12 @@
 | pi-error-400-credit-low.txt | 帳戶額度不足 | 「Error: 400」「credit balance is too low」 |
 | pi-crash-verbatim-cwd.txt | 啟動就當掉（#601） | 「Error: ENOENT … mkdir」、Node 堆疊 |
 
+## 新版權限框頁尾（#3279，2026-12-10）
+
+| 檔案 | 狀態 | 判斷重點 |
+|---|---|---|
+| claude-permission-tab-footer.txt | 權限詢問，指令太長被收起來（**依 12-10 手機截圖轉錄版面，指令內容換成示意**） | 頁尾以「Tab to amend」開頭、沒有「Esc to cancel」；「↑76 more lines」箭頭後沒有空格 |
+
 ## 還缺
 
 - claude 卡額度、登入失效的真實畫面（遇到時再補，同名去掉 `.synthetic`）。

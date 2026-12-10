@@ -43,6 +43,7 @@ const FIXTURES: &[(&str, &str)] = fixtures![
     "claude-permission-bash.txt",
     "claude-permission-long-bash.txt",
     "claude-permission-scrolled-more-lines.txt",
+    "claude-permission-tab-footer.txt",
     "claude-permission-webfetch.txt",
     "claude-permission-write.txt",
     "claude-plan-approval.txt",

@@ -45,15 +45,11 @@ pub struct LiveTPort<S: PortShell, R: Runner = crate::launch::wezterm::RealRunne
     pub(super) mobile: bool,
     /// 上一段一般的字交給窗格的時間：緊接著的 Enter 要隔 ENTER_GAP_MS 再交（#1512 B）
     pub(super) last_text_at: Option<u64>,
-    /// 這次打字有幾批按鍵因為畫面需要人確認而被拿掉（跟著畫面幀告訴 D，#1512 B）
-    pub(super) keys_dropped: u64,
-    /// 上一個收到的是不是一段字：換帳號的選單上，緊跟在字後面的 Enter 不交（#2725）
-    pub(super) after_text: bool,
 }
 
 impl<S: PortShell, R: Runner, F: Fs> LiveTPort<S, R, F> {
     pub fn new(shell: S, relay: Arc<Relay>, terms: Arc<TermService<R, F>>, data_dir: std::path::PathBuf, a: view_poll::PortArgs) -> Self {
-        LiveTPort { shell, relay, terms, data_dir, id: a.id, who: a.who, window: a.window, partner_id: a.partner_id, stop: a.stop, out: a.out, input: a.input, typed: 0, mobile: a.mobile, last_text_at: None, keys_dropped: 0, after_text: false }
+        LiveTPort { shell, relay, terms, data_dir, id: a.id, who: a.who, window: a.window, partner_id: a.partner_id, stop: a.stop, out: a.out, input: a.input, typed: 0, mobile: a.mobile, last_text_at: None }
     }
 }
 
@@ -106,9 +102,6 @@ impl<S: PortShell, R: Runner, F: Fs> view_stream::TPort for LiveTPort<S, R, F> {
     fn log(&mut self, line: &str) {
         self.shell.log(line);
     }
-    fn keys_dropped(&mut self) -> Option<u64> {
-        (self.keys_dropped > 0).then_some(self.keys_dropped)
-    }
     fn input(&mut self, now_ms: u64) -> Result<Option<u64>, view_stream::End> {
         let Some(inp) = self.input.clone() else { return Ok(None) };
         let taken = inp.lock().unwrap_or_else(|e| e.into_inner()).take(now_ms);
@@ -130,19 +123,14 @@ impl<S: PortShell, R: Runner, F: Fs> view_stream::TPort for LiveTPort<S, R, F> {
             }
             // 和本機看畫面打字同一個入口：按鍵規則、貼上清理、接手的窗格不給、資料夾要有授權
             let pane = self.terms.partner_term_id(&self.window).map_err(|_| view_stream::End::Failed)?;
-            // #1254：交之前重讀畫面。停在外來訊息的確認框就結束（一個字都不交）；Claude 停在認不出的選單只交文字
-            let guard = self.terms.remote_input_guard(&pane);
-            if guard == launch::term::RemoteGuard::HeldPrompt {
+            // #1254：交之前重讀畫面。停在外來訊息的確認框就結束（一個字都不交）
+            if self.terms.remote_input_guard(&pane) == launch::term::RemoteGuard::HeldPrompt {
                 let line = format!("view {}: input end held_prompt typed={}", self.id, self.typed);
                 view_stream::TPort::log(self, &line);
                 return Err(view_stream::End::HeldPrompt);
             }
-            // 每一顆交什麼由守門決定（只交文字、只交 ↑ ↓ Enter 等，#2725）；這裡照回傳的交
-            let batch: Vec<(&str, bool)> = keys.iter().map(|k| (k.d.as_str(), k.p)).collect();
-            let guarded = launch::term::guard_batch(guard, &batch, self.after_text);
-            self.after_text = guarded.after_text;
-            for (k, d) in keys.iter().zip(&guarded.send) {
-                let Some(d) = d.as_deref() else { continue };
+            for k in &keys {
+                let d = k.d.as_str();
                 // 手機遠端打字的貼上：結尾的換行拿掉（#1512 B）。放在貼上模式裡不會送出，只會留在輸入欄；要送出另外按 Enter。
                 // 只動手機這條路（#1561 asn真 審查必修②）：電腦看別台、電腦本機看終端的貼上照原樣
                 let tail_trimmed;
@@ -171,12 +159,6 @@ impl<S: PortShell, R: Runner, F: Fs> view_stream::TPort for LiveTPort<S, R, F> {
                 if k.p || launch::term_view::is_text_key(d) {
                     self.last_text_at = Some(auth::now_ms());
                 }
-            }
-            if guarded.stripped {
-                self.keys_dropped += 1;
-                let why = if guard == launch::term::RemoteGuard::MenuKeys { "menu_keys (另一個帳號的選單：只交 ↑ ↓ 和單獨按的 Enter)" } else { "text_only (認不出的選單：只交文字，不交 Enter 和方向鍵)" };
-                let line = format!("view {}: input {why}", self.id);
-                view_stream::TPort::log(self, &line);
             }
         }
         let applied = inp.lock().unwrap_or_else(|e| e.into_inner()).applied();

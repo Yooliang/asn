@@ -202,14 +202,40 @@ fn 頁尾折成兩行也認得() {
     assert_eq!(s.options.len(), 2);
 }
 
+const TAB_FOOTER: &str = include_str!("../../../tests/fixtures/term-screens/claude-permission-tab-footer.txt");
+
 #[test]
-fn 頁尾折到第三行也認得_但頁尾後面接一般文字就不算頁尾() {
+fn 頁尾以_tab_to_amend_開頭的新權限框認得出來_指令收起來仍算不完整() {
+    let text = TAB_FOOTER.replace("\r\n", "\n");
+    let s = classify(&text).expect("認得出權限框");
+    assert_eq!(s.kind, K::Permission);
+    let opts: Vec<(u32, &str)> = s.options.iter().map(|o| (o.n, o.label.as_str())).collect();
+    assert_eq!(opts, vec![(1, "Yes"), (2, "No")]);
+    assert!(!permission_text(&text).unwrap().complete);
+    let full: Vec<(u32, OptionKind)> = phone_options_full(&s).iter().map(|o| (o.n, o.kind)).collect();
+    assert_eq!(full, vec![(1, OptionKind::AllowOnce), (2, OptionKind::Deny)]);
+}
+
+#[test]
+fn 選項下面的行不看寫什麼_只要比選項文字靠左() {
+    let base = TAB_FOOTER.replace("\r\n", "\n");
+    for tail in ["Press y to say something new", " ? for help · whatever comes next", "好的，下一版的頁尾"] {
+        let text = base.replace("Tab to amend · ctrl+x r to report unwanted prompt", tail);
+        assert_eq!(classify(&text).map(|s| s.kind), Some(K::Permission), "{tail}");
+    }
+    for tail in ["● 好的，我來處理", "  ⎿  done", "✻ Working"] {
+        let text = base.replace("Tab to amend · ctrl+x r to report unwanted prompt", tail);
+        assert!(classify(&text).is_none_or(|s| s.kind != K::Permission), "{tail}");
+    }
+}
+
+#[test]
+fn 頁尾折到第三行也認得_但下面接了對話就不算() {
     let base = SCROLLED_MORE.replace("\r\n", "\n");
     // 窄視窗把頁尾折在單字中間：最後一行只剩「background agents」
     let folded = base.replace("to stop background agents", "to stop\nbackground agents");
     assert_eq!(classify(&folded).map(|s| s.kind), Some(K::Permission));
-    // 頁尾下面接的是一般文字（不像頁尾後半）：不能當頁尾吃掉，也就不能判成權限框
-    for tail in ["好的，我來處理", "running build…\nstill running"] {
+    for tail in ["● 好的，我來處理", "⎿  running build…\nstill running"] {
         let text = base.replace("background agents\n", &format!("background agents\n{tail}\n"));
         assert!(classify(&text).is_none_or(|s| s.kind != K::Permission), "頁尾後接：{tail}");
     }

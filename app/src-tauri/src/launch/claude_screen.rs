@@ -59,6 +59,7 @@ const CURSOR: char = '❯';
 const MAX_FOOTER_LINES: usize = 3;
 /// 選項區底下「↑／↓ N more lines」最多認幾行（#2256）
 const MAX_MORE_MARKS: usize = 2;
+const OPTION_LOOKUP_LINES: usize = 8;
 /// 選單最多幾項：再多就不是認得的權限詢問
 const MAX_OPTIONS: usize = 9;
 /// 分隔線至少要有幾個線的字元
@@ -416,12 +417,29 @@ fn is_footer_continuation(lines: &[&str], idx: usize) -> bool {
     FOOTER_PREFIXES.iter().any(|f| above.starts_with(f))
 }
 
+fn option_text_column(line: &str) -> Option<usize> {
+    let t = line.trim_start();
+    let (_, label) = numbered(t.strip_prefix(CURSOR).map_or(t, str::trim_start))?;
+    Some(line.chars().count().saturating_sub(label.chars().count()))
+}
+
+fn hangs_below_options(lines: &[&str], idx: usize) -> bool {
+    let line = lines[idx];
+    let t = line.trim_start();
+    if t.starts_with([CURSOR, '●', '✻', '⎿', '⏺']) || numbered(t).is_some() {
+        return false;
+    }
+    let indent = line.chars().count() - t.chars().count();
+    lines[..idx].iter().rev().take(OPTION_LOOKUP_LINES).find_map(|l| option_text_column(l)).is_some_and(|column| indent < column)
+}
+
 fn menu_at_bottom(lines: &[&str]) -> Option<ClaudeScreen> {
     // 用來判斷的是最底下的區塊：往上跳過頁尾與分隔線，碰到別的內容就算不是選單
     let mut last = lines.len();
     let mut footers = 0;
     let mut confirm_footer = false;
     let mut more_marks = 0;
+    let mut loose = 0;
     while last > 0 {
         let t = lines[last - 1].trim();
         if is_more_lines_marker(t) {
@@ -439,6 +457,9 @@ fn menu_at_bottom(lines: &[&str]) -> Option<ClaudeScreen> {
             last -= 1;
         } else if is_footer_continuation(lines, last - 1) {
             footers += 1;
+            last -= 1;
+        } else if loose < MAX_FOOTER_LINES && hangs_below_options(lines, last - 1) {
+            loose += 1;
             last -= 1;
         } else {
             break;

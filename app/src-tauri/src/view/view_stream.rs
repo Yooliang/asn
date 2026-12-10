@@ -105,10 +105,6 @@ pub trait TPort {
     fn input(&mut self, _now_ms: u64) -> Result<Option<u64>, End> {
         Ok(None)
     }
-    /// 打字的工作階段：到現在有幾批按鍵被拿掉（畫面需要人確認，只交了文字，#1512 B）。沒拿掉過、看畫面時回 None
-    fn keys_dropped(&mut self) -> Option<u64> {
-        None
-    }
     /// 結束前把原因告訴看的那一台（#2518）：`wire` 是加密過的結束訊號。送不出去只會被記錄，不影響結束。
     /// 預設不送（沒有頻道的傳輸、測試用的假傳輸）
     fn send_end(&mut self, _wire: &str) -> Result<(), String> {
@@ -234,7 +230,7 @@ fn pump(s: &Session, key: &SessionKey, port: &mut impl TPort) -> End {
         // 控制面還沒查到過就不傳；暫停時不讀窗格
         if ctl_seen && !paused {
             let frame = match port.frame() {
-                Ok(f) => Frame { text: filter_frame(&f.text), ack, keys_dropped: port.keys_dropped(), ..f },
+                Ok(f) => Frame { text: filter_frame(&f.text), ack, ..f },
                 Err(_) => {
                     finish(&mut |l| port.log(l), "read_failed", sent, bytes);
                     tell_end(port, s, key, seq, END_READ_FAILED);

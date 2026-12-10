@@ -748,8 +748,8 @@ fn 按鍵被拿掉的次數跟著畫面幀_沒拿掉過就沒有這一欄_舊的
 }
 
 #[test]
-fn 守門_遠端打字_enter_前補間隔_拿掉按鍵要記下來告訴_d() {
-    // #1512 B：同一輪收進來的字一口氣交給窗格，字和 Enter 之間的間隔要由電腦這頭補；畫面需要人確認時拿掉的按鍵要記下來，跟著畫面幀告訴 D
+fn 守門_遠端打字_enter_前補間隔_交之前先看畫面() {
+    // #1512 B：同一輪收進來的字一口氣交給窗格，字和 Enter 之間的間隔要由電腦這頭補
     let lib = include_str!("../live_port.rs").replace("\r\n", "\n");
     let port = lib.split("    fn input(&mut self, now_ms: u64) -> Result<Option<u64>, view_stream::End> {").nth(1).expect("有 LiveTPort::input");
     let port = &port[..port.find("\n    }\n").unwrap()];
@@ -757,13 +757,13 @@ fn 守門_遠端打字_enter_前補間隔_拿掉按鍵要記下來告訴_d() {
     let send = port.find(".view_input(&pane, d, k.p)").expect("交給窗格");
     assert!(gap < send, "等完才交");
     assert!(port.find("remote_input_guard(").unwrap() < send, "交之前照樣重讀畫面（單鍵也一樣，不另開入口）");
-    assert!(port.contains("self.keys_dropped += 1"), "拿掉了要記");
+    assert!(port.contains("let d = k.d.as_str();"), "收到的按鍵原樣交給窗格（#3279）");
     // 貼上結尾換行只在手機遠端打字拿掉（#1561 必修②）；共用的 view_input 不拿
     assert!(port.contains("let d = if k.p && self.mobile {") && port.contains("trim_paste_tail(d)"), "只有手機的貼上才拿掉結尾換行");
     let term = crate::settings::src_scan::module_source("launch/term.rs").replace("\r\n", "\n");
     let vi = term.split("pub fn view_input(").nth(1).unwrap().split("pub fn remote_input_guard").next().unwrap();
     assert!(!vi.contains("trim_paste_tail"), "本機看終端共用的入口不動貼上的內容");
-    assert!(crate::settings::src_scan::module_source("lib.rs").contains(r#""keys_dropped": f.keys_dropped"#), "D 收到的幀把這個數字交給畫面");
+    assert!(crate::settings::src_scan::module_source("lib.rs").contains(r#""keys_dropped": f.keys_dropped"#), "舊版電腦回報的拿掉次數照樣交給畫面");
 }
 
 #[test]
