@@ -163,7 +163,3 @@ pub fn holds_only(escaped: &str, text: &str) -> bool {
     }
     !boxed.is_empty() && (boxed == squash(text) || is_paste_placeholder(&boxed, text.matches('\n').count()))
 }
-
-#[cfg(test)]
-#[path = "input_tests.rs"]
-mod tests;

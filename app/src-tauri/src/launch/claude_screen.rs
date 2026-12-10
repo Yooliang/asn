@@ -646,6 +646,9 @@ mod sensitive_tests;
 #[cfg(test)]
 mod unknown_menu_tests;
 
+#[cfg(test)]
+mod input_tests;
+
 mod phone;
 mod question;
 pub mod input;
