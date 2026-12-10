@@ -14,6 +14,7 @@ export const DISPLAY_MODES = [
 export const LINUX_CLOSED = '這台是 Linux 設備，沒有設定畫面。要開放的話，請在那台的 ~/.asn/launcher.json 寫好 profiles 和 cwd_allow（工作資料夾白名單），或設環境變數 ASN_LAUNCH_AUTO=1 讓它自動偵測，再重啟 ASN 機器橋。沒有桌面時會用 tmux 開（需要 tmux 3.2 以上）'
 export const closedByDevice = reason => `這台設備不開放開新夥伴：${reason}`
 export const CLOUD_CLOSED = '雲端代理不能從這裡開夥伴'
+export const CLOUD_OFFLINE = '雲端代理目前離線'
 /** 沒開放的原因：那台寫的原因 → Linux 的設定方法 → 呼叫端給的一般說法（舊的機器橋沒回報平台就是這個） */
 export function closedReasonOf(machine, fallback) {
   const r = typeof machine?.launch_closed_reason === 'string' ? machine.launch_closed_reason.replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ').trim().slice(0, 120) : ''
@@ -29,7 +30,7 @@ export function launchDisableReason(nodeKey, { selfNode, partnerModels, remoteLa
     return ''
   }
   // 那台最後一次回報的啟動設定關機後還留著，不能當作設備在線
-  if (Array.isArray(friends) && !isDeviceOnline(nodeKey, friends, { selfNode, asn, cloudOnline })) return OFFLINE_REASON
+  if (Array.isArray(friends) && !isDeviceOnline(nodeKey, friends, { selfNode, asn, cloudOnline })) return isCloudAgentDevice(nodeKey, friends, cloudOnline) ? CLOUD_OFFLINE : OFFLINE_REASON
   const remote = remoteLaunchers[nodeKey]
   if (!remote) return isCloudAgentDevice(nodeKey, friends, cloudOnline) ? CLOUD_CLOSED : closedReasonOf(remoteMachines[nodeKey], '這台設備尚未回報啟動設定')
   if (!remote.profiles?.length) return '這台設備尚未回報啟動設定'
