@@ -250,6 +250,12 @@ export default {
   'app/ui/lib/roster/roster.mjs': [
     { op: 'match', pat: /entryKind: typeof a\.kind === 'string'/, why: '主控台查詢請求帶明確欄位（引擎、名字、條目種類、選填 pid），不從顯示名解析', from: 'partner-launch-ui.test.mjs:103', msg: '名單要把條目自己的 kind 帶進好友物件' },
   ],
+  'app/ui/lib/settings/profile-fields.mjs': [
+    { op: 'match', pat: /checkAiWakeLimit/, why: '電腦版、手機版設定頁與外殼指令都接上同一個設定', from: 'ai-wake-limit.test.mjs:28', lf: true },
+    { op: 'match', pat: /api\.setAiWakeLimit/, why: '電腦版、手機版設定頁與外殼指令都接上同一個設定', from: 'ai-wake-limit.test.mjs:28', lf: true },
+    { op: 'match', pat: /api\.getAiWakeLimit/, why: '電腦版、手機版設定頁與外殼指令都接上同一個設定', from: 'ai-wake-limit.test.mjs:28', lf: true },
+    { op: 'match', pat: /api\.setAccountName/, why: '名字（帳號層）走後台 account_name，所有設備共用', from: 'ai-wake-limit.test.mjs:28', lf: true },
+  ],
   'app/ui/lib/settings/settings-cats.mjs': [
     { op: 'match', pat: /key: 'window', title: '視窗與系統匣'/, why: '結束原因的白話：告訴對方去哪裡打開，名稱要跟設定頁實際放勾選的那一區一致', from: 'remote-input-switch.test.mjs:42', lf: true },
   ],

@@ -30,6 +30,7 @@ export const UNDRIVEN = {
   '本機橋接與系統整合選項（開機啟動、守護、橋接、終端服務、接管、遠端輸入）：要這台機器的支援旗標為真才會顯示，假環境不給': ['autostart', 'guard', 'guard-resume', 'bridge-launch', 'bridge-auto-resume', 'bridge-compact', 'bridge-compact-n', 'bridge-term-server', 'bridge-term-fetch-retry', 'bridge-screen-watch', 'bridge-perm-phone', 'bridge-mobile-view', 'bridge-remote-input', 'bridge-unaddressed', 'bridge-takeover', 'bridge-takeover-yes', 'bridge-takeover-no', 'askpass-copy'],
   '啟動設定的資料夾清單與安裝確認：要先有資料夾項目或偵測到可安裝的 AI 程式，假環境沒有': ['launch-cwd-remove', 'launch-cwd-suggest', 'launch-install-ask', 'launch-install-yes', 'launch-install-no'],
   '個人頁的大頭貼移除：要先有大頭貼才會出現': ['avatar-remove'],
+  '窄版「個人」頁的狀態與個人訊息：效果紀錄只掃寬版設定頁，寬版這兩項在名單上方、不在設定頁；窄版的接線由 narrow-profile.test.mjs 守': ['me-status', 'me-psm'],
 }
 const undriven = Object.values(UNDRIVEN).flat()
 const driven = new Set(golden.entries.flatMap(e => e.acts ?? []))

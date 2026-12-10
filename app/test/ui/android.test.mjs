@@ -249,7 +249,7 @@ test('名字兩層、頭像圓角方形：我的名字（帳號層、唯讀）�
   const html = read('ui', 'pages/m/m.html'), css = read('ui', 'themes/base/mobile.css'), js = jsSource('ui/pages/m/m.js')
   assert.match(read('ui', 'parts', 'profile-panel.mjs'), /<label>我的名字<input[^>]*v-model="nameModel"[^>]*@change="\$emit\('commit-name'\)"/, '「我的名字」可改（#166：走後台 account_name；輸入框在共用元件，改完送 commit-name）')
   assert.doesNotMatch(html.replace(/<input[^>]*m-cloud-key[^>]*>/, ''), /readonly/, '不再唯讀（雲端代理金鑰顯示欄本來就只能看，不算）')
-  assert.match(js, /authApi\.setAccountName\(c\.name\)/, '改名字走帳號名稱指令')
+  assert.match(js, /profileFieldsState\(ref, authApi,/, '手機的名字存檔走共用出口'); assert.match(read('ui', 'lib', 'settings', 'profile-fields.mjs'), /api\.setAccountName\(typed\)/, '改名字走帳號名稱指令')
   assert.match(js, /meForChat = computed\(\(\) => \(\{ \.\.\.me, nick: myName\.value \}\)\)/)
   assert.match(read('ui', 'parts', 'profile-panel.mjs'), /<p class="m-who">\{\{ name \}\}<\/p>/, '「我」分頁頂端顯示帳號名（元件的 name，殼傳 myName）')
   // 頭像：MSN 風圓角方形加狀態色外框，不是圓形；也不回頭用電腦版的 .dp 相框

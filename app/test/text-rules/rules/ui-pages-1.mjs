@@ -406,9 +406,8 @@ export default {
     { op: 'match', pat: /:disabled="tq\.busy \|\| \(tq\.cur\.kind === 'answer' && tq\.choice === null\)" @click="decideTermReq\('approve'\)"/, why: '守門：只呼叫兩個指令、只在本人按鈕時決定；預覽與雜湊不進儲存／網址／console；沒登入不打；Rust 端有註冊且是手機專用', from: 'term-ask.test.mjs:94', msg: '代答沒選項時確認鈕停用', lf: true },
   ],
   'app/ui/pages/m/m.js': [
-    { op: 'match', pat: /checkAiWakeLimit/, why: '電腦版、手機版設定頁與外殼指令都接上同一個設定', from: 'ai-wake-limit.test.mjs:28', lf: true },
-    { op: 'match', pat: /authApi\.setAiWakeLimit/, why: '電腦版、手機版設定頁與外殼指令都接上同一個設定', from: 'ai-wake-limit.test.mjs:28', lf: true },
-    { op: 'match', pat: /authApi\.getAiWakeLimit/, why: '電腦版、手機版設定頁與外殼指令都接上同一個設定', from: 'ai-wake-limit.test.mjs:28', lf: true },
+    { op: 'match', pat: /profileFieldsState\(ref, authApi, plainMessage, \{ accountName: \(\) => myName\.value, setAccountName: v => \{ ownerName\.value = v \} \}\)/, why: '電腦版、手機版設定頁與外殼指令都接上同一個設定：名字與叫醒上限的草稿、檢查、存檔只有 profileFieldsState 一份', from: 'ai-wake-limit.test.mjs:28', lf: true },
+    { op: 'notMatch', pat: /checkAiWakeLimit|authApi\.setAiWakeLimit|authApi\.getAiWakeLimit|checkName\(/, why: '手機殼不再自己寫名字與叫醒上限的檢查與存檔，統一走 profileFieldsState', from: 'ai-wake-limit.test.mjs:28', lf: true },
     { op: 'match', pat: /import \{ (CURRENT_FAILED_ARIA, CURRENT_LABEL, )?INCOMPLETE_LABEL, INCOMPLETE_REASON(, LOGIN_FAILED_LABEL)? \} from '\.\.\/\.\.\/lib\/account\/claude-accounts\.mjs'/, why: '畫面接線：切換按鈕在登入不完整時反灰，並寫出標籤與原因', from: 'claude-login-incomplete.test.mjs:81', lf: true },
     { op: 'match', pat: /PLAN_UNKNOWN, INCOMPLETE_LABEL, INCOMPLETE_REASON,/, why: '畫面接線：切換按鈕在登入不完整時反灰，並寫出標籤與原因', from: 'claude-login-incomplete.test.mjs:82', lf: true },
     { op: 'match', pat: /import \{ UI_KIT \} from '\.\.\/\.\.\/lib\/core\/ui-kit\.mjs'/, why: '#2105 手機：m.js 註冊共用元件、m.html 載入 kit.css', from: 'm-settings-kit-guard.test.mjs:108', lf: true },

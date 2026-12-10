@@ -85,6 +85,7 @@ export const AsnProfilePanel = {
     <slot name="logout"></slot>
   </template>
   <template v-else>
+    <slot name="login"></slot>
     <input ref="fileEl" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp" hidden @change="$emit('pick-avatar', $event)">
     <div class="m-card m-card-av">
       <button class="m-av-big" type="button" :disabled="avBusy" aria-label="換大頭貼" @click="fileEl.click()"><img class="m-pic m-pic-lg" :class="'st-' + status" :src="meAv" alt="" width="112" height="112"></button>
@@ -109,8 +110,8 @@ export const AsnProfilePanel = {
       <label data-toast-anchor="foot">個人訊息<input class="set-input" v-model="psmModel" maxlength="60" placeholder="輸入個人訊息" enterkeyhint="done" @keydown.enter="$event.target.blur()"></label>
     </div>
     <!-- 登出在「個人」內頁最下面（#1093：不放在設定列表）。狀態、個人訊息、登出三處同名的 foot 錨點，結果提示當成一組（上緣取最高的）放在它們上方 -->
-    <div class="m-logout" data-toast-anchor="foot">
+    <slot name="logout"><div class="m-logout" data-toast-anchor="foot">
       <asn-button state="danger" :disabled="loggingOut" @click="$emit('logout')">登出</asn-button>
-    </div>
+    </div></slot>
   </template>`,
 }
