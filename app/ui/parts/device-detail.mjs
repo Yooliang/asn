@@ -31,7 +31,6 @@ export const AsnDeviceDetail = {
     quotaText: { type: Object, default: () => ({}) },                          // 電腦：額度讀取器的字（lib/account/quota-readers.mjs 的 QUOTA_TEXT，殼傳進來，元件不自己 import 後台）
     accounts: { type: Object, default: null },                                 // 電腦：st.accounts（允許別台設備替這台切換帳號）
     guided: { type: Boolean, default: false },                                 // 手機：新電腦引導卡正在顯示
-    allowRemote: { type: Boolean, default: true },
     asnUpdate: { type: Object, default: null },                                // 手機：版本下面那一行與「更新」鈕（殼算，見 pages/m/use-device-update.mjs）；null＝只寫版本
     tasksOpen: { type: Boolean, default: false },                              // 電腦：目前停在工作管理員（卡片就不畫）
     askRemove: { type: Boolean, default: false },                              // 電腦：永久移除的二次確認正在顯示
@@ -145,20 +144,20 @@ export const AsnDeviceDetail = {
           </template>
           <small role="status" v-if="quota.msg">{{ quota.msg }}</small>
         </div>
-        <div class="set-card dv-safety" v-if="deviceFp || (allowRemote && dev.self && accounts)">
+        <div class="set-card dv-safety" v-if="deviceFp || (dev.self && accounts)">
           <h3 class="set-h">連線安全</h3>
           <dl class="dv-kv" v-if="deviceFp">
             <dt>{{ KNOWN.fingerprint }}</dt>
             <dd><code class="pair-fp" :aria-label="KNOWN.fingerprint">{{ deviceFp }}</code></dd>
             <template v-if="known && known.firstSeen"><dt>第一次連線</dt><dd>{{ known.firstSeen }}</dd></template>
           </dl>
-          <template v-if="allowRemote && dev.self && accounts">
+          <template v-if="dev.self && accounts">
             <label class="chk"><input type="checkbox" :checked="accounts.allowSwitch" @change="act('acct-allow-switch', $event.target.checked)" /><span>允許別台設備替這台切換帳號</span></label>
             <small>勾了之後，手機或別台設備可以替這台切換 Claude 帳號。</small>
             <small class="pair-warn" v-if="accounts.msg" role="status">{{ accounts.msg }}</small>
           </template>
         </div>
-        <div class="set-card" v-if="allowRemote && known && (dev.phone || known.loginOk)">
+        <div class="set-card" v-if="known && (dev.phone || known.loginOk)">
           <h3 class="set-h">信任</h3>
           <template v-if="dev.phone || known.loginOk">
             <label class="chk"><input type="checkbox" :checked="known.loginOk" :disabled="knownSt.busy" @change="act('known-login-ok', { node: known.id, on: $event.target.checked }); $event.target.checked = known.loginOk" :aria-label="KNOWN.loginOk" /><span>{{ KNOWN.loginOk }}</span></label>

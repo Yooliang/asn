@@ -390,16 +390,16 @@ export const SettingsPanel = {
           </template>
           <!-- 設備詳情的標頭、身份卡、額度讀取器、連線安全、信任、改名／隱藏／移除：畫面在共用元件 AsnDeviceDetail（#1763 C7b-1）；
                被擋下的提示與重新接受（C7b-2）、「工作管理員／詳情」分頁與工作管理員內容仍在這個檔，用 before 插槽放回原位 -->
-          <asn-device-detail v-else :layout="deviceDetailLayout" :dev="curDev" :known="curKnown" :device-fp="deviceFp" :known-st="st.known" :quota="caps.quotaReader ? st.quotaReaders : null" :quota-text="QUOTA_TEXT" :accounts="st.accounts" :allow-remote="caps.hostAgents" :tasks-open="Boolean(caps.taskManager && view === 'tasks' && st.taskMgr)" :ask-remove="askRemove"
+          <asn-device-detail v-else :layout="deviceDetailLayout" :dev="curDev" :known="curKnown" :device-fp="deviceFp" :known-st="st.known" :quota="st.quotaReaders" :quota-text="QUOTA_TEXT" :accounts="st.accounts" :tasks-open="Boolean(view === 'tasks' && st.taskMgr)" :ask-remove="askRemove"
             :renaming="renaming" v-model:name-model="renameText" :name-hint="renameErr" :rename-fail="(st.known && st.known.renameError) || ''" :error="(st.known && st.known.error) || ''" v-model:mm-open-model="mmOpen" v-model:mm-email-model="mmEmail" v-model:mm-key-model="mmKey"
             @back="backToList" @act="act" @rename-start="renameStart" @rename-save="renameSave" @rename-cancel="renameCancel" @show-back="act('device-show', curDev.key)" @remove-ask="askRemove = true" @remove-yes="removeNow" @remove-no="askRemove = false" @mm-add="addMinimax">
             <template #before>
             <asn-peer-blocked v-if="curBlocked && curKnown" :layout="peerBlockedLayout" :notice="KNOWN.reacceptNotice(curDev.identity.title)" :reaccept="KNOWN.reaccept" :busy="st.known.busy" @ask="forget.askReaccept(curKnown)"></asn-peer-blocked>
             <div class="dv-tabs" role="group" aria-label="這台設備的內容">
-              <asn-button class="dv-tasks" v-if="caps.taskManager && curDev.self && st.taskMgr" :aria-pressed="view === 'tasks'" @click="setView('tasks')">{{ TM.entry }}</asn-button>
+              <asn-button class="dv-tasks" v-if="curDev.self && st.taskMgr" :aria-pressed="view === 'tasks'" @click="setView('tasks')">{{ TM.entry }}</asn-button>
               <asn-button :aria-pressed="view === 'info'" @click="setView('info')">詳情</asn-button>
             </div>
-            <div class="tm" v-if="caps.taskManager && view === 'tasks' && st.taskMgr">
+            <div class="tm" v-if="view === 'tasks' && st.taskMgr">
               <p class="tm-warn" v-if="st.taskMgr.dupBanner" role="alert">{{ st.taskMgr.dupBanner }}</p>
               <p class="tm-err" v-if="st.taskMgr.error" role="alert">{{ st.taskMgr.error }}</p>
               <small v-if="!st.taskMgr.loaded && !st.taskMgr.error">{{ TM.refreshing }}</small>

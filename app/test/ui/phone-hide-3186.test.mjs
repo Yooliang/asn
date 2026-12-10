@@ -18,6 +18,7 @@ import { lookItems } from '../../ui/parts/look-panel.mjs'
 import { NOTIFY_ITEMS } from '../../ui/lib/settings/prefs.mjs'
 import { PLAY_NOTICE_NOT_AUTO } from '../../ui/lib/update/play-update.mjs'
 import { withIdentity } from '../helpers/with-identity.mjs'
+import { rosterView } from '../../ui/lib/account/account-roster.mjs'
 
 const fakeHistory = () => {
   const entries = [{ state: null }]
@@ -95,7 +96,7 @@ const dev = (key, extra = {}) => withIdentity({ key, label: key, self: false, ki
 const desktopState = () => ({
   devices: [dev('H', { self: true }), dev('P', { phone: true, kind: '手機' })],
   accounts: { allowSwitch: false, current: null, autoNote: '', msg: '' },
-  myAccounts: { title: '我的帳號', vendors: [] },
+  myAccounts: rosterView({ now: '2026-12-01T00:00:00.000Z', accounts: [{ vendor: 'claude', account: 'a@example.com', plan: 'pro', windows: [], seen_at: '2026-12-01T00:00:00.000Z', seen_node: 'H', nodes: [{ node: 'H', current: false, reported_at: '2026-12-01T00:00:00.000Z' }] }] }, { nodeLabel: () => 'H', now: Date.parse('2026-12-01T00:00:00.000Z') }),
   known: { peers: [{ node: 'P', fingerprint: 'a'.repeat(32), loginOk: true, label: 'P' }], busy: false },
   quotaReaders: { extraDirs: [], status: {}, minimax: [], minimaxSupported: false, grokInstalled: false, agyInstalled: false, busy: false, msg: '' },
   taskMgr: { rows: [], known: [], loaded: true, empty: '', error: '', busy: false, tree: [] },
@@ -141,6 +142,10 @@ test('#3186 手機的關於頁沒有檢視記錄', async () => {
 
 test('#3186 手機的帳號頁不寫「這台電腦」的登入狀態', async () => {
   await both('accounts', (m, text, phone) => assert.equal(text.includes('這台電腦目前沒有 Claude 登入'), !phone))
+})
+
+test('#3186 手機的帳號卡沒有額度讀取器的「⋯」選單', async () => {
+  await both('accounts', (m, text, phone) => assert.equal(!!m.find('.asn-more-btn'), !phone))
 })
 
 test('#3186 手機的進階 Claude 頁沒有這台電腦的設定，只指到各台電腦', async () => {

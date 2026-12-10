@@ -76,7 +76,7 @@ test('#3309 有沒有裝 Grok 由後端回報帶進畫面狀態；沒帶就當�
 
 test('#3309 畫面不再送 quota-source，樞紐也不接', () => {
   assert.doesNotMatch(AsnDeviceDetail.template + SettingsPanel.template, /quota-source/)
-  assert.match(SettingsPanel.template, /:quota="caps\.quotaReader \? st\.quotaReaders : null"[^>]*@act="act"/)
+  assert.match(SettingsPanel.template, /:quota="st\.quotaReaders"[^>]*@act="act"/)
   assert.ok(!SETTING_OPS.includes('quota-source'))
   for (const op of ['quota-refresh', 'quota-mm-add', 'quota-mm-remove']) assert.ok(SETTING_OPS.includes(op), op)
   assert.doesNotMatch(read('ui/pages/list/list.js'), /quota-source/)
