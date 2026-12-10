@@ -3,10 +3,21 @@ import assert from 'node:assert/strict'
 import { mountComponent } from '../helpers/render.mjs'
 import { jsSource } from '../helpers/js-module.mjs'
 import { useNarrowSettings } from '../../ui/lib/roster/narrow-settings-view.mjs'
+import { narrowPanelProps } from '../../ui/lib/roster/narrow-settings.mjs'
+import { acctPage } from '../../ui/lib/mobile/mobile-fourth.mjs'
 import { createNarrowFourth, narrowFourthState } from '../../ui/lib/roster/narrow-fourth.mjs'
 import { catsFor } from '../../ui/lib/settings/setting-needs.mjs'
 import { SETTING_CATS } from '../../ui/lib/settings/settings-cats.mjs'
 import { capsAndroid } from '../../ui/shells/caps-android.mjs'
+import { capsDesktop } from '../../ui/shells/caps-desktop.mjs'
+import { SettingsPanel } from '../../ui/lib/settings/settings-panel.mjs'
+import { LOOK_CUSTOM } from '../../ui/lib/settings/look-info.mjs'
+import { ADVANCED_TEXT } from '../../ui/lib/settings/advanced.mjs'
+import { TEXT as KNOWN_TEXT } from '../../ui/lib/device/known-peers.mjs'
+import { lookItems } from '../../ui/parts/look-panel.mjs'
+import { NOTIFY_ITEMS } from '../../ui/lib/settings/prefs.mjs'
+import { PLAY_NOTICE_NOT_AUTO } from '../../ui/lib/update/play-update.mjs'
+import { withIdentity } from '../helpers/with-identity.mjs'
 
 const fakeHistory = () => {
   const entries = [{ state: null }]
@@ -70,4 +81,91 @@ test('#3186 電腦窄版的設定類別與版面不變', () => {
 
 test('#3186 名單頁把手機旗標交給窄版設定', () => {
   assert.match(jsSource('ui/pages/list/list.js'), /useNarrowSettings\(\{[^}]*phone: isPhone/s)
+})
+
+const settle = async (m, n = 4) => { for (let i = 0; i < n; i++) { await new Promise(r => setTimeout(r, 0)); await m.nextTick() } }
+
+const panel = async (props, run) => {
+  const m = mountComponent(SettingsPanel, { meAv: '', layout: 'stack', ...props })
+  try { await settle(m); await run(m, m.container.textContent) } finally { m.unmount() }
+}
+
+const dev = (key, extra = {}) => withIdentity({ key, label: key, self: false, kind: '電腦', online: true, onlineText: '在線', hidden: false, removed: false, reportedText: '', empty: '', vendors: [], ...extra })
+
+const desktopState = () => ({
+  devices: [dev('H', { self: true }), dev('P', { phone: true, kind: '手機' })],
+  accounts: { allowSwitch: false, current: null, autoNote: '', msg: '' },
+  myAccounts: { title: '我的帳號', vendors: [] },
+  known: { peers: [{ node: 'P', fingerprint: 'a'.repeat(32), loginOk: true, label: 'P' }], busy: false },
+  quotaReaders: { extraDirs: [], status: {}, minimax: [], minimaxSupported: false, grokInstalled: false, agyInstalled: false, busy: false, msg: '' },
+  taskMgr: { rows: [], known: [], loaded: true, empty: '', error: '', busy: false, tree: [] },
+  bridge: { compactHandoff: false, compactHandoffN: 2, screenWatch: true, permPhone: true, busy: false, error: '' },
+  piSetup: { title: 'pi 與 ASN 互通', lines: [], showAsk: true, askLabel: '安裝互通元件', busy: false },
+  notify: {},
+  nowPlaying: { on: false },
+  log: [],
+  version: '1',
+  upd: { checking: false, installing: false, status: { tone: '', head: '', lines: [] } },
+})
+
+const both = async (catKey, check, node = '') => {
+  const onAcct = catKey === 'devices' || catKey === 'accounts'
+  const page = onAcct ? acctPage(node) : { kind: 'setting', cat: catKey }
+  for (const phone of [false, true]) await panel({ st: desktopState(), ...narrowPanelProps(page, { acctTab: onAcct ? catKey : '', phone }) }, (m, text) => check(m, text, phone))
+}
+
+test('#3186 手機的更新頁沒有自己檢查更新的項目，畫的是 Play 商店那一句', async () => {
+  await both('update', (m, text, phone) => {
+    assert.equal(text.includes('立即檢查'), !phone)
+    assert.equal(text.includes(PLAY_NOTICE_NOT_AUTO), phone)
+  })
+})
+
+test('#3186 手機的提醒與聲音頁沒有電腦的右下角通知', async () => {
+  await both('notify', (m, text, phone) => {
+    for (const i of NOTIFY_ITEMS) assert.equal(text.includes(i.label), !phone, i.label)
+  })
+})
+
+test('#3186 手機的外觀頁只有手機的項目', async () => {
+  const onlyDesktop = lookItems(capsDesktop, LOOK_CUSTOM.desktop).filter(i => !lookItems(capsAndroid, LOOK_CUSTOM.mobile).some(j => j.key === i.key))
+  assert.ok(onlyDesktop.length > 0)
+  await both('look', (m, text, phone) => {
+    for (const i of onlyDesktop) assert.equal(text.includes(i.label), !phone, i.label)
+  })
+})
+
+test('#3186 手機的關於頁沒有檢視記錄', async () => {
+  await both('about', (m, text, phone) => assert.equal(text.includes('檢視記錄'), !phone))
+})
+
+test('#3186 手機的帳號頁不寫「這台電腦」的登入狀態', async () => {
+  await both('accounts', (m, text, phone) => assert.equal(text.includes('這台電腦目前沒有 Claude 登入'), !phone))
+})
+
+test('#3186 手機的進階 Claude 頁沒有這台電腦的設定，只指到各台電腦', async () => {
+  await both('advanced:claude', (m, text, phone) => {
+    assert.equal(text.includes('壓縮自動交接') || !!m.find('input[aria-label="壓縮自動交接"]'), !phone)
+    assert.equal(text.includes(ADVANCED_TEXT.phoneOthers), phone)
+    assert.equal(text.includes(ADVANCED_TEXT.thisComputer), !phone)
+  })
+})
+
+test('#3186 手機的進階 pi 頁沒有安裝按鈕', async () => {
+  await both('advanced:pi', (m, text, phone) => {
+    assert.equal(text.includes('安裝互通元件'), !phone)
+    assert.equal(text.includes(ADVANCED_TEXT.phonePi), phone)
+  })
+})
+
+test('#3186 手機看自己那台沒有工作管理員、額度讀取與替這台切換帳號', async () => {
+  await both('devices', (m, text, phone) => {
+    assert.equal(!!m.find('.dv-tasks'), !phone, '工作管理員')
+    assert.equal(!!m.find('.dv-qread'), !phone, '額度讀取')
+    assert.equal(text.includes('允許別台設備替這台切換帳號'), !phone)
+  }, 'H')
+})
+
+test('#3186 手機看別支手機沒有「允許那支手機替這台登入」', async () => {
+  await both('devices', (m, text, phone) => assert.equal(text.includes(KNOWN_TEXT.loginOk), !phone), 'P')
 })
