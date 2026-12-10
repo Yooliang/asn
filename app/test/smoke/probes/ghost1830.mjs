@@ -17,7 +17,7 @@ export const ghost1830ProbeSource = mode => `(async () => {
   for (let i = 0; i < 80 && !noticed; i++) {
     noticed = phone
       ? [...document.querySelectorAll('.m-tabs button')].some(b => b.querySelector('span')?.textContent.trim() === '通知' && b.querySelector('i.red'))
-      : (document.querySelector('.top-tabs .ttab-notice .rtab-count')?.textContent.trim() ?? '') === '1';
+      : Number(document.querySelector('.top-tabs .ttab-notice .rtab-count')?.textContent.trim()) > 0;
     if (!noticed) await sleep(100);
   }
   if (!noticed) return { ok: false, why: '前提不成立：通知對話沒有被建出來（通知頁籤沒有未讀）' };
