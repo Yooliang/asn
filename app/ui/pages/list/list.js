@@ -167,7 +167,7 @@ const app = createApp({
     const {
       tab, moreOpen, stepAd, jumpAd, query, collapsed, dev, isDevice, top, moreWrap, goTop, chatQuery,
       chatRows, chatRowsPinned, chatsUnreadN, partnersUnread, moreOn, moreUnreadN, shown, partnerGroups, emptyText, openAd,
-      avBusy, avMsg, avFile, selfHasUpload, say, avMenu, pickAvatar, removeAvatar, setFrame, setCloseTo,
+      avBusy, avMsg, avFile, selfHasUpload, say, avMenu, pickAvatar, uploadPicked, removeAvatar, setFrame, setCloseTo,
       setGuard, resumeGuard, setAutostart, setBridgeRemoteLaunch, setBridgeAutoResume, setBridgeCompact,
       setBridgeTermServer, retryBridgeTermFetch, setBridgePermPhone, setBridgeMobileView,
       setBridgeRemoteInput, setBridgeScreenWatch, setBridgeUnaddressed, takeoverBridge, panelGuide
@@ -415,7 +415,7 @@ const app = createApp({
       if (c.op === 'panel-size') { if (PANEL_KINDS.includes(c.kind)) sizes[c.kind] = normalizePanelSize({ w: c.w, h: c.h }) }
       else void applySetting(c.op, c.value)
     })
-    const pickAvatarFile = file => applySetting('avatar-upload', file)
+    const pickAvatarFile = file => uploadPicked(file)
     return {
       eventHub: core.hub,   // 終端畫面的事件走這座（#2038 PR-6）；不能叫 hub（上面已有群組的 hub）
       ...deskAsk,   // askBox／askBody／openAskTerm／handOf／setPane

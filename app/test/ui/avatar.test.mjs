@@ -5,7 +5,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { AVATAR_MAX_BYTES, AVATAR_MAX_CHARS, autoAvatarDataUrl, autoAvatarSvg, avatarFor, avatarSrc, checkAvatarDataUrl, friendlyAvatarError, selfAvatarFor, selfAvatarSrc, squareCrop } from '../../ui/lib/avatar/avatar.mjs'
+import { AVATAR_MAX_BYTES, AVATAR_MAX_CHARS, autoAvatarDataUrl, autoAvatarSvg, avatarFor, avatarSrc, checkAvatarDataUrl, friendlyAvatarError, selfAvatarFor, selfAvatarSrc, squareCrop, uploadAvatarFile } from '../../ui/lib/avatar/avatar.mjs'
+import { useAvatarPick } from '../../ui/lib/avatar/avatar-pick.mjs'
 import { AVATAR_STYLES } from '../../ui/lib/avatar/avatar-styles.mjs'
 import { AsnCore } from '../../ui/lib/core/core.mjs'
 import { buildFriends, mergeFriends } from '../../ui/lib/roster/roster.mjs'
@@ -230,6 +231,30 @@ test('存檔：好友在不在名單上的旗標會存下來，重開後離線�
   relay.mail(2, { from_node: 'K', from_agent: 'K-ASN', to_agent: NAME })
   await core.start(); await core.flush()
   assert.deepEqual(store.data.friends.map(f => [f.id, f.onRoster]).sort(), [[fid('K', 'K-ASN'), false], [fid('W', 'W-政策'), true]])
+  await core.stop(); await relay.close()
+})
+
+test('#2591 整合版設定頁選的圖片檔走與分離視窗同一個裁切出口，裁成 96×96 才上傳；分離視窗送來的 data URL 照舊上傳', async () => {
+  const list = fs.readFileSync(path.join(UI, 'pages/list/list.js'), 'utf8')
+  const hubBranch = /case 'avatar-upload': (.*?) break\b/.exec(list)[1]
+  const pickerExpr = /const pickAvatarFile = (.*)$/m.exec(list)[1]
+  const { relay, core } = await setup()
+  await core.refreshRoster()
+  const picked = useAvatarPick(v => ({ value: v }), v => core.setSelfAvatar(v))
+  const applySetting = new Function('avBusy', 'say', 'uploadAvatarFile', 'core', `return async value => { ${hubBranch} }`)(picked.avBusy, picked.say, uploadAvatarFile, core)
+  const pickAvatarFile = new Function('applySetting', 'uploadPicked', `return ${pickerExpr}`)((op, value) => applySetting(value), picked.uploadPicked)
+  const drawn = []
+  const saved = { createImageBitmap: globalThis.createImageBitmap, document: globalThis.document }
+  globalThis.createImageBitmap = async () => ({ width: 400, height: 200, close() {} })
+  globalThis.document = { createElement: () => ({ getContext: () => ({ drawImage: (_, ...a) => drawn.push(a) }), toDataURL: () => UP_H }) }
+  try {
+    await pickAvatarFile({ type: 'image/jpeg', size: 1000 })
+  } finally { Object.assign(globalThis, saved) }
+  assert.equal(picked.avMsg.value, '大頭貼已更新。')
+  assert.deepEqual(drawn, [[100, 0, 200, 200, 0, 0, 96, 96]])
+  assert.equal(relay.avatars.T.data, UP_H)
+  await applySetting(UP_W)
+  assert.equal(relay.avatars.T.data, UP_W)
   await core.stop(); await relay.close()
 })
 

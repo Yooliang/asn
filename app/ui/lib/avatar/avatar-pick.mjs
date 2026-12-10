@@ -13,11 +13,14 @@ export function useAvatarPick(ref, setAvatar) {
   const avBusy = ref(false), avMsg = ref('')
   const say = t => { avMsg.value = t; setTimeout(() => { if (avMsg.value === t) avMsg.value = '' }, SAY_MS) }
   const avApi = { toDataUrl: avatarFromFile, setAvatar }
-  async function pickAvatar(ev) {
-    const file = ev.target.files?.[0]; ev.target.value = ''
+  async function uploadPicked(file) {
     if (!file) return
     avBusy.value = true
     try { say((await uploadAvatarFile(file, avApi)).message) } finally { avBusy.value = false }
   }
-  return { avBusy, avMsg, say, avApi, pickAvatar }
+  async function pickAvatar(ev) {
+    const file = ev.target.files?.[0]; ev.target.value = ''
+    await uploadPicked(file)
+  }
+  return { avBusy, avMsg, say, avApi, pickAvatar, uploadPicked }
 }
