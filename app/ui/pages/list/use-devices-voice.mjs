@@ -11,6 +11,7 @@ import { createNarrowSwipe, narrowSwipeShift, narrowSwipeState } from '../../lib
 import { FOURTH_CHECK_MS, narrowFourthLabel } from '../../lib/roster/narrow-fourth.mjs'
 import { chatTabHint, createNarrowChatTab } from '../../lib/roster/narrow-chat-tab.mjs'
 import { normalizeLastChat } from '../../lib/mobile/mobile-ops.mjs'
+import { patchWithFallback } from '../../lib/settings/settings-save.mjs'
 import { FOURTH_SLOT } from '../../lib/mobile/mobile.mjs'
 import {
   chatTabSameZone, closeAllChatTabs, closeIdleChatTabs, idleTabIds, withCallState, dropInsertBefore,
@@ -91,8 +92,8 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       column: () => paneOnly.value, active: () => ui.active, tabs: () => ui.tabs, tab: () => tab.value, goTop,
       isChat: id => { const f = tabFriend(id); return !!f && !isNoticeFriend(f) && !isMergedAway(f) },
       openChat: id => void openChat(id), backToList,
-      memory: lastChat, save: id => void meStore.patch({ lastChat: id }).catch(e => console.warn('最後聊的對話沒存起來', e)),
-      visible: () => windowApi.mainVisible(),
+      memory: lastChat, save: id => void patchWithFallback(meStore, { lastChat: id }, { ...savedMe, lastChat: id }).catch(e => console.warn('最後聊的對話沒存起來', e)),
+      visible: () => document.hasFocus() && windowApi.mainVisible(),
     })
     watch(() => ui.active, chatTab.remember, { immediate: true })
     watch(paneOnly, chatTab.columnChanged)
