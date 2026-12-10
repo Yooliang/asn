@@ -70,6 +70,6 @@ test('收信一路到去處（真資料形狀）：通知的寄件節點存進�
 
 test('畫面：手機與電腦共用 noticeGoRows／noticeRows 的 go；手機開「設備與帳號」那台、電腦開設備頁', () => {
   assert.match(jsSource('ui/pages/m/m.js'), /go\?\.page === 'acct'\) void openAcct\(\{ tab: 'devices', node: go\.node \}\)/)
-  assert.match(jsSource('ui/pages/list/list.js'), /go\?\.page === 'devices' \|\| go\?\.page === 'acct'/)
+  assert.match(jsSource('ui/pages/list/list.js'), /go\?\.page === 'acct'\) return narrowGoto\.panel\('setting', 'devices', go\.node\)/)
   assert.match(src('lib/core/core.mjs'), /node: m\.from_node\.slice\(0, 64\)/)
 })
