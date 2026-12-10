@@ -1,5 +1,3 @@
-//! 額度讀取器（todo-next-193）：主動讀 Grok、MiniMax、agy 的額度，隨帳號回報送出。每一項都預設關閉。
-//!
 //! - Grok：讀 `~/.grok/auth.json` 的 key 查用量。只讀不換新；被拒就標「要重新登入」，auth.json 沒變之前不再打。
 //! - MiniMax：key 由使用者在設定頁輸入，放 Windows 憑證管理員；不寫檔案、不放環境變數，存好後讀不回畫面。HTTP 永遠 200，要看 `base_resp`。
 //! - 每 10 分鐘最多讀一次，失敗退避；缺值就不送那個窗，不補 0。
@@ -181,7 +179,7 @@ pub use self::parse::{agy_statusline, grok_login, parse_grok, parse_minimax};
 #[allow(unused_imports)]
 pub(crate) use self::parse::{grok_reset_shape, iso_or_none, iso_shape, parse_iso_flex, window};
 #[allow(unused_imports)]
-use self::readers::{agy_paused, modified_ms, read_agy, read_grok, read_minimax, run_with_timeout};
+use self::readers::{agy_paused, modified_ms, read_agy, read_grok, read_minimax, run_with_timeout, Cut};
 #[allow(unused_imports)]
 #[cfg(not(windows))]
 use self::readers::{kill_tree};

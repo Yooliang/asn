@@ -58,18 +58,71 @@ async fn agy_low_memory_skips_without_failure() {
     assert_ne!(unknown.agy, Gate::default(), "讀不到空記憶體照跑");
 }
 
+fn fake_program(dir: &Path, unix_body: &str, windows_body: &str) -> PathBuf {
+    #[cfg(windows)]
+    {
+        let _ = unix_body;
+        let path = dir.join("fake.cmd");
+        std::fs::write(&path, format!("@echo off\r\n{windows_body}\r\n")).unwrap();
+        path
+    }
+    #[cfg(unix)]
+    {
+        let _ = windows_body;
+        let path = dir.join("fake.sh");
+        let written = std::process::Command::new("sh").no_window().args(["-c", "printf '#!/bin/sh\\n%s\\n' \"$1\" > \"$0\" && chmod 755 \"$0\""]).arg(&path).arg(unix_body).status().unwrap();
+        assert!(written.success());
+        path
+    }
+}
+
 #[tokio::test]
-async fn agy_沒登入後停止_夥伴成功回話才恢復() {
+async fn agy_沒登入後停止_夥伴回話或終端新讀數才恢復() {
     let d = tempfile::tempdir().unwrap();
+    let calls = d.path().join("calls.txt");
+    let bin = fake_program(d.path(), &format!("echo x >> '{}'\necho 'Please sign in'", calls.display()), &format!("echo x>>\"{}\"\r\necho Please sign in", calls.display()));
+    let count = || std::fs::read_to_string(&calls).map_or(0, |t| t.lines().count());
+    let mut env = AgyEnv { watch: AgyWatch { usable: true, seen_at: NOW, replied_at: 0 }, bin: Some(bin) };
     let mut gates = Gates::default();
-    gates.agy.failure(&Failure::Auth, NOW, None);
-    gates.agy_stopped = Some(NOW);
-    let mut env = agy_env(false);
-    run_tick(d.path(), &mut gates, &env, NOW + HOUR, None).await;
-    assert!(!gates.agy.due(NOW + 24 * HOUR, None), "沒有回話就一直停著");
+    run_tick(d.path(), &mut gates, &env, NOW, None).await;
+    assert_eq!(count(), 1);
+    env.watch.seen_at = NOW + 24 * HOUR;
+    run_tick(d.path(), &mut gates, &env, NOW + 24 * HOUR, None).await;
+    assert_eq!(count(), 1, "沒有回話就一直停著");
     env.watch.replied_at = NOW + 1;
-    run_tick(d.path(), &mut gates, &env, NOW + HOUR, None).await;
-    assert_eq!((gates.agy.clone(), gates.agy_stopped), (Gate::default(), None));
+    run_tick(d.path(), &mut gates, &env, NOW + 24 * HOUR, None).await;
+    assert_eq!(count(), 2, "夥伴成功回話就恢復");
+    env.watch.seen_at = NOW + 25 * HOUR;
+    run_tick(d.path(), &mut gates, &env, NOW + 25 * HOUR, None).await;
+    assert_eq!(count(), 2, "又沒登入，舊的回話不算");
+    let later = NOW + 26 * HOUR;
+    let line = json!({ "email": "me@x.test", "quota": { "gemini-weekly": { "remaining_fraction": 0.9, "reset_time": crate::quota_core::iso_secs(later + 3 * 86_400_000) } } }).to_string();
+    crate::gemini_quota::record(d.path(), &crate::gemini_quota::parse_statusline(&line, later).unwrap(), later).unwrap();
+    env.watch.seen_at = later;
+    run_tick(d.path(), &mut gates, &env, later, None).await;
+    assert_eq!(count(), 3, "終端有新讀數就恢復");
+}
+
+#[tokio::test]
+async fn agy_逾時時看已經印出來的畫面字() {
+    let limit = std::time::Duration::from_secs(5);
+    for (word, want) in [("Please sign in", Failure::Auth), ("still working", Failure::Other("逾時".into()))] {
+        let d = tempfile::tempdir().unwrap();
+        let bin = fake_program(d.path(), &format!("echo '{word}'\nsleep 30"), &format!("echo {word}\r\nping -n 30 127.0.0.1 >NUL"));
+        let ran = run_with_timeout(bin.as_os_str(), &["usage"], &[], limit).await;
+        assert_eq!(judge_agy(ran, ""), Err(want), "{word}");
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn agy_逾時要連子程序再開的子程序一起收() {
+    let mut tree = crate::bridge::orphans::test_tree::Tree::new();
+    let (script, dir) = (tree.script(), tree.dir().to_path_buf());
+    let args = [script.into_os_string(), dir.into_os_string(), "stay".into()];
+    let (ran, ()) = tokio::join!(run_with_timeout(std::ffi::OsStr::new("sh"), &args, &[], std::time::Duration::from_secs(5)), tree.ready());
+    assert_eq!(ran.err().map(|cut| cut.failure), Some(Failure::Other("逾時".into())));
+    tree.assert_stopped().await;
 }
 
 #[test]
@@ -96,6 +149,10 @@ I1210 server_oauth.go:258] OAuth: authenticated successfully as me@x.test
 
 fn agy_output(stdout: &str) -> std::process::Output {
     std::process::Output { status: std::process::ExitStatus::default(), stdout: stdout.as_bytes().to_vec(), stderr: Vec::new() }
+}
+
+fn timed_out() -> Cut {
+    Failure::Other("逾時".into()).into()
 }
 
 async fn agy_read(home: &Path, stdout: &'static str, log_text: &'static str) -> Result<(), Failure> {
@@ -146,8 +203,8 @@ fn agy_沒登入的輸出認得出來_登入成功時的雜訊不算() {
     ] {
         assert_eq!(judge_agy(Ok(agy_output(out)), log), Err(Failure::Auth), "{out}{log}");
     }
-    assert_eq!(judge_agy(Err(Failure::Other("逾時".into())), "Print mode: silent auth failed"), Err(Failure::Auth), "逾時時看紀錄");
-    assert_eq!(judge_agy(Err(Failure::Other("逾時".into())), ""), Err(Failure::Other("逾時".into())));
+    assert_eq!(judge_agy(Err(timed_out()), "Print mode: silent auth failed"), Err(Failure::Auth), "逾時時看紀錄");
+    assert_eq!(judge_agy(Err(timed_out()), ""), Err(Failure::Other("逾時".into())));
     assert!(!signed_out("", "", "You are not logged into Antigravity."));
     assert_eq!(judge_agy(Ok(agy_output(r#"{"status":"FAILED"}"#)), AGY_LOG), Err(Failure::Other("沒有回傳額度資料".into())));
 }

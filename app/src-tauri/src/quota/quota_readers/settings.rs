@@ -34,7 +34,6 @@ pub(super) fn from_doc(d: QuotaReadersDoc) -> Settings {
     Settings { grok: d.grok, agy_usage: d.agy_usage,minimax: d.minimax, extra_claude: d.extra_claude, extra_claude_refresh: d.extra_claude_refresh }
 }
 
-/// 讀設定（走共用設定層，#2162）：沒有檔案、壞檔、任何欄位型別不對一律全關；讀取時容忍 BOM；
 /// email 正規化與上限、「換新要先開讀取」在 `QuotaReadersDoc::normalize`
 pub fn load_settings(home: &Path) -> Settings {
     from_doc(crate::settings::load_in::<QuotaReadersDoc>(&dir_of(home)).value)

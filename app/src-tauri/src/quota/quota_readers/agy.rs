@@ -72,17 +72,18 @@ pub(super) fn signed_out(stdout: &str, stderr: &str, log: &str) -> bool {
     SIGNED_OUT_ANYWHERE.iter().any(|m| screen.contains(m) || log.contains(m)) || SIGNED_OUT_ON_SCREEN.iter().any(|m| screen.contains(m))
 }
 
-pub(super) fn judge_agy(ran: Result<Output, Failure>, log: &str) -> Result<String, Failure> {
+pub(super) fn judge_agy(ran: Result<Output, Cut>, log: &str) -> Result<String, Failure> {
     let emails = log_emails(log);
+    let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
     let (ok, stdout, stderr) = match &ran {
-        Ok(o) => (o.status.success(), String::from_utf8_lossy(&o.stdout).into_owned(), String::from_utf8_lossy(&o.stderr).into_owned()),
-        Err(_) => (false, String::new(), String::new()),
+        Ok(o) => (o.status.success(), text(&o.stdout), text(&o.stderr)),
+        Err(cut) => (false, text(&cut.stdout), text(&cut.stderr)),
     };
     let answered = ok && agy_statusline(&stdout, "probe@agy.invalid").is_some();
     if !answered && emails.is_empty() && signed_out(&stdout, &stderr, log) {
         return Err(Failure::Auth);
     }
-    ran?;
+    ran.map_err(|cut| cut.failure)?;
     if !ok {
         return Err(Failure::Other("結束碼不是 0".into()));
     }
@@ -109,7 +110,7 @@ impl Drop for Discard<'_> {
 pub(super) async fn read_agy_with<F, Fut>(home: &Path, now_ms: i64, run: F) -> Result<(), Failure>
 where
     F: FnOnce(PathBuf) -> Fut,
-    Fut: std::future::Future<Output = Result<Output, Failure>>,
+    Fut: std::future::Future<Output = Result<Output, Cut>>,
 {
     let log = agy_log_path(home);
     crate::private_fs::write_private(&log, b"").map_err(|_| Failure::Other("寫入失敗".into()))?;
