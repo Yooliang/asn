@@ -239,8 +239,8 @@ test('data-input／data-layout：現有樣式沒有任何選擇器用到；parts
     assert.ok(!/data-input|data-layout/.test(s), `${f} 用到了 data-input／data-layout`)
     assert.ok(!/parts\.css/.test(s), `${f} 載入了 parts.css（F2 還不該有頁面使用）`)
   }
-  // 入口只加屬性：list.js、panel.js 設電腦值，m.js 設手機值
-  for (const [f, name] of [['pages/list/list.js', 'ATTRS_DESKTOP'], ['pages/panel/panel.js', 'ATTRS_DESKTOP'], ['pages/m/m.js', 'ATTRS_ANDROID']]) {
+  // 入口只加屬性：list.js 依平台（current-shell），panel.js 設電腦值，m.js 設手機值
+  for (const [f, name] of [['pages/list/list.js', 'attrs'], ['pages/panel/panel.js', 'ATTRS_DESKTOP'], ['pages/m/m.js', 'ATTRS_ANDROID']]) {
     assert.match(jsSource(`ui/${f}`), new RegExp(`applyPlatformAttrs\\(document\\.documentElement, ${name}\\)`), f)
   }
 })

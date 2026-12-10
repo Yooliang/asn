@@ -1,6 +1,7 @@
 // 名單視窗（合併模式的對話）接上對話裡的選項框（asn#2439）：只接這一頁的東西，框與保護在 lib/notice/。
 import { createDeskAsk } from '../../lib/notice/desk-ask.mjs'
-import { permAskApi, transport, windowApi } from '../../lib/core/tauri.mjs'
+import { permAskApi, transport } from '../../lib/core/tauri.mjs'
+import { windowPorts as windowApi } from '../../shells/current-shell.mjs'
 import { pageScreen, windowScreen } from '../../shells/page-screen.mjs'
 
 const { shallowReactive } = Vue

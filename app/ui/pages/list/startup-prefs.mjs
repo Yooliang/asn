@@ -7,8 +7,9 @@ import { normalizeNowPlaying } from '../../lib/roster/now-playing.mjs'
 import { normalizeClose, normalizeFrame, notifyFromSaved } from '../../lib/settings/prefs.mjs'
 import { plainMessage } from '../../lib/notice/plain-errors.mjs'
 import {
-  authApi, autostartApi, bridgeApi, emit, initFrame, settingsApi, updateApi, shellApi, store
+  authApi, autostartApi, bridgeApi, emit, settingsApi, updateApi, shellApi, store
 } from '../../lib/core/tauri.mjs'
+import { initShellFrame as initFrame } from '../../shells/current-shell.mjs'
 import { clampCompactN } from '../../lib/settings/compact-handoff.mjs'
 import { ONBOARD_STORE, planOnboarding } from '../../lib/onboard/onboard.mjs'
 import { isPinned as chatIsPinned, normalizePins, togglePin } from '../../lib/chat/chat-pins.mjs'
