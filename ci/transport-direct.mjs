@@ -13,6 +13,7 @@
 // 已知盲點（守不到）：const t = transport 之後的 t.xxx（那一行算一個 bare，所以多一個別名仍會紅）、transport 交給 lib 之後在 lib 裡的呼叫、不經 transport 直接 invoke(…)。
 import fs from 'node:fs'
 import path from 'node:path'
+import { stripHtmlComments, stripSlashComments } from '../app/test/helpers/name-key-strip.mjs'
 import { writeFileDeep } from '../build/lib/file-out.mjs'
 import { isMainScript, root, uiDir } from '../build/lib/root.mjs'
 
@@ -21,11 +22,9 @@ export const BARE = '(bare)'
 export const UPDATE_CMD = 'node ../ci/transport-direct.mjs --update'
 const NOTE = '電腦直送 transport 的點：檔案 → 方法 → 處數。只准減少；新增請改走 transportsFor 的組，不准加進基準。重新產生（只減不增）：' + UPDATE_CMD
 
-// 去註解：區塊註解換成等量換行（保行號）、行註解只吃「不在 : 引號 反引號後」的 //、html 註解
-export const stripComments = text => text
-  .replace(/\/\*[\s\S]*?\*\//g, m => m.replace(/[^\n]/g, ''))
-  .replace(/<!--[\s\S]*?-->/g, m => m.replace(/[^\n]/g, ''))
-  .replace(/(^|[^:'"`])\/\/.*$/gm, '$1')
+export const stripComments = (text, isHtml = false) => isHtml
+  ? stripHtmlComments(text)
+  : stripSlashComments(text).replace(/<!--[\s\S]*?-->/g, m => m.replace(/[^\n]/g, ''))
 
 const IMPORT_RE = /import\s*\{([^}]*)\}\s*from\s*['"][^'"]*\btauri\.mjs['"]/g
 const FORBIDDEN = [
@@ -36,8 +35,8 @@ const FORBIDDEN = [
 
 /** 一份檔案內容的直送處數：{ 方法: 次數 }（沒用到回 {}）；relPath 只用來判斷是不是 .html */
 export function countDirect(text, relPath = 'x.mjs') {
-  const src = stripComments(text)
   const isHtml = /\.html$/.test(relPath)
+  const src = stripComments(text, isHtml)
   let alias = 'transport'
   const spans = []
   let imported = false

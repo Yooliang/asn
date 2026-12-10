@@ -371,7 +371,7 @@ if (!info.shot && partnerNoticeApi?.autoResumeStatus) createAutoResumePoller({ f
 // 沒有終端或舊版後端（沒有這幾個命令）時 term_list 會失敗，靜默略過；截圖模式不輪詢
 let termSince = {}
 const termPoller = info.shot ? null : createTermPoller({
-  transport,
+  transport: localTermApi,
   onUpdate: raw => {
     const t = trackHeld(termSince, raw, Date.now())   // 忙碌／等你回答太久的提示（只有狀態與時間）
     termSince = t.since
