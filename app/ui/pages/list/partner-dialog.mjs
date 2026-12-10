@@ -105,8 +105,8 @@ watch(() => launchModel.value.show, () => { const kept = pickKeptWhenShown(launc
 export const dlgPiPick = computed(() => dlgAuto.value.run === 'pi' && piChoice.value.ok)
 export const partnerCanRun = computed(() => dlgAuto.value.ok)
 export const partnerShowDisplay = computed(() => partnerDlg.node === info.node && showDisplayModeChoice(partnerDlg.profile))
-const launchCtx = computed(() => ({ hosts: caps.hostAgents, selfNode: info.node,partnerModels: partnerModels.value, remoteLaunchers: remoteLaunchers.value, remoteMachines: remoteMachines.value, friends: friends.value, asn: asnMap.value, cloudOnline: cloudOnline.value }))
-export const launchDeviceRowsList = computed(() => launchDeviceRows(friends.value, { hosts: caps.hostAgents, selfNode: info.node,nodeNames: nodeNames.value, nodeOrder: nodeOrder.value, deviceOrder: devPrefs.deviceOrder, removed: devPrefs.deviceRemoved, cloudOnline: cloudOnline.value }))
+const launchCtx = computed(() => ({ hosts: caps.hostAgents, selfNode: info.node, partnerModels: partnerModels.value, remoteLaunchers: remoteLaunchers.value, remoteMachines: remoteMachines.value, friends: friends.value, asn: asnMap.value, cloudOnline: cloudOnline.value }))
+export const launchDeviceRowsList = computed(() => launchDeviceRows(friends.value, { hosts: caps.hostAgents, selfNode: info.node, nodeNames: nodeNames.value, nodeOrder: nodeOrder.value, deviceOrder: devPrefs.deviceOrder, removed: devPrefs.deviceRemoved, cloudOnline: cloudOnline.value }))
 export function launchDisableReasonFor(nodeKey) { return launchDisableReason(nodeKey, launchCtx.value) }
 // 本機的候選由 Rust 端合併（白名單＋開著的 Claude 視窗＋信任過的資料夾＋最近用過，去重、略過不存在的、最多 15 筆）
 const localCwdList = ref([])

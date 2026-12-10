@@ -291,7 +291,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     const guideMsg = ref('')
     // 這台電腦的視窗數：跟名單同一套過濾（封存、通知、併進通知的舊列都不算），再加上正在開的
     const localWindowCount = computed(() => activeFriends(friendsAct.value).filter(f => f.node === info.node && !isNoticeFriend(f) && !isMergedAway(f)).length + launchPending.value.filter(p => p.node === info.node).length)
-    const guideCtx = q => ({ hosts: caps.hostAgents, conn: conn.value,rosterLoaded: rosterReady.value, query: q, localWindows: localWindowCount.value, hidden: guideHidden.value })
+    const guideCtx = q => ({ hosts: caps.hostAgents, conn: conn.value, rosterLoaded: rosterReady.value, query: q, localWindows: localWindowCount.value, hidden: guideHidden.value })
     const guideStates = computed(() => localVendorStates({
       detected: Object.keys(cliTools.value).length > 0, accountsReady: acctReady.value,
       installed: Object.fromEntries(GUIDE_VENDORS.map(v => [v.key, cliInstalled(cliTools.value, v.tool)])),

@@ -215,3 +215,36 @@ test('#3186 手機沒有啟動設定傳輸：偵測與讀寫啟動設定在叫�
     assert.match(js, new RegExp(`${head}\\s*if \\(!launchSetupApi\\) return\\s`), head)
   }
 })
+
+const GATES = {
+  'ui/pages/list/use-devices-voice.mjs': [
+    'local: caps.hostAgents,', 'if (caps.localSpeech) void refreshVoice()', 'if (caps.hostAgents) void agentInstall.load()',
+    'const guideCtx = q => ({ hosts: caps.hostAgents,',
+  ],
+  'ui/lib/account/login-panel.mjs': ['if (!props.autostart) return;'],
+  'ui/lib/roster/narrow-profile.mjs': ['<logout-panel :autostart="autostart"'],
+  'ui/lib/settings/settings-panel.mjs': [':me-av="meAv" :autostart="caps.autostart"', '<logout-panel :autostart="caps.autostart">'],
+  'ui/pages/list/ads-terms.mjs': ['if (isPhone) return\n  if (info.shot) return'],
+  'ui/pages/list/chat-open.mjs': [
+    'caps.localSpeech ? await voiceApi.cfgGet()', 'if (caps.tray) void trayApi.setUnread(n)', 'if (!isPhone) void trayApi.setNowPlaying(on)',
+  ],
+  'ui/pages/list/core-roster.mjs': ['if (!info.shot && caps.bridge) {\n  void rosterFailWatch.refresh()'],
+  'ui/pages/list/launch-state.mjs': [
+    'if (caps.bridge) void logViewApi.relayLogPaths()', 'export async function refreshKnown() {\n  if (isPhone) return', 'if (!piLocalApi) return',
+  ],
+  'ui/pages/list/list.js': ['if (caps.quotaReader) void quotaReaders.load()'],
+  'ui/pages/list/list.html': ['<template v-if="caps.hostAgents"><span class="me-this">', '<template v-if="caps.desktopWindow"><li>'],
+  'ui/pages/list/partner-dialog.mjs': ['hosts: caps.hostAgents, selfNode: info.node, partnerModels', 'launchDeviceRows(friends.value, { hosts: caps.hostAgents,'],
+  'ui/pages/list/startup-prefs.mjs': [
+    'if (caps.tray) {\n    await settingsApi.setCloseToTray', 'caps.autostart && await autostartApi.supported()', 'if (caps.guard) settingsApi.guardGet()',
+    'if (caps.bridge) applyBridgeStatus(await bridgeApi.status())', 'caps.hostAgents ? await settingsApi.askpassHelperInfo()', 'if (!caps.shellSelfUpdate) return',
+  ],
+}
+
+test('#3186 清單頁每一處手機守門都在：拿掉任何一條就紅', () => {
+  const missing = Object.entries(GATES).flatMap(([file, gates]) => {
+    const src = jsSource(file)
+    return gates.filter(g => !src.includes(g)).map(g => `${file}：${g}`)
+  })
+  assert.deepEqual(missing, [])
+})
