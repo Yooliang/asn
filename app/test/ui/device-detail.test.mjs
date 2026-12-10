@@ -24,7 +24,7 @@ const dev = (key, label, o = {}) => withIdentity({ key, label, self: false, kind
 const ACCT = { list: [], current: null, codexLine: '', busy: false, confirmDel: '', msg: '', allowSwitch: true, remote: { node: '', devices: [], list: [], loading: false, busy: false, msg: '' } }
 const peer = (node, o = {}) => ({ node, label: node, name: node, fingerprint: '0123456789abcdef', firstSeen: '', firstSeenMs: 0, loginOk: false, ...o })
 const KNOWN = (peers = [], o = {}) => ({ ownFp: 'AABBCCDDEEFF00112233', qr: null, busy: false, peers, error: '', renameError: '', ...o })
-const READERS = (o = {}) => ({ grok: false, agy: false, busy: false, msg: '', confirm: '', code: null, extra: false, extraRefresh: false, extraDirs: [], minimax: [], minimaxSupported: true, status: { grok: '', agy: '' }, copied: false, ...o })
+const READERS = (o = {}) => ({ grok: false, grokInstalled: true, agy: false, busy: false, msg: '', confirm: '', code: null, extra: false, extraRefresh: false, extraDirs: [], minimax: [], minimaxSupported: true, status: { grok: '', agy: '' }, copied: false, ...o })
 const DEVICES = () => [
   dev('H', '家用機', { self: true }), dev('W', '工作機'),
   dev('G', '舊電腦', { online: false, onlineText: '離線', hidden: true }),

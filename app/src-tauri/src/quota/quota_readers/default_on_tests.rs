@@ -6,6 +6,12 @@ async fn tick_once(home: &Path, gates: &mut Gates) {
 }
 
 #[test]
+fn 畫面資料帶這台有沒有裝_grok_跟開窗用同一個判斷() {
+    let d = tempfile::tempdir().unwrap();
+    assert_eq!(view(d.path())["grok_installed"], json!(crate::agent_tools::resolve_binary("grok").is_some()));
+}
+
+#[test]
 fn grok_缺新欄位是開_舊欄位不讀_關掉就是關() {
     let d = tempfile::tempdir().unwrap();
     assert!(load_settings(d.path()).grok_usage, "沒有檔案");

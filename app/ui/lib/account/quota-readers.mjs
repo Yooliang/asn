@@ -58,7 +58,7 @@ export const QUOTA_TEXT = {
   revoked: '已撤銷，這組代碼不能再查了。',
 }
 
-const EMPTY = { grok: false, agy: false, minimax: [], minimaxSupported: false, status: { grok: '', agy: '' }, extra: false, extraRefresh: false, extraDirs: [] }
+const EMPTY = { grok: false, grokInstalled: false, agy: false, minimax: [], minimaxSupported: false, status: { grok: '', agy: '' }, extra: false, extraRefresh: false, extraDirs: [] }
 
 /** Rust 回的設定 → 畫面資料。形狀不對就當全關，不會顯示成已開。 */
 export function normalizeReaders(v) {
@@ -68,6 +68,7 @@ export function normalizeReaders(v) {
   const failOf = email => (failures.minimax && typeof failures.minimax === 'object' ? text(failures.minimax[email]) : '')
   return {
     grok: v.grok === true,
+    grokInstalled: v.grok_installed === true,
     agy: v.agy === true,
     minimaxSupported: v.minimax_supported === true,
     minimax: (Array.isArray(v.minimax) ? v.minimax : [])
@@ -173,7 +174,7 @@ export function createQuotaReaders({ invoke, reactive = x => x, onShareChanged =
 /** 設定頁快照：沒有 key，只有帳號與有沒有存。 */
 export function quotaReadersView(s) {
   return {
-    grok: s.grok, agy: s.agy, minimax: s.minimax, minimaxSupported: s.minimaxSupported, status: s.status,
+    grok: s.grok, grokInstalled: s.grokInstalled, agy: s.agy, minimax: s.minimax, minimaxSupported: s.minimaxSupported, status: s.status,
     extra: s.extra, extraRefresh: s.extraRefresh, extraDirs: s.extraDirs,
     busy: s.busy, msg: s.msg, shareMsg: s.shareMsg, code: s.code, copied: s.copied, confirm: s.confirm,
   }

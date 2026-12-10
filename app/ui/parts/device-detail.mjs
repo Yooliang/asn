@@ -88,7 +88,7 @@ export const AsnDeviceDetail = {
         <div class="set-card dv-qread" v-if="dev.self && quota" :aria-label="QUOTA_TEXT.title">
           <h3 class="set-h">{{ QUOTA_TEXT.title }}</h3>
           <ul class="dv-qrows">
-            <li class="dv-qrow" data-reader="grok">
+            <li class="dv-qrow" data-reader="grok" v-if="quota.grokInstalled">
               <span class="dv-qname"><b>{{ QUOTA_TEXT.grok }}</b><small>{{ QUOTA_TEXT.grokNote }}</small>
                 <small class="acct-warn" v-if="quota.grok && quota.status.grok">{{ quota.status.grok }}</small></span>
             </li>

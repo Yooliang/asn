@@ -6,10 +6,10 @@ import * as Vue from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { SettingsPanel, SETTING_OPS } from '../../ui/lib/settings/settings-panel.mjs'
 import { AsnDeviceDetail } from '../../ui/parts/device-detail.mjs'
-import { QUOTA_TEXT, createQuotaReaders } from '../../ui/lib/account/quota-readers.mjs'
+import { QUOTA_TEXT, createQuotaReaders, quotaReadersView } from '../../ui/lib/account/quota-readers.mjs'
 
 const read = p => fs.readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8')
-const readers = (over = {}) => ({ grok: false, agy: false, busy: false, msg: '', confirm: '', code: null, extra: false, extraRefresh: false, extraDirs: [], minimax: [], minimaxSupported: true, status: { grok: '', agy: '' }, copied: false, ...over })
+const readers = (over = {}) => ({ grok: false, grokInstalled: true, agy: false, busy: false, msg: '', confirm: '', code: null, extra: false, extraRefresh: false, extraDirs: [], minimax: [], minimaxSupported: true, status: { grok: '', agy: '' }, copied: false, ...over })
 const dev = (key, label, self) => ({ key, label, self, kind: '電腦', online: true, onlineText: '在線', reportedText: '', empty: '', hidden: false, removed: false, vendors: [], identity: { title: label, rows: [] } })
 const st = (quotaReaders, myAccounts = null) => ({ devices: [dev('H', '家用機', true), dev('W', '工作機', false)], accounts: { list: [], current: null, busy: false, msg: '', allowSwitch: true }, myAccounts, quotaReaders })
 const render = async (catKey, state, extra = {}) => {
@@ -50,6 +50,28 @@ test('#3309 讀額度讀不到的原因照舊顯示在各列', async () => {
   const state = readers({ grok: true, extra: true, extraDirs: [{ name: 'a', status: 'Claude（a）登入已過期' }], status: { grok: '沒有登入資料', agy: '' } })
   const shown = text(await render('devices', st(state), { dev: 'H' }))
   assert.ok(shown.includes('沒有登入資料') && shown.includes('Claude（a）登入已過期'))
+})
+
+test('#3309 沒裝 Grok 的電腦不放 Grok 那一行；裝了沒登入照寫「沒有登入資料」；帳號頁也沒有對應的東西', async () => {
+  const noLogin = { grok: '沒有登入資料', agy: '' }
+  const gone = await render('devices', st(readers({ grok: true, grokInstalled: false, status: noLogin })), { dev: 'H' })
+  assert.ok(!gone.includes('data-reader="grok"') && !text(gone).includes('讀 Grok 額度') && !text(gone).includes('沒有登入資料'))
+  for (const s of ['這台讀額度', '讀 Gemini 額度', 'MiniMax']) assert.ok(text(gone).includes(s), s)
+  const there = await render('devices', st(readers({ grok: true, status: noLogin })), { dev: 'H' })
+  assert.ok(there.includes('data-reader="grok"') && text(there).includes('沒有登入資料'))
+  for (const grokInstalled of [false, true]) {
+    const acct = await render('accounts', st(readers({ grok: true, grokInstalled, status: noLogin }), { title: '帳號', empty: '', vendors: [] }))
+    assert.ok(!text(acct).includes('Grok') && !text(acct).includes('沒有登入資料'))
+  }
+})
+
+test('#3309 有沒有裝 Grok 由後端回報帶進畫面狀態；沒帶就當沒裝', async () => {
+  for (const [reply, want] of [[{ grok: true, grok_installed: true }, true], [{ grok: true, grok_installed: false }, false], [{ grok: true }, false]]) {
+    const ui = createQuotaReaders({ invoke: async () => reply })
+    await ui.load()
+    assert.equal(ui.state.grokInstalled, want)
+    assert.equal(quotaReadersView(ui.state).grokInstalled, want)
+  }
 })
 
 test('#3309 畫面不再送 quota-source，樞紐也不接', () => {

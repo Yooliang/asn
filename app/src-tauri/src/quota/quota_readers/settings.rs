@@ -120,7 +120,9 @@ pub fn remove_minimax(home: &Path, email: &str) -> Result<(), String> {
 
 /// 設定頁要的資料：開關、帳號、有沒有存 key、最近的失敗原因。沒有 key 本身。
 pub fn view(home: &Path) -> Value {
-    view_with(home, cfg!(windows), |e| minimax_key(e).is_some())
+    let mut v = view_with(home, cfg!(windows), |e| minimax_key(e).is_some());
+    v["grok_installed"] = json!(crate::agent_tools::resolve_binary("grok").is_some());
+    v
 }
 
 pub(super) fn view_with(home: &Path, supported: bool, has_key: impl Fn(&str) -> bool) -> Value {

@@ -45,7 +45,7 @@ export const quotaMoveProbeSource = ({ where }) => `(async () => {
   ${CATCH_END_JS}`
 
 const base = { signedIn: true }
-const READERS = { grok: false, agy: false, minimax: [], minimax_supported: true, status: {} }
+const READERS = { grok: false, grok_installed: true, agy: false, minimax: [], minimax_supported: true, status: {} }
 const ME_DEVICES = settingMe('devices')
 
 export default {
