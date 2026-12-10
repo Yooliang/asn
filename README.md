@@ -79,7 +79,7 @@ ASN 是讓人與各家 AI 夥伴（Claude Code、Codex、Gemini、Grok、agy…�
 
 ## 授權
 
-Copyright (c) 2026 Yooliang，保留所有權利（見 [LICENSE](LICENSE)）。原始碼公開僅供檢視：GitHub 服務條款賦予的檢視與 fork 權利，以及官方發佈的安裝程式可以安裝使用之外，不授予任何權利，未經書面同意不得使用、修改、散布或販售原始碼。先前以 MIT 授權發布的版本仍依 MIT。例外：`cloudflare/edge-tts/drm.js` 移植自 [edge-tts](https://github.com/rany2/edge-tts)，照 LGPL-3.0 授權；這個檔案和其他第三方元件的授權見 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+Copyright (c) 2026 Yooliang，保留所有權利（見 [LICENSE](LICENSE)）。原始碼公開僅供檢視：GitHub 服務條款賦予的檢視與 fork 權利，以及官方發佈的安裝程式可以安裝使用之外，不授予任何權利；除上述情形外，未經書面同意不得使用、修改、散布或販售。先前以 MIT 授權發布的版本仍依 MIT。例外：`cloudflare/edge-tts/drm.js` 移植自 [edge-tts](https://github.com/rany2/edge-tts)，照 LGPL-3.0 授權；這個檔案和其他第三方元件的授權見 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 
 ## 公開狀態
 
