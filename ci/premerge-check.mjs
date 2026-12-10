@@ -13,7 +13,7 @@
 //     第一個 parent 要等於目前 `git ls-remote origin refs/heads/main`。取不到那個合併提交 → 不可合。
 // 判斷邏輯都是純函式（test 在 app/test/ui/premerge-check.test.mjs）；gh／git 呼叫只在 gather／main 裡。
 import { execFileSync } from 'node:child_process'
-import { fileURLToPath } from 'node:url'
+import { isMainScript } from '../build/lib/root.mjs'
 
 export const DEFAULT_REPO = 'Yooliang/asn'
 const WORKFLOW_DIR = '.github/workflows'
@@ -233,4 +233,4 @@ function main(argv) {
   return result.ok ? 0 : 1
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) process.exit(main(process.argv))
+if (isMainScript(import.meta.url)) process.exit(main(process.argv))

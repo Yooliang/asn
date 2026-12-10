@@ -1,7 +1,7 @@
 // #1979：依這一版改到哪些檔，判斷要打哪幾個平台的標籤。只判斷，不打標籤。
 import { readFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
-import { fileURLToPath } from 'node:url'
+import { isMainScript } from '../build/lib/root.mjs'
 import { compareVersions } from './auto_publish_core.mjs'
 
 export const PLATFORMS = ['desktop', 'linux', 'android']
@@ -137,6 +137,6 @@ export function main(argv, { git = realGit, out = s => console.log(s) } = {}) {
   return 0
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+if (isMainScript(import.meta.url)) {
   process.exitCode = main(process.argv.slice(2))
 }

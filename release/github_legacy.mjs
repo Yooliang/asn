@@ -14,6 +14,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { isMainScript } from '../build/lib/root.mjs'
 import { REPO, SITE_UPDATE, download, githubUrl, realGh, sha256, tagOf } from './github_release.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -107,7 +108,7 @@ export async function verify(manifest, { fetchFn = fetch, log = () => {} } = {})
   return { ok, bad }
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMainScript(import.meta.url)) {
   const mode = process.argv[2] ?? ''
   if (!['', '--apply', '--verify'].includes(mode)) { console.error(`不認得的參數：${mode}`); process.exit(2) }
   try {

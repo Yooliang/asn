@@ -4,7 +4,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
-import { fileURLToPath } from 'node:url'
+import { isMainScript } from '../build/lib/root.mjs'
 import { changelogSections, sectionItems } from './site_record_check.mjs'
 
 export const TAG_RE = /^v[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$/
@@ -155,4 +155,4 @@ export function main(argv = process.argv.slice(2), env = process.env, {
   log(`標籤檢查通過：${tag}`)
   return 0
 }
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) process.exit(main())
+if (isMainScript(import.meta.url)) process.exit(main())

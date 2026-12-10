@@ -10,6 +10,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { isMainScript } from '../build/lib/root.mjs'
 import { INSTALLER_HREF_RE, PLATFORM, installerName, installerUrl } from './release-lib.mjs'
 import { sha256, getOnline, sigProblems, digestProblems, skillProblems, retryChecks } from './online_checks.mjs'
 import { SITE_BASE as DEFAULT_BASE } from './github_release.mjs'
@@ -121,4 +122,4 @@ export async function main(argv = process.argv.slice(2), { readFile = p => fs.re
     return 0
   } catch (e) { log(`線上核對中止：${e.message}`); return 1 }
 }
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.exit(await main())
+if (isMainScript(import.meta.url)) process.exit(await main())

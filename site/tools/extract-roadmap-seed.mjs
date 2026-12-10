@@ -8,6 +8,7 @@
 // 遇到不認得的標籤就丟錯，不默默吞掉內容。
 import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { isMainScript } from '../../build/lib/root.mjs'
 
 export const SOURCE_HTML = new URL('./seed-source/roadmap.html', import.meta.url)
 export const SOURCE_MEETINGS = new URL('./seed-source/meetings.json', import.meta.url)
@@ -248,7 +249,7 @@ export function generate() {
   return toSql(extract(fs.readFileSync(SOURCE_HTML, 'utf8'), fs.readFileSync(SOURCE_MEETINGS, 'utf8')))
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+if (isMainScript(import.meta.url)) {
   const sql = generate()
   fs.writeFileSync(OUTPUT_SQL, sql)
   console.log(sql.split('\n').find(l => l.startsWith('-- 筆數')))

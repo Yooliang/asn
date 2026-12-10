@@ -7,7 +7,7 @@
 // 不讀任何金鑰或權杖；唯一的網路動作是讀線上 latest.json（公開網址）。
 import fs from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { isMainScript } from '../build/lib/root.mjs'
 import { SiteFilesError, SITE_BASE, buildSiteFiles, fetchOnlineLatest, versionNotBackProblem } from './site_files.mjs'
 
 const KEYS = ['--version', '--sig', '--changelog', '--index', '--out', '--notes-out']
@@ -47,6 +47,6 @@ export async function run(opts, { fetchFn = fetch, now = () => Date.now(), readF
   return { latest: built.latest, notes: built.notes }
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMainScript(import.meta.url)) {
   try { await run(parseArgs(process.argv.slice(2)), { log: m => console.log(m) }) } catch (e) { console.error(`產官網檔中止：${e.message}`); process.exit(1) }
 }

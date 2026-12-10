@@ -5,6 +5,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { isMainScript } from '../build/lib/root.mjs'
 
 // 選單：固定順序，每頁都一樣；站內錨點一律寫完整連結（/#features），在任何頁面都連得到。
 export const NAV = [
@@ -84,7 +85,7 @@ export function applyLayout(html, page) {
   return out
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+if (isMainScript(import.meta.url)) {
   const root = new URL('./public/', import.meta.url)
   for (const [file, page] of Object.entries(PAGES)) {
     const f = fileURLToPath(new URL(file, root))
