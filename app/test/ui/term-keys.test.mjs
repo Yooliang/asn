@@ -287,6 +287,7 @@ test('#2738 編號選項：真的授權、額度、提問、登入方式選單�
   assert.equal(shown('term-screens/claude-permission-long-bash.txt').length, 4, '長指令的授權框：頁尾後面沒有換行也行')
   assert.deepEqual(shown('term-screens/claude-permission-scrolled-more-lines.txt'), ['1.Yes', '2.No'], '底下有「↑ 10 more lines」、頁尾與帶視窗名的分隔線')
   assert.deepEqual(shown('term-screens/claude-limit-menu.real.txt'), ['1.Stop and wait for limit to reset', '2.Wait here, then continue automatically at Nov 16, 12am', '3.Switch to usage credits'])
+  assert.deepEqual(shown('term-screens/claude-permission-tab-footer.txt'), ['1.Yes', '2.No'], '#3279 頁尾以「Tab to amend」開頭、不縮排')
   assert.equal(shown('term-screens/claude-login-method.txt').length, 3, '選登入方式：沒有頁尾也認得')
   assert.deepEqual(shown('term-screens/claude-ask-user-question.txt'), ['1.紅色', '2.藍色', '3.Type something.', '4.Chat about this'], '選項下面有說明、第三與第四項中間隔著分隔線')
   assert.equal(shown('term-screens/claude-plan-approval.txt').length, 3, '計畫確認：頁尾是 ctrl+g、第三項下面有一行說明')
