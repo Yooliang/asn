@@ -11,10 +11,10 @@
 .asn-acct.is-stack{--acct-left:104px;--acct-ring:68px}
 
 /* 標頭：信箱在左、方案與「⋯」在右；下緣的線橫貫整張卡 */
-.asn-acct-head{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-2);min-width:0;padding:var(--sp-2) var(--sp-3);border-bottom:1px solid var(--line)}
-.asn-acct-mail{min-width:0;overflow-wrap:anywhere;font-size:var(--fs-3)}
-.asn-acct-tags{flex:none;display:flex;align-items:center;gap:6px}
-.asn-acct-plan{padding:1px 8px;border:1px solid var(--line);border-radius:4px;font-size:var(--fs-1);color:var(--muted)}
+.asn-acct-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--sp-2);min-width:0;padding:var(--sp-2) var(--sp-3);border-bottom:1px solid var(--line)}
+.asn-acct-mail{flex:1 1 11em;max-width:max-content;min-width:0;overflow-wrap:anywhere;font-size:var(--fs-3)}
+.asn-acct-tags{min-width:0;margin-left:auto;display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:6px}
+.asn-acct-plan{min-width:0;overflow-wrap:anywhere;padding:1px 8px;border:1px solid var(--line);border-radius:4px;font-size:var(--fs-1);color:var(--muted)}
 .asn-acct-lost{padding:0 var(--sp-1);border:1px solid var(--kit-warn-line);border-radius:4px;font-size:var(--fs-1);font-weight:600;color:var(--kit-warn);white-space:nowrap}
 
 /* 內容：左欄固定寬、右欄吃剩下的（窗子縮到最小也不跑版） */
