@@ -15,7 +15,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { scanText, scanUi, scanUiAt, scanSources, countUses, isScanPath, evaluateMoves, MOVE_NOTE, PAIRED_ALLOWED, PAIRED_NOTE, pairedAllowedKeys, pairedProblems, withoutPaired } from '../helpers/hint-classes-scan.mjs'
+import { scanText, scanUi, scanUiAt, scanSources, countUses, isScanPath, evaluateMoves, MOVE_NOTE, PAIRED_ALLOWED, PAIRED_NOTE, pairedAllowedKeys, pairedProblems, withoutPaired, withScanned } from '../helpers/hint-classes-scan.mjs'
 import { gitAt as gitIn, resolveBaseRef, existsAt, showAt } from '../helpers/pr-base.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -144,11 +144,12 @@ test('#2425 基準檔只准刪不准加：必須是 PR base（或本機 origin/m
   // 檔案存在卻讀不出來或解析失敗，也一律紅，不能略過
   if (!baseHasGolden(ref)) { t.skip(`${ref} 上還沒有基準檔（第一次加入）`); return }
   const main = JSON.parse(showAt(root, ref, GOLDEN_GIT))
-  const baseScan = withoutPaired(scanAt(ref), golden.paired)
+  const rawBase = scanAt(ref)
+  const baseScan = withoutPaired(rawBase, golden.paired)
   // 一次比對整個結果等於全空。各欄的意思：extra＝新 class；moreFiles＝檔案數增加不合規（只有搬進 ui/parts/ 且只多一個檔才准）；
   // usesGrew＝總用處數增加；missingNote／noFrom／badSource＝搬進 ui/parts/ 的註記沒寫、沒寫來源檔、來源檔沒減夠；
   // orphanNote＝註記對不上基準；droppedNote＝偷刪註記
-  assert.deepEqual(wire(main, baseScan, golden, withoutPaired(scan, golden.paired)), EMPTY, `基準檔只准減少（${MSG}）。上面哪一欄不是空的就是哪一條沒過；搬家的規則見畫面規範 4A-4`)
+  assert.deepEqual(wire(withScanned(main, rawBase), baseScan, golden, withoutPaired(scan, golden.paired)), EMPTY, `基準檔只准減少（${MSG}）。上面哪一欄不是空的就是哪一條沒過；搬家的規則見畫面規範 4A-4`)
 })
 
 // ── 搬家的純邏輯（假資料；形狀照 #1763 C4 的真實情況）──
@@ -310,6 +311,37 @@ test('#2425 偵測補齊：class 陣列、三元、setAttribute、className（= 
   assert.deepEqual(s('<style>.s-note{color:red} .plain{}</style><p>x</p>'), ['s-note'], '<style> 區塊')
   assert.deepEqual(s(`<p class="plain" v-if="error" aria-describedby="a-why">`), [], '同一個標籤的其他屬性不是 class')
   assert.deepEqual(s(`log('error', 'warn'); const x = { kind: 'warn' }`, '.mjs'), [], '一般字串不誤抓')
+})
+
+test('#2810 綁定式 role（:role、v-bind:role）寫得出 status／alert／note 的元素，掛的 class 一樣算', () => {
+  const s = x => [...scanText(x, '.mjs')].sort()
+  assert.deepEqual(s(`const t = \`<div class="m-dv-prog" :class="{ fail }" :role="fail ? 'alert' : 'status'" aria-live="polite">\``), ['m-dv-prog'])
+  assert.deepEqual(s(`<small :class="err ? 'x-bad' : 'x-fine'" v-bind:role="err ? 'alert' : 'status'">`), ['x-bad', 'x-fine'])
+  assert.deepEqual(s(`<p :role='ok ? "note" : null' class="plain">`), ['plain'])
+  assert.deepEqual(s(`<li class="plain" :role="key ? 'button' : null">`), [], '別的 role 不算')
+  assert.deepEqual(s('<p class="plain" :role="view().role">'), [], '字面上寫不出是哪一種的不算')
+  assert.deepEqual(s(`// 失敗時 role 是 'alert'\nconst box = { cls: 'plain', kind: 'alert' }`), [], '註解與一般字串不算')
+  assert.deepEqual(s(`<p class="plain" :aria-label="'alert'">`), [], '別的屬性裡的字串不算')
+  assert.deepEqual(s(`<div class="asn-confirm" :role="danger ? 'alert' : 'group'">`), [], 'AsnConfirm 是共用元件')
+  assert.deepEqual(s(`<div class="asn-confirm-x" :role="danger ? 'alert' : 'group'">`), ['asn-confirm-x'], '白名單只放行這一個名字')
+})
+
+test('#2810 掃描器看得更多時：base 上本來就在用的補得進基準，base 上沒有的照樣紅', () => {
+  const html = '<div class="old-box" :role="fail ? \'alert\' : \'status\'">x</div>'
+  const baseScan = scanSources([{ rel: 'ui/parts/a.mjs', text: html }])
+  const base = G({ 'm-err': ['ui/pages/m/m.html'] })
+  const seen = withScanned(base, baseScan)
+  assert.deepEqual(wire(seen, baseScan, G({ 'm-err': ['ui/pages/m/m.html'], 'old-box': ['ui/parts/a.mjs'] }), baseScan), EMPTY)
+  const more = scanSources([{ rel: 'ui/parts/a.mjs', text: html }, { rel: 'ui/lib/b.mjs', text: html.replace('old-box', 'new-box') }])
+  assert.deepEqual(wire(seen, baseScan, G({ 'old-box': ['ui/parts/a.mjs'], 'new-box': ['ui/lib/b.mjs'] }), more).extra, ['new-box'])
+  assert.deepEqual(base.classes, { 'm-err': ['ui/pages/m/m.html'] }, '原本的基準不被改動')
+})
+
+test('#2810 配對例外改記進一般清單照樣紅：比對對象照 base 的配對清單扣，不看 head 的', () => {
+  const raw = scanSources([{ rel: PAIRED_ALLOWED.with, text: '<p class="m-ops-shared" role="note">x</p>' }, { rel: PAIRED_ALLOWED.file, text: 'export const t = `<p class="m-ops-shared" role="note">y</p>`' }])
+  const main = { classes: { 'm-ops-shared': [PAIRED_ALLOWED.with] }, paired: pairedGolden().paired }
+  const head = { classes: { 'm-ops-shared': [PAIRED_ALLOWED.with, PAIRED_ALLOWED.file] } }
+  assert.deepEqual(wire(withScanned(main, raw), raw, head, raw).moreFiles, [`m-ops-shared（${PAIRED_ALLOWED.file}）`])
 })
 
 test('#2425 白名單是精確清單：asn-note-error／asn-note-ok／asn-note-fail 這種不在清單裡的一律照一般規則抓', () => {
