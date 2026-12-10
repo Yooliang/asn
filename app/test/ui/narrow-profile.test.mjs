@@ -78,7 +78,7 @@ test('窄版個人頁：登入成功但沒能自動重新開啟，那句提示�
 
 test('窄版個人頁：讀不到帳號資料要講出來，不是無聲', async () => {
   await page({ failInfo: true }, async m => {
-    const line = await waitFor(() => m.find('.m-fine[role="status"]'), { what: '讀取失敗那句' })
+    const line = await waitFor(() => m.find('.m-acct[role="status"]'), { what: '讀取失敗那句' })
     assert.ok(line.textContent.trim().length > 0)
   })
 })
