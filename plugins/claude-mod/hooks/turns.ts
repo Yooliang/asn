@@ -81,7 +81,7 @@ export function createTurns() {
       if (turnId !== undefined) for (const e of waiting) e.toolAfter = true
     },
 
-    appended(text: string, queued = true): string | undefined {
+    appended(text: string, queued = true, delivered?: Mail): string | undefined {
       const flat = squash(text)
       if (turnId === undefined) {
         for (const e of waiting) if (whole(e, flat)) e.arrived = true
@@ -91,10 +91,16 @@ export function createTurns() {
         takeReminded()
         return undefined
       }
-      const hits = waiting.filter(e => (queued ? flat.includes(e.probe) : whole(e, flat)))
+      const lines = text.split('\n').map(squash)
+      const hits = waiting.filter(e => (!queued ? whole(e, flat) : e.mail || e.probe.length >= SHORT_TYPED ? flat.includes(e.probe) : lines.includes(e.probe)))
       if (hits.length > 0) hits.forEach(merge)
-      else if (queued && text.includes(RELAY_MARK)) mixed = true
-      else return undefined
+      else if (queued && text.includes(RELAY_MARK)) {
+        mixed = true
+        if (delivered) {
+          disown(delivered.id)
+          add(delivered, false)
+        }
+      } else return undefined
       const open = items.filter(i => !i.replied)
       return open.length > 0 ? mergedNote(open) : undefined
     },

@@ -1,5 +1,5 @@
 import type { Register } from 'claude-code'
-import { bashTargets, buildSendArgv, guardBash, planAutoReply, resolveCli, startNotice, trackFromText, type StopLike } from './lib'
+import { bashTargets, buildSendArgv, guardBash, planAutoReply, resolveCli, startNotice, trackFromText, unwrapForwarded, type StopLike } from './lib'
 import { createTurns, MISSED_BODY, remindText, type Mail } from './turns'
 import { ABANDONED_NOTE, createControl, POLL_MS } from './control'
 import { agentsWithin, createStatus, questionDetail, questionPrompt } from './status'
@@ -38,7 +38,9 @@ export const register: Register = (on, options) => {
     const queued = rowKind === 'queued_command'
     if (e.agentId !== undefined || e.door === 'queue' || (!queued && e.door !== 'prompt')) return next(e)
     const blocks = e.message.content
-    const note = turns.appended(blocks.map(b => (b.type === 'text' ? b.text : '')).join('\n'), queued)
+    const text = blocks.map(b => (b.type === 'text' ? b.text : '')).join('\n')
+    const forwarded = queued ? unwrapForwarded(text) : undefined
+    const note = turns.appended(text, queued, forwarded === undefined ? undefined : trackFromText(forwarded, ''))
     const last = blocks.map(b => b.type).lastIndexOf('text')
     if (!note || last < 0) return next(e)
     const content = blocks.map((b, i) => (i === last && b.type === 'text' ? { ...b, text: `${b.text}\n\n${note}` } : b))

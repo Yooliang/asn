@@ -191,6 +191,13 @@ export function unwrapPasted(text: string): string {
   return WHOLE_PASTE.exec(text)?.[2]?.trimStart() ?? text
 }
 
+export function unwrapForwarded(text: string): string | undefined {
+  const tag = /<cross-session-message\b[^>]*>\s*/.exec(text)
+  if (!tag) return undefined
+  const body = text.slice(tag.index + tag[0].length)
+  return body.startsWith('[RELAY 來信]') ? body : undefined
+}
+
 export function parseRelayHead(text: string): RelayHead | undefined {
   const s = String(text ?? '').replace(/^﻿/, '').trimStart()
   const lines = unwrapPasted(s).split(/\r?\n/)

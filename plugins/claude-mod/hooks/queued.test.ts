@@ -97,6 +97,18 @@ test('沒併信的一般輪次：掛著排程時照舊不自動寄', OPT, async 
   expect(r.ran.length).toBe(0)
 })
 
+test('代送的信併進當輪：附註與提醒都含代送那封', OPT, async ($, on) => {
+  const r = await rig($, on)
+  await $.turn.start({ text: mail(A, 'W/甲'), turnId: 't1' })
+  await $.tool.call({ tool: 'Read', file_path: 'a' } as never)
+  await queued($, `<cross-session-message from="x" from-name="假收發室" from-mode="bypass">\n${mail(B, 'W/乙')}\n</cross-session-message>`)
+  expect(r.rows[0]).toContain(`to=W/乙 reply_to=${B}`)
+  await done($, '只回了甲')
+  await Promise.resolve()
+  expect(r.ran.length).toBe(0)
+  expect(r.prompts.join('\n')).toContain(`reply_to=${B}`)
+})
+
 test('忙碌時沒併入：原本那位照常自動回', OPT, async ($, on) => {
   const r = await rig($, on)
   await $.turn.start({ text: mail(A, 'W/甲'), turnId: 't1' })
