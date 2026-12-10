@@ -1,6 +1,6 @@
 import { ACCT_SETTING_KEYS } from '../mobile/mobile-settings.mjs'
 import { acctPage, guidePage } from '../mobile/mobile-fourth.mjs'
-import { phoneGuide, phoneGuideList } from '../mobile/mobile-guides.mjs'
+import { GUIDES, guideByKey } from '../settings/guides.mjs'
 import { acctTabOf } from '../mobile/mobile-acct.mjs'
 import { narrowPanelProps, narrowSettingRows, narrowStepsBack } from './narrow-settings.mjs'
 
@@ -38,8 +38,11 @@ export function useNarrowSettings({ fourth, st, setSt, summary, apply, wakeDevic
 
   const hasDot = key => key === 'update' && updateWaiting() === true
 
-  const guides = phoneGuideList()
-  const guideOpen = computed(() => (page.value?.kind === 'guide' ? phoneGuide(page.value.guide) : null))
+  const guides = GUIDES.map(({ key, title, sub }) => ({ key, title, sub }))
+  const guideOpen = computed(() => {
+    const guide = page.value?.kind === 'guide' ? guideByKey(page.value.guide) : null
+    return guide ? { guide } : null
+  })
   const openGuides = () => fourth.open(guidePage())
   const pickGuide = key => fourth.pushLayer(guidePage(key))
 

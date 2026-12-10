@@ -84,6 +84,24 @@ test('指引頁元件：篇目列出全部、點一篇發 pick；單篇畫標示
   } finally { d.unmount() }
 })
 
+test('電腦窄版的指引：篇目沒有手機專用標籤、單篇沒有手機專用附註', async () => {
+  const t = view()
+  const noted = phoneGuideList().filter(g => g.badge || g.note).map(g => g.key)
+  assert.ok(noted.length >= 3, '手機那邊確實有帶標籤與附註的篇目')
+  try {
+    assert.ok(t.v.guides.every(g => g.badge === undefined && g.note === undefined))
+    const list = mountComponent(AsnGuidePage, { guides: t.v.guides, open: null })
+    try { assert.equal(list.container.querySelectorAll('.m-guide-badge').length, 0) } finally { list.unmount() }
+    t.v.openGuides()
+    for (const key of noted) {
+      t.v.pickGuide(key)
+      assert.equal(t.v.guideOpen.value.guide.key, key)
+      const doc = mountComponent(AsnGuidePage, { guides: t.v.guides, open: t.v.guideOpen.value })
+      try { await settle(doc); assert.equal(doc.container.querySelectorAll('.m-guide-note').length, 0, key) } finally { doc.unmount() }
+    }
+  } finally { t.env.unmount() }
+})
+
 test('接線：窄版入口走第 4 格，寬版仍開右邊窗格；手機與窄版共用同一個指引頁元件', () => {
   const html = read('../../ui/pages/list/list.html')
   const body = html.slice(html.indexOf('<div class="nf-body'), html.indexOf('</section>', html.indexOf('<div class="nf-body')))
