@@ -156,3 +156,24 @@ fn 認不得的換帳號畫面_對話裡提到或底下有輸入框_不算() {
     assert_eq!(other_account_unseen(&chat), None);
     assert_eq!(other_account_unseen("● 好\n❯ \n"), None, "沒有標題也沒有 Started as");
 }
+
+#[test]
+fn 認不得的第二層確認畫面_也留畫面() {
+    use super::other_account_unseen;
+    for text in [confirm(), copy_confirm()] {
+        let changed = text.replace("Enter to confirm", "Press Enter to confirm");
+        assert!(other_account_unseen(&changed).is_some(), "第二層認不得也要留：\n{changed}");
+        assert_eq!(other_account_unseen(&text), None, "逐字認得的不算");
+    }
+}
+
+#[test]
+fn 記號只認行首_對話裡提到不算() {
+    use super::other_account_unseen;
+    let says = |line: &str| format!("● {line}\n\n  下一行\n");
+    for line in ["我看到 This session belongs to another account 這個選單", "裡面寫 Started as A", "它說 Continue this session as B", "也看到 Copy this session to C"] {
+        assert_eq!(other_account_unseen(&says(line)), None, "{line}");
+    }
+    let at_start = "  Started as    A\n  Logged in as  B\n";
+    assert!(other_account_unseen(at_start).is_some(), "行首開頭才算");
+}

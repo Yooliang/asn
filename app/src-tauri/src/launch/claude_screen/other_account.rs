@@ -190,7 +190,7 @@ fn second_menu(lines: &[&str]) -> Option<OtherAccountMenu> {
 }
 
 const UNSEEN_TAIL: usize = 15;
-const UNSEEN_MARKS: [&str; 2] = ["belongs to another account", "Started as"];
+const UNSEEN_MARKS: [&str; 4] = [FIRST_TITLE, "Started as", CONTINUE_TITLE, COPY_TITLE];
 
 fn mask_accounts(lines: &[&str]) -> Vec<String> {
     let mut seen: Vec<String> = Vec::new();
@@ -217,7 +217,7 @@ pub fn other_account_unseen(text: &str) -> Option<Vec<String>> {
     }
     let lines: Vec<&str> = text.lines().map(str::trim_end).filter(|l| !l.trim().is_empty()).collect();
     let tail = &lines[lines.len().saturating_sub(UNSEEN_TAIL)..];
-    let at = tail.iter().rposition(|l| UNSEEN_MARKS.iter().any(|m| l.contains(m)))?;
+    let at = tail.iter().rposition(|l| UNSEEN_MARKS.iter().any(|m| l.trim().starts_with(m)))?;
     if tail[at + 1..].iter().any(|l| is_rule(l)) {
         return None;
     }
