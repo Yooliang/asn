@@ -25,6 +25,8 @@ export function asnByNode(members) {
 // 另外放一份節點清單、不塞進上面那張 asn 表：那張還用來判斷 ASN 程式有沒有開、能不能更新。一般電腦不看成員的 online（#2161 的在線規則不動）
 export const cloudOnlineNodes = members => (Array.isArray(members) ? members : []).filter(m => typeof m?.id === 'string' && isCloudAgentNode(m) && m.online === true).map(m => m.id)
 
+export const isCloudAgentDevice = (node, friends, cloudOnline = []) => cloudOnline.includes(node) || (friends ?? []).some(f => f.node === node && f.cloudNode === true)
+
 // 版本比大小：只比 x.y.z 三段數字（預發布字尾不比）；a 比 b 舊回 -1、相同 0、較新 1；格式不對回 0（不亂提示）
 export function compareVersion(a, b) {
   if (!VERSION.test(String(a)) || !VERSION.test(String(b))) return 0
