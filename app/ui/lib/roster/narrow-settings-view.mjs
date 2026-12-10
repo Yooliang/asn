@@ -4,6 +4,12 @@ import { GUIDES, guideByKey } from '../settings/guides.mjs'
 import { acctTabOf } from '../mobile/mobile-acct.mjs'
 import { narrowPanelProps, narrowSettingRows, narrowStepsBack } from './narrow-settings.mjs'
 
+export function openNarrowCat(fourth, setSt, key) {
+  if (!ACCT_SETTING_KEYS.includes(key)) return fourth.open({ kind: 'setting', cat: key })
+  setSt.acctTab = acctTabOf(key)
+  return fourth.open(acctPage())
+}
+
 export function useNarrowSettings({ fourth, st, setSt, summary, apply, wakeDevices, updateWaiting }) {
   const { computed, watch } = globalThis.Vue
   const ctx = () => ({ acctTab: setSt.acctTab })
@@ -15,11 +21,7 @@ export function useNarrowSettings({ fourth, st, setSt, summary, apply, wakeDevic
 
   watch(() => panel.value?.catKey, key => { if (key === 'devices') wakeDevices() }, { flush: 'sync' })
 
-  function openCat(key) {
-    if (!ACCT_SETTING_KEYS.includes(key)) { fourth.open({ kind: 'setting', cat: key }); return }
-    setSt.acctTab = acctTabOf(key)
-    fourth.open(acctPage())
-  }
+  const openCat = key => { openNarrowCat(fourth, setSt, key) }
 
   const setAcctTab = key => { setSt.acctTab = acctTabOf(key) }
 

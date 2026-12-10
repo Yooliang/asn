@@ -136,7 +136,7 @@ import {
   subEvent, submitModelDlg, toggleBuddyConsole
 } from './buddy-menu.mjs'
 import {
-  activateTab, addBarRecord, buddyMenuOpenChat, closeOneChatTab, closePanel, decideCard, goNotice, groupFlow,
+  activateTab, addBarRecord, buddyMenuOpenChat, closeOneChatTab, closePanel, decideCard, goNotice, groupFlow, narrowGoto,
   markAllNotices, noticeAll, noticeSelRow, noticeShown, noticeUnreadN, noticeView, nudgeTo, openChat,
   openGroupMenu, openMember, openNoticeRow, openPanel, roomMenuPick, sendAttachTo, sendMsg, setMode,
   setPaneCall, taskMgr, voice, voiceCfg
@@ -367,9 +367,9 @@ const app = createApp({
         case 'pi-setup-remove': await runPiSetup(() => transport.piSetupRemove(), PI_SETUP_TEXT.removed); break
         case 'pi-login': try { await cliLoginApi.login('pi'); piSetup.msg = CONNECT_TEXT.piLoginNote } catch (e) { piSetup.msg = piSetupError(e) } break
         case 'open-link': if (isAboutUrl(value) || value === PI_DOC_URL) { try { await linkApi.openLink(value) } catch (e) { console.info('[ASN] 開啟連結失敗', String(e?.message ?? e)); if (value === PI_DOC_URL) piSetup.msg = CONNECT_TEXT.openFail } } break   // 只放行「關於」頁那幾個網址與 pi 的官方說明
-        case 'open-update': await openPanel('setting', 'update'); break   // 版本紀錄在 App 內設定的「更新」
-        case 'open-guide': await openPanel('guide', ui.panel.guide || GUIDES[0]?.key); break
-        case 'open-setting': await openPanel('setting', String(value ?? '')); break   // 設定頁裡換到另一頁（進階設定的清單 ↔ 某一家，#2923）
+        case 'open-update': await narrowGoto.panel('setting', 'update'); break   // 版本紀錄在 App 內設定的「更新」
+        case 'open-guide': await narrowGoto.panel('guide', ui.panel.guide || GUIDES[0]?.key); break
+        case 'open-setting': await narrowGoto.panel('setting', String(value ?? '')); break   // 設定頁裡換到另一頁（進階設定的清單 ↔ 某一家，#2923）
         case 'open-ui-log': uiLogMsg.value = ''; uiLogMsg.value = await openUiLog(invoke); break
         case 'tm-open': taskMgr.open(); break
         case 'tm-close': taskMgr.close(); break

@@ -34,6 +34,17 @@ export const dnoticeProbeSource = ({ dnotice }) => `(async () => {
     if (document.getElementById('narrow-phone-css').media !== 'all') return { ok: false, why: '通知頁沒有啟用手機樣式' };
     if (badge() !== '') return { ok: false, why: '看過通知頁後未讀數應清掉，實際：' + badge() };
     if (!noScroll()) return { ok: false, why: '通知頁出現橫向捲動' };
+    const goBtn = page().querySelector('.m-notice-go button');
+    if (!goBtn) return { ok: false, why: '通知頁底部應有去處按鈕' };
+    goBtn.click();
+    const host = () => list.querySelector('.nf-host');
+    for (let i = 0; i < 40 && !(host() && host().dataset.kind === 'acct' && shown(host())); i++) await sleep(100);
+    if (!host() || host().dataset.kind !== 'acct' || !listShown(list)) return { ok: false, why: '按通知的去處鈕應在名單欄打開「設備」內頁' };
+    if (document.querySelector('.chat-stack .set-pane, .chat-area .pane-back')) return { ok: false, why: '窄視窗的去處鈕不該打開右邊窗格' };
+    if (!noScroll()) return { ok: false, why: '設備內頁出現橫向捲動' };
+    host().querySelector('.nf-back').click();
+    for (let i = 0; i < 40 && !(page() && !host()); i++) await sleep(100);
+    if (host() || !page() || !shown(page())) return { ok: false, why: '按返回後應回到通知頁' };
     document.querySelector('.top-tabs .ttab-partners').click(); await sleep(400);
     if (page() || !listShown(list)) return { ok: false, why: '換到「夥伴」後通知頁應收起' };
     return noScroll() ? { ok: true, why: '' } : { ok: false, why: '換分頁後出現橫向捲動' };

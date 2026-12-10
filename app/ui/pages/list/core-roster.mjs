@@ -144,6 +144,7 @@ window.addEventListener('resize', () => onDesktopResize({ win, pane, mode: ui.mo
 // 窄版的返回（階段 3a 的 4b，#3181）：名單是底層，進對話推一筆瀏覽記錄，系統返回或「‹ 名單」退掉那一筆；規則在 lib/roster/narrow-back.mjs，這裡只接線。
 // 切到右邊（進對話）一律叫 enterChatPane，不直接寫 pane.showList；回名單叫 narrowBack.back（見 use-devices-voice.mjs 的 backToList）
 const narrowNow = () => narrowShell({ mode: ui.mode, width: win.width, active: ui.active, hasTabs: ui.tabs.length > 0, showList: pane.showList })
+export const narrowColumn = () => narrowNow().column
 export const narrowBack = createNarrowBack({
   history: window.history,
   isNarrow: () => narrowNow().narrow,
