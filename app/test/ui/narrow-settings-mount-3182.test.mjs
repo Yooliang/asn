@@ -49,10 +49,24 @@ test('面板屬性帶「是不是手機」：phone=true 的提醒與聲音頁沒
   }
 })
 
+test('電腦窄版：手機版面缺東西的頁沿用電腦原頁，其他照手機；手機本身一律手機版面', async () => {
+  const layoutOf = (page, ctx) => narrowPanelProps(page, ctx).layout
+  const setting = cat => ({ kind: 'setting', cat })
+  assert.deepEqual(['cloud', 'update', 'about'].map(c => layoutOf(setting(c), {})), ['split', 'split', 'split'])
+  assert.deepEqual(['me', 'look', 'notify', 'advanced'].map(c => layoutOf(setting(c), {})), ['stack', 'stack', 'stack', 'stack'])
+  assert.deepEqual([layoutOf(acctPage(), {}), layoutOf(acctPage('W'), {}), layoutOf(acctPage('W'), { acctTab: 'accounts' })], ['stack', 'split', 'stack'])
+  assert.equal(layoutOf(setting('about'), { phone: true }), 'stack')
+  const st = { devices: DEVICES(), accounts: {}, version: '1', upd: { checking: false, installing: false, status: { tone: '', head: '', lines: [] } } }
+  for (const [page, words] of [[setting('update'), '立即檢查'], [setting('about'), '檢視記錄'], [acctPage('H'), '這台是哪一台']]) {
+    const m = mountComponent(SettingsPanel, { st, meAv: '', ...narrowPanelProps(page, {}) })
+    try { await settle(m); assert.ok(m.container.textContent.includes(words), words) } finally { m.unmount() }
+  }
+})
+
 test('設備與帳號的內頁：依上方切換畫面板的哪一類，看某台時帶那一台', () => {
   const stack = { title: '', layout: 'stack', phone: false }
   assert.deepEqual(narrowPanelProps(acctPage(), {}), { catKey: 'devices', ...stack, dev: '' })
-  assert.deepEqual(narrowPanelProps(acctPage('W'), { acctTab: 'devices' }), { catKey: 'devices', ...stack, dev: 'W' })
+  assert.deepEqual(narrowPanelProps(acctPage('W'), { acctTab: 'devices' }), { catKey: 'devices', ...stack, layout: 'split', dev: 'W' })
   assert.deepEqual(narrowPanelProps(acctPage('W'), { acctTab: 'accounts' }), { catKey: 'accounts', ...stack, dev: '' })
   assert.equal(narrowPageTitle(acctPage(), { acctTab: 'accounts' }), '帳號')
   assert.equal(narrowPageTitle(acctPage('W'), { acctTab: 'accounts' }), '設備')

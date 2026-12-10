@@ -43,14 +43,19 @@ export function narrowPageTabName(raw, ctx = {}) {
 
 export const narrowNowPlayingInNotify = (layout, { phone = false } = {}) => layout === NARROW_PANEL_LAYOUT && phone !== true
 
+export const DESKTOP_KEPT_PAGES = Object.freeze(['cloud', 'update', 'about'])
+
+const panelLayoutFor = (catKey, dev, phone) => (!phone && (dev !== '' || DESKTOP_KEPT_PAGES.includes(catKey)) ? 'split' : NARROW_PANEL_LAYOUT)
+
 export function narrowPanelProps(raw, ctx = {}) {
   const page = narrowNormalizePage(raw, ctx)
-  const shared = { title: '', layout: NARROW_PANEL_LAYOUT, phone: ctx.phone === true }
+  const phone = ctx.phone === true
+  const props = (catKey, dev) => ({ catKey, title: '', layout: panelLayoutFor(catKey, dev, phone), phone, dev })
   if (page?.kind === 'acct') {
     const catKey = acctTabOf(ctx.acctTab)
-    return { catKey, ...shared, dev: catKey === 'devices' ? page.node : '' }
+    return props(catKey, catKey === 'devices' ? page.node : '')
   }
-  return page?.kind === 'setting' ? { catKey: page.cat, ...shared, dev: '' } : null
+  return page?.kind === 'setting' ? props(page.cat, '') : null
 }
 
 export const narrowSettingRows = (summary, ctx = {}) => narrowSettingKeys(ctx).map(key => {

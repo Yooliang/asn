@@ -67,6 +67,15 @@ export const SET_NARROW_JS = `
   if (seg && seg.getBoundingClientRect().height < 30) return { ok: false, why: where + '內頁：「設備／帳號」切換列被壓扁，高 ' + Math.round(seg.getBoundingClientRect().height) };
   const firstCard = host.querySelector('.panel-set > .m-card:first-child:not(.m-card-av)');
   if (firstCard && getComputedStyle(firstCard).alignItems === 'center') return { ok: false, why: where + '內頁：第一張卡的內容置中了，應靠左撐滿' };
+  if (key === 'devices') {
+    const more = [...host.querySelectorAll('button')].find(b => b.textContent.trim() === '詳情');
+    if (!more) return { ok: false, why: where + '內頁：找不到「詳情」' };
+    more.click(); await sleep(900);
+    const c5 = cut(host, false);
+    if (c5) return { ok: false, why: where + '設備詳情：' + c5 };
+    if (!host.textContent.includes('這台是哪一台')) return { ok: false, why: where + '設備詳情：少了電腦才有的項目' };
+    host.querySelector('.nf-back').click(); await sleep(500);
+  }
   host.querySelector('.nf-back').click(); await sleep(500);
   if (list.querySelector('.nf-host') || !shown(list.querySelector('.nf-home'))) return { ok: false, why: where + '：內頁按返回後應回到設定清單' };
 `
