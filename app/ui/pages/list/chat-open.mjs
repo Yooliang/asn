@@ -8,7 +8,7 @@ import { createSendAttachTo } from '../../lib/photo/attach-send.mjs'
 import { copyText, memberFriendId } from '../../lib/rooms/groups.mjs'
 import { isRoomChat, roomIdOf } from '../../lib/mobile/mobile-rooms.mjs'
 import { avatarFor } from '../../lib/avatar/avatar.mjs'
-import { normalizeMode, normalizeSize, sideAutoFolded, switchMode, toggleCollapsed } from '../../lib/roster/merge.mjs'
+import { normalizeSize, sideAutoFolded, switchMode, toggleCollapsed } from '../../lib/roster/merge.mjs'
 import { narrowShell } from '../../lib/roster/narrow-shell.mjs'
 import { friendId } from '../../lib/partner-id.mjs'
 import { createViewedOpener, viewedBarShown } from '../../lib/term/term-viewed.mjs'
@@ -16,7 +16,8 @@ import { trailingThrottle } from '../../lib/chat/session.mjs'
 import { closeChatTab, openChatTab, orderTabs } from '../../lib/roster/ctabs.mjs'
 import { totalUnread, notifyPlan } from '../../lib/settings/prefs.mjs'
 import { patchWithFallback } from '../../lib/settings/settings-save.mjs'
-import { emit, invoke, linkApi, trayApi, voiceApi, windowApi, shellApi, transport } from '../../lib/core/tauri.mjs'
+import { emit, invoke, linkApi, trayApi, voiceApi, transport } from '../../lib/core/tauri.mjs'
+import { shellPorts as shellApi, windowPorts as windowApi } from '../../shells/current-shell.mjs'
 import { createTaskManager, initialState as initialTaskState } from '../../lib/tasks/task-manager.mjs'
 import {
   NOTICE_CAT_ALL, NOTICE_ID, NOTICE_TAB, filterNoticeRows, isNoticeFriend, noticeRows, noticeUnreadCount,
@@ -39,7 +40,7 @@ import {
 } from './startup-prefs.mjs'
 import {
   avatars, beingViewed, core, currentSession, dims, enterChatPane, friends, groupApi, hub, loadOlder, logs, openedRooms, pane, pendingRows,
-  pushLog, refreshRooms, roomBells, roomFriends, sess, sizes, sync, ui, win, narrowBack, narrowColumn, narrowFourth, narrowFourthSt, narrowSetSt
+  pushLog, refreshRooms, roomBells, roomFriends, sess, sizes, sync, ui, win, narrowBack, narrowColumn, narrowFourth, narrowFourthSt, narrowSetSt, modeHere
 } from './core-roster.mjs'
 import { createNarrowGoto } from '../../lib/roster/narrow-goto.mjs'
 import { winSize } from '../../lib/core/win-size.mjs'
@@ -299,7 +300,7 @@ export const applyChatTabClose = patch => { Object.assign(ui, patch); if (ui.act
 
 // 切換視窗模式：已開的對話接得上（分開→整合：對話視窗關掉變分頁；整合→分開：分頁開成視窗）
 export async function setMode(to) {
-  to = normalizeMode(to)
+  to = modeHere(to)
   const from = ui.mode
   if (to === from || switching) return
   switching = true

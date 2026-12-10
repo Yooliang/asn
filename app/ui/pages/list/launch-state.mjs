@@ -6,7 +6,7 @@ import { errorText as knownError, normalizeView as knownView } from '../../lib/d
 import { launchNoticeLogPath } from '../../lib/launch/auto-resume.mjs'
 import { plainMessage, rawMessage } from '../../lib/notice/plain-errors.mjs'
 import {
-  authApi, deviceReplaceApi, invoke, knownDeviceApi, logViewApi, termRemoteApi, windowApi, store,
+  authApi, deviceReplaceApi, invoke, knownDeviceApi, logViewApi, termRemoteApi, store,
   transport
 } from '../../lib/core/tauri.mjs'
 import { createStateLog } from '../../lib/core/state-log.mjs'
@@ -25,7 +25,7 @@ import { resolveTyped } from '../../lib/partner-id.mjs'
 import { singleFlight } from '../../lib/device/new-computer-guide.mjs'
 import { splitMachines } from '../../lib/device/remote-machines.mjs'
 import { setNodePlatforms } from '../../lib/device/node-platform.mjs'
-import { isPhone } from '../../shells/current-shell.mjs'
+import { isPhone, windowPorts as windowApi } from '../../shells/current-shell.mjs'
 import { createReplaceFlow, newReplaceState, syncAfterReplace } from '../../lib/device/device-replace.mjs'
 import { followSelfRename, renameDeviceFromPage } from '../../lib/device/device-rename.mjs'
 import { reactive, ref, watch } from './boot.mjs'

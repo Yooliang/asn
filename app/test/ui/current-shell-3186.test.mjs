@@ -8,6 +8,9 @@ const { capsAndroid } = await import('../../ui/shells/caps-android.mjs')
 const { capsDesktop } = await import('../../ui/shells/caps-desktop.mjs')
 const { ATTRS_ANDROID, ATTRS_DESKTOP } = await import('../../ui/shells/platform-attrs.mjs')
 const list = await import('../../ui/pages/list/ops-transport.mjs')
+const { windowPortsFor, PHONE_VIEWPORT } = await import('../../ui/shells/window-ports.mjs')
+const { windowApi, shellApi } = await import('../../ui/lib/core/tauri.mjs')
+const { phoneCommands, WINDOW_COMMANDS } = await import('../smoke/probes/phoneShell.mjs')
 
 test('#3186 跑在手機外殼：能力表、版面屬性、清單頁挑到的傳輸都是手機那份', () => {
   assert.equal(isPhone, true)
@@ -25,4 +28,37 @@ test('#3186 沒有手機外殼物件（電腦、網頁預覽、測試）：照�
   for (const host of [{}, undefined, { AsnAndroid: null }]) {
     assert.deepEqual(shellOf(host), { isPhone: false, caps: capsDesktop, attrs: ATTRS_DESKTOP })
   }
+})
+
+test('#3186 電腦拿到原本那份視窗指令', () => {
+  const desk = windowPortsFor(capsDesktop)
+  assert.equal(desk.window, windowApi)
+  assert.equal(desk.shell, shellApi)
+})
+
+test('#3186 手機的視窗指令與電腦同一組名字，而且不叫後台', async () => {
+  const calls = []
+  globalThis.__TAURI__ = { core: { invoke: async cmd => { calls.push(cmd) } } }
+  const screen = { visibilityState: 'visible' }
+  const phone = windowPortsFor(capsAndroid, screen)
+  assert.deepEqual(Object.keys(phone.window).sort(), Object.keys(windowApi).sort())
+  assert.deepEqual(Object.keys(phone.shell).sort(), Object.keys(shellApi).sort())
+  for (const name of Object.keys(windowApi)) await phone.window[name]('a', 'b')
+  await phone.shell.showMain()
+  assert.deepEqual(calls, [])
+  assert.deepEqual(await phone.window.openWindows(), [[], []])
+  assert.deepEqual(await phone.window.closeChats(), [])
+  assert.deepEqual(await phone.window.closeAllPanels(), [])
+  assert.equal(await phone.window.chatVisible('x'), false)
+  assert.equal(await phone.window.mainVisible(), true)
+  screen.visibilityState = 'hidden'
+  assert.equal(await phone.window.mainVisible(), false)
+  delete globalThis.__TAURI__
+})
+
+test('#3186 手機版指令清單裡沒有視窗指令（所以清單頁不能叫）', () => {
+  const phone = phoneCommands()
+  assert.ok(phone.includes('startup_info') && phone.includes('relay_list'), '清單沒抓到')
+  assert.deepEqual(WINDOW_COMMANDS.filter(c => phone.includes(c)), [])
+  assert.match(PHONE_VIEWPORT, /viewport-fit=cover/)
 })

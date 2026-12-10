@@ -206,6 +206,7 @@ export const injectSource = table => `(() => {
   // 冒煙：把「15 秒一次」的計時縮短（#2355 P4：電腦版追別台開窗進度每 15 秒查一次，探測不用真的等）；只在假後台設了 __fastPoll（毫秒）的情境，且只動 15000 這一種間隔
   if (T.__fastPoll) { const si = globalThis.setInterval.bind(globalThis); globalThis.setInterval = (fn, ms, ...rest) => si(fn, ms === 15000 ? T.__fastPoll : ms, ...rest) }
   if (T.__launchInstallBtn) globalThis.__smokeLaunchInstallBtn = true;   // 冒煙：打開 Claude 那一列的「進行安裝／進行更新」旗標（#1548 ⑤；正式版旗標預設關）
+  if (T.__phoneShell) globalThis.AsnAndroid = Object.assign(globalThis.AsnAndroid || {}, { vibrate() {} });
   if (T.__dict) globalThis.AsnAndroid = Object.assign(globalThis.AsnAndroid || {}, { vibrate() {}, callAvailable: () => true, callMicState: () => 'ask', callRequestMic() { (globalThis.__smokeDict ||= []).push('ask') }, callListen() { (globalThis.__smokeDict ||= []).push('listen') }, callStopListen() {}, callEnd() {}, callSpeak() {}, callStopSpeak() {} });
   // 念出訊息（#2304）：表裡的 __speak＝true 就給一個假的念出外殼（念與停都記在 __smokeSpeak），手機對方的每則訊息才有喇叭鈕
   if (T.__speak) globalThis.AsnAndroid = Object.assign(globalThis.AsnAndroid || {}, { vibrate() {}, readAvailable: () => true, readSpeak(id, text, voice) { (globalThis.__smokeSpeak ||= []).push({ id, text, voice }) }, readStop() { (globalThis.__smokeSpeak ||= []).push('stop') }, readVoices: () => JSON.stringify({ voices: [], langs: [] }) });
@@ -230,7 +231,8 @@ export const injectSource = table => `(() => {
     },
     window: { getCurrentWindow: () => ({ startResizeDragging() {}, label: 'smoke' }) },
     core: { invoke: async (cmd, args) => {
-      if (T.__fail && Object.prototype.hasOwnProperty.call(T.__fail, cmd)) { ${CALL_LOG_JS} throw T.__fail[cmd] }   // 後台回錯誤（#1763 T3）：表裡的 __fail[指令]＝錯誤文字
+      if (T.__only && cmd.indexOf('plugin:') !== 0 && T.__only.indexOf(cmd) < 0) { missing.push(cmd); throw 'Command ' + cmd + ' not found' }
+      if (T.__fail &&Object.prototype.hasOwnProperty.call(T.__fail, cmd)) { ${CALL_LOG_JS} throw T.__fail[cmd] }   // 後台回錯誤（#1763 T3）：表裡的 __fail[指令]＝錯誤文字
       if (T.__hang && T.__hang.indexOf(cmd) >= 0) { ${CALL_LOG_JS} return new Promise(() => {}) }   // 讀取中的畫面（#1763 T3）：這個指令永遠不回
       if (!Object.prototype.hasOwnProperty.call(T, cmd)) { missing.push(cmd); throw 'command ' + cmd + ' not found' }
       ${CALL_LOG_JS}

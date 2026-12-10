@@ -17,7 +17,7 @@ import { createPacedQuery } from '../../lib/core/paced-query.mjs'
 import { pageNetwork, pageScreen, windowScreen } from '../../shells/page-screen.mjs'
 import { isRoomChat, roomChatId, roomIdOf, roomPseudoFriend } from '../../lib/mobile/mobile-rooms.mjs'
 import { avatarSrc, isAvatarDataUrl, selfAvatarSrc } from '../../lib/avatar/avatar.mjs'
-import { normalizeLook, normalizeMode, normalizeSize, chatShown } from '../../lib/roster/merge.mjs'
+import { SINGLE_PANE_BELOW, normalizeLook, normalizeMode, normalizeSize, chatShown } from '../../lib/roster/merge.mjs'
 import { narrowShell, onDesktopResize } from '../../lib/roster/narrow-shell.mjs'
 import { createNarrowBack } from '../../lib/roster/narrow-back.mjs'
 import { createNarrowFourth, narrowFourthState } from '../../lib/roster/narrow-fourth.mjs'
@@ -25,9 +25,9 @@ import { normalizeSession, snapshotSession } from '../../lib/chat/session.mjs'
 import { normalizePinned } from '../../lib/roster/ctabs.mjs'
 import { plainMessage } from '../../lib/notice/plain-errors.mjs'
 import {
-  authApi, bindRustEvents, bridgeApi, emit, invoke, updateApi, windowApi, store
+  authApi, bindRustEvents, bridgeApi, emit, invoke, updateApi, store
 } from '../../lib/core/tauri.mjs'
-import { caps, isPhone } from '../../shells/current-shell.mjs'
+import { caps, isPhone, windowPorts as windowApi } from '../../shells/current-shell.mjs'
 import { transportsFor } from '../../shells/transports.mjs'
 import { createRosterFailWatch } from '../../lib/roster/roster-fail-bar.mjs'
 import { createSysAlertWatch } from '../../lib/notice/sys-alert-bar.mjs'
@@ -136,11 +136,13 @@ const pinnedChat = normalizePinned(savedMe.pinnedChat)
 // panel＝指引、設定兩個聊天窗目前顯示哪一篇／哪一類（整合模式是右邊的分頁、分離模式是獨立視窗；不存檔）
 // 窄視窗只顯示一個窗格時（#1192），使用者按了「返回名單」＝true；從名單開對話或設定就回到 false（切到右邊）。不存檔
 export const pane = reactive({ showList: false })
-export const ui = reactive({ mode: normalizeMode(savedMe.winMode), ...normalizeLook(savedMe), tabs: [], active: '', pinnedChat, panel: { guide: '', setting: '' } })
+export const modeHere = v => (isPhone ? 'merged' : normalizeMode(v))
+export const ui = reactive({ mode: modeHere(savedMe.winMode),...normalizeLook(savedMe), tabs: [], active: '', pinnedChat, panel: { guide: '', setting: '' } })
 // 視窗寬度的唯一來源（#3180）：窄版、大頭貼欄自動收起、底部訊息列要不要出，都讀這個，不直接讀 window.innerWidth（守門：narrow-shell.test.mjs）。
 // 寬度跨過窄版門檻時，「返回名單」旗標（pane.showList）回到預設、只留選中的夥伴（階段 3a，追蹤單 #3206）；規則在 lib/roster/narrow-shell.mjs 的 resizeState，這裡只接線
-export const win = reactive({ width: window.innerWidth })
-window.addEventListener('resize', () => onDesktopResize({ win, pane, mode: ui.mode }, window.innerWidth))
+const viewWidth = () => (isPhone ? Math.min(window.innerWidth, SINGLE_PANE_BELOW - 1) : window.innerWidth)
+export const win = reactive({ width: viewWidth() })
+window.addEventListener('resize', () => onDesktopResize({ win, pane, mode: ui.mode }, viewWidth()))
 // 窄版的返回（階段 3a 的 4b，#3181）：名單是底層，進對話推一筆瀏覽記錄，系統返回或「‹ 名單」退掉那一筆；規則在 lib/roster/narrow-back.mjs，這裡只接線。
 // 切到右邊（進對話）一律叫 enterChatPane，不直接寫 pane.showList；回名單叫 narrowBack.back（見 use-devices-voice.mjs 的 backToList）
 const narrowNow = () => narrowShell({ mode: ui.mode, width: win.width, active: ui.active, hasTabs: ui.tabs.length > 0, showList: pane.showList })
