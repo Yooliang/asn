@@ -166,7 +166,8 @@ test('desktopOnly 啟動設定：電腦拿現有那份傳輸、指令與參數�
 })
 
 test('接線：啟動設定只經 ops-transport 的 launchSetupApi，不再直接用電腦的 transport', () => {
-  assert.match(read('pages/list/ops-transport.mjs'), /desktopOnly: \{ launchSetup: launchSetupApi \} \} = transportsFor\(capsDesktop\)/)
+  assert.match(read('pages/list/ops-transport.mjs'), /const picked = transportsFor\(caps\)/)
+  assert.match(read('pages/list/ops-transport.mjs'), /export const \{ launchSetup: launchSetupApi \} = picked\.desktopOnly \?\? \{\}/)
   for (const f of ['pages/list/launch-state.mjs', 'pages/list/partner-dialog.mjs']) {
     assert.match(read(f), /import \{[^}]*\blaunchSetupApi\b[^}]*\} from '\.\/ops-transport\.mjs'/, f)
     for (const m of DESKTOP_ONLY_METHODS.launchSetup) assert.doesNotMatch(read(f), new RegExp(`\\btransport\\??\\.${m}\\b`), `${f}：${m}`)
@@ -221,7 +222,7 @@ test('缺方法就丟錯，並指出缺哪一個', () => {
 
 test('接線：名單核心與手機啟動前段只經 transportsFor 取傳輸，不再直接 import 兩邊的實作', () => {
   const roster = read('pages/list/core-roster.mjs'), boot = read('pages/m/boot.mjs'), m = read('pages/m/m.js')
-  assert.match(roster, /transportsFor\(capsDesktop\)/)
+  assert.match(roster, /transportsFor\(caps\)/)
   assert.match(boot, /transportsFor\(capsAndroid\)/)
   const importOf = (src, name) => new RegExp(`import \\{[^}]*\\b${name}\\b[^}]*\\} from`).test(src)
   assert.equal(importOf(roster, 'transport'), false, 'core-roster 不直接 import 電腦的 transport')
@@ -237,7 +238,7 @@ test('接線：名單核心與手機啟動前段只經 transportsFor 取傳輸�
     assert.match(read(f), /launch: mobileLaunchApi \} = transportsFor\(capsAndroid\)/, f)
     assert.equal(importOf(read(f), 'mobileLaunchApi'), false, `${f} 不直接 import 手機的啟動實作`)
   }
-  assert.match(read('pages/list/ops-transport.mjs'), /transportsFor\(capsDesktop\)/)
+  assert.match(read('pages/list/ops-transport.mjs'), /transportsFor\(caps\)/)
   // 本機型號清單（#3185 4-3）：開新夥伴對話框經 ops-transport 的 modelsApi，不再直接用電腦的 transport.agentModels
   assert.match(read('pages/list/ops-transport.mjs'), /models: modelsApi/)
   // 版本紀錄（#3185 4-5b）：電腦經 ops-transport 的 siteApi、手機經 transportsFor 的 site 組；兩邊都不直接用 transport.siteReleases／mobileSiteApi

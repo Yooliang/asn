@@ -222,7 +222,7 @@ test('名單頁接線：第 4 格掛面板與個人頁資料、首頁用手機�
   const body = html.slice(html.indexOf('<div class="nf-body'), html.indexOf('</section>', html.indexOf('<div class="nf-body')))
   assert.match(body, /<settings-panel v-if="narrowSet\.panel" v-bind="narrowSet\.panel"[^>]*:profile-api="authApi"[^>]*@dev="narrowSet\.dev"/)
   assert.match(html, /:aria-label="\(t\.key === 'notice' && fourthLabel \? fourthLabel : t\.label\) \+ \(t\.key === 'notice' && noticeUnreadN \? /)
-  assert.match(jsSource('ui/pages/list/core-roster.mjs'), /phone: \(\) => false,/)
+  assert.match(jsSource('ui/pages/list/core-roster.mjs'), /phone: \(\) => isPhone,/)
   assert.match(read('../../ui/pages/list/use-devices-voice.mjs'), /narrowFourth\.whenIdle\(/)
   assert.match(jsSource('ui/pages/list/list.js'), /extraPhoneCss: /)
 })

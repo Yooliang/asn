@@ -1,6 +1,8 @@
 // 電腦名單頁的「管理夥伴」「啟動夥伴」、「本機型號清單」與「版本紀錄」傳輸（#3185 4-2、4-3）：依能力表經 transportsFor 取，名單頁各檔不再自己認 relay_partner_*／relay_launch*。
 // 手機那邊對應的是 android_partner_*／android_launch*，方法名與形狀相同，在 shells/transports.mjs 一起挑。
-import { capsDesktop } from '../../shells/caps-desktop.mjs'
+import { caps } from '../../shells/current-shell.mjs'
 import { transportsFor } from '../../shells/transports.mjs'
 
-export const { partnerOps: opsApi, launch: launchApi, models: modelsApi, site: siteApi, desktopOnly: { launchSetup: launchSetupApi } } = transportsFor(capsDesktop)
+const picked = transportsFor(caps)
+export const { partnerOps: opsApi, launch: launchApi, models: modelsApi, site: siteApi } = picked
+export const { launchSetup: launchSetupApi } = picked.desktopOnly ?? {}
