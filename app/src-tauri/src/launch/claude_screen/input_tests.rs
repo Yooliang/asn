@@ -70,6 +70,69 @@ fn 沒有狀態列_或底下多出選單頁尾_不算空() {
     assert!(!empty(&screen("● 假的回覆", GHOST, "  ? for shortcuts\r\n  Esc to cancel")));
 }
 
+const MODE: &str = "\u{1b}[39m  \u{1b}[38:2::255:204:0m⏵⏵ auto mode on\u{1b}[38:2::153:153:153m (shift+tab to cycle)";
+const EXPAND_HINT: &str = "\u{1b}[39m  \u{1b}[38:2::153:153:153mpaste again to expand                                                         ";
+const EDITOR_HINT: &str = "\u{1b}[39m                                                     \u{1b}[38:2::153:153:153mctrl+g to edit in Notepad";
+const EFFORT_HINT: &str = "                                                            ◐ medium · /effort";
+
+fn captured(above: &str, boxed: &[&str], footer: &str) -> String {
+    let rule = format!("\u{1b}[38:2::136:136:136m{}", "─".repeat(80));
+    let mut rows = vec![above.to_string(), rule.clone()];
+    rows.extend(boxed.iter().map(|r| r.to_string()));
+    rows.extend([rule, String::new(), footer.to_string(), "\u{1b}[39m".to_string()]);
+    rows.join("\r\n")
+}
+
+fn sample_text(lines: usize) -> String {
+    let rows: Vec<String> = (1..=lines).map(|i| format!("測試行 {i} {}", "abcdefghij ".repeat(if i % 3 == 1 { 8 } else { 2 })).trim().to_string()).collect();
+    rows.join("\n")
+}
+
+fn long_line() -> String {
+    format!("測試長單行 {}", "abcdefghij ".repeat(180)).trim().to_string()
+}
+
+#[test]
+fn 實抓_空框加灰字建議_游標_2_認得是空框() {
+    let ghost = "\u{1b}[39m❯\u{a0}\u{1b}(B\u{1b}[0;2mTry \"how do I log an error?\"";
+    let shown = captured("", &[ghost], &format!("{MODE} · ← 1 agent                              "));
+    assert!(empty_prompt(&shown, 2, 2));
+    assert!(!holds_only(&shown, &sample_text(3)));
+}
+
+#[test]
+fn 實抓_三行整段顯示且自動換行_認得是自己的內容() {
+    let shown = captured(
+        EDITOR_HINT,
+        &[
+            "\u{1b}[39m❯\u{a0}測試行 1 abcdefghij abcdefghij abcdefghij abcdefghij abcdefghij abcdefghij",
+            "  abcdefghij abcdefghij",
+            "  測試行 2 abcdefghij abcdefghij",
+            "  測試行 3 abcdefghij abcdefghij",
+        ],
+        MODE,
+    );
+    assert!(holds_only(&shown, &sample_text(3)));
+    assert!(!holds_only(&shown, &sample_text(2)));
+    assert!(!empty_prompt(&shown, 32, 5));
+}
+
+#[test]
+fn 實抓_佔位加_paste_again_狀態列_行數相符才認得() {
+    for (above, row, text, cursor_x) in [
+        ("", "\u{1b}[39m❯\u{a0}[Pasted text #2 +4 lines]", sample_text(5), 27),
+        ("", "\u{1b}[39m❯\u{a0}[Pasted text #3 +11 lines]", sample_text(12), 28),
+        (EFFORT_HINT, "\u{1b}[39m❯\u{a0}[Pasted text #1 +29 lines]", sample_text(30), 28),
+        ("", "\u{1b}[39m❯\u{a0}[Pasted text #4]", long_line(), 18),
+    ] {
+        let shown = captured(above, &[row], EXPAND_HINT);
+        assert!(holds_only(&shown, &text), "{row}");
+        assert!(!holds_only(&shown, &format!("{text}\n多一行")), "{row}");
+        assert!(!empty_prompt(&shown, cursor_x, 2), "{row}");
+        assert!(!empty_prompt(&shown, 2, 2), "{row}");
+    }
+}
+
 #[test]
 fn 貼上後框裡只有自己的內容_才認得() {
     let text = "[RELAY 來信] trust=owner from=u:000000000000\n寄件人：甲\n內文很長很長會換行";

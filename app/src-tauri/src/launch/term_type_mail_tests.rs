@@ -45,6 +45,10 @@ fn empty() -> String {
     boxed("\u{1b}[0;2m灰色提示\u{1b}[0m")
 }
 
+fn pasted(placeholder: &str) -> String {
+    boxed(placeholder).replace("⏵⏵ bypass permissions on", "paste again to expand")
+}
+
 fn typing_rig(screens: Vec<String>, after: String) -> Rig {
     let rig = permission_rig();
     let id = rig.svc.watched_partners()[0].0.clone();
@@ -65,7 +69,7 @@ fn typed(rig: &Rig, text: &str) -> Typed {
 
 #[test]
 fn 空框_貼上一次_核對後按_enter_記錄寫在貼上之前() {
-    let rig = typing_rig(vec![empty(), empty(), boxed("[Pasted text #1 +2 lines]")], empty());
+    let rig = typing_rig(vec![empty(), empty(), pasted("[Pasted text #1 +2 lines]")], empty());
     let marked_before_send = std::cell::Cell::new(false);
     let got = type_into(&rig, &Tree { wrapped: true }, &format!("{MAIL}\u{7}\r\n"), &|| {
         marked_before_send.set(sent(&rig).is_empty());
@@ -109,7 +113,7 @@ fn 貼上後內容對不上_不按_enter() {
 
 #[test]
 fn 按了_enter_字還在框裡_不算送出() {
-    let rig = typing_rig(vec![empty(), empty()], boxed("[Pasted text #1 +2 lines]"));
+    let rig = typing_rig(vec![empty(), empty()], pasted("[Pasted text #1 +2 lines]"));
     assert!(matches!(typed(&rig, MAIL), Typed::Unsure(_)));
     assert_eq!(sent(&rig), vec![MAIL.to_string(), "\r".to_string()]);
 }
