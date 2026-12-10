@@ -44,8 +44,11 @@ import {
   setMemberJump, prefs, speaker, friends, conn, nodeNames, devPrefs, logs, avatars, query, banner,
   core, roomsHook, roomBells, lastMap, go, goTab, pushLog, dropPageJump, pageJumpActive
 } from './boot.mjs'
+import { capsAndroid } from '../../shells/caps-android.mjs'
+import { transportsFor } from '../../shells/transports.mjs'
 
 const { reactive, ref, computed, watch } = Vue
+const { rooms: mobileRooms } = transportsFor(capsAndroid)
 
 export function useChats() {
     let rel, cloudSt, loadLaunchers, openLaunch, lchStep2, lchTitle, acctSw, acctTitle,
@@ -58,7 +61,7 @@ export function useChats() {
     // ---------- 群組對話：名單裡的一個分組（永遠顯示，沒有群組時有「建立群組」「加入群組」）；點進去在對話分頁看訊息、發言（lastChat 記成 room:<代號>） ----------
     // 資料與動作都在 lib/rooms/room-hub.mjs（電腦版共用）；發言與讀取走 Rust 指令並帶本人簽章
     const groupApi = createGroupApi(invoke)
-    const hub = createRoomHub({ invoke, groupApi, selfNode: info.node, windowName: info.window_name, readCmd: 'android_room_read', postCmd: 'android_room_post', photos: true, reactive, visible: rid => core.isChatVisible(roomChatId(rid)), onRooms: r => reloginWatch.noteRooms(r), onFail: e => reloginWatch.noteError(e) })   // 跟 1 對 1 同一套：只有正在看的那個群組才標已讀
+    const hub = createRoomHub({ invoke, groupApi, selfNode: info.node, windowName: info.window_name, roomApi: mobileRooms, photos: true, reactive, visible: rid => core.isChatVisible(roomChatId(rid)), onRooms: r => reloginWatch.noteRooms(r), onFail: e => reloginWatch.noteError(e) })   // 跟 1 對 1 同一套：只有正在看的那個群組才標已讀
     const rooms = computed(() => hub.st.rooms)
     const roomsLoaded = computed(() => hub.st.loaded), roomsErr = computed(() => hub.st.err)
     const roomNote = computed({ get: () => hub.st.note, set: v => { hub.st.note = v } })   // 對話頁上方的一行提示（讀不到、發言失敗）
