@@ -139,6 +139,9 @@ pub mod cred {
 #[path = "quota_readers/tests.rs"]
 #[cfg(test)]
 mod tests;
+#[path = "quota_readers/agy_tests.rs"]
+#[cfg(test)]
+mod agy_tests;
 
 #[path = "quota_readers/settings.rs"]
 mod settings;
