@@ -37,7 +37,7 @@ pub struct DeskRisk {
 pub(super) fn desk_view(screen: &super::claude_screen::ClaudeScreen, p: &super::claude_screen::PromptText, cwd: &str) -> (bool, Vec<DeskOption>, DeskRisk, String) {
     use super::claude_screen::ClaudeScreenKind as K;
     // 行數多但沒被收起來：框裡可以捲動看完，算完整（上限避免無限長）
-    let complete = p.complete || (p.only_too_long && p.text.lines().count() <= DESK_TEXT_MAX_LINES);
+    let complete = p.complete || (p.only_too_long && p.steady().lines().count() <= DESK_TEXT_MAX_LINES);
     let options: Vec<DeskOption> = super::claude_screen::phone_options_full(screen)
         .into_iter()
         .map(|o| DeskOption { n: o.n, label: o.label, kind: super::claude_screen::option_kind_code(o.kind) })
@@ -78,7 +78,7 @@ pub struct PhoneOffer {
 pub(super) fn phone_offer(shown: &DisplayName, screen: &super::claude_screen::ClaudeScreen, p: super::claude_screen::PromptText, cwd: Option<&str>) -> PhoneOffer {
     use super::claude_screen::ClaudeScreenKind as K;
     let full_len = p.text.chars().count();
-    let too_long = full_len > PHONE_TEXT_MAX;
+    let too_long = p.steady().chars().count() > PHONE_TEXT_MAX;
     let text: String = p.text.chars().take(PHONE_TEXT_MAX).collect();
     let complete = p.complete && !too_long;
     let permission = screen.kind == K::Permission;
@@ -95,7 +95,10 @@ pub(super) fn phone_offer(shown: &DisplayName, screen: &super::claude_screen::Cl
     let options = super::claude_screen::phone_options(screen, complete && risk.is_clear());
     // 全文和選項都綁進雜湊：選項變了也算內容變了
     let opts: Vec<String> = options.iter().map(|o| format!("{}:{}", o.n, o.label)).collect();
-    let mut basis = format!("{text}\u{0}{}\u{0}{complete}", opts.join("\u{0}"));
+    let steady = p.steady();
+    let steady_shown: String = steady.chars().take(PHONE_TEXT_MAX).collect();
+    let steady_len = steady.chars().count();
+    let mut basis = format!("{steady_shown}\u{0}{}\u{0}{complete}", opts.join("\u{0}"));
     // 外來訊息框：顯示的是摘要，整個框的內文另外綁進來（其他框 bind 是空的，雜湊和以前一樣）
     if !p.bind.is_empty() {
         basis.push('\u{0}');
@@ -105,7 +108,7 @@ pub(super) fn phone_offer(shown: &DisplayName, screen: &super::claude_screen::Cl
     if permission {
         let full: Vec<String> = options_full.iter().map(|o| format!("{}:{}:{}", o.n, super::claude_screen::option_kind_code(o.kind), o.label)).collect();
         // 截斷前全文的雜湊也綁進來（asn真 審查非必修）：手機只看到前 16000 字，後面變了也要算內容變了
-        basis.push_str(&format!("\u{0}full\u{0}{}\u{0}risk\u{0}{}\u{0}{}\u{0}len\u{0}{full_len}\u{0}all\u{0}{}", full.join("\u{1}"), risk.codes.join(","), risk.uncertain, crate::term_remote::hash_hex(&p.text)));
+        basis.push_str(&format!("\u{0}full\u{0}{}\u{0}risk\u{0}{}\u{0}{}\u{0}len\u{0}{steady_len}\u{0}all\u{0}{}", full.join("\u{1}"), risk.codes.join(","), risk.uncertain, crate::term_remote::hash_hex(&steady)));
     }
     let hash = crate::term_remote::hash_hex(&basis);
     PhoneOffer { name: shown.to_string(), text, complete, options, options_full, risk, full_len, hash }

@@ -178,9 +178,11 @@ pub fn permission_text(screen: &str) -> Option<PromptText> {
     let kept: Vec<String> = lines[start..end].iter().map(|l| clean_prompt_line(l)).collect();
     // Claude Code 自己把長內容收起來（「… +12 lines」「(ctrl+o to expand)」這類）：畫面上本來就不完整（#1445 asn真 審查必修 2）
     let elided = kept.iter().any(|l| is_elision_line(l));
-    let complete = top.is_some() && kept.len() <= PROMPT_TEXT_MAX_LINES && !elided;
-    let only_too_long = top.is_some() && !elided && kept.len() > PROMPT_TEXT_MAX_LINES;
-    Some(PromptText { text: kept.join("\n"), complete, only_too_long, bind: String::new() })
+    let text = kept.join("\n");
+    let rows = without_countdown(&text).split('\n').count();
+    let complete = top.is_some() && rows <= PROMPT_TEXT_MAX_LINES && !elided;
+    let only_too_long = top.is_some() && !elided && rows > PROMPT_TEXT_MAX_LINES;
+    Some(PromptText { text, complete, only_too_long, bind: String::new() })
 }
 
 /// Claude Code 收起長內容時留的記號：「… +N lines」「... +N lines」，或「ctrl+o to expand」這類展開提示。
@@ -649,6 +651,10 @@ mod unknown_menu_tests;
 #[cfg(test)]
 mod input_tests;
 
+mod countdown;
+#[cfg(test)]
+mod countdown_tests;
+pub use self::countdown::without_countdown;
 mod phone;
 mod question;
 pub mod input;
