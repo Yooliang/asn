@@ -1,7 +1,7 @@
 export type Mail = { from: string; id: string }
 export type Target = { to?: string; replyTo?: string }
 export type Item = Mail & { replied: boolean; reminded: boolean }
-export type Entry = { turnId: string; probe: string; mail?: Mail; replied: boolean; toolAfter: boolean }
+export type Entry = { probe: string; mail?: Mail; replied: boolean; toolAfter: boolean; arrived: boolean }
 export type Closed = { here: Item[]; mixed: boolean }
 export type Outcome = { auto?: Item; notices: Mail[]; remind: Mail[] }
 
@@ -28,6 +28,8 @@ export function createTurns() {
   let waiting: Entry[] = []
   let owed: Item[] = []
 
+  const whole = (e: Entry, flat: string) => (e.mail || e.probe.length >= SHORT_TYPED ? flat.includes(e.probe) : flat === e.probe)
+
   const add = (mail: Mail, replied: boolean) => {
     if (!items.some(i => i.id === mail.id)) items.push({ from: mail.from, id: mail.id, replied, reminded: false })
   }
@@ -50,7 +52,7 @@ export function createTurns() {
       if (running === undefined) return undefined
       const probe = mail ? mail.id.toLowerCase() : squash(text)
       if (!probe) return undefined
-      const entry: Entry = { turnId: running, probe, replied: false, toolAfter: false, ...(mail ? { mail: { from: mail.from, id: mail.id } } : {}) }
+      const entry: Entry = { probe, replied: false, toolAfter: false, arrived: false, ...(mail ? { mail: { from: mail.from, id: mail.id } } : {}) }
       waiting = [...waiting, entry].slice(-KEPT)
       return entry
     },
@@ -66,8 +68,9 @@ export function createTurns() {
       const reminding = text.includes(REMIND_MARK)
       if (reminding) takeReminded()
       const flat = squash(text)
-      const hits = waiting.filter(e => (e.mail || e.probe.length >= SHORT_TYPED ? flat.includes(e.probe) : flat === e.probe))
+      const hits = waiting.filter(e => e.arrived || whole(e, flat))
       waiting = waiting.filter(e => !hits.includes(e))
+      for (const e of waiting) e.toolAfter = false
       if (mail) add(mail, false)
       for (const e of hits) if (e.mail) add(e.mail, e.replied)
       for (const i of items) disown(i.id)
@@ -75,19 +78,22 @@ export function createTurns() {
     },
 
     toolDone() {
-      for (const e of waiting) if (e.turnId === turnId) e.toolAfter = true
+      if (turnId !== undefined) for (const e of waiting) e.toolAfter = true
     },
 
-    appended(text: string): string | undefined {
-      if (turnId === undefined) return undefined
-      if (text.includes(REMIND_MARK)) {
+    appended(text: string, queued = true): string | undefined {
+      const flat = squash(text)
+      if (turnId === undefined) {
+        for (const e of waiting) if (whole(e, flat)) e.arrived = true
+        return undefined
+      }
+      if (queued && text.includes(REMIND_MARK)) {
         takeReminded()
         return undefined
       }
-      const flat = squash(text)
-      const hits = waiting.filter(e => e.turnId === turnId && flat.includes(e.probe))
+      const hits = waiting.filter(e => (queued ? flat.includes(e.probe) : whole(e, flat)))
       if (hits.length > 0) hits.forEach(merge)
-      else if (text.includes(RELAY_MARK)) mixed = true
+      else if (queued && text.includes(RELAY_MARK)) mixed = true
       else return undefined
       const open = items.filter(i => !i.replied)
       return open.length > 0 ? mergedNote(open) : undefined
@@ -112,8 +118,7 @@ export function createTurns() {
 
     close(id: string): Closed | undefined {
       if (id !== turnId) return undefined
-      for (const e of waiting.filter(w => w.turnId === id && w.toolAfter)) merge(e)
-      for (const e of waiting) if (e.turnId === id) e.turnId = ''
+      for (const e of waiting.filter(w => w.toolAfter)) merge(e)
       const closed = { here: items, mixed }
       turnId = undefined
       items = []

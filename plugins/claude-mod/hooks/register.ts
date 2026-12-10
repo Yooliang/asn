@@ -35,9 +35,10 @@ export const register: Register = (on, options) => {
 
   on('session.append', ($, e, next) => {
     const { name: rowKind } = e.message
-    if (e.agentId !== undefined || rowKind !== 'queued_command') return next(e)
+    const queued = rowKind === 'queued_command'
+    if (e.agentId !== undefined || e.door === 'queue' || (!queued && e.door !== 'prompt')) return next(e)
     const blocks = e.message.content
-    const note = turns.appended(blocks.map(b => (b.type === 'text' ? b.text : '')).join('\n'))
+    const note = turns.appended(blocks.map(b => (b.type === 'text' ? b.text : '')).join('\n'), queued)
     const last = blocks.map(b => b.type).lastIndexOf('text')
     if (!note || last < 0) return next(e)
     const content = blocks.map((b, i) => (i === last && b.type === 'text' ? { ...b, text: `${b.text}\n\n${note}` } : b))
@@ -144,7 +145,7 @@ export const register: Register = (on, options) => {
         // classic.Stop 與 turn.complete 的先後沒保證：Stop 還沒到就稍等一下再判斷有沒有背景工作
         if (e.reason === 'answer' && stopSeen === undefined) await $.clock.sleep(600).catch(() => undefined)
         const stop = stopSeen
-        const out = turns.settle(closed, e.reason, (stop?.background_tasks?.length ?? 0) > 0 || (stop?.session_crons?.length ?? 0) > 0)
+        const out = turns.settle(closed, e.reason, (stop?.background_tasks?.length ?? 0) > 0)
         if (out.auto) {
           const plan = planAutoReply(e.reason, e.answer, stop, out.auto.replied)
           if ('body' in plan) await send(out.auto, plan.body, plan.expects_reply)

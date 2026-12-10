@@ -30,7 +30,8 @@ const rig = async ($: any, on: any) => {
     rows.push(e.message.content.map((b: any) => b.text ?? '').join(''))
     return next(e)
   })
-  on('clock.every', () => ({ value: { cancel: () => undefined } }) as never)
+  on('clock.every', () => ({ value: undefined }) as never)
+  on('classic.Stop', () => ({}) as never)
   on('process.run', (_: unknown, e: { argv: string[] }) => {
     ran.push([...e.argv])
     return { value: { exitCode: 0, stdout: 'sent id=1\n', stderr: '' } } as never
@@ -62,6 +63,38 @@ test('忙碌時併進當輪：不自動寄整段答案，指示附在併入的�
   await Promise.resolve()
   expect(r.ran.length).toBe(0)
   expect(r.prompts.join('\n')).toContain('ASN 回信提醒')
+})
+
+const mergedThenStop = async ($: any, background: unknown[], crons: unknown[]) => {
+  await $.turn.start({ text: mail(A, 'W/甲'), turnId: 't1' })
+  await submit($, mail(B, 'u:ab12cd'))
+  await $.tool.call({ tool: 'Read', file_path: 'a' } as never)
+  await queued($, mail(B, 'u:ab12cd'))
+  await $.classic.Stop({ stop_hook_active: false, background_tasks: background, session_crons: crons } as never)
+  await done($, '兩件的答案混在一起')
+  await Promise.resolve()
+}
+
+test('只掛著排程的視窗：併入沒回的信照樣提醒', OPT, async ($, on) => {
+  const r = await rig($, on)
+  await mergedThenStop($, [], [{ id: 'c' }])
+  expect(r.ran.length).toBe(0)
+  expect(r.prompts.join('\n')).toContain('ASN 回信提醒')
+})
+
+test('有背景工作：併入的信先不提醒', OPT, async ($, on) => {
+  const r = await rig($, on)
+  await mergedThenStop($, [{ id: 'b' }], [])
+  expect(r.ran.length).toBe(0)
+  expect(r.prompts.join('\n')).not.toContain('ASN 回信提醒')
+})
+
+test('沒併信的一般輪次：掛著排程時照舊不自動寄', OPT, async ($, on) => {
+  const r = await rig($, on)
+  await $.turn.start({ text: mail(A, 'W/甲'), turnId: 't1' })
+  await $.classic.Stop({ stop_hook_active: false, background_tasks: [], session_crons: [{ id: 'c' }] } as never)
+  await done($, '做完了')
+  expect(r.ran.length).toBe(0)
 })
 
 test('忙碌時沒併入：原本那位照常自動回', OPT, async ($, on) => {

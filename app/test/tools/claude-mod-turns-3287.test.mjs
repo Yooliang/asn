@@ -252,6 +252,70 @@ test('兩封排在一起另開一輪：不自動回整段答案，逐封追', ()
   assert.deepEqual(ids(out.remind), [A, B])
 })
 
+test('排兩封、第一輪結束、第二輪途中才併入第三封：附註、提醒、通知都有它', () => {
+  const r = rig()
+  r.start('t1', '很長的工作')
+  r.submit(pasted(mail(B, MEMBER)), 't1')
+  r.submit(pasted(mail(C)), 't1')
+  quiet(r.end('t1'))
+  r.start('t2', pasted(mail(B, MEMBER)))
+  r.turns.toolDone()
+  const note = r.turns.appended(queuedRow(pasted(mail(C))))
+  assert.ok(note.includes(B) && note.includes(C), note)
+  const out = r.end('t2')
+  assert.equal(out.auto, undefined)
+  assert.deepEqual(ids(out.remind), [B, C])
+  r.start('t3', remindText(out.remind))
+  assert.deepEqual(ids(r.end('t3').notices), [B, C])
+})
+
+test('同上但沒收到併入的列、只有工具跑完：照樣不把混著答的整段當成第二封的回信', () => {
+  const r = rig()
+  r.start('t1', '很長的工作')
+  r.submit(pasted(mail(B, MEMBER)), 't1')
+  r.submit(pasted(mail(C)), 't1')
+  quiet(r.end('t1'))
+  r.start('t2', pasted(mail(B, MEMBER)))
+  r.turns.toolDone()
+  const out = r.end('t2')
+  assert.equal(out.auto, undefined)
+  assert.deepEqual(ids(out.remind), [B, C])
+})
+
+test('上一輪跑過的工具不算進下一輪', () => {
+  const r = rig()
+  r.start('t1', mail(A))
+  r.submit(pasted(mail(B, MEMBER)), 't1')
+  r.submit(pasted(mail(C)), 't1')
+  r.turns.toolDone()
+  r.end('t1')
+  r.start('t2', '下一件')
+  quiet(r.end('t2'))
+})
+
+test('一起取出、另一封另成一列（輪次開始前後都可能）：兩封都算在這一輪', () => {
+  for (const early of [true, false]) {
+    const r = rig()
+    r.start('t1', '很長的工作')
+    r.submit(pasted(mail(B, MEMBER)), 't1')
+    r.submit(pasted(mail(C)), 't1')
+    quiet(r.end('t1'))
+    if (early) r.turns.appended(pasted(mail(C)), false)
+    r.start('t2', pasted(mail(B, MEMBER)))
+    if (!early) r.turns.appended(pasted(mail(C)), false)
+    const out = r.end('t2')
+    assert.equal(out.auto, undefined, String(early))
+    assert.deepEqual(ids(out.remind), [B, C], String(early))
+  }
+})
+
+test('輪次自己那一列不會讓它變成併過信', () => {
+  const r = rig()
+  r.start('t1', mail(A, MEMBER))
+  assert.equal(r.turns.appended(mail(A, MEMBER), false), undefined)
+  assert.equal(r.end('t1').auto.id, A)
+})
+
 test('閒置時送出的不記，被擋下的排隊也不記', () => {
   const r = rig()
   assert.equal(r.submit(mail(A), undefined), undefined)

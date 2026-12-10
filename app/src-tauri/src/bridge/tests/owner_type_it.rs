@@ -115,7 +115,7 @@ async fn 不是本人簽章的信不打字_內文自稱本人不算() {
 
 #[tokio::test]
 async fn 視窗忙碌也照打_排隊半小時以上不寄任何失敗通知() {
-    for state in ["busy", "background", "waiting_user"] {
+    for state in ["busy", "background", "scheduled"] {
         let mut h = ready(state).await;
         let calls = typer(&mut h, Typed::Sent);
         pull(&mut h, own(1, "嗨")).await;
@@ -125,6 +125,21 @@ async fn 視窗忙碌也照打_排隊半小時以上不寄任何失敗通知() {
         h.core.tick(T0 + 7_200_000).await;
         assert_eq!(notices(&h), 0, "{state}");
         assert!(h.fr.sent().is_empty(), "{state}");
+    }
+}
+
+#[tokio::test]
+async fn 視窗在等本人回應_不打字_照舊代送() {
+    for doc in [json!({"state": "waiting_user"}), json!({"state": "busy", "waitingTool": "Bash"})] {
+        let mut h = ready("idle").await;
+        let mut status = doc.clone();
+        status["sessionId"] = json!(SID);
+        status["at"] = json!(T0);
+        status["plugin"] = json!("asn@0.3.16");
+        std::fs::write(h.core.cfg.status_dir.join(format!("{SID}.json")), status.to_string()).unwrap();
+        let calls = typer(&mut h, Typed::Sent);
+        pull(&mut h, own(1, "嗨")).await;
+        assert_eq!((count(&calls), h.said().len()), (0, 1), "{doc}");
     }
 }
 
