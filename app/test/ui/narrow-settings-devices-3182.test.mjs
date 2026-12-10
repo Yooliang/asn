@@ -32,7 +32,7 @@ test('窄版設備頁：按住把手拖到別台上放開，送出排序', async
   } finally { m.unmount() }
 })
 
-test('窄版設備頁：沒有移動就放開、或手勢被系統取消，不送排序', async () => {
+test('窄版設備頁：沒有移動就放開不送排序', async () => {
   const m = mountStack()
   try {
     await settle(m)
