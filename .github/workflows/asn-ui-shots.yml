@@ -18,6 +18,16 @@ on:
         required: false
         default: ''
         type: string
+      repeat:
+        description: '#3261 實驗：單情境連跑輪數（大於 1 時只跑「單情境連跑」那個 job，不跑手機分片）'
+        required: false
+        default: '1'
+        type: string
+      only:
+        description: '#3261 實驗：連跑的情境名稱片段（空＝m-line-compose-ui）'
+        required: false
+        default: ''
+        type: string
 
 # 整支 workflow 只讀（#947）：只跑比對與上傳成品，不需要寫入 repo。
 permissions:
@@ -47,9 +57,15 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          REPEAT: ${{ github.event_name == 'workflow_dispatch' && inputs.repeat || '1' }}
         run: |
           set -uo pipefail
           emit() { echo "run=$1" >> "$GITHUB_OUTPUT"; echo "是否跑畫面比對：$1（$2）"; }
+          # #3261 實驗：手動觸發且連跑輪數大於 1 時，只跑「單情境連跑」job，其餘比對略過（只影響手動觸發）
+          if [ "$EVENT" = "workflow_dispatch" ] && [ "${REPEAT:-1}" -gt 1 ] 2>/dev/null; then
+            emit false "單情境連跑實驗（輪數 $REPEAT）"
+            exit 0
+          fi
           if [ "$EVENT" != "pull_request" ]; then
             emit true "不是 pull_request 事件，一律跑"
             exit 0
@@ -303,6 +319,77 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ui-shots-mobile-${{ github.run_id }}-${{ matrix.shard }}
+          path: |
+            ${{ runner.temp }}/ui-shots/report.md
+            ${{ runner.temp }}/ui-shots/diff/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # #3261 實驗：單情境連跑（只在手動觸發且 repeat>1 時）。同一情境重複 N 輪，每輪重新開分頁載入截圖，看同邊與配對的浮動；只報告，不擋任何東西。
+  ui-shots-repeat:
+    name: 單情境連跑（實驗）
+    if: github.event_name == 'workflow_dispatch' && inputs.repeat != '1' && inputs.repeat != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          path: new
+          fetch-depth: 2
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22'
+
+      - name: 取得基準版（上一個提交）
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd new
+          git worktree add --detach "$GITHUB_WORKSPACE/base" "$(git rev-parse HEAD^1)"
+
+      - name: 安裝依賴與產生 ui/vendor
+        shell: bash
+        run: |
+          set -euo pipefail
+          for d in new base; do
+            (cd "$GITHUB_WORKSPACE/$d/app" && npm ci --ignore-scripts && node ../release/prep.mjs)
+          done
+
+      - name: 檢查中文字型
+        shell: bash
+        run: |
+          if fc-list :lang=zh | grep -q .; then
+            echo "已有中文字型"
+          else
+            bash "$GITHUB_WORKSPACE/new/ci/apt-install.sh" --no-install-recommends fonts-noto-cjk || echo "::warning::中文字型安裝失敗"
+          fi
+
+      - name: 跑單情境連跑
+        id: shots
+        working-directory: new/app
+        shell: bash
+        env:
+          ASN_SHOTS_FIX: ${{ inputs.fix }}
+          ASN_SHOTS_REPEAT: ${{ inputs.repeat }}
+          ONLY: ${{ inputs.only }}
+        run: |
+          echo "截圖穩定化候選：${ASN_SHOTS_FIX:-（無）}；輪數 $ASN_SHOTS_REPEAT"
+          node test/smoke/shots/ui-shots.mjs --base "$GITHUB_WORKSPACE/base/app/ui" --new "$GITHUB_WORKSPACE/new/app/ui" --out "$RUNNER_TEMP/ui-shots" --page m --include-unstable --only "${ONLY:-m-line-compose-ui}"
+
+      - name: 報告寫進摘要
+        if: always()
+        shell: bash
+        run: |
+          if [ -f "$RUNNER_TEMP/ui-shots/report.md" ]; then
+            head -c 900000 "$RUNNER_TEMP/ui-shots/report.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: 上傳報告
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ui-shots-repeat-${{ github.run_id }}
           path: |
             ${{ runner.temp }}/ui-shots/report.md
             ${{ runner.temp }}/ui-shots/diff/

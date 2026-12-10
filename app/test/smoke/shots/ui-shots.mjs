@@ -23,6 +23,7 @@ let scenarios = shotScenarios(SCENARIOS, opts.only, { includeUnstable: opts.incl
 if (!scenarios.length) fatal(`沒有符合 --only ${opts.only.join(',')}${opts.page ? ` --page ${opts.page}` : ''} 的情境（只有帶 shot 的情境會參與比對）`)
 scenarios = shardScenarios(sampleScenarios(scenarios, opts.limit), opts.shard)
 if (!scenarios.length) fatal(`--shard ${opts.shard.index}/${opts.shard.total} 分到 0 個情境（分片數比情境多）`)
+if (Number(process.env.ASN_SHOTS_REPEAT) > 1 && scenarios.length !== 1) fatal(`ASN_SHOTS_REPEAT 只能用在剛好選到一個情境（現在 ${scenarios.length} 個）`)
 if (opts.list) {
   for (const s of scenarios) console.log(`${s.name}\t${s.page}\t${scenarioWidth(s)}\t${scenarioSkin(s)}`)
   const cov = coverage(scenarios)
@@ -101,7 +102,58 @@ async function runShot(cdp, sc, base, { wantCjk = false } = {}) {
 const rows = []
 const t0 = Date.now()
 let cjk = null
+
+// #3261 實驗（ASN_SHOTS_REPEAT=N，N>1，且只選到一個情境）：同一情境重複 N 輪，每輪各自開新分頁重新載入、等待、截圖，基準與新版各 N 張。
+// 逐輪配對（第 i 輪基準 vs 新版）與同邊穩定性（第 i 張 vs 第 1 張）都以容許值 0 逐像素比；只寫報告，不影響結束碼。預設（N=1）完全不走這條路。
+const REPEAT = Math.floor(Number(process.env.ASN_SHOTS_REPEAT) || 1)
+let repeatDone = false
+const pixelDiffs = (a, b) => {
+  if (a.width !== b.width || a.height !== b.height) return { sizeMismatch: `${a.width}x${a.height} vs ${b.width}x${b.height}`, count: -1, list: [], maxDelta: 0 }
+  const list = []
+  let count = 0, maxDelta = 0
+  for (let p = 0; p < a.width * a.height; p++) {
+    let d = 0
+    for (let c = 0; c < 4; c++) d = Math.max(d, Math.abs(a.data[p * 4 + c] - b.data[p * 4 + c]))
+    if (d > 0) { count++; maxDelta = Math.max(maxDelta, d); if (list.length < 8) list.push(`(${p % a.width},${Math.floor(p / a.width)}) 色差 ${d}`) }
+  }
+  return { count, list, maxDelta }
+}
+const describeDiff = d => d.sizeMismatch ? `尺寸不同 ${d.sizeMismatch}` : d.count === 0 ? '一致' : `${d.count} 個像素差異（最大色差 ${d.maxDelta}）：${d.list.join('、')}${d.count > d.list.length ? '…' : ''}`
+async function repeatMode(cdp, bases) {
+  const sc = scenarios[0]
+  const imgs = { base: [], new: [] }
+  const probs = []
+  for (let i = 0; i < REPEAT; i++) {
+    const a = await runShot(cdp, sc, bases[0], { wantCjk: !cjk })
+    const b = await runShot(cdp, sc, bases[1])
+    if (a.cjk) cjk = a.cjk
+    for (const [side, r] of [['base', a], ['new', b]]) {
+      if (r.problems.length || !r.png) { probs.push(`第 ${i + 1} 輪 ${side}：${r.problems.join('；') || '沒有截圖'}`); imgs[side].push(null) } else imgs[side].push(decodePng(r.png))
+      if (r.png && i === 0) { fs.mkdirSync(path.join(out, 'diff'), { recursive: true }); fs.writeFileSync(path.join(out, 'diff', `${sc.name}.${side}.first.png`), r.png) }
+    }
+    console.log(`第 ${i + 1}/${REPEAT} 輪完成`)
+  }
+  const lines = [`# 單情境連跑 ${sc.name}（${REPEAT} 輪，容許值 0，ASN_SHOTS_FIX=${process.env.ASN_SHOTS_FIX || '（無）'}）`, '']
+  const section = (title, pairs) => {
+    let bad = 0
+    const rowsMd = []
+    for (const [label, x, y] of pairs) {
+      if (!x || !y) { rowsMd.push(`| ${label} | 沒有截圖 |`); continue }
+      const d = pixelDiffs(x, y)
+      if (d.count !== 0) { bad++; rowsMd.push(`| ${label} | ${describeDiff(d)} |`) }
+    }
+    lines.push(`## ${title}：有差異輪數 ${bad}／${pairs.length}`, '', ...(rowsMd.length ? ['| 輪 | 結果 |', '|---|---|', ...rowsMd] : ['全部一致']), '')
+  }
+  section('基準 vs 新版（同輪配對）', imgs.base.map((x, i) => [`第 ${i + 1} 輪`, x, imgs.new[i]]))
+  section('基準同邊穩定性（第 i 張 vs 第 1 張）', imgs.base.slice(1).map((x, i) => [`第 ${i + 2} 張`, x, imgs.base[0]]))
+  section('新版同邊穩定性（第 i 張 vs 第 1 張）', imgs.new.slice(1).map((x, i) => [`第 ${i + 2} 張`, x, imgs.new[0]]))
+  if (probs.length) lines.push('## 出錯', '', ...probs.map(p => `- ${p}`), '')
+  writeReport(lines.join('\n'))
+  console.log(lines.join('\n'))
+  repeatDone = true
+}
 async function shootAll(cdp, bases) {
+  if (REPEAT > 1) return repeatMode(cdp, bases)
   const save = (side, name, r) => {
     fs.mkdirSync(path.join(out, side), { recursive: true })
     if (r.png) fs.writeFileSync(path.join(out, side, `${name}.png`), r.png)
@@ -158,6 +210,7 @@ await session.run({
   },
 })
 
+if (repeatDone) process.exit(0)
 const seconds = secondsSince(t0)
 const cov = coverage(scenarios)
 if (opts.page || opts.shard) cov.missing = []   // 只跑某頁或某一片時，矩陣本來就不完整，不當成缺漏警告
