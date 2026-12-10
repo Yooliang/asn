@@ -192,7 +192,7 @@ const isBlockStart = l => !!fenceOf(l) || HR.test(l) || !!headingOf(l) || QUOTE.
 
 function blocks(lines, depth, tight) {
   const out = []
-  let i = 0
+  let i = 0, paraEnd = -1
   const para = text => (tight ? inline(text, 0) : `<p>${inline(text, 0)}</p>`)
   while (i < lines.length) {
     const line = lines[i]
@@ -279,7 +279,8 @@ function blocks(lines, depth, tight) {
     const p = [line]
     i++
     while (i < lines.length && lines[i].trim() && !isBlockStart(lines[i]) && !(lines[i].includes('|') && i + 1 < lines.length && lines[i + 1].includes('-') && isSep(lines[i + 1]))) p.push(lines[i++])
-    out.push(para(p.map(x => x.trimEnd()).join('\n')))
+    if (tight && paraEnd === out.length) out.push('<br><br>')
+    paraEnd = out.push(para(p.map(x => x.trimEnd()).join('\n')))
   }
   return out.join('')
 }

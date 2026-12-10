@@ -117,6 +117,13 @@ test('清單：項目之間用空行隔開，仍是同一個清單（序號 1 2 
   assert.equal(md('1. 甲\n   - 小一\n   - 小二\n\n2. 乙'), '<ol><li>甲<ul><li>小一</li><li>小二</li></ul></li><li>乙</li></ol>')
 })
 
+test('#3214 清單項目底下空行隔開的縮排段落，要和第一段分開，不能黏成一串', () => {
+  assert.equal(md('1. a\n\n   para2\n\n2. b'), '<ol><li>a<br><br>para2</li><li>b</li></ol>')
+  assert.equal(md('- 甲\n\n  第二段\n  接續行\n\n  第三段'), '<ul><li>甲<br><br>第二段<br>接續行<br><br>第三段</li></ul>')
+  assert.equal(md('- 外\n  - 裡\n\n    裡的第二段'), '<ul><li>外<ul><li>裡<br><br>裡的第二段</li></ul></li></ul>')
+  assert.equal(md('- 甲\n\n  ```\n  碼\n  ```\n\n  後段'), '<ul><li>甲<pre class="md-code"><code>碼</code></pre>後段</li></ul>', '中間隔著區塊元素，本來就分得開，不多加換行')
+})
+
 test('清單：空行之後不是同縮排同類型的清單項，就照舊結束（#3209）', () => {
   // 中間夾了一段不縮排的文字：兩個清單
   assert.equal(md('1. 甲\n\n中間一段話\n\n2. 乙'), '<ol><li>甲</li></ol><p>中間一段話</p><ol><li>乙</li></ol>')
