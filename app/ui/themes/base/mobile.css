@@ -171,7 +171,7 @@ body.m-body{font-size:16px;user-select:none;-webkit-user-select:none}
 /* 帳號卡（左欄額度圓環、右欄設備列）的版面在共用元件的樣式 parts/account-card.css（#2698，電腦與手機同一份）；這裡只留外面那層清單 */
 .m-dv-foot{margin:10px 0 0;text-align:center}
 /* 設備與帳號內頁上方的兩個分頁（#650）、設備列的一行 AI 狀態、帳號卡的「用在哪幾台」與「切換到…」 */
-.m-dv-seg{display:flex;flex:none;gap:0;margin:0 0 12px;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--panel-soft)}
+.m-dv-seg{display:flex;gap:0;margin:0 0 12px;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--panel-soft)}
 .m-dv-segbtn{flex:1;min-height:44px;padding:8px 6px;border:0;background:none;color:var(--muted);font:inherit;font-size:var(--fs-2);line-height:1.4;cursor:pointer}
 .m-dv-segbtn+.m-dv-segbtn{border-left:1px solid var(--line)}
 .m-dv-segbtn.on{background:var(--accent);color:#fff;font-weight:600}
