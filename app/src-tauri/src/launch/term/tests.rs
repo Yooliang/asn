@@ -2310,7 +2310,7 @@ mod mux_mode {
 
     /// #2578 S0 當掉類結束碼、#2479 還沒認到代號的列結束／同名兩位各管各的（測試放在 launch/term_{crash_exit,keyless_end,same_name}_tests.rs）
     mod crash_exit { include!("../term_crash_exit_tests.rs"); }
-    mod keyless_end { include!("../term_keyless_end_tests.rs"); } mod headless_open { include!("../term_headless_open_tests.rs"); }
+    mod keyless_end { include!("../term_keyless_end_tests.rs"); } mod headless_open { include!("../term_headless_open_tests.rs"); } mod unknown_menu { include!("../term_unknown_menu_tests.rs"); }
     mod same_name { include!("../term_same_name_tests.rs"); } mod port { include!("../term_port_wez_tests.rs"); } mod other_account { include!("../term_other_account_tests.rs"); } mod sensitive_box { include!("../term_sensitive_box_tests.rs"); } // #2863 經 trait 問 wezterm 實作；#2725 換帳號自動選；#2439 選項框
 
     /// #1818 端到端：終端服務崩潰、ASN 自己還握著它的 handle（程序已結束、建立時間還讀得到）。
@@ -5259,7 +5259,7 @@ mod mux_mode {
         }
         // 本機提醒與權限按鈕的命令不接 CLI、遠端、後台
         for src in [include_str!("../../view/term_remote.rs"), crate::settings::src_scan::module_source("bridge/launcher.rs"), include_str!("../../cli/mod.rs")] {
-            for name in ["partner_notices", "partner_permission"] {
+            for name in ["partner_notices", "partner_permission", "askable_partners"] {
                 assert!(!src.contains(name), "{name}");
             }
         }

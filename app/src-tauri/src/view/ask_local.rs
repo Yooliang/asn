@@ -19,7 +19,7 @@ use crate::partner::id::PartnerId;
 #[tauri::command]
 pub(crate) async fn partner_ask_offer(terms: State<'_, Arc<LiveTerms>>, partner_id: PartnerId) -> Result<Option<Value>, String> {
     // 畫面巡檢沒說這一位停在框上，就不去讀它的畫面
-    let waiting = launch::term::partner_notices().into_iter().any(|n| n.partner_id.as_ref() == Some(&partner_id) && launch::claude_screen::goes_to_phone(n.code));
+    let waiting = launch::term::askable_partners().contains(&partner_id);
     if !waiting {
         return Ok(None);
     }

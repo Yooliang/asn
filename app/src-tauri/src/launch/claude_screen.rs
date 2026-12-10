@@ -52,6 +52,7 @@ pub struct ClaudeScreen {
     pub allow_once: Option<u32>,
     /// 「拒絕」對應的選項編號。只有條件全符合才有值
     pub deny: Option<u32>,
+    pub pickable: bool,
 }
 
 const CURSOR: char = '❯';
@@ -376,7 +377,7 @@ fn conversation_moved_on(after: &[&str]) -> bool {
 }
 
 fn screen(kind: ClaudeScreenKind, question: &str, options: Vec<ClaudeOption>, cursor: usize, allow_once: Option<u32>, deny: Option<u32>) -> ClaudeScreen {
-    ClaudeScreen { kind, question: question.to_string(), options, cursor, allow_once, deny }
+    ClaudeScreen { kind, question: question.to_string(), options, cursor, allow_once, deny, pickable: false }
 }
 
 struct Menu {
@@ -502,7 +503,10 @@ fn menu_shaped_cursor(lines: &[&str], i: usize, has_footer: bool) -> bool {
 fn judge(m: Menu, single_cursor: bool, context: &str, confirm_footer: bool) -> ClaudeScreen {
     let labels: Vec<&str> = m.options.iter().map(|o| o.label.as_str()).collect();
     let n_of = |want: &str| m.options.iter().find(|o| o.label == want).map(|o| o.n);
-    let attention = |m: Menu| screen(ClaudeScreenKind::Attention, &m.question, m.options, m.cursor, None, None);
+    let attention = |m: Menu| {
+        let pickable = single_cursor && m.numbered;
+        ClaudeScreen { pickable, ..screen(ClaudeScreenKind::Attention, &m.question, m.options, m.cursor, None, None) }
+    };
     if !single_cursor {
         return attention(m);
     }
@@ -638,6 +642,9 @@ mod question_box_tests;
 
 #[cfg(test)]
 mod sensitive_tests;
+
+#[cfg(test)]
+mod unknown_menu_tests;
 
 mod phone;
 mod question;
