@@ -138,11 +138,13 @@ test('手機固定的三個值：清單 dpMode、toolbar、bubble 的手機欄�
   assert.deepEqual({ ...MOBILE_FIXED_LOOK }, { dpMode: 'inline', bubble: 'auto', toolbar: 'bottom' }, '值照舊')
   const html = read('../../ui/pages/m/m.html')
   const tags = html.match(/<chat-pane\b[^>]*>/g) ?? []
-  assert.equal(tags.length, 2, '手機有兩處對話窗')
-  for (const t of tags) {
-    assert.match(t, /:dp-mode="fixedLook\.dpMode"/); assert.match(t, /:bubble="fixedLook\.bubble"/); assert.match(t, /:toolbar="fixedLook\.toolbar"/)
-    assert.doesNotMatch(t, /\sdp-mode="|\sbubble="|\stoolbar="/, '不再寫死')
-  }
+  assert.equal(tags.length, 1, '手機的對話分頁自己掛一處，另一處在通知頁元件裡')
+  const [t] = tags
+  assert.match(t, /:dp-mode="fixedLook\.dpMode"/); assert.match(t, /:bubble="fixedLook\.bubble"/); assert.match(t, /:toolbar="fixedLook\.toolbar"/)
+  assert.doesNotMatch(t, /\sdp-mode="|\sbubble="|\stoolbar="/, '不再寫死')
+  const notice = html.match(/<asn-notice-page\b[\s\S]*?<\/asn-notice-page>/)?.[0] ?? ''
+  assert.match(notice, /:pane="\{[^"]*dpMode: fixedLook\.dpMode, bubble: fixedLook\.bubble, toolbar: fixedLook\.toolbar,/)
+  assert.match(read('../../ui/parts/notice-page.mjs'), /<chat-pane [^>]*v-bind="pane"/)
   assert.match(jsSource('ui/pages/m/m.js'), /fixedLook = MOBILE_FIXED_LOOK/)
   // 固定值本來就是 LINE 外觀下的有效值（頭像在旁、底色自動）；手機的 look 跟 effectiveLook 的結果同一組
   assert.deepEqual([effectiveLook('line', {}).dpMode, effectiveLook('line', {}).bubble], [MOBILE_FIXED_LOOK.dpMode, MOBILE_FIXED_LOOK.bubble])

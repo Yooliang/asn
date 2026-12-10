@@ -18,7 +18,9 @@ test('m.html：對話分頁的 chat-pane 給看畫面三樣，打字只接手機
   const inputs = [...html.matchAll(/:remote-input-api="([^"]*)"/g)].map(m => m[1])
   assert.deepEqual(inputs, ['mobileRemoteInputApi'], '只有對話分頁那一個、只接手機那一份')
   assert.match(t, /:remote-input-api="mobileRemoteInputApi"/)
-  assert.doesNotMatch(tag(html, '<chat-pane v-if="noticeChat"'), /remote-view-api|remote-input-api/, '通知分頁不看終端也不打字')
+  const notice = html.match(/<asn-notice-page\b[\s\S]*?<\/asn-notice-page>/)?.[0]
+  assert.ok(notice, '找得到手機的通知頁')
+  assert.doesNotMatch(notice + read('../../ui/parts/notice-page.mjs'), /remote-view-api|remote-input-api|remoteViewApi|remoteInputApi/, '通知分頁不看終端也不打字')
   assert.match(read('../../ui/pages/m/m.js'), /mobileRemoteViewApi/)
   assert.match(read('../../ui/pages/m/boot.mjs'), /remoteView: mobileRemoteViewApi, remoteInput: mobileRemoteInputApi, partnerOps: opsTransport \} = transportsFor\(capsAndroid\)/, '手機的看畫面與打字從依能力挑傳輸取（#3185），不直接 import 手機那份')
 })
