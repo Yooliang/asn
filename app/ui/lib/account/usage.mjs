@@ -3,16 +3,10 @@
 // 成本是用內建價目表算的估算值，不是帳單，也不是訂閱方案的剩餘額度。
 import { makeUsageApi } from '../core/tauri.mjs'
 import { usageErrorText } from '../notice/plain-errors.mjs'
+import { formatTokenCount } from '../usage/usage-format.mjs'
 
 export const USAGE_NOTE = '依這台電腦上 Claude Code 的對話記錄估算，不是帳單，也不是訂閱方案的剩餘額度；只在本機計算，不會上傳。'
 
-// 大數字轉成短的：1234 → 1,234；10 萬以上用「萬」「億」
-export function fmtTokens(n) {
-  const v = Number.isFinite(n) ? Math.max(0, Math.round(n)) : 0
-  if (v >= 100_000_000) return `${(v / 100_000_000).toFixed(2)} 億`
-  if (v >= 100_000) return `${(v / 10_000).toFixed(1)} 萬`
-  return v.toLocaleString('en-US')
-}
 export function fmtCost(usd) {
   const v = Number.isFinite(usd) ? Math.max(0, usd) : 0
   if (v === 0) return '$0'
@@ -25,11 +19,11 @@ export function periodView(p) {
   const t = p ?? {}
   return {
     key: t.key, label: t.label,
-    cost: fmtCost(t.costUsd), tokens: fmtTokens(totalTokens(t)), messages: t.messages || 0,
-    detail: `輸入 ${fmtTokens(t.input)}、輸出 ${fmtTokens(t.output)}、快取寫入 ${fmtTokens(t.cacheWrite)}、快取讀取 ${fmtTokens(t.cacheRead)}`,
+    cost: fmtCost(t.costUsd), tokens: formatTokenCount(totalTokens(t)), messages: t.messages || 0,
+    detail: `輸入 ${formatTokenCount(t.input || 0)}、輸出 ${formatTokenCount(t.output || 0)}、快取寫入 ${formatTokenCount(t.cacheWrite || 0)}、快取讀取 ${formatTokenCount(t.cacheRead || 0)}`,
     models: (t.models ?? []).map(m => ({
       model: m.model, priced: m.priced !== false,
-      cost: m.priced === false ? '未列價目' : fmtCost(m.costUsd), tokens: fmtTokens(totalTokens(m)), messages: m.messages || 0,
+      cost: m.priced === false ? '未列價目' : fmtCost(m.costUsd), tokens: formatTokenCount(totalTokens(m)), messages: m.messages || 0,
     })),
   }
 }
