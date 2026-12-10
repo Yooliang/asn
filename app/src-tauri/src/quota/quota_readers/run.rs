@@ -5,6 +5,7 @@ use super::*;
 #[derive(Default)]
 pub(super) struct Gates {
     pub(super) grok: Gate,
+    pub(super) grok_tried: Option<i64>,
     pub(super) agy: Gate,
     pub(super) agy_stopped: Option<i64>,
     pub(super) minimax: HashMap<String, Gate>,
@@ -35,10 +36,14 @@ pub(super) struct AgyEnv {
 pub(super) async fn tick(home: &Path, grok_home: &Path, gates: &mut Gates, agy: &AgyEnv, now_ms: i64,free_bytes: Option<u64>, log: &(impl Fn(String) + Sync)) {
     let s = load_settings(home);
     store(|st| st.retain(&s));
-    if s.grok {
+    if s.grok_usage {
         let path = grok_home.join(".grok").join("auth.json");
         let mark = modified_ms(&path);
+        if gates.grok.fails > 0 && mark.is_some() && mark != gates.grok_tried {
+            gates.grok = Gate::default();
+        }
         if gates.grok.due(now_ms, mark) {
+            gates.grok_tried = mark;
             match std::fs::read(&path).ok().as_deref().and_then(grok_login) {
                 None => note(log, &mut gates.grok, "Grok", &Failure::Other("沒有登入資料".into()), now_ms, mark),
                 Some((email, key)) => match read_grok(&key, now_ms).await {
@@ -74,7 +79,7 @@ pub(super) async fn tick(home: &Path, grok_home: &Path, gates: &mut Gates, agy: 
         }
     }
     // 空記憶體不夠：跳過這一輪，不算失敗，下一分鐘再看
-    if s.extra_claude {
+    if s.extra_claude_usage {
         for (name, dir) in crate::claude_extra::dirs(home) {
             let gate = gates.extra_claude.entry(name.clone()).or_default();
             let mark = crate::claude_extra::modified_ms(&dir);

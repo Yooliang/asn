@@ -159,11 +159,11 @@ mod prefs {
 
     #[derive(Serialize, Clone, Debug, PartialEq)]
     pub struct QuotaReadersDoc {
-        pub grok: bool,
+        pub grok_usage: bool,
         pub agy_usage: bool,
         /// 要讀的 MiniMax 帳號 email；key 在憑證管理員
         pub minimax: Vec<String>,
-        pub extra_claude: bool,
+        pub extra_claude_usage: bool,
         pub extra_claude_refresh: bool,
         #[serde(flatten)]
         pub extra: Map<String, Value>,
@@ -172,33 +172,33 @@ mod prefs {
     impl Default for QuotaReadersDoc {
         fn default() -> Self {
             QuotaReadersDoc {
-                grok: false,
+                grok_usage: true,
                 agy_usage: true,
                 minimax: Vec::new(),
-                extra_claude: false,
+                extra_claude_usage: true,
                 extra_claude_refresh: false,
                 extra: Map::new(),
             }
         }
     }
 
-    const QUOTA_KEYS: [&str; 5] = ["grok", "agy_usage", "minimax", "extra_claude", "extra_claude_refresh"];
+    const QUOTA_KEYS: [&str; 5] = ["grok_usage", "agy_usage", "minimax", "extra_claude_usage", "extra_claude_refresh"];
 
     impl<'de> Deserialize<'de> for QuotaReadersDoc {
         fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
             #[derive(Deserialize)]
             #[serde(default)]
             struct Strict {
-                grok: bool,
+                grok_usage: bool,
                 agy_usage: bool,
                 minimax: Vec<String>,
-                extra_claude: bool,
+                extra_claude_usage: bool,
                 extra_claude_refresh: bool,
             }
             impl Default for Strict {
                 fn default() -> Self {
                     let d = QuotaReadersDoc::default();
-                    Strict { grok: d.grok, agy_usage: d.agy_usage, minimax: d.minimax, extra_claude: d.extra_claude, extra_claude_refresh: d.extra_claude_refresh }
+                    Strict { grok_usage: d.grok_usage, agy_usage: d.agy_usage, minimax: d.minimax, extra_claude_usage: d.extra_claude_usage, extra_claude_refresh: d.extra_claude_refresh }
                 }
             }
             let Value::Object(mut obj) = Value::deserialize(d)? else {
@@ -212,7 +212,7 @@ mod prefs {
             }
             obj.retain(|k, _| QUOTA_KEYS.contains(&k.as_str()));
             let s: Strict = serde_json::from_value(Value::Object(obj)).unwrap_or_default();
-            Ok(QuotaReadersDoc { grok: s.grok, agy_usage: s.agy_usage,minimax: s.minimax, extra_claude: s.extra_claude, extra_claude_refresh: s.extra_claude_refresh, extra })
+            Ok(QuotaReadersDoc { grok_usage: s.grok_usage, agy_usage: s.agy_usage, minimax: s.minimax, extra_claude_usage: s.extra_claude_usage, extra_claude_refresh: s.extra_claude_refresh, extra })
         }
     }
 
@@ -229,7 +229,7 @@ mod prefs {
         /// 原本 `load_settings` 的後處理：email 正規化並丟掉壞的、最多 MAX_MINIMAX 個；只開換新不算（要先開讀取）
         fn normalize(&mut self) {
             self.minimax = self.minimax.iter().filter_map(|e| crate::claude_accounts::normalize_email(e)).take(MAX_MINIMAX).collect();
-            self.extra_claude_refresh = self.extra_claude_refresh && self.extra_claude;
+            self.extra_claude_refresh = self.extra_claude_refresh && self.extra_claude_usage;
         }
     }
 }

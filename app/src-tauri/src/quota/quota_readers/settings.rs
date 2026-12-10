@@ -4,12 +4,12 @@ use super::*;
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct Settings {
-    pub grok: bool,
+    pub grok_usage: bool,
     pub agy_usage: bool,
     /// 要讀的 MiniMax 帳號 email；key 在憑證管理員
     pub minimax: Vec<String>,
     /// 讀專用資料夾裡的 Claude 額外帳號
-    pub extra_claude: bool,
+    pub extra_claude_usage: bool,
     /// 額外帳號快到期時自動換新（要先開上面那個；同一個帳號只能有一支程式在換）
     pub extra_claude_refresh: bool,
 }
@@ -31,7 +31,7 @@ pub(super) fn dir_of(home: &Path) -> PathBuf {
 }
 
 pub(super) fn from_doc(d: QuotaReadersDoc) -> Settings {
-    Settings { grok: d.grok, agy_usage: d.agy_usage,minimax: d.minimax, extra_claude: d.extra_claude, extra_claude_refresh: d.extra_claude_refresh }
+    Settings { grok_usage: d.grok_usage, agy_usage: d.agy_usage, minimax: d.minimax, extra_claude_usage: d.extra_claude_usage, extra_claude_refresh: d.extra_claude_refresh }
 }
 
 /// email 正規化與上限、「換新要先開讀取」在 `QuotaReadersDoc::normalize`
@@ -48,10 +48,10 @@ pub(super) fn update_settings(home: &Path, f: impl FnOnce(&mut Settings)) -> Res
     crate::settings::update_in::<QuotaReadersDoc, _>(&dir_of(home), |d| {
         let mut s = from_doc(d.clone());
         f(&mut s);
-        d.grok = s.grok;
+        d.grok_usage = s.grok_usage;
         d.agy_usage = s.agy_usage;
         d.minimax = s.minimax;
-        d.extra_claude = s.extra_claude;
+        d.extra_claude_usage = s.extra_claude_usage;
         d.extra_claude_refresh = s.extra_claude_refresh;
     })
     .map_err(|e| e.to_string())
@@ -66,14 +66,14 @@ pub(super) fn changed() {
 
 pub fn set_source(home: &Path, source: &str, on: bool) -> Result<(), String> {
     let apply: Box<dyn FnOnce(&mut Settings)> = match source {
-        "grok" => Box::new(move |s| s.grok = on),
+        "grok" => Box::new(move |s| s.grok_usage = on),
         "agy" => Box::new(move |s| s.agy_usage = on),
         "extra_claude" => Box::new(move |s| {
-            s.extra_claude = on;
+            s.extra_claude_usage = on;
             s.extra_claude_refresh = s.extra_claude_refresh && on;
         }),
         "extra_claude_refresh" => {
-            if on && !load_settings(home).extra_claude {
+            if on && !load_settings(home).extra_claude_usage {
                 return Err("要先打開讀取".into());
             }
             // 使用者自己重新打開：之前換新失敗的記號清掉，下一輪才會再試
@@ -120,7 +120,9 @@ pub fn remove_minimax(home: &Path, email: &str) -> Result<(), String> {
 
 /// 設定頁要的資料：開關、帳號、有沒有存 key、最近的失敗原因。沒有 key 本身。
 pub fn view(home: &Path) -> Value {
-    view_with(home, cfg!(windows), |e| minimax_key(e).is_some())
+    let mut v = view_with(home, cfg!(windows), |e| minimax_key(e).is_some());
+    v["grok_installed"] = json!(crate::agent_tools::resolve_binary("grok").is_some());
+    v
 }
 
 pub(super) fn view_with(home: &Path, supported: bool, has_key: impl Fn(&str) -> bool) -> Value {
@@ -129,8 +131,8 @@ pub(super) fn view_with(home: &Path, supported: bool, has_key: impl Fn(&str) -> 
     let minimax: Vec<Value> = s.minimax.iter().map(|e| json!({ "email": e, "has_key": has_key(e) })).collect();
     let extra: Vec<Value> = crate::claude_extra::dirs(home).into_iter().map(|(name, _)| json!({ "name": name, "status": failures.get(&format!("claude:{name}")) })).collect();
     json!({
-        "grok": s.grok, "agy": s.agy_usage, "minimax": minimax, "minimax_supported": supported,
-        "extra_claude": s.extra_claude, "extra_claude_refresh": s.extra_claude_refresh, "extra_claude_dirs": extra,
+        "grok": s.grok_usage, "agy": s.agy_usage, "minimax": minimax, "minimax_supported": supported,
+        "extra_claude": s.extra_claude_usage, "extra_claude_refresh": s.extra_claude_refresh, "extra_claude_dirs": extra,
         "status": {
             "grok": failures.get("grok"), "agy": failures.get("agy"),
             "minimax": s.minimax.iter().filter_map(|e| failures.get(&format!("minimax:{e}")).map(|f| (e.clone(), json!(f)))).collect::<serde_json::Map<_, _>>(),

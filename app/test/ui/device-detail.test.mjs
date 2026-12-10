@@ -24,7 +24,7 @@ const dev = (key, label, o = {}) => withIdentity({ key, label, self: false, kind
 const ACCT = { list: [], current: null, codexLine: '', busy: false, confirmDel: '', msg: '', allowSwitch: true, remote: { node: '', devices: [], list: [], loading: false, busy: false, msg: '' } }
 const peer = (node, o = {}) => ({ node, label: node, name: node, fingerprint: '0123456789abcdef', firstSeen: '', firstSeenMs: 0, loginOk: false, ...o })
 const KNOWN = (peers = [], o = {}) => ({ ownFp: 'AABBCCDDEEFF00112233', qr: null, busy: false, peers, error: '', renameError: '', ...o })
-const READERS = (o = {}) => ({ grok: false, agy: false, busy: false, msg: '', confirm: '', code: null, extra: false, extraRefresh: false, extraDirs: [], minimax: [], minimaxSupported: true, status: { grok: '', agy: '' }, copied: false, ...o })
+const READERS = (o = {}) => ({ grok: false, grokInstalled: true, agy: false, busy: false, msg: '', confirm: '', code: null, extra: false, extraRefresh: false, extraDirs: [], minimax: [], minimaxSupported: true, status: { grok: '', agy: '' }, copied: false, ...o })
 const DEVICES = () => [
   dev('H', '家用機', { self: true }), dev('W', '工作機'),
   dev('G', '舊電腦', { online: false, onlineText: '離線', hidden: true }),
@@ -258,17 +258,13 @@ test('錯誤與提示（手機）：殼的錯誤與只屬於這台的提示各�
 })
 
 // ---- 額度讀取器（電腦）：開關、風險、MiniMax 表單 ----
-test('額度讀取器（電腦）：只有這台自己有；開關反映設定、按了送 quota-source；沒有額外帳號就沒有那一列', async () => {
+test('額度讀取器（電腦）：只有這台自己有；各廠牌都沒有開關；沒有額外帳號就沒有那一列', async () => {
   const m = mountDesk({ quotaReaders: READERS({ grok: true }) }, { dev: 'H' })
   try {
     await settle(m)
     assert.ok(m.find('.set-card.dv-qread'))
     assert.deepEqual(m.findAll('li.dv-qrow').map(r => r.getAttribute('data-reader')), ['grok', 'gemini', 'minimax'], '沒有額外帳號：沒有 claude 那一列')
-    const grok = m.find('li[data-reader="grok"] input.dv-qsw')
-    assert.equal(grok.checked, true)
-    await m.trigger(grok, 'change', { checked: false })
-    assert.deepEqual(m.emitted('act').at(-1), ['quota-source', { source: 'grok', on: false }])
-    assert.equal(m.findAll('input.dv-qsw').length, 1, 'Gemini 沒有開關，MiniMax 沒有開關')
+    assert.equal(m.findAll('.dv-qrows input[type=checkbox]').length, 0)
   } finally { m.unmount() }
   const other = mountDesk({ quotaReaders: READERS() }, { dev: 'W' })
   try { await settle(other); assertNoEl(other, '.dv-qread', '別台設備不放這一區') } finally { other.unmount() }

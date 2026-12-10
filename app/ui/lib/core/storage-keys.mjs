@@ -29,7 +29,7 @@ export const DOC_FIELDS = Object.freeze({
   bridge: ['enabled', 'allow_takeover', 'allow_remote_launch', 'unaddressed_to', 'auto_resume_off', 'term_server_off', 'term_server_on', 'screen_watch_off', 'perm_phone_off', 'mobile_view_off', 'remote_input_off', 'compact_handoff_off', 'compact_handoff_n', 'sys_alert_room', 'sys_alert_file'],
   'launch-prefs': [],
   'pi-auto': ['auto', 'done'],
-  'quota-readers': ['grok', 'agy_usage','minimax', 'extra_claude', 'extra_claude_refresh'],
+  'quota-readers': ['grok_usage', 'agy_usage', 'minimax', 'extra_claude_usage', 'extra_claude_refresh'],
   settings: ['window_name', 'old_names'],
   voice: ['tts_voice', 'tts_auto', 'stt_lang', 'stt_model'],
 })

@@ -160,7 +160,7 @@ pub(super) fn sub_state_str(sub: Sub) -> Option<&'static str> {
     }
 }
 
-/// 額度讀取器（quota_readers.rs，預設關閉）讀到的：Grok 的窗掛到對應帳號那列；MiniMax 另外加列。
+/// 額度讀取器（quota_readers.rs）讀到的：Grok 的窗掛到對應帳號那列；MiniMax 另外加列。
 /// 舊後台看到 minimax 會以 HTTP 400 退回整份，所以有 MiniMax 時多一份排在最前面，退回後照原本的順序送（[`send_attempts`] 只在 400 才往下一份）。
 /// 總筆數上限 20：不夠就從後面拿掉非使用中的 Claude。什麼都沒讀到時原樣回傳。
 pub fn with_reader_rows(attempts: Vec<Value>, extras: &crate::quota_readers::ReaderExtras) -> Vec<Value> {

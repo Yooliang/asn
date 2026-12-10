@@ -1223,7 +1223,6 @@
    "reveals": [
     "button|‹#1",
     "button|工作管理員#1",
-    "checkbox|讀 Grok 額度#1",
     "checkbox|允許別台設備替這台切換帳號#1",
     "button|改名#1"
    ],
@@ -1331,32 +1330,6 @@
    "dialog": null,
    "acts": [
     "acct-allow-switch"
-   ],
-   "platformOnly": "desk"
-  },
-  {
-   "platform": "desk",
-   "cat": "devices",
-   "via": "button|詳情#1",
-   "kind": "checkbox",
-   "label": "讀 Grok 額度",
-   "nth": 1,
-   "input": "勾選",
-   "calls": [
-    {
-     "cmd": "quota_readers_set",
-     "args": {
-      "on": true,
-      "source": "grok"
-     },
-     "err": "command quota_readers_set not found"
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "acts": [
-    "quota-source"
    ],
    "platformOnly": "desk"
   },

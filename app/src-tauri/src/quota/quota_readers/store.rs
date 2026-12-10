@@ -129,11 +129,11 @@ impl Store {
     }
     /// 設定關掉的來源，數字立刻不送
     pub fn retain(&mut self, s: &Settings) {
-        if !s.grok {
+        if !s.grok_usage {
             self.grok.clear();
         }
         self.minimax.retain(|e, _| s.minimax.contains(e));
-        if !s.extra_claude {
+        if !s.extra_claude_usage {
             self.extra_claude.clear();
         }
     }

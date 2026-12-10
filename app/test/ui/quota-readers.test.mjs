@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { QUOTA_TEXT, createQuotaReaders, normalizeReaders, quotaReadersView, shareKey, vendorSections } from '../../ui/lib/account/quota-readers.mjs'
+import { QUOTA_TEXT, createQuotaReaders, normalizeReaders, quotaReadersView, shareKey } from '../../ui/lib/account/quota-readers.mjs'
 import { SETTING_OPS, SettingsPanel } from '../../ui/lib/settings/settings-panel.mjs'
 import { AsnDeviceDetail } from '../../ui/parts/device-detail.mjs'
 import { rosterQuota, rosterView } from '../../ui/lib/account/account-roster.mjs'
@@ -43,13 +43,6 @@ test('失敗原因留在畫面；每個 MiniMax 帳號各自的狀態', () => {
   const r = normalizeReaders({ grok: true, status: { grok: '登入失效，要重新登入', minimax: { 'm@x.test': '連線失敗' } }, minimax: [{ email: 'm@x.test', has_key: true }, { email: 'n@x.test', has_key: false }] })
   assert.equal(r.status.grok, '登入失效，要重新登入')
   assert.deepEqual(r.minimax, [{ email: 'm@x.test', hasKey: true, status: '連線失敗' }, { email: 'n@x.test', hasKey: false, status: '' }])
-})
-
-test('開關：帶來源與布林', async () => {
-  const { ui, calls } = make({ quota_readers_set: { ...off, grok: true } })
-  await ui.setSource('grok', true)
-  assert.deepEqual(calls[0], ['quota_readers_set', { source: 'grok', on: true }])
-  assert.equal(ui.state.grok, true)
 })
 
 test('MiniMax key 交給 Rust 後不留在狀態、快照、訊息', async () => {
@@ -143,7 +136,7 @@ test('畫面文字：agy 帳號判斷、key 不再顯示、代碼只顯示一次
 })
 
 test('設定頁：指令都在清單；key 欄位是密碼欄且只綁元件內部；樞紐接得住', () => {
-  const ops = ['quota-source', 'quota-refresh', 'quota-mm-add', 'quota-mm-remove', 'quota-share', 'quota-unshare', 'quota-copy', 'quota-close']
+  const ops = ['quota-refresh','quota-mm-add', 'quota-mm-remove', 'quota-share', 'quota-unshare', 'quota-copy', 'quota-close']
   const list = fs.readFileSync(new URL('../../ui/pages/list/list.js', import.meta.url), 'utf8')
   // 設定指令的畫面一部分搬進 AsnDeviceDetail（#1763 C7b-1）：兩個檔一起看
   const panel = fs.readFileSync(new URL('../../ui/lib/settings/settings-panel.mjs', import.meta.url), 'utf8') + fs.readFileSync(new URL('../../ui/parts/device-detail.mjs', import.meta.url), 'utf8')
@@ -219,19 +212,10 @@ test('自動換新的文字寫明只能有一個程式在換，以及失敗不�
   }
 })
 
-test('帳號頁的服務區段（#2111 ④）：有帳號的照原順序；只有 Grok 沒開額度上報時，沒帳號也補一個空區段讓引導句有地方寫；其他服務不再因開關補空區段', () => {
-  const my = { vendors: [{ key: 'codex', label: 'OpenAI（Codex）', accounts: [{ account: 'a' }] }, { key: 'grok', label: 'Grok', accounts: [{ account: 'b' }] }] }
-  assert.deepEqual(vendorSections(my, { grok: false, extraDirs: [] }).map(v => v.key), ['codex', 'grok'])
-  assert.deepEqual(vendorSections(null, { grok: false, extraDirs: [{ name: 'x' }] }).map(v => v.key), ['grok'], '有額外帳號也不補 Claude 空區段')
-  assert.deepEqual(vendorSections(null, { grok: true, extraDirs: [] }), [], 'Grok 已開、沒有帳號：不補空區段')
-  assert.deepEqual(vendorSections(my, null), my.vendors, '額度讀取器還沒讀到：只畫有帳號的')
-  assert.deepEqual(vendorSections(null, { grok: false }).find(v => v.key === 'grok'), { key: 'grok', label: 'Grok', accounts: [] })
-})
-
-test('設定頁（#2111 ④）：沒有額外帳號的人，「這台讀額度」裡看不到「讀 Claude 額外帳號」那一列（開關與說明都要有額外帳號才出現）', () => {
+test('設定頁（#2111 ④）：沒有額外帳號的人，「這台讀額度」裡看不到「讀 Claude 額外帳號」那一列（說明要有額外帳號才出現）', () => {
   const t = AsnDeviceDetail.template   // 讀額度各列搬進 AsnDeviceDetail（#1763 C7b-1）
   assert.match(t, /<li class="dv-qrow" data-reader="claude" v-if="quota\.extraDirs\.length">/)
-  assert.match(t, /<input class="dv-qsw" type="checkbox" :checked="quota\.extra"/)
+  assert.doesNotMatch(t, /dv-qsw/, '讀額度沒有開關')
 })
 
 test('自動換新的風險：按「確認打開」之前一定看得到（在按鈕之前）；平常收在可展開的說明裡', () => {

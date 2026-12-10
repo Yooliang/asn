@@ -296,7 +296,6 @@ const app = createApp({
         case 'row-switch': await switchAccountRow(value); break
         case 'acct-remove': await (value && typeof value === 'object' ? accounts.remove(String(value.email ?? ''), value.confirmed === true) : accounts.remove(value)); break   // 設備頁帳號行「⋯」的刪除：在那一行確認過就帶 confirmed
         case 'acct-allow-switch': await accounts.setAllowSwitch(value === true); break
-        case 'quota-source': await quotaReaders.setSource(value?.source, value?.on); break
         case 'quota-refresh': await quotaReaders.setRefresh(value); break
         case 'quota-mm-add': await quotaReaders.addMinimax(value); break
         case 'quota-mm-remove': await quotaReaders.removeMinimax(value); break
