@@ -27,13 +27,14 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             Ok(s) => s,
             Err(e) => return Typed::Skipped(e),
         };
-        match self.prompt_screen(&snap) {
-            Ok((screen, x, y)) if empty_prompt(&screen, x, y) => {}
-            Ok(_) => return Typed::Skipped("輸入框不是空的，或畫面認不出來".into()),
-            Err(e) => return Typed::Skipped(e),
+        if let Err(e) = self.require_empty_prompt(&snap) {
+            return Typed::Skipped(e);
         }
         if let Err(e) = mark() {
             return Typed::Skipped(format!("記不下「已嘗試打字」：{e}"));
+        }
+        if let Err(e) = self.require_empty_prompt(&snap) {
+            return Typed::Skipped(e);
         }
         match self.paste_and_enter(&snap, &text) {
             Ok(()) => Typed::Sent,
@@ -50,6 +51,15 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             return Err("這扇視窗沒有可以代送文字的授權".into());
         }
         Ok(snap)
+    }
+
+    fn require_empty_prompt(&self, snap: &SessionSnap) -> Result<(), String> {
+        let (screen, x, y) = self.prompt_screen(snap)?;
+        if empty_prompt(&screen, x, y) {
+            Ok(())
+        } else {
+            Err("輸入框不是空的，或畫面認不出來".into())
+        }
     }
 
     fn prompt_screen(&self, snap: &SessionSnap) -> Result<(String, i64, i64), String> {

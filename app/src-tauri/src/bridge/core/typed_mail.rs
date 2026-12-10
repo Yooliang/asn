@@ -73,15 +73,29 @@ impl TypedBook {
         }
         let mut g = self.entries.lock().unwrap();
         let before = g.insert(id.into(), (stage, now));
-        let all: serde_json::Map<String, Value> = g.iter().map(|(k, (s, at))| (k.to_string(), json!({ "state": s.tag(), "at": at }))).collect();
-        if let Err(e) = crate::settings::atomic::write(&self.path, Value::Object(all).to_string().as_bytes(), crate::settings::atomic::STATE) {
+        if let Err(e) = self.save(&g) {
             match before {
                 Some(old) => g.insert(id.into(), old),
                 None => g.remove(id),
             };
-            return Err(e.to_string());
+            return Err(e);
         }
         Ok(())
+    }
+
+    pub(super) fn forget(&self, id: &str) -> Result<(), String> {
+        let mut g = self.entries.lock().unwrap();
+        let Some(old) = g.remove(id) else { return Ok(()) };
+        if let Err(e) = self.save(&g) {
+            g.insert(id.into(), old);
+            return Err(e);
+        }
+        Ok(())
+    }
+
+    fn save(&self, entries: &HashMap<MailId, (Stage, u64)>) -> Result<(), String> {
+        let all: serde_json::Map<String, Value> = entries.iter().map(|(k, (s, at))| (k.to_string(), json!({ "state": s.tag(), "at": at }))).collect();
+        crate::settings::atomic::write(&self.path, Value::Object(all).to_string().as_bytes(), crate::settings::atomic::STATE).map_err(|e| e.to_string())
     }
 }
 
@@ -118,7 +132,14 @@ impl Core {
         })
         .await;
         match joined {
-            Ok(done) => done,
+            Ok(done) => {
+                if matches!(done, Typed::Skipped(_)) {
+                    if let Err(e) = self.typed_book.forget(&m.id) {
+                        self.log.line(&format!("id={} cannot clear typed mark: {e}", m.id));
+                    }
+                }
+                done
+            }
             Err(e) if self.typed_book.stage(&m.id).is_some() => Typed::Unsure(e.to_string()),
             Err(e) => Typed::Skipped(e.to_string()),
         }

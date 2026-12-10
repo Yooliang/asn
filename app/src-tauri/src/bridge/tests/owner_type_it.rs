@@ -66,6 +66,19 @@ async fn 本人信且空框_打字一次_不代送_照常收下並等回信() {
 }
 
 #[tokio::test]
+async fn 記了之後才放棄打字_清掉紀錄_照舊代送() {
+    let mut h = ready("idle").await;
+    h.core.set_owner_typer(Arc::new(|_: &crate::partner::id::PartnerId, _: u32, _: &str, mark: &dyn Fn() -> Result<(), String>| {
+        mark().unwrap();
+        Typed::Skipped("貼上前畫面變了".into())
+    }));
+    pull(&mut h, own(1, "嗨")).await;
+    assert_eq!(h.said().len(), 1);
+    let book = std::fs::read_to_string(h.work.path().join("typed-mails.json")).unwrap();
+    assert!(!book.contains(&uid(1)), "{book}");
+}
+
+#[tokio::test]
 async fn 打不了就照舊代送() {
     let mut h = ready("idle").await;
     let calls = typer(&mut h, Typed::Skipped("框裡有字".into()));

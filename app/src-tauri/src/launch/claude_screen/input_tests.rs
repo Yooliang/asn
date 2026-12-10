@@ -66,6 +66,13 @@ fn 權限框_選項框_讀不到畫面_不算空() {
 }
 
 #[test]
+fn 輸入框上面掛著額度用完的提示_框是空的也不打() {
+    let above = "● 假的回覆\r\n  ⎿  You've hit your weekly limit · resets Nov 26, 8pm (Asia/Taipei)";
+    assert!(empty(&screen("● 假的回覆", GHOST, FOOTER)));
+    assert!(!empty(&screen(above, GHOST, FOOTER)));
+}
+
+#[test]
 fn 沒有狀態列_或底下多出選單頁尾_不算空() {
     assert!(!empty(&screen("● 假的回覆", GHOST, "")));
     assert!(!empty(&screen("● 假的回覆", GHOST, "  ? for shortcuts\r\n  Esc to cancel")));
