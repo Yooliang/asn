@@ -3,7 +3,7 @@
 // 這支 import smoke-lib（要情境表與掛上檢查），所以只給驅動腳本用；探測檔（test/smoke/probes/）不能 import 它。
 import { closeTarget, emulateReproducible, evalValue, makeMountCheck, makeTableAt, openTarget, waitMounted } from './cdp-lib.mjs'
 import { SMOKE_NOW, injectSource, mountCheckSource, mpaneWidenProbeSource, pagerSettleSource, pathOf, tableFor } from '../smoke-lib.mjs'
-import { clockSource, scenarioWidth } from '../shots/ui-shots-lib.mjs'
+import { clockSource, scenarioSkin, scenarioWidth, storageSeedSource } from '../shots/ui-shots-lib.mjs'
 import { describeMountStall, mountStallSnapshotSource } from './mount-stall.mjs'
 
 // 假後台表固定時間（組表時間＝SMOKE_NOW）、每個情境只組一次：見 cdp-lib.mjs 的 makeTableAt（每支腳本是獨立行程，共用一份快取沒有差別）
@@ -16,6 +16,7 @@ export const applyScenarioViewport = (S, sc) => setViewport(S, { width: scenario
 
 // 假時鐘＋假後台（＋extra：要一起先跑的腳本，例如設定效果紀錄的錄製器）串成「新文件一開始就執行」的腳本
 export const scenarioSource = (sc, extra = []) => [clockSource(SMOKE_NOW), injectSource(tableAt(sc)), ...extra].join('\n')
+export const shotScenarioSource = sc => scenarioSource(sc, [storageSeedSource(scenarioSkin(sc))])
 
 // 等不到掛上時當場抓現場（#2744）：頁面裡的狀況＋監看到的還沒回來的請求，組成 { text（白話）, detail（原文，印主控台）}
 const captureMountStall = async (S, check, watch) => {
