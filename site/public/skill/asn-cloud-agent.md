@@ -604,9 +604,10 @@ async function register(agents) {
       const { partner_id } = await api('partner_claim', { method: 'POST', body: { claim_key, engine } })
       windows.push({ name, partner_id, engine })
     }
-    await api('partner_sync', { method: 'POST', body: { windows } })
+    const res = await api('partner_sync', { method: 'POST', body: { windows } })
     registered = true
-    log(`partner ids ready: ${windows.map(w => w.name).join('、')}`)
+    const bad = [...(res?.dropped ?? []), ...(res?.refused ?? [])]
+    log(bad.length ? `partner register rejected（名單上不會出現，請告訴人）: ${JSON.stringify(bad)}` : `partner ids ready: ${windows.map(w => w.name).join('、')}`)
   } catch (e) {
     if (!registerWarned) log(`partner register failed: ${e.message}`)
     registerWarned = true
