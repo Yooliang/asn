@@ -38,6 +38,7 @@ import { ATTRS_DESKTOP } from '../../shells/platform-attrs.mjs'
 import { NO_QUOTA_TEXT } from '../account/account-quota.mjs'
 import { REPLACE_TEXT } from '../device/device-replace.mjs'
 import { DEVICE_TEXT, canRemoveRow, canShowBackRow, deviceRowLine, dropAfter, visibleRows } from '../device/device-order.mjs'
+import { createGripDrag } from '../device/device-grip.mjs'
 import { switchRowKey, switchResultOf } from '../account/switch-result.mjs'
 import { ROSTER_TEXT, accountDeviceRows, accountLoginLost, loginLostNotices, usedOnText } from '../account/account-roster.mjs'
 import { DESK_RELOGIN_TEXT } from '../account/relogin-flow.mjs'
@@ -61,7 +62,7 @@ export const SettingsPanel = {
   props: { title: { type: String, default: '' }, st: { type: Object, required: true }, catKey: { type: String, required: true }, meAv: { type: String, default: '' }, dev: { type: String, default: '' }, askRemove: { type: Boolean, default: false }, layout: { type: String, default: ATTRS_DESKTOP.layout }, phone: { type: Boolean, default: false }, profileApi: { type: Object, default: null }, usageBar: { type: Boolean, default: null } },
   emits: ['act', 'avatar-file', 'usage-bar'],
   setup(props, { emit }) {
-    const { ref, computed, watch, onMounted, onBeforeUnmount } = globalThis.Vue
+    const { ref, reactive, toRefs, computed, watch, onMounted, onBeforeUnmount } = globalThis.Vue
     // 舊的分類鍵（accounts）併進 devices
     const cat = computed(() => normalizeCatKey(props.catKey))
     const catIcon = catByKey('devices').icon
@@ -104,8 +105,14 @@ export const SettingsPanel = {
     watch(() => view.value === 'tasks' && !curDev.value?.self, gone => { if (gone) backToList() })
     const removeNow = () => { const k = curDev.value?.key; if (!k) return; act('device-remove', k); backToList() }
     // 滑鼠拖放：拖到某列的上半＝插在前面、下半＝插在後面；放開時交給樞紐存順序
-    const dragKey = ref(''), overKey = ref(''), overAfter = ref(false)
+    const drag = reactive({ key: '', over: '', after: false })
+    const { key: dragKey, over: overKey, after: overAfter } = toRefs(drag)
     const clearDrag = () => { dragKey.value = ''; overKey.value = ''; overAfter.value = false }
+    const { down: gripDown, move: gripMove, up: gripUp } = createGripDrag({
+      drag,
+      canStart: key => !devs.value.find(d => d.key === key)?.self,
+      reorder: (from, target, after) => act('device-reorder', { drag: from, target, after }),
+    })
     const dragStart = (key, ev) => {
       if (devs.value.find(d => d.key === key)?.self) { ev.preventDefault(); return }
       dragKey.value = key
@@ -234,7 +241,7 @@ export const SettingsPanel = {
     return { panelLayout, peerBlockedLayout, LAUNCH_MAX_NOTE, TM, openTasks, KNOWN, deskFpMark, groupFp, shortFp, NAME_MAX, deviceNameError, view, setView, curBlocked, blockedKey, deskRowFp, deskRowBlocked, deviceListLayout, deviceDetailLayout, deviceFp, openInfo, renaming, renameText, renameErr, renameStart, renameCancel, renameSave, joined, removed, curKnown, forgetBox, forget, gripKey, rowLine,
       accountLayout, QUOTA_TEXT, quotaGuideFor, shareKey, vendorSections, mmEmail, mmKey, mmOpen, addMinimax, devRows, rowResult, pickMenu, pressShareYes, accountMenuItems, shareConfirmOf, loginLostOf, loginNotices, reloginHere, busyNow, pressDev,
       act, profileLayout, updateList, updateLayout, notifyList, notifyLayout, notifyValues, notifyToggle, about, aboutLayout, aboutLogViewer, modLine: modStatusLine, pickFile, USAGE_NOTE, accountLine, termServerNote, termFetchLine, TERM_SERVER_MISSING_NOTE, termServerWhyLine, keyProtectionNote,
-      rp, REPLACE_TEXT, cat, catIcon, ROSTER_TEXT, usedOnText, DESK_RELOGIN_TEXT, switchTargets, devs, curDev, askRemove, backToList, removeNow, dragKey, overKey, overAfter, clearDrag, dragStart, dragOver, drop, DEVICE_TEXT, canRemoveRow, NO_QUOTA_TEXT, isIncomplete: loginIncomplete, INCOMPLETE_LABEL, INCOMPLETE_REASON, usableAt: a => usableAtText(a),
+      rp, REPLACE_TEXT, cat, catIcon, ROSTER_TEXT, usedOnText, DESK_RELOGIN_TEXT, switchTargets, devs, curDev, askRemove, backToList, removeNow, dragKey, overKey, overAfter, clearDrag, dragStart, dragOver, drop, gripDown, gripMove, gripUp, DEVICE_TEXT, canRemoveRow, NO_QUOTA_TEXT, isIncomplete: loginIncomplete, INCOMPLETE_LABEL, INCOMPLETE_REASON, usableAt: a => usableAtText(a),
       AUTO_CHOICES, AUTO_LABEL, STT_LANGS, STT_LANG_LABEL, STT_MODELS, STT_MODEL_LABEL,
       lookList, lookLayout,
       CLOSE_CHOICES, CLOSE_LABEL,
@@ -299,7 +306,7 @@ export const SettingsPanel = {
                     </template>
                     <template #dev-extra="{ b }">
                       <!-- 重新登入的確認與進度（#1763 C8b）：畫面在共用元件 AsnAccountAction（手機的安裝並登入、登入確認同一個元件）；這裡只接資料與事件 -->
-                      <asn-account-action v-if="b.state === 'relogin' && reloginHere(b.node)" layout="split" alert-on-fail :stage="st.relogin.stage" :ok="st.relogin.ok" :title="st.relogin.kind === 'local' ? DESK_RELOGIN_TEXT.localTitle : DESK_RELOGIN_TEXT.remoteTitle(b.label)" :body="st.relogin.kind === 'local' ? DESK_RELOGIN_TEXT.localBody : DESK_RELOGIN_TEXT.remoteBody" :need="st.relogin.kind === 'local' ? '' : DESK_RELOGIN_TEXT.remoteNeed" :yes="st.relogin.kind === 'local' ? DESK_RELOGIN_TEXT.localYes : DESK_RELOGIN_TEXT.remoteYes" :no="DESK_RELOGIN_TEXT.no" :lead="st.relogin.lead" :text="st.relogin.text" :note="st.relogin.note" :close="DESK_RELOGIN_TEXT.close" @yes="act('relogin-yes')" @no="act('relogin-no')" @close="act('relogin-close')"></asn-account-action>
+                      <asn-account-action v-if="b.state === 'relogin' && reloginHere(b.node)" :layout="accountLayout" alert-on-fail :stage="st.relogin.stage" :ok="st.relogin.ok" :title="st.relogin.kind === 'local' ? DESK_RELOGIN_TEXT.localTitle : DESK_RELOGIN_TEXT.remoteTitle(b.label)" :body="st.relogin.kind === 'local' ? DESK_RELOGIN_TEXT.localBody : DESK_RELOGIN_TEXT.remoteBody" :need="st.relogin.kind === 'local' ? '' : DESK_RELOGIN_TEXT.remoteNeed" :yes="st.relogin.kind === 'local' ? DESK_RELOGIN_TEXT.localYes : DESK_RELOGIN_TEXT.remoteYes" :no="DESK_RELOGIN_TEXT.no" :lead="st.relogin.lead" :text="st.relogin.text" :note="st.relogin.note" :close="DESK_RELOGIN_TEXT.close" @yes="act('relogin-yes')" @no="act('relogin-no')" @close="act('relogin-close')"></asn-account-action>
                     </template>
                     <template #foot>
                     <asn-confirm class="dv-shareconfirm" v-if="st.quotaReaders && shareConfirmOf(st.quotaReaders.confirm, shareKey(v.key, a.account))" :danger="shareConfirmOf(st.quotaReaders.confirm, shareKey(v.key, a.account)).danger" :busy="st.quotaReaders.busy" :text="shareConfirmOf(st.quotaReaders.confirm, shareKey(v.key, a.account)).text" :yes="shareConfirmOf(st.quotaReaders.confirm, shareKey(v.key, a.account)).yes" :no="QUOTA_TEXT.shareCancel" @yes="pressShareYes(v.key, a)" @no="act('quota-cancel')"></asn-confirm>
@@ -367,7 +374,7 @@ export const SettingsPanel = {
             <asn-device-replace :layout="deviceDetailLayout" :cards="rp.cards" :state="rp" @pick="(id, old) => act('replace-pick', { node: id, old })" @keep="id => act('replace-keep', id)" @replace="(id, sel) => act('replace-do', { node: id, old: sel })"></asn-device-replace>
             <!-- 畫面在共用元件 AsnDeviceList／AsnDeviceRow（#1763 C7a）；排序、恢復、忘記的行為仍在這個檔 -->
             <asn-device-list :layout="deviceListLayout":devs="devs" :drag="{ key: dragKey, over: overKey, after: overAfter }" :removed="removed" :row-line="rowLine" :fp-of="deskRowFp" :blocked-of="deskRowBlocked" :blocked-text="KNOWN.blockedTag" :forget-busy="Boolean(st.known && st.known.busy)"
-              @open="openInfo" @drag-start="dragStart" @drag-over="dragOver" @drag-drop="drop" @drag-end="clearDrag" @grip-key="gripKey" @restore="r => act('device-restore', r.key)" @forget="r => forget.ask(r.peer)"></asn-device-list>
+              @open="openInfo" @drag-start="dragStart" @drag-over="dragOver" @drag-drop="drop" @drag-end="clearDrag" @grip-down="gripDown" @grip-move="gripMove" @grip-up="gripUp" @grip-key="gripKey" @restore="r => act('device-restore', r.key)" @forget="r => forget.ask(r.peer)"></asn-device-list>
           </template>
           <!-- 設備詳情的標頭、身份卡、額度讀取器、連線安全、信任、改名／隱藏／移除：畫面在共用元件 AsnDeviceDetail（#1763 C7b-1）；
                被擋下的提示與重新接受（C7b-2）、「工作管理員／詳情」分頁與工作管理員內容仍在這個檔，用 before 插槽放回原位 -->
