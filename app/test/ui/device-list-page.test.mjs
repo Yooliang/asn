@@ -335,7 +335,8 @@ test('手機自動解除與存檔：活過來就解除、舊存檔相容、被�
   assert.match(js, /removed: devPrefs\.deviceRemoved, selfNode: info\.node, reports: acctSw\.reports/)
   assert.match(js, /filter\(g => !devPrefs\.deviceRemoved\.includes\(g\.node\)\)/)
   assert.match(js, /moveDevice\(acctOrderKeys\(\), key, dir, \{ selfNode: info\.node, visible: acctVisibleKeys\(\) \}\)/)
-  assert.match(js, /reorderDevice\(acctOrderKeys\(\), acctDrag\.key, acctDrag\.over, acctDrag\.after, \{ selfNode: info\.node \}\)/)
+  assert.match(js, /reorderDevice\(acctOrderKeys\(\), drag, over, after, \{ selfNode: info\.node \}\)/)
+  assert.match(js, /canStart: key => key !== info\.node && acctSw\.phase === 'pick'/)
 })
 
 test('安卓編譯：只動 ui 與 JS，沒有新增 Rust 呼叫給手機', () => {

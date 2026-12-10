@@ -39,11 +39,11 @@ test('#1763 C8b 零差異：元件逐字用原本的 class（電腦 dv-*、手�
   for (const cls of [...PHONE_CLASSES, ...DESK_CLASSES, 'dv-ibtns', 'note', 'm-fine', 'm-err', 'm-btn', 'm-btn-big']) assert.ok(has(part, cls), `元件要有原本的 ${cls}`)
 })
 
-test('#1763 C8b 接線：電腦殼一個 <asn-account-action>（split）、手機殼兩個（stack）；元件有註冊', () => {
+test('#1763 C8b 接線：電腦殼一個 <asn-account-action>（版面跟著面板）、手機殼兩個（stack）；元件有註冊', () => {
   assert.equal((panel.match(/<asn-account-action[\s>]/g) ?? []).length, 1)
   assert.equal((mhtml.match(/<asn-account-action[\s>]/g) ?? []).length, 2)
   // 電腦：接在帳號卡的 dev-extra 插槽、只在那台正在重新登入時畫；失敗用 alert；事件接回原本的 act
-  assert.match(panel, /<template #dev-extra="\{ b \}">\s*<asn-account-action v-if="b\.state === 'relogin' && reloginHere\(b\.node\)" layout="split" alert-on-fail :stage="st\.relogin\.stage" :ok="st\.relogin\.ok"/)
+  assert.match(panel, /<template #dev-extra="\{ b \}">\s*<asn-account-action v-if="b\.state === 'relogin' && reloginHere\(b\.node\)" :layout="accountLayout" alert-on-fail :stage="st\.relogin\.stage" :ok="st\.relogin\.ok"/)
   assert.match(panel, /@yes="act\('relogin-yes'\)" @no="act\('relogin-no'\)" @close="act\('relogin-close'\)"><\/asn-account-action>/)
   // 手機：安裝並登入（失敗用 alert）與登入 Codex（本來就不用 alert）各一個，條件與搬家前同
   const tags = mhtml.match(/<asn-account-action[\s\S]*?<\/asn-account-action>/g)

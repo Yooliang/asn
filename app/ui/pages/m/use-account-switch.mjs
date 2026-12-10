@@ -30,9 +30,10 @@ import {
 } from '../../lib/mobile/mobile-acct.mjs'
 import { acctErrorText } from '../../lib/account/acct-error.mjs'
 import {
-  dropSlot, moveDevice, deviceRowLine, pruneRemoved, removeDevice, reorderDevice, restoreDevice,
+  moveDevice, deviceRowLine, pruneRemoved, removeDevice, reorderDevice, restoreDevice,
   showDevice, visibleRows, canRemoveRow, canShowBackRow, DEVICE_TEXT
 } from '../../lib/device/device-order.mjs'
+import { createGripDrag } from '../../lib/device/device-grip.mjs'
 import { activeFriends } from '../../lib/partner/archive.mjs'
 import { isMergedAway, isNoticeFriend } from '../../lib/notice/notice.mjs'
 import { mobileAskApi, mobileSetupApi, openLink } from '../../lib/core/tauri.mjs'
@@ -397,21 +398,11 @@ export function useAccountSwitch({
     const acctOrderKeys = () => acctAllDevs.value.map(d => d.key)
     const acctVisibleKeys = () => acctDevs.value.map(d => d.key)
     function acctMove(key, dir) { devPrefs.deviceOrder = moveDevice(acctOrderKeys(), key, dir, { selfNode: info.node, visible: acctVisibleKeys() }) }
-    function gripDown(key, e) {
-      if (key === info.node || acctSw.phase !== 'pick') return
-      e.currentTarget?.setPointerCapture?.(e.pointerId)
-      acctDrag.key = key; acctDrag.over = ''; acctDrag.after = false
-    }
-    function gripMove(e) {
-      if (!acctDrag.key) return
-      const rows = [...document.querySelectorAll('.m-dv-row')].map(el => { const r = el.getBoundingClientRect(); return { key: el.dataset.dev, top: r.top, height: r.height } })
-      const s = dropSlot(rows, e.clientY)
-      acctDrag.over = s.target; acctDrag.after = s.after
-    }
-    function gripUp() {
-      if (acctDrag.key && acctDrag.over) devPrefs.deviceOrder = reorderDevice(acctOrderKeys(), acctDrag.key, acctDrag.over, acctDrag.after, { selfNode: info.node })
-      Object.assign(acctDrag, { key: '', over: '', after: false })
-    }
+    const { down: gripDown, move: gripMove, up: gripUp } = createGripDrag({
+      drag: acctDrag,
+      canStart: key => key !== info.node && acctSw.phase === 'pick',
+      reorder: (drag, over, after) => { devPrefs.deviceOrder = reorderDevice(acctOrderKeys(), drag, over, after, { selfNode: info.node }) },
+    })
     const gripKey = (key, e) => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); acctMove(key, e.key === 'ArrowUp' ? -1 : 1) } }
     const acctBackToPick = () => { acctSw.phase = 'pick' }
     const bindLate = v => { ({ pqDeviceName = pqDeviceName } = v) }
