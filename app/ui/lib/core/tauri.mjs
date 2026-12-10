@@ -264,6 +264,8 @@ export const makeRoomApi = (call = invoke, cmds = {}) => {
     attach: payload => call(attachCmd, { payload }),     // 在群組傳照片或檔案；Rust 端上傳後以本人簽章發言
   }
 }
+export const roomApi = makeRoomApi()
+export const mobileRoomApi = makeRoomApi(invoke, { readCmd: 'android_room_read', postCmd: 'android_room_post' })
 // 手機的「認得的電腦」：確認指紋、忘記。憑證與判斷都在 Rust（android.rs）
 export const makeKnownPeerApi = (call = invoke) => ({
   token: (action, node) => call('android_known_token', { action, node }),   // → 一次性憑證字串（action: confirm｜forget｜scan）

@@ -5,18 +5,18 @@ use crate::launch::live_process;
 
 const NOW: u64 = 1_800_000_000_000;
 
-fn p(pid: u32, ppid: u32, exe: &str) -> Proc {
+pub(super) fn p(pid: u32, ppid: u32, exe: &str) -> Proc {
     Proc { pid, ppid, name: exe.into() }
 }
 
 /// 假的作業系統：程序表、記憶體、建立時間都是寫死的；任何「動手」的方法都不該被呼叫
-struct FakeOs {
+pub(super) struct FakeOs {
     table: Vec<Proc>,
     mem: HashMap<u32, u64>,
     started: HashMap<u32, u64>,
     cmd: HashMap<u32, String>,
     /// 對照表認得的終端服務窗格（pid）
-    mux_known: Vec<u32>,
+    pub(super) mux_known: Vec<u32>,
 }
 
 impl Os for FakeOs {
@@ -46,11 +46,11 @@ impl Os for FakeOs {
     }
 }
 
-fn os(table: Vec<Proc>, mem: &[(u32, u64)], started: &[(u32, u64)]) -> FakeOs {
+pub(super) fn os(table: Vec<Proc>, mem: &[(u32, u64)], started: &[(u32, u64)]) -> FakeOs {
     FakeOs { table, mem: mem.iter().copied().collect(), started: started.iter().copied().collect(), cmd: HashMap::new(), mux_known: vec![] }
 }
 
-fn src(claude: Vec<Window>) -> Sources {
+pub(super) fn src(claude: Vec<Window>) -> Sources {
     Sources { claude, claude_ok: true, pi: vec![], procs: vec![], terms: vec![], partners: vec![], all_sessions: Some(vec![]), known: vec![], protected: vec![], own_pid: 0, now_ms: NOW }
 }
 

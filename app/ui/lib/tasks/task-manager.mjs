@@ -162,6 +162,7 @@ export const findFriend = (friends, selfNode, row) => {
  */
 export function stopPlan(row, ctx = {}) {
   const k = row?.kind
+  if (k === 'process' && row.by_asn === true) return { path: PATH.none, ok: false, reason: '這個程式不能從這裡停止' }
   if (VIEW_ONLY_WHY[k]) return { path: PATH.none, ok: false, reason: VIEW_ONLY_WHY[k] }
   if (k === 'terminal') {
     return row.by_asn === false ? { path: PATH.none, ok: false, reason: '這個終端窗格是你自己開的，不能從這裡停止' } : { path: PATH.term, ok: Boolean(row.term_id), reason: row.term_id ? '' : '找不到這個終端' }
@@ -211,7 +212,7 @@ const sourceText = r => {
     case 'acp': return 'ASN 內建'
     case 'resuming': case 'awaiting': return termText(r)
     case 'terminal': return r.by_asn === false ? '自己開的（已接手）' : 'ASN 開的終端'
-    case 'process': return SELF_OPENED
+    case 'process': return r.by_asn === true ? termText(r) : SELF_OPENED
     case 'mux': return 'ASN 的終端服務'
     case 'asn': return r.name === 'ASN' ? 'ASN 本體' : 'ASN 自己的視窗'
     default: return DASH
@@ -219,7 +220,7 @@ const sourceText = r => {
 }
 
 // 還沒被管理的終端（#1557）：自己開的 Claude／pi 視窗、自己開的前景程式。已接手的終端（terminal、by_asn:false）已經在管，不給
-export const canAdopt = r => r?.kind === 'process' || ((r?.kind === 'claude' || r?.kind === 'pi') && r.by_asn === false)
+export const canAdopt = r => (r?.kind === 'process' ? r.by_asn !== true : (r?.kind === 'claude' || r?.kind === 'pi') && r.by_asn === false)
 
 const nameText = r => (r.kind === 'terminal' ? `${engineText(r.engine)} 終端` : r.name)
 

@@ -7,7 +7,7 @@ import { isDeviceHidden, isDeviceOnline, pruneRemoved } from '../../ui/lib/devic
 import { buildDeviceTree } from '../../ui/lib/device/device-tree.mjs'
 import { acctDeviceTree } from '../../ui/lib/mobile/mobile-acct.mjs'
 import { REASON, launchEligibility } from '../../ui/lib/mobile/mobile-launch.mjs'
-import { CLOUD_CLOSED, OFFLINE_REASON, launchDisableReason }from '../../ui/lib/partner/partner-launch-ui.mjs'
+import { CLOUD_CLOSED, CLOUD_OFFLINE, OFFLINE_REASON, launchDeviceRows, launchDisableReason } from '../../ui/lib/partner/partner-launch-ui.mjs'
 import { pageTabs } from '../../ui/lib/roster/dims.mjs'
 
 const seen = new Date().toISOString()
@@ -74,4 +74,18 @@ test('#3147 開新夥伴的設備列：在線的雲端代理不寫離線（電�
   assert.equal(launchEligibility('cloud', { machines, loaded: true }).reason, REASON.offline, '前提')
   assert.equal(launchEligibility('cloud', { machines, loaded: true, cloudOnline: ['cloud'] }).reason, CLOUD_CLOSED)
   assert.equal(isDeviceOnline('cloud', [], { cloudOnline: ['cloud'] }), true)
+})
+
+test('#3337 開新夥伴的設備列：離線的雲端代理不叫人開機開 ASN，一般電腦照舊（電腦與手機）', async () => {
+  const gone = n => ({ online: false, presence: 'idle', offline_agents: [{ name: '舊夥伴', engine: 'claude', last_seen_at: seen, partner_id: `p_${String(n).repeat(20)}` }] })
+  const s = await snapshotOf([member('cloud-off', gone(1)), member('pc-off', { ...gone(2), machine: 'DESKTOP-1' })])
+  const listed = launchDeviceRows(s.friends, { selfNode: 'me', nodeOrder: s.nodeOrder, cloudOnline: s.cloudOnline }).map(d => d.key)
+  assert.deepEqual(listed, ['me', 'cloud-off', 'pc-off'], '前提：兩台都列在開新夥伴的清單上')
+  const ctx = { selfNode: 'me', partnerModels: [], remoteLaunchers: {}, friends: s.friends, asn: s.asn, cloudOnline: s.cloudOnline }
+  const machines = { 'cloud-off': { node: 'cloud-off', online: false }, 'pc-off': { node: 'pc-off', online: false } }
+  const phone = node => launchEligibility(node, { machines, loaded: true, friends: s.friends, cloudOnline: s.cloudOnline }).reason
+  assert.equal(launchDisableReason('cloud-off', ctx), CLOUD_OFFLINE)
+  assert.equal(phone('cloud-off'), CLOUD_OFFLINE)
+  assert.equal(launchDisableReason('pc-off', ctx), OFFLINE_REASON)
+  assert.equal(phone('pc-off'), REASON.offline)
 })

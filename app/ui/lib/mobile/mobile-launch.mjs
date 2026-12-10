@@ -1,6 +1,6 @@
 // 手機版「幫電腦開新夥伴」（遠端開視窗）的純邏輯：哪些電腦能開、為什麼不能、表單檢查、請求內容、進度文字、錯誤翻成中文。
 // 視窗開在那台電腦上，手機只是下指令（後台 relay 的 launch／launchers，要本人簽章）。node 與瀏覽器都能跑，不碰 DOM、不碰 Tauri。
-import { CLOUD_CLOSED, closedReasonOf, remoteModelRows, remoteTermProfile } from '../partner/partner-launch-ui.mjs'
+import { CLOUD_CLOSED, CLOUD_OFFLINE, closedReasonOf, remoteModelRows, remoteTermProfile } from '../partner/partner-launch-ui.mjs'
 import { isCloudAgentDevice } from '../device/presence.mjs'
 import { deviceFriends, isDeviceOnline, isDeviceRemoved } from '../device/device-order.mjs'
 import { deviceNameOf, unnamedLabelOf } from '../device/device-known.mjs'
@@ -36,7 +36,7 @@ export function launchEligibility(node, { machines = {}, loaded = false, signedI
   const m = machines[node]
   // 跟設備頁同一份在線判斷（#1830）；通知對話不算。在線的雲端代理後台的電腦設定列會說不在線（它沒有電腦版回報），以名單為準（#3147）
   const online = cloudOnline.includes(node) || (m ? m.online === true : isDeviceOnline(node, deviceFriends(friends)))
-  if (!online) return { ok: false, reason: REASON.offline }
+  if (!online) return { ok: false, reason: isCloudAgentDevice(node, friends, cloudOnline) ? CLOUD_OFFLINE : REASON.offline }
   const l = m?.launcher
   if (!l) return { ok: false, reason: isCloudAgentDevice(node, friends, cloudOnline) ? CLOUD_CLOSED : closedReasonOf(m, REASON.closed) }
   if (!remoteModelRows(l).length) return { ok: false, reason: REASON.noModel }
