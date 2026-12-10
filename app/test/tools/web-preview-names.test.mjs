@@ -14,7 +14,7 @@ import { buildPreview } from '../../../web/build.mjs'
 import { ADS_FILE, clearAds, clearAdsIn } from '../../../web/lib/ads.mjs'
 import { isVendorPath, listFiles, renameTree, scanTree } from '../../../web/lib/files.mjs'
 import { loadNameRules } from '../../../web/lib/local-names.mjs'
-import { GENERIC_FORBIDDEN, PREVIEW_LOGIN_LINK, findForbidden, renameText } from '../../../web/lib/names.mjs'
+import { GENERIC_FORBIDDEN, findForbidden, renameText } from '../../../web/lib/names.mjs'
 import { LINKS_JS, pageShimSource } from '../../../web/lib/page-shim.mjs'
 import { previewPage } from '../../../web/lib/pages.mjs'
 
@@ -36,12 +36,12 @@ const GENERIC_HITS = [
   ['本機路徑', String.raw`C:\Users\someone\x`], ['本機路徑', 'D:/projects/x'], ['本機路徑', '/home/someone/work'], ['本機路徑', '/Users/Someone/x'],
   ['信箱', 'a@b.example'], ['信箱', 'a@mail.test.org'],
   ['內網位址', '192.168.9.9'], ['內網位址', '10.1.2.3'], ['內網位址', '172.20.0.5'], ['內網位址', '127.1.2.3'],
-  ['站外網址', 'https://other.example.org/x'], ['站外網址', 'http://cdn.test.net/a.js'], ['站外網址', 'https://example.com.test.org/x'], ['站外網址', 'https://claude.com/other'],
+  ['站外網址', 'https://other.example.org/x'], ['站外網址', 'http://cdn.test.net/a.js'], ['站外網址', 'https://example.com.test.org/x'], ['站外網址', 'https://claude.com/preview-login'],
 ]
 // 不算違規
 const GENERIC_FINE = [
   'https://example.com', 'https://example.com/a?b=1', 'https://www.example.com/x', 'http://localhost:5050/', 'http://127.0.0.1:5050/x', 'http://www.w3.org/2000/svg',
-  'me@example.com', 'me@example.org', 'D:/work', String.raw`D:\work\demo`, '/home/user/x', '/Users/demo/x', 'x@1.2.3', '10.0.22631', PREVIEW_LOGIN_LINK,
+  'me@example.com', 'me@example.org', 'D:/work', String.raw`D:\work\demo`, '/home/user/x', '/Users/demo/x', 'x@1.2.3', '10.0.22631',
   '//example.com/x', 'a:/b', "'https:' + '//' + host",
 ]
 
@@ -51,7 +51,7 @@ test('通用檢查：每一類都抓得到；預留網域與示範路徑不擋',
   for (const { label, re } of GENERIC_FORBIDDEN) assert.ok(GENERIC_HITS.some(([l, s]) => l === label && re.test(s)), `${label} 的規則沒有樣本打得到：${re}`)
 })
 
-test('站外網址換成 https://example.com，語法不動；換完不再被擋；預留網域與假登入連結不動', () => {
+test('站外網址換成 https://example.com，語法不動；換完不再被擋；預留網域不動', () => {
   assert.equal(renameText(`url: 'https://other.example.org/x?a=1#b'`), `url: 'https://example.com'`)
   assert.equal(renameText('<a href="http://cdn.test.net/a.js">x</a>'), '<a href="https://example.com">x</a>')
   assert.equal(renameText('`https://cdn.test.net/${repo}/a`'), '`https://example.com${repo}/a`', '遇到 ${ 就停：不吃進程式碼的結構')
@@ -60,8 +60,6 @@ test('站外網址換成 https://example.com，語法不動；換完不再被擋
   for (const [label, s] of GENERIC_HITS.filter(([l]) => l === '站外網址')) assert.deepEqual(findForbidden(renameText(s)), [], `換完還有殘留（${label}）：${s}`)
   // 只換網址，不換路徑、信箱、內網位址：那些要人來看
   for (const [, s] of GENERIC_HITS.filter(([l]) => l !== '站外網址')) assert.notEqual(findForbidden(renameText(s)).length, 0, `應該仍然擋：${s}`)
-  // 假登入連結只放行那一條固定路徑，同網域的其他網址照樣算站外
-  assert.equal(renameText(`${PREVIEW_LOGIN_LINK}-x`), 'https://example.com')
 })
 
 test('本機換名表：沒有就只做通用檢查並印一行；有就換名、額外擋', async t => {

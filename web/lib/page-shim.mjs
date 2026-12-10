@@ -62,7 +62,7 @@ const skinJs = skins => `(() => {
 })();`
 
 // 走到要看的狀態：依序點按鈕、等畫面出現。結果寫在 <html data-preview>（ready／failed），檢查腳本看它
-const stepsJs = steps => `(() => {
+export const stepsJs = steps => `(() => {
   const STEPS = ${JSON.stringify(steps)};
   const root = document.documentElement;
   const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -78,6 +78,7 @@ const stepsJs = steps => `(() => {
   const run = async () => {
     if (!(await find('#app:not([v-cloak])'))) throw new Error('畫面沒有掛上');
     for (const s of STEPS) {
+      if ((s.below && window.innerWidth >= s.below) || (s.from && window.innerWidth < s.from)) continue;
       if (s.override) { window.__smokeOverride = { ...(window.__smokeOverride ?? {}), ...s.override }; continue }
       if (s.advance) { const now = Date.now.bind(Date); Date.now = () => now() + s.advance; continue }
       const el = await find(s.click ?? s.wait, s.text, !!s.click, s.within);

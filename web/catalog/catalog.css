@@ -18,16 +18,15 @@ h1 { margin: 0; font-size: 18px; }
 h3 { margin: 0; padding: 0 8px 2px; font-size: 12px; color: var(--dim); font-weight: 600; }
 .menu button { font: inherit; font-size: 14px; text-align: left; padding: 4px 10px 4px 16px; border: 0; border-radius: 6px; background: transparent; color: var(--ink); cursor: pointer; }
 .menu button:hover { background: var(--bg); }
-.menu button.gone { color: #a3adb9; }
 .menu .tag { margin-left: 6px; padding: 0 6px; border: 1px solid #d9a441; border-radius: 4px; font-size: 11px; color: #9a6a10; white-space: nowrap; }
 .menu button[aria-current="true"] .tag { border-color: #f1c97a; color: #f1c97a; }
 .menu button[aria-current="true"] { background: var(--on); color: #fff; }
-/* 舞台：只放一個畫面。電腦版滿版；手機版寬 390、高滿展示區、圓角、置中 */
-.stage { flex: 1; min-width: 0; display: flex; justify-content: center; padding: 16px; }
+/* 舞台：只放一個畫面。桌面滿版（看的人視窗再窄也維持左右兩欄，超出就橫向捲動）；手機是同一頁改窄、高滿展示區、圓角、置中 */
+.stage { flex: 1; min-width: 0; display: flex; padding: 16px; overflow-x: auto; }
 .frame { flex: 1; min-width: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
-.stage[data-device="phone"] .frame { flex: none; width: 392px; box-shadow: 0 6px 24px rgba(29, 39, 51, .12); }
+.stage[data-device="desk"] .frame { min-width: 660px; }
+.stage[data-device="phone"] .frame { flex: none; max-width: 100%; margin: 0 auto; box-shadow: 0 6px 24px rgba(29, 39, 51, .12); }
 .frame iframe { display: block; border: 0; width: 100%; height: 100%; }
-.none { margin: auto; padding: 40px 60px; border: 1px dashed var(--line); border-radius: 8px; color: var(--dim); }
 @media (max-width: 700px) {
   html, body { height: auto; }
   .top { padding: 8px 12px; }

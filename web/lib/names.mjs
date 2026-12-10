@@ -6,12 +6,8 @@
 
 // 預留給文件與測試的網域、本機、XML 命名空間：這幾個主機的網址不算站外
 const SAFE_HOSTS = String.raw`(?:[\w-]+\.)*example\.com|localhost|127\.0\.0\.1|www\.w3\.org`
-// 唯一的例外：預覽用的假登入連結。「重新登入」的畫面只收官方登入網域的網址（畫面自己會驗，不是官方網域整筆不顯示），
-// 假資料非用那個網域不可；所以只放行這一條固定路徑，同網域的其他網址照樣算站外。連結點下去一樣被擋（page-shim.mjs）
-export const PREVIEW_LOGIN_LINK = 'https://claude.com/preview-login'
-const PREVIEW_LOGIN_PATH = String.raw`claude\.com\/preview-login(?![\w-])`
 // 網址到空白、引號、括號、反斜線、$ 或 { 為止（不吃進程式碼的結構，換完語法照舊）
-const OFFSITE_URL_SOURCE = String.raw`https?:\/\/(?!(?:${SAFE_HOSTS})(?![\w-]|\.\w)|${PREVIEW_LOGIN_PATH})[^\s'"` + '`' + String.raw`<>(){}\[\]$\\,;|^]+`
+const OFFSITE_URL_SOURCE = String.raw`https?:\/\/(?!(?:${SAFE_HOSTS})(?![\w-]|\.\w))[^\s'"` + '`' + String.raw`<>(){}\[\]$\\,;|^]+`
 
 export const OFFSITE_REPLACEMENT = 'https://example.com'
 export const OFFSITE_URL = new RegExp(OFFSITE_URL_SOURCE, 'g')
