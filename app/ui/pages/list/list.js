@@ -33,7 +33,6 @@ import { AsnAvatar } from '../../lib/avatar/avatar-badge.mjs'
 import { GroupSheet } from '../../lib/rooms/group-sheet.mjs'
 import { AsnRoomAvatar } from '../../lib/avatar/room-avatar.mjs'
 import { isRoomChat, roomIdOf } from '../../lib/mobile/mobile-rooms.mjs'
-import { EMPTY_CHAT_TEXT } from '../../lib/mobile/mobile-ops.mjs'
 import { selfSeed, uploadAvatarFile } from '../../lib/avatar/avatar.mjs'
 import { currentAvatarStyle, loadAvatarStyle, setAvatarStyle } from '../../lib/avatar/avatar-style.mjs'
 import { sampleSeeds } from '../../lib/avatar/avatar-styles.mjs'
@@ -173,7 +172,7 @@ const app = createApp({
       setBridgeRemoteInput, setBridgeScreenWatch, setBridgeUnaddressed, takeoverBridge, panelGuide
     } = useTabsPrefs()
     const {
-      catSub, view, paneOnly, sideFolded, sideLocked, toggleDp, backToList, pickTop, pageSrc, swipe, swipeStart, swipeMove, swipeEnd, swipeStyle, pageDone, pageBroken,
+      catSub, view, paneOnly, sideFolded, sideLocked, toggleDp, backToList, pickTop, pageSrc, chatHint, swipe, swipeStart, swipeMove, swipeEnd, swipeStyle, pageDone, pageBroken,
       tabItems, mergedTabs, chatTabMenu, closeChatTabMenu, chatTabMenuPos, openChatTabMenu, tabPinLabel,
       menuCloseTab, menuCloseOther, menuCloseRight, menuCloseAll, hasIdleTabs, menuCloseIdle, menuTogglePin,
       chatTabMenuPanel, isChatTabPinned, deviceDrag, deviceDrop, clearDeviceDrag, onDeviceDragStart,
@@ -422,7 +421,7 @@ const app = createApp({
       narrow,
       narrowNotice,
       termOpSlotEl,
-      version: info.version, skin, lookNow, paneOnly, sideFolded, sideLocked, backToList, pickTop, NOTICE_TAB, EMPTY_CHAT_TEXT, swipe, swipeStart, swipeMove, swipeEnd, swipeStyle, NOTICE_CATS, NOTICE_CAT_ICON, NOTICE_CAT_LABEL, NOTICE_CHAT_LEAD, NOTICE_SCREEN_LABEL, noticeView, noticeShown, noticeAll, noticeUnreadN, noticeSelRow, goNotice,noticeTime, markAllNotices, openNoticeRow, accounts, accountLine, deviceMenu, deviceMenuPos, openDeviceMenu, closeDeviceMenu, deviceMenuSwitch, deviceAcct, deviceAcctView, deviceAcctTitleText, closeDeviceAcct, deviceAcctSubmit, DEVICE_CONFIRM_NOTE, DEVICE_CLOSE_NOTE, voice, voiceCfg, ttsVoices, sttSt, sttText, voiceMsg, saveVoice, installFromSettings, AUTO_CHOICES, AUTO_LABEL, STT_LANGS, STT_LANG_LABEL, STT_MODELS, STT_MODEL_LABEL,
+      version: info.version, skin, lookNow, paneOnly, sideFolded, sideLocked, backToList, pickTop, NOTICE_TAB, chatHint, swipe, swipeStart, swipeMove, swipeEnd, swipeStyle, NOTICE_CATS, NOTICE_CAT_ICON, NOTICE_CAT_LABEL, NOTICE_CHAT_LEAD, NOTICE_SCREEN_LABEL, noticeView, noticeShown, noticeAll, noticeUnreadN, noticeSelRow, goNotice,noticeTime, markAllNotices, openNoticeRow, accounts, accountLine, deviceMenu, deviceMenuPos, openDeviceMenu, closeDeviceMenu, deviceMenuSwitch, deviceAcct, deviceAcctView, deviceAcctTitleText, closeDeviceAcct, deviceAcctSubmit, DEVICE_CONFIRM_NOTE, DEVICE_CLOSE_NOTE, voice, voiceCfg, ttsVoices, sttSt, sttText, voiceMsg, saveVoice, installFromSettings, AUTO_CHOICES, AUTO_LABEL, STT_LANGS, STT_LANG_LABEL, STT_MODELS, STT_MODEL_LABEL,
       upd, autoCheck, checkUpdate, installUpdate, updateNoticeText, progressText, progressPct,
       reloginBar, LOGIN_NOT_SAVED_TEXT, LOGIN_NOT_SAVED_ACTION, LOGIN_NOT_SAVED_DISMISS, dismissNotSaved, dismissReloginBar, goLogin, rosterFail, retryRoster, sysAlert, retrySysAlert, partnerSync, retryPartnerSync, localNotices, localConfirm, dismissLocalNotice, askLocalNotice, cancelLocalNotice, confirmLocalNotice, roomsNote, refreshRooms,
       frame, FRAMES, FRAME_LABEL, setFrame, closeTo, CLOSE_CHOICES, CLOSE_LABEL, setCloseTo, trayOk, autostart, setAutostart, RESIZE_DIRS, resizeFrom, avMenu,
@@ -504,7 +503,7 @@ async function restoreOpenSession(r) {
     const saved = withoutNoticeTabs(r.tabs)   // 舊存檔裡的「通知」對話分頁一律不還原（通知只在「通知」分頁看）
     const tabs = orderTabs([...saved, ...ui.tabs.filter(id => !saved.includes(id))], ui.pinnedChat)
     ui.tabs = tabs
-    if (!ui.active || !tabs.includes(ui.active)) ui.active = (tabs.includes(r.active) ? r.active : '') || tabs.at(-1) || ''
+    if (!ui.active || !tabs.includes(ui.active)) ui.active = (tabs.includes(r.active) ? r.active : '') || (tabs.includes(savedMe.lastChat) ? savedMe.lastChat : '') || tabs.at(-1) || ''
     rooms = tabs.filter(isRoomChat)
     for (const id of rooms) openedRooms.add(id)   // 群組分頁要持續讀新訊息（不經 openRoomChat：它會把主視窗拉到前面）
     for (const id of tabs) if (!isPanelTab(id)) pushLog(id)

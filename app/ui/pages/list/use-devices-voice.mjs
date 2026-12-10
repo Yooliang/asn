@@ -9,7 +9,8 @@ import { autoFoldSide, sideAutoFolded, toggleCollapsed } from '../../lib/roster/
 import { narrowShell } from '../../lib/roster/narrow-shell.mjs'
 import { createNarrowSwipe, narrowSwipeShift, narrowSwipeState } from '../../lib/roster/narrow-swipe.mjs'
 import { FOURTH_CHECK_MS, narrowFourthLabel } from '../../lib/roster/narrow-fourth.mjs'
-import { createNarrowChatTab } from '../../lib/roster/narrow-chat-tab.mjs'
+import { chatTabHint, createNarrowChatTab } from '../../lib/roster/narrow-chat-tab.mjs'
+import { normalizeLastChat } from '../../lib/mobile/mobile-ops.mjs'
 import { FOURTH_SLOT } from '../../lib/mobile/mobile.mjs'
 import {
   chatTabSameZone, closeAllChatTabs, closeIdleChatTabs, idleTabIds, withCallState, dropInsertBefore,
@@ -18,7 +19,7 @@ import {
 import { termIdOf } from '../../lib/term/term-chat.mjs'
 import { plainMessage } from '../../lib/notice/plain-errors.mjs'
 import { authApi, cliLoginApi, invoke, linkApi, voiceApi, transport } from '../../lib/core/tauri.mjs'
-import { shellPorts as shellApi } from '../../shells/current-shell.mjs'
+import { shellPorts as shellApi, windowPorts as windowApi } from '../../shells/current-shell.mjs'
 import { cliInstalled } from '../../lib/partner/partner.mjs'
 import { submenuNext } from '../../lib/roster/menu-place.mjs'
 import { NOTICE_TAB, isNoticeFriend } from '../../lib/notice/notice.mjs'
@@ -37,10 +38,10 @@ import { createUsageUi } from '../../lib/account/usage.mjs'
 import { normalizeCfg, sttStatusText } from '../../lib/voice/voice-prefs.mjs'
 import { reactive, ref, computed, watch, onBeforeUnmount } from './boot.mjs'
 import {
-  autoCheck, autostart, closeTo, devPrefs, frame, info, notifyPrefs, showNowPlaying, skin, trayOk
+  autoCheck, autostart, closeTo, devPrefs, frame, info, meStore, notifyPrefs, savedMe, showNowPlaying, skin, trayOk
 } from './startup-prefs.mjs'
 import {
-  asnMap, cloudOnline, conn, core, dims, friends,friendsAct, narrowBack, narrowFourth, narrowFourthSt, narrowSetSt, nodeFacts, nodeNames, nodeOrder, pane, rosterReady,
+  asnMap, cloudOnline, conn, core, dims, friends,friendsAct, hub, narrowBack, narrowFourth, narrowFourthSt, narrowSetSt, nodeFacts, nodeNames, nodeOrder, pane, rosterReady,
   tabFriend, ui, win
 } from './core-roster.mjs'
 import {
@@ -85,13 +86,19 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     // 不然名單窗格被隱藏，點了看不到變化。並排或名單在前時，點分頁就只是換分頁（和以前一樣）
     const fourthViewing = computed(() => narrowFourthSt.viewing && paneOnly.value === 'list')
     const fourthLabel = computed(() => (paneOnly.value === '' ? null : narrowFourthLabel(narrowFourthSt.fourth, narrowSetSt)))
+    const lastChat = ref(normalizeLastChat(savedMe.lastChat))
     const chatTab = createNarrowChatTab({
       column: () => paneOnly.value, active: () => ui.active, tabs: () => ui.tabs, tab: () => tab.value, goTop,
       isChat: id => { const f = tabFriend(id); return !!f && !isNoticeFriend(f) && !isMergedAway(f) },
       openChat: id => void openChat(id), backToList,
+      memory: lastChat, save: id => void meStore.patch({ lastChat: id }).catch(e => console.warn('最後聊的對話沒存起來', e)),
+      visible: () => windowApi.mainVisible(),
     })
     watch(() => ui.active, chatTab.remember, { immediate: true })
     watch(paneOnly, chatTab.columnChanged)
+    watch(() => chatTab.target(), () => void chatTab.arrive())
+    window.addEventListener('focus', () => void chatTab.arrive())
+    const chatHint = computed(() => chatTabHint({ last: lastChat.value, rosterReady: rosterReady.value, offline: conn.value === 'off', rooms: hub.st }))
     const topShown = computed(() => (chatTab.showing() ? 'chats' : fourthViewing.value ? FOURTH_SLOT : topOf(tab.value)))
     const fourthPage = computed(() => narrowFourthSt.fourth?.page ?? null)
     const fourthBack = () => { narrowFourth.back() }
@@ -99,6 +106,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       if (paneOnly.value === '') goTop(key); else narrowFourth.whenIdle(() => pickNarrow(key))
     }
     const pickNarrow = key => {
+      if (key !== 'chats') chatTab.cancel()
       if (key === FOURTH_SLOT && narrowFourth.holds()) {
         if (paneOnly.value === 'chat') { backToList(); void narrowBack.whenSettled().then(narrowFourth.resume) } else narrowFourth.resume()
         return
@@ -392,5 +400,5 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       const missing = otherDeviceNodes().filter(k => !accounts.state.reports[k])
       if (missing.length) void accounts.loadReports(missing)
     }, { immediate: true })
-  return { catSub, view, paneOnly, sideFolded, sideLocked, toggleDp, backToList, pickTop, swipe, swipeStart, swipeMove, swipeEnd, swipeStyle, pageSrc, pageDone, pageBroken, tabItems, mergedTabs, chatTabMenu, closeChatTabMenu, chatTabMenuPos, openChatTabMenu, tabPinLabel, menuCloseTab, menuCloseOther, menuCloseRight, menuCloseAll, hasIdleTabs, menuCloseIdle, menuTogglePin, chatTabMenuPanel, isChatTabPinned, deviceDrag, deviceDrop, clearDeviceDrag, onDeviceDragStart, onDeviceDragOver, onDeviceDrop, onDeviceTabKey, onTabDragStart, onTabDragEnd, onTabDragOver, onTabDrop, tabDragClass, ttsVoices, sttSt, voiceMsg, sttText, refreshVoice, saveVoice, accounts, usage, agentInstall, reloginFlow, guideHidden, guideMsg, guideRowList, guideOnPartners, guideOnChats, guideReshowPartners, guideReshowChats, guideRechecking, guideRecheck, setGuideHidden, guideAct, guideSite, devicesOpen, deviceMenu, deviceMenuPos, deviceAcct, openDeviceMenu, closeDeviceMenu, openDeviceAcct, deviceMenuSwitch, deviceTree, otherDeviceNodes, fourthViewing, fourthLabel, topShown, fourthPage, fourthBack }
+  return { catSub, view, paneOnly, sideFolded, sideLocked, toggleDp, backToList, pickTop, chatHint, swipe, swipeStart, swipeMove, swipeEnd, swipeStyle, pageSrc, pageDone, pageBroken, tabItems, mergedTabs, chatTabMenu, closeChatTabMenu, chatTabMenuPos, openChatTabMenu, tabPinLabel, menuCloseTab, menuCloseOther, menuCloseRight, menuCloseAll, hasIdleTabs, menuCloseIdle, menuTogglePin, chatTabMenuPanel, isChatTabPinned, deviceDrag, deviceDrop, clearDeviceDrag, onDeviceDragStart, onDeviceDragOver, onDeviceDrop, onDeviceTabKey, onTabDragStart, onTabDragEnd, onTabDragOver, onTabDrop, tabDragClass, ttsVoices, sttSt, voiceMsg, sttText, refreshVoice, saveVoice, accounts, usage, agentInstall, reloginFlow, guideHidden, guideMsg, guideRowList, guideOnPartners, guideOnChats, guideReshowPartners, guideReshowChats, guideRechecking, guideRecheck, setGuideHidden, guideAct, guideSite, devicesOpen, deviceMenu, deviceMenuPos, deviceAcct, openDeviceMenu, closeDeviceMenu, openDeviceAcct, deviceMenuSwitch, deviceTree, otherDeviceNodes, fourthViewing, fourthLabel, topShown, fourthPage, fourthBack }
 }
