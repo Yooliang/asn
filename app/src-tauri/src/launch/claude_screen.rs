@@ -648,6 +648,7 @@ mod unknown_menu_tests;
 
 mod phone;
 mod question;
+pub mod input;
 mod held;
 mod other_account;
 #[cfg(test)]

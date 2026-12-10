@@ -185,9 +185,15 @@ const UUID = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-
 // 第一行：[RELAY 來信] trust=<owner|member> from=<回信位址> to=<視窗> id=<信件id> engine=… reply=<yes|no>（舊信沒有 reply 欄位）
 // 第二行：寄件人：<可讀說明>
 // 第三行（只有 reply=yes）：【要回信】回信位址=<位址> 信件編號=<id>：…（值不含空白，遇空白或全形冒號結束）
+const WHOLE_PASTE = /^<pasted_content id="([0-9a-f]{4})">\r?\n([\s\S]*?)\r?\n<\/pasted_content id="\1">\s*$/
+
+export function unwrapPasted(text: string): string {
+  return WHOLE_PASTE.exec(text)?.[2]?.trimStart() ?? text
+}
+
 export function parseRelayHead(text: string): RelayHead | undefined {
   const s = String(text ?? '').replace(/^﻿/, '').trimStart()
-  const lines = s.split(/\r?\n/)
+  const lines = unwrapPasted(s).split(/\r?\n/)
   const first = lines[0] ?? ''
   if (!first.startsWith('[RELAY 來信]')) return undefined
   const trust = /\strust=(\S+)/.exec(first)?.[1] ?? ''

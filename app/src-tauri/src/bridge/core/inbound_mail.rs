@@ -1,5 +1,7 @@
 //! Core：處理一封收到的信（解析收件人、分流、扣住、退回）。
 use super::*;
+use super::typed_mail::Stage;
+use crate::launch::term::Typed;
 
 impl Core {
     pub async fn handle_mail(&mut self, m: Mail) {
@@ -9,6 +11,9 @@ impl Core {
     /// raw＝後端回的原始信件（交給本人時原樣保留時間、附件等欄位）；沒有就用解析後的欄位重組
     /// 回傳 Some(視窗名)＝這封信留在信箱沒處理（ASN 自己的視窗、視窗自己在收、轉交失敗），收信時拿來排除，免得占滿一頁
     pub async fn handle_mail_raw(&mut self, mut m: Mail, raw: Option<Value>) -> Option<String> {
+        if let Some(stage) = self.typed_book.stage(&m.id) {
+            return self.settle_typed(&m, stage).await;
+        }
         // 收件人直接寫夥伴代號（寄信位址也收代號）：認出的那位（要在名單上）一路留到送出；
         // 問引擎、查心跳、查同名、交付都用這一位，不再拿名字回頭找（同名時名字會對到名單上排第一的那位）。
         // 信上的收件字仍換成那位現在的視窗名，給送進視窗、通知、記錄用
@@ -194,7 +199,29 @@ impl Core {
         // 內文之前的全部（抬頭、說明行、延遲說明）另外留一份：內容不符的短版退路用它（見 short_fwd.rs）
         let pre_body = format!("{}\n{}{}{}", mail_head(&m, &self.engine_label_of(Some(&to))), mail::insert_await_line(mail::preamble_late_kind(&m, &pre_engine, late, self.held_auth.contains(&m.id)), await_at), if resend_note.is_empty() { String::new() } else { format!("{resend_note}\n") }, if note.is_empty() { String::new() } else { format!("{note}\n") });
         let text = self.with_path_line(format!("{pre_body}{body}"), Some(&to));
-        match self.deliver_at(&m.id, Some(&to), &target, &text) {
+        let mut typed = false;
+        let delivered = match self.type_owner_mail(&m, &to, &text).await {
+            Typed::Sent => {
+                typed = true;
+                self.record_typed(&m.id, Stage::Sent);
+                self.active.insert(to.clone(), self.now);
+                self.log.line(&format!("id={} typed into {target}", m.id));
+                Ok(())
+            }
+            Typed::Skipped(why) => {
+                if !why.is_empty() {
+                    self.log.line(&format!("id={} owner mail not typed: {why}", m.id));
+                }
+                self.deliver_at(&m.id, Some(&to), &target, &text)
+            }
+            Typed::Unsure(why) => {
+                self.log.line(&format!("id={} typed mail unconfirmed in {target}: {why}", m.id));
+                self.record_typed(&m.id, Stage::Unsure);
+                self.remove(&m.id);
+                return if self.tell_typing_unsure(&origin, &target).await { None } else { Some(target) };
+            }
+        };
+        match delivered {
             Ok(_) => {
                 self.log.line(&format!("handed id={} from={}/{} to={target}", m.id, m.from_node, from_agent));
                 self.note_if_notice(&m.id, &m.body, m.is_system_notice());
@@ -202,7 +229,7 @@ impl Core {
                     self.fwd_origin.clear();
                 }
                 self.fwd_origin.insert(m.id.clone().into(), origin.clone());
-                if !self.is_respond(Some(&to)) && self.via_worker(Some(&to)) {
+                if !typed && !self.is_respond(Some(&to)) && self.via_worker(Some(&to)) {
                     self.fwd_items.insert(m.id.clone().into(), HeldItem { mail: m.clone(), raw: raw.clone(), received_at: late.unwrap_or(self.now) });
                     self.rotate.short.note(&m.id, pre_body, body);
                 }
@@ -211,7 +238,7 @@ impl Core {
                 if no_mod_notice && !self.is_respond(Some(&to)) {
                     self.send_back(&origin, NO_MOD_NOTICE, None, Some(false)).await;
                 }
-                if self.is_respond(Some(&to)) {
+                if typed || self.is_respond(Some(&to)) {
                     self.on_sent(&m.id).await; // 交給自己的 worker＝已轉交：沿用既有的 ack／等回覆／逾時流程
                 }
             }
