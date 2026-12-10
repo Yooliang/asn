@@ -107,3 +107,73 @@ fn 對話內容引用同樣的字_底下有輸入框_不套用() {
         assert_eq!(other_account_screen(&quoted), None, "底下有輸入框就不是在等人選");
     }
 }
+
+#[test]
+fn 操作提示後面有提醒行_照樣認得() {
+    for (label, text) in [("第一層", menu()), ("第二層（記住）", confirm()), ("第二層（複製）", copy_confirm())] {
+        let with_note = format!("{}\n  Teammate @verify-0316 failed: This session belongs to another account, so nothing was sent.\n", text.trim_end());
+        assert_open(label, &with_note);
+        let three = format!("{}\n  a\n  b\n  c\n", text.trim_end());
+        assert_open(label, &three);
+        let four = format!("{}\n  a\n  b\n  c\n  d\n", text.trim_end());
+        assert_closed(label, &four);
+    }
+}
+
+#[test]
+fn 操作提示後面有輸入框_不認得() {
+    let rule = "────────────────────────────────";
+    for text in [menu(), confirm()] {
+        let quoted_with_note = format!("● 剛才畫面上是這樣：\n\n{}\n  提醒一行\n{rule}\n❯ \n{rule}\n", text.trim_end());
+        assert_closed("引用加輸入框", &quoted_with_note);
+        let prompt_only = format!("{}\n❯ 你好\n", text.trim_end());
+        assert_closed("提示列", &prompt_only);
+        let gt = format!("{}\n> 你好\n", text.trim_end());
+        assert_closed("大於符號", &gt);
+    }
+}
+
+#[test]
+fn 認不得的換帳號畫面_留最後_15_行_帳號遮成字母() {
+    use super::other_account_unseen;
+    let changed = menu().replace("Exit Claude Code", "Leave Claude Code");
+    let a = "user.a@example.com";
+    let b = "user.b@example.org";
+    let text = format!("{}\n", changed.replace("<email>", "X")).replacen("X", a, 1).replacen("X", b, 1).replace("X", a);
+    let lines = other_account_unseen(&text).expect("認不得但像換帳號畫面");
+    let joined = lines.join("\n");
+    assert!(!joined.contains("@example") && !joined.contains("user."), "帳號要遮掉：{joined}");
+    assert!(joined.contains("Started as    A") && joined.contains("Logged in as  B"), "{joined}");
+    assert!(lines.len() <= 15);
+    assert_eq!(other_account_unseen(&menu()), None, "逐字認得的不算認不得");
+}
+
+#[test]
+fn 認不得的換帳號畫面_對話裡提到或底下有輸入框_不算() {
+    use super::other_account_unseen;
+    let rule = "────────────────────────────────";
+    let chat = format!("● 我們在查 This session belongs to another account 那個選單\n\n{rule}\n❯ \n{rule}\n");
+    assert_eq!(other_account_unseen(&chat), None);
+    assert_eq!(other_account_unseen("● 好\n❯ \n"), None, "沒有標題也沒有 Started as");
+}
+
+#[test]
+fn 認不得的第二層確認畫面_也留畫面() {
+    use super::other_account_unseen;
+    for text in [confirm(), copy_confirm()] {
+        let changed = text.replace("Enter to confirm", "Press Enter to confirm");
+        assert!(other_account_unseen(&changed).is_some(), "第二層認不得也要留：\n{changed}");
+        assert_eq!(other_account_unseen(&text), None, "逐字認得的不算");
+    }
+}
+
+#[test]
+fn 記號只認行首_對話裡提到不算() {
+    use super::other_account_unseen;
+    let says = |line: &str| format!("● {line}\n\n  下一行\n");
+    for line in ["我看到 This session belongs to another account 這個選單", "裡面寫 Started as A", "它說 Continue this session as B", "也看到 Copy this session to C"] {
+        assert_eq!(other_account_unseen(&says(line)), None, "{line}");
+    }
+    let at_start = "  Started as    A\n  Logged in as  B\n";
+    assert!(other_account_unseen(at_start).is_some(), "行首開頭才算");
+}

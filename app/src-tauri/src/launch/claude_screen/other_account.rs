@@ -37,13 +37,20 @@ pub enum OtherAccountMenu {
     Copy,
 }
 
-/// 畫面最底下的（操作提示, 它上面的列）。最後一行（略過視窗名那條分隔線）必須是固定的操作提示，所以底下還有輸入框（對話內容引用同樣的字）不算
+const TRAILING_MAX: usize = 3;
+
 fn bottom(text: &str) -> Option<(&str, Vec<&str>)> {
     let mut lines: Vec<&str> = text.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
     while lines.last().is_some_and(|l| is_rule(l)) {
         lines.pop();
     }
-    let footer = lines.pop()?;
+    let from = lines.len().saturating_sub(TRAILING_MAX + 1);
+    let at = (from..lines.len()).rev().find(|&i| lines[i] == FIRST_FOOTER || lines[i] == SECOND_FOOTER)?;
+    if lines[at + 1..].iter().any(|l| is_rule(l) || l.starts_with(CURSOR) || l.starts_with('>')) {
+        return None;
+    }
+    let footer = lines[at];
+    lines.truncate(at);
     Some((footer, lines))
 }
 
@@ -180,4 +187,39 @@ fn second_menu(lines: &[&str]) -> Option<OtherAccountMenu> {
     let started = rest.strip_prefix(&squash(REMEMBER_HEAD))?.strip_suffix(&format!("{}{account}.", squash(REMEMBER_MID)))?;
     let cursor = if c1 { 0 } else { 1 };
     (!started.is_empty()).then(|| OtherAccountMenu::Continue { cursor, started: started.to_string(), current: account.to_string() })
+}
+
+const UNSEEN_TAIL: usize = 15;
+const UNSEEN_MARKS: [&str; 4] = [FIRST_TITLE, "Started as", CONTINUE_TITLE, COPY_TITLE];
+
+fn mask_accounts(lines: &[&str]) -> Vec<String> {
+    let mut seen: Vec<String> = Vec::new();
+    let mut mask = |word: &str| -> String {
+        let core = word.trim_matches(|c: char| !(c.is_alphanumeric() || matches!(c, '@' | '.' | '_' | '-' | '+')));
+        let idx = match seen.iter().position(|s| s == core) {
+            Some(i) => i,
+            None => {
+                seen.push(core.to_string());
+                seen.len() - 1
+            }
+        };
+        word.replacen(core, &char::from(b'A' + (idx % 26) as u8).to_string(), 1)
+    };
+    lines
+        .iter()
+        .map(|l| l.split(' ').map(|w| if w.find('@').is_some_and(|i| i > 0) { mask(w) } else { w.to_string() }).collect::<Vec<_>>().join(" "))
+        .collect()
+}
+
+pub fn other_account_unseen(text: &str) -> Option<Vec<String>> {
+    if other_account_menu(text).is_some() {
+        return None;
+    }
+    let lines: Vec<&str> = text.lines().map(str::trim_end).filter(|l| !l.trim().is_empty()).collect();
+    let tail = &lines[lines.len().saturating_sub(UNSEEN_TAIL)..];
+    let at = tail.iter().rposition(|l| UNSEEN_MARKS.iter().any(|m| l.trim().starts_with(m)))?;
+    if tail[at + 1..].iter().any(|l| is_rule(l)) {
+        return None;
+    }
+    Some(mask_accounts(tail))
 }
