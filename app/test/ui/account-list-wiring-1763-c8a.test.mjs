@@ -9,7 +9,6 @@ import fs from 'node:fs'
 import { AsnAccountList } from '../../ui/parts/account-list.mjs'
 import { AsnAccountCard } from '../../ui/parts/account-card.mjs'
 import { SettingsPanel } from '../../ui/lib/settings/settings-panel.mjs'
-import { QUOTA_TEXT, quotaGuideFor } from '../../ui/lib/account/quota-readers.mjs'
 import { ROSTER_TEXT, accountDeviceRows, rosterView } from '../../ui/lib/account/account-roster.mjs'
 import { LOGIN_TEXT, VENDORS as LOGIN_VENDORS } from '../../ui/lib/mobile/mobile-device-login.mjs'
 import { mountComponent, assertNoEl } from '../helpers/render.mjs'
@@ -23,7 +22,7 @@ const has = (src, cls) => new RegExp(`(?<![\\w-])${cls}(?![\\w-])`).test(src)   
 const settle = async m => { for (let i = 0; i < 4; i++) { await new Promise(r => setTimeout(r, 0)); await m.nextTick() } }
 
 // 帳號清單自己的 class：搬進元件之後，只准出現在元件裡
-const LIST_CLASSES = ['dv-my', 'dv-my-v', 'dv-vh', 'dv-vicon', 'dv-vq', 'dv-guide', 'dv-lostnotes', 'dv-accts', 'm-dv-my', 'm-dv-my-v', 'm-dv-vh', 'm-dv-vi', 'm-dv-lostnotes', 'm-dv-accts']
+const LIST_CLASSES = ['dv-my', 'dv-my-v', 'dv-vh', 'dv-vicon', 'dv-lostnotes', 'dv-accts', 'm-dv-my', 'm-dv-my-v', 'm-dv-vh', 'm-dv-vi', 'm-dv-lostnotes', 'm-dv-accts']
 // 不屬於這一張、留在殼裡的：電腦帳號頁的版面與上方登入狀態、沒帳號時的提示；手機還沒登入 Codex 的那一列
 const STAY_DESK = ['dv-acctpage', 'dv-acctnotes', 'dv-none']
 const STAY_PHONE = ['m-dv-logins', 'm-dv-loginrow', 'm-dv-devname']
@@ -49,16 +48,14 @@ test('#1763 C8a 零差異：元件逐字用原本的 class（電腦 dv-*、手�
 test('#1763 C8a 接線：兩個殼各只剩一個 <asn-account-list>（含 card 插槽、裡面是帳號卡），元件有註冊', () => {
   assert.equal((panel.match(/<asn-account-list[\s>]/g) ?? []).length, 1)
   assert.equal((mhtml.match(/<asn-account-list[\s>]/g) ?? []).length, 1)
-  // 電腦：版面照殼的 ATTRS（accountLayout＝split）；沒有帳號、也沒有額度讀取器時退回「讀不到」提示（v-if／v-else 接在元件標籤上）
-  assert.match(panel, /<asn-account-list v-if="st\.myAccounts \|\| st\.quotaReaders" :layout="accountLayout"/)
+  // 電腦：版面照殼的 ATTRS（accountLayout＝split）；沒有帳號列表時退回「讀不到」提示（v-if／v-else 接在元件標籤上）
+  assert.match(panel, /<asn-account-list v-if="st\.myAccounts" :layout="accountLayout"/)
   assert.match(panel, /<\/asn-account-list>\s*<small class="dv-none" v-else>\{\{ ROSTER_TEXT\.noList \}\}<\/small>/)
-  assert.match(panel, /:vendors="vendorSections\(st\.myAccounts, st\.quotaReaders\)"/)
-  assert.match(panel, /:guide-of="key => quotaGuideFor\(key, st\.quotaReaders\)"/)
+  assert.match(panel, /:vendors="st\.myAccounts\.vendors"/)
   assert.match(panel, /:notices="loginNotices"/)
-  assert.match(panel, /<asn-account-list[\s\S]*?<template #card="\{ vendor: v, acct: a \}">\s*<asn-account-card /)   // 標籤的屬性裡有箭頭函式（guide-of），不能用 [^>]* 掃
-  // 手機：傳 stack；沒有額度指引
+  assert.match(panel, /<asn-account-list[\s\S]*?<template #card="\{ vendor: v, acct: a \}">\s*<asn-account-card /)
+  // 手機：傳 stack
   assert.match(mhtml, /<asn-account-list v-if="acctSw\.tab === 'accounts' && acctMy" layout="stack" :title="acctMy\.title" :empty="acctMy\.empty" :notices="acctLoginNotices" :vendors="acctMy\.vendors">/)
-  assert.ok(!/<asn-account-list[^>]*guide-of/.test(mhtml), '手機不傳額度指引')
   assert.match(mhtml, /<asn-account-list[^>]*>\s*<template #card="\{ vendor: v, acct: a \}">\s*<asn-account-card /)
   // 註冊
   assert.match(PANEL, /import \{ AsnAccountList \} from '\.\.\/\.\.\/parts\/account-list\.mjs'/)
@@ -76,7 +73,7 @@ test('#1763 C8a 沒搬的仍在殼裡：登入狀態與沒帳號提示在電腦�
   const deskList = /<asn-account-list[\s\S]*?<\/asn-account-list>/.exec(panel)[0]
   assert.ok(!deskList.includes('dv-acctnotes'), '電腦上方的登入狀態在元件外面')
   // 處理函式與資料還在各殼（只是接進元件的 props／插槽）
-  for (const fn of ['vendorSections', 'quotaGuideFor', 'loginNotices', 'devRows', 'pickMenu', 'pressDev', 'loginLostOf', 'rowResult', 'reloginHere', 'pressShareYes']) assert.ok(panel.includes(fn), `settings-panel.mjs 還在用 ${fn}`)
+  for (const fn of ['loginNotices', 'devRows', 'pickMenu', 'pressDev', 'loginLostOf', 'rowResult', 'reloginHere', 'pressShareYes']) assert.ok(panel.includes(fn), `settings-panel.mjs 還在用 ${fn}`)
   for (const fn of ['acctMy', 'acctLoginNotices', 'acctDevRows', 'acctLoginLostOf', 'acctRowResult', 'acctDevPress', 'acctReloginPress', 'acctLoginTargets', 'acctLoginPress']) assert.ok(mhtml.includes(fn), `m.html 還在用 ${fn}`)
   // 廠牌圖示改由元件引入：殼裡沒有人再用的 vendorIcon／vendorIconSvg 一起拿掉（avatar 等別處的圖示不受影響）
   assert.ok(!/vendorIcon/.test(panel) && !/vendorIconSvg/.test(mhtml) && !/vendorIconSvg/.test(MJS), '殼裡沒有只為這一塊留下的廠牌圖示接線')
@@ -115,27 +112,15 @@ test('電腦殼（真的掛載）：帳號頁的「我的帳號」整塊是元�
   } finally { m.unmount() }
 })
 
-test('電腦殼（真的掛載）：額度指引由殼傳 quotaGuideFor 進元件；沒開額度上報的 Grok 補一個空區段；沒帳號列表但有額度讀取器時整塊仍在，aria-label 用額度那邊的標題', async () => {
-  const m = mountDesk({ myAccounts: null, quotaReaders: READERS() })
-  try {
-    await settle(m)
-    const sec = m.find('section.dv-my')
-    assert.ok(sec, '沒有帳號列表、有額度讀取器：整塊仍畫')
-    assert.equal(sec.getAttribute('aria-label'), QUOTA_TEXT.accountsTitle)
-    assert.deepEqual(m.findAll('.dv-my-v').map(s => s.getAttribute('data-vendor')), ['grok'])
-    assert.equal(m.find('.dv-vq .dv-guide').textContent, quotaGuideFor('grok', READERS()))
-    assert.equal(m.findAll('.dv-accts > *').length, 0)
-    assert.equal(sec.firstElementChild.className, 'dv-my-v', '沒有 myAccounts 時沒有空清單句')
-  } finally { m.unmount() }
-})
-
-test('電腦殼（真的掛載）：沒有帳號列表、也沒有額度讀取器：整塊不畫，寫「讀不到」提示；有列表但一個帳號都沒有：寫空清單句', async () => {
-  const none = mountDesk({ myAccounts: null })
-  try {
-    await settle(none)
-    assertNoEl(none, '.dv-my')
-    assert.equal(none.find('.dv-none').textContent, ROSTER_TEXT.noList)
-  } finally { none.unmount() }
+test('電腦殼（真的掛載）：沒有帳號列表：整塊不畫，寫「讀不到」提示（有沒有額度讀取器都一樣）；有列表但一個帳號都沒有：寫空清單句', async () => {
+  for (const state of [{ myAccounts: null }, { myAccounts: null, quotaReaders: READERS() }]) {
+    const none = mountDesk(state)
+    try {
+      await settle(none)
+      assertNoEl(none, '.dv-my')
+      assert.equal(none.find('.dv-none').textContent, ROSTER_TEXT.noList)
+    } finally { none.unmount() }
+  }
   const empty = mountDesk({ myAccounts: rosterView({ now: iso(NOW), accounts: [] }, { nodeLabel: label, now: NOW }) })
   try {
     await settle(empty)

@@ -237,7 +237,7 @@ mod desktop {
         assert_eq!((p.auto, p.done), (true, false));
         assert!(!AgentSetupPrefsDoc::default().remote_allow_install);
         let q = QuotaReadersDoc::default();
-        assert_eq!((q.grok, q.agy_usage, q.minimax.len(), q.extra_claude, q.extra_claude_refresh), (false, true, 0, false, false));
+        assert_eq!((q.grok_usage, q.agy_usage, q.minimax.len(), q.extra_claude_usage, q.extra_claude_refresh), (true, true, 0, true, false));
     }
 
     #[test]
@@ -458,7 +458,7 @@ mod desktop {
         let Ok(text) = std::fs::read_to_string(home.join(".asn").join("quota-readers.json")) else { return Settings::default() };
         let mut s: Settings = serde_json::from_str(text.trim_start_matches('\u{feff}')).unwrap_or_default();
         s.minimax = s.minimax.iter().filter_map(|e| crate::claude_accounts::normalize_email(e)).take(MAX_MINIMAX).collect();
-        s.extra_claude_refresh = s.extra_claude_refresh && s.extra_claude;
+        s.extra_claude_refresh = s.extra_claude_refresh && s.extra_claude_usage;
         s
     }
 
@@ -467,20 +467,19 @@ mod desktop {
         let mut cases: Vec<&str> = NON_OBJECT.to_vec();
         cases.extend([
             "{}",
-            r#"{"grok":true}"#,
-            r#"{"grok":"yes"}"#,
-            r#"{"grok":true,"agy_usage":"x"}"#,
+            r#"{"grok_usage":false}"#, r#"{"grok_usage":"yes"}"#,
+            r#"{"grok_usage":false,"agy_usage":"x"}"#,
             r#"{"agy":false}"#, r#"{"agy_usage":false}"#,
-            r#"{"grok":true,"minimax":"a"}"#,
-            r#"{"grok":true,"minimax":[1]}"#,
-            r#"{"grok":null}"#,
+            r#"{"grok_usage":false,"minimax":"a"}"#,
+            r#"{"grok_usage":false,"minimax":[1]}"#,
+            r#"{"grok_usage":null}"#,
             r#"{"minimax":["A@x.test","壞","b@x.test","c@x.test"]}"#,
             r#"{"minimax":["A@x.test","a@X.test"]}"#,
             r#"{"extra_claude_refresh":true}"#,
-            r#"{"extra_claude":true,"extra_claude_refresh":true}"#,
-            r#"{"extra_claude":false,"extra_claude_refresh":true,"grok":true}"#,
-            r#"{"grok":true,"agy":true,"minimax":["a@x.test"],"extra_claude":true,"extra_claude_refresh":true,"舊欄位":[1]}"#,
-            "\u{feff}{\"grok\":true}",
+            r#"{"extra_claude_usage":true,"extra_claude_refresh":true}"#,
+            r#"{"extra_claude_usage":false,"extra_claude_refresh":true,"grok_usage":false}"#,
+            r#"{"grok":false,"agy":true,"minimax":["a@x.test"],"extra_claude":false,"extra_claude_refresh":true,"舊欄位":[1]}"#,
+            "\u{feff}{\"grok_usage\":false}",
             "\u{feff}",
             r#"{"version":1,"agy":true}"#,
             r#"{"version":"x","agy":true}"#,
@@ -501,22 +500,23 @@ mod desktop {
     }
 
     #[test]
-    fn 讀額度設定_寫入保留不認得的欄位_型別不對整份全關_舊版讀得出同樣的值() {
+    fn 讀額度設定_寫入保留不認得的欄位_型別不對整份用預設_舊版讀得出同樣的值() {
         let home = tempfile::tempdir().unwrap();
         let dir = home.path().join(".asn");
-        put(&dir, "quota-readers.json", r#"{"grok":false,"minimax":["a@x.test"],"future":{"k":1}}"#);
+        put(&dir, "quota-readers.json", r#"{"grok_usage":false,"minimax":["a@x.test"],"future":{"k":1}}"#);
         set_source(home.path(), "agy", false).unwrap();
         let v = disk(&dir, "quota-readers.json");
         assert_eq!((v["agy_usage"].clone(), v["minimax"].clone(), v["future"].clone(), v["version"].clone()), (json!(false), json!(["a@x.test"]), json!({"k": 1}), json!(1)));
         assert_eq!(old_quota(home.path()), load_settings(home.path()));
         assert!(!load_settings(home.path()).agy_usage);
-        put(&dir, "quota-readers.json", r#"{"grok":"yes","agy_usage":false,"future":1}"#);
+        put(&dir, "quota-readers.json", r#"{"grok_usage":"yes","agy_usage":false,"future":1}"#);
         assert_eq!(load_settings(home.path()), Settings::default());
         set_source(home.path(), "grok", true).unwrap();
         let v = disk(&dir, "quota-readers.json");
-        assert_eq!((v["grok"].clone(), v["agy_usage"].clone(), v["future"].clone()), (json!(true), json!(true), json!(1)));
+        assert_eq!((v["grok_usage"].clone(), v["agy_usage"].clone(), v["future"].clone()), (json!(true), json!(true), json!(1)));
         assert!(files_with(&dir, ".bad-").is_empty());
         // 換新要先開讀取（原本的規則）
+        set_source(home.path(), "extra_claude", false).unwrap();
         assert_eq!(set_source(home.path(), "extra_claude_refresh", true), Err("要先打開讀取".to_string()));
     }
 

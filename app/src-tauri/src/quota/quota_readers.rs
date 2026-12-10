@@ -140,6 +140,9 @@ mod tests;
 #[path = "quota_readers/agy_tests.rs"]
 #[cfg(test)]
 mod agy_tests;
+#[path = "quota_readers/default_on_tests.rs"]
+#[cfg(test)]
+mod default_on_tests;
 
 #[path = "quota_readers/settings.rs"]
 mod settings;

@@ -12,14 +12,14 @@ pub(super) fn write_settings(home: &Path, text: &str) {
 #[test]
 fn settings_defaults() {
     let d = tempfile::tempdir().unwrap();
-    assert_eq!(load_settings(d.path()), Settings::default(), "沒有檔案就全關");
+    assert_eq!(load_settings(d.path()), Settings::default(), "沒有檔案就用預設");
     write_settings(d.path(), "不是 JSON");
-    assert_eq!(load_settings(d.path()), Settings::default(), "壞檔也全關");
-    write_settings(d.path(), r#"{"grok":"yes"}"#);
-    assert_eq!(load_settings(d.path()), Settings::default(), "型別不對也全關");
-    write_settings(d.path(), r#"{"grok":true}"#);
+    assert_eq!(load_settings(d.path()), Settings::default(), "壞檔用預設");
+    write_settings(d.path(), r#"{"grok_usage":"yes"}"#);
+    assert_eq!(load_settings(d.path()), Settings::default(), "型別不對用預設");
+    write_settings(d.path(), r#"{"grok_usage":false}"#);
     let s = load_settings(d.path());
-    assert!(s.grok && s.agy_usage && s.minimax.is_empty(), "只改有寫的那項");
+    assert!(!s.grok_usage && s.agy_usage && s.extra_claude_usage && s.minimax.is_empty(), "只改有寫的那項");
 }
 
 #[test]
@@ -32,13 +32,14 @@ fn settings_minimax_cleaned_and_capped() {
 #[tokio::test]
 async fn all_off_touches_nothing() {
     let d = tempfile::tempdir().unwrap();
+    write_settings(d.path(), r#"{"grok_usage":false,"agy_usage":false,"extra_claude_usage":false}"#);
     let mut gates = Gates::default();
     let lines = Mutex::new(vec![]);
     tick(d.path(), d.path(), &mut gates, &AgyEnv::default(), NOW, None, &|l| lines.lock().unwrap().push(l)).await;
     assert_eq!(gates.grok, Gate::default());
     assert_eq!(gates.agy, Gate::default());
     assert!(lines.lock().unwrap().is_empty());
-    assert!(!d.path().join(".asn").exists(), "全關時不建立任何檔案");
+    assert_eq!(std::fs::read_dir(d.path().join(".asn")).unwrap().count(), 1, "全關時不建立任何檔案");
 }
 
 /// 外層批次檔開內層，內層一直寫檔：逾時後檔案不再變大，才算整棵都收掉
@@ -212,7 +213,7 @@ fn store_drops_old_and_empty() {
 #[test]
 fn store_turned_off_stops_immediately() {
     let mut s = with_windows();
-    s.retain(&Settings::default());
+    s.retain(&Settings { grok_usage: false, ..Default::default() });
     assert!(s.grok_windows(NOW).is_empty() && s.minimax_rows(NOW).is_empty());
 }
 
@@ -279,10 +280,10 @@ fn cred_round_trip() {
 fn settings_round_trip_and_atomic() {
     let d = tempfile::tempdir().unwrap();
     set_source(d.path(), "grok", true).unwrap();
-    assert!(load_settings(d.path()).grok);
+    assert!(load_settings(d.path()).grok_usage);
     assert!(load_settings(d.path()).agy_usage, "只動那一項");
     set_source(d.path(), "grok", false).unwrap();
-    assert!(!load_settings(d.path()).grok);
+    assert!(!load_settings(d.path()).grok_usage);
     assert!(set_source(d.path(), "別的", true).is_err());
     let left: Vec<_> = std::fs::read_dir(d.path().join(".asn")).unwrap().map(|e| e.unwrap().file_name()).collect();
     assert_eq!(left, [std::ffi::OsString::from(FILE)], "沒有留下暫存檔");
@@ -298,10 +299,10 @@ fn key_format_checked() {
 }
 
 #[test]
-fn view_has_no_key_and_defaults_off() {
+fn view_has_no_key_and_defaults_on() {
     let d = tempfile::tempdir().unwrap();
     let v = view_with(d.path(), true, |_| panic!("沒有帳號不用查 key"));
-    assert_eq!(v["grok"], false);
+    assert_eq!(v["grok"], true);
     assert_eq!(v["agy"], true);
     assert_eq!(v["agy_account"], Value::Null);
     assert_eq!(v["minimax"], json!([]));
@@ -375,6 +376,7 @@ fn extra_claude_known_account_only_fills_missing_windows() {
 #[test]
 fn extra_claude_refresh_needs_read_on() {
     let d = tempfile::tempdir().unwrap();
+    set_source(d.path(), "extra_claude", false).unwrap();
     assert!(set_source(d.path(), "extra_claude_refresh", true).is_err());
     assert!(!load_settings(d.path()).extra_claude_refresh);
     set_source(d.path(), "extra_claude", true).unwrap();
@@ -382,15 +384,15 @@ fn extra_claude_refresh_needs_read_on() {
     assert!(load_settings(d.path()).extra_claude_refresh);
     set_source(d.path(), "extra_claude", false).unwrap();
     assert!(!load_settings(d.path()).extra_claude_refresh, "關讀取就連換新一起關");
-    write_settings(d.path(), r#"{"extra_claude_refresh":true}"#);
+    write_settings(d.path(), r#"{"extra_claude_usage":false,"extra_claude_refresh":true}"#);
     assert!(!load_settings(d.path()).extra_claude_refresh, "手改檔案也不能只開換新");
 }
 
 #[test]
-fn extra_claude_default_off_in_view() {
+fn extra_claude_default_on_refresh_off_in_view() {
     let d = tempfile::tempdir().unwrap();
     let v = view_with(d.path(), true, |_| true);
-    assert_eq!((v["extra_claude"].as_bool(), v["extra_claude_refresh"].as_bool()), (Some(false), Some(false)));
+    assert_eq!((v["extra_claude"].as_bool(), v["extra_claude_refresh"].as_bool()), (Some(true), Some(false)));
     assert_eq!(v["extra_claude_dirs"], json!([]));
 }
 

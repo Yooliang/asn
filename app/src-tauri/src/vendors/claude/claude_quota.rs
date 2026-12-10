@@ -16,7 +16,7 @@
 //! - 憑證只在這台電腦的記憶體裡用：不離開本機、不寫 log、不顯示、不進錯誤訊息；回報只有 email 與數字。
 //! - **目前登入的帳號只用現成的 access token，不做 refresh**：ASN 自己換新可能讓 Claude 視窗的登入失效。過期就標「登入過期」，
 //!   等使用者用那個帳號開 Claude、Claude 自己換新之後（憑證檔變了）自然恢復。本檔與 `claude_accounts::fetch_json` 沒有任何換新的呼叫（有靜態測試鎖住）。
-//!   （範圍只到「目前登入的帳號」：Claude 額外帳號 `claude_extra.rs` 是使用者另外開的功能、預設關閉，有它自己的換新流程，不在這裡。）
+//!   （範圍只到「目前登入的帳號」：Claude 額外帳號 `claude_extra.rs` 只讀使用者另外登入的帳號，有它自己的換新流程（預設關閉），不在這裡。）
 //! - 紅線：函式一律吃家目錄路徑參數；只有 Tauri 指令與背景迴圈會決定真實家目錄，測試不得呼叫它們。
 use crate::claude_accounts::{self, HttpFail, OrgInfo, Sub, SubLog};
 use crate::quota_core::iso_secs;

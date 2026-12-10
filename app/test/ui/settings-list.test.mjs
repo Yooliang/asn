@@ -82,7 +82,7 @@ const defaults = () => {
     { token: 'app.me-psm', startsWith: '空白', code: [['ui/pages/list/list.js', /reactive\(\{ psm: '', status: 'online'/]] },
     { token: 'known-login-ok', startsWith: '關', code: [['src-tauri/src/device/device_id.rs', /login_ok: false/]] },
     { token: 'acct-allow-switch', startsWith: '開', code: [['src-tauri/src/accounts/acct_remote.rs', /remote_allow_switch\.unwrap_or\(p\.remote_trust_own \|\| p\.remote_trust_signed\)/]] },
-    { token: 'quota-source', startsWith: 'Gemini 開、其他關', code: [['src-tauri/src/settings/docs.rs', /grok: false,\s*agy_usage: true,/]] },
+    { token: 'file.quota-readers.grok_usage', startsWith: '三個都開', code: [['src-tauri/src/settings/docs.rs', /grok_usage: true,\s*agy_usage: true,\s*minimax: Vec::new\(\),\s*extra_claude_usage: true,/]] },
     { token: 'quota-mm-add', includes: [`最多 ${rustConst(readFile('src-tauri/src/quota/quota_readers.rs'), 'MAX_MINIMAX')} 個`] },
     { token: 'launch-install-ask', includes: [`LAUNCH_INSTALL_BTN = ${LAUNCH_INSTALL_BTN}`] },
     { token: 'bridge-launch', startsWith: '程式預設關', code: [[BRIDGE, /impl Default for BridgeSettings[\s\S]*?\ballow_remote_launch: false/], ['src-tauri/src/shell/first_run.rs', /allow_remote_launch = true/]] },

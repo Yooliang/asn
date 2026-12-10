@@ -1,6 +1,6 @@
 // 「帳號清單」共用元件 AsnAccountList（#1763 C8a，U11）：電腦設定頁的帳號頁與手機的帳號頁用同一份，按廠牌分區畫帳號；畫面只搬不改。
-// 這支守元件本身：兩種版面（split＝電腦、stack＝手機）的根元素、class、標籤、屬性、順序，空清單句、登入失效條、額度指引、card 插槽與預設插槽的位置、版面填錯值當 split。
-// 資料一律用真函式算出來的形狀：rosterView（廠牌區段）、vendorSections／quotaGuideFor（額度指引）、loginLostNotices（登入失效條），不自己捏假物件。
+// 這支守元件本身：兩種版面（split＝電腦、stack＝手機）的根元素、class、標籤、屬性、順序，空清單句、登入失效條、card 插槽與預設插槽的位置、版面填錯值當 split。
+// 資料一律用真函式算出來的形狀：rosterView（廠牌區段）、loginLostNotices（登入失效條），不自己捏假物件。
 // 兩個殼的接線（真的掛載 SettingsPanel、用 m.html 裡真的那一段標籤）與「舊 class 放不回殼裡」的鎖在 account-list-wiring-1763-c8a.test.mjs。
 // 版面排出來的樣子（位置、大小、計算樣式）happy-dom 不排版，改由 PR 的真瀏覽器逐元素比對守。
 import { test } from 'node:test'
@@ -8,7 +8,6 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { AsnAccountList, ACCOUNT_LIST_LAYOUTS } from '../../ui/parts/account-list.mjs'
 import { LOGIN_LOST_TEXT, ROSTER_TEXT, loginLostNotices, rosterView } from '../../ui/lib/account/account-roster.mjs'
-import { quotaGuideFor, vendorSections } from '../../ui/lib/account/quota-readers.mjs'
 import { vendorIconSvg } from '../../ui/lib/roster/vendor-icons.mjs'
 import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 
@@ -24,10 +23,7 @@ const entry = (vendor, account, plan = 'max') => ({
 // 兩個廠牌：Claude 兩個帳號、Codex 一個帳號（rosterView 真的算出來的 { title, empty, vendors }）
 const MY = rosterView({ now: iso(NOW), accounts: [entry('claude', 'one@x.test'), entry('claude', 'two@x.test', 'pro'), entry('codex', 'c@x.test', 'plus')] }, { nodeLabel, now: NOW })
 const EMPTY_MY = rosterView({ now: iso(NOW), accounts: [] }, { nodeLabel, now: NOW })
-// 額度指引：Grok 沒開額度上報時，vendorSections 會補一個空的 Grok 區段
-const READERS_OFF = { grok: false, agy: false, minimax: [], minimaxSupported: false, status: { grok: '', agy: '' }, extra: false, extraRefresh: false, extraDirs: [] }
-const SECTIONS = vendorSections(MY, READERS_OFF)
-const guideOf = key => quotaGuideFor(key, READERS_OFF)
+const SECTIONS = [...MY.vendors, { key: 'grok', label: 'Grok', accounts: [] }]
 // 登入失效條：用真的 loginLostNotices，餵一台登入失效的設備列
 const NOTICES = loginLostNotices(MY.vendors, (vendor, a) => (vendor === 'claude' && a.account === 'one@x.test' ? [{ node: NODE, label: '家用機', self: true, loginFailed: true }] : []))
 
@@ -181,36 +177,6 @@ test('登入失效條：有項目才畫（電腦 ul.dv-lostnotes、手機 ul.m-d
   }
 })
 
-test('額度指引（只有電腦傳 guideOf）：有字的廠牌多一塊 div.dv-vq＞small.dv-guide，放在標頭與帳號清單之間；沒傳 guideOf 就不畫', async () => {
-  assert.deepEqual(SECTIONS.map(s => s.key), ['claude', 'codex', 'grok'], '前提：Grok 沒開額度上報，vendorSections 補了一個空區段')
-  const { slots } = makeSlots()
-  const m = await mountList({ layout: 'split', vendors: SECTIONS, title: MY.title, guideOf }, slots)
-  try {
-    const secs = m.findAll('.dv-my-v')
-    assert.deepEqual(secs.map(s => childTags(s)), [['header.dv-vh', 'ul.dv-accts'], ['header.dv-vh', 'ul.dv-accts'], ['header.dv-vh', 'div.dv-vq', 'ul.dv-accts']])
-    const guide = secs[2].querySelector('.dv-vq > small.dv-guide')
-    assert.equal(guide.textContent, quotaGuideFor('grok', READERS_OFF))
-    assert.equal(secs[2].querySelectorAll('.dv-accts > *').length, 0, '指引那個區段沒有帳號卡')
-    assert.equal(m.findAll('.dv-vq').length, 1, '其他廠牌沒有指引就不畫')
-  } finally { m.unmount() }
-  const bare = await mountList({ layout: 'split', vendors: SECTIONS, title: MY.title }, slots)
-  try { assert.equal(bare.findAll('.dv-vq').length, 0, '沒傳 guideOf：不畫指引'); assert.equal(bare.findAll('.dv-my-v').length, 3, '區段本身還是畫') } finally { bare.unmount() }
-})
-
-test('額度指引跟著有沒有傳 guideOf：電腦窄版（stack）有傳就畫；手機的殼不傳，畫面不變', async () => {
-  const { slots } = makeSlots()
-  const narrow = await mountList({ layout: 'stack', vendors: SECTIONS, title: MY.title, guideOf }, slots)
-  try {
-    assert.equal(narrow.findAll('.m-dv-my-v > .dv-vq > small.dv-guide').length, 1)
-    assert.ok(narrow.container.textContent.includes(quotaGuideFor('grok', READERS_OFF)))
-  } finally { narrow.unmount() }
-  const phone = await mountList({ layout: 'stack', vendors: SECTIONS, title: MY.title }, slots)
-  try {
-    assert.equal(phone.findAll('.dv-vq, .dv-guide').length, 0)
-    assert.equal(phone.findAll('.m-dv-my-v').length, 3)
-  } finally { phone.unmount() }
-})
-
 test('card 插槽：每個帳號呼叫一次，帶 { vendor: 廠牌區段, acct: 帳號 }，畫在那個廠牌的 ul 裡、順序照傳進來的（電腦與手機各一遍）', async () => {
   for (const [layout, ul, sec] of [['split', 'ul.dv-accts', '.dv-my-v'], ['stack', 'ul.m-dv-accts', '.m-dv-my-v']]) {
     const { slots, calls } = makeSlots()
@@ -225,9 +191,9 @@ test('card 插槽：每個帳號呼叫一次，帶 { vendor: 廠牌區段, acct:
   }
 })
 
-test('card 插槽：沒有帳號的廠牌區段（例如只有額度指引的 Grok）不呼叫插槽、清單是空的', async () => {
+test('card 插槽：沒有帳號的廠牌區段不呼叫插槽、清單是空的', async () => {
   const { slots, calls } = makeSlots()
-  const m = await mountList({ layout: 'split', vendors: SECTIONS, title: MY.title, guideOf }, slots)
+  const m = await mountList({ layout: 'split', vendors: SECTIONS, title: MY.title }, slots)
   try {
     assert.equal(calls.length, 3, '三個帳號，Grok 區段沒有')
     assert.equal(m.findAll('.dv-my-v')[2].querySelector('.dv-accts').children.length, 0)

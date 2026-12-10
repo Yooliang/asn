@@ -59,7 +59,6 @@ export const ITEM_NEEDS = build(
   group([], 'flag.AGENT_INSTALL_UI'),
   group([], 'relogin-ask', 'relogin-yes', 'relogin-no', 'relogin-close'),
   // 三、帳號
-  group(['quotaReader'], 'quota-source', 'file.quota-readers.grok', 'file.quota-readers.agy_usage','file.quota-readers.extra_claude'),
   group(['quotaReader'], 'quota-refresh', 'file.quota-readers.extra_claude_refresh'),
   group(['quotaReader'], 'quota-mm-add', 'quota-mm-remove', 'file.quota-readers.minimax'),
   group(['quotaReader'], 'quota-share', 'quota-unshare', 'quota-copy', 'quota-close', 'quota-cancel'),
@@ -137,6 +136,7 @@ export const ITEM_NEEDS = build(
   group([], 'file.local.asnNoticeDismissedBatch'),
   group([], 'file.onboard.done'),
   group([], 'file.settings.old_names'),
+  group(['quotaReader'], 'file.quota-readers.grok_usage', 'file.quota-readers.agy_usage', 'file.quota-readers.extra_claude_usage'),
   group(['hostAgents'], 'file.agent-setup-prefs.remote_allow_install'),
   group(['hostAgents'], 'file.pi-auto.auto', 'file.pi-auto.done'),
   group(['bridge'], 'file.bridge.enabled'),

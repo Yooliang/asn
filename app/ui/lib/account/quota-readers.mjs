@@ -1,4 +1,4 @@
-// 這台讀額度與查詢代碼（todo-next-193；#2111 ④ 起讀額度的開關在「設備 → 這台」）。設定頁的狀態與動作；純邏輯，node 測試可直接載入。
+// 這台讀額度與查詢代碼（todo-next-193；#2111 ④ 起在「設備 → 這台」）。設定頁的狀態與動作；純邏輯，node 測試可直接載入。
 // MiniMax key 只經過這裡交給 Rust 存進憑證管理員，不留在狀態裡，也不進設定頁快照。
 // 查詢代碼只在開的當下回一次：放在狀態裡顯示，使用者關掉或換一筆就清掉，之後讀不回來。
 
@@ -7,7 +7,6 @@ import { makeQuotaReadersApi } from '../core/tauri.mjs'
 
 export const QUOTA_TEXT = {
   title: '這台讀額度',
-  accountsTitle: '帳號',
   grok: '讀 Grok 額度',
   grokNote: '用這台電腦的 Grok 登入讀取。',
   agy: '讀 Gemini 額度',
@@ -83,30 +82,6 @@ export function normalizeReaders(v) {
 
 export const shareKey = (vendor, account) => `${vendor}\n${account}`
 
-/**
- * 帳號頁的引導句（#2111 ④）：這台沒開額度上報時，帳號卡改寫這一句，指到開關所在的「設備 → 這台」。
- * 目前只有 Grok 有可開的讀取開關（Gemini 的開關先藏起來，所以不指路）；沒開才有句子，開了回空字串。
- */
-export const QUOTA_GUIDE_VENDORS = { grok: 'Grok' }
-export const quotaGuide = name => `還沒開啟額度上報。到『設備 → 這台』打開『讀 ${name} 額度』，這裡就會顯示額度。`
-export function quotaGuideFor(vendor, readers) {
-  const name = QUOTA_GUIDE_VENDORS[vendor]
-  if (!name || !readers) return ''
-  return readers[vendor] === true ? '' : quotaGuide(name)
-}
-
-/**
- * 設定 → 帳號 要畫哪些服務區段。my＝帳號清單（可能還沒有）；readers＝額度讀取器。
- * 有帳號的服務照原本的順序；Grok 沒開額度上報時就算還沒有帳號，也補一個空區段，引導句才有地方寫。
- */
-export function vendorSections(my, readers) {
-  const out = [...(my?.vendors ?? [])]
-  for (const key of Object.keys(QUOTA_GUIDE_VENDORS)) {
-    if (quotaGuideFor(key, readers) && !out.some(v => v.key === key)) out.push({ key, label: QUOTA_GUIDE_VENDORS[key], accounts: [] })
-  }
-  return out
-}
-
 /** 帳號卡「⋯」選單的項目（電腦；手機沒有查詢代碼功能所以不放）：沒有代碼＝產生；已有代碼＝重新產生＋撤銷（撤銷用危險色）。刪除帳號走另一頁的既有流程，不放在這裡 */
 export const accountMenuItems = shared => (shared === true
   ? [{ key: 'share', label: QUOTA_TEXT.shareAgain }, { key: 'unshare', label: QUOTA_TEXT.shareRevoke, danger: true }]
@@ -121,7 +96,7 @@ export function shareConfirmOf(confirm, key) {
 
 export function createQuotaReaders({ invoke, reactive = x => x, onShareChanged = () => {}, clipboard = t => globalThis.navigator.clipboard.writeText(t), log = (...a) => console.info(...a) }) {
   const api = makeQuotaReadersApi(invoke)   // 指令名與參數形狀都在 lib/core/tauri.mjs 的出口（#2106 ⑬）
-  // msg＝讀額度設定（開關、MiniMax、自動換新）的訊息，只在「設備 → 這台 → 這台讀額度」顯示；
+  // msg＝讀額度設定（MiniMax、自動換新）的訊息，只在「設備 → 這台 → 這台讀額度」顯示；
   // shareMsg＝查詢代碼（產生、撤銷、複製）的訊息 { key, text }，顯示在帳號頁那張帳號卡上。兩邊各寫各的，不共用一個欄位
   const s = reactive({ ...EMPTY, busy: false, msg: '', shareMsg: null, code: null, copied: false, confirm: '' })
   const apply = v => { Object.assign(s, normalizeReaders(v)) }
@@ -192,7 +167,7 @@ export function createQuotaReaders({ invoke, reactive = x => x, onShareChanged =
   }
   const cancelConfirm = () => { s.confirm = '' }
   const closeCode = () => { s.code = null; s.copied = false }
-  return { state: s, load, setSource, setRefresh, addMinimax, removeMinimax, share, unshare, copyCode, closeCode, cancelConfirm }
+  return { state: s, load, setRefresh, addMinimax, removeMinimax, share, unshare, copyCode, closeCode, cancelConfirm }
 }
 
 /** 設定頁快照：沒有 key，只有帳號與有沒有存。 */
