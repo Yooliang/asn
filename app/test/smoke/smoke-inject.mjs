@@ -115,6 +115,7 @@ export const tableFor = scenario => {
     t.show_toast = null   // 新通知會跳右下角提示
     t.store_load = storeWithMe(t, DNOTICE_ME[scenario.state.dnotice])
   }
+  if (scenario.state.dnoticeDevices) t.relay_list = { members: MACCT_MEMBERS.two }
   if (scenario.state.mrelease) {
     const rows = v => [{ version: v, date: '', lines: [], platforms: ['官網', 'Play'] }]
     t.site_releases = []

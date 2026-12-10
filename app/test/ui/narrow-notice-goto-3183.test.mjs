@@ -4,9 +4,11 @@ import { readFileSync } from 'node:fs'
 import { createNarrowGoto } from '../../ui/lib/roster/narrow-goto.mjs'
 import { createNarrowFourth, narrowFourthState } from '../../ui/lib/roster/narrow-fourth.mjs'
 import { createNarrowBack } from '../../ui/lib/roster/narrow-back.mjs'
-import { guidePage } from '../../ui/lib/mobile/mobile-fourth.mjs'
+import { acctPage, guidePage } from '../../ui/lib/mobile/mobile-fourth.mjs'
 
-const chatOpen = readFileSync(new URL('../../ui/pages/list/chat-open.mjs', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+const read = name => readFileSync(new URL(`../../ui/pages/list/${name}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+const chatOpen = read('chat-open.mjs')
+const devicesVoice = read('use-devices-voice.mjs')
 
 function fakeHistory() {
   const entries = [null]
@@ -24,7 +26,7 @@ function fakeHistory() {
   return h
 }
 
-function rig({ narrow = true, column = 'list' } = {}) {
+function rig({ narrow = true, column = 'list', devices = [] } = {}) {
   const env = { column }
   const history = fakeHistory()
   const st = narrowFourthState()
@@ -37,6 +39,7 @@ function rig({ narrow = true, column = 'list' } = {}) {
   const goto = createNarrowGoto({
     column: col, back: () => back.back(), settled: () => back.whenSettled(), fourth, st, setSt,
     openWide: (kind, key) => calls.push(['wide', kind, key]), showNoticeTab: () => calls.push(['tab']), shown: async () => calls.push(['shown']),
+    hasDevice: node => devices.includes(node),
   })
   const settle = async p => { await history.flush(); await p; await history.flush() }
   return { env, history, st, setSt, calls, back, fourth, goto, settle }
@@ -116,8 +119,65 @@ test('_3183_接線_通知的去處與打開通知在窄版走名單欄', () => {
   t.goNotice({ page: 'acct', node: 'Q' })
   t.goNotice({ page: 'chat', friendId: 'f1' })
   t.openNoticeFromChat()
-  assert.deepEqual(t.calls, [['goto', 'setting', 'devices'], ['goto', 'setting', 'devices'], ['chat', 'f1'], ['noticeList']])
+  assert.deepEqual(t.calls, [['goto', 'setting', 'devices'], ['goto', 'setting', 'devices', 'Q'], ['chat', 'f1'], ['noticeList']])
   const w = wiring('')
   w.openNoticeFromChat()
   assert.deepEqual(w.calls, [['tab', 'notice'], ['row', 'n1']])
+})
+
+test('_3183_窄版去重新登入直接進那一台_返回先到設備列表再回通知頁', async () => {
+  const t = rig({ devices: ['Q'] })
+  await t.settle(t.goto.panel('setting', 'devices', 'Q'))
+  assert.deepEqual(t.calls, [])
+  assert.deepEqual(t.st.fourth.page, acctPage('Q'))
+  assert.equal(t.setSt.acctTab, 'devices')
+  t.fourth.back()
+  await t.history.flush()
+  assert.deepEqual(t.st.fourth.page, acctPage())
+  t.fourth.back()
+  await t.history.flush()
+  assert.equal(t.st.viewing, false)
+  assert.equal(t.st.fourth, null)
+})
+
+test('_3183_窄版停在對話或內頁開著時也能直接進那一台', async () => {
+  const t = rig({ devices: ['Q', 'R'] })
+  t.back.enter()
+  await t.settle(t.goto.panel('setting', 'devices', 'Q'))
+  assert.equal(t.env.column, 'list')
+  assert.deepEqual(t.st.fourth.page, acctPage('Q'))
+  await t.settle(t.goto.panel('setting', 'devices', 'R'))
+  assert.deepEqual(t.st.fourth.page, acctPage('R'))
+  t.fourth.back()
+  await t.history.flush()
+  assert.deepEqual(t.st.fourth.page, acctPage())
+})
+
+test('_3183_那一台不在清單裡就停在設備列表', async () => {
+  const t = rig({ devices: ['Q'] })
+  await t.settle(t.goto.panel('setting', 'devices', 'Z'))
+  assert.deepEqual(t.st.fourth.page, acctPage())
+  t.fourth.back()
+  await t.history.flush()
+  assert.equal(t.st.viewing, false)
+})
+
+test('_3183_寬版去重新登入照舊開設備頁_不帶哪一台', async () => {
+  const t = rig({ narrow: false, devices: ['Q'] })
+  await t.goto.panel('setting', 'devices', 'Q')
+  assert.deepEqual(t.calls, [['wide', 'setting', 'devices']])
+  assert.equal(t.st.fourth, null)
+})
+
+test('_3183_接線_引導卡安裝並登入走名單欄分流_清單由設備樹提供', async () => {
+  const source = devicesVoice.match(/^ {4}async function guideAct\(row\) \{[\s\S]*?^ {4}\}/m)[0]
+  const calls = []
+  const act = new Function('guideMsg', 'GUIDE_VENDORS', 'agentInstall', 'narrowGoto', 'openPanel', `${source}\nreturn guideAct`)(
+    { value: '' }, [{ key: 'claude' }], { ask: async () => calls.push(['ask']) },
+    { panel: async (...a) => calls.push(['goto', ...a]) }, async (...a) => calls.push(['panel', ...a]),
+  )
+  await act({ key: 'claude', action: 'install' })
+  assert.deepEqual(calls, [['ask'], ['goto', 'setting', 'devices']])
+  assert.match(devicesVoice, /setDeviceShown\(node => visibleRows\(deviceTree\.value\)\.some\(d => d\.key === node\)\)/)
+  assert.match(chatOpen, /hasDevice: node => deviceShownNow\(node\)/)
 })
