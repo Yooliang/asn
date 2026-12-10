@@ -139,6 +139,11 @@ test('localStorage 差異與背景底噪', () => {
   assert.deepEqual(dropNoise([c('local_windows', 1), c('relay_list', 1), c('relay_list', 1), c('relay_list', 1), c('x', 1)], [c('relay_list', 1)]), [c('relay_list', 1), c('x', 1)])
 })
 
+test('#3172 背景查主視窗看不看得到（main_visible）不算設定的效果，基準裡沒有它也一樣', () => {
+  const seen = { cmd: 'main_visible', args: {} }, real = { cmd: 'set_close_to', args: { to: 'tray' } }
+  assert.deepEqual(dropNoise([seen, real, seen, seen], []), [real])
+})
+
 test('預設值跟著寫：同一平台多個控制項的存檔裡值都一樣（或占過半）的欄位不算那個控制項的效果', () => {
   const p = (path, to) => ({ path, from: null, to })
   const e = (label, prefs) => ({ platform: 'desk', cat: 'look', kind: 'select', label, nth: 1, prefs })
