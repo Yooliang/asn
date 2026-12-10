@@ -3,4 +3,4 @@
 import { capsDesktop } from '../../shells/caps-desktop.mjs'
 import { transportsFor } from '../../shells/transports.mjs'
 
-export const { partnerOps: opsApi, launch: launchApi, models: modelsApi, site: siteApi, desktopOnly: { launchSetup: launchSetupApi } } = transportsFor(capsDesktop)
+export const { partnerOps: opsApi, launch: launchApi, models: modelsApi, site: siteApi, desktopOnly: { launchSetup: launchSetupApi, localTerm: localTermApi, partnerNotice: partnerNoticeApi } } = transportsFor(capsDesktop)

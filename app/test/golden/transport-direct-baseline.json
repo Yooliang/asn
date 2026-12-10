@@ -10,20 +10,7 @@
       "partnerAskOffer": 1
     },
     "pages/list/ads-terms.mjs": {
-      "(bare)": 2,
-      "autoResumeStatus": 2,
-      "partnerLaunchLocal": 1,
-      "partnerNotices": 1,
-      "partnerPermissionAnswer": 1,
-      "partnerPermissionChoose": 1,
-      "partnerPermissionPrompt": 1,
-      "termAdopt": 1,
-      "termAdoptCandidates": 2,
-      "termAdoptUnlock": 1,
-      "termAnswer": 1,
-      "termRead": 1,
-      "termSend": 1,
-      "termStop": 1
+      "(bare)": 2
     },
     "pages/list/buddy-menu.mjs": {
       "(bare)": 3,
