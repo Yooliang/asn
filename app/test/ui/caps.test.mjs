@@ -42,11 +42,10 @@ test('電腦與手機的能力互補（這幾個本來就一邊有一邊沒有�
   assert.ok(Object.values(capsWeb).every(v => v === false))
 })
 
-test('入口：panel.js 與 list.js 拿到的是同一張（電腦），m.js 拿到手機那張', () => {
+test('入口：panel.js 拿電腦那張、m.js 拿手機那張，list.js 依跑在哪個平台挑（current-shell）', () => {
   assert.match(src('pages/panel/panel.js'), /import \{ capsDesktop \} from '\.\.\/\.\.\/shells\/caps-desktop\.mjs'/)
   assert.match(src('pages/panel/panel.js'), /export const caps = capsDesktop\b/)
-  assert.match(src('pages/list/list.js'), /import \{ capsDesktop \} from '\.\.\/\.\.\/shells\/caps-desktop\.mjs'/)
-  assert.match(src('pages/list/list.js'), /export const caps = capsDesktop\b/)
+  assert.match(src('pages/list/list.js'), /export \{ caps \} from '\.\.\/\.\.\/shells\/current-shell\.mjs'/)
   assert.match(jsSource('ui/pages/m/m.js'), /import \{ capsAndroid \} from '\.\.\/\.\.\/shells\/caps-android\.mjs'/)
   assert.match(jsSource('ui/pages/m/m.js'), /export const caps = capsAndroid\b/)
 })

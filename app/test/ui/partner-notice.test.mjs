@@ -79,7 +79,7 @@ test('查失敗不影響下一輪，不會誤跳', async () => {
 
 test('守門：命令只接在本機畫面，截圖模式不輪詢', () => {
   const list = jsSource('ui/pages/list/list.js')
-  assert.match(list, /if \(!info\.shot\) createPartnerNoticePoller/)
+  assert.match(list, /if \(!info\.shot && partnerNoticeApi\) createPartnerNoticePoller/)
   const mobile = fs.readFileSync(path.join(here, '../..', 'ui', 'pages/m/m.js'), 'utf8')
   assert.ok(!mobile.includes('partner-notice') && !mobile.includes('partnerNotices'))
 })

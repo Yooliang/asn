@@ -156,9 +156,8 @@
     ]
   },
   "caps": {
-    "copies": 3,
+    "copies": 2,
     "files": [
-      "ui/pages/list/list.js",
       "ui/pages/m/m.js",
       "ui/pages/panel/panel.js"
     ]

@@ -142,7 +142,7 @@ test('電腦端分開模式：任何寬度都不重置（分開模式沒有窄�
 
 test('守門：電腦名單頁的 resize 監聽走 onDesktopResize（拿掉接線，跨門檻就不重置了）；別的檔案不叫 resizeState', () => {
   const roster = code(read('pages/list/core-roster.mjs'))
-  assert.match(roster, /window\.addEventListener\('resize', \(\) => onDesktopResize\(\{ win, pane, mode: ui\.mode \}, window\.innerWidth\)\)/)
+  assert.match(roster, /window\.addEventListener\('resize', \(\) => onDesktopResize\(\{ win, pane, mode: ui\.mode \}, viewWidth\(\)\)\)/)
   assert.match(roster, /import \{ narrowShell, onDesktopResize \} from '\.\.\/\.\.\/lib\/roster\/narrow-shell\.mjs'/)
   assert.ok(!/win\.width = window\.innerWidth/.test(roster), 'core-roster 不該自己寫寬度，走 onDesktopResize（單一出口）')
   for (const name of fs.readdirSync(path.join(UI, 'pages', 'list')).filter(n => /\.m?js$/.test(n) && n !== 'core-roster.mjs')) {
@@ -158,7 +158,9 @@ test('守門：名單頁的視窗寬度只有一個來源（core-roster 的 win�
     assert.ok(!/\bsinglePane\b/.test(text), `${name} 不該直接叫 singlePane，窄版一律走 lib/roster/narrow-shell.mjs 的 narrowShell`)
   }
   const roster = code(read('pages/list/core-roster.mjs'))
-  assert.match(roster, /export const win = reactive\(\{ width: window\.innerWidth \}\)/)
+  assert.match(roster, /const viewWidth = \(\) => \(isPhone \? Math\.min\(window\.innerWidth, SINGLE_PANE_BELOW - 1\) : window\.innerWidth\)/)
+  assert.match(roster, /export const win = reactive\(\{ width: viewWidth\(\) \}\)/)
+  assert.equal(roster.match(/window\.innerWidth/g).length, 2, 'core-roster 只在 viewWidth 裡讀 window.innerWidth')
   const voice = code(read('pages/list/use-devices-voice.mjs'))
   const open = code(read('pages/list/chat-open.mjs'))
   assert.match(voice, /narrowShell\(\{[^}]*width: win\.width/)
