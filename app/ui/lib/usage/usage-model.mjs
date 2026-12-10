@@ -9,31 +9,14 @@
 // #2731：「重新起算」（起算點存在後台）與「校準數字」（原名「重新計算」，請夥伴所在的電腦重讀對話記錄）是兩顆鈕；起算相關的畫面資料在 usage-since-view.mjs，操作的狀態機在 usage-since.mjs。
 
 import { USAGE_RECALC_TEXT, usageRecalcErrorText } from '../notice/plain-errors.mjs'
-import { CONTEXT_SHOW_PCT, CONTEXT_WARN_PCT, pctOf } from '../account/context-usage.mjs'   // pctOf：後台給的百分比（0～100 的有限數字才算，其餘當沒有）全專案只有這一份
+import { CONTEXT_SHOW_PCT, CONTEXT_WARN_PCT, isCompactHot, pctOf } from '../account/context-usage.mjs'   // pctOf：後台給的百分比（0～100 的有限數字才算，其餘當沒有）全專案只有這一份
 import { countOf, fmtCount } from './usage-format.mjs'
 import { sinceBar, sincePoint, sinceRows, sinceViewOf } from './usage-since-view.mjs'
 import { trimmed as nameOf } from '../core/value.mjs'
 
 export const USAGE_STALE_MS = 30 * 60 * 1000   // 暫定 30 分鐘；擁有者說可以調，只改這一個數字
 
-/**
- * 輪數＝已壓縮次數＋1：與 Rust 自動交接（bridge/compact.rs 的 round_of、compact/gauge.rs 的 call_ready）同一個規則——
- * 有可信讀數時「輪數 ≥ N 而且用量 ≥ 80%」就叫交接，所以已壓縮 N-1 次就是「第 N 輪」，用量再滿就會交接；設定頁也寫「壓縮過 N-1 次」。
- * Rust 與 JS 是兩個程式，沒辦法共用函式；test/ui/usage-model-2708.test.mjs 會讀 Rust 原始碼確認 round_of 仍是 count＋1，改了那邊這裡就紅。
- */
-export const compactRound = count => count + 1
-
-/**
- * 這位夥伴現在算不算「到了自動交接」：琥珀色的壓縮次數與手機抽屜的「請交接」共用這一個旗標，規則與 Rust 的 call_ready（compact/gauge.rs）一致：
- * - 有用量讀數（pct 是數字）：輪數（已壓縮次數＋1）≥ N 而且 pct ≥ 80 才算（Rust 的 Gauge::Pct）。用量低時輪數到了也不亮，免得白交接一次。
- * - 沒有讀數（pct 是 null）：只看已壓縮次數 ≥ N（Rust 的 Gauge::Missing）；注意這條的次數基準與上一條差一（沒讀數用次數、有讀數用輪數）。
- * Rust 還有 Gauge::Stale（有讀數、但比最近一次壓縮還舊，這一輪先不叫）：畫面端拿不到讀數的時間，無從對應，不處理。
- * count（已壓縮次數）或 limit（N）缺或 limit ≤ 0：一律不算。純函式。
- */
-export function isCompactHot(count, limit, pct) {
-  if (count === null || limit === null || !(limit > 0)) return false
-  return pct === null ? count >= limit : compactRound(count) >= limit && pct >= CONTEXT_WARN_PCT
-}
+export { compactRound, isCompactHot } from '../account/context-usage.mjs'
 
 // 畫面上的字（電腦與手機同一份）。條上只放圖示和數字，這些說明字只出現在停住提示（title）、明細浮層與手機抽屜
 export const USAGE_TEXT = Object.freeze({
