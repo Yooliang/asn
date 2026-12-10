@@ -3,9 +3,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { COUNT_CAP_TEXT, clockText, dayText, fmtCount, stampFull } from '../../ui/lib/usage/usage-format.mjs'
+import { COUNT_CAP_TEXT, clockText, dayText, formatTokenCount, stampFull } from '../../ui/lib/usage/usage-format.mjs'
 import { SINCE_CONFIRM_MS, SINCE_MIN_GAP_MS, buildSinceBody, createSinceFlow, runSince, sinceErrorKind } from '../../ui/lib/usage/usage-since.mjs'
-import { USAGE_TEXT, fmtTokens, usageView } from '../../ui/lib/usage/usage-model.mjs'
+import { USAGE_TEXT, usageView } from '../../ui/lib/usage/usage-model.mjs'
 import { USAGE_SINCE_TEXT } from '../../ui/lib/notice/plain-errors.mjs'
 import { usageOf } from '../../ui/lib/roster/roster.mjs'
 
@@ -18,17 +18,17 @@ const V = (u, o = {}) => usageView(F(u), { now: NOW, ...o })
 test('數字進位：不到 1 萬照寫；1 萬起「萬」；滿 1 萬萬換「億」；再滿一萬換「兆」；單位內小於 100 多一位小數、100 以上取整數、.0 不寫', () => {
   const cases = [[0, '0'], [9_876, '9,876'], [9_999, '9,999'], [10_000, '1 萬'], [12_340, '1.2 萬'], [10_500, '1.1 萬'], [99_000, '9.9 萬'], [100_000, '10 萬'], [1_234_567, '123 萬'], [1_680_000, '168 萬'], [37_770_000, '3,777 萬'],
     [100_000_000, '1 億'], [123_000_000, '1.2 億'], [1_230_000_000, '12.3 億'], [12_300_000_000, '123 億'], [1_234_000_000_000, '1.2 兆'], [123_456_000_000_000, '123 兆'], [1_234_000_000_000_000, '1,234 兆']]
-  for (const [n, want] of cases) assert.equal(fmtCount(n), want, String(n))
-  assert.equal(fmtCount(12_000_000_000), '120 億'); assert.equal(fmtCount(10_000_000), '1,000 萬', '一千萬還是「萬」，不是「0.1 億」')
+  for (const [n, want] of cases) assert.equal(formatTokenCount(n), want, String(n))
+  assert.equal(formatTokenCount(12_000_000_000), '120 億'); assert.equal(formatTokenCount(10_000_000), '1,000 萬', '一千萬還是「萬」，不是「0.1 億」')
 })
 
 test('數字進位邊界：四捨五入後滿一萬就換下一級（9,999.5 萬→1 億）、99.95 進位成 100、兆封頂「9,999 兆+」、負數／NaN／非數字／無限大回空字串', () => {
-  assert.equal(fmtCount(99_995_000), '1 億', '9,999.5 萬 進位成 1 億'); assert.equal(fmtCount(99_994_000), '9,999 萬'); assert.equal(fmtCount(99_999_999), '1 億')
-  assert.equal(fmtCount(999_500), '100 萬', '99.95 萬 進位成 100（取整數那一檔）'); assert.equal(fmtCount(999_400), '99.9 萬')
-  assert.equal(fmtCount(999_950_000_000), '1 兆', '9,999.5 億 進位成 1 兆'); assert.equal(fmtCount(999_940_000_000), '9,999 億'); assert.equal(fmtCount(9_999_500_000_000), '10 兆', '兆也是小於 100 多一位小數，四捨五入成 10')
-  assert.equal(fmtCount(9_999_400_000_000_000), '9,999 兆'); assert.equal(fmtCount(9_999_500_000_000_000), COUNT_CAP_TEXT); assert.equal(fmtCount(10 ** 16), COUNT_CAP_TEXT); assert.equal(fmtCount(1e30), '9,999 兆+')
-  for (const bad of [-1, -0.5, NaN, Infinity, -Infinity, null, undefined, '5', {}]) assert.equal(fmtCount(bad), '', String(bad))
-  assert.equal(fmtCount(9_999.9), '9,999', '小數先去尾'); assert.equal(fmtTokens, fmtCount, '條與明細用同一個寫法')
+  assert.equal(formatTokenCount(99_995_000), '1 億', '9,999.5 萬 進位成 1 億'); assert.equal(formatTokenCount(99_994_000), '9,999 萬'); assert.equal(formatTokenCount(99_999_999), '1 億')
+  assert.equal(formatTokenCount(999_500), '100 萬', '99.95 萬 進位成 100（取整數那一檔）'); assert.equal(formatTokenCount(999_400), '99.9 萬')
+  assert.equal(formatTokenCount(999_950_000_000), '1 兆', '9,999.5 億 進位成 1 兆'); assert.equal(formatTokenCount(999_940_000_000), '9,999 億'); assert.equal(formatTokenCount(9_999_500_000_000), '10 兆', '兆也是小於 100 多一位小數，四捨五入成 10')
+  assert.equal(formatTokenCount(9_999_400_000_000_000), '9,999 兆'); assert.equal(formatTokenCount(9_999_500_000_000_000), COUNT_CAP_TEXT); assert.equal(formatTokenCount(10 ** 16), COUNT_CAP_TEXT); assert.equal(formatTokenCount(1e30), '9,999 兆+')
+  for (const bad of [-1, -0.5, NaN, Infinity, -Infinity, null, undefined, '5', {}]) assert.equal(formatTokenCount(bad), '', String(bad))
+  assert.equal(formatTokenCount(9_999.9), '9,999', '小數先去尾')
 })
 
 test('日期寫法（只在明細裡，條上不寫日期）：「12/5 14:10」；跨年只寫日期；只有日期「11/20」', () => {

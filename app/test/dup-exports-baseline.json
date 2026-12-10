@@ -251,13 +251,6 @@
       "ui/lib/term/term-ask.mjs"
     ]
   },
-  "fmtTokens": {
-    "copies": 2,
-    "files": [
-      "ui/lib/account/usage.mjs",
-      "ui/lib/usage/usage-model.mjs"
-    ]
-  },
   "friends": {
     "copies": 2,
     "files": [

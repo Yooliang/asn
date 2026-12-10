@@ -3,7 +3,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { USAGE_STALE_MS, USAGE_TEXT, ageText, calcFailText, compactRound, ctxTone, fmtTokens, usageView } from '../../ui/lib/usage/usage-model.mjs'
+import { USAGE_STALE_MS, USAGE_TEXT, ageText, calcFailText, compactRound, ctxTone, usageView } from '../../ui/lib/usage/usage-model.mjs'
+import { formatTokenCount } from '../../ui/lib/usage/usage-format.mjs'
 import { runRecalc } from '../../ui/lib/usage/usage-recalc.mjs'
 import { USAGE_BAR_KEY, readUsageBar, writeUsageBar } from '../../ui/lib/usage/usage-pref.mjs'
 import { usageOf, buildFriends } from '../../ui/lib/roster/roster.mjs'
@@ -31,12 +32,12 @@ test('70％只定一次（#2773）：用量長條變黃的門檻就是名單小�
 })
 
 test('累積 token 寫法：1,680,000＝「168 萬」、不足一萬照原數、上億用「億」、沒有數字＝空字串', () => {
-  assert.equal(fmtTokens(1_680_000), '168 萬')
-  assert.equal(fmtTokens(37_770_000), '3,777 萬')
-  assert.equal(fmtTokens(9_876), '9,876')
-  assert.equal(fmtTokens(0), '0')
-  assert.match(fmtTokens(250_000_000), /億$/)
-  assert.equal(fmtTokens(null), ''); assert.equal(fmtTokens(-5), ''); assert.equal(fmtTokens('x'), '')
+  assert.equal(formatTokenCount(1_680_000), '168 萬')
+  assert.equal(formatTokenCount(37_770_000), '3,777 萬')
+  assert.equal(formatTokenCount(9_876), '9,876')
+  assert.equal(formatTokenCount(0), '0')
+  assert.match(formatTokenCount(250_000_000), /億$/)
+  assert.equal(formatTokenCount(null), ''); assert.equal(formatTokenCount(-5), ''); assert.equal(formatTokenCount('x'), '')
 })
 
 test('琥珀色（hot）與自動交接同一個規則：用量 91% 時，輪數＝已壓縮次數＋1 ≥ N 就到了（已壓縮 N-1 次起）；邊界 N-2 不亮、N-1 亮、N 亮；提示講請交接；沒有數字就沒有這一項、不放 0（用量條件與沒讀數的路徑見 usage-compact-hot-2728.test.mjs）', () => {
