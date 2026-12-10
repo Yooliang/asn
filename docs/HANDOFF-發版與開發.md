@@ -84,7 +84,7 @@
 - **真機驗證欠帳**：從 ASN 開新夥伴對話框選「經 pi」實開一次，看開出來的 pi 用的是不是選到的模型（我只用 `pi -p --provider deepseek --model deepseek-flash` 驗證了 pi 本身接受旗標，ASN 這條路沒點過）；額度接上後 Claude 狀態列有沒有照常顯示（Windows 用哪個 shell 跑狀態列我沒實測）；`~/.asn/agents.json` 的 Gemini審查 write_dirs 要擁有者改。
 - **A9（忙碌時連送兩則的佇列行為）**：只實測了 Grok（自己會排隊）；Claude、agy 測試台打不開，沒結果，#319 維持暫停。
 - **issue**：#374（電腦版設定頁顯示額度進度條）、#371／#372 等擁有者說要做才排、#373 工作機換手回 403。
-- **公開前清單 #326**：授權用 MIT（已進主線）；倉庫轉公開要擁有者明說；公開第一件事建分支保護（禁止強制推送與刪除）。
+- **公開前清單 #326**：授權用 MIT（已進主線；2026-12-08 已改為保留所有權利）；倉庫轉公開要擁有者明說；公開第一件事建分支保護（禁止強制推送與刪除）。
 
 ## 五、資料與位置速查
 - Supabase 專案 ref `etccgmkrosbzpltudlgt`，唯讀查詢：`cd supabase && npx supabase db query --linked --project-ref etccgmkrosbzpltudlgt "<SQL>"`（只看時間與狀態，不要選金鑰欄位、不要看信件內文）。
