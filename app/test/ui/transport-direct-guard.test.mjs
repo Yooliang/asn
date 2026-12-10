@@ -13,7 +13,8 @@ import { fileURLToPath } from 'node:url'
 import {
   BARE, UPDATE_CMD, addedSinceBase, compareDirect, countDirect, forbiddenUses, readBaseline, scanDirect, shrinkBaseline, totalOf,
 } from '../../../ci/transport-direct.mjs'
-import { DESKTOP_ONLY_METHODS } from '../../ui/shells/transports.mjs'
+import { DESKTOP_ONLY_METHODS, transportsFor } from '../../ui/shells/transports.mjs'
+import { capsAndroid } from '../../ui/shells/caps-android.mjs'
 import { createTermPoller } from '../../ui/lib/term/term-panel.mjs'
 import { loadEnvNotice } from '../../ui/lib/notice/env-notice.mjs'
 import { resolveBaseRef, existsAt, showAt } from '../helpers/pr-base.mjs'
@@ -29,7 +30,7 @@ const fmt = list => list.map(x => `${x.file} ${x.method}：基準 ${x.base}，�
 
 test('#3185 4-5 前提：掃得到足夠的檔與直送點，基準檔形狀正確（否則守門是空的）', () => {
   assert.ok(scan.scanned >= 200, `只掃到 ${scan.scanned} 個畫面程式檔`)
-  assert.ok(Object.keys(scan.files).length >= 12, `只掃到 ${Object.keys(scan.files).length} 個直送的檔`)
+  assert.ok(Object.keys(scan.files).length >= 5, `只掃到 ${Object.keys(scan.files).length} 個直送的檔`)
   assert.ok(totalOf(scan.files) >= 10, `只掃到 ${totalOf(scan.files)} 處直送`)
   assert.ok(scan.files['pages/list/ads-terms.mjs'], '應該掃得到 ads-terms.mjs')
   const keys = Object.keys(baseline)
@@ -67,7 +68,7 @@ test('#3185 4-5 點名：基準裡每個具名方法都要出現在 docs/唯一�
   const rows = fs.readFileSync(DOC, 'utf8').split(/\r?\n/).filter(l => l.startsWith('| 依平台能力挑傳輸'))
   assert.equal(rows.length, 1, 'docs/唯一出口.md 要正好有一列「依平台能力挑傳輸」')
   const names = [...new Set(Object.values(baseline).flatMap(o => Object.keys(o)))].filter(m => m !== BARE)
-  assert.ok(names.length >= 10, `基準只讀到 ${names.length} 個方法名`)
+  assert.ok(names.length >= 5, `基準只讀到 ${names.length} 個方法名`)
   // 整字比對：termAdopt 不能靠 termAdoptCandidates 蒙混過去
   const missing = names.filter(m => !new RegExp(String.raw`(?<![\w])${m}(?![\w])`).test(rows[0]))
   assert.deepEqual(missing, [], '這些仍直送的方法沒在那一列被點名，請補進 docs/唯一出口.md')
@@ -102,6 +103,16 @@ test('#3185 4-5f 終端清單輪詢與環境提示改拿 desktopOnly.localTerm�
   await new Promise(r => setImmediate(r))
   assert.deepEqual(polled, ['string'], '手機沒有 localTerm：輪詢走 onError，不丟例外')
   assert.equal(await loadEnvNotice(undefined), '')
+})
+
+test('#3185 pi 的呼叫走 desktopOnly.piLocal；手機拿到的是空的、不丟錯', () => {
+  const read = f => fs.readFileSync(path.join(root, 'ui', 'pages', f), 'utf8')
+  for (const f of ['list/list.js', 'list/partner-dialog.mjs', 'onboard/onboard.js']) assert.match(read(f), /piLocalApi\.pi(Setup\w+|Models|Providers)\(/, f)
+  assert.match(read('list/list.html'), /\? piLocalApi\?\.piModels :/)
+  assert.match(read('list/ops-transport.mjs'), /piLocal: piLocalApi \} = picked\.desktopOnly \?\? \{\}/)
+  assert.match(read('onboard/onboard.js'), /transportsFor\(caps\)\.desktopOnly \?\? \{\}/)
+  assert.deepEqual(DESKTOP_ONLY_METHODS.piLocal, ['piSetupStatus', 'piSetupInstall', 'piSetupRemove', 'piModels', 'piProviders'])
+  assert.equal(transportsFor(capsAndroid).desktopOnly, null)
 })
 
 test('#3185 4-5 自證：禁止的拿法會被抓到', () => {

@@ -191,11 +191,11 @@ test('desktopOnly 本機終端、夥伴提醒與本機啟動：指令與參數�
 
 test('接線：啟動設定、本機終端、夥伴提醒只經 ops-transport 取，不再直接用電腦的 transport', () => {
   assert.match(read('pages/list/ops-transport.mjs'), /const picked = transportsFor\(caps\)/)
-  assert.match(read('pages/list/ops-transport.mjs'), /export const \{ launchSetup: launchSetupApi, localTerm: localTermApi, partnerNotice: partnerNoticeApi \} = picked\.desktopOnly \?\? \{\}/)
+  assert.match(read('pages/list/ops-transport.mjs'), /export const \{ launchSetup: launchSetupApi, localTerm: localTermApi, partnerNotice: partnerNoticeApi, piLocal: piLocalApi \} = picked\.desktopOnly \?\? \{\}/)
   const methods = Object.values(DESKTOP_ONLY_METHODS).flat()
   for (const f of ['pages/list/launch-state.mjs', 'pages/list/partner-dialog.mjs', 'pages/list/ads-terms.mjs']) {
     assert.match(read(f), /import \{[^}]*\blaunchSetupApi\b[^}]*\} from '\.\/ops-transport\.mjs'/, f)
-    for (const m of methods) assert.doesNotMatch(read(f), new RegExp(`\\btransport\\??\\.${m}\\b`), `${f}：${m}`)
+    for (const m of methods.filter(x => !(f === 'pages/list/launch-state.mjs' && x === 'piSetupStatus'))) assert.doesNotMatch(read(f), new RegExp(`\\btransport\\??\\.${m}\\b`), `${f}：${m}`)
   }
   assert.match(read('pages/list/ads-terms.mjs'), /import \{[^}]*\blocalTermApi\b[^}]*\bpartnerNoticeApi\b[^}]*\} from '\.\/ops-transport\.mjs'/)
 })

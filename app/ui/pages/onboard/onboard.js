@@ -4,7 +4,9 @@ import { blockContextMenu } from '../../lib/core/nomenu.mjs'
 import { OnboardCard } from '../../lib/onboard/onboard-card.mjs'
 import { ConnectStep } from '../../lib/launch/connect-tools.mjs'
 import { ONBOARD_STORE, TEXT, markOnboarded, planOnboarding } from '../../lib/onboard/onboard.mjs'
-import { RESIZE_DIRS, authApi, claudeModApi, ctl, initFrame, invoke, linkApi, makeAgentSetupApi, resizeFrom, shellApi, store, transport } from '../../lib/core/tauri.mjs'
+import { RESIZE_DIRS, authApi, claudeModApi, ctl, initFrame, invoke, linkApi, makeAgentSetupApi, resizeFrom, shellApi, store } from '../../lib/core/tauri.mjs'
+import { caps } from '../../shells/current-shell.mjs'
+import { transportsFor } from '../../shells/transports.mjs'
 import { onboardErrorText } from '../../lib/notice/plain-errors.mjs'
 import { setDeviceNameOnboard } from '../../lib/device/device-rename.mjs'
 import { installUiLog } from '../../lib/core/ui-log.mjs'
@@ -12,6 +14,7 @@ import { installUiLog } from '../../lib/core/ui-log.mjs'
 installUiLog({ source: 'onboard' })
 
 const { createApp, ref } = Vue
+const { piLocal: piLocalApi } = transportsFor(caps).desktopOnly ?? {}
 await initFrame()
 const info = await shellApi.startupInfo()
 document.title = `Agent Sync Network Messenger (${info.version})`
@@ -28,8 +31,8 @@ const app = createApp({
     }
     // 第 3 步「連接你的 AI 工具」（#343）：名字都填好之後才出現；只有新用戶會走到這裡（舊用戶 plan.steps 是空的，直接進名單）
     const connectApi = {
-      piSetupStatus: () => transport.piSetupStatus(),
-      piInstall: () => transport.piSetupInstall(),
+      piSetupStatus: () => piLocalApi.piSetupStatus(),
+      piInstall: () => piLocalApi.piSetupInstall(),
       modInstall: () => claudeModApi.check(),
       piLogin: () => makeAgentSetupApi().cliLogin('pi'),
       openLink: url => linkApi.openLink(url),

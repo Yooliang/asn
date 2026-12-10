@@ -22,6 +22,7 @@ export const DESKTOP_ONLY_METHODS = Object.freeze({
   launchSetup: ['cliDetect', 'cliStatus', 'cliInstall', 'launchPrefsGet', 'launchPrefsSet', 'launchCwdCandidates', 'launchCwdBrowse', 'launchCwdRemove', 'partnerLaunchLocal'],
   localTerm: ['termAnswer', 'termSend', 'termRead', 'termStop', 'termAdopt', 'termAdoptCandidates', 'termAdoptUnlock', 'termList', 'termStatus', 'termEnvNotice'],
   partnerNotice: ['partnerNotices', 'partnerPermissionPrompt', 'partnerPermissionChoose', 'partnerPermissionAnswer', 'autoResumeStatus'],
+  piLocal: ['piSetupStatus', 'piSetupInstall', 'piSetupRemove', 'piModels', 'piProviders'],
 })
 
 /**
@@ -29,7 +30,7 @@ export const DESKTOP_ONLY_METHODS = Object.freeze({
  * 方法名與送出的指令一致。web 先留空：階段 6（#1751）才補。
  */
 export const DEFAULT_IMPLS = Object.freeze({
-  desktop: Object.freeze({ relay: desktopRelay, remoteView: remoteViewApi, remoteInput: remoteInputApi, partnerOps: desktopRelay, launch: desktopRelay, models: desktopRelay, site: siteApi, rooms: roomApi, desktopOnly:Object.freeze({ launchSetup: desktopRelay, localTerm: desktopRelay, partnerNotice: desktopRelay }) }),
+  desktop: Object.freeze({ relay: desktopRelay, remoteView: remoteViewApi, remoteInput: remoteInputApi, partnerOps: desktopRelay, launch: desktopRelay, models: desktopRelay, site: siteApi, rooms: roomApi, desktopOnly:Object.freeze({ launchSetup: desktopRelay, localTerm: desktopRelay, partnerNotice: desktopRelay, piLocal: desktopRelay }) }),
   phone: Object.freeze({ relay: mobileRelayApi, remoteView: mobileRemoteViewApi, remoteInput: mobileRemoteInputApi, partnerOps: mobileOpsApi, launch: mobileLaunchApi, models: mobileModelsApi, site: siteApi, rooms: mobileRoomApi }),
   web: null,
 })

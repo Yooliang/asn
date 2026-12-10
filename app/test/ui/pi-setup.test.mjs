@@ -99,7 +99,7 @@ test('接線：設定頁有區塊與四個指令；樞紐只在使用者按同�
   const panel = read('ui', 'lib', 'settings/settings-panel.mjs')
   for (const op of ['pi-setup-ask', 'pi-setup-install', 'pi-setup-cancel', 'pi-setup-remove']) assert.ok(panel.includes(`act('${op}'`), op)
   const hub = read('ui', 'pages/list/list.js')
-  const calls = [...hub.matchAll(/transport\.piSetupInstall\(\)/g)].length
+  const calls = [...hub.matchAll(/piLocalApi\.piSetupInstall\(\)/g)].length
   assert.equal(calls, 1, '安裝只從「同意並安裝」那個指令呼叫')
   const tauri = read('ui', 'lib', 'core/tauri.mjs')
   for (const c of ['pi_setup_status', 'pi_setup_install', 'pi_setup_remove']) assert.ok(tauri.includes(`'${c}'`), c)
