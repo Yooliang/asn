@@ -388,7 +388,9 @@ test('接線（讀原文）：m.js 把 nav／go／fourthNav 傳給 use-urls-shee
   assert.match(js, /urlsSheetView, openUrls, closeUrls, pickUrlsRow, URLS_TEXT, avOf,/, '回傳給 m.html')
   const tag = html.slice(html.indexOf('<chat-pane v-if="chatFriend"'), html.indexOf('</chat-pane>', html.indexOf('<chat-pane v-if="chatFriend"')))
   assert.match(tag, /ref="chatPaneEl"/); assert.match(tag, /@usage-open="openUsage" @urls-open="openUrls"/)
-  assert.doesNotMatch(html.slice(html.indexOf('<chat-pane v-if="noticeChat"')).split('</chat-pane>')[0], /urls-open/, '通知分頁不看終端，不接')
+  const notice = html.match(/<asn-notice-page\b[\s\S]*?<\/asn-notice-page>/)?.[0]
+  assert.ok(notice, '找得到通知頁')
+  assert.doesNotMatch(notice, /urls-open/, '通知分頁不看終端，不接')
   assert.match(sheetSrc, /go\(urlsNav\(\)\)/); assert.match(sheetSrc, /history\.back\(\)/)
   assert.match(sheetSrc, /watch\(\[urlsSheetView, \(\) => chatFriend\.value\?\.id\], \(\) => autoClose\(\)\)/, '來源沒了或換了對象都走同一個自動收起')
   assert.match(sheetSrc, /fourthNav\.whenSettled\(\)\.then\(\(\) => \{ autoWaiting = false; autoClose\(left - 1\) \}\)/, '導覽忙時等導覽結束再收（結束先清旗標再判斷下一輪），不用計時輪詢')

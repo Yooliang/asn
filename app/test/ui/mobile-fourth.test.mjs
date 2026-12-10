@@ -290,7 +290,9 @@ test('畫面接線：四個分頁在 pager 裡；內頁蓋在進來的那一格�
   // 通知分頁：通知對話（唯讀，沒有輸入列），永遠在（不再被內頁取代）
   const notice = html.slice(html.indexOf('<section class="m-pg m-chat m-notice"'), html.indexOf('</section>', html.indexOf('<section class="m-pg m-chat m-notice"')))
   assert.match(notice, /^<section class="m-pg m-chat m-notice" aria-label="通知">/, '通知分頁不會被內頁取代（沒有 v-if）')
-  assert.match(notice, /<chat-pane v-if="noticeChat" :friend="noticeChat"/); assert.doesNotMatch(notice, /@send|call-api|dict-api/)
+  assert.match(notice, /<asn-notice-page [^>]*:chat="noticeChat"/)
+  const page = fs.readFileSync(new URL('../../ui/parts/notice-page.mjs', import.meta.url), 'utf8')
+  assert.match(page, /<chat-pane v-if="chat" :friend="chat"/); assert.doesNotMatch(notice + page, /@send|call-api|dict-api/)
   assert.match(js, /const noticeShown = computed\(\(\) => nav\.tab === 'notice' && !nav\.sheet && !!noticeChat\.value\)/)
   assert.match(js, /window\.addEventListener\('popstate', e => \{[\s\S]*?fourthNav\.onPop\(e\.state\)/)
 })

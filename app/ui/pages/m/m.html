@@ -239,16 +239,8 @@
 
           <!-- 通知：「通知」對話（唯讀：沒有輸入列、沒有通話鈕、沒有上線狀態） -->
           <section class="m-pg m-chat m-notice" aria-label="通知">
-            <header class="m-head m-chathead">
-              <div class="m-head-tx"><div class="m-title">通知</div></div>
-            </header>
-            <asn-notice-list :rows="localNotices" @dismiss="dismissLocalNotice"></asn-notice-list>
-            <chat-pane v-if="noticeChat" :friend="noticeChat" :me="meForChat" :log="noticeLog" :friend-av="avOf(noticeChat)" :me-av="meAv"
-              :no-bar="true" :dp-mode="fixedLook.dpMode" :bubble="fixedLook.bubble" :toolbar="fixedLook.toolbar" win-mode="merged" :hide-busy-warn="true" :active="false" :enter-sends="false" :photo-api="photoApi" :hint-names="friends" :load-older="loadOlder"></chat-pane>
-            <div class="m-scroll" v-else-if="!localNotices.length"><div class="empty-list">還沒有通知。</div></div>
-            <ul class="m-notice-go" data-toast-anchor="foot" v-if="noticeGos.length" aria-label="待處理的通知">
-              <li v-for="r in noticeGos" :key="r.key"><span class="m-notice-go-tx">{{ r.title }}</span><button type="button" class="m-btn" @click="goNotice(r.go)">{{ r.go.label }}</button></li>
-            </ul>
+            <asn-notice-page :rows="localNotices" :chat="noticeChat" :me="meForChat" :log="noticeLog" :friend-av="noticeChat ? avOf(noticeChat) : ''" :me-av="meAv" :photo-api="photoApi" :hint-names="friends" :load-older="loadOlder" :gos="noticeGos" @dismiss="dismissLocalNotice" @go="goNotice"
+              :pane="{ noBar: true, dpMode: fixedLook.dpMode, bubble: fixedLook.bubble, toolbar: fixedLook.toolbar, winMode: 'merged', hideBusyWarn: true, active: false, enterSends: false }"></asn-notice-page>
           </section>
 
           <!-- 內頁（#461）：設備與帳號、設定的某一項、使用指引、開新夥伴。暫時佔用第四格（蓋在通知上，分頁字換成內頁的標題），跟其他頁一樣滑；切走後留著（內容不卸載），切回第四格就回到內頁，3 分鐘沒回來、或這段時間有新通知進來，第四格就變回通知（#1429） -->

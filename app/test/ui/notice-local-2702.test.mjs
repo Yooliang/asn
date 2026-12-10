@@ -344,8 +344,9 @@ test('_2702_守門_手機_頂端狀態列那行拿掉_通知分頁掛本機通�
   const html = read('ui/pages/m/m.html'), js = read('ui/pages/m/m.js'), boot = read('ui/pages/m/boot.mjs')
   assert.doesNotMatch(html + js + boot, /unnumberedText|UNNUMBERED_TIP|還沒登記好/)
   const sec = html.slice(html.indexOf('aria-label="通知"'), html.indexOf('<!-- 內頁（#461）'))
-  assert.match(sec, /<asn-notice-list :rows="localNotices" @dismiss="dismissLocalNotice">/)
+  assert.match(sec, /<asn-notice-page :rows="localNotices" [^>]*@dismiss="dismissLocalNotice"/)
   assert.match(js, /app\.component\('asn-notice-list', AsnNoticeList\)/)
+  assert.match(js, /app\.component\('asn-notice-page', AsnNoticePage\)/)
   assert.doesNotMatch(html + js + boot, /keyless|bridge_remove_keyless|bridge_fill_keyless/i, '舊內建通道只在電腦版')
 })
 test('_2702_守門_成功提示要等補好的人回到名單才說_按下去當下不說', () => {

@@ -301,7 +301,7 @@ test('#2604 結構：個人頁（手機版面）的「狀態、個人訊息、�
 })
 
 test('#2604 結構：通知頁底部的去處列是 foot 錨點', () => {
-  assert.match(read('pages/m/m.html'), /<ul class="m-notice-go" data-toast-anchor="foot"/)
+  assert.match(read('parts/notice-page.mjs'), /<ul class="m-notice-go" data-toast-anchor="foot"/)
 })
 
 test('#2604 結構：帳號頁底部的控制項是 foot 錨點——設備詳情的改名與移除（#2983 起詳情沒有「關閉」鈕）', () => {
