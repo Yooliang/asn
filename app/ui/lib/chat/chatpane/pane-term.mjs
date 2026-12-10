@@ -2,7 +2,7 @@
 // 從 chatpane.mjs 的 setup() 切出來的一段組合函式（#2479 清債，只搬不改）：照原順序被 setup() 呼叫，要用的東西由外面傳進來、做出來的東西回傳。
 import { hasSideCol } from '../../roster/merge.mjs'
 import { canOfferConsole, groupMenuItems, opsMenuItems, sameFriend } from '../actionbar.mjs'
-import { REMOTE_LABEL, REMOTE_TIP, askRemote, remoteEntry } from '../../term/term-remote.mjs'
+import { REMOTE_LABEL, REMOTE_TIP, askRemote, remoteEntry, useScreenGrant } from '../../term/term-remote.mjs'
 import { TYPING_ENDED_TEXT, createGrace } from '../../term/term-grace.mjs'
 import { INPUT_TEXT } from '../../term/term-remote-input.mjs'
 import { viewedIdsOf } from '../../term/term-viewed.mjs'
@@ -144,6 +144,8 @@ export function usePaneTerm({ props, emit, bar, say }) {
     const mSwitch = computed(() => props.noBar && canRemote.value)
     const mToggle = computed(() => mTermToggle(remoteShown.value))
     const showMsgs = () => { remoteOn.value = false }
+    useScreenGrant({ api: () => props.remoteViewApi, shown: remoteShown, friendId: () => props.friend?.id })
+    const onViewDenied = text => say({ key: 'remote:denied', text, tone: 'warn', priority: BAR_PRIORITY.remoteHint, seconds: 6, record: false })
     watch(remoteShown, on => { if (!on) { remoteBar.value = null; bar.withdraw('remote:view'); bar.withdraw('remote:input'); typingEndedNote.value = ''; graceView.cancel() } })
     onBeforeUnmount(() => graceView.cancel())   // 關掉分頁時寬限計時一起收掉，不留到期後才跑的回呼
     const showTerm = () => { remoteOn.value = true; remoteTyping.value = false }   // 每次切到終端都先只看；要打字由本人從輸入框送出才開始
@@ -183,6 +185,6 @@ export function usePaneTerm({ props, emit, bar, say }) {
       termViewName, termPartnerId, termEntryView, canTermView, stuckNoteText, termViewOn, termShown, canRemote,
       remoteOn, remoteShown, remoteTyping, remoteBar, rinEl, setRemoteBar, canRemoteInput,
       typingShown, paneTermShown, remoteLive, rvEl, typingEndedNote, inputPhase, onInputRefused,
-      mSwitch, mToggle, showMsgs, showTerm, termBar, toggleTerm, showWaiting, sideCol
+      mSwitch, mToggle, showMsgs, showTerm, termBar, toggleTerm, showWaiting, sideCol, onViewDenied
     }
 }

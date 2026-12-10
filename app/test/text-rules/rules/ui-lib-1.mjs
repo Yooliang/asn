@@ -191,8 +191,8 @@ export default {
     { op: 'notMatch', pat: /\.\.\.remoteViewApi/, why: '守門：手機頁不准直接用電腦版的 remoteViewApi（會跳過生物辨識）；只能用 mobileRemoteViewApi', from: 'mobile-term-view.test.mjs:231', msg: '不能整包展開電腦版的介面（會帶進電腦版的 start）' },
     { op: 'notMatch', pat: /start:\s*remoteInputApi\.start/, why: '守門：手機頁不准直接用電腦版的 remoteViewApi（會跳過生物辨識）；只能用 mobileRemoteViewApi', from: 'mobile-term-view.test.mjs:232', msg: '打字的發起也不能是電腦版的 start' },
     { op: 'notMatch', pat: /\.\.\.remoteInputApi/, why: '守門：手機頁不准直接用電腦版的 remoteViewApi（會跳過生物辨識）；只能用 mobileRemoteViewApi', from: 'mobile-term-view.test.mjs:233', msg: '不能整包展開電腦版的打字介面' },
-    { op: 'match', pat: /const r = await confirm\(\)\s+if \(typeof opts\?\.wanted === 'function' && !opts\.wanted\(\)\) throw [^\n]+\s+if \(r === 'ok'\) return api\.start\(toNode, partner, machine\)/, why: '守門：手機頁不准直接用電腦版的 remoteViewApi（會跳過生物辨識）；只能用 mobileRemoteViewApi', from: 'mobile-term-view.test.mjs:245', msg: '發起前一定先本人確認；確認回來時那一次已作廢就不送；ok 才送' },
-    { op: 'match', pat: /confirm = \(\) => confirmViewer\(\)/, why: '守門：手機頁不准直接用電腦版的 remoteViewApi（會跳過生物辨識）；只能用 mobileRemoteViewApi', from: 'mobile-term-view.test.mjs:246', msg: '預設的確認就是 PR③ 的 confirmViewer' },
+    { op: 'match', pat: /const r = await confirm\(challenge\)\s+if \(!wanted\(\)\) throw [^\n]+\s+if \(r === 'ok'\) return api\.startView\(toNode, partner, machine, challenge\)/, why: '守門：手機頁不准直接用電腦版的 remoteViewApi（會跳過生物辨識）；只能用 mobileRemoteViewApi', from: 'mobile-term-view.test.mjs:245', msg: '發起前一定先本人確認；確認回來時那一次已作廢就不送；ok 才送' },
+    { op: 'match', pat: /makeMobileRemoteViewApi\(\{ confirm = challenge => confirmWithToken\(challenge\)/, why: '守門：手機頁不准直接用電腦版的 remoteViewApi（會跳過生物辨識）；只能用 mobileRemoteViewApi', from: 'mobile-term-view.test.mjs:246', msg: '預設的確認是帶憑證的那一種' },
   ],
   'app/ui/lib/mobile/mobile.mjs': [
     { op: 'match', pat: /DEFAULT_PREFS = \{[^}]*push: true/, why: '設定頁（PR④）：開關接到 prefs.push 與同步；預設開；沒有 Firebase 整列不顯示', from: 'android-push.test.mjs:156', lf: true },
@@ -464,8 +464,8 @@ export default {
   ],
   'app/ui/lib/term/term-remote.mjs': [
     { op: 'match', pat: /emit\('started', \{ \.\.\.r, machine: props\.machine \|\| props\.node \}\)/, why: 'chatpane／RemoteView 把開始與結束交給手機畫面；開始時帶上那台的名字', from: 'mobile-known-peers.test.mjs:343', lf: true },
-    { op: 'match', pat: /emits: \['cancel', 'status', 'started', 'ended', 'screen'\]/, why: 'chatpane／RemoteView 把開始與結束交給手機畫面；開始時帶上那台的名字', from: 'mobile-known-peers.test.mjs:344', lf: true },
-    { op: 'match', pat: /if \(e\?\.code === 'cancel'\) \{ cleanup\(\); emit\('cancel'\); return \}/, why: 'mobileRemoteViewApi：每次發起都先本人確認；ok 才送 start，cancel／no_lock 什麼都不送', from: 'mobile-term-view.test.mjs:206' },
+    { op: 'match', pat: /emits: \['cancel', 'denied', 'status', 'started', 'ended', 'screen'\]/, why: 'chatpane／RemoteView 把開始與結束交給手機畫面；開始時帶上那台的名字', from: 'mobile-known-peers.test.mjs:344', lf: true },
+    { op: 'match', pat: /if \(e\?\.code === 'cancel'\) \{ cleanup\(\); emit\('denied', VIEW_NOT_VERIFIED\); emit\('cancel'\); return \}/, why: 'mobileRemoteViewApi：每次發起都先本人確認；ok 才送 start，cancel／no_lock 什麼都不送', from: 'mobile-term-view.test.mjs:206' },
     { op: 'match', pat: /const expire = \(\) => \{\s*if \(phase\.value === 'ended'\) return\s*gen\+\+; stop\(\); finish\(GRACE_ENDED_TEXT\); expired\.value = true/, why: '接線：RemoteView 到期當下 stop 並結束，重新看走原本的發起', from: 'term-grace.test.mjs:111', msg: '作廢發起中的、stop、寫下結束說明' },
     { op: 'match', pat: /restartable: expired\.value/, why: '接線：RemoteView 到期當下 stop 並結束，重新看走原本的發起', from: 'term-grace.test.mjs:112', msg: '狀態列拿到可重新開始的旗標' },
     { op: 'match', pat: /expired\.value = false\s*\n?\s*try \{/, why: '接線：RemoteView 到期當下 stop 並結束，重新看走原本的發起', from: 'term-grace.test.mjs:113', msg: '重新開始時清掉旗標' },

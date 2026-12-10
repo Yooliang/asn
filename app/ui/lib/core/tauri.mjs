@@ -295,7 +295,10 @@ export const makeAgentSetupApi = (call = invoke) => ({
 export const makeRemoteStartApi = (call = invoke) => ({
   available: node => call('term_view_remote_available', { node }),           // → true｜false
   start: (toNode, partner, machine) => call('term_view_remote_start', { toNode, partner, machine: machine || null }),   // → { id, expires_s }
+  startView: (toNode, partner, machine, challenge) => call('term_view_remote_start', { toNode, partner, machine: machine || null, challenge }),
   startInput: (toNode, partner, machine, challenge) => call('term_view_remote_start', { toNode, partner, machine: machine || null, scope: 'input', challenge }),   // 帶本人驗證的一次性憑證
+  granted: (toNode, partner) => call('term_view_remote_granted', { toNode, partner }),
+  revoke: () => call('term_view_remote_revoke'),
 })
 // 截圖覆蓋視窗（ui/pages/shot/shot.js）：每個螢幕一扇，各自取凍結畫面、回報選取範圍
 export const shotOverlayApi = {

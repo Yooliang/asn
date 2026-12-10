@@ -9,6 +9,22 @@ import { attachTermCopy, copyNoteInto, drawUnlessSelecting } from './term-copy.m
 import { createCursorFollow, cursorScrollTop } from './term-cursor.mjs'
 const { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } = globalThis.Vue ?? {}
 
+export const VIEW_NOT_VERIFIED = '沒有完成本人驗證，這次沒有開始看畫面'
+
+export function useScreenGrant({ api, shown, friendId }) {
+  const { watch, onMounted, onBeforeUnmount } = globalThis.Vue
+  const revoke = () => {
+    const a = api()
+    if (typeof a?.revoke !== 'function') return
+    void Promise.resolve(a.revoke()).catch(e => console.info('[ASN] 撤銷終端授權沒送到', String(e?.message ?? e)))
+  }
+  const onHidden = () => { if (document.visibilityState === 'hidden') revoke() }
+  watch(shown, on => { if (!on) revoke() })
+  watch(friendId, () => revoke())
+  onMounted(() => document.addEventListener('visibilitychange', onHidden))
+  onBeforeUnmount(() => { document.removeEventListener('visibilitychange', onHidden); revoke() })
+}
+
 // 第 2 格的字和本機終端一樣（#1029 前是「看畫面」）
 export const REMOTE_LABEL = '終端'
 export const REMOTE_TIP = '看這位夥伴在那台電腦上的終端（再按一次回到訊息）'
@@ -131,9 +147,9 @@ export const RemoteView = {
     eventHub: { type: Object, required: true },   // 事件中心（#2038）：收畫面、收結束都走它
     endedNote: { type: String, default: '' },     // 電腦版：一掛上就是「已結束」、寫這句、不發起（打字中離開分頁）；要再看，用外層的「終端」切換關掉再打開（條上沒有「重新看」鈕）
   },
-  // cancel：本人取消了發起前的確認（手機，mobile-remote-view.mjs）。不顯示錯誤，交給外層切回訊息
+  // cancel：本人取消了發起前的確認（手機，mobile-remote-view.mjs），交給外層切回訊息
   // started：發起成功（帶 Rust 回的資料，手機用來顯示那台的確認狀態）；ended：這次觀看結束或被收掉
-  emits: ['cancel', 'status', 'started', 'ended', 'screen'],   // screen：最新一幅的字與欄數（#1512 B：複製畫面文字、找登入網址用）
+  emits: ['cancel', 'denied', 'status', 'started', 'ended', 'screen'],   // screen：最新一幅的字與欄數（#1512 B：複製畫面文字、找登入網址用）
   setup(props, { emit }) {
     const host = ref(null), phase = ref(props.endedNote ? 'ended' : 'starting'), note = ref(props.endedNote), soon = ref(false), copyWarn = ref('')
     const expired = ref(Boolean(props.endedNote))   // 電腦版：離開分頁而結束（終端那一格改寫「要再看，請把上面的『終端』關掉再打開」，條上沒有鈕）
@@ -237,7 +253,7 @@ export const RemoteView = {
         warnTimer = setTimeout(() => { soon.value = true }, Math.max(0, left))
       } catch (e) {
         if (!wanted()) return   // 已經作廢的那一次：不管結果是什麼都不動畫面
-        if (e?.code === 'cancel') { cleanup(); emit('cancel'); return }   // 什麼都沒送，也不留錯誤
+        if (e?.code === 'cancel') { cleanup(); emit('denied', VIEW_NOT_VERIFIED); emit('cancel'); return }
         console.info('[ASN] 看別台畫面沒有開始', String(e?.message ?? e))
         finish(startError(e))
       }
