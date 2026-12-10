@@ -1,15 +1,11 @@
 {
-  "version": "0.3.14",
-  "notes": "- 新功能：認不出種類的編號選單，對話框也列出按鈕，點一下就送\n- 新功能：電腦版意外關閉後，重新開啟時會通知你一次\n- 新功能（無視窗版）：手機可以切換這台的 Claude 帳號（要先開遠端管理；只能切到這台存過的帳號）\n- 改善：手機看別台終端，進畫面驗一次本人，這次畫面裡看和打字都不用再驗（最長 10 分鐘）\n- 改善：電腦視窗縮窄時，對話頁與設定頁改用手機的版面，上方保留四個大分頁（觸控螢幕可以左右滑切換），返回退回上一層\n- 改善：某台電腦的額度讀不到時，手機帳號頁那一台寫出原因與最後成功時間\n- 改善：開機啟動指向另一份 ASN 時，設定頁多一句說明\n- 改善：每封來信附的固定提醒改了：夥伴要請擁有者決定時可以用選項框（電腦與手機都會顯示），不再一律要求改用寄信；問其他夥伴仍用寄信\n- 修正：看終端與別台打字時按什麼就送什麼，數字、Enter、方向鍵不再被擋掉（外來訊息的確認框除外）\n- 修正：新版的權限確認框認得出來，對話框看得到「是／否」按鈕\n- 修正：訊息裡用空行隔開的編號清單，序號照 1、2、3 顯示\n- 修正：電腦窄版切換 Claude 視窗的模型時列出四個型號，選項框按鈕與手機一樣大\n- 修正：幾處背景工作卡住的問題：額度不再更新、版本與登入狀態偵測、外掛安裝檢查、關閉回報、取得終端元件\n- 修正：版本檢查的結果沒讀完整時，不再當成壞掉而重新安裝\n- 修正（Linux）：更新時偶爾試跑失敗",
-  "pub_date": "2026-12-10T05:34:07.615Z",
+  "version": "0.3.15",
+  "notes": "- 修正：0.3.14 寫的「電腦窄版」實際上拉不到（視窗的最小寬度還停在原本的大小）；這版整合視窗可以拉窄到手機寬度，換成手機版面，放寬回到左右並排\n- 新功能：你本人寄給自己 Claude 夥伴的信，那個視窗是 ASN 開的、正閒著、輸入框是空的時，直接打進它的輸入框送出；不符合的照舊代送\n- 改善：電腦窄版的「對話」分頁直接開最後在聊的那一則，群組改列在「夥伴」名單\n- 改善：電腦窄版的「通知」分頁改成手機的通知頁，看著這一頁就算已讀\n- 改善：電腦窄版的使用指引改成和手機一樣，從篇目點進單篇，返回一層一層退回\n- 改善：Gemini 夥伴在線時，約每 10 分鐘自動讀一次額度（背景運行也算，不用開視窗）",
+  "pub_date": "2026-12-10T10:09:28.992Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybjdaK1orSGhiTm55bVl3Z2wxbkxLM1JYc2EvZHJtbU1GL1gvV2t0UFpTcmFPQmhWblVtK1JSMVpQR2lVeW5MamJWd1dDd2p0NGR0dnpJNS8vT1BseHdVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2ODgwODQ3CWZpbGU6QVNOXzAuMy4xNF94NjQtc2V0dXAuZXhlCnh1M1JFRlQrREl3bUdyYlpHWUJ4Ty84V0xvYWxyRk1nbzF2ZnE1VDFSc3RZbGtRM1RNWU81NEJkZ2c4ZUx0Vlo0WWsrZ1Q4ajY5MFV2em1tRmZybURRPT0K",
-      "url": "https://asnmessenger.web.app/update/ASN_0.3.14_x64-setup.exe"
-    },
-    "linux-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0Nybi9QTGR4NmZUenNpNVAyYnJlYjNnSFVRbGhYSVRnODk2WUxRbUwzNnRJdmpvN3ExejBucVJaR1hXTS80ZHAyTjNRYVIrUlg1ekVuSFNQRDQ1cEVXR3dzPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2ODgxNTM5CWZpbGU6QVNOXzAuMy4xNF9hbWQ2NC5BcHBJbWFnZQpMTUhiQXJBQ0QxOFpTT01xQ3VOZ0QxaUl2bG53R1hYQytCaUhRbjIvejNmZ0JwdEdtZXZEd09CZUFMUE93eS9pZzhyeFkycm1jaDgxMEtEUVhoajREdz09Cg==",
-      "url": "https://asnmessenger.web.app/update/ASN_0.3.14_amd64.AppImage"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0Nybnl6ZStrbHVkVExOK25JelVkMzBNcnBTK1JTTXE1MTIrcU5HVVpJSFM5UjcrK0xaZDJyLzZVZ2FoeUhCV1ZsdXNhcUVNc2taZnVFd1QyZWFYeWRGZ2dJPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2ODk3MzY4CWZpbGU6QVNOXzAuMy4xNV94NjQtc2V0dXAuZXhlClZFK0krR3NpbjF2blJJdlhjeFN1TnRnWUhvak14Wmh5ZU1SMFlUd081RkxNME5aaWNUbnU1bDExUHNhcFA4b29FdzUxaEpGUnZjVlMvekhMR0ZqZUJnPT0K",
+      "url": "https://asnmessenger.web.app/update/ASN_0.3.15_x64-setup.exe"
     }
   }
 }
