@@ -7,7 +7,7 @@ import { isDeviceHidden, isDeviceOnline, pruneRemoved } from '../../ui/lib/devic
 import { buildDeviceTree } from '../../ui/lib/device/device-tree.mjs'
 import { acctDeviceTree } from '../../ui/lib/mobile/mobile-acct.mjs'
 import { REASON, launchEligibility } from '../../ui/lib/mobile/mobile-launch.mjs'
-import { OFFLINE_REASON, launchDisableReason } from '../../ui/lib/partner/partner-launch-ui.mjs'
+import { CLOUD_CLOSED, OFFLINE_REASON, launchDisableReason }from '../../ui/lib/partner/partner-launch-ui.mjs'
 import { pageTabs } from '../../ui/lib/roster/dims.mjs'
 
 const seen = new Date().toISOString()
@@ -72,6 +72,6 @@ test('#3147 開新夥伴的設備列：在線的雲端代理不寫離線（電�
   assert.notEqual(launchDisableReason('cloud', { ...ctx, cloudOnline: ['cloud'] }), OFFLINE_REASON)
   const machines = { cloud: { node: 'cloud', online: false } }
   assert.equal(launchEligibility('cloud', { machines, loaded: true }).reason, REASON.offline, '前提')
-  assert.equal(launchEligibility('cloud', { machines, loaded: true, cloudOnline: ['cloud'] }).reason, REASON.closed)
+  assert.equal(launchEligibility('cloud', { machines, loaded: true, cloudOnline: ['cloud'] }).reason, CLOUD_CLOSED)
   assert.equal(isDeviceOnline('cloud', [], { cloudOnline: ['cloud'] }), true)
 })

@@ -12,6 +12,7 @@ import { agoText } from '../account/cloud-invite.mjs'
 import { accountLine, loginIncomplete, loginFailed, usableAtText } from '../account/claude-accounts.mjs'
 import { deviceIdentity } from './device-identity.mjs'
 import { isPhoneNode } from './node-platform.mjs'
+import { isCloudAgentDevice } from './presence.mjs'
 import { ROSTER_TEXT, nodeLabelOf, rosterAccountsOn, rosterLookup, rosterQuota, selfClaudeQuota } from '../account/account-roster.mjs'
 import { modelVendorKey } from '../roster/vendor-icons.mjs'
 import { CORE_VENDORS, STATE, STATE_TEXT, deviceKindLabel, REPORT_TEXT, deviceReportStatus, deviceStateLine, engineEvidence, installAction, isCloudNode, loginAction, localReloginAction, reloginAction, rememberCloud, reportFreshness, reportNote, vendorState } from './device-state.mjs'
@@ -90,7 +91,7 @@ export function buildDeviceTree({ friends: allFriends = [], nodeOrder = [], devi
     // 只要這台有一位夥伴帶 cloudNode，整台都當雲端代理（存檔還原的離線列沒有這個鍵，不能讓它把這台拉成「混著別的引擎」）。
     // 沒帶 machine 的舊資料退回夥伴選單的判斷（partnerEngine：引擎 cloud／cloud-agent，或節點種類 grok 的名單列，文件範例的寫法）。其餘照 engineKey
     // 在線的雲端代理（cloudOnline，#3147）同樣是這個事實：沒有夥伴列也要認得出來，否則「在線」會讓它寫著「電腦」並一直等帳號回報
-    const engines = cloudOnline.includes(node) || mine.some(f => f.cloudNode === true) ? ['cloud'] :mine.map(f => (partnerEngine(f) === 'cloud' ? 'cloud' : engineKey(f)))
+    const engines = isCloudAgentDevice(node, mine, cloudOnline) ? ['cloud'] : mine.map(f => (partnerEngine(f) === 'cloud' ? 'cloud' : engineKey(f)))
     const judged = isCloudNode({ phone, self: isSelf, asnOnline, rep: reports[node], engines })
     // 判不出來（null）就沿用本機記住的「上次判成雲端」，但名單上已經有別的引擎就不沿用（舊規則記下的自己的機器）；cloudStore＝下次要不要繼續記住（呼叫端存回本機）
     const { cloud, store: cloudStore } = rememberCloud((cloudNodes ?? []).includes(node), judged, engineEvidence(engines))
