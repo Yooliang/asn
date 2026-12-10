@@ -2,11 +2,17 @@
   "reason": "手機設備／帳號頁的「設備｜帳號」切換列不再被壓扁，列回到正常高度、下面內容下移",
   "scenarios": [
     "m-acct-cards",
+    "m-acct-devbtn",
+    "m-acct-devbtn-360",
     "m-acct-readtag",
+    "m-layout-accounts",
+    "m-layout-accounts-360",
     "m-layout-accounts-big",
     "m-dev-select",
     "m-dev-select-modern",
     "m-dev-select-line",
+    "m-noself-noplat",
+    "m-noself-android",
     "m-relogin",
     "m-relogin-modern",
     "m-relogin-line",
@@ -16,6 +22,8 @@
     "m-relogin-healthy",
     "m-relogin-already",
     "m-relogin-done",
+    "m-set-accounts-aero",
+    "m-set-accounts-modern",
     "m-set-accounts-line"
   ]
 }
