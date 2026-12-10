@@ -13,6 +13,9 @@ import { fileURLToPath } from 'node:url'
 import {
   BARE, UPDATE_CMD, addedSinceBase, compareDirect, countDirect, forbiddenUses, readBaseline, scanDirect, shrinkBaseline, totalOf,
 } from '../../../ci/transport-direct.mjs'
+import { DESKTOP_ONLY_METHODS } from '../../ui/shells/transports.mjs'
+import { createTermPoller } from '../../ui/lib/term/term-panel.mjs'
+import { loadEnvNotice } from '../../ui/lib/notice/env-notice.mjs'
 import { resolveBaseRef, existsAt, showAt } from '../helpers/pr-base.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -81,6 +84,24 @@ test('#3185 4-5 自證：掃描器的計法（註解、帶 transport 的檔名�
   assert.deepEqual(countDirect('transport.x()'), {}, '沒 import 的 .mjs 不算')
   assert.deepEqual(countDirect('<a :api="transport" :f="transport.piModels">', 'p.html'), { [BARE]: 1, piModels: 1 })
   assert.deepEqual(countDirect("import { invoke } from '../../lib/core/tauri.mjs'\ntransport.x()"), {}, '只 import 別的不算')
+})
+
+test('#3185 4-5f 字串或正規式裡的 /* 與 // 不會把後面的程式當註解吃掉', () => {
+  const imp = "import { transport } from '../../lib/core/tauri.mjs'\n"
+  assert.deepEqual(countDirect(imp + "const accept = 'image/*'\ntransport.a()\n/* x */"), { a: 1 })
+  assert.deepEqual(countDirect(imp + "const u = 'x //y'; transport.b()\nconst r = /\\/*/; transport.c()\n/* x */"), { b: 1, c: 1 })
+})
+
+test('#3185 4-5f 終端清單輪詢與環境提示改拿 desktopOnly.localTerm，不再整個交出 transport', async () => {
+  const read = f => fs.readFileSync(path.join(root, 'ui', 'pages', 'list', f), 'utf8')
+  assert.match(read('ads-terms.mjs'), /createTermPoller\(\{\s*transport: localTermApi,/)
+  assert.equal(read('buddy-menu.mjs').match(/loadEnvNotice\(localTermApi\)/g)?.length, 2)
+  for (const n of ['termList', 'termStatus', 'termEnvNotice']) assert.ok(DESKTOP_ONLY_METHODS.localTerm.includes(n), n)
+  const polled = []
+  createTermPoller({ transport: undefined, onUpdate: () => polled.push('update'), onError: e => polled.push(typeof e), setTimer: () => 0, clearTimer: () => {} })
+  await new Promise(r => setImmediate(r))
+  assert.deepEqual(polled, ['string'], '手機沒有 localTerm：輪詢走 onError，不丟例外')
+  assert.equal(await loadEnvNotice(undefined), '')
 })
 
 test('#3185 4-5 自證：禁止的拿法會被抓到', () => {

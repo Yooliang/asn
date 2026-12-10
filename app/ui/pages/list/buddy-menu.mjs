@@ -4,7 +4,7 @@ import { plain } from '../../lib/chat/text.mjs'
 import { showResult } from '../../lib/core/ui-kit.mjs'
 import { closeUnlessBusy } from '../../lib/core/dialog.mjs'
 import { transport } from '../../lib/core/tauri.mjs'
-import { launchApi, opsApi } from './ops-transport.mjs'
+import { launchApi, localTermApi, opsApi } from './ops-transport.mjs'
 import { resolvePending } from '../../lib/partner/partner.mjs'
 import { loadEnvNotice } from '../../lib/notice/env-notice.mjs'
 import {
@@ -91,8 +91,8 @@ export function openPartnerOpFor(friend, key) { buddyMenuFriend.value = friend; 
 // 使用者環境變數裡有看起來像金鑰的變數時的提醒（共用終端服務開著才有；只含變數名字）。查不到、舊版後端沒有這個命令都當沒有
 // 顯示在設定頁終端區（settingsState.bridge.envNotice），不再放名單上方（#2425 PR-4）
 // 值放在 bridge.envNotice，settingsState 組 bridge 物件時一起交給設定頁（list-bridge-fields 守這條）
-void loadEnvNotice(transport).then(t => { bridge.envNotice = t })
-setInterval(() => void loadEnvNotice(transport).then(t => { bridge.envNotice = t }), 10 * 60_000)
+void loadEnvNotice(localTermApi).then(t => { bridge.envNotice = t })
+setInterval(() => void loadEnvNotice(localTermApi).then(t => { bridge.envNotice = t }), 10 * 60_000)
 setForgetter(f => core.forgetFriend(f))
 async function setArchived(f, archived) {
   const r = await runArchive(opsApi, f, archived)
