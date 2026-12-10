@@ -56,6 +56,7 @@ mod names;
 mod identity;
 mod partner_round;
 mod term_note;
+mod typed_mail;
 
 mod construct;
 mod state_files;
@@ -682,6 +683,8 @@ pub struct Core {
     term_noter: term_note::TermNoter,
     /// 終端對照表現在有哪些列（正式＝全域終端服務；測試換成假的）
     term_layout: term_note::TermLayout,
+    owner_typer: typed_mail::OwnerTyper,
+    typed_book: Arc<typed_mail::TypedBook>,
 }
 
 /// 自動回信模式：交辦後這段時間內，就算 worker 這一輪的結果已回來，仍視為忙碌（它可能正接著處理排隊中的下一則）
