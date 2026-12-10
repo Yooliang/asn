@@ -5,7 +5,8 @@
 // 網址與金鑰只從同資料夾 .env（DUPCHECK_RELAY_URL、DUPCHECK_RELAY_KEY）或同名環境變數讀；這個檔不存、不印金鑰。
 import fs from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { fileURLToPath } from 'node:url'
+import { isMainScript } from '../../build/lib/root.mjs'
 import { extractFn } from './extract.mjs'
 import { askPair } from './client.mjs'
 
@@ -165,6 +166,6 @@ export async function main(argv, opts = {}) {
   return rows.some(r => r.error) ? EXIT.fail : EXIT.ok
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMainScript(import.meta.url)) {
   main(process.argv.slice(2)).then(code => { process.exitCode = code }, err => { console.error(`失敗：${err.message}`); process.exitCode = EXIT.fail })
 }

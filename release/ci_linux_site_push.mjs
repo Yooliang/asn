@@ -4,8 +4,7 @@
 //   main 已有相同的 linux 項＝重跑，內容不變（run 回 pushed:false，不推空提交）；已有不同的 linux 項就停，不覆蓋。
 //   index.html：在 main 的版本上重做 patchLinuxLinks（可重複套用）。
 // 用法：node release/ci_linux_site_push.mjs --version <版本> --files <放 latest.json 與 index.html 的資料夾>；token 只從環境變數 GH_TOKEN 進來。
-import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { isMainScript } from '../build/lib/root.mjs'
 import { parseArgs, realGit, run, SITE_FILES } from './ci_site_push.mjs'
 import { bad, patchLinuxLinks, LINUX_PLATFORM, linuxUrl, appImageName } from './linux_latest_lib.mjs'
 
@@ -33,7 +32,7 @@ export const linuxTransform = version => (file, srcText, readFile) => {
   return `${JSON.stringify({ ...main, platforms: { ...main.platforms, [LINUX_PLATFORM]: mine } }, null, 2)}\n`
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMainScript(import.meta.url)) {
   try {
     const token = process.env.GH_TOKEN
     if (!token) throw new Error('沒有 GH_TOKEN')

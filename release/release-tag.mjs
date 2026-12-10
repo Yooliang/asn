@@ -10,6 +10,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import { isMainScript } from '../build/lib/root.mjs'
 import { PLATFORMS, PLATFORM_LABEL, loadRules, collectFromTags, renderTable } from './platform_plan.mjs'
 import { changelogSections, draftFromChangelog } from './site_record_check.mjs'
 import { compareVersions } from './auto_publish_core.mjs'
@@ -394,7 +395,7 @@ export function realDeps(repoRoot) {
   }
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+if (isMainScript(import.meta.url)) {
   const opts = parseArgs(process.argv.slice(2))
   if (opts.error) {
     console.error(`${opts.error}\n用法：node release/release-tag.mjs <版號> --items-file <json> [--allow-skip] [--dry-run]`)

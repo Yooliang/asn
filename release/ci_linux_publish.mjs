@@ -5,7 +5,7 @@
 // 與本機版（linux_publish.mjs）共用 linux_latest_lib.mjs 的合併邏輯與 github_release.mjs 的 attachToRelease。不讀任何金鑰；GH_TOKEN 由環境帶入。
 import fs from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { isMainScript } from '../build/lib/root.mjs'
 import { attachToRelease, releaseState, realGh, sha256 } from './github_release.mjs'
 import { StepError, bad, mergeLinuxLatest, patchLinuxLinks, appImageName, debName, headlessNames, linuxUrl, LINUX_PLATFORM } from './linux_latest_lib.mjs'
 
@@ -78,7 +78,7 @@ export async function run(opts, { gh, fetchFn = fetch, attach = attachToRelease,
   return { latest: merged.latest }
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMainScript(import.meta.url)) {
   try { await run(parseArgs(process.argv.slice(2)), { gh: realGh, log: m => console.log(m) }) } catch (e) {
     console.error(`Linux 發佈中止：${e.message}${e instanceof StepError ? '' : '（非預期錯誤）'}`)
     process.exit(1)

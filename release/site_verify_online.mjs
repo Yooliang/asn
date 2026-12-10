@@ -14,6 +14,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { fileURLToPath } from 'node:url'
+import { isMainScript } from '../build/lib/root.mjs'
 import { INSTALLER_FILE_RE, REPO, SITE_BASE as DEFAULT_BASE, tagOf } from './github_release.mjs'
 import { ONLINE_HEADERS, withT, sigProblems, skillProblems, digestProblems, downloadDigest, retryChecks } from './online_checks.mjs'
 export const UPDATE_HREF_RE = /href="([^"]*\/update\/ASN_\d+\.\d+\.\d+_[^"]+)"/g
@@ -130,4 +131,4 @@ export async function main(argv = process.argv.slice(2), { readFile = p => fs.re
     return 0
   } catch (e) { log(`官網線上核對中止：${e.message}`); return 1 }
 }
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.exit(await main())
+if (isMainScript(import.meta.url)) process.exit(await main())

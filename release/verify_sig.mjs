@@ -12,7 +12,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
-import { fileURLToPath } from 'node:url'
+import { isMainScript } from '../build/lib/root.mjs'
 
 const SPKI_ED25519_PREFIX = Buffer.from('302a300506032b6570032100', 'hex')
 const PLATFORM = 'windows-x86_64'
@@ -156,4 +156,4 @@ export function main(argv = process.argv.slice(2), { readFile = p => fs.readFile
   log(`驗簽通過（含反向驗證${latest ? '、與 latest.json 逐字相等' : ''}）：${path.basename(exe)}`)
   return 0
 }
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.exit(main())
+if (isMainScript(import.meta.url)) process.exit(main())

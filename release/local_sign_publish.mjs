@@ -15,6 +15,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import { isMainScript } from '../build/lib/root.mjs'
 import { PLATFORM, installerName } from './release-lib.mjs'
 import { verifyAll } from './verify_sig.mjs'
 import { SiteFilesError, SITE_BASE as SHARED_SITE_BASE, buildSiteFiles, compareVersions as sharedCompareVersions, fetchOnlineLatest, versionNotBackProblem } from './site_files.mjs'
@@ -472,4 +473,4 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
   return exitCodeOf(r)
 }
 export const exitCodeOf = r => r.ok ? 0 : r.headBehind ? EXIT_HEAD_BEHIND : 1
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.exit(await main())
+if (isMainScript(import.meta.url)) process.exit(await main())

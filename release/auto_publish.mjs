@@ -12,6 +12,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { isMainScript } from '../build/lib/root.mjs'
 import { spawnSync } from 'node:child_process'
 import { startViaWmi } from './auto_publish_start.mjs'
 import { checkAlive, writeHeartbeat, installStopHandlers } from './auto_publish_alive.mjs'
@@ -795,6 +796,4 @@ export async function runDaemon(opts, deps, { proc = process, rounds = Infinity,
   return { code: 0 }
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  runMain(process.argv.slice(2)).then((r) => { if (r.code) process.exit(r.code) })
-}
+if (isMainScript(import.meta.url)) runMain(process.argv.slice(2)).then((r) => { if (r.code) process.exit(r.code) })

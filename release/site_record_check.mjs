@@ -5,7 +5,7 @@
 // 全部是純函式，檔案內容與 git 結果由呼叫端傳入；錯誤訊息只寫第幾條與原因，不複述內容（CI log 與 issue 留言是公開的）。
 import fs from 'node:fs'
 import { execFileSync } from 'node:child_process'
-import { fileURLToPath } from 'node:url'
+import { isMainScript } from '../build/lib/root.mjs'
 
 // ---- 與 site_write.ts 同步的規則（有測試比對字面）----
 export const VERSION_RE = /^\d{1,4}\.\d{1,4}\.\d{1,4}$/
@@ -131,4 +131,4 @@ export function main(argv = process.argv.slice(2), { readFile = p => fs.readFile
   log(`官網紀錄草稿 OK：v${r.draft.version}，${r.draft.items.length} 條`)
   return 0
 }
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) process.exit(main())
+if (isMainScript(import.meta.url)) process.exit(main())

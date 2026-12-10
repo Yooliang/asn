@@ -11,6 +11,7 @@
 // 平台名稱與 local_sign_publish.mjs 的 buildRecord 相同（官網、Play），Linux 是 #1996 規定的第三個名稱。
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import path from 'node:path'
+import { isMainScript } from '../build/lib/root.mjs'
 import { makeAsnCli, asnCliFail } from './asn_cli.mjs'
 import { REPO, realGh } from './github_release.mjs'
 
@@ -119,7 +120,7 @@ export const realReadPlatforms = async (version, { fetchImpl = fetch, timeoutMs 
   return rows.length ? (rows[0].platforms ?? []) : null
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
+if (isMainScript(import.meta.url)) {
   run({ argv: process.argv.slice(2), gh: realGh, asnCli: makeAsnCli(), readPlatforms: realReadPlatforms })
     .then(c => { process.exitCode = c }, e => { console.error(`失敗：${String(e.message ?? e).slice(0, 300)}`); process.exitCode = 1 })
 }

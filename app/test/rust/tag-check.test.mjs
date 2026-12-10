@@ -192,7 +192,7 @@ test('發版閘：main() 只讀 GITHUB_REF_NAME／GITHUB_REPOSITORY／GITHUB_OUT
   // 靜態：原始碼裡所有 env.X／env['X']／process.env.X 的名字、所有 '--旗標' 字面值
   const envNames = [...new Set([...src.matchAll(/\benv(?:\.|\[\s*['"`])([A-Za-z_][A-Za-z0-9_]*)/g)].map(m => m[1]))].sort()
   // 旗標：掃整個 main() 本體的所有 '--字面值'（含換行、先放進變數再比對的寫法）；gh 子命令的 --commit、--event 等寫在 main 之外，不在範圍
-  const mainBody = src.slice(src.indexOf('export function main('), src.indexOf('\nif (process.argv[1]'))
+  const mainBody = src.slice(src.indexOf('export function main('), src.indexOf('\nif (isMainScript('))
   assert.ok(mainBody.length > 200, '抓不到 main() 本體')
   const flags = [...new Set([...mainBody.matchAll(/['"`](--[A-Za-z][\w-]*)/g)].map(m => m[1]))].sort()
   assert.ok(envNames.length >= 2 && flags.length >= 1, '白名單規則抓不到東西，可能已失效')

@@ -6,6 +6,7 @@
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { buildIndex, formatResult, searchIndex, DEFAULT_LIMIT } from '../helpers/export-index.mjs'
+import { isMainScript } from '../../../build/lib/root.mjs'
 
 /** 解析命令列：{ keywords, any, limit, root } */
 export function parseArgs(argv) {
@@ -21,8 +22,7 @@ export function parseArgs(argv) {
   return out
 }
 
-const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
-if (isMain) {
+if (isMainScript(import.meta.url)) {
   try {
     const a = parseArgs(process.argv.slice(2))
     const appRoot = a.root ? path.resolve(a.root) : fileURLToPath(new URL('../../', import.meta.url))

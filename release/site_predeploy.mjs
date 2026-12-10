@@ -17,6 +17,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import { isMainScript } from '../build/lib/root.mjs'
 import { INSTALLER_FILE_RE, SITE_BASE as DEFAULT_BASE, githubUrl, githubUrlForSite, sha256 } from './github_release.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -211,7 +212,7 @@ export async function predeploy({ siteDir = DEFAULT_SITE, base = DEFAULT_BASE, f
   return result
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMainScript(import.meta.url)) {
   const args = process.argv.slice(2)
   const opt = { log: m => console.log(m) }
   for (let i = 0; i < args.length; i++) {

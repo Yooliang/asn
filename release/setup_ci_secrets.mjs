@@ -15,6 +15,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { isMainScript } from '../build/lib/root.mjs'
 import { realGh } from './github_release.mjs'
 
 export const DEFAULT_REPO = 'Yooliang/asn'
@@ -216,7 +217,7 @@ export function run({ argv, gh, readFile, log, warn, env, home, root }) {
   }
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMainScript(import.meta.url)) {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
   const code = run({
     argv: process.argv.slice(2),
