@@ -198,6 +198,13 @@ export function unwrapForwarded(text: string): string | undefined {
   return body.startsWith('[RELAY 來信]') ? body : undefined
 }
 
+const DELIVERY_LEAD = /^\s*(?:Another Claude session sent a message[^\n]*\n\s*)?$/
+
+export function unwrapDelivery(text: string): string {
+  const body = unwrapForwarded(text)
+  return body !== undefined && DELIVERY_LEAD.test(text.slice(0, text.indexOf('<cross-session-message'))) ? body : text
+}
+
 export function parseRelayHead(text: string): RelayHead | undefined {
   const s = String(text ?? '').replace(/^﻿/, '').trimStart()
   const lines = unwrapPasted(s).split(/\r?\n/)
