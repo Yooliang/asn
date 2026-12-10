@@ -46,7 +46,7 @@ export const mobileGateProblems = src => {
     for (const g of ['app/ui/*', 'shared/*', 'release/prep.mjs', 'app/test/smoke/shots/*', '.github/workflows/asn-ui-shots.yml']) if (!changes.includes(g)) p.push(`changes 的路徑清單缺 ${g}`)
     if (/relay\/asn/.test(changes)) p.push('不存在的 relay/asn 路徑要移除')
     if (!/fetch-depth: 2/.test(changes)) p.push('changes 要 fetch-depth: 2')
-    if (!/if ! files=\$\(git diff --name-only/.test(changes) || !/emit true "git diff 失敗/.test(changes)) p.push('changes：git 出錯要當 run=true')
+    if (!/if ! files=\$\(git -c core\.quotepath=false diff --no-renames --name-only/.test(changes) ||!/emit true "git diff 失敗/.test(changes)) p.push('changes：git 出錯要當 run=true')
     if (!/\[ "\$EVENT" != "pull_request" \]/.test(changes) || !/emit true "不是 pull_request/.test(changes)) p.push('changes：非 pull_request 一律 run=true')
     if (!/run: \$\{\{ steps\.diff\.outputs\.run \}\}/.test(changes)) p.push('changes 要輸出 run')
   }
