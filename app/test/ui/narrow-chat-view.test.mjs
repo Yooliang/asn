@@ -7,6 +7,7 @@ import { MOBILE_FIXED_LOOK } from '../../ui/lib/settings/look-info.mjs'
 import { NARROW_CHAT_PANE_PROPS, narrowChatPaneProps, narrowHasOps, narrowHeadView, narrowOpsView } from '../../ui/lib/roster/narrow-chat-view.mjs'
 import { NarrowChatHead } from '../../ui/lib/roster/narrow-chat-head.mjs'
 import { NarrowOpsSheet } from '../../ui/lib/roster/narrow-ops-sheet.mjs'
+import { NOT_PAIRED_YET_DESKTOP_TEXT, NOT_PAIRED_YET_TEXT } from '../../ui/lib/partner/partner-ops.mjs'
 
 const MATRIX = JSON.parse(fs.readFileSync(new URL('../fixtures/partner-menu-matrix.json', import.meta.url), 'utf8'))
 const CASES = cases()
@@ -32,12 +33,24 @@ test('手機參數單一來源：固定的那幾個參數與手機 m.html 一致
 test('⋯ 選單：234 個真實情境，項目、順序、變灰原因逐格等於手機的輸出（管理項目＋邀請／群組項目）', () => {
   const diffs = []
   for (const c of CASES) {
-    const v = narrowOpsView({ friend: c.friend, ctx: c.ctx })
+    const v = narrowOpsView({ friend: c.friend, ctx: c.ctx, isPhone: true })
     const got = [...v.rows, ...v.groups].map(row)
     const want = MATRIX[c.name].phone
     if (JSON.stringify(got) !== JSON.stringify(want)) diffs.push(`${c.name}\n  手機：${JSON.stringify(want)}\n  窄版：${JSON.stringify(got)}`)
   }
   assert.deepEqual(diffs.slice(0, 3), [], `共 ${diffs.length} 格不同`)
+})
+
+test('⋯ 選單：電腦窄版和手機只差一句字（剛開不久那句換成電腦版的），項目、順序、能不能按逐格相同', () => {
+  let swapped = 0
+  for (const c of CASES) {
+    const v = narrowOpsView({ friend: c.friend, ctx: c.ctx })
+    const want = MATRIX[c.name].phone.map(s => s.replaceAll(NOT_PAIRED_YET_TEXT, NOT_PAIRED_YET_DESKTOP_TEXT))
+    if (JSON.stringify(want) !== JSON.stringify(MATRIX[c.name].phone)) swapped++
+    assert.deepEqual([...v.rows, ...v.groups].map(row), want, c.name)
+    assert.doesNotMatch([...v.notes, ...v.rows.map(r => r.reason)].join('\n'), /從手機操作/, c.name)
+  }
+  assert.ok(swapped > 0, '對照表裡要有剛開不久的夥伴，這支測試才有東西可比')
 })
 
 test('⋯ 選單：同一個原因出現兩次以上只在最上面寫一次（notes），那幾列自己不再重複；原因只有一次的留在那一列', () => {

@@ -5,6 +5,7 @@ import { cases } from '../partner-menu-cases.mjs'
 import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 import { NARROW_CHAT_PANE_PROPS } from '../../ui/lib/roster/narrow-chat-view.mjs'
 import { USAGE_TEXT } from '../../ui/lib/usage/usage-model.mjs'
+import { NOT_PAIRED_YET_DESKTOP_TEXT, NOT_PAIRED_YET_TEXT } from '../../ui/lib/partner/partner-ops.mjs'
 
 const probe = mountComponent({ render() { return globalThis.Vue.h('i') } })
 const hadVue = Object.getOwnPropertyDescriptor(globalThis, 'Vue')
@@ -108,6 +109,17 @@ test('Enter 與自動聚焦跟著「是不是手機」、不跟寬度：手機 E
   const desk = await run(false)
   assert.equal(desk.focused, true, '電腦窄版切到對話自動聚焦')
   assert.deepEqual(desk.sends, ['改完推上來'], '電腦窄版 Enter 送出')
+})
+
+test('剛開不久那句跟著「是不是手機」、不跟寬度：電腦窄版寫電腦版那句，手機才寫從手機操作那句', () => {
+  const why = isPhone => {
+    const v = rig({ caseName: 'pendingNoCode|idle|P|ok', isPhone }).api.ops.value
+    return [...v.notes, ...v.rows.map(r => r.reason)].join('\n')
+  }
+  const desk = why(false)
+  assert.ok(desk.includes(NOT_PAIRED_YET_DESKTOP_TEXT), desk)
+  assert.doesNotMatch(desk, /手機/)
+  assert.ok(why(true).includes(NOT_PAIRED_YET_TEXT), why(true))
 })
 
 test('標題列：名字、狀態行、⋯；選項框正在等人選時狀態行換成它的那一句；有管理項目才有 ⋯', () => {

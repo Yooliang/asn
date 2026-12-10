@@ -27,6 +27,14 @@ export const narrowChatMountProbeSource = () => `(async () => {
   if (!q('.chat-area .toolbar .tool.cam')) return { ok: false, why: '輸入列沒有相機（收合狀態也要在）' };
   if (!css() || css().media !== 'all') return { ok: false, why: '顯示窄版對話頁時，手機樣式表應該啟用（media=' + (css() && css().media) + '）' };
   if (!q('.chat-area').classList.contains('m-body')) return { ok: false, why: '對話區沒有掛手機的字級與鈕高範圍（m-body）' };
+  const lineLook = document.documentElement.dataset.skin === 'line';
+  if (lineLook && anyShown('.top-tabs .ttab')) return { ok: false, why: 'LINE 外觀的窄版對話頁照手機要收起四個大分頁' };
+  if (!lineLook && !anyShown('.top-tabs .ttab')) return { ok: false, why: '四個大分頁不見了（只有 LINE 外觀照手機收起）' };
+  for (const sel of ['.reply-btn', '.spk']) {
+    const btn = q('.chat-stack.m-chat ' + sel);
+    if (!btn) return { ok: false, why: '沒有可量字級的按鈕（' + sel + '）' };
+    if (getComputedStyle(btn).fontSize !== '16px') return { ok: false, why: sel + ' 的字級要和手機一樣是 16px，實際 ' + getComputedStyle(btn).fontSize };
+  }
   opener().click();
   if (!await until(() => shown(q('.m-ops .m-ops-panel')))) return { ok: false, why: '按「⋯」或名牌沒有升起選單' };
   if (!q('.m-ops .m-ops-panel').hasAttribute('data-toast-anchor')) return { ok: false, why: '選單沒有掛 sheet 錨點' };

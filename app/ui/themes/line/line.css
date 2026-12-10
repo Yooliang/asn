@@ -276,6 +276,7 @@
 :root[data-skin="line"] .shell.only-chat .top-tabs{position:static;width:auto;flex-direction:row;justify-content:space-around;gap:0;padding:6px 8px}
 :root[data-skin="line"] .shell.only-chat .top-tabs > .ttab-notice{margin-top:0}
 :root[data-skin="line"] .shell.only-chat .ttab.on::before{left:10px;right:10px;top:auto;bottom:-6px;width:auto;height:3px;border-radius:3px 3px 0 0}
+:root[data-skin="line"] .shell.only-chat:has(.chat-stack.m-chat) .top-tabs{display:none}
 
 /* ---------- 手機：底部導覽（圖示在上、文字在下；選中亮色；未讀紅點照舊掛在「夥伴」）。進到對話頁時整條收起來 ---------- */
 :root[data-skin="line"] .m-tabs{order:99;height:58px;border-top:1px solid var(--line);border-bottom:0;background:var(--panel)}
