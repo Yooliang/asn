@@ -191,18 +191,38 @@ export function unwrapPasted(text: string): string {
   return WHOLE_PASTE.exec(text)?.[2]?.trimStart() ?? text
 }
 
-export function unwrapForwarded(text: string): string | undefined {
+function envelope(text: string): { sender: string; body: string } | undefined {
   const tag = /<cross-session-message\b[^>]*>\s*/.exec(text)
   if (!tag) return undefined
   const body = text.slice(tag.index + tag[0].length)
-  return body.startsWith('[RELAY 來信]') ? body : undefined
+  if (!body.startsWith('[RELAY 來信]')) return undefined
+  return { sender: /\sfrom-name="([^"]*)"/.exec(tag[0])?.[1] ?? '', body }
+}
+
+export function isForwarded(text: string): boolean {
+  return envelope(text) !== undefined
+}
+
+export function unwrapForwarded(text: string, mailbox: string | undefined): string | undefined {
+  const e = envelope(text)
+  return e && mailbox && e.sender === mailbox ? e.body : undefined
 }
 
 const DELIVERY_LEAD = /^\s*(?:Another Claude session sent a message[^\n]*\n\s*)?$/
 
-export function unwrapDelivery(text: string): string {
-  const body = unwrapForwarded(text)
+export function unwrapDelivery(text: string, mailbox: string | undefined): string {
+  const body = unwrapForwarded(text, mailbox)
   return body !== undefined && DELIVERY_LEAD.test(text.slice(0, text.indexOf('<cross-session-message'))) ? body : text
+}
+
+export async function resolveMailbox(
+  named: () => Promise<(string | undefined)[]>,
+  whoami: () => Promise<string | undefined>,
+): Promise<string | undefined> {
+  const custom = (await named()).find(v => v?.trim())
+  if (custom) return custom
+  const node = /^機器節點判定：(\S+)\s*$/m.exec((await whoami()) ?? '')?.[1]
+  return node ? `${node}-收發室` : undefined
 }
 
 export function parseRelayHead(text: string): RelayHead | undefined {

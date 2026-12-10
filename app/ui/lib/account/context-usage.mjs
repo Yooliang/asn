@@ -23,6 +23,18 @@ export function contextAlertText(nick, pct) {
   return `${String(nick ?? '').trim() || '夥伴'} 的上下文已用 ${pctOf(pct) ?? 0}%，快要壓縮了`
 }
 
+export const compactRound = count => count + 1
+
+export function isCompactHot(count, limit, pct) {
+  if (count === null || limit === null || !(limit > 0)) return false
+  return pct === null ? count >= limit : compactRound(count) >= limit && pct >= CONTEXT_WARN_PCT
+}
+
+function alertDue(usage, pct) {
+  const count = usage?.compact ?? null, limit = usage?.compactLimit ?? null
+  return limit > 0 && count !== null ? isCompactHot(count, limit, pct) : pct >= CONTEXT_WARN_PCT
+}
+
 /**
  * 升破 80％的偵測（記在記憶體）。每次名單更新呼叫 update(friends)，回傳「這次剛升破」的 [{ id, pct }]。
  * - 同一個視窗一次升破只提醒一次；降回 80％以下再升上去才再提醒。
@@ -30,7 +42,7 @@ export function contextAlertText(nick, pct) {
  * - 這一輪沒有用量資料（null：外掛狀態過期、視窗離線）的視窗，保留原本的記錄，不當成降回去。
  */
 export function createContextWatch() {
-  const alerted = new Map()   // id → 目前是否已提醒過（處於 ≥80％）
+  const alerted = new Map()
   let seeded = false
   return {
     update(friends) {
@@ -39,9 +51,9 @@ export function createContextWatch() {
         const id = f?.id
         const p = pctOf(f?.contextPct)
         if (typeof id !== 'string' || p === null) continue
-        const high = p >= CONTEXT_WARN_PCT
-        if (high && !alerted.get(id) && seeded) out.push({ id, pct: p })
-        alerted.set(id, high)
+        const due = alertDue(f.usage, p)
+        if (due && !alerted.get(id) && seeded) out.push({ id, pct: p })
+        alerted.set(id, due)
       }
       seeded = true
       return out

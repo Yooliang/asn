@@ -47,6 +47,17 @@ test('升破偵測：剛開機後才出現的新視窗一出現就 ≥80，提�
   assert.deepEqual(w.update([{ id: 'A', contextPct: 10 }, { id: 'N', contextPct: 93 }]), [{ id: 'N', pct: 93 }])
 })
 
+test('#3292 開了自動交接：只在會交接的那一輪提醒一次；沒開或次數不明照舊', () => {
+  const friends = (pct, compact, limit) => buildFriends([withCodes({ id: 'H', agents: [
+    { name: 'H-甲', status: 'busy', context_pct: pct, usage: { here: 1, compact, ...(limit ? { compact_limit: limit } : {}) } },
+  ] })], { selfNode: 'X', selfName: 'X-ASN' })
+  const run = steps => { const w = createContextWatch(); return steps.map(s => w.update(friends(...s)).length) }
+  assert.deepEqual(run([[10, 0, 5], [85, 1, 5], [40, 3, 5], [85, 3, 5], [40, 4, 5], [85, 4, 5], [90, 4, 5]]), [0, 0, 0, 0, 0, 1, 0], '設定 5 次：第 5 輪才提醒')
+  assert.deepEqual(run([[10, 3, 5], [85, 3, 5], [85, 4, 5]]), [0, 0, 1], '次數比百分比晚到，仍提醒得到')
+  assert.deepEqual(run([[10, 1], [85, 1]]), [0, 1], '沒開自動交接照舊')
+  assert.deepEqual(run([[10, null, 5], [85, null, 5]]), [0, 1], '次數不明不吞掉提醒')
+})
+
 test('buildFriends：在線的帶 contextPct；離線、壞值、舊後台沒有欄位＝null', () => {
   const f = buildFriends([withCodes({ id: 'H', agents: [
     { name: 'H-甲', status: 'busy', context_pct: 85 },

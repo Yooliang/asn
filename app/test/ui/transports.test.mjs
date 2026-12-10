@@ -9,7 +9,8 @@ import { capsAndroid } from '../../ui/shells/caps-android.mjs'
 import { capsDesktop } from '../../ui/shells/caps-desktop.mjs'
 import { capsWeb } from '../../ui/shells/caps-web.mjs'
 import { DEFAULT_IMPLS, DESKTOP_ONLY_METHODS, TRANSPORT_METHODS,missingMethods, transportKindOf, transportsFor } from '../../ui/shells/transports.mjs'
-import { makeMobileRemoteInputApi, makeMobileRemoteViewApi } from '../../ui/lib/mobile/mobile-remote-view.mjs'
+import { createRoomHub } from '../../ui/lib/rooms/room-hub.mjs'
+import { makeMobileRemoteInputApi,makeMobileRemoteViewApi } from '../../ui/lib/mobile/mobile-remote-view.mjs'
 
 const read = rel => fs.readFileSync(fileURLToPath(new URL(`../../ui/${rel}`, import.meta.url)), 'utf8')
 
@@ -189,6 +190,7 @@ test('desktopOnly 本機終端、夥伴提醒與本機啟動：指令與參數�
 })
 
 test('接線：啟動設定、本機終端、夥伴提醒只經 ops-transport 取，不再直接用電腦的 transport', () => {
+  assert.match(read('pages/list/ops-transport.mjs'), /const picked = transportsFor\(caps\)/)
   assert.match(read('pages/list/ops-transport.mjs'), /export const \{ launchSetup: launchSetupApi, localTerm: localTermApi, partnerNotice: partnerNoticeApi \} = picked\.desktopOnly \?\? \{\}/)
   const methods = Object.values(DESKTOP_ONLY_METHODS).flat()
   for (const f of ['pages/list/launch-state.mjs', 'pages/list/partner-dialog.mjs', 'pages/list/ads-terms.mjs']) {
@@ -200,12 +202,30 @@ test('接線：啟動設定、本機終端、夥伴提醒只經 ops-transport �
 
 test('ops-transport 在手機能力表下載得起來：電腦專屬匯出是 undefined、共用組照常', () => {
   const src = read('pages/list/ops-transport.mjs').replace(/^import .*$/gm, '').replace(/^export const /gm, 'const ')
-  const load = caps => new Function('capsDesktop', 'transportsFor', `${src}\nreturn { launchSetupApi, localTermApi, partnerNoticeApi, siteApi }`)(caps, transportsFor)
+  const load = caps => new Function('caps', 'transportsFor',`${src}\nreturn { launchSetupApi, localTermApi, partnerNoticeApi, siteApi }`)(caps, transportsFor)
   const phone = load(capsAndroid)
   assert.deepEqual([phone.launchSetupApi, phone.localTermApi, phone.partnerNoticeApi], [undefined, undefined, undefined])
   assert.equal(phone.siteApi, DEFAULT_IMPLS.phone.site)
   assert.equal(load(capsDesktop).localTermApi, DEFAULT_IMPLS.desktop.relay)
   assert.match(read('pages/list/ads-terms.mjs'), /partnerNoticeApi\?\.autoResumeStatus/, '載入時就讀的那一處，手機上不能炸')
+})
+
+test('rooms：兩邊都有；清單與傳附件同指令，讀與發言手機走 android_room_*，參數相同', async () => {
+  const both = await sendBoth(phoneImpls(), async t => {
+    await t.rooms.rooms(); await t.rooms.read({ room: 'g1', since: 0 }); await t.rooms.post({ room: 'g1', body: 'hi' }); await t.rooms.attach({ name: 'f' })
+  })
+  assert.deepEqual(both.desktop.map(c => c[0]), ['relay_rooms', 'relay_room_read', 'relay_room_post', 'relay_send_attachment'])
+  assert.deepEqual(both.phone.map(c => c[0]), ['relay_rooms', 'android_room_read', 'android_room_post', 'relay_send_attachment'])
+  assert.deepEqual(both.phone.map(c => c[1]), both.desktop.map(c => c[1]))
+  assert.ok(missingMethods({ ...DEFAULT_IMPLS.phone, rooms: {} }).includes('rooms.post'))
+})
+
+test('群組 hub 給了 roomApi 就走它，沒給照舊用 invoke 建', async () => {
+  const seen = []
+  const quiet = { groupApi: {}, selfNode: 'T', windowName: 'w' }
+  await createRoomHub({ ...quiet, invoke: async c => { seen.push(`invoke:${c}`); return { rooms: [], signed: true } }, roomApi: { rooms: async () => { seen.push('roomApi'); return { rooms: [], signed: true } } } }).refresh()
+  await createRoomHub({ ...quiet, invoke: async c => { seen.push(`invoke:${c}`); return { rooms: [], signed: true } } }).refresh()
+  assert.deepEqual(seen, ['roomApi', 'invoke:relay_rooms'])
 })
 
 test('手機本人確認沒過就什麼都不送（取消與沒設鎖）', async () => {
@@ -256,7 +276,7 @@ test('缺方法就丟錯，並指出缺哪一個', () => {
 
 test('接線：名單核心與手機啟動前段只經 transportsFor 取傳輸，不再直接 import 兩邊的實作', () => {
   const roster = read('pages/list/core-roster.mjs'), boot = read('pages/m/boot.mjs'), m = read('pages/m/m.js')
-  assert.match(roster, /transportsFor\(capsDesktop\)/)
+  assert.match(roster, /transportsFor\(caps\)/)
   assert.match(boot, /transportsFor\(capsAndroid\)/)
   const importOf = (src, name) => new RegExp(`import \\{[^}]*\\b${name}\\b[^}]*\\} from`).test(src)
   assert.equal(importOf(roster, 'transport'), false, 'core-roster 不直接 import 電腦的 transport')
@@ -272,7 +292,7 @@ test('接線：名單核心與手機啟動前段只經 transportsFor 取傳輸�
     assert.match(read(f), /launch: mobileLaunchApi \} = transportsFor\(capsAndroid\)/, f)
     assert.equal(importOf(read(f), 'mobileLaunchApi'), false, `${f} 不直接 import 手機的啟動實作`)
   }
-  assert.match(read('pages/list/ops-transport.mjs'), /transportsFor\(capsDesktop\)/)
+  assert.match(read('pages/list/ops-transport.mjs'), /transportsFor\(caps\)/)
   // 本機型號清單（#3185 4-3）：開新夥伴對話框經 ops-transport 的 modelsApi，不再直接用電腦的 transport.agentModels
   assert.match(read('pages/list/ops-transport.mjs'), /models: modelsApi/)
   // 版本紀錄（#3185 4-5b）：電腦經 ops-transport 的 siteApi、手機經 transportsFor 的 site 組；兩邊都不直接用 transport.siteReleases／mobileSiteApi

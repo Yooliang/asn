@@ -6,7 +6,7 @@ import { errorText as knownError, normalizeView as knownView } from '../../lib/d
 import { launchNoticeLogPath } from '../../lib/launch/auto-resume.mjs'
 import { plainMessage, rawMessage } from '../../lib/notice/plain-errors.mjs'
 import {
-  authApi, deviceReplaceApi, invoke, knownDeviceApi, logViewApi, termRemoteApi, windowApi, store,
+  authApi, deviceReplaceApi, invoke, knownDeviceApi, logViewApi, termRemoteApi, store,
   transport
 } from '../../lib/core/tauri.mjs'
 import { createStateLog } from '../../lib/core/state-log.mjs'
@@ -25,6 +25,7 @@ import { resolveTyped } from '../../lib/partner-id.mjs'
 import { singleFlight } from '../../lib/device/new-computer-guide.mjs'
 import { splitMachines } from '../../lib/device/remote-machines.mjs'
 import { setNodePlatforms } from '../../lib/device/node-platform.mjs'
+import { isPhone, windowPorts as windowApi } from '../../shells/current-shell.mjs'
 import { createReplaceFlow, newReplaceState, syncAfterReplace } from '../../lib/device/device-replace.mjs'
 import { followSelfRename, renameDeviceFromPage } from '../../lib/device/device-rename.mjs'
 import { reactive, ref, watch } from './boot.mjs'
@@ -44,7 +45,7 @@ export function remotePiModelsFor(node) {
   return Array.isArray(pm) && pm.length ? async () => pm : null
 }
 export const remoteMachines = ref({})   // node → { platform, launch_closed_reason }（0.2 H2：沒開放時說明怎麼開，或那台自己寫的原因）
-watch(remoteMachines, m => setNodePlatforms(m, { node: info.node, phone: false }), { immediate: true })   // 手機還是電腦只有 node-platform.mjs 一份判斷（#1829）
+watch(remoteMachines, m => setNodePlatforms(m, { node: info.node, phone: isPhone }), { immediate: true })   // 手機還是電腦只有 node-platform.mjs 一份判斷（#1829）
 export const launchPending = ref([])     // 啟動中列
 export const launchTrack = ref([])       // { id, node, name, profile } 遠端 launch uuid
 export const launchNotice = reactive({ open: false, title: '', body: '', logPath: '' })
