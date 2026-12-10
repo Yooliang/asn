@@ -10,7 +10,7 @@ import { capturePng, closeTarget, emulateReproducible, evalValue, makeBrowserSes
 import { writeFileDeep } from '../../../../build/lib/file-out.mjs'
 import { outDirOf } from '../../../../build/lib/cli-flags.mjs'
 import { SCENARIOS, findBrowser, probeKind, probeSource } from '../smoke-lib.mjs'
-import { applyScenarioViewport, loadScenarioPage, pagerSettleResult, scenarioSource, widenProbe } from '../lib/scenario-page.mjs'
+import { applyScenarioViewport, loadScenarioPage, pagerSettleResult, shotScenarioSource, widenProbe } from '../lib/scenario-page.mjs'
 import { enableSmokePage, listenSmokePage, makeSmokeFiles } from '../smoke-input.mjs'
 import { shardScenarios, cjkProbeSource, cjkVerdict, toolBroken, compareImages, coverage, decodePng, diffLines, encodePng, formatReport, freezeSource, isMonochrome, parseShotArgs, rowStatus, sampleScenarios, scenarioSkin, scenarioWidth, shotScenarios, sideBySide, snapshotSource, strictFailed, UNSTABLE_SCENARIOS } from './ui-shots-lib.mjs'
 
@@ -66,7 +66,7 @@ async function runShot(cdp, sc, base, { wantCjk = false } = {}) {
     await enableSmokePage(S)
     await applyScenarioViewport(S, sc)
     await emulateReproducible(S)   // 固定時區、一律減少動態（可重現）
-    const { evalCheck, check: mounted } = await loadScenarioPage(S, sc, { base, source: scenarioSource(sc), timeoutMs: opts.timeoutMs })
+    const { evalCheck, check: mounted } = await loadScenarioPage(S, sc, { base, source: shotScenarioSource(sc), timeoutMs: opts.timeoutMs })
     let check = mounted
     if (check.ok) { await sleep(1000); check = await evalCheck() }
     const res = { problems: [], png: null, lines: null, cjk: null, notes: [] }

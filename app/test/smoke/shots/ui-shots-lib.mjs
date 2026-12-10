@@ -264,6 +264,13 @@ export const clockSource = fixedMs => `(() => {
   Object.setPrototypeOf(FakeDate, Real);
   globalThis.Date = FakeDate;
 })();`
+export const SHOT_SEEDED_KEY = 'asnShotSeeded'
+export const storageSeedSource = skin => `;(() => {
+  if (sessionStorage.getItem(${JSON.stringify(SHOT_SEEDED_KEY)})) return;
+  sessionStorage.setItem(${JSON.stringify(SHOT_SEEDED_KEY)}, '1');
+  localStorage.clear();
+  localStorage.setItem('asnSkin', ${JSON.stringify(skin)});
+})();`
 // 截圖前凍住畫面：游標不閃、轉場與動畫停住、捲動不平滑；再等字型載完與兩格畫面
 export const freezeSource = () => `(async () => {
   const st = document.createElement('style');
