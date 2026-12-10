@@ -267,7 +267,6 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
                 claude_quota::run_loop(claude_accounts::claude_home(), log8).await
             });
         }
-        // 額度讀取器：全部預設關閉；關著時不連網、不執行任何程式
         #[cfg(desktop)]
         if handle.state::<App>().shot.is_none() {
             let wd7 = work_dir.clone();

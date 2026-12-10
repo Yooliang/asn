@@ -10,7 +10,7 @@ fn write_settings(home: &Path, text: &str) {
 }
 
 #[test]
-fn settings_default_off() {
+fn settings_defaults() {
     let d = tempfile::tempdir().unwrap();
     assert_eq!(load_settings(d.path()), Settings::default(), "沒有檔案就全關");
     write_settings(d.path(), "不是 JSON");
@@ -19,7 +19,151 @@ fn settings_default_off() {
     assert_eq!(load_settings(d.path()), Settings::default(), "型別不對也全關");
     write_settings(d.path(), r#"{"grok":true}"#);
     let s = load_settings(d.path());
-    assert!(s.grok && !s.agy && s.minimax.is_empty(), "只開有寫的那項");
+    assert!(s.grok && s.agy_usage && s.minimax.is_empty(), "只改有寫的那項");
+}
+
+#[test]
+fn agy_開關預設開_舊欄位不讀_關掉就是關() {
+    let d = tempfile::tempdir().unwrap();
+    assert!(load_settings(d.path()).agy_usage, "沒有檔案");
+    write_settings(d.path(), r#"{"agy":false}"#);
+    assert!(load_settings(d.path()).agy_usage, "舊欄位的 false 不影響");
+    write_settings(d.path(), r#"{"agy_usage":false}"#);
+    assert!(!load_settings(d.path()).agy_usage);
+    set_source(d.path(), "agy", true).unwrap();
+    assert!(load_settings(d.path()).agy_usage);
+    set_source(d.path(), "agy", false).unwrap();
+    assert!(!load_settings(d.path()).agy_usage);
+}
+
+fn agy_env(bin: bool) -> AgyEnv {
+    let dir = std::env::temp_dir().join("asn-test-no-such-agy");
+    AgyEnv { watch: AgyWatch { usable: true, seen_at: NOW, replied_at: 0 }, bin: bin.then(|| dir.join("agy-missing")) }
+}
+
+async fn run_tick(home: &Path, gates: &mut Gates, env: &AgyEnv, now: i64, free: Option<u64>) {
+    tick(home, home, gates, env, now, free, &|_| {}).await;
+}
+
+#[tokio::test]
+async fn agy_只在裝了_agy_且有可用夥伴且開關開著時才跑() {
+    let d = tempfile::tempdir().unwrap();
+    let mut gates = Gates::default();
+    run_tick(d.path(), &mut gates, &agy_env(false), NOW, None).await;
+    assert_eq!(gates.agy, Gate::default(), "沒裝 agy");
+    let mut off = agy_env(true);
+    off.watch.usable = false;
+    run_tick(d.path(), &mut gates, &off, NOW, None).await;
+    assert_eq!(gates.agy, Gate::default(), "沒有可用的 Gemini 夥伴");
+    run_tick(d.path(), &mut gates, &agy_env(true), NOW + 5 * 60_000, None).await;
+    assert_eq!(gates.agy, Gate::default(), "名單太舊");
+    write_settings(d.path(), r#"{"agy_usage":false}"#);
+    run_tick(d.path(), &mut gates, &agy_env(true), NOW, None).await;
+    assert_eq!(gates.agy, Gate::default(), "開關關掉");
+    write_settings(d.path(), r#"{"agy":false}"#);
+    run_tick(d.path(), &mut gates, &agy_env(true), NOW, None).await;
+    assert_ne!(gates.agy, Gate::default(), "條件都符合就跑");
+    assert!(!agy_log_path(d.path()).exists(), "失敗也要刪掉暫存紀錄");
+}
+
+#[tokio::test]
+async fn agy_沒登入後停止_夥伴成功回話才恢復() {
+    let d = tempfile::tempdir().unwrap();
+    let mut gates = Gates::default();
+    gates.agy.failure(&Failure::Auth, NOW, None);
+    gates.agy_stopped = Some(NOW);
+    let mut env = agy_env(false);
+    run_tick(d.path(), &mut gates, &env, NOW + HOUR, None).await;
+    assert!(!gates.agy.due(NOW + 24 * HOUR, None), "沒有回話就一直停著");
+    env.watch.replied_at = NOW + 1;
+    run_tick(d.path(), &mut gates, &env, NOW + HOUR, None).await;
+    assert_eq!((gates.agy.clone(), gates.agy_stopped), (Gate::default(), None));
+}
+
+#[test]
+fn agy_可用夥伴的判斷() {
+    let u = |rows: &[(&str, Option<&str>, Option<&str>)]| usable_partner(rows.iter().copied());
+    assert!(u(&[("acp", Some("gemini"), Some("idle"))]), "背景");
+    assert!(u(&[("gemini", None, None)]), "終端");
+    assert!(!u(&[]));
+    assert!(!u(&[("claude", None, Some("idle")), ("acp", Some("acp"), Some("idle"))]));
+    assert!(!u(&[("acp", Some("gemini"), Some("stopped"))]));
+    assert!(!u(&[("acp", Some("gemini"), Some("login-required"))]));
+    assert!(!u(&[("gemini", None, Some("idle")), ("acp", Some("gemini"), Some("login-required"))]), "登入是整台共用的");
+}
+
+const AGY_USAGE: &str = r#"{"status":"SUCCESS","command":{"name":"usage","data":{"groups":[
+  {"name":"Gemini Models","buckets":[{"id":"gemini-weekly","window":"weekly","remaining_fraction":0.5,"reset_time":"2030-01-02T00:00:00Z"},
+    {"id":"gemini-5h","window":"5h","remaining_fraction":0.8,"reset_time":"2030-01-01T00:00:00Z"}]},
+  {"name":"Claude and GPT models","buckets":[{"id":"3p-5h","window":"5h","remaining_fraction":0.1}]}]}}}"#;
+
+const AGY_LOG: &str = "W1210 rpcs_plugin_auth.go:110] cannot get the signed-in user: You are not logged into Antigravity.
+I1210 server_oauth.go:251] applyAuthResult: email=Me@x.test, authMethod=consumer, quotaProject=
+I1210 server_oauth.go:258] OAuth: authenticated successfully as me@x.test
+";
+
+fn agy_output(stdout: &str) -> std::process::Output {
+    std::process::Output { status: std::process::ExitStatus::default(), stdout: stdout.as_bytes().to_vec(), stderr: Vec::new() }
+}
+
+async fn agy_read(home: &Path, stdout: &'static str, log_text: &'static str) -> Result<(), Failure> {
+    read_agy_with(home, NOW, |log| async move {
+        std::fs::write(&log, log_text).unwrap();
+        Ok(agy_output(stdout))
+    })
+    .await
+}
+
+#[tokio::test]
+async fn agy_用同一次執行紀錄的帳號寫進額度紀錄_暫存紀錄刪掉() {
+    let d = tempfile::tempdir().unwrap();
+    agy_read(d.path(), AGY_USAGE, AGY_LOG).await.unwrap();
+    let all = crate::gemini_quota::load_all(d.path());
+    assert_eq!(all.keys().collect::<Vec<_>>(), ["me@x.test"]);
+    let q = &all["me@x.test"].quota;
+    assert_eq!((q.five_hour_pct, q.weekly_pct), (Some(80), Some(50)));
+    assert!(!agy_log_path(d.path()).exists());
+}
+
+#[tokio::test]
+async fn agy_沒有可信帳號就不記() {
+    let two = "applyAuthResult: email=a@x.test, authMethod=consumer\nOAuth: authenticated successfully as b@x.test\n";
+    for log in ["", "something about c@x.test\n", two] {
+        let d = tempfile::tempdir().unwrap();
+        let old = crate::gemini_quota::parse_statusline(&json!({ "email": "me@x.test", "quota": { "gemini-weekly": { "remaining_fraction": 0.9, "reset_time": crate::quota_core::iso_secs(NOW + 3 * 86_400_000) } } }).to_string(), NOW).unwrap();
+        crate::gemini_quota::record(d.path(), &old, NOW).unwrap();
+        let before = crate::gemini_quota::load_all(d.path());
+        let dir = d.path().join(".gemini");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("google_accounts.json"), r#"{"active":"me@x.test"}"#).unwrap();
+        let e = agy_read(d.path(), AGY_USAGE, log).await.unwrap_err();
+        assert!(!e.text().contains('@'), "log 不可含 email：{}", e.text());
+        assert_eq!(crate::gemini_quota::load_all(d.path()), before, "{log}");
+        assert!(!agy_log_path(d.path()).exists());
+    }
+}
+
+#[test]
+fn agy_沒登入的輸出認得出來_登入成功時的雜訊不算() {
+    assert_eq!(log_emails(AGY_LOG).len(), 1);
+    assert!(judge_agy(Ok(agy_output(AGY_USAGE)), AGY_LOG).is_ok());
+    for (out, log) in [
+        ("Please sign in to view account usage. Launch the CLI without arguments to sign in.", ""),
+        ("Authentication required. Please visit the URL to log in:", ""),
+        ("", "Print mode: not logged in and no controlling terminal; cannot complete interactive login"),
+    ] {
+        assert_eq!(judge_agy(Ok(agy_output(out)), log), Err(Failure::Auth), "{out}{log}");
+    }
+    assert_eq!(judge_agy(Err(Failure::Other("逾時".into())), "Print mode: silent auth failed"), Err(Failure::Auth), "逾時時看紀錄");
+    assert_eq!(judge_agy(Err(Failure::Other("逾時".into())), ""), Err(Failure::Other("逾時".into())));
+    assert!(!signed_out("", "", "You are not logged into Antigravity."));
+    assert_eq!(judge_agy(Ok(agy_output(r#"{"status":"FAILED"}"#)), AGY_LOG), Err(Failure::Other("沒有回傳額度資料".into())));
+}
+
+#[test]
+fn agy_接線_名單與成功回話有通知讀取器() {
+    assert!(include_str!("../../bridge/core/roster_upload.rs").contains("quota_readers::note_agy_roster(&self.roster"));
+    assert!(include_str!("../../bridge/engines/acp_worker/turn_run.rs").contains("quota_readers::note_agy_reply(&self.i.cfg.roster_engine"));
 }
 
 #[test]
@@ -34,7 +178,7 @@ async fn all_off_touches_nothing() {
     let d = tempfile::tempdir().unwrap();
     let mut gates = Gates::default();
     let lines = Mutex::new(vec![]);
-    tick(d.path(), d.path(), &mut gates, NOW, None, &|l| lines.lock().unwrap().push(l)).await;
+    tick(d.path(), d.path(), &mut gates, &AgyEnv::default(), NOW, None, &|l| lines.lock().unwrap().push(l)).await;
     assert_eq!(gates.grok, Gate::default());
     assert_eq!(gates.agy, Gate::default());
     assert!(lines.lock().unwrap().is_empty());
@@ -44,16 +188,13 @@ async fn all_off_touches_nothing() {
 #[tokio::test]
 async fn agy_low_memory_skips_without_failure() {
     let d = tempfile::tempdir().unwrap();
-    write_settings(d.path(), r#"{"agy":true}"#);
     let mut gates = Gates::default();
-    let lines = Mutex::new(vec![]);
-    tick(d.path(), d.path(), &mut gates, NOW, Some(AGY_PAUSE_BELOW_BYTES - 1), &|l| lines.lock().unwrap().push(l)).await;
+    run_tick(d.path(), &mut gates, &agy_env(true), NOW, Some(AGY_PAUSE_BELOW_BYTES - 1)).await;
     assert_eq!(gates.agy, Gate::default(), "沒有動到 agy 的狀態：不算成功也不算失敗");
-    assert!(lines.lock().unwrap().is_empty());
-    tick(d.path(), d.path(), &mut gates, NOW, Some(AGY_PAUSE_BELOW_BYTES), &|l| lines.lock().unwrap().push(l)).await;
-    assert_ne!(gates.agy, Gate::default(), "夠了就照常走（這裡還沒開過視窗，只排下一輪）");
+    run_tick(d.path(), &mut gates, &agy_env(true), NOW, Some(AGY_PAUSE_BELOW_BYTES)).await;
+    assert_ne!(gates.agy, Gate::default(), "夠了就照常走");
     let mut unknown = Gates::default();
-    tick(d.path(), d.path(), &mut unknown, NOW, None, &|l| lines.lock().unwrap().push(l)).await;
+    run_tick(d.path(), &mut unknown, &agy_env(true), NOW, None).await;
     assert_ne!(unknown.agy, Gate::default(), "讀不到空記憶體照跑");
 }
 
@@ -296,7 +437,7 @@ fn settings_round_trip_and_atomic() {
     let d = tempfile::tempdir().unwrap();
     set_source(d.path(), "grok", true).unwrap();
     assert!(load_settings(d.path()).grok);
-    assert!(!load_settings(d.path()).agy, "只動那一項");
+    assert!(load_settings(d.path()).agy_usage, "只動那一項");
     set_source(d.path(), "grok", false).unwrap();
     assert!(!load_settings(d.path()).grok);
     assert!(set_source(d.path(), "別的", true).is_err());
@@ -318,7 +459,7 @@ fn view_has_no_key_and_defaults_off() {
     let d = tempfile::tempdir().unwrap();
     let v = view_with(d.path(), true, |_| panic!("沒有帳號不用查 key"));
     assert_eq!(v["grok"], false);
-    assert_eq!(v["agy"], false);
+    assert_eq!(v["agy"], true);
     assert_eq!(v["agy_account"], Value::Null);
     assert_eq!(v["minimax"], json!([]));
     write_settings(d.path(), r#"{"minimax":["m@x.test"]}"#);
@@ -486,21 +627,6 @@ fn 重置時間認不得時_log_只記形狀不記原值() {
     assert_eq!(grok_reset_shape(&ok), None);
     assert_eq!(parse_grok(&ok, NOW)[0]["resets_at"], "2026-11-08T00:15:00Z", "Grok 帶時區偏移也有重置時間");
     assert_eq!(grok_reset_shape(&json!({"config": {}})), None, "沒有這欄不算格式錯");
-}
-
-#[test]
-fn agy_輪詢沒有可信的帳號來源_一律不查_不記到任何帳號() {
-    // 就算 ASN 的 Gemini 紀錄裡有帳號、~/.gemini/google_accounts.json 裡也有 active，輪詢都不查
-    let h = tempfile::tempdir().unwrap();
-    let dir = h.path().join(".gemini");
-    std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("google_accounts.json"), r#"{"active":"me@x.test","old":[]}"#).unwrap();
-    let r = crate::gemini_quota::parse_statusline(&json!({ "email": "me@x.test", "quota": { "gemini-weekly": { "remaining_fraction": 0.5, "reset_time": crate::quota_core::iso_secs(NOW + 3 * 86_400_000) } } }).to_string(), NOW).unwrap();
-    crate::gemini_quota::record(h.path(), &r, NOW).unwrap();
-    assert!(!crate::gemini_quota::load_all(h.path()).is_empty());
-    assert_eq!(agy_poll_account(h.path()), None);
-    let v = view_with(h.path(), true, |_| false);
-    assert!(v.get("agy_account").is_none(), "設定頁資料不再帶 agy 的帳號");
 }
 
 #[cfg(windows)]

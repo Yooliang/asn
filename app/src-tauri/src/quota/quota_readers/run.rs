@@ -6,6 +6,7 @@ use super::*;
 pub(super) struct Gates {
     pub(super) grok: Gate,
     pub(super) agy: Gate,
+    pub(super) agy_stopped: Option<i64>,
     pub(super) minimax: HashMap<String, Gate>,
     pub(super) extra_claude: HashMap<String, Gate>,
 }
@@ -25,7 +26,13 @@ pub(super) fn note_minimax(log: &(impl Fn(String) + Sync), gate: &mut Gate, emai
     }
 }
 
-pub(super) async fn tick(home: &Path, grok_home: &Path, gates: &mut Gates, now_ms: i64, free_bytes: Option<u64>, log: &(impl Fn(String) + Sync)) {
+#[derive(Default)]
+pub(super) struct AgyEnv {
+    pub(super) watch: AgyWatch,
+    pub(super) bin: Option<PathBuf>,
+}
+
+pub(super) async fn tick(home: &Path, grok_home: &Path, gates: &mut Gates, agy: &AgyEnv, now_ms: i64,free_bytes: Option<u64>, log: &(impl Fn(String) + Sync)) {
     let s = load_settings(home);
     store(|st| st.retain(&s));
     if s.grok {
@@ -90,18 +97,32 @@ pub(super) async fn tick(home: &Path, grok_home: &Path, gates: &mut Gates, now_m
             }
         }
     }
-    if s.agy && !agy_paused(free_bytes) && gates.agy.due(now_ms, None) {
-        match agy_poll_account(home) {
-            // 沒有可信的帳號來源（見 agy_poll_account）：不查、不記，也不算失敗：不算失敗，下一輪再看
-            None => gates.agy.success(now_ms),
-            Some(email) => match read_agy(home, &email, now_ms).await {
-                Ok(()) => {
-                    gates.agy.success(now_ms);
-                    set_failure("agy", None);
-                }
-                Err(f) => note(log, &mut gates.agy, "agy", &f, now_ms, None),
-            },
+    if !s.agy_usage {
+        return;
+    }
+    if gates.agy_stopped.is_some_and(|at| agy.watch.replied_at > at || terminal_read_since(home, at)) {
+        gates.agy = Gate::default();
+        gates.agy_stopped = None;
+        set_failure("agy", None);
+    }
+    let Some(bin) = &agy.bin else { return };
+    if !agy.watch.eligible(now_ms) || agy_paused(free_bytes) || !gates.agy.due(now_ms, None) {
+        return;
+    }
+    match read_agy(home, bin, now_ms).await {
+        Ok(()) => {
+            gates.agy.success(now_ms);
+            set_failure("agy", None);
         }
+        Err(f) => {
+            if f == Failure::Auth {
+                gates.agy_stopped = Some(now_ms);
+            }
+            note(log, &mut gates.agy, "agy", &f, now_ms, None);
+        }
+    }
+    if agy_log_path(home).exists() {
+        log("額度讀取 agy：暫存的執行紀錄刪不掉".into());
     }
 }
 
@@ -117,7 +138,10 @@ pub async fn run_loop(home: PathBuf, grok_home: PathBuf, free_bytes: impl Fn() -
             gates = Gates::default();
             FAILURES.lock().unwrap_or_else(|e| e.into_inner()).clear();
         }
-        tick(&home, &grok_home, &mut gates, crate::heartbeat::now_ms() as i64, free_bytes(), &log).await;
+        let now_ms = crate::heartbeat::now_ms() as i64;
+        let watch = agy_watch();
+        let bin = if watch.eligible(now_ms) { crate::agent_tools::resolve_binary("agy") } else { None };
+        tick(&home, &grok_home, &mut gates, &AgyEnv { watch, bin }, now_ms, free_bytes(), &log).await;
         tokio::time::sleep(std::time::Duration::from_secs(60)).await;
     }
 }

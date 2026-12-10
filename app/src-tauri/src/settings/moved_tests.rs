@@ -237,7 +237,7 @@ mod desktop {
         assert_eq!((p.auto, p.done), (true, false));
         assert!(!AgentSetupPrefsDoc::default().remote_allow_install);
         let q = QuotaReadersDoc::default();
-        assert_eq!((q.grok, q.agy, q.minimax.len(), q.extra_claude, q.extra_claude_refresh), (false, false, 0, false, false));
+        assert_eq!((q.grok, q.agy_usage, q.minimax.len(), q.extra_claude, q.extra_claude_refresh), (false, true, 0, false, false));
     }
 
     #[test]
@@ -469,7 +469,9 @@ mod desktop {
             "{}",
             r#"{"grok":true}"#,
             r#"{"grok":"yes"}"#,
-            r#"{"grok":true,"agy":"x"}"#,
+            r#"{"grok":true,"agy_usage":"x"}"#,
+            r#"{"agy":false}"#,
+            r#"{"agy_usage":false}"#,
             r#"{"grok":true,"minimax":"a"}"#,
             r#"{"grok":true,"minimax":[1]}"#,
             r#"{"grok":null}"#,
@@ -504,17 +506,16 @@ mod desktop {
         let home = tempfile::tempdir().unwrap();
         let dir = home.path().join(".asn");
         put(&dir, "quota-readers.json", r#"{"grok":false,"minimax":["a@x.test"],"future":{"k":1}}"#);
-        set_source(home.path(), "agy", true).unwrap();
+        set_source(home.path(), "agy", false).unwrap();
         let v = disk(&dir, "quota-readers.json");
-        assert_eq!((v["agy"].clone(), v["minimax"].clone(), v["future"].clone(), v["version"].clone()), (json!(true), json!(["a@x.test"]), json!({"k": 1}), json!(1)));
+        assert_eq!((v["agy_usage"].clone(), v["minimax"].clone(), v["future"].clone(), v["version"].clone()), (json!(false), json!(["a@x.test"]), json!({"k": 1}), json!(1)));
         assert_eq!(old_quota(home.path()), load_settings(home.path()));
-        assert!(load_settings(home.path()).agy);
-        // 型別不對：全關（跟舊版一致），不產生 .bad-；下一次存檔寫成乾淨的檔，不認得的欄位仍在
-        put(&dir, "quota-readers.json", r#"{"grok":"yes","agy":true,"future":1}"#);
+        assert!(!load_settings(home.path()).agy_usage);
+        put(&dir, "quota-readers.json", r#"{"grok":"yes","agy_usage":false,"future":1}"#);
         assert_eq!(load_settings(home.path()), Settings::default());
         set_source(home.path(), "grok", true).unwrap();
         let v = disk(&dir, "quota-readers.json");
-        assert_eq!((v["grok"].clone(), v["agy"].clone(), v["future"].clone()), (json!(true), json!(false), json!(1)));
+        assert_eq!((v["grok"].clone(), v["agy_usage"].clone(), v["future"].clone()), (json!(true), json!(true), json!(1)));
         assert!(files_with(&dir, ".bad-").is_empty());
         // 換新要先開讀取（原本的規則）
         assert_eq!(set_source(home.path(), "extra_claude_refresh", true), Err("要先打開讀取".to_string()));

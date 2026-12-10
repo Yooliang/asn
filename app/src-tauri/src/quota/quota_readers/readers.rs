@@ -34,28 +34,23 @@ pub(super) async fn read_minimax(key: &str, now_ms: i64) -> Result<Vec<Value>, F
     parse_minimax(&get_json(req).await?, now_ms)
 }
 
-pub(super) async fn read_agy(home: &Path, email: &str, now_ms: i64) -> Result<(), Failure> {
-    let bin = crate::agent_tools::resolve_binary("agy").ok_or(Failure::Other("找不到 agy".into()))?;
-    let null = if cfg!(windows) { "NUL" } else { "/dev/null" };
-    let args = ["-p", "/quota", "--output-format", "json", "--log-file", null];
-    let out = run_with_timeout(bin.as_os_str(), &args, &[("AGY_CLI_DISABLE_AUTO_UPDATE", "true")], std::time::Duration::from_secs(AGY_TIMEOUT_SECS)).await?;
-    if !out.status.success() {
-        return Err(Failure::Other("結束碼不是 0".into()));
-    }
-    let line = agy_statusline(&String::from_utf8_lossy(&out.stdout), email).ok_or(Failure::Other("沒有回傳額度資料".into()))?;
-    let reading = crate::gemini_quota::parse_statusline(&line, now_ms).ok_or(Failure::Other("沒有回傳額度資料".into()))?;
-    crate::gemini_quota::record(home, &reading, now_ms).map(|_| ()).map_err(|_| Failure::Other("寫入失敗".into()))
+pub(super) async fn read_agy(home: &Path, bin: &Path, now_ms: i64) -> Result<(), Failure> {
+    read_agy_with(home, now_ms, |log| async move {
+        let args = ["--log-file".into(), log.into_os_string(), std::ffi::OsString::from("usage"), "--json".into()];
+        run_with_timeout(bin.as_os_str(), &args, &[("AGY_CLI_DISABLE_AUTO_UPDATE", "true")], std::time::Duration::from_secs(AGY_TIMEOUT_SECS)).await
+    })
+    .await
 }
 
 /// 跑外部程式，逾時就收掉自己開的這一棵。`kill_on_drop` 只收得到直接的程序，
 /// `resolve_binary` 可能回包裝腳本（npm 的 `.cmd`），底下還有子程序，所以要趁它還在時用 taskkill /T。
-pub(super) async fn run_with_timeout(program: &std::ffi::OsStr, args: &[&str], envs: &[(&str, &str)], limit: std::time::Duration) -> Result<std::process::Output, Failure> {
+pub(super) async fn run_with_timeout<A: AsRef<std::ffi::OsStr>>(program: &std::ffi::OsStr, args: &[A], envs: &[(&str, &str)], limit: std::time::Duration) -> Result<std::process::Output, Failure> {
     let child = tokio::process::Command::new(program)
         .args(args)
         .envs(envs.iter().copied())
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::null())
+        .stderr(std::process::Stdio::piped())
         .kill_on_drop(true)
         .no_window()
         .spawn()
@@ -67,6 +62,7 @@ pub(super) async fn run_with_timeout(program: &std::ffi::OsStr, args: &[&str], e
         Ok(r) => r.map_err(|_| Failure::Other("無法執行".into())),
         Err(_) => {
             kill_tree(pid).await;
+            let _ = tokio::time::timeout(std::time::Duration::from_secs(2), &mut wait).await;
             Err(Failure::Other(crate::err_code::TIMED_OUT.into()))
         }
     }

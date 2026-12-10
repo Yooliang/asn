@@ -1,10 +1,7 @@
 //! 額度讀取器（todo-next-193）：主動讀 Grok、MiniMax、agy 的額度，隨帳號回報送出。每一項都預設關閉。
 //!
-//! - 設定 `~/.asn/quota-readers.json`：沒有這個檔或欄位不對，一律當成全關。
 //! - Grok：讀 `~/.grok/auth.json` 的 key 查用量。只讀不換新；被拒就標「要重新登入」，auth.json 沒變之前不再打。
 //! - MiniMax：key 由使用者在設定頁輸入，放 Windows 憑證管理員；不寫檔案、不放環境變數，存好後讀不回畫面。HTTP 永遠 200，要看 `base_resp`。
-//! - agy：跑內建的 `/quota`，不消耗模型額度、不讀憑證。不是內建指令的回應就不算讀到，避免把模型回話當數字。
-//!   `/quota` 不回帳號，所以要 ASN 開過 agy 視窗、記過帳號才會讀；讀到的數字走狀態列同一套新舊判斷。
 //! - 每 10 分鐘最多讀一次，失敗退避；缺值就不送那個窗，不補 0。
 //!
 //! 紅線：不碰 `~/.claude`；金鑰、權杖與對方回應內容不進 log，也不進回報，回報只有 email 與數字。
@@ -25,7 +22,7 @@ const BACKOFF_MAX_MS: i64 = 6 * 60 * 60_000;
 /// 讀到的數字放太久就不送，不把過時的當成現在的
 const KEEP_MS: i64 = 60 * 60_000;
 const HTTP_TIMEOUT_SECS: u64 = 20;
-const AGY_TIMEOUT_SECS: u64 = 90;
+const AGY_TIMEOUT_SECS: u64 = 30;
 /// 空記憶體低於這個就不開 agy（跟其他會開程序的背景工作同一條線，見 launch/screen_watch.rs 的 PAUSE_BELOW_BYTES）
 const AGY_PAUSE_BELOW_BYTES: u64 = 3 * 1024 * 1024 * 1024;
 /// MiniMax 帳號最多幾個（回報總筆數有上限）
@@ -155,6 +152,12 @@ mod readers;
 mod creds;
 #[path = "quota_readers/run.rs"]
 mod run;
+#[path = "quota_readers/agy.rs"]
+mod agy;
+pub use self::agy::{note_agy_reply, note_agy_roster};
+use self::agy::{agy_log_path, agy_watch, read_agy_with, terminal_read_since, AgyWatch};
+#[cfg(test)]
+use self::agy::{judge_agy, log_emails, signed_out, usable_partner};
 #[allow(unused_imports)]
 #[cfg(not(test))]
 use self::creds::{cred_target};
@@ -171,8 +174,6 @@ use self::creds::{delete_minimax_key, minimax_key, store_minimax_key};
 #[cfg_attr(not(windows), allow(dead_code))]
 use self::creds::{CRED_PREFIX};
 #[allow(unused_imports)]
-use self::parse::{agy_poll_account};
-#[allow(unused_imports)]
 pub use self::parse::{agy_statusline, grok_login, parse_grok, parse_minimax};
 #[allow(unused_imports)]
 pub(crate) use self::parse::{grok_reset_shape, iso_or_none, iso_shape, parse_iso_flex, window};
@@ -187,7 +188,7 @@ use self::readers::{kill_tree};
 #[allow(unused_imports)]
 pub(crate) use self::readers::{client, get_json};
 #[allow(unused_imports)]
-use self::run::{Gates, note, note_minimax, tick};
+use self::run::{AgyEnv, Gates, note, note_minimax, tick};
 #[allow(unused_imports)]
 pub use self::run::{run_loop};
 #[allow(unused_imports)]

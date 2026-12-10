@@ -114,8 +114,6 @@ pub fn parse_minimax(v: &Value, now_ms: i64) -> Result<Vec<Value>, Failure> {
     Ok(out)
 }
 
-/// `agy -p /quota --output-format json` 的輸出 → 狀態列格式，交給 gemini_quota 同一套解析與新舊判斷。
-/// 不是內建指令的回應（`/quota` 被當成提示詞）回 None。
 pub fn agy_statusline(stdout: &str, email: &str) -> Option<String> {
     let v: Value = serde_json::from_str(stdout.trim_start_matches('\u{feff}').trim()).ok()?;
     if v["status"] != "SUCCESS" {
@@ -133,13 +131,4 @@ pub fn agy_statusline(stdout: &str, email: &str) -> Option<String> {
         quota.insert(key.into(), b.clone());
     }
     Some(json!({ "email": email, "quota": quota }).to_string())
-}
-
-/// agy 的 `/quota` 輪詢要查哪個帳號：**一律不查**（#1266）。
-/// `/quota` 的回應不帶帳號，也找不到可信的帳號來源——原本用的「ASN 開的 agy 視窗最近記下的帳號」切過帳號後會對錯；
-/// `~/.gemini/google_accounts.json` 的 `active` 實測是空的、檔案從 7 月就沒再寫過，agy 不會寫這個檔。
-/// 照「帳號不可信就不收」處理：Gemini 的額度只靠 agy 視窗狀態列帶的 email 那條路徑更新（gemini_quota.rs）。
-/// 輪詢的程式（`read_agy`、`agy_statusline`）與設定、開關都保留，之後 agy 開始回帳號時，只要讓這個函式回那個帳號就能接回去。
-pub(super) fn agy_poll_account(_home: &Path) -> Option<String> {
-    None
 }

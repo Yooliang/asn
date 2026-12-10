@@ -157,14 +157,10 @@ mod prefs {
         }
     }
 
-    /// quota-readers.json（relay_home）：額度讀取器的開關，每一項預設關。
-    /// 刻意**不用**逐欄容錯：舊的讀法是整份 `from_str::<Settings>().unwrap_or_default()`，任何一欄型別不對整份當全關
-    /// （寧可全關，也不要壞一欄卻照樣開著其他讀取器）。所以這裡手寫 `Deserialize`：已知欄位有任何一個型別不對，
-    /// 整份回預設（不當壞檔搬走，內容是物件就不產生 `.bad-`），但不認得的欄位仍保留。
-    #[derive(Serialize, Clone, Debug, PartialEq, Default)]
+    #[derive(Serialize, Clone, Debug, PartialEq)]
     pub struct QuotaReadersDoc {
         pub grok: bool,
-        pub agy: bool,
+        pub agy_usage: bool,
         /// 要讀的 MiniMax 帳號 email；key 在憑證管理員
         pub minimax: Vec<String>,
         pub extra_claude: bool,
@@ -173,18 +169,37 @@ mod prefs {
         pub extra: Map<String, Value>,
     }
 
-    const QUOTA_KEYS: [&str; 5] = ["grok", "agy", "minimax", "extra_claude", "extra_claude_refresh"];
+    impl Default for QuotaReadersDoc {
+        fn default() -> Self {
+            QuotaReadersDoc {
+                grok: false,
+                agy_usage: true,
+                minimax: Vec::new(),
+                extra_claude: false,
+                extra_claude_refresh: false,
+                extra: Map::new(),
+            }
+        }
+    }
+
+    const QUOTA_KEYS: [&str; 5] = ["grok", "agy_usage", "minimax", "extra_claude", "extra_claude_refresh"];
 
     impl<'de> Deserialize<'de> for QuotaReadersDoc {
         fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-            #[derive(Deserialize, Default)]
+            #[derive(Deserialize)]
             #[serde(default)]
             struct Strict {
                 grok: bool,
-                agy: bool,
+                agy_usage: bool,
                 minimax: Vec<String>,
                 extra_claude: bool,
                 extra_claude_refresh: bool,
+            }
+            impl Default for Strict {
+                fn default() -> Self {
+                    let d = QuotaReadersDoc::default();
+                    Strict { grok: d.grok, agy_usage: d.agy_usage, minimax: d.minimax, extra_claude: d.extra_claude, extra_claude_refresh: d.extra_claude_refresh }
+                }
             }
             let Value::Object(mut obj) = Value::deserialize(d)? else {
                 return Err(serde::de::Error::custom("最上層不是物件"));
@@ -197,7 +212,7 @@ mod prefs {
             }
             obj.retain(|k, _| QUOTA_KEYS.contains(&k.as_str()));
             let s: Strict = serde_json::from_value(Value::Object(obj)).unwrap_or_default();
-            Ok(QuotaReadersDoc { grok: s.grok, agy: s.agy, minimax: s.minimax, extra_claude: s.extra_claude, extra_claude_refresh: s.extra_claude_refresh, extra })
+            Ok(QuotaReadersDoc { grok: s.grok, agy_usage: s.agy_usage,minimax: s.minimax, extra_claude: s.extra_claude, extra_claude_refresh: s.extra_claude_refresh, extra })
         }
     }
 

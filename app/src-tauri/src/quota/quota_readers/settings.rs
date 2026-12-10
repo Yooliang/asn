@@ -1,17 +1,23 @@
 //! 額度讀取器的設定：讀寫 quota-readers.json、各來源開關、MiniMax 金鑰清單、給畫面看的檢視。
 use super::*;
 
-#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct Settings {
     pub grok: bool,
-    pub agy: bool,
+    pub agy_usage: bool,
     /// 要讀的 MiniMax 帳號 email；key 在憑證管理員
     pub minimax: Vec<String>,
     /// 讀專用資料夾裡的 Claude 額外帳號
     pub extra_claude: bool,
     /// 額外帳號快到期時自動換新（要先開上面那個；同一個帳號只能有一支程式在換）
     pub extra_claude_refresh: bool,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        from_doc(QuotaReadersDoc::default())
+    }
 }
 
 #[cfg(test)]
@@ -25,7 +31,7 @@ pub(super) fn dir_of(home: &Path) -> PathBuf {
 }
 
 pub(super) fn from_doc(d: QuotaReadersDoc) -> Settings {
-    Settings { grok: d.grok, agy: d.agy, minimax: d.minimax, extra_claude: d.extra_claude, extra_claude_refresh: d.extra_claude_refresh }
+    Settings { grok: d.grok, agy_usage: d.agy_usage,minimax: d.minimax, extra_claude: d.extra_claude, extra_claude_refresh: d.extra_claude_refresh }
 }
 
 /// 讀設定（走共用設定層，#2162）：沒有檔案、壞檔、任何欄位型別不對一律全關；讀取時容忍 BOM；
@@ -44,7 +50,7 @@ pub(super) fn update_settings(home: &Path, f: impl FnOnce(&mut Settings)) -> Res
         let mut s = from_doc(d.clone());
         f(&mut s);
         d.grok = s.grok;
-        d.agy = s.agy;
+        d.agy_usage = s.agy_usage;
         d.minimax = s.minimax;
         d.extra_claude = s.extra_claude;
         d.extra_claude_refresh = s.extra_claude_refresh;
@@ -62,7 +68,7 @@ pub(super) fn changed() {
 pub fn set_source(home: &Path, source: &str, on: bool) -> Result<(), String> {
     let apply: Box<dyn FnOnce(&mut Settings)> = match source {
         "grok" => Box::new(move |s| s.grok = on),
-        "agy" => Box::new(move |s| s.agy = on),
+        "agy" => Box::new(move |s| s.agy_usage = on),
         "extra_claude" => Box::new(move |s| {
             s.extra_claude = on;
             s.extra_claude_refresh = s.extra_claude_refresh && on;
@@ -124,7 +130,7 @@ pub(super) fn view_with(home: &Path, supported: bool, has_key: impl Fn(&str) -> 
     let minimax: Vec<Value> = s.minimax.iter().map(|e| json!({ "email": e, "has_key": has_key(e) })).collect();
     let extra: Vec<Value> = crate::claude_extra::dirs(home).into_iter().map(|(name, _)| json!({ "name": name, "status": failures.get(&format!("claude:{name}")) })).collect();
     json!({
-        "grok": s.grok, "agy": s.agy, "minimax": minimax, "minimax_supported": supported,
+        "grok": s.grok, "agy": s.agy_usage, "minimax": minimax, "minimax_supported": supported,
         "extra_claude": s.extra_claude, "extra_claude_refresh": s.extra_claude_refresh, "extra_claude_dirs": extra,
         "status": {
             "grok": failures.get("grok"), "agy": failures.get("agy"),

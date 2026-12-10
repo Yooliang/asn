@@ -94,7 +94,7 @@ export const AsnDeviceDetail = {
               <input class="dv-qsw" type="checkbox" :checked="quota.grok" :disabled="quota.busy" :aria-label="QUOTA_TEXT.grok" @change="act('quota-source', { source: 'grok', on: $event.target.checked })" />
             </li>
             <li class="dv-qrow" data-reader="gemini">
-              <span class="dv-qname"><b>{{ QUOTA_TEXT.agy }}</b><small>{{ QUOTA_TEXT.agyShort }}</small>
+              <span class="dv-qname"><b>{{ QUOTA_TEXT.agy }}</b>
                 <small class="acct-warn" v-if="quota.agy && quota.status.agy">{{ quota.status.agy }}</small></span>
             </li>
             <li class="dv-qrow" data-reader="claude" v-if="quota.extraDirs.length">

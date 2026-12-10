@@ -130,8 +130,8 @@ test('代碼失敗：畫面是白話，細節進主控台；沒回代碼不算�
 })
 
 test('畫面文字：agy 帳號判斷、key 不再顯示、代碼只顯示一次都寫明；沒有內部名稱', () => {
-  assert.equal(QUOTA_TEXT.agyShort, '要開著 Gemini 視窗才會更新。')
-  assert.ok(!('agyNote' in QUOTA_TEXT), '#2111 ④ 拿掉解釋系統原理的長說明')
+  assert.ok(!('agyShort' in QUOTA_TEXT), '沒有開關就不放說明')
+  assert.ok(!('agyNote' in QUOTA_TEXT),'#2111 ④ 拿掉解釋系統原理的長說明')
   assert.ok(!('agyAccount' in QUOTA_TEXT) && !('agyNoAccount' in QUOTA_TEXT), '不再顯示「算在哪個帳號」')
   assert.match(QUOTA_TEXT.minimaxNote, /不會再顯示/)
   assert.match(QUOTA_TEXT.codeOnce, /只顯示這一次/)
@@ -139,7 +139,6 @@ test('畫面文字：agy 帳號判斷、key 不再顯示、代碼只顯示一次
   assert.ok(!('note' in QUOTA_TEXT), '#2111 拿掉標題下「都是關的…」那句')
   const all = Object.values(QUOTA_TEXT).filter(v => typeof v === 'string').join('\n')
   assert.doesNotMatch(all, /relay|supabase|rpc|hash|雜湊|憑證管理員|HTTP|API/i)
-  // agy 是內部程式名稱，畫面文字裡不出現（#2111 ④：Gemini 那句改成「要開著 Gemini 視窗」）
   assert.doesNotMatch(all, /agy/i)
 })
 
@@ -256,9 +255,9 @@ test('登入過期的原因：後端組好完整一句，設定頁原樣畫出�
   assert.match(g.status.agy, /^Gemini 登入已過期/)
 })
 
-test('設定頁：Gemini 那一項不再有開關，只留固定的一句說明（輪詢目前不會記到任何帳號，開關先藏起來、設定與程式保留）', () => {
+test('設定頁：Gemini 自動讀取，沒有開關也沒有說明，讀不到的原因照舊顯示', () => {
   const t = AsnDeviceDetail.template   // 讀額度各列搬進 AsnDeviceDetail（#1763 C7b-1）
-  assert.ok(!t.includes("source: 'agy'"), 'agy 的開關藏起來了')
-  assert.match(t, /QUOTA_TEXT\.agyShort/)
-  assert.equal(QUOTA_TEXT.agyShort, '要開著 Gemini 視窗才會更新。')
+  assert.ok(!t.includes("source: 'agy'"), '不放開關')
+  assert.ok(!t.includes('agyShort') && !('agyShort' in QUOTA_TEXT), '不放說明')
+  assert.match(t, /\{\{ quota\.status\.agy \}\}/)
 })
