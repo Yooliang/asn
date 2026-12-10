@@ -219,7 +219,7 @@ export default {
     { op: 'notMatch', pat: /v-if="it\.b\.action/, why: '模板：電腦提示列與手機橫幅沒有開新夥伴鈕、沒有 launch-new 接線；對話框的開新夥伴照舊', from: 'resume-no-record.test.mjs:61', msg: '提示列沒有開新夥伴鈕', lf: true },
     { op: 'notMatch', pat: /launchNew\(it\.id\)/, why: '模板：電腦提示列與手機橫幅沒有開新夥伴鈕、沒有 launch-new 接線；對話框的開新夥伴照舊', from: 'resume-no-record.test.mjs:62', lf: true },
     { op: 'match', pat: /v-if="st\.view && st\.view\.action && st\.view\.action\.kind === 'launch-new'" @click="launchNew">\{\{ T\.launchNew \}\}</, why: '模板：電腦提示列與手機橫幅沒有開新夥伴鈕、沒有 launch-new 接線；對話框的開新夥伴照舊', from: 'resume-no-record.test.mjs:73', lf: true },
-    { op: 'match', pat: /emits: \['close', 'done', 'launch-new', 'run'\]/, why: '模板：電腦提示列與手機橫幅沒有開新夥伴鈕、沒有 launch-new 接線；對話框的開新夥伴照舊', from: 'resume-no-record.test.mjs:74', lf: true },
+    { op: 'match', pat: /emits: \['close', 'done', 'launch-new', 'run', 'pick-model'\]/, why: '模板：電腦提示列與手機橫幅沒有開新夥伴鈕、沒有 launch-new 接線；對話框的開新夥伴照舊', from: 'resume-no-record.test.mjs:74', lf: true },
   ],
   'app/ui/lib/account/quota-readers.mjs': [
     { op: 'notMatch', pat: /(?<![\w.$])invoke\(/, why: '⑬：m.js 與 quota-readers 不再直接 invoke、走具名出口', from: 'invoke-exit.test.mjs:349', msg: 'quota-readers.mjs 還有直接 invoke(' },
