@@ -27,17 +27,10 @@
       "piSetupStatus": 1
     },
     "pages/list/list.html": {
-      "(bare)": 2,
-      "piModels": 1
+      "(bare)": 2
     },
     "pages/list/list.js": {
-      "(bare)": 1,
-      "piSetupInstall": 1,
-      "piSetupRemove": 1
-    },
-    "pages/list/partner-dialog.mjs": {
-      "piModels": 1,
-      "piProviders": 1
+      "(bare)": 1
     },
     "pages/list/use-desk-ask.mjs": {
       "partnerAskChoose": 1,
@@ -45,10 +38,6 @@
     },
     "pages/list/use-devices-voice.mjs": {
       "(bare)": 1
-    },
-    "pages/onboard/onboard.js": {
-      "piSetupInstall": 1,
-      "piSetupStatus": 1
     }
   }
 }
