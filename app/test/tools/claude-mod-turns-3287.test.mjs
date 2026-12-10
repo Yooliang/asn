@@ -344,6 +344,18 @@ test('代送的信併進當輪、只回了原本那位：附註、提醒、通�
   assert.deepEqual(r.end('t2').notices.map(m => [m.from, m.id]), [['W/代送', B]])
 })
 
+test('代送列剛好也對上還沒認到的打字：代送那封照樣追', () => {
+  for (const typed of ['好', '麻煩順便看一下這個檔案']) {
+    const r = rig()
+    r.start('t1', mail(A, MEMBER))
+    r.submit(typed, 't1')
+    const note = deliver(r, forwardedRow(`${mail(B, 'W/代送')}\n${typed}`))
+    assert.ok(note.includes(`reply_to=${B}`), `${typed} ${note}`)
+    r.turns.replied({ to: MEMBER, replyTo: A })
+    assert.deepEqual(ids(r.end('t1').remind), [B], typed)
+  }
+})
+
 test('自己打字的輪次併進代送的信：照樣追', () => {
   const r = rig()
   r.start('t1', '很長的工作')

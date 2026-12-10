@@ -93,14 +93,14 @@ export function createTurns() {
       }
       const lines = text.split('\n').map(squash)
       const hits = waiting.filter(e => (!queued ? whole(e, flat) : e.mail || e.probe.length >= SHORT_TYPED ? flat.includes(e.probe) : lines.includes(e.probe)))
-      if (hits.length > 0) hits.forEach(merge)
-      else if (queued && text.includes(RELAY_MARK)) {
-        mixed = true
-        if (delivered) {
-          disown(delivered.id)
-          add(delivered, false)
-        }
-      } else return undefined
+      const relayed = queued && text.includes(RELAY_MARK)
+      if (hits.length === 0 && !relayed) return undefined
+      hits.forEach(merge)
+      if (relayed) mixed = true
+      if (relayed && delivered) {
+        disown(delivered.id)
+        add(delivered, false)
+      }
       const open = items.filter(i => !i.replied)
       return open.length > 0 ? mergedNote(open) : undefined
     },
