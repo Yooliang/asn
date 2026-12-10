@@ -35,7 +35,7 @@ const SET_WANT_PHONE = { me: ['我的名字'], devices: ['運作中'], accounts:
 // 狀態類情境的代表字：空／錯誤／忙碌各自該看到的字（沒列的代表只驗標題與內容非空）
 const SET_WANT_STATE = {
   'desk:devices': { empty: ['運作中'], error: ['運作中'] },
-  'desk:accounts': { empty: ['Grok'], error: ['Grok'] },
+  'desk:accounts': { empty: ['還沒有帳號回報'], error: ['現在讀不到帳號列表'] },
   'desk:cloud': { empty: ['還沒有邀請過雲端代理'], error: ['連線逾時，請稍後再試'], busy: ['代理的名字'] },
   'phone:devices': { empty: ['運作中'], error: ['操作沒有成功'] },
   'phone:accounts': { empty: ['帳號'], error: ['現在讀不到帳號列表'] },

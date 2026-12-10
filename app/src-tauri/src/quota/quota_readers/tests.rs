@@ -15,7 +15,7 @@ fn settings_defaults() {
     assert_eq!(load_settings(d.path()), Settings::default(), "沒有檔案就用預設");
     write_settings(d.path(), "不是 JSON");
     assert_eq!(load_settings(d.path()), Settings::default(), "壞檔用預設");
-    write_settings(d.path(), r#"{"grok_usage":"yes"}"#);
+    write_settings(d.path(), r#"{"grok_usage":"nope"}"#);
     assert_eq!(load_settings(d.path()), Settings::default(), "型別不對用預設");
     write_settings(d.path(), r#"{"grok_usage":false}"#);
     let s = load_settings(d.path());
