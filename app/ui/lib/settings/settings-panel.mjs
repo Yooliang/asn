@@ -60,7 +60,7 @@ export const SETTING_OPS = [
 export const SettingsPanel = {
   components: { ...UI_KIT, AsnAvatarStylePage, AsnAboutPanel,AsnNotifyPanel, AsnLookPanel, AsnUpdatePanel, AsnReleaseLog, AsnProfilePanel, NarrowProfile, AsnDeviceList, AsnAccountList, AsnAccountCard, AsnAccountAction, AsnDeviceDetail, AsnDeviceReplace, AsnPeerBlocked, AsnForgetConfirm, AsnDialog, LoginPanel, LogoutPanel, OtherAccountAutoPanel, CloudInvitePanel, FpMark, TaskTree, AsnAdvancedSettings },
   props: { title: { type: String, default: '' }, st: { type: Object, required: true }, catKey: { type: String, required: true }, meAv: { type: String, default: '' }, dev: { type: String, default: '' }, askRemove: { type: Boolean, default: false }, layout: { type: String, default: ATTRS_DESKTOP.layout }, phone: { type: Boolean, default: false }, profileApi: { type: Object, default: null }, usageBar: { type: Boolean, default: null } },
-  emits: ['act', 'avatar-file', 'usage-bar'],
+  emits: ['act', 'avatar-file', 'usage-bar', 'dev'],
   setup(props, { emit }) {
     const { ref, reactive, toRefs, computed, watch, onMounted, onBeforeUnmount } = globalThis.Vue
     // 舊的分類鍵（accounts）併進 devices
@@ -104,6 +104,8 @@ export const SettingsPanel = {
     // 停在工作管理員時這台電腦從清單消失：退回清單並停掉每 5 秒更新
     watch(() => view.value === 'tasks' && !curDev.value?.self, gone => { if (gone) backToList() })
     const removeNow = () => { const k = curDev.value?.key; if (!k) return; act('device-remove', k); backToList() }
+    watch(() => props.dev, key => { if (key === picked.value) return; if (key) openInfo(key); else backToList() })
+    watch(picked, key => emit('dev', key))
     // 滑鼠拖放：拖到某列的上半＝插在前面、下半＝插在後面；放開時交給樞紐存順序
     const drag = reactive({ key: '', over: '', after: false })
     const { key: dragKey, over: overKey, after: overAfter } = toRefs(drag)

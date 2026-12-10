@@ -403,8 +403,8 @@ html,body.m-body{background:linear-gradient(to bottom,rgba(255,255,255,0) 0,#fff
 .m-row-ic{flex:none;width:24px;height:24px;color:var(--muted)}
 .m-set-list{padding:6px 12px;align-items:stretch}
 .m-set-detail{padding:0;gap:0;background:var(--panel-soft)}
-.m-set-detail > .m-card:first-child{align-items:stretch}
-.m-set-detail > .m-card-av{align-items:center}
+.m-set-detail > .m-card:first-child,.m-set-detail > .panel-set > .m-card:first-child{align-items:stretch}
+.m-set-detail > .m-card-av,.m-set-detail > .panel-set > .m-card-av{align-items:center}
 /* 進階設定的各家清單直接放在內頁裡（不包卡片，免得 LINE 外觀出現兩層框），邊距同設備列表那一頁（#2923） */
 .m-set-detail > .m-dv-list{margin:14px 16px}
 /* 版本更新記錄的規則已搬到 parts/update-panel.css（#1763 C2） */

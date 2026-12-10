@@ -65,8 +65,7 @@ test('m.html：設定分頁只列分類（每列一行摘要）加使用指引�
   const b = html.indexOf('<div class="m-pgin m-set"', a)   // #461：分類頁是內頁
   assert.ok(a > 0 && b > a, '找不到設定分頁或分類頁')
   const list = html.slice(a, b)
-  assert.match(list, /v-for="r in settingRows"/); assert.match(list, /openSetting\(r\.key\)/); assert.match(list, /r\.summary/)
-  assert.match(list, /openGuides/)
+  assert.match(list, /<asn-setting-home :rows="settingRows" :has-dot="rowHasDot" @open="openSetting" @guides="openGuides">/)
   for (const t of ['nameDraft', 'prefs.vibrateNudge', 'checkUpdate', 'avFile', 'goDeviceRename', 'doLogout', 'm-logout']) assert.ok(!list.includes(t), `列表頁不該直接放 ${t}`)
   const c = html.indexOf('</section>', b)
   const detail = html.slice(b, c)

@@ -153,12 +153,14 @@ export const narrowBack = createNarrowBack({
   showChat: () => { pane.showList = false },
 })
 export const narrowFourthSt = reactive(narrowFourthState())
+export const narrowSetSt = reactive({ acctTab: 'devices' })
 export const narrowFourth = createNarrowFourth({
   history: window.history,
   st: narrowFourthSt,
   isNarrow: () => narrowNow().narrow,
   column: () => narrowNow().column,
   showList: () => { pane.showList = true },
+  phone: () => false,
 })
 export const enterChatPane = () => {
   if (!narrowFourthSt.viewing) { narrowBack.enter(); return }

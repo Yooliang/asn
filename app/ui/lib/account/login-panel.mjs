@@ -33,7 +33,7 @@ export const LoginPanel = {
       busy.value = true; msg.value = ''
       try { await fn(); if (ok) msg.value = ok } catch (e) { msg.value = errorText(e) } finally { busy.value = false; waiting.value = false }
       await refresh()
-      emit('changed')
+      emit('changed', msg.value)
     }
     // 登入完成後自動綁定這台電腦（舊租戶還沒被認領時不擋，小字會提示）
     const login = key => run(async () => { waiting.value = true; await authApi.login(key); waiting.value = false; const out = await authApi.bind(); if (out?.restart_failed) throw new Error(out.restart_failed) })   // 綁定好但沒能自動重開：把提示顯示在小字（#2204）

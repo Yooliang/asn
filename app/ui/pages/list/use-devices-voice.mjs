@@ -38,7 +38,7 @@ import {
   autoCheck, autostart, closeTo, devPrefs, frame, info, notifyPrefs, showNowPlaying, skin, trayOk
 } from './startup-prefs.mjs'
 import {
-  asnMap, cloudOnline, conn, core, dims, friends,friendsAct, narrowBack, narrowFourth, narrowFourthSt, nodeFacts, nodeNames, nodeOrder, pane, rosterReady,
+  asnMap, cloudOnline, conn, core, dims, friends,friendsAct, narrowBack, narrowFourth, narrowFourthSt, narrowSetSt, nodeFacts, nodeNames, nodeOrder, pane, rosterReady,
   tabFriend, ui, win
 } from './core-roster.mjs'
 import {
@@ -82,12 +82,14 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     // 四個大分頁（階段 3a，#3181）：窄版的對話頁上方也有這一排（和手機一樣在最上面），在那裡點哪一個，除了換分頁，還要回到名單，
     // 不然名單窗格被隱藏，點了看不到變化。並排或名單在前時，點分頁就只是換分頁（和以前一樣）
     const fourthViewing = computed(() => narrowFourthSt.viewing && paneOnly.value === 'list')
-    const fourthLabel = computed(() => (paneOnly.value === '' ? null : narrowFourthLabel(narrowFourthSt.fourth)))
+    const fourthLabel = computed(() => (paneOnly.value === '' ? null : narrowFourthLabel(narrowFourthSt.fourth, narrowSetSt)))
     const topShown = computed(() => (fourthViewing.value ? FOURTH_SLOT : topOf(tab.value)))
     const fourthPage = computed(() => narrowFourthSt.fourth?.page ?? null)
     const fourthBack = () => { narrowFourth.back() }
     const pickTop = key => {
-      if (paneOnly.value === '') { goTop(key); return }
+      if (paneOnly.value === '') goTop(key); else narrowFourth.whenIdle(() => pickNarrow(key))
+    }
+    const pickNarrow = key => {
       if (key === FOURTH_SLOT && narrowFourth.holds()) {
         if (paneOnly.value === 'chat') { backToList(); void narrowBack.whenSettled().then(narrowFourth.resume) } else narrowFourth.resume()
         return
@@ -314,7 +316,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     // 本機帳號庫清單定期回報給收發室在 Rust 背景工作（report_loop），停在登入畫面也照跑；別台送來的切換指令也在 Rust 背景取（預設要本機按確認才切），這裡只在收到事件、和開起來時讀一次它手上的（asn#2723）。--shot 不讀。
     // 每 5 分鐘回報時順便重讀這台的額度紀錄，設備卡的額度條才不會停在開機那時的數字
     // 帳號列表（#374）也跟著這個節奏，但只在「設備與帳號」開著時讀（打開那一刻另讀一次，見下面監看設定頁那段）
-    const devicesOpen = () => ['devices', 'accounts'].includes(normalizeCatKey(ui.panel.setting))
+    const devicesOpen = () => ['devices', 'accounts'].includes(normalizeCatKey(ui.panel.setting)) || (fourthViewing.value && fourthPage.value?.kind === 'acct')
     setInterval(() => { void accounts.refreshQuota(); if (devicesOpen()) void accounts.refreshRoster() }, 5 * 60_000)
     // 帳號類事件走事件中心（#2038 PR-3）；兩處 Rust 送同名 claude-mod-status，前端一個訂閱
     const offAccountEvents = watchAccountEvents(core.hub, accounts)

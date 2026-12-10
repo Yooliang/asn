@@ -308,8 +308,9 @@ test('守門：手機設定頁——分類列表在上、使用指引在列表�
   const a = html.indexOf('<section class="m-pg" aria-label="設定">')
   const b = html.indexOf('<div class="m-pgin m-set"', a)   // #461：分類頁是內頁
   const list = html.slice(a, b)
-  const listAt = list.indexOf('v-for="r in settingRows"'), guideAt = list.indexOf('openGuides')
-  assert.ok(listAt > 0 && guideAt > listAt, '列表 → 使用指引')
+  const part = fs.readFileSync(new URL('../../ui/parts/setting-home.mjs', import.meta.url), 'utf8')
+  const listAt = part.indexOf('v-for="r in rows"'), guideAt = part.indexOf('m-guide-entry')
+  assert.ok(list.includes('<asn-setting-home :rows="settingRows"') && listAt > 0 && guideAt > listAt, '列表 → 使用指引')
   assert.ok(!list.includes('doLogout') && !list.includes('m-logout') && !list.includes('登出'), '#1093：設定列表不再有登出鈕')
   const detail = html.slice(b, html.indexOf('</section>', b))
   // 登出鈕在「個人」內頁（settingCat === 'me' 那一塊）最下面、自成一塊；其他分類頁沒有

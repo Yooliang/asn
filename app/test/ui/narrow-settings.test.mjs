@@ -109,9 +109,10 @@ test('層數、標題、第 4 格分頁字：電腦限定的類各一層、標�
 })
 
 test('面板屬性：設定的內頁帶 stack 版面、標題留空（標題在第 4 格）；不是設定的頁、手機收不到的頁沒有面板', () => {
-  assert.deepEqual(narrowPanelProps({ kind: 'setting', cat: 'look' }, DESKTOP), { catKey: 'look', title: '', layout: 'stack' })
-  assert.deepEqual(narrowPanelProps({ kind: 'setting', cat: 'voice' }, DESKTOP), { catKey: 'voice', title: '', layout: 'stack' })
-  assert.deepEqual(narrowPanelProps({ kind: 'setting', cat: 'advanced:claude' }, PHONE), { catKey: 'advanced:claude', title: '', layout: 'stack' })
+  const desk = { title: '', layout: 'stack', phone: false, dev: '' }
+  assert.deepEqual(narrowPanelProps({ kind: 'setting', cat: 'look' }, DESKTOP), { catKey: 'look', ...desk })
+  assert.deepEqual(narrowPanelProps({ kind: 'setting', cat: 'voice' }, DESKTOP), { catKey: 'voice', ...desk })
+  assert.deepEqual(narrowPanelProps({ kind: 'setting', cat: 'advanced:claude' }, PHONE), { catKey: 'advanced:claude', ...desk, phone: true })
   assert.equal(narrowPanelProps({ kind: 'setting', cat: 'voice' }, PHONE), null)
   assert.equal(narrowPanelProps(guidePage('start'), DESKTOP), null)
   assert.equal(narrowPanelProps(null, DESKTOP), null)

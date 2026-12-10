@@ -129,13 +129,12 @@ for (const sync of [true, false]) {
     assert.equal(t.ctl.held(), 1)
   })
 
-  test(`寬度跨過窄版門檻：留在記錄裡的筆數不再有意義，popstate 不動畫面（${mode}）`, () => {
+  test(`寬版收到返回：held 照記錄退，退到 0 就收起（${mode}）`, () => {
     const t = build({ sync })
     t.ctl.open(SETTING_ME)
     t.env.narrow = false
     t.history.back(); settle(t.history)
-    assert.equal(t.st.viewing, true)
-    assert.equal(t.label(), '個人')
+    assert.deepEqual([t.st.viewing, t.st.fourth, t.ctl.held()], [false, null, 0])
   })
 
   test(`連按：一層內頁連按兩次返回，只退一筆，不會退出內頁底下那一筆（${mode}）`, () => {

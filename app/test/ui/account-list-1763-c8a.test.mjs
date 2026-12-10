@@ -197,14 +197,18 @@ test('額度指引（只有電腦傳 guideOf）：有字的廠牌多一塊 div.d
   try { assert.equal(bare.findAll('.dv-vq').length, 0, '沒傳 guideOf：不畫指引'); assert.equal(bare.findAll('.dv-my-v').length, 3, '區段本身還是畫') } finally { bare.unmount() }
 })
 
-test('額度指引只畫在電腦版面：手機（stack）就算傳了 guideOf 也不畫（手機沒有這一塊，也沒有它的樣式）', async () => {
+test('額度指引跟著有沒有傳 guideOf：電腦窄版（stack）有傳就畫；手機的殼不傳，畫面不變', async () => {
   const { slots } = makeSlots()
-  const m = await mountList({ layout: 'stack', vendors: SECTIONS, title: MY.title, guideOf }, slots)
+  const narrow = await mountList({ layout: 'stack', vendors: SECTIONS, title: MY.title, guideOf }, slots)
   try {
-    assert.equal(m.findAll('.dv-vq, .dv-guide').length, 0)
-    assert.equal(m.findAll('.m-dv-my-v').length, 3)
-    assert.ok(!m.container.textContent.includes(quotaGuideFor('grok', READERS_OFF)))
-  } finally { m.unmount() }
+    assert.equal(narrow.findAll('.m-dv-my-v > .dv-vq > small.dv-guide').length, 1)
+    assert.ok(narrow.container.textContent.includes(quotaGuideFor('grok', READERS_OFF)))
+  } finally { narrow.unmount() }
+  const phone = await mountList({ layout: 'stack', vendors: SECTIONS, title: MY.title }, slots)
+  try {
+    assert.equal(phone.findAll('.dv-vq, .dv-guide').length, 0)
+    assert.equal(phone.findAll('.m-dv-my-v').length, 3)
+  } finally { phone.unmount() }
 })
 
 test('card 插槽：每個帳號呼叫一次，帶 { vendor: 廠牌區段, acct: 帳號 }，畫在那個廠牌的 ul 裡、順序照傳進來的（電腦與手機各一遍）', async () => {

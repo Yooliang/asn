@@ -5,7 +5,6 @@
 //   預設插槽放在所有廠牌區段後面、還在整塊裡面（手機放「還沒登入 Codex 的電腦」那一列，電腦沒有）。
 // 兩種版面的標籤、順序、class、屬性、字都跟搬家前逐字相同：split＝電腦（dv-*）、stack＝手機（m-dv-*）；沿用原本的 class，沒有新增或刪除 CSS。
 // 根元素就是原本的 <section>（單一根，不多包一層、不加新 class），所以版面不受影響。
-// 電腦獨有的東西：額度指引（沒開額度上報時，指到「設備 → 這台」的開關）只畫在 split；手機沒有這一塊，也沒有它的樣式，stack 版面不畫。
 // 廠牌圖示取自 lib/roster/vendor-icons.mjs（電腦與手機原本就用同一支 vendorIconSvg），所以元件直接引入，不另傳。
 import { vendorIconSvg } from '../lib/roster/vendor-icons.mjs'
 import { useStack } from './layout.mjs'
@@ -42,6 +41,7 @@ export const AsnAccountList = {
       <ul class="m-dv-lostnotes" role="status" v-if="notices.length"><li v-for="n in notices" :key="n.key">{{ n.text }}</li></ul>
       <div class="m-dv-my-v" v-for="v in vendors" :key="v.key" :data-vendor="v.key">
         <header class="m-dv-vh"><span class="m-dv-vi" aria-hidden="true" v-html="vendorIconSvg(v.key)"></span><b>{{ v.label }}</b></header>
+        <div class="dv-vq" v-if="guideOf(v.key)"><small class="dv-guide">{{ guideOf(v.key) }}</small></div>
         <ul class="m-dv-accts">
           <slot name="card" v-for="a in v.accounts" :key="a.account" :vendor="v" :acct="a"></slot>
         </ul>

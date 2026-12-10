@@ -18,7 +18,7 @@ test('核心：內頁狀態、記錄、popstate 交給 createNarrowFourth，用�
 test('分頁列：第 4 格的字與亮的那一格、點它都走內頁接縫', () => {
   const v = voice()
   assert.match(v, /const fourthViewing = computed\(\(\) => narrowFourthSt\.viewing && paneOnly\.value === 'list'\)/)
-  assert.match(v, /const fourthLabel = computed\(\(\) => \(paneOnly\.value === '' \? null : narrowFourthLabel\(narrowFourthSt\.fourth\)\)\)/, '並排時第 4 格仍是通知')
+  assert.match(v, /const fourthLabel = computed\(\(\) => \(paneOnly\.value === '' \? null : narrowFourthLabel\(narrowFourthSt\.fourth, narrowSetSt\)\)\)/, '並排時第 4 格仍是通知')
   assert.match(v, /const topShown = computed\(\(\) => \(fourthViewing\.value \? FOURTH_SLOT : topOf\(tab\.value\)\)\)/)
   assert.match(v, /if \(key === FOURTH_SLOT && narrowFourth\.holds\(\)\) \{/, '第 4 格現在是內頁時，點它是切回內頁')
   assert.match(v, /narrowFourth\.resume/)
@@ -38,13 +38,13 @@ test('計時與通知：3 分鐘收起、有新通知讓回、程式直接換分
   assert.match(v, /watch\(tab, t => \{[\s\S]*?if \(narrowFourthSt\.viewing\) narrowFourth\.leave\(/)
 })
 
-test('內頁位置：只有一處，蓋在名單欄內容區上，返回箭頭走 fourthBack，3b／3c 在 .nf-body 加分支', () => {
+test('內頁位置：只有一處，蓋在名單欄內容區上，返回箭頭走 fourthBack，內容掛在 .nf-body', () => {
   const h = html()
   assert.equal(h.split('class="nf-host"').length - 1, 1, '內頁位置只能有一個')
   const host = h.slice(h.indexOf('<section class="nf-host"'), h.indexOf('</section>', h.indexOf('<section class="nf-host"')))
   assert.match(host, /v-if="fourthViewing"/)
   assert.match(host, /class="nf-back"[^>]*@click="fourthBack"/)
-  assert.match(host, /<div class="nf-body"><\/div>/, '這一張只給位置，沒有內容')
+  assert.match(host, /<div class="nf-body m-sheet-body"[^>]*>[\s\S]*?<settings-panel v-if="narrowSet\.panel"/, '設定內頁掛共用的設定面板')
   assert.ok(!/class="nf-title"|class="pane-back"/.test(host), '標題在第 4 格、返回只有左上箭頭，不另開返回列')
   assert.match(h, /<template v-else-if="isDevice">/, '內頁蓋住夥伴名單時，原本那串畫面要退到它後面')
   assert.match(h, /<div class="body" :class="\{ 'nf-on': fourthViewing \}">/, '內頁開著時 .body 掛 nf-on，設備頁籤欄靠它藏起來')

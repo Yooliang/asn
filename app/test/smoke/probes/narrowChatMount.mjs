@@ -50,14 +50,14 @@ export const narrowChatMountProbeSource = () => `(async () => {
   if (css().media !== 'not all') return { ok: false, why: '離開對話頁後手機樣式表應該停用（media=' + css().media + '）' };
   try {
     q('.top-tabs .ttab-settings').click();
-    const look = () => [...document.querySelectorAll('.cat-list .buddy')].find(b => shown(b) && b.querySelector('.b-nick').textContent.trim() === '外觀');
+    const look = () => [...document.querySelectorAll('.nf-home .m-set-list .m-row-btn')].find(b => shown(b) && b.querySelector('b').textContent.trim() === '外觀');
     if (!await until(look)) return { ok: false, why: '設定分頁沒有「外觀」' };
     look().click();
-    if (!await until(() => shown(q('.asn-look-usage input')))) return { ok: false, why: '窄版的外觀頁沒有用量列開關' };
-    if (!q('.asn-look-usage input').checked) return { ok: false, why: '用量列開關預設要是開的' };
-    q('.asn-look-usage input').click();
-    q('.chat-area .pane-back').click();
-    if (!await until(() => shown(q('.top-tabs .ttab-partners')))) return { ok: false, why: '從外觀頁回不到名單' };
+    if (!await until(() => shown(q('.nf-host .asn-look-usage input')))) return { ok: false, why: '窄版的外觀頁沒有用量列開關' };
+    if (!q('.nf-host .asn-look-usage input').checked) return { ok: false, why: '用量列開關預設要是開的' };
+    q('.nf-host .asn-look-usage input').click();
+    q('.nf-host .nf-back').click();
+    if (!await until(() => !q('.nf-host') && shown(q('.top-tabs .ttab-partners')))) return { ok: false, why: '從外觀頁回不到名單' };
     q('.top-tabs .ttab-partners').click();
     const buddy = () => anyShown('.list-pane .buddy:not(.term-buddy):not(.guide-item)');
     if (!await until(buddy)) return { ok: false, why: '名單上找不到剛才的夥伴' };

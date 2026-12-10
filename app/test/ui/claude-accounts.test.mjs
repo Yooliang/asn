@@ -275,7 +275,8 @@ test('重讀額度接線：每 5 分鐘重讀、打開設定頁時重讀；帳�
   const js = jsSource('ui/pages/list/list.js')
   assert.match(js, /setInterval\(\(\) => \{ void accounts\.refreshQuota\(\);[^\n]*\}, 5 \* 60_000\)/)
   assert.doesNotMatch(js, /accounts\.report\(\)/)   // #374 起同一支也順便讀帳號列表
-  assert.match(js, /watch\(\(\) => ui\.panel\.setting, k => \{[^]*?if \(k\) void accounts\.refreshQuota\(\)[^]*?\}, \{ immediate: true \}\)/)
+  assert.match(js, /const settingShown = k => \{[^]*?if \(k\) void accounts\.refreshQuota\(\)[^]*?watch\(\(\) => ui\.panel\.setting, settingShown, \{ immediate: true \}\)/)
+  assert.match(js, /watch\(\(\) => narrowSet\.panel\?\.catKey, k => \{ if \(k\) settingShown\(k\) \}\)/)
 })
 
 test('設備分類讀帳號回報：失敗後過了一分鐘會再讀；成功之後不再重讀；剛登入立刻重讀失敗的', async () => {
