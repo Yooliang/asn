@@ -79,7 +79,7 @@ test('唯讀（自己開的程式、不能收信）與等待中（視窗開啟�
   assert.deepEqual([ro.call.ok, ro.call.reason], [false, '只能顯示，不能通話'])
   assert.deepEqual([ro.model.ok, ro.subs.ok], [false, false])
   const proc = view(F({ entryKind: 'process', engine: 'pi', agent: 'pi #3（前景）' }))
-  assert.equal(proc.model.reason, '自己開的程式，只能顯示')
+  assert.equal(proc.model.reason, '只能顯示，不能管理')
   const p = view(F({ pending: true }))
   assert.deepEqual(oks(F({ pending: true })), [false, false, false, false, false, true])
   for (const k of ['call', 'window', 'model', 'subs']) assert.equal(p[k].reason, '視窗還在開啟中', k)

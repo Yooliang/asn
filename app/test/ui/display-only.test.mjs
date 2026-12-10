@@ -7,6 +7,8 @@ import { fid, withCodes } from '../fake-relay.mjs'
 import { headTone, warnKind } from '../../ui/lib/call/head-tone.mjs'
 import { canCallPartner } from '../../ui/lib/mobile/mobile-call.mjs'
 import { canOfferCall } from '../../ui/lib/chat/actionbar.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { menuItems } from '../../ui/lib/partner/partner-ops.mjs'
+import { briefWhy } from '../../ui/lib/partner/partner-menu.mjs'
 
 const proc = { id: 'n/proc:65324', node: 'n', agent: 'grok #65324（前景）', engine: 'grok', entryKind: 'process', receivable: false, status: 'busy' }
 const normal = { id: fid('n', '小明'), node: 'n', agent: '小明', engine: 'claude', entryKind: null, status: 'busy' }
@@ -27,11 +29,13 @@ test('頁首：僅顯示條目不套忙碌色調、標籤文字固定；一般�
   assert.equal(warnKind('busy'), 'status')
 })
 
-test('輸入框提示：帶引擎名、不含「雲端」', () => {
-  const t = displayOnlyHint(proc)
-  assert.equal(t, '這是這台電腦上自己開的 Grok：ASN 只能顯示，不能傳訊息給它')
-  assert.ok(!t.includes('雲端'))
-  assert.ok(displayOnlyHint({ entryKind: 'process' }).includes('程式'))
+test('#3159 ASN 開的 Codex 也會列成僅顯示：說明與選單都不斷言是誰開的', async () => {
+  const [codex] = buildFriends([{ id: 'n', name: 'PC', agents: [{ name: 'codex #301（前景）', engine: 'codex', kind: 'process', receivable: false, status: 'running' }] }], { selfNode: 'n', selfName: 'me' })
+  assert.equal(displayOnlyHint(codex), '這位夥伴只能顯示，不能收信')
+  const items = menuItems(codex, {})
+  assert.ok(items.length > 0)
+  for (const i of items.filter(x => !x.ok)) assert.equal(i.reason, '只能顯示，不能管理')
+  assert.equal(briefWhy(items[0].reason), '只能顯示，不能管理')
 })
 
 test('通話鈕：僅顯示條目一律不提供', () => {
