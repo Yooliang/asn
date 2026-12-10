@@ -160,18 +160,53 @@ test('desktopOnly 啟動設定：電腦拿現有那份傳輸、指令與參數�
       ['launch_prefs_set', { prefs: { maxPerHourSet: 3 } }], ['launch_cwd_candidates', null], ['launch_cwd_browse', null], ['launch_cwd_remove', { cwd: 'D:\\Work' }],
     ])
   })
-  const broken = { ...DEFAULT_IMPLS, desktop: { ...DEFAULT_IMPLS.desktop, desktopOnly: { launchSetup: {} } } }
+  const broken = { ...DEFAULT_IMPLS, desktop: { ...DEFAULT_IMPLS.desktop, desktopOnly: { ...DEFAULT_IMPLS.desktop.desktopOnly, launchSetup: {} } } }
   assert.throws(() => transportsFor(capsDesktop, broken), /desktop 傳輸缺少方法：desktopOnly\.launchSetup\.cliDetect/)
-  assert.equal(DESKTOP_ONLY_METHODS.launchSetup.length, 8)
+  assert.equal(DESKTOP_ONLY_METHODS.launchSetup.length, 9)
 })
 
-test('接線：啟動設定只經 ops-transport 的 launchSetupApi，不再直接用電腦的 transport', () => {
-  assert.match(read('pages/list/ops-transport.mjs'), /const picked = transportsFor\(caps\)/)
-  assert.match(read('pages/list/ops-transport.mjs'), /export const \{ launchSetup: launchSetupApi \} = picked\.desktopOnly \?\? \{\}/)
-  for (const f of ['pages/list/launch-state.mjs', 'pages/list/partner-dialog.mjs']) {
-    assert.match(read(f), /import \{[^}]*\blaunchSetupApi\b[^}]*\} from '\.\/ops-transport\.mjs'/, f)
-    for (const m of DESKTOP_ONLY_METHODS.launchSetup) assert.doesNotMatch(read(f), new RegExp(`\\btransport\\??\\.${m}\\b`), `${f}：${m}`)
+test('desktopOnly 本機終端、夥伴提醒與本機啟動：指令與參數不變，缺哪一組都丟錯', async () => {
+  const d = transportsFor(capsDesktop).desktopOnly
+  for (const g of ['localTerm', 'partnerNotice']) assert.equal(d[g], DEFAULT_IMPLS.desktop.relay, g)
+  await withFakeHost(async calls => {
+    const t = d.localTerm, n = d.partnerNotice
+    await d.launchSetup.partnerLaunchLocal({ name: 'x' })
+    await t.termAnswer({ id: 'a' }); await t.termSend({ id: 'a' }); await t.termRead({ id: 'a', lines: 40 }); await t.termStop({ id: 'a' })
+    await t.termAdopt({ pid: 1 }); await t.termAdoptCandidates(); await t.termAdoptUnlock({ id: 'a' })
+    await n.partnerNotices(); await n.partnerPermissionPrompt('p'); await n.partnerPermissionChoose('p', 'h', 2); await n.partnerPermissionAnswer('p', 'h', true); await n.autoResumeStatus()
+    assert.deepEqual(JSON.parse(JSON.stringify(calls.map(c => [c[0], c[1] ?? null]))), [
+      ['partner_launch_local', { req: { name: 'x' } }],
+      ['term_answer', { req: { id: 'a' } }], ['term_send', { req: { id: 'a' } }], ['term_read', { req: { id: 'a', lines: 40 } }], ['term_stop', { req: { id: 'a' } }],
+      ['term_adopt', { req: { pid: 1 } }], ['term_adopt_candidates', null], ['term_adopt_unlock', { req: { id: 'a' } }],
+      ['partner_notices', null], ['partner_permission_prompt', { partnerId: 'p' }], ['partner_permission_choose', { partnerId: 'p', hash: 'h', n: 2 }],
+      ['partner_permission_answer', { partnerId: 'p', hash: 'h', allow: true }], ['auto_resume_status', null],
+    ])
+  })
+  for (const g of ['localTerm', 'partnerNotice']) {
+    const broken = { ...DEFAULT_IMPLS, desktop: { ...DEFAULT_IMPLS.desktop, desktopOnly: { ...DEFAULT_IMPLS.desktop.desktopOnly, [g]: {} } } }
+    assert.throws(() => transportsFor(capsDesktop, broken), new RegExp(`desktopOnly\\.${g}\\.${DESKTOP_ONLY_METHODS[g][0]}`))
   }
+})
+
+test('接線：啟動設定、本機終端、夥伴提醒只經 ops-transport 取，不再直接用電腦的 transport', () => {
+  assert.match(read('pages/list/ops-transport.mjs'), /const picked = transportsFor\(caps\)/)
+  assert.match(read('pages/list/ops-transport.mjs'), /export const \{ launchSetup: launchSetupApi, localTerm: localTermApi, partnerNotice: partnerNoticeApi \} = picked\.desktopOnly \?\? \{\}/)
+  const methods = Object.values(DESKTOP_ONLY_METHODS).flat()
+  for (const f of ['pages/list/launch-state.mjs', 'pages/list/partner-dialog.mjs', 'pages/list/ads-terms.mjs']) {
+    assert.match(read(f), /import \{[^}]*\blaunchSetupApi\b[^}]*\} from '\.\/ops-transport\.mjs'/, f)
+    for (const m of methods) assert.doesNotMatch(read(f), new RegExp(`\\btransport\\??\\.${m}\\b`), `${f}：${m}`)
+  }
+  assert.match(read('pages/list/ads-terms.mjs'), /import \{[^}]*\blocalTermApi\b[^}]*\bpartnerNoticeApi\b[^}]*\} from '\.\/ops-transport\.mjs'/)
+})
+
+test('ops-transport 在手機能力表下載得起來：電腦專屬匯出是 undefined、共用組照常', () => {
+  const src = read('pages/list/ops-transport.mjs').replace(/^import .*$/gm, '').replace(/^export const /gm, 'const ')
+  const load = caps => new Function('caps', 'transportsFor',`${src}\nreturn { launchSetupApi, localTermApi, partnerNoticeApi, siteApi }`)(caps, transportsFor)
+  const phone = load(capsAndroid)
+  assert.deepEqual([phone.launchSetupApi, phone.localTermApi, phone.partnerNoticeApi], [undefined, undefined, undefined])
+  assert.equal(phone.siteApi, DEFAULT_IMPLS.phone.site)
+  assert.equal(load(capsDesktop).localTermApi, DEFAULT_IMPLS.desktop.relay)
+  assert.match(read('pages/list/ads-terms.mjs'), /partnerNoticeApi\?\.autoResumeStatus/, '載入時就讀的那一處，手機上不能炸')
 })
 
 test('手機本人確認沒過就什麼都不送（取消與沒設鎖）', async () => {

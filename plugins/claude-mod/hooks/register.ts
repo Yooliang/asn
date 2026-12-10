@@ -1,5 +1,5 @@
 import type { Register } from 'claude-code'
-import { bashTargets, buildSendArgv, guardBash, planAutoReply, resolveCli, startNotice, trackFromText, unwrapForwarded, type StopLike } from './lib'
+import { bashTargets, buildSendArgv, guardBash, planAutoReply, resolveCli, startNotice, trackFromText, unwrapDelivery, unwrapForwarded, type StopLike } from './lib'
 import { createTurns, MISSED_BODY, remindText, type Mail } from './turns'
 import { ABANDONED_NOTE, createControl, POLL_MS } from './control'
 import { agentsWithin, createStatus, questionDetail, questionPrompt } from './status'
@@ -116,7 +116,7 @@ export const register: Register = (on, options) => {
   on('turn.start', ($, e, next) => {
     if (e.agentId === undefined) {
       stopSeen = undefined
-      turns.start(e.turnId, e.text, trackFromText(e.text, e.turnId))
+      turns.start(e.turnId, e.text, trackFromText(unwrapDelivery(e.text), e.turnId))
     }
     if (e.agentId === undefined) st.turnStart({ home: async () => (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')), read: p => $.fs.read(p), write: (p, t) => $.fs.write(p, t), sid: () => $.session.id(), log: t => $.ui.log(t), root: $.plugin.root, model: () => $.session.model(), usage: () => $.session.usage() }, e.turnId)
     return next(e)

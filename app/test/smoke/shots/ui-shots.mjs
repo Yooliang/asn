@@ -12,7 +12,8 @@ import { outDirOf } from '../../../../build/lib/cli-flags.mjs'
 import { SCENARIOS, findBrowser, probeKind, probeSource } from '../smoke-lib.mjs'
 import { applyScenarioViewport, loadScenarioPage, pagerSettleResult, shotScenarioSource, widenProbe } from '../lib/scenario-page.mjs'
 import { enableSmokePage, listenSmokePage, makeSmokeFiles } from '../smoke-input.mjs'
-import { shardScenarios, cjkProbeSource, cjkVerdict, toolBroken, compareImages, coverage, decodePng, diffLines, encodePng, formatReport, freezeSource, isMonochrome, parseShotArgs, rowStatus, sampleScenarios, scenarioSkin, scenarioWidth, shotScenarios, sideBySide, snapshotSource, strictFailed, UNSTABLE_SCENARIOS } from './ui-shots-lib.mjs'
+import { shardScenarios, cjkProbeSource, cjkVerdict, toolBroken, compareImages, coverage, decodePng, diffLines, encodePng, formatReport, freezeSource, isMonochrome, parseShotArgs, rowStatus, sampleScenarios, scenarioSkin, scenarioWidth, shotScenarios, sideBySide, snapshotSource, strictFailed, UNSTABLE_SCENARIOS, isPassing } from './ui-shots-lib.mjs'
+import { loadIntended } from './ui-shots-intended.mjs'
 
 const fatal = m => { console.error(`畫面截圖比對無法執行：${m}`); process.exit(2) }
 
@@ -49,6 +50,8 @@ for (const [label, dir] of [['--base', baseUi], ['--new', newUi]]) {
   if (!fs.existsSync(path.join(dir, 'vendor', 'vue.global.prod.js'))) fatal(`${label} ${dir} 沒有 vendor/（先在那份程式碼裡執行 node ../release/prep.mjs）`)
 }
 for (const d of ['base', 'new', 'diff']) fs.rmSync(path.join(out, d), { recursive: true, force: true })
+const intended = loadIntended(baseUi, newUi, new Set(shotScenarios(SCENARIOS, [], { includeUnstable: opts.includeUnstable }).map(s => s.name)))
+for (const p of intended.problems) console.log(`::error::「故意的差異」清單：${p}`)
 
 // ---- 靜態伺服器（每份 ui 一台，依序是基準、新版）----
 const SMOKE_FILES = makeSmokeFiles('asn-shots-files-')
@@ -111,7 +114,7 @@ async function shootAll(cdp, bases) {
    for (let i = next++; i < scenarios.length; i = next++) {
     const sc = scenarios[i]
     const ts = Date.now()
-    const row = { name: sc.name, page: sc.page.split('?')[0], width: scenarioWidth(sc), skin: scenarioSkin(sc) }
+    const row = { name: sc.name, page: sc.page.split('?')[0], width: scenarioWidth(sc), skin: scenarioSkin(sc), intended: intended.names.get(sc.name)?.file }
     try {
       // 基準與新版一個接一個跑（同時開兩頁會讓靠計時器的探測讀到不同時間點的畫面，同一份程式碼也會誤報差異）
       const a = await runShot(cdp, sc, bases[0], { wantCjk: !cjk })
@@ -140,7 +143,7 @@ async function shootAll(cdp, bases) {
     } catch (e) { row.error = `測試程序出錯：${e.message}` }
     rowAt[i] = row
     const st = rowStatus(row, { pixelTolerance: opts.pixelTolerance })
-    console.log(`${st === 'ok' ? '✓' : '✗'} [${++done}/${scenarios.length}] ${sc.name} 結構 ${row.structDiff ?? '—'} 像素 ${row.pixel ? (row.pixel.ratio * 100).toFixed(3) + '%' : '—'}${st === 'ok' ? '' : ` ${st}`} ${((Date.now() - ts) / 1000).toFixed(1)}s`)
+    console.log(`${isPassing(st) ? '✓' : '✗'} [${++done}/${scenarios.length}] ${sc.name} 結構 ${row.structDiff ?? '—'} 像素 ${row.pixel ? (row.pixel.ratio * 100).toFixed(3) + '%' : '—'}${st === 'ok' ? '' : ` ${st}`} ${((Date.now() - ts) / 1000).toFixed(1)}s`)
    }
   }
   await Promise.all(Array.from({ length: Math.min(opts.jobs, scenarios.length) }, work))
@@ -164,8 +167,8 @@ const meta = { ...baseMeta, browser: browserPath, seconds, excluded }
 // 中文字檢查一次都沒量到（第一個情境沒掛上、基準側出錯…）：不能當作通過，否則沒有 CJK 字型時全是方框也「一致」
 if (!cjk && !rows.some(r => r.name === '(整體)') && scenarios.length) cjk = { ok: false, missing: true, why: '中文字檢查一次都沒量到（情境沒有掛上或基準側出錯）' }
 const broken = toolBroken({ rows, meta, cjk })
-writeReport(formatReport({ rows, meta, cjk, coverageMissing: cov.missing, opts }))
-const failed = strictFailed({ rows, cjk, opts, countMismatch: rows.length !== scenarios.length && !rows.some(r => r.name === '(整體)') })
+writeReport(formatReport({ rows, meta, cjk, coverageMissing: cov.missing, opts, intended }))
+const failed = strictFailed({ rows, cjk, opts, intended, countMismatch: rows.length !== scenarios.length && !rows.some(r => r.name === '(整體)') })
 console.log(`畫面截圖比對：${rows.length} 個情境、耗時 ${seconds} 秒、報告 ${path.join(out, 'report.md')}${cjk && !cjk.ok ? `\n🔴 中文字檢查失敗：${cjk.why}` : ''}`)
 if (broken) console.log(`::warning::畫面截圖比對工具自己壞了：${broken}`)
 process.exit(broken ? 3 : opts.strict && failed ? 1 : 0)

@@ -10,7 +10,7 @@ import {
 import { createPartnerNoticePoller, noticeStillFor, permissionView } from '../../lib/partner/partner-notice.mjs'
 import { createHold } from '../../lib/notice/hold-press.mjs'
 import { closeUnlessBusy } from '../../lib/core/dialog.mjs'
-import { launchApi } from './ops-transport.mjs'
+import { launchApi, launchSetupApi, localTermApi, partnerNoticeApi } from './ops-transport.mjs'
 import { createAutoResumePoller } from '../../lib/launch/auto-resume.mjs'
 import {
   UNLOCK_TEXT, adoptRequest, answerRequest, candidateRows, createTermPoller, promptKey, sendConfirmView,
@@ -64,7 +64,7 @@ export async function submitPartnerDlg() {
       // 經 pi：一律用 pi 的啟動設定，帶這次查到清單裡的提供者與模型（piLaunchArgs 驗過才送，清單外的不送）
       const viaPi = dlgAuto.value.run === 'pi' ? piLaunchArgs(dlgRow.value?.id, partnerDlg.piModel || piChoice.value.defaultModel, piInfo.models, piInfo.providers) : null
       if (dlgAuto.value.run === 'pi' && !viaPi) throw new Error('pi 的模型清單裡沒有這個模型，請重新選一次')
-      const opened = await transport.partnerLaunchLocal(localLaunchRequest(dlgAuto.value, { name: partnerDlg.name, cwd: partnerDlg.cwd, display, firstMessage: partnerDlg.firstMessage, foregroundOnly, model: launchModelPick.value, viaPi }))
+      const opened = await launchSetupApi.partnerLaunchLocal(localLaunchRequest(dlgAuto.value, { name: partnerDlg.name, cwd: partnerDlg.cwd, display, firstMessage: partnerDlg.firstMessage, foregroundOnly, model: launchModelPick.value, viaPi }))
       // 內建終端開不起來、改用一般視窗：後端只在 ASN 這次執行的第一次帶 note，這裡照實顯示
       if (opened?.existing) {
         existingHit = true
@@ -152,7 +152,7 @@ export async function termConfirm(given) {
   if (!req || terms.busy) return
   terms.busy = true; terms.error = ''
   try {
-    const r = await transport.termAnswer(req)
+    const r = await localTermApi.termAnswer(req)
     terms.note = sentText(r?.keys); terms.selected = 0
     void termPoller?.tickNow()
   } catch (e) { terms.error = termRemoteErrorText(e) } finally { terms.busy = false }
@@ -219,7 +219,7 @@ export async function termSendConfirm() {
       try { still = await termPhonePending(req.id) } catch (e) { termSend.error = '查不到手機那筆的狀態，先不送，請稍後再試'; return }
       if (!still) { termPhoneSettled(); return }
     }
-    await transport.termSend(req)
+    await localTermApi.termSend(req)
     if (termSend.phone && termSend.entryKey) { termEntrySet(req.id, termSend.entryKey, 'sent') } else termEntryAdd(req.id, req.text, 'sent')   // 本機先確認：手機那筆跟著作廢，同一筆記成已送出
     termSend.phone = false; termSend.entryKey = ''
     termSend.note = '已送出'; termSend.text = ''; termSend.confirming = false
@@ -234,7 +234,7 @@ export const termPaneRow = computed(() => terms.rows.find(r => r.id === activeTe
 export const termPaneActive = computed(() => Boolean(activeTermId.value && termPaneRow.value && ui.tabs.length))
 let termScreenTimer = 0
 async function termScreenTick(id) {
-  try { const r = await transport.termRead({ id, lines: 40 }); if (activeTermId.value === id) termPane.screen = screenText(r) } catch { if (activeTermId.value === id) termPane.screen = '' }
+  try { const r = await localTermApi.termRead({ id, lines: 40 }); if (activeTermId.value === id) termPane.screen = screenText(r) } catch { if (activeTermId.value === id) termPane.screen = '' }
 }
 watch(activeTermId, id => {
   clearInterval(termScreenTimer); termScreenTimer = 0; termPane.screen = ''
@@ -297,7 +297,7 @@ export async function termPaneAnswer(n) {   // 分頁裡的選項按鈕：按下
 export const adopt = reactive({ open: false, loading: false, rows: [], error: '', note: '', busy: '', unlockAsk: null })   // 「已允許」不記在這裡，讀 term_list 的 answer_unlocked／send_unlocked
 export async function adoptLoad() {
   adopt.open = true; adopt.loading = true; adopt.error = ''; adopt.note = ''
-  try { adopt.rows = candidateRows(await transport.termAdoptCandidates()) } catch (e) { adopt.rows = []; adopt.error = String(e?.message ?? e) } finally { adopt.loading = false }
+  try { adopt.rows = candidateRows(await localTermApi.termAdoptCandidates()) } catch (e) { adopt.rows = []; adopt.error = String(e?.message ?? e) } finally { adopt.loading = false }
 }
 export function adoptClose() { adopt.open = false; adopt.unlockAsk = null }
 export async function adoptDo(row) {
@@ -305,16 +305,16 @@ export async function adoptDo(row) {
   if (!req || adopt.busy) return
   adopt.busy = row.key; adopt.error = ''; adopt.note = ''
   try {
-    await transport.termAdopt(req)
+    await localTermApi.termAdopt(req)
     adopt.note = `已接手 ${row.profile}${row.folder ? `・${row.folder}` : ''}（預設只能看，不能代答或代送）`
     void termPoller?.tickNow()
-    adopt.rows = candidateRows(await transport.termAdoptCandidates())
+    adopt.rows = candidateRows(await localTermApi.termAdoptCandidates())
   } catch (e) { adopt.error = String(e?.message ?? e) } finally { adopt.busy = '' }
 }
 export async function adoptRelease(row) {   // 解除接手：後端只是忘掉它，不結束那個程式
   if (!row?.adopted || adopt.busy) return
   adopt.busy = row.id; adopt.error = ''
-  try { await transport.termStop({ id: row.id }); adopt.note = '已解除接手（那個視窗沒有被關掉）'; void termPoller?.tickNow() } catch (e) { adopt.error = String(e?.message ?? e) } finally { adopt.busy = '' }
+  try { await localTermApi.termStop({ id: row.id }); adopt.note = '已解除接手（那個視窗沒有被關掉）'; void termPoller?.tickNow() } catch (e) { adopt.error = String(e?.message ?? e) } finally { adopt.busy = '' }
 }
 export function adoptUnlockAsk(row, kind) { adopt.unlockAsk = unlockRequest(row, kind) ? { id: row.id, kind, text: UNLOCK_TEXT[kind].ask, title: row.title } : null; adopt.error = '' }
 export function adoptUnlockCancel() { adopt.unlockAsk = null }
@@ -323,7 +323,7 @@ export async function adoptUnlockConfirm() {
   const req = a ? unlockRequest(terms.rows.find(r => r.id === a.id), a.kind) : null
   if (!req || adopt.busy) return
   adopt.busy = a.id; adopt.error = ''
-  try { await transport.termAdoptUnlock(req); adopt.unlockAsk = null; void termPoller?.tickNow() } catch (e) { adopt.error = String(e?.message ?? e); adopt.unlockAsk = null } finally { adopt.busy = '' }
+  try { await localTermApi.termAdoptUnlock(req); adopt.unlockAsk = null; void termPoller?.tickNow() } catch (e) { adopt.error = String(e?.message ?? e); adopt.unlockAsk = null } finally { adopt.busy = '' }
 }
 // 夥伴停在要本人處理的提示：每種情況提醒一次，提示消失後再出現才會再提醒；舊版後端沒有這個命令就靜默略過
 // 權限詢問：讀完整的提示給本人看，按下去時文字變了後端就不送
@@ -345,7 +345,7 @@ async function openPermissionDlg(item) {
   // 確認框照夥伴代號認人；提醒沒帶代號（還沒進名單）就不開框，不拿名字猜
   if (!item.partner_id) { console.info('[ASN] 權限詢問沒有夥伴代號，不開確認框', item.name); return }
   try {
-    const prompt = await transport.partnerPermissionPrompt(item.partner_id)
+    const prompt = await partnerNoticeApi.partnerPermissionPrompt(item.partner_id)
     Object.assign(permissionDlg, { open: true, name: item.name, partnerId: item.partner_id, prompt, busy: false, error: '' })
   } catch (e) { console.info('[ASN] 權限詢問讀不到', item.name, String(e?.message ?? e)) }
 }
@@ -355,8 +355,8 @@ export async function answerPermission(allow, choice = null) {
   permissionDlg.busy = true; permissionDlg.error = ''
   try {
     // 照原選項按的：帶選項編號和綁定的雜湊；舊流程（外來訊息、舊版後端）照舊只送允許／拒絕
-    if (choice !== null) await transport.partnerPermissionChoose(permissionDlg.partnerId, p.choice_hash, choice)
-    else await transport.partnerPermissionAnswer(permissionDlg.partnerId, p.hash, allow)
+    if (choice !== null) await partnerNoticeApi.partnerPermissionChoose(permissionDlg.partnerId, p.choice_hash, choice)
+    else await partnerNoticeApi.partnerPermissionAnswer(permissionDlg.partnerId, p.hash, allow)
     permissionDlg.open = false
   } catch (e) { permissionDlg.error = String(e?.message ?? e) } finally { permissionDlg.busy = false }
 }
@@ -366,11 +366,11 @@ function closeGoneNotice(item) {
   if ((item.code === 'permission' || item.code === 'held_message') && permissionDlg.open && permissionDlg.name === item.name && !permissionDlg.busy) closePermissionDlg()
 }
 if (!info.shot) { void refreshKnown(); void replacePace.tick(); setInterval(() => { void refreshKnown(); void replacePace.tick() }, 60_000); wakeOnForeground(listScreen, [replacePace, launchersPace, roomsPace]) }
-if (!info.shot) createPartnerNoticePoller({ fetch: () => transport.partnerNotices(), show: showLaunchNotice, onItem: openPermissionDlg, onGone: closeGoneNotice }).start()
-if (!info.shot && transport.autoResumeStatus) createAutoResumePoller({ fetch: () => transport.autoResumeStatus(), show: showLaunchNotice, log: line => console.info('[ASN]', line) }).start()
+if (!info.shot && partnerNoticeApi) createPartnerNoticePoller({ fetch: () => partnerNoticeApi.partnerNotices(), show: showLaunchNotice, onItem: openPermissionDlg, onGone: closeGoneNotice }).start()
+if (!info.shot && partnerNoticeApi?.autoResumeStatus) createAutoResumePoller({ fetch: () => partnerNoticeApi.autoResumeStatus(), show: showLaunchNotice, log: line => console.info('[ASN]', line) }).start()
 // 沒有終端或舊版後端（沒有這幾個命令）時 term_list 會失敗，靜默略過；截圖模式不輪詢
 let termSince = {}
-const termPoller = info.shot ? null : createTermPoller({
+const termPoller = info.shot || !localTermApi ? null : createTermPoller({
   transport,
   onUpdate: raw => {
     const t = trackHeld(termSince, raw, Date.now())   // 忙碌／等你回答太久的提示（只有狀態與時間）

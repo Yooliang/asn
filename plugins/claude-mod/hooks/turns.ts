@@ -94,7 +94,7 @@ export function createTurns() {
       const lines = text.split('\n').map(squash)
       const hits = waiting.filter(e => (!queued ? whole(e, flat) : e.mail || e.probe.length >= SHORT_TYPED ? flat.includes(e.probe) : lines.includes(e.probe)))
       const relayed = queued && text.includes(RELAY_MARK)
-      if (hits.length === 0 && !relayed) return undefined
+      if (hits.length === 0 && (!relayed || items.some(i => i.id === delivered?.id))) return undefined
       hits.forEach(merge)
       if (relayed) mixed = true
       if (relayed && delivered) {

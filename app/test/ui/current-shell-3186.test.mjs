@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 
 globalThis.AsnAndroid = {}
 const { caps, attrs, isPhone, shellOf } = await import('../../ui/shells/current-shell.mjs')
@@ -54,6 +55,12 @@ test('#3186 手機的視窗指令與電腦同一組名字，而且不叫後台',
   screen.visibilityState = 'hidden'
   assert.equal(await phone.window.mainVisible(), false)
   delete globalThis.__TAURI__
+})
+
+test('#3186 手機上沒有本機終端與夥伴提醒：兩支輪詢不啟動', () => {
+  const src = fs.readFileSync(new URL('../../ui/pages/list/ads-terms.mjs', import.meta.url), 'utf8')
+  assert.match(src, /if \(!info\.shot && partnerNoticeApi\) createPartnerNoticePoller\(/)
+  assert.match(src, /const termPoller = info\.shot \|\| !localTermApi \? null : createTermPoller\(/)
 })
 
 test('#3186 手機版指令清單裡沒有視窗指令（所以清單頁不能叫）', () => {
