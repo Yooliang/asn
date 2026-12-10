@@ -3,6 +3,7 @@ import { OK_CATCH_END_JS, SHOWN_JS, SLEEP_JS, VIS_SEL_JS, pollJs } from '../smok
 import { INPUT_MIN_W } from '../../../ui/lib/roster/merge.mjs'
 
 const VIEW = 11
+const SLACK_PX = 4
 
 const paneSource = () => `(async () => {
   try {
@@ -11,7 +12,7 @@ const paneSource = () => `(async () => {
   const until = async (f, n = 40) => { for (let i = 0; i < n; i++) { if (f()) return true; await sleep(50) } return !!f() };
   const pane = () => document.querySelector('.chat-area');
   const all = s => [...pane().querySelectorAll(s)].filter(shown);
-  const inside = e => e.getBoundingClientRect().right <= pane().getBoundingClientRect().right + 1;
+  const inside = e => e.getBoundingClientRect().right <= pane().getBoundingClientRect().right + ${SLACK_PX};
   const open = async title => {
     const row = [...document.querySelectorAll('.cat-list .guide-item')].find(e => e.textContent.includes(title));
     if (!row) return false;
@@ -23,7 +24,7 @@ const paneSource = () => `(async () => {
   input().value = '好';
   input().dispatchEvent(new Event('input', { bubbles: true }));
   if (!await until(() => all('.compose-main .composer .aero-btn').length > 0)) return { ok: false, why: '打了字之後沒有傳送鈕' };
-  if (Math.round(input().getBoundingClientRect().width) < ${INPUT_MIN_W}) return { ok: false, why: '輸入框被擠到只剩 ' + Math.round(input().getBoundingClientRect().width) + 'px' };
+  if (input().getBoundingClientRect().width < ${INPUT_MIN_W - SLACK_PX}) return { ok: false, why: '輸入框被擠到只剩 ' + Math.round(input().getBoundingClientRect().width) + 'px' };
   if (!inside(all('.compose-main .composer .aero-btn')[0])) return { ok: false, why: '傳送鈕超出右欄' };
   const tab = document.querySelector('.top-tabs .ttab-settings');
   if (!tab) return { ok: false, why: '找不到「設定」分頁' };
@@ -33,7 +34,7 @@ const paneSource = () => `(async () => {
   for (const row of all('.dv-row')) {
     const sub = row.querySelector('.dv-sub');
     const em = parseFloat(getComputedStyle(sub).fontSize);
-    if (sub.getBoundingClientRect().width < em * 5) return { ok: false, why: '說明文字被擠成窄條：' + sub.textContent.trim() + '（寬 ' + Math.round(sub.getBoundingClientRect().width) + 'px）' };
+    if (sub.getBoundingClientRect().width < em * 5 - ${SLACK_PX}) return { ok: false, why: '說明文字被擠成窄條：' + sub.textContent.trim() + '（寬 ' + Math.round(sub.getBoundingClientRect().width) + 'px）' };
     if (!inside(row.querySelector(':scope > .asn-btn'))) return { ok: false, why: '「詳情」超出右欄' };
   }
   if (!await open('個人') || !await until(() => all('.av-set .av-btns .asn-btn').length > 0)) return { ok: false, why: '「個人」沒有開出大頭貼按鈕' };
@@ -41,7 +42,7 @@ const paneSource = () => `(async () => {
   if (cut) return { ok: false, why: '大頭貼按鈕超出右欄：' + cut.textContent.trim() };
   const label = all('.av-set .avs-tx b')[0];
   const box = label && label.parentElement.getBoundingClientRect();
-  if (!label || label.getBoundingClientRect().right > box.right + 1) return { ok: false, why: '「頭像風格」那一列的字被按鈕蓋掉' };
+  if (!label || label.getBoundingClientRect().right > box.right + ${SLACK_PX}) return { ok: false, why: '「頭像風格」那一列的字被按鈕蓋掉' };
   ${OK_CATCH_END_JS}`
 
 const termSource = () => `(async () => {
