@@ -123,7 +123,8 @@ impl Core {
         if !is_person_mail(m) || m.is_system_notice() || self.engine_of(Some(to)) != "claude" || self.is_respond(Some(to)) {
             return Typed::Skipped(String::new());
         }
-        let Some((pid, sid)) = self.window(Some(to)).filter(|w| w.pid != 0).map(|w| (w.pid, w.session_id.clone().unwrap_or_default())) else { return Typed::Skipped("找不到這個視窗的程序".into()) };
+        let idle = self.window(Some(to)).filter(|w| w.pid != 0 && w.status.as_deref().is_some_and(|s| s.eq_ignore_ascii_case("idle")));
+        let Some((pid, sid)) = idle.map(|w| (w.pid, w.session_id.clone().unwrap_or_default())) else { return Typed::Skipped("視窗不是閒置中".into()) };
         if !roster::mod_takes_typed_mail(&self.cfg.status_dir, &sid, self.now) {
             return Typed::Skipped("視窗在等本人回應，或 ASN 外掛沒載入、版本太舊".into());
         }

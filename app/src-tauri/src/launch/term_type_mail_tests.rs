@@ -85,7 +85,7 @@ fn 空框_貼上一次_核對後按_enter_記錄寫在貼上之前() {
 #[test]
 fn 框有字_權限框_讀到別的畫面_都不打也不記() {
     let permission = include_str!("../../tests/fixtures/term-screens/claude-permission-bash.txt").to_string();
-    for screen in [boxed("打到一半"), permission.clone(), String::new(), format!("✻ Thinking…\n{permission}")] {
+    for screen in [boxed("打到一半"), permission, String::new(), format!("✻ Thinking…\n{}", empty())] {
         let rig = typing_rig(vec![], screen.clone());
         let got = type_into(&rig, &Tree { wrapped: true }, MAIL, &|| panic!("不打就不記"));
         assert!(matches!(got, Typed::Skipped(_)), "{screen}：{got:?}");
@@ -114,55 +114,6 @@ fn 貼上後內容對不上_不按_enter() {
 #[test]
 fn 按了_enter_字還在框裡_不算送出() {
     let rig = typing_rig(vec![empty(), empty(), empty()], pasted("[Pasted text #1 +2 lines]"));
-    assert!(matches!(typed(&rig, MAIL), Typed::Unsure(_)));
-    assert_eq!(sent(&rig), vec![MAIL.to_string(), "\r".to_string()]);
-}
-
-const SPINNER_ROW: &str = "· Pondering… (12s · thinking)";
-
-fn running(inside: &str) -> String {
-    boxed(inside).replace("● 假的回覆", SPINNER_ROW).replace("bypass permissions on", "bypass permissions on (shift+tab to cycle) · esc to interrupt · ← 1 agent")
-}
-
-fn running_other(inside: &str) -> String {
-    running(inside).replace("bypass permissions on", "auto mode on")
-}
-
-fn running_pasted() -> String {
-    pasted("[Pasted text #1 +2 lines]").replace("● 假的回覆", SPINNER_ROW)
-}
-
-#[test]
-fn 執行中框是空的_照打_按_enter_後變成排隊提示字_算送出() {
-    let queued = running("\u{1b}[0;2mPress up to edit queued messages\u{1b}[0m");
-    let rig = typing_rig(vec![running(""), running(""), running(""), running_pasted()], queued);
-    assert_eq!(typed(&rig, MAIL), Typed::Sent);
-    assert_eq!(sent(&rig), vec![MAIL.to_string(), "\r".to_string()]);
-    let calls = rig.runner.args();
-    let enter = calls.iter().rposition(|a| a.iter().any(|x| x == "send-text")).unwrap();
-    assert!(calls[enter - 1].iter().any(|x| x == "get-text"), "{:?}", calls[enter - 1]);
-}
-
-#[test]
-fn 忙碌而且不是略過權限的視窗_不打也不記() {
-    let rig = typing_rig(vec![], running_other(""));
-    let got = type_into(&rig, &Tree { wrapped: true }, MAIL, &|| panic!("不打就不記"));
-    assert!(matches!(got, Typed::Skipped(_)), "{got:?}");
-    assert!(sent(&rig).is_empty());
-}
-
-#[test]
-fn 閒置時打的字_貼上後視窗忙起來而且沒有略過權限_不按_enter() {
-    let idle = empty().replace("bypass permissions on", "auto mode on");
-    let rig = typing_rig(vec![idle.clone(), idle.clone(), idle], running_pasted());
-    assert!(matches!(typed(&rig, MAIL), Typed::Unsure(_)));
-    assert_eq!(sent(&rig), vec![MAIL.to_string()]);
-}
-
-#[test]
-fn 按了_enter_後認不出輸入框_回報不確定() {
-    let permission = include_str!("../../tests/fixtures/term-screens/claude-permission-bash.txt").to_string();
-    let rig = typing_rig(vec![running(""), running(""), running(""), running_pasted()], permission);
     assert!(matches!(typed(&rig, MAIL), Typed::Unsure(_)));
     assert_eq!(sent(&rig), vec![MAIL.to_string(), "\r".to_string()]);
 }

@@ -3,7 +3,6 @@ use super::{classify, is_agent_row, is_rule, CURSOR, FOOTER_PREFIXES, STATUS_LIN
 const SPINNER_GLYPHS: [char; 11] = ['·', '✢', '✳', '✶', '✻', '✽', '✣', '✤', '✱', '*', '∗'];
 const RUNNING_MARKS: [&str; 2] = ["esc to interrupt", "queued messages"];
 const RUNNING_LOOKBACK: usize = 12;
-const BYPASS_HEAD: &str = "⏵⏵ bypass permissions on";
 const MAX_FOOTER_ROWS: usize = 4;
 const PASTE_PLACEHOLDER_HEAD: &str = "[Pastedtext#";
 
@@ -15,8 +14,6 @@ struct Cell {
 struct Frame {
     top: usize,
     bottom: usize,
-    running: bool,
-    bypass: Option<bool>,
 }
 
 fn apply_sgr(params: &str, dim: &mut bool) {
@@ -111,17 +108,18 @@ fn input_frame(lines: &[String], need_status_mark: bool) -> Option<Frame> {
     }
     let footer: Vec<&str> = lines[bottom + 1..end].iter().map(|l| l.trim()).filter(|l| !l.is_empty() && !is_agent_row(l)).collect();
     let blocked = footer.len() > MAX_FOOTER_ROWS
-        || footer.iter().any(|l| l.starts_with(CURSOR) || l.contains("-- NORMAL") || FOOTER_PREFIXES.iter().any(|p| l.starts_with(p)));
+        || footer.iter().any(|l| l.starts_with(CURSOR) || l.contains("-- NORMAL") || is_running_row(l) || FOOTER_PREFIXES.iter().any(|p| l.starts_with(p)));
     let marked = footer.iter().any(|l| STATUS_LINE_MARKS.iter().any(|m| l.contains(m)));
     if blocked || (need_status_mark && !marked) {
+        return None;
+    }
+    if lines[top.saturating_sub(RUNNING_LOOKBACK)..top].iter().any(|l| is_running_row(l)) {
         return None;
     }
     if classify(&lines.join("\n")).is_some() {
         return None;
     }
-    let running = footer.iter().any(|l| is_running_row(l)) || lines[top.saturating_sub(RUNNING_LOOKBACK)..top].iter().any(|l| is_running_row(l));
-    let bypass = if footer.iter().any(|l| l.starts_with(BYPASS_HEAD)) { Some(true) } else { marked.then_some(false) };
-    Some(Frame { top, bottom, running, bypass })
+    Some(Frame { top, bottom })
 }
 
 pub fn empty_prompt(escaped: &str, cursor_x: i64, cursor_y: i64) -> bool {
@@ -129,7 +127,7 @@ pub fn empty_prompt(escaped: &str, cursor_x: i64, cursor_y: i64) -> bool {
     let lines = plain(&rows);
     let Some(frame) = input_frame(&lines, true) else { return false };
     let row = frame.top + 1;
-    if (frame.running && frame.bypass != Some(true)) || frame.bottom != row + 1 || cursor_x != 2 || usize::try_from(cursor_y) != Ok(row) {
+    if frame.bottom != row + 1 || cursor_x != 2 || usize::try_from(cursor_y) != Ok(row) {
         return false;
     }
     let mut cells = rows[row].iter();
@@ -154,34 +152,14 @@ fn is_paste_placeholder(boxed: &str, newlines: usize) -> bool {
     after_number == format!("+{newlines}lines]") || (newlines == 1 && after_number == "+1line]")
 }
 
-fn boxed_frame(escaped: &str) -> Option<(Frame, String)> {
+pub fn holds_only(escaped: &str, text: &str) -> bool {
     let rows = parse(escaped);
     let lines = plain(&rows);
-    let frame = input_frame(&lines, false)?;
+    let Some(frame) = input_frame(&lines, false) else { return false };
     let mut boxed = String::new();
     for (i, line) in lines[frame.top + 1..frame.bottom].iter().enumerate() {
         let body = if i == 0 { line.strip_prefix(CURSOR).unwrap_or(line) } else { line };
         boxed.push_str(&squash(body));
     }
-    Some((frame, boxed))
-}
-
-fn is_own(boxed: &str, text: &str) -> bool {
-    !boxed.is_empty() && (boxed == squash(text) || is_paste_placeholder(boxed, text.matches('\n').count()))
-}
-
-pub fn holds_only(escaped: &str, text: &str) -> bool {
-    boxed_frame(escaped).is_some_and(|(_, b)| is_own(&b, text))
-}
-
-pub fn released(escaped: &str, text: &str) -> bool {
-    boxed_frame(escaped).is_some_and(|(_, b)| !is_own(&b, text))
-}
-
-pub fn shows_bypass(escaped: &str) -> bool {
-    boxed_frame(escaped).is_some_and(|(f, _)| f.bypass == Some(true))
-}
-
-pub fn ready_to_enter(escaped: &str, text: &str, bypass_before: bool) -> bool {
-    holds_only(escaped, text) && boxed_frame(escaped).is_some_and(|(f, _)| !f.running || f.bypass.unwrap_or(bypass_before))
+    !boxed.is_empty() && (boxed == squash(text) || is_paste_placeholder(&boxed, text.matches('\n').count()))
 }
