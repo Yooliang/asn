@@ -2,16 +2,20 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { fmtCost, fmtTokens, createUsageUi, usageView } from '../../ui/lib/account/usage.mjs'
+import { fmtCost, createUsageUi, usageView } from '../../ui/lib/account/usage.mjs'
+import { formatTokenCount } from '../../ui/lib/usage/usage-format.mjs'
 
 const src = f => fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
-test('數字格式：token 與成本', () => {
-  assert.equal(fmtTokens(0), '0')
-  assert.equal(fmtTokens(1234), '1,234')
-  assert.equal(fmtTokens(250_000), '25.0 萬')
-  assert.equal(fmtTokens(250_000_000), '2.50 億')
-  assert.equal(fmtTokens(NaN), '0')
+test('#2772 帳號用量頁的 token 數與用量列同一套寫法，缺的欄位照舊當 0', () => {
+  const page = usageView({ periods: [{ key: 'today', label: '今天', input: 12_345, output: 250_000, models: [{ model: 'm', input: 250_000_000 }] }] })
+  const [today] = page.periods
+  assert.equal(today.tokens, formatTokenCount(262_345))
+  assert.equal(today.detail, '輸入 1.2 萬、輸出 25 萬、快取寫入 0、快取讀取 0')
+  assert.equal(today.models[0].tokens, '2.5 億')
+})
+
+test('數字格式：成本', () => {
   assert.equal(fmtCost(0), '$0')
   assert.equal(fmtCost(0.004), '< $0.01')
   assert.equal(fmtCost(12.345), '$12.35')

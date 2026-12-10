@@ -30,7 +30,7 @@ test('設定頁終端區：有環境變數提醒就顯示後端那一句（資�
   // 接線一路到底：載入結果寫進 bridge.envNotice → settingsState 的 bridge 物件傳 envNotice → 設定頁讀 st.bridge.envNotice
   // （「每個 st.bridge 欄位都有傳過去」另由 list-bridge-fields.test.mjs 守，那條只比欄位名；這裡補值的來源）
   const js = jsSource('ui/pages/list/list.js')
-  assert.match(js, /loadEnvNotice\(transport\)\.then\(t => \{ bridge\.envNotice = t \}\)/, '查到的值寫進 bridge.envNotice')
+  assert.match(js, /loadEnvNotice\(localTermApi\)\.then\(t => \{ bridge\.envNotice = t \}\)/, '查到的值寫進 bridge.envNotice')
   assert.match(js, /bridge: bridge\.shown \? \{[^}]*envNotice: bridge\.envNotice/, '樞紐把提醒交給設定頁')
   assert.match(js, /const bridge = reactive\(\{[^}]*envNotice: ''/, 'bridge 有初值')
   assert.doesNotMatch(js, /envNotice\.value/, '不留舊的獨立 ref')

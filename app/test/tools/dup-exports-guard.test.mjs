@@ -46,11 +46,11 @@ test('同名匯出清單：每一筆都真的有兩份以上，份數與檔案�
   }
 })
 
-test('同名匯出掃描器沒瞎：掃得到夠多模組，已知的 fmtTokens 兩份抓得到', () => {
+test('同名匯出掃描器沒瞎：掃得到夠多模組，已知的 POLL_MS 多份抓得到', () => {
   const now = duplicateExports(ROOT)
   assert.ok(now.scanned > 200, `掃到的檔太少（${now.scanned}），掃描規則可能壞了`)
-  assert.ok(now.fmtTokens && now.fmtTokens.copies >= 2, '已知同名的 fmtTokens 沒被抓到')
-  assert.ok(now.fmtTokens.files.every(f => f.startsWith('ui/')), '路徑要是相對 app 的 ui/…')
+  assert.ok(now.POLL_MS && now.POLL_MS.copies >= 2, '已知同名的 POLL_MS 沒被抓到')
+  assert.ok(now.POLL_MS.files.every(f => f.startsWith('ui/')), '路徑要是相對 app 的 ui/…')
 })
 
 test('掃描規則：宣告與具名清單算；轉手匯出、default、星號、沒有名字的不算；別名才是對外的名字', () => {

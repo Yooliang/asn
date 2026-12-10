@@ -8,6 +8,7 @@ import { TERM_STATE_TEXT } from '../term/term-entry.mjs'
 import { DETAIL_TEXT } from './partner-status.mjs'
 import { sameAsCurrentName } from '../partner-id.mjs'
 import { BAD_REQUEST_TEXT, OFFLINE_TEXT, hasCjk, isOffline, isSignedOut, msgOf } from '../notice/plain-errors.mjs'
+import { formatTokenCount } from '../usage/usage-format.mjs'
 
 export const OPS = ['info', 'rename', 'model', 'close', 'handover', 'resume', 'restart', 'remove']
 // Claude 視窗：在線的五項；離線的只有「喚醒」
@@ -548,10 +549,6 @@ function timeText(v) {
   if (!v || Number.isNaN(d.getTime())) return ''
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
-function tokensText(n) {
-  if (!Number.isFinite(n) || n < 0) return ''
-  return n >= 10000 ? `${Math.round(n / 1000) / 10} 萬` : String(Math.round(n))
-}
 function contextText(c) {
   if (c == null) return ''
   if (typeof c === 'number') return Number.isFinite(c) ? `${Math.round(c)}%` : ''
@@ -560,7 +557,7 @@ function contextText(c) {
   let pct = Number(c.percent ?? c.pct)
   if (!Number.isFinite(pct) && Number.isFinite(used) && Number.isFinite(limit) && limit > 0) pct = (used / limit) * 100
   const head = Number.isFinite(pct) ? `已用 ${Math.round(pct)}%` : ''
-  const tail = Number.isFinite(used) && Number.isFinite(limit) && limit > 0 ? `${tokensText(used)} / ${tokensText(limit)}` : ''
+  const tail = Number.isFinite(used) && Number.isFinite(limit) && limit > 0 ? `${formatTokenCount(used)} / ${formatTokenCount(limit)}` : ''
   return head && tail ? `${head}（${tail}）` : head || tail
 }
 const PERM_LABEL = { read: '讀取', write: '寫入', execute: '執行', network: '上網' }
