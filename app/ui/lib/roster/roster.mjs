@@ -48,7 +48,6 @@ export function usageOf(raw) {
  * 注意：stopped（內建通道的工作者被關閉）也算在線——節點還有心跳，設備是活的。
  * 所以只能用來判斷「設備在不在線」（設備在線、自動隱藏、永久移除自動解除、開新夥伴的設備清單）；
  * **不能**拿來判斷「這個夥伴能不能收信、能不能叫醒」（stopped 的夥伴收不到信）。
- * 只有 device-order.mjs 與 partner-launch-ui.mjs 可以引用，守門測試 test/ui/ghost-notice-1830.test.mjs 會檢查。
  */
 export const DEVICE_LIVE_STATUSES = LIVE_SCREEN_STATUSES   // 清單來自 partner-status.mjs 的唯一對照表（要重新登入、額度用完、狀態不明的夥伴所在的設備一樣是活的）
 export const isDeviceLiveStatus = s => DEVICE_LIVE_STATUSES.includes(s)

@@ -84,7 +84,7 @@ test('#1830 守門：isDeviceLiveStatus（stopped 也算在線）只有設備層
   const ui = new URL('../../ui/', import.meta.url)
   // lib/ 第一層現在也有單檔（partner-id.mjs）：只把資料夾當「組」展開，lib/ 這一層本身也掃（單檔照樣檢查）
   const dirs = ['../../ui/themes/', '../../ui/lib/', ...readdirSync(new URL('pages/', ui)).map(p => `../../ui/pages/${p}/`), ...readdirSync(new URL('lib/', ui), { withFileTypes: true }).filter(e => e.isDirectory()).map(e => `../../ui/lib/${e.name}/`), '../smoke/', '../smoke/lib/', '../smoke/shots/', '../../../release/', '../../../build/', '../../../build/lib/', '../../../ci/', '../../../plugins/aegis/']   // 4b：原本 scripts/ 第一層的腳本搬到這幾個資料夾
-  const allowed = new Set(['roster.mjs', 'device-order.mjs', 'partner-launch-ui.mjs', 'tabs.mjs', 'mobile-launch.mjs'])   // 都是設備層級的用途（設備在線、頁籤排序、開新夥伴的設備清單）
+  const allowed = ['device-order.mjs', 'partner-launch-ui.mjs', 'roster.mjs', 'tabs.mjs']
   const users = []
   for (const d of dirs) {
     for (const f of readdirSync(new URL(d, import.meta.url))) {
@@ -93,8 +93,7 @@ test('#1830 守門：isDeviceLiveStatus（stopped 也算在線）只有設備層
       if (/isDeviceLiveStatus|DEVICE_LIVE_STATUSES/.test(readFileSync(new URL(d + f, import.meta.url), 'utf8'))) users.push(f)
     }
   }
-  assert.deepEqual(users.filter(f => !allowed.has(f)), [], '設備在線狀態只能用在設備層級（device-order／partner-launch-ui）')
-  assert.ok(users.includes('device-order.mjs') && users.includes('partner-launch-ui.mjs'))
+  assert.deepEqual([...users].sort(), allowed, '設備在線狀態只能用在設備層級；清單上沒在用的也要拿掉')
 })
 
 const hideOpts = { selfNode: 'H' }
@@ -112,7 +111,7 @@ test('#1830 行為：launchDeviceRows 的在線排序——none 不算有人在�
 })
 
 test('#1830 行為：頁籤的在線排序／計數（deviceTabs）與設備頁同一份判斷', () => {
-  const friends = [F('B', 'b', 'none'), F('D', 'd', 'stopped'), F('C', 'c', 'offline'), F('H', 'h', 'online')]
+  const friends = [F('B', 'b', 'none'), F('D', 'd', 'stopped'), F('C', 'c', 'offline'), F('H', 'h', 'online'), noticeFriend({ unread: 3 })]
   const t = deviceTabs(friends, { selfNode: 'H', nodeOrder: ['H', 'B', 'D', 'C'] })
   assert.deepEqual(t.all.map(x => [x.key, x.online]), [['H', 1], ['D', 1], ['B', 0], ['C', 0]])
   assert.ok(!t.all.some(x => x.key === 'notice'))
