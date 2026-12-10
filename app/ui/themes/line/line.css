@@ -258,7 +258,7 @@
 
 /* ---------- 電腦：最左邊一條 60px 深色圖示欄（夥伴、對話、設定、通知）；選中的有淺底與左側亮色細條，滑過顯示名稱（title），窄視窗也只留圖示 ---------- */
 :root[data-skin="line"] .list-pane{position:relative;box-sizing:border-box;padding-left:60px}
-:root[data-skin="line"] .shell.merged > .list-pane{width:360px}
+:root[data-skin="line"] .shell.merged > .list-pane{width:clamp(300px,calc(100vw - 220px),360px)}
 :root[data-skin="line"] .shell.merged.only-list > .list-pane{width:auto}
 :root[data-skin="line"] .top-tabs{position:absolute;z-index:4;left:0;top:0;bottom:0;width:60px;box-sizing:border-box;flex-direction:column;align-items:center;gap:6px;padding:14px 0;border:0;background:#2b2f38}
 :root[data-skin="line"] .ttab{position:relative;flex:none;display:grid;place-items:center;width:44px;height:44px;padding:0;border-radius:12px;background:transparent;color:#9aa3b2}

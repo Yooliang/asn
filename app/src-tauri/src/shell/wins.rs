@@ -397,11 +397,11 @@ pub fn show_main(app: AppHandle) {
     }
 }
 
-/// 套用視窗模式的大小：整合模式最小 720×480，分開模式最小 280×420；大小是前端記住的（CSS 像素）
+/// 套用視窗模式的大小：整合模式最小 360×480，分開模式最小 280×420；大小是前端記住的（CSS 像素）
 #[tauri::command]
 pub fn main_layout(app: AppHandle, merged: bool, w: f64, h: f64, recenter: bool) {
     let Some(win) = app.get_webview_window("list") else { return };
-    let (mw, mh) = if merged { (720.0, 480.0) } else { (280.0, 420.0) };
+    let (mw, mh) = if merged { (360.0, 480.0) } else { (280.0, 420.0) };
     let (w, h) = (w.clamp(mw, 8000.0), h.clamp(mh, 8000.0));
     let _ = win.set_min_size(Some(LogicalSize::new(mw, mh)));
     let _ = win.set_size(LogicalSize::new(w, h));
