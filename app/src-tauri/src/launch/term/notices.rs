@@ -37,7 +37,7 @@ pub struct DeskRisk {
 pub(super) fn desk_view(screen: &super::claude_screen::ClaudeScreen, p: &super::claude_screen::PromptText, cwd: &str) -> (bool, Vec<DeskOption>, DeskRisk, String) {
     use super::claude_screen::ClaudeScreenKind as K;
     // 行數多但沒被收起來：框裡可以捲動看完，算完整（上限避免無限長）
-    let complete = p.complete || (p.only_too_long && p.steady().lines().count() <= DESK_TEXT_MAX_LINES);
+    let complete = p.complete || (p.only_too_long && p.text.lines().count() <= DESK_TEXT_MAX_LINES);
     let options: Vec<DeskOption> = super::claude_screen::phone_options_full(screen)
         .into_iter()
         .map(|o| DeskOption { n: o.n, label: o.label, kind: super::claude_screen::option_kind_code(o.kind) })
@@ -78,7 +78,7 @@ pub struct PhoneOffer {
 pub(super) fn phone_offer(shown: &DisplayName, screen: &super::claude_screen::ClaudeScreen, p: super::claude_screen::PromptText, cwd: Option<&str>) -> PhoneOffer {
     use super::claude_screen::ClaudeScreenKind as K;
     let full_len = p.text.chars().count();
-    let too_long = p.steady().chars().count() > PHONE_TEXT_MAX;
+    let too_long = full_len > PHONE_TEXT_MAX;
     let text: String = p.text.chars().take(PHONE_TEXT_MAX).collect();
     let complete = p.complete && !too_long;
     let permission = screen.kind == K::Permission;

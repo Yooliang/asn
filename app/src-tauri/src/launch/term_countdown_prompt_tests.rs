@@ -71,6 +71,51 @@ fn 倒數那一行後來才出現_照樣送出() {
     assert_eq!(press_all(&rig, &offer, &prompt), vec![Ok(()), Ok(()), Ok(())]);
 }
 
+fn sentence(clock: &str) -> String {
+    format!(" Claude Code will automatically block this request in {clock}, to avoid holding up an unattended session")
+}
+
+fn refused(rig: &Rig, offer: &PhoneOffer, prompt: &PermissionPrompt) {
+    for result in press_all(rig, offer, prompt) {
+        assert!(result.unwrap_err().contains("變了"));
+    }
+    assert!(sent(rig).is_empty());
+}
+
+#[test]
+fn 指令區塞滿倒數句_照原長度判不完整_不給只有這一次() {
+    let filler = format!("{}\n", sentence("1:00")).repeat(200);
+    let rig = showing(counting(&format!("true\n{filler}   rm -rf d1"), "1:46", "Yes, always"));
+    let offer = phone(&rig);
+    assert!(!offer.complete);
+    assert_eq!(offer.options.iter().map(|o| o.n).collect::<Vec<_>>(), vec![3]);
+    assert!(offer.full_len > PHONE_TEXT_MAX);
+    assert!(desk(&rig).text.contains("rm -rf d1"));
+}
+
+#[test]
+fn 續行反斜線中間插倒數句_雜湊不同_三條路都不送() {
+    let plain = counting("echo hi \\\n   rm -rf d1", "1:46", "Yes, always");
+    let split = counting(&format!("echo hi \\\n{}\n   rm -rf d1", sentence("1:46")), "1:46", "Yes, always");
+    let rig = showing(plain);
+    let (offer, prompt) = (phone(&rig), desk(&rig));
+    show(&rig, split);
+    assert_ne!(phone(&rig).hash, offer.hash);
+    assert_ne!(desk(&rig).hash, prompt.hash);
+    refused(&rig, &offer, &prompt);
+}
+
+#[test]
+fn 兩個倒數句_只有問句上方那個不算() {
+    let both = |inside: &str, above: &str| counting(&format!("echo\n{}\n   rm d1", sentence(inside)), above, "Yes, always");
+    let rig = showing(both("1:00", "1:46"));
+    let (offer, prompt) = (phone(&rig), desk(&rig));
+    show(&rig, both("1:01", "1:46"));
+    refused(&rig, &offer, &prompt);
+    show(&rig, both("1:00", "0:09"));
+    assert_eq!(press_all(&rig, &offer, &prompt), vec![Ok(()), Ok(()), Ok(())]);
+}
+
 #[test]
 fn 指令只差一個數字_選項換字_像倒數的別行_都不送() {
     let lookalike = |n: u32| first().replace("   mkdir d1", &format!("   mkdir d1\n block this request in 1:4{n}"));
