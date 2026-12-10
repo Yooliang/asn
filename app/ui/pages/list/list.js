@@ -55,6 +55,7 @@ import {
 } from '../../lib/core/tauri.mjs'
 import { useNarrowSettings } from '../../lib/roster/narrow-settings-view.mjs'
 import { AsnAcctTabs, AsnSettingHome } from '../../parts/setting-home.mjs'
+import { AsnGuidePage } from '../../parts/guide-page.mjs'
 import { RosterFailBar } from '../../lib/roster/roster-fail-bar.mjs'
 import { SysAlertBar } from '../../lib/notice/sys-alert-bar.mjs'
 import { PartnerSyncBar } from '../../lib/partner/partner-sync-bar.mjs'
@@ -470,6 +471,7 @@ app.component('guide-doc', GuideDoc)
 app.component('line-icon', LineIcon)
 app.component('settings-panel', SettingsPanel)
 app.component('asn-setting-home', AsnSettingHome)
+app.component('asn-guide-page', AsnGuidePage)
 app.component('asn-acct-tabs', AsnAcctTabs)
 app.component('relogin-bar', ReloginBar)
 app.component('partner-sync-bar', PartnerSyncBar)   // 夥伴資料同步不上的橫幅（#2559）

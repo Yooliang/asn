@@ -1,5 +1,6 @@
 import { ACCT_SETTING_KEYS } from '../mobile/mobile-settings.mjs'
-import { acctPage } from '../mobile/mobile-fourth.mjs'
+import { acctPage, guidePage } from '../mobile/mobile-fourth.mjs'
+import { phoneGuide, phoneGuideList } from '../mobile/mobile-guides.mjs'
 import { acctTabOf } from '../mobile/mobile-acct.mjs'
 import { narrowPanelProps, narrowSettingRows, narrowStepsBack } from './narrow-settings.mjs'
 
@@ -29,6 +30,7 @@ export function useNarrowSettings({ fourth, st, setSt, summary, apply, wakeDevic
 
   function act(op, value) {
     if (op === 'open-update') return openCat('update')
+    if (op === 'open-guide') return openGuides()
     if (op !== 'open-setting') return apply(op, value)
     const next = { kind: 'setting', cat: String(value ?? '') }
     if (narrowStepsBack(page.value, next)) fourth.back(); else fourth.pushLayer(next)
@@ -36,5 +38,10 @@ export function useNarrowSettings({ fourth, st, setSt, summary, apply, wakeDevic
 
   const hasDot = key => key === 'update' && updateWaiting() === true
 
-  return { rows, panel, seg, acctTab, openCat, setAcctTab, dev, act, hasDot }
+  const guides = phoneGuideList()
+  const guideOpen = computed(() => (page.value?.kind === 'guide' ? phoneGuide(page.value.guide) : null))
+  const openGuides = () => fourth.open(guidePage())
+  const pickGuide = key => fourth.pushLayer(guidePage(key))
+
+  return { rows, panel, seg, acctTab, openCat, setAcctTab, dev, act, hasDot, guides, guideOpen, openGuides, pickGuide }
 }
