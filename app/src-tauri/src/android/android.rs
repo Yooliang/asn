@@ -371,7 +371,7 @@ pub fn android_known_answer(app: State<'_, App>, id: String, pick: i64) -> Resul
     Ok(out.as_str().to_string())
 }
 
-/// 要一個一次性的確認憑證（`action`＝confirm、forget、scan，或開始打字的 input，要對哪台電腦）：32 位元組亂數的十六進位字串，30 秒內有效、只能用一次。
+/// 要一個一次性的確認憑證（`action`＝confirm、forget、scan，或開始打字的 input，要對哪台電腦）：32 位元組亂數的十六進位字串，只能用一次。
 /// 畫面拿它請外殼跳生物辨識；外殼驗證通過才寫出對應的憑證檔，之後的確認、忘記帶著它回來才算數（見 consent.rs）。只接受主畫面（手機只有一個畫面，這條主要是防將來多視窗時誤用）
 #[tauri::command]
 pub fn android_known_token(window: tauri::WebviewWindow, app: State<'_, App>, action: String, node: String) -> Result<String, String> {

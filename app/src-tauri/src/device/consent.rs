@@ -1,6 +1,6 @@
 //! 手機上「記住這台」與「忘記」要本人在這支手機上驗證過：一次性的確認憑證。
 //!
-//! 流程：畫面先向 Rust 要一個憑證（[`issue`]，32 位元組亂數、30 秒內有效、用一次），再請外殼（Kotlin）跳生物辨識或螢幕鎖；
+//! 流程：畫面先向 Rust 要一個憑證（[`issue`]，32 位元組亂數、用一次），再請外殼（Kotlin）跳生物辨識或螢幕鎖；
 //! **只有外殼在驗證通過的那一刻**，才在 App 私有資料夾的 `consent/` 底下寫一個檔，檔名是憑證的 SHA-256（小寫十六進位）。
 //! 之後的 `android_known_confirm`／`android_known_forget` 帶憑證回來，Rust 算出同一個雜湊，核對記憶體裡的紀錄
 //! （動作、那台電腦、沒過期、沒用過）並刪掉那個檔：刪得掉才算數，刪不掉就當失敗。
@@ -23,6 +23,7 @@ use crate::view_handshake::Scope;
 
 /// 憑證的有效時間
 pub const TOKEN_TTL: Duration = Duration::from_secs(30);
+pub const SCREEN_TOKEN_TTL: Duration = Duration::from_secs(120);
 /// 外殼寫憑證檔的子資料夾（在 data_dir 底下）
 pub const MARKER_DIR: &str = "consent";
 /// 手機上唯一的主畫面視窗代號（tauri.android.conf.json）。只接受主畫面（手機只有一個畫面，這條主要是防將來多視窗時誤用）
@@ -60,6 +61,13 @@ impl Action {
             _ => None,
         }
     }
+
+    pub fn token_ttl(self) -> Duration {
+        match self {
+            Action::Screen => SCREEN_TOKEN_TTL,
+            Action::Confirm | Action::Forget | Action::Scan | Action::Input => TOKEN_TTL,
+        }
+    }
 }
 
 /// 只接受主畫面（手機只有一個畫面，這條主要是防將來多視窗時誤用）
@@ -91,7 +99,7 @@ pub struct Store {
 
 impl Store {
     fn prune(&mut self, now: Duration) {
-        self.map.retain(|_, r| now.saturating_sub(r.issued) < TOKEN_TTL);
+        self.map.retain(|(a, _), r| now.saturating_sub(r.issued) < a.token_ttl());
     }
 
     /// 發一個新憑證：同一個動作、同一台電腦只留最新的一個。回憑證（64 個十六進位字元）
@@ -495,6 +503,24 @@ mod tests {
         assert_eq!(s.gate_start(Scope::View, "pc", "甲", Some(&c5), at(t, 6), |_| true).err().unwrap(), VIEW_NOT_VERIFIED, "打字的憑證不能拿來看");
         assert_eq!(s.len(), before, "看畫面不用掉打字的憑證");
         assert!(s.gate_start(Scope::Input, "pc", "甲", Some(&c5), at(t, 7), |_| true).is_ok());
+    }
+
+    #[test]
+    fn 憑證時限_只有看畫面的一百二十秒_其他動作都是三十秒() {
+        use crate::view_handshake::Scope;
+        let t = Duration::from_secs(1000);
+        let mut s = Store::default();
+        assert_eq!(Action::Screen.token_ttl(), Duration::from_secs(120));
+        for (i, act) in [Action::Confirm, Action::Forget, Action::Scan, Action::Input].into_iter().enumerate() {
+            assert_eq!(act.token_ttl(), Duration::from_secs(30), "{act:?}");
+            let c = s.issue(act, "pc", t, rng(50 + i as u64));
+            assert!(!s.redeem(act, "pc", &c, t + Duration::from_secs(30), |_| true), "{act:?} 三十秒到期");
+        }
+        let c = s.issue(Action::Screen, "pc", t, rng(60));
+        assert!(s.gate_start(Scope::View, "pc", "甲", Some(&c), t + Duration::from_millis(119_999), |_| true).is_ok());
+        s.revoke();
+        let c = s.issue(Action::Screen, "pc", t, rng(61));
+        assert_eq!(s.gate_start(Scope::View, "pc", "甲", Some(&c), t + Duration::from_secs(120), |_| true).err().unwrap(), VIEW_NOT_VERIFIED);
     }
 
     #[test]
