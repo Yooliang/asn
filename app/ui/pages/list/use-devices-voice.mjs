@@ -51,7 +51,7 @@ import {
   openPartnerDlg, partnerDlg, partnerModels, pickPartnerModel
 } from './partner-dialog.mjs'
 import { buddyMenu, buddyModel, closeBuddyMenu, closeRoomMenu, roomMenu } from './buddy-menu.mjs'
-import { applyChatTabClose, callBeats, callTick, mergedCalls, noticeUnreadN, openChat, openPanel, voiceCfg } from './chat-open.mjs'
+import { applyChatTabClose, callBeats, callTick, mergedCalls, narrowGoto, noticeUnreadN, openChat, setDeviceShown, voiceCfg } from './chat-open.mjs'
 import { adI, ads, isTermTab, pageFail, termTabItem, terms } from './ads-terms.mjs'
 
 // 拖放排序的狀態（左邊設備頁籤與上方聊天分頁共用）：drag＝正在拖的是誰；drop＝拖到哪一個上面、左半還是右半（右半＝插在它後面，才放得到最後一個）；clear＝放掉或取消時全部清空
@@ -314,7 +314,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
         try { await cliLoginApi.login(v.tool) } catch (e) { guideMsg.value = String(e?.message ?? e) }
         return
       }
-      if (row.action === 'install') { await agentInstall.ask(); await openPanel('setting', 'devices') }   // 安裝並登入：跟設備頁同一個確認窗與進度
+      if (row.action === 'install') { await agentInstall.ask(); await narrowGoto.panel('setting', 'devices') }   // 安裝並登入：跟設備頁同一個確認窗與進度
     }
     // 官網：用系統瀏覽器開（open_link 只放行 http／https）；只開引導卡列出的那四個網址
     function guideSite(site) {
@@ -369,6 +369,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       reports: accounts.state.reports, roster: accounts.state.roster, claudeState: accounts.state.quotaState,
       self: { claude: accounts.state.list.map(a => (a.current === true && accounts.state.loginFailed === true ? { ...a, login_failed: true } : a)), grok: accounts.state.grok, codex: { loggedIn: Boolean(accounts.state.codex), text: codexLine(accounts.state.codex, accounts.state.codexErr) } },
     }))
+    setDeviceShown(node => visibleRows(deviceTree.value).some(d => d.key === node))
     watch(deviceTree, rows => { const next = nextCloudNodes(cloudMem.value, rows); if (!sameNodes(next, cloudMem.value)) { cloudMem.value = next; saveCloudNodes(next) } })
     // 開新夥伴第 2 頁廠牌卡的「尚未登入」（#2354）：本機看偵測得到的登入（Claude、Codex）加帳號庫（Grok）；別台看它的帳號回報，回報沒收到、過期的不標。Gemini 偵測不到登入，永遠不標
     watch([deviceTree, cliStatus, acctReady, () => partnerDlg.node], () => {

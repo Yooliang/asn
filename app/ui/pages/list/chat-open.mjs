@@ -148,11 +148,14 @@ function markNoticeOne(key) {
 // 通知上的「查看設備」等去處按鈕（#1860 H；去哪由 notice.mjs 的 noticeGoOf 決定，手機同一份規則）：新設備通知 → 設定 → 設備
 // 登入失效、夥伴要重新登入、額度（page＝acct）：電腦版的「設備與帳號」就是設定的設備頁，各台電腦的「重新登入」都在那一頁
 // 前往對話（#3083）：開那位夥伴的對話
+let deviceShownNow = () => false
+export function setDeviceShown(f) { deviceShownNow = f }
 export const narrowGoto = createNarrowGoto({
+  hasDevice: node => deviceShownNow(node),
   column: narrowColumn, back: () => narrowBack.back(), settled: () => narrowBack.whenSettled(), fourth: narrowFourth, st: narrowFourthSt, setSt: narrowSetSt,
   openWide: (kind, key) => openPanel(kind, key), showNoticeTab: () => setRailTab('notice'), shown: async () => { await shellApi.showMain(); sync() },
 })
-export const goNotice = go => { if (go?.page === 'devices' || go?.page === 'acct') return narrowGoto.panel('setting', 'devices'); if (go?.page === 'chat') return openChat(go.friendId) }
+export const goNotice = go => { if (go?.page === 'devices') return narrowGoto.panel('setting', 'devices'); if (go?.page === 'acct') return narrowGoto.panel('setting', 'devices', go.node); if (go?.page === 'chat') return openChat(go.friendId) }
 export async function openNoticeRow(key) {
   noticeView.sel = key
   if (ui.mode === 'merged') {
