@@ -72,11 +72,13 @@ const keylessWatch = createKeylessWatch({ status: () => bridgeApi.status(), remo
 export const keyless = keylessWatch.st
 if (!info.shot) {
   void reloginWatch.start()
+  setInterval(() => void reloginWatch.refresh(), 60_000)
+}
+if (!info.shot && caps.bridge) {
   void rosterFailWatch.refresh()
   void sysAlertWatch.refresh()
   void partnerSyncWatch.refresh()
   void keylessWatch.refresh()
-  setInterval(() => void reloginWatch.refresh(), 60_000)
   setInterval(() => void rosterFailWatch.refresh(), 60_000)   // 登入提醒那行有守門測試逐字釘住，不能合併，所以名單橫幅另掛同節奏一條
   setInterval(() => void sysAlertWatch.refresh(), 60_000)   // 同上，系統告警橫幅另掛一條
   setInterval(() => void partnerSyncWatch.refresh(), 60_000)   // 同上，夥伴資料同步橫幅另掛一條

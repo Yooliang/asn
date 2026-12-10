@@ -24,8 +24,9 @@ export function closedReasonOf(machine, fallback) {
 }
 export const OFFLINE_REASON = '這台設備目前離線，開機並打開 ASN 後才能在上面開夥伴'
 // friends／asn：跟設定「設備」頁籤同一份在線判斷（isDeviceOnline）；沒傳 friends 的舊呼叫端不做在線檢查
-export function launchDisableReason(nodeKey, { selfNode, partnerModels, remoteLaunchers, remoteMachines = {}, friends, asn = {}, cloudOnline = [] }) {
+export function launchDisableReason(nodeKey, { selfNode, partnerModels, remoteLaunchers, remoteMachines = {}, friends, asn = {}, cloudOnline = [], hosts = true }) {
   if (nodeKey === selfNode) {
+    if (hosts !== true) return '手機不能開夥伴'
     if (!partnerModels.some(m => m.installed)) return '這台電腦尚未偵測到可開視窗的 AI 指令'
     return ''
   }
@@ -72,7 +73,7 @@ export function canLaunchOnNode(nodeKey, ctx) {
 /** 設備列：本機優先，其餘照名單順序 */
 // removed＝使用者「永久移除」的設備（設定 → 設備與帳號）：跟設備頁籤一樣不列出來（本機不會被移除）
 // withMembers＝名單成員（nodeOrder）裡沒有夥伴視窗的設備也各給一列（設備頁用；手機沒有夥伴視窗，不給列就會從清單消失，#1860）。開新夥伴的設備選單不帶，維持只列有夥伴視窗的
-export function launchDeviceRows(allFriends, { selfNode, nodeNames = null, nodeOrder = [], deviceOrder = [], removed = [], withMembers = false, cloudOnline = [] }) {
+export function launchDeviceRows(allFriends, { selfNode, nodeNames = null, nodeOrder = [], deviceOrder = [], removed = [], withMembers = false, cloudOnline = [], hosts = true }) {
   const friends = deviceFriends(allFriends)
   const byNode = new Map()
   for (const f of friends) {
@@ -94,7 +95,8 @@ export function launchDeviceRows(allFriends, { selfNode, nodeNames = null, nodeO
   const online = new Set([...cloudOnline, ...friends.filter(f => isDeviceLiveStatus(f.status) && !isAsnWindow(f)).map(f => f.node)])
   const rank = r => (r.key === selfNode ? 0 : online.has(r.key) ? 1 : 2)
   const auto = out.map((r, i) => ({ r, i })).sort((a, b) => rank(a.r) - rank(b.r) || a.i - b.i).map(x => x.r)
-  return applyDeviceOrder(auto, { selfNode, deviceOrder })   // 手動順序（設定檔 deviceOrder）蓋過自動規則
+  const ordered = applyDeviceOrder(auto, { selfNode, deviceOrder })   // 手動順序（設定檔 deviceOrder）蓋過自動規則
+  return hosts === true ? ordered : ordered.filter(r => r.key !== selfNode)
 }
 
 export function profileModeFor(profileId) {

@@ -256,10 +256,10 @@ export const SettingsPanel = {
       <h2 :class="['panel-h', 'panel-h-tabbed']" v-if="title && !(catKey === 'devices' && curDev)">{{ title }}</h2>
       <!-- 頭像風格（#2826）：「個人」底下的一頁，畫面在共用元件 AsnAvatarStylePage -->
       <asn-avatar-style-page v-if="catKey === AVATAR_STYLE_PAGE" :layout="profileLayout" :self="st.avSelf" :mates="st.avMates" @pick="id => act('avatar-style', id)" @back="act('open-setting', 'me')"></asn-avatar-style-page>
-      <narrow-profile v-if="catKey === 'me' && profileLayout === 'stack' && profileApi" :api="profileApi" :st="st" :me-av="meAv" @pick-avatar="pickFile" @remove-avatar="act('avatar-remove')" @open-avatar-style="act('open-setting', AVATAR_STYLE_PAGE)" @status="v => act('me-status', v)" @psm="v => act('me-psm', v)"></narrow-profile>
+      <narrow-profile v-if="catKey === 'me' && profileLayout === 'stack' && profileApi" :api="profileApi" :st="st" :me-av="meAv" :autostart="caps.autostart" @pick-avatar="pickFile" @remove-avatar="act('avatar-remove')" @open-avatar-style="act('open-setting', AVATAR_STYLE_PAGE)" @status="v => act('me-status', v)" @psm="v => act('me-psm', v)"></narrow-profile>
       <asn-profile-panel v-else-if="catKey === 'me'" :layout="profileLayout" :av-self="st.avSelf" @open-avatar-style="act('open-setting', AVATAR_STYLE_PAGE)" :me-av="meAv":status="st.status" :av-busy="st.avBusy" :has-upload="st.hasUpload" :av-msg="st.avMsg" :now-playing="st.nowPlaying?.on === true" @pick-avatar="pickFile" @remove-avatar="act('avatar-remove')" @now-playing="on => act('now-playing', on)">
         <template #login><login-panel></login-panel></template>
-        <template #logout><logout-panel></logout-panel></template>
+        <template #logout><logout-panel :autostart="caps.autostart"></logout-panel></template>
       </asn-profile-panel>
       <asn-notify-panel v-if="catKey === 'notify'" :items="notifyList" :values="notifyValues" :layout="notifyLayout" @toggle="notifyToggle"></asn-notify-panel>
       <template v-if="catKey === 'voice'">

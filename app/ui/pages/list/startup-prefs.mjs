@@ -9,7 +9,7 @@ import { plainMessage } from '../../lib/notice/plain-errors.mjs'
 import {
   authApi, autostartApi, bridgeApi, emit, settingsApi, updateApi, shellApi, store
 } from '../../lib/core/tauri.mjs'
-import { initShellFrame as initFrame } from '../../shells/current-shell.mjs'
+import { caps, initShellFrame as initFrame } from '../../shells/current-shell.mjs'
 import { clampCompactN } from '../../lib/settings/compact-handoff.mjs'
 import { ONBOARD_STORE, planOnboarding } from '../../lib/onboard/onboard.mjs'
 import { isPinned as chatIsPinned, normalizePins, togglePin } from '../../lib/chat/chat-pins.mjs'
@@ -113,26 +113,28 @@ export const autostart = reactive({ supported: false, on: false, busy: false, bl
 export const guard = reactive({ supported: false, on: false, busy: false, paused: '', blocked: '' })
 export const applyGuard = v => { if (v) Object.assign(guard, { supported: v.supported === true, on: v.on === true, paused: String(v.paused ?? ''), blocked: String(v.blocked ?? '') }) }
 try {
-  await settingsApi.setCloseToTray(closeTo.value === 'tray')
-  trayOk.value = await settingsApi.trayAvailable()
-  autostart.supported = await autostartApi.supported()
+  if (caps.tray) {
+    await settingsApi.setCloseToTray(closeTo.value === 'tray')
+    trayOk.value = await settingsApi.trayAvailable()
+  }
+  autostart.supported = caps.autostart && await autostartApi.supported()
   if (autostart.supported) {
     autostart.on = await autostartApi.get()
     autostart.blocked = (await autostartApi.blocked().catch(() => null)) || ''
     autostart.note = (await autostartApi.note().catch(() => null)) || ''   // 舊版後端沒有這個指令就沒有提示
   }
 } catch { /* 沒有這些指令（舊版後端）就不顯示 */ }
-settingsApi.guardGet().then(applyGuard).catch(() => { /* 舊版後端沒有這個指令：不顯示 */ })
+if (caps.guard) settingsApi.guardGet().then(applyGuard).catch(() => { /* 舊版後端沒有這個指令：不顯示 */ })
 // 內建收發室橋（預設關）：狀態以 Rust 端為準，不存檔。程式在 bridge/
 export const bridge = reactive({ enabled: false, running: false, legacy: false, takeoverAllowed: false, remoteLaunch: false, autoResume: true, compactHandoff: true, compactN: 3, screenWatch: true, permPhone: true, mobileView: true, remoteInput: true, termServer: true, termServerSupported: false, termServerMissing: false, termFetch: '', termFetchKind: '', termFetchDetail: '', keyProtection: '', termServerActive: true, termServerWhy: '', envNotice: '', termServerLocked: false, termServerBackground: 0, unaddressedTo: '', error: '', busy: false, confirm: false, shown: false })
 export const applyBridgeStatus = s => {
   Object.assign(bridge, { enabled: s.enabled === true, running: s.running === true, legacy: s.legacy === true, takeoverAllowed: s.takeover_allowed === true, remoteLaunch: s.remote_launch === true, autoResume: s.auto_resume !== false, compactHandoff: s.compact_handoff !== false, compactN: clampCompactN(s.compact_handoff_n, 3), screenWatch: s.screen_watch !== false, permPhone: s.perm_phone !== false, mobileView: s.mobile_view !== false, remoteInput: s.remote_input !== false, termServer: s.term_server !== false, termServerSupported: s.term_server_supported === true, termServerMissing: s.term_server_missing === true, termFetch: typeof s.term_fetch === 'string' ? s.term_fetch : '', termFetchKind: typeof s.term_fetch_kind === 'string' ? s.term_fetch_kind : '', termFetchDetail: typeof s.term_fetch_detail === 'string' ? s.term_fetch_detail : '', keyProtection: typeof s.key_protection === 'string' ? s.key_protection : '', termServerActive: s.term_server_active !== false, termServerWhy: typeof s.term_server_why === 'string' ? s.term_server_why : '', termServerLocked: s.term_server_locked === true, termServerBackground: Number.isInteger(s.term_server_background) ? s.term_server_background : 0, unaddressedTo: typeof s.unaddressed_to === 'string' ? s.unaddressed_to : '', error: s.error || '', shown: true })
 }
-try { applyBridgeStatus(await bridgeApi.status()) } catch { /* 舊版後端沒有這個指令就不顯示 */ }
+try { if (caps.bridge) applyBridgeStatus(await bridgeApi.status()) } catch { /* 舊版後端沒有這個指令就不顯示 */ }
 // 密碼小幫手（asn-askpass）：git／ssh 要密碼時請 ASN 跳窗收。設定頁「啟動設定」的進階裡顯示設定指令，可複製路徑；ASN 不會自動改環境變數。程式在 askpass/
 export const askpassInfo = reactive({ shown: false, path: '', example: '', copied: false })
 try {
-  const a = await settingsApi.askpassHelperInfo()
+  const a = caps.hostAgents ? await settingsApi.askpassHelperInfo() : null
   if (a?.path) Object.assign(askpassInfo, { shown: true, path: String(a.path), example: String(a.example || '') })
 } catch { /* 舊版後端沒有這個指令就不顯示 */ }
 export async function copyAskpassPath() {
@@ -150,6 +152,7 @@ export const reloadReleases = async (force = false) => {
 }
 export const setUpd = next => Object.assign(upd, next)
 export const checkUpdate = async (manual = false) => {
+  if (!caps.shellSelfUpdate) return
   if (info.shot || upd.checking || upd.phase === 'installing') return
   upd.checking = true
   if (manual) upd.manual = '檢查中…'

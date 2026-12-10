@@ -19,6 +19,9 @@ import { NOTIFY_ITEMS } from '../../ui/lib/settings/prefs.mjs'
 import { PLAY_NOTICE_NOT_AUTO } from '../../ui/lib/update/play-update.mjs'
 import { withIdentity } from '../helpers/with-identity.mjs'
 import { rosterView } from '../../ui/lib/account/account-roster.mjs'
+import { createAccountsUi } from '../../ui/lib/account/claude-accounts.mjs'
+import { guideReshowVisible, guideVisible } from '../../ui/lib/device/new-computer-guide.mjs'
+import { launchDeviceRows, launchDisableReason } from '../../ui/lib/partner/partner-launch-ui.mjs'
 
 const fakeHistory = () => {
   const entries = [{ state: null }]
@@ -150,7 +153,8 @@ test('#3186 手機的帳號卡沒有額度讀取器的「⋯」選單', async ()
 
 test('#3186 手機的進階 Claude 頁沒有這台電腦的設定，只指到各台電腦', async () => {
   await both('advanced:claude', (m, text, phone) => {
-    assert.equal(text.includes('壓縮自動交接') || !!m.find('input[aria-label="壓縮自動交接"]'), !phone)
+    const toggle = !!m.find('input[aria-label="壓縮自動交接"]')
+    assert.equal(text.includes('壓縮自動交接') || toggle, !phone)
     assert.equal(text.includes(ADVANCED_TEXT.phoneOthers), phone)
     assert.equal(text.includes(ADVANCED_TEXT.thisComputer), !phone)
   })
@@ -173,4 +177,41 @@ test('#3186 手機看自己那台沒有工作管理員、額度讀取與替這�
 
 test('#3186 手機看別支手機沒有「允許那支手機替這台登入」', async () => {
   await both('devices', (m, text, phone) => assert.equal(text.includes(KNOWN_TEXT.loginOk), !phone), 'P')
+})
+
+test('#3186 手機不在本機跑 AI：帳號控制器定時與事件路徑都不叫本機指令，電腦照叫', async () => {
+  const run = async local => {
+    const asked = []
+    const accounts = createAccountsUi({ invoke: async c => { asked.push(c); return null }, reactive: x => x, local, log: () => {} })
+    await accounts.refresh(); await accounts.refreshQuota(); await accounts.report(); await accounts.readIncoming(); await accounts.loadTrust()
+    return asked
+  }
+  assert.deepEqual(await run(false), [])
+  const desk = await run(true)
+  for (const c of ['claude_accounts_list', 'claude_quota_state', 'acct_remote_report', 'acct_remote_pending', 'acct_remote_allow_get']) assert.ok(desk.includes(c), c)
+})
+
+test('#3186 手機不出新手引導卡，也沒有「顯示新手引導」那一行', () => {
+  const empty = { conn: 'on', rosterLoaded: true, query: '', localWindows: 0 }
+  assert.equal(guideVisible(empty), true)
+  assert.equal(guideVisible({ ...empty, hosts: false }), false)
+  assert.equal(guideReshowVisible({ ...empty, hidden: true }), true)
+  assert.equal(guideReshowVisible({ ...empty, hidden: true, hosts: false }), false)
+})
+
+test('#3186 開新夥伴：手機的設備清單沒有手機自己，也不能被預選', () => {
+  const friends = [{ id: 'a', node: 'M1', device: '辦公室', status: 'online' }]
+  const keys = hosts => launchDeviceRows(friends, { selfNode: 'P', hosts }).map(r => r.key)
+  assert.deepEqual(keys(true), ['P', 'M1'])
+  assert.deepEqual(keys(false), ['M1'])
+  const ctx = { selfNode: 'P', partnerModels: [{ installed: true }], remoteLaunchers: {} }
+  assert.equal(launchDisableReason('P', ctx), '')
+  assert.notEqual(launchDisableReason('P', { ...ctx, hosts: false }), '')
+})
+
+test('#3186 手機沒有啟動設定傳輸：偵測與讀寫啟動設定在叫之前就停下', () => {
+  const js = jsSource('ui/pages/list/launch-state.mjs')
+  for (const head of ['refreshCliTools = singleFlight\\(async \\(\\) => \\{', 'function loadLaunchPrefs\\(\\) \\{', 'function saveLaunchPrefs\\(\\) \\{', 'refreshCliStatus = async \\(force = false\\) => \\{']) {
+    assert.match(js, new RegExp(`${head}\\s*if \\(!launchSetupApi\\) return\\s`), head)
+  }
 })
