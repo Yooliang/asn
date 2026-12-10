@@ -119,7 +119,7 @@ fn 按了_enter_字還在框裡_不算送出() {
 }
 
 fn running(inside: &str) -> String {
-    format!("✢ Nucleating… (6s · thinking)\n{}", boxed(inside).replace("bypass permissions on", "auto mode on · esc to interrupt"))
+    boxed(inside).replace("● 假的回覆", "· Pondering… (12s · thinking)").replace("bypass permissions on", "auto mode on (shift+tab to cycle) · esc to interrupt · ← 1 agent")
 }
 
 #[test]
