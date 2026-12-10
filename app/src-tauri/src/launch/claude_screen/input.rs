@@ -1,5 +1,9 @@
 use super::{classify, is_agent_row, is_rule, CURSOR, FOOTER_PREFIXES, STATUS_LINE_MARKS};
 
+const SPINNER_GLYPHS: [char; 11] = ['·', '✢', '✳', '✶', '✻', '✽', '✣', '✤', '✱', '*', '∗'];
+const RUNNING_MARKS: [&str; 2] = ["esc to interrupt", "queued messages"];
+const RUNNING_LOOKBACK: usize = 12;
+const BYPASS_HEAD: &str = "⏵⏵ bypass permissions on";
 const MAX_FOOTER_ROWS: usize = 4;
 const PASTE_PLACEHOLDER_HEAD: &str = "[Pastedtext#";
 
@@ -11,6 +15,8 @@ struct Cell {
 struct Frame {
     top: usize,
     bottom: usize,
+    running: bool,
+    bypass: Option<bool>,
 }
 
 fn apply_sgr(params: &str, dim: &mut bool) {
@@ -84,6 +90,15 @@ fn plain(rows: &[Vec<Cell>]) -> Vec<String> {
     rows.iter().map(|r| r.iter().map(|c| c.ch).collect::<String>().trim_end().to_string()).collect()
 }
 
+fn is_spinner_row(line: &str) -> bool {
+    let mut it = line.trim_start().chars();
+    it.next().is_some_and(|c| SPINNER_GLYPHS.contains(&c)) && it.next() == Some(' ') && line.contains('…')
+}
+
+fn is_running_row(line: &str) -> bool {
+    is_spinner_row(line) || RUNNING_MARKS.iter().any(|m| line.contains(m))
+}
+
 fn input_frame(lines: &[String], need_status_mark: bool) -> Option<Frame> {
     let mut end = lines.len();
     while end > 0 && (lines[end - 1].is_empty() || is_agent_row(&lines[end - 1])) {
@@ -104,7 +119,9 @@ fn input_frame(lines: &[String], need_status_mark: bool) -> Option<Frame> {
     if classify(&lines.join("\n")).is_some() {
         return None;
     }
-    Some(Frame { top, bottom })
+    let running = footer.iter().any(|l| is_running_row(l)) || lines[top.saturating_sub(RUNNING_LOOKBACK)..top].iter().any(|l| is_running_row(l));
+    let bypass = if footer.iter().any(|l| l.starts_with(BYPASS_HEAD)) { Some(true) } else { marked.then_some(false) };
+    Some(Frame { top, bottom, running, bypass })
 }
 
 pub fn empty_prompt(escaped: &str, cursor_x: i64, cursor_y: i64) -> bool {
@@ -112,7 +129,7 @@ pub fn empty_prompt(escaped: &str, cursor_x: i64, cursor_y: i64) -> bool {
     let lines = plain(&rows);
     let Some(frame) = input_frame(&lines, true) else { return false };
     let row = frame.top + 1;
-    if frame.bottom != row + 1 || cursor_x != 2 || usize::try_from(cursor_y) != Ok(row) {
+    if (frame.running && frame.bypass != Some(true)) || frame.bottom != row + 1 || cursor_x != 2 || usize::try_from(cursor_y) != Ok(row) {
         return false;
     }
     let mut cells = rows[row].iter();
@@ -137,7 +154,7 @@ fn is_paste_placeholder(boxed: &str, newlines: usize) -> bool {
     after_number == format!("+{newlines}lines]") || (newlines == 1 && after_number == "+1line]")
 }
 
-fn boxed_text(escaped: &str) -> Option<String> {
+fn boxed_frame(escaped: &str) -> Option<(Frame, String)> {
     let rows = parse(escaped);
     let lines = plain(&rows);
     let frame = input_frame(&lines, false)?;
@@ -146,7 +163,7 @@ fn boxed_text(escaped: &str) -> Option<String> {
         let body = if i == 0 { line.strip_prefix(CURSOR).unwrap_or(line) } else { line };
         boxed.push_str(&squash(body));
     }
-    Some(boxed)
+    Some((frame, boxed))
 }
 
 fn is_own(boxed: &str, text: &str) -> bool {
@@ -154,9 +171,17 @@ fn is_own(boxed: &str, text: &str) -> bool {
 }
 
 pub fn holds_only(escaped: &str, text: &str) -> bool {
-    boxed_text(escaped).is_some_and(|b| is_own(&b, text))
+    boxed_frame(escaped).is_some_and(|(_, b)| is_own(&b, text))
 }
 
 pub fn released(escaped: &str, text: &str) -> bool {
-    boxed_text(escaped).is_some_and(|b| !is_own(&b, text))
+    boxed_frame(escaped).is_some_and(|(_, b)| !is_own(&b, text))
+}
+
+pub fn shows_bypass(escaped: &str) -> bool {
+    boxed_frame(escaped).is_some_and(|(f, _)| f.bypass == Some(true))
+}
+
+pub fn ready_to_enter(escaped: &str, text: &str, bypass_before: bool) -> bool {
+    holds_only(escaped, text) && boxed_frame(escaped).is_some_and(|(f, _)| !f.running || f.bypass.unwrap_or(bypass_before))
 }

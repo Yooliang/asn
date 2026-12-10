@@ -1,5 +1,5 @@
 use super::*;
-use crate::launch::claude_screen::input::{empty_prompt, holds_only, released};
+use crate::launch::claude_screen::input::{empty_prompt, ready_to_enter, released, shows_bypass};
 use crate::launch::switch::Os;
 use crate::launch::term_view::{sanitize_paste, trim_paste_tail, ENTER_GAP_MS, INPUT_CHUNK_BYTES};
 
@@ -33,10 +33,11 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         if let Err(e) = mark() {
             return Typed::Skipped(format!("記不下「已嘗試打字」：{e}"));
         }
-        if let Err(e) = self.require_empty_prompt(&snap) {
-            return Typed::Skipped(e);
-        }
-        match self.paste_and_enter(&snap, &text) {
+        let bypass = match self.require_empty_prompt(&snap) {
+            Ok(bypass) => bypass,
+            Err(e) => return Typed::Skipped(e),
+        };
+        match self.paste_and_enter(&snap, &text, bypass) {
             Ok(()) => Typed::Sent,
             Err(e) => Typed::Unsure(e),
         }
@@ -53,31 +54,36 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         Ok(snap)
     }
 
-    fn require_empty_prompt(&self, snap: &SessionSnap) -> Result<(), String> {
+    fn require_empty_prompt(&self, snap: &SessionSnap) -> Result<bool, String> {
         let (screen, x, y) = self.prompt_screen(snap)?;
         if empty_prompt(&screen, x, y) {
-            Ok(())
+            Ok(shows_bypass(&screen))
         } else {
-            Err("輸入框不是空的，或畫面認不出來".into())
+            Err("輸入框不是空的、畫面認不出來，或忙碌中而且不是略過權限的視窗".into())
         }
     }
 
+    fn screen_text(&self, snap: &SessionSnap) -> Result<String, String> {
+        let dir = self.dir()?;
+        self.wez(&dir).get_text_escapes(&snap.window.sock, snap.pane_id)
+    }
+
     fn prompt_screen(&self, snap: &SessionSnap) -> Result<(String, i64, i64), String> {
+        let screen = self.screen_text(snap)?;
         let dir = self.dir()?;
         let w = self.wez(&dir);
-        let screen = w.get_text_escapes(&snap.window.sock, snap.pane_id)?;
         let panes = w.list(&snap.window.sock)?;
         let p = panes.iter().find(|p| p.pane_id == snap.pane_id).ok_or("這個窗格已經不在了")?;
         Ok((screen, p.cursor_x, p.cursor_y))
     }
 
-    fn paste_and_enter(&self, snap: &SessionSnap, text: &str) -> Result<(), String> {
+    fn paste_and_enter(&self, snap: &SessionSnap, text: &str, bypass: bool) -> Result<(), String> {
         let dir = self.dir()?;
         let w = self.wez(&dir);
         w.send_input(&snap.window.sock, snap.pane_id, text, true)?;
         let shown = (0..VERIFY_TRIES).any(|_| {
             self.runner.sleep(Duration::from_millis(ENTER_GAP_MS));
-            self.prompt_screen(snap).is_ok_and(|(screen, _, _)| holds_only(&screen, text))
+            self.screen_text(snap).is_ok_and(|screen| ready_to_enter(&screen, text, bypass))
         });
         if !shown {
             return Err("貼上後輸入框的內容對不上，沒有按 Enter".into());
@@ -85,7 +91,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         w.send_enter(&snap.window.sock, snap.pane_id)?;
         let left = (0..VERIFY_TRIES).any(|_| {
             self.runner.sleep(Duration::from_millis(ENTER_GAP_MS));
-            self.prompt_screen(snap).is_ok_and(|(screen, _, _)| released(&screen, text))
+            self.screen_text(snap).is_ok_and(|screen| released(&screen, text))
         });
         if !left {
             return Err("按了 Enter，但看不出有沒有送出".into());

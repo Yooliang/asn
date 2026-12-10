@@ -54,14 +54,45 @@ const BUSY_FOOTER: &str = "\u{1b}[39m  \u{1b}[38:2::255:204:0m⏵⏵ auto mode o
 const QUEUED_ABOVE: &str = "\u{1b}[38:2::153:153:153m❯ [RELAY 來信] trust=member from=甲/乙 to=丙     \r\n\u{1b}[39m  \u{1b}[38:2::153:153:153m假的內文  \r\n\u{1b}[49m  ⎿  Queued · ctrl+enter to send now\r\n\r\n";
 const BUSY_TEXT: &str = "第一行\n第二行\n第三行\n第四行";
 
+const BUSY_BYPASS_FOOTER: &str = "\u{1b}[39m  \u{1b}[38:2::255:102:102m⏵⏵ bypass permissions on \u{1b}[38:2::153:153:153m(shift+tab to cycle) · esc to interrupt · ← 1 agent    ";
+
 fn busy(above: &str, boxed: &str, footer: &str) -> String {
     screen(&format!("{above}{SPINNER}"), boxed, footer)
 }
 
 #[test]
+fn 忙碌時只打進略過權限的視窗() {
+    assert!(empty(&busy("", BUSY_BOX, BUSY_BYPASS_FOOTER)));
+    for footer in [
+        BUSY_FOOTER,
+        "  ⏸ manual mode on · esc to interrupt",
+        "  ⏵⏵ accept edits on (shift+tab to cycle) · esc to interrupt",
+        "  ⏸ plan mode on (shift+tab to cycle) · esc to interrupt",
+        "  ? for shortcuts · esc to interrupt",
+        "  假的狀態列 bypass permissions on\r\n  ⏵⏵ auto mode on · esc to interrupt",
+    ] {
+        assert!(!empty(&busy("", BUSY_BOX, footer)), "{footer}");
+    }
+    assert!(!empty(&busy("⏵⏵ bypass permissions on\r\n", BUSY_BOX, BUSY_FOOTER)));
+    assert!(empty(&screen("● 假的回覆", BUSY_BOX, "  ⏵⏵ auto mode on (shift+tab to cycle)")));
+}
+
+#[test]
+fn 按_enter_前_框裡是自己的字_而且忙碌時要略過權限() {
+    let bypassed = busy("", PASTED_BOX, BUSY_BYPASS_FOOTER);
+    let other = busy("", PASTED_BOX, BUSY_FOOTER);
+    let hinted = busy("", PASTED_BOX, EXPAND_HINT);
+    assert!(ready_to_enter(&bypassed, BUSY_TEXT, false));
+    assert!(!ready_to_enter(&other, BUSY_TEXT, true));
+    assert!(ready_to_enter(&hinted, BUSY_TEXT, true));
+    assert!(!ready_to_enter(&hinted, BUSY_TEXT, false));
+    assert!(ready_to_enter(&screen("● 假的回覆", PASTED_BOX, EXPAND_HINT), BUSY_TEXT, false));
+    assert!(!ready_to_enter(&bypassed, "別的內容", true));
+}
+
+#[test]
 fn 實抓_執行中框是空的_排隊後只剩灰色提示字_都認得是空框() {
-    assert!(empty(&busy("", BUSY_BOX, BUSY_FOOTER)));
-    let queued = busy(QUEUED_ABOVE, QUEUED_BOX, BUSY_FOOTER);
+    let queued = busy(QUEUED_ABOVE, QUEUED_BOX, BUSY_BYPASS_FOOTER);
     assert!(empty(&queued));
     assert!(released(&queued, BUSY_TEXT));
     assert!(!holds_only(&queued, BUSY_TEXT));
@@ -76,10 +107,10 @@ fn 實抓_執行中貼上多行_認得是自己的內容_還沒送出() {
 }
 
 #[test]
-fn 執行中框裡有字_或跳出任何框_或額度用完_不算空_也不算送出() {
-    assert!(!empty(&busy("", "❯ 打到一半", BUSY_FOOTER)));
+fn 執行中框裡有字_或畫面不是輸入框_或額度用完_不算空_也不算送出() {
+    assert!(!empty(&busy("", "❯ 打到一半", BUSY_BYPASS_FOOTER)));
     let limit = "❯ 假的問題\r\n  ⎿  You've hit your weekly limit · resets Nov 26, 8pm (Asia/Taipei)\r\n";
-    assert!(!empty(&busy(limit, BUSY_BOX, BUSY_FOOTER)));
+    assert!(!empty(&busy(limit, BUSY_BOX, BUSY_BYPASS_FOOTER)));
     for dialog in [
         include_str!("../../../tests/fixtures/term-screens/claude-permission-bash.txt"),
         include_str!("../../../tests/fixtures/term-screens/claude-ask-user-question.txt"),
@@ -103,9 +134,10 @@ fn 權限框_選項框_讀不到畫面_不算空() {
 }
 
 #[test]
-fn 實抓_執行中的畫面_框是空的_算空() {
-    let running = include_str!("../../../tests/fixtures/term-screens/claude-running.txt");
-    assert!(empty(&running.replace("\r\n", "\n")));
+fn 實抓_執行中的畫面_框是空的_只有略過權限的視窗算空() {
+    let running = include_str!("../../../tests/fixtures/term-screens/claude-running.txt").replace("\r\n", "\n");
+    assert!(!empty(&running));
+    assert!(empty(&running.replace("⏸ manual mode on", "⏵⏵ bypass permissions on")));
 }
 
 #[test]
