@@ -1,0 +1,270 @@
+{
+  "note": "共用但沒登記唯一出口的匯出（#2618，棘輪）。unregistered 是舊帳：只准減少，而且要是 PR base 那份的子集（函式搬檔可以跟著改路徑）。真的不是共用出口的（純型別、格式化小工具）寫進 notShared：\"檔案#名字\": \"理由\"。測試：node --test test/ui/single-outlet-coverage.test.mjs",
+  "unregistered": {
+    "app/ui/lib/account/account-roster.mjs": [
+      "LOGIN_LOST_TEXT",
+      "ROSTER_TEXT",
+      "nodeLabelOf"
+    ],
+    "app/ui/lib/account/acct-error.mjs": [
+      "acctErrorText"
+    ],
+    "app/ui/lib/account/claude-accounts.mjs": [
+      "INCOMPLETE_LABEL",
+      "INCOMPLETE_REASON",
+      "accountLine",
+      "loginIncomplete"
+    ],
+    "app/ui/lib/account/login.mjs": [
+      "PROVIDERS",
+      "canStart",
+      "errorText"
+    ],
+    "app/ui/lib/avatar/avatar-badge.mjs": [
+      "AsnAvatar"
+    ],
+    "app/ui/lib/avatar/avatar-style.mjs": [
+      "currentAvatarStyle",
+      "loadAvatarStyle"
+    ],
+    "app/ui/lib/avatar/avatar-styles.mjs": [
+      "AVATAR_STYLE_PAGE",
+      "AVATAR_STYLE_TEXT"
+    ],
+    "app/ui/lib/avatar/avatar.mjs": [
+      "autoAvatarDataUrl",
+      "avatarSrc",
+      "isAvatarDataUrl",
+      "selfAvatarSrc"
+    ],
+    "app/ui/lib/call/call-end.mjs": [
+      "CALL_END_NOTE",
+      "splitCallEnd"
+    ],
+    "app/ui/lib/call/head-call.mjs": [
+      "headCallView"
+    ],
+    "app/ui/lib/chat/chat-pins.mjs": [
+      "isPinned",
+      "normalizePins"
+    ],
+    "app/ui/lib/chat/line-icons.mjs": [
+      "LineIcon",
+      "isDangerItem",
+      "itemIcon"
+    ],
+    "app/ui/lib/chat/pin-dot.mjs": [
+      "PinDot"
+    ],
+    "app/ui/lib/chat/search.mjs": [
+      "friendMatchesQuery",
+      "normalizeSearchQuery"
+    ],
+    "app/ui/lib/core/clamp.mjs": [
+      "clamp"
+    ],
+    "app/ui/lib/core/dialog.mjs": [
+      "AsnDialog",
+      "closeUnlessBusy"
+    ],
+    "app/ui/lib/core/nomenu.mjs": [
+      "blockContextMenu"
+    ],
+    "app/ui/lib/core/subscribers.mjs": [
+      "subscribeTo"
+    ],
+    "app/ui/lib/core/win-size.mjs": [
+      "winSize"
+    ],
+    "app/ui/lib/device/device-known.mjs": [
+      "deviceNameError",
+      "deviceNameOf",
+      "displayDeviceName",
+      "unnamedLabelOf"
+    ],
+    "app/ui/lib/device/device-order.mjs": [
+      "DEVICE_TEXT",
+      "applyDeviceOrder",
+      "canRemoveRow",
+      "canShowBackRow",
+      "deviceFriends",
+      "isDeviceOnline",
+      "isDeviceRemoved",
+      "moveDevice",
+      "reorderDevice",
+      "visibleRows"
+    ],
+    "app/ui/lib/device/device-replace.mjs": [
+      "REPLACE_TEXT"
+    ],
+    "app/ui/lib/device/device-state.mjs": [
+      "REPORT_RETRY_MS",
+      "STATE"
+    ],
+    "app/ui/lib/device/fp-mark.mjs": [
+      "FpMark",
+      "phoneFpMark"
+    ],
+    "app/ui/lib/device/known-peers.mjs": [
+      "TEXT"
+    ],
+    "app/ui/lib/device/new-computer-guide.mjs": [
+      "GUIDE_TEXT"
+    ],
+    "app/ui/lib/device/node-platform.mjs": [
+      "isPhoneNode"
+    ],
+    "app/ui/lib/device/presence.mjs": [
+      "isCloudAgentDevice"
+    ],
+    "app/ui/lib/launch/local-models.mjs": [
+      "createModelLoader",
+      "viewsSetter"
+    ],
+    "app/ui/lib/launch/model-id.mjs": [
+      "isValidModelId"
+    ],
+    "app/ui/lib/launch/model-switch.mjs": [
+      "createModelSwitcher"
+    ],
+    "app/ui/lib/launch/pi-models.mjs": [
+      "cleanPiModels"
+    ],
+    "app/ui/lib/launch/remote-launch-models.mjs": [
+      "remoteLaunchModelChoice"
+    ],
+    "app/ui/lib/launch/remote-models.mjs": [
+      "PENDING_TEXT"
+    ],
+    "app/ui/lib/mobile/mobile-acct.mjs": [
+      "acctPageTitle",
+      "acctTabOf"
+    ],
+    "app/ui/lib/mobile/mobile-guides.mjs": [
+      "GUIDE_ENTRY_LABEL",
+      "GUIDE_ENTRY_SUB"
+    ],
+    "app/ui/lib/mobile/mobile-ops.mjs": [
+      "runFor"
+    ],
+    "app/ui/lib/mobile/mobile-rooms.mjs": [
+      "ROOM_LOAD_FAIL_TEXT",
+      "isRoomChat",
+      "roomIdOf",
+      "roomPseudoFriend"
+    ],
+    "app/ui/lib/mobile/mobile-setup.mjs": [
+      "SETUP_TEXT",
+      "setupErrorText",
+      "setupLeadOf",
+      "setupStateOf",
+      "setupStep"
+    ],
+    "app/ui/lib/notice/secret-ask.mjs": [
+      "TEXT"
+    ],
+    "app/ui/lib/onboard/onboard.mjs": [
+      "ONBOARD_STORE",
+      "TEXT",
+      "checkName",
+      "planOnboarding"
+    ],
+    "app/ui/lib/partner/archive.mjs": [
+      "activeFriends",
+      "isArchived",
+      "runArchive",
+      "setForgetter"
+    ],
+    "app/ui/lib/partner/display-only.mjs": [
+      "isDisplayOnly"
+    ],
+    "app/ui/lib/partner/partner-launch-ui.mjs": [
+      "withTimeout"
+    ],
+    "app/ui/lib/partner/partner-name.mjs": [
+      "PARTNER_NAME_MAX"
+    ],
+    "app/ui/lib/photo/photo.mjs": [
+      "normalizePhotos",
+      "photoExpired"
+    ],
+    "app/ui/lib/rooms/group-offline.mjs": [
+      "offlineView"
+    ],
+    "app/ui/lib/roster/ctabs.mjs": [
+      "closeChatTab",
+      "orderTabs"
+    ],
+    "app/ui/lib/roster/dims.mjs": [
+      "DIMS"
+    ],
+    "app/ui/lib/roster/recent.mjs": [
+      "UNREAD_GROUP_KEY",
+      "UNREAD_GROUP_LABEL",
+      "lastTrafficAt"
+    ],
+    "app/ui/lib/roster/roster-fail-bar.mjs": [
+      "createRosterFailWatch"
+    ],
+    "app/ui/lib/roster/roster.mjs": [
+      "isAsnWindow",
+      "isDeviceLiveStatus",
+      "isProcessEntry",
+      "withoutAsn"
+    ],
+    "app/ui/lib/roster/tabs.mjs": [
+      "engineKey"
+    ],
+    "app/ui/lib/roster/vendor-icons.mjs": [
+      "modelVendorKey",
+      "vendorIconSvg"
+    ],
+    "app/ui/lib/settings/guide-doc.mjs": [
+      "GuideDoc"
+    ],
+    "app/ui/lib/settings/guides.mjs": [
+      "GUIDES",
+      "guideByKey"
+    ],
+    "app/ui/lib/settings/panels.mjs": [
+      "PANEL_KINDS",
+      "isPanelTab",
+      "panelItem",
+      "panelTitle"
+    ],
+    "app/ui/lib/settings/prefs.mjs": [
+      "CLOSE_LABEL",
+      "FRAME_LABEL"
+    ],
+    "app/ui/lib/settings/settings-cats.mjs": [
+      "SETTING_CATS",
+      "catByKey",
+      "normalizeCatKey"
+    ],
+    "app/ui/lib/settings/skin.mjs": [
+      "normalizeSkin"
+    ],
+    "app/ui/lib/term/term-view.mjs": [
+      "TermView"
+    ],
+    "app/ui/lib/update/releases.mjs": [
+      "latestVersionOn",
+      "releasesNote"
+    ],
+    "app/ui/lib/voice/speech-split.mjs": [
+      "speechSegments"
+    ],
+    "app/ui/lib/voice/stt-text.mjs": [
+      "normalize"
+    ],
+    "app/ui/lib/voice/tts-player.mjs": [
+      "speakableText"
+    ],
+    "app/ui/lib/voice/voice-prefs.mjs": [
+      "AUTO_LABEL",
+      "STT_LANG_LABEL",
+      "normalizeCfg"
+    ]
+  },
+  "notShared": {}
+}
