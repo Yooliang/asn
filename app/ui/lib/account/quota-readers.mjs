@@ -11,7 +11,6 @@ export const QUOTA_TEXT = {
   grok: '讀 Grok 額度',
   grokNote: '用這台電腦的 Grok 登入讀取。',
   agy: '讀 Gemini 額度',
-  agyShort: '要開著 Gemini 視窗才會更新。',
   extra: '讀 Claude 額外帳號',
   extraShort: '讀另外登入的帳號，平常的登入不動。',
   extraDirs: n => `找到 ${n} 個帳號。`,

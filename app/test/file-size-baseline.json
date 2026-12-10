@@ -36,7 +36,6 @@
     "src-tauri/src/launch/wezterm_fetch/tests.rs": 662,
     "src-tauri/src/logging/report/tests.rs": 572,
     "src-tauri/src/media/attach/tests.rs": 618,
-    "src-tauri/src/quota/quota_readers/tests.rs": 527,
     "src-tauri/src/relay/tests.rs": 1505,
     "src-tauri/src/secret_remote/tests.rs": 614,
     "src-tauri/src/settings/bridge_prefs_tests.rs": 568,

@@ -1,16 +1,16 @@
 use super::*;
 use crate::acct_remote::with_reader_rows;
 
-const NOW: i64 = 1_793_000_000_000;
-const HOUR: i64 = 3_600_000;
+pub(super) const NOW: i64 = 1_793_000_000_000;
+pub(super) const HOUR: i64 = 3_600_000;
 
-fn write_settings(home: &Path, text: &str) {
+pub(super) fn write_settings(home: &Path, text: &str) {
     std::fs::create_dir_all(home.join(".asn")).unwrap();
     std::fs::write(settings_path(home), text).unwrap();
 }
 
 #[test]
-fn settings_default_off() {
+fn settings_defaults() {
     let d = tempfile::tempdir().unwrap();
     assert_eq!(load_settings(d.path()), Settings::default(), "沒有檔案就全關");
     write_settings(d.path(), "不是 JSON");
@@ -19,7 +19,7 @@ fn settings_default_off() {
     assert_eq!(load_settings(d.path()), Settings::default(), "型別不對也全關");
     write_settings(d.path(), r#"{"grok":true}"#);
     let s = load_settings(d.path());
-    assert!(s.grok && !s.agy && s.minimax.is_empty(), "只開有寫的那項");
+    assert!(s.grok && s.agy_usage && s.minimax.is_empty(), "只改有寫的那項");
 }
 
 #[test]
@@ -34,27 +34,11 @@ async fn all_off_touches_nothing() {
     let d = tempfile::tempdir().unwrap();
     let mut gates = Gates::default();
     let lines = Mutex::new(vec![]);
-    tick(d.path(), d.path(), &mut gates, NOW, None, &|l| lines.lock().unwrap().push(l)).await;
+    tick(d.path(), d.path(), &mut gates, &AgyEnv::default(), NOW, None, &|l| lines.lock().unwrap().push(l)).await;
     assert_eq!(gates.grok, Gate::default());
     assert_eq!(gates.agy, Gate::default());
     assert!(lines.lock().unwrap().is_empty());
     assert!(!d.path().join(".asn").exists(), "全關時不建立任何檔案");
-}
-
-#[tokio::test]
-async fn agy_low_memory_skips_without_failure() {
-    let d = tempfile::tempdir().unwrap();
-    write_settings(d.path(), r#"{"agy":true}"#);
-    let mut gates = Gates::default();
-    let lines = Mutex::new(vec![]);
-    tick(d.path(), d.path(), &mut gates, NOW, Some(AGY_PAUSE_BELOW_BYTES - 1), &|l| lines.lock().unwrap().push(l)).await;
-    assert_eq!(gates.agy, Gate::default(), "沒有動到 agy 的狀態：不算成功也不算失敗");
-    assert!(lines.lock().unwrap().is_empty());
-    tick(d.path(), d.path(), &mut gates, NOW, Some(AGY_PAUSE_BELOW_BYTES), &|l| lines.lock().unwrap().push(l)).await;
-    assert_ne!(gates.agy, Gate::default(), "夠了就照常走（這裡還沒開過視窗，只排下一輪）");
-    let mut unknown = Gates::default();
-    tick(d.path(), d.path(), &mut unknown, NOW, None, &|l| lines.lock().unwrap().push(l)).await;
-    assert_ne!(unknown.agy, Gate::default(), "讀不到空記憶體照跑");
 }
 
 /// 外層批次檔開內層，內層一直寫檔：逾時後檔案不再變大，才算整棵都收掉
@@ -69,7 +53,7 @@ async fn timeout_kills_whole_tree() {
     std::fs::write(&inner, script(&["@echo off".into(), ":loop".into(), format!("echo x>>\"{}\"", beat.display()), "ping -n 2 127.0.0.1 >NUL".into(), "goto loop".into()])).unwrap();
     std::fs::write(&outer, script(&["@echo off".into(), format!("cmd /c \"{}\"", inner.display())])).unwrap();
     let r = run_with_timeout(std::ffi::OsStr::new("cmd"), &["/c", outer.to_str().unwrap()], &[], std::time::Duration::from_secs(3)).await;
-    assert_eq!(r.err(), Some(Failure::Other("逾時".into())));
+    assert_eq!(r.err().map(|cut| cut.failure), Some(Failure::Other("逾時".into())));
     assert!(beat.exists(), "內層真的有跑起來");
     tokio::time::sleep(std::time::Duration::from_millis(500)).await;
     let before = std::fs::metadata(&beat).unwrap().len();
@@ -296,7 +280,7 @@ fn settings_round_trip_and_atomic() {
     let d = tempfile::tempdir().unwrap();
     set_source(d.path(), "grok", true).unwrap();
     assert!(load_settings(d.path()).grok);
-    assert!(!load_settings(d.path()).agy, "只動那一項");
+    assert!(load_settings(d.path()).agy_usage, "只動那一項");
     set_source(d.path(), "grok", false).unwrap();
     assert!(!load_settings(d.path()).grok);
     assert!(set_source(d.path(), "別的", true).is_err());
@@ -318,7 +302,7 @@ fn view_has_no_key_and_defaults_off() {
     let d = tempfile::tempdir().unwrap();
     let v = view_with(d.path(), true, |_| panic!("沒有帳號不用查 key"));
     assert_eq!(v["grok"], false);
-    assert_eq!(v["agy"], false);
+    assert_eq!(v["agy"], true);
     assert_eq!(v["agy_account"], Value::Null);
     assert_eq!(v["minimax"], json!([]));
     write_settings(d.path(), r#"{"minimax":["m@x.test"]}"#);
@@ -486,21 +470,6 @@ fn 重置時間認不得時_log_只記形狀不記原值() {
     assert_eq!(grok_reset_shape(&ok), None);
     assert_eq!(parse_grok(&ok, NOW)[0]["resets_at"], "2026-11-08T00:15:00Z", "Grok 帶時區偏移也有重置時間");
     assert_eq!(grok_reset_shape(&json!({"config": {}})), None, "沒有這欄不算格式錯");
-}
-
-#[test]
-fn agy_輪詢沒有可信的帳號來源_一律不查_不記到任何帳號() {
-    // 就算 ASN 的 Gemini 紀錄裡有帳號、~/.gemini/google_accounts.json 裡也有 active，輪詢都不查
-    let h = tempfile::tempdir().unwrap();
-    let dir = h.path().join(".gemini");
-    std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("google_accounts.json"), r#"{"active":"me@x.test","old":[]}"#).unwrap();
-    let r = crate::gemini_quota::parse_statusline(&json!({ "email": "me@x.test", "quota": { "gemini-weekly": { "remaining_fraction": 0.5, "reset_time": crate::quota_core::iso_secs(NOW + 3 * 86_400_000) } } }).to_string(), NOW).unwrap();
-    crate::gemini_quota::record(h.path(), &r, NOW).unwrap();
-    assert!(!crate::gemini_quota::load_all(h.path()).is_empty());
-    assert_eq!(agy_poll_account(h.path()), None);
-    let v = view_with(h.path(), true, |_| false);
-    assert!(v.get("agy_account").is_none(), "設定頁資料不再帶 agy 的帳號");
 }
 
 #[cfg(windows)]

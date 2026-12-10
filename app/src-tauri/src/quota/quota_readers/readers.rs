@@ -34,41 +34,77 @@ pub(super) async fn read_minimax(key: &str, now_ms: i64) -> Result<Vec<Value>, F
     parse_minimax(&get_json(req).await?, now_ms)
 }
 
-pub(super) async fn read_agy(home: &Path, email: &str, now_ms: i64) -> Result<(), Failure> {
-    let bin = crate::agent_tools::resolve_binary("agy").ok_or(Failure::Other("找不到 agy".into()))?;
-    let null = if cfg!(windows) { "NUL" } else { "/dev/null" };
-    let args = ["-p", "/quota", "--output-format", "json", "--log-file", null];
-    let out = run_with_timeout(bin.as_os_str(), &args, &[("AGY_CLI_DISABLE_AUTO_UPDATE", "true")], std::time::Duration::from_secs(AGY_TIMEOUT_SECS)).await?;
-    if !out.status.success() {
-        return Err(Failure::Other("結束碼不是 0".into()));
-    }
-    let line = agy_statusline(&String::from_utf8_lossy(&out.stdout), email).ok_or(Failure::Other("沒有回傳額度資料".into()))?;
-    let reading = crate::gemini_quota::parse_statusline(&line, now_ms).ok_or(Failure::Other("沒有回傳額度資料".into()))?;
-    crate::gemini_quota::record(home, &reading, now_ms).map(|_| ()).map_err(|_| Failure::Other("寫入失敗".into()))
+pub(super) async fn read_agy(home: &Path, bin: &Path, now_ms: i64) -> Result<(), Failure> {
+    read_agy_with(home, now_ms, |log| async move {
+        let args = ["--log-file".into(), log.into_os_string(), std::ffi::OsString::from("usage"), "--json".into()];
+        run_with_timeout(bin.as_os_str(), &args, &[("AGY_CLI_DISABLE_AUTO_UPDATE", "true")], std::time::Duration::from_secs(AGY_TIMEOUT_SECS)).await
+    })
+    .await
 }
 
 /// 跑外部程式，逾時就收掉自己開的這一棵。`kill_on_drop` 只收得到直接的程序，
 /// `resolve_binary` 可能回包裝腳本（npm 的 `.cmd`），底下還有子程序，所以要趁它還在時用 taskkill /T。
-pub(super) async fn run_with_timeout(program: &std::ffi::OsStr, args: &[&str], envs: &[(&str, &str)], limit: std::time::Duration) -> Result<std::process::Output, Failure> {
-    let child = tokio::process::Command::new(program)
+pub(super) async fn run_with_timeout<A: AsRef<std::ffi::OsStr>>(program: &std::ffi::OsStr, args: &[A], envs: &[(&str, &str)], limit: std::time::Duration) -> Result<std::process::Output, Cut> {
+    let mut command = tokio::process::Command::new(program);
+    command
         .args(args)
         .envs(envs.iter().copied())
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::null())
+        .stderr(std::process::Stdio::piped())
         .kill_on_drop(true)
-        .no_window()
-        .spawn()
-        .map_err(|_| Failure::Other("無法執行".into()))?;
+        .no_window();
+    #[cfg(unix)]
+    crate::bridge::orphans::lead_own_group(&mut command);
+    let mut child = command.spawn().map_err(|_| Failure::Other("無法執行".into()))?;
+    #[cfg(unix)]
+    let group = crate::bridge::orphans::OwnGroup::of(&child);
     let pid = child.id();
-    let wait = child.wait_with_output();
-    tokio::pin!(wait);
-    match tokio::time::timeout(limit, &mut wait).await {
-        Ok(r) => r.map_err(|_| Failure::Other("無法執行".into())),
-        Err(_) => {
-            kill_tree(pid).await;
-            Err(Failure::Other(crate::err_code::TIMED_OUT.into()))
-        }
+    let (mut out_pipe, mut err_pipe) = (child.stdout.take(), child.stderr.take());
+    let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
+    let ended = tokio::time::timeout(limit, async {
+        let exit = async {
+            #[cfg(unix)]
+            group.exit(&mut child).await;
+            #[cfg(not(unix))]
+            let _ = child.wait().await;
+        };
+        tokio::join!(drain(&mut out_pipe, &mut stdout), drain(&mut err_pipe, &mut stderr), exit);
+    })
+    .await;
+    if ended.is_err() {
+        #[cfg(unix)]
+        group.finish().await;
+        kill_tree(pid).await;
+    }
+    #[cfg(unix)]
+    group.release();
+    let status = tokio::time::timeout(std::time::Duration::from_secs(2), child.wait()).await;
+    match (ended, status) {
+        (Ok(()), Ok(Ok(status))) => Ok(std::process::Output { status, stdout, stderr }),
+        (Ok(()), _) => Err(Failure::Other("無法執行".into()).into()),
+        (Err(_), _) => Err(Cut { failure: Failure::Other(crate::err_code::TIMED_OUT.into()), stdout, stderr }),
+    }
+}
+
+pub(super) struct Cut {
+    pub(super) failure: Failure,
+    pub(super) stdout: Vec<u8>,
+    pub(super) stderr: Vec<u8>,
+}
+
+impl From<Failure> for Cut {
+    fn from(failure: Failure) -> Self {
+        Cut { failure, stdout: Vec::new(), stderr: Vec::new() }
+    }
+}
+
+async fn drain<R: tokio::io::AsyncRead + Unpin>(pipe: &mut Option<R>, into: &mut Vec<u8>) {
+    use tokio::io::AsyncReadExt;
+    let Some(pipe) = pipe else { return };
+    let mut chunk = [0u8; 4096];
+    while let Ok(n @ 1..) = pipe.read(&mut chunk).await {
+        into.extend_from_slice(&chunk[..n]);
     }
 }
 

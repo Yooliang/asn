@@ -35,12 +35,13 @@ test('#2111 ④ 帳號頁不再有讀額度的開關與說明', async () => {
 test('#2111 ④ 設備 → 這台 有「這台讀額度」各列，開關反映設定', async () => {
   const off = text(await render('devices', st(readers({ extraDirs: [{ name: 'a', status: '' }] })), { dev: 'H' }))
   assert.ok(off.includes('這台讀額度'))
-  for (const s of ['讀 Grok 額度', '讀 Gemini 額度', '讀 Claude 額外帳號', 'MiniMax', '加入帳號', '要開著 Gemini 視窗才會更新。']) assert.ok(off.includes(s), s)
+  for (const s of ['讀 Grok 額度', '讀 Gemini 額度', '讀 Claude 額外帳號', 'MiniMax', '加入帳號']) assert.ok(off.includes(s), s)
+  assert.doesNotMatch(off, /要開著 Gemini|Gemini 夥伴在線/)
   const html = await render('devices', st(readers({ grok: true, extra: true, extraDirs: [{ name: 'a', status: '' }] })), { dev: 'H' })
   assert.equal([...html.matchAll(/class="dv-qsw" type="checkbox"[^>]*checked/g)].length, 2, 'Grok 與額外帳號兩個開關是開的')
   const none = await render('devices', st(readers()), { dev: 'H' })
   assert.ok(!text(none).includes('讀 Claude 額外帳號'), '沒有額外帳號就沒有那一列')
-  assert.equal([...none.matchAll(/class="dv-qsw" type="checkbox"/g)].length, 1, '只有 Grok 一個開關（Gemini 的開關先藏起來，MiniMax 沒有開關）')
+  assert.equal([...none.matchAll(/class="dv-qsw" type="checkbox"/g)].length, 1, '只有 Grok 一個開關（Gemini 自動讀取、MiniMax 沒有開關）')
   const other = await render('devices', st(readers()), { dev: 'W' })
   assert.ok(!other.includes('dv-qread'), '別台設備不放這一區（讀額度只管這台）')
 })
@@ -92,7 +93,7 @@ test('#2111 ④ 手機沒有讀額度的設定，所以手機的「設備 → �
 
 test('#2111 ④ 說明文字只留能動手的話；自動換新的風險與警告還在', () => {
   assert.ok(!('agyNote' in QUOTA_TEXT) && !('extraNote' in QUOTA_TEXT) && !('thisPc' in QUOTA_TEXT))
-  assert.equal(QUOTA_TEXT.agyShort, '要開著 Gemini 視窗才會更新。')
+  assert.ok(!('agyShort' in QUOTA_TEXT))
   assert.equal(QUOTA_TEXT.minimaxUnsupported, '只能在 Windows 電腦設定。')
   assert.match(QUOTA_TEXT.refreshRisk, /可能隨時失效.*服務條款/)
   assert.match(QUOTA_TEXT.refreshWarn, /只能有一個程式在換新.*被登出/)

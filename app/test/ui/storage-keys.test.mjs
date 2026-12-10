@@ -32,7 +32,7 @@ test('還原驗證：Rust 改鍵名、多欄位、少欄位、多一個設定檔
   assert.notEqual(rename, rs)
   assert.deepEqual(compareDocs(rename).map(e => e.kind).sort(), ['keys-extra', 'keys-missing'])
   assert.deepEqual(compareDocs(rs.replace('pub done: bool,', 'pub done: bool,\n        pub extra_flag: bool,')).map(e => e.kind), ['keys-missing'])
-  assert.deepEqual(compareDocs(rs.replace(/\n\s*pub agy: bool,/, '')).map(e => e.kind), ['keys-extra'])
+  assert.deepEqual(compareDocs(rs.replace(/\n\s*pub agy_usage: bool,/, '')).map(e => e.kind), ['keys-extra'])
   const more = `${rs}\n    #[derive(Default)] pub struct ZzDoc {\n        pub a: bool,\n    }\n    impl Doc for ZzDoc { const NAME: &'static str = "zz"; }\n`
   assert.ok(compareDocs(more).some(e => e.kind === 'keys-missing' && /zz/.test(e.msg)))
 })

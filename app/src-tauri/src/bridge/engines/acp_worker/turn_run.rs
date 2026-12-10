@@ -272,6 +272,7 @@ impl Worker {
                 if self.st.lock().unwrap().health != Health::Ok {
                     self.set_health(Health::Ok, "");
                 }
+                crate::quota_readers::note_agy_reply(&self.i.cfg.roster_engine, now_ms() as i64);
                 ev(EngineEvent::TurnOk { worker: name.clone(), id: job.id.clone() });
                 let text = res.text.trim().to_string();
                 if job.no_reply {
