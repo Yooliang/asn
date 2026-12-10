@@ -111,7 +111,7 @@
 :root[data-skin="modern"] .compose-main .composer{display:contents}
 :root[data-skin="modern"] .compose-main .composer textarea{flex:1;min-width:0;order:2;align-self:stretch;height:auto;min-height:0;max-height:140px;padding:9px 6px;border:0;border-radius:0;background:transparent;font-size:14px;line-height:22px;field-sizing:content}
 :root[data-skin="modern"] .m-chat .compose-main .composer textarea{font-size:15px;min-height:0;padding:9px 4px}
-:root[data-skin="modern"] .shell.merged:not(.only-chat) .compose-row{padding-left:clamp(8px,calc((100vw - 600px) / 3),32px);padding-right:clamp(8px,calc((100vw - 600px) / 3),32px)}
+:root[data-skin="modern"] .shell.merged:not(.only-chat) .chatpane-main:not(:has(.term-view-screen)) .compose-row{padding-left:clamp(8px,calc((100vw - 600px) / 3),32px);padding-right:clamp(8px,calc((100vw - 600px) / 3),32px)}
 :root[data-skin="modern"] .shell.merged:not(.only-chat) .compose-main{flex-wrap:wrap}
 :root[data-skin="modern"] .shell.merged:not(.only-chat) .compose-main .composer textarea{flex:1 1 72px;min-width:72px}
 :root[data-skin="modern"] .shell.merged:not(.only-chat) .compose-main .composer .aero-btn{margin-left:auto}

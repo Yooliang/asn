@@ -1,5 +1,8 @@
-import { OK_CATCH_END_JS, SHOWN_JS, SLEEP_JS } from '../smoke-probe-js.mjs'
+import { LTERM_PARTNERS } from '../smoke-desk-term.mjs'
+import { OK_CATCH_END_JS, SHOWN_JS, SLEEP_JS, VIS_SEL_JS, pollJs } from '../smoke-probe-js.mjs'
 import { INPUT_MIN_W } from '../../../ui/lib/roster/merge.mjs'
+
+const VIEW = 11
 
 const paneSource = () => `(async () => {
   try {
@@ -41,11 +44,37 @@ const paneSource = () => `(async () => {
   if (!label || label.getBoundingClientRect().right > box.right + 1) return { ok: false, why: '「頭像風格」那一列的字被按鈕蓋掉' };
   ${OK_CATCH_END_JS}`
 
-const scene = skin => ({ name: `list-merged-pane-520-${skin}`, page: 'pages/list/list.html', width: 520, height: 640, state: { signedIn: true, partnerTab: true, skin }, ready: '#app.win .top-tabs .ttab', probe: { mergedNarrowPane: true }, shot: `list-merged-pane-520-${skin}.png` })
+const termSource = () => `(async () => {
+  try {
+  ${SLEEP_JS}
+  ${pollJs('wait', 60)}
+  ${VIS_SEL_JS}
+  const more = await wait(() => vis('.mbar-more .mbtn')[0]);
+  if (!more) return { ok: false, why: '聊天標頭沒有「…」' };
+  more.click();
+  const entry = await wait(() => vis('button').find(b => (b.getAttribute('aria-label') || b.textContent || '').includes('終端')));
+  if (!entry) return { ok: false, why: '「…」裡沒有「終端」' };
+  entry.click();
+  if (!await wait(() => document.querySelector('.chatpane-main .term-view-screen'))) return { ok: false, why: '終端開不起來' };
+  const row = document.querySelector('.chatpane-main:has(.term-view-screen) .compose-row');
+  if (!row) return { ok: false, why: '終端畫面下面沒有輸入列' };
+  const style = getComputedStyle(row);
+  const gap = style.getPropertyValue('--chat-gap').trim();
+  if (!gap || style.paddingLeft !== gap || style.paddingRight !== gap) return { ok: false, why: '終端畫面的輸入列和上方畫面沒有對齊：左右內距 ' + style.paddingLeft + '／' + style.paddingRight + '，應為 ' + gap };
+  ${OK_CATCH_END_JS}`
+
+const scene = skin => ({ name: `list-merged-pane-520-${skin}`, page: 'pages/list/list.html', width: 520, height: 640, state: { signedIn: true, partnerTab: true, skin }, ready: '#app.win .top-tabs .ttab', probe: { mergedNarrowPane: 'narrow' }, shot: `list-merged-pane-520-${skin}.png` })
+const termScene = { name: 'list-merged-pane-term-modern', page: 'pages/list/list.html', state: { signedIn: true, dtermLocal: true, skin: 'modern' }, ready: '#app.win .chatpane .actionbar', probe: { mergedNarrowPane: 'term' }, shot: 'list-merged-pane-term-modern.png' }
 
 export default {
   key: 'mergedNarrowPane',
-  kind: '整合視窗窄右欄版面檢查',
-  source: () => paneSource(),
-  scenarios: ['aero', 'modern', 'line'].map(scene),
+  kind: '整合視窗右欄版面檢查',
+  source: probe => (probe.mergedNarrowPane === 'term' ? termSource() : paneSource()),
+  table: s => (s.probe?.mergedNarrowPane === 'term' ? {
+    __tvLive: undefined,
+    term_view_open: { by: 'partnerId', values: { [LTERM_PARTNERS.demo]: VIEW }, fallback: VIEW },
+    term_view_history: { text: '', meta: { cursor_x: 0, cursor_y: 0, cols: 80, rows: 24 } },
+    term_view_input: null,
+  } : undefined),
+  scenarios: [...['aero', 'modern', 'line'].map(scene), termScene],
 }
