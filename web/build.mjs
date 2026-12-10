@@ -13,7 +13,7 @@ import { listFiles, renameTree, scanTree } from './lib/files.mjs'
 import { loadNameRules } from './lib/local-names.mjs'
 import { pageShimSource } from './lib/page-shim.mjs'
 import { previewPage } from './lib/pages.mjs'
-import { DEFAULT_TABLE, SCREENS } from './lib/screens.mjs'
+import { DEFAULT_TABLE, SCREENS, VIEWS } from './lib/screens.mjs'
 import { runPrep, stageSource } from './lib/source.mjs'
 
 const webDir = path.dirname(fileURLToPath(import.meta.url))
@@ -52,13 +52,13 @@ const writeState = ({ parts, ui, out, screen, state }) => {
   const page = `${pageDir}/p-${name}.html`
   const fakeSrc = path.posix.relative(pageDir, `fake/${name}.js`)
   writeFileDeep(path.join(out, 'app', page), previewPage(fs.readFileSync(path.join(ui, state.page), 'utf8'), fakeSrc))
-  return { id: state.id, title: state.title, also: state.also, sketch: state.sketch, url: `app/${page}`, width: state.width, height: state.height }
+  return { id: state.id, title: state.title, sketch: state.sketch, url: `app/${page}`, width: state.width, height: state.height }
 }
 
 const writeCatalog = ({ parts, out, screens }) => {
   for (const f of fs.readdirSync(path.join(webDir, 'catalog'))) fs.copyFileSync(path.join(webDir, 'catalog', f), path.join(out, f))
   const skins = parts.SKINS.map(key => ({ key, label: parts.SKIN_LABEL[key] }))
-  writeFileDeep(path.join(out, 'screens.js'), `export const SKINS = ${JSON.stringify(skins)}\nexport const SCREENS = ${JSON.stringify(screens, null, 1)}\n`)
+  writeFileDeep(path.join(out, 'screens.js'), `export const SKINS = ${JSON.stringify(skins)}\nexport const VIEWS = ${JSON.stringify(VIEWS)}\nexport const SCREENS = ${JSON.stringify(screens, null, 1)}\n`)
 }
 
 // names＝{ renames, forbidden }（沒給就讀本機換名表，沒有本機換名表就只做通用檢查）；檢查沒過就丟錯，out 不會有東西
@@ -76,7 +76,7 @@ export const buildPreview = async ({ repo = repoRoot, out = DIST, ref = '', prep
     clearAdsIn(path.join(built, 'app'))   // 廣告區塊在頁面上已拿掉；廣告資料也一律清空，不原樣放上預覽站
     const wanted = SCREENS.filter(s => !s.needs || fs.existsSync(path.join(ui, s.needs)))
     for (const s of SCREENS.filter(x => !wanted.includes(x))) log(`略過「${s.title}」：這一版畫面還沒有這個功能`)
-    const screens = wanted.map(screen => ({ id: screen.id, device: screen.device, title: screen.title, states: screen.states.map(state => writeState({ parts, ui, out: built, screen, state })) }))
+    const screens = wanted.map(screen => ({ id: screen.id, title: screen.title, states: screen.states.map(state => writeState({ parts, ui, out: built, screen, state })) }))
     writeCatalog({ parts, out: built, screens })
     renameTree(built, rules.renames)
     const hits = scanTree(built, rules.forbidden)

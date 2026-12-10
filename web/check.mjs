@@ -1,7 +1,7 @@
 // 用無頭瀏覽器把 web/dist 的每個畫面、每個狀態、每套外觀打開一次：畫得出來、主控台沒有錯誤、沒有任何對外連線；
 // 每套外觀另外挑一個畫面驗證站外連結一律被擋（window.open 空操作、點站外連結不導覽、不開新分頁）。
 //   node web/check.mjs [--only 畫面代號,…] [--skin aero,…] [--shots 資料夾] [--browser 路徑]
-// --shots：另外存截圖（每個狀態一張在 states/，目錄頁每套外觀、手機與桌面、左邊每一列各一張）。要先跑過 node web/build.mjs。
+// --shots：另外存截圖（每個狀態、每種版面一張在 states/，目錄頁每套外觀、手機與桌面、左邊每一列各一張）。要先跑過 node web/build.mjs。
 import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -63,7 +63,7 @@ const until = async (S, expr, timeoutMs) => {
   }
 }
 
-const sizeOf = (base, screen, state) => ({ base, width: state.width, height: state.height, mobile: screen.device === 'phone' })
+const sizeOf = (base, state, view) => ({ base, width: view.width ?? state.width, height: view.height ?? state.height, mobile: false })
 
 // 開到這個狀態、等它走到定位（失敗就丟錯），再收一下遲到的錯誤
 const openState = async (S, { base, state, skin }, timeoutMs) => {
@@ -74,18 +74,18 @@ const openState = async (S, { base, state, skin }, timeoutMs) => {
 }
 
 // 每套外觀挑一個畫面：站外連結一律擋（window.open 空操作、點站外連結不導覽、不開新分頁）
-const checkLinkGuard = async (cdp, base, { screen, state, skin }, timeoutMs) => {
+const checkLinkGuard = async (cdp, base, { state, view, skin }, timeoutMs) => {
   let found = []
-  const problems = await withPage(cdp, sizeOf(base, screen, state), async S => {
+  const problems = await withPage(cdp, sizeOf(base, state, view), async S => {
     await openState(S, { base, state, skin }, timeoutMs)
     found = await linkGuardProblems(cdp, S)
   })
   return [...problems, ...found]
 }
 
-const checkState = async (cdp, base, { screen, state, skin, file }, timeoutMs) => {
+const checkState = async (cdp, base, { state, view, skin, file }, timeoutMs) => {
   let missing = []
-  const problems = await withPage(cdp, sizeOf(base, screen, state), async S => {
+  const problems = await withPage(cdp, sizeOf(base, state, view), async S => {
     await openState(S, { base, state, skin }, timeoutMs)
     const got = await evalValue(S, `({ app: document.querySelector('#app')?.innerText.trim().length ?? 0, raw: /\\{\\{/.test(document.querySelector('#app')?.innerHTML ?? ''), saved: document.documentElement.dataset.skin ?? '', frames: document.querySelectorAll('iframe').length, missing: [...new Set(window.__smokeMissing ?? [])] })`)
     if (!got.app || got.raw) throw new Error('畫面沒有畫出來')
@@ -97,17 +97,16 @@ const checkState = async (cdp, base, { screen, state, skin, file }, timeoutMs) =
   return { problems, missing }
 }
 
-// 目錄頁：電腦版、手機版各走一遍，左邊每一格情境都按一次；舞台要不是畫好的框，就是「沒有…畫面」。有給 shots 就每一格拍一張
+// 目錄頁：每種版面各走一遍，左邊每一格情境都按一次，舞台要畫好。有給 shots 就每一格拍一張
 const STAGE_READY = `(() => {
-  if (document.querySelector('.stage .none')) return 'none';
   const frames = [...document.querySelectorAll('.stage .frame iframe')];
   return frames.length > 0 && frames.every(f => f.contentDocument?.documentElement.dataset.preview === 'ready') ? 'frame' : '';
 })()`
-const checkCatalog = (cdp, base, { skin, shots }, timeoutMs) => withPage(cdp, { base, width: 1600, height: 900, mobile: false }, async S => {
+const checkCatalog = (cdp, base, { skin, shots, views }, timeoutMs) => withPage(cdp, { base, width: 1600, height: 900, mobile: false }, async S => {
   await S('Page.navigate', { url: `${base}/?skin=${skin}` })
   const rows = await until(S, `document.querySelectorAll('.menu button').length`, timeoutMs)
   if (!rows) throw new Error('目錄頁左邊沒有任何情境可選')
-  for (const device of ['desk', 'phone']) {
+  for (const { key: device } of views) {
     await evalValue(S, `document.querySelector('.devices button[data-key="${device}"]').click()`)
     for (let i = 0; i < rows; i++) {
       const at = await evalValue(S, `(() => { document.querySelectorAll('.menu button')[${i}].click(); const q = new URLSearchParams(location.search); return q.get('device') + '：' + q.get('at') })()`)
@@ -121,9 +120,9 @@ const checkCatalog = (cdp, base, { skin, shots }, timeoutMs) => withPage(cdp, { 
 const run = async () => {
   const opts = readArgs(process.argv.slice(2))
   if (!fs.existsSync(path.join(DIST, 'screens.js'))) throw new Error('web/dist 還沒建：先跑 node web/build.mjs')
-  const { SCREENS, SKINS } = await import(`${pathToFileURL(path.join(DIST, 'screens.js')).href}?t=${Date.now()}`)
+  const { SCREENS, SKINS, VIEWS } = await import(`${pathToFileURL(path.join(DIST, 'screens.js')).href}?t=${Date.now()}`)
   const skins = opts.skins.length ? opts.skins : SKINS.map(s => s.key)
-  const jobs = skins.flatMap(skin => SCREENS.filter(s => !opts.only.length || opts.only.includes(s.id)).flatMap(screen => screen.states.map(state => ({ screen, state, skin }))))
+  const jobs = skins.flatMap(skin => VIEWS.flatMap(view => SCREENS.filter(s => !opts.only.length || opts.only.includes(s.id)).flatMap(screen => screen.states.map(state => ({ screen, state, view, skin })))))
   const server = makePreviewServer(DIST)
   const failed = []
   const missing = new Set()
@@ -134,21 +133,21 @@ const run = async () => {
     body: async cdp => {
       const base = await listenLocal(server)
       for (const job of jobs) {
-        const name = `${job.screen.id}／${job.state.id}（${job.skin}）`
-        const file = opts.shots ? path.join(opts.shots, 'states', `${job.screen.id}-${job.state.id}-${job.skin}.png`) : ''
+        const name = `${job.screen.id}／${job.state.id}（${job.view.label}、${job.skin}）`
+        const file = opts.shots ? path.join(opts.shots, 'states', `${job.screen.id}-${job.state.id}-${job.view.key}-${job.skin}.png`) : ''
         const r = await checkState(cdp, base, { ...job, file }, opts.timeoutMs)
         r.missing.forEach(m => missing.add(m))
         failed.push(...r.problems.map(p => `${name} ${p}`))
         printVerdict({ ok: !r.problems.length, message: name })
       }
       for (const skin of skins) {
-        const job = jobs.find(j => j.skin === skin) ?? { screen: SCREENS[0], state: SCREENS[0].states[0], skin }
+        const job = jobs.find(j => j.skin === skin) ?? { state: SCREENS[0].states[0], view: VIEWS[0], skin }
         const guard = await checkLinkGuard(cdp, base, job, opts.timeoutMs)
         failed.push(...guard.map(p => `擋站外連結（${skin}） ${p}`))
         printVerdict({ ok: !guard.length, message: `擋站外連結（${skin}）` })
       }
       for (const skin of skins) {
-        failed.push(...(await checkCatalog(cdp, base, { skin, shots: opts.shots }, opts.timeoutMs)).map(p => `目錄頁（${skin}） ${p}`))
+        failed.push(...(await checkCatalog(cdp, base, { skin, shots: opts.shots, views: VIEWS }, opts.timeoutMs)).map(p => `目錄頁（${skin}） ${p}`))
       }
     },
   })
