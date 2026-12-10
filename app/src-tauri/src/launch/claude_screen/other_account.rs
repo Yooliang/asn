@@ -37,13 +37,21 @@ pub enum OtherAccountMenu {
     Copy,
 }
 
-/// 畫面最底下的（操作提示, 它上面的列）。最後一行（略過視窗名那條分隔線）必須是固定的操作提示，所以底下還有輸入框（對話內容引用同樣的字）不算
+const TRAILING_MAX: usize = 3;
+
+/// 畫面最底下的（操作提示, 它上面的列）。操作提示後面只容許最多幾行提醒、不能有輸入框（底下有輸入框是對話內容引用同樣的字，不算）
 fn bottom(text: &str) -> Option<(&str, Vec<&str>)> {
     let mut lines: Vec<&str> = text.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
     while lines.last().is_some_and(|l| is_rule(l)) {
         lines.pop();
     }
-    let footer = lines.pop()?;
+    let from = lines.len().saturating_sub(TRAILING_MAX + 1);
+    let at = (from..lines.len()).rev().find(|&i| lines[i] == FIRST_FOOTER || lines[i] == SECOND_FOOTER)?;
+    if lines[at + 1..].iter().any(|l| is_rule(l) || l.starts_with(CURSOR) || l.starts_with('>')) {
+        return None;
+    }
+    let footer = lines[at];
+    lines.truncate(at);
     Some((footer, lines))
 }
 

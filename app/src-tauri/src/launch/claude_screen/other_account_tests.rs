@@ -107,3 +107,28 @@ fn 對話內容引用同樣的字_底下有輸入框_不套用() {
         assert_eq!(other_account_screen(&quoted), None, "底下有輸入框就不是在等人選");
     }
 }
+
+#[test]
+fn 操作提示後面有提醒行_照樣認得() {
+    for (label, text) in [("第一層", menu()), ("第二層（記住）", confirm()), ("第二層（複製）", copy_confirm())] {
+        let with_note = format!("{}\n  Teammate @verify-0316 failed: This session belongs to another account, so nothing was sent.\n", text.trim_end());
+        assert_open(label, &with_note);
+        let three = format!("{}\n  a\n  b\n  c\n", text.trim_end());
+        assert_open(label, &three);
+        let four = format!("{}\n  a\n  b\n  c\n  d\n", text.trim_end());
+        assert_closed(label, &four);
+    }
+}
+
+#[test]
+fn 操作提示後面有輸入框_不認得() {
+    let rule = "────────────────────────────────";
+    for text in [menu(), confirm()] {
+        let quoted_with_note = format!("● 剛才畫面上是這樣：\n\n{}\n  提醒一行\n{rule}\n❯ \n{rule}\n", text.trim_end());
+        assert_closed("引用加輸入框", &quoted_with_note);
+        let prompt_only = format!("{}\n❯ 你好\n", text.trim_end());
+        assert_closed("提示列", &prompt_only);
+        let gt = format!("{}\n> 你好\n", text.trim_end());
+        assert_closed("大於符號", &gt);
+    }
+}
