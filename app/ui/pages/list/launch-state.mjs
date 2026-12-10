@@ -10,7 +10,7 @@ import {
   transport
 } from '../../lib/core/tauri.mjs'
 import { createStateLog } from '../../lib/core/state-log.mjs'
-import { launchApi } from './ops-transport.mjs'
+import { launchApi, launchSetupApi } from './ops-transport.mjs'
 import { piSetupError } from '../../lib/launch/pi-setup.mjs'
 import { cwdChoices, hasCwd, launchPrefsToSave, normalizeLaunchPrefs } from '../../lib/launch/launch-prefs.mjs'
 import {
@@ -125,7 +125,7 @@ export const launchCwdMsg = ref('')   // 加入／移除資料夾失敗的白話
 // 同一時間只偵測一份（連按「重新檢查」、開對話框同時要求，都共用正在跑的那一份）
 export const refreshCliTools = singleFlight(async () => {
   try {
-    const r = await transport.cliDetect()
+    const r = await launchSetupApi.cliDetect()
     const map = {}
     for (const t of r?.tools ?? []) map[t.id] = t
     cliTools.value = map
@@ -174,7 +174,7 @@ export async function runPiSetup(call, doneText) {
 if (!info.shot) void reloadReleases()   // 啟動時先讀一次（讀成功的 Rust 端留 10 分鐘，之後開設定頁不重抓）
 export async function loadLaunchPrefs() {
   try {
-    const p = normalizeLaunchPrefs(await transport.launchPrefsGet())
+    const p = normalizeLaunchPrefs(await launchSetupApi.launchPrefsGet())
     Object.assign(launchPrefs, p)
   } catch (e) { console.info('[ASN] 讀不到啟動設定', String(e?.message ?? e)) }
 }
@@ -186,7 +186,7 @@ export function defaultCwdAllowFromCli() {
 export const launchMsg = ref('')
 export async function saveLaunchPrefs() {
   const prefs = launchPrefsToSave(launchPrefs)   // 上限只寫設定頁改過的 maxPerHourSet；開新夥伴、記最近的資料夾都不寫上限
-  try { await transport.launchPrefsSet(prefs); launchMsg.value = '' } catch (e) { console.info('[ASN] launch prefs', e.message); launchMsg.value = `啟動設定沒有存成功：${plainMessage(e)}` }
+  try { await launchSetupApi.launchPrefsSet(prefs); launchMsg.value = '' } catch (e) { console.info('[ASN] launch prefs', e.message); launchMsg.value = `啟動設定沒有存成功：${plainMessage(e)}` }
 }
 // 工作資料夾清單（#1548 ③）：加入、移除都由後端驗證（存在、是資料夾、不重複、不超過上限），這裡只顯示結果；不再提供自由打字
 export const cwdReason = rawMessage
@@ -194,7 +194,7 @@ export async function addLaunchCwd() {
   launchCwdMsg.value = ''
   const before = [...launchPrefs.cwdAllow]
   try {
-    const p = await transport.launchCwdBrowse()
+    const p = await launchSetupApi.launchCwdBrowse()
     if (!p) return
     await loadLaunchPrefs()
     if (hasCwd(before, p)) launchCwdMsg.value = '這個資料夾已經在清單裡'
@@ -205,7 +205,7 @@ export async function addSuggestedCwd(p) {
   launchCwdMsg.value = ''
   const prev = [...launchPrefs.cwdAllow]
   launchPrefs.cwdAllow = [...prev, p]
-  try { await transport.launchPrefsSet(launchPrefsToSave(launchPrefs)); stateLog.cwdAdded(p) } catch (e) {
+  try { await launchSetupApi.launchPrefsSet(launchPrefsToSave(launchPrefs)); stateLog.cwdAdded(p) } catch (e) {
     console.info('[ASN] 加入建議資料夾', cwdReason(e))
     stateLog.cwdRejected('加入', cwdReason(e))
     launchPrefs.cwdAllow = prev
@@ -214,7 +214,7 @@ export async function addSuggestedCwd(p) {
 }
 export async function removeLaunchCwd(p) {
   launchCwdMsg.value = ''
-  try { launchPrefs.cwdAllow = await transport.launchCwdRemove(p); stateLog.cwdRemoved(p) } catch (e) {
+  try { launchPrefs.cwdAllow = await launchSetupApi.launchCwdRemove(p); stateLog.cwdRemoved(p) } catch (e) {
     console.info('[ASN] 移除工作資料夾', cwdReason(e))
     stateLog.cwdRejected('移除', cwdReason(e))
     launchCwdMsg.value = `移除沒有成功：${cwdReason(e)}`
@@ -229,7 +229,7 @@ export const refreshCliStatus = async (force = false) => {
   if (cliStatusBusy.value) { if (force) cliStatusAgain = true; return }
   cliStatusBusy.value = true
   try {
-    const r = await transport.cliStatus(force)
+    const r = await launchSetupApi.cliStatus(force)
     const map = {}
     for (const t of r?.tools ?? []) map[t.id] = t
     cliStatus.value = map
@@ -241,7 +241,7 @@ export const refreshCliStatus = async (force = false) => {
 // Claude 那一列的「進行安裝／進行更新」（#1548 ⑤）：旗標與冒煙掛勾 __smokeLaunchInstallBtn 都在 lib/core/flags.mjs 的 launchInstallOn
 export const toolInstall = createToolInstall({
   reactive,
-  install: id => transport.cliInstall(id),
+  install: id => launchSetupApi.cliInstall(id),
   refresh: () => Promise.all([refreshCliTools(), refreshCliStatus(true)]),   // 完成（成功或失敗）後自動重跑狀態檢查
   log: (m, raw) => console.info('[ASN]', m, raw),   // 原文只進記錄，畫面只顯示白話
 })

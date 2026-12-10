@@ -3,7 +3,7 @@
 import { PI_VIA_READY } from '../../lib/core/flags.mjs'
 import { plainMessage } from '../../lib/notice/plain-errors.mjs'
 import { transport } from '../../lib/core/tauri.mjs'
-import { modelsApi } from './ops-transport.mjs'
+import { launchSetupApi, modelsApi } from './ops-transport.mjs'
 import { MODEL_CATALOG, cliInstalled, defaultPartnerName, modelUiRow } from '../../lib/partner/partner.mjs'
 import { cwdChoices, mergeCwdLists, withPickedCwd } from '../../lib/launch/launch-prefs.mjs'
 import {
@@ -112,7 +112,7 @@ export function launchDisableReasonFor(nodeKey) { return launchDisableReason(nod
 const localCwdList = ref([])
 export async function refreshCwdCandidates() {
   try {
-    const r = await transport.launchCwdCandidates()
+    const r = await launchSetupApi.launchCwdCandidates()
     localCwdList.value = Array.isArray(r) ? mergeCwdLists([r]) : []
   } catch (e) { console.info('[ASN] 工作資料夾候選', e.message) }
 }
@@ -127,7 +127,7 @@ export const partnerCwdChoices = computed(() => {
 export async function browsePartnerCwd() {
   partnerDlg.error = ''
   try {
-    const p = await transport.launchCwdBrowse()
+    const p = await launchSetupApi.launchCwdBrowse()
     if (!p) return
     localCwdList.value = withPickedCwd(localCwdList.value, p)
     partnerDlg.cwd = p

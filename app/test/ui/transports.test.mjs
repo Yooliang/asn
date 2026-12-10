@@ -8,7 +8,7 @@ import { host, setHost } from '../../ui/lib/core/host.mjs'
 import { capsAndroid } from '../../ui/shells/caps-android.mjs'
 import { capsDesktop } from '../../ui/shells/caps-desktop.mjs'
 import { capsWeb } from '../../ui/shells/caps-web.mjs'
-import { DEFAULT_IMPLS, TRANSPORT_METHODS, missingMethods, transportKindOf, transportsFor } from '../../ui/shells/transports.mjs'
+import { DEFAULT_IMPLS, DESKTOP_ONLY_METHODS, TRANSPORT_METHODS,missingMethods, transportKindOf, transportsFor } from '../../ui/shells/transports.mjs'
 import { makeMobileRemoteInputApi, makeMobileRemoteViewApi } from '../../ui/lib/mobile/mobile-remote-view.mjs'
 
 const read = rel => fs.readFileSync(fileURLToPath(new URL(`../../ui/${rel}`, import.meta.url)), 'utf8')
@@ -145,6 +145,32 @@ test('site：兩邊都取得到、方法齊全，且都送 site_releases（force
   assert.deepEqual(both.desktop, want)
   assert.deepEqual(both.phone, want)
   assert.ok(missingMethods({ ...DEFAULT_IMPLS.desktop, site: {} }).includes('site.siteReleases'))
+})
+
+test('desktopOnly 啟動設定：電腦拿現有那份傳輸、指令與參數不變；手機是 null；缺方法丟錯', async () => {
+  const d = transportsFor(capsDesktop)
+  assert.equal(d.desktopOnly.launchSetup, DEFAULT_IMPLS.desktop.relay, '指向同一個物件，不另寫一份')
+  assert.equal(transportsFor(capsAndroid).desktopOnly, null)
+  await withFakeHost(async calls => {
+    const a = d.desktopOnly.launchSetup
+    await a.cliDetect(); await a.cliStatus(true); await a.cliInstall('claude'); await a.launchPrefsGet(); await a.launchPrefsSet({ maxPerHourSet: 3 })
+    await a.launchCwdCandidates(); await a.launchCwdBrowse(); await a.launchCwdRemove('D:\\Work')
+    assert.deepEqual(JSON.parse(JSON.stringify(calls.map(c => [c[0], c[1] ?? null]))), [
+      ['ai_cli_detect', null], ['ai_cli_status', { force: true }], ['ai_cli_install', { toolId: 'claude' }], ['launch_prefs_get', null],
+      ['launch_prefs_set', { prefs: { maxPerHourSet: 3 } }], ['launch_cwd_candidates', null], ['launch_cwd_browse', null], ['launch_cwd_remove', { cwd: 'D:\\Work' }],
+    ])
+  })
+  const broken = { ...DEFAULT_IMPLS, desktop: { ...DEFAULT_IMPLS.desktop, desktopOnly: { launchSetup: {} } } }
+  assert.throws(() => transportsFor(capsDesktop, broken), /desktop 傳輸缺少方法：desktopOnly\.launchSetup\.cliDetect/)
+  assert.equal(DESKTOP_ONLY_METHODS.launchSetup.length, 8)
+})
+
+test('接線：啟動設定只經 ops-transport 的 launchSetupApi，不再直接用電腦的 transport', () => {
+  assert.match(read('pages/list/ops-transport.mjs'), /desktopOnly: \{ launchSetup: launchSetupApi \} \} = transportsFor\(capsDesktop\)/)
+  for (const f of ['pages/list/launch-state.mjs', 'pages/list/partner-dialog.mjs']) {
+    assert.match(read(f), /import \{[^}]*\blaunchSetupApi\b[^}]*\} from '\.\/ops-transport\.mjs'/, f)
+    for (const m of DESKTOP_ONLY_METHODS.launchSetup) assert.doesNotMatch(read(f), new RegExp(`\\btransport\\??\\.${m}\\b`), `${f}：${m}`)
+  }
 })
 
 test('手機本人確認沒過就什麼都不送（取消與沒設鎖）', async () => {

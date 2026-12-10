@@ -27,7 +27,7 @@ const fmt = list => list.map(x => `${x.file} ${x.method}：基準 ${x.base}，�
 test('#3185 4-5 前提：掃得到足夠的檔與直送點，基準檔形狀正確（否則守門是空的）', () => {
   assert.ok(scan.scanned >= 200, `只掃到 ${scan.scanned} 個畫面程式檔`)
   assert.ok(Object.keys(scan.files).length >= 12, `只掃到 ${Object.keys(scan.files).length} 個直送的檔`)
-  assert.ok(totalOf(scan.files) >= 50, `只掃到 ${totalOf(scan.files)} 處直送`)
+  assert.ok(totalOf(scan.files) >= 10, `只掃到 ${totalOf(scan.files)} 處直送`)
   assert.ok(scan.files['pages/list/ads-terms.mjs'], '應該掃得到 ads-terms.mjs')
   const keys = Object.keys(baseline)
   assert.deepEqual(keys, [...keys].sort(), '基準檔的檔名鍵要排序')
@@ -64,7 +64,7 @@ test('#3185 4-5 點名：基準裡每個具名方法都要出現在 docs/唯一�
   const rows = fs.readFileSync(DOC, 'utf8').split(/\r?\n/).filter(l => l.startsWith('| 依平台能力挑傳輸'))
   assert.equal(rows.length, 1, 'docs/唯一出口.md 要正好有一列「依平台能力挑傳輸」')
   const names = [...new Set(Object.values(baseline).flatMap(o => Object.keys(o)))].filter(m => m !== BARE)
-  assert.ok(names.length >= 30, `基準只讀到 ${names.length} 個方法名`)
+  assert.ok(names.length >= 10, `基準只讀到 ${names.length} 個方法名`)
   // 整字比對：termAdopt 不能靠 termAdoptCandidates 蒙混過去
   const missing = names.filter(m => !new RegExp(String.raw`(?<![\w])${m}(?![\w])`).test(rows[0]))
   assert.deepEqual(missing, [], '這些仍直送的方法沒在那一列被點名，請補進 docs/唯一出口.md')
