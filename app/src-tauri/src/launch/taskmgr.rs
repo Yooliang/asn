@@ -309,13 +309,13 @@ pub(crate) fn build(os: &dyn Os, src: &Sources) -> Snapshot {
             started_ms: os.started_ms(a.pid),
             status: Some("running".into()),
             detail: a.detail.clone(),
-            by_asn: None,
+            by_asn: Some(switch::opened_by_asn(os, &table, a.pid)),
             cwd: String::new(),
             session_id: None,
             term_id: None,
             live: true,
             inside: None,
-            term: TERM_UNKNOWN,
+            term: term_of(os, &table, a.pid),
             mux_pid: None,
         };
         listed.push((row, None));
@@ -462,3 +462,5 @@ pub(crate) fn collect(work_dir: &std::path::Path, data_dir: &std::path::Path, no
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod process_tests;
