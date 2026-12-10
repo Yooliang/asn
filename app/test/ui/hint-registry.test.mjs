@@ -14,7 +14,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { scanUi, scanSources } from '../helpers/hint-classes-scan.mjs'
+import { scanUi, scanSources, withScanned } from '../helpers/hint-classes-scan.mjs'
 import { resolveBaseRef, existsAt, showAt, gitAt } from '../helpers/pr-base.mjs'
 import {
   EXTRA_CLASS_KEYS, EXTRA_RE, NATIVE_KINDS, scanExtraClasses, scanNative, readUiTexts, parseRegistry, checkRegistryFormat,
@@ -116,7 +116,7 @@ export const renamesFromNameStatus = text => {
 }
 // 和 base 的基準比：種類數先扣掉補登記的列；基準裡 base 還沒記的原生類（新加的掃描樣式），用 base 的程式照現在的樣式掃出來的數字當基準
 // renames（選用）：base 的檔搬到哪（舊相對 src 路徑 → 新路徑），比之前先把 base 的檔鍵換成新路徑；沒給＝照舊
-export const compareToBase = ({ mainGolden, golden, backfilled, baseNativeSites, renames = {} }) => {
+export const compareToBase = ({ mainGolden, golden, backfilled, baseNativeSites, renames = {}, revealed = 0 }) => {
   const mainNative = renameNativeFiles({ ...Object.fromEntries(Object.keys(golden.native ?? {}).filter(k => !(k in (mainGolden.native ?? {}))).map(k => [k, baseNativeSites[k] ?? {}])), ...(mainGolden.native ?? {}) }, renames)
   // 大檔切成「本檔＋同名資料夾的子模組」（#2479 清債）：子模組檔的處數算回 base 裡的本檔，總數照樣只准降
   const fold = (nat, baseNat) => Object.fromEntries(Object.entries(nat ?? {}).map(([kind, files]) => {
@@ -128,7 +128,7 @@ export const compareToBase = ({ mainGolden, golden, backfilled, baseNativeSites,
     }
     return [kind, out]
   }))
-  return diffFlat(flattenSites({ ...mainGolden, native: mainNative }), flattenSites({ ...golden, native: fold(golden.native, mainNative), kinds: golden.kinds - backfilled }))
+  return diffFlat(flattenSites({ ...mainGolden, oldClasses: mainGolden.oldClasses + revealed, native: mainNative }),flattenSites({ ...golden, native: fold(golden.native, mainNative), kinds: golden.kinds - backfilled }))
 }
 export const buildCtx = rootDir => {
   const texts = readUiTexts(rootDir)
@@ -199,16 +199,18 @@ test('#2425 基準檔只准往下降：每個數字都不能比 PR base（或本
   // 補登記不算變多：清單新增的列、錨點在 base 的程式裡本來就找得到的，種類數扣掉；程式新增的種類（base 找不到錨點）照算
   let baseDoc = ''
   try { baseDoc = showAt(root, ref, DOC_GIT).replace(/\r\n/g, '\n') } catch { /* base 沒有清單：全部新列都要靠錨點證明 */ }
+  const baseClasses = JSON.parse(showAt(root, ref, 'app/test/golden/hint-classes.json'))
   const b = extractBase(REPO, ref)
-  let backfilled; let baseNativeSites
+  let backfilled; let baseNativeSites; let revealed
   try {
     const baseCtx = buildCtx(b.root)
     backfilled = backfilledRows(parseRegistry(baseDoc).rows, registry.rows, baseCtx).length
     baseNativeSites = baseCtx.nativeSites
+    revealed = Object.keys(withScanned(baseClasses, scanUi(b.root)).classes).length - Object.keys(baseClasses.classes).length
   } finally { b.cleanup() }
   // 這張 PR 搬了哪些 Rust 檔（base → HEAD 的改名）：base 的基準檔記舊路徑，比之前先換成新路徑。CI 的 HEAD 是 PR 的合併提交，兩者之間就是這張 PR 的變動
   const renames = renamesFromNameStatus(gitAt(REPO, ['diff', '--name-status', '-z', '-M', ref, 'HEAD']))
-  const d = compareToBase({ mainGolden: main, golden, backfilled, baseNativeSites, renames })
+  const d = compareToBase({ mainGolden: main, golden, backfilled, baseNativeSites, renames, revealed })
   assert.deepEqual(d.grew, [], `基準檔只准減少：這些數字比 base 大。清單補登記 base 程式裡本來就有的種類可以過（錨點在 base 找得到），程式新增的種類不行。${HOW}`)
 })
 
@@ -340,6 +342,12 @@ test('#2425 base 的基準檔還沒記的原生類（新加的掃描樣式）：
   assert.equal(compareToBase({ mainGolden: baseGolden, golden: grown, backfilled: 0, baseNativeSites: { 'kotlin-permission': { 'CallVoice.kt': 1 } } }).grew.length, 1)
   // 舊的原生類照舊用 base 的基準檔：加一處就紅
   assert.equal(compareToBase({ mainGolden: baseGolden, golden: { ...baseGolden, native: { 'rust-dialog': { 'device/presence.rs': 2 } } }, backfilled: 0, baseNativeSites: {} }).grew.length, 1)
+})
+
+test('#2810 掃描器看得更多時：舊 class 總數的比較對象加上 base 程式裡本來就有的，再多照樣紅', () => {
+  const at = oldClasses => compareToBase({ mainGolden: baseGolden, golden: { ...baseGolden, oldClasses }, backfilled: 0, baseNativeSites: {}, revealed: 3 })
+  assert.deepEqual(at(13), { grew: [], shrank: [] })
+  assert.equal(at(14).grew.length, 1)
 })
 
 test('#2425 偵測是真的：手機權限詢問、掃 QR 畫面、未知來源安裝設定頁、askpass 視窗的呼叫樣式抓得到，註解與一般字眼不誤抓', () => {

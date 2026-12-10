@@ -11,11 +11,13 @@ export const ALLOW_CLASSES = Object.freeze(new Set([
   'asn-status', 'k-busy', 'k-ok', 'k-fail', 'k-empty', 'k-unreadable',
   'asn-note', 'asn-note-info', 'asn-note-warn', 'asn-note-banner', 'asn-note-text', 'asn-note-action',
   'asn-toast', 'asn-toast-text', 'asn-toast-close',   // AsnToast（#2425 位置 D）；種類沿用 k-ok、k-fail
+  'asn-confirm',
 ]))
 export const ALLOW_RE = { test: n => ALLOW_CLASSES.has(n) }
 export const SCAN_EXT = new Set(['.html', '.js', '.mjs', '.css'])
 const SKIP_DIRS = new Set(['vendor', 'node_modules'])
 const TOKEN = /^[A-Za-z_][\w-]*$/
+const HINT_ROLE = /\brole\s*=\s*["'](?:status|alert|note)["']|:role\s*=\s*(?:"[^"]*['`](?:status|alert|note)['`]|'[^']*["`](?:status|alert|note)["`])/
 
 // 下面每個函式回傳 [{ n: class 名稱, pos: 在原文裡的位置 }]。位置用來去重：同一處被好幾關抓到只算一次，
 // 所以「用處數」＝class 真的出現在 class 位置的次數（註解、一般字串、一般字眼都不算）
@@ -99,7 +101,7 @@ export function scanTextCounts(text, ext, opts = {}) {
   // role=status／alert／note 的元素：不管名字，掛的 class 都算（role 本身不是 class，不算次數）
   // 標籤比對要認得引號：屬性值裡的 > 不算標籤結束（例如 v-if="a > 1"）
   for (const t of text.matchAll(/<[A-Za-z][\w-]*\b(?:"[^"]*"|'[^']*'|[^<>"'])*>/g)) {
-    if (/\brole\s*=\s*["'](?:status|alert|note)["']/.test(t[0])) for (const x of attrClasses(t[0], t.index)) keepAny(x)
+    if (HINT_ROLE.test(t[0])) for (const x of attrClasses(t[0], t.index)) keepAny(x)
   }
   return done()
 }
@@ -218,6 +220,12 @@ export function evaluateMoves({ baseGolden, headGolden, baseUses, headUses, base
   }
   for (const v of Object.values(out)) v.sort()
   return out
+}
+
+export function withScanned(baseGolden, baseScan) {
+  const classes = { ...baseGolden.classes }
+  for (const [name, files] of baseScan.byFile) if (files.size) classes[name] = [...new Set([...(classes[name] ?? []), ...files.keys()])].sort()
+  return { ...baseGolden, classes }
 }
 
 export const PAIRED_NOTE = '窄版配對手機的同一個畫面，階段 5 手機退場時一對一搬家'
