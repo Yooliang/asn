@@ -221,7 +221,7 @@ test('守門：workflow 只用 pull_request 事件、只讀權限、不用任何
 
 test('中文檔名：取改動清單時保留原字，只改中文檔名文件的 PR 貼「免檢查表」能過', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'prck-'))
-  const g = (...a) => { const r = spawnSync('git', a, { cwd: dir, encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); return r.stdout }
+  const g = (...a) => { const r = spawnSync('git', ['-c', 'commit.gpgsign=false', ...a], { cwd: dir, encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); return r.stdout }
   try {
     g('init', '-q', '-b', 'main')
     g('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'base')

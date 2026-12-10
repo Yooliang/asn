@@ -204,7 +204,7 @@ const shotsDecisionAfter = (change, before = []) => {
     const repo = path.join(dir, 'repo')
     fs.mkdirSync(repo)
     const git = (...args) => {
-      const r = spawnSync('git', ['-c', 'user.email=t@example.com', '-c', 'user.name=t', ...args], { cwd: repo, encoding: 'utf8' })
+      const r = spawnSync('git', ['-c', 'user.email=t@example.com', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...args], { cwd: repo, encoding: 'utf8' })
       assert.equal(r.status, 0, `git ${args.join(' ')}：${r.stderr}`)
       return r.stdout.trim()
     }
@@ -264,6 +264,21 @@ test('#3259 畫面比對：把檔案從共用畫面路徑搬到外面也要跑�
 
 test('#3259 畫面比對：非英數檔名不會因為被引號跳脫而比不到', skipWithoutBash, () => {
   assert.equal(shotsDecision(['app/ui/畫面.mjs']), 'run=true')
+})
+
+test('#3280 畫面比對的臨時倉庫不吃本機的提交簽章設定', skipWithoutBash, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'shots-sign-'))
+  const before = process.env.GIT_CONFIG_GLOBAL
+  try {
+    const config = path.join(dir, 'gitconfig')
+    fs.writeFileSync(config, '[commit]\n\tgpgsign = true\n[gpg]\n\tprogram = asn-no-such-signer\n')
+    process.env.GIT_CONFIG_GLOBAL = config
+    assert.equal(shotsDecision(['app/ui/x.mjs']), 'run=true')
+  } finally {
+    if (before === undefined) delete process.env.GIT_CONFIG_GLOBAL
+    else process.env.GIT_CONFIG_GLOBAL = before
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
 })
 
 test('#3259 畫面比對：匯入推導吃得下多行、雙引號與只匯入副作用的寫法', () => {
