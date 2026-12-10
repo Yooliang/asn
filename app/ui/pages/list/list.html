@@ -21,7 +21,7 @@
 <script src="../../themes/skin-boot.js"></script>
 </head>
 <body>
-<div id="app" class="win" v-cloak @click="avMenu = false; closeChatTabMenu(); closeBuddyMenu(); closeLaunchPicker()">
+<div id="app" class="win" v-cloak>
   <input ref="avFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp" hidden @change="pickAvatar">
   <i class="rz" v-for="d in RESIZE_DIRS" :key="d" :class="'rz-' + d" @mousedown.left.prevent="resizeFrom(d)"></i>
   <header class="titlebar" data-tauri-drag-region>

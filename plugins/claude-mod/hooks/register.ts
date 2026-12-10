@@ -1,5 +1,5 @@
 import type { Register } from 'claude-code'
-import { bashTargets, buildSendArgv, guardBash, planAutoReply, resolveCli, startNotice, trackFromText, unwrapDelivery, unwrapForwarded, type StopLike } from './lib'
+import { bashTargets, buildSendArgv, guardBash, isForwarded, planAutoReply, resolveCli, resolveMailbox, startNotice, trackFromText, unwrapDelivery, unwrapForwarded, type StopLike } from './lib'
 import { createTurns, MISSED_BODY, remindText, type Mail } from './turns'
 import { ABANDONED_NOTE, createControl, POLL_MS } from './control'
 import { agentsWithin, createStatus, questionDetail, questionPrompt } from './status'
@@ -15,6 +15,22 @@ export const register: Register = (on, options) => {
   const turns = createTurns()
   let stopSeen: StopLike | undefined
   const cfg = () => ({ asnCliPath: str('asn_cli_path') })
+  let mailboxSeen: string | undefined
+  const mailbox = async (
+    named: () => Promise<(string | undefined)[]>,
+    cli: () => Promise<string | undefined>,
+    run: (argv: string[]) => Promise<{ exitCode: number; stdout: string }>,
+    log: (text: string) => void,
+  ) => {
+    mailboxSeen ??= await resolveMailbox(named, async () => {
+      const path = await cli()
+      if (!path) return undefined
+      const r = await run([path, 'send', '--whoami'])
+      return r.exitCode === 0 ? r.stdout : undefined
+    }).catch(() => undefined)
+    if (!mailboxSeen) log('asn 認不出收發室名稱，這封代送來信不自動回信')
+    return mailboxSeen
+  }
 
   on('tool.call', async ($, e, next) => {
     try {
@@ -33,13 +49,21 @@ export const register: Register = (on, options) => {
     return r
   }).catch(($, e, next) => next(e))
 
-  on('session.append', ($, e, next) => {
+  on('session.append', async ($, e, next) => {
     const { name: rowKind } = e.message
     const queued = rowKind === 'queued_command'
     if (e.agentId !== undefined || e.door === 'queue' || (!queued && e.door !== 'prompt')) return next(e)
     const blocks = e.message.content
     const text = blocks.map(b => (b.type === 'text' ? b.text : '')).join('\n')
-    const forwarded = queued ? unwrapForwarded(text) : undefined
+    const box = queued && isForwarded(text)
+      ? await mailbox(
+          async () => [await $.env.get('ASN_MAILBOX_NAME'), await $.env.get('IRORI_MAILBOX_NAME')],
+          async () => (await resolveCli(cfg(), () => $.env.get('LOCALAPPDATA'), p => $.fs.stat(p) as never)).asnCliPath,
+          argv => $.process.run(argv, { timeoutMs: 15000 }),
+          t => $.ui.log(t),
+        )
+      : undefined
+    const forwarded = queued ? unwrapForwarded(text, box) : undefined
     const note = turns.appended(text, queued, forwarded === undefined ? undefined : trackFromText(forwarded, ''))
     const last = blocks.map(b => b.type).lastIndexOf('text')
     if (!note || last < 0) return next(e)
@@ -113,10 +137,18 @@ export const register: Register = (on, options) => {
   }).catch(($, e, next) => (next.called ? next(e) : { deny: 'asn 寄信守門發生內部錯誤' }))
 
   // ───── 視窗狀態檔（只看主迴圈 e.agentId === undefined；全部純觀察、一律 next(e)）─────
-  on('turn.start', ($, e, next) => {
+  on('turn.start', async ($, e, next) => {
     if (e.agentId === undefined) {
       stopSeen = undefined
-      turns.start(e.turnId, e.text, trackFromText(unwrapDelivery(e.text), e.turnId))
+      const box = isForwarded(e.text)
+        ? await mailbox(
+            async () => [await $.env.get('ASN_MAILBOX_NAME'), await $.env.get('IRORI_MAILBOX_NAME')],
+            async () => (await resolveCli(cfg(), () => $.env.get('LOCALAPPDATA'), p => $.fs.stat(p) as never)).asnCliPath,
+            argv => $.process.run(argv, { timeoutMs: 15000 }),
+            t => $.ui.log(t),
+          )
+        : undefined
+      turns.start(e.turnId, e.text, trackFromText(unwrapDelivery(e.text, box), e.turnId))
     }
     if (e.agentId === undefined) st.turnStart({ home: async () => (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')), read: p => $.fs.read(p), write: (p, t) => $.fs.write(p, t), sid: () => $.session.id(), log: t => $.ui.log(t), root: $.plugin.root, model: () => $.session.model(), usage: () => $.session.usage() }, e.turnId)
     return next(e)

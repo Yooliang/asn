@@ -372,9 +372,9 @@ test('手機群組對話：讀走節點金鑰、發言走要本人簽章的專�
   assert.doesNotMatch(post, /\.api\(/, '發言不能繞過簽章直接打後台')
   const relay = srcModule('relay.rs')
   assert.match(/pub async fn room_post_signed[\s\S]*?\n    \}/.exec(relay)[0], /ok_or_else\(\|\| crate::err_code::signed_out\(/, '沒憑證在打後台之前就回錯')
-  // 群組的讀寫經 lib/rooms/room-hub.mjs（電腦版共用）；手機在建立時指定自己的兩個指令名
   const js = jsSource('ui/pages/m/m.js'), hub = read('ui', 'lib', 'rooms/room-hub.mjs')
-  assert.match(js, /readCmd: 'android_room_read'/); assert.match(js, /postCmd: 'android_room_post'/)
+  assert.match(js, /rooms: mobileRooms \} = transportsFor\(capsAndroid\)/); assert.match(js, /createRoomHub\(\{[^\n]*roomApi: mobileRooms/)
+  assert.match(read('ui', 'lib', 'core/tauri.mjs'), /mobileRoomApi = makeRoomApi\(invoke, \{ readCmd: 'android_room_read', postCmd: 'android_room_post' \}\)/)
   assert.doesNotMatch(js, /invoke\('relay_send'[^\n]*room/i, '群組發言不經一般寄信')
   const html = read('ui', 'pages/m/m.html'), css = read('ui', 'themes/base/mobile.css')
 })

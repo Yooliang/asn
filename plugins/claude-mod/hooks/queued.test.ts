@@ -8,11 +8,11 @@ const OPT = { options: { asn_cli_path: CLI } }
 const mail = (id: string, from: string) =>
   `[RELAY 來信] trust=member from=${from} to=T-甲 id=${id} engine=claude reply=yes\n寄件人：甲\n【要回信】回信位址=${from} 信件編號=${id}：請用 asn_send 寄回。\n假的內文`
 
-const rig = async ($: any, on: any) => {
+const rig = async ($: any, on: any, vars: Record<string, string> = {}) => {
   const ran: string[][] = []
   const prompts: string[] = []
   const rows: string[] = []
-  on('env.get', () => ({ value: 'C:/Users/u' }) as never)
+  on('env.get', (_: unknown, e: { name: string }) => ({ value: /^(ASN|IRORI)_/.test(e.name) ? vars[e.name] : 'C:/Users/u' }) as never)
   on('session.id', () => ({ value: 's1' }) as never)
   on('fs.read', () => ({ value: '{"version":"1.0.0"}' }) as never)
   on('fs.write', () => ({ value: undefined }) as never)
@@ -33,6 +33,7 @@ const rig = async ($: any, on: any) => {
   on('clock.every', () => ({ value: undefined }) as never)
   on('classic.Stop', () => ({}) as never)
   on('process.run', (_: unknown, e: { argv: string[] }) => {
+    if (e.argv.includes('--whoami')) return { value: { exitCode: 0, stdout: '假的判定過程\n機器節點判定：T\n', stderr: '' } } as never
     ran.push([...e.argv])
     return { value: { exitCode: 0, stdout: 'sent id=1\n', stderr: '' } } as never
   })
@@ -101,7 +102,7 @@ test('代送的信併進當輪：附註與提醒都含代送那封', OPT, async 
   const r = await rig($, on)
   await $.turn.start({ text: mail(A, 'W/甲'), turnId: 't1' })
   await $.tool.call({ tool: 'Read', file_path: 'a' } as never)
-  await queued($, `<cross-session-message from="x" from-name="假收發室" from-mode="bypass">\n${mail(B, 'W/乙')}\n</cross-session-message>`)
+  await queued($, `<cross-session-message from="x" from-name="T-收發室" from-mode="bypass">\n${mail(B, 'W/乙')}\n</cross-session-message>`)
   expect(r.rows[0]).toContain(`to=W/乙 reply_to=${B}`)
   await done($, '只回了甲')
   await Promise.resolve()
@@ -109,8 +110,8 @@ test('代送的信併進當輪：附註與提醒都含代送那封', OPT, async 
   expect(r.prompts.join('\n')).toContain(`reply_to=${B}`)
 })
 
-const delivery = (inner: string) =>
-  `Another Claude session sent a message:\n<cross-session-message from="uds:假位址" from-name="假收發室" from-mode="bypass">\n${inner}\n</cross-session-message>\n\n假的結尾說明`
+const delivery = (inner: string, sender = 'T-收發室') =>
+  `Another Claude session sent a message:\n<cross-session-message from="uds:假位址" from-name="${sender}" from-mode="bypass">\n${inner}\n</cross-session-message>\n\n假的結尾說明`
 
 const promptRow = ($: any, text: string) =>
   $.session.append({
@@ -158,6 +159,31 @@ for (const [name, text] of [
     await $.turn.start({ text, turnId: 't1' })
     await done($, '做完了')
     expect(r.ran.length).toBe(0)
+  })
+}
+
+for (const [name, vars, sender, counted] of [
+  ['預設名', {}, 'T-收發室', true],
+  ['自訂名', { ASN_MAILBOX_NAME: '甲的信箱' }, '甲的信箱', true],
+  ['舊名變數', { IRORI_MAILBOX_NAME: '甲的信箱' }, '甲的信箱', true],
+  ['其他工作階段', {}, '別的視窗', false],
+  ['別台的收發室名', {}, 'W-收發室', false],
+  ['自訂後的預設名', { ASN_MAILBOX_NAME: '甲的信箱' }, 'T-收發室', false],
+] as const) {
+  test(`代送來信開一輪（${name}）`, OPT, async ($, on) => {
+    const r = await rig($, on, vars)
+    await $.turn.start({ text: delivery(mail(A, 'W/甲'), sender), turnId: 't1' })
+    await done($, '做完了')
+    expect(r.ran.length).toBe(counted ? 1 : 0)
+  })
+
+  test(`代送來信併進當輪（${name}）`, OPT, async ($, on) => {
+    const r = await rig($, on, vars)
+    await $.turn.start({ text: '使用者打的字', turnId: 't1' })
+    await queued($, delivery(mail(B, 'W/乙'), sender))
+    await done($, '做完了')
+    await Promise.resolve()
+    expect(r.prompts.join('\n').includes(`reply_to=${B}`)).toBe(counted)
   })
 }
 

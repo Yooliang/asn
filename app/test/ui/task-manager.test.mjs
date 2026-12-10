@@ -479,6 +479,14 @@ test('#1909 運行位置欄：三種值各自的字、缺欄位落「不明」�
   assert.equal(COLUMNS[7], '運行位置')
 })
 
+test('#3335 程序列是 ASN 開的就不寫「自己開的」、不給納入管理；自己開的與舊版後端照舊', () => {
+  const c = ctx([friend()])
+  const view = by_asn => viewRow(row({ kind: 'process', name: 'codex', engine: 'codex', by_asn, term: 'mux', session_id: null }), NOW, c)
+  const asn = view(true)
+  assert.deepEqual([asn.source, asn.why, asn.canStop, asn.canAdopt], ['終端服務', '這個程式不能從這裡停止', false, false])
+  for (const v of [view(false), view(null)]) assert.deepEqual([v.source, v.why, v.canStop, v.canAdopt], ['自己開的終端', '這是你自己開的程式，不能從這裡停止', false, true])
+})
+
 test('#1909 運行位置：黃標籤只在「運行位置」那一行，其餘不加料（#1860 F 樹狀後每個節點一處）', () => {
   const here = path.dirname(fileURLToPath(import.meta.url))
   const view = fs.readFileSync(path.join(here, '../../ui/lib/tasks/task-tree-view.mjs'), 'utf8')

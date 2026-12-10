@@ -9,7 +9,8 @@ import { capsAndroid } from '../../ui/shells/caps-android.mjs'
 import { capsDesktop } from '../../ui/shells/caps-desktop.mjs'
 import { capsWeb } from '../../ui/shells/caps-web.mjs'
 import { DEFAULT_IMPLS, DESKTOP_ONLY_METHODS, TRANSPORT_METHODS,missingMethods, transportKindOf, transportsFor } from '../../ui/shells/transports.mjs'
-import { makeMobileRemoteInputApi, makeMobileRemoteViewApi } from '../../ui/lib/mobile/mobile-remote-view.mjs'
+import { createRoomHub } from '../../ui/lib/rooms/room-hub.mjs'
+import { makeMobileRemoteInputApi,makeMobileRemoteViewApi } from '../../ui/lib/mobile/mobile-remote-view.mjs'
 
 const read = rel => fs.readFileSync(fileURLToPath(new URL(`../../ui/${rel}`, import.meta.url)), 'utf8')
 
@@ -206,6 +207,24 @@ test('ops-transport 在手機能力表下載得起來：電腦專屬匯出是 un
   assert.equal(phone.siteApi, DEFAULT_IMPLS.phone.site)
   assert.equal(load(capsDesktop).localTermApi, DEFAULT_IMPLS.desktop.relay)
   assert.match(read('pages/list/ads-terms.mjs'), /partnerNoticeApi\?\.autoResumeStatus/, '載入時就讀的那一處，手機上不能炸')
+})
+
+test('rooms：兩邊都有；清單與傳附件同指令，讀與發言手機走 android_room_*，參數相同', async () => {
+  const both = await sendBoth(phoneImpls(), async t => {
+    await t.rooms.rooms(); await t.rooms.read({ room: 'g1', since: 0 }); await t.rooms.post({ room: 'g1', body: 'hi' }); await t.rooms.attach({ name: 'f' })
+  })
+  assert.deepEqual(both.desktop.map(c => c[0]), ['relay_rooms', 'relay_room_read', 'relay_room_post', 'relay_send_attachment'])
+  assert.deepEqual(both.phone.map(c => c[0]), ['relay_rooms', 'android_room_read', 'android_room_post', 'relay_send_attachment'])
+  assert.deepEqual(both.phone.map(c => c[1]), both.desktop.map(c => c[1]))
+  assert.ok(missingMethods({ ...DEFAULT_IMPLS.phone, rooms: {} }).includes('rooms.post'))
+})
+
+test('群組 hub 給了 roomApi 就走它，沒給照舊用 invoke 建', async () => {
+  const seen = []
+  const quiet = { groupApi: {}, selfNode: 'T', windowName: 'w' }
+  await createRoomHub({ ...quiet, invoke: async c => { seen.push(`invoke:${c}`); return { rooms: [], signed: true } }, roomApi: { rooms: async () => { seen.push('roomApi'); return { rooms: [], signed: true } } } }).refresh()
+  await createRoomHub({ ...quiet, invoke: async c => { seen.push(`invoke:${c}`); return { rooms: [], signed: true } } }).refresh()
+  assert.deepEqual(seen, ['roomApi', 'invoke:relay_rooms'])
 })
 
 test('手機本人確認沒過就什麼都不送（取消與沒設鎖）', async () => {
