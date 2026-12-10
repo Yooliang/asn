@@ -1223,7 +1223,6 @@
    "reveals": [
     "button|‹#1",
     "button|工作管理員#1",
-    "checkbox|讀 Grok 額度#1",
     "checkbox|允許別台設備替這台切換帳號#1",
     "button|改名#1"
    ],
