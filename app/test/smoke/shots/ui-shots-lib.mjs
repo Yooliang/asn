@@ -320,21 +320,26 @@ const pct = r => `${(r * 100).toFixed(3)}%`
 export const rowStatus = (row, { pixelTolerance = DEFAULT_PIXEL_TOLERANCE } = {}) => {
   if (row.error) return 'error'
   if (row.blank) return 'blank'
-  if (row.structDiff > 0) return 'diff'
-  if (row.pixel && (row.pixel.sizeMismatch || row.pixel.ratio > pixelTolerance)) return 'diff'
-  return 'ok'
+  const differs = row.structDiff > 0 || Boolean(row.pixel && (row.pixel.sizeMismatch || row.pixel.ratio > pixelTolerance))
+  if (row.intended) return differs ? 'intended' : 'unused'
+  return differs ? 'diff' : 'ok'
 }
+export const isPassing = status => status === 'ok' || status === 'intended'
 // rows：[{ name, page, width, skin, structDiff, pixel, error?, blank?, note? }]；回傳 markdown
-export const formatReport = ({ rows, meta = {}, cjk = null, coverageMissing = [], opts = {} }) => {
+export const formatReport = ({ rows, meta = {}, cjk = null, coverageMissing = [], opts = {}, intended = null }) => {
   const tol = opts.pixelTolerance ?? DEFAULT_PIXEL_TOLERANCE
   const status = rows.map(r => rowStatus(r, { pixelTolerance: tol }))
-  const bad = status.filter(s => s !== 'ok').length
+  const bad = status.filter(s => !isPassing(s)).length
   const cell = (s, n) => String(s).replace(/\|/g, '\\|').replace(/\r?\n/g, ' ').slice(0, n)
   const L = []
   L.push('# 畫面截圖比對報告', '')
   const broken = toolBroken({ rows, meta, cjk })
   if (cjk && !cjk.ok && !cjk.missing) L.push(`> **🔴 警告：中文字沒有確實畫出來。** ${cjk.why}。截圖會「一致地」全是方框，比對結果不可信。`, '')
   if (broken) L.push(`> **🔴 比對工具自己壞了，下面的結果不能當成「沒有差異」：** ${broken}`, '')
+  if (intended?.problems.length) L.push(`> **🔴 「故意的差異」清單有問題：** ${intended.problems.join('；')}`, '')
+  const allowed = rows.filter((_, i) => status[i] === 'intended')
+  if (allowed.length) L.push(`> 故意的差異（已指名、放行）${allowed.length} 個：${allowed.map(r => `${r.name}（${r.intended}：${cell(intended?.names.get(r.name)?.reason ?? '', 200)}）`).join('；')}`, '')
+  if (status.includes('diff')) L.push('> 故意改畫面的話：新增 `app/test/golden/shots-intended/<單號>.json`，內容 `{"reason":"為什麼改","scenarios":["情境全名"]}`；只有這張 PR 新增的檔算數。', '')
   if (meta.skipped) L.push(`> 已略過：${meta.skipped}`, '')
   if (meta.excluded?.length) L.push(`> 已知不穩定、預設排除的情境：${meta.excluded.map(([n, why]) => `${n}（${why}）`).join('；')}`, '')
   if (coverageMissing.length) L.push(`> 警告：情境集合缺少 ${coverageMissing.join('、')}`, '')
@@ -349,7 +354,7 @@ export const formatReport = ({ rows, meta = {}, cjk = null, coverageMissing = []
   rows.forEach((r, i) => {
     const s = status[i]
     const px = r.pixel ? (r.pixel.sizeMismatch ? '尺寸不同' : pct(r.pixel.ratio)) : '—'
-    const res = s === 'ok' ? '通過' : s === 'diff' ? '**有差異**' : s === 'blank' ? '**單色（空白頁？）**' : `**錯誤**：${cell(r.error, 200)}`
+    const res = s === 'ok' ? '通過' : s === 'diff' ? '**有差異**' : s === 'intended' ? '故意的差異' : s === 'unused' ? '**列了但沒有差異**' : s === 'blank' ? '**單色（空白頁？）**' : `**錯誤**：${cell(r.error, 200)}`
     L.push(`| ${r.name} | ${r.page} | ${r.width} | ${r.skin} | ${r.structDiff ?? '—'} | ${px} | ${res}${r.note ? `（${cell(r.note, 160)}）` : ''} |`)
   })
   L.push('')
@@ -364,5 +369,5 @@ export const toolBroken = ({ rows = [], meta = {}, cjk = null } = {}) => {
   return ''
 }
 // 是否該判失敗（--strict）：有任何非通過的情境、中文字檢查失敗、或情境數量對不上
-export const strictFailed = ({ rows, cjk, opts = {}, countMismatch = false }) =>
-  !!(countMismatch || (cjk && !cjk.ok) || rows.some(r => rowStatus(r, { pixelTolerance: opts.pixelTolerance }) !== 'ok'))
+export const strictFailed = ({ rows, cjk, opts = {}, countMismatch = false, intended = null }) =>
+  !!(countMismatch || (cjk && !cjk.ok) || intended?.problems.length || rows.some(r => !isPassing(rowStatus(r, { pixelTolerance: opts.pixelTolerance }))))
