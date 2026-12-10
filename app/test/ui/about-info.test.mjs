@@ -41,7 +41,7 @@ test('電腦、手機都讀同一份（不各寫一次）', () => {
 
 test('使用指引、版本紀錄：開 App 內的頁，不開外部瀏覽器', () => {
   assert.match(read('../../ui/lib/settings/settings-panel.mjs'), /act\('open-update'\)[\s\S]*act\('open-guide'\)/)
-  assert.match(read('../../ui/pages/list/list.js'), /case 'open-guide': await openPanel\('guide'/)
-  assert.match(read('../../ui/pages/list/list.js'), /case 'open-update': await openPanel\('setting', 'update'\)/, '電腦：切到設定的更新類')
+  assert.match(read('../../ui/pages/list/list.js'), /case 'open-guide': await narrowGoto\.panel\('guide'/)
+  assert.match(read('../../ui/pages/list/list.js'), /case 'open-update': await narrowGoto\.panel\('setting', 'update'\)/, '電腦：切到設定的更新類（寬版右邊、窄版名單欄）')
   assert.match(read('../../ui/parts/about-panel.mjs'), /@click="pick\(l\)"/)
 })
