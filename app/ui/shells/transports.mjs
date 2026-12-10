@@ -18,7 +18,9 @@ export const TRANSPORT_METHODS = Object.freeze({
 })
 
 export const DESKTOP_ONLY_METHODS = Object.freeze({
-  launchSetup: ['cliDetect', 'cliStatus', 'cliInstall', 'launchPrefsGet', 'launchPrefsSet', 'launchCwdCandidates', 'launchCwdBrowse', 'launchCwdRemove'],
+  launchSetup: ['cliDetect', 'cliStatus', 'cliInstall', 'launchPrefsGet', 'launchPrefsSet', 'launchCwdCandidates', 'launchCwdBrowse', 'launchCwdRemove', 'partnerLaunchLocal'],
+  localTerm: ['termAnswer', 'termSend', 'termRead', 'termStop', 'termAdopt', 'termAdoptCandidates', 'termAdoptUnlock'],
+  partnerNotice: ['partnerNotices', 'partnerPermissionPrompt', 'partnerPermissionChoose', 'partnerPermissionAnswer', 'autoResumeStatus'],
 })
 
 /**
@@ -26,7 +28,7 @@ export const DESKTOP_ONLY_METHODS = Object.freeze({
  * 方法名與送出的指令一致。web 先留空：階段 6（#1751）才補。
  */
 export const DEFAULT_IMPLS = Object.freeze({
-  desktop: Object.freeze({ relay: desktopRelay, remoteView: remoteViewApi, remoteInput: remoteInputApi, partnerOps: desktopRelay, launch: desktopRelay, models: desktopRelay, site: siteApi, desktopOnly: Object.freeze({ launchSetup: desktopRelay }) }),
+  desktop: Object.freeze({ relay: desktopRelay, remoteView: remoteViewApi, remoteInput: remoteInputApi, partnerOps: desktopRelay, launch: desktopRelay, models: desktopRelay, site: siteApi, desktopOnly: Object.freeze({ launchSetup: desktopRelay, localTerm: desktopRelay, partnerNotice: desktopRelay }) }),
   phone: Object.freeze({ relay: mobileRelayApi, remoteView: mobileRemoteViewApi, remoteInput: mobileRemoteInputApi, partnerOps: mobileOpsApi, launch: mobileLaunchApi, models: mobileModelsApi, site: siteApi }),
   web: null,
 })

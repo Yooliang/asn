@@ -125,8 +125,8 @@ const count = (text, needle) => text.split(needle).length - 1
 
 test('接線：term_answer 只在 termConfirm 裡呼叫一次；termConfirm 只有「送出」按鈕觸發，且要先選了選項', () => {
   const js = jsSource('ui/pages/list/list.js'), html = readUi('pages/list/list.html')
-  assert.equal(count(js, 'transport.termAnswer('), 1, '整支 list.js 只能有一處呼叫 termAnswer')
-  const at = js.indexOf('transport.termAnswer(')
+  assert.equal(count(js, 'localTermApi.termAnswer('), 1, '整支 list.js 只能有一處呼叫 termAnswer')
+  const at = js.indexOf('localTermApi.termAnswer(')
   const fnStart = js.lastIndexOf('async function termConfirm', at)
   assert.ok(fnStart > 0 && js.indexOf('\n}\n', fnStart) > at, '那一處在 termConfirm 裡')
   assert.ok(js.slice(fnStart, at).includes('answerRequest('), '送出前先過 answerRequest（選項必須真的在提示裡）')
@@ -202,8 +202,8 @@ test('送字請求：只有編號、文字、是否換行三個欄位；草稿�
 
 test('接線：term_send 只在 termSendConfirm 裡呼叫一次；只有「確認送出」按鈕觸發；「送出」只跳確認框，不送', () => {
   const js = jsSource('ui/pages/list/list.js'), html = readUi('pages/list/list.html'), tauri = readUi('lib/core/tauri.mjs')
-  assert.equal(count(js, 'transport.termSend('), 1, '整支 list.js 只能有一處呼叫 termSend')
-  const at = js.indexOf('transport.termSend(')
+  assert.equal(count(js, 'localTermApi.termSend('), 1, '整支 list.js 只能有一處呼叫 termSend')
+  const at = js.indexOf('localTermApi.termSend(')
   const fnStart = js.lastIndexOf('async function termSendConfirm', at)
   assert.ok(fnStart > 0 && js.indexOf('\n}\n', fnStart) > at, '那一處在 termSendConfirm 裡')
   assert.ok(js.slice(fnStart, at).includes('sendRequest('), '送出前先過 sendRequest（草稿要合格）')
@@ -226,8 +226,8 @@ test('接線：term_send 只在 termSendConfirm 裡呼叫一次；只有「確�
   assert.ok(js.slice(js.indexOf('function termsClose'), js.indexOf('function termSendOpen')).includes('termSendWithdraw()'), '關整個面板也撤回')
   // 手機已處理後不能再送一次（#334 審查）：phone 狀態下 termSend 前要先查 term_remote_pending；忙碌也擋
   const conf = js.slice(js.indexOf('async function termSendConfirm'), js.indexOf('// ---------- 終端放進名單'))
-  assert.ok(conf.indexOf('termPhonePending(') > 0 && conf.indexOf('termPhonePending(') < conf.indexOf('transport.termSend('), '送字前先查手機那筆還在不在')
-  assert.ok(conf.includes("composerView(termSendRow.value).mode !== 'ready'") && conf.indexOf("composerView(termSendRow.value).mode") < conf.indexOf('transport.termSend('), '送字前再擋一次忙碌')
+  assert.ok(conf.indexOf('termPhonePending(') > 0 && conf.indexOf('termPhonePending(') < conf.indexOf('localTermApi.termSend('), '送字前先查手機那筆還在不在')
+  assert.ok(conf.includes("composerView(termSendRow.value).mode !== 'ready'") && conf.indexOf("composerView(termSendRow.value).mode") < conf.indexOf('localTermApi.termSend('), '送字前再擋一次忙碌')
   assert.ok(js.includes('p?.termId === id'), 'PendingView 欄位是 camelCase（termId）')
   const ph = js.slice(js.indexOf('function termSendPhone'), js.indexOf('async function termPhonePending'))
   assert.ok(ph.includes('termRemoteApi.withdraw('), '傳手機途中取消：回來後再撤一次')
@@ -313,8 +313,8 @@ test('清單：接手窗格的「已允許」照 term_list 的 answer_unlocked�
 
 test('接線：term_adopt_unlock 只在 adoptUnlockConfirm 裡呼叫一次、只有「允許」按鈕觸發（先跳確認）；term_adopt 只在 adoptDo；寫入開關預設關', () => {
   const js = jsSource('ui/pages/list/list.js'), html = readUi('pages/list/list.html'), tauri = readUi('lib/core/tauri.mjs')
-  assert.equal(count(js, 'transport.termAdoptUnlock('), 1)
-  const at = js.indexOf('transport.termAdoptUnlock(')
+  assert.equal(count(js, 'localTermApi.termAdoptUnlock('), 1)
+  const at = js.indexOf('localTermApi.termAdoptUnlock(')
   const fnStart = js.lastIndexOf('async function adoptUnlockConfirm', at)
   assert.ok(fnStart > 0 && js.indexOf('\n}\n', fnStart) > at, '那一處在 adoptUnlockConfirm 裡')
   assert.ok(js.slice(fnStart, at).includes('unlockRequest('), '送出前先過 unlockRequest')
@@ -322,8 +322,8 @@ test('接線：term_adopt_unlock 只在 adoptUnlockConfirm 裡呼叫一次、只
   assert.equal((html.match(/adoptUnlockAsk\(r, /g) ?? []).length, 2, '兩個「允許…」按鈕都只是開確認框')
   const ask = js.slice(js.indexOf('function adoptUnlockAsk'), js.indexOf('function adoptUnlockCancel'))
   assert.ok(!ask.includes('termAdoptUnlock'), 'adoptUnlockAsk 不解鎖')
-  assert.equal(count(js, 'transport.termAdopt('), 1)
-  assert.ok(js.slice(js.lastIndexOf('async function adoptDo', js.indexOf('transport.termAdopt(')), js.indexOf('transport.termAdopt(')).includes('adoptRequest('))
+  assert.equal(count(js, 'localTermApi.termAdopt('), 1)
+  assert.ok(js.slice(js.lastIndexOf('async function adoptDo', js.indexOf('localTermApi.termAdopt(')), js.indexOf('localTermApi.termAdopt(')).includes('adoptRequest('))
   assert.ok(!/adopt\.unlocked|unlocked: \{\}/.test(js + html), '「已允許」不在畫面自己記（#317 起讀 term_list）')
   assert.equal((html.match(/v-if="!r\.answerUnlocked"/g) ?? []).length, 1); assert.equal((html.match(/v-if="!r\.sendUnlocked"/g) ?? []).length, 1)
   const confirmFn = js.slice(js.indexOf('async function adoptUnlockConfirm')).split('\n}\n')[0]
