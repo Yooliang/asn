@@ -17,7 +17,7 @@ const W = (node, agent, extra = {}) => ({ id: fid(node, agent), node, partnerId:
 // 程式掃描出來的條目本來就沒有夥伴代號，鍵是「節點/proc:程序編號」
 const GROK = (extra = {}) => ({ id: 'H/proc:65324', node: 'H', agent: 'grok #65324（前景）', nick: 'grok #65324（前景）', status: 'busy', engine: 'grok', entryKind: 'process', receivable: false, device: '設備H', ...extra })
 
-test('接手：前景 grok 程序條目的「換班接手」位置變成可用的「接手」，其餘項目仍反灰（自己開的，只能顯示）', async () => {
+test('接手：前景 grok 程序條目的「換班接手」位置變成可用的「接手」，其餘項目仍反灰（只能顯示）', async () => {
   const { isGrokAdoptable, ADOPT_LABEL } = await import('../../ui/lib/partner/partner-ops.mjs')
   assert.equal(ADOPT_LABEL, '接手')
   assert.equal(isGrokAdoptable(GROK()), true)
@@ -25,7 +25,7 @@ test('接手：前景 grok 程序條目的「換班接手」位置變成可用�
   assert.deepEqual(items.map(i => i.key), MENU_KEYS, '項目固定不變')
   const h = items.find(i => i.key === 'handover')
   assert.deepEqual([h.label, h.ok, h.reason], ['接手', true, ''])
-  assert.ok(items.filter(i => i.key !== 'handover').every(i => !i.ok && /自己開的 grok/.test(i.reason)), '其餘仍是僅顯示的說明')
+  assert.ok(items.filter(i => i.key !== 'handover').every(i => !i.ok && i.reason === '只能顯示，不能管理'), '其餘仍是僅顯示的說明')
 })
 
 test('接手：背景 grok、其他引擎的程序條目、沒登入、電腦沒開放遠端管理時都不能用，並說明原因', async () => {
