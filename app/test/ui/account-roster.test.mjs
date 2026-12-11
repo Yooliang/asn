@@ -428,7 +428,7 @@ test('接線：電腦打開「設備」或「帳號」讀一次、開著時跟 5
   assert.match(m, /void loadRoster\(\)/)
   assert.match(m, /fetchRoster\(acctTransport\.acctRoster, undefined, acctRoster\.value\)/, '手機讀不到也沿用上一次讀成功的')
   assert.match(read('ui/lib/account/claude-accounts.mjs'), /fetchRoster\(\(\) => api\.roster\(\), undefined, s\.roster\)/)
-  assert.match(read('ui/lib/core/tauri.mjs'), /roster: \(\) => call\('acct_roster'\)/)
+  assert.match(read('ui/lib/core/tauri.mjs'), /roster = 'acct_roster'[\s\S]*?roster: \(\) => call\(roster\)/)
   assert.match(m, /ROSTER_POLL_MS\)/)
   assert.match(m, /roster: acctRoster\.value/)
   const polls = list.split('\n').filter(l => l.includes('setInterval') && l.includes('refreshRoster'))
