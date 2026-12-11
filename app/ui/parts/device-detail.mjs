@@ -10,18 +10,19 @@
 // 沿用原本的 class。輸入框的值用 v-model（更新事件 update:*），checkbox 沿用原本的 :checked 寫法。
 import { AsnButton, AsnActions, AsnConfirm, AsnHelp } from '../lib/core/ui-kit.mjs'
 import { DeviceIdentity, IDENTITY_TEXT } from '../lib/device/device-identity.mjs'
-import { TEXT as KNOWN } from '../lib/device/known-peers.mjs'
 import { ACTION_TEXT, DETAIL_BUDDIES_SHOWN, DEVICE_DETAIL_TEXT, DEVICE_TEXT, canRemoveRow, canShowBackRow } from '../lib/device/device-order.mjs'
 import { NAME_MAX, deviceNameError } from '../lib/device/device-known.mjs'
 import { REPLACE_TEXT } from '../lib/device/device-replace.mjs'
 import { useStack } from './layout.mjs'
 import { AsnDeviceAuth, AsnDeviceTabs, showsAuth } from './device-auth.mjs'
+import { AsnDeviceBuddy } from './device-buddy.mjs'
+import { AsnDeviceDesk } from './device-desk.mjs'
 
 export const DEVICE_DETAIL_LAYOUTS = Object.freeze(['split', 'stack'])
 
 export const AsnDeviceDetail = {
   name: 'AsnDeviceDetail',
-  components: { AsnButton, AsnActions, AsnConfirm, AsnHelp, DeviceIdentity, AsnDeviceAuth, AsnDeviceTabs },
+  components: { AsnButton, AsnActions, AsnConfirm, AsnHelp, DeviceIdentity, AsnDeviceAuth, AsnDeviceTabs, AsnDeviceBuddy, AsnDeviceDesk },
   props: {
     dev: { type: Object, required: true },                                     // 這台設備（device-state 算出來的一列：key、label、identity、self、online、hidden、phone、kind、reportNote…；手機另有 platform、cloud、asnVersion、buddies，見 mobile-acct.mjs 的 acctDeviceTree）
     layout: { type: String, default: 'split' },                                // split＝電腦、stack＝手機（填別的值一律當 split）
@@ -32,8 +33,10 @@ export const AsnDeviceDetail = {
     quotaText: { type: Object, default: () => ({}) },                          // 電腦：額度讀取器的字（lib/account/quota-readers.mjs 的 QUOTA_TEXT，殼傳進來，元件不自己 import 後台）
     accounts: { type: Object, default: null },                                 // 電腦：st.accounts（允許別台設備替這台切換帳號）
     guided: { type: Boolean, default: false },                                 // 手機：新電腦引導卡正在顯示
-    asnUpdate: { type: Object, default: null },                                // 手機：版本下面那一行與「更新」鈕（殼算，見 pages/m/use-device-update.mjs）；null＝只寫版本
+    asnUpdate: { type: Object, default: null },                                // 版本下面那一行與「更新」鈕（殼算，見 lib/update/device-update.mjs）；null＝只寫版本
+    avatarOf: { type: Function, default: null },                               // 夥伴列的頭像網址（殼給：一位夥伴 → 網址）；沒給就畫預設頭像
     pane: { type: String, default: '' },
+    extraTabs: { type: Boolean, default: false },
     askRemove: { type: Boolean, default: false },                              // 電腦：永久移除的二次確認正在顯示
     renaming: { type: Boolean, default: false },                               // 改名輸入框正在顯示
     nameModel: { type: String, default: '' },                                  // 改名輸入框的字（v-model:name-model）
@@ -49,7 +52,7 @@ export const AsnDeviceDetail = {
     mmEmailModel: { type: String, default: '' },                               // 電腦：MiniMax 信箱輸入（v-model:mm-email-model）
     mmKeyModel: { type: String, default: '' },                                 // 電腦：MiniMax 金鑰輸入（v-model:mm-key-model）；送出就清空，不進設定頁快照
   },
-  emits: ['back', 'act', 'pane', 'rename-start', 'rename-save', 'rename-cancel', 'show-back', 'remove-ask', 'remove-yes', 'remove-no', 'mm-add', 'asn-update', 'update:nameModel', 'update:mmOpenModel', 'update:mmEmailModel', 'update:mmKeyModel'],
+  emits: ['back', 'act', 'pane', 'rename-start', 'rename-save', 'rename-cancel', 'show-back', 'remove-ask', 'remove-yes', 'remove-no', 'mm-add', 'asn-update', 'buddy', 'update:nameModel', 'update:mmOpenModel', 'update:mmEmailModel', 'update:mmKeyModel'],
   setup(props, { emit }) {
     const { computed, ref, watch } = globalThis.Vue
     const stack = useStack(props)
@@ -58,7 +61,6 @@ export const AsnDeviceDetail = {
     const mmOpen = computed({ get: () => props.mmOpenModel, set: v => emit('update:mmOpenModel', v) })
     const mmEmail = computed({ get: () => props.mmEmailModel, set: v => emit('update:mmEmailModel', v) })
     const mmKey = computed({ get: () => props.mmKeyModel, set: v => emit('update:mmKeyModel', v) })
-    const QUOTA_TEXT = computed(() => props.quotaText)
     const curCanRemove = computed(() => canRemoveRow(props.dev))
     const curCanShowBack = computed(() => canShowBackRow(props.dev))
     const dnBad = computed(() => deviceNameError(props.nameModel))
@@ -73,7 +75,7 @@ export const AsnDeviceDetail = {
     const pick = v => { picked.value = v; emit('pane', v) }
     watch(() => props.dev.key, () => { allShown.value = false; picked.value = 'info' })
     const shownBuddies = computed(() => (allShown.value ? props.dev.buddies ?? [] : (props.dev.buddies ?? []).slice(0, DETAIL_BUDDIES_SHOWN)))
-    return { stack, act, renameText, mmOpen, mmEmail, mmKey, QUOTA_TEXT, curCanRemove, curCanShowBack, dnBad, asnShown, buddiesShown, fingerShown, allShown, shownBuddies, authShown, current, pick, BUDDIES_SHOWN: DETAIL_BUDDIES_SHOWN, KNOWN, IDENTITY_TEXT, ACTION_TEXT, DEVICE_DETAIL_TEXT, DEVICE_TEXT, NAME_MAX, deviceNameError }
+    return { stack, act, renameText, mmOpen, mmEmail, mmKey, curCanRemove, curCanShowBack, dnBad, asnShown, buddiesShown, fingerShown, allShown, shownBuddies, authShown, current, pick, BUDDIES_SHOWN: DETAIL_BUDDIES_SHOWN, IDENTITY_TEXT, ACTION_TEXT, DEVICE_DETAIL_TEXT, DEVICE_TEXT, NAME_MAX, deviceNameError }
   },
   template: `<section class="dv-dev" v-if="!stack" :aria-label="dev.identity.title">
       <div class="dv-dev-h">
@@ -93,85 +95,7 @@ export const AsnDeviceDetail = {
           <small class="pair-warn" v-if="knownSt && renameFail" role="alert">{{ renameFail }}</small>
           <device-identity :identity="dev.identity" :note="dev.reportNote ? dev.reportNote.text : ''" :busy="Boolean(dev.reportNote && dev.reportNote.busy)"></device-identity>
         </div>
-        <div class="set-card dv-qread" v-if="dev.self && quota" :aria-label="QUOTA_TEXT.title">
-          <h3 class="set-h">{{ QUOTA_TEXT.title }}</h3>
-          <ul class="dv-qrows">
-            <li class="dv-qrow" data-reader="grok" v-if="quota.grokInstalled">
-              <span class="dv-qname"><b>{{ QUOTA_TEXT.grok }}</b><small>{{ QUOTA_TEXT.grokNote }}</small>
-                <small class="acct-warn" v-if="quota.grok && quota.status.grok">{{ quota.status.grok }}</small></span>
-            </li>
-            <li class="dv-qrow" data-reader="gemini">
-              <span class="dv-qname"><b>{{ QUOTA_TEXT.agy }}</b>
-                <small class="acct-warn" v-if="quota.agy && quota.status.agy">{{ quota.status.agy }}</small></span>
-            </li>
-            <li class="dv-qrow" data-reader="claude" v-if="quota.extraDirs.length">
-              <span class="dv-qname"><b>{{ QUOTA_TEXT.extra }}</b><small>{{ QUOTA_TEXT.extraShort }}{{ QUOTA_TEXT.extraDirs(quota.extraDirs.length) }}</small>
-                <template v-if="quota.extra">
-                  <small class="acct-warn" v-for="d in quota.extraDirs.filter(x => x.status)" :key="d.name">{{ d.status }}</small>
-                  <small v-if="quota.extraRefresh">{{ QUOTA_TEXT.refreshActive }}</small>
-                  <!-- 要打開自動換新的確認當下，風險與服務條款要看得到；平常收在「說明」裡 -->
-                  <template v-if="quota.confirm === 'refresh'">
-                    <small class="acct-warn">{{ QUOTA_TEXT.refreshRisk }}</small>
-                    <small class="acct-warn">{{ QUOTA_TEXT.refreshWarn }}</small>
-                  </template>
-                  <span class="dv-ibtns">
-                    <asn-button :disabled="quota.busy" @click="act('quota-refresh', !quota.extraRefresh)">{{ quota.extraRefresh ? QUOTA_TEXT.refreshOff : quota.confirm === 'refresh' ? QUOTA_TEXT.refreshConfirm : QUOTA_TEXT.refreshOn }}</asn-button>
-                  </span>
-                  <details><summary>{{ QUOTA_TEXT.more }}</summary>
-                    <small>{{ QUOTA_TEXT.refreshNote }}</small>
-                    <small>{{ QUOTA_TEXT.refreshRisk }}</small>
-                    <small>{{ QUOTA_TEXT.refreshWarn }}</small>
-                    <small>{{ QUOTA_TEXT.refreshStopped }}</small>
-                  </details>
-                </template></span>
-            </li>
-            <li class="dv-qrow" data-reader="minimax">
-              <span class="dv-qname"><b>{{ QUOTA_TEXT.minimax }}</b>
-                <small v-if="!quota.minimaxSupported">{{ QUOTA_TEXT.minimaxUnsupported }}</small>
-                <template v-else>
-                  <small>{{ QUOTA_TEXT.minimaxNote }}</small>
-                  <small v-if="quota.minimax.length">{{ QUOTA_TEXT.minimaxCount(quota.minimax.length) }}</small>
-                </template></span>
-              <asn-button class="dv-qbtn" v-if="quota.minimaxSupported && quota.minimax.length < 2 && !mmOpen" :disabled="quota.busy" @click="mmOpen = true">{{ QUOTA_TEXT.minimaxOpen }}</asn-button>
-            </li>
-          </ul>
-          <template v-if="quota.minimaxSupported">
-            <ul class="dv-accts" v-if="quota.minimax.length">
-              <li class="dv-acct" v-for="m in quota.minimax" :key="m.email">
-                <span class="dv-mail">{{ m.email }}</span>
-                <span class="dv-side"><asn-button state="danger" :disabled="quota.busy" @click="act('quota-mm-remove', m.email)">{{ quota.confirm === 'minimax\\n' + m.email ? QUOTA_TEXT.minimaxConfirmRemove : QUOTA_TEXT.minimaxRemove }}</asn-button></span>
-                <small class="dv-why acct-warn" v-if="!m.hasKey">{{ QUOTA_TEXT.minimaxNoKey }}</small>
-                <small class="dv-why acct-warn" v-else-if="m.status">{{ m.status }}</small>
-              </li>
-            </ul>
-            <form class="dv-mm" v-if="mmOpen && quota.minimax.length < 2" @submit.prevent="$emit('mm-add')">
-              <input type="email" autocomplete="off" :placeholder="QUOTA_TEXT.minimaxEmail" :aria-label="QUOTA_TEXT.minimaxEmail" v-model="mmEmail" />
-              <input type="password" autocomplete="off" :placeholder="QUOTA_TEXT.minimaxKey" :aria-label="QUOTA_TEXT.minimaxKey" v-model="mmKey" />
-              <asn-button type="submit" :disabled="quota.busy">{{ QUOTA_TEXT.minimaxAdd }}</asn-button>
-            </form>
-          </template>
-          <small role="status" v-if="quota.msg">{{ quota.msg }}</small>
-        </div>
-        <div class="set-card dv-safety" v-if="deviceFp || (dev.self && accounts)">
-          <h3 class="set-h">連線安全</h3>
-          <dl class="dv-kv" v-if="deviceFp">
-            <dt>{{ KNOWN.fingerprint }}</dt>
-            <dd><code class="pair-fp" :aria-label="KNOWN.fingerprint">{{ deviceFp }}</code></dd>
-            <template v-if="known && known.firstSeen"><dt>第一次連線</dt><dd>{{ known.firstSeen }}</dd></template>
-          </dl>
-          <template v-if="dev.self && accounts">
-            <label class="chk"><input type="checkbox" :checked="accounts.allowSwitch" @change="act('acct-allow-switch', $event.target.checked)" /><span>允許別台設備替這台切換帳號</span></label>
-            <small>勾了之後，手機或別台設備可以替這台切換 Claude 帳號。</small>
-            <small class="pair-warn" v-if="accounts.msg" role="status">{{ accounts.msg }}</small>
-          </template>
-        </div>
-        <div class="set-card" v-if="known && (dev.phone || known.loginOk)">
-          <h3 class="set-h">信任</h3>
-          <template v-if="dev.phone || known.loginOk">
-            <label class="chk"><input type="checkbox" :checked="known.loginOk" :disabled="knownSt.busy" @change="act('known-login-ok', { node: known.id, on: $event.target.checked }); $event.target.checked = known.loginOk" :aria-label="KNOWN.loginOk" /><span>{{ KNOWN.loginOk }}</span></label>
-            <small v-if="known.loginOk" class="pair-warn">{{ KNOWN.loginOkWarn }}</small>
-          </template>
-        </div>
+        <asn-device-desk :dev="dev" :known="known" :device-fp="deviceFp" :known-st="knownSt" :quota="quota" :quota-text="quotaText" :accounts="accounts" v-model:mm-open-model="mmOpen" v-model:mm-email-model="mmEmail" v-model:mm-key-model="mmKey" @act="act" @mm-add="$emit('mm-add')"></asn-device-desk>
         <div class="set-card dvid-actions">
           <h3 class="set-h">{{ ACTION_TEXT.title }}</h3>
           <form class="dv-rename" v-if="renaming" @submit.prevent="$emit('rename-save')">
@@ -194,10 +118,12 @@ export const AsnDeviceDetail = {
       </div>
     </section>
     <section class="m-dv-node" v-else role="region" :aria-label="dev.label">
-      <slot name="block"></slot>
-      <asn-device-tabs v-if="authShown" :pane="current" auth @pick="pick"></asn-device-tabs>
+      <slot name="block"><slot name="before"></slot></slot>
+      <asn-device-tabs v-if="authShown || extraTabs" :pane="current" :auth="authShown" @pick="pick"><slot name="tabs"></slot></asn-device-tabs>
+      <slot name="tasks"></slot>
       <asn-device-auth v-if="current === 'auth'" :dev="dev"><template #auth-row="p"><slot name="auth-row" v-bind="p"></slot></template><template #auth-new="p"><slot name="auth-new" v-bind="p"></slot></template></asn-device-auth>
-      <div class="m-dv-info" v-else>
+      <div class="m-dv-info" v-else-if="current === 'info'">
+        <small class="m-err" v-if="knownSt && renameFail" role="alert">{{ renameFail }}</small>
         <device-identity :identity="dev.identity" :mark="{ platform: dev.platform, cloud: dev.cloud, kind: dev.kindLabel || dev.kind }" :first-seen-ms="!dev.self && known ? known.firstSeenMs : 0" :note="dev.reportNote ? dev.reportNote.text : ''" :busy="Boolean(dev.reportNote && dev.reportNote.busy)"></device-identity>
         <div v-if="asnShown">
           <h4 class="m-dv-sech">{{ DEVICE_DETAIL_TEXT.asn }}</h4>
@@ -214,7 +140,7 @@ export const AsnDeviceDetail = {
         </div>
         <div class="m-group" v-if="buddiesShown">
           <h4 class="m-dv-sech">{{ DEVICE_DETAIL_TEXT.buddies(dev.buddies.length) }}</h4>
-          <ul v-if="dev.buddies.length"><li v-for="c in shownBuddies" :key="c.id"><slot name="buddy" :friend="c"></slot></li></ul>
+          <ul v-if="dev.buddies.length"><li v-for="c in shownBuddies" :key="c.id"><slot name="buddy" :friend="c"><asn-device-buddy :friend="c" :src="avatarOf ? avatarOf(c) : ''" @open="id => $emit('buddy', id)"></asn-device-buddy></slot></li></ul>
           <div class="m-card" v-else><small class="m-fine">{{ DEVICE_DETAIL_TEXT.noBuddy }}</small></div>
           <div class="m-dv-btns" v-if="dev.buddies.length > BUDDIES_SHOWN"><button class="m-dv-refresh" type="button" :aria-expanded="allShown ? 'true' : 'false'" @click="allShown = !allShown">{{ allShown ? DEVICE_DETAIL_TEXT.fewer : DEVICE_DETAIL_TEXT.allBuddies(dev.buddies.length) }}</button></div>
         </div>
@@ -225,6 +151,7 @@ export const AsnDeviceDetail = {
         </div>
         <p class="m-err" v-if="note" role="alert">{{ note }}</p>
         <slot name="after"></slot>
+        <template v-if="knownSt"><asn-device-desk :dev="dev" :known="known" :device-fp="deviceFp" :known-st="knownSt" :quota="quota" :quota-text="quotaText" :accounts="accounts" v-model:mm-open-model="mmOpen" v-model:mm-email-model="mmEmail" v-model:mm-key-model="mmKey" @act="act" @mm-add="$emit('mm-add')"></asn-device-desk></template>
         <div data-toast-anchor="foot">
           <form class="m-known-edit" v-if="renaming" @submit.prevent="$emit('rename-save')">
             <input class="m-input" type="text" :maxlength="NAME_MAX" autocomplete="off" v-model="renameText" :aria-label="renameTexts.label" />
@@ -239,6 +166,7 @@ export const AsnDeviceDetail = {
             <button type="button" class="m-dv-refresh m-dv-danger" v-if="!dev.self" :disabled="!curCanRemove" @click="$emit('remove-ask')">{{ DEVICE_TEXT.remove }}</button>
             <asn-help v-if="!dev.self && !curCanRemove" :key="dev.key" :text="ACTION_TEXT.removeAfterOffline"></asn-help>
           </div>
+          <asn-confirm v-if="askRemove" danger :text="DEVICE_TEXT.confirmRemove(dev.identity.title)" :yes="DEVICE_TEXT.removeYes" :no="DEVICE_TEXT.cancel" @yes="$emit('remove-yes')" @no="$emit('remove-no')"></asn-confirm>
           <p class="m-err" v-if="error && !(fingerShown && !known && error === knownError)" role="alert">{{ error }}</p>
         </div>
       </div>

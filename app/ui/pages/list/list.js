@@ -55,6 +55,7 @@ import {
 } from '../../lib/core/tauri.mjs'
 import { useNarrowSettings } from '../../lib/roster/narrow-settings-view.mjs'
 import { AsnAcctTabs, AsnSettingHome } from '../../parts/setting-home.mjs'
+import { AsnPageHead } from '../../parts/page-head.mjs'
 import { AsnGuidePage } from '../../parts/guide-page.mjs'
 import { RosterFailBar } from '../../lib/roster/roster-fail-bar.mjs'
 import { SysAlertBar } from '../../lib/notice/sys-alert-bar.mjs'
@@ -160,6 +161,7 @@ import { useTabsPrefs } from './use-tabs-prefs.mjs'
 import { useDevicesVoice } from './use-devices-voice.mjs'
 import { useDeskAsk } from './use-desk-ask.mjs'
 import { useNarrowChat } from './use-narrow-chat.mjs'
+import { useNarrowDevice } from './use-narrow-device.mjs'
 import { AsnNoticePage, useNarrowNotice } from '../../parts/notice-page.mjs'
 import { NarrowChatHead } from '../../lib/roster/narrow-chat-head.mjs'
 import { NarrowOpsSheet } from '../../lib/roster/narrow-ops-sheet.mjs'
@@ -192,7 +194,7 @@ const app = createApp({
       agentInstall, reloginFlow, guideHidden, guideMsg, guideRowList, guideOnPartners, guideOnChats,
       guideReshowPartners, guideReshowChats, guideRechecking, guideRecheck, setGuideHidden, guideAct,
       guideSite, devicesOpen, deviceMenu, deviceMenuPos, deviceAcct, openDeviceMenu, closeDeviceMenu,
-      openDeviceAcct, deviceMenuSwitch, deviceTree, otherDeviceNodes, fourthViewing, fourthLabel, topShown, fourthPage, fourthBack
+      openDeviceAcct, deviceMenuSwitch, deviceTree, otherDeviceNodes, fourthViewing, fourthLabel, fourthHead, topShown, fourthPage, fourthBack
     } = useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPinned, shown, selfHasUpload, avMenu })
     // 別台的帳號回報自動重讀（#2158）：設備／帳號頁開著時每分鐘檢查一次，讀失敗超過 1 分鐘的、讀成功超過 5 分鐘的再讀；頁面關掉就停。剛登入就立刻讀
     // 離線中的設備讀過就不再重讀（讀取報錯時才不會每分鐘打一次）；App 在背景不排程，回到前景補一次（report-reload.mjs）
@@ -415,6 +417,7 @@ const app = createApp({
       fourth: narrowFourth, st: narrowFourthSt, setSt: narrowSetSt, summary: catSub, apply: applySetting,
       wakeDevices: () => void replacePace.wake(), updateWaiting: () => upd.phase !== 'idle' && !!upd.info, phone: isPhone,
     }))
+    const narrowDevice = useNarrowDevice({ panel: computed(() => narrowSet.panel), viewing: fourthViewing, deviceTree, openChat })
     watch(() => narrowSet.panel?.catKey, k => { if (k) settingShown(k) })
     const pushSettings = () => { if (ui.mode === 'split') emit('asn:settings', settingsState.value) }
     watch(settingsState, pushSettings, { deep: true })
@@ -448,6 +451,7 @@ const app = createApp({
       deviceDrag, deviceDrop, onDeviceDragStart, onDeviceDragOver, onDeviceDrop, onDeviceTabKey, clearDeviceDrag,
       GUIDE_TEXT, guideRechecking, guideRecheck, guideHidden, guideMsg, guideRowList, guideOnPartners, guideOnChats, guideReshowPartners, guideReshowChats, setGuideHidden, guideAct, guideSite,
       tab, adI, hub, roomRows, groupFlow, openGroupMenu, decideCard, partnerGroups, emptyText, openAd, stepAd, jumpAd, groupHeading, statusNote, asnBadge, behindLatest, remoteBtn, requestRemoteUpdate,
+      narrowDevice,
       GUIDES, view, SETTING_CATS, catSub, PANEL_KINDS, panelTabId, panelGuide, panelTitle, openPanel, closePanel, settingsState, applySetting, pickAvatarFile,
       selfNode: info.node, opDialogApi, chatBarApi, piLocalApi, remotePiModelsFor, emo, initial, openChat, ctl, vendorIcon: vendorIconSvg,
       searchInput, focusSearch, launchPicker, launchPickerPos, launchPickerEl, openLaunchPicker, closeLaunchPicker, launchDeviceRows: launchDeviceRowsList, launchDisableReason: launchDisableReasonFor, pickPartnerDevice, partnerDevKey, partnerCanNext, partnerNext,
@@ -464,7 +468,7 @@ const app = createApp({
       buddyMenu, buddyMenuPos, openBuddyMenu, closeBuddyMenu, buddySlots, buddyModelItem, buddyMenuOpenChat, toggleBuddyConsole,
       buddyModel, buddyModelOp, buddyModelLabel, buddyModelWhy, buddyMenuView, buddyWhyOf, pickBuddyModel, openModelConfirm, modelDlg, modelDlgText, closeModelDlg, submitModelDlg, copyModelManual,
       launchToolRows, launchPrefs, launchCwdMsg, saveLaunchPrefs,
-      fourthViewing, fourthLabel, topShown, fourthPage, fourthBack, narrowFourth, narrowSet, authApi, accountAuthApi,
+      fourthViewing, fourthLabel, topShown, fourthPage, fourthBack, narrowFourth, fourthHead, narrowSet, authApi, accountAuthApi,
     }
   },
 })
@@ -494,6 +498,7 @@ app.component('settings-panel', SettingsPanel)
 app.component('asn-setting-home', AsnSettingHome)
 app.component('asn-guide-page', AsnGuidePage)
 app.component('asn-acct-tabs', AsnAcctTabs)
+app.component('asn-page-head', AsnPageHead)
 app.component('relogin-bar', ReloginBar)
 app.component('partner-sync-bar', PartnerSyncBar)   // 夥伴資料同步不上的橫幅（#2559）
 app.component('asn-notice-list', AsnNoticeList)   // 通知分頁最上面的本機通知（舊內建通道夥伴、還沒更新的電腦上的夥伴）

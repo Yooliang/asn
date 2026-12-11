@@ -1,17 +1,17 @@
-// 手機設備詳情的 ASN 版本區（#2983 乙）：版本下面寫哪一句、放不放「更新」鈕、按下去做什麼。畫面在 parts/device-detail.mjs。
-// 別台走遠端更新（lib/update/remote-update*.mjs，跟電腦版名單同一套）；這支手機自己由 Google Play 更新＝開 Play。
-// 依賴由 m.js 傳進來（不在這裡 import boot.mjs），測試才能直接掛。
-import { DEVICE_DETAIL_TEXT as TEXT } from '../../lib/device/device-order.mjs'
-import { playUpdateView } from '../../lib/update/play-update.mjs'
-import { createRemoteUpdateFlow } from '../../lib/update/remote-update-flow.mjs'
-import { SITE_PLATFORM, behindSiteLatest, remoteUpdateView } from '../../lib/update/remote-update.mjs'
-import { latestVersionOn, releasesNote, releasesStale } from '../../lib/update/releases.mjs'
+// 設備詳情的 ASN 版本區（#2983 乙、#3494）：版本下面寫哪一句、放不放「更新」鈕、按下去做什麼。畫面在 parts/device-detail.mjs。手機與電腦窄版共用。
+// 別台走遠端更新（lib/update/remote-update*.mjs，跟電腦版名單同一套）；手機自己由 Google Play 更新＝開 Play，沒有 playView 的殼（電腦）自己那台只寫版本。
+// 依賴由各殼傳進來（不在這裡 import boot.mjs），測試才能直接掛。
+import { DEVICE_DETAIL_TEXT as TEXT } from '../device/device-order.mjs'
+import { playUpdateView } from './play-update.mjs'
+import { createRemoteUpdateFlow } from './remote-update-flow.mjs'
+import { SITE_PLATFORM, behindSiteLatest, remoteUpdateView } from './remote-update.mjs'
+import { latestVersionOn, releasesNote, releasesStale } from './releases.mjs'
 
 const button = (label, busy = false) => ({ label, disabled: busy, state: busy ? 'busy' : '' })
 
 // cur＝詳情看的那一台（設備列）、onScreen＝詳情這一頁正在畫面上、rel／loadRel＝版本紀錄、api＝updateApi 的遠端兩支、
-// playView／openPlay＝這支手機在 Play 上的版本狀態與開商店。timers＝測試換掉時鐘與計時器
-export function useDeviceUpdate({ cur, onScreen, rel, loadRel, api, errorText, playView, openPlay, timers = {} }) {
+// playView／openPlay＝這支手機在 Play 上的版本狀態與開商店（電腦不傳）。timers＝測試換掉時鐘與計時器
+export function useDeviceUpdate({ cur, onScreen, rel, loadRel, api, errorText, playView, openPlay, visibility = { hidden: () => false, watch: () => {} }, timers = {} }) {
   const { computed, reactive, ref, watch } = globalThis.Vue
   const mine = ref({}), errs = reactive({}), statusUnread = ref(false)
   const shown = computed(() => (onScreen.value && cur.value && cur.value.cloud !== true ? cur.value : null))   // 雲端沒有版本區
@@ -25,7 +25,7 @@ export function useDeviceUpdate({ cur, onScreen, rel, loadRel, api, errorText, p
   }
   const flow = createRemoteUpdateFlow({
     mine, errs, errorText, ...timers,
-    isHidden: () => !remoteKey.value || document.visibilityState === 'hidden',   // 沒開著電腦的詳情＝沒人在看：沒有進行中的更新就不排下一次
+    isHidden: () => !remoteKey.value || visibility.hidden(),   // 沒開著電腦的詳情＝沒人在看：沒有進行中的更新就不排下一次
     api: { remoteStatus, remoteRequest: node => api.remoteRequest(node) },
   })
 
@@ -35,7 +35,7 @@ export function useDeviceUpdate({ cur, onScreen, rel, loadRel, api, errorText, p
     else flow.schedule()
   }
   watch(() => shown.value?.key ?? '', onOpen, { immediate: true })
-  document.addEventListener('visibilitychange', () => (document.visibilityState === 'visible' ? onOpen() : flow.schedule()))
+  visibility.watch(visible => (visible ? onOpen() : flow.schedule()))
 
   const latest = () => latestVersionOn(rel.entries, SITE_PLATFORM)
   // 不用更新時的那一句：版本紀錄讀不到就照說，比得出來才寫「已是最新」
@@ -44,7 +44,8 @@ export function useDeviceUpdate({ cur, onScreen, rel, loadRel, api, errorText, p
 
   // 這支手機自己：要不要更新看 Play 上的版本，不是官網的電腦版版號
   const selfView = () => {
-    const p = playView.value
+    const p = playView?.value
+    if (!p) return null
     return p.kind === 'new' ? { line: TEXT.newer(p.version), button: button(TEXT.update) } : { line: noPlayNews(p) }
   }
 
@@ -80,7 +81,7 @@ export function useDeviceUpdate({ cur, onScreen, rel, loadRel, api, errorText, p
     const d = shown.value
     if (!d) return
     if (!d.self) void flow.request(d.key)
-    else openPlay()
+    else openPlay?.()
   }
 
   return { devUpdate, pressDevUpdate }

@@ -73,7 +73,7 @@ export const SET_NARROW_JS = `
     more.click(); await sleep(900);
     const c5 = cut(host, false);
     if (c5) return { ok: false, why: where + '設備詳情：' + c5 };
-    if (!host.textContent.includes('這台是哪一台')) return { ok: false, why: where + '設備詳情：少了電腦才有的項目' };
+    if (!host.querySelector('.m-dv-node') || host.textContent.includes('這台是哪一台')) return { ok: false, why: where + '設備詳情：應該是跟手機同一頁' };
     host.querySelector('.nf-back').click(); await sleep(500);
   }
   host.querySelector('.nf-back').click(); await sleep(500);

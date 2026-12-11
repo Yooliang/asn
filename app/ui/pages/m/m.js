@@ -2,6 +2,7 @@
 // 電腦才有的功能（內建收發室、開 Claude 視窗、密碼小幫手、用量、系統匣、多視窗）手機沒有，這個檔案也不叫它們。
 // 打開 App 才收信：前景時照電腦版的節奏輪詢，加上門鈴一響就拉；回到前景時立刻拉一次（推播留給第二期）。
 import { capsAndroid } from '../../shells/caps-android.mjs'
+import { pageVisibility } from '../../shells/page-visibility.mjs'
 import { plainMessage } from '../../lib/notice/plain-errors.mjs'
 import { ChatPane } from '../../lib/chat/chatpane.mjs'
 import { LineIcon, itemIcon, isDangerItem, tabIcon } from '../../lib/chat/line-icons.mjs'
@@ -79,6 +80,7 @@ import { AsnDeviceDetail, AsnDeviceReplace } from '../../parts/device-detail.mjs
 import { AsnPeerBlocked, AsnPeerFingerprint } from '../../parts/known-peers.mjs'
 import { GUIDE_ENTRY_LABEL, GUIDE_ENTRY_SUB } from '../../lib/mobile/mobile-guides.mjs'
 import { AsnAcctTabs, AsnSettingHome } from '../../parts/setting-home.mjs'
+import { AsnPageHead } from '../../parts/page-head.mjs'
 import { AsnGuidePage } from '../../parts/guide-page.mjs'
 import { PAGE_TAB, LEAVE_ASK_TEXT } from '../../lib/mobile/mobile-fourth.mjs'
 import { profileAccountText, profileFieldsState } from '../../lib/settings/profile-fields.mjs'
@@ -100,7 +102,7 @@ import { useAskBox } from './use-ask-box.mjs'
 import { AsnAskBox, AsnWaitHand } from '../../parts/ask-box.mjs'
 import { useUsageSheet } from './use-usage-sheet.mjs'
 import { useUrlsSheet } from './use-urls-sheet.mjs'
-import { useDeviceUpdate } from './use-device-update.mjs'
+import { useDeviceUpdate } from '../../lib/update/device-update.mjs'
 import { usageAccountOf } from '../../lib/usage/usage-account.mjs'
 import { UsageIcon, UsageSheet } from '../../lib/usage/usage-bar.mjs'
 
@@ -156,7 +158,7 @@ const app = createApp({
     bindLate1({ acctSw, acctTitle, acctCur })
     bindLate2({ acctMy, acctAllDevs, acctDevs, acctRoster, openAcct })
     const deviceOnScreen = computed(() => nav.tab === PAGE_TAB && fourthPage.value?.kind === 'acct')   // 設備詳情要在畫面上才查版本紀錄與更新狀態
-    const { devUpdate, pressDevUpdate } = useDeviceUpdate({ cur: acctCur, onScreen: deviceOnScreen, rel, loadRel, api: updateApi, errorText: plainMessage, playView, openPlay })
+    const { devUpdate, pressDevUpdate } = useDeviceUpdate({ cur: acctCur, onScreen: deviceOnScreen, rel, loadRel, api: updateApi, errorText: plainMessage, playView, openPlay, visibility: pageVisibility })
     const {
       submitLaunch, openLaunched, opsTargetId, opsFriend, headWake, opsItems, opsRows, opsView, ops,
       opsAcpReading, opsAcp, opsAcpNote, opsAcpCanRetry, opsAcpRetryLabel, reloadOpsAcp, opsText, opsTitle,
@@ -333,6 +335,7 @@ app.component('line-icon', LineIcon)
 app.component('asn-setting-home', AsnSettingHome)
 app.component('asn-guide-page', AsnGuidePage)
 app.component('asn-acct-tabs', AsnAcctTabs)
+app.component('asn-page-head', AsnPageHead)
 app.component('asn-ask-box', AsnAskBox)
 app.component('asn-wait-hand', AsnWaitHand)   // 名單那一列右側的手（#3090）
 app.component('fp-mark', FpMark)

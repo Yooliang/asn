@@ -249,7 +249,7 @@
               <!-- 設備與帳號（替電腦切換 Claude 帳號）：先看設備列表，點一台進細部（多一層，返回鍵回列表）；切換在帳號分頁的設備列 -->
               <header class="m-head m-chathead">
                 <button class="m-icon-btn" type="button" aria-label="返回" @click="back"><svg class="m-ic" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M15 4.5L7.5 12 15 19.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-                <div class="m-head-tx m-dv-headtx"><div class="m-title">{{ acctHead.title }}</div><span class="m-dv-tag" :class="t.cls" v-for="t in acctHead.tags" :key="t.cls">{{ t.text }}</span></div>
+                <asn-page-head :head="acctHead"></asn-page-head>
               </header>
           <div class="m-sheet-body m-dv">
             <template v-if="acctSw.phase === 'pick' && !acctCur">
@@ -283,20 +283,13 @@
               <p class="m-fine m-dv-foot" v-if="acctSw.tab === 'accounts'">{{ ACCT_TEXT.quotaNote }}</p>
             </template>
             <template v-else-if="acctSw.phase === 'pick'">
-              <!-- 設備詳情（平台、ASN、夥伴、指紋、改名／顯示回來／移除，#2983）：畫面在共用元件 AsnDeviceDetail（#1763 C7b-1）；被擋下的提示與重新接受、指紋列的畫面在共用元件 AsnPeerBlocked／AsnPeerFingerprint（#1763 C7b-2a，行為仍在 m.js）；夥伴那一列、登入失效列、新電腦引導卡與安裝／登入的確認進度仍在這個檔，用插槽放回原位。底部沒有「關閉」（左上有返回） -->
-              <asn-device-detail :layout="deviceDetailLayout" :dev="acctCur" :known="curKnown" :guided="guideOn" :asn-update="devUpdate" @asn-update="pressDevUpdate" v-model:name-model="dn.text" :renaming="dn.node === acctCur.key" :name-hint="dnHint" :name-err="dn.err" :name-busy="dn.busy" :rename-texts="{ label: KNOWN_TEXT.renameLabel, hint: KNOWN_TEXT.renameHint, save: KNOWN_TEXT.renameSave, cancel: KNOWN_TEXT.renameCancel }" :error="kp.error" :known-error="kp.listError" :note="vp.noteOwn ? vp.note : ''"
+              <!-- 設備詳情（平台、ASN、夥伴、指紋、改名／顯示回來／移除，#2983）：畫面在共用元件 AsnDeviceDetail（#1763 C7b-1）；被擋下的提示與重新接受、指紋列的畫面在共用元件 AsnPeerBlocked／AsnPeerFingerprint（#1763 C7b-2a，行為仍在 m.js）；夥伴那一列在共用元件 AsnDeviceBuddy；登入失效列、新電腦引導卡與安裝／登入的確認進度仍在這個檔，用插槽放回原位。底部沒有「關閉」（左上有返回） -->
+              <asn-device-detail :layout="deviceDetailLayout" :dev="acctCur" :known="curKnown" :guided="guideOn" :asn-update="devUpdate" @asn-update="pressDevUpdate" :avatar-of="avOf" @buddy="openDeviceBuddy" v-model:name-model="dn.text" :renaming="dn.node === acctCur.key" :name-hint="dnHint" :name-err="dn.err" :name-busy="dn.busy" :rename-texts="{ label: KNOWN_TEXT.renameLabel, hint: KNOWN_TEXT.renameHint, save: KNOWN_TEXT.renameSave, cancel: KNOWN_TEXT.renameCancel }" :error="kp.error" :known-error="kp.listError" :note="vp.noteOwn ? vp.note : ''"
                 @rename-start="devRenameStart(acctCur)" @rename-save="devRenameSave" @rename-cancel="devRenameCancel" @show-back="acctShowBack" @remove-ask="acctAskRemove">
                 <template #block>
                 <!-- 被擋下的這台（指紋對不上）：最上面提示＋「重新認這台」（原位確認）；正常的設備什麼都不出（#1860） -->
                 <asn-peer-blocked v-if="curKnown && curKnown.blocked" :layout="peerBlockedLayout" :notice="KNOWN_TEXT.reacceptNotice(acctCur.identity.title)" :confirming="reaccept === curKnown.node" :confirm-text="KNOWN_TEXT.reacceptConfirm(acctCur.identity.title)" :cancel="KNOWN_TEXT.cancel" :yes="KNOWN_TEXT.reacceptYes" :reaccept="KNOWN_TEXT.reaccept" :busy="kp.busy"
                   @ask="reacceptAsk(curKnown.node)" @no="reacceptNo" @yes="reacceptYes"></asn-peer-blocked>
-                </template>
-                <template #buddy="{ friend: c }">
-                  <button class="m-buddy" :class="{ offline: c.status === 'offline' }" type="button" @click="openDeviceBuddy(c.id)">
-                    <span class="m-av-wrap"><asn-avatar size="sm" :src="avOf(c)" :friend="c" :status="c.status" :off="false"></asn-avatar></span>
-                    <span class="b-text"><span class="b-line"><span class="b-nick">{{ plain(c.nick) }}</span><span class="b-st">{{ nameplateView(c).state }}</span></span></span>
-                    <span class="m-dv-chev" aria-hidden="true">›</span>
-                  </button>
                 </template>
                 <template #fp>
                   <asn-peer-fingerprint v-if="!acctCur.self && curKnown" :known="curKnown" :caps="caps" :busy="kp.busy || vp.busy" :texts="KNOWN_TEXT" @confirm="confirmKnown(curKnown)"></asn-peer-fingerprint>
