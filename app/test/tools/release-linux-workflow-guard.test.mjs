@@ -5,14 +5,13 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { secretUsageProblems, allowedSecrets } from '../helpers/workflow-secrets.mjs'
-import { loadWorkflow, parseFailure, flowProblems, tagTriggerProblems, topPermsProblems, usesProblems, checkoutProblems, pipefailProblems, runProblems, runBlocks, usesOf, needsOf, permsOf, stepsOf, hasKeyDeep, envNameOf, secretsOf, textOf, sorted, isMap } from '../helpers/workflow-model.mjs'
+import { loadWorkflow, parseFailure, flowProblems, tagTriggerProblems, topPermsProblems, usesProblems, checkoutProblems, pipefailProblems, runProblems, runBlocks, usesOf, needsOf, permsOf, stepsOf, jobsOf, hasKeyDeep, envNameOf, secretsOf, textOf, sorted, isMap } from '../helpers/workflow-model.mjs'
 import { GUARD_STEPS, ALL_JOBS } from '../../../release/notify_status.mjs'
 import { BRIDGE_ARCHS, bridgeName, cliName } from '../../../release/linux_latest_lib.mjs'
 
 const root = new URL('../../../', import.meta.url)
 const FILE = '.github/workflows/asn-release-linux.yml'
 const read = rel => fs.readFileSync(new URL(rel, root), 'utf8').replace(/\r\n/g, '\n')
-const jobsOf = raw => loadWorkflow(raw, FILE).wf.jobs
 
 const JOBS_WANT = ['guard', 'linux', 'linux-bridge', 'attest-linux', 'linux-sign', 'linux-publish', 'linux-site-publish', 'notify']
 const TABLE = {

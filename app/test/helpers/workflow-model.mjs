@@ -24,6 +24,8 @@ export const parseFailure = problems => problems.find(m => m.startsWith('YAML ่ง
 
 export const stepsOf = job => asList(job?.steps).filter(isMap)
 export const needsOf = job => asList(job?.needs).map(String)
+export const jobsOf = raw => loadWorkflow(raw).wf.jobs
+export const uploadPaths = step => (typeof step.with?.path === 'string' ? step.with.path.split('\n').map(x => x.trim()).filter(Boolean) : [])
 export const permsOf = job => (isMap(job?.permissions) ? { ...job.permissions } : null)
 export const envNameOf = job => (typeof job?.environment === 'string' ? job.environment : null)
 export const allSteps = wf => Object.values(wf.jobs).flatMap(stepsOf)

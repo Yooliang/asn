@@ -6,7 +6,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { secretUsageProblems } from '../helpers/workflow-secrets.mjs'
-import { loadWorkflow, parseFailure, flowProblems, topPermsProblems, usesOf, stepsOf, isMap, textOf } from '../helpers/workflow-model.mjs'
+import { loadWorkflow, parseFailure, flowProblems, topPermsProblems, usesOf, stepsOf, uploadPaths, isMap, textOf } from '../helpers/workflow-model.mjs'
 
 const root = new URL('../../../', import.meta.url)
 const REHEARSAL = '.github/workflows/asn-release-rehearsal.yml'
@@ -23,8 +23,6 @@ const listFiles = dir => {
 const read = rel => fs.readFileSync(new URL(rel, root), 'utf8').replace(/\r\n/g, '\n')
 const wfOf = (raw, label = REHEARSAL) => loadWorkflow(raw, label).wf
 
-/** 步驟裡 with.path 的每一行（單行或 | 區塊）；沒有回 [] */
-const uploadPaths = step => (typeof step.with?.path === 'string' ? step.with.path.split('\n').map(x => x.trim()).filter(Boolean) : [])
 const isUpload = step => (step.uses ?? '').includes('actions/upload-artifact@')
 
 const SHOTS_GLOB = '${{ runner.temp }}/asn-smoke-shots/*.png'

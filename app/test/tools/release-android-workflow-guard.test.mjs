@@ -7,7 +7,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { secretUsageProblems, allowedSecrets } from '../helpers/workflow-secrets.mjs'
-import { loadWorkflow, parseFailure, flowProblems, tagTriggerProblems, topPermsProblems, usesProblems, pipefailProblems, indentProblems, runProblems, runBlocks, needsOf, permsOf, stepsOf, envNameOf, secretsOf, textOf, sorted, isMap, FORBIDDEN_TRIGGERS } from '../helpers/workflow-model.mjs'
+import { loadWorkflow, parseFailure, flowProblems, tagTriggerProblems, topPermsProblems, usesProblems, pipefailProblems, indentProblems, runProblems, runBlocks, needsOf, permsOf, stepsOf, jobsOf, envNameOf, secretsOf, textOf, sorted, isMap, FORBIDDEN_TRIGGERS } from '../helpers/workflow-model.mjs'
 import { statusFromNeeds } from '../../../release/notify_run.mjs'
 import { JOBS, GUARD_STEPS } from '../../../release/notify_status.mjs'
 
@@ -15,7 +15,6 @@ const root = new URL('../../../', import.meta.url)
 const FILE = '.github/workflows/asn-release-android.yml'
 const DESKTOP = '.github/workflows/asn-release.yml'
 const read = rel => fs.readFileSync(new URL(rel, root), 'utf8').replace(/\r\n/g, '\n')
-const jobsOf = raw => loadWorkflow(raw, FILE).wf.jobs
 
 // ---- 規格 3.2 的白名單表（Play 的 3 個 job）----
 const ALL_JOBS = ['guard', 'preflight-play', 'android-build', 'android-upload', 'notify']

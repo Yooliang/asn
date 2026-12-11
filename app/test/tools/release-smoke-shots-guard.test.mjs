@@ -10,15 +10,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { loadWorkflow, parseFailure, stepsOf, textOf } from '../helpers/workflow-model.mjs'
+import { loadWorkflow, parseFailure, stepsOf, uploadPaths, textOf } from '../helpers/workflow-model.mjs'
 
 const root = new URL('../../../', import.meta.url)
 const RELEASE = '.github/workflows/asn-release.yml'
 // 讀進來先把 CRLF 換成 LF：本機工作樹（autocrlf=true）是 CRLF，壞例子的多行 LF 字串才找得到
 const read = rel => fs.readFileSync(new URL(rel, root), 'utf8').replace(/\r\n/g, '\n')
-
-/** 取步驟裡 with.path 的每一行（單行或 | 區塊）；沒有回 [] */
-const uploadPaths = step => (typeof step.with?.path === 'string' ? step.with.path.split('\n').map(x => x.trim()).filter(Boolean) : [])
 
 const SHOTS_DIR = '${{ runner.temp }}/asn-smoke-shots'
 const SHOTS_NAME = 'asn-smoke-shots-desktop-${{ github.run_attempt }}'
