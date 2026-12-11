@@ -23,6 +23,28 @@ fn 執行檔還被別處開著寫_忙碌時等一下再試_不當成失敗() {
 
 #[cfg(unix)]
 #[test]
+fn 登入程序的執行檔還被別處開著寫_忙碌時等一下再試_不當成失敗() {
+    use std::os::unix::fs::PermissionsExt;
+    let d = tempfile::tempdir().unwrap();
+    let exe = d.path().join("tool");
+    let mut writer = std::fs::File::create(&exe).unwrap();
+    writer.write_all(b"#!/bin/sh\nexit 0\n").unwrap();
+    std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let closer = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(300));
+        drop(writer);
+    });
+    let sp = RealSpawner { pid_file: None, env: vec![] };
+    let started = Instant::now();
+    let r = sp.spawn(&exe, &[]);
+    closer.join().unwrap();
+    let mut proc = r.ok().expect("忙碌是暫時的，要等到能跑");
+    assert!(started.elapsed() >= Duration::from_millis(250));
+    proc.kill_tree();
+}
+
+#[cfg(unix)]
+#[test]
 fn 執行檔一直被開著寫_重試有上限_最後照實回錯() {
     use std::os::unix::fs::PermissionsExt;
     let d = tempfile::tempdir().unwrap();
