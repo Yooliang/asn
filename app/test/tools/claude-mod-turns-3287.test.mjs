@@ -41,7 +41,7 @@ const quiet = out => assert.deepEqual([out.auto, ids(out.notices), ids(out.remin
 const readRepo = rel => fs.readFileSync(new URL(`../../../${rel}`, import.meta.url), 'utf8')
 
 test('打字門檻版本：不高於目前外掛版本的下一個小版號', () => {
-  const min = /TYPED_MAIL_MOD_MIN: \[u64; 3\] = \[(\d+), (\d+), (\d+)\];/.exec(readRepo('app/src-tauri/src/bridge/roster.rs')).slice(1).map(Number)
+  const min = /TYPED_MAIL_MOD_MIN: \[u64; 3\] = \[(\d+), (\d+), (\d+)\];/.exec(readRepo('app/src-tauri/src/bridge/roster/mod_gate.rs')).slice(1).map(Number)
   const now = JSON.parse(readRepo('plugins/claude-mod/.claude-plugin/plugin.json')).version.split('.').map(Number)
   const rank = v => v[0] * 1e8 + v[1] * 1e4 + v[2]
   assert.ok(rank(min) <= rank([now[0], now[1], now[2] + 1]), `${min} / ${now}`)

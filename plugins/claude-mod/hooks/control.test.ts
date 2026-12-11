@@ -1,5 +1,6 @@
 import { expect, test } from 'claude-code/testing'
-import { CONTROL_MAX_AGE_MS, controlPath, createControl, parseControl, validSessionId, type ControlIo } from './control'
+import { CONTROL_MAX_AGE_MS, controlPath, createControl, parseControl, SUBMIT_MAX_BYTES, validSessionId, type ControlIo } from './control'
+import { trackFromText } from './lib'
 import { contextOf, createStatus } from './status'
 
 // 不經引擎：直接用假的 Io 驅動 createControl＋createStatus，檢查寫出的狀態檔與有沒有執行指令
@@ -7,12 +8,13 @@ const SID = 'sess-1'
 const NOW = 1_800_000_000_000
 type Doc = Record<string, unknown>
 
-const rig = (o: { control?: string | (() => string); sid?: string; runFails?: boolean; runText?: string; model?: string; usage?: unknown; now?: number } = {}) => {
+const rig = (o: { control?: string | (() => string); sid?: string; runFails?: boolean; runText?: string; model?: string; usage?: unknown; now?: number; clock?: () => number; submit?: (text: string) => Promise<{ drop?: string } | undefined>; startedAt?: number } = {}) => {
   const writes: Doc[] = []
+  const submits: string[] = []
   const reads: string[] = []
   const runs: { command: string; args: string }[] = []
   const st = createStatus()
-  const ctl = createControl(st)
+  const ctl = createControl(st, o.startedAt)
   const io: ControlIo = {
     home: async () => 'C:/Users/u',
     sid: async () => o.sid ?? SID,
@@ -32,9 +34,13 @@ const rig = (o: { control?: string | (() => string); sid?: string; runFails?: bo
       if (o.runFails) throw new Error('boom')
       return { text: o.runText ?? '' }
     },
-    now: () => o.now ?? NOW,
+    submit: async (text: string) => {
+      submits.push(text)
+      return o.submit ? o.submit(text) : undefined
+    },
+    now: () => (o.clock ? o.clock() : o.now ?? NOW),
   }
-  return { st, ctl, io, writes, reads, runs, last: () => writes[writes.length - 1] }
+  return { st, ctl, io, writes, reads, runs, submits, last: () => writes[writes.length - 1] }
 }
 const req = (extra: Doc = {}) => JSON.stringify({ id: 'r1', op: 'rename', arg: '新名字', at: NOW - 1000, ...extra })
 
@@ -275,4 +281,160 @@ test('gate 只管自己排的那一筆：使用者自己打的、別的指令、
   }
   await c.ctl.poll(c.io)
   expect(inner).toEqual([true, true, true, false])
+})
+
+const sub = (extra: Doc = {}) => JSON.stringify({ id: 's1', op: 'submit', text: '嗨', at: NOW - 1000, ...extra })
+const later = () => {
+  let go: (v?: { drop?: string }) => void = () => undefined
+  let fail: (e: Error) => void = () => undefined
+  const p = new Promise<{ drop?: string } | undefined>((res, rej) => {
+    go = res
+    fail = rej
+  })
+  return { p, go, fail }
+}
+const flush = async () => {
+  for (let i = 0; i < 200; i++) await Promise.resolve()
+}
+const ctrlOf = (r: ReturnType<typeof rig>, id: string) => r.writes.map(w => w.control as { id: string; ok: boolean; detail: string } | undefined).filter(c => c?.id === id)
+
+test('submit 解析：清理文字、不接受 wait／asUser 欄位', () => {
+  expect(parseControl(sub({ text: 'a\r\nb\rc\u0000\u001b\u007fd\te\n\n', wait: true, asUser: false }), NOW)).toEqual({ kind: 'submit', id: 's1', text: 'a\nb\ncd\te', at: NOW - 1000 })
+  for (const [i, c] of ([{ text: 5 }, { text: undefined }, { text: '' }, { text: ' \n\t ' }, { text: '\u0007\u001b' }, { text: 'x'.repeat(SUBMIT_MAX_BYTES + 1) }, { text: '字'.repeat(2731) }] as Doc[]).entries()) {
+    const q = parseControl(sub({ id: `b${i}`, ...c }), NOW)
+    expect(q).toMatchObject({ kind: 'reject', id: `b${i}` })
+    expect((q as { detail: string }).detail).toMatch(/[一-鿿]/)
+  }
+  expect(parseControl(sub({ text: 'x'.repeat(SUBMIT_MAX_BYTES) }), NOW).kind).toBe('submit')
+  expect(parseControl(sub({ text: '字'.repeat(2730) }), NOW).kind).toBe('submit')
+  expect(parseControl(sub({ at: NOW - CONTROL_MAX_AGE_MS - 1 }), NOW)).toEqual({ kind: 'ignore' })
+})
+
+test('submit：送出後回報 ok:true，detail 是固定格式，wait／asUser 固定', async () => {
+  let t = NOW
+  const r = rig({ control: sub({ wait: true, asUser: false }), clock: () => t, submit: async () => { t += 42; return undefined } })
+  await r.ctl.poll(r.io)
+  await flush()
+  expect(r.submits).toEqual(['嗨'])
+  expect(r.runs).toEqual([])
+  expect(ctrlOf(r, 's1')).toEqual([{ id: 's1', ok: true, detail: 'submit ms=42 wait=false asUser=true next=resolved' }])
+})
+
+test('submit：被引擎丟掉（drop）或拋錯：ok:false，原因進 detail', async () => {
+  const d = rig({ control: sub(), submit: async () => ({ drop: '有  別的\n指令' }) })
+  await d.ctl.poll(d.io)
+  await flush()
+  expect(ctrlOf(d, 's1')).toEqual([{ id: 's1', ok: false, detail: 'submit ms=0 wait=false asUser=true next=drop reason=有 別的 指令' }])
+  const e = rig({ control: sub(), submit: async () => { throw new Error('boom') } })
+  await e.ctl.poll(e.io)
+  await flush()
+  expect(ctrlOf(e, 's1')).toEqual([{ id: 's1', ok: false, detail: 'submit ms=0 wait=false asUser=true next=error boom' }])
+})
+
+test('submit 還沒回來時 poll 照樣處理下一筆控制檔（不 await）', async () => {
+  const slow = later()
+  let cur = sub()
+  const r = rig({ control: () => cur, submit: () => slow.p })
+  await r.ctl.poll(r.io)
+  expect(r.submits).toEqual(['嗨'])
+  expect(r.ctl.inFlight()).toBe(1)
+  expect(ctrlOf(r, 's1')).toEqual([])
+  cur = req({ id: 'r9', arg: '改名字' })
+  await r.ctl.poll(r.io)
+  expect(r.runs).toEqual([{ command: 'rename', args: '改名字' }])
+  expect(ctrlOf(r, 'r9')[0]).toMatchObject({ ok: true })
+  slow.go()
+  await flush()
+  expect(r.ctl.inFlight()).toBe(0)
+  expect(ctrlOf(r, 's1')[0]).toMatchObject({ ok: true })
+})
+
+test('同時有多筆 submit 在飛：各自回報自己的 id', async () => {
+  const a = later()
+  const b = later()
+  let cur = sub({ id: 'a', text: '甲' })
+  const r = rig({ control: () => cur, submit: text => (text === '甲' ? a.p : b.p) })
+  await r.ctl.poll(r.io)
+  cur = sub({ id: 'b', text: '乙' })
+  await r.ctl.poll(r.io)
+  expect(r.submits).toEqual(['甲', '乙'])
+  expect(r.ctl.inFlight()).toBe(2)
+  b.go({ drop: '先到' })
+  await flush()
+  expect(ctrlOf(r, 'b')[0]).toMatchObject({ ok: false })
+  expect(ctrlOf(r, 'a')).toEqual([])
+  a.go()
+  await flush()
+  expect(ctrlOf(r, 'a')[0]).toMatchObject({ ok: true })
+  expect(r.ctl.inFlight()).toBe(0)
+})
+
+test('submit：同 id 不重送（在飛中、回報後都一樣）', async () => {
+  const slow = later()
+  const r = rig({ control: sub(), submit: () => slow.p })
+  await r.ctl.poll(r.io)
+  await r.ctl.poll(r.io)
+  slow.go()
+  await flush()
+  await r.ctl.poll(r.io)
+  await r.ctl.poll(r.io)
+  expect(r.submits.length).toBe(1)
+  expect(ctrlOf(r, 's1').length).toBe(1)
+})
+
+test('submit：送出前橋已放棄（控制檔不在或換了 id）：不送、不寫結果', async () => {
+  let file: string | undefined = sub()
+  let n = 0
+  const r = rig({ control: () => { if (++n > 1) file = undefined; if (file === undefined) throw new Error('ENOENT'); return file } })
+  await r.ctl.poll(r.io)
+  await flush()
+  expect(r.submits).toEqual([])
+  expect(r.writes).toEqual([])
+  let m = 0
+  const o = rig({ control: () => (++m > 1 ? sub({ id: 's2' }) : sub()) })
+  await o.ctl.poll(o.io)
+  await flush()
+  expect(o.submits).toEqual([])
+  expect(o.writes).toEqual([])
+})
+
+test('submit：送出後橋才放棄：照樣回報，detail 開頭加註', async () => {
+  const slow = later()
+  let file: string | undefined = sub()
+  const r = rig({ control: () => { if (file === undefined) throw new Error('ENOENT'); return file }, submit: () => slow.p })
+  await r.ctl.poll(r.io)
+  file = undefined
+  slow.go()
+  await flush()
+  const c = ctrlOf(r, 's1')[0]
+  expect(c.ok).toBe(true)
+  expect(c.detail.startsWith('（橋已放棄等待）submit ms=')).toBe(true)
+})
+
+test('外掛重新載入前就寫好的 submit：不重送，回報 ok:false 讓橋當成待確認', async () => {
+  const r = rig({ control: sub({ at: NOW - 5000 }), startedAt: NOW - 1000 })
+  await r.ctl.poll(r.io)
+  await flush()
+  expect(r.submits).toEqual([])
+  const c = ctrlOf(r, 's1')[0]
+  expect(c.ok).toBe(false)
+  expect(c.detail).toContain('不重送')
+  const fresh = rig({ control: sub({ at: NOW - 500 }), startedAt: NOW - 1000 })
+  await fresh.ctl.poll(fresh.io)
+  await flush()
+  expect(fresh.submits).toEqual(['嗨'])
+})
+
+test('submit 的文字清理後仍認得來信標頭：寄件人不同的 reply=yes 照樣記下追蹤', () => {
+  const id = '11111111-2222-3333-4444-555555555555'
+  const mail = `[RELAY 來信] trust=owner from=u:3cda66252c34 to=T-乙 id=${id} engine=claude reply=yes\r\n寄件人：擁有者（本人，帳號簽章已驗證，從「Oppo 手機」寄出）\r\n【要回信】回信位址=u:3cda66252c34 信件編號=${id}：在視窗裡直接回答，對方看不到；請用 asn_send 寄回。\r\n做事\u0007\r\n`
+  const q = parseControl(sub({ text: mail }), NOW)
+  expect(q.kind).toBe('submit')
+  const text = (q as { text: string }).text
+  expect(text.startsWith('[RELAY 來信]')).toBe(true)
+  expect(text.includes('\r')).toBe(false)
+  expect(text.endsWith('做事')).toBe(true)
+  expect(trackFromText(text, 't1')).toEqual({ turnId: 't1', from: 'u:3cda66252c34', id })
+  const no = parseControl(sub({ text: mail.replace('reply=yes', 'reply=no') }), NOW) as { text: string }
+  expect(trackFromText(no.text, 't1')).toBeUndefined()
 })
