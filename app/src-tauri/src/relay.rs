@@ -97,6 +97,7 @@ pub struct Relay {
     update_requested: AtomicBool,
     /// 手機要這台安裝並登入：後台說的送出者、種類與裝置碼型的請求內容（取走一次就清掉）
     setup_requested: Mutex<Option<SetupAsk>>,
+    caps_source: Mutex<Option<std::sync::Arc<dyn Fn() -> Option<Value> + Send + Sync>>>,
     pub presence_wake: tokio::sync::Notify,
     /// App 目前在不在前景（只有手機版回報；#1281）。預設 false：推播把 App 在背景喚醒時，這一筆不能算前景；
     /// 畫面真的在前景時，外殼與網頁會立刻告知（set_foreground），前景時網頁每 30 秒再告知一次（續命）。電腦版不看這個值。
@@ -142,7 +143,7 @@ mod inbox_calls;
 mod presence_loop;
 mod signed_calls;
 #[allow(unused_imports)]
-pub use self::presence_loop::{presence_loop, refuse_remote_requests, spawn_headless, PRESENCE_EVERY_MS};
+pub use self::presence_loop::{presence_loop, refuse_remote_requests, spawn_headless, HEADLESS_NO_SETUP, PRESENCE_EVERY_MS};
 #[allow(unused_imports)]
 pub use self::bodies::{FG_TTL_MS, PRESENCE_PSM_MAX, build_ack_body, build_history_body, build_presence_body, build_presence_body_fg, build_send_body, build_sent_status_body, build_set_name_body, build_succeed_body, build_window_rename_body, clean_presence_psm, inbox_action, normalize_presence_status, partner_sync_unsupported, pending_window_renames, platform_name, push_token_ok, set_name_unsupported, valid_before, valid_partner_id, with_before, with_partner_id, without_person};
 #[allow(unused_imports)]

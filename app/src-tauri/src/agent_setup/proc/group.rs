@@ -90,3 +90,13 @@ pub(super) fn kill_tree_of(pid: u32) {
 
 #[cfg(not(any(unix, windows)))]
 pub(super) fn kill_tree_of(_pid: u32) {}
+
+#[cfg(target_os = "linux")]
+pub(super) fn runs_exe(pid: u32, expect: &std::path::Path) -> bool {
+    std::fs::read_link(format!("/proc/{pid}/exe")).is_ok_and(|actual| actual == expect)
+}
+
+#[cfg(not(target_os = "linux"))]
+pub(super) fn runs_exe(_pid: u32, _expect: &std::path::Path) -> bool {
+    true
+}

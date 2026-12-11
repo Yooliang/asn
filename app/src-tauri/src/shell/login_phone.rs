@@ -1,0 +1,56 @@
+#[path = "login_phone/agent.rs"]
+pub mod agent;
+#[path = "login_phone/binary.rs"]
+pub mod binary;
+#[path = "login_phone/pair_cmd.rs"]
+pub mod pair_cmd;
+#[path = "login_phone/record.rs"]
+pub mod record;
+#[path = "login_phone/run.rs"]
+pub mod run;
+#[path = "login_phone/verify.rs"]
+pub mod verify;
+#[path = "login_phone/words.rs"]
+pub mod words;
+
+pub use agent::Agent;
+
+#[cfg(test)]
+#[path = "login_phone/test_world_tests.rs"]
+pub mod test_world;
+#[cfg(test)]
+#[path = "login_phone/verify_tests.rs"]
+mod verify_tests;
+#[cfg(test)]
+#[path = "login_phone/record_tests.rs"]
+mod record_tests;
+#[cfg(all(test, unix))]
+#[path = "login_phone/binary_tests.rs"]
+mod binary_tests;
+#[cfg(all(test, unix))]
+#[path = "login_phone/pair_cmd_tests.rs"]
+mod pair_cmd_tests;
+#[cfg(all(test, unix))]
+#[path = "login_phone/fake_relay_tests.rs"]
+pub mod fake_relay;
+#[cfg(all(test, unix))]
+#[path = "login_phone/fake_claude_tests.rs"]
+pub mod fake_claude;
+#[cfg(all(test, unix))]
+#[path = "login_phone/rig_tests.rs"]
+pub mod rig;
+#[cfg(all(test, unix))]
+#[path = "login_phone/agent_tests.rs"]
+mod agent_tests;
+#[cfg(all(test, unix))]
+#[path = "login_phone/agent_more_tests.rs"]
+mod agent_more_tests;
+#[cfg(all(test, unix))]
+#[path = "login_phone/gate_tests.rs"]
+mod gate_tests;
+#[cfg(all(test, unix))]
+#[path = "login_phone/guard_tests.rs"]
+mod guard_tests;
+#[cfg(all(test, unix))]
+#[path = "login_phone/words_tests.rs"]
+mod words_tests;

@@ -50,6 +50,7 @@ RestartPreventExitStatus=3 2
 TimeoutStopSec=30
 KillMode=process
 NoNewPrivileges=true
+LimitCORE=0
 
 [Install]
 WantedBy=multi-user.target
