@@ -1,4 +1,4 @@
-// PR 範本檢查（#1805）：PR 說明裡五項必填檢查（第四項「新增的共用東西」、第五項「這張少做了什麼」可以只填「無」；第五項不是「無」時每一行要帶單號）沒勾、或沒附說明就紅；加「復發」標籤的 PR 要有以單號命名的守門測試。
+// PR 範本檢查（#1805）：PR 說明裡五項必填檢查（第四項「新增的共用東西」、第五項「這張少做了什麼」可以只填「無」；第五項不是「無」時每一行要帶單號）沒勾、或沒附說明就紅；說明裡寫了延後（留給下一張、之後再補這類）而同一行沒帶單號也紅；加「復發」標籤的 PR 要有以單號命名的守門測試。
 // 第四項列了新東西（說明不是「無」「沒有」加結尾／空白／標點／「新」開頭，見 declaresNone）時，另要有自成一行的「先搜再寫：搜過哪些關鍵字、找到哪些現成的、為什麼不能用」（#2773）：機器只擋沒填，不擋寫了什麼，簽核的人照那些關鍵字再搜一次。
 // 另外兩項由機器主動發現、不等人申報（紀律 一.2、二.6、六.3）：
 //  - 只改一邊畫面：只動到手機或電腦其中一邊的頁面與樣式檔（腳本檔不算），PR 說明要有一行「只改一邊：原因」。
@@ -30,6 +30,9 @@ const keyLine = key => new RegExp(`^[\\s>*_-]*${key}[\\s*_]*[：:](.*)$`)
 const SEARCH_LINE = keyLine(SEARCH_KEY)
 const DECLARE_LINES = [SEARCH_KEY, ONE_SIDED_KEY, NOT_RECUR_KEY].map(keyLine)
 const TICKET = /#\d+/
+const DEFERRED = /留給(?:下一張|下張|後續)|(?:另開|留到)下一張|下一張(?:再|做|小 ?PR)|(?:之後|以後)再(?:補|做|處理|說|接|排)|下[個一]階段|先不做|搬不搬|未實作|還沒做[：:]/
+const QUOTED = /`[^`]*`|「[^」]*」/g
+const LIST_OR_INDENT = /^(?:\s+|[-*+]\s|\d+[.、)])/
 const MIN_DESC = 6   // 說明至少這麼多字（拿掉空白與符號後）
 const BOX = /^\s*[-*]\s*\[[ xX]\]/   // 勾選項那一行的開頭：- [ ] 或 - [x]
 const CHECKED = /^\s*[-*]\s*\[[xX]\]/
@@ -64,6 +67,7 @@ export function parseChecklist(body) {
       if (BOX.test(lines[j]) || /^#{1,6}\s/.test(lines[j])) break
       if (SEARCH_LINE.test(lines[j])) break   // 「先搜再寫：」自成一行、另外檢查，它和它後面的續行（內容可能跨好幾行）都不算進說明（否則「無」加這一行就不再是「無」）
       if (it.listed && DECLARE_LINES.some(re => re.test(lines[j]))) break
+      if (it.listed && [first, ...rest].some(l => l.trim()) && !lines[j - 1].trim() && lines[j].trim() && !LIST_OR_INDENT.test(lines[j])) break
       rest.push(lines[j])
     }
     const entries = [first, ...rest].map(l => l.replace(/\*+/g, '').trim()).filter(Boolean)
@@ -84,6 +88,11 @@ export function trackedCheck(items = []) {
   if (!bare.length) return { required: true, ok: true, why: '' }
   return { required: true, ok: false, why: `「這張少做了什麼」有 ${bare.length} 行沒帶單號：「${bare[0].slice(0, 60)}」。${TRACKED_HOW}` }
 }
+
+export const DEFERRED_HOW = '怎麼辦：把追蹤單開好、單號寫在同一行；只是在引用這種說法的話，用「」或反引號框起來。'
+
+export const deferredLines = body => stripComments(body).split(/\r?\n/).map(l => l.trim())
+  .filter(l => DEFERRED.test(l.replace(QUOTED, '')) && !TICKET.test(l))
 
 /**
  * 第四項的說明是不是申報「沒有新增」：正面限定——「無」或「沒有」（前面的括號、引號、反引號、粗體不算），後面只認三種：
@@ -338,6 +347,12 @@ export function evaluate({ title, number, body, headRef, labels = [], files = []
     if (tr.required) {
       if (tr.ok) lines.push('- ✅ 少做的項目每一行都帶單號（單開得對不對由簽核的人看）')
       else { lines.push(`- ❌ 少做的項目：${tr.why}`); errors.push(tr.why) }
+    }
+    const late = deferredLines(body)
+    if (late.length) {
+      const why = `PR 說明有 ${late.length} 行寫了延後但沒帶單號：「${late[0].slice(0, 60)}」。${DEFERRED_HOW}`
+      lines.push(`- ❌ 延後的說法：${why}`)
+      errors.push(why)
     }
     const os = oneSidedCheck({ files, body })
     if (os.required) {
