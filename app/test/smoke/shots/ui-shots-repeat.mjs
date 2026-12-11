@@ -22,7 +22,7 @@ const PROBE_SOURCES = {
   none: '',
   blur: `(() => { document.activeElement?.blur?.(); return true })()`,
   noring: `(() => { const st = document.createElement('style'); st.textContent = '*:focus-visible{outline:none !important}'; document.head.appendChild(st); return true })()`,
-  snap: `(() => { const m = document.querySelector('.msgs'); if (m) m.scrollTop = Math.round(m.scrollTop); return true })()`,
+  snap: `(() => { const p = [...document.querySelectorAll('.chatpane')].find(e => e.getClientRects().length > 0); const m = p && p.querySelector('.msgs'); if (m) m.scrollTop = Math.round(m.scrollTop); const d = document.scrollingElement; if (d) d.scrollTop = Math.round(d.scrollTop); return true })()`,
 }
 
 const MOUSE_PROBES = new Set(['blur'])
@@ -38,15 +38,27 @@ export const applyRepeatProbe = async (S, name, evalValue) => {
 }
 
 export const repeatStateSource = () => `(() => {
-  const m = document.querySelector('.msgs')
-  const f = document.querySelector('.msg.flash')
+  const vis = e => !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden'
+  const pane = [...document.querySelectorAll('.chatpane')].find(vis)
+  const m = pane ? pane.querySelector('.msgs') : null
+  const f = (pane || document).querySelector('.msg.flash')
+  const top = m ? m.getBoundingClientRect().top : 0
+  const first = m ? [...m.querySelectorAll('.msg')].find(e => e.getBoundingClientRect().bottom > top) : null
+  let sc = first ? first.parentElement : null
+  while (sc && sc !== document.documentElement && !(sc.scrollHeight > sc.clientHeight && /auto|scroll/.test(getComputedStyle(sc).overflowY))) sc = sc.parentElement
+  const fr = first ? first.getBoundingClientRect() : null
   const b = f ? f.getBoundingClientRect() : null
   const a = document.activeElement
   const cls = a && typeof a.className === 'string' && a.className.trim() ? '.' + a.className.trim().split(/\\s+/).join('.') : ''
   return {
     scrollTop: m ? m.scrollTop : null,
+    scroller: sc && sc !== document.documentElement ? sc.tagName.toLowerCase() + (typeof sc.className === 'string' && sc.className.trim() ? '.' + sc.className.trim().split(/\\s+/).join('.') : '') : null,
+    scrollerTop: sc && sc !== document.documentElement ? sc.scrollTop : null,
+    pageScroll: document.scrollingElement ? document.scrollingElement.scrollTop : null,
+    firstText: first ? (first.textContent || '').trim().slice(0, 20) : null,
+    firstRect: fr ? [fr.x, fr.y, fr.width, fr.height] : null,
     flashRect: b ? [b.x, b.y, b.width, b.height] : null,
-    flashCount: document.querySelectorAll('.msg.flash').length,
+    flashCount: (pane || document).querySelectorAll('.msg.flash').length,
     animations: document.getAnimations().length,
     active: a ? a.tagName.toLowerCase() + cls : null,
   }
