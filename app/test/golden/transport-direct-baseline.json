@@ -1,14 +1,4 @@
 {
   "note": "電腦直送 transport 的點：檔案 → 方法 → 處數。只准減少；新增請改走 transportsFor 的組，不准加進基準。重新產生（只減不增）：node ../ci/transport-direct.mjs --update",
-  "files": {
-    "pages/list/buddy-menu.mjs": {
-      "(bare)": 1
-    },
-    "pages/list/list.html": {
-      "(bare)": 1
-    },
-    "pages/list/list.js": {
-      "(bare)": 1
-    }
-  }
+  "files": {}
 }

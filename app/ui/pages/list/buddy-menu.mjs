@@ -3,8 +3,8 @@
 import { plain } from '../../lib/chat/text.mjs'
 import { showResult } from '../../lib/core/ui-kit.mjs'
 import { closeUnlessBusy } from '../../lib/core/dialog.mjs'
-import { authApi, transport } from '../../lib/core/tauri.mjs'
-import { launchApi, localTermApi, opsApi, partnerConsoleApi, partnerNoticeApi } from './ops-transport.mjs'
+import { authApi } from '../../lib/core/tauri.mjs'
+import { chatBarApi, launchApi, localTermApi, opsApi, partnerConsoleApi, partnerNoticeApi } from './ops-transport.mjs'
 import { resolvePending } from '../../lib/partner/partner.mjs'
 import { loadEnvNotice } from '../../lib/notice/env-notice.mjs'
 import {
@@ -109,7 +109,7 @@ export function launchNewFromOp(e) { closeOpDlg(); openPartnerDlg(e?.node || '')
 // 右鍵選單立刻出現（固定有「開啟對話」）；主控台切換項目先顯示「檢查中…」，查到才可按，逾時／查不到就停用
 const buddyConsole = reactive({ state: 'none', visible: true, reason: '' })
 // 「切換模型 ▸」：只有本機的 Claude 視窗會出現；查詢逾時或查不到就停用並說明原因（共用 lib/launch/model-switch.mjs，功能列 #40 也用它）
-const modelSwitcher = createModelSwitcher({ transport, log: m => console.info('[ASN]', m) })
+const modelSwitcher = createModelSwitcher({ transport: chatBarApi, log: m => console.info('[ASN]', m) })
 export const buddyModel = reactive({ show: false, state: 'none', reason: '', current: '', items: [], open: false, st: null })
 function resetBuddyModel() { Object.assign(buddyModel, { show: false, state: 'none', reason: '', current: '', items: [], open: false, st: null }) }
 // 第 2、3 格（不是 AI 夥伴就沒有）：Claude 視窗的切換模型帶查詢結果（buddyModel），其他照查詢前的條件

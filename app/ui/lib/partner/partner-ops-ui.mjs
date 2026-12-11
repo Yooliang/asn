@@ -336,6 +336,7 @@ export const PartnerOpDialog = {
     // 接進收發室：不走後台的管理動作，直接請這台電腦核對程序與名字、寫登記
     async function submitSelfPull() {
       if (props.selfNode && props.friend.node !== props.selfNode) { st.error = '只能在那台電腦的 ASN 上接進收發室'; return }
+      if (typeof props.api?.selfWindowRegister !== 'function') { st.error = '這台裝置不能接進收發室，請到那台電腦上操作'; return }
       const pid = selfPullPid(props.friend)
       const newName = String(form.newName ?? '').trim()
       if (!pid) { st.error = '看不出這是哪一個 Gemini 視窗，請關掉它重開後再接'; return }

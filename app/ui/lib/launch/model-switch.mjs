@@ -104,7 +104,7 @@ export function createModelSwitcher({ transport, models = switchModelsFor('claud
     models,
     /** → modelMenuState 的結果加上 raw 與 partnerId；後台只認夥伴代號（#2900）。查詢逾時或出錯、名單沒帶代號一律當作切不了（reason 說明）。 */
     async query(partnerId) {
-      const q = partnerId ? await withTimeout(transport.modelSwitchQuery({ partner_id: partnerId }), MODEL_QUERY_TIMEOUT_MS) : null
+      const q = partnerId && typeof transport?.modelSwitchQuery === 'function' ? await withTimeout(transport.modelSwitchQuery({ partner_id: partnerId }), MODEL_QUERY_TIMEOUT_MS) : null
       const st = modelMenuState(q, models)
       return { ...st, raw: q, partnerId }
     },
