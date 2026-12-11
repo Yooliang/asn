@@ -52,8 +52,8 @@ export async function startFakeRelay({ node = 'grok', rosterStatus = 200, onAck 
       if (st.roomReadStatus !== 200) return out(st.roomReadStatus, { error: 'server_error' })
       const room = u.searchParams.get('room'), since = Number(u.searchParams.get('since')), limit = Number(u.searchParams.get('limit') || 50)
       const asAgent = u.searchParams.get('as_agent')
-      const identity = asAgent ? `${node}~${asAgent}` : node
-      if (!st.rooms.some(r => r.id === room && r.mine.some(m => m.member === identity))) return out(403, { error: 'not_member' })
+      const isMine = m => { const [memberNode, ...rest] = m.member.split('~'); return memberNode === node && (asAgent ? rest.join('~') === asAgent : rest.length === 0) }
+      if (!st.rooms.some(r => r.id === room && r.mine.some(isMine))) return out(403, { error: 'not_member' })
       const all = st.roomMsgs[room] ?? []
       return out(200, { messages: all.filter(m => m.seq > since).slice(0, limit), last_seq: all.at(-1)?.seq ?? 0 })
     }
