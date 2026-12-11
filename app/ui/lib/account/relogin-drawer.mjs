@@ -13,7 +13,9 @@ export const LOGIN_PROGRAMS = Object.freeze([LOGIN_PROGRAM, AUTH_PROGRAM])
 /** 電腦端回報「逾時」與「目前登入正常」的句子（agent_setup/setup.rs；有測試比對） */
 export const TIMED_OUT_TEXT = '等太久了，登入逾時'
 export const TIMED_OUT_TEXTS = Object.freeze([TIMED_OUT_TEXT, AUTH_TIMED_OUT_TEXT])
-export const HEALTHY_TEXT = '這台電腦的 Claude 目前登入正常，不需要重新登入'
+export const HEALTHY_TEXT = '這台電腦的 Claude 目前已經授權，不需要再授權'
+export const OLD_HEALTHY_TEXT = '這台電腦的 Claude 目前登入正常，不需要重新登入'
+export const HEALTHY_TEXTS = Object.freeze([HEALTHY_TEXT, OLD_HEALTHY_TEXT])
 /** 電腦端「授權碼不完整、再要一次」時請求上的用途（agent_setup/phone.rs 的 PURPOSE_AGAIN；有測試比對，#2954） */
 export const AGAIN_PURPOSE = '授權碼沒有貼完整：請回登入頁把授權碼整串重新複製（中間的 # 也要），再貼一次'
 export const AGAIN_PURPOSES = Object.freeze([AGAIN_PURPOSE, AUTH_AGAIN_TEXT])
@@ -161,7 +163,7 @@ export function createReloginDrawer({ setupApi, askApi, authApi = null, verifyAp
   }
 
   function succeed(text) {
-    const healthy = text === HEALTHY_TEXT
+    const healthy = HEALTHY_TEXTS.includes(text)
     Object.assign(s, { step: 'ok', healthy, req: null, code: '', error: '' })
     running = false
     if (!s.active) notify((healthy ? DRAWER_TEXT.noteHealthy : DRAWER_TEXT.noteOk)(s.label), 'ok')

@@ -8,7 +8,7 @@
 //   wait     電腦還沒來取（它跟著 60 秒一次的在線回報才來取）：送出 25 秒時還在第 1 步；系統返回鍵關掉抽屜、留在帳號頁
 //   noreply  電腦一直沒接手：超過 90 秒才顯示「這台電腦沒有回應」
 //   （等待時間用「注入腳本把這個頁面的 Date.now 往前推」縮短，只在探測自己的頁面生效；點擊都是真的，正式程式沒有任何可改等待時間的入口）
-//   healthy  電腦回報目前登入正常：顯示「不需要重新登入」
+//   healthy  電腦回報目前已經授權：顯示「不需要授權」
 //   done     重新登入成功：成功畫面寫那台的 Claude 可以正常用了，不提扣信
 //   already  後台說已經有進行中的要求：第 1 步明說
 // 探測原始碼是字串，裡面不寫反斜線
@@ -17,7 +17,7 @@ import { AT_JS, CALLS_JS, OK_END_JS, PAGE_OVERFLOW_JS, SLEEP_JS, TAP_120_JS, VIS
 const DONE_BUTTONS_GUARD_JS = `if (bottom() !== '(取消) (上一步) 完成') return { ok: false, why: '完成畫面的按鈕：' + bottom() };`
 
 export const NOT_INSTALLED = '這台電腦還沒安裝 Claude Code，重新登入不會替你安裝；要安裝請在這台電腦打開「允許從手機安裝並登入」'
-export const LOGIN_OK = '這台電腦的 Claude 目前登入正常，不需要重新登入'
+export const LOGIN_OK = '這台電腦的 Claude 目前已經授權，不需要再授權'
 const REQUEST = { id: '11111111-1111-4111-8111-111111111111', node_name: '辦公室', program: 'Claude Code 登入', purpose: '示範', fingerprint: 'c156-67ee', link: 'https://claude.com/cai/oauth/authorize?code=true', link_host: 'claude.com', seconds_left: 523 }
 
 const TAP_RELOGIN_JS = `await tap(await wait(() => [...document.querySelectorAll('.m-dv-my .dv-devbtn.st-relogin')].find(vis)));`
@@ -124,8 +124,8 @@ export const reloginProbeSource = (kind = 'base') => `(async () => {
     if (!(await stepIs('prepare'))) return { ok: false, why: '關掉後再按沒有重新開抽屜' };
   } else if (KIND === 'healthy') {
     const d = await stepIs('ok', 100);
-    if (!d || !d.textContent.includes('不需要授權') || !d.textContent.includes('這台電腦的 Claude 目前登入正常，不需要重新登入')) return { ok: false, why: '電腦回報登入正常，抽屜沒有說不需要重新登入：' + drawer()?.textContent };
-    if (d.textContent.includes('扣著') || d.textContent.includes('可以正常用了')) return { ok: false, why: '沒有重新登入就不該說重新登入成功的話：' + d.textContent };
+    if (!d || !d.textContent.includes('不需要授權') || !d.textContent.includes('這台電腦的 Claude 目前已經授權，不需要再授權')) return { ok: false, why: '電腦回報已經授權，抽屜沒有說不需要授權：' + drawer()?.textContent };
+    if (d.textContent.includes('扣著') || d.textContent.includes('可以正常用了')) return { ok: false, why: '沒有重新授權就不該說授權成功的話：' + d.textContent };
     ${DONE_BUTTONS_GUARD_JS}
   } else if (KIND === 'done') {
     const d = await stepIs('ok', 100);
