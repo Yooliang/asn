@@ -4,8 +4,8 @@ import { blockContextMenu } from '../../lib/core/nomenu.mjs'
 import { OnboardCard } from '../../lib/onboard/onboard-card.mjs'
 import { ConnectStep } from '../../lib/launch/connect-tools.mjs'
 import { ONBOARD_STORE, TEXT, markOnboarded, planOnboarding } from '../../lib/onboard/onboard.mjs'
-import { RESIZE_DIRS, authApi, claudeModApi, ctl, initFrame, invoke, linkApi, makeAgentSetupApi, resizeFrom, shellApi, store } from '../../lib/core/tauri.mjs'
-import { caps } from '../../shells/current-shell.mjs'
+import { RESIZE_DIRS, authApi, claudeModApi, ctl, invoke, linkApi, makeAgentSetupApi, resizeFrom, shellApi, store } from '../../lib/core/tauri.mjs'
+import { caps, initShellFrame, isPhone } from '../../shells/current-shell.mjs'
 import { transportsFor } from '../../shells/transports.mjs'
 import { onboardErrorText } from '../../lib/notice/plain-errors.mjs'
 import { setDeviceNameOnboard } from '../../lib/device/device-rename.mjs'
@@ -15,7 +15,7 @@ installUiLog({ source: 'onboard' })
 
 const { createApp, ref } = Vue
 const { piLocal: piLocalApi } = transportsFor(caps).desktopOnly ?? {}
-await initFrame()
+await initShellFrame()
 const info = await shellApi.startupInfo()
 document.title = `Agent Sync Network Messenger (${info.version})`
 const flag = store(ONBOARD_STORE)
@@ -27,7 +27,7 @@ const app = createApp({
     const steps = ref(plan.steps), failed = ref(''), connect = ref(false)
     const api = {
       setAccountName: name => authApi.setAccountName(name),
-      setDeviceName: name => (name === info.window_name ? Promise.resolve() : setDeviceNameOnboard(invoke, flag, { node: info.node, name, base: info.window_name })),   // 和設備頁同一條：改後台的名字，本機視窗名由 Rust 跟上；連不上就先存本機、連上後補送
+      setDeviceName: name => (name === info.window_name ? Promise.resolve() : setDeviceNameOnboard(invoke, flag, { node: info.node, name, base: info.window_name, phone: isPhone })),   // 和設備頁同一條：改後台的名字，本機視窗名由 Rust 跟上；連不上就先存本機、連上後補送
     }
     // 第 3 步「連接你的 AI 工具」（#343）：名字都填好之後才出現；只有新用戶會走到這裡（舊用戶 plan.steps 是空的，直接進名單）
     const connectApi = {
@@ -40,7 +40,8 @@ const app = createApp({
     const finish = async () => {
       try { await markOnboarded(flag); location.replace('../list/list.html') } catch (e) { steps.value = []; connect.value = false; failed.value = onboardErrorText(e) }
     }
-    return { TEXT, RESIZE_DIRS, resizeFrom, ctl, steps, failed, connect, connectApi, deviceDefault: info.window_name, api, finish, quit: () => shellApi.quitApp() }
+    const named = () => { if (piLocalApi) connect.value = true; else return finish() }
+    return { TEXT, RESIZE_DIRS, resizeFrom, ctl, steps, failed, connect, connectApi, deviceDefault: info.window_name, api, named, finish, quit: () => shellApi.quitApp() }
   },
 })
 app.component('onboard-card', OnboardCard)

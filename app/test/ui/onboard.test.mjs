@@ -94,7 +94,7 @@ test('接線守門：電腦版登入後轉引導頁、手機版有引導畫面�
   assert.ok(list.includes('!info.needs_login'), '沒登入畫面時不判斷')
   assert.ok(fs.existsSync(new URL('../../ui/pages/onboard/onboard.html', import.meta.url)))
   const ob = read('ui/pages/onboard/onboard.js')
-  assert.ok(ob.includes("location.replace('../list/list.html')") && ob.includes('markOnboarded') && ob.includes('setDeviceNameOnboard(invoke, flag, { node: info.node, name, base: info.window_name })') && ob.includes('authApi.setAccountName'))
+  assert.ok(ob.includes("location.replace('../list/list.html')") && ob.includes('markOnboarded') && ob.includes('setDeviceNameOnboard(invoke, flag, { node: info.node, name, base: info.window_name, phone: isPhone })') && ob.includes('authApi.setAccountName'))
   const m = jsSource('ui/pages/m/m.js'), mh = read('ui/pages/m/m.html')
   assert.ok(m.includes("screen.value = 'onboard'") && m.includes('planOnboarding('))
 })
