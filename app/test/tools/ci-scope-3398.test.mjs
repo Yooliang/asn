@@ -101,22 +101,23 @@ const DYNAMIC_READS = {
 }
 const READ_CALL = /\b(?:readFileSync|readFile|readdirSync|createReadStream)\(\s*([^,)\n]*)/g
 const URL_LITERAL = /new URL\(\s*(['"`])(\.[^'"`$]*)\1\s*,\s*import\.meta\.url\s*\)/g
+const HERE_LITERAL = /(?<![\w$.])here\(\s*(['"`])(\.[^'"`$]*)\1\s*\)/g
 
 test('#3398 畫面工具讀的檔（new URL 與 readFile 的目標）解析出來，沒有一個落在略過名單（新增的讀檔也擋得到）', () => {
   const files = smokeFiles()
   assert.ok(files.length > 40 && files.some(f => f.includes('/probes/')), `掃描範圍失效：只有 ${files.length} 個檔`)
   const dynamicFound = new Set()
-  let resolved = 0
+  const targets = new Set()
   for (const f of files) {
     const src = fs.readFileSync(new URL(f, repo), 'utf8')
-    for (const m of src.matchAll(URL_LITERAL)) {
+    for (const m of [...src.matchAll(URL_LITERAL), ...src.matchAll(HERE_LITERAL)]) {
       const target = path.posix.normalize(path.posix.join(path.posix.dirname(f), m[2]))
-      resolved++
+      targets.add(target)
       for (const t of [target, target.endsWith('/') ? target : `${target}/`]) assert.notEqual(kindOf(t), 'none', `${f}：讀 ${target}，卻在略過名單裡（kind=none）`)
     }
     for (const m of src.matchAll(READ_CALL)) {
       const arg = m[1].trim()
-      if (/^(here\(|fileURLToPath\(\s*new URL\()/.test(arg)) continue
+      if (/^(here\(\s*['"`]\.|fileURLToPath\(\s*new URL\(\s*['"`]\.)/.test(arg)) continue
       const lit = /^(['"`])(\.[^'"`$]*)\1$/.exec(arg)
       if (lit) {
         const target = path.posix.normalize(path.posix.join(path.posix.dirname(f), lit[2]))
@@ -126,7 +127,7 @@ test('#3398 畫面工具讀的檔（new URL 與 readFile 的目標）解析出�
       dynamicFound.add(f)
     }
   }
-  assert.ok(resolved >= 3, `解析到的讀檔太少（${resolved}），掃描可能失效`)
+  for (const want of ['app/src-tauri/tests/fixtures/codex-models/debug-models.json', 'app/src-tauri/tests/fixtures/agy-models/sample.txt', 'app/src-tauri/src/lib.rs', 'app/test/fixtures/pi-list-models-30home.txt']) assert.ok(targets.has(want), `讀檔目標解析失效：沒解析到 ${want}`)
   for (const f of dynamicFound) assert.ok(DYNAMIC_READS[f], `${f}：有解析不出目標的讀檔，要寫進 DYNAMIC_READS 並說明讀的是什麼，或改成 new URL 寫法`)
   for (const f of Object.keys(DYNAMIC_READS)) assert.ok(dynamicFound.has(f), `${f}：DYNAMIC_READS 登記了但已沒有解析不出的讀檔，請拿掉這一筆`)
 })
