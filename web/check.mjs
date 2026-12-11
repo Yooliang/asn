@@ -149,6 +149,24 @@ const checkDemo = (cdp, base, demo, { skin, shots }, timeoutMs) => withPage(cdp,
   }
 })
 
+const checkDemoDevice = (cdp, base, demo, { skin }, timeoutMs) => withPage(cdp, { base, width: 430, height: 900, mobile: false }, async S => {
+  const inside = `document.querySelector('.stage iframe')?.contentDocument`
+  const press = (sel, text, rowText) => `(() => { const d = ${inside}; if (!d) return false; const b = [...d.querySelectorAll(${JSON.stringify(sel)})].find(e => e.getClientRects().length > 0 && e.textContent.includes(${JSON.stringify(text)}) && (!${JSON.stringify(rowText)} || e.closest('.m-dv-row')?.textContent.includes(${JSON.stringify(rowText)}))); if (!b) return false; b.click(); return true })()`
+  const route = [['手機版面上方的「設定」', press('.ttab-settings', '')], ['設定裡的「設備」', press('.m-row-btn', '設備')], ['辦公室那一列的「詳情」', press('.m-dv-row button', '詳情', '辦公室')]]
+  const loaded = `(() => { const t = ${inside}?.querySelector('.m-dv-node, .dv-set')?.innerText ?? ''; return t.includes('辦公室') && !t.includes('正在讀取這台的帳號資料') })()`
+  for (const v of demo.pages[0].variants) {
+    await S('Page.navigate', { url: `${base}/?skin=${skin}&device=phone&sim=1` })
+    if (!(await until(S, `${inside}?.documentElement.dataset.preview === 'ready'`, timeoutMs))) throw new Error('示範頁裡的畫面一直沒有畫好')
+    if (!(await until(S, `(() => { const b = document.querySelector('.panel button[data-key="${v.id}"]'); b?.click(); return !!b })()`, timeoutMs))) throw new Error(`右側沒有「${v.title}」`)
+    await nap(1500)
+    for (const [what, step] of route) {
+      if (!(await until(S, step, timeoutMs))) throw new Error(`選了「${v.title}」後，手機版面走不到${what}`)
+      await nap(600)
+    }
+    if (!(await until(S, loaded, timeoutMs))) throw new Error(`選了「${v.title}」後，辦公室的設備詳情一直在讀取帳號資料`)
+  }
+})
+
 const run = async () => {
   const opts = readArgs(process.argv.slice(2))
   if (!fs.existsSync(path.join(DIST, 'screens.js'))) throw new Error('web/dist 還沒建：先跑 node web/build.mjs')
@@ -185,6 +203,9 @@ const run = async () => {
         const demo = await checkDemo(cdp, base, DEMO, { skin, shots: opts.shots }, opts.timeoutMs)
         failed.push(...demo.map(p => `示範頁（${skin}） ${p}`))
         printVerdict({ ok: !demo.length, message: `示範頁（${skin}）` })
+        const device = await checkDemoDevice(cdp, base, DEMO, { skin }, opts.timeoutMs)
+        failed.push(...device.map(p => `示範頁的設備詳情（${skin}） ${p}`))
+        printVerdict({ ok: !device.length, message: `示範頁的設備詳情（${skin}）` })
       }
     },
   })

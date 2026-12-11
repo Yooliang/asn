@@ -86,7 +86,8 @@ const drelogin = (id, title, ...steps) => shot(DESK, id, title, { drelogin: 'rem
 
 const NO_ACCOUNTS = Object.freeze({
   claude_accounts_list: [], claude_account_current: null, codex_account_current: null,
-  acct_roster: { accounts: [] }, acct_remote_list: { accounts: [] },
+  acct_roster: { accounts: [] },
+  acct_remote_list: { by: 'node', values: { Q: { accounts: [], asn_online: true, reported_at: Q_REPORT_OK.reported_at } }, fallback: { accounts: [], asn_online: false, reported_at: '' } },
 })
 
 export const DEMO = Object.freeze({
