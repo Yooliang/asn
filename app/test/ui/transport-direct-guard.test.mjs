@@ -13,8 +13,12 @@ import { fileURLToPath } from 'node:url'
 import {
   BARE, UPDATE_CMD, addedSinceBase, compareDirect, countDirect, forbiddenUses, readBaseline, scanDirect, shrinkBaseline, totalOf,
 } from '../../../ci/transport-direct.mjs'
-import { DESKTOP_ONLY_METHODS, transportsFor } from '../../ui/shells/transports.mjs'
+import { DEFAULT_IMPLS, DESKTOP_ONLY_METHODS, transportsFor } from '../../ui/shells/transports.mjs'
 import { capsAndroid } from '../../ui/shells/caps-android.mjs'
+import { capsDesktop } from '../../ui/shells/caps-desktop.mjs'
+import { closeTermRun } from '../../ui/lib/term/term-chat.mjs'
+import { createTaskManager } from '../../ui/lib/tasks/task-manager.mjs'
+import { createAccountsUi } from '../../ui/lib/account/claude-accounts.mjs'
 import { createTermPoller } from '../../ui/lib/term/term-panel.mjs'
 import { loadEnvNotice } from '../../ui/lib/notice/env-notice.mjs'
 import { resolveBaseRef, existsAt, showAt } from '../helpers/pr-base.mjs'
@@ -31,8 +35,8 @@ const fmt = list => list.map(x => `${x.file} ${x.method}：基準 ${x.base}，�
 test('#3185 4-5 前提：掃得到足夠的檔與直送點，基準檔形狀正確（否則守門是空的）', () => {
   assert.ok(scan.scanned >= 200, `只掃到 ${scan.scanned} 個畫面程式檔`)
   assert.ok(Object.keys(scan.files).length >= 5, `只掃到 ${Object.keys(scan.files).length} 個直送的檔`)
-  assert.ok(totalOf(scan.files) >= 10, `只掃到 ${totalOf(scan.files)} 處直送`)
-  assert.ok(scan.files['pages/list/ads-terms.mjs'], '應該掃得到 ads-terms.mjs')
+  assert.ok(totalOf(scan.files) >= 5, `只掃到 ${totalOf(scan.files)} 處直送`)
+  assert.ok(scan.files['pages/list/buddy-menu.mjs'], '應該掃得到 buddy-menu.mjs')
   const keys = Object.keys(baseline)
   assert.deepEqual(keys, [...keys].sort(), '基準檔的檔名鍵要排序')
   for (const [f, o] of Object.entries(baseline)) {
@@ -108,7 +112,7 @@ test('#3185 pi 的呼叫走 desktopOnly.piLocal；手機拿到的是空的、不
   const read = f => fs.readFileSync(path.join(root, 'ui', 'pages', f), 'utf8')
   for (const f of ['list/list.js', 'list/partner-dialog.mjs', 'onboard/onboard.js']) assert.match(read(f), /piLocalApi\.pi(Setup\w+|Models|Providers)\(/, f)
   assert.match(read('list/list.html'), /\? piLocalApi\?\.piModels :/)
-  assert.match(read('list/ops-transport.mjs'), /piLocal: piLocalApi, deskAsk: deskAskApi, partnerConsole: partnerConsoleApi \} = picked\.desktopOnly \?\? \{\}/)
+  assert.match(read('list/ops-transport.mjs'), /piLocal: piLocalApi, deskAsk: deskAskApi, partnerConsole: partnerConsoleApi, taskManager: taskManagerApi, accountSwitch: accountSwitchApi \} = picked\.desktopOnly \?\? \{\}/)
   assert.match(read('onboard/onboard.js'), /transportsFor\(caps\)\.desktopOnly \?\? \{\}/)
   assert.deepEqual(DESKTOP_ONLY_METHODS.piLocal, ['piSetupStatus', 'piSetupInstall', 'piSetupRemove', 'piModels', 'piProviders'])
   assert.equal(transportsFor(capsAndroid).desktopOnly, null)
@@ -120,7 +124,7 @@ test('#3185 桌面提問走 desktopOnly.deskAsk；手機拿到的是空的、不
   assert.match(read('list/use-desk-ask.mjs'), /import \{ deskAskApi \} from '\.\/ops-transport\.mjs'/)
   assert.match(read('chat/chat.js'), /offer: deskAskApi\?\.partnerAskOffer \?\? \(async \(\) => null\), choose: deskAskApi\?\.partnerAskChoose \?\? \(async \(\) => null\)/)
   assert.match(read('chat/chat.js'), /deskAsk: deskAskApi \} = transportsFor\(caps\)\.desktopOnly \?\? \{\}/)
-  assert.match(read('list/ops-transport.mjs'), /deskAsk: deskAskApi, partnerConsole: partnerConsoleApi \} = picked\.desktopOnly \?\? \{\}/)
+  assert.match(read('list/ops-transport.mjs'), /deskAsk: deskAskApi, partnerConsole: partnerConsoleApi, taskManager: taskManagerApi, accountSwitch: accountSwitchApi \} = picked\.desktopOnly \?\? \{\}/)
   assert.deepEqual(DESKTOP_ONLY_METHODS.deskAsk, ['partnerAskOffer', 'partnerAskChoose'])
   assert.equal(transportsFor(capsAndroid).desktopOnly, null)
 })
@@ -136,6 +140,36 @@ test('#3185 夥伴主控台與提醒走 desktopOnly；手機拿到的是空的�
   assert.deepEqual(DESKTOP_ONLY_METHODS.partnerConsole, ['partnerConsoleQuery', 'partnerConsoleSet'])
   assert.ok(DESKTOP_ONLY_METHODS.partnerNotice.includes('partnerNoticesActive'))
   assert.equal(transportsFor(capsAndroid).desktopOnly, null)
+})
+
+test('#3185 PR-C 工作管理員、關閉終端、帳號切換改拿窄介面：電腦指令不變，手機外殼下是空的、不丟錯', async () => {
+  const read = f => fs.readFileSync(path.join(root, 'ui', 'pages', 'list', f), 'utf8')
+  assert.match(read('chat-open.mjs'), /createTaskManager\(\{ api: taskManagerApi,/)
+  assert.match(read('chat-open.mjs'), /import \{ taskManagerApi \} from '\.\/ops-transport\.mjs'/)
+  assert.match(read('ads-terms.mjs'), /closeTermRun\(localTermApi, row\)/)
+  assert.match(read('use-devices-voice.mjs'), /transport: accountSwitchApi,/)
+  assert.match(read('use-devices-voice.mjs'), /import \{ accountSwitchApi \} from '\.\/ops-transport\.mjs'/)
+  for (const f of ['chat-open.mjs', 'ads-terms.mjs', 'use-devices-voice.mjs']) assert.doesNotMatch(read(f), /import \{[^}]*\btransport\b[^}]*\} from '[^']*core\/tauri\.mjs'/, f)
+  assert.deepEqual(DESKTOP_ONLY_METHODS.accountSwitch, ['accountSwitch'])
+  assert.ok(['taskManagerList', 'termStop', 'taskManagerRestartAsn', 'taskManagerRestartMux', 'compactHandoffRequest', 'partnerOp', 'partnerOps'].every(m => DESKTOP_ONLY_METHODS.taskManager.includes(m)))
+  const d = transportsFor(capsDesktop).desktopOnly
+  assert.equal(d.taskManager, DEFAULT_IMPLS.desktop.relay)
+  assert.equal(d.accountSwitch, DEFAULT_IMPLS.desktop.relay)
+  const { taskManager, accountSwitch, localTerm } = transportsFor(capsAndroid).desktopOnly ?? {}
+  assert.deepEqual([taskManager, accountSwitch, localTerm], [undefined, undefined, undefined])
+  assert.deepEqual(await closeTermRun(localTerm, { id: '7' }), { ok: false, error: '這台裝置沒有本機終端，不能關閉視窗' })
+  const stops = []
+  assert.deepEqual(await closeTermRun({ termStop: async q => { stops.push(q) } }, { id: '7' }), { ok: true, error: '' })
+  assert.deepEqual(stops, [{ id: '7' }])
+  const logs = []
+  const mgr = createTaskManager({ api: taskManager, getFriends: () => [], getSelfNode: () => 'N', getOpsCtx: () => null, setTimer: () => 0, clearTimer: () => {}, log: m => logs.push(m), state: { open: false } })
+  mgr.open()
+  await new Promise(r => setImmediate(r))
+  assert.equal(mgr.view().error.length > 0, true, '手機沒有工作管理員：畫面給白話錯誤')
+  assert.equal(logs.length, 1, '原文進 log')
+  const accounts = createAccountsUi({ invoke: async () => null, transport: accountSwitch, reactive: x => x, sleep: async () => {}, log: () => {} })
+  await accounts.switchRow({ vendor: 'claude', email: 'a@x.test', node: 'H', label: '本機', self: true })
+  assert.match(JSON.stringify(accounts.state.rowSwitch), /這台裝置沒有本機帳號，不能在這裡切換/)
 })
 
 test('#3185 4-5 自證：禁止的拿法會被抓到', () => {

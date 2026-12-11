@@ -218,9 +218,10 @@ export function createAccountsUi({ invoke, transport = null, reactive, devices =
   // 本機切換（Claude／Grok）：不寫 s.msg，結果交給設備列原位顯示
   const switchLocalCore = async (vendor, email) => {
     if (vendor === 'claude' && (s.list ?? []).some(a => a.email === email && loginIncomplete(a))) return { ok: false, fail: { error: INCOMPLETE_REASON } }
+    if (typeof transport?.accountSwitch !== 'function') return { ok: false, fail: { error: '這台裝置沒有本機帳號，不能在這裡切換' } }
     s.busy = true
     try {
-      await transport.accountSwitch(vendor, email)   // 走 lib/core/tauri.mjs 的出口（#2106）；呼叫端（list.js）要傳 transport
+      await transport.accountSwitch(vendor, email)
       return { ok: true }
     } catch (e) { return { ok: false, fail: { error: e } } } finally { s.busy = false }
   }

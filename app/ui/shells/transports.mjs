@@ -25,6 +25,8 @@ export const DESKTOP_ONLY_METHODS = Object.freeze({
   piLocal: ['piSetupStatus', 'piSetupInstall', 'piSetupRemove', 'piModels', 'piProviders'],
   deskAsk: ['partnerAskOffer', 'partnerAskChoose'],
   partnerConsole: ['partnerConsoleQuery', 'partnerConsoleSet'],
+  taskManager: ['taskManagerList', 'termStop', 'taskManagerRestartAsn', 'taskManagerRestartMux', 'compactHandoffRequest', 'partnerOp', 'partnerOps'],
+  accountSwitch: ['accountSwitch'],
 })
 
 /**
@@ -32,7 +34,7 @@ export const DESKTOP_ONLY_METHODS = Object.freeze({
  * 方法名與送出的指令一致。web 先留空：階段 6（#1751）才補。
  */
 export const DEFAULT_IMPLS = Object.freeze({
-  desktop: Object.freeze({ relay: desktopRelay, remoteView: remoteViewApi, remoteInput: remoteInputApi, partnerOps: desktopRelay, launch: desktopRelay, models: desktopRelay, site: siteApi, rooms: roomApi, desktopOnly:Object.freeze({ launchSetup: desktopRelay, localTerm: desktopRelay, partnerNotice: desktopRelay, piLocal: desktopRelay, deskAsk: desktopRelay, partnerConsole: desktopRelay }) }),
+  desktop: Object.freeze({ relay: desktopRelay, remoteView: remoteViewApi, remoteInput: remoteInputApi, partnerOps: desktopRelay, launch: desktopRelay, models: desktopRelay, site: siteApi, rooms: roomApi, desktopOnly:Object.freeze({ launchSetup: desktopRelay, localTerm: desktopRelay, partnerNotice: desktopRelay, piLocal: desktopRelay, deskAsk: desktopRelay, partnerConsole: desktopRelay, taskManager: desktopRelay, accountSwitch: desktopRelay }) }),
   phone: Object.freeze({ relay: mobileRelayApi, remoteView: mobileRemoteViewApi, remoteInput: mobileRemoteInputApi, partnerOps: mobileOpsApi, launch: mobileLaunchApi, models: mobileModelsApi, site: siteApi, rooms: mobileRoomApi }),
   web: null,
 })

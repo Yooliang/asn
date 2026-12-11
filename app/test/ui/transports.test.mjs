@@ -195,7 +195,7 @@ test('desktopOnly 本機終端、夥伴提醒與本機啟動：指令與參數�
 
 test('接線：啟動設定、本機終端、夥伴提醒只經 ops-transport 取，不再直接用電腦的 transport', () => {
   assert.match(read('pages/list/ops-transport.mjs'), /const picked = transportsFor\(caps\)/)
-  assert.match(read('pages/list/ops-transport.mjs'), /export const \{ launchSetup: launchSetupApi, localTerm: localTermApi, partnerNotice: partnerNoticeApi, piLocal: piLocalApi, deskAsk: deskAskApi, partnerConsole: partnerConsoleApi \} = picked\.desktopOnly \?\? \{\}/)
+  assert.match(read('pages/list/ops-transport.mjs'), /export const \{ launchSetup: launchSetupApi, localTerm: localTermApi, partnerNotice: partnerNoticeApi, piLocal: piLocalApi, deskAsk: deskAskApi, partnerConsole: partnerConsoleApi, taskManager: taskManagerApi, accountSwitch: accountSwitchApi \} = picked\.desktopOnly \?\? \{\}/)
   const methods = Object.values(DESKTOP_ONLY_METHODS).flat()
   for (const f of ['pages/list/launch-state.mjs', 'pages/list/partner-dialog.mjs', 'pages/list/ads-terms.mjs']) {
     assert.match(read(f), /import \{[^}]*\blaunchSetupApi\b[^}]*\} from '\.\/ops-transport\.mjs'/, f)
@@ -321,11 +321,8 @@ const STILL_DIRECT = [
   ['pages/list/list.html', /<partner-op-dialog[^>]*:api="transport"/, '夥伴操作對話框（partner-ops-ui.mjs）', 'list.html 的 partner-op-dialog'],
   ['pages/list/buddy-menu.mjs', /createModelSwitcher\(\{ transport,/, '型號切換', 'modelSwitchQuery'],
   ['lib/launch/model-switch.mjs', /transport\.modelSwitchRun\(/, '型號切換送出', 'modelSwitchRun'],
-  ['pages/list/use-devices-voice.mjs', /import \{[^}]*\btransport\b[^}]*\} from '[^']*core\/tauri\.mjs'/, '裝置與語音把 transport 交給子模組（比對 import 那行，不看參數順序；檔內仍有 bare 用法另驗）', 'use-devices-voice.mjs'],
   ['pages/chat/chat.html', /:agent-api="transport"/, '聊天窗上方功能列 agentApi', 'chat.html 的 agentApi'],
   ['lib/chat/chatpane/pane-usage.mjs', /props\.usageApi \|\| props\.agentApi/, '聊天窗用量 usageApi／agentApi', 'pane-usage.mjs 的 usageApi'],
-  ['pages/list/chat-open.mjs', /createTaskManager\(\{ api: transport/, '工作管理員的 api', 'chat-open.mjs 的工作管理員'],
-  ['pages/list/ads-terms.mjs', /closeTermRun\(transport,/, 'closeTermRun(transport, …)', 'closeTermRun(transport'],
 ]
 // 文件只看「依平台能力挑傳輸」那一列：別列也出現同樣的檔名不算數（拿掉這一列的點名，守門要紅）
 export function transportRowOf(doc) {
@@ -341,7 +338,4 @@ test('守門：清單裡的點還直送 transport；搬走了就要更新 docs/�
     assert.match(read(f), re, `${f}（${what}）已不再直送 transport：請把它從 docs/唯一出口.md 與 STILL_DIRECT 拿掉`)
     assert.ok(row.includes(token), `docs/唯一出口.md「依平台能力挑傳輸」那一列沒點名「${token}」（${f}）`)
   }
-  // use-devices-voice 不只 import：檔內（import 行以外）還要有把 transport 當參數交出去的 bare 用法，避免只剩 import 的死碼
-  const body = read('pages/list/use-devices-voice.mjs').split(/\r?\n/).filter(l => !/^\s*import\b/.test(l)).join('\n')
-  assert.match(body, /\btransport\b(?!\s*\??\.)/, 'use-devices-voice.mjs 已不再把 transport 交出去：請把它從 docs/唯一出口.md 與 STILL_DIRECT 拿掉')
 })
