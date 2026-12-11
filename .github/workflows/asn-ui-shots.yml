@@ -212,7 +212,7 @@ jobs:
   ui-shots-effects:
     name: 設定項目效果紀錄 ${{ matrix.shard }}/3
     needs: changes
-    if: needs.changes.outputs.run == 'true'
+    if: needs.changes.outputs.run == 'true' && github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
@@ -294,7 +294,7 @@ jobs:
   ui-shots-effects-merge:
     name: 設定項目效果紀錄（合併比對）
     needs: [changes, ui-shots-effects]
-    if: ${{ !cancelled() && needs.changes.outputs.run == 'true' }}
+    if: ${{ !cancelled() && needs.changes.outputs.run == 'true' && github.event_name == 'pull_request' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
