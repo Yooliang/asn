@@ -103,7 +103,7 @@ const STAGE_READY = `(() => {
   return frames.length > 0 && frames.every(f => f.contentDocument?.documentElement.dataset.preview === 'ready') ? 'frame' : '';
 })()`
 const checkCatalog = (cdp, base, { skin, shots, views }, timeoutMs) => withPage(cdp, { base, width: 1600, height: 900, mobile: false }, async S => {
-  await S('Page.navigate', { url: `${base}/?skin=${skin}` })
+  await S('Page.navigate', { url: `${base}/catalog.html?skin=${skin}` })
   const rows = await until(S, `document.querySelectorAll('.menu button').length`, timeoutMs)
   if (!rows) throw new Error('目錄頁左邊沒有任何情境可選')
   for (const { key: device } of views) {
@@ -118,9 +118,22 @@ const checkCatalog = (cdp, base, { skin, shots, views }, timeoutMs) => withPage(
 })
 
 const checkDemo = (cdp, base, demo, { skin, shots }, timeoutMs) => withPage(cdp, { base, width: 1400, height: 800, mobile: false }, async S => {
-  await S('Page.navigate', { url: `${base}/demo.html?skin=${skin}` })
+  await S('Page.navigate', { url: `${base}/?skin=${skin}` })
   const inside = `document.querySelector('.stage iframe')?.contentDocument`
   if (!(await until(S, `${inside}?.documentElement.dataset.preview === 'ready'`, timeoutMs))) throw new Error('示範頁裡的畫面一直沒有畫好')
+  const hidden = `${inside}?.documentElement.classList.contains('frame-native')`
+  const mark = `document.querySelector('.frame-opt button')?.getAttribute('aria-pressed')`
+  const frameSteps = [
+    ['桌面版面預設有視窗框', '', false],
+    ['手機版面預設沒有視窗框', `document.querySelector('.devices button[data-key="phone"]').click()`, true],
+    ['換回桌面版面又有視窗框', `document.querySelector('.devices button[data-key="desk"]').click()`, false],
+    ['按「視窗框」收起來', `document.querySelector('.frame-opt button').click()`, true],
+    ['再按一次又出現', `document.querySelector('.frame-opt button').click()`, false],
+  ]
+  for (const [what, act, gone] of frameSteps) {
+    if (act) await evalValue(S, act)
+    if (!(await until(S, `${hidden} === ${gone} && ${mark} === '${!gone}'`, timeoutMs))) throw new Error(`「視窗框」：${what}，畫面的標題列與按鈕的選取狀態不對`)
+  }
   for (const page of demo.pages) {
     for (const v of [...page.variants, page.variants[0]]) {
       if (!(await until(S, `(() => { const b = document.querySelector('.panel button[data-key="${v.id}"]'); b?.click(); return !!b })()`, timeoutMs))) throw new Error(`右側沒有「${v.title}」`)

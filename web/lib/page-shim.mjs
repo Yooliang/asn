@@ -76,6 +76,17 @@ export const DATA_JS = `(() => {
   });
 })();`
 
+export const FRAME_JS = `(() => {
+  const core = window.__TAURI__.core, invoke = core.invoke;
+  let native = new URLSearchParams(location.search).get('frame') === '0';
+  core.invoke = async (cmd, args) => (cmd === 'frame_native' ? native : invoke(cmd, args));
+  addEventListener('message', e => {
+    if (e?.data?.type !== 'preview-frame' || e.source !== window.parent || e.origin !== location.origin) return;
+    native = e.data.show === false;
+    document.documentElement.classList.toggle('frame-native', native);
+  });
+})();`
+
 // 網址帶 ?skin= 時蓋掉存檔裡的外觀（開機前由 skin-boot.js 讀本機偏好，開機後畫面以存檔為準，兩邊都要給）
 export const skinJs = skins => `(() => {
   const SKINS = ${JSON.stringify(skins)};
@@ -148,4 +159,4 @@ export const stepsJs = steps => `(() => {
 })();`
 
 // backend＝冒煙的假時鐘＋假後台原始碼
-export const pageShimSource = ({ backend, steps, skins }) => [STORAGE_JS, LINKS_JS, FRAMED_JS, backend, skinJs(skins), DATA_JS, stepsJs(steps)].join('\n')
+export const pageShimSource = ({ backend, steps, skins }) => [STORAGE_JS, LINKS_JS, FRAMED_JS, backend, FRAME_JS, skinJs(skins), DATA_JS, stepsJs(steps)].join('\n')

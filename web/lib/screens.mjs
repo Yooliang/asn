@@ -9,7 +9,7 @@ const SAY = {
   // 這台電腦一個夥伴也沒有：引導卡列出 Claude、Codex、Gemini、Grok 各自偵測到的結果
   noneBlank: '這台電腦還沒有夥伴：四家 AI 都還沒裝', nonePartial: '這台電腦還沒有夥伴：有的裝好了、有的要登入', noneReady: '這台電腦還沒有夥伴：都就緒，選一個開始', nonePending: '這台電腦還沒有夥伴：正在檢查裝了哪些',
   chat: '和夥伴正常對話', offline: '對方的電腦離線了', group: '在群組裡聊天',
-  devices: '想看有哪些設備', device: '查看某台設備的資訊',
+  devices: '想看有哪些設備', device: '查看某台設備的資訊', auth: '查看這台設備登入了哪些 AI 帳號',
   lost: '某帳號需要重新登入', waiting: '已送出，等那台電腦回應', open: '那台電腦接手了，登入要在手機上完成', failed: '重新登入沒有成功', done: '重新登入完成',
   pickDevice: '想新開一位夥伴，先選電腦', pickVendor: '選要用哪一家的 AI', fill: '填這位夥伴的設定',
   look: '想換外觀', accounts: '看登入的 AI 帳號', tasks: '看夥伴正在做的工作', about: '看版本與關於',
@@ -120,6 +120,7 @@ export const SCREENS = Object.freeze([
   { id: 'd-device', title: '設備詳情', states: [
     shot(DESK, 'list', SAY.devices, D_DEVICES, inSetting('設備', D_DEV_ROW), D_DEVICES_PATCH),
     shot(DESK, 'detail', SAY.device, D_DEVICES, [...inSetting('設備', D_DEV_ROW), { click: D_DEV_BTN, text: '詳情', within: ['.dv-row, .m-dv-row', '辦公室'] }, { wait: '.dv-set .dv-tabs' }], D_DEVICES_PATCH),
+    shot(DESK, 'auth', SAY.auth, D_DEVICES, [...inSetting('設備', D_DEV_ROW), { click: D_DEV_BTN, text: '詳情', within: ['.dv-row, .m-dv-row', '辦公室'] }, { wait: '.dv-set .dv-tabs' }, { click: '.dv-tabs .dv-auth-tab' }, { wait: '.dv-auth .dv-acct' }], D_DEVICES_PATCH),
   ] },
   { id: 'd-relogin', title: '重新登入', states: [
     drelogin('accounts', SAY.lost),
