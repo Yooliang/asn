@@ -55,9 +55,9 @@ test('固定 6 顆（#539）：通話、前台／後台、切換模型、子代�
   for (const k of ['call', 'window', 'model', 'subs', 'tasks']) assert.match(t, new RegExp(`data-slot="${k}"[^>]*:aria-disabled="slot\\.${k}\\.ok`), k)
 })
 
-test('兩種對話視窗都把 transport 與本機節點傳給對話區，對話區放了功能列', () => {
-  assert.match(read('ui/pages/chat/chat.html'), /:agent-api="transport" :self-node="selfNode"/)
-  assert.match(read('ui/pages/list/list.html'), /:agent-api="transport" :self-node="selfNode"/)
+test('兩種對話視窗都把功能列窄介面與本機節點傳給對話區，對話區放了功能列', () => {
+  assert.match(read('ui/pages/chat/chat.html'), /:agent-api="chatBarApi" :self-node="selfNode"/)
+  assert.match(read('ui/pages/list/list.html'), /:agent-api="chatBarApi" :self-node="selfNode"/)
   assert.match(jsSource('ui/lib/chat/chatpane.mjs'), /<action-bar :friend="friend" :self-node="selfNode" :api="agentApi"/)
   assert.ok(read('ui/themes/base/style.css').includes('.actionbar'))
 })

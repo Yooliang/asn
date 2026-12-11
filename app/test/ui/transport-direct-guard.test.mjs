@@ -16,6 +16,9 @@ import {
 import { DEFAULT_IMPLS, DESKTOP_ONLY_METHODS, transportsFor } from '../../ui/shells/transports.mjs'
 import { capsAndroid } from '../../ui/shells/caps-android.mjs'
 import { capsDesktop } from '../../ui/shells/caps-desktop.mjs'
+import { barSlots } from '../../ui/lib/chat/actionbar.mjs'
+import { runArchive } from '../../ui/lib/partner/archive.mjs'
+import { runSince } from '../../ui/lib/usage/usage-since.mjs'
 import { closeTermRun } from '../../ui/lib/term/term-chat.mjs'
 import { createTaskManager } from '../../ui/lib/tasks/task-manager.mjs'
 import { createAccountsUi } from '../../ui/lib/account/claude-accounts.mjs'
@@ -34,8 +37,8 @@ const fmt = list => list.map(x => `${x.file} ${x.method}：基準 ${x.base}，�
 
 test('#3185 4-5 前提：掃得到足夠的檔與直送點，基準檔形狀正確（否則守門是空的）', () => {
   assert.ok(scan.scanned >= 200, `只掃到 ${scan.scanned} 個畫面程式檔`)
-  assert.ok(Object.keys(scan.files).length >= 5, `只掃到 ${Object.keys(scan.files).length} 個直送的檔`)
-  assert.ok(totalOf(scan.files) >= 5, `只掃到 ${totalOf(scan.files)} 處直送`)
+  assert.ok(Object.keys(scan.files).length >= 3, `只掃到 ${Object.keys(scan.files).length} 個直送的檔`)
+  assert.ok(totalOf(scan.files) >= 3, `只掃到 ${totalOf(scan.files)} 處直送`)
   assert.ok(scan.files['pages/list/buddy-menu.mjs'], '應該掃得到 buddy-menu.mjs')
   const keys = Object.keys(baseline)
   assert.deepEqual(keys, [...keys].sort(), '基準檔的檔名鍵要排序')
@@ -112,7 +115,7 @@ test('#3185 pi 的呼叫走 desktopOnly.piLocal；手機拿到的是空的、不
   const read = f => fs.readFileSync(path.join(root, 'ui', 'pages', f), 'utf8')
   for (const f of ['list/list.js', 'list/partner-dialog.mjs', 'onboard/onboard.js']) assert.match(read(f), /piLocalApi\.pi(Setup\w+|Models|Providers)\(/, f)
   assert.match(read('list/list.html'), /\? piLocalApi\?\.piModels :/)
-  assert.match(read('list/ops-transport.mjs'), /piLocal: piLocalApi, deskAsk: deskAskApi, partnerConsole: partnerConsoleApi, taskManager: taskManagerApi, accountSwitch: accountSwitchApi \} = picked\.desktopOnly \?\? \{\}/)
+  assert.match(read('list/ops-transport.mjs'), /piLocal: piLocalApi, deskAsk: deskAskApi, partnerConsole: partnerConsoleApi, taskManager: taskManagerApi, accountSwitch: accountSwitchApi, chatBar: chatBarApi \} = picked\.desktopOnly \?\? \{\}/)
   assert.match(read('onboard/onboard.js'), /transportsFor\(caps\)\.desktopOnly \?\? \{\}/)
   assert.deepEqual(DESKTOP_ONLY_METHODS.piLocal, ['piSetupStatus', 'piSetupInstall', 'piSetupRemove', 'piModels', 'piProviders'])
   assert.equal(transportsFor(capsAndroid).desktopOnly, null)
@@ -123,8 +126,8 @@ test('#3185 桌面提問走 desktopOnly.deskAsk；手機拿到的是空的、不
   assert.match(read('list/use-desk-ask.mjs'), /offer: deskAskApi\?\.partnerAskOffer \?\? \(async \(\) => null\), choose: deskAskApi\?\.partnerAskChoose \?\? \(async \(\) => null\)/)
   assert.match(read('list/use-desk-ask.mjs'), /import \{ deskAskApi \} from '\.\/ops-transport\.mjs'/)
   assert.match(read('chat/chat.js'), /offer: deskAskApi\?\.partnerAskOffer \?\? \(async \(\) => null\), choose: deskAskApi\?\.partnerAskChoose \?\? \(async \(\) => null\)/)
-  assert.match(read('chat/chat.js'), /deskAsk: deskAskApi \} = transportsFor\(caps\)\.desktopOnly \?\? \{\}/)
-  assert.match(read('list/ops-transport.mjs'), /deskAsk: deskAskApi, partnerConsole: partnerConsoleApi, taskManager: taskManagerApi, accountSwitch: accountSwitchApi \} = picked\.desktopOnly \?\? \{\}/)
+  assert.match(read('chat/chat.js'), /deskAsk: deskAskApi, chatBar: chatBarApi \} = transportsFor\(caps\)\.desktopOnly \?\? \{\}/)
+  assert.match(read('list/ops-transport.mjs'), /deskAsk: deskAskApi, partnerConsole: partnerConsoleApi, taskManager: taskManagerApi, accountSwitch: accountSwitchApi, chatBar: chatBarApi \} = picked\.desktopOnly \?\? \{\}/)
   assert.deepEqual(DESKTOP_ONLY_METHODS.deskAsk, ['partnerAskOffer', 'partnerAskChoose'])
   assert.equal(transportsFor(capsAndroid).desktopOnly, null)
 })
@@ -170,6 +173,36 @@ test('#3185 PR-C 工作管理員、關閉終端、帳號切換改拿窄介面：
   const accounts = createAccountsUi({ invoke: async () => null, transport: accountSwitch, reactive: x => x, sleep: async () => {}, log: () => {} })
   await accounts.switchRow({ vendor: 'claude', email: 'a@x.test', node: 'H', label: '本機', self: true })
   assert.match(JSON.stringify(accounts.state.rowSwitch), /這台裝置沒有本機帳號，不能在這裡切換/)
+})
+
+test('#3185 PR-D1 聊天窗上方功能列改拿 chatBar 窄介面：電腦指令不變，手機外殼下是空的、功能列各處給白話說明', async () => {
+  const readUi = f => fs.readFileSync(path.join(root, 'ui', 'pages', f), 'utf8')
+  assert.match(readUi('chat/chat.html'), /:agent-api="chatBarApi"/)
+  assert.match(readUi('chat/chat.js'), /deskAsk: deskAskApi, chatBar: chatBarApi \} = transportsFor\(caps\)\.desktopOnly \?\? \{\}/)
+  assert.match(readUi('list/list.html'), /:agent-api="chatBarApi"/)
+  assert.match(readUi('list/list.js'), /import \{ chatBarApi, piLocalApi \} from '\.\/ops-transport\.mjs'/)
+  assert.doesNotMatch(readUi('chat/chat.js'), /import \{[^}]*\btransport\b[^}]*\} from '[^']*core\/tauri\.mjs'/)
+  const want = ['partnerConsoleQuery', 'partnerConsoleSet', 'subagentsQuery', 'tasksQuery', 'modelSwitchQuery', 'modelSwitchRun', 'partnerRepo', 'partnerUsageSince', 'partnerOp', 'partnerOps', 'partnerArchive', 'authStatus', 'launchers', 'agentModels', 'piModels', 'selfWindowRegister', 'selfWindowDefault']
+  assert.deepEqual(DESKTOP_ONLY_METHODS.chatBar, want)
+  assert.equal(transportsFor(capsDesktop).desktopOnly.chatBar, DEFAULT_IMPLS.desktop.relay)
+  const { chatBar } = transportsFor(capsAndroid).desktopOnly ?? {}
+  assert.equal(chatBar, undefined)
+  const f = { id: 'H/a', partnerId: 'p_00000000000000000004', node: 'H', agent: 'a', nick: 'a', status: 'idle', engine: 'claude' }
+  const ctx = { selfNode: 'H', api: Boolean(chatBar), callable: true, console: { state: 'toggle', visible: true }, subagents: Boolean(chatBar?.subagentsQuery), tasks: Boolean(chatBar?.tasksQuery), ops: { loaded: true, signedIn: true, machines: {} }, manageCount: 0 }
+  const slots = Object.fromEntries(barSlots(f, ctx).map(s => [s.key, s]))
+  assert.equal(slots.model.ok, false)
+  assert.equal(slots.model.reason, '這個畫面不能切換模型')
+  assert.equal(slots.window.ok, false)
+  assert.equal(slots.window.reason, '這個畫面不能切換視窗')
+  assert.equal(slots.subs.reason, '這個畫面不能查看')
+  const withApi = Object.fromEntries(barSlots(f, { ...ctx, api: true, subagents: true, tasks: true }).map(s => [s.key, s]))
+  assert.equal(withApi.model.ok, true)
+  const archived = await runArchive(chatBar, f, true)
+  assert.deepEqual(archived, { ok: false, text: '這個版本還不能封存，請先更新' })
+  const logs = []
+  const since = await runSince({ api: chatBar, friend: f, log: m => logs.push(m) })
+  assert.equal(since.ok, false)
+  assert.equal(logs.length, 1, '原文進 log')
 })
 
 test('#3185 4-5 自證：禁止的拿法會被抓到', () => {

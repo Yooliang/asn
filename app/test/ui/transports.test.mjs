@@ -195,7 +195,7 @@ test('desktopOnly 本機終端、夥伴提醒與本機啟動：指令與參數�
 
 test('接線：啟動設定、本機終端、夥伴提醒只經 ops-transport 取，不再直接用電腦的 transport', () => {
   assert.match(read('pages/list/ops-transport.mjs'), /const picked = transportsFor\(caps\)/)
-  assert.match(read('pages/list/ops-transport.mjs'), /export const \{ launchSetup: launchSetupApi, localTerm: localTermApi, partnerNotice: partnerNoticeApi, piLocal: piLocalApi, deskAsk: deskAskApi, partnerConsole: partnerConsoleApi, taskManager: taskManagerApi, accountSwitch: accountSwitchApi \} = picked\.desktopOnly \?\? \{\}/)
+  assert.match(read('pages/list/ops-transport.mjs'), /export const \{ launchSetup: launchSetupApi, localTerm: localTermApi, partnerNotice: partnerNoticeApi, piLocal: piLocalApi, deskAsk: deskAskApi, partnerConsole: partnerConsoleApi, taskManager: taskManagerApi, accountSwitch: accountSwitchApi, chatBar: chatBarApi \} = picked\.desktopOnly \?\? \{\}/)
   const methods = Object.values(DESKTOP_ONLY_METHODS).flat()
   for (const f of ['pages/list/launch-state.mjs', 'pages/list/partner-dialog.mjs', 'pages/list/ads-terms.mjs']) {
     assert.match(read(f), /import \{[^}]*\blaunchSetupApi\b[^}]*\} from '\.\/ops-transport\.mjs'/, f)
@@ -321,7 +321,6 @@ const STILL_DIRECT = [
   ['pages/list/list.html', /<partner-op-dialog[^>]*:api="transport"/, '夥伴操作對話框（partner-ops-ui.mjs）', 'list.html 的 partner-op-dialog'],
   ['pages/list/buddy-menu.mjs', /createModelSwitcher\(\{ transport,/, '型號切換', 'modelSwitchQuery'],
   ['lib/launch/model-switch.mjs', /transport\.modelSwitchRun\(/, '型號切換送出', 'modelSwitchRun'],
-  ['pages/chat/chat.html', /:agent-api="transport"/, '聊天窗上方功能列 agentApi', 'chat.html 的 agentApi'],
   ['lib/chat/chatpane/pane-usage.mjs', /props\.usageApi \|\| props\.agentApi/, '聊天窗用量 usageApi／agentApi', 'pane-usage.mjs 的 usageApi'],
 ]
 // 文件只看「依平台能力挑傳輸」那一列：別列也出現同樣的檔名不算數（拿掉這一列的點名，守門要紅）
