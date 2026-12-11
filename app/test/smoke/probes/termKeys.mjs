@@ -156,7 +156,7 @@ export const termKeysProbeSource = () => `(async () => {
   if (q('.m-term-keys .m-term-key').some(k => k.disabled)) return { ok: false, why: '看終端（可以打字）時按鍵不該是停用的' };
   const byLabel = l => q('.m-term-keys .m-term-key').find(k => k.textContent.trim() === l);
   const subLabels = q('.m-term-keys .m-term-sub').map(k => k.textContent.trim()).join(',');
-  if (subLabels !== '1,2') return { ok: false, why: '第二列的數字鈕不對：' + subLabels };
+  if (subLabels !== 'Claude account with subscription,Anthropic Console account') return { ok: false, why: '第二列的數字鈕不對：' + subLabels };
   const bad0 = layoutBad(2, false); if (bad0) return { ok: false, why: '有編號選項時，' + bad0 };
   if (longBtn()) return { ok: false, why: '有編號選項時第二列只放數字鈕，不該有網址長鈕' };
   // 按 ↓：還沒在打字 → 先開始（本人確認）→ 那台開始送畫面才算開始打字 → 這時才送。假那台一直送同一幅
@@ -169,7 +169,7 @@ export const termKeysProbeSource = () => `(async () => {
   if (!(await wait(() => inputs().filter(a => a.data === CR).length === 1))) return { ok: false, why: '按 Enter 沒有送出' };
   if (inputs().some(a => a.paste)) return { ok: false, why: '按鍵不能走貼上模式' };
   // 第二列的數字鈕真的送出數字本身（走同一條打字的路）
-  await tap(q('.m-term-keys .m-term-sub').find(k => k.textContent.trim() === '2'));
+  await tap(q('.m-term-keys .m-term-sub').find(k => k.textContent.trim() === 'Anthropic Console account'));
   if (!(await wait(() => inputs().some(a => a.data === '2' && !a.paste)))) return { ok: false, why: '按數字鈕 2 沒有送出數字 2：' + JSON.stringify(inputs().map(a => a.data)) };
   // 一般的畫面（沒有編號選項也沒有網址）：整個第二列不出現，複製只有一列高、整塊只有一列高；複製鈕是圖示加「複製」
   frame(['● 好的，已經改完了。', '', '  1. 先看設定', '  2. 再跑測試', '', '? for shortcuts']);

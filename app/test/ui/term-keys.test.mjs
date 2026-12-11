@@ -342,11 +342,31 @@ test('#2738 編號選項（人工造的邊界，不是真畫面，沒有真畫�
 
 test('#2738 數字鈕：最多取前四個，送出的按鍵就是數字本身，形狀和固定鍵一樣，pressKey 直接可用', () => {
   const six = Array.from({ length: 6 }, (_, i) => ({ n: i + 1, label: 'x' + i }))
-  assert.deepEqual(numberKeys(six).map(k => k.label), ['1', '2', '3', '4'])
+  assert.deepEqual(numberKeys(six).map(k => k.label), ['x0', 'x1', 'x2', 'x3'])
   assert.deepEqual(numberKeys(six).map(k => k.seq), ['1', '2', '3', '4'])
-  assert.deepEqual(numberKeys(six)[1], { id: '2', label: '2', seq: '2', aria: '按 2' })
-  assert.deepEqual(numberKeys(findNumberedOptions(fixture('term-screens/claude-permission-webfetch.txt'))).map(k => k.label), ['1', '2', '3'])
+  assert.deepEqual(numberKeys(six)[1], { id: '2', label: 'x1', seq: '2', aria: '按 2：x1', title: '2. x1' })
+  assert.deepEqual(numberKeys(findNumberedOptions(fixture('term-screens/claude-permission-webfetch.txt'))).map(k => k.seq), ['1', '2', '3'])
   assert.deepEqual(numberKeys([]), []); assert.deepEqual(numberKeys(null), [])
+})
+
+test('#3281 數字鈕鈕面寫選項本身的文字，送出的鍵還是數字；長選項全文在 title 與 aria-label', () => {
+  const yesNo = numberKeys(findNumberedOptions(fixture('term-screens/claude-permission-tab-footer.txt')))
+  assert.deepEqual(yesNo.map(k => k.label), ['Yes', 'No'])
+  assert.deepEqual(yesNo.map(k => k.seq), ['1', '2'])
+  assert.deepEqual(yesNo.map(k => k.aria), ['按 1：Yes', '按 2：No'])
+  const bash = numberKeys(findNumberedOptions(fixture('term-screens/claude-permission-bash.txt')))
+  assert.equal(bash[2].label, 'Yes, and switch to auto mode · auto mode handles these prompts for you')
+  assert.equal(bash[2].title, '3. ' + bash[2].label)
+  assert.ok(bash[2].aria.includes(bash[2].label))
+  assert.deepEqual(numberKeys(findNumberedOptions(fixture('term-screens/claude-ask-user-question.txt'))).map(k => k.label).slice(0, 2), ['紅色', '藍色'])
+})
+
+test('#3281 數字鈕的畫面：鈕面用選項文字、帶 title，樣式截斷長字（手機與電腦窄版同一份）', () => {
+  const tpl = jsSource('ui/lib/chat/chatpane/template.mjs')
+  assert.match(tpl, /v-for="k in numberKeyList"[^>]*:title="k\.title"[^>]*>\{\{ k\.label \}\}<\/button>/)
+  const css = fs.readFileSync(path.join(root, 'ui', 'themes', 'base', 'mobile.css'), 'utf8')
+  const rule = css.split('\n').find(l => l.startsWith('.m-chat .m-term-key{'))
+  assert.ok(rule && rule.includes('text-overflow:ellipsis') && rule.includes('white-space:nowrap') && rule.includes('overflow:hidden'), '按鍵樣式要能截斷長字')
 })
 
 test('#2738 第二列：數字與網址同時在畫面上時數字優先、網址不放；沒有編號選項才放網址；兩種都沒有就沒有第二列', () => {

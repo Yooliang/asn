@@ -15,7 +15,7 @@ export const CHATPANE_TEMPLATE = `
     <button v-for="k in TERM_KEYS" :key="k.id" type="button" class="m-term-key" :class="'k-' + k.id" :aria-label="k.aria" :disabled="!keysUsable" @click="pressKey(k)">{{ k.label }}</button>
     <button type="button" class="m-term-copy" :aria-label="KEYS_TEXT.copy" :title="KEYS_TEXT.copy" @click="copyScreen"><line-icon name="copy" :size="22"></line-icon>{{ KEYS_TEXT.copyLabel }}</button>
     <span class="m-term-copied" role="status" v-if="copyNote">{{ copyNote }}</span>
-    <button v-for="k in numberKeyList" :key="'n' + k.id" type="button" class="m-term-key m-term-sub" :class="'k-' + k.id" :aria-label="k.aria" :disabled="!keysUsable" @click="pressKey(k)">{{ k.label }}</button>
+    <button v-for="k in numberKeyList" :key="'n' + k.id" type="button" class="m-term-key m-term-sub" :class="'k-' + k.id" :aria-label="k.aria" :title="k.title" :disabled="!keysUsable" @click="pressKey(k)">{{ k.label }}</button>
     <button v-if="urlRow.kind !== 'none'" type="button" class="m-term-login m-term-sub" :aria-label="urlRow.aria" :title="urlRow.aria" @click="onUrlRow"><span>{{ urlRow.label }}</span><line-icon v-if="urlRow.kind === 'one'" name="external" :size="18"></line-icon><span v-else class="m-term-count">{{ urlRow.count }}</span></button>
   </div>
   <div class="conv" v-show="!paneTermShown">
