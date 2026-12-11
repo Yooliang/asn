@@ -148,17 +148,6 @@ jobs:
           node test/smoke/shots/hit-targets.mjs --out "$RUNNER_TEMP/ui-hit-targets"
           ASN_HIT_TARGETS_LATEST="$RUNNER_TEMP/ui-hit-targets/hit-targets.json" node --test test/tools/hit-targets.test.mjs
 
-      # 設定項目效果紀錄（T4）：每個設定項目真的操作一次，比「假 Tauri 收到的指令、設定檔欄位差異、localStorage 差異」跟 test/golden/settings-effects.json；
-      # 只報告（continue-on-error），跟 T2、T3 一樣；有差異時步驟轉黃、摘要最上面寫明。本機重錄：ASN_GOLDEN_UPDATE=1 node test/smoke/shots/settings-effects.mjs
-      - name: 設定項目效果紀錄（只報告）
-        id: fx
-        continue-on-error: true
-        working-directory: new/app
-        shell: bash
-        run: |
-          set -o pipefail
-          node test/smoke/shots/settings-effects.mjs --out "$RUNNER_TEMP/ui-settings-effects" 2>&1 | tee "$RUNNER_TEMP/ui-settings-effects.log"
-
       - name: 報告寫進摘要
         if: always()
         shell: bash
@@ -171,13 +160,6 @@ jobs:
           if [ "${{ steps.hit.outcome }}" != "success" ]; then
             echo "> **🔴 手機觸控目標檢查沒有通過或沒有跑完（步驟結果：${{ steps.hit.outcome }}）：有新增或惡化的過小觸控目標，或量測工具自己壞了。**" >> "$GITHUB_STEP_SUMMARY"
             echo "::warning::手機觸控目標檢查沒有通過或沒有跑完（步驟結果：${{ steps.hit.outcome }}）"
-          fi
-          if [ "${{ steps.fx.outcome }}" != "success" ]; then
-            echo "> **🔴 設定項目效果紀錄與 golden 不一致，或沒有跑完（步驟結果：${{ steps.fx.outcome }}）：有設定項目送出的指令、存檔欄位或 localStorage 變了，請看上一步的 log。**" >> "$GITHUB_STEP_SUMMARY"
-            echo "::warning::設定項目效果紀錄與 golden 不一致或沒有跑完（步驟結果：${{ steps.fx.outcome }}）"
-            if [ -f "$RUNNER_TEMP/ui-settings-effects.log" ]; then
-              { echo '```'; tail -n 60 "$RUNNER_TEMP/ui-settings-effects.log"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-            fi
           fi
           if [ -f "$RUNNER_TEMP/ui-hit-targets/report.md" ]; then
             head -c 100000 "$RUNNER_TEMP/ui-hit-targets/report.md" >> "$GITHUB_STEP_SUMMARY"
@@ -199,7 +181,145 @@ jobs:
             ${{ runner.temp }}/ui-shots/diff/
             ${{ runner.temp }}/ui-hit-targets/report.md
             ${{ runner.temp }}/ui-hit-targets/hit-targets.json
-            ${{ runner.temp }}/ui-settings-effects/settings-effects.json
+          if-no-files-found: ignore
+          retention-days: 7
+
+  ui-shots-effects:
+    name: 設定項目效果紀錄 ${{ matrix.shard }}/3
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
+    continue-on-error: true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          path: new
+          fetch-depth: 1
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+
+      - name: 安裝依賴
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd "$GITHUB_WORKSPACE/new/app" && npm ci --ignore-scripts)
+
+      - name: 產生 ui/vendor
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd "$GITHUB_WORKSPACE/new/app" && node ../release/prep.mjs)
+
+      - name: 檢查中文字型
+        shell: bash
+        run: |
+          if fc-list :lang=zh | grep -q .; then
+            echo "已有中文字型：$(fc-list :lang=zh | head -3)"
+          else
+            echo "::warning::runner 沒有中文字型，嘗試安裝 fonts-noto-cjk"
+            bash "$GITHUB_WORKSPACE/new/ci/apt-install.sh" --no-install-recommends fonts-noto-cjk || echo "::warning::中文字型安裝失敗，報告會標出警告"
+          fi
+
+      - name: 設定項目效果紀錄（只錄製）
+        id: fx
+        working-directory: new/app
+        shell: bash
+        run: |
+          set -o pipefail
+          node test/smoke/shots/settings-effects.mjs --shard ${{ matrix.shard }}/3 --out "$RUNNER_TEMP/ui-settings-effects" 2>&1 | tee "$RUNNER_TEMP/ui-settings-effects.log"
+
+      - name: 報告寫進摘要
+        if: always()
+        shell: bash
+        run: |
+          if [ "${{ steps.fx.outcome }}" != "success" ]; then
+            echo "> **🔴 設定項目效果紀錄第 ${{ matrix.shard }}/3 片沒有跑完（步驟結果：${{ steps.fx.outcome }}）。這片的結果不能當成「沒有差異」。**" >> "$GITHUB_STEP_SUMMARY"
+            echo "::warning::設定項目效果紀錄第 ${{ matrix.shard }}/3 片沒有跑完（步驟結果：${{ steps.fx.outcome }}）"
+          fi
+          if [ -f "$RUNNER_TEMP/ui-settings-effects.log" ]; then
+            { echo '```'; tail -n 60 "$RUNNER_TEMP/ui-settings-effects.log"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: 上傳原始紀錄
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: settings-effects-${{ github.run_id }}-${{ matrix.shard }}
+          path: ${{ runner.temp }}/ui-settings-effects/settings-effects-raw.json
+          if-no-files-found: ignore
+          retention-days: 7
+
+  ui-shots-effects-merge:
+    name: 設定項目效果紀錄（合併比對）
+    needs: [changes, ui-shots-effects]
+    if: always() && needs.changes.outputs.run == 'true'
+    continue-on-error: true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          path: new
+          fetch-depth: 1
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+
+      - name: 安裝依賴
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd "$GITHUB_WORKSPACE/new/app" && npm ci --ignore-scripts)
+
+      - name: 產生 ui/vendor
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd "$GITHUB_WORKSPACE/new/app" && node ../release/prep.mjs)
+
+      - name: 下載各片原始紀錄
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: settings-effects-${{ github.run_id }}-*
+          path: ${{ runner.temp }}/effects-in
+
+      - name: 合併後跟 golden 比對（只報告）
+        id: merge
+        working-directory: new/app
+        shell: bash
+        run: |
+          set -o pipefail
+          node test/smoke/shots/settings-effects-merge.mjs --in "$RUNNER_TEMP/effects-in" --out "$RUNNER_TEMP/ui-settings-effects-merged" 2>&1 | tee "$RUNNER_TEMP/ui-settings-effects-merge.log"
+
+      - name: 報告寫進摘要
+        if: always()
+        shell: bash
+        run: |
+          if [ -f "$RUNNER_TEMP/ui-settings-effects-merge.log" ] && grep -q '分片未齊' "$RUNNER_TEMP/ui-settings-effects-merge.log"; then
+            echo "> **🔴 分片未齊：有分片沒有上傳、有情境沒跑完或情境數不符，已略過跟 golden 的比對（這不代表設定效果有差異，也不代表沒有差異）。**" >> "$GITHUB_STEP_SUMMARY"
+            echo "::warning::設定項目效果紀錄分片未齊，已略過跟 golden 的比對"
+          elif [ "${{ steps.merge.outcome }}" != "success" ]; then
+            echo "> **🔴 設定項目效果紀錄與 golden 不一致，或分片沒有跑完整（步驟結果：${{ steps.merge.outcome }}）：有設定項目送出的指令、存檔欄位或 localStorage 變了，請看上一步的 log。**" >> "$GITHUB_STEP_SUMMARY"
+            echo "::warning::設定項目效果紀錄與 golden 不一致或分片沒有跑完整（步驟結果：${{ steps.merge.outcome }}）"
+          fi
+          if [ -f "$RUNNER_TEMP/ui-settings-effects-merge.log" ]; then
+            { echo '```'; tail -n 60 "$RUNNER_TEMP/ui-settings-effects-merge.log"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: 上傳合併結果
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: settings-effects-merged-${{ github.run_id }}
+          path: ${{ runner.temp }}/ui-settings-effects-merged/settings-effects.json
           if-no-files-found: ignore
           retention-days: 7
 
