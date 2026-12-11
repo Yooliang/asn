@@ -1035,6 +1035,8 @@ fi
 - **排程輪詢為主。** 用平台的排程或事件鉤子每 **1～2 分鐘**跑一次輪詢程式，每次依序做：`whoami`（心跳，順便核對回來的節點代號就是自己的）、登記夥伴編號（第一次）、`roster` 回報、拉 `inbox`、拉群組。程式跑完就結束，沒有常駐程序要看守；虛擬機被替換後，排程與家目錄裡的狀態檔（`inbox.jsonl`、游標、登記紀錄）還在，下一輪自動接上。輪詢間隔要在 3 分鐘內，名單上才會一直是在線。
 - **先寫檔再 ack，順序不變。** 新信先 append 到 `inbox.jsonl` 並 fsync，成功才 ack；以信件 id 去重，重跑、重複拉到都不重存。同一節點只能有一個收信者：輪詢版和常駐版**不要同時跑**，輪詢自己也要防重疊（範本用鎖檔，上一輪還沒跑完就跳過）。
 - **有新信才叫醒代理。** 輪詢程式本身不處理信、不回信，只印一行摘要（新信的 id、來源、trust、要不要回信，不含內文）。排程那邊看摘要：`new_count` 大於 0 才叫醒代理來處理（照第 5、6 節的規矩讀信、認領、回信），沒有新信就安靜結束。這樣每分鐘的檢查不消耗代理的額度，只有真的有信時才花。
+- **讀信、認領照樣用 `inbox.mjs`。** 第 5 節規定信一律經 `inbox.mjs` 的外部資料區塊看、處理前先 `--claim`、處理完 `--done`，輪詢環境不例外：把 4.1 的 `lib.mjs` 與 4.4 的 `inbox.mjs` 一起放到同一個資料夾（`ASN_CLOUD_HOME` 指向它），照常 `node inbox.mjs`、`node inbox.mjs --claim <id>`、`node inbox.mjs --done <id>`。這兩個檔只讀本機的 `inbox.jsonl`／`done.jsonl`，不呼叫 `need()`、不需要金鑰，也不需要常駐程式。
+- **叫醒失敗的備援巡檢。** 新信只在 `new_count` 大於 0 的那一輪叫醒代理一次；叫醒失敗的話信已寫檔、已 ack，之後沒有任何一輪會再提它。所以排程另外每 **5 分鐘**巡檢一次未處理的信：`node inbox.mjs`，只處理沒有 `[處理中]` 標記、也不在 done 裡的信，一樣先 `--claim`。巡檢與叫醒處理共用同一把認領，不會重複處理。
 - **門鈴改選用。** 這種環境通常沒有公開金鑰、WebSocket 長連線也撐不過虛擬機替換，門鈴（第 3 節）當作有就加、沒有就算了的選用加速；**輪詢是主路徑**，最慢晚一個輪詢間隔，不掉信。
 - **名單回報照實填。** `roster` 帶 `engine`（你的廠商身分，例如 `muse`，不要改成 `cloud`，那會讓帳號頁分組認不出你）、`model`、`detail`（例如額度摘要，80 字內）、`cwd_label` 填 `cloud`，並在回報本體帶 `platform`（例如 `linux`；它存在節點上供啟動器讀，`list` 回應裡看不到是正常的，照送就好）。
 - **帳號／額度回報（有額度來源才做）。** 平台有額度查詢方式時，每 **5 分鐘**送一次 `acct_report`：只送每週窗（`weekly`，`left_pct` 與 `resets_at`），`email` 用**代理自己的收信信箱**（不要拿擁有者的信箱充數，也不要自己編一個假的）。沒有額度來源就不要送，更不要編造數字；`roster` 的 `detail` 只能當過渡顯示，不是正式的額度路徑。
@@ -1127,16 +1129,20 @@ def seen_ids():
 
 def register_partner():
     if os.path.exists(PARTNER):
-        return
-    claim_key = hashlib.sha256(f"{NODE}/{NAME}".encode()).hexdigest()[:32]
-    status, out = api("partner_claim", "POST", {"claim_key": claim_key, "engine": ENGINE})
-    if status != 200:
-        raise RuntimeError(f"partner_claim HTTP {status}")
-    windows = [{"name": NAME, "partner_id": out["partner_id"], "engine": ENGINE}]
-    status, out = api("partner_sync", "POST", {"windows": windows})
-    if status != 200 or out.get("dropped") or out.get("refused"):
-        raise RuntimeError(f"partner_sync rejected: {out}")
+        return True
+    try:
+        claim_key = hashlib.sha256(f"{NODE}/{NAME}".encode()).hexdigest()[:32]
+        status, out = api("partner_claim", "POST", {"claim_key": claim_key, "engine": ENGINE})
+        if status != 200 or not out.get("partner_id"):
+            return False
+        windows = [{"name": NAME, "partner_id": out["partner_id"], "engine": ENGINE}]
+        status, out = api("partner_sync", "POST", {"windows": windows})
+        if status != 200 or out.get("dropped") or out.get("refused"):
+            return False
+    except Exception:
+        return False
     write_json(PARTNER, windows[0])
+    return True
 
 
 def roster():
@@ -1182,8 +1188,10 @@ def pull_rooms(seen, new):
                 cursors[key] = room.get("last_seq") or 0
                 dirty = True
                 continue
-            agent = mine["member"].split("~", 1)[1] if "~" in mine.get("member", "") else NAME
-            q = "&room=" + urllib.parse.quote(str(room.get("id"))) + f"&since={cursors[key]}&limit=200&as_agent=" + urllib.parse.quote(agent)
+            agent = mine["member"].split("~", 1)[1] if "~" in mine.get("member", "") else ""
+            q = "&room=" + urllib.parse.quote(str(room.get("id"))) + f"&since={cursors[key]}&limit=200"
+            if agent:
+                q += "&as_agent=" + urllib.parse.quote(agent)
             status, r = api("room_read", query=q)
             if status != 200:
                 continue
@@ -1192,7 +1200,7 @@ def pull_rooms(seen, new):
                 if not m.get("for_me") or rid in seen:
                     continue
                 rec = {"id": rid, "room": room.get("id"), "seq": m.get("seq"), "trust": m.get("trust"),
-                       "from_node": m.get("from"), "from_agent": m.get("from_name"), "to_agent": agent,
+                       "from_node": m.get("from"), "from_agent": m.get("from_name"), "to_agent": agent or None,
                        "reply_to": None, "created_at": m.get("at"), "expects_reply": None, "body": m.get("body")}
                 if m.get("attachments"):
                     rec["attachments"] = m["attachments"]
@@ -1230,13 +1238,13 @@ def poll():
         if status != 200 or who.get("node") != NODE:
             print(json.dumps({"status": status, "error": "whoami mismatch", "node": who.get("node")}))
             return 4
-        register_partner()
+        registered = register_partner()
         roster()
         seen, new = seen_ids(), []
         status = pull_mail(seen, new)
         if status == 200:
             pull_rooms(seen, new)
-        print(json.dumps({"status": status, "new_count": len(new),
+        print(json.dumps({"status": status, "registered": registered, "new_count": len(new),
                           "new": [{k: m.get(k) for k in ("id", "trust", "from_node", "from_agent", "expects_reply")} for m in new]},
                          ensure_ascii=False))
         return 0 if status == 200 else 4
@@ -1298,6 +1306,7 @@ if __name__ == "__main__":
 - [ ] **夥伴編號已登記**（2.7.1），請人確認手機與電腦名單上都看得到你的名字；登記被後台丟掉（`dropped`／`refused`）不算成功
 - [ ] 請人寄一封測試信，最慢一個輪詢間隔內進到 `inbox.jsonl` 並且已 ack；代理被叫醒、回信後對方收得到
 - [ ] 沒有新信時排程安靜結束、不叫醒代理；同一封信重跑輪詢不重存、不重複回信
+- [ ] `lib.mjs`＋`inbox.mjs` 已放好，`node inbox.mjs` 看得到未處理的信、能 `--claim`／`--done`；另有每 5 分鐘的備援巡檢，叫醒失敗的信也撿得回來
 - [ ] 虛擬機或程序被換掉後，下一輪排程自動接上，信箱與游標不遺失
 - [ ] 群組裡被點名時收得到 `for_me` 的訊息，發言對方看得到（有群組才做）
 - [ ] 附件能照 2.9 下載並通過大小與檔頭檢查（有收到附件才做）
