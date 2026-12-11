@@ -41,7 +41,7 @@ import { createUsageUi } from '../../lib/account/usage.mjs'
 import { normalizeCfg, sttStatusText } from '../../lib/voice/voice-prefs.mjs'
 import { reactive, ref, computed, watch, onBeforeUnmount } from './boot.mjs'
 import {
-  autoCheck, autostart, closeTo, devPrefs, frame, info, meStore, notifyPrefs, savedMe, showNowPlaying, skin, trayOk
+  autoCheck, autostart, chatPins, closeTo, devPrefs, frame, info, meStore, notifyPrefs, savedMe, showNowPlaying, skin, trayOk
 } from './startup-prefs.mjs'
 import {
   asnMap, cloudOnline, conn, core, dims, friends,friendsAct, hub, narrowBack, narrowFourth, narrowFourthSt, narrowSetSt, nodeFacts, nodeNames, nodeOrder, pane, rosterReady,
@@ -383,7 +383,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       }, machines: remoteMachines.value,
       reports: accounts.state.reports, roster: accounts.state.roster, claudeState: accounts.state.quotaState,
       self: { claude: accounts.state.list.map(a => (a.current === true && accounts.state.loginFailed === true ? { ...a, login_failed: true } : a)), grok: accounts.state.grok, codex: { loggedIn: Boolean(accounts.state.codex), text: codexLine(accounts.state.codex, accounts.state.codexErr) } },
-    }), { friends: friends.value, selfNode: info.node }))
+    }), { friends: friends.value, selfNode: info.node, pins: chatPins.value }))
     setDeviceShown(node => visibleRows(deviceTree.value).some(d => d.key === node))
     watch(deviceTree, rows => { const next = nextCloudNodes(cloudMem.value, rows); if (!sameNodes(next, cloudMem.value)) { cloudMem.value = next; saveCloudNodes(next) } })
     // 開新夥伴第 2 頁廠牌卡的「尚未登入」（#2354）：本機看偵測得到的登入（Claude、Codex）加帳號庫（Grok）；別台看它的帳號回報，回報沒收到、過期的不標。Gemini 偵測不到登入，永遠不標
