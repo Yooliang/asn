@@ -210,7 +210,7 @@ fn prepare_work_dir(home: &crate::home::HomeInfo, node: &str, work_dir: &std::pa
 /// 判斷同樣排除 login 自己寫的檔，認得出「接下來 run 會自動開」就老實說，免得叫人多此一舉
 fn login_hint(dir: &std::path::Path, id: &str) -> String {
     let work_dir = crate::identity::work_dir(dir, id);
-    if crate::bridge::read_settings(&work_dir).allow_remote_launch {
+    if crate::bridge::remote_management_on(&work_dir) {
         return "遠端管理已開啟，要關閉請執行 asn-bridge remote off".into();
     }
     if crate::first_run::decide_ignoring(&work_dir, &[dir], &login_written(id)) == crate::first_run::Decision::Fresh {

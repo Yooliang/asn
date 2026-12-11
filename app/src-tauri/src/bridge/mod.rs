@@ -140,6 +140,9 @@ pub fn read_settings(data_dir: &Path) -> BridgeSettings {
     // 內建收發室固定開啟（擁有者 10-24：預設且不可關閉）；檔案缺少、損壞、寫 false 都一樣
     doc_to_settings(&crate::settings::peek_in::<crate::settings::BridgeDoc>(data_dir).value)
 }
+pub fn remote_management_on(data_dir: &Path) -> bool {
+    read_settings(data_dir).allow_remote_launch
+}
 fn doc_to_settings(d: &crate::settings::BridgeDoc) -> BridgeSettings {
     BridgeSettings { enabled: true /* 固定開啟：內建收發室不可關閉（舊設定檔裡的 false 一律忽略） */, allow_takeover: d.allow_takeover, allow_remote_launch: d.allow_remote_launch, unaddressed_to: d.unaddressed_to.clone(), auto_resume_off: d.auto_resume_off, term_server_off: d.term_server_off, term_server_on: d.term_server_on, screen_watch_off: d.screen_watch_off, perm_phone_off: d.perm_phone_off, mobile_view_off: d.mobile_view_off, remote_input_off: d.remote_input_off, compact_handoff_off: d.compact_handoff_off, compact_handoff_n: compact::clamp_n(Some(i64::from(d.compact_handoff_n))) }
 }

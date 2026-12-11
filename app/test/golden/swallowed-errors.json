@@ -18,7 +18,7 @@
     "app/src-tauri/src/accounts/login_watch.rs": 1,
     "app/src-tauri/src/agent_setup/agy_install.rs": 4,
     "app/src-tauri/src/agent_setup/codex_install.rs": 3,
-    "app/src-tauri/src/agent_setup/proc.rs": 13,
+    "app/src-tauri/src/agent_setup/proc.rs": 10,
     "app/src-tauri/src/agent_setup/verified_install.rs": 5,
     "app/src-tauri/src/agent_tools/models/run.rs": 3,
     "app/src-tauri/src/android/android.rs": 1,
