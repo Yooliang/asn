@@ -101,8 +101,11 @@ import { createApp, reactive, computed, watch } from './boot.mjs'
 import {
   CONN_LABEL, askpassInfo, autoAddClaude, autoCheck, autostart, bridge, checkUpdate, closeTo,
   copyAskpassPath, devPrefs, frame, guard, info, installUpdate, isChatPinned, me, nickNotice,
-  notifyPrefs, nowPlaying, releases, reloadReleases, savedMe, showNowPlaying, skin, trayOk, upd
+  meStore, notifyPrefs, nowPlaying, releases, reloadReleases, savedMe, showNowPlaying, skin, trayOk, upd
 } from './startup-prefs.mjs'
+import { createPhonePush } from './phone-push.mjs'
+import { androidBridge } from '../../lib/mobile/mobile.mjs'
+import { patchWithFallback } from '../../lib/settings/settings-save.mjs'
 import { chatBarApi, opDialogApi, piLocalApi } from './ops-transport.mjs'
 import {
   asnBadge, asnMap, avOf, avatars, behindLatest, beingViewed, cloudOnline, conn,connWhy, core, dims, dismissNotSaved, dismissReloginBar,
@@ -161,6 +164,9 @@ import { NarrowChatHead } from '../../lib/roster/narrow-chat-head.mjs'
 import { NarrowOpsSheet } from '../../lib/roster/narrow-ops-sheet.mjs'
 import { UsageSheet } from '../../lib/usage/usage-bar.mjs'
 import { AsnAskBox, AsnWaitHand } from '../../parts/ask-box.mjs'
+
+const savePhonePrefs = mobilePrefs => void patchWithFallback(meStore, { mobilePrefs }, { ...savedMe, mobilePrefs }).catch(e => console.warn('推播開關沒存起來', e))
+const phonePush = caps.push && !info.shot ? createPhonePush({ native: androidBridge(window)?.push ?? null, prefs: reactive({ value: savedMe.mobilePrefs }), state: reactive({ value: 'unavailable' }), save: savePhonePrefs }) : null
 
 const app = createApp({
   setup() {
@@ -274,11 +280,13 @@ const app = createApp({
       version: info.version, deviceName: selfDeviceName.value, uiLogMsg: uiLogMsg.value,
       log: buildLogView({ entries: releases.entries, current: info.version, available: upd.phase === 'idle' ? null : upd.info }),
       logNote: releasesNote(releases), logRetry: releases.phase === 'error',
+      push: phonePush?.view(), releasePush: phonePush?.release,
     }))
     const applySetting = async (op, value) => {
       switch (op) {
         case 'notify': notifyPrefs.value = notifyWith(notifyPrefs.value, value?.key, value?.on); break
         case 'now-playing': showNowPlaying.value = value === true; break
+        case 'push': phonePush?.setOn(value === true); break
         case 'me-status': if (Object.hasOwn(MY_STATUS_OPTIONS, value)) me.status = value; break
         case 'me-psm': me.psm = typeof value === 'string' ? value.slice(0, 60) : me.psm; break
         case 'frame': await setFrame(value); break
@@ -489,7 +497,8 @@ await loadAvatarStyle(currentAvatarStyle())   // 選的是分檔的頭像風格�
 const root = app.mount('#app')
 
 await core.start()
-if (!info.shot) void (async () => { await syncPendingDeviceName(invoke, store(ONBOARD_STORE), { info, core, me }, { node: info.node, phone: isPhone, notify: nickNotice }); await alignDeviceName(invoke, { info, core, me }, nickNotice) })()   // 啟動後對齊一次：本機視窗名以後台的設備名為準
+phonePush?.start()
+if (!info.shot) void (async () =>{ await syncPendingDeviceName(invoke, store(ONBOARD_STORE), { info, core, me }, { node: info.node, phone: isPhone, notify: nickNotice }); await alignDeviceName(invoke, { info, core, me }, nickNotice) })()   // 啟動後對齊一次：本機視窗名以後台的設備名為準
 pushLog(NOTICE_ID)   // 「通知」分頁讀這份（之後有新通知時 core 的 log 事件會再推）
 sync()
 

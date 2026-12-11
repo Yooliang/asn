@@ -31,6 +31,7 @@ export const UNDRIVEN = {
   '啟動設定的資料夾清單與安裝確認：要先有資料夾項目或偵測到可安裝的 AI 程式，假環境沒有': ['launch-cwd-remove', 'launch-cwd-suggest', 'launch-install-ask', 'launch-install-yes', 'launch-install-no'],
   '設備頁最上面的安裝並登入確認與進度：旗標關著、樞紐的安裝流程閒置時不畫，假環境走不到；畫面由 install-panel-3327.test.mjs 真掛載守': ['install-yes', 'install-no', 'install-close', 'install-cancel', 'install-terminal'],
   '個人頁的大頭貼移除：要先有大頭貼才會出現': ['avatar-remove'],
+  '提醒與聲音頁的推播開關只有手機外殼支援推播時才畫，效果紀錄掃的是電腦版設定頁；接線由 phone-push-3186.test.mjs 守': ['push'],
   '窄版「個人」頁的狀態與個人訊息：效果紀錄只掃寬版設定頁，寬版這兩項在名單上方、不在設定頁；窄版的接線由 narrow-profile.test.mjs 守': ['me-status', 'me-psm'],
 }
 const undriven = Object.values(UNDRIVEN).flat()
