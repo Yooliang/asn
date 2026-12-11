@@ -124,10 +124,6 @@ export function parseWindows(v: unknown, now = Date.now()): QuotaWindow[] {
   return out;
 }
 // 回報的清單：每筆只留 vendor／email／plan／current（claude 另可帶額度四欄；各廠牌另可帶 windows）；不合格的那一筆只丟那一筆（#2510，見下）
-// muse 的 email 不是信箱（#3381）：Muse 沒有廠商登入帳號，所以沒有 email 可報；帳號列的主鍵是 (user_id, vendor, account)，
-// account 又是 text not null，空 email 過不了 cleanEmail／asn_relay_acct_email_ok，改空值要動整條寫入路徑與畫面，不在這次最小改動內。
-// 客戶端改送合成識別 `muse@<節點代號>.asn.local`（例如 muse@nc47a65bc.asn.local）：格式過 email 檢查、.asn.local 不是公開網域、
-// 內嵌節點代號所以畫面上看得出是哪台；acct_switch 只支援 claude／grok，這個識別永遠不會被拿去切換或寄信。
 export const REPORT_VENDORS = new Set(["claude", "codex", "grok", "gemini", "minimax", "muse"]);
 // 舊的 asn_relay_acct_report／relay.asn_accounts 不收 gemini、minimax（有一筆就整份退回），呼叫前要先拿掉（#1515）
 export const LEGACY_VENDORS = new Set(["claude", "codex", "grok"]);
