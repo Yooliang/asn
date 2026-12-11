@@ -85,7 +85,17 @@ pub async fn apply_with(relay: &Relay, data_dir: &Path, id: String, confirmed: b
     let free = prefs_readable(data_dir);
     let own = free && trust_own(data_dir);
     // 只靠簽章放行的（沒按確認、也不是舊設定的「信任自己的設備」）才算進頻率上限
-    let by_signed = free && !confirmed && !own && is_signed(&id) && auto_allowed(data_dir, now);
+    let signed_free = free && !confirmed && !own && is_signed(&id);
+    if signed_free && !auto_allowed(data_dir, now) {
+        if !with_taken(|m| m.remove(&id).is_some()) {
+            return Err("找不到這個指令（已處理過或已過期）".into());
+        }
+        log_event(data_dir, "rate_limited", &id, RATE_LIMITED);
+        taken_persist(data_dir);
+        send_result(relay, data_dir, &id, "failed", RATE_LIMITED).await;
+        return Err(RATE_LIMITED.into());
+    }
+    let by_signed = signed_free;
     let allowed = confirmed || own || by_signed;
     if by_signed && with_taken(|m| m.contains_key(&id)) {
         auto_record(data_dir, now);
@@ -120,7 +130,7 @@ pub async fn decline(relay: &Relay, data_dir: &Path, id: String) -> Result<(), S
     if removed {
         log_event(data_dir, "declined", &id, "");
         taken_persist(data_dir);
-        send_result(relay, data_dir, &id, "denied", "對方電腦上的使用者沒有同意").await;
+        send_result(relay, data_dir, &id, "denied", DENIED_BY_USER).await;
     }
     Ok(())
 }

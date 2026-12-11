@@ -213,7 +213,36 @@ async fn 無視窗_簽章的照常切_沒簽章的當場回報不能確認_不�
     incoming_round(&relay, data.path(), switch_in(home.path()), ASK_NO_SCREEN, &last, &log, &notify, &|| true).await.unwrap();
     assert!(creds(home.path()).contains("FAKE-B"), "本人簽章的照常切");
     assert!(seen.lock().unwrap().iter().any(|r| r.contains("acct_switch_result") && r.contains(SIGNED) && r.contains(r#""status":"ok""#)));
-    assert!(HEADLESS_NO_CONFIRM.contains("無視窗版") && HEADLESS_NO_CONFIRM.contains("確認"), "白話");
+    assert!(HEADLESS_NO_CONFIRM.contains("沒有畫面") && HEADLESS_NO_CONFIRM.contains("確認"), "白話");
+    inbox();
+}
+
+#[tokio::test]
+#[allow(clippy::await_holding_lock)]
+async fn 無視窗_3211_簽章的超過一小時上限_回報的原因是切太多次_不是沒有畫面() {
+    let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    const OVER: &str = "32110001-2222-3333-4444-555555555555";
+    let home = two_accounts();
+    let data = tempfile::tempdir().unwrap();
+    let now = crate::heartbeat::now_ms();
+    for _ in 0..AUTO_MAX_PER_HOUR {
+        auto_record(data.path(), now);
+    }
+    let (relay, seen) = relay_of(vec![row(OVER, true)]);
+    let relay = std::sync::Arc::new(relay);
+    let (_logs, _notes, log, notify) = recorders();
+    let last = Mutex::new(String::new());
+    incoming_round(&relay, data.path(), switch_in(home.path()), ASK_NO_SCREEN, &last, &log, &notify, &|| true).await.unwrap();
+    for _ in 0..100 {
+        if seen.lock().unwrap().iter().any(|r| r.contains("acct_switch_result") && r.contains(OVER)) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(creds(home.path()).contains("FAKE-A"), "超過上限不切");
+    let sent = seen.lock().unwrap().iter().filter(|r| r.contains("acct_switch_result") && r.contains(OVER)).cloned().collect::<Vec<_>>();
+    assert_eq!(sent.len(), 1, "{sent:?}");
+    assert!(sent[0].contains(r#""status":"failed""#) && sent[0].contains(RATE_LIMITED) && !sent[0].contains(HEADLESS_NO_CONFIRM), "{sent:?}");
     inbox();
 }
 

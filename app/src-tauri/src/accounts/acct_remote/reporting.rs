@@ -6,7 +6,7 @@ use super::*;
 pub fn decide(taken: &mut HashMap<String, (String, Instant)>, id: &str, allowed: bool, switch: impl FnOnce(&str) -> Result<String, String>) -> Option<(&'static str, String)> {
     let (email, _) = taken.remove(id)?;
     if !allowed {
-        return Some(("denied", "對方電腦上的使用者沒有同意".into()));
+        return Some(("denied", DENIED_BY_USER.into()));
     }
     Some(match switch(&email) {
         Ok(notice) => ("ok", notice),

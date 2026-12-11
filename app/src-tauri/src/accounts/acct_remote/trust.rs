@@ -63,6 +63,10 @@ pub fn set_allow_switch(data_dir: &Path, on: bool) -> Result<(), String> {
 /// 不允許切換帳號時回給發起端的原因
 pub const NOT_ALLOWED: &str = "這台沒有允許切換帳號";
 
+pub const DENIED_BY_USER: &str = "對方電腦上的使用者沒有同意";
+
+pub const RATE_LIMITED: &str = "一小時內切換太多次，請稍後再試";
+
 /// 這個指令要不要在本機按確認：信任自己的設備，或（信任簽章且這筆指令後端標了簽章）就不用
 pub fn needs_confirm(trust_own: bool, trust_signed: bool, signed: bool) -> bool {
     !(trust_own || (trust_signed && signed))
