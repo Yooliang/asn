@@ -17,6 +17,29 @@ export type ControlRequest =
   | { kind: 'ignore' }
   | { kind: 'reject'; id: string; detail: string }
   | { kind: 'run'; id: string; op: 'rename' | 'model' | 'command'; command: string; args: string }
+  | { kind: 'submit'; id: string; text: string; at: number }
+
+export const SUBMIT_MAX_BYTES = 8 * 1024
+export const SUBMIT_WAIT = false
+export const SUBMIT_AS_USER = true
+export const RELOADED_NOTE = '外掛在這封信寫入之後重新載入過，無法確認有沒有已經送出，不重送'
+
+export function cleanSubmitText(raw: string): string {
+  const unified = raw.replace(/\r\n/g, '\n').replace(/\r/g, '\n')
+  const cleaned = unified.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/g, '')
+  return cleaned.replace(/\n+$/, '')
+}
+
+export type SubmitOutcome = { drop?: string }
+
+export function submitDetail(ms: number, r: SubmitOutcome | undefined): string {
+  const head = `submit ms=${ms} wait=${SUBMIT_WAIT} asUser=${SUBMIT_AS_USER}`
+  return typeof r?.drop === 'string' ? `${head} next=drop reason=${clip(r.drop.replace(/\s+/g, ' '), 100)}` : `${head} next=resolved`
+}
+
+export function submitErrorDetail(ms: number, why: string): string {
+  return clip(`submit ms=${ms} wait=${SUBMIT_WAIT} asUser=${SUBMIT_AS_USER} next=error ${why.replace(/\s+/g, ' ')}`)
+}
 
 export function validSessionId(sid: unknown): sid is string {
   return typeof sid === 'string' && SID_RE.test(sid)
@@ -39,9 +62,16 @@ export function parseControl(text: string, now: number): ControlRequest {
     return { kind: 'ignore' }
   }
   if (!o || typeof o !== 'object' || Array.isArray(o)) return { kind: 'ignore' }
-  const { id, op, arg, at, command, args } = o as Record<string, unknown>
+  const { id, op, arg, at, command, args, text: body } = o as Record<string, unknown>
   if (typeof id !== 'string' || id === '' || [...id].length > 200) return { kind: 'ignore' }
   if (typeof at !== 'number' || !Number.isFinite(at) || now - at > CONTROL_MAX_AGE_MS) return { kind: 'ignore' }
+  if (op === 'submit') {
+    if (typeof body !== 'string') return { kind: 'reject', id, detail: '要送的文字必須是文字' }
+    const t = cleanSubmitText(body)
+    if (t.trim() === '') return { kind: 'reject', id, detail: '要送的文字清理後是空的' }
+    if (new TextEncoder().encode(t).length > SUBMIT_MAX_BYTES) return { kind: 'reject', id, detail: `要送的文字太長（上限 ${SUBMIT_MAX_BYTES} 位元組）` }
+    return { kind: 'submit', id, text: t, at }
+  }
   if (op === 'command') {
     // 從手機傳 / 指令：command 不含開頭斜線，args 可空（電腦端只轉本人簽章、以 / 開頭的信）
     if (typeof command !== 'string' || !COMMAND_RE.test(command)) return { kind: 'reject', id, detail: '指令名稱不合法（只收英數與 : _ -，上限 64 字，不含開頭斜線）' }
@@ -62,6 +92,7 @@ export function parseControl(text: string, now: number): ControlRequest {
 
 export type ControlIo = Io & {
   run: (command: string, args: string) => Promise<unknown>
+  submit: (text: string) => Promise<SubmitOutcome | undefined>
   now: () => number
 }
 
@@ -72,8 +103,9 @@ export type CommandRunLike = { command: string; args: string; origin?: { kind?: 
 
 export const ABANDONED_NOTE = '橋已放棄等待'
 
-export function createControl(st: Writer) {
+export function createControl(st: Writer, startedAt?: number) {
   const seen: string[] = []
+  const flying = new Set<string>()
   let busy = false
   // 已交給 $.command.run、還沒跑完的那一筆（busy 保證同時只有一筆）；abandoned＝執行前發現橋已放棄、沒有執行
   let pending: { id: string; command: string; args: string; abandoned: boolean } | undefined
@@ -106,6 +138,44 @@ export function createControl(st: Writer) {
     return false
   }
 
+  const finishSubmit = async (io: ControlIo, id: string, text: string): Promise<void> => {
+    const t0 = io.now()
+    const ms = () => Math.max(0, io.now() - t0)
+    let result: ControlResult
+    try {
+      const r = await io.submit(text)
+      result = { id, ok: typeof r?.drop !== 'string', detail: submitDetail(ms(), r) }
+    } catch (err) {
+      result = { id, ok: false, detail: submitErrorDetail(ms(), err instanceof Error ? err.message : String(err)) }
+    }
+    try {
+      if (!(await stillWanted(io, id))) result = { ...result, detail: clip(`（${ABANDONED_NOTE}）${result.detail}`) }
+      await st.setControl(io, result)
+    } catch (err) {
+      try {
+        io.log(`asn 控制檔 ${id} 的送出結果寫不回去：${err instanceof Error ? err.message : String(err)}`)
+      } catch {
+        /* 吞掉 */
+      }
+    } finally {
+      flying.delete(id)
+    }
+  }
+
+  const startSubmit = async (io: ControlIo, req: { id: string; text: string; at: number }): Promise<void> => {
+    if (startedAt !== undefined && req.at < startedAt) {
+      io.log(`asn 控制檔 ${req.id}：${RELOADED_NOTE}`)
+      await st.setControl(io, { id: req.id, ok: false, detail: submitErrorDetail(0, RELOADED_NOTE) })
+      return
+    }
+    if (!(await stillWanted(io, req.id))) {
+      io.log(`asn 控制檔 ${req.id}：${ABANDONED_NOTE}，未送出`)
+      return
+    }
+    flying.add(req.id)
+    void finishSubmit(io, req.id, req.text)
+  }
+
   // 輪詢一次。回傳的 promise 永不 reject。
   const poll = async (io: ControlIo): Promise<void> => {
     if (busy) return
@@ -122,6 +192,10 @@ export function createControl(st: Writer) {
       remember(req.id)
       if (req.kind === 'reject') {
         await st.setControl(io, { id: req.id, ok: false, detail: req.detail })
+        return
+      }
+      if (req.kind === 'submit') {
+        await startSubmit(io, req)
         return
       }
       let result: ControlResult
@@ -165,5 +239,5 @@ export function createControl(st: Writer) {
     }
   }
 
-  return { poll, gate }
+  return { poll, gate, inFlight: () => flying.size }
 }
