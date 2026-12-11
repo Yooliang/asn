@@ -84,6 +84,23 @@ const Q_REPORT_OK = { accounts: [{ vendor: 'claude', email: 'me@example.com', pl
 const taken = (state, detail = null, more = {}) => ({ override: { setup_remote_status: { nodes: [{ id: 'Q', setup: { state, detail, replaced: null } }] }, ...more } })
 const drelogin = (id, title, ...steps) => shot(DESK, id, title, { drelogin: 'remote' }, [...inSetting('帳號', D_BTN), ...steps], { relay_list: { members: SET_MEMBERS.slice(0, 2) }, ...NOW_ACCT })
 
+const NO_ACCOUNTS = Object.freeze({
+  claude_accounts_list: [], claude_account_current: null, codex_account_current: null,
+  acct_roster: { accounts: [] }, acct_remote_list: { accounts: [] },
+})
+
+export const DEMO = Object.freeze({
+  base: shot(DESK, 'home', '示範', { ...D_SET('accounts'), drelogin: 'healthy' }, [], { relay_list: { members: SET_MEMBERS }, ...NOW_ACCT }),
+  pages: [{
+    key: 'accounts', title: '帳號', how: '設定 → 帳號', at: '.dv-acctpage, .m-dv-my', cmds: Object.keys(NO_ACCOUNTS),
+    variants: [
+      { id: 'has', title: '有帳號', see: '.asn-acct' },
+      { id: 'none', title: '還沒有帳號', patch: NO_ACCOUNTS, gone: '.asn-acct' },
+      { id: 'lost', title: '帳號需要重新登入', state: { drelogin: 'remote' }, see: '.asn-acct[data-status="lost"]' },
+    ],
+  }],
+})
+
 export const SCREENS = Object.freeze([
   { id: 'd-list', title: '清單', states: [
     // 每一格只表達一件事：沒有夥伴的四格（引導卡）與有夥伴的三格不混在一起。有夥伴的都給這台電腦自己的夥伴，才不會跑出引導卡

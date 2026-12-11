@@ -117,10 +117,26 @@ const checkCatalog = (cdp, base, { skin, shots, views }, timeoutMs) => withPage(
   }
 })
 
+const checkDemo = (cdp, base, demo, { skin, shots }, timeoutMs) => withPage(cdp, { base, width: 1400, height: 800, mobile: false }, async S => {
+  await S('Page.navigate', { url: `${base}/demo.html?skin=${skin}` })
+  const inside = `document.querySelector('.stage iframe')?.contentDocument`
+  if (!(await until(S, `${inside}?.documentElement.dataset.preview === 'ready'`, timeoutMs))) throw new Error('示範頁裡的畫面一直沒有畫好')
+  for (const page of demo.pages) {
+    for (const v of [...page.variants, page.variants[0]]) {
+      if (!(await until(S, `(() => { const b = document.querySelector('.panel button[data-key="${v.id}"]'); b?.click(); return !!b })()`, timeoutMs))) throw new Error(`右側沒有「${v.title}」`)
+      const hit = `[...(${inside}?.querySelectorAll(${JSON.stringify(v.see ?? v.gone)}) ?? [])].some(e => e.getClientRects().length > 0)`
+      const want = v.see ? hit : `!!${inside}?.querySelector(${JSON.stringify(page.at)}) && !${hit}`
+      if (!(await until(S, want, timeoutMs))) throw new Error(`按了「${v.title}」畫面沒有跟著換`)
+      await nap(SETTLE_MS)
+      if (shots) writeFileDeep(path.join(shots, `demo-${skin}-${page.key}-${v.id}.png`), await capturePng(S))
+    }
+  }
+})
+
 const run = async () => {
   const opts = readArgs(process.argv.slice(2))
   if (!fs.existsSync(path.join(DIST, 'screens.js'))) throw new Error('web/dist 還沒建：先跑 node web/build.mjs')
-  const { SCREENS, SKINS, VIEWS } = await import(`${pathToFileURL(path.join(DIST, 'screens.js')).href}?t=${Date.now()}`)
+  const { DEMO, SCREENS, SKINS, VIEWS } = await import(`${pathToFileURL(path.join(DIST, 'screens.js')).href}?t=${Date.now()}`)
   const skins = opts.skins.length ? opts.skins : SKINS.map(s => s.key)
   const jobs = skins.flatMap(skin => VIEWS.flatMap(view => SCREENS.filter(s => !opts.only.length || opts.only.includes(s.id)).flatMap(screen => screen.states.map(state => ({ screen, state, view, skin })))))
   const server = makePreviewServer(DIST)
@@ -148,6 +164,11 @@ const run = async () => {
       }
       for (const skin of skins) {
         failed.push(...(await checkCatalog(cdp, base, { skin, shots: opts.shots, views: VIEWS }, opts.timeoutMs)).map(p => `目錄頁（${skin}） ${p}`))
+      }
+      for (const skin of skins) {
+        const demo = await checkDemo(cdp, base, DEMO, { skin, shots: opts.shots }, opts.timeoutMs)
+        failed.push(...demo.map(p => `示範頁（${skin}） ${p}`))
+        printVerdict({ ok: !demo.length, message: `示範頁（${skin}）` })
       }
     },
   })

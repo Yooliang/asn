@@ -47,6 +47,35 @@ const FRAMED_JS = `(() => {
   };
 })();`
 
+const SEND_SET_JS = `const sendSet = async payload => {
+    for (let i = 0; i < 200; i++) {
+      const heard = window.__smokeListeners?.['asn:set'];
+      if (heard?.length) return heard.forEach(fn => fn({ payload }));
+      await new Promise(r => setTimeout(r, 50));
+    }
+    console.error('[預覽] 畫面沒有收指令的入口：' + payload.op);
+  };`
+
+export const DATA_JS = `(() => {
+  const core = window.__TAURI__.core, invoke = core.invoke;
+  const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+  const copy = v => JSON.parse(JSON.stringify(v ?? null));
+  let data = {};
+  core.invoke = async (cmd, args) => {
+    if (!has(data, cmd)) return invoke(cmd, args);
+    const v = data[cmd];
+    if (!v?.by) return copy(v);
+    const k = args?.[v.by];
+    return copy(has(v.values, k) ? v.values[k] : v.fallback);
+  };
+  ${SEND_SET_JS}
+  addEventListener('message', e => {
+    if (e?.data?.type !== 'preview-data' || e.source !== window.parent || e.origin !== location.origin) return;
+    data = e.data.data ?? {};
+    sendSet({ op: 'reload' });
+  });
+})();`
+
 // 網址帶 ?skin= 時蓋掉存檔裡的外觀（開機前由 skin-boot.js 讀本機偏好，開機後畫面以存檔為準，兩邊都要給）
 export const skinJs = skins => `(() => {
   const SKINS = ${JSON.stringify(skins)};
@@ -60,15 +89,11 @@ export const skinJs = skins => `(() => {
     const me = JSON.parse(r);
     return JSON.stringify({ ...me, skin: want, mobilePrefs: { ...(me.mobilePrefs ?? {}), skin: want } });
   };
-  const apply = async value => {
+  ${SEND_SET_JS}
+  const apply = value => {
     want = value;
     localStorage.setItem('asnSkin', value);
-    for (let i = 0; i < 200; i++) {
-      const heard = window.__smokeListeners?.['asn:set'];
-      if (heard?.length) return heard.forEach(fn => fn({ payload: { op: 'skin', value } }));
-      await new Promise(r => setTimeout(r, 50));
-    }
-    console.error('[預覽] 畫面沒有收外觀的入口');
+    return sendSet({ op: 'skin', value });
   };
   addEventListener('message', e => {
     if (e?.data?.type !== 'preview-skin' || e.source !== window.parent || e.origin !== location.origin) return;
@@ -91,12 +116,15 @@ export const stepsJs = steps => `(() => {
     return null;
   };
   const otherWidth = s => (s.below && window.innerWidth >= s.below) || (s.from && window.innerWidth < s.from);
+  const patched = s => {
+    if (s.override) window.__smokeOverride = { ...(window.__smokeOverride ?? {}), ...s.override };
+    if (s.advance) { const now = Date.now.bind(Date); Date.now = () => now() + s.advance; }
+    return !!(s.override || s.advance);
+  };
   const run = async () => {
     if (!(await find('#app:not([v-cloak])'))) throw new Error('畫面沒有掛上');
     for (const s of STEPS) {
-      if (otherWidth(s)) continue;
-      if (s.override) { window.__smokeOverride = { ...(window.__smokeOverride ?? {}), ...s.override }; continue }
-      if (s.advance) { const now = Date.now.bind(Date); Date.now = () => now() + s.advance; continue }
+      if (otherWidth(s) || patched(s)) continue;
       const el = await find(s.click ?? s.wait, s.text, !!s.click, s.within);
       if (!el) throw new Error('找不到 ' + (s.click ?? s.wait) + (s.text ? '「' + s.text + '」' : ''));
       if (s.click) { el.click(); await sleep(80) }
@@ -105,7 +133,7 @@ export const stepsJs = steps => `(() => {
   const replay = async () => {
     for (let i = 0; i < 200 && !root.dataset.preview; i++) await sleep(50);
     for (const s of STEPS) {
-      if (!(s.below || s.from) || otherWidth(s) || !s.click) continue;
+      if (!(s.below || s.from) || otherWidth(s) || patched(s) || !s.click) continue;
       const el = await find(s.click, s.text, true, s.within, 20);
       if (el) { el.click(); await sleep(80) }
     }
@@ -120,4 +148,4 @@ export const stepsJs = steps => `(() => {
 })();`
 
 // backend＝冒煙的假時鐘＋假後台原始碼
-export const pageShimSource = ({ backend, steps, skins }) => [STORAGE_JS, LINKS_JS, FRAMED_JS, backend, skinJs(skins), stepsJs(steps)].join('\n')
+export const pageShimSource = ({ backend, steps, skins }) => [STORAGE_JS, LINKS_JS, FRAMED_JS, backend, skinJs(skins), DATA_JS, stepsJs(steps)].join('\n')

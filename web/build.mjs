@@ -13,7 +13,7 @@ import { listFiles, renameTree, scanTree } from './lib/files.mjs'
 import { loadNameRules } from './lib/local-names.mjs'
 import { pageShimSource } from './lib/page-shim.mjs'
 import { previewPage } from './lib/pages.mjs'
-import { DEFAULT_TABLE, SCREENS, VIEWS } from './lib/screens.mjs'
+import { DEFAULT_TABLE, DEMO, SCREENS, VIEWS } from './lib/screens.mjs'
 import { runPrep, stageSource } from './lib/source.mjs'
 
 const webDir = path.dirname(fileURLToPath(import.meta.url))
@@ -30,13 +30,15 @@ const loadParts = async staging => {
 }
 
 // 和冒煙的 scenarioSource 同一組合（假時鐘＋假後台），中間多一步：墊上預設回應、套這個狀態的替換
-const backendSource = (parts, name, state) => {
+const tableFor = (parts, name, state) => {
   const base = { ...DEFAULT_TABLE, ...parts.tableAt({ name, state: state.state, page: state.page }), ...state.patch }
   // me：在假資料的本機存檔上再蓋幾個欄位（其他照情境原樣）
   const saved = state.me && parts.storeWithMe(base, { ...JSON.parse(base.store_load?.values?.me ?? '{}'), ...state.me })
-  const table = parts.withTableCodes(saved ? { ...base, store_load: saved } : base)
-  return [parts.clockSource(parts.SMOKE_NOW), parts.injectSource(table)].join('\n')
+  return parts.withTableCodes(saved ? { ...base, store_load: saved } : base)
 }
+const backendSource = (parts, name, state) => [parts.clockSource(parts.SMOKE_NOW), parts.injectSource(tableFor(parts, name, state))].join('\n')
+
+const changed = (from, to) => Object.fromEntries(Object.keys(to).filter(k => k !== 'store_load' && JSON.stringify(from[k]) !== JSON.stringify(to[k])).map(k => [k, to[k] ?? null]))
 
 // 畫面程式原樣搬過去；原本的 .html 不搬（沒有假後台打不開），每個狀態另寫一份副本
 const copyUi = (ui, to) => {
@@ -55,10 +57,20 @@ const writeState = ({ parts, ui, out, screen, state }) => {
   return { id: state.id, title: state.title, sketch: state.sketch, url: `app/${page}`, width: state.width, height: state.height }
 }
 
-const writeCatalog = ({ parts, out, screens }) => {
+const writeDemo = ({ parts, ui, out }) => {
+  const screen = { id: 'demo' }
+  const { url } = writeState({ parts, ui, out, screen, state: DEMO.base })
+  const base = tableFor(parts, `${screen.id}-${DEMO.base.id}`, DEMO.base)
+  const variantTable = v => tableFor(parts, `${screen.id}-${v.id}`, { ...DEMO.base, state: v.state ? { signedIn: true, ...v.state } : DEMO.base.state, patch: { ...DEMO.base.patch, ...v.patch } })
+  const dataOf = (v, cmds) => Object.fromEntries(Object.entries(changed(base, variantTable(v))).filter(([cmd]) => cmds.includes(cmd)))
+  const pages = DEMO.pages.map(({ cmds, variants, ...p }) => ({ ...p, variants: variants.map(({ title, see, gone, ...v }) => ({ id: v.id, title, see, gone, data: dataOf(v, cmds) })) }))
+  return { url, pages }
+}
+
+const writeCatalog = ({ parts, out, screens, demo }) => {
   for (const f of fs.readdirSync(path.join(webDir, 'catalog'))) fs.copyFileSync(path.join(webDir, 'catalog', f), path.join(out, f))
   const skins = parts.SKINS.map(key => ({ key, label: parts.SKIN_LABEL[key] }))
-  writeFileDeep(path.join(out, 'screens.js'), `export const SKINS = ${JSON.stringify(skins)}\nexport const VIEWS = ${JSON.stringify(VIEWS)}\nexport const SCREENS = ${JSON.stringify(screens, null, 1)}\n`)
+  writeFileDeep(path.join(out, 'screens.js'), `export const SKINS = ${JSON.stringify(skins)}\nexport const VIEWS = ${JSON.stringify(VIEWS)}\nexport const SCREENS = ${JSON.stringify(screens, null, 1)}\nexport const DEMO = ${JSON.stringify(demo)}\n`)
 }
 
 // names＝{ renames, forbidden }（沒給就讀本機換名表，沒有本機換名表就只做通用檢查）；檢查沒過就丟錯，out 不會有東西
@@ -77,7 +89,7 @@ export const buildPreview = async ({ repo = repoRoot, out = DIST, ref = '', prep
     const wanted = SCREENS.filter(s => !s.needs || fs.existsSync(path.join(ui, s.needs)))
     for (const s of SCREENS.filter(x => !wanted.includes(x))) log(`略過「${s.title}」：這一版畫面還沒有這個功能`)
     const screens = wanted.map(screen => ({ id: screen.id, title: screen.title, states: screen.states.map(state => writeState({ parts, ui, out: built, screen, state })) }))
-    writeCatalog({ parts, out: built, screens })
+    writeCatalog({ parts, out: built, screens, demo: writeDemo({ parts, ui, out: built }) })
     renameTree(built, rules.renames)
     const hits = scanTree(built, rules.forbidden)
     if (hits.length) throw new Error(`輸出裡還有不該出現的字，沒有產出 dist（共 ${hits.length} 處）：\n${hits.slice(0, 40).join('\n')}`)
