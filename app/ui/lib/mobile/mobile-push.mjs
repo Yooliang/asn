@@ -86,12 +86,18 @@ export function createPushSync({ native, register, unregister, signedIn = () => 
     stopped = true
     await teardown()
   }
+  function resume() {
+    if (!stopped) return
+    stopped = false
+    lastTry = -Infinity
+    sync(true)
+  }
   /** 使用者在設定頁關掉：先取消後台的、再刪 Firebase 的權杖（和登出同一套，只是不「停掉」，之後還能再打開） */
   async function disable() { await teardown(true); onChange() }
   /** 使用者在設定頁打開：馬上同步（沒問過權限就在這時問，只問一次） */
   function enable() { lastTry = -Infinity; sync(true); onChange() }
   function start() { off = native.onEvent(onEvent); return api }
   function stop() { stopped = true; stopTimer(); off?.(); off = null }
-  const api = { sync, logout, disable, enable, start, stop, onEvent }
+  const api = { sync, logout, resume, disable, enable, start, stop, onEvent }
   return api
 }

@@ -117,12 +117,13 @@ export const LogoutPanel = {
     const logout = async stop => {
       if (busy.value) return
       busy.value = true; msg.value = ''; asking.value = false
+      let restore
       try {
-        await props.beforeLogout?.()
+        restore = await props.beforeLogout?.()
         await authApi.logout(stop === true)
         if (!props.autostart) return location.reload()
         msg.value = stop === true ? LOGOUT_STOP_DONE_TEXT : LOGOUT_DONE_TEXT
-      } catch (e) { msg.value = errorText(e) } finally { busy.value = false }
+      } catch (e) { restore?.(); msg.value = errorText(e) } finally { busy.value = false }
       await refresh()
       emit('changed')
     }

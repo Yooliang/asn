@@ -29,6 +29,9 @@ export function createPhonePush({ native, prefs, state, save, api = mobilePushAp
       if (value === true) push?.enable()
       else void push?.disable()
     },
-    release: () => push?.logout(),
+    release: async () => {
+      await push?.logout()
+      return () => { push?.resume(); refresh() }
+    },
   }
 }
