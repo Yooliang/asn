@@ -43,6 +43,19 @@ Deno.test("parseReport：每筆只留四個欄位，權杖類的多餘欄位丟�
   }
 });
 
+Deno.test("parseReport：muse 收進來、email 轉小寫、只留每週窗（#3381）", () => {
+  const r = parseReport({ accounts: [{ vendor: "muse", email: "MUSE@NC47A65BC.ASN.LOCAL", plan: "free", current: true, windows: [
+    { name: "weekly", left_pct: 95, resets_at: "2026-12-18T04:33:00Z", read_at: "2026-12-11T01:00:00Z" },
+    { name: "five_hour", left_pct: 50, resets_at: "2026-12-11T06:00:00Z", read_at: "2026-12-11T01:00:00Z" },
+  ] }] });
+  assertEquals(r, [{ vendor: "muse", email: "muse@nc47a65bc.asn.local", plan: "free", current: true, windows: [
+    { name: "weekly", left_pct: 95, resets_at: "2026-12-18T04:33:00.000Z", read_at: "2026-12-11T01:00:00.000Z" },
+  ] }]);
+  assertEquals(parseReport({ accounts: [{ vendor: "muse", email: "muse@nc47a65bc.asn.local", windows: [
+    { name: "five_hour", left_pct: 50, resets_at: "2026-12-11T06:00:00Z", read_at: "2026-12-11T01:00:00Z" },
+  ] }] }), [{ vendor: "muse", email: "muse@nc47a65bc.asn.local", plan: "", current: false }]);
+});
+
 Deno.test("parseReportEntries：壞的那一筆只丟那一筆，其餘照收；dropped 帶識別與原因代碼，最多 20 筆、每筆 80 字（#2510）", () => {
   const ok = { vendor: "claude", email: "ok@x.test", plan: "max", current: true };
   const cases: [unknown, string][] = [
