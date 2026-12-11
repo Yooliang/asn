@@ -268,7 +268,7 @@ const app = createApp({
       relogin: reloginSnap(reloginFlow.state),
       accounts: {
         list: accounts.state.list.map(a => ({ ...a, quota: selfClaudeQuota(accounts.state.quotaState, a.email, { current: a.current === true, roster: accounts.state.roster, nodeLabel: rosterNodeLabel.value }) })), current: accounts.state.current, codexLine: codexLine(accounts.state.codex, accounts.state.codexErr),
-        rowSwitch: { ...accounts.state.rowSwitch },   // 帳號卡設備列的切換結果（#2111 ③）
+        rowSwitch: { ...accounts.state.rowSwitch }, switchVendors: accounts.state.switchVendors,   // 帳號卡設備列的切換結果（#2111 ③）
         busy: accounts.state.busy, confirmDel: accounts.state.confirmDel, msg: accounts.state.msg, mod: accounts.state.mod, allowSwitch: accounts.state.allowSwitch, autoAdd: autoAddClaude.value, autoNote: accounts.state.autoNote,
         remote: { node: accounts.state.remote.node, devices: accounts.remoteNodes(), list: accounts.state.remote.list, loading: accounts.state.remote.loading, busy: accounts.state.remote.busy, msg: accounts.state.remote.msg },
       },

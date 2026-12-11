@@ -478,8 +478,9 @@ export const updateApi = {
 
 // 帳號卡（claude-accounts.mjs，#2106 ⑫）：Claude／Grok／Codex 帳號與遠端設備切換。檔案操作全在 Rust，帳號以 email 識別，權杖不經過前端。
 // 失敗記錄只記指令名不記參數，所以 email 不會進 ui.log
-export const makeAccountsApi = (call = invoke) => ({
-  roster: () => call('acct_roster'),                                          // 後台的帳號列表
+export const PHONE_ACCOUNT_CMDS = Object.freeze({ roster: 'android_acct_roster', remoteList: 'android_acct_list', remoteRequest: 'android_acct_switch', remoteStatus: 'android_acct_status' })
+export const makeAccountsApi = (call = invoke, { roster = 'acct_roster', remoteList = 'acct_remote_list', remoteRequest = 'acct_remote_request', remoteStatus = 'acct_remote_status' } = {}) => ({
+  roster: () => call(roster),                                          // 後台的帳號列表
   list: () => call('claude_accounts_list'),
   current: () => call('claude_account_current'),
   grokList: () => call('grok_accounts_list'),                                 // 舊版 Rust 沒有這個指令
@@ -493,9 +494,9 @@ export const makeAccountsApi = (call = invoke) => ({
   undo: () => call('claude_account_undo'),                                    // 還原到切換前
   grokSwitch: email => call('grok_account_switch', { email }),                // → { notice }
   remoteReport: () => call('acct_remote_report'),
-  remoteList: node => call('acct_remote_list', { node }),
-  remoteRequest: (node, email, vendor) => call('acct_remote_request', { node, email, vendor }),   // → { id }
-  remoteStatus: ids => call('acct_remote_status', { ids }),
+  remoteList: node => call(remoteList, { node }),
+  remoteRequest: (node, email, vendor) => call(remoteRequest, { node, email, vendor }),   // → { id }
+  remoteStatus: ids => call(remoteStatus, { ids }),
   remotePending: () => call('acct_remote_pending'),
   remoteApply: (id, confirmed) => call('acct_remote_apply', { id, confirmed }),
   remoteDecline: id => call('acct_remote_decline', { id }),

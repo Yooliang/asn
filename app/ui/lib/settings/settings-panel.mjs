@@ -178,7 +178,8 @@ export const SettingsPanel = {
     const devRows = (vendor, a) => {
       const prefix = switchRowKey(vendor, a?.account, '')
       const busy = Object.keys(rowState.value).find(k => k.startsWith(prefix) && rowState.value[k].phase === 'busy')
-      return accountDeviceRows(allDevs.value, vendor, a?.account, a?.usedOn, { switchingNode: busy ? busy.slice(prefix.length) : '' })
+      const only = props.st.accounts?.switchVendors
+      return accountDeviceRows(allDevs.value, vendor, a?.account, a?.usedOn, { ...(only ? { vendors: only } : {}), switchingNode: busy ? busy.slice(prefix.length) : '' })
     }
     const rowResult = (vendor, a, node) => switchResultOf(rowState.value, switchRowKey(vendor, a?.account, node))
     const accountLayout = panelLayout  // 帳號卡（parts/account-card.mjs）的版面：電腦是 split（左欄額度圓環、右欄設備列）
