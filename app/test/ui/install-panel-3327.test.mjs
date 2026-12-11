@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import { SettingsPanel, SETTING_OPS } from '../../ui/lib/settings/settings-panel.mjs'
 import { INSTALL_TEXT, createAgentInstall, installPanelProps, installView } from '../../ui/lib/launch/agent-install.mjs'
 import { AGENT_INSTALL_UI } from '../../ui/lib/core/flags.mjs'
+import { isRegistered, settingNeeds } from '../../ui/lib/settings/setting-needs.mjs'
 import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 
 const read = f => fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -14,7 +15,7 @@ function make({ signedIn = true } = {}) {
   const invoke = async cmd => (cmd === 'agent_setup_plan' ? PLAN : cmd === 'agent_setup_remote_allow_get' ? false : null)
   return createAgentInstall({ invoke, reactive: o => o, signedIn: async () => signedIn })
 }
-const mountWith = (install, props = {}) => mountComponent(SettingsPanel, { st: { devices: [], accounts: ACCT, install }, meAv: '', catKey: 'devices', ...props })
+const mountWith = (install, props = {}) => mountComponent(SettingsPanel, { st: { devices: [], accounts: ACCT, install }, meAv: '', catKey: 'devices', installUi: true, ...props })
 const text = m => m.container.textContent
 const btn = (m, label) => m.findByText(label)
 
@@ -114,6 +115,40 @@ test('沒登入 ASN 帳號按安裝：訊息顯示在畫面上，不靜默失敗
   assert.ok(text(m).includes(INSTALL_TEXT.needLogin))
   assertNoEl(m, '.dv-confirm')
   m.unmount()
+})
+
+test('旗標關（預設）：開終端機失敗留下的訊息、確認階段，設備頁都不出現安裝區塊', async () => {
+  const ui = make()
+  await ui.ask()
+  const confirmView = installView(ui.state)
+  assert.equal(confirmView.stage, 'confirm')
+  const idleMsg = { ...installView(make().state), msg: INSTALL_TEXT.needLogin }
+  for (const v of [confirmView, idleMsg]) {
+    const m = mountWith(v, { installUi: AGENT_INSTALL_UI })
+    assertNoEl(m, '.dv-installbox')
+    assertNoEl(m, '.dv-installmsg')
+    assertNoEl(m, '.dv-confirm')
+    m.unmount()
+  }
+})
+
+test('旗標開：只有訊息、確認階段都會畫出安裝區塊', async () => {
+  const ui = make()
+  await ui.ask()
+  const withMsg = mountWith({ ...installView(make().state), msg: INSTALL_TEXT.needLogin }, { installUi: true })
+  assert.ok(withMsg.find('.dv-installmsg'))
+  assert.ok(text(withMsg).includes(INSTALL_TEXT.needLogin))
+  withMsg.unmount()
+  const confirm = mountWith(installView(ui.state), { installUi: true })
+  assert.ok(confirm.find('.dv-installbox'))
+  confirm.unmount()
+})
+
+test('setting-needs 登記了五個安裝操作，拿掉會紅', () => {
+  for (const op of ['install-yes', 'install-no', 'install-close', 'install-cancel', 'install-terminal']) {
+    assert.ok(isRegistered(op), `${op} 要登記`)
+    assert.deepEqual(settingNeeds(op), ['hostAgents'], `${op} 需要電腦能力`)
+  }
 })
 
 test('installPanelProps：沒資料或閒置無訊息是 null；成功種類才算 ok', () => {

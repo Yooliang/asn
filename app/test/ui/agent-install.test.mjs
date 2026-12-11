@@ -148,9 +148,9 @@ test('接線守門：七個操作都有接、按鈕與確認窗在同一個畫�
   for (const t of Object.values(INSTALL_TEXT)) assert.doesNotMatch(t, /agent|setup|install|asn_|https?:/i, t)
 })
 
-test('入口預設關：旗標仍是關，電腦版設定頁讀 st.install 畫確認窗與進度（用 asn-account-action），但不讀旗標', () => {
+test('入口預設關：旗標仍是關，電腦版設定頁讀 st.install 畫確認窗與進度（用 asn-account-action），旗標關時整塊不畫', () => {
   const panel = read('ui/lib/settings/settings-panel.mjs')
-  assert.ok(!panel.includes('AGENT_INSTALL_UI'), '面板不讀旗標')
+  assert.ok(panel.includes('AGENT_INSTALL_UI'), '面板讀旗標')
   assert.ok(panel.includes('props.st.install') && /<asn-account-action[^>]*installPanel\.stage/.test(panel), '面板會畫出 st.install（#3327）')
   assert.equal(AGENT_INSTALL_UI, false, '旗標值在 ui/lib/core/flags.mjs，預設關')
   assert.doesNotMatch(read('ui/lib/device/device-state.mjs'), /export const AGENT_INSTALL_UI/, '旗標已搬到 flags.mjs，device-state 不再宣告')
