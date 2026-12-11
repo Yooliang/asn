@@ -593,6 +593,10 @@ async function handle(req: Request): Promise<Response> {
       const pl = await db.rpc("asn_relay_set_node_platform", { p_node: me.id, p_platform: p.platform });
       if (pl.error) console.warn("set_node_platform", me.id, pl.error.message ?? pl.error);
     }
+    if (p.caps && p.status !== "offline") {
+      const cp = await db.rpc("asn_relay_set_node_caps", { p_node: me.id, p_caps: p.caps });
+      if (cp.error) console.warn("set_node_caps", me.id, cp.error.message ?? cp.error);
+    }
     // 順便問「本人有沒有要這台安裝並登入 Claude Code」（手機觸發；失敗不影響在線回報）。回送出者的使用者代號，ASN 要比對自己登入的是不是同一個人
     // #933：種類不是 claude 時多帶 setup_kind；裝置碼型（codex、grok）再帶請求本文、手機的設備簽章與設備公鑰、到期時間（後台只轉交）。
     // 舊版 ASN 只讀 setup_requested／setup_requested_by；非 claude 的種類資料庫只交給夠新的版本，所以舊版不會收到看不懂的請求
@@ -604,7 +608,7 @@ async function handle(req: Request): Promise<Response> {
         setup = { setup_requested: true, setup_requested_by: s.data.requested_by };
         if (typeof s.data.kind === "string" && s.data.kind !== "claude") setup.setup_kind = s.data.kind;
         // #1592：重新登入多帶 setup_mode（install 不帶，舊版 ASN 看不到這個欄）
-        if (s.data.mode === "relogin") setup.setup_mode = "relogin";
+        if (s.data.mode === "relogin" || s.data.mode === "relogin_phone") setup.setup_mode = s.data.mode;
         if (typeof s.data.rid === "string") {
           Object.assign(setup, { setup_rid: s.data.rid, setup_payload: s.data.payload, setup_sig: s.data.sig, setup_p_node: s.data.p_node, setup_p_sign_pub: s.data.p_sign_pub ?? null, setup_expires_at: s.data.expires_at });
         }

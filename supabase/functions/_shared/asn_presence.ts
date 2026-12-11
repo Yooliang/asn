@@ -19,6 +19,20 @@ export interface AsnPresence {
   platform: string | null;
   // 手機端帶：true＝App 在前景、false＝在背景（#1281，只給推播判斷用）。沒帶或不是布林＝null（舊版 App、電腦版），後台視同前景
   foreground: boolean | null;
+  caps?: Record<string, number>;
+}
+
+export const CAPS_KEYS = ["login_phone"] as const;
+const CAPS_MAX = 99;
+
+export function parseNodeCaps(v: unknown): Record<string, number> | null {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  const out: Record<string, number> = {};
+  for (const k of CAPS_KEYS) {
+    const n = (v as Record<string, unknown>)[k];
+    if (typeof n === "number" && Number.isInteger(n) && n >= 1 && n <= CAPS_MAX) out[k] = n;
+  }
+  return Object.keys(out).length > 0 ? out : null;
 }
 
 export function parseAsnPresence(b: unknown, nodeId: string | null = null): AsnPresence | null {
@@ -37,5 +51,6 @@ export function parseAsnPresence(b: unknown, nodeId: string | null = null): AsnP
   }
   const platform = typeof o.platform === "string" && (PLATFORMS as readonly string[]).includes(o.platform) ? o.platform : null;
   const foreground = typeof o.foreground === "boolean" ? o.foreground : null;
-  return { window_name, version: o.version, status: o.status as AsnStatus, psm, platform, foreground };
+  const caps = parseNodeCaps(o.caps);
+  return { window_name, version: o.version, status: o.status as AsnStatus, psm, platform, foreground, ...(caps ? { caps } : {}) };
 }
