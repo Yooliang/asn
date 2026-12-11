@@ -318,9 +318,6 @@ test('接線：名單核心與手機啟動前段只經 transportsFor 取傳輸�
 // 還直送電腦 transport 的點（docs/唯一出口.md「依平台能力挑傳輸」那一列有點名）：哪天搬走了，這裡會紅，提醒同步改那份文件並把這張清單拿掉
 // 每筆：[檔案, 還在直送的特徵, 說明, 文件那一列要出現的字]
 const STILL_DIRECT = [
-  ['pages/list/list.html', /<partner-op-dialog[^>]*:api="transport"/, '夥伴操作對話框（partner-ops-ui.mjs）', 'list.html 的 partner-op-dialog'],
-  ['pages/list/buddy-menu.mjs', /createModelSwitcher\(\{ transport,/, '型號切換', 'modelSwitchQuery'],
-  ['lib/launch/model-switch.mjs', /transport\.modelSwitchRun\(/, '型號切換送出', 'modelSwitchRun'],
   ['lib/chat/chatpane/pane-usage.mjs', /props\.usageApi \|\| props\.agentApi/, '聊天窗用量 usageApi／agentApi', 'pane-usage.mjs 的 usageApi'],
 ]
 // 文件只看「依平台能力挑傳輸」那一列：別列也出現同樣的檔名不算數（拿掉這一列的點名，守門要紅）
@@ -332,7 +329,8 @@ export function transportRowOf(doc) {
 test('守門：清單裡的點還直送 transport；搬走了就要更新 docs/唯一出口.md 與這張清單', () => {
   const doc = fs.readFileSync(fileURLToPath(new URL('../../../docs/唯一出口.md', import.meta.url)), 'utf8')
   const row = transportRowOf(doc)
-  assert.match(row, /不只下列這些/, '「仍直送」的點名要保留「不只這些」，免得被當成完整清單')
+  assert.match(row, /基準已歸零/, '電腦直送 transport 的基準已歸零，這句要留在那一列')
+  assert.doesNotMatch(read('pages/list/list.html'), /<partner-op-dialog[^>]*:api="transport"/)
   for (const [f, re, what, token] of STILL_DIRECT) {
     assert.match(read(f), re, `${f}（${what}）已不再直送 transport：請把它從 docs/唯一出口.md 與 STILL_DIRECT 拿掉`)
     assert.ok(row.includes(token), `docs/唯一出口.md「依平台能力挑傳輸」那一列沒點名「${token}」（${f}）`)

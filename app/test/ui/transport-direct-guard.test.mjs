@@ -17,6 +17,8 @@ import { DEFAULT_IMPLS, DESKTOP_ONLY_METHODS, transportsFor } from '../../ui/she
 import { capsAndroid } from '../../ui/shells/caps-android.mjs'
 import { capsDesktop } from '../../ui/shells/caps-desktop.mjs'
 import { barSlots } from '../../ui/lib/chat/actionbar.mjs'
+import { createModelSwitcher } from '../../ui/lib/launch/model-switch.mjs'
+import { loadOpsContext } from '../../ui/lib/partner/partner-ops-ui.mjs'
 import { runArchive } from '../../ui/lib/partner/archive.mjs'
 import { runSince } from '../../ui/lib/usage/usage-since.mjs'
 import { closeTermRun } from '../../ui/lib/term/term-chat.mjs'
@@ -37,9 +39,7 @@ const fmt = list => list.map(x => `${x.file} ${x.method}：基準 ${x.base}，�
 
 test('#3185 4-5 前提：掃得到足夠的檔與直送點，基準檔形狀正確（否則守門是空的）', () => {
   assert.ok(scan.scanned >= 200, `只掃到 ${scan.scanned} 個畫面程式檔`)
-  assert.ok(Object.keys(scan.files).length >= 3, `只掃到 ${Object.keys(scan.files).length} 個直送的檔`)
-  assert.ok(totalOf(scan.files) >= 3, `只掃到 ${totalOf(scan.files)} 處直送`)
-  assert.ok(scan.files['pages/list/buddy-menu.mjs'], '應該掃得到 buddy-menu.mjs')
+  assert.equal(totalOf(baseline), 0, '基準已歸零，不准再長回來')
   const keys = Object.keys(baseline)
   assert.deepEqual(keys, [...keys].sort(), '基準檔的檔名鍵要排序')
   for (const [f, o] of Object.entries(baseline)) {
@@ -180,7 +180,7 @@ test('#3185 PR-D1 聊天窗上方功能列改拿 chatBar 窄介面：電腦指�
   assert.match(readUi('chat/chat.html'), /:agent-api="chatBarApi"/)
   assert.match(readUi('chat/chat.js'), /deskAsk: deskAskApi, chatBar: chatBarApi \} = transportsFor\(caps\)\.desktopOnly \?\? \{\}/)
   assert.match(readUi('list/list.html'), /:agent-api="chatBarApi"/)
-  assert.match(readUi('list/list.js'), /import \{ chatBarApi, piLocalApi \} from '\.\/ops-transport\.mjs'/)
+  assert.match(readUi('list/list.js'), /import \{ chatBarApi, opDialogApi, piLocalApi \} from '\.\/ops-transport\.mjs'/)
   assert.doesNotMatch(readUi('chat/chat.js'), /import \{[^}]*\btransport\b[^}]*\} from '[^']*core\/tauri\.mjs'/)
   const want = ['partnerConsoleQuery', 'partnerConsoleSet', 'subagentsQuery', 'tasksQuery', 'modelSwitchQuery', 'modelSwitchRun', 'partnerRepo', 'partnerUsageSince', 'partnerOp', 'partnerOps', 'partnerArchive', 'authStatus', 'launchers', 'agentModels', 'piModels', 'selfWindowRegister', 'selfWindowDefault']
   assert.deepEqual(DESKTOP_ONLY_METHODS.chatBar, want)
@@ -203,6 +203,27 @@ test('#3185 PR-D1 聊天窗上方功能列改拿 chatBar 窄介面：電腦指�
   const since = await runSince({ api: chatBar, friend: f, log: m => logs.push(m) })
   assert.equal(since.ok, false)
   assert.equal(logs.length, 1, '原文進 log')
+})
+
+test('#3185 PR-D2 基準歸零：夥伴操作對話框與右鍵切換模型改拿窄介面，手機外殼下不爆、給白話說明', async () => {
+  const readUi = f => fs.readFileSync(path.join(root, 'ui', f), 'utf8')
+  assert.match(readUi('pages/list/list.html'), /:api="opDialogApi"/)
+  assert.doesNotMatch(readUi('pages/list/list.html'), /:api="transport"/)
+  assert.match(readUi('pages/list/ops-transport.mjs'), /export const opDialogApi = chatBarApi \?\? \{ \.\.\.opsApi, \.\.\.launchApi \}/)
+  assert.match(readUi('pages/list/buddy-menu.mjs'), /createModelSwitcher\(\{ transport: chatBarApi,/)
+  for (const f of ['pages/list/list.js', 'pages/list/buddy-menu.mjs']) assert.doesNotMatch(readUi(f), /import \{[^}]*\btransport\b[^}]*\} from '[^']*core\/tauri\.mjs'/, f)
+  assert.match(readUi('lib/partner/partner-ops-ui.mjs'), /typeof props\.api\?\.selfWindowRegister !== 'function'\) \{ st\.error = '這台裝置不能接進收發室/)
+  assert.deepEqual(baseline, {})
+  const phone = { ...DEFAULT_IMPLS.phone.partnerOps, ...DEFAULT_IMPLS.phone.launch }
+  for (const m of ['partnerOp', 'partnerOps', 'partnerArchive', 'launchers']) assert.equal(typeof phone[m], 'function', m)
+  const logs = []
+  const switcher = createModelSwitcher({ transport: transportsFor(capsAndroid).desktopOnly?.chatBar, log: m => logs.push(m) })
+  const found = await switcher.query('p_00000000000000000004')
+  assert.equal(found.state, 'none')
+  assert.ok(found.reason.length > 0, '給白話原因')
+  const ctx = await loadOpsContext({ launchers: async () => [] })
+  assert.equal(ctx.loaded, true)
+  assert.equal(ctx.signedIn, null)
 })
 
 test('#3185 4-5 自證：禁止的拿法會被抓到', () => {
