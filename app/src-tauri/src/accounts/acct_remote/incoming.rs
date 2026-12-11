@@ -11,7 +11,7 @@ pub const ASK_WAIT: Duration = Duration::from_secs(30);
 /// 回給發起端的原因（發起端的畫面前面會接「那台沒有完成切換：」）
 pub const NO_WINDOW: &str = "沒辦法跳出確認框，請到那台打開或重開 ASN";
 /// 回給發起端的原因（無視窗版）：沒有畫面可以按確認，要確認的一律不切
-pub const HEADLESS_NO_CONFIRM: &str = "它是無視窗版，沒有畫面可以按確認";
+pub const HEADLESS_NO_CONFIRM: &str = "那台沒有畫面可以確認，請到那台確認";
 
 /// 要確認的指令怎麼收：掛多久沒人讀就放棄、放棄時回給發起端的原因
 #[derive(Clone, Copy, Debug)]
@@ -140,6 +140,8 @@ pub async fn give_up_unread(relay: &Relay, data_dir: &Path, id: &str) -> bool {
 
 /// 同上，原因由呼叫端給（有畫面的電腦版是 `NO_WINDOW`，無視窗版是 `HEADLESS_NO_CONFIRM`）
 pub async fn give_up_unread_with(relay: &Relay, data_dir: &Path, id: &str, reason: &str) -> bool {
+    let over = reason == HEADLESS_NO_CONFIRM && is_signed(id) && !auto_allowed(data_dir, crate::heartbeat::now_ms());
+    let reason = if over { RATE_LIMITED } else { reason };
     let gone = with_taken(|m| {
         let read = ASK.lock().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|a| a.get(id).copied());
         read == Some(false) && m.remove(id).is_some()

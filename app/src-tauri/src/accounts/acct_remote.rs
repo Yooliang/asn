@@ -86,7 +86,7 @@ pub use self::taken::{auto_allowed};
 #[allow(unused_imports)]
 use self::trust::{prefs, prefs_readable, set_pref};
 #[allow(unused_imports)]
-pub use self::trust::{NOT_ALLOWED, Pending, allow_switch, needs_confirm, parse_pending, set_allow_switch, set_trust_own, set_trust_signed, trust_own, trust_signed};
+pub use self::trust::{DENIED_BY_USER, NOT_ALLOWED, Pending, RATE_LIMITED, allow_switch, needs_confirm, parse_pending, set_allow_switch, set_trust_own, set_trust_signed, trust_own, trust_signed};
 #[allow(unused_imports)]
 #[cfg(test)]
 pub use self::trust::{prefs_path};
