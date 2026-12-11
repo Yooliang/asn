@@ -68,7 +68,7 @@ export const AsnAccountCard = {
   },
   template: `<li :class="['asn-acct', lay]" :data-acct-card="cardKey" :data-status="status">
     <header class="asn-acct-head">
-      <span class="asn-acct-mail">{{ acct.account }}</span>
+      <span class="asn-acct-mail" :title="acct.account">{{ acct.account }}</span>
       <span class="asn-acct-tags">
         <span class="asn-tag-fail" v-if="acct.subLapsed">{{ SUB_LAPSED_TEXT.tag }}</span>
         <span class="asn-acct-plan" v-else>{{ plan }}</span>
