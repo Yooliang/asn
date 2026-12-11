@@ -58,6 +58,7 @@ export const ITEM_NEEDS = build(
   group(['hostAgents'], 'acct-allow-switch', 'file.acct-prefs.remote_allow_switch', 'file.acct-prefs.remote_trust_own', 'file.acct-prefs.remote_trust_signed'),
   group([], 'flag.AGENT_INSTALL_UI'),
   group([], 'relogin-ask', 'relogin-yes', 'relogin-no', 'relogin-close'),
+  group(['hostAgents'], 'install-yes', 'install-no', 'install-close', 'install-cancel', 'install-terminal'),
   // 三、帳號
   group(['quotaReader'], 'quota-refresh', 'file.quota-readers.extra_claude_refresh'),
   group(['quotaReader'], 'quota-mm-add', 'quota-mm-remove', 'file.quota-readers.minimax'),

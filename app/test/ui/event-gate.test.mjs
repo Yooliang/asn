@@ -196,7 +196,7 @@ export const emitSitesOf = (files, file) => {
 // 哪些 lib 檔的 hub 是呼叫端傳進來的：lib 檔 → { 視窗入口檔: 該視窗傳給它的 hub }。原因都寫在這裡；新增訂閱的 lib 檔沒登記就紅，登記了卻沒訂閱也紅（棘輪）
 export const LIB_WIRING = {
   'lib/account/account-events.mjs': { 'pages/list/list.js': 'core' },
-  'lib/launch/agent-install.mjs': { 'pages/list/list.js': 'core' }, 'pages/m/boot.mjs': { 'pages/m/m.js': 'core' }, 'pages/m/use-ops-requests.mjs': { 'pages/m/m.js': 'core' },
+  'lib/launch/agent-install.mjs': { 'pages/list/list.js': 'core', 'pages/panel/panel.js': 'none:設定面板只借 installPanelProps 這個純函式，不經 hub 訂閱' }, 'pages/m/boot.mjs': { 'pages/m/m.js': 'core' }, 'pages/m/use-ops-requests.mjs': { 'pages/m/m.js': 'core' },
   'lib/notice/notice-events.mjs': { 'pages/list/list.js': 'core', 'pages/m/m.js': 'core' },
   // chat.js 只經 voice-ui.mjs 借 sttProgressText（純函式），不呼叫 watchUpdateProgress／watchAndroidUpdateProgress
   'lib/core/progress-events.mjs': { 'pages/list/list.js': 'core', 'pages/chat/chat.js': 'none:只經 voice-ui.mjs 借 sttProgressText 這個純函式，不呼叫會訂閱的 watch* 函式' },
