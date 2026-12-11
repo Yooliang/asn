@@ -57,7 +57,7 @@ const SUB_STATES = new Set<string>(["active", "lapsed", "unknown"]);
 // 額度讀不到的原因（#3196）：只有「這台目前登入的那個 Claude 帳號」那一列、額度讀不到時才帶，只收這四個值
 export type QuotaFail = "timeout" | "rate_limited" | "login_expired" | "unavailable";
 const QUOTA_FAILS = new Set<string>(["timeout", "rate_limited", "login_expired", "unavailable"]);
-export type ReportedAccount = { vendor: "claude" | "codex" | "grok" | "gemini" | "minimax"; email: string; plan: string; current: boolean; extra?: true; login_failed?: true; login_incomplete?: true; sub_state?: SubState; usable_at?: string; quota_fail?: QuotaFail; quota_ok_at?: string; five_hour_pct?: number; weekly_pct?: number; reset_at?: string; five_reset_at?: string; week_reset_at?: string; at?: string; windows?: QuotaWindow[] };
+export type ReportedAccount = { vendor: "claude" | "codex" | "grok" | "gemini" | "minimax" | "muse"; email: string; plan: string; current: boolean; extra?: true; login_failed?: true; login_incomplete?: true; sub_state?: SubState; usable_at?: string; quota_fail?: QuotaFail; quota_ok_at?: string; five_hour_pct?: number; weekly_pct?: number; reset_at?: string; five_reset_at?: string; week_reset_at?: string; at?: string; windows?: QuotaWindow[] };
 
 // 剩餘額度（#228，全部選填）：five_hour_pct／weekly_pct 是 0～100 的剩餘百分比，reset_at 是重置時間，at 是那台電腦記下數字的時間。
 // five_reset_at／week_reset_at（#374，選填）：兩條各自的重置時間（reset_at 是舊的、兩條共用一個，照收）。
@@ -99,6 +99,7 @@ const VENDOR_WINDOWS: Record<string, Set<string>> = {
   gemini: new Set(["five_hour", "weekly"]),
   minimax: new Set(["five_hour", "weekly"]),
   grok: new Set(["weekly"]),
+  muse: new Set(["weekly"]),
 };
 export function parseWindows(v: unknown, now = Date.now()): QuotaWindow[] {
   if (!Array.isArray(v)) return [];
@@ -123,7 +124,11 @@ export function parseWindows(v: unknown, now = Date.now()): QuotaWindow[] {
   return out;
 }
 // 回報的清單：每筆只留 vendor／email／plan／current（claude 另可帶額度四欄；各廠牌另可帶 windows）；不合格的那一筆只丟那一筆（#2510，見下）
-export const REPORT_VENDORS = new Set(["claude", "codex", "grok", "gemini", "minimax"]);
+// muse 的 email 不是信箱（#3381）：Muse 沒有廠商登入帳號，所以沒有 email 可報；帳號列的主鍵是 (user_id, vendor, account)，
+// account 又是 text not null，空 email 過不了 cleanEmail／asn_relay_acct_email_ok，改空值要動整條寫入路徑與畫面，不在這次最小改動內。
+// 客戶端改送合成識別 `muse@<節點代號>.asn.local`（例如 muse@nc47a65bc.asn.local）：格式過 email 檢查、.asn.local 不是公開網域、
+// 內嵌節點代號所以畫面上看得出是哪台；acct_switch 只支援 claude／grok，這個識別永遠不會被拿去切換或寄信。
+export const REPORT_VENDORS = new Set(["claude", "codex", "grok", "gemini", "minimax", "muse"]);
 // 舊的 asn_relay_acct_report／relay.asn_accounts 不收 gemini、minimax（有一筆就整份退回），呼叫前要先拿掉（#1515）
 export const LEGACY_VENDORS = new Set(["claude", "codex", "grok"]);
 // 上次確認可用（#1512 C2）：只收 claude、UTC 到秒的 ISO 字串、在合理範圍內（2020 年以後、不超過現在 10 分鐘）；
