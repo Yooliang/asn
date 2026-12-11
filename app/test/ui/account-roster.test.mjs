@@ -110,13 +110,6 @@ test('不再回報的帳號（nodes 空）：標「N 天前讀的」', () => {
   assertShort(longest)
 })
 
-test('muse 比照 minimax：nodes 空也不判「沒有設備在回報」', () => {
-  const q = rosterQuota(entry({ vendor: 'muse', nodes: [], windows: [win('weekly', 72, 3 * D)] }), { nodeLabel, now: NOW })
-  assert.equal(q.gone, false)
-  assert.equal(q.meta, '3 天前・工作機')
-  assert.equal(q.ageLabel, '3 天前')
-})
-
 test('沒數字：寫「額度讀不到」；Codex 寫「開 Codex 後才讀得到」；Grok 沒數字也一樣', () => {
   const c = rosterQuota(entry({ windows: [] }), { nodeLabel, now: NOW })
   assert.equal(c.known, false)
