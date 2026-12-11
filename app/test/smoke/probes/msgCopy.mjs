@@ -6,6 +6,7 @@ const REPLY = ['跑這段：', '', '```bash', COMMAND, '```', '', '跑完回報�
 const MSG_COPY_MSGS = [
   { id: '00000000-0000-4000-8000-0000000000c1', dir: 'me', body: '給我指令', created_at: '2026-12-09T01:00:00Z', delivered_at: '2026-12-09T01:00:01Z', acked_at: '2026-12-09T01:00:02Z' },
   { id: '00000000-0000-4000-8000-0000000000c2', dir: 'them', body: REPLY, created_at: '2026-12-09T01:01:00Z' },
+  { id: '00000000-0000-4000-8000-0000000000c3', dir: 'them', body: '〔結束通話〕', created_at: '2026-12-09T01:02:00Z' },
 ]
 
 export const msgCopyProbeSource = () => `(async () => {
@@ -18,6 +19,9 @@ export const msgCopyProbeSource = () => `(async () => {
   let msg = null;
   for (let i = 0; i < 60 && !msg; i++) { msg = [...pane.querySelectorAll('.msg')].find(b => vis(b) && b.textContent.includes('跑完回報')) || null; if (!msg) await sleep(100) }
   if (!msg) return { ok: false, why: '找不到有程式碼區塊的那則訊息' };
+  const ended = [...pane.querySelectorAll('.msg')].find(b => vis(b) && b.textContent.includes('對方結束了通話'));
+  if (!ended) return { ok: false, why: '找不到只有結束通話記號的那則訊息' };
+  if (ended.querySelector('.m-act [aria-label="複製這則訊息"]')) return { ok: false, why: '沒有可見文字的訊息不該有「複製」' };
   const codeBtn = msg.querySelector('.md-pre .md-copy');
   if (!codeBtn || !vis(codeBtn)) return { ok: false, why: '程式碼區塊右上角沒有看得到的複製鈕' };
   const pre = msg.querySelector('.md-pre pre');
