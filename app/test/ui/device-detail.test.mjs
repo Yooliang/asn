@@ -97,7 +97,7 @@ test('插槽位置（手機）：block 在最前面；fp 在身份之後、after
   try {
     await settle(m)
     const kids = [...m.find('section.m-dv-node').children].map(e => e.className.split(' ')[0] || e.tagName.toLowerCase())
-    assert.deepEqual(kids.filter(Boolean), ['slot-block', 'm-dv-info'])
+    assert.deepEqual(kids.filter(Boolean), ['slot-block', 'dv-tabs', 'm-dv-info'])
     const before = (a, b) => Boolean(m.find(a).compareDocumentPosition(m.find(b)) & 4)
     assert.ok(before('.m-dv-info .dvid', '.slot-fp') && before('.slot-fp', '.slot-after') && before('.slot-after', '.m-dv-actions'), '身份 → 指紋 → 插槽區塊 → 動作')
     assert.ok(m.find('.slot-after').parentElement === m.find('.m-dv-info'), 'after 插槽原位展開')

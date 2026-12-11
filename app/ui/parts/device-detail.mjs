@@ -15,12 +15,13 @@ import { ACTION_TEXT, DETAIL_BUDDIES_SHOWN, DEVICE_DETAIL_TEXT, DEVICE_TEXT, can
 import { NAME_MAX, deviceNameError } from '../lib/device/device-known.mjs'
 import { REPLACE_TEXT } from '../lib/device/device-replace.mjs'
 import { useStack } from './layout.mjs'
+import { AsnDeviceAuth, AsnDeviceTabs, showsAuth } from './device-auth.mjs'
 
 export const DEVICE_DETAIL_LAYOUTS = Object.freeze(['split', 'stack'])
 
 export const AsnDeviceDetail = {
   name: 'AsnDeviceDetail',
-  components: { AsnButton, AsnActions, AsnConfirm, AsnHelp, DeviceIdentity },
+  components: { AsnButton, AsnActions, AsnConfirm, AsnHelp, DeviceIdentity, AsnDeviceAuth, AsnDeviceTabs },
   props: {
     dev: { type: Object, required: true },                                     // 這台設備（device-state 算出來的一列：key、label、identity、self、online、hidden、phone、kind、reportNote…；手機另有 platform、cloud、asnVersion、buddies，見 mobile-acct.mjs 的 acctDeviceTree）
     layout: { type: String, default: 'split' },                                // split＝電腦、stack＝手機（填別的值一律當 split）
@@ -32,7 +33,7 @@ export const AsnDeviceDetail = {
     accounts: { type: Object, default: null },                                 // 電腦：st.accounts（允許別台設備替這台切換帳號）
     guided: { type: Boolean, default: false },                                 // 手機：新電腦引導卡正在顯示
     asnUpdate: { type: Object, default: null },                                // 手機：版本下面那一行與「更新」鈕（殼算，見 pages/m/use-device-update.mjs）；null＝只寫版本
-    tasksOpen: { type: Boolean, default: false },                              // 電腦：目前停在工作管理員（卡片就不畫）
+    pane: { type: String, default: '' },
     askRemove: { type: Boolean, default: false },                              // 電腦：永久移除的二次確認正在顯示
     renaming: { type: Boolean, default: false },                               // 改名輸入框正在顯示
     nameModel: { type: String, default: '' },                                  // 改名輸入框的字（v-model:name-model）
@@ -48,7 +49,7 @@ export const AsnDeviceDetail = {
     mmEmailModel: { type: String, default: '' },                               // 電腦：MiniMax 信箱輸入（v-model:mm-email-model）
     mmKeyModel: { type: String, default: '' },                                 // 電腦：MiniMax 金鑰輸入（v-model:mm-key-model）；送出就清空，不進設定頁快照
   },
-  emits: ['back', 'act', 'rename-start', 'rename-save', 'rename-cancel', 'show-back', 'remove-ask', 'remove-yes', 'remove-no', 'mm-add', 'asn-update', 'update:nameModel', 'update:mmOpenModel', 'update:mmEmailModel', 'update:mmKeyModel'],
+  emits: ['back', 'act', 'pane', 'rename-start', 'rename-save', 'rename-cancel', 'show-back', 'remove-ask', 'remove-yes', 'remove-no', 'mm-add', 'asn-update', 'update:nameModel', 'update:mmOpenModel', 'update:mmEmailModel', 'update:mmKeyModel'],
   setup(props, { emit }) {
     const { computed, ref, watch } = globalThis.Vue
     const stack = useStack(props)
@@ -66,9 +67,13 @@ export const AsnDeviceDetail = {
     const buddiesShown = computed(() => Boolean(props.dev.buddies) && !(props.guided && !props.dev.buddies.length))   // 引導卡已經講了沒有夥伴就不再講一次
     const fingerShown = computed(() => !props.dev.self && props.dev.cloud !== true && Boolean(props.known || props.knownError))   // 讀不到也照樣畫、原因寫在原位（#3009）
     const allShown = ref(false)
-    watch(() => props.dev.key, () => { allShown.value = false })
+    const picked = ref('info')
+    const authShown = computed(() => showsAuth(props.dev))
+    const current = computed(() => props.pane || (picked.value === 'auth' && authShown.value ? 'auth' : 'info'))
+    const pick = v => { picked.value = v; emit('pane', v) }
+    watch(() => props.dev.key, () => { allShown.value = false; picked.value = 'info' })
     const shownBuddies = computed(() => (allShown.value ? props.dev.buddies ?? [] : (props.dev.buddies ?? []).slice(0, DETAIL_BUDDIES_SHOWN)))
-    return { stack, act, renameText, mmOpen, mmEmail, mmKey, QUOTA_TEXT, curCanRemove, curCanShowBack, dnBad, asnShown, buddiesShown, fingerShown, allShown, shownBuddies, BUDDIES_SHOWN: DETAIL_BUDDIES_SHOWN, KNOWN, IDENTITY_TEXT, ACTION_TEXT, DEVICE_DETAIL_TEXT, DEVICE_TEXT, NAME_MAX, deviceNameError }
+    return { stack, act, renameText, mmOpen, mmEmail, mmKey, QUOTA_TEXT, curCanRemove, curCanShowBack, dnBad, asnShown, buddiesShown, fingerShown, allShown, shownBuddies, authShown, current, pick, BUDDIES_SHOWN: DETAIL_BUDDIES_SHOWN, KNOWN, IDENTITY_TEXT, ACTION_TEXT, DEVICE_DETAIL_TEXT, DEVICE_TEXT, NAME_MAX, deviceNameError }
   },
   template: `<section class="dv-dev" v-if="!stack" :aria-label="dev.identity.title">
       <div class="dv-dev-h">
@@ -79,7 +84,10 @@ export const AsnDeviceDetail = {
         <span class="dv-tag off" v-if="dev.hidden">{{ DEVICE_TEXT.hiddenTag }}</span>
       </div>
       <slot name="before"></slot>
-      <div class="dv-cards" v-if="!tasksOpen">
+      <asn-device-tabs :pane="current" :auth="authShown" @pick="pick"><slot name="tabs"></slot></asn-device-tabs>
+      <slot name="tasks"></slot>
+      <asn-device-auth v-if="current === 'auth'" :dev="dev"><template #auth-row="p"><slot name="auth-row" v-bind="p"></slot></template><template #auth-new="p"><slot name="auth-new" v-bind="p"></slot></template></asn-device-auth>
+      <div class="dv-cards" v-else-if="current === 'info'">
         <div class="set-card">
           <h3 class="set-h">{{ IDENTITY_TEXT.title }}</h3>
           <small class="pair-warn" v-if="knownSt && renameFail" role="alert">{{ renameFail }}</small>
@@ -187,7 +195,9 @@ export const AsnDeviceDetail = {
     </section>
     <section class="m-dv-node" v-else role="region" :aria-label="dev.label">
       <slot name="block"></slot>
-      <div class="m-dv-info">
+      <asn-device-tabs v-if="authShown" :pane="current" auth @pick="pick"></asn-device-tabs>
+      <asn-device-auth v-if="current === 'auth'" :dev="dev"><template #auth-row="p"><slot name="auth-row" v-bind="p"></slot></template><template #auth-new="p"><slot name="auth-new" v-bind="p"></slot></template></asn-device-auth>
+      <div class="m-dv-info" v-else>
         <device-identity :identity="dev.identity" :mark="{ platform: dev.platform, cloud: dev.cloud, kind: dev.kindLabel || dev.kind }" :first-seen-ms="!dev.self && known ? known.firstSeenMs : 0" :note="dev.reportNote ? dev.reportNote.text : ''" :busy="Boolean(dev.reportNote && dev.reportNote.busy)"></device-identity>
         <div v-if="asnShown">
           <h4 class="m-dv-sech">{{ DEVICE_DETAIL_TEXT.asn }}</h4>
