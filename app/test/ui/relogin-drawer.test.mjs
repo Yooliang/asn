@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import * as Vue from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { AsnReloginDrawer } from '../../ui/parts/relogin-drawer.mjs'
-import { LOGIN_PROGRAM, TIMED_OUT_TEXT, HEALTHY_TEXT, RENEW_MAX, DRAWER_TEXT, AGAIN_PURPOSE, buttonsOf, pickRequest, createReloginDrawer } from '../../ui/lib/account/relogin-drawer.mjs'
+import { LOGIN_PROGRAM, TIMED_OUT_TEXT, HEALTHY_TEXT, OLD_HEALTHY_TEXT, HEALTHY_TEXTS, RENEW_MAX, DRAWER_TEXT, AGAIN_PURPOSE, buttonsOf, pickRequest, createReloginDrawer } from '../../ui/lib/account/relogin-drawer.mjs'
 
 const rust = p => fs.readFileSync(new URL('../../src-tauri/src/' + p, import.meta.url), 'utf8')
 const LINK = 'https://claude.ai/oauth/authorize?abc'
@@ -140,13 +140,23 @@ test('#2557 成功：右鍵「完成」、其餘灰；重讀帳號', async () =>
   assert.equal(s.active, false)
 })
 
-test('#2557 那台目前登入正常：不說「授權好了」', async () => {
+test('#2557 那台目前已經授權：新舊兩種句子都認得，都不說「授權好了」', async () => {
+  assert.deepEqual(HEALTHY_TEXTS, [HEALTHY_TEXT, OLD_HEALTHY_TEXT])
+  assert.equal(OLD_HEALTHY_TEXT, '這台電腦的 Claude 目前登入正常，不需要重新登入')
+  assert.equal(HEALTHY_TEXT, '這台電腦的 Claude 目前已經授權，不需要再授權')
+  for (const text of [HEALTHY_TEXT, OLD_HEALTHY_TEXT]) {
+    const { world, flow, s } = rig()
+    await flow.open('H', '家用', '')
+    world.setup = setupRow('done', text)
+    await flow.poll()
+    assert.equal(s.step, 'ok', text)
+    assert.equal(s.healthy, true, text)
+  }
   const { world, flow, s } = rig()
   await flow.open('H', '家用', '')
-  world.setup = setupRow('done', HEALTHY_TEXT)
+  world.setup = setupRow('done', '別的句子')
   await flow.poll()
-  assert.equal(s.step, 'ok')
-  assert.equal(s.healthy, true)
+  assert.equal(s.healthy, false)
 })
 
 test('#2557 電腦回報失敗：寫原因、「上一步」灰、「重來」回第 1 步重新送要求', async () => {
