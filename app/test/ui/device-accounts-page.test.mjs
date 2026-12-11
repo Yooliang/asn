@@ -11,7 +11,7 @@ import { SETTING_CATS, SETTING_KEYS, catByKey, catSummary, normalizeCatKey } fro
 import { SETTING_OPS, SettingsPanel } from '../../ui/lib/settings/settings-panel.mjs'
 import { panelTitle } from '../../ui/lib/settings/panels.mjs'
 import { buildDeviceTree } from '../../ui/lib/device/device-tree.mjs'
-import { VENDOR_ICON_KEYS, vendorIconSvg } from '../../ui/lib/roster/vendor-icons.mjs'
+import { VENDOR_ICON_KEYS, vendorIconSvg, vendorBadgeHtml } from '../../ui/lib/roster/vendor-icons.mjs'
 
 const read = f => fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
@@ -175,8 +175,14 @@ test('守門：不引入 Tailwind 或外部網址；樣式只用既有的 CSS �
   assert.ok(!/\{\{[^}]*\.key\s*}}|partnerId|\.node\b/.test(block))
 })
 
-test('守門：廠商圖示鍵齊全（claude、codex、gemini、grok、deepseek、minimax、pi、aegis、other）', () => {
-  for (const k of ['claude', 'codex', 'gemini', 'grok', 'deepseek', 'minimax', 'pi', 'aegis', 'other']) assert.ok(VENDOR_ICON_KEYS.includes(k), k)
+test('守門：廠商圖示鍵齊全（claude、codex、gemini、grok、deepseek、minimax、muse、pi、aegis、other）', () => {
+  for (const k of ['claude', 'codex', 'gemini', 'grok', 'deepseek', 'minimax', 'muse', 'pi', 'aegis', 'other']) assert.ok(VENDOR_ICON_KEYS.includes(k), k)
+})
+
+test('muse 夥伴的小徽章是嵌入的 Muse 圖示，不是「其他」的三點圖（#3380）', () => {
+  const badge = vendorBadgeHtml({ engine: 'muse' })
+  assert.notEqual(badge, vendorIconSvg('other'))
+  assert.match(badge, /^<svg width="22" height="22" aria-hidden="true" viewBox="0 0 24 24"><image width="24" height="24" href="data:image\/png;base64,[A-Za-z0-9+/=]+"\/><\/svg>$/)
 })
 
 test('手機版沒有設定的帳號／設備分類：只做電腦版（手機設定頁維持原狀）', () => {
