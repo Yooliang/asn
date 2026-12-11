@@ -24,7 +24,7 @@ import { AsnNotifyPanel, NOW_PLAYING_KEY, notifyItems } from '../../parts/notify
 import { narrowNowPlayingInNotify } from '../roster/narrow-settings.mjs'
 import { AsnLookPanel, lookItems } from '../../parts/look-panel.mjs'
 import { LOOK_CUSTOM } from './look-info.mjs'
-import { AsnReleaseLog, AsnUpdatePanel, updateItems } from '../../parts/update-panel.mjs'
+import { AsnReleaseLog, AsnUpdatePanel, PLAY_ITEMS, updateItems } from '../../parts/update-panel.mjs'
 import { AsnProfilePanel } from '../../parts/profile-panel.mjs'
 import { NarrowProfile } from '../roster/narrow-profile.mjs'
 import { AsnDeviceList } from '../../parts/device-list.mjs'
@@ -34,6 +34,7 @@ import { AsnAccountAction } from '../../parts/account-action.mjs'
 import { AsnDeviceDetail, AsnDeviceReplace } from '../../parts/device-detail.mjs'
 import { AsnPeerBlocked, AsnForgetConfirm } from '../../parts/known-peers.mjs'
 import { capsDesktop } from '../../shells/caps-desktop.mjs'
+import { capsAndroid } from '../../shells/caps-android.mjs'
 import { ATTRS_DESKTOP } from '../../shells/platform-attrs.mjs'
 import { NO_QUOTA_TEXT } from '../account/account-quota.mjs'
 import { REPLACE_TEXT } from '../device/device-replace.mjs'
@@ -162,12 +163,13 @@ export const SettingsPanel = {
     const peerBlockedLayout = panelLayout  // 「被擋下的提示」的版面（電腦是 split；畫面在 parts/known-peers.mjs，行為仍在這個檔）
     const deviceDetailLayout = panelLayout // 「設備詳情」「換新電腦」卡片的版面（電腦是 split；畫面在 parts/device-detail.mjs、parts/device-replace.mjs，行為仍在這個檔）
     const profileLayout = panelLayout // 「個人」頁版面（電腦是 split；大頭貼選檔後的裁切流程仍在 pickFile／panel.js，元件只畫畫面）
-    const updateList = updateItems(capsDesktop), updateLayout = panelLayout  // 「更新」頁的項目（shellSelfUpdate；電腦一定是自己安裝）與版面
-    const notifyList = computed(() => notifyItems(capsDesktop, { nowPlaying: narrowNowPlayingInNotify(panelLayout.value, { phone: props.phone }) })), notifyLayout = panelLayout  // 「提醒與聲音」頁的項目（由電腦的能力表算出）與版面
+    const caps = props.phone ? capsAndroid : capsDesktop
+    const updateList = props.phone ? PLAY_ITEMS : updateItems(capsDesktop), updateLayout = panelLayout
+    const notifyList = computed(() => (props.phone ? [] : notifyItems(capsDesktop, { nowPlaying: narrowNowPlayingInNotify(panelLayout.value, { phone: props.phone }) }))), notifyLayout = panelLayout
     const notifyValues = computed(() => ({ ...props.st.notify, [NOW_PLAYING_KEY]: props.st.nowPlaying?.on === true }))
     const notifyToggle = p => (p?.key === NOW_PLAYING_KEY ? act('now-playing', p.on === true) : act('notify', p))
-    const lookList = lookItems(capsDesktop, LOOK_CUSTOM.desktop), lookLayout = panelLayout  // 「外觀」頁的項目（由電腦的能力表與設定值清單的平台欄算出）與版面
-    const aboutLayout = panelLayout, aboutLogViewer = ABOUT_LOG_VIEWER.desktop   // 「關於」頁版面與「記錄」卡（有沒有看設定值清單 open-ui-log 那一列）
+    const lookList = lookItems(caps, props.phone ? LOOK_CUSTOM.mobile : LOOK_CUSTOM.desktop), lookLayout = panelLayout
+    const aboutLayout = panelLayout, aboutLogViewer = props.phone ? ABOUT_LOG_VIEWER.mobile : ABOUT_LOG_VIEWER.desktop
     // 帳號卡片的設備列（#2111 ②）：一台一列，列的狀態由共用的 accountDeviceRows 決定（手機同一個函式）。
     // 按下「切換」＝交給樞紐（row-switch）：該列顯示「切換中…」，結果在那一列下方原位顯示（#2111 ③；狀態在 st.accounts.rowSwitch，手機用同一份流程與文字）
     const rowState = computed(() => (props.st.accounts && props.st.accounts.rowSwitch) || {})
@@ -245,7 +247,7 @@ export const SettingsPanel = {
       act, profileLayout, updateList, updateLayout, notifyList, notifyLayout, notifyValues, notifyToggle, about, aboutLayout, aboutLogViewer, modLine: modStatusLine, pickFile, USAGE_NOTE, accountLine, termServerNote, termFetchLine, TERM_SERVER_MISSING_NOTE, termServerWhyLine, keyProtectionNote,
       rp, REPLACE_TEXT, cat, catIcon, ROSTER_TEXT, usedOnText, DESK_RELOGIN_TEXT, switchTargets, devs, curDev, askRemove, backToList, removeNow, dragKey, overKey, overAfter, clearDrag, dragStart, dragOver, drop, gripDown, gripMove, gripUp, DEVICE_TEXT, canRemoveRow, NO_QUOTA_TEXT, isIncomplete: loginIncomplete, INCOMPLETE_LABEL, INCOMPLETE_REASON, usableAt: a => usableAtText(a),
       AUTO_CHOICES, AUTO_LABEL, STT_LANGS, STT_LANG_LABEL, STT_MODELS, STT_MODEL_LABEL,
-      lookList, lookLayout,
+      lookList, lookLayout, caps,
       CLOSE_CHOICES, CLOSE_LABEL,
       ADVANCED_KEY, ADVANCED_TEXT, advancedKey, advVendor, isAdvanced, advancedLayout, AVATAR_STYLE_PAGE,
     }
@@ -254,10 +256,10 @@ export const SettingsPanel = {
       <h2 :class="['panel-h', 'panel-h-tabbed']" v-if="title && !(catKey === 'devices' && curDev)">{{ title }}</h2>
       <!-- 頭像風格（#2826）：「個人」底下的一頁，畫面在共用元件 AsnAvatarStylePage -->
       <asn-avatar-style-page v-if="catKey === AVATAR_STYLE_PAGE" :layout="profileLayout" :self="st.avSelf" :mates="st.avMates" @pick="id => act('avatar-style', id)" @back="act('open-setting', 'me')"></asn-avatar-style-page>
-      <narrow-profile v-if="catKey === 'me' && profileLayout === 'stack' && profileApi" :api="profileApi" :st="st" :me-av="meAv" @pick-avatar="pickFile" @remove-avatar="act('avatar-remove')" @open-avatar-style="act('open-setting', AVATAR_STYLE_PAGE)" @status="v => act('me-status', v)" @psm="v => act('me-psm', v)"></narrow-profile>
+      <narrow-profile v-if="catKey === 'me' && profileLayout === 'stack' && profileApi" :api="profileApi" :st="st" :me-av="meAv" :autostart="caps.autostart" @pick-avatar="pickFile" @remove-avatar="act('avatar-remove')" @open-avatar-style="act('open-setting', AVATAR_STYLE_PAGE)" @status="v => act('me-status', v)" @psm="v => act('me-psm', v)"></narrow-profile>
       <asn-profile-panel v-else-if="catKey === 'me'" :layout="profileLayout" :av-self="st.avSelf" @open-avatar-style="act('open-setting', AVATAR_STYLE_PAGE)" :me-av="meAv":status="st.status" :av-busy="st.avBusy" :has-upload="st.hasUpload" :av-msg="st.avMsg" :now-playing="st.nowPlaying?.on === true" @pick-avatar="pickFile" @remove-avatar="act('avatar-remove')" @now-playing="on => act('now-playing', on)">
         <template #login><login-panel></login-panel></template>
-        <template #logout><logout-panel></logout-panel></template>
+        <template #logout><logout-panel :autostart="caps.autostart"></logout-panel></template>
       </asn-profile-panel>
       <asn-notify-panel v-if="catKey === 'notify'" :items="notifyList" :values="notifyValues" :layout="notifyLayout" @toggle="notifyToggle"></asn-notify-panel>
       <template v-if="catKey === 'voice'">
@@ -291,9 +293,11 @@ export const SettingsPanel = {
         <div class="dv-set dv-acctpage">
           <!-- 這台電腦自己的 Claude 登入狀態（#1860：原本在設備詳情的帳號區，搬到帳號頁；失敗或缺漏不能無聲） -->
           <div class="dv-acctnotes" v-if="st.accounts">
-            <small v-if="st.accounts.current && !st.accounts.current.saved" class="acct-warn">目前登入的 {{ st.accounts.current.email }} 還沒加入帳號庫，ASN 會在一分鐘內自動加入，加入後才能切換到別的帳號。</small>
-            <small v-else-if="st.accounts.currentErr" class="acct-warn" role="status">{{ st.accounts.currentErr }}。請確認 Claude 是否還登入著，或稍後再看。</small>
-            <small v-else-if="!st.accounts.current">這台電腦目前沒有 Claude 登入。</small>
+            <template v-if="caps.hostAgents">
+              <small v-if="st.accounts.current && !st.accounts.current.saved" class="acct-warn">目前登入的 {{ st.accounts.current.email }} 還沒加入帳號庫，ASN 會在一分鐘內自動加入，加入後才能切換到別的帳號。</small>
+              <small v-else-if="st.accounts.currentErr" class="acct-warn" role="status">{{ st.accounts.currentErr }}。請確認 Claude 是否還登入著，或稍後再看。</small>
+              <small v-else-if="!st.accounts.current">這台電腦目前沒有 Claude 登入。</small>
+            </template>
             <small v-if="st.accounts.autoNote" role="status">{{ st.accounts.autoNote }}</small>
             <small v-if="st.accounts.msg" role="status">{{ st.accounts.msg }}</small>
           </div>
@@ -304,7 +308,7 @@ export const SettingsPanel = {
                 <template #card="{ vendor: v, acct: a }">
                   <asn-account-card :vendor="v.key" :acct="a" :rows="devRows(v.key, a)" :login-lost="loginLostOf(v.key, a)" :busy="busyNow" :layout="accountLayout" :result-of="node => rowResult(v.key, a, node)" :relogin-disabled="b => reloginHere(b.node)" @switch="b => pressDev(v.key, a, b)" @relogin="b => pressDev(v.key, a, b)">
                     <template #menu>
-                      <asn-more-menu v-if="st.quotaReaders" :items="accountMenuItems(a.shared)" :disabled="st.quotaReaders.busy" :label="'更多動作 ' + a.account" @pick="pickMenu(v.key, a, $event)"></asn-more-menu>
+                      <asn-more-menu v-if="caps.quotaReader && st.quotaReaders" :items="accountMenuItems(a.shared)" :disabled="st.quotaReaders.busy" :label="'更多動作 ' + a.account" @pick="pickMenu(v.key, a, $event)"></asn-more-menu>
                     </template>
                     <template #dev-extra="{ b }">
                       <!-- 重新登入的確認與進度（#1763 C8b）：畫面在共用元件 AsnAccountAction（手機的安裝並登入、登入確認同一個元件）；這裡只接資料與事件 -->
@@ -334,6 +338,7 @@ export const SettingsPanel = {
         <template #claude>
           <!-- 換帳號後自動選繼續（#2725）：帳號層設定，同一個帳號的每台電腦一起生效 -->
           <other-account-auto-panel :layout="advancedLayout"></other-account-auto-panel>
+          <template v-if="caps.bridge">
           <h3 class="dv-name">{{ ADVANCED_TEXT.thisComputer }}</h3>
           <section class="set-card" aria-label="這台電腦的 Claude 設定" v-if="st.bridge">
             <label class="chk chk-num"><input type="checkbox" :checked="st.bridge.compactHandoff" :disabled="st.bridge.busy" @change="act('bridge-compact', $event.target.checked)" aria-label="壓縮自動交接" /><span>壓縮</span><input class="set-input num" type="number" min="2" max="10" :value="st.bridge.compactN" :disabled="st.bridge.busy" @change="act('bridge-compact-n', Number($event.target.value))" aria-label="壓縮幾次" /><span>次自動交接</span></label>
@@ -349,8 +354,11 @@ export const SettingsPanel = {
             <b>Claude 外掛</b>
             <small role="status">{{ modLine(st.accounts && st.accounts.mod) }}</small>
           </section>
+          </template>
+          <div class="m-card" v-else><asn-note>{{ ADVANCED_TEXT.phoneOthers }}</asn-note></div>
         </template>
         <template #pi>
+          <template v-if="caps.hostAgents">
           <section class="set-card" aria-label="pi 與 ASN 互通" v-if="st.piSetup">
             <b>{{ st.piSetup.title }}</b>
             <small v-for="(l, i) in st.piSetup.lines" :key="i">{{ l }}</small>
@@ -367,6 +375,8 @@ export const SettingsPanel = {
             <small v-if="st.piSetup.msg" role="status">{{ st.piSetup.msg }}</small>
           </section>
           <asn-status v-else kind="unreadable" :text="ADVANCED_TEXT.piUnread"></asn-status>
+          </template>
+          <div class="m-card" v-else><b>{{ ADVANCED_TEXT.phonePiTitle }}</b><asn-note>{{ ADVANCED_TEXT.phonePi }}</asn-note></div>
         </template>
       </asn-advanced-settings>
       <template v-if="cat === 'devices'">

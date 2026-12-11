@@ -10,7 +10,7 @@ import {
   transport
 } from '../../lib/core/tauri.mjs'
 import { createStateLog } from '../../lib/core/state-log.mjs'
-import { launchApi, launchSetupApi } from './ops-transport.mjs'
+import { launchApi, launchSetupApi, piLocalApi } from './ops-transport.mjs'
 import { piSetupError } from '../../lib/launch/pi-setup.mjs'
 import { cwdChoices, hasCwd, launchPrefsToSave, normalizeLaunchPrefs } from '../../lib/launch/launch-prefs.mjs'
 import {
@@ -25,7 +25,7 @@ import { resolveTyped } from '../../lib/partner-id.mjs'
 import { singleFlight } from '../../lib/device/new-computer-guide.mjs'
 import { splitMachines } from '../../lib/device/remote-machines.mjs'
 import { setNodePlatforms } from '../../lib/device/node-platform.mjs'
-import { isPhone, windowPorts as windowApi } from '../../shells/current-shell.mjs'
+import { caps, isPhone, windowPorts as windowApi } from '../../shells/current-shell.mjs'
 import { createReplaceFlow, newReplaceState, syncAfterReplace } from '../../lib/device/device-replace.mjs'
 import { followSelfRename, renameDeviceFromPage } from '../../lib/device/device-rename.mjs'
 import { reactive, ref, watch } from './boot.mjs'
@@ -50,7 +50,7 @@ export const launchPending = ref([])     // 啟動中列
 export const launchTrack = ref([])       // { id, node, name, profile } 遠端 launch uuid
 export const launchNotice = reactive({ open: false, title: '', body: '', logPath: '' })
 const launchLogPaths = reactive({ bridgeLog: '', machineDir: '' })
-void logViewApi.relayLogPaths().then(p => { if (p) Object.assign(launchLogPaths, p) }).catch(e => console.warn('[ASN] 讀不到記錄路徑', String(e?.message ?? e)))
+if (caps.bridge) void logViewApi.relayLogPaths().then(p => { if (p) Object.assign(launchLogPaths, p) }).catch(e => console.warn('[ASN] 讀不到記錄路徑', String(e?.message ?? e)))
 export function showLaunchNotice(notice) {
   Object.assign(launchNotice, { open: true, logPath: launchNoticeLogPath(notice, launchLogPaths.bridgeLog), title: notice.title, body: notice.body })
 }
@@ -75,6 +75,7 @@ async function loadOwnFp() {
   try { known.ownFp = String(await knownDeviceApi.ownFingerprint() ?? '').slice(0, 16) } catch (e) { console.info('[ASN] 這台的指紋讀不到', String(e?.message ?? e)) }
 }
 export async function refreshKnown() {
+  if (isPhone) return
   void loadOwnFp()
   try { Object.assign(known, knownView(await knownDeviceApi.list()), { shown: true }) } catch (e) { console.info('[ASN] 認得的電腦讀不到', String(e?.message ?? e)); known.error = knownError(e); known.shown = true }
 }
@@ -125,6 +126,7 @@ export const stateLog = createStateLog(text => console.info('[ASN]', text))
 export const launchCwdMsg = ref('')   // 加入／移除資料夾失敗的白話原因，顯示在清單下面（原文進 log）
 // 同一時間只偵測一份（連按「重新檢查」、開對話框同時要求，都共用正在跑的那一份）
 export const refreshCliTools = singleFlight(async () => {
+  if (!launchSetupApi) return
   try {
     const r = await launchSetupApi.cliDetect()
     const map = {}
@@ -165,7 +167,8 @@ export async function launchersLoop() {
 // pi 與 ASN 互通（#240 方案 A）：狀態在後端查；安裝與移除一定要使用者在設定頁按同意才會呼叫，沒有任何自動安裝
 export const piSetup = reactive({ raw: null, busy: false, confirm: false, msg: '' })
 export async function loadPiSetup() {
-  try { piSetup.raw = await transport.piSetupStatus() } catch { piSetup.raw = null }
+  if (!piLocalApi) return
+  try { piSetup.raw = await piLocalApi.piSetupStatus() } catch { piSetup.raw = null }
 }
 export async function runPiSetup(call, doneText) {
   if (piSetup.busy) return
@@ -174,6 +177,7 @@ export async function runPiSetup(call, doneText) {
 }
 if (!info.shot) void reloadReleases()   // 啟動時先讀一次（讀成功的 Rust 端留 10 分鐘，之後開設定頁不重抓）
 export async function loadLaunchPrefs() {
+  if (!launchSetupApi) return
   try {
     const p = normalizeLaunchPrefs(await launchSetupApi.launchPrefsGet())
     Object.assign(launchPrefs, p)
@@ -186,6 +190,7 @@ export function defaultCwdAllowFromCli() {
 // 以前改個上限、或開新夥伴記最近的資料夾，就會把建議資料夾當成白名單存下去（#1548）。存不進去要讓人看得到
 export const launchMsg = ref('')
 export async function saveLaunchPrefs() {
+  if (!launchSetupApi) return
   const prefs = launchPrefsToSave(launchPrefs)   // 上限只寫設定頁改過的 maxPerHourSet；開新夥伴、記最近的資料夾都不寫上限
   try { await launchSetupApi.launchPrefsSet(prefs); launchMsg.value = '' } catch (e) { console.info('[ASN] launch prefs', e.message); launchMsg.value = `啟動設定沒有存成功：${plainMessage(e)}` }
 }
@@ -227,6 +232,7 @@ export const cliStatus = ref({})
 export const cliStatusBusy = ref(false)
 let cliStatusAgain = false   // 查的途中又按了「重新檢查」：這一輪查完再用「略過快取」補查一次，不吞掉那一下
 export const refreshCliStatus = async (force = false) => {
+  if (!launchSetupApi) return
   if (cliStatusBusy.value) { if (force) cliStatusAgain = true; return }
   cliStatusBusy.value = true
   try {

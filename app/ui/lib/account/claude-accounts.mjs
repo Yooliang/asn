@@ -65,7 +65,7 @@ export function remoteStatusText(st, email = '', waitedMs = 0) {
 }
 export const isFinalStatus = s => s === 'ok' || s === 'failed' || s === 'denied'
 
-export function createAccountsUi({ invoke, transport = null, reactive, devices = () => [], nodeLabel = n => n, sleep = ms => new Promise(r => setTimeout(r, ms)), pollMs = 3000, pollMax = 80, now = () => Date.now(), retryMs = REPORT_RETRY_MS, log = (...a) => console.info(...a) }) {
+export function createAccountsUi({ invoke, transport = null, reactive, devices = () => [], nodeLabel = n => n, sleep = ms => new Promise(r => setTimeout(r, ms)), pollMs = 3000, pollMax = 80, now = () => Date.now(), retryMs = REPORT_RETRY_MS, log = (...a) => console.info(...a), local = true }) {
   const api = makeAccountsApi(invoke)   // 指令名與參數形狀都在 lib/core/tauri.mjs 的出口（#2106 ⑫）
   // 別台帳號的錯誤：後台回的 HTTP 代碼（403、400 bad_request 等）一律走與手機同一份白話對照，原文只進 log；其他維持原樣
   // 原文一律寫 log；畫面回 acctErrorText（中文原樣、英文與代碼換白話，socket hang up 這類也不原樣顯示）
@@ -91,6 +91,7 @@ export function createAccountsUi({ invoke, transport = null, reactive, devices =
   // 讀不到沿用上一次讀成功的；從沒成功過才是 null（退回各設備自己回報的）。只記 console，不吵使用者
   const refreshRoster = async () => { s.roster = await fetchRoster(() => api.roster(), undefined, s.roster) }
   const refresh = async () => {
+    if (!local) return
     try { s.list = await api.list() } catch (e) { s.msg = errText(e) }
     try { s.current = (await api.current()) ?? null; s.currentErr = '' } catch (e) { s.current = null; s.currentErr = errText(e) || CURRENT_UNREADABLE }   // 讀不到不等於沒登入：畫面寫「讀不到目前登入的帳號」，不沿用舊值（#1880）
     try { s.grok = (await api.grokList()) ?? [] } catch { s.grok = [] }   // 舊版 Rust 沒有這個指令就當沒有
@@ -102,10 +103,11 @@ export function createAccountsUi({ invoke, transport = null, reactive, devices =
   // 只重讀這台目前登入帳號的額度查詢狀態（每 5 分鐘、打開設定頁時呼叫；不重抓帳號清單）。
   // 查詢由 Rust 每 10 分鐘做一次；讀不到（舊版 Rust 沒有這個指令）就維持原樣，畫面寫「讀取中」
   const refreshQuota = async () => {
+    if (!local) return
     try { s.quotaState = normalizeQuotaState(await api.quotaState()) } catch { /* 舊版沒有這個指令：維持原樣 */ }
   }
   // 帳號庫變了，就把新清單回報給收發室（讓擁有者設備看得到）；後台沒部署或沒連線都不吵使用者
-  const report = async () => { try { await api.remoteReport() } catch { /* 略過 */ } }
+  const report = async () => { if (!local) return; try { await api.remoteReport() } catch { /* 略過 */ } }
   const run = async fn => {
     if (s.busy) return
     s.busy = true
@@ -184,6 +186,7 @@ export function createAccountsUi({ invoke, transport = null, reactive, devices =
   // 本機這邊：別台送來的切換指令由 Rust 背景取（asn#2723），這裡只讀它手上的：要確認的跳框、免確認處理過的告訴使用者
   const incomingRow = row => ({ id: row.id, email: row.email, from: row.requested_by, get fromLabel() { return nodeLabel(row.requested_by) }, vendor: row.vendor === 'grok' ? 'grok' : 'claude' })   // 剛開時名單可能還沒載到，名字顯示時才查
   const readIncoming = async () => {
+    if (!local) return 0
     let box
     try { box = await api.remotePending() } catch { return 0 }   // 失敗只留出口那一行記錄，這裡不重複
     const ask = (box?.ask ?? []).filter(row => !s.incoming.some(x => x.id === row.id))
@@ -253,6 +256,7 @@ export function createAccountsUi({ invoke, transport = null, reactive, devices =
   }
   // 讀不到就當預設（開）：不會因為讀取失敗而悄悄變成關（真正擋不擋由 Rust 端照存檔判斷）
   const loadTrust = async () => {
+    if (!local) return
     try { s.allowSwitch = (await api.allowGet()) !== false } catch { s.allowSwitch = true }
   }
   const setAllowSwitch = async on => {

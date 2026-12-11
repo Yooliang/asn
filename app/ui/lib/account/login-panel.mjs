@@ -101,8 +101,9 @@ export const OtherAccountAutoPanel = {
 // 登出鈕：獨立放在設定第一頁最下面，與其他項目隔開；只在已登入時出現
 export const LogoutPanel = {
   components: { ...UI_KIT },
+  props: { autostart: { type: Boolean, default: true } },
   emits: ['changed'],
-  setup(_props, { emit }) {
+  setup(props, { emit }) {
     const { ref, onMounted } = globalThis.Vue
     const signedIn = ref(false), busy = ref(false), msg = ref(''), asking = ref(false), autostartOn = ref(false)
     const refresh = async () => { try { signedIn.value = !!(await authApi.status())?.signed_in } catch (e) { msg.value = errorText(e) } }
@@ -117,7 +118,7 @@ export const LogoutPanel = {
       emit('changed')
     }
     // 有設開機自動啟動：關閉 ASN 後下次開機會自己開，要讓人知道
-    const loadAutostart = async () => { try { autostartOn.value = (await autostartApi.get()) === true } catch { autostartOn.value = false } }
+    const loadAutostart = async () => { if (!props.autostart) return; try { autostartOn.value = (await autostartApi.get()) === true } catch { autostartOn.value = false } }
     onMounted(() => { void refresh(); void loadAutostart() })
     return { signedIn, busy, msg, asking, autostartOn, ask, cancel, logout, LOGOUT_NOTE, LOGOUT_ONLY_LABEL, LOGOUT_STOP_LABEL, LOGOUT_STOP_NOTE, LOGOUT_STOP_AUTOSTART_NOTE, LOGOUT_CANCEL_LABEL }
   },

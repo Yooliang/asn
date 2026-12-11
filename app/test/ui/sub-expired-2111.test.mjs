@@ -107,7 +107,7 @@ test('#2111 ⑥b 建議 1：產生／撤銷代碼進行中（busy），「⋯」
   assert.ok(more(idle).every(b => !/disabled/.test(b)), '不忙時可按')
   assert.equal(more(busy).length, 1)
   assert.ok(more(busy).every(b => /disabled/.test(b)), '忙碌時不能按')
-  assert.match(read('ui/lib/settings/settings-panel.mjs'), /<asn-more-menu v-if="st\.quotaReaders" :items="accountMenuItems\(a\.shared\)" :disabled="st\.quotaReaders\.busy"/)
+  assert.match(read('ui/lib/settings/settings-panel.mjs'), /<asn-more-menu v-if="caps\.quotaReader && st\.quotaReaders" :items="accountMenuItems\(a\.shared\)" :disabled="st\.quotaReaders\.busy"/)
 })
 
 test('#2111 ⑥b 建議 2：原位確認的同意鈕文字是動作說法——重新產生查詢代碼、撤銷代碼；取消在左；busy 時兩顆都不能按', async () => {

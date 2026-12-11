@@ -97,7 +97,7 @@ test('設定值清單 open-ui-log 那一列：電腦欄「有」、手機欄「�
 })
 
 test('兩個殼都把 ABOUT_LOG_VIEWER 的值傳給元件（不寫死、不看 caps）', () => {
-  assert.match(read('../../ui/lib/settings/settings-panel.mjs'), /aboutLogViewer = ABOUT_LOG_VIEWER\.desktop/)
+  assert.match(read('../../ui/lib/settings/settings-panel.mjs'), /aboutLogViewer = props\.phone \? ABOUT_LOG_VIEWER\.mobile : ABOUT_LOG_VIEWER\.desktop/)
   assert.match(read('../../ui/lib/settings/settings-panel.mjs'), /:show-log-viewer="aboutLogViewer"/)
   assert.match(read('../../ui/lib/settings/settings-panel.mjs'), /@open-log="act\('open-ui-log'\)"/)
   assert.match(jsSource('ui/pages/m/m.js'), /aboutLogViewer = ABOUT_LOG_VIEWER\.mobile/)
