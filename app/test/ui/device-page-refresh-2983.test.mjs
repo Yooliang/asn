@@ -14,7 +14,7 @@ const settle = () => new Promise(r => setImmediate(r))
 function devicePage({ launchers, loaded, machines = {} }) {
   const lchData = { machines, loaded, error: '' }
   const calls = []
-  const loadLaunchers = make(cut(read('use-peers-settings.mjs'), 'async function loadLaunchers(', 'function pickLaunchDevice('), 'loadLaunchers', {
+  const loadLaunchers = make(cut(read('use-peers-settings.mjs'), 'let lchRun = 0', 'function pickLaunchDevice('), 'loadLaunchers', {
     lchData, machinesByNode: m => m, launchErrorText: () => '查不到',
     mobileLaunchApi: { launchers: async () => { calls.push('launchers'); return launchers() } },
   })
