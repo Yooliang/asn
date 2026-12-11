@@ -1,4 +1,5 @@
 use super::*;
+use crate::launch::proc_tree::GRACE;
 
 const SPAWN_TWO: &str = "sleep 300 &\necho $!\nsleep 300 &\necho $!\nwait\n";
 
@@ -78,6 +79,33 @@ fn _2863_kill_tree_整組收掉_孫程序不留() {
     wait_until("孫程序都結束", || kids.iter().all(|k| !running(*k)));
     assert!(!running(leader), "組長也收掉了");
     assert!(!pidf.exists(), "記錄檔刪掉");
+}
+
+const IGNORE_TERM: &str = "sh -c 'trap \"\" TERM; echo $$; exec sleep 300' &\nwait\n";
+
+#[test]
+fn _2863_孫程序不理_SIGTERM_寬限過後補_SIGKILL_收掉() {
+    let d = tempfile::tempdir().unwrap();
+    let (mut p, _, _) = spawn_fake(d.path(), IGNORE_TERM);
+    let kid = pids_from_lines(&mut p, 1)[0];
+    assert!(running(kid), "收之前活著");
+    let t = Instant::now();
+    p.kill_tree();
+    assert!(t.elapsed() >= GRACE - Duration::from_millis(200), "不理 SIGTERM 的程序要等滿寬限才會被補 SIGKILL");
+    wait_until("不理 SIGTERM 的孫程序結束", || !running(kid));
+}
+
+#[test]
+fn _2863_肯聽_SIGTERM_的孫程序_寬限內就收乾淨_不靠_SIGKILL() {
+    let d = tempfile::tempdir().unwrap();
+    let (mut p, _, _) = spawn_fake(d.path(), SPAWN_TWO);
+    let kids = pids_from_lines(&mut p, 2);
+    assert!(kids.iter().all(|k| running(*k)), "收之前都活著");
+    let t = Instant::now();
+    p.kill_tree();
+    let took = t.elapsed();
+    assert!(took < GRACE / 2, "整組應在寬限的一半內收完，實際 {took:?}；拖到寬限才收表示 SIGTERM 沒送到整組");
+    wait_until("孫程序都結束", || kids.iter().all(|k| !running(*k)));
 }
 
 #[test]
