@@ -9,7 +9,7 @@ const NAMES = ['m-line-table-360', 'm-line-table-412']
 test('#3261 手機表格情境不在不穩定清單，預設就比對', () => {
   const picked = new Set(shotScenarios(SCENARIOS, [], { page: 'm' }).map(s => s.name))
   for (const n of NAMES) {
-    assert.ok(SCENARIOS.some(s => s.name === n && s.shot), `${n} 要存在`)
+    assert.ok(SCENARIOS.some(s => [n].includes(s.name) && s.shot), `${n} 要存在`)
     assert.ok(!(n in UNSTABLE_SCENARIOS), `${n} 不能放回不穩定清單`)
     assert.ok(picked.has(n), `${n} 要在手機組預設會比的情境裡`)
   }
@@ -24,7 +24,7 @@ test('#3261 表格探測不用手指甩動，截圖前把表格捲到固定位�
 })
 
 test('#3261 兩個表格情境都用同一個表格探測', () => {
-  for (const n of NAMES) assert.deepEqual(SCENARIOS.find(s => s.name === n).probe, { lineM: 'table' })
+  for (const n of NAMES) assert.deepEqual(SCENARIOS.find(s => [n].includes(s.name)).probe, { lineM: 'table' })
 })
 
 test('#3261 宣告畫面故意改變的檔列了這兩個情境', () => {
