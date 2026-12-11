@@ -5,7 +5,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { secretUsageProblems, allowedSecrets } from '../helpers/workflow-secrets.mjs'
-import { loadWorkflow, parseFailure, flowProblems, topPermsProblems, usesProblems, checkoutProblems, pipefailProblems, runBlocks, needsOf, stepsOf, isMap, asList, textOf } from '../helpers/workflow-model.mjs'
+import { loadWorkflow, parseFailure, flowProblems, topPermsProblems, usesProblems, checkoutProblems, pipefailProblems, runBlocks, needsOf, stepsOf, jobsOf, isMap, asList, textOf } from '../helpers/workflow-model.mjs'
 
 const root = new URL('../../../', import.meta.url)
 const FILE = '.github/workflows/site-deploy.yml'
@@ -74,7 +74,6 @@ export const checkSite = raw => {
 }
 
 const wf = read(FILE)
-const jobsOf = raw => loadWorkflow(raw, FILE).wf.jobs
 const flagged = (src, re) => {
   const p = checkSite(src)
   assert.equal(parseFailure(p), undefined, '壞例子本身要是合法的 YAML（否則只是被解析失敗擋下，沒測到那條規則）')
