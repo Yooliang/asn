@@ -46,7 +46,7 @@ const hubListen = (evt, fn, own) => (own && H().listenOwn ? H().listenOwn(evt, f
 export const emit = (evt, payload) => H().emit(evt, payload)
 export const ctl = op => invoke('win_ctl', { op })
 // ---------- 事件中心的接法（#2038）：listen／emit／emitTo 注入事件中心的唯一一處；三個函式都走主機接縫（host.mjs） ----------
-const hubTransport = () => ({ listen: hubListen, emit,emitTo: (label, evt, payload) => H().emitTo(label, evt, payload) })
+const hubTransport = () => ({ listen: hubListen, emit, emitTo:(label, evt, payload) => H().emitTo(label, evt, payload) })
 // 沒有 AsnCore 的視窗（chat、panel、setup-progress…）用：只有 hub＋Rust 橋，不跑收信輪詢
 export const createWindowHub = () => makeWindowHub({ ...hubTransport(), log: m => console.info('[ASN]', m), warn: m => console.warn('[ASN]', m) })
 // AsnCore 的 hub：先建好、這裡再把 Rust 事件的橋接上

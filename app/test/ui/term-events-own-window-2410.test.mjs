@@ -4,7 +4,15 @@ import { makeHost, setHost, host } from '../../ui/lib/core/host.mjs'
 import { createWindowHub } from '../../ui/lib/core/tauri.mjs'
 import { RUST_EVENTS } from '../../ui/lib/core/rust-events.mjs'
 
-const OWN = Object.keys(RUST_EVENTS).filter(k => RUST_EVENTS[k].scope === 'window')
+const OWN = [
+  'asn:fpshow',
+  'term-view-closed',
+  'term-view-frame',
+  'term-view-input-error',
+  'term-view-remote-end',
+  'term-view-remote-frame',
+  'term-view-remote-input-stalled',
+]
 
 function tauriBus() {
   const listeners = []
@@ -60,6 +68,20 @@ test('廣播類事件照舊每個視窗都收到', async t => {
   bus.emit('asn:state', {})
   assert.deepEqual(a, { 'relay-bell': 1, 'term-being-viewed': 1, 'asn:state': 1 })
   assert.deepEqual(b, { 'relay-bell': 1, 'term-being-viewed': 1, 'asn:state': 1 })
+})
+
+test('事件表標成只送單一視窗的事件就是這七個', () => {
+  assert.deepEqual(Object.keys(RUST_EVENTS).filter(k => RUST_EVENTS[k].scope === 'window').sort(), OWN)
+})
+
+test('換進來的主機沒有目前視窗的監聽時，終端事件照一般監聽收得到', async t => {
+  restore(t)
+  const seen = []
+  setHost({ listen: async (evt, fn) => { fn(evt); return () => {} } })
+  const hub = createWindowHub()
+  hub.subscribe('term-view-frame', v => seen.push(v))
+  await hub.readyFor(['term-view-frame'])
+  assert.deepEqual(seen, ['term-view-frame'])
 })
 
 test('主機沒有視窗物件時退回一般監聽', async () => {
