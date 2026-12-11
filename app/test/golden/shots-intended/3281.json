@@ -1,0 +1,21 @@
+{
+  "reason": "看終端下面的數字鈕，鈕面由編號改寫選項文字（Yes／No），按下去送的鍵不變；有數字鈕的畫面，結構快照裡鈕的文字與提示文字（title）跟著變，沒有數字鈕的畫面像素不變",
+  "scenarios": [
+    "m-askbox-open",
+    "m-term-composer",
+    "m-term-composer-360",
+    "m-term-cursor",
+    "m-term-cursor-360",
+    "m-term-has-view",
+    "m-term-keys",
+    "m-term-keys-line",
+    "m-term-skin-line",
+    "m-term-skin-modern",
+    "m-term-status",
+    "m-term-status-360",
+    "m-term-view",
+    "m-term-view-360",
+    "m-term-view-big",
+    "m-term-view-nolock"
+  ]
+}
