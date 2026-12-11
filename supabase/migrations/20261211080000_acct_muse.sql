@@ -138,7 +138,7 @@ begin
       set windows = v_merged, plan = case when v_plan <> '' then v_plan else plan end,
           seen_at = v_now, seen_node = p_node, updated_at = v_now
       where user_id = v_user and vendor = v_vendor and account = v_email;
-    if v_vendor in ('gemini', 'minimax') then
+    if v_vendor in ('gemini', 'minimax', 'muse') then
       v_gemini := v_gemini || (v_vendor || chr(10) || v_email);
       update relay.asn_user_accounts
         set nodes = (select coalesce(jsonb_agg(x.e order by x.k), '[]'::jsonb) from (
@@ -156,7 +156,7 @@ begin
   end loop;
   update relay.asn_user_accounts u
     set nodes = (select coalesce(jsonb_agg(e order by k), '[]'::jsonb) from jsonb_array_elements(u.nodes) with ordinality t(e, k) where e->>'node' is distinct from p_node)
-    where u.user_id = v_user and u.vendor in ('gemini', 'minimax') and not ((u.vendor || chr(10) || u.account) = any(v_gemini))
+    where u.user_id = v_user and u.vendor in ('gemini', 'minimax', 'muse') and not ((u.vendor || chr(10) || u.account) = any(v_gemini))
       and exists (select 1 from jsonb_array_elements(u.nodes) e where e->>'node' = p_node);
   delete from relay.asn_user_accounts d
     using (select vendor, account from relay.asn_user_accounts where user_id = v_user
@@ -166,9 +166,56 @@ begin
 end;
 $function$;
 
+create or replace function public.asn_relay_acct_roster(p_actor text, p_signed_user uuid)
+ returns jsonb
+ language plpgsql
+ security definer
+ set search_path to ''
+as $function$
+begin
+  if not public.asn_user_owns_node(p_signed_user, p_actor) then
+    return jsonb_build_object('error', 'forbidden');
+  end if;
+  return jsonb_build_object(
+    'now', to_char(now() at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
+    'accounts', coalesce((
+      select jsonb_agg(jsonb_build_object(
+          'vendor', u.vendor, 'account', u.account, 'plan', u.plan, 'windows', u.windows,
+          'seen_at', to_char(u.seen_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), 'seen_node', u.seen_node, 'shared', u.share_hash is not null,
+          'nodes', case when u.vendor in ('gemini', 'minimax', 'muse') then coalesce((
+            select jsonb_agg(jsonb_build_object(
+                'node', e->>'node', 'current', coalesce(e->'current' = 'true'::jsonb, false), 'reported_at', e->>'reported_at',
+                'login_failed', coalesce(e->'login_failed' = 'true'::jsonb, false), 'login_incomplete', coalesce(e->'login_incomplete' = 'true'::jsonb, false),
+                'sub_state', coalesce(e->>'sub_state', 'unknown')) order by e->>'node')
+              from jsonb_array_elements(u.nodes) e
+              join relay.nodes n on n.id = e->>'node'
+              where n.owner_user = p_signed_user and public.asn_user_owns_node(p_signed_user, n.id)), '[]'::jsonb)
+          else coalesce((
+            select jsonb_agg(jsonb_build_object(
+                'node', a.node, 'current', coalesce((e->>'current')::boolean, false),
+                'reported_at', to_char(a.updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
+                'login_failed', coalesce(e->'login_failed' = 'true'::jsonb, false), 'login_incomplete', coalesce(e->'login_incomplete' = 'true'::jsonb, false),
+                'sub_state', coalesce(e->>'sub_state', 'unknown'))
+                || case when u.vendor = 'claude' and e->>'quota_fail' in ('timeout', 'rate_limited', 'login_expired', 'unavailable')
+                     then jsonb_build_object('quota_fail', e->>'quota_fail')
+                       || case when jsonb_typeof(e->'quota_ok_at') = 'string' then jsonb_build_object('quota_ok_at', e->>'quota_ok_at') else '{}'::jsonb end
+                     else '{}'::jsonb end order by a.node)
+              from relay.asn_accounts a
+              join relay.nodes n on n.id = a.node
+              cross join lateral jsonb_array_elements(a.accounts) e
+              where n.owner_user = p_signed_user and public.asn_user_owns_node(p_signed_user, n.id)
+                and e->>'vendor' = u.vendor and e->>'email' = u.account), '[]'::jsonb) end)
+        order by u.vendor, u.account)
+        from relay.asn_user_accounts u
+        where u.user_id = p_signed_user and u.seen_at > now() - interval '30 days'), '[]'::jsonb));
+end;
+$function$;
+
 revoke all on function public.asn_relay_acct_windows_clean(text, jsonb, text, timestamptz) from public, anon, authenticated;
 grant execute on function public.asn_relay_acct_windows_clean(text, jsonb, text, timestamptz) to service_role;
 revoke all on function public.asn_relay_acct_roster_report(text, jsonb) from public, anon, authenticated;
 grant execute on function public.asn_relay_acct_roster_report(text, jsonb) to service_role;
+revoke all on function public.asn_relay_acct_roster(text, uuid) from public, anon, authenticated;
+grant execute on function public.asn_relay_acct_roster(text, uuid) to service_role;
 
 commit;

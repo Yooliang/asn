@@ -111,7 +111,7 @@ function rosterQuotaInner(entry, { nodeLabel = node => unnamedLabelOf(node), now
   const wins = cleanWindows(entry)
   // gemini 的 nodes 後台一律回空陣列（20261029130000_acct_roster_gemini：nodes 來自舊表、舊表不收 gemini），
   // 看不出有沒有設備還在回報，所以不當成「沒有設備在回報」
-  const gone = entry?.vendor !== 'gemini' && entry?.vendor !== 'minimax' && (!Array.isArray(entry?.nodes) || entry.nodes.length === 0)
+  const gone = entry?.vendor !== 'gemini' && entry?.vendor !== 'minimax' && entry?.vendor !== 'muse' && (!Array.isArray(entry?.nodes) || entry.nodes.length === 0)
   const readNodesOf = list => [...new Set(list.map(w => w.node).filter(Boolean))]   // 這幾窗是哪幾台讀的（設備按鈕上標藍線用）
   const agoOf = at => agoFrom(at, now)   // 「3 天前」（「我的帳號」卡片帳號後面的括號用，不加「讀的」）
   const stamp = (at, node) => {
