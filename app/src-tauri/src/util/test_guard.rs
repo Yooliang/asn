@@ -305,16 +305,13 @@ mod tests {
         assert!(own_dir().ends_with(format!("asn-tm-{}", std::process::id())));
     }
 
-    // ---- 測試鉤子登記：src 底下所有 .rs 裡 `#[cfg(test)]` 緊接 `thread_local!` 宣告的值，一律要在這裡登記並寫理由 ----
-    // 這些寫法還沒納入，見 #2467：`#[cfg(test)]` 掛在外層 mod 上的鉤子（例如 quota_readers.rs 的 fake::STORE、
-    // acp_worker.rs 的 test_hooks 模組），以及 struct 的 `#[cfg(test)]` 欄位
-
     /// 鉤子的性質。「記錄」只數次數、記東西給測試看；「注入」只取代某個外部輸入（查到的狀態、環境變數名、失敗）的回傳值。
     /// 兩種都不准改正式版自己的分支條件：正式版的判斷照舊跑，鉤子只換它讀到的值或旁邊記一筆
     #[derive(PartialEq, Debug)]
     enum Hook {
         Record,
         Inject,
+        Lock,
     }
 
     /// 鉤子清單：(檔案結尾, 變數名, 性質, 理由)
@@ -338,6 +335,13 @@ mod tests {
         ("src/device/secret_file.rs", "HOLD_HOOK", Hook::Record, "只在 drop_stale_plain 放進記憶體之後、放鎖之前呼叫測試掛的檢查，讓測試在這個時間點看記憶體、叫另一條執行緒來搶鎖；沒有回傳值，正式版的條件與順序都不讀它（#2611）"),
         ("src/vendors/claude/claude_accounts/store.rs", "TEST_HOME", Hook::Inject, "只取代 claude_home() 的家目錄（只換目前執行緒）；之後讀哪些資料夾、擋不擋照正式版（#3061）"),
         ("src/launch/codex_open.rs", "TEST_ENV", Hook::Inject, "只取代 open_env() 拿到的環境（只換目前執行緒），讓測試把 Codex 的設定目錄指到暫存資料夾；開不開、帶什麼參數照正式版（#3128 跟進）"),
+        ("src/bridge/engines/acp_worker/test_hooks.rs", "FAIL_SPAWN_IN", Hook::Inject, "只讓 should_fail_spawn() 回「這次開不起驅動」；開不起之後怎麼處理照正式版（#2467）"),
+        ("src/bridge/engines/acp_worker/test_hooks.rs", "NET_WAIT", Hook::Inject, "只取代網路重試前要等的毫秒數；要不要重試照正式版（#2467）"),
+        ("src/bridge/usage_totals.rs", "PUBLISHED_TEST_LOCK", Hook::Lock, "只讓測試彼此排隊，正式版不讀（#2467）"),
+        ("src/launch/stuck_prompt.rs", "QUEUE_TEST_LOCK", Hook::Lock, "只讓測試彼此排隊，正式版不讀（#2467）"),
+        ("src/launch/term.rs", "test_clock_offset", Hook::Inject, "struct 欄位：只讓 meta_now() 回現在加偏移；逾時判斷照正式版（#2467）"),
+        ("src/launch/term.rs", "test_launch_config", Hook::Inject, "struct 欄位：有值時取代讀啟動設定檔的結果；拿到之後怎麼用照正式版（#2467）"),
+        ("src/quota/quota_readers.rs", "STORE", Hook::Inject, "只在測試時取代 Windows 憑證管理員的讀、寫、刪；呼叫端照正式版（#2467）"),
     ];
 
     /// 檔案文字裡每個 `#[cfg(test)]` 緊接 `thread_local!` 區塊宣告的變數名
@@ -366,6 +370,28 @@ mod tests {
     }
 
     #[test]
+    fn 鉤子清單_抓得到模組_欄位_單獨的_static() {
+        let m = "#[cfg(test)]\nmod fake {\n    static STORE: u8 = 0;\n}\n#[cfg(test)]\nmod t {\n    #[test]\n    fn a() {}\n    static IN_TEST_MOD: u8 = 0;\n}\n#[cfg(test)]\nmod tests {\n    static IN_TESTS: u8 = 0;\n}\n";
+        assert_eq!(hook_statics(m), vec!["STORE".to_string()]);
+        let f = "struct A {\n    #[cfg(test)]\n    test_x: u8,\n    y: u8,\n}\nfn mk() -> A {\n    A {\n        #[cfg(test)]\n        init_only: 0,\n        y: 0,\n    }\n}\n";
+        assert_eq!(hook_statics(f), vec!["test_x".to_string()]);
+        let s = "#[cfg(test)]\npub(crate) static LOCK: u8 = 0;\nfn f() {\n    #[cfg(test)]\n    static IN_FN: u8 = 0;\n}\n";
+        assert_eq!(hook_statics(s), vec!["LOCK".to_string(), "IN_FN".to_string()]);
+    }
+
+    #[test]
+    fn 鉤子清單_夾屬性_夾註解_all_寫法也算() {
+        let src = "#[cfg(test)]\n#[allow(dead_code)]\nthread_local! {\n    static A: u8 = 0;\n}\n#[cfg(test)]\n/// x\nthread_local! {\n    static B: u8 = 0;\n}\n#[cfg(all(test, windows))]\nthread_local! {\n    static C: u8 = 0;\n}\n#[cfg(not(test))]\nstatic D: u8 = 0;\n#[cfg(all(not(test), windows))]\nstatic E: u8 = 0;\n";
+        assert_eq!(hook_statics(src), vec!["A".to_string(), "B".to_string(), "C".to_string()]);
+    }
+
+    #[test]
+    fn 測試模組宣告帶括號可見性也認得() {
+        let m = declared_test_mods(&[("src/a.rs".to_string(), "#[cfg(test)]\npub(crate) mod b;\n".to_string())]);
+        assert!(m.contains("src/a/b.rs"), "{m:?}");
+    }
+
+    #[test]
     fn 測試鉤子要登記_只准記錄或注入值() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR"));
         let mut files = Vec::new();
@@ -389,7 +415,7 @@ mod tests {
         assert!(bad.is_empty(), "正式版原始碼裡的 #[cfg(test)] 鉤子要到 HOOKS 登記，寫明是記錄還是注入、為什麼不改正式版的分支條件：\n{}", bad.join("\n"));
         let stale: Vec<_> = (0..HOOKS.len()).filter(|i| !used.contains(i)).map(|i| (HOOKS[i].0, HOOKS[i].1)).collect();
         assert!(stale.is_empty(), "鉤子清單有用不到的項目，請刪掉：{stale:?}");
-        assert!(HOOKS.iter().all(|(_, _, k, why)| !why.is_empty() && matches!(k, Hook::Record | Hook::Inject)));
+        assert!(HOOKS.iter().all(|(_, _, k, why)| !why.is_empty() && matches!(k, Hook::Record | Hook::Inject | Hook::Lock)));
     }
 
     #[test]
