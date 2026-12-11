@@ -7,22 +7,13 @@
     "pages/chat/chat.js": {
       "(bare)": 1
     },
-    "pages/list/ads-terms.mjs": {
-      "(bare)": 2
-    },
     "pages/list/buddy-menu.mjs": {
-      "(bare)": 1
-    },
-    "pages/list/chat-open.mjs": {
       "(bare)": 1
     },
     "pages/list/list.html": {
       "(bare)": 2
     },
     "pages/list/list.js": {
-      "(bare)": 1
-    },
-    "pages/list/use-devices-voice.mjs": {
       "(bare)": 1
     }
   }

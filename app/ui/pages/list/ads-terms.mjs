@@ -18,7 +18,7 @@ import {
   sendDraftView, sendRequest, sentText, trackHeld, unlockRequest, willSendText
 } from '../../lib/term/term-panel.mjs'
 import { plainMessage, termRemoteErrorText } from '../../lib/notice/plain-errors.mjs'
-import { termRemoteApi, trayApi, shellApi, transport } from '../../lib/core/tauri.mjs'
+import { termRemoteApi, trayApi, shellApi } from '../../lib/core/tauri.mjs'
 import { MODEL_CATALOG, pendingFriend } from '../../lib/partner/partner.mjs'
 import { bumpRecentCwd } from '../../lib/launch/launch-prefs.mjs'
 import { foregroundOnlyProfile } from '../../lib/partner/partner-launch-ui.mjs'
@@ -282,7 +282,7 @@ export async function termCloseConfirm() {
   const row = terms.rows.find(r => r.id === termClose.id)
   if (termClose.busy || !row) { termClose.open = false; return }
   termClose.busy = true; termClose.error = ''
-  const r = await closeTermRun(transport, row)
+  const r = await closeTermRun(localTermApi, row)
   termClose.busy = false
   if (r.ok) { termClose.open = false; void termPoller?.tickNow() } else termClose.error = r.error
 }

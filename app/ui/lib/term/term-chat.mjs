@@ -169,9 +169,10 @@ export const termManageItems = row => (row && row.adopted !== true ? [{ key: TER
 export const termCloseTitle = row => `要關閉『${row?.title || '這個終端'}』嗎？`
 export const TERM_CLOSE_NOTE = '夥伴會結束，畫面也會關掉。'
 /** 確認後真的關閉：接手窗格一律不呼叫 termStop。回 { ok, error }；失敗細節進 console，畫面只給使用者看得懂的話 */
-export async function closeTermRun(transport, row) {
+export async function closeTermRun(termApi, row) {
   if (!row?.id || row.adopted === true) return { ok: false, error: row?.adopted === true ? TERM_ADOPTED_MANAGE_WHY : '找不到這個終端（可能已經關掉）' }
-  try { await transport.termStop({ id: row.id }); return { ok: true, error: '' } } catch (e) {
+  if (typeof termApi?.termStop !== 'function') return { ok: false, error: '這台裝置沒有本機終端，不能關閉視窗' }
+  try { await termApi.termStop({ id: row.id }); return { ok: true, error: '' } } catch (e) {
     console.info('[終端] 關閉失敗：', e)
     return { ok: false, error: '沒能關閉這個視窗，請稍後再試' }
   }
