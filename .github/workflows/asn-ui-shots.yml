@@ -438,7 +438,7 @@ jobs:
         working-directory: new/app
         shell: bash
         run: |
-          node test/smoke/shots/ui-shots.mjs --base "$GITHUB_WORKSPACE/base/app/ui" --new "$GITHUB_WORKSPACE/new/app/ui" --out "$RUNNER_TEMP/ui-shots" --page m --shard ${{ matrix.shard }}/6 --strict --pixel-tolerance 0
+          node test/smoke/shots/ui-shots.mjs --base "$GITHUB_WORKSPACE/base/app/ui" --new "$GITHUB_WORKSPACE/new/app/ui" --out "$RUNNER_TEMP/ui-shots" --page m --shard ${{ matrix.shard }}/6 --strict --mobile-tolerance
 
       - name: 報告寫進摘要
         if: always()

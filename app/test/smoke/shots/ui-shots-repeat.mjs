@@ -94,24 +94,31 @@ export const diffMask = (a, b) => {
   return { width: a.width, height: a.height, data: out }
 }
 
-export const summarizeRounds = entries => {
+export const exceedsTolerance = (s, tol) => Boolean(s.sizeMismatch) || s.count > tol.maxDiffPixels || s.maxDelta > tol.maxDelta
+
+const NO_TOLERANCE = { maxDiffPixels: 0, maxDelta: 0 }
+
+export const summarizeRounds = (entries, tol = NO_TOLERANCE) => {
   const measured = entries.filter(e => e.stats)
   const bad = measured.filter(e => e.stats.count !== 0)
+  const overRounds = bad.filter(e => exceedsTolerance(e.stats, tol)).length
   const boxed = bad.filter(e => e.stats.minX !== null)
   const box = boxed.length ? { minX: Math.min(...boxed.map(e => e.stats.minX)), maxX: Math.max(...boxed.map(e => e.stats.maxX)), minY: Math.min(...boxed.map(e => e.stats.minY)), maxY: Math.max(...boxed.map(e => e.stats.maxY)) } : null
-  return { total: entries.length, measured: measured.length, missing: entries.length - measured.length, diffRounds: bad.length, rate: measured.length ? bad.length / measured.length : 0, box, bad }
+  return { total: entries.length, measured: measured.length, missing: entries.length - measured.length, diffRounds: bad.length, overRounds, withinRounds: bad.length - overRounds, rate: measured.length ? bad.length / measured.length : 0, box, bad }
 }
 
 const describeStats = s => s.sizeMismatch ? `尺寸不同 ${s.sizeMismatch}` : `${s.count} 個像素，x ${s.minX}～${s.maxX}、y ${s.minY}～${s.maxY}，最大色差 ${s.maxDelta}`
 
 export const repeatSummaryLine = (name, sm) => `量測結果｜情境 ${name}｜本次輪數 ${sm.measured}｜差異輪數 ${sm.diffRounds}`
 
-export const formatRepeatReport = ({ name, probe, repeat, sections, problems = [] }) => {
-  const pair = summarizeRounds(sections[0]?.entries ?? [])
-  const lines = [`# 單情境連跑 ${name}（${repeat} 輪，探針 ${probe}，容許值 0）`, '', repeatSummaryLine(name, pair), '']
+export const repeatToleranceLine = (name, sm, tol) => `容差判定｜情境 ${name}｜容差 差異像素 ≤ ${tol.maxDiffPixels} 且單點色差 ≤ ${tol.maxDelta}｜超過容差輪數 ${sm.overRounds}｜容差內有差異輪數 ${sm.withinRounds}`
+
+export const formatRepeatReport = ({ name, probe, repeat, sections, problems = [], tolerance = NO_TOLERANCE }) => {
+  const pair = summarizeRounds(sections[0]?.entries ?? [], tolerance)
+  const lines = [`# 單情境連跑 ${name}（${repeat} 輪，探針 ${probe}，差異輪數以零容差計）`, '', repeatSummaryLine(name, pair), repeatToleranceLine(name, pair, tolerance), '']
   for (const { title, entries } of sections) {
-    const sm = summarizeRounds(entries)
-    lines.push(`## ${title}：有差異輪數 ${sm.diffRounds}／${sm.measured}（事件率 ${(sm.rate * 100).toFixed(1)}%）${sm.missing ? `，${sm.missing} 輪沒有截圖` : ''}`, '')
+    const sm = summarizeRounds(entries, tolerance)
+    lines.push(`## ${title}：有差異輪數 ${sm.diffRounds}／${sm.measured}（事件率 ${(sm.rate * 100).toFixed(1)}%），超過容差 ${sm.overRounds}、容差內 ${sm.withinRounds}${sm.missing ? `，${sm.missing} 輪沒有截圖` : ''}`, '')
     if (sm.box) lines.push(`差異座標總範圍：x ${sm.box.minX}～${sm.box.maxX}、y ${sm.box.minY}～${sm.box.maxY}`, '')
     if (sm.bad.length) lines.push('| 輪 | 差異 |', '|---|---|', ...sm.bad.map(e => `| ${e.label} | ${describeStats(e.stats)} |`), '')
     else lines.push('全部一致', '')

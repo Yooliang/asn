@@ -1,7 +1,7 @@
 // 畫面截圖比對（#1763 T2）：對「基準 ui」與「新 ui」各自跑同一組情境（既有 smoke 情境裡帶 shot 的子集），
 // 取得截圖、結構快照，逐情境比對，產出報告。預設只報告、結束碼 0；加 --strict 才在有差異時結束碼 1。
 //   node test/smoke/shots/ui-shots.mjs --base <ui 資料夾> --new <ui 資料夾> [--out <資料夾>] [--only 名稱片段,…] [--limit N] [--page m|list|chat…（只跑該頁面的情境）] [--shard i/n（分片並行，每份互不重疊）]
-//                             [--strict] [--include-unstable] [--pixel-tolerance 0.001] [--color-tolerance 0] [--jobs 並行情境數，預設 1；大於 1 時畫面可能因計時器而不穩，只在探勘時用] [--timeout 毫秒] [--browser 路徑] [--list]
+//                             [--strict] [--mobile-tolerance] [--include-unstable] [--pixel-tolerance 0.001] [--color-tolerance 0] [--jobs 並行情境數，預設 1；大於 1 時畫面可能因計時器而不穩，只在探勘時用] [--timeout 毫秒] [--browser 路徑] [--list]
 // 輸出（--out，預設暫存資料夾）：report.md；base/、new/（每情境的 .png 與 .txt 結構快照）；diff/（有差異的情境：差異圖、並排圖、結構差異 .diff）。
 // 起瀏覽器、假 Tauri、視窗尺寸、等 Vue 掛上都沿用 smoke-ui／smoke-lib 的做法；只用系統已裝的 Chrome／Edge，不下載；伺服器只綁 127.0.0.1。
 import fs from 'node:fs'
@@ -13,7 +13,7 @@ import { outDirOf } from '../../../../build/lib/cli-flags.mjs'
 import { SCENARIOS, findBrowser, probeKind, probeSource } from '../smoke-lib.mjs'
 import { applyScenarioViewport, loadScenarioPage, pagerSettleResult, shotScenarioSource, widenProbe } from '../lib/scenario-page.mjs'
 import { enableSmokePage, listenSmokePage, makeSmokeFiles } from '../smoke-input.mjs'
-import { shardScenarios, cjkProbeSource, cjkVerdict, toolBroken, compareImages, coverage, decodePng, diffLines, encodePng, formatReport, freezeSource, isMonochrome, parseShotArgs, rowStatus, sampleScenarios, scenarioSkin, scenarioWidth, shotScenarios, sideBySide, snapshotSource, strictFailed, UNSTABLE_SCENARIOS, isPassing } from './ui-shots-lib.mjs'
+import { MOBILE_TOLERANCE, shardScenarios, cjkProbeSource, cjkVerdict, toolBroken, compareImages, coverage, decodePng, diffLines, encodePng, formatReport, freezeSource, isMonochrome, parseShotArgs, rowStatus, sampleScenarios, scenarioSkin, scenarioWidth, shotScenarios, sideBySide, snapshotSource, strictFailed, UNSTABLE_SCENARIOS, isPassing } from './ui-shots-lib.mjs'
 import { loadIntended } from './ui-shots-intended.mjs'
 import { applyRepeatProbe, diffMask, diffStats, exactScenarios, formatRepeatReport, repeatStateSource } from './ui-shots-repeat.mjs'
 
@@ -147,7 +147,7 @@ async function repeatMode(cdp, bases) {
     { title: '新版同邊穩定性（第 i 張對第 1 張）', entries: measure(pairs(rest('new'), rest('new').map(() => imgs.new[0]), i => `第${i + 2}張`), 'new') },
   ]
   fs.writeFileSync(path.join(diffDir, 'state.jsonl'), stateRows.map(r => JSON.stringify(r)).join('\n') + '\n')
-  const md = formatRepeatReport({ name: sc.name, probe: opts.probe, repeat: opts.repeat, sections, problems })
+  const md = formatRepeatReport({ name: sc.name, probe: opts.probe, repeat: opts.repeat, sections, problems, tolerance: opts.tolerance ?? MOBILE_TOLERANCE })
   writeReport(md)
   console.log(md)
   repeatProblems = problems
@@ -182,7 +182,7 @@ async function shootAll(cdp, bases) {
         if (isMonochrome(ia) || isMonochrome(ib)) row.blank = true   // 空白頁不能算通過（R9）
         const notesA = a.notes.join('、'), notesB = b.notes.join('、')
         if (notesA || notesB) row.note = notesA === notesB ? notesB : `基準：${notesA || '無'}／新版：${notesB || '無'}`
-        if (rowStatus(row, { pixelTolerance: opts.pixelTolerance }) !== 'ok') {
+        if (rowStatus(row, { pixelTolerance: opts.pixelTolerance, tolerance: opts.tolerance }) !== 'ok') {
           fs.mkdirSync(path.join(out, 'diff'), { recursive: true })
           if (sd.text) fs.writeFileSync(path.join(out, 'diff', `${sc.name}.struct.diff`), sd.text)
           const d = row.pixel.diffImage ?? { width: ia.width, height: ia.height, data: new Uint8Array(ia.width * ia.height * 4).fill(128) }
@@ -193,7 +193,7 @@ async function shootAll(cdp, bases) {
       }
     } catch (e) { row.error = `測試程序出錯：${e.message}` }
     rowAt[i] = row
-    const st = rowStatus(row, { pixelTolerance: opts.pixelTolerance })
+    const st = rowStatus(row, { pixelTolerance: opts.pixelTolerance, tolerance: opts.tolerance })
     console.log(`${isPassing(st) ? '✓' : '✗'} [${++done}/${scenarios.length}] ${sc.name} 結構 ${row.structDiff ?? '—'} 像素 ${row.pixel ? (row.pixel.ratio * 100).toFixed(3) + '%' : '—'}${st === 'ok' ? '' : ` ${st}`} ${((Date.now() - ts) / 1000).toFixed(1)}s`)
    }
   }
