@@ -14,7 +14,7 @@ export const SHOTS_RULES = [
   [/^app\/test\/tools\/hit-targets\.test\.mjs$/, 'shots'],
   [/^app\/test\/(ui|tools|rust|logic|helpers|text-rules|name-key-baseline)\//, 'none'],
   [/^app\/test\/[^/]+-baseline\.json$/, 'none'],
-  [/^app\/src-tauri\//, 'none'],
+  [/^app\/src-tauri\//, 'all'],
   [/^app\/(package\.json|package-lock\.json)$/, 'all'],
   [/^release\/prep\.mjs$/, 'all'],
   [/^release\//, 'none'],

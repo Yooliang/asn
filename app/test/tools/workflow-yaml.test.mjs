@@ -257,13 +257,13 @@ test('#3258 畫面比對：prep.mjs 本身、它相對匯入的檔（連帶匯�
 })
 
 test('#3258 畫面比對：不影響畫面輸入的檔不跑比對', skipWithoutBash, () => {
-  for (const f of ['docs/開發紀律.md', 'app/test/ui/x.test.mjs', 'app/src-tauri/Cargo.lock', 'supabase/functions/x/index.ts', 'release/tag_check.mjs', 'build/wezterm-pins.json']) {
+  for (const f of ['docs/開發紀律.md', 'app/test/ui/x.test.mjs', 'supabase/functions/x/index.ts', 'release/tag_check.mjs', 'build/wezterm-pins.json']) {
     assert.equal(shotsDecision(['docs/a.md', f]), 'run=false', f)
   }
 })
 
 test('#3398 畫面比對：表外路徑與被畫面工具匯入的檔，一律跑比對（失敗關閉）', skipWithoutBash, () => {
-  for (const f of ['build/lib/file-out.mjs', 'app/package.json.bak', 'app/unknown/x.bin', 'unknown-top/x.mjs', 'app/test/fake-relay.mjs', 'app/test/smoke/lib/cdp-lib.mjs', 'ci/other.mjs', '.github/workflows/asn-linux-build.yml', 'app/ui/lib/x.mjs', 'app/ui/parts/x.mjs', 'app/ui/themes/x.css', 'app/ui/shells/x.mjs', 'shared/x.json']) {
+  for (const f of ['build/lib/file-out.mjs', 'app/package.json.bak', 'app/unknown/x.bin', 'unknown-top/x.mjs', 'app/src-tauri/Cargo.lock', 'app/src-tauri/src/lib.rs', 'app/src-tauri/tests/fixtures/agy-models/sample.txt', 'app/test/fake-relay.mjs', 'app/test/smoke/lib/cdp-lib.mjs', 'ci/other.mjs', '.github/workflows/asn-linux-build.yml', 'app/ui/lib/x.mjs', 'app/ui/parts/x.mjs', 'app/ui/themes/x.css', 'app/ui/shells/x.mjs', 'shared/x.json']) {
     assert.equal(shotsDecision(['docs/a.md', f]), 'run=true', f)
   }
 })

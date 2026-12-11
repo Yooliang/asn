@@ -2,12 +2,17 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { kindOf, scopeOf } from '../../../ci/scope.mjs'
 import { importSpecs } from '../helpers/import-specs.mjs'
 
 const repo = new URL('../../../', import.meta.url)
 const exists = f => fs.existsSync(new URL(f, repo))
+const smokeFiles = () => {
+  const out = []
+  const walk = d => { for (const e of fs.readdirSync(new URL(d, repo), { withFileTypes: true })) { const p = `${d}${e.name}`; if (e.isDirectory()) walk(`${p}/`); else if (e.name.endsWith('.mjs')) out.push(p) } }
+  walk('app/test/smoke/')
+  return out
+}
 
 const TABLE = [
   ['共用層雙端：app/ui/lib', ['app/ui/lib/chat/compose.mjs'], { shots: true, effects: true }],
@@ -29,7 +34,10 @@ const TABLE = [
   ['空清單預設全跑', [], { shots: true, effects: true }],
   ['只動後台', ['supabase/functions/a/index.ts', 'supabase/migrations/1.sql'], { shots: false, effects: false }],
   ['只動文件', ['docs/開發紀律.md', 'README.md'], { shots: false, effects: false }],
-  ['只動 Rust', ['app/src-tauri/src/foo.rs', 'app/src-tauri/gen/android/app/x.kt'], { shots: false, effects: false }],
+  ['只動 Rust 也全跑（冒煙探測讀 lib.rs 與 tests/fixtures）', ['app/src-tauri/src/foo.rs', 'app/src-tauri/gen/android/app/x.kt'], { shots: true, effects: true }],
+  ['只動 lib.rs', ['app/src-tauri/src/lib.rs'], { shots: true, effects: true }],
+  ['只動 agy 型號樣本', ['app/src-tauri/tests/fixtures/agy-models/sample.txt'], { shots: true, effects: true }],
+  ['只動 codex 型號樣本', ['app/src-tauri/tests/fixtures/codex-models/debug-models.json'], { shots: true, effects: true }],
   ['只動節點測試', ['app/test/ui/x.test.mjs', 'app/test/tools/y.test.mjs', 'app/test/golden/css-orphans-baseline.json'], { shots: false, effects: false }],
   ['只動發版腳本', ['release/tag_check.mjs'], { shots: false, effects: false }],
   ['只動圖片：跑截圖不跑設定效果', ['app/ui/img/logo.svg'], { shots: true, effects: false }],
@@ -48,7 +56,8 @@ test('#3398 範圍表：改到哪些路徑一定跑哪些畫面檢查', () => {
 })
 
 test('#3398 畫面工具真的會匯入的檔，全部都判為全跑（匯入推導，改了匯入關係這條會紅）', () => {
-  const entries = ['app/test/smoke/shots/ui-shots.mjs', 'app/test/smoke/shots/hit-targets.mjs', 'app/test/smoke/shots/settings-effects.mjs', 'app/test/smoke/shots/settings-effects-merge.mjs', 'release/prep.mjs']
+  const entries = [...smokeFiles(), 'release/prep.mjs']
+  assert.ok(entries.some(f => f.startsWith('app/test/smoke/probes/')), '入口要含 probes 底下的檔（冒煙登記用動態匯入載入它們）')
   const seen = new Set(entries)
   const walk = file => {
     const src = fs.readFileSync(new URL(file, repo), 'utf8')
@@ -78,13 +87,55 @@ test('#3398 畫面工具讀的資料檔判得對：設定效果基準讀得到�
   assert.equal(kindOf('app/test/golden/hit-targets-baseline.json'), 'shots')
 })
 
-test('#3398 略過名單裡的資料夾，畫面工具的原始碼都沒有讀它（讀了就要從略過名單拿掉）', () => {
-  const dir = new URL('app/test/smoke/', repo)
-  const files = []
-  const walk = d => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (/\.mjs$/.test(e.name)) files.push(p) } }
-  walk(fileURLToPath(dir))
-  const reads = /['"`](?:\.\.\/)+(?:docs|supabase|site|deploy|plugins|cloudflare|patches|archive)\//
-  for (const f of files) assert.doesNotMatch(fs.readFileSync(f, 'utf8'), reads, `${f}：讀了略過名單裡的資料夾`)
+const DYNAMIC_READS = {
+  'app/test/smoke/lib/cdp-lib.mjs': '讀 app/ui（全跑）',
+  'app/test/smoke/lib/devtools-port.mjs': '讀呼叫端傳進來的暫存檔',
+  'app/test/smoke/shots/hit-targets.mjs': '讀常數基準檔，路徑由資料檔測試逐一驗證',
+  'app/test/smoke/shots/settings-effects.mjs': '讀常數 golden，路徑由資料檔測試逐一驗證',
+  'app/test/smoke/shots/settings-effects-merge.mjs': '讀常數 golden 與下載的分片紀錄（暫存）',
+  'app/test/smoke/shots/shot.mjs': '讀執行時的暫存資料夾',
+  'app/test/smoke/shots/ui-shots-intended.mjs': '讀 golden/shots-intended，路徑由資料檔測試驗證',
+  'app/test/smoke/probes/phoneShell.mjs': '讀 LIB 常數，來源是 new URL，由下面的掃描解析',
+  'app/test/smoke/smoke-shard-gate.mjs': '讀 CI 的暫存資料夾',
+  'app/test/smoke/smoke-registry.mjs': '讀 app/test/smoke/probes 資料夾（全跑）',
+}
+const READ_CALL = /\b(?:readFileSync|readFile|readdirSync|createReadStream)\(\s*([^,)\n]*)/g
+const URL_LITERAL = /new URL\(\s*(['"`])(\.[^'"`$]*)\1\s*,\s*import\.meta\.url\s*\)/g
+
+test('#3398 畫面工具讀的檔（new URL 與 readFile 的目標）解析出來，沒有一個落在略過名單（新增的讀檔也擋得到）', () => {
+  const files = smokeFiles()
+  assert.ok(files.length > 40 && files.some(f => f.includes('/probes/')), `掃描範圍失效：只有 ${files.length} 個檔`)
+  const dynamicFound = new Set()
+  let resolved = 0
+  for (const f of files) {
+    const src = fs.readFileSync(new URL(f, repo), 'utf8')
+    for (const m of src.matchAll(URL_LITERAL)) {
+      const target = path.posix.normalize(path.posix.join(path.posix.dirname(f), m[2]))
+      resolved++
+      for (const t of [target, target.endsWith('/') ? target : `${target}/`]) assert.notEqual(kindOf(t), 'none', `${f}：讀 ${target}，卻在略過名單裡（kind=none）`)
+    }
+    for (const m of src.matchAll(READ_CALL)) {
+      const arg = m[1].trim()
+      if (/^(here\(|fileURLToPath\(\s*new URL\()/.test(arg)) continue
+      const lit = /^(['"`])(\.[^'"`$]*)\1$/.exec(arg)
+      if (lit) {
+        const target = path.posix.normalize(path.posix.join(path.posix.dirname(f), lit[2]))
+        assert.notEqual(kindOf(target), 'none', `${f}：讀 ${target}，卻在略過名單裡`)
+        continue
+      }
+      dynamicFound.add(f)
+    }
+  }
+  assert.ok(resolved >= 3, `解析到的讀檔太少（${resolved}），掃描可能失效`)
+  for (const f of dynamicFound) assert.ok(DYNAMIC_READS[f], `${f}：有解析不出目標的讀檔，要寫進 DYNAMIC_READS 並說明讀的是什麼，或改成 new URL 寫法`)
+  for (const f of Object.keys(DYNAMIC_READS)) assert.ok(dynamicFound.has(f), `${f}：DYNAMIC_READS 登記了但已沒有解析不出的讀檔，請拿掉這一筆`)
+})
+
+test('#3398 只改冒煙探測會讀的 src-tauri 檔也要跑比對（實際樣本）', () => {
+  for (const f of ['app/src-tauri/src/lib.rs', 'app/src-tauri/tests/fixtures/agy-models/sample.txt', 'app/src-tauri/tests/fixtures/codex-models/debug-models.json']) {
+    assert.ok(exists(f), `${f}：檔案不存在`)
+    assert.equal(scopeOf([f]).shots, true, f)
+  }
 })
 
 test('#3398 workflow 的 changes 工作用 ci/scope.mjs，不在 workflow 裡另寫路徑清單', () => {
