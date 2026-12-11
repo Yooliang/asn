@@ -8,7 +8,7 @@
 //!   （讀 `~/.claude/sessions`，Linux 以 `/proc` 驗證 pid 仍活著），欄位與電腦版名單相同（name／status／cwd_label／engine）。
 //! 本檔不使用 tauri，無視窗版也編得進去。
 
-use crate::bridge::core::BridgeLog;
+use crate::bridge::core::{BridgeLog, InboxSelf};
 use crate::bridge::roster::{self, Window};
 use crate::relay::Relay;
 use serde_json::{json, Value};
@@ -234,7 +234,7 @@ impl InboxCfg {
 
 use crate::heartbeat::now_ms;
 
-async fn roster_once<A: MailApi>(api: &A, cfg: &InboxCfg, blocked_until: &mut u64, warned: &mut bool, log: &(dyn Fn(&str) + Sync)) {
+async fn roster_once<A: MailApi>(api: &A, cfg: &InboxCfg, blocked_until: &mut u64, warned: &mut bool, own: &mut InboxSelf, log: &(dyn Fn(&str) + Sync)) {
     if now_ms() < *blocked_until {
         return;
     }
@@ -263,6 +263,9 @@ async fn roster_once<A: MailApi>(api: &A, cfg: &InboxCfg, blocked_until: &mut u6
                 log("roster ok again");
             }
             *warned = false;
+            if let Some(mut me) = windows.first().cloned() {
+                own.sync_self(api, &mut me, now_ms(), log).await;
+            }
         }
         Err(e) => {
             if e.contains("403") {
@@ -292,6 +295,7 @@ pub async fn run_loop<A: MailApi>(api: Arc<A>, mut store: InboxStore, cfg: Inbox
     roster_t.tick().await;
     tick.tick().await;
     let (mut blocked, mut warned) = (0u64, false);
+    let mut own = InboxSelf::new(&cfg.dir);
     let (mut step, mut retry_at): (usize, Option<u64>) = (0, None);
     macro_rules! pull {
         ($why:expr) => {{
@@ -309,13 +313,13 @@ pub async fn run_loop<A: MailApi>(api: Arc<A>, mut store: InboxStore, cfg: Inbox
             }
         }};
     }
-    roster_once(&*api, &cfg, &mut blocked, &mut warned, &lg).await;
+    roster_once(&*api, &cfg, &mut blocked, &mut warned, &mut own, &lg).await;
     pull!("startup");
     loop {
         tokio::select! {
             _ = wake.notified() => pull!("bell"),
             _ = poll.tick() => pull!("poll"),
-            _ = roster_t.tick() => roster_once(&*api, &cfg, &mut blocked, &mut warned, &lg).await,
+            _ = roster_t.tick() => roster_once(&*api, &cfg, &mut blocked, &mut warned, &mut own, &lg).await,
             _ = tick.tick() => { if retry_at.map(|t| now_ms() >= t).unwrap_or(false) { pull!("retry"); } }
             _ = shutdown.notified() => break,
         }
@@ -373,3 +377,6 @@ pub fn mark_done(dir: &Path, want: &str, now_iso: &str) -> Result<Option<String>
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod partner_tests;

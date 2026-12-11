@@ -13,6 +13,18 @@ use serde_json::{json, Map, Value};
 /// 一輪最多要幾筆
 const MAX_PER_ROUND: usize = 20;
 
+pub(in crate::bridge::core) fn claim_request(key: &str, engine: Option<String>, model: Option<String>) -> Value {
+    let mut body = Map::new();
+    body.insert("claim_key".into(), json!(key));
+    if let Some(engine) = engine.filter(|e| !e.is_empty()) {
+        body.insert("engine".into(), json!(engine));
+    }
+    if let Some(model) = model.filter(|m| !m.is_empty()) {
+        body.insert("model".into(), json!(model));
+    }
+    Value::Object(body)
+}
+
 /// 要號的旗標與「只記一次」的記錄
 #[derive(Default)]
 pub(super) struct ClaimState {
@@ -77,15 +89,7 @@ impl Core {
     fn claim_body(&self, temp: &PartnerId, key: &str) -> Value {
         let window = self.window(Some(temp));
         let engine = window.map(|w| w.label().to_string()).or_else(|| self.identity.directory.engine_of(temp).map(|e| e.0));
-        let mut body = Map::new();
-        body.insert("claim_key".into(), json!(key));
-        if let Some(engine) = engine.filter(|e| !e.is_empty()) {
-            body.insert("engine".into(), json!(engine));
-        }
-        if let Some(model) = window.and_then(|w| w.model.clone()).filter(|m| !m.is_empty()) {
-            body.insert("model".into(), json!(model));
-        }
-        Value::Object(body)
+        claim_request(key, engine, window.and_then(|w| w.model.clone()))
     }
 
     /// 失敗只記一次 log（原文進 log），下一輪用同一把鍵再要

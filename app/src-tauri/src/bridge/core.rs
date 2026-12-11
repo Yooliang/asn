@@ -54,6 +54,7 @@ pub mod sys_alert;
 mod name_notice;
 mod names;
 mod identity;
+pub use identity::InboxSelf;
 mod partner_round;
 mod term_note;
 mod typed_mail;
