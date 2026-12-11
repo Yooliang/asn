@@ -1,7 +1,7 @@
 use super::super::mail::is_person_mail;
 use super::*;
 use crate::launch::term::Typed;
-use super::super::partner_ops::{SUBMIT_NO_RESEND, SUBMIT_REMOVED};
+use super::super::partner_ops::{SUBMIT_NO_RESEND, SUBMIT_REMOVED, TORN_READ_GRACE_MS};
 
 const BOOK_FILE: &str = "typed-mails.json";
 const KEEP_MS: u64 = 30 * 86_400_000;
@@ -50,6 +50,7 @@ struct Flight {
     sid: String,
     at: u64,
     told: bool,
+    torn_since: Option<u64>,
 }
 
 enum Verdict {
@@ -57,6 +58,7 @@ enum Verdict {
     Sent,
     Unsure,
     Missed(String),
+    Torn,
 }
 
 #[derive(Default)]
@@ -234,7 +236,7 @@ impl Core {
     fn note_flight(&mut self, sid: &str, m: &Mail, to: &PartnerId, told: bool) {
         let (node, agent) = sender_of(m);
         let name = self.window(Some(to)).map(|w| w.name.clone()).unwrap_or_default();
-        let f = Flight { mail_id: m.id.clone(), from: (node, agent), name, sid: sid.to_string(), at: self.now, told };
+        let f = Flight { mail_id: m.id.clone(), from: (node, agent), name, sid: sid.to_string(), at: self.now, told, torn_since: None };
         self.owner_submit.flights.entry(sid.to_string()).or_default().push(f);
     }
 
@@ -262,36 +264,28 @@ impl Core {
         self.owner_submit.flights.get(&sid).is_some_and(|list| list.iter().any(|f| f.from != from && !self.flight_released(f)))
     }
 
-    fn flight_stale(&self, f: &Flight, state: Option<&str>) -> bool {
+    fn flight_stale(&self, f: &Flight, state: &str) -> bool {
         let age = self.now.saturating_sub(f.at);
-        match state {
-            None => true,
-            Some(s) => age >= SUBMIT_HARD_MAX_MS || (age >= SUBMIT_IDLE_PATIENCE_MS && s == "idle"),
-        }
+        age >= SUBMIT_HARD_MAX_MS || (age >= SUBMIT_IDLE_PATIENCE_MS && state == "idle")
     }
 
     fn flight_released(&self, f: &Flight) -> bool {
-        match roster::mod_live_state(&self.cfg.status_dir, &f.sid) {
-            None => true,
-            Some((state, control)) => control.as_deref() == Some(f.mail_id.as_str()) || self.flight_stale(f, Some(&state)),
+        match roster::mod_flight_view(&self.cfg.status_dir, &f.sid, &f.mail_id) {
+            roster::FlightView::Gone | roster::FlightView::Answered(..) => true,
+            roster::FlightView::Torn => false,
+            roster::FlightView::Waiting(state) => self.flight_stale(f, &state),
         }
     }
 
     fn flight_verdict(&self, f: &Flight) -> Verdict {
-        if let Some((ok, detail)) = roster::mod_control_result(&self.cfg.status_dir, &f.sid, &f.mail_id) {
-            return if ok {
-                Verdict::Sent
-            } else if detail.contains(SUBMIT_NO_RESEND) || detail.contains(SUBMIT_REMOVED) {
-                Verdict::Unsure
-            } else {
-                Verdict::Missed(detail)
-            };
-        }
-        let state = roster::mod_live_state(&self.cfg.status_dir, &f.sid).map(|s| s.0);
-        if self.flight_stale(f, state.as_deref()) {
-            Verdict::Unsure
-        } else {
-            Verdict::Wait
+        match roster::mod_flight_view(&self.cfg.status_dir, &f.sid, &f.mail_id) {
+            roster::FlightView::Answered(true, _) => Verdict::Sent,
+            roster::FlightView::Answered(false, detail) if detail.contains(SUBMIT_NO_RESEND) || detail.contains(SUBMIT_REMOVED) => Verdict::Unsure,
+            roster::FlightView::Answered(false, detail) => Verdict::Missed(detail),
+            roster::FlightView::Gone => Verdict::Unsure,
+            roster::FlightView::Torn => Verdict::Torn,
+            roster::FlightView::Waiting(state) if self.flight_stale(f, &state) => Verdict::Unsure,
+            roster::FlightView::Waiting(_) => Verdict::Wait,
         }
     }
 
@@ -309,9 +303,19 @@ impl Core {
         for sid in sids {
             let list = self.owner_submit.flights.remove(&sid).unwrap_or_default();
             let mut keep = Vec::new();
-            for f in list {
-                let done = match self.flight_verdict(&f) {
-                    Verdict::Wait => false,
+            for mut f in list {
+                let verdict = match self.flight_verdict(&f) {
+                    Verdict::Torn => {
+                        let since = *f.torn_since.get_or_insert(self.now);
+                        if self.now.saturating_sub(since) >= TORN_READ_GRACE_MS { Verdict::Unsure } else { Verdict::Wait }
+                    }
+                    v => {
+                        f.torn_since = None;
+                        v
+                    }
+                };
+                let done = match verdict {
+                    Verdict::Wait | Verdict::Torn => false,
                     Verdict::Sent => {
                         self.log.line(&format!("id={} plugin confirmed the submit", f.mail_id));
                         true

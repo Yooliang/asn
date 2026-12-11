@@ -341,3 +341,61 @@ async fn 排隊的信要等到閒下來滿五分鐘或超過三十分鐘才放�
     g.core.pull("test", T0 + 31 * MIN).await;
     assert_eq!(count(&calls), 2);
 }
+
+fn tear(h: &H) {
+    let whole = json!({"sessionId": SID, "state": "busy", "plugin": NEW, "at": T0, "turnId": "t1", "control": {"id": uid(1), "ok": false, "detail": "submit ms=3 wait=false asUser=true next=drop reason=x"}}).to_string();
+    let half = &whole[..whole.len() / 2];
+    std::fs::write(h.core.cfg.status_dir.join(format!("{SID}.json")), half).unwrap();
+}
+
+#[tokio::test]
+async fn 狀態檔讀到一半_不通知_不丟紀錄_等讀得到再結案() {
+    let mut h = ready_with("busy", NEW).await;
+    submitter(&mut h, vec![pending()]);
+    pull(&mut h, own(1, A, true)).await;
+    tear(&h);
+    h.core.tick(T0 + 5_000).await;
+    h.core.tick(T0 + 5_500).await;
+    assert!(notices(&h).is_empty() && h.said().is_empty());
+    plugin_says(&h, "busy", T0 + 6_000, Some((1, false, "submit ms=3 wait=false asUser=true next=drop reason=x")));
+    h.core.tick(T0 + 6_000).await;
+    let told = notices(&h);
+    assert_eq!(told.len(), 1, "紀錄還在，才等得到結果");
+    assert!(told[0].contains("沒有送進它的視窗"), "{}", told[0]);
+}
+
+#[tokio::test]
+async fn 狀態檔讀到一半_規則一不放行_後面不同寄件人的信照樣等() {
+    let mut h = ready_with("busy", NEW).await;
+    let calls = submitter(&mut h, vec![pending(), SubmitOutcome::Resolved]);
+    pull(&mut h, own(1, A, true)).await;
+    tear(&h);
+    pull(&mut h, own(2, B, true)).await;
+    h.core.pull("test", T0 + 1_000).await;
+    assert_eq!((count(&calls), h.said().len()), (1, 0));
+    assert!(!h.fr.acked().contains(&uid(2)));
+    plugin_says(&h, "busy", T0 + 2_000, Some((1, true, "submit ms=4085 wait=false asUser=true next=resolved")));
+    h.core.pull("test", T0 + 2_000).await;
+    assert_eq!(count(&calls), 2);
+}
+
+#[tokio::test]
+async fn 狀態檔一直讀不了超過寬限才當外掛沒了_中途讀得到就重新計時() {
+    let mut h = ready_with("busy", NEW).await;
+    submitter(&mut h, vec![pending()]);
+    pull(&mut h, own(1, A, true)).await;
+    tear(&h);
+    h.core.tick(T0 + 5_000).await;
+    h.core.tick(T0 + 6_000).await;
+    assert!(notices(&h).is_empty(), "還在寬限內");
+    plugin_says(&h, "busy", T0 + 6_500, None);
+    h.core.tick(T0 + 6_500).await;
+    tear(&h);
+    h.core.tick(T0 + 7_000).await;
+    h.core.tick(T0 + 8_000).await;
+    assert!(notices(&h).is_empty(), "讀得到過一次，寬限重新算");
+    h.core.tick(T0 + 9_500).await;
+    let told = notices(&h);
+    assert_eq!(told.len(), 1);
+    assert!(told[0].contains("可能排在選單或這一輪之後"), "{}", told[0]);
+}

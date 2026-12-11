@@ -14,23 +14,6 @@ pub fn mod_takes_submit(dir: &Path, sid: &str, now_ms: u64) -> bool {
     mod_takes_mail_at(dir, sid, now_ms, &SUBMIT_MOD_MIN)
 }
 
-pub fn mod_live_state(dir: &Path, sid: &str) -> Option<(String, Option<String>)> {
-    if !valid_sid(sid) {
-        return None;
-    }
-    let path = dir.join(format!("{sid}.json"));
-    if std::fs::metadata(&path).ok()?.len() > MOD_STATUS_MAX_BYTES {
-        return None;
-    }
-    let v: Value = serde_json::from_str(&std::fs::read_to_string(&path).ok()?).ok()?;
-    if v.get("sessionId").and_then(Value::as_str) != Some(sid) || v.get("detail").and_then(Value::as_str).map(str::trim) == Some(MOD_ENDED_DETAIL) {
-        return None;
-    }
-    let state = v.get("state").and_then(Value::as_str).unwrap_or("").to_string();
-    let control = v.get("control").and_then(|c| c.get("id")).and_then(Value::as_str).map(str::to_string);
-    Some((state, control))
-}
-
 fn mod_takes_mail_at(dir: &Path, sid: &str, now_ms: u64, min: &[u64; 3]) -> bool {
     if !valid_sid(sid) {
         return false;
@@ -50,15 +33,32 @@ fn mod_takes_mail_at(dir: &Path, sid: &str, now_ms: u64, min: &[u64; 3]) -> bool
         .is_some_and(|v| v.as_slice() >= min.as_slice())
 }
 
-pub fn mod_control_result(dir: &Path, sid: &str, id: &str) -> Option<(bool, String)> {
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FlightView {
+    Answered(bool, String),
+    Waiting(String),
+    Torn,
+    Gone,
+}
+
+pub fn mod_flight_view(dir: &Path, sid: &str, id: &str) -> FlightView {
     if !valid_sid(sid) {
-        return None;
+        return FlightView::Gone;
     }
     let path = dir.join(format!("{sid}.json"));
-    if std::fs::metadata(&path).ok()?.len() > MOD_STATUS_MAX_BYTES {
-        return None;
+    let text = match std::fs::read_to_string(&path) {
+        Ok(t) => t,
+        Err(_) => return if path.exists() { FlightView::Torn } else { FlightView::Gone },
+    };
+    if text.len() as u64 > MOD_STATUS_MAX_BYTES {
+        return FlightView::Gone;
     }
-    let v: Value = serde_json::from_str(&std::fs::read_to_string(&path).ok()?).ok()?;
-    let c = v.get("control").filter(|c| c.get("id").and_then(Value::as_str) == Some(id))?;
-    Some((c.get("ok").and_then(Value::as_bool).unwrap_or(false), c.get("detail").and_then(Value::as_str).unwrap_or("").to_string()))
+    let Ok(v) = serde_json::from_str::<Value>(&text) else { return FlightView::Torn };
+    if v.get("sessionId").and_then(Value::as_str) != Some(sid) || v.get("detail").and_then(Value::as_str).map(str::trim) == Some(MOD_ENDED_DETAIL) {
+        return FlightView::Gone;
+    }
+    match v.get("control").filter(|c| c.get("id").and_then(Value::as_str) == Some(id)) {
+        Some(c) => FlightView::Answered(c.get("ok").and_then(Value::as_bool).unwrap_or(false), c.get("detail").and_then(Value::as_str).unwrap_or("").to_string()),
+        None => FlightView::Waiting(v.get("state").and_then(Value::as_str).unwrap_or("").to_string()),
+    }
 }
