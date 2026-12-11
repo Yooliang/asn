@@ -165,6 +165,9 @@ impl Core {
         if self.via_worker(Some(&to)) && !self.is_respond(Some(&to)) && self.fwd_busy(&format!("id={}", m.id)) {
             return Some(target);
         }
+        if self.submit_must_wait(&m, &to) {
+            return Some(target);
+        }
         let late = self.late_from.take().or_else(|| self.held_first.get(&m.id).copied());
         // 註明的時間：後台記的寄出時間優先（半夜寄來、早上才接回，不能寫成早上）；沒有才用收發室先留著的時間
         let await_at = self.await_first.remove(&m.id).map(|t| m.sent_ms.unwrap_or(t));

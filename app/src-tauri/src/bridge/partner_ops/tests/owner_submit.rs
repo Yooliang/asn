@@ -1,0 +1,132 @@
+use super::*;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use super::super::SubmitOutcome;
+
+const SID: &str = "sid-220";
+const TEXT: &str = "[RELAY 來信] trust=owner from=u:3cda66252c34 to=目標 id=00000000-0000-0000-0000-000000000001 engine=claude reply=yes\n寄件人：擁有者\n【要回信】回信位址=u:3cda66252c34 信件編號=00000000-0000-0000-0000-000000000001：在視窗裡直接回答，對方看不到；請用 asn_send 寄回。\n嗨";
+const MAIL: &str = "00000000-0000-0000-0000-000000000001";
+
+fn with_plugin(o: Opt) -> (Rig, PartnerId) {
+    let r = rig(o);
+    r.status_file(SID, json!({ "sessionId": SID, "at": NOW - 10, "state": "idle", "plugin": "asn@0.3.19", "turnId": "t1" }));
+    let me = rig_partners(&r, &[(220, "目標")]).remove(0);
+    (r, me)
+}
+
+fn plugin_answers(r: &Rig, ok: bool, detail: &'static str) {
+    let (control, status) = (r.control.join("sid-220.json"), r.status.join("sid-220.json"));
+    *r.os().on_sleep.lock().unwrap() = Some(Box::new(move || {
+        let c: Value = serde_json::from_str(&std::fs::read_to_string(&control).unwrap()).unwrap();
+        std::fs::write(&status, json!({ "sessionId": SID, "at": NOW, "state": "idle", "control": { "id": c["id"], "ok": ok, "detail": detail } }).to_string()).unwrap();
+    }));
+}
+
+fn marked() -> (Arc<AtomicUsize>, impl Fn() -> Result<(), String>) {
+    let n = Arc::new(AtomicUsize::new(0));
+    let into = n.clone();
+    (n, move || {
+        into.fetch_add(1, Ordering::SeqCst);
+        Ok(())
+    })
+}
+
+#[test]
+fn 外掛回報送出了_記已送出_控制檔是_submit_帶原文_做完收掉() {
+    let (r, me) = with_plugin(Opt { mod_wait: 5000, mod_probe: PROBE_NEVER, ..Opt::default() });
+    let seen = Arc::new(Mutex::new(None::<Value>));
+    let (control, status, seen2) = (r.control.join("sid-220.json"), r.status.join("sid-220.json"), seen.clone());
+    *r.os().on_sleep.lock().unwrap() = Some(Box::new(move || {
+        let c: Value = serde_json::from_str(&std::fs::read_to_string(&control).unwrap()).unwrap();
+        *seen2.lock().unwrap() = Some(c.clone());
+        std::fs::write(&status, json!({ "sessionId": SID, "at": NOW, "state": "busy", "control": { "id": c["id"], "ok": true, "detail": "submit ms=112 wait=false asUser=true next=resolved" } }).to_string()).unwrap();
+    }));
+    let (n, mark) = marked();
+    assert_eq!(r.ops.submit_owner_mail(&me, SID, MAIL, TEXT, &mark), SubmitOutcome::Resolved);
+    let c = seen.lock().unwrap().clone().unwrap();
+    assert_eq!((c["id"].as_str(), c["op"].as_str(), c["text"].as_str(), c["at"].as_u64()), (Some(MAIL), Some("submit"), Some(TEXT), Some(NOW)));
+    assert!(c.get("wait").is_none() && c.get("asUser").is_none(), "wait 與 asUser 不由橋決定：{c}");
+    assert_eq!(n.load(Ordering::SeqCst), 1);
+    assert!(!r.control.join("sid-220.json").exists());
+    assert!(r.ops.claim(&[me.to_string()]), "做完放掉操作位");
+}
+
+#[test]
+fn 外掛回報含不重送_當待確認() {
+    let (r, me) = with_plugin(Opt { mod_wait: 5000, mod_probe: PROBE_NEVER, ..Opt::default() });
+    plugin_answers(&r, false, "submit ms=0 wait=false asUser=true next=error 外掛在這封信寫入之後重新載入過，無法確認有沒有已經送出，不重送");
+    let (_, mark) = marked();
+    let got = r.ops.submit_owner_mail(&me, SID, MAIL, TEXT, &mark);
+    assert!(matches!(&got, SubmitOutcome::Unsure(d) if d.contains("不重送")), "{got:?}");
+}
+
+#[test]
+fn 外掛回報被引擎丟掉或出錯_是確定沒送_不算待確認() {
+    for detail in ["submit ms=3 wait=false asUser=true next=drop reason=別的指令", "submit ms=3 wait=false asUser=true next=error boom", "要送的文字清理後是空的"] {
+        let (r, me) = with_plugin(Opt { mod_wait: 5000, mod_probe: PROBE_NEVER, ..Opt::default() });
+        plugin_answers(&r, false, detail);
+        let (_, mark) = marked();
+        let got = r.ops.submit_owner_mail(&me, SID, MAIL, TEXT, &mark);
+        assert!(matches!(&got, SubmitOutcome::Refused(d) if d.contains(detail)), "{got:?}");
+    }
+}
+
+#[test]
+fn 一直沒回報_逾時記待確認_不當失敗() {
+    let (r, me) = with_plugin(Opt { mod_wait: 0, mod_probe: PROBE_NEVER, ..Opt::default() });
+    let (_, mark) = marked();
+    let got = r.ops.submit_owner_mail(&me, SID, MAIL, TEXT, &mark);
+    assert!(matches!(&got, SubmitOutcome::Unsure(d) if d.contains("外掛還沒回報送出")), "{got:?}");
+    assert!(!r.control.join("sid-220.json").exists(), "逾時也收掉控制檔");
+}
+
+#[test]
+fn 外掛中途沒了_記待確認_不重送() {
+    let (r, me) = with_plugin(Opt { mod_wait: 5000, mod_probe: PROBE_NEVER, ..Opt::default() });
+    let status = r.status.join("sid-220.json");
+    *r.os().on_sleep.lock().unwrap() = Some(Box::new(move || {
+        std::fs::write(&status, json!({ "sessionId": SID, "at": NOW, "state": "idle", "detail": "已結束" }).to_string()).unwrap();
+    }));
+    let (_, mark) = marked();
+    assert!(matches!(r.ops.submit_owner_mail(&me, SID, MAIL, TEXT, &mark), SubmitOutcome::Unsure(_)));
+}
+
+#[test]
+fn 沒有外掛或視窗換了_不寫控制檔_不記已嘗試() {
+    let (r, me) = with_plugin(Opt { mod_wait: 5000, mod_probe: PROBE_NEVER, ..Opt::default() });
+    let (n, mark) = marked();
+    assert!(matches!(r.ops.submit_owner_mail(&me, "sid-231", MAIL, TEXT, &mark), SubmitOutcome::Skipped(_)));
+    std::fs::remove_file(r.status.join("sid-220.json")).unwrap();
+    assert!(matches!(r.ops.submit_owner_mail(&me, SID, MAIL, TEXT, &mark), SubmitOutcome::Skipped(_)));
+    assert_eq!(n.load(Ordering::SeqCst), 0);
+    assert!(!r.control.exists() || !r.control.join("sid-220.json").exists());
+}
+
+#[test]
+fn 先記已嘗試才寫控制檔_記不下就不寫() {
+    let (r, me) = with_plugin(Opt { mod_wait: 0, mod_probe: PROBE_NEVER, ..Opt::default() });
+    let control = r.control.join("sid-220.json");
+    let order = Arc::new(Mutex::new(None::<bool>));
+    let into = order.clone();
+    let mark = move || {
+        *into.lock().unwrap() = Some(control.exists());
+        Ok(())
+    };
+    let _ = r.ops.submit_owner_mail(&me, SID, MAIL, TEXT, &mark);
+    assert_eq!(*order.lock().unwrap(), Some(false), "標記要在控制檔寫出之前");
+    let (r2, me2) = with_plugin(Opt { mod_wait: 0, mod_probe: PROBE_NEVER, ..Opt::default() });
+    let refuse = || Err("磁碟滿了".to_string());
+    assert!(matches!(r2.ops.submit_owner_mail(&me2, SID, MAIL, TEXT, &refuse), SubmitOutcome::Skipped(d) if d.contains("磁碟滿了")));
+    assert!(!r2.control.join("sid-220.json").exists());
+}
+
+#[test]
+fn 同一位還有別的外掛操作在做_不搶_不寫控制檔() {
+    let (r, me) = with_plugin(Opt { mod_wait: 0, mod_probe: PROBE_NEVER, ..Opt::default() });
+    assert!(r.ops.claim(&[me.to_string()]));
+    let (n, mark) = marked();
+    assert!(matches!(r.ops.submit_owner_mail(&me, SID, MAIL, TEXT, &mark), SubmitOutcome::Skipped(_)));
+    assert_eq!(n.load(Ordering::SeqCst), 0);
+    assert!(!r.control.join("sid-220.json").exists());
+    r.ops.release(&[me.to_string()]);
+    assert!(!matches!(r.ops.submit_owner_mail(&me, SID, MAIL, TEXT, &mark), SubmitOutcome::Skipped(_)));
+}

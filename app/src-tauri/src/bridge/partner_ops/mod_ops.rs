@@ -71,6 +71,10 @@ impl PartnerOps {
     /// 等的期間狀態檔變無效（過期、已結束）＝外掛真的沒了（Lost）；到時間還沒回報＝Timeout。
     /// `on_slow` 在等了一小段時間（約 2 秒）還沒回報時呼叫一次（回報「排隊中」用）。結束後一律刪掉控制檔。
     pub(super) fn await_control(&self, sid: &str, pid: u32, id: &str, probe_at: Option<u64>, on_slow: &mut dyn FnMut()) -> Awaited {
+        self.await_control_within(self.env.mod_wait_ms(), sid, pid, id, probe_at, on_slow)
+    }
+
+    pub(super) fn await_control_within(&self, wait_ms: u64, sid: &str, pid: u32, id: &str, probe_at: Option<u64>, on_slow: &mut dyn FnMut()) -> Awaited {
         let file = self.dirs.control.join(format!("{sid}.json"));
         let mut res: Option<Awaited> = None;
         let mut polls = 0u32;
@@ -81,7 +85,7 @@ impl PartnerOps {
         // 外掛寫狀態檔不一定是原子的：剛好讀到寫到一半（空檔、JSON 不完整）時先當作「正在寫」，下一輪再讀；
         // 一直是半份超過 TORN_READ_GRACE_MS 才算外掛沒了（#472：全套平行跑時這個時間差被放大，誤判成 Lost）
         let mut torn_since: Option<std::time::Instant> = None;
-        switch::wait_until(self.env.os(), self.env.mod_wait_ms(), 500, || {
+        switch::wait_until(self.env.os(), wait_ms, 500, || {
             let live = match self.read_status(sid, pid) {
                 StatusRead::Live(l) => l,
                 StatusRead::Torn if torn_since.get_or_insert_with(std::time::Instant::now).elapsed() < std::time::Duration::from_millis(TORN_READ_GRACE_MS) => return false,
@@ -232,6 +236,39 @@ impl PartnerOps {
             Awaited::Got(false, d) => (false, format!("沒執行 {cmd}：{}", if d.is_empty() { "視窗的外掛回報失敗".to_string() } else { d })),
             Awaited::Lost => (false, format!("沒執行 {cmd}：視窗的外掛已經沒有回應")),
             Awaited::Timeout => (false, format!("等了 {} 視窗還在忙，沒執行 {cmd}", wait_text(self.env.mod_wait_ms()))),
+        }
+    }
+
+    pub(crate) fn submit_owner_mail(&self, partner: &PartnerId, sid: &str, mail_id: &str, text: &str, mark: &dyn Fn() -> Result<(), String>) -> SubmitOutcome {
+        let keys = [partner.to_string()];
+        if !switch::wait_until(self.env.os(), self.env.mod_wait_ms().min(SUBMIT_CLAIM_WAIT_MS), 500, || self.claim(&keys)) {
+            return SubmitOutcome::Skipped("同一個視窗還有別的外掛操作在排隊".to_string());
+        }
+        let out = self.submit_turn(partner, sid, mail_id, text, mark);
+        self.release(&keys);
+        out
+    }
+
+    pub(super) fn submit_turn(&self, partner: &PartnerId, sid: &str, mail_id: &str, text: &str, mark: &dyn Fn() -> Result<(), String>) -> SubmitOutcome {
+        if self.command_target(partner).as_deref() != Some(sid) {
+            return SubmitOutcome::Skipped("視窗已經關了、換了，或外掛沒有回報".to_string());
+        }
+        if let Err(e) = mark() {
+            return SubmitOutcome::Skipped(format!("記不下「已交給外掛」：{e}"));
+        }
+        let body = json!({ "id": mail_id, "op": "submit", "text": text, "at": self.env.now_ms() });
+        if !self.write_control(sid, &body) {
+            return SubmitOutcome::Skipped("寫不出控制檔".to_string());
+        }
+        let pid = self.session_pid(sid).unwrap_or(0);
+        let probe = self.session_pid(sid).and_then(|pid| self.mod_live(sid, pid)).and_then(|l| l.probe_baseline());
+        let wait_ms = self.env.mod_wait_ms().min(SUBMIT_WAIT_MAX_MS);
+        match self.await_control_within(wait_ms, sid, pid, mail_id, probe, &mut || {}) {
+            Awaited::Got(true, _) => SubmitOutcome::Resolved,
+            Awaited::Got(false, d) if d.contains(SUBMIT_NO_RESEND) => SubmitOutcome::Unsure(d),
+            Awaited::Got(false, d) => SubmitOutcome::Refused(if d.is_empty() { "視窗的外掛回報失敗".to_string() } else { d }),
+            Awaited::Lost => SubmitOutcome::Unsure("視窗的外掛已經沒有回應".to_string()),
+            Awaited::Timeout => SubmitOutcome::Unsure(format!("等了 {} 外掛還沒回報送出", wait_text(wait_ms))),
         }
     }
 

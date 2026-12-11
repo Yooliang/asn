@@ -460,6 +460,18 @@ enum Awaited {
     Timeout,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum SubmitOutcome {
+    Resolved,
+    Refused(String),
+    Unsure(String),
+    Skipped(String),
+}
+
+pub(crate) const SUBMIT_NO_RESEND: &str = "不重送";
+pub(crate) const SUBMIT_WAIT_MAX_MS: u64 = 120_000;
+const SUBMIT_CLAIM_WAIT_MS: u64 = 10_000;
+
 /// 外掛狀態檔對「控制用途」的判斷（不同於名單顯示的 30 分鐘新鮮度）
 /// 讀一次狀態檔的結果
 enum StatusRead {
