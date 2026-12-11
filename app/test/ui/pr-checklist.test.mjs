@@ -26,14 +26,14 @@ const FILLED = `## 說明
 - [x] **測試用的是真資料或真路徑嗎？** 說明：用 30家用資料庫裡實際存的啟動設定當輸入
 - [x] **有「舊程式會紅」的回歸測試嗎？** 測試名稱：launcher-term-rows.test.mjs 的「真資料」那條，還原驗證會紅
 - [x] **有新增的共用東西嗎？** 說明：無
-
+- [x] **這張少做了什麼？** 說明：無
 ## 復發單號
 （沒有）
 `
 
-test('範本本身：四項都在、都沒勾，直接送出會紅（不能留預設就過）', () => {
+test('範本本身：五項都在、都沒勾，直接送出會紅（不能留預設就過）', () => {
   const r = parseChecklist(TEMPLATE)
-  assert.equal(r.length, 4)
+  assert.equal(r.length, 5)
   for (const it of r) { assert.equal(it.found, true, it.label); assert.equal(it.checked, false, it.label); assert.equal(it.ok, false) }
   assert.equal(evaluate({ title: 'x', body: TEMPLATE, headRef: 'fix/x', labels: [], files: ['app/ui/pages/list/list.js'] }).pass, false)
 })
@@ -49,9 +49,9 @@ test('範本上方的 HTML 註解不算數；註解裡的勾選與說明不會�
   assert.equal(parseChecklist(body).filter(r => r.ok).length, 0)
 })
 
-test('四項都勾且寫了說明：通過', () => {
+test('五項都勾且寫了說明：通過', () => {
   const r = parseChecklist(FILLED)
-  assert.deepEqual(r.map(x => x.ok), [true, true, true, true])
+  assert.deepEqual(r.map(x => x.ok), [true, true, true, true, true])
   assert.equal(evaluate({ title: 'x', body: FILLED, headRef: 'fix/x', labels: [], files: ['app/ui/pages/list/list.js'] }).pass, true)
 })
 
@@ -370,10 +370,10 @@ test('只改一邊：豁免沿用既有的（臨時 CI 載具、release 分支�
 })
 
 // 把範本的三項必填填好，其他字一個都不動（教人怎麼寫的那幾句都還在）
-const TEMPLATE_FILLED = TEMPLATE.replace(/^- \[ \] (\*\*.+?\*\*) (說明|測試名稱)：….*$/gm, '- [x] $1 $2：這一項已經照實寫了完整的說明').replace('有新增的共用東西嗎？** 說明：這一項已經照實寫了完整的說明', '有新增的共用東西嗎？** 說明：無（沒有新增，這一項照實寫了）')   // 第四項填「無」：有新增的還要另寫「先搜再寫」（另案測試）
+const TEMPLATE_FILLED = TEMPLATE.replace(/^- \[ \] (\*\*.+?\*\*) (說明|測試名稱)：….*$/gm, '- [x] $1 $2：這一項已經照實寫了完整的說明').replace('有新增的共用東西嗎？** 說明：這一項已經照實寫了完整的說明', '有新增的共用東西嗎？** 說明：無（沒有新增，這一項照實寫了）').replace('少做了什麼？** 說明：這一項已經照實寫了完整的說明', '少做了什麼？** 說明：無')   // 第四項填「無」：有新增的還要另寫「先搜再寫」（另案測試）
 
 test('範本原文不算已經申報：範本裡教人怎麼寫的那幾句，不會被當成「只改一邊」「不是復發」「復發單號」', () => {
-  assert.deepEqual(parseChecklist(TEMPLATE_FILLED).map(x => x.ok), [true, true, true, true])
+  assert.deepEqual(parseChecklist(TEMPLATE_FILLED).map(x => x.ok), [true, true, true, true, true])
   assert.equal(declared(TEMPLATE, '只改一邊').found, false)
   assert.equal(declared(TEMPLATE, '不是復發').found, false)
   assert.equal(recurrence({ labels: ['復發'], body: TEMPLATE }).ok, false)
