@@ -133,7 +133,7 @@ export const CHATPANE_TEMPLATE = `
           <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7.5h3.2l1.5-2.4h6.6l1.5 2.4H20a1 1 0 0 1 1 1V18a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8.5a1 1 0 0 1 1-1z" fill="#e8f3ff" stroke="#4a5d73" stroke-width="1.4" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.6" fill="#fff" stroke="#2f7d3c" stroke-width="1.6"/></svg>
           <line-icon name="camera"></line-icon>
         </button>
-        <input ref="camEl" v-if="camera" type="file" accept="image/*" capture="environment" hidden @change="pickCamera" @cancel="cameraMissed" aria-hidden="true" tabindex="-1">
+        <input ref="camEl" v-if="camera" type="file" accept="image/*" capture="environment" hidden @change="pickCamera" @cancel="cameraCancelled" aria-hidden="true" tabindex="-1">
         <button class="tool icon" type="button" @click="docEl && docEl.click()" :disabled="photoBusy" aria-label="傳送檔案" title="傳送檔案（pdf、txt、md、json、csv、zip、docx、xlsx、pptx，單檔 25 MB 內；一次可以選多個）" v-show="!termCompose">
           <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 2.5h8.5L19 7v14.5H6z" fill="#fff" stroke="#4a5d73" stroke-width="1.4" stroke-linejoin="round"/><path d="M14.5 2.5V7H19" fill="none" stroke="#4a5d73" stroke-width="1.4" stroke-linejoin="round"/><path d="M9 12h7M9 15.5h7" stroke="#2f7d3c" stroke-width="1.5" stroke-linecap="round"/></svg>
           <line-icon name="file"></line-icon>

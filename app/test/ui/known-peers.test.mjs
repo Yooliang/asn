@@ -34,7 +34,7 @@ test('設備改名：名字只有一個（後台）、最多 40 字；只有 dev
   const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
   const panel = read('../../ui/lib/settings/settings-panel.mjs')
   const dp = read('../../ui/parts/device-detail.mjs')   // 詳情的畫面搬進 AsnDeviceDetail（#1763 C7b-1）
-  const info = dp.slice(dp.indexOf('<div class="dv-cards" v-if="!tasksOpen">'), dp.indexOf('</section>', dp.indexOf('<div class="dv-cards" v-if="!tasksOpen">')))
+  const info = dp.slice(dp.indexOf('<div class="dv-cards" v-else-if='), dp.indexOf('</section>', dp.indexOf('<div class="dv-cards" v-else-if=')))
   const dl = read('../../ui/parts/device-list.mjs')   // 「已移除的設備」搬進 AsnDeviceList（#1763 C7a）
   const old = dl.slice(dl.indexOf('<details class="dv-removed"'), dl.indexOf('</details>', dl.indexOf('<details class="dv-removed"')))
   assert.ok(info.length > 500 && old.length > 100)

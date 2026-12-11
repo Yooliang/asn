@@ -14,7 +14,7 @@ export const acctMailProbeSource = () => `(async () => { try {
     range.selectNodeContents(mail);
     const lines = new Set([...range.getClientRects()].map(r => Math.round(r.top))).size;
     const at = '卡「' + tags.textContent.trim() + '」信箱 ' + lines + ' 行、寬 ' + Math.round(mail.getBoundingClientRect().width) + '／標頭寬 ' + Math.round(head.getBoundingClientRect().width);
-    if (lines > 2) return { ok: false, why: at };
+    if (lines > 1) return { ok: false, why: at };
     if (head.scrollWidth > head.clientWidth + 1) return { ok: false, why: '標頭內容超出：' + at };
   }
   ${OK_CATCH_END_JS}`
