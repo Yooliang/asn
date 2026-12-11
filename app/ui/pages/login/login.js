@@ -7,12 +7,12 @@ import { LAST_USED_LABEL, bindNext, PROVIDERS, SKIP_LABEL, STILL_RUNNING_NOTE, c
 import { RESIZE_DIRS, authApi, ctl, resizeFrom, shellApi } from '../../lib/core/tauri.mjs'
 import { installUiLog } from '../../lib/core/ui-log.mjs'
 import { afterBind, androidBridge } from '../../lib/mobile/mobile.mjs'
-import { initShellFrame, isPhone } from '../../shells/current-shell.mjs'
+import { initShellFrame as initFrame, isPhone } from '../../shells/current-shell.mjs'
 // 這個視窗的 [ASN] 記錄也寫進 ui.log（#2106 ⑥），行裡帶視窗名
 installUiLog({ source: 'login' })
 
 const { createApp, ref, computed } = Vue
-await initShellFrame()
+await initFrame()
 const info = await shellApi.startupInfo()
 document.title = `Agent Sync Network Messenger (${info.version})`
 

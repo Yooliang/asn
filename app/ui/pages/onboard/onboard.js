@@ -5,7 +5,7 @@ import { OnboardCard } from '../../lib/onboard/onboard-card.mjs'
 import { ConnectStep } from '../../lib/launch/connect-tools.mjs'
 import { ONBOARD_STORE, TEXT, markOnboarded, planOnboarding } from '../../lib/onboard/onboard.mjs'
 import { RESIZE_DIRS, authApi, claudeModApi, ctl, invoke, linkApi, makeAgentSetupApi, resizeFrom, shellApi, store } from '../../lib/core/tauri.mjs'
-import { caps, initShellFrame, isPhone } from '../../shells/current-shell.mjs'
+import { caps, initShellFrame as initFrame, isPhone } from '../../shells/current-shell.mjs'
 import { transportsFor } from '../../shells/transports.mjs'
 import { onboardErrorText } from '../../lib/notice/plain-errors.mjs'
 import { setDeviceNameOnboard } from '../../lib/device/device-rename.mjs'
@@ -15,7 +15,7 @@ installUiLog({ source: 'onboard' })
 
 const { createApp, ref } = Vue
 const { piLocal: piLocalApi } = transportsFor(caps).desktopOnly ?? {}
-await initShellFrame()
+await initFrame()
 const info = await shellApi.startupInfo()
 document.title = `Agent Sync Network Messenger (${info.version})`
 const flag = store(ONBOARD_STORE)
