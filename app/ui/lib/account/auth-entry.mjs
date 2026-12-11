@@ -1,0 +1,28 @@
+import { STATE, hasLoginPhone } from '../device/device-state.mjs'
+import { ENTRY_TEXT } from './auth-words.mjs'
+
+const NEEDS_AUTH = Object.freeze([STATE.LOGGED_OUT, STATE.INSTALLED_LOGGED_OUT, STATE.LOGIN_FAILED])
+const HIDDEN = Object.freeze({ show: false, enabled: false, reason: '', route: '', label: '' })
+
+export const claudeStateOf = dev => [...(dev?.vendors ?? []), ...(dev?.missing ?? [])].find(v => v.key === 'claude')?.state ?? ''
+
+export const authRouteOf = dev => (hasLoginPhone(dev?.caps) ? 'device' : 'legacy')
+
+export function authEntryOf(dev, { supported = true, account = null } = {}) {
+  if (!dev || dev.self === true || dev.phone === true || dev.cloud === true) return HIDDEN
+  const state = claudeStateOf(dev)
+  const row = account !== null
+  const failed = row && account.loginFailed === true
+  const label = row ? ENTRY_TEXT.rowButton : ENTRY_TEXT.newButton
+  const online = dev.online === true && dev.asnOnline === true
+  const caps = hasLoginPhone(dev.caps)
+  const wanted = row ? true : NEEDS_AUTH.includes(state) || state === STATE.NOT_INSTALLED
+  if (!wanted) return HIDDEN
+  const grey = reason => (row && !failed ? HIDDEN : { show: true, enabled: false, reason, route: '', label })
+  if (!supported) return grey(ENTRY_TEXT.desktop)
+  if (!online) return grey(ENTRY_TEXT.offline)
+  if (state === STATE.NOT_INSTALLED) return grey(ENTRY_TEXT.notInstalled)
+  if (caps) return { show: true, enabled: true, reason: '', route: 'device', label }
+  if (failed) return { show: true, enabled: true, reason: '', route: 'legacy', label }
+  return grey(ENTRY_TEXT.noCaps)
+}

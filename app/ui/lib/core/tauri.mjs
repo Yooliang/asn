@@ -597,6 +597,26 @@ export const makeMobileSetupApi = (call = invoke) => ({
   deviceCancel: rid => call('setup_device_cancel', { rid }),   // 連 Rust 端記著的一次性私鑰一起丟掉
 })
 export const mobileSetupApi = makeMobileSetupApi()
+export const makeAccountAuthApi = (call = invoke) => ({
+  supported: () => true,
+  nodeState: node => call('setup_node_state', { node }),
+  nodeKey: (node, label) => call('setup_node_key_fetch', { node, label: label ?? null }),
+  pairClear: node => call('setup_node_pair_clear', { node }),
+  deviceRequest: (node, pairCode) => call('setup_device_request', { node, vendor: 'claude', pairCode: pairCode ?? null }),
+  deviceFetch: rid => call('setup_device_fetch', { rid }),
+  deviceCancel: rid => call('setup_device_cancel', { rid }),
+  remoteStatus: () => call('setup_remote_status'),
+  remoteRequest: node => call('setup_remote_request', { node, mode: 'relogin' }),
+  secretPending: () => call('android_secret_pending'),
+  secretReply: (id, secret) => call('android_secret_reply', { id, secret }),
+})
+export const mobileAccountAuthApi = makeAccountAuthApi()
+const unsupportedCall = async () => { throw new Error('unsupported') }
+export const desktopAccountAuthApi = Object.freeze({
+  supported: () => false,
+  nodeState: unsupportedCall, nodeKey: unsupportedCall, pairClear: unsupportedCall, deviceRequest: unsupportedCall, deviceFetch: unsupportedCall, deviceCancel: unsupportedCall,
+  remoteStatus: unsupportedCall, remoteRequest: unsupportedCall, secretPending: unsupportedCall, secretReply: unsupportedCall,
+})
 // 在線狀態與前景狀態：每次切換與定時續報都會呼叫，失敗時出口的 invoke 已記一行並去重，呼叫端不再多記
 export const makeMobileStateApi = (call = invoke) => ({
   presence: (status, psm) => call('set_presence', { status, psm }),

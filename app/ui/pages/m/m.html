@@ -318,6 +318,8 @@
                 </div>
                 </template>
                 </template>
+                <template #auth-new="{ dev }"><asn-auth-entry kind="new" :dev="dev" :api="acctAuth.api" @authorize="acctAuth.authorize"></asn-auth-entry></template>
+                <template #auth-row="{ dev, account }"><asn-auth-entry kind="row" :dev="dev" :account="account" :api="acctAuth.api" @authorize="acctAuth.authorize"></asn-auth-entry></template>
               </asn-device-detail>
             </template>
             <template v-else-if="acctSw.phase === 'rm'">

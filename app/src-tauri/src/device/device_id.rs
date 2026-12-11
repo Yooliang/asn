@@ -526,6 +526,10 @@ impl KnownPeers {
         self.peer(node).is_some_and(|p| p.paired_at.is_some())
     }
 
+    pub fn set_node_paired(&mut self, node: &str, on: bool, now_ms: u64) -> bool {
+        self.edit_peer(node, |p| p.paired_at = on.then_some(now_ms))
+    }
+
     /// 忘記一台（本機設定頁才能做）。回有沒有這台
     pub fn forget(&mut self, node: &str) -> bool {
         let before = self.peers.len();
@@ -714,6 +718,10 @@ pub mod live {
         k.save(dir)
     }
 
+    pub fn set_node_paired(dir: &Path, node: &str, on: bool, now_ms: u64) -> Result<bool, String> {
+        with_known_if(dir, |k| k.set_node_paired(node, on, now_ms))
+    }
+
     pub fn key_exists(dir: &Path) -> bool {
         dir.join(KEY_FILE).is_file()
     }
@@ -730,3 +738,7 @@ pub mod live {
 #[path = "device_id/tests.rs"]
 #[cfg(test)]
 mod tests;
+
+#[path = "device_id/auth_pick_tests.rs"]
+#[cfg(test)]
+mod auth_pick_tests;

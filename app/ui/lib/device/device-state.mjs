@@ -189,21 +189,18 @@ export function loginAction({ vendor, isSelf = false, phone = false, online = fa
   return { kind: 'remote' }
 }
 
-/**
- * 從手機要別台電腦「重新登入 Claude」（#1512 C）：只給別台電腦、在線、ASN 在線，而且那台回報 Claude 登入失效。
- * → null 或 { kind: 'remote' }。這只是入口、不是把關：真正放不放行由那台電腦決定（本機開關、ASN 登入著同一個人，
- * 以及 Claude 顯示已登入時要有本機的失效證據）。不受 AGENT_INSTALL_UI 影響：只登入、不安裝
- */
-export function reloginAction({ vendor, isSelf = false, phone = false, online = false, asnOnline = true, state = '' } = {}) {
+export function authorizeAction({ vendor, isSelf = false, phone = false, online = false, asnOnline = true, state = '', caps = null } = {}) {
   if (vendor !== 'claude' || isSelf || phone) return null
-  if (state !== STATE.LOGIN_FAILED) return null
   if (!online || asnOnline !== true) return null
-  return { kind: 'remote' }
+  if (hasLoginPhone(caps) && [STATE.LOGIN_FAILED, STATE.INSTALLED_LOGGED_OUT, STATE.LOGGED_OUT].includes(state)) return { kind: 'remote', route: 'device' }
+  return state === STATE.LOGIN_FAILED ? { kind: 'remote' } : null
 }
+
+export const hasLoginPhone = caps => Number(caps?.login_phone) >= 1
 
 /**
  * 電腦版在「本機這一台」重新登入 Claude（#1645）：本人就在這台電腦前，Claude 登入失效時給入口。
- * → null 或 { kind: 'local' }。別台與手機用上面的 reloginAction；這裡只管本機，所以不看連線狀態。
+ * → null 或 { kind: 'local' }。別台與手機用上面的 authorizeAction；這裡只管本機，所以不看連線狀態。
  * 本機的入口開官方登入終端，由本人在那裡完成登入，不經手機、不送網址
  */
 export function localReloginAction({ vendor, isSelf = false, phone = false, state = '' } = {}) {

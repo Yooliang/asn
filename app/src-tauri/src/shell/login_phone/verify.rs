@@ -3,7 +3,7 @@ use crate::device_relay::{self, canon, pair, Refuse, Request, CLOCK_SKEW_SECS, M
 use serde_json::{json, Value};
 
 pub const REQ_V1: &str = device_relay::REQ_V;
-pub const REQ_V2: &str = "asn-device-login-req-v2";
+pub const REQ_V2: &str = device_relay::REQ_V2;
 pub const VENDOR: &str = "claude";
 pub const NEED_PAIR: &str = "配對碼不對或已失效。請到那台再執行一次 asn-bridge remote pair 取新的配對碼";
 pub const OLD_KEY: &str = "那台記得的是舊的金鑰，請到那台重新配對（asn-bridge remote pair）";

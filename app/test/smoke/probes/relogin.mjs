@@ -61,7 +61,7 @@ export const reloginProbeSource = (kind = 'base') => `(async () => {
   if (!(await wait(() => calls('setup_remote_request').length === 1))) return { ok: false, why: '開抽屜沒有送出要求（或送了不只一次）：' + calls('setup_remote_request').length };
   const args = calls('setup_remote_request')[0][1] || {};
   if (JSON.stringify(Object.keys(args).sort()) !== JSON.stringify(['mode', 'node']) || args.node !== 'Q' || args.mode !== 'relogin') return { ok: false, why: '要求只帶那台的節點與 mode: relogin，不帶別的：' + JSON.stringify(args) };
-  if (!drawer().textContent.includes('辦公室 重新登入 Claude')) return { ok: false, why: '抽屜標題不對：' + drawer().textContent.slice(0, 60) };
+  if (!drawer().textContent.includes('辦公室 授權 Claude')) return { ok: false, why: '抽屜標題不對：' + drawer().textContent.slice(0, 60) };
   const base = shape();
   if (!base.inside || new Set(base.w).size > 2 || Math.max(...base.w) - Math.min(...base.w) > 1) return { ok: false, why: '三顆按鈕要等寬、都在畫面內：' + JSON.stringify(base) };
   const same = label => { const s = shape(); return Math.abs(s.h - base.h) <= 1 && Math.abs(s.y - base.y) <= 1 ? '' : label + '：抽屜高度或按鈕位置跟第 1 步不一樣 ' + JSON.stringify([base, s]) };
@@ -71,7 +71,7 @@ export const reloginProbeSource = (kind = 'base') => `(async () => {
     if (!(await stepIs('open', 100))) return { ok: false, why: '登入頁到了沒有自動到第 2 步：' + drawer()?.textContent };
     if (bottom() !== '取消 (上一步) 下一步') return { ok: false, why: '第 2 步的按鈕：' + bottom() };
     const t = drawer().textContent;
-    if (!t.includes('開啟登入頁') || !t.includes('claude.com') || !t.includes('c156-67ee') || !t.includes('剩 ')) return { ok: false, why: '第 2 步少了開啟登入頁或「網域・核對碼・剩餘時間」：' + t };
+    if (!t.includes('開啟授權頁') || !t.includes('claude.com') || !t.includes('c156-67ee') || !t.includes('剩 ')) return { ok: false, why: '第 2 步少了開啟登入頁或「網域・核對碼・剩餘時間」：' + t };
     if (same('第 2 步')) return { ok: false, why: same('第 2 步') };
     await tap(buttons()[2]);
     if (!(await stepIs('code'))) return { ok: false, why: '下一步沒有到貼授權碼' };
@@ -97,7 +97,7 @@ export const reloginProbeSource = (kind = 'base') => `(async () => {
   } else if (KIND === 'failed') {
     if (!(await stepIs('fail', 100))) return { ok: false, why: '電腦回報失敗，抽屜沒有到失敗畫面：' + drawer()?.textContent };
     const t = drawer().textContent;
-    if (!t.includes('沒登入成功') || !t.includes('這台電腦還沒安裝 Claude Code') || !t.includes('打開「允許從手機安裝並登入」')) return { ok: false, why: '失敗的原因與下一步沒寫出來：' + t };
+    if (!t.includes('沒授權成功') || !t.includes('這台電腦還沒安裝 Claude Code') || !t.includes('打開「允許從手機安裝並登入」')) return { ok: false, why: '失敗的原因與下一步沒寫出來：' + t };
     if (bottom() !== '取消 (上一步) 重來') return { ok: false, why: '失敗畫面的按鈕：' + bottom() };
     if (same('失敗畫面')) return { ok: false, why: same('失敗畫面') };
   } else if (KIND === 'noreply') {
@@ -124,12 +124,12 @@ export const reloginProbeSource = (kind = 'base') => `(async () => {
     if (!(await stepIs('prepare'))) return { ok: false, why: '關掉後再按沒有重新開抽屜' };
   } else if (KIND === 'healthy') {
     const d = await stepIs('ok', 100);
-    if (!d || !d.textContent.includes('不需要重新登入') || !d.textContent.includes('這台電腦的 Claude 目前登入正常，不需要重新登入')) return { ok: false, why: '電腦回報登入正常，抽屜沒有說不需要重新登入：' + drawer()?.textContent };
+    if (!d || !d.textContent.includes('不需要授權') || !d.textContent.includes('這台電腦的 Claude 目前登入正常，不需要重新登入')) return { ok: false, why: '電腦回報登入正常，抽屜沒有說不需要重新登入：' + drawer()?.textContent };
     if (d.textContent.includes('扣著') || d.textContent.includes('可以正常用了')) return { ok: false, why: '沒有重新登入就不該說重新登入成功的話：' + d.textContent };
     ${DONE_BUTTONS_GUARD_JS}
   } else if (KIND === 'done') {
     const d = await stepIs('ok', 100);
-    if (!d || !d.textContent.includes('登入好了') || !d.textContent.includes('那台的 Claude 可以正常用了')) return { ok: false, why: '成功畫面的字不對：' + drawer()?.textContent };
+    if (!d || !d.textContent.includes('授權好了') || !d.textContent.includes('那台的 Claude 可以正常用了')) return { ok: false, why: '成功畫面的字不對：' + drawer()?.textContent };
     if (d.textContent.includes('扣著')) return { ok: false, why: '成功畫面不提扣信（不一定在扣）：' + d.textContent };
     ${DONE_BUTTONS_GUARD_JS}
     if (same('成功畫面')) return { ok: false, why: same('成功畫面') };
