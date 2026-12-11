@@ -128,3 +128,57 @@ test('參考實作 recv.mjs：信先寫進 inbox.jsonl 才 ack；金鑰被撤銷
     assert.ok(fs.existsSync(path.join(d2, 'recv.halt')))
   } finally { try { child?.kill() } catch {} ; await st.close(); fs.rmSync(d, { recursive: true, force: true }); fs.rmSync(d2, { recursive: true, force: true }) }
 })
+
+const runPython = (args, env) => new Promise(res => {
+  const c = spawn('python3', args, { env, windowsHide: true })
+  let stdout = '', stderr = ''
+  c.stdout.on('data', x => (stdout += x)); c.stderr.on('data', x => (stderr += x))
+  c.on('error', e => res({ status: -1, stdout, stderr: String(e) }))
+  c.on('close', status => res({ status, stdout, stderr }))
+})
+
+test('參考實作 poll.py：登記被拒不擋收信；群組成員只有節點本身時不帶 as_agent、是節點~名字時才帶', async () => {
+  const m = /```python\n([\s\S]*?)\n```/.exec(doc)
+  assert.ok(m, '文件裡找不到 Python 範本')
+  const src = m[1].replace(/raise RuntimeError\("wire relay_key\(\)[^"]*"\)/, `return '${FAKE_KEY}'`)
+  assert.notEqual(src, m[1], '範本的 relay_key() 接點不見了，測試沒真的跑到範本')
+  const st = await startFakeRelay({ node: 'cloudx' })
+  const d = tmp()
+  try {
+    fs.writeFileSync(path.join(d, 'poll.py'), src + '\n')
+    const env = cleanEnv({ ASN_CLOUD_HOME: d, ASN_RELAY_URL: st.url, ASN_RELAY_ID: 'cloudx', ASN_CLOUD_NAMES: 'Agent', ASN_CLOUD_ENGINE: 'muse' })
+    st.mail(11, { to_agent: 'Agent' })
+    st.room('r-node', ['cloudx'])
+    st.roomMsg('r-node', { for_me: true, body: '節點身分的群組訊息' })
+    fs.writeFileSync(path.join(d, 'rooms.json'), JSON.stringify({ 'r-node|cloudx': 0 }))
+    st.partnerSyncOut = { dropped: [{ name: 'Agent' }] }
+    const r1 = await runPython([path.join(d, 'poll.py')], env)
+    assert.equal(r1.status, 0, r1.stderr)
+    const s1 = JSON.parse(r1.stdout)
+    assert.equal(s1.registered, false, '登記被後台丟掉要記在摘要裡')
+    assert.equal(s1.new_count, 2, '登記失敗不能擋收信與群組訊息')
+    assert.ok(!fs.existsSync(path.join(d, 'partner.json')), '登記沒成功不寫 partner.json，下一輪再試')
+    assert.deepEqual(st.acks, [[U(11)]])
+    const rows1 = fs.readFileSync(path.join(d, 'inbox.jsonl'), 'utf8').trim().split('\n').map(JSON.parse)
+    assert.equal(rows1.find(x => x.room === 'r-node')?.to_agent, null)
+    assert.equal(st.reqs.find(q => q.action === 'room_read')?.query.as_agent, undefined, '成員只有節點本身時不帶 as_agent')
+
+    st.partnerSyncOut = null
+    st.room('r-agent', ['cloudx~Agent'])
+    st.roomMsg('r-agent', { for_me: true, body: '視窗身分的群組訊息' })
+    const cursors = JSON.parse(fs.readFileSync(path.join(d, 'rooms.json'), 'utf8'))
+    cursors['r-agent|cloudx~Agent'] = 0
+    fs.writeFileSync(path.join(d, 'rooms.json'), JSON.stringify(cursors))
+    const r2 = await runPython([path.join(d, 'poll.py')], env)
+    assert.equal(r2.status, 0, r2.stderr)
+    const s2 = JSON.parse(r2.stdout)
+    assert.equal(s2.registered, true)
+    assert.equal(s2.new_count, 1)
+    assert.ok(fs.existsSync(path.join(d, 'partner.json')))
+    const rows2 = fs.readFileSync(path.join(d, 'inbox.jsonl'), 'utf8').trim().split('\n').map(JSON.parse)
+    assert.equal(rows2.find(x => x.room === 'r-agent')?.to_agent, 'Agent')
+    const reads = st.reqs.filter(q => q.action === 'room_read')
+    assert.equal(reads.at(-1)?.query.as_agent, 'Agent', '成員是節點~名字時帶 as_agent')
+    assert.ok(!(r1.stdout + r2.stdout + r1.stderr + r2.stderr).includes(FAKE_KEY))
+  } finally { await st.close(); fs.rmSync(d, { recursive: true, force: true }) }
+})
