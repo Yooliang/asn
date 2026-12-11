@@ -319,7 +319,7 @@ test('設備與帳號的清單頁底部沒有「關閉」鈕（左上有返回�
   assert.equal(/m-ops-cancel/.test(list), false)
   assert.doesNotMatch(list, /<asn-other-account-auto\b|type="checkbox"/, '帳號分頁最下面沒有開關了；要再放就得掛回 data-toast-anchor="foot"')
   assert.match(html, /<template #claude>\s*(<!--[\s\S]*?-->\s*)?<asn-other-account-auto\b/, '開關是進階設定 Claude 內頁的第一項，離底部的結果提示很遠')
-  assert.match(html.slice(0, from), /aria-label="返回" @click="back"/, '左上的返回要留著')
+  assert.match(html.slice(0, from), /<asn-phone-head chat back @back="back">/, '左上的返回要留著')
 })
 
 test('#2604 結構：data-toast-anchor 的名稱只准是 chat、list、sheet、foot（打錯字就沒有人找得到）', () => {

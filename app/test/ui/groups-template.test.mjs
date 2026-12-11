@@ -58,8 +58,9 @@ test('入口：手機群組分組永遠顯示並有建立／加入；電腦「�
   const m = read('ui', 'pages/m/m.html')
   // 手機：建立／加入在右上角「＋」選單；群組對話分組在各設備分組之前，沒有群組就整組不顯示（不放空提示列）
   assert.ok(m.indexOf('m-group m-rooms') < m.indexOf('v-for="g in groups"'), '群組對話排在設備分組之前')
-  const plus = m.slice(m.indexOf('m-plus-wrap'), m.indexOf('</header>', m.indexOf('m-plus-wrap')))
-  assert.match(plus, /pickPlus\('create'\)/); assert.match(plus, /pickPlus\('join'\)/); assert.match(plus, /pickPlus\('launch'\)/)
+  const plus = read('ui', 'parts/phone-frame.mjs')
+  assert.match(m, /<asn-phone-plus :open="plusOpen" @toggle="plusOpen = !plusOpen" @close="plusOpen = false" @pick="pickPlus">/)
+  assert.match(plus, /\$emit\('pick', 'create'\)/); assert.match(plus, /\$emit\('pick', 'join'\)/); assert.match(plus, /\$emit\('pick', 'launch'\)/)
   assert.match(plus, /建立群組/); assert.match(plus, /加入群組／貼邀請碼/); assert.match(plus, /開新夥伴/)
   assert.match(jsSource('ui/pages/m/m.js'), /pickPlus = op => \{[^}]*groupFlow\.openCreate\(\)[^}]*groupFlow\.openJoin\(\)[^}]*openLaunch\(''\)/)
   // 本人資訊列：第一行帳號名稱、第二行「狀態・設備名稱」
