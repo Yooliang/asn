@@ -53,17 +53,37 @@ test('#3186 震動：有外殼用外殼的，沒有用瀏覽器的，0 毫秒不
   assert.deepEqual(felt, [['shell', 60], ['web', 300]])
 })
 
-test('#3186 手機偏好整份重寫時，開機後改過的欄位要再寫回去', async () => {
+const brokenStore = save => ({
+  patch: async () => { throw Object.assign(new Error('設定檔內容無法合併'), { code: CODE_MERGE }) },
+  save,
+})
+
+test('#3186 手機偏好整份重寫完成後，開機後改過的欄位才再寫回去', async () => {
   const did = []
-  const store = {
-    patch: async () => { throw Object.assign(new Error('設定檔內容無法合併'), { code: CODE_MERGE }) },
-    save: async doc => did.push(['save', doc]),
-  }
+  const store = brokenStore(async doc => {
+    await new Promise(r => setTimeout(r, 5))
+    did.push(['save', doc])
+  })
   const save = phonePrefsSaver({ store, base: { skin: '開機時的值' }, resave: () => did.push(['resave']) })
   await save({ vibrateMsg: true })
-  assert.deepEqual(did[0], ['resave'])
-  assert.equal(did[1][0], 'save')
-  assert.deepEqual(did[1][1].mobilePrefs, { vibrateMsg: true })
+  assert.deepEqual(did.map(d => d[0]), ['save', 'resave'])
+  assert.deepEqual(did[0][1].mobilePrefs, { vibrateMsg: true })
+})
+
+test('#3186 手機偏好整份重寫失敗：記一行，不叫補寫', async () => {
+  const did = [], warned = []
+  const store = brokenStore(async () => { throw new Error('寫不進去') })
+  const save = phonePrefsSaver({ store, base: {}, resave: () => did.push('resave'), warn: (...a) => warned.push(a[0]) })
+  await save({ vibrateMsg: true })
+  assert.deepEqual(did, [])
+  assert.deepEqual(warned, ['手機偏好沒存起來'])
+})
+
+test('#3186 手機偏好一般存檔成功：不用補寫整份', async () => {
+  const did = []
+  const save = phonePrefsSaver({ store: { patch: async () => did.push('patch'), save: async () => did.push('save') }, base: {}, resave: () => did.push('resave') })
+  await save({ vibrateMsg: true })
+  assert.deepEqual(did, ['patch'])
 })
 
 test('#3186 手機不放電腦的提示音、不叫右下角通知；電腦照舊', () => {
