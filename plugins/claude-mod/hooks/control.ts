@@ -17,6 +17,22 @@ export type ControlRequest =
   | { kind: 'ignore' }
   | { kind: 'reject'; id: string; detail: string }
   | { kind: 'run'; id: string; op: 'rename' | 'model' | 'command'; command: string; args: string }
+  | { kind: 'submit'; id: string; text: string; wait: boolean; asUser: boolean }
+
+export const SUBMIT_MAX_BYTES = 8 * 1024
+
+export function cleanSubmitText(raw: string): string {
+  const unified = raw.replace(/\r\n/g, '\n').replace(/\r/g, '\n')
+  const cleaned = unified.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/g, '')
+  return cleaned.replace(/[\r\n]+$/, '')
+}
+
+export type SubmitOutcome = { drop?: string }
+
+export function submitDetail(wait: boolean, asUser: boolean, ms: number, r: SubmitOutcome | undefined): string {
+  const head = `submit ms=${ms} wait=${wait} asUser=${asUser}`
+  return typeof r?.drop === 'string' ? `${head} next=drop reason=${clip(r.drop.replace(/\s+/g, ' '), 100)}` : `${head} next=resolved`
+}
 
 export function validSessionId(sid: unknown): sid is string {
   return typeof sid === 'string' && SID_RE.test(sid)
@@ -39,9 +55,18 @@ export function parseControl(text: string, now: number): ControlRequest {
     return { kind: 'ignore' }
   }
   if (!o || typeof o !== 'object' || Array.isArray(o)) return { kind: 'ignore' }
-  const { id, op, arg, at, command, args } = o as Record<string, unknown>
+  const { id, op, arg, at, command, args, text: body, wait, asUser } = o as Record<string, unknown>
   if (typeof id !== 'string' || id === '' || [...id].length > 200) return { kind: 'ignore' }
   if (typeof at !== 'number' || !Number.isFinite(at) || now - at > CONTROL_MAX_AGE_MS) return { kind: 'ignore' }
+  if (op === 'submit') {
+    if (typeof body !== 'string') return { kind: 'reject', id, detail: '要送的文字必須是文字' }
+    if (wait !== undefined && typeof wait !== 'boolean') return { kind: 'reject', id, detail: 'wait 必須是布林值' }
+    if (asUser !== undefined && typeof asUser !== 'boolean') return { kind: 'reject', id, detail: 'asUser 必須是布林值' }
+    const t = cleanSubmitText(body)
+    if (t.trim() === '') return { kind: 'reject', id, detail: '要送的文字清理後是空的' }
+    if (new TextEncoder().encode(t).length > SUBMIT_MAX_BYTES) return { kind: 'reject', id, detail: `要送的文字太長（上限 ${SUBMIT_MAX_BYTES} 位元組）` }
+    return { kind: 'submit', id, text: t, wait: wait === true, asUser: asUser !== false }
+  }
   if (op === 'command') {
     // 從手機傳 / 指令：command 不含開頭斜線，args 可空（電腦端只轉本人簽章、以 / 開頭的信）
     if (typeof command !== 'string' || !COMMAND_RE.test(command)) return { kind: 'reject', id, detail: '指令名稱不合法（只收英數與 : _ -，上限 64 字，不含開頭斜線）' }
@@ -62,6 +87,7 @@ export function parseControl(text: string, now: number): ControlRequest {
 
 export type ControlIo = Io & {
   run: (command: string, args: string) => Promise<unknown>
+  submit: (text: string, opts: { wait: boolean; asUser: boolean }) => Promise<SubmitOutcome | undefined>
   now: () => number
 }
 
@@ -124,8 +150,21 @@ export function createControl(st: Writer) {
         await st.setControl(io, { id: req.id, ok: false, detail: req.detail })
         return
       }
+      if (req.kind === 'submit') {
+        const t0 = io.now()
+        let sub: ControlResult
+        try {
+          const r = await io.submit(req.text, { wait: req.wait, asUser: req.asUser })
+          sub = { id: req.id, ok: typeof r?.drop !== 'string', detail: submitDetail(req.wait, req.asUser, Math.max(0, io.now() - t0), r) }
+        } catch (err) {
+          sub = { id: req.id, ok: false, detail: clip(`submit ms=${Math.max(0, io.now() - t0)} wait=${req.wait} asUser=${req.asUser} next=error ${err instanceof Error ? err.message : String(err)}`) }
+        }
+        if (!(await stillWanted(io, req.id))) sub = { ...sub, detail: clip(`（${ABANDONED_NOTE}）${sub.detail}`) }
+        await st.setControl(io, sub)
+        return
+      }
       let result: ControlResult
-      const p = { id: req.id, command: req.command, args: req.args, abandoned: false }
+      const p ={ id: req.id, command: req.command, args: req.args, abandoned: false }
       pending = p
       try {
         const r = (await io.run(req.command, req.args)) as { text?: unknown } | undefined

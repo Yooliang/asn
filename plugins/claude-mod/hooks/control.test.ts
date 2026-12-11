@@ -7,7 +7,9 @@ const SID = 'sess-1'
 const NOW = 1_800_000_000_000
 type Doc = Record<string, unknown>
 
-const rig = (o: { control?: string | (() => string); sid?: string; runFails?: boolean; runText?: string; model?: string; usage?: unknown; now?: number } = {}) => {
+const rig = (o: { control?: string | (() => string); sid?: string; runFails?: boolean; runText?: string; model?: string; usage?: unknown; now?: number; step?: number; submitFails?: boolean; submitDrop?: string } = {}) => {
+  let ticks = 0
+  const submits: { text: string; wait: boolean; asUser: boolean }[] = []
   const writes: Doc[] = []
   const reads: string[] = []
   const runs: { command: string; args: string }[] = []
@@ -32,9 +34,14 @@ const rig = (o: { control?: string | (() => string); sid?: string; runFails?: bo
       if (o.runFails) throw new Error('boom')
       return { text: o.runText ?? '' }
     },
-    now: () => o.now ?? NOW,
+    submit: async (text: string, opts: { wait: boolean; asUser: boolean }) => {
+      submits.push({ text, ...opts })
+      if (o.submitFails) throw new Error('nope')
+      return o.submitDrop === undefined ? {} : { drop: o.submitDrop }
+    },
+    now: () => (o.now ?? NOW) + (o.step ?? 0) * ticks++,
   }
-  return { st, ctl, io, writes, reads, runs, last: () => writes[writes.length - 1] }
+  return { st, ctl, io, writes, reads, runs, submits, last: () => writes[writes.length - 1] }
 }
 const req = (extra: Doc = {}) => JSON.stringify({ id: 'r1', op: 'rename', arg: '新名字', at: NOW - 1000, ...extra })
 
@@ -275,4 +282,53 @@ test('gate 只管自己排的那一筆：使用者自己打的、別的指令、
   }
   await c.ctl.poll(c.io)
   expect(inner).toEqual([true, true, true, false])
+})
+
+const sub = (extra: Doc = {}) => JSON.stringify({ id: 's1', op: 'submit', text: '來信抬頭\n內文', at: NOW - 1000, ...extra })
+
+test('parseControl 認 submit：預設 wait=false、asUser=true，文字清理控制字元與結尾換行', () => {
+  expect(parseControl(sub(), NOW)).toEqual({ kind: 'submit', id: 's1', text: '來信抬頭\n內文', wait: false, asUser: true })
+  expect(parseControl(sub({ text: 'a\u001b[201~b\r\nc\u0007\r\n\n', wait: true, asUser: false }), NOW)).toEqual({ kind: 'submit', id: 's1', text: 'a[201~b\nc', wait: true, asUser: false })
+})
+
+test('parseControl 拒絕壞的 submit：空白、非文字、控制字元清完沒字、太長、旗標型別錯', () => {
+  const cases: Doc[] = [{ text: '' }, { text: '  \n ' }, { text: 5 }, { text: undefined }, { text: '\u001b\u0007' }, { text: 'x'.repeat(8193) }, { text: '字'.repeat(2731) }, { wait: 'yes' }, { asUser: 1 }]
+  for (const [i, c] of cases.entries()) {
+    const out = parseControl(sub({ id: `b${i}`, ...c }), NOW)
+    expect(out.kind).toBe('reject')
+    expect((out as { id: string }).id).toBe(`b${i}`)
+    expect((out as { detail: string }).detail).toMatch(/[\u4e00-\u9fff]/)
+  }
+  expect(parseControl(sub({ text: 'x'.repeat(8192) }), NOW).kind).toBe('submit')
+  expect(parseControl(sub({ at: NOW - CONTROL_MAX_AGE_MS - 1 }), NOW)).toEqual({ kind: 'ignore' })
+})
+
+test('submit 成功：交給 io.submit、寫回耗時與 next=resolved、不走 run、同 id 不重送', async () => {
+  const r = rig({ control: sub({ wait: true }), step: 37 })
+  await r.ctl.poll(r.io)
+  await r.ctl.poll(r.io)
+  expect(r.submits).toEqual([{ text: '來信抬頭\n內文', wait: true, asUser: true }])
+  expect(r.runs).toEqual([])
+  expect(r.writes.filter(w => w.control).length).toBe(1)
+  expect(r.last()).toMatchObject({ control: { id: 's1', ok: true, detail: 'submit ms=37 wait=true asUser=true next=resolved' } })
+})
+
+test('submit 被 drop：ok=false，detail 帶 reason', async () => {
+  const r = rig({ control: sub(), submitDrop: 'a  Stop\nstands' })
+  await r.ctl.poll(r.io)
+  expect(r.last()).toMatchObject({ control: { id: 's1', ok: false, detail: 'submit ms=0 wait=false asUser=true next=drop reason=a Stop stands' } })
+})
+
+test('submit 丟例外：ok=false，寫回 next=error', async () => {
+  const r = rig({ control: sub(), submitFails: true })
+  await r.ctl.poll(r.io)
+  expect(r.last()).toMatchObject({ control: { id: 's1', ok: false } })
+  expect(String((r.last().control as { detail: string }).detail)).toContain('next=error nope')
+})
+
+test('submit 壞輸入：回 ok=false、不呼叫 io.submit', async () => {
+  const r = rig({ control: sub({ text: '   ' }) })
+  await r.ctl.poll(r.io)
+  expect(r.submits).toEqual([])
+  expect(r.last()).toMatchObject({ control: { id: 's1', ok: false } })
 })

@@ -2,6 +2,7 @@ import type { Register } from 'claude-code'
 import { bashTargets, buildSendArgv, guardBash, isForwarded, planAutoReply, resolveCli, resolveMailbox, startNotice, trackFromText, unwrapDelivery, unwrapForwarded, type StopLike } from './lib'
 import { createTurns, MISSED_BODY, remindText, type Mail } from './turns'
 import { ABANDONED_NOTE, createControl, POLL_MS } from './control'
+import { createTrial } from './trial'
 import { agentsWithin, createStatus, questionDetail, questionPrompt } from './status'
 
 const TOOL = 'mcp__asn__asn_send'
@@ -13,6 +14,7 @@ export const register: Register = (on, options) => {
   let ctlTimer: { cancel: () => void } | undefined
   // 來信輪次自動回信（見 README「第三期」）：turn.start 記下來信、本輪寄過就標已回、turn.complete 才寄
   const turns = createTurns()
+  const trial = createTrial()
   let stopSeen: StopLike | undefined
   const cfg = () => ({ asnCliPath: str('asn_cli_path') })
   let mailboxSeen: string | undefined
@@ -41,6 +43,7 @@ export const register: Register = (on, options) => {
   }).catch(($, e, next) => next(e))
 
   on('prompt.submit', async ($, e, next) => {
+    trial.log({ path: async () => (await $.env.get('ASN_TRIAL_LOG')) || undefined, read: p => $.fs.read(p), write: (p, t) => $.fs.write(p, t), now: () => Date.now() }, 'prompt.submit', { origin: e.origin, turnId: e.turnId, text: e.text, tracked: trackFromText(e.text, e.turnId ?? '') !== undefined, command: e.command })
     const kind = e.origin?.kind
     const typed = e.command === undefined && (kind === 'composer' || kind === 'bridge')
     const entry = typed ? turns.submit(e.text, e.turnId, trackFromText(e.text, e.turnId ?? '')) : undefined
@@ -64,6 +67,7 @@ export const register: Register = (on, options) => {
         )
       : undefined
     const forwarded = queued ? unwrapForwarded(text, box) : undefined
+    trial.log({ path: async () => (await $.env.get('ASN_TRIAL_LOG')) || undefined, read: p => $.fs.read(p), write: (p, t) => $.fs.write(p, t), now: () => Date.now() }, 'session.append', { origin: (e as { origin?: unknown }).origin, turnId: (e as { turnId?: unknown }).turnId, text, tracked: (forwarded === undefined ? trackFromText(text, '') : trackFromText(forwarded, '')) !== undefined, door: e.door, rowKind, agentId: e.agentId })
     const note = turns.appended(text, queued, forwarded === undefined ? undefined : trackFromText(forwarded, ''))
     const last = blocks.map(b => b.type).lastIndexOf('text')
     if (!note || last < 0) return next(e)
@@ -79,7 +83,7 @@ export const register: Register = (on, options) => {
       ctlTimer = $.clock.every(POLL_MS, () => {
         // 心跳：狀態沒變也定時重寫 at 與上下文用量（忙碌每 30 秒、其餘每 5 分鐘，見 status.ts heartbeat），讓收發室不把閒置視窗當成沒外掛，也看得到忙碌中途長到幾 %
         void st.heartbeat({ home: async () => (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')), read: p => $.fs.read(p), write: (p, t) => $.fs.write(p, t), sid: () => $.session.id(), log: t => $.ui.log(t), root: $.plugin.root, model: () => $.session.model(), usage: () => $.session.usage() })
-        void ctl.poll({ home: async () => (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')), read: p => $.fs.read(p), write: (p, t) => $.fs.write(p, t), sid: () => $.session.id(), log: t => $.ui.log(t), root: $.plugin.root, model: () => $.session.model(), usage: () => $.session.usage(), run: (command, args) => $.command.run({ command, args }), now: () => Date.now() })
+        void ctl.poll({ home: async () => (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')), read: p => $.fs.read(p), write: (p, t) => $.fs.write(p, t), sid: () => $.session.id(), log: t => $.ui.log(t), root: $.plugin.root, model: () => $.session.model(), usage: () => $.session.usage(), run: (command, args) => $.command.run({ command, args }), submit: (text, o) => $.prompt.submit({ text, wait: o.wait, ...(o.asUser ? { asUser: true as const } : {}) }), now: () => Date.now() })
       })
     } catch (err) {
       $.ui.log(`asn 控制檔輪詢啟動失敗：${err instanceof Error ? err.message : String(err)}`)
@@ -148,7 +152,9 @@ export const register: Register = (on, options) => {
             t => $.ui.log(t),
           )
         : undefined
-      turns.start(e.turnId, e.text, trackFromText(unwrapDelivery(e.text, box), e.turnId))
+      const tr = trackFromText(unwrapDelivery(e.text, box), e.turnId)
+      trial.log({ path: async () => (await $.env.get('ASN_TRIAL_LOG')) || undefined, read: p => $.fs.read(p), write: (p, t) => $.fs.write(p, t), now: () => Date.now() }, 'turn.start', { origin: (e as { origin?: unknown }).origin, turnId: e.turnId, text: e.text, tracked: tr !== undefined, agentId: e.agentId })
+      turns.start(e.turnId, e.text, tr)
     }
     if (e.agentId === undefined) st.turnStart({ home: async () => (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')), read: p => $.fs.read(p), write: (p, t) => $.fs.write(p, t), sid: () => $.session.id(), log: t => $.ui.log(t), root: $.plugin.root, model: () => $.session.model(), usage: () => $.session.usage() }, e.turnId)
     return next(e)
