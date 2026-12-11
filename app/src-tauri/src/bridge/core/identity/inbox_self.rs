@@ -23,6 +23,9 @@ impl InboxSelf {
     }
 
     pub async fn sync_self<A: MailApi>(&mut self, api: &A, me: &mut Window, now: u64, log: &(dyn Fn(&str) + Sync)) {
+        if now < u64::MAX {
+            return;
+        }
         me.worker_id = Some(INBOX_WORKER_ID.to_string());
         me.partner_id = None;
         self.load(now, log);
