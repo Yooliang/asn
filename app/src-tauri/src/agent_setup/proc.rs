@@ -10,6 +10,8 @@ use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
+mod group;
+
 /// 一行輸出最多收這麼多字元（超過就截掉，免得被灌爆）
 const MAX_LINE_CHARS: usize = 4096;
 
@@ -85,15 +87,10 @@ pub struct RealSpawner {
 
 impl Spawner for RealSpawner {
     fn spawn(&self, exe: &Path, args: &[&str]) -> Result<Box<dyn LoginProc>, String> {
-        let mut child = Command::new(exe)
-            .no_window()
-            .args(args)
-            .envs(self.env.iter().copied())
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .map_err(|e| format!("無法啟動登入程序：{e}"))?;
+        let mut cmd = Command::new(exe);
+        cmd.no_window().args(args).envs(self.env.iter().copied()).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        group::lead_own_group(&mut cmd);
+        let mut child = cmd.spawn().map_err(|e| format!("無法啟動登入程序：{e}"))?;
         let (tx, rx) = channel::<String>();
         for pipe in [child.stdout.take().map(Pipe::Out), child.stderr.take().map(Pipe::Err)].into_iter().flatten() {
             let tx = tx.clone();
@@ -194,7 +191,7 @@ impl LoginProc for RealProc {
             return;
         }
         // 只結束自己啟動、記下編號的這一棵
-        let _ = Command::new("taskkill").no_window().args(["/PID", &self.pid.to_string(), "/T", "/F"]).output();
+        group::kill_tree_of(self.pid);
         let _ = self.child.kill();
         let _ = self.child.wait();
         self.finish();
@@ -273,6 +270,7 @@ pub(super) fn run_capture_opt(exe: &Path, args: &[&str], cwd: Option<&Path>, tim
         cmd.current_dir(dir);
     }
     cmd.stdin(Stdio::null()).stdout(if o.max_out.is_some() { Stdio::piped() } else { Stdio::null() }).stderr(Stdio::null());
+    group::lead_own_group(&mut cmd);
     let mut child = spawn_retrying_busy(&mut cmd).map_err(|e| format!("{}：{e}", o.spawn_fail))?;
     let pid = child.id();
     // 一開始就有人讀管線（只留 max_out 位元組，多的讀掉丟棄）：不等程序結束才讀，也不在結束後無限等讀完（#3234，做法在 launch/child_pipes.rs）
@@ -285,7 +283,7 @@ pub(super) fn run_capture_opt(exe: &Path, args: &[&str], cwd: Option<&Path>, tim
             Err(e) => return Err(format!("{}：{e}", o.wait_fail)),
         }
         if start.elapsed() >= timeout {
-            let _ = Command::new("taskkill").no_window().args(["/PID", &pid.to_string(), "/T", "/F"]).output();
+            group::kill_tree_of(pid);
             let _ = child.kill();
             let _ = child.wait();
             return Err(o.timed_out.to_string());
@@ -328,13 +326,14 @@ pub fn reap_stale_at(path: &Path, started_of: &dyn Fn(u32) -> Option<u64>, kill:
 
 /// 真的環境版：ASN 啟動時呼叫一次
 pub fn reap_stale(path: &Path) -> bool {
-    reap_stale_at(path, &crate::heartbeat::process_started_ms, &|pid| {
-        let _ = Command::new("taskkill").no_window().args(["/PID", &pid.to_string(), "/T", "/F"]).output();
-    })
+    reap_stale_at(path, &crate::heartbeat::process_started_ms, &group::kill_tree_of)
 }
 
 #[cfg(test)]
 mod hold_tests;
+
+#[cfg(all(test, unix))]
+mod group_tests;
 
 #[cfg(test)]
 mod tests;

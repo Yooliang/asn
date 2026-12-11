@@ -51,9 +51,9 @@ test('取指令只有一份迴圈（run_incoming）：電腦版與無視窗版�
   assert.match(headless, /run_incoming_gated\([^\n]*gate_of\(/, '無視窗版每一輪取之前要問 gate_of（每輪重讀遠端管理總開關）')
   // 閘只能在 gate_of 裡讀開關：外面先讀一次再包成 closure（啟動時快取），或寫死恆為真，都不行
   const gateBody = fnBody(headless, 'pub fn gate_of(')
-  assert.match(gateBody, /move \|\| \{\s*let on = remote_on\(/, 'gate_of 的 closure 裡每次呼叫都讀 remote_on')
-  assert.doesNotMatch(headless.replace(gateBody, ''), /let\s+[^=;]*=\s*(crate::)?(headless_acct::)?remote_on\(/, 'gate_of 以外不准先讀開關存起來')
-  assert.match(fnBody(headless, 'pub fn remote_on('), /read_settings\([^)]*\)\.allow_remote_launch/, '總開關讀 bridge 設定的 allow_remote_launch（預設關）')
+  assert.match(gateBody, /move \|\| \{\s*let on = crate::bridge::remote_management_on\(/, 'gate_of 的 closure 裡每次呼叫都讀 remote_management_on')
+  assert.doesNotMatch(headless.replace(gateBody, ''), /let\s+[^=;]*=\s*(crate::)?(bridge::)?remote_management_on\(/, 'gate_of 以外不准先讀開關存起來')
+  assert.match(code('bridge/mod.rs'), /pub fn remote_management_on\([^)]*\) -> bool \{\s*read_settings\([^)]*\)\.allow_remote_launch/, '總開關讀 bridge 設定的 allow_remote_launch（預設關）')
   assert.match(headless, /gather\([^\n]*claude_accounts::local_list\)/, '帳號回報要放帳號庫的清單，不是只放登入中的')
   assert.doesNotMatch(code('accounts/headless_acct.rs'), /\btake_incoming\(|\bapply_with\(|\bgive_up_unread/, '無視窗版不自己另寫取指令或放行')
   // 反向：呼叫端不准用 incoming_round 加自己的 sleep 另寫一圈迴圈（同時留著 run_incoming 也不行）
