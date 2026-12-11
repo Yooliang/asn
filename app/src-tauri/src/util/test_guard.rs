@@ -91,6 +91,10 @@ pub fn assert_not_real(p: &Path, what: &str) {
 }
 
 #[cfg(test)]
+#[path = "hook_guard_tests.rs"]
+mod hook_guard_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -164,7 +168,15 @@ mod tests {
         })
     }
 
-    fn rs_files(dir: &Path, out: &mut Vec<PathBuf>) {
+    pub(super) fn strip_vis(s: &str) -> &str {
+        let Some(r) = s.strip_prefix("pub") else { return s };
+        if let Some(r) = r.strip_prefix('(') {
+            return r.split_once(')').map_or(s, |(_, after)| after.trim_start());
+        }
+        if r.starts_with(char::is_whitespace) { r.trim_start() } else { s }
+    }
+
+    pub(super) fn rs_files(dir: &Path, out: &mut Vec<PathBuf>) {
         let Ok(rd) = std::fs::read_dir(dir) else { return };
         for e in rd.flatten() {
             let p = e.path();
@@ -178,7 +190,7 @@ mod tests {
 
     /// 用 `#[cfg(test)] mod x;` 宣告的測試模組檔（相對路徑，用 / 分隔）：宣告在 a/b.rs 就是 a/b/x.rs 或 a/b/x/mod.rs；
     /// 宣告在 mod.rs／lib.rs／main.rs 就是同一層的 x.rs 或 x/mod.rs
-    fn declared_test_mods(files: &[(String, String)]) -> std::collections::BTreeSet<String> {
+    pub(super) fn declared_test_mods(files: &[(String, String)]) -> std::collections::BTreeSet<String> {
         let mut out = std::collections::BTreeSet::new();
         for (rel, text) in files {
             let t = text.replace("\r\n", "\n");
@@ -188,7 +200,7 @@ mod tests {
                     continue;
                 }
                 let Some(n) = lines.get(i + 1).map(|n| n.trim()) else { continue };
-                let decl = n.strip_prefix("pub ").unwrap_or(n);
+                let decl = strip_vis(n);
                 let Some(name) = decl.strip_prefix("mod ").and_then(|r| r.strip_suffix(';')).map(str::trim) else { continue };
                 let (dir, file) = rel.rsplit_once('/').unwrap_or(("", rel.as_str()));
                 let stem = file.trim_end_matches(".rs");
@@ -224,7 +236,7 @@ mod tests {
     }
 
     /// 從 `from` 之後第一個 `{` 起，找到配對的 `}`，回它後面的位置。略過字串、原始字串、字元與註解裡的括號
-    fn block_end(t: &str, from: usize) -> Option<usize> {
+    pub(super) fn block_end(t: &str, from: usize) -> Option<usize> {
         let b = t.as_bytes();
         let mut i = from + t[from..].find('{')?;
         let mut depth = 0i32;
@@ -303,93 +315,6 @@ mod tests {
         let a = mux_base();
         assert!(a.starts_with(own_dir()));
         assert!(own_dir().ends_with(format!("asn-tm-{}", std::process::id())));
-    }
-
-    // ---- 測試鉤子登記：src 底下所有 .rs 裡 `#[cfg(test)]` 緊接 `thread_local!` 宣告的值，一律要在這裡登記並寫理由 ----
-    // 這些寫法還沒納入，見 #2467：`#[cfg(test)]` 掛在外層 mod 上的鉤子（例如 quota_readers.rs 的 fake::STORE、
-    // acp_worker.rs 的 test_hooks 模組），以及 struct 的 `#[cfg(test)]` 欄位
-
-    /// 鉤子的性質。「記錄」只數次數、記東西給測試看；「注入」只取代某個外部輸入（查到的狀態、環境變數名、失敗）的回傳值。
-    /// 兩種都不准改正式版自己的分支條件：正式版的判斷照舊跑，鉤子只換它讀到的值或旁邊記一筆
-    #[derive(PartialEq, Debug)]
-    enum Hook {
-        Record,
-        Inject,
-    }
-
-    /// 鉤子清單：(檔案結尾, 變數名, 性質, 理由)
-    const HOOKS: &[(&str, &str, Hook, &str)] = &[
-        ("src/launch/local/headless_open.rs", "TEST_HOST", Hook::Inject, "只取代 host() 拿到的終端服務（測試沒有全域服務）；開不開得成、走哪條路照正式版（#2863）"),
-        ("src/launch/local/headless_open.rs", "TEST_ENV", Hook::Inject, "只給 env_off() 開關環境變數的值（不改程序環境）；點名哪個變數、要不要擋照正式版（#2937 一審）"),
-        ("src/launch/term_reclaim.rs", "KICKS", Hook::Record, "只在 kick_retry 裡加一，數「叫了幾次背景重試」；不影響是否要叫（#2424 B）"),
-        ("src/launch/term.rs", "TEST_TERM_STATE", Hook::Inject, "只取代 partner_term_state_of 查到的終端狀態；詳情後面怎麼判斷、怎麼顯示照正式版走（#2424 C）"),
-        ("src/launch/term.rs", "TEST_TERM_PID", Hook::Inject, "只決定「拿哪個程序問才查得到」：程序對不上就給 Gone，對上就給 TEST_TERM_STATE 指定的狀態；詳情後面照正式版走（#2479）"),
-        ("src/agent_setup/login.rs", "WIPES", Hook::Record, "只在 wipe() 開頭加一，之後照舊清零；沒有任何判斷讀它（#2435）"),
-        ("src/launch/term.rs", "TEST_NONCE", Hook::Inject, "只取代 new_nonce() 的亂數；呼叫端照正式版走（#2435）"),
-        ("src/launch/term.rs", "TEST_LOG", Hook::Record, "只在 env_log 開頭把那一行存起來給測試看「原文有沒有進 ui.log」；env_log 後面照舊寫 log，沒有任何判斷讀它（#2485）"),
-        ("src/launch/term.rs", "TEST_REGISTRY_NAMES", Hook::Inject, "只取代 registry_env_names() 讀登錄檔的結果；後面的邏輯照正式版（#2435）"),
-        ("src/launch/wezterm.rs", "OBSERVE_TICKS", Hook::Inject, "只取代「GUI 通訊檔出現後要再核對幾次」這個次數，迴圈內的判斷照正式版；測試預設 0＝測試裡預設不跑觀察迴圈，要驗觀察的測試自己設次數（#2435）"),
-        ("src/settings/migrate.rs", "FAIL_RENAME", Hook::Inject, "只取代 do_rename() 裡 std::fs::rename 的結果；改名失敗後的處理照正式版（#2435）"),
-        ("src/settings/migrate.rs", "FAIL_COPY", Hook::Inject, "只取代 do_copy() 裡 std::fs::copy 的結果（#2435）"),
-        ("src/settings/mod.rs", "TEST_ROOTS", Hook::Inject, "只取代 roots() 的資料夾根（#2435）"),
-        ("src/settings/mod.rs", "FAIL_WRITE", Hook::Inject, "只取代 put_text 裡 atomic::write 的結果，錯誤轉白話照正式版（#2435）"),
-        ("src/settings/mod.rs", "PEEK_LOGS", Hook::Record, "在 peek_log 通過節流判斷之後才加一，節流不看它（#2435）"),
-        ("src/settings/mod.rs", "PEEK_CLOCK_SKEW", Hook::Inject, "只取代 peek_now() 的「現在」，60 秒節流判斷照正式版（#2435）"),
-        ("src/device/secret_file.rs", "HOLD_HOOK", Hook::Record, "只在 drop_stale_plain 放進記憶體之後、放鎖之前呼叫測試掛的檢查，讓測試在這個時間點看記憶體、叫另一條執行緒來搶鎖；沒有回傳值，正式版的條件與順序都不讀它（#2611）"),
-        ("src/vendors/claude/claude_accounts/store.rs", "TEST_HOME", Hook::Inject, "只取代 claude_home() 的家目錄（只換目前執行緒）；之後讀哪些資料夾、擋不擋照正式版（#3061）"),
-        ("src/launch/codex_open.rs", "TEST_ENV", Hook::Inject, "只取代 open_env() 拿到的環境（只換目前執行緒），讓測試把 Codex 的設定目錄指到暫存資料夾；開不開、帶什麼參數照正式版（#3128 跟進）"),
-    ];
-
-    /// 檔案文字裡每個 `#[cfg(test)]` 緊接 `thread_local!` 區塊宣告的變數名
-    fn hook_statics(text: &str) -> Vec<String> {
-        let t = text.replace("\r\n", "\n");
-        let lines: Vec<&str> = t.split('\n').collect();
-        let (mut out, mut off) = (Vec::new(), 0);
-        for (i, l) in lines.iter().enumerate() {
-            if l.trim() == "#[cfg(test)]" && lines.get(i + 1).is_some_and(|n| n.trim_start().starts_with("thread_local!")) {
-                let end = block_end(&t, off + l.len() + 1).unwrap_or(t.len());
-                // `'static` 生命週期不算宣告
-                for (j, _) in t[off..end].match_indices("static ").filter(|(j, _)| !t[..off + j].ends_with('\'')) {
-                    let name: String = t[off + j + 7..end].chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
-                    out.push(name);
-                }
-            }
-            off += l.len() + 1;
-        }
-        out
-    }
-
-    #[test]
-    fn 鉤子清單_抓得到宣告的變數名() {
-        let src = "#[cfg(test)]\nthread_local! {\n    pub(crate) static A_1: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };\n    static B: u8 = 0;\n}\nthread_local! {\n    static NOT_TEST: u8 = 0;\n}\n";
-        assert_eq!(hook_statics(src), vec!["A_1".to_string(), "B".to_string()]);
-    }
-
-    #[test]
-    fn 測試鉤子要登記_只准記錄或注入值() {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-        let mut files = Vec::new();
-        rs_files(&root.join("src"), &mut files);
-        let texts: Vec<(String, String)> = files
-            .iter()
-            .filter_map(|f| Some((f.strip_prefix(root).ok()?.to_string_lossy().replace('\\', "/"), std::fs::read_to_string(f).ok()?)))
-            .collect();
-        let (mut bad, mut used) = (Vec::new(), std::collections::BTreeSet::new());
-        for (rel, text) in &texts {
-            // 整個 src 都掃：每個找到的鉤子都要用「檔案結尾＋變數名」登記（claude_quota.rs 的正式 static KICKS 不是鉤子，不會被抓）
-            for var in hook_statics(text) {
-                match HOOKS.iter().position(|(p, v, _, _)| rel.ends_with(p) && *v == var) {
-                    Some(i) => {
-                        used.insert(i);
-                    }
-                    None => bad.push(format!("{rel}：測試鉤子 {var} 沒登記")),
-                }
-            }
-        }
-        assert!(bad.is_empty(), "正式版原始碼裡的 #[cfg(test)] 鉤子要到 HOOKS 登記，寫明是記錄還是注入、為什麼不改正式版的分支條件：\n{}", bad.join("\n"));
-        let stale: Vec<_> = (0..HOOKS.len()).filter(|i| !used.contains(i)).map(|i| (HOOKS[i].0, HOOKS[i].1)).collect();
-        assert!(stale.is_empty(), "鉤子清單有用不到的項目，請刪掉：{stale:?}");
-        assert!(HOOKS.iter().all(|(_, _, k, why)| !why.is_empty() && matches!(k, Hook::Record | Hook::Inject)));
     }
 
     #[test]
