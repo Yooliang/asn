@@ -12,6 +12,7 @@ const NOW: u64 = 1_800_000_000_000;
 struct Probe {
     published: Cell<u32>,
     publish_ok: bool,
+    name: Result<Option<String>, String>,
 }
 
 fn run(dir: &Path, cmd: PairCmd, partner: bool, probe: &Probe, owner: Option<u32>) -> Result<String, String> {
@@ -21,11 +22,12 @@ fn run(dir: &Path, cmd: PairCmd, partner: bool, probe: &Probe, owner: Option<u32
     };
     let owner_of = move |_: &Path| owner;
     let load = |d: &Path| device_id::load_or_create(d, &crate::auth::PlainFile);
-    execute(cmd, &Setup { dir, node: "NODE1", now_ms: NOW, partner_window: partner, service_uid: 1000, owner_of: &owner_of, publish: &publish, load_key: &load })
+    let name = || probe.name.clone();
+    execute(cmd, &Setup { dir, node: "NODE1", now_ms: NOW, partner_window: partner, service_uid: 1000, owner_of: &owner_of, publish: &publish, device_name: &name, load_key: &load })
 }
 
 fn probe() -> Probe {
-    Probe { published: Cell::new(0), publish_ok: true }
+    Probe { published: Cell::new(0), publish_ok: true, name: Ok(Some("書房電腦".to_string())) }
 }
 
 fn managed() -> tempfile::TempDir {
@@ -99,7 +101,7 @@ fn 配對成功_印指紋與四組配對碼_紀錄權限_上傳一次_記錄不�
 #[test]
 fn 上傳公鑰失敗_不產碼_講白話() {
     let d = managed();
-    let p = Probe { published: Cell::new(0), publish_ok: false };
+    let p = Probe { published: Cell::new(0), publish_ok: false, name: Ok(None) };
     let e = run(d.path(), PairCmd::Pair, false, &p, None).unwrap_err();
     assert!(e.contains("沒有上傳成功") && !e.contains("down"), "{e}");
     assert!(!d.path().join(record::FILE).exists());
@@ -122,8 +124,50 @@ fn 再執行一次_換新碼_舊碼作廢() {
 fn 指紋命令_唯讀_沒有金鑰不會建() {
     let d = tempfile::tempdir().unwrap();
     let e = run(d.path(), PairCmd::Fingerprint, false, &probe(), None).unwrap_err();
-    assert!(e.contains("還沒有設備金鑰"), "{e}");
+    assert_eq!(e, NO_KEY);
+    assert!(!device_id::live::key_exists(d.path()), "指紋命令不建金鑰");
+    assert!(std::fs::read_dir(d.path()).unwrap().next().is_none(), "什麼檔案都沒有多出來");
+}
+
+#[test]
+fn 沒有金鑰時_配對命令會建金鑰_句子照實說() {
+    let d = managed();
     assert!(!device_id::live::key_exists(d.path()));
+    let out = run(d.path(), PairCmd::Pair, false, &probe(), None).unwrap();
+    assert!(device_id::live::key_exists(d.path()), "配對命令第一次執行會產生金鑰");
+    let key = device_id::load_or_create(d.path(), &crate::auth::PlainFile).unwrap();
+    assert!(out.contains(&device_id::fp_grouped(&key.public_b64())));
+    assert!(NO_KEY.contains("remote pair") && NO_KEY.contains("產生") && NO_KEY.contains("不會產生"), "{NO_KEY}");
+    assert!(!NO_KEY.contains("再用"), "不再叫人先配對、再回頭用指紋命令查看：配對時已經印了指紋");
+}
+
+#[test]
+fn 配對命令印設備名_就是後台名單登記的名字() {
+    let d = managed();
+    let out = run(d.path(), PairCmd::Pair, false, &probe(), None).unwrap();
+    let lines: Vec<&str> = out.lines().collect();
+    assert_eq!(lines[0], "這台：節點代號 NODE1");
+    assert_eq!(lines[1], "設備名：書房電腦");
+    assert!(lines[2].starts_with("指紋："), "{out}");
+}
+
+#[test]
+fn 後台沒登記名字_印手機會顯示的辨認線索() {
+    let d = managed();
+    let p = Probe { published: Cell::new(0), publish_ok: true, name: Ok(None) };
+    let out = run(d.path(), PairCmd::Pair, false, &p, None).unwrap();
+    assert!(out.contains(&format!("設備名：後台沒有登記名字，手機上會顯示「{}」", device_id::unnamed_clue("NODE1", false))), "{out}");
+}
+
+#[test]
+fn 查設備名失敗_畫面講白話_原文只進記錄_配對照常() {
+    let d = managed();
+    let p = Probe { published: Cell::new(0), publish_ok: true, name: Err("EPERM-POISON-123 timeout".to_string()) };
+    let out = run(d.path(), PairCmd::Pair, false, &p, None).unwrap();
+    assert!(out.contains(&format!("設備名：{NAME_LOOKUP_FAILED}")) && out.contains("節點代號 NODE1") && out.contains("配對碼："), "{out}");
+    assert!(!out.contains("POISON"), "{out}");
+    let log = std::fs::read_to_string(d.path().join("bridge.log")).unwrap();
+    assert!(log.contains("EPERM-POISON-123"), "{log}");
 }
 
 #[test]

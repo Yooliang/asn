@@ -7,8 +7,9 @@ pub const REQ_V2: &str = "asn-device-login-req-v2";
 pub const VENDOR: &str = "claude";
 pub const NEED_PAIR: &str = "配對碼不對或已失效。請到那台再執行一次 asn-bridge remote pair 取新的配對碼";
 pub const OLD_KEY: &str = "那台記得的是舊的金鑰，請到那台重新配對（asn-bridge remote pair）";
-pub const BAD_FORMAT: &str = "要求的格式不對，那台沒有開始授權";
-pub const BAD_SIGNATURE: &str = "要求的簽章驗不過，那台沒有開始授權";
+pub const BAD_FORMAT: &str = "要求的格式不對，那台沒有開始授權。請按重來；一直不行，請把手機和那台的 ASN 都更新到最新版";
+pub const NOT_FOR_ME: &str = "這個要求不是給這台的，那台沒有開始授權。請確認選對了設備，再按重來";
+pub const BAD_SIGNATURE: &str = "要求的簽章驗不過，那台沒有開始授權。請按重來；一直不行，請到那台執行 asn-bridge remote pair 重新配對";
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Trust {
@@ -80,7 +81,7 @@ fn parse(payload: &str, me: &str, p_node: &str, rid: &str, now: i64) -> Result<P
         return Err(bad("vendor"));
     }
     if req.t_node != me {
-        return Err(deny("這個要求不是給這台的，那台沒有開始授權", "t_node mismatch"));
+        return Err(deny(NOT_FOR_ME, "t_node mismatch"));
     }
     if req.p_node != p_node || req.rid != rid {
         return Err(bad("backend fields differ from payload"));
@@ -113,7 +114,7 @@ pub fn evaluate(me: &Me, ask: &Ask, known: &KnownPeers, live_code: Option<&str>,
     let key_differs = |p: &device_id::KnownPeer| ask.backend_pub.is_some_and(|k| k != p.sign_pub);
     if let Some(p) = peer.filter(|p| p.paired_at.is_some() && !key_differs(p)) {
         if !device_id::verify(&p.sign_pub, ask.payload.as_bytes(), ask.sig) {
-            return Err(counted(BAD_SIGNATURE, "known phone signature failed"));
+            return Err(deny(BAD_SIGNATURE, "known phone signature failed"));
         }
         return Ok(Approved { req, trust: Trust::Known });
     }

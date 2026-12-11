@@ -105,7 +105,7 @@ fn 已配對的手機_只驗簽章與編號期限_不需要碼() {
     let mut bad = build(&w, now, None);
     bad.sig = w.phone_key.sign_b64(b"x");
     let d = eval(&w, &bad, &known, None, Some(&w.phone_pub()), now).unwrap_err();
-    assert_eq!((d.text, d.counts), (BAD_SIGNATURE, true));
+    assert_eq!((d.text, d.counts), (BAD_SIGNATURE, false), "已配對手機的簽章失敗不吃配對碼的次數");
 }
 
 #[test]

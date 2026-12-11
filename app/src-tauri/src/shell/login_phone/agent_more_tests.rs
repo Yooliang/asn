@@ -101,7 +101,7 @@ async fn 結束後輪詢登入狀態_第三次才好也算成功_五次都沒好
     let (_, ask) = rig.request(None);
     rig.agent.handle(ask).await;
     let (ok, text) = rig.last_result();
-    assert!(!ok && text.contains("確認不到已登入"), "{text}");
+    assert!(!ok && text == super::words::NOT_CONFIRMED_TEXT, "{text}");
     assert_eq!(rig.fake.read("status_n").trim(), "5", "最多五次");
 }
 
@@ -145,7 +145,8 @@ async fn 開起來的不是檢查過的_整組殺掉_白話錯誤_沒有送網�
     rig.pair_phone();
     let (_, ask) = rig.request(None);
     rig.agent.handle(ask).await;
-    assert_eq!(rig.last_result(), (false, EXE_SWAPPED.to_string()));
+    assert_eq!(rig.last_result(), (false, super::words::EXE_SWAPPED_TEXT.to_string()));
+    assert!(rig.log().contains(EXE_SWAPPED), "原文進記錄");
     assert_eq!(rig.relay_srv.count("asn_setup_code_put") + rig.relay_srv.count("secret_request"), 0);
     assert!(!rig.work.join(super::agent::PID_FILE).exists());
 }
@@ -219,4 +220,30 @@ async fn 橋重啟時_上次留下的授權程序整組收掉_記錄一行() {
     assert!(!alive("31341.5"));
     assert!(!rig.work.join(super::agent::PID_FILE).exists());
     assert!(rig.log().contains("reaped a leftover"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn 授權碼被拒_走完整條路徑_手機只拿到固定句子_原文進記錄() {
+    let rig = Rig::new();
+    rig.pair_phone();
+    *rig.relay_srv.script.answer.lock().unwrap() = Some("WRONG-CODE-EPERM-POISON-123".to_string());
+    let (_, ask) = rig.request(None);
+    rig.agent.handle(ask).await;
+    let (ok, detail) = rig.last_result();
+    assert!(!ok);
+    assert_eq!(detail, super::words::CODE_REJECTED_TEXT);
+    assert!(!detail.contains("登入") && !detail.contains("結束碼"), "{detail}");
+    assert!(!rig.log().contains("WRONG-CODE-EPERM-POISON-123"), "授權碼不進記錄");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn 腳本式安裝_不開程序_固定句子回手機() {
+    let rig = Rig::with(|c| c.refuse_script = true);
+    rig.pair_phone();
+    let (_, ask) = rig.request(None);
+    rig.agent.handle(ask).await;
+    assert_eq!(rig.last_result(), (false, binary::SCRIPT_INSTALL.to_string()));
+    assert_eq!(rig.fake.spawns(), 0);
+    assert!(rig.log().contains("script-style"));
+    assert!(!rig.log().contains("claude binary refused: /proc"));
 }

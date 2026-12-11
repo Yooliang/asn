@@ -1,5 +1,6 @@
 use super::record::*;
 use crate::device_relay::pair;
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 
 const NOW: u64 = 1_800_000_000_000;
@@ -21,6 +22,7 @@ fn 發出的碼_十六字元_檔案只有本人能讀_十分鐘有效() {
     let (code, exp) = issue(d.path(), NOW).unwrap();
     assert_eq!(code.len(), 16);
     assert_eq!(exp, NOW + 10 * 60 * 1000);
+    #[cfg(unix)]
     assert_eq!(std::fs::metadata(file(&d)).unwrap().permissions().mode() & 0o777, 0o600);
     assert_eq!(live_code(&d, NOW + 1).as_deref(), Some(code.as_str()));
     assert_eq!(live_code(&d, exp - 1).as_deref(), Some(code.as_str()));

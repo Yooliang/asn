@@ -1,6 +1,7 @@
+use super::words;
 use crate::agent_setup::claude_login::{CaptureRunner, ClaudeLogin};
 use crate::agent_setup::login::{run_login_with, Ask, Limits, LoginEngine, Outcome, Phone, Secret};
-use crate::agent_setup::proc::{run_capture_env, PartnerSpawner};
+use crate::agent_setup::proc::{run_capture_env, PartnerSpawner, Spawner};
 use crate::bridge::core::BridgeLog;
 use crate::claude_login::Login;
 use crate::device_id::DeviceKey;
@@ -20,10 +21,10 @@ pub const DECLINED_TEXT: &str = "你在手機上取消了授權";
 pub const CANCELLED_TEXT: &str = "授權已取消";
 pub const TOO_LONG_TEXT: &str = "那台產生的授權頁太長，沒辦法傳到手機，請到那台自己授權";
 pub const NOT_BOUND_TEXT: &str = "那台還沒綁定帳號，請先在那台執行 asn-bridge login";
-pub const SEND_FAILED_TEXT: &str = "無法把授權請求送到你的手機（網路或後台的問題）";
+pub const SEND_FAILED_TEXT: &str = "無法把授權請求送到你的手機（網路或後台的問題），請稍後按重來";
 pub const GONE_TEXT: &str = "這個授權要求已經過期或被取代了，請在手機重新發起";
-pub const WRONG_HOME_TEXT: &str = "授權到了別的家目錄，那台的夥伴還是沒有登入。請到那台檢查 Claude 的設定資料夾";
-pub const DONE_TEXT: &str = "授權完成，那台的 Claude 已登入";
+pub const WRONG_HOME_TEXT: &str = "授權到了別的資料夾，那台的夥伴還是沒有授權。請到那台檢查 Claude 的設定資料夾";
+pub const DONE_TEXT: &str = "授權完成，那台的 Claude 可以用了";
 const CODE_AGAIN: &str = "授權碼沒有貼完整：請回授權頁把授權碼整串重新複製（中間的 # 也要），再貼一次";
 
 pub fn purpose_for(short_id: &str, again: bool) -> String {
@@ -88,10 +89,10 @@ impl RelayPhone {
         opts.poll = self.poll;
         match crate::rt::block_on(request_secret(self.relay.as_ref(), &opts, &mut |_| {})) {
             Ok(bytes) => {
-                let Ok(text) = std::str::from_utf8(&bytes) else { return Ask::Failed("手機傳回的授權碼不是文字".to_string()) };
+                let Ok(text) = std::str::from_utf8(&bytes) else { return Ask::Failed(words::CODE_NOT_TEXT.to_string()) };
                 let text = text.trim();
                 if text.is_empty() || text.chars().any(|c| c.is_control()) {
-                    return Ask::Failed("手機傳回的授權碼是空的或含有控制字元".to_string());
+                    return Ask::Failed(words::CODE_BAD_TEXT.to_string());
                 }
                 Ask::Code(Secret::new(text.to_string()))
             }
@@ -103,7 +104,7 @@ impl RelayPhone {
                 self.log.line(&format!("login-phone: phone request failed: {}", crate::err_code::strip_code(&e)));
                 Ask::Failed(SEND_FAILED_TEXT.to_string())
             }
-            Err(Failure::DecryptFailed) => Ask::Failed("收到的授權碼解不開，已丟棄".to_string()),
+            Err(Failure::DecryptFailed) => Ask::Failed(words::CODE_UNREADABLE_TEXT.to_string()),
         }
     }
 }
@@ -201,7 +202,7 @@ pub fn report_of(outcome: &Outcome) -> (bool, String) {
         Outcome::Declined => (false, DECLINED_TEXT.to_string()),
         Outcome::TimedOut => (false, TIMED_OUT_TEXT.to_string()),
         Outcome::Cancelled => (false, CANCELLED_TEXT.to_string()),
-        Outcome::Failed(e) => (false, e.clone()),
+        Outcome::Failed(e) => (false, words::for_failure(e).to_string()),
     }
 }
 
@@ -214,15 +215,22 @@ pub struct Plan {
     pub log: Arc<BridgeLog>,
 }
 
+pub fn run_with(busy: &std::sync::atomic::AtomicBool, engine: &dyn LoginEngine, spawner: &dyn Spawner, phone: &dyn Phone, limits: &Limits, log: &BridgeLog) -> (bool, String) {
+    let outcome = run_login_with(busy, engine, spawner, phone, limits, &|step| log.line(&format!("login-phone: step {step:?}")));
+    log.line(&format!("login-phone: outcome {}", outcome_tag(&outcome)));
+    if let Outcome::Failed(original) = &outcome {
+        log.line(&format!("login-phone: failure original: {original}"));
+    }
+    report_of(&outcome)
+}
+
 pub async fn run(plan: Plan) -> (bool, String) {
     let joined = tokio::task::spawn_blocking(move || {
         let Plan { busy, engine, spawner, phone, limits, log } = plan;
-        let outcome = run_login_with(&busy, &engine, &spawner, &phone, &limits, &|step| log.line(&format!("login-phone: step {step:?}")));
-        log.line(&format!("login-phone: outcome {}", outcome_tag(&outcome)));
-        report_of(&outcome)
+        run_with(&busy, &engine, &spawner, &phone, &limits, &log)
     })
     .await;
-    joined.unwrap_or((false, "授權中途中斷，請按重來".to_string()))
+    joined.unwrap_or((false, words::INTERRUPTED_TEXT.to_string()))
 }
 
 fn outcome_tag(o: &Outcome) -> &'static str {

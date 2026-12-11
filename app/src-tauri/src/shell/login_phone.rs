@@ -10,6 +10,8 @@ pub mod record;
 pub mod run;
 #[path = "login_phone/verify.rs"]
 pub mod verify;
+#[path = "login_phone/words.rs"]
+pub mod words;
 
 pub use agent::Agent;
 
@@ -49,3 +51,6 @@ mod gate_tests;
 #[cfg(all(test, unix))]
 #[path = "login_phone/guard_tests.rs"]
 mod guard_tests;
+#[cfg(all(test, unix))]
+#[path = "login_phone/words_tests.rs"]
+mod words_tests;

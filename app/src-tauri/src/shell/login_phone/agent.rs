@@ -20,8 +20,11 @@ pub const GATE_ON_LINE: &str = "login-phone: remote management on, phone authori
 pub const GATE_OFF_LINE: &str = "login-phone: remote management off, phone authorization not accepted";
 pub const NOT_MANAGED_TEXT: &str = "那台沒有開遠端管理，請到那台執行 asn-bridge remote on";
 pub const NO_KEY_TEXT: &str = "那台還沒有設備金鑰，請到那台執行 asn-bridge remote pair";
-pub const REPLAYED_TEXT: &str = "這個要求已經處理過了";
-pub const STORE_FAILED_TEXT: &str = "那台讀不到或記不下處理紀錄，沒有開始授權";
+pub const REPLAYED_TEXT: &str = "這個要求已經處理過了，請在手機按重來";
+pub const STORE_FAILED_TEXT: &str = "那台讀不到或記不下處理紀錄，沒有開始授權。請到那台檢查 ASN 資料夾的權限和剩餘空間，再按重來";
+pub const KEY_UNREADABLE_TEXT: &str = "那台讀不到設備金鑰，沒有開始授權。請到那台檢查 ASN 資料夾的權限，再按重來";
+pub const KNOWN_UNREADABLE_TEXT: &str = "那台讀不到認得的設備紀錄，沒有開始授權。請到那台檢查 ASN 資料夾的權限，再按重來";
+pub const REMEMBER_FAILED_TEXT: &str = "那台記不下這支手機，沒有開始授權。請到那台檢查 ASN 資料夾的權限和剩餘空間，再按重來";
 const TOTAL_MAX_SECS: i64 = 600;
 
 pub struct Config {
@@ -32,6 +35,11 @@ pub struct Config {
     pub euid: u32,
     pub owner_of: fn(&std::fs::Metadata) -> u32,
     pub floor: PathBuf,
+    pub gid: u32,
+    pub group_of: fn(&std::fs::Metadata) -> u32,
+    pub user: String,
+    pub group_file: PathBuf,
+    pub refuse_script: bool,
     pub load_key: fn(&std::path::Path) -> Result<device_id::DeviceKey, String>,
     pub expect_exe: Option<PathBuf>,
     pub poll: Duration,
@@ -54,6 +62,11 @@ impl Config {
             euid: binary::service_uid(),
             owner_of: binary::real_owner,
             floor: PathBuf::from("/"),
+            gid: binary::service_gid(),
+            group_of: binary::real_group,
+            user: binary::service_name(binary::service_uid()),
+            group_file: PathBuf::from("/etc/group"),
+            refuse_script: true,
             load_key: device_id::live::key,
             expect_exe: None,
             poll: Duration::from_secs(2),
@@ -161,11 +174,11 @@ impl Agent {
         let key_dir = dir.clone();
         let key = tokio::task::spawn_blocking(move || load(&key_dir)).await.map_err(|e| e.to_string()).and_then(|r| r).map_err(|e| {
             self.say(&format!("device key unreadable: {e}"));
-            "那台讀不到設備金鑰，沒有開始授權".to_string()
+            KEY_UNREADABLE_TEXT.to_string()
         })?;
         let known = device_id::live::known(&dir).map_err(|e| {
             self.say(&format!("known devices unreadable: {e}"));
-            "那台讀不到認得的設備紀錄，沒有開始授權".to_string()
+            KNOWN_UNREADABLE_TEXT.to_string()
         })?;
         let live = match record::peek(&dir, crate::heartbeat::now_ms()) {
             Ok(record::Peek::Live(l)) => Some(l),
@@ -199,10 +212,22 @@ impl Agent {
         if let verify::Trust::Paired { sign_pub, replaces_old } = &approved.trust {
             self.remember_phone(&approved.req.p_node, sign_pub, *replaces_old, live.as_ref().map(|l| l.code.as_str())).await?;
         }
-        let checked = binary::check((self.cfg.resolve)(), self.cfg.euid, &self.cfg.owner_of, &self.cfg.floor).map_err(|(text, why)| {
-            self.say(&format!("claude binary refused: {why}"));
-            text.to_string()
-        })?;
+        let checked = {
+            let rules = binary::Rules {
+                euid: self.cfg.euid,
+                owner_of: &self.cfg.owner_of,
+                group_of: &self.cfg.group_of,
+                gid: self.cfg.gid,
+                user: &self.cfg.user,
+                group_file: &self.cfg.group_file,
+                floor: &self.cfg.floor,
+                refuse_script: self.cfg.refuse_script,
+            };
+            binary::check((self.cfg.resolve)(), &rules).map_err(|(text, why)| {
+                self.say(&format!("claude binary refused: {why}"));
+                text.to_string()
+            })?
+        };
         let short_id = run::new_short_id().map_err(str::to_string)?;
         let total_s = (approved.req.exp - now_s()).clamp(1, TOTAL_MAX_SECS);
         let log = Arc::new(self.log());
@@ -225,7 +250,7 @@ impl Agent {
         let saved = tokio::task::spawn_blocking(move || device_id::live::pair_phone(&dir, &n, &name, &s, crate::heartbeat::now_ms())).await;
         if let Err(e) = saved.map_err(|e| e.to_string()).and_then(|r| r) {
             self.say(&format!("cannot remember paired phone: {e}"));
-            return Err("那台記不下這支手機，沒有開始授權".to_string());
+            return Err(REMEMBER_FAILED_TEXT.to_string());
         }
         if let Some(code) = code {
             record::consume(&self.work_dir, code);

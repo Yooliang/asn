@@ -5,6 +5,7 @@ const HEADLESS: &str = include_str!("../../headless.rs");
 const AGENT: &str = include_str!("agent.rs");
 const RUN: &str = include_str!("run.rs");
 const PAIR_CMD: &str = include_str!("pair_cmd.rs");
+const WORDS: &str = include_str!("words.rs");
 
 fn body_of<'a>(src: &'a str, head: &str) -> &'a str {
     let start = src.find(head).unwrap_or_else(|| panic!("找不到 {head}"));
@@ -76,7 +77,7 @@ fn 授權碼只經標準輸入_程式裡沒有把它放進參數或環境() {
 
 #[test]
 fn 新增的程式不寫任何註解() {
-    for (name, src) in [("agent", AGENT), ("run", RUN), ("pair_cmd", PAIR_CMD)] {
+    for (name, src) in [("agent", AGENT), ("run", RUN), ("pair_cmd", PAIR_CMD), ("words", WORDS)] {
         for l in src.lines() {
             let t = l.trim_start();
             assert!(!t.starts_with("//") && !t.starts_with("/*"), "{name}: {l}");
@@ -124,4 +125,20 @@ fn 看畫面的入口維持原樣_沒有金鑰庫就不能被看_先擋再上傳
     let serve = body_of(view, "pub async fn serve<");
     assert!(at(serve, "if !can_view(&data_dir)") < at(serve, "publish_until_ok("));
     assert!(view.contains("device_id::can_be_viewed_here(data_dir) && bridge::remote_management_on(data_dir)"));
+}
+
+#[test]
+fn 回到手機的失敗句子只經對照表_沒有把原文或系統錯誤接進去() {
+    let report = body_of(RUN, "pub fn report_of(");
+    assert!(report.contains("words::for_failure("), "失敗一律走對照表");
+    assert!(!report.contains("e.clone()"), "失敗原文不能原樣回報");
+    for (name, src) in [("agent", AGENT), ("run", RUN), ("words", WORDS)] {
+        for l in src.lines().filter(|l| l.contains("{e}") || l.contains("{original}") || l.contains("{raw}")) {
+            let to_log = ["self.say(", "log.line(", "elog!(", ".line(&format!"].iter().any(|k| l.contains(k));
+            assert!(to_log, "{name}: 原文只能寫進記錄：{l}");
+        }
+        for l in src.lines().filter(|l| l.contains("Failed(format!") || l.contains("Err(format!")) {
+            assert!(!l.contains('{'), "{name}: 回報的失敗句子不能帶變數：{l}");
+        }
+    }
 }

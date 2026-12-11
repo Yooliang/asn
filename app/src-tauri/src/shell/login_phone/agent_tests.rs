@@ -124,7 +124,7 @@ async fn 同一個要求編號第二次_拒絕() {
     let (_, ask) = rig.request(None);
     rig.agent.handle(ask.clone()).await;
     rig.agent.handle(ask).await;
-    assert_eq!(rig.results().last().unwrap(), &(false, "這個要求已經處理過了".to_string()));
+    assert_eq!(rig.results().last().unwrap(), &(false, super::agent::REPLAYED_TEXT.to_string()));
     assert_eq!(rig.fake.spawns(), 1);
 }
 
