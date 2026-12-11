@@ -19,9 +19,9 @@ import {
 } from '../../lib/roster/ctabs.mjs'
 import { termIdOf } from '../../lib/term/term-chat.mjs'
 import { plainMessage } from '../../lib/notice/plain-errors.mjs'
-import { authApi, cliLoginApi, invoke, linkApi, voiceApi } from '../../lib/core/tauri.mjs'
+import { authApi, cliLoginApi, invoke, linkApi, makeAccountsApi, PHONE_ACCOUNT_CMDS, voiceApi } from '../../lib/core/tauri.mjs'
 import { accountSwitchApi } from './ops-transport.mjs'
-import { caps, shellPorts as shellApi, windowPorts as windowApi } from '../../shells/current-shell.mjs'
+import { caps, isPhone, shellPorts as shellApi, windowPorts as windowApi } from '../../shells/current-shell.mjs'
 import { cliInstalled } from '../../lib/partner/partner.mjs'
 import { submenuNext } from '../../lib/roster/menu-place.mjs'
 import { NOTICE_TAB, isNoticeFriend } from '../../lib/notice/notice.mjs'
@@ -266,6 +266,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       devices: () => launchDeviceRowsList.value.filter(d => d.key !== info.node && asnMap.value[d.key]),
       nodeLabel: n => launchDeviceRowsList.value.find(d => d.key === n)?.label ?? n,
       local: caps.hostAgents,
+      ...(isPhone ? { api: makeAccountsApi(invoke, PHONE_ACCOUNT_CMDS) } : {}),
     })
     watch(() => accounts.state.mod, m => stateLog.claudeMod(m), { deep: true })   // Claude 外掛狀態（啟動後的安裝檢查、設定頁讀取、claude-mod-status 事件）都走這一個出口
     const acctReady = ref(false)   // 帳號讀過一輪了（新手引導卡判斷已登入／沒登入要等它）

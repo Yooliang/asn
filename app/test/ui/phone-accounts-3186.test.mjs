@@ -1,0 +1,76 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import { createAccountsUi } from '../../ui/lib/account/claude-accounts.mjs'
+import { makeAccountsApi, PHONE_ACCOUNT_CMDS } from '../../ui/lib/core/tauri.mjs'
+import { jsSource } from '../helpers/js-module.mjs'
+import { mountComponent } from '../helpers/render.mjs'
+import { withIdentity } from '../helpers/with-identity.mjs'
+import { SettingsPanel } from '../../ui/lib/settings/settings-panel.mjs'
+import { narrowPanelProps } from '../../ui/lib/roster/narrow-settings.mjs'
+import { acctPage } from '../../ui/lib/mobile/mobile-fourth.mjs'
+import { DEVICE_BLOCK_REASON, rosterView } from '../../ui/lib/account/account-roster.mjs'
+
+const rig = handlers => {
+  const calls = []
+  const invoke = async (cmd, args) => { calls.push([cmd, args]); return handlers[cmd] ?? null }
+  const ui = createAccountsUi({ invoke, api: makeAccountsApi(invoke, PHONE_ACCOUNT_CMDS), reactive: o => o, sleep: async () => {}, local: false })
+  return { calls, ui }
+}
+
+test('#3186 手機清單頁的帳號：列表、各台帳號、切換都走手機指令，不叫電腦指令', async () => {
+  const { calls, ui } = rig({
+    android_acct_roster: { accounts: [] },
+    android_acct_list: { accounts: [{ email: 'a@x.test', vendor: 'claude' }], asn_online: true },
+    android_acct_switch: { id: 's1' },
+    android_acct_status: { switches: [{ id: 's1', status: 'ok' }] },
+  })
+  await ui.refresh()
+  await ui.loadTrust()
+  await ui.refreshRoster()
+  await ui.loadReports(['pc'])
+  await ui.switchRow({ vendor: 'claude', email: 'a@x.test', node: 'pc', label: '電腦', synced: () => true })
+  assert.deepEqual([...new Set(calls.map(c => c[0]))].sort(), Object.values(PHONE_ACCOUNT_CMDS).sort())
+  const { node, email } = calls.find(c => c[0] === 'android_acct_switch')[1]
+  assert.deepEqual({ node, email }, { node: 'pc', email: 'a@x.test' })
+})
+
+test('#3186 電腦的帳號指令名不變', async () => {
+  const calls = []
+  const api = makeAccountsApi(async cmd => { calls.push(cmd) })
+  await api.roster(); await api.remoteList('n'); await api.remoteRequest('n', 'a@x.test', 'grok'); await api.remoteStatus([])
+  assert.deepEqual(calls, ['acct_roster', 'acct_remote_list', 'acct_remote_request', 'acct_remote_status'])
+})
+
+test('#3186 手機那張對照表的指令都註冊在手機版', () => {
+  const lib = fs.readFileSync(new URL('../../src-tauri/src/lib.rs', import.meta.url), 'utf8')
+  for (const name of Object.values(PHONE_ACCOUNT_CMDS)) assert.ok(lib.includes(`android::${name}`), name)
+})
+
+test('#3186 清單頁在手機上傳手機那張指令表', () => {
+  assert.ok(jsSource('ui/pages/list/use-devices-voice.mjs').includes('...(isPhone ? { api: makeAccountsApi(invoke, PHONE_ACCOUNT_CMDS) } : {}),'))
+})
+
+const AT = '2026-12-01T00:00:00.000Z'
+const remote = (vendor, email) => ({ key: vendor, label: vendor, accounts: [{ email, current: false }, { email: `other-${email}`, current: true }], switchable: true })
+const accountsState = () => ({
+  devices: [withIdentity({ key: 'PC', label: 'PC', self: false, kind: '電腦', online: true, onlineText: '在線', hidden: false, removed: false, reportedText: '', empty: '', vendors: [remote('claude', 'c@example.com'), remote('grok', 'g@example.com')] })],
+  accounts: { allowSwitch: false, current: null, autoNote: '', msg: '' },
+  myAccounts: rosterView({ now: AT, accounts: [['claude', 'c@example.com'], ['grok', 'g@example.com']].map(([vendor, account]) => ({ vendor, account, plan: 'pro', windows: [], seen_at: AT, seen_node: 'PC', nodes: [{ node: 'PC', current: false, reported_at: AT }] })) }, { nodeLabel: () => 'PC', now: Date.parse(AT) }),
+  quotaReaders: { extraDirs: [], status: {}, minimax: [], minimaxSupported: false, grokInstalled: false, agyInstalled: false, busy: false, msg: '' },
+  notify: {}, nowPlaying: { on: false }, log: [], version: '1',
+})
+
+const blockedCount = async phone => {
+  const m = mountComponent(SettingsPanel, { meAv: '', layout: 'stack', st: accountsState(), ...narrowPanelProps(acctPage(''), { acctTab: 'accounts', phone }) })
+  try {
+    for (let i = 0; i < 4; i++) { await new Promise(r => setTimeout(r, 0)); await m.nextTick() }
+    assert.ok(m.container.textContent.includes('g@example.com'), 'Grok 的帳號卡有畫出來')
+    return m.container.innerHTML.split(DEVICE_BLOCK_REASON.vendor).length - 1
+  } finally { m.unmount() }
+}
+
+test('#3186 手機的帳號卡只有 Claude 可切：Grok 那一列變灰並附原因', async () => {
+  assert.equal(await blockedCount(false), 0)
+  assert.ok(await blockedCount(true) > 0)
+})
