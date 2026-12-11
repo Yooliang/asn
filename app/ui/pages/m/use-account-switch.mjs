@@ -148,7 +148,7 @@ export function useAccountSwitch({
       // 從夥伴列表某台設備旁的「選項」進來：直接開那一台的細部頁（底下墊一層列表，返回鍵回列表）；從別處進來先看列表
       if (g?.node && acctDevs.value.some(d => d.key === g.node)) { acctSw.node = g.node; acctSw.page = 'detail' } else acctSw.node = ''
       if (!fourthNav.openPage(acctPage(acctSw.node))) return
-      if (!lchData.loaded) void loadLaunchers()
+      void loadLaunchers({ keep: true })
       void loadRoster()
       void prefetchReports()
       if (acctSw.page === 'detail') void loadAcct(g.node)
