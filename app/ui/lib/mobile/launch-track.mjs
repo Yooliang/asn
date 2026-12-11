@@ -14,22 +14,27 @@ export async function trackLaunch(t, { api, friends, launcherOf, refreshRoster, 
   const stop = now() + LAUNCH_GIVE_UP_MS
   let used = '', label = ''   // 那台回報的實際型號（model_used）：這一輪沒查到時沿用之前的，不拿選的值頂替；label＝它的顯示名（用那台的清單查，查不到就是代號本身）
   const poll = createPollMemory()
-  while (alive() && now() < stop) {
-    await sleep(LAUNCH_POLL_MS)
-    const row = await poll.read(async () => ((await api.launchers([t.id]))?.launches ?? []).find(l => l.id === t.id))
-    if (row?.status === 'ok' || row?.status === 'unconfirmed') await refreshRoster()
-    const before = used
-    used = modelUsedOf(row, used)
-    if (used !== before) label = usedModelLabel(launcherOf(), used)   // 只在拿到新的型號時查一次（查不到的 console 記錄不會每 3 秒重複）
-    const appeared = appearedIn(friends(), t.node, t.name)
-    const v = launchProgressView(row, appeared, t.name, appeared ? appearedModel(friends(), t.node, t.name) : '', { used, picked: t.model, label })
+  try {
+    while (alive() && now() < stop) {
+      await sleep(LAUNCH_POLL_MS)
+      const row = await poll.read(async () => ((await api.launchers([t.id]))?.launches ?? []).find(l => l.id === t.id))
+      if (row?.status === 'ok' || row?.status === 'unconfirmed') await refreshRoster()
+      const before = used
+      used = modelUsedOf(row, used)
+      if (used !== before) label = usedModelLabel(launcherOf(), used)   // 只在拿到新的型號時查一次（查不到的 console 記錄不會每 3 秒重複）
+      const appeared = appearedIn(friends(), t.node, t.name)
+      const v = launchProgressView(row, appeared, t.name, appeared ? appearedModel(friends(), t.node, t.name) : '', { used, picked: t.model, label })
+      if (!alive()) return false
+      onUpdate({ vphase: v.phase, text: appeared ? v.text : poll.note(v.text) })
+      if (appeared) return true
+      if (v.phase === 'failed') return false
+    }
     if (!alive()) return false
-    onUpdate({ vphase: v.phase, text: appeared ? v.text : poll.note(v.text) })
-    if (appeared) return true
-    if (v.phase === 'failed') return false
+    if (poll.fails) console.info('[ASN] 開新夥伴等不到結果', `最後一次查詢失敗：${poll.why}`)
+    onUpdate({ ...(poll.blind() ? { vphase: 'lost', text: LOST_TEXT } : { vphase: 'waiting', text: NOT_SEEN_TEXT }), stopped: true })
+  } catch (e) {
+    console.info('[ASN] 開新夥伴追蹤中斷', String(e?.message ?? e))
+    if (alive()) onUpdate({ vphase: 'lost', text: LOST_TEXT, stopped: true })
   }
-  if (!alive()) return false
-  if (poll.fails) console.info('[ASN] 開新夥伴等不到結果', `最後一次查詢失敗：${poll.why}`)
-  onUpdate({ ...(poll.blind() ? { vphase: 'lost', text: LOST_TEXT } : { vphase: 'waiting', text: NOT_SEEN_TEXT }), stopped: true })
   return false
 }
