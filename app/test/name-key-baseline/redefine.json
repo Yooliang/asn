@@ -31,6 +31,8 @@
   { "file": "supabase/migrations/20261209000000_notice_about_partner.sql", "fn": "public.asn_relay_inbox", "count": 1, "reason": "重定義：回傳多一欄夥伴代號（#3083）；排除視窗名那一處沿用前一版（20261208233000），處數不增加", "task": "E2" },
   { "file": "supabase/migrations/20261209000000_notice_about_partner.sql", "fn": "public.asn_relay_inbox_agent", "count": 5, "reason": "重定義：回傳多一欄夥伴代號（#3083）；收件視窗名比對沿用前一版（20261130300000），處數不增加", "task": "E2" },
   { "file": "supabase/migrations/20261211150000_usage_archive.sql", "fn": "public.asn_relay_partner_succeed", "count": 9, "reason": "重定義：接班併掉的夥伴把已封存的用量帶給前任（#2715）；p_name／current_name 的比對與寫入沿用前一版（20261201100000），處數不增加", "task": "E2" },
-  { "file": "supabase/migrations/20261212120000_node_kind_cloud.sql", "fn": "public.asn_cloud_node_create", "count": 2, "reason": "重定義：只把新建雲端代理的節點種類 other 改 cloud（#3408）；p_name 是使用者給雲端代理取的設備名、不是夥伴名，參數與寫入沿用前一版（20261119200000），處數不增加", "task": "E2" }
+  { "file": "supabase/migrations/20261212120000_node_kind_cloud.sql", "fn": "public.asn_cloud_node_create", "count": 2, "reason": "重定義：只把新建雲端代理的節點種類 other 改 cloud（#3408）；p_name 是使用者給雲端代理取的設備名、不是夥伴名，參數與寫入沿用前一版（20261119200000），處數不增加", "task": "E2" },
+  { "file": "supabase/migrations/20261212140000_node_kind_sender_alert.sql", "fn": "public.asn_relay_inbox", "count": 1, "reason": "重定義：sender_engine 改認節點種類 cloud、machine 當備援（#3408）；排除視窗名那一處沿用前一版（20261209000000），處數不增加", "task": "E2" },
+  { "file": "supabase/migrations/20261212140000_node_kind_sender_alert.sql", "fn": "public.asn_relay_inbox_agent", "count": 5, "reason": "重定義：sender_engine 改認節點種類 cloud、machine 當備援（#3408）；收件視窗名比對沿用前一版（20261209000000），處數不增加", "task": "E2" }
  ]
 }
