@@ -11,6 +11,31 @@ name: ASN 畫面截圖比對
 on:
   pull_request:
   workflow_dispatch:
+    inputs:
+      only:
+        description: '要連跑的情境完整名稱（精確比對），例如 m-msg-ref'
+        required: true
+        type: string
+      repeat:
+        description: '連跑輪數（1～200）'
+        required: false
+        default: '20'
+        type: string
+      probe:
+        description: '截圖前探針'
+        required: false
+        default: none
+        type: choice
+        options:
+          - none
+          - blur
+          - noring
+          - snap
+      include_unstable:
+        description: '是否納入被排除的不穩情境'
+        required: false
+        default: true
+        type: boolean
 
 # 整支 workflow 只讀（#947）：只跑比對與上傳成品，不需要寫入 repo。
 permissions:
@@ -67,7 +92,7 @@ jobs:
 
   ui-shots:
     needs: changes
-    if: needs.changes.outputs.run == 'true'
+    if: needs.changes.outputs.run == 'true' && github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -337,7 +362,7 @@ jobs:
   ui-shots-mobile:
     name: 手機畫面比對 ${{ matrix.shard }}/6
     needs: changes
-    if: needs.changes.outputs.run == 'true'
+    if: needs.changes.outputs.run == 'true' && github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
@@ -432,7 +457,7 @@ jobs:
   ui-shots-mobile-gate:
     name: 手機畫面比對（彙總）
     needs: [changes, ui-shots-mobile]
-    if: always()
+    if: always() && github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -457,3 +482,87 @@ jobs:
             echo "無法辨識的判斷輸出：$RUN"
             exit 1
           fi
+
+  ui-shots-repeat:
+    name: 單情境連跑
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          path: new
+          fetch-depth: 1
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+
+      - name: 取得基準版（與新版同一個提交）
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd new
+          git worktree add --detach "$GITHUB_WORKSPACE/base" HEAD
+
+      - name: 安裝依賴與產生 ui/vendor
+        shell: bash
+        run: |
+          set -euo pipefail
+          for d in new base; do
+            (cd "$GITHUB_WORKSPACE/$d/app" && npm ci --ignore-scripts && node ../release/prep.mjs)
+          done
+
+      - name: 檢查中文字型
+        shell: bash
+        run: |
+          if fc-list :lang=zh | grep -q .; then
+            echo "已有中文字型"
+          else
+            bash "$GITHUB_WORKSPACE/new/ci/apt-install.sh" --no-install-recommends fonts-noto-cjk || echo "::warning::中文字型安裝失敗"
+          fi
+
+      - name: 跑單情境連跑
+        id: shots
+        working-directory: new/app
+        shell: bash
+        env:
+          ONLY: ${{ inputs.only }}
+          REPEAT: ${{ inputs.repeat }}
+          PROBE: ${{ inputs.probe }}
+          UNSTABLE: ${{ inputs.include_unstable }}
+        run: |
+          set -euo pipefail
+          case "$REPEAT" in
+            ''|*[!0-9]*) echo "連跑輪數要是整數（收到 $REPEAT）"; exit 2 ;;
+          esac
+          if [ "$REPEAT" -lt 1 ] || [ "$REPEAT" -gt 200 ]; then
+            echo "連跑輪數要在 1 到 200 之間（收到 $REPEAT）"
+            exit 2
+          fi
+          extra=()
+          if [ "$UNSTABLE" = "true" ]; then
+            extra+=(--include-unstable)
+          fi
+          node test/smoke/shots/ui-shots.mjs --base "$GITHUB_WORKSPACE/base/app/ui" --new "$GITHUB_WORKSPACE/new/app/ui" --out "$RUNNER_TEMP/ui-shots" --exact "$ONLY" --repeat "$REPEAT" --probe "$PROBE" "${extra[@]}"
+
+      - name: 統計寫進摘要
+        if: always()
+        shell: bash
+        run: |
+          if [ -f "$RUNNER_TEMP/ui-shots/report.md" ]; then
+            head -c 900000 "$RUNNER_TEMP/ui-shots/report.md" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "單情境連跑沒有產生報告（步驟結果：${{ steps.shots.outcome }}），看上一步的 log。" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: 上傳報告與差異圖
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ui-shots-repeat-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/ui-shots/report.md
+            ${{ runner.temp }}/ui-shots/diff/
+          if-no-files-found: ignore
+          retention-days: 7
