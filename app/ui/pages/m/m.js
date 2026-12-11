@@ -100,7 +100,7 @@ import { useAskBox } from './use-ask-box.mjs'
 import { AsnAskBox, AsnWaitHand } from '../../parts/ask-box.mjs'
 import { useUsageSheet } from './use-usage-sheet.mjs'
 import { useUrlsSheet } from './use-urls-sheet.mjs'
-import { useDeviceUpdate } from './use-device-update.mjs'
+import { useDeviceUpdate } from '../../lib/update/device-update.mjs'
 import { usageAccountOf } from '../../lib/usage/usage-account.mjs'
 import { UsageIcon, UsageSheet } from '../../lib/usage/usage-bar.mjs'
 

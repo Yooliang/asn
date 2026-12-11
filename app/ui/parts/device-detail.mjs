@@ -32,7 +32,7 @@ export const AsnDeviceDetail = {
     quotaText: { type: Object, default: () => ({}) },                          // 電腦：額度讀取器的字（lib/account/quota-readers.mjs 的 QUOTA_TEXT，殼傳進來，元件不自己 import 後台）
     accounts: { type: Object, default: null },                                 // 電腦：st.accounts（允許別台設備替這台切換帳號）
     guided: { type: Boolean, default: false },                                 // 手機：新電腦引導卡正在顯示
-    asnUpdate: { type: Object, default: null },                                // 手機：版本下面那一行與「更新」鈕（殼算，見 pages/m/use-device-update.mjs）；null＝只寫版本
+    asnUpdate: { type: Object, default: null },                                // 版本下面那一行與「更新」鈕（殼算，見 lib/update/device-update.mjs）；null＝只寫版本
     pane: { type: String, default: '' },
     askRemove: { type: Boolean, default: false },                              // 電腦：永久移除的二次確認正在顯示
     renaming: { type: Boolean, default: false },                               // 改名輸入框正在顯示
