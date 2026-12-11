@@ -86,7 +86,7 @@ const blank = s => s.replace(/[^\n]/g, ' ')
 // 掃一遍 Rust 原始碼，回傳等長的字串：註解（// 與可巢狀的 /* */）換成空白；strings=true 時字串內容（一般字串、
 // r"…"／r#"…"# 原始字串）與字元字面（'{'、'\n'、'\u{41}'）的內容也換成空白，用來配對大括號。換行一律保留。
 // 生命週期標記 'a 不是字元字面（後面沒有收尾的 '），照原樣保留
-function maskRust(text, strings) {
+export function maskRust(text, strings) {
   const raw = /b?r(#*)"/y
   let out = ''
   let i = 0

@@ -26,7 +26,7 @@ export const UNSCANNED_EXT = Object.freeze([
   '.png', '.webp', '.ico', '.gitignore', '.gitattributes', '.firebaserc', '.editorconfig',
 ])
 
-const STRIP = Object.freeze({
+export const STRIP = Object.freeze({
   js: text => stripSlashComments(text),
   kt: text => stripSlashComments(text, { regex: false }),
   rs: rustNoComments,
