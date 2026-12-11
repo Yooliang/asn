@@ -11,6 +11,7 @@ const CHOICE_CODES = ['permission', 'trust', 'bypass_warning', 'usage_menu', 'ot
 const labelsOf = codes => new Set(STUCK_SCREENS.filter(s => codes.includes(s.code)).map(s => s.label))
 const CHOICE_LABELS = labelsOf(CHOICE_CODES)
 const DANGER_LABELS = labelsOf(DANGER_SCREENS)
+const NO_CHOICE_LABELS = labelsOf(['login', 'usage_limit'])
 const shows = (f, labels) => String(f?.psm ?? '').split('・').some(s => labels.has(s))
 
 export const BOX_TEXT = Object.freeze({
@@ -31,12 +32,13 @@ export const BOX_TEXT = Object.freeze({
 /** 按過之後，沒有按鈕的框要安靜多久：名單上的畫面字最多晚兩分鐘才更新，不安靜的話會跟著冒出一個「開啟終端選擇」 */
 export const QUIET_MS = 150_000
 
-/** 名單上看得出「停著等人選」：第一次開啟的確認畫面（awaiting），或讀畫面回報的固定句 */
-export const waitsChoice = f => !!f && !f.room && f.status !== 'offline' && (f.awaiting === true || shows(f, CHOICE_LABELS))
+const waitsOnStatus = f => f.needsInput === true && !shows(f, NO_CHOICE_LABELS)
+
+export const waitsChoice = f => !!f && !f.room && f.status !== 'offline' && (f.awaiting === true || shows(f, CHOICE_LABELS) || waitsOnStatus(f))
 
 /** 通知上的「前往對話」看名單（#3083）。回 (對話鍵) => null 名單上沒有這一位；true 在等；
- *  false 明確沒在等（閒置或忙碌，而且沒有在等的畫面字）；undefined 看不出來：「等你回應」可能只有工作階段記錄或外掛知道在等、
- *  讀不到畫面字，要重新登入、額度用完、離線、名單還沒回報也一樣 */
+ *  false 明確沒在等（閒置或忙碌，而且沒有在等的畫面字）；undefined 看不出來：
+ *  要重新登入、額度用完、離線、名單還沒回報都算 */
 export const chatStateIn = friends => id => {
   const f = friends.find(x => x.id === id)
   if (!f) return null
