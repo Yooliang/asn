@@ -341,12 +341,21 @@ export function usePeersSettings({ playNewVersion, noticeLog, fourthPage, openCh
     const lchReq = computed(() => buildLaunchRequest(lch, { run: lchAuto.value.run, row: lchRow.value, launcher: lchLauncher.value, model: lchModelPick.value }))
     const lchFormErr = computed(() => (lch.node ? launchFormError(lch, lchElig.value, { run: lchAuto.value.ok ? lchAuto.value.run : null, why: lchAuto.value.why, piOk: !!lchReq.value, modelOk: !lch.model || !!lchModelPick.value }) : ''))
     function pickLaunchVendor(v) { if (v.disabled) return; Object.assign(lch, { vendor: v.id, profile: v.profileId, piModel: '', model: '' }) }
+    let lchRun = 0, lchDone
     async function loadLaunchers({ keep = false } = {}) {
+      const run = ++lchRun
       lchData.error = ''
-      try { lchData.machines = machinesByNode(await mobileLaunchApi.launchers()); lchData.loaded = true } catch (e) {
-        if (keep && lchData.loaded) { console.info('[ASN] 各台電腦的設定重查失敗，沿用上次的', String(e?.message ?? e)); return }
-        lchData.loaded = false; lchData.error = launchErrorText(e)
-      }
+      return (lchDone = (async () => {
+        try {
+          const got = await mobileLaunchApi.launchers()
+          if (run !== lchRun) return lchDone
+          lchData.machines = machinesByNode(got); lchData.loaded = true
+        } catch (e) {
+          if (run !== lchRun) return lchDone
+          if (keep && lchData.loaded) { console.info('[ASN] 各台電腦的設定重查失敗，沿用上次的', String(e?.message ?? e)); return }
+          lchData.loaded = false; lchData.error = launchErrorText(e)
+        }
+      })())
     }
     function pickLaunchDevice(node) {
       if (!launchEligibility(node, lchCtx.value).ok) return

@@ -158,6 +158,7 @@ export function normalizeVoicePrefs(raw) { const { tts_voice, tts_auto, stt_lang
 export const normalizePrefs = raw => ({ vibrateMsg: raw?.vibrateMsg === true, vibrateNudge: raw?.vibrateNudge !== false, push: raw?.push !== false, skin: normalizeSkin(raw?.skin), chatPins: normalizePins(raw?.chatPins), voice: normalizeVoicePrefs(raw?.voice) })   // skin＝外觀（lib/settings/skin.mjs）；舊存檔裡的 ghRefs（已拿掉的設定，#1776）讀到就忽略
 export const NUDGE_VIBRATE_MS = 300
 export const MSG_VIBRATE_MS = 60
+export const vibratePhone = (bridge, ms, nav = globalThis.navigator) => { if (!ms) return; if (bridge) bridge.vibrate(ms); else nav?.vibrate?.(ms) }
 
 // core 的 notify 事件 → 該怎麼提示。openId＝目前正在看的對話（沒有就是空），foreground＝App 在前景。
 //   banner：頂端橫幅（不是正在看的那位、App 在前景才跳）；vibrate：震動毫秒數（0＝不震）；shake：對話畫面抖一下

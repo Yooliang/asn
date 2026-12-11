@@ -134,3 +134,24 @@ fn 額度讀不到_電腦時鐘被往前撥過_最後成功時間比現在晚就
     assert_eq!(at(NOW - FUTURE_MS - 1), Some((QuotaFail::Timeout, None)), "時鐘被撥回：最後成功時間比現在晚，不能帶出去");
     assert_eq!(at(NOW - 24 * HOUR), Some((QuotaFail::Timeout, None)), "撥回一天：只寫原因，不編造時間");
 }
+
+#[test]
+fn 無視窗版的帳號鍵_額度窗與失敗原因都對得上回報的那一列() {
+    let _g = GUARD.lock().unwrap_or_else(|e| e.into_inner());
+    for email in ["key3204@x.test", "Key3204.Mixed@X.test"] {
+        let h = home(email, NOW + 48 * HOUR);
+        let (_l, log) = lines();
+        let mut lp = Loop::default();
+        let ok = serve(profile_ok(email), usage_ok());
+        assert!(lp.tick_at(0, h.path(), NOW, &ok.net, &idle, &log));
+        let login = crate::headless_acct::read_in(h.path(), None);
+        let list = crate::headless_acct::accounts_with_library(&login, vec![]);
+        let rows = crate::acct_remote::build_report_with_quota(&list, None, &report_windows(h.path(), NOW + 60_000));
+        let row = &rows["accounts"][0];
+        assert_eq!(row["email"], email.to_lowercase(), "無視窗版回報的帳號鍵是小寫的信箱");
+        assert!(row["windows"].as_array().is_some_and(|w| !w.is_empty()), "額度窗要掛在同一列上：{rows}");
+        assert!(lp.tick_at(0, h.path(), NOW + HOUR, &Failing(HttpFail::Timeout), &idle, &log));
+        let fail = report_fail(h.path(), NOW + HOUR).expect("讀不到的原因");
+        assert_eq!(fail.email, row["email"].as_str().unwrap(), "失敗原因的帳號鍵與回報的那一列相同");
+    }
+}

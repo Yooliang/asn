@@ -58,12 +58,9 @@ pub async fn run(relay: Arc<Relay>, log: Arc<BridgeLog>, data_dir: std::path::Pa
     // 遠端管理總開關（bridge 設定的 allow_remote_launch，預設關）：每一輪取之前重讀，關著就不取、也不碰網路（與自我更新、看畫面同一條原則）
     let (gate_dir, log3) = (data_dir.clone(), log.clone());
     let incoming = crate::acct_remote::run_incoming_gated(relay.clone(), data_dir, crate::acct_remote::ASK_NO_SCREEN, move |l| log2.line(&l), || {}, gate_of(gate_dir, move |l| log3.line(&l)));
-    tokio::join!(report_loop(relay, log), incoming);
-}
-
-/// 這台有沒有開遠端管理（bridge 設定的總開關）。每次都重讀，開關改了不用重開橋
-pub fn remote_on(work_dir: &Path) -> bool {
-    crate::bridge::read_settings(work_dir).allow_remote_launch
+    let quota_log = log.clone();
+    let quota = crate::claude_quota::run_loop(crate::claude_accounts::claude_home(), move |l| quota_log.line(&l));
+    tokio::join!(report_loop(relay, log), incoming, quota);
 }
 
 /// 取切換指令的閘：每次被問都重讀總開關（不快取），開關的狀態每次改變（含第一次）交給 `note` 記一行，同一個狀態不重複記。
@@ -71,7 +68,7 @@ pub fn remote_on(work_dir: &Path) -> bool {
 pub fn gate_of(work_dir: std::path::PathBuf, note: impl Fn(String) + Send + Sync + 'static) -> impl Fn() -> bool + Send + Sync + 'static {
     let last: Mutex<Option<bool>> = Mutex::new(None);
     move || {
-        let on = remote_on(&work_dir);
+        let on = crate::bridge::remote_management_on(&work_dir);
         if last.lock().unwrap_or_else(|e| e.into_inner()).replace(on) != Some(on) {
             note(if on { GATE_ON_LINE } else { GATE_OFF_LINE }.to_string());
         }
@@ -109,7 +106,13 @@ async fn report_loop(relay: Arc<Relay>, log: Arc<BridgeLog>) {
                 }
                 *last.lock().unwrap_or_else(|e| e.into_inner()) = now;
             }
-            let r = crate::acct_remote::report(&relay, &accounts, None, &HashMap::new(), &[], &[], &[], false, (None, Sub::Unknown), None, &|l| log.line(&l)).await;
+            let (quotas, quota_fail) = tokio::task::spawn_blocking(|| {
+                let (home, now) = (claude_accounts::claude_home(), crate::heartbeat::now_ms() as i64);
+                (crate::claude_quota::report_windows(&home, now), crate::claude_quota::report_fail(&home, now))
+            })
+            .await
+            .unwrap_or_default();
+            let r = crate::acct_remote::report(&relay, &accounts, None, &quotas, &[], &[], &[], false, (None, Sub::Unknown), quota_fail.as_ref(), &|l| log.line(&l)).await;
             if let Some(l) = report_log.lock().unwrap_or_else(|e| e.into_inner()).line(&r) {
                 log.line(&l);
             }
@@ -241,11 +244,15 @@ mod tests {
     #[test]
     fn 遠端管理總開關_每次重讀_預設關() {
         let d = tempfile::tempdir().unwrap();
-        assert!(!remote_on(d.path()), "沒設定過＝關");
+        let on = crate::bridge::remote_management_on;
+        assert!(!on(d.path()), "沒設定過＝關");
         crate::bridge::update_settings(d.path(), |s| s.allow_remote_launch = true).unwrap();
-        assert!(remote_on(d.path()));
+        assert!(on(d.path()));
         crate::bridge::update_settings(d.path(), |s| s.allow_remote_launch = false).unwrap();
-        assert!(!remote_on(d.path()), "關回去下一次就生效");
+        assert!(!on(d.path()), "關回去下一次就生效");
+        crate::bridge::update_settings(d.path(), |s| s.allow_remote_launch = true).unwrap();
+        std::fs::write(d.path().join("bridge.json"), "{壞掉").unwrap();
+        assert!(!on(d.path()), "設定檔壞了＝關");
     }
     #[test]
     fn 取指令的閘_同一個閘在呼叫之間翻開關_每次都照當下的設定() {

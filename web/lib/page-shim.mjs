@@ -48,17 +48,32 @@ const FRAMED_JS = `(() => {
 })();`
 
 // 網址帶 ?skin= 時蓋掉存檔裡的外觀（開機前由 skin-boot.js 讀本機偏好，開機後畫面以存檔為準，兩邊都要給）
-const skinJs = skins => `(() => {
-  const want = new URLSearchParams(location.search).get('skin');
-  if (!${JSON.stringify(skins)}.includes(want)) return;
-  localStorage.setItem('asnSkin', want);
+export const skinJs = skins => `(() => {
+  const SKINS = ${JSON.stringify(skins)};
+  const asked = new URLSearchParams(location.search).get('skin');
+  let want = SKINS.includes(asked) ? asked : null;
+  if (want) localStorage.setItem('asnSkin', want);
   const core = window.__TAURI__.core, invoke = core.invoke;
   core.invoke = async (cmd, args) => {
     const r = await invoke(cmd, args);
-    if (cmd !== 'store_load' || args?.name !== 'me' || typeof r !== 'string') return r;
+    if (!want || cmd !== 'store_load' || args?.name !== 'me' || typeof r !== 'string') return r;
     const me = JSON.parse(r);
     return JSON.stringify({ ...me, skin: want, mobilePrefs: { ...(me.mobilePrefs ?? {}), skin: want } });
   };
+  const apply = async value => {
+    want = value;
+    localStorage.setItem('asnSkin', value);
+    for (let i = 0; i < 200; i++) {
+      const heard = window.__smokeListeners?.['asn:set'];
+      if (heard?.length) return heard.forEach(fn => fn({ payload: { op: 'skin', value } }));
+      await new Promise(r => setTimeout(r, 50));
+    }
+    console.error('[預覽] 畫面沒有收外觀的入口');
+  };
+  addEventListener('message', e => {
+    if (e?.data?.type !== 'preview-skin' || e.source !== window.parent || e.origin !== location.origin) return;
+    if (SKINS.includes(e.data.skin) && e.data.skin !== want) apply(e.data.skin);
+  });
 })();`
 
 // 走到要看的狀態：依序點按鈕、等畫面出現。結果寫在 <html data-preview>（ready／failed），檢查腳本看它
@@ -67,18 +82,19 @@ export const stepsJs = steps => `(() => {
   const root = document.documentElement;
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   // within＝[外層選擇器, 外層裡要有的字]：同一種按鈕每一列都有時，指定是哪一列的
-  const find = async (sel, text, clickable, within) => {
-    for (let i = 0; i < 200; i++) {
+  const find = async (sel, text, clickable, within, tries = 200) => {
+    for (let i = 0; i < tries; i++) {
       const el = [...document.querySelectorAll(sel)].find(e => e.getClientRects().length > 0 && !(clickable && e.disabled) && (!text || e.textContent.includes(text)) && (!within || e.closest(within[0])?.textContent.includes(within[1])));
       if (el) return el;
       await sleep(50);
     }
     return null;
   };
+  const otherWidth = s => (s.below && window.innerWidth >= s.below) || (s.from && window.innerWidth < s.from);
   const run = async () => {
     if (!(await find('#app:not([v-cloak])'))) throw new Error('畫面沒有掛上');
     for (const s of STEPS) {
-      if ((s.below && window.innerWidth >= s.below) || (s.from && window.innerWidth < s.from)) continue;
+      if (otherWidth(s)) continue;
       if (s.override) { window.__smokeOverride = { ...(window.__smokeOverride ?? {}), ...s.override }; continue }
       if (s.advance) { const now = Date.now.bind(Date); Date.now = () => now() + s.advance; continue }
       const el = await find(s.click ?? s.wait, s.text, !!s.click, s.within);
@@ -86,6 +102,17 @@ export const stepsJs = steps => `(() => {
       if (s.click) { el.click(); await sleep(80) }
     }
   };
+  const replay = async () => {
+    for (let i = 0; i < 200 && !root.dataset.preview; i++) await sleep(50);
+    for (const s of STEPS) {
+      if (!(s.below || s.from) || otherWidth(s) || !s.click) continue;
+      const el = await find(s.click, s.text, true, s.within, 20);
+      if (el) { el.click(); await sleep(80) }
+    }
+  };
+  addEventListener('message', e => {
+    if (e?.data?.type === 'preview-resize' && e.source === window.parent && e.origin === location.origin) replay();
+  });
   addEventListener('DOMContentLoaded', () => run().then(
     () => { root.dataset.preview = 'ready' },
     e => { root.dataset.preview = 'failed'; root.dataset.previewWhy = e.message; console.error('[預覽] ' + e.message) },

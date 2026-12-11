@@ -1,29 +1,36 @@
 // 畫面截圖比對（#1763 T2）：對「基準 ui」與「新 ui」各自跑同一組情境（既有 smoke 情境裡帶 shot 的子集），
 // 取得截圖、結構快照，逐情境比對，產出報告。預設只報告、結束碼 0；加 --strict 才在有差異時結束碼 1。
 //   node test/smoke/shots/ui-shots.mjs --base <ui 資料夾> --new <ui 資料夾> [--out <資料夾>] [--only 名稱片段,…] [--limit N] [--page m|list|chat…（只跑該頁面的情境）] [--shard i/n（分片並行，每份互不重疊）]
-//                             [--strict] [--include-unstable] [--pixel-tolerance 0.001] [--color-tolerance 0] [--jobs 並行情境數，預設 1；大於 1 時畫面可能因計時器而不穩，只在探勘時用] [--timeout 毫秒] [--browser 路徑] [--list]
+//                             [--strict] [--mobile-tolerance] [--include-unstable] [--pixel-tolerance 0.001] [--color-tolerance 0] [--jobs 並行情境數，預設 1；大於 1 時畫面可能因計時器而不穩，只在探勘時用] [--timeout 毫秒] [--browser 路徑] [--list]
 // 輸出（--out，預設暫存資料夾）：report.md；base/、new/（每情境的 .png 與 .txt 結構快照）；diff/（有差異的情境：差異圖、並排圖、結構差異 .diff）。
 // 起瀏覽器、假 Tauri、視窗尺寸、等 Vue 掛上都沿用 smoke-ui／smoke-lib 的做法；只用系統已裝的 Chrome／Edge，不下載；伺服器只綁 127.0.0.1。
 import fs from 'node:fs'
 import path from 'node:path'
+import crypto from 'node:crypto'
 import { capturePng, closeTarget, emulateReproducible, evalValue, makeBrowserSession, openTarget, secondsSince, sleep } from '../lib/cdp-lib.mjs'
 import { writeFileDeep } from '../../../../build/lib/file-out.mjs'
 import { outDirOf } from '../../../../build/lib/cli-flags.mjs'
 import { SCENARIOS, findBrowser, probeKind, probeSource } from '../smoke-lib.mjs'
 import { applyScenarioViewport, loadScenarioPage, pagerSettleResult, shotScenarioSource, widenProbe } from '../lib/scenario-page.mjs'
 import { enableSmokePage, listenSmokePage, makeSmokeFiles } from '../smoke-input.mjs'
-import { shardScenarios, cjkProbeSource, cjkVerdict, toolBroken, compareImages, coverage, decodePng, diffLines, encodePng, formatReport, freezeSource, isMonochrome, parseShotArgs, rowStatus, sampleScenarios, scenarioSkin, scenarioWidth, shotScenarios, sideBySide, snapshotSource, strictFailed, UNSTABLE_SCENARIOS, isPassing } from './ui-shots-lib.mjs'
+import { MOBILE_TOLERANCE, shardScenarios, cjkProbeSource, cjkVerdict, toolBroken, compareImages, coverage, decodePng, diffLines, encodePng, formatReport, freezeSource, isMonochrome, parseShotArgs, rowStatus, sampleScenarios, scenarioSkin, scenarioWidth, shotScenarios, sideBySide, snapshotSource, strictFailed, UNSTABLE_SCENARIOS, isPassing } from './ui-shots-lib.mjs'
 import { loadIntended } from './ui-shots-intended.mjs'
+import { applyRepeatProbe, diffMask, diffStats, exactScenarios, formatRepeatReport, repeatStateSource } from './ui-shots-repeat.mjs'
 
 const fatal = m => { console.error(`畫面截圖比對無法執行：${m}`); process.exit(2) }
 
 let opts
 try { opts = parseShotArgs(process.argv.slice(2)) } catch (e) { fatal(e.message) }
 
-let scenarios = shotScenarios(SCENARIOS, opts.only, { includeUnstable: opts.includeUnstable, page: opts.page })
+let scenarios
+if (opts.exact) {
+  if (opts.only.length) fatal('--exact 與 --only 不能一起用')
+  try { scenarios = exactScenarios(shotScenarios(SCENARIOS, [], { includeUnstable: opts.includeUnstable, page: opts.page }), opts.exact) } catch (e) { fatal(e.message) }
+} else scenarios = shotScenarios(SCENARIOS, opts.only, { includeUnstable: opts.includeUnstable, page: opts.page })
 if (!scenarios.length) fatal(`沒有符合 --only ${opts.only.join(',')}${opts.page ? ` --page ${opts.page}` : ''} 的情境（只有帶 shot 的情境會參與比對）`)
 scenarios = shardScenarios(sampleScenarios(scenarios, opts.limit), opts.shard)
 if (!scenarios.length) fatal(`--shard ${opts.shard.index}/${opts.shard.total} 分到 0 個情境（分片數比情境多）`)
+if (opts.repeat > 1 && scenarios.length !== 1) fatal(`--repeat 只能用在剛好選到一個情境（現在 ${scenarios.length} 個），請用 --exact 指定完整名稱`)
 if (opts.list) {
   for (const s of scenarios) console.log(`${s.name}\t${s.page}\t${scenarioWidth(s)}\t${scenarioSkin(s)}`)
   const cov = coverage(scenarios)
@@ -90,6 +97,8 @@ async function runShot(cdp, sc, base, { wantCjk = false } = {}) {
     if (fz?.dpr !== 1 || (fz?.scale ?? 1) !== 1) res.notes.push(`縮放不是 1（dpr ${fz?.dpr}、scale ${fz?.scale}）`)
     if (wantCjk) res.cjk = cjkVerdict(await evalValue(S, cjkProbeSource()))
     res.lines = await evalValue(S, snapshotSource())
+    if (opts.repeat > 1) res.state = await evalValue(S, repeatStateSource())
+    await applyRepeatProbe(S, opts.probe, evalValue)
     res.png = await capturePng(S)
     if (errors.length) res.notes.push(`頁面錯誤 ${errors.length} 筆：${errors[0].slice(0, 100)}`)
     return res
@@ -102,7 +111,49 @@ async function runShot(cdp, sc, base, { wantCjk = false } = {}) {
 const rows = []
 const t0 = Date.now()
 let cjk = null
+let repeatProblems = null
+async function repeatMode(cdp, bases) {
+  const sc = scenarios[0]
+  const imgs = { base: [], new: [] }
+  const problems = []
+  const stateRows = []
+  const diffDir = path.join(out, 'diff')
+  fs.mkdirSync(diffDir, { recursive: true })
+  for (let i = 0; i < opts.repeat; i++) {
+    const a = await runShot(cdp, sc, bases[0], { wantCjk: !cjk })
+    const b = await runShot(cdp, sc, bases[1])
+    if (a.cjk) cjk = a.cjk
+    for (const [side, r] of [['base', a], ['new', b]]) {
+      if (r.problems.length || !r.png) { problems.push(`第 ${i + 1} 輪 ${side}：${r.problems.join('；') || '沒有截圖'}`); imgs[side].push(null) } else imgs[side].push({ img: decodePng(r.png), png: r.png })
+      stateRows.push({ round: i + 1, side, sha1: r.png ? crypto.createHash('sha1').update(r.png).digest('hex') : null, state: r.state ?? null })
+    }
+    console.log(`第 ${i + 1}/${opts.repeat} 輪完成`)
+  }
+  const pairs = (xs, ys, label) => xs.map((x, i) => ({ label: label(i), x, y: ys[i] }))
+  const measure = (list, tag) => list.map(({ label, x, y }) => {
+    if (!x || !y) return { label, stats: null }
+    const stats = diffStats(x.img, y.img)
+    if (stats.count !== 0 && !stats.sizeMismatch) {
+      fs.writeFileSync(path.join(diffDir, `${sc.name}.${tag}.${label}.diff.png`), encodePng(diffMask(x.img, y.img)))
+      fs.writeFileSync(path.join(diffDir, `${sc.name}.${tag}.${label}.a.png`), x.png)
+      fs.writeFileSync(path.join(diffDir, `${sc.name}.${tag}.${label}.b.png`), y.png)
+    }
+    return { label, stats }
+  })
+  const rest = side => imgs[side].slice(1)
+  const sections = [
+    { title: '基準 vs 新版（同輪配對）', entries: measure(pairs(imgs.base, imgs.new, i => `第${i + 1}輪`), 'pair') },
+    { title: '基準同邊穩定性（第 i 張對第 1 張）', entries: measure(pairs(rest('base'), rest('base').map(() => imgs.base[0]), i => `第${i + 2}張`), 'base') },
+    { title: '新版同邊穩定性（第 i 張對第 1 張）', entries: measure(pairs(rest('new'), rest('new').map(() => imgs.new[0]), i => `第${i + 2}張`), 'new') },
+  ]
+  fs.writeFileSync(path.join(diffDir, 'state.jsonl'), stateRows.map(r => JSON.stringify(r)).join('\n') + '\n')
+  const md = formatRepeatReport({ name: sc.name, probe: opts.probe, repeat: opts.repeat, sections, problems, tolerance: opts.tolerance ?? MOBILE_TOLERANCE })
+  writeReport(md)
+  console.log(md)
+  repeatProblems = problems
+}
 async function shootAll(cdp, bases) {
+  if (opts.repeat > 1) return repeatMode(cdp, bases)
   const save = (side, name, r) => {
     fs.mkdirSync(path.join(out, side), { recursive: true })
     if (r.png) fs.writeFileSync(path.join(out, side, `${name}.png`), r.png)
@@ -131,7 +182,7 @@ async function shootAll(cdp, bases) {
         if (isMonochrome(ia) || isMonochrome(ib)) row.blank = true   // 空白頁不能算通過（R9）
         const notesA = a.notes.join('、'), notesB = b.notes.join('、')
         if (notesA || notesB) row.note = notesA === notesB ? notesB : `基準：${notesA || '無'}／新版：${notesB || '無'}`
-        if (rowStatus(row, { pixelTolerance: opts.pixelTolerance }) !== 'ok') {
+        if (rowStatus(row, { pixelTolerance: opts.pixelTolerance, tolerance: opts.tolerance }) !== 'ok') {
           fs.mkdirSync(path.join(out, 'diff'), { recursive: true })
           if (sd.text) fs.writeFileSync(path.join(out, 'diff', `${sc.name}.struct.diff`), sd.text)
           const d = row.pixel.diffImage ?? { width: ia.width, height: ia.height, data: new Uint8Array(ia.width * ia.height * 4).fill(128) }
@@ -142,7 +193,7 @@ async function shootAll(cdp, bases) {
       }
     } catch (e) { row.error = `測試程序出錯：${e.message}` }
     rowAt[i] = row
-    const st = rowStatus(row, { pixelTolerance: opts.pixelTolerance })
+    const st = rowStatus(row, { pixelTolerance: opts.pixelTolerance, tolerance: opts.tolerance })
     console.log(`${isPassing(st) ? '✓' : '✗'} [${++done}/${scenarios.length}] ${sc.name} 結構 ${row.structDiff ?? '—'} 像素 ${row.pixel ? (row.pixel.ratio * 100).toFixed(3) + '%' : '—'}${st === 'ok' ? '' : ` ${st}`} ${((Date.now() - ts) / 1000).toFixed(1)}s`)
    }
   }
@@ -159,6 +210,7 @@ await session.run({
   },
 })
 
+if (opts.repeat > 1) process.exit(repeatProblems === null || repeatProblems.length ? 3 : 0)
 const seconds = secondsSince(t0)
 const cov = coverage(scenarios)
 if (opts.page || opts.shard) cov.missing = []   // 只跑某頁或某一片時，矩陣本來就不完整，不當成缺漏警告

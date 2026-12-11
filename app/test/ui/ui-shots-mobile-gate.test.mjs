@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import test from 'node:test'
 
+const EVT = ['github', 'event_name'].join('.')
 const WF = fs.readFileSync(new URL('../../../.github/workflows/asn-ui-shots.yml', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
 // 取出某個 job 的文字（兩格縮排的 key 到下一個 job）
@@ -18,7 +19,7 @@ export const mobileGateProblems = src => {
   if (!mobile) return ['找不到 ui-shots-mobile job']
   if (/continue-on-error/.test(mobile)) p.push('手機組不准 continue-on-error')
   const cmd = mobile.split('\n').find(l => /ui-shots\.mjs/.test(l)) ?? ''
-  for (const [re, why] of [[/--strict/, '--strict'], [/--pixel-tolerance 0(?!\.)(\s|$)/, '--pixel-tolerance 0'], [/--page m(\s|$)/, '--page m'], [/--shard \$\{\{ matrix\.shard \}\}\/6/, '--shard 分片'], [/^(?!.*--limit)/, '不准 --limit（要全跑）']]) {
+  for (const [re, why] of [[/--strict/, '--strict'], [/--mobile-tolerance(\s|$)/, '--mobile-tolerance（容差常數）'], [/^(?!.*--(pixel|color)-tolerance)/, '手機組不准在 workflow 寫死容許值數字'], [/--page m(\s|$)/, '--page m'], [/--shard \$\{\{ matrix\.shard \}\}\/6/, '--shard 分片'], [/^(?!.*--limit)/, '不准 --limit（要全跑）']]) {
     if (!re.test(cmd)) p.push(`手機組的指令缺少 ${why}`)
   }
   if (!/shard: \[1, 2, 3, 4, 5, 6\]/.test(mobile)) p.push('matrix 要有 6 片')
@@ -43,8 +44,10 @@ export const mobileGateProblems = src => {
   const changes = activeLines(jobText(src, 'changes'))
   if (!changes) p.push('找不到 changes job')
   else {
-    for (const g of ['app/ui/*', 'shared/*', 'release/prep.mjs', 'app/test/smoke/shots/*', '.github/workflows/asn-ui-shots.yml']) if (!changes.includes(g)) p.push(`changes 的路徑清單缺 ${g}`)
-    if (/relay\/asn/.test(changes)) p.push('不存在的 relay/asn 路徑要移除')
+    if (!/\| node ci\/scope\.mjs\)/.test(changes)) p.push('changes 要呼叫 ci/scope.mjs 判斷範圍（路徑清單只寫在那一處）')
+    if (/case "\$f" in/.test(changes)) p.push('changes 不准在 workflow 裡另寫一份路徑清單')
+    if (!/effects: \$\{\{ steps\.diff\.outputs\.effects \}\}/.test(changes)) p.push('changes 要輸出 effects')
+    if (!/emit true "範圍判斷腳本失敗/.test(changes)) p.push('changes：範圍判斷腳本失敗要當 run=true')
     if (!/fetch-depth: 2/.test(changes)) p.push('changes 要 fetch-depth: 2')
     if (!/if ! files=\$\(git -c core\.quotepath=false diff --no-renames --name-only/.test(changes) ||!/emit true "git diff 失敗/.test(changes)) p.push('changes：git 出錯要當 run=true')
     if (!/\[ "\$EVENT" != "pull_request" \]/.test(changes) || !/emit true "不是 pull_request/.test(changes)) p.push('changes：非 pull_request 一律 run=true')
@@ -62,13 +65,14 @@ test('#3251 手機畫面比對：目前的 workflow 通過守門', () => assert.
 
 test('#3251 守門自我測試：拿掉或改鬆任一條件都要紅（改的是記憶體裡的文字，不碰檔案）', () => {
   const broken = (from, to) => { assert.ok(WF.includes(from), `找不到要改的段落：${from}`); return mobileGateProblems(WF.replace(from, to)).length }
-  const M = '--page m --shard ${{ matrix.shard }}/6 --strict --pixel-tolerance 0'
-  assert.ok(broken(' --strict --pixel-tolerance 0', ' --pixel-tolerance 0') > 0, '拿掉 --strict')
-  assert.ok(broken('--pixel-tolerance 0\n', '--pixel-tolerance 0.001\n') > 0, '容許值放寬')
+  const M = '--page m --shard ${{ matrix.shard }}/6 --strict --mobile-tolerance'
+  assert.ok(broken(' --strict --mobile-tolerance', ' --mobile-tolerance') > 0, '拿掉 --strict')
+  assert.ok(broken('--mobile-tolerance\n', '--pixel-tolerance 0.001\n') > 0, '容許值放寬且不用常數')
+  assert.ok(broken('--mobile-tolerance\n', '--pixel-tolerance 0\n') > 0, '改回寫死的容許值')
   assert.ok(broken(M, M + ' --limit 60') > 0, '加 --limit')
   assert.ok(broken('--page m --shard', '--shard') > 0, '拿掉 --page m')
   assert.ok(broken('    name: 手機畫面比對 ${{ matrix.shard }}/6\n', '    name: 手機畫面比對 ${{ matrix.shard }}/6\n    continue-on-error: true\n') > 0, '手機組 continue-on-error')
-  assert.ok(broken('\n    if: always()\n', '\n') > 0, '彙總拿掉 always()')
+  assert.ok(broken(`\n    if: always() && ${EVT} == 'pull_request'\n`, '\n') > 0, '彙總拿掉 always()')
   assert.ok(broken('[ "$MOBILE" = "success" ] ||', 'true ||') > 0, 'run=true 時不檢查分片成功')
   assert.ok(broken('[ "$MOBILE" = "skipped" ] ||', 'true ||') > 0, 'run=false 時不檢查分片略過')
   assert.ok(broken('[ "$CHANGES" != "success" ]', 'false') > 0, '不檢查 changes 成功')
@@ -82,13 +86,16 @@ test('#3251 守門自我測試：拿掉或改鬆任一條件都要紅（改的�
   assert.ok(broken('[ "$RUN" = "false" ]', '[ "$RUN" = "no" ]') > 0, '拿掉 run=false 分支')
   assert.ok(broken('on:\n  pull_request:\n', "on:\n  pull_request:\n    paths:\n      - 'app/ui/**'\n") > 0, '加回 paths 篩選')
   assert.ok(broken('  changes:\n', '  changes-x:\n') > 0, '沒有 changes job')
-  assert.ok(broken('|shared/*|', '|') > 0, '路徑清單拿掉 shared')
-  assert.ok(broken('|release/prep.mjs|', '|relay/asn/scripts/smoke*|') > 0, '換回不存在的路徑')
-  assert.ok(broken('    needs: changes\n    if: needs.changes.outputs.run == \'true\'\n    runs-on: ubuntu-24.04\n    timeout-minutes: 45\n    steps:', '    runs-on: ubuntu-24.04\n    timeout-minutes: 45\n    steps:') > 0, '報告 job 沒 needs changes')
-  assert.ok(broken('    needs: changes\n    if: needs.changes.outputs.run == \'true\'\n    runs-on: ubuntu-24.04\n    timeout-minutes: 45\n    strategy:', '    runs-on: ubuntu-24.04\n    timeout-minutes: 45\n    strategy:') > 0, '分片沒 needs changes')
-  assert.ok(broken("if: needs.changes.outputs.run == 'true'\n    runs-on: ubuntu-24.04\n    timeout-minutes: 45\n    strategy:", "runs-on: ubuntu-24.04\n    timeout-minutes: 45\n    strategy:") > 0, '分片沒 if')
+  assert.ok(broken('node ci/scope.mjs)', 'cat)') > 0, 'changes 不呼叫範圍腳本')
+  assert.ok(broken('emit true "範圍判斷腳本失敗，寧可多跑"', 'emit false "x"') > 0, '範圍腳本失敗當 false')
+  assert.ok(broken('      effects: ${{ steps.diff.outputs.effects }}\n', '') > 0, 'changes 沒輸出 effects')
+
+  const PR = ` && ${EVT} == 'pull_request'`
+  assert.ok(broken(`    needs: changes\n    if: needs.changes.outputs.run == 'true'${PR}\n    runs-on: ubuntu-24.04\n    timeout-minutes: 45\n    steps:`, '    runs-on: ubuntu-24.04\n    timeout-minutes: 45\n    steps:') > 0, '報告 job 沒 needs changes')
+  assert.ok(broken('    name: 手機畫面比對 ${{ matrix.shard }}/6\n    needs: changes\n    if: needs.changes.outputs.run == \'true\'' + PR + '\n    runs-on: ubuntu-24.04\n    timeout-minutes: 45\n    strategy:', '    runs-on: ubuntu-24.04\n    timeout-minutes: 45\n    strategy:') > 0, '分片沒 needs changes')
+  assert.ok(broken('手機畫面比對 ${{ matrix.shard }}/6\n    needs: changes\n    if: needs.changes.outputs.run == \'true\'' + PR + '\n    runs-on: ubuntu-24.04\n    timeout-minutes: 45\n    strategy:', "runs-on: ubuntu-24.04\n    timeout-minutes: 45\n    strategy:") > 0, '分片沒 if')
   assert.ok(broken('emit true "git diff 失敗，寧可多跑"', 'emit false "git diff 失敗"') > 0, 'git 出錯當 false')
   assert.ok(broken('emit true "不是 pull_request 事件，一律跑"', 'emit false "x"') > 0, '手動觸發不跑')
-  assert.ok(broken('fetch-depth: 2\n\n      - name: 比對變更檔', 'fetch-depth: 1\n\n      - name: 比對變更檔') > 0, 'changes 淺 checkout')
+  assert.ok(broken('fetch-depth: 2\n\n      - uses: actions/setup-node', 'fetch-depth: 1\n\n      - uses: actions/setup-node') > 0, 'changes 淺 checkout')
   assert.ok(broken('shard: [1, 2, 3, 4, 5, 6]', 'shard: [1, 2, 3]') > 0, '分片少了')
 })

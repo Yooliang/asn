@@ -12,10 +12,12 @@ use crate::partner::store::LoadNote;
 mod changed;
 mod claim;
 mod hold;
+mod inbox_self;
 mod rekey_notices;
 mod stall;
 mod vet;
 mod withheld;
+pub use inbox_self::InboxSelf;
 pub(super) use vet::sent_codes;
 #[cfg(test)]
 mod probe;
@@ -74,6 +76,23 @@ impl Identity {
     /// 待編號的代號跨輪不變，記在代號上的事照記，換號時 `move_to_new_ids` 一起搬；所以「記跨輪的事」用 `is_fleeting`，只有上報與寫進存檔的才用這支
     pub(super) fn is_unreported(&self, id: &PartnerId) -> bool {
         self.is_fleeting(id) || self.directory.is_pending(id)
+    }
+
+    pub(super) fn apply_answer(&mut self, answer: roster::PartnerAnswer) -> Vec<(PartnerId, PartnerId)> {
+        self.synced = true;
+        let mut changed: Vec<(PartnerId, PartnerId)> = Vec::new();
+        for (from, to) in answer.replaced {
+            if self.directory.rekey(&self.token, self.gen, &from, &to) {
+                changed.push((from, to));
+            }
+        }
+        for from in answer.refused {
+            if let Some(to) = self.directory.reissue(&self.token, self.gen, &from) {
+                changed.push((from, to));
+            }
+        }
+        self.directory.confirm(&self.token, self.gen, &answer.accepted);
+        changed
     }
 }
 
@@ -289,20 +308,7 @@ impl Core {
 
     /// 夥伴同步成功之後套用後台的答覆：收下的記起來；併掉的編號換成接班後那一位；不收的換一個新的。名單上的代號跟著換
     pub(super) fn apply_partner_answer(&mut self, answer: roster::PartnerAnswer, now: u64) {
-        let identity = &mut self.identity;
-        identity.synced = true;
-        let mut changed: Vec<(PartnerId, PartnerId)> = Vec::new();
-        for (from, to) in answer.replaced {
-            if identity.directory.rekey(&identity.token, identity.gen, &from, &to) {
-                changed.push((from, to));
-            }
-        }
-        for from in answer.refused {
-            if let Some(to) = identity.directory.reissue(&identity.token, identity.gen, &from) {
-                changed.push((from, to));
-            }
-        }
-        identity.directory.confirm(&identity.token, identity.gen, &answer.accepted);
+        let changed = self.identity.apply_answer(answer);
         self.move_to_new_ids(&changed);
         self.save_directory(now);
     }

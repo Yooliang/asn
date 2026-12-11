@@ -288,7 +288,7 @@ const app = createApp({
     async function doLogout() {
       if (loggingOut.value) return
       loggingOut.value = true
-      try { await push?.logout(); await authApi.logout(); location.reload() } catch (e) { loggingOut.value = false; say(plainMessage(e)) }
+      try { await push?.logout(); await authApi.logout(); location.reload() } catch (e) { push?.resume(); loggingOut.value = false; say(plainMessage(e)) }
     }
 
     return {

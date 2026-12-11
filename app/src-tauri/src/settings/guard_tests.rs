@@ -47,6 +47,7 @@ const PENDING_JSON: &[(&str, usize)] = &[
     ("launch/pi.rs", 1),                  // 讀 pi 的 settings.json 看有沒有裝擴充（唯讀）
     ("launch/pi_setup.rs", 1),            // 讀 pi 的 settings.json（唯讀；pi-auto.json 本身走共用層）
     ("launch/term/watch.rs", 1),          // 讀 Claude 外掛寫的 <sid>.json 狀態檔（唯讀；term.rs 切檔後在 watch.rs）
+    ("bridge/roster/mod_gate.rs", 1),
     ("statusline_restore.rs", 2),         // 讀寫使用者的 ~/.claude/settings.json 還原狀態列（外部程式的設定，帶備份）
     ("vendors/claude/compact_window/write.rs", 1), // 讀寫使用者的 ~/.claude/settings.json 補 autoCompactWindow（外部程式的設定，格式由 Claude 決定；只在沒明確寫時才補、先備份、寫入走 atomic::write；#2835）
     // ---- 丙組：狀態、佇列、游標、產生檔（程式自己產生，不是使用者選的設定）----

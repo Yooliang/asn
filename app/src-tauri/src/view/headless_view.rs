@@ -21,7 +21,7 @@ pub const NO_WINDOW_LINE: &str = "只能看與打 ASN 內建終端裡的夥伴�
 
 /// 現在別台能不能看這台的畫面（給「去看畫面」這類說明句用）
 pub fn screen_viewable(data_dir: &Path) -> bool {
-    device_id::can_be_viewed_here(data_dir) && bridge::read_settings(data_dir).allow_remote_launch
+    device_id::can_be_viewed_here(data_dir) && bridge::remote_management_on(data_dir)
 }
 
 /// 沒有紅條：誰在看、誰在打字寫進 bridge.log

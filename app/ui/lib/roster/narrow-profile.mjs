@@ -57,6 +57,6 @@ export const NarrowProfile = {
   },
   template: `<asn-profile-panel :layout="LAYOUT" :av-self="st.avSelf" :me-av="meAv" :status="st.status" :av-busy="st.avBusy" :has-upload="st.hasUpload" :av-msg="st.avMsg" :name="myName" v-model:name-draft="nameDraft" :name-err="nameErr" v-model:wake-draft="wakeDraft" :wake-err="wakeErr" :signed-in="acct.signed_in" :account-text="accountText" :account-notes="accountNotes" :account-error="infoErr":status-value="st.status" :status-options="STATUS_OPTIONS" :psm="st.psm ?? ''" @update:status-value="v => $emit('status', v)" @update:psm="v => $emit('psm', v)" @pick-avatar="e => $emit('pick-avatar', e)" @remove-avatar="$emit('remove-avatar')" @open-avatar-style="$emit('open-avatar-style')" @commit-name="commitName" @commit-wake="commitWake">
     <template #login><login-panel v-if="loaded && !acct.signed_in && !loadErr" @changed="onLogin"></login-panel></template>
-    <template #logout><div class="m-logout" data-toast-anchor="foot"><logout-panel :autostart="autostart" @changed="refresh"></logout-panel></div></template>
+    <template #logout><div class="m-logout" data-toast-anchor="foot"><logout-panel :autostart="autostart" :before-logout="st.releasePush" @changed="refresh"></logout-panel></div></template>
   </asn-profile-panel>`,
 }

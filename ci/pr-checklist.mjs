@@ -1,4 +1,4 @@
-// PR 範本檢查（#1805）：PR 說明裡四項必填檢查（第四項「新增的共用東西」可以只填「無」）沒勾、或沒附說明就紅；加「復發」標籤的 PR 要有以單號命名的守門測試。
+// PR 範本檢查（#1805）：PR 說明裡五項必填檢查（第四項「新增的共用東西」、第五項「這張少做了什麼」可以只填「無」；第五項不是「無」時每一行要帶單號）沒勾、或沒附說明就紅；說明裡寫了延後（留給下一張、之後再補這類）而同一行沒帶單號也紅；加「復發」標籤的 PR 要有以單號命名的守門測試。
 // 第四項列了新東西（說明不是「無」「沒有」加結尾／空白／標點／「新」開頭，見 declaresNone）時，另要有自成一行的「先搜再寫：搜過哪些關鍵字、找到哪些現成的、為什麼不能用」（#2773）：機器只擋沒填，不擋寫了什麼，簽核的人照那些關鍵字再搜一次。
 // 另外兩項由機器主動發現、不等人申報（紀律 一.2、二.6、六.3）：
 //  - 只改一邊畫面：只動到手機或電腦其中一邊的頁面與樣式檔（腳本檔不算），PR 說明要有一行「只改一邊：原因」。
@@ -10,14 +10,15 @@ import { execFileSync } from 'node:child_process'
 import { isMainScript } from '../build/lib/root.mjs'
 
 /**
- * 四項必填檢查：key＝範本裡那句問題的關鍵字（用來在 PR 說明找那一行），label＝報錯用的名字。
- * allowNone＝說明可以只寫「無」（沒有新增的共用東西）：這一項是申報有沒有新增，不是要人寫一段話（紀律 六.1、六.15）。
+ * 五項必填檢查：key＝範本裡那句問題的關鍵字（用來在 PR 說明找那一行），label＝報錯用的名字。
+ * allowNone＝說明可以只寫「無」（沒有新增的共用東西、沒有少做）：這兩項是申報有沒有，不是要人寫一段話（紀律 六.1、六.15）。
  */
 export const ITEMS = [
   { id: 'both', key: '手機和電腦一起改了嗎', label: '手機和電腦一起改了嗎' },
   { id: 'real', key: '測試用的是真資料或真路徑嗎', label: '測試用的是真資料或真路徑嗎' },
   { id: 'regress', key: '舊程式會紅」的回歸測試嗎', label: '有「舊程式會紅」的回歸測試嗎' },
-  { id: 'reuse', key: '新增的共用東西嗎', label: '新增的共用東西嗎', allowNone: true },
+  { id: 'reuse', key: '新增的共用東西嗎', label: '新增的共用東西嗎', allowNone: true, emptyWhy: '沒有填（沒有新增就寫「無」，有就逐項列出並寫為什麼不用現成的；或還是範本的「…」）' },
+  { id: 'less', key: '這張少做了什麼', label: '這張少做了什麼', allowNone: true, listed: true, emptyWhy: '沒有填（沒有少做就只寫「無」，有就逐行寫、每一行帶追蹤單號；或還是範本的「…」）' },
 ]
 export const EXEMPT_LABEL = '免檢查表'
 export const RECUR_LABEL = '復發'
@@ -27,6 +28,11 @@ export const SEARCH_KEY = '先搜再寫'       // PR 說明裡自成一行的「
 /** 「關鍵字：內容」自成一行的行首寫法（前面只准空白、清單符號、引言符號、粗體記號；全形半形冒號都收）。declared() 與先搜再寫共用這一個，不各寫一份 */
 const keyLine = key => new RegExp(`^[\\s>*_-]*${key}[\\s*_]*[：:](.*)$`)
 const SEARCH_LINE = keyLine(SEARCH_KEY)
+const DECLARE_LINES = [SEARCH_KEY, ONE_SIDED_KEY, NOT_RECUR_KEY].map(keyLine)
+const TICKET = /#\d+/
+const DEFERRED = /留給(?:下一張|下張|後續)|(?:另開|留到)下一張|下一張(?:再|做|小 ?PR)|(?:之後|以後)再(?:補|做|處理|說|接|排)|下[個一]階段|先不做|搬不搬|未實作|還沒做[：:]/
+const QUOTED = /`[^`]*`|「[^」]*」/g
+const LIST_OR_INDENT = /^(?:\s+|[-*+]\s|\d+[.、)])/
 const MIN_DESC = 6   // 說明至少這麼多字（拿掉空白與符號後）
 const BOX = /^\s*[-*]\s*\[[ xX]\]/   // 勾選項那一行的開頭：- [ ] 或 - [x]
 const CHECKED = /^\s*[-*]\s*\[[xX]\]/
@@ -45,12 +51,12 @@ export function descOk(desc) {
 /** 說明只寫「無」（前後的括號、引號、句點不算）：只有 allowNone 的項目收 */
 export const isNone = desc => /^[\s（(「『"']*無[\s）)」』"'。.]*$/.test(String(desc ?? ''))
 
-/** 從 PR 說明取出各必填項的勾選狀態與說明。回 [{ id, label, found, checked, desc, ok, why }] */
+/** 從 PR 說明取出各必填項的勾選狀態與說明。回 [{ id, label, found, checked, desc, entries, ok, why }] */
 export function parseChecklist(body) {
   const lines = stripComments(body).split(/\r?\n/)
   return ITEMS.map(it => {
     const i = lines.findIndex(l => BOX.test(l) && l.includes(it.key))
-    if (i < 0) return { id: it.id, label: it.label, found: false, checked: false, desc: '', ok: false, why: '說明裡找不到這一項（不要刪掉範本的必填檢查）' }
+    if (i < 0) return { id: it.id, label: it.label, found: false, checked: false, desc: '', entries: [], ok: false, why: '說明裡找不到這一項（不要刪掉範本的必填檢查）' }
     const checked = CHECKED.test(lines[i])
     // 說明＝這一行問題後面「說明：」或「測試名稱：」之後的字，加上之後的續行（到下一個勾選項或標題為止）
     const after = lines[i].slice(lines[i].indexOf(it.key) + it.key.length)
@@ -60,15 +66,33 @@ export function parseChecklist(body) {
     for (let j = i + 1; j < lines.length; j++) {
       if (BOX.test(lines[j]) || /^#{1,6}\s/.test(lines[j])) break
       if (SEARCH_LINE.test(lines[j])) break   // 「先搜再寫：」自成一行、另外檢查，它和它後面的續行（內容可能跨好幾行）都不算進說明（否則「無」加這一行就不再是「無」）
+      if (it.listed && DECLARE_LINES.some(re => re.test(lines[j]))) break
+      if (it.listed && [first, ...rest].some(l => l.trim()) && !lines[j - 1].trim() && lines[j].trim() && !LIST_OR_INDENT.test(lines[j])) break
       rest.push(lines[j])
     }
+    const entries = [first, ...rest].map(l => l.replace(/\*+/g, '').trim()).filter(Boolean)
     const desc = [first, ...rest].join(' ').replace(/\*+/g, '').trim()
     const written = descOk(desc) || (it.allowNone === true && isNone(desc))
     const ok = checked && written
-    const why = !checked ? '沒有勾' : !written ? (it.allowNone ? '沒有填（沒有新增就寫「無」，有就逐項列出並寫為什麼不用現成的；或還是範本的「…」）' : '沒有寫說明（或還是範本的「…」）') : ''
-    return { id: it.id, label: it.label, found: true, checked, desc, ok, why }
+    const why = !checked ? '沒有勾' : !written ? (it.emptyWhy ?? '沒有寫說明（或還是範本的「…」）') : ''
+    return { id: it.id, label: it.label, found: true, checked, desc, entries, ok, why }
   })
 }
+
+export const TRACKED_HOW = '怎麼辦：沒有少做就只寫「無」（後面不加話）；有少做就逐行寫，每一行都帶追蹤單號（例：「手機版還沒接（#123）」），單還沒開的先開。'
+
+export function trackedCheck(items = []) {
+  const less = items.find(i => i.id === 'less')
+  if (!less?.ok || isNone(less.desc)) return { required: false, ok: true, why: '' }
+  const bare = less.entries.filter(l => !TICKET.test(l))
+  if (!bare.length) return { required: true, ok: true, why: '' }
+  return { required: true, ok: false, why: `「這張少做了什麼」有 ${bare.length} 行沒帶單號：「${bare[0].slice(0, 60)}」。${TRACKED_HOW}` }
+}
+
+export const DEFERRED_HOW = '怎麼辦：把追蹤單開好、單號寫在同一行；只是在引用這種說法的話，用「」或反引號框起來。'
+
+export const deferredLines = body => stripComments(body).split(/\r?\n/).map(l => l.trim())
+  .filter(l => DEFERRED.test(l.replace(QUOTED, '')) && !TICKET.test(l))
 
 /**
  * 第四項的說明是不是申報「沒有新增」：正面限定——「無」或「沒有」（前面的括號、引號、反引號、粗體不算），後面只認三種：
@@ -319,6 +343,17 @@ export function evaluate({ title, number, body, headRef, labels = [], files = []
       if (sf.ok) lines.push(`- ✅ 先搜再寫：${sf.reason.length > 120 ? `${sf.reason.slice(0, 120)}…` : sf.reason}（簽核的人要照這些關鍵字再搜一次）`)
       else { lines.push(`- ❌ 先搜再寫：${sf.why}`); errors.push(sf.why) }
     }
+    const tr = trackedCheck(items)
+    if (tr.required) {
+      if (tr.ok) lines.push('- ✅ 少做的項目每一行都帶單號（單開得對不對由簽核的人看）')
+      else { lines.push(`- ❌ 少做的項目：${tr.why}`); errors.push(tr.why) }
+    }
+    const late = deferredLines(body)
+    if (late.length) {
+      const why = `PR 說明有 ${late.length} 行寫了延後但沒帶單號：「${late[0].slice(0, 60)}」。${DEFERRED_HOW}`
+      lines.push(`- ❌ 延後的說法：${why}`)
+      errors.push(why)
+    }
     const os = oneSidedCheck({ files, body })
     if (os.required) {
       if (os.ok) lines.push(`- ✅ 只改一邊：${os.why}`)
@@ -399,7 +434,7 @@ function main() {
   }
   const labels = (pr.labels ?? []).map(l => l.name)
   const res = evaluate({ title: pr.title, number: pr.number, body: pr.body, headRef: pr.head?.ref ?? '', labels, files, added, baseTitles })
-  const md = ['## PR 範本檢查', '', ...res.lines, '', res.pass ? '通過。' : '**沒通過**：到 PR 說明把四項必填檢查勾起來並寫說明（有新增共用東西的，另寫一行「先搜再寫：…」），其他紅的項目照那一項寫的做法處理（範本見 .github/pull_request_template.md）；只改文件／CI 的 PR 可加標籤「免檢查表」。', ''].join('\n')
+  const md = ['## PR 範本檢查', '', ...res.lines, '', res.pass ? '通過。' : '**沒通過**：到 PR 說明把五項必填檢查勾起來並寫說明（有新增共用東西的，另寫一行「先搜再寫：…」），其他紅的項目照那一項寫的做法處理（範本見 .github/pull_request_template.md）；只改文件／CI 的 PR 可加標籤「免檢查表」。', ''].join('\n')
   console.log(md)
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, md + '\n')
   for (const e of res.errors) console.log(`::error::${e}`)

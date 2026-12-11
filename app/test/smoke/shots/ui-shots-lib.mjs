@@ -3,10 +3,14 @@
 import zlib from 'node:zlib'
 import { eachFlag } from '../../../../build/lib/cli-flags.mjs'
 import { RAF2_JS } from '../smoke-probe-js.mjs'
+import { exceedsTolerance, parseProbeName, parseRepeatCount } from './ui-shots-repeat.mjs'
 
 // ---------- 命令列 ----------
 export const DEFAULT_PIXEL_TOLERANCE = 0.001   // 允許差異的像素比例（0.1%）
 export const DEFAULT_COLOR_TOLERANCE = 0       // 單點色差上限（四個通道各自的絕對差，0＝不容許）
+export const MOBILE_MAX_DIFF_PIXELS = 24
+export const MOBILE_MAX_DELTA = 16
+export const MOBILE_TOLERANCE = Object.freeze({ maxDiffPixels: MOBILE_MAX_DIFF_PIXELS, maxDelta: MOBILE_MAX_DELTA })
 
 const need = (flag, v) => { if (v === undefined || v === '') throw new Error(`${flag} 後面要接值`); return v }
 const num = (flag, v, min, max) => { const n = Number(need(flag, v)); if (!(n >= min && n <= max)) throw new Error(`${flag} 要是 ${min}～${max} 的數字`); return n }
@@ -18,8 +22,12 @@ export const parseShard = v => {
 }
 export const shardScenarios = (list, shard) => shard ? list.filter((_, i) => i % shard.total === shard.index - 1) : list
 export const parseShotArgs = argv => {
-  const o = { base: '', new: '', out: '', only: [], limit: 0, strict: false, pixelTolerance: DEFAULT_PIXEL_TOLERANCE, colorTolerance: DEFAULT_COLOR_TOLERANCE, timeoutMs: 15000, browser: '', list: false, jobs: 1, includeUnstable: false, page: '', shard: null }
+  const o = { base: '', new: '', out: '', only: [], limit: 0, strict: false, pixelTolerance: DEFAULT_PIXEL_TOLERANCE, colorTolerance: DEFAULT_COLOR_TOLERANCE, tolerance: null, timeoutMs: 15000, browser: '', list: false, jobs: 1, includeUnstable: false, page: '', shard: null, exact: '', repeat: 1, probe: 'none' }
   eachFlag(argv, (a, val, raw) => {
+    if (a === '--exact') o.exact = need(a, val())
+    else if (a === '--repeat') o.repeat = parseRepeatCount(need(a, val()))
+    else if (a === '--probe') o.probe = parseProbeName(need(a, val()))
+    else
     if (a === '--strict') o.strict = true
     else if (a === '--list') o.list = true
     else if (a === '--include-unstable') o.includeUnstable = true
@@ -28,6 +36,7 @@ export const parseShotArgs = argv => {
     else if (a === '--out') o.out = need(a, val())
     else if (a === '--only') o.only.push(...need(a, val()).split(',').filter(Boolean))
     else if (a === '--limit') o.limit = Math.floor(num(a, val(), 1, 100000))
+    else if (a === '--mobile-tolerance') o.tolerance = MOBILE_TOLERANCE
     else if (a === '--pixel-tolerance') o.pixelTolerance = num(a, val(), 0, 1)
     else if (a === '--color-tolerance') o.colorTolerance = num(a, val(), 0, 255)
     else if (a === '--timeout') o.timeoutMs = num(a, val(), 1000, 600000)
@@ -317,10 +326,15 @@ export const snapshotSource = () => `(() => {
 
 // ---------- 報告 ----------
 const pct = r => `${(r * 100).toFixed(3)}%`
-export const rowStatus = (row, { pixelTolerance = DEFAULT_PIXEL_TOLERANCE } = {}) => {
+const pixelDiffers = (p, pixelTolerance, tolerance) => {
+  if (!p) return false
+  if (p.sizeMismatch) return true
+  return tolerance ? exceedsTolerance({ count: p.diff, maxDelta: p.maxDelta }, tolerance) : p.ratio > pixelTolerance
+}
+export const rowStatus = (row, { pixelTolerance = DEFAULT_PIXEL_TOLERANCE, tolerance = null } = {}) => {
   if (row.error) return 'error'
   if (row.blank) return 'blank'
-  const differs = row.structDiff > 0 || Boolean(row.pixel && (row.pixel.sizeMismatch || row.pixel.ratio > pixelTolerance))
+  const differs = row.structDiff > 0 || pixelDiffers(row.pixel, pixelTolerance, tolerance)
   if (row.intended) return differs ? 'intended' : 'unused'
   return differs ? 'diff' : 'ok'
 }
@@ -328,7 +342,7 @@ export const isPassing = status => status === 'ok' || status === 'intended'
 // rows：[{ name, page, width, skin, structDiff, pixel, error?, blank?, note? }]；回傳 markdown
 export const formatReport = ({ rows, meta = {}, cjk = null, coverageMissing = [], opts = {}, intended = null }) => {
   const tol = opts.pixelTolerance ?? DEFAULT_PIXEL_TOLERANCE
-  const status = rows.map(r => rowStatus(r, { pixelTolerance: tol }))
+  const status = rows.map(r => rowStatus(r, { pixelTolerance: tol, tolerance: opts.tolerance }))
   const bad = status.filter(s => !isPassing(s)).length
   const cell = (s, n) => String(s).replace(/\|/g, '\\|').replace(/\r?\n/g, ' ').slice(0, n)
   const L = []
@@ -346,7 +360,8 @@ export const formatReport = ({ rows, meta = {}, cjk = null, coverageMissing = []
   L.push(`- 基準：\`${meta.base ?? ''}\``, `- 新版：\`${meta.new ?? ''}\``)
   if (meta.browser) L.push(`- 瀏覽器：${meta.browser}`)
   if (cjk) L.push(`- 中文字檢查：${cjk.ok ? '通過' : '失敗'}（${cjk.why}）`)
-  L.push(`- 容忍度：不同像素比例 ≤ ${pct(tol)}、單點色差 ≤ ${opts.colorTolerance ?? DEFAULT_COLOR_TOLERANCE}`)
+  if (opts.tolerance) L.push(`- 容忍度：不同像素 ≤ ${opts.tolerance.maxDiffPixels} 個、且單點色差 ≤ ${opts.tolerance.maxDelta}（超過任一項就算有差異）`)
+  else L.push(`- 容忍度：不同像素比例 ≤ ${pct(tol)}、單點色差 ≤ ${opts.colorTolerance ?? DEFAULT_COLOR_TOLERANCE}`)
   L.push(`- 情境：${rows.length ? `${rows.length} 個，有差異或錯誤 ${bad} 個` : '沒有跑任何情境'}${meta.seconds !== undefined ? `；耗時 ${meta.seconds} 秒${rows.length ? `（每情境平均 ${(meta.seconds / rows.length).toFixed(1)} 秒，含基準與新版各跑一次）` : ''}` : ''}`)
   L.push('')
   if (!rows.length) return L.join('\n') + '\n'
@@ -354,7 +369,7 @@ export const formatReport = ({ rows, meta = {}, cjk = null, coverageMissing = []
   rows.forEach((r, i) => {
     const s = status[i]
     const px = r.pixel ? (r.pixel.sizeMismatch ? '尺寸不同' : pct(r.pixel.ratio)) : '—'
-    const res = s === 'ok' ? '通過' : s === 'diff' ? '**有差異**' : s === 'intended' ? '故意的差異' : s === 'unused' ? '**列了但沒有差異**' : s === 'blank' ? '**單色（空白頁？）**' : `**錯誤**：${cell(r.error, 200)}`
+    const res = s === 'ok' ? (opts.tolerance && r.pixel?.diff > 0 ? `通過（容差內有 ${r.pixel.diff} 個差異像素，最大色差 ${r.pixel.maxDelta}）` : '通過') : s === 'diff' ? '**有差異**' : s === 'intended' ? '故意的差異' : s === 'unused' ? '**列了但沒有差異**' : s === 'blank' ? '**單色（空白頁？）**' : `**錯誤**：${cell(r.error, 200)}`
     L.push(`| ${r.name} | ${r.page} | ${r.width} | ${r.skin} | ${r.structDiff ?? '—'} | ${px} | ${res}${r.note ? `（${cell(r.note, 160)}）` : ''} |`)
   })
   L.push('')
@@ -370,4 +385,4 @@ export const toolBroken = ({ rows = [], meta = {}, cjk = null } = {}) => {
 }
 // 是否該判失敗（--strict）：有任何非通過的情境、中文字檢查失敗、或情境數量對不上
 export const strictFailed = ({ rows, cjk, opts = {}, countMismatch = false, intended = null }) =>
-  !!(countMismatch || (cjk && !cjk.ok) || intended?.problems.length || rows.some(r => !isPassing(rowStatus(r, { pixelTolerance: opts.pixelTolerance }))))
+  !!(countMismatch || (cjk && !cjk.ok) || intended?.problems.length || rows.some(r => !isPassing(rowStatus(r, { pixelTolerance: opts.pixelTolerance, tolerance: opts.tolerance }))))

@@ -7,7 +7,7 @@ const safeOff = off => { if (typeof off !== 'function') return; try { off() } ca
 export const HUB_NOT_READY_CODE = 'hub-not-ready'
 const notReady = msg => Object.assign(new Error(msg), { code: HUB_NOT_READY_CODE })
 
-export function createRustBridge({ listen = null, dispatch, log = () => {}, warn = log }) {
+export function createRustBridge({ listen = null, dispatch, log = () => {}, warn = log, own = () => false }) {
   // 每個事件名一格：count＝訂閱者數；gen＝世代號（退訂就加一，讓舊的註冊結果與舊回呼失效）；state＝idle｜starting｜on｜failed
   const slots = new Map()
   let listenFn = listen, disposed = false
@@ -27,7 +27,7 @@ export function createRustBridge({ listen = null, dispatch, log = () => {}, warn
     const gen = ++s.gen
     s.state = 'starting'
     // new Promise 包起來：listen 同步丟錯（沒有 Tauri）也走 catch，不會漏出去
-    s.pending = new Promise(res => res(listenFn(name, payload => { if (s.gen === gen) dispatch(name, payload) })))
+    s.pending = new Promise(res => res(listenFn(name, payload => { if (s.gen === gen) dispatch(name, payload) }, own(name))))
       .then(off => {
         if (s.gen !== gen) { safeOff(off); return }   // 註冊期間已退訂（或退訂又重訂）：這個 listener 不要了
         s.off = off; s.state = 'on'

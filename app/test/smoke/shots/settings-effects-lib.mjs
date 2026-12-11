@@ -352,3 +352,85 @@ export const describeChange = c => {
   if (c.golden.platformOnly !== c.latest.platformOnly) parts.push('平台專屬標記不同')
   return `${c.id}：${parts.join('；') || '內容不同'}`
 }
+
+export const EFFECT_SHARD_CATS = [
+  ['cloud', 'accounts', 'launch', 'window', 'usage'],
+  ['me', 'advanced', 'look'],
+  ['devices', 'about', 'notify', 'update', 'voice'],
+]
+export const EFFECT_SCENARIO_RE = /^(list|m)-set-[a-z]+-aero$/
+export const parseShard = text => {
+  const m = /^(\d+)\/(\d+)$/.exec(String(text ?? ''))
+  if (!m) return null
+  const index = Number(m[1]), total = Number(m[2])
+  return total === EFFECT_SHARD_CATS.length && index >= 1 && index <= total ? { index, total } : null
+}
+export const shardHasCat = (shard, cat) => EFFECT_SHARD_CATS[shard.index - 1].includes(cat)
+export const shardArgProblem = ({ shard, update, only }) => {
+  if (!shard) return ''
+  if (!parseShard(shard)) return `--shard 要寫成 i/${EFFECT_SHARD_CATS.length}（i 從 1 起），收到：${shard}`
+  if (update) return '重錄 golden 不能搭配 --shard（只能全量）'
+  if (only.length) return '--shard 不能搭配 --only'
+  return ''
+}
+
+export const finalizeEffects = (entries, cats) => sortEntries(markPlatformOnly(stripDefaultWrites(entries), cats))
+
+export const INCOMPLETE_MARK = '分片未齊'
+
+export const parseShardFiles = items => {
+  const shards = [], unreadable = []
+  for (const { file, text, error } of items) {
+    if (error) { unreadable.push({ file, reason: `讀不到這個檔案（${error}）` }); continue }
+    try {
+      const data = JSON.parse(text)
+      if (data === null || typeof data !== 'object' || Array.isArray(data)) throw new Error('內容不是物件')
+      shards.push(data)
+    } catch (e) { unreadable.push({ file, reason: `內容不是正確的 JSON（${e.message}）` }) }
+  }
+  return { shards, unreadable }
+}
+
+export const validateShards = (shards, expectedScenarios) => {
+  const total = EFFECT_SHARD_CATS.length
+  const labels = shards.map(s => String(s.shard ?? ''))
+  const missingShards = Array.from({ length: total }, (_, i) => `${i + 1}/${total}`).filter(l => !labels.includes(l))
+  const duplicateShards = [...new Set(labels.filter((l, i) => labels.indexOf(l) !== i))]
+  const unknownShards = labels.filter(l => !parseShard(l))
+  const seen = shards.flatMap(s => s.scenarios ?? [])
+  const missingScenarios = expectedScenarios.filter(n => !seen.includes(n))
+  const duplicateScenarios = [...new Set(seen.filter((n, i) => seen.indexOf(n) !== i))]
+  const unknownScenarios = seen.filter(n => !expectedScenarios.includes(n))
+  const failed = shards.flatMap(s => s.failed ?? [])
+  const catsKey = s => JSON.stringify([s.deskCats ?? null, s.phoneCats ?? null])
+  const catsMismatch = shards.some(s => !Array.isArray(s.deskCats) || !Array.isArray(s.phoneCats) || catsKey(s) !== catsKey(shards[0]))
+  const problems = []
+  if (missingShards.length) problems.push(`缺少分片：${missingShards.join('、')}`)
+  if (duplicateShards.length) problems.push(`分片重複：${duplicateShards.join('、')}`)
+  if (unknownShards.length) problems.push(`分片標記不認得：${unknownShards.join('、')}`)
+  if (failed.length) problems.push(`有情境沒跑完：${failed.join('；')}`)
+  if (seen.length !== expectedScenarios.length || missingScenarios.length || duplicateScenarios.length || unknownScenarios.length) problems.push(`情境數 ${seen.length} 與全量 ${expectedScenarios.length} 不符（缺：${missingScenarios.join('、') || '無'}；重複：${duplicateScenarios.join('、') || '無'}；多出：${unknownScenarios.join('、') || '無'}）`)
+  if (catsMismatch) problems.push('各片帶的分類清單（deskCats、phoneCats）缺少或不一致')
+  return { complete: !problems.length, problems, missingShards, duplicateShards, missingScenarios, duplicateScenarios, unknownScenarios, failed }
+}
+
+export const compareMergedShards = ({ golden, shards, expectedScenarios }) => {
+  const v = validateShards(shards, expectedScenarios)
+  if (!v.complete) return { ...v, ok: false, incomplete: true, latest: null, cmp: null }
+  const latest = {
+    version: GOLDEN_VERSION,
+    note: shards[0].note ?? '',
+    scenarios: expectedScenarios,
+    entries: finalizeEffects(shards.flatMap(s => s.entries ?? []), { deskCats: shards[0].deskCats, phoneCats: shards[0].phoneCats }),
+  }
+  const cmp = compareEffects(golden, latest)
+  return { ...v, latest, cmp, incomplete: false, ok: cmp.ok }
+}
+
+export const effectsReportLines = (cmp, count) => {
+  const out = []
+  for (const [title, list] of [['🔴 golden 有、這次沒有的項目', cmp.missing], ['🔴 golden 沒有、這次多出的項目', cmp.extra]]) if (list.length) out.push(`${title}（${list.length}）\n${list.slice(0, 40).map(x => '  ' + x).join('\n')}`)
+  if (cmp.changed.length) out.push(`🔴 效果不同（${cmp.changed.length}）\n${cmp.changed.slice(0, 40).map(c => '  ' + describeChange(c)).join('\n')}`)
+  out.push(cmp.ok ? `設定效果紀錄：與 golden 一致（${count} 筆）` : '設定效果紀錄：與 golden 不一致')
+  return out
+}

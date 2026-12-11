@@ -101,19 +101,29 @@ export const OtherAccountAutoPanel = {
 // 登出鈕：獨立放在設定第一頁最下面，與其他項目隔開；只在已登入時出現
 export const LogoutPanel = {
   components: { ...UI_KIT },
-  props: { autostart: { type: Boolean, default: true } },
+  props: { autostart: { type: Boolean, default: true }, beforeLogout: { type: Function, default: null } },
   emits: ['changed'],
   setup(props, { emit }) {
     const { ref, onMounted } = globalThis.Vue
     const signedIn = ref(false), busy = ref(false), msg = ref(''), asking = ref(false), autostartOn = ref(false)
     const refresh = async () => { try { signedIn.value = !!(await authApi.status())?.signed_in } catch (e) { msg.value = errorText(e) } }
     // 按「登出」先說明收發信會怎樣，再由本人選：只登出（預設）、登出並結束 ASN、取消
-    const ask = () => { if (!busy.value) { asking.value = true; msg.value = '' } }
+    const ask = () => {
+      if (busy.value) return
+      if (!props.autostart) return logout(false)
+      asking.value = true; msg.value = ''
+    }
     const cancel = () => { asking.value = false }
     const logout = async stop => {
       if (busy.value) return
       busy.value = true; msg.value = ''; asking.value = false
-      try { await authApi.logout(stop === true); msg.value = stop === true ? LOGOUT_STOP_DONE_TEXT : LOGOUT_DONE_TEXT } catch (e) { msg.value = errorText(e) } finally { busy.value = false }
+      let restore
+      try {
+        restore = await props.beforeLogout?.()
+        await authApi.logout(stop === true)
+        if (!props.autostart) return location.reload()
+        msg.value = stop === true ? LOGOUT_STOP_DONE_TEXT : LOGOUT_DONE_TEXT
+      } catch (e) { restore?.(); msg.value = errorText(e) } finally { busy.value = false }
       await refresh()
       emit('changed')
     }

@@ -102,6 +102,7 @@ impl Core {
         self.mux_blind_tick(now).await;
         self.archive_tick(now).await;
         self.ack_retry_tick(now).await;
+        self.settle_submits().await;
         self.upstream_retry_tick(now).await;
         self.outbox_bad_notice_tick(now).await;
         self.sys_alert_tick(now).await;

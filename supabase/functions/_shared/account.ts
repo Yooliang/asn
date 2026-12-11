@@ -7,7 +7,7 @@ import { isReservedSender } from "./reserved_sender.ts";
 import { CONTROL_CHARS } from "./control_chars.ts";
 import { NODE_ID_RE, UUID_RE as UUID } from "./id_format.ts";
 
-export const ACCOUNT_ACTIONS = new Set(["account_bootstrap", "node_create", "node_claim", "node_update_request", "node_update_status", "node_setup_request", "node_setup_status", "node_setup_code_fetch", "cloud_node_create", "cloud_node_list", "cloud_node_revoke", "cloud_node_rename", "account_name", "account_settings", "account_device_prefs", "account_chat_pins"]);
+export const ACCOUNT_ACTIONS = new Set(["account_bootstrap", "node_create", "node_claim", "node_update_request", "node_update_status", "node_setup_request", "node_setup_status", "node_setup_code_fetch", "node_device_key", "cloud_node_create", "cloud_node_list", "cloud_node_revoke", "cloud_node_rename", "account_name", "account_settings", "account_device_prefs", "account_chat_pins"]);
 
 export interface AuthUser {
   id: string;
@@ -282,17 +282,18 @@ export async function handleAccountAction(
     if (typeof kind !== "string" || !["claude", "codex", "agy", "grok"].includes(kind)) return { status: 400, body: { error: "bad_request" } };
     // #1592：模式只有 install（安裝並登入，沒帶＝這個）與 relogin（只重新登入，電腦不會安裝任何東西）；重新登入只對 claude
     const mode = b.mode ?? "install";
-    if (mode !== "install" && mode !== "relogin") return { status: 400, body: { error: "bad_request" } };
-    if (mode === "relogin" && kind !== "claude") return { status: 400, body: { error: "bad_request" } };
+    if (mode !== "install" && mode !== "relogin" && mode !== "relogin_phone") return { status: 400, body: { error: "bad_request" } };
+    if ((mode === "relogin" || mode === "relogin_phone") && kind !== "claude") return { status: 400, body: { error: "bad_request" } };
     const opt = (v: unknown, re: RegExp, max: number) => v == null ? null : (typeof v === "string" && v.length <= max && re.test(v) ? v : undefined);
     const payload = opt(b.payload, /^[\x20-\x7e]+$/, 1024);
     const sig = opt(b.sig, /^[A-Za-z0-9_-]{86}$/, 86);
     const pNode = opt(b.p_node, NODE_ID_RE, 32);
     if (payload === undefined || sig === undefined || pNode === undefined) return { status: 400, body: { error: "bad_request" } };
+    if (mode === "relogin_phone" && (payload === null || sig === null || pNode === null)) return { status: 400, body: { error: "bad_request" } };
     const args: Record<string, unknown> = { p_user: user.id, p_node: node };
     if (kind !== "claude" || payload !== null || sig !== null || pNode !== null) Object.assign(args, { p_kind: kind, p_payload: payload, p_sig: sig, p_p_node: pNode });
     // 只有 relogin 才多帶 p_mode：安裝照舊的呼叫形狀（資料庫的預設值就是 install），後台還沒有新函式時舊流程不受影響
-    if (mode === "relogin") Object.assign(args, { p_mode: mode });
+    if (mode !== "install") Object.assign(args, { p_mode: mode });
     // #1593：請求若帶節點金鑰（手機本機帶的），用金鑰認出是哪支手機，登入網址就只送給它。身分只認金鑰解出的節點，body 自填的一律不收；
     // 節點是不是本人名下、有效的手機（不是電腦）由資料庫函式再檢查，不合格就不記；金鑰沒帶或認不出來＝照舊，不報錯
     if (kind === "claude" && typeof relayKey === "string" && relayKey.length >= 8 && relayKey.length <= 200) {
@@ -306,7 +307,7 @@ export async function handleAccountAction(
     if (typeof d?.error === "string") return mapError(d.error);
     // 這台已經有進行中的請求時，多帶那筆的種類（手機據此說「這台已經有一個進行中的請求」）
     const already = d?.already === true;
-    return { status: 200, body: { ok: true, already, state: d?.state, ...(already && typeof d?.kind === "string" ? { kind: d.kind } : {}), ...(already && (d?.mode === "install" || d?.mode === "relogin") ? { mode: d.mode } : {}) } };
+    return { status: 200, body: { ok: true, already, state: d?.state, ...(already && typeof d?.kind === "string" ? { kind: d.kind } : {}), ...(already && (d?.mode === "install" || d?.mode === "relogin" || d?.mode === "relogin_phone") ? { mode: d.mode } : {}) } };
   }
 
   // #933：手機取回電腦放的密文（本人；只回自己送出的那一筆；取一次就清）。
@@ -318,6 +319,19 @@ export async function handleAccountAction(
     const d = data as Record<string, unknown>;
     if (typeof d?.error === "string") return mapError(d.error);
     return { status: 200, body: d };
+  }
+
+  if (action === "node_device_key") {
+    const node = body && typeof body === "object" && !Array.isArray(body) ? (body as Record<string, unknown>).node : null;
+    if (typeof node !== "string" || !NODE_ID_RE.test(node)) return { status: 400, body: { error: "bad_request" } };
+    const { data, error } = await deps.rpc("asn_device_key_get", { p_user: user.id, p_node: node });
+    if (error) { console.error("node_device_key", error); return { status: 500, body: { error: "internal" } }; }
+    const d = data as Record<string, unknown>;
+    if (d?.error === "forbidden") return { status: 403, body: { error: "forbidden" } };
+    if (d?.error === "no_key") return { status: 404, body: { error: "no_key" } };
+    if (typeof d?.error === "string") return mapError(d.error);
+    if (typeof d?.sign_pub !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(d.sign_pub)) return { status: 404, body: { error: "no_key" } };
+    return { status: 200, body: { sign_pub: d.sign_pub } };
   }
 
   if (action === "node_setup_status") {

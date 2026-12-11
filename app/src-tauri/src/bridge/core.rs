@@ -8,7 +8,7 @@ use super::channel_turns;
 use super::engines::{EngineEvent, EngineSet};
 use super::forward_selftest;
 use super::launcher::{Launched, Launcher};
-use super::partner_ops::{CommandJob, PartnerOps};
+use super::partner_ops::{CommandJob, PartnerOps, SubmitOutcome};
 use super::notice_route;
 use super::slash;
 use super::name_gate::same_name;
@@ -54,6 +54,7 @@ pub mod sys_alert;
 mod name_notice;
 mod names;
 mod identity;
+pub use identity::InboxSelf;
 mod partner_round;
 mod term_note;
 mod typed_mail;
@@ -685,6 +686,7 @@ pub struct Core {
     term_layout: term_note::TermLayout,
     owner_typer: typed_mail::OwnerTyper,
     typed_book: Arc<typed_mail::TypedBook>,
+    owner_submit: typed_mail::SubmitState,
 }
 
 /// 自動回信模式：交辦後這段時間內，就算 worker 這一輪的結果已回來，仍視為忙碌（它可能正接著處理排隊中的下一則）

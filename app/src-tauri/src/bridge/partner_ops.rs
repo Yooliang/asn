@@ -60,7 +60,7 @@ const PI_WINDOW_GONE: &str = "找不到這個 pi 視窗（可能已經關了）"
 const NO_WORKER: &str = "找不到這個工作者";
 const CHAIN_MAX: usize = 12;
 /// 等外掛回報時，狀態檔一直讀到「寫到一半」多久以內不算外掛沒了（#472）
-const TORN_READ_GRACE_MS: u64 = 2_000;
+pub(crate) const TORN_READ_GRACE_MS: u64 = 2_000;
 
 /// 換班接手的第一句話：先讀前任最後一段對話紀錄（從最後往前看）和交接檔；沒寫完交接就明說；使用者補了話換行附上「前任交代：…」
 pub(crate) fn handover_prompt(shown: &DisplayName, note: &str, transcript: Option<&Path>, handoff: &Path, complete: bool) -> String {
@@ -222,7 +222,7 @@ impl OpsEnv for SystemOpsEnv {
         &switch::RealOs
     }
     fn allow_remote(&self) -> bool {
-        super::read_settings(&self.data_dir).allow_remote_launch
+        super::remote_management_on(&self.data_dir)
     }
     fn launch(&self, plan: &Plan) -> Result<(), String> {
         switch::real_launch(plan)
@@ -459,6 +459,20 @@ enum Awaited {
     Lost,
     Timeout,
 }
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum SubmitOutcome {
+    Resolved,
+    Refused(String),
+    Unsure(String),
+    Pending(String),
+    Skipped(String),
+}
+
+pub(crate) const SUBMIT_NO_RESEND: &str = "不重送";
+pub(crate) const SUBMIT_REMOVED: &str = "removed from the queue";
+pub(crate) const SUBMIT_WAIT_IDLE_MS: u64 = 10_000;
+pub(crate) const SUBMIT_WAIT_BUSY_MS: u64 = 3_000;
 
 /// 外掛狀態檔對「控制用途」的判斷（不同於名單顯示的 30 分鐘新鮮度）
 /// 讀一次狀態檔的結果

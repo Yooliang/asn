@@ -9,23 +9,25 @@ import fs from 'node:fs'; import { jsSource } from '../helpers/js-module.mjs'
 const rd = (...p) => fs.readFileSync(new URL(`../../${p.join('/')}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const act = rd('src-tauri', 'gen', 'android', 'app', 'src', 'main', 'java', 'tw', 'yooliang', 'asn', 'MainActivity.kt')
 const m = jsSource('ui/pages/m/m.js')
+const report = rd('ui', 'lib', 'mobile', 'foreground-report.mjs')
 const lib = srcModule('lib.rs')
 const relay = srcModule('relay.rs')
 
 test('網頁：外殼事件與 visibilitychange 都呼叫 set_foreground，啟動時也告知一次', () => {
-  assert.match(m, /window\.__asnFgEvent = tellFg/)
+  assert.match(m, /\n  startForegroundReport\(tellFg\)\n/)
   assert.match(m, /mobileStateApi\.foreground\(fg\)/)
   assert.match(rd('ui', 'lib', 'core/tauri.mjs'), /foreground: fg => call\('set_foreground', \{ foreground: fg === true \}\)/, '指令名與參數形狀在出口（#2106 ⑪）')
-  assert.match(m, /addEventListener\('visibilitychange', \(\) => tellFg\(document\.visibilityState === 'visible'\)\)/)
-  assert.match(m, /\n  tellFg\(document\.visibilityState === 'visible'\)\n/)
+  assert.match(report, /win\.__asnFgEvent = tell\n/)
+  assert.match(report, /addEventListener\('visibilitychange', \(\) => tell\(visible\(\)\)\)/)
+  assert.match(report, /\n  tell\(visible\(\)\)\n/)
 })
 
 test('網頁：前景時每 30 秒續命（背景不送）；間隔要能容許漏掉至少兩次（Rust 的期限 90 秒）', () => {
-  const renew = Number(/const FG_RENEW_MS = ([\d_]+)/.exec(m)[1].replace(/_/g, ''))
+  const renew = Number(/const FG_RENEW_MS = ([\d_]+)/.exec(report)[1].replace(/_/g, ''))
   const ttl = Number(/pub const FG_TTL_MS: u64 = ([\d_]+);/.exec(relay)[1].replace(/_/g, ''))
   assert.equal(renew, 30000); assert.equal(ttl, 90000)
   assert.ok(ttl >= renew * 3, '期限要容許漏掉至少兩次續命')
-  assert.match(m, /setInterval\(\(\) => \{ if \(document\.visibilityState === 'visible'\) tellFg\(true\) \}, FG_RENEW_MS\)/)
+  assert.match(report, /every\(\(\) => \{ if \(visible\(\) && !away\) tell\(true\) \}, FG_RENEW_MS\)/)
 })
 
 test('Rust：set_foreground 指令在電腦與手機兩份清單都有；只有手機版帶 foreground；前景有期限、預設在背景', () => {
