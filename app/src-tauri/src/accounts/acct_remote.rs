@@ -45,6 +45,7 @@ mod incoming_tests;
 #[cfg(test)]
 mod quota_fail_tests;
 
+#[path = "acct_remote/rate_limit_tests.rs"]
 #[cfg(test)]
 mod rate_limit_tests;
 

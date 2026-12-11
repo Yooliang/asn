@@ -1,4 +1,3 @@
-//! #3211 的守門測試：同一批取走多筆、超過一小時上限時，回報的原因是切太多次，不是沒有同意。
 use super::tests::{fake_server, switch_to_home, two_accounts};
 use super::*;
 
