@@ -118,3 +118,38 @@ test('手機路徑：帳號回報帶 asnOnline:true、reportedAt 空 → 不是�
   const phone = acctDeviceTree({ friends: f, selfNode: 'ph0', reports: { pc4: { loading: false, asnOnline: true, reportedAt: '', msg: '', list: [] } } })
   assert.equal(phone.find(d => d.key === 'pc4').cloud, false)
 })
+
+test('有帳號回報的雲端代理也標雲端（#3408）：引擎全是雲端代理、沒有 ASN 在線，送過回報不取消雲端標示', () => {
+  assert.equal(isCloudNode({ engines: ['cloud'], rep: REPORTED }), true)
+  assert.equal(isCloudNode({ engines: ['cloud', 'cloud'], rep: REPORTED }), true)
+  assert.equal(isCloudNode({ engines: ['cloud'], rep: { ...REPORTED, asnOnline: true } }), false, '有 ASN presence 仍是電腦')
+  assert.equal(isCloudNode({ engines: ['cloud'], asnOnline: true, rep: REPORTED }), false, '名單有 ASN 視窗在線仍是電腦')
+  assert.equal(isCloudNode({ engines: ['cloud', 'claude'], rep: REPORTED }), false, '混了別的引擎又送過回報：是電腦')
+})
+
+test('芋圓形狀（#3408）：engine=muse、節點是雲端代理、送 Muse 帳號回報 → 標雲端且帳號照常顯示，電腦手機一樣', () => {
+  const now = Date.parse('2026-12-11T14:00:00Z')
+  const f = [{ id: 'yuyuan', node: 'nc47a65bc', agent: '芋圓', engine: 'muse', device: '雲端代理', cloudNode: true, status: 'idle' }]
+  const rep = { error: '', reportedAt: '2026-12-11T13:58:00Z', asnOnline: false, accounts: [{ vendor: 'muse', email: 'muse-4ntl@muse.ai', plan: 'free', current: true }] }
+  const desk = buildDeviceTree({ friends: f, selfNode: 'self1', reports: { nc47a65bc: rep }, now })
+  const d = desk.find(x => x.key === 'nc47a65bc')
+  assert.equal(d.cloud, true)
+  assert.equal(d.kindLabel, '雲端')
+  assert.equal(d.vendors.find(v => v.key === 'muse')?.account, 'muse-4ntl@muse.ai · free')
+  assert.equal(d.vendors.find(v => v.key === 'muse')?.stateText, '已登入 muse-4ntl@muse.ai')
+  const phone = acctDeviceTree({ friends: f, selfNode: 'ph0', reports: { nc47a65bc: { loading: false, asnOnline: false, reportedAt: rep.reportedAt, msg: '', list: rep.accounts } }, now })
+  const p = phone.find(x => x.key === 'nc47a65bc')
+  assert.equal(p.cloud, true)
+  assert.equal(p.kindLabel, '雲端')
+  assert.equal(p.vendors.find(v => v.key === 'muse')?.account, 'muse-4ntl@muse.ai · free')
+})
+
+test('雲端代理帳號回報讀不到時不標「讀不到帳號資料」（#3408）', () => {
+  const now = Date.parse('2026-12-11T14:00:00Z')
+  const f = [{ id: 'yuyuan', node: 'nc47a65bc', agent: '芋圓', engine: 'muse', device: '雲端代理', cloudNode: true, status: 'idle' }]
+  const rep = { error: '', reportedAt: '2026-12-11T10:00:00Z', asnOnline: false, failCount: 5, accounts: [{ vendor: 'muse', email: 'muse-4ntl@muse.ai', plan: 'free', current: true }] }
+  const d = buildDeviceTree({ friends: f, selfNode: 'self1', reports: { nc47a65bc: rep }, now }).find(x => x.key === 'nc47a65bc')
+  assert.equal(d.cloud, true)
+  assert.equal(d.reportStatus, 'none')
+  assert.equal(d.reportTag, '')
+})

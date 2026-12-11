@@ -1,6 +1,6 @@
 // 雲端代理的標示在「名單還沒回來」時不能掉（#2867 審查）：冷啟動、斷網、離線超過 30 天不在名單上時，好友是從本機存檔還原的，
 // 存檔要帶 cloudNode，設備樹才認得它是雲端代理、不把這台看成「只剩 claude／agent 引擎的自己的機器」而洗掉本機記憶。
-// 另外名單每次都重新說明節點是不是雲端代理，舊列的 cloudNode 不能殘留；machine 是雲端代理但已送過帳號回報、或有電腦版 ASN 在線，仍是電腦。
+// 另外名單每次都重新說明節點是不是雲端代理，舊列的 cloudNode 不能殘留；machine 是雲端代理、送過帳號回報但無 ASN 在線仍標雲端（#3408），有電腦版 ASN 在線才是電腦。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { AsnCore, restoredFriendOf, savedFriendOf } from '../../ui/lib/core/core.mjs'
@@ -108,11 +108,11 @@ test('同一台的列順序不影響：存檔還原列排在前、帶 cloudNode 
   }
 })
 
-test('machine 是雲端代理、但已送過帳號回報或有電腦版 ASN 在線 → 仍是電腦（電腦版、手機版各驗）', () => {
+test('machine 是雲端代理、送過帳號回報但無 ASN 在線 → 標雲端（#3408）；有電腦版 ASN 在線 → 仍是電腦（電腦版、手機版各驗）', () => {
   const friends = buildFriends([cloudMember()], { selfNode: 'P', selfName: '' })
   const sent = trees(friends, ['C'], undefined, SENT)
-  assert.deepEqual(at(sent.desk, 'C'), [false, '電腦'], '送過帳號回報：電腦版')
-  assert.deepEqual(at(sent.phone, 'C'), [false, '電腦'], '送過帳號回報：手機版')
+  assert.deepEqual(at(sent.desk, 'C'), [true, '雲端'], '送過帳號回報、無 ASN 在線：電腦版')
+  assert.deepEqual(at(sent.phone, 'C'), [true, '雲端'], '送過帳號回報、無 ASN 在線：手機版')
   const asn = buildDeviceTree({ friends, nodeOrder: ['C'], selfNode: 'P', reports: { C: NEVER }, asn: { C: [{ name: '視窗' }] } })
   assert.deepEqual(at(asn, 'C'), [false, '電腦'], '電腦版 ASN 在線')
 })

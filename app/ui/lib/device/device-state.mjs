@@ -49,7 +49,7 @@ export const STATE_TEXT = Object.freeze({
  * 名單上的引擎怎麼看（isCloudNode 與 rememberCloud 共用）：
  * 'cloud'＝全部是雲端代理；'machine'＝有認得的雲端代理以外的引擎（Claude、Pi、轉接橋等，是自己的機器）；
  * 'none'＝沒有證據：名單上沒有夥伴，或只有不認得引擎的夥伴（roster/tabs.mjs 的 engineKey 對「沒帶引擎也沒帶種類」回 'other'）
- * engines 的每一項由呼叫端先算好（device-tree.mjs）：先看節點是不是邀請建的雲端代理（名單成員的 machine＝「雲端代理」，roster.mjs 轉成夥伴的 cloudNode，
+ * engines 的每一項由呼叫端先算好（device-tree.mjs）：先看節點是不是邀請建的雲端代理（名單成員的種類＝cloud（machine＝「雲端代理」備援），roster.mjs 轉成夥伴的 cloudNode，
  * 這是線上最準的證據，這台就整台給 'cloud'）；沒有才退回 partner-ops.mjs 的 partnerEngine（回 cloud，含引擎 grok＋節點種類 grok 的舊寫法）給 'cloud'，其餘給 engineKey。
  */
 export function engineEvidence(engines = []) {
@@ -70,7 +70,7 @@ export function engineEvidence(engines = []) {
  * 用到的資料（電腦版、手機版都拿得到，不需要新的後台回報）：
  *   - phone：isPhoneDevice 的結果（後台平台優先、再看名單種類）
  *   - asnOnline：這台現在有沒有在線的 ASN 視窗（名單帶的 asn，只有 ASN 應用程式會回報；橋與雲端代理不會）
- *   - rep：這台的帳號回報（acct_list：{ error, reportedAt, asnOnline }）。電腦版 ASN 與無頭橋都會送，雲端代理不會；
+ *   - rep：這台的帳號回報（acct_list：{ error, reportedAt, asnOnline }）。電腦版 ASN 與無頭橋都會送，雲端代理也可能送（#3408）；
  *     後台存最後一次的時間；回報裡的 asnOnline 是後台查的「3 分鐘內有 ASN 回報在線」，手機讀到的也保留這個欄位
  *   - engines：這台名單上各視窗的引擎；全部是 'cloud'（雲端代理）才是雲端
  * 平台（platform）不能拿來判斷：機器橋也會回報 linux／windows，有一台虛擬機就是 linux。
@@ -78,8 +78,8 @@ export function engineEvidence(engines = []) {
  * 判斷順序：
  *   1. 手機、本機 → 不是雲端
  *   2. 現在有電腦版 ASN 在線（名單的 asn，或帳號回報的 asnOnline）→ 不是雲端
- *   3. 帳號回報有時間（送過回報的是自己的機器，現在離線也算）→ 不是雲端
- *   4. 名單上的引擎全部是雲端代理 → 雲端
+ *   3. 名單上的引擎全部是雲端代理 → 雲端（就算送過帳號回報也一樣，#3408：雲端代理的帳號照常顯示）
+ *   4. 帳號回報有時間（送過回報的是自己的機器，現在離線也算）→ 不是雲端
  *   5. 其他 → null（資料還不夠，不猜）
  *
  * 回傳 true／false／null。null＝資料還不夠，不要猜：例如只有橋或 Claude／Pi 這類引擎的節點，又沒有帳號回報。
@@ -91,8 +91,8 @@ export function isCloudNode({ phone = false, self = false, asnOnline = false, re
   if (phone) return false
   if (self) return false                       // 本機：電腦版自己就是電腦版 ASN；手機版的本機是手機（上一行）
   if (asnOnline || rep?.asnOnline === true) return false   // 現在就有電腦版 ASN 在線
+  if (engineEvidence(engines) === 'cloud') return true   // 只有雲端代理（送過帳號回報也一樣，#3408）
   if (rep && !rep.error && rep.reportedAt) return false   // 送過帳號回報（電腦版 ASN 或無頭橋）＝自己的機器
-  if (engineEvidence(engines) === 'cloud') return true   // 只有雲端代理
   return null                              // 沒有正面證據：不猜
 }
 

@@ -63,12 +63,12 @@ export const isRelayRoom = name => isLegacyNoticeName(name)   // 也含系統通
 // 設備分組、設備頁籤、遠端更新都以設備為單位，不受影響；往來記錄與好友資料照常保留，只是各處顯示的清單都不列它、也不算進人數與未讀。
 export const isAsnWindow = f => String(f?.engine ?? '').trim().toLowerCase() === 'asn'
 
-// 雲端代理節點（#2867）：後台用邀請建立雲端代理時，把節點的 machine 寫死成「雲端代理」
-// （supabase/migrations/20261022050000_cloud_agent_invite.sql；設定頁「雲端代理」區塊邀請的就是這種）。名單成員本來就帶 machine，
+// 雲端代理節點（#2867、#3408）：後台用邀請建立雲端代理時，把節點種類明確寫成 cloud，machine 也照寫「雲端代理」給舊版備援
+// （supabase/migrations/20261212120000_node_kind_cloud.sql；設定頁「雲端代理」區塊邀請的就是這種）。名單成員本來就帶種類與 machine，
 // 這裡轉成夥伴資料的 cloudNode；設備的「雲端」標示靠它認，因為雲端代理回報的引擎各家自己設（Claude 雲端是 claude、Grok 雲端是 agent），
-// 光看引擎分不出它和自己的機器（虛擬機、無視窗主機的引擎也是 claude）。在線與離線的夥伴列都帶（名單的離線成員同樣帶節點的 machine）
+// 光看引擎分不出它和自己的機器（虛擬機、無視窗主機的引擎也是 claude）。在線與離線的夥伴列都帶（名單的離線成員同樣帶節點的種類與 machine）
 export const CLOUD_AGENT_MACHINE = '雲端代理'
-export const isCloudAgentNode = m => m?.machine === CLOUD_AGENT_MACHINE   // 只認完全相等：機器名字剛好像它的電腦不算
+export const isCloudAgentNode = m => m?.kind === 'cloud' || m?.machine === CLOUD_AGENT_MACHINE   // 種類優先、machine 過渡備援；只認完全相等
 // 名單每次都重新告訴我們這個節點是不是雲端代理：舊列帶的 cloudNode 不能留到新列上（節點後來不是雲端代理了，就不該殘留）
 export const withoutCloudNode = ({ cloudNode, ...rest } = {}) => rest
 // 「通知」對話與已併進它的舊「○○收發室」列也不在一般名單裡（通知對話另外固定排在最上面）

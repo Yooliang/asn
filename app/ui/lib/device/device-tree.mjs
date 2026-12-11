@@ -87,7 +87,7 @@ export function buildDeviceTree({ friends: allFriends = [], nodeOrder = [], devi
     const rep = reports[node] ?? null
     const asnOnline = Array.isArray(asn[node]) && asn[node].length > 0
     // 雲端夥伴（#930、#2867）：只標「大廠自己的雲端代理」，自己的機器（含無視窗的主機、虛擬機、Aegis）一律是電腦；只標記，不改這裡的分組與顯示
-    // 是不是雲端代理：節點是邀請建的雲端代理（名單成員的 machine＝「雲端代理」，roster.mjs 轉成夥伴的 cloudNode）最準，這是節點的事實：
+    // 是不是雲端代理：節點是邀請建的雲端代理（名單成員的種類＝cloud（machine＝「雲端代理」備援），roster.mjs 轉成夥伴的 cloudNode）最準，這是節點的事實：
     // 只要這台有一位夥伴帶 cloudNode，整台都當雲端代理（存檔還原的離線列沒有這個鍵，不能讓它把這台拉成「混著別的引擎」）。
     // 沒帶 machine 的舊資料退回夥伴選單的判斷（partnerEngine：引擎 cloud／cloud-agent，或節點種類 grok 的名單列，文件範例的寫法）。其餘照 engineKey
     // 在線的雲端代理（cloudOnline，#3147）同樣是這個事實：沒有夥伴列也要認得出來，否則「在線」會讓它寫著「電腦」並一直等帳號回報
