@@ -119,7 +119,7 @@ impl Spawner for PartnerSpawner {
 
 fn start(mut cmd: Command, pid_file: Option<PathBuf>) -> Result<Box<dyn LoginProc>, String> {
     group::lead_own_group(&mut cmd);
-    let mut child = cmd.spawn().map_err(|e| format!("無法啟動登入程序：{e}"))?;
+    let mut child = spawn_retrying_busy(&mut cmd).map_err(|e| format!("無法啟動登入程序：{e}"))?;
     let (tx, rx) = channel::<String>();
     for pipe in [child.stdout.take().map(Pipe::Out), child.stderr.take().map(Pipe::Err)].into_iter().flatten() {
         let tx = tx.clone();
