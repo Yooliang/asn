@@ -13,6 +13,7 @@ import { buildNameHints } from '../../voice/stt-text.mjs'
 import { statusTip, tierOf } from '../sent-status.mjs'
 import { githubUrl, refOf, refRange, refTip } from '../msg-ref.mjs'
 import { clearAndFocus, focusCompose, focusComposeNow } from './focus.mjs'
+import { codeOf, copyOut } from '../copy-actions.mjs'
 import { BAR_PRIORITY } from '../../status/bar-status.mjs'
 import { NOTICE_CHAT_LEAD, noticeChatBody, noticeScreen } from '../../notice/notice.mjs'
 
@@ -185,7 +186,10 @@ export function usePaneTalk({
     onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
     const docEl = ref(null)
     // 訊息內文裡的連結：不在 WebView 導覽，一律交給系統瀏覽器（Rust 端 open_link 再驗一次協定）
+    const copyMsg = m => copyOut(shownBody(m).text)
     const onBodyClick = ev => {
+      const code = codeOf(ev?.target)
+      if (code !== null) { ev.preventDefault?.(); void copyOut(code); return }
       const r = refOf(ev?.target)
       if (r) { ev.preventDefault?.(); if (pressed) { pressed = false; return } openRef(r); return }
       handleLinkClick(ev, url => openLink(url))
@@ -195,6 +199,6 @@ export function usePaneTalk({
       onRefDown, onRefMove, onRefUp, onRefMenu, onRefKey, spkOff, spkVendorKey, speakerAv, msgKey, msgTier,
       msgStatusTip, spk, speaking, speakTip, speak, micTip, call, showCallBtn, callActive, startCall, hangUp,
       showDictBtn, dictPhase, dictLabel, dictTip, dictClick, shownBody, voiceNote, voiceFail, closeDup, dupPressed, docEl,
-      onBodyClick
+      onBodyClick, copyMsg
     }
 }
