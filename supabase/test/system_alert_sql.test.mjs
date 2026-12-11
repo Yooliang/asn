@@ -21,6 +21,7 @@ closeAtEnd()
 const DIR = new URL('../migrations/', import.meta.url)
 const MIG = '20261129200000_system_alert.sql'
 const MIG2 = '20261212140000_node_kind_sender_alert.sql'
+const MIG3 = '20261212160000_node_kind_only.sql'
 const DOC = new URL('../../docs/通知種類.md', import.meta.url)
 const DOWN = new URL('../rollback/20261129200000_system_alert_down.sql', import.meta.url)
 const read = f => fs.readFileSync(new URL(f, DIR), 'utf8').replace(/\r\n/g, '\n').replace(/create extension if not exists \w+[^;]*;/g, '')
@@ -67,7 +68,7 @@ async function boot({ mutate } = {}) {
   let mutated = false
   for (const f of files) {
     let sql = read(f)
-    if (mutate && (f === MIG || f === MIG2)) {
+    if (mutate && (f === MIG || f === MIG2 || f === MIG3)) {
       const out = mutate(sql)
       if (out !== sql) mutated = true
       sql = out
@@ -173,7 +174,6 @@ async function scnDesktopOnly(db) {
     ['手機（平台 android）', W3, 'android', null, '手機'],
     ['手機（平台 ios）', W3, 'ios', null, '手機'],
     ['手機（kind 是 phone，平台看起來像電腦）', W3, 'windows', 'phone', '手機'],
-    ['雲端代理', W3, 'linux', null, '雲端代理'],
     ['雲端代理（種類 cloud，machine 不是雲端代理）', W3, 'linux', 'cloud', '電腦'],
   ]
   const n0 = await countAll(db, room)
@@ -182,6 +182,8 @@ async function scnDesktopOnly(db) {
     assert.deepEqual(await alert(db, { node: id, room }), { error: 'forbidden' }, name)
   }
   assert.equal(await countAll(db, room), n0, '被拒絕的什麼都沒寫')
+  await set(W3, 'linux', null, '雲端代理')
+  assert.equal((await alert(db, { node: W3, room })).ok, true, 'machine 是雲端代理但種類不是 cloud，照電腦處理')
   void before
 }
 async function scnDeviceNameLimit(db) {
@@ -461,10 +463,9 @@ const mutants = [
   ['拿掉設備名的清理', scnDeviceNameClean, cut('relay.alert_clean(v_name, 40)', 'v_name')],
   ['拿掉設備名的 40 字限制', scnDeviceNameLimit, cut('relay.alert_clean(v_name, 40)', 'relay.alert_clean(v_name, 4000)')],
   ['設備名沒名字時不退回電腦（末四碼）', scnDeviceNameLimit, cut('relay.alert_clean(relay.device_label(p_node), 40), ', '')],
-  ['拿掉「只收電腦端節點」整段', scnDesktopOnly, cut("or v_platform is null or v_platform not in ('linux', 'windows', 'macos') or coalesce(v_kind, '') in ('phone', 'cloud') or coalesce(v_machine, '') = '雲端代理'")],
+  ['拿掉「只收電腦端節點」整段', scnDesktopOnly, cut("or v_platform is null or v_platform not in ('linux', 'windows', 'macos') or coalesce(v_kind, '') in ('phone', 'cloud')")],
   ['拿掉「平台要是 linux／windows／macos」', scnDesktopOnly, cut("or v_platform is null or v_platform not in ('linux', 'windows', 'macos') ")],
-  ['拿掉「kind 不是 phone／cloud」', scnDesktopOnly, cut("or coalesce(v_kind, '') in ('phone', 'cloud') ")],
-  ['拿掉「不是雲端代理」', scnDesktopOnly, cut(" or coalesce(v_machine, '') = '雲端代理'")],
+  ['拿掉「kind 不是 phone／cloud」', scnDesktopOnly, cut("or coalesce(v_kind, '') in ('phone', 'cloud')")],
   ['時間改用固定值（不是後台寫入的時刻）', scnServerTime, cut("to_char(now() at time zone 'Asia/Taipei'", "to_char(timestamptz '2000-01-01 00:00+00' at time zone 'Asia/Taipei'")],
   ['程式不去掉路徑', scnProgramName, cut(String.raw`relay.alert_clean(regexp_replace(coalesce(p_program, ''), E'^.*[/\\\\]', ''), 150)`, "relay.alert_clean(coalesce(p_program, ''), 150)")],
   ['程式去掉路徑後不清理', scnDangerousChars, cut(String.raw`relay.alert_clean(regexp_replace(coalesce(p_program, ''), E'^.*[/\\\\]', ''), 150)`, String.raw`regexp_replace(coalesce(p_program, ''), E'^.*[/\\\\]', '')`)],
