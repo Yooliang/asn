@@ -45,6 +45,9 @@ mod incoming_tests;
 #[cfg(test)]
 mod quota_fail_tests;
 
+#[cfg(test)]
+mod rate_limit_tests;
+
 #[path = "acct_remote/build.rs"]
 mod build;
 #[path = "acct_remote/trust.rs"]
