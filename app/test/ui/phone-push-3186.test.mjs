@@ -16,6 +16,7 @@ globalThis.__TAURI__ = {
 }
 const { startForegroundReport, FG_RENEW_MS } = await import('../../ui/lib/mobile/foreground-report.mjs')
 const { createPhonePush } = await import('../../ui/pages/list/phone-push.mjs')
+const { PUSH_SYNC_MIN_MS } = await import('../../ui/lib/mobile/mobile-push.mjs')
 const { LogoutPanel } = await import('../../ui/lib/account/login-panel.mjs')
 
 const TOKEN = 'a'.repeat(40)
@@ -98,6 +99,21 @@ test('#3186 清單頁的推播：開始後取權杖並註冊；之前不向系�
   await settle()
   assert.ok(did.some(d => d[0] === 'register' && d[1] === TOKEN))
   assert.deepEqual(push.view().show && push.view().checked, true)
+})
+
+test('#3186 清單頁的推播：一直在前景的續命不重新要權杖，從背景回來才同步', t => {
+  let clock = 1_000_000
+  t.mock.method(Date, 'now', () => clock)
+  const { push, native, env } = build()
+  push.start()
+  const asked = () => native.did.filter(d => d === 'request').length
+  const [renew] = env.timers[0]
+  for (let i = 0; i < 4; i++) { clock += PUSH_SYNC_MIN_MS; renew() }
+  assert.equal(asked(), 1, '每次要權杖都會向後台註冊一次')
+  env.win.__asnFgEvent(false)
+  clock += PUSH_SYNC_MIN_MS
+  env.win.__asnFgEvent(true)
+  assert.equal(asked(), 2)
 })
 
 test('#3186 清單頁關掉推播：取消註冊、刪權杖、記住關閉，其他手機偏好原樣留著', async () => {
