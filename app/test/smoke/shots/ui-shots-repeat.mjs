@@ -92,8 +92,11 @@ export const summarizeRounds = entries => {
 
 const describeStats = s => s.sizeMismatch ? `尺寸不同 ${s.sizeMismatch}` : `${s.count} 個像素，x ${s.minX}～${s.maxX}、y ${s.minY}～${s.maxY}，最大色差 ${s.maxDelta}`
 
+export const repeatSummaryLine = (name, sm) => `量測結果｜情境 ${name}｜本次輪數 ${sm.measured}｜差異輪數 ${sm.diffRounds}`
+
 export const formatRepeatReport = ({ name, probe, repeat, sections, problems = [] }) => {
-  const lines = [`# 單情境連跑 ${name}（${repeat} 輪，探針 ${probe}，容許值 0）`, '']
+  const pair = summarizeRounds(sections[0]?.entries ?? [])
+  const lines = [`# 單情境連跑 ${name}（${repeat} 輪，探針 ${probe}，容許值 0）`, '', repeatSummaryLine(name, pair), '']
   for (const { title, entries } of sections) {
     const sm = summarizeRounds(entries)
     lines.push(`## ${title}：有差異輪數 ${sm.diffRounds}／${sm.measured}（事件率 ${(sm.rate * 100).toFixed(1)}%）${sm.missing ? `，${sm.missing} 輪沒有截圖` : ''}`, '')

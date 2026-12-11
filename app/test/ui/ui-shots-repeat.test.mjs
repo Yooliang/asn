@@ -23,7 +23,7 @@ export const repeatWorkflowProblems = src => {
   const on = src.split('\njobs:')[0]
   for (const k of ['only:', 'repeat:', 'probe:', 'include_unstable:']) if (!on.includes(`      ${k}`)) p.push(`workflow_dispatch 缺輸入 ${k}`)
   if (!/only:\n\s+description: .*\n\s+required: true/.test(on)) p.push('only 必須必填')
-  if (!/repeat:[\s\S]*?default: '40'/.test(on)) p.push('repeat 預設要 40')
+  if (!/repeat:[\s\S]*?default: '20'/.test(on)) p.push('repeat 預設要 20')
   if (!/probe:[\s\S]*?default: none/.test(on)) p.push('probe 預設要 none')
   if (!/include_unstable:[\s\S]*?default: true/.test(on)) p.push('include_unstable 預設要 true')
   const rep = jobText(src, 'ui-shots-repeat')
@@ -38,6 +38,7 @@ export const repeatWorkflowProblems = src => {
     if (!new RegExp(`\\n    if: needs\\.changes\\.outputs\\.run == 'true' && ${EVT_RE} == 'pull_request'\\n`).test(jobText(src, key))) p.push(`${key} 要限定 pull_request`)
   }
   if (!new RegExp(`\\n    if: always\\(\\) && ${EVT_RE} == 'pull_request'\\n`).test(jobText(src, 'ui-shots-mobile-gate'))) p.push('彙總要限定 pull_request')
+  if (!/name: ui-shots-repeat-\${{ github\.run_id }}/.test(rep)) p.push('artifact 名稱要含 run 編號')
   if (!/^permissions:\n  contents: read$/m.test(src)) p.push('權限要最小化')
   return p
 }
@@ -101,6 +102,7 @@ test('連跑統計：差異輪數、事件率、總範圍、沒截圖的輪不�
   assert.equal(sm.rate, 2 / 3)
   assert.deepEqual(sm.box, { minX: 2, maxX: 30, minY: 5, maxY: 9 })
   const md = formatRepeatReport({ name: 'm-x', probe: 'none', repeat: 4, sections: [{ title: '基準 vs 新版', entries: [{ label: '第1輪', stats: ok }, { label: '第2輪', stats: bad(10, 20, 5, 9) }] }] })
+  assert.ok(md.split('\n').includes('量測結果｜情境 m-x｜本次輪數 2｜差異輪數 1'))
   assert.match(md, /有差異輪數 1／2（事件率 50\.0%）/)
   assert.match(md, /x 10～20、y 5～9/)
 })
@@ -113,7 +115,7 @@ test('workflow 守門自我測試：拿掉任一條件都要紅（改記憶體�
   assert.ok(broken('--exact "$ONLY"', '--only "$ONLY"') > 0, '改回子字串')
   assert.ok(broken(`if: needs.changes.outputs.run == 'true' && ${EVT} == 'pull_request'\n    runs-on: ubuntu-24.04\n    timeout-minutes: 45\n    steps:`, "if: needs.changes.outputs.run == 'true'\n    runs-on: ubuntu-24.04\n    timeout-minutes: 45\n    steps:") > 0, '報告 job 在手動觸發也跑')
   assert.ok(broken(`    if: always() && ${EVT} == 'pull_request'\n`, '    if: always()\n') > 0, '彙總在手動觸發也跑')
-  assert.ok(broken("        default: '40'", "        default: '1'") > 0, '預設輪數')
+  assert.ok(broken("        default: '20'", "        default: '1'") > 0, '預設輪數')
   assert.ok(broken('        default: none', '        default: blur') > 0, '預設探針')
   assert.ok(broken('        required: true', '        required: false') > 0, 'only 非必填')
   assert.ok(broken('permissions:\n  contents: read', 'permissions:\n  contents: write') > 0, '權限放寬')

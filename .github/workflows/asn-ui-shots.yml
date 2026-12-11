@@ -19,7 +19,7 @@ on:
       repeat:
         description: '連跑輪數（1～200）'
         required: false
-        default: '40'
+        default: '20'
         type: string
       probe:
         description: '截圖前探針'
