@@ -49,6 +49,17 @@ export const openReproduciblePage = async (cdp, sc, { base, extraSource = [], ti
   } catch (e) { await closeTarget(cdp, page.targetId); throw e }
 }
 
+export const reloadScenarioPage = async (S, sc, { timeoutMs }) => {
+  await evalValue(S, 'globalThis.__fxStale = true')
+  await S('Page.reload', { ignoreCache: false })
+  const evalCheck = makeMountCheck(S, mountCheckSource(sc.ready, pathOf(sc.page)))
+  const fresh = async () => {
+    const stale = await evalValue(S, 'globalThis.__fxStale === true').catch(() => true)
+    return stale ? { ok: false, why: '頁面還沒重新載入' } : evalCheck()
+  }
+  return waitMounted(fresh, timeoutMs, { pollMs: 50 })
+}
+
 // 手機頁：等滑頁停下來。回 { ok: true }，或 { ok: false, why }（頁面回報沒停）／{ ok: false, thrown }（評估丟錯）；訊息怎麼寫由呼叫端決定
 export const pagerSettleResult = async S => {
   try {

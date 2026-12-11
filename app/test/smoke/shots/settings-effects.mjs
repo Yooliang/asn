@@ -12,8 +12,8 @@ import { closeTarget, evalValue, makeBrowserSession, sleep } from '../lib/cdp-li
 import { eachFlag, outDirOf, takeDriverFlag } from '../../../../build/lib/cli-flags.mjs'
 import { crlfJson, writeFileDeep } from '../../../../build/lib/file-out.mjs'
 import { SMOKE_NOW, SCENARIOS, findBrowser, probeSource } from '../smoke-lib.mjs'
-import { openReproduciblePage, pagerSettleResult, scenarioMobile, tableAt } from '../lib/scenario-page.mjs'
-import { GOLDEN_VERSION, SETTLE_AFTER_MS, buildEntry, compareEffects, describeChange, entryId, findSecrets, fxHelperSource, markPlatformOnly, recorderSource, sortEntries, stripDefaultWrites } from './settings-effects-lib.mjs'
+import { openReproduciblePage, pagerSettleResult, reloadScenarioPage, scenarioMobile, tableAt } from '../lib/scenario-page.mjs'
+import { GOLDEN_VERSION, MOUNT_QUIET_MAX_MS, MOUNT_QUIET_MS, SETTLE_AFTER_MS, SETTLE_STABLE_MS, buildEntry, compareEffects, describeChange, entryId, findSecrets, fxHelperSource, markPlatformOnly, recorderSource, sortEntries, stripDefaultWrites } from './settings-effects-lib.mjs'
 import { root, uiDir as ui } from '../../../../build/lib/root.mjs'
 
 const GOLDEN = path.join(root, 'test', 'golden', 'settings-effects.json')
@@ -44,17 +44,33 @@ const SAVE_LABEL = /^(儲存|套用|送出|確認|核准|建立)/
 const rootSel = sc => (platformOf(sc) === 'phone' ? '#app.m .m-fourth' : '#app.win .panel-pane')
 
 // 開一頁、打開該類設定、裝上控制項輔助；fn(S) 做事；用完關掉
+const live = { page: null, sc: null }
+async function dropLive(cdp) {
+  if (live.page) await closeTarget(cdp, live.page.targetId)
+  live.page = null; live.sc = null
+}
+async function acquirePage(cdp, sc, base) {
+  if (live.page && live.sc === sc) {
+    try {
+      const c = await reloadScenarioPage(live.page.S, sc, { timeoutMs: opts.timeoutMs })
+      if (c.ok) return live.page
+    } catch { }
+  }
+  await dropLive(cdp)
+  const page = await openReproduciblePage(cdp, sc, { base, extraSource: [recorderSource()], timeoutMs: opts.timeoutMs })
+  if (!page.check.ok) { await closeTarget(cdp, page.targetId); throw new Error(`沒有掛上：${page.check.why}`) }
+  live.page = page; live.sc = sc
+  return page
+}
+
 async function withPage(cdp, sc, base, fn) {
-  const { targetId, S, check: c } = await openReproduciblePage(cdp, sc, { base, extraSource: [recorderSource()], timeoutMs: opts.timeoutMs })
-  try {
-    if (!c.ok) throw new Error(`沒有掛上：${c.why}`)
-    await sleep(800)
-    const pv = await evalValue(S, probeSource(sc.probe), true)   // 打開該類設定並確認真的畫出來（沒畫出來不能算「沒有項目」）
-    if (!pv?.ok) throw new Error(`設定頁沒有畫出來：${pv?.why || '沒有回結果'}`)
-    await pagerSettleResult(S)   // 沒有 pager 就略過（結果不看）
-    await evalValue(S, fxHelperSource(rootSel(sc)))
-    return await fn(S)
-  } finally { await closeTarget(cdp, targetId) }
+  const { S } = await acquirePage(cdp, sc, base)
+  await evalValue(S, `globalThis.__fxQuiet ? globalThis.__fxQuiet(${MOUNT_QUIET_MS}, ${MOUNT_QUIET_MAX_MS}) : true`, true)
+  const pv = await evalValue(S, probeSource(sc.probe), true)
+  if (!pv?.ok) throw new Error(`設定頁沒有畫出來：${pv?.why || '沒有回結果'}`)
+  await pagerSettleResult(S)
+  await evalValue(S, fxHelperSource(rootSel(sc)))
+  return await fn(S)
 }
 
 const initialMeOf = sc => { try { return JSON.parse(tableAt(sc).store_load?.values?.me ?? '{}') } catch { return {} } }
@@ -65,7 +81,7 @@ async function recordScenario(cdp, sc, base) {
   const entries = []
   // 先量一次「不操作」：背景輪詢的指令與頁面自己的預設存檔，之後扣掉
   const doRun = async steps => {
-    const run = await withPage(cdp, sc, base, S => evalValue(S, `__fx.run(${JSON.stringify(steps)}, ${SETTLE_AFTER_MS})`, true))
+    const run = await withPage(cdp, sc, base, S => evalValue(S, `__fx.run(${JSON.stringify(steps)}, ${SETTLE_AFTER_MS}, ${SETTLE_STABLE_MS})`, true))
     if (!run?.ok) throw new Error(`操作「${steps.map(s => s.label).join('」→「')}」失敗：${run?.why}`)
     return run
   }
@@ -96,7 +112,7 @@ const t0 = Date.now()
 async function recordAll(cdp, [base]) {
   console.log(`設定效果紀錄：瀏覽器 ${browserPath}（PID ${session.pid()}）；情境 ${scenarios.length} 個`)
   for (const sc of scenarios) {
-    try { const es = await recordScenario(cdp, sc, base); entries.push(...es); console.log(`✓ ${sc.name} 控制項 ${es.length} 個`) } catch (e) { failed.push(`${sc.name}：${e.message}`); console.log(`✗ ${sc.name} ${e.message}`) }
+    try { const es = await recordScenario(cdp, sc, base); await dropLive(cdp); entries.push(...es); console.log(`✓ ${sc.name} 控制項 ${es.length} 個`) } catch (e) { failed.push(`${sc.name}：${e.message}`); await dropLive(cdp); console.log(`✗ ${sc.name} ${e.message}`) }
   }
 }
 await session.run({ browserPath, tmpPrefix: 'asn-fx-', fatal, launch: { fixedScale: true }, body: recordAll, onError: e => failed.push(`整體：${e.message}`) })

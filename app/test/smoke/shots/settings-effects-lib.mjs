@@ -7,13 +7,29 @@
 
 export const GOLDEN_VERSION = 1
 export const SETTLE_AFTER_MS = 1000  // 操作後等多久再收紀錄（設定存檔有佇列）
+export const SETTLE_STABLE_MS = 700
+export const MOUNT_QUIET_MS = 250
+export const MOUNT_QUIET_MAX_MS = 800
 
 // ---------- 頁面內：假 Tauri 的指令紀錄（在 injectSource 之後、頁面程式之前執行）----------
 export const recorderSource = () => `(() => {
   // 每一頁都從預設頭像風格開始（#2826）：入口列與格子的名字帶著目前風格，同一個瀏覽器上一頁換過的值留著，下一步就找不到控制項
   try { localStorage.removeItem('asnAvatarStyle'); } catch (e) {}
+  try { sessionStorage.clear(); } catch (e) {}
   const T = globalThis.__TAURI__;
   if (!T || !T.core) return;
+  const NOISE = ${JSON.stringify(NOISE_CMDS)};
+  const quietSig = () => { let n = 0; for (const c of globalThis.__rec) if (!NOISE.includes(c.cmd)) n++; let ls = ''; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); ls += k + '=' + localStorage.getItem(k) + ';'; } } catch (e) {} return n + '|' + globalThis.__openLog.length + '|' + ls; };
+  globalThis.__fxQuiet = async (stable, max) => {
+    const t0 = Date.now();
+    let sig = quietSig(), since = Date.now();
+    while (Date.now() - t0 < max) {
+      await new Promise(r => setTimeout(r, 25));
+      const s = quietSig();
+      if (s !== sig) { sig = s; since = Date.now(); } else if (Date.now() - since >= stable) return true;
+    }
+    return false;
+  };
   const inv = T.core.invoke;
   globalThis.__rec = [];
   globalThis.__openLog = [];
@@ -138,7 +154,7 @@ export const fxHelperSource = rootSel => `(() => {
     items: () => { const l = list(); return l ? l.map(x => ({ kind: x.kind, label: x.label, nth: x.nth })) : null; },
     // steps：依序操作的控制項（最後一個才是這筆紀錄的主角，前面的只是把畫面帶到那裡）；空陣列＝不操作，只量背景底噪。
     // 回傳最後一步的指令、前後差異，以及它讓畫面多出來的控制項（reveals，供第二層操作）
-    run: async (steps, wait) => {
+    run: async (steps, wait, stable) => {
       hookAct();
       let input = '(不操作，量背景底噪)', reveals = [];
       let start = globalThis.__rec.length, openStart = globalThis.__openLog.length, actStart = (globalThis.__acts || []).length, ls0 = lsAll();
@@ -151,7 +167,7 @@ export const fxHelperSource = rootSel => `(() => {
         const before = new Set(l.map(x => x.kind + '|' + x.label + '|' + x.nth));
         start = globalThis.__rec.length; openStart = globalThis.__openLog.length; actStart = (globalThis.__acts || []).length; ls0 = lsAll();
         input = operate(it.el, s.kind);
-        await new Promise(r => setTimeout(r, wait));
+        if (stable > 0 && globalThis.__fxQuiet) await globalThis.__fxQuiet(stable, wait); else await new Promise(r => setTimeout(r, wait));
         const after = list() || [];
         reveals = after.filter(x => !before.has(x.kind + '|' + x.label + '|' + x.nth)).map(x => ({ kind: x.kind, label: x.label, nth: x.nth }));
         hookAct();
