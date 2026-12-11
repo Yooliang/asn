@@ -22,7 +22,7 @@ import { SiteFilesError, SITE_BASE as SHARED_SITE_BASE, buildSiteFiles, compareV
 import { verifyOnline } from './verify_online.mjs'
 import { checkRecord } from './site_record_check.mjs'
 import { listZip } from './zip_lite.mjs'
-import { REPO, publishRelease as realPublishRelease, attachToRelease as realAttachToRelease, realGh, sha256 } from './github_release.mjs'
+import { REPO, publishRelease as realPublishRelease, attachToRelease as realAttachToRelease, realGh, realGhDownload, sha256 } from './github_release.mjs'
 import { linuxSignPublish } from './linux_publish.mjs'
 import { makeAsnCli, asnCliFail, formatPostFailedMarker } from './asn_cli.mjs'
 import { onlineAheadOfMain } from './abort_notice.mjs'
@@ -426,7 +426,7 @@ function realDeps(repoRoot, env) {
   return {
     repoRoot, git, gh,
     ghDownloadArtifact: (id, dest) => { const buf = execFileSync('gh', ['api', `repos/${REPO}/actions/artifacts/${id}/zip`], { cwd: repoRoot, maxBuffer: 1024 * 1024 * 1024 }); fs.writeFileSync(dest, buf) },
-    ghDownload: (version, name, dir) => gh(['release', 'download', `v${version}`, '--repo', REPO, '--pattern', name, '--dir', dir]),
+    ghDownload: (version, name, dir, opt) => realGhDownload(version, name, dir, { ...opt, cwd: repoRoot }),
     asnCli: makeAsnCli({ env }),
     // firebase-tools 固定版本；版本字串已驗證過是 x.y.z，shell 只用來找 npx.cmd
     firebase: ({ version, args, cwd }) => {

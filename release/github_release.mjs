@@ -15,7 +15,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import crypto from 'node:crypto'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { isMainScript } from '../build/lib/root.mjs'
 
 export const REPO = 'Yooliang/asn'
@@ -53,7 +53,7 @@ export function releaseState(gh, version) {
  * 不建 Release、不轉正式、不改 Latest；同名檔已存在就停（不覆蓋）；上傳後下載回來比對 sha256
  * （匿名下載）。草稿 Release 一律停：附加後官網連結會指到草稿、匿名 404。驗證不一致只報錯，不自動刪檔（刪除要人工確認）。
  */
-export async function attachToRelease({ version, files, gh, ghDownload, fetchFn = fetch, tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'asn-gh-attach-')), log = () => {} }) {
+export async function attachToRelease({ version, files, gh, ghDownload, fetchFn = fetch, tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'asn-gh-attach-')), log = () => {}, downloadIdleTimeoutMs }) {
   if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error(`版本號格式不對：${version}`)
   const tag = tagOf(version)
   const want = files.map(f => { const buf = fs.readFileSync(f.file); return { name: f.name, size: buf.length, sha256: sha256(buf), file: f.file } })
@@ -63,17 +63,33 @@ export async function attachToRelease({ version, files, gh, ghDownload, fetchFn 
   for (const w of want) if (st.assets.has(w.name)) throw new Error(`${tag} 上已經有 ${w.name}：不覆蓋，請人工確認`)
   for (const w of want) { gh(['release', 'upload', tag, w.file, '--repo', REPO]); log(`已附加 ${w.name}（${w.size} 位元組）`) }
   for (const w of want) {
-    const got = await download(fetchFn, githubUrl(version, w.name))
+    const got = await download(fetchFn, githubUrl(version, w.name), { log, idleTimeoutMs: downloadIdleTimeoutMs })
     if (sha256(got) !== w.sha256) throw new Error(`${tag} 上附加的 ${w.name} 下載回來的 sha256 跟本機的不一樣：檔已上傳、沒有自動刪除，請人工處理，不要部署官網`)
   }
   log(`${tag} 附加完成並下載比對一致：${want.map(w => w.name).join('、')}`)
   return { attached: want.map(w => w.name) }
 }
 
-export async function download(fetchFn, url) {
-  const res = await fetchFn(url, { headers: { 'accept-encoding': 'identity' } })
-  if (!res.ok) { await res.body?.cancel?.(); throw new Error(`下載失敗（HTTP ${res.status}）：${url}`) }
-  return Buffer.from(await res.arrayBuffer())
+export const DOWNLOAD_IDLE_TIMEOUT_MS = 60000
+export async function download(fetchFn, url, { idleTimeoutMs = DOWNLOAD_IDLE_TIMEOUT_MS, log = () => {} } = {}) {
+  const ac = new AbortController()
+  let timer, timedOut = false
+  const arm = () => { clearTimeout(timer); timer = setTimeout(() => { timedOut = true; ac.abort() }, idleTimeoutMs) }
+  arm()
+  try {
+    const res = await fetchFn(url, { headers: { 'accept-encoding': 'identity' }, signal: ac.signal })
+    arm()
+    if (!res.ok) { await res.body?.cancel?.(); throw new Error(`下載失敗（HTTP ${res.status}）：${url}`) }
+    if (!res.body) return Buffer.from(await res.arrayBuffer())
+    const chunks = []
+    for await (const chunk of res.body) { chunks.push(Buffer.from(chunk)); arm() }
+    return Buffer.concat(chunks)
+  } catch (e) {
+    if (!timedOut) throw e
+    const err = new Error(`下載逾時中止（連續 ${Math.round(idleTimeoutMs / 1000)} 秒沒有收到資料）：${url}`)
+    log(err.message)
+    throw err
+  } finally { clearTimeout(timer) }
 }
 
 /**
@@ -81,7 +97,7 @@ export async function download(fetchFn, url) {
  * gh(args) 跑 gh 指令回傳標準輸出（測試用假的）；ghDownload(version, name, dir) 用 gh 登入把草稿的檔下載到 dir。
  * 已經是正式版、檔案都在而且一致：什麼都不做（可以重跑）。
  */
-export async function publishRelease({ version, files, notes = '', target, gh, ghDownload, fetchFn = fetch, tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'asn-gh-release-')), log = () => {} }) {
+export async function publishRelease({ version, files, notes = '', target, gh, ghDownload, fetchFn = fetch, tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'asn-gh-release-')), log = () => {}, downloadIdleTimeoutMs }) {
   if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error(`版本號格式不對：${version}`)
   if (!/^[0-9a-f]{40}$/.test(target ?? '')) throw new Error('commit 要是完整的 40 位')
   const want = files.map(f => { const buf = fs.readFileSync(f.file); return { name: f.name, size: buf.length, sha256: sha256(buf), file: f.file } })
@@ -91,7 +107,7 @@ export async function publishRelease({ version, files, notes = '', target, gh, g
     // 已經是正式版：檔案都在、匿名下載一致就當作做過了；缺檔或不一致就停（正式版不再動）
     for (const w of want) {
       if (st.assets.get(w.name) !== w.size) throw new Error(`${tag} 已經是正式版，但 ${w.name} ${st.assets.has(w.name) ? '大小不一樣' : '不在上面'}：不動正式版，請人工確認`)
-      const buf = await download(fetchFn, githubUrl(version, w.name))
+      const buf = await download(fetchFn, githubUrl(version, w.name), { log, idleTimeoutMs: downloadIdleTimeoutMs })
       if (sha256(buf) !== w.sha256) throw new Error(`${tag} 已經是正式版，但 ${w.name} 內容跟這次的不一樣：不動正式版，請人工確認`)
     }
     log(`${tag} 已經是正式版、檔案一致，不用再做`)
@@ -112,7 +128,7 @@ export async function publishRelease({ version, files, notes = '', target, gh, g
   // 草稿不公開：用 gh 登入下載回來比對
   for (const w of want) {
     const dir = fs.mkdtempSync(path.join(tmp, 'dl-'))
-    ghDownload(version, w.name, dir)
+    await ghDownload(version, w.name, dir, { idleTimeoutMs: downloadIdleTimeoutMs, log })
     const buf = fs.readFileSync(path.join(dir, w.name))
     if (sha256(buf) !== w.sha256) throw new Error(`草稿 ${tag} 的 ${w.name} 下載回來的 sha256 跟本機的不一樣：不轉正式`)
   }
@@ -121,7 +137,7 @@ export async function publishRelease({ version, files, notes = '', target, gh, g
   // 公開以後匿名下載再比一次；不一致就退回草稿（latest.json 還沒部署，使用者不受影響）
   for (const w of want) {
     let ok = false, why = ''
-    try { ok = sha256(await download(fetchFn, githubUrl(version, w.name))) === w.sha256; if (!ok) why = 'sha256 不一樣' } catch (e) { why = e.message }
+    try { ok = sha256(await download(fetchFn, githubUrl(version, w.name), { log, idleTimeoutMs: downloadIdleTimeoutMs })) === w.sha256; if (!ok) why = 'sha256 不一樣' } catch (e) { why = e.message }
     if (!ok) {
       const first = `${tag} 公開後匿名下載 ${w.name} 不對（${why}）`
       // 退回草稿也失敗時，兩個錯都要報（原本的不能被蓋掉）
@@ -139,7 +155,27 @@ export const realGh = (args, { input, cwd } = {}) => {
     return execFileSync('gh', args, { encoding: 'utf8', input, cwd, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 })
   } catch (e) { throw new Error(String(e.stderr || e.message)) }
 }
-const realGhDownload = (version, name, dir) => realGh(['release', 'download', tagOf(version), '--repo', REPO, '--pattern', name, '--dir', dir])
+export function realGhDownload(version, name, dir, { idleTimeoutMs = DOWNLOAD_IDLE_TIMEOUT_MS, log = () => {}, spawnFn = spawn, cwd } = {}) {
+  return new Promise((resolve, reject) => {
+    const child = spawnFn('gh', ['release', 'download', tagOf(version), '--repo', REPO, '--pattern', name, '--dir', dir], { cwd, stdio: ['ignore', 'pipe', 'pipe'] })
+    let stderr = '', settled = false, seen = 0, idleSince = Date.now()
+    const sizeNow = () => { try { return fs.readdirSync(dir).reduce((n, f) => { try { return n + fs.statSync(path.join(dir, f)).size } catch { return n } }, 0) } catch { return 0 } }
+    const finish = (fn, value) => { if (settled) return; settled = true; clearInterval(timer); fn(value) }
+    const timer = setInterval(() => {
+      const size = sizeNow()
+      if (size > seen) { seen = size; idleSince = Date.now(); return }
+      if (Date.now() - idleSince < idleTimeoutMs) return
+      try { child.kill() } catch {}
+      const err = new Error(`下載逾時中止（草稿 ${tagOf(version)} 的 ${name} 連續 ${Math.round(idleTimeoutMs / 1000)} 秒沒有收到資料）：不轉正式`)
+      log(err.message)
+      finish(reject, err)
+    }, Math.min(1000, Math.max(10, Math.floor(idleTimeoutMs / 4))))
+    child.stderr?.on('data', d => { stderr += d })
+    child.stdout?.on('data', () => {})
+    child.on('error', e => finish(reject, e))
+    child.on('close', code => code === 0 ? finish(resolve) : finish(reject, new Error(stderr.trim() || `gh release download 失敗（結束碼 ${code}）`)))
+  })
+}
 
 if (isMainScript(import.meta.url)) {
   const a = process.argv.slice(2)
