@@ -62,8 +62,9 @@ test('#3186 前景回報：外殼事件、看得到與否、啟動、前景續�
   renew()
   assert.deepEqual(told, [true, false], '背景不續命')
   env.doc.visibilityState = 'visible'
+  env.listeners.find(([n]) => n === 'visibilitychange')[1]()
   renew()
-  assert.deepEqual(told, [true, false, true])
+  assert.deepEqual(told, [true, false, true, true], '回到前景立刻告知，之後續命')
 })
 
 test('#3186 前景回報：同一個頁面只綁一次，第二次呼叫不再掛監聽與續命', () => {
