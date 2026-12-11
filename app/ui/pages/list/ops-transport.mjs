@@ -5,4 +5,4 @@ import { transportsFor } from '../../shells/transports.mjs'
 
 const picked = transportsFor(caps)
 export const { partnerOps: opsApi, launch: launchApi, models: modelsApi, site: siteApi } = picked
-export const { launchSetup: launchSetupApi, localTerm: localTermApi, partnerNotice: partnerNoticeApi, piLocal: piLocalApi } = picked.desktopOnly ?? {}
+export const { launchSetup: launchSetupApi, localTerm: localTermApi, partnerNotice: partnerNoticeApi, piLocal: piLocalApi, deskAsk: deskAskApi } = picked.desktopOnly ?? {}

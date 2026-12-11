@@ -404,5 +404,5 @@ test('守門：本機兩支指令只在出口寫一次，只有電腦兩頁接',
     }
   }
   walk('')
-  assert.deepEqual(users.sort(), ['lib/core/tauri.mjs', 'pages/chat/chat.js', 'pages/list/use-desk-ask.mjs'])
+  assert.deepEqual(users.sort(), ['lib/core/tauri.mjs', 'pages/chat/chat.js', 'pages/list/use-desk-ask.mjs', 'shells/transports.mjs'])
 })

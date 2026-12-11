@@ -168,22 +168,24 @@ test('desktopOnly 啟動設定：電腦拿現有那份傳輸、指令與參數�
 
 test('desktopOnly 本機終端、夥伴提醒與本機啟動：指令與參數不變，缺哪一組都丟錯', async () => {
   const d = transportsFor(capsDesktop).desktopOnly
-  for (const g of ['localTerm', 'partnerNotice']) assert.equal(d[g], DEFAULT_IMPLS.desktop.relay, g)
+  for (const g of ['localTerm', 'partnerNotice', 'deskAsk']) assert.equal(d[g], DEFAULT_IMPLS.desktop.relay, g)
   await withFakeHost(async calls => {
     const t = d.localTerm, n = d.partnerNotice
     await d.launchSetup.partnerLaunchLocal({ name: 'x' })
     await t.termAnswer({ id: 'a' }); await t.termSend({ id: 'a' }); await t.termRead({ id: 'a', lines: 40 }); await t.termStop({ id: 'a' })
     await t.termAdopt({ pid: 1 }); await t.termAdoptCandidates(); await t.termAdoptUnlock({ id: 'a' })
     await n.partnerNotices(); await n.partnerPermissionPrompt('p'); await n.partnerPermissionChoose('p', 'h', 2); await n.partnerPermissionAnswer('p', 'h', true); await n.autoResumeStatus()
+    await d.deskAsk.partnerAskOffer('p'); await d.deskAsk.partnerAskChoose('p', 'h', 2)
     assert.deepEqual(JSON.parse(JSON.stringify(calls.map(c => [c[0], c[1] ?? null]))), [
       ['partner_launch_local', { req: { name: 'x' } }],
       ['term_answer', { req: { id: 'a' } }], ['term_send', { req: { id: 'a' } }], ['term_read', { req: { id: 'a', lines: 40 } }], ['term_stop', { req: { id: 'a' } }],
       ['term_adopt', { req: { pid: 1 } }], ['term_adopt_candidates', null], ['term_adopt_unlock', { req: { id: 'a' } }],
       ['partner_notices', null], ['partner_permission_prompt', { partnerId: 'p' }], ['partner_permission_choose', { partnerId: 'p', hash: 'h', n: 2 }],
       ['partner_permission_answer', { partnerId: 'p', hash: 'h', allow: true }], ['auto_resume_status', null],
+      ['partner_ask_offer', { partnerId: 'p' }], ['partner_ask_choose', { partnerId: 'p', hash: 'h', n: 2 }],
     ])
   })
-  for (const g of ['localTerm', 'partnerNotice']) {
+  for (const g of ['localTerm', 'partnerNotice', 'deskAsk']) {
     const broken = { ...DEFAULT_IMPLS, desktop: { ...DEFAULT_IMPLS.desktop, desktopOnly: { ...DEFAULT_IMPLS.desktop.desktopOnly, [g]: {} } } }
     assert.throws(() => transportsFor(capsDesktop, broken), new RegExp(`desktopOnly\\.${g}\\.${DESKTOP_ONLY_METHODS[g][0]}`))
   }
@@ -191,7 +193,7 @@ test('desktopOnly 本機終端、夥伴提醒與本機啟動：指令與參數�
 
 test('接線：啟動設定、本機終端、夥伴提醒只經 ops-transport 取，不再直接用電腦的 transport', () => {
   assert.match(read('pages/list/ops-transport.mjs'), /const picked = transportsFor\(caps\)/)
-  assert.match(read('pages/list/ops-transport.mjs'), /export const \{ launchSetup: launchSetupApi, localTerm: localTermApi, partnerNotice: partnerNoticeApi, piLocal: piLocalApi \} = picked\.desktopOnly \?\? \{\}/)
+  assert.match(read('pages/list/ops-transport.mjs'), /export const \{ launchSetup: launchSetupApi, localTerm: localTermApi, partnerNotice: partnerNoticeApi, piLocal: piLocalApi, deskAsk: deskAskApi \} = picked\.desktopOnly \?\? \{\}/)
   const methods = Object.values(DESKTOP_ONLY_METHODS).flat()
   for (const f of ['pages/list/launch-state.mjs', 'pages/list/partner-dialog.mjs', 'pages/list/ads-terms.mjs']) {
     assert.match(read(f), /import \{[^}]*\blaunchSetupApi\b[^}]*\} from '\.\/ops-transport\.mjs'/, f)
