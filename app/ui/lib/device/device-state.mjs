@@ -49,7 +49,7 @@ export const STATE_TEXT = Object.freeze({
  * 名單上的引擎怎麼看（isCloudNode 與 rememberCloud 共用）：
  * 'cloud'＝全部是雲端代理；'machine'＝有認得的雲端代理以外的引擎（Claude、Pi、轉接橋等，是自己的機器）；
  * 'none'＝沒有證據：名單上沒有夥伴，或只有不認得引擎的夥伴（roster/tabs.mjs 的 engineKey 對「沒帶引擎也沒帶種類」回 'other'）
- * engines 的每一項由呼叫端先算好（device-tree.mjs）：先看節點是不是邀請建的雲端代理（名單成員的 machine＝「雲端代理」，roster.mjs 轉成夥伴的 cloudNode，
+ * engines 的每一項由呼叫端先算好（device-tree.mjs）：先看節點是不是邀請建的雲端代理（名單成員的種類＝cloud（machine＝「雲端代理」備援），roster.mjs 轉成夥伴的 cloudNode，
  * 這是線上最準的證據，這台就整台給 'cloud'）；沒有才退回 partner-ops.mjs 的 partnerEngine（回 cloud，含引擎 grok＋節點種類 grok 的舊寫法）給 'cloud'，其餘給 engineKey。
  */
 export function engineEvidence(engines = []) {
