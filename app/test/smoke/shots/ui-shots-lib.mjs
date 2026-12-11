@@ -3,6 +3,7 @@
 import zlib from 'node:zlib'
 import { eachFlag } from '../../../../build/lib/cli-flags.mjs'
 import { RAF2_JS } from '../smoke-probe-js.mjs'
+import { parseProbeName, parseRepeatCount } from './ui-shots-repeat.mjs'
 
 // ---------- 命令列 ----------
 export const DEFAULT_PIXEL_TOLERANCE = 0.001   // 允許差異的像素比例（0.1%）
@@ -18,8 +19,12 @@ export const parseShard = v => {
 }
 export const shardScenarios = (list, shard) => shard ? list.filter((_, i) => i % shard.total === shard.index - 1) : list
 export const parseShotArgs = argv => {
-  const o = { base: '', new: '', out: '', only: [], limit: 0, strict: false, pixelTolerance: DEFAULT_PIXEL_TOLERANCE, colorTolerance: DEFAULT_COLOR_TOLERANCE, timeoutMs: 15000, browser: '', list: false, jobs: 1, includeUnstable: false, page: '', shard: null }
+  const o = { base: '', new: '', out: '', only: [], limit: 0, strict: false, pixelTolerance: DEFAULT_PIXEL_TOLERANCE, colorTolerance: DEFAULT_COLOR_TOLERANCE, timeoutMs: 15000, browser: '', list: false, jobs: 1, includeUnstable: false, page: '', shard: null, exact: '', repeat: 1, probe: 'none' }
   eachFlag(argv, (a, val, raw) => {
+    if (a === '--exact') o.exact = need(a, val())
+    else if (a === '--repeat') o.repeat = parseRepeatCount(need(a, val()))
+    else if (a === '--probe') o.probe = parseProbeName(need(a, val()))
+    else
     if (a === '--strict') o.strict = true
     else if (a === '--list') o.list = true
     else if (a === '--include-unstable') o.includeUnstable = true
