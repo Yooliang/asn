@@ -509,6 +509,9 @@ GitHub Actions 停擺時，可在 Windows／macOS／Linux 本機直接編出 Lin
 - `asn-bridge remote status`：白話列出三項，每項「開／關」與怎麼改。遠端管理關著時，遠端打字與手機可看顯示「無作用（先 asn-bridge remote on）」。
 - `asn-bridge remote on|off`：開或關遠端管理（總開關）。`on` 會先講清楚風險；`off` 會講清楚已經在看的連線不是當場斷掉，最多約 15 秒內結束（正在打字的，下一次按鍵就結束），新的連線馬上不收。不用重新啟動。
 - `asn-bridge remote input on|off`、`asn-bridge remote mobile on|off`：遠端打字（預設允許）與手機可看（預設允許）。兩項只有遠端管理開著才有作用。
+- `asn-bridge remote pair`：讓手機第一次替這台授權 Claude 登入。請在 SSH 或本機終端執行，不要在夥伴視窗裡執行（偵測到夥伴視窗會拒絕並說明原因）；要用跑 `asn-bridge` 的那個帳號執行，遠端管理要先開。會把這台的設備公鑰上傳、印出指紋與 16 個字元的配對碼（分四組，10 分鐘有效、只能用一次、輸入錯誤累計 5 次作廢）。手機核對指紋、輸入配對碼後，這台才記住那支手機可以授權；之後同一支手機不用再取碼。換了手機金鑰或這台的金鑰，就重新執行一次。
+- `asn-bridge remote fingerprint`：只印這台的指紋（唯讀，沒有金鑰時不會建立）。
+- 授權 Claude 登入的流程：手機送簽章過的要求，這台用夥伴同一份環境開 `claude auth login --claudeai`，把授權頁網址加密送回手機，授權碼由手機加密回傳後只寫進該程序的標準輸入；結束後用同一份環境查登入狀態，登入到別的家目錄不算成功。開程序前會檢查 `claude` 執行檔（解開連結後的真實路徑；擁有者是服務帳號，或是 root 且整條路徑別人不能寫；檔案與上層資料夾別人不能寫），開起來之後再核對實際執行的檔案。檢查沒過會把白話原因回到手機。umask 是 0002 的機器，上層資料夾可能是群組可寫，要先 `chmod g-w`。
 
 讀寫與設定頁同一條路（`bridge::read_settings`、`bridge::update_settings`，寫進工作資料夾的 `bridge.json`），子命令的程式在 `app/src-tauri/src/shell/headless_remote.rs`。
 

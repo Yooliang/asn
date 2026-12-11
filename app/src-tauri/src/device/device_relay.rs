@@ -35,12 +35,14 @@ pub const CIPHER_BYTES: usize = 1 + 8 + NONCE_LEN + PLAIN_LEN + TAG_LEN;
 /// 和 agent_setup::device_login 的同名清單、login_domains.json 的 exact 由一致性測試對齊
 pub const CODEX_LOGIN_HOSTS: [&str; 1] = ["auth.openai.com"];
 pub const GROK_LOGIN_HOSTS: [&str; 1] = ["accounts.x.ai"];
+pub const CLAUDE_LOGIN_HOSTS: [&str; 2] = ["claude.ai", "claude.com"];
 
 /// 支援的種類與各自的登入網址主機
 pub fn vendor_hosts(vendor: &str) -> Option<&'static [&'static str]> {
     match vendor {
         "codex" => Some(&CODEX_LOGIN_HOSTS),
         "grok" => Some(&GROK_LOGIN_HOSTS),
+        "claude" => Some(&CLAUDE_LOGIN_HOSTS),
         _ => None,
     }
 }
@@ -143,15 +145,15 @@ impl Request {
     }
 }
 
-fn rid_ok(s: &str) -> bool {
+pub(crate) fn rid_ok(s: &str) -> bool {
     s.len() == 22 && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') && B64.decode(s).map(|v| v.len() == 16).unwrap_or(false)
 }
 
-fn node_ok(s: &str) -> bool {
+pub(crate) fn node_ok(s: &str) -> bool {
     (1..=32).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
-fn pub_bytes(b64: &str) -> Option<[u8; PUB_LEN]> {
+pub(crate) fn pub_bytes(b64: &str) -> Option<[u8; PUB_LEN]> {
     if b64.len() != 43 {
         return None;
     }
@@ -253,6 +255,10 @@ impl std::fmt::Debug for Sealed {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "Sealed(code_exp={})", self.code_exp)
     }
+}
+
+pub fn plain_len(url: &str, code: &str, code_exp: i64) -> usize {
+    canon(&[("url", json!(url)), ("code", json!(code)), ("code_exp", json!(code_exp))]).len()
 }
 
 /// T：用 P 的一次性公鑰加密網址＋代碼，再用 T 的設備金鑰簽。`code_exp` 不晚於請求的到期
@@ -391,6 +397,13 @@ impl Pending {
         Ok(Code { url: Zeroizing::new(url.to_string()), code: Zeroizing::new(code.to_string()), code_exp })
     }
 }
+
+#[path = "device_relay/pair.rs"]
+pub mod pair;
+
+#[path = "device_relay/pair_tests.rs"]
+#[cfg(test)]
+mod pair_tests;
 
 #[path = "device_relay/tests.rs"]
 #[cfg(test)]

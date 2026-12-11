@@ -24,6 +24,9 @@ pub enum ReadLine {
 }
 
 pub trait LoginProc {
+    fn pid(&self) -> u32 {
+        0
+    }
     /// 最多等 `timeout` 讀一行
     fn read_line(&mut self, timeout: Duration) -> ReadLine;
     /// 寫進子程序的標準輸入。呼叫端負責不把內容寫進 log
@@ -89,24 +92,49 @@ impl Spawner for RealSpawner {
     fn spawn(&self, exe: &Path, args: &[&str]) -> Result<Box<dyn LoginProc>, String> {
         let mut cmd = Command::new(exe);
         cmd.no_window().args(args).envs(self.env.iter().copied()).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
-        group::lead_own_group(&mut cmd);
-        let mut child = cmd.spawn().map_err(|e| format!("無法啟動登入程序：{e}"))?;
-        let (tx, rx) = channel::<String>();
-        for pipe in [child.stdout.take().map(Pipe::Out), child.stderr.take().map(Pipe::Err)].into_iter().flatten() {
-            let tx = tx.clone();
-            std::thread::spawn(move || match pipe {
-                Pipe::Out(p) => pump(BufReader::new(p), tx),
-                Pipe::Err(p) => pump(BufReader::new(p), tx),
-            });
-        }
-        drop(tx);
-        let stdin = child.stdin.take();
-        let pid = child.id();
-        if let Some(f) = &self.pid_file {
-            write_pid_file(f, pid, crate::heartbeat::process_started_ms(pid));
-        }
-        Ok(Box::new(RealProc { child, stdin, rx, pid, pid_file: self.pid_file.clone(), done: false }))
+        start(cmd, self.pid_file.clone())
     }
+}
+
+pub struct PartnerSpawner {
+    pub pid_file: PathBuf,
+    pub env: Vec<(String, String)>,
+    pub expect_exe: PathBuf,
+}
+
+pub const EXE_SWAPPED: &str = "開起來的程式和檢查過的不一樣，為了安全已經停止授權";
+
+impl Spawner for PartnerSpawner {
+    fn spawn(&self, exe: &Path, args: &[&str]) -> Result<Box<dyn LoginProc>, String> {
+        let mut cmd = Command::new(exe);
+        cmd.no_window().args(args).env_clear().envs(self.env.iter().map(|(k, v)| (k.as_str(), v.as_str()))).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        let mut proc = start(cmd, Some(self.pid_file.clone()))?;
+        if !group::runs_exe(proc.pid(), &self.expect_exe) {
+            proc.kill_tree();
+            return Err(EXE_SWAPPED.to_string());
+        }
+        Ok(proc)
+    }
+}
+
+fn start(mut cmd: Command, pid_file: Option<PathBuf>) -> Result<Box<dyn LoginProc>, String> {
+    group::lead_own_group(&mut cmd);
+    let mut child = cmd.spawn().map_err(|e| format!("無法啟動登入程序：{e}"))?;
+    let (tx, rx) = channel::<String>();
+    for pipe in [child.stdout.take().map(Pipe::Out), child.stderr.take().map(Pipe::Err)].into_iter().flatten() {
+        let tx = tx.clone();
+        std::thread::spawn(move || match pipe {
+            Pipe::Out(p) => pump(BufReader::new(p), tx),
+            Pipe::Err(p) => pump(BufReader::new(p), tx),
+        });
+    }
+    drop(tx);
+    let stdin = child.stdin.take();
+    let pid = child.id();
+    if let Some(f) = &pid_file {
+        write_pid_file(f, pid, crate::heartbeat::process_started_ms(pid));
+    }
+    Ok(Box::new(RealProc { child, stdin, rx, pid, pid_file, done: false }))
 }
 
 enum Pipe {
@@ -152,6 +180,10 @@ impl RealProc {
 }
 
 impl LoginProc for RealProc {
+    fn pid(&self) -> u32 {
+        self.pid
+    }
+
     fn read_line(&mut self, timeout: Duration) -> ReadLine {
         match self.rx.recv_timeout(timeout) {
             Ok(l) => ReadLine::Line(l),
@@ -264,8 +296,21 @@ pub(super) fn run_capture_with(exe: &Path, args: &[&str], cwd: Option<&Path>, ti
 
 /// 同 `run_capture_with`，但輸出沒讀完時輸出是 `None`（不是空字串）：#3238，版本輸出沒讀完不能當成「真的沒輸出」
 pub(super) fn run_capture_opt(exe: &Path, args: &[&str], cwd: Option<&Path>, timeout: Duration, o: &CaptureOpts) -> Result<(i32, Option<String>), String> {
+    run_capture_core(exe, args, cwd, None, timeout, o)
+}
+
+pub fn run_capture_env(exe: &Path, args: &[&str], timeout: Duration, env: &[(String, String)]) -> Result<(i32, String), String> {
+    const OPTS: CaptureOpts =
+        CaptureOpts { poll: Duration::from_millis(50), max_out: Some(8192), spawn_fail: "無法執行指令", wait_fail: "等不到指令結束", timed_out: "指令跑太久，已結束它" };
+    run_capture_core(exe, args, None, Some(env), timeout, &OPTS).map(|(code, out)| (code, out.unwrap_or_default()))
+}
+
+fn run_capture_core(exe: &Path, args: &[&str], cwd: Option<&Path>, env: Option<&[(String, String)]>, timeout: Duration, o: &CaptureOpts) -> Result<(i32, Option<String>), String> {
     let mut cmd = Command::new(exe);
     cmd.no_window().args(args);
+    if let Some(env) = env {
+        cmd.env_clear().envs(env.iter().map(|(k, v)| (k.as_str(), v.as_str())));
+    }
     if let Some(dir) = cwd {
         cmd.current_dir(dir);
     }

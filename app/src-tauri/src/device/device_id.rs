@@ -13,7 +13,7 @@ use ring::rand::SystemRandom;
 use ring::signature::{Ed25519KeyPair, KeyPair, UnparsedPublicKey, ED25519};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use crate::private_fs::write_private;
+use crate::private_fs::{write_private, write_private_new};
 use std::path::{Path, PathBuf};
 
 const KEY_FILE: &str = "device_key.bin";
@@ -96,8 +96,11 @@ fn create_new(path: &Path, prot: &dyn crate::auth::Protector, scrub: bool) -> Re
     let doc = Ed25519KeyPair::generate_pkcs8(&SystemRandom::new()).map_err(|_| "產生設備金鑰失敗".to_string())?;
     let sealed = prot.protect(doc.as_ref())?;
     let text = B64.encode(sealed);
-    let r = if scrub { replace_scrubbed(path, text.as_bytes()) } else { write_private(path, text.as_bytes()) };
-    r.map_err(|e| format!("存設備金鑰失敗：{e}"))?;
+    if scrub {
+        replace_scrubbed(path, text.as_bytes()).map_err(|e| format!("存設備金鑰失敗：{e}"))?;
+    } else if !write_private_new(path, text.as_bytes()).map_err(|e| format!("存設備金鑰失敗：{e}"))? {
+        return load_or_create(path.parent().unwrap_or(Path::new("")), prot);
+    }
     DeviceKey::from_pkcs8(doc.as_ref())
 }
 
@@ -208,6 +211,8 @@ pub struct KnownPeer {
     /// 同一把原本的公鑰再連上（`remember` 的 Same）或忘記（整筆刪掉）就清掉。舊檔沒有這欄＝沒被擋
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub blocked_fp: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paired_at: Option<u64>,
 }
 
 /// 本人替電腦取的名字最多幾個字
@@ -432,7 +437,7 @@ impl KnownPeers {
                 Ok(())
             }
             Tofu::New => {
-                self.peers.push(KnownPeer { node: node.to_string(), name: name.to_string(), sign_pub: sign_pub.to_string(), first_seen_ms: now_ms, login_ok: false, confirmed_at: None, pick: None, pick_wrong: 0, pick_lock_set_ms: None, pick_lock_until_ms: None, named_by_owner: false, blocked_fp: None });
+                self.peers.push(KnownPeer { node: node.to_string(), name: name.to_string(), sign_pub: sign_pub.to_string(), first_seen_ms: now_ms, login_ok: false, confirmed_at: None, pick: None, pick_wrong: 0, pick_lock_set_ms: None, pick_lock_until_ms: None, named_by_owner: false, blocked_fp: None, paired_at: None });
                 Ok(())
             }
         }
@@ -506,6 +511,19 @@ impl KnownPeers {
     /// 這支手機能不能替這台登入：只有認得、而且本人在這台勾過才可以
     pub fn login_ok(&self, node: &str) -> bool {
         self.peer(node).is_some_and(|p| p.login_ok)
+    }
+
+    pub fn pair_phone(&mut self, node: &str, label: &str, sign_pub: &str, now_ms: u64) -> Result<(), String> {
+        if self.check(node, sign_pub) == Tofu::Changed {
+            self.forget(node);
+        }
+        self.remember(node, label, sign_pub, now_ms)?;
+        self.edit_peer(node, |p| p.paired_at = Some(now_ms));
+        Ok(())
+    }
+
+    pub fn paired(&self, node: &str) -> bool {
+        self.peer(node).is_some_and(|p| p.paired_at.is_some())
     }
 
     /// 忘記一台（本機設定頁才能做）。回有沒有這台
@@ -687,6 +705,17 @@ pub mod live {
             elog!("上傳設備公鑰失敗：{e}");
             tokio::time::sleep(std::time::Duration::from_secs(600)).await;
         }
+    }
+
+    pub fn pair_phone(dir: &Path, node: &str, label: &str, sign_pub: &str, now_ms: u64) -> Result<(), String> {
+        let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let mut k = KnownPeers::load(dir)?;
+        k.pair_phone(node, label, sign_pub, now_ms)?;
+        k.save(dir)
+    }
+
+    pub fn key_exists(dir: &Path) -> bool {
+        dir.join(KEY_FILE).is_file()
     }
 
     /// 通知本人：第一次記住（只有 T 寄）或公鑰換了（兩邊都寄）。送不出去只記 log

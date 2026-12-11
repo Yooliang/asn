@@ -32,6 +32,21 @@ pub(crate) fn write_private(path: &Path, text: &[u8]) -> std::io::Result<()> {
     r
 }
 
+pub(crate) fn write_private_new(path: &Path, text: &[u8]) -> std::io::Result<bool> {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let tmp = PathBuf::from(format!("{}.{}.{}.link", path.display(), std::process::id(), NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+    write_private(&tmp, text)?;
+    let linked = std::fs::hard_link(&tmp, path);
+    if let Err(e) = std::fs::remove_file(&tmp) {
+        elog!("[ASN] 清不掉暫存檔：{e}");
+    }
+    match linked {
+        Ok(()) => Ok(true),
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Ok(false),
+        Err(_) => write_private(path, text).map(|_| true),
+    }
+}
+
 /// 把資料夾收緊成只有本人能進（Unix 0700；Windows 沿用使用者資料夾的權限）。盡力而為，失敗不回報
 #[cfg(unix)]
 pub(crate) fn restrict_dir(d: &Path) {
