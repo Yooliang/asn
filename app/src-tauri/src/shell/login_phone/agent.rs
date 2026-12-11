@@ -39,6 +39,7 @@ pub struct Config {
     pub group_of: fn(&std::fs::Metadata) -> u32,
     pub user: String,
     pub group_file: PathBuf,
+    pub passwd_file: PathBuf,
     pub refuse_script: bool,
     pub load_key: fn(&std::path::Path) -> Result<device_id::DeviceKey, String>,
     pub expect_exe: Option<PathBuf>,
@@ -66,6 +67,7 @@ impl Config {
             group_of: binary::real_group,
             user: binary::service_name(binary::service_uid()),
             group_file: PathBuf::from("/etc/group"),
+            passwd_file: PathBuf::from("/etc/passwd"),
             refuse_script: true,
             load_key: device_id::live::key,
             expect_exe: None,
@@ -120,7 +122,14 @@ impl Agent {
     }
 
     pub async fn on_report(self: Arc<Self>) {
-        if !self.relay.presence_reported() || !(self.gate)() {
+        if !self.relay.presence_reported() {
+            return;
+        }
+        if !(self.gate)() {
+            if self.relay.take_setup_request_for_mode(MODE).is_some() {
+                self.say("request answered: remote management off");
+                self.report(false, NOT_MANAGED_TEXT).await;
+            }
             return;
         }
         let Some(ask) = self.relay.take_setup_request_for_mode(MODE) else { return };
@@ -220,6 +229,7 @@ impl Agent {
                 gid: self.cfg.gid,
                 user: &self.cfg.user,
                 group_file: &self.cfg.group_file,
+                passwd_file: &self.cfg.passwd_file,
                 floor: &self.cfg.floor,
                 refuse_script: self.cfg.refuse_script,
             };

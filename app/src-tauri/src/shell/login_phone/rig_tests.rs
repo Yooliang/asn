@@ -37,6 +37,7 @@ pub fn config_for(fake: &Fake, root: &std::path::Path) -> Config {
         group_of: binary::real_group,
         user: String::new(),
         group_file: root.join("no-group-file"),
+        passwd_file: root.join("no-passwd-file"),
         refuse_script: false,
         load_key: |d| load_or_create(d, &crate::auth::PlainFile),
         expect_exe: std::fs::canonicalize("/bin/sh").ok(),

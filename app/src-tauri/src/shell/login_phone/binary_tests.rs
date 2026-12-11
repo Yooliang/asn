@@ -30,13 +30,13 @@ fn floor_of(p: &Option<PathBuf>) -> PathBuf {
     p.as_ref().and_then(|p| p.ancestors().find(|a| a.file_name().is_some_and(|n| n.to_string_lossy().starts_with(".tmp"))).map(Path::to_path_buf)).unwrap_or_else(|| PathBuf::from("/nonexistent-floor"))
 }
 
-fn check_full(p: Option<PathBuf>, euid: u32, owner: &dyn Fn(&std::fs::Metadata) -> u32, group_of: &dyn Fn(&std::fs::Metadata) -> u32, gid: u32, group_file: &Path, refuse_script: bool) -> Result<Checked, (&'static str, String)> {
+fn check_full(p: Option<PathBuf>, euid: u32, owner: &dyn Fn(&std::fs::Metadata) -> u32, group_of: &dyn Fn(&std::fs::Metadata) -> u32, gid: u32, group_file: &Path, passwd_file: &Path, user: &str, refuse_script: bool) -> Result<Checked, (&'static str, String)> {
     let floor = floor_of(&p);
-    check(p, &Rules { euid, owner_of: owner, group_of, gid, user: "svc", group_file, floor: &floor, refuse_script })
+    check(p, &Rules { euid, owner_of: owner, group_of, gid, user, group_file, passwd_file, floor: &floor, refuse_script })
 }
 
 fn check_with(p: Option<PathBuf>, euid: u32, owner: &dyn Fn(&std::fs::Metadata) -> u32) -> Result<Checked, (&'static str, String)> {
-    check_full(p, euid, owner, &real_group, service_gid(), Path::new("/nonexistent-group-file"), false)
+    check_full(p, euid, owner, &real_group, service_gid(), Path::new("/nonexistent-group-file"), Path::new("/nonexistent-passwd-file"), "svc", false)
 }
 
 fn check_real(p: Option<PathBuf>) -> Result<Checked, &'static str> {
@@ -187,6 +187,10 @@ fn 開起來的程式就是檢查過的_保留_收尾時整組收乾淨() {
 const PRIVATE_GID: u32 = 4242;
 
 fn group_dir_case(group_line: &str, dir_group: u32, dir_mode: u32) -> Result<Checked, &'static str> {
+    group_dir_with("svc:x:1000:4242:::\n", "svc", group_line, dir_group, dir_mode)
+}
+
+fn group_dir_with(passwd_text: &str, user: &str, group_line: &str, dir_group: u32, dir_mode: u32) -> Result<Checked, &'static str> {
     let d = tmp();
     let sub = d.path().join("versions");
     std::fs::create_dir(&sub).unwrap();
@@ -194,8 +198,10 @@ fn group_dir_case(group_line: &str, dir_group: u32, dir_mode: u32) -> Result<Che
     mode(&sub, dir_mode);
     let gf = d.path().join("group");
     std::fs::write(&gf, group_line).unwrap();
+    let pf = d.path().join("passwd");
+    std::fs::write(&pf, passwd_text).unwrap();
     let me = mine();
-    check_full(Some(p), me, &real_owner, &|m| if m.is_dir() && m.permissions().mode() & 0o777 == dir_mode { dir_group } else { 0 }, PRIVATE_GID, &gf, false).map_err(|(t, _)| t)
+    check_full(Some(p), me, &real_owner, &|m| if m.is_dir() && m.permissions().mode() & 0o777 == dir_mode { dir_group } else { 0 }, PRIVATE_GID, &gf, &pf, user, false).map_err(|(t, _)| t)
 }
 
 #[test]
@@ -221,7 +227,7 @@ fn 資料夾群組可寫_群組檔讀不到或沒有這個群組_擋() {
     assert_eq!(group_dir_case("other:x:1:\n", PRIVATE_GID, 0o775), Err(WRITABLE));
     assert_eq!(group_dir_case("", PRIVATE_GID, 0o775), Err(WRITABLE));
     let d = tmp();
-    assert!(!group_is_private(&d.path().join("missing"), PRIVATE_GID, "svc"));
+    assert!(!group_is_private(&d.path().join("missing"), &d.path().join("missing"), PRIVATE_GID, "svc"));
 }
 
 #[test]
@@ -234,10 +240,12 @@ fn 資料夾別人可寫_就算群組是私人的也擋() {
 fn 群組檔解析_重複的群組行_任何一行有別人就不算私人() {
     let d = tmp();
     let gf = d.path().join("group");
+    let pf = d.path().join("passwd");
+    std::fs::write(&pf, "svc:x:1000:7:::\n").unwrap();
     std::fs::write(&gf, "a:x:7:svc\nb:x:7:svc,x\n").unwrap();
-    assert!(!group_is_private(&gf, 7, "svc"));
+    assert!(!group_is_private(&gf, &pf, 7, "svc"));
     std::fs::write(&gf, "a:x:7:svc\nb:x:7\n").unwrap();
-    assert!(group_is_private(&gf, 7, "svc"));
+    assert!(group_is_private(&gf, &pf, 7, "svc"));
 }
 
 #[test]
@@ -246,10 +254,10 @@ fn 腳本式安裝_開頭是井號驚嘆號_固定句子_不往下檢查() {
     let p = d.path().join("claude");
     std::fs::write(&p, "#!/usr/bin/env node\nconsole.log(1)\n").unwrap();
     mode(&p, 0o755);
-    let (text, why) = check_full(Some(p.clone()), mine(), &real_owner, &real_group, service_gid(), Path::new("/x"), true).unwrap_err();
+    let (text, why) = check_full(Some(p.clone()), mine(), &real_owner, &real_group, service_gid(), Path::new("/x"), Path::new("/y"), "svc", true).unwrap_err();
     assert_eq!(text, SCRIPT_INSTALL);
     assert!(why.contains("script-style") && !text.contains("登入") && text.ends_with("請改用官方安裝方式"), "{text}");
-    let ok = check_full(Some(p), mine(), &real_owner, &real_group, service_gid(), Path::new("/x"), false);
+    let ok = check_full(Some(p), mine(), &real_owner, &real_group, service_gid(), Path::new("/x"), Path::new("/y"), "svc", false);
     assert!(ok.is_ok(), "關掉腳本檢查時照舊");
 }
 
@@ -257,5 +265,26 @@ fn 腳本式安裝_開頭是井號驚嘆號_固定句子_不往下檢查() {
 fn 不是腳本的檔案_不受腳本檢查影響() {
     let d = tmp();
     let p = exe_in(d.path(), 0o755);
-    assert!(check_full(Some(p), mine(), &real_owner, &real_group, service_gid(), Path::new("/x"), true).is_ok());
+    assert!(check_full(Some(p), mine(), &real_owner, &real_group, service_gid(), Path::new("/x"), Path::new("/y"), "svc", true).is_ok());
+}
+
+#[test]
+fn 服務帳號名字查不到_空的成員欄不算私人() {
+    assert_eq!(group_dir_with("other:x:1001:100:::\n", "", "svc:x:4242:\n", PRIVATE_GID, 0o775), Err(WRITABLE));
+    assert!(group_dir_with("svc:x:1000:4242:::\n", "svc", "svc:x:4242:\n", PRIVATE_GID, 0o775).is_ok());
+}
+
+#[test]
+fn 別的帳號也把這個群組當主要群組_不算私人() {
+    let others = "svc:x:1000:4242:::\nother:x:1001:4242:::\n";
+    assert_eq!(group_dir_with(others, "svc", "users:x:4242:\n", PRIVATE_GID, 0o775), Err(WRITABLE));
+    assert!(group_dir_with("svc:x:1000:4242:::\nother:x:1001:100:::\n", "svc", "svc:x:4242:\n", PRIVATE_GID, 0o775).is_ok());
+}
+
+#[test]
+fn 帳號檔讀不到_不算私人() {
+    let d = tmp();
+    let gf = d.path().join("group");
+    std::fs::write(&gf, "svc:x:4242:\n").unwrap();
+    assert!(!group_is_private(&gf, &d.path().join("missing"), 4242, "svc"));
 }

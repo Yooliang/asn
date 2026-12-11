@@ -27,11 +27,15 @@ pub struct Rules<'a> {
     pub gid: u32,
     pub user: &'a str,
     pub group_file: &'a Path,
+    pub passwd_file: &'a Path,
     pub floor: &'a Path,
     pub refuse_script: bool,
 }
 
-pub fn group_is_private(group_file: &Path, gid: u32, user: &str) -> bool {
+pub fn group_is_private(group_file: &Path, passwd_file: &Path, gid: u32, user: &str) -> bool {
+    if user.is_empty() {
+        return false;
+    }
     let Ok(text) = std::fs::read_to_string(group_file) else { return false };
     let mut found = false;
     for line in text.lines() {
@@ -45,7 +49,19 @@ pub fn group_is_private(group_file: &Path, gid: u32, user: &str) -> bool {
             return false;
         }
     }
-    found
+    found && primary_users_of(passwd_file, gid).is_some_and(|names| names.iter().all(|n| n == user))
+}
+
+fn primary_users_of(passwd_file: &Path, gid: u32) -> Option<Vec<String>> {
+    let text = std::fs::read_to_string(passwd_file).ok()?;
+    Some(
+        text.lines()
+            .filter_map(|line| {
+                let f: Vec<&str> = line.split(':').collect();
+                (f.len() >= 4 && f[3].trim().parse::<u32>().ok() == Some(gid)).then(|| f[0].to_string())
+            })
+            .collect(),
+    )
 }
 
 #[cfg(not(unix))]
@@ -128,7 +144,7 @@ pub fn check(found: Option<PathBuf>, r: &Rules) -> Result<Checked, (&'static str
         }
         if mode & 0o020 != 0 && !sticky {
             let gid = (r.group_of)(&m);
-            if gid != r.gid || !group_is_private(r.group_file, gid, r.user) {
+            if gid != r.gid || !group_is_private(r.group_file, r.passwd_file, gid, r.user) {
                 return Err((WRITABLE, format!("{} is writable by group {gid}, not the service account's own private group", dir.display())));
             }
         }

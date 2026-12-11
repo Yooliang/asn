@@ -52,20 +52,40 @@ async fn 代理沒起來_沒有能力欄() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn 遠端管理關著_每一輪都不碰網路_請求原封不動留在原處() {
+async fn 遠端管理關著_同一輪兩邊都跑_手機拿到的是沒開遠端管理_而且只回一次() {
     let rig = Rig::new();
     rig.pair_phone();
     set_managed(&rig, false);
     let (b, _) = rig.request(None);
     rig.set_presence(presence_fields(&b, &rig.phone_pub()));
     report(&rig).await;
-    let before = rig.relay_srv.total();
-    for _ in 0..3 {
-        rig.agent.clone().on_report().await;
-    }
-    assert_eq!(rig.relay_srv.total(), before, "關著時代理不打任何一通");
+    rig.agent.clone().on_report().await;
+    crate::relay::refuse_remote_requests(&rig.relay).await;
+    assert_eq!(rig.results(), vec![(false, super::agent::NOT_MANAGED_TEXT.to_string())]);
     assert_eq!(rig.fake.spawns(), 0);
-    assert!(rig.relay.take_setup_request_for_mode("relogin_phone").is_some(), "請求沒有被代理取走");
+    assert!(rig.relay.take_setup_request_for_mode("relogin_phone").is_none(), "請求已被回掉，不留著");
+    rig.set_presence(serde_json::json!({}));
+    set_managed(&rig, true);
+    report(&rig).await;
+    rig.agent.clone().on_report().await;
+    crate::relay::refuse_remote_requests(&rig.relay).await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(rig.results().len(), 1, "之後開了遠端管理也不會再被撿起來");
+    assert_eq!(rig.fake.spawns(), 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn 遠端管理關著_別的模式照舊回無視窗版的句子() {
+    let rig = Rig::new();
+    set_managed(&rig, false);
+    let (b, _) = rig.request(None);
+    let mut fields = presence_fields(&b, &rig.phone_pub());
+    fields["setup_mode"] = serde_json::json!("install");
+    rig.set_presence(fields);
+    report(&rig).await;
+    rig.agent.clone().on_report().await;
+    crate::relay::refuse_remote_requests(&rig.relay).await;
+    assert_eq!(rig.results(), vec![(false, crate::relay::HEADLESS_NO_SETUP.to_string())]);
 }
 
 #[tokio::test(flavor = "multi_thread")]
