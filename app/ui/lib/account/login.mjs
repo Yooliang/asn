@@ -9,11 +9,12 @@ export const providerKeys = () => PROVIDERS.map(p => p.key)
 // 登入畫面的階段：idle（等你按）、waiting（瀏覽器開著，等回呼）、setting（登入完成，正在替這台電腦建立節點）、error
 export const PHASES = ['idle', 'waiting', 'setting', 'error', 'restart']   // restart＝已綁定好但沒能自動重新開啟，請使用者自己重開（不給再按登入）
 
-export function phaseText(phase, provider = '') {
+export function phaseText(phase, provider = '', device = '') {
   const name = PROVIDERS.find(p => p.key === provider)?.name ?? ''
+  const phone = device === 'phone'
   switch (phase) {
-    case 'waiting': return `請在瀏覽器完成${name ? ` ${name} ` : ''}登入，完成後回到這裡。`
-    case 'setting': return '登入完成，正在設定這台電腦…'
+    case 'waiting': return `請在瀏覽器完成${name ? ` ${name} ` : ''}登入，完成後回到這裡。${phone ? '（瀏覽器登入完會自動回到 ASN；沒有回來的話，請自己切回來。）' : ''}`
+    case 'setting': return `登入完成，正在設定${phone ? '這支手機' : '這台電腦'}…`
     default: return ''
   }
 }

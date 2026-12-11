@@ -4,8 +4,10 @@
 // 權杖與節點金鑰都只在 Rust 端，這裡只看得到「登入了沒」與錯誤文字。
 import { blockContextMenu } from '../../lib/core/nomenu.mjs'
 import { LAST_USED_LABEL, bindNext, PROVIDERS, SKIP_LABEL, STILL_RUNNING_NOTE, canStart, errorText, phaseText, showSkip } from '../../lib/account/login.mjs'
-import { RESIZE_DIRS, authApi, ctl, initFrame, resizeFrom, shellApi } from '../../lib/core/tauri.mjs'
+import { RESIZE_DIRS, authApi, ctl, resizeFrom, shellApi } from '../../lib/core/tauri.mjs'
 import { installUiLog } from '../../lib/core/ui-log.mjs'
+import { afterBind, androidBridge } from '../../lib/mobile/mobile.mjs'
+import { initShellFrame as initFrame, isPhone } from '../../shells/current-shell.mjs'
 // 這個視窗的 [ASN] 記錄也寫進 ui.log（#2106 ⑥），行裡帶視窗名
 installUiLog({ source: 'login' })
 
@@ -17,8 +19,9 @@ document.title = `Agent Sync Network Messenger (${info.version})`
 const app = createApp({
   setup() {
     const phase = ref('idle'), provider = ref(''), error = ref('')
-    const note = computed(() => phaseText(phase.value, provider.value))
-    const canSkip = info.can_skip_login === true
+    const note = computed(() => phaseText(phase.value, provider.value, isPhone ? 'phone' : ''))
+    const deviceNoun = isPhone ? '這支手機' : '這台電腦'
+    const canSkip = !isPhone && info.can_skip_login === true
     // 上次登入的方式與頭像（Rust 端讀 last-login.json；沒登入過就是空）：頭像放進大框、那顆按鈕標「上次使用」
     const lastProvider = info.last_login?.provider || ''
     const lastAvatar = info.last_login?.avatar || ''
@@ -29,6 +32,12 @@ const app = createApp({
         const out = await authApi.bind()
         const next = bindNext(out)
         if (next.action === 'restart-needed') { error.value = next.text; phase.value = 'restart'; return }
+        if (next.action === 'wait' && isPhone) {
+          const bridge = androidBridge(window), plan = afterBind(out, bridge)
+          if (plan.action === 'relaunch') bridge.relaunch()
+          else { error.value = plan.text; phase.value = 'restart' }
+          return
+        }
         if (next.action === 'enter' && !info.shot) location.replace('../list/list.html')
       } catch (e) { error.value = errorText(e); phase.value = 'error' }
     }
@@ -42,7 +51,7 @@ const app = createApp({
       if (!showSkip(canSkip, phase.value)) return
       try { await authApi.skip(); if (!info.shot) location.replace('../list/list.html') } catch (e) { error.value = errorText(e); phase.value = 'error' }
     }
-    return { STILL_RUNNING_NOTE, LAST_USED_LABEL, lastProvider, lastAvatar, PROVIDERS, RESIZE_DIRS, resizeFrom, ctl, phase, error, note, canStart, canSkip, SKIP_LABEL, showSkip, start, skip, finish, cancel: () => authApi.cancel(), quit: () => shellApi.quitApp() }
+    return { deviceNoun, STILL_RUNNING_NOTE, LAST_USED_LABEL, lastProvider, lastAvatar, PROVIDERS, RESIZE_DIRS, resizeFrom, ctl, phase, error, note, canStart, canSkip, SKIP_LABEL, showSkip, start, skip, finish, cancel: () => authApi.cancel(), quit: () => shellApi.quitApp() }
   },
 })
 const vm = app.mount('#app')

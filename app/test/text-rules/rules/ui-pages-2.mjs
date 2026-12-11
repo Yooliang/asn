@@ -70,7 +70,7 @@ export default {
   ],
   'app/ui/pages/onboard/onboard.html': [
     { op: 'match', pat: /<connect-step v-if="connect" :api="connectApi" @done="finish"><\/connect-step>/, why: '接線：只有電腦版的引導頁有這一步（名字填好之後）；手機引導不變；設定頁的 Claude 外掛只有一行狀態、有 pi 登入', from: 'connect-tools.test.mjs:46' },
-    { op: 'match', pat: /@done="connect = true"/, why: '接線：只有電腦版的引導頁有這一步（名字填好之後）；手機引導不變；設定頁的 Claude 外掛只有一行狀態、有 pi 登入', from: 'connect-tools.test.mjs:47' },
+    { op: 'match', pat: /@done="named"/, why: '接線：只有電腦版的引導頁有這一步（名字填好之後）；手機引導不變；設定頁的 Claude 外掛只有一行狀態、有 pi 登入', from: 'connect-tools.test.mjs:47' },
   ],
   'app/ui/pages/onboard/onboard.js': [
     { op: 'match', pat: /modInstall: \(\) => claudeModApi\.check\(\)/, why: '接線：只有電腦版的引導頁有這一步（名字填好之後）；手機引導不變；設定頁的 Claude 外掛只有一行狀態、有 pi 登入', from: 'connect-tools.test.mjs:50' },
