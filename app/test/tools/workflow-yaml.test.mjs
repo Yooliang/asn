@@ -216,6 +216,10 @@ const shotsDecisionAfter = (change, before = []) => {
     git('init', '-q')
     git('config', 'core.quotepath', 'true')
     git('config', 'diff.renames', 'true')
+    for (const f of ['ci/scope.mjs', 'build/lib/root.mjs']) {
+      fs.mkdirSync(path.dirname(path.join(repo, f)), { recursive: true })
+      fs.copyFileSync(new URL(f, root), path.join(repo, f))
+    }
     before.forEach(write)
     commit()
     const base = git('rev-parse', 'HEAD')
@@ -224,12 +228,13 @@ const shotsDecisionAfter = (change, before = []) => {
     const out = path.join(dir, 'out')
     const r = spawnSync(BASH, ['-c', shotsRun()], { cwd: repo, encoding: 'utf8', env: { ...process.env, EVENT: 'pull_request', BASE_SHA: base, GITHUB_OUTPUT: posix(out) } })
     assert.equal(r.status, 0, `changes 結束碼 ${r.status}：${r.stderr}`)
-    return fs.readFileSync(out, 'utf8').trim()
+    return Object.fromEntries(fs.readFileSync(out, 'utf8').split('\n').filter(Boolean).map(l => l.split('=')))
   } finally {
     fs.rmSync(dir, { recursive: true, force: true })
   }
 }
-const shotsDecision = files => shotsDecisionAfter(({ write }) => files.forEach(write))
+const shotsOutputs = files => shotsDecisionAfter(({ write }) => files.forEach(write))
+const shotsDecision = files => `run=${shotsOutputs(files).run}`
 
 const relativeImportsOf = (file, seen = new Set(), source = read) => {
   for (const spec of importSpecs(source(file)).filter(s => s.startsWith('.'))) {
@@ -252,14 +257,28 @@ test('#3258 畫面比對：prep.mjs 本身、它相對匯入的檔（連帶匯�
 })
 
 test('#3258 畫面比對：不影響畫面輸入的檔不跑比對', skipWithoutBash, () => {
-  for (const f of ['docs/開發紀律.md', 'app/test/ui/x.test.mjs', 'build/lib/file-out.mjs', 'app/src-tauri/Cargo.lock', 'app/package.json.bak']) {
+  for (const f of ['docs/開發紀律.md', 'app/test/ui/x.test.mjs', 'app/src-tauri/Cargo.lock', 'supabase/functions/x/index.ts', 'release/tag_check.mjs', 'build/wezterm-pins.json']) {
     assert.equal(shotsDecision(['docs/a.md', f]), 'run=false', f)
   }
 })
 
+test('#3398 畫面比對：表外路徑與被畫面工具匯入的檔，一律跑比對（失敗關閉）', skipWithoutBash, () => {
+  for (const f of ['build/lib/file-out.mjs', 'app/package.json.bak', 'app/unknown/x.bin', 'unknown-top/x.mjs', 'app/test/fake-relay.mjs', 'app/test/smoke/lib/cdp-lib.mjs', 'ci/other.mjs', '.github/workflows/asn-linux-build.yml', 'app/ui/lib/x.mjs', 'app/ui/parts/x.mjs', 'app/ui/themes/x.css', 'app/ui/shells/x.mjs', 'shared/x.json']) {
+    assert.equal(shotsDecision(['docs/a.md', f]), 'run=true', f)
+  }
+})
+
+test('#3398 設定項目效果紀錄：只有設定效果相關的改動才跑，其他畫面改動不跑', skipWithoutBash, () => {
+  const effectsOf = f => shotsOutputs(['docs/a.md', f]).effects
+  for (const f of ['app/ui/lib/settings/x.mjs', 'app/ui/parts/setting-home.mjs', 'app/test/golden/settings-effects.json', 'app/test/smoke/shots/settings-effects.mjs', 'ci/other.mjs']) assert.equal(effectsOf(f), 'true', f)
+  for (const f of ['app/ui/img/logo.svg', 'app/test/golden/hit-targets-baseline.json', 'app/test/tools/hit-targets.test.mjs', 'docs/x.md']) assert.equal(effectsOf(f), 'false', f)
+  assert.deepEqual(shotsOutputs(['app/test/golden/settings-effects.json']), { run: 'false', effects: 'true' })
+  assert.deepEqual(shotsOutputs(['app/ui/img/logo.svg']), { run: 'true', effects: 'false' })
+})
+
 test('#3259 畫面比對：把檔案從共用畫面路徑搬到外面也要跑比對（舊路徑不能被改名偵測吃掉）', skipWithoutBash, () => {
   const moved = shotsDecisionAfter(({ git, mkdir }) => { mkdir('lib'); git('mv', 'app/ui/x.mjs', 'lib/x.mjs') }, ['app/ui/x.mjs'])
-  assert.equal(moved, 'run=true')
+  assert.equal(moved.run, 'true')
 })
 
 test('#3259 畫面比對：非英數檔名不會因為被引號跳脫而比不到', skipWithoutBash, () => {

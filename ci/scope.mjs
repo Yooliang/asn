@@ -1,0 +1,48 @@
+import fs from 'node:fs'
+import { isMainScript } from '../build/lib/root.mjs'
+
+export const SHOTS_RULES = [
+  [/^\.github\/pull_request_template\.md$/, 'none'],
+  [/^\.github\//, 'all'],
+  [/^ci\//, 'all'],
+  [/^app\/test\/smoke\//, 'all'],
+  [/^app\/ui\/img\//, 'shots'],
+  [/^(shared|app\/ui)\//, 'all'],
+  [/^app\/test\/golden\/settings-effects\.json$/, 'effects'],
+  [/^app\/test\/golden\/(hit-targets-baseline\.json$|shots-intended\/)/, 'shots'],
+  [/^app\/test\/golden\//, 'none'],
+  [/^app\/test\/tools\/hit-targets\.test\.mjs$/, 'shots'],
+  [/^app\/test\/(ui|tools|rust|logic|helpers|text-rules|name-key-baseline)\//, 'none'],
+  [/^app\/test\/[^/]+-baseline\.json$/, 'none'],
+  [/^app\/src-tauri\//, 'none'],
+  [/^app\/(package\.json|package-lock\.json)$/, 'all'],
+  [/^release\/prep\.mjs$/, 'all'],
+  [/^release\//, 'none'],
+  [/^build\/(lib\/|dicebear-entry\.mjs$)/, 'all'],
+  [/^build\//, 'none'],
+  [/^(supabase|docs|site|deploy|plugins|cloudflare|patches|archive)\//, 'none'],
+  [/^(README|AGENTS|CLAUDE|SECURITY|THIRD_PARTY_NOTICES)\.md$|^LICENSE$/, 'none'],
+]
+
+export const kindOf = file => {
+  for (const [re, kind] of SHOTS_RULES) if (re.test(file)) return kind
+  return 'all'
+}
+
+export const scopeOf = files => {
+  const list = files.map(f => f.trim()).filter(Boolean)
+  if (!list.length) return { shots: true, effects: true, hits: [] }
+  const kinds = list.map(f => [f, kindOf(f)])
+  return {
+    shots: kinds.some(([, k]) => k === 'all' || k === 'shots'),
+    effects: kinds.some(([, k]) => k === 'all' || k === 'effects'),
+    hits: kinds.filter(([, k]) => k !== 'none'),
+  }
+}
+
+if (isMainScript(import.meta.url)) {
+  const { shots, effects, hits } = scopeOf(fs.readFileSync(0, 'utf8').split('\n'))
+  for (const [f, k] of hits) console.error(`命中畫面比對範圍：${f}（${k}）`)
+  console.log(`shots=${shots}`)
+  console.log(`effects=${effects}`)
+}

@@ -16,8 +16,8 @@ const jobs = raw => loadWorkflow(raw, 'asn-ui-shots.yml').wf.jobs
 const TOTAL = EFFECT_SHARD_CATS.length
 const EVT = ['github', 'event_name'].join('.')
 const PRC = ` && ${EVT} == 'pull_request'`
-const SIF = "needs.changes.outputs.run == 'true'" + PRC
-const MIF = "${{ !cancelled() && needs.changes.outputs.run == 'true'" + PRC + ' }}'
+const SIF = "needs.changes.outputs.effects == 'true'" + PRC
+const MIF = "${{ !cancelled() && needs.changes.outputs.effects == 'true'" + PRC + ' }}'
 
 export const effectsWorkflowProblems = raw => {
   const p = []
@@ -37,7 +37,7 @@ export const effectsWorkflowProblems = raw => {
     const stepId = jobId === 'ui-shots-effects' ? 'fx' : 'merge'
     const gated = stepsOf(job).find(s => s.id === stepId)
     if (String(gated?.['continue-on-error']) !== 'true') p.push(`${jobId} 的 ${stepId} 步驟要步驟層級 continue-on-error: true`)
-    if (!String(job.if ?? '').includes("needs.changes.outputs.run == 'true'")) p.push(`${jobId} 要依 changes 輸出決定跑不跑`)
+    if (!String(job.if ?? '').includes("needs.changes.outputs.effects == 'true'")) p.push(`${jobId} 要依 changes 輸出決定跑不跑`)
     if (!String(job.if ?? '').includes(`${EVT} == 'pull_request'`)) p.push(`${jobId} 要只在 pull_request 事件才跑（手動連跑不連帶跑分片）`)
     if (!needsOf(job).includes('changes')) p.push(`${jobId} 要 needs changes`)
     if (/worktree|base_sha|\/base\b/.test(textOf(job))) p.push(`${jobId} 不需要基準版`)
@@ -254,15 +254,15 @@ test('workflow：設定項目效果紀錄獨立成分片 job＋合併 job，原 
 test('workflow 守門自我測試：改壞任一條都要紅（改的是記憶體裡的文字）', () => {
   const broken = (from, to) => { assert.ok(WF.includes(from), `找不到要改的段落：${from}`); return effectsWorkflowProblems(WF.replace(from, to)).length }
   assert.ok(broken('shard: [1, 2, 3]', 'shard: [1, 2]') > 0, 'matrix 少一份')
-  assert.ok(broken('    if: ' + SIF + '\n    runs-on: ubuntu-24.04\n    timeout-minutes: 45\n    strategy:\n      fail-fast: false\n      matrix:\n        shard: [1, 2, 3]', "    if: needs.changes.outputs.run == 'true'\n    runs-on: ubuntu-24.04\n    timeout-minutes: 45\n    strategy:\n      fail-fast: false\n      matrix:\n        shard: [1, 2, 3]") > 0, '分片 job 拿掉 pull_request 事件條件')
-  assert.ok(broken(MIF, "${{ !cancelled() && needs.changes.outputs.run == 'true' }}") > 0, '合併 job 拿掉 pull_request 事件條件')
+  assert.ok(broken('    if: ' + SIF + '\n    runs-on: ubuntu-24.04\n    timeout-minutes: 45\n    strategy:\n      fail-fast: false\n      matrix:\n        shard: [1, 2, 3]', "    if: needs.changes.outputs.effects == 'true'\n    runs-on: ubuntu-24.04\n    timeout-minutes: 45\n    strategy:\n      fail-fast: false\n      matrix:\n        shard: [1, 2, 3]") > 0, '分片 job 拿掉 pull_request 事件條件')
+  assert.ok(broken(MIF, "${{ !cancelled() && needs.changes.outputs.effects == 'true' }}") > 0, '合併 job 拿掉 pull_request 事件條件')
   assert.ok(broken('--shard ${{ matrix.shard }}/3', '--shard ${{ matrix.shard }}/2') > 0, '--shard 總數不一致')
   assert.ok(broken('        id: fx\n        continue-on-error: true\n', '        id: fx\n') > 0, '錄製步驟沒有步驟層級 continue-on-error')
   assert.ok(broken('    if: ' + SIF + '\n    runs-on: ubuntu-24.04\n    timeout-minutes: 45\n    strategy:\n      fail-fast: false\n      matrix:\n        shard: [1, 2, 3]', '    if: ' + SIF + '\n    continue-on-error: true\n    runs-on: ubuntu-24.04\n    timeout-minutes: 45\n    strategy:\n      fail-fast: false\n      matrix:\n        shard: [1, 2, 3]') > 0, '分片 job 加回 job 層級 continue-on-error')
   assert.ok(broken('        id: merge\n        continue-on-error: true\n', '        id: merge\n') > 0, '合併步驟沒有步驟層級 continue-on-error')
   assert.ok(broken('    if: ' + MIF + '\n', '    if: ' + MIF + '\n    continue-on-error: true\n') > 0, '合併 job 加回 job 層級 continue-on-error')
   assert.ok(broken('if: ' + MIF, 'if: ' + MIF.replace('!cancelled()', 'always()')) > 0, '合併 job 改回 always()')
-  assert.ok(broken('if: ' + MIF, "if: needs.changes.outputs.run == 'true'") > 0, '合併 job 拿掉 !cancelled()')
+  assert.ok(broken('if: ' + MIF, "if: needs.changes.outputs.effects == 'true'") > 0, '合併 job 拿掉 !cancelled()')
   assert.ok(broken('needs: [changes, ui-shots-mobile]', 'needs: [changes, ui-shots-mobile, ui-shots-effects]') > 0, '手機彙總 needs 了效果分片')
   assert.ok(broken('name: settings-effects-${{ github.run_id }}-${{ matrix.shard }}', 'name: settings-effects-${{ github.run_id }}') > 0, '成品名沒帶分片號')
   assert.ok(broken('      - name: 報告寫進摘要\n        if: always()\n        shell: bash\n        run: |\n          # 工具自己壞了', '      - name: 設定項目效果紀錄（只報告）\n        id: fx\n        working-directory: new/app\n        shell: bash\n        run: node test/smoke/shots/settings-effects.mjs\n\n      - name: 報告寫進摘要\n        if: always()\n        shell: bash\n        run: |\n          # 工具自己壞了') > 0, '把效果紀錄步驟加回 ui-shots')
