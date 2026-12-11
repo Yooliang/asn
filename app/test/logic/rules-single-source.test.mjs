@@ -86,12 +86,16 @@ test('docs/版本規劃.md 不准有手寫的「已發」表、「開發順序�
   assert.ok(!lines.some(l => /^##\s*規則/.test(l)), '版本規劃不准另寫一份規則：開發順序與版號的規則在開發紀律第九之一節')
 })
 
-test('專案守則（CLAUDE.md）指到的規範文件都存在', () => {
-  const md = read('CLAUDE.md')
+test('專案守則（AGENTS.md）指到的規範文件都存在', () => {
+  const md = read('AGENTS.md')
   for (const f of ['docs/開發紀律.md', 'docs/唯一出口.md', 'docs/退場清單.md', 'docs/通知種類.md']) {
-    assert.ok(md.includes(f), `CLAUDE.md 要指向 ${f}（新開的夥伴只會先讀 CLAUDE.md）`)
+    assert.ok(md.includes(f), `AGENTS.md 要指向 ${f}（新開的夥伴只會先讀專案守則）`)
     assert.ok(exists(f), `${f} 不存在`)
   }
+})
+
+test('CLAUDE.md 只匯入 AGENTS.md，守則只有一份', () => {
+  assert.equal(read('CLAUDE.md').trim(), '@AGENTS.md')
 })
 
 test('開發紀律裡連到其他文件的連結都沒斷', () => {
