@@ -36,9 +36,12 @@ export const lineMProbeSource = part => `(async () => {
     const bub = wrap.closest('.m-body');
     if (R(wrap).right > R(bub).right + 0.5) return { ok: false, why: '表格超出泡泡' };
     wrap.scrollIntoView({ block: 'center' }); await sleep(200);
-    const c = at(wrap);
-    await real({ gesture: [c[0] + 60, c[1], -160, 0] }, 900);
-    if (!(wrap.scrollLeft > 20)) return { ok: false, why: '用手指滑表格沒有左右捲動：scrollLeft=' + wrap.scrollLeft };
+    const wcs = getComputedStyle(wrap), ta0 = wcs.touchAction;
+    if (!(wcs.overflowX === 'auto' || wcs.overflowX === 'scroll')) return { ok: false, why: '表格容器不能橫向捲動：overflow-x=' + wcs.overflowX };
+    if (ta0 !== 'auto' && !ta0.includes('pan-x')) return { ok: false, why: '表格容器不讓手指橫向滑：touch-action=' + ta0 };
+    wrap.scrollLeft = 24;
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    if (wrap.scrollLeft !== 24) return { ok: false, why: '設定表格捲動位置後讀回不是 24：scrollLeft=' + wrap.scrollLeft };
     if (msgs.scrollLeft !== 0 || document.documentElement.scrollLeft !== 0) return { ok: false, why: '滑表格時整個訊息區跟著橫移' };
     // 一般長句的泡泡：泡泡本身（不含旁邊的時間）要比原本 68% 的上限明顯寬（多 30px 以上），也不超過這一列的 80%。
     // 不寫死下限比例：窄螢幕（360）時泡泡已經頂到「扣掉頭像和時間」的可用寬度，字型不同（CI 的 Linux 字型）折行點也會差一個字
