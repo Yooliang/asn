@@ -1,0 +1,17 @@
+{
+  "reason": "訊息動作列多一顆「複製」（平常隱藏；自己訊息的「回覆」往左讓位，很短的訊息那一欄寬一點），程式碼區塊右上角多一顆複製鈕；m-msg-copy、list-msg-copy 是新情境",
+  "scenarios": [
+    "m-camera", "m-camera-modern", "list-multi-photo", "m-multi-photo", "list-modern-chat", "list-modern-msgs", "m-modern-msgs", "list-modern-more",
+    "m-unread", "m-unread-modern", "list-gjump", "m-gjump", "list-gjump-modern", "m-gjump-modern", "list-gjump-line", "m-gjump-line",
+    "list-gjump-shot", "m-gjump-shot", "list-gjump-shot-modern", "m-gjump-shot-modern", "list-line-msgs", "list-line-group", "m-line-msgs", "m-line-group",
+    "list-line-chat", "list-line-desk", "list-line-desk-narrow", "m-line-compose-ui", "list-line-compose-ui", "m-line-times", "list-line-times", "m-line-dict",
+    "m-speak-aero", "m-speak-modern", "m-speak-line", "m-line-send", "m-line-head-online", "m-line-head-busy", "m-line-group-head", "m-line-chat",
+    "list-line-compose", "m-line-compose", "m-askbox-show", "m-askbox-show-line", "m-askbox-entry", "m-askbox-entry-line", "m-askbox-lost", "m-askbox-lost-line",
+    "list-askbox-narrow", "list-group-system-alert", "list-group-system-alert-line", "list-inline-pics-conv-aero", "list-inline-pics-states-aero", "list-inline-pics-conv-modern", "list-inline-pics-states-modern", "list-inline-pics-conv-line",
+    "list-inline-pics-states-line", "m-inline-pics-conv-modern", "m-inline-pics-states-modern", "m-inline-pics-conv-line", "m-inline-pics-states-line", "m-md-list", "list-md-list", "m-msg-copy",
+    "list-msg-copy", "list-msg-ref", "list-msg-ref-modern", "list-msg-ref-line", "list-narrow-chat-mount-390-aero", "list-narrow-chat-mount-390-modern", "list-narrow-chat-mount-390-line", "list-narrow-chat-mount-500-aero",
+    "list-narrow-chat-mount-500-modern", "list-narrow-chat-mount-500-line", "list-narrow-model-switch-local", "list-narrow-model-switch-remote", "m-opbox-aero", "m-opbox-modern", "m-opbox-line", "m-op-working-aero",
+    "m-op-working-modern", "m-op-working-line", "m-op-done-aero", "m-op-done-modern", "m-op-done-line", "m-op-failed-aero", "m-op-failed-modern", "m-op-failed-line",
+    "m-op-agents-aero", "m-op-agents-modern", "m-op-agents-line", "m-pin-scroll-modern", "m-390-chat-aero", "m-390-chat-modern", "m-390-chat-line"
+  ]
+}
