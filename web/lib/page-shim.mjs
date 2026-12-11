@@ -113,7 +113,7 @@ export const stepsJs = steps => `(() => {
   addEventListener('message', e => {
     if (e?.data?.type === 'preview-resize' && e.source === window.parent && e.origin === location.origin) replay();
   });
-  addEventListener('DOMContentLoaded',() => run().then(
+  addEventListener('DOMContentLoaded', () => run().then(
     () => { root.dataset.preview = 'ready' },
     e => { root.dataset.preview = 'failed'; root.dataset.previewWhy = e.message; console.error('[預覽] ' + e.message) },
   ));
