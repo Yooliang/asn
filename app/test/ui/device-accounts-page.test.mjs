@@ -139,7 +139,7 @@ test('這台的詳情：「允許別台設備替這台切換帳號」在連線�
   assert.ok(!html.includes('允許切換帳號') && !html.includes('a@b.c') && !html.includes('x@openai.test'), '舊位置的設定與帳號行都沒有了')
   assert.ok(!html.includes('邀請雲端代理'), '雲端代理只放設備列表頁，細部頁沒有（asn真 在 #678 的要求）')
   assert.ok(!/<button[^>]*>(切換|刪除|確認刪除)<\/button>/.test(html), '切換與刪除不在設備頁')
-  assert.ok(read('ui/parts/device-detail.mjs').includes("act('acct-allow-switch'"), '勾選在 AsnDeviceDetail（#1763 C7b-1），照舊送 acct-allow-switch')
+  assert.ok(read('ui/parts/device-desk.mjs').includes("act('acct-allow-switch'"), '勾選在 AsnDeviceDesk（#3494），照舊送 acct-allow-switch')
   assert.ok(!html.includes('加入目前登入的帳號') && !html.includes('<span>自動加入</span>'), '加入按鈕與自動加入勾選已拿掉（固定自動加入）')
 })
 
@@ -171,7 +171,7 @@ test('守門：不引入 Tailwind 或外部網址；樣式只用既有的 CSS �
   assert.ok(dv.length > 400, '有 dv- 樣式')
   assert.ok(!/tailwind|cdn\.|googleapis|https?:\/\//i.test(dv + panel + read('ui/lib/device/device-tree.mjs')))
   assert.ok(/var\(--line\)/.test(dv) && /var\(--panel/.test(dv) && /var\(--accent\)/.test(dv) && /var\(--online\)/.test(dv))
-  const block = panel.slice(panel.indexOf('class="dv-set"'), panel.indexOf("catKey === 'look'")) + read('ui/parts/device-detail.mjs')   // 設備詳情與換新電腦的畫面搬進共用元件（#1763 C7b-1，同一個檔），也一起掃
+  const block = panel.slice(panel.indexOf('class="dv-set"'), panel.indexOf("catKey === 'look'")) + read('ui/parts/device-detail.mjs') + read('ui/parts/device-desk.mjs')   // 設備詳情與換新電腦的畫面搬進共用元件（#1763 C7b-1，同一個檔），也一起掃
   assert.ok(!/\{\{[^}]*\.key\s*}}|partnerId|\.node\b/.test(block))
 })
 
@@ -191,7 +191,7 @@ test('手機版沒有設定的帳號／設備分類：只做電腦版（手機�
 })
 
 test('帳號切換只剩一個勾「允許別台設備替這台切換帳號」，底下只有一行說明，舊的兩個勾與長說明都拿掉（#371；#1860 搬進連線安全）', () => {
-  const t = SettingsPanel.template + read('ui/parts/device-detail.mjs')   // 這個勾搬進 AsnDeviceDetail（#1763 C7b-1）
+  const t = SettingsPanel.template + read('ui/parts/device-detail.mjs') + read('ui/parts/device-desk.mjs')   // 這個勾在 AsnDeviceDesk（#3494）
   assert.ok(t.includes('<span>允許別台設備替這台切換帳號</span></label>') && t.includes('<small>勾了之後，手機或別台設備可以替這台切換 Claude 帳號。</small>'))
   for (const old of ['信任我自己的設備', '不用再到這台確認', '沒有本人簽章的要求', "act('acct-trust'"]) assert.ok(!t.includes(old), old)
 })

@@ -36,6 +36,12 @@ export default {
     { op: 'match', pat: /<button type="button" class="m-dv-refresh" v-if="curCanShowBack" @click="\$emit\('show-back'\)">\{\{ DEVICE_TEXT\.showBack \}\}/, why: '#1829 動作區沒有拿掉原有功能；「永久移除」兩邊同一種外框紅字', from: 'device-identity.test.mjs:134', lf: true },
     { op: 'match', pat: /class="m-dv-refresh m-dv-danger" v-if="!dev\.self" :disabled="!curCanRemove" @click="\$emit\('remove-ask'\)">\{\{ DEVICE_TEXT\.remove \}\}/, why: '#1829 動作區沒有拿掉原有功能；「永久移除」兩邊同一種外框紅字', from: 'device-identity.test.mjs:135', lf: true },
     { op: 'match', pat: /<asn-button state="danger" v-if="!askRemove"/, why: '#1829 動作區沒有拿掉原有功能；「永久移除」兩邊同一種外框紅字', from: 'device-identity.test.mjs:137', lf: true },
+    { op: 'match', pat: /<h3 class="set-h">\{\{ IDENTITY_TEXT.title \}\}<\/h3>/, why: '詳情的卡片標題用「這台是哪一台」，不跟「這台」標籤混淆', from: 'device-tabs.test.mjs:87', lf: true },
+    { op: 'notMatch', pat: /<h3 class="set-h">這台設備<\/h3>/, why: '詳情的卡片標題用「這台是哪一台」，不跟「這台」標籤混淆', from: 'device-tabs.test.mjs:88', lf: true },
+    { op: 'match', pat: /<asn-button state="danger" v-if="!askRemove" :disabled="!curCanRemove" @click="\$emit\('remove-ask'\)">/, why: '危險鈕：永久移除用共用按鈕的危險狀態', from: 'device-tabs.test.mjs:101', lf: true },
+    { op: 'match', pat: /const curCanRemove = computed\(\(\) => canRemoveRow\(props\.dev\)\)/, why: '危險鈕：永久移除用共用按鈕的危險狀態', from: 'device-tabs.test.mjs:102', lf: true },
+  ],
+  'app/ui/parts/device-desk.mjs': [
     { op: 'match', pat: /<template v-if="dev\.phone \|\| known\.loginOk">\s*<label class="chk"><input type="checkbox" :checked="known\.loginOk"/, why: '「允許替這台登入」：是手機、或已經勾過（不論是不是手機）都要顯示，勾過的一定取消得掉', from: 'device-known.test.mjs:33' },
     { op: 'match', pat: /act\('known-login-ok', \{ node: known\.id, on: \$event\.target\.checked \}\); \$event\.target\.checked = known\.loginOk"/, why: '詳情的勾選框：送出後把勾選狀態還原成目前的值（按「先不要」不殘留打勾，#1367）', from: 'device-known.test.mjs:74' },
     { op: 'notMatch', pat: /known-input-no-ask|inputNoAsk/, why: '詳情的勾選框：送出後把勾選狀態還原成目前的值（按「先不要」不殘留打勾，#1367）', from: 'device-known.test.mjs:75', msg: '打字不再問本人（#1745），那顆勾選框已經拿掉' },
@@ -43,10 +49,6 @@ export default {
     { op: 'match', pat: /act\('known-login-ok', \{ node: known\.id, on: \$event\.target\.checked \}\)/, why: '設定頁：勾選框在手機的詳情頁，送 known-login-ok（手機才能勾；已經勾過的不論哪一台都看得到、取消得掉）', from: 'device-login-ok.test.mjs:31' },
     { op: 'match', pat: /<template v-if="dev\.phone \|\| known\.loginOk">\s*<label class="chk"><input type="checkbox" :checked="known\.loginOk"/, why: '設定頁：勾選框在手機的詳情頁，送 known-login-ok（手機才能勾；已經勾過的不論哪一台都看得到、取消得掉）', from: 'device-login-ok.test.mjs:32' },
     { op: 'match', pat: /act\('known-login-ok', \{ node: known\.id, on: \$event\.target\.checked \}\); \$event\.target\.checked = known\.loginOk"/, why: '設定頁：按了勾選框先放回目前存的狀態，確認框按「先不要」後不會留著打勾（要按允許、重讀後才打勾）', from: 'device-login-ok.test.mjs:37' },
-    { op: 'match', pat: /<h3 class="set-h">\{\{ IDENTITY_TEXT.title \}\}<\/h3>/, why: '詳情的卡片標題用「這台是哪一台」，不跟「這台」標籤混淆', from: 'device-tabs.test.mjs:87', lf: true },
-    { op: 'notMatch', pat: /<h3 class="set-h">這台設備<\/h3>/, why: '詳情的卡片標題用「這台是哪一台」，不跟「這台」標籤混淆', from: 'device-tabs.test.mjs:88', lf: true },
-    { op: 'match', pat: /<asn-button state="danger" v-if="!askRemove" :disabled="!curCanRemove" @click="\$emit\('remove-ask'\)">/, why: '危險鈕：永久移除用共用按鈕的危險狀態', from: 'device-tabs.test.mjs:101', lf: true },
-    { op: 'match', pat: /const curCanRemove = computed\(\(\) => canRemoveRow\(props\.dev\)\)/, why: '危險鈕：永久移除用共用按鈕的危險狀態', from: 'device-tabs.test.mjs:102', lf: true },
   ],
   'app/ui/parts/device-list.mjs': [
     { op: 'notMatch', pat: /asn-device-(list|row)["' ]*class|class="asn-device/, why: '元件只畫與發事件：沒有 invoke、儲存、剪貼簿、v-html、行內樣式 px；沒有寫死的 CSS；不新增 class', from: 'device-list.test.mjs:255', msg: '根元素不加新 class（沒有 CSS 要配）', lf: true },

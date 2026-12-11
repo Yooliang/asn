@@ -5,7 +5,7 @@ import { catsFor } from '../settings/setting-needs.mjs'
 import { MOBILE_SETTING_KEYS, settingIcon } from '../mobile/mobile-settings.mjs'
 import { normalizePage, pageLayers, pageTabName, samePage } from '../mobile/mobile-fourth.mjs'
 import { pageTitle } from '../mobile/mobile-nav.mjs'
-import { acctPageTitle, acctTabOf } from '../mobile/mobile-acct.mjs'
+import { acctHeadView, acctPageTitle, acctTabOf } from '../mobile/mobile-acct.mjs'
 
 export const NARROW_PANEL_LAYOUT = 'stack'
 
@@ -36,6 +36,12 @@ export function narrowPageTitle(raw, ctx = {}) {
   return isNarrowOnly(page, ctx) ? catByKey(page.cat)?.title ?? '' : pageTitle(page)
 }
 
+export function narrowPageHead(raw, ctx = {}) {
+  const page = narrowNormalizePage(raw, ctx)
+  const cur = page?.kind === 'acct' && page.node ? ctx.devices?.find(d => d.key === page.node) : null
+  return cur ? acctHeadView('devices', cur, ctx.hiddenTag) : null
+}
+
 export function narrowPageTabName(raw, ctx = {}) {
   const page = narrowNormalizePage(raw, ctx)
   return page && !isNarrowOnly(page, ctx) ? pageTabName(page) : ''
@@ -45,12 +51,12 @@ export const narrowNowPlayingInNotify = (layout, { phone = false } = {}) => layo
 
 export const DESKTOP_KEPT_PAGES = Object.freeze(['cloud', 'update', 'about'])
 
-const panelLayoutFor = (catKey, dev, phone) => (!phone && (dev !== '' || DESKTOP_KEPT_PAGES.includes(catKey)) ? 'split' : NARROW_PANEL_LAYOUT)
+const panelLayoutFor = (catKey, phone) => (!phone && DESKTOP_KEPT_PAGES.includes(catKey) ? 'split' : NARROW_PANEL_LAYOUT)
 
 export function narrowPanelProps(raw, ctx = {}) {
   const page = narrowNormalizePage(raw, ctx)
   const phone = ctx.phone === true
-  const props = (catKey, dev) => ({ catKey, title: '', layout: panelLayoutFor(catKey, dev, phone), phone, dev })
+  const props = (catKey, dev) => ({ catKey, title: '', layout: panelLayoutFor(catKey, phone), phone, dev })
   if (page?.kind === 'acct') {
     const catKey = acctTabOf(ctx.acctTab)
     return props(catKey, catKey === 'devices' ? page.node : '')

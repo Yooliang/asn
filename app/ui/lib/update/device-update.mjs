@@ -11,7 +11,7 @@ const button = (label, busy = false) => ({ label, disabled: busy, state: busy ? 
 
 // cur＝詳情看的那一台（設備列）、onScreen＝詳情這一頁正在畫面上、rel／loadRel＝版本紀錄、api＝updateApi 的遠端兩支、
 // playView／openPlay＝這支手機在 Play 上的版本狀態與開商店（電腦不傳）。timers＝測試換掉時鐘與計時器
-export function useDeviceUpdate({ cur, onScreen, rel, loadRel, api, errorText, playView, openPlay, timers = {} }) {
+export function useDeviceUpdate({ cur, onScreen, rel, loadRel, api, errorText, playView, openPlay, visibility = { hidden: () => false, watch: () => {} }, timers = {} }) {
   const { computed, reactive, ref, watch } = globalThis.Vue
   const mine = ref({}), errs = reactive({}), statusUnread = ref(false)
   const shown = computed(() => (onScreen.value && cur.value && cur.value.cloud !== true ? cur.value : null))   // 雲端沒有版本區
@@ -25,7 +25,7 @@ export function useDeviceUpdate({ cur, onScreen, rel, loadRel, api, errorText, p
   }
   const flow = createRemoteUpdateFlow({
     mine, errs, errorText, ...timers,
-    isHidden: () => !remoteKey.value || document.visibilityState === 'hidden',   // 沒開著電腦的詳情＝沒人在看：沒有進行中的更新就不排下一次
+    isHidden: () => !remoteKey.value || visibility.hidden(),   // 沒開著電腦的詳情＝沒人在看：沒有進行中的更新就不排下一次
     api: { remoteStatus, remoteRequest: node => api.remoteRequest(node) },
   })
 
@@ -35,7 +35,7 @@ export function useDeviceUpdate({ cur, onScreen, rel, loadRel, api, errorText, p
     else flow.schedule()
   }
   watch(() => shown.value?.key ?? '', onOpen, { immediate: true })
-  document.addEventListener('visibilitychange', () => (document.visibilityState === 'visible' ? onOpen() : flow.schedule()))
+  visibility.watch(visible => (visible ? onOpen() : flow.schedule()))
 
   const latest = () => latestVersionOn(rel.entries, SITE_PLATFORM)
   // 不用更新時的那一句：版本紀錄讀不到就照說，比得出來才寫「已是最新」

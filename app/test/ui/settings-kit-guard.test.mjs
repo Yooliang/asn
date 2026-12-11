@@ -35,7 +35,7 @@ const profileSplit = profilePanel.slice(profilePanel.indexOf('<template v-if="!s
 const deviceListPart = read('../../ui/parts/device-list.mjs')   // 「設備列表」（#1763 C7a）：電腦版面那一段（<template v-if="!stack"> 到 <template v-else>），含列元件的電腦那一份
 const deviceListSplit = deviceListPart.slice(deviceListPart.indexOf('<li v-if="!stack"'), deviceListPart.indexOf('<li v-else')) + deviceListPart.slice(deviceListPart.lastIndexOf('<template v-if="!stack">'), deviceListPart.lastIndexOf('<template v-else>'))
 const detailPart = read('../../ui/parts/device-detail.mjs')   // 「設備詳情」（#1763 C7b-1）：電腦版面那一段（<section class="dv-dev" v-if="!stack" 到 <section class="m-dv-node"），按鈕一顆沒少，只是從 settings-panel 搬進元件
-const deviceDetailSplit = detailPart.slice(detailPart.indexOf('<section class="dv-dev" v-if="!stack"'), detailPart.indexOf('<section class="m-dv-node"'))// 「換新電腦」卡片（#1763 C7b-1，AsnDeviceReplace 和詳情元件同一個檔）：電腦版面那一段（<template v-if="!stack"> 到它後面的 <template v-else>），2 顆
+const deviceDetailSplit = detailPart.slice(detailPart.indexOf('<section class="dv-dev" v-if="!stack"'), detailPart.indexOf('<section class="m-dv-node"')) + '\n' + read('../../ui/parts/device-desk.mjs')// 「換新電腦」卡片（#1763 C7b-1，AsnDeviceReplace 和詳情元件同一個檔）：電腦版面那一段（<template v-if="!stack"> 到它後面的 <template v-else>），2 顆
 const replaceStart = detailPart.indexOf('<template v-if="!stack">')
 const deviceReplaceSplit = detailPart.slice(replaceStart, detailPart.indexOf('<template v-else>', replaceStart))
 assert.ok(replaceStart > detailPart.indexOf('<section class="m-dv-node"') && deviceReplaceSplit.includes('dv-replace'), '前提：切得到「換新電腦」電腦版面那一段')

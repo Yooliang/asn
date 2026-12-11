@@ -153,7 +153,7 @@ const checkDemoDevice = (cdp, base, demo, { skin }, timeoutMs) => withPage(cdp, 
   const inside = `document.querySelector('.stage iframe')?.contentDocument`
   const press = (sel, text, rowText) => `(() => { const d = ${inside}; if (!d) return false; const b = [...d.querySelectorAll(${JSON.stringify(sel)})].find(e => e.getClientRects().length > 0 && e.textContent.includes(${JSON.stringify(text)}) && (!${JSON.stringify(rowText)} || e.closest('.m-dv-row')?.textContent.includes(${JSON.stringify(rowText)}))); if (!b) return false; b.click(); return true })()`
   const route = [['手機版面上方的「設定」', press('.ttab-settings', '')], ['設定裡的「設備」', press('.m-row-btn', '設備')], ['辦公室那一列的「詳情」', press('.m-dv-row button', '詳情', '辦公室')]]
-  const loaded = `(() => { const t = ${inside}?.querySelector('.m-dv-node, .dv-set')?.innerText ?? ''; return t.includes('辦公室') && !t.includes('正在讀取這台的帳號資料') })()`
+  const loaded = `(() => { const t = ${inside}?.querySelector('.m-dv-node, .dv-set')?.innerText ?? ''; const name = ${inside}?.querySelector('.nf-head .m-title')?.textContent ?? ''; return t !== '' && (name + t).includes('辦公室') && !t.includes('正在讀取這台的帳號資料') })()`
   for (const v of demo.pages[0].variants) {
     await S('Page.navigate', { url: `${base}/?skin=${skin}&device=phone&sim=1` })
     if (!(await until(S, `${inside}?.documentElement.dataset.preview === 'ready'`, timeoutMs))) throw new Error('示範頁裡的畫面一直沒有畫好')

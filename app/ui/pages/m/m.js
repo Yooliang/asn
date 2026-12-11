@@ -2,6 +2,7 @@
 // 電腦才有的功能（內建收發室、開 Claude 視窗、密碼小幫手、用量、系統匣、多視窗）手機沒有，這個檔案也不叫它們。
 // 打開 App 才收信：前景時照電腦版的節奏輪詢，加上門鈴一響就拉；回到前景時立刻拉一次（推播留給第二期）。
 import { capsAndroid } from '../../shells/caps-android.mjs'
+import { pageVisibility } from '../../shells/page-visibility.mjs'
 import { plainMessage } from '../../lib/notice/plain-errors.mjs'
 import { ChatPane } from '../../lib/chat/chatpane.mjs'
 import { LineIcon, itemIcon, isDangerItem, tabIcon } from '../../lib/chat/line-icons.mjs'
@@ -156,7 +157,7 @@ const app = createApp({
     bindLate1({ acctSw, acctTitle, acctCur })
     bindLate2({ acctMy, acctAllDevs, acctDevs, acctRoster, openAcct })
     const deviceOnScreen = computed(() => nav.tab === PAGE_TAB && fourthPage.value?.kind === 'acct')   // 設備詳情要在畫面上才查版本紀錄與更新狀態
-    const { devUpdate, pressDevUpdate } = useDeviceUpdate({ cur: acctCur, onScreen: deviceOnScreen, rel, loadRel, api: updateApi, errorText: plainMessage, playView, openPlay })
+    const { devUpdate, pressDevUpdate } = useDeviceUpdate({ cur: acctCur, onScreen: deviceOnScreen, rel, loadRel, api: updateApi, errorText: plainMessage, playView, openPlay, visibility: pageVisibility })
     const {
       submitLaunch, openLaunched, opsTargetId, opsFriend, headWake, opsItems, opsRows, opsView, ops,
       opsAcpReading, opsAcp, opsAcpNote, opsAcpCanRetry, opsAcpRetryLabel, reloadOpsAcp, opsText, opsTitle,
