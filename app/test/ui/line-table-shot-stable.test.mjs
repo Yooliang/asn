@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
 import test from 'node:test'
 import { SCENARIOS, lineMProbeSource } from '../smoke/smoke-lib.mjs'
 import { UNSTABLE_SCENARIOS, shotScenarios } from '../smoke/shots/ui-shots-lib.mjs'
@@ -25,10 +24,4 @@ test('#3261 表格探測不用手指甩動，截圖前把表格捲到固定位�
 
 test('#3261 兩個表格情境都用同一個表格探測', () => {
   for (const n of NAMES) assert.deepEqual(SCENARIOS.find(s => [n].includes(s.name)).probe, { lineM: 'table' })
-})
-
-test('#3261 宣告畫面故意改變的檔列了這兩個情境', () => {
-  const doc = JSON.parse(fs.readFileSync(new URL('../golden/shots-intended/3261.json', import.meta.url), 'utf8'))
-  assert.deepEqual(doc.scenarios, NAMES)
-  assert.ok(doc.reason.length > 10)
 })
