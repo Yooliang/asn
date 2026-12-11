@@ -43,7 +43,8 @@ async function setup() {
       ('n6ab79727', 'claude 雲端', 'h2', 'b2', null, '雲端代理', '${T1}', '${U1}', 'cloud-invite'),
       ('grok', 'Grok 雲端', 'h3', 'b3', 'grok', 'grok-cloud', '${T1}', '${U1}', null),
       ('w02', '工作機', 'h4', 'b4', 'claude', '工作機', '${T1}', '${U1}', 'login-device'),
-      ('aegis', '牧陽 Aegis', 'h5', 'b5', 'other', '雲端', '${T1}', '${U1}', null);`)
+      ('aegis', '牧陽 Aegis', 'h5', 'b5', 'other', '雲端', '${T1}', '${U1}', null),
+      ('nmanual', '手動雲端', 'h6', 'b6', 'cloud', '某主機', '${T1}', '${U1}', null);`)
   return db
 }
 
@@ -52,7 +53,7 @@ const kinds = async db => Object.fromEntries((await db.query('select id, kind fr
 test('實跑：回填把邀請建立的舊節點改成 cloud，其他節點不動', { skip: !PGlite }, async () => {
   const db = await setup()
   await db.exec(mig)
-  assert.deepEqual(await kinds(db), { aegis: 'other', grok: 'grok', n6ab79727: 'cloud', nc47a65bc: 'cloud', w02: 'claude' })
+  assert.deepEqual(await kinds(db), { aegis: 'other', grok: 'grok', n6ab79727: 'cloud', nc47a65bc: 'cloud', nmanual: 'cloud', w02: 'claude' })
 })
 
 test('實跑：新建雲端代理節點種類是 cloud，machine 照寫「雲端代理」', { skip: !PGlite }, async () => {
@@ -76,6 +77,7 @@ test('實跑：回復把種類改回 other、建節點函式還原，別的節�
   assert.equal(after.grok, 'grok')
   assert.equal(after.w02, 'claude')
   assert.equal(after.aegis, 'other')
+  assert.equal(after.nmanual, 'cloud', '非邀請建立的 cloud 節點回復後不被改動')
   const r = (await db.query('select public.asn_cloud_node_create($1, $2, $3, $4) as r', [U1, '回復後', 'h10', 'b10'])).rows[0].r
   assert.equal((await db.query('select kind from relay.nodes where id = $1', [r.id])).rows[0].kind, 'other')
 })
