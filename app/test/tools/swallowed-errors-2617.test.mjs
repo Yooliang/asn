@@ -74,7 +74,7 @@ test('#2617 自證 前端：有記 log、有處理、有回別的值的不算', 
 
 const rust = code => swallowedLines(code, 'app/src-tauri/src/x.rs').length
 
-test('#2617 自證 Rust：let _ = 丟掉呼叫結果才算', () => {
+test('#2617 自證 Rust：let _ = 或 _ = 丟掉呼叫結果才算，select! 分支不算', () => {
   const counted = [
     'let _ = std::fs::remove_file(p);',
     'let _ = tx.send(a);',
@@ -82,11 +82,17 @@ test('#2617 自證 Rust：let _ = 丟掉呼叫結果才算', () => {
     'let _: Result<(), E> = f();',
     'let _ = relay\n    .api()\n    .map(|x| { x; 1 });',
     'let _ = g::<T>();',
+    '_ = f();',
+    '_ = tx.send(a);',
+    'if c { _ = f(); }',
+    'done(); _ = f();',
   ]
   for (const code of counted) assert.equal(rust(`fn a() {\n    ${code}\n}`), 1, code)
   const kept = [
     'let _ = handle;', 'let _ = (old, new);', 'let _guard = lock();', '// let _ = commented();',
     'let s = "let _ = quoted();";', 'x.send().ok();', 'let v = parse().unwrap_or_default();',
+    '_ = handle;', 'match x { _ => f(), }', 'if a == b { f(); }',
+    'tokio::select! {\n        _ = tokio::time::sleep(d) => {}\n        _ = stop.recv() => return,\n    }',
   ]
   for (const code of kept) assert.equal(rust(`fn a() {\n    ${code}\n}`), 0, code)
   assert.equal(rust('#[cfg(test)]\nmod tests {\n    fn t() { let _ = f(); }\n}'), 0, '測試模組不算')

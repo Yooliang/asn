@@ -1,5 +1,5 @@
 {
-  "note": "吞掉錯誤而沒記 log 的處數（前端：空的 catch、.catch 回空的同類寫法；Rust：let _ = 丟掉呼叫結果）。files 是舊帳，只准減少。確實不用記的寫在 exempt：{ \"檔\": { \"count\": 處數, \"why\": \"原因\" } }。重新產生：node ci/swallowed-errors.mjs --update",
+  "note": "吞掉錯誤而沒記 log 的處數（前端：空的 catch、.catch 回空的同類寫法；Rust：let _ = 或 _ = 丟掉呼叫結果）。files 是舊帳，只准減少。確實不用記的寫在 exempt：{ \"檔\": { \"count\": 處數, \"why\": \"原因\" } }。重新產生：node ci/swallowed-errors.mjs --update",
   "exempt": {
     "app/ui/themes/skin-boot.js": {
       "count": 2,

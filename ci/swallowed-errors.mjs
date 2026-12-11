@@ -21,6 +21,7 @@ const NOTHING = String.raw`(?:\{[\s;]*\}|null\b|undefined\b|false\b|\[\s*\]|void
 const NOOP_FN = String.raw`(?:async\s+)?function\s*\([^()]*\)\s*\{[\s;]*\}`
 const QUIET_PROMISE = new RegExp(String.raw`\.catch\(\s*(?:${ARROW}\s*${NOTHING}|${NOOP_FN})\s*,?\s*\)`, 'g')
 const LET_DROP = /\blet\s+_\s*(?::[^=;]*)?=(?!=)/g
+const BARE_DROP = /(?:^|(?<=[;{}]))[ \t]*_\s*=(?![=>])/gm
 const CALL = /[\w)\]>?]\s*\(|\w!\s*[([{]/
 
 export const isScannedForSwallow = file => FRONT.test(file) ||
@@ -32,6 +33,7 @@ const statementFrom = (shape, from) => {
     const c = shape[k]
     if (c === '(' || c === '[' || c === '{') depth++
     else if (c === ')' || c === ']' || c === '}') depth--
+    if (depth === 0 && c === '=' && shape[k + 1] === '>') return null
     if (depth < 0 || (depth === 0 && c === ';')) return shape.slice(from, k)
   }
   return shape.slice(from)
@@ -39,7 +41,11 @@ const statementFrom = (shape, from) => {
 
 const rustHits = text => {
   const shape = maskRust(rustProd(text), true)
-  const hits = [...shape.matchAll(LET_DROP)].filter(m => CALL.test(statementFrom(shape, m.index + m[0].length)))
+  const drops = [LET_DROP, BARE_DROP].flatMap(re => [...shape.matchAll(re)])
+  const hits = drops.filter(m => {
+    const statement = statementFrom(shape, m.index + m[0].length)
+    return statement !== null && CALL.test(statement)
+  })
   return { shape, at: hits.map(m => m.index) }
 }
 
@@ -86,7 +92,7 @@ export function swallowBaselineText(cur, exempt = {}) {
     if (left > 0) files[file] = left
   }
   return JSON.stringify({
-    note: '吞掉錯誤而沒記 log 的處數（前端：空的 catch、.catch 回空的同類寫法；Rust：let _ = 丟掉呼叫結果）。files 是舊帳，只准減少。確實不用記的寫在 exempt：{ "檔": { "count": 處數, "why": "原因" } }。重新產生：node ci/swallowed-errors.mjs --update',
+    note: '吞掉錯誤而沒記 log 的處數（前端：空的 catch、.catch 回空的同類寫法；Rust：let _ = 或 _ = 丟掉呼叫結果）。files 是舊帳，只准減少。確實不用記的寫在 exempt：{ "檔": { "count": 處數, "why": "原因" } }。重新產生：node ci/swallowed-errors.mjs --update',
     exempt: sorted(exempt),
     files: sorted(files),
   }, null, 2) + '\n'
