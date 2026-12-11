@@ -127,6 +127,9 @@ const checkDemo = (cdp, base, demo, { skin, shots }, timeoutMs) => withPage(cdp,
       const hit = `[...(${inside}?.querySelectorAll(${JSON.stringify(v.see ?? v.gone)}) ?? [])].some(e => e.getClientRects().length > 0)`
       const want = v.see ? hit : `!!${inside}?.querySelector(${JSON.stringify(page.at)}) && !${hit}`
       if (!(await until(S, want, timeoutMs))) throw new Error(`按了「${v.title}」畫面沒有跟著換`)
+      const marks = page.variants.map(x => `${x.id}:${x.id === v.id}`).join(',')
+      const shown = `[...document.querySelectorAll('.panel button')].map(b => b.dataset.key + ':' + b.getAttribute('aria-pressed')).join(',')`
+      if (!(await until(S, `${shown} === ${JSON.stringify(marks)}`, timeoutMs))) throw new Error(`按了「${v.title}」右側的「已選」標示沒有跟著換`)
       await nap(SETTLE_MS)
       if (shots) writeFileDeep(path.join(shots, `demo-${skin}-${page.key}-${v.id}.png`), await capturePng(S))
     }
