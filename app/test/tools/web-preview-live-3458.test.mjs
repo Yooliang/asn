@@ -25,7 +25,7 @@ test('#3458 目錄頁：換外觀、換版面沿用同一個畫面框並通知�
   })
   const dist = path.join(out, 'dist')
   await buildPreview({ out: dist, prep: false, names: { renames: [], forbidden: GENERIC_FORBIDDEN }, log: () => {} })
-  win.document.body.innerHTML = fs.readFileSync(path.join(dist, 'index.html'), 'utf8').split('<body>')[1].split('<script')[0]
+  win.document.body.innerHTML = fs.readFileSync(path.join(dist, 'catalog.html'), 'utf8').split('<body>')[1].split('<script')[0]
   await import(pathToFileURL(path.join(dist, 'catalog.js')).href)
 
   const sent = []

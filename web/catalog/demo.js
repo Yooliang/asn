@@ -5,12 +5,15 @@ const asked = new URLSearchParams(location.search)
 let skin = SKINS.find(s => s.key === asked.get('skin'))?.key ?? SKINS[0].key
 let view = VIEWS.find(v => v.key === asked.get('device'))?.key ?? (matchMedia('(max-width: 700px)').matches ? 'phone' : VIEWS[0].key)
 let sim = asked.get('sim') !== '0'
+let frameOpt = asked.has('frame') ? asked.get('frame') !== '0' : null
 let here = null
 const picked = {}
 
-const remember = () => history.replaceState(null, '', `?${new URLSearchParams({ skin, device: view, sim: sim ? '1' : '0' })}`)
+const frameOn = () => frameOpt ?? view === 'desk'
+const remember = () => history.replaceState(null, '', `?${new URLSearchParams({ skin, device: view, sim: sim ? '1' : '0', ...(frameOpt === null ? {} : { frame: frameOpt ? '1' : '0' }) })}`)
 const frame = () => document.querySelector('.stage iframe')
 const tell = message => frame()?.contentWindow?.postMessage(message, location.origin)
+const tellFrame = () => tell({ type: 'preview-frame', show: frameOn() })
 
 const pick = (page, variant) => {
   picked[page.key] = variant.id
@@ -35,9 +38,10 @@ const fit = () => {
 }
 
 const draw = () => {
-  document.querySelector('.devices').replaceChildren(...VIEWS.map(v => segment(v.key, v.label, v.key === view, () => { view = v.key; remember(); draw() })))
+  document.querySelector('.devices').replaceChildren(...VIEWS.map(v => segment(v.key, v.label, v.key === view, () => { view = v.key; remember(); draw(); tellFrame() })))
   document.querySelector('.skins').replaceChildren(...SKINS.map(s => segment(s.key, s.label, s.key === skin, () => { skin = s.key; remember(); draw(); tell({ type: 'preview-skin', skin }) })))
   document.querySelector('.sim').replaceChildren(segment('sim', '模擬模式', sim, () => { sim = !sim; remember(); draw() }))
+  document.querySelector('.frame-opt').replaceChildren(segment('frame', '視窗框', frameOn(), () => { frameOpt = !frameOn(); remember(); draw(); tellFrame() }))
   fit()
   drawPanel()
 }
@@ -50,6 +54,6 @@ const watch = () => {
   drawPanel()
 }
 
-document.querySelector('.stage').replaceChildren(el('div', { className: 'frame' }, el('iframe', { src: `${DEMO.url}?skin=${skin}`, title: 'ASN', onload: () => tell({ type: 'preview-skin', skin }) })))
+document.querySelector('.stage').replaceChildren(el('div', { className: 'frame' }, el('iframe', { src: `${DEMO.url}?skin=${skin}&frame=${frameOn() ? 1 : 0}`, title: 'ASN', onload: () => tell({ type: 'preview-skin', skin }) })))
 draw()
 setInterval(watch, 300)
