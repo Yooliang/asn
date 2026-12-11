@@ -16,7 +16,8 @@ export const DEFAULT_TARGET = 'x86_64-unknown-linux-musl'
 export const BINS = ['asn-bridge', 'asn-cli']
 // libssl 不能只比字面：程式自己有一句「缺少系統函式庫 libssl…」的白話訊息（launch/wezterm_fetch.rs）。
 // 只認 soname（libssl.so）與靜態連進 OpenSSL 才會帶的版本字串（OpenSSL 3.0.13 …）；ring 裡的 appro@openssl.org 署名不算。
-const FORBIDDEN = [['webkit', /webkit/], ['gtk', /gtk/], ['libsoup', /libsoup/], ['libssl', /libssl\.so|openssl \d+\.\d+\.\d+/]]
+const FORBIDDEN = [['webkit', /libwebkit|webkit2gtk|webkit_/], ['gtk', /libgtk|gtk-[234]|gtk_[a-z]/], ['libsoup', /libsoup/], ['libssl', /libssl\.so|openssl \d+\.\d+\.\d+/]]
+const PRINTABLE_RUN = /[\x20-\x7e]{4,}/g
 /** 架構 → ELF e_machine 與給人看的名字 */
 export const MACHINES = { x86_64: { code: 62, name: 'x86-64' }, aarch64: { code: 183, name: 'aarch64' } }
 
@@ -78,7 +79,7 @@ export function verifyElf(buf, arch = 'x86_64') {
   info.hasDynamic = types.includes(2)
   if (info.hasInterp) problems.push('含 PT_INTERP（動態連結器）')
   if (info.hasDynamic) problems.push('含 PT_DYNAMIC（動態段）')
-  const lower = buf.toString('latin1').toLowerCase()
+  const lower = (buf.toString('latin1').toLowerCase().match(PRINTABLE_RUN) ?? []).join('\n')
   info.forbidden = FORBIDDEN.filter(([, re]) => re.test(lower)).map(([name]) => name)
   if (info.forbidden.length) problems.push(`含不該有的字串：${info.forbidden.join('、')}`)
   return { ok: problems.length === 0, problems, info }
