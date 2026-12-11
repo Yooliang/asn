@@ -173,6 +173,16 @@ test('窄版個人頁：已登入就有登出，按了先問（說明＋取消�
   })
 })
 
+test('#3186 窄版個人頁的登出：送出登出之前，先叫清單頁給的解除登記', async () => {
+  const order = []
+  const releasePush = async () => { order.push(`解除登記（auth_logout ${count('auth_logout') ? '已送' : '未送'}）`) }
+  await withPage(async m => {
+    await logoutOnly(m)
+    await waitFor(() => count('auth_logout') > 0, { what: '送出登出' })
+    assert.deepEqual(order, ['解除登記（auth_logout 未送）'])
+  }, { st: { ...ST, releasePush } })
+})
+
 test('窄版個人頁：只登出之後，名字欄與頁首不再是上一個帳號的名字', async () => {
   await withPage(async m => {
     await waitFor(() => field(m, '我的名字').value === '小明', { what: '登出前是帳號名稱' })

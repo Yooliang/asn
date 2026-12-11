@@ -120,6 +120,19 @@ test('登出：先取消後台的，再刪 Firebase 的權杖；取消失敗也�
   assert.equal(f.deleted, true)
 })
 
+test('#3186 登出沒成功：resume 把停掉的同步打開、重新取權杖並註冊；沒停掉的叫了不做事', async () => {
+  const s = setup()
+  s.p.resume()
+  assert.equal(s.calls.request, 0, '沒停掉的叫了不做事')
+  await s.p.logout()
+  s.p.sync(true)
+  assert.equal(s.calls.request, 0, '登出後停著')
+  s.p.resume()
+  assert.equal(s.calls.request, 1)
+  s.emit({ t: 'token', token: TOK }); await s.tick()
+  assert.deepEqual(s.calls.register, [TOK])
+})
+
 test('外殼橋：push 只在外殼有這些方法時才有；state 認不得的值一律當 unavailable', () => {
   const win = { AsnAndroid: { vibrate() {} } }
   assert.equal(androidBridge(win).push, null, '舊外殼沒有推播方法')

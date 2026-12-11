@@ -5,11 +5,13 @@ import { mountComponent } from '../helpers/render.mjs'
 import { waitFor } from '../helpers/wait-for.mjs'
 
 const calls = []
+const backend = { logoutFails: false }
 globalThis.__TAURI__ = {
   core: {
     invoke: async (cmd, args) => {
       calls.push(cmd)
       if (cmd === 'auth_status') return { signed_in: true }
+      if (cmd === 'auth_logout' && backend.logoutFails) throw new Error('連線逾時')
       return null
     },
   },
@@ -153,6 +155,36 @@ test('#3186 登出：先解除推播登記，再送登出；解除登記失敗�
     assert.ok(calls.includes('auth_logout'))
     assert.ok(native.did.includes('delete'), '後台沒取消成功也刪掉手機上的權杖')
   } finally { m.unmount() }
+})
+
+test('#3186 登出沒成功：推播馬上重新登記，不用重開 App', async () => {
+  const { push, native, did } = build()
+  push.start()
+  const asked = () => native.did.filter(d => d === 'request').length
+  const before = asked()
+  backend.logoutFails = true
+  const m = mountComponent(LogoutPanel, { autostart: false, beforeLogout: push.release })
+  try {
+    const btn = await waitFor(() => m.findAll('.logout-set button').find(b => b.textContent.trim() === '登出'), { what: '登出鈕出現' })
+    await m.trigger(btn, 'click')
+    await waitFor(() => asked() > before, { what: '登出失敗後重新取權杖' })
+    native.emit({ t: 'token', token: TOKEN })
+    await settle()
+    assert.ok(did.some(d => d[0] === 'register' && d[1] === TOKEN))
+    assert.ok(did.some(d => d[0] === 'unregister'), '登出前有先解除')
+  } finally { backend.logoutFails = false; m.unmount() }
+})
+
+test('#3186 前景回報：第二次綁定記一行', () => {
+  const env = fakeEnv(), logged = []
+  startForegroundReport(() => {}, env)
+  startForegroundReport(() => {}, { ...env, log: line => logged.push(line) })
+  assert.equal(logged.length, 1)
+})
+
+test('#3186 舊手機頁登出沒成功，也把推播打開', () => {
+  const read = p => fs.readFileSync(new URL(`../../ui/${p}`, import.meta.url), 'utf8')
+  assert.match(read('pages/m/m.js'), /await authApi\.logout\(\); location\.reload\(\) \} catch \(e\) \{ push\?\.resume\(\);/)
 })
 
 test('#3186 兩個登出入口都帶著解除登記；舊手機頁和清單頁共用前景回報', () => {
