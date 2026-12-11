@@ -44,7 +44,7 @@ test('名單右鍵選單的固定項目不依賴查詢結果，而且查詢有�
   assert.ok(openChat && !/v-if/.test(openChat), '「開啟對話」是固定項目，不能掛 v-if')
   assert.ok(!/<ul[^>]*v-if=[^>]*buddyConsole/.test(menu), '選單本身不能等主控台查詢')
   const js = jsSource('ui/pages/list/list.js')
-  assert.match(js, /withTimeout\(transport\.partnerConsoleQuery\(/, '查詢要包 withTimeout')
+  assert.match(js, /withTimeout\(partnerConsoleApi\?\.partnerConsoleQuery\(/, '查詢要包 withTimeout')
 })
 
 test('查詢逾時或失敗都回 null，不卡住', async () => {

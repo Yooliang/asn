@@ -11,12 +11,7 @@
       "(bare)": 2
     },
     "pages/list/buddy-menu.mjs": {
-      "(bare)": 1,
-      "authStatus": 1,
-      "partnerConsoleQuery": 1,
-      "partnerConsoleSet": 2,
-      "partnerNotices": 1,
-      "partnerNoticesActive": 1
+      "(bare)": 1
     },
     "pages/list/chat-open.mjs": {
       "(bare)": 1
