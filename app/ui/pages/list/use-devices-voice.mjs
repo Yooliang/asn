@@ -20,7 +20,7 @@ import {
 import { termIdOf } from '../../lib/term/term-chat.mjs'
 import { plainMessage } from '../../lib/notice/plain-errors.mjs'
 import { authApi, cliLoginApi, invoke, linkApi, voiceApi, transport } from '../../lib/core/tauri.mjs'
-import { shellPorts as shellApi, windowPorts as windowApi } from '../../shells/current-shell.mjs'
+import { caps, shellPorts as shellApi, windowPorts as windowApi } from '../../shells/current-shell.mjs'
 import { cliInstalled } from '../../lib/partner/partner.mjs'
 import { submenuNext } from '../../lib/roster/menu-place.mjs'
 import { NOTICE_TAB, isNoticeFriend } from '../../lib/notice/notice.mjs'
@@ -253,7 +253,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       try { ttsVoices.value = await voiceApi.ttsVoices() } catch (e) { voiceMsg.value = plainMessage(e) }
       try { sttSt.value = await voiceApi.sttStatus() } catch { /* 取不到就不顯示 */ }
     }
-    void refreshVoice()
+    if (caps.localSpeech) void refreshVoice()
     const saveVoice = async patch => {
       const next = normalizeCfg({ ...voiceCfg, ...patch })
       try { await voiceApi.cfgSet(next); Object.assign(voiceCfg, next); voiceMsg.value = ''; void refreshVoice() }
@@ -264,6 +264,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       invoke, transport, reactive,
       devices: () => launchDeviceRowsList.value.filter(d => d.key !== info.node && asnMap.value[d.key]),
       nodeLabel: n => launchDeviceRowsList.value.find(d => d.key === n)?.label ?? n,
+      local: caps.hostAgents,
     })
     watch(() => accounts.state.mod, m => stateLog.claudeMod(m), { deep: true })   // Claude 外掛狀態（啟動後的安裝檢查、設定頁讀取、claude-mod-status 事件）都走這一個出口
     const acctReady = ref(false)   // 帳號讀過一輪了（新手引導卡判斷已登入／沒登入要等它）
@@ -273,7 +274,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     void accounts.loadTrust()
     // 設備細部頁「安裝並登入 Claude Code」：確認窗、進度（agent-setup 事件，手機要求的那一輪也會來）、取消、結果
     const agentInstall = createAgentInstall({ invoke, reactive, signedIn: async () => (await authApi.status().catch(() => null))?.signed_in === true })
-    void agentInstall.load()
+    if (caps.hostAgents) void agentInstall.load()
     // 設備細部頁「重新登入 Claude」（#1645）：別台走和手機同一套請求，本機開官方登入終端；本機登入好了才停（每幾秒讀一次帳號）
     const reloginFlow = createReloginFlow({
       invoke, reactive,
@@ -290,7 +291,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     const guideMsg = ref('')
     // 這台電腦的視窗數：跟名單同一套過濾（封存、通知、併進通知的舊列都不算），再加上正在開的
     const localWindowCount = computed(() => activeFriends(friendsAct.value).filter(f => f.node === info.node && !isNoticeFriend(f) && !isMergedAway(f)).length + launchPending.value.filter(p => p.node === info.node).length)
-    const guideCtx = q => ({ conn: conn.value, rosterLoaded: rosterReady.value, query: q, localWindows: localWindowCount.value, hidden: guideHidden.value })
+    const guideCtx = q => ({ hosts: caps.hostAgents, conn: conn.value, rosterLoaded: rosterReady.value, query: q, localWindows: localWindowCount.value, hidden: guideHidden.value })
     const guideStates = computed(() => localVendorStates({
       detected: Object.keys(cliTools.value).length > 0, accountsReady: acctReady.value,
       installed: Object.fromEntries(GUIDE_VENDORS.map(v => [v.key, cliInstalled(cliTools.value, v.tool)])),

@@ -10,12 +10,12 @@ export function openNarrowCat(fourth, setSt, key) {
   return fourth.open(acctPage())
 }
 
-export function useNarrowSettings({ fourth, st, setSt, summary, apply, wakeDevices, updateWaiting }) {
+export function useNarrowSettings({ fourth, st, setSt, summary, apply, wakeDevices, updateWaiting, phone = false }) {
   const { computed, watch } = globalThis.Vue
-  const ctx = () => ({ acctTab: setSt.acctTab })
+  const ctx = () => ({ acctTab: setSt.acctTab, phone })
   const page = computed(() => st.fourth?.page ?? null)
   const panel = computed(() => narrowPanelProps(page.value, ctx()))
-  const rows = computed(() => narrowSettingRows(summary))
+  const rows = computed(() => narrowSettingRows(summary, ctx()))
   const seg = computed(() => page.value?.kind === 'acct' && !page.value.node)
   const acctTab = computed(() => setSt.acctTab)
 
@@ -35,7 +35,7 @@ export function useNarrowSettings({ fourth, st, setSt, summary, apply, wakeDevic
     if (op === 'open-guide') return openGuides()
     if (op !== 'open-setting') return apply(op, value)
     const next = { kind: 'setting', cat: String(value ?? '') }
-    if (narrowStepsBack(page.value, next)) fourth.back(); else fourth.pushLayer(next)
+    if (narrowStepsBack(page.value, next, ctx())) fourth.back(); else fourth.pushLayer(next)
   }
 
   const hasDot = key => key === 'update' && updateWaiting() === true

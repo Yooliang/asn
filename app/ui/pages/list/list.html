@@ -49,7 +49,7 @@
           <select class="ghost status-sel" v-model="me.status" aria-label="我的狀態">
             <option v-for="(label, key) in MY_STATUS" :key="key" :value="key">({{ label }})</option>
           </select>
-          <span class="me-this">這台電腦</span>
+          <template v-if="caps.hostAgents"><span class="me-this">這台電腦</span></template>
         </div>
         <div class="me-psm-row">
           <input class="ghost psm-input" v-model="me.psm" maxlength="60" placeholder="&lt;輸入個人訊息&gt;" aria-label="個人訊息">
@@ -419,7 +419,7 @@
     <li><button type="button" role="menuitem" @click="buddyMenuOpenChat">開啟對話</button></li>
     <li class="menu-note menu-shared" v-for="n in buddyMenuView.notes" :key="n" role="note">{{ n }}</li>
     <template v-if="buddySlots">
-      <li><button type="button" role="menuitem" :class="{ off: !buddySlots.window.ok }" :aria-disabled="buddySlots.window.ok ? 'false' : 'true'" aria-describedby="buddy-why-console" :title="buddySlots.window.reason" @click="toggleBuddyConsole"><span class="mi-t">{{ buddySlots.window.label }}</span><small class="menu-why" id="buddy-why-console" v-if="buddyWhyOf('console')">{{ buddyWhyOf('console') }}</small></button></li>
+      <template v-if="caps.desktopWindow"><li><button type="button" role="menuitem" :class="{ off: !buddySlots.window.ok }" :aria-disabled="buddySlots.window.ok ? 'false' : 'true'" aria-describedby="buddy-why-console" :title="buddySlots.window.reason" @click="toggleBuddyConsole"><span class="mi-t">{{ buddySlots.window.label }}</span><small class="menu-why" id="buddy-why-console" v-if="buddyWhyOf('console')">{{ buddyWhyOf('console') }}</small></button></li></template>
       <li v-if="!buddyModelOp" class="model-sub">
         <button type="button" role="menuitem" ref="buddyModelBtn" aria-haspopup="true" :aria-expanded="buddyModel.open" :class="{ off: !buddySubEnabled }" :aria-disabled="buddySubEnabled ? 'false' : 'true'" aria-describedby="buddy-why-model" :title="buddyModelWhy" @mouseenter="subEvent('hover')" @mouseleave="subEvent('leave', 180)" @click="subEvent('click')" @keydown.right.prevent="subEvent('right')" @keydown.left.prevent="subEvent('leave')"><span class="mi-t">{{ buddyModelLabel }}</span><small class="menu-why" id="buddy-why-model" v-if="!buddySubEnabled && buddyWhyOf('model')">{{ buddyWhyOf('model') }}</small></button>
       </li>

@@ -1,15 +1,15 @@
 {
-  "version": "0.3.16",
-  "notes": "- 改善：你本人寄給自己 Claude 夥伴的信，那個視窗忙著時也能打進它的輸入框（限略過權限的視窗），夥伴逐封回你；更新前就開著的視窗要重開才會用新做法\n- 改善：寄給夥伴的信附帶的提醒多一句：要想清楚的事先回收到，定案後再寄一次\n- 改善：Grok 與 Claude 額外帳號的額度改成自動讀，拿掉兩個勾選框；電腦上有現成的登入資料就會自動查，查到的帳號與剩餘額度百分比會傳到 ASN 伺服器、顯示在帳號頁\n- 改善：電腦窄版按通知上的按鈕、點「打開通知」的提示，都留在名單欄裡直接開到那一台設備或通知頁\n- 修正：手機「設備／帳號」頁內容多時，上方的切換列不再被壓成一條線\n- 修正：權限詢問帶倒數秒數時，手機和電腦按了送不出去\n- 修正：代送給 Claude 夥伴的信，夥伴只在自己視窗裡回答時，寄件人收不到回覆\n- 修正：整合視窗在設定頁換大頭貼一直說格式不對；現在會置中裁切後換上\n- 修正：訊息與文件裡，清單項目下的第二段不再和第一段黏在一起\n- 修正：開新夥伴清單裡的雲端代理，原因改寫成「雲端代理不能從這裡開夥伴」\n- 修正：只能顯示的夥伴（例如 ASN 開的 Codex），說明不再寫成是你自己開的",
-  "pub_date": "2026-12-10T17:29:21.606Z",
+  "version": "0.3.17",
+  "notes": "- 修正：窄版帳號卡，Gemini 這類方案名很長的帳號，電子信箱不再被擠成一字一行的直長條；放不下時方案標籤換到下一行\n- 修正：窄版「對話」分頁重開後會回到最後聊的那一則，名單還沒到時顯示載入中\n- 改善：換帳號的選單認不得時，會把畫面內容記進紀錄並發出通知，方便查原因\n- 修正：「快要壓縮了」的提醒只在會自動交接的那一輪才跳\n- 修正：工作管理員不再把 ASN 開的程序列成「自己開的」\n- 修正：來信辨識更準確\n- 修正：開新夥伴清單裡離線的雲端代理，改寫成「雲端代理目前離線」\n- 修正：電腦名單頁的頭像選單，點選單外面會收起",
+  "pub_date": "2026-12-11T00:08:26.498Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybjlMZU81akRkKzBFNTMybnlmaXZPbFUrOGsxM3I2bVRlUnkzUlpjWm1ZalJ5QWtVQkRnb0Q3bDNMUTJqVmdYM0NEOW00WlF5emtXbnNCWldDbkV4dHdvPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2OTIzNzYxCWZpbGU6QVNOXzAuMy4xNl94NjQtc2V0dXAuZXhlClE0OEY4RExLUFZtYWQ2WG90STdzNFJxMTlBdWJFZFpDVWREOXdJUnpzS3pSS1hqdVpIWDROMDdOUFNEcTBxTTFTekdCc1Q5dGxZaDZOb2YrUk41WENBPT0K",
-      "url": "https://asnmessenger.web.app/update/ASN_0.3.16_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybjBrUDJTYjl0bTk3MnpZeXpHMWh1eERxRml1ZnZFbFhuY2dSaTFXNCthUi9oNitrS00vMlNTQlFicW5KbUhRZGFtdFcvUTdwUnhaczgxMkpYd2dJSVFRPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2OTQ3NzA2CWZpbGU6QVNOXzAuMy4xN194NjQtc2V0dXAuZXhlClB3YXppQzBzQ3V3MzRhZ2tWK0VuRFVGNGVUaDJiNy9rSER1ZG44dFhTMjg0ZVlnREszTTJ4WTY4NVM3QmVXelE1R2h1em15UVRIZTI5UmhONjhZbEFRPT0K",
+      "url": "https://asnmessenger.web.app/update/ASN_0.3.17_x64-setup.exe"
     },
     "linux-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybjQ3eksrc2pCMDd2VlJhSHB5N0k1aUQxZWNRQU9TQVFUekpnUVA0NWpsbmdFbVVBVStRb3JjQW9FeStvZE9mczV5WkV2VmJ0YmZvZURGcGVFTlR6TndvPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2OTI0Mzk3CWZpbGU6QVNOXzAuMy4xNl9hbWQ2NC5BcHBJbWFnZQpyeTl6Z1VUNmhtRnVqNmV3NkxNK0x3bnBJL2JIdVVPZXhpMUlGczk0Yi9YTG5PbytqVi9UYmpwWEdTQjBxQmo5aTN5U2U4cTM3Q2FOQUtncmg4aGZEdz09Cg==",
-      "url": "https://asnmessenger.web.app/update/ASN_0.3.16_amd64.AppImage"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybjdPN09nNHFIRWVPWWwwOFFIVG9DanpPRjROU3dDS3lRdXk5cU5GOE56Mk1JYkwxZDNWa2UvbTNCZi9yNlcyWlk4RWdwanUrODg5ckJIOW1zT1ZrVlEwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2OTQ4NDUzCWZpbGU6QVNOXzAuMy4xN19hbWQ2NC5BcHBJbWFnZQp1SWt4VlJRaDdmdStYZjRSS0NzaksreTNKdEJYNlUyMXdXMGFnTE1IU0FOOTI3a1ZQRUpveW41MFZSWDF0Tk8wdUpXRkdVQ3k0Q0twZFI3ZHQ3ZHJBdz09Cg==",
+      "url": "https://asnmessenger.web.app/update/ASN_0.3.17_amd64.AppImage"
     }
   }
 }

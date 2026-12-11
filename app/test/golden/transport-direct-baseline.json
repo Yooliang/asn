@@ -21,9 +21,6 @@
     "pages/list/chat-open.mjs": {
       "(bare)": 1
     },
-    "pages/list/launch-state.mjs": {
-      "piSetupStatus": 1
-    },
     "pages/list/list.html": {
       "(bare)": 2
     },

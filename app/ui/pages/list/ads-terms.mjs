@@ -11,6 +11,7 @@ import { createPartnerNoticePoller, noticeStillFor, permissionView } from '../..
 import { createHold } from '../../lib/notice/hold-press.mjs'
 import { closeUnlessBusy } from '../../lib/core/dialog.mjs'
 import { launchApi, launchSetupApi, localTermApi, partnerNoticeApi } from './ops-transport.mjs'
+import { isPhone } from '../../shells/current-shell.mjs'
 import { createAutoResumePoller } from '../../lib/launch/auto-resume.mjs'
 import {
   UNLOCK_TEXT, adoptRequest, answerRequest, candidateRows, createTermPoller, promptKey, sendConfirmView,
@@ -116,6 +117,7 @@ export const adI = ref(0)   // 底部小廣告與「開始」頁大幅廣告共�
 export const ads = ref(ADS)
 export const pageFail = reactive({})   // key → true：這則的網頁載入失敗或逾時，改用樣板
 const refreshAds = async () => {
+  if (isPhone) return
   if (info.shot) return
   try {
     const next = pickAds(await trayApi.adsFetch(), null)

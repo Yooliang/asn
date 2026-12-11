@@ -60,8 +60,8 @@ export const GUIDE_VENDORS = Object.freeze([
 ])
 
 /** 要不要「考慮」顯示（不看有沒有按過「先不用」）：連線中、名單讀到了、沒在搜尋、這台電腦一個視窗也沒有 */
-export function guideApplies({ conn = '', rosterLoaded = false, query = '', localWindows = 0 } = {}) {
-  return conn === 'on' && rosterLoaded === true && !normalizeSearchQuery(query) && Number(localWindows) === 0
+export function guideApplies({ conn = '', rosterLoaded = false, query = '', localWindows = 0, hosts = true } = {}) {
+  return hosts === true && conn === 'on' && rosterLoaded === true && !normalizeSearchQuery(query) && Number(localWindows) === 0
 }
 /** 卡片要不要顯示 */
 export const guideVisible = (o = {}) => guideApplies(o) && o.hidden !== true

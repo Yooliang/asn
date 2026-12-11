@@ -125,7 +125,7 @@ test('外觀本身（skin）每個平台都有，不需要能力；「外觀」�
 })
 
 test('兩個殼都把 LOOK_CUSTOM 的值傳給 lookItems（不寫死、不看 caps）', () => {
-  assert.match(read('../../ui/lib/settings/settings-panel.mjs'), /lookItems\(capsDesktop, LOOK_CUSTOM\.desktop\)/)
+  assert.match(read('../../ui/lib/settings/settings-panel.mjs'), /lookItems\(caps, props\.phone \? LOOK_CUSTOM\.mobile : LOOK_CUSTOM\.desktop\)/)
   assert.match(jsSource('ui/pages/m/m.js'), /lookItems\(capsAndroid, LOOK_CUSTOM\.mobile\)/)
 })
 
