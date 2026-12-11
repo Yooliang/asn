@@ -50,8 +50,8 @@ export const reloginProbeSource = (kind = 'base') => `(async () => {
   if (!notes || !notes.textContent.includes('需要重新登入')) return { ok: false, why: '帳號頁名單上方沒有「需要重新登入」的提示' };
   if ([...document.querySelectorAll('.m-dv-my .asn-acct:not([data-status="lost"]) .asn-acct-lost')].some(vis)) return { ok: false, why: '沒失效的帳號卡不該有「登入已失效」標籤' };
   const relogin = await wait(() => [...document.querySelectorAll('.m-dv-my .dv-devbtn.st-relogin')].find(vis), 200);   // 帳號回報讀回來才有入口：全套並行跑時比較慢，多等一點
-  if (!relogin) return { ok: false, why: '那台回報 Claude 登入失效，帳號頁卻沒有「重新登入」鈕' };
-  if (relogin.textContent.trim() !== '重新登入') return { ok: false, why: '按鈕的字不對：' + relogin.textContent };
+  if (!relogin) return { ok: false, why: '那台回報 Claude 登入失效，帳號頁卻沒有「重新授權」鈕' };
+  if (relogin.textContent.trim() !== '重新授權') return { ok: false, why: '按鈕的字不對：' + relogin.textContent };
   const row = relogin.closest('.asn-acct-devrow');
   if (!row.classList.contains('lost') || getComputedStyle(row).borderTopWidth === '0px' || !row.textContent.includes('登入已失效') || row.textContent.includes('扣著')) return { ok: false, why: '失效那一列要整列標黃、只寫登入已失效（扣不扣信不一定）：' + row.textContent };
   if ([...document.querySelectorAll('.m-dv-my .m-btn, .m-dv-my button')].filter(vis).some(b => b.textContent.includes('安裝並登入'))) return { ok: false, why: '安裝入口的總開關關著，不該出現「從手機安裝並登入」' };
@@ -93,7 +93,7 @@ export const reloginProbeSource = (kind = 'base') => `(async () => {
     if (calls('android_secret_reply').length !== 1) return { ok: false, why: '「先關掉」不該回絕請求' };
     // 截圖要留抽屜：再開一次，會接回進行中的第 4 步
     ${TAP_RELOGIN_JS}
-    if (!(await stepIs('signing'))) return { ok: false, why: '再按「重新登入」沒有接回進行中的那一步' };
+    if (!(await stepIs('signing'))) return { ok: false, why: '再按「重新授權」沒有接回進行中的那一步' };
   } else if (KIND === 'failed') {
     if (!(await stepIs('fail', 100))) return { ok: false, why: '電腦回報失敗，抽屜沒有到失敗畫面：' + drawer()?.textContent };
     const t = drawer().textContent;
