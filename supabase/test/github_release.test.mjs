@@ -4,7 +4,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { REPO, download, githubUrl, githubUrlForSite, installerFiles, publishRelease, sha256 } from '../../release/github_release.mjs'
+import { EventEmitter } from 'node:events'
+import { REPO, download, githubUrl, githubUrlForSite, installerFiles, publishRelease, realGhDownload, sha256 } from '../../release/github_release.mjs'
 
 const V = '0.2.26'
 const T = 'b'.repeat(40)
@@ -156,4 +157,46 @@ test('公開後匿名下載卡住逾時：照既有失敗流程退回草稿，�
   await assert.rejects(run(g, { downloadIdleTimeoutMs: 50, log: m => logs.push(m) }), /匿名下載 ASN_0\.2\.26_x64-setup\.exe 不對（下載逾時中止.*已退回草稿/)
   assert.equal(g.state.rel.draft, true)
   assert.ok(logs.some(m => /下載逾時中止/.test(m)))
+})
+
+const fakeGhChild = () => {
+  const child = new EventEmitter()
+  child.stderr = new EventEmitter()
+  child.stdout = new EventEmitter()
+  child.killed = false
+  child.kill = () => { child.killed = true }
+  return child
+}
+
+test('草稿階段 gh 下載卡住：連續沒收到資料就逾時中止、殺掉程序、log 寫一行，不轉正式', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'asn-ghdl-'))
+  const child = fakeGhChild()
+  const logs = []
+  await assert.rejects(realGhDownload(V, EXE_NAME, dir, { idleTimeoutMs: 50, log: m => logs.push(m), spawnFn: () => child }), /下載逾時中止（草稿 v0\.2\.26 .*連續 0 秒沒有收到資料）：不轉正式/)
+  assert.equal(child.killed, true)
+  assert.equal(logs.length, 1)
+})
+
+test('草稿階段 gh 下載慢慢下但檔案一直長大：總時長超過時限也下得完', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'asn-ghdl-'))
+  const child = fakeGhChild()
+  const spawnFn = (bin, args) => {
+    assert.equal(bin, 'gh')
+    assert.deepEqual(args.slice(0, 3), ['release', 'download', `v${V}`])
+    let n = 0
+    const iv = setInterval(() => {
+      fs.appendFileSync(path.join(dir, EXE_NAME), 'x')
+      if (++n === 5) { clearInterval(iv); child.emit('close', 0) }
+    }, 30)
+    return child
+  }
+  await realGhDownload(V, EXE_NAME, dir, { idleTimeoutMs: 80, spawnFn })
+  assert.equal(fs.readFileSync(path.join(dir, EXE_NAME), 'utf8'), 'xxxxx')
+})
+
+test('草稿階段 gh 下載失敗：錯誤帶 gh 印的訊息', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'asn-ghdl-'))
+  const child = fakeGhChild()
+  const spawnFn = () => { setTimeout(() => { child.stderr.emit('data', 'not found\n'); child.emit('close', 1) }, 10); return child }
+  await assert.rejects(realGhDownload(V, EXE_NAME, dir, { idleTimeoutMs: 5000, spawnFn }), /not found/)
 })

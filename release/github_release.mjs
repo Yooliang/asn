@@ -15,7 +15,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import crypto from 'node:crypto'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { isMainScript } from '../build/lib/root.mjs'
 
 export const REPO = 'Yooliang/asn'
@@ -128,7 +128,7 @@ export async function publishRelease({ version, files, notes = '', target, gh, g
   // 草稿不公開：用 gh 登入下載回來比對
   for (const w of want) {
     const dir = fs.mkdtempSync(path.join(tmp, 'dl-'))
-    ghDownload(version, w.name, dir)
+    await ghDownload(version, w.name, dir, { idleTimeoutMs: downloadIdleTimeoutMs, log })
     const buf = fs.readFileSync(path.join(dir, w.name))
     if (sha256(buf) !== w.sha256) throw new Error(`草稿 ${tag} 的 ${w.name} 下載回來的 sha256 跟本機的不一樣：不轉正式`)
   }
@@ -155,7 +155,27 @@ export const realGh = (args, { input, cwd } = {}) => {
     return execFileSync('gh', args, { encoding: 'utf8', input, cwd, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 })
   } catch (e) { throw new Error(String(e.stderr || e.message)) }
 }
-const realGhDownload = (version, name, dir) => realGh(['release', 'download', tagOf(version), '--repo', REPO, '--pattern', name, '--dir', dir])
+export function realGhDownload(version, name, dir, { idleTimeoutMs = DOWNLOAD_IDLE_TIMEOUT_MS, log = () => {}, spawnFn = spawn, cwd } = {}) {
+  return new Promise((resolve, reject) => {
+    const child = spawnFn('gh', ['release', 'download', tagOf(version), '--repo', REPO, '--pattern', name, '--dir', dir], { cwd, stdio: ['ignore', 'pipe', 'pipe'] })
+    let stderr = '', settled = false, seen = 0, idleSince = Date.now()
+    const sizeNow = () => { try { return fs.readdirSync(dir).reduce((n, f) => { try { return n + fs.statSync(path.join(dir, f)).size } catch { return n } }, 0) } catch { return 0 } }
+    const finish = (fn, value) => { if (settled) return; settled = true; clearInterval(timer); fn(value) }
+    const timer = setInterval(() => {
+      const size = sizeNow()
+      if (size > seen) { seen = size; idleSince = Date.now(); return }
+      if (Date.now() - idleSince < idleTimeoutMs) return
+      try { child.kill() } catch {}
+      const err = new Error(`下載逾時中止（草稿 ${tagOf(version)} 的 ${name} 連續 ${Math.round(idleTimeoutMs / 1000)} 秒沒有收到資料）：不轉正式`)
+      log(err.message)
+      finish(reject, err)
+    }, Math.min(1000, Math.max(10, Math.floor(idleTimeoutMs / 4))))
+    child.stderr?.on('data', d => { stderr += d })
+    child.stdout?.on('data', () => {})
+    child.on('error', e => finish(reject, e))
+    child.on('close', code => code === 0 ? finish(resolve) : finish(reject, new Error(stderr.trim() || `gh release download 失敗（結束碼 ${code}）`)))
+  })
+}
 
 if (isMainScript(import.meta.url)) {
   const a = process.argv.slice(2)
