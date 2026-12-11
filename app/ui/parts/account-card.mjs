@@ -32,6 +32,7 @@ export const AsnAccountCard = {
     busy: { type: Boolean, default: false },                                     // 有動作進行中：「切換」「重新登入」都不能按
     layout: { type: String, default: 'split' },                                  // split＝電腦、stack＝手機（填別的值一律當 split）
     resultOf: { type: Function, default: () => null },                           // node → { phase: 'waiting'｜'ok'｜'fail', text }｜null（切換的結果，寫在那一列下方）
+    reloginLabel: { type: String, default: '' },
     reloginDisabled: { type: Function, default: () => false },                   // 設備列 → 這一列的「重新登入」現在不能按（電腦：那台正在重新登入）
   },
   emits: ['switch', 'relogin'],
@@ -99,7 +100,7 @@ export const AsnAccountCard = {
               <small class="asn-acct-reason" v-if="b.reason" :id="whyId(b)">{{ b.reason }}</small>
             </span>
             <asn-button fixed class="dv-devbtn" v-if="b.state !== 'expired' && b.state !== 'relogin'" :state="b.look === 'switch' ? '' : b.look" :disabled="b.state !== 'switch' || busy" :aria-describedby="b.reason ? whyId(b) : null" @click="$emit('switch', b)">{{ DEVICE_ROW_TEXT[b.state] }}</asn-button>
-            <asn-button fixed class="dv-devbtn dv-relogin-btn" :state="b.state" v-else-if="b.state === 'relogin'" :disabled="busy || reloginDisabled(b)" @click="$emit('relogin', b)">{{ LOGIN_LOST_TEXT.button }}</asn-button>
+            <asn-button fixed class="dv-devbtn dv-relogin-btn" :state="b.state" v-else-if="b.state === 'relogin'" :disabled="busy || reloginDisabled(b)" @click="$emit('relogin', b)">{{ reloginLabel || LOGIN_LOST_TEXT.button }}</asn-button>
           </div>
           <small class="asn-acct-quotafail" v-if="b.quotaNote">{{ b.quotaNote }}</small>
           <slot name="dev-extra" :b="b"></slot>

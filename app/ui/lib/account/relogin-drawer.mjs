@@ -4,8 +4,8 @@
 import { LOGIN_HOSTS, countdownText, errorText, loginLinkHost, normalizeList, SECRET_MAX_BYTES, TEXT as SECRET_TEXT } from '../notice/secret-ask.mjs'
 import { setupErrorText, setupLeadOf, setupStateOf, setupStep } from '../mobile/mobile-setup.mjs'
 import { displayDeviceName } from '../device/device-known.mjs'
-import { safeLoginUrl } from '../mobile/mobile-device-login.mjs'
-import { AUTH_AGAIN_TEXT, AUTH_PROGRAM, AUTH_TIMED_OUT_TEXT, FLOW_TEXT, KEY_TEXT, NEED_PAIR_TEXT, OLD_KEY_TEXT, SHORT_ID_RE, isCancelled, isNeedPair, shortIdMark } from './auth-words.mjs'
+import { loginUrlState } from '../mobile/mobile-device-login.mjs'
+import { AUTH_AGAIN_TEXT, AUTH_PROGRAM, AUTH_TIMED_OUT_TEXT, ENTRY_TEXT, FLOW_TEXT, KEY_TEXT, NEED_PAIR_TEXT, OLD_KEY_TEXT, SHORT_ID_RE, isCancelled, isNeedPair, shortIdMark } from './auth-words.mjs'
 
 /** 電腦端送登入網址時填的程式名稱（agent_setup/phone.rs 的 PROGRAM；有測試比對） */
 export const LOGIN_PROGRAM = 'Claude Code 登入'
@@ -45,12 +45,12 @@ export const DRAWER_TEXT = Object.freeze({
   fail: '沒授權成功',
   wrongCode: '授權碼不對，請重新開授權頁',
   partCode: AUTH_AGAIN_TEXT,
-  notePartCode: label => `${label} 的授權碼沒有貼完整，請按「授權」回去整串重貼`,
+  notePartCode: label => `${label} 的授權碼沒有貼完整，請按「${ENTRY_TEXT.newButton}」或「${ENTRY_TEXT.rowButton}」回去整串重貼`,
   tooLong: '授權頁幾次都過期了，請按「重來」',
   noteOk: label => `${label} 授權好了`,
   noteHealthy: label => `${label} 目前已經授權，不需要再授權`,
   noteFail: (label, reason) => `${label} 沒授權成功：${reason}`,
-  noteWrongCode: label => `${label} 的授權碼不對，請按「授權」再開一次授權頁`,
+  noteWrongCode: label => `${label} 的授權碼不對，請按「${ENTRY_TEXT.newButton}」或「${ENTRY_TEXT.rowButton}」再開一次授權頁`,
   pairTitle: label => `第一次授權「${label}」，要先配對`,
   pairNote: '請到那台，用 SSH 或本機終端執行 asn-bridge remote pair，不要在夥伴視窗裡執行。螢幕會出現指紋和配對碼。',
   rePairTitle: '那台需要重新配對',
@@ -99,9 +99,16 @@ const sameDevice = (nodeName, { node, label }) => nodeName === node || (displayD
 const isClaudeLink = url => { const host = loginLinkHost(url); return host !== null && LOGIN_HOSTS.some(h => host === h || host.endsWith('.' + h)) }
 const carriesShortId = purpose => /（編號 [0-9a-f]{12}）$/.test(purpose)
 
+const matchesOf = (rows, shortId) => (SHORT_ID_RE.test(shortId) ? rows.filter(r => r.program === AUTH_PROGRAM && r.purpose.endsWith(shortIdMark(shortId))) : [])
+
+export const matchCount = (raw, { node, label, used, shortId }) => matchesOf(normalizeList(raw).filter(r => !used.has(r.id) && sameDevice(r.nodeName, { node, label })), shortId).length
+
 export function pickRequest(raw, { node, label, used, shortId = '' }) {
   const rows = normalizeList(raw).filter(r => !used.has(r.id) && sameDevice(r.nodeName, { node, label }))
-  if (shortId !== '') return SHORT_ID_RE.test(shortId) ? rows.find(r => r.program === AUTH_PROGRAM && r.purpose.endsWith(shortIdMark(shortId))) ?? null : null
+  if (shortId !== '') {
+    const hits = matchesOf(rows, shortId)
+    return hits.length === 1 ? hits[0] : null
+  }
   return rows.find(r => LOGIN_PROGRAMS.includes(r.program) && !carriesShortId(r.purpose) && isClaudeLink(r.link)) ?? null
 }
 
@@ -262,8 +269,11 @@ export function createReloginDrawer({ setupApi, askApi, authApi = null, verifyAp
         return view?.done ? finishWith(view) : undefined
       }
       case 'ready': {
-        const url = safeLoginUrl(typeof r.url === 'string' ? r.url : '', 'claude')
+        const raw = typeof r.url === 'string' ? r.url : ''
+        const urlState = loginUrlState(raw, 'claude')
         const id = typeof r.code === 'string' ? r.code : ''
+        if (urlState === 'incomplete') { rid = ''; return fail(FLOW_TEXT.urlIncomplete, false) }
+        const url = urlState === 'ok' ? raw : ''
         if (!url || !SHORT_ID_RE.test(id)) { rid = ''; return fail(FLOW_TEXT.bad, false) }
         rid = ''; lastCode = ''
         shortId = id; readyUrl = url
@@ -278,6 +288,7 @@ export function createReloginDrawer({ setupApi, askApi, authApi = null, verifyAp
   async function pollFlow(list) {
     const g = gen
     if (device() && !shortId) return sending || !rid ? undefined : fetchDevice(g)
+    if (list && device() && matchCount(list, { node: s.node, label: s.label, used, shortId }) > 1) { rid = ''; return fail(FLOW_TEXT.several, false) }
     const found = list ? pickRequest(list, { node: s.node, label: s.label, used, shortId: device() ? shortId : '' }) : null
     if (found) {
       const linked = device() ? { ...found, link: readyUrl, linkHost: loginLinkHost(readyUrl) ?? '' } : found

@@ -9,7 +9,7 @@ import fs from 'node:fs'
 import { AsnAccountList } from '../../ui/parts/account-list.mjs'
 import { AsnAccountCard } from '../../ui/parts/account-card.mjs'
 import { SettingsPanel } from '../../ui/lib/settings/settings-panel.mjs'
-import { ROSTER_TEXT, accountDeviceRows, rosterView } from '../../ui/lib/account/account-roster.mjs'
+import { LOGIN_LOST_TEXT, ROSTER_TEXT, accountDeviceRows, rosterView } from '../../ui/lib/account/account-roster.mjs'
 import { LOGIN_TEXT, VENDORS as LOGIN_VENDORS } from '../../ui/lib/mobile/mobile-device-login.mjs'
 import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 
@@ -158,7 +158,7 @@ const phoneHost = ({ my = MY(), notices = [], targets = [], rows = () => [] } = 
       components: { AsnAccountList, AsnAccountCard },
       setup() {
         return {
-          acctSw: { tab: 'accounts' }, acctMy: my, acctLoginNotices: notices, acctLoginTargets: targets, LOGIN_TEXT, LOGIN_VENDORS,
+          acctSw: { tab: 'accounts' }, LOGIN_LOST_TEXT, acctMy: my, acctLoginNotices: notices, acctLoginTargets: targets, LOGIN_TEXT, LOGIN_VENDORS,
           acctDevRows: rows, acctLoginLostOf: () => false, acctRowResult: () => null, acctDevPress: rec('switch'), acctReloginPress: rec('relogin'), acctLoginPress: rec('login'),
         }
       },

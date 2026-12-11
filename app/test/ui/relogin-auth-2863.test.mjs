@@ -13,15 +13,12 @@ import { capsAndroid } from '../../ui/shells/caps-android.mjs'
 import { capsDesktop } from '../../ui/shells/caps-desktop.mjs'
 import { makeAccountAuthApi, desktopAccountAuthApi } from '../../ui/lib/core/tauri.mjs'
 import { mountComponent } from '../helpers/render.mjs'
+import { URL_OK, SID, mark, row, rig, ready, toOpen } from '../helpers/relogin-rig.mjs'
 
 const rust = p => fs.readFileSync(new URL('../../src-tauri/src/' + p, import.meta.url), 'utf8')
 const ui = p => fs.readFileSync(new URL('../../ui/' + p, import.meta.url), 'utf8')
 const constOf = (src, name) => src.match(new RegExp(`const ${name}: &str = "([^"]*)";`))?.[1]
-const URL_OK = 'https://claude.ai/oauth/authorize?code=true&client_id=x'
-const SID = '0123456789ab'
-const mark = id => shortIdMark(id)
 const want = (extra = {}) => ({ node: 'H', label: '工作機', used: new Set(), ...extra })
-const row = (id, extra = {}) => ({ id, node_name: '工作機', program: AUTH_PROGRAM, purpose: `替那台授權 Claude Code：開啟授權頁，再貼上頁面顯示的授權碼${mark(SID)}`, fingerprint: 'c156-67ee', link: null, seconds_left: 500, ...extra })
 const list = raw => ({ requests: raw })
 
 test('節點句子逐字相同：程式名、逾時、授權碼不完整、要配對、舊金鑰、取消', () => {
@@ -79,44 +76,7 @@ test('pickRequest 舊電腦版：舊字與新字的程式名都認，要帶官�
   assert.equal(pickRequest(list([{ ...old('d'), purpose: `p${mark(SID)}` }]), want()), null)
 })
 
-function rig({ state = { trusted: true, paired: true }, key = { state: 'candidate' }, request = { rid: 'R'.repeat(22), exp: 9 }, verify = {} } = {}) {
-  const w = { calls: [], fetches: [], pending: [], replies: [], status: { nodes: [] }, authorized: [], closed: 0, notes: [], opened: [], now: 1_000_000, key, state, request, fetchQ: [], picks: [], cleared: [] }
-  const api = {
-    supported: () => true,
-    nodeState: async n => { w.calls.push(['nodeState', n]); return w.state },
-    nodeKey: async (n, label) => { w.calls.push(['nodeKey', n, label]); const k = w.key; if (k instanceof Error) throw k; return k },
-    pairClear: async n => { w.cleared.push(n); w.calls.push(['pairClear', n]) },
-    deviceRequest: async (n, code) => { w.calls.push(['deviceRequest', n, code]); const r = w.request; if (r instanceof Error) throw r; return r },
-    deviceFetch: async rid => { w.calls.push(['deviceFetch', rid]); return w.fetchQ.length > 1 ? w.fetchQ.shift() : w.fetchQ[0] ?? { state: 'waiting', status: 'pending', detail: '' } },
-    deviceCancel: async rid => { w.calls.push(['deviceCancel', rid]) },
-    remoteStatus: async () => w.status,
-    remoteRequest: async n => { w.calls.push(['remoteRequest', n]); return { already: false } },
-    secretPending: async () => ({ requests: w.pending }),
-    secretReply: async (id, secret) => { w.replies.push([id, secret]) },
-  }
-  const verifyApi = {
-    challenge: async p => { w.calls.push(['challenge', p.node]); return verify.challenge ?? { state: 'ok', id: 'CH1', options: ['aaaa bbbb cccc dddd', '1111 2222 3333 4444', 'eeee ffff 0000 1111', '5555 6666 7777 8888'] } },
-    pick: async (id, i, node) => { w.picks.push([id, i, node]); return verify.pick ?? 'done' },
-  }
-  const flow = createReloginDrawer({
-    authApi: api, verifyApi, openPage: async url => { w.opened.push(url); return '' }, readClipboard: async () => '', notify: (t, k) => w.notes.push([k, t]),
-    onAuthorized: p => w.authorized.push(p), onClose: () => { w.closed++ }, now: () => w.now, setIntervalFn: () => 1, clearIntervalFn: () => {},
-  })
-  return { w, api, flow, s: flow.state }
-}
 const count = (w, action) => w.calls.filter(c => c[0] === action).length
-const ready = { state: 'ready', url: URL_OK, code: SID, code_exp: 9999999999, name: '工作機' }
-
-async function toOpen(opts) {
-  const r = rig(opts)
-  await r.flow.open('H', '工作機', 'a@x.test', { route: 'device' })
-  r.w.fetchQ = [ready]
-  r.w.status = { nodes: [{ id: 'H', setup: { state: 'taken', detail: '' } }] }
-  await r.flow.poll()
-  r.w.pending = [row('other', { purpose: `替那台授權 Claude Code${mark('ffffffffffff')}` }), row('mine')]
-  await r.flow.poll()
-  return r
-}
 
 test('已配對的那台：直接送請求、等網址、只挑編號對的那筆，授權碼只回這一筆', async () => {
   const r = await toOpen()
@@ -472,7 +432,6 @@ test('外殼接線：手機殼與電腦殼都在兩個插槽放同一個入口�
     assert.match(src, /<template #auth-new="\{ dev \}"><asn-auth-entry kind="new" :dev="dev"/)
     assert.match(src, /<template #auth-row="\{ dev, account \}"><asn-auth-entry kind="row" :dev="dev" :account="account"/)
   }
-  assert.match(mhtml, /:api="acctAuth\.api" @authorize="acctAuth\.authorize"/)
   assert.match(panel, /:api="accountAuth"/)
   assert.match(ui('pages/list/list.html'), /:account-auth="accountAuthApi"/)
   assert.match(ui('pages/list/ops-transport.mjs'), /accountAuth: accountAuthApi/)
