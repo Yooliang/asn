@@ -28,23 +28,23 @@ export const effectsWorkflowProblems = raw => {
   else if (Number(m[1]) !== count) p.push(`--shard 的總數 ${m[1]} 與 matrix 份數 ${count} 不一致`)
   if (count !== TOTAL) p.push(`matrix 份數 ${count} 與分片表的份數 ${TOTAL} 不一致`)
   if (String(shardJob.strategy?.['fail-fast']) !== 'false') p.push('分片 job 要 fail-fast: false')
-  for (const [name, job] of [['ui-shots-effects', shardJob], ['ui-shots-effects-merge', mergeJob]]) {
-    if (job['continue-on-error'] !== undefined) p.push(`${name} 不准 job 層級 continue-on-error（job 層級放行在 PR 檢查清單上仍是失敗）`)
-    const stepId = name === 'ui-shots-effects' ? 'fx' : 'merge'
+  for (const [jobId, job] of [['ui-shots-effects', shardJob], ['ui-shots-effects-merge', mergeJob]]) {
+    if (job['continue-on-error'] !== undefined) p.push(`${jobId} 不准 job 層級 continue-on-error（job 層級放行在 PR 檢查清單上仍是失敗）`)
+    const stepId = jobId === 'ui-shots-effects' ? 'fx' : 'merge'
     const gated = stepsOf(job).find(s => s.id === stepId)
-    if (String(gated?.['continue-on-error']) !== 'true') p.push(`${name} 的 ${stepId} 步驟要步驟層級 continue-on-error: true`)
-    if (!String(job.if ?? '').includes("needs.changes.outputs.run == 'true'")) p.push(`${name} 要依 changes 輸出決定跑不跑`)
-    if (!needsOf(job).includes('changes')) p.push(`${name} 要 needs changes`)
-    if (/worktree|base_sha|\/base\b/.test(textOf(job))) p.push(`${name} 不需要基準版`)
+    if (String(gated?.['continue-on-error']) !== 'true') p.push(`${jobId} 的 ${stepId} 步驟要步驟層級 continue-on-error: true`)
+    if (!String(job.if ?? '').includes("needs.changes.outputs.run == 'true'")) p.push(`${jobId} 要依 changes 輸出決定跑不跑`)
+    if (!needsOf(job).includes('changes')) p.push(`${jobId} 要 needs changes`)
+    if (/worktree|base_sha|\/base\b/.test(textOf(job))) p.push(`${jobId} 不需要基準版`)
   }
   if (!needsOf(mergeJob).includes('ui-shots-effects')) p.push('合併 job 要 needs 分片 job')
   if (String(mergeJob.if ?? '') !== "${{ !cancelled() && needs.changes.outputs.run == 'true' }}") p.push('合併 job 的 if 要是 !cancelled() && changes 輸出為 true（被取消的舊輪次不跑合併，分片失敗仍要回報）')
   const artifact = stepsOf(shardJob).find(s => String(s.uses ?? '').startsWith('actions/upload-artifact'))
-  if (artifact?.with?.name !== 'settings-effects-${{ github.run_id }}-${{ matrix.shard }}') p.push('分片成品名要帶 run_id 與分片號')
+  if (!Object.is(artifact?.with?.name, 'settings-effects-${{ github.run_id }}-${{ matrix.shard }}')) p.push('分片成品名要帶 run_id 與分片號')
   if (/settings-effects|ui-settings-effects/.test(textOf(shots))) p.push('ui-shots 不准再含設定項目效果紀錄（免得兩邊各跑一次）')
   const gateNeeds = needsOf(gate)
   for (const n of ['ui-shots-effects', 'ui-shots-effects-merge', 'ui-shots']) if (gateNeeds.includes(n)) p.push(`手機彙總不准 needs ${n}`)
-  for (const [name, job] of Object.entries(j)) if (name !== 'ui-shots-effects-merge' && needsOf(job).includes('ui-shots-effects')) p.push(`${name} 不准 needs 分片 job`)
+  for (const [jobId, job] of Object.entries(j)) if (jobId !== 'ui-shots-effects-merge' && needsOf(job).includes('ui-shots-effects')) p.push(`${jobId} 不准 needs 分片 job`)
   return p
 }
 
@@ -226,7 +226,7 @@ test('合併腳本：合併後出現疑似金鑰先印出並結束碼 1，不寫
 test('workflow：機敏擋關步驟在上傳之前，且只有成功時才上傳；摘要與擋關的比對字樣跟腳本印的一致', () => {
   for (const [jobName, upload] of [['ui-shots-effects', 'actions/upload-artifact'], ['ui-shots-effects-merge', 'actions/upload-artifact']]) {
     const steps = stepsOf(jobs(WF)[jobName])
-    const gate = steps.findIndex(s => s.name === '機敏內容擋關')
+    const gate = steps.findIndex(s => /^機敏內容擋關$/.test(s.name))
     const up = steps.findIndex(s => String(s.uses ?? '').startsWith(upload))
     assert.ok(gate >= 0 && up > gate, `${jobName}：機敏擋關要在上傳之前`)
     assert.equal(steps[up].if, 'success()', `${jobName}：只有成功時才上傳`)
