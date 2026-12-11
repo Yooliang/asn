@@ -58,7 +58,9 @@ pub async fn run(relay: Arc<Relay>, log: Arc<BridgeLog>, data_dir: std::path::Pa
     // 遠端管理總開關（bridge 設定的 allow_remote_launch，預設關）：每一輪取之前重讀，關著就不取、也不碰網路（與自我更新、看畫面同一條原則）
     let (gate_dir, log3) = (data_dir.clone(), log.clone());
     let incoming = crate::acct_remote::run_incoming_gated(relay.clone(), data_dir, crate::acct_remote::ASK_NO_SCREEN, move |l| log2.line(&l), || {}, gate_of(gate_dir, move |l| log3.line(&l)));
-    tokio::join!(report_loop(relay, log), incoming);
+    let quota_log = log.clone();
+    let quota = crate::claude_quota::run_loop(crate::claude_accounts::claude_home(), move |l| quota_log.line(&l));
+    tokio::join!(report_loop(relay, log), incoming, quota);
 }
 
 /// 這台有沒有開遠端管理（bridge 設定的總開關）。每次都重讀，開關改了不用重開橋
@@ -109,7 +111,13 @@ async fn report_loop(relay: Arc<Relay>, log: Arc<BridgeLog>) {
                 }
                 *last.lock().unwrap_or_else(|e| e.into_inner()) = now;
             }
-            let r = crate::acct_remote::report(&relay, &accounts, None, &HashMap::new(), &[], &[], &[], false, (None, Sub::Unknown), None, &|l| log.line(&l)).await;
+            let (quotas, quota_fail) = tokio::task::spawn_blocking(|| {
+                let (home, now) = (claude_accounts::claude_home(), crate::heartbeat::now_ms() as i64);
+                (crate::claude_quota::report_windows(&home, now), crate::claude_quota::report_fail(&home, now))
+            })
+            .await
+            .unwrap_or_default();
+            let r = crate::acct_remote::report(&relay, &accounts, None, &quotas, &[], &[], &[], false, (None, Sub::Unknown), quota_fail.as_ref(), &|l| log.line(&l)).await;
             if let Some(l) = report_log.lock().unwrap_or_else(|e| e.into_inner()).line(&r) {
                 log.line(&l);
             }
