@@ -14,7 +14,7 @@ import { browserAudio } from '../../lib/voice/tts-player.mjs'
 import { createVoiceUi } from '../../lib/voice/voice-ui.mjs'
 import { CALL_BEAT_MS } from '../../lib/call/call-beats.mjs'
 import { usageAccountFromShare } from '../../lib/usage/usage-account.mjs'
-import { RESIZE_DIRS, createWindowHub, ctl, emit, initFrame, invoke, permAskApi, photoApi, resizeFrom, shotApi, termViewApi, transport, usageApi, windowApi } from '../../lib/core/tauri.mjs'
+import { RESIZE_DIRS, createWindowHub, ctl, emit, initFrame, invoke, permAskApi, photoApi, resizeFrom, shotApi, termViewApi, usageApi, windowApi } from '../../lib/core/tauri.mjs'
 import { installUiLog } from '../../lib/core/ui-log.mjs'
 import { createDeskAsk } from '../../lib/notice/desk-ask.mjs'
 import { pendingHandover } from '../../lib/launch/open-wait.mjs'
@@ -27,7 +27,7 @@ import { transportsFor } from '../../shells/transports.mjs'
 installUiLog({ source: 'chat' })
 
 const { createApp, ref, computed, onMounted, reactive, watch } = Vue
-const { deskAsk: deskAskApi } = transportsFor(caps).desktopOnly ?? {}
+const { deskAsk: deskAskApi, chatBar: chatBarApi } = transportsFor(caps).desktopOnly ?? {}
 await initFrame()
 const id = new URLSearchParams(location.search).get('id') ?? ''
 setForgetter(f => { void emit('asn:cmd', { op: 'forget', id: f.id }); return true })   // 名單在名單視窗手上：請它拿掉
@@ -132,7 +132,7 @@ const app = createApp({
       cards,
       groupMenu: op => emit('asn:cmd', { op: 'group-menu', id, what: op }),
       groupDecide: (cardId, approve) => emit('asn:cmd', { op: 'group-decide', id, cardId, approve }),
-      skin, termViewApi, eventHub, callState, f, roster, me, transport, selfNode, loadOlder, log, look, friendAv, meAv, voice, photoApi, shotApi, usageApi, usageAccount, compactLimit, beingViewed, plain, ctl, RESIZE_DIRS, resizeFrom,
+      skin, termViewApi, eventHub, callState, f, roster, me, chatBarApi, selfNode, loadOlder, log, look, friendAv, meAv, voice, photoApi, shotApi, usageApi, usageAccount, compactLimit, beingViewed, plain, ctl, RESIZE_DIRS, resizeFrom,
       viewedStop: vid => emit('asn:cmd', { op: 'viewed-stop', id: vid }),   // 本人在這個視窗切到「終端」：請名單視窗結束別台的連線
       send: (text, opts) => emit('asn:cmd', { op: 'send', id, text, voice: opts?.voice === true, replySeq: opts?.replySeq }),
       nudge: () => emit('asn:cmd', { op: 'nudge', id }),
