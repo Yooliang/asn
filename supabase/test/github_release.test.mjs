@@ -186,12 +186,12 @@ test('草稿階段 gh 下載慢慢下但檔案一直長大：總時長超過時�
     let n = 0
     const iv = setInterval(() => {
       fs.appendFileSync(path.join(dir, EXE_NAME), 'x')
-      if (++n === 5) { clearInterval(iv); child.emit('close', 0) }
-    }, 30)
+      if (++n === 6) { clearInterval(iv); child.emit('close', 0) }
+    }, 250)
     return child
   }
-  await realGhDownload(V, EXE_NAME, dir, { idleTimeoutMs: 80, spawnFn })
-  assert.equal(fs.readFileSync(path.join(dir, EXE_NAME), 'utf8'), 'xxxxx')
+  await realGhDownload(V, EXE_NAME, dir, { idleTimeoutMs: 400, spawnFn })
+  assert.equal(fs.readFileSync(path.join(dir, EXE_NAME), 'utf8'), 'xxxxxx')
 })
 
 test('草稿階段 gh 下載失敗：錯誤帶 gh 印的訊息', async () => {
