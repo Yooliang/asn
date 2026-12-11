@@ -297,7 +297,7 @@ export default {
     { op: 'match', pat: /device-show/, why: '接線：設定頁有上移／下移與已隱藏的設備', from: 'device-order.test.mjs:158' },
     { op: 'match', pat: /accountDeviceRows\(allDevs\.value, vendor, a\?\.account, a\?\.usedOn/, why: '#2111 電腦與手機用同一個判斷函式、同一份文字：同一份輸入電腦畫面與共用函式的結果一致', from: 'device-rows-2111.test.mjs:120', lf: true },
     { op: 'match', pat: /<template v-if="cat === 'cloud'">\s*<cloud-invite-panel :layout="panelLayout"><\/cloud-invite-panel>\s*<\/template>/, why: '守門：分類鍵在 list.js 兩個都認；畫面上沒有「設備與帳號」；雲端代理自己一類、不在設備或帳號頁', from: 'device-split-page.test.mjs:154', lf: true },
-    { op: 'match', pat: /<div class="dv-tabs"[\s\S]*?<\/div>\s*<div class="tm" v-if="view === 'tasks' && st\.taskMgr">/, why: '「工作管理員」展開時，那排按鈕還在、工作管理員那顆亮起', from: 'device-tabs.test.mjs:71', msg: '按鈕組在工作管理員內容的上面，兩者同時存在', lf: true },
+    { op: 'match', pat: /<template #tabs>[\s\S]*?<\/template>\s*<template #tasks>\s*<div class="tm" v-if="view === 'tasks' && st\.taskMgr">/, why:'「工作管理員」展開時，那排按鈕還在、工作管理員那顆亮起', from: 'device-tabs.test.mjs:71', msg: '按鈕組在工作管理員內容的上面，兩者同時存在', lf: true },
     { op: 'match', pat: /:aria-pressed="view === 'tasks'" @click="setView\('tasks'\)"/, why: '「工作管理員」展開時，那排按鈕還在、工作管理員那顆亮起', from: 'device-tabs.test.mjs:72', lf: true },
     { op: 'notMatch', pat: /@click="act\('known-forget'/, why: '畫面接線：「忘記」與「重新認這台」都先問；確認框預設焦點在取消', from: 'forget-confirm.test.mjs:39', msg: '不能繞過確認直接忘記', lf: true },
     { op: 'match', pat: /@forget="r => forget\.ask\(r\.peer\)"/, why: '畫面接線：「忘記」與「重新認這台」都先問；確認框預設焦點在取消', from: 'forget-confirm.test.mjs:43', lf: true },
