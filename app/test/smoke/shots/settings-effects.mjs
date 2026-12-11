@@ -54,7 +54,8 @@ async function acquirePage(cdp, sc, base) {
     try {
       const c = await reloadScenarioPage(live.page.S, sc, { timeoutMs: opts.timeoutMs })
       if (c.ok) return live.page
-    } catch { }
+      console.warn(`設定效果紀錄：情境 ${sc.name} 重載沒有成功，改開新分頁（原因：${c.why || c.reason || '未提供'}）`)
+    } catch (e) { console.warn(`設定效果紀錄：情境 ${sc.name} 重載失敗，改開新分頁（原文：${e && e.message ? e.message : e}）`) }
   }
   await dropLive(cdp)
   const page = await openReproduciblePage(cdp, sc, { base, extraSource: [recorderSource()], timeoutMs: opts.timeoutMs })

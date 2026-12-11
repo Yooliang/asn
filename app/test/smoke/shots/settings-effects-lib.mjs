@@ -26,8 +26,14 @@ export const recorderSource = () => `(() => {
     while (Date.now() - t0 < max) {
       await new Promise(r => setTimeout(r, 25));
       const s = quietSig();
-      if (s !== sig) { sig = s; since = Date.now(); } else if (Date.now() - since >= stable) return true;
+      if (s !== sig) { sig = s; since = Date.now(); } else if (Date.now() - since >= stable) {
+        await new Promise(r => setTimeout(r, 25));
+        const s2 = quietSig();
+        if (s2 === sig) return true;
+        sig = s2; since = Date.now();
+      }
     }
+    await new Promise(r => setTimeout(r, 25));
     return false;
   };
   const inv = T.core.invoke;
