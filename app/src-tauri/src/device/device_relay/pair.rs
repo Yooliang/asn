@@ -27,7 +27,6 @@ pub fn display(code: &str) -> String {
     code.as_bytes().chunks(4).map(|c| String::from_utf8_lossy(c).into_owned()).collect::<Vec<_>>().join("-")
 }
 
-#[cfg_attr(not(test), allow(dead_code))]
 pub fn normalise(input: &str) -> Option<Zeroizing<String>> {
     let mut out = Zeroizing::new(String::with_capacity(CODE_LEN));
     for c in input.chars() {
@@ -59,7 +58,6 @@ fn message(p: &ProofParts) -> String {
     format!("{PROOF_TAG}\n{}\n{}\n{}\n{}\n{}", p.t_node, p.t_sign_pub, p.p_node, p.p_sign_pub, p.rid)
 }
 
-#[cfg_attr(not(test), allow(dead_code))]
 pub fn proof(code: &str, p: &ProofParts) -> String {
     let key = hmac::Key::new(hmac::HMAC_SHA256, code.as_bytes());
     crate::hex_lower::hex_of(hmac::sign(&key, message(p).as_bytes()).as_ref())

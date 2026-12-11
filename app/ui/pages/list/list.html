@@ -112,7 +112,7 @@
           <div class="nf-body m-sheet-body" :class="fourthPage && fourthPage.kind === 'acct' ? 'm-dv' : fourthPage && fourthPage.kind === 'guide' ? 'm-guide' : 'm-set-detail'">
             <asn-guide-page v-if="fourthPage && fourthPage.kind === 'guide'" :guides="narrowSet.guides" :open="narrowSet.guideOpen" @pick="narrowSet.pickGuide"></asn-guide-page>
             <asn-acct-tabs v-if="narrowSet.seg" :tab="narrowSet.acctTab" @pick="narrowSet.setAcctTab"></asn-acct-tabs>
-            <settings-panel v-if="narrowSet.panel" v-bind="narrowSet.panel" :st="settingsState" :me-av="meAv" :profile-api="authApi" :usage-bar="narrow.usageBar" @usage-bar="narrow.setUsageBar" @act="narrowSet.act" @avatar-file="pickAvatarFile" @dev="narrowSet.dev"></settings-panel>
+            <settings-panel v-if="narrowSet.panel" v-bind="narrowSet.panel" :st="settingsState" :me-av="meAv" :profile-api="authApi" :account-auth="accountAuthApi" :usage-bar="narrow.usageBar" @usage-bar="narrow.setUsageBar" @act="narrowSet.act" @avatar-file="pickAvatarFile" @dev="narrowSet.dev"></settings-panel>
           </div>
         </section>
         <template v-else-if="isDevice">
@@ -361,7 +361,7 @@
         <div class="pane panel-pane" v-if="view === 'chat' && ui.active === panelTabId(k) && ui.panel[k]">
           <guide-doc v-if="k === 'guide'" :guide="panelGuide"></guide-doc>
           <template v-else>
-            <settings-panel :title="panelTitle(k, ui.panel[k])" :st="settingsState" :cat-key="ui.panel[k]" :me-av="meAv" @act="applySetting" @avatar-file="pickAvatarFile" :usage-bar="paneOnly !== '' ? narrow.usageBar : null" @usage-bar="narrow.setUsageBar"></settings-panel>
+            <settings-panel :title="panelTitle(k, ui.panel[k])" :st="settingsState" :cat-key="ui.panel[k]" :me-av="meAv" @act="applySetting" @avatar-file="pickAvatarFile" :usage-bar="paneOnly !== '' ? narrow.usageBar : null" :account-auth="accountAuthApi" @usage-bar="narrow.setUsageBar"></settings-panel>
           </template>
         </div>
       </template>

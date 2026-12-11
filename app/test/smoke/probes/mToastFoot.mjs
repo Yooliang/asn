@@ -100,7 +100,7 @@ export const mToastFootProbeSource = kind => `(async () => {
     if (!why && !(await wait(() => [...document.querySelectorAll('.m-dv-my')].find(vis)))) why = '帳號頁沒有出現';
     if (!why && KIND === 'relogin') {
       const b = await wait(() => [...document.querySelectorAll('.m-dv-my .dv-devbtn.st-relogin')].find(vis), 200);
-      if (!b) why = '帳號頁沒有「重新登入」鈕'; else { b.click(); if (!(await wait(() => [...document.querySelectorAll('.m-rl')].find(vis), 100))) why = '按了沒有開重新登入抽屜' }
+      if (!b) why = '帳號頁沒有「重新授權」鈕'; else { b.click(); if (!(await wait(() => [...document.querySelectorAll('.m-rl')].find(vis), 100))) why = '按了沒有開授權抽屜' }
     }
   }
   else if (KIND === 'devs') { why = await openRow('設備') }

@@ -9,13 +9,20 @@ export const VENDORS = Object.freeze({ codex: 'Codex' })
 /** 各家登入頁的主機（完全相等才收；要和 Rust 的 device_relay.rs 的 CLAUDE／CODEX／GROK_LOGIN_HOSTS 完全一致，有測試比對）：網址交給畫面之前，除了共同規則（https、ASCII、沒帳密、埠 443、官方網域）還要是這一家的 */
 export const VENDOR_HOSTS = Object.freeze({ claude: Object.freeze(['claude.ai', 'claude.com']), codex: Object.freeze(['auth.openai.com']), grok: Object.freeze(['accounts.x.ai']) })
 
+const REQUIRED_QUERY = Object.freeze({ claude: Object.freeze(['code_challenge']) })
+
 /** 網址能不能綁到連結上：只收 https、可見 ASCII、沒有帳密、埠只能 443、主機在這一家的清單裡。vendor 沒給＝只套共同規則 */
-export function safeLoginUrl(url, vendor) {
+export function loginUrlState(url, vendor) {
   const host = loginLinkHost(url)
-  if (host === null) return ''
-  if (vendor !== undefined && !(VENDOR_HOSTS[vendor] ?? []).includes(host)) return ''
-  return url
+  if (host === null) return 'bad'
+  if (vendor !== undefined && !(VENDOR_HOSTS[vendor] ?? []).includes(host)) return 'bad'
+  let params
+  try { params = new URL(url).searchParams } catch { return 'bad' }
+  for (const k of REQUIRED_QUERY[vendor] ?? []) if (!params.get(k)) return 'incomplete'
+  return 'ok'
 }
+
+export const safeLoginUrl = (url, vendor) => (loginUrlState(url, vendor) === 'ok' ? url : '')
 
 export const LOGIN_TEXT = Object.freeze({
   button: name => `從手機替這台登入 ${name}`,

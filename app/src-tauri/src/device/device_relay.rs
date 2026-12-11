@@ -15,6 +15,7 @@ use serde_json::{json, Value};
 use zeroize::Zeroizing;
 
 pub const REQ_V: &str = "asn-device-login-req-v1";
+pub const REQ_V2: &str = "asn-device-login-req-v2";
 pub const CODE_V: &str = "asn-device-code-v1";
 pub const PUT_V: &str = "asn-device-code-put-v1";
 /// 請求最長活多久（秒）
@@ -111,6 +112,19 @@ impl Request {
             ("vendor", json!(self.vendor)),
             ("p_eph_pub", json!(self.p_eph_pub)),
             ("exp", json!(self.exp)),
+        ])
+    }
+
+    pub fn payload_paired(&self, pair_proof: &str) -> String {
+        canon(&[
+            ("v", json!(REQ_V2)),
+            ("rid", json!(self.rid)),
+            ("t_node", json!(self.t_node)),
+            ("p_node", json!(self.p_node)),
+            ("vendor", json!(self.vendor)),
+            ("p_eph_pub", json!(self.p_eph_pub)),
+            ("exp", json!(self.exp)),
+            ("pair_proof", json!(pair_proof)),
         ])
     }
 
@@ -310,9 +324,7 @@ impl std::fmt::Debug for Pending {
     }
 }
 
-/// P：產生一筆請求。回（記得的內容與私鑰、要送出的本文、設備簽章）
-#[cfg_attr(not(test), allow(dead_code))]
-pub fn new_request(key: &DeviceKey, t_node: &str, p_node: &str, vendor: &str, now: i64) -> Result<(Pending, String, String), &'static str> {
+fn fresh_request(t_node: &str, p_node: &str, vendor: &str, now: i64) -> Result<(Request, agreement::EphemeralPrivateKey), &'static str> {
     if vendor_hosts(vendor).is_none() || !node_ok(t_node) || !node_ok(p_node) {
         return Err("不支援的登入種類");
     }
@@ -322,7 +334,29 @@ pub fn new_request(key: &DeviceKey, t_node: &str, p_node: &str, vendor: &str, no
     let mut r = [0u8; 16];
     rng.fill(&mut r).map_err(|_| "產生金鑰失敗")?;
     let req = Request { rid: B64.encode(r), t_node: t_node.into(), p_node: p_node.into(), vendor: vendor.into(), p_eph_pub, exp: now + MAX_LIFETIME_SECS };
+    Ok((req, private))
+}
+
+/// P：產生一筆請求。回（記得的內容與私鑰、要送出的本文、設備簽章）
+#[cfg_attr(not(test), allow(dead_code))]
+pub fn new_request(key: &DeviceKey, t_node: &str, p_node: &str, vendor: &str, now: i64) -> Result<(Pending, String, String), &'static str> {
+    let (req, private) = fresh_request(t_node, p_node, vendor, now)?;
     let payload = req.payload();
+    let sig = key.sign_b64(payload.as_bytes());
+    Ok((Pending { req, private }, payload, sig))
+}
+
+pub const PAIRED_VENDOR: &str = "claude";
+pub const BAD_PAIR_CODE: &str = "配對碼的格式不對";
+
+pub fn new_paired_request(key: &DeviceKey, t_node: &str, t_sign_pub: &str, p_node: &str, code: &str, now: i64) -> Result<(Pending, String, String), &'static str> {
+    if !device_id::valid_sign_pub(t_sign_pub) {
+        return Err("那台的金鑰格式不對");
+    }
+    let code = pair::normalise(code).ok_or(BAD_PAIR_CODE)?;
+    let (req, private) = fresh_request(t_node, p_node, PAIRED_VENDOR, now)?;
+    let parts = pair::ProofParts { t_node, t_sign_pub, p_node, p_sign_pub: &key.public_b64(), rid: &req.rid };
+    let payload = req.payload_paired(&pair::proof(&code, &parts));
     let sig = key.sign_b64(payload.as_bytes());
     Ok((Pending { req, private }, payload, sig))
 }

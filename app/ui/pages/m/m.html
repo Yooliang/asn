@@ -262,7 +262,7 @@
                    按鈕行為不變：「切換」走 acctDevPress、「重新登入」走 acctReloginPress，結果在那一列下方原位顯示 -->
               <asn-account-list v-if="acctSw.tab === 'accounts' && acctMy" layout="stack" :title="acctMy.title" :empty="acctMy.empty" :notices="acctLoginNotices" :vendors="acctMy.vendors">
                 <template #card="{ vendor: v, acct: a }">
-                  <asn-account-card :vendor="v.key" :acct="a" :rows="acctDevRows(v.key, a)" :login-lost="acctLoginLostOf(v.key, a)" layout="stack" :result-of="node => acctRowResult(v.key, a, node)" @switch="b => acctDevPress(b, a)" @relogin="b => acctReloginPress(b, a.account)"></asn-account-card>
+                  <asn-account-card :vendor="v.key" :acct="a" :rows="acctDevRows(v.key, a)" :login-lost="acctLoginLostOf(v.key, a)" layout="stack" :relogin-label="LOGIN_LOST_TEXT.authButton" :result-of="node => acctRowResult(v.key, a, node)" @switch="b => acctDevPress(b, a)" @relogin="b => acctReloginPress(b, a.account)"></asn-account-card>
                 </template>
                 <!-- 還沒登入 Codex 的電腦：從這裡替它登入（#1860：原本在設備詳情裡的常駐按鈕搬到帳號頁）。按下去進那台的詳情，確認與進度在那裡原位顯示（放在元件的預設插槽：所有廠牌區段後面、還在整塊裡面） -->
                 <ul class="m-dv-logins" v-if="acctLoginTargets.length">
@@ -303,7 +303,7 @@
                 </template>
                 <template #after>
                 <!-- 這台的 Claude 登入失效（#2557）：整列標黃，按鈕開重新登入抽屜；通知的「去重新登入」帶到這一頁 -->
-                <div class="m-dv-devrow lost m-dv-curlost" v-if="acctCurLost"><span class="m-dv-devname"><span class="m-dv-devn">Claude</span><small class="m-fine">{{ acctCurLost.reason }}</small></span><button type="button" class="m-dv-dev relogin" v-if="acctCurLost.relogin" @click="acctReloginPress({ state: 'relogin', node: acctCur.key }, acctCurLost.account)">{{ LOGIN_LOST_TEXT.button }}</button></div>
+                <div class="m-dv-devrow lost m-dv-curlost" v-if="acctCurLost"><span class="m-dv-devname"><span class="m-dv-devn">Claude</span><small class="m-fine">{{ acctCurLost.reason }}</small></span><button type="button" class="m-dv-dev relogin" v-if="acctCurLost.relogin" @click="acctReloginPress({ state: 'relogin', node: acctCur.key }, acctCurLost.account)">{{ LOGIN_LOST_TEXT.authButton }}</button></div>
                 <!-- 新電腦引導卡與它開出來的確認／進度（只在別台、沒有夥伴視窗的電腦詳情出現）。帳號清單與帳號操作不在這裡，只在設定的「帳號」頁（#1860） -->
                 <template v-if="guideNode || (setupSt.node === acctCur.key && setupSt.stage !== 'idle') || (loginSt.node === acctCur.key && loginSt.stage !== 'idle')">
                 <p class="m-err" v-if="guideNode && acctRep && acctRep.msg" role="alert">{{ acctRep.msg }}</p>
@@ -318,6 +318,8 @@
                 </div>
                 </template>
                 </template>
+                <template #auth-new="{ dev }"><asn-auth-entry kind="new" :dev="dev" :api="acctAuth.api" @authorize="acctAuth.authorize"></asn-auth-entry></template>
+                <template #auth-row="{ dev, account }"><asn-auth-entry kind="row" :dev="dev" :account="account" :api="acctAuth.api" @authorize="acctAuth.authorize"></asn-auth-entry></template>
               </asn-device-detail>
             </template>
             <template v-else-if="acctSw.phase === 'rm'">

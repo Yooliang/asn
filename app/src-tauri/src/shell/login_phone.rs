@@ -22,6 +22,9 @@ pub mod test_world;
 #[path = "login_phone/verify_tests.rs"]
 mod verify_tests;
 #[cfg(test)]
+#[path = "login_phone/phone_pair_tests.rs"]
+mod phone_pair_tests;
+#[cfg(test)]
 #[path = "login_phone/record_tests.rs"]
 mod record_tests;
 #[cfg(all(test, unix))]

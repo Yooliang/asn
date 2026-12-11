@@ -106,6 +106,7 @@ import {
 import { createPhonePush } from './phone-push.mjs'
 import { androidBridge } from '../../lib/mobile/mobile.mjs'
 import { createPhoneVibrate, phonePrefsSaver } from './phone-vibrate.mjs'
+import { accountAuthApi } from './ops-transport.mjs'
 import { chatBarApi, opDialogApi, piLocalApi } from './ops-transport.mjs'
 import {
   asnBadge, asnMap, avOf, avatars, behindLatest, beingViewed, cloudOnline, conn,connWhy, core, dims, dismissNotSaved, dismissReloginBar,
@@ -463,7 +464,7 @@ const app = createApp({
       buddyMenu, buddyMenuPos, openBuddyMenu, closeBuddyMenu, buddySlots, buddyModelItem, buddyMenuOpenChat, toggleBuddyConsole,
       buddyModel, buddyModelOp, buddyModelLabel, buddyModelWhy, buddyMenuView, buddyWhyOf, pickBuddyModel, openModelConfirm, modelDlg, modelDlgText, closeModelDlg, submitModelDlg, copyModelManual,
       launchToolRows, launchPrefs, launchCwdMsg, saveLaunchPrefs,
-      fourthViewing, fourthLabel, topShown, fourthPage, fourthBack, narrowFourth, narrowSet, authApi,
+      fourthViewing, fourthLabel, topShown, fourthPage, fourthBack, narrowFourth, narrowSet, authApi, accountAuthApi,
     }
   },
 })

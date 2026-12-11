@@ -97,10 +97,10 @@ test('#1960 重新登入成功後（帳號回報不再失效）：提示、標�
   ])
   for (const t of ['dv-lostnotes', 'asn-acct-lost', 'st-relogin', '額度暫時看不到', '登入已失效']) assert.ok(!html.includes(t), `不應再有：${t}`)
   assert.ok(html.includes('剩餘 80%'))
-  // 完成後要重讀列表：電腦的流程有 onDone，手機的重新登入抽屜（#2557）onDone 重讀列表與那台的回報
+  // 完成後要重讀列表：電腦的流程有 onDone，手機的授權抽屜（#2557）onAuthorized 重讀列表與那台的回報
   assert.match(read('ui/lib/account/relogin-flow.mjs'), /onDone\(ok, s\.node\)/)
   assert.match(jsSource('ui/pages/list/list.js'), /onDone: \(ok, node\) => \{ if \(!ok\) return; void accounts\.refreshRoster\(\)/)
-  assert.match(jsSource('ui/pages/m/m.js'), /onDone: node => \{ void loadRoster\(\); void loadAcct\(node, true\) \}/)
+  assert.match(jsSource('ui/pages/m/m.js'), /onAuthorized: \(\{ node \}\) => \{ void loadRoster\(\); void loadAcct\(node, true\) \}/)
 })
 
 test('#1960 電腦與手機同一份判斷與文字：手機用同一組函式、同一份文字，鈕用黃色變數、不寫死色碼', () => {
@@ -119,7 +119,8 @@ test('#2557 設備細部頁那一列：失效才有；能遠端重新登入就�
   const [, w] = failedThere()
   assert.deepEqual(deviceLoginLost(w), { relogin: true, reason: LOGIN_LOST_TEXT.row, account: MAIL })
   assert.deepEqual(deviceLoginLost(failedThere(null)[1]), { relogin: false, reason: LOGIN_LOST_TEXT.rowElsewhere, account: MAIL })
-  assert.deepEqual(deviceLoginLost(dev('W', '工作機', [claude([], { relogin: { kind: 'remote' } })])), { relogin: true, reason: LOGIN_LOST_TEXT.row, account: '' })
+  assert.deepEqual(deviceLoginLost(dev('W', '工作機', [claude([], { state: 'login_failed', relogin: { kind: 'remote' } })])), { relogin: true, reason: LOGIN_LOST_TEXT.row, account: '' })
+  assert.equal(deviceLoginLost(dev('W', '工作機', [claude([], { state: 'installed_logged_out', relogin: { kind: 'remote', route: 'device' } })])), null)
   assert.equal(deviceLoginLost(failedThere()[0]), null)
   assert.equal(deviceLoginLost(null), null)
 })

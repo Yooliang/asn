@@ -97,10 +97,6 @@
     "app/ui/lib/device/device-replace.mjs": [
       "REPLACE_TEXT"
     ],
-    "app/ui/lib/device/device-state.mjs": [
-      "REPORT_RETRY_MS",
-      "STATE"
-    ],
     "app/ui/lib/device/fp-mark.mjs": [
       "FpMark",
       "phoneFpMark"
