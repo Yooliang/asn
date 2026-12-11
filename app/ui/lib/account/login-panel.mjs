@@ -101,7 +101,7 @@ export const OtherAccountAutoPanel = {
 // 登出鈕：獨立放在設定第一頁最下面，與其他項目隔開；只在已登入時出現
 export const LogoutPanel = {
   components: { ...UI_KIT },
-  props: { autostart: { type: Boolean, default: true } },
+  props: { autostart: { type: Boolean, default: true }, beforeLogout: { type: Function, default: null } },
   emits: ['changed'],
   setup(props, { emit }) {
     const { ref, onMounted } = globalThis.Vue
@@ -118,6 +118,7 @@ export const LogoutPanel = {
       if (busy.value) return
       busy.value = true; msg.value = ''; asking.value = false
       try {
+        await props.beforeLogout?.()
         await authApi.logout(stop === true)
         if (!props.autostart) return location.reload()
         msg.value = stop === true ? LOGOUT_STOP_DONE_TEXT : LOGOUT_DONE_TEXT

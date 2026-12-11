@@ -1,0 +1,148 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import { mountComponent } from '../helpers/render.mjs'
+import { waitFor } from '../helpers/wait-for.mjs'
+
+const calls = []
+globalThis.__TAURI__ = {
+  core: {
+    invoke: async (cmd, args) => {
+      calls.push(cmd)
+      if (cmd === 'auth_status') return { signed_in: true }
+      return null
+    },
+  },
+}
+const { startForegroundReport, FG_RENEW_MS } = await import('../../ui/lib/mobile/foreground-report.mjs')
+const { createPhonePush } = await import('../../ui/pages/list/phone-push.mjs')
+const { LogoutPanel } = await import('../../ui/lib/account/login-panel.mjs')
+
+const TOKEN = 'a'.repeat(40)
+const fakeEnv = () => {
+  const listeners = [], timers = []
+  const doc = { visibilityState: 'visible', addEventListener: (name, fn) => listeners.push([name, fn]) }
+  return { win: {}, doc, every: (fn, ms) => timers.push([fn, ms]), listeners, timers }
+}
+const fakeNative = () => {
+  const did = []
+  let emit = null
+  return {
+    did,
+    emit: e => emit(e),
+    state: () => 'granted',
+    askPermission: () => did.push('ask'),
+    requestToken: () => did.push('request'),
+    deleteToken: () => did.push('delete'),
+    onEvent: fn => { emit = fn; return () => {} },
+  }
+}
+const build = (prefs = { value: undefined }) => {
+  const did = [], native = fakeNative(), env = fakeEnv()
+  const push = createPhonePush({
+    native, prefs, state: { value: 'unavailable' }, env, log: () => {},
+    save: mobilePrefs => did.push(['save', mobilePrefs]),
+    api: { register: async t => did.push(['register', t]), unregister: async () => did.push(['unregister']) },
+    stateApi: { foreground: async fg => did.push(['foreground', fg]) },
+  })
+  return { push, native, env, did, prefs }
+}
+const settle = () => new Promise(resolve => setImmediate(resolve))
+
+test('#3186 前景回報：外殼事件、看得到與否、啟動、前景續命都走同一支；背景不續命', () => {
+  const env = fakeEnv(), told = []
+  startForegroundReport(fg => told.push(fg), env)
+  assert.deepEqual(told, [true], '啟動時先告知一次')
+  assert.equal(typeof env.win.__asnFgEvent, 'function', '外殼 onStart／onStop 叫得到')
+  env.doc.visibilityState = 'hidden'
+  env.listeners.find(([n]) => n === 'visibilitychange')[1]()
+  assert.deepEqual(told, [true, false])
+  const [renew, ms] = env.timers[0]
+  assert.equal(ms, FG_RENEW_MS)
+  renew()
+  assert.deepEqual(told, [true, false], '背景不續命')
+  env.doc.visibilityState = 'visible'
+  renew()
+  assert.deepEqual(told, [true, false, true])
+})
+
+test('#3186 前景回報：同一個頁面只綁一次，第二次呼叫不再掛監聽與續命', () => {
+  const env = fakeEnv(), first = [], second = []
+  startForegroundReport(fg => first.push(fg), env)
+  startForegroundReport(fg => second.push(fg), env)
+  assert.equal(env.listeners.length, 1)
+  assert.equal(env.timers.length, 1)
+  env.win.__asnFgEvent(false)
+  assert.deepEqual([first, second], [[true, false], []])
+})
+
+test('#3186 前景回報：外殼說進背景之後，就算網頁還以為看得到，續命也不報前景', () => {
+  const env = fakeEnv(), told = []
+  startForegroundReport(fg => told.push(fg), env)
+  const [renew] = env.timers[0]
+  env.win.__asnFgEvent(false)
+  renew()
+  assert.deepEqual(told, [true, false])
+  env.win.__asnFgEvent(true)
+  renew()
+  assert.deepEqual(told, [true, false, true, true])
+})
+
+test('#3186 清單頁的推播：開始後取權杖並註冊；之前不向系統要', async () => {
+  const { push, native, did } = build()
+  assert.deepEqual(native.did, [], '核心還沒起來不取權杖')
+  push.start()
+  assert.deepEqual(native.did, ['request'])
+  native.emit({ t: 'token', token: TOKEN })
+  await settle()
+  assert.ok(did.some(d => d[0] === 'register' && d[1] === TOKEN))
+  assert.deepEqual(push.view().show && push.view().checked, true)
+})
+
+test('#3186 清單頁關掉推播：取消註冊、刪權杖、記住關閉，其他手機偏好原樣留著', async () => {
+  const { push, native, did, prefs } = build({ value: { vibrateMsg: true, push: true } })
+  push.start()
+  push.setOn(false)
+  await settle()
+  assert.deepEqual(prefs.value, { vibrateMsg: true, push: false })
+  assert.deepEqual(did.find(d => d[0] === 'save')?.[1], { vibrateMsg: true, push: false }, '存進 mobilePrefs，舊手機頁讀得到')
+  assert.ok(did.some(d => d[0] === 'unregister'))
+  assert.ok(native.did.includes('delete'))
+  assert.equal(push.view().checked, false)
+})
+
+test('#3186 之前在舊手機頁關掉推播的人，清單頁不重新註冊', () => {
+  const { push, native } = build({ value: { push: false } })
+  push.start()
+  assert.deepEqual(native.did, [])
+})
+
+test('#3186 登出：先解除推播登記，再送登出；解除登記失敗也照樣登出', async () => {
+  calls.length = 0
+  const order = []
+  const native = fakeNative()
+  const push = createPhonePush({
+    native, prefs: { value: undefined }, state: { value: 'unavailable' }, env: fakeEnv(), log: () => {},
+    api: { register: async () => {}, unregister: async () => { order.push(`unregister（auth_logout ${calls.includes('auth_logout') ? '已送' : '未送'}）`); throw new Error('offline') } },
+    stateApi: { foreground: async () => {} },
+  })
+  globalThis.location = { reload: () => order.push('reload') }
+  const m = mountComponent(LogoutPanel, { autostart: false, beforeLogout: push.release })
+  try {
+    const btn = await waitFor(() => m.findAll('.logout-set button').find(b => b.textContent.trim() === '登出'), { what: '登出鈕出現' })
+    await m.trigger(btn, 'click')
+    await waitFor(() => order.includes('reload'), { what: '登出後重載' })
+    assert.deepEqual(order, ['unregister（auth_logout 未送）', 'reload'])
+    assert.ok(calls.includes('auth_logout'))
+    assert.ok(native.did.includes('delete'), '後台沒取消成功也刪掉手機上的權杖')
+  } finally { m.unmount() }
+})
+
+test('#3186 兩個登出入口都帶著解除登記；舊手機頁和清單頁共用前景回報', () => {
+  const read = p => fs.readFileSync(new URL(`../../ui/${p}`, import.meta.url), 'utf8')
+  assert.match(read('lib/settings/settings-panel.mjs'), /<logout-panel [^>]*:before-logout="st\.releasePush"/)
+  assert.match(read('lib/roster/narrow-profile.mjs'), /<logout-panel [^>]*:before-logout="st\.releasePush"/)
+  assert.match(read('pages/list/list.js'), /releasePush: phonePush\?\.release/)
+  assert.match(read('pages/m/boot.mjs'), /startForegroundReport\(tellFg\)/)
+  assert.doesNotMatch(read('pages/m/boot.mjs'), /__asnFgEvent =|FG_RENEW_MS =/, '舊頁不留自己那一份')
+})

@@ -154,5 +154,6 @@ test('接線：m.js 的前景事件走既有的 tellFg，手機自動重讀版�
   assert.match(m, /fgListener\?\.\(fg === true\)/)
   assert.match(m, /void relRefresh\.run\(\)/)
   assert.match(m, /nav\.tab, t => \{ if \(t === 'me'\) relRefresh\.check\(\)/)
-  assert.equal((m.match(/window\.__asnFgEvent =/g) || []).length, 1, '不另掛一套前景監聽')
+  assert.equal((m.match(/startForegroundReport\(/g) || []).length, 1, '不另掛一套前景監聽')
+  assert.doesNotMatch(m, /window\.__asnFgEvent =/)
 })
