@@ -15,7 +15,7 @@ export const RAW_STATUS = Object.freeze({
   running: { to: 'busy', text: '忙碌', origin: 'bridge' },   // 程序掃描條目送 running（畫面另有 running 專用處理）；非程序條目當忙碌
   working: { to: 'busy', text: '忙碌', origin: 'external' },
   thinking: { to: 'busy', text: '忙碌', origin: 'external' },
-  waiting: { to: 'away', text: '等你回應', origin: 'bridge' },
+  waiting: { to: 'away', text: '等你回應', origin: 'bridge', needsInput: true },
   away: { to: 'away', text: '等你回應', origin: 'external' },
   blocked: { to: 'away', text: '等你回應', origin: 'external' },
   paused: { to: 'away', text: '暫停', origin: 'external' },

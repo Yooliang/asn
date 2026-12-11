@@ -365,5 +365,5 @@ test('帳號卡「這台」那一列的切換走 tauri.mjs 的 transport 出口�
   await ui.switchRow({ vendor: 'grok', email: 'g@x.test', node: 'H', label: '家用機', self: true })
   assert.deepEqual(sw, [['claude', 'b@x.test'], ['grok', 'g@x.test']])
   assert.equal(f.calls.some(c => /_account_switch$/.test(c[0])), false, '切換指令不經注入的 invoke')
-  assert.match(jsSource('ui/pages/list/list.js'), /createAccountsUi\(\{\s*invoke, transport,/)
+  assert.match(jsSource('ui/pages/list/list.js'), /createAccountsUi\(\{\s*invoke, transport: accountSwitchApi,/)
 })

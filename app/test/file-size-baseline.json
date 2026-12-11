@@ -48,7 +48,7 @@
     "test/logic/post-pending.test.mjs": 564,
     "test/rust/local-sign-publish.test.mjs": 554,
     "test/tools/play-upload.test.mjs": 514,
-    "test/tools/release-workflow-guard.test.mjs": 827,
+    "test/tools/release-workflow-guard.test.mjs": 825,
     "test/ui/account-roster.test.mjs": 536,
     "test/ui/android.test.mjs": 578,
     "test/ui/event-gate.test.mjs": 566,

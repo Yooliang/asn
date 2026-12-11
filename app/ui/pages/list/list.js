@@ -51,7 +51,7 @@ import { usageAccountOf } from '../../lib/usage/usage-account.mjs'
 import { SEND_MAX, UNLOCK_TEXT } from '../../lib/term/term-panel.mjs'
 import {
   RESIZE_DIRS, authApi, cliLoginApi, ctl, emit, invoke, linkApi, photoApi, resizeFrom, shellApi,
-  shotApi, store, termViewApi, transport, usageApi
+  shotApi, store, termViewApi, usageApi
 } from '../../lib/core/tauri.mjs'
 import { useNarrowSettings } from '../../lib/roster/narrow-settings-view.mjs'
 import { AsnAcctTabs, AsnSettingHome } from '../../parts/setting-home.mjs'
@@ -103,7 +103,7 @@ import {
   copyAskpassPath, devPrefs, frame, guard, info, installUpdate, isChatPinned, me, nickNotice,
   notifyPrefs, nowPlaying, releases, reloadReleases, savedMe, showNowPlaying, skin, trayOk, upd
 } from './startup-prefs.mjs'
-import { piLocalApi } from './ops-transport.mjs'
+import { chatBarApi, opDialogApi, piLocalApi } from './ops-transport.mjs'
 import {
   asnBadge, asnMap, avOf, avatars, behindLatest, beingViewed, cloudOnline, conn,connWhy, core, dims, dismissNotSaved, dismissReloginBar,
   askLocalNotice, cancelLocalNotice, confirmLocalNotice, dismissLocalNotice, friends, goLogin, hub, loadOlder, localConfirm, localNotices, logs, lookNow, meAv, mineViewApi, nodeNames, openedRooms,
@@ -435,7 +435,7 @@ const app = createApp({
       GUIDE_TEXT, guideRechecking, guideRecheck, guideHidden, guideMsg, guideRowList, guideOnPartners, guideOnChats, guideReshowPartners, guideReshowChats, setGuideHidden, guideAct, guideSite,
       tab, adI, hub, roomRows, groupFlow, openGroupMenu, decideCard, partnerGroups, emptyText, openAd, stepAd, jumpAd, groupHeading, statusNote, asnBadge, behindLatest, remoteBtn, requestRemoteUpdate,
       GUIDES, view, SETTING_CATS, catSub, PANEL_KINDS, panelTabId, panelGuide, panelTitle, openPanel, closePanel, settingsState, applySetting, pickAvatarFile,
-      selfNode: info.node, transport, piLocalApi, remotePiModelsFor, emo, initial, openChat, ctl, vendorIcon: vendorIconSvg,
+      selfNode: info.node, opDialogApi, chatBarApi, piLocalApi, remotePiModelsFor, emo, initial, openChat, ctl, vendorIcon: vendorIconSvg,
       searchInput, focusSearch, launchPicker, launchPickerPos, launchPickerEl, openLaunchPicker, closeLaunchPicker, launchDeviceRows: launchDeviceRowsList, launchDisableReason: launchDisableReasonFor, pickPartnerDevice, partnerDevKey, partnerCanNext, partnerNext,
       DISPLAY_MODES, partnerShowDisplay,
       terms, termPrompt, termWill, termPick, termConfirm, termDismiss,

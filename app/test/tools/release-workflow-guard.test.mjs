@@ -8,7 +8,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { secretUsageProblems, allowedSecrets } from '../helpers/workflow-secrets.mjs'
-import { loadWorkflow, parseFailure, flowProblems, tagTriggerProblems, topPermsProblems, usesProblems, usesOf, pipefailProblems, indentProblems, runProblems, runBlocks, needsOf, permsOf, stepsOf, envNameOf, secretsOf, textOf, sorted, isMap, hasKeyDeep } from '../helpers/workflow-model.mjs'
+import { loadWorkflow, parseFailure, flowProblems, tagTriggerProblems, topPermsProblems, usesProblems, usesOf, pipefailProblems, indentProblems, runProblems, runBlocks, needsOf, permsOf, stepsOf, jobsOf, envNameOf, secretsOf, textOf, sorted, isMap, hasKeyDeep } from '../helpers/workflow-model.mjs'
 import { statusFromNeeds } from '../../../release/notify_run.mjs'
 import { JOBS, GUARD_STEPS } from '../../../release/notify_status.mjs'
 
@@ -21,8 +21,6 @@ const listFiles = dir => {
   if (!fs.existsSync(base)) return []
   return fs.readdirSync(base, { recursive: true }).map(f => String(f).replaceAll('\\', '/')).filter(f => /\.ya?ml$/.test(f)).map(f => `${dir}${f}`)
 }
-/** 解析後的 job 們（{ 名稱: 結構 }）與攤平文字 */
-const jobsOf = (raw, label = RELEASE) => loadWorkflow(raw, label).wf.jobs
 const T = textOf
 
 // ---- 規格 3.2 的白名單表 ----

@@ -2,6 +2,7 @@
 // 純函式，瀏覽器與 node 都能跑。locals＝Rust 命令 local_windows 的回傳 [{ name, status, detail, context_pct, elevated }]。
 import { psmOf, statusOf } from '../roster/roster.mjs'
 import { isPartnerId } from '../partner-id.mjs'
+import { RAW_STATUS } from './partner-status.mjs'
 
 /**
  * 把本機現讀的狀態蓋到 friends 上，回傳新的 Map；沒有任何變動回 null（呼叫端就不用重畫）。
@@ -37,9 +38,10 @@ export function overlayLocal(friends, selfNode, locals, cwdOf = new Map(), seenB
     const pct = Number.isFinite(w.context_pct) && w.context_pct >= 0 && w.context_pct <= 100 ? Math.round(w.context_pct) : f.contextPct ?? null
     const psmNext = cwdOf.has(id) || w.detail ? psm : f.psm
     const elevated = w.elevated === true   // 系統管理員身分開的視窗（收發室轉不進去）；本機沒帶這個欄位＝不是
-    if (status === f.status && psmNext === f.psm && pct === (f.contextPct ?? null) && elevated === (f.elevated === true)) continue
+    const needsInput = RAW_STATUS[w.status]?.needsInput === true
+    if (status === f.status && psmNext === f.psm && pct === (f.contextPct ?? null) && elevated === (f.elevated === true) && needsInput === (f.needsInput === true)) continue
     next ??= new Map(friends)
-    next.set(id, { ...f, status, psm: psmNext, contextPct: pct, elevated })
+    next.set(id, { ...f, status, psm: psmNext, contextPct: pct, elevated, needsInput })
   }
   return next
 }

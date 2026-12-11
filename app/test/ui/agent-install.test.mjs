@@ -138,19 +138,20 @@ test('接線守門：七個操作都有接、按鈕與確認窗在同一個畫�
   const ops = ['install-ask', 'install-yes', 'install-no', 'install-cancel', 'install-terminal', 'install-close', 'install-allow']
   const list = jsSource('ui/pages/list/list.js'), panel = read('ui/lib/settings/settings-panel.mjs')
   for (const op of ops) {
-    assert.ok(!SETTING_OPS.includes(op), `${op} 畫面沒有入口，不在元件的操作清單（#1860）`)
-    assert.match(list, new RegExp(`case '${op}':`), `${op} 樞紐仍接著（旗標開起來時給新入口用）`)
-    // #1860 PR-C：設備詳情拿掉帳號區（安裝入口原本在那裡，且總開關 AGENT_INSTALL_UI 一直是關的），畫面暫時沒有入口；操作與樞紐留著，之後開旗標時再決定放哪
-    assert.ok(!panel.includes(`act('${op}'`), `${op} 畫面不再有`)
+    const drawn = ['install-yes', 'install-no', 'install-close', 'install-cancel', 'install-terminal'].includes(op)
+    assert.equal(SETTING_OPS.includes(op), drawn, `${op} 在元件操作清單的狀態要跟畫面有沒有入口一致（#3327）`)
+    assert.match(list, new RegExp(`case '${op}':`), `${op} 樞紐仍接著`)
+    assert.equal(panel.includes(`act('${op}'`), drawn, `${op} 面板有沒有畫出來`)
   }
   assert.match(list, /agentInstall\.attach\(core\.hub\)/)   // #2038：從事件中心訂閱（只訂一次），不直接 listen
   assert.match(list, /install: installView\(agentInstall\.state\)/)
   for (const t of Object.values(INSTALL_TEXT)) assert.doesNotMatch(t, /agent|setup|install|asn_|https?:/i, t)
 })
 
-test('入口預設關：旗標仍是關，電腦版設定頁（設備詳情拿掉帳號區後）沒有任何地方讀 st.install', () => {
+test('入口預設關：旗標仍是關，電腦版設定頁讀 st.install 畫確認窗與進度（用 asn-account-action），旗標關時整塊不畫', () => {
   const panel = read('ui/lib/settings/settings-panel.mjs')
-  assert.ok(!panel.includes('AGENT_INSTALL_UI') && !panel.includes('st.install'), '電腦設定頁不再有安裝入口（#1860）')
+  assert.ok(panel.includes('AGENT_INSTALL_UI'), '面板讀旗標')
+  assert.ok(panel.includes('props.st.install') && /<asn-account-action[^>]*installPanel\.stage/.test(panel), '面板會畫出 st.install（#3327）')
   assert.equal(AGENT_INSTALL_UI, false, '旗標值在 ui/lib/core/flags.mjs，預設關')
   assert.doesNotMatch(read('ui/lib/device/device-state.mjs'), /export const AGENT_INSTALL_UI/, '旗標已搬到 flags.mjs，device-state 不再宣告')
 })

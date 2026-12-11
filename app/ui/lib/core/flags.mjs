@@ -27,7 +27,7 @@ export const FLAGS = Object.freeze([
     name: 'AGENT_INSTALL_UI',
     value: AGENT_INSTALL_UI,
     purpose: '「安裝並登入」入口總開關',
-    readers: Object.freeze(['ui/lib/device/new-computer-guide.mjs']),
+    readers: Object.freeze(['ui/lib/device/new-computer-guide.mjs', 'ui/lib/settings/settings-panel.mjs']),
   }),
   Object.freeze({
     name: 'LAUNCH_INSTALL_BTN',
