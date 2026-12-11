@@ -76,3 +76,18 @@ test('#2863 程式自己的 libssl 白話訊息與 ring 的署名不算連到 li
 test('sha256', () => {
   assert.equal(sha256(Buffer.from('')), 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855')
 })
+
+test('視窗函式庫字串：真的函式庫名與符號名照擋', () => {
+  for (const extra of ['\0libgtk-3.so.0\0', '\0libwebkit2gtk-4.1.so.0\0', '\0gtk_init\0', '\0webkit_web_view_new\0', '\0libsoup-3.0.so.0\0']) {
+    assert.equal(verifyElf(fakeElf({ extra })).ok, false, extra)
+  }
+})
+
+test('機器碼或資料裡剛好湊成 g t k 的三個位元組（前後不是可印字元）不擋', () => {
+  const raw = [0x67, 0x74, 0x6b]
+  for (const around of [[0, 0], [0x90, 0xc3], [0x01, 0xff], [0x00, 0x7f]]) {
+    const extra = Buffer.from([...around.slice(0, 1), ...raw, ...around.slice(1)])
+    assert.deepEqual(verifyElf(fakeElf({ extra: extra.toString('latin1') })).problems, [], `前後 ${around}`)
+  }
+  assert.deepEqual(verifyElf(fakeElf({ extra: Buffer.from([0x47, 0x54, 0x4b]).toString('latin1') })).problems, [], '大寫也一樣')
+})
