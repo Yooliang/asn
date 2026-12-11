@@ -96,6 +96,28 @@ export function createAgentInstall({ invoke, reactive, signedIn = async () => fa
   return { state: s, load, ask, decline, confirm, cancel, onEvent, attach, detach, dismiss, openTerminal, setRemoteAllow }
 }
 
+export function installPanelProps(v) {
+  if (!v || typeof v !== 'object') return null
+  const msg = typeof v.msg === 'string' ? v.msg : ''
+  const active = v.stage === 'confirm' || v.stage === 'running' || v.stage === 'done'
+  if (!active && !msg) return null
+  const done = v.stage === 'done'
+  return {
+    active, msg,
+    stage: v.stage,
+    ok: done && ['ok', 'kept', 'already'].includes(v.kind),
+    title: INSTALL_TEXT.confirmTitle,
+    body: typeof v.plan === 'string' ? v.plan : '',
+    yes: INSTALL_TEXT.confirmYes, no: INSTALL_TEXT.confirmNo, close: INSTALL_TEXT.close,
+    text: done ? String(v.title ?? '') : (Array.isArray(v.lines) ? v.lines.join('；') : ''),
+    note: v.stage === 'running' ? INSTALL_TEXT.progressNote : '',
+    showCancel: v.stage === 'running' && v.canCancel === true,
+    cancelLabel: INSTALL_TEXT.cancel,
+    showTerminal: done && v.kind === 'terminal',
+    terminalLabel: INSTALL_TEXT.openTerminal,
+  }
+}
+
 /** 給設備細部頁的資料（純資料，不含函式）。要不要顯示按鈕由畫面看這台 Claude 的 installAction 決定 */
 export function installView(s) {
   const btn = installButton({ signedIn: s.signedIn, running: s.stage === 'running' })

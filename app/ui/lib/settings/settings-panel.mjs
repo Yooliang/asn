@@ -43,6 +43,7 @@ import { createGripDrag } from '../device/device-grip.mjs'
 import { switchRowKey, switchResultOf } from '../account/switch-result.mjs'
 import { ROSTER_TEXT, accountDeviceRows, accountLoginLost, loginLostNotices, usedOnText } from '../account/account-roster.mjs'
 import { DESK_RELOGIN_TEXT } from '../account/relogin-flow.mjs'
+import { installPanelProps } from '../launch/agent-install.mjs'
 import { QUOTA_TEXT, accountMenuItems, shareConfirmOf, shareKey } from '../account/quota-readers.mjs'
 import { TEXT as TM } from '../tasks/task-manager.mjs'
 import { TaskTree } from '../tasks/task-tree-view.mjs'
@@ -54,7 +55,7 @@ import { TERM_SERVER_MISSING_NOTE, termServerWhyLine, keyProtectionNote, termFet
 export const SETTING_OPS = [
   'quota-refresh','quota-mm-add', 'quota-mm-remove', 'quota-share', 'quota-unshare', 'quota-copy', 'quota-close', 'quota-cancel',
   'notify', 'now-playing', 'me-status', 'me-psm', 'avatar-style', 'skin', 'frame','mode', 'dpMode', 'toolbar', 'bubble', 'tabDim', 'groupDim',
-  'voice-save', 'voice-install', 'acct-allow-switch', 'relogin-ask', 'relogin-yes', 'relogin-no', 'relogin-close', 'row-switch', 'device-move', 'device-reorder', 'device-show', 'device-remove', 'device-restore',
+  'voice-save', 'voice-install', 'acct-allow-switch', 'relogin-ask', 'relogin-yes', 'relogin-no', 'relogin-close', 'install-yes', 'install-no', 'install-close', 'install-cancel', 'install-terminal', 'row-switch', 'device-move', 'device-reorder', 'device-show', 'device-remove', 'device-restore',
   'closeTo', 'autostart', 'guard', 'guard-resume', 'open-link', 'open-guide', 'open-update', 'open-setting', 'bridge-launch', 'bridge-auto-resume', 'bridge-compact', 'bridge-compact-n', 'tm-handover', 'known-forget', 'device-rename', 'device-rename-clear', 'replace-pick', 'replace-do', 'replace-keep', 'known-login-ok', 'bridge-term-server', 'bridge-term-fetch-retry', 'bridge-screen-watch', 'bridge-perm-phone', 'bridge-mobile-view', 'bridge-remote-input', 'bridge-unaddressed', 'bridge-takeover', 'bridge-takeover-yes', 'bridge-takeover-no', 'askpass-copy', 'autoCheck', 'check-update', 'releases-retry', 'usage-refresh', 'launch-max', 'launch-cwd-add', 'launch-cwd-remove', 'launch-cwd-suggest', 'launch-recheck', 'launch-install-ask', 'launch-install-yes', 'launch-install-no', 'pi-setup-ask', 'pi-setup-install', 'pi-setup-cancel', 'pi-setup-remove', 'avatar-remove', 'pi-login', 'open-ui-log', 'tm-open', 'tm-close', 'tm-ask', 'tm-cancel', 'tm-confirm', 'tm-wake', 'tm-adopt', 'tm-view', 'tm-restart-ask', 'tm-restart-cancel', 'tm-restart-confirm',
 ]
 
@@ -242,7 +243,8 @@ export const SettingsPanel = {
       mmOpen.value = false
     }
     const pickFile = ev => { const f = ev.target.files?.[0]; ev.target.value = ''; if (f) emit('avatar-file', f) }
-    return { panelLayout, peerBlockedLayout, LAUNCH_MAX_NOTE, TM, openTasks, KNOWN, deskFpMark, groupFp, shortFp, NAME_MAX, deviceNameError, view, setView, curBlocked, blockedKey, deskRowFp, deskRowBlocked, deviceListLayout, deviceDetailLayout, deviceFp, openInfo, renaming, renameText, renameErr, renameStart, renameCancel, renameSave, joined, removed, curKnown, forgetBox, forget, gripKey, rowLine,
+    const installPanel = computed(() => installPanelProps(props.st.install))
+    return { installPanel, panelLayout, peerBlockedLayout, LAUNCH_MAX_NOTE, TM, openTasks, KNOWN, deskFpMark, groupFp, shortFp, NAME_MAX, deviceNameError, view, setView, curBlocked, blockedKey, deskRowFp, deskRowBlocked, deviceListLayout, deviceDetailLayout, deviceFp, openInfo, renaming, renameText, renameErr, renameStart, renameCancel, renameSave, joined, removed, curKnown, forgetBox, forget, gripKey, rowLine,
       accountLayout, QUOTA_TEXT, shareKey, mmEmail, mmKey, mmOpen, addMinimax, devRows, rowResult, pickMenu, pressShareYes, accountMenuItems, shareConfirmOf, loginLostOf, loginNotices, reloginHere, busyNow, pressDev,
       act, profileLayout, updateList, updateLayout, notifyList, notifyLayout, notifyValues, notifyToggle, about, aboutLayout, aboutLogViewer, modLine: modStatusLine, pickFile, USAGE_NOTE, accountLine, termServerNote, termFetchLine, TERM_SERVER_MISSING_NOTE, termServerWhyLine, keyProtectionNote,
       rp, REPLACE_TEXT, cat, catIcon, ROSTER_TEXT, usedOnText, DESK_RELOGIN_TEXT, switchTargets, devs, curDev, askRemove, backToList, removeNow, dragKey, overKey, overAfter, clearDrag, dragStart, dragOver, drop, gripDown, gripMove, gripUp, DEVICE_TEXT, canRemoveRow, NO_QUOTA_TEXT, isIncomplete: loginIncomplete, INCOMPLETE_LABEL, INCOMPLETE_REASON, usableAt: a => usableAtText(a),
@@ -381,6 +383,12 @@ export const SettingsPanel = {
       </asn-advanced-settings>
       <template v-if="cat === 'devices'">
         <div class="dv-set">
+          <div class="dv-installbox" v-if="installPanel">
+            <asn-account-action v-if="installPanel.active" :layout="accountLayout" alert-on-fail :stage="installPanel.stage" :ok="installPanel.ok" :title="installPanel.title" :body="installPanel.body" :yes="installPanel.yes" :no="installPanel.no" :text="installPanel.text" :note="installPanel.note" :close="installPanel.close" @yes="act('install-yes')" @no="act('install-no')" @close="act('install-close')"></asn-account-action>
+            <span class="dv-ibtns" v-if="installPanel.showCancel"><asn-button @click="act('install-cancel')">{{ installPanel.cancelLabel }}</asn-button></span>
+            <span class="dv-ibtns" v-if="installPanel.showTerminal"><asn-button @click="act('install-terminal')">{{ installPanel.terminalLabel }}</asn-button></span>
+            <small class="dv-installmsg" role="status" v-if="installPanel.msg">{{ installPanel.msg }}</small>
+          </div>
           <template v-if="!curDev">
             <!-- 「換新電腦」取代卡片：畫面在共用元件 AsnDeviceReplace（#1763 C7b-1）；選誰、保留、取代的處理仍在樞紐（replace-pick／replace-keep／replace-do） -->
             <asn-device-replace :layout="deviceDetailLayout" :cards="rp.cards" :state="rp" @pick="(id, old) => act('replace-pick', { node: id, old })" @keep="id => act('replace-keep', id)" @replace="(id, sel) => act('replace-do', { node: id, old: sel })"></asn-device-replace>

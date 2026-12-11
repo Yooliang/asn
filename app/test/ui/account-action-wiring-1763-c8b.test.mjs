@@ -40,7 +40,7 @@ test('#1763 C8b 零差異：元件逐字用原本的 class（電腦 dv-*、手�
 })
 
 test('#1763 C8b 接線：電腦殼一個 <asn-account-action>（版面跟著面板）、手機殼兩個（stack）；元件有註冊', () => {
-  assert.equal((panel.match(/<asn-account-action[\s>]/g) ?? []).length, 1)
+  assert.equal((panel.match(/<asn-account-action[\s>]/g) ?? []).length, 2)
   assert.equal((mhtml.match(/<asn-account-action[\s>]/g) ?? []).length, 2)
   // 電腦：接在帳號卡的 dev-extra 插槽、只在那台正在重新登入時畫；失敗用 alert；事件接回原本的 act
   assert.match(panel, /<template #dev-extra="\{ b \}">\s*<asn-account-action v-if="b\.state === 'relogin' && reloginHere\(b\.node\)" :layout="accountLayout" alert-on-fail :stage="st\.relogin\.stage" :ok="st\.relogin\.ok"/)
