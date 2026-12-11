@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
+import crypto from 'node:crypto'
 import fs from 'node:fs'
 import test from 'node:test'
+import vm from 'node:vm'
 import { SCENARIOS } from '../smoke/smoke-lib.mjs'
 import { parseShotArgs, shotScenarios } from '../smoke/shots/ui-shots-lib.mjs'
-import { applyRepeatProbe, diffStats, exactScenarios, formatRepeatReport, parseProbeName, parseRepeatCount, repeatProbeSource, repeatStateSource, summarizeRounds } from '../smoke/shots/ui-shots-repeat.mjs'
+import { REPEAT_PROBES, applyRepeatProbe, diffStats, exactScenarios, formatRepeatReport, parseProbeName, parseRepeatCount, repeatProbeSource, repeatStateSource, summarizeRounds } from '../smoke/shots/ui-shots-repeat.mjs'
 
 const EVT = ['github', 'event_name'].join('.')
 const EVT_RE = 'github\\.event_name'
@@ -85,6 +87,119 @@ test('探針 blur：失焦後把游標移到角落', async () => {
   const calls = []
   await applyRepeatProbe((m, p) => { calls.push([m, p.type]) }, 'blur', () => { calls.push(['ev']) })
   assert.deepEqual(calls, [['ev'], ['Input.dispatchMouseEvent', 'mouseMoved']])
+})
+
+const sha1 = s => crypto.createHash('sha1').update(s).digest('hex')
+
+test('新探針名稱：接受三個新名稱、拒絕未知，預設仍是 none', () => {
+  for (const n of ['pillround', 'raf', 'pillraf']) assert.equal(parseProbeName(n), n)
+  assert.throws(() => parseProbeName('pillceil'), /--probe/)
+  assert.equal(parseShotArgs(['--base', 'a', '--new', 'b']).probe, 'none')
+  assert.equal(parseShotArgs(['--base', 'a', '--new', 'b', '--probe', 'pillraf']).probe, 'pillraf')
+})
+
+test('舊探針來源與改動前逐位元組相同（以改動前 origin/main 的雜湊為準）', () => {
+  assert.equal(sha1(repeatProbeSource('none')), 'da39a3ee5e6b4b0d3255bfef95601890afd80709')
+  assert.equal(sha1(repeatProbeSource('blur')), '0c9ec762fb6acba9c30c64635fddc7724652b96d')
+  assert.equal(sha1(repeatProbeSource('noring')), '6566213d550cb4a3ba5af6e52fe155b40d4d459b')
+  assert.equal(sha1(repeatProbeSource('snap')), '24d0fec229bd9967bc83f58cd321a264b56b3f80')
+})
+
+test('新探針來源含預期動作', () => {
+  const pill = repeatProbeSource('pillround')
+  assert.match(pill, /\.l-day/)
+  assert.match(pill, /Math\.ceil/)
+  assert.match(pill, /setProperty\('width', w \+ 'px', 'important'\)/)
+  assert.match(pill, /margin-left/)
+  assert.match(pill, /margin-right/)
+  const raf = repeatProbeSource('raf')
+  assert.match(raf, /document\.fonts\.ready/)
+  assert.match(raf, /i < 3; i\+\+\) await frame/)
+  assert.match(raf, /setTimeout\(r, 300\)/)
+  assert.match(raf, /i < 2; i\+\+\) await frame/)
+  const both = repeatProbeSource('pillraf')
+  assert.ok(both.includes(pill) && both.includes(raf))
+})
+
+const fakePill = (w, ml, mr) => {
+  const style = {}
+  return { style: { setProperty: (k, v, p) => { style[k] = [v, p] } }, got: style, getClientRects: () => [1], getBoundingClientRect: () => ({ width: w }), cs: { marginLeft: ml, marginRight: mr } }
+}
+const runPill = pills => {
+  const ctx = { document: { querySelectorAll: () => pills }, getComputedStyle: e => e.cs }
+  return vm.runInNewContext(repeatProbeSource('pillround'), ctx)
+}
+
+test('pillround 行為：小數寬度進位成整數並加 important，邊界取整', () => {
+  const p = fakePill(97.34, '146.33px', '146.33px')
+  assert.equal(runPill([p]), true)
+  assert.deepEqual(p.got.width, ['98px', 'important'])
+  assert.deepEqual(p.got['margin-left'], ['146px', 'important'])
+  assert.deepEqual(p.got['margin-right'], ['146px', 'important'])
+  const whole = fakePill(100, '0px', '0px')
+  runPill([whole])
+  assert.deepEqual(whole.got.width, ['100px', 'important'])
+})
+
+test('pillround 行為：看不到的膠囊不動', () => {
+  const p = fakePill(97.34, '1px', '1px')
+  p.getClientRects = () => []
+  runPill([p])
+  assert.deepEqual(p.got, {})
+})
+
+test('raf 探針：依序等字型、三輪畫格、三百毫秒、兩輪畫格', async () => {
+  const log = []
+  const ctx = {
+    document: { fonts: { ready: Promise.resolve().then(() => log.push('fonts')) } },
+    requestAnimationFrame: f => { log.push('raf'); setImmediate(f) },
+    setTimeout: (f, ms) => { log.push(`t${ms}`); setImmediate(f) },
+  }
+  assert.equal(await vm.runInNewContext(repeatProbeSource('raf'), ctx), true)
+  assert.deepEqual(log, ['fonts', 'raf', 'raf', 'raf', 't300', 'raf', 'raf'])
+})
+
+test('新探針走 applyRepeatProbe：送出一次頁面指令且不動滑鼠', async () => {
+  for (const n of ['pillround', 'raf', 'pillraf']) {
+    const calls = []
+    assert.equal(await applyRepeatProbe((...a) => { calls.push(['S', ...a]) }, n, (S, src, wait) => { calls.push(['ev', src, wait]) }), true)
+    assert.deepEqual(calls, [['ev', repeatProbeSource(n), true]])
+  }
+})
+
+test('狀態來源：膠囊、字型、圖層提示欄位；沒有膠囊時為空', () => {
+  const src = repeatStateSource()
+  const mk = pill => {
+    const doc = {
+      querySelectorAll: () => [],
+      querySelector: s => (s === '.l-day' ? pill : null),
+      activeElement: null,
+      scrollingElement: null,
+      documentElement: {},
+      getAnimations: () => [],
+      fonts: { status: 'loaded' },
+    }
+    return JSON.parse(JSON.stringify(vm.runInNewContext(src, { document: doc, getComputedStyle: () => ({ visibility: 'visible', transform: 'none', willChange: 'auto', isolation: 'auto', contain: 'none', overflowY: '' }), window: { devicePixelRatio: 1, innerWidth: 390 } })))
+  }
+  const withPill = mk({ getBoundingClientRect: () => ({ x: 14.5, y: 84.25, width: 97.34, height: 20 }) })
+  assert.deepEqual(withPill.pill, { x: 14.5, y: 84.25, width: 97.34, height: 20 })
+  assert.equal(withPill.dpr, 1)
+  assert.equal(withPill.innerWidth, 390)
+  assert.equal(withPill.fontsStatus, 'loaded')
+  assert.deepEqual(withPill.layerHints, { transform: 'none', willChange: 'auto', isolation: 'auto', contain: 'none' })
+  const none = mk(null)
+  assert.equal(none.pill, null)
+  assert.equal(none.layerHints, null)
+})
+
+test('workflow 輸入：probe 選項含三個新名稱，且與探針清單一致，輸入走環境變數加雙引號', () => {
+  const on = WF.split('\njobs:')[0]
+  const opts = on.match(/probe:[\s\S]*?options:\n((?:\s+- \w+\n)+)/)[1].split('\n').map(l => l.replace(/^\s+- /, '')).filter(Boolean)
+  assert.deepEqual(opts, REPEAT_PROBES)
+  for (const n of ['pillround', 'raf', 'pillraf']) assert.ok(opts.includes(n))
+  assert.ok(WF.includes('PROBE: ${{ inputs.probe }}'))
+  assert.ok(WF.includes('--probe "$PROBE"'))
+  assert.equal(/run:[^\n]*\$\{\{ inputs\.probe/.test(WF), false)
 })
 
 test('差異統計：數量、座標範圍、尺寸不同', () => {

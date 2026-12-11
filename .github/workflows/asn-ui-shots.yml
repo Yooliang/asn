@@ -31,6 +31,9 @@ on:
           - blur
           - noring
           - snap
+          - pillround
+          - raf
+          - pillraf
       include_unstable:
         description: '是否納入被排除的不穩情境'
         required: false

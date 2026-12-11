@@ -1,4 +1,4 @@
-export const REPEAT_PROBES = ['none', 'blur', 'noring', 'snap']
+export const REPEAT_PROBES = ['none', 'blur', 'noring', 'snap', 'pillround', 'raf', 'pillraf']
 export const MAX_REPEAT = 200
 
 export const parseProbeName = v => {
@@ -18,8 +18,34 @@ export const exactScenarios = (list, name) => {
   return hit
 }
 
+const PILL_ROUND_SOURCE = `(() => {
+  const pills = [...document.querySelectorAll('.l-day')].filter(e => e.getClientRects().length > 0)
+  for (const e of pills) {
+    const w = Math.ceil(e.getBoundingClientRect().width)
+    e.style.setProperty('width', w + 'px', 'important')
+  }
+  for (const e of pills) {
+    const cs = getComputedStyle(e)
+    e.style.setProperty('margin-left', Math.round(parseFloat(cs.marginLeft) || 0) + 'px', 'important')
+    e.style.setProperty('margin-right', Math.round(parseFloat(cs.marginRight) || 0) + 'px', 'important')
+  }
+  return true
+})()`
+
+const RAF_SOURCE = `(async () => {
+  const frame = () => new Promise(r => requestAnimationFrame(() => r()))
+  await document.fonts.ready
+  for (let i = 0; i < 3; i++) await frame()
+  await new Promise(r => setTimeout(r, 300))
+  for (let i = 0; i < 2; i++) await frame()
+  return true
+})()`
+
 const PROBE_SOURCES = {
   none: '',
+  pillround: PILL_ROUND_SOURCE,
+  raf: RAF_SOURCE,
+  pillraf: `(async () => { await ${PILL_ROUND_SOURCE}; await ${RAF_SOURCE}; return true })()`,
   blur: `(() => { document.activeElement?.blur?.(); return true })()`,
   noring: `(() => { const st = document.createElement('style'); st.textContent = '*:focus-visible{outline:none !important}'; document.head.appendChild(st); return true })()`,
   snap: `(() => { const p = [...document.querySelectorAll('.chatpane')].find(e => e.getClientRects().length > 0); const m = p && p.querySelector('.msgs'); if (m) m.scrollTop = Math.round(m.scrollTop); const d = document.scrollingElement; if (d) d.scrollTop = Math.round(d.scrollTop); return true })()`,
@@ -49,6 +75,9 @@ export const repeatStateSource = () => `(() => {
   const fr = first ? first.getBoundingClientRect() : null
   const b = f ? f.getBoundingClientRect() : null
   const a = document.activeElement
+  const pl = document.querySelector('.l-day')
+  const pr = pl ? pl.getBoundingClientRect() : null
+  const pcs = pl ? getComputedStyle(pl) : null
   const cls = a && typeof a.className === 'string' && a.className.trim() ? '.' + a.className.trim().split(/\\s+/).join('.') : ''
   return {
     scrollTop: m ? m.scrollTop : null,
@@ -61,6 +90,11 @@ export const repeatStateSource = () => `(() => {
     flashCount: (pane || document).querySelectorAll('.msg.flash').length,
     animations: document.getAnimations().length,
     active: a ? a.tagName.toLowerCase() + cls : null,
+    pill: pr ? { x: pr.x, y: pr.y, width: pr.width, height: pr.height } : null,
+    dpr: window.devicePixelRatio,
+    innerWidth: window.innerWidth,
+    fontsStatus: document.fonts.status,
+    layerHints: pcs ? { transform: pcs.transform, willChange: pcs.willChange, isolation: pcs.isolation, contain: pcs.contain } : null,
   }
 })()`
 
