@@ -378,6 +378,19 @@ export const finalizeEffects = (entries, cats) => sortEntries(markPlatformOnly(s
 
 export const INCOMPLETE_MARK = '分片未齊'
 
+export const parseShardFiles = items => {
+  const shards = [], unreadable = []
+  for (const { file, text, error } of items) {
+    if (error) { unreadable.push({ file, reason: `讀不到這個檔案（${error}）` }); continue }
+    try {
+      const data = JSON.parse(text)
+      if (data === null || typeof data !== 'object' || Array.isArray(data)) throw new Error('內容不是物件')
+      shards.push(data)
+    } catch (e) { unreadable.push({ file, reason: `內容不是正確的 JSON（${e.message}）` }) }
+  }
+  return { shards, unreadable }
+}
+
 export const validateShards = (shards, expectedScenarios) => {
   const total = EFFECT_SHARD_CATS.length
   const labels = shards.map(s => String(s.shard ?? ''))

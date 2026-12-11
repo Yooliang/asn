@@ -3,7 +3,7 @@ import path from 'node:path'
 import { eachFlag, outDirOf } from '../../../../build/lib/cli-flags.mjs'
 import { crlfJson } from '../../../../build/lib/file-out.mjs'
 import { root } from '../../../../build/lib/root.mjs'
-import { INCOMPLETE_MARK, compareMergedShards, effectsReportLines, findSecrets } from './settings-effects-lib.mjs'
+import { INCOMPLETE_MARK, compareMergedShards, effectsReportLines, findSecrets, parseShardFiles } from './settings-effects-lib.mjs'
 import { effectScenarios } from './settings-effects-scope.mjs'
 
 const fatal = m => { console.error(`設定效果紀錄合併無法執行：${m}`); process.exit(2) }
@@ -22,7 +22,12 @@ const rawFilesUnder = dir => fs.existsSync(dir)
 
 const files = rawFilesUnder(path.resolve(opts.inDir))
 console.log(`設定效果紀錄合併：找到 ${files.length} 份分片紀錄`)
-const shards = files.map(f => JSON.parse(fs.readFileSync(f, 'utf8')))
+const readItem = file => { try { return { file, text: fs.readFileSync(file, 'utf8') } } catch (e) { return { file, error: e.message } } }
+const { shards, unreadable } = parseShardFiles(files.map(readItem))
+if (unreadable.length) {
+  console.error(`🔴 ${INCOMPLETE_MARK}，略過跟 golden 的比對（有分片的原始紀錄壞了，不是 golden 的差異）：\n  ${unreadable.map(u => `${u.file}：${u.reason}`).join('\n  ')}`)
+  process.exit(1)
+}
 const GOLDEN = path.join(root, 'test', 'golden', 'settings-effects.json')
 if (!fs.existsSync(GOLDEN)) { console.error(`沒有 golden 檔 ${GOLDEN}`); process.exit(1) }
 const golden = JSON.parse(fs.readFileSync(GOLDEN, 'utf8'))
@@ -33,11 +38,10 @@ if (r.incomplete) {
   process.exit(1)
 }
 const out = outDirOf(opts.out, 'asn-settings-effects-merged')
+const secrets = findSecrets(JSON.stringify(r.latest))
+if (secrets.length) { console.error(`🔴 紀錄裡出現疑似金鑰／真實帳號，不寫出合併結果：\n  ${secrets.join('\n  ')}`); process.exit(1) }
 fs.mkdirSync(out, { recursive: true })
 fs.writeFileSync(path.join(out, 'settings-effects.json'), crlfJson(r.latest))
-
-const secrets = findSecrets(JSON.stringify(r.latest))
-if (secrets.length) console.error(`🔴 紀錄裡出現疑似金鑰／真實帳號：\n  ${secrets.join('\n  ')}`)
 for (const line of effectsReportLines(r.cmp, r.latest.entries.length)) console.log(line)
 console.log(`設定效果紀錄合併：${r.latest.scenarios.length}/${effectScenarios.length} 個情境、結果 ${path.join(out, 'settings-effects.json')}`)
 process.exit(r.ok && !secrets.length ? 0 : 1)

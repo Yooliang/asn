@@ -2,10 +2,11 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
+import os from 'node:os'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { loadWorkflow, needsOf, stepsOf, textOf } from '../helpers/workflow-model.mjs'
-import { EFFECT_SHARD_CATS, INCOMPLETE_MARK, compareMergedShards, finalizeEffects, parseShard, shardArgProblem, shardHasCat, validateShards } from '../smoke/shots/settings-effects-lib.mjs'
+import { EFFECT_SHARD_CATS, INCOMPLETE_MARK, compareMergedShards, finalizeEffects, parseShard, parseShardFiles, shardArgProblem, shardHasCat, validateShards } from '../smoke/shots/settings-effects-lib.mjs'
 import { catOf, deskCats, effectScenarios, phoneCats } from '../smoke/shots/settings-effects-scope.mjs'
 
 const appRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -28,13 +29,16 @@ export const effectsWorkflowProblems = raw => {
   if (count !== TOTAL) p.push(`matrix 份數 ${count} 與分片表的份數 ${TOTAL} 不一致`)
   if (String(shardJob.strategy?.['fail-fast']) !== 'false') p.push('分片 job 要 fail-fast: false')
   for (const [name, job] of [['ui-shots-effects', shardJob], ['ui-shots-effects-merge', mergeJob]]) {
-    if (String(job['continue-on-error']) !== 'true') p.push(`${name} 要 continue-on-error: true`)
+    if (job['continue-on-error'] !== undefined) p.push(`${name} 不准 job 層級 continue-on-error（job 層級放行在 PR 檢查清單上仍是失敗）`)
+    const stepId = name === 'ui-shots-effects' ? 'fx' : 'merge'
+    const gated = stepsOf(job).find(s => s.id === stepId)
+    if (String(gated?.['continue-on-error']) !== 'true') p.push(`${name} 的 ${stepId} 步驟要步驟層級 continue-on-error: true`)
     if (!String(job.if ?? '').includes("needs.changes.outputs.run == 'true'")) p.push(`${name} 要依 changes 輸出決定跑不跑`)
     if (!needsOf(job).includes('changes')) p.push(`${name} 要 needs changes`)
     if (/worktree|base_sha|\/base\b/.test(textOf(job))) p.push(`${name} 不需要基準版`)
   }
   if (!needsOf(mergeJob).includes('ui-shots-effects')) p.push('合併 job 要 needs 分片 job')
-  if (!/^always\(\)/.test(String(mergeJob.if ?? ''))) p.push('合併 job 要 if: always()（分片失敗時仍要回報）')
+  if (String(mergeJob.if ?? '') !== "${{ !cancelled() && needs.changes.outputs.run == 'true' }}") p.push('合併 job 的 if 要是 !cancelled() && changes 輸出為 true（被取消的舊輪次不跑合併，分片失敗仍要回報）')
   const artifact = stepsOf(shardJob).find(s => String(s.uses ?? '').startsWith('actions/upload-artifact'))
   if (artifact?.with?.name !== 'settings-effects-${{ github.run_id }}-${{ matrix.shard }}') p.push('分片成品名要帶 run_id 與分片號')
   if (/settings-effects|ui-settings-effects/.test(textOf(shots))) p.push('ui-shots 不准再含設定項目效果紀錄（免得兩邊各跑一次）')
@@ -174,8 +178,68 @@ test('下載：各片放自己的子目錄，不用 merge-multiple；匯總 job 
   assert.ok(dl, '合併 job 要下載各片')
   assert.notEqual(String(dl.with?.['merge-multiple']), 'true')
   assert.equal(dl.with?.pattern, 'settings-effects-${{ github.run_id }}-*')
-  assert.equal(String(j.if), "always() && needs.changes.outputs.run == 'true'")
+  assert.equal(String(j.if), "${{ !cancelled() && needs.changes.outputs.run == 'true' }}")
   assert.ok(needsOf(j).includes('changes') && needsOf(j).includes('ui-shots-effects'))
+})
+
+const runMerge = shardFiles => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'asn-fx-merge-test-'))
+  const out = path.join(dir, 'out')
+  shardFiles.forEach((text, i) => { const d = path.join(dir, `settings-effects-1-${i + 1}`); fs.mkdirSync(d); fs.writeFileSync(path.join(d, 'settings-effects-raw.json'), text) })
+  const r = spawnSync(process.execPath, ['test/smoke/shots/settings-effects-merge.mjs', '--in', dir, '--out', out], { cwd: appRoot, encoding: 'utf8', timeout: 60000 })
+  const wrote = fs.existsSync(path.join(out, 'settings-effects.json'))
+  fs.rmSync(dir, { recursive: true, force: true })
+  return { ...r, wrote }
+}
+
+test('壞檔：原始檔讀不到、JSON 壞、內容不是物件都算分片未齊，說明是哪一個檔與原因', () => {
+  const r = parseShardFiles([{ file: 'a.json', text: '{"scenarios":[]}' }, { file: 'b.json', text: '{壞掉' }, { file: 'c.json', error: 'ENOENT' }, { file: 'd.json', text: '[1]' }])
+  assert.equal(r.shards.length, 1)
+  assert.deepEqual(r.unreadable.map(u => u.file), ['b.json', 'c.json', 'd.json'])
+  assert.match(r.unreadable[0].reason, /不是正確的 JSON/)
+  assert.match(r.unreadable[1].reason, /讀不到.*ENOENT/)
+})
+
+test('合併腳本：某片 JSON 壞掉不丟例外，印分片未齊與檔案、結束碼 1、不寫出結果', () => {
+  const good = shardsOf(rawEntries()).map(s => JSON.stringify(s))
+  const r = runMerge([good[0], '{壞掉', good[2]])
+  assert.equal(r.status, 1)
+  assert.match(r.stderr, new RegExp(INCOMPLETE_MARK))
+  assert.match(r.stderr, /settings-effects-1-2/)
+  assert.match(r.stderr, /不是正確的 JSON/)
+  assert.doesNotMatch(r.stderr, /at .*\.mjs:\d+/, '不能是未捕捉的例外堆疊')
+  assert.equal(r.wrote, false)
+})
+
+test('合併腳本：合併後出現疑似金鑰先印出並結束碼 1，不寫出結果', () => {
+  const shards = shardsOf(rawEntries())
+  shards[0].entries[0].label = 'someone.real@gmail.com'
+  const r = runMerge(shards.map(s => JSON.stringify(s)))
+  assert.equal(r.status, 1)
+  assert.match(r.stderr, /疑似金鑰／真實帳號/)
+  assert.doesNotMatch(r.stderr + r.stdout, new RegExp(INCOMPLETE_MARK))
+  assert.equal(r.wrote, false)
+  const src = fs.readFileSync(path.join(appRoot, 'test/smoke/shots/settings-effects-merge.mjs'), 'utf8')
+  assert.ok(src.indexOf('findSecrets(JSON.stringify(r.latest))') < src.indexOf('fs.writeFileSync(path.join(out'), '先掃機敏才寫檔')
+})
+
+test('workflow：機敏擋關步驟在上傳之前，且只有成功時才上傳；摘要與擋關的比對字樣跟腳本印的一致', () => {
+  for (const [jobName, upload] of [['ui-shots-effects', 'actions/upload-artifact'], ['ui-shots-effects-merge', 'actions/upload-artifact']]) {
+    const steps = stepsOf(jobs(WF)[jobName])
+    const gate = steps.findIndex(s => s.name === '機敏內容擋關')
+    const up = steps.findIndex(s => String(s.uses ?? '').startsWith(upload))
+    assert.ok(gate >= 0 && up > gate, `${jobName}：機敏擋關要在上傳之前`)
+    assert.equal(steps[up].if, 'success()', `${jobName}：只有成功時才上傳`)
+    assert.match(steps[gate].run, /exit 1/)
+    assert.match(steps[gate].run, /疑似金鑰／真實帳號/)
+    assert.equal(steps[gate].if, 'always()')
+  }
+})
+
+test('merge job：只讀 JSON、不開瀏覽器，依賴鏈不含 node_modules 與 ui/vendor，所以不裝依賴也不產生 vendor', () => {
+  const steps = stepsOf(jobs(WF)['ui-shots-effects-merge'])
+  const text = steps.map(s => String(s.run ?? '')).join('\n')
+  assert.doesNotMatch(text, /npm ci|prep\.mjs/)
 })
 
 test('workflow：設定項目效果紀錄獨立成分片 job＋合併 job，原 ui-shots 不再含，只報告、不進彙總', () => {
@@ -186,9 +250,12 @@ test('workflow 守門自我測試：改壞任一條都要紅（改的是記憶�
   const broken = (from, to) => { assert.ok(WF.includes(from), `找不到要改的段落：${from}`); return effectsWorkflowProblems(WF.replace(from, to)).length }
   assert.ok(broken('shard: [1, 2, 3]', 'shard: [1, 2]') > 0, 'matrix 少一份')
   assert.ok(broken('--shard ${{ matrix.shard }}/3', '--shard ${{ matrix.shard }}/2') > 0, '--shard 總數不一致')
-  assert.ok(broken('    needs: changes\n    if: needs.changes.outputs.run == \'true\'\n    continue-on-error: true\n    runs-on: ubuntu-24.04\n    timeout-minutes: 45\n    strategy:', '    needs: changes\n    if: needs.changes.outputs.run == \'true\'\n    runs-on: ubuntu-24.04\n    timeout-minutes: 45\n    strategy:') > 0, '分片 job 沒有 continue-on-error')
-  assert.ok(broken('    needs: [changes, ui-shots-effects]\n    if: always() && needs.changes.outputs.run == \'true\'\n    continue-on-error: true\n', '    needs: [changes, ui-shots-effects]\n    if: always() && needs.changes.outputs.run == \'true\'\n') > 0, '合併 job 沒有 continue-on-error')
-  assert.ok(broken('if: always() && needs.changes.outputs.run == \'true\'', 'if: needs.changes.outputs.run == \'true\'') > 0, '合併 job 沒有 always()')
+  assert.ok(broken('        id: fx\n        continue-on-error: true\n', '        id: fx\n') > 0, '錄製步驟沒有步驟層級 continue-on-error')
+  assert.ok(broken('    if: needs.changes.outputs.run == \'true\'\n    runs-on: ubuntu-24.04\n    timeout-minutes: 45\n    strategy:\n      fail-fast: false\n      matrix:\n        shard: [1, 2, 3]', '    if: needs.changes.outputs.run == \'true\'\n    continue-on-error: true\n    runs-on: ubuntu-24.04\n    timeout-minutes: 45\n    strategy:\n      fail-fast: false\n      matrix:\n        shard: [1, 2, 3]') > 0, '分片 job 加回 job 層級 continue-on-error')
+  assert.ok(broken('        id: merge\n        continue-on-error: true\n', '        id: merge\n') > 0, '合併步驟沒有步驟層級 continue-on-error')
+  assert.ok(broken("    if: ${{ !cancelled() && needs.changes.outputs.run == 'true' }}\n", "    if: ${{ !cancelled() && needs.changes.outputs.run == 'true' }}\n    continue-on-error: true\n") > 0, '合併 job 加回 job 層級 continue-on-error')
+  assert.ok(broken("if: ${{ !cancelled() && needs.changes.outputs.run == 'true' }}", "if: ${{ always() && needs.changes.outputs.run == 'true' }}") > 0, '合併 job 改回 always()')
+  assert.ok(broken("if: ${{ !cancelled() && needs.changes.outputs.run == 'true' }}", "if: needs.changes.outputs.run == 'true'") > 0, '合併 job 拿掉 !cancelled()')
   assert.ok(broken('needs: [changes, ui-shots-mobile]', 'needs: [changes, ui-shots-mobile, ui-shots-effects]') > 0, '手機彙總 needs 了效果分片')
   assert.ok(broken('name: settings-effects-${{ github.run_id }}-${{ matrix.shard }}', 'name: settings-effects-${{ github.run_id }}') > 0, '成品名沒帶分片號')
   assert.ok(broken('      - name: 報告寫進摘要\n        if: always()\n        shell: bash\n        run: |\n          # 工具自己壞了', '      - name: 設定項目效果紀錄（只報告）\n        id: fx\n        working-directory: new/app\n        shell: bash\n        run: node test/smoke/shots/settings-effects.mjs\n\n      - name: 報告寫進摘要\n        if: always()\n        shell: bash\n        run: |\n          # 工具自己壞了') > 0, '把效果紀錄步驟加回 ui-shots')

@@ -188,7 +188,6 @@ jobs:
     name: 設定項目效果紀錄 ${{ matrix.shard }}/3
     needs: changes
     if: needs.changes.outputs.run == 'true'
-    continue-on-error: true
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
@@ -229,6 +228,7 @@ jobs:
 
       - name: 設定項目效果紀錄（只錄製）
         id: fx
+        continue-on-error: true
         working-directory: new/app
         shell: bash
         run: |
@@ -247,8 +247,18 @@ jobs:
             { echo '```'; tail -n 60 "$RUNNER_TEMP/ui-settings-effects.log"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           fi
 
-      - name: 上傳原始紀錄
+      - name: 機敏內容擋關
         if: always()
+        shell: bash
+        run: |
+          if [ -f "$RUNNER_TEMP/ui-settings-effects.log" ] && grep -q '疑似金鑰／真實帳號' "$RUNNER_TEMP/ui-settings-effects.log"; then
+            echo "> **🔴 機敏內容：第 ${{ matrix.shard }}/3 片的紀錄出現疑似金鑰或真實帳號，已不寫出原始紀錄、不上傳成品。這一步會讓工作紅燈，要查清楚才能放行。**" >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::設定項目效果紀錄第 ${{ matrix.shard }}/3 片出現疑似金鑰或真實帳號，已不上傳成品"
+            exit 1
+          fi
+
+      - name: 上傳原始紀錄
+        if: success()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: settings-effects-${{ github.run_id }}-${{ matrix.shard }}
@@ -259,8 +269,7 @@ jobs:
   ui-shots-effects-merge:
     name: 設定項目效果紀錄（合併比對）
     needs: [changes, ui-shots-effects]
-    if: always() && needs.changes.outputs.run == 'true'
-    continue-on-error: true
+    if: ${{ !cancelled() && needs.changes.outputs.run == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -273,18 +282,6 @@ jobs:
         with:
           node-version: '22'
 
-      - name: 安裝依賴
-        shell: bash
-        run: |
-          set -euo pipefail
-          (cd "$GITHUB_WORKSPACE/new/app" && npm ci --ignore-scripts)
-
-      - name: 產生 ui/vendor
-        shell: bash
-        run: |
-          set -euo pipefail
-          (cd "$GITHUB_WORKSPACE/new/app" && node ../release/prep.mjs)
-
       - name: 下載各片原始紀錄
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
@@ -293,6 +290,7 @@ jobs:
 
       - name: 合併後跟 golden 比對（只報告）
         id: merge
+        continue-on-error: true
         working-directory: new/app
         shell: bash
         run: |
@@ -314,8 +312,18 @@ jobs:
             { echo '```'; tail -n 60 "$RUNNER_TEMP/ui-settings-effects-merge.log"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           fi
 
-      - name: 上傳合併結果
+      - name: 機敏內容擋關
         if: always()
+        shell: bash
+        run: |
+          if [ -f "$RUNNER_TEMP/ui-settings-effects-merge.log" ] && grep -q '疑似金鑰／真實帳號' "$RUNNER_TEMP/ui-settings-effects-merge.log"; then
+            echo "> **🔴 機敏內容：合併後的紀錄出現疑似金鑰或真實帳號，已不寫出合併結果、不上傳成品。這一步會讓工作紅燈，要查清楚才能放行。**" >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::設定項目效果紀錄合併結果出現疑似金鑰或真實帳號，已不上傳成品"
+            exit 1
+          fi
+
+      - name: 上傳合併結果
+        if: success()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: settings-effects-merged-${{ github.run_id }}
