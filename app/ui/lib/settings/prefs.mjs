@@ -34,7 +34,8 @@ export const notifySummary = p => {
 }
 // 一則提示該做什麼：n＝core 發出的 notify（kind、sound、toast、hasFile）。忙碌中不出聲（原行為）。
 // 帶檔案的信用「收到檔案聲音」取代一般通知聲音；登入提示音歸「通知聲音」。
-export function notifyPlan(n, prefs, status) {
+export function notifyPlan(n, prefs, status, { desktop = true } = {}) {
+  if (!desktop) return { sound: null, toast: false }
   const key = n?.sound === 'nudge' ? 'nudge' : (n?.hasFile ? 'file' : 'msg')
   const sound = n?.sound && status !== 'busy' && prefs?.[key] ? (key === 'file' ? 'file' : n.sound) : null
   return { sound, toast: Boolean(n?.toast) && prefs?.toast !== false }

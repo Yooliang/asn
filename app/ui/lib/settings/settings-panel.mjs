@@ -167,7 +167,7 @@ export const SettingsPanel = {
     const profileLayout = panelLayout // 「個人」頁版面（電腦是 split；大頭貼選檔後的裁切流程仍在 pickFile／panel.js，元件只畫畫面）
     const caps = props.phone ? capsAndroid : capsDesktop
     const updateList = props.phone ? PLAY_ITEMS : updateItems(capsDesktop), updateLayout = panelLayout
-    const notifyList = computed(() => (props.phone ? notifyItems({ push: caps.push }) : notifyItems(capsDesktop, { nowPlaying: narrowNowPlayingInNotify(panelLayout.value, { phone: props.phone }) }))), notifyLayout = panelLayout
+    const notifyList = computed(() => (props.phone ? notifyItems({ push: caps.push, vibrate: caps.vibrate }) : notifyItems(capsDesktop, { nowPlaying: narrowNowPlayingInNotify(panelLayout.value, { phone: props.phone }) }))), notifyLayout = panelLayout
     const notifyValues = computed(() => ({ ...props.st.notify, [NOW_PLAYING_KEY]: props.st.nowPlaying?.on === true }))
     const notifyToggle = p => (p?.key === NOW_PLAYING_KEY ? act('now-playing', p.on === true) : act('notify', p))
     const lookList = lookItems(caps, props.phone ? LOOK_CUSTOM.mobile : LOOK_CUSTOM.desktop), lookLayout = panelLayout
