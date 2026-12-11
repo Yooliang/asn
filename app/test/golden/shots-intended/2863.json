@@ -1,0 +1,14 @@
+{
+  "reason": "asn#2863 B2：授權抽屜標題與字改成「授權」，進度格改成一排排滿，手機重新登入抽屜各狀態跟著變",
+  "scenarios": [
+    "m-relogin",
+    "m-relogin-wait",
+    "m-relogin-healthy",
+    "m-relogin-modern",
+    "m-relogin-already",
+    "m-relogin-line",
+    "m-relogin-done",
+    "m-relogin-failed",
+    "m-relogin-noreply"
+  ]
+}
