@@ -11,13 +11,14 @@ import { setHost } from '../../ui/lib/core/host.mjs'
 import { makeMobileLaunchApi } from '../../ui/lib/core/tauri.mjs'
 import { PID, fid } from '../fake-relay.mjs'
 import { mountComponent } from '../helpers/render.mjs'
+import { jsSource } from '../helpers/js-module.mjs'
 
 const NOTE = `・${POLL_FAIL_TEXT}`
 const OPENING = '那台正在開…'
 const SENDING = '正在發送指令…'
 
 // 虛擬時間跑一次：reply(t) 回這個時間點後台那一列（null＝回應裡沒有這一列），丟錯＝查不到
-async function run(reply, { friends = () => [], alive = () => true } = {}) {
+async function run(reply, { friends = () => [], alive = () => true, refresh = async () => {} } = {}) {
   let t = 0, refreshes = 0
   const seen = [], logs = [], busy = []
   const lch = { ...initialLaunch(), phase: 'progress', vphase: 'sending', id: 'l-1' }   // 畫面上那份開窗狀態（剛送出）
@@ -35,7 +36,7 @@ async function run(reply, { friends = () => [], alive = () => true } = {}) {
   try {
     const appeared = await trackLaunch({ id: 'l-1', node: 'H', name: '小文', model: '' }, {
       api: makeMobileLaunchApi(), friends: () => friends(t), launcherOf: () => null,
-      refreshRoster: async () => { refreshes++ }, alive,
+      refreshRoster: async () => { refreshes++; await refresh() }, alive,
       now: () => 1_000_000 + t,
       sleep: async ms => { t += ms; assert.ok(t <= LAUNCH_GIVE_UP_MS + 60_000, '超過上限還在輪詢') },
       onUpdate: v => { Object.assign(lch, v); seen.push([t / 1000, v.text, v.vphase]); busy.push(launchInProgress(lch)) },
@@ -108,6 +109,30 @@ test('#3115 追到上限停下就不算「還在開」（查不到、一直沒�
     assert.equal(launchInProgress(r.lch), false, `${vphase}：再進「開新夥伴」是空白表單`)
     assert.ok(r.busy.length > 1 && r.busy.slice(0, -1).every(Boolean), `${vphase}：追蹤中每一輪都還算在開（含那台已開好、等名單那段）`)
   }
+})
+
+test('#3120 追蹤中途丟例外：一樣標記停下、不給「再試一次」、原文進紀錄', async () => {
+  const r = await run(() => ({ status: 'ok' }), { refresh: async () => { throw new Error('名單壞掉了') } })
+  assert.equal(r.appeared, false)
+  assert.deepEqual(r.end.slice(1), [LOST_TEXT, 'lost'])
+  assert.equal(r.lch.stopped, true)
+  assert.equal(launchInProgress(r.lch), false, '再進「開新夥伴」是空白表單')
+  assert.ok(r.logs.some(l => l.includes('名單壞掉了')), r.logs.join('\n'))
+})
+
+test('#3120 這次追蹤已被換掉才丟例外：不寫畫面', async () => {
+  let on = true
+  const r = await run(() => ({ status: 'ok' }), { alive: () => on, refresh: async () => { on = false; throw new Error('名單壞掉了') } })
+  assert.equal(r.appeared, false)
+  assert.deepEqual(r.seen, [])
+})
+
+test('#3120 開窗初始值是「還沒停」，重開清得掉上一次的；接線把追蹤回報整包寫回', () => {
+  assert.equal(initialLaunch().stopped, false)
+  const lch = { ...initialLaunch(), stopped: true }
+  Object.assign(lch, initialLaunch(), { vphase: 'sending' })
+  assert.equal(lch.stopped, false)
+  assert.match(jsSource('ui/pages/m/m.js'), /onUpdate: v => Object\.assign\(lch, v\), alive: \(\) => lch\.id === t\.id/)
 })
 
 test('#3115 手機進度頁的按鈕與進度條：到上限的兩種收尾沒有「再試一次」、進度條也不轉（拿真的那段樣板掛起來看）', () => {
