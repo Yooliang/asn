@@ -44,6 +44,27 @@ for (const layout of ['split', 'stack']) {
   })
 }
 
+test('#3166 存的登入不完整的帳號，那一列標「登入不完整」', async () => {
+  const incomplete = { W: { ...reports.W, accounts: [
+    { vendor: 'claude', email: 'c@x.test', plan: 'claude_pro', current: false, login_incomplete: true },
+    { vendor: 'claude', email: 'd@x.test', plan: 'claude_pro', current: false },
+  ] } }
+  const m = mountComponent(AsnDeviceDetail, { dev: device('W', { reports: incomplete }) })
+  try {
+    await openAuth(m)
+    const rows = [...sections(m)[0].querySelectorAll('[data-email]')]
+    assert.match(rows[0].textContent, /登入不完整/)
+    assert.doesNotMatch(rows[1].textContent, /登入不完整/)
+  } finally { m.unmount() }
+})
+
+test('#3166 設備列原樣帶著後台回報的能力，沒回報是 null', () => {
+  const caps = { login_phone: true }
+  assert.deepEqual(device('W', { machines: { W: { platform: 'windows', caps } } }).caps, caps)
+  assert.equal(device('W', { machines: { W: { platform: 'windows' } } }).caps, null)
+  assert.equal(device('W').caps, null)
+})
+
 test('#3166 手機與雲端節點沒有「授權」分頁', () => {
   for (const dev of [device('M'), { ...device('W'), cloud: true }]) {
     const m = mountComponent(AsnDeviceDetail, { dev, layout: 'split' })
