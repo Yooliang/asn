@@ -79,6 +79,20 @@ test('#3472 建置出來的示範頁：沒帳號、要重新登入兩種狀態�
   assert.ok(fs.existsSync(path.join(dist, DEMO.url)))
 })
 
+test('#3496 示範頁「還沒有帳號」只清空帳號：辦公室的回報還在（空清單、有回報時間），設備詳情才不會一直讀取', async t => {
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'asn-web-none-'))
+  t.after(() => fs.rmSync(out, { recursive: true, force: true }))
+  const dist = path.join(out, 'dist')
+  await buildPreview({ out: dist, prep: false, names: { renames: [], forbidden: GENERIC_FORBIDDEN }, log: () => {} })
+  const { DEMO } = await import(pathToFileURL(path.join(dist, 'screens.js')).href)
+  const none = DEMO.pages.find(p => p.key === 'accounts').variants.find(v => v.id === 'none').data
+  assert.equal(none.acct_remote_list.by, 'node')
+  const office = none.acct_remote_list.values.Q
+  assert.deepEqual(office.accounts, [])
+  assert.equal(office.asn_online, true)
+  assert.ok(Date.parse(office.reported_at) > 0, '辦公室的回報沒有時間，畫面會當成還沒收到回報')
+})
+
 test('#3472 首頁是示範頁，固定情境目錄在 catalog.html，兩邊的連結互通、舊的 demo.html 不再產出', async t => {
   const out = fs.mkdtempSync(path.join(os.tmpdir(), 'asn-web-home-'))
   t.after(() => fs.rmSync(out, { recursive: true, force: true }))
