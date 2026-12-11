@@ -13,6 +13,7 @@ export function makeHost(raw = globalThis.__TAURI__) {
     hasEvent: Boolean(raw?.event),
     invoke: (cmd, args) => raw.core.invoke(cmd, args),
     listen: (evt, fn) => raw.event.listen(evt, e => fn(e.payload)),
+    listenOwn: (evt, fn) => (raw.webviewWindow ? raw.webviewWindow.getCurrentWebviewWindow() : raw.event).listen(evt, e => fn(e.payload)),
     emit: (evt, payload) => raw.event.emit(evt, payload),
     emitTo: (target, evt, payload) => raw.event.emitTo(target, evt, payload),
     window: raw?.window ? { startResizeDragging: dir => raw.window.getCurrentWindow().startResizeDragging(dir) } : null,

@@ -9,7 +9,7 @@ import { createRustBridge } from './rust-bridge.mjs'
 
 export function createEventHub({ listen = null, emit = null, emitTo = null, events = RUST_EVENTS, log = () => {}, warn = log } = {}) {
   let handlers = new Map()   // 事件名 → 訂閱項陣列（不就地改，換新陣列，扇出到一半有人退訂也安全）
-  const bridge = createRustBridge({ listen, log, warn, dispatch: (evt, arg) => hub.emit(evt, arg) })
+  const bridge = createRustBridge({ listen, log, warn, dispatch: (evt, arg) => hub.emit(evt, arg), own: name => events[name]?.scope === 'window' })
   const hub = {
     // 訂閱；回傳取消函式（可重複呼叫）
     subscribe(evt, fn) {
