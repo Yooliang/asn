@@ -71,10 +71,10 @@ impl PartnerOps {
     /// 等的期間狀態檔變無效（過期、已結束）＝外掛真的沒了（Lost）；到時間還沒回報＝Timeout。
     /// `on_slow` 在等了一小段時間（約 2 秒）還沒回報時呼叫一次（回報「排隊中」用）。結束後一律刪掉控制檔。
     pub(super) fn await_control(&self, sid: &str, pid: u32, id: &str, probe_at: Option<u64>, on_slow: &mut dyn FnMut()) -> Awaited {
-        self.await_control_within(self.env.mod_wait_ms(), sid, pid, id, probe_at, on_slow)
+        self.await_control_within(self.env.mod_wait_ms(), false, sid, pid, id, probe_at, on_slow)
     }
 
-    pub(super) fn await_control_within(&self, wait_ms: u64, sid: &str, pid: u32, id: &str, probe_at: Option<u64>, on_slow: &mut dyn FnMut()) -> Awaited {
+    pub(super) fn await_control_within(&self, wait_ms: u64, keep_on_timeout: bool, sid: &str, pid: u32, id: &str, probe_at: Option<u64>, on_slow: &mut dyn FnMut()) -> Awaited {
         let file = self.dirs.control.join(format!("{sid}.json"));
         let mut res: Option<Awaited> = None;
         let mut polls = 0u32;
@@ -116,7 +116,9 @@ impl PartnerOps {
             false
         });
         // 不論結果都收掉控制檔：之後新視窗的外掛不能再執行一次舊指令
-        let _ = std::fs::remove_file(&file);
+        if !(keep_on_timeout && res.is_none()) {
+            let _ = std::fs::remove_file(&file);
+        }
         res.unwrap_or(Awaited::Timeout)
     }
 
@@ -241,12 +243,16 @@ impl PartnerOps {
 
     pub(crate) fn submit_owner_mail(&self, partner: &PartnerId, sid: &str, mail_id: &str, text: &str, mark: &dyn Fn() -> Result<(), String>) -> SubmitOutcome {
         let keys = [partner.to_string()];
-        if !switch::wait_until(self.env.os(), self.env.mod_wait_ms().min(SUBMIT_CLAIM_WAIT_MS), 500, || self.claim(&keys)) {
-            return SubmitOutcome::Skipped("同一個視窗還有別的外掛操作在排隊".to_string());
+        if !self.claim(&keys) {
+            return SubmitOutcome::Skipped("同一個視窗還有別的外掛操作在做，這封信不等它".to_string());
         }
         let out = self.submit_turn(partner, sid, mail_id, text, mark);
         self.release(&keys);
         out
+    }
+
+    pub(super) fn submit_wait_for(idle: bool, cap_ms: u64) -> u64 {
+        cap_ms.min(if idle { SUBMIT_WAIT_IDLE_MS } else { SUBMIT_WAIT_BUSY_MS })
     }
 
     pub(super) fn submit_turn(&self, partner: &PartnerId, sid: &str, mail_id: &str, text: &str, mark: &dyn Fn() -> Result<(), String>) -> SubmitOutcome {
@@ -261,14 +267,16 @@ impl PartnerOps {
             return SubmitOutcome::Skipped("寫不出控制檔".to_string());
         }
         let pid = self.session_pid(sid).unwrap_or(0);
-        let probe = self.session_pid(sid).and_then(|pid| self.mod_live(sid, pid)).and_then(|l| l.probe_baseline());
-        let wait_ms = self.env.mod_wait_ms().min(SUBMIT_WAIT_MAX_MS);
-        match self.await_control_within(wait_ms, sid, pid, mail_id, probe, &mut || {}) {
+        let live = self.session_pid(sid).and_then(|pid| self.mod_live(sid, pid));
+        let idle = live.as_ref().is_some_and(|l| l.status.get("state").and_then(Value::as_str) == Some("idle"));
+        let probe = live.and_then(|l| l.probe_baseline());
+        let wait_ms = Self::submit_wait_for(idle, self.env.mod_wait_ms());
+        match self.await_control_within(wait_ms, true, sid, pid, mail_id, probe, &mut || {}) {
             Awaited::Got(true, _) => SubmitOutcome::Resolved,
-            Awaited::Got(false, d) if d.contains(SUBMIT_NO_RESEND) => SubmitOutcome::Unsure(d),
+            Awaited::Got(false, d) if d.contains(SUBMIT_NO_RESEND) || d.contains(SUBMIT_REMOVED) => SubmitOutcome::Unsure(d),
             Awaited::Got(false, d) => SubmitOutcome::Refused(if d.is_empty() { "視窗的外掛回報失敗".to_string() } else { d }),
             Awaited::Lost => SubmitOutcome::Unsure("視窗的外掛已經沒有回應".to_string()),
-            Awaited::Timeout => SubmitOutcome::Unsure(format!("等了 {} 外掛還沒回報送出", wait_text(wait_ms))),
+            Awaited::Timeout => SubmitOutcome::Pending(format!("等了 {} 外掛還沒回報送出，先當成已交給外掛，之後再核對", wait_text(wait_ms))),
         }
     }
 

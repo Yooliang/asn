@@ -155,7 +155,7 @@ export function createControl(st: Writer, startedAt?: number) {
       try {
         io.log(`asn 控制檔 ${id} 的送出結果寫不回去：${err instanceof Error ? err.message : String(err)}`)
       } catch {
-        /* 吞掉 */
+        flying.delete(id)
       }
     } finally {
       flying.delete(id)

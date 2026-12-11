@@ -8,7 +8,7 @@ const MAIL: &str = "00000000-0000-0000-0000-000000000001";
 
 fn with_plugin(o: Opt) -> (Rig, PartnerId) {
     let r = rig(o);
-    r.status_file(SID, json!({ "sessionId": SID, "at": NOW - 10, "state": "idle", "plugin": "asn@0.3.19", "turnId": "t1" }));
+    r.status_file(SID, json!({ "sessionId": SID, "at": NOW - 10, "state": "idle", "plugin": "asn@0.3.20", "turnId": "t1" }));
     let me = rig_partners(&r, &[(220, "目標")]).remove(0);
     (r, me)
 }
@@ -71,12 +71,28 @@ fn 外掛回報被引擎丟掉或出錯_是確定沒送_不算待確認() {
 }
 
 #[test]
-fn 一直沒回報_逾時記待確認_不當失敗() {
+fn 一直沒回報_先記成待核對_不當失敗_控制檔留著讓外掛稍後還能讀() {
     let (r, me) = with_plugin(Opt { mod_wait: 0, mod_probe: PROBE_NEVER, ..Opt::default() });
     let (_, mark) = marked();
     let got = r.ops.submit_owner_mail(&me, SID, MAIL, TEXT, &mark);
-    assert!(matches!(&got, SubmitOutcome::Unsure(d) if d.contains("外掛還沒回報送出")), "{got:?}");
-    assert!(!r.control.join("sid-220.json").exists(), "逾時也收掉控制檔");
+    assert!(matches!(&got, SubmitOutcome::Pending(d) if d.contains("外掛還沒回報送出")), "{got:?}");
+    assert!(r.control.join("sid-220.json").exists(), "還沒結案，控制檔不能收掉：外掛可能還沒讀到");
+}
+
+#[test]
+fn 等多久_閒置十秒_忙碌三秒_不超過橋的等待上限() {
+    assert_eq!(PartnerOps::submit_wait_for(true, 600_000), 10_000);
+    assert_eq!(PartnerOps::submit_wait_for(false, 600_000), 3_000);
+    assert_eq!(PartnerOps::submit_wait_for(true, 500), 500);
+}
+
+#[test]
+fn 外掛回報排隊的信被叫回輸入框_當待確認_不退回代送() {
+    let (r, me) = with_plugin(Opt { mod_wait: 5000, mod_probe: PROBE_NEVER, ..Opt::default() });
+    plugin_answers(&r, false, "submit ms=9 wait=false asUser=true next=drop reason=the prompt was removed from the queue before it ran");
+    let (_, mark) = marked();
+    let got = r.ops.submit_owner_mail(&me, SID, MAIL, TEXT, &mark);
+    assert!(matches!(&got, SubmitOutcome::Unsure(d) if d.contains("removed from the queue")), "{got:?}");
 }
 
 #[test]
@@ -120,13 +136,15 @@ fn 先記已嘗試才寫控制檔_記不下就不寫() {
 }
 
 #[test]
-fn 同一位還有別的外掛操作在做_不搶_不寫控制檔() {
-    let (r, me) = with_plugin(Opt { mod_wait: 0, mod_probe: PROBE_NEVER, ..Opt::default() });
+fn 同一位還有別的外掛操作在做_不等_立刻退回_不寫控制檔() {
+    let (r, me) = with_plugin(Opt { mod_wait: 5000, mod_probe: PROBE_NEVER, ..Opt::default() });
     assert!(r.ops.claim(&[me.to_string()]));
     let (n, mark) = marked();
+    let t0 = std::time::Instant::now();
     assert!(matches!(r.ops.submit_owner_mail(&me, SID, MAIL, TEXT, &mark), SubmitOutcome::Skipped(_)));
+    assert!(t0.elapsed() < std::time::Duration::from_secs(1), "搶不到就立刻退回，不在收信路徑上等");
     assert_eq!(n.load(Ordering::SeqCst), 0);
     assert!(!r.control.join("sid-220.json").exists());
     r.ops.release(&[me.to_string()]);
-    assert!(!matches!(r.ops.submit_owner_mail(&me, SID, MAIL, TEXT, &mark), SubmitOutcome::Skipped(_)));
+    assert!(r.ops.claim(&[me.to_string()]));
 }
