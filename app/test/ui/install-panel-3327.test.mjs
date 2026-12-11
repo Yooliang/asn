@@ -126,7 +126,7 @@ test('旗標關（預設）：開終端機失敗留下的訊息、確認階段�
   for (const v of [confirmView, idleMsg]) {
     const m = mountWith(v, { installUi: AGENT_INSTALL_UI })
     assertNoEl(m, '.dv-installbox')
-    assertNoEl(m, '.dv-installmsg')
+    assertNoEl(m, '.dv-installbox .asn-status.k-fail')
     assertNoEl(m, '.dv-confirm')
     m.unmount()
   }
@@ -136,7 +136,7 @@ test('旗標開：只有訊息、確認階段都會畫出安裝區塊', async ()
   const ui = make()
   await ui.ask()
   const withMsg = mountWith({ ...installView(make().state), msg: INSTALL_TEXT.needLogin }, { installUi: true })
-  assert.ok(withMsg.find('.dv-installmsg'))
+  assert.ok(withMsg.find('.dv-installbox .asn-status.k-fail'))
   assert.ok(text(withMsg).includes(INSTALL_TEXT.needLogin))
   withMsg.unmount()
   const confirm = mountWith(installView(ui.state), { installUi: true })

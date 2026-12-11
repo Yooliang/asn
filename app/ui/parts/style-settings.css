@@ -156,7 +156,6 @@
 .dv-confirm p,.dv-prog p{margin:0;line-height:1.5}
 .dv-ibtns{display:flex;flex-wrap:wrap;gap:8px}
 .dv-installbox{display:flex;flex-direction:column;gap:8px}
-.dv-installmsg{color:var(--muted)}
 .dv-prog p.note{color:var(--muted)}
 .dv-vb{display:flex;flex-direction:column;gap:8px;padding:10px 12px}
 .dv-accts{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}

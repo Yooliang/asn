@@ -388,7 +388,7 @@ export const SettingsPanel = {
             <asn-account-action v-if="installPanel.active" :layout="accountLayout" alert-on-fail :stage="installPanel.stage" :ok="installPanel.ok" :title="installPanel.title" :body="installPanel.body" :yes="installPanel.yes" :no="installPanel.no" :text="installPanel.text" :note="installPanel.note" :close="installPanel.close" @yes="act('install-yes')" @no="act('install-no')" @close="act('install-close')"></asn-account-action>
             <span class="dv-ibtns" v-if="installPanel.showCancel"><asn-button @click="act('install-cancel')">{{ installPanel.cancelLabel }}</asn-button></span>
             <span class="dv-ibtns" v-if="installPanel.showTerminal"><asn-button @click="act('install-terminal')">{{ installPanel.terminalLabel }}</asn-button></span>
-            <small class="dv-installmsg" role="status" v-if="installPanel.msg">{{ installPanel.msg }}</small>
+            <asn-status v-if="installPanel.msg" kind="fail" :text="installPanel.msg"></asn-status>
           </div>
           <template v-if="!curDev">
             <!-- 「換新電腦」取代卡片：畫面在共用元件 AsnDeviceReplace（#1763 C7b-1）；選誰、保留、取代的處理仍在樞紐（replace-pick／replace-keep／replace-do） -->
