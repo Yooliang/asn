@@ -11,29 +11,28 @@ import path from 'node:path'
 import { closeTarget, evalValue, makeBrowserSession, sleep } from '../lib/cdp-lib.mjs'
 import { eachFlag, outDirOf, takeDriverFlag } from '../../../../build/lib/cli-flags.mjs'
 import { crlfJson, writeFileDeep } from '../../../../build/lib/file-out.mjs'
-import { SMOKE_NOW, SCENARIOS, findBrowser, probeSource } from '../smoke-lib.mjs'
-import { openReproduciblePage, pagerSettleResult, reloadScenarioPage, scenarioMobile, tableAt } from '../lib/scenario-page.mjs'
-import { GOLDEN_VERSION, MOUNT_QUIET_MAX_MS, MOUNT_QUIET_MS, SETTLE_AFTER_MS, SETTLE_STABLE_MS, buildEntry, compareEffects, describeChange, entryId, findSecrets, fxHelperSource, markPlatformOnly, recorderSource, sortEntries, stripDefaultWrites } from './settings-effects-lib.mjs'
+import { SMOKE_NOW, findBrowser, probeSource } from '../smoke-lib.mjs'
+import { openReproduciblePage, pagerSettleResult, reloadScenarioPage, tableAt } from '../lib/scenario-page.mjs'
+import { GOLDEN_VERSION, MOUNT_QUIET_MAX_MS, MOUNT_QUIET_MS, SETTLE_AFTER_MS, SETTLE_STABLE_MS, buildEntry, compareEffects, effectsReportLines, entryId, findSecrets, finalizeEffects, fxHelperSource, parseShard, recorderSource, shardArgProblem, shardHasCat } from './settings-effects-lib.mjs'
+import { catOf, deskCats, effectScenarios as all, phoneCats, platformOf } from './settings-effects-scope.mjs'
 import { root, uiDir as ui } from '../../../../build/lib/root.mjs'
 
 const GOLDEN = path.join(root, 'test', 'golden', 'settings-effects.json')
 const fatal = m => { console.error(`設定效果紀錄無法執行：${m}`); process.exit(2) }
 
-const opts = { only: [], out: '', timeoutMs: 15000, browser: '' }
+const opts = { only: [], out: '', timeoutMs: 15000, browser: '', shard: '' }
 eachFlag(process.argv.slice(2), (a, val, raw) => {
+  if (a === '--shard') { opts.shard = val() ?? ''; return }
   if (!takeDriverFlag(opts, a, val)) fatal(`不認得的參數：${raw}`)
 })
 const UPDATE = process.env.ASN_GOLDEN_UPDATE === '1'
 if (UPDATE && opts.only.length) fatal('重錄 golden 不能搭配 --only（只能全量）')
+const shardProblem = shardArgProblem({ shard: opts.shard, update: UPDATE, only: opts.only })
+if (shardProblem) fatal(shardProblem)
+const shard = opts.shard ? parseShard(opts.shard) : null
 
-// 情境：設定頁基準情境（zSetPage）裡「有資料、復古外觀」那一組：電腦每一類、手機每一類
-const all = SCENARIOS.filter(s => /^(list|m)-set-[a-z]+-aero$/.test(s.name))
-const scenarios = all.filter(s => !opts.only.length || opts.only.some(f => s.name.includes(f)))
+const scenarios = all.filter(s => (!opts.only.length || opts.only.some(f => s.name.includes(f))) && (!shard || shardHasCat(shard, catOf(s))))
 if (!scenarios.length) fatal('沒有符合的情境')
-const platformOf = s => (scenarioMobile(s) ? 'phone' : 'desk')
-const catOf = s => s.probe.key
-const deskCats = all.filter(s => platformOf(s) === 'desk').map(catOf)
-const phoneCats = all.filter(s => platformOf(s) === 'phone').map(catOf)
 
 let browserPath
 try { browserPath = findBrowser({ explicit: opts.browser }) } catch (e) { console.log(`設定效果紀錄已略過（工具沒有跑，不是「沒有差異」）：${e.message}`); console.log(`::warning::設定效果紀錄沒有跑：${e.message}`); process.exit(3) }
@@ -118,11 +117,23 @@ async function recordAll(cdp, [base]) {
 }
 await session.run({ browserPath, tmpPrefix: 'asn-fx-', fatal, launch: { fixedScale: true }, body: recordAll, onError: e => failed.push(`整體：${e.message}`) })
 
+const NOTE = '設定項目效果紀錄（#1763 T4）。每筆＝一個控制項真的操作一次後：假 Tauri 收到的指令、設定檔 me 的欄位差異、localStorage 差異。在舊程式上錄，搬完用同一份驗收。重錄：ASN_GOLDEN_UPDATE=1 node test/smoke/shots/settings-effects.mjs'
+if (shard) {
+  const rawText = JSON.stringify({ version: GOLDEN_VERSION, note: NOTE, shard: opts.shard, deskCats, phoneCats, scenarios: scenarios.map(s => s.name), failed, entries }, null, 1)
+  const rawSecrets = findSecrets(rawText)
+  if (rawSecrets.length) { console.error(`🔴 紀錄裡出現疑似金鑰／真實帳號，不寫出成品：\n  ${rawSecrets.join('\n  ')}`); process.exit(1) }
+  fs.mkdirSync(out, { recursive: true })
+  const rawFile = path.join(out, 'settings-effects-raw.json')
+  fs.writeFileSync(rawFile, rawText)
+  console.log(`設定效果紀錄（分片 ${opts.shard}）：${scenarios.length - failed.length}/${scenarios.length} 個情境、原始控制項 ${entries.length} 個、耗時 ${Math.round((Date.now() - t0) / 1000)} 秒、結果 ${rawFile}（比對由合併步驟做）`)
+  if (failed.length) { console.error(`🔴 有情境沒跑完（不能當成沒有差異）：\n  ${failed.join('\n  ')}`); process.exit(1) }
+  process.exit(0)
+}
 const latest = {
   version: GOLDEN_VERSION,
-  note: '設定項目效果紀錄（#1763 T4）。每筆＝一個控制項真的操作一次後：假 Tauri 收到的指令、設定檔 me 的欄位差異、localStorage 差異。在舊程式上錄，搬完用同一份驗收。重錄：ASN_GOLDEN_UPDATE=1 node test/smoke/shots/settings-effects.mjs',
+  note: NOTE,
   scenarios: scenarios.map(s => s.name),
-  entries: sortEntries(markPlatformOnly(stripDefaultWrites(entries), { deskCats, phoneCats })),
+  entries: finalizeEffects(entries, { deskCats, phoneCats }),
 }
 fs.mkdirSync(out, { recursive: true })
 fs.writeFileSync(path.join(out, 'settings-effects.json'), JSON.stringify(latest, null, 1))
@@ -143,7 +154,5 @@ const part = opts.only.length ? { ...golden, entries: golden.entries.filter(e =>
 // 只跑部分情境時，另一個平台沒有一起量，「平台專屬」標記算不出來：沿用 golden 的標記，只比其他欄位
 const gMark = new Map(golden.entries.map(e => [entryId(e), e.platformOnly]))
 const cmp = compareEffects(part, opts.only.length ? { ...latest, entries: latest.entries.map(e => ({ ...e, platformOnly: gMark.has(entryId(e)) ? gMark.get(entryId(e)) : e.platformOnly })) } : latest)
-for (const [title, list] of [['🔴 golden 有、這次沒有的項目', cmp.missing], ['🔴 golden 沒有、這次多出的項目', cmp.extra]]) if (list.length) console.log(`${title}（${list.length}）\n${list.slice(0, 40).map(x => '  ' + x).join('\n')}`)
-if (cmp.changed.length) console.log(`🔴 效果不同（${cmp.changed.length}）\n${cmp.changed.slice(0, 40).map(c => '  ' + describeChange(c)).join('\n')}`)
-console.log(cmp.ok ? `設定效果紀錄：與 golden 一致（${latest.entries.length} 筆）` : '設定效果紀錄：與 golden 不一致')
+for (const line of effectsReportLines(cmp, latest.entries.length)) console.log(line)
 process.exit(cmp.ok ? 0 : 1)
