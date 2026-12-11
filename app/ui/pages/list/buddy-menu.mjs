@@ -3,8 +3,8 @@
 import { plain } from '../../lib/chat/text.mjs'
 import { showResult } from '../../lib/core/ui-kit.mjs'
 import { closeUnlessBusy } from '../../lib/core/dialog.mjs'
-import { transport } from '../../lib/core/tauri.mjs'
-import { launchApi, localTermApi, opsApi } from './ops-transport.mjs'
+import { authApi, transport } from '../../lib/core/tauri.mjs'
+import { launchApi, localTermApi, opsApi, partnerConsoleApi, partnerNoticeApi } from './ops-transport.mjs'
 import { resolvePending } from '../../lib/partner/partner.mjs'
 import { loadEnvNotice } from '../../lib/notice/env-notice.mjs'
 import {
@@ -69,7 +69,7 @@ let opsCtxAt = 0
 export async function refreshOpsCtx() {
   if (Date.now() - opsCtxAt < 15000) return
   opsCtxAt = Date.now()
-  const ctx = await loadOpsContext({ authStatus: () => transport.authStatus(), launchers: ids => launchApi.launchers(ids) })
+  const ctx = await loadOpsContext({ authStatus: () => authApi.status(), launchers: ids => launchApi.launchers(ids) })
   Object.assign(opsCtx, ctx)
   if (ctx.signedIn === null || !ctx.loaded) opsCtxAt = 0   // 查詢失敗不要擋住下一次重查
 }
@@ -222,7 +222,7 @@ export async function openBuddyMenu(c, e) {
   if (why) { buddyConsole.state = 'none'; buddyConsole.reason = why; return }   // 查之前就知道不能用：把原因寫在項目下面
   buddyConsole.state = 'checking'
   buddyConsole.reason = ''
-  const q = await withTimeout(transport.partnerConsoleQuery(consoleReq(c, eng)), CONSOLE_QUERY_TIMEOUT_MS)
+  const q = await withTimeout(partnerConsoleApi?.partnerConsoleQuery(consoleReq(c, eng)), CONSOLE_QUERY_TIMEOUT_MS)
   if (buddyMenuFriend.value !== c) return   // 使用者已經關掉或換開別人的選單
   if (q?.can_toggle ?? q?.canToggle) {
     buddyConsole.state = 'toggle'
@@ -239,7 +239,7 @@ export async function toggleBuddyConsole() {
   const eng = c.engine || engineForProfile(c.launchProfile || 'claude')
   const nextVis = !buddyConsole.visible
   try {
-    const r = await transport.partnerConsoleSet({ ...consoleReq(c, eng), visible: nextVis })
+    const r = await partnerConsoleApi?.partnerConsoleSet({ ...consoleReq(c, eng), visible: nextVis })
     if (r?.ok) buddyConsole.visible = Boolean(r.visible)
     else if (r?.notify && r.reason) showLaunchNotice({ title: '開不了終端畫面', body: String(r.reason) })   // 共用終端服務的畫面開不起來（桌面沒人登入…）：夥伴照常在背景跑
   } catch (e) { console.info('[ASN] 主控台切換', e.message) }
@@ -271,13 +271,13 @@ async function pollLaunchResults() {
     p.trustRestored = true   // 每一列只查一次；#884：逾時只是候選，後端讀畫面的監看說這位在信任框（trust）才切前台
     void (async () => {
       let watching = false   // 讀畫面這次實際有沒有在跑（不看設定頁的值：非 Windows 沒設環境變數時，設定頁開著也沒在讀）
-      try { watching = (await transport.partnerNoticesActive()) === true } catch { /* 查不到當成沒在跑，照舊切前台 */ }
+      try { watching = (await partnerNoticeApi?.partnerNoticesActive()) === true } catch { /* 查不到當成沒在跑，照舊切前台 */ }
       let alerts = []   // 讀畫面監看目前的判斷結果（名字＋代號）
-      if (watching) { try { alerts = await transport.partnerNotices() } catch { /* 查不到就不切前台 */ } }
+      if (watching) { try { alerts = await partnerNoticeApi?.partnerNotices() ?? [] } catch { /* 查不到就不切前台 */ } }
       if (!shouldRestoreForeground({ watching, alerts, name: p.agent })) { console.info('[ASN] 背景啟動逾時但後端沒看到信任框，不切前台', p.agent); return }
       if (!watching) console.info('[ASN] 讀畫面這次沒在跑，照舊切前台', p.agent)
       const eng = engineForProfile(p.launchProfile || 'claude')
-      await transport.partnerConsoleSet({ engine: eng, name: p.agent, launching: true, visible: true })   // 剛開、名單上還沒有夥伴代號：照開窗時打的名字找
+      await partnerConsoleApi?.partnerConsoleSet({ engine: eng, name: p.agent, launching: true, visible: true })   // 剛開、名單上還沒有夥伴代號：照開窗時打的名字找
       console.info('[ASN] 背景啟動卡在「信任此資料夾」，已改為前台顯示，請到 ASN 打開這個夥伴的終端自己選')
       showLaunchNotice(backgroundRestoreNoticeText(p.agent))
     })().catch(() => {})
