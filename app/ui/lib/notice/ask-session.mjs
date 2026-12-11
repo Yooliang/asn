@@ -14,6 +14,7 @@ import {
 } from './perm-ask.mjs'
 import { QUIET_MS as PQ_QUIET_MS, askFor as pqAskFor, barFor as pqBarFor, recordText as pqRecord, waitsChoice } from './ask-box.mjs'
 import { createHold } from './hold-press.mjs'
+import { vibratePhone } from '../mobile/mobile.mjs'
 
 /**
  * 建立一頁的詢問狀態。呼叫端在 setup 裡建一次。
@@ -116,7 +117,7 @@ export function createAskSession({ api, chat: pqChat, friends, deviceName: pqDev
   const permOpts = computed(() => pqOptionsView(pq.cur))
   const permRisk = computed(() => pqRiskView(pq.cur))
   const permTrunc = computed(() => pqTruncNote(pq.cur))
-  const permHold = createHold({ onDone: n => { void decidePermReq(n) }, vibrate: ms => { if (navigator.userActivation?.hasBeenActive !== false) navigator.vibrate?.(ms) }, state: reactive({ key: null }) })   // 沒真的點過畫面時瀏覽器不准震，也不要叫
+  const permHold = createHold({ onDone: n => { void decidePermReq(n) }, vibrate: ms => { if (navigator.userActivation?.hasBeenActive !== false) vibratePhone(null, ms) }, state: reactive({ key: null }) })   // 沒真的點過畫面時瀏覽器不准震，也不要叫
   watch(() => [pq.cur?.id, pq.busy, pq.waiting], () => permHold.cancel())
   // 按住到一半 App 被切走、失去焦點：取消（不能在背景按滿送出；審查要求）
   screen.onBlur(() => permHold.cancel())

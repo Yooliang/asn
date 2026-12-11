@@ -13,7 +13,7 @@ import { READ_VISIBLE_POLL_MS } from '../../lib/chat/read-sync.mjs'
 import { canStart, errorText, phaseText } from '../../lib/account/login.mjs'
 import {
   BANNER_MS, DEFAULT_PREFS, tabNav, UPDATE_CHECK_MS, afterBind, androidBridge, initialNav,
-  normalizePrefs, notifyPlan, openDownloadsOnPhone, savePhotoOnPhone, PULL_TEXT, lastWords
+  normalizePrefs, notifyPlan, openDownloadsOnPhone, savePhotoOnPhone, PULL_TEXT, lastWords, vibratePhone
 } from '../../lib/mobile/mobile.mjs'
 import { sharePhoto } from '../../lib/photo/photo-inline.mjs'
 import { showResult } from '../../lib/core/ui-kit.mjs'
@@ -245,7 +245,7 @@ watch([me, prefs, devPrefs, ownerName, lastChat, () => nav.tab, () => nav.chat],
       const ap = autoSpeakPlan(n, { cfg: prefs.voice, foreground: document.visibilityState === 'visible', calling: callOn.value })
       if (ap.ok) speaker.speakAuto(`auto:${n.friend?.id}:${n.at}`, n.line)
     }
-    if (plan.vibrate) { if (bridge) bridge.vibrate(plan.vibrate); else navigator.vibrate?.(plan.vibrate) }
+    vibratePhone(bridge, plan.vibrate)
     if (plan.shake) { shake.value = true; setTimeout(() => { shake.value = false }, 700) }
     if (plan.banner) { banner.value = plan.banner; clearTimeout(bannerTimer); bannerTimer = setTimeout(() => { banner.value = null }, plan.banner.ms ?? BANNER_MS) }
   })
