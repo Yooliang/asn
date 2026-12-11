@@ -18,6 +18,7 @@ import {
 import { sharePhoto } from '../../lib/photo/photo-inline.mjs'
 import { showResult } from '../../lib/core/ui-kit.mjs'
 import { createPushSync } from '../../lib/mobile/mobile-push.mjs'
+import { startForegroundReport } from '../../lib/mobile/foreground-report.mjs'
 import { createPhoneSaved } from '../../lib/mobile/mobile-saved.mjs'
 import { autoSpeakPlan, createMobileSpeaker } from '../../lib/mobile/mobile-speak.mjs'
 import { startCallPoll } from '../../lib/call/call-poll.mjs'
@@ -50,7 +51,6 @@ import { buildLocalNotices, createLocalNoticeStore } from '../../lib/notice/noti
 const { createApp, reactive, ref, computed, watch } = Vue
 let fgListener = null   // 版本紀錄的重讀（#1501）掛在這裡：外殼的前景事件與 visibilitychange 都會走到 tellFg，不另掛一套監聽
 export function setFgListener(v) { fgListener = v }
-const FG_RENEW_MS = 30_000   // 前景續命間隔（#1281）；Rust 端前景告知 90 秒過期（FG_TTL_MS）
 // 手機的 [ASN] 記錄也寫進 App 自己資料夾的 ui.log（#2129 ①，規則同電腦版）；越早裝越好，啟動過程的失敗也記得到
 installUiLog({ source: 'mobile' })
 export const CONN_LABEL = { connecting: '連線中…', on: '已連線', off: '連線中斷，重試中' }
@@ -223,10 +223,7 @@ watch([me, prefs, devPrefs, ownerName, lastChat, () => nav.tab, () => nav.chat],
   // 再用 visibilitychange 補強；啟動時也告知一次目前狀態（推播喚醒時 Rust 預設在背景）。
   // 前景時每 30 秒再告知一次（續命）：Rust 的前景告知 90 秒就過期，背景時網頁計時器被凍住不會續命，所以「進背景」的告知就算遺失也只會多撐一下
   const tellFg = fg => { void mobileStateApi.foreground(fg).catch(() => { /* 出口的 invoke 已記一行並去重，這裡不再多記，避免洗記錄 */ }); try { fgListener?.(fg === true) } catch {}; if (fg === true) void reloginWatch.onForeground() }   // 回到前景也查一次登入狀態（#1764）
-  window.__asnFgEvent = tellFg
-  document.addEventListener('visibilitychange', () => tellFg(document.visibilityState === 'visible'))
-  tellFg(document.visibilityState === 'visible')
-  setInterval(() => { if (document.visibilityState === 'visible') tellFg(true) }, FG_RENEW_MS)
+  startForegroundReport(tellFg)
   void reloginWatch.start()
 
   core = new AsnCore({
