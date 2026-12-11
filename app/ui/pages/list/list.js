@@ -55,6 +55,7 @@ import {
 } from '../../lib/core/tauri.mjs'
 import { useNarrowSettings } from '../../lib/roster/narrow-settings-view.mjs'
 import { AsnAcctTabs, AsnSettingHome } from '../../parts/setting-home.mjs'
+import { AsnPageHead } from '../../parts/page-head.mjs'
 import { AsnGuidePage } from '../../parts/guide-page.mjs'
 import { RosterFailBar } from '../../lib/roster/roster-fail-bar.mjs'
 import { SysAlertBar } from '../../lib/notice/sys-alert-bar.mjs'
@@ -416,7 +417,7 @@ const app = createApp({
       fourth: narrowFourth, st: narrowFourthSt, setSt: narrowSetSt, summary: catSub, apply: applySetting,
       wakeDevices: () => void replacePace.wake(), updateWaiting: () => upd.phase !== 'idle' && !!upd.info, phone: isPhone,
     }))
-    const narrowDevice = useNarrowDevice({ panel: computed(() => narrowSet.panel), deviceTree, openChat })
+    const narrowDevice = useNarrowDevice({ panel: computed(() => narrowSet.panel), viewing: fourthViewing, deviceTree, openChat })
     watch(() => narrowSet.panel?.catKey, k => { if (k) settingShown(k) })
     const pushSettings = () => { if (ui.mode === 'split') emit('asn:settings', settingsState.value) }
     watch(settingsState, pushSettings, { deep: true })
@@ -497,6 +498,7 @@ app.component('settings-panel', SettingsPanel)
 app.component('asn-setting-home', AsnSettingHome)
 app.component('asn-guide-page', AsnGuidePage)
 app.component('asn-acct-tabs', AsnAcctTabs)
+app.component('asn-page-head', AsnPageHead)
 app.component('relogin-bar', ReloginBar)
 app.component('partner-sync-bar', PartnerSyncBar)   // 夥伴資料同步不上的橫幅（#2559）
 app.component('asn-notice-list', AsnNoticeList)   // 通知分頁最上面的本機通知（舊內建通道夥伴、還沒更新的電腦上的夥伴）

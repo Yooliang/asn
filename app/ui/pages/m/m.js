@@ -80,6 +80,7 @@ import { AsnDeviceDetail, AsnDeviceReplace } from '../../parts/device-detail.mjs
 import { AsnPeerBlocked, AsnPeerFingerprint } from '../../parts/known-peers.mjs'
 import { GUIDE_ENTRY_LABEL, GUIDE_ENTRY_SUB } from '../../lib/mobile/mobile-guides.mjs'
 import { AsnAcctTabs, AsnSettingHome } from '../../parts/setting-home.mjs'
+import { AsnPageHead } from '../../parts/page-head.mjs'
 import { AsnGuidePage } from '../../parts/guide-page.mjs'
 import { PAGE_TAB, LEAVE_ASK_TEXT } from '../../lib/mobile/mobile-fourth.mjs'
 import { profileAccountText, profileFieldsState } from '../../lib/settings/profile-fields.mjs'
@@ -334,6 +335,7 @@ app.component('line-icon', LineIcon)
 app.component('asn-setting-home', AsnSettingHome)
 app.component('asn-guide-page', AsnGuidePage)
 app.component('asn-acct-tabs', AsnAcctTabs)
+app.component('asn-page-head', AsnPageHead)
 app.component('asn-ask-box', AsnAskBox)
 app.component('asn-wait-hand', AsnWaitHand)   // 名單那一列右側的手（#3090）
 app.component('fp-mark', FpMark)

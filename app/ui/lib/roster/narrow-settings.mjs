@@ -36,6 +36,8 @@ export function narrowPageTitle(raw, ctx = {}) {
   return isNarrowOnly(page, ctx) ? catByKey(page.cat)?.title ?? '' : pageTitle(page)
 }
 
+export const narrowDeviceOnScreen = (viewing, panel) => Boolean(viewing) && panel?.catKey === 'devices' && Boolean(panel?.dev)
+
 export function narrowPageHead(raw, ctx = {}) {
   const page = narrowNormalizePage(raw, ctx)
   const cur = page?.kind === 'acct' && page.node ? ctx.devices?.find(d => d.key === page.node) : null

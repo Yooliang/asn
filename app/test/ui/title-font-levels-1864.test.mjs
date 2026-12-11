@@ -66,8 +66,10 @@ test('#1864 手機設備細部頁：標題列直接是「設備名＋狀態」�
   assert.deepEqual(acctHeadView('accounts', null), { title: '帳號', tags: [] })
 
   const html = read('ui/pages/m/m.html').replace(/<!--[\s\S]*?-->/g, '')
-  assert.match(html, /\{\{ acctHead\.title \}\}/)
-  assert.match(html, /v-for="t in acctHead\.tags"/)
+  assert.match(html, /<asn-page-head :head="acctHead"><\/asn-page-head>/)
+  const pageHead = read('ui/parts/page-head.mjs')
+  assert.match(pageHead, /\{\{ head\.title \}\}/)
+  assert.match(pageHead, /v-for="t in head\.tags"/)
   assert.ok(!html.includes('m-dv-name') && !html.includes('m-dv-dh'), '頁內的第二個設備名（h3）與標籤列已拿掉')
   assert.ok(!html.includes('這支手機</span>'))
   assert.match(jsSource('ui/pages/m/m.js'), /acctHeadView\(acctSw\.tab, acctCur\.value, DEVICE_TEXT\.hiddenTag\)/)

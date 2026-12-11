@@ -41,6 +41,9 @@ export default {
     { op: 'match', pat: /<asn-button state="danger" v-if="!askRemove" :disabled="!curCanRemove" @click="\$emit\('remove-ask'\)">/, why: '危險鈕：永久移除用共用按鈕的危險狀態', from: 'device-tabs.test.mjs:101', lf: true },
     { op: 'match', pat: /const curCanRemove = computed\(\(\) => canRemoveRow\(props\.dev\)\)/, why: '危險鈕：永久移除用共用按鈕的危險狀態', from: 'device-tabs.test.mjs:102', lf: true },
   ],
+  'app/ui/parts/page-head.mjs': [
+    { op: 'match', pat: /v-for="t in head\.tags"/, why: '#1707 同一份資料，手機和電腦的種類標籤都是「雲端」（同一個判斷函式，手機詳情頁頭也讀它）', from: 'device-cloud-1707.test.mjs:50', msg: '頁頭元件畫的是 acctHeadView 的標籤，手機與電腦窄版共用（#3494）' },
+  ],
   'app/ui/parts/device-desk.mjs': [
     { op: 'match', pat: /<template v-if="dev\.phone \|\| known\.loginOk">\s*<label class="chk"><input type="checkbox" :checked="known\.loginOk"/, why: '「允許替這台登入」：是手機、或已經勾過（不論是不是手機）都要顯示，勾過的一定取消得掉', from: 'device-known.test.mjs:33' },
     { op: 'match', pat: /act\('known-login-ok', \{ node: known\.id, on: \$event\.target\.checked \}\); \$event\.target\.checked = known\.loginOk"/, why: '詳情的勾選框：送出後把勾選狀態還原成目前的值（按「先不要」不殘留打勾，#1367）', from: 'device-known.test.mjs:74' },

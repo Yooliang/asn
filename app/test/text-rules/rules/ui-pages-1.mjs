@@ -270,7 +270,7 @@ export default {
     { op: 'match', pat: /v-for="grp in topGroups"/, why: '接線：手機版釘選存 mobilePrefs、最上面多一組「釘選」、三種列都能長按、選單沿用 opsRows', from: 'chat-pins.test.mjs:254' },
     { op: 'match', pat: /v-if="opsTargetId"[^>]*@click="pickPin"/, why: '接線：手機版釘選存 mobilePrefs、最上面多一組「釘選」、三種列都能長按、選單沿用 opsRows', from: 'chat-pins.test.mjs:255' },
     { op: 'match', pat: /:pinned="isChatPinned\(c\.id\)"/, why: '接線：手機版釘選存 mobilePrefs、最上面多一組「釘選」、三種列都能長按、選單沿用 opsRows', from: 'chat-pins.test.mjs:256' },
-    { op: 'match', pat: /v-for="t in acctHead\.tags"/, why: '#1707 同一份資料，手機和電腦的種類標籤都是「雲端」（同一個判斷函式，手機詳情頁頭也讀它）', from: 'device-cloud-1707.test.mjs:50', msg: '手機標題列畫的是 acctHeadView 的標籤' },
+    { op: 'match', pat: /<asn-page-head :head="acctHead"><\/asn-page-head>/, why: '#1707 同一份資料，手機和電腦的種類標籤都是「雲端」（同一個判斷函式，手機詳情頁頭也讀它）', from: 'device-cloud-1707.test.mjs:50', msg: '手機標題列畫的是 acctHeadView 的標題與標籤，由共用的頁頭元件畫（#3494）' },
     { op: 'notMatch', pat: /\{\{ acctCur\.kind \}\}/, why: '#1707 同一份資料，手機和電腦的種類標籤都是「雲端」（同一個判斷函式，手機詳情頁頭也讀它）', from: 'device-cloud-1707.test.mjs:51' },
     { op: 'match', pat: /<asn-peer-blocked v-if="curKnown && curKnown\.blocked" :layout="peerBlockedLayout"/, why: '手機：被擋下才出提示與「重新認這台」（原位確認，確認才走原本的忘記）；沒有常駐的「忘記這台」', from: 'device-detail-1860c.test.mjs:149', lf: true },
     { op: 'match', pat: /@ask="reacceptAsk\(curKnown\.node\)" @no="reacceptNo" @yes="reacceptYes">/, why: '手機：被擋下才出提示與「重新認這台」（原位確認，確認才走原本的忘記）；沒有常駐的「忘記這台」', from: 'device-detail-1860c.test.mjs:151', lf: true },

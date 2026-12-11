@@ -36,6 +36,7 @@ export const AsnDeviceDetail = {
     asnUpdate: { type: Object, default: null },                                // 版本下面那一行與「更新」鈕（殼算，見 lib/update/device-update.mjs）；null＝只寫版本
     avatarOf: { type: Function, default: null },                               // 夥伴列的頭像網址（殼給：一位夥伴 → 網址）；沒給就畫預設頭像
     pane: { type: String, default: '' },
+    extraTabs: { type: Boolean, default: false },
     askRemove: { type: Boolean, default: false },                              // 電腦：永久移除的二次確認正在顯示
     renaming: { type: Boolean, default: false },                               // 改名輸入框正在顯示
     nameModel: { type: String, default: '' },                                  // 改名輸入框的字（v-model:name-model）
@@ -118,10 +119,11 @@ export const AsnDeviceDetail = {
     </section>
     <section class="m-dv-node" v-else role="region" :aria-label="dev.label">
       <slot name="block"><slot name="before"></slot></slot>
-      <asn-device-tabs v-if="authShown || $slots.tabs" :pane="current" :auth="authShown" @pick="pick"><slot name="tabs"></slot></asn-device-tabs>
+      <asn-device-tabs v-if="authShown || extraTabs" :pane="current" :auth="authShown" @pick="pick"><slot name="tabs"></slot></asn-device-tabs>
       <slot name="tasks"></slot>
       <asn-device-auth v-if="current === 'auth'" :dev="dev"><template #auth-row="p"><slot name="auth-row" v-bind="p"></slot></template><template #auth-new="p"><slot name="auth-new" v-bind="p"></slot></template></asn-device-auth>
       <div class="m-dv-info" v-else-if="current === 'info'">
+        <small class="m-err" v-if="knownSt && renameFail" role="alert">{{ renameFail }}</small>
         <device-identity :identity="dev.identity" :mark="{ platform: dev.platform, cloud: dev.cloud, kind: dev.kindLabel || dev.kind }" :first-seen-ms="!dev.self && known ? known.firstSeenMs : 0" :note="dev.reportNote ? dev.reportNote.text : ''" :busy="Boolean(dev.reportNote && dev.reportNote.busy)"></device-identity>
         <div v-if="asnShown">
           <h4 class="m-dv-sech">{{ DEVICE_DETAIL_TEXT.asn }}</h4>
@@ -164,6 +166,7 @@ export const AsnDeviceDetail = {
             <button type="button" class="m-dv-refresh m-dv-danger" v-if="!dev.self" :disabled="!curCanRemove" @click="$emit('remove-ask')">{{ DEVICE_TEXT.remove }}</button>
             <asn-help v-if="!dev.self && !curCanRemove" :key="dev.key" :text="ACTION_TEXT.removeAfterOffline"></asn-help>
           </div>
+          <asn-confirm v-if="askRemove" danger :text="DEVICE_TEXT.confirmRemove(dev.identity.title)" :yes="DEVICE_TEXT.removeYes" :no="DEVICE_TEXT.cancel" @yes="$emit('remove-yes')" @no="$emit('remove-no')"></asn-confirm>
           <p class="m-err" v-if="error && !(fingerShown && !known && error === knownError)" role="alert">{{ error }}</p>
         </div>
       </div>
