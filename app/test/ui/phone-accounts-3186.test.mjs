@@ -47,22 +47,23 @@ test('#3186 手機那張對照表的指令都註冊在手機版', () => {
   for (const name of Object.values(PHONE_ACCOUNT_CMDS)) assert.ok(lib.includes(`android::${name}`), name)
 })
 
-test('#3186 清單頁在手機上傳手機那張指令表', () => {
-  assert.ok(jsSource('ui/pages/list/use-devices-voice.mjs').includes('...(isPhone ? { api: makeAccountsApi(invoke, PHONE_ACCOUNT_CMDS) } : {}),'))
+test('#3186 清單頁在手機上傳手機那張指令表，同一行宣告只有 Claude 可切，並交給設定頁', () => {
+  assert.ok(jsSource('ui/pages/list/use-devices-voice.mjs').includes("...(isPhone ? { api: makeAccountsApi(invoke, PHONE_ACCOUNT_CMDS), switchVendors: ['claude'] } : {}),"))
+  assert.ok(jsSource('ui/pages/list/list.js').includes('switchVendors: accounts.state.switchVendors'))
 })
 
 const AT = '2026-12-01T00:00:00.000Z'
 const remote = (vendor, email) => ({ key: vendor, label: vendor, accounts: [{ email, current: false }, { email: `other-${email}`, current: true }], switchable: true })
-const accountsState = () => ({
+const accountsState = switchVendors => ({
   devices: [withIdentity({ key: 'PC', label: 'PC', self: false, kind: '電腦', online: true, onlineText: '在線', hidden: false, removed: false, reportedText: '', empty: '', vendors: [remote('claude', 'c@example.com'), remote('grok', 'g@example.com')] })],
-  accounts: { allowSwitch: false, current: null, autoNote: '', msg: '' },
+  accounts: { allowSwitch: false, current: null, autoNote: '', msg: '', switchVendors },
   myAccounts: rosterView({ now: AT, accounts: [['claude', 'c@example.com'], ['grok', 'g@example.com']].map(([vendor, account]) => ({ vendor, account, plan: 'pro', windows: [], seen_at: AT, seen_node: 'PC', nodes: [{ node: 'PC', current: false, reported_at: AT }] })) }, { nodeLabel: () => 'PC', now: Date.parse(AT) }),
   quotaReaders: { extraDirs: [], status: {}, minimax: [], minimaxSupported: false, grokInstalled: false, agyInstalled: false, busy: false, msg: '' },
   notify: {}, nowPlaying: { on: false }, log: [], version: '1',
 })
 
-const blockedCount = async phone => {
-  const m = mountComponent(SettingsPanel, { meAv: '', layout: 'stack', st: accountsState(), ...narrowPanelProps(acctPage(''), { acctTab: 'accounts', phone }) })
+const blockedCount = async (switchVendors, props) => {
+  const m = mountComponent(SettingsPanel, { meAv: '', st: accountsState(switchVendors), ...props })
   try {
     for (let i = 0; i < 4; i++) { await new Promise(r => setTimeout(r, 0)); await m.nextTick() }
     assert.ok(m.container.textContent.includes('g@example.com'), 'Grok 的帳號卡有畫出來')
@@ -70,7 +71,10 @@ const blockedCount = async phone => {
   } finally { m.unmount() }
 }
 
-test('#3186 手機的帳號卡只有 Claude 可切：Grok 那一列變灰並附原因', async () => {
-  assert.equal(await blockedCount(false), 0)
-  assert.ok(await blockedCount(true) > 0)
+test('#3186 只有 Claude 可切跟著指令表走：窄版和寬版（手機橫放）Grok 那一列都變灰並附原因', async () => {
+  const declared = createAccountsUi({ invoke: async () => null, switchVendors: ['claude'], reactive: o => o, local: false }).state.switchVendors
+  const wide = { layout: 'split', catKey: 'accounts' }
+  assert.ok(await blockedCount(declared, narrowPanelProps(acctPage(''), { acctTab: 'accounts', phone: true })) > 0)
+  assert.ok(await blockedCount(declared, wide) > 0, '寬版面不帶手機旗標也要擋')
+  assert.equal(await blockedCount(null, wide), 0, '電腦照舊可切')
 })

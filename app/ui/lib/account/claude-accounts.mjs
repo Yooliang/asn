@@ -65,7 +65,7 @@ export function remoteStatusText(st, email = '', waitedMs = 0) {
 }
 export const isFinalStatus = s => s === 'ok' || s === 'failed' || s === 'denied'
 
-export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), transport = null, reactive, devices = () => [], nodeLabel = n => n, sleep = ms => new Promise(r => setTimeout(r, ms)), pollMs = 3000, pollMax = 80, now = () => Date.now(), retryMs = REPORT_RETRY_MS, log = (...a) => console.info(...a), local = true }) {
+export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switchVendors = null, transport = null,reactive, devices = () => [], nodeLabel = n => n, sleep = ms => new Promise(r => setTimeout(r, ms)), pollMs = 3000, pollMax = 80, now = () => Date.now(), retryMs = REPORT_RETRY_MS, log = (...a) => console.info(...a), local = true }) {
   // 別台帳號的錯誤：後台回的 HTTP 代碼（403、400 bad_request 等）一律走與手機同一份白話對照，原文只進 log；其他維持原樣
   // 原文一律寫 log；畫面回 acctErrorText（中文原樣、英文與代碼換白話，socket hang up 這類也不原樣顯示）
   const remoteErr = e => {
@@ -85,6 +85,7 @@ export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), transp
     quotaState: normalizeQuotaState(null),   // 這台目前登入帳號的額度查詢狀態（claude_quota_state，#1883）
     rowSwitch: {},  // 帳號卡設備列的切換結果（#2111 ③）：key（廠商｜帳號｜設備）→ { phase: busy｜ok｜fail｜waiting, text }
     roster: null,   // 後台的帳號列表（#374，acct_roster）；讀不到是 null，畫面退回各設備自己回報的數字
+    switchVendors,
   })
   // 帳號列表：打開「設備與帳號」時讀一次，之後跟額度一樣每 5 分鐘（list.js 排程）。
   // 讀不到沿用上一次讀成功的；從沒成功過才是 null（退回各設備自己回報的）。只記 console，不吵使用者
