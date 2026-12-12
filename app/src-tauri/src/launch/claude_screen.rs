@@ -71,9 +71,9 @@ const QUESTION_FOOTER: &str = "Enter to select";
 const QUESTION_CHAT: &str = "Chat about this";
 const QUESTION_TYPE: &str = "Type something";
 const QUESTION_TYPE_DOT: &str = "Type something.";
-const TRUST_NO: &str = "No, exit";
-const TRUST_YES: &str = "Yes, I trust this folder";
-const BYPASS_YES: &str = "Yes, I accept";
+pub(crate) const TRUST_NO: &str = "No, exit";
+pub(crate) const TRUST_YES: &str = "Yes, I trust this folder";
+pub(crate) const BYPASS_YES: &str = "Yes, I accept";
 const LOGIN_MENU: &str = "Select login method";
 const LOGIN_EXPIRED: &str = "Please run /login";
 /// 登入失效那一行（#1512 C 收緊）：Claude Code 把錯誤掛在 ⎿ 底下，原樣是「<固定開頭> · Please run /login」。
