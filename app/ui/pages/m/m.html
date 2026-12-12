@@ -365,7 +365,7 @@
                 <template v-if="lch.phase === 'form' && lchStep === 1">
                   <fieldset class="m-fs">
                     <legend>設備</legend>
-                    <button v-for="d in lchDevices" :key="d.key" type="button" class="m-opt" :class="{ on: lch.node === d.key, off: !d.ok }" :disabled="!d.ok" :aria-pressed="lch.node === d.key" @click="pickLaunchDevice(d.key)"><span class="m-opt-t">{{ d.label }}</span><small class="m-opt-why" v-if="!d.ok">{{ d.reason }}</small></button>
+                    <button v-for="d in lchDevices" :key="d.key" type="button" class="m-opt" :class="{ on: lch.node === d.key, off: !d.ok }" :disabled="!d.ok" :aria-pressed="lch.node === d.key" @click="pickLaunchDevice(d.key)"><span class="m-opt-t">{{ d.label }}</span><small class="asn-why" v-if="!d.ok">{{ d.reason }}</small></button>
                     <p class="m-note" v-if="!lchDevices.length">名單上還沒有其他設備。</p>
                     <p class="m-note" v-else-if="!lchData.loaded && !lchData.error">查詢各台設備的設定中…</p>
                     <p class="m-err" v-if="lchData.error">{{ lchData.error }}</p>
@@ -435,7 +435,7 @@
           <button v-if="usageMenuShown" type="button" class="m-ops-item usage-menu-item" @click="pickUsage"><usage-icon class="mi-ic" name="coin"></usage-icon><span class="m-opt-t">{{ USAGE_TEXT.sheetTitle }}</span></button>
           <button v-if="opsTargetId" type="button" class="m-ops-item" @click="pickPin"><line-icon class="mi-ic" name="pin"></line-icon><span class="m-opt-t">{{ opsPinLabel }}</span></button>
           <p class="m-ops-shared" v-for="n in opsView.notes" :key="n" role="note">{{ n }}</p>
-          <button v-for="i in opsView.rows" :key="i.key" type="button" class="m-ops-item" :class="{ off: !i.ok }" :aria-disabled="i.ok ? 'false' : 'true'" :aria-describedby="i.ok ? null : 'ops-why-' + i.key" @click="pickOp(i.key)"><line-icon class="mi-ic" :class="{ danger: isDangerItem(i) }" :name="itemIcon(i)"></line-icon><span class="m-opt-t">{{ i.label }}</span><small class="m-opt-why" :id="'ops-why-' + i.key" v-if="!i.ok && i.why">{{ i.why }}</small></button>
+          <button v-for="i in opsView.rows" :key="i.key" type="button" class="m-ops-item" :class="{ off: !i.ok }" :aria-disabled="i.ok ? 'false' : 'true'" :aria-describedby="i.ok ? null : 'ops-why-' + i.key" @click="pickOp(i.key)"><line-icon class="mi-ic" :class="{ danger: isDangerItem(i) }" :name="itemIcon(i)"></line-icon><span class="m-opt-t">{{ i.label }}</span><small class="asn-why" :id="'ops-why-' + i.key" v-if="!i.ok && i.why">{{ i.why }}</small></button>
           <!-- 群組／邀請排在管理項目之後：喚醒、切換模型最常用，放最前面 -->
           <button v-for="g in groupItems" :key="g.key" type="button" class="m-ops-item" @click="pickGroup(g.key)"><line-icon class="mi-ic" :name="itemIcon(g)"></line-icon><span class="m-opt-t">{{ g.label }}</span></button>
           <button type="button" class="m-btn m-ops-cancel" @click="back">取消</button>

@@ -173,6 +173,7 @@ import { AsnAskBox, AsnWaitHand } from '../../parts/ask-box.mjs'
 import { AsnPhoneHead, AsnPhonePlus, AsnPhoneTabs } from '../../parts/phone-frame.mjs'
 import { deskTabOf, narrowHeadKind, narrowPhoneCur, narrowPhoneDot, narrowPhoneIcon, narrowPhoneIndicator, narrowPhoneLabel, narrowPhoneTabs, narrowPlusPick } from '../../lib/roster/narrow-phone-frame.mjs'
 import { AsnLaunchStage } from '../../parts/launch-stage.mjs'
+import { AsnTermPrompt, AsnTermSendConfirm } from '../../parts/term-dialogs.mjs'
 import { LAUNCH_ACTION_TEXT } from '../../lib/launch/launch-stage.mjs'
 
 const phonePrefs = reactive({ value: savedMe.mobilePrefs })
@@ -505,6 +506,8 @@ app.component('narrow-chat-head', NarrowChatHead)
 app.component('narrow-ops-sheet', NarrowOpsSheet)
 app.component('asn-notice-page', AsnNoticePage)
 app.component('usage-sheet', UsageSheet)
+app.component('asn-term-prompt', AsnTermPrompt)
+app.component('asn-term-send-confirm', AsnTermSendConfirm)
 app.component('asn-wait-hand', AsnWaitHand)   // 名單那一列右側的手（#3090）
 app.component('term-view', TermView)
 app.component('action-bar', ActionBar)
