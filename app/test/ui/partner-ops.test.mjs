@@ -436,3 +436,15 @@ test('接進收發室：只有前景的 agy 程序條目，選單項目叫「接
   assert.equal(t.title, '接進收發室')
   assert.ok(t.points.some(x => x.includes('要它自己收')), '說明信不會自動送進去')
 })
+
+test('#2863 無頭機詳情：Claude 夥伴拿不到上下文用量時，那一列寫「這台沒有回報」，不空著也不消失；有用量照常、別的引擎不加', () => {
+  const headless = { pid: 4321, model: 'opus', engine: 'claude', cwd: '/home/pi/work', started_at: 1760000000123, status: 'busy', opened_by: 'user', shell_chain: ['systemd', 'sshd', 'bash', 'claude'], mod_installed: false }
+  const rows = infoRows(headless)
+  assert.deepEqual(rows.at(-1), { label: '上下文用量', value: '這台沒有回報' })
+  assert.deepEqual(rows.map(r => r.label), ['PID', '模型', '引擎', '工作資料夾', '開啟時間', '狀態', '開啟方式', '外殼', 'ASN 外掛', '上下文用量'])
+  assert.equal(infoRows({ ...headless, engine: 'Claude', context: {} }).at(-1).value, '這台沒有回報', '外掛回了空物件也算沒有回報')
+  assert.equal(infoRows({ ...headless, mod_installed: true }).at(-1).value, '這台沒有回報', '外掛有裝但沒帶用量也一樣')
+  assert.equal(infoRows({ ...headless, mod_installed: true, context: { used: 123000, limit: 1000000, percent: 12 } }).at(-1).value, '已用 12%（12.3 萬 / 100 萬）')
+  assert.ok(!infoRows({ pid: 7, engine: 'gemini', process_running: true }).some(r => r.label === '上下文用量'), '內建通道的工作者沒有這個概念，不列')
+  assert.ok(!infoRows({ pid: 7 }).some(r => r.label === '上下文用量'), '不知道引擎的不加')
+})

@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { AUTO_SPEAK_MAX_AGE_MS, AUTO_QUEUE_MAX, autoSpeakPlan, createMobileSpeaker } from '../../ui/lib/mobile/mobile-speak.mjs'
+import { AUTO_SPEAK_MAX_AGE_MS, AUTO_QUEUE_MAX, autoSpeakPlan, createMobileSpeaker, speakerFor } from '../../ui/lib/mobile/mobile-speak.mjs'
 import { speakableText } from '../../ui/lib/voice/tts-player.mjs'
 import { androidBridge, normalizePrefs, DEFAULT_PREFS } from '../../ui/lib/mobile/mobile.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 import { bindShellEvents } from '../../ui/lib/mobile/shell-events.mjs'
@@ -155,4 +155,28 @@ test('接線：對話區同一顆喇叭鈕吃 speakApi，手機頁面有傳；Ko
   assert.match(readFileSync(new URL('../../ui/pages/m/m.html', import.meta.url), 'utf8'), /:speak-api="speakApi"/)
   const kt = readFileSync(new URL('../../src-tauri/gen/android/app/src/main/java/tw/yooliang/asn/AsnBridge.kt', import.meta.url), 'utf8')
   for (const f of ['readAvailable', 'readSpeak', 'readStop', 'readVoices']) assert.match(kt, new RegExp(`fun ${f}\\(`))
+})
+
+test('清單頁朗讀：手機旗標下拿到手機朗讀器，念出走外殼、不叫桌面那支（tts_speak）', () => {
+  const n = fakeNative(), desktopCalls = []
+  const desktop = { speak: () => desktopCalls.push('tts_speak'), speakAuto: () => desktopCalls.push('tts_speak') }
+  const sp = speakerFor({ isPhone: true, phoneRead: n, desktop, voice: () => 'cmn-tw-x-abc-local' })
+  sp.speak('a', '一句話。')
+  sp.speakAuto('b', '第二句。')
+  assert.equal(n.spoken.length, 1)
+  assert.equal(n.spoken[0].voice, 'cmn-tw-x-abc-local')
+  assert.deepEqual(desktopCalls, [])
+})
+
+test('清單頁朗讀：電腦拿原本那支；手機沒有語音合成就沒有朗讀器（不出喇叭鈕）', () => {
+  const desktop = {}
+  assert.equal(speakerFor({ isPhone: false, phoneRead: fakeNative(), desktop }), desktop)
+  assert.equal(speakerFor({ isPhone: true, phoneRead: undefined, desktop }), null)
+})
+
+test('接線：清單頁窄版的喇叭鈕拿依平台取的朗讀器，外殼橋整頁只建一次（建兩份，念完事件會收不到）', () => {
+  const list = jsSource('ui/pages/list/list.js')
+  assert.match(list, /openGroup: openGroupMenu, voice: readAloud, isPhone/)
+  assert.match(list, /export const readAloud = speakerFor\(\{ isPhone, phoneRead: phoneShell\?\.read, desktop: voice,/)
+  assert.equal(list.split('androidBridge(window)').length - 1, 1)
 })

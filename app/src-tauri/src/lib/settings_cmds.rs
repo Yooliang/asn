@@ -27,7 +27,14 @@ pub(super) fn set_presence(app: State<'_, App>, status: String, psm: String) -> 
 #[cfg(feature = "gui")]
 #[tauri::command]
 pub(super) fn set_foreground(app: State<'_, App>, foreground: bool) -> Result<(), String> {
-    relay_of(&app)?.set_foreground(foreground);
+    let relay = relay_of(&app)?;
+    relay.set_foreground(foreground);
+    let dir = app.work_dir.clone();
+    let reports = relay.reports_foreground();
+    let reporter = report::global(relay, Arc::new(move |line| ui_log::log_info(&dir, line)));
+    if report::follow_foreground(&reporter, reports, foreground) {
+        crate::rt::spawn(async move { reporter.tick().await });
+    }
     Ok(())
 }
 

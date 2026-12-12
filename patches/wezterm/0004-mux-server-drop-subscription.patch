@@ -1,0 +1,38 @@
+diff --git a/wezterm-mux-server-impl/src/dispatch.rs b/wezterm-mux-server-impl/src/dispatch.rs
+index da3b5b5..0cdf9cb 100644
+--- a/wezterm-mux-server-impl/src/dispatch.rs
++++ b/wezterm-mux-server-impl/src/dispatch.rs
+@@ -35,6 +35,16 @@ where
+     process_async(stream).await
+ }
+ 
++struct Unsubscribe(std::sync::Arc<std::sync::Mutex<Option<smol::channel::Sender<Item>>>>);
++
++impl Drop for Unsubscribe {
++    fn drop(&mut self) {
++        if let Ok(mut slot) = self.0.lock() {
++            slot.take();
++        }
++    }
++}
++
+ pub async fn process_async<T>(mut stream: Async<T>) -> anyhow::Result<()>
+ where
+     T: 'static,
+@@ -56,10 +66,14 @@ where
+     });
+     let mut handler = SessionHandler::new(pdu_sender);
+ 
++    let sub_tx = std::sync::Arc::new(std::sync::Mutex::new(Some(item_tx.clone())));
++    let _unsubscribe = Unsubscribe(sub_tx.clone());
+     {
+         let mux = Mux::get();
+-        let tx = item_tx.clone();
+-        mux.subscribe(move |n| tx.try_send(Item::Notif(n)).is_ok());
++        mux.subscribe(move |n| match sub_tx.lock().unwrap().as_ref() {
++            Some(tx) => tx.try_send(Item::Notif(n)).is_ok(),
++            None => false,
++        });
+     }
+ 
+     loop {

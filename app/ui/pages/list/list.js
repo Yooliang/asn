@@ -107,8 +107,6 @@ import {
   meStore, notifyPrefs, nowPlaying, releases, reloadReleases, savedMe, showNowPlaying, skin, trayOk, upd
 } from './startup-prefs.mjs'
 import { createPhonePush } from './phone-push.mjs'
-import { androidBridge } from '../../lib/mobile/mobile.mjs'
-import { bindShellEvents } from '../../lib/mobile/shell-events.mjs'
 import { createPhoneVibrate, phonePrefsSaver } from './phone-vibrate.mjs'
 import { accountAuthApi } from './ops-transport.mjs'
 import { chatBarApi, opDialogApi, piLocalApi } from './ops-transport.mjs'
@@ -147,7 +145,7 @@ import {
   activateTab, addBarRecord, buddyMenuOpenChat, closeOneChatTab, closePanel, decideCard, goNotice, groupFlow, narrowGoto,
   markAllNotices, noticeAll, noticeSelRow, noticeShown, noticeUnreadN, noticeView, nudgeTo, openChat,
   openGroupMenu, openMember, openNoticeRow, openPanel, roomMenuPick, saveMe, sendAttachTo, sendMsg, setMode,
-  setPaneCall, taskMgr, voice, voiceCfg
+  setPaneCall, taskMgr, voice, voiceCfg, phoneShell, readAloud
 } from './chat-open.mjs'
 import {
   adI, adopt, adoptClose, adoptDo, adoptLoad, adoptRelease, adoptUnlockAsk, adoptUnlockCancel,
@@ -176,8 +174,6 @@ import { deskTabOf, narrowHeadKind, narrowPhoneCur, narrowPhoneDot, narrowPhoneI
 import { AsnLaunchStage } from '../../parts/launch-stage.mjs'
 import { LAUNCH_ACTION_TEXT } from '../../lib/launch/launch-stage.mjs'
 
-bindShellEvents(window, core.hub)
-const phoneShell = androidBridge(window)
 const phonePrefs = reactive({ value: savedMe.mobilePrefs })
 const savePhonePrefs = phonePrefsSaver({ store: meStore, base: savedMe, resave: () => saveMe() })
 const phonePush = caps.push && !info.shot ? createPhonePush({ native: phoneShell?.push ?? null, prefs: phonePrefs, state: reactive({ value: 'unavailable' }), save: savePhonePrefs }) : null
@@ -238,7 +234,7 @@ const app = createApp({
     const deskAsk = useDeskAsk({ view, ui, friends, selfNode: info.node, signedIn: () => reloginBar.signedIn, say: addBarRecord, hub: core.hub })
     watch(() => reloginBar.signedIn, () => sync())
     const { dev: wideDev, shown: wideDeviceShown } = useWideDevice({ ui, paneOnly, view, deviceTree, tabId: panelTabId('setting'), catOf: () => normalizeCatKey(ui.panel.setting) })
-    const narrow = reactive(useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox: deskAsk.askBox, paneOf: deskAsk.paneOf, opsCtx: buddyOpsCtx, refreshOpsCtx, runOp: openPartnerOpFor, openGroup: openGroupMenu, voice, isPhone, extraPhoneCss: () => paneOnly.value !== '', deviceCss: () => wideDeviceShown.value, selfNode: () => info.node }))
+    const narrow = reactive(useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox: deskAsk.askBox, paneOf: deskAsk.paneOf, opsCtx: buddyOpsCtx, refreshOpsCtx, runOp: openPartnerOpFor, openGroup: openGroupMenu, voice: readAloud, isPhone, extraPhoneCss: () => paneOnly.value !== '', deviceCss: () => wideDeviceShown.value, selfNode: () => info.node }))
     if (phoneVibrate) core.on('notify', n => phoneVibrate.onNotice(n, view.value === 'chat' && paneOnly.value !== 'list' ? ui.active : ''))
     const narrowNotice = reactive(useNarrowNotice({
       paneOnly, tab, fourthViewing, friends, log: computed(() => logs[NOTICE_ID] ?? []), devices: deviceTree, roster: computed(() => accounts.state.roster),

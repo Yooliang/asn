@@ -42,7 +42,7 @@ import { deviceNameOf } from '../../lib/device/device-known.mjs'
 import { isRoomChat, roomIdOf, roomPseudoFriend } from '../../lib/mobile/mobile-rooms.mjs'
 import { PAGE_TAB, launchPage } from '../../lib/mobile/mobile-fourth.mjs'
 import { withReached } from '../../lib/launch/launch-stage.mjs'
-import { opsTransport, info, nav, fourthNav, lastChat, prefs, friends, nodeNames, banner, core, go } from './boot.mjs'
+import { opsTransport, info, nav, fourthNav, lastChat, prefs, friends, nodeNames, banner, core, go, launchResultNotice } from './boot.mjs'
 
 const { reactive, ref, computed, watch } = Vue
 
@@ -58,15 +58,16 @@ export function useOpsRequests({
     watch(() => [lchDraft.value, lch.node, lchModelChoice.value.kind === 'list' ? lchModelChoice.value.vendor : ''], ([draft, , vendor]) => { if (draft && vendor) lchModelLoader.ensure(vendor) })
     // 下拉不顯示了（那台的旗標沒了、換了廠牌或開法）：選擇一起清掉。留著的話，送出會一直被「請重新選一次型號」擋下，畫面上卻沒有地方可以重選
     watch(() => lchModel.value.show, () => { lch.model = pickKeptWhenShown(lchModel.value, lch.model) })
+    const onLaunchPage = () => nav.tab === PAGE_TAB && fourthPage.value?.kind === 'launch'
     // 追進度的迴圈在 lib/mobile/launch-track.mjs；這裡只接畫面：開好了記住是哪一位，人不在那一頁就跳橫幅
     async function followLaunch(t) {
       const appeared = await trackLaunch(t, {
         api: mobileLaunchApi, friends: () => friends.value, launcherOf: () => lchData.machines[t.node]?.launcher,
         refreshRoster: () => core.refreshRoster(), onUpdate: v => Object.assign(lch, withReached(lch, v)), alive: () => lch.id === t.id,
       })
-      if (!appeared) return
+      if (!appeared) { launchResultNotice.gaveUp(t, { stopped: lch.id === t.id && lch.stopped, watching: onLaunchPage(), friends: friends.value }); return }
       lch.friendId = resolveTyped(friends.value, t.node, t.name, { live: true })?.id ?? ''
-      if (!(nav.tab === PAGE_TAB && fourthPage.value?.kind === 'launch')) banner.value = { id: lch.friendId, nick: t.name, line: '已經開好了，點一下開始對話', status: 'online', hue: 200 }
+      if (!onLaunchPage()) banner.value = { id: lch.friendId, nick: t.name, line: '已經開好了，點一下開始對話', status: 'online', hue: 200 }
     }
     async function submitLaunch() {
       lch.error = lchFormErr.value
@@ -78,6 +79,7 @@ export function useOpsRequests({
         if (!body) throw new Error('請選一個 pi 的模型')
         const r = await mobileLaunchApi.launch(body)
         if (!r?.id) throw new Error('送出失敗')
+        launchResultNotice.started()
         Object.assign(lch, { phase: 'progress', id: r.id, since: Date.now(), friendId: '', stopped: false, reached: 4, ...(({ phase, text }) => ({ vphase: phase, text }))(launchProgressView(null, false)) })
         if (fourthPage.value?.kind === 'launch') fourthNav.flattenPage()
         void followLaunch({ id: r.id, node: lch.node, name, model: body.model ?? '' })

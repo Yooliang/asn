@@ -13,7 +13,7 @@
 
 #![cfg_attr(not(test), allow(dead_code))]
 
-use super::claude_screen::{ClaudeScreenKind as K, BYPASS_YES, TRUST_NO, TRUST_YES};
+use super::claude_screen::{ClaudeScreenKind as K, BYPASS_QUESTION, BYPASS_YES, TRUST_NO, TRUST_QUESTION, TRUST_YES};
 use crate::partner::id::DisplayName;
 
 /// 一種畫面的完整說明
@@ -31,6 +31,7 @@ pub(crate) struct ScreenEntry {
 }
 
 pub(crate) struct TerminalStep {
+    pub question: &'static str,
     pub choices: &'static [&'static str],
     pub note: &'static str,
     pub timeout: &'static str,
@@ -52,6 +53,7 @@ pub(crate) const SCREEN_CATALOG: [ScreenEntry; 12] = [
         notice: Some(("夥伴在等你回答", "「{name}」在問要不要信任這個資料夾，請到它的視窗確認。")),
         hint: Some("它在問要不要信任這個資料夾：直接在下面的畫面回答。"),
         terminal: Some(TerminalStep {
+            question: TRUST_QUESTION,
             choices: &[TRUST_YES],
             note: "卡在「是否信任這個資料夾」，打開終端選「{0}」",
             timeout: "「{name}」卡在 Claude 第一次問「是否信任這個資料夾」。請到 ASN 打開這個夥伴的終端，選「{0}」。",
@@ -64,6 +66,7 @@ pub(crate) const SCREEN_CATALOG: [ScreenEntry; 12] = [
         notice: Some(("夥伴在等你確認", "「{name}」第一次開啟，要你同意它的權限設定，請到它的視窗確認。")),
         hint: Some("它在等你確認權限設定：直接在下面的畫面回答。"),
         terminal: Some(TerminalStep {
+            question: BYPASS_QUESTION,
             choices: &[BYPASS_YES, TRUST_NO],
             note: "卡在「是否同意略過權限模式」，打開終端看清楚警告後自己選「{0}」（不同意選「{1}」）",
             timeout: "「{name}」卡在 Claude 第一次問是否同意略過權限模式。請到 ASN 打開這個夥伴的終端，看清楚警告後自己選「{0}」；不同意就選「{1}」。",
@@ -173,7 +176,8 @@ pub(crate) fn render_frontend_module() -> String {
     for e in &SCREEN_CATALOG {
         let notice = e.notice.map_or("null".to_string(), |(t, b)| format!("{{ title: {}, body: {} }}", q(t), q(b)));
         let terminal = e.terminal.as_ref().map(|t| fill(t.note, t.choices));
-        out.push_str(&format!("  {{ code: {}, label: {}, notice: {}, hint: {}, terminal: {} }},\n", q(e.code), q(e.label), notice, opt(e.hint), opt(terminal.as_deref())));
+        let confirm = e.terminal.as_ref().map_or("null".to_string(), |t| format!("{{ question: {}, yes: {}, no: {} }}", q(t.question), q(t.choices[0]), q(TRUST_NO)));
+        out.push_str(&format!("  {{ code: {}, label: {}, notice: {}, hint: {}, terminal: {}, confirm: {} }},\n", q(e.code), q(e.label), notice, opt(e.hint), opt(terminal.as_deref()), confirm));
     }
     out.push_str("]\n");
     out
