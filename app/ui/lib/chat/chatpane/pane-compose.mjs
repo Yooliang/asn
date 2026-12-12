@@ -69,7 +69,9 @@ export function usePaneCompose({
       dayTimer = setTimeout(() => { dayNow.value = Date.now(); armDay() }, Math.max(1000, next - n.getTime()))
     }
     onMounted(armDay)
-    onBeforeUnmount(() => clearTimeout(dayTimer))
+    let offDay = null
+    onMounted(() => { offDay = props.screen?.onVisibility(() => { if (props.screen.visible()) dayNow.value = Date.now() }) })
+    onBeforeUnmount(() => { clearTimeout(dayTimer); if (typeof offDay === 'function') offDay() })
     const lrows = computed(() => lineRows(props.log, { now: dayNow.value, friendNick: props.friend?.nick }))
     const scrollDown = () => nextTick(() => { const el = msgsEl.value; if (el) el.scrollTop = el.scrollHeight })
     // ---- 往上捲自動載入更舊的信：捲到距頂端 120px 內就向樞紐要；載入後停在原本看的那一則 ----
