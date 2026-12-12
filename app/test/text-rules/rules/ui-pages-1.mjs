@@ -188,7 +188,7 @@ export default {
     { op: 'match', pat: /<button class="pane-back guide-back" type="button" @click="tab = 'settings'">‹ 設定<\/button>/, why: '電腦版「對話」分頁（0.2.18）：活動中的對話＋所有群組（很久沒動靜的排最後，原本的群組頁籤併進來）；搜尋和名單同一套比對；夥伴分頁回到剛才的設備頁籤', from: 'tabs.test.mjs:347', lf: true },
     { op: 'match', pat: /class="buddy guide-item guide-entry" type="button" @click="tab = 'guide'"/, why: '電腦版「對話」分頁（0.2.18）：活動中的對話＋所有群組（很久沒動靜的排最後，原本的群組頁籤併進來）；搜尋和名單同一套比對；夥伴分頁回到剛才的設備頁籤', from: 'tabs.test.mjs:348', lf: true },
     { op: 'match', pat: /<span class="b-nick">\{\{ GUIDE_ENTRY_LABEL \}\}<\/span><\/span><span class="b-psm">\{\{ GUIDE_ENTRY_SUB \}\}<\/span>/, why: '電腦版設定的「使用指引」列和手機用同一組字（GUIDE_ENTRY_LABEL／GUIDE_ENTRY_SUB）；指引裡不再提左邊的群組頁籤，設定分類叫「提醒與聲音」', from: 'tabs.test.mjs:353' },
-    { op: 'has', pat: ':disabled="!terms.selected || terms.busy" @click="termConfirm"', why: '接線：term_answer 只在 termConfirm 裡呼叫一次；termConfirm 只有「送出」按鈕觸發，且要先選了選項', from: 'term-panel.test.mjs:134', msg: '沒選選項、或送出中，按鈕是停用的', lf: true },
+    { op: 'has', pat: '@confirm="termConfirm"', why: '接線：term_answer 只在 termConfirm 裡呼叫一次；termConfirm 只有「送出」按鈕觸發，且要先選了選項', from: 'term-panel.test.mjs:134', msg: '提問框的「送出」接到 termConfirm', lf: true },
     { op: 'hasNot', pat: 'term-ic', why: '接線：終端入口併進「＋」選單（#349）；有終端等你回答時「＋」上有紅點、選單可直接跳過去', from: 'term-panel.test.mjs:153', msg: '搜尋列不再有終端按鈕', lf: true },
     { op: 'hasNot', pat: 'terms.open = false', why: '接線：term_send 只在 termSendConfirm 裡呼叫一次；只有「確認送出」按鈕觸發；「送出」只跳確認框，不送', from: 'term-panel.test.mjs:230', msg: '模板裡不再直接把面板關掉（一律走 termsClose）', lf: true },
     { op: 'has', pat: 'aria-label="要送進終端的文字"', why: '接線：term_send 只在 termSendConfirm 裡呼叫一次；只有「確認送出」按鈕觸發；「送出」只跳確認框，不送', from: 'term-panel.test.mjs:238', lf: true },

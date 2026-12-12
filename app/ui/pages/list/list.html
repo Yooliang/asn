@@ -616,39 +616,10 @@
     </div>
   </div>
   <!-- 終端：等你回答的提示框（使用者先選一個選項、再按「送出」才會送出按鍵；「我自己在視窗裡處理」只關框） -->
-  <div class="partner-dlg-back" v-if="termPrompt && !(view === 'chat' && termPaneActive && termPaneRow.id === termPrompt.row.id)">
-    <div class="partner-dlg term-prompt" role="dialog" aria-labelledby="term-prompt-title" @click.stop>
-      <h3 id="term-prompt-title">{{ termPrompt.pv.title }}</h3>
-      <p class="partner-node">{{ termPrompt.row.title }}<template v-if="termPrompt.row.folder">・{{ termPrompt.row.folder }}</template></p>
-      <pre class="term-prompt-text" v-if="termPrompt.pv.text"><template v-for="(g, i) in ruleSegs(termPrompt.pv.text)" :key="i"><hr class="term-prompt-rule" aria-hidden="true" v-if="g.rule"><template v-else>{{ g.text }}</template></template></pre>
-      <div class="partner-models term-options" role="group" aria-label="選項" v-if="termPrompt.pv.options.length">
-        <button v-for="o in termPrompt.pv.options" :key="o.n" type="button" class="pmodel term-opt" :class="{ on: terms.selected === o.n }" :aria-pressed="terms.selected === o.n" @click="termPick(o.n)"><span class="pmodel-lb">{{ o.n }}. {{ o.label }}</span></button>
-      </div>
-      <p class="partner-hint" v-else>這個提示看不出選項，請直接在終端視窗裡處理。</p>
-      <p class="partner-hint" v-if="terms.selected">{{ termWill }}</p>
-      <p class="partner-hint" v-if="terms.note" role="status">{{ terms.note }}</p>
-      <p class="partner-err" v-if="terms.error" role="alert">{{ terms.error }}</p>
-      <div class="partner-actions">
-        <button class="aero-btn" type="button" @click="termDismiss">我自己在視窗裡處理</button>
-        <button class="aero-btn primary" type="button" :disabled="!terms.selected || terms.busy" @click="termConfirm">{{ terms.busy ? '送出中…' : '送出' }}</button>
-      </div>
-    </div>
-  </div>
+  <asn-term-prompt v-if="termPrompt && !(view === 'chat' && termPaneActive && termPaneRow.id === termPrompt.row.id)" :key="termPrompt.key" :prompt="termPrompt" :st="terms" :will="termWill" @pick="termPick" @dismiss="termDismiss" @confirm="termConfirm"></asn-term-prompt>
 
   <!-- 終端：替你送字的確認框（按「確認送出」才送；關掉或取消都不送） -->
-  <div class="partner-dlg-back" v-if="termSendConfirmView && !(view === 'chat' && termPaneActive)">
-    <div class="partner-dlg term-prompt" role="dialog" aria-labelledby="term-send-title" @click.stop>
-      <h3 id="term-send-title">{{ termSendConfirmView.title }}</h3>
-      <p class="partner-node">送到：{{ termSendConfirmView.target }}</p>
-      <pre class="term-prompt-text">{{ termSendConfirmView.text }}</pre>
-      <p class="partner-hint">{{ termSendConfirmView.note }}</p>
-      <div class="partner-actions">
-        <button class="aero-btn" type="button" @click="termSendBack">取消</button>
-        <button class="aero-btn" type="button" :disabled="termSend.busy || termSend.phone" @click="termSendPhone">{{ termSend.phone ? '已傳到手機，等你確認' : '改用手機確認' }}</button>
-        <button class="aero-btn primary" type="button" :disabled="termSend.busy" @click="termSendConfirm">{{ termSend.busy ? '送出中…' : '確認送出' }}</button>
-      </div>
-    </div>
-  </div>
+  <asn-term-send-confirm v-if="termSendConfirmView && !(view === 'chat' && termPaneActive)" :view="termSendConfirmView" :st="termSend" @back="termSendBack" @phone="termSendPhone" @send="termSendConfirm"></asn-term-send-confirm>
 
   <!-- 終端：清單（編號、profile、資料夾、狀態；不渲染終端內容） -->
   <div class="partner-dlg-back" v-if="terms.open" @click.self="termsClose">
