@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { SPLIT_ERROR, runSuite, splitFiles } from '../../../ci/run-tests-lib.mjs'
+import { RERUN_LIMIT_MS, SPLIT_ERROR, runSuite, splitFiles } from '../../../ci/run-tests-lib.mjs'
 
 const FIX = fileURLToPath(new URL('./fixtures-3255/', import.meta.url))
 const fix = name => path.join(FIX, `${name}.fix.mjs`)
@@ -98,4 +98,24 @@ test('#3255 守門：整套的入口 ci/run-tests.mjs 真的呼叫 runSuite（np
   assert.ok(!src.includes('spawnSync'), '入口不再自己直接跑 node --test')
   const pkg = JSON.parse(fs.readFileSync(new URL('../../package.json', import.meta.url), 'utf8'))
   assert.equal(pkg.scripts.test, 'node ../ci/run-tests.mjs')
+})
+
+const splitTap = ['TAP version 13', `# Error: ${SPLIT_ERROR}.`, 'not ok 1 - test/ui/a.test.mjs', '  ---', "  error: 'test failed'", '  ...'].join('\n')
+const tapPathOf = args => args.find(a => a.startsWith('--test-reporter-destination=') && a.endsWith('.tap')).split('=')[1]
+
+test('#3255 整套逾時或程序出錯被收掉：就算 tap 裡有切包錯誤也不重跑，回紅', () => {
+  for (const failure of [{ error: { code: 'ETIMEDOUT' }, status: null }, { error: { code: 'ENOENT' }, status: null }, { status: null }]) {
+    const calls = []
+    const code = runSuite({ nodeArgs: ['--test'], files: ['a'], cwd: '/w', env: {}, xvfb: false, limitMs: 60000, say: () => {}, run: (cmd, args) => { calls.push(args); fs.writeFileSync(tapPathOf(args), splitTap); return failure } })
+    assert.equal(code, 1, JSON.stringify(failure))
+    assert.equal(calls.length, 1, `只呼叫一次：${JSON.stringify(failure)}`)
+  }
+})
+
+test('#3255 重跑單一檔的時限比整套短（五分鐘），整套照原本的時限', () => {
+  const limits = []
+  const code = runSuite({ nodeArgs: ['--test'], files: ['a'], cwd: '/w', env: {}, xvfb: false, limitMs: 20 * 60 * 1000, say: () => {}, run: (cmd, args, opts) => { limits.push(opts.timeout); if (limits.length === 1) fs.writeFileSync(tapPathOf(args), splitTap); return { status: limits.length === 1 ? 1 : 0 } } })
+  assert.equal(code, 0)
+  assert.deepEqual(limits, [20 * 60 * 1000, RERUN_LIMIT_MS])
+  assert.equal(RERUN_LIMIT_MS, 5 * 60 * 1000)
 })

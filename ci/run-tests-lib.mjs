@@ -3,6 +3,8 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
+export const RERUN_LIMIT_MS = 5 * 60 * 1000
+
 export const SPLIT_ERROR = 'Unable to deserialize cloned data due to invalid or unsupported version'
 
 export function failuresOf(tap) {
@@ -31,7 +33,7 @@ export function splitFiles(tap) {
 export function runSuite({ nodeArgs, files, cwd, env, xvfb, limitMs, say = console.error, run = spawnSync, stdio = 'inherit' }) {
   const kind = process.stdout.isTTY ? 'spec' : 'tap'
   const tapFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'asn-tap-')), 'run.tap')
-  const spawn = args => (xvfb ? run('xvfb-run', ['-a', process.execPath, ...args], { cwd, stdio, env, timeout: limitMs }) : run(process.execPath, args, { cwd, stdio, env, timeout: limitMs }))
+  const spawn = (args, timeout = limitMs) => (xvfb ? run('xvfb-run', ['-a', process.execPath, ...args], { cwd, stdio, env, timeout }) : run(process.execPath, args, { cwd, stdio, env, timeout }))
   const r = spawn([...nodeArgs, `--test-reporter=${kind}`, '--test-reporter-destination=stdout', '--test-reporter=tap', `--test-reporter-destination=${tapFile}`, ...files])
   if (r.error?.code === 'ETIMEDOUT') say(`測試超過 ${limitMs / 60000} 分鐘沒結束，已收掉（多半是某支測試失敗後沒關假後台）`)
   if (r.status === 0) return 0
@@ -42,7 +44,7 @@ export function runSuite({ nodeArgs, files, cwd, env, xvfb, limitMs, say = conso
   let ok = true
   for (const f of split) {
     say(`執行器切包錯誤（Node 測試執行器解析子行程輸出時切壞，不是這個檔的內容），已單獨重跑一次：${f}`)
-    const again = spawn([...nodeArgs, `--test-reporter=${kind}`, '--test-reporter-destination=stdout', path.resolve(cwd, f)])
+    const again = spawn([...nodeArgs, `--test-reporter=${kind}`, '--test-reporter-destination=stdout', path.resolve(cwd, f)], RERUN_LIMIT_MS)
     if (again.status === 0) say(`重跑通過：${f}`)
     else { say(`重跑仍然失敗，算紅：${f}`); ok = false }
   }
