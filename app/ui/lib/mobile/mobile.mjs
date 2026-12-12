@@ -10,7 +10,7 @@ import { DEFAULT_SKIN, normalizeSkin } from '../settings/skin.mjs'
 import { totalUnread } from '../settings/prefs.mjs'
 import { EMPTY_PINS, normalizePins } from '../chat/chat-pins.mjs'
 import { normalizeCfg } from '../voice/voice-prefs.mjs'
-import { subscribeTo } from '../core/subscribers.mjs'
+import { onShellEvent } from './shell-events.mjs'
 import { SWIPE_BLOCK_BASE } from '../core/swipe-pager.mjs'
 import { OPEN_FAIL_TEXT, exportFailText, parseExportResult, parseOpenResult, parseStillThere } from './mobile-saved.mjs'
 
@@ -179,14 +179,9 @@ const bannerOf = n => ({ id: n.friend.id, nick: n.friend.nick, line: String(n.li
 export const BANNER_MS = 4000
 export const CONTEXT_BANNER_MS = 10000   // 帶按鈕的橫幅多留一會兒，來得及按
 
-// 外殼橋共用的兩個小工具：呼叫外殼的方法（沒有這個方法或丟例外都回 undefined，外殼比較舊時不能壞掉）；
-// 外殼用 window[key](json字串) 把事件推進來——onEvent(fn) 掛上接收者（壞掉的 JSON 丟掉），回傳的函式只在接收者還是自己時才拿掉。
+// 外殼橋共用的小工具：呼叫外殼的方法（沒有這個方法或丟例外都回 undefined，外殼比較舊時不能壞掉）。
 const bridgeCaller = b => (fn, ...a) => { try { return typeof b[fn] === 'function' ? b[fn](...a) : undefined } catch { return undefined } }
-const bridgeEvents = (win, key) => fn => {
-  const h = s => { let e = null; try { e = JSON.parse(s) } catch { return } fn(e) }
-  win[key] = h
-  return () => { if (win[key] === h) win[key] = null }
-}
+const shellEvents = (win, name, log) => fn => onShellEvent(win, name, fn) ?? (log(`外殼事件 ${name} 沒有接上事件中心，收不到`), () => {})
 
 // ---------- 安卓外殼橋（MainActivity 掛上的 window.AsnAndroid；沒有就是在一般瀏覽器或測試裡） ----------
 export function androidBridge(win, { log = m => console.info('[ASN]', m) } = {}) {
@@ -199,16 +194,16 @@ export function androidBridge(win, { log = m => console.info('[ASN]', m) } = {})
     exportedStillThere: uris => parseStillThere(call('exportedStillThere', JSON.stringify(uris)), log),   // 問外殼這些項目還在不在 → [{ uri, state }]；外殼太舊（沒有這個方法）、看不懂都是 null
     openDownloads: () => parseOpenResult(call('openDownloads'), log),   // → { ok: true }｜{ error: 原因代碼 }（沒有回應、看不懂也是失敗）；失敗已寫進記錄（#2751）
     relaunch: () => call('relaunch'),
-    call: callBridge(win, b),   // 偽通話用的語音辨識與念出（沒有就是 null，畫面不出現通話鈕）
-    read: readBridge(win, b),   // 念出訊息（喇叭鈕、自動念；ReadAloud.kt，與通話各用各的語音引擎）；外殼太舊或這支手機沒有語音合成就是 null
+    call: callBridge(win, b, log),   // 偽通話用的語音辨識與念出（沒有就是 null，畫面不出現通話鈕）
+    read: readBridge(win, b, { log }),   // 念出訊息（喇叭鈕、自動念；ReadAloud.kt，與通話各用各的語音引擎）；外殼太舊或這支手機沒有語音合成就是 null
     keepAwake: on => call('keepAwake', on === true),   // 通話中螢幕不要自己暗掉
-    push: pushBridge(win, b),   // 推播（#797，FCM）：App 關著也要響；外殼沒有這些方法或沒有 Firebase 就是 null／unavailable
+    push: pushBridge(win, b, log),   // 推播（#797，FCM）：App 關著也要響；外殼沒有這些方法或沒有 Firebase 就是 null／unavailable
   }
 }
 
-// 推播的外殼橋（AsnPush.kt）：權限、向 Firebase 取權杖、刪權杖。事件由外殼用 window.__asnPushEvent(json字串) 推進來（見 mobile-push.mjs）。
+// 推播的外殼橋（AsnPush.kt）：權限、向 Firebase 取權杖、刪權杖。事件走外殼事件入口 shell-events.mjs 的 shell:push（見 mobile-push.mjs）。
 // 外殼太舊（沒有這些方法）就回 null。權杖只經過事件，這裡不存、不寫 log。
-function pushBridge(win, b) {
+function pushBridge(win, b, log) {
   if (typeof b.pushState !== 'function') return null
   const run = bridgeCaller(b)
   return {
@@ -216,13 +211,13 @@ function pushBridge(win, b) {
     askPermission: () => run('pushAskPermission'),
     requestToken: () => run('pushRequestToken'),
     deleteToken: () => run('pushDeleteToken'),
-    onEvent: bridgeEvents(win, '__asnPushEvent'),
+    onEvent: shellEvents(win, 'shell:push', log),
   }
 }
 
-// 通話的外殼橋（CallVoice.kt）：安卓內建的語音辨識與語音合成。事件由外殼用 window.__asnCallEvent(json字串) 推進來。
+// 通話的外殼橋（CallVoice.kt）：安卓內建的語音辨識與語音合成。事件走外殼事件入口的 shell:call，通話與語音輸入可以同時訂閱。
 // 外殼太舊（沒有這些方法）就回 null。
-function callBridge(win, b) {
+function callBridge(win, b, log) {
   if (typeof b.callAvailable !== 'function') return null
   const run = bridgeCaller(b)
   return {
@@ -234,11 +229,11 @@ function callBridge(win, b) {
     speak: (id, text) => run('callSpeak', String(id), String(text)),
     stopSpeak: () => run('callStopSpeak'),
     end: () => run('callEnd'),
-    onEvent: bridgeEvents(win, '__asnCallEvent'),
+    onEvent: shellEvents(win, 'shell:call', log),
   }
 }
 
-// 念出訊息的外殼橋（ReadAloud.kt）。事件走自己的 window.__asnReadEvent(json字串)，不跟通話、語音輸入搶同一個接收者。
+// 念出訊息的外殼橋（ReadAloud.kt）。事件走外殼事件入口的 shell:read。
 // voices() 取得這支手機的語音合成聲音與語言：{ voices:[{ id, name, lang, quality, needsNet }], langs:[語言標籤] }；
 // 取不到（外殼沒回應、引擎沒啟動、格式壞掉）一律回空清單並寫一行 log，不靜默失敗。
 export const VOICES_WAIT_MS = 5000
@@ -253,9 +248,7 @@ function readBridge(win, b, { log = m => console.info('[ASN]', m) } = {}) {
     if (!o || !Array.isArray(o.voices)) return null
     return { voices: o.voices.filter(v => v && typeof v.id === 'string'), langs: Array.isArray(o.langs) ? o.langs.filter(x => typeof x === 'string') : [] }
   }
-  const listeners = new Set(), subscribe = subscribeTo(listeners)
-  const dispatch = s => { let e = null; try { e = JSON.parse(s) } catch { return } for (const f of [...listeners]) f(e) }
-  win.__asnReadEvent = dispatch
+  const subscribe = shellEvents(win, 'shell:read', log)
   return {
     speak: (id, text, voiceId) => run('readSpeak', String(id), String(text), String(voiceId ?? '')),
     stop: () => run('readStop'),

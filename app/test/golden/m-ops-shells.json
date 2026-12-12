@@ -1,0 +1,40 @@
+{
+  "shells": {
+    "ui/lib/roster/narrow-ops-sheet.mjs": {
+      "m-ops": 1,
+      "m-ops-panel": 1
+    },
+    "ui/pages/list/list.html": {
+      "m-ops": 1,
+      "m-ops-panel": 1
+    },
+    "ui/pages/m/m.html": {
+      "m-ops": 6,
+      "m-ops-panel": 6
+    },
+    "ui/parts/cloud-claim.mjs": {
+      "m-ops": 1,
+      "m-ops-panel": 1
+    },
+    "ui/parts/known-peers.mjs": {
+      "m-ops": 3,
+      "m-ops-panel": 3
+    }
+  },
+  "noLayout": {
+    "ui/parts/cloud-claim.mjs": 1,
+    "ui/parts/known-peers.mjs": 1
+  },
+  "handBack": [
+    "claim",
+    "group",
+    "leave",
+    "offline",
+    "ops",
+    "photo",
+    "secret",
+    "termreq",
+    "urls",
+    "usage"
+  ]
+}

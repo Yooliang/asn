@@ -2,7 +2,7 @@
 import { isAsnWindow, withoutAsn } from './roster.mjs'
 import { applyDeviceOrder } from '../device/device-order.mjs'
 import { deviceNameOf, unnamedLabelOf } from '../device/device-known.mjs'
-import { ACTIVITY_LEVELS, activityRank, levelOf } from './activity.mjs'
+import { ACTIVITY_LEVELS, activityRank, levelOf, needsYouFirst } from './activity.mjs'
 import { isArchived } from '../partner/archive.mjs'
 import { DEVICE_TAB_MAX, deviceTabs, displayVendorKey, engineKey, engineLabel, engineRank, groupInDevice, shortOf } from './tabs.mjs'
 
@@ -86,6 +86,7 @@ export function groupItems(items, groupDim, { selfNode, selfName = '', nodeNames
     }
     const byLabel = [...by.values()].sort((a, b) => (b.node === selfNode) - (a.node === selfNode) || a.label.localeCompare(b.label, 'zh-Hant'))
     // applyDeviceOrder 認的是 key＝設備鍵，組的 key 是 device:設備鍵，所以包一層再拆開
+    for (const g of byLabel) g.items.sort(needsYouFirst)
     return applyDeviceOrder(byLabel.map(g => ({ key: g.node, g })), { selfNode, deviceOrder }).map(x => x.g)
       // node 留在組上：設備分組標題旁要用它查那台的 ASN 在線狀態
   }

@@ -29,6 +29,7 @@ import { makeAsnCli, asnCliFail, formatPostFailedMarker } from './asn_cli.mjs'
 import { onlineAheadOfMain } from './abort_notice.mjs'
 import { EXIT_HEAD_BEHIND } from './auto_publish_core.mjs'
 import { StepError, bad, trimmed } from './linux_latest_lib.mjs'
+import { checkTagRefs, gitAncestorProbe, notOnRefsMessage } from './release_line.mjs'
 
 export const WORKFLOW = '.github/workflows/asn-release.yml'
 // asn-installer-signed：#2024 起 CI 的 desktop-sign 會多產這一包（GitHub 上簽好的安裝檔）。這裡只允許它存在、不使用，
@@ -142,7 +143,7 @@ export async function localSignPublish(opts, deps) {
 
     // ---- 1 來源綁定（簽章前全部要過）
     await step(1, '來源綁定', async () => {
-      if (!gitOk(['merge-base', '--is-ancestor', S.tagSha, 'origin/main'])) bad(`標籤 ${tag} 的 commit 不是 origin/main 的祖先（標籤只能打在 main）`)
+      { const res = checkTagRefs(tag, gitAncestorProbe(git, S.tagSha)); if (!res.ok) bad(notOnRefsMessage(tag, res.tried)) }
       const a = blobOf(tag, WORKFLOW), b = blobOf('origin/main', WORKFLOW)
       if (!a || !b) bad(`讀不到 ${WORKFLOW}（標籤或 origin/main 上沒有）`)
       if (a !== b) bad(`標籤上的 ${WORKFLOW} 與 origin/main 上的不同（位元組不相同）`)

@@ -28,7 +28,7 @@ export const NarrowProfile = {
     const loginNote = ref('')
     const accountNotes = computed(() => (acct.value.signed_in ? [info.value ? accountView(acct.value, info.value).detail : '', loginNote.value].filter(Boolean) : []))
     const myName = computed(() => accountDisplayName(ownerName.value, acct.value.email))
-    const { nameDraft, nameErr, commitName, wakeDraft, wakeErr, commitWake, loadWake } = profileFieldsState(ref, props.api, plainMessage, { accountName: () => myName.value, setAccountName: v => { ownerName.value = v } })
+    const { nameDraft, nameErr, commitName } = profileFieldsState(ref, props.api, plainMessage, { accountName: () => myName.value, setAccountName: v => { ownerName.value = v } })
     watch(myName, v => { nameDraft.value = v }, { immediate: true })
     const accountText = computed(() => loadErr.value || (loaded.value ? profileAccountText(acct.value) : '讀取中…'))
     const refresh = async () => {
@@ -49,13 +49,12 @@ export const NarrowProfile = {
         infoErr.value = ''
         if (typeof i?.owner_name === 'string') ownerName.value = i.owner_name
       }).catch(e => { infoErr.value = plainMessage(e); console.info('[ASN] 讀不到帳號資料', String(e?.message ?? e)) })
-      void loadWake()
     }
     const onLogin = note => { loginNote.value = note || ''; return refresh() }
     onMounted(refresh)
-    return { acct, loadErr, loaded, accountNotes, infoErr, onLogin, myName, accountText, nameDraft, nameErr, commitName, wakeDraft, wakeErr, commitWake, refresh, STATUS_OPTIONS: MY_STATUS_OPTIONS, LAYOUT: NARROW_PANEL_LAYOUT }
+    return { acct, loadErr, loaded, accountNotes, infoErr, onLogin, myName, accountText, nameDraft, nameErr, commitName, refresh, STATUS_OPTIONS: MY_STATUS_OPTIONS, LAYOUT: NARROW_PANEL_LAYOUT }
   },
-  template: `<asn-profile-panel :layout="LAYOUT" :av-self="st.avSelf" :me-av="meAv" :status="st.status" :av-busy="st.avBusy" :has-upload="st.hasUpload" :av-msg="st.avMsg" :name="myName" v-model:name-draft="nameDraft" :name-err="nameErr" v-model:wake-draft="wakeDraft" :wake-err="wakeErr" :signed-in="acct.signed_in" :account-text="accountText" :account-notes="accountNotes" :account-error="infoErr":status-value="st.status" :status-options="STATUS_OPTIONS" :psm="st.psm ?? ''" @update:status-value="v => $emit('status', v)" @update:psm="v => $emit('psm', v)" @pick-avatar="e => $emit('pick-avatar', e)" @remove-avatar="$emit('remove-avatar')" @open-avatar-style="$emit('open-avatar-style')" @commit-name="commitName" @commit-wake="commitWake">
+  template: `<asn-profile-panel :layout="LAYOUT" :av-self="st.avSelf" :me-av="meAv" :status="st.status" :av-busy="st.avBusy" :has-upload="st.hasUpload" :av-msg="st.avMsg" :name="myName" v-model:name-draft="nameDraft" :name-err="nameErr" :account-text="accountText" :account-notes="accountNotes" :account-error="infoErr":status-value="st.status" :status-options="STATUS_OPTIONS" :psm="st.psm ?? ''" @update:status-value="v => $emit('status', v)" @update:psm="v => $emit('psm', v)" @pick-avatar="e => $emit('pick-avatar', e)" @remove-avatar="$emit('remove-avatar')" @open-avatar-style="$emit('open-avatar-style')" @commit-name="commitName">
     <template #login><login-panel v-if="loaded && !acct.signed_in && !loadErr" @changed="onLogin"></login-panel></template>
     <template #logout><div class="m-logout" data-toast-anchor="foot"><logout-panel :autostart="autostart" :before-logout="st.releasePush" @changed="refresh"></logout-panel></div></template>
   </asn-profile-panel>`,

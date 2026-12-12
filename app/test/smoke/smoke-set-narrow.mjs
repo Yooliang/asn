@@ -45,7 +45,7 @@ export const SET_NARROW_JS = `
   if (!noScroll()) return { ok: false, why: where + '返回名單後出現橫向捲動：' + document.documentElement.scrollWidth };
   const c2 = cut(list, false);
   if (c2) return { ok: false, why: where + '返回後的名單：' + c2 };
-  const setTab = [...list.querySelectorAll('.top-tabs .ttab')].find(e => e.getAttribute('aria-label') === '設定');
+  const setTab = list.querySelector('.m-tabs button[data-tab="me"]');
   if (!setTab) return { ok: false, why: where + '名單上方找不到「設定」分頁' };
   setTab.click(); await sleep(400);
   const title = heading.replace(/^設定：/, '');
@@ -57,9 +57,10 @@ export const SET_NARROW_JS = `
   row.click(); await sleep(700);
   const host = list.querySelector('.nf-host');
   if (!listShown(list) || shown(chat) || !host || !shown(host)) return { ok: false, why: where + '：從設定清單點進去後應在名單欄開內頁' };
-  const lit = (list.querySelector('.top-tabs .ttab.on span')?.textContent ?? '').trim();
+  const lit = (list.querySelector('.m-tabs button.on span')?.textContent ?? '').trim();
   if (lit !== title) return { ok: false, why: where + '：內頁開著時亮的分頁字應是「' + title + '」，實際「' + lit + '」' };
   if (!host.querySelector('.panel-set') || !(host.querySelector('.nf-body')?.textContent ?? '').trim()) return { ok: false, why: where + '：內頁沒有內容' };
+  if (key === 'look' && (host.querySelector('select[aria-label="分頁依"], select[aria-label="分組依"]') || /分頁依|分組依/.test(row.textContent))) return { ok: false, why: where + '：窄版名單固定依設備分組，「分頁依／分組依」選單與摘要都不該出現' };
   if (!noScroll()) return { ok: false, why: where + '內頁出現橫向捲動：' + document.documentElement.scrollWidth };
   const c4 = cut(host, false);
   if (c4) return { ok: false, why: where + '內頁：' + c4 };
@@ -74,8 +75,8 @@ export const SET_NARROW_JS = `
     const c5 = cut(host, false);
     if (c5) return { ok: false, why: where + '設備詳情：' + c5 };
     if (!host.querySelector('.m-dv-node') || host.textContent.includes('這台是哪一台')) return { ok: false, why: where + '設備詳情：應該是跟手機同一頁' };
-    host.querySelector('.nf-back').click(); await sleep(500);
+    host.querySelector('.m-head button[aria-label="返回"]').click(); await sleep(500);
   }
-  host.querySelector('.nf-back').click(); await sleep(500);
+  host.querySelector('.m-head button[aria-label="返回"]').click(); await sleep(500);
   if (list.querySelector('.nf-host') || !shown(list.querySelector('.nf-home'))) return { ok: false, why: where + '：內頁按返回後應回到設定清單' };
 `

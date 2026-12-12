@@ -9,8 +9,8 @@ const COMMON_JS = `${SLEEP_JS}
   const onList = () => listShown(list()) && !shown(backBtn());
   const onChat = () => !listShown(list()) && shown(backBtn());
   const until = async (f, n = 40) => { for (let i = 0; i < n; i++) { if (f()) return true; await sleep(50) } return !!f() };
-  const topKey = () => { const b = document.querySelector('.top-tabs .ttab.on'); const c = b && [...b.classList].find(x => /^ttab-(partners|chats|settings|notice)$/.test(x)); return c ? c.slice(5) : '' };
-  const tab = key => document.querySelector('.top-tabs .ttab-' + key);
+  const topKey = () => ({ list: 'partners', chats: 'chats', me: 'settings', notice: 'notice', page: 'notice' })[document.querySelector('.list-pane .m-tabs button.on')?.getAttribute('data-tab')] || '';
+  const tab = key => document.querySelector('.list-pane .m-tabs button[data-tab="' + (({ partners: 'list', settings: 'me' })[key] || key) + '"]');
   const chatList = () => [...document.querySelectorAll('.chat-list')].find(shown);`
 
 const openedSource = () => `(async () => {
@@ -78,6 +78,6 @@ export default {
   scenarios: [
     scene('list-narrow-chat-tab', 'opened', { partnerTab: true, groupTab: true }, '#app.win .chat-area .m-chathead .m-back'),
     scene('list-narrow-chat-tab-modern', 'opened', { partnerTab: true, groupTab: true, skin: 'modern' }, '#app.win .chat-area .m-chathead .m-back'),
-    scene('list-narrow-chat-tab-empty', 'empty', { dnotice: 'narrow' }, '#app.win .top-tabs .ttab-chats'),
+    scene('list-narrow-chat-tab-empty', 'empty', { dnotice: 'narrow' }, '#app.win .m-tabs button[data-tab="chats"]'),
   ],
 }

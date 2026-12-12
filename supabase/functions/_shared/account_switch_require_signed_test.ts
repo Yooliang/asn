@@ -78,6 +78,7 @@ Deno.test("旗標開：其他五個帳號動作不受影響（沒簽章照常呼
     ["acct_report", { accounts: [{ vendor: "claude", email: "a@x.test", plan: "pro", current: true }] }, "asn_relay_acct_report"],
     ["acct_switch_pending", {}, "asn_relay_acct_switch_pending"],
     ["acct_switch_result", { id: ID, status: "ok" }, "asn_relay_acct_switch_result"],
+    ["acct_switch_cancel", { id: ID }, "asn_relay_acct_switch_cancel"],
   ];
   for (const [action, params, fn] of cases) {
     const f = fakeDeps(false);

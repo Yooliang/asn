@@ -271,13 +271,15 @@ test('#2604 結構：手機每一個底部浮層（m-ops-panel）都掛 sheet �
     for (const m of fs.readFileSync(p, 'utf8').matchAll(/<section\b[^>]*\bm-ops-panel\b[^>]*>/g)) found.push({ file: rel(p), tag: m[0] })
   }
   const files = new Set(found.map(f => f.file))
-  assert.deepEqual([...files].sort(), ['lib/roster/narrow-ops-sheet.mjs', 'pages/list/list.html', 'pages/m/m.html', 'parts/relogin-drawer.mjs'], '底部浮層只在手機頁、電腦窄版對話頁的「⋯」選單與用量抽屜、重新登入抽屜（多了一處就要決定它掛不掛錨點）')
-  assert.ok(found.length >= 12, `應有 12 個以上（m.html 九個、窄版「⋯」選單一個、窄版用量抽屜一個、重新登入抽屜一個），實際 ${found.length}`)
+  assert.deepEqual([...files].sort(), ['lib/core/dialog.mjs', 'lib/roster/narrow-ops-sheet.mjs', 'pages/list/list.html', 'pages/m/m.html', 'parts/cloud-claim.mjs', 'parts/known-peers.mjs'], '底部浮層只在共用對話框的手機版面、手機頁、電腦窄版對話頁的「⋯」選單與用量抽屜、配對雲端抽屜（多了一處就要決定它掛不掛錨點）')
+  assert.ok(found.length >= 12, `應有 12 個以上（m.html 九個、窄版「⋯」選單一個、窄版用量抽屜一個、共用對話框一個），實際 ${found.length}`)
   assert.ok(found.some(f => f.file === 'pages/list/list.html' && anchored(f.tag)), '電腦窄版的用量抽屜與手機一樣掛 sheet 錨點')
   assert.ok(found.some(f => f.file === 'lib/roster/narrow-ops-sheet.mjs' && anchored(f.tag)), '電腦窄版的「⋯」選單與手機一樣掛 sheet 錨點')
   const bare = found.filter(f => !anchored(f.tag))
   assert.deepEqual(bare.map(f => `${f.file}：${f.tag.slice(0, 90)}`), [], '這些底部浮層沒有 data-toast-anchor="sheet"，手機的提示會壓在它上面')
-  assert.ok(found.some(f => f.file === 'parts/relogin-drawer.mjs' && anchored(f.tag)), '重新登入抽屜（風險最高：整個抽屜都是控制項）要有 sheet 錨點')
+  assert.ok(found.some(f => f.file === 'lib/core/dialog.mjs' && anchored(f.tag)), '共用對話框的手機版面要有 sheet 錨點')
+  assert.match(read('parts/relogin-drawer.mjs'), /<asn-dialog\b[^>]*\blayout="stack"/, '重新登入抽屜（風險最高：整個抽屜都是控制項）要走共用對話框的手機版面，錨點才在')
+  assert.ok(found.some(f => f.file === 'parts/cloud-claim.mjs' && anchored(f.tag)), '#3521 配對雲端抽屜（8 格設備碼）要有 sheet 錨點')
 })
 
 test('#2604 結構：對話輸入列與終端按鍵列只在手機掛 foot 錨點（電腦的 DOM 不多出屬性）', () => {
@@ -309,6 +311,15 @@ test('#2604 結構：帳號頁底部的控制項是 foot 錨點——設備詳�
   const stack = detail.slice(detail.indexOf('<section class="m-dv-node"'), detail.indexOf('// 「換新電腦」取代卡片共用元件'))
   assert.match(stack, /<div data-toast-anchor="foot">\s*<form class="m-known-edit"[\s\S]*<div class="m-dv-btns m-dv-actions" v-else>/, '詳情最下面的改名表單／動作列包在 foot 錨點裡')
   assert.equal(stack.match(/data-toast-anchor="foot"/g).length, 1)
+})
+
+test('#3521 結構：手機帳號頁的帳號卡把設備列（含雲端欄）當 foot 錨點，卡片元件只照殼給的 foot-anchor 掛，電腦的殼不給——卡片變高時提示不蓋到設備列的按鈕', () => {
+  const card = read('parts/account-card.mjs')
+  const tag = card.slice(card.indexOf('<div class="asn-acct-devs"'), card.indexOf('>', card.indexOf('<div class="asn-acct-devs"')))
+  assert.match(tag, /:data-toast-anchor="footAnchor \? 'foot' : null"/)
+  assert.match(card, /footAnchor: \{ type: Boolean, default: false \}/)
+  assert.match(read('pages/m/m.html'), /<asn-account-card [^>]*\bfoot-anchor\b[^>]*layout="stack"/)
+  assert.doesNotMatch(read('lib/settings/settings-panel.mjs'), /foot-anchor/)
 })
 
 test('設備與帳號的清單頁底部沒有「關閉」鈕（左上有返回）；帳號分頁底部也沒有要避開的開關（#2923 搬到進階設定的最上面）', () => {

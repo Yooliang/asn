@@ -122,14 +122,14 @@ test('廣告輪播：循環一圈回到起點；連結只有官網與正見的�
   assert.equal(nextAd(0, 0), 0)
 })
 
-test('groupInDevice：依活躍度分活躍／閒置／離線（#347，不看忙閒），空組不列；依類型 Claude、Gemini、Grok 在前，沒回報的歸其他排最後', async () => {
+test('groupInDevice：依狀態分待處理／忙碌／活躍／閒置／離線（#3293），空組不列；依類型 Claude、Gemini、Grok 在前，沒回報的歸其他排最後', async () => {
   const { groupInDevice, groupHeading } = await import('../../ui/lib/roster/tabs.mjs')
   const f = (nick, status, engine) => ({ id: nick, nick, status, engine })
   const items = [f('a', 'online', 'claude'), f('b', 'busy', 'gemini'), f('c', 'away', null), f('d', 'offline', 'claude'), f('e', 'online', 'grok')]
   const st = groupInDevice(items, 'status')
-  assert.deepEqual(st.map(g => [g.label, g.items.map(x => x.nick)]), [['閒置', ['a', 'b', 'c', 'e']], ['離線', ['d']]], '沒算過活躍度的：離線歸離線，其餘先當閒置')
-  assert.equal(groupHeading(st[0]), '閒置 (4)')
-  assert.deepEqual(groupInDevice([{ ...f('x', 'busy', 'claude'), activity: 'active' }], 'status').map(g => g.label), ['活躍'], '忙碌也照活躍度分')
+  assert.deepEqual(st.map(g => [g.label, g.items.map(x => x.nick)]), [['待處理', ['c']], ['忙碌', ['b']], ['閒置', ['a', 'e']], ['離線', ['d']]], '沒算過活躍度的：離線歸離線，其餘先當閒置')
+  assert.equal(groupHeading(st[2]), '閒置 (2)')
+  assert.deepEqual(groupInDevice([{ ...f('x', 'busy', 'claude'), activity: 'active' }], 'status').map(g => g.label), ['忙碌'], '忙碌另成一組，不再照活躍度分')
   const en = groupInDevice(items, 'engine')
   assert.deepEqual(en.map(g => [g.label, g.items.map(x => x.nick)]), [['Claude', ['a', 'd']], ['Gemini', ['b']], ['Grok', ['e']], ['其他', ['c']]])
   assert.equal(groupHeading(en[0]), 'Claude (1/2)')

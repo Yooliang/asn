@@ -647,13 +647,13 @@ jobs:
         run: npm test
 
       - name: 單元測試（Rust）
-        if: ${{ github.event_name != 'pull_request' }}
+        if: ${{ github.event_name != 'pull_request' || startsWith(github.head_ref, 'pack/') }}
         run: npm run test:rust
 
       # 系統金鑰庫（Secret Service）的整合測試：起一個只在這次工作裡的 dbus＋gnome-keyring，金鑰圈用固定測試密碼解鎖。
       # 平常是 ignored，只在這裡明確跑；不碰任何真的帳號或 secrets
       - name: 系統金鑰庫整合測試（Linux）
-        if: ${{ github.event_name != 'pull_request' }}
+        if: ${{ github.event_name != 'pull_request' || startsWith(github.head_ref, 'pack/') }}
         working-directory: app/src-tauri
         run: |
           dbus-run-session -- sh -ec 'printf asn-ci | gnome-keyring-daemon --unlock --components=secrets >/dev/null; cargo test --locked --lib keystore::linux -- --ignored --test-threads=1'

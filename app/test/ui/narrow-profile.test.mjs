@@ -5,7 +5,7 @@ import { mountComponent } from '../helpers/render.mjs'
 import { waitFor } from '../helpers/wait-for.mjs'
 
 const calls = []
-const DEFAULTS = Object.freeze({ signedIn: true, email: 'me@example.com', ownerName: '小明', wake: 20, failName: false, mine: true, restartFail: '', failInfo: false })
+const DEFAULTS = Object.freeze({ signedIn: true, email: 'me@example.com', ownerName: '小明', failName: false, mine: true, restartFail: '', failInfo: false })
 const backend = { ...DEFAULTS }
 globalThis.__TAURI__ = {
   core: {
@@ -16,8 +16,6 @@ globalThis.__TAURI__ = {
       if (cmd === 'auth_login') { backend.signedIn = true; backend.email = 'me@example.com'; return null }
       if (cmd === 'auth_bind') return backend.restartFail ? { restart_failed: backend.restartFail } : { state: 'bound' }
       if (cmd === 'auth_account_name_set') { if (backend.failName) throw new Error('連線逾時'); return args.name }
-      if (cmd === 'auth_ai_wake_limit_get') return backend.wake
-      if (cmd === 'auth_ai_wake_limit_set') return args.limit
       if (cmd === 'autostart_get') return false
       if (cmd === 'auth_logout') { backend.signedIn = false; backend.email = ''; return null }
       return null
@@ -117,20 +115,11 @@ test('窄版個人頁：改名字失敗就還原並在欄位下方顯示白話�
   })
 })
 
-test('窄版個人頁：叫醒上限不合格不送後台，合格就存', async () => {
+test('窄版個人頁：叫醒上限已拿掉（#3539），已登入也沒有數字框、不讀也不存', async () => {
   await withPage(async m => {
-    const input = m.findAll('input[type="number"]')[0]
-    assert.ok(input, '已登入有叫醒上限')
-    input.value = '999'
-    await m.trigger(input, 'input')
-    await m.trigger(input, 'change')
-    await waitFor(() => m.find('.m-err'), { what: '上限錯誤訊息' })
-    assert.equal(count('auth_ai_wake_limit_set'), 0)
-    input.value = '5'
-    await m.trigger(input, 'input')
-    await m.trigger(input, 'change')
-    await waitFor(() => count('auth_ai_wake_limit_set') === 1, { what: '存上限' })
-    assert.deepEqual(calls.find(c => c[0] === 'auth_ai_wake_limit_set')[1], { limit: 5 })
+    assert.equal(m.findAll('input[type="number"]').length, 0, '沒有叫醒上限的數字框')
+    assert.ok(!m.container.textContent.includes('叫醒'), '畫面上沒有叫醒上限的字')
+    assert.equal(count('auth_ai_wake_limit_get') + count('auth_ai_wake_limit_set'), 0)
   })
 })
 
@@ -199,7 +188,7 @@ test('窄版個人頁：登出後才回來的舊帳號名稱不套上去', async
   const api = {
     status: async () => ({ signed_in: backend.signedIn, email: backend.email }),
     accountInfo: () => new Promise(r => { answer = r }),
-    getAiWakeLimit: async () => 20, setAccountName: async n => n, setAiWakeLimit: async n => n,
+    setAccountName: async n => n,
   }
   const m = mountComponent(NarrowProfile, { api, st: ST, meAv: '' })
   try {
@@ -212,11 +201,10 @@ test('窄版個人頁：登出後才回來的舊帳號名稱不套上去', async
   } finally { m.unmount() }
 })
 
-test('窄版個人頁：還沒登入就放登入卡（電腦原本的登入元件），不放登出，叫醒上限不顯示', async () => {
+test('窄版個人頁：還沒登入就放登入卡（電腦原本的登入元件），不放登出', async () => {
   await withPage(async m => {
     assert.ok(m.find('.login-set'), '有登入卡')
     assert.ok(m.container.textContent.includes('尚未登入'))
-    assert.ok(m.findAll('input[type="number"]').length === 0, '沒登入不顯示叫醒上限')
     assert.ok([...m.container.querySelectorAll('.m-logout button')].length === 0, '沒登入沒有登出鈕')
   }, { signedIn: false })
 })
@@ -270,22 +258,20 @@ test('窄版個人頁只走外殼交進來的帳號指令，元件自己不連�
   const api = {
     status: async () => { seen.push('status'); return { signed_in: true, email: 'shell@example.com' } },
     accountInfo: async () => { seen.push('accountInfo'); return { owner_name: '外殼給的名字' } },
-    getAiWakeLimit: async () => { seen.push('getAiWakeLimit'); return 7 },
     setAccountName: async name => name,
-    setAiWakeLimit: async n => n,
   }
   const m = mountComponent(NarrowProfile, { api, st: ST, meAv: '' })
   try {
     await waitFor(() => field(m, '我的名字')?.value === '外殼給的名字', { what: '名字來自外殼的指令' })
     assert.ok(m.container.textContent.includes('已登入：shell@example.com'))
-    assert.deepEqual(seen, ['status', 'accountInfo', 'getAiWakeLimit'])
-    assert.equal(count('auth_account_info') + count('auth_ai_wake_limit_get'), 0)
+    assert.deepEqual(seen, ['status', 'accountInfo'])
+    assert.equal(count('auth_account_info'), 0)
   } finally { m.unmount() }
 })
 
 test('窄版個人頁：登入狀態還沒讀到時不放登入卡、不寫「尚未登入」', async () => {
   reset()
-  const api = { status: () => new Promise(() => {}), accountInfo: async () => null, getAiWakeLimit: async () => 20, setAccountName: async n => n, setAiWakeLimit: async n => n }
+  const api = { status: () => new Promise(() => {}), accountInfo: async () => null, setAccountName: async n => n }
   const m = mountComponent(NarrowProfile, { api, st: ST, meAv: '' })
   try {
     await new Promise(r => setTimeout(r, 20))

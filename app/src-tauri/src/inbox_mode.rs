@@ -263,9 +263,8 @@ async fn roster_once<A: MailApi>(api: &A, cfg: &InboxCfg, blocked_until: &mut u6
                 log("roster ok again");
             }
             *warned = false;
-            if let Some(mut me) = windows.first().cloned() {
-                own.sync_self(api, &mut me, now_ms(), log).await;
-            }
+            let mut listed = windows;
+            own.sync(api, &mut listed, now_ms(), log).await;
         }
         Err(e) => {
             if e.contains("403") {

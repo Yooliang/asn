@@ -4,12 +4,15 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { confirmViewer, NO_LOCK_TEXT } from '../../ui/lib/mobile/mobile-confirm.mjs'
+import { bindShellEvents } from '../../ui/lib/mobile/shell-events.mjs'
+import { createEventHub } from '../../ui/lib/core/event-hub.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 
 // 假外殼：被叫到時用 reply 的結果回呼網頁
 const fakeWin = reply => {
   const win = {}
+  bindShellEvents(win, createEventHub())
   win.AsnAndroid = { confirmViewer: id => { if (reply instanceof Error) throw reply; if (reply !== null) queueMicrotask(() => win.__asnConfirmViewer(id, reply)) } }
   return win
 }
@@ -37,6 +40,7 @@ test('每次都真的問一次，不記住上一次的 ok；別人的回呼不�
   await confirmViewer(win); await confirmViewer(win)
   assert.equal(asked, 2)
   const w2 = {}
+  bindShellEvents(w2, createEventHub())
   w2.AsnAndroid = { confirmViewer: () => { w2.__asnConfirmViewer('別人的編號', 'ok') } }
   assert.equal(await confirmViewer(w2, 20), 'cancel')
 })

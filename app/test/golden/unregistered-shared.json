@@ -63,10 +63,6 @@
     "app/ui/lib/core/clamp.mjs": [
       "clamp"
     ],
-    "app/ui/lib/core/dialog.mjs": [
-      "AsnDialog",
-      "closeUnlessBusy"
-    ],
     "app/ui/lib/core/nomenu.mjs": [
       "blockContextMenu"
     ],
@@ -96,10 +92,6 @@
     ],
     "app/ui/lib/device/device-replace.mjs": [
       "REPLACE_TEXT"
-    ],
-    "app/ui/lib/device/fp-mark.mjs": [
-      "FpMark",
-      "phoneFpMark"
     ],
     "app/ui/lib/device/known-peers.mjs": [
       "TEXT"

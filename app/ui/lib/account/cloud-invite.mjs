@@ -125,7 +125,7 @@ export const CloudInvitePanel = {
       if (busy.value) return
       const n = cleanName(hostName.value)
       if (!n) { msg.value = '請輸入這台主機的名字（1 到 40 個字）'; return }
-      if (!code.value.trim()) { msg.value = '請輸入主機上顯示的短碼'; return }
+      if (!code.value.trim()) { msg.value = '請輸入主機上顯示的設備碼'; return }
       busy.value = true; msg.value = ''; approved.value = ''
       try {
         const r = await cloudApi.approve(code.value, n, hostId.value.trim())

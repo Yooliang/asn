@@ -110,7 +110,7 @@ test('核准無畫面主機：前端指令有登錄、走登入憑證、畫面�
   assert.ok(read('ui/lib/core/tauri.mjs').includes("invoke('cloud_agent_approve'"))
   assert.ok(srcModule('lib.rs').includes('cloud_invite::cloud_agent_approve'))
   const js = read('ui/lib/account/cloud-invite.mjs')
-  assert.ok(read('ui/parts/cloud-panel.mjs').includes('輸入短碼核准主機') && js.includes('@open-approve="openApprove"') && js.includes('cloudApi.approve('))   // 畫面在共用元件（#1763 C6），接線在這個檔
+  assert.ok(read('ui/parts/cloud-panel.mjs').includes('輸入設備碼核准主機') && js.includes('@open-approve="openApprove"') && js.includes('cloudApi.approve('))   // 畫面在共用元件（#1763 C6），接線在這個檔
   const ap = js.slice(js.indexOf('const approve = async'), js.indexOf('const justJoined'))
   assert.ok(!/\.key\b/.test(ap), '核准流程不碰金鑰')
 })

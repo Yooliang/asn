@@ -40,6 +40,7 @@ export function usageOf(raw) {
     ageSec: usageNum(raw.age_s ?? raw.age_sec), device: typeof raw.device === 'string' ? raw.device.trim().slice(0, 60) : '',
     calc: 'idle', calcError: '',
     firstAt: activeAtOf(raw.first_at), sinceAt: activeAtOf(raw.since_at), sinceTotal: usageNum(raw.since_total),
+    customConfig: typeof raw.custom_config === 'boolean' ? raw.custom_config : null,
   }
 }
 /**

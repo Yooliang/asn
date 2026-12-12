@@ -15,6 +15,18 @@ export const SWITCH_BUSY_TEXT = '那台還有一個切換在處理中，最久 1
 /** 查到的狀態還是沒被取走、又已經等了夠久 → 要講的那句；其他回空字串 */
 export const notTakenText = (st, waitedMs) => (st?.status === 'pending' && waitedMs >= SWITCH_NOT_TAKEN_MS ? SWITCH_NOT_TAKEN_TEXT : '')
 
+export const SWITCH_CANCELLED_DETAIL = '發起端取消了這次切換'
+export const SWITCH_CANCEL_TEXT = Object.freeze({
+  button: '取消切換',
+  aria: '取消這次切換帳號',
+  busy: '取消中…',
+  done: '已取消，那台不會切換。',
+  taken: '那台已經收到了，請到那台按同意或不同意；不處理的話 10 分鐘後自動作廢。',
+  over: '這次切換已經結束，不用取消。',
+  unsupported: '後台還不能取消，請等它自動作廢（最多 3 分鐘）。',
+  fail: why => `沒有取消成功：${why}`,
+})
+
 // 那台回 denied 有兩種：使用者按了不同意；那台沒打開「允許別台設備替這台切換帳號」（原因欄是 Rust 的 NOT_ALLOWED 那一句，守門測試比對兩邊一致）
 export const SWITCH_NOT_ALLOWED_DETAIL = '這台沒有允許切換帳號'
 export const SWITCH_NOT_ALLOWED_TEXT = '那台沒有允許切換帳號，請到那台的「設定 → 設備」打開。'
@@ -71,6 +83,14 @@ export function switchFailReason(f) {
   return hasCjk(raw) ? (/[。！？]$/.test(raw) ? raw : `${raw}。`) : GENERIC
 }
 
+export function cancelFailText(e) {
+  const code = /HTTP \d{3}\s*([a-z_]*)/.exec(errRaw(e))?.[1] ?? ''
+  if (code === 'taken') return SWITCH_CANCEL_TEXT.taken
+  if (code === 'done') return SWITCH_CANCEL_TEXT.over
+  if (code === 'not_found') return SWITCH_CANCEL_TEXT.fail(SWITCH_CANCEL_TEXT.unsupported)
+  return SWITCH_CANCEL_TEXT.fail(switchFailReason({ error: e }))
+}
+
 /** 一列的識別：廠商｜帳號（不分大小寫）｜設備 */
 export const switchRowKey = (vendor, account, node) => `${vendor}|${String(account ?? '').trim().toLowerCase()}|${node}`
 
@@ -89,9 +109,18 @@ export function createSwitchTracker({ state, log = () => {}, sleep = ms => new P
     if (!key || state[key]?.phase === 'busy') return state[key] ?? null
     const seq = ++counter
     put(key, { phase: 'busy', text: '', seq })
-    const note = text => { if (state[key]?.seq === seq && state[key].phase === 'busy' && state[key].text !== text) put(key, { phase: 'busy', text, seq }) }
+    const note = (text, cancel = null) => {
+      const cur = state[key]
+      if (cur?.seq === seq && cur.phase === 'busy' && (cur.text !== text || (cur.cancel ?? null) !== cancel)) put(key, { phase: 'busy', text, seq, ...(cancel ? { cancel } : {}) })
+    }
     let r
     try { r = await run(note) } catch (e) { r = { ok: false, fail: { error: e } } }
+    if (r?.fail?.code === 'cancelled') {
+      log('[帳號切換] 已取消：', key)
+      put(key, { phase: 'cancelled', text: SWITCH_CANCEL_TEXT.done, seq })
+      clearLater(key, seq)
+      return state[key]
+    }
     if (!r?.ok) {
       log('[帳號切換] 沒有切換成功：', key, failRaw(r?.fail))
       put(key, { phase: 'fail', text: SWITCH_RESULT_TEXT.fail(switchFailReason(r?.fail)), seq })
@@ -119,7 +148,9 @@ export function createSwitchTracker({ state, log = () => {}, sleep = ms => new P
 /** 畫面用：這一列要顯示的句子（沒有就 null）。busy 通常不寫（鈕上已寫「切換中…」）；那台遲遲沒取走時例外，樣子同 waiting */
 export const switchResultOf = (state, key) => {
   const r = state?.[key]
-  return r && r.text ? { phase: r.phase === 'busy' ? 'waiting' : r.phase, text: r.text } : null
+  if (!r || !r.text) return null
+  const out = { phase: r.phase === 'busy' || r.phase === 'cancelled' ? 'waiting' : r.phase, text: r.text }
+  return r.phase === 'busy' && r.cancel ? { ...out, cancel: r.cancel } : out
 }
 /** 這一列是不是正在切換（鈕要寫「切換中…」） */
 export const switchBusyNode = (state, vendor, account, nodes) => nodes.find(n => state?.[switchRowKey(vendor, account, n)]?.phase === 'busy') ?? ''

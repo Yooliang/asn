@@ -56,10 +56,10 @@
 :root[data-skin="line"] .m-av-wrap,:root[data-skin="line"] .m-av-wrap .dp{width:44px;height:44px}
 
 /* ---------- 危險動作：紅色要留著（上面把一般按鈕換成白底，權重比原本的紅色高，這裡再蓋回來） ---------- */
-:root[data-skin="line"] .aero-btn.danger,:root[data-skin="line"] .gs-btn.danger,:root[data-skin="line"] .aero-btn.dv-danger{border-color:#c4463d;background:#fff4f3;color:#b3261e;font-weight:600}
+:root[data-skin="line"] .aero-btn.danger,:root[data-skin="line"] .gs-btn.danger{border-color:#c4463d;background:#fff4f3;color:#b3261e;font-weight:600}
 
 /* ---------- 輸入框：邊框加深，現代的淺底上也看得出邊界（約 1.6:1） ---------- */
-:root[data-skin="line"] .search input,:root[data-skin="line"] .m-search input,:root[data-skin="line"] .set-sel{border-color:#c9c6be}
+:root[data-skin="line"] .search input,:root[data-skin="line"] .m-search input,:root[data-skin="line"] .set-sel,:root[data-skin="line"] .set-input,:root[data-skin="line"] .set-area{border-color:#c9c6be}
 
 /* ---------- 頭像：圓形色塊＋右下狀態點（Aero 是相框顏色＝狀態，改圓後用點表示） ---------- */
 :root[data-skin="line"] .dp{position:relative;padding:0;border-radius:50%;background:none;box-shadow:none}
@@ -272,11 +272,8 @@
 /* #1785：通知、設定一起靠下（DOM 順序已是 夥伴、對話、通知、設定；通知的 margin-top:auto 把它和後面的設定一起推到最底）。未讀紅點是 .ttab 的子元素，跟著圖示走 */
 :root[data-skin="line"] .top-tabs > .ttab-notice{margin-top:auto}
 /* 窄版的對話頁（階段 3a，#3181）：名單窗格只剩上方的分頁列，左邊那條直的圖示欄改成橫的一排（和手機一樣在最上面），選中的底下有亮色細條 */
-:root[data-skin="line"] .shell.merged.only-chat > .list-pane{width:auto;padding-left:0}
-:root[data-skin="line"] .shell.only-chat .top-tabs{position:static;width:auto;flex-direction:row;justify-content:space-around;gap:0;padding:6px 8px}
-:root[data-skin="line"] .shell.only-chat .top-tabs > .ttab-notice{margin-top:0}
-:root[data-skin="line"] .shell.only-chat .ttab.on::before{left:10px;right:10px;top:auto;bottom:-6px;width:auto;height:3px;border-radius:3px 3px 0 0}
-:root[data-skin="line"] .shell.only-chat:has(.chat-stack.m-chat) .top-tabs{display:none}
+:root[data-skin="line"] .shell.merged.only-chat > .list-pane,:root[data-skin="line"] .shell.merged.only-list > .list-pane{width:auto;padding-left:0}
+:root[data-skin="line"] .shell[data-line-chat] .m-tabs{display:none}
 
 /* ---------- 手機：底部導覽（圖示在上、文字在下；選中亮色；未讀紅點照舊掛在「夥伴」）。進到對話頁時整條收起來 ---------- */
 :root[data-skin="line"] .m-tabs{order:99;height:58px;border-top:1px solid var(--line);border-bottom:0;background:var(--panel)}
@@ -403,7 +400,6 @@
 :root[data-skin="line"] .m-chat .compose-main .lc-photo:hover:not(:disabled),:root[data-skin="line"] .m-chat .compose-main .mc-plus:hover:not([aria-expanded="true"]),:root[data-skin="line"] .m-chat .compose-main .mc-dict:hover:not(:disabled):not(.rec),:root[data-skin="line"] .m-chat .compose-main .lc-more:hover,:root[data-skin="line"] .m-chat .compose-main .lc-emo:hover:not(:disabled){background:transparent}
 /* 6. 聽寫：不顯示「準備中…」「聆聽中…」字樣，準備中淡紅、聆聽中正紅；按鈕固定 40px，旁邊的輸入框和按鈕不會被擠動 */
 :root[data-skin="line"] .m-chat .compose-main .mc-dict{width:40px;min-width:40px}
-:root[data-skin="line"] .m-chat .compose-main .mc-dict .dict-state{display:none}
 :root[data-skin="line"] .m-chat .compose-main .mc-dict.rec{background:transparent;color:#e0352b}
 :root[data-skin="line"] .m-chat .compose-main .mc-dict.busy{opacity:1;background:transparent;color:#f3a29b}
 /* 準備中（等麥克風權限）：淡紅，按下去馬上有反應；開始聽才變正紅（#1541 審查） */

@@ -154,10 +154,6 @@ export default {
     { op: 'match', pat: /listen: \(evt, fn\) => raw\.event\.listen\(evt, e => fn\(e\.payload\)\)/, why: '#1029 收到的畫面直接是內容（拆 payload 在 lib/core/host.mjs，lib/core/tauri.mjs 的 listen 原樣轉交）：收到第一幅就算開始看，結束也收得到', from: 'term-remote.test.mjs:121', msg: 'host.listen 交給回呼的是 payload 本身' },
   ],
   'app/ui/lib/account/login-panel.mjs': [
-    { op: 'match', pat: /checkAiWakeLimit/, why: '電腦版、手機版設定頁與外殼指令都接上同一個設定', from: 'ai-wake-limit.test.mjs:26', lf: true },
-    { op: 'match', pat: /authApi\.setAiWakeLimit/, why: '電腦版、手機版設定頁與外殼指令都接上同一個設定', from: 'ai-wake-limit.test.mjs:26', lf: true },
-    { op: 'match', pat: /authApi\.getAiWakeLimit/, why: '電腦版、手機版設定頁與外殼指令都接上同一個設定', from: 'ai-wake-limit.test.mjs:26', lf: true },
-    { op: 'match', pat: /AI_WAKE_LIMIT_LABEL/, why: '電腦版、手機版設定頁與外殼指令都接上同一個設定', from: 'ai-wake-limit.test.mjs:27', lf: true },
     { op: 'match', pat: /@click="logout\(false\)"[^>]*>\{\{ LOGOUT_ONLY_LABEL \}\}/, why: '接線守門：登入畫面只在這台有金鑰時講收發信照常；提醒條與按鈕接上；登出預設不停收發', from: 'login-notice.test.mjs:48', msg: '預設的「只登出」不停收發', lf: true },
     { op: 'match', pat: /@click="logout\(true\)"[^>]*>\{\{ LOGOUT_STOP_LABEL \}\}/, why: '接線守門：登入畫面只在這台有金鑰時講收發信照常；提醒條與按鈕接上；登出預設不停收發', from: 'login-notice.test.mjs:49', lf: true },
     { op: 'match', pat: /await authApi\.logout\(stop === true\)/, why: '接線守門：登入畫面只在這台有金鑰時講收發信照常；提醒條與按鈕接上；登出預設不停收發', from: 'login-notice.test.mjs:50', lf: true },
@@ -251,9 +247,6 @@ export default {
     { op: 'match', pat: /entryKind: typeof a\.kind === 'string'/, why: '主控台查詢請求帶明確欄位（引擎、名字、條目種類、選填 pid），不從顯示名解析', from: 'partner-launch-ui.test.mjs:103', msg: '名單要把條目自己的 kind 帶進好友物件' },
   ],
   'app/ui/lib/settings/profile-fields.mjs': [
-    { op: 'match', pat: /checkAiWakeLimit/, why: '電腦版、手機版設定頁與外殼指令都接上同一個設定', from: 'ai-wake-limit.test.mjs:28', lf: true },
-    { op: 'match', pat: /api\.setAiWakeLimit/, why: '電腦版、手機版設定頁與外殼指令都接上同一個設定', from: 'ai-wake-limit.test.mjs:28', lf: true },
-    { op: 'match', pat: /api\.getAiWakeLimit/, why: '電腦版、手機版設定頁與外殼指令都接上同一個設定', from: 'ai-wake-limit.test.mjs:28', lf: true },
     { op: 'match', pat: /api\.setAccountName/, why: '名字（帳號層）走後台 account_name，所有設備共用', from: 'ai-wake-limit.test.mjs:28', lf: true },
   ],
   'app/ui/lib/settings/settings-cats.mjs': [
@@ -395,8 +388,6 @@ export default {
   ],
   'app/ui/lib/core/tauri.mjs': [
     { op: 'notMatch', pat: /listen\('attach-cache-cleared'/, why: '畫面接線：帳號登入類事件不再直接 listen', from: 'account-events.test.mjs:101', lf: true },
-    { op: 'match', pat: /'auth_ai_wake_limit_get'/, why: '電腦版、手機版設定頁與外殼指令都接上同一個設定', from: 'ai-wake-limit.test.mjs:32', lf: true },
-    { op: 'match', pat: /'auth_ai_wake_limit_set'/, why: '電腦版、手機版設定頁與外殼指令都接上同一個設定', from: 'ai-wake-limit.test.mjs:32', lf: true },
     { op: 'match', pat: /call\(postCmd, \{ body \}\)/, why: '手機群組對話：讀走節點金鑰、發言走要本人簽章的專用指令；手機清單沒有電腦端模組；畫面不叫沒簽章的發言路徑', from: 'android.test.mjs:514', lf: true },
     { op: 'match', pat: /call\(readCmd, args\)/, why: '手機群組對話：讀走節點金鑰、發言走要本人簽章的專用指令；手機清單沒有電腦端模組；畫面不叫沒簽章的發言路徑', from: 'android.test.mjs:514', lf: true },
     { op: 'match', pat: /call\('relay_rooms'\)/, why: '手機群組對話：讀走節點金鑰、發言走要本人簽章的專用指令；手機清單沒有電腦端模組；畫面不叫沒簽章的發言路徑', from: 'android.test.mjs:514', lf: true },

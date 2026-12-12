@@ -258,6 +258,7 @@ impl SystemEnv {
         // 每小時上限只有一個來源（#1548）：設定頁改過的 maxPerHourSet 優先，沒改過才用 launcher.json／預設（舊的 maxPerHour 不看）（launch/config.rs 的 effective_max_per_hour）
         let prefs = crate::launch::prefs::launch_prefs_get_sync(&self.data_dir).unwrap_or(Value::Null);
         cfg.max_per_hour = crate::launch::config::effective_max_per_hour(&prefs, Some(cfg.max_per_hour));
+        crate::launch::remote_control::apply(&mut cfg, crate::launch::remote_control::enabled(&prefs));
         Ok(cfg)
     }
 }
@@ -665,7 +666,7 @@ impl Launcher {
         self.record(&l, "spawned", &format!("pid={pid}"));
         let me = self.clone();
         tokio::spawn(async move {
-            let hint = if is_pi { PI_HINT } else { TRUST_HINT };
+            let hint = if is_pi { PI_HINT } else { TRUST_HINT.as_str() };
             let hint = if me.env.windowless() { headless_hint(hint, me.env.screen_viewable()) } else { hint };
             me.wait_for_window(l, hint, used).await;
             me.inflight.lock().unwrap().remove(&lower);

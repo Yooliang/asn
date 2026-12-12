@@ -43,18 +43,20 @@ test('內頁位置：只有一處，蓋在名單欄內容區上，返回箭頭�
   assert.equal(h.split('class="nf-host"').length - 1, 1, '內頁位置只能有一個')
   const host = h.slice(h.indexOf('<section class="nf-host"'), h.indexOf('</section>', h.indexOf('<section class="nf-host"')))
   assert.match(host, /v-if="fourthViewing"/)
-  assert.match(host, /class="nf-back"[^>]*@click="fourthBack"/)
+  assert.match(host, /<asn-phone-head v-if="fourthHead" chat back @back="fourthBack"><asn-page-head :head="fourthHead"><\/asn-page-head><\/asn-phone-head>/)
+  assert.match(host, /<asn-phone-head v-else chat back :title="fourthTitle"[^>]*@back="fourthBack"><\/asn-phone-head>/)
   assert.match(host, /<div class="nf-body m-sheet-body"[^>]*>[\s\S]*?<settings-panel v-if="narrowSet\.panel"/, '設定內頁掛共用的設定面板')
-  assert.ok(!/class="nf-title"|class="pane-back"/.test(host), '標題在第 4 格、返回只有左上箭頭，不另開返回列')
+  assert.ok(!/class="nf-title"|class="pane-back"|class="nf-back"/.test(host), '標題在頁頭與第 4 格、返回只有左上箭頭，不另開返回列')
   assert.match(h, /<template v-else-if="isDevice">/, '內頁蓋住夥伴名單時，原本那串畫面要退到它後面')
   assert.match(h, /<div class="body" :class="\{ 'nf-on': fourthViewing \}">/, '內頁開著時 .body 掛 nf-on，設備頁籤欄靠它藏起來')
   assert.match(read('parts/style-shell.css'), /\.body\.nf-on > \.rail\{display:none\}/)
   assert.match(jsSource('ui/pages/list/list.js'), /fourthViewing, fourthLabel, topShown, fourthPage, fourthBack, narrowFourth,/, '要交給範本')
 })
 
-test('樣式：內頁位置的 CSS 在 style-shell.css，返回箭頭點擊範圍 44px', () => {
+test('樣式：內頁位置的 CSS 在 style-shell.css，返回箭頭是手機頁頭的 48px 按鈕', () => {
   const css = read('parts/style-shell.css')
-  assert.match(css, /\.nf-back\{[^}]*width:44px;height:44px/)
+  assert.doesNotMatch(css, /\.nf-back\{|\.nf-head\{/, '舊的內頁頁頭樣式要收掉')
+  assert.match(read('themes/base/mobile.css'), /\.m-icon-btn\{[^}]*width:48px;height:48px/)
   assert.match(css, /\.nf-host\{flex:1;min-height:0;display:flex;flex-direction:column/)
 })
 

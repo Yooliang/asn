@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { TEXT, NAME_MAX, fpSuffix, groupFp, makeKnownPeers, needsConfirm, normalizeList, peerOf, errorText } from '../../ui/lib/mobile/mobile-known-peers.mjs'; import { renameErrorText } from '../../ui/lib/notice/plain-errors.mjs'
-import { srcModule } from '../helpers/rs-module.mjs'; import { jsSource } from '../helpers/js-module.mjs'; import { IDENTITY_TEXT } from '../../ui/lib/device/device-identity.mjs'
+import { srcModule } from '../helpers/rs-module.mjs'; import { jsSource } from '../helpers/js-module.mjs'; import { IDENTITY_TEXT } from '../../ui/lib/device/device-identity.mjs'; import { bindShellEvents } from '../../ui/lib/mobile/shell-events.mjs'; import { createEventHub } from '../../ui/lib/core/event-hub.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const FP = '0123456789abcdef'
@@ -300,14 +300,13 @@ test('守門：android_known_confirm／forget 前一定先 gate（要憑證、�
 })
 
 test('m.html：確認浮層只用文字節點，不走 v-html；四個選項、都不一樣、取消；結果說明放在條下面', () => {
-  const html = read('../../ui/pages/m/m.html')
-  const sheet = html.slice(html.indexOf('v-if="vp.sheet && vp.cur && vp.ch"'), html.indexOf('<group-sheet'))
+  const sheet = read('../../ui/parts/known-peers.mjs').match(/v-if="vp\.sheet && vp\.cur && vp\.ch"[\s\S]*?<\/div>`/)[0]
   assert.doesNotMatch(sheet, /v-html/)
-  assert.match(sheet, /\{\{ peerSheetTitle \}\}/)
-  assert.match(sheet, /\{\{ peerSheetBody \}\}/)
-  assert.match(sheet, /v-for="\(o, i\) in vp\.ch\.options"[^>]*@click="choosePeer\(i\)">\{\{ o \}\}/)
-  assert.match(sheet, /@click="choosePeer\(-1\)">\{\{ KNOWN_TEXT\.noneOption \}\}/)
-  assert.match(sheet, /@click="closePeerSheet">\{\{ KNOWN_TEXT\.cancel \}\}/)
+  assert.match(sheet, /\{\{ title \}\}/)
+  assert.match(sheet, /\{\{ body \}\}/)
+  assert.match(sheet, /v-for="\(o, i\) in vp\.ch\.options"[^>]*@click="\$emit\('choose', i\)">\{\{ o \}\}/)
+  assert.match(sheet, /@click="\$emit\('choose', -1\)">\{\{ texts\.noneOption \}\}/)
+  assert.match(sheet, /@click="\$emit\('sheet-close'\)">\{\{ texts\.cancel \}\}/)
   const js = jsSource('ui/pages/m/m.js')
   assert.match(js, /knownPeers\.challenge\(cur\)/)
   assert.match(js, /knownPeers\.pick\(ch\.id, index, cur\.node\)/)
@@ -427,35 +426,34 @@ test('守門：掃到的字不經過網頁——橋只回狀態字、Rust 命令
   assert.doesNotMatch(scanFn, /scanText|\.text\b|decoded|JSON\.parse/, '沒有任何讀掃描內容的寫法')
   // 外殼的橋收（回呼編號、憑證），不回傳字串
   const { scanFingerprint } = await import('../../ui/lib/mobile/mobile-confirm.mjs')
-  const win = { AsnAndroid: { scanFingerprint(id, ch) { this.got = [id, ch]; setTimeout(() => win.__asnConfirmViewer(id, 'ok'), 0) } } }
+  const win = { AsnAndroid: { scanFingerprint(id, ch) { this.got = [id, ch]; setTimeout(() => win.__asnConfirmViewer(id, 'ok'), 0) } } }; bindShellEvents(win, createEventHub())
   assert.equal(await scanFingerprint('ab'.repeat(32), win), 'ok')
   assert.equal(win.AsnAndroid.got[1], 'ab'.repeat(32))
   assert.equal(await scanFingerprint('壞的', win), 'cancel', '憑證格式不對不送')
-  const bad = { AsnAndroid: { scanFingerprint(id) { setTimeout(() => bad.__asnConfirmViewer(id, 'asn-fp:v1:pc:0123456789abcdef'), 0) } } }
+  const bad = { AsnAndroid: { scanFingerprint(id) { setTimeout(() => bad.__asnConfirmViewer(id, 'asn-fp:v1:pc:0123456789abcdef'), 0) } } }; bindShellEvents(bad, createEventHub())
   assert.equal(await scanFingerprint('ab'.repeat(32), bad), 'cancel', '就算外殼回了一段字，也不當結果、不往下傳')
   assert.equal(await scanFingerprint('ab'.repeat(32), {}), 'cancel', '沒有外殼＝取消')
   for (const st of ['denied', 'no_camera', 'bad_qr', 'no_lock', 'cancel']) {
-    const w = { AsnAndroid: { scanFingerprint(id) { setTimeout(() => w.__asnConfirmViewer(id, st), 0) } } }
+    const w = { AsnAndroid: { scanFingerprint(id) { setTimeout(() => w.__asnConfirmViewer(id, st), 0) } } }; bindShellEvents(w, createEventHub())
     assert.equal(await scanFingerprint('ab'.repeat(32), w), st)
   }
   // 查看終端與記住的確認，不接受掃描專用的狀態字
   const { confirmWithToken } = await import('../../ui/lib/mobile/mobile-confirm.mjs')
-  const w2 = { AsnAndroid: { confirmWithToken(id) { setTimeout(() => w2.__asnConfirmViewer(id, 'denied'), 0) } } }
+  const w2 = { AsnAndroid: { confirmWithToken(id) { setTimeout(() => w2.__asnConfirmViewer(id, 'denied'), 0) } } }; bindShellEvents(w2, createEventHub())
   assert.equal(await confirmWithToken('ab'.repeat(32), w2), 'cancel')
   const js = jsSource('ui/pages/m/m.js')
   assert.doesNotMatch(js, /scanFingerprint|android_known_scan|AsnAndroid/, 'm.js 只透過 mobile-known-peers.mjs')
 })
 
 test('m.html：選方法的浮層只用文字節點；掃描是主要按鈕、改用選的接到原本的四選一；結果說明放在條下面', () => {
-  const html = read('../../ui/pages/m/m.html')
-  const sheet = html.slice(html.indexOf('v-if="vp.method && vp.cur && !vp.sheet && fs.phase === \'idle\'"'), html.indexOf('v-if="vp.sheet && vp.cur && vp.ch"'))
+  const sheet = read('../../ui/parts/known-peers.mjs').split('v-if="vp.method && vp.cur && !vp.sheet && fs.phase === \'idle\'"')[1].split('v-if="vp.sheet && vp.cur && vp.ch"')[0]
   assert.ok(sheet.length > 100)
   assert.doesNotMatch(sheet, /v-html|innerHTML/)
   // #1863：主要按鈕先請電腦跳出 QR Code（fpShowStart）；跳出來了（shown）才由「用相機掃」接回原本的掃描
-  assert.match(sheet, /class="m-btn m-btn-big m-fps-go"[^>]*@click="fpShowStart">\{\{ KNOWN_TEXT\.scanButton \}\}/)
-  assert.match(sheet, /v-else-if="fs\.phase === 'shown'"[\s\S]*?@click="fpShowScan">\{\{ KNOWN_TEXT\.scanButton \}\}/)
-  assert.match(sheet, /@click="methodPickInstead">\{\{ KNOWN_TEXT\.scanFallback \}\}/)
-  assert.match(sheet, /@click="closeMethodSheet">\{\{ KNOWN_TEXT\.cancel \}\}/)
+  assert.match(sheet, /class="m-btn m-btn-big m-fps-go"[^>]*@click="\$emit\('fp-start'\)">\{\{ texts\.scanButton \}\}/)
+  assert.match(sheet, /v-else-if="fs\.phase === 'shown'"[\s\S]*?@click="\$emit\('fp-scan'\)">\{\{ texts\.scanButton \}\}/)
+  assert.match(sheet, /@click="\$emit\('pick-instead'\)">\{\{ texts\.scanFallback \}\}/)
+  assert.match(sheet, /@click="\$emit\('method-close'\)">\{\{ texts\.cancel \}\}/)
   const js = jsSource('ui/pages/m/m.js')
   assert.match(js, /const fpShowScan = async \(\) => \{ await scanPeer\(\); fpShowEnd\(\) \}/, '掃完（不論結果）一律請電腦收掉視窗')
   assert.match(js, /knownPeers\.scan\(cur\.node\)/)

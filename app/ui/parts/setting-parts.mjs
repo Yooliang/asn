@@ -23,7 +23,12 @@ export const AsnToggle = {
   props: { modelValue: { type: Boolean, default: false }, label: { type: String, default: '' }, disabled: { type: Boolean, default: false } },
   emits: ['update:modelValue', 'change'],
   setup(props, { emit }) {
-    const onChange = e => { const v = e.target.checked === true; emit('update:modelValue', v); emit('change', v) }
+    const { nextTick } = globalThis.Vue
+    const onChange = e => {
+      const el = e.target, v = el.checked === true
+      emit('update:modelValue', v); emit('change', v)
+      nextTick(() => { if (el.checked !== props.modelValue) el.checked = props.modelValue })
+    }
     return { onChange }
   },
   template: `<label :class="['asn-toggle', { 'is-disabled': disabled }]"><input type="checkbox" :checked="modelValue" :disabled="disabled" @change="onChange"><span v-if="label">{{ label }}</span><slot></slot></label>`,
@@ -40,9 +45,16 @@ export const AsnSelect = {
   props: { modelValue: { type: [String, Number], default: '' }, options: { type: Array, default: () => [] }, disabled: { type: Boolean, default: false }, label: { type: String, default: '' } },
   emits: ['update:modelValue', 'change'],
   setup(props, { emit }) {
-    const { computed } = globalThis.Vue
+    const { computed, nextTick } = globalThis.Vue
     const list = computed(() => selectOptions(props.options))
-    const onChange = e => { const v = e.target.value; emit('update:modelValue', v); emit('change', v) }
+    const onChange = e => {
+      const el = e.target, v = el.value
+      emit('update:modelValue', v); emit('change', v)
+      nextTick(() => {
+        const want = String(props.modelValue)
+        if (el.value !== want && list.value.some(o => o.value === want)) el.value = want
+      })
+    }
     return { list, onChange }
   },
   template: `<select class="asn-select" :disabled="disabled" :aria-label="label || null" @change="onChange"><option v-for="o in list" :key="o.value" :value="o.value" :selected="o.value === String(modelValue)">{{ o.label }}</option></select>`,

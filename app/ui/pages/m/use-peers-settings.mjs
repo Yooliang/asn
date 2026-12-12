@@ -6,9 +6,10 @@ import { ATTRS_ANDROID } from '../../shells/platform-attrs.mjs'
 import { setNodePlatforms } from '../../lib/device/node-platform.mjs'
 import {
   buildLaunchRequest, initialLaunch, launchChoices, launchDevices, launchEligibility,
-  launchErrorText, launchFormError, launchPiChoice, launchVendorCards, machinesByNode,
+  launchErrorText, launchFormError, launchPickError, launchPiChoice, launchVendorCards, machinesByNode,
   launchInProgress, remotePi
 } from '../../lib/mobile/mobile-launch.mjs'
+import { launchChips, launchStage } from '../../lib/launch/launch-stage.mjs'
 import { autoRunFor, loggedOutFromStates, vendorStatesOf } from '../../lib/launch/auto-run.mjs'
 import { showResult } from '../../lib/core/ui-kit.mjs'
 import { createModelLoader, viewsSetter } from '../../lib/launch/local-models.mjs'
@@ -52,7 +53,7 @@ import {
   PAGE_TAB, FOURTH_KEEP_MS, LEAVE_ASK_TEXT, fourthExpired, guidePage, launchPage, needsLeaveAsk,
   settingPage
 } from '../../lib/mobile/mobile-fourth.mjs'
-import { createLeaveAsk, pageTitle } from '../../lib/mobile/mobile-nav.mjs'
+import { createLeaveAsk } from '../../lib/mobile/mobile-nav.mjs'
 import { followSelfRename } from '../../lib/device/device-rename.mjs'
 import {
   setFgListener, info, nav, fourthSt, fourthNav, me, prefs, friends, nodeOrder, nodeNames, nodeCloudOnline, devPrefs,
@@ -287,10 +288,8 @@ export function usePeersSettings({ playNewVersion, noticeLog, fourthPage, openCh
     const aboutLayout = ATTRS_ANDROID.layout, aboutLogViewer = ABOUT_LOG_VIEWER.mobile   // 「關於」頁版面與「記錄」卡（手機沒有，見設定值清單 open-ui-log 那一列）
     // 官網、隱私權政策開瀏覽器（openAboutLink）；版本紀錄＝「更新」頁（openSetting('update')）、使用指引＝指引頁（openGuides），都在 App 內；事件在 m.html 的 asn-about-panel 上接
     const openGuides = () => askBeforeLeave(guidePage(), () => fourthNav.openPage(guidePage()))
-    // 換內頁前先問一句：開新夥伴正在填第 2 步、還沒送出時，要換成別的內頁先問「要離開嗎？」（底部浮層，樣式沿用「⋯」選單；系統返回鍵＝留下）。
-    // 選離開：先收起浮層，等浮層的記錄退掉（nav.sheet 變回空）才換；選留下就不動。單純切到前三頁不問（內容會保留 3 分鐘）
     const leaveSt = reactive({ ask: null })
-    const leave = createLeaveAsk({ nav, st: leaveSt, go, back: () => history.back(), needs: next => !!cloudSt.created || needsLeaveAsk(fourthSt.fourth, next, { draft: lchStep2.value }) })
+    const leave = createLeaveAsk({ nav, st: leaveSt, go, back: () => history.back(), needs: next => !!cloudSt.created || needsLeaveAsk(fourthSt.fourth, next, { draft: lchDraft.value }) })
     const askBeforeLeave = (next, run) => { leave.ask(next, () => { cloud.confirmLeave(); run() }) }   // 本人按了離開：丟掉金鑰不再另外提示
     const answerLeave = ok => leave.answer(ok)
     const leaveAsk = computed(() => leaveSt.ask)
@@ -339,7 +338,9 @@ export function usePeersSettings({ playNewVersion, noticeLog, fourthPage, openCh
     const reloadLchModels = () => { const c = lchModelChoice.value; if (c.kind === 'list') void lchModelLoader.load(c.vendor, { force: true }) }
     const resetLchModels = () => { lchModelLoader.reset(); lchModelViews.value = {} }
     const lchReq = computed(() => buildLaunchRequest(lch, { run: lchAuto.value.run, row: lchRow.value, launcher: lchLauncher.value, model: lchModelPick.value }))
-    const lchFormErr = computed(() => (lch.node ? launchFormError(lch, lchElig.value, { run: lchAuto.value.ok ? lchAuto.value.run : null, why: lchAuto.value.why, piOk: !!lchReq.value, modelOk: !lch.model || !!lchModelPick.value }) : ''))
+    const lchCheck = computed(() => ({ run: lchAuto.value.ok ? lchAuto.value.run : null, why: lchAuto.value.why, piOk: !!lchReq.value, modelOk: !lch.model || !!lchModelPick.value }))
+    const lchFormErr = computed(() => (lch.node ? launchFormError(lch, lchElig.value, lchCheck.value) : ''))
+    const lchPickErr = computed(() => (lch.node ? launchPickError(lch, lchElig.value, lchCheck.value) : ''))
     function pickLaunchVendor(v) { if (v.disabled) return; Object.assign(lch, { vendor: v.id, profile: v.profileId, piModel: '', model: '' }) }
     let lchRun = 0, lchDone
     async function loadLaunchers({ keep = false } = {}) {
@@ -367,8 +368,6 @@ export function usePeersSettings({ playNewVersion, noticeLog, fourthPage, openCh
       if (!c.cwds.includes(lch.cwd)) lch.cwd = c.cwds[0] ?? ''
       if (!lch.name.trim()) lch.name = defaultPartnerName(friends.value, lch.profile)
     }
-    // 開新夥伴是內頁：第 1 步選電腦、第 2 步（多一層，返回鍵回第 1 步）選模型與資料夾、名字、第一句話。
-    // 畫面收起（關閉或 3 分鐘到了）不影響背景的開窗：lch 留在這裡，trackLaunch 照常追蹤，開好時跳橫幅
     const openLaunch = (node, vendor = '') => askBeforeLeave(launchPage(), () => openLaunchNow(node, vendor))   // 金鑰還在畫面上時先問；vendor＝新手引導卡指定的那一家
     function openLaunchNow(node, vendor = '') {
       const isLaunch = fourthPage.value?.kind === 'launch'
@@ -384,14 +383,15 @@ export function usePeersSettings({ playNewVersion, noticeLog, fourthPage, openCh
         const v = vendor ? lchCardsOf(node).find(x => x.id === vendor && !x.disabled) : null
         if (v) pickLaunchVendor(v)   // 新手引導卡：選好那一家
         nextLaunch()
-      })   // 從某台電腦進來＝第 1 頁已選好，直接到第 2 頁
+      })
     }
-    // 第 2 頁才顯示該電腦可用的模型與資料夾；沒選電腦或那台不能開就留在第 1 頁
-    const lchStep2 = computed(() => fourthPage.value?.kind === 'launch' && fourthPage.value.step === 2 && !!lch.node && lch.phase === 'form')
-    const lchTitle = computed(() => pageTitle(launchPage(lchStep2.value ? 2 : 1)))
-    const lchCanNext = computed(() => !!lch.node && lchElig.value.ok)
-    function nextLaunch() { if (!lchCanNext.value || fourthPage.value?.kind !== 'launch' || fourthPage.value.step === 2) return; lch.error = ''; fourthNav.pushLayer(launchPage(2)) }
-    // 開好後或失敗後關閉整個面板（第 1、2 步的記錄一次退掉，回到進來之前的頁籤）
+    const lchStep = computed(() => (fourthPage.value?.kind === 'launch' && !!lch.node && lch.phase === 'form' ? fourthPage.value.step : 1))
+    const lchDraft = computed(() => lchStep.value > 1)
+    const lchCanNext = computed(() => !!lch.node && (lchStep.value === 1 ? lchElig.value.ok : !lchPickErr.value))
+    function nextLaunch() { if (!lchCanNext.value || fourthPage.value?.kind !== 'launch' || lchStep.value === 3) return; lch.error = ''; fourthNav.pushLayer(launchPage(lchStep.value + 1)) }
+    const lchProgress = computed(() => (lch.phase === 'form' ? null : { vphase: lch.vphase, text: lch.text, stopped: lch.stopped, reached: lch.reached }))
+    const lchActions = computed(() => (lchProgress.value ? launchStage({ progress: lchProgress.value }).actions : []))
+    const lchChips = computed(() => launchChips({ device: lch.deviceLabel, vendor: lchRow.value?.label, model: lch.piModel || lchModel.value.models?.find(m => m.id === lch.model)?.label, name: lch.name }))
     const closeLaunch = () => fourthNav.closePage()
     const bindLate = v => {
       ({
@@ -411,7 +411,7 @@ export function usePeersSettings({ playNewVersion, noticeLog, fourthPage, openCh
       profileLayout, aboutLayout, aboutLogViewer, openGuides, askBeforeLeave, answerLeave,
       leaveAsk, leaveText, openGuide, lch, lchData, acctSigned, lchCtx, lchDevices, lchElig, lchChoices,
       lchVendors, lchRow, lchPi, lchAuto, lchModelLoader, lchModelChoice, lchModel, reloadLchModels, lchReq,
-      lchFormErr, pickLaunchVendor, loadLaunchers, pickLaunchDevice, openLaunch, lchStep2, lchTitle,
+      lchFormErr, pickLaunchVendor, loadLaunchers, pickLaunchDevice, openLaunch, lchStep, lchDraft, lchPickErr, lchProgress, lchActions, lchChips,
       lchCanNext, nextLaunch, closeLaunch, bindLate,
       advVendor, isAdvanced, advancedLayout, openAdvanced, ADVANCED_TEXT,
       avSelf, avMates, openAvatarStyle, setAvatarStyle, AVATAR_STYLE_PAGE

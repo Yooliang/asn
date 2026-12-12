@@ -48,6 +48,8 @@ pub(crate) fn shell_quote(s: &str) -> String {
     format!("'{}'", s.replace('\'', "'\\''"))
 }
 
+pub(crate) const CLAUDE_DEFAULT_ARGS: [&str; 3] = ["--dangerously-skip-permissions", "-n", super::remote_control::NAME_SLOT];
+
 pub fn build_default_profiles(home: &Path) -> ProfileTable<Profile> {
     let mut profiles = HashMap::new();
     if let Some(cmd) = resolve_binary("claude") {
@@ -59,13 +61,7 @@ pub fn build_default_profiles(home: &Path) -> ProfileTable<Profile> {
                 mode: LaunchMode::Window,
                 engine: "claude".into(),
                 command: c,
-                args: vec![
-                    "--dangerously-skip-permissions".into(),
-                    "-n".into(),
-                    "{name}".into(),
-                    "--remote-control".into(),
-                    "{name}".into(),
-                ],
+                args: CLAUDE_DEFAULT_ARGS.iter().map(|a| a.to_string()).collect(),
                 disabled: false,
                 disabled_reason: String::new(),
             },

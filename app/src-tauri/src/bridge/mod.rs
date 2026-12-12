@@ -22,6 +22,8 @@ pub mod alert_key;
 pub mod login_alert;
 pub mod wait_alert;
 pub mod mail;
+#[path = "../vendors/claude/claude_mail.rs"]
+mod claude_mail;
 pub mod mail_id;
 pub mod notice_route;
 pub mod orphans;

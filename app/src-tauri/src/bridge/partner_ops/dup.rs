@@ -2,7 +2,7 @@
 //! 守門與一般「關閉」相同（遠端管理開關、保護名單、可結束清單，見 guard／close）；
 //! 另外要求「現在仍然同名的活視窗有兩個以上、而且這個 pid 是其中之一」，不是同名的視窗一律不動。
 use super::*;
-use crate::bridge::dup_session::{self, DupWin};
+use crate::bridge::dup_session::DupWin;
 
 impl PartnerOps {
     /// 同名的那幾位目前活著的互動式 Claude 視窗（殘檔、pid 被重用的不算），依開啟時間排序
@@ -11,13 +11,12 @@ impl PartnerOps {
         let table = os.processes();
         let live = self.partner_windows(same_name);
         if live.len() < 2 {
-            return live.into_iter().map(|w| DupWin { pid: w.pid, session_id: w.session_id, started_ms: w.started_ms, by_asn: false, remote: false }).collect();
+            return live.into_iter().map(|w| DupWin { pid: w.pid, session_id: w.session_id, started_ms: w.started_ms, by_asn: false }).collect();
         }
         let mut out: Vec<DupWin> = live
             .into_iter()
             .map(|w| DupWin {
                 by_asn: switch::opened_by_asn(os, &table, w.pid),
-                remote: os.cmdline(w.pid).map(|l| dup_session::has_remote_control(&switch::parse_cmdline(&l))).unwrap_or(false),
                 pid: w.pid,
                 session_id: w.session_id,
                 started_ms: w.started_ms,

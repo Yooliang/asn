@@ -5,7 +5,7 @@ import fs from 'node:fs'
 const repo = new URL('../../../', import.meta.url)
 const read = f => fs.readFileSync(new URL(f, repo), 'utf8').replace(/\r\n/g, '\n')
 
-const PER_PR = ['asn-linux-build', 'asn-backend-tests', 'asn-node-tests']
+const PER_PR = ['asn-linux-build', 'asn-backend-tests', 'asn-node-tests', 'wezterm-build', 'asn-wezterm-linux-probe']
 const RELEASES = ['asn-release', 'asn-release-linux', 'asn-release-android']
 
 test('#3437 同一張 PR 推新提交，舊提交的檢查自動取消；推 main 的每一輪都跑完', () => {

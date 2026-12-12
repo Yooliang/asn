@@ -1911,27 +1911,6 @@
    "platform": "desk",
    "cat": "me",
    "kind": "button",
-   "label": "儲存",
-   "nth": 2,
-   "input": "按一下",
-   "calls": [
-    {
-     "cmd": "auth_ai_wake_limit_set",
-     "args": {
-      "limit": 20
-     },
-     "err": "command auth_ai_wake_limit_set not found"
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "platformOnly": "desk"
-  },
-  {
-   "platform": "desk",
-   "cat": "me",
-   "kind": "button",
    "label": "更換",
    "nth": 1,
    "input": "按一下",
@@ -1984,8 +1963,6 @@
    "reveals": [
     "text|我的名字 儲存帳號的名字，所有設備共用。#1",
     "button|儲存#1",
-    "number|AI 之間互相叫醒的上限（每次你發言後） 儲存你在群組發言後，AI 之間最多可以互相叫醒幾輪。0#1",
-    "button|儲存#2",
     "button|選擇圖片…#1",
     "button|更換#1",
     "checkbox|顯示正在聽的歌#1",
@@ -2016,11 +1993,6 @@
     {
      "cmd": "auth_account_info",
      "args": null
-    },
-    {
-     "cmd": "auth_ai_wake_limit_get",
-     "args": null,
-     "err": "command auth_ai_wake_limit_get not found"
     }
    ],
    "prefs": [],
@@ -2414,55 +2386,6 @@
   {
    "platform": "desk",
    "cat": "me",
-   "kind": "number",
-   "label": "AI 之間互相叫醒的上限（每次你發言後） 儲存你在群組發言後，AI 之間最多可以互相叫醒幾輪。0",
-   "nth": 1,
-   "input": "輸入 21",
-   "calls": [],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "platformOnly": "desk"
-  },
-  {
-   "platform": "desk",
-   "cat": "me",
-   "via": "number|AI 之間互相叫醒的上限（每次你發言後） 儲存你在群組發言後，AI 之間最多可以互相叫醒幾輪。0#1",
-   "kind": "button",
-   "label": "儲存",
-   "nth": 1,
-   "input": "按一下",
-   "calls": [],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "platformOnly": "desk"
-  },
-  {
-   "platform": "desk",
-   "cat": "me",
-   "via": "number|AI 之間互相叫醒的上限（每次你發言後） 儲存你在群組發言後，AI 之間最多可以互相叫醒幾輪。0#1",
-   "kind": "button",
-   "label": "儲存",
-   "nth": 2,
-   "input": "按一下",
-   "calls": [
-    {
-     "cmd": "auth_ai_wake_limit_set",
-     "args": {
-      "limit": 21
-     },
-     "err": "command auth_ai_wake_limit_set not found"
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "platformOnly": "desk"
-  },
-  {
-   "platform": "desk",
-   "cat": "me",
    "kind": "text",
    "label": "我的名字 儲存帳號的名字，所有設備共用。",
    "nth": 1,
@@ -2488,28 +2411,6 @@
       "name": "測試值"
      },
      "err": "command auth_account_name_set not found"
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "platformOnly": "desk"
-  },
-  {
-   "platform": "desk",
-   "cat": "me",
-   "via": "text|我的名字 儲存帳號的名字，所有設備共用。#1",
-   "kind": "button",
-   "label": "儲存",
-   "nth": 2,
-   "input": "按一下",
-   "calls": [
-    {
-     "cmd": "auth_ai_wake_limit_set",
-     "args": {
-      "limit": 20
-     },
-     "err": "command auth_ai_wake_limit_set not found"
     }
    ],
    "prefs": [],
@@ -4398,32 +4299,6 @@
    ],
    "dialog": null,
    "platformOnly": null
-  },
-  {
-   "platform": "phone",
-   "cat": "me",
-   "kind": "number",
-   "label": "AI 之間互相叫醒的上限（每次你發言後）你在群組發言後，AI 之間最多可以互相叫醒幾輪。0 表示",
-   "nth": 1,
-   "input": "輸入 21",
-   "calls": [
-    {
-     "cmd": "auth_ai_wake_limit_set",
-     "args": {
-      "limit": 21
-     },
-     "err": "command auth_ai_wake_limit_set not found"
-    },
-    {
-     "cmd": "auth_ai_wake_limit_get",
-     "args": null,
-     "err": "command auth_ai_wake_limit_get not found"
-    }
-   ],
-   "prefs": [],
-   "storage": [],
-   "dialog": null,
-   "platformOnly": "phone"
   },
   {
    "platform": "phone",

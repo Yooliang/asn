@@ -29,6 +29,7 @@ export function usePaneUsage({ props, isRoom, isNotice }) {
     if (!get) { localUsage.value = null; return }
     try { const r = await get(pid); logged = ''; if (pid === props.friend?.partnerId) localUsage.value = r ?? null }
     catch (e) {   // 讀不到就沿用後台那份，不上畫面
+      if (pid === props.friend?.partnerId) localUsage.value = null
       const why = typeof e === 'string' ? e : e?.message ?? String(e)
       if (logged !== `${pid}\n${why}`) console.info('[ASN] [用量] 讀本機用量失敗：', why)
       logged = `${pid}\n${why}`

@@ -18,6 +18,7 @@ import { PI_ONLY_VENDORS, cleanPiModels, piChoiceFor, piVendorState, providerSta
 import { PI_ONLY_CHANNELS, launchPiChoice, launchVendorCards, remotePi } from '../../lib/mobile/mobile-launch.mjs'
 import { autoRunFor, vendorCards } from '../../lib/launch/auto-run.mjs'
 import { deviceNameOf } from '../../lib/device/device-known.mjs'
+import { launchChips, launchStage } from '../../lib/launch/launch-stage.mjs'
 import { caps } from '../../shells/current-shell.mjs'
 import { computed, reactive, ref, watch } from './boot.mjs'
 import { devPrefs, info } from './startup-prefs.mjs'
@@ -31,7 +32,8 @@ export const launchToolRows = computed(() => MODEL_CATALOG.map(m => modelUiRow(m
 export const partnerModels = computed(() => launchToolRows.value)
 // 對話框裡的模型列：本機看偵測到的 CLI；別台設備看那台回報的 profile
 export const dlgModels = computed(() => (partnerDlg.node && partnerDlg.node !== info.node ? remoteModelRows(remoteLaunchers.value[partnerDlg.node]) : partnerModels.value))
-export const partnerDlg = reactive({ open: false, node: '', deviceLabel: '', profile: 'claude', name: '', cwd: '', firstMessage: '', busy: false, error: '', modeLabel: '', display: 'foreground', step: 1, piModel: '', vendor: '', model: '' })
+export const partnerDlg = reactive({ open: false, node: '', deviceLabel: '', profile: 'claude', name: '', cwd: '', firstMessage: '', busy: false, error: '', modeLabel: '', display: 'foreground', step: 1, piModel: '', vendor: '', model: '', progress: null, friendId: '' })
+export const partnerActions = computed(() => (partnerDlg.progress ? launchStage({ progress: partnerDlg.progress }).actions : []))
 export const partnerFgOnly = computed(() => partnerDlg.node === info.node && foregroundOnlyProfile(partnerDlg.profile))
 // 只選廠牌（#2354）：開法由 autoRunFor 自動決定（手機同一份），畫面上沒有「運行」。
 // 選到的廠牌列：一般廠牌照 profile 找；只能經 pi 的廠牌（DeepSeek、MiniMax）profile 都是 pi，所以照 vendor（廠牌 id）找
@@ -103,6 +105,7 @@ export const launchModelPick = computed(() => pickedModel(launchModel.value, par
 // 下拉不顯示了（那台的旗標沒了、換了廠牌或開法）：選擇一起清掉。留著的話，送出會一直被「請重新選一次型號」擋下，畫面上卻沒有地方可以重選
 watch(() => launchModel.value.show, () => { const kept = pickKeptWhenShown(launchModel.value, partnerDlg.model); if (kept !== partnerDlg.model) partnerDlg.model = kept })
 export const dlgPiPick = computed(() => dlgAuto.value.run === 'pi' && piChoice.value.ok)
+export const partnerChips = computed(() => launchChips({ device: partnerDlg.deviceLabel, vendor: dlgRow.value?.label, model: dlgPiPick.value ? partnerDlg.piModel : launchModel.value.models?.find(m => m.id === partnerDlg.model)?.label, name: partnerDlg.name }))
 export const partnerCanRun = computed(() => dlgAuto.value.ok)
 export const partnerShowDisplay = computed(() => partnerDlg.node === info.node && showDisplayModeChoice(partnerDlg.profile))
 const launchCtx = computed(() => ({ hosts: caps.hostAgents, selfNode: info.node, partnerModels: partnerModels.value, remoteLaunchers: remoteLaunchers.value, remoteMachines: remoteMachines.value, friends: friends.value, asn: asnMap.value, cloudOnline: cloudOnline.value }))
@@ -156,6 +159,8 @@ export function openPartnerDlg(nodeKey = '') {
   partnerDlg.deviceLabel = ''
   partnerDlg.error = ''
   partnerDlg.busy = false
+  partnerDlg.progress = null
+  partnerDlg.friendId = ''
   partnerDlg.step = 1
   partnerDlg.firstMessage = ''
   const pre = [nodeKey, info.node].find(k => k && !launchDisableReasonFor(k))

@@ -39,7 +39,6 @@ export const ITEM_NEEDS = build(
   group([], 'avatar-remove'),
   group([], 'now-playing', 'file.me.showNowPlaying'),
   group([], 'app.account-name'),
-  group([], 'app.ai-wake-limit'),
   group([], 'app.me-status', 'me-status', 'file.me.me'),
   group([], 'app.me-psm', 'me-psm'),
   group([], 'app.login-logout'),
@@ -71,8 +70,8 @@ export const ITEM_NEEDS = build(
   // 五、外觀
   group([], 'skin', 'prefs.skin', 'file.me.skin', 'file.local.asnSkin'),
   group(['desktopWindow'], 'frame', 'file.me.frame'),
-  // 視窗模式、頭像模式、工具列位置、文字底色、分頁依、分組依：手機固定單欄、固定值，是設計選擇，不放進能力表，清單標「無（未做）」
-  group([], 'mode', 'file.me.winMode'),
+  group(['desktopWindow'], 'mode', 'file.me.winMode'),
+  // 頭像模式、工具列位置、文字底色、分頁依、分組依：手機固定單欄、固定值，是設計選擇，不放進能力表，清單標「無（未做）」
   group([], 'dpMode', 'file.me.dpMode'),
   group([], 'toolbar', 'file.me.toolbar'),
   group([], 'bubble', 'file.me.bubble'),
@@ -124,6 +123,7 @@ export const ITEM_NEEDS = build(
   group([], 'flag.LOG_REPORT_ROOM'),
   group([], 'app.guide-hidden', 'file.local.asnNewComputerGuideHidden'),
   group(['hostAgents'], 'app.launch-display', 'file.launch-prefs.launchDisplay'),
+  group(['hostAgents'], 'app.claude-remote-control', 'file.launch-prefs.claudeRemoteControl'),
   // 手機沒有視窗：視窗大小、頭像欄收合、釘選的對話分頁
   group(['desktopWindow'], 'app.window-layout', 'file.me.dpCollapsed', 'file.me.pinnedChat', 'file.me.splitSize', 'file.me.mergedSize', 'file.me.guideSize', 'file.me.settingSize'),
   // 十三、內部存檔欄位

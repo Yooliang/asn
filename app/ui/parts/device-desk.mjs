@@ -1,9 +1,9 @@
-import { AsnButton } from '../lib/core/ui-kit.mjs'
+import { AsnButton, AsnNote, AsnStatus } from '../lib/core/ui-kit.mjs'
 import { TEXT as KNOWN } from '../lib/device/known-peers.mjs'
 
 export const AsnDeviceDesk = {
   name: 'AsnDeviceDesk',
-  components: { AsnButton },
+  components: { AsnButton, AsnNote, AsnStatus },
   props: {
     dev: { type: Object, required: true },
     known: { type: Object, default: null },
@@ -31,23 +31,22 @@ export const AsnDeviceDesk = {
       <ul class="dv-qrows">
         <li class="dv-qrow" data-reader="grok" v-if="quota.grokInstalled">
           <span class="dv-qname"><b>{{ QUOTA_TEXT.grok }}</b><small>{{ QUOTA_TEXT.grokNote }}</small>
-            <small class="acct-warn" v-if="quota.grok && quota.status.grok">{{ quota.status.grok }}</small></span>
+            <asn-status kind="fail" v-if="quota.grok && quota.status.grok" :text="quota.status.grok"></asn-status></span>
         </li>
         <li class="dv-qrow" data-reader="gemini">
           <span class="dv-qname"><b>{{ QUOTA_TEXT.agy }}</b>
-            <small class="acct-warn" v-if="quota.agy && quota.status.agy">{{ quota.status.agy }}</small></span>
+            <asn-status kind="fail" v-if="quota.agy && quota.status.agy" :text="quota.status.agy"></asn-status></span>
         </li>
         <li class="dv-qrow" data-reader="claude" v-if="quota.extraDirs.length">
           <span class="dv-qname"><b>{{ QUOTA_TEXT.extra }}</b><small>{{ QUOTA_TEXT.extraShort }}{{ QUOTA_TEXT.extraDirs(quota.extraDirs.length) }}</small>
             <template v-if="quota.extra">
-              <small class="acct-warn" v-for="d in quota.extraDirs.filter(x => x.status)" :key="d.name">{{ d.status }}</small>
+              <asn-status kind="fail" v-for="d in quota.extraDirs.filter(x => x.status)" :key="d.name" :text="d.status"></asn-status>
               <small v-if="quota.extraRefresh">{{ QUOTA_TEXT.refreshActive }}</small>
               <template v-if="quota.confirm === 'refresh'">
-                <small class="acct-warn">{{ QUOTA_TEXT.refreshRisk }}</small>
-                <small class="acct-warn">{{ QUOTA_TEXT.refreshWarn }}</small>
+                <asn-note kind="warn">{{ QUOTA_TEXT.refreshRisk }}{{ QUOTA_TEXT.refreshWarn }}<template #action><asn-button :disabled="quota.busy" @click="act('quota-refresh', true)">{{ QUOTA_TEXT.refreshConfirm }}</asn-button></template></asn-note>
               </template>
-              <span class="dv-ibtns">
-                <asn-button :disabled="quota.busy" @click="act('quota-refresh', !quota.extraRefresh)">{{ quota.extraRefresh ? QUOTA_TEXT.refreshOff : quota.confirm === 'refresh' ? QUOTA_TEXT.refreshConfirm : QUOTA_TEXT.refreshOn }}</asn-button>
+              <span class="dv-ibtns" v-if="quota.confirm !== 'refresh'">
+                <asn-button :disabled="quota.busy" @click="act('quota-refresh', !quota.extraRefresh)">{{ quota.extraRefresh ? QUOTA_TEXT.refreshOff : QUOTA_TEXT.refreshOn }}</asn-button>
               </span>
               <details><summary>{{ QUOTA_TEXT.more }}</summary>
                 <small>{{ QUOTA_TEXT.refreshNote }}</small>
@@ -72,8 +71,8 @@ export const AsnDeviceDesk = {
           <li class="dv-acct" v-for="m in quota.minimax" :key="m.email">
             <span class="dv-mail">{{ m.email }}</span>
             <span class="dv-side"><asn-button state="danger" :disabled="quota.busy" @click="act('quota-mm-remove', m.email)">{{ quota.confirm === 'minimax\\n' + m.email ? QUOTA_TEXT.minimaxConfirmRemove : QUOTA_TEXT.minimaxRemove }}</asn-button></span>
-            <small class="dv-why acct-warn" v-if="!m.hasKey">{{ QUOTA_TEXT.minimaxNoKey }}</small>
-            <small class="dv-why acct-warn" v-else-if="m.status">{{ m.status }}</small>
+            <asn-status kind="fail" class="dv-why" v-if="!m.hasKey" :text="QUOTA_TEXT.minimaxNoKey"></asn-status>
+            <asn-status kind="fail" class="dv-why" v-else-if="m.status" :text="m.status"></asn-status>
           </li>
         </ul>
         <form class="dv-mm" v-if="mmOpen && quota.minimax.length < 2" @submit.prevent="$emit('mm-add')">

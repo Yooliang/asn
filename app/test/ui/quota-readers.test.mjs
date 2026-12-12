@@ -231,7 +231,7 @@ test('自動換新的風險：按「確認打開」之前一定看得到（在�
 })
 
 test('登入過期的原因：後端組好完整一句，設定頁原樣畫出，額外帳號那行不再重複加資料夾名（#1184）', () => {
-  assert.match(AsnDeviceDesk.template, /v-for="d in quota\.extraDirs\.filter\(x => x\.status\)" :key="d\.name">\{\{ d\.status \}\}</)
+  assert.match(AsnDeviceDesk.template, /v-for="d in quota\.extraDirs\.filter\(x => x\.status\)" :key="d\.name" :text="d\.status"/)
   assert.doesNotMatch(AsnDeviceDesk.template, /\{\{ d\.name \}\}：/)
   const r = normalizeReaders({ ...off, extra_claude_dirs: [{ name: 'a', status: 'Claude（a）登入已過期，請重新登入這個帳號' }] })
   assert.deepEqual(r.extraDirs, [{ name: 'a', status: 'Claude（a）登入已過期，請重新登入這個帳號' }])
@@ -244,5 +244,5 @@ test('設定頁：Gemini 自動讀取，沒有開關也沒有說明，讀不到�
   const t = AsnDeviceDesk.template   // 讀額度各列在 AsnDeviceDesk（#3494 從 AsnDeviceDetail 搬來）
   assert.ok(!t.includes("source: 'agy'"), '不放開關')
   assert.ok(!t.includes('agyShort') && !('agyShort' in QUOTA_TEXT), '不放說明')
-  assert.match(t, /\{\{ quota\.status\.agy \}\}/)
+  assert.match(t, /:text="quota\.status\.agy"/)
 })

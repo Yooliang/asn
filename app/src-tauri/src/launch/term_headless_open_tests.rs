@@ -184,7 +184,13 @@ mod headless {
         let exe = d.path().join("claude");
         std::fs::copy("/bin/sleep", &exe).unwrap();
         use crate::nowin::NoWindow;
-        let mut kid = std::process::Command::new(&exe).no_window().arg("30").spawn().unwrap();
+        let writer = std::fs::OpenOptions::new().append(true).open(&exe).unwrap();
+        let release = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            drop(writer);
+        });
+        let mut kid = crate::agent_setup::proc::spawn_retrying_busy(|| std::process::Command::new(&exe).no_window().arg("30").spawn()).unwrap();
+        release.join().unwrap();
         let pid = kid.id();
         let record = serde_json::json!({ "pid": pid, "name": "小同名", "kind": "interactive", "startedAt": 1 }).to_string();
         crate::settings::atomic::write(&d.path().join(format!("{pid}.json")), record.as_bytes(), crate::settings::atomic::STATE).unwrap();

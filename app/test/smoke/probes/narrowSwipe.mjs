@@ -18,9 +18,9 @@ export const narrowSwipeProbeSource = () => `(async () => {
   const onList = () => listShown(list()) && !shown(backBtn());
   const onChat = () => !listShown(list()) && shown(backBtn());
   const until = async (f, n = 40) => { for (let i = 0; i < n; i++) { if (f()) return true; await sleep(50) } return !!f() };
-  const keyOf = b => { const c = b && [...b.classList].find(x => /^ttab-(partners|chats|settings|notice)$/.test(x)); return c ? c.slice(5) : '' };
-  const topKey = () => keyOf(document.querySelector('.top-tabs .ttab.on'));
-  const order = [...document.querySelectorAll('.top-tabs .ttab')].map(keyOf);
+  const keyOf = b => ({ list: 'partners', chats: 'chats', me: 'settings', notice: 'notice', page: 'notice' })[b?.getAttribute('data-tab')] || '';
+  const topKey = () => keyOf(document.querySelector('.list-pane .m-tabs button.on'));
+  const order = [...document.querySelectorAll('.list-pane .m-tabs button[data-tab]')].map(keyOf);
   const shell = document.querySelector('.shell');
   const W = innerWidth;
   const BLOCK = 'input, textarea, select, [contenteditable="true"], .toolbar, .photo-viewer, .picker, .tabbar, [role="menu"], [role="dialog"], .term-view-screen';
@@ -37,7 +37,7 @@ export const narrowSwipeProbeSource = () => `(async () => {
   if (!await until(onList)) return { ok: false, why: '按標題列返回鈕沒有回到名單' };
   const i0 = order.indexOf(topKey());
   if (i0 !== 0) return { ok: false, why: '名單一開始應停在第一個大分頁（' + order[0] + '），實際是 ' + topKey() };
-  const body = list().querySelector('.body'), bar = list().querySelector('.top-tabs');
+  const body = list().querySelector('.body'), bar = list().querySelector('.m-tabs');
   const y = free(body, 300);
   if (y < 0) return { ok: false, why: '名單裡找不到可以按的空位' };
 

@@ -70,7 +70,7 @@ export const launchSetProbeSource = ({ err = false, mod = 'installed', status = 
   const refused = () => (globalThis.__smokeMissing || []).filter(c => c === 'launch_prefs_set').length;   // err 情境：存檔被拒絕的次數
   // 2. 外掛狀態（在「進階設定 → Claude」）：從設定清單走過去看，再回到「啟動設定」
   const catRow = catTitle => [...document.querySelectorAll('#app.win .cat-list button.guide-item, #app.win .nf-home .m-set-list .m-row-btn')].find(b => (b.querySelector('.b-nick, .m-row-tx b')?.textContent ?? '').trim() === catTitle);
-  const goCat = async catTitle => { document.querySelector('#app.win .ttab-settings')?.click(); const row = await waitFor(() => catRow(catTitle)); row?.click(); return !!row };
+  const goCat = async catTitle => { document.querySelector('#app.win .ttab-settings, #app.win .m-tabs button[data-tab="me"]')?.click(); const row = await waitFor(() => catRow(catTitle)); row?.click(); return !!row };
   if (!(await waitFor(() => document.querySelector('.launch-set')))) return { ok: false, why: '找不到啟動設定頁' };
   if (!(await goCat('進階設定'))) return { ok: false, why: '設定清單裡沒有「進階設定」' };
   const openClaude = await waitFor(() => document.querySelector('#app.win :is(.panel-pane, .nf-host) li[data-adv="claude"] button'));

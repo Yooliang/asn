@@ -18,6 +18,8 @@
 set -uo pipefail
 
 ARCHIVES=/var/cache/apt/archives
+SOURCES_DIR=${APT_SOURCES_DIR:-/etc/apt/sources.list.d}
+SOURCES_LIST=${APT_SOURCES_LIST:-/etc/apt/sources.list}
 UPDATE_TIMEOUT=90
 # 每輪 install 的上限與換用的鏡像（空字串＝runner 預設的 mirrorlist）。
 # 11-19 實測：預設鏡像（ec2 us-east-2）每個套件卡 40 秒、archive.ubuntu.com 也很慢，所以第 1 輪給短上限盡快放棄，
@@ -35,6 +37,26 @@ APT=(sudo apt-get
 
 start=$(date +%s)
 log() { echo "[apt-install +$(( $(date +%s) - start ))s] $*"; }
+
+disable_third_party_sources() {
+  local f host
+  for f in "$SOURCES_DIR"/*.list "$SOURCES_DIR"/*.sources; do
+    [ -f "$f" ] || continue
+    case "$(basename "$f")" in ubuntu.*) continue ;; esac
+    while read -r host; do
+      [ -n "$host" ] || continue
+      case "$host" in
+        ubuntu.com|*.ubuntu.com) ;;
+        *) sudo mv "$f" "$f.disabled" && log "已停用第三方 apt 來源 $(basename "$f")"; break ;;
+      esac
+    done <<EOF
+$(grep -Eoh 'https?://[^/[:space:]]+' "$f" | sed -E 's#https?://([^@]*@)?##; s#:[0-9]+$##' | sort -u)
+EOF
+  done
+  if [ -f "$SOURCES_LIST" ]; then
+    sudo sed -i -E '/^[[:space:]]*deb(-src)?[[:space:]]/ { /ubuntu\.com|mirror\+file:/! s/^/# / }' "$SOURCES_LIST" || true
+  fi
+}
 
 restore_cache() {
   [ -n "${APT_DEB_CACHE:-}" ] && [ -d "$APT_DEB_CACHE" ] || return 0
@@ -60,7 +82,7 @@ attempt() {
 
 use_mirror() {
   local url=$1 f
-  for f in /etc/apt/sources.list.d/ubuntu.sources /etc/apt/sources.list; do
+  for f in "$SOURCES_DIR/ubuntu.sources" "$SOURCES_LIST"; do
     [ -f "$f" ] || continue
     sudo sed -i -E       -e "s#mirror\+file:/etc/apt/apt-mirrors\.txt#$url#g"       -e "s#https?://[A-Za-z0-9.-]*ubuntu\.com/ubuntu/?#$url#g"       "$f"
   done
@@ -81,6 +103,7 @@ save_lists() {
 }
 
 mirror_swapped=0
+disable_third_party_sources
 restore_cache
 
 # 快速路徑：.deb 與索引都來自快取才試；不 update、不下載，缺任何東西就失敗並退回正常流程

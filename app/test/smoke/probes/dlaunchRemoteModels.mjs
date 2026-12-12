@@ -1,7 +1,6 @@
 // 冒煙探測「電腦版替別台開新夥伴第 2 頁的型號下拉、開好後的通知」（probe.dlaunchRemoteModels，#2355 P4）。test/smoke/probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
 // 別台（辦公室）回報的摘要：Gemini 的清單用 agy 的實機樣本（src-tauri/tests/fixtures/agy-models/sample.txt），跟手機（mlaunchModels）、電腦版本機（dlaunchModels）同一份。
 //   ready＝讀到清單；claude＝四個別名；unavailable＝讀不到（白話原因＋「再查一次」，按了重新向後台問）；noflag＝那台沒有 launch_model：不出下拉，只有一句說明
-//   used＝選了型號送出，開好後跳右下角提示（show_toast），寫出那台回報的實際型號顯示名
 //   flagoff／flagoff-submit＝選了型號之後那台的 launch_model 不見：下拉消失、選擇清掉，送出不被擋也不帶型號
 // 開法：新手引導卡（這台電腦沒有視窗）→ Claude 那一列的「開一個視窗」＝對話框在第 2 頁（這台）→ 〈 上一步 → 選「辦公室」→ 下一步 〉＝別台的第 2 頁。
 // 為了拍到選項，把下拉撐成清單（size）；收合版（closed）不撐開，拍實際畫面。
@@ -41,7 +40,7 @@ export const drmProbeSource = ({ kase, closed = false }) => `(async () => {
   const retry = () => { const h = hint(); return h ? [...h.querySelectorAll('button')].find(b => txt(b) === '再查一次' && vis(b)) || null : null };
   ${MODEL_OPTS_JS}
   const btn = label => [...dlg().querySelectorAll('.partner-actions button')].find(b => txt(b).includes(label) && vis(b)) || null;
-  const stepNow = () => txt([...dlg().querySelectorAll('.partner-steps li')].find(l => l.className.includes('on')));
+  const stepNow = () => txt(dlg().querySelector('.lst-steps li.is-now'));
   ${FAIL_JS}
   const expand = () => {
     const s = pick();
@@ -57,7 +56,7 @@ export const drmProbeSource = ({ kase, closed = false }) => `(async () => {
     if (dev.disabled) return fail('「辦公室」不能選：' + txt(dev));
     await real({ click: at(dev) }, 400);
     await real({ click: at(btn('下一步')) }, 500);
-    if (!stepNow().startsWith('2.')) return fail('應該在第 2 步：' + stepNow());
+    if (stepNow() !== '模型') return fail('應該在第 2 步：' + stepNow());
     if (!txt(dlg()).includes('設備：辦公室')) return fail('第 2 頁要寫是替哪台開：' + txt(dlg()).slice(0, 120));
     if (want.kase === 'claude') {
       const c = cards().find(x => txt(x.querySelector('.pmodel-lb')) === 'Claude');
@@ -94,7 +93,11 @@ export const drmProbeSource = ({ kase, closed = false }) => `(async () => {
       const b = sent[1] && sent[1].body;
       if (!b || b.model !== FIRST || b.profile !== 'gemini' || b.node !== 'Q') return fail('送出的請求要帶選的型號：' + JSON.stringify(b));
       if (b.pi_provider || b.pi_model) return fail('不經 pi 的請求不該帶 pi 欄位：' + JSON.stringify(b));
-      // 開好了：右下角提示（不蓋住畫面），內容是實際型號的顯示名（那台清單裡查到的名字，不是代號）
+      const shown = await waitFor(() => { const t = dlg()?.querySelector('.lst.is-auto .lst-title'); return t && txt(t).includes(FIRST_NAME) ? t : null }, 120);
+      if (!shown) return fail('對話框沒有寫出那台回報的實際型號：' + txt(dlg()?.querySelector('.lst-title')));
+      if (calls('show_toast').length) return fail('對話框還開著、結果還沒定案時不該跳提示');
+      await real({ click: at(btn('關閉')) }, 400);
+      if (dlg()) return fail('按「關閉」對話框沒有收掉');
       const tc = await waitFor(() => calls('show_toast')[0], 120);
       if (!tc) return fail('等了 12 秒，沒有跳出開好的提示');
       const tt = tc[1] && tc[1].toast;

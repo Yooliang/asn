@@ -102,6 +102,7 @@ impl PartnerOps {
         if let Err(e) = self.reopen_preflight() {
             return failed(e);
         }
+        let argv = crate::launch::remote_control::align(argv, self.env.claude_remote_control(), new_name);
         let plan = match switch::plan_for(t, new_name, argv, in_wt) {
             Ok(p) => p,
             Err(e) => return failed(e),

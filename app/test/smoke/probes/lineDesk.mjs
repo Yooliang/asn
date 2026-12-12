@@ -16,14 +16,22 @@ export const lineDeskProbeSource = mode => `(async () => {
   const back = [...document.querySelectorAll('.mbar-back, .chat-area .m-chathead .m-back')].find(vis);
   if (back) await real({ click: at(back) });
   if (vis(document.querySelector('.rail'))) return { ok: false, why: '還有左邊的設備頁籤欄' };
-  const me = document.querySelector('.list-pane > .me'), search = document.querySelector('.content .search');
+  const me = document.querySelector(narrow ? '.list-pane > .m-head' : '.list-pane > .me'), search = document.querySelector('.content .search');
   if (!vis(me) || !vis(search)) return { ok: false, why: '找不到自己的卡片或搜尋框' };
   if (R(me).bottom > R(search).top + 1) return { ok: false, why: '自己的卡片要在名單最上面' };
-  // 點自己的大頭貼＝換大頭貼（打開選圖），跟原本一樣；這裡只攔下選檔對話框、不選檔
-  globalThis.__smokeChooser = undefined;
-  globalThis.__smokeInput(JSON.stringify({ choose: [...at(me.querySelector('.me-dp')), ''] }));
-  ${WAIT_CHOOSER_JS}
-  if (!globalThis.__smokeChooser) return { ok: false, why: '點自己的大頭貼沒有打開換大頭貼的選圖' };
+  if (narrow) {
+    await real({ click: at(me.querySelector('.m-me')) });
+    let home = null;
+    for (let i = 0; i < 40 && !home; i++) { home = document.querySelector('.nf-home'); if (!home) await sleep(100) }
+    if (!vis(home)) return { ok: false, why: '窄版點頁頭頭像沒有去設定首頁' };
+    await real({ click: at(document.querySelector('.list-pane .m-tabs button[data-tab="list"]')) });
+    await sleep(300);
+  } else {
+    globalThis.__smokeChooser = undefined;
+    globalThis.__smokeInput(JSON.stringify({ choose: [...at(me.querySelector('.me-dp')), ''] }));
+    ${WAIT_CHOOSER_JS}
+    if (!globalThis.__smokeChooser) return { ok: false, why: '點自己的大頭貼沒有打開換大頭貼的選圖' };
+  }
   const head = [...document.querySelectorAll('.list .g-head')].find(vis);
   if (!head) return { ok: false, why: '名單沒有分組標題' };
   if (!/[(（][0-9]/.test(head.textContent)) return { ok: false, why: '分組標題沒有人數：' + head.textContent.trim() };
