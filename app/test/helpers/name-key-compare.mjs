@@ -30,7 +30,7 @@ export const APPROVED_HITS = Object.freeze([
   approved('R5', CONSENT_RS, 'pub fn gate_start(data_dir: &Path, scope: Scope, node: &str, partner: &str,'),
   approved('R5', CONSENT_RS, 'pub fn granted(node: &str, partner: &str) -> bool'),
   approved('R5', 'app/src-tauri/src/android/android.rs', 'pub fn term_view_remote_granted('),
-  approved('R1', 'app/src-tauri/src/bridge/known/alias.rs', 'other != id && (same_name(&r.shown, n)', 2, '#2622 轉合規名字分序號時避開別位已在用的名字：拿別列的現名與轉換結果跟候選名比，只為了不分到同名，不用來認人、不當鍵；比對一律問同名判斷出口'),
+  approved('R1', 'app/src-tauri/src/bridge/known/alias.rs', 'same_name(&a.to_lowercase(), &b.to_lowercase())', 1, '#2622 撞名比對（分序號時避開別位已在用的名字）不分大小寫：只為了不分到同名，不用來認人、不當鍵；alias 的比對一律問這個出口'),
 ])
 
 /** 清單格式：規則認得、檔與文字有寫、處數是正整數、理由有寫、不重複 */

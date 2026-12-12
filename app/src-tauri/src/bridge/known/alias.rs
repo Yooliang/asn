@@ -1,5 +1,14 @@
 use super::*;
-use crate::bridge::name_gate::{same_name, to_compliant};
+use crate::bridge::name_gate::{effective_assigned, same_name, to_compliant};
+use crate::bridge::roster::Window;
+
+fn collides(a: &str, b: &str) -> bool {
+    same_name(&a.to_lowercase(), &b.to_lowercase())
+}
+
+fn names_include(list: &[String], n: &str) -> bool {
+    list.iter().any(|w| collides(w, n))
+}
 
 impl Known {
     pub fn alias_of(&self, id: &PartnerId) -> Option<String> {
@@ -25,8 +34,27 @@ impl Known {
         Some(name)
     }
 
+    pub fn assign_all(&mut self, live: &[String]) {
+        let mut ids: Vec<PartnerId> = self.rows.keys().cloned().collect();
+        ids.sort_by_key(|id| id.to_string());
+        for id in ids {
+            self.assign_alias(&id, &|n| names_include(live, n));
+        }
+    }
+
+    pub fn display_windows(&self, windows: &mut [Window], show: bool) {
+        if !show {
+            return;
+        }
+        for w in windows.iter_mut() {
+            let Some(id) = w.partner_id.as_ref() else { continue };
+            let last_good = w.session_id.as_deref().and_then(|s| self.last_good_for(s));
+            w.name = effective_assigned(&w.name, last_good.as_deref(), self.alias_of(id).as_deref()).name;
+        }
+    }
+
     fn taken_by_other_rows(&self, id: &PartnerId, n: &str) -> bool {
-        self.rows.iter().any(|(other, r)| other != id && (same_name(&r.shown, n) || r.alias.as_deref().is_some_and(|a| same_name(a, n))))
+        self.rows.iter().any(|(other, r)| other != id && (collides(&r.shown, n) || r.alias.as_deref().is_some_and(|a| collides(a, n))))
     }
 
     pub(super) fn clear_duplicate_aliases(&mut self) {
