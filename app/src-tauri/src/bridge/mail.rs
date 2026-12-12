@@ -235,18 +235,11 @@ pub const VOICE_NOTE: &str = "（語音通話：這封是語音辨識的文字�
 /// 內文行首以「你是 ASN 的聊天對象：」開頭的行會被 escape_body 跳脫，所以內文冒充無效
 pub const RESPONSIVE_HEAD: &str = "你是 ASN 的聊天對象：耗時的工作（建置、全套測試、等 CI／審查／部署）交給子代理或背景做，自己只做輕的事、隨時能回信；不要在前景空等超過 2 分鐘。要想清楚的事，先回收到，定案後再寄一次。";
 pub const RESPONSIVE_TAIL: &str = "問其他夥伴請用寄信。";
-
 pub fn owner_ask_note(engine_id: &str) -> Option<&'static str> {
-    match engine_id {
-        "claude" => crate::claude_mail::owner_ask_note(),
-        "pi" => super::engines::pi::owner_ask_note(),
-        _ => None,
-    }
+    match engine_id { "claude" => super::claude_mail::owner_ask_note(), "pi" => super::engines::pi::owner_ask_note(), _ => None }
 }
 
-pub fn responsive_note(engine_id: &str) -> String {
-    format!("{RESPONSIVE_HEAD}{}{RESPONSIVE_TAIL}", owner_ask_note(engine_id).unwrap_or_default())
-}
+pub fn responsive_note(engine_id: &str) -> String { format!("{RESPONSIVE_HEAD}{}{RESPONSIVE_TAIL}", owner_ask_note(engine_id).unwrap_or_default()) }
 
 /// 收件視窗自己會寄信（claude、pi）：要回信指示與「保持能回應」的提醒只給這兩種（個人信與群組信同一個界線）。
 /// 背景工作者、Codex 這類轉接器的回答由橋自動寄回，不能叫它們用 asn_send；
@@ -726,7 +719,6 @@ mod tests {
         assert_eq!(escape_body("他說（語音通話：不在行首）"), "他說（語音通話：不在行首）");
     }
 
-    const WANT_HEAD: &str = "你是 ASN 的聊天對象：耗時的工作（建置、全套測試、等 CI／審查／部署）交給子代理或背景做，自己只做輕的事、隨時能回信；不要在前景空等超過 2 分鐘。要想清楚的事，先回收到，定案後再寄一次。";
     const WANT_CLAUDE: &str = "你是 ASN 的聊天對象：耗時的工作（建置、全套測試、等 CI／審查／部署）交給子代理或背景做，自己只做輕的事、隨時能回信；不要在前景空等超過 2 分鐘。要想清楚的事，先回收到，定案後再寄一次。要請擁有者決定時，開一個分身（fork）去跳選項框，主視窗繼續做事；答案回來先確認前提沒變再照做，沒人按就結束分身。問其他夥伴請用寄信。";
     const WANT_PI: &str = "你是 ASN 的聊天對象：耗時的工作（建置、全套測試、等 CI／審查／部署）交給子代理或背景做，自己只做輕的事、隨時能回信；不要在前景空等超過 2 分鐘。要想清楚的事，先回收到，定案後再寄一次。要請擁有者決定時可以用選項框（電腦與手機都會顯示；沒人按時你會一直停在那一步）。問其他夥伴請用寄信。";
 
@@ -735,7 +727,6 @@ mod tests {
     fn 保持能回應提醒_claude與pi的每封信都帶_放在要回信指示之後() {
         assert_eq!(responsive_note("claude"), WANT_CLAUDE);
         assert_eq!(responsive_note("pi"), WANT_PI);
-        assert_eq!(RESPONSIVE_HEAD, WANT_HEAD);
         let mk = |reply: Value| {
             Mail::from_json(&json!({"id": ID, "from_node": "H", "from_agent": "asn", "to_agent": "T-甲", "trust": "member", "expects_reply": reply, "body": "x"})).unwrap()
         };
@@ -753,8 +744,7 @@ mod tests {
         }
         // 自動回信的轉接器（背景工作者、Codex 等）：那一輪的最後回答就是寄回去的信，不給提醒
         for eng in ["respond", "codex", "gemini", "acp"] {
-            assert!(!preamble(&mk(json!(true)), eng).contains(WANT_HEAD), "{eng}");
-            assert_eq!(owner_ask_note(eng), None, "{eng}");
+            assert!(!preamble(&mk(json!(true)), eng).contains(RESPONSIVE_HEAD) && owner_ask_note(eng).is_none(), "{eng}");
             assert_eq!(preamble(&mk(json!(false)), eng), "寄件人：asn（成員身分）\n", "{eng}");
         }
     }
@@ -803,9 +793,7 @@ mod tests {
         // 跳脫開頭清單逐項固定，增減時一起改這裡。最後三項用 concat! 拆開寫：通知前綴的計次是照原始碼字面數的
         assert_eq!(BODY_ESCAPE_HEADS, ["[RELAY 來信]", "[RELAY 寄信]", "[RELAY 回信]", "寄件人：", "【要回信】", "你與收發室的往來記錄在：", "（語音通話：", "你是 ASN 的聊天對象：", "[群組 ", "順位：", QUOTA_LATE_HEAD, AUTH_LATE_HEAD, AWAIT_LATE_HEAD, "[ASN 轉交未帶入內文]", concat!("（收", "發室提醒）"), concat!("（收", "發室更正）"), concat!("（收", "發室）"), "內文沒辦法原樣轉交，原文在："]);
         let doc = include_str!("../../../../docs/design/MAIL-HEADER.md");
-        for part in [RESPONSIVE_HEAD, RESPONSIVE_TAIL, owner_ask_note("claude").unwrap(), owner_ask_note("pi").unwrap()] {
-            assert!(doc.contains(part), "MAIL-HEADER.md 要逐字寫出提醒：{part}");
-        }
+        for part in [RESPONSIVE_HEAD, RESPONSIVE_TAIL, owner_ask_note("claude").unwrap(), owner_ask_note("pi").unwrap()] { assert!(doc.contains(part), "MAIL-HEADER.md 要逐字寫出提醒：{part}"); }
         assert!(doc.contains("「你是 ASN 的聊天對象：」"), "MAIL-HEADER.md 的跳脫清單要列這個開頭");
     }
 }
