@@ -85,7 +85,7 @@ test('#2105 設定頁：舊按鈕（aero-btn）與裸 <button> 都不得再出�
   // 「設備詳情」「換新電腦」搬進 AsnDeviceDetail／AsnDeviceReplace（#1763 C7b-1）：兩段的 <asn-button 字樣一個一個照舊（沒有 v-for 併寫法），
   // 原本在 settings-panel 的 12 顆（詳情 10 顆：返回 1、額度讀取器 4、改名／顯示回來／移除 5，換新電腦 2）只是換地方算，門檻 57 不放寬
   const moved = ((deviceDetailSplit + deviceReplaceSplit).match(/<asn-button[\s>]/g) ?? []).length
-  assert.equal(moved, 12, '詳情與換新電腦電腦版面共 12 顆共用按鈕（搬家前後同數）')
+  assert.equal(moved, 13, '詳情與換新電腦電腦版面共 13 顆共用按鈕（自動換新確認當下，確認鈕放進警示的動作位；同一時間畫面上只有一顆）')
   // 「被擋下的提示」「忘記確認框」搬進 AsnPeerBlocked／AsnForgetConfirm（#1763 C7b-2a）：原本在 settings-panel 的 3 顆（重新認這台 1、確認框取消與確認 2）只是換地方算，門檻 57 不放寬
   const peerBtns = (peerSplit.match(/<asn-button[\s>]/g) ?? []).length
   assert.equal(peerBtns, 3, '被擋下與忘記確認框電腦版面共 3 顆共用按鈕（搬家前後同數）')

@@ -2,7 +2,7 @@
 // 數字的來源只有一條：各電腦的 ASN 直接向 Claude 查「這台目前登入的帳號」，送到後台，畫面讀後台的列表（account-roster.mjs）；
 // 這台自己目前登入的帳號另外讀本機的查詢狀態（claude_quota_state）。沒有數字就照實寫原因，不編數字、不沿用舊數字冒充現在的。
 
-export const STALE_MS = 6 * 3600_000
+export { STALE_MS } from '../core/freshness.mjs'
 export const QUOTA_NOTE = '額度是各台電腦上次讀到的數字。'   // 手機「設備與帳號」最下面的一句（#374 縮短）
 
 // ---- 一條額度自己的重置時間（#374）----

@@ -35,9 +35,9 @@
 .att-frame.cell.gone svg{width:24px;height:24px}
 .att-grid{display:grid;grid-template-columns:repeat(2,var(--gw));gap:3px}
 .att-acts{display:flex;align-items:center;line-height:1.2;color:var(--muted)}
-.att-acts button{border:0;background:none;color:var(--accent);font:inherit;padding:3px 6px;cursor:pointer;border-radius:4px}
+.att-acts button{border:0;background:none;color:var(--muted);font:inherit;padding:3px 6px;cursor:pointer;border-radius:4px}
 .att-acts button:first-of-type{padding-left:0}
-.att-acts i{font-style:normal;color:#b3bcc7}
+.act-sep{font-style:normal;color:#b3bcc7}
 .att-acts.off button{color:#a8b0ba;cursor:default}
 .att-meta{font-size:11px;color:var(--muted)}
 .att-meta.soon{color:#b4570f}

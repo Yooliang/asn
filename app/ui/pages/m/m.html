@@ -224,7 +224,7 @@
 
           <!-- 通知：「通知」對話（唯讀：沒有輸入列、沒有通話鈕、沒有上線狀態） -->
           <section class="m-pg m-chat m-notice" aria-label="通知">
-            <asn-notice-page :rows="localNotices" :chat="noticeChat" :me="meForChat" :log="noticeLog" :friend-av="noticeChat ? avOf(noticeChat) : ''" :me-av="meAv" :photo-api="photoApi" :hint-names="friends" :load-older="loadOlder" :gos="noticeGos" @dismiss="dismissLocalNotice" @go="goNotice"
+            <asn-notice-page :rows="localNotices" :chat="noticeChat" :me="meForChat" :log="noticeLog" :friend-av="noticeChat ? avOf(noticeChat) : ''" :me-av="meAv" :photo-api="photoApi" :hint-names="friends" :load-older="loadOlder" :gos="noticeGos" @action="actLocalNotice" @dismiss="dismissLocalNotice" @go="goNotice"
               :pane="{ noBar: true, dpMode: fixedLook.dpMode, bubble: fixedLook.bubble, toolbar: fixedLook.toolbar, winMode: 'merged', hideBusyWarn: true, active: false, enterSends: false }"></asn-notice-page>
           </section>
 

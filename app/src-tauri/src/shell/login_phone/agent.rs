@@ -35,6 +35,7 @@ pub struct Config {
     pub euid: u32,
     pub owner_of: fn(&std::fs::Metadata) -> u32,
     pub floor: PathBuf,
+    pub who: fn(&[u8]) -> crate::claude_accounts::Lookup,
     pub gid: u32,
     pub group_of: fn(&std::fs::Metadata) -> u32,
     pub user: String,
@@ -63,6 +64,7 @@ impl Config {
             euid: binary::service_uid(),
             owner_of: binary::real_owner,
             floor: PathBuf::from("/"),
+            who: crate::claude_accounts::profile_lookup,
             gid: binary::service_gid(),
             group_of: binary::real_group,
             user: binary::service_name(binary::service_uid()),
@@ -238,6 +240,11 @@ impl Agent {
                 text.to_string()
             })?
         };
+        let (keep_home, keep_cfg, keep_who, keep_log) = (self.cfg.home.clone(), self.cfg.cfg_env.clone(), self.cfg.who, self.log());
+        tokio::task::spawn_blocking(move || run::keep_current(&keep_home, keep_cfg, &keep_who, &keep_log)).await.map_err(|e| {
+            self.say(&format!("keeping current account failed to run: {e}"));
+            run::KEEP_FAILED_TEXT.to_string()
+        })??;
         let short_id = run::new_short_id().map_err(str::to_string)?;
         let total_s = (approved.req.exp - now_s()).clamp(1, TOTAL_MAX_SECS);
         let log = Arc::new(self.log());

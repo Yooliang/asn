@@ -1,4 +1,4 @@
-// #347 名單「活躍度」：三級、8 小時門檻、離開活躍的 5 分鐘緩衝、離線 3 分鐘去抖、忙閒切換不換組。
+// #347 名單「活躍度」：三級、8 小時門檻、離開活躍的 5 分鐘緩衝、離線 3 分鐘去抖、忙閒切換活躍度不變。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { ACTIVE_WINDOW_MS, LEAVE_GRACE_MS, OFFLINE_DEBOUNCE_MS, ACTIVITY_LEVELS, rawActivity, nextActivity, activityRound, withActivity } from '../../ui/lib/roster/activity.mjs'
@@ -44,7 +44,7 @@ test('離線要連續 3 分鐘才算；中途回來就重新起算；第一次�
   assert.equal(nextActivity(undefined, { status: 'offline', lastAt: 0 }, NOW).level, 'offline')
 })
 
-test('忙閒連續切換 60 次，活躍度與所在的組都不變', () => {
+test('忙閒連續切換 60 次，活躍度不變；依狀態分組時只在忙碌與活躍兩組之間換（#3293）', () => {
   const f = { id: 'H/a', nick: 'a', status: 'idle', lastAt: NOW - H }
   let prev = new Map()
   const seen = new Set()
@@ -54,7 +54,8 @@ test('忙閒連續切換 60 次，活躍度與所在的組都不變', () => {
     const groups = groupInDevice(withActivity([cur], prev), 'status')
     seen.add(groups.map(g => `${g.key}:${g.items.map(x => x.id)}`).join('|'))
   }
-  assert.deepEqual([...seen], ['status:active:H/a'])
+  assert.deepEqual([...seen].sort(), ['status:active:H/a', 'status:busy:H/a'])
+  assert.equal(prev.get('H/a').level, 'active')
 })
 
 test('activityRound：收發時間取名單 lastAt 與對話記錄兩者較新；系統行不算', () => {
@@ -65,12 +66,12 @@ test('activityRound：收發時間取名單 lastAt 與對話記錄兩者較新�
   assert.deepEqual(withActivity([{ id: 'q', status: 'offline' }, { id: 'r', status: 'busy' }], new Map()).map(f => f.activity), ['offline', 'idle'])
 })
 
-test('分組與分頁：依活躍度分三組，組內照名字，不看忙閒', () => {
+test('分組與分頁：依狀態分組多出待處理與忙碌（#3293）；分頁仍依活躍度分三頁，組內照名字', () => {
   const fr = withActivity([
     { id: 'H/b', node: 'H', nick: 'b', status: 'busy' }, { id: 'H/a', node: 'H', nick: 'a', status: 'online' },
     { id: 'H/c', node: 'H', nick: 'c', status: 'away' }, { id: 'H/d', node: 'H', nick: 'd', status: 'offline' },
   ], new Map([['H/b', { level: 'active' }], ['H/a', { level: 'active' }], ['H/c', { level: 'idle' }], ['H/d', { level: 'offline' }]]))
-  assert.deepEqual(groupInDevice(fr, 'status').map(g => [g.label, g.items.map(f => f.nick).join('')]), [['活躍', 'ab'], ['閒置', 'c'], ['離線', 'd']])
+  assert.deepEqual(groupInDevice(fr, 'status').map(g => [g.label, g.items.map(f => f.nick).join('')]), [['待處理', 'c'], ['忙碌', 'b'], ['活躍', 'a'], ['離線', 'd']])
   const tabs = pageTabs(fr, 'status', { selfNode: 'H' }).all
   assert.deepEqual(tabs.map(t => `${t.key}:${t.total}`), ['active:2', 'idle:1', 'offline:1'])
   assert.deepEqual(pageItems(fr, 'status', 'active').map(f => f.nick), ['a', 'b'])
