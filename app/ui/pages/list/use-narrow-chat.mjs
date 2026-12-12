@@ -7,17 +7,20 @@ import { readUsageBar, writeUsageBar } from '../../lib/usage/usage-pref.mjs'
 const { computed, ref, watch } = Vue
 
 export const NARROW_PHONE_CSS_ID = 'narrow-phone-css'
+export const NARROW_PHONE_PAGE_CSS_ID = 'narrow-phone-page-css'
 
 export const NARROW_LIST_PANE_PROPS = Object.freeze({ showBack: false, shotApi: null, voice: null })
 const NO_PROPS = Object.freeze({})
 
-export function setNarrowPhoneCss(on, doc = globalThis.document) {
+export function setNarrowPhoneCss(on, doc = globalThis.document, deviceOnly = false) {
   const link = doc?.getElementById?.(NARROW_PHONE_CSS_ID)
-  if (link) link.media = on ? 'all' : 'not all'
+  if (link) link.media = on || deviceOnly ? 'all' : 'not all'
+  const page = doc?.getElementById?.(NARROW_PHONE_PAGE_CSS_ID)
+  if (page) page.media = on ? 'all' : 'not all'
   return !!link
 }
 
-export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, opsCtx, refreshOpsCtx, runOp, openGroup, voice = null, isPhone = false, extraPhoneCss = () => false, selfNode = () => '' }) {
+export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, opsCtx, refreshOpsCtx, runOp, openGroup, voice = null, isPhone = false, extraPhoneCss = () => false, deviceCss = () => false, selfNode = () => '' }) {
   const friend = computed(() => (paneOnly.value === 'chat' ? mergedTabs.value.find(t => t.id === ui.active) ?? null : null))
   const pane = computed(() => (friend.value ? paneOf(friend.value.id) : null))
   const on = computed(() => friend.value !== null)
@@ -82,7 +85,7 @@ export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, 
     if (friend.value) void refreshOpsCtx()
   })
   watch(usageView, v => { if (!v) usageOpen.value = false })
-  watch(() => on.value || extraPhoneCss(), v => setNarrowPhoneCss(v), { immediate: true, flush: 'sync' })
+  watch(() => [on.value || extraPhoneCss(), deviceCss()], ([whole, device]) => setNarrowPhoneCss(whole, undefined, device), { immediate: true, flush: 'sync' })
   window.addEventListener('keydown', e => {
     if (e.key !== 'Escape') return
     if (usageOpen.value) closeUsage()
