@@ -171,6 +171,11 @@ test('#3494 版本紀錄的讀取器：名單頁與獨立設定視窗共用，�
   await broken.reload(true)
   assert.equal(broken.releases.phase, 'error')
   assert.equal(broken.releases.text, UNREADABLE_TEXT)
+  const forced = []
+  const plain = createReleasesLoader(async force => { forced.push(force); return [] })
+  await plain.reload()
+  await plain.reload(true)
+  assert.deepEqual(forced, [false, true], '重試帶的 force 要原樣傳到讀取指令')
 })
 
 test('#3494 deviceListed：類別是設備而且那台在名單裡才算；寬版多一個「分頁還開著」', () => {
