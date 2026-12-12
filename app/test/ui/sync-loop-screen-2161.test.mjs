@@ -78,6 +78,14 @@ test('對話釘選同步有交進畫面', () => {
 
 test('清單頁的畫面只在 list-screen.mjs 定義一份，launch-state 沿用同一個', () => {
   assert.match(read('pages/list/list-screen.mjs'), /export const listScreen = windowScreen\(pageScreen, windowApi\.mainVisible\)/)
-  assert.match(read('pages/list/launch-state.mjs'), /import \{ listScreen \} from '\.\/list-screen\.mjs'/)
+  assert.match(read('pages/list/launch-state.mjs'), /import \{ bindPanelWins, listScreen \} from '\.\/list-screen\.mjs'/)
   assert.doesNotMatch(read('pages/list/launch-state.mjs'), /windowScreen\(/)
+})
+
+test('帳號層同步的「看得到」也算分開模式開著的面板視窗，與清單頁的 listSeen 同一個判斷', () => {
+  const screen = read('pages/list/list-screen.mjs')
+  assert.match(screen, /export const bindPanelWins = fn => \{ panelCount = fn \}/)
+  assert.match(screen, /return listScreen\.visible\(\) \|\| panelCount\(\)/)
+  assert.match(read('pages/list/launch-state.mjs'), /bindPanelWins\(\(\) => sess\.panelWins\.length > 0\)/)
+  assert.match(read('pages/list/startup-prefs.mjs'), /shown: listVisible/)
 })
