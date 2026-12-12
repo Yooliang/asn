@@ -33,7 +33,7 @@ test('#3521 雲端代理加入並回報帳號後：填進那個帳號的「雲�
 test('#3521 帳號卡元件畫「雲端」格（雲端代理能回報的廠牌一定畫），電腦與手機的殼都把同一支 accountCloudSlot 交給卡片', () => {
   const card = read('ui/parts/account-card.mjs')
   assert.match(card, /cloud: \{ type: Object, default: null \}/)
-  assert.match(card, /<div class="asn-acct-devs" v-if="rows\.length \|\| hasCloud" role="group"/, '有雲端欄的廠牌，沒有設備也畫設備欄')
+  assert.match(card, /<div class="asn-acct-devs" v-if="rows\.length \|\| hasCloud"[^>]* role="group"/, '有雲端欄的廠牌，沒有設備也畫設備欄')
   assert.match(card, /hasCloud = computed\(\(\) => Boolean\(props\.cloud\) \|\| CLOUD_PAIR_VENDORS\.includes\(props\.vendor\)\)/)
   assert.match(card, /emits: \['switch', 'relogin', 'pair'\]/)
   assert.deepEqual(CLOUD_PAIR_VENDORS, ['claude', 'codex', 'grok'])
