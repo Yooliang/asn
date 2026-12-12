@@ -49,6 +49,18 @@ export const narrowChatMountProbeSource = () => `(async () => {
     if (!btn) return { ok: false, why: '沒有可量字級的按鈕（' + sel + '）' };
     if (getComputedStyle(btn).fontSize !== size) return { ok: false, why: sel + ' 的字級要和手機一樣是 ' + size + '，實際 ' + getComputedStyle(btn).fontSize };
   }
+  for (const btn of [...document.querySelectorAll('.chat-stack.m-chat .msg .reply-btn')].filter(b => b.getClientRects().length)) {
+    const r = btn.getBoundingClientRect();
+    const pad = parseFloat(getComputedStyle(btn).paddingLeft) + parseFloat(getComputedStyle(btn).paddingRight);
+    const ruler = document.createElement('span');
+    ruler.textContent = btn.textContent.trim();
+    ruler.style.cssText = 'position:absolute;visibility:hidden;white-space:nowrap;font-size:16px';
+    ruler.style.fontFamily = getComputedStyle(btn).fontFamily;
+    btn.parentNode.appendChild(ruler);
+    const want = Math.round(ruler.getBoundingClientRect().width + pad);
+    ruler.remove();
+    if (r.width + 0.5 < want || r.height + 0.5 < 24) return { ok: false, why: '「' + btn.textContent.trim() + '」字變小後可按範圍也縮了：' + Math.round(r.width) + 'x' + Math.round(r.height) + '，要至少 ' + want + 'x24' };
+  }
   opener().click();
   if (!await until(() => shown(q('.m-ops .m-ops-panel')))) return { ok: false, why: '按「⋯」或名牌沒有升起選單' };
   if (!q('.m-ops .m-ops-panel').hasAttribute('data-toast-anchor')) return { ok: false, why: '選單沒有掛 sheet 錨點' };

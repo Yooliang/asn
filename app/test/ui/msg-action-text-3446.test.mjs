@@ -111,3 +111,35 @@ for (const pg of PHONE_PAGES) {
     }
   })
 }
+
+const matchesAfter = (el, part) => { const t = part.trim(); if (!t.endsWith('::after')) return false; try { return el.matches(t.slice(0, -7)) } catch { return false } }
+const pseudoRule = (doc, { el }) => [...doc.styleSheets].flatMap(s => [...s.cssRules]).filter(r => (r.selectorText || '').split(',').some(part => matchesAfter(el, part)))
+
+for (const pg of PHONE_PAGES) for (const skin of SKINS) {
+  test(`#3446 ${pg.name}・${skin}：動作字變小，手指可按的範圍照原本 16px 字的大小，不多佔行高`, async () => {
+    const { m, done } = await mountIn(pg, skin)
+    try {
+      const cs = el => m.window.getComputedStyle(el)
+      const reply = m.findAll('.msg .reply-btn')
+      const att = m.findAll('.msg .att-acts button')
+      assert.ok(reply.length >= 2 && att.length >= 2, '找得到兩排動作')
+      for (const el of [...reply, ...att]) {
+        const label = el.textContent.trim()
+        assert.equal(el.dataset.label, label, `「${label}」要帶同字的 data-label，好用原本的字寬撐住按鈕`)
+        assert.equal(cs(el).display, 'inline-flex', `「${label}」要能把撐寬的那層疊在字下面`)
+        assert.equal(cs(el).flexDirection, 'column', `「${label}」撐寬的那層要疊在下面，不並排`)
+        assert.equal(cs(el).boxSizing, 'border-box', `「${label}」量高度要含內距`)
+        const rules = pseudoRule(m.document, { el })
+        assert.ok(rules.some(r => /attr\(data-label\)/.test(r.style.content)), `「${label}」要有用 data-label 撐寬的那層`)
+        const sizer = rules.find(r => /attr\(data-label\)/.test(r.style.content)).style
+        assert.equal(sizer.fontSize, '16px', `「${label}」撐寬的那層要用原本的 16px`)
+        assert.equal(sizer.height, '0px', `「${label}」撐寬的那層不能多佔高度`)
+        assert.equal(sizer.visibility, 'hidden', `「${label}」撐寬的那層看不見`)
+      }
+      for (const el of reply) assert.equal(cs(el).minHeight, '24px', `「${el.textContent.trim()}」的可按高度要和原本一樣 24px`)
+      for (const el of att) assert.equal(cs(el).minHeight, '32px', `「${el.textContent.trim()}」的可按高度照舊 32px`)
+    } finally {
+      done()
+    }
+  })
+}

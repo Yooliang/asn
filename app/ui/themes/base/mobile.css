@@ -328,6 +328,10 @@
 .m-chat .filecard{min-height:44px}
 .m-chat .att-acts button{min-height:32px;padding:6px 10px}
 .m-chat .att-acts button:first-of-type{padding-left:0}
+.m-chat .msg .reply-btn,.m-chat .att-acts button{display:inline-flex;flex-direction:column;justify-content:center;align-items:center;box-sizing:border-box;white-space:nowrap}
+.m-chat .msg .reply-btn{min-height:24px}
+.m-chat .att-acts button:first-of-type{align-items:flex-start}
+.m-chat .msg .reply-btn::after,.m-chat .att-acts button::after{content:attr(data-label);height:0;overflow:hidden;visibility:hidden;font-size:16px}
 /* ---- 訊息內文的 Markdown（手機）：issue #169，獨立區塊方便合併 ---- */
 .m-chat .msg .m-body.md-on{font-size:16px;line-height:1.45;max-width:100%}
 .m-chat .msg .m-body.md-on pre.md-code{font-size:14px}
