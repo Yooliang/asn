@@ -135,12 +135,11 @@ test('接線：term_answer 只在 termConfirm 裡呼叫一次；termConfirm 只�
 })
 
 test('接線：提示框有選項清單（逐項按鈕）、說明「將選擇…」、「我自己在視窗裡處理」只關框；用語不出現「收發室」', () => {
-  const html = readUi('pages/list/list.html'), js = jsSource('ui/pages/list/list.js')
-  const a = html.indexOf('id="term-prompt-title"'), b = html.indexOf('id="term-list-title"')
+  const html = readUi('pages/list/list.html'), js = jsSource('ui/pages/list/list.js'), dlg = readUi('parts/term-dialogs.mjs')
+  const a = html.indexOf('<asn-term-prompt '), b = html.indexOf('id="term-list-title"')
   assert.ok(a > 0 && b > a)
-  const dlg = html.slice(a, b)
-  assert.ok(dlg.includes('v-for="o in termPrompt.pv.options"') && dlg.includes('@click="termPick(o.n)"'))
-  assert.ok(dlg.includes('{{ termWill }}') && dlg.includes('@click="termDismiss"') && dlg.includes('我自己在視窗裡處理'))
+  const tag = html.slice(a, html.indexOf('</asn-term-prompt>', a))
+  for (const wire of [':prompt="termPrompt"', ':st="terms"', ':will="termWill"', '@pick="termPick"', '@dismiss="termDismiss"', '@confirm="termConfirm"']) assert.ok(tag.includes(wire), wire)
   assert.ok(!dlg.includes('收發室') && !html.slice(b, b + 900).includes('收發室'))
   const dismiss = js.slice(js.indexOf('function termDismiss'), js.indexOf('async function termConfirm'))
   assert.ok(!dismiss.includes('termAnswer') && !dismiss.includes('transport.'), '「我自己處理」不送任何東西')
@@ -208,9 +207,11 @@ test('接線：term_send 只在 termSendConfirm 裡呼叫一次；只有「確�
   assert.ok(fnStart > 0 && js.indexOf('\n}\n', fnStart) > at, '那一處在 termSendConfirm 裡')
   assert.ok(js.slice(fnStart, at).includes('sendRequest('), '送出前先過 sendRequest（草稿要合格）')
   // #331：確認有兩處擺放（對話分頁裡的確認列、舊面板的確認框），都只在 termSendConfirmView 存在時才看得到
-  assert.equal((html.match(/termSendConfirm(?![A-Za-z])/g) ?? []).length, 2, '模板裡只有兩個按鈕呼叫 termSendConfirm（確認列、確認框）')
-  assert.equal(count(html, '@click="termSendConfirm"'), 2)
-  for (const m of html.matchAll(/@click="termSendConfirm"/g)) {
+  assert.equal((html.match(/termSendConfirm(?![A-Za-z])/g) ?? []).length, 2, '模板裡只有兩處呼叫 termSendConfirm（確認列、確認框）')
+  assert.equal(count(html, '@click="termSendConfirm"'), 1)
+  assert.equal(count(html, '@send="termSendConfirm"'), 1)
+  assert.equal(count(readUi('parts/term-dialogs.mjs'), "$emit('send')"), 1, '確認框只有「確認送出」這顆會發出送字')
+  for (const m of html.matchAll(/@(?:click|send)="termSendConfirm"/g)) {
     assert.ok(html.lastIndexOf('termSendConfirmView', m.index) > 0, '按鈕在確認畫面裡（前面要有 termSendConfirmView 的條件）')
   }
   assert.ok(html.includes('@click="termSendAsk"') && html.includes('v-if="termSendConfirmView"'), '「送出」先開確認框')
@@ -218,7 +219,7 @@ test('接線：term_send 只在 termSendConfirm 裡呼叫一次；只有「確�
   assert.ok(!ask.includes('termSend(') && !ask.includes('term_remote_offer_send') && !ask.includes('offerSend'), 'termSendAsk 不送字、也不自動傳手機（#331）')
   assert.equal(count(js, 'termRemoteApi.offerSend('), 1, '傳手機只有 termSendPhone 一處')
   assert.ok(js.slice(js.indexOf('function termSendPhone'), js.indexOf('function termSendBack')).includes('termRemoteApi.offerSend('))
-  assert.equal(count(html, '@click="termSendPhone"'), 2, '「改用手機確認」按鈕兩處（確認列、確認框）')
+  assert.equal(count(html, '@click="termSendPhone"') + count(html, '@phone="termSendPhone"'), 2, '「改用手機確認」兩處（確認列、確認框）')
   const back = js.slice(js.indexOf('function termSendBack'), js.indexOf('async function termSendConfirm'))
   assert.ok(back.includes('termSendWithdraw()'), '按「返回」要撤回手機上的請求（#329）')
   assert.ok(js.slice(js.indexOf('function termSendOpen'), js.indexOf('function termSendAsk')).includes('termSendWithdraw()'), '關掉或換終端也撤回')

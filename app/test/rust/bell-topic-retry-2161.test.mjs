@@ -23,7 +23,7 @@ for (const [file, call] of CALLERS) {
 test('取門鈴主題的失敗重試：共用函式在 bell.rs，用同一個退避並封頂', () => {
   const bell = read('../../src-tauri/src/mailroom/bell.rs')
   assert.ok(bell.includes('pub async fn await_topic'))
-  assert.ok(bell.includes('tokio::time::sleep(retry.fail())'))
+  assert.ok(bell.includes('sleep(retry.fail()).await'))
   assert.ok(bell.includes('.min(TOPIC_RETRY_MAX_MS)'))
-  assert.ok(bell.includes('retry.succeed()'))
+  assert.ok(!bell.includes('retry.succeed()'))
 })

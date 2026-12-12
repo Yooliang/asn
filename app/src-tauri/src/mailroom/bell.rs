@@ -323,29 +323,34 @@ impl BellRetry {
         self.failures = self.failures.saturating_add(1);
         bell_retry_delay(self.failures)
     }
-
-    pub fn succeed(&mut self) {
-        self.failures = 0;
-    }
 }
 
-pub async fn await_topic<F, Fut>(mut whoami: F, mut on_error: impl FnMut(&str)) -> String
+pub async fn await_topic<F, Fut>(whoami: F, on_error: impl FnMut(&str)) -> String
 where
     F: FnMut() -> Fut,
     Fut: Future<Output = Result<Value, String>>,
+{
+    await_topic_with(whoami, on_error, tokio::time::sleep).await
+}
+
+pub async fn await_topic_with<F, Fut, S, SFut>(mut whoami: F, mut on_error: impl FnMut(&str), mut sleep: S) -> String
+where
+    F: FnMut() -> Fut,
+    Fut: Future<Output = Result<Value, String>>,
+    S: FnMut(Duration) -> SFut,
+    SFut: Future<Output = ()>,
 {
     let mut retry = BellRetry::default();
     loop {
         match whoami().await {
             Ok(v) => {
                 if let Some(t) = v.get("bell_topic").and_then(Value::as_str) {
-                    retry.succeed();
                     return t.to_string();
                 }
             }
             Err(e) => on_error(&e),
         }
-        tokio::time::sleep(retry.fail()).await;
+        sleep(retry.fail()).await;
     }
 }
 
@@ -362,39 +367,64 @@ mod tests {
     }
 
     #[test]
-    fn 門鈴主題重試成功後歸零() {
+    fn 門鈴主題重試逐次加倍到封頂() {
         let mut r = BellRetry::default();
         assert_eq!(r.fail().as_secs(), 5);
         assert_eq!(r.fail().as_secs(), 10);
         assert_eq!(r.fail().as_secs(), 20);
-        r.succeed();
-        assert_eq!(r.fail().as_secs(), 5);
         for _ in 0..30 {
             r.fail();
         }
         assert_eq!(r.fail().as_secs(), 60);
     }
 
-    #[tokio::test]
-    async fn 門鈴主題連續失敗後取得() {
-        let mut n = 0u32;
+    async fn 取主題記下等待(replies: Vec<Result<Value, String>>) -> (String, Vec<u64>, u32) {
+        let mut queue = replies.into_iter();
+        let mut waits: Vec<u64> = Vec::new();
         let mut errs = 0u32;
-        let t = await_topic(
+        let t = await_topic_with(
             || {
-                n += 1;
-                let k = n;
-                async move {
-                    match k {
-                        1 => Err("斷線".to_string()),
-                        _ => Ok(json!({"bell_topic": "bell-x"})),
-                    }
-                }
+                let r = queue.next().expect("回應用完了");
+                async move { r }
             },
             |_| errs += 1,
+            |d| {
+                waits.push(d.as_secs());
+                async {}
+            },
         )
         .await;
+        (t, waits, errs)
+    }
+
+    #[tokio::test]
+    async fn 門鈴主題連續失敗後取得() {
+        let (t, waits, errs) = 取主題記下等待(vec![Err("斷線".to_string()), Ok(json!({"bell_topic": "bell-x"}))]).await;
         assert_eq!(t, "bell-x");
+        assert_eq!(waits, vec![5]);
         assert_eq!(errs, 1);
+    }
+
+    #[tokio::test]
+    async fn 門鈴主題先回沒有主題再回有也走同一個退避() {
+        let (t, waits, errs) = 取主題記下等待(vec![
+            Ok(json!({})),
+            Err("斷線".to_string()),
+            Ok(json!({"bell_topic": null})),
+            Ok(json!({"bell_topic": "bell-y"})),
+        ])
+        .await;
+        assert_eq!(t, "bell-y");
+        assert_eq!(waits, vec![5, 10, 20]);
+        assert_eq!(errs, 1);
+    }
+
+    #[tokio::test]
+    async fn 門鈴主題每次呼叫重新計間隔() {
+        let (_, first, _) = 取主題記下等待(vec![Err("a".to_string()), Err("b".to_string()), Ok(json!({"bell_topic": "x"}))]).await;
+        let (_, second, _) = 取主題記下等待(vec![Err("c".to_string()), Ok(json!({"bell_topic": "y"}))]).await;
+        assert_eq!(first, vec![5, 10]);
+        assert_eq!(second, vec![5]);
     }
 
     #[test]
