@@ -43,10 +43,9 @@ export const AsnDeviceDesk = {
               <asn-status kind="fail" v-for="d in quota.extraDirs.filter(x => x.status)" :key="d.name" :text="d.status"></asn-status>
               <small v-if="quota.extraRefresh">{{ QUOTA_TEXT.refreshActive }}</small>
               <template v-if="quota.confirm === 'refresh'">
-                <asn-note>{{ QUOTA_TEXT.refreshRisk }}</asn-note>
-                <asn-note>{{ QUOTA_TEXT.refreshWarn }}</asn-note>
+                <asn-note kind="warn">{{ QUOTA_TEXT.refreshRisk }}{{ QUOTA_TEXT.refreshWarn }}<template #action><asn-button :disabled="quota.busy" @click="act('quota-refresh', true)">{{ QUOTA_TEXT.refreshConfirm }}</asn-button></template></asn-note>
               </template>
-              <span class="dv-ibtns">
+              <span class="dv-ibtns" v-if="quota.confirm !== 'refresh'">
                 <asn-button :disabled="quota.busy" @click="act('quota-refresh', !quota.extraRefresh)">{{ quota.extraRefresh ? QUOTA_TEXT.refreshOff : quota.confirm === 'refresh' ? QUOTA_TEXT.refreshConfirm : QUOTA_TEXT.refreshOn }}</asn-button>
               </span>
               <details><summary>{{ QUOTA_TEXT.more }}</summary>
