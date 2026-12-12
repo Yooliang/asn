@@ -4,8 +4,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 
 const rd = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
-const MIG = rd('migrations/20261214500000_new_device_first_connect.sql')
-const DOWN = rd('rollback/20261214500000_new_device_first_connect_down.sql')
+const MIG = rd('migrations/20261214600000_new_device_first_connect.sql')
+const DOWN = rd('rollback/20261214600000_new_device_first_connect_down.sql')
 const WRITER = rd('migrations/20261214300000_node_platform_one_writer.sql')
 const REPLACE = rd('migrations/20261124210000_device_replace.sql')
 const WINDOW = rd('migrations/20261123120000_online_window.sql')
