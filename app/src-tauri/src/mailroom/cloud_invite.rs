@@ -117,6 +117,72 @@ pub async fn approve_device(client: &reqwest::Client, relay_url: &str, token: &s
     Ok(json!({ "id": id, "name": v.get("name").and_then(Value::as_str).unwrap_or("") }))
 }
 
+pub const CLAIM_CODE_HINT: &str = "請輸入雲端代理給你的 8 碼設備碼（例如 ABCD-2345）";
+
+pub fn claim_error_text(code: &str) -> String {
+    match code {
+        "invalid_code" => "設備碼不對、已經用過，或已經過期（10 分鐘內有效）。請確認雲端代理給你的設備碼，再輸入一次".to_string(),
+        "bad_request" => CLAIM_CODE_HINT.to_string(),
+        _ => error_text(code),
+    }
+}
+fn claim_err(e: CallErr) -> String {
+    if e.code.is_empty() { e.text } else { claim_error_text(&e.code) }
+}
+
+pub const BIND_VENDORS: [&str; 3] = ["claude", "codex", "grok"];
+
+pub fn bind_account(vendor: &str, account: &str) -> Result<Option<Value>, String> {
+    let vendor = vendor.trim();
+    let account = account.trim().to_lowercase();
+    if vendor.is_empty() && account.is_empty() {
+        return Ok(None);
+    }
+    let ok_mail = account.len() >= 3 && account.len() <= 120 && account.split('@').count() == 2 && !account.starts_with('@') && !account.ends_with('@') && !account.chars().any(|c| c.is_whitespace() || c.is_control());
+    if !BIND_VENDORS.contains(&vendor) || !ok_mail {
+        return Err("要配對的帳號不對，請重新打開帳號頁再試".into());
+    }
+    Ok(Some(json!({ "vendor": vendor, "email": account })))
+}
+
+pub fn claim_body(raw_code: &str, device_label: &str, vendor: &str, account: &str) -> Result<Value, String> {
+    let code = crate::device_login::user_code(raw_code).ok_or(CLAIM_CODE_HINT)?;
+    let mut body = json!({ "user_code": code });
+    if !device_label.trim().is_empty() {
+        body["name"] = json!(clean_name(device_label).ok_or("名字要 1 到 40 個字")?);
+    }
+    if let Some(bind) = bind_account(vendor, account)? {
+        body["account"] = bind;
+    }
+    Ok(body)
+}
+
+pub async fn peek_device(client: &reqwest::Client, relay_url: &str, token: &str, code: &str) -> Result<Value, String> {
+    let code = crate::device_login::user_code(code).ok_or(CLAIM_CODE_HINT)?;
+    let v = account::call(client, relay_url, token, "device_code_peek", None, json!({ "user_code": code })).await.map_err(claim_err)?;
+    let cloud = v.get("kind").and_then(Value::as_str) == Some("cloud");
+    Ok(json!({
+        "kind": if cloud { "cloud" } else { "host" },
+        "name": v.get("name").and_then(Value::as_str),
+        "age_s": v.get("age_s").and_then(Value::as_u64),
+    }))
+}
+
+pub async fn claim_device(client: &reqwest::Client, relay_url: &str, token: &str, code: &str, device_label: &str, vendor: &str, account: &str) -> Result<Value, String> {
+    let body = claim_body(code, device_label, vendor, account)?;
+    let v = account::call(client, relay_url, token, "device_code_approve", None, body).await.map_err(claim_err)?;
+    let id = v.get("id").and_then(Value::as_str).unwrap_or("");
+    if id.is_empty() {
+        return Err("後台回的資料格式不對".into());
+    }
+    let cloud = v.get("kind").and_then(Value::as_str) == Some("cloud");
+    let mut out = json!({ "id": id, "name": v.get("name").and_then(Value::as_str).unwrap_or(""), "kind": if cloud { "cloud" } else { "host" } });
+    if let Some(a) = v.get("account").filter(|a| a.get("vendor").and_then(Value::as_str).is_some() && a.get("email").and_then(Value::as_str).is_some()) {
+        out["account"] = json!({ "vendor": a["vendor"], "email": a["email"] });
+    }
+    Ok(out)
+}
+
 // ---------- 指令 ----------
 
 fn no_shot(app: &App) -> Result<(), String> {
@@ -139,6 +205,22 @@ pub async fn cloud_agent_approve(app: State<'_, App>, auth: State<'_, AuthState>
     let c = account::ctx()?;
     let token = auth.access_token(&c.client, &c.auth_base, &c.anon).await?;
     approve_device(&c.client, &c.relay_url, &token, &code, &name, node_id.as_deref().unwrap_or("")).await
+}
+
+#[tauri::command]
+pub async fn cloud_agent_peek(app: State<'_, App>, auth: State<'_, AuthState>, code: String) -> Result<Value, String> {
+    no_shot(&app)?;
+    let c = account::ctx()?;
+    let token = auth.access_token(&c.client, &c.auth_base, &c.anon).await?;
+    peek_device(&c.client, &c.relay_url, &token, &code).await
+}
+
+#[tauri::command]
+pub async fn cloud_agent_claim(app: State<'_, App>, auth: State<'_, AuthState>, code: String, label: String, vendor: Option<String>, account: Option<String>) -> Result<Value, String> {
+    no_shot(&app)?;
+    let c = account::ctx()?;
+    let token = auth.access_token(&c.client, &c.auth_base, &c.anon).await?;
+    claim_device(&c.client, &c.relay_url, &token, &code, &label, vendor.as_deref().unwrap_or(""), account.as_deref().unwrap_or("")).await
 }
 
 /// 已加入的雲端代理。沒登入、--shot 模式回空清單（不報錯）
@@ -242,6 +324,49 @@ mod tests {
         assert!(create(&c, &u401, "tok", "a").await.unwrap_err().contains("重新登入"));
         let (u429, _) = fake_server(429, r#"{"error":"too_many"}"#.into());
         assert!(create(&c, &u429, "tok", "a").await.unwrap_err().contains("上限"));
+    }
+
+    #[test]
+    fn 認領_3521_設備碼整理_名字可留空() {
+        assert_eq!(claim_body(" abcd 2345 ", "", "", "").unwrap(), json!({ "user_code": "ABCD-2345" }));
+        assert_eq!(claim_body("ABCD-2345", " 小真 ", "", "").unwrap(), json!({ "user_code": "ABCD-2345", "name": "小真" }));
+        assert!(claim_body("ABC", "", "", "").unwrap_err().contains("設備碼"));
+        assert!(claim_body("ABCD-2345", &"字".repeat(41), "", "").is_err());
+        assert_eq!(claim_body("ABCD-2345", "", "claude", " Me@Example.test ").unwrap(), json!({ "user_code": "ABCD-2345", "account": { "vendor": "claude", "email": "me@example.test" } }));
+        assert!(claim_body("ABCD-2345", "", "gemini", "me@example.test").is_err());
+        assert!(claim_body("ABCD-2345", "", "claude", "不是信箱").is_err());
+        assert!(claim_body("ABCD-2345", "", "claude", "").is_err());
+        assert!(claim_error_text("invalid_code").contains("雲端代理給你的"));
+        assert!(!claim_error_text("invalid_code").contains("短碼"));
+        assert!(claim_error_text("invalid_code").contains("10 分鐘"));
+    }
+
+    #[tokio::test]
+    async fn 認領_3521_先查再核准_都用登入憑證_金鑰不經過這裡() {
+        let c = reqwest::Client::new();
+        let (url, seen) = fake_server(200, r#"{"kind":"cloud","name":"小真","age_s":200}"#.into());
+        let v = peek_device(&c, &url, "tok", "abcd2345").await.unwrap();
+        assert_eq!(v, json!({ "kind": "cloud", "name": "小真", "age_s": 200 }));
+        let req = seen.lock().unwrap()[0].clone();
+        assert!(req.starts_with("POST /relay?action=device_code_peek") && req.contains(r#""user_code":"ABCD-2345""#));
+        assert!(req.to_lowercase().contains("authorization: bearer tok"));
+
+        let (url, seen) = fake_server(200, r#"{"ok":true,"id":"n-c1","name":"小真","kind":"cloud","key":"LEAK"}"#.into());
+        let v = claim_device(&c, &url, "tok", "ABCD-2345", "", "", "").await.unwrap();
+        assert_eq!(v, json!({ "id": "n-c1", "name": "小真", "kind": "cloud" }));
+        let req = seen.lock().unwrap()[0].clone();
+        assert!(req.starts_with("POST /relay?action=device_code_approve") && !req.contains(r#""name""#) && !req.contains(r#""account""#));
+
+        let (url, seen) = fake_server(200, r#"{"ok":true,"id":"n-c1","name":"小真","kind":"cloud","account":{"vendor":"claude","email":"me@example.test"}}"#.into());
+        let v = claim_device(&c, &url, "tok", "ABCD-2345", "", "claude", "me@example.test").await.unwrap();
+        assert_eq!(v["account"], json!({ "vendor": "claude", "email": "me@example.test" }));
+        let req = seen.lock().unwrap()[0].clone();
+        assert!(req.contains(r#""account":{"email":"me@example.test","vendor":"claude"}"#) || req.contains(r#""account":{"vendor":"claude","email":"me@example.test"}"#));
+
+        let (bad, seen) = fake_server(400, r#"{"error":"invalid_code"}"#.into());
+        assert!(peek_device(&c, &bad, "tok", "ABCD-2345").await.unwrap_err().contains("雲端代理給你的"));
+        assert!(peek_device(&c, &bad, "tok", "AB").await.is_err());
+        assert_eq!(seen.lock().unwrap().len(), 1, "設備碼不合格就不送出");
     }
 
     #[tokio::test]

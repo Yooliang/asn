@@ -1,0 +1,71 @@
+import { AsnButton, AsnNote, AsnStatus } from '../lib/core/ui-kit.mjs'
+import { AsnDialog } from '../lib/core/dialog.mjs'
+import { CLAIM_TEXT } from '../lib/account/cloud-claim.mjs'
+import { useStack } from './layout.mjs'
+
+export const CLOUD_CLAIM_LAYOUTS = Object.freeze(['split', 'stack'])
+
+const AsnCloudClaimBody = {
+  name: 'AsnCloudClaimBody',
+  components: { AsnButton, AsnNote, AsnStatus },
+  props: { flow: { type: Object, required: true } },
+  setup(props) {
+    const { computed, ref, watch, nextTick, onMounted } = globalThis.Vue
+    const st = computed(() => props.flow.state)
+    const boxes = ref([])
+    const focusBox = i => nextTick(() => { const el = boxes.value[i]; if (el && document.activeElement !== el) el.focus(); el?.select?.() })
+    watch(() => st.value.focus, i => focusBox(i))
+    onMounted(() => focusBox(st.value.focus))
+    const setRef = i => el => { if (el) boxes.value[i] = el }
+    const onInput = (i, e) => { const v = e.target.value; e.target.value = st.value.boxes[i] || ''; props.flow.input(i, v); nextTick(() => { e.target.value = st.value.boxes[i] || '' }) }
+    const onPaste = (i, e) => { e.preventDefault(); props.flow.input(i, e.clipboardData?.getData('text') ?? '') }
+    const onKey = (i, e) => {
+      if (e.key === 'Backspace' || e.key === 'Delete') { e.preventDefault(); props.flow.back(i) }
+      else if (e.key === 'ArrowLeft' && i > 0) { e.preventDefault(); focusBox(i - 1) }
+      else if (e.key === 'ArrowRight' && i < st.value.boxes.length - 1) { e.preventDefault(); focusBox(i + 1) }
+      else if (e.key === 'Enter') { e.preventDefault(); props.flow.pair() }
+    }
+    const locked = computed(() => st.value.stage === 'joining' || st.value.stage === 'done' || !st.value.bind)
+    return { st, setRef, onInput, onPaste, onKey, locked, T: CLAIM_TEXT }
+  },
+  template: `<div class="cc-body">
+    <template v-if="st.stage !== 'done'">
+      <p class="cc-lead" v-if="st.bind">{{ T.lead(st.bind.account) }}</p>
+      <div class="cc-boxes" role="group" :aria-label="T.boxes">
+        <template v-for="(c, i) in st.boxes" :key="i">
+          <span class="cc-dash" v-if="i === 4" aria-hidden="true">-</span>
+          <input :ref="setRef(i)" class="cc-box" type="text" inputmode="text" maxlength="9" :value="c" :aria-label="T.box(i)" :disabled="locked" :autocomplete="i === 0 ? 'one-time-code' : 'off'" autocapitalize="characters" autocorrect="off" spellcheck="false"
+            @input="onInput(i, $event)" @paste="onPaste(i, $event)" @keydown="onKey(i, $event)" @focus="$event.target.select()">
+        </template>
+      </div>
+      <asn-status v-if="st.stage === 'checking' || st.stage === 'joining'" kind="busy" :text="st.stage === 'joining' ? T.joining : T.checking"></asn-status>
+      <asn-status v-if="st.msg" kind="fail" :text="st.msg"></asn-status>
+      <asn-note>{{ T.safety }}</asn-note>
+    </template>
+    <asn-status v-else kind="ok" :text="st.done"></asn-status>
+    <div class="cc-btns">
+      <asn-button v-if="st.stage !== 'done'" :disabled="st.stage === 'joining'" @click="flow.hide()">{{ T.cancel }}</asn-button>
+      <asn-button v-else level="primary" @click="flow.hide()">{{ T.close }}</asn-button>
+    </div>
+  </div>`,
+}
+
+export const AsnCloudClaim = {
+  name: 'AsnCloudClaim',
+  components: { AsnDialog, AsnCloudClaimBody },
+  props: { flow: { type: Object, required: true }, layout: { type: String, default: 'split' } },
+  setup(props) {
+    const { computed } = globalThis.Vue
+    return { stack: useStack(props), st: computed(() => props.flow.state), T: CLAIM_TEXT }
+  },
+  template: `<template v-if="st.open">
+    <asn-dialog v-if="!stack" :title="T.title" initial-focus=".cc-box" @close="flow.hide()"><asn-cloud-claim-body :flow="flow"></asn-cloud-claim-body></asn-dialog>
+    <div v-else class="m-ops" @click.self="flow.hide()">
+      <section class="m-ops-panel cc-sheet" data-toast-anchor="sheet" role="dialog" aria-modal="true" :aria-label="T.title">
+        <div class="cc-grip" aria-hidden="true"></div>
+        <h2 class="m-ops-h">{{ T.title }}</h2>
+        <asn-cloud-claim-body :flow="flow"></asn-cloud-claim-body>
+      </section>
+    </div>
+  </template>`,
+}

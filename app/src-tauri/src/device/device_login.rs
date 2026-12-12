@@ -53,7 +53,7 @@ pub fn error_text(code: &str) -> String {
 /// 核准端（已登入的 ASN）的錯誤碼 → 給人看的話
 pub fn approve_error_text(code: &str) -> Option<String> {
     Some(match code {
-        "invalid_code" => "短碼不對，或已經過期（15 分鐘有效）。請看主機上顯示的短碼再輸入一次",
+        "invalid_code" => "設備碼不對，或已經過期（15 分鐘有效）。請看主機上顯示的設備碼再輸入一次",
         "rate_limited" => "輸錯太多次了，請 15 分鐘後再試",
         "id_taken" => "這個節點代號已經有人用了，請換一個",
         "bad_id_prefix" => "節點代號的開頭不符合這個帳號的規則，請留空讓系統自動取，或改用帳號指定的開頭",
@@ -64,11 +64,16 @@ pub fn approve_error_text(code: &str) -> Option<String> {
 }
 
 /// 核准的輸入整理成要送後台的內容：短碼 8 碼（容忍小寫、空白、連字號）、名字 1～40 字不含控制字元、代號（可留空）英數 -_ 1～32 字。不合格回說明
-pub fn approve_body(raw_code: &str, raw_name: &str, raw_id: &str) -> Result<Value, String> {
+pub fn user_code(raw_code: &str) -> Option<String> {
     let code: String = raw_code.chars().filter(|c| !c.is_whitespace() && *c != '-').collect::<String>().to_uppercase();
     if code.chars().count() != 8 || !code.chars().all(|c| c.is_ascii_alphanumeric()) {
-        return Err("請輸入主機上顯示的 8 碼短碼（例如 ABCD-2345）".into());
+        return None;
     }
+    Some(format!("{}-{}", &code[..4], &code[4..]))
+}
+
+pub fn approve_body(raw_code: &str, raw_name: &str, raw_id: &str) -> Result<Value, String> {
+    let code = user_code(raw_code).ok_or("請輸入主機上顯示的 8 碼設備碼（例如 ABCD-2345）")?;
     let name = raw_name.trim();
     let n = name.chars().count();
     if n == 0 || n > 40 || name.chars().any(|c| c.is_control()) {
@@ -78,7 +83,7 @@ pub fn approve_body(raw_code: &str, raw_name: &str, raw_id: &str) -> Result<Valu
     if !id.is_empty() && !crate::identity::valid_id(id) {
         return Err("節點代號只能用英文、數字、-、_，最多 32 個字".into());
     }
-    let mut body = json!({ "user_code": format!("{}-{}", &code[..4], &code[4..]), "name": name });
+    let mut body = json!({ "user_code": code, "name": name });
     if !id.is_empty() {
         body["node_id"] = json!(id);
     }

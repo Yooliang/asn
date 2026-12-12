@@ -1,0 +1,254 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import { CLAIM_TEXT, CLOUD_NAME_PREFIX, CODE_LEN, backKey, cleanBind, cloudNameOf, claimCodeOf, createCloudClaim, emptyBoxes, putChars, readPeek } from '../../ui/lib/account/cloud-claim.mjs'
+import { AsnCloudClaim } from '../../ui/parts/cloud-claim.mjs'
+import { mountComponent, assertNoEl } from '../helpers/render.mjs'
+
+const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+const BIND = { vendor: 'claude', account: 'me@example.test' }
+const flush = async (m, n = 4) => { for (let i = 0; i < n; i++) { await new Promise(r => setTimeout(r, 0)); if (m) await m.nextTick() } }
+
+const fakeApi = ({ peek, claim } = {}) => {
+  const calls = []
+  return {
+    calls,
+    peek: async code => { calls.push(['peek', code]); if (peek instanceof Error) throw peek; return peek ?? { kind: 'cloud', name: '小真', age_s: 200 } },
+    claim: async (code, name, bind) => { calls.push(['claim', code, name, bind]); if (claim instanceof Error) throw claim; return claim ?? { id: 'n-cloud1', name: name || '小真', kind: 'cloud' } },
+  }
+}
+
+test('#3521 設備碼格子：整組貼上從第一格填滿，連字號、空白、小寫都收；不在字母表的字不進格子', () => {
+  assert.equal(CODE_LEN, 8)
+  const r = putChars(emptyBoxes(), 3, ' abcd-2345 ')
+  assert.deepEqual(r.boxes, ['A', 'B', 'C', 'D', '2', '3', '4', '5'])
+  assert.equal(claimCodeOf(r.boxes), 'ABCD-2345')
+  const bad = putChars(emptyBoxes(), 0, 'O01I')
+  assert.equal(bad.changed, false)
+  assert.deepEqual(bad.boxes, emptyBoxes())
+})
+
+test('#3521 設備碼格子：一格一格打會自動跳下一格，退格先清這格、空格再退回上一格', () => {
+  let r = putChars(emptyBoxes(), 0, 'a')
+  assert.equal(r.focus, 1)
+  r = putChars(r.boxes, 1, 'b')
+  assert.equal(r.focus, 2)
+  assert.equal(claimCodeOf(r.boxes), '')
+  let b = backKey(r.boxes, 1)
+  assert.deepEqual(b.boxes.slice(0, 2), ['A', ''])
+  assert.equal(b.focus, 1)
+  b = backKey(b.boxes, 1)
+  assert.deepEqual(b.boxes.slice(0, 2), ['', ''])
+  assert.equal(b.focus, 0)
+})
+
+test('#3521 從帳號卡的「配對」打開：貼滿 8 碼就先查、是雲端代理就直接配對到那個帳號，不用再按一次', async () => {
+  const api = fakeApi()
+  const done = []
+  const f = createCloudClaim({ api, onDone: r => done.push(r), nameOf: v => `${CLOUD_NAME_PREFIX[v]}-7K2Q` })
+  f.show({ vendor: 'claude', account: ' Me@Example.test ' })
+  assert.deepEqual(f.state.bind, BIND)
+  assert.match(CLAIM_TEXT.lead(f.state.bind.account), /「me@example\.test」/)
+  f.input(0, 'ABCD2345')
+  await flush()
+  assert.deepEqual(api.calls, [['peek', 'ABCD-2345'], ['claim', 'ABCD-2345', 'Claude 雲端-7K2Q', BIND]])
+  assert.equal(f.state.stage, 'done')
+  assert.match(f.state.done, /已把「Claude 雲端-7K2Q」配對到「me@example\.test」/)
+  assert.equal(done.length, 1)
+  f.hide()
+  assert.equal(f.state.bind, null)
+  assert.equal(f.state.open, false)
+})
+
+test('#3521 預設名字是「廠牌 雲端-四碼」：同一個人有好幾個 Claude 帳號時，設備頁不會出現好幾台同名的雲端', () => {
+  assert.equal(cloudNameOf('claude', () => [0, 1, 31, 32]), 'Claude 雲端-AB9A')
+  assert.equal(cloudNameOf('codex', () => [2, 3, 4, 5]), 'Codex 雲端-CDEF')
+  assert.equal(cloudNameOf('grok', () => [8, 9, 10, 11]), 'Grok 雲端-JKLM')
+  const names = new Set(Array.from({ length: 50 }, () => cloudNameOf('claude')))
+  assert.ok(names.size > 45, '真的是亂數')
+  for (const n of names) assert.match(n, /^Claude 雲端-[A-HJ-NP-Z2-9]{4}$/)
+  assert.ok([...cloudNameOf('claude')].length <= 40, '名字在 40 字以內')
+})
+
+test('#3521 主機申請的設備碼不能配對到雲端欄：寫明原因，不送核准', async () => {
+  const api = fakeApi({ peek: { kind: 'host', name: null, age_s: 30 } })
+  const f = createCloudClaim({ api })
+  f.show(BIND)
+  f.input(0, 'ABCD-2345')
+  await flush()
+  assert.equal(f.state.msg, CLAIM_TEXT.host)
+  assert.equal(f.state.stage, 'code')
+  assert.equal(api.calls.length, 1)
+})
+
+test('#3521 不知道是哪個帳號就不查也不送：要從帳號卡的「配對」打開', async () => {
+  const api = fakeApi()
+  const f = createCloudClaim({ api })
+  f.show()
+  assert.equal(f.state.msg, CLAIM_TEXT.noAccount)
+  f.input(0, 'ABCD2345')
+  await flush()
+  assert.equal(api.calls.length, 0)
+  assert.equal(cleanBind({ vendor: 'claude', account: '' }), null)
+  assert.equal(cleanBind(null), null)
+})
+
+test('#3521 設備碼不對時把後台的白話原樣顯示、可以改了再試；查到一半改了設備碼，舊的結果不算', async () => {
+  const f = createCloudClaim({ api: fakeApi({ peek: new Error('設備碼不對、已經用過，或已經過期（10 分鐘內有效）') }) })
+  f.show(BIND)
+  f.input(0, 'ABCD2345')
+  await flush()
+  assert.equal(f.state.stage, 'code')
+  assert.match(f.state.msg, /10 分鐘內有效/)
+  f.back(7)
+  assert.equal(f.state.msg, '')
+  let release
+  const slow = { peek: () => new Promise(r => { release = r }), claim: async () => { throw new Error('不該送') } }
+  const g = createCloudClaim({ api: slow })
+  g.show(BIND)
+  g.input(0, 'ABCD2345')
+  g.back(7)
+  release({ kind: 'cloud', name: '舊的', age_s: 1 })
+  await flush()
+  assert.equal(g.state.stage, 'code')
+  assert.equal(g.state.msg, '')
+})
+
+test('#3521 配對失敗會說原因、改一格再填滿就再試；配對中不能關掉', async () => {
+  let fail = true
+  let release
+  const api = { peek: async () => ({ kind: 'cloud', name: '小真', age_s: 0 }), claim: async () => { if (fail) throw new Error('節點已達上限'); await new Promise(r => { release = r }); return { id: 'x', name: '小真' } } }
+  const f = createCloudClaim({ api })
+  f.show(BIND)
+  f.input(0, 'ABCD2345')
+  await flush()
+  assert.equal(f.state.stage, 'code')
+  assert.equal(f.state.msg, '節點已達上限')
+  fail = false
+  f.input(7, '6')
+  await flush()
+  assert.equal(f.state.stage, 'joining')
+  f.hide()
+  assert.equal(f.state.open, true)
+  release()
+  await flush()
+  assert.equal(f.state.stage, 'done')
+  assert.deepEqual(readPeek({ kind: 'x', age_s: -5 }), { cloud: false, name: '' })
+})
+
+test('#3521 配對視窗：電腦開對話框，手機開底部抽屜，兩邊同一個元件；8 格設備碼', async () => {
+  for (const layout of ['split', 'stack']) {
+    const m = mountComponent(AsnCloudClaim, Vue => {
+      const flow = createCloudClaim({ api: fakeApi(), reactive: Vue.reactive })
+      flow.show(BIND)
+      return { flow, layout }
+    })
+    try {
+      await flush(m)
+      const doc = m.document
+      if (layout === 'split') {
+        assert.ok(doc.querySelector('.dlg .cc-boxes'), '電腦是對話框')
+        assertNoEl(doc.body, '.m-ops .cc-sheet')
+      } else {
+        assert.ok(doc.querySelector('.m-ops .cc-sheet .cc-boxes'), '手機是底部抽屜')
+        assertNoEl(doc.body, '.dlg .cc-boxes')
+      }
+      assert.equal(doc.querySelectorAll('.cc-box').length, 8, '8 格設備碼')
+      assert.equal(doc.querySelector('.cc-box').getAttribute('autocomplete'), 'one-time-code')
+      assert.match(doc.querySelector('.cc-lead').textContent, /me@example\.test/)
+    } finally { m.unmount() }
+  }
+})
+
+test('#3521 在格子裡貼上整組設備碼就配對完成，畫面寫已配對到哪個帳號', async () => {
+  const api = fakeApi()
+  const m = mountComponent(AsnCloudClaim, Vue => {
+    const flow = createCloudClaim({ api, reactive: Vue.reactive })
+    flow.show(BIND)
+    return { flow, layout: 'split' }
+  })
+  try {
+    await flush(m)
+    const box = m.document.querySelectorAll('.cc-box')[0]
+    const ev = new m.window.Event('paste', { bubbles: true, cancelable: true })
+    ev.clipboardData = { getData: () => 'abcd-2345' }
+    box.dispatchEvent(ev)
+    await flush(m, 8)
+    assert.deepEqual(api.calls.map(c => c[0]), ['peek', 'claim'])
+    assert.match(api.calls[1][2], /^Claude 雲端-[A-HJ-NP-Z2-9]{4}$/)
+    assert.match(m.document.querySelector('.cc-body .asn-status.k-ok').textContent, /配對到「me@example\.test」/)
+  } finally { m.unmount() }
+})
+
+test('#3521 帳號卡雲端欄沒配對時有「配對」，按了把這張卡的廠牌與信箱交出去；已配對就不顯示', async () => {
+  const { AsnAccountCard } = await import('../../ui/parts/account-card.mjs')
+  for (const layout of ['split', 'stack']) {
+    const m = mountComponent(AsnAccountCard, { vendor: 'claude', acct: { account: 'me@example.test', plan: 'max', quota: {} }, rows: [], layout, pairable: true })
+    try {
+      const btn = m.container.querySelector('.asn-acct-cloud .asn-acct-cloudpair')
+      assert.ok(btn, `${layout}：空的雲端欄有配對鈕`)
+      assert.equal(btn.textContent.trim(), '配對')
+      await m.trigger(btn, 'click')
+      assert.deepEqual(m.emitted('pair')?.[0], [BIND])
+    } finally { m.unmount() }
+    const on = mountComponent(AsnAccountCard, { vendor: 'claude', acct: { account: 'me@example.test', plan: 'max', quota: {} }, rows: [], layout, pairable: true, cloud: { node: 'C', label: '小真', online: true, text: '已連線' } })
+    try { assertNoEl(on.container, '.asn-acct-cloudpair', '已配對不再顯示配對鈕') } finally { on.unmount() }
+    const gem = mountComponent(AsnAccountCard, { vendor: 'gemini', acct: { account: 'me@example.test', plan: 'pro', quota: {} }, rows: [], layout, pairable: true })
+    try { assertNoEl(gem.container, '.asn-acct-cloud', '雲端代理回報不了的廠牌不畫雲端欄') } finally { gem.unmount() }
+  }
+})
+
+test('#3521 接線：配對只從帳號卡的雲端欄進來，設備清單不再有加入鈕；指令走登入憑證那一組並帶帳號', () => {
+  const panel = read('../../ui/lib/settings/settings-panel.mjs')
+  assert.match(panel, /<asn-account-card [^\n]*:pairable="Boolean\(cloudClaim\)"[^\n]*@pair="b => cloudClaim\.show\(b\)"/)
+  assert.match(panel, /<asn-cloud-claim v-if="cloudClaim" :flow="cloudClaim" :layout="accountLayout"><\/asn-cloud-claim>/)
+  assert.match(panel, /cloudClaim: \{ type: Object, default: null \}/)
+  assert.doesNotMatch(panel, /core\/tauri\.mjs/)
+  assert.doesNotMatch(panel, /<asn-device-list [^>]*:claim=/)
+  assert.doesNotMatch(read('../../ui/parts/device-list.mjs'), /claim/i)
+  const list = read('../../ui/pages/list/list.html')
+  assert.equal((list.match(/<settings-panel [^>]*:cloud-claim="cloudClaim"/g) || []).length, 2)
+  assert.match(read('../../ui/pages/list/list.js'), /cloudClaim: createCloudClaim\(\{ api: cloudApi, reactive \}\)/)
+  assert.match(read('../../ui/pages/panel/panel.html'), /<settings-panel [^>]*:cloud-claim="cloudClaim"/)
+  assert.match(read('../../ui/pages/panel/panel.js'), /cloudClaim: createCloudClaim\(\{ api: cloudApi, reactive \}\)/)
+  const mh = read('../../ui/pages/m/m.html')
+  assert.match(mh, /<asn-account-card [^\n]* pairable [^\n]*@pair="b => claimFlow\.show\(b\)"/)
+  assert.match(mh, /<asn-cloud-claim v-if="acctSw\.tab === 'accounts'" :flow="claimFlow" layout="stack"><\/asn-cloud-claim>/)
+  assert.doesNotMatch(mh, /<asn-device-list [^>]*:claim=/)
+  assert.match(read('../../ui/pages/m/m.js'), /app\.component\('AsnCloudClaim', AsnCloudClaim\)/)
+  assert.match(read('../../ui/pages/m/use-account-switch.mjs'), /createCloudClaim\(\{ api: cloudApi \}\)/)
+  const tauri = read('../../ui/lib/core/tauri.mjs')
+  assert.match(tauri, /peek: code => invoke\('cloud_agent_peek'/)
+  assert.match(tauri, /claim: \(code, label, bind\) => invoke\('cloud_agent_claim', \{ code, label: label \|\| '', vendor: bind\?\.vendor \|\| null, account: bind\?\.account \|\| null \}\)/)
+  const lib = read('../../src-tauri/src/lib.rs')
+  const mobile = /#\[cfg\(not\(desktop\)\)\]\n\s*let builder = builder\.invoke_handler\(tauri::generate_handler!\[([\s\S]*?)\]\);/.exec(lib)[1]
+  for (const c of ['cloud_agent_peek', 'cloud_agent_claim']) assert.ok(mobile.includes(`cloud_invite::${c}`), `手機要有 ${c}`)
+  const rs = read('../../src-tauri/src/mailroom/cloud_invite.rs')
+  assert.match(rs, /"device_code_peek"/)
+  assert.match(rs, /pub async fn cloud_agent_claim\([^)]*label: String, vendor: Option<String>, account: Option<String>\)[\s\S]{0,300}auth\.access_token\(/)
+  for (const t of Object.values(CLAIM_TEXT)) {
+    const s = typeof t === 'function' ? t('小真', 'me') : t
+    assert.doesNotMatch(String(s).replace('me', ''), /短碼|配對碼|驗證碼|[A-Za-z]{3,}/, s)
+  }
+})
+
+test('#3521 帳號卡上方固定一格「雲端」：沒配對寫「尚未配對」，配對後寫代理名字與「已連線」，電腦與手機版面都有', async () => {
+  const { AsnAccountCard } = await import('../../ui/parts/account-card.mjs')
+  for (const layout of ['split', 'stack']) {
+    const empty = mountComponent(AsnAccountCard, { vendor: 'claude', acct: { account: 'me@example.test', plan: 'max', quota: {} }, rows: [], layout })
+    const slot = empty.container.querySelector('.asn-acct-devs > .asn-acct-cloud')
+    assert.ok(slot, `${layout} 沒有設備也要畫雲端那一格`)
+    assert.ok(slot.classList.contains('is-empty'))
+    assert.equal(slot.querySelector('.asn-acct-cloudtag').textContent.trim(), '雲端')
+    assert.equal(slot.querySelector('.asn-acct-cloudstate').textContent.trim(), '尚未配對')
+    assertNoEl(slot, '.asn-acct-cloudname', '沒配對不寫名字')
+    empty.unmount()
+    const paired = mountComponent(AsnAccountCard, { vendor: 'claude', acct: { account: 'me@example.test', plan: 'max', quota: {} }, rows: [{ node: 'W', label: '工作機', state: 'switch', look: 'switch', reason: '' }], cloud: { node: 'C', label: '小真', online: true, text: '已連線' }, layout })
+    const first = paired.container.querySelector('.asn-acct-devs').firstElementChild
+    assert.ok(first.classList.contains('asn-acct-cloud') && first.classList.contains('is-on'), '雲端那一格在設備列上面')
+    assert.equal(first.querySelector('.asn-acct-cloudname').textContent.trim(), '小真')
+    assert.equal(first.querySelector('.asn-acct-cloudstate').textContent.trim(), '已連線')
+    assert.equal(paired.container.querySelectorAll('.asn-acct-devrow').length, 1)
+    paired.unmount()
+  }
+})

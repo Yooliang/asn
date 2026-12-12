@@ -30,14 +30,14 @@ export function classifyReturn(search) {
 }
 
 const TEXTS = {
-  invalid_code: '短碼不對，或已經過期（15 分鐘有效）。請看主機上顯示的短碼，確認後再試一次',
+  invalid_code: '設備碼不對，或已經過期（15 分鐘有效）。請看主機畫面或雲端代理給你的設備碼，確認後再試一次',
   rate_limited: '輸錯太多次了，這個帳號請 15 分鐘後再試',
   id_taken: '這個節點代號已經有人用了，請換一個',
   bad_id_prefix: '節點代號的開頭不符合這個帳號的規則，請留空讓系統自動取，或改用帳號指定的開頭',
   too_many: '節點（電腦、雲端代理、無畫面主機）已達上限，請先到 ASN 撤銷用不到的',
   tenant_inactive: '這個帳號目前停用中',
   unauthorized: '還沒登入或登入已失效，請重新登入',
-  bad_request: '送出的內容不合格，請檢查短碼與名字',
+  bad_request: '送出的內容不合格，請檢查設備碼與名字',
   internal: '伺服器暫時有問題，請稍後再試',
   network: '連不上伺服器，請檢查網路後再試',
 }
@@ -46,13 +46,47 @@ export function errorText(code) {
 }
 export const isLoginProblem = code => code === 'unauthorized'
 
+export function buildPeekRequest({ token, userCode }) {
+  const uc = normalizeUserCode(userCode)
+  if (!token || !uc) return null
+  return {
+    url: `${RELAY_URL}?action=device_code_peek`,
+    init: { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify({ user_code: uc }) },
+  }
+}
+
+export function readPeekReply(status, body) {
+  if (status === 200 && body && (body.kind === 'cloud' || body.kind === 'host')) {
+    const name = typeof body.name === 'string' && body.name.trim() && !hasControl(body.name) ? [...body.name.trim()].slice(0, 40).join('') : null
+    const minutes = Number.isFinite(body.age_s) && body.age_s >= 0 ? Math.floor(body.age_s / 60) : null
+    return { ok: true, cloud: body.kind === 'cloud', name, minutes }
+  }
+  const code = typeof body?.error === 'string' ? body.error : status === 401 ? 'unauthorized' : status === 0 ? 'network' : status >= 500 ? 'internal' : ''
+  return { ok: false, code, text: errorText(code) }
+}
+
+export function describeRequest(peek) {
+  if (!peek?.ok) return ''
+  const when = peek.minutes === null ? '' : peek.minutes < 1 ? '，不到 1 分鐘前提出' : `，${peek.minutes} 分鐘前提出`
+  const who = peek.cloud ? (peek.name ? `雲端代理「${peek.name}」` : '一個雲端代理') : '一台無畫面主機'
+  const check = peek.cloud ? '只有在你剛請自己的代理申請、設備碼也和代理在對話裡給你的一樣時，才按核准。' : '確認設備碼和主機畫面上顯示的一樣，再按核准。'
+  return `申請加入的是${who}${when}。${check}`
+}
+
+export function doneText({ cloud, name, id }) {
+  const shown = name || id
+  return cloud
+    ? `已讓雲端代理「${shown}」加入（節點代號 ${id}）。代理幾秒內會自己完成設定，之後會出現在你的雲端代理清單；這個頁面可以關掉了。`
+    : `已核准「${shown}」（節點代號 ${id}）。回到主機畫面，幾秒內會自動完成；這個頁面可以關掉了。`
+}
+
 const hasControl = s => /[\u0000-\u001f\u007f-\u009f]/.test(s)
 
 // 核准請求：憑證只放標頭；網址與內容只有短碼、名字、可選代號。不合格回 { error }
 export function buildApproveRequest({ token, userCode, name, nodeId }) {
   if (!token) return { error: '請先登入' }
   const uc = normalizeUserCode(userCode)
-  if (!uc) return { error: '請輸入主機上顯示的 8 碼短碼（例如 ABCD-2345）' }
+  if (!uc) return { error: '請輸入主機上顯示的 8 碼設備碼（例如 ABCD-2345）' }
   const nm = String(name ?? '').trim()
   const n = [...nm].length
   if (n < 1 || n > 40 || hasControl(nm)) return { error: '請輸入這台主機的名字（1 到 40 個字）' }

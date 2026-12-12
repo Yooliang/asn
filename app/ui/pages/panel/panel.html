@@ -32,7 +32,7 @@
   <div class="pane panel-pane panel-win">
     <guide-doc v-if="kind === 'guide' && guide" :guide="guide"></guide-doc>
     <template v-else-if="kind === 'setting' && st && itemTitle">
-      <settings-panel :title="title" :st="st" :cat-key="key" :me-av="meAv" @act="act" @avatar-file="pickFile"></settings-panel>
+      <settings-panel :title="title" :st="st" :cat-key="key" :me-av="meAv" :cloud-claim="cloudClaim" @act="act" @avatar-file="pickFile"></settings-panel>
     </template>
     <!-- 手機正在核對這台的指紋（#1863）：QR Code 由本機產生，只用 canvas 畫；指紋、倒數只用文字節點 -->
     <section class="fps" v-else-if="kind === 'fpshow'" aria-live="polite">
