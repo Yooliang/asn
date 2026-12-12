@@ -13,7 +13,7 @@ test('statusNote：線上不加，其餘灰字', () => {
   assert.equal(statusNote('online'), '')
   assert.equal(statusNote('busy'), '(忙碌)')
   assert.equal(statusNote('offline'), '(離線)')
-  assert.equal(statusNote('away'), '(暫離)')
+  assert.equal(statusNote('away'), '')
 })
 
 test('groupHeading：設備名 (線上數/總數)', () => {

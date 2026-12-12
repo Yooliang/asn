@@ -37,7 +37,7 @@ export const RAW_STATUS = Object.freeze({
 export const SCREEN_STATUS = Object.freeze({
   online: { label: '線上', plate: '在線', note: '', rank: 0, live: true, announces: true },
   busy: { label: '忙碌', plate: '忙碌', note: '忙碌', rank: 1, live: true, announces: true },
-  away: { label: '暫離', plate: '暫離', note: '暫離', rank: 2, live: true, announces: true },
+  away: { label: '暫離', plate: '暫離', note: '', rank: 2, live: true, announces: true },
   offline: { label: '顯示為離線', plate: '離線', note: '離線', rank: 3, live: false, announces: false },
   stopped: { label: '已停止', plate: '已停止', note: '', rank: null, live: true, announces: false },
   running: { label: '執行中・僅顯示', plate: '執行中', note: '執行中・僅顯示', rank: null, live: true, announces: false },
