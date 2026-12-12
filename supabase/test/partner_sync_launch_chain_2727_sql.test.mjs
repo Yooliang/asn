@@ -43,12 +43,12 @@ test('#2727 整鏈：手機開窗拿到的預留編號，經電腦實際送出�
     const res = await handlePartnerSync({ rpc }, { id: PC }, body)
     assert.equal(res.status, 200, `第 ${i + 1} 輪：${JSON.stringify(res.body)}`)
     assert.equal('dropped' in res.body || 'refused' in res.body, false, `第 ${i + 1} 輪沒有被丟或不收的：${JSON.stringify(res.body)}`)
-    const mine = (await phoneList(db)).filter(p => p.name === chain.window)
+    const mine = (await phoneList(db)).filter(p => p.node === PC)
     if (i === 0) {
       assert.deepEqual(mine, [], '第一輪電腦沒上報，手機名單還沒有這一位（不會先出現一個後台另發的編號）')
       continue
     }
-    assert.deepEqual(mine.map(p => [p.partner_id, p.node]), [[launched.partner_id, PC]], `第 ${i + 1} 輪手機名單上恰好一列，編號是預留的那一個`)
+    assert.deepEqual(mine.map(p => [p.partner_id, p.name]), [[launched.partner_id, chain.window]], `第 ${i + 1} 輪手機名單上恰好一列，編號是預留的那一個`)
   }
   const all = await rows(db, `select partner_id, current_name, current_session from relay.partners`)
   assert.deepEqual(all, [{ partner_id: launched.partner_id, current_name: chain.window, current_session: chain.session }], '夥伴表只有這一列，沒有孤兒列')
