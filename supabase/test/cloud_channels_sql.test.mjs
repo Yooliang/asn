@@ -7,9 +7,9 @@ closeAtEnd()
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const base = read('../migrations/20261024120000_device_code.sql')
-const claim = read('../migrations/20261212183000_cloud_claim.sql')
-const mig = read('../migrations/20261212200000_cloud_channels.sql')
-const down = read('../rollback/20261212200000_cloud_channels_down.sql')
+const claim = read('../migrations/20261213000000_cloud_claim.sql')
+const mig = read('../migrations/20261213010000_cloud_channels.sql')
+const down = read('../rollback/20261213010000_cloud_channels_down.sql')
 
 test('#3534 靜態：三支新函式只授權 service_role；新資料表開了 RLS、不給一般角色；回復檔拿掉函式與資料表', () => {
   for (const sig of ['asn_cloud_channels_report(text, jsonb)', 'asn_cloud_channel_list(uuid, text)',
