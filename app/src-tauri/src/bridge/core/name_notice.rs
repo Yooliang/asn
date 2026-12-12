@@ -14,7 +14,6 @@ use super::roster_notice::show_name;
 use super::*;
 use crate::bridge::name_gate;
 use crate::launch::term::Relabel;
-use crate::names::PARTNER_NAME_MAX;
 
 /// 「講過沒」的記錄鍵
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -124,9 +123,6 @@ impl Core {
         }
         let shown = DisplayName::new(new);
         self.log.line(&format!("window renamed to a name outside the ASN rule: len={} shown={:?}", new.chars().count(), show_name(&shown)));
-        self.tell_user(&format!("[ASN] 夥伴的名字「{}」不合 ASN 的命名規則（只用中文字、英文字母、數字和連字號，最多 {PARTNER_NAME_MAX} 字，第一個字不能是連字號），請在那個視窗用 /rename 改名。", show_name(&shown)));
-        // 排到這一輪認完人之後送給那個程序對應的夥伴
-        self.window_tells.push((pid, format!("（收發室）你的名字「{}」不合 ASN 的命名規則（只用中文字、英文字母、數字和連字號，最多 {PARTNER_NAME_MAX} 字，第一個字不能是連字號），請在這個視窗用 /rename 改名。（這是系統通知，不用回覆。）", show_name(&shown))));
     }
 
     /// 名字改好（或視窗不在了）的就忘掉，之後再被改壞可再講
@@ -143,9 +139,6 @@ impl Core {
         self.log.line(&format!("relabel rejected: {} -> {}: {why}", show_name(&old_shown), show_name(&new_shown)));
         // 同一件事只講一次：新名不合 ASN 命名規則時，「不合命名規則」那則（note_bad_rename）已經叫人改名，改好之後終端也會跟上，
         // 不再另發這則。合規名一定過終端標題規則（見 launch/term.rs 的 _2498_合規名一定過終端標題規則），所以這則只剩理論上的情況
-        if !name_gate::is_compliant(new) {
-            return;
-        }
         let key = self.told_key(pid);
         if told_before(&mut self.relabel_told, key, pid, (old.to_string(), new.to_string())) {
             return;
