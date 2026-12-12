@@ -1,7 +1,5 @@
--- 回復 20261214210000_list_name_match_narrow.sql：名單函式換回上一版（名字比對不分有沒有編號）。沒有資料要還原。
 begin;
 
--- asn_relay_list(uuid,boolean)（回到 20261208200000_list_archived_agents.sql）
 CREATE OR REPLACE FUNCTION public.asn_relay_list(p_tenant uuid, p_include_web boolean DEFAULT false)
  RETURNS jsonb
  LANGUAGE sql
@@ -117,9 +115,6 @@ AS $function$
   from relay.nodes n where n.status = 'active' and n.tenant_id is not distinct from p_tenant
     and (coalesce(p_include_web, false) or coalesce(n.kind, '') <> 'web');
 $function$;
-revoke all on function public.asn_relay_list(uuid, boolean) from public, anon, authenticated;
-grant execute on function public.asn_relay_list(uuid, boolean) to service_role;
-
 revoke all on function public.asn_relay_list(uuid, boolean) from public, anon, authenticated;
 grant execute on function public.asn_relay_list(uuid, boolean) to service_role;
 

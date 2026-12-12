@@ -1,14 +1,5 @@
--- #2771 第 6 項：名單判斷「這位夥伴現在有沒有視窗在名單裡」，名字只在兩個編號都空的舊列才拿來比。
--- 背景：relay.roster 的 partner_id、declared_partner_id 可空（20261130500000，舊列不回填）。原本不論有沒有編號都再比 r.name = p.current_name，
---   名字會被改、也會被別人佔用，有編號的列被同名的另一位擋掉，或換了名字的那位被誤認成還在。
--- 做法：兩個編號都空的列才比名字；有編號的列只認編號。離線列（offline_agents）與已封存的已關列（archived_agents）兩段同一條規則。
---   其他欄位與其他段落一字不改；不動資料表、資料與權限。
--- 數字（雲端雯查正式庫）：近 30 天有回報的 53 列裡，兩個編號都空的有 35 列、9 個節點，其中 14 列現在還在送（有視窗也有只報程序的），所以名字比對不能直接拿掉，只能縮窄。
--- 部署順序：只換一支函式；Edge 不用改；舊版用戶端看到的欄位不變。
--- 回復：supabase/rollback/20261214210000_list_name_match_narrow_down.sql（函式換回上一版；沒有資料要還原）
 begin;
 
--- asn_relay_list(uuid,boolean)（原定義：20261208200000_list_archived_agents.sql；只改兩處名字比對）
 CREATE OR REPLACE FUNCTION public.asn_relay_list(p_tenant uuid, p_include_web boolean DEFAULT false)
  RETURNS jsonb
  LANGUAGE sql
@@ -124,9 +115,6 @@ AS $function$
   from relay.nodes n where n.status = 'active' and n.tenant_id is not distinct from p_tenant
     and (coalesce(p_include_web, false) or coalesce(n.kind, '') <> 'web');
 $function$;
-revoke all on function public.asn_relay_list(uuid, boolean) from public, anon, authenticated;
-grant execute on function public.asn_relay_list(uuid, boolean) to service_role;
-
 revoke all on function public.asn_relay_list(uuid, boolean) from public, anon, authenticated;
 grant execute on function public.asn_relay_list(uuid, boolean) to service_role;
 
