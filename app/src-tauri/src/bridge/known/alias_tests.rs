@@ -134,7 +134,8 @@ fn _2622_已分到的名字不因為別位離開就換() {
 fn _2622_比名字只用出口的同名判斷_不自己寫等號() {
     let src = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/bridge/known/alias.rs")).unwrap();
     let prod = src.split("#[cfg(test)]").next().unwrap();
-    assert!(prod.matches("same_name(").count() >= 2, "撞名比對要問 same_name");
+    let call = ["same", "_name("].concat();
+    assert!(prod.matches(call.as_str()).count() >= 2, "撞名比對要問同名判斷出口");
     for bad in ["r.shown ==", "== n", "== Some(n)", "r.shown !=", "!= n"] {
         assert!(!prod.contains(bad), "別列的名字不准自己寫等號比對：{bad}");
     }
