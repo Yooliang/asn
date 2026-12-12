@@ -93,7 +93,7 @@ begin
                   end;
       update relay.partner_sessions s
          set usage_new = v_new, usage_out = v_out, usage_cache_read = v_cache, usage_sub = v_sub, usage_compact = coalesce(v_compact, s.usage_compact),
-             usage_compact_limit = v_climit, usage_custom_config = v_custom,
+             usage_compact_limit = v_climit, usage_custom_config = coalesce(v_custom, s.usage_custom_config),
              usage_node = p_node, usage_at = now() - make_interval(secs => v_age::double precision), usage_seen_at = now()
         from relay.partners p
        where p.partner_id = s.partner_id and p.node = p_node and s.session_id = m->>'session_id'
@@ -103,7 +103,7 @@ begin
               or s.usage_cache_read is distinct from v_cache or s.usage_sub is distinct from v_sub
               or (v_compact is not null and s.usage_compact is distinct from v_compact)
               or s.usage_compact_limit is distinct from v_climit
-              or s.usage_custom_config is distinct from v_custom);
+              or (v_custom is not null and s.usage_custom_config is distinct from v_custom));
       get diagnostics v_n = row_count;
       if v_n > 0 then
         v_written := v_written + 1;

@@ -61,8 +61,8 @@ test('靜態：兩支函式和上一版只差這張要改的地方', () => {
       "when coalesce(jsonb_typeof(m->'compact'), '') <> 'number' or (m->>'compact')::numeric not between 0 and 100000 then 'bad_compact'")
     .replace("v_compact := case when jsonb_typeof(m->'compact') = 'number' then floor((m->>'compact')::numeric) end; v_custom := case when jsonb_typeof(m->'custom_config') = 'boolean' then (m->'custom_config')::boolean end;",
       "v_compact := floor((m->>'compact')::numeric);")
-    .replace('usage_compact = coalesce(v_compact, s.usage_compact), usage_compact_limit = v_climit, usage_custom_config = v_custom,', 'usage_compact = v_compact, usage_compact_limit = v_climit,')
-    .replace('or (v_compact is not null and s.usage_compact is distinct from v_compact) or s.usage_compact_limit is distinct from v_climit or s.usage_custom_config is distinct from v_custom);',
+    .replace('usage_compact = coalesce(v_compact, s.usage_compact), usage_compact_limit = v_climit, usage_custom_config = coalesce(v_custom, s.usage_custom_config),', 'usage_compact = v_compact, usage_compact_limit = v_climit,')
+    .replace('or (v_compact is not null and s.usage_compact is distinct from v_compact) or s.usage_compact_limit is distinct from v_climit or (v_custom is not null and s.usage_custom_config is distinct from v_custom));',
       'or s.usage_compact is distinct from v_compact or s.usage_compact_limit is distinct from v_climit);')
   assert.equal(back, prevFn(PUT))
 })
@@ -111,19 +111,23 @@ test('實跑：舊程式上缺壓縮次數的列整列被丟（驗證新測試�
   assert.equal((await rows(db, `select usage_at from relay.partner_sessions where session_id = $1`, [S(1)]))[0].usage_at, null)
 })
 
-test('實跑：自訂設定資料夾旗標存進對話列、名單帶出 custom_config；舊電腦端不帶＝空；寧缺勿舊', { skip }, async () => {
+test('實跑：自訂設定資料夾旗標存進對話列、名單帶出 custom_config；舊電腦端從沒帶過＝空；這輪沒帶就保留舊值', { skip }, async () => {
   const db = await boot()
   await withPartner(db)
-  await put(db, [u(S(1), { custom_config: true })])
+  await put(db, [u(S(1))])
+  assert.equal((await stored(db, S(1))).usage_custom_config, null, '從沒帶過旗標：空')
+  assert.deepEqual(await put(db, [u(S(1), { custom_config: true })]), { ok: true, written: 1, unchanged: 0 })
   assert.equal((await stored(db, S(1))).usage_custom_config, true)
   assert.equal((await listUsage(db)).custom_config, true)
+  assert.deepEqual(await put(db, [u(S(1))]), { ok: true, written: 0, unchanged: 1 }, '只少了旗標、其他一樣：不算有變')
+  await put(db, [u(S(1), { new_tokens: 444 })])
+  assert.equal((await stored(db, S(1))).usage_custom_config, true, '這輪沒帶旗標（電腦還沒掃描）：保留原本的 true，不清成空')
+  assert.equal((await listUsage(db)).custom_config, true)
   await put(db, [u(S(1), { custom_config: false })])
+  assert.equal((await stored(db, S(1))).usage_custom_config, false, '明確送 false：照改')
   assert.equal((await listUsage(db)).custom_config, false)
-  await put(db, [u(S(1))])
-  assert.equal((await stored(db, S(1))).usage_custom_config, null, '這次沒帶旗標：清成不明，不沿用舊的')
-  assert.equal((await listUsage(db)).custom_config, null)
   await put(db, [u(S(1), { custom_config: 'true' })])
-  assert.equal((await stored(db, S(1))).usage_custom_config, null, '不是布林＝不明')
+  assert.equal((await stored(db, S(1))).usage_custom_config, false, '不是布林＝當成沒帶，保留舊值')
   assert.equal((await listUsage(db, P(9), PC2)), undefined, '別台沒用量的夥伴不受影響')
 })
 
