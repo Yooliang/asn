@@ -20,7 +20,7 @@
 .lst-sub{margin:2px 0 0;padding:0 12px;font-size:var(--fs-2);color:var(--muted)}
 .lst-sum{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin:8px 0 0;padding:0 12px;list-style:none}
 .lst-sum li{border:1px solid var(--line);background:var(--panel-soft);border-radius:999px;padding:3px 12px;font-size:var(--fs-2);overflow-wrap:anywhere}
-.lst-why{margin:8px 0 0;background:var(--warn-bg);border:1px solid var(--warn-line);border-radius:8px;padding:8px 12px;font-size:var(--fs-2);overflow-wrap:anywhere}
+.lst-reason{margin:8px 0 0;padding:0 12px;overflow-wrap:anywhere}
 
 .lst-bot *{transform-box:view-box}
 .lst-bot .lst-eye,.lst-bot .lst-spark{transform-box:fill-box;transform-origin:50% 50%}

@@ -1,7 +1,9 @@
+import { AsnStatus } from '../lib/core/ui-kit.mjs'
 import { LAUNCH_STEPS, launchStage } from '../lib/launch/launch-stage.mjs'
 
 export const AsnLaunchStage = {
   name: 'AsnLaunchStage',
+  components: { AsnStatus },
   props: {
     formStep: { type: Number, default: 1 },
     picked: { type: Boolean, default: false },
@@ -45,9 +47,9 @@ export const AsnLaunchStage = {
       <g transform="translate(142 64)"><path class="lst-spark lst-s2" d="M0-8L2-2L8 0L2 2L0 8L-2 2L-8 0L-2-2Z" fill="#3cb521"/></g>
       <g transform="translate(130 16)"><path class="lst-spark lst-s3" d="M0-8L2-2L8 0L2 2L0 8L-2 2L-8 0L-2-2Z" fill="#1f7ad6"/></g>
     </svg></div>
-    <h2 class="lst-title" role="status">{{ stage.title }}</h2>
+    <div role="status"><h2 class="lst-title">{{ stage.title }}</h2></div>
     <p class="lst-sub" v-if="stage.sub">{{ stage.sub }}</p>
     <ul class="lst-sum" v-if="progress && chips.length"><li v-for="c in chips" :key="c">{{ c }}</li></ul>
-    <p class="lst-why" v-if="stage.why" role="alert">{{ stage.why }}</p>
+    <div class="lst-reason" v-if="stage.why"><asn-status :kind="stage.tone === 'bad' ? 'fail' : 'unreadable'" :text="stage.why"></asn-status></div>
   </div>`,
 }

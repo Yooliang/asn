@@ -27,7 +27,7 @@ import { resolveTyped } from '../../lib/partner-id.mjs'
 import { piLaunchArgs } from '../../lib/launch/pi-models.mjs'
 import { FAIL_PREFIX, MODEL_PICK_ERR, buildLaunchRequest as remoteLaunchRequest, launchProgressView } from '../../lib/mobile/mobile-launch.mjs'
 import { trackLaunch } from '../../lib/mobile/launch-track.mjs'
-import { withReached } from '../../lib/launch/launch-stage.mjs'
+import { isFinalLaunch, withReached } from '../../lib/launch/launch-stage.mjs'
 import { localLaunchRequest } from '../../lib/launch/auto-run.mjs'
 import { deviceNameOf } from '../../lib/device/device-known.mjs'
 import { computed, reactive, ref, watch } from './boot.mjs'
@@ -129,7 +129,10 @@ function followPartnerLaunch(t, api) {
   void trackLaunch(t, {
     api, friends: () => friends.value, launcherOf: () => remoteLaunchers.value[t.node],
     refreshRoster: () => core.refreshRoster(), alive,
-    onUpdate: v => { partnerDlg.progress = { ...withReached(partnerDlg.progress, v), id: partnerDlg.progress.id } },
+    onUpdate: v => {
+      partnerDlg.progress = { ...withReached(partnerDlg.progress, v), id: partnerDlg.progress.id }
+      if (isFinalLaunch(v.vphase)) launchTrack.value = launchTrack.value.filter(x => x.id !== t.id)
+    },
   }).then(appeared => { if (appeared && run === followSeq) partnerDlg.friendId = resolveTyped([...core.friends.values()], t.node, t.name, { live: true })?.id ?? '' })
 }
 export function partnerAct(a) {

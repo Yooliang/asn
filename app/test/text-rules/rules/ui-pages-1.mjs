@@ -376,7 +376,7 @@ export default {
     { op: 'match', pat: /v-else-if="screen === 'onboard'"/, why: '接線守門：電腦版登入後轉引導頁、手機版有引導畫面，兩邊旗標用同一個存檔名', from: 'onboard.test.mjs:100', lf: true },
     { op: 'match', pat: /<onboard-card /, why: '接線守門：電腦版登入後轉引導頁、手機版有引導畫面，兩邊旗標用同一個存檔名', from: 'onboard.test.mjs:101', lf: true },
     { op: 'match', pat: /@click="back">\{\{ OP_PROGRESS_TEXT\.close \}\}</, why: '#1800 留框的進度：按鈕文字只能是「關閉」，不能有全形括號', from: 'op-progress-inline-1800.test.mjs:152', lf: true },
-    { op: 'match', pat: /@click="closeLaunch">\{\{ OP_PROGRESS_TEXT\.close \}\}</, why: '#1800 留框的進度：按鈕文字只能是「關閉」，不能有全形括號', from: 'op-progress-inline-1800.test.mjs:153', lf: true },
+    { op: 'match', pat: /@click="lchAct\(a\)">\{\{ LAUNCH_ACTION_TEXT\[a\] \}\}</, why: '#1800 留框的進度：按鈕文字只能是「關閉」，不能有全形括號（#2739 開新夥伴的鈕改由 LAUNCH_ACTION_TEXT 出字）', from: 'op-progress-inline-1800.test.mjs:153', lf: true },
     { op: 'notMatch', pat: /m-ops-run/, why: '#1907 守門：狀態列（PartnerOpStrip 範本、list.html／actionbar 的 partner-op-strip、m.html 的 .m-ops-run）沒有任何按鈕', from: 'op-progress-inline-1800.test.mjs:318', lf: true },
     { op: 'match', pat: /:op-note="opsBanner" @op-hold="holdRun" @op-release="releaseRun"/, why: '#1907 守門：狀態列（PartnerOpStrip 範本、list.html／actionbar 的 partner-op-strip、m.html 的 .m-ops-run）沒有任何按鈕', from: 'op-progress-inline-1800.test.mjs:319', lf: true },
     { op: 'match', pat: /:open="LOGIN_TEXT\.open" :error="loginSt\.openErr" :code="loginSt\.code" :left="LOGIN_TEXT\.left\(loginSt\.left\)"/, why: '③ 開失敗：框裡顯示白話、原文進 console.info、按鈕仍在（#1763 C8b：說明那一行搬進元件，這裡守 m.html 把 loginSt.openErr 傳給元件；那一行的標記見 ui-parts-shells.mjs 的同一案例）', from: 'open-login-link.test.mjs:44', lf: true },

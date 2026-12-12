@@ -27,13 +27,8 @@ export function reachedStep(prev = 4, vphase = 'sending', stopped = false) {
 
 export const withReached = (prev, update) => ({ ...update, reached: reachedStep(prev?.reached, update.vphase, update.stopped) })
 
-const FINAL_PHASES = Object.freeze(['done', 'failed'])
-export function dialogClaim(dialog, id) {
-  const p = dialog?.progress
-  if (!p || p.id !== id) return 'none'
-  if (FINAL_PHASES.includes(p.vphase)) return 'shown'
-  return dialog.open ? 'watching' : 'none'
-}
+export const isFinalLaunch = vphase => vphase === 'done' || vphase === 'failed'
+export const dialogWatching = (dialog, id) => !!dialog?.open && dialog.progress?.id === id && !dialog.progress.stopped
 
 export const launchChips = ({ device = '', vendor = '', model = '', name = '' } = {}) =>
   [device, [vendor, model].filter(Boolean).join('・'), name.trim()].filter(Boolean)
