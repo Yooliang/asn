@@ -419,8 +419,8 @@ test('電腦：先讀成功一次、再讀失敗 → 設備卡與「我的帳號
 test('接線：電腦打開「設備」或「帳號」讀一次、開著時跟 5 分鐘排程一起讀；手機用 android_acct_roster、進頁讀一次', () => {
   const list = jsSource('ui/pages/list/list.js'), m = jsSource('ui/pages/m/m.js'), html = read('ui/pages/m/m.html'), lhtml = read('ui/pages/list/list.html')
   assert.match(list, /\['devices', 'accounts'\]\.includes\(normalizeCatKey\(k\)\)\) void accounts\.refreshRoster\(\)/)
-  assert.match(list, /5 \* 60_000\)/)
-  assert.match(list, /if \(devicesOpen\(\)\) void accounts\.refreshRoster\(\)/)
+  assert.match(list, /ROSTER_POLL_MS\)/)
+  assert.match(list, /if \(devicesOpen\(\) && listSeen\(\)\) void accounts\.refreshRoster\(\)/)
   assert.match(list, /roster: accounts\.state\.roster/)
   assert.match(list, /myAccounts: myAccounts\.value/)
   assert.match(m, /acctRoster: \(\) => mobileAccountApi\.roster\(\)/)
@@ -433,7 +433,7 @@ test('接線：電腦打開「設備」或「帳號」讀一次、開著時跟 5
   assert.match(m, /roster: acctRoster\.value/)
   const polls = list.split('\n').filter(l => l.includes('setInterval') && l.includes('refreshRoster'))
   assert.equal(polls.length, 1, '不另開輪詢')
-  assert.ok(polls[0].includes('5 * 60_000'), '只跟現有 5 分鐘那支一起讀')
+  assert.ok(polls[0].includes('ROSTER_POLL_MS'), '只跟現有 5 分鐘那支一起讀')
 })
 
 test('冒煙情境：有列表時「我的帳號」出現；後台沒部署（指令被拒）時頁面照常', () => {
