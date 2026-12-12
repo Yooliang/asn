@@ -196,7 +196,7 @@ fn login_written(node: &str) -> Vec<String> {
 fn prepare_work_dir(home: &crate::home::HomeInfo, node: &str, work_dir: &std::path::Path, now_ms: i64) -> Result<crate::first_run::Outcome, String> {
     let others: Vec<&std::path::Path> = std::iter::once(home.primary.as_path()).chain(home.fallback.as_deref()).collect();
     let o = crate::first_run::run_at_startup_ignoring(work_dir, &others, &login_written(node), None, now_ms);
-    std::fs::create_dir_all(work_dir).map_err(|e| e.to_string())?;
+    crate::private_fs::create_dir_all(work_dir).map_err(|e| e.to_string())?;
     // 沒有文件資料夾白名單這回事，所以不用電腦版那句「文件資料夾不存在」
     let line = match &o {
         crate::first_run::Outcome::Fresh { switch: Ok(()), .. } => Some("新裝預設已套用（允許其他設備看這台的畫面與開關視窗）".to_string()),
