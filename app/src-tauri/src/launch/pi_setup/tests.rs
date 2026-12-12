@@ -421,3 +421,23 @@ fn pi_setup_real_安裝與移除_臨時設定資料夾() {
     assert!(package_entries(Some(&settings())).is_empty());
     assert!(!asn.join(MARKER).exists(), "記錄清掉");
 }
+
+#[cfg(unix)]
+#[test]
+fn 剛裝好的_pi_寫入端還開著_忙碌時等一下再試_不當成失敗() {
+    use std::io::Write;
+    use std::os::unix::fs::PermissionsExt;
+    let d = tempfile::tempdir().unwrap();
+    let exe = d.path().join("pi");
+    let mut writer = std::fs::File::create(&exe).unwrap();
+    writer.write_all(b"#!/bin/sh\necho 1.2.3\n").unwrap();
+    std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let closer = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        drop(writer);
+    });
+    let r = RealRunner { timeout: std::time::Duration::from_secs(10) }.run(&exe, &[]);
+    closer.join().unwrap();
+    let (code, out) = r.expect("忙碌是暫時的，要等到能跑");
+    assert_eq!((code, out.trim()), (0, "1.2.3"));
+}

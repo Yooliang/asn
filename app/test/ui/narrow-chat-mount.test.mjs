@@ -13,7 +13,8 @@ import { normalizeCatKey } from '../../ui/lib/settings/settings-cats.mjs'
 const probe = mountComponent({ render() { return globalThis.Vue.h('i') } })
 const hadVue = Object.getOwnPropertyDescriptor(globalThis, 'Vue')
 globalThis.Vue = probe.Vue
-const { useNarrowChat, setNarrowPhoneCss, NARROW_LIST_PANE_PROPS, NARROW_PHONE_CSS_ID, NARROW_PHONE_PAGE_CSS_ID } = await import('../../ui/pages/list/use-narrow-chat.mjs')
+const { useNarrowChat, NARROW_LIST_PANE_PROPS } = await import('../../ui/pages/list/use-narrow-chat.mjs')
+const { setNarrowPhoneCss, NARROW_PHONE_CSS_ID, NARROW_PHONE_PAGE_CSS_ID } = await import('../../ui/lib/settings/phone-css.mjs')
 const { useWideDevice } = await import('../../ui/pages/list/use-wide-device.mjs')
 const { reactive, ref, computed, nextTick } = probe.Vue
 after(() => {

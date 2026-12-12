@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { hasIcon } from '../../ui/lib/chat/line-icons.mjs'
-import { TERM_KEYS, KEYS_TEXT, LOGIN_HOSTS, LOGIN_MAX, URL_SHORT, joinWrapped, stripAnsi, findLoginUrls, findNumberedOptions, numberKeys, urlButtonLabel, urlRowView, droppedGrew } from '../../ui/lib/term/term-keys.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { TERM_KEYS, KEYS_TEXT, LOGIN_HOSTS, LOGIN_MAX, URL_SHORT, joinWrapped, stripAnsi, findLoginUrls, findNumberedOptions, numberKeys, numberKeySpan, urlButtonLabel, urlRowView, droppedGrew } from '../../ui/lib/term/term-keys.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 import { CONFIRM_NO_DEFAULT } from '../../ui/lib/core/ui-kit.mjs'
 import { URLS_TEXT } from '../../ui/pages/m/use-urls-sheet.mjs'
 
@@ -384,7 +384,7 @@ test('#2738 數字鈕：最多取前四個，送出的按鍵就是數字本身�
   const six = Array.from({ length: 6 }, (_, i) => ({ n: i + 1, label: 'x' + i }))
   assert.deepEqual(numberKeys(six).map(k => k.label), ['1 x0', '2 x1', '3 x2', '4 x3'])
   assert.deepEqual(numberKeys(six).map(k => k.seq), ['1', '2', '3', '4'])
-  assert.deepEqual(numberKeys(six)[1], { id: '2', label: '2 x1', seq: '2', aria: '按 2：x1', title: '2. x1' })
+  assert.deepEqual(numberKeys(six)[1], { id: '2', label: '2 x1', seq: '2', aria: '按 2：x1', title: '2. x1', span: 1 })
   assert.deepEqual(numberKeys(findNumberedOptions(fixture('term-screens/claude-permission-webfetch.txt'))).map(k => k.seq), ['1', '2', '3'])
   assert.deepEqual(numberKeys([]), []); assert.deepEqual(numberKeys(null), [])
 })
@@ -424,4 +424,30 @@ test('#2738 第二列：數字與網址同時在畫面上時數字優先、網�
   const fetchScreen = fixture('term-screens/claude-permission-webfetch.txt').replace(/example\.com/g, 'claude.ai')
   assert.ok(findLoginUrls(fetchScreen).length >= 1, '前提：畫面上有可開的網址（那個畫面把網址寫了兩次：工具呼叫列與詢問內文）')
   assert.equal(numberKeys(findNumberedOptions(fetchScreen)).length, 3, '前提：也有三個編號選項')
+})
+
+test('#3394 數字鈕依個數放寬：兩個各佔三格、三個各佔兩格、四個一格，用真的畫面算', () => {
+  const spans = name => numberKeys(findNumberedOptions(fixture('term-screens/' + name))).map(k => k.span)
+  assert.deepEqual(spans('claude-permission-tab-footer.txt'), [3, 3])
+  assert.deepEqual(spans('claude-permission-webfetch.txt'), [2, 2, 2])
+  assert.deepEqual(spans('claude-permission-bash.txt'), [1, 1, 1, 1])
+  assert.deepEqual(spans('claude-limit-menu.real.txt'), [2, 2, 2])
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 6].map(numberKeySpan), [1, 1, 3, 2, 1, 1, 1])
+  const six = Array.from({ length: 6 }, (_, i) => ({ n: i + 1, label: 'x' + i }))
+  assert.deepEqual(numberKeys(six).map(k => k.span), [1, 1, 1, 1], '超過四個只取前四個，寬度也照取到的四個算')
+  for (const name of ['claude-permission-tab-footer.txt', 'claude-permission-webfetch.txt', 'claude-permission-bash.txt', 'claude-limit-menu.real.txt']) {
+    const keys = numberKeys(findNumberedOptions(fixture('term-screens/' + name)))
+    const cells = keys.reduce((n, k) => n + k.span, 0)
+    assert.ok(cells === 6 || keys.length === 4, name + '：兩、三個選項要剛好排滿六格，實際 ' + cells)
+  }
+})
+
+test('#3394 數字鈕的畫面：每顆帶佔幾格、按鍵區帶放寬記號，樣式只在按鍵區底下，複製鈕讓出第二列（手機與電腦窄版同一份）', () => {
+  const tpl = jsSource('ui/lib/chat/chatpane/template.mjs')
+  assert.match(tpl, /v-for="k in numberKeyList"[^>]*:style="\{ '--span': k\.span \}"/)
+  assert.match(tpl, /class="m-term-keys" :class="\{ 'is-wide-sub': numberKeyList\.some\(k => k\.span > 1\) \}"/)
+  const css = fs.readFileSync(path.join(root, 'ui', 'themes', 'base', 'mobile.css'), 'utf8').split('\n')
+  assert.ok(css.some(l => l.startsWith('.m-chat .m-term-sub{') && l.includes('grid-column:span var(--span,1)')), '第二列的格子依 --span 佔欄')
+  assert.ok(css.some(l => l.startsWith('.m-chat .m-term-keys.is-wide-sub .m-term-copy,') && l.includes('grid-row:1}')), '放寬時複製鈕只佔第一列')
+  assert.equal(css.filter(l => /(^|,)\s*\.is-wide-sub/.test(l)).length, 0, '放寬記號的樣式不能是沒有範圍的選擇器')
 })
