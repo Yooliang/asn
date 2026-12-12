@@ -122,11 +122,11 @@ test('broadcast／sendTo：走注入的 emit／emitTo；沒注入就什麼都不
   await createEventHub().broadcast('a', 1)
 })
 
-test('事件表：Rust 26 種＋JS 13 種＋外殼 5 種、欄位齊、已搬的都在表裡', () => {
-  assert.equal(rustEventNames().length, 26)
+test('事件表：Rust 24 種＋JS 13 種＋外殼 5 種、欄位齊、已搬的都在表裡', () => {
+  assert.equal(rustEventNames().length, 24)
   assert.equal(jsEventNames().length, 13)
   assert.equal(shellEventNames().length, 5)
-  assert.equal(Object.keys(RUST_EVENTS).length, 44)
+  assert.equal(Object.keys(RUST_EVENTS).length, 42)
   for (const [k, v] of Object.entries(RUST_EVENTS)) {
     assert.ok(['all', 'window'].includes(v.scope), k)
     assert.ok(['desktop', 'mobile', 'both'].includes(v.platform), k)
@@ -135,7 +135,7 @@ test('事件表：Rust 26 種＋JS 13 種＋外殼 5 種、欄位齊、已搬的
   for (const k of HUB_MIGRATED) assert.ok(k in RUST_EVENTS, k)
   // asn:skin 在表裡（事件名的唯一來源），但 skin-boot.js 是 classic script 不經 hub，所以不進已搬清單
   assert.ok('asn:skin' in RUST_EVENTS && !HUB_MIGRATED.includes('asn:skin'))
-  assert.deepEqual([...HUB_MIGRATED].sort(), ['acct-incoming', 'agent-setup','agent-setup-remote','asn:attach-done', 'asn:avatar-style', 'asn:avatars','asn:call', 'asn:cmd', 'asn:fpshow', 'asn:frame', 'asn:invite', 'asn:log', 'asn:now-playing', 'asn:older', 'asn:open', 'asn:panel', 'asn:room', 'asn:set', 'asn:settings', 'asn:state', 'asn:stt-progress', 'attach-cache-cleared', 'auth-signed-out', 'claude-account-auto', 'claude-mod-status', 'grok-account-auto', 'relay-bell', 'term-being-viewed', 'term-view-closed', 'term-view-frame', 'term-view-input-error', 'term-view-remote-end', 'term-view-remote-frame', 'update-progress'].sort())
+  assert.deepEqual([...HUB_MIGRATED].sort(), ['acct-incoming', 'agent-setup','agent-setup-remote','asn:attach-done', 'asn:avatar-style', 'asn:avatars','asn:call', 'asn:cmd', 'asn:fpshow', 'asn:frame', 'asn:invite', 'asn:log', 'asn:now-playing', 'asn:older', 'asn:open', 'asn:panel', 'asn:room', 'asn:set', 'asn:settings', 'asn:state', 'asn:stt-progress', 'attach-cache-cleared', 'auth-signed-out', 'claude-account-auto', 'claude-mod-status', 'grok-account-auto', 'relay-bell', 'term-being-viewed', 'term-view-closed', 'term-view-frame', 'term-view-input-error', 'term-view-remote-end', 'term-view-remote-frame', 'update-progress', 'window-spool'].sort())
 })
 
 // ---------- AsnCore 委派 ----------

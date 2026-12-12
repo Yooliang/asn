@@ -17,6 +17,7 @@ const CODE = [
   line(coreRoster, 'const rosterScreen'),
   block(coreRoster, 'export const roomsPace', '\n}\n') + '\n}',
   line(launchState, 'export const listScreen'),
+  line(launchState, 'export const listSeen'),
   line(launchState, 'const listShown'),
   line(launchState, 'export const replacePace'),
   block(launchState, 'let launchersDelay', '// pi 與 ASN'),
@@ -89,8 +90,21 @@ run('看得到：新設備卡片每小時 6 次，群組清單與啟動設定每
   assert.deepEqual(await h.during(HOUR), { candidates: 6, rooms: 60, launchers: 60 })
 })
 
-run('主視窗藏起來（網頁可見狀態沒變）：啟動設定與群組清單每小時各 12 次', { visible: false }, async h => {
-  assert.deepEqual(await h.during(HOUR), { candidates: 6, rooms: 12, launchers: 12 })
+run('主視窗藏起來（網頁可見狀態沒變）：啟動設定與群組清單每小時各 12 次，新設備卡片 2 次', { visible: false }, async h => {
+  assert.deepEqual(await h.during(HOUR), { candidates: 2, rooms: 12, launchers: 12 })
+})
+
+run('新設備取代卡片的節奏器：看不到時放慢到 30 分鐘', { visible: false }, async h => {
+  assert.equal((await h.during(HOUR)).candidates, 2)
+  h.win.visible = true
+  await h.focus()
+  assert.equal((await h.during(HOUR)).candidates, 6)
+})
+
+test('新設備取代卡片的節奏器接線：replacePace 有帶 shown 與 hiddenMs', () => {
+  const l = line(launchState, 'export const replacePace')
+  assert.ok(l.includes('shown: listShown'))
+  assert.ok(l.includes('hiddenMs: 30 * 60_000'))
 })
 
 run('分開模式的設定視窗開著：主視窗藏起來也照 60 秒查啟動設定', { visible: false }, async h => {

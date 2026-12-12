@@ -138,20 +138,17 @@ impl Core {
         // 名字太長、沒舊名、後台從沒認得的那一筆這一輪不上傳（#2544）；其餘照傳，後台認得過的交給後台只丟那一筆
         let withheld = self.roster_withheld();
         let upload: Vec<Window> = self.roster.iter().filter(|w| !w.partner_id.as_ref().is_some_and(|id| withheld.contains(id))).cloned().collect();
-        let body = roster::with_active(roster::roster_body_with_procs(&upload, asn.as_deref(), launcher, &procs), &upload, &self.active);
-        // 靠舊環境變數名才拿到設定的舊名（只送名字；新版一律帶，沒用到是空陣列）
-        let mut body = roster::with_legacy_env(body, (self.legacy_src)());
-        // 平台與「不開放遠端開新視窗」的原因：兩鍵一起送（後台每次整列覆寫）；開放時原因送 null 才會清掉舊值。launcher 欄維持 null 的語意不變
-        body["platform"] = json!(crate::relay::platform_name());
-        body["launch_closed_reason"] = json!(closed_reason);
-        // 本機「允許別台看畫面／在這台打字」的開關，只是給後台與網頁的提示（讓網頁少打擾手機一次），**不是權威**：
-        // 別台真的要看或打字時，這台在握手時仍會自己再查一次本機設定（input_off 等），後台記的值被誰改都不影響結果。
-        // 舊版不帶這兩個欄位＝後台記「不知道」，網頁照常發出要求
         let flags = self.remote_flags();
-        if let Some((view, input)) = flags {
-            body["remote_view"] = json!(view);
-            body["remote_input"] = json!(input);
-        }
+        let mut body = roster::assemble_roster_body(roster::RosterBodyParts {
+            windows: &upload,
+            asn_window: asn.as_deref(),
+            launcher,
+            procs: &procs,
+            active: Some(&self.active),
+            legacy_env: (self.legacy_src)(),
+            remote: flags,
+            meta: Some(roster::UploadMeta { platform: crate::relay::platform_name(), launch_closed_reason: closed_reason }),
+        });
         // 這台電腦的 Claude 外掛狀態：啟動檢查完與狀態變化時才附（舊後台會丟掉這個欄位，不壞）
         let due = roster::mod_report_due((self.mod_src)(), self.mod_sent.as_ref(), now);
         if let Some(m) = &due {

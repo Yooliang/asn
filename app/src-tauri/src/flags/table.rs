@@ -97,7 +97,7 @@ pub static FLAGS: &[Flag] = &[
     prod("ASN_APP_ROSTER_MS", old!("ASN_ROSTER_MS"), "60000", "電腦版名單輪詢（毫秒）", &["lib.rs"], NEEDS_APP),
     prod("ASN_WINDOW_FALLBACK_MS", old!("ASN_WINDOW_FALLBACK_MS"), "30000", "視窗名單備援輪詢（毫秒）", &["lib/setup.rs"], NEEDS_APP),
     prod("ASN_WINDOW_STALE_MS", old!("ASN_WINDOW_STALE_MS"), "300000", "視窗名單過期時間（毫秒）", &["lib/setup.rs"], NEEDS_APP),
-    prod("ASN_CLAUDE_AUTO_MS", old!("ASN_CLAUDE_AUTO_MS"), "60000", "Claude 帳號自動加入間隔（毫秒）", &["lib/setup.rs"], NEEDS_APP),
+    prod("ASN_CLAUDE_AUTO_MS", old!("ASN_CLAUDE_AUTO_MS"), "60000", "Claude 帳號自動加入間隔（毫秒）", &["vendors/claude/claude_accounts/auto.rs"], NEEDS_APP),
     prod("ASN_GROK_AUTO_MS", old!("ASN_GROK_AUTO_MS"), "60000", "Grok 帳號自動換間隔（毫秒）", &["lib/setup.rs"], NEEDS_APP),
     prod("ASN_PRESENCE_MS", old!("ASN_PRESENCE_MS"), "60000", "在線回報間隔（毫秒）", &["lib/setup.rs", "relay/presence_loop.rs"], NEEDS_APP),
     prod("ASN_CLAUDE_HOME", old!("ASN_CLAUDE_HOME"), "真實家目錄", "Claude 帳號讀哪個家目錄（也當測試隔離）", &["vendors/claude/claude_accounts/store.rs"], LOGIC),

@@ -239,7 +239,7 @@ pub(crate) fn earliest_started_ms(os: &dyn super::switch::Os, pids: &[u32]) -> O
     pids.iter().filter_map(|p| os.started_ms(*p)).min()
 }
 
-#[cfg(feature = "gui")]
+#[cfg_attr(not(feature = "gui"), allow(dead_code))]
 pub(crate) fn real_resumes(session: &str) -> bool {
     os_resumes(&super::switch::RealOs, session)
 }

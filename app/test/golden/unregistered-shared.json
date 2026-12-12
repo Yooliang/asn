@@ -63,10 +63,6 @@
     "app/ui/lib/core/clamp.mjs": [
       "clamp"
     ],
-    "app/ui/lib/core/dialog.mjs": [
-      "AsnDialog",
-      "closeUnlessBusy"
-    ],
     "app/ui/lib/core/nomenu.mjs": [
       "blockContextMenu"
     ],

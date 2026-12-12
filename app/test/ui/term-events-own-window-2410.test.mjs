@@ -11,7 +11,6 @@ const OWN = [
   'term-view-input-error',
   'term-view-remote-end',
   'term-view-remote-frame',
-  'term-view-remote-input-stalled',
 ]
 
 function tauriBus() {

@@ -123,8 +123,7 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
     // Claude 帳號自動加入／回存：啟動後 15 秒起每 60 秒一次（asn-me.json 的 autoAddClaude 開著才動，預設開）；--shot 截圖模式不動
     if handle.state::<App>().shot.is_none() {
         let h = handle.clone();
-        let every = std::time::Duration::from_millis(env_ms("ASN_CLAUDE_AUTO_MS", 60_000));
-        tauri::async_runtime::spawn(claude_accounts::auto_loop(auto_acct_dir.clone(), std::time::Duration::from_secs(15), every, move |o| {
+        tauri::async_runtime::spawn(claude_accounts::auto_loop(auto_acct_dir.clone(), claude_accounts::AUTO_FIRST, claude_accounts::auto_every(), move |o| {
             let _ = h.emit("claude-account-auto", o);
         }));
     }
