@@ -27,7 +27,7 @@ import { pushSiteToMain, checkoutSiteSha, redeployIfSiteMoved } from './site_to_
 import { linuxSignPublish } from './linux_publish.mjs'
 import { makeAsnCli, asnCliFail, formatPostFailedMarker } from './asn_cli.mjs'
 import { EXIT_HEAD_BEHIND } from './auto_publish_core.mjs'
-import { StepError, bad, trimmed } from './linux_latest_lib.mjs'
+import { StepError, bad, keepSameVersionLinux, trimmed } from './linux_latest_lib.mjs'
 import { checkTagRefs, gitAncestorProbe, notOnRefsMessage } from './release_line.mjs'
 
 export const WORKFLOW = '.github/workflows/asn-release.yml'
@@ -315,7 +315,7 @@ export async function localSignPublish(opts, deps) {
     // #1964：latest.json 只有一個 version，舊的 Linux 項不能留（Linux 端會看到新版、裝到舊檔，無限更新），所以電腦版部署後 Linux 項會暫時沒有。
     // 不靜默：每次都寫 log；這版沒打 linux-v 標籤（不發 Linux）時另貼群組。有發 Linux 時空窗只有幾分鐘（常駐程式接著跑），不貼群組以免洗版（領隊 #1964 定 A）
     const noteLinuxGap = async () => {
-      if (!S.onlineHadLinux) return
+      if (!S.onlineHadLinux || S.keptLinux) return
       let linuxTag = ''
       try { linuxTag = String(git(['tag', '--list', `linux-v${version}`])).trim() } catch { linuxTag = '' }
       const releasing = !!linuxTag
@@ -334,11 +334,14 @@ export async function localSignPublish(opts, deps) {
         build: main => {
           let built
           try { built = buildSiteFiles({ version, sigText: S.sigText, changelog: cl, indexHtml: main[SITE_FILES[1]], pubDate: samePubDate(main[SITE_FILES[0]]) ?? new Date(now()), date: S.record.date }) } catch (e) { if (e instanceof SiteFilesError) bad(e.message); throw e }
+          const out = keepSameVersionLinux({ version, latestText: built.latestText, indexText: built.indexText, mainText: main[SITE_FILES[0]] })
+          S.keptLinux = out.kept
+          if (out.kept) log(`主線上已有 v${version} 的 Linux 項，照樣保留`)
           S.notes = built.notes
-          S.latest = built.latest
-          S.latestText = built.latestText
-          S.indexText = built.indexText
-          return { [SITE_FILES[0]]: built.latestText, [SITE_FILES[1]]: built.indexText }
+          S.latest = JSON.parse(out.latestText)
+          S.latestText = out.latestText
+          S.indexText = out.indexText
+          return { [SITE_FILES[0]]: out.latestText, [SITE_FILES[1]]: out.indexText }
         },
       })
       checkoutSiteSha(git, r.sha)

@@ -10,6 +10,7 @@ import { LINUX_WORKFLOW } from '../../../release/linux_publish.mjs'
 import { publishRelease } from '../../../release/github_release.mjs'
 import { sameVersionRerunHint } from '../../../release/same_version_hint.mjs'
 import { buildZip } from '../../../release/zip_lite.mjs'
+import { appImageName, linuxUrl, mergeLinuxLatest, patchLinuxLinks } from '../../../release/linux_latest_lib.mjs'
 
 const V = '0.2.38'
 const OLD = '0.2.37'
@@ -181,6 +182,31 @@ test('#3584 Linux：Release 已有檔、主線 latest.json 已有 Linux 項，�
   assert.deepEqual([s.signed, s.writes], [[], []])
   assert.equal(s.deploys, 1)
   assert.deepEqual(again.completed.filter(c => /部署|核對/.test(c)), ['8 firebase 部署', '9 線上核對'])
+  assert.equal(r.head(), pushed)
+})
+
+test('#3564 電腦版：同版的 Linux 已併進主線後重跑，Linux 項與首頁連結留著、不報暫時移除', async () => {
+  const { r, s, publish } = world({ linux: false, siteVersion: OLD })
+  const first = await publish()
+  assert.equal(first.ok, true, first.error)
+  const url = linuxUrl(V, appImageName(V))
+  const latest = mergeLinuxLatest({ latestText: r.onMain(LATEST), version: V, signature: 'TElOVVg=', url }).text
+  const index = patchLinuxLinks(r.onMain(INDEX), V)
+  r.git(['checkout', '-q', '--detach', 'origin/main'])
+  fs.writeFileSync(path.join(r.work, ...LATEST.split('/')), latest)
+  fs.writeFileSync(path.join(r.work, ...INDEX.split('/')), index)
+  r.git(['commit', '-q', '-m', 'linux', '--', LATEST, INDEX])
+  r.git(['push', '-q', 'origin', 'HEAD:main'])
+  const pushed = r.head()
+  forget(s)
+  s.logs.length = 0
+  r.git(['checkout', '-q', '--detach', `v${V}`])
+  const again = await publish('--same-version')
+  assert.equal(again.ok, true, again.error)
+  assert.deepEqual(JSON.parse(r.onMain(LATEST)).platforms['linux-x86_64'], { signature: 'TElOVVg=', url })
+  assert.equal(r.onMain(INDEX), index)
+  assert.deepEqual(again.latest.platforms['linux-x86_64'], { signature: 'TElOVVg=', url })
+  assert.equal(s.logs.some(l => l.includes('暫時移除')), false, s.logs.join('\n'))
   assert.equal(r.head(), pushed)
 })
 
