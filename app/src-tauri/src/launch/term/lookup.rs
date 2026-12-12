@@ -99,8 +99,6 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         out
     }
 
-    /// 結束自己開的視窗。只拿對照表裡的 Window 交給 wezterm::stop（裡面核對 started_ms），不接受呼叫端傳入的程序編號。
-    /// 成功（含視窗早已不在）才從表上移除；建立時間對不上就保留編號，方便呼叫端知道沒關掉。
     pub fn set_closing(&self, id: &str, on: bool) {
         let mut g = self.inner.lock().unwrap();
         if on {
@@ -110,6 +108,8 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         }
     }
 
+    /// 結束自己開的視窗。只拿對照表裡的 Window 交給 wezterm::stop（裡面核對 started_ms），不接受呼叫端傳入的程序編號。
+    /// 成功（含視窗早已不在）才從表上移除；建立時間對不上就保留編號，方便呼叫端知道沒關掉。
     pub fn stop(&self, id: &str) -> Result<(), String> {
         self.stop_p(id, false)
     }
