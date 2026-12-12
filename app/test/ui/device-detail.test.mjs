@@ -280,7 +280,7 @@ test('額度讀取器（電腦）：Claude 額外帳號——自動換新的風�
     assert.equal(row.querySelectorAll('.asn-note.asn-note-warn').length, 1, '確認當下的風險是警示')
     assert.ok(row.querySelector('.asn-note-warn').textContent.includes(QUOTA_TEXT.refreshRisk) && row.querySelector('.asn-note-warn').textContent.includes(QUOTA_TEXT.refreshWarn), '兩條風險都在')
     assert.equal(row.querySelectorAll('small.acct-warn').length, 0)
-    assert.equal(row.querySelector('.dv-ibtns'), null, '確認當下按鈕在警示裡，不重複')
+    assert.ok(!row.querySelector('.dv-ibtns'), '確認當下按鈕在警示裡，不重複')
     const btn = row.querySelector('.asn-note-warn .asn-note-action button')
     assert.equal(btn.textContent.trim(), QUOTA_TEXT.refreshConfirm)
     await m.trigger(btn, 'click')
