@@ -121,7 +121,7 @@ import {
   addLaunchCwd, addSuggestedCwd, cliStatus, cliStatusBusy, cliTools, closeLaunchNotice,
   forgetKnown, known, launchCwdMsg, launchMsg, launchNotice, launchPrefs, loadPiSetup, openLaunchLogFolder, piSetup,
   refreshCliStatus, refreshCliTools, remotePiModelsFor, removeLaunchCwd, renameDevice, replaceFlow,
-  replacePace, replaceSt, runPiSetup, saveLaunchPrefs, setKnownLoginOk, showLaunchNotice, stopBeingViewed,
+  listScreen, listSeen, replacePace, replaceSt, runPiSetup, saveLaunchPrefs, setKnownLoginOk, showLaunchNotice, stopBeingViewed,
   toolInstall, uiLogMsg
 } from './launch-state.mjs'
 import {
@@ -172,6 +172,7 @@ import { AsnAskBox, AsnWaitHand } from '../../parts/ask-box.mjs'
 import { AsnPhoneHead, AsnPhonePlus, AsnPhoneTabs } from '../../parts/phone-frame.mjs'
 import { deskTabOf, narrowHeadKind, narrowPhoneCur, narrowPhoneDot, narrowPhoneIcon, narrowPhoneIndicator, narrowPhoneLabel, narrowPhoneTabs, narrowPlusPick } from '../../lib/roster/narrow-phone-frame.mjs'
 import { AsnLaunchStage } from '../../parts/launch-stage.mjs'
+import { AsnTermPrompt, AsnTermSendConfirm } from '../../parts/term-dialogs.mjs'
 import { LAUNCH_ACTION_TEXT } from '../../lib/launch/launch-stage.mjs'
 
 const phonePrefs = reactive({ value: savedMe.mobilePrefs })
@@ -204,7 +205,7 @@ const app = createApp({
     // 別台的帳號回報自動重讀（#2158）：設備／帳號頁開著時每分鐘檢查一次，讀失敗超過 1 分鐘的、讀成功超過 5 分鐘的再讀；頁面關掉就停。剛登入就立刻讀
     // 離線中的設備讀過就不再重讀（讀取報錯時才不會每分鐘打一次）；App 在背景不排程，回到前景補一次（report-reload.mjs）
     const deviceOnline = n => isDeviceOnline(n, friends.value, { selfNode: info.node, asn: asnMap.value, cloudOnline: cloudOnline.value })
-    const reportScheduler = createReportScheduler({ run: () => accounts.retryReports(otherDeviceNodes(), { isOnline: deviceOnline }), isOpen: devicesOpen })
+    const reportScheduler = createReportScheduler({ run: () => accounts.retryReports(otherDeviceNodes(), { isOnline: deviceOnline }), isOpen: devicesOpen, isVisible: () => listSeen(), onVisibleChange: fn => listScreen.onVisibility(fn) })
     watch(devicesOpen, open => { if (open) reportScheduler.start(); else reportScheduler.stop() }, { immediate: true })
     setOnSignedIn(() => void accounts.retryReports(otherDeviceNodes(), { force: true }))
     const closeDeviceAcct = () => { deviceAcct.node = '' }
@@ -504,6 +505,8 @@ app.component('narrow-chat-head', NarrowChatHead)
 app.component('narrow-ops-sheet', NarrowOpsSheet)
 app.component('asn-notice-page', AsnNoticePage)
 app.component('usage-sheet', UsageSheet)
+app.component('asn-term-prompt', AsnTermPrompt)
+app.component('asn-term-send-confirm', AsnTermSendConfirm)
 app.component('asn-wait-hand', AsnWaitHand)   // 名單那一列右側的手（#3090）
 app.component('term-view', TermView)
 app.component('action-bar', ActionBar)

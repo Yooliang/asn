@@ -1,5 +1,8 @@
 // 文字規則表（ui-parts-shells）：被搜的字原樣搬自原測試檔，from＝原測試檔:行號；欄位與判斷方式見 ../../text-rules.test.mjs、../engine.mjs
 export default {
+  'app/ui/parts/term-dialogs.mjs': [
+    { op: 'has', pat: ':disabled="!st.selected || st.busy" @click="$emit(\'confirm\')"', why: '接線：term_answer 只在 termConfirm 裡呼叫一次；termConfirm 只有「送出」按鈕觸發，且要先選了選項', from: 'term-panel.test.mjs:134', msg: '沒選選項、或送出中，按鈕是停用的', lf: true },
+  ],
   'app/ui/parts/setting-home.mjs': [
     { op: 'match', pat: /<line-icon class="m-row-lic" :name="r\.lic" :size="24">/, why: '第四格圖示：畫面接線，分頁列用 tabIconOf、設定清單用 r.lic，樣式沿用前三格的 m-tab-ic', from: 'line-icons.test.mjs:150', lf: true },
     { op: 'match', pat: /class="m-dv-seg"[^>]*role="tablist"/, why: '接線與樣板守門：openSetting 兩列都進同一頁並帶分頁、帳號分頁的切換走現有流程、設備列有狀態行', from: 'mobile-split-page.test.mjs:81', lf: true },

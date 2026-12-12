@@ -79,3 +79,13 @@ test('#3657 樣式：標籤的樣式在共用的樣式檔，不只在 LINE 外�
   const css = fs.readFileSync(new URL('../../ui/themes/base/style.css', import.meta.url), 'utf8')
   assert.match(css, /^\.l-day\{/m)
 })
+
+test('#3657 夥伴操作做完留的那一行（event）跨日也有日期標籤，三種外觀都一樣，那一行照常顯示', () => {
+  const ev = (t, text) => ({ k: 'sys', t, text, event: true })
+  for (const skin of ['aero', 'modern', 'line']) {
+    const m = mountComponent(ChatPane, { friend, log: [mk('them', d(1)), ev(d(1) + 60000, '已開好'), ev(d(0), '已停止'), mk('me', d(0) + 60000)], skin, noBar: true })
+    let kids
+    try { kids = [...m.findAll('.msgs .l-day, .msgs .sys')].map(e => (e.classList.contains('l-day') ? '標籤:' : '提示:') + e.textContent.trim().replace(/^[^\u3000]*\u3000/, '')) } finally { m.unmount() }
+    assert.deepEqual(kids, ['標籤:昨日', '提示:已開好', '標籤:今日', '提示:已停止'], skin)
+  }
+})
