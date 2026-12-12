@@ -61,7 +61,7 @@ test('#2425 P9 記錄列：event 欄位只管樣式，不是 nudge，不算未�
 })
 
 test('#2425 P9 接線：記錄由操作執行器完成時寫，電腦名單右鍵、對話功能列、手機三條路都接上，畫面把 event 畫成震動的樣式', () => {
-  assert.match(read('../../ui/lib/partner/partner-ops-ui.mjs'), /onRecord\(\{ friendId: id, text: rec\.text/)
+  assert.match(read('../../ui/lib/partner/partner-ops-ui.mjs'), /onRecord\(\{ friendId: id, text: rec\.recText \?\? rec\.text/)
   assert.match(read('../../ui/pages/list/buddy-menu.mjs'), /onRecord: e => \{ if \(!isRoomChat\(e\.friendId\)\) core\.addBarRecord\(e\.friendId, e\.text, e\.rid, e\.look\) \}/)
   assert.match(read('../../ui/pages/m/use-ops-requests.mjs'), /onRecord: e => \{ if \(!isRoomChat\(e\.friendId\)\) core\.addBarRecord\(e\.friendId, e\.text, e\.rid, e\.look\) \}/)
   assert.match(read('../../ui/lib/chat/actionbar.mjs'), /onRecord: e => emit\('op-record', e\)/)

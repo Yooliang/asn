@@ -43,7 +43,13 @@ async fn _3066_遠端換班_照舊視窗關了沒給代碼_結果帶_noted() {
         let (res, notes) = remote(how, false).await;
         assert_eq!(res["status"], status, "{how}：{res}");
         assert_eq!(notes.iter().map(|n| n["code"].as_str().unwrap()).collect::<Vec<_>>(), [code], "{how}：{res}");
-        assert_eq!(res["result"]["noted"], json!(true), "{how}：{res}");
+        if how == "ok" {
+            assert_eq!(res["result"]["note_rid"], json!("00000000-0000-0000-0000-000000003163"), "{how}：{res}");
+            assert!(res["result"].get("noted").is_none(), "{how}：{res}");
+        } else {
+            assert_eq!(res["result"]["noted"], json!(true), "{how}：{res}");
+            assert!(res["result"].get("note_rid").is_none(), "{how}：{res}");
+        }
     }
 }
 

@@ -1,7 +1,7 @@
 // 夥伴操作的結果進對話底部那一條（開發紀律四之二）：
 //   - 對話開著、那一條看得到時，失敗那一行留在條上（不跳結果提示、不排消失倒數），直到下一個結果蓋掉；
 //   - 名單頁、封存／取消封存、對話沒開著時，失敗仍走結果提示，不會無聲失敗；
-//   - 失敗與「換班接手」成功要在對話尾端留一行記錄（同一次只留一次、不含交接檔路徑），其他成功也留（#2036），進行中不留。
+//   - 失敗與「換班接手」成功要在對話尾端留一行記錄（同一次只留一次、對話記錄才帶交接檔位置），其他成功也留（#2036），進行中不留。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createOpRunner, runPartnerOp } from '../../ui/lib/partner/partner-ops-ui.mjs'
@@ -108,19 +108,23 @@ test('要不要留記錄：失敗一律留；改名、切換模型、關閉、�
   assert.equal(opLineNote({ op: 'handover', seq: 3, name: '小文', view: { phase: 'done', done: true, text: '已換班，新視窗接手了' } }).seq, 3, '帶著第幾次送出')
 })
 
-test('換班接手成功的記錄不含交接檔路徑（路徑只進 ui.log）', async () => {
+test('換班接手成功：底部條沒有交接檔路徑；對話記錄有路徑與設備名', async () => {
+  const PATH = 'C:\\Users\\asn西川\\.asn\\handoff\\交接.md'
   const api = {
     partnerOp: async () => ({ id: 'op1' }),
-    partnerOps: async () => ({ ops: [{ id: 'op1', status: 'ok', result: { handoff_path: 'C:\\Users\\asn西川\\.asn\\handoff\\交接.md', handoff_done: true } }] }),
+    partnerOps: async () => ({ ops: [{ id: 'op1', status: 'ok', result: { handoff_path: PATH, handoff_done: true, note_rid: 'rid-1' } }] }),
   }
   await quiet(async () => {
-    const state = { runs: {} }, f = F('H', '小文')
-    const v = await createOpRunner({ api, state, run: (a, fr, op, input, o) => runPartnerOp(a, fr, op, input, { ...o, now: () => 1_000_000, sleep: async () => {} }), setTimer: () => 0, clearTimer: () => {} }).start(f, 'handover', {})
+    const state = { runs: {} }, f = F('H', '小文'), got = []
+    const v = await createOpRunner({ api, state, onRecord: e => got.push(e), run: (a, fr, op, input, o) => runPartnerOp(a, fr, op, input, { ...o, now: () => 1_000_000, sleep: async () => {} }), setTimer: () => 0, clearTimer: () => {} }).start(f, 'handover', {})
     assert.equal(v.phase, 'done')
     const n = opLineNote(runFor(state.runs, f.id))
     assert.equal(n.record, true)
     assert.equal(n.text, '小文：已換班，新視窗接手了')
     assert.doesNotMatch(n.text, /handoff|交接檔|C:\\|\.md/)
+    assert.equal(got.length, 1)
+    assert.equal(Object.values(got[0].text).join(''), `小文：已換班，新視窗接手了。交接檔位置：${PATH}（在 設備）`)
+    assert.equal(got[0].rid, 'rid-1')
   })
 })
 

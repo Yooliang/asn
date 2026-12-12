@@ -274,7 +274,7 @@ textarea,input{user-select:text;-webkit-user-select:text}
 .msg-st{margin-left:4px;font-size:11px;letter-spacing:-2px;color:var(--msg-st-muted);cursor:default}
 .msg-st.st-read,.msg-st.st-replied{color:var(--msg-st-read)}
 .older-note{flex:none;align-self:center;color:var(--muted);font-size:12px;line-height:18px;padding:2px 0}
-.sys{color:var(--muted);font-size:12px;padding:2px 0;border-top:1px dotted var(--line);border-bottom:1px dotted var(--line)}
+.sys{color:var(--muted);font-size:12px;overflow-wrap:anywhere;padding:2px 0;border-top:1px dotted var(--line);border-bottom:1px dotted var(--line)}
 .sys.nudge{color:var(--busy);font-weight:600}
 .l-day{display:block;width:fit-content;max-width:92%;margin:6px auto;padding:2px 12px;border-radius:999px;background:var(--panel-head);color:var(--muted);font-size:12px;text-align:center}
 .emo{display:inline-block;font-size:1.15em;line-height:1;vertical-align:-1px}
