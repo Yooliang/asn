@@ -17,7 +17,7 @@ import { createPacedQuery } from '../../lib/core/paced-query.mjs'
 import { pageNetwork, pageScreen, windowScreen } from '../../shells/page-screen.mjs'
 import { isRoomChat, roomChatId, roomIdOf, roomPseudoFriend } from '../../lib/mobile/mobile-rooms.mjs'
 import { avatarSrc, isAvatarDataUrl, selfAvatarSrc } from '../../lib/avatar/avatar.mjs'
-import { SINGLE_PANE_BELOW, normalizeLook, normalizeMode, normalizeSize, chatShown } from '../../lib/roster/merge.mjs'
+import { SINGLE_PANE_BELOW, modeFor, normalizeLook, normalizeSize, chatShown } from '../../lib/roster/merge.mjs'
 import { narrowShell, onDesktopResize } from '../../lib/roster/narrow-shell.mjs'
 import { createNarrowBack } from '../../lib/roster/narrow-back.mjs'
 import { createNarrowFourth, narrowFourthState } from '../../lib/roster/narrow-fourth.mjs'
@@ -138,7 +138,7 @@ const pinnedChat = normalizePinned(savedMe.pinnedChat)
 // panel＝指引、設定兩個聊天窗目前顯示哪一篇／哪一類（整合模式是右邊的分頁、分離模式是獨立視窗；不存檔）
 // 窄視窗只顯示一個窗格時（#1192），使用者按了「返回名單」＝true；從名單開對話或設定就回到 false（切到右邊）。不存檔
 export const pane = reactive({ showList: false })
-export const modeHere = v => (isPhone ? 'merged' : normalizeMode(v))
+export const modeHere = v => modeFor(v, caps)
 export const ui = reactive({ mode: modeHere(savedMe.winMode),...normalizeLook(savedMe), tabs: [], active: '', pinnedChat, panel: { guide: '', setting: '' } })
 // 視窗寬度的唯一來源（#3180）：窄版、大頭貼欄自動收起、底部訊息列要不要出，都讀這個，不直接讀 window.innerWidth（守門：narrow-shell.test.mjs）。
 // 寬度跨過窄版門檻時，「返回名單」旗標（pane.showList）回到預設、只留選中的夥伴（階段 3a，追蹤單 #3206）；規則在 lib/roster/narrow-shell.mjs 的 resizeState，這裡只接線
@@ -218,9 +218,10 @@ export const roomsNote = computed(() => roomsNoteText(hub.st))   // 群組清單
 export const roomFriends = computed(() => roomRows.value.map(r => ({ ...roomPseudoFriend(r), unread: r.unread })))
 export const openedRooms = new Set()   // 開過的群組對話（整合模式的分頁、分開模式的視窗）：這些要持續讀新訊息
 watch(coveredByList, covered => {
-  if (covered || !ui.active) return
-  core.markRead(ui.active === NOTICE_TAB ? NOTICE_ID : ui.active)
-  if (openedRooms.has(ui.active)) void hub.read(roomIdOf(ui.active))
+  const id = ui.active
+  if (covered || !id || !document.hasFocus()) return
+  core.markRead(id === NOTICE_TAB ? NOTICE_ID : id)
+  if (openedRooms.has(id)) void hub.read(roomIdOf(id)).then(() => { pushLog(id); sync() })
 })
 
 export const friends = ref([])

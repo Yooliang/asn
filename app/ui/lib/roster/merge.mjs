@@ -3,6 +3,7 @@
 export const MODES = ['split', 'merged']
 export const MODE_LABEL = { split: '分離（每位好友各一扇視窗）', merged: '整合（一個視窗，右邊分頁聊天）' }
 export const normalizeMode = v => (v === 'merged' ? 'merged' : 'split')
+export const modeFor = (saved, caps) => (caps?.desktopWindow === true ? normalizeMode(saved) : 'merged')
 
 // ---------- 視窗大小 ----------
 export const DEFAULT_SIZE = { split: { w: 360, h: 660 }, merged: { w: 900, h: 640 } }
