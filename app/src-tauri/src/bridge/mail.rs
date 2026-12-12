@@ -123,7 +123,7 @@ pub fn clean_label(v: &str) -> String {
     let t: String = v
         .chars()
         .map(|c| if c.is_control() || c == '\u{2028}' || c == '\u{2029}' { ' ' } else { c })
-        .filter(|c| !"「」『』[]【】".contains(*c))
+        .filter(|c| !crate::names::label_drops(*c))
         .collect();
     t.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(crate::names::PARTNER_NAME_MAX).collect()
 }

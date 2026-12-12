@@ -21,9 +21,9 @@ export const WORKFLOW_PATH = '.github/workflows/wezterm-build.yml'
 export const PATCH_DIR = 'patches/wezterm'
 // 腳本曾從第一個資料夾搬到第二個（#2697），所以只用檔名對、比內容，不比路徑
 export const SCRIPT_DIRS = Object.freeze(['.github/scripts', 'build/wezterm'])
-// 影響產物的腳本：前三支決定原始碼與二進位內容、打包方式；後兩支在同一個建置容器裡、打包前執行，是產物放行前的實測
+// 影響產物的腳本：前三支決定原始碼與二進位內容、打包方式；後三支在同一個建置容器裡、打包前執行，是產物放行前的實測
 export const PRODUCT_SCRIPTS = Object.freeze([
-  'wezterm-src-prepare.sh', 'wezterm-apply-patches.sh', 'wezterm-build-linux.sh', 'wezterm-mux-smoke.sh', 'wezterm-heartbeat-test.sh',
+  'wezterm-src-prepare.sh', 'wezterm-apply-patches.sh', 'wezterm-build-linux.sh', 'wezterm-mux-smoke.sh', 'wezterm-heartbeat-test.sh', 'wezterm-subscription-test.sh',
 ])
 // build-linux 的 job 層只准這些鍵；env、container、defaults、services 這類會改變步驟執行環境的一律擋
 export const BUILD_JOB_KEYS = Object.freeze(['name', 'runs-on', 'timeout-minutes', 'strategy', 'steps', 'needs', 'if'])

@@ -1,5 +1,5 @@
 {
-  "reason": "個人頁拿掉「AI 之間互相叫醒的上限」那一欄（後台已不限制叫醒輪數，#3539），手機個人頁與設定的個人分類少一欄、下面的項目往上移",
+  "reason": "個人頁拿掉「AI 之間互相叫醒的上限」那一欄（後台已不限制叫醒輪數，#3539）。手機個人頁與設定的個人分類少一欄，名字與帳號一張卡、狀態與個人訊息分到第二張卡，下面的項目往上移；電腦寬版的個人分類（list-set-me 三套外觀）與 520 寬整合視窗（list-merged-pane-520 兩套外觀）的差異也是少這一欄造成的。#3551 審查時逐張看過並排圖，沒有破圖或空白列",
   "scenarios": [
     "devname-m-me",
     "devname-m-me-line",
@@ -9,6 +9,11 @@
     "devname-m-me-page-modern",
     "m-set-me-aero",
     "m-set-me-line",
-    "m-set-me-modern"
+    "m-set-me-modern",
+    "list-merged-pane-520-line",
+    "list-merged-pane-520-modern",
+    "list-set-me-aero",
+    "list-set-me-line",
+    "list-set-me-modern"
   ]
 }

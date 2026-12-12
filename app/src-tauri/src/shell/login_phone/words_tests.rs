@@ -201,7 +201,7 @@ fn 本機自己的固定句子原樣通過_沒登記的原文一律變通用句(
 
 #[test]
 fn 所有固定句子都是白話_沒有登入_沒有數字碼_每句有能做的事() {
-    let mut all: Vec<&str> = vec![words::GENERIC_TEXT, words::INTERRUPTED_TEXT, run::WRONG_HOME_TEXT];
+    let mut all: Vec<&str> = vec![words::GENERIC_TEXT, words::INTERRUPTED_TEXT, run::WRONG_HOME_TEXT, run::KEEP_FAILED_TEXT];
     all.extend(words::SHARED.iter().map(|(_, t)| *t));
     all.extend(words::OWN);
     for t in all {

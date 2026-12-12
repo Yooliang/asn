@@ -58,11 +58,10 @@
     ]
   },
   "POLL_MS": {
-    "copies": 10,
+    "copies": 9,
     "files": [
       "ui/lib/account/cloud-invite.mjs",
       "ui/lib/account/relogin-drawer.mjs",
-      "ui/lib/core/report-bus.mjs",
       "ui/lib/mobile/mobile-device-login.mjs",
       "ui/lib/mobile/mobile-setup.mjs",
       "ui/lib/notice/perm-ask.mjs",
@@ -276,13 +275,6 @@
     "files": [
       "ui/lib/roster/merge.mjs",
       "ui/lib/tasks/task-tree.mjs"
-    ]
-  },
-  "isNewer": {
-    "copies": 2,
-    "files": [
-      "ui/lib/core/report-bus.mjs",
-      "ui/lib/update/update.mjs"
     ]
   },
   "isPinned": {

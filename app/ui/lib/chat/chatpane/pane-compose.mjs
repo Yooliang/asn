@@ -61,7 +61,16 @@ export function usePaneCompose({
     const isLine = computed(() => props.skin === 'line')
     // LINE 電腦版（#1527）：工具列固定成輸入框上方的一排圖示（表情、附件／圖片、截圖、通話…），輸入框左邊不再有「＋」和圖片鈕，所以也不用「＞」收合
     const lineRow = computed(() => isLine.value && !props.noBar)
-    const lrows = computed(() => (isLine.value ? lineRows(props.log, { friendNick: props.friend?.nick }) : []))
+    const dayNow = ref(Date.now())
+    let dayTimer = 0
+    const armDay = () => {
+      const n = new Date()
+      const next = new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1, 0, 0, 1).getTime()
+      dayTimer = setTimeout(() => { dayNow.value = Date.now(); armDay() }, Math.max(1000, next - n.getTime()))
+    }
+    onMounted(armDay)
+    onBeforeUnmount(() => clearTimeout(dayTimer))
+    const lrows = computed(() => lineRows(props.log, { now: dayNow.value, friendNick: props.friend?.nick }))
     const scrollDown = () => nextTick(() => { const el = msgsEl.value; if (el) el.scrollTop = el.scrollHeight })
     // ---- 往上捲自動載入更舊的信：捲到距頂端 120px 內就向樞紐要；載入後停在原本看的那一則 ----
     const older = reactive({})   // 好友 id → 'loading'｜'done'（沒有更早的了）

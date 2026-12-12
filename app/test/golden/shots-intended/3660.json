@@ -1,0 +1,6 @@
+{
+  "reason": "asn#2425 P8：項目反灰時的原因統一成名稱下面一行 12px 灰字（asn-why）；手機離線選單原本是 13px 橘褐色，改後變灰、字略小，擁有者看過圖並同意。",
+  "scenarios": [
+    "m-chat-offline-menu"
+  ]
+}

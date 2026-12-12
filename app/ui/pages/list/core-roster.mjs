@@ -17,7 +17,7 @@ import { createPacedQuery } from '../../lib/core/paced-query.mjs'
 import { pageNetwork, pageScreen, windowScreen } from '../../shells/page-screen.mjs'
 import { isRoomChat, roomChatId, roomIdOf, roomPseudoFriend } from '../../lib/mobile/mobile-rooms.mjs'
 import { avatarSrc, isAvatarDataUrl, selfAvatarSrc } from '../../lib/avatar/avatar.mjs'
-import { SINGLE_PANE_BELOW, normalizeLook, normalizeMode, normalizeSize, chatShown } from '../../lib/roster/merge.mjs'
+import { SINGLE_PANE_BELOW, modeFor, normalizeLook, normalizeSize, chatShown } from '../../lib/roster/merge.mjs'
 import { narrowShell, onDesktopResize } from '../../lib/roster/narrow-shell.mjs'
 import { createNarrowBack } from '../../lib/roster/narrow-back.mjs'
 import { createNarrowFourth, narrowFourthState } from '../../lib/roster/narrow-fourth.mjs'
@@ -102,7 +102,7 @@ export async function confirmLocalNotice() {
 const remoteMine = ref({}), remoteErr = reactive({})
 // 送出與輪詢在 lib/update/remote-update-flow.mjs（別的畫面要放「更新」鈕時沿用）
 const remoteFlow = createRemoteUpdateFlow({
-  mine: remoteMine, errs: remoteErr, errorText: plainMessage, isHidden: () => document.visibilityState === 'hidden',
+  mine: remoteMine, errs: remoteErr, errorText: plainMessage, isHidden: () => !rosterScreen.visible(),
   api: { remoteStatus: () => updateApi.remoteStatus(), remoteRequest: node => updateApi.remoteRequest(node) },
 })
 const refreshRemoteUpd = remoteFlow.refresh
@@ -123,13 +123,6 @@ const siteLog = () => (info.shot ? { entries: [{ version: info.version, platform
 export const behindLatest = node => behindSiteLatest(asnBadge(node)?.version, siteLog(), platformOf(node))
 export const remoteBtn = node => remoteUpdateButton({ mine: remoteMine.value, node, version: asnBadge(node)?.version, releases, platform: platformOf(node), self: node === info.node, phone: isPhoneNode(node, { friends: friends.value }), localErr: remoteErr[node] })
 export const requestRemoteUpdate = node => remoteFlow.request(node)
-if (!info.shot) {
-  void refreshRemoteUpd().then(scheduleRemoteUpd)
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') void refreshRemoteUpd().then(scheduleRemoteUpd)
-    else scheduleRemoteUpd()
-  })
-}
 export const dims = reactive(loadDims(savedMe))   // 分頁依（設備／廠商／狀態）與分組依；舊存檔的 groupMode 在這裡轉換
 
 // 視窗模式：分開（每位好友一扇對話視窗）／整合（一個視窗，右邊是對話分頁）。tabs／active 只在整合模式用，不存檔
@@ -138,7 +131,7 @@ const pinnedChat = normalizePinned(savedMe.pinnedChat)
 // panel＝指引、設定兩個聊天窗目前顯示哪一篇／哪一類（整合模式是右邊的分頁、分離模式是獨立視窗；不存檔）
 // 窄視窗只顯示一個窗格時（#1192），使用者按了「返回名單」＝true；從名單開對話或設定就回到 false（切到右邊）。不存檔
 export const pane = reactive({ showList: false })
-export const modeHere = v => (isPhone ? 'merged' : normalizeMode(v))
+export const modeHere = v => modeFor(v, caps)
 export const ui = reactive({ mode: modeHere(savedMe.winMode),...normalizeLook(savedMe), tabs: [], active: '', pinnedChat, panel: { guide: '', setting: '' } })
 // 視窗寬度的唯一來源（#3180）：窄版、大頭貼欄自動收起、底部訊息列要不要出，都讀這個，不直接讀 window.innerWidth（守門：narrow-shell.test.mjs）。
 // 寬度跨過窄版門檻時，「返回名單」旗標（pane.showList）回到預設、只留選中的夥伴（階段 3a，追蹤單 #3206）；規則在 lib/roster/narrow-shell.mjs 的 resizeState，這裡只接線
@@ -192,13 +185,14 @@ export async function pollOpenWindows() {   // 分開模式開著哪些對話視
 // 不算未讀、不跳提示（跟以前通知開成對話分頁時一樣，二審）；分離模式照舊看通知對話視窗
 let railTabNow = () => ''   // 名單頁籤的 ref 在下面才建立，建立後換成真的
 export function setRailTabNow(f) { railTabNow = f }
-const noticeOnScreen = () => railTabNow() === 'notice' || (ui.mode === 'merged' && ui.active === NOTICE_TAB)
-const chatShownId = async id => (id === NOTICE_ID && noticeOnScreen() ? Boolean(await windowApi.mainVisible()) : chatShown(ui, id, { mainVisible: () => windowApi.mainVisible(), chatVisible: cid => windowApi.chatVisible(cid) }))
+const coveredByList = () => narrowColumn() === 'list'
+const noticeOnScreen = () => railTabNow() === 'notice' || (ui.mode === 'merged' && ui.active === NOTICE_TAB && !coveredByList())
+const chatShownId = async id => (id === NOTICE_ID && noticeOnScreen() ? Boolean(await windowApi.mainVisible()) : chatShown(ui, id, { mainVisible: () => windowApi.mainVisible(), chatVisible: cid => windowApi.chatVisible(cid), listOnly: coveredByList }))
 // 名單定時查詢看不看得到（#2161）：問視窗本身（縮到系統匣、最小化時網頁的可見狀態不一定會變）；分開模式開著對話、指引或設定視窗也算看得到（它們吃同一份名單）
 const rosterScreen = windowScreen({ ...pageScreen, visible: () => true }, async () => (await windowApi.mainVisible()) !== false || sess.wins.length > 0 || sess.panelWins.length > 0)
 export const core = new AsnCore({
   transport, store: store('chats'), selfNode: info.node, windowName: info.window_name,
-  isChatVisible: chatShownId, screen: rosterScreen, network: pageNetwork,
+  isChatVisible: chatShownId, isActive: () => rosterScreen.visible(), screen: rosterScreen, network: pageNetwork,
   aliases: info.old_names,
   pollMs: info.poll_ms, rosterMs: info.roster_ms,
   log: m => console.info('[ASN]', m),
@@ -206,6 +200,13 @@ export const core = new AsnCore({
 bindRustEvents(core.hub)   // Rust 事件從 core 訂閱（#2038）；橋只在有人訂閱時才向 Tauri 註冊
 if (!info.shot) reloginWatch.attach(core.hub)   // 登入被清掉的事件（#2038 PR-3）
 if (!info.shot) watchUpdateProgress(core.hub, { getUpd: () => upd, setUpd, withProgress })   // 更新下載進度（#2038 PR-2）
+if (!info.shot) {
+  void refreshRemoteUpd().then(scheduleRemoteUpd)
+  rosterScreen.onVisibility(() => {
+    if (rosterScreen.visible()) void refreshRemoteUpd().then(scheduleRemoteUpd)
+    else scheduleRemoteUpd()
+  })
+}
 
 // ---------- 群組（真人好友與群組）：群組在名單的「群組」分頁，點進去在對話分頁（整合）或對話視窗（分開）聊 ----------
 // 群組對話用「假夥伴」接上既有的對話窗：id 是 room:<群組代號>。發言、讀取、同意／拒絕都走 Rust 指令並帶本人簽章
@@ -216,6 +217,17 @@ export const roomRows = computed(() => hub.rows())
 export const roomsNote = computed(() => roomsNoteText(hub.st))   // 群組清單原位的說明（讀不到、或登入失效只列得出這台的群組）；正常時是空字串
 export const roomFriends = computed(() => roomRows.value.map(r => ({ ...roomPseudoFriend(r), unread: r.unread })))
 export const openedRooms = new Set()   // 開過的群組對話（整合模式的分頁、分開模式的視窗）：這些要持續讀新訊息
+let uncoveredUnwatched = false
+const readUncovered = () => {
+  const id = ui.active
+  if (coveredByList() || !id) return
+  uncoveredUnwatched = !document.hasFocus()
+  if (uncoveredUnwatched) return
+  core.markRead(id === NOTICE_TAB ? NOTICE_ID : id)
+  if (openedRooms.has(id)) void hub.read(roomIdOf(id)).then(() => { pushLog(id); sync() })
+}
+watch(coveredByList, readUncovered)
+window.addEventListener('focus', () => { if (uncoveredUnwatched) readUncovered() })
 
 export const friends = ref([])
 // 永久移除的設備：之後又有在線視窗或未讀（活過來了）就自動解除，不論設定頁有沒有開著
@@ -288,8 +300,8 @@ core.on('log', pushLog)
 const cardGate = createCardGate({ counter: roomPollCounter })
 // 哪一聲門鈴要重抓群組清單（#2161 B1）：私信跳過、名單節流、其他照舊
 export const roomBells = createRoomBellGate({ refresh: () => void refreshRooms('bell'), counter: roomPollCounter })
-// 回到前景補查群組清單（#2161）；定時器照舊每分鐘一次（群組紅點在門鈴漏接時靠它補），看得到看不到都一樣
-export const roomsPace = createPacedQuery({ run: () => refreshRooms('timer') })
+// 群組清單定時查詢（#2161）：定時器每分鐘叫 tick；視窗看不到時放慢到 5 分鐘（門鈴漏接時靠它補群組紅點），回到前景補查
+export const roomsPace = createPacedQuery({ run: () => refreshRooms('timer'), shown: async () => { await rosterScreen.refresh(); return rosterScreen.visible() }, hiddenMs: 5 * 60_000 })
 export async function refreshRooms(why = 'other') {
   roomsPace.mark()
   roomPollCounter.hit(`list:refreshRooms:${why}`)

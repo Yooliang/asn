@@ -1,9 +1,4 @@
 //! 開窗中的暫時列與「僅顯示」列要打開的終端窗格（#3113）。只讀對照表與程序表，不讀畫面內容、不送任何字。
-//!
-//! 認窗只有兩條路，都不猜：
-//! 1. 剛開的夥伴：照開窗時打的名字比分頁標題上的名字（夥伴視窗列，加上同樣帶名字的 pi 列）；兩個以上就不認。
-//! 2. codex 的「僅顯示」列：照程序認窗的唯一出口（`term_ident` 的 `term_of_process`）。codex 自己可能分成幾層程序，
-//!    先往上走到最外層的 codex 再問；別的代理在它的工具裡叫起的 codex，出口會回沒有。
 use super::*;
 use crate::env_table::EnvVars;
 
@@ -23,26 +18,29 @@ pub(super) fn pi_extra(env: &EnvVars) -> OpenExtra {
     OpenExtra { label: env.get("ASN_PI_NAME").and_then(|n| normalize_title(n).ok()), ..OpenExtra::default() }
 }
 
-/// 這一列是不是用這個名字開的夥伴窗：夥伴視窗列，或帶名字的 pi 列。終端面板開的 agy／grok 不算
-fn is_launch_row(id: &str, title: &str, profile: &str, kind: &str, typed: &str) -> bool {
-    (!kind.is_empty() || profile == "pi") && partner_label(id, title) == Some(typed)
+pub(super) fn is_partner_window(profile: &str, kind: &str) -> bool {
+    !kind.is_empty() || profile == "pi"
 }
 
-/// 這個 codex 程序往上走到最外層的 codex；起點不是 codex 回 None
-fn codex_root(os: &dyn switch::Os, pid: u32) -> Option<u32> {
+fn is_launch_row(id: &str, title: &str, profile: &str, kind: &str, typed: &str) -> bool {
+    is_partner_window(profile, kind) && partner_label(id, title) == Some(typed)
+}
+
+fn engine_root(os: &dyn switch::Os, pid: u32) -> Option<(&'static str, u32)> {
     let table = os.processes();
-    let is_codex = |p: &switch::Proc| {
+    let engine = |p: &switch::Proc| {
         let args = os.cmdline(p.pid).map(|l| switch::parse_cmdline(&l)).unwrap_or_default();
-        crate::bridge::procscan::engine_of_process(&p.name, &args) == Some("codex")
+        crate::bridge::procscan::engine_of_process(&p.name, &args)
     };
-    let mut cur = table.iter().find(|p| p.pid == pid).filter(|p| is_codex(p))?;
+    let mut cur = table.iter().find(|p| p.pid == pid)?;
+    let own = engine(cur).filter(|e| matches!(*e, "codex" | "pi"))?;
     for _ in 0..table.len() {
-        match table.iter().find(|p| p.pid == cur.ppid).filter(|p| is_codex(p)) {
+        match table.iter().find(|p| p.pid == cur.ppid).filter(|p| engine(p) == Some(own)) {
             Some(parent) => cur = parent,
             None => break,
         }
     }
-    Some(cur.pid)
+    Some((own, cur.pid))
 }
 
 impl<R: Runner, F: Fs> TermService<R, F> {
@@ -62,11 +60,10 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         Ok(found.map(|(id, name)| OpenPane { since_ms: self.opened_at(&id), id, name }))
     }
 
-    /// codex「僅顯示」列（照程序編號）的窗格。不是 ASN 開的、認不準＝Ok(None)
     pub(crate) fn process_pane(&self, os: &dyn switch::Os, pid: u32) -> Result<Option<OpenPane>, String> {
-        let Some(root) = codex_root(os, pid) else { return Ok(None) };
+        let Some((engine, root)) = engine_root(os, pid) else { return Ok(None) };
         let Some(row) = self.term_of_process(os, root).and_then(|t| self.row_of_term(&t)) else { return Ok(None) };
-        let found = self.found_row(|s| s.id == row && s.kind == win_term::KIND_WINDOW)?;
+        let found = self.found_row(|s| s.id == row && if engine == "pi" { s.profile == "pi" } else { s.kind == win_term::KIND_WINDOW })?;
         Ok(found.map(|(id, name)| OpenPane { since_ms: self.opened_at(&id).or_else(|| os.started_ms(root)), id, name }))
     }
 

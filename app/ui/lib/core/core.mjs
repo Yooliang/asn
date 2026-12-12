@@ -20,7 +20,7 @@ import { routeMail, stubFriend } from '../partner/routing.mjs'
 import { NOTICE_ID, isLegacyNoticeFriend, isMergedAway, isNoticeFriend, isNoticeKind, isSystemNotice, noticeFriend } from '../notice/notice.mjs'
 import { hasNudge, hueOf, initial, plain, stripNudge, stripReplyHead, unwrapShell } from '../chat/text.mjs'
 import { friendlySendError } from '../partner/display-only.mjs'
-import { BAR_RECORD_MAX_CHARS, barRecordEntry } from '../status/bar-status.mjs'
+import { barRecordEntry, clipRecord } from '../status/bar-status.mjs'
 import { takeChatNote } from '../chat/chat-note.mjs'
 import { noticeOf, expiresAt, fileMimeOf, friendlyPhotoError, normalizePhotos, stripPhotoLines } from '../photo/photo.mjs'
 import { applyStatusRow, chunkIds, collectPollIds } from '../chat/sent-status.mjs'
@@ -456,6 +456,7 @@ export class AsnCore {
     if (m.reply_to) this.#markReplied(m.reply_to, typeof m.created_at === 'string' ? m.created_at : new Date(t).toISOString())
     // 視窗狀態查不到（沒回應、出錯）就當沒看見：照常記進對話、算未讀，不卡住收信
     const visible = await withTimeout(this.isChatVisible(r.id), this.stepMs, 'isChatVisible').catch(() => false)
+    f = this.friends.get(r.id) ?? f
     // 這封信的時間不晚於帳號的已讀位置（別台設備已經讀過）：不算未讀
     const already = (this.readMarks[readKey(f) ?? ''] ?? 0) >= t
     if (nudge) {
@@ -554,11 +555,11 @@ export class AsnCore {
 
   // 對話底部那一條留下的記錄（失敗、被截掉的長訊息、換班接手的結果）：在那位夥伴對話尾端加一行小字（k:'sys'，同「沒有傳出去：…」）。
   // 不算未讀、不跳提示、不動已讀位置；不在名單（已移除、群組）或沒有字就不寫。回有沒有寫進去。rid（#3163）＝後台同一件事那則的編號：到了就換成這行，沒到的靠它不再加
-  addBarRecord(id, text, rid) {
-    const line = String(text ?? '').replace(/\s+/g, ' ').trim().slice(0, BAR_RECORD_MAX_CHARS)
+  addBarRecord(id, text, rid, look) {
+    const line = clipRecord(text)
     if (!this.friends.has(id) || !line) return false
     const lg = this.#log(id), at = rid ? lg.findIndex(m => m.rid === rid) : -1
-    if (at >= 0) lg[at] = { ...lg[at], text: line }; else lg.push(barRecordEntry({ text: line, t: this.now(), rid: rid || undefined }))
+    if (at >= 0) lg[at] = { ...lg[at], text: line, ...(look === 'event' ? { event: true } : {}) }; else lg.push(barRecordEntry({ text: line, t: this.now(), rid: rid || undefined, event: look === 'event' ? true : undefined }))
     this.#scheduleSave(); this.emit('log', id); return true
   }
 

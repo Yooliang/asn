@@ -49,6 +49,52 @@ test('addBarRecord：不在名單、沒有字就不寫；空白壓成一個；�
   await core.stop()
 })
 
+test('記錄上限 600：剛好放得下的不動；超長的交接檔位置只截路徑前段、檔名與設備名都在', async () => {
+  const core = mk(memStore())
+  await core.start()
+  try {
+    assert.equal(BAR_RECORD_MAX_CHARS, 600)
+    const head = '小甲：已換班，新視窗接手了。交接檔位置：', tail = '（在 辦公室）', name = '\\交接-2026-12-13.md'
+    const exact = { head, path: 'C:' + '長'.repeat(BAR_RECORD_MAX_CHARS - head.length - tail.length - 2 - name.length) + name, tail }
+    assert.equal(core.addBarRecord(A, exact), true)
+    assert.equal(core.logOf(A)[0].text, head + exact.path + tail)
+    assert.equal(core.logOf(A)[0].text.length, BAR_RECORD_MAX_CHARS)
+    assert.equal(core.addBarRecord(A, { head, path: 'C:' + '長'.repeat(900) + name, tail }), true)
+    const got = core.logOf(A)[1].text
+    assert.equal(got.length, BAR_RECORD_MAX_CHARS)
+    assert.ok(got.startsWith(head + 'C:') && got.endsWith('…' + name + tail), got)
+  } finally {
+    await core.stop()
+  }
+})
+
+test('檔名加設備名比剩餘空間還長：退回直接截前 600 字', async () => {
+  const core = mk(memStore())
+  await core.start()
+  try {
+    const head = '小甲：已換班，新視窗接手了。交接檔位置：', tail = '（在 辦公室）', path = 'C:\\' + '長'.repeat(700) + '.md'
+    assert.equal(core.addBarRecord(A, { head, path, tail }), true)
+    assert.equal(core.logOf(A)[0].text, (head + path + tail).slice(0, BAR_RECORD_MAX_CHARS))
+  } finally {
+    await core.stop()
+  }
+})
+
+test('設備名含斜線：檔名照樣保住，設備名整段在句尾', async () => {
+  const core = mk(memStore())
+  await core.start()
+  try {
+    const head = '小甲：已換班，新視窗接手了。交接檔位置：', tail = '（在 北/南 辦公室）', name = '/交接-2026-12-13.md'
+    assert.equal(core.addBarRecord(A, { head, path: '/home/' + '長'.repeat(900) + name, tail }), true)
+    const got = core.logOf(A)[0].text
+    assert.equal(got.length, BAR_RECORD_MAX_CHARS)
+    assert.ok(got.endsWith('…' + name + tail), got)
+  } finally {
+    await core.stop()
+  }
+})
+
+
 test('重新載入還在（存檔後新開一個 core 讀得到）', async () => {
   const store = memStore()
   const c1 = mk(store)
@@ -72,15 +118,15 @@ test('三個頁面都把對話窗的 bar-record 接到 core.addBarRecord（整�
   assert.match(read('ui/pages/m/m.html'), /@bar-record="addBarRecord"/)
   assert.match(read('ui/pages/chat/chat.html'), /@bar-record="barRecord"/)
   assert.match(jsSource('ui/pages/list/list.js'), /nudgeTo, addBarRecord, sendAttachTo/)
-  assert.match(jsSource('ui/pages/m/use-chats.mjs'), /const addBarRecord = e => \{ if \(!isRoomChat\(e\?\.friendId\)\) core\.addBarRecord\(e\?\.friendId, e\?\.text, e\?\.rid\) \}/)
+  assert.match(jsSource('ui/pages/m/use-chats.mjs'), /const addBarRecord = e => \{ if \(!isRoomChat\(e\?\.friendId\)\) core\.addBarRecord\(e\?\.friendId, e\?\.text, e\?\.rid, e\?\.look\) \}/)
   assert.match(jsSource('ui/pages/m/m.js'), /nudgeTo, addBarRecord, sendAttachTo/)
   // 獨立對話視窗：請名單視窗代寫（跟震動、傳附件同一條 asn:cmd 路）；名單頁收到指令寫進對話
   const chat = read('ui/pages/chat/chat.js')   // 同一個函式：交給對話窗（回傳給畫面），也給對話裡的選項框用
-  assert.match(chat, /const barRecord = e => emit\('asn:cmd', \{ op: 'bar-record', id: e\?\.friendId \|\| id, text: e\?\.text, rid: e\?\.rid \}\)/)
+  assert.match(chat, /const barRecord = e => emit\('asn:cmd', \{ op: 'bar-record', id: e\?\.friendId \|\| id, text: e\?\.text, rid: e\?\.rid, look: e\?\.look \}\)/)
   assert.match(chat, /^ +barRecord,$/m)
   const open = read('ui/pages/list/chat-open.mjs')
-  assert.match(open, /c\.op === 'bar-record'\) \{ if \(!isRoomChat\(c\.id\)\) core\.addBarRecord\(c\.id, c\.text, c\.rid\) \}/)
-  assert.match(open, /export const addBarRecord = e => \(isRoomChat\(e\?\.friendId\) \? false : core\.addBarRecord\(e\?\.friendId, e\?\.text, e\?\.rid\)\)/)
+  assert.match(open, /c\.op === 'bar-record'\) \{ if \(!isRoomChat\(c\.id\)\) core\.addBarRecord\(c\.id, c\.text, c\.rid, c\.look\) \}/)
+  assert.match(open, /export const addBarRecord = e => \(isRoomChat\(e\?\.friendId\) \? false : core\.addBarRecord\(e\?\.friendId, e\?\.text, e\?\.rid, e\?\.look\)\)/)
 })
 
 test('對話窗宣告了 bar-record 這個事件（不宣告，頁面接不到）', () => {

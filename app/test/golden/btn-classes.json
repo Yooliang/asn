@@ -17,7 +17,7 @@
   "ui/lib/term/term-remote.mjs": {"aero-btn":1},
   "ui/lib/term/term-view.mjs": {"aero-btn":3},
   "ui/pages/askpass/askpass.html": {"aero-btn":2},
-  "ui/pages/list/list.html": {"aero-btn":47,"gs-btn":1},
+  "ui/pages/list/list.html": {"aero-btn":32,"gs-btn":1},
   "ui/pages/login/login.html": {"aero-btn":2},
   "ui/pages/m/m.html": {"m-btn":38},
   "ui/pages/setup-progress/setup-progress.html": {"aero-btn":2},

@@ -48,23 +48,23 @@
 2. 在 main 上打 `v<版本>` 標籤並推上去（只能打在 main；走候選分支發版的情況改走手動備援）。
 3. CI（`asn-release.yml`）自動跑：標籤檢查 → Play 版號預檢 → 電腦版建置與測試（未簽章安裝檔，保留 14 天）→ 來源證明 → Android AAB 建置並上傳 Play internal → 官網紀錄草稿。全程不簽章、不發 Release、不部署官網。結果由通知 job 在「發版紀錄」issue 留一行。
 4. CI 全綠後（**14 天內**），在發版機器跑 `node release/local_sign_publish.mjs --tag v<版本> --room <群組代號>`（群組代號也可放環境變數 `ASN_RELEASE_ROOM`）。第一次先加 `--dry-run` 演練：只跑到「版本不退」，全部寫暫存資料夾，不發布、不貼群組。
-5. 本機腳本依序做：起手檢查（非淺複製、工作樹只有兩個網站檔可以有改動、HEAD＝標籤）→ 來源綁定（標籤在 main 上、workflow 檔與 main 相同、run 與 artifact 核對）→ 下載到全新空資料夾並核對 sha256、驗來源證明 → 本機簽章（金鑰只在發版機器，腳本不讀不印）→ 驗簽＋反向驗證 → 產 latest.json 與 index.html → 版本不退 →（以上全過才）寫入網站檔並發 GitHub Release → firebase 部署（版本固定）→ 線上核對（重試 10 次、間隔 15 秒）→ 官網版本紀錄 → 貼群組 → 提交兩個網站檔回 main。失敗就停並貼群組「卡在第 N 步、已完成：…」。
-   - **官網部署的現況**：上面的「firebase 部署」與「線上核對」現在仍在發版機器上跑；提交回 main 之後，`site-deploy` 流程會再部署、再核對一次（內容相同，無害）。本機部署之後隨 #2022 的 2022-8 拆掉（#1947 的 ⑤ 併入那裡）。部署與核對失敗怎麼重跑看 [自動發佈運行手冊](release/自動發佈運行手冊.md) 第 10 節。
+5. 本機腳本依序做：起手檢查（非淺複製、工作樹只有兩個網站檔可以有改動、HEAD＝標籤）→ 來源綁定（標籤在 main 上、workflow 檔與 main 相同、run 與 artifact 核對）→ 下載到全新空資料夾並核對 sha256、驗來源證明 → 本機簽章（金鑰只在發版機器，腳本不讀不印）→ 驗簽＋反向驗證 → 產 latest.json 與 index.html → 版本不退 →（以上全過才）發 GitHub Release → 網站檔推主線 → firebase 部署（版本固定）→ 線上核對（重試 10 次、間隔 15 秒）→ 官網版本紀錄 → 貼群組。失敗就停並貼群組「卡在第 N 步、已完成：…」。
+   - **官網部署的現況**：上面的「firebase 部署」與「線上核對」現在仍在發版機器上跑；「網站檔推主線」之後，`site-deploy` 流程也會部署、核對一次（內容相同，無害）。本機部署之後隨 #2022 的 2022-8 拆掉（#1947 的 ⑤ 併入那裡）。部署與核對失敗怎麼重跑看 [自動發佈運行手冊](release/自動發佈運行手冊.md) 第 10 節。
 6. 同一標籤有多個成功的 run 時加 `--run-id`；Play 有沒有上，由腳本看該 run 最新一次嘗試的 `android-upload`，要強制寫 Play 用 `--with-play yes`；官網紀錄草稿沒產出、或要改字，用 `--items-file`（仍過同一組檢查）。
 
 **Linux 版（電腦版發好之後）**
 - 前提：同一版的電腦版已用 `v<版本>` 發好（Release 已公開、官網 latest.json 已是這一版）。在 main 上打 `linux-v<版本>` 標籤並推上去，CI（`asn-release-linux.yml`）建 .deb 與 .AppImage（`linux`）和兩個架構的無視窗橋 `asn-bridge`（`linux-bridge`），由 `attest-linux` 併成 artifact `asn-linux-unsigned`（保留 14 天）並做來源證明。
 - CI 全綠後，在發版機器（HEAD 要在最新 origin/main、工作樹完全乾淨）跑 `node release/local_sign_publish.mjs --platform linux --tag linux-v<版本> --room <群組代號>`；先加 `--dry-run` 演練：只到簽章與驗簽，產物寫暫存資料夾，不發布。
-- 腳本做的事：同電腦版的來源綁定與簽章前檢查 → 用同一把更新金鑰簽 AppImage 與兩個 asn-bridge → 驗簽＋反向驗證 → 把 deb、AppImage、兩個 asn-bridge 與各自的 .sig **附加**到既有的 `v<版本>` Release（Release 已公開是預期；同名檔已存在就停、不覆蓋）→ latest.json 只新增 `linux-x86_64`（電腦版項不動）、首頁下載區加 Linux 連結 → firebase 部署 → 線上核對 → 提交兩個網站檔回 main。不寫官網版本紀錄（電腦版已寫）。同電腦版：這裡的 firebase 部署與線上核對現況仍在本機跑，提交回 main 後 `site-deploy` 流程再部署核對一次，本機部署隨 #2022 的 2022-8 拆掉。
-- 檔名固定 `ASN_<版本>_amd64.AppImage`／`.deb`；無視窗橋是 `asn-bridge_<版本>_linux_x86_64`／`_aarch64`（靜態執行檔，只掛在 Release 上，不進 latest.json 與首頁）；官網路徑 `/update/ASN_<版本>_amd64.*` 由 `site/firebase.json` 302 轉到 Release。附加之後才失敗要重跑時，同名檔已存在會被擋：先人工確認 Release 上的檔再決定。
+- 腳本做的事：同電腦版的來源綁定與簽章前檢查 → 用同一把更新金鑰簽 AppImage 與兩個 asn-bridge → 驗簽＋反向驗證 → 把 deb、AppImage、兩個 asn-bridge 與各自的 .sig **附加**到既有的 `v<版本>` Release（Release 已公開是預期；同名檔內容一致就不重傳、不同就停，不覆蓋）→ latest.json 只新增 `linux-x86_64`（電腦版項不動）、首頁下載區加 Linux 連結 → 網站檔推主線 → firebase 部署 → 線上核對。不寫官網版本紀錄（電腦版已寫）。同電腦版：這裡的 firebase 部署與線上核對現況仍在本機跑，「網站檔推主線」之後 `site-deploy` 流程也部署核對一次，本機部署隨 #2022 的 2022-8 拆掉。
+- 檔名固定 `ASN_<版本>_amd64.AppImage`／`.deb`；無視窗橋是 `asn-bridge_<版本>_linux_x86_64`／`_aarch64`（靜態執行檔，只掛在 Release 上，不進 latest.json 與首頁）；官網路徑 `/update/ASN_<版本>_amd64.*` 由 `site/firebase.json` 302 轉到 Release。附加之後才失敗直接重跑：已附加且內容一致的檔不再上傳；內容不同會停，先人工確認 Release 上的檔再決定。
 
 **失敗處理（規格 2.6）**
 - **標籤打了之後要改任何東西，就必須 bump 版本、重打新標籤**（失敗就丟掉版號提交重來）：versionCode 已存在時預檢必然失敗，同一版不能再來。
 - **標籤要打在「第一個父提交的主線檢查全綠」的提交上**：CI 的 guard 看的是標籤提交的**第一個父提交**在 main 上的檢查，不是標籤提交本身。它只看四支檢查（名單在 `release/tag_check.mjs`）：「ASN Node 測試」「ASN 後端測試」**必須成功**；「ASN Linux 建置」（e2e 在這支裡）「site-deploy」**有跑才必須成功**（沒跑不擋）。父提交上其他的檢查紅不會擋。版本提交併進 main 之後，如果主線上有紅的（例如 Linux 建置裡的 e2e 紅），要先併修正 PR；這時**不要把標籤打在修正 PR 併進去的那個提交上**（它的第一個父提交就是那個紅的），要打在修正之後的下一個提交（它的第一個父提交是已綠的修正提交）。打錯的樣子：三支發版 CI 在 guard 的「標籤與版本檔檢查」幾秒內全紅、沒有產物、沒有 Release，重跑也不會過。處理：刪遠端三個標籤——標籤保護規則 `asn-release-tags` 擋 `v*`、`android-v*`、`linux-v*` 的建立、更新、刪除，只有倉庫管理員角色可以繞過，所以要由有這個角色的人刪；重打在對的提交，**並立刻處理常駐程式記下的兩筆失敗紀錄**（見 [自動發佈運行手冊](release/自動發佈運行手冊.md)「打包偶發失敗、重跑變綠」那一節最後一段，不處理的話新 run 全綠也不會發）。實例：v0.3.13 標籤先打在 04b448cf3，它的第一個父提交 47f9c8df1 是 build 紅的主線，guard 8 秒就紅、整支 run 約 30 秒結束；改打在 04143b3ec（第一個父提交 04b448cf3 全綠）才過，兩次發版 CI 起跑相隔 3 分 23 秒。
 - CI 的電腦版建置與官網紀錄草稿可以用 Re-run failed jobs 安全重跑；**Play 上傳不冪等**。Play 失敗後：(1) 到 Play Console 看這個 versionCode 在 internal 軌道是否已存在；(2) 沒有：Re-run failed jobs；(3) 已存在且正確：不重跑，本機用 `--with-play yes`；(4) 已存在但有問題：在發版機器手動 `npm run release:play -- --upload --reissue=N`（N＝2～9），再用 `--with-play yes`。
-- 本機腳本每一步可重跑。Release 發了、官網還沒部署就失敗：直接重跑（發 Release 的程式重跑安全）。部署以後才失敗：重跑會被「版本不退」擋下，要加 `--same-version`。
+- 本機腳本每一步可重跑。Release 發了、網站檔還沒推主線就失敗：直接重跑（Release 上已有 `.sig` 就沿用、不重簽，內容一致的檔不重傳）。網站檔推主線以後才失敗：線上已是或即將是這一版，電腦版重跑要切回標籤並加 `--same-version`（見 [自動發佈運行手冊](release/自動發佈運行手冊.md) 第 10 節），Linux 版照原樣重跑。
 - artifact 只留 14 天，過期就重跑 CI，或 bump 版本重打標籤。
-- 提交回 main 時 origin/main 已經有新提交：腳本不推、不 rebase、不強推，由人處理。
+- 「網站檔推主線」時 origin/main 已經有新提交：腳本套在最新主線上重做（最多 3 次），不 rebase、不強推；仍推不上，或主線官網版號比這次新，就停下由人處理。
 
 **備援切換（`ASN_RELEASE_AUTO`）**
 - repo variable `ASN_RELEASE_AUTO`：**只有值恰為 `true` 才是自動**；未設定、空字串、`false`、`TRUE` 都視為手動。

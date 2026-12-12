@@ -89,3 +89,24 @@ test('實跑：上一版（套用前）就是會被同名的列擋掉，證明�
   assert.ok(!namesOf(m.offline_agents).includes('被佔名'))
   assert.ok(!namesOf(m.archived_agents).includes('封被佔名'))
 })
+
+test('實跑：列沒有夥伴編號、申報的編號是別位的，名字剛好和另一位相同：那一位仍算離線，不被名字擋掉；封存那段同樣', { skip }, async () => {
+  const db = await boot(f => f <= F)
+  await partner(db, 1, '被申報')
+  await partner(db, 2, '同名的另一位')
+  await partner(db, 3, '封存同名')
+  await archive(db, 3, '封存同名')
+  await row(db, '同名的另一位', { declared: P(1) })
+  await row(db, '封存同名', { declared: P(1) })
+  const m = await member(db)
+  assert.ok(namesOf(m.offline_agents).includes('同名的另一位'), '申報了別位的編號：名字相同也不算它在名單裡')
+  assert.ok(namesOf(m.archived_agents).includes('封存同名'), '封存那段：同上')
+})
+
+test('實跑：申報的編號就是這位自己的，名字不同也算在名單裡（不靠名字）', { skip }, async () => {
+  const db = await boot(f => f <= F)
+  await partner(db, 1, '申報自己')
+  await row(db, '另一個名字', { declared: P(1) })
+  const m = await member(db)
+  assert.ok(!namesOf(m.offline_agents).includes('申報自己'))
+})

@@ -42,7 +42,7 @@ function ancestors(lines, idx) {
 }
 
 test('#1764 版面：群組讀不到的說明在電腦版與手機版都不在「有資料才畫」的區塊裡面', () => {
-  for (const [file, cls] of [['ui/pages/m/m.html', 'm-rooms-note'], ['ui/pages/list/list.html', 'gl-empty-hint']]) {
+  for (const [file, cls] of [['ui/pages/m/m.html', 'm-rooms-note'], ['ui/pages/list/list.html', 'asn-status']]) {
     const lines = read(file).split('\n')
     const i = lines.findIndex(l => l.includes('v-if="roomsNote"'))
     assert.ok(i >= 0, `${file} 有 roomsNote 的位置（#1764 補上的那一行）`)

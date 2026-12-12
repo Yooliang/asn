@@ -12,7 +12,7 @@ import { NODE_ID_RE as NODE_ID, ROOM_ID_RE as ROOM_ID, UUID_RE as UUID } from ".
 export const GROUP_ACTIONS = new Set([
   "group_create", "group_invite_create", "group_invite_revoke", "group_invite_preview", "group_invite_accept",
   "group_upgrade", "group_leave", "group_ai_add", "group_ai_remove", "group_allow_others",
-  "group_confirm_decide", "group_confirm_list",
+  "group_confirm_decide", "group_confirm_list", "group_rename",
 ]);
 
 export type Reply = { status: number; body: Json };
@@ -54,6 +54,7 @@ const ERROR_TEXT: Record<string, string> = {
   already_decided: "這個請求已經處理過了",
   expired: "這個請求已過期",
   no_host: "這個群組找不到主持人",
+  not_host: "只有建立群組的人可以改名",
   internal: "伺服器發生錯誤",
 };
 export const groupErrorText = (code: string) => ERROR_TEXT[code] ?? "操作失敗";
@@ -61,7 +62,7 @@ const STATUS: Record<string, number> = {
   unauthorized: 401, forbidden: 403, not_member: 403, not_found: 404, invalid_invite: 404,
   invite_used: 410, invite_expired: 410, invite_revoked: 410, expired: 410,
   id_taken: 409, room_limit: 409, member_limit: 409, already_member: 409, no_account: 409, host_must_transfer: 409,
-  already_decided: 409, no_host: 409, rate_limited: 429, internal: 500,
+  already_decided: 409, no_host: 409, not_host: 403, rate_limited: 429, internal: 500,
 };
 export const groupFail = (code: string): Reply => ({ status: STATUS[code] ?? 400, body: { error: code, detail: groupErrorText(code) } });
 
@@ -85,6 +86,8 @@ const keyList = (v: unknown, max: number): string[] | null => {
   if (!Array.isArray(v) || v.length > max) return null;
   return v.every(validWindowKey) ? [...new Set(v as string[])] : null;
 };
+
+const NOT_ONE_LINE = /[\p{Cc}\p{Zl}\p{Zp}]/u;
 
 // 本人簽章過的讀寫：發言照舊帶 p_signed_user；讀、列表、成員清單改呼叫帶簽章的新函式（asn_relay_group_*），
 // 沒簽章時照舊呼叫原函式（簽章不變、行為與以前相同）
@@ -136,7 +139,7 @@ export async function handleGroupAction(deps: GroupDeps, me: { id: string }, act
     case "group_create": {
       const name = typeof b.name === "string" ? b.name.trim() : "";
       const ai = b.ai === undefined ? [] : keyList(b.ai, 20);
-      if (name.length < 1 || name.length > 60 || ai === null) return groupFail("bad_request");
+      if (name.length < 1 || name.length > 60 || NOT_ONE_LINE.test(name) || ai === null) return groupFail("bad_request");
       return await run("asn_relay_group_create", { ...base, p_name: name, p_ai: ai });
     }
     case "group_invite_create": {
@@ -181,10 +184,16 @@ export async function handleGroupAction(deps: GroupDeps, me: { id: string }, act
       const seed = clampSeed(b.seed);
       const name = b.name === undefined || b.name === null ? null : typeof b.name === "string" ? b.name.trim() || null : false;
       if (typeof node !== "string" || !NODE_ID.test(node) || (agent !== null && (typeof agent !== "string" || agent.length > 60 || agent.includes("~")))
-        || !extra || extra.length < 1 || seed === null || name === false || (typeof name === "string" && name.length > 60)) {
+        || !extra || extra.length < 1 || seed === null || name === false || (typeof name === "string" && (name.length > 60 || NOT_ONE_LINE.test(name)))) {
         return groupFail("bad_request");
       }
       return await run("asn_relay_group_upgrade", { ...base, p_src_node: node, p_src_agent: agent, p_seed: seed, p_name: name, p_extra: extra });
+    }
+    case "group_rename": {
+      const r = room(b.room);
+      const name = typeof b.name === "string" ? b.name.trim() : "";
+      if (!r || name.length < 1 || name.length > 60 || NOT_ONE_LINE.test(name)) return groupFail("bad_request");
+      return await run("asn_relay_group_rename", { ...base, p_room: r, p_title: name });
     }
     case "group_leave": {
       const r = room(b.room);

@@ -116,6 +116,35 @@ fn _3113_別的代理叫起的_codex_與非視窗種類的列_不認() {
     assert_eq!(other.process_pane(&tree("aaaa", &[("codex.exe", "codex.exe")]), 300).unwrap(), None);
 }
 
+const PI_UNDER_CMD: [(&str, &str); 2] = [("cmd.exe", "cmd.exe /d /s /c pi.cmd"), ("node.exe", "node.exe C:/npm/node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js")];
+
+#[test]
+fn _3113_pi_僅顯示列照開窗時的暗號認到自己那扇窗() {
+    let (_d, svc) = service();
+    add_row(&svc, "1", "pi", "", "小皮", Some("aaaa"));
+    let got = svc.process_pane(&tree("aaaa", &PI_UNDER_CMD), 301).unwrap().expect("認得到");
+    assert_eq!((got.id.as_str(), got.name.as_str(), got.since_ms), ("1", "小皮", Some(10_000)));
+}
+
+#[test]
+fn _3113_pi_對不上就不認_舊窗沒暗號_別的代理叫起的_種類不符的列() {
+    let os = tree("aaaa", &PI_UNDER_CMD);
+    let (_d, old) = service();
+    add_row(&old, "1", "pi", "", "小皮", None);
+    assert_eq!(old.process_pane(&os, 301).unwrap(), None, "沒有暗號的舊窗");
+    let (_d2, svc) = service();
+    add_row(&svc, "1", "pi", "", "小皮", Some("bbbb"));
+    assert_eq!(svc.process_pane(&os, 301).unwrap(), None, "暗號對不上");
+    let (_d3, mine) = service();
+    add_row(&mine, "1", "pi", "", "小皮", Some("aaaa"));
+    let nested = tree("aaaa", &[PI_UNDER_CMD[1], ("bash.exe", "bash.exe -c pi"), PI_UNDER_CMD[1]]);
+    assert_eq!(mine.process_pane(&nested, 302).unwrap(), None, "pi 工具裡叫起的 pi");
+    assert_eq!(mine.process_pane(&tree("aaaa", &[("codex.exe", "codex.exe")]), 300).unwrap(), None, "pi 的列不給 codex");
+    let (_d4, window) = service();
+    add_row(&window, "1", "window", "window", "小扣", Some("aaaa"));
+    assert_eq!(window.process_pane(&os, 301).unwrap(), None, "codex 的視窗列不給 pi");
+}
+
 #[test]
 fn _3113_pi_開窗時把名字記到分頁標題() {
     let env = EnvVars::from_iter([("ASN_PI_NAME".to_string(), "小皮".to_string())]);
@@ -123,6 +152,6 @@ fn _3113_pi_開窗時把名字記到分頁標題() {
     assert_eq!(extra.label.as_deref(), Some("小皮"));
     assert!(extra.kind.is_empty(), "種類不動");
     let open = include_str!("open.rs");
-    assert!(open.contains("&super::open_wait::pi_extra(env)).inspect(|(id, _)| self.note_opened(id))"), "經 pi 開窗要記名字與時間");
-    assert!(open.contains("&extra).inspect(|(id, _)| self.note_opened(id))"), "夥伴視窗要記時間");
+    assert!(open.contains("..super::open_wait::pi_extra(env) };"), "經 pi 開窗要記名字");
+    assert_eq!(open.matches("&extra).inspect(|(id, _)| self.note_opened(id))").count(), 2, "經 pi 開窗與夥伴視窗都要記時間");
 }

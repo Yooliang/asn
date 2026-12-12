@@ -123,6 +123,8 @@ test('真的 patches/wezterm：清單和 .patch 一一對應，numstat 解析的
   assert.deepEqual(decl.get('0002-procinfo-parent-start-time.patch'), ['procinfo/src/windows.rs'])
   assert.ok(decl.has('0003-mux-server-heartbeat.patch'), '#1897：0003 要列在清單')
   assert.deepEqual(decl.get('0003-mux-server-heartbeat.patch'), ['wezterm-mux-server/src/asn_heartbeat.rs', 'wezterm-mux-server/src/main.rs'])
+  assert.ok(decl.has('0004-mux-server-drop-subscription.patch'), '#2460：0004 要列在清單')
+  assert.deepEqual(decl.get('0004-mux-server-drop-subscription.patch'), ['wezterm-mux-server-impl/src/dispatch.rs'])
   for (const p of onDisk) {
     const r = git(os.tmpdir(), 'apply', '--numstat', path.join(REAL_DIR, p))
     assert.equal(r.status, 0, r.stderr)

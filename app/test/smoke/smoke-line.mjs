@@ -312,7 +312,7 @@ export const lineProbeSource = kind => `(async () => {
     }
     // 樣本是固定的舊日期，所以第一則上方一定有日期膠囊（不是「今天」）；同一天只有一個
     const pill = msgs.querySelector('.l-day');
-    if (!pill || !/^(昨天|[0-9]{4}[/][0-9]{1,2}[/][0-9]{1,2}（.）)$/.test(pill.textContent.trim()) || msgs.querySelectorAll('.l-day').length !== 1) return { ok: false, why: 'LINE 外觀：' + '同一天只有一個日期膠囊：' + (pill && pill.textContent) };
+    if (!pill || !/^(今日|昨日|([0-9]{4}[/])?[0-9]{1,2}[/][0-9]{1,2})$/.test(pill.textContent.trim()) || msgs.querySelectorAll('.l-day').length !== 1) return { ok: false, why: 'LINE 外觀：' + '同一天只有一個日期膠囊：' + (pill && pill.textContent) };
     ${LINE_HSCROLL_GUARD_JS}
     if (mobile) {
       const page = document.querySelector('.m-page'), tabs = document.querySelector('.m-tabs');

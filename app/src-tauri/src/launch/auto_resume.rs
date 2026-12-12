@@ -20,6 +20,11 @@ pub(crate) fn already_live(os: &dyn super::switch::Os, sessions: &[Value], sessi
     !super::live_process::session_holders(os, &os.processes(), sessions, session, None).is_empty()
 }
 
+#[cfg_attr(not(feature = "gui"), allow(dead_code))]
+pub(crate) fn already_live_for(os: &dyn super::switch::Os, sessions: &[Value], session: &str, id: Option<&PartnerId>, partner_alive: &dyn Fn(&PartnerId) -> bool) -> bool {
+    id.is_some_and(partner_alive) || already_live(os, sessions, session)
+}
+
 /// 接回結果，畫面讀（在資料資料夾）
 pub const STATUS_FILE: &str = "auto-resume.json";
 /// 使用者自己結束 ASN 時留的記號（在機器資料夾）：之後才重開機，就不知道視窗還是不是開著，不接回
@@ -261,8 +266,13 @@ pub fn run(entries: Vec<KnownEntry>, deps: &dyn Deps) -> Status {
 }
 
 /// 同一時間只讓一條接回在跑（重開機的 #788 與終端服務中斷各有一條）：後面的等前面的做完，再看到視窗已經開著就不重開，不會開出重複視窗
-#[cfg(feature = "gui")]
+#[cfg_attr(not(feature = "gui"), allow(dead_code))]
 static RESUME_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+#[cfg_attr(not(feature = "gui"), allow(dead_code))]
+pub(crate) fn resume_lock() -> std::sync::MutexGuard<'static, ()> {
+    RESUME_LOCK.lock().unwrap_or_else(|e| e.into_inner())
+}
 
 /// 終端服務中斷時要接回的名單，照夥伴代號挑（#2479）：存檔（known-partners.json）裡這一位的列有對話編號與資料夾就照它接；
 /// 沒有記到（或不是 Claude 視窗）就放一列沒有對話編號的，讓 `run` 把它列進「沒有接回」並寫原因，不無聲略過。
@@ -330,37 +340,37 @@ pub const WHY_RESTART: ResumeWhy = ResumeWhy { cause: "重啟", notice: false };
 
 /// 終端服務中斷之後（`mux_watch` 呼叫）：`resume` 為真就照 #788 的做法把這些夥伴接回；
 /// 為假（十分鐘內又中斷）只把名字與原因寫進結果給畫面，不接回
-#[cfg(feature = "gui")]
-pub fn after_mux_crash(work_dir: &Path, data_dir: &Path, members: &[Member], resume: bool) {
-    after_mux(work_dir, data_dir, members, resume, WHY_CRASH)
+#[cfg(term_host)]
+pub fn after_mux_crash(work_dir: &Path, data_dir: &Path, members: &[Member], resume: bool, log: &dyn Fn(&str)) {
+    after_mux(work_dir, data_dir, members, resume, WHY_CRASH, log)
 }
 
 /// 使用者重啟終端服務之後（工作管理員）：把重啟前的夥伴接回，原因寫「重啟」、不計冷卻
 #[cfg(feature = "gui")]
 pub fn after_mux_restart(work_dir: &Path, data_dir: &Path, members: &[Member]) {
-    after_mux(work_dir, data_dir, members, true, WHY_RESTART)
+    after_mux(work_dir, data_dir, members, true, WHY_RESTART, &*super::mux_watch::ui_log_fn(work_dir))
 }
 
-#[cfg(feature = "gui")]
-fn after_mux(work_dir: &Path, data_dir: &Path, members: &[Member], resume: bool, why: ResumeWhy) {
+#[cfg(term_host)]
+fn after_mux(work_dir: &Path, data_dir: &Path, members: &[Member], resume: bool, why: ResumeWhy, log: &dyn Fn(&str)) {
     let now = crate::heartbeat::now_ms();
     let known = crate::bridge::known::Known::load(&work_dir.join(crate::bridge::known::KNOWN_FILE), now);
     let entries = crash_entries(members, known_entries(&known, data_dir, &claude_projects(), now), &known.archived_ids());
     let pre_skipped = archived_skips(members, &known.archived_ids());
     let deps = RealDeps { data_dir: data_dir.to_path_buf(), work_dir: work_dir.to_path_buf(), sessions: crate::claude_dirs::session_dirs(), launched: Default::default(), cause: why.cause, native: Default::default(), pre_skipped };
-    resume_entries_why(work_dir, entries, resume, why, &deps, || RESUME_LOCK.lock().unwrap_or_else(|e| e.into_inner()));
+    resume_entries_why(work_dir, entries, resume, why, &deps, resume_lock, log);
 }
 
 /// 終端服務中斷的接回（原因與通知照舊）；本體見 [`resume_entries_why`]
-#[cfg(feature = "gui")]
-pub fn resume_entries<G>(work_dir: &Path, entries: Vec<KnownEntry>, resume: bool, deps: &dyn Deps, lock: impl FnOnce() -> G) -> Status {
-    resume_entries_why(work_dir, entries, resume, WHY_CRASH, deps, lock)
+#[cfg(term_host)]
+pub fn resume_entries<G>(work_dir: &Path, entries: Vec<KnownEntry>, resume: bool, deps: &dyn Deps, lock: impl FnOnce() -> G, log: &dyn Fn(&str)) -> Status {
+    resume_entries_why(work_dir, entries, resume, WHY_CRASH, deps, lock, log)
 }
 
 /// `after_mux_crash` 的本體（對外的動作都經 `deps`，測試用假的）：接回、寫紀錄、排「接回結果」通知（`why.notice` 為真才排）。
 /// `lock` 取同一時間只讓一條接回在跑的鎖（回的東西活著期間持鎖）
-#[cfg(feature = "gui")]
-pub fn resume_entries_why<G>(work_dir: &Path, entries: Vec<KnownEntry>, resume: bool, why: ResumeWhy, deps: &dyn Deps, lock: impl FnOnce() -> G) -> Status {
+#[cfg(term_host)]
+pub fn resume_entries_why<G>(work_dir: &Path, entries: Vec<KnownEntry>, resume: bool, why: ResumeWhy, deps: &dyn Deps, lock: impl FnOnce() -> G, log: &dyn Fn(&str)) -> Status {
     let now = deps.now();
     if !resume {
         let failed = entries.iter().map(|e| Failed { name: e.name.clone(), reason: super::mux_watch::COOLDOWN_REASON.to_string() }).collect();
@@ -373,11 +383,11 @@ pub fn resume_entries_why<G>(work_dir: &Path, entries: Vec<KnownEntry>, resume: 
         let _one = lock();
         run(entries, deps)
     };
-    let line = format!("{} info [ASN] mux-resume total={} resumed={} failed={}", crate::quota_core::iso_secs(st.at as i64), st.total, st.resumed.len(), st.failed.len());
+    log(&format!("mux-resume total={} resumed={} failed={}", st.total, st.resumed.len(), st.failed.len()));
     // 沒接回來的原因是技術細節，只進紀錄；通知與畫面只講名字
-    let mut lines = vec![line];
-    lines.extend(st.failed.iter().map(|f| format!("{} info [ASN] mux-resume 沒接回：{}（{}）", crate::quota_core::iso_secs(st.at as i64), f.name, f.reason)));
-    let _ = crate::ui_log::append(work_dir, &lines);
+    for f in &st.failed {
+        log(&format!("mux-resume 沒接回：{}（{}）", f.name, f.reason));
+    }
     // 接回做完了：斷了幾位、接回幾位、誰沒接回，排一則通知（只有「真的接回過」的那一次；十分鐘內第二次本來就只通知）
     let failed: Vec<String> = st.failed.iter().map(|f| f.name.clone()).collect();
     if why.notice {
@@ -518,7 +528,7 @@ pub fn probe_window(pid: u32) -> (bool, Vec<String>) {
     (opened, perm)
 }
 
-#[cfg(feature = "gui")]
+#[cfg(term_host)]
 struct RealDeps {
     data_dir: std::path::PathBuf,
     /// 橋工作資料夾：開機接回與開窗前的同名檢查，在名單顯示開關打開後要讀 known-partners.json 算活視窗的 ASN 用的名字（關著不讀）
@@ -579,7 +589,7 @@ pub(crate) fn release_for(e: &KnownEntry) {
     super::opening::release(&e.facts.session, super::opening::Opener::of(e.id.as_ref()));
 }
 
-#[cfg(feature = "gui")]
+#[cfg(term_host)]
 impl Deps for RealDeps {
     fn now(&self) -> u64 {
         crate::heartbeat::now_ms()
@@ -600,9 +610,9 @@ impl Deps for RealDeps {
         }
     }
     fn live(&self, e: &KnownEntry) -> bool {
-        // 只看對話編號（session 記錄＋命令列帶 --resume 的程序，手開、被改過名字的視窗也算）；
+        // 先看夥伴代號（終端對照表這位還有活窗格），再看對話編號（session 記錄＋命令列帶 --resume 的程序，手開、被改過名字的視窗也算）；
         // 同名但是另一段對話的視窗不算：名字被占用由 start_resumed_window 開窗前的撞名檢查擋下
-        already_live(&super::switch::RealOs, &super::console::read_sessions(&self.sessions), &e.facts.session)
+        already_live_for(&super::switch::RealOs, &super::console::read_sessions(&self.sessions), &e.facts.session, e.id.as_ref(), &|id| super::term::global().is_some_and(|t| t.partner_alive(id)))
     }
     fn unclaim(&self, e: &KnownEntry) {
         release_for(e);
@@ -656,7 +666,7 @@ pub(crate) fn known_entries(known: &crate::bridge::known::Known, data_dir: &Path
     crate::bridge::handover_next::apply(data_dir, projects, known.entries(), now)
 }
 
-#[cfg(feature = "gui")]
+#[cfg(term_host)]
 fn claude_projects() -> crate::claude_dirs::Dirs {
     crate::claude_dirs::project_dirs()
 }
@@ -681,7 +691,7 @@ pub fn start(work_dir: &Path, data_dir: &Path) {
     let spawned = std::thread::Builder::new().name("asn-auto-resume".into()).spawn(move || {
         deps.sleep(START_DELAY_MS);
         let st = {
-            let _one = RESUME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+            let _one = resume_lock();
             run(entries, &deps)
         };
         let line = format!("{} info [ASN] auto-resume total={} resumed={} failed={}", crate::quota_core::iso_secs(st.at as i64), st.total, st.resumed.len(), st.failed.len());
@@ -696,3 +706,9 @@ pub fn start(work_dir: &Path, data_dir: &Path) {
 mod tests;
 #[cfg(test)]
 mod key_tests;
+#[cfg(test)]
+mod dup_tests;
+#[cfg(test)]
+mod log_tests;
+#[cfg(test)]
+mod partner_live_tests;

@@ -240,19 +240,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
         Some(url) => {
             let (rl2, w2) = (relay(&id, &me.name), wake.clone());
             Some(tokio::spawn(async move {
-                let mut wait = 2000u64;
-                let topic = loop {
-                    match rl2.api("whoami", None).await {
-                        Ok(v) => match v.get("bell_topic").and_then(Value::as_str) {
-                            Some(t) => break t.to_string(),
-                            None => tokio::time::sleep(Duration::from_secs(10)).await,
-                        },
-                        Err(_) => {
-                            tokio::time::sleep(Duration::from_millis(wait)).await;
-                            wait = (wait * 2).min(30_000);
-                        }
-                    }
-                };
+                let topic = crate::bell::await_topic(|| rl2.api("whoami", None), |_| {}).await;
                 crate::bell::run(url, topic, move |ring| if crate::bell::wakes_mail(ring) { w2.notify_one() }).await;
             }))
         }

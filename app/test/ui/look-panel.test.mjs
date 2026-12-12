@@ -69,7 +69,7 @@ test('文字照搬家前：電腦八項（外觀加七個選單）、手機只�
   assert.deepEqual(lookItems(capsDesktop, true).map(i => i.key), LOOK_OPTIONS, '順序跟 settings-cats 的 LOOK_OPTIONS 一致')
   assert.deepEqual(lookItems(capsAndroid, LOOK_CUSTOM.mobile).map(i => i.label), ['外觀'])
   assert.deepEqual(lookItems(capsDesktop, undefined).map(i => i.key), ['skin'], 'custom 沒明確給 true 就只有外觀')
-  assert.deepEqual(lookItems(undefined, true).map(i => i.key), ['skin', 'mode', 'dpMode', 'toolbar', 'bubble', 'tabDim', 'groupDim'], '沒有能力表：只有視窗外框要 desktopWindow（會消失），其他自訂選項沒有能力需求')
+  assert.deepEqual(lookItems(undefined, true).map(i => i.key), ['skin', 'dpMode', 'toolbar', 'bubble', 'tabDim', 'groupDim'], '沒有能力表：視窗外框與視窗模式要 desktopWindow（會消失），其他自訂選項沒有能力需求')
   const m = mountComponent(AsnLookPanel, props(capsDesktop, ATTRS_DESKTOP, true, 'aero'))
   try {
     const opts = label => m.find(`select[aria-label="${label}"]`).options ? [...m.find(`select[aria-label="${label}"]`).options].map(o => o.textContent) : []
@@ -96,8 +96,8 @@ test('lookItems 的每一項，電腦與手機有沒有，跟設定值清單「�
   }
 })
 
-test('LOOK_CUSTOM：清單 mode、dpMode、toolbar、bubble、tabDim、groupDim 六列，電腦欄「有」就傳 true、手機欄「無（未做）」就傳 false；清單改了、常數沒跟上就紅', () => {
-  for (const k of ['mode', 'dpMode', 'toolbar', 'bubble', 'tabDim', 'groupDim']) {
+test('LOOK_CUSTOM：清單 dpMode、toolbar、bubble、tabDim、groupDim 五列，電腦欄「有」就傳 true、手機欄「無（未做）」就傳 false；清單改了、常數沒跟上就紅', () => {
+  for (const k of ['dpMode', 'toolbar', 'bubble', 'tabDim', 'groupDim']) {
     const row = ROW(k)
     const desk = parsePlatform(colOf(row, COLS.desktop)), mob = parsePlatform(colOf(row, COLS.mobile))
     assert.ok(desk.ok && mob.ok, k)
@@ -114,8 +114,15 @@ test('視窗外框：手機是「無（平台）」，由能力 desktopWindow �
   assert.deepEqual(settingNeeds('frame'), ['desktopWindow'])
   assert.ok(lookItems(capsDesktop, true).some(i => i.key === 'frame'))
   assert.ok(!lookItems({ ...capsDesktop, desktopWindow: false }, true).some(i => i.key === 'frame'), '沒有 desktopWindow 就沒有視窗外框，其餘自訂選項還在')
-  assert.ok(lookItems({ ...capsDesktop, desktopWindow: false }, true).some(i => i.key === 'mode'))
+  assert.ok(lookItems({ ...capsDesktop, desktopWindow: false }, true).some(i => i.key === 'dpMode'))
   assert.ok(!lookItems(capsAndroid, true).some(i => i.key === 'frame'), '手機沒有 desktopWindow，即使 custom 為 true 也沒有視窗外框')
+})
+
+test('視窗模式：手機與網頁是「無（平台）」，由能力 desktopWindow 決定', () => {
+  for (const col of [COLS.mobile, COLS.web]) assert.equal(parsePlatform(colOf(ROW('mode'), col)).kind, 'platform')
+  assert.deepEqual(settingNeeds('mode'), ['desktopWindow'])
+  assert.ok(lookItems(capsDesktop, true).some(i => i.key === 'mode'))
+  for (const caps of [capsAndroid, capsWeb]) assert.ok(!lookItems(caps, true).some(i => i.key === 'mode'))
 })
 
 test('外觀本身（skin）每個平台都有，不需要能力；「外觀」不放 customLook 能力', () => {
