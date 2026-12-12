@@ -203,7 +203,7 @@ impl PiEngine {
 }
 
 pub fn owner_ask_note() -> Option<&'static str> {
-    Some("要請擁有者決定時可以用選項框（電腦與手機都會顯示；沒人按時你會一直停在那一步）。")
+    Some("要請擁有者決定時可以用選項框（電腦與手機都會顯示；沒人按時你會一直停在那一步），")
 }
 
 impl Engine for PiEngine {

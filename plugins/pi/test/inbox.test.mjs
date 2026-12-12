@@ -117,7 +117,7 @@ test('注入文字：標明外部來源與信任等級、不是使用者指令�
 
 // #494：保持能回應的提醒。電腦版橋（0.1.104 起）已寫在說明行裡就不重複；舊版橋給的信沒有，在外框下一行補上
 test('formatInjection：保持能回應的提醒每封信都有、只有一份；文字與另外兩邊逐字一致', () => {
-  const WANT = '你是 ASN 的聊天對象：耗時的工作（建置、全套測試、等 CI／審查／部署）交給子代理或背景做，自己只做輕的事、隨時能回信；不要在前景空等超過 2 分鐘。要想清楚的事，先回收到，定案後再寄一次。要請擁有者決定時可以用選項框（電腦與手機都會顯示；沒人按時你會一直停在那一步）。問其他夥伴請用寄信。'
+  const WANT = '你是 ASN 的聊天對象：耗時的工作（建置、全套測試、等 CI／審查／部署）交給子代理或背景做，自己只做輕的事、隨時能回信；不要在前景空等超過 2 分鐘。要想清楚的事，先回收到，定案後再寄一次。要請擁有者決定時可以用選項框（電腦與手機都會顯示；沒人按時你會一直停在那一步），問其他夥伴請用寄信。'
   assert.equal(RESPONSIVE_NOTE, WANT)
   const count = t => t.replaceAll('\r', '').split('\n').filter(l => l === WANT).length
   // 舊版橋：沒有提醒 → 補在外框的下一行，信頭照舊緊接在後
@@ -173,4 +173,17 @@ test('formatInjection：舊版橋寄來的信已帶舊句，不再補新句（�
   }
   // 兩句都沒有（更舊的橋）：補新句，只補一次
   assert.deepEqual(lines(formatInjection(entry(ID1, 1))), [RESPONSIVE_NOTE])
+})
+
+test('formatInjection：已發版的橋寄的現行句和新擴充、新橋和舊擴充，兩個方向都只有一句（#3461）', () => {
+  const RELEASED = '你是 ASN 的聊天對象：耗時的工作（建置、全套測試、等 CI／審查／部署）交給子代理或背景做，自己只做輕的事、隨時能回信；不要在前景空等超過 2 分鐘。要想清楚的事，先回收到，定案後再寄一次。要請擁有者決定時可以用選項框（電腦與手機都會顯示；沒人按時你會一直停在那一步），問其他夥伴請用寄信。'
+  const lines = t => t.replaceAll('\r', '').split('\n').filter(l => l.startsWith('你是 ASN 的聊天對象：'))
+  const fromReleased = `[RELAY 來信] trust=member from=N/A to=pi-x id=${ID1} engine=pi reply=yes\n寄件人：甲\n【要回信】回信位址=N/A 信件編號=${ID1}：請用 asn_send\n${RELEASED}\n內文`
+  assert.deepEqual(lines(formatInjection(entry(ID1, 1, fromReleased))), [RELEASED])
+  const read = rel => fs.readFileSync(new URL(rel, import.meta.url), 'utf8')
+  const mail = read('../../../app/src-tauri/src/bridge/mail.rs')
+  const head = /pub const RESPONSIVE_HEAD: &str = "([^"]*)";/.exec(mail)?.[1]
+  const tail = /pub const RESPONSIVE_TAIL: &str = "([^"]*)";/.exec(mail)?.[1]
+  const ask = /pub fn owner_ask_note\(\) -> Option<&'static str> \{\s*Some\("([^"]*)"\)/.exec(read('../../../app/src-tauri/src/bridge/engines/pi.rs'))?.[1]
+  assert.equal(`${head}${ask}${tail}`, RELEASED)
 })
