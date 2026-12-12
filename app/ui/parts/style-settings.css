@@ -110,7 +110,6 @@
 .dv-rename{display:flex;flex-direction:column;gap:8px;max-width:420px}
 .dv-rename input{width:100%;flex:none}
 .dv-confirm{margin:0;flex:1 0 100%;color:var(--fg)}
-.dv-danger{color:#b3261e}
 .dv-replace{display:flex;flex-direction:column;gap:var(--sp-2);padding:var(--sp-3);border:1px solid var(--line);border-radius:6px;background:var(--panel)}
 .dv-replace-h{margin:0;font-size:1em}
 .dv-replace-p,.dv-replace-fine,.dv-replace-note,.dv-replace-err{margin:0}
