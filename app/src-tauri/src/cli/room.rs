@@ -9,7 +9,7 @@ use super::caller::{backend, find_caller, http_status, identity, relay};
 use super::env::Env;
 use super::{Fail, Io, R};
 use crate::bridge::attach::{normalize, notes_for};
-use crate::bridge::rooms::group_label;
+use crate::bridge::rooms::{group_key, group_label};
 use crate::relay::encode_component;
 use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
@@ -136,8 +136,8 @@ pub(crate) fn pick_room<'a>(rooms: &[&'a Value], want: &str) -> Result<Option<&'
     }
     let mut hits = titled(rooms, |n| n == want);
     if hits.is_empty() {
-        let loose = group_label(want).to_lowercase();
-        hits = titled(rooms, |n| !loose.is_empty() && group_label(n).to_lowercase() == loose);
+        let loose = group_key(want).to_lowercase();
+        hits = titled(rooms, |n| !loose.is_empty() && group_key(n).to_lowercase() == loose);
     }
     if hits.len() > 1 {
         let ids: Vec<&str> = hits.iter().filter_map(|r| r.get("id").and_then(Value::as_str)).collect();

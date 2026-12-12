@@ -138,7 +138,7 @@ export default {
     { op: 'match', pat: /全部標為已讀/, why: '守門：大分頁有「通知」（最後一格，和手機一樣，#1429）；名單不再放通知組；通知內容用 {{ }} 不用 v-html', from: 'notice-desktop.test.mjs:116' },
     { op: 'match', pat: /'返回通知' : '返回名單'/, why: '守門：大分頁有「通知」（最後一格，和手機一樣，#1429）；名單不再放通知組；通知內容用 {{ }} 不用 v-html', from: 'notice-desktop.test.mjs:117', msg: '窄視窗的返回鈕在通知內容時寫「通知」' },
     { op: 'match', pat: /<li v-if="!chatTabMenuPanel"><button type="button" role="menuitem" @click="menuTogglePin">/, why: '「通知」分頁不能固定：右鍵選單不給「固定分頁」，就算叫到也不動', from: 'notice-desktop.test.mjs:140', msg: '選單的固定分頁項目由 chatTabMenuPanel 決定' },
-    { op: 'match', pat: /<partner-op-strip /, why: '#1800 電腦版：非詳情的操作送出後對話框收起（發 run 事件），進度由提示列顯示；不再有進度版面', from: 'op-progress-inline-1800.test.mjs:127', lf: true },
+    { op: 'notMatch', pat: /<partner-op-strip /, why: '#2425 P9 後半：名單頁不放操作進度條，進度走對話底部那一條與結果提示', from: 'op-strip-one-line-2425.test.mjs', lf: true },
     { op: 'match', pat: /@run="onOpRun"/, why: '#1800 電腦版：非詳情的操作送出後對話框收起（發 run 事件），進度由提示列顯示；不再有進度版面', from: 'op-progress-inline-1800.test.mjs:127', lf: true },
     { op: 'notMatch', pat: /<partner-op-strip [^>]*@launch-new/, why: '#1800 電腦功能列：狀態列不再有開新夥伴的接線；對話框（partner-op-dialog）的開新夥伴仍一路接到清單頁', from: 'op-progress-inline-1800.test.mjs:227', lf: true },
     { op: 'match', pat: /<action-bar [^>]*@launch-new="launchNewFromOp"/, why: '#1800 電腦功能列：狀態列不再有開新夥伴的接線；對話框（partner-op-dialog）的開新夥伴仍一路接到清單頁', from: 'op-progress-inline-1800.test.mjs:231', lf: true },
