@@ -7,8 +7,7 @@
    "app/src-tauri/src/cli/recv.rs": 1
   },
   "R2": {
-   "app/src-tauri/src/bridge/engines/acp.rs": 1,
-   "app/src-tauri/src/bridge/engines/acp_admin.rs": 3,
+   "app/src-tauri/src/bridge/engines/acp_admin.rs": 1,
    "app/src-tauri/src/bridge/engines/acp_approvals.rs": 1,
    "app/src-tauri/src/bridge/engines/acp_worker/fail_notice.rs": 1,
    "app/src-tauri/src/bridge/engines/aegis.rs": 2,

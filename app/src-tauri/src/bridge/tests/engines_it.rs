@@ -1915,7 +1915,7 @@ async fn _2479_c2_舊筆不上名單不做夥伴同步_寄給它的信走一般�
     old.as_object_mut().unwrap().remove("worker_id");
     let mut h = eh(Some(json!([worker("Gemini", "acp", json!({})), old])), &[], "acp", &[]).await;
     let before = std::fs::read_to_string(h.work.path().join("agents.json")).unwrap();
-    assert_eq!(h.set.keyless(), engines::KeylessList { removable: vec![], config: vec!["舊的".to_string()] }, "前提：認得出這一筆");
+    assert_eq!(h.set.keyless(), engines::KeylessList { removable: vec![], config: vec!["舊的".to_string()], same_name: vec![] }, "前提：認得出這一筆");
     h.put_pull(to_agent(1, "Gemini", "你好")).await;
     h.wait("回覆", |h| h.fr.sent().len() == 1 && h.fr.acked() == vec![uid(1)]).await;
     roster_now(&mut h).await;
