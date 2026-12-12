@@ -211,12 +211,12 @@ if (screen.value === 'main') {
   const saved = (await meStore.load()) ?? {}
   Object.assign(me, { psm: '', status: 'online', ...saved.me, nick: info.window_name })
   Object.assign(devPrefs, deviceFieldsFromSaved(saved))
-  const devSync = createDeviceSync({ prefs: devPrefs, api: { get: authApi.getDevicePrefs, set: authApi.setDevicePrefs }, canSync: async () => (await authApi.status().catch(() => null))?.signed_in === true })
+  const devSync = createDeviceSync({ prefs: devPrefs, api: { get: authApi.getDevicePrefs, set: authApi.setDevicePrefs }, canSync: async () => (await authApi.status().catch(() => null))?.signed_in === true, shown: async () => pageScreen.visible(), onVisible: pageScreen.onVisibility })
   watch(devPrefs, () => devSync.noteLocal(), { deep: true })
   devSync.start()
   Object.assign(prefs, normalizePrefs(saved.mobilePrefs))
   // 對話釘選同步到帳號層（lib/chat/pins-sync.mjs）：有登入才同步，後台 rev 是遞增版本號（寫入要＝現有＋1），衝突時在這裡合併重送；沒登入就只存本機
-  const pinsSync = createPinsSync({ getPins: () => prefs.chatPins, setPins: s => { prefs.chatPins = s }, api: { get: authApi.getChatPins, set: authApi.setChatPins }, canSync: async () => (await authApi.status().catch(() => null))?.signed_in === true })
+  const pinsSync = createPinsSync({ getPins: () => prefs.chatPins, setPins: s => { prefs.chatPins = s }, api: { get: authApi.getChatPins, set: authApi.setChatPins }, canSync: async () => (await authApi.status().catch(() => null))?.signed_in === true, shown: async () => pageScreen.visible(), onVisible: pageScreen.onVisibility })
   watch(() => prefs.chatPins, () => pinsSync.noteLocal(), { deep: true })
   pinsSync.start()
   watch(() => prefs.skin, v => applySkin(v), { immediate: true })   // 外觀（lib/settings/skin.mjs）：選了馬上換
