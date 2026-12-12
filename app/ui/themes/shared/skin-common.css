@@ -44,6 +44,7 @@
 :root[data-skin="modern"] .msg .m-body.tone-them,:root[data-skin="line"] .msg .m-body.tone-them,:root[data-skin="modern"] .msg .m-body.tone-me,:root[data-skin="line"] .msg .m-body.tone-me,:root[data-skin="modern"] .msg .m-body.tone-same,:root[data-skin="line"] .msg .m-body.tone-same{padding:11px 16px;border-color:transparent;border-radius:18px}
 :root[data-skin="modern"] .sys,:root[data-skin="line"] .sys{color:var(--muted)}
 :root[data-skin="modern"] .m-tabs,:root[data-skin="line"] .m-tabs{background:var(--panel);border-bottom:1px solid var(--line)}
+:root[data-skin="modern"] .win:has(> .shell.narrow-frame) > .titlebar{top:40px}
 :root[data-skin="modern"] .m-tabs,:root[data-skin="line"] .m-tabs{height:40px}
 :root[data-skin="modern"] .m-tabs button,:root[data-skin="line"] .m-tabs button{z-index:3;height:40px;background:transparent;color:var(--muted)}
 :root[data-skin="modern"] .m-tabs button.on,:root[data-skin="line"] .m-tabs button.on{background:transparent;color:var(--accent)}

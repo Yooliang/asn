@@ -10,8 +10,12 @@ const SCREENS = [
   { ...phone, key: 'm-390-chat', state: { mbar: 'offline', chatMsgs: true }, ready: '#app.m .m-chat .chatpane' },
   { ...phone, key: 'm-390-notice', state: { mnotice: 'tab' }, ready: '#app.m .m-notice .msg' },
   { ...phone, key: 'm-390-settings', state: { mtab: 'me' }, ready: '#app.m .m-pager .m-search' },
-  { ...desk, key: 'list-390-roster', state: { munread: true }, ready: '#app.win .buddy' },
-  { ...desk, key: 'list-390-notice', state: { dnotice: 'merged' }, ready: '#app.win .top-tabs .ttab-notice', probe: { width390: 'notice' } },
+  { ...desk, key: 'list-390-roster', state: { munread: true }, ready: '#app.win .buddy', probe: { width390: 'roster' } },
+  { ...desk, key: 'list-390-chat', state: { partnerTab: true }, ready: '#app.win .chat-area .compose-main', probe: { width390: 'chat' } },
+  { ...desk, key: 'list-390-settings', state: { munread: true }, ready: '#app.win .buddy', probe: { width390: 'settings' } },
+  { ...desk, key: 'list-390-inner', state: { munread: true }, ready: '#app.win .buddy', probe: { width390: 'inner' } },
+  { ...desk, key: 'list-390-notice', state: { dnotice: 'merged' }, ready: '#app.win .m-tabs button[data-tab="notice"]', probe: { width390: 'notice' } },
+  { ...desk, key: 'list-390-plus', state: { munread: true }, ready: '#app.win .buddy', probe: { width390: 'plus' } },
 ]
 
 const scenarios = SCREENS.flatMap(({ key, state, ...screen }) => SKIN_PAIRS.map(([skin, label]) => ({
@@ -21,17 +25,75 @@ const scenarios = SCREENS.flatMap(({ key, state, ...screen }) => SKIN_PAIRS.map(
   shot: `${key}-${label}.png`,
 })))
 
-const openNoticeSource = () => `(async () => {
+const source = probe => `(async () => {
   ${SLEEP_JS}
-  document.querySelector('.top-tabs .ttab-notice').click();
-  const bubbles = () => document.querySelectorAll('.shell > .list-pane .content .m-chat .msg .m-body').length;
-  for (let i = 0; i < 40 && bubbles() < 4; i++) await sleep(100);
-  return bubbles() >= 4 ? { ok: true, why: '' } : { ok: false, why: '窄視窗按「通知」後沒有看到通知頁的氣泡，實際 ' + bubbles() + ' 則' };
+  const kind = ${JSON.stringify(probe?.width390 ?? '')};
+  const q = s => document.querySelector(s);
+  const shown = el => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
+  const until = async (f, n = 50) => { for (let i = 0; i < n; i++) { if (f()) return true; await sleep(100) } return !!f() };
+  const skin = document.documentElement.getAttribute('data-skin') || '';
+  const tabs = () => [...document.querySelectorAll('.list-pane .m-tabs button[data-tab]')];
+  const tabOf = k => tabs().find(b => b.getAttribute('data-tab') === k);
+  const labels = () => tabs().map(b => b.querySelector('span')?.textContent.trim());
+  const px = () => { const a = q('#app'); const v = a && a.__vue_app__; const c = v && v._container && v._container._vnode && v._container._vnode.component; return c && c.proxy };
+  if (kind === 'settings' || kind === 'inner') {
+    tabOf('me')?.click();
+    if (!await until(() => shown(q('.nf-home')))) return { ok: false, why: '窄版點「設定」後沒有看到設定首頁' };
+  }
+  if (kind === 'inner') {
+    const api = px();
+    if (!api?.narrowFourth?.open({ kind: 'setting', cat: 'me' })) return { ok: false, why: '窄版內頁開不起來' };
+    if (!await until(() => shown(q('.nf-host .m-head')))) return { ok: false, why: '窄版內頁沒有手機頁頭' };
+  }
+  if (kind === 'notice') {
+    tabOf('notice')?.click();
+    const bubbles = () => document.querySelectorAll('.shell > .list-pane .content .m-chat .msg .m-body').length;
+    if (!await until(() => bubbles() >= 4, 40)) return { ok: false, why: '窄視窗按「通知」後沒有看到通知頁的氣泡，實際 ' + bubbles() + ' 則' };
+  }
+  if (kind === 'plus') {
+    q('.list-pane .m-head .m-plus-wrap > button')?.click();
+    if (!await until(() => shown(q('.m-plus-menu')))) return { ok: false, why: '窄版夥伴頁右上角「＋」選單沒有打開' };
+    const items = [...document.querySelectorAll('.m-plus-menu button')].map(b => b.textContent.trim());
+    if (items.join('|') !== '建立群組|加入群組／貼邀請碼|開新夥伴') return { ok: false, why: '「＋」選單三項不對：' + items.join('|') };
+  }
+  if (tabs().length !== 4) return { ok: false, why: '窄版手機分頁列應有 4 格，實際 ' + tabs().length };
+  const want = kind === 'inner' ? null : '夥伴|對話|設定|通知';
+  if (want && labels().join('|') !== want) return { ok: false, why: '窄版分頁字或順序不對：' + labels().join('|') };
+  if (kind === 'inner' && (labels()[3] === '通知' || !labels()[3])) return { ok: false, why: '內頁開著時第四格應換成內頁標題，實際「' + labels()[3] + '」' };
+  if (shown(q('.list-pane > .me')) || shown(q('.list-pane > .top-tabs'))) return { ok: false, why: '窄版還看得到電腦的「我」區塊或上方分頁列' };
+  if (shown(q('.titlebar .t-text'))) return { ok: false, why: '窄版還看得到電腦自畫標題列的標題' };
+  const bar = q('.titlebar .t-btns');
+  if (!shown(bar) || bar.getBoundingClientRect().right < window.innerWidth - 20) return { ok: false, why: '窄版視窗鈕不在右上角' };
+  const tabsEl = q('.list-pane .m-tabs');
+  if (kind === 'chat' && skin === 'line') {
+    if (shown(tabsEl)) return { ok: false, why: 'LINE 窄版對話頁應藏起分頁列，照手機' };
+  } else if (!shown(tabsEl)) return { ok: false, why: '窄版看不到手機分頁列' };
+  else if (skin === 'line' && kind !== 'chat') {
+    if (tabsEl.getBoundingClientRect().bottom < window.innerHeight - 4) return { ok: false, why: 'LINE 窄版分頁列不在底部，實際 bottom ' + Math.round(tabsEl.getBoundingClientRect().bottom) + '／視窗高 ' + window.innerHeight };
+    if (tabsEl.getBoundingClientRect().height < 50) return { ok: false, why: 'LINE 窄版分頁列不是底部有字的高度' };
+  } else if (tabsEl.getBoundingClientRect().top > 2) return { ok: false, why: '窄版分頁列不在最上面，實際 top ' + Math.round(tabsEl.getBoundingClientRect().top) };
+  const head = kind === 'chat' ? q('.chat-area .m-head') : kind === 'inner' ? q('.nf-host .m-head') : kind === 'notice' ? q('.content .m-head') : q('.list-pane > .m-head');
+  if (!shown(head)) return { ok: false, why: '窄版這一頁沒有手機頁頭' };
+  const hr = head.getBoundingClientRect(), br = bar.getBoundingClientRect();
+  if (br.top < hr.top - 2 || br.bottom > hr.bottom + 2) return { ok: false, why: '視窗鈕沒有跟頁頭同列：鈕 ' + Math.round(br.top) + '-' + Math.round(br.bottom) + '，頁頭 ' + Math.round(hr.top) + '-' + Math.round(hr.bottom) };
+  if (kind === 'roster' || kind === 'plus') {
+    const plus = q('.list-pane > .m-head .m-plus-wrap > button');
+    if (!shown(plus) || plus.getBoundingClientRect().right > br.left + 2) return { ok: false, why: '「＋」不在夥伴頁頁頭右側、視窗鈕左邊' };
+  }
+  if (kind === 'settings' && head.querySelector('.m-title')?.textContent.trim() !== '設定') return { ok: false, why: '設定首頁頁頭標題不對' };
+  if (kind === 'inner' && !shown(head.querySelector('button[aria-label="返回"]'))) return { ok: false, why: '內頁頁頭沒有返回鈕' };
+  return { ok: true, why: '' };
 })()`
+
+const table = (scenario, base) => {
+  if (!['roster', 'settings', 'inner', 'plus'].includes(scenario.probe?.width390)) return undefined
+  return { store_load: { ...base.store_load, values: { ...base.store_load.values, me: JSON.stringify({ winMode: 'merged' }) } } }
+}
 
 export default {
   key: 'width390',
-  kind: '390 寬通知頁',
-  source: openNoticeSource,
+  kind: '390 寬窄版手機框',
+  source,
   scenarios,
+  table,
 }

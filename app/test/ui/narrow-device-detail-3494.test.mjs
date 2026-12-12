@@ -156,7 +156,7 @@ test('#3494 名單頁把窄版設備詳情接到手機同一套：版本與更�
   const voice = read('pages/list/use-devices-voice.mjs')
   assert.match(voice, /const fourthHead = computed\(\(\) => narrowPageHead\(narrowFourthSt\.fourth\?\.page, \{ devices: deviceTree\.value, hiddenTag: DEVICE_TEXT\.hiddenTag \}\)\)/, '看某一台時，標頭要帶設備清單與「已隱藏」的字')
   assert.match(js, /narrowFourth, fourthHead,/, '標頭要交給範本')
-  assert.match(html, /<asn-page-head v-if="fourthHead" :head="fourthHead"><\/asn-page-head>/, '返回鈕旁畫設備名與狀態標籤，跟手機標題列同一個元件')
+  assert.match(html, /<asn-phone-head v-if="fourthHead" chat back @back="fourthBack"><asn-page-head :head="fourthHead"><\/asn-page-head><\/asn-phone-head>/, '返回鈕旁畫設備名與狀態標籤，跟手機標題列同一個元件')
   assert.match(js, /app\.component\('asn-page-head', AsnPageHead\)/, '名單頁要註冊頁頭元件')
   assert.match(read('pages/m/m.html'), /<asn-page-head :head="acctHead"><\/asn-page-head>/, '手機標題列也走同一個元件')
   assert.match(read('pages/m/m.js'), /app\.component\('asn-page-head', AsnPageHead\)/, '手機頁要註冊頁頭元件')

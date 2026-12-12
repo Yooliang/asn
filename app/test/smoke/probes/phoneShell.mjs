@@ -60,10 +60,10 @@ export const phoneShellProbeSource = () => `(async () => {
   row().click();
   if (!await until(() => only() === 'chat')) return { ok: false, why: '點夥伴後沒有切到對話欄：' + shell().className };
   if (!await goList()) return { ok: false, why: '從對話頁按返回後沒有回名單' };
-  const plus = () => [...document.querySelectorAll('.search-plus, .plus-btn')].find(shown);
+  const plus = () => [...document.querySelectorAll('.list-pane > .m-head .m-plus-wrap > button')].find(shown);
   if (!await until(() => !!plus())) return { ok: false, why: '名單沒有新增鈕' };
   plus().click();
-  const add = () => [...document.querySelectorAll('.launch-picker [role="menuitem"]')].find(b => b.textContent.includes('新增夥伴'));
+  const add = () => [...document.querySelectorAll('.m-plus-menu [role="menuitem"]')].find(b => b.textContent.includes('開新夥伴'));
   if (!await until(() => !!add())) return { ok: false, why: '新增鈕沒有開出選單' };
   add().click();
   const devices = () => [...document.querySelectorAll('.partner-dlg .pdevice')];
@@ -75,10 +75,10 @@ export const phoneShellProbeSource = () => `(async () => {
   if (!cancel()) return { ok: false, why: '開新夥伴對話框沒有取消鈕' };
   cancel().click();
   if (!await until(() => !shown(document.querySelector('.partner-dlg')))) return { ok: false, why: '開新夥伴對話框關不掉' };
-  const tab = key => document.querySelector('.top-tabs .ttab-' + key);
+  const tab = key => document.querySelector('.list-pane .m-tabs button[data-tab="' + (({ partners: 'list', settings: 'me' })[key] || key) + '"]');
   if (!await until(() => !!tab('settings'))) return { ok: false, why: '沒有設定分頁' };
   const rows = () => [...document.querySelectorAll('.m-set-list .m-row-btn')].filter(shown);
-  const nfBack = () => document.querySelector('.nf-host .nf-back');
+  const nfBack = () => document.querySelector('.nf-host .m-head button[aria-label="返回"]');
   tab('settings').click();
   if (!await until(() => rows().length > 0)) return { ok: false, why: '設定首頁沒有任何一類' };
   const count = rows().length;
