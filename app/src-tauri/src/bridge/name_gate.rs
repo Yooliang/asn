@@ -354,9 +354,8 @@ mod tests {
         let in_use = fn_body("cli/caller.rs", "fn name_in_use_by_live_window(");
         assert!(in_use.contains("same_name("), "「同名」只有 same_name 一份判斷");
         assert!(!in_use.contains("== name"), "不准自己拿 == 比名字");
-        // 名字對照檔那一套已拿掉：額度的鍵優先用夥伴代號，認不到代號才退回視窗名
+        // 名字對照檔那一套已拿掉
         assert!(counts(&["name_files"]).is_empty(), "名字對照檔已由目錄快照檔取代，不該還有人引用 name_files");
-        assert!(fn_body("cli/caller.rs", "pub fn rate_key(").contains("RateKey::Partner("), "額度優先用夥伴代號");
         // 橋寫快照檔只有一個入口
         assert_eq!(counts(&["directory_snapshot::sync("]), expect(&[("bridge/core/names.rs", 1)]), "快照檔的寫入口只准 core/names.rs 經 directory_snapshot::sync");
         assert!(fn_body("bridge/directory_snapshot.rs", "pub fn sync(").contains("FILE_OPTS"), "快照檔要用只有本人可讀寫的寫法");

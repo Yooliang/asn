@@ -103,7 +103,6 @@ pub static FLAGS: &[Flag] = &[
     prod("ASN_CLAUDE_HOME", old!("ASN_CLAUDE_HOME"), "真實家目錄", "Claude 帳號讀哪個家目錄（也當測試隔離）", &["vendors/claude/claude_accounts/store.rs"], LOGIC),
     prod("ASN_GROK_HOME", old!("ASN_GROK_HOME"), "真實家目錄", "Grok 帳號讀哪個家目錄（也當測試隔離）", &["vendors/grok/grok_accounts.rs"], LOGIC),
     prod("ASN_LAUNCHER_FILE", old!("LAUNCHER_FILE"), "~/.asn/launcher.json", "啟動設定檔位置（測試隔離也用）", &["launch/config.rs", "util/test_guard.rs"], LOGIC),
-    prod("ASN_SEND_PER_HOUR", old!("SEND_PER_HOUR"), "30", "每小時寄信上限", &["cli/env.rs"], NEEDS_APP),
     prod("ASN_RECV_POLL_MS", old!("RECV_POLL_MS"), "120000", "收信輪詢（毫秒）", &["cli/env.rs"], NEEDS_APP),
     prod("ASN_RECV_HEARTBEAT_MS", old!("RECV_HEARTBEAT_MS"), "30000", "收信心跳（毫秒）", &["mailroom/heartbeat.rs"], Pin::Value("30000")),
     prod("ASN_RECV_STALE_MS", old!("RECV_STALE_MS"), "90000", "心跳過期（毫秒）", &["mailroom/heartbeat.rs"], Pin::Value("90000")),
