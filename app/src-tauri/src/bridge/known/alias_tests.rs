@@ -140,3 +140,81 @@ fn _2622_比名字只用出口的同名判斷_不自己寫等號() {
         assert!(!prod.contains(bad), "別列的名字不准自己寫等號比對：{bad}");
     }
 }
+
+fn dup_file(dir: &std::path::Path, rows: &[(&str, &str, &str, u64)]) -> std::path::PathBuf {
+    let f = dir.join("known.json");
+    let mut partners = serde_json::Map::new();
+    for (tag, name, alias, seen) in rows {
+        partners.insert(test_id(tag).to_string(), serde_json::json!({"name": name, "alias": alias, "engine": "claude", "seen": seen}));
+    }
+    std::fs::write(&f, serde_json::json!({"version": VERSION, "partners": partners}).to_string()).unwrap();
+    f
+}
+
+#[test]
+fn _2622_讀存檔時兩位的轉換名重複_只留最近那位的_另一位清掉重分() {
+    let d = tempfile::tempdir().unwrap();
+    let f = dup_file(d.path(), &[("甲", "my partner", "my-partner", 900), ("乙", "my partner", "my-partner", 1000)]);
+    let mut k = Known::load(&f, 1000);
+    let (a, b) = (test_id("甲"), test_id("乙"));
+    assert_eq!(k.alias_of(&b).as_deref(), Some("my-partner"));
+    assert_eq!(k.alias_of(&a), None);
+    assert!(k.dirty);
+    assert_eq!(k.assign_alias(&a, &nobody).as_deref(), Some("my-partner-2"));
+    assert_eq!(k.alias_of(&b).as_deref(), Some("my-partner"));
+}
+
+#[test]
+fn _2622_讀存檔時轉換名與別位的現名相同_轉換名清掉_現名照用() {
+    let d = tempfile::tempdir().unwrap();
+    let f = dup_file(d.path(), &[("甲", "my partner", "taken", 1000), ("乙", "taken", "", 900)]);
+    let k = Known::load(&f, 1000);
+    assert_eq!(k.alias_of(&test_id("甲")), None);
+    assert_eq!(k.rows.get(&test_id("乙")).map(|r| r.shown.as_str()), Some("taken"));
+}
+
+#[test]
+fn _2622_存檔沒有重複的轉換名_讀進來不動也不算改過() {
+    let d = tempfile::tempdir().unwrap();
+    let f = dup_file(d.path(), &[("甲", "my partner", "my-partner", 1000), ("乙", "my partner", "my-partner-2", 900)]);
+    let k = Known::load(&f, 1000);
+    assert_eq!(k.alias_of(&test_id("甲")).as_deref(), Some("my-partner"));
+    assert_eq!(k.alias_of(&test_id("乙")).as_deref(), Some("my-partner-2"));
+    assert!(!k.dirty);
+}
+
+#[test]
+fn _2622_先前讀不到的存檔併回來時轉換名重複_也清掉重分() {
+    let d = tempfile::tempdir().unwrap();
+    let f = dup_file(d.path(), &[("乙", "my partner", "my-partner", 900)]);
+    let old = Known::load(&f, 1000);
+    let mut k = Known::default();
+    let a = raw(&mut k, "甲", "my partner", 2000);
+    k.rows.get_mut(&a).unwrap().alias = Some("my-partner".into());
+    k.absorb(old);
+    let owners: Vec<_> = [test_id("甲"), test_id("乙")].iter().filter(|i| k.alias_of(i).as_deref() == Some("my-partner")).cloned().collect();
+    assert_eq!(owners, vec![a], "記憶體裡較近的那位留著");
+    assert_eq!(k.alias_of(&test_id("乙")), None);
+}
+
+#[test]
+fn _2622_三位轉換名都重複_只留最近那一位() {
+    let d = tempfile::tempdir().unwrap();
+    let f = dup_file(d.path(), &[("甲", "my partner", "my-partner", 800), ("乙", "my partner", "my-partner", 900), ("丙", "my partner", "my-partner", 1000)]);
+    let k = Known::load(&f, 1000);
+    let kept: Vec<&str> = ["甲", "乙", "丙"].into_iter().filter(|t| k.alias_of(&test_id(t)).is_some()).collect();
+    assert_eq!(kept, ["丙"]);
+}
+
+#[test]
+fn _2622_最近看到的時間相同_留代號字串排前面的那一位_每次讀都一樣() {
+    let d = tempfile::tempdir().unwrap();
+    let f = dup_file(d.path(), &[("甲", "my partner", "my-partner", 1000), ("乙", "my partner", "my-partner", 1000)]);
+    let (a, b) = (test_id("甲"), test_id("乙"));
+    let first = if a.to_string() < b.to_string() { (&a, &b) } else { (&b, &a) };
+    for _ in 0..5 {
+        let k = Known::load(&f, 1000);
+        assert_eq!(k.alias_of(first.0).as_deref(), Some("my-partner"), "代號字串排前面的留著");
+        assert_eq!(k.alias_of(first.1), None);
+    }
+}

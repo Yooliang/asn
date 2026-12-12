@@ -4,7 +4,7 @@
 //!   看的那台（D）和被看的那台（T）都用它簽握手；發起時不再確認本人（11-08 拿掉 Windows Hello）。
 //! - **認得的電腦（TOFU，像 SSH 的 known_hosts）：** 兩台第一次連線時各自記住對方的設備公鑰，之後公鑰不同就拒絕並通知本人。
 //!   後台只轉交公鑰，**信任只看本機記的**；本人可以在設定頁「重新認這台」重來。
-//! - 誰能看誰：兩台都要是同一個本人的（後台擋），T 本機要開「允許其他設備替這台開新視窗」，而且這台的金鑰有保護。
+//! - 誰能看誰：兩台都要是同一個本人的（後台擋），T 本機要開「允許其他設備替這台開新視窗」，而且這台的金鑰有保護（無視窗橋改走檔案權限檢查，見 headless_view::headless_view_gate）。
 //!
 //! 同一個 Windows 使用者的程式仍然讀得到這些檔案，這點 DPAPI 擋不住，見私有設計。
 use base64::engine::general_purpose::URL_SAFE_NO_PAD as B64;
@@ -25,7 +25,7 @@ pub const SCOPE_INPUT: &str = "input";
 pub const NOT_VIEWABLE_HERE: &str = "這台目前不能讓別台看畫面";
 pub const KEY_CHANGED: &str = "這台電腦的設備金鑰變了，已拒絕連線。如果是你重裝了那台，請到「設定 → 設備」那台的「詳情」按「重新認這台」再連一次";
 
-/// 這台的金鑰有沒有保護到可以讓別台看：Windows（DPAPI），或設備私鑰已經由系統金鑰庫保護（Linux）。只靠檔案權限的一律不行
+/// 有畫面的電腦與手機：Windows（DPAPI）或設備私鑰已由系統金鑰庫保護才可被看；無視窗版走 headless_view::headless_view_gate
 pub fn can_be_viewed_here(dir: &Path) -> bool {
     !cfg!(target_os = "android") && (cfg!(windows) || crate::keystore::device_key_sealed(dir))
 }

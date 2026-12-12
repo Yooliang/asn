@@ -101,6 +101,7 @@ Deno.test("輸入檢查：壞資料在打資料庫之前就 400", async () => {
     ["group_upgrade", { agent: "財務", extra: [] }], ["group_upgrade", { agent: "財務" }],
     ["group_leave", { room: "有 空白" }], ["group_ai_add", { room: "g1", keys: [] }], ["group_ai_add", { room: "g1", keys: ["~u:x"] }],
     ["group_allow_others", { room: "g1", key: "H~a", allow: "no" }], ["group_confirm_decide", { room: "g1", id: ID, approve: "yes" }],
+    ["group_create", { name: "一\n二" }], ["group_create", { name: "一 二" }], ["group_upgrade", { agent: "財務", extra: ["H~a"], name: "一\n二" }],
   ];
   for (const [action, body] of bad) {
     const t = mk();

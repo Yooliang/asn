@@ -135,6 +135,7 @@ impl Known {
             .flatten()
             .filter_map(|code| code.as_str()?.parse::<PartnerId>().ok())
             .collect();
+        k.clear_duplicate_aliases();
         k
     }
 
@@ -166,6 +167,7 @@ impl Known {
                 self.facts.entry(id).or_insert(facts);
             }
         }
+        self.clear_duplicate_aliases();
     }
 
     pub fn contains(&self, id: &PartnerId) -> bool {
