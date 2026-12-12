@@ -17,12 +17,13 @@ import { useStack } from './layout.mjs'
 import { AsnDeviceAuth, AsnDeviceTabs, showsAuth } from './device-auth.mjs'
 import { AsnDeviceBuddy } from './device-buddy.mjs'
 import { AsnDeviceDesk } from './device-desk.mjs'
+import { AsnPageHead } from './page-head.mjs'
 
 export const DEVICE_DETAIL_LAYOUTS = Object.freeze(['split', 'stack'])
 
 export const AsnDeviceDetail = {
   name: 'AsnDeviceDetail',
-  components: { AsnButton, AsnActions, AsnConfirm, AsnHelp, DeviceIdentity, AsnDeviceAuth, AsnDeviceTabs, AsnDeviceBuddy, AsnDeviceDesk },
+  components: { AsnButton, AsnActions, AsnConfirm, AsnHelp, DeviceIdentity, AsnDeviceAuth, AsnDeviceTabs, AsnDeviceBuddy, AsnDeviceDesk, AsnPageHead },
   props: {
     dev: { type: Object, required: true },                                     // 這台設備（device-state 算出來的一列：key、label、identity、self、online、hidden、phone、kind、reportNote…；手機另有 platform、cloud、asnVersion、buddies，見 mobile-acct.mjs 的 acctDeviceTree）
     layout: { type: String, default: 'split' },                                // split＝電腦、stack＝手機（填別的值一律當 split）
@@ -37,6 +38,7 @@ export const AsnDeviceDetail = {
     avatarOf: { type: Function, default: null },                               // 夥伴列的頭像網址（殼給：一位夥伴 → 網址）；沒給就畫預設頭像
     pane: { type: String, default: '' },
     extraTabs: { type: Boolean, default: false },
+    head: { type: Object, default: null },
     askRemove: { type: Boolean, default: false },                              // 電腦：永久移除的二次確認正在顯示
     renaming: { type: Boolean, default: false },                               // 改名輸入框正在顯示
     nameModel: { type: String, default: '' },                                  // 改名輸入框的字（v-model:name-model）
@@ -118,6 +120,10 @@ export const AsnDeviceDetail = {
       </div>
     </section>
     <section class="m-dv-node" v-else role="region" :aria-label="dev.label">
+      <div class="dv-dev-h" v-if="head">
+        <asn-button class="dv-back" :aria-label="DEVICE_TEXT.back" :title="DEVICE_TEXT.back" @click="$emit('back')">{{ DEVICE_TEXT.backMark }}</asn-button>
+        <asn-page-head :head="head"></asn-page-head>
+      </div>
       <slot name="block"><slot name="before"></slot></slot>
       <asn-device-tabs v-if="authShown || extraTabs" :pane="current" :auth="authShown" @pick="pick"><slot name="tabs"></slot></asn-device-tabs>
       <slot name="tasks"></slot>

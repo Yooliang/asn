@@ -6,7 +6,7 @@ import { narrowDeviceOnScreen } from '../../lib/roster/narrow-settings.mjs'
 import { useDeviceUpdate } from '../../lib/update/device-update.mjs'
 import { releases, reloadReleases } from './startup-prefs.mjs'
 
-export function useNarrowDevice({ panel, viewing, deviceTree, openChat }) {
+export function useDevicePane({ panel, viewing, deviceTree, openChat }) {
   const cur = computed(() => deviceTree.value.find(d => d.key === panel.value?.dev) ?? null)
   const onScreen = computed(() => narrowDeviceOnScreen(viewing.value, panel.value))
   const { devUpdate, pressDevUpdate } = useDeviceUpdate({ cur, onScreen, rel: releases, loadRel: () => reloadReleases(), api: updateApi, errorText: plainMessage, visibility: pageVisibility })

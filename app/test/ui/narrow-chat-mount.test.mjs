@@ -10,7 +10,7 @@ import { NOT_PAIRED_YET_DESKTOP_TEXT, NOT_PAIRED_YET_TEXT } from '../../ui/lib/p
 const probe = mountComponent({ render() { return globalThis.Vue.h('i') } })
 const hadVue = Object.getOwnPropertyDescriptor(globalThis, 'Vue')
 globalThis.Vue = probe.Vue
-const { useNarrowChat, setNarrowPhoneCss, NARROW_LIST_PANE_PROPS, NARROW_PHONE_CSS_ID } = await import('../../ui/pages/list/use-narrow-chat.mjs')
+const { useNarrowChat, setNarrowPhoneCss, NARROW_LIST_PANE_PROPS, NARROW_PHONE_CSS_ID, NARROW_PHONE_PAGE_CSS_ID } = await import('../../ui/pages/list/use-narrow-chat.mjs')
 const { reactive, ref, computed, nextTick } = probe.Vue
 after(() => {
   probe.unmount()
@@ -24,7 +24,7 @@ const pick = name => { const c = BY_CASE.get(name); assert.ok(c, `對照表少�
 const { ChatPane } = await import('../../ui/lib/chat/chatpane.mjs')
 const Pane = { inheritAttrs: false, render() { return globalThis.Vue.h(ChatPane, this.$attrs) } }
 
-function rig({ caseName = 'claude|idle|P|ok', column = 'chat', skin = 'aero', pane = {}, askLine = '', isPhone } = {}) {
+function rig({ caseName = 'claude|idle|P|ok', column = 'chat', skin = 'aero', pane = {}, askLine = '', isPhone, deviceCss } = {}) {
   const c = pick(caseName)
   const other = { id: 'P/other', nick: 'other', node: 'P', status: 'idle', partnerId: 'p_00000000000000000099' }
   const ui = reactive({ active: c.friend.id })
@@ -42,6 +42,7 @@ function rig({ caseName = 'claude|idle|P|ok', column = 'chat', skin = 'aero', pa
     ui, paneOnly, mergedTabs, skin: skinRef, askBox, paneOf: id => (id === c.friend.id ? paneState : null),
     opsCtx: computed(() => c.ctx), refreshOpsCtx: () => { calls.refresh++ }, runOp: (f, key) => calls.runOp.push([f.id, key]), openGroup: (id, key) => calls.openGroup.push([id, key]), voice,
     ...(isPhone === undefined ? {} : { isPhone }),
+    ...(deviceCss ? { deviceCss } : {}),
   })
   return { api, ui, paneOnly, mergedTabs, paneState, calls, friend: c.friend, other, voice, askBox }
 }
@@ -275,6 +276,26 @@ test('手機樣式表只在窄版對話頁啟用：進對話開、回名單關�
     assert.equal(link.media, 'not all')
   } finally { link.remove() }
   assert.equal(setNarrowPhoneCss(true), false)
+})
+
+test('寬版設備詳情（#3494 第 3 步）只開手機樣式表本體：頁面層級那一份不開，離開詳情就關', () => {
+  const base = document.createElement('link'), page = document.createElement('link')
+  base.id = NARROW_PHONE_CSS_ID; page.id = NARROW_PHONE_PAGE_CSS_ID
+  for (const l of [base, page]) { l.rel = 'stylesheet'; l.media = 'not all'; document.head.appendChild(l) }
+  try {
+    const shown = ref(false)
+    const r = rig({ column: '', deviceCss: () => shown.value })
+    assert.deepEqual([base.media, page.media], ['not all', 'not all'])
+    shown.value = true
+    assert.deepEqual([base.media, page.media], ['all', 'not all'], '寬版看設備詳情：只開本體，html、body 的背景與高度不能跟著進寬版')
+    shown.value = false
+    assert.deepEqual([base.media, page.media], ['not all', 'not all'], '離開詳情（切到聊天分頁、回設備列表）就關')
+    r.paneOnly.value = 'chat'
+    assert.deepEqual([base.media, page.media], ['all', 'all'], '窄版對話頁照舊兩份都開')
+    shown.value = true
+    r.paneOnly.value = 'list'
+    assert.deepEqual([base.media, page.media], ['all', 'not all'], '窄版回名單時兩份各依自己的條件：詳情還開著就只留本體')
+  } finally { base.remove(); page.remove() }
 })
 
 test('接線：list.html 只在對話區一處掛手機元件（標題列＋選單＋用量抽屜），分頁列在窄版對話頁換掉，窗格參數整包一處綁', () => {

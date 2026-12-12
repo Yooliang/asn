@@ -1,11 +1,8 @@
 /* 手機版（m.html）：單欄、直式小螢幕、觸控大小。沿用 style.css 的 Aero 玻璃配色與對話版面，只在這裡改尺寸與排法。
    狀態列、導覽列、鍵盤的高度由安卓外殼（MainActivity）用內距讓出來，這裡不用處理。 */
-html,body.m-body{height:100%;margin:0;overflow:hidden;background:linear-gradient(180deg,var(--glass-top),var(--glass-bottom) 55%,#a9cdee);-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
-body.m-body{font-size:16px;user-select:none;-webkit-user-select:none}
 .m{display:flex;flex-direction:column;height:100dvh;min-height:0}
 /* .m 的 display:flex 和 style.css 的 [v-cloak] 一樣大，後寫的會贏，Vue 掛上之前整個樣板原文就露出來了：這裡明確壓過 */
 .m[v-cloak]{display:none!important}
-#splash{height:100dvh}
 .m button,.m input,.m select,.m textarea{font-size:16px}
 :where(.chat-stack).m-chat button,:where(.chat-stack).m-chat input,:where(.chat-stack).m-chat select,:where(.chat-stack).m-chat textarea{font-size:16px}
 
@@ -394,7 +391,6 @@ body > .callview.mobile{position:fixed;inset:0;z-index:90;padding:calc(env(safe-
 .m-guide .guide-article{padding-bottom:24px}
 
 /* ---------- Frutiger Aero 背景（手機）：全 App 共用一張貼頂，對話分頁另用一張貼左上；皆往下漸變成白色 ---------- */
-html,body.m-body{background:linear-gradient(to bottom,rgba(255,255,255,0) 0,#fff 55%),url(../../img/bg-app.webp) top center/max(100%,720px) auto no-repeat,#fff}
 .m-scroll{background:rgba(255,255,255,.62)}
 .m-card{background:rgba(238,245,252,.72)}
 .m-chat{background:linear-gradient(to bottom,rgba(255,255,255,0) 0,#fff 62%),url(../../img/bg-chat.webp) left top/max(100%,520px) auto no-repeat,#fff}
