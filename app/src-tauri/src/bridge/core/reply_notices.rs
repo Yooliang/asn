@@ -118,6 +118,13 @@ impl Core {
         };
         let Some(address) = self.socket_address(pid, w.session_id.as_deref()) else {
             self.log.line(&format!("notice to pid={pid} not delivered: {twins} windows share the name {} and its session file has no messaging socket", w.name));
+            #[cfg(feature = "gui")]
+            {
+                let line = format!("[ASN] 有 {twins} 個視窗都叫「{}」，收發室有一則系統提醒要給其中一個，但分不出是哪一個，所以沒有寄出。請把其中一個改成不同的名字", w.name);
+                if let Err(e) = crate::ui_log::append(&self.cfg.work_dir, &[format!("{} info {line}", crate::quota_core::iso_secs(crate::heartbeat::now_ms() as i64))]) {
+                    self.log.line(&format!("ui.log write failed for the notice to pid={pid}: {e}"));
+                }
+            }
             return;
         };
         let id = self.note_notice(&to);

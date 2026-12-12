@@ -224,6 +224,20 @@ async fn _2484_兩個同名視窗_撞名提醒只寄給改名的那一個() {
     assert_eq!(r.told().len(), 1, "同一組不重複說");
 }
 
+#[tokio::test]
+async fn _2484_同名而視窗檔沒有訊息位址_不寄_原文進_log() {
+    let mut r = rig(&[(5000, "T-乙", SID_A), (5001, "T-乙", SID_B)]).await;
+    assert_eq!(r.h.core.roster.iter().filter(|w| w.partner_id.is_some()).count(), 2, "兩個都有夥伴代號");
+    r.h.core.test_tell_window_pid(5000, "（收發室）測試提醒");
+    assert!(!r.h.said().iter().any(|t| t.contains("測試提醒")), "分不出是誰就不寄，也不退回用名字寄：{:?}", r.h.said());
+    assert_eq!(r.h.core.log.count("has no messaging socket"), 1, "原文進 log");
+    put_socket(r.h.sessions.path(), 5000, "/tmp/cc-5000.sock");
+    r.h.core.test_tell_window_pid(5000, "（收發室）測試提醒");
+    let sent: Vec<String> = r.h.said().into_iter().filter(|t| t.contains("測試提醒")).collect();
+    assert_eq!(sent.len(), 1, "補上位址就寄得到：{sent:?}");
+    assert!(sent[0].contains("to=uds:/tmp/cc-5000.sock]"), "{sent:?}");
+}
+
 #[test]
 fn _2484_訊息位址只認同一段對話_怪字元不收() {
     let dir = tempfile::tempdir().unwrap();
