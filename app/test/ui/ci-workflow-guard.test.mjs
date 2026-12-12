@@ -163,6 +163,8 @@ test('#1975 冒煙分片守門：matrix 4 片、fail-fast: false、每片上傳�
 // #2834 分層：整套放主線層。唯一准許的條件寫法（PR 層不跑；push main 照跑）
 const PR_SKIP = /^\s+if: \$\{\{ github\.event_name != 'pull_request' \}\}\s*(#.*)?$/
 const PR_SKIP_HEAD = "    if: ${{ github.event_name != 'pull_request' }}   # #2834：整套放主線層，PR 層不跑\n"
+const PACK_RUN = /^\s+if: \$\{\{ github\.event_name != 'pull_request' \|\| startsWith\(github\.head_ref, 'pack\/'\) \}\}\s*$/
+const PACK_RUN_IF = "        if: ${{ github.event_name != 'pull_request' || startsWith(github.head_ref, 'pack/') }}\n"
 
 // #1977 Rust／Node 單元測試（rust-test）與建置＋端到端（build）是兩個並行 job：拆開不能變成「有的測試沒人跑」，也不能兩邊都跑一次。
 const splitJobProblems = src => {
@@ -205,7 +207,10 @@ const splitJobProblems = src => {
     const step = rust.slice(start < 0 ? 0 : start, next < 0 ? rust.length : next)
     const label = step.trim().split('\n')[0]
     // #2834 分層：只准一種條件——PR 層不跑（主線層 push main 照跑）；其他任何 if: 都會讓測試被略過
-    if ((step.match(/^\s+if:.*$/gm) ?? []).some(l => !PR_SKIP.test(l))) problems.push(`rust-test 的單元測試步驟不准有 if:（會被略過）：${label}`)
+    const packed = !re.source.includes('npm test')
+    const ifs = step.match(/^\s+if:.*$/gm) ?? []
+    if (ifs.some(l => !PR_SKIP.test(l) && !(packed && PACK_RUN.test(l)))) problems.push(`rust-test 的單元測試步驟不准有 if:（會被略過）：${label}`)
+    if (packed && ifs.some(l => PR_SKIP.test(l))) problems.push(`rust-test 的 Rust 測試在合併包也要跑：${label}`)
     if (/^\s+continue-on-error:/m.test(step)) problems.push(`rust-test 的單元測試步驟不准 continue-on-error：${label}`)
     if (/\|\|\s*(?:true|:)\b|\|\|\s*\n\s*true\b|\bset\s+\+[a-z]*e/.test(step)) problems.push(`rust-test 的單元測試步驟不准 || true／set +e（會吞掉失敗）：${label}`)
   }
@@ -272,6 +277,21 @@ test('#1977 守門本身會紅：拿掉 rust-test、串起兩個 job、少一步
   assert.ok(splitJobProblems(viaRust(kr, kr + ' || true')).some(p => /\|\| true／set \+e/.test(p)), 'keyring 加 || true')
   assert.ok(splitJobProblems(viaRust(kr, 'set +e; ' + kr)).some(p => /\|\| true／set \+e/.test(p)), 'keyring 加 set +e')
   assert.ok(splitJobProblems(viaRust('        working-directory: app/src-tauri\n', '        working-directory: app/src-tauri\n        if: always()\n')).some(p => /不准有 if:/.test(p)), 'keyring 步驟加 if:')
+})
+
+test('#2834 合併包（pack/ 分支）也要跑 Rust 單元測試與金鑰庫整合測試：拿掉條件、換分支名、少了主線照跑，都要被抓到', () => {
+  const src = linuxBuildWf()
+  const rust = jobText(src, 'rust-test')
+  const PR_SKIP_IF = "        if: ${{ github.event_name != 'pull_request' }}\n"
+  for (const name of ['單元測試（Rust）', '系統金鑰庫整合測試（Linux）']) {
+    const head = `      - name: ${name}\n`
+    assert.ok(rust.includes(head + PACK_RUN_IF), `${name} 沒有在合併包跑`)
+    const swapIf = to => src.replace(head + PACK_RUN_IF, () => head + to)
+    assert.ok(splitJobProblems(swapIf(PR_SKIP_IF)).some(p => p.includes('合併包也要跑') && p.includes(name)), `${name} 退回只在主線跑`)
+    assert.ok(splitJobProblems(swapIf(PACK_RUN_IF.replace('pack/', 'x/'))).some(p => /不准有 if:/.test(p)), `${name} 換成別的分支名`)
+    assert.ok(splitJobProblems(swapIf("        if: ${{ startsWith(github.head_ref, 'pack/') }}\n")).some(p => /不准有 if:/.test(p)), `${name} 主線不跑`)
+  }
+  assert.ok(splitJobProblems(src.replace('      - name: 單元測試（Node）\n' + PR_SKIP_IF, () => '      - name: 單元測試（Node）\n' + PACK_RUN_IF)).some(p => /不准有 if:/.test(p)), 'Node 測試另有一支每張 PR 都跑，這裡不重複')
 })
 
 // #2370 Node 測試會讀到幾乎整個 repo 的檔（relay、tools、site、supabase、docs…），用 paths 清單挑著跑一定會漏（#2360 只改手冊、main 紅了沒人知道）。
