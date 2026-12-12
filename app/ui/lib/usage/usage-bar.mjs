@@ -89,33 +89,50 @@ export const UsageSheet = {
   name: 'UsageSheet',
   components: { UsageIcon },
   props: { view: { type: Object, required: true } },
-  emits: ['since', 'recalc'],
+  emits: ['since'],
   setup(props, { emit }) {
+    const { ref } = globalThis.Vue
+    const openTip = ref('')
+    const toggleTip = id => { openTip.value = openTip.value === id ? '' : id }
     const onSince = () => { const b = props.view.since?.btn; if (b && !b.disabled) emit('since') }
-    const onRecalc = () => { const r = props.view.recalc; if (r && !r.disabled) emit('recalc') }
-    return { onSince, onRecalc, vendorIcon, USAGE_TEXT }
+    return { onSince, vendorIcon, USAGE_TEXT, openTip, toggleTip }
   },
-  template: `<div class="usage-sheet">
-    <span class="usage-sheet-grip" aria-hidden="true"></span>
-    <p class="usage-sheet-acct" v-if="view.account"><usage-icon :name="vendorIcon(view.account)"></usage-icon><span class="usage-mail">{{ view.account.email }}</span></p>
-    <p class="usage-sheet-none" v-if="view.mode === 'none'"><usage-icon name="info"></usage-icon>{{ view.none }}</p>
-    <template v-else>
-      <h2 class="usage-sheet-h"><usage-icon name="coin"></usage-icon>{{ USAGE_TEXT.tokenTitle }}</h2>
-      <p class="usage-sheet-small" v-if="view.calc === 'running'">{{ USAGE_TEXT.recalcBusy }}</p>
-      <template v-if="view.tokens">
-        <div class="usage-row" v-for="r in view.tokens.rows" :key="r.key" :class="{ 'is-sub': r.sub, 'is-total': r.main }"><span class="usage-row-lab"><usage-icon v-if="r.flag" name="flag"></usage-icon>{{ r.label }}</span><b>{{ r.value }}</b></div>
-        <p class="usage-sheet-foot" v-if="view.tokens.cache">{{ view.tokens.cache }}</p>
+  template: `<div class="usage-sheet" @click="openTip = ''">
+    <div class="usage-sheet-top">
+      <span class="usage-sheet-grip" aria-hidden="true"></span>
+      <p class="usage-sheet-acct" v-if="view.account"><usage-icon :name="vendorIcon(view.account)"></usage-icon><span class="usage-mail">{{ view.account.email }}</span><span class="usage-sheet-dev" v-if="view.device">{{ view.device }}</span></p>
+    </div>
+    <div class="usage-sheet-scroll">
+      <p class="usage-sheet-none" v-if="view.mode === 'none'"><usage-icon name="info"></usage-icon>{{ view.none }}</p>
+      <template v-else>
+        <section class="usage-sec" v-if="view.ctxDetail">
+          <h2 class="usage-sheet-h"><usage-icon name="gauge"></usage-icon>{{ USAGE_TEXT.ctxTitle }}<button type="button" class="usage-q" :aria-expanded="openTip === 'ctx' ? 'true' : 'false'" :aria-label="'說明：' + USAGE_TEXT.ctxTitle" @click.stop="toggleTip('ctx')">？</button></h2>
+          <div class="usage-gaugerow"><div class="usage-gauge" :class="view.ctxDetail.pct === null ? 'is-pending' : 'tone-' + view.ctxDetail.tone" role="meter" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="view.ctxDetail.pct" :aria-label="USAGE_TEXT.ctxTitle"><i v-if="view.ctxDetail.pct !== null" :style="{ width: view.ctxDetail.pct + '%' }"></i></div><b class="usage-gauge-pct" :class="view.ctxDetail.tone ? 'tone-' + view.ctxDetail.tone : ''">{{ view.ctxDetail.pct === null ? '—' : view.ctxDetail.pct + '%' }}</b></div>
+          <p class="usage-sheet-line">{{ view.ctxDetail.line }}</p>
+          <div class="usage-tip" :class="{ 'is-open': openTip === 'ctx' }" role="tooltip"><p v-for="(t, i) in view.ctxDetail.tip" :key="i">{{ t }}</p></div>
+        </section>
+        <section class="usage-sec" v-if="view.compactDetail">
+          <h2 class="usage-sheet-h"><usage-icon name="compress"></usage-icon>{{ USAGE_TEXT.compactTitle }}<button type="button" class="usage-q" :aria-expanded="openTip === 'compact' ? 'true' : 'false'" :aria-label="'說明：' + USAGE_TEXT.compactTitle" @click.stop="toggleTip('compact')">？</button><span class="usage-sheet-hv">{{ view.compactDetail.n === null ? '—' : view.compactDetail.n + ' 次' }}</span></h2>
+          <p class="usage-sheet-line"><span v-if="view.compactDetail.hot" class="usage-sheet-hot">{{ view.compactDetail.line }}</span><template v-else>{{ view.compactDetail.line }}</template></p>
+          <div class="usage-tip" :class="{ 'is-open': openTip === 'compact' }" role="tooltip"><p v-for="(t, i) in view.compactDetail.tip" :key="i">{{ t }}</p></div>
+        </section>
+        <section class="usage-sec">
+          <h2 class="usage-sheet-h"><usage-icon name="coin"></usage-icon>{{ USAGE_TEXT.tokenTitle }}<button type="button" class="usage-q" v-if="view.tokens" :aria-expanded="openTip === 'tokens' ? 'true' : 'false'" :aria-label="'說明：' + USAGE_TEXT.tokenTitle" @click.stop="toggleTip('tokens')">？</button></h2>
+          <p class="usage-sheet-small" v-if="view.calc === 'running'">{{ USAGE_TEXT.recalcBusy }}</p>
+          <template v-if="view.tokens">
+            <div class="usage-row" v-for="r in view.tokens.rows" :key="r.key" :class="{ 'is-sub': r.sub, 'is-total': r.main }"><span class="usage-row-lab"><usage-icon v-if="r.flag" name="flag"></usage-icon>{{ r.label }}</span><b>{{ r.value }}</b></div>
+            <p class="usage-sheet-foot" v-if="view.tokens.cache">{{ view.tokens.cache }}</p>
+            <p class="usage-sheet-line" v-if="view.stale"><span class="usage-dot" aria-hidden="true"></span> {{ view.stale.note }}</p>
+            <p class="usage-sheet-line" v-else-if="view.tokens.meta">{{ view.tokens.meta }}</p>
+          </template>
+          <div class="usage-tip is-up" v-if="view.tokens" :class="{ 'is-open': openTip === 'tokens' }" role="tooltip"><p v-for="(t, i) in view.tokens.tipLines" :key="i">{{ t }}</p></div>
+          <p class="usage-sheet-bad usage-sheet-since-bad" v-if="view.since.failText">{{ view.since.failText }}</p>
+          <p class="usage-sheet-small usage-sheet-since-off" v-if="view.since.btn.offline">{{ view.since.btn.offlineText }}</p>
+          <button type="button" class="usage-sheet-since-btn" :class="{ 'is-stale': view.since.btn.confirming, 'is-busy': view.since.btn.busy, 'is-blocked': view.since.btn.offline }" :aria-disabled="view.since.btn.disabled ? 'true' : 'false'" @click.stop="onSince"><usage-icon name="flag"></usage-icon>{{ view.since.btn.label }}</button>
+          <p class="usage-sheet-small usage-sheet-since-ask" v-if="view.since.btn.confirming">{{ view.since.btn.ask }}</p>
+          <p class="usage-sheet-bad" v-if="view.failText">{{ view.failText }}</p>
+        </section>
       </template>
-      <p class="usage-sheet-small usage-sheet-hot" v-if="view.compact && view.compact.hot">{{ view.compact.title }}</p>
-      <p class="usage-sheet-bad usage-sheet-since-bad" v-if="view.since.failText">{{ view.since.failText }}</p>
-      <p class="usage-sheet-small usage-sheet-since-off" v-if="view.since.btn.offline">{{ view.since.btn.offlineText }}</p>
-      <button type="button" class="usage-sheet-since-btn" :class="{ 'is-stale': view.since.btn.confirming, 'is-busy': view.since.btn.busy, 'is-blocked': view.since.btn.offline }" :aria-disabled="view.since.btn.disabled ? 'true' : 'false'" @click="onSince"><usage-icon name="flag"></usage-icon>{{ view.since.btn.label }}</button>
-      <p class="usage-sheet-small usage-sheet-since-ask" v-if="view.since.btn.confirming">{{ view.since.btn.ask }}</p>
-      <p class="usage-sheet-bad" v-if="view.failText">{{ view.failText }}</p>
-      <div class="usage-sheet-calib">
-        <button type="button" class="asn-btn fixed usage-sheet-calib-btn" :class="{ 'st-busy': view.recalc.busy, 'st-blocked': view.recalc.blocked }" :aria-disabled="view.recalc.disabled ? 'true' : 'false'" @click="onRecalc">{{ USAGE_TEXT.recalc }}</button>
-        <span class="usage-calib-aside"><span v-for="(n, i) in view.recalc.notes" :key="i">{{ n }}</span></span>
-      </div>
-    </template>
+    </div>
   </div>`,
 }
