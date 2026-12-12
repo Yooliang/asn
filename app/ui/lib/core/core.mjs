@@ -456,6 +456,7 @@ export class AsnCore {
     if (m.reply_to) this.#markReplied(m.reply_to, typeof m.created_at === 'string' ? m.created_at : new Date(t).toISOString())
     // 視窗狀態查不到（沒回應、出錯）就當沒看見：照常記進對話、算未讀，不卡住收信
     const visible = await withTimeout(this.isChatVisible(r.id), this.stepMs, 'isChatVisible').catch(() => false)
+    f = this.friends.get(r.id) ?? f
     // 這封信的時間不晚於帳號的已讀位置（別台設備已經讀過）：不算未讀
     const already = (this.readMarks[readKey(f) ?? ''] ?? 0) >= t
     if (nudge) {
