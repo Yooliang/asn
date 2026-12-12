@@ -1,13 +1,10 @@
 /* 自 style.css 搬出（#2479 清債，只搬不改）：右下角提示、左側頁籤、廣告、頭像欄、整合模式版面、登入畫面、「開始」頁。載入順序見各頁 <link>，緊接在 style.css 後面。 */
 /* ---------- 右下角提示（獨立的小視窗） ---------- */
 html.toast-page,html.toast-page body{background:transparent}
-.toast{display:block;width:100%;height:100vh;border:1px solid rgba(40,80,130,.7);border-radius:7px;background:linear-gradient(180deg,var(--glass-top),var(--glass-bottom));box-shadow:inset 0 0 0 1px var(--glass-edge);padding:0 5px 5px;cursor:pointer;text-align:left;
-  animation:slide-in .45s cubic-bezier(.2,.8,.3,1) both}
-.toast .titlebar{height:24px;font-size:12px}
-.toast-body{display:flex;gap:10px;align-items:center;padding:10px;height:calc(100% - 24px);background:linear-gradient(var(--panel),var(--panel-soft));border:1px solid var(--line);border-radius:3px}
-.toast-body .tx{min-width:0}
-.toast-body b{display:block;color:var(--link);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.toast-body small{display:block;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nt-card{box-sizing:border-box;display:flex;align-items:center;gap:var(--sp-3);width:100%;height:100vh;padding:var(--sp-2) var(--sp-3);border:0;border-left:var(--sp-1) solid var(--kit-ok);border-radius:var(--radius-1);background:var(--kit-toast-bg);color:var(--kit-toast-fg);box-shadow:var(--shadow-pop);cursor:pointer;text-align:left;font:inherit;font-size:var(--fs-3);line-height:1.4;animation:slide-in .45s cubic-bezier(.2,.8,.3,1) both}
+.nt-tx{min-width:0}
+.nt-tx b,.nt-tx small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nt-tx small{font-size:var(--fs-2);opacity:.8}
 /* 安裝並登入的常駐進度小窗（#650 E1）：跟提示同一個外框，但不自己消失、有按鈕、文字可以折行 */
 .sp{display:block;width:100%;height:100vh;border:1px solid rgba(40,80,130,.7);border-radius:7px;background:linear-gradient(180deg,var(--glass-top),var(--glass-bottom));box-shadow:inset 0 0 0 1px var(--glass-edge),0 6px 18px rgba(0,0,0,.28);overflow:hidden}
 .sp .titlebar{height:24px;font-size:12px}
@@ -17,7 +14,7 @@ html.toast-page,html.toast-page body{background:transparent}
 .sp-line.note{color:var(--muted)}
 .sp-btns{display:flex;justify-content:flex-end;margin-top:auto}
 @keyframes slide-in{from{transform:translateY(110%);opacity:0}to{transform:translateY(0);opacity:1}}
-@media (prefers-reduced-motion:reduce){.toast{animation:none}}
+@media (prefers-reduced-motion:reduce){.nt-card{animation:none}}
 
 /* ---------- 左側直立頁籤＋內容區（選中的頁籤跟內容區連成一片） ---------- */
 .body{flex:1;min-height:0;display:flex;background:linear-gradient(90deg,#dcebf9,#eef5fd)}

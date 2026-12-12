@@ -53,11 +53,11 @@ async fn t1953_提示視窗沒畫完會重截_直到畫好() {
     assert_eq!(calls[1], Some(vec!["toast-2-2".to_string()]), "畫好的 list 不重截");
 }
 
-/// #1953：--shot 模式提示視窗不自動關（否則 5.5 秒就消失，重截拍不到）；正式路徑仍是 5500ms
+/// #1953：--shot 模式提示視窗不自動關（否則 4 秒就消失，重截拍不到）；正式路徑是 4000ms（與結果提示成功時相同）
 #[test]
 fn t1953_提示視窗只有shot模式不自動關() {
     assert_eq!(toast_auto_close_ms(true), None);
-    assert_eq!(toast_auto_close_ms(false), Some(5500));
+    assert_eq!(toast_auto_close_ms(false), Some(4000));
 }
 
 /// #1953：關提示視窗一定晚於截圖（含重截）做完，截圖失敗也照關

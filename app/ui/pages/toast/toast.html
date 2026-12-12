@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ASN 提示</title>
 <link rel="stylesheet" href="../../themes/base/style.css">
+<link rel="stylesheet" href="../../themes/base/kit.css">
 <link rel="stylesheet" href="../../parts/style-shell.css">
 <link rel="stylesheet" href="../../parts/style-chat-media.css">
 <link rel="stylesheet" href="../../parts/style-settings.css">
@@ -15,12 +16,9 @@
 </head>
 <body>
 <div id="app" v-cloak>
-  <button class="toast" @click="open" aria-label="開啟對話">
-    <div class="titlebar"><span class="t-icon"></span><span class="t-text"><span class="brand">Agent Sync Network Messenger</span></span></div>
-    <div class="toast-body">
-      <div class="dp sm" :class="'st-' + t.status" :style="{ '--h': t.hue }"><span><img :src="t.src" alt=""></span></div>
-      <div class="tx"><b>{{ t.title }}</b><small>{{ t.line }}</small></div>
-    </div>
+  <button class="nt-card" @click="open" aria-label="開啟對話">
+    <div class="dp sm" :class="'st-' + t.status" :style="{ '--h': t.hue }"><span><img :src="t.src" alt=""></span></div>
+    <div class="nt-tx"><b>{{ t.title }}</b><small>{{ t.line }}</small></div>
   </button>
 </div>
 <script src="../../vendor/vue.global.prod.js"></script>

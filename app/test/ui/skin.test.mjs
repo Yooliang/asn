@@ -45,7 +45,7 @@ test('樣式表：modern.css 每一條規則都限定在 :root[data-skin="modern
   // 危險動作的紅色在現代底下還在（一般按鈕換成白底的規則權重較高，要另外蓋回來）
   for (const sel of ['.aero-btn.danger', '.gs-btn.danger', '.m-btn.m-danger', '.m-btn.m-dv-danger']) assert.ok(css.includes(`:root[data-skin="modern"] ${sel}`), `現代底下的 ${sel} 要留紅色`)
   // 手機浮層與提示不留 Aero 的藍色漸層
-  for (const sel of ['.m-banner', '.toast', '.sp']) { const head = ':root[data-skin="modern"] ' + sel; assert.ok(css.includes(head + '{') || css.includes(head + ','), `${sel} 要有現代版`) }
+  for (const sel of ['.m-banner', '.sp']) { const head = ':root[data-skin="modern"] ' + sel; assert.ok(css.includes(head + '{') || css.includes(head + ','), `${sel} 要有現代版`) }
   for (const page of ['list', 'chat', 'panel', 'toast', 'm', 'login', 'onboard', 'askpass', 'setup-progress']) {
     const html = read(`ui/pages/${page}/${page}.html`)
     const a = html.indexOf('href="../../themes/base/style.css"'), sc = html.indexOf('href="../../themes/shared/skin-common.css"'), b = html.indexOf('href="../../themes/modern/modern.css"'), c = html.indexOf('src="../../themes/skin-boot.js"')
