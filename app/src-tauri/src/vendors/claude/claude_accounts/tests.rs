@@ -21,11 +21,11 @@ pub(super) fn setup() -> tempfile::TempDir {
 fn read(p: PathBuf) -> String {
     fs::read_to_string(p).unwrap()
 }
-fn dir_of(h: &Path, email: &str) -> PathBuf {
+pub(super) fn dir_of(h: &Path, email: &str) -> PathBuf {
     store_root(h).join(email_dir_name(email))
 }
 /// 假的帳號查詢：權杖 FAKE-ACCESS-A1 → u-a／a@x.test（照標籤第一個字母），不連外
-fn fake_who(c: &[u8]) -> Lookup {
+pub(super) fn fake_who(c: &[u8]) -> Lookup {
     match access_token(c).and_then(|t| t.strip_prefix("FAKE-ACCESS-").and_then(|r| r.chars().next())) {
         Some(ch) => {
             let l = ch.to_ascii_lowercase();

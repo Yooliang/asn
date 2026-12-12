@@ -252,6 +252,9 @@ mod tests;
 #[path = "claude_accounts/auto_loop_tests.rs"]
 #[cfg(test)]
 mod auto_loop_tests;
+#[path = "claude_accounts/store_mode_tests.rs"]
+#[cfg(test)]
+mod store_mode_tests;
 
 #[path = "claude_accounts/store.rs"]
 mod store;

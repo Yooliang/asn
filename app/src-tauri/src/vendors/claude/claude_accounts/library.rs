@@ -146,7 +146,7 @@ pub fn save_current(home: &Path) -> R<AccountInfo> {
     ensure_store(home);
     migrate_legacy(home);
     std::fs::create_dir_all(&dir)?;
-    atomic::write(&dir.join(CRED), &cred, atomic::SETTINGS)?;
+    atomic::write(&dir.join(CRED), &cred, atomic::SECRET_SETTINGS)?;
     atomic::write(&dir.join(FRAG), frag.as_bytes(), atomic::SETTINGS)?;
     list(home).into_iter().find(|a| a.email == email).ok_or(AccErr::NotFound)
 }
