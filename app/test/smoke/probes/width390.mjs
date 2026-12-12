@@ -61,6 +61,9 @@ const source = probe => `(async () => {
   if (want && labels().join('|') !== want) return { ok: false, why: '窄版分頁字或順序不對：' + labels().join('|') };
   if (kind === 'inner' && (labels()[3] === '通知' || !labels()[3])) return { ok: false, why: '內頁開著時第四格應換成內頁標題，實際「' + labels()[3] + '」' };
   if (shown(q('.list-pane > .me')) || shown(q('.list-pane > .top-tabs'))) return { ok: false, why: '窄版還看得到電腦的「我」區塊或上方分頁列' };
+  if (shown(q('.list-pane .rail'))) return { ok: false, why: '窄版左邊還留著設備小頁籤，手機預設沒有' };
+  const ghead = [...document.querySelectorAll('.list-pane .list .g-head')].find(shown);
+  if (ghead) { const gs = getComputedStyle(ghead); if (gs.fontSize !== '16px' || Number(gs.fontWeight) < 700) return { ok: false, why: '窄版分組標題字體沒對齊手機粗體大字：' + gs.fontSize + '／' + gs.fontWeight }; }
   const shellEl = q('.shell.narrow-frame');
   if (!shellEl) return { ok: false, why: '窄版沒有手機框' };
   if (shellEl.querySelector('.titlebar, .t-btns, .tb')) return { ok: false, why: '手機框裡面還放著視窗鈕，視窗鈕要由外層包' };
