@@ -152,7 +152,6 @@ asn真 直接定的技術細節：環境變數用 `ASN_CLOUD_AGENTS`；#746 舊�
     - `config.mjs:92,124`：從夥伴名單排除
     - `grok-agents.mjs:52`
   - UI `app/ui/lib/`
-    - `text.mjs:101`：`noReplyNoticeOf`
     - `roster.mjs:22`：`isRelayRoom`，用在 `roster.mjs:95`、`groups.mjs:71`、`partner-ops.mjs:178`。這幾處把收發室排除在名單、群組候選和夥伴操作之外，改成新的判斷時也要一起改。
 - **名單**：
   - `ui/lib/core/core.mjs`：第 13 行引入，第 351–353 行的 `#incoming` 用 `routeMail` 和 `stubFriend` 建出 stub 好友。
