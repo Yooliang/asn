@@ -89,3 +89,29 @@ test('_3452_夥伴本人回信帶 reply_to_照舊是一般訊息', async () => {
   const row = core.logOf(POLICY).at(-1)
   assert.deepEqual({ k: row.k, text: row.text }, { k: 'them', text: '好的' })
 })
+
+test('_3452_指令結果回來_不清掉那位夥伴的等你回覆標記', async () => {
+  const { core, inbox } = setup()
+  await core.refreshRoster()
+  await core.send(POLICY, '幫我看一下這個')
+  await core.send(POLICY, '/effort high')
+  const waitingOf = () => core.snapshot().friends.find(f => f.id === POLICY).waiting
+  const before = waitingOf()
+  assert.equal(before, true, '前提：一般的話送出後在等回覆')
+  inbox.push(mailroom(8, '已執行 /effort', { reply_to: U(502) }))
+  await core.pull('test')
+  assert.equal(core.logOf(POLICY).at(-1).k, 'sys', '前提：結果進了對話框')
+  assert.equal(waitingOf(), before, '指令結果不是那位的回覆，不該動等待標記')
+})
+
+test('_3452_回信編號對到對方送來的那一列_就算以斜線開頭_照舊進通知頁', async () => {
+  const { core, inbox } = setup()
+  await core.refreshRoster()
+  inbox.push({ id: U(709), from_node: 'W', from_agent: 'W-政策', from_partner_id: PID('W', 'W-政策'), to_agent: NAME, body: '/compact', trust: 'member', created_at: new Date().toISOString() })
+  await core.pull('test')
+  assert.equal(core.logOf(POLICY).at(-1).k, 'them', '前提：對方那一列以斜線開頭')
+  inbox.push(mailroom(9, '已執行 /compact', { reply_to: U(709) }))
+  await core.pull('test')
+  assert.deepEqual(noticeLog(core).map(x => x.text), ['已執行 /compact'], '只認本人送出的那一列')
+  assert.ok(!core.logOf(POLICY).some(x => x.k === 'sys'))
+})

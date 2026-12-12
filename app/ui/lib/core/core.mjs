@@ -436,7 +436,7 @@ export class AsnCore {
     let f = this.friends.get(r.id)
     if (!f) { f = this.#decorate({ ...(r.id === NOTICE_ID ? noticeFriend() : stubFriend(r)), unread: 0, waiting: false, replyTo: null }); this.friends.set(r.id, f) }
     f.known = true
-    f.waiting = false
+    if (!cmdChat) f.waiting = false
     const t = Date.parse(m.created_at) || this.now()
     const lg = this.#log(r.id)
     if (orphan) lg.push({ k: 'sys', text: `「${plain(String(m.from_agent ?? '').slice(0, 60) || '不明寄件人')}」寄來的信對不到任何夥伴，先收在這裡`, t })
