@@ -221,9 +221,15 @@ export function findNumberedOptions(text) {
   return found.map(({ n, label }) => ({ n, label }))
 }
 
+export function numberKeySpan(count) {
+  return count === 2 ? 3 : count === 3 ? 2 : 1
+}
+
 /** 第二列的數字鈕：取編號選項的前四個；形狀和 TERM_KEYS 一樣（送出的按鍵就是數字本身），pressKey 直接可用 */
 export function numberKeys(options) {
-  return (Array.isArray(options) ? options : []).slice(0, NUMBER_KEYS_MAX).map(o => ({ id: String(o.n), label: `${o.n} ${o.label}`, seq: String(o.n), aria: `按 ${o.n}：${o.label}`, title: `${o.n}. ${o.label}` }))
+  const list = (Array.isArray(options) ? options : []).slice(0, NUMBER_KEYS_MAX)
+  const span = numberKeySpan(list.length)
+  return list.map(o => ({ id: String(o.n), label: `${o.n} ${o.label}`, seq: String(o.n), aria: `按 ${o.n}：${o.label}`, title: `${o.n}. ${o.label}`, span }))
 }
 
 /**

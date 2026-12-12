@@ -195,7 +195,7 @@ pub fn run_target(out: &str) -> Option<Option<std::path::PathBuf>> {
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub fn desktop_target(text: &str) -> Option<std::path::PathBuf> {
     let value = text.lines().find_map(|l| l.strip_prefix("Exec="))?;
-    let Some(rest) = value.strip_prefix('"') else { return command_exe(value) };
+    let Some(rest) = value.strip_prefix('"') else { return value.split_whitespace().next().map(std::path::PathBuf::from) };
     let mut path = String::new();
     let mut chars = rest.chars();
     while let Some(c) = chars.next() {
@@ -297,11 +297,16 @@ mod desktop_file {
     }
 }
 
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn config_base_from(xdg: Option<std::ffi::OsString>, home: &std::path::Path) -> std::path::PathBuf {
+    xdg.map(std::path::PathBuf::from).filter(|p| p.is_absolute()).unwrap_or_else(|| home.join(".config"))
+}
+
 #[cfg(target_os = "linux")]
 mod sys {
     use std::path::{Path, PathBuf};
     fn config_base() -> PathBuf {
-        std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).filter(|p| p.is_absolute()).unwrap_or_else(|| crate::identity::home_dir().join(".config"))
+        super::config_base_from(std::env::var_os("XDG_CONFIG_HOME"), &crate::identity::home_dir())
     }
     pub fn entry() -> Option<Option<PathBuf>> {
         super::desktop_file::entry(&config_base())
@@ -463,6 +468,55 @@ mod tests {
             assert_eq!(desktop_target(&desktop_entry(Path::new(p))), Some(std::path::PathBuf::from(p)), "{p}");
         }
         assert_eq!(desktop_target("[Desktop Entry]\n"), None);
+    }
+
+    #[test]
+    fn 開機啟動的設定資料夾_絕對路徑的_xdg_config_home_優先_沒設或相對路徑或空字串就用家目錄的_config() {
+        let d = tempfile::tempdir().unwrap();
+        let (xdg, empty_xdg, home) = (d.path().join("xdg"), d.path().join("empty-xdg"), d.path().join("home"));
+        std::fs::create_dir_all(&empty_xdg).unwrap();
+        let (in_xdg, in_home) = (Path::new("/opt/xdg-asn/asn"), Path::new("/opt/home-asn/asn"));
+        desktop_file::set(&xdg, true, in_xdg).unwrap();
+        desktop_file::set(&home.join(".config"), true, in_home).unwrap();
+        let read = |x: Option<&std::ffi::OsStr>| desktop_file::entry(&config_base_from(x.map(std::ffi::OsString::from), &home));
+        assert_eq!(read(Some(xdg.as_os_str())), Some(Some(in_xdg.to_path_buf())), "設了絕對路徑的 XDG_CONFIG_HOME 就讀它底下的 autostart");
+        assert_eq!(read(Some(empty_xdg.as_os_str())), None, "設了 XDG_CONFIG_HOME 就不再讀家目錄的 .config");
+        assert_eq!(read(None), Some(Some(in_home.to_path_buf())), "沒設就讀家目錄的 .config");
+        assert_eq!(read(Some("relative/xdg".as_ref())), Some(Some(in_home.to_path_buf())), "相對路徑不算");
+        assert_eq!(read(Some("".as_ref())), Some(Some(in_home.to_path_buf())), "空字串不算");
+        assert_eq!(config_base_from(None, &home), home.join(".config"));
+        assert_eq!(config_base_from(Some(xdg.clone().into_os_string()), &home), xdg);
+    }
+
+    fn hand_written_desktop(config_base: &Path, exec: &str) -> Option<Option<std::path::PathBuf>> {
+        let f = desktop_file::path(config_base);
+        std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+        std::fs::write(&f, format!("[Desktop Entry]\nType=Application\nName=ASN\nTryExec=/usr/bin/true\nExec={exec}\nTerminal=false\n")).unwrap();
+        desktop_file::entry(config_base)
+    }
+
+    #[test]
+    fn 手寫的_desktop_檔_沒加引號帶_u_欄位碼與加引號帶空白都讀得出執行檔() {
+        let d = tempfile::tempdir().unwrap();
+        let at = |exec: &str| hand_written_desktop(d.path(), exec);
+        assert_eq!(at("/opt/asn/asn %U"), Some(Some("/opt/asn/asn".into())), "沒加引號：%U 是欄位碼，不是路徑的一部分");
+        assert_eq!(at("/opt/asn/asn\t%U"), Some(Some("/opt/asn/asn".into())), "沒加引號：用 tab 隔開也一樣");
+        assert_eq!(at("\"/opt/my asn/asn\" --background"), Some(Some("/opt/my asn/asn".into())), "加引號：路徑裡的空白要留著");
+        assert_eq!(at("\"/opt/my asn/asn\" %U"), Some(Some("/opt/my asn/asn".into())));
+        assert_eq!(at("/opt/asn/asn --background"), Some(Some("/opt/asn/asn".into())));
+        assert_eq!(at("/opt/asn/asn"), Some(Some("/opt/asn/asn".into())));
+        assert_eq!(at(""), Some(None), "Exec 是空的：有檔但看不出路徑");
+    }
+
+    #[test]
+    fn 另一份寫的_desktop_檔沒加引號帶_u_仍認得出是另一份_提示一句而且按關不刪() {
+        let d = tempfile::tempdir().unwrap();
+        let (me, other) = (Path::new("/opt/me/asn"), Path::new("/opt/asn/asn"));
+        let exists = |p: &Path| p == me || p == other;
+        let entry = hand_written_desktop(d.path(), "/opt/asn/asn %U");
+        assert!(!entry_mine(entry.clone(), me, exists), "指向另一份還在的 ASN：不是這份的，按關不能刪");
+        assert_eq!(autostart_other_copy_note(me, || entry, exists), Some(OTHER_COPY_AUTOSTART_NOTE));
+        assert!(entry_mine(hand_written_desktop(d.path(), "/opt/me/asn %U"), me, exists), "指向自己：是這份的");
     }
 
     #[test]

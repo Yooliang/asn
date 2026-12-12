@@ -27,7 +27,7 @@ export function createKeylessWatch({ status, remove, fill = async () => { throw 
   const st = reactive({ removable: [], config: [], stuck: null, removing: false, filling: false, failed: false, loaded: false })
   let asking = false   // 這個畫面送出的移除還沒追完：定時讀取先不蓋掉按鈕狀態
   const apply = s => {
-    st.loaded = !!s   // 讀到過狀態才算數（沒讀到時不能拿「清單是空的」去清掉「關掉」的記錄）
+    st.loaded = s?.keyless_checked === true
     st.removable = s?.keyless?.removable ?? []
     st.config = s?.keyless?.config ?? []
     st.removing = s?.keyless_removing === true

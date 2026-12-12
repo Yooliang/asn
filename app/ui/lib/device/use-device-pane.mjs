@@ -1,0 +1,13 @@
+import { updateApi } from '../core/tauri.mjs'
+import { pageVisibility } from '../../shells/page-visibility.mjs'
+import { plainMessage } from '../notice/plain-errors.mjs'
+import { narrowDeviceOnScreen } from '../roster/narrow-settings.mjs'
+import { useDeviceUpdate } from '../update/device-update.mjs'
+
+export function useDevicePane({ panel, viewing, deviceTree, openChat, rel, loadRel, api = updateApi, visibility = pageVisibility }) {
+  const { computed, reactive } = globalThis.Vue
+  const cur = computed(() => deviceTree.value.find(d => d.key === panel.value?.dev) ?? null)
+  const onScreen = computed(() => narrowDeviceOnScreen(viewing.value, panel.value))
+  const { devUpdate, pressDevUpdate } = useDeviceUpdate({ cur, onScreen, rel, loadRel, api, errorText: plainMessage, visibility })
+  return reactive({ devUpdate, pressDevUpdate, openBuddy: id => void openChat(id) })
+}
