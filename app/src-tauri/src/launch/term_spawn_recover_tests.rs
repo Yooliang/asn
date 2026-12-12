@@ -43,7 +43,7 @@ fn 開窗逾時的列_認到人就是暫時接不回_監看不多算_接回後�
     assert_eq!(rig.svc.partner_term_state(Some(&me)).state, TermState::Waiting, "不叫人重開");
     assert!(rig.svc.inner.lock().unwrap().parked.iter().all(|t| t.partner_id.is_none()), "暫時接不回的列不寫代號");
     let seen = rig.svc.mux_snapshot().expect("監看快照");
-    assert!(seen.partners.is_empty() && seen.parked.is_empty(), "監看照舊不算這一列");
+    assert!(seen.partners.is_empty(), "監看照舊不算這一列");
     assert_eq!(rig.svc.table_layout(), layout, "認人不改變有哪些列");
     // 窗格出現、接回：收發橋還沒再認一次之前就看得到；列有進出，收發橋會不等間隔馬上再認
     *rig.runner.inner.list_json.borrow_mut() = one_pane("asn-1", "", 9, 0);

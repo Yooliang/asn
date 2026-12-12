@@ -124,8 +124,6 @@ pub struct Observed {
     pub live: Option<(u32, u64)>,
     /// 共用 mux 裡的夥伴（還沒認到代號的列不在內）
     pub partners: Vec<Member>,
-    /// 共用 mux 裡「暫時接不回」（parked）的列上的夥伴（#2578 P1a-1）。不併進 `partners`；監看只寫進狀態檔，判斷不讀
-    pub parked: Vec<Member>,
     /// 終端對照表裡的夥伴列（含暫時接不回的）中，還沒認到代號、所以不在 `partners` 裡的列數（#2479）。
     /// 只給事故紀錄補一句數量（沒有接回），判斷邏輯不讀
     pub keyless: usize,
@@ -152,9 +150,6 @@ pub struct Incident {
 struct Seen {
     mux: (u32, u64),
     partners: Vec<Member>,
-    /// 同 [`Observed::parked`]（#2578 P1a-1）：只寫下來，判斷邏輯不讀。沒有這欄＝空的；空的不寫出
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    parked: Vec<Member>,
     /// 記下的時間：ASN 的停止記號晚於這個才算「我們收的」
     at: u64,
 }
@@ -184,7 +179,7 @@ pub struct Watch {
     /// 沒掛共用紀錄時，上一次寫狀態檔失敗了（只在記憶體）：寫失敗與恢復各只記一次紀錄
     #[serde(skip)]
     pub(super) write_failing: bool,
-    /// 和終端服務共用的那一本紀錄（#2578 P1a-2）；掛上之後寫檔經它的鎖。檔裡的 `ledger` 欄由它讀寫，這裡不解
+    /// 和終端服務共用的那一把鎖（#2578 P1a-2）；掛上之後寫檔經它的鎖
     #[serde(skip)]
     pub(super) ledger: Option<std::sync::Arc<WatchLedger>>,
     /// 上一輪就看不到 mux（還沒下結論）
@@ -355,7 +350,7 @@ impl Watch {
         let prev = self.seen.clone();
         // 這一輪看到的：mux 活著就記，裡面沒有夥伴也記（11-10 30家用：服務崩潰後一直沒有任何訊號）。
         // 沒有夥伴的那種事故不接回，只寫紀錄、發一次通知；正常結束（結束碼 0）由呼叫端略過
-        let current = o.live.map(|mux| Seen { mux, partners: o.partners.clone(), parked: o.parked.clone(), at: now });
+        let current = o.live.map(|mux| Seen { mux, partners: o.partners.clone(), at: now });
         let Some(p) = prev else {
             self.suspect = false;
             self.seen = current;

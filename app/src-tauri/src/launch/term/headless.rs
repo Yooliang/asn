@@ -15,7 +15,7 @@ pub(crate) fn file_log(line: &str) {
 pub(crate) fn start_headless(work_dir: &Path) {
     let _ = LOG_FILE.set(work_dir.join("bridge.log"));
     set_known_file(work_dir.join(crate::bridge::known::KNOWN_FILE));
-    let terms = std::sync::Arc::new(live(work_dir, work_dir));
+    let terms = std::sync::Arc::new(live(work_dir));
     set_global(terms.clone());
     start_reclaim_retry(terms);
 }
