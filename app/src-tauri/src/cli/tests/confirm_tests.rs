@@ -71,6 +71,19 @@ fn 請求_用我在的群組送出_內容帶視窗名_印出編號() {
 }
 
 #[test]
+fn 請求_名稱對到兩個以上的群組就不送出() {
+    let b = Fake::start(|_: &Req, _| Resp::ok(json!({"rooms": [
+        {"id": "g1", "name": "「乙」", "mine": [{"member": "T~T-視窗甲"}]},
+        {"id": "g2", "name": "【乙】", "mine": [{"member": "T~T-視窗甲"}]}
+    ]})));
+    let f = fx(&b.url(), Some("T-視窗甲"));
+    let (c, _, err) = go(&f.env, &["room", "confirm-request", "--room", "乙", "--kind", "spend", "--summary", "付款"], "");
+    assert_eq!(c, 3, "{err}");
+    assert!(err.contains("有兩個以上同名的群組，請改用群組代號：g1、g2"), "{err}");
+    assert!(b.of("room_confirm_request").is_empty());
+}
+
+#[test]
 fn 請求_不在的群組被擋_太多筆待確認有提示() {
     let b = confirm_backend("pending", false);
     let f = fx(&b.url(), Some("T-視窗甲"));

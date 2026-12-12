@@ -6,8 +6,8 @@
 // 資料來源都是現有的，沒有新的後台回報：帳號回報（reports[node]）、啟動器回報（launchers[node].profiles）、名單的引擎、本機偵測。
 import { loginFailed } from '../account/claude-accounts.mjs'
 
-/** 帳號回報超過這麼久沒更新就當「還沒收到回報」（每 5 分鐘回報一次，夠寬；電腦睡眠醒來不會閃，要實機看一次） */
-export const REPORT_FRESH_MS = 15 * 60 * 1000
+import { REPORT_FRESH_MS } from '../core/freshness.mjs'
+export { REPORT_FRESH_MS } from '../core/freshness.mjs'
 
 // 帳號回報讀失敗後多久可以再讀一次（電腦版、手機版共用）。剛開 ASN 時常常還沒登入、簽章拿不到，第一次讀就失敗；
 // 以前失敗的那台不會再讀，那台的帳號就一直列不出來，也排除不了「掛著雲端代理視窗的電腦」（雲端標示不再靠它猜，#2867）。現在失敗後超過這段時間就視為該重讀。

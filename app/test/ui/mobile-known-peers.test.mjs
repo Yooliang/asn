@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { TEXT, NAME_MAX, fpSuffix, groupFp, makeKnownPeers, needsConfirm, normalizeList, peerOf, errorText } from '../../ui/lib/mobile/mobile-known-peers.mjs'; import { renameErrorText } from '../../ui/lib/notice/plain-errors.mjs'
-import { srcModule } from '../helpers/rs-module.mjs'; import { jsSource } from '../helpers/js-module.mjs'; import { IDENTITY_TEXT } from '../../ui/lib/device/device-identity.mjs'
+import { srcModule } from '../helpers/rs-module.mjs'; import { jsSource } from '../helpers/js-module.mjs'; import { IDENTITY_TEXT } from '../../ui/lib/device/device-identity.mjs'; import { bindShellEvents } from '../../ui/lib/mobile/shell-events.mjs'; import { createEventHub } from '../../ui/lib/core/event-hub.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const FP = '0123456789abcdef'
@@ -426,20 +426,20 @@ test('守門：掃到的字不經過網頁——橋只回狀態字、Rust 命令
   assert.doesNotMatch(scanFn, /scanText|\.text\b|decoded|JSON\.parse/, '沒有任何讀掃描內容的寫法')
   // 外殼的橋收（回呼編號、憑證），不回傳字串
   const { scanFingerprint } = await import('../../ui/lib/mobile/mobile-confirm.mjs')
-  const win = { AsnAndroid: { scanFingerprint(id, ch) { this.got = [id, ch]; setTimeout(() => win.__asnConfirmViewer(id, 'ok'), 0) } } }
+  const win = { AsnAndroid: { scanFingerprint(id, ch) { this.got = [id, ch]; setTimeout(() => win.__asnConfirmViewer(id, 'ok'), 0) } } }; bindShellEvents(win, createEventHub())
   assert.equal(await scanFingerprint('ab'.repeat(32), win), 'ok')
   assert.equal(win.AsnAndroid.got[1], 'ab'.repeat(32))
   assert.equal(await scanFingerprint('壞的', win), 'cancel', '憑證格式不對不送')
-  const bad = { AsnAndroid: { scanFingerprint(id) { setTimeout(() => bad.__asnConfirmViewer(id, 'asn-fp:v1:pc:0123456789abcdef'), 0) } } }
+  const bad = { AsnAndroid: { scanFingerprint(id) { setTimeout(() => bad.__asnConfirmViewer(id, 'asn-fp:v1:pc:0123456789abcdef'), 0) } } }; bindShellEvents(bad, createEventHub())
   assert.equal(await scanFingerprint('ab'.repeat(32), bad), 'cancel', '就算外殼回了一段字，也不當結果、不往下傳')
   assert.equal(await scanFingerprint('ab'.repeat(32), {}), 'cancel', '沒有外殼＝取消')
   for (const st of ['denied', 'no_camera', 'bad_qr', 'no_lock', 'cancel']) {
-    const w = { AsnAndroid: { scanFingerprint(id) { setTimeout(() => w.__asnConfirmViewer(id, st), 0) } } }
+    const w = { AsnAndroid: { scanFingerprint(id) { setTimeout(() => w.__asnConfirmViewer(id, st), 0) } } }; bindShellEvents(w, createEventHub())
     assert.equal(await scanFingerprint('ab'.repeat(32), w), st)
   }
   // 查看終端與記住的確認，不接受掃描專用的狀態字
   const { confirmWithToken } = await import('../../ui/lib/mobile/mobile-confirm.mjs')
-  const w2 = { AsnAndroid: { confirmWithToken(id) { setTimeout(() => w2.__asnConfirmViewer(id, 'denied'), 0) } } }
+  const w2 = { AsnAndroid: { confirmWithToken(id) { setTimeout(() => w2.__asnConfirmViewer(id, 'denied'), 0) } } }; bindShellEvents(w2, createEventHub())
   assert.equal(await confirmWithToken('ab'.repeat(32), w2), 'cancel')
   const js = jsSource('ui/pages/m/m.js')
   assert.doesNotMatch(js, /scanFingerprint|android_known_scan|AsnAndroid/, 'm.js 只透過 mobile-known-peers.mjs')

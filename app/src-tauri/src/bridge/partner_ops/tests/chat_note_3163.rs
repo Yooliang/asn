@@ -69,6 +69,20 @@ async fn _3163_詢問框_有代碼才寄_寄成了才回_true() {
     }
 }
 
+#[tokio::test]
+async fn _3163_換班成功_結果帶那則的編號_不標_noted() {
+    let st = Arc::new(Mutex::new(Srv::default()));
+    let r = rig_with_server(Opt::default(), st.clone());
+    write_old_transcript(&r);
+    let id = rig_partner(&r, "目標");
+    st.lock().unwrap().ops = vec![json!({ "id": "h1", "name": "目標", "partner_id": id, "op": "handover", "requested_by": "U1", "created_at": "t" })];
+    r.ops.pull().await;
+    let res = wait_results(&st, 1).await;
+    assert_eq!(res[0]["status"], "ok", "{}", res[0]);
+    assert_eq!(res[0]["result"]["note_rid"], json!(RID), "{}", res[0]);
+    assert!(res[0]["result"].get("noted").is_none(), "{}", res[0]);
+}
+
 #[test]
 fn _3163_兩邊的框都接到同一支() {
     let remote = include_str!("../../../view/perm_remote.rs");

@@ -70,8 +70,8 @@ export const ITEM_NEEDS = build(
   // 五、外觀
   group([], 'skin', 'prefs.skin', 'file.me.skin', 'file.local.asnSkin'),
   group(['desktopWindow'], 'frame', 'file.me.frame'),
-  // 視窗模式、頭像模式、工具列位置、文字底色、分頁依、分組依：手機固定單欄、固定值，是設計選擇，不放進能力表，清單標「無（未做）」
-  group([], 'mode', 'file.me.winMode'),
+  group(['desktopWindow'], 'mode', 'file.me.winMode'),
+  // 頭像模式、工具列位置、文字底色、分頁依、分組依：手機固定單欄、固定值，是設計選擇，不放進能力表，清單標「無（未做）」
   group([], 'dpMode', 'file.me.dpMode'),
   group([], 'toolbar', 'file.me.toolbar'),
   group([], 'bubble', 'file.me.bubble'),
@@ -104,6 +104,7 @@ export const ITEM_NEEDS = build(
   group(['bridge'], 'bridge-takeover', 'bridge-takeover-yes', 'bridge-takeover-no', 'file.bridge.allow_takeover'),
   // 九、啟動設定：本機開 AI 視窗、安裝與偵測 AI 工具
   group(['hostAgents'], 'launch-max', 'file.launch-prefs.maxPerHourSet'),
+  group(['hostAgents'], 'launch-remote-control', 'file.launch-prefs.claudeRemoteControl'),
   group(['hostAgents'], 'launch-cwd-add', 'launch-cwd-remove', 'launch-cwd-suggest', 'file.launch-prefs.cwdAllow'),
   group(['hostAgents'], 'launch-install-ask', 'launch-install-yes', 'launch-install-no'),
   group(['hostAgents'], 'launch-recheck'),
@@ -123,7 +124,6 @@ export const ITEM_NEEDS = build(
   group([], 'flag.LOG_REPORT_ROOM'),
   group([], 'app.guide-hidden', 'file.local.asnNewComputerGuideHidden'),
   group(['hostAgents'], 'app.launch-display', 'file.launch-prefs.launchDisplay'),
-  group(['hostAgents'], 'app.claude-remote-control', 'file.launch-prefs.claudeRemoteControl'),
   // 手機沒有視窗：視窗大小、頭像欄收合、釘選的對話分頁
   group(['desktopWindow'], 'app.window-layout', 'file.me.dpCollapsed', 'file.me.pinnedChat', 'file.me.splitSize', 'file.me.mergedSize', 'file.me.guideSize', 'file.me.settingSize'),
   // 十三、內部存檔欄位

@@ -187,7 +187,7 @@ pub fn write_node_files_with(relay_home: &Path, node: &str, key: &str, restrict:
     if !identity::valid_id(node) || key.trim().is_empty() {
         return Err("後台回的節點資料格式不對".into());
     }
-    std::fs::create_dir_all(relay_home).map_err(|e| format!("建不了資料夾：{e}"))?;
+    crate::private_fs::create_dir_all(relay_home).map_err(|e| format!("建不了資料夾：{e}"))?;
     let kf = relay_home.join(format!("{node}.key"));
     let cleanup = |m: String| {
         let _ = std::fs::remove_file(&kf);

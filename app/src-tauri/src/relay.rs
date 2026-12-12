@@ -134,6 +134,8 @@ mod partner_op_contract_tests;
 mod usage_since_tests;
 #[cfg(test)]
 mod offline_3201_tests;
+#[cfg(test)]
+mod group_rename_tests;
 
 mod errors;
 mod bodies;

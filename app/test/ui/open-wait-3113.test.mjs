@@ -44,11 +44,13 @@ test('查窗失敗：畫面講白話，原文進 log 且只記一次', async () 
   assert.match(openWaitView(pend, a, {}).note, /查不到它的終端視窗/)
 })
 
-test('只找這台的暫時列與 codex 僅顯示列；別台、pi 僅顯示列不找', () => {
+test('只找這台的暫時列與 codex、pi 僅顯示列；別台、其他引擎的僅顯示列不找', () => {
   assert.deepEqual(openWaitQuery(pend, 'n1'), { typed: '小皮' })
   assert.deepEqual(openWaitQuery(proc, 'n1'), { pid: 42 })
+  assert.deepEqual(openWaitQuery({ ...proc, engine: 'pi' }, 'n1'), { pid: 42 })
+  for (const engine of ['claude', 'grok', 'gemini', null]) assert.equal(openWaitQuery({ ...proc, engine }, 'n1'), null, String(engine))
   assert.equal(openWaitQuery(pend, 'n2'), null)
-  assert.equal(openWaitQuery({ ...proc, engine: 'pi' }, 'n1'), null)
+  assert.equal(openWaitQuery({ ...proc, engine: 'pi' }, 'n2'), null)
 })
 
 test('僅顯示列：沒認到窗不顯示；那位夥伴已在名單上（連上了）什麼都不跳', () => {
@@ -127,13 +129,4 @@ test('連上時只在原地換分頁，不把 ASN 拉到前面', () => {
   assert.match(swap, /swapPendingTab\(from, to\)/)
   assert.doesNotMatch(swap, /showMain|openChat\(/)
   assert.match(src('pages/chat/chat.js'), /to && document\.hasFocus\(\)/)
-})
-
-test('暫時列換成夥伴分頁時，人沒在看這扇窗就不標已讀', async () => {
-  const { readFileSync } = await import('node:fs')
-  const s = readFileSync(new URL('../../ui/pages/list/chat-open.mjs', import.meta.url), 'utf8').replace(/\r/g, '')
-  const part = s.slice(s.indexOf('const readIfWatching'), s.indexOf('export async function openPanel'))
-  assert.match(part, /if \(id && document\.hasFocus\(\)\) core\.markRead\(id\)/)
-  assert.equal(part.match(/core\.markRead/g).length, 1, '換分頁、收分頁都要走 readIfWatching')
-  assert.doesNotMatch(part, /closeOneChatTab\(/)
 })

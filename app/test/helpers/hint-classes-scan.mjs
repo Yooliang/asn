@@ -14,6 +14,7 @@ export const ALLOW_CLASSES = Object.freeze(new Set([
   'asn-toast', 'asn-toast-text', 'asn-toast-close',   // AsnToast（#2425 位置 D）；種類沿用 k-ok、k-fail
   'asn-confirm',
   'asn-hover-tip',
+  'asn-why',
 ]))
 export const ALLOW_RE = { test: n => ALLOW_CLASSES.has(n) }
 export const SCAN_EXT = new Set(['.html', '.js', '.mjs', '.css'])
@@ -113,7 +114,7 @@ export function scanTextCounts(text, ext, opts = {}) {
 /** 一段檔案內容裡的提示類 class（已去掉白名單）。ext 是副檔名（含點）。 */
 export const scanText = (text, ext) => new Set(scanTextCounts(text, ext).keys())
 
-const walk = dir => fs.readdirSync(dir, { withFileTypes: true }).flatMap(e =>
+export const walk = dir => fs.readdirSync(dir, { withFileTypes: true }).flatMap(e =>
   e.isDirectory() ? (SKIP_DIRS.has(e.name) ? [] : walk(path.join(dir, e.name))) : SCAN_EXT.has(path.extname(e.name)) ? [path.join(dir, e.name)] : [])
 
 // 一段檔案內容裡每個 class 的「用處數」＝它在 class 位置上出現的次數，直接用掃描器的結果（不另外寫一份比對）。
@@ -240,7 +241,7 @@ export const PAIRED_NOTE = '窄版配對手機的同一個畫面，階段 5 手�
 export const PAIRED_ALLOWED = Object.freeze({
   file: 'ui/lib/roster/narrow-ops-sheet.mjs',
   with: 'ui/pages/m/m.html',
-  classes: Object.freeze(['m-ops-shared', 'm-opt-why']),
+  classes: Object.freeze(['m-ops-shared']),
 })
 export const pairedAllowedKeys = () => PAIRED_ALLOWED.classes.map(c => moveKey(c, PAIRED_ALLOWED.file)).sort()
 const splitKey = key => { const m = /^(.+)（(.+)）$/.exec(key); return m ? { cls: m[1], file: m[2] } : null }

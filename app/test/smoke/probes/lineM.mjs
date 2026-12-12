@@ -4,7 +4,32 @@ import { AT_JS, OK_CATCH_END_JS, R_JS, SLEEP_JS, VIS_JS, WAIT_CHOOSER_JS, chatPa
 // LINE 手機（#1536）：part＝'table'（一對一，含寬表格）或 'group'（群組）。全部在頁面裡量：
 // 每個泡泡右緣、每個時間都在螢幕內，訊息區沒有橫向捲動；表格在泡泡裡，用手指真的滑得動；一般長句的泡泡放寬到約 80%；
 // 標題列藍底、跟對話區同色、中間沒有細線；輸入列的圖片鈕在沒有滑鼠游標的裝置上點過之後不留灰色圓底
-export const lineMProbeSource = part => `(async () => {
+const lineMSwipeSource = () => `(async () => {
+  try {
+  ${SLEEP_JS}
+  ${VIS_JS}
+  ${AT_JS}
+  ${realJs(350)}
+  ${R_JS}
+  ${chatPaneJs('.m-chat .chatpane')}
+  const msgs = pane.querySelector('.msgs');
+  for (let i = 0; i < 60 && msgs.querySelectorAll('.msg .m-body').length < 2; i++) await sleep(100);
+  await sleep(300);
+  const wrap = msgs.querySelector('.md-tablewrap');
+  if (!vis(wrap)) return { ok: false, why: '找不到表格' };
+  if (!(wrap.scrollWidth > wrap.clientWidth + 20)) return { ok: false, why: '表格沒有比泡泡寬，測不到左右滑：' + wrap.scrollWidth + ' ／ ' + wrap.clientWidth };
+  wrap.scrollIntoView({ block: 'center' }); await sleep(200);
+  const tabNow = () => document.querySelector('.m-tabs [role=tab][aria-selected=true]')?.textContent.trim() || '';
+  const tab0 = tabNow(), c = at(wrap);
+  if (!tab0) return { ok: false, why: '找不到目前的分頁，測不到有沒有換頁' };
+  await real({ gesture: [c[0] + 60, c[1], -160, 0] }, 900);
+  if (!(wrap.scrollLeft > 20)) return { ok: false, why: '用手指滑表格沒有左右捲動：scrollLeft=' + wrap.scrollLeft };
+  if (tabNow() !== tab0) return { ok: false, why: '用手指滑表格被當成換分頁：' + tab0 + ' → ' + tabNow() };
+  if (msgs.scrollLeft !== 0 || document.documentElement.scrollLeft !== 0) return { ok: false, why: '滑表格時整個訊息區跟著橫移' };
+  return { ok: true, why: '' };
+  ${OK_CATCH_END_JS}`
+
+export const lineMProbeSource = part => part === 'swipe' ? lineMSwipeSource() : `(async () => {
   try {
   ${SLEEP_JS}
   ${VIS_JS}
@@ -36,9 +61,12 @@ export const lineMProbeSource = part => `(async () => {
     const bub = wrap.closest('.m-body');
     if (R(wrap).right > R(bub).right + 0.5) return { ok: false, why: '表格超出泡泡' };
     wrap.scrollIntoView({ block: 'center' }); await sleep(200);
-    const c = at(wrap);
-    await real({ gesture: [c[0] + 60, c[1], -160, 0] }, 900);
-    if (!(wrap.scrollLeft > 20)) return { ok: false, why: '用手指滑表格沒有左右捲動：scrollLeft=' + wrap.scrollLeft };
+    const wcs = getComputedStyle(wrap), ta0 = wcs.touchAction;
+    if (!(wcs.overflowX === 'auto' || wcs.overflowX === 'scroll')) return { ok: false, why: '表格容器不能橫向捲動：overflow-x=' + wcs.overflowX };
+    if (ta0 !== 'auto' && !ta0.includes('pan-x')) return { ok: false, why: '表格容器不讓手指橫向滑：touch-action=' + ta0 };
+    wrap.scrollLeft = 24;
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    if (wrap.scrollLeft !== 24) return { ok: false, why: '設定表格捲動位置後讀回不是 24：scrollLeft=' + wrap.scrollLeft };
     if (msgs.scrollLeft !== 0 || document.documentElement.scrollLeft !== 0) return { ok: false, why: '滑表格時整個訊息區跟著橫移' };
     // 一般長句的泡泡：泡泡本身（不含旁邊的時間）要比原本 68% 的上限明顯寬（多 30px 以上），也不超過這一列的 80%。
     // 不寫死下限比例：窄螢幕（360）時泡泡已經頂到「扣掉頭像和時間」的可用寬度，字型不同（CI 的 Linux 字型）折行點也會差一個字

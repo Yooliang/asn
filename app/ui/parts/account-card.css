@@ -51,7 +51,7 @@
 .asn-acct-devrow.lost{margin:0 calc(var(--sp-2) * -1 - 1px);padding:var(--sp-2);border:1px solid var(--kit-relogin-line);border-radius:8px;background:color-mix(in srgb,var(--kit-relogin-bg) 22%,transparent)}
 /* 一列：名稱區在左（吃剩下的寬度）、鈕在右端。名稱區最少留 4em（約等於「N 天前」標籤的寬度）：再窄（窄螢幕＋大字型）鈕就換到名稱下面靠右，絕不互相壓到 */
 .asn-acct-dev{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-1) var(--sp-2);min-width:0}
-.asn-acct-devname{flex:1 1 4em;min-width:0;display:flex;flex-direction:column;gap:2px}
+.asn-acct-devname{flex:1 1 max(4em,calc(var(--fs-1) * 3.7 + 16px));min-width:0;display:flex;flex-direction:column;gap:2px}
 /* 名稱與「N 天前」同一行放得下就同一行；放不下（名稱太長）名稱截斷加省略號、不換行，「N 天前」換到下一行，兩者都完整看得到 */
 .asn-acct-devn{position:relative;display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px;min-width:0}
 .asn-acct-devlabel{flex:0 1 auto;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--fs-3)}

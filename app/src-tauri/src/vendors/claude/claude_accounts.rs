@@ -222,6 +222,26 @@ pub fn local_list() -> Vec<AccountInfo> {
     let _g = lock_as("local_list");
     list(&claude_home())
 }
+pub fn save_after_phone_login(home: &Path) -> R<AccountInfo> {
+    let _g = lock_as("login_phone_after");
+    save_current(home)
+}
+pub fn keep_before_phone_login(home: &Path, who: &dyn Fn(&[u8]) -> Lookup) -> R<AutoOutcome> {
+    let _g = lock_as("login_phone_before");
+    let old_cred = read_cred(home)?;
+    let cur = current_fragment(home)?;
+    let Some((frag, uuid)) = &cur else { return Ok(AutoOutcome::Nothing) };
+    if old_cred.is_none() {
+        return Ok(AutoOutcome::Nothing);
+    }
+    let email = email_of_fragment(frag);
+    let saved = saved_accounts(home).into_iter().any(|s| &s.uuid == uuid || Some(&s.email) == email.as_ref());
+    if !saved {
+        return auto_sync(home);
+    }
+    switching::write_back_current(home, who, &old_cred, &cur)?;
+    Ok(AutoOutcome::Updated(email.unwrap_or_default()))
+}
 
 #[path = "claude_accounts/hold_tests.rs"]
 #[cfg(test)]
@@ -229,6 +249,12 @@ mod hold_tests;
 #[path = "claude_accounts/tests.rs"]
 #[cfg(test)]
 mod tests;
+#[path = "claude_accounts/auto_loop_tests.rs"]
+#[cfg(test)]
+mod auto_loop_tests;
+#[path = "claude_accounts/store_mode_tests.rs"]
+#[cfg(test)]
+mod store_mode_tests;
 
 #[path = "claude_accounts/store.rs"]
 mod store;
@@ -245,7 +271,7 @@ mod auto;
 #[allow(unused_imports)]
 use self::auto::{OWN_WRITE, cred_owner, fingerprint, mark_own_write, take_own_write};
 #[allow(unused_imports)]
-pub use self::auto::{AutoOutcome, ExternalChange, Steady, Watch, auto_loop, auto_sync, auto_tick};
+pub use self::auto::{AutoOutcome, ExternalChange, Steady, Watch, AUTO_FIRST, auto_every, auto_loop, auto_loop_with, auto_sync, auto_tick};
 #[allow(unused_imports)]
 use self::library::{info_of, read_cred, read_usable_at, saved_accounts, write_usable_at};
 #[allow(unused_imports)]

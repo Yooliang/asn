@@ -117,7 +117,7 @@
           <div class="nf-body m-sheet-body" :class="fourthPage && fourthPage.kind === 'acct' ? 'm-dv' : fourthPage && fourthPage.kind === 'guide' ? 'm-guide' : 'm-set-detail'">
             <asn-guide-page v-if="fourthPage && fourthPage.kind === 'guide'" :guides="narrowSet.guides" :open="narrowSet.guideOpen" @pick="narrowSet.pickGuide"></asn-guide-page>
             <asn-acct-tabs v-if="narrowSet.seg" :tab="narrowSet.acctTab" @pick="narrowSet.setAcctTab"></asn-acct-tabs>
-            <settings-panel v-if="narrowSet.panel" v-bind="narrowSet.panel" :st="settingsState" :me-av="meAv" :profile-api="authApi" :account-auth="accountAuthApi" :cloud-claim="cloudClaim" :usage-bar="narrow.usageBar" @usage-bar="narrow.setUsageBar" @act="narrowSet.act" @avatar-file="pickAvatarFile" @dev="narrowSet.dev" :device-update="narrowDevice.devUpdate" :avatar-of="avOf" @device-update="narrowDevice.pressDevUpdate" @buddy="narrowDevice.openBuddy"></settings-panel>
+            <settings-panel v-if="narrowSet.panel" v-bind="narrowSet.panel" :st="settingsState" :me-av="meAv" :profile-api="authApi" :account-auth="accountAuthApi" :cloud-claim="cloudClaim" :screen="listScreen" :usage-bar="narrow.usageBar" @usage-bar="narrow.setUsageBar" @act="narrowSet.act" @avatar-file="pickAvatarFile" @dev="narrowSet.dev" :device-update="narrowDevice.devUpdate" :avatar-of="avOf" @device-update="narrowDevice.pressDevUpdate" @buddy="narrowDevice.openBuddy"></settings-panel>
           </div>
         </section>
         <template v-else-if="isDevice">
@@ -129,9 +129,8 @@
             </span>
             <button class="search-plus" type="button" v-if="paneOnly === ''" :title="termWaitCount ? `新增（${termWaitCount} 個終端等你回答）` : '新增'" :aria-label="termWaitCount ? `新增，${termWaitCount} 個終端等你回答` : '新增'" @click.stop="openLaunchPicker"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span class="term-badge" v-if="termWaitCount" aria-hidden="true">{{ termWaitCount }}</span></button>
           </div>
-          <partner-op-strip :runner="opRunner" :runs="opRun.runs"></partner-op-strip>
           <div class="list">
-            <p class="gl-empty-hint" v-if="paneOnly !== '' && roomsNote" role="status">{{ roomsNote }}</p>
+            <div class="gl-pad" v-if="paneOnly !== '' && roomsNote"><asn-status :kind="hub.st.err ? 'fail' : 'empty'" :text="roomsNote"></asn-status></div>
             <button class="rooms-retry" type="button" v-if="paneOnly !== '' && hub.st.err" @click="refreshRooms()">重試</button>
             <!-- 最上面的「未讀」（#3003，行為同手機版）：夥伴與群組、最新的在前，讀完整組消失；群組那一列帶 roomRow -->
             <div v-for="g in partnerGroups" :key="g.key">
@@ -205,9 +204,9 @@
             <div class="empty-list" v-else-if="!chatRowsPinned.length">{{ chatQuery.trim() ? '找不到符合的對話。' : '還沒有對話。到「夥伴」點一位開始。' }}</div>
           <p class="ng-note ng-msg" v-if="guideOnChats && guideMsg" role="alert">{{ guideMsg }}</p>
           <div class="ng-reshow-wrap" v-if="guideReshowChats"><button type="button" class="ng-reshow" @click="setGuideHidden(false)">{{ GUIDE_TEXT.show }}</button></div>
-          <p class="gl-empty-hint" v-if="roomsNote" role="status">{{ roomsNote }}</p>
+          <div class="gl-pad" v-if="roomsNote"><asn-status :kind="hub.st.err ? 'fail' : 'empty'" :text="roomsNote"></asn-status></div>
           <button class="rooms-retry" type="button" v-if="hub.st.err" @click="refreshRooms()">重試</button>
-          <p class="gl-empty-hint" v-if="!roomRows.length && !hub.st.err && !chatQuery.trim()">要和好幾位一起聊，可以建立群組，或貼上別人給你的邀請連結加入。</p>
+          <div class="gl-pad" v-if="!roomRows.length && !hub.st.err && !chatQuery.trim()"><asn-status kind="empty" text="要和好幾位一起聊，可以建立群組，或貼上別人給你的邀請連結加入。"></asn-status></div>
         </div>
         <section class="m-pgin m-chat" aria-label="通知" v-else-if="tab === 'notice' && paneOnly !== ''">
           <asn-notice-page :rows="localNotices" :confirm="localConfirm" :chat="narrowNotice.chat" :me="me" :log="narrowNotice.log" :friend-av="narrowNotice.chat ? avOf(narrowNotice.chat) : ''" :me-av="meAv" :pane="narrowNotice.pane" :photo-api="photoApi" :hint-names="friends" :load-older="loadOlder" :gos="narrowNotice.gos"
@@ -316,7 +315,7 @@
           </section>
         </div>
       </template>
-      <chat-pane v-for="t in mergedTabs" :key="t.id" v-show="view === 'chat' && t.id === ui.active" :friend="t" :me="me" :log="logs[t.id] || []" :friend-av="avOf(t)" :me-av="meAv" :event-hub="eventHub" :win-mode="ui.mode" :skin="skin" :open-member="openMember" :show-back="paneOnly === 'chat'" @back="backToList" :dp-mode="lookNow.dpMode" :bubble="lookNow.bubble" :toolbar="ui.toolbar" :dp-collapsed="sideFolded" :dp-locked="sideLocked" :active="view === 'chat' && t.id === ui.active" :voice="voice" :hint-names="friends" :agent-api="chatBarApi" :self-node="selfNode" :term-view-api="termViewApi" :remote-view-api="remoteViewApi" :remote-input-api="remoteInputApi" :pi-models-for="remotePiModelsFor" :being-viewed="beingViewed" @viewed-stop="stopBeingViewed"
+      <chat-pane v-for="t in mergedTabs" :key="t.id" v-show="view === 'chat' && t.id === ui.active" :friend="t" :me="me" :log="logs[t.id] || []" :friend-av="avOf(t)" :me-av="meAv" :event-hub="eventHub" :win-mode="ui.mode" :skin="skin" :open-member="openMember" :show-back="paneOnly === 'chat'" @back="backToList" :dp-mode="lookNow.dpMode" :bubble="lookNow.bubble" :toolbar="ui.toolbar" :dp-collapsed="sideFolded" :dp-locked="sideLocked" :active="view === 'chat' && t.id === ui.active" :view-active="narrow.viewActive(t.id)" :voice="voice" :hint-names="friends" :agent-api="chatBarApi" :self-node="selfNode" :term-view-api="termViewApi" :remote-view-api="remoteViewApi" :remote-input-api="remoteInputApi" :pi-models-for="remotePiModelsFor" :being-viewed="beingViewed" @viewed-stop="stopBeingViewed" :op-note="opNoteOf(t.id)" @op-hold="opRunner.hold(t.id)" @op-release="opRunner.release(t.id)" :screen="listScreen"
         :room-cards="hub.st.cards[t.id.slice(5)] || []" :group-menu="true" @group-menu="op => openGroupMenu(t.id, op)" @group-decide="(cid, ok) => decideCard(t.id, cid, ok)"
         :photo-api="photoApi" :shot-api="shotApi" :usage-api="usageApi" :usage-account="usageAccount" :compact-limit="compactLimit" :load-older="loadOlder" @call-state="on => setPaneCall(t.id, on)" @send="(text, opts) => sendTo(t.id, text, opts)" @nudge="nudgeTo(t.id)" @bar-record="addBarRecord" @attach="(p, cap, done) => sendAttachTo(t.id, p, cap, done)" @toggle-dp="toggleDp" v-bind="narrow.paneProps" @usage-open="narrow.openUsage" :ref="el => setPane(t.id, el)"><template #msgs-tail><asn-ask-box v-if="t.id === ui.active && askBox" :box="askBox" :body="askBody" @open="openAskTerm"></asn-ask-box></template></chat-pane>
       <!-- 終端的對話分頁（#331）：上方狀態、中間時間軸與畫面文字（純文字）、等你回答時的選項按鈕、下方輸入框與確認列 -->
@@ -366,7 +365,7 @@
         <div class="pane panel-pane" v-if="view === 'chat' && ui.active === panelTabId(k) && ui.panel[k]">
           <guide-doc v-if="k === 'guide'" :guide="panelGuide"></guide-doc>
           <template v-else>
-            <settings-panel :title="panelTitle(k, ui.panel[k])" :st="settingsState" :cat-key="ui.panel[k]" :me-av="meAv" device-stack :dev="wideDev" @dev="wideDev = $event" :device-update="wideDevice.devUpdate" :avatar-of="avOf" @device-update="wideDevice.pressDevUpdate" @buddy="wideDevice.openBuddy" @act="applySetting" @avatar-file="pickAvatarFile" :usage-bar="paneOnly !== '' ? narrow.usageBar : null" :account-auth="accountAuthApi" :cloud-claim="cloudClaim" @usage-bar="narrow.setUsageBar"></settings-panel>
+            <settings-panel :title="panelTitle(k, ui.panel[k])" :st="settingsState" :cat-key="ui.panel[k]" :me-av="meAv" device-stack :dev="wideDev" @dev="wideDev = $event" :device-update="wideDevice.devUpdate" :avatar-of="avOf" @device-update="wideDevice.pressDevUpdate" @buddy="wideDevice.openBuddy" @act="applySetting" @avatar-file="pickAvatarFile" :usage-bar="paneOnly !== '' ? narrow.usageBar : null" :account-auth="accountAuthApi" :cloud-claim="cloudClaim" :screen="listScreen" @usage-bar="narrow.setUsageBar"></settings-panel>
           </template>
         </div>
       </template>
@@ -424,13 +423,13 @@
     <li><button type="button" role="menuitem" @click="buddyMenuOpenChat">開啟對話</button></li>
     <li class="menu-note menu-shared" v-for="n in buddyMenuView.notes" :key="n" role="note">{{ n }}</li>
     <template v-if="buddySlots">
-      <template v-if="caps.desktopWindow"><li><button type="button" role="menuitem" :class="{ off: !buddySlots.window.ok }" :aria-disabled="buddySlots.window.ok ? 'false' : 'true'" aria-describedby="buddy-why-console" :title="buddySlots.window.reason" @click="toggleBuddyConsole"><span class="mi-t">{{ buddySlots.window.label }}</span><small class="menu-why" id="buddy-why-console" v-if="buddyWhyOf('console')">{{ buddyWhyOf('console') }}</small></button></li></template>
+      <template v-if="caps.desktopWindow"><li><button type="button" role="menuitem" :class="{ off: !buddySlots.window.ok }" :aria-disabled="buddySlots.window.ok ? 'false' : 'true'" aria-describedby="buddy-why-console" :title="buddySlots.window.reason" @click="toggleBuddyConsole"><span class="mi-t">{{ buddySlots.window.label }}</span><small class="asn-why" id="buddy-why-console" v-if="buddyWhyOf('console')">{{ buddyWhyOf('console') }}</small></button></li></template>
       <li v-if="!buddyModelOp" class="model-sub">
-        <button type="button" role="menuitem" ref="buddyModelBtn" aria-haspopup="true" :aria-expanded="buddyModel.open" :class="{ off: !buddySubEnabled }" :aria-disabled="buddySubEnabled ? 'false' : 'true'" aria-describedby="buddy-why-model" :title="buddyModelWhy" @mouseenter="subEvent('hover')" @mouseleave="subEvent('leave', 180)" @click="subEvent('click')" @keydown.right.prevent="subEvent('right')" @keydown.left.prevent="subEvent('leave')"><span class="mi-t">{{ buddyModelLabel }}</span><small class="menu-why" id="buddy-why-model" v-if="!buddySubEnabled && buddyWhyOf('model')">{{ buddyWhyOf('model') }}</small></button>
+        <button type="button" role="menuitem" ref="buddyModelBtn" aria-haspopup="true" :aria-expanded="buddyModel.open" :class="{ off: !buddySubEnabled }" :aria-disabled="buddySubEnabled ? 'false' : 'true'" aria-describedby="buddy-why-model" :title="buddyModelWhy" @mouseenter="subEvent('hover')" @mouseleave="subEvent('leave', 180)" @click="subEvent('click')" @keydown.right.prevent="subEvent('right')" @keydown.left.prevent="subEvent('leave')"><span class="mi-t">{{ buddyModelLabel }}</span><small class="asn-why" id="buddy-why-model" v-if="!buddySubEnabled && buddyWhyOf('model')">{{ buddyWhyOf('model') }}</small></button>
       </li>
-      <li v-else><button type="button" role="menuitem" :class="{ off: !buddyModelItem.ok }" :aria-disabled="buddyModelItem.ok ? 'false' : 'true'" aria-describedby="buddy-why-model" :title="buddyModelItem.reason" @click="openPartnerOp(buddyModelItem)"><span class="mi-t">切換模型…</span><small class="menu-why" id="buddy-why-model" v-if="!buddyModelItem.ok && buddyWhyOf('model')">{{ buddyWhyOf('model') }}</small></button></li>
+      <li v-else><button type="button" role="menuitem" :class="{ off: !buddyModelItem.ok }" :aria-disabled="buddyModelItem.ok ? 'false' : 'true'" aria-describedby="buddy-why-model" :title="buddyModelItem.reason" @click="openPartnerOp(buddyModelItem)"><span class="mi-t">切換模型…</span><small class="asn-why" id="buddy-why-model" v-if="!buddyModelItem.ok && buddyWhyOf('model')">{{ buddyWhyOf('model') }}</small></button></li>
     </template>
-    <li v-for="it in buddyOpItems" :key="it.key"><button type="button" role="menuitem" :class="{ off: !it.ok }" :aria-disabled="it.ok ? 'false' : 'true'" :aria-describedby="it.ok ? null : 'buddy-why-' + it.key" :title="it.reason" @click="openPartnerOp(it)"><span class="mi-t">{{ it.label }}</span><small class="menu-why" :id="'buddy-why-' + it.key" v-if="!it.ok && buddyWhyOf(it.key)">{{ buddyWhyOf(it.key) }}</small></button></li>
+    <li v-for="it in buddyOpItems" :key="it.key"><button type="button" role="menuitem" :class="{ off: !it.ok }" :aria-disabled="it.ok ? 'false' : 'true'" :aria-describedby="it.ok ? null : 'buddy-why-' + it.key" :title="it.reason" @click="openPartnerOp(it)"><span class="mi-t">{{ it.label }}</span><small class="asn-why" :id="'buddy-why-' + it.key" v-if="!it.ok && buddyWhyOf(it.key)">{{ buddyWhyOf(it.key) }}</small></button></li>
   </ul>
   <ul class="av-menu buddy-menu room-menu" v-if="roomMenu" ref="roomMenuEl" :style="{ left: roomMenuPos.x + 'px', top: roomMenuPos.y + 'px' }" role="menu" @click.stop>
     <li class="menu-title" role="presentation">{{ roomMenu.name }}</li>
@@ -548,7 +547,7 @@
       <div v-show="!partnerDlg.progress &amp;&amp; partnerDlg.step === 1" class="partner-step">
       <div class="partner-devices" role="radiogroup" aria-label="設備" @keydown="partnerDevKey">
         <button v-for="d in launchDeviceRows" :key="d.key" type="button" class="pdevice" role="radio" :data-node="d.key" :aria-checked="partnerDlg.node === d.key" :tabindex="partnerDlg.node === d.key || !partnerDlg.node ? 0 : -1" :class="{ on: partnerDlg.node === d.key, off: launchDisableReason(d.key) }" :disabled="!!launchDisableReason(d.key)" :title="launchDisableReason(d.key) || d.label" @click="pickPartnerDevice(d.key)">
-          <span class="pdevice-lb">{{ d.label }}</span><small class="launch-why" v-if="launchDisableReason(d.key)">{{ launchDisableReason(d.key) }}</small>
+          <span class="pdevice-lb">{{ d.label }}</span><small class="asn-why" v-if="launchDisableReason(d.key)">{{ launchDisableReason(d.key) }}</small>
         </button>
       </div>
       </div>
@@ -616,100 +615,19 @@
     </div>
   </div>
   <!-- 終端：等你回答的提示框（使用者先選一個選項、再按「送出」才會送出按鍵；「我自己在視窗裡處理」只關框） -->
-  <div class="partner-dlg-back" v-if="termPrompt && !(view === 'chat' && termPaneActive && termPaneRow.id === termPrompt.row.id)">
-    <div class="partner-dlg term-prompt" role="dialog" aria-labelledby="term-prompt-title" @click.stop>
-      <h3 id="term-prompt-title">{{ termPrompt.pv.title }}</h3>
-      <p class="partner-node">{{ termPrompt.row.title }}<template v-if="termPrompt.row.folder">・{{ termPrompt.row.folder }}</template></p>
-      <pre class="term-prompt-text" v-if="termPrompt.pv.text"><template v-for="(g, i) in ruleSegs(termPrompt.pv.text)" :key="i"><hr class="term-prompt-rule" aria-hidden="true" v-if="g.rule"><template v-else>{{ g.text }}</template></template></pre>
-      <div class="partner-models term-options" role="group" aria-label="選項" v-if="termPrompt.pv.options.length">
-        <button v-for="o in termPrompt.pv.options" :key="o.n" type="button" class="pmodel term-opt" :class="{ on: terms.selected === o.n }" :aria-pressed="terms.selected === o.n" @click="termPick(o.n)"><span class="pmodel-lb">{{ o.n }}. {{ o.label }}</span></button>
-      </div>
-      <p class="partner-hint" v-else>這個提示看不出選項，請直接在終端視窗裡處理。</p>
-      <p class="partner-hint" v-if="terms.selected">{{ termWill }}</p>
-      <p class="partner-hint" v-if="terms.note" role="status">{{ terms.note }}</p>
-      <p class="partner-err" v-if="terms.error" role="alert">{{ terms.error }}</p>
-      <div class="partner-actions">
-        <button class="aero-btn" type="button" @click="termDismiss">我自己在視窗裡處理</button>
-        <button class="aero-btn primary" type="button" :disabled="!terms.selected || terms.busy" @click="termConfirm">{{ terms.busy ? '送出中…' : '送出' }}</button>
-      </div>
-    </div>
-  </div>
+  <asn-term-prompt v-if="termPrompt && !(view === 'chat' && termPaneActive && termPaneRow.id === termPrompt.row.id)" :key="termPrompt.key" :prompt="termPrompt" :st="terms" :will="termWill" @pick="termPick" @dismiss="termDismiss" @confirm="termConfirm"></asn-term-prompt>
 
   <!-- 終端：替你送字的確認框（按「確認送出」才送；關掉或取消都不送） -->
-  <div class="partner-dlg-back" v-if="termSendConfirmView && !(view === 'chat' && termPaneActive)">
-    <div class="partner-dlg term-prompt" role="dialog" aria-labelledby="term-send-title" @click.stop>
-      <h3 id="term-send-title">{{ termSendConfirmView.title }}</h3>
-      <p class="partner-node">送到：{{ termSendConfirmView.target }}</p>
-      <pre class="term-prompt-text">{{ termSendConfirmView.text }}</pre>
-      <p class="partner-hint">{{ termSendConfirmView.note }}</p>
-      <div class="partner-actions">
-        <button class="aero-btn" type="button" @click="termSendBack">取消</button>
-        <button class="aero-btn" type="button" :disabled="termSend.busy || termSend.phone" @click="termSendPhone">{{ termSend.phone ? '已傳到手機，等你確認' : '改用手機確認' }}</button>
-        <button class="aero-btn primary" type="button" :disabled="termSend.busy" @click="termSendConfirm">{{ termSend.busy ? '送出中…' : '確認送出' }}</button>
-      </div>
-    </div>
-  </div>
+  <asn-term-send-confirm v-if="termSendConfirmView && !(view === 'chat' && termPaneActive)" :view="termSendConfirmView" :st="termSend" @back="termSendBack" @phone="termSendPhone" @send="termSendConfirm"></asn-term-send-confirm>
 
   <!-- 終端：清單（編號、profile、資料夾、狀態；不渲染終端內容） -->
-  <div class="partner-dlg-back" v-if="terms.open" @click.self="termsClose">
-    <div class="partner-dlg term-list-dlg" role="dialog" aria-labelledby="term-list-title" @click.stop>
-      <h3 id="term-list-title">終端</h3>
-      <p class="partner-hint" v-if="!terms.rows.length">目前沒有由 ASN 開啟的終端。已經開著的 WezTerm 視窗，可按下面「接手既有視窗…」。</p>
-      <ul class="term-rows" v-else>
-        <li v-for="r in terms.rows" :key="r.id" class="term-row-wrap">
-          <div class="term-row"><b>{{ r.title }}</b><span class="term-adopted" v-if="r.adopted">已接手・預設只能看</span><span class="term-folder" v-if="r.folder">{{ r.folder }}</span><span class="term-held" v-if="r.held">{{ r.held }}</span><span class="term-state" :class="'tone-' + r.tone">{{ r.stateLabel }}</span><button class="aero-btn term-send-btn" type="button" :aria-expanded="termSend.id === r.id" @click="termSendOpen(r)">{{ termSend.id === r.id ? '收起' : '送字…' }}</button></div>
-          <div class="term-adopt-row" v-if="r.adopted">
-            <button class="aero-btn" type="button" v-if="!r.answerUnlocked" :disabled="!!adopt.busy" @click="adoptUnlockAsk(r, 'answer')">{{ UNLOCK_TEXT.answer.label }}…</button><span class="partner-hint" v-else>已允許代答提問</span>
-            <button class="aero-btn" type="button" v-if="!r.sendUnlocked" :disabled="!!adopt.busy" @click="adoptUnlockAsk(r, 'send')">{{ UNLOCK_TEXT.send.label }}…</button><span class="partner-hint" v-else>已允許代送文字</span>
-            <button class="aero-btn" type="button" :disabled="!!adopt.busy" @click="adoptRelease(r)">解除接手</button>
-          </div>
-          <div class="term-send" v-if="termSend.id === r.id">
-            <textarea class="set-input" v-model="termSend.text" rows="3" :maxlength="SEND_MAX" placeholder="要送進這個終端的文字" aria-label="要送進終端的文字"></textarea>
-            <label class="chk"><input type="checkbox" v-model="termSend.enter" /><span>送完後按 Enter</span></label>
-            <p class="partner-hint" v-if="termSend.text && !termSendDraft.ok">{{ termSendDraft.reason }}</p>
-            <p class="partner-hint" v-if="termSend.note" role="status">{{ termSend.note }}</p>
-            <p class="partner-err" v-if="termSend.error" role="alert">{{ termSend.error }}</p>
-            <div class="partner-actions"><button class="aero-btn primary" type="button" :disabled="!termSendDraft.ok || termSend.busy" @click="termSendAsk">送出</button></div>
-          </div>
-        </li>
-      </ul>
-      <p class="partner-hint" v-if="adopt.note" role="status">{{ adopt.note }}</p>
-      <p class="partner-err" v-if="adopt.error && !adopt.open" role="alert">{{ adopt.error }}</p>
-      <div class="partner-actions"><button class="aero-btn" type="button" @click="adoptLoad">接手既有視窗…</button><button class="aero-btn" type="button" @click="termsClose">關閉</button></div>
-    </div>
-  </div>
+  <asn-term-list v-if="terms.open" :terms="terms" :send="termSend" :draft="termSendDraft" :adopt="adopt" @close="termsClose" @toggle="termSendOpen" @ask="termSendAsk" @unlock="adoptUnlockAsk" @release="adoptRelease" @scan="adoptLoad"></asn-term-list>
 
   <!-- 接手既有視窗：候選清單（只列前景是 claude／grok／agy／pi／codex 的 WezTerm 窗格；接手後預設只能看） -->
-  <div class="partner-dlg-back" v-if="adopt.open" @click.self="adoptClose">
-    <div class="partner-dlg term-list-dlg" role="dialog" aria-labelledby="term-adopt-title" @click.stop>
-      <h3 id="term-adopt-title">接手既有視窗</h3>
-      <p class="partner-hint">把你自己已經開著的 WezTerm 窗格交給 ASN 看。接手後預設只能看狀態與畫面；要讓 ASN 代答或代送，得之後逐窗格自己點開。解除接手不會關掉那個視窗。</p>
-      <p class="partner-hint" v-if="adopt.loading">掃描中…</p>
-      <p class="partner-hint" v-else-if="!adopt.rows.length && !adopt.error">沒有找到可以接手的窗格（只認前景是已知 AI 程式的 WezTerm 窗格）。</p>
-      <ul class="term-rows" v-else>
-        <li v-for="c in adopt.rows" :key="c.key" class="term-row-wrap">
-          <div class="term-row"><b>{{ c.profile }}</b><span class="term-folder" v-if="c.folder">{{ c.folder }}</span><span class="term-folder" v-if="c.title">{{ c.title }}</span><span class="term-state" :class="c.authorized ? 'tone-ok' : 'tone-warn'">{{ c.authorized ? '資料夾已授權' : '資料夾未授權' }}</span><button class="aero-btn term-send-btn" type="button" :disabled="!c.canAdopt || !!adopt.busy" @click="adoptDo(c)">{{ c.adopted ? '已接手' : adopt.busy === c.key ? '接手中…' : '接手' }}</button></div>
-          <p class="partner-hint" v-if="c.note">{{ c.note }}</p>
-        </li>
-      </ul>
-      <p class="partner-hint" v-if="adopt.note" role="status">{{ adopt.note }}</p>
-      <p class="partner-err" v-if="adopt.error" role="alert">{{ adopt.error }}</p>
-      <div class="partner-actions"><button class="aero-btn" type="button" @click="adoptLoad" :disabled="adopt.loading">重新掃描</button><button class="aero-btn" type="button" @click="adoptClose">關閉</button></div>
-    </div>
-  </div>
+  <asn-term-adopt v-if="adopt.open" :adopt="adopt" @close="adoptClose" @scan="adoptLoad" @adopt="adoptDo"></asn-term-adopt>
 
   <!-- 接手窗格：打開代答／代送前的確認（逐窗格、逐項） -->
-  <div class="partner-dlg-back" v-if="adopt.unlockAsk">
-    <div class="partner-dlg term-prompt" role="dialog" aria-labelledby="term-unlock-title" @click.stop>
-      <h3 id="term-unlock-title">{{ UNLOCK_TEXT[adopt.unlockAsk.kind].label }}？</h3>
-      <p class="partner-node">{{ adopt.unlockAsk.title }}</p>
-      <p class="partner-hint">{{ adopt.unlockAsk.text }}</p>
-      <div class="partner-actions">
-        <button class="aero-btn" type="button" @click="adoptUnlockCancel">取消</button>
-        <button class="aero-btn primary" type="button" :disabled="!!adopt.busy" @click="adoptUnlockConfirm">允許</button>
-      </div>
-    </div>
-  </div>
+  <asn-term-unlock v-if="adopt.unlockAsk" :ask="adopt.unlockAsk" :busy="!!adopt.busy" @cancel="adoptUnlockCancel" @allow="adoptUnlockConfirm"></asn-term-unlock>
 
 <group-sheet :flow="groupFlow"></group-sheet>
 <asn-cloud-claim v-if="cloudClaim" :flow="cloudClaim" layout="split"></asn-cloud-claim>

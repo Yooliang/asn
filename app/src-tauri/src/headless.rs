@@ -196,7 +196,7 @@ fn login_written(node: &str) -> Vec<String> {
 fn prepare_work_dir(home: &crate::home::HomeInfo, node: &str, work_dir: &std::path::Path, now_ms: i64) -> Result<crate::first_run::Outcome, String> {
     let others: Vec<&std::path::Path> = std::iter::once(home.primary.as_path()).chain(home.fallback.as_deref()).collect();
     let o = crate::first_run::run_at_startup_ignoring(work_dir, &others, &login_written(node), None, now_ms);
-    std::fs::create_dir_all(work_dir).map_err(|e| e.to_string())?;
+    crate::private_fs::create_dir_all(work_dir).map_err(|e| e.to_string())?;
     // 沒有文件資料夾白名單這回事，所以不用電腦版那句「文件資料夾不存在」
     let line = match &o {
         crate::first_run::Outcome::Fresh { switch: Ok(()), .. } => Some("新裝預設已套用（允許其他設備看這台的畫面與開關視窗）".to_string()),
@@ -362,7 +362,7 @@ fn view_wake_for(o: &RunOpts) -> Option<Arc<tokio::sync::Notify>> {
 /// 名單回報用的「能不能被看」：沒有輪詢的模式一律不能，其餘與電腦版同一個判斷
 fn view_gate_for(o: &RunOpts) -> fn(&std::path::Path) -> bool {
     if view_wake_for(o).is_some() {
-        crate::device_id::can_be_viewed_here
+        crate::headless_view::headless_view_gate::can_be_viewed_headless
     } else {
         |_| false
     }
@@ -377,8 +377,8 @@ fn start_view(relay: &Arc<crate::relay::Relay>, data_dir: std::path::PathBuf, no
     };
     let relay = relay.clone();
     Some(crate::rt::spawn(async move {
-        let host = Arc::new(crate::headless_view::HeadlessPollHost { log, rt: tokio::runtime::Handle::current(), relay: relay.clone(), terms, data_dir: data_dir.clone(), net: url, key: crate::device_id::live::key });
-        crate::headless_view::serve(host, relay, data_dir, node, wake, crate::device_id::can_be_viewed_here).await;
+        let host = Arc::new(crate::headless_view::HeadlessPollHost { log, rt: tokio::runtime::Handle::current(), relay: relay.clone(), terms, data_dir: data_dir.clone(), net: url, key: crate::device_id::live::key, gate_note: Default::default() });
+        crate::headless_view::serve(host, relay, data_dir, node, wake, crate::headless_view::headless_view_gate::verdict).await;
     }))
 }
 
@@ -548,6 +548,25 @@ mod tests {
         let prod = &src[..src.find("#[cfg(test)]\nmod tests").unwrap_or(src.len())];
         assert!(prod.contains("cfg.view_wake = view_wake_for(&o);") && prod.contains("view_wake.and_then(|wake| start_view("));
         assert_eq!(prod.matches("start_view(").count(), 2, "定義一次、呼叫一次");
+        #[cfg(all(unix, headless_term))]
+        {
+            let ready = tempfile::tempdir().unwrap();
+            std::fs::set_permissions(ready.path(), std::os::unix::fs::PermissionsExt::from_mode(0o700)).unwrap();
+            crate::device_id::load_or_create(ready.path(), &crate::auth::PlainFile).unwrap();
+            crate::bridge::update_settings(ready.path(), |s| s.allow_remote_launch = true).unwrap();
+            assert!(view_gate_for(&RunOpts::default())(ready.path()), "條件齊備：名單回報可被看");
+            crate::bridge::update_settings(ready.path(), |s| s.allow_remote_launch = false).unwrap();
+            assert!(!view_gate_for(&RunOpts::default())(ready.path()), "遠端管理關：名單回報不能被看");
+        }
+    }
+
+    #[test]
+    fn _2862_輪詢啟動那一行傳的是無視窗專用的判斷_不是電腦版的() {
+        let src = include_str!("headless.rs");
+        let prod = &src[..src.find("#[cfg(test)]\nmod tests").unwrap_or(src.len())];
+        let start = prod.split("fn start_view(").nth(1).unwrap().split("\n}\n").next().unwrap();
+        assert!(start.contains("serve(") && start.contains("headless_view_gate::verdict"), "{start}");
+        assert!(!start.contains("can_be_viewed_here"), "輪詢啟動不能改回電腦版的判斷");
     }
 
     #[test]

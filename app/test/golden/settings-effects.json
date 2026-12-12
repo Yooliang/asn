@@ -1597,6 +1597,36 @@
   {
    "platform": "desk",
    "cat": "launch",
+   "kind": "checkbox",
+   "label": "讓 claude.ai 能遠端接手這位夥伴",
+   "nth": 1,
+   "input": "勾選",
+   "calls": [
+    {
+     "cmd": "launch_prefs_set",
+     "args": {
+      "prefs": {
+       "claudeRemoteControl": true,
+       "cwdAllow": [],
+       "launchDisplay": "foreground",
+       "recentCwd": [],
+       "showAdvanced": false
+      }
+     },
+     "err": "command launch_prefs_set not found"
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "launch-remote-control"
+   ],
+   "platformOnly": "desk"
+  },
+  {
+   "platform": "desk",
+   "cat": "launch",
    "kind": "number",
    "label": "別的設備一小時最多替這台開 個新夥伴",
    "nth": 1,

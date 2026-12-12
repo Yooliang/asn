@@ -30,7 +30,12 @@ for f in /proc/[0-9]*/cmdline; do tr '\0' ' ' < "$f" 2>/dev/null; echo; done > "
 if [ "$code" = "GOOD#CODE-9f3a" ]; then
   touch "$here/authorized"
   if [ "$mode" = "wronghome" ]; then mkdir -p "$here/elsewhere"; echo '{"oauthAccount":{"emailAddress":"a@example.com"}}' > "$here/elsewhere/.claude.json"
-  else echo '{"oauthAccount":{"emailAddress":"a@example.com"}}' > "$HOME/.claude.json"; fi
+  else
+    email=$(cat "$here/email" 2>/dev/null || echo a@example.com)
+    mkdir -p "$HOME/.claude"
+    printf '{"claudeAiOauth":{"accessToken":"FAKE-ACCESS-%s","refreshToken":"FAKE-REFRESH-%s"}}' "$email" "$email" > "$HOME/.claude/.credentials.json"
+    printf '{"oauthAccount":{"accountUuid":"u-%s","emailAddress":"%s"}}' "$email" "$email" > "$HOME/.claude.json"
+  fi
   exit 0
 fi
 echo "Login failed: Request failed with status code 400" >&2

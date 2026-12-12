@@ -257,7 +257,7 @@ fn tmp_path(path: &Path) -> PathBuf {
 /// 回 Ok(true)＝已換好；Ok(false)＝`guard` 要求放棄；失敗或放棄都只刪暫存檔，原檔不動
 fn replace_atomic_with(path: &Path, bytes: &[u8], restrict: &dyn Fn(&Path) -> bool, guard: &dyn Fn() -> bool) -> std::io::Result<bool> {
     if let Some(p) = path.parent() {
-        std::fs::create_dir_all(p)?;
+        crate::private_fs::create_dir_all(p)?;
     }
     let tmp = tmp_path(path);
     let _ = std::fs::remove_file(&tmp);

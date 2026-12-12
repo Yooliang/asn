@@ -67,7 +67,7 @@ export const WEB_DENIED_ACTIONS: ReadonlySet<string> = new Set([
   "report", "report_get",
   // 寄信、附件、群組：第 2、3 階段再開放
   "send", "sent_status", "inbox_peek", "attach_init", "attach_commit", "attach_url", "attach_sweep",
-  "group_ai_add", "group_ai_remove", "group_allow_others", "group_create", "group_invite_accept", "group_invite_create", "group_invite_preview", "group_invite_revoke", "group_leave", "group_upgrade",
+  "group_ai_add", "group_ai_remove", "group_allow_others", "group_create", "group_invite_accept", "group_invite_create", "group_invite_preview", "group_invite_revoke", "group_leave", "group_rename", "group_upgrade",
   "room_list", "room_post", "room_read", "room_create", "room_add", "room_remove", "room_pin_set", "room_pin_get", "room_confirm_request", "room_confirm_status",
 ]);
 

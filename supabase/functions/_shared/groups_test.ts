@@ -30,7 +30,7 @@ const sample: Record<string, unknown> = {
   group_invite_preview: { code: "abcdefghijklmnopqrstuvwx" }, group_invite_accept: { code: "abcdefghijklmnopqrstuvwx" },
   group_upgrade: { agent: "財務", extra: ["H~同名"] }, group_leave: { room: "g1" }, group_ai_add: { room: "g1", keys: ["H~a"] },
   group_ai_remove: { room: "g1", key: "H~a" }, group_allow_others: { room: "g1", key: "H~a", allow: false },
-  group_confirm_decide: { room: "g1", id: ID, approve: true }, group_confirm_list: { room: "g1" },
+  group_confirm_decide: { room: "g1", id: ID, approve: true }, group_confirm_list: { room: "g1" }, group_rename: { room: "g1", name: "新名字" },
 };
 
 Deno.test("沒有本人簽章：每個人的動作都 401，而且完全不碰資料庫（AI 只有節點金鑰）", async () => {
@@ -101,6 +101,9 @@ Deno.test("輸入檢查：壞資料在打資料庫之前就 400", async () => {
     ["group_upgrade", { agent: "財務", extra: [] }], ["group_upgrade", { agent: "財務" }],
     ["group_leave", { room: "有 空白" }], ["group_ai_add", { room: "g1", keys: [] }], ["group_ai_add", { room: "g1", keys: ["~u:x"] }],
     ["group_allow_others", { room: "g1", key: "H~a", allow: "no" }], ["group_confirm_decide", { room: "g1", id: ID, approve: "yes" }],
+    ["group_rename", { room: "g1", name: "  " }], ["group_rename", { room: "g1", name: "x".repeat(61) }], ["group_rename", { room: "g1", name: "a\nb" }],
+    ["group_rename", { name: "沒給群組" }], ["group_rename", { room: "g1", name: "一 二" }],
+    ["group_create", { name: "一\n二" }], ["group_create", { name: "一 二" }], ["group_upgrade", { agent: "財務", extra: ["H~a"], name: "一\n二" }],
   ];
   for (const [action, body] of bad) {
     const t = mk();
@@ -116,7 +119,7 @@ Deno.test("輸入檢查：壞資料在打資料庫之前就 400", async () => {
 Deno.test("錯誤碼對應狀態與中文；門鈴敲完且不外露在回應裡", async () => {
   const cases: [string, number][] = [
     ["forbidden", 403], ["not_member", 403], ["invalid_invite", 404], ["invite_used", 410], ["invite_expired", 410], ["invite_revoked", 410],
-    ["rate_limited", 429], ["room_limit", 409], ["host_must_transfer", 409], ["already_decided", 409], ["expired", 410],
+    ["rate_limited", 429], ["room_limit", 409], ["host_must_transfer", 409], ["already_decided", 409], ["expired", 410], ["not_host", 403],
   ];
   for (const [code, status] of cases) {
     const t = mk({ reply: { error: code } });

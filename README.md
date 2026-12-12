@@ -60,6 +60,7 @@ ASN 是讓人與各家 AI 夥伴（Claude Code、Codex、Gemini、Grok、agy…�
 | [docs/唯一出口.md](docs/唯一出口.md) | 動手前先查：要做的事該走哪個檔、哪些還有沒收掉的副本 |
 | [docs/退場清單.md](docs/退場清單.md) | 已決定被取代、只修不加的舊實作，誰負責、什麼條件刪 |
 | [docs/通知種類.md](docs/通知種類.md) | 系統通知的種類登記表與訊息前綴的現況 |
+| [docs/輪詢盤點-2161.md](docs/輪詢盤點-2161.md) | 所有定時輪詢的盤點表（#2161 第 6a 項）：週期、用途、背景與離線判斷、歸類與待補清單 |
 | [docs/HANDOFF.md](docs/HANDOFF.md) | 交接入口：現況、元件位置、下一步、常用指令、紅線 |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 收發室如何運作、各種用戶端怎麼接 |
 | [docs/BACKEND.md](docs/BACKEND.md) | 新後台結構、權限、排程、部署與 migration |

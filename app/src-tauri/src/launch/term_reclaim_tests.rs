@@ -399,3 +399,20 @@ fn 重試的接線_啟動要接上_重試與啟動認回用同一份單列判斷
     let body = src.split("pub fn retry_parked").nth(1).unwrap().split("/// 單列嘗試").next().unwrap();
     assert!(body.contains("self.reclaim_row("), "重試與啟動認回用同一份單列判斷");
 }
+
+#[test]
+fn _3681_對照表同一個編號出現兩列_認回只留一列_夥伴不會多出一位() {
+    let (rig, _) = mux_rig();
+    let id = open_partner(&rig);
+    let mut v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&rig.store).unwrap()).unwrap();
+    let first = v["terms"][0].clone();
+    v["terms"].as_array_mut().unwrap().push(first);
+    std::fs::write(&rig.store, v.to_string()).unwrap();
+    assert_eq!(ids_in_store(&rig.store), vec![id.clone(), id.clone()], "前提：存檔裡同一個編號兩列");
+    let svc2 = partner_restart(&rig);
+    svc2.reclaim().unwrap();
+    assert_eq!(ids_in_store(&rig.store), vec![id], "認回後只剩一列");
+    assert_eq!(svc2.partner_refs().len(), 1, "夥伴只有一位");
+    assert!(svc2.partner_in_service("小乙"));
+    assert_eq!(svc2.waiting_count(), 0);
+}

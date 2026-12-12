@@ -63,10 +63,6 @@
     "app/ui/lib/core/clamp.mjs": [
       "clamp"
     ],
-    "app/ui/lib/core/dialog.mjs": [
-      "AsnDialog",
-      "closeUnlessBusy"
-    ],
     "app/ui/lib/core/nomenu.mjs": [
       "blockContextMenu"
     ],
@@ -135,9 +131,6 @@
     "app/ui/lib/mobile/mobile-guides.mjs": [
       "GUIDE_ENTRY_LABEL",
       "GUIDE_ENTRY_SUB"
-    ],
-    "app/ui/lib/mobile/mobile-ops.mjs": [
-      "runFor"
     ],
     "app/ui/lib/mobile/mobile-rooms.mjs": [
       "ROOM_LOAD_FAIL_TEXT",

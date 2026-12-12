@@ -1,7 +1,7 @@
 // 名單視窗的頁籤與廣告輪播（純邏輯，node 與瀏覽器都能跑）。
 import { isAsnWindow, isDeviceLiveStatus } from './roster.mjs'
 import { deviceNameOf, unnamedLabelOf } from '../device/device-known.mjs'
-import { ACTIVITY_LEVELS, activityRank, levelOf } from './activity.mjs'
+import { STATUS_GROUP_LEVELS, activityRank, levelOf, needsYouFirst, statusGroupOf } from './activity.mjs'
 import { applyDeviceOrder, deviceFriends, isDeviceHidden, isDeviceRemoved } from '../device/device-order.mjs'
 import { modelVendorKey } from './vendor-icons.mjs'
 import { STATUS_NOTE } from '../partner/partner-status.mjs'
@@ -132,8 +132,8 @@ export function openAdWith(ad, open) {
 }
 
 // ---------- 設備頁裡的分組 ----------
-// mode＝'status'：活躍／閒置／離線（#347，看 f.activity，不再看忙閒）；mode＝'engine'：Claude／Gemini／Grok…（沒回報類型的歸「其他」，排最後）。空的組不列。
-const STATUS_GROUPS = ACTIVITY_LEVELS
+// mode＝'status'：待處理／忙碌／活躍／閒置／離線（#3293，statusGroupOf；未讀那組在 unread-group.mjs 接在待處理後面）；mode＝'engine'：Claude／Gemini／Grok…（沒回報類型的歸「其他」，排最後）。空的組不列。
+const STATUS_GROUPS = STATUS_GROUP_LEVELS
 const ENGINE_ORDER = ['claude', 'gemini', 'grok', 'codex', 'deepseek', 'minimax', 'muse']
 const ENGINE_LABEL = { claude: 'Claude', gemini: 'Gemini', grok: 'Grok', codex: 'Codex', deepseek: 'DeepSeek', minimax: 'MiniMax', muse: 'Muse', aegis: 'Aegis', gpt: 'GPT', acp: 'ACP', asn: 'ASN', pi: 'Pi' }
 // 節點回報的 kind 只有這幾個值可以拿來推斷廠商；'other' 不採用
@@ -160,8 +160,8 @@ export function groupInDevice(items, mode = 'status', cmp = null) {
     const keys = [...by.keys()].sort((a, b) => engineRank(a) - engineRank(b) || a.localeCompare(b))
     const st = activityRank
     return keys.map(k => ({ key: `engine:${k}`, kind: 'engine', label: engineLabel(k),
-      items: by.get(k).slice().sort(cmp ?? ((a, b) => st(levelOf(a)) - st(levelOf(b)))) }))
+      items: by.get(k).slice().sort((a, b) => needsYouFirst(a, b) || (cmp ?? ((x, y) => st(levelOf(x)) - st(levelOf(y))))(a, b)) }))
   }
-  return STATUS_GROUPS.map(([k, label]) => ({ key: `status:${k}`, kind: 'status', label, items: items.filter(f => levelOf(f) === k).sort(cmp ?? ((a, b) => String(a.nick ?? '').localeCompare(String(b.nick ?? ''), 'zh-Hant'))) }))
+  return STATUS_GROUPS.map(([k, label]) => ({ key: `status:${k}`, kind: 'status', label, items: items.filter(f => statusGroupOf(f) === k).sort(cmp ?? ((a, b) => String(a.nick ?? '').localeCompare(String(b.nick ?? ''), 'zh-Hant'))) }))
     .filter(g => g.items.length)
 }

@@ -5,38 +5,22 @@
 //!
 //! 畫面代號來自背景讀畫面（term.rs 的 `partner_notices`，代號定義在 claude_screen.rs 的 `status_code`），
 //! 這裡只認 `trust` 與 `bypass_warning`；讀不到畫面、或是別的代號，呼叫端照原本的說法。
-//! 前端的小字（ui/lib/term/term-entry.mjs）與這裡的句子用同一組選項字樣，test/ui/term-entry.test.mjs 有跨語言的一致性測試。
 
+use super::claude_screen::ClaudeScreenKind as K;
+use super::screen_catalog::{code_of, terminal_timeout};
 use crate::partner::id::{DisplayName, PartnerId};
 
-/// 第一次問「是否信任這個資料夾」的畫面代號
-pub(crate) const CODE_TRUST: &str = "trust";
-/// 第一次問是否同意略過權限模式的畫面代號
-pub(crate) const CODE_BYPASS: &str = "bypass_warning";
-
-/// 信任資料夾要選的那一項（Claude 畫面上的字）
-pub(crate) const TRUST_YES: &str = "Yes, I trust this folder";
-/// 略過權限模式：同意與不同意的兩項
-pub(crate) const BYPASS_YES: &str = "Yes, I accept";
-pub(crate) const BYPASS_NO: &str = "No, exit";
-
-/// 卡在信任資料夾的說明
 pub(crate) fn trust_message(shown: &DisplayName) -> String {
-    format!("「{shown}」卡在 Claude 第一次問「是否信任這個資料夾」。請到 ASN 打開這個夥伴的終端，選「{TRUST_YES}」。")
+    message_for(shown, Some(code_of(K::TrustFolder))).expect("信任資料夾在清單裡有終端步驟")
 }
 
-/// 卡在略過權限模式同意的說明
 pub(crate) fn bypass_message(shown: &DisplayName) -> String {
-    format!("「{shown}」卡在 Claude 第一次問是否同意略過權限模式。請到 ASN 打開這個夥伴的終端，看清楚警告後自己選「{BYPASS_YES}」；不同意就選「{BYPASS_NO}」。")
+    message_for(shown, Some(code_of(K::BypassWarning))).expect("略過權限警告在清單裡有終端步驟")
 }
 
 /// 依畫面代號回對應的說明；不是這兩種代號（或沒讀到）回 None
 pub(crate) fn message_for(shown: &DisplayName, code: Option<&str>) -> Option<String> {
-    match code {
-        Some(CODE_TRUST) => Some(trust_message(shown)),
-        Some(CODE_BYPASS) => Some(bypass_message(shown)),
-        _ => None,
-    }
+    terminal_timeout(code?, shown)
 }
 
 /// 逾時訊息：讀到卡在這兩種畫面就換成對應的說明，其餘維持 `fallback`
@@ -50,7 +34,7 @@ pub(crate) fn with_screen(shown: &DisplayName, code: Option<&str>, fallback: &st
 pub(crate) fn current_code(who: &PartnerId) -> Option<&'static str> {
     #[cfg(all(desktop, feature = "gui"))]
     {
-        super::term::partner_notices().into_iter().find(|n| n.partner_id.as_ref().is_some_and(|p| p == who) && (n.code == CODE_TRUST || n.code == CODE_BYPASS)).map(|n| n.code)
+        super::term::partner_notices().into_iter().find(|n| n.partner_id.as_ref().is_some_and(|p| p == who) && super::screen_catalog::has_terminal_step(n.code)).map(|n| n.code)
     }
     #[cfg(not(all(desktop, feature = "gui")))]
     {
@@ -65,7 +49,7 @@ pub(crate) fn current_code_by_title(shown: &DisplayName) -> Option<&'static str>
     #[cfg(all(desktop, feature = "gui"))]
     {
         let wanted = shown.to_string();
-        super::term::partner_notices().into_iter().find(|n| n.name == wanted && (n.code == CODE_TRUST || n.code == CODE_BYPASS)).map(|n| n.code)
+        super::term::partner_notices().into_iter().find(|n| n.name == wanted && super::screen_catalog::has_terminal_step(n.code)).map(|n| n.code)
     }
     #[cfg(not(all(desktop, feature = "gui")))]
     {
@@ -110,7 +94,7 @@ mod tests {
     #[test]
     fn 畫面代號跟_claude_screen_的固定代號一致() {
         use crate::launch::claude_screen::{status_code, ClaudeScreenKind as K};
-        assert_eq!(status_code(K::TrustFolder), CODE_TRUST);
-        assert_eq!(status_code(K::BypassWarning), CODE_BYPASS);
+        assert_eq!(status_code(K::TrustFolder), "trust");
+        assert_eq!(status_code(K::BypassWarning), "bypass_warning");
     }
 }

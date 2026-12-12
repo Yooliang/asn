@@ -49,6 +49,9 @@ mod agent_tests;
 #[path = "login_phone/agent_more_tests.rs"]
 mod agent_more_tests;
 #[cfg(all(test, unix))]
+#[path = "login_phone/save_acct_tests.rs"]
+mod save_acct_tests;
+#[cfg(all(test, unix))]
 #[path = "login_phone/gate_tests.rs"]
 mod gate_tests;
 #[cfg(all(test, unix))]

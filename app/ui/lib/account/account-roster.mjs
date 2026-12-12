@@ -9,7 +9,8 @@
 import { STATE } from '../device/device-state.mjs'
 import { deviceNameOf } from '../device/device-known.mjs'
 import { agoText } from './cloud-invite.mjs'
-import { QUOTA_LINES, STALE_MS, planLabel, quotaBar, resetIn } from './account-quota.mjs'
+import { QUOTA_LINES, planLabel, quotaBar, resetIn } from './account-quota.mjs'
+import { FIVE_HOUR_STALE_MS, STALE_MS } from '../core/freshness.mjs'
 import { inDevicePageOrder } from '../device/device-order.mjs'
 import { unnamedLabelOf } from '../device/device-known.mjs'
 import { pctOf } from './context-usage.mjs'
@@ -25,7 +26,6 @@ export const ROSTER_TEXT = {
   usedOn: '用在',
   resetPending: '已重置，待更新',   // 那一窗的重置時間已經過了：記著的百分比不代表現在（#527 審查）
 }
-const FIVE_HOUR_STALE_MS = 30 * 60_000   // 5 小時那條 30 分鐘沒更新就算舊（#1688）；其他窗沿用 STALE_MS（6 小時）
 export const FIVE_ONLY_WEEKLY_TEXT = '這個帳號最近只回報每週額度'
 const FIVE_GONE_MS = 60 * 60_000   // 同一台後來讀到每週、5 小時卻停了這麼久：當作這個帳號已經沒有 5 小時窗（#1736）
 const staleMsOf = name => (name === 'five_hour' || windowMinutes(name) === 300 ? FIVE_HOUR_STALE_MS : STALE_MS)

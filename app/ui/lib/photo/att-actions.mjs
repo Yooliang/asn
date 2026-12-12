@@ -15,7 +15,7 @@ export const AttActions = {
     <div class="att-acts-wrap">
       <div class="att-acts" :class="{ off }" role="group" :aria-label="label || '附件動作'">
         <template v-for="(it, i) in items" :key="it.key">
-          <i v-if="i > 0" aria-hidden="true">｜</i>
+          <i v-if="i > 0" class="act-sep" aria-hidden="true">｜</i>
           <button type="button" :data-act="it.key" :data-label="it.label" :aria-disabled="off ? 'true' : null" @click.stop="!off && $emit('act', it.key)">{{ it.label }}</button>
         </template>
       </div>

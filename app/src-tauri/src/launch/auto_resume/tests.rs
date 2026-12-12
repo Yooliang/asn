@@ -53,26 +53,26 @@ fn _2470_沒有重開的夥伴記進_skipped() {
     assert_eq!(read_status(d.path())["skipped"][1]["reason"], "正在由別的地方開");
 }
 
-#[cfg(feature = "gui")]
+#[cfg(term_host)]
 #[test]
 fn _1860f_重啟的接回_原因寫重啟_中斷照舊() {
     assert_eq!(WHY_RESTART.cause, "重啟");
     assert_eq!(WHY_CRASH.cause, "共用的終端服務中斷了", "原本 mux_watch 的原因不變");
     // 十分鐘內第二次（不接回）那條路，原因也跟著呼叫端給的走
     let d = tempfile::tempdir().unwrap();
-    let st = resume_entries_why(d.path(), vec![entry("甲")], false, WHY_RESTART, &Fake::new(), || ());
+    let st = resume_entries_why(d.path(), vec![entry("甲")], false, WHY_RESTART, &Fake::new(), || (), &|_| ());
     assert_eq!(st.cause, "重啟");
-    let st = resume_entries(d.path(), vec![entry("甲")], false, &Fake::new(), || ());
+    let st = resume_entries(d.path(), vec![entry("甲")], false, &Fake::new(), || (), &|_| ());
     assert_eq!(st.cause, super::super::mux_watch::CAUSE, "原路徑行為不變");
 }
 
-#[cfg(feature = "gui")]
+#[cfg(term_host)]
 #[test]
 fn _1860f_重啟的接回_不排中斷通知_原路徑照排() {
     let d = tempfile::tempdir().unwrap();
-    resume_entries_why(d.path(), vec![entry("甲")], true, WHY_RESTART, &Fake::new(), || ());
+    resume_entries_why(d.path(), vec![entry("甲")], true, WHY_RESTART, &Fake::new(), || (), &|_| ());
     assert!(super::super::mux_round::read_resume_notice(d.path()).is_none(), "本人按的重啟不用發「中斷」通知");
-    resume_entries(d.path(), vec![entry("甲")], true, &Fake::new(), || ());
+    resume_entries(d.path(), vec![entry("甲")], true, &Fake::new(), || (), &|_| ());
     assert!(super::super::mux_round::read_resume_notice(d.path()).is_some(), "原本 mux_watch 的路徑照排通知");
 }
 
@@ -92,7 +92,7 @@ fn _1860f_重啟的接回_不改冷卻紀錄() {
     after_mux_restart(work.path(), data.path(), &[]);
     assert_eq!(Watch::load(&file, None).last_resume_at, Some(7), "after_mux_restart 不動冷卻紀錄");
     // 有人要接回（假的接回動作）：原因寫重啟，同樣不動
-    let st = resume_entries_why(work.path(), vec![entry("甲")], true, WHY_RESTART, &Fake::new(), || ());
+    let st = resume_entries_why(work.path(), vec![entry("甲")], true, WHY_RESTART, &Fake::new(), || (), &|_| ());
     assert_eq!(st.total, 1);
     assert_eq!(Watch::load(&file, None).last_resume_at, Some(7), "接回不動冷卻紀錄");
     assert_eq!(std::fs::read_to_string(&file).unwrap(), before, "監看的狀態檔整份沒被改");
@@ -104,7 +104,7 @@ fn _1860f_重啟的接回_不改冷卻紀錄() {
 
 /// 2470 二審缺口：本人封存那一路的接線。事先排掉的封存夥伴要一路帶進結果的 skipped（接回與不接回兩條路都要），
 /// 而且正式環境（after_mux 算好、RealDeps 帶入）那兩段接線不能被拿掉
-#[cfg(feature = "gui")]
+#[cfg(term_host)]
 #[test]
 fn _2470_本人封存的夥伴經事先排掉的名單帶進結果() {
     let archived: HashSet<PartnerId> = [test_id("封存了")].into_iter().collect();
@@ -118,11 +118,11 @@ fn _2470_本人封存的夥伴經事先排掉的名單帶進結果() {
     }
     // 接回的路：名單只剩沒封存的，封存的記在 skipped，且寫進給畫面讀的結果檔
     let entries = crash_entries(&list, vec![entry("甲")], &archived);
-    let st = resume_entries_why(d.path(), entries, true, WHY_RESTART, &f, || ());
+    let st = resume_entries_why(d.path(), entries, true, WHY_RESTART, &f, || (), &|_| ());
     assert_eq!(st.resumed, ["甲"]);
     assert_eq!(got(&st), want, "接回的路要帶出本人封存");
     // 十分鐘內第二次、不接回的路也一樣
-    let st = resume_entries_why(d.path(), vec![entry("甲")], false, WHY_RESTART, &f, || ());
+    let st = resume_entries_why(d.path(), vec![entry("甲")], false, WHY_RESTART, &f, || (), &|_| ());
     assert_eq!(got(&st), want, "不接回的路也要帶出本人封存");
     // 正式環境的接線（含 RealDeps 不帶就會漏）：用原始碼釘住
     let me = &crate::settings::src_scan::prod_source(include_str!("../auto_resume.rs"));
@@ -905,7 +905,7 @@ fn win(name: &str, sid: &str) -> Vec<(String, Option<String>)> {
 /// 開窗前的撞名檢查（`start_resumed_window` 內走的那一段，開機接回與終端服務中斷接回共用）：
 /// 要用的名字被別段對話的活視窗占著嗎。名字根治 S3 之後，接回流程在這一步以前不再用名字判斷「已經開著」
 fn name_blocked(live: &[(String, Option<String>)], name: &str, session: &str, show: bool, last_good: impl Fn(&str) -> Option<String>) -> bool {
-    let seen = super::super::resume_name::live_seen_as(live.to_vec(), name, show, last_good);
+    let seen = super::super::resume_name::live_seen_as(live.to_vec(), name, show, last_good, |_| None);
     super::super::resume_name::name_held_by_other(&seen, name, session)
 }
 
