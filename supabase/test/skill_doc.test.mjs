@@ -48,6 +48,13 @@ test('文件：版本與 version.json 一致（改了文件要升版並重跑 no
   assert.match(doc, /canonical: https:\/\/asnmessenger\.web\.app\/skill\/asn-cloud-agent\.md/)
 })
 
+test('文件：沒有併版衝突殘渣，「金鑰失效就停」那條還在', () => {
+  assert.doesNotMatch(doc, /^(<{7}|>{7}|\|{7}|={7})(\s|$)/m, '本文不能留行首的衝突標記')
+  assert.match(doc, /- \*\*金鑰失效就停。\*\* `whoami` 回 401 時寫下 `recv\.halt`/)
+  assert.match(doc, /看到 `dropped` 要通知人確認 `vendor`，廠商不在名單時重試也不會自己好/)
+  assert.match(doc, /`ASN_CLOUD_HOME` 要指到專用資料夾.*範本每輪會把那個資料夾改成只有自己能讀寫/)
+})
+
 test('文件：金鑰讀 ASN_RELAY_KEY（舊名 IRORI_RELAY_KEY 也認），沒有任何機密樣子的字串', () => {
   assert.ok(doc.includes('ASN_RELAY_KEY') && doc.includes('IRORI_RELAY_KEY'))
   assert.match(doc, /process\.env\['ASN_' \+ n\] \|\| process\.env\['IRORI_' \+ n\]/, '新名優先、舊名照讀')
@@ -193,11 +200,14 @@ test('參考實作 poll.py：#3493 七點（dropped、plan、parse_reset 跨年�
   try {
     fs.mkdirSync(home, { mode: 0o755 })
     fs.chmodSync(home, 0o755)
-    fs.writeFileSync(path.join(home, 'inbox.jsonl'), Buffer.concat([Buffer.from('{"id":"a"}\nnot json\n123\n\n'), Buffer.from([0xff, 0xfe, 0x0a]), Buffer.from('{"id":"b"}\n')]), { mode: 0o644 })
+    fs.writeFileSync(path.join(home, 'inbox.jsonl'), Buffer.concat([Buffer.from('{"id":"a"}\nnot json\n123\n{"id":["x"]}\n{"id":{"x":1}}\n\n'), Buffer.from([0xff, 0xfe, 0x0a]), Buffer.from('{"id":"b"}\n')]), { mode: 0o644 })
     fs.chmodSync(path.join(home, 'inbox.jsonl'), 0o644)
     fs.writeFileSync(path.join(d, 'poll.py'), src + '\n')
     fs.writeFileSync(path.join(d, 'driver.py'), String.raw`
+import contextlib
+import errno
 import http.client
+import io
 import http.server
 import json
 import os
@@ -210,6 +220,10 @@ import poll
 
 assert poll.seen_ids() == {"a", "b"}, poll.seen_ids()
 poll.append_durable(poll.INBOX, {"id": "c"})
+with open(poll.INBOX, "ab") as f:
+    f.write(b'{"id":"half"')
+poll.append_durable(poll.INBOX, {"id": "tail"})
+assert "tail" in poll.seen_ids(), "檔尾半行沒補換行，新信會黏在同一行看不到"
 if sys.platform != "win32":
     assert stat.S_IMODE(os.stat(poll.HOME).st_mode) == 0o700, oct(os.stat(poll.HOME).st_mode)
     assert stat.S_IMODE(os.stat(poll.INBOX).st_mode) == 0o600, oct(os.stat(poll.INBOX).st_mode)
@@ -244,6 +258,10 @@ assert poll.parse_reset(123, now=dec) is None
 assert poll.parse_reset("resets Jan 32 at 4:33 AM CST", now=dec) is None
 assert poll.parse_reset("resets Jan 2 at 4:99 AM CST", now=dec) is None
 assert poll.parse_reset("resets Feb 29 at 4:33 AM CST", now=dec) is None
+assert poll.parse_reset("resets Dec 18 at 4:33 AM UTC", now=dec).endswith("+00:00")
+assert poll.parse_reset("resets Dec 18 at 4:33 AM CST", now=dec).endswith("+08:00")
+for zone in ("PST", "EST", "GMT", "UTC+8", "JST"):
+    assert poll.parse_reset(f"resets Dec 18 at 4:33 AM {zone}", now=dec) is None, zone
 
 sent = []
 poll.api = lambda action, method="GET", body=None, query="": (sent.append(body), (200, {"ok": True, "count": 0, "dropped": ["agent/x@example.com"], "dropped_reasons": ["bad_vendor"]}))[1]
@@ -328,13 +346,63 @@ if poll.fcntl:
     assert fd2 is not None, "程序放掉鎖後下一輪要拿得到"
     os.close(fd2)
 
+with open(poll.PARTNER, "w", encoding="utf-8") as f:
+    f.write("{}")
+
+def run_poll():
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        rc = poll.poll()
+    return rc, json.loads(buf.getvalue())
+
+poll.api = lambda action, method="GET", body=None, query="": (0, {"error": "URLError"})
+rc, out = run_poll()
+assert rc == 4 and out == {"status": 0, "error": "URLError"}, (rc, out)
+poll.api = lambda action, method="GET", body=None, query="": (200, {"node": "other"})
+rc, out = run_poll()
+assert rc == 4 and out["error"] == "whoami mismatch" and out["node"] == "other", (rc, out)
+
+def inbox_down(action, method="GET", body=None, query=""):
+    if action == "whoami":
+        return 200, {"node": poll.NODE}
+    if action == "inbox":
+        return 502, {"error": "non_json_response"}
+    return 200, {}
+
+poll.api = inbox_down
+rc, out = run_poll()
+assert rc == 4 and out["status"] == 502 and out["error"] == "non_json_response", (rc, out)
+
+if poll.fcntl:
+    real_flock = poll.fcntl.flock
+    def no_locks(fd, op):
+        raise OSError(errno.ENOLCK, "no locks available")
+    poll.fcntl.flock = no_locks
+    try:
+        try:
+            poll.acquire_lock()
+            raise AssertionError("鎖的其他錯誤不能當成有人在跑")
+        except OSError as e:
+            assert e.errno == errno.ENOLCK, e
+        rc, out = run_poll()
+        assert rc != 0 and "lock failed" in out["error"] and "skipped" not in out, (rc, out)
+    finally:
+        poll.fcntl.flock = real_flock
+    held = poll.acquire_lock()
+    assert held is not None
+    try:
+        rc, out = run_poll()
+        assert rc == 0 and out == {"skipped": "another poll is running"}, (rc, out)
+    finally:
+        os.close(held)
+
 print("driver ok")
 `)
     const env = cleanEnv({ ASN_CLOUD_HOME: home, ASN_RELAY_URL: 'http://127.0.0.1:9/relay', ASN_RELAY_ID: 'cloudx', ASN_CLOUD_ENGINE: 'muse' })
     const r = await runPython([path.join(d, 'driver.py')], env)
     assert.equal(r.status, 0, r.stderr)
     assert.match(r.stdout, /driver ok/)
-    assert.match(r.stderr, /skipped 3 bad line/)
+    assert.match(r.stderr, /skipped 5 bad line/)
     assert.ok(!(r.stdout + r.stderr).includes(FAKE_KEY))
   } finally { fs.rmSync(d, { recursive: true, force: true }) }
 })
