@@ -1124,11 +1124,12 @@ def write_json(path, value):
     ensure_home()
     tmp = f"{path}.{os.getpid()}.tmp"
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    try:
-        os.fchmod(fd, 0o600)
-    except OSError:
-        pass
     with os.fdopen(fd, "w", encoding="utf-8") as f:
+        if hasattr(os, "fchmod"):
+            try:
+                os.fchmod(f.fileno(), 0o600)
+            except OSError:
+                pass
         json.dump(value, f, ensure_ascii=False)
         f.flush()
         os.fsync(f.fileno())
@@ -1138,11 +1139,12 @@ def write_json(path, value):
 def append_durable(path, record):
     ensure_home()
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
-    try:
-        os.fchmod(fd, 0o600)
-    except OSError:
-        pass
     with os.fdopen(fd, "a", encoding="utf-8") as f:
+        if hasattr(os, "fchmod"):
+            try:
+                os.fchmod(f.fileno(), 0o600)
+            except OSError:
+                pass
         f.write(json.dumps(record, ensure_ascii=False) + "\n")
         f.flush()
         os.fsync(f.fileno())

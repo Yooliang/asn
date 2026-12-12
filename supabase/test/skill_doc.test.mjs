@@ -219,6 +219,16 @@ if sys.platform != "win32":
     poll.write_json(state_path, {"ok": True})
     assert stat.S_IMODE(os.stat(state_path).st_mode) == 0o600, oct(os.stat(state_path).st_mode)
 
+saved_fchmod = getattr(os, "fchmod", None)
+if saved_fchmod is not None:
+    del os.fchmod
+try:
+    poll.append_durable(os.path.join(poll.HOME, "no-fchmod.jsonl"), {"id": "d"})
+    poll.write_json(os.path.join(poll.HOME, "no-fchmod.json"), {"ok": True})
+finally:
+    if saved_fchmod is not None:
+        os.fchmod = saved_fchmod
+
 dec = datetime(2026, 12, 30, tzinfo=timezone.utc)
 assert poll.parse_reset("resets Jan 2 at 4:33 AM CST", now=dec).startswith("2027-01-02T04:33"), poll.parse_reset("resets Jan 2 at 4:33 AM CST", now=dec)
 assert poll.parse_reset("resets Jan 2 at 4:33 AM CST", year=2026, now=dec).startswith("2027-01-02")
