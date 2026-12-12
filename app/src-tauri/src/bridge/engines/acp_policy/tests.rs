@@ -165,14 +165,13 @@ fn 敏感讀取_請求描述_取出所有像路徑的字串與讀取類別() {
     assert!(g.paths.contains(&"C:\\fake\\a.txt".to_string()) && g.paths.contains(&"~/b.txt".to_string()), "{:?}", g.paths);
     assert_eq!(describe_agy_tool("grep_search", Some(&json!({"SearchPath": "/x"}))).read_tool, ReadTool::Recursive);
     assert_eq!(describe_agy_tool("list_dir", Some(&json!({"DirectoryPath": "/x"}))).read_tool, ReadTool::List);
-    // 寫入類不多抽路徑（寫入範圍不變）
     let w = describe_agy_tool("write_file", Some(&json!({"TargetFile": "/w/a", "Note": "/other/b"})));
     assert_eq!(w.paths, vec!["/w/a".to_string()]);
     let a = describe_acp_request(&json!({"toolCall": {"kind": "search", "rawInput": {"roots": ["/a", "/b"], "pattern": "x"}}}));
     assert_eq!((a.category.as_str(), a.read_tool), ("read", ReadTool::Recursive));
     assert!(a.paths.contains(&"/a".to_string()) && a.paths.contains(&"/b".to_string()), "{:?}", a.paths);
     let e = describe_acp_request(&json!({"toolCall": {"kind": "edit", "rawInput": {"roots": ["/a"]}}}));
-    assert!(e.paths.is_empty(), "寫入類只認原本的欄位");
+    assert_eq!(e.paths, vec!["/a".to_string()], "寫入類取路徑類欄位");
 }
 
 #[test]

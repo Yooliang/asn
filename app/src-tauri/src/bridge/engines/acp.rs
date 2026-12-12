@@ -7,7 +7,7 @@ use super::acp_approvals::{parse_mail_text, Approvals};
 use super::acp_admin::{holding, Slot};
 use super::acp_client::{AcpClient, AcpOpts};
 use super::acp_config::{load_workers_config, WorkerCfg, WorkerKey};
-use super::acp_policy::{describe_acp_request, WorkerError};
+use super::acp_policy::{describe_acp_request, no_path_note, WorkerError};
 use super::acp_worker::{Denied, Driver, DriverArgs, Job, MakeDriver, Store, TurnResult, Worker, WorkerHandle, WorkerInit, SESSIONS_FILE};
 use super::rpc::RpcError;
 use super::{acp_clean_env, new_worker_id, BoxFut, Engine, EngineCtx, EngineEvent, KeylessList};
@@ -140,6 +140,7 @@ impl Driver for AcpDriver {
             let cfg = self.a.cfg.clone();
             let env = acp_clean_env(&self.a.env, &cfg.env_pass);
             let (sh_perm, guard) = (self.sh.clone(), self.a.guard.clone());
+            let lg_perm = self.a.log.clone();
             let (sh_act, sh_exit, on_exit) = (self.sh.clone(), self.sh.clone(), self.a.on_exit.clone());
             let (pids, pid_cell) = (self.a.pids.clone(), Arc::new(AtomicU64::new(0)));
             let pid_cell2 = pid_cell.clone();
@@ -151,6 +152,9 @@ impl Driver for AcpDriver {
                 log: self.a.log.clone(),
                 on_permission: Arc::new(move |params: Value| {
                     let info = describe_acp_request(&params);
+                    if let Some(note) = no_path_note(&info) {
+                        (lg_perm)(note);
+                    }
                     let (g, sh) = (guard.clone(), sh_perm.clone());
                     Box::pin(async move {
                         let ok = g.ask_permission(info.clone()).await;
