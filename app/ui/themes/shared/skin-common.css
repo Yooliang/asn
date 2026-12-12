@@ -64,7 +64,7 @@
 :root[data-skin="modern"] .m-btn.m-dv-danger,:root[data-skin="line"] .m-btn.m-dv-danger{border-color:#b3261e;background:#b3261e;color:#fff}
 /* ---------- 浮層、提示、右下角通知：不留 Aero 的藍色漸層與藍框 ---------- */
 :root[data-skin="modern"] .m-banner,:root[data-skin="line"] .m-banner{border:1px solid var(--line);background:var(--panel);box-shadow:0 6px 18px rgba(0,0,0,.12)}
-:root[data-skin="modern"] .sp,:root[data-skin="line"] .sp{border:1px solid #d9d6cf;background:var(--panel-soft);box-shadow:none}
+:root[data-skin="modern"] .toast,:root[data-skin="line"] .toast,:root[data-skin="modern"] .sp,:root[data-skin="line"] .sp{border:1px solid #d9d6cf;background:var(--panel-soft);box-shadow:none}
 :root[data-skin="modern"] .m-ops,:root[data-skin="line"] .m-ops{background:rgba(20,22,26,.4)}
 :root[data-skin="modern"] .dp>span,:root[data-skin="line"] .dp>span{border-radius:50%;background:hsl(var(--h,210) 32% 50%);text-shadow:none;font-weight:600}
 :root[data-skin="modern"] .dp::before,:root[data-skin="line"] .dp::before{content:"";position:absolute;z-index:1;right:-1px;bottom:-1px;box-sizing:border-box;width:13px;height:13px;border:2px solid var(--panel);border-radius:50%;background:var(--frame);pointer-events:none}
