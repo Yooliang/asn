@@ -4,6 +4,7 @@
 use super::core::Core;
 use super::engines::KeylessList;
 use super::roster_health::RosterHealth;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 /// 一個 `Arc` 同時交給橋與管理端
@@ -12,6 +13,7 @@ pub struct KeylessState {
     /// 移除這個動作：要求、進行中、上一次有沒成功（和名單橫幅同一套旗標）
     pub act: RosterHealth,
     pub list: Mutex<KeylessList>,
+    pub checked: AtomicBool,
     /// 「補上編號」（#2702）：畫面立要求、橋在下一次定時檢查做完放結果（回補了幾位或白話原因）
     pub fill: Mutex<FillSlot>,
 }
@@ -87,6 +89,7 @@ impl Core {
                 r
             });
             *self.keyless.list.lock().unwrap() = engines.keyless();
+            self.keyless.checked.store(true, Ordering::SeqCst);
             // 清單先更新、結果後放：畫面拿到結果時清單已經是新的
             if let (Some(seq), Some(r)) = (ticket, result) {
                 self.put_fill_result(seq, r);
