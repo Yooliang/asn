@@ -1,7 +1,7 @@
 // 夥伴操作的結果進對話底部那一條（開發紀律四之二）：
 //   - 對話開著、那一條看得到時，失敗那一行留在條上（不跳結果提示、不排消失倒數），直到下一個結果蓋掉；
 //   - 名單頁、封存／取消封存、對話沒開著時，失敗仍走結果提示，不會無聲失敗；
-//   - 失敗與「換班接手」成功要在對話尾端留一行記錄（同一次只留一次、不含交接檔路徑），其他成功、進行中不留。
+//   - 失敗與「換班接手」成功要在對話尾端留一行記錄（同一次只留一次、不含交接檔路徑），其他成功也留（#2036），進行中不留。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createOpRunner, runPartnerOp } from '../../ui/lib/partner/partner-ops-ui.mjs'
@@ -98,11 +98,11 @@ test('手機：人正在「對話」分頁看著這位的對話，失敗才進�
   assert.equal(opFailInChatBar(undefined, { tab: 'chats', lastChat: undefined }), false)
 })
 
-test('要不要留記錄：失敗一律留；換班接手成功也留；其他成功、進行中、還沒確認不留', () => {
+test('要不要留記錄：失敗一律留；改名、切換模型、關閉、換班接手、喚醒、重開成功也留；詳情與移除成功、進行中、還沒確認不留', () => {
   const rec = (op, phase) => opLineNote({ op, name: '小文', view: { phase, done: phase !== 'working', text: '字' } }).record
   for (const op of ['close', 'resume', 'restart', 'remove', 'rename', 'model', 'info', 'handover']) assert.equal(rec(op, 'failed'), true, op + ' 失敗')
-  assert.equal(rec('handover', 'done'), true, '換班接手成功')
-  for (const op of ['close', 'resume', 'restart', 'remove', 'rename', 'model', 'info']) assert.equal(rec(op, 'done'), false, op + ' 成功不留')
+  for (const op of ['close', 'resume', 'restart', 'rename', 'model', 'handover']) assert.equal(rec(op, 'done'), true, op + ' 成功')
+  for (const op of ['remove', 'info']) assert.equal(rec(op, 'done'), false, op + ' 成功不留')
   for (const op of ['close', 'handover']) { assert.equal(rec(op, 'working'), false, op + ' 進行中不留'); assert.equal(rec(op, 'unconfirmed'), false, op + ' 還沒確認不留') }
   assert.equal(opWantsRecord('handover', 'done'), true)
   assert.equal(opLineNote({ op: 'handover', seq: 3, name: '小文', view: { phase: 'done', done: true, text: '已換班，新視窗接手了' } }).seq, 3, '帶著第幾次送出')
@@ -128,7 +128,7 @@ test('換班接手成功的記錄不含交接檔路徑（路徑只進 ui.log）'
 const note = (op, phase, text, seq) => opLineNote({ op, seq, name: '小文', view: { phase, done: phase !== 'working', text } })
 const pane = V => V.reactive({ friend: { id: 'M1/p1', node: 'M1', agent: 'p1', nick: '小文', engine: 'claude', status: 'online', partnerId: PID('M1', 'p1') }, log: [], noBar: true, opNote: null })
 
-test('ChatPane：失敗與交接成功各在那位夥伴對話尾端留一次記錄；壓縮成功、進行中不留；換夥伴再換回來不重寫', async () => {
+test('ChatPane：失敗與成功各在那位夥伴對話尾端留一次記錄；進行中不留；換夥伴再換回來不重寫', async () => {
   let props
   const m = mountComponent(ChatPane, V => (props = pane(V)))
   const records = () => (m.emitted('bar-record') ?? []).map(a => a[0])
@@ -138,18 +138,18 @@ test('ChatPane：失敗與交接成功各在那位夥伴對話尾端留一次記
     assert.deepEqual(records(), [], '進行中不留')
     props.opNote = note('handover', 'done', '已換班，新視窗接手了', 1); await settle(m)
     assert.equal(records().length, 1)
-    assert.deepEqual(records()[0], { friendId: 'M1/p1', text: '小文：已換班，新視窗接手了', tone: 'ok', key: 'op' })
+    assert.deepEqual(records()[0], { friendId: 'M1/p1', text: '小文：已換班，新視窗接手了', tone: 'ok', key: 'op', look: 'event' })
     props.opNote = note('close', 'done', '已關閉。', 2); await settle(m)
-    assert.equal(records().length, 1, '一般操作成功不留')
+    assert.equal(records().length, 2, '一般操作成功也留')
     props.opNote = note('restart', 'failed', '沒有成功：那台電腦沒回應', 3); await settle(m)
-    assert.equal(records().length, 2); assert.equal(records()[1].tone, 'fail'); assert.match(records()[1].text, /^小文：沒有成功：那台電腦沒回應，再按一次就會重試$/)
+    assert.equal(records().length, 3); assert.equal(records()[2].tone, 'fail'); assert.match(records()[2].text, /^小文：沒有成功：那台電腦沒回應，再按一次就會重試$/)
     // 換到別位夥伴再換回來：同一次的失敗還在、條上再說一次，但不再重寫記錄
     const back = props.friend
     props.friend = { ...back, id: 'M1/p2', agent: 'p2', nick: '小武', partnerId: PID('M1', 'p2') }; props.opNote = null; await settle(m)
     props.friend = back; props.opNote = note('restart', 'failed', '沒有成功：那台電腦沒回應', 3); await settle(m)
     assert.equal(m.find('.typing .bar-text')?.textContent.includes('沒有成功'), true, '條上又看得到那一行')
-    assert.equal(records().length, 2, '同一次送出的結果不重寫')
+    assert.equal(records().length, 3, '同一次送出的結果不重寫')
     props.opNote = note('restart', 'failed', '沒有成功：那台電腦沒回應', 4); await settle(m)
-    assert.equal(records().length, 3, '再按一次又失敗，是新的一次，照留')
+    assert.equal(records().length, 4, '再按一次又失敗，是新的一次，照留')
   } finally { m.unmount() }
 })
