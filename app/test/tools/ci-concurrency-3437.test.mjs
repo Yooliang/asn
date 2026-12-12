@@ -16,7 +16,7 @@ test('#3437 同一張 PR 推新提交，舊提交的檢查自動取消；推 mai
     assert.ok(m, `${n}：頂層沒有 concurrency`)
     assert.match(m[1], /github\.event\.pull_request\.number \|\| github\.sha/, `${n}：群組要以 PR 編號分、推 main 以提交分（main 的各輪才不會互相取消）`)
     assert.match(m[1], /github\.workflow/, `${n}：群組要含 workflow 名稱，不同 workflow 才不會互相取消`)
-    assert.equal(m[2].trim(), "${{ github.event_name == 'pull_request' }}", `${n}：只有 pull_request 事件才取消舊的`)
+    assert.match(m[2].trim(), /^\$\{\{ github\.event_name ={2} 'pull_request' \}\}$/, `${n}：只有 pull_request 事件才取消舊的`)
   }
 })
 
