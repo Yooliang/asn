@@ -218,7 +218,7 @@ impl Core {
     /// 實際轉交一則群組訊息給視窗。waited_ms＞0＝這是依順位延遲後的轉交，附上 extras（延遲期間新到的訊息）。true＝處理完
     pub(super) async fn deliver_room_msg(&mut self, room: &Value, member: &str, msg: &Value, waited_ms: u64, extras: &[Value]) -> bool {
         let room_id = room.get("id").and_then(Value::as_str).unwrap_or("").to_string();
-        let room_name = room.get("name").and_then(Value::as_str).unwrap_or("").to_string();
+        let room_name = rooms::group_label(room.get("name").and_then(Value::as_str).unwrap_or(""));
         let seq = json_u64(msg.get("seq"));
         let late = self.late_from.take();
         // 成員代號（slug）也認：換成名單上的名字（Aegis；其他引擎原樣）

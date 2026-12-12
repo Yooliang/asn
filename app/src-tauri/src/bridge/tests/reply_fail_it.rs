@@ -140,6 +140,22 @@ async fn 群組回信貼不進去_後台_500_告訴那個視窗_不自動重貼(
 }
 
 #[tokio::test]
+async fn 群組通知裡的群組名稱走共用的名稱清理() {
+    let mut h = harness(&[("T-視窗甲", "idle")]).await;
+    h.fr.st.lock().unwrap().room_post_status = 500;
+    let mut r = room(vec![rmsg(2, json!({"forMe": {"T-視窗甲": true}}))], json!([{"member": "T~T-視窗甲", "read_seq": 1}]));
+    r["name"] = json!("一\n二]三");
+    h.fr.st.lock().unwrap().rooms = vec![r];
+    h.core.pull("test", T0).await;
+    let id = h.core.pending[0].id.clone();
+    worker_ok(&mut h.core, &id, T0 + 1).await;
+    let before = h.said().len();
+    h.core.on_worker_line(res(&reply_block("T-視窗甲", SECRET)), T0 + 2).await;
+    let said = h.said()[before..].to_vec();
+    assert!(said.iter().any(|s| s.contains("你在群組「一 二三」的回信沒有送出去")), "{said:?}");
+}
+
+#[tokio::test]
 async fn 群組回信貼不進去_429_也算失敗_告訴那個視窗() {
     let said = room_reply_said(429).await;
     let t: Vec<&String> = said.iter().filter(|s| s.contains("你在群組「專案群」的回信沒有送出去")).collect();
