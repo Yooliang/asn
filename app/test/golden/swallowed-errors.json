@@ -86,7 +86,7 @@
     "app/src-tauri/src/elog.rs": 2,
     "app/src-tauri/src/guard.rs": 19,
     "app/src-tauri/src/headless.rs": 5,
-    "app/src-tauri/src/launch/auto_resume.rs": 6,
+    "app/src-tauri/src/launch/auto_resume.rs": 5,
     "app/src-tauri/src/launch/cwds.rs": 1,
     "app/src-tauri/src/launch/local.rs": 1,
     "app/src-tauri/src/launch/local/unix_open.rs": 2,

@@ -17,7 +17,7 @@ import {
   LAUNCHERS_HIDDEN_POLL_MS, LAUNCHERS_LIST_POLL_MS, isAuthDenied, nextLaunchersDelay, shouldRefreshOnBell
 } from '../../lib/launch/launcher-poll.mjs'
 import { createPacedQuery } from '../../lib/core/paced-query.mjs'
-import { pageScreen, windowScreen } from '../../shells/page-screen.mjs'
+import { bindPanelWins, listScreen } from './list-screen.mjs'
 import { launchOkToastText } from '../../lib/partner/partner-launch-notify.mjs'
 import { usedModelLabel } from '../../lib/launch/remote-launch-models.mjs'
 import { ONBOARD_STORE } from '../../lib/onboard/onboard.mjs'
@@ -33,7 +33,7 @@ import { devSync, info, me, nickNotice, notifyPrefs, reloadReleases } from './st
 import { core, sess } from './core-roster.mjs'
 
 // 主視窗看不看得到（#2161）：縮到系統匣、最小化時網頁的可見狀態不會變，要問視窗本身；分開模式的指引、設定視窗開著也算看得到
-export const listScreen = windowScreen(pageScreen, windowApi.mainVisible)
+bindPanelWins(() => sess.panelWins.length > 0)
 export const listSeen = () => listScreen.visible() || sess.panelWins.length > 0
 const listShown = async () => { await listScreen.refresh(); return listSeen() }
 

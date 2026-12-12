@@ -12,7 +12,7 @@ const RESETS_S: u64 = TQ / 1000 + 3 * 3600;
 /// 實際重送時間（重置時間加緩衝一分鐘）
 const UNTIL: u64 = RESETS_S * 1000 + 60_000;
 
-fn quota_line(resets: u64) -> WorkerLine {
+pub(super) fn quota_line(resets: u64) -> WorkerLine {
     WorkerLine::Line(json!({"type":"assistant","message":{"model":"<synthetic>","content":[{"type":"text","text":"You've hit your weekly limit"}]},"apiError":"usage_limit_reached","apiErrorParams":{"rate_limit_info":{"status":"rejected","resetsAt":resets,"rateLimitType":"seven_day"}}}).to_string())
 }
 

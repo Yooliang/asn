@@ -4,15 +4,14 @@
 //   asn-bridge、asn-cli 跟 AppImage 走同一套核對、來源證明、簽章與驗簽，連同 .sig 附加到 Release；不進 latest.json 與首頁。
 //   這裡做：來源綁定 → 下載核對 → 驗來源證明 → 本機簽章 AppImage（同一把更新金鑰）→ 驗簽＋反向驗證 →
 //   產 latest.json（既有內容不動，只新增 platforms["linux-x86_64"]）與首頁（只加 Linux 下載連結）→（--dry-run 到此為止，全寫暫存資料夾）
-//   → 附加 deb、AppImage、AppImage.sig 到既有 Release v<版本>（不建、不轉正式、同名檔已存在就停）→ firebase 部署 → 線上核對 → 貼群組 → 提交回 main。
+//   → 附加 deb、AppImage、AppImage.sig 到既有 Release v<版本>（不建、不轉正式、同名檔內容不同就停）→ 網站檔推主線 → firebase 部署 → 線上核對 → 貼群組。
 // 設計跟電腦版一樣：會碰外面的東西全部注入；簽章金鑰與密碼這裡不讀、不經手、不印。
 import path from 'node:path'
-import { REPO, releaseState, sha256 } from './github_release.mjs'
+import { REPO, releaseState, reuseReleaseSig, sha256 } from './github_release.mjs'
 import { verifyAll, sigMatchesLatest } from './verify_sig.mjs'
 import { verifyOnlineLinux } from './verify_online.mjs'
 import { listZip } from './zip_lite.mjs'
 import { asnCliFail } from './asn_cli.mjs'
-import { onlineAheadOfMain } from './abort_notice.mjs'
 import { pushSiteToMain, checkoutSiteSha, redeployIfSiteMoved } from './site_to_main.mjs'
 import { checkTagRefs, gitAncestorProbe, notOnRefsMessage } from './release_line.mjs'
 import { LINUX_PLATFORM, LATEST_PATH, INDEX_PATH, SITE_BASE, linuxTag, appImageName, debName, headlessNames, linuxUrl, mergeLinuxLatest, patchLinuxLinks, StepError, bad, trimmed } from './linux_latest_lib.mjs'
@@ -44,7 +43,6 @@ export async function linuxSignPublish(opts, deps) {
   const st = { step: 0, name: '' }
   const S = {}
   const exeName = appImageName(version), dName = debName(version), bNames = headlessNames(version)
-  const releaseNames = [dName, exeName, `${exeName}.sig`, ...bNames.flatMap(n => [n, `${n}.sig`])]
 
   const step = async (n, name, fn) => { st.step = n; st.name = name; log(`第 ${n} 步：${name}`); await fn(); completed.push(`${n} ${name}`) }
   const gitOk = args => { try { git(args); return true } catch { return false } }
@@ -120,12 +118,11 @@ export async function linuxSignPublish(opts, deps) {
       S.artifact = seen.get(LINUX_ARTIFACT)
       // 官網與 Release 的前提（簽章前就查，免得簽完才發現接不上）
       S.latestBase = fsx.readFileSync(path.join(repoRoot, ...LATEST_PATH.split('/')), 'utf8')
-      mergeLinuxLatest({ latestText: S.latestBase, version, signature: 'x', url: 'x' })
       let rel
       try { rel = releaseState(gh, version) } catch { bad(`讀不到 Release v${version} 的狀態`) }
       if (!rel) bad(`Release v${version} 不存在：Linux 版只附加到已發的電腦版 Release，請先發電腦版`)
       if (rel.draft) bad(`Release v${version} 還是草稿：不附加（官網連結會指到草稿、匿名下載 404），請先確認電腦版已公開`)
-      for (const n of releaseNames) if (rel.assets.has(n)) bad(`Release v${version} 上已經有 ${n}：不覆蓋，請人工確認`)
+      mergeLinuxLatest({ latestText: S.latestBase, version, signature: 'x', url: 'x', precheck: rel.assets.has(`${exeName}.sig`) })
     })
 
     await step(2, '下載與來源證明', async () => {
@@ -163,14 +160,21 @@ export async function linuxSignPublish(opts, deps) {
     })
 
     await step(3, '本機簽章', async () => {
-      const sigPath = await signer.sign(S.exe)
+      const signOrReuse = async (file, name) => {
+        let old
+        try { old = await reuseReleaseSig({ gh, fetchFn, version, name: `${name}.sig`, log }) } catch (e) { bad(e.message) }
+        if (!old) return signer.sign(file)
+        fsx.writeFileSync(`${file}.sig`, old)
+        return `${file}.sig`
+      }
+      const sigPath = await signOrReuse(S.exe, exeName)
       if (sigPath !== `${S.exe}.sig`) bad('簽章檔不在預期的位置（AppImage 旁的 .sig）')
       S.sigText = fsx.readFileSync(sigPath, 'utf8')
       if (!S.sigText.trim()) bad('簽章檔是空的')
       S.sigPath = sigPath
       if (sha256(fsx.readFileSync(S.exe)) !== S.exeSha) bad('簽章過程中 AppImage 被改動')
       for (const b of S.bridges) {
-        b.sigPath = await signer.sign(b.file)
+        b.sigPath = await signOrReuse(b.file, b.name)
         if (b.sigPath !== `${b.file}.sig`) bad(`簽章檔不在預期的位置（${b.name} 旁的 .sig）`)
         b.sigText = fsx.readFileSync(b.sigPath, 'utf8')
         if (!b.sigText.trim()) bad(`${b.name} 的簽章檔是空的`)
@@ -190,7 +194,7 @@ export async function linuxSignPublish(opts, deps) {
     })
 
     await step(5, '產 latest.json 與 index.html', async () => {
-      const m = mergeLinuxLatest({ latestText: S.latestBase, version, signature: S.sigText, url: linuxUrl(version, exeName) })
+      const m = mergeLinuxLatest({ latestText: S.latestBase, version, signature: S.sigText, url: linuxUrl(version, exeName), allowSame: true })
       const chk = sigMatchesLatest({ sigText: S.sigText, latest: m.latest, platform: LINUX_PLATFORM })
       if (!chk.ok) bad(chk.problems.join('；'))
       let html
@@ -208,7 +212,7 @@ export async function linuxSignPublish(opts, deps) {
       return { ok: true, dryRun: true, failedStep: null, completed, latest: S.latest, dir: S.dir }
     }
 
-    await step(6, '寫入網站檔並附加到 Release', async () => {
+    await step(6, '附加到 Release', async () => {
       // 線上版本要正好是這一版（電腦版已部署）；不是就不附加
       let online
       try {
@@ -231,7 +235,7 @@ export async function linuxSignPublish(opts, deps) {
         message: `發版 Linux v${version}：latest.json 加 ${LINUX_PLATFORM}、首頁加 Linux 下載連結`,
         isPublic: () => { const st = releaseState(gh, version); return !!st && st.draft === false },
         build: main => {
-          const m = mergeLinuxLatest({ latestText: main[LATEST_PATH], version, signature: S.sigText, url: linuxUrl(version, exeName) })
+          const m = mergeLinuxLatest({ latestText: main[LATEST_PATH], version, signature: S.sigText, url: linuxUrl(version, exeName), allowSame: true })
           const chk = sigMatchesLatest({ sigText: S.sigText, latest: m.latest, platform: LINUX_PLATFORM })
           if (!chk.ok) bad(chk.problems.join('；'))
           S.latest = m.latest; S.latestText = m.text
@@ -271,7 +275,7 @@ export async function linuxSignPublish(opts, deps) {
   } catch (e) {
     const known = e instanceof StepError
     const done = completed.length ? completed.join('、') : '（無）'
-    const text = `【Linux 發版中止】v${version}：卡在第 ${st.step} 步（${st.name}）${known ? `：${e.message}` : '（詳見發版機器終端機）'}。已完成：${done}${onlineAheadOfMain(completed, version)}`
+    const text = `【Linux 發版中止】v${version}：卡在第 ${st.step} 步（${st.name}）${known ? `：${e.message}` : '（詳見發版機器終端機）'}。已完成：${done}`
     log(`${text}${known ? '' : `\n原因：${e?.message ?? e}`}`)
     // 主線剛好往前不貼群組：自動發佈下一輪會重做，連續幾次都一樣才由它回報
     if (!S.headBehind) await post(text)

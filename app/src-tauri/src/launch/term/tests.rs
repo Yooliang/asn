@@ -213,6 +213,7 @@ impl Runner for FakeRunner {
             self.inner.pid_started.borrow_mut().entry(pid).or_default().insert(0, None);
         }
     }
+    fn hide_window(&self, pid: u32, _hide: fn(u32)) { self.inner.calls.borrow_mut().push((vec!["hide-window".into(), pid.to_string(), self.inner.sleeps.borrow().len().to_string()], EnvVars::new())) }
     fn window_up(&self, _pid: u32) -> bool {
         *self.inner.window_up.borrow()
     }
@@ -950,9 +951,9 @@ fn pi_rig() -> (Rig, String) {
     let rig = make(default_profiles(), vec![]);
     let argv: Vec<String> = vec!["pi".into()];
     let (id, _) = rig.svc.start_pi(Path::new(&rig.cwd), &argv, &BTreeMap::new()).unwrap();
+    rig.runner.inner.sleeps.borrow_mut().clear();
     (rig, id)
 }
-
 #[test]
 fn pi_的信任提問_認得是選單_列出五個選項_游標在第一個_不自動代答() {
     let (rig, id) = pi_rig();
@@ -1386,6 +1387,7 @@ fn 經_pi_開在自帶終端_只帶給的環境_記成_pi_也列進自己開的_
     let rig = make(default_profiles(), vec![]);
     let env: EnvVars = [("ASN_PI_NAME".to_string(), "小皮".to_string()), ("PATH".to_string(), "C:/bin".to_string())].into();
     let argv: Vec<String> = ["pi", "-e", "ext.ts", "--model", "MiniMax-M3"].iter().map(|s| s.to_string()).collect();
+    TEST_NONCE.with(|n| *n.borrow_mut() = Some("n0nce".to_string()));
     let (id, gui) = rig.svc.start_pi(Path::new(&rig.cwd), &argv, &env).unwrap();
     assert_eq!(gui, 42);
     let listed = rig.svc.list();
@@ -1393,7 +1395,7 @@ fn 經_pi_開在自帶終端_只帶給的環境_記成_pi_也列進自己開的_
     assert_eq!(rig.svc.own_gui_pids(), vec![42], "ASN 自己開的：切前後景認得它");
     let calls = rig.runner.inner.calls.borrow();
     let (args, got_env) = calls.iter().find(|(a, _)| a.first().map(String::as_str) == Some("start")).expect("有開視窗");
-    assert!(args.ends_with(&argv), "指令與參數原樣交給 WezTerm：{args:?}");
+    assert!(args.ends_with(&wrap_opened(&argv, "n0nce", &env, rig.svc.partner_shell, "")), "指令與參數在包裝殼裡原樣交給 WezTerm：{args:?}");
     assert!(args.windows(2).any(|w| w[0] == "--workspace" && w[1] == format!("asn-{id}")));
     assert_eq!(got_env.get("ASN_PI_NAME").map(String::as_str), Some("小皮"));
     assert_eq!(got_env.get("WEZTERM_CONFIG_FILE").map(String::as_str), Some("cfg.lua"), "照樣用隔離的設定檔");
@@ -2298,9 +2300,8 @@ mod mux_mode {
 
     /// #2424 A：暫存的列重試接回（測試放在 launch/term_reclaim_tests.rs）。
     /// 用 `include!`（路徑相對於這支檔案所在的 launch/）而不是 `#[path]`：`#[path]` 在行內模組裡會穿過不存在的資料夾，Linux 編譯不過
-    mod reclaim_retry {
-        include!("../term_reclaim_tests.rs");
-    }
+    mod reclaim_retry { include!("../term_reclaim_tests.rs"); }
+    mod pi_window { include!("../term_pi_window_tests.rs"); }
 
     /// #2424 B／C：開窗逾時找回窗格、夥伴的終端三種狀態
     /// 同上用 `include!`（路徑相對於 launch/）
@@ -2316,7 +2317,7 @@ mod mux_mode {
     /// #1818 端到端：終端服務崩潰、ASN 自己還握著它的 handle（程序已結束、建立時間還讀得到）。
     /// 走真的 mux_snapshot（live_pid）→ 監看一輪（run_round）→ 事故、紀錄、通知 → 接回（resume_entries，和重開機接回同一套 run）。
     /// 拿掉 live_pid 的 alive 檢查：崩潰後一直被當活著，沒有事故（紅）；拿掉接回或通知任一段也紅
-    #[cfg(feature = "gui")]
+    #[cfg(term_host)]
     mod t1818 {
         use super::*;
         use crate::bridge::known::{KnownEntry, WindowFacts};
@@ -2432,7 +2433,7 @@ mod mux_mode {
         fn resume_all(dir: &Path, partners: &[Member], never_up: &[&str]) -> (Status, Vec<String>) {
             let entries = crash_entries(partners, vec![known("小乙", 1), known("小丙", 2)], &Default::default());
             let dp = Dp { now: Cell::new(5_000_000), launched: RefCell::new(vec![]), never_up: never_up.iter().map(|s| s.to_string()).collect() };
-            let st = resume_entries(dir, entries, true, &dp, || ());
+            let st = resume_entries(dir, entries, true, &dp, || (), &|l| { use std::io::Write; writeln!(std::fs::OpenOptions::new().create(true).append(true).open(dir.join("ui.log")).unwrap(), "{l}").unwrap() });
             let launched = dp.launched.borrow().clone();
             (st, launched)
         }
@@ -3273,6 +3274,7 @@ mod mux_mode {
     fn 開_pi_只下一條_spawn_走_run_clean_環境只有給的加_socket_不起_gui() {
         let (rig, paths) = mux_rig();
         let env: EnvVars = [("ASN_PI_NAME".to_string(), "小皮".to_string()), ("PATH".to_string(), "C:/bin".to_string())].into();
+        TEST_NONCE.with(|n| *n.borrow_mut() = Some("n0nce".to_string()));
         let (id, pid) = rig.svc.start_pi(Path::new(&rig.cwd), &pi_argv(), &env).unwrap();
         assert_eq!((id.as_str(), pid), ("1", MUX_PID), "回的是 mux 的編號");
         let clean = rig.runner.inner.clean_calls.borrow();
@@ -3280,7 +3282,7 @@ mod mux_mode {
         let mut want: Vec<String> = ["--config", "initial_cols=120", "--config", "initial_rows=40", "cli", "--no-auto-start", "spawn", "--new-window", "--workspace", "asn-1", "--cwd"].iter().map(|s| s.to_string()).collect();
         want.push(rig.cwd.clone());
         want.push("--".into());
-        want.extend(pi_argv());
+        want.extend(wrap_opened(&pi_argv(), "n0nce", &env, PartnerShell::PowerShell, ""));
         assert_eq!(clean[0].0, want);
         let mut want_env = env.clone();
         want_env.insert("WEZTERM_UNIX_SOCKET".into(), paths.sock.to_string_lossy().into_owned());
@@ -4686,14 +4688,12 @@ mod mux_mode {
         assert!(script.contains("New-Object Diagnostics.ProcessStartInfo 'C:/bin/claude.exe', '-n 小乙 --resume sid-1'"), "原指令用 ProcessStartInfo：{script}");
         assert!(script.contains("[asn-exit n0nce '"), "{script}");
         drop(clean);
-        // pi（終端面板，沒有 kind）照舊直接跑，不包
-        let env: EnvVars = [("PATH".to_string(), "C:/bin".to_string())].into();
         rig.runner.inner.clean_calls.borrow_mut().clear();
-        rig.svc.start_pi(Path::new(&rig.cwd), &pi_argv(), &env).unwrap();
+        rig.svc.start("agy", &rig.cwd, &rig.config).unwrap();
         let clean = rig.runner.inner.clean_calls.borrow();
         let a = &clean[0].0;
         let i = a.iter().position(|x| x == "--").unwrap();
-        assert_eq!(a[i + 1], "pi");
+        assert_eq!(a[i + 1], "C:/bin/agy.exe");
     }
 
     #[test]

@@ -36,9 +36,10 @@ import {
   cloudOnline, core, dims, enterChatPane, friends, friendsAct, nodeNames, nodeOrder, roomsPace, setRailTabNow, sync, ui
 } from './core-roster.mjs'
 import {
-  closeLaunchNotice, launchNotice, launchPending, launchPrefs, launchTrack, launchersPace, listScreen, refreshKnown, remoteLaunchers, replacePace,
+  closeLaunchNotice, launchNotice, launchPending, launchPrefs, launchTrack, launchersPace, refreshKnown, remoteLaunchers, replacePace,
   saveLaunchPrefs, showLaunchNotice
 } from './launch-state.mjs'
+import { listScreen } from './list-screen.mjs'
 import { wakeOnForeground } from '../../lib/core/paced-query.mjs'
 import {
   closeLaunchPicker, closePartnerDlg, dlgAuto, dlgRemoteLauncher, dlgRow, launchModelPick,

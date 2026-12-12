@@ -76,7 +76,7 @@ fn 守門_接回的已經開著與等上線只認對話編號() {
     assert!(!auto.contains("fn name_live_in(") && !auto.contains("fn live_name(") && !auto.contains("name_gate::same"), "接回流程不准再用名字判斷已經開著");
     let rd = auto.split("impl Deps for RealDeps").nth(1).unwrap();
     let seg = |sig: &str| rd.split(sig).nth(1).unwrap_or_else(|| panic!("找不到 {sig}")).split("\n    fn ").next().unwrap().to_string();
-    assert!(seg("fn live(").contains("already_live(") && seg("fn live(").contains("&e.facts.session"), "已經開著只看對話編號");
+    assert!(seg("fn live(").contains("already_live_for(") && seg("fn live(").contains("&e.facts.session"), "已經開著只看對話編號");
     assert!(seg("fn appeared(").contains("appeared_in(&live, &e.facts.session)"), "等上線只比對話編號");
     let f = auto.split("pub(crate) fn already_live(").nth(1).unwrap().split("\n}\n").next().unwrap().to_string();
     assert!(!f.contains("name"), "already_live 不看名字：{f}");
