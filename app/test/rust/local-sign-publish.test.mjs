@@ -9,6 +9,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { localSignPublish, parseArgs, compareVersions, WORKFLOW } from '../../../release/local_sign_publish.mjs'
 import { buildZip } from '../../../release/zip_lite.mjs'
+import { sameVersionRerunHint } from '../../../release/same_version_hint.mjs'
 
 const V = '0.2.37'
 const TAG = `v${V}`
@@ -260,7 +261,6 @@ test('--with-play auto：找不到 android-upload→第 1 步中止（要明確�
   assert.deepEqual(plat(await run(w => { w.jobs = [] }, { withPlay: 'yes' })), ['官網', 'Play'])
 })
 
-// ---- 來源綁定：任一項不符，都在簽章前中止
 const sourceBad = {
   '標籤 commit 不在 origin/main 上': w => { w.ancestor = false },
   '標籤上的 asn-release.yml 與 origin/main 不同': w => { w.wfBlob.main = 'other' },
@@ -384,7 +384,7 @@ test('失敗就停：Release 失敗後不部署；群組訊息寫「卡在第 N 
 })
 test('失敗就停：部署失敗不寫官網紀錄；官網紀錄失敗不貼完成、不提交', async () => {
   const a = await run(w => { w.firebaseDeployFails = true })
-  aborts(a, 9)
+  aborts(a, 9); assert.match(sameVersionRerunHint({ stdout: a.w.logs.join('\n'), platform: 'desktop', tag: TAG }), /--same-version/)
   assert.ok(!kinds(a.w).includes('asn-cli site'))
   const c = await run(w => { w.asnStatus.site = 1 })
   aborts(c, 11)
@@ -530,9 +530,9 @@ test('#1966 asn-cli 失敗：stderr 原文只進終端機，貼到群組的中�
 test('#1999 順序換了：網站檔先推主線再部署，任何中止都不會留下「線上比主線新」', async () => {
   const b = await run(w => { w.pushFailTimes = 99 })
   assert.ok(!kinds(b.w).includes('firebase deploy') && !b.w.events.some(e => e.k === 'asn-cli send' && /線上已是/.test(e.a[4])))
+  assert.equal(sameVersionRerunHint({ stdout: b.w.logs.join('\n'), platform: 'desktop', tag: TAG }), '')
 })
 
-// ---- #1964 Linux 項暫時移除：不靜默
 test('#1964 有發 Linux（有 linux-v 標籤）：只寫 log，不貼群組', async () => {
   const x = await run(w => { w.onlineLinux = true; w.linuxTag = true })
   assert.equal(x.r.ok, true, x.r.error)
