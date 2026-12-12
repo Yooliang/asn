@@ -412,9 +412,10 @@ pub fn system_alert_body(room: &str, code: &str, signal: Option<&str>, program: 
 }
 
 /// 真人群組動作的名稱（與後台 _shared/groups.ts 的 GROUP_ACTIONS 同一組）
-pub const GROUP_ACTIONS: [&str; 12] = [
+pub const GROUP_ACTIONS: [&str; 13] = [
     "group_create", "group_invite_create", "group_invite_revoke", "group_invite_preview", "group_invite_accept",
     "group_upgrade", "group_leave", "group_ai_add", "group_ai_remove", "group_allow_others", "group_confirm_decide", "group_confirm_list",
+    "group_rename",
 ];
 
 /// 邀請碼：英數、底線、連字號，16～64 字
@@ -522,6 +523,11 @@ pub fn build_group_body(action: &str, raw: &Value) -> Result<Value, String> {
             }
         }
         "group_leave" | "group_confirm_list" => b["room"] = json!(group_room(o)?),
+        "group_rename" => {
+            b["room"] = json!(group_room(o)?);
+            let n = o.get("name").and_then(Value::as_str).map(str::trim).filter(|n| !n.is_empty() && n.chars().count() <= 60 && !n.chars().any(char::is_control)).ok_or("群組名稱要 1 到 60 字")?;
+            b["name"] = json!(n);
+        }
         "group_ai_add" => {
             b["room"] = json!(group_room(o)?);
             b["keys"] = json!(window_keys(o.get("keys"), 1, 10)?);
