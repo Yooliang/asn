@@ -25,7 +25,7 @@ export default {
     { op: 'match', pat: /<partner-op-dialog v-if="opDlg\.open" :friend="friend" :op="opDlg\.item\.key"/, why: '一對一「管理」選單（#539 瘦身）：沒有前後景切換、切換模型與喚醒（喚醒在第 2 格）；分隔線後接邀請；反灰原因 20 字內', from: 'actionbar.test.mjs:141' },
     { op: 'match', pat: /role="separator"/, why: '一對一「管理」選單（#539 瘦身）：沒有前後景切換、切換模型與喚醒（喚醒在第 2 格）；分隔線後接邀請；反灰原因 20 字內', from: 'actionbar.test.mjs:142' },
     { op: 'match', pat: /:aria-disabled="it\.ok === false \? 'true' : 'false'"/, why: '一對一「管理」選單（#539 瘦身）：沒有前後景切換、切換模型與喚醒（喚醒在第 2 格）；分隔線後接邀請；反灰原因 20 字內', from: 'actionbar.test.mjs:144' },
-    { op: 'match', pat: /<small class="menu-why" v-if="it\.ok === false && it\.why" :id="'ops-why-' \+ it\.key">\{\{ it\.why \}\}<\/small>/, why: '一對一「管理」選單（#539 瘦身）：沒有前後景切換、切換模型與喚醒（喚醒在第 2 格）；分隔線後接邀請；反灰原因 20 字內', from: 'actionbar.test.mjs:145' },
+    { op: 'match', pat: /<small class="asn-why" v-if="it\.ok === false && it\.why" :id="'ops-why-' \+ it\.key">\{\{ it\.why \}\}<\/small>/, why: '一對一「管理」選單（#539 瘦身）：沒有前後景切換、切換模型與喚醒（喚醒在第 2 格）；分隔線後接邀請；反灰原因 20 字內', from: 'actionbar.test.mjs:145' },
     { op: 'notMatch', pat: /:disabled="it\.ok === false"/, why: '一對一「管理」選單（#539 瘦身）：沒有前後景切換、切換模型與喚醒（喚醒在第 2 格）；分隔線後接邀請；反灰原因 20 字內', from: 'actionbar.test.mjs:146', msg: '不用原生 disabled' },
     { op: 'match', pat: /canPick = it => it\.ok !== false/, why: '一對一「管理」選單（#539 瘦身）：沒有前後景切換、切換模型與喚醒（喚醒在第 2 格）；分隔線後接邀請；反灰原因 20 字內', from: 'actionbar.test.mjs:147' },
     { op: 'match', pat: /function pick\(it\) \{ if \(!canPick\(it\)\) return;/, why: '一對一「管理」選單（#539 瘦身）：沒有前後景切換、切換模型與喚醒（喚醒在第 2 格）；分隔線後接邀請；反灰原因 20 字內', from: 'actionbar.test.mjs:148' },

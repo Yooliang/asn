@@ -14,6 +14,7 @@ export const ALLOW_CLASSES = Object.freeze(new Set([
   'asn-toast', 'asn-toast-text', 'asn-toast-close',   // AsnToast（#2425 位置 D）；種類沿用 k-ok、k-fail
   'asn-confirm',
   'asn-hover-tip',
+  'asn-why',
 ]))
 export const ALLOW_RE = { test: n => ALLOW_CLASSES.has(n) }
 export const SCAN_EXT = new Set(['.html', '.js', '.mjs', '.css'])
@@ -240,7 +241,7 @@ export const PAIRED_NOTE = '窄版配對手機的同一個畫面，階段 5 手�
 export const PAIRED_ALLOWED = Object.freeze({
   file: 'ui/lib/roster/narrow-ops-sheet.mjs',
   with: 'ui/pages/m/m.html',
-  classes: Object.freeze(['m-ops-shared', 'm-opt-why']),
+  classes: Object.freeze(['m-ops-shared']),
 })
 export const pairedAllowedKeys = () => PAIRED_ALLOWED.classes.map(c => moveKey(c, PAIRED_ALLOWED.file)).sort()
 const splitKey = key => { const m = /^(.+)（(.+)）$/.exec(key); return m ? { cls: m[1], file: m[2] } : null }
