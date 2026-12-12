@@ -185,22 +185,39 @@ test('#3584 Linux：Release 已有檔、主線 latest.json 已有 Linux 項，�
   assert.equal(r.head(), pushed)
 })
 
-test('#3564 電腦版：同版的 Linux 已併進主線後重跑，Linux 項與首頁連結留著、不報暫時移除', async () => {
-  const { r, s, publish } = world({ linux: false, siteVersion: OLD })
-  const first = await publish()
-  assert.equal(first.ok, true, first.error)
-  const url = linuxUrl(V, appImageName(V))
-  const latest = mergeLinuxLatest({ latestText: r.onMain(LATEST), version: V, signature: 'TElOVVg=', url }).text
-  const index = patchLinuxLinks(r.onMain(INDEX), V)
+function putLinuxOnMain(r, version) {
+  const url = linuxUrl(version, appImageName(version))
+  const latest = mergeLinuxLatest({ latestText: r.onMain(LATEST), version, signature: 'TElOVVg=', url }).text
+  const index = patchLinuxLinks(r.onMain(INDEX), version)
   r.git(['checkout', '-q', '--detach', 'origin/main'])
   fs.writeFileSync(path.join(r.work, ...LATEST.split('/')), latest)
   fs.writeFileSync(path.join(r.work, ...INDEX.split('/')), index)
   r.git(['commit', '-q', '-m', 'linux', '--', LATEST, INDEX])
   r.git(['push', '-q', 'origin', 'HEAD:main'])
+  r.git(['checkout', '-q', '--detach', `v${V}`])
+  return { url, index }
+}
+
+test('#3564 電腦版：換新版時，主線上舊版的 Linux 項照 #1964 拿掉、流程照常走完', async () => {
+  const { r, s, publish } = world({ linux: false, siteVersion: OLD })
+  putLinuxOnMain(r, OLD)
+  const res = await publish()
+  assert.equal(res.ok, true, res.error)
+  const onMain = JSON.parse(r.onMain(LATEST))
+  assert.equal(onMain.version, V)
+  assert.deepEqual(Object.keys(onMain.platforms), ['windows-x86_64'])
+  assert.deepEqual(Object.keys(res.latest.platforms), ['windows-x86_64'])
+  assert.equal(s.logs.some(l => l.includes('Linux 項已暫時移除')), true, s.logs.join('\n'))
+})
+
+test('#3564 電腦版：同版的 Linux 已併進主線後重跑，Linux 項與首頁連結留著、不報暫時移除', async () => {
+  const { r, s, publish } = world({ linux: false, siteVersion: OLD })
+  const first = await publish()
+  assert.equal(first.ok, true, first.error)
+  const { url, index } = putLinuxOnMain(r, V)
   const pushed = r.head()
   forget(s)
   s.logs.length = 0
-  r.git(['checkout', '-q', '--detach', `v${V}`])
   const again = await publish('--same-version')
   assert.equal(again.ok, true, again.error)
   assert.deepEqual(JSON.parse(r.onMain(LATEST)).platforms['linux-x86_64'], { signature: 'TElOVVg=', url })
