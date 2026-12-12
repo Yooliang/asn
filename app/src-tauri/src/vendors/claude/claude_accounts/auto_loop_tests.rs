@@ -1,4 +1,4 @@
-use super::tests::{cred, emails, login, setup};
+use super::tests::{cj, cred, emails, login, setup};
 use super::*;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -112,6 +112,8 @@ fn 加入失敗記一行原文_同一個原因不重複_不含權杖() {
     let got = lines.lock().unwrap().clone();
     assert_eq!(got.len(), 1, "連續同一個原因只記一次：{got:?}");
     assert!(got[0].starts_with("帳號自動加入沒成功："), "{got:?}");
+    let real = AccErr::from(std::fs::create_dir_all(store_root(h).join("x")).unwrap_err()).to_string();
+    assert!(got[0].contains(&real), "記錄要帶原文：{got:?} 原因：{real}");
     for secret in ["FAKE-ACCESS", "FAKE-REFRESH"] {
         assert!(!got[0].contains(secret), "{got:?}");
     }
@@ -136,9 +138,29 @@ fn 無視窗版啟動帳號背景工作時一併啟動自動加入_間隔與電�
     let desktop = crate::settings::src_scan::module_source("lib/setup.rs");
     let shared = "claude_accounts::AUTO_FIRST, claude_accounts::auto_every()";
     assert!(headless.contains("claude_accounts::auto_loop_with(") && headless.contains(shared), "無視窗版沒啟動自動加入");
-    assert!(headless.contains("tokio::join!(report_loop(relay, log), incoming, quota, auto)"));
+    let join = headless.lines().find(|l| l.contains("tokio::join!(")).expect("找不到 join");
+    assert!(join.contains("auto") && join.contains("quota"), "{join}");
     assert!(desktop.contains("claude_accounts::auto_loop(") && desktop.contains(shared));
     if crate::envc::get("ASN_CLAUDE_AUTO_MS").is_none() {
         assert_eq!((AUTO_FIRST, auto_every()), (Duration::from_secs(15), Duration::from_secs(60)));
     }
+}
+
+#[test]
+fn 權杖是庫裡另一個帳號的_帳號資訊卻是新帳號_半換狀態不存() {
+    let d = setup();
+    let h = d.path();
+    login(h, "u-a", "a@x.test", "A1");
+    save_current(h).unwrap();
+    std::fs::write(cj_path(h), cj("u-b", "b@x.test")).unwrap();
+    assert_eq!(auto_sync(h), Ok(AutoOutcome::Nothing));
+    let lines: Lines = Default::default();
+    let events = run_for(h, 30, 600, &lines);
+    assert!(events.iter().all(|e| !matches!(e, AutoOutcome::Added(_))), "{events:?}");
+    assert_eq!(emails(h), vec!["a@x.test"], "不能把甲的權杖存在乙名下");
+    assert_eq!(std::fs::read(store_root(h).join(email_dir_name("a@x.test")).join(CRED)).unwrap(), cred("A1").into_bytes());
+    assert!(!store_root(h).join(email_dir_name("b@x.test")).exists());
+    login(h, "u-b", "b@x.test", "B1");
+    run_for(h, 30, 600, &lines);
+    wait_for(h, &["a@x.test", "b@x.test"]);
 }

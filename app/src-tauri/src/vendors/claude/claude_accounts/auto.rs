@@ -27,6 +27,9 @@ pub fn auto_sync(home: &Path) -> R<AutoOutcome> {
     if saved_accounts(home).into_iter().any(|s| s.uuid == uuid || s.email == email) {
         return Ok(AutoOutcome::Nothing);
     }
+    if cred_owner(home).is_some() {
+        return Ok(AutoOutcome::Nothing);
+    }
     save_current(home)?;
     Ok(AutoOutcome::Added(email))
 }
