@@ -201,7 +201,7 @@ test('#3494 setNarrowPhoneCss 搬到共用模組後行為不變：整頁手機�
 
 test('#3494 獨立設定視窗接線：panel.html 把詳情接到共用的更新與夥伴出口，手機樣式本體排在 kit.css 後、只載本體', () => {
   const html = read('pages/panel/panel.html'), js = read('pages/panel/panel.js')
-  assert.match(html, /<settings-panel :title="title" :st="st" :cat-key="key" :me-av="meAv" device-stack :dev="device\.dev" @dev="device\.dev = \$event" :device-update="device\.pane\.devUpdate" :avatar-of="avatarOf" @device-update="device\.pane\.pressDevUpdate" @buddy="device\.pane\.openBuddy" @act="act" @avatar-file="pickFile">/)
+  assert.match(html, /<settings-panel :title="title" :st="st" :cat-key="key" :me-av="meAv" device-stack :dev="device\.dev" @dev="device\.dev = \$event" :device-update="device\.pane\.devUpdate" :avatar-of="avatarOf" @device-update="device\.pane\.pressDevUpdate" @buddy="device\.pane\.openBuddy" :cloud-claim="cloudClaim" @act="act" @avatar-file="pickFile">/)
   assert.equal((html.match(/<settings-panel /g) || []).length, 1)
   assert.match(html, /<link rel="stylesheet" href="..\/..\/themes\/base\/kit\.css">\n<link id="narrow-phone-css" rel="stylesheet" href="..\/..\/themes\/base\/mobile\.css" media="not all">\n/)
   assert.ok(!html.includes('narrow-phone-page-css') && !html.includes('mobile-page.css'), '頁面層級的手機規則不進設定視窗')

@@ -7,7 +7,7 @@
 // 沒有進行中的動作時才能按；使用中、離線中、不能切換的鈕是不能按的狀態（AsnButton 的 state）。
 // 電腦獨有的東西用插槽放回原位：menu（標頭右端的「⋯」選單，查詢代碼只有電腦有）、dev-extra（設備列下方展開的重新登入確認與進度）、foot（查詢代碼的確認、結果與代碼）。
 import { AsnButton } from '../lib/core/ui-kit.mjs'
-import { LOGIN_LOST_TEXT, SUB_LAPSED_TEXT, DEVICE_BUTTON_TEXT, DEVICE_ROW_TEXT } from '../lib/account/account-roster.mjs'
+import { LOGIN_LOST_TEXT, SUB_LAPSED_TEXT, DEVICE_BUTTON_TEXT, DEVICE_ROW_TEXT, CLOUD_SLOT_TEXT, CLOUD_PAIR_VENDORS } from '../lib/account/account-roster.mjs'
 import { PLAN_UNKNOWN, planLabel } from '../lib/account/account-quota.mjs'
 import { RING_TEXT, quotaRingView } from '../lib/account/quota-ring.mjs'
 import { accountCardKey, accountStatusOf } from '../lib/device/device-account-lines.mjs'
@@ -34,8 +34,11 @@ export const AsnAccountCard = {
     resultOf: { type: Function, default: () => null },                           // node → { phase: 'waiting'｜'ok'｜'fail', text }｜null（切換的結果，寫在那一列下方）
     reloginLabel: { type: String, default: '' },
     reloginDisabled: { type: Function, default: () => false },                   // 設備列 → 這一列的「重新登入」現在不能按（電腦：那台正在重新登入）
+    cloud: { type: Object, default: null },
+    pairable: { type: Boolean, default: false },
+    footAnchor: { type: Boolean, default: false },
   },
-  emits: ['switch', 'relogin'],
+  emits: ['switch', 'relogin', 'pair'],
   setup(props) {
     const { computed, ref, onBeforeUnmount } = globalThis.Vue
     const { lay } = useLayout(props)
@@ -65,7 +68,8 @@ export const AsnAccountCard = {
     const pressDown = (node, ev) => { if (ev?.pointerType !== 'mouse') holdThen(node, () => { hideTimer = setTimeout(hideTip, SHOW_MS) }) }
     const pressUp = () => { clearTimeout(holdTimer); holdTimer = 0 }   // 放開只取消「還沒到的長按」，已顯示的留著到時間自己收
     onBeforeUnmount(clearTimers)
-    return { lay, view, status, plan, cardKey, ring, ringClass, arc, heading, subline, ageOf, whyId, tipNode, showTip, hideTip, hoverIn, hoverOut, pressDown, pressUp, LOGIN_LOST_TEXT, SUB_LAPSED_TEXT, DEVICE_BUTTON_TEXT, DEVICE_ROW_TEXT, RING_TEXT, RING_R }
+    const hasCloud = computed(() => Boolean(props.cloud) || CLOUD_PAIR_VENDORS.includes(props.vendor))
+    return { hasCloud, lay, view, status, plan, cardKey, ring, ringClass, arc, heading, subline, ageOf, whyId, tipNode, showTip, hideTip, hoverIn, hoverOut, pressDown, pressUp, CLOUD_SLOT_TEXT, LOGIN_LOST_TEXT, SUB_LAPSED_TEXT, DEVICE_BUTTON_TEXT, DEVICE_ROW_TEXT, RING_TEXT, RING_R }
   },
   template: `<li :class="['asn-acct', lay]" :data-acct-card="cardKey" :data-status="status">
     <header class="asn-acct-head">
@@ -92,7 +96,13 @@ export const AsnAccountCard = {
         </div>
         <small class="asn-acct-fivegone" v-if="view.note">{{ view.note }}</small>
       </div>
-      <div class="asn-acct-devs" v-if="rows.length" role="group" :aria-label="DEVICE_BUTTON_TEXT.group + ' ' + acct.account">
+      <div class="asn-acct-devs" v-if="rows.length || hasCloud" :data-toast-anchor="footAnchor ? 'foot' : null" role="group" :aria-label="DEVICE_BUTTON_TEXT.group + ' ' + acct.account">
+        <div v-if="hasCloud" :class="['asn-acct-cloud', cloud ? (cloud.online ? 'is-on' : 'is-off') : 'is-empty']" :data-cloud="cloud ? cloud.node : ''">
+          <span class="asn-acct-cloudtag">{{ CLOUD_SLOT_TEXT.title }}</span>
+          <span class="asn-acct-cloudname" v-if="cloud">{{ cloud.label }}</span>
+          <span class="asn-acct-cloudstate">{{ cloud ? cloud.text : CLOUD_SLOT_TEXT.empty }}</span>
+          <asn-button fixed class="asn-acct-cloudpair" v-if="!cloud && pairable" :disabled="busy" :aria-label="CLOUD_SLOT_TEXT.pair + ' ' + acct.account" @click="$emit('pair', { vendor, account: acct.account })">{{ CLOUD_SLOT_TEXT.pair }}</asn-button>
+        </div>
         <div :class="['asn-acct-devrow', { lost: b.state === 'relogin' || b.state === 'expired' }]" v-for="b in rows" :key="b.node">
           <div class="asn-acct-dev">
             <span class="asn-acct-devname">

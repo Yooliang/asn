@@ -7,6 +7,7 @@ const $ = id => document.getElementById(id)
 const KEY = 'asn-link-stash'
 let token = null
 let busy = false
+let request = null
 
 const stashRead = () => { try { return JSON.parse(sessionStorage.getItem(KEY) || 'null') } catch { return null } }
 const stashClear = () => { try { sessionStorage.removeItem(KEY) } catch { /* 沒有儲存空間就算了 */ } }
@@ -16,8 +17,11 @@ function say(text) { $('msg').textContent = text; $('msg').hidden = !text }
 function show() {
   $('login-box').hidden = !!token
   $('approve-box').hidden = !token
-  $('who').textContent = token ? '已登入。確認短碼沒錯後，按「核准」：' : ''
+  $('who').textContent = token ? '已登入。確認設備碼沒錯後，按「核准」：' : ''
+  $('request').textContent = describeOrBlank()
+  $('request').hidden = !$('request').textContent
 }
+const describeOrBlank = () => (token ? L.describeRequest(request) : '')
 function lock(on) { busy = on; for (const b of document.querySelectorAll('button')) b.disabled = on }
 
 async function post(url, init) {
@@ -49,6 +53,24 @@ async function finishLogin(authCode, state) {
   if (!token) say(status === 0 ? L.errorText('network') : '登入沒有成功，請再試一次')
 }
 
+async function look() {
+  request = null
+  const req = L.buildPeekRequest({ token, userCode: $('code').value })
+  if (!req) return show()
+  const reply = await post(req.url, req.init)
+  const res = L.readPeekReply(reply.status, reply.body)
+  if (res.ok) {
+    request = res
+    if (res.cloud && res.name && !$('name').dataset.edited) $('name').value = res.name
+  } else if (L.isLoginProblem(res.code)) {
+    token = null
+    say(res.text)
+  } else if (res.code === 'invalid_code' || res.code === 'rate_limited') {
+    say(res.text)
+  }
+  show()
+}
+
 async function approve(ev) {
   ev.preventDefault()
   if (busy) return
@@ -63,7 +85,7 @@ async function approve(ev) {
     token = null
     $('form').hidden = true
     $('warn').hidden = true
-    $('done').textContent = `已核准「${res.name || res.id}」（節點代號 ${res.id}）。回到主機畫面，幾秒內會自動完成；這個頁面可以關掉了。`
+    $('done').textContent = L.doneText({ cloud: !!request?.cloud, name: res.name, id: res.id })
     $('done').hidden = false
     history.replaceState(null, '', '/link/')
     return
@@ -79,6 +101,9 @@ async function main() {
   else if (c.kind === 'oauth') await finishLogin(c.authCode, c.state)
   else if (c.kind === 'oauth_error') { stashClear(); history.replaceState(null, '', '/link/'); say('登入沒有完成，請再按一次登入') }
   show()
+  await look()
+  $('code').addEventListener('change', () => { say(''); look() })
+  $('name').addEventListener('input', () => { $('name').dataset.edited = '1' })
   for (const b of document.querySelectorAll('[data-provider]')) b.addEventListener('click', () => startLogin(b.dataset.provider))
   $('form').addEventListener('submit', approve)
 }
