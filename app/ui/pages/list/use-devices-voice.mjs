@@ -28,6 +28,7 @@ import { NOTICE_TAB, isNoticeFriend } from '../../lib/notice/notice.mjs'
 import { activeFriends } from '../../lib/partner/archive.mjs'
 import { loggedOutFromCli, loggedOutFromStates, vendorStatesOf } from '../../lib/launch/auto-run.mjs'
 import { watchAccountEvents } from '../../lib/account/account-events.mjs'
+import { ROSTER_POLL_MS } from '../../lib/account/account-roster.mjs'
 import { codexLine, createAccountsUi } from '../../lib/account/claude-accounts.mjs'
 import { createAgentInstall } from '../../lib/launch/agent-install.mjs'
 import { createReloginFlow } from '../../lib/account/relogin-flow.mjs'
@@ -49,7 +50,7 @@ import {
   tabFriend, ui, win
 } from './core-roster.mjs'
 import {
-  cliStatus, cliTools, launchPending, launchPrefs, refreshCliTools, remoteLaunchers, remoteMachines,
+  cliStatus, cliTools, launchPending, launchPrefs, listScreen, refreshCliTools, remoteLaunchers, remoteMachines,
   stateLog
 } from './launch-state.mjs'
 import {
@@ -343,7 +344,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     // 每 5 分鐘回報時順便重讀這台的額度紀錄，設備卡的額度條才不會停在開機那時的數字
     // 帳號列表（#374）也跟著這個節奏，但只在「設備與帳號」開著時讀（打開那一刻另讀一次，見下面監看設定頁那段）
     const devicesOpen = () => ['devices', 'accounts'].includes(normalizeCatKey(ui.panel.setting)) || (fourthViewing.value && fourthPage.value?.kind === 'acct')
-    setInterval(() => { void accounts.refreshQuota(); if (devicesOpen()) void accounts.refreshRoster() }, 5 * 60_000)
+    setInterval(() => { void accounts.refreshQuota(); if (devicesOpen() && listScreen.visible()) void accounts.refreshRoster() }, ROSTER_POLL_MS)
     // 帳號類事件走事件中心（#2038 PR-3）；兩處 Rust 送同名 claude-mod-status，前端一個訂閱
     const offAccountEvents = watchAccountEvents(core.hub, accounts)
     onBeforeUnmount(offAccountEvents)

@@ -89,7 +89,20 @@ run('看得到：新設備卡片每小時 6 次，群組清單與啟動設定每
 })
 
 run('主視窗藏起來（網頁可見狀態沒變）：啟動設定每小時 12 次，群組清單維持 60 次', { visible: false }, async h => {
-  assert.deepEqual(await h.during(HOUR), { candidates: 6, rooms: 60, launchers: 12 })
+  assert.deepEqual(await h.during(HOUR), { candidates: 2, rooms: 60, launchers: 12 })
+})
+
+run('新設備取代卡片的節奏器：看不到時放慢到 30 分鐘', { visible: false }, async h => {
+  assert.equal((await h.during(HOUR)).candidates, 2)
+  h.win.visible = true
+  await h.focus()
+  assert.equal((await h.during(HOUR)).candidates, 6)
+})
+
+test('新設備取代卡片的節奏器接線：replacePace 有帶 shown 與 hiddenMs', () => {
+  const l = line(launchState, 'export const replacePace')
+  assert.ok(l.includes('shown: listShown'))
+  assert.ok(l.includes('hiddenMs: 30 * 60_000'))
 })
 
 run('分開模式的設定視窗開著：主視窗藏起來也照 60 秒查啟動設定', { visible: false }, async h => {

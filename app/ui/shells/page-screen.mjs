@@ -2,7 +2,7 @@
 // 功能層（lib/）不直接碰 document；要依畫面狀態停輪詢、取消按住的東西，由入口把這一個交給它（lib/notice/ask-session.mjs）。
 export const pageScreen = Object.freeze({
   visible: () => document.visibilityState === 'visible',
-  onVisibility: fn => document.addEventListener('visibilitychange', fn),
+  onVisibility: fn => { document.addEventListener('visibilitychange', fn); return () => document.removeEventListener('visibilitychange', fn) },
   onBlur: fn => window.addEventListener('blur', fn),
   onFocus: fn => window.addEventListener('focus', fn),
   covered: () => !!document.querySelector('.dlg-back, .partner-dlg-back'),
@@ -25,7 +25,11 @@ export function windowScreen(base, shown) {
   return Object.freeze({
     ...base,
     visible: () => on && base.visible(),
-    onVisibility: fn => { subs.push(fn); base.onVisibility(fn) },
+    onVisibility: fn => {
+      subs.push(fn)
+      const off = base.onVisibility(fn)
+      return () => { const i = subs.indexOf(fn); if (i >= 0) subs.splice(i, 1); if (typeof off === 'function') off() }
+    },
     refresh: async () => {
       let next
       try { next = (await shown()) !== false } catch (e) {
