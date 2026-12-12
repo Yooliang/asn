@@ -196,3 +196,25 @@ fn _2622_先前讀不到的存檔併回來時轉換名重複_也清掉重分() {
     assert_eq!(owners, vec![a], "記憶體裡較近的那位留著");
     assert_eq!(k.alias_of(&test_id("乙")), None);
 }
+
+#[test]
+fn _2622_三位轉換名都重複_只留最近那一位() {
+    let d = tempfile::tempdir().unwrap();
+    let f = dup_file(d.path(), &[("甲", "my partner", "my-partner", 800), ("乙", "my partner", "my-partner", 900), ("丙", "my partner", "my-partner", 1000)]);
+    let k = Known::load(&f, 1000);
+    let kept: Vec<&str> = ["甲", "乙", "丙"].into_iter().filter(|t| k.alias_of(&test_id(t)).is_some()).collect();
+    assert_eq!(kept, ["丙"]);
+}
+
+#[test]
+fn _2622_最近看到的時間相同_留代號字串排前面的那一位_每次讀都一樣() {
+    let d = tempfile::tempdir().unwrap();
+    let f = dup_file(d.path(), &[("甲", "my partner", "my-partner", 1000), ("乙", "my partner", "my-partner", 1000)]);
+    let (a, b) = (test_id("甲"), test_id("乙"));
+    let first = if a.to_string() < b.to_string() { (&a, &b) } else { (&b, &a) };
+    for _ in 0..5 {
+        let k = Known::load(&f, 1000);
+        assert_eq!(k.alias_of(first.0).as_deref(), Some("my-partner"), "代號字串排前面的留著");
+        assert_eq!(k.alias_of(first.1), None);
+    }
+}
