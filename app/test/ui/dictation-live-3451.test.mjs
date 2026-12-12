@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createMobileDictation, DICT_NOTES, DICT_MAX_MS, DICT_BUSY_TRIES } from '../../ui/lib/mobile/mobile-dictation.mjs'
+import * as mobile from '../../ui/lib/mobile/mobile-dictation.mjs'
 import { RELISTEN_MS, BUSY_RELISTEN_MS } from '../../ui/lib/mobile/mobile-call.mjs'
 import { VoiceInput } from '../../ui/lib/voice/voice-input.mjs'
 import { createVoiceUi } from '../../ui/lib/voice/voice-ui.mjs'
@@ -8,6 +8,7 @@ import { mountComponent } from '../helpers/render.mjs'
 import { settle } from '../helpers/saved-loc-pane.mjs'
 import { build } from '../audio-helpers.mjs'
 const { ChatPane } = await import('../../ui/lib/chat/chatpane.mjs')
+const { createMobileDictation, DICT_NOTES, DICT_MAX_MS, DICT_BUSY_TRIES } = mobile
 
 function fakeNative() {
   let handler = null
