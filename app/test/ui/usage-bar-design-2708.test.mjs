@@ -8,6 +8,7 @@ import { AsnLookPanel } from '../../ui/parts/look-panel.mjs'
 import { currentResult, dismissResult } from '../../ui/lib/core/ui-kit.mjs'
 import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 import { styleCss } from '../helpers/ui-css.mjs'
+const kitCss = () => fs.readFileSync(new URL('../../ui/themes/base/kit.css', import.meta.url), 'utf8').replace(/\r\n/g, '\n').replace(/\s+/g, ' ')
 
 const read = f => fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const settle = async m => { for (let i = 0; i < 6; i++) { await new Promise(r => setTimeout(r, 0)); await m.nextTick() } }
@@ -92,14 +93,15 @@ test('額度列的排法（#3037 擁有者）：順序壓縮、累積、進度�
 test('停住提示（電腦）：黑底圓角提示框，元件用 aria-describedby 指向它、不用原生 title；手機沒有提示框、保留 title', () => {
   const d = mountComponent(UsageBar, { view: STATES.快滿 }), p = mountComponent(UsageBar, { view: STATES.快滿, phone: true })
   try {
-    const c = d.find('.usage-compact'), tip = d.find('.usage-compact .usage-hover')
+    const c = d.find('.usage-compact'), tip = d.find('.usage-compact .asn-hover-tip')
     assert.equal(tip.getAttribute('role'), 'tooltip'); assert.equal(c.getAttribute('aria-describedby'), tip.getAttribute('id')); assert.equal(c.getAttribute('title'), null)
-    const rc = d.find('.usage-pop-since-btn'); assert.equal(rc.getAttribute('title'), null); assertNoEl(rc, '.usage-hover', '明細裡的鈕不再掛停住提示框；說明是鈕旁邊的一行字')
-    assertNoEl(p, '.usage-hover'); assert.equal(p.find('.usage-compact').getAttribute('title'), '已壓縮 3 次，請交接')
+    const rc = d.find('.usage-pop-since-btn'); assert.equal(rc.getAttribute('title'), null); assertNoEl(rc, '.asn-hover-tip', '明細裡的鈕不再掛停住提示框；說明是鈕旁邊的一行字')
+    assertNoEl(p, '.asn-hover-tip'); assert.equal(p.find('.usage-compact').getAttribute('title'), '已壓縮 3 次，請交接')
     const base = styleCss().replace(/\s+/g, ' ')
-    assert.match(base, /\.usage-hover\{display:none;position:absolute;[^}]*border-radius:6px;background:var\(--usage-hover-bg\)/); assert.match(base, /--usage-hover-bg:#2b2f36/)
-    assert.match(base, /\.usage-hover::after\{[^}]*border-top-color:var\(--usage-hover-bg\)/, '箭頭朝下指向元件')
-    assert.match(base, /\.usage-item:hover>\.usage-hover,[^{]*focus-within>\.usage-hover[^{]*\{display:block\}/, '滑鼠停住或聚焦才出現')
+    const kit = kitCss(); assert.ok(c.classList.contains('asn-hover-host')); assert.doesNotMatch(base, /usage-hover/)
+    assert.match(kit, /\.asn-hover-tip\{display:none;position:absolute;[^}]*border-radius:6px;background:var\(--hover-tip-bg\)/); assert.match(kit, /--hover-tip-bg:#2b2f36/)
+    assert.match(kit, /\.asn-hover-tip::after\{[^}]*border-top-color:var\(--hover-tip-bg\)/, '箭頭朝下指向元件')
+    assert.match(kit, /\.asn-hover-host:hover>\.asn-hover-tip,[^{]*focus-within>\.asn-hover-tip[^{]*\{display:block\}/, '滑鼠停住或聚焦才出現')
   } finally { d.unmount(); p.unmount() }
 })
 
@@ -236,7 +238,7 @@ test('手機抽屜：到了自動交接那一輪（已壓縮 N-1 次起）才多
   const kids = kidsOf(hot), at = kids.findIndex(k => k === `usage-sheet-small.usage-sheet-hot:${sentence}`), btn = kids.findIndex(k => k.startsWith('usage-sheet-since-btn'))
   assert.ok(at >= 0, kids.join('｜')); assert.equal(at, btn - 1, '緊貼在重新起算鈕正上方'); assert.ok(kids[kids.length - 1].startsWith('usage-sheet-calib'), '最底是校準數字'); assert.equal(kids.filter(k => k.includes('請交接')).length, 1, '只出現一次、一行')
   const desk = mountComponent(UsageBar, { view: hot })
-  try { assert.equal(desk.find('.usage-compact .usage-hover').textContent, sentence, '電腦停住提示是同一句') } finally { desk.unmount() }
+  try { assert.equal(desk.find('.usage-compact .asn-hover-tip').textContent, sentence, '電腦停住提示是同一句') } finally { desk.unmount() }
   // 與資料太舊、非本機同時出現：請交接仍緊貼在重新起算鈕上方；太舊與不在這台的說明都在最底「校準數字」旁邊
   const all = kidsOf(view(F({ contextPct: 91 }, U({ compact: 3, ageSec: 3 * 3600 })), { isLocal: false })).map(k => k.split(':')[0])
   assert.deepEqual(all.slice(-3), ['usage-sheet-small.usage-sheet-hot', 'usage-sheet-since-btn', 'usage-sheet-calib'], `請交接→重新起算→校準數字：${all.join('｜')}`)
@@ -252,7 +254,7 @@ test('鍵盤聚焦（Tab）：內容用量、壓縮次數、累積 token 都能 
   try {
     for (const sel of ['.usage-ctx', '.usage-compact', '.usage-tokens']) assert.equal(d.find(sel).getAttribute('tabindex'), '0', `${sel} 要能用 Tab 停上去`)
     const rc = d.find('.usage-pop-since-btn'); assert.equal(rc.tagName, 'BUTTON', '原生按鈕本來就能 Tab'); assert.equal(rc.getAttribute('disabled'), null, '變灰用 aria-disabled，不用 disabled（停用的按鈕 Tab 不到、也收不到點擊）')
-    for (const sel of ['.usage-ctx', '.usage-compact']) assert.ok(d.find(`${sel} .usage-hover`), `${sel} 的提示框存在`)
+    for (const sel of ['.usage-ctx', '.usage-compact']) assert.ok(d.find(`${sel}.asn-hover-host>.asn-hover-tip`), `${sel} 的提示框存在`)
     assert.ok(d.find('.usage-tokens .usage-pop')); assert.equal(d.find('.usage-pop').getAttribute('role'), 'dialog', '明細是可操作的小視窗，不是提示框')
   } finally { d.unmount() }
   const base = styleCss().replace(/\s+/g, ' ')
@@ -261,14 +263,14 @@ test('鍵盤聚焦（Tab）：內容用量、壓縮次數、累積 token 都能 
   const norm = sel => sel.replace(/:(hover|focus-within|focus-visible|focus)\b/g, '')
   const hoverBases = [], focusBases = []
   for (const group of shows) for (const sel of group.split(',').map(x => x.trim())) { (/:hover\b/.test(sel) ? hoverBases : /:focus/.test(sel) ? focusBases : []).push(norm(sel)) }
-  assert.deepEqual([...new Set(hoverBases)].sort(), ['.usage-item>.usage-hover', '.usage-tokens .usage-pop'], '停住會出現提示框的兩處（內容用量與壓縮次數同一條 .usage-item、累積 token 的明細）；條尾沒有鈕，就沒有鈕的提示框')
+  assert.deepEqual([...new Set(hoverBases)].sort(), ['.usage-tokens .usage-pop'], '用量列自己只剩累積 token 的明細；內容用量與壓縮次數的提示框走共用的 AsnHoverTip（kit.css），條尾沒有鈕，就沒有鈕的提示框')
   for (const b of new Set(hoverBases)) assert.ok(focusBases.includes(b), `${b}：滑鼠停住有的提示框，鍵盤聚焦也要有`)
-  assert.match(base, /\.usage-item:focus-within>\.usage-hover/); assert.match(base, /\.usage-tokens:focus-within \.usage-pop/, '累積那格有焦點（按一下條或 Tab 到）＝明細釘住，裡面的鈕才按得到'); assert.match(base, /\.usage-pop::before\{[^}]*height:12px/, '浮層與條中間的縫有一座橋，滑鼠從條走向鈕不會斷')
+  assert.match(kitCss(), /\.asn-hover-host:focus-within>\.asn-hover-tip/); assert.match(base, /\.usage-tokens:focus-within \.usage-pop/, '累積那格有焦點（按一下條或 Tab 到）＝明細釘住，裡面的鈕才按得到'); assert.match(base, /\.usage-pop::before\{[^}]*height:12px/, '浮層與條中間的縫有一座橋，滑鼠從條走向鈕不會斷')
   const dis = base.indexOf('.usage-tokens.is-dismissed .usage-pop{display:none}'), shown = base.indexOf('.usage-tokens:hover .usage-pop')
   assert.ok(dis > shown && shown >= 0, '按 Esc 收起：is-dismissed 的規則在 :hover 顯示規則之後、同樣權重，滑鼠還停著也收')
   assert.match(base, /\.usage-pop-calib\{[^}]*flex-direction:row-reverse/, '校準數字那一列：說明在左、鈕在右（與手機抽屜一致）'); assert.doesNotMatch(base, /is-busy[^{}]*\.usage-ic\{animation/, '起算中旗子不轉（字改「起算中…」）')
   // 提示框都開在元件上方，不蓋住條上的按鈕與數字；提示框自己不收滑鼠事件
-  assert.match(base, /\.usage-hover\{display:none;position:absolute;[^}]*bottom:calc\(100% \+ 8px\)[^}]*pointer-events:none/); assert.match(base, /\.usage-pop\{display:none;position:absolute;[^}]*bottom:calc\(100% \+ 10px\)/)
+  assert.match(kitCss(), /\.asn-hover-tip\{display:none;position:absolute;[^}]*bottom:calc\(100% \+ 8px\)[^}]*pointer-events:none/); assert.match(base, /\.usage-pop\{display:none;position:absolute;[^}]*bottom:calc\(100% \+ 10px\)/)
   assert.doesNotMatch(base.split('}').filter(r => /\.usage-/.test(r)).join('}'), /outline:\s*(none|0)\b/, '條上的焦點框不能被拿掉，鍵盤的人要看得出停在哪')
 })
 
