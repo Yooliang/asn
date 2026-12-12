@@ -19,6 +19,11 @@
     "m-relogin-wait",
     "acct-shot-aero-mobile",
     "acct-shot-modern-mobile",
-    "acct-shot-line-mobile"
+    "acct-shot-line-mobile",
+    "m-layout-accounts",
+    "m-noself-android",
+    "m-relogin-line",
+    "m-relogin-done",
+    "m-set-accounts-line"
   ]
 }
