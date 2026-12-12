@@ -57,7 +57,7 @@ export async function runPartnerOp(api, friend, op, input, { onUpdate = () => {}
     if (cancelled()) return null
     // 沿用的那一列連同它的放棄上限：換班常等超過 3 分鐘，一次抖動不能判失敗。從沒讀到過就照「還沒被接手」的上限收尾
     const row = await poll.read(async () => ((await api.partnerOps([id]))?.ops ?? []).find(o => o?.id === id))
-    let v = opProgressView(row ??{ status: 'pending' }, { op, sentAt, now: now() })
+    let v = opProgressView(row ??{ status: 'pending' }, { op, sentAt, now: now(), device: friend?.device })
     if (poll.blind()) {   // 接手過才改口：從沒接手的照原本的收尾
       if (v.done) v = { phase: 'failed', done: true, text: LOST_TEXT, noRetry: true }
       else v.text = poll.note(v.text)
@@ -123,7 +123,7 @@ export function createOpRunner({ api, state, onDone = () => {}, onRecord = () =>
     const v = await run(api, friend, op, input, { onUpdate: put, cancelled: () => token.get(id) !== mine })
     if (token.get(id) !== mine || !v) return v
     const rec = opLineNote({ op, name, seq: mine, view: v })
-    if (rec?.record === true) onRecord({ friendId: id, text: rec.text, tone: v.phase === 'failed' ? 'fail' : 'ok', key: 'op', look: 'event', ...(rec.rid ? { rid: rec.rid } : {}) })
+    if (rec?.record === true) onRecord({ friendId: id, text: rec.recText ?? rec.text, tone: v.phase === 'failed' ? 'fail' : 'ok', key: 'op', look: 'event', ...(rec.rid ? { rid: rec.rid } : {}) })
     if (v.phase === 'failed') {
       // 對話開著、底部那一條看得到：失敗那一行留在狀態列（不排消失倒數，直到下一個結果蓋掉），不跳提示
       if (current === id && barOk(friend, op)) { state.runs = setRun(state.runs, id, { op, name, view: v, seq: mine }); return v }

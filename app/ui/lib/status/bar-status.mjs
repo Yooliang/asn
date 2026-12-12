@@ -40,7 +40,17 @@ export const BAR_SECONDS_DEFAULT = 5
 export const BAR_LONG_CHARS = 30
 
 /** 寫進對話尾端的一行記錄最多幾個字（再長的原因說明只留前面這一段；原文照舊進 console） */
-export const BAR_RECORD_MAX_CHARS = 300
+export const BAR_RECORD_MAX_CHARS = 600
+
+export const HANDOVER_PATH_MARK = '交接檔位置：'
+export function clipRecord(line, max = BAR_RECORD_MAX_CHARS) {
+  if (line.length <= max) return line
+  const mark = line.indexOf(HANDOVER_PATH_MARK), cut = Math.max(line.lastIndexOf('\\'), line.lastIndexOf('/'))
+  if (mark < 0 || cut <= mark) return line.slice(0, max)
+  const tail = line.slice(cut)
+  if (tail.length > max / 2) return line.slice(0, max)
+  return `${line.slice(0, max - tail.length - 1)}…${tail}`
+}
 
 /**
  * 樣式（只管顏色，不影響先後）→ 條上要掛的 class。只用現有的樣式，不新增顏色與元件：
