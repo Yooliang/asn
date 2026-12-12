@@ -349,22 +349,34 @@ const LINUX_LATE = [
   { version: '0.3.18', date: '2026-12-10', lines: ['x'], platforms: ['官網', 'Linux', 'Play'] },
 ]
 
-test('#3492 那一版沒發 Linux：Linux 的設備照 Linux 已發的版本比，不寫有新版也不出「更新」；Windows 照官網', async () => {
-  const v = open(rowOf('L', '0.3.18'), { backend: { releases: LINUX_LATE, mine: ['Q', 'M', 'L'] } })
+const LINUX_ON_TIME = [
+  { version: '0.3.19', date: '2026-12-11', lines: ['x'], platforms: ['官網', 'Linux', 'Play'] },
+  { version: '0.3.18', date: '2026-12-10', lines: ['x'], platforms: ['官網', 'Linux', 'Play'] },
+]
+
+test('#3492 官網最新版沒發 Linux：Linux 的設備不寫有新版、不出「更新」，舊到 0.3.17 也一樣；Windows 照官網', async () => {
+  const v = open(rowOf('Q', '0.3.18'), { backend: { releases: LINUX_LATE, mine: ['Q', 'M', 'L'] } })
   try {
     assert.equal(rowOf('L').platform, 'linux', '前提：設備列帶後台回報的平台')
     await v.show()
-    await v.until('已是最新')
-    assert.deepEqual(v.lines(), ['0.3.18', '已是最新'])
-    assert.ok(!v.button(), '沒有「更新」鈕，按了只會去抓不存在的檔')
-
-    await v.show(rowOf('L', '0.3.17'))
-    await v.until('有新版 0.3.18')
-    assert.deepEqual(v.lines(), ['0.3.17', '有新版 0.3.18'], '落後 Linux 已發的版本照樣提示，寫的是 Linux 有的那一版')
-    assert.equal(v.label(), '更新')
-
-    await v.show(rowOf('Q', '0.3.18'))
     await v.until('有新版 0.3.19')
     assert.equal(v.label(), '更新', 'Windows 照官網的版本')
+
+    for (const version of ['0.3.18', '0.3.17']) {
+      await v.show(rowOf('L', version))
+      await v.until(version)
+      assert.ok(!v.lines().some(l => l.startsWith('有新版')), `${version}：無視窗版只抓得到 latest.json 那一版，不提示`)
+      assert.ok(!v.button(), `${version}：沒有「更新」鈕，按了只會回「已是最新版」`)
+    }
+  } finally { v.done() }
+})
+
+test('#3492 官網最新版有發 Linux：落後的 Linux 設備照常寫有新版、出「更新」', async () => {
+  const v = open(rowOf('L', '0.3.17'), { backend: { releases: LINUX_ON_TIME, mine: ['Q', 'M', 'L'] } })
+  try {
+    await v.show()
+    await v.until('有新版 0.3.19')
+    assert.deepEqual(v.lines(), ['0.3.17', '有新版 0.3.19'])
+    assert.equal(v.label(), '更新')
   } finally { v.done() }
 })

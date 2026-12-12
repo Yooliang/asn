@@ -35,8 +35,11 @@ export function mineFromStatus(res) {
 // 不看看的人自己的版本、帳號、登入。紀錄讀不到、沒有官網版、那台沒有在線版本 → 不算
 export const SITE_PLATFORM = '官網'
 export const LINUX_PLATFORM = 'Linux'
-export const latestFor = (releases, platform = '') =>
-  latestVersionOn(releases?.entries, String(platform ?? '').toLowerCase() === 'linux' ? LINUX_PLATFORM : SITE_PLATFORM)
+export const latestFor = (releases, platform = '') => {
+  const site = latestVersionOn(releases?.entries, SITE_PLATFORM)
+  if (String(platform ?? '').toLowerCase() !== 'linux') return site
+  return latestVersionOn(releases?.entries, LINUX_PLATFORM) === site ? site : ''
+}
 export function behindSiteLatest(version, releases, platform = '') {
   const latest = latestFor(releases, platform)
   return Boolean(latest) && compareVersion(version, latest) < 0
