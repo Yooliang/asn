@@ -265,12 +265,16 @@ fn cached_label(data_dir: &Path, compute: fn(&Path) -> &'static str) -> &'static
         at: Option<Instant>,
         busy: bool,
     }
-    static CACHE: Mutex<Option<Cache>> = Mutex::new(None);
+    static CACHE: Mutex<Vec<Cache>> = Mutex::new(Vec::new());
     let mut g = CACHE.lock().unwrap_or_else(|e| e.into_inner());
-    if g.as_ref().is_none_or(|c| c.dir != data_dir) {
-        *g = Some(Cache { dir: data_dir.to_path_buf(), value: "", at: None, busy: false });
-    }
-    let c = g.as_mut().unwrap();
+    let i = match g.iter().position(|c| c.dir == data_dir) {
+        Some(i) => i,
+        None => {
+            g.push(Cache { dir: data_dir.to_path_buf(), value: "", at: None, busy: false });
+            g.len() - 1
+        }
+    };
+    let c = &mut g[i];
     let stale = c.at.is_none_or(|t| t.elapsed() > Duration::from_secs(60));
     if stale && !c.busy {
         c.busy = true;
@@ -278,7 +282,7 @@ fn cached_label(data_dir: &Path, compute: fn(&Path) -> &'static str) -> &'static
         std::thread::spawn(move || {
             let v = compute(&dir);
             let mut g = CACHE.lock().unwrap_or_else(|e| e.into_inner());
-            if let Some(c) = g.as_mut().filter(|c| c.dir == dir) {
+            if let Some(c) = g.iter_mut().find(|c| c.dir == dir) {
                 c.value = v;
                 c.at = Some(Instant::now());
                 c.busy = false;
@@ -637,27 +641,6 @@ mod tests {
         assert!(STORE_LIMIT <= std::time::Duration::from_secs(3));
     }
 
-    static SLOW_CALLS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-
-    #[test]
-    fn 設定頁的保護方式不等_背景重算同時只有一個_算好再更新() {
-        fn slow(_: &Path) -> &'static str {
-            SLOW_CALLS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-            std::thread::sleep(std::time::Duration::from_millis(300));
-            "keyring"
-        }
-        let dir = Path::new("/tmp/asn-cache-test");
-        let t = std::time::Instant::now();
-        assert_eq!(cached_label(dir, slow), "", "第一次：不等，先回空的");
-        assert!(t.elapsed() < std::time::Duration::from_millis(100));
-        for _ in 0..5 {
-            assert_eq!(cached_label(dir, slow), "", "還在算：照樣不等");
-        }
-        std::thread::sleep(std::time::Duration::from_millis(600));
-        assert_eq!(SLOW_CALLS.load(std::sync::atomic::Ordering::SeqCst), 1, "還在算的時候不再開新的");
-        assert_eq!(cached_label(dir, slow), "keyring", "背景算好之後就有");
-    }
-
     #[test]
     fn 用過金鑰庫就永不降級() {
         assert_eq!(choose(true, Protection::FileOnly), Protection::Keyring, "已經包過：金鑰庫不見了也不改寫明文");
@@ -775,3 +758,7 @@ mod without_secret_service_tests {
         assert_eq!(again.public_b64(), key.public_b64());
     }
 }
+
+#[cfg(test)]
+#[path = "keystore/label_cache_tests.rs"]
+mod label_cache_tests;

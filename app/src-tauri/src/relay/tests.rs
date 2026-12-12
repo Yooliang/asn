@@ -50,29 +50,30 @@ fn 設備取代的錯誤_換成給人看的話_不含代號() {
 
 use super::*;
 
-/// 本機一個一次性的假後端：放掉的埠等 delay 毫秒後才綁起來，每個連線回 status，記下連線數
-fn late_server(port: u16, delay_ms: u64, status: u16) -> std::sync::Arc<std::sync::atomic::AtomicUsize> {
+fn late_server(delay_ms: u64, status: u16) -> (u16, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let sock = tokio::net::TcpSocket::new_v4().unwrap();
+    sock.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+    let port = sock.local_addr().unwrap().port();
     let hits = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let h2 = hits.clone();
-    std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_millis(delay_ms));
-        let l = std::net::TcpListener::bind(("127.0.0.1", port)).unwrap();
-        for c in l.incoming() {
-            let Ok(mut c) = c else { break };
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(delay_ms)).await;
+        let l = sock.listen(16).unwrap();
+        while let Ok((mut c, _)) = l.accept().await {
             h2.fetch_add(1, Ordering::SeqCst);
             let mut buf = [0u8; 4096];
-            let _ = std::io::Read::read(&mut c, &mut buf);
-            let _ = std::io::Write::write_all(&mut c, format!("HTTP/1.1 {status} X\r\ncontent-type: application/json\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{{}}").as_bytes());
+            let _ = c.read(&mut buf).await;
+            let _ = c.write_all(format!("HTTP/1.1 {status} X\r\ncontent-type: application/json\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{{}}").as_bytes()).await;
         }
     });
-    hits
+    (port, hits)
 }
 
 #[tokio::test]
 async fn 連線階段失敗_退避後重試_後台起來了就送成功() {
-    // 一開始沒有人在聽（連線被拒＝請求沒送出去），300 毫秒後才起來：第一次失敗、退避後重試成功（#1135）
-    let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
-    let hits = late_server(port, 300, 200);
+    let (port, hits) = late_server(300, 200);
+    assert!(std::net::TcpListener::bind(("127.0.0.1", port)).is_err(), "後台還沒起來的這段時間，埠要一直占著，別的程式搶不走");
     let r = Relay::new(format!("http://127.0.0.1:{port}/relay"), "k".into(), "n".into(), "w".into()).with_connect_retry(&CONNECT_RETRY_MS);
     assert_eq!(r.api("inbox", None).await, Ok(json!({})));
     assert_eq!(hits.load(Ordering::SeqCst), 1, "請求只真的送到一次");
@@ -80,10 +81,8 @@ async fn 連線階段失敗_退避後重試_後台起來了就送成功() {
 
 #[tokio::test]
 async fn 送到後台才失敗的不在這裡重試_只送一次() {
-    // HTTP 500＝請求已經到後台：重試可能重複寄，這一層不重試
-    let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
-    let hits = late_server(port, 0, 500);
-    std::thread::sleep(Duration::from_millis(100));
+    let (port, hits) = late_server(0, 500);
+    tokio::time::sleep(Duration::from_millis(100)).await;
     let r = Relay::new(format!("http://127.0.0.1:{port}/relay"), "k".into(), "n".into(), "w".into()).with_connect_retry(&CONNECT_RETRY_MS);
     let e = r.api("send", Some(json!({"to_node": "x", "body": "y"}))).await.unwrap_err();
     assert!(e.contains("HTTP 500"), "{e}");
