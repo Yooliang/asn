@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 
-const F = '20261214000000_acct_roster_reporters.sql'
+const F = '20261214040000_acct_roster_reporters.sql'
 const rd = s => s.replace(/\r+\n/g, '\n')
 const read = f => rd(fs.readFileSync(new URL(`../migrations/${f}`, import.meta.url), 'utf8'))
 const mig = read(F)
@@ -59,7 +59,7 @@ const withLiveFilter = s => s.replace("        where u.user_id = p_signed_user a
 
 test('靜態：編號在最新之後；寫入只加「誰在回報」的記錄與完整時才拿掉；讀出只加濾掉沒人回報的；舊兩參數版只加不減；回復檔換回原版', () => {
   const files = fs.readdirSync(new URL('../migrations/', import.meta.url)).filter(f => f.endsWith('.sql')).sort()
-  assert.equal(files.filter(f => f.startsWith('20261214000000_')).length, 1, '版本號沒撞')
+  assert.equal(files.filter(f => f.startsWith('20261214040000_')).length, 1, '版本號沒撞')
   assert.ok(files.indexOf(F) > files.indexOf('20261213010000_room_no_post_limits.sql'), '編號比現有最新的大')
   assert.equal(code(mig), mig, '新 migration 沒有註釋行')
   assert.equal(code(down), down, '新回滾檔沒有註釋行')
