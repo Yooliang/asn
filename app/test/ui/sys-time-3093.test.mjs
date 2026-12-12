@@ -58,6 +58,6 @@ test('#3093 lineRows：小字算進換日；同一天的訊息不再出第二次
     { k: 'me', t: at(2026, 11, 13, 9, 1) },
     { k: 'sys', text: 'e', t: at(2026, 11, 14, 9, 0) },
   ], { now })
-  assert.deepEqual(rows.map(r => r.pill ?? null), ['2026/11/10（二）', '', null, null, '', '昨天', '', ''])
+  assert.deepEqual(rows.map(r => r.pill ?? null), ['11/10', '', null, null, '', '昨日', '', '今日'])
   assert.equal(rows[4].cont, false, '小字照舊打斷連續訊息')
 })
