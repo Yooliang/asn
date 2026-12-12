@@ -4,8 +4,8 @@
 import { DEVICE_DETAIL_TEXT as TEXT } from '../device/device-order.mjs'
 import { playUpdateView } from './play-update.mjs'
 import { createRemoteUpdateFlow } from './remote-update-flow.mjs'
-import { SITE_PLATFORM, behindSiteLatest, remoteUpdateView } from './remote-update.mjs'
-import { latestVersionOn, releasesNote, releasesStale } from './releases.mjs'
+import { behindSiteLatest, latestFor, remoteUpdateView } from './remote-update.mjs'
+import { releasesNote, releasesStale } from './releases.mjs'
 
 const button = (label, busy = false) => ({ label, disabled: busy, state: busy ? 'busy' : '' })
 
@@ -37,9 +37,9 @@ export function useDeviceUpdate({ cur, onScreen, rel, loadRel, api, errorText, p
   watch(() => shown.value?.key ?? '', onOpen, { immediate: true })
   visibility.watch(visible => (visible ? onOpen() : flow.schedule()))
 
-  const latest = () => latestVersionOn(rel.entries, SITE_PLATFORM)
+  const latest = (platform = '') => latestFor(rel, platform)
   // 不用更新時的那一句：版本紀錄讀不到就照說，比得出來才寫「已是最新」
-  const noteOrLatest = version => releasesNote(rel) || (version && latest() && !behindSiteLatest(version, rel) ? TEXT.latest : '')
+  const noteOrLatest = (version, platform = '') => releasesNote(rel) || (version && latest(platform) && !behindSiteLatest(version, rel, platform) ? TEXT.latest : '')
   const noPlayNews = p => (p.kind === 'latest' ? TEXT.latest : releasesNote(rel))
 
   // 這支手機自己：要不要更新看 Play 上的版本，不是官網的電腦版版號
@@ -60,13 +60,13 @@ export function useDeviceUpdate({ cur, onScreen, rel, loadRel, api, errorText, p
     const version = d.asnVersion
     // 進行中與失敗先看：版本紀錄讀不到、或那台暫時沒有版本（更新中重開、裝完沒起來）都照樣顯示。
     // 只有確定它已經是最新，舊的要求紀錄才不算數
-    const current = Boolean(version && latest()) && !behindSiteLatest(version, rel)
+    const current = Boolean(version && latest(d.platform)) && !behindSiteLatest(version, rel, d.platform)
     const job = current ? null : remoteUpdateView(mine.value, d.key, true, errs[d.key])
     if (job?.busy) return { line: mine.value[d.key]?.state === 'taken' ? TEXT.installing : TEXT.sent, busy: true, hint: statusUnread.value ? TEXT.statusUnread : '', button: button(TEXT.updating, true) }
     if (job?.tone === 'err') return { line: TEXT.failed, err: true, help: job.title, helpLabel: TEXT.failedLabel, button: button(TEXT.retry) }
     if (!version) return null
-    if (!behindSiteLatest(version, rel)) return { line: noteOrLatest(version) }
-    const line = TEXT.newer(latest())
+    if (!behindSiteLatest(version, rel, d.platform)) return { line: noteOrLatest(version, d.platform) }
+    const line = TEXT.newer(latest(d.platform))
     return job ? { line, button: button(TEXT.update) } : { line, hint: statusUnread.value ? TEXT.statusUnread : '' }
   }
 
