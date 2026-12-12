@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 /// 上一層資料夾沒有就先建；任何一步失敗都會刪掉自己的暫存檔，原檔不動
 pub(crate) fn write_private(path: &Path, text: &[u8]) -> std::io::Result<()> {
     if let Some(p) = path.parent() {
-        std::fs::create_dir_all(p)?;
+        create_dir_all(p)?;
     }
     let tmp = PathBuf::from(format!("{}.{}.tmp", path.display(), std::process::id()));
     let _ = std::fs::remove_file(&tmp);
@@ -30,6 +30,16 @@ pub(crate) fn write_private(path: &Path, text: &[u8]) -> std::io::Result<()> {
         let _ = std::fs::remove_file(&tmp);
     }
     r
+}
+
+#[cfg(unix)]
+pub(crate) fn create_dir_all(d: &Path) -> std::io::Result<()> {
+    use std::os::unix::fs::DirBuilderExt;
+    std::fs::DirBuilder::new().recursive(true).mode(0o700).create(d)
+}
+#[cfg(not(unix))]
+pub(crate) fn create_dir_all(d: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(d)
 }
 
 pub(crate) fn write_private_new(path: &Path, text: &[u8]) -> std::io::Result<bool> {
@@ -117,5 +127,71 @@ mod tests {
         std::fs::set_permissions(&s, std::fs::Permissions::from_mode(0o755)).unwrap();
         restrict_dir(&s);
         assert_eq!(mode(&s), 0o700);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn 建資料夾_新建的每一層都是_0700() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("a/b/c");
+        create_dir_all(&p).unwrap();
+        for sub in ["a", "a/b", "a/b/c"] {
+            assert_eq!(mode(&d.path().join(sub)), 0o700, "{sub}");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn 建資料夾_已存在的資料夾不改權限_只有缺的那一層是新的() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = tempfile::tempdir().unwrap();
+        let old = d.path().join("old");
+        std::fs::create_dir(&old).unwrap();
+        std::fs::set_permissions(&old, std::fs::Permissions::from_mode(0o775)).unwrap();
+        create_dir_all(&old).unwrap();
+        assert_eq!(mode(&old), 0o775);
+        let child = old.join("machine-x");
+        create_dir_all(&child).unwrap();
+        assert_eq!(mode(&old), 0o775);
+        assert_eq!(mode(&child), 0o700);
+        let deep = old.join("p/q");
+        create_dir_all(&deep).unwrap();
+        assert_eq!(mode(&old), 0o775);
+        assert_eq!(mode(&old.join("p")), 0o700);
+        assert_eq!(mode(&deep), 0o700);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn 寫私有檔_上層資料夾沒有時新建的是_0700_已有的不動() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = tempfile::tempdir().unwrap();
+        let home = d.path().join("home");
+        std::fs::create_dir(&home).unwrap();
+        std::fs::set_permissions(&home, std::fs::Permissions::from_mode(0o775)).unwrap();
+        write_private(&home.join("machine-n/x.key"), b"k").unwrap();
+        assert_eq!(mode(&home), 0o775);
+        assert_eq!(mode(&home.join("machine-n")), 0o700);
+    }
+
+    #[test]
+    fn 橋建資料根與機器資料夾與金鑰資料夾都走共用出口() {
+        let files = [
+            ("headless.rs", include_str!("../headless.rs")),
+            ("device/device_login.rs", include_str!("../device/device_login.rs")),
+            ("device/secret_file.rs", include_str!("../device/secret_file.rs")),
+            ("bridge/lock.rs", include_str!("../bridge/lock.rs")),
+            ("mailroom/heartbeat.rs", include_str!("../mailroom/heartbeat.rs")),
+            ("accounts/account.rs", include_str!("../accounts/account.rs")),
+        ];
+        for (name, src) in files {
+            let prod = src.split("\n#[cfg(test)]\nmod ").next().unwrap();
+            assert!(prod.contains("private_fs::create_dir_all("), "{name} 沒有走 private_fs::create_dir_all");
+            assert!(!prod.replace("private_fs::create_dir_all(", "").contains("fs::create_dir_all("), "{name} 又自己用 create_dir_all 建資料夾");
+        }
+        let me = include_str!("private_fs.rs");
+        let me = me.split("\n#[cfg(test)]\nmod ").next().unwrap();
+        let w = me.split("fn write_private(").nth(1).unwrap().split("\n}").next().unwrap();
+        assert!(w.contains("create_dir_all(p)") && !w.contains("std::fs::create_dir_all"), "寫私有檔建上層要走共用建法");
     }
 }
