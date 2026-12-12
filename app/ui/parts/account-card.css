@@ -63,7 +63,7 @@
 .asn-acct-quotafail{display:block;margin-top:2px;font-size:var(--fs-1);line-height:1.4;color:var(--muted);overflow-wrap:anywhere}
 .asn-acct .dv-devbtn{flex:none;margin-left:auto}
 /* 卡片窄到放不下兩欄（窗子拖到很窄、右邊窗格只剩一小條）：上下疊，圓環在上、設備列在下，什麼都不超出卡片 */
-@container (max-width: 280px){
+@container (max-width: 340px){
   .asn-acct-body{grid-template-columns:minmax(0,1fr)}
   .asn-acct-devs{margin:0 var(--sp-3) var(--sp-3);padding:var(--sp-2) 0 0;border-left:0;border-top:1px solid var(--line)}
 }
@@ -76,4 +76,3 @@
 .asn-acct-cloudstate{flex:none;padding:0 7px;border:1px solid var(--line);border-radius:4px;font-size:var(--fs-1);line-height:1.6;color:var(--muted);white-space:nowrap}
 .asn-acct-cloud.is-on .asn-acct-cloudstate{color:var(--accent);font-weight:600}
 .asn-acct .asn-acct-cloudpair{flex:none;margin-left:auto}
-@container (max-width:320px){.asn-acct-cloud{flex-wrap:wrap}}
