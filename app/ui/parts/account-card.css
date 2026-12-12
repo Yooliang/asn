@@ -76,3 +76,4 @@
 .asn-acct-cloudstate{margin-left:auto;font-size:var(--fs-2);color:var(--muted);white-space:nowrap}
 .asn-acct-cloud.is-on .asn-acct-cloudstate{color:var(--accent);font-weight:600}
 .asn-acct-cloudpair{flex:0 0 auto}
+.asn-acct-cloudpartners{flex:0 0 auto}

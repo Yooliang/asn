@@ -6,13 +6,14 @@ export const U = n => `00000000-0000-0000-0000-${String(n).padStart(12, '0')}`
 export const FAKE_KEY = 'fake-grok-node-key'
 export const INVITE = 'good-invite-code'
 export const ISSUED_KEY = 'issued-secret-key-for-test'
+export const JOIN_CODE = 'join-code-secret-4567890'
 
 export async function startFakeRelay({ node = 'grok', rosterStatus = 200, onAck = null, inboxFailRemaining = 0, members = null, roomListStatus = 200 } = {}) {
   const defaultMembers = [
     { id: node, name: node, online: true, presence: 'live', agents: [] },
     { id: 'W', name: '工作', online: false, presence: 'idle', agents: [] },
   ]
-  const st = { claimStarts: [], claimPolls: [], approveAfter: 2, claimTaken: false, claimAccount: null, mails: [], reqs: [], sent: [], rosters: [], acks: [], rosterStatus, roomListStatus, roomReadStatus: 200, roomPostStatus: 200, partnerClaimStatus: 200, partnerSyncStatus: 200, partnerSyncOut: null, posts: [], rooms: [], roomMsgs: {}, members: members ?? defaultMembers, url: '', port: 0 }
+  const st = { claimStarts: [], claimPolls: [], approveAfter: 2, claimTaken: false, claimAccount: null, joinTaken: false, channelReports: [], mails: [], reqs: [], sent: [], rosters: [], acks: [], rosterStatus, roomListStatus, roomReadStatus: 200, roomPostStatus: 200, partnerClaimStatus: 200, partnerSyncStatus: 200, partnerSyncOut: null, posts: [], rooms: [], roomMsgs: {}, members: members ?? defaultMembers, url: '', port: 0 }
   let inboxFailsLeft = inboxFailRemaining
   const readBody = req => new Promise(r => { let b = ''; req.on('data', d => (b += d)); req.on('end', () => r(b ? JSON.parse(b) : null)) })
   const srv = http.createServer(async (req, res) => {
@@ -36,6 +37,11 @@ export async function startFakeRelay({ node = 'grok', rosterStatus = 200, onAck 
     }
     if (action === 'device_code_poll') {
       st.claimPolls.push(body)
+      if (body?.device_code === JOIN_CODE) {
+        if (st.joinTaken) return out(410, { error: 'expired' })
+        st.joinTaken = true
+        return out(200, { status: 'approved', id: node + '-ch', key: ISSUED_KEY, bell_topic: 'bell-ch', owner_name: '良糕' })
+      }
       if (body?.device_code !== 'device-code-secret-123') return out(400, { error: 'bad_request' })
       if (st.claimPolls.length < st.approveAfter) return out(200, { status: 'pending', interval: 1 })
       if (st.claimTaken) return out(410, { error: 'expired' })
@@ -45,6 +51,7 @@ export async function startFakeRelay({ node = 'grok', rosterStatus = 200, onAck 
     const k = req.headers['x-relay-key']
     if (k !== FAKE_KEY && k !== ISSUED_KEY) return out(401, { error: 'unauthorized' })
     if (action === 'whoami') return out(200, { node, bell_topic: 'bell-test' })
+    if (action === 'cloud_channels_report') { st.channelReports.push(body); return out(200, { ok: true, count: Array.isArray(body?.channels) ? body.channels.length : 0 }) }
     if (action === 'acct_report') return out(200, { ok: true, count: Array.isArray(body?.accounts) ? body.accounts.length : 0 })
     if (action === 'list') return out(200, { members: st.members })
     if (action === 'inbox') {

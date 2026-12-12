@@ -183,6 +183,66 @@ pub async fn claim_device(client: &reqwest::Client, relay_url: &str, token: &str
     Ok(out)
 }
 
+fn node_ok(node: &str) -> bool {
+    !node.is_empty() && node.len() <= 32 && node.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+}
+
+fn channel_ok(key: &str) -> bool {
+    !key.is_empty() && key.len() <= 64 && key.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+}
+
+pub fn channel_error_text(code: &str) -> String {
+    match code {
+        "self" => "這是代理自己所在的頻道，不用另外帶入".to_string(),
+        "already_joined" => "這個頻道已經加入 ASN 了".to_string(),
+        "rate_limited" => "帶入的次數太多，請過一小時再試".to_string(),
+        "not_found" => "找不到這個頻道，請代理重新回報頻道清單".to_string(),
+        _ => error_text(code),
+    }
+}
+fn channel_err(e: CallErr) -> String {
+    if e.code.is_empty() { e.text } else { channel_error_text(&e.code) }
+}
+
+pub async fn channels(client: &reqwest::Client, relay_url: &str, token: &str, node: &str) -> Result<Value, String> {
+    if !node_ok(node) {
+        return Err("代理資料不對".into());
+    }
+    let v = account::call(client, relay_url, token, "cloud_channel_list", None, json!({ "node": node })).await.map_err(channel_err)?;
+    let rows: Vec<Value> = v.get("channels").and_then(Value::as_array).map(|a| {
+        a.iter().filter_map(|c| {
+            let key = c.get("key").and_then(Value::as_str).filter(|k| channel_ok(k))?;
+            let name = c.get("name").and_then(Value::as_str)?;
+            let joined = c.get("joined").and_then(|j| {
+                let id = j.get("node").and_then(Value::as_str)?;
+                let state = if j.get("state").and_then(Value::as_str) == Some("waiting") { "waiting" } else { "joined" };
+                Some(json!({ "node": id, "name": j.get("name").and_then(Value::as_str).unwrap_or(""), "state": state }))
+            }).unwrap_or(Value::Null);
+            Some(json!({ "key": key, "name": name, "self": c.get("self").and_then(Value::as_bool).unwrap_or(false), "joined": joined }))
+        }).collect()
+    }).unwrap_or_default();
+    Ok(json!({ "channels": rows }))
+}
+
+pub async fn invite_channel(client: &reqwest::Client, relay_url: &str, token: &str, node: &str, channel: &str, raw_label: &str) -> Result<Value, String> {
+    if !node_ok(node) || !channel_ok(channel) {
+        return Err("頻道資料不對".into());
+    }
+    let label = clean_name(raw_label).ok_or("請輸入夥伴的名字（1 到 40 個字）")?;
+    let v = account::call(client, relay_url, token, "cloud_channel_invite", None, json!({ "node": node, "channel": channel, "label": label })).await.map_err(channel_err)?;
+    let id = v.get("id").and_then(Value::as_str).unwrap_or("");
+    let code = v.get("join_code").and_then(Value::as_str).unwrap_or("");
+    if id.is_empty() || code.is_empty() {
+        return Err("後台回的資料格式不對".into());
+    }
+    Ok(json!({
+        "id": id,
+        "name": v.get("name").and_then(Value::as_str).unwrap_or(&label),
+        "join_code": code,
+        "expires_in": v.get("expires_in").and_then(Value::as_u64).unwrap_or(600),
+    }))
+}
+
 // ---------- 指令 ----------
 
 fn no_shot(app: &App) -> Result<(), String> {
@@ -250,6 +310,22 @@ pub async fn cloud_agent_rename(app: State<'_, App>, auth: State<'_, AuthState>,
     let c = account::ctx()?;
     let token = auth.access_token(&c.client, &c.auth_base, &c.anon).await?;
     rename(&c.client, &c.relay_url, &token, &node, &name).await
+}
+
+#[tauri::command]
+pub async fn cloud_channel_list(app: State<'_, App>, auth: State<'_, AuthState>, node: String) -> Result<Value, String> {
+    no_shot(&app)?;
+    let c = account::ctx()?;
+    let token = auth.access_token(&c.client, &c.auth_base, &c.anon).await?;
+    channels(&c.client, &c.relay_url, &token, &node).await
+}
+
+#[tauri::command]
+pub async fn cloud_channel_invite(app: State<'_, App>, auth: State<'_, AuthState>, node: String, channel: String, label: String) -> Result<Value, String> {
+    no_shot(&app)?;
+    let c = account::ctx()?;
+    let token = auth.access_token(&c.client, &c.auth_base, &c.anon).await?;
+    invite_channel(&c.client, &c.relay_url, &token, &node, &channel, &label).await
 }
 
 #[cfg(test)]
@@ -404,6 +480,41 @@ mod tests {
         assert_eq!(seen.lock().unwrap().len(), 1, "不合格就不送出");
         let (nf, _) = fake_server(404, r#"{"error":"not_found"}"#.into());
         assert!(rename(&c, &nf, "tok", "t5-a", "好").await.is_err());
+    }
+
+    #[tokio::test]
+    async fn 頻道_3534_列出只留顯示用欄位_格式不對不送() {
+        let (url, seen) = fake_server(200, r#"{"channels":[{"key":"main","name":"Claude","self":false,"joined":{"node":"t5-b","name":"小華","state":"joined","key_hash":"LEAK"}},{"key":"asn-dev","name":"asn開發","self":true,"joined":null},{"key":"a b","name":"壞"}]}"#.into());
+        let c = reqwest::Client::new();
+        let v = channels(&c, &url, "tok", "t5-a").await.unwrap();
+        assert_eq!(v, json!({ "channels": [
+            { "key": "main", "name": "Claude", "self": false, "joined": { "node": "t5-b", "name": "小華", "state": "joined" } },
+            { "key": "asn-dev", "name": "asn開發", "self": true, "joined": null },
+        ] }));
+        let reqs = seen.lock().unwrap().clone();
+        assert!(reqs[0].starts_with("POST /relay?action=cloud_channel_list") && reqs[0].contains(r#""node":"t5-a""#));
+        assert!(channels(&c, &url, "tok", "../x").await.is_err());
+        assert_eq!(seen.lock().unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn 頻道_3534_帶入_送節點頻道名字_回加入碼_錯誤轉成白話() {
+        let (url, seen) = fake_server(200, r#"{"ok":true,"id":"t5-c","name":"小華","join_code":"JOINCODE","expires_in":600}"#.into());
+        let c = reqwest::Client::new();
+        let v = invite_channel(&c, &url, "tok", "t5-a", "main", " 小華 ").await.unwrap();
+        assert_eq!(v, json!({ "id": "t5-c", "name": "小華", "join_code": "JOINCODE", "expires_in": 600 }));
+        let reqs = seen.lock().unwrap().clone();
+        assert!(reqs[0].starts_with("POST /relay?action=cloud_channel_invite"));
+        assert!(reqs[0].contains(r#""channel":"main""#) && reqs[0].contains(r#""label":"小華""#));
+        assert!(invite_channel(&c, &url, "tok", "t5-a", "main", "  ").await.unwrap_err().contains("名字"));
+        assert!(invite_channel(&c, &url, "tok", "t5-a", "a b", "小華").await.is_err());
+        assert_eq!(seen.lock().unwrap().len(), 1, "不合格就不送出");
+        let (aj, _) = fake_server(409, r#"{"error":"already_joined","name":"小華"}"#.into());
+        assert!(invite_channel(&c, &aj, "tok", "t5-a", "main", "小明").await.unwrap_err().contains("已經加入"));
+        let (sf, _) = fake_server(409, r#"{"error":"self"}"#.into());
+        assert!(invite_channel(&c, &sf, "tok", "t5-a", "main", "小明").await.unwrap_err().contains("自己所在"));
+        let (nc, _) = fake_server(200, r#"{"ok":true,"id":"t5-c","name":"小華"}"#.into());
+        assert!(invite_channel(&c, &nc, "tok", "t5-a", "main", "小明").await.is_err(), "沒有加入碼不算成功");
     }
 
     #[test]

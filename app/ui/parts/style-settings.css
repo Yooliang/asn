@@ -495,3 +495,16 @@
 .cc-sheet .cc-boxes{gap:4px}
 .cc-sheet .cc-box{height:3em;font-size:1.25em}
 .cc-sheet .cc-btns .asn-btn{flex:1 1 0;min-height:48px;justify-content:center}
+.cch-body{display:flex;flex-direction:column;gap:12px;padding:4px 2px;min-width:0}
+.cch-list{display:flex;flex-direction:column;margin:0;padding:0;list-style:none}
+.cch-row{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;min-width:0;padding:8px 0;border-bottom:1px solid var(--line)}
+.cch-name{flex:1 1 6em;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cch-state{font-size:var(--fs-2);color:var(--muted);white-space:nowrap}
+.cch-row.is-joined .cch-state{color:var(--accent);font-weight:600}
+.cch-bring{flex:0 0 auto}
+.cch-field{display:flex;flex-direction:column;gap:4px}
+.cch-label{font-size:var(--fs-2);color:var(--muted)}
+.cch-input{box-sizing:border-box;width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--fg);font-size:1em}
+.cch-input:focus{outline:2px solid var(--accent);outline-offset:1px}
+.cch-paste{margin:0;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);white-space:pre-wrap;overflow-wrap:anywhere;font-size:var(--fs-2);user-select:all}
+.cc-sheet .cch-row{min-height:48px}
