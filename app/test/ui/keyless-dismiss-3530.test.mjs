@@ -1,4 +1,3 @@
-// #3530：按了「關掉」，重開 ASN 後不能又跳出來（橋還沒查過時的空清單不能洗掉記錄）。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'

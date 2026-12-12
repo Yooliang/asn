@@ -1942,10 +1942,8 @@ async fn _2479_c2_橋回報舊筆清單_移除要求只做一次_失敗亮旗標
     let rows = json!({ "version": 1, "partners": [{ "name": "開的舊", "profile": "grok", "cwd": "C:/p" }] }).to_string();
     std::fs::write(&file, &rows).unwrap();
     let state = h.core.keyless_state();
-    assert_eq!(*state.list.lock().unwrap(), engines::KeylessList::default(), "前提：還沒檢查");
-    assert!(!state.checked.load(std::sync::atomic::Ordering::SeqCst), "前提：還沒查過時標記是 false");
-    h.core.keyless_tick();
-    assert!(state.checked.load(std::sync::atomic::Ordering::SeqCst), "查過一次就標成已查過");
+    assert_eq!(*state.list.lock().unwrap(), engines::KeylessList::default(), "前提：還沒檢查"); assert!(!state.checked.load(std::sync::atomic::Ordering::SeqCst), "前提：還沒查過時標記是 false");
+    h.core.keyless_tick(); assert!(state.checked.load(std::sync::atomic::Ordering::SeqCst), "查過一次就標成已查過");
     assert_eq!(state.list.lock().unwrap().removable, vec!["開的舊".to_string()]);
     assert_eq!(std::fs::read_to_string(&file).unwrap(), rows, "沒人要求就不動檔案");
     assert!(state.act.request_retry() && !state.act.request_retry(), "連按只收一次");
