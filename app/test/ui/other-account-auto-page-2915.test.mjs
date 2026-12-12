@@ -35,7 +35,8 @@ const ACCT = { list: [], current: null, busy: false, msg: '', allowSwitch: true 
 // 帳號清單讀不到：沒有 myAccounts、也沒有額度讀取器
 const mountDesk = catKey => mountComponent(SettingsPanel, { st: { devices: [], accounts: ACCT, myAccounts: null, avBusy: false, voice: { cfg: {} } }, catKey, meAv: '' })
 const reset = (over = {}) => { calls.length = 0; Object.assign(server, { signedIn: true, value: true, statusFail: '' }, over) }
-const boxOf = m => m.find(`input[aria-label="${OTHER_ACCOUNT_AUTO_LABEL}"]`)
+const boxOf = m => m.find(`button[role="switch"][aria-label="${OTHER_ACCOUNT_AUTO_LABEL}"]`)
+const isOn = b => b.getAttribute('aria-checked') === 'true'
 // 斷言只拿字串與布林比，不要把畫面節點交給 assert：斷言失敗時 Node 會展開整棵假 DOM 組訊息，記憶體吃到幾十 GB
 const has = (m, sel) => m.find(sel) !== null
 
@@ -46,12 +47,12 @@ test('#2915／#2923 電腦 Claude 頁：帳號清單讀不到時開關照樣在�
     await settle(m)
     const box = boxOf(m)
     assert.ok(box !== null, '開關在進階設定的 Claude 頁')
-    assert.equal(box.checked, true)
+    assert.equal(isOn(box), true)
     assert.equal(box.disabled, false)
     assert.ok(m.container.textContent.includes(OTHER_ACCOUNT_AUTO_NOTE), '說明字照舊')
-    await m.trigger(box, 'change', { checked: false }); await settle(m)
+    await m.trigger(box, 'click'); await settle(m)
     assert.deepEqual(calls.filter(c => c[0] === 'auth_other_account_auto_set'), [['auth_other_account_auto_set', { on: false }]])
-    assert.equal(box.checked, false)
+    assert.equal(isOn(boxOf(m)), false)
   } finally { m.unmount() }
 })
 
@@ -95,7 +96,7 @@ test('#2915 電腦 Claude 頁：沒登入不顯示；問不到登入狀態時仍
     const box = boxOf(bad)
     assert.ok(box !== null, '不能整塊無聲消失')
     assert.equal(box.disabled, true)
-    assert.equal(box.checked, false)
+    assert.equal(isOn(box), false)
     assert.ok(bad.container.textContent.includes('暫時連不上'), '寫出原因')
   } finally { bad.unmount() }
 })
@@ -112,30 +113,31 @@ const mountPhone = ({ signedIn = true, on = true, msg = '' } = {}) => {
   return { pressed, m: mountComponent(Host) }
 }
 
-test('#2915 手機：開關照後台打勾、存不成寫原因，按了把勾選框交給殼', async () => {
+test('#2915 手機：開關照後台打開、存不成寫原因，按了把翻過去的值交給殼', async () => {
   assert.ok(TAG, '前提：m.html 有這一行標籤')
   const { m, pressed } = mountPhone({ msg: '這項設定沒有存成，請稍後再試' })
   try {
     await settle(m)
-    const box = m.find('.m-card.m-form label.m-check input')
+    const box = m.find('.m-card.m-form button[role="switch"]')
     assert.ok(box !== null)
-    assert.equal(box.checked, true)
-    assert.equal(m.find('label.m-check span').textContent, OTHER_ACCOUNT_AUTO_LABEL)
+    assert.equal(isOn(box), true)
+    assert.equal(box.textContent.trim(), OTHER_ACCOUNT_AUTO_LABEL)
+    assert.equal(has(m, 'input[type="checkbox"]'), false)
     assert.equal(m.find('small.m-fine').textContent, OTHER_ACCOUNT_AUTO_NOTE)
     assert.equal(m.find('p.asn-status.k-fail').textContent, '這項設定沒有存成，請稍後再試')
-    await m.trigger(box, 'change', { checked: false })
-    assert.equal(pressed[0] === box, true, '交給殼的是勾選框本身')
+    await m.trigger(box, 'click')
+    assert.deepEqual(pressed, [{ checked: false }], '交給殼的是翻過去的值，殼照舊讀 checked')
   } finally { m.unmount() }
 })
 
 test('#2915 手機：沒登入時不顯示；讀不到值時變灰不打勾', async () => {
   const out = mountPhone({ signedIn: false }).m
-  try { await settle(out); assert.equal(has(out, 'input'), false) } finally { out.unmount() }
+  try { await settle(out); assert.equal(has(out, 'button[role="switch"]'), false) } finally { out.unmount() }
   const { m } = mountPhone({ on: null })
   try {
     await settle(m)
-    assert.equal(m.find('input').disabled, true)
-    assert.equal(m.find('input').checked, false)
+    assert.equal(m.find('button[role="switch"]').disabled, true)
+    assert.equal(isOn(m.find('button[role="switch"]')), false)
   } finally { m.unmount() }
 })
 
@@ -155,6 +157,6 @@ test('#2915 手機「個人」頁（共用元件 stack 版面）沒有這個開�
   const m = mountComponent(AsnProfilePanel, { layout: 'stack', signedIn: true, meAv: 'data:x' })
   try {
     assert.ok(!m.container.textContent.includes(OTHER_ACCOUNT_AUTO_LABEL))
-    assert.equal(has(m, '.m-check'), false)
+    assert.equal(has(m, '.asn-switch'), false)
   } finally { m.unmount() }
 })

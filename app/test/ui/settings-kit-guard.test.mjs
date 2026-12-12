@@ -70,12 +70,12 @@ test('#2105 設定頁：舊按鈕（aero-btn）與裸 <button> 都不得再出�
   const mu = mountComponent(AsnUpdatePanel, { items: updateItems(capsDesktop), layout: 'split', status: { tone: 'ok', head: 'x', lines: [] } })
   const ml = mountComponent(AsnReleaseLog, { log: [], note: 'x', retry: true, layout: 'split' })
   let updBtns
-  try { updBtns = mu.findAll('button.asn-btn').length + ml.findAll('button.asn-btn').length; assert.equal(mu.findAll('button').length + ml.findAll('button').length, updBtns, '「更新」畫出的按鈕全是共用按鈕') } finally { mu.unmount(); ml.unmount() }
+  try { updBtns = mu.findAll('button.asn-btn').length + ml.findAll('button.asn-btn').length; assert.equal(mu.findAll('button').length + ml.findAll('button').length, updBtns + mu.findAll('button.asn-switch').length + ml.findAll('button.asn-switch').length, '「更新」畫出的按鈕全是共用按鈕或共用開關（#2718）') } finally { mu.unmount(); ml.unmount() }
   assert.equal(updBtns, 2)
   // 「個人」搬進 AsnProfilePanel（#1763 C5）：原本 settings-panel 裡大頭貼的 2 顆（選擇圖片、移除）同樣改算真的畫出幾顆；加上頭像風格的「更換」（#2826）共 3 顆；門檻 57 不放寬
   const mpf = mountComponent(AsnProfilePanel, { layout: 'split' })
   let profBtns
-  try { profBtns = mpf.findAll('button.asn-btn').length; assert.equal(mpf.findAll('button').length, profBtns, '「個人」畫出的按鈕全是共用按鈕') } finally { mpf.unmount() }
+  try { profBtns = mpf.findAll('button.asn-btn').length; assert.equal(mpf.findAll('button').length, profBtns + mpf.findAll('button.asn-switch').length, '「個人」畫出的按鈕全是共用按鈕或共用開關（#2718）'); assert.equal(mpf.findAll('button.asn-switch').length, 1, '「顯示正在聽的歌」是共用開關') } finally { mpf.unmount() }
   assert.equal(profBtns, 3)
   // 「設備列表」搬進 AsnDeviceList／AsnDeviceRow（#1763 C7a）：原本 settings-panel 裡的 4 顆（把手、詳情、恢復、忘記）同樣改算真的畫出幾顆；門檻 57 不放寬
   const mdl = mountComponent(AsnDeviceList, { layout: 'split', devs: [DEV_ROW], removed: DEV_REMOVED })

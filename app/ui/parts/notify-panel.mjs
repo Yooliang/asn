@@ -5,6 +5,7 @@
 // 手機的 prefs.vibrate*、推播開關與 Android 外殼的接線（權限、註冊）都留在殼（m.js）。
 // 版面照殼的 data-layout（shells/platform-attrs.mjs）：split＝電腦（一個一個勾選）、stack＝手機（放在一張卡裡，推播底下有說明與權限提示）。
 // 這一張只搬不改：兩種版面的標籤、順序、字都跟搬家前逐字相同；沿用原本的 class（chk、m-card、m-check、m-fine、m-err），沒有新增樣式，所以沒有 CSS 要搬。
+import { AsnToggle } from './setting-parts.mjs'
 import { NOTIFY_ITEMS } from '../lib/settings/prefs.mjs'
 import { PUSH_TEXT } from '../lib/mobile/mobile-push.mjs'
 import { NOW_PLAYING_TEXT } from '../lib/roster/now-playing.mjs'
@@ -31,6 +32,7 @@ export function notifyItems(caps, { nowPlaying = false } = {}) {
 
 export const AsnNotifyPanel = {
   name: 'AsnNotifyPanel',
+  components: { AsnToggle },
   props: {
     items: { type: Array, default: () => [] },                                // notifyItems(caps) 的結果
     values: { type: Object, default: () => ({}) },                            // 勾選的現值：電腦是 st.notify，手機是 prefs
@@ -46,16 +48,16 @@ export const AsnNotifyPanel = {
     return { stack, lay, toggles, pushItem }
   },
   template: `<template v-if="!stack">
-    <label v-for="i in toggles" :key="i.key" class="chk asn-notify-item" :class="lay"><input type="checkbox" :checked="values[i.key]" @change="$emit('toggle', { key: i.key, on: $event.target.checked })" :aria-label="i.label" /><span>{{ i.label }}</span></label>
+    <asn-toggle v-for="i in toggles" :key="i.key" class="asn-notify-item" :class="lay" :model-value="values[i.key] === true" :label="i.label" @change="on => $emit('toggle', { key: i.key, on })"></asn-toggle>
   </template>
   <template v-else>
     <div class="m-card m-form asn-notify-card" :class="lay">
       <template v-for="i in toggles" :key="i.key">
-        <label class="m-check asn-notify-item"><input type="checkbox" :checked="values[i.key]" @change="$emit('toggle', { key: i.key, on: $event.target.checked })"> {{ i.label }}</label>
+        <asn-toggle class="asn-notify-item" :model-value="values[i.key] === true" :label="i.label" @change="on => $emit('toggle', { key: i.key, on })"></asn-toggle>
         <p class="m-fine" v-if="i.note">{{ i.note }}</p>
       </template>
       <template v-if="pushItem && push.show">
-        <label class="m-check asn-notify-push"><input type="checkbox" :checked="push.checked" @change="$emit('push', $event.target.checked)"> {{ pushItem.label }}</label>
+        <asn-toggle class="asn-notify-push" :model-value="push.checked === true" :label="pushItem.label" @change="on => $emit('push', on)"></asn-toggle>
         <p class="m-fine">{{ push.note }}</p>
         <p class="m-err" role="status" v-if="push.denied">{{ push.denied }}</p>
       </template>

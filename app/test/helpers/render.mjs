@@ -78,6 +78,7 @@ export function mountComponent(Component, props = {}, { globals = {}, slots } = 
   const findAll = (sel, root = container) => [...root.querySelectorAll(sel)]
   // 依可見文字找元素（預設找按鈕）：文字用「包含」比對，去掉前後空白
   const findByText = (text, sel = 'button', root = container) => findAll(sel, root).find((el) => el.textContent.includes(text)) ?? null
+  const switchOf = (label, root = container) => find(`button[role="switch"][aria-label="${label}"]`, root)
   // 觸發事件並等 Vue 更新完。init 裡的 checked／value 會先寫到元素上（模擬使用者改了它）再發事件；其餘欄位進事件本身。
   const trigger = async (el, type, init = {}) => {
     if (!el) throw new Error(`trigger(${type})：找不到元素`)
@@ -97,8 +98,10 @@ export function mountComponent(Component, props = {}, { globals = {}, slots } = 
     container.remove()
     if (--active === 0) { uninstall(env); env = null }
   }
-  return { container, app, Vue, window: win, document: win.document, find, findAll, findByText, trigger, emitted, clearEmitted: () => { events.length = 0 }, nextTick: () => Vue.nextTick(), unmount }
+  return { container, app, Vue, window: win, document: win.document, find, findAll, findByText, switchOf, trigger, emitted, clearEmitted: () => { events.length = 0 }, nextTick: () => Vue.nextTick(), unmount }
 }
+
+export const isOn = (el) => el.getAttribute('aria-checked') === 'true'
 
 // 斷言「畫面上沒有這個元素」（asn#3219）。不要寫 assert.equal(m.find(選擇器), null)：失敗時 node 為了印差異，
 // 會把元素連同整棵畫面樹遞迴印出來（一個失敗案例吃數十 GB 記憶體，#3217 的事故就是這樣來的）。

@@ -6,7 +6,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { mountComponent, assertNoEl } from '../helpers/render.mjs'
+import { mountComponent, assertNoEl, isOn } from '../helpers/render.mjs'
 import { waitFor } from '../helpers/wait-for.mjs'
 import { ATTRS_DESKTOP, ATTRS_ANDROID, ATTRS_WEB } from '../../ui/shells/platform-attrs.mjs'
 import { AI_WAKE_LIMIT_LABEL, AI_WAKE_LIMIT_NOTE, checkAiWakeLimit } from '../../ui/lib/settings/ai-wake-limit.mjs'; import { jsSource } from '../helpers/js-module.mjs'
@@ -70,8 +70,9 @@ test('電腦版面（split）：大頭貼 → 正在聽的歌，登入與登出�
     assert.deepEqual(m.findAll('.av-btns button').map(b => b.textContent.trim()), ['選擇圖片…', '移除，改回自動產生'])
     assert.equal(m.find('.av-set > small').textContent, '目前用的是這台設備上傳的大頭貼。')
     assert.equal(m.find('.np-set > b').textContent, '正在聽的歌')
-    assert.equal(m.find('.np-set label.chk span').textContent, '顯示正在聽的歌')
-    assert.equal(m.find('.np-set input').getAttribute('aria-label'), '顯示正在聽的歌')
+    assert.equal(m.find('.np-set button[role="switch"] .asn-switch-txt').textContent.trim(), '顯示正在聽的歌')
+    assert.equal(m.find('.np-set button[role="switch"]').getAttribute('aria-label'), '顯示正在聽的歌')
+    assertNoEl(m, '.np-set input[type="checkbox"]', '#2718 改成開關，不再是勾選框')
   } finally { m.unmount() }
   const m2 = mountComponent(AsnProfilePanel, { layout: 'split' })
   try {
@@ -117,9 +118,8 @@ test('手機版面（stack）：大頭貼卡 → 表單卡（名字、上限、�
 test('事件送對：大頭貼選檔原封送出、移除、正在聽的歌帶勾選值、名字與上限改完送 commit、登出', async () => {
   const d = mountComponent(AsnProfilePanel, { layout: 'split', hasUpload: true, nowPlaying: false })
   try {
-    assert.equal(d.find('.np-set input').checked, false)
-    assert.equal(d.find('.np-set input').hasAttribute('checked'), false)
-    await d.trigger(d.find('.np-set input'), 'change', { checked: true })
+    assert.equal(isOn(d.find('.np-set button[role="switch"]')), false)
+    await d.trigger(d.find('.np-set button[role="switch"]'), 'click')
     assert.deepEqual(d.emitted('now-playing'), [[true]])
     await d.trigger(d.findByText('移除，改回自動產生'), 'click')
     assert.equal(d.emitted('remove-avatar').length, 1)
@@ -172,8 +172,8 @@ test('版面接線（電腦殼）：真的掛載設定頁的「個人」頁，�
     const kids = [...m.find('.settings').children].map(e => e.className)
     assert.deepEqual(kids.filter(c => /login-set|av-set|np-set|logout-set/.test(c)), ['set-card login-set', 'av-set', 'np-set', 'logout-set'])
     assertNoEl(m, '.m-card')
-    assert.equal(m.find('.np-set input').checked, true)
-    await m.trigger(m.find('.np-set input'), 'change', { checked: false })
+    assert.equal(isOn(m.find('.np-set button[role="switch"]')), true)
+    await m.trigger(m.find('.np-set button[role="switch"]'), 'click')
     assert.deepEqual(m.emitted('act').at(-1), ['now-playing', false])
     await m.trigger(m.findByText('移除，改回自動產生'), 'click')   // 沒上傳過：按不動
     assert.equal(m.emitted('act').some(a => a[0] === 'avatar-remove'), false)

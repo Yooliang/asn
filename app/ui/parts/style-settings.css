@@ -351,7 +351,7 @@
 .asn-look-usage .asn-look-usage-txt{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px}
 .asn-look-usage .asn-look-usage-txt b{font-size:14px;font-weight:700}
 .asn-look-usage .asn-look-usage-txt .m-fine{font-size:12px;font-weight:400;color:var(--muted);line-height:1.4}
-.asn-look-usage .asn-look-usage-row input{order:3}
+.asn-look-usage .asn-look-usage-row .asn-switch-txt{flex-direction:row;align-items:center;gap:var(--sp-3)}
 
 /* 設定「設備」→ 這台電腦 → 工作管理員（0.2.21；#1860 F 改成樹）：ASN ＞ 終端服務 ＞ 代理，一個節點一張卡，名字旁「重複」標記，最右是「停止」等按鈕。字級只用 --fs-*（#1864） */
 .tm{display:flex;flex-direction:column;gap:8px;min-width:0}

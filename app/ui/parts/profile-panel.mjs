@@ -10,6 +10,7 @@
 // LoginPanel／LogoutPanel 自己呼叫 Rust 指令（lib/core/tauri.mjs），parts/ 不能 import 它，所以用插槽由電腦殼放進來，沒有重寫。
 // 這一張只搬不改：兩種版面的標籤、順序、字都跟搬家前逐字相同；沿用原本的 class（av-set、m-card-av 等），沒有搬動樣式，所以沒有 CSS 要搬。
 // 手機的輸入框原本是 v-model：這裡用 computed 的 get／set 包住（讀 props、寫就送 update 事件），仍是 v-model，不會多寫 HTML 屬性。
+import { AsnToggle } from './setting-parts.mjs'
 import { AsnButton, AsnNote, AsnStatus } from '../lib/core/ui-kit.mjs'
 import { AI_WAKE_LIMIT_LABEL, AI_WAKE_LIMIT_NOTE } from '../lib/settings/ai-wake-limit.mjs'
 import { autoAvatarDataUrl } from '../lib/avatar/avatar.mjs'
@@ -27,7 +28,7 @@ const STYLE_ROW_INFO = `<span class="avs-pv"><img :src="styleThumb" alt=""></spa
 
 export const AsnProfilePanel = {
   name: 'AsnProfilePanel',
-  components: { AsnButton, AsnNote, AsnStatus },
+  components: { AsnButton, AsnNote, AsnStatus, AsnToggle },
   props: {
     layout: { type: String, default: 'split' },                               // split＝電腦、stack＝手機（填別的值一律當 split）
     meAv: { type: String, default: '' },                                      // 我的大頭貼圖片網址
@@ -81,7 +82,7 @@ export const AsnProfilePanel = {
     </div>
     <div class="np-set">
       <b>{{ NOW_PLAYING_TEXT.title }}</b>
-      <label class="chk"><input type="checkbox" :checked="nowPlaying" @change="$emit('now-playing', $event.target.checked)" :aria-label="NOW_PLAYING_TEXT.label" /><span>{{ NOW_PLAYING_TEXT.label }}</span></label>
+      <asn-toggle :model-value="nowPlaying === true" :label="NOW_PLAYING_TEXT.label" @change="on => $emit('now-playing', on)"></asn-toggle>
       <small>{{ NOW_PLAYING_TEXT.note }}</small>
     </div>
     <slot name="logout"></slot>

@@ -33,8 +33,9 @@ test('結束原因的白話：告訴對方去哪裡打開，名稱要跟設定�
   const text = rs.match(/"input_off" => "([^"]*)"/)?.[1]
   assert.ok(text, '有 input_off 的白話')
   assert.ok(text.includes('設定 → 視窗與系統匣') && text.includes('允許遠端在這台打字'), text)
-  const before = panel.slice(0, panel.indexOf('aria-label="允許遠端在這台打字"'))
-  assert.equal([...before.matchAll(/catKey === '([a-z]+)'/g)].pop()[1], 'window', '勾選框就在「視窗與系統匣」那一區')
+  const at = panel.indexOf('label="允許遠端在這台打字"')
+  assert.ok(at > 0, '設定頁有這個開關')
+  assert.equal([...panel.slice(0, at).matchAll(/catKey === '([a-z]+)'/g)].pop()[1], 'window', '開關就在「視窗與系統匣」那一區')
 })
 
 test('Rust：存在 bridge.json 的 remote_input_off（預設開）；指令有登記；只有設定頁的命令能改', () => {

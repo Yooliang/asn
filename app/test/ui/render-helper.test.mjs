@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { SettingsPanel } from '../../ui/lib/settings/settings-panel.mjs'
-import { mountComponent } from '../helpers/render.mjs'
+import { isOn, mountComponent } from '../helpers/render.mjs'
 import { withIdentity } from '../helpers/with-identity.mjs'
 
 const baseState = () => ({
@@ -23,22 +23,22 @@ const panel = (catKey, extra = {}, st = baseState()) => mountComponent(SettingsP
 test('渲染與查詢：用選擇器找得到項目，不靠字串切割', () => {
   const m = panel('update')
   try {
-    assert.equal(m.find('input[aria-label="自動檢查更新"]').checked, true, '勾選狀態照 st 顯示')
+    assert.equal(isOn(m.switchOf('自動檢查更新')), true, '開關狀態照 st 顯示')
     assert.equal(m.find('.upd-status b').textContent, '已是最新版')
     assert.equal(m.findAll('section.set-card').length >= 1, true)
     assert.ok(m.findByText('立即檢查'))
   } finally { m.unmount() }
 })
 
-test('change：勾選框取消勾選會送出 act(autoCheck, false)；物件參數也原樣送', async () => {
+test('click：開著的開關按一下會送出 act(autoCheck, false)；物件參數也原樣送', async () => {
   const m = panel('update')
   try {
-    await m.trigger(m.find('input[aria-label="自動檢查更新"]'), 'change', { checked: false })
+    await m.trigger(m.switchOf('自動檢查更新'), 'click')
     assert.deepEqual(m.emitted('act'), [['autoCheck', false]])
   } finally { m.unmount() }
   const n = panel('notify')
   try {
-    await n.trigger(n.find('input[aria-label="右下角通知"]'), 'change', { checked: false })
+    await n.trigger(n.switchOf('右下角通知'), 'click')
     assert.deepEqual(n.emitted('act'), [['notify', { key: 'toast', on: false }]])
   } finally { n.unmount() }
 })
@@ -95,7 +95,7 @@ test('響應式：st 改了，畫面在下一個 tick 跟著變', async () => {
   try {
     st.autoCheck = false; st.upd.status.head = '有新版本'
     await m.nextTick()
-    assert.equal(m.find('input[aria-label="自動檢查更新"]').checked, false)
+    assert.equal(isOn(m.switchOf('自動檢查更新')), false)
     assert.equal(m.find('.upd-status b').textContent, '有新版本')
   } finally { m.unmount() }
 })
@@ -107,10 +107,10 @@ test('卸載後沒有殘留全域；連續掛兩次互不影響', async () => {
   assert.equal(globalThis.Vue, a.Vue)
   const b = panel('update')
   assert.notEqual(a.container, b.container)
-  await a.trigger(a.find('input[aria-label="自動檢查更新"]'), 'change', { checked: false })
+  await a.trigger(a.switchOf('自動檢查更新'), 'click')
   assert.deepEqual(a.emitted('act'), [['autoCheck', false]])
   assert.deepEqual(b.emitted('act'), [], '另一個掛載沒收到')
-  assert.equal(b.find('input[aria-label="自動檢查更新"]').checked, true)
+  assert.equal(isOn(b.switchOf('自動檢查更新')), true)
   a.unmount()
   assert.equal(typeof globalThis.document?.createElement, 'function', '還有一個掛載時全域保留')
   b.unmount()

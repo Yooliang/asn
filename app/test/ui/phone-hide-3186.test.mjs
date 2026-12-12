@@ -153,7 +153,7 @@ test('#3186 手機的帳號卡沒有額度讀取器的「⋯」選單', async ()
 
 test('#3186 手機的進階 Claude 頁沒有這台電腦的設定，只指到各台電腦', async () => {
   await both('advanced:claude', (m, text, phone) => {
-    const toggle = !!m.find('input[aria-label="壓縮自動交接"]')
+    const toggle = !!m.switchOf('壓縮自動交接')
     assert.equal(text.includes('壓縮自動交接') || toggle, !phone)
     assert.equal(text.includes(ADVANCED_TEXT.phoneOthers), phone)
     assert.equal(text.includes(ADVANCED_TEXT.thisComputer), !phone)

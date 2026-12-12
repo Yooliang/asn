@@ -7,6 +7,7 @@
 .skin-mini-line i{left:8px;top:8px;width:58px;height:14px;background:#fff;border-radius:7px}
 .skin-mini-line b{right:8px;top:30px;width:50px;height:14px;background:#9be685;border-radius:7px}
 :root[data-skin="line"]{
+  --switch-on:#17803f; --switch-r:13px; --switch-knob-r:50%;
   --glass-top:#f4f6f9; --glass-bottom:#f4f6f9; --glass-edge:transparent;
   --title-fg:#22252a;
   --panel:#ffffff; --panel-soft:#f4f6f9; --panel-head:#eef0f3; --line:#e4e7ec;

@@ -124,17 +124,18 @@ test('守門：名單頁點大頭貼走上傳流程、設定頁兩處共用同�
   assert.match(js, /removeAvatarUpload\(avApi\)/)
 })
 
-test('守門：設定頁的通知是四個勾選、視窗外框是下拉，不再是按鈕', async () => {
+test('守門：設定頁的通知是四個開關、視窗外框是下拉，不是一般按鈕', async () => {
   // 通知那四個勾選已搬進共用元件 AsnNotifyPanel（#1763 C4）：改成真的掛載電腦設定頁，數畫出來的是四個勾選框、沒有任何按鈕，勾了會送 act('notify', { key, on })
   const { SettingsPanel } = await import('../../ui/lib/settings/settings-panel.mjs')
   const { mountComponent } = await import('../helpers/render.mjs')
   const m = mountComponent(SettingsPanel, { st: { notify: { toast: true, msg: false, nudge: true, file: false } }, catKey: 'notify' })
   try {
-    const boxes = m.findAll('input[type="checkbox"]')
-    assert.deepEqual(boxes.map(b => b.getAttribute('aria-label')), NOTIFY_ITEMS.map(i => i.label), '四個都是勾選框，字照 NOTIFY_ITEMS')
+    const boxes = m.findAll('button[role="switch"]')
+    assert.deepEqual(boxes.map(b => b.getAttribute('aria-label')), NOTIFY_ITEMS.map(i => i.label), '四個都是開關，字照 NOTIFY_ITEMS（#2718）')
     assert.equal(boxes.length, 4)
-    assert.equal(m.findAll('button').length, 0, '通知不再是按鈕')
-    await m.trigger(boxes[1], 'change', { checked: true })
+    assert.deepEqual(boxes.map(b => b.getAttribute('aria-checked')), ['true', 'false', 'true', 'false'])
+    assert.equal(m.findAll('button:not([role="switch"])').length, 0, '通知不是一般按鈕')
+    await m.trigger(boxes[1], 'click')
     assert.deepEqual(m.emitted('act'), [['notify', { key: 'msg', on: true }]])
   } finally { m.unmount() }
   // 視窗外框的下拉搬進共用元件 AsnLookPanel（#1763 C3）：改成真的掛載，視窗外框是下拉（select）不是按鈕

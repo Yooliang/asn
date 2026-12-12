@@ -4,6 +4,7 @@
    米白底（#f6f5f2）、青綠主色（#2f7a70）、白色卡片、細線分隔、不用漸層與玻璃反光；對方的訊息淡灰（#efeeea）、自己的淡青綠（#e3efec）；輸入框是膠囊形。
    與 LINE 風格逐字相同的規則在 skin-common.css（載入在這份之前），這裡只留「現代」自己的規則。先出淺色（深色之後再做，顏色都用變數）。 */
 :root[data-skin="modern"]{
+  --switch-on:#2f8a5c; --switch-r:13px; --switch-knob-r:50%;
   --glass-top:#f6f5f2; --glass-bottom:#f6f5f2; --glass-edge:transparent;
   --title-fg:#22252a;
   --panel:#ffffff; --panel-soft:#f6f5f2; --panel-head:#efeeea; --line:#e4e2dc;

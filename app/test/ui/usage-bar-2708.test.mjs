@@ -237,8 +237,8 @@ test('外觀頁：只有手機給 usageBar 才有「對話底部顯示用量列�
   try {
     assertNoEl(none, '.asn-look-usage')
     assert.match(on.find('.asn-look-usage').textContent, /對話底部顯示用量列/)
-    assert.equal(on.find('.asn-look-usage input').checked, true); assert.equal(off.find('.asn-look-usage input').checked, false)
-    await off.trigger(off.find('.asn-look-usage input'), 'change', { checked: true })
+    assert.equal(on.find('.asn-look-usage [role=switch]').getAttribute('aria-checked'), 'true'); assert.equal(off.find('.asn-look-usage [role=switch]').getAttribute('aria-checked'), 'false')
+    await off.trigger(off.find('.asn-look-usage [role=switch]'), 'click')
     assert.deepEqual(off.emitted('usage-bar'), [[true]])
   } finally { none.unmount(); on.unmount(); off.unmount() }
 })

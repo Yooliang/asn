@@ -5,7 +5,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { mountComponent } from '../helpers/render.mjs'
+import { isOn, mountComponent } from '../helpers/render.mjs'
 
 globalThis.__TAURI__ = {
   core: {
@@ -34,7 +34,7 @@ const read = p => fs.readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8'
 const settle = async m => { for (let i = 0; i < 6; i++) { await new Promise(r => setTimeout(r, 0)); await m.nextTick() } }
 const has = (m, sel) => m.find(sel) !== null
 const textOf = m => m.container.textContent
-const boxOf = (m, label) => m.find(`input[aria-label="${label}"]`)
+const boxOf = (m, label) => m.find(`input[aria-label="${label}"], button[role="switch"][aria-label="${label}"]`)
 const buttonTexts = m => m.findAll('button').map(b => b.textContent.trim())
 
 const BRIDGE = { compactHandoff: true, compactN: 4, screenWatch: false, permPhone: true, autoResume: true, remoteLaunch: true, busy: false, error: '' }
@@ -87,21 +87,21 @@ test('#2923 電腦 Claude 頁：換帳號開關、這台電腦三項、外掛狀
     await settle(m)
     assert.ok(boxOf(m, OTHER_ACCOUNT_AUTO_LABEL) !== null)
     assert.ok(textOf(m).includes(ADVANCED_TEXT.thisComputer))
-    assert.equal(boxOf(m, '壓縮自動交接').checked, true)
+    assert.equal(isOn(boxOf(m, '壓縮自動交接')), true)
     assert.equal(boxOf(m, '壓縮幾次').value, '4')
-    assert.equal(boxOf(m, '夥伴卡住時跳提示').checked, false)
-    assert.equal(boxOf(m, '權限框傳到其他設備').checked, true)
+    assert.equal(isOn(boxOf(m, '夥伴卡住時跳提示')), false)
+    assert.equal(isOn(boxOf(m, '權限框傳到其他設備')), true)
     const off = desk('advanced:claude', { bridge: { ...BRIDGE, permPhone: false } })
-    try { assert.equal(boxOf(off, '權限框傳到其他設備').checked, false, '勾選值跟著這台的設定') } finally { off.unmount() }
+    try { assert.equal(isOn(boxOf(off, '權限框傳到其他設備')), false, '開關跟著這台的設定') } finally { off.unmount() }
     assert.ok(textOf(m).includes('夥伴停著等你選的時候，你的手機和其他電腦開著 ASN 會跳出同一個框，可以直接在那裡回答。'), '這個開關管哪些設備能代你回答，不能只講手機（#2439）')
     assert.ok(textOf(m).includes('裡面可能有指令、路徑、帳號信箱或計畫內容。'), '傳出去的東西要講全：換帳號畫面會帶帳號信箱，計畫核准會帶整份計畫（#2439）')
     assert.ok(textOf(m).includes('上面的「換帳號後自動選繼續」開著時'), '說明裡的位置跟著改')
     assert.ok(!textOf(m).includes('帳號頁的'))
     assert.equal(m.find('section[aria-label="Claude 外掛"] small').textContent, '已安裝 v1.2.3，ASN 更新時會一起更新')
-    await m.trigger(boxOf(m, '壓縮自動交接'), 'change', { checked: false })
+    await m.trigger(boxOf(m, '壓縮自動交接'), 'click')
     await m.trigger(boxOf(m, '壓縮幾次'), 'change', { value: '5' })
-    await m.trigger(boxOf(m, '夥伴卡住時跳提示'), 'change', { checked: true })
-    await m.trigger(boxOf(m, '權限框傳到其他設備'), 'change', { checked: false })
+    await m.trigger(boxOf(m, '夥伴卡住時跳提示'), 'click')
+    await m.trigger(boxOf(m, '權限框傳到其他設備'), 'click')
     assert.deepEqual(m.emitted('act'), [['bridge-compact', false], ['bridge-compact-n', 5], ['bridge-screen-watch', true], ['bridge-perm-phone', false]])
   } finally { m.unmount() }
 })
@@ -114,7 +114,7 @@ test('#2923 電腦 Claude 頁：忙碌時變灰、失敗原因看得到；讀不
   } finally { busy.unmount() }
   const none = desk('advanced:claude', { bridge: null })
   try {
-    assert.equal(has(none, 'input[aria-label="夥伴卡住時跳提示"]'), false)
+    assert.equal(has(none, 'button[role="switch"][aria-label="夥伴卡住時跳提示"]'), false)
     assert.ok(textOf(none).includes('暫時讀不到這台電腦的設定。'))
   } finally { none.unmount() }
 })
@@ -170,10 +170,11 @@ test('#2923 手機清單與各家頁：Claude 只有帳號層那一項，pi 寫�
   } finally { list.m.unmount() }
   const claude = phone('claude').m
   try {
-    assert.equal(claude.findAll('input').length, 1, '手機只有換帳號那一個開關')
-    assert.equal(claude.find('label.m-check span').textContent, OTHER_ACCOUNT_AUTO_LABEL)
+    assert.equal(claude.findAll('button[role="switch"]').length, 1, '手機只有換帳號那一個開關')
+    assert.equal(claude.findAll('input').length, 0)
+    assert.equal(claude.find('button[role="switch"]').textContent.trim(), OTHER_ACCOUNT_AUTO_LABEL)
     assert.ok(textOf(claude).includes('其他項目請在各台電腦上設定。'))
-    assert.equal(has(claude, 'button'), false, '返回鈕在內頁標頭，內容裡不重複')
+    assert.equal(has(claude, 'button:not([role="switch"])'), false, '返回鈕在內頁標頭，內容裡不重複')
   } finally { claude.unmount() }
   const pi = phone('pi').m
   try {

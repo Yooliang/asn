@@ -4,6 +4,7 @@
 // 手機由 Google Play 更新：殼傳 PLAY_ITEMS（畫「到 Play 商店更新」或說明句），判斷與文字在 lib/update/play-update.mjs。
 // 這兩個元件只負責畫與發事件：不碰 Tauri、不存任何東西。勾選用 toggle（on）、檢查用 check、開 Play 商店用 open-play、版本記錄讀失敗的「重試」用 retry。
 // 版面照殼的 data-layout（shells/platform-attrs.mjs）：split＝電腦（一張設定卡＋狀態）、stack＝手機（卡片）。樣式在 ui/parts/update-panel.css。
+import { AsnToggle } from './setting-parts.mjs'
 import { AsnButton } from '../lib/core/ui-kit.mjs'
 import { PLAY_BUTTON_LABEL, PLAY_LATEST_TEXT, PLAY_NOTICE_NOT_AUTO, playNewText } from '../lib/update/play-update.mjs'
 import { RETRY_LABEL } from '../lib/update/releases.mjs'
@@ -25,7 +26,7 @@ export function updateItems(caps) {
 
 export const AsnUpdatePanel = {
   name: 'AsnUpdatePanel',
-  components: { AsnButton },
+  components: { AsnButton, AsnToggle },
   props: {
     items: { type: Array, default: () => [] },                                // updateItems(caps) 或 PLAY_ITEMS；空的整塊不顯示
     layout: { type: String, default: 'split' },                               // split＝電腦、stack＝手機（填別的值一律當 split）
@@ -45,7 +46,7 @@ export const AsnUpdatePanel = {
   },
   template: `<template v-if="!stack">
     <section v-if="has('toggle') || has('check')" class="set-card asn-update-card" :class="lay" aria-label="更新">
-      <label v-if="has('toggle')" class="chk"><input type="checkbox" :checked="autoCheck" @change="$emit('toggle', $event.target.checked)" aria-label="自動檢查更新" /><span>自動檢查更新</span></label>
+      <asn-toggle v-if="has('toggle')" :model-value="autoCheck === true" label="自動檢查更新" @change="on => $emit('toggle', on)"></asn-toggle>
       <div v-if="has('check')" class="upd-row">
         <asn-button @click="$emit('check')" :disabled="checking || busy">立即檢查</asn-button>
         <div class="upd-status" :class="'tone-' + status.tone" role="status">

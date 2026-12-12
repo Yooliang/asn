@@ -30,8 +30,8 @@ test('設定頁：個人分類有「顯示正在聽的歌」開關，預設未�
   const t = AsnProfilePanel.template
   assert.match(t, /NOW_PLAYING_TEXT\.label/)
   assert.equal(NOW_PLAYING_TEXT.label, '顯示正在聽的歌')
-  assert.match(t, /\$emit\('now-playing', \$event\.target\.checked\)/)
-  assert.match(t, /:checked="nowPlaying"/)
+  assert.match(t, /@change="on => \$emit\('now-playing', on\)"/)
+  assert.match(t, /<asn-toggle :model-value="nowPlaying === true"/, '#2718 是開關，不是勾選框')
   assert.match(SettingsPanel.template, /:now-playing="st\.nowPlaying\?\.on === true"[^>]*@now-playing="on => act\('now-playing', on\)"/, '沒有狀態時視為未勾；勾選值原樣交給 act')
   assert.equal(catSummary('me', { hasUpload: false }), '自動產生的大頭貼')
   assert.equal(catSummary('me', { hasUpload: false, nowPlayingOn: true }), '自動產生的大頭貼、顯示正在聽的歌')

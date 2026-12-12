@@ -2,7 +2,7 @@ import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { cases } from '../partner-menu-cases.mjs'
-import { mountComponent, assertNoEl } from '../helpers/render.mjs'
+import { mountComponent, assertNoEl, isOn } from '../helpers/render.mjs'
 import { NARROW_CHAT_PANE_PROPS } from '../../ui/lib/roster/narrow-chat-view.mjs'
 import { USAGE_TEXT } from '../../ui/lib/usage/usage-model.mjs'
 import { NOT_PAIRED_YET_DESKTOP_TEXT, NOT_PAIRED_YET_TEXT } from '../../ui/lib/partner/partner-ops.mjs'
@@ -250,8 +250,8 @@ test('外觀頁：只有窄版把用量列開關交給設定頁，勾選改了�
   const narrow = mountComponent(SettingsPanel, { st: { skin: 'aero' }, catKey: 'look', usageBar: false })
   try {
     assertNoEl(wide, '.asn-look-usage')
-    assert.equal(narrow.find('.asn-look-usage input').checked, false)
-    await narrow.trigger(narrow.find('.asn-look-usage input'), 'change', { checked: true })
+    assert.equal(isOn(narrow.find('.asn-look-usage button[role="switch"]')), false)
+    await narrow.trigger(narrow.find('.asn-look-usage button[role="switch"]'), 'click')
     assert.deepEqual(narrow.emitted('usage-bar'), [[true]])
   } finally { wide.unmount(); narrow.unmount() }
   assert.match(read('pages/list/list.html'), /<settings-panel [^>]*:usage-bar="paneOnly !== '' \? narrow\.usageBar : null"[^>]*@usage-bar="narrow\.setUsageBar">/)
