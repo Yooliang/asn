@@ -9,7 +9,7 @@ fn put_login(home: &Path, email: &str, tag: &str) {
     std::fs::write(home.join(".claude.json"), format!(r#"{{"oauthAccount":{{"accountUuid":"u-{email}","emailAddress":"{email}"}}}}"#)).unwrap();
 }
 
-fn who(cred: &[u8]) -> Lookup {
+pub fn who(cred: &[u8]) -> Lookup {
     let text = String::from_utf8_lossy(cred).to_string();
     let Some(rest) = text.split("FAKE-ACCESS-").nth(1) else { return Lookup::Failed };
     let tag = rest.split('"').next().unwrap_or("");
@@ -79,8 +79,21 @@ async fn 授權前原帳號不在庫_先存起來_授權後兩個帳號都在庫
     assert_eq!(back.unwrap().email, "old@x.test");
 }
 
+fn lib_cred_of(home: &Path, email: &str) -> String {
+    let dir = claude_accounts::list(home).into_iter().find(|a| a.email == email).map(|_| ()).map(|_| home.join(".asn/claude-accounts"));
+    let root = dir.unwrap();
+    for e in std::fs::read_dir(root).unwrap().flatten() {
+        if let Ok(f) = std::fs::read_to_string(e.path().join("account.json")) {
+            if f.contains(email) {
+                return std::fs::read_to_string(e.path().join(".credentials.json")).unwrap_or_default();
+            }
+        }
+    }
+    String::new()
+}
+
 #[tokio::test(flavor = "multi_thread")]
-async fn 授權前原帳號已在庫_庫裡那份不被動到() {
+async fn 授權前原帳號已在庫_庫裡那份回存成最新權杖() {
     let rig = Rig::new();
     rig.pair_phone();
     let home = &rig.fake.home;
@@ -92,9 +105,87 @@ async fn 授權前原帳號已在庫_庫裡那份不被動到() {
     rig.agent.handle(ask).await;
     assert!(rig.last_result().0);
     assert_eq!(emails(home), vec!["new@x.test".to_string(), "old@x.test".to_string()]);
-    let files = saved_cred_files(home);
-    assert!(files.iter().any(|f| f.contains("FAKE-REFRESH-old@x.test\"")), "原本那份還在");
-    assert!(files.iter().all(|f| !f.contains("NEWER")), "授權前不替已在庫的帳號回存");
+    assert!(lib_cred_of(home, "old@x.test").contains("NEWER"), "授權前先把最新權杖回存");
+    assert_log_clean(&rig.log());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn 授權前登入檔與庫裡帳號對不上_不回存_庫裡那份不被換掉() {
+    let rig = Rig::new();
+    rig.pair_phone();
+    let home = &rig.fake.home;
+    put_login(home, "old@x.test", "old@x.test");
+    claude_accounts::save_current(home).unwrap();
+    put_login(home, "old@x.test", "other@x.test|SWAPPED");
+    rig.fake.set("email", "new@x.test");
+    let (_, ask) = rig.request(None);
+    rig.agent.handle(ask).await;
+    assert!(rig.last_result().0);
+    let kept = lib_cred_of(home, "old@x.test");
+    assert!(kept.contains("FAKE-REFRESH-old@x.test\"") && !kept.contains("SWAPPED"), "對不上的權杖不存到別人名下");
+    assert_log_clean(&rig.log());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn 授權前原帳號已在庫但回存寫不進去_擋下授權() {
+    let rig = Rig::new();
+    rig.pair_phone();
+    let home = &rig.fake.home;
+    put_login(home, "old@x.test", "old@x.test");
+    claude_accounts::save_current(home).unwrap();
+    for e in std::fs::read_dir(home.join(".asn/claude-accounts")).unwrap().flatten() {
+        let f = e.path().join(".credentials.json");
+        std::fs::remove_file(&f).unwrap();
+        std::fs::create_dir(&f).unwrap();
+    }
+    put_login(home, "old@x.test", "old@x.test|NEWER");
+    let before = std::fs::read(home.join(".claude/.credentials.json")).unwrap();
+    let (_, ask) = rig.request(None);
+    rig.agent.handle(ask).await;
+    assert_eq!(rig.last_result(), (false, run::KEEP_FAILED_TEXT.to_string()));
+    assert_eq!(rig.fake.spawns(), 0);
+    assert_eq!(std::fs::read(home.join(".claude/.credentials.json")).unwrap(), before);
+    assert_log_clean(&rig.log());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn 帳號資訊檔打不開_擋下授權_原登入檔不動() {
+    let rig = Rig::new();
+    rig.pair_phone();
+    let home = &rig.fake.home;
+    put_login(home, "old@x.test", "old@x.test");
+    std::fs::remove_file(home.join(".claude.json")).unwrap();
+    std::fs::create_dir(home.join(".claude.json")).unwrap();
+    let before = std::fs::read(home.join(".claude/.credentials.json")).unwrap();
+    let (_, ask) = rig.request(None);
+    rig.agent.handle(ask).await;
+    assert_eq!(rig.last_result(), (false, run::KEEP_FAILED_TEXT.to_string()));
+    assert_eq!(rig.fake.spawns(), 0, "沒有開授權程序");
+    assert_eq!(std::fs::read(home.join(".claude/.credentials.json")).unwrap(), before);
+    assert!(rig.log().contains("cannot open the current login info before authorization"));
+    assert_log_clean(&rig.log());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn 帳號資訊檔內容壞掉_照常授權() {
+    let rig = Rig::new();
+    rig.pair_phone();
+    let home = &rig.fake.home;
+    put_login(home, "old@x.test", "old@x.test");
+    std::fs::write(home.join(".claude.json"), "{not json").unwrap();
+    let (_, ask) = rig.request(None);
+    rig.agent.handle(ask).await;
+    assert_eq!(rig.last_result(), (true, run::DONE_TEXT.to_string()));
+}
+
+#[test]
+fn 切換與授權前保舊帳號走同一支回存() {
+    let sw = crate::settings::src_scan::module_source("vendors/claude/claude_accounts/switching.rs");
+    let body = sw.split("pub fn switch_impl(").nth(1).unwrap().split("// 1b.").next().unwrap();
+    assert_eq!(body.matches("write_back_current(").count(), 1);
+    let acc = crate::settings::src_scan::module_source("vendors/claude/claude_accounts.rs");
+    let keep = acc.split("pub fn keep_before_phone_login(").nth(1).unwrap().split("#[path").next().unwrap();
+    assert_eq!(keep.matches("switching::write_back_current(").count(), 1);
 }
 
 #[tokio::test(flavor = "multi_thread")]

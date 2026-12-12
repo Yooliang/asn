@@ -207,8 +207,14 @@ impl LoginEngine for PhoneEngine {
     }
 }
 
-pub fn keep_current(home: &Path, cfg_env: Option<OsString>, log: &BridgeLog) -> Result<(), String> {
+pub fn keep_current(home: &Path, cfg_env: Option<OsString>, who: &dyn Fn(&[u8]) -> crate::claude_accounts::Lookup, log: &BridgeLog) -> Result<(), String> {
     use crate::claude_accounts::{AccErr, AutoOutcome};
+    if let Err(e) = std::fs::read_to_string(crate::claude_login::live_json_path(home, cfg_env.clone())) {
+        if !matches!(e.kind(), std::io::ErrorKind::NotFound | std::io::ErrorKind::InvalidData) {
+            log.line(&format!("login-phone: cannot open the current login info before authorization: {e}"));
+            return Err(KEEP_FAILED_TEXT.to_string());
+        }
+    }
     match crate::headless_acct::read_in(home, cfg_env) {
         Login::In(_) => {}
         Login::NotLoggedIn => return Ok(()),
@@ -217,7 +223,7 @@ pub fn keep_current(home: &Path, cfg_env: Option<OsString>, log: &BridgeLog) -> 
             return Ok(());
         }
     }
-    match crate::claude_accounts::keep_before_phone_login(home) {
+    match crate::claude_accounts::keep_before_phone_login(home, who) {
         Ok(AutoOutcome::Added(_)) => {
             log.line("login-phone: current account was not in the library, saved before authorization");
             Ok(())

@@ -226,9 +226,21 @@ pub fn save_after_phone_login(home: &Path) -> R<AccountInfo> {
     let _g = lock_as("login_phone_after");
     save_current(home)
 }
-pub fn keep_before_phone_login(home: &Path) -> R<AutoOutcome> {
+pub fn keep_before_phone_login(home: &Path, who: &dyn Fn(&[u8]) -> Lookup) -> R<AutoOutcome> {
     let _g = lock_as("login_phone_before");
-    auto_sync(home)
+    let old_cred = read_cred(home)?;
+    let cur = current_fragment(home)?;
+    let Some((frag, uuid)) = &cur else { return Ok(AutoOutcome::Nothing) };
+    if old_cred.is_none() {
+        return Ok(AutoOutcome::Nothing);
+    }
+    let email = email_of_fragment(frag);
+    let saved = saved_accounts(home).into_iter().any(|s| &s.uuid == uuid || Some(&s.email) == email.as_ref());
+    if !saved {
+        return auto_sync(home);
+    }
+    switching::write_back_current(home, who, &old_cred, &cur)?;
+    Ok(AutoOutcome::Updated(email.unwrap_or_default()))
 }
 
 #[path = "claude_accounts/hold_tests.rs"]
