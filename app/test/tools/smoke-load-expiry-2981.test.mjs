@@ -11,7 +11,7 @@ const Real = globalThis.Date
 globalThis.Date = class extends Real { constructor(...a) { if (a.length) super(...a); else super(LOADED_AT) } static now() { return LOADED_AT } }
 let lib
 try { lib = await import('../smoke/smoke-lib.mjs') } finally { globalThis.Date = Real }
-const { SCENARIOS, SMOKE_NOW, probeSource, tableFor } = lib
+const { SCENARIOS, SMOKE_NOW, probeSource, smokeNowFrom, tableFor } = lib
 
 // 文字裡所有「載入時間之後一小時內」的時間：ISO 字串、秒、毫秒
 const expiring = text => {
@@ -26,7 +26,7 @@ test('抓得到三種寫法，過去的時間與幾小時後的不算', () => {
 })
 
 test('探測原始碼與假後台表裡沒有載入時就算死、一小時內到期的時間', () => {
-  assert.equal(SMOKE_NOW, LOADED_AT, '走查模組要在假時間下載入，這個檢查才有意義')
+  assert.equal(SMOKE_NOW, smokeNowFrom(LOADED_AT),'走查模組要在假時間下載入，這個檢查才有意義')
   assert.ok(SCENARIOS.length > 100, `情境表要讀得到（現在 ${SCENARIOS.length} 個）`)
   const bad = SCENARIOS.flatMap(sc => {
     const text = (sc.probe ? probeSource(sc.probe) : '') + JSON.stringify(tableFor(sc))
