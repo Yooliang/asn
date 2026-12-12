@@ -231,7 +231,7 @@ export const CHATPANE_TEMPLATE = `
     </div>
     <div class="pv-body" :class="{ 'pv-doc': viewer.doc && viewer.doc.html }" @click.self="closeViewer" @pointerdown="swipeDown" @pointerup="swipeUp" @pointercancel="swipeCancel">
       <div v-if="viewer.doc && viewer.doc.html" class="m-body md-on doc-paper" v-html="viewer.doc.html" @click="onBodyClick"></div>
-      <img v-if="viewer.src" class="pv-img" :class="{ zoomed: zoom.s > 1 }" :style="pvStyle" :src="viewer.src" :alt="viewer.title" draggable="false" title="滾輪或雙指縮放，放大後可以拖曳；雙擊放大或還原" @wheel="zoomer.onWheel" @dblclick="zoomer.onDblClick" @pointerdown="zoomer.onPointerDown" @pointermove="zoomer.onPointerMove" @pointerup="zoomer.onPointerUp" @pointercancel="zoomer.onPointerUp">
+      <img v-if="viewer.src" class="pv-img" :class="{ zoomed: zoom.s > 1 }" :style="pvStyle" :src="viewer.src" :alt="viewer.title" draggable="false" :title="pvTall ? '滾輪往下看，按住 Ctrl 滾輪縮放；雙擊看整張' : '滾輪或雙指縮放，放大後可以拖曳；雙擊放大或還原'" @load="onPvLoad" @wheel="zoomer.onWheel" @dblclick="zoomer.onDblClick" @pointerdown="zoomer.onPointerDown" @pointermove="zoomer.onPointerMove" @pointerup="zoomer.onPointerUp" @pointercancel="zoomer.onPointerUp">
       <img v-else-if="viewer.thumb" class="pv-thumb" :src="viewer.thumb" alt="">
       <div class="pv-msg" v-if="viewer.msg || viewerHere" role="status">{{ viewer.msg }}<button v-if="viewerOpen" class="aero-btn" type="button" @click="openSaved(viewer.id)">開啟檔案</button> <button v-if="viewerHere" class="aero-btn" type="button" @click="revealSaved(viewer.id)">開啟資料夾</button></div>
     </div>

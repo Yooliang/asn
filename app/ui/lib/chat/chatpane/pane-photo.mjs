@@ -126,6 +126,8 @@ export function usePanePhoto({ props, emit, draft, pickerOpen, msgsEl, composeEl
     const zoom = reactive({ s: 1, x: 0, y: 0 })
     const zoomer = createZoom(zoom)
     const pvStyle = computed(() => zoomStyle(zoom))
+    const pvTall = ref(false)
+    const onPvLoad = e => { pvTall.value = zoomer.onLoad(e) }
     const expired = p => photoExpired(p)
     // ---- 存檔位置（#2746）：每個存過的附件各自記著「存到哪」（Rust 的存檔位置表），畫面只問「檔案還在不在原位」：
     // here → 動作列換成「開啟資料夾」（條上不放鈕，#2731）；moved（被搬走或刪掉）→ 原本的下載／另存鈕回來、可以再存；沒存過 → 原樣；查不準 → 維持上一次的樣子。
@@ -348,14 +350,14 @@ export function usePanePhoto({ props, emit, draft, pickerOpen, msgsEl, composeEl
     function swipeDown(e) {
       if (e.pointerType === 'mouse') return
       if (swipe && !e.isPrimary) { swipe.multi = true; return }   // 第二根手指＝雙指縮放；新的一次按下（主指）一律重新開始，免得上一次沒收到放開而卡住
-      swipe = { id: e.pointerId, x: e.clientX, y: e.clientY, s: zoom.s, multi: false }
+      swipe = { id: e.pointerId, x: e.clientX, y: e.clientY, s: zoomer.swipeScale(), multi: false }
     }
     function swipeUp(e) {
       const w = swipe; if (!w) return
       if (e.pointerId !== w.id) return
       swipe = null
       if (w.multi) return
-      const dir = swipeDir(e.clientX - w.x, e.clientY - w.y, Math.max(w.s, zoom.s))
+      const dir = swipeDir(e.clientX - w.x, e.clientY - w.y, Math.max(w.s, zoomer.swipeScale()))
       if (dir) void stepViewer(dir, '滑動')
     }
     const swipeCancel = () => { swipe = null }
@@ -374,7 +376,7 @@ export function usePanePhoto({ props, emit, draft, pickerOpen, msgsEl, composeEl
     onBeforeUnmount(() => { if (viewer.value) emit('viewer', false) })
     return {
       fileEl, photoBusy, pickPhoto, camEl, openCamera, pickCamera, cameraMissed, cameraCancelled, onPaste, shotOk,
-      annot, startShot, annotDone, annotCancel, viewer, viewerHere, viewerOpen, zoom, zoomer, pvStyle, expired, revealSaved, openSaved,
+      annot, startShot, annotDone, annotCancel, viewer, viewerHere, viewerOpen, zoom, zoomer, pvStyle, pvTall, onPvLoad, expired, revealSaved, openSaved,
       wantInline, imgsOf, filesOf, picState, picSrc, picBox, picActs, picNote, picBig, gridCellPx, attItems, fileItems, fileHint,
       actPhoto, openPhoto, stepViewer, swipeDown, swipeUp, swipeCancel, saveViewer, closeViewer
     }

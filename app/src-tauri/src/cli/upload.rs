@@ -78,6 +78,17 @@ pub fn prepare_file(file: &str) -> R<Item> {
     Ok(Item { kind: if is_image { "image" } else { "file" }, mime: mime.to_string(), name: clean_upload_name(file, &ext), bytes })
 }
 
+const TALL_PERCENT: u64 = 235;
+
+pub fn tall_image_hint(it: &Item) -> Option<String> {
+    if it.kind != "image" {
+        return None;
+    }
+    let (w, h) = image::ImageReader::new(std::io::Cursor::new(&it.bytes)).with_guessed_format().ok()?.into_dimensions().ok()?;
+    (u64::from(h) * 100 >= u64::from(w) * TALL_PERCENT)
+        .then(|| format!("提醒：{} 是又窄又長的圖（{w}×{h}），對方打開字可能很小。版面照手機寬（約 400）排、用兩倍畫，太長就拆成幾張。", it.name))
+}
+
 pub fn prepare_files(files: &[String]) -> R<Vec<Item>> {
     if files.len() > MAX_FILES {
         return Err(Fail::new(1, format!("一封信最多 {MAX_FILES} 個附件（給了 {} 個）", files.len())));

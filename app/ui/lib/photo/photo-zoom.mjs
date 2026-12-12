@@ -28,8 +28,25 @@ export function clampPan(z, w, h, W, H) {
 
 // 滾輪：往前（deltaY < 0）放大、往後縮小；deltaMode 1＝以行計（Firefox），換成約略的像素
 export function wheelScale(s, deltaY, deltaMode = 0) {
-  const d = deltaMode === 1 ? deltaY * 33 : deltaMode === 2 ? deltaY * 400 : deltaY
-  return clamp(s * Math.exp(-d * WHEEL_K), ZOOM_MIN, ZOOM_MAX)
+  return clamp(s * Math.exp(-wheelPx(deltaY, deltaMode) * WHEEL_K), ZOOM_MIN, ZOOM_MAX)
+}
+
+const wheelPx = (deltaY, deltaMode) => (deltaMode === 1 ? deltaY * 33 : deltaMode === 2 ? deltaY * 400 : deltaY)
+
+export const TALL_RATIO = 2.35
+const TALL_MIN_GAIN = 1.05
+
+export function openZoom({ w, h, W, H, natW, natH }) {
+  const whole = { s: 1, x: 0, y: 0 }
+  if (!(w > 0 && natW > 0 && natH >= natW * TALL_RATIO)) return whole
+  const s = Math.min(ZOOM_MAX, Math.min(W, natW) / w)
+  return s >= TALL_MIN_GAIN ? clampPan({ s, x: 0, y: Number.MAX_SAFE_INTEGER }, w, h, W, H) : whole
+}
+
+const sidePad = el => {
+  if (typeof getComputedStyle !== 'function' || el?.nodeType !== 1) return 0
+  const c = getComputedStyle(el)
+  return (parseFloat(c.paddingLeft) || 0) + (parseFloat(c.paddingRight) || 0)
 }
 
 // 雙擊：沒放大就以點的位置放大到 ZOOM_TAP；已經放大就回到原本大小
@@ -48,27 +65,45 @@ export function createZoom(state, now = () => Date.now()) {
   let moved = false
   let touchAt = -1e9                  // 最後一次手指按下的時間：瀏覽器在觸控雙擊後也會補送 dblclick，那個要忽略
 
+  let tall = false
+  let wide = false
+  let touched = false
+
   const set = z => { state.s = z.s; state.x = z.x; state.y = z.y }
-  const reset = () => { pts.clear(); pinch = null; lastTap = null; set({ s: 1, x: 0, y: 0 }) }
+  const reset = () => { pts.clear(); pinch = null; lastTap = null; tall = wide = touched = false; set({ s: 1, x: 0, y: 0 }) }
+  const swipeScale = () => (tall && !wide ? 1 : state.s)
   // 圖片沒縮放時的中心與大小（getBoundingClientRect 量到的是縮放後的框：中心 = 原中心 + 平移，寬 = 原寬 × 倍率）
   function geom(img) {
     const r = img.getBoundingClientRect()
     const o = (img.parentElement || img).getBoundingClientRect()
     return { cx: r.left + r.width / 2 - state.x, cy: r.top + r.height / 2 - state.y, w: r.width / state.s, h: r.height / state.s, W: o.width, H: o.height }
   }
-  const apply = (img, z) => { const g = geom(img); set(clampPan(z, g.w, g.h, g.W, g.H)) }
+  const apply = (img, z) => { const g = geom(img); const next = clampPan(z, g.w, g.h, g.W, g.H); wide = g.w * next.s > g.W + 1; set(next) }
   const rel = (img, x, y) => { const g = geom(img); return [x - g.cx, y - g.cy] }
   const cur = () => ({ s: state.s, x: state.x, y: state.y })
   const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)
 
+  function onLoad(e) {
+    if (touched) return tall
+    const img = e.currentTarget
+    const g = geom(img)
+    const z = openZoom({ w: g.w, h: g.h, W: g.W - sidePad(img.parentElement), H: g.H, natW: img.naturalWidth, natH: img.naturalHeight })
+    tall = z.s > ZOOM_MIN
+    wide = false
+    set(z)
+    return tall
+  }
   function onWheel(e) {
     e.preventDefault()
+    touched = true
     const img = e.currentTarget
+    if (tall && !wide && !e.ctrlKey && state.s > ZOOM_MIN) return apply(img, { s: state.s, x: state.x, y: state.y - wheelPx(e.deltaY, e.deltaMode) })
     const [px, py] = rel(img, e.clientX, e.clientY)
     apply(img, zoomAt(cur(), wheelScale(state.s, e.deltaY, e.deltaMode), px, py))
   }
   function onDblClick(e) {
     if (e.pointerType === 'touch' || now() - touchAt < 1000) return   // 觸控的雙擊由 pointerup 自己判斷，補送的 dblclick 不算
+    touched = true
     const img = e.currentTarget
     const [px, py] = rel(img, e.clientX, e.clientY)
     apply(img, tapZoom(cur(), px, py))
@@ -76,6 +111,7 @@ export function createZoom(state, now = () => Date.now()) {
   function onPointerDown(e) {
     if (e.pointerType === 'mouse' && e.button !== 0) return
     if (e.pointerType === 'touch') touchAt = now()
+    touched = true
     e.preventDefault()
     try { e.currentTarget.setPointerCapture?.(e.pointerId) } catch { /* 不支援就算了 */ }
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY })
@@ -119,5 +155,5 @@ export function createZoom(state, now = () => Date.now()) {
       lastTap = { t, x: e.clientX, y: e.clientY }
     }
   }
-  return { reset, onWheel, onDblClick, onPointerDown, onPointerMove, onPointerUp }
+  return { reset, swipeScale, onLoad, onWheel, onDblClick, onPointerDown, onPointerMove, onPointerUp }
 }
