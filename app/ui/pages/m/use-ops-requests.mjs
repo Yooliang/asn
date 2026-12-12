@@ -223,7 +223,7 @@ export function useOpsRequests({
       showResult('ok', r.text)
     }
     // 失敗：人正在「對話」分頁看著那位夥伴的對話（底部那一條看得到）才留在那一條上；從夥伴分頁的名單長按叫出選單、對話沒開著時，仍跳結果提示（不會無聲失敗）
-    const opRunner = createOpRunner({ api: opsTransport, state: opsRunState, run: makeOpRun({ onArchived }), failInBar: f => opFailInChatBar(f?.id, { tab: nav.tab, lastChat: lastChat.value }), onDone: d => { void afterOpDone(d) } })
+    const opRunner = createOpRunner({ api: opsTransport, state: opsRunState, run: makeOpRun({ onArchived }), failInBar: f => opFailInChatBar(f?.id, { tab: nav.tab, lastChat: lastChat.value }), onRecord: e => { if (!isRoomChat(e.friendId)) core.addBarRecord(e.friendId, e.text, e.rid, e.look) }, onDone: d => { void afterOpDone(d) } })
     async function afterOpDone({ op }) {
       if (op === 'archive' || op === 'unarchive') return
       await core.refreshRoster()   // 狀態與名字變了：重新拉名單；對話鍵是夥伴代號，改名不換鍵，進度、釘選與正在看的對話都不用搬

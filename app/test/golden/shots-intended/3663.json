@@ -1,0 +1,11 @@
+{
+  "reason": "asn#2425 P9／#2036：夥伴操作做完（成功與失敗）後，對話尾端多一行（或改成）震動樣式的橘色粗體記錄；手機操作成功與失敗情境因此多了這一行。改前後圖由畫面席看過。",
+  "scenarios": [
+    "m-op-done-aero",
+    "m-op-done-modern",
+    "m-op-done-line",
+    "m-op-failed-aero",
+    "m-op-failed-line",
+    "m-op-failed-modern"
+  ]
+}

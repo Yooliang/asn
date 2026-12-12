@@ -84,5 +84,5 @@ test('留記錄只走 bar-record 事件：函式本身不碰對話記錄，寫�
   assert.doesNotMatch(src, /\.push\(|logOf|this\.#log|core\./, '函式只呼叫傳進來的 record，不自己寫對話')
   const using = re => files.filter(f => rel(f) !== FN && re.test(code(f))).map(rel).sort()
   assert.deepEqual(using(/barRecordEntry\(/), ['lib/chat/history.mjs', 'lib/core/core.mjs'], '建記錄列只有 core 與 history 兩處（震動那幾行也走它）')
-  assert.deepEqual(using(/\baddBarRecord\(|core\.addBarRecord\(/), ['lib/core/core.mjs', 'pages/list/chat-open.mjs', 'pages/m/use-chats.mjs'], '寫進對話只有 core 定義，名單頁與手機轉送；獨立對話視窗經 asn:cmd 請名單頁代寫')
+  assert.deepEqual(using(/\baddBarRecord\(|core\.addBarRecord\(/), ['lib/core/core.mjs', 'pages/list/buddy-menu.mjs', 'pages/list/chat-open.mjs', 'pages/m/use-chats.mjs', 'pages/m/use-ops-requests.mjs'], '寫進對話只有 core 定義，名單頁與手機轉送；名單右鍵與手機的操作執行器完成時各寫一次；獨立對話視窗經 asn:cmd 請名單頁代寫')
 })
