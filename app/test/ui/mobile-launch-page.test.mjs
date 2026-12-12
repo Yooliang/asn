@@ -109,8 +109,9 @@ test('3 分鐘到了收起、卸載畫面時，背景的開窗照常；再進「
   const track = /async function followLaunch\(t\) \{([\s\S]*?)\n    \}\n/.exec(js)[1]
   assert.match(track, /alive: \(\) => lch\.id === t\.id/)
   assert.match(read('ui', 'lib/mobile/launch-track.mjs'), /while \(alive\(\) && now\(\) < stop\)/)   // 迴圈本體（#3105 搬出）
-  assert.doesNotMatch(track.replace(/if \(!\(nav\.tab === PAGE_TAB && fourthPage\.value\?\.kind === 'launch'\)\) banner\.value =/, ''), /fourth|nav\./, '追蹤不受內頁影響')
-  assert.match(track, /if \(!\(nav\.tab === PAGE_TAB && fourthPage\.value\?\.kind === 'launch'\)\) banner\.value =/)
+  assert.doesNotMatch(track.replace(/if \(!onLaunchPage\(\)\) banner\.value =/, ''), /fourth|nav\./, '追蹤不受內頁影響')
+  assert.match(track, /if \(!onLaunchPage\(\)\) banner\.value =/)
+  assert.match(js, /const onLaunchPage = \(\) => nav\.tab === PAGE_TAB && fourthPage\.value\?\.kind === 'launch'\n/, '「人在開新夥伴那一頁」只有一個判斷')
   assert.match(js, /if \(launchInProgress\(lch\) \|\| \(isLaunch && lch\.phase === 'form'\)\) \{ if \(isLaunch\) goTab\(PAGE_TAB\); else fourthNav\.openPage\(launchPage\(\)\); return \}/, '還在開：接著顯示進度；還在填：接著填')
   const blk = html.slice(html.indexOf('<div class="m-pgin m-lch"'), html.indexOf('<!-- /內頁 -->'))
   assert.match(blk, /<asn-launch-stage :form-step="lchStep"[^>]*:progress="lchProgress"[\s\S]*v-if="lch\.phase === 'form' && lchStep === 1"[\s\S]*v-else-if="lch\.phase === 'form' && lchStep === 2"[\s\S]*v-else-if="lch\.phase === 'form'"[\s\S]*<template v-else>[\s\S]*lchActions/)
