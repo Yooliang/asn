@@ -20,13 +20,15 @@ import { FpQrCanvas, QR_TEXT, normalizeQr } from '../../lib/device/fp-qr.mjs'
 import { FP_SHOW_TEXT, FP_SHOW_WINDOW_MS, applyFpShow, groupFp16 } from '../../lib/device/fp-show.mjs'
 import { AsnButton } from '../../lib/core/ui-kit.mjs'
 import { capsDesktop } from '../../shells/caps-desktop.mjs'
-export const caps = capsDesktop   // 這個入口的平台能力表（#1763 F1）；目前還沒有元件使用
+import { transportsFor } from '../../shells/transports.mjs'
+export const caps = capsDesktop
 import { ATTRS_DESKTOP, applyPlatformAttrs } from '../../shells/platform-attrs.mjs'
 applyPlatformAttrs(document.documentElement, ATTRS_DESKTOP)   // data-input／data-layout（#1763 F2）；目前沒有樣式用到
 // 這個視窗的 [ASN] 記錄也寫進 ui.log（#2106 ⑥），行裡帶視窗名
 installUiLog({ source: 'panel' })
 
 const { createApp, ref, reactive, computed, onMounted } = Vue
+const { accountAuth: accountAuthApi } = transportsFor(caps)
 await initFrame()
 // 視窗之間的事件與 Rust 對這扇視窗送的事件共用這一座；tauri.mjs 與 initFrame 各自另有一座，只訂不相干的事件
 const eventHub = createWindowHub()
@@ -98,7 +100,7 @@ const app = createApp({
     return {
       ...fpShow, FPS: FP_SHOW_TEXT, QR_TEXT,
       kind, key, title: computed(() => (kind === 'fpshow' ? FP_SHOW_TEXT.pcTitle : title.value)), itemTitle: computed(() => item.value?.title ?? ''), guide: computed(() => (kind === 'guide' ? item.value : null)),
-      st, meAv, ctl, RESIZE_DIRS, resizeFrom, pickFile, device, avatarOf,
+      st, meAv, ctl, RESIZE_DIRS, resizeFrom, pickFile, device, avatarOf, accountAuthApi,
       act: (op, value) => emit('asn:set', { op, value }),
     }
   },

@@ -201,15 +201,26 @@ test('#3494 setNarrowPhoneCss 搬到共用模組後行為不變：整頁手機�
 
 test('#3494 獨立設定視窗接線：panel.html 把詳情接到共用的更新與夥伴出口，手機樣式本體排在 kit.css 後、只載本體', () => {
   const html = read('pages/panel/panel.html'), js = read('pages/panel/panel.js')
-  assert.match(html, /<settings-panel :title="title" :st="st" :cat-key="key" :me-av="meAv" device-stack :dev="device\.dev" @dev="device\.dev = \$event" :device-update="device\.pane\.devUpdate" :avatar-of="avatarOf" @device-update="device\.pane\.pressDevUpdate" @buddy="device\.pane\.openBuddy" @act="act" @avatar-file="pickFile">/)
+  assert.match(html, /<settings-panel :title="title" :st="st" :cat-key="key" :me-av="meAv" device-stack :dev="device\.dev" @dev="device\.dev = \$event" :device-update="device\.pane\.devUpdate" :avatar-of="avatarOf" :account-auth="accountAuthApi" @device-update="device\.pane\.pressDevUpdate" @buddy="device\.pane\.openBuddy" @act="act" @avatar-file="pickFile">/)
   assert.equal((html.match(/<settings-panel /g) || []).length, 1)
   assert.match(html, /<link rel="stylesheet" href="..\/..\/themes\/base\/kit\.css">\n<link id="narrow-phone-css" rel="stylesheet" href="..\/..\/themes\/base\/mobile\.css" media="not all">\n/)
   assert.ok(!html.includes('narrow-phone-page-css') && !html.includes('mobile-page.css'), '頁面層級的手機規則不進設定視窗')
   assert.match(js, /const device = usePanelDevice\(\{ kind, key, devices, openChat: id => emit\('asn:cmd', \{ op: 'open-chat', id \}\), rel: releases, loadRel: reloadReleases \}\)/)
   assert.match(js, /const devices = computed\(\(\) => \(Array\.isArray\(settings\.value\?\.devices\) \? settings\.value\.devices : \[\]\)\)/)
   assert.match(js, /const \{ releases, reload: reloadReleases \} = createReleasesLoader\(f => siteApi\.siteReleases\(f\)\)/)
-  assert.match(js, /pickFile, device, avatarOf,/)
+  assert.match(js, /pickFile, device, avatarOf, accountAuthApi,/)
   assert.match(read('pages/panel/use-panel-device.mjs'), /watch\(\(\) => dev\.value !== '' && !listed\.value, stale => \{ if \(stale\) dev\.value = '' \}, \{ flush: 'sync' \}\)/)
   assert.match(read('pages/list/startup-prefs.mjs'), /export const \{ releases, reload: reloadReleases \} = createReleasesLoader\(f => siteApi\.siteReleases\(f\), \(\) => info\.shot\)/, '名單頁與設定視窗讀版本紀錄走同一個讀取器')
   assert.match(read('lib/device/use-device-pane.mjs'), /return reactive\(\{ devUpdate, pressDevUpdate, openBuddy: id => void openChat\(id\) \}\)/)
+})
+
+test('#3494 每個掛設定頁的外殼都把授權出口傳進去：獨立設定視窗、名單頁寬版、名單頁窄版走同一份', () => {
+  const hosts = { 'pages/panel/panel.html': 1, 'pages/list/list.html': 2 }
+  for (const [f, n] of Object.entries(hosts)) {
+    const tags = read(f).match(/<settings-panel [^>]*>/g) || []
+    assert.equal(tags.length, n, `${f} 掛設定頁的地方數量變了，要一起檢查授權出口`)
+    for (const t of tags) assert.match(t, / :account-auth="accountAuthApi"/, `${f} 有一處設定頁沒接授權出口`)
+  }
+  assert.match(read('pages/panel/panel.js'), /const \{ accountAuth: accountAuthApi \} = transportsFor\(caps\)/, '設定視窗的授權出口跟名單頁一樣從能力表挑')
+  assert.match(read('pages/list/ops-transport.mjs'), /accountAuth: accountAuthApi \} = picked/)
 })
