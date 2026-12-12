@@ -536,7 +536,7 @@ fn prod_src() -> String {
 }
 
 #[test]
-fn 守門_給前端的錯誤只能用代號常數建構_report_rs_與_lib_rs_的兩個指令() {
+fn 守門_給前端的錯誤只能用代號常數建構_report_rs_且前端指令已刪() {
     let prod = prod_src();
     let bare = regex::Regex::new(r#"Err\(\s*(?:"|format!|String::from)|Err\([^\n]*\.into\(\)\)|ok_or(?:_else)?\(\s*(?:\|\|\s*)?"|map_err\(\|[a-z_]+\|\s*(?:e\b|"|format!)"#).unwrap();
     for (i, l) in prod.lines().enumerate() {
@@ -551,10 +551,7 @@ fn 守門_給前端的錯誤只能用代號常數建構_report_rs_與_lib_rs_的
     }
     let lib = crate::settings::src_scan::module_source("lib.rs").replace("\r\n", "\n");
     for name in ["report_send", "report_get"] {
-        let body = lib.split(&format!("async fn {name}(")).nth(1).unwrap_or_else(|| panic!("找不到 {name}")).split("\n}\n").next().unwrap();
-        assert!(body.contains("relay_of(&app).map_err(|_| report::not_ready())?"), "{name}：relay 還沒準備好要回 not_ready，不可回系統原文");
-        assert!(!body.contains("relay_of(&app)?"), "{name}");
-        assert!(!bare.is_match(body), "{name} 不可裸寫字串錯誤");
+        assert!(!lib.contains(&format!("async fn {name}(")), "{name} 已在 #2161 第 12 項刪掉，沒有前端會呼叫");
     }
 }
 

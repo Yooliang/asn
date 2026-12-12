@@ -368,9 +368,6 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
                                 #[cfg(desktop)]
                                 acct_remote::INCOMING_WAKE.notify_one();
                             }
-                            bell::BellAction::EmitReport { kind, node } => {
-                                let _ = h.emit("relay-report-bell", serde_json::json!({ "kind": kind, "node": node }));
-                            }
                             #[cfg(desktop)]
                             bell::BellAction::WakeSecret => {
                                 if let Some(w) = &secret_wake {
