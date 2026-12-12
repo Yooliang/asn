@@ -1,5 +1,4 @@
 // 冒煙探測「手機開新夥伴檢查」（probe.mlaunch，#2354 改寫）。test/smoke/probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
-// 第 2 步：廠牌卡只寫名稱，右邊同一行放短標示（無終端畫面、尚未安裝、尚未登入）；尚未安裝的反灰、點了選不起來；沒有「運行」，也沒有「前台或背景」的說明；按鈕寫「開始」
 import { M_NEXT_BTN_JS, M_PAGER_JS, OK_END_JS, SLEEP_JS, TXT_JS, VIS_OFFSET_JS, bigFontJs, pollJs } from '../smoke-probe-js.mjs'
 
 export const mlaunchProbeSource = ({ big, cards, selected }) => `(async () => {
@@ -21,16 +20,16 @@ export const mlaunchProbeSource = ({ big, cards, selected }) => `(async () => {
   ${M_NEXT_BTN_JS}
   if (!next || next.disabled) return { ok: false, why: '「下一步」不能按' };
   next.click();
-  const fs = await wait(() => [...document.querySelectorAll('.m-lch fieldset')].find(f => f.querySelector('legend')?.textContent.trim() === '廠牌'));
-  if (!fs) return { ok: false, why: '第 2 步沒有「廠牌」：' + (document.querySelector('.m-lch')?.innerText || '').slice(0, 120) };
+  const fs = await wait(() => [...document.querySelectorAll('.m-lch fieldset')].find(f => f.querySelector('legend')?.textContent.trim() === '模型'));
+  if (!fs) return { ok: false, why: '第 2 步沒有「模型」：' + (document.querySelector('.m-lch')?.innerText || '').slice(0, 120) };
+  const barNow = () => txt(document.querySelector('.m-lch .lst-steps li.is-now'));
+  if (!barNow().includes('模型')) return { ok: false, why: '步驟列沒有走到「模型」：' + barNow() };
+  const bot = document.querySelector('.m-lch .lst-bot').getBoundingClientRect(), stage = document.querySelector('.m-lch .lst-stage').getBoundingClientRect();
+  if (bot.top < stage.top - 1 || bot.bottom > stage.bottom + 1) return { ok: false, why: '表單步驟的小機器人被裁掉：機器人 ' + bot.top.toFixed(0) + '～' + bot.bottom.toFixed(0) + '、舞台 ' + stage.top.toFixed(0) + '～' + stage.bottom.toFixed(0) };
   // 沒有「運行」：不是 fieldset、也不是畫面上任何一個字；「前台或背景」的說明元素也不存在（明寫「應不存在」，不是找不到就略過）
   if ([...document.querySelectorAll('.m-lch fieldset legend')].some(l => txt(l) === '運行')) return { ok: false, why: '第 2 步還有「運行」選項' };
   if (document.querySelector('.m-lch-display')) return { ok: false, why: '第 2 步還有「前台或背景」的說明' };
   if (txt(document.querySelector('.m-lch')).includes('運行')) return { ok: false, why: '第 2 步畫面上還寫著「運行」：' + txt(document.querySelector('.m-lch')).slice(0, 160) };
-  // 欄位順序跟電腦版第 3 頁一樣：名字 → 工作資料夾 → 第一句話
-  const fieldOrder = [...document.querySelectorAll('.m-lch .m-field')].map(l => txt(l).slice(0, 5));
-  const idx = w => fieldOrder.findIndex(t => t.startsWith(w));
-  if (idx('名字') < 0 || !(idx('名字') < idx('工作資料夾') && idx('工作資料夾') < idx('第一句話'))) return { ok: false, why: '欄位順序不對：' + fieldOrder.join('、') + '（應為 名字、工作資料夾、第一句話）' };
   ${bigFontJs(big, { settle: false })}
   await sleep(400);
   const opts = [...fs.querySelectorAll('.m-opt')];
@@ -52,15 +51,28 @@ export const mlaunchProbeSource = ({ big, cards, selected }) => `(async () => {
   if (on().join('|') !== 'Gemini') return { ok: false, why: '點 Gemini 沒有選起來：' + on().join('、') };
   opts[0].click(); await sleep(100);
   if (on().join('|') !== want.selected) return { ok: false, why: '點回 Claude 沒有選起來：' + on().join('、') };
-  const go = [...document.querySelectorAll('.m-lch .m-btn-big')].find(b => b.textContent.includes('開始') || b.textContent.includes('開啟'));
-  if (!go || txt(go) !== '開始') return { ok: false, why: '送出鈕應該寫「開始」：' + txt(go) };
+  const bigBtn = () => [...document.querySelectorAll('.m-lch .m-btn-big')][0];
+  if (txt(bigBtn()) !== '下一步' || bigBtn().disabled) return { ok: false, why: '第 2 步的主按鈕應該是可按的「下一步」：' + txt(bigBtn()) };
+  bigBtn().click();
+  if (!(await wait(() => document.querySelector('.m-lch .m-field textarea')))) return { ok: false, why: '按下一步沒有到第 3 步：' + txt(document.querySelector('.m-lch')).slice(0, 160) };
+  if (!barNow().includes('設定')) return { ok: false, why: '步驟列沒有走到「設定」：' + barNow() };
+  const fieldOrder = [...document.querySelectorAll('.m-lch .m-field')].map(l => txt(l).slice(0, 5));
+  const idx = w => fieldOrder.findIndex(t => t.startsWith(w));
+  if (idx('名字') < 0 || !(idx('名字') < idx('工作資料夾') && idx('工作資料夾') < idx('第一句話'))) return { ok: false, why: '欄位順序不對：' + fieldOrder.join('、') + '（應為 名字、工作資料夾、第一句話）' };
+  if (!bigBtn() || txt(bigBtn()) !== '開始') return { ok: false, why: '送出鈕應該寫「開始」：' + txt(bigBtn()) };
+  if (document.documentElement.scrollWidth > window.innerWidth + 1) return { ok: false, why: '第 3 步有橫向捲動' };
+  const prev = [...document.querySelectorAll('.m-lch .m-btn')].find(b => txt(b) === '上一步');
+  if (!prev) return { ok: false, why: '第 3 步沒有「上一步」' };
+  prev.click();
+  const fsBack = await wait(() => [...document.querySelectorAll('.m-lch fieldset')].find(f => f.querySelector('legend')?.textContent.trim() === '模型'));
+  if (!fsBack) return { ok: false, why: '按上一步沒有回到第 2 步' };
   // 滑頁停下來後 pager 不留 will-change（#1565）：留著的話內頁停在轉場途中的小數位移、字偏半像素，截圖每次不一樣
   ${M_PAGER_JS}
   if (!(await wait(() => pager && getComputedStyle(pager).willChange === 'auto', 20))) return { ok: false, why: '滑頁停下來後 pager 還留著 will-change：' + (pager ? getComputedStyle(pager).willChange : '找不到 pager') };
-  fs.scrollIntoView({ block: 'start' });
+  fsBack.scrollIntoView({ block: 'start' });
   await sleep(200);
   const bad = [];
-  for (const e of [...fs.querySelectorAll('.m-opt, .m-opt-t, .m-opt-tag')]) {
+  for (const e of [...fsBack.querySelectorAll('.m-opt, .m-opt-t, .m-opt-tag')]) {
     // 失敗時帶上實際量到的寬度，才分得出是 1px 的字型度量誤差還是真的溢出
     if (e.scrollWidth > e.clientWidth + 1) bad.push(e.textContent.trim().slice(0, 20) + '（' + e.tagName.toLowerCase() + '.' + e.className + ' 內容寬 ' + e.scrollWidth + '、可視寬 ' + e.clientWidth + '）');
     const r = e.getBoundingClientRect();

@@ -113,24 +113,27 @@ fn worker_spans(b: &[u8]) -> Vec<Option<usize>> {
 
 /// 要補哪幾筆：(第幾筆, 名字, 新編號)。和載入器用同一個判斷（`normalize_worker`＋名稱重複）：
 /// 關著的、載入器不接受的（engine 不是 acp、缺 command、名字不合規、同名重複）一律不補；已有編號的不動
-fn plan_fills(parsed: &Value, work_dir: &Path, mut new_id: impl FnMut() -> String) -> Result<Vec<(usize, String, String)>, String> {
+fn plan_fills(parsed: &Value, work_dir: &Path, taken: &dyn Fn(&str) -> bool, mut new_id: impl FnMut() -> String) -> Result<Plan, String> {
     let list = parsed.get("workers").and_then(Value::as_array).ok_or("缺少 workers 陣列")?;
-    let mut seen = std::collections::HashSet::new();
-    let mut plan = vec![];
-    for (i, raw) in list.iter().enumerate() {
-        if raw.get("enabled").and_then(Value::as_bool) == Some(false) {
+    let mut plan = Plan::default();
+    for entry in super::super::acp_config::accepted_entries(list, work_dir) {
+        let super::super::acp_config::Entry::Accepted { index, cfg, .. } = entry else { continue };
+        if !cfg.worker_id.is_empty() {
             continue;
         }
-        // 載入器不接受的這一筆（原因載入時已提示過）：不補、不計數
-        let Ok((cfg, _)) = super::super::acp_config::normalize_worker(raw, work_dir, i) else { continue };
-        if !seen.insert(cfg.name.to_lowercase()) {
-            continue;
-        }
-        if cfg.worker_id.is_empty() {
-            plan.push((i, cfg.name, new_id()));
+        if taken(&cfg.name) {
+            plan.same_name.push(cfg.name);
+        } else {
+            plan.fills.push((index, cfg.name, new_id()));
         }
     }
     Ok(plan)
+}
+
+#[derive(Default)]
+struct Plan {
+    fills: Vec<(usize, String, String)>,
+    same_name: Vec<String>,
 }
 
 /// 補完後「應該長什麼樣」：由原本解析的結果在要補的幾筆設上 worker_id，和手寫掃描器產生的新文字互不相干
@@ -211,15 +214,15 @@ fn prune_old_backups(dir: &Path, log: &dyn Fn(String)) {
 /// 不收名字：補全部「載入器接受、而且缺編號」的；已有編號的、載入器不接受的一個字都不動。編號一律用 `new_worker_id`（亂數，不由名字推導）。
 /// 流程：讀檔→產生新原文→改前備份→寫入前再讀一次比對（被別人改過就放棄）→原子寫入→讀回驗證（解析結果必須剛好等於由原解析結果補上編號的預期）→不對就用「改前讀進記憶體的位元組」還原（備份檔只是給人手動救的後路，程式不靠它還原）。
 /// 給畫面的是白話；原因與檔案路徑一律交給 `log`
-pub fn fill_keyless_config(agents_file: &Path, work_dir: &Path, log: &dyn Fn(String)) -> Result<Vec<(String, String)>, String> {
-    fill_with(agents_file, work_dir, log, &|p, bytes| crate::settings::atomic::write(p, bytes, crate::settings::atomic::SECRET_SETTINGS), &backup_agents)
+pub fn fill_keyless_config(agents_file: &Path, work_dir: &Path, taken: &dyn Fn(&str) -> bool, log: &dyn Fn(String)) -> Result<Vec<(String, String)>, String> {
+    fill_with(agents_file, work_dir, taken, log, &|p, bytes| crate::settings::atomic::write(p, bytes, crate::settings::atomic::SECRET_SETTINGS), &backup_agents)
 }
 
 type WriteFn<'a> = &'a dyn Fn(&Path, &[u8]) -> std::io::Result<()>;
 type BackupFn<'a> = &'a dyn Fn(&Path, &str) -> Result<PathBuf, String>;
 
 /// [`fill_keyless_config`] 的本體：`write` 是主要那一次寫入、`backup` 是改前備份（測試用它們注入寫壞／寫失敗／備份失敗）；還原一律走真的寫入
-fn fill_with(agents_file: &Path, work_dir: &Path, log: &dyn Fn(String), write: WriteFn, backup: BackupFn) -> Result<Vec<(String, String)>, String> {
+fn fill_with(agents_file: &Path, work_dir: &Path, taken: &dyn Fn(&str) -> bool, log: &dyn Fn(String), write: WriteFn, backup: BackupFn) -> Result<Vec<(String, String)>, String> {
     let fail = |why: String, screen: &str| {
         log(format!("acp: 補編號失敗（{}）：{why}", agents_file.display()));
         Err(screen.to_string())
@@ -236,10 +239,13 @@ fn fill_with(agents_file: &Path, work_dir: &Path, log: &dyn Fn(String), write: W
         Err(e) => return fail(format!("不是合法的 JSON：{e}"), FILL_BAD_FORMAT),
     };
     let bom = text.len() - body.len();
-    let plan = match plan_fills(&parsed, work_dir, super::super::new_worker_id) {
+    let Plan { fills: plan, same_name } = match plan_fills(&parsed, work_dir, taken, super::super::new_worker_id) {
         Ok(p) => p,
         Err(e) => return fail(e, FILL_BAD_FORMAT),   // 目前 plan_fills 只會因缺 workers 陣列失敗：檔案本身的格式問題，重試不會好
     };
+    if !same_name.is_empty() {
+        log(format!("acp: 補編號略過 {} 位和現有夥伴同名的設定（沒有補、不動它們）：{}", same_name.len(), same_name.join("、")));
+    }
     if plan.is_empty() {
         return Ok(vec![]);
     }

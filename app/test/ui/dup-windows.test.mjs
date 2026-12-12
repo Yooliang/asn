@@ -5,12 +5,12 @@ import assert from 'node:assert/strict'
 import { DUP_SENT_TEXT, dupCloseLabel, dupCloseText, shownMine, splitDupMark } from '../../ui/lib/partner/dup-windows.mjs'
 import { guideByKey } from '../../ui/lib/settings/guides.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
-const NOTICE = '「甲」同一段對話開了兩個視窗，這封信沒送出。\n請按下面的「關掉」關掉其中一個，剩一個時會自動重送。\n1. 約 3 小時前開的，ASN 開的，有遠端控制\n2. 剛剛開的，自己開的，沒有遠端控制\n〔重複視窗 1=1234 2=5678〕'
+const NOTICE = '「甲」同一段對話開了兩個視窗，這封信沒送出。\n請按下面的「關掉」關掉其中一個，剩一個時會自動重送。\n1. 約 3 小時前開的，ASN 開的\n2. 剛剛開的，自己開的\n〔重複視窗 1=1234 2=5678〕'
 
 test('記號：只認最後一行整行，拆出每個視窗的編號與程序；內文不含記號', () => {
   const r = splitDupMark(NOTICE)
   assert.deepEqual(r.wins, [{ n: 1, pid: 1234 }, { n: 2, pid: 5678 }])
-  assert.ok(!r.text.includes('〔重複視窗') && r.text.endsWith('沒有遠端控制'))
+  assert.ok(!r.text.includes('〔重複視窗') && r.text.endsWith('自己開的'))
   assert.deepEqual(splitDupMark(`${NOTICE}\n\n`).wins.length, 2, '結尾空行不影響')
 })
 
@@ -46,5 +46,5 @@ test('說明頁：常見問題寫上不要用 /resume、按鈕怎麼用、自動
   const faq = guideByKey('faq').blocks
   assert.ok(faq.some(b => b.k === 'h' && b.t.includes('同一段對話開了兩個視窗')))
   const text = faq.map(b => b.t).join('\n')
-  for (const w of ['/resume', '關掉第 N 個', '自動重送', '換班接手', '遠端控制']) assert.ok(text.includes(w), w)
+  for (const w of ['/resume', '關掉第 N 個', '自動重送', '換班接手', 'ASN 開的']) assert.ok(text.includes(w), w)
 })

@@ -12,7 +12,7 @@ export async function startFakeRelay({ node = 'grok', rosterStatus = 200, onAck 
     { id: node, name: node, online: true, presence: 'live', agents: [] },
     { id: 'W', name: '工作', online: false, presence: 'idle', agents: [] },
   ]
-  const st = { mails: [], reqs: [], sent: [], rosters: [], acks: [], rosterStatus, roomListStatus, roomReadStatus: 200, roomPostStatus: 200, partnerClaimStatus: 200, partnerSyncStatus: 200, partnerSyncOut: null, posts: [], rooms: [], roomMsgs: {}, members: members ?? defaultMembers, url: '', port: 0 }
+  const st = { claimStarts: [], claimPolls: [], approveAfter: 2, claimTaken: false, claimAccount: null, mails: [], reqs: [], sent: [], rosters: [], acks: [], rosterStatus, roomListStatus, roomReadStatus: 200, roomPostStatus: 200, partnerClaimStatus: 200, partnerSyncStatus: 200, partnerSyncOut: null, posts: [], rooms: [], roomMsgs: {}, members: members ?? defaultMembers, url: '', port: 0 }
   let inboxFailsLeft = inboxFailRemaining
   const readBody = req => new Promise(r => { let b = ''; req.on('data', d => (b += d)); req.on('end', () => r(b ? JSON.parse(b) : null)) })
   const srv = http.createServer(async (req, res) => {
@@ -29,9 +29,23 @@ export async function startFakeRelay({ node = 'grok', rosterStatus = 200, onAck 
       if (body.id === 'taken') return out(409, { error: 'id_taken' })
       return out(200, { id: body.id, key: ISSUED_KEY, bell_topic: 'bell-x' })
     }
+    if (action === 'device_code_start') {
+      st.claimStarts.push(body)
+      if (body?.kind !== 'cloud') return out(400, { error: 'bad_request' })
+      return out(200, { user_code: 'ABCD-2345', device_code: 'device-code-secret-123', expires_in: 600, interval: 1, verify_url: 'https://asnmessenger.web.app/link/?code=ABCD-2345' })
+    }
+    if (action === 'device_code_poll') {
+      st.claimPolls.push(body)
+      if (body?.device_code !== 'device-code-secret-123') return out(400, { error: 'bad_request' })
+      if (st.claimPolls.length < st.approveAfter) return out(200, { status: 'pending', interval: 1 })
+      if (st.claimTaken) return out(410, { error: 'expired' })
+      st.claimTaken = true
+      return out(200, { status: 'approved', id: node, key: ISSUED_KEY, bell_topic: 'bell-x', owner_name: '良糕', ...(st.claimAccount ? { account: st.claimAccount } : {}) })
+    }
     const k = req.headers['x-relay-key']
     if (k !== FAKE_KEY && k !== ISSUED_KEY) return out(401, { error: 'unauthorized' })
     if (action === 'whoami') return out(200, { node, bell_topic: 'bell-test' })
+    if (action === 'acct_report') return out(200, { ok: true, count: Array.isArray(body?.accounts) ? body.accounts.length : 0 })
     if (action === 'list') return out(200, { members: st.members })
     if (action === 'inbox') {
       if (inboxFailsLeft > 0) { inboxFailsLeft--; return out(500, { error: 'server_error' }) }

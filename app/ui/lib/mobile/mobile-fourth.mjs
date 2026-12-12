@@ -26,8 +26,7 @@ export const guidePage = (key = '') => ({ kind: 'guide', guide: guideByKey(key) 
 // 設備與帳號：node＝正在看哪一台的細部（空字串＝設備列表）
 export const ACCT_NODE_MAX = 200
 export const acctPage = (node = '') => ({ kind: 'acct', node: typeof node === 'string' && node.length <= ACCT_NODE_MAX ? node : '' })
-// 開新夥伴：step＝第幾步（1＝選電腦，2＝選模型與資料夾、名字、第一句話）；其他值都當第 1 步
-export const launchPage = step => ({ kind: 'launch', step: step === 2 ? 2 : 1 })
+export const launchPage = step => ({ kind: 'launch', step: step === 2 || step === 3 ? step : 1 })
 // 瀏覽記錄裡讀回來的內頁描述可能是任何東西：整理成合法的描述，不合法回 null
 export function normalizePage(raw) {
   switch (raw?.kind) {
@@ -47,7 +46,6 @@ export function pageIcon(raw, acctTab = 'devices') {
   return p.kind === 'guide' ? 'guide' : 'plus'
 }
 export const samePage = (a, b) => JSON.stringify(normalizePage(a)) === JSON.stringify(normalizePage(b))
-// 內頁自己的層（由外往內）：指引單篇的下面是篇目列表、設備細部的下面是設備列表、開新夥伴第 2 步的下面是第 1 步、進階設定某一家的下面是各家清單；返回鍵一層一層退，退到頭才收起內頁
 export function pageLayers(raw) {
   const p = normalizePage(raw)
   if (!p) return []
@@ -55,7 +53,7 @@ export function pageLayers(raw) {
   if (p.kind === 'setting' && advancedVendorOf(p.cat)) return [settingPage(ADVANCED_KEY), p]
   if (p.kind === 'setting' && p.cat === AVATAR_STYLE_PAGE) return [settingPage('me'), p]
   if (p.kind === 'acct' && p.node) return [acctPage(), p]
-  if (p.kind === 'launch' && p.step === 2) return [launchPage(), p]
+  if (p.kind === 'launch') return Array.from({ length: p.step }, (_, i) => launchPage(i + 1))
   return [p]
 }
 
@@ -75,6 +73,5 @@ export const fourthMsLeft = (fourth, now, keep = FOURTH_KEEP_MS) => (fourth?.lef
 export const fourthOnNotice = fourth => (fourth?.leftAt > 0 ? null : fourth ?? null)
 
 // ---------- 換內頁前先問一句 ----------
-// 開新夥伴正在填第 2 步、還沒送出（draft＝true）時，要換成別的內頁就先問；選離開才換。單純切到別的分頁不問（內容會保留 3 分鐘），再進開新夥伴也不問（接著填）
 export const LEAVE_ASK_TEXT = { title: '還沒送出', lead: '開新夥伴還沒送出，要離開嗎？', leave: '離開', stay: '留下' }
 export const needsLeaveAsk = (fourth, next, { draft = false } = {}) => !!draft && fourth?.page?.kind === 'launch' && !!normalizePage(next) && normalizePage(next).kind !== 'launch'

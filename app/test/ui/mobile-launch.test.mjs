@@ -49,7 +49,7 @@ test('送出前檢查：不能開的電腦、缺欄位、名字格式、第一�
   assert.equal(launchFormError({ ...ok, node: 'W' }, launchEligibility('W', ctx)), REASON.offline, '不在線不送出')
   assert.equal(launchFormError({ ...ok, node: 'C' }, launchEligibility('C', ctx)), REASON.closed, '未開放不送出')
   assert.equal(launchFormError(ok, launchEligibility('H', { ...ctx, signedIn: false })), REASON.needLogin, '沒登入不送出')
-  assert.match(launchFormError({ ...ok, node: '' }, elig), /選一台電腦/)
+  assert.match(launchFormError({ ...ok, node: '' }, elig), /選一台設備/)
   assert.match(launchFormError({ ...ok, profile: '' }, elig), /模型/)
   assert.match(launchFormError({ ...ok, cwd: '' }, elig), /資料夾/)
   for (const good of ['x'.repeat(60), '長'.repeat(60)]) assert.equal(launchFormError({ ...ok, name: good }, elig), '', `剛好 60 字通過：${good}`)

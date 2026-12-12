@@ -417,34 +417,6 @@ pub async fn auth_account_name_set(auth: State<'_, AuthState>, name: String) -> 
     Ok(v.get("name").and_then(Value::as_str).map(String::from).unwrap_or(name))
 }
 
-/// 「AI 之間互相叫醒的上限」：0～200 的整數（0＝AI 不能互相叫醒）；與後台 asn_account_settings 的規則一致
-pub fn clean_ai_wake_limit(n: i64) -> Result<i64, String> {
-    if (0..=200).contains(&n) {
-        Ok(n)
-    } else {
-        Err("上限要在 0 到 200 之間".into())
-    }
-}
-
-/// 讀帳號設定裡 AI 互相叫醒的上限（後台 account_settings 動作，要本人登入憑證）；沒設過是 20
-#[tauri::command]
-pub async fn auth_ai_wake_limit_get(auth: State<'_, AuthState>) -> Result<i64, String> {
-    let c = ctx()?;
-    let token = auth.access_token(&c.client, &c.auth_base, &c.anon).await?;
-    let v = call(&c.client, &c.relay_url, &token, "account_settings", None, json!({})).await?;
-    Ok(v.get("ai_wake_limit").and_then(Value::as_i64).unwrap_or(20))
-}
-
-/// 改帳號設定裡 AI 互相叫醒的上限：回存好的值
-#[tauri::command]
-pub async fn auth_ai_wake_limit_set(auth: State<'_, AuthState>, limit: i64) -> Result<i64, String> {
-    let limit = clean_ai_wake_limit(limit)?;
-    let c = ctx()?;
-    let token = auth.access_token(&c.client, &c.auth_base, &c.anon).await?;
-    let v = call(&c.client, &c.relay_url, &token, "account_settings", None, json!({ "ai_wake_limit": limit })).await?;
-    Ok(v.get("ai_wake_limit").and_then(Value::as_i64).unwrap_or(limit))
-}
-
 /// 帳號設定回應裡的「換帳號後自動選繼續」（#2725）。沒帶回這一項＝後台還不認得：不猜它的值，回錯
 pub fn other_account_auto_of(v: &Value) -> Result<bool, String> {
     v.get("other_account_auto").and_then(Value::as_bool).ok_or_else(|| "這項設定暫時讀不到，請稍後再試".to_string())

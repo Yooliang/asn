@@ -162,16 +162,25 @@ const runScope = (event, files, fail = false) => {
   const got = Object.fromEntries(fs.readFileSync(out, 'utf8').split('\n').filter(Boolean).map(l => l.split('=')))
   return { got, extra: fs.readdirSync(dir).filter(f => f !== 'out' && f !== 'sum') }
 }
-const ALL = { windows: 'true', android: 'true', smoke: 'true' }
-const NONE = { windows: 'false', android: 'false', smoke: 'false' }
+const ALL = { windows: 'true', android: 'true', smoke: 'true', sql: 'true' }
+const NONE = { windows: 'false', android: 'false', smoke: 'false', sql: 'true' }
 const SCOPE_TABLE = [
   ['push main', 'push', ['docs/x.md'], ALL],
   ['gh 失敗', 'pull_request', ['app/ui/x.mjs'], ALL, true],
   ['沒有檔名', 'pull_request', [], ALL],
   ['只改 docs', 'pull_request', ['docs/開發紀律.md'], NONE],
-  ['只改 Rust', 'pull_request', ['app/src-tauri/src/x.rs'], { ...NONE, windows: 'true' }],
-  ['只改手機專案', 'pull_request', ['app/src-tauri/gen/android/app/x.kt'], { ...NONE, android: 'true' }],
-  ['Cargo 設定', 'pull_request', ['app/src-tauri/Cargo.lock'], { ...NONE, windows: 'true', android: 'true' }],
+  ['只改 Rust', 'pull_request', ['app/src-tauri/src/x.rs'], { ...NONE, windows: 'true', sql: 'false' }],
+  ['只改手機專案', 'pull_request', ['app/src-tauri/gen/android/app/x.kt'], { ...NONE, android: 'true', sql: 'false' }],
+  ['Cargo 設定', 'pull_request', ['app/src-tauri/Cargo.lock'], { ...NONE, windows: 'true', android: 'true', sql: 'false' }],
+  ['只改 Rust 的其他資料夾與測試檔：sql 不跑', 'pull_request', ['app/src-tauri/src/bridge/core.rs', 'app/src-tauri/tests/fixtures/term-screens/a.txt', 'app/src-tauri/src/inbox_mode/partner_tests.rs'], { ...NONE, windows: 'true', sql: 'false' }],
+  ['Rust 加後台檔：sql 照跑', 'pull_request', ['app/src-tauri/src/x.rs', 'supabase/migrations/1.sql'], { ...NONE, windows: 'true', sql: 'true' }],
+  ['Rust 加文件：sql 照跑（只有純 Rust 才略過）', 'pull_request', ['app/src-tauri/src/x.rs', 'docs/a.md'], { ...NONE, windows: 'true', sql: 'true' }],
+  ['SQL 測試讀 link.rs', 'pull_request', ['app/src-tauri/src/secret_remote/link.rs'], { ...NONE, windows: 'true', sql: 'true' }],
+  ['SQL 測試讀 device_login.rs', 'pull_request', ['app/src-tauri/src/agent_setup/device_login.rs'], { ...NONE, windows: 'true', sql: 'true' }],
+  ['SQL 測試讀 claude_login.rs', 'pull_request', ['app/src-tauri/src/agent_setup/claude_login.rs'], { ...NONE, windows: 'true', sql: 'true' }],
+  ['SQL 測試讀 device_relay.rs', 'pull_request', ['app/src-tauri/src/device/device_relay.rs'], { ...NONE, windows: 'true', sql: 'true' }],
+  ['SQL 測試讀 inbox_mode.rs', 'pull_request', ['app/src-tauri/src/inbox_mode.rs'], { ...NONE, windows: 'true', sql: 'true' }],
+  ['同名不同路徑不誤判', 'pull_request', ['app/src-tauri/src/bridge/link.rs', 'app/src-tauri/src/x/inbox_mode.rs'], { ...NONE, windows: 'true', sql: 'false' }],
   ['只改畫面', 'pull_request', ['app/ui/pages/x.mjs'], { ...NONE, smoke: 'true' }],
   ['只改冒煙測試資料', 'pull_request', ['app/test/smoke/x.mjs'], { ...NONE, smoke: 'true' }],
   ['只改截圖工具', 'pull_request', ['relay/asn/scripts/smoke-ui.mjs'], { ...NONE, smoke: 'true' }],
@@ -195,6 +204,43 @@ test('scope：「檔名清單 → windows／android／smoke」的表（假 gh �
     assert.deepEqual(got, want, label)
     assert.deepEqual(extra, [], `${label}：檔名被當成命令執行了（多出檔案 ${extra.join('、')}）`)
   }
+})
+
+const JQ = ['/usr/bin/jq', '/usr/local/bin/jq', '/opt/homebrew/bin/jq', 'C:/Program Files/Git/usr/bin/jq.exe'].find(p => fs.existsSync(p))
+test('#2834 scope 列檔的 jq 表達式：用真的 jq 跑含改名的 PR 檔案清單，新舊檔名都列出、沒改名的不多出空行', { skip: JQ ? false : '找不到 jq' }, () => {
+  const expr = (scopeRun().match(/--jq '([^']+)'/) || [])[1]
+  assert.ok(expr, 'scope 的 gh api 要帶 --jq 表達式')
+  const page = [{ filename: 'docs/moved.md', previous_filename: 'app/ui/pages/old.mjs', status: 'renamed' }, { filename: 'app/test/ui/x.test.mjs', status: 'modified' }, { filename: 'docs/新.md', previous_filename: null, status: 'added' }]
+  const r = spawnSync(JQ, ['-r', expr], { input: JSON.stringify(page), encoding: 'utf8' })
+  assert.equal(r.status, 0, `jq 結束碼 ${r.status}：${r.stderr}`)
+  assert.deepEqual(r.stdout.split('\n').filter(l => l !== ''), ['docs/moved.md', 'app/ui/pages/old.mjs', 'app/test/ui/x.test.mjs', 'docs/新.md'])
+  assert.doesNotMatch(r.stdout, /^null$/m, '沒有舊檔名的不能印出 null')
+})
+
+const SQL_SELECT = /_sql|login_domains/
+const sqlTestFiles = () => fs.readdirSync(new URL('supabase/test/', root)).filter(f => f.endsWith('.test.mjs') && SQL_SELECT.test(f.toLowerCase())).map(f => `supabase/test/${f}`)
+const codeOnly = src => src.split('\n').filter(l => !/^\s*(\/\/|\*|\/\*)/.test(l)).map(l => l.replace(/\s\/\/.*$/, '')).join('\n')
+const SQL_READS_RUST = ['app/src-tauri/src/agent_setup/claude_login.rs', 'app/src-tauri/src/agent_setup/device_login.rs', 'app/src-tauri/src/device/device_relay.rs', 'app/src-tauri/src/inbox_mode.rs', 'app/src-tauri/src/secret_remote/link.rs']
+
+test('#3437 sql-tests 讀的 Rust 檔：掃描 SQL 測試與它匯入的程式碼，讀 src-tauri 的只有登記的五個檔（新增讀取會紅）', () => {
+  const entries = sqlTestFiles()
+  assert.ok(entries.length > 150, `掃描範圍失效：只有 ${entries.length} 支`)
+  const seen = new Set(entries)
+  const walkImports = file => {
+    for (const spec of importSpecs(read(file)).filter(x => x.startsWith('.'))) {
+      const target = path.posix.join(path.posix.dirname(file), spec)
+      if (!seen.has(target) && /\.(m?js|ts)$/.test(target) && fs.existsSync(new URL(target, root))) { seen.add(target); walkImports(target) }
+    }
+  }
+  entries.forEach(walkImports)
+  const readers = [...seen].filter(f => /src-tauri/.test(codeOnly(read(f))))
+  assert.deepEqual(readers.sort(), ['supabase/test/login_domains_consistency.test.mjs', 'supabase/test/roster_drop_bad_entry_sql.test.mjs'], '讀 Rust 檔的 SQL 測試變了：要同步 asn-linux-build.yml scope 的 sql 樣式與 SQL_READS_RUST')
+  const named = new Set()
+  for (const f of ['supabase/test/login_domains_consistency.test.mjs', 'supabase/test/roster_drop_bad_entry_sql.test.mjs']) {
+    for (const m of codeOnly(read(f)).matchAll(/['"`]((?:\.\.\/\.\.\/)?(?:app\/src-tauri\/src\/)?[\w/]+\.rs)['"`]/g)) named.add(`app/src-tauri/src/${m[1].replace(/^(\.\.\/\.\.\/)?(app\/src-tauri\/src\/)?/, '')}`)
+  }
+  assert.deepEqual([...named].sort(), SQL_READS_RUST, 'SQL 測試讀的 Rust 檔清單與登記不符')
+  for (const f of SQL_READS_RUST) assert.ok(fs.existsSync(new URL(f, root)), `${f}：檔案不存在`)
 })
 
 const shotsRun = () => stepsOf(loadWorkflow(read('.github/workflows/asn-ui-shots.yml'), 'asn-ui-shots.yml').wf.jobs.changes).find(s => s.id === 'diff').run

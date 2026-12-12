@@ -19,7 +19,6 @@ export default {
     { op: 'notMatch', pat: /(taskkill|nsExec|KillProcess)/i, why: '安裝掛鉤：WEZTERM_FILES 每個檔更新前都改名（清單一致）；.old 刪不掉就輪替到 .old1～.old9；裝完與解除安裝清 .old*', from: 'wezterm-bundle.test.mjs:156', msg: '掛鉤不殺任何程序', lf: true },
   ],
   'app/src-tauri/src/accounts/account.rs': [
-    { op: 'match', pat: /pub async fn auth_ai_wake_limit_get/, why: '電腦版、手機版設定頁與外殼指令都接上同一個設定', from: 'ai-wake-limit.test.mjs:35', lf: true },
     { op: 'match', pat: /"account_settings"/, why: '電腦版、手機版設定頁與外殼指令都接上同一個設定', from: 'ai-wake-limit.test.mjs:35', lf: true },
     { op: 'match', pat: /owner_name: owner_name_of\(&v\)/, why: '名字兩層、頭像圓角方形：我的名字（帳號層、唯讀）與這台設備的名稱分開；對話與「我」頂端用帳號名；.m-pic 不是圓形', from: 'android.test.mjs:363', msg: '帳號名字來自 account_bootstrap 的 tenant.owner_name', lf: true },
     { op: 'match', pat: /handle: AppHandle, stop: Option<bool>\) -> Result<\(\), String> \{/, why: '接線守門：登入畫面只在這台有金鑰時講收發信照常；提醒條與按鈕接上；登出預設不停收發', from: 'login-notice.test.mjs:56', lf: true },

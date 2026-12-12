@@ -68,7 +68,7 @@ Deno.test("approve：帶登入憑證的使用者 id、短碼雜湊、代號與�
   const { deps } = mk({ rpc: async (fn, args) => { log.push([fn, args]); return { data: { id: "t1-box", name: "盒子" }, error: null }; } });
   const auth = "Bearer good-token-good-token-good";
   const r = await handleDeviceCodeAction(deps, "device_code_approve", { ip: "i", authHeader: auth, body: { user_code: "abcd 2345", node_id: "t1-box", name: "盒子" } });
-  assertEquals([r.status, r.body], [200, { ok: true, id: "t1-box", name: "盒子" }]);
+  assertEquals([r.status, r.body], [200, { ok: true, id: "t1-box", name: "盒子", kind: "host" }]);
   assertEquals(log[0][0], "asn_device_code_approve");
   assertEquals(log[0][1].p_user, "11111111-1111-1111-1111-111111111111");
   assertEquals(log[0][1].p_user_hash, "H(dc-user:ABCD-2345)");
@@ -80,13 +80,13 @@ Deno.test("approve：帶登入憑證的使用者 id、短碼雜湊、代號與�
     const e = await handleDeviceCodeAction(d, "device_code_approve", { ip: "i", authHeader: auth, body: { user_code: "ABCD-2345", name: "x" } });
     assertEquals([code, e.status, e.body.error], [code, status, code]);
   }
-  // 不指定代號時 p_node_id 為 null；名字缺＝400
   const log2: Array<[string, Record<string, unknown>]> = [];
   const { deps: d2 } = mk({ rpc: async (fn, a) => { log2.push([fn, a]); return { data: { id: "n1", name: "x" }, error: null }; } });
   await handleDeviceCodeAction(d2, "device_code_approve", { ip: "i", authHeader: auth, body: { user_code: "ABCD-2345", name: "x" } });
   assertEquals(log2[0][1].p_node_id, null);
-  const bad = await handleDeviceCodeAction(d2, "device_code_approve", { ip: "i", authHeader: auth, body: { user_code: "ABCD-2345" } });
-  assertEquals(bad.status, 400);
+  const noName = await handleDeviceCodeAction(d2, "device_code_approve", { ip: "i", authHeader: auth, body: { user_code: "ABCD-2345" } });
+  assertEquals(noName.status, 200);
+  assertEquals(log2.length, 2, "沒給名字也送去資料庫，由資料庫沿用代理自報的名字");
 });
 
 Deno.test("poll：等待、核准後回金鑰（只此一次）、到期、無此碼；金鑰雜湊才送資料庫", async () => {
@@ -101,7 +101,7 @@ Deno.test("poll：等待、核准後回金鑰（只此一次）、到期、無�
   assertEquals([p.status, p.body.status], [200, "pending"]);
   const a = await call();
   assertEquals(a.status, 200);
-  assertEquals(a.body, { status: "approved", id: "t1-box", key: "SECRETKEY", bell_topic: "bell-x" });
+  assertEquals(a.body, { status: "approved", id: "t1-box", key: "SECRETKEY", bell_topic: "bell-x", owner_name: null });
   assertEquals(log[1][1].p_key_hash, "H(SECRETKEY)");
   assertEquals(log[1][1].p_device_hash, "H(dc-device:DEVICECODE)");
   const e = await call();
