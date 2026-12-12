@@ -73,7 +73,7 @@ export const isCloudAgentNode = m => m?.kind === 'cloud' || m?.machine === CLOUD
 export const withoutCloudNode = ({ cloudNode, ...rest } = {}) => rest
 // 「通知」對話與已併進它的舊「○○收發室」列也不在一般名單裡（通知對話另外固定排在最上面）
 export const withoutAsn = friends => (Array.isArray(friends) ? friends : []).filter(f => !isAsnWindow(f) && !isNoticeFriend(f) && !isMergedAway(f))
-// 寄給 ASN 程式本身的信不期待回信（它不是 AI）：寄信一律 expects_reply＝false，畫面也不顯示「等對方回信」與「未回」提示。
+// 寄給 ASN 程式本身的信不期待回信（它不是 AI）：寄信一律 expects_reply＝false，畫面也不顯示「等對方回信」提示。
 export const expectsReplyTo = f => !isAsnWindow(f)
 export const showsWaiting = f => Boolean(f?.waiting) && !isAsnWindow(f)
 

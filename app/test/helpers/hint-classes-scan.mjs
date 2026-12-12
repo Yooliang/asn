@@ -2,6 +2,7 @@
 // 找出「名稱像提示」或「掛在 role=status／alert／note 元素上」的 class。規範見 docs/畫面規範.md〈四之一、訊息與提示的位置〉。
 import fs from 'node:fs'
 import path from 'node:path'
+import { stripHtmlComments, stripSlashComments } from './name-key-strip.mjs'
 
 // 名稱以 - 分隔的片段裡有這幾個字，就算提示類
 export const HINT_RE = /(?:^|-)(note|hint|err|error|warn|warning|why|tip|notice|banner|toast)s?(?:$|-)/
@@ -22,36 +23,7 @@ const HINT_ROLE = /\brole\s*=\s*["'](?:status|alert|note)["']|:role\s*=\s*(?:"[^
 // 下面每個函式回傳 [{ n: class 名稱, pos: 在原文裡的位置 }]。位置用來去重：同一處被好幾關抓到只算一次，
 // 所以「用處數」＝class 真的出現在 class 位置的次數（註解、一般字串、一般字眼都不算）
 const blank = s => ' '.repeat(s.length)   // 同長度換成空白，位置不位移
-
-const blankHtmlComments = text => text.replace(/<!--[\s\S]*?-->/g, m => m.replace(/[^\n]/g, ' '))
-const blankJsComments = text => {
-  let out = ''
-  let i = 0
-  while (i < text.length) {
-    const c = text[i]
-    const two = text.slice(i, i + 2)
-    if (two === '//') {
-      const end = text.indexOf('\n', i)
-      const stop = end < 0 ? text.length : end
-      out += blank(text.slice(i, stop)); i = stop
-    } else if (two === '/*') {
-      const end = text.indexOf('*/', i + 2)
-      const stop = end < 0 ? text.length : end + 2
-      out += text.slice(i, stop).replace(/[^\n]/g, ' '); i = stop
-    } else if (c === '"' || c === "'" || c === '`') {
-      let j = i + 1
-      while (j < text.length && text[j] !== c && (c === '`' || text[j] !== '\n')) j += text[j] === '\\' ? 2 : 1
-      const stop = Math.min(j + 1, text.length)
-      out += text.slice(i, stop); i = stop
-    } else { out += c; i++ }
-  }
-  return out
-}
-const blankComments = (text, ext) => {
-  const html = blankHtmlComments(text)
-  if (ext === '.js' || ext === '.mjs') return blankJsComments(html)
-  return html.replace(/(<script\b[^>]*>)([\s\S]*?)(<\/script>)/gi, (_, a, b, c) => a + blankJsComments(b) + c)
-}
+const blankComments = (text, ext) => (ext === '.js' || ext === '.mjs' ? stripSlashComments(text, { htmlInStrings: true }) : stripHtmlComments(text))
 const words = (s, off = 0) => [...s.matchAll(/\S+/g)].filter(m => TOKEN.test(m[0])).map(m => ({ n: m[0], pos: off + m.index }))
 // :class 的運算式：取引號字串（拆空白）與物件寫法的鍵
 const exprTokens = (e, off = 0) => {

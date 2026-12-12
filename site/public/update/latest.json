@@ -1,11 +1,15 @@
 {
-  "version": "0.3.19",
-  "notes": "- 改善：設備詳情多一個「授權」分頁，分廠牌列出那台電腦的帳號和狀態\n- 改善：帳號卡的電子信箱固定一行，太長時用省略號收起來\n- 改善：沒有視窗的 Linux 電腦也會回報 Claude 額度，帳號頁看得到\n- 修正：手機設備頁每次進去都重新讀各台設定，平台圖示不再停在舊的\n- 修正：手機查各台設定時，只採用最後一次查詢的結果，前一次的結果晚到也不會蓋掉\n- 修正：Linux 電腦登入 AI 工具結束時，連同它開出來的程式一起收乾淨",
-  "pub_date": "2026-12-11T18:21:31.035Z",
+  "version": "0.3.20",
+  "notes": "- 改善：電腦視窗拉窄時，設備詳情跟手機同一頁，看得到那台的 ASN 版本和上面的夥伴\n- 修正：設備頁裡有登入帳號的雲端代理，也標成「雲端」，不再當成電腦\n- 修正：Muse 的圖示不再有白底\n- 修正：手機拍照時自己按取消，不再跳紅字；相機打不開時才提醒一次",
+  "pub_date": "2026-12-12T01:39:03.235Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0Nybi9GQ3dkWDdJV09jWWcxRVRkTGJ4SmtEL05RUk9zZkMzUzFHSDYrVFFMa3pKZ2x2RHJUQ2dsK3czYzVBZnlnU2hGdk9SYU10cXdwWjd5b2xGM0lTZXc4PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MDEzMjkwCWZpbGU6QVNOXzAuMy4xOV94NjQtc2V0dXAuZXhlCnhIVUdGTVRMRFY3eGZ0bUoveElvR3o2NHJHQ2JnVWJhVFdMU21wakJldFZ3V1ZCRVRUZWh0ZVVzUnk4R0ZkTnBBZlJRZTU2KzVXamZLbGlTRGZiZkJRPT0K",
-      "url": "https://asnmessenger.web.app/update/ASN_0.3.19_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybjZKcUNmc2R3RW9lVFhsOXdWRVVCWGViZWM3Wjc2TVlmWXlwTTNibG9ScElyVWVlclNWVWZKL2wvNG5CSDlTdG1iR1U0RzhuWEh5SkIxQ2FYTEkvWmdBPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MDM5NTQyCWZpbGU6QVNOXzAuMy4yMF94NjQtc2V0dXAuZXhlCi9WQ1l0NUxYcEY3aWNhS3B3U0RpMkI2ZWZuYVdXdnpWbWtsdk5CdlgxVGovUHZOSXgyVThydmhuTWxseU44R3NyaG9Hb2liOXlqRzFTR21RdjVYM0NRPT0K",
+      "url": "https://asnmessenger.web.app/update/ASN_0.3.20_x64-setup.exe"
+    },
+    "linux-x86_64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0Nybno0Y2w3RytYUzhGa1Q1aEZYdzIrWmU3WW12RXpxYmtPYnVCd1RVbGVyUGY0ZFVSTVRKUnh6M1pXUVp0OWhNUmU5UUZBQjA4S01NK0NPVTJHK2ZsNUFrPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MDQwMjc0CWZpbGU6QVNOXzAuMy4yMF9hbWQ2NC5BcHBJbWFnZQoxdXZpeXVtbXVrdjdmRlBMWVZKeGNSK0xuVFVHQ0EyZ3AyUHBuTGZoaTMxVStOUlcvV0hacHZwUVBNQXJJWXUrOXpGNGJBNU56cC80RUN3ZVJWejBCZz09Cg==",
+      "url": "https://asnmessenger.web.app/update/ASN_0.3.20_amd64.AppImage"
     }
   }
 }

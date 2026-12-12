@@ -79,7 +79,7 @@ async function runShot(cdp, sc, base, { wantCjk = false } = {}) {
     const { evalCheck, check: mounted } = await loadScenarioPage(S, sc, { base, source: shotScenarioSource(sc), timeoutMs: opts.timeoutMs })
     let check = mounted
     if (check.ok) { await sleep(1000); check = await evalCheck() }
-    const res = { problems: [], png: null, lines: null, cjk: null, notes: [] }
+    const res = { problems: [], png: null, lines: null, cjk: null, notes: [], probeWhy: '' }
     if (!check.ok) { res.problems.push(`沒有掛上：${check.why}`); return res }
     let probeWhy = ''
     if (sc.probe) {
@@ -89,7 +89,7 @@ async function runShot(cdp, sc, base, { wantCjk = false } = {}) {
       probeWhy = await widenProbe(S, sc)
       await sleep(300)
     }
-    if (probeWhy) res.notes.push(`${probeKind(sc.probe)}：${probeWhy}`)
+    if (probeWhy) res.probeWhy = `${probeKind(sc.probe)}：${probeWhy}`
     if (probeWhy && sc.probe?.setPage) res.problems.push(`設定頁沒有畫出來（${probeWhy}）`)   // 基準與新版同樣畫不出來也不能算「一致」（R9 假綠）
     const settled = await pagerSettleResult(S)
     if (!settled.ok) res.notes.push(`截圖前：${settled.thrown ? settled.thrown.message : (settled.why || '等滑頁停下來時沒有回結果')}`)
@@ -172,6 +172,8 @@ async function shootAll(cdp, bases) {
       const b = await runShot(cdp, sc, bases[1])
       save('base', sc.name, a); save('new', sc.name, b)
       if (a.cjk) cjk = a.cjk
+      if (a.probeWhy) row.baseProbe = a.probeWhy
+      if (b.probeWhy) row.newProbe = b.probeWhy
       const errs = [...a.problems.map(p => `基準 ${p}`), ...b.problems.map(p => `新版 ${p}`)]
       if (errs.length) row.error = errs.join('；')
       else {

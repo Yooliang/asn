@@ -1,8 +1,9 @@
 // 設備顯示名：前台一律用該設備 ASN 設的名字（nodes.name），沒有就「未命名設備」，不顯示節點代號。
-// 收發室「沒有收到回覆」提醒信：不是對話訊息，改在自己寄出的那則標「未回」資料欄位。
+// 舊版收發室「沒有收到回覆」提醒信：已沒有寄件端，畫面不再用內文句型認它，照一般系統通知顯示在「通知」對話（#2812）。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { UNNAMED_DEVICE, noReplyNoticeOf } from '../../ui/lib/chat/text.mjs'
+import { UNNAMED_DEVICE } from '../../ui/lib/chat/text.mjs'
+import { NOTICE_ID } from '../../ui/lib/notice/notice.mjs'
 import { buildFriends, groupByDevice } from '../../ui/lib/roster/roster.mjs'
 import { deviceTabs } from '../../ui/lib/roster/tabs.mjs'
 import { groupItems, pageTabs } from '../../ui/lib/roster/dims.mjs'
@@ -46,17 +47,6 @@ test('本機分組與頁籤用自己的視窗名；離線的舊好友（存檔�
   assert.equal(deviceTabs(f, { selfNode: 'S', selfName: '我的視窗' }).all.find(t => t.key === 'H').label, '家用機')
 })
 
-test('noReplyNoticeOf：只認收發室寄的、[收發室] 開頭、含「沒有經收發室收到」的提醒', () => {
-  const m = (body, from_agent = 'W-收發室') => ({ from_agent, body })
-  assert.deepEqual(noReplyNoticeOf(m('[收發室] W-政策 先前一直在忙，等了約 12 分鐘仍沒有經收發室收到回覆（對方若已另外回信可忽略）。')), { mins: 12 })
-  assert.deepEqual(noReplyNoticeOf(m('[收發室] 10 分鐘內沒有經收發室收到 W-政策 的回覆（對方若已另外回信可忽略）。')), { mins: 10 })
-  assert.deepEqual(noReplyNoticeOf(m('[收發室] 對方視窗「W-政策」已關閉，沒有經收發室收到回覆')), { mins: 0 })
-  assert.equal(noReplyNoticeOf(m('[收發室] 轉交給 W-政策 失敗：原因不明')), null)
-  assert.equal(noReplyNoticeOf(m('等了約 12 分鐘仍沒有經收發室收到回覆')), null)
-  assert.equal(noReplyNoticeOf(m('[收發室] 等了約 3 分鐘仍沒有經收發室收到回覆', 'W-政策')), null)
-  assert.equal(noReplyNoticeOf(null), null)
-})
-
 const NAME = 'T-ASN'
 const members = [
   { id: 'T', agents: [{ name: NAME, status: 'idle' }] },
@@ -72,33 +62,28 @@ async function setup() {
 }
 const NOTICE = '[收發室] W-政策 先前一直在忙，等了約 12 分鐘仍沒有經收發室收到回覆（對方若已另外回信可忽略）。'
 
-test('端到端：提醒信不進對話、不提示、不算未讀，只在對應的自己那則標未回分鐘數；已 ack', async () => {
-  const { relay, core, notes } = await setup()
+test('端到端：舊句型的提醒信（沒有信件類別、寄件名是收發室）照一般系統通知進「通知」對話，不被丟掉，自己寄出的那則不標未回', async t => {
+  const { relay, core } = await setup()
+  t.after(async () => { await core.stop(); await relay.close() })
   assert.equal((await core.send(WF, '請幫我查')).ok, true)
-  const sentId = U(901)
-  relay.mail(1, { from_node: 'W', from_agent: 'W-收發室', body: NOTICE, reply_to: sentId })
+  relay.mail(1, { from_node: 'W', from_agent: 'W-收發室', body: NOTICE, reply_to: U(901) })
   await core.pull('test')
-  const log = core.logOf(WF)
-  assert.equal(log.length, 1, '提醒信不進對話')
-  assert.equal(log[0].k, 'me')
-  assert.equal(log[0].unanswered, 12)
-  assert.equal(notes.length, 0)
-  assert.equal(core.snapshot().friends.find(f => f.id === WF).unread, 0)
+  assert.deepEqual(core.logOf(WF).map(m => [m.k, m.unanswered]), [['me', undefined]])
+  assert.deepEqual(core.logOf(NOTICE_ID).map(m => [m.k, m.text]), [['them', NOTICE]])
   assert.ok(!core.snapshot().friends.some(f => f.agent === 'W-收發室'), '收發室不變成好友')
   assert.equal(relay.mails[0].acked, true)
-  await core.stop(); await relay.close()
 })
 
-test('端到端：找不到對應那則（reply_to 對不上或沒有）就直接丟掉，仍然不進對話、不提示', async () => {
-  const { relay, core, notes } = await setup()
+test('端到端：舊句型提醒信對不到自己寄出的那則（reply_to 對不上或沒有）一樣顯示在「通知」對話，沒有信被吞掉', async t => {
+  const { relay, core } = await setup()
+  t.after(async () => { await core.stop(); await relay.close() })
   await core.send(WF, '請幫我查')
   relay.mail(1, { from_node: 'W', from_agent: 'W-收發室', body: NOTICE, reply_to: U(555) })
   relay.mail(2, { from_node: 'W', from_agent: 'W-收發室', body: NOTICE, reply_to: null })
   await core.pull('test')
   assert.deepEqual(core.logOf(WF).map(m => [m.k, m.unanswered]), [['me', undefined]])
-  assert.equal(notes.length, 0)
+  assert.deepEqual(core.logOf(NOTICE_ID).map(m => m.k), ['them', 'them'])
   assert.equal(relay.mails.every(m => m.acked), true)
-  await core.stop(); await relay.close()
 })
 
 test('端到端：同一個視窗的正常回信照舊進對話與提示', async () => {

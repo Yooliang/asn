@@ -36,6 +36,9 @@ pub fn is_compliant(name: &str) -> bool {
     crate::launch::config::valid_partner_name(name)
 }
 
+mod compliant;
+pub use compliant::to_compliant;
+
 /// 名單顯示、各表與寄信用的名字，要不要改用 [`effective`] 給的名字（#2498 最後一張小 PR 才打開；現在一律照原名）。
 /// 關著時 ASN 用的名字就是視窗現名，行為與以前相同
 pub const fn display_effective() -> bool {

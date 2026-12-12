@@ -18,7 +18,7 @@ import { contextAlertText, createContextWatch } from '../account/context-usage.m
 import { announcesLogin } from '../partner/partner-status.mjs'
 import { routeMail, stubFriend } from '../partner/routing.mjs'
 import { NOTICE_ID, isLegacyNoticeFriend, isMergedAway, isNoticeFriend, isNoticeKind, isSystemNotice, noticeFriend } from '../notice/notice.mjs'
-import { hasNudge, hueOf, initial, noReplyNoticeOf, plain, stripNudge, stripReplyHead, unwrapShell } from '../chat/text.mjs'
+import { hasNudge, hueOf, initial, plain, stripNudge, stripReplyHead, unwrapShell } from '../chat/text.mjs'
 import { friendlySendError } from '../partner/display-only.mjs'
 import { BAR_RECORD_MAX_CHARS, barRecordEntry } from '../status/bar-status.mjs'
 import { takeChatNote } from '../chat/chat-note.mjs'
@@ -384,7 +384,7 @@ export class AsnCore {
           try {
             if (!this.seen.has(m.id)) {
               this.seen.add(m.id)
-              if (!this.#noReplyNotice(m) && !takeChatNote(m, { friends: this.friends, logOf: id => this.#log(id), changed: id => { this.#scheduleSave(); this.emit('log', id) }, log: s => this.log(s), now: () => this.now() })) {
+              if (!takeChatNote(m, { friends: this.friends, logOf: id => this.#log(id), changed: id => { this.#scheduleSave(); this.emit('log', id) }, log: s => this.log(s), now: () => this.now() })) {
                 const q = quiet && backlog(m)
                 const f = await this.#incoming(m, { quiet: q })
                 if (q && f) { quietN++; quietLast = f }
@@ -422,24 +422,6 @@ export class AsnCore {
     } catch (e) { this.log(`pull failed (${why}): ${e.message}`); this.#setConn('off', connReason(e)) }
     finally { this.pulling = false }
     void this.refreshSentStatus(why)
-  }
-
-  // 收發室的「等了 N 分鐘仍沒收到回覆」提醒信不是對話：不進對話、不提示、不算未讀。
-  // 有 reply_to 對得到我們自己寄出的那則（log 裡 me 訊息存了寄出時的信件 id）就在那則標 unanswered＝等待分鐘數（資料欄位，畫面只顯示小字）；對不到就丟掉。回傳 true＝已處理（呼叫端不再當一般信）
-  #noReplyNotice(m) {
-    const n = noReplyNoticeOf(m)
-    if (!n) return false
-    if (m.reply_to) {
-      for (const [fid, lg] of this.logs) {
-        const mine = lg.find(x => x.k === 'me' && x.id === m.reply_to)
-        if (!mine) continue
-        mine.unanswered = n.mins
-        this.#scheduleSave()
-        this.emit('log', fid)
-        break
-      }
-    }
-    return true
   }
 
   // quiet：照常記進對話、算未讀，只是不跳提示（代收舊信一次很多時由 pull 合成一則）。回這封信落在哪位夥伴

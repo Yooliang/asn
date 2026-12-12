@@ -96,7 +96,7 @@ test('靜態：新函式 security definer、search_path 為空、只授權 servi
   for (const sig of ['relay.setup_relogin_phone_version_ok(text)', 'relay.node_cap_fresh(text, text)']) assert.ok(MIG.includes(`revoke all on function ${sig} from public, anon, authenticated;`), sig)
 })
 
-test('靜態：新模式的最低版本是 9999.0.0（還不交），後台只存、只轉交', () => {
+test('靜態：原檔的新模式最低版本是 9999.0.0（還不交），後台只存、只轉交', () => {
   const fn = grab(MIG, 'create or replace function relay.setup_relogin_phone_version_ok(')
   assert.match(fn, />= array\[9999, 0, 0\]/)
   assert.doesNotMatch(MIG, /ed25519|verify|pgcrypto|digest\(/i)
@@ -144,7 +144,7 @@ test('實跑：寫入能力只收白名單、只寫自己的有效節點、帶�
   assert.equal((await h.q("select relay.node_cap_fresh('PC', 'login_phone') r"))[0].r, false)
 })
 
-test('實跑：版本下限是 9999.0.0——能力新鮮、簽章齊全，版本低於下限仍然 asn_outdated', { skip }, async () => {
+test('實跑：原檔的版本下限是 9999.0.0——能力新鮮、簽章齊全，版本低於下限仍然 asn_outdated', { skip }, async () => {
   const h = await ready('mig', { version: '0.3.9' })
   assert.deepEqual(await h.req({ payload: bodyV2() }), { error: 'asn_outdated' })
   assert.equal((await h.q('select count(*)::int n from relay.setup_requests'))[0].n, 0, '不建立請求')
@@ -219,7 +219,7 @@ test('實跑：取請求只在版本夠新時才交，不夠新的留著不標�
   assert.deepEqual(await h.poll('PC', '0.2.40'), { requested: false }, '已被取走就不再交')
 })
 
-test('實跑：版本下限在 9999 時，任何現有版本的客戶端都取不到新模式的請求', { skip }, async () => {
+test('實跑：原檔的版本下限在 9999 時，任何現有版本的客戶端都取不到新模式的請求', { skip }, async () => {
   const h = await ready('mig')
   await h.db.query(`insert into relay.setup_requests (node, requested_by, kind, status, requested_at, updated_at, mode, rid, req_payload, req_sig, req_p_node, expires_at)
     values ('PC', $1, 'claude', 'pending', now(), now(), 'relogin_phone', $2, $3, $4, 'PH', now() + interval '10 minutes')`, [U1, RID, bodyV2(), SIG])
@@ -325,6 +325,7 @@ test('實跑：相容矩陣——舊客戶端的呼叫形狀（安裝、重新�
   const mig = await scenario(await boot('mig'))
   assert.ok(prev.length > 20)
   assert.deepEqual(mig, prev)
+  assert.deepEqual(await scenario(await boot('gate')), prev)
   assert.ok(prev.some(([l, v]) => l === 'codex poll' && v.rid), '劇本真的走到有簽章欄的路')
 })
 

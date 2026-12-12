@@ -302,6 +302,20 @@ test('#2425 用處數：行註解、區塊註解、HTML 註解裡寫的 class �
   assert.equal(n('const t = `<p class="m-err">${x}</p>`', '.mjs'), 1)
   assert.equal(n('// 註解\nconst t = `<p class="m-err">a</p>`', '.mjs'), 1, '註解在前、真的用處在後：仍算一處')
 })
+test('#3512 用處數：正規表示式字面量裡的 // 或以斜線結尾，不會把同一行後面的程式當成行註解清掉', () => {
+  const n = text => countUses(text, '.mjs').get('m-err') ?? 0
+  assert.equal(n('const re = /https?:\\/\\//; el.className = "m-err"'), 1)
+  assert.equal(n('const re = /a\\//; el.className = "m-err"'), 1)
+  assert.equal(n('const re = /https?:\\/\\//; el.className = "m-err" // 後面真的行註解 el.className = "m-err"'), 1, '真的行註解照樣不算')
+})
+test('#3512 用處數：字串裡寫 <!--、後面某處有 -->，中間的程式不會被當成 HTML 註解清掉；字串裡自己收尾的 HTML 註解照樣不算', () => {
+  const n = text => countUses(text, '.mjs').get('m-err') ?? 0
+  assert.equal(n('const open = \'<!--\'; el.className = "m-err"; const close = \'-->\''), 1)
+  assert.equal(n('const open = "<!--"\nel.className = "m-err"\nconst close = "-->"'), 1)
+  assert.equal(n('const h = \'<!-- <p class="m-err">舊寫法</p> --><p class="m-err">新</p>\''), 1)
+  assert.equal(n('const t = `<!-- <p class="m-err">舊寫法</p> --><p class="m-err">新</p>`'), 1)
+  assert.equal(n('const t = `<!--\n<p class="m-err">a</p>\n-->\n<p class="m-err">b</p>`'), 1)
+})
 test('#2425 用處數：role 元素與一般 class 屬性在同一個標籤、前面有別的字時，仍只算一處', () => {
   const n = (text, name = 'note') => countUses(text, '.html').get(name) ?? 0
   assert.equal(n('先有一段字 <p role="note" class="note">x</p>'), 1)
