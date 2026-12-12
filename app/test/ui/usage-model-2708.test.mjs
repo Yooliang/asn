@@ -223,3 +223,19 @@ test('夥伴換過電腦：本機只看得到本機視窗，before 取本機與�
   const odd = mergeLocalUsage(usageOf({ compact: 1, here: 100, before: 5000, total: 5100 }), { total: 200, here: 200, before: 0, sub: 0, cache_read: 0, age_s: 1, kept_old: false })
   assert.equal(odd.tokens.before, 5000, '後台 before 比本機大用後台的'); assert.equal(odd.tokens.total, 5200, '合計＝here＋before，不是 max(本機合計, 後台合計)')
 })
+
+test('本機旗標還沒掃到（null／沒帶）時沿用後台的旗標；本機明確給 true／false 才以本機為準（#2716）', async () => {
+  const { mergeLocalUsage } = await import('../../ui/lib/usage/usage-model.mjs')
+  const { usageAccountOf } = await import('../../ui/lib/usage/usage-account.mjs')
+  const roster = { accounts: [{ vendor: 'claude', account: 'x@example.test', plan: 'max', nodes: [{ node: 'M1', current: true }], windows: [] }] }
+  const UNKNOWN = { vendor: 'claude', email: '', unknown: true }
+  const MAIL = { vendor: 'claude', email: 'x@example.test' }
+  const local = extra => ({ total: 9, here: 9, before: 0, sub: 0, cache_read: 0, age_s: 1, kept_old: false, ...extra })
+  const pane = (backFlag, extra) => ({ node: 'M1', engine: 'claude', usage: mergeLocalUsage(usageOf({ here: 1, before: 2, compact: 1, custom_config: backFlag }), local(extra)) })
+  assert.deepEqual(usageAccountOf(pane(true, { custom_config: null }), roster), UNKNOWN, '後台 true、本機剛重開還是 null：仍是帳號不明，不先閃成信箱')
+  assert.deepEqual(usageAccountOf(pane(true, {}), roster), UNKNOWN, '後台 true、本機沒帶：仍是帳號不明')
+  assert.deepEqual(usageAccountOf(pane(true, { custom_config: false }), roster), MAIL, '本機明確 false：照名冊顯示')
+  assert.deepEqual(usageAccountOf(pane(false, { custom_config: true }), roster), UNKNOWN, '本機明確 true：帳號不明')
+  assert.deepEqual(usageAccountOf(pane(undefined, { custom_config: null }), roster), MAIL, '兩邊都不知道：照名冊顯示')
+  assert.equal(pane(false, { custom_config: 'true' }).usage.customConfig, false, '本機不是布林＝沒帶，沿用後台')
+})

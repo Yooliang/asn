@@ -77,7 +77,7 @@ export function mergeLocalUsage(synced, local) {
   const here = countOf(local.here)
   const before = Math.max(countOf(local.before) ?? 0, countOf(st?.before) ?? 0)
   const tokens = { total: Math.max(local.total, (here ?? 0) + before), here, before, sub: countOf(local.sub), cacheRead: countOf(local.cache_read) }
-  const customConfig = typeof local.custom_config === 'boolean' ? local.custom_config : null   // 本機視窗是否用自訂設定資料夾；缺或非布林＝不明
+  const customConfig = typeof local.custom_config === 'boolean' ? local.custom_config : typeof base.customConfig === 'boolean' ? base.customConfig : null   // 本機視窗是否用自訂設定資料夾；本機缺或非布林就沿用後台的，兩邊都沒有＝不明
   return { ...base, has: true, tokens, customConfig, ageSec: countOf(local.age_s) ?? base.ageSec ?? null, keptOld: local.kept_old === true }
 }
 
