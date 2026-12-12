@@ -50,10 +50,12 @@ import { HOLD_TIP } from '../../lib/partner/partner-notice.mjs'
 import { usageAccountOf } from '../../lib/usage/usage-account.mjs'
 import { SEND_MAX, UNLOCK_TEXT } from '../../lib/term/term-panel.mjs'
 import {
-  RESIZE_DIRS, authApi, cliLoginApi, ctl, emit, invoke, linkApi, photoApi, resizeFrom, shellApi,
+  RESIZE_DIRS, authApi, cliLoginApi, cloudApi, ctl, emit, invoke, linkApi, photoApi, resizeFrom, shellApi,
   shotApi, store, termViewApi, usageApi
 } from '../../lib/core/tauri.mjs'
 import { useNarrowSettings } from '../../lib/roster/narrow-settings-view.mjs'
+import { AsnCloudClaim } from '../../parts/cloud-claim.mjs'
+import { createCloudClaim } from '../../lib/account/cloud-claim.mjs'
 import { AsnAcctTabs, AsnSettingHome } from '../../parts/setting-home.mjs'
 import { AsnPageHead } from '../../parts/page-head.mjs'
 import { AsnGuidePage } from '../../parts/guide-page.mjs'
@@ -488,11 +490,12 @@ const app = createApp({
       buddyMenu, buddyMenuPos, openBuddyMenu, closeBuddyMenu, buddySlots, buddyModelItem, buddyMenuOpenChat, toggleBuddyConsole,
       buddyModel, buddyModelOp, buddyModelLabel, buddyModelWhy, buddyMenuView, buddyWhyOf, pickBuddyModel, openModelConfirm, modelDlg, modelDlgText, closeModelDlg, submitModelDlg, copyModelManual,
       launchToolRows, launchPrefs, launchCwdMsg, saveLaunchPrefs,
-      fourthViewing, fourthLabel, topShown, fourthPage, fourthBack, narrowFourth, fourthHead, fourthTitle, narrowSet, authApi, accountAuthApi,
+      fourthViewing, fourthLabel, topShown, fourthPage, fourthBack, narrowFourth, fourthHead, fourthTitle, narrowSet, authApi, accountAuthApi, cloudClaim: createCloudClaim({ api: cloudApi, reactive }),
       phoneTabs, phoneCur, phoneIndicator, phoneTabLabel, phoneTabIcon, phoneTabDot, pickPhoneTab, plusOpen, pickPlus, narrowHead, narrowHeadSub,
     }
   },
 })
+app.component('AsnCloudClaim', AsnCloudClaim)
 app.component('chat-pane', ChatPane)
 app.component('asn-ask-box', AsnAskBox)
 app.component('asn-phone-tabs', AsnPhoneTabs)

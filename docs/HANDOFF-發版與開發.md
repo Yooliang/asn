@@ -87,7 +87,7 @@
 - **公開前清單 #326**：授權用 MIT（已進主線；2026-12-08 已改為保留所有權利）；倉庫轉公開要擁有者明說；公開第一件事建分支保護（禁止強制推送與刪除）。
 
 ## 五、資料與位置速查
-- Supabase 專案 ref `etccgmkrosbzpltudlgt`，唯讀查詢：`cd supabase && npx supabase db query --linked --project-ref etccgmkrosbzpltudlgt "<SQL>"`（只看時間與狀態，不要選金鑰欄位、不要看信件內文）。
+- Supabase 專案 ref `etccgmkrosbzpltudlgt`，唯讀查詢（先照 [BACKEND.md](BACKEND.md)「部署與 migration」link 好專案）：`npx supabase db query --linked "<SQL>"`（`db query` 不帶 `--project-ref`，現在的 CLI 不認得；只看時間與狀態，不要選金鑰欄位、不要看信件內文）。
 - 官網 https://asnmessenger.web.app；Firebase 專案 `asnmessenger`。
 - 家用機 ASN 安裝在 `%LOCALAPPDATA%\ASN`（含 `asn-cli.exe`、`wezterm`）。
 - pi 1.4.0：`pi --list-models` 只列已設憑證的提供者；`pi auth check --provider X --json --no-refresh` 不會印憑證；Qwen 這版沒有。

@@ -14,7 +14,7 @@ use std::sync::Mutex;
 use crate::key_tables::SessionIdTable;
 
 mod custom;
-pub use custom::{custom_of, publish_custom};
+pub use custom::{custom_of, publish_custom, rows_with_custom};
 use custom::with_custom;
 
 pub const FILE_NAME: &str = "usage-totals.json";
@@ -66,8 +66,6 @@ pub struct UsageView {
     pub age_s: u64,
     /// 重新計算時有沿用舊值（舊對話檔已被清掉或讀到的比存的少）
     pub kept_old: bool,
-    /// 這個視窗是不是用自訂設定資料夾（用量可能不在預設位置）：true／false 是橋掃描過的結果，
-    /// None＝還沒掃描過或不知道。只給本機畫面，**不上傳**（回報列 `WindowRow` 沒有這個欄位）；原因字串不外傳
     #[serde(default)]
     pub custom_config: Option<bool>,
 }
@@ -83,6 +81,8 @@ pub struct WindowRow {
     /// 壓縮次數；橋還沒數過的視窗是 None（不能當 0）
     pub compact: Option<u32>,
     pub age_s: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub custom_config: Option<bool>,
 }
 
 
@@ -140,7 +140,7 @@ impl Book {
     pub fn row(&self, who: &PartnerId, sid: &str, compact: Option<u32>, now_ms: u64) -> Option<WindowRow> {
         let w = self.windows.iter().find(|w| w.partner_id == *who && w.session_id == sid)?;
         let t = w.all();
-        Some(WindowRow { session_id: sid.to_string(), new_tokens: t.new_sent(), output_tokens: t.output, cache_read_tokens: t.cache_read, sub_tokens: w.sub.total(), compact, age_s: now_ms.saturating_sub(w.confirmed_at_ms) / 1000 })
+        Some(WindowRow { session_id: sid.to_string(), new_tokens: t.new_sent(), output_tokens: t.output, cache_read_tokens: t.cache_read, sub_tokens: w.sub.total(), compact, age_s: now_ms.saturating_sub(w.confirmed_at_ms) / 1000, custom_config: None })
     }
 }
 

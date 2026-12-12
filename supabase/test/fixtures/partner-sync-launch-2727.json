@@ -1,0 +1,30 @@
+{
+  "reserved": "p_a1b2c3d4e5f60718293a",
+  "session": "00000000-0000-4000-8000-000000002727",
+  "window": "T-新乙",
+  "posts": [
+    {
+      "windows": []
+    },
+    {
+      "windows": [
+        {
+          "name": "T-新乙",
+          "engine": "claude",
+          "partner_id": "p_a1b2c3d4e5f60718293a",
+          "session_id": "00000000-0000-4000-8000-000000002727"
+        }
+      ]
+    },
+    {
+      "windows": [
+        {
+          "name": "T-新乙",
+          "engine": "claude",
+          "partner_id": "p_a1b2c3d4e5f60718293a",
+          "session_id": "00000000-0000-4000-8000-000000002727"
+        }
+      ]
+    }
+  ]
+}

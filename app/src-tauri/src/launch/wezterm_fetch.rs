@@ -533,10 +533,6 @@ pub(crate) fn can_fetch() -> bool {
 
 static IN_FLIGHT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-pub(crate) fn is_fetching() -> bool {
-    IN_FLIGHT.load(std::sync::atomic::Ordering::SeqCst)
-}
-
 /// 設定頁要顯示的取得狀態
 #[derive(Debug, PartialEq)]
 pub(crate) struct FetchStatus {
@@ -549,8 +545,12 @@ pub(crate) struct FetchStatus {
 }
 
 pub(crate) fn status(base: &Path) -> FetchStatus {
+    status_with(&IN_FLIGHT, base)
+}
+
+fn status_with(flag: &std::sync::atomic::AtomicBool, base: &Path) -> FetchStatus {
     let root = fetch_root(base);
-    let mut st = status_from(is_fetching(), read_fail(&root).map(|(k, _)| k), !fetched_dirs(base).is_empty());
+    let mut st = status_from(flag.load(std::sync::atomic::Ordering::SeqCst), read_fail(&root).map(|(k, _)| k), !fetched_dirs(base).is_empty());
     if st.state == "failed" {
         st.detail = read_fail_lib(&root).unwrap_or_default();
     }

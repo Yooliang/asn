@@ -58,6 +58,7 @@ fn 公鑰與下載位置來自電腦版設定與發版腳本() {
     let repo = release.split("export const REPO = '").nth(1).unwrap().split('\'').next().unwrap();
     assert_eq!(s.release_base, format!("https://github.com/{repo}/releases/download/"));
     let names = include_str!("../../../../release/linux_latest_lib.mjs");
+    assert!(names.contains(&format!("export const LINUX_PLATFORM = '{LINUX_SITE_KEY}'")), "官網 latest.json 的 Linux 項要和發版腳本同一個鍵");
     for bin in BINS {
         assert!(names.contains(&format!("`{bin}_${{version}}_linux_${{arch}}`")), "發版腳本的檔名要和這裡一樣：{bin}");
         assert!(vi::url_allowed(&format!("{}v9.9.9/{}", s.release_base, asset_name(bin, "9.9.9", "aarch64")), GITHUB, REPO_PATH));
@@ -95,8 +96,13 @@ pub(super) fn source() -> Source {
 
 /// 官網說最新是 `version`，Release 上 `version` 底下放的是 `signed` 那一版簽過的兩個檔
 pub(super) fn site(version: &str, signed: &[(&str, &str)]) -> Files {
+    let latest = format!(r#"{{"version":"{version}","platforms":{{"windows-x86_64":{{"signature":"s","url":"u"}},"linux-x86_64":{{"signature":"s","url":"u"}}}}}}"#);
+    site_with(version, signed, &latest)
+}
+
+pub(super) fn site_with(version: &str, signed: &[(&str, &str)], latest: &str) -> Files {
     let mut f = Files::default();
-    f.0.insert(source().latest_url, format!(r#"{{"version":"{version}"}}"#).into_bytes());
+    f.0.insert(source().latest_url, latest.as_bytes().to_vec());
     for (bin, fixture_name) in signed {
         let url = format!("{}v{version}/{}", source().release_base, asset_name(bin, version, "x86_64"));
         f.0.insert(format!("{url}.sig"), fixture(&format!("{fixture_name}.sig")));
@@ -167,6 +173,24 @@ fn 沒有新版_檔還沒發_版本不比現在新_簽章版本對不上_都不�
     assert_eq!(plan_with(&site("9.9.9", &old), "0.3.12", d.path()).unwrap_err(), NOT_NEWER);
     assert_eq!(plan_with(&site("9.9.8", &good), "0.3.12", d.path()).unwrap_err(), BAD_SIGNATURE);
     assert_eq!((read(d.path(), "asn-bridge"), read(d.path(), "asn-cli")), ("old bridge".into(), "old cli".into()));
+}
+
+#[cfg(unix)]
+#[test]
+fn 官網版號較新但那一版沒有_linux_的檔_不提示也不下載() {
+    let d = installed();
+    let good = [("asn-bridge", BRIDGE), ("asn-cli", CLI)];
+    let windows_only = r#"{"version":"9.9.9","platforms":{"windows-x86_64":{"signature":"s","url":"u"}}}"#;
+    let files = site_with("9.9.9", &good, windows_only);
+    assert!(matches!(plan_with(&files, "0.3.12", d.path()), Ok(Plan::Latest)));
+    assert!(!d.path().join(DOWNLOAD_DIR).exists(), "沒有下載任何檔");
+    let source = source();
+    let env = Env { source: &source, latest: &files, assets: &files, exec: &vi::RealExec, current: "0.3.12", arch: "aarch64" };
+    assert!(matches!(prepare(&env, d.path()), Ok(Plan::Latest)), "aarch64 也看同一個 Linux 項");
+    for latest in [r#"{"version":"9.9.9"}"#, r#"{"version":"9.9.9","platforms":{"linux-x86_64":null}}"#] {
+        assert!(matches!(plan_with(&site_with("9.9.9", &good, latest), "0.3.12", d.path()), Ok(Plan::Latest)), "{latest}");
+    }
+    assert!(matches!(plan_with(&site("9.9.9", &good), "0.3.12", d.path()), Ok(Plan::Ready { .. })), "有 Linux 項就照常更新");
 }
 
 #[cfg(unix)]

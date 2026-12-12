@@ -314,3 +314,71 @@ async fn _3447_沒有對話編號也查不到程序的列_這一輪不上報() {
     }
     assert_eq!(b.fake.of("partner_claim").len(), 1, "沒有可認鍵的列不該要號");
 }
+
+fn many_rows(n: u32) -> tempfile::TempDir {
+    let d = tempfile::tempdir().unwrap();
+    for i in 0..n {
+        session_row(d.path(), 90_000_000 + i, &format!("家-{i:02}"), Some(&format!("{i:08x}-1111-2222-3333-444444444444")));
+    }
+    d
+}
+
+#[tokio::test]
+async fn _3447_一輪最多要二十筆號_上報要到的那些_下一輪補完() {
+    let d = tempfile::tempdir().unwrap();
+    let sessions = many_rows(24);
+    let b = backend(true);
+    let api = relay(&b.fake.url());
+    let mut own = InboxSelf::new(d.path());
+    let first = listed_round(&api, &mut own, sessions.path()).await;
+    assert_eq!(first.len(), 25);
+    assert_eq!(b.fake.of("partner_claim").len(), 20, "一輪最多要二十筆");
+    assert_eq!(last_sync(&b).len(), 20, "這一輪只上報要到正式編號的");
+    listed_round(&api, &mut own, sessions.path()).await;
+    assert_eq!(b.fake.of("partner_claim").len(), 25, "下一輪補完剩下的");
+    assert_eq!(last_sync(&b).len(), 25);
+    listed_round(&api, &mut own, sessions.path()).await;
+    assert_eq!(b.fake.of("partner_claim").len(), 25, "都有號之後不再要");
+}
+
+#[tokio::test]
+async fn _3447_要號第一筆失敗就停_下一輪用同一把鍵再要() {
+    let d = tempfile::tempdir().unwrap();
+    let sessions = sessions_with_two();
+    let failed = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let once = failed.clone();
+    let fake = Fake::start(move |req: &Req, _| match req.action().as_str() {
+        "partner_claim" if !once.swap(true, std::sync::atomic::Ordering::SeqCst) => Resp::json(500, json!({"error": "boom"})),
+        "partner_claim" => {
+            let key = req.json()["claim_key"].as_str().unwrap_or("").to_string();
+            Resp::ok(json!({"ok": true, "partner_id": format!("p_{}", &key[..20])}))
+        }
+        "partner_sync" => Resp::ok(json!({"ok": true, "partners": [], "refused": [], "dropped": []})),
+        _ => Resp::json(404, json!({})),
+    });
+    let api = relay(&fake.url());
+    let mut own = InboxSelf::new(d.path());
+    listed_round(&api, &mut own, sessions.path()).await;
+    let claims = fake.of("partner_claim");
+    assert_eq!(claims.len(), 1, "第一筆失敗後這一輪不該再打");
+    let failed_key = claims[0].json()["claim_key"].clone();
+    listed_round(&api, &mut own, sessions.path()).await;
+    let claims = fake.of("partner_claim");
+    assert_eq!(claims.len(), 4, "下一輪三列都要");
+    assert!(claims[1..].iter().any(|r| r.json()["claim_key"] == failed_key), "失敗的那筆下一輪用同一把鍵");
+}
+
+#[tokio::test]
+async fn _3447_查不到啟動時間的程序換對話_算新的一位() {
+    let d = tempfile::tempdir().unwrap();
+    let sessions = tempfile::tempdir().unwrap();
+    let b = backend(true);
+    let api = relay(&b.fake.url());
+    let mut own = InboxSelf::new(d.path());
+    session_row(sessions.path(), 99_999_999, "家-查不到", Some(SID_A));
+    let before = listed_round(&api, &mut own, sessions.path()).await;
+    session_row(sessions.path(), 99_999_999, "家-查不到", Some(SID_B));
+    let after = listed_round(&api, &mut own, sessions.path()).await;
+    assert_ne!(after[1].1, before[1].1, "只有程序編號、沒有啟動時間，不能拿來認人");
+    assert_eq!(b.fake.of("partner_claim").len(), 3, "新的一位要多要一次號");
+}
