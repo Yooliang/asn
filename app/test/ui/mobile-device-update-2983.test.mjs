@@ -25,9 +25,9 @@ const originalHost = host
 const friend = (node, name) => ({ id: fid(node, name), node, agent: name, nick: name, status: 'online', kind: 'claude', lastAt: 0 })
 const rowOf = (key, version = '') => acctDeviceTree({
   selfNode: 'P',
-  friends: [friend('Q', 'a'), friend('M', 'b'), { ...friend('C', 'c'), cloudNode: true }],
-  nodeOrder: ['P', 'Q', 'M', 'C'],
-  machines: { Q: { platform: 'windows' }, M: { platform: 'android' } },
+  friends: [friend('Q', 'a'), friend('M', 'b'), { ...friend('C', 'c'), cloudNode: true }, friend('L', 'd')],
+  nodeOrder: ['P', 'Q', 'M', 'C', 'L'],
+  machines: { Q: { platform: 'windows' }, M: { platform: 'android' }, L: { platform: 'linux' } },
   reports: { C: { loading: false, asnOnline: false, reportedAt: '', msg: '', list: [] } },
   asn: version ? { [key]: [{ version, status: 'online' }] } : {},
 }).find(d => d.key === key)
@@ -43,7 +43,7 @@ const fakeBackend = () => {
     invoke: async (cmd, args) => {
       be.calls.push([cmd, args])
       if (be.fail[cmd]) throw await be.fail[cmd]   // 給還沒定的 promise＝晚回來的失敗
-      if (cmd === 'site_releases') return RELEASES
+      if (cmd === 'site_releases') return be.releases ?? RELEASES
       if (cmd === 'update_remote_status') return { nodes: be.mine.map(id => ({ id, update: id === 'Q' ? be.status : null })) }
       if (cmd === 'update_remote_request') return {}
       throw new Error(`command ${cmd} not found`)
@@ -342,4 +342,29 @@ test('#2983 手機頁的接線：詳情開在畫面上才算開著，指令用 u
   const src = jsSource('ui/pages/m/m.js')
   assert.match(src, /nav\.tab === PAGE_TAB && fourthPage\.value\?\.kind === 'acct'/)
   assert.match(src, /useDeviceUpdate\(\{ cur: acctCur, [^}]*rel, loadRel, api: updateApi, /)
+})
+
+const LINUX_LATE = [
+  { version: '0.3.19', date: '2026-12-11', lines: ['x'], platforms: ['官網', 'Play'] },
+  { version: '0.3.18', date: '2026-12-10', lines: ['x'], platforms: ['官網', 'Linux', 'Play'] },
+]
+
+test('#3492 那一版沒發 Linux：Linux 的設備照 Linux 已發的版本比，不寫有新版也不出「更新」；Windows 照官網', async () => {
+  const v = open(rowOf('L', '0.3.18'), { backend: { releases: LINUX_LATE, mine: ['Q', 'M', 'L'] } })
+  try {
+    assert.equal(rowOf('L').platform, 'linux', '前提：設備列帶後台回報的平台')
+    await v.show()
+    await v.until('已是最新')
+    assert.deepEqual(v.lines(), ['0.3.18', '已是最新'])
+    assert.ok(!v.button(), '沒有「更新」鈕，按了只會去抓不存在的檔')
+
+    await v.show(rowOf('L', '0.3.17'))
+    await v.until('有新版 0.3.18')
+    assert.deepEqual(v.lines(), ['0.3.17', '有新版 0.3.18'], '落後 Linux 已發的版本照樣提示，寫的是 Linux 有的那一版')
+    assert.equal(v.label(), '更新')
+
+    await v.show(rowOf('Q', '0.3.18'))
+    await v.until('有新版 0.3.19')
+    assert.equal(v.label(), '更新', 'Windows 照官網的版本')
+  } finally { v.done() }
 })

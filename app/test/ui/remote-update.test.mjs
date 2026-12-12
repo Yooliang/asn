@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { mineFromStatus, remoteUpdateView } from '../../ui/lib/update/remote-update.mjs'
+import { behindSiteLatest, mineFromStatus, remoteUpdateButton, remoteUpdateView } from '../../ui/lib/update/remote-update.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -69,4 +69,15 @@ test('Rust 端：命令登錄、回報迴圈取走旗標後走內建更新器、
   assert.match(fn, /install_from\([^;]*Trigger::Remote\)/, '遠端走 install_from（觸發來源：遠端）')
   const inst = up.slice(up.indexOf('async fn install_from'), up.indexOf('/// 遠端更新'))
   assert.match(inst, /run_install\(&app, &update\)/, 'install_from 內含下載→驗簽→安裝')
+})
+
+test('#3492 名單的「有新版」與「更新」鈕：Linux 的設備只跟 Linux 已發的版本比，平台不明照官網', () => {
+  const releases = { entries: [{ version: '0.3.19', platforms: ['官網', 'Play'] }, { version: '0.3.18', platforms: ['官網', 'Linux', 'Play'] }] }
+  assert.equal(behindSiteLatest('0.3.18', releases, 'linux'), false)
+  assert.equal(behindSiteLatest('0.3.17', releases, 'linux'), true)
+  assert.equal(behindSiteLatest('0.3.18', releases, 'windows'), true)
+  assert.equal(behindSiteLatest('0.3.18', releases), true, '舊版設備沒回報平台：照原本的官網比')
+  const btn = platform => remoteUpdateButton({ mine: { L: null }, node: 'L', version: '0.3.18', releases, platform })
+  assert.equal(btn('linux'), null)
+  assert.equal(btn('windows').label, '更新')
 })
