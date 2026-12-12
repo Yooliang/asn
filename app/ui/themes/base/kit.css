@@ -8,6 +8,7 @@
   --radius-1:4px; --shadow-pop:0 4px 14px rgba(0,0,0,.18);   /* 圓角、浮出層（選單）的陰影 */
   --kit-warn:#a86f00; --kit-warn-line:#d9b25a;   /* 警告色（登入已失效的提示與標籤）；黃色鈕另用 --kit-relogin-* */
   --kit-toast-bg:#1c2430; --kit-toast-fg:#fff; --toast-bottom:var(--sp-5); --toast-max:480px;   /* 結果提示（AsnToast）：深底白字、預設離底部的距離（手機與找不到錨點時用）、最寬 */
+  --why-fs:12px; --why-gap:2px;   /* 反灰原因行（asn-why）：手機電腦同字級，不跟 --fs-1 走（那個手機與電腦差一檔） */
   --kit-relogin-bg:#ffd84d; --kit-relogin-fg:#3b2c00; --kit-relogin-line:#c79a00;
 }
 /* 手機：字級各加大一檔、鈕高 40（最小觸控目標） */
@@ -71,7 +72,7 @@
 .asn-toast-close{flex:none; box-sizing:border-box; min-width:var(--btn-h); min-height:var(--btn-h); padding:0; border:0; border-radius:var(--radius-1); background:transparent; color:inherit; font:inherit; font-size:var(--fs-4); line-height:1; cursor:pointer}
 .asn-toast-close:hover{background:rgba(255,255,255,.16)}
 .asn-toast-close:focus-visible{outline:2px solid var(--kit-toast-fg); outline-offset:-2px}
-.asn-why{display:block; margin-top:2px; min-width:0; font-size:12px; font-weight:400; line-height:1.35; color:var(--muted); white-space:normal; overflow-wrap:anywhere; text-spacing-trim:space-all}
+.asn-why{display:block; margin-top:var(--why-gap); min-width:0; font-size:var(--why-fs); font-weight:400; line-height:1.35; color:var(--muted); white-space:normal; overflow-wrap:anywhere; text-spacing-trim:space-all}
 .asn-spin{display:inline-block; box-sizing:border-box; width:var(--fs-2); height:var(--fs-2); border:2px solid currentColor; border-right-color:transparent; border-radius:50%; animation:asn-spin 1s linear infinite}
 @keyframes asn-spin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.asn-spin{animation:none}}

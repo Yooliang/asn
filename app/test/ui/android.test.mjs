@@ -575,5 +575,4 @@ test('#1944 開新夥伴的選項卡：標題與說明行可縮、英文詞可�
     assert.match(rule, /min-width:0/, sel + ' 要能縮')
     assert.match(rule, /overflow-wrap:anywhere/, sel + ' 要能在任意處換行')
   }
-  assert.match(kit.match(/^\.asn-why\{([^}]*)\}/m)?.[1] ?? '', /text-spacing-trim:space-all/, '說明行不壓縮全形標點（壓縮後行尾的「）」會多出約 6px）')
 })

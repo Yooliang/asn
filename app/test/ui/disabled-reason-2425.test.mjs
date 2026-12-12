@@ -19,8 +19,10 @@ test('#2425 P8 反灰原因：樣式只在 kit.css 定義一次，12px、灰色�
   const defs = files.filter(f => f.endsWith('.css')).flatMap(f => (read(f).match(/[^{}\n]*\.asn-why[^{}\n]*\{[^}]*\}/g) ?? []).map(r => `${rel(f)}: ${r}`))
   assert.equal(defs.length, 1, defs.join('\n'))
   assert.ok(defs[0].startsWith('themes/base/kit.css:'))
-  assert.match(defs[0], /font-size:12px/)
   assert.match(defs[0], /color:var\(--muted\)/)
+  assert.match(defs[0], /font-size:var\(--why-fs\)/)
+  assert.match(read(path.join(UI, 'themes/base/kit.css')), /--why-fs:12px/)
+  assert.match(defs[0], /text-spacing-trim:space-all/)
 })
 
 test('#2425 P8 反灰原因：電腦選單、功能列「更多」、設備選卡、手機選卡與窄版「⋯」選單都走 asn-why，原因行在項目名稱後面', () => {
