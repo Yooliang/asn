@@ -361,7 +361,7 @@ export const MCLOUD_MEMBERS = [
 export const mcloudAcctList = (now = SMOKE_NOW) => cloudAcctList(now, ['A', 'J', 'G', 'C'])
 export const MCLOUD_LONG_NAME = '名字很長很長的雲端夥伴裝置名稱測試用'
 export const MCLOUD_LONG_MEMBERS = MCLOUD_MEMBERS.map(m => m.id === 'C' ? { ...m, name: MCLOUD_LONG_NAME } : m)
-export const mcloudLongAcctList = (now = SMOKE_NOW) => { const r = mcloudAcctList(now); r.values.C = officeNode(now); return r }
+export const mcloudLongAcctList = (now = SMOKE_NOW) => { const r = mcloudAcctList(now); r.values.C = { ...officeNode(now), asn_online: false }; return r }
 export const MCLOUD_PROBE = { mcloud: true }
 // 手機「開新夥伴」第 2 步的廠牌卡（#2354）：夥伴 → ＋ → 開新夥伴 → 選辦公室 → 下一步；412、360 寬與大字型（1.3 倍）各一張。
 // 辦公室回報的啟動設定有 Claude、Gemini：卡片只寫名稱，右邊同一行放短標示（Gemini 無終端畫面；Grok、DeepSeek、MiniMax 尚未安裝，反灰不能選）；沒有「運行」。
