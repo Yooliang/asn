@@ -44,6 +44,7 @@ import { transportsFor } from '../../shells/transports.mjs'
 import { capsAndroid } from '../../shells/caps-android.mjs'
 import { joinKnown, removedDevices } from '../../lib/device/device-known.mjs'
 import { acctPage } from '../../lib/mobile/mobile-fourth.mjs'
+import { bindSheetBack } from '../../lib/mobile/sheet-back.mjs'
 import {
   acctTransport, info, nav, fourthNav, friends, conn, nodeOrder, nodeFacts, nodeNames, nodeAsn, nodeCloudOnline, devPrefs,
   prefs, notifyResult, go
@@ -231,15 +232,13 @@ export function useAccountSwitch({
       onAuthorized: ({ node }) => { void loadRoster(); void loadAcct(node, true) },   // 帳號頁的「登入已失效」提示跟著消失（#1960）
     })
     // 抽屜佔一筆瀏覽記錄：系統返回鍵退掉那一筆＝按左下那一顆；抽屜自己關掉時把那一筆退掉
+    const reloginBack = bindSheetBack({ record: 'relogin', nav, push: sheet => go({ tab: nav.tab, sheet }), gate: fourthNav, isOpen: () => reloginDrawer.state.active, onBack: () => reloginDrawer.dismiss() })
     const openRelogin = (node, account = '', route = '') => {
-      if (nav.sheet) return
+      if (!reloginBack.open()) return
       const dev = acctDevs.value.find(d => d.key === node)
       void reloginDrawer.open(node, dev?.label || pqDeviceName(node) || node, account, { route: route || authRouteOf(dev) })
-      go({ tab: nav.tab, sheet: 'relogin' })
     }
     const acctAuth = { api: accountAuth, authorize: p => openRelogin(p.node, p.account, p.route) }
-    watch(() => nav.sheet, s => { if (s !== 'relogin') void reloginDrawer.dismiss() })
-    watch(() => reloginDrawer.state.active, on => { if (!on && nav.sheet === 'relogin') history.back() })
     const openClaim = b => {
       if (nav.sheet) return
       claimFlow.show(b)
