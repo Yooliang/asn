@@ -83,8 +83,8 @@ test('#3744 配對鈕靠右、與切換鈕同寬，窄寬不換行，長名字�
   assert.match(probe, /m-cloud-paired-long-360/, '已配對長名字有情境')
 })
 
-test('#3744 已配對長名字冒煙夾具走真路徑：雲端代理回報 work@ 後雲端格填到長名字', async () => {
-  const scenario = SCENARIOS.find(s => s.name === 'm-cloud-paired-long-360')
+test('#3744 已配對長名字冒煙夾具走真路徑：雲端代理回報 me@ 後雲端格填到長名字', async () => {
+  const scenario = SCENARIOS.find(s => s.state?.mcloudLong)
   assert.ok(scenario, '缺已配對長名字情境')
   const ctx = vm.createContext({}); ctx.globalThis = ctx
   vm.runInContext(injectSource(tableFor(scenario)), ctx)
@@ -97,7 +97,7 @@ test('#3744 已配對長名字冒煙夾具走真路徑：雲端代理回報 work
     reports[m.id] = { error: '', asnOnline: v?.asn_online === true, reportedAt: v?.reported_at ?? '', accounts: v?.accounts ?? [] }
   }
   const devs = buildDeviceTree({ friends, selfNode: 'P', reports, selfIsPhone: true })
-  assert.deepEqual(accountCloudSlot(devs, 'claude', 'work@example.com', []),
+  assert.deepEqual(accountCloudSlot(devs, 'claude', 'me@example.com', []),
     { node: 'C', label: '名字很長很長的雲端夥伴裝置名稱測試用', online: true, text: '已連線' },
     '已配對雲端列要有長名字（雲端代理沒有 ASN 視窗，回報 asn_online 不能是 true）')
 })
