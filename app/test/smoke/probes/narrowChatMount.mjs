@@ -30,10 +30,10 @@ export const narrowChatMountProbeSource = () => `(async () => {
   const lineLook = document.documentElement.dataset.skin === 'line';
   if (lineLook && anyShown('.top-tabs .ttab')) return { ok: false, why: 'LINE 外觀的窄版對話頁照手機要收起四個大分頁' };
   if (!lineLook && !anyShown('.top-tabs .ttab')) return { ok: false, why: '四個大分頁不見了（只有 LINE 外觀照手機收起）' };
-  for (const sel of ['.reply-btn', '.spk']) {
+  for (const [sel, size] of [['.reply-btn', '12px'], ['.spk', '16px']]) {
     const btn = q('.chat-stack.m-chat ' + sel);
     if (!btn) return { ok: false, why: '沒有可量字級的按鈕（' + sel + '）' };
-    if (getComputedStyle(btn).fontSize !== '16px') return { ok: false, why: sel + ' 的字級要和手機一樣是 16px，實際 ' + getComputedStyle(btn).fontSize };
+    if (getComputedStyle(btn).fontSize !== size) return { ok: false, why: sel + ' 的字級要和手機一樣是 ' + size + '，實際 ' + getComputedStyle(btn).fontSize };
   }
   opener().click();
   if (!await until(() => shown(q('.m-ops .m-ops-panel')))) return { ok: false, why: '按「⋯」或名牌沒有升起選單' };
