@@ -131,7 +131,7 @@
           </div>
           <partner-op-strip :runner="opRunner" :runs="opRun.runs"></partner-op-strip>
           <div class="list">
-            <asn-status :kind="hub.st.err ? 'fail' : 'empty'" v-if="paneOnly !== '' && roomsNote" :text="roomsNote"></asn-status>
+            <asn-status class="gl-pad" :kind="hub.st.err ? 'fail' : 'empty'" v-if="paneOnly !== '' && roomsNote" :text="roomsNote"></asn-status>
             <button class="rooms-retry" type="button" v-if="paneOnly !== '' && hub.st.err" @click="refreshRooms()">重試</button>
             <!-- 最上面的「未讀」（#3003，行為同手機版）：夥伴與群組、最新的在前，讀完整組消失；群組那一列帶 roomRow -->
             <div v-for="g in partnerGroups" :key="g.key">
@@ -205,9 +205,9 @@
             <div class="empty-list" v-else-if="!chatRowsPinned.length">{{ chatQuery.trim() ? '找不到符合的對話。' : '還沒有對話。到「夥伴」點一位開始。' }}</div>
           <p class="ng-note ng-msg" v-if="guideOnChats && guideMsg" role="alert">{{ guideMsg }}</p>
           <div class="ng-reshow-wrap" v-if="guideReshowChats"><button type="button" class="ng-reshow" @click="setGuideHidden(false)">{{ GUIDE_TEXT.show }}</button></div>
-          <asn-status :kind="hub.st.err ? 'fail' : 'empty'" v-if="roomsNote" :text="roomsNote"></asn-status>
+          <asn-status class="gl-pad" :kind="hub.st.err ? 'fail' : 'empty'" v-if="roomsNote" :text="roomsNote"></asn-status>
           <button class="rooms-retry" type="button" v-if="hub.st.err" @click="refreshRooms()">重試</button>
-          <asn-status kind="empty" v-if="!roomRows.length && !hub.st.err && !chatQuery.trim()" text="要和好幾位一起聊，可以建立群組，或貼上別人給你的邀請連結加入。"></asn-status>
+          <asn-status class="gl-pad" kind="empty" v-if="!roomRows.length && !hub.st.err && !chatQuery.trim()" text="要和好幾位一起聊，可以建立群組，或貼上別人給你的邀請連結加入。"></asn-status>
         </div>
         <section class="m-pgin m-chat" aria-label="通知" v-else-if="tab === 'notice' && paneOnly !== ''">
           <asn-notice-page :rows="localNotices" :confirm="localConfirm" :chat="narrowNotice.chat" :me="me" :log="narrowNotice.log" :friend-av="narrowNotice.chat ? avOf(narrowNotice.chat) : ''" :me-av="meAv" :pane="narrowNotice.pane" :photo-api="photoApi" :hint-names="friends" :load-older="loadOlder" :gos="narrowNotice.gos"
