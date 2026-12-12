@@ -1,11 +1,13 @@
 // 通話畫面（#99）：蓋在對話區上面，大頭像、狀態文字、計時、靜音與掛斷。只顯示、只發事件，不碰麥克風與網路（邏輯在 call-session.mjs）。
 // 所有字都當純文字輸出（不走會解析網頁語法的那條路），對方回的字幕不會被當成網頁語法。
 import { PHASE_TEXT, formatCallTime } from './call-session.mjs'
+import { AsnButton } from '../core/ui-kit.mjs'
 
 const { computed } = globalThis.Vue
 
 export const CallView = {
   name: 'CallView',
+  components: { AsnButton },
   props: {
     state: { type: Object, required: true },     // call-session 的 state
     name: { type: String, default: '' },
@@ -36,8 +38,8 @@ export const CallView = {
     <p class="call-note" v-if="state.note" role="alert">{{ state.note }}</p>
   </div>
   <div class="call-actions">
-    <button class="aero-btn" type="button" :aria-pressed="state.muted" :disabled="state.phase === 'starting'" @click="$emit('mute')">{{ state.muted ? '取消靜音' : '靜音' }}</button>
-    <button class="aero-btn call-hang" type="button" @click="$emit('hangup')">掛斷</button>
+    <asn-button :aria-pressed="state.muted" :disabled="state.phase === 'starting'" @click="$emit('mute')">{{ state.muted ? '取消靜音' : '靜音' }}</asn-button>
+    <asn-button state="danger" @click="$emit('hangup')">掛斷</asn-button>
   </div>
 </div>`,
 }
