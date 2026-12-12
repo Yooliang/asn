@@ -156,6 +156,22 @@ async fn 群組通知裡的群組名稱走共用的名稱清理() {
 }
 
 #[tokio::test]
+async fn 群組摘要裡的群組名稱走共用的名稱清理() {
+    const AT: u64 = T0 + 216 * 86_400_000;
+    let mut h = harness(&[("T-視窗甲", "idle")]).await;
+    h.core.on_worker_line(super::quota_it::quota_line(AT / 1000 + 3 * 3600), AT).await;
+    let mut r = room(vec![rmsg(2, json!({"forMe": {"T-視窗甲": true}}))], json!([{"member": "T~T-視窗甲", "read_seq": 1}]));
+    r["name"] = json!("一\n二]三");
+    h.fr.st.lock().unwrap().rooms = vec![r];
+    h.core.pull_rooms(AT + 1000).await;
+    let late = AT + 25 * 3_600_000;
+    h.core.tick(late).await;
+    h.core.tick(late + 1000).await;
+    let said = h.said();
+    assert!(said.iter().any(|s| s.contains("期間群組 一 二三 有 1 則沒有轉交")), "{said:?}");
+}
+
+#[tokio::test]
 async fn 群組回信貼不進去_429_也算失敗_告訴那個視窗() {
     let said = room_reply_said(429).await;
     let t: Vec<&String> = said.iter().filter(|s| s.contains("你在群組「專案群」的回信沒有送出去")).collect();
