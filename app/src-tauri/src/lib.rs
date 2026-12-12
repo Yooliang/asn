@@ -167,6 +167,8 @@ mod compact_window;
 mod claude_login;
 #[path = "vendors/claude/claude_mod.rs"] #[cfg(desktop)]
 mod claude_mod;
+#[path = "vendors/claude/claude_mail.rs"] #[cfg(desktop)]
+mod claude_mail;
 #[path = "vendors/claude/claude_quota.rs"] #[cfg(desktop)]
 mod claude_quota;
 #[path = "quota/quota_core.rs"] #[cfg(desktop)]

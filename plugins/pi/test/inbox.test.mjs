@@ -117,7 +117,7 @@ test('注入文字：標明外部來源與信任等級、不是使用者指令�
 
 // #494：保持能回應的提醒。電腦版橋（0.1.104 起）已寫在說明行裡就不重複；舊版橋給的信沒有，在外框下一行補上
 test('formatInjection：保持能回應的提醒每封信都有、只有一份；文字與另外兩邊逐字一致', () => {
-  const WANT = '你是 ASN 的聊天對象：耗時的工作（建置、全套測試、等 CI／審查／部署）交給子代理或背景做，自己只做輕的事、隨時能回信；不要在前景空等超過 2 分鐘。要想清楚的事，先回收到，定案後再寄一次。要請擁有者決定時可以用選項框（電腦與手機都會顯示；沒人按時你會一直停在那一步），問其他夥伴請用寄信。'
+  const WANT = '你是 ASN 的聊天對象：耗時的工作（建置、全套測試、等 CI／審查／部署）交給子代理或背景做，自己只做輕的事、隨時能回信；不要在前景空等超過 2 分鐘。要想清楚的事，先回收到，定案後再寄一次。要請擁有者決定時可以用選項框（電腦與手機都會顯示；沒人按時你會一直停在那一步）。問其他夥伴請用寄信。'
   assert.equal(RESPONSIVE_NOTE, WANT)
   const count = t => t.replaceAll('\r', '').split('\n').filter(l => l === WANT).length
   // 舊版橋：沒有提醒 → 補在外框的下一行，信頭照舊緊接在後
@@ -146,7 +146,11 @@ test('formatInjection：保持能回應的提醒每封信都有、只有一份�
   assert.match(inj, new RegExp(`信件編號 ${ID2}；`))
   // 另一邊（Rust 內建橋）的原始檔寫的是同一句
   const read = rel => fs.readFileSync(new URL(rel, import.meta.url), 'utf8')
-  assert.equal(/pub const RESPONSIVE_NOTE: &str = "([^"]*)";/.exec(read('../../../app/src-tauri/src/bridge/mail.rs'))?.[1], WANT)
+  const mail = read('../../../app/src-tauri/src/bridge/mail.rs')
+  const head = /pub const RESPONSIVE_HEAD: &str = "([^"]*)";/.exec(mail)?.[1]
+  const tail = /pub const RESPONSIVE_TAIL: &str = "([^"]*)";/.exec(mail)?.[1]
+  const ask = /pub fn owner_ask_note\(\) -> Option<&'static str> \{\s*Some\("([^"]*)"\)/.exec(read('../../../app/src-tauri/src/bridge/engines/pi.rs'))?.[1]
+  assert.equal(`${head}${ask}${tail}`, WANT)
 })
 
 // #3222：句子改了之後，還沒更新的電腦版橋寄來的信仍帶「舊句」。新版 pi 擴充要把舊句也當成橋已經寫了，

@@ -47,7 +47,7 @@
  "app/ui/themes/skin-boot.js": 3,
  "plugins/claude-mod/hooks/control.ts": 1,
  "plugins/claude-mod/hooks/status.ts": 1,
- "plugins/pi/inbox.mjs": 1,
+ "plugins/pi/inbox.mjs": 2,
  "plugins/pi/index.ts": 1,
  "release/bump.mjs": 1,
  "release/release.mjs": 2,
