@@ -25,7 +25,7 @@ import {
   savedMe, skin
 } from './startup-prefs.mjs'
 import {
-  activityTick, avatars, conn, core, dims, friendsAct, hub, nodeNames, refreshRooms, roomRows,
+  activityTick, avatars, conn, core, dims, friendsAct, hub, nodeNames, refreshRooms, roomRows, roomsPace,
   setLastSyncedAvatar, ui, win
 } from './core-roster.mjs'
 import { isNarrow } from '../../lib/roster/merge.mjs'
@@ -44,7 +44,7 @@ export function useTabsPrefs() {
     // 大幅廣告的左右鍵與小圓點：換了就重新計時，不會剛點完又被自動換掉
     const stepAd = d => { adI.value = d < 0 ? prevAd(adI.value, ads.value.length) : nextAd(adI.value, ads.value.length); if (!info.shot) startAds() }
     const jumpAd = i => { adI.value = goAd(i, ads.value.length); if (!info.shot) startAds() }
-    setInterval(() => void refreshRooms('timer'), 60_000)
+    setInterval(() => void roomsPace.tick(), 60_000)
     void refreshRooms('start')
     const query = ref('')
     const collapsed = reactive({ [ARCHIVE_GROUP_KEY]: true })   // 「已封存」群組預設收合
