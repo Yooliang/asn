@@ -306,7 +306,7 @@ pub async fn run_channel(url: String, topic: String, ack: bool, mut out: Option<
 }
 
 pub const TOPIC_RETRY_BASE_MS: u64 = 5_000;
-pub const TOPIC_RETRY_MAX_MS: u64 = 300_000;
+pub const TOPIC_RETRY_MAX_MS: u64 = 60_000;
 
 pub fn bell_retry_delay(failures: u32) -> Duration {
     let ms = TOPIC_RETRY_BASE_MS.saturating_mul(1u64 << failures.saturating_sub(1).min(20));
@@ -356,8 +356,8 @@ mod tests {
     #[test]
     fn 門鈴主題重試間隔遞增並封頂() {
         let secs: Vec<u64> = (1..=9).map(|n| bell_retry_delay(n).as_secs()).collect();
-        assert_eq!(secs, vec![5, 10, 20, 40, 80, 160, 300, 300, 300]);
-        assert_eq!(bell_retry_delay(u32::MAX).as_secs(), 300);
+        assert_eq!(secs, vec![5, 10, 20, 40, 60, 60, 60, 60, 60]);
+        assert_eq!(bell_retry_delay(u32::MAX).as_secs(), 60);
         assert_eq!(bell_retry_delay(0).as_secs(), 5);
     }
 
@@ -372,7 +372,7 @@ mod tests {
         for _ in 0..30 {
             r.fail();
         }
-        assert_eq!(r.fail().as_secs(), 300);
+        assert_eq!(r.fail().as_secs(), 60);
     }
 
     #[tokio::test]
