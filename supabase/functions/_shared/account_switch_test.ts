@@ -127,7 +127,7 @@ Deno.test("acct_report：節點取自金鑰（body 指定的節點被忽略）",
   assertEquals(r, { status: 200, body: { ok: true, count: 1 } });
   // 第二筆是帳號列表（#374）：同樣只用金鑰所屬的節點
   const acc = [{ vendor: "claude", email: "a@x.test", plan: "max", current: true }];
-  assertEquals(calls, [{ fn: "asn_relay_acct_report", args: { p_node: "W", p_accounts: acc } }, { fn: "asn_relay_acct_roster_report", args: { p_node: "W", p_accounts: acc } }]);
+  assertEquals(calls, [{ fn: "asn_relay_acct_report", args: { p_node: "W", p_accounts: acc } }, { fn: "asn_relay_acct_roster_report", args: { p_node: "W", p_accounts: acc, p_complete: true } }]);
   const bad = fakeDeps();
   assertEquals((await handleAcctAction(bad.deps, { id: "W" }, "acct_report", { accounts: "x" })).status, 400);
   assertEquals(bad.calls, [], "名單格式不對不碰資料庫");
@@ -260,7 +260,7 @@ Deno.test("acct_report：sub_state 會原樣交給兩支寫入函式（白名單
   const acc = [{ vendor: "claude", email: "a@x.test", plan: "", current: true, sub_state: "lapsed" }];
   const r = await handleAcctAction(deps, { id: "W" }, "acct_report", { accounts: acc });
   assertEquals(r.status, 200);
-  assertEquals(calls, [{ fn: "asn_relay_acct_report", args: { p_node: "W", p_accounts: acc } }, { fn: "asn_relay_acct_roster_report", args: { p_node: "W", p_accounts: acc } }]);
+  assertEquals(calls, [{ fn: "asn_relay_acct_report", args: { p_node: "W", p_accounts: acc } }, { fn: "asn_relay_acct_roster_report", args: { p_node: "W", p_accounts: acc, p_complete: true } }]);
   // #2510：型別不對的那一筆丟掉；名單非空但全丟光＝不碰資料庫（不然會把這台已存的清單清空）、回成功並列出被丟的
   const bad = fakeDeps();
   const br = await handleAcctAction(bad.deps, { id: "W" }, "acct_report", { accounts: [{ vendor: "claude", email: "a@x.test", sub_state: "expired" }] });
