@@ -7,6 +7,9 @@ import { createGroupFlow } from '../../lib/rooms/group-flow.mjs'
 import { createSendAttachTo } from '../../lib/photo/attach-send.mjs'
 import { copyText, memberFriendId } from '../../lib/rooms/groups.mjs'
 import { isRoomChat, roomIdOf } from '../../lib/mobile/mobile-rooms.mjs'
+import { androidBridge } from '../../lib/mobile/mobile.mjs'
+import { bindShellEvents } from '../../lib/mobile/shell-events.mjs'
+import { speakerFor } from '../../lib/mobile/mobile-speak.mjs'
 import { avatarFor } from '../../lib/avatar/avatar.mjs'
 import { normalizeSize, sideAutoFolded, switchMode, toggleCollapsed } from '../../lib/roster/merge.mjs'
 import { narrowShell } from '../../lib/roster/narrow-shell.mjs'
@@ -60,6 +63,9 @@ export const taskMgr = createTaskManager({ api: taskManagerApi, getFriends: () =
 
 // 語音：整合模式的對話分頁用這一份；設定存在 Rust 端的 voice.json（對話視窗也讀同一份）
 export const voice = createVoiceUi({ invoke, hub: core.hub, createMic, createAudio: browserAudio, reactive })
+bindShellEvents(window, core.hub)
+export const phoneShell = androidBridge(window)
+export const readAloud = speakerFor({ isPhone, phoneRead: phoneShell?.read, desktop: voice, voice: () => savedMe.mobilePrefs?.voice?.tts_voice ?? '', reactive, log: m => console.info('[ASN]', m) })
 export const callTick = ref(0)                 // 通話狀態變動時加一，讓「關閉閒置」的可用判斷重算
 export const mergedCalls = reactive({})        // 整合模式：哪些分頁的 chat-pane 正在通話（chat-pane 的 call-state 事件）
 export const setPaneCall = (id, on) => { if (on) mergedCalls[id] = true; else delete mergedCalls[id]; callTick.value++ }
@@ -70,7 +76,7 @@ export const voiceCfg = reactive(normalizeCfg(caps.localSpeech ? await voiceApi.
 core.on('notify', n => {
   const plan = notifyPlan(n, notifyPrefs.value, me.status, { desktop: caps.desktopToast })
   if (plan.sound) SOUNDS[plan.sound]?.()
-  if (shouldAutoSpeak(n, voiceCfg, me.status) && !callBeats.anyCall()) voice.speakAuto(`auto:${n.friend.id}:${Date.now()}`, n.line)   // 預設關
+  if (shouldAutoSpeak(n, voiceCfg, me.status) && !callBeats.anyCall()) readAloud?.speakAuto(`auto:${n.friend.id}:${Date.now()}`, n.line)   // 預設關
   if (n.shake) void windowApi.shake(n.friend.id, ui.mode === 'merged')   // 整合模式抖整個主視窗
   if (plan.toast) void windowApi.showToast({ cid: n.friend.id, title: plain(n.friend.nick), line: n.line, status: n.friend.status, hue: n.friend.hue, dp: n.friend.dp, av: (a => (a.kind === 'upload' ? a.src : null))(avatarFor(n.friend, { avatars: avatars.value })) })
 })
