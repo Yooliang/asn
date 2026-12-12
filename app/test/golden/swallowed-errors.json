@@ -75,7 +75,6 @@
     "app/src-tauri/src/cli/room.rs": 2,
     "app/src-tauri/src/cli/secret.rs": 3,
     "app/src-tauri/src/cli/send.rs": 3,
-    "app/src-tauri/src/cli/send_rate.rs": 11,
     "app/src-tauri/src/device/consent.rs": 4,
     "app/src-tauri/src/device/device_id.rs": 1,
     "app/src-tauri/src/device/fp_show.rs": 1,
