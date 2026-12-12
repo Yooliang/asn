@@ -54,7 +54,10 @@ pub(super) fn win_clean_with(s: &str, hosts: &[&str]) -> String {
     let mut t = s.replace('\\', "/");
     for p in ["//?/", "//./"] {
         if let Some(rest) = t.strip_prefix(p) {
-            t = rest.to_string();
+            t = match rest.get(..4).filter(|h| h.eq_ignore_ascii_case("unc/")) {
+                Some(_) => format!("//{}", &rest[4..]),
+                None => rest.to_string(),
+            };
             break;
         }
     }

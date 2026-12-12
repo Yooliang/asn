@@ -85,3 +85,16 @@ fn 卡住計時_只有倒數在變照樣滿五分鐘就通知() {
     let later = boxed("mkdir d1", &ONE_ROW.replace("1:46", "0:07"));
     assert!(watch.observe(&shown, Some(&later), STUCK_AFTER_MS).is_some());
 }
+
+#[test]
+fn _3317_倒數句算進四十行上限_完整與否看原文不看排除後() {
+    let command = (1..=33).map(|i| format!("echo {i}")).collect::<Vec<_>>().join("\n   ");
+    let with = permission_text(&boxed(&command, ONE_ROW)).unwrap();
+    assert_eq!(with.text.split('\n').count(), 41, "{}", with.text);
+    assert_eq!(with.steady().split('\n').count(), 40);
+    assert!(!with.complete, "倒數句讓框超過四十行，寧可當不完整");
+    assert!(with.only_too_long);
+    let without = permission_text(&boxed(&command, ONE_ROW).replace(&format!("{ONE_ROW}\n"), "")).unwrap();
+    assert_eq!(without.text.split('\n').count(), 40);
+    assert!(without.complete, "{}", without.text);
+}

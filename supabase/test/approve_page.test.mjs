@@ -33,7 +33,7 @@ test('登入回來的網址分類：授權碼＋state、供應商回報錯誤、
 
 test('錯誤文字：每個後台錯誤碼都有白話繁體中文，且不洩漏英文代碼', () => {
   const cases = {
-    invalid_code: /短碼不對|過期/,
+    invalid_code: /設備碼不對|過期/,
     rate_limited: /15 分鐘/,
     id_taken: /代號.*用了/,
     bad_id_prefix: /代號.*開頭/,
@@ -131,7 +131,7 @@ test('頁面守門：沒有外部相依、沒有行內程式、說明要核對�
   assert.doesNotMatch(html, /\son[a-z]+\s*=/i, '不得有行內事件處理')
   assert.doesNotMatch(html, /<style[\s>]/i, '樣式放外部檔（CSP 不開 unsafe-inline）')
   for (const m of html.matchAll(/(?:src|href)\s*=\s*"([^"]+)"/g)) assert.doesNotMatch(m[1], /^(https?:)?\/\//, `外部資源：${m[1]}`)
-  assert.match(html, /核准前請確認.*短碼.*主機/s)
+  assert.match(html, /核准前請確認.*設備碼.*主機/s)
   assert.match(html, /name="viewport"/)
   assert.match(html, /name="referrer" content="no-referrer"/)
   assert.match(html, /name="robots" content="noindex"/)
@@ -169,4 +169,27 @@ test('主機託管設定：核准頁的 CSP 只開自己的腳本與後台一個
   assert.match(csp, /frame-ancestors 'none'/)
   assert.equal(h['Referrer-Policy'], 'no-referrer')
   assert.equal(h['Cache-Control'], 'no-store')
+})
+
+test('#3521 核准前先查是誰申請的：查詢只送設備碼、憑證在標頭；畫面寫明是雲端代理還是主機、幾分鐘前提出', () => {
+  const r = L.buildPeekRequest({ token: 'TOKEN_abc', userCode: 'abcd 2345' })
+  assert.equal(r.url, `${C.RELAY_URL}?action=device_code_peek`)
+  assert.equal(r.init.headers.authorization, 'Bearer TOKEN_abc')
+  assert.deepEqual(JSON.parse(r.init.body), { user_code: 'ABCD-2345' })
+  assert.ok(!r.url.includes('TOKEN_abc') && !r.url.includes('ABCD'))
+  const cloud = L.readPeekReply(200, { kind: 'cloud', name: '小真', age_s: 190 })
+  assert.deepEqual(cloud, { ok: true, cloud: true, name: '小真', minutes: 3 })
+  assert.match(L.describeRequest(cloud), /雲端代理「小真」，3 分鐘前提出/)
+  assert.match(L.describeRequest(L.readPeekReply(200, { kind: 'host', name: null, age_s: 5 })), /無畫面主機，不到 1 分鐘前提出/)
+  assert.equal(L.readPeekReply(400, { error: 'invalid_code' }).ok, false)
+  assert.match(L.readPeekReply(400, { error: 'invalid_code' }).text, /設備碼不對/)
+  assert.match(L.doneText({ cloud: true, name: '小真', id: 'n1' }), /雲端代理「小真」/)
+})
+
+test('#3521 審查：碼過期時說要重新拿一組，主機與雲端代理的有效時間分開寫', () => {
+  const t = L.readPeekReply(400, { error: 'invalid_code' }).text
+  assert.match(t, /主機的 15 分鐘/)
+  assert.match(t, /雲端代理的 10 分鐘/)
+  assert.match(t, /重新給一組/)
+  assert.match(read('site/public/link/index.html'), /主機的設備碼 15 分鐘內有效，雲端代理的 10 分鐘內有效/)
 })

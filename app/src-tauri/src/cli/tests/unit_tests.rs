@@ -193,7 +193,6 @@ fn 呼叫者_pi_視窗登記的_pid_在父行程鏈上_優先於更上層的_cla
 // ---- 名字根治 S5：橋寫的目錄快照檔 → 視窗裡的 asn-cli 認得「這是哪一位夥伴」（夥伴代號），不拿名字猜 ----
 
 use crate::bridge::directory_snapshot::{self, Entry};
-use crate::cli::send_rate::RateKey;
 use crate::partner::id::PartnerId;
 
 const NAME: &str = "my partner";
@@ -256,7 +255,6 @@ fn 呼叫者_快照檔對得上_有夥伴代號_名字仍是視窗名() {
     // 信上的收件位址指的是自己：代號、視窗名（含全形空格寫法）都算；別的代號、別的名字不算
     assert!(c.is_me(&id('a').to_string()) && c.is_me(NAME) && c.is_me("my\u{3000}partner"));
     assert!(!c.is_me(&id('b').to_string()) && !c.is_me("T-乙"));
-    assert_eq!(c.rate_key(), RateKey::Partner(id('a')));
     // 環境變數備援那條也一樣
     let s = json!({"pid": CLAUDE_PID, "kind": "interactive", "entrypoint": "cli", "name": NAME, "messagingSocketPath": "sock-1"});
     std::fs::write(f.env.sessions_dir.first().join(format!("{CLAUDE_PID}.json")), s.to_string()).unwrap();
@@ -274,7 +272,6 @@ fn 呼叫者_同名的兩個視窗各認各的代號() {
     let (c1, c2) = (caller_of(&f.env), caller_of(&env2));
     assert_eq!((c1.name.as_str(), c2.name.as_str()), (NAME, NAME), "兩個視窗同名");
     assert_eq!((c1.partner_id.clone(), c2.partner_id.clone()), (Some(id('a')), Some(id('b'))), "代號各自是各自的");
-    assert_ne!(c1.rate_key(), c2.rate_key());
     // 各自的代號只認自己：寄給對方的代號不算寄給自己
     assert!(c1.is_me(&id('a').to_string()) && !c1.is_me(&id('b').to_string()));
 }
@@ -284,7 +281,6 @@ fn 呼叫者_沒有快照檔_沒有代號_不拿名字猜() {
     let f = fx("http://127.0.0.1:1", Some(NAME));
     let c = caller_of(&f.env);
     assert_eq!((c.name.as_str(), c.partner_id.clone()), (NAME, None));
-    assert_eq!(c.rate_key(), RateKey::Unidentified(NAME.into()));
     assert!(c.is_me(NAME) && !c.is_me(&id('a').to_string()));
 }
 
@@ -367,7 +363,7 @@ fn 快照檔的資料夾與_asn_cli_讀的資料夾是同一個() {
 }
 
 #[test]
-fn 寄信_額度記在夥伴代號那一格_寄給自己的檢查代號與視窗名都擋() {
+fn 寄信_寄件人是視窗名_寄給自己的檢查代號與視窗名都擋() {
     use crate::bridge::core::sent_mark_name;
     let b = backend(200);
     let mut f = ready();
@@ -378,47 +374,11 @@ fn 寄信_額度記在夥伴代號那一格_寄給自己的檢查代號與視窗
     assert!(out.contains(&format!("from=T/{NAME}")), "{out}");
     assert_eq!(b.of("send")[0].json()["from_agent"], NAME);
     assert_eq!(read_dir_names(&f.work().join("sent")), vec![sent_mark_name(NAME, "W", "W-政策")], "寄信記號仍用視窗名，橋才對得上");
-    // 額度桶：代號那一格扣過一次（30 → 剩 28），視窗名那一格沒動（第一次用，寄完剩 29）
-    let now = crate::heartbeat::now_ms();
-    assert_eq!(crate::cli::send_rate::take(&f.rh(), &RateKey::Partner(id('a')), 30, now), Ok(28));
-    assert_eq!(crate::cli::send_rate::take(&f.rh(), &RateKey::Unidentified(NAME.into()), 30, now), Ok(29));
     // 寄給自己：視窗名擋
     let (c, _, err) = go(&f.env, &["send", "--to", &format!("T/{NAME}"), "--body", "x", "--no-reply"], "");
     assert_eq!(c, 1, "{err}");
     assert!(err.contains("不能寄給自己"), "{err}");
     assert_eq!(b.of("send").len(), 1, "後面那封沒有寄出");
-}
-
-#[test]
-fn 寄信_沒有快照檔_額度記在視窗名那一格() {
-    let b = backend(200);
-    let f = fx(&b.url(), Some(NAME));
-    let (c, _, err) = go(&f.env, &["send", "--to", "W/W-政策", "--body", "x", "--no-reply"], "");
-    assert_eq!(c, 0, "{err}");
-    assert_eq!(b.of("send")[0].json()["from_agent"], NAME);
-    let now = crate::heartbeat::now_ms();
-    assert_eq!(crate::cli::send_rate::take(&f.rh(), &RateKey::Unidentified(NAME.into()), 30, now), Ok(28));
-}
-
-#[test]
-fn 寄信_同名的兩個視窗_額度各算各的() {
-    let b = backend(200);
-    let mut f = ready();
-    f.env.relay_url = Some(b.url());
-    f.env.send_per_hour = 1;
-    let mut env2 = second_window(&f);
-    env2.send_per_hour = 1;
-    put_entries(&f, &[entry(CLAUDE_PID, &id('a'), WIN_ST), entry(OTHER_PID, &id('b'), OTHER_ST)]);
-    let send = |env: &Env| go(env, &["send", "--to", "W/W-政策", "--body", "x", "--no-reply"], "");
-    assert_eq!(send(&f.env).0, 0, "A 寄第一封");
-    let (c, _, err) = send(&f.env);
-    assert_eq!(c, 3, "A 用滿了：{err}");
-    assert!(err.contains("被擋") && err.contains(NAME), "{err}");
-    // 同名的 B 另外計：不受 A 影響
-    let (c, _, err) = send(&env2);
-    assert_eq!(c, 0, "B 寄第一封：{err}");
-    assert_eq!(send(&env2).0, 3, "B 也用滿了");
-    assert_eq!(b.of("send").len(), 2);
 }
 
 #[test]

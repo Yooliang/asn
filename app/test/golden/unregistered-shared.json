@@ -97,10 +97,6 @@
     "app/ui/lib/device/device-replace.mjs": [
       "REPLACE_TEXT"
     ],
-    "app/ui/lib/device/fp-mark.mjs": [
-      "FpMark",
-      "phoneFpMark"
-    ],
     "app/ui/lib/device/known-peers.mjs": [
       "TEXT"
     ],

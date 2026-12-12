@@ -89,9 +89,9 @@ test('#2105 設定頁：舊按鈕（aero-btn）與裸 <button> 都不得再出�
   // 「被擋下的提示」「忘記確認框」搬進 AsnPeerBlocked／AsnForgetConfirm（#1763 C7b-2a）：原本在 settings-panel 的 3 顆（重新認這台 1、確認框取消與確認 2）只是換地方算，門檻 57 不放寬
   const peerBtns = (peerSplit.match(/<asn-button[\s>]/g) ?? []).length
   assert.equal(peerBtns, 3, '被擋下與忘記確認框電腦版面共 3 顆共用按鈕（搬家前後同數）')
-  // 「帳號卡」搬進 AsnAccountCard（#2698）：原本在 settings-panel 設備列的 2 顆（切換、重新登入）只是換地方算，門檻 57 不放寬
+  // 「帳號卡」搬進 AsnAccountCard（#2698）：原本在 settings-panel 設備列的 2 顆（切換、重新登入）只是換地方算；#2723 加手機的「取消切換」1 顆，門檻 57 不放寬
   const cardBtns = (accountCard.match(/<asn-button[\s>]/g) ?? []).length
-  assert.equal(cardBtns, 2, '帳號卡共 2 顆共用按鈕（切換、重新登入；搬家前後同數）')
+  assert.equal(cardBtns, 4, '帳號卡共 4 顆共用按鈕（切換、重新登入、取消切換，加上 #3521 雲端欄的配對）')
   // 「帳號動作」搬進 AsnAccountAction（#1763 C8b）：原本在 settings-panel 設備列下面的 3 顆（重新登入確認的先不要與確認、進度的關閉）只是換地方算，門檻 57 不放寬
   const actionBtns = (accountActionSplit.match(/<asn-button[\s>]/g) ?? []).length
   assert.equal(actionBtns, 3, '帳號動作電腦版面共 3 顆共用按鈕（先不要、確認、關閉；搬家前後同數）')
@@ -128,7 +128,8 @@ test('#2105 設定頁專屬的按鈕尺寸覆寫都刪掉了：樣式表不再�
 
 test('#2105 設備列的切換鈕（第八節）：固定尺寸 fixed、狀態用 current／busy／blocked，一般可切換不加狀態', () => {
   // #2698：設備列搬進共用帳號卡元件（電腦與手機同一份標記），鈕的寫法與條件原樣搬過去（busyNow 改叫元件的 busy 屬性，殼把 busyNow 傳進來）
-  const tag = accountCard.slice(accountCard.indexOf('<asn-button fixed'), accountCard.indexOf('>', accountCard.indexOf('<asn-button fixed') + 40))
+  const at = accountCard.indexOf('<asn-button fixed class="dv-devbtn"')
+  const tag = accountCard.slice(at, accountCard.indexOf('>', at + 40))
   assert.match(tag, /class="dv-devbtn"/)
   assert.match(tag, /:state="b\.look === 'switch' \? '' : b\.look"/)
   assert.match(tag, /:disabled="b\.state !== 'switch' \|\| busy"/, '可不可以按的條件沒有改')

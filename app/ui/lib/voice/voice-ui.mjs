@@ -41,8 +41,8 @@ export function createVoiceUi({ invoke, hub = null, createMic, createAudio, reac
 
   let sttReady = false     // 確認過辨識已下載就記住，之後的點擊不必再問 stt_status
   let checkGen = 0, checking = false   // 開始前的 stt_status 檢查（可被再按一下取消）
-  let pendingText = null   // 目前這次錄音辨識完要交給誰（多個面板共用時，交給「按結束」的那個面板）
-  input.onText = t => { const f = pendingText; pendingText = null; if (f) f(t) }
+  let pendingText = null   // 目前這次錄音辨識完要交給誰（多個面板共用時，交給「按開始」的那個面板）
+  input.onText = t => pendingText?.(t)
 
   let unsubProgress = null   // 只訂一次；dispose 時退訂
   async function trackProgress() {
@@ -64,7 +64,7 @@ export function createVoiceUi({ invoke, hub = null, createMic, createAudio, reac
      *  辨識完的文字交給 onText（填進輸入框，不送出）。狀態只看 VoiceInput 本身，錄音中的點擊不會再等任何東西。 */
     async toggleMic(onText) {
       if (isCallActive()) { setNote(state, '通話中，不能同時用語音輸入。', true); return undefined }
-      if (input.state !== 'idle') { if (onText) pendingText = onText; return input.toggle() }
+      if (input.state !== 'idle') return input.toggle()
       if (checking) { checkGen++; checking = false; state.mic.phase = 'idle'; setNote(state, ''); return undefined }   // 還在檢查時又點＝取消
       if (!sttReady) {
         const g = ++checkGen
@@ -110,6 +110,12 @@ export function createVoiceUi({ invoke, hub = null, createMic, createAudio, reac
       checkGen++; checking = false
       await input.cancel()
       state.mic.phase = 'idle'
+    },
+    cancelMicFor(onText, note = '') {
+      if (state.mic.phase === 'idle' || pendingText !== onText) return undefined
+      const done = this.cancelMic()
+      if (note) setNote(state, note)
+      return done
     },
     /** 按下「下載」：抓辨識引擎與目前選的模型（只下載一次） */
     async installStt() {

@@ -14,7 +14,8 @@ import { countOf, formatTokenCount } from './usage-format.mjs'
 import { sinceBar, sincePoint, sinceRows, sinceViewOf } from './usage-since-view.mjs'
 import { trimmed as nameOf } from '../core/value.mjs'
 
-export const USAGE_STALE_MS = 30 * 60 * 1000   // 暫定 30 分鐘；擁有者說可以調，只改這一個數字
+import { USAGE_STALE_MS } from '../core/freshness.mjs'
+export { USAGE_STALE_MS } from '../core/freshness.mjs'
 
 export { compactRound, isCompactHot } from '../account/context-usage.mjs'
 
@@ -64,7 +65,7 @@ export function ageText(ms) {
 export const calcFailText = usageRecalcErrorText
 
 /**
- * 本機夥伴的用量（Tauri 命令 usage_get／usage_recalc 回的 { total, here, before, sub, cache_read, age_s, kept_old }）蓋過後台同步來的數字。
+ * 本機夥伴的用量（Tauri 命令 usage_get／usage_recalc 回的 { total, here, before, sub, cache_read, age_s, kept_old, custom_config }）蓋過後台同步來的數字。
  * 本機只看得到本機的視窗：夥伴換過電腦時，本機合計會比實際小。所以只蓋 here、sub、cache_read、距今秒數與 kept_old；
  * before 取本機與後台較大的那個，合計＝here＋before（不小於本機自己的合計）。
  * 後台那份的壓縮次數、裝置名照留；本機沒有（null）就原樣用後台那份。後台也沒有、本機有時，補成一份只有 token 的用量。純函式，不改傳入的物件。
@@ -77,7 +78,7 @@ export function mergeLocalUsage(synced, local) {
   const here = countOf(local.here)
   const before = Math.max(countOf(local.before) ?? 0, countOf(st?.before) ?? 0)
   const tokens = { total: Math.max(local.total, (here ?? 0) + before), here, before, sub: countOf(local.sub), cacheRead: countOf(local.cache_read) }
-  const customConfig = typeof local.custom_config === 'boolean' ? local.custom_config : null   // 本機視窗是否用自訂設定資料夾；缺或非布林＝不明
+  const customConfig = typeof local.custom_config === 'boolean' ? local.custom_config : typeof base.customConfig === 'boolean' ? base.customConfig : null   // 本機視窗是否用自訂設定資料夾；本機缺或非布林就沿用後台的，兩邊都沒有＝不明
   return { ...base, has: true, tokens, customConfig, ageSec: countOf(local.age_s) ?? base.ageSec ?? null, keptOld: local.kept_old === true }
 }
 

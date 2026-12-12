@@ -302,6 +302,14 @@ impl Relay {
         self.call_with_key(&self.key(), action, Some(body)).await
     }
 
+    pub async fn retire_unsaved_node(base: &str, id: &str, key: &str) -> Result<(), String> {
+        let r = Relay::new(base.trim_end_matches('/').to_string(), key.to_string(), id.to_string(), String::new());
+        match r.call_with_key(key, "leave", Some(json!({}))).await? {
+            (200, _) => Ok(()),
+            (status, v) => Err(format!("leave {status} {}", v.get("error").and_then(Value::as_str).unwrap_or(""))),
+        }
+    }
+
     /// 給擁有者的等待通知只走這一支（#3083）。帶了夥伴代號被退 400（後台不認得那個代號）就拿掉代號重送一次：
     /// 通知寄得到比能不能跳回對話重要。回（HTTP 狀態碼, 回應 JSON）
     pub async fn waiting_notice(&self, mut body: Value) -> Result<(u16, Value), String> {

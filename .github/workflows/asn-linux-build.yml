@@ -47,6 +47,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   # #2834 分層：這一支決定「平台專屬」的整套 job 要不要在 PR 層跑（push main 一律都跑）。
   # PR 只列出改到哪些檔（API 讀檔名，不 checkout、不執行任何來自 PR 的內容），檔名只用來比對路徑，結果只有 true／false；
@@ -66,6 +70,7 @@ jobs:
       windows: ${{ steps.s.outputs.windows }}
       android: ${{ steps.s.outputs.android }}
       smoke: ${{ steps.s.outputs.smoke }}
+      sql: ${{ steps.s.outputs.sql }}
     steps:
       - id: s
         env:
@@ -74,19 +79,21 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
         run: |
           set -u
-          win=true; adr=true; smk=true
+          win=true; adr=true; smk=true; sql=true
           if [ "$EVENT" = "pull_request" ]; then
             if files="$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[] | .filename, (.previous_filename // empty)')" && [ -n "$files" ]; then
-              win=false; adr=false; smk=false
+              win=false; adr=false; smk=false; sql=false
               if printf '%s\n' "$files" | grep -Ev '^app/src-tauri/gen/android/' | grep -Eq '^(app/src-tauri/|build/|ci/retry-external\.sh$|\.github/workflows/asn-linux-build\.yml$)'; then win=true; fi
               if printf '%s\n' "$files" | grep -Eq '^(app/src-tauri/gen/android/|app/src-tauri/(Cargo\.toml|Cargo\.lock|build\.rs|tauri[^/]*\.json)$|\.github/workflows/asn-linux-build\.yml$)'; then adr=true; fi
+              if printf '%s\n' "$files" | grep -Evq '^app/src-tauri/' || printf '%s\n' "$files" | grep -Eq '^app/src-tauri/src/(inbox_mode|secret_remote/link|agent_setup/(device_login|claude_login)|device/device_relay)\.rs$'; then sql=true; fi
               if printf '%s\n' "$files" | grep -Eq '^(app/ui/|app/test/smoke/|app/package\.json$|app/package-lock\.json$|build/|relay/asn/scripts/(smoke|ui-shots|settings-effects)|release/prep\.mjs$|\.github/workflows/asn-linux-build\.yml$)'; then smk=true; fi
             fi
           fi
           echo "windows=$win" >> "$GITHUB_OUTPUT"
           echo "android=$adr" >> "$GITHUB_OUTPUT"
           echo "smoke=$smk" >> "$GITHUB_OUTPUT"
-          echo "這一輪：windows=$win、android=$adr、smoke=$smk" >> "$GITHUB_STEP_SUMMARY"
+          echo "sql=$sql" >> "$GITHUB_OUTPUT"
+          echo "這一輪：windows=$win、android=$adr、smoke=$smk、sql=$sql" >> "$GITHUB_STEP_SUMMARY"
 
   # SQL 測試（supabase/test/*_sql.test.mjs）：裝 pglite（記憶體內 Postgres）真的套用 migration 實跑。
   # 版本固定 0.5.13（本機實際跑過的版本）；--no-save --no-package-lock：不產生、不改任何 package 檔。
@@ -94,6 +101,8 @@ jobs:
   #   （跟 pglite 無關的固定略過不算。）
   # #1383：分 2 台機器同時跑（--shard，依檔案大小平均分），每台再依 CPU 數多支並行（4 核就 4 支）；印出 CPU 數與每支耗時、最慢 10 支。
   sql-tests:
+    needs: scope
+    if: ${{ needs.scope.outputs.sql == 'true' }}
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false # 一份失敗不要把另一份取消，兩份的失敗都看得到
@@ -638,13 +647,13 @@ jobs:
         run: npm test
 
       - name: 單元測試（Rust）
-        if: ${{ github.event_name != 'pull_request' }}
+        if: ${{ github.event_name != 'pull_request' || startsWith(github.head_ref, 'pack/') }}
         run: npm run test:rust
 
       # 系統金鑰庫（Secret Service）的整合測試：起一個只在這次工作裡的 dbus＋gnome-keyring，金鑰圈用固定測試密碼解鎖。
       # 平常是 ignored，只在這裡明確跑；不碰任何真的帳號或 secrets
       - name: 系統金鑰庫整合測試（Linux）
-        if: ${{ github.event_name != 'pull_request' }}
+        if: ${{ github.event_name != 'pull_request' || startsWith(github.head_ref, 'pack/') }}
         working-directory: app/src-tauri
         run: |
           dbus-run-session -- sh -ec 'printf asn-ci | gnome-keyring-daemon --unlock --components=secrets >/dev/null; cargo test --locked --lib keystore::linux -- --ignored --test-threads=1'

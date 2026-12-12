@@ -58,7 +58,7 @@ test('_3183_守門_電腦窄版掛和手機同一個通知頁元件_寬版與分
   assert.ok(narrow > 0 && narrow < html.indexOf(`<div class="list notice-list" v-else-if="tab === 'notice'">`))
   assert.equal(html.split('<asn-notice-page ').length - 1, 1)
   assert.equal(phone.split('<asn-notice-page ').length - 1, 1)
-  assert.match(js, /tab\.value === 'settings' \|\| tab\.value === 'notice'\)/)
+  assert.match(js, /extraPhoneCss: \(\) => paneOnly\.value !== ''/)
   assert.match(js, /const narrowNotice = reactive\(useNarrowNotice\(\{/)
   assert.match(js, /app\.component\('asn-notice-page', AsnNoticePage\)/)
 })

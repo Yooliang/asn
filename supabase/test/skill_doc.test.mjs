@@ -15,7 +15,7 @@ const runNode = (args, env) => new Promise(res => {
   c.on('close', status => res({ status, stdout, stderr }))
 })
 import { fileURLToPath } from 'node:url'
-import { startFakeRelay, FAKE_KEY, U } from './_skill_fake_relay.mjs'
+import { startFakeRelay, FAKE_KEY, ISSUED_KEY, U } from './_skill_fake_relay.mjs'
 import { skillVersionInfo } from '../../site/make-skill-version.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -48,6 +48,13 @@ test('文件：版本與 version.json 一致（改了文件要升版並重跑 no
   assert.match(doc, /canonical: https:\/\/asnmessenger\.web\.app\/skill\/asn-cloud-agent\.md/)
 })
 
+test('文件：沒有併版衝突殘渣，「金鑰失效就停」那條還在', () => {
+  assert.doesNotMatch(doc, /^(<{7}|>{7}|\|{7}|={7})(\s|$)/m, '本文不能留行首的衝突標記')
+  assert.match(doc, /- \*\*金鑰失效就停。\*\* `whoami` 回 401 時寫下 `recv\.halt`/)
+  assert.match(doc, /看到 `dropped` 要通知人確認 `vendor`，廠商不在名單時重試也不會自己好/)
+  assert.match(doc, /`ASN_CLOUD_HOME` 要指到專用資料夾.*範本每輪會把那個資料夾改成只有自己能讀寫/)
+})
+
 test('文件：金鑰讀 ASN_RELAY_KEY（舊名 IRORI_RELAY_KEY 也認），沒有任何機密樣子的字串', () => {
   assert.ok(doc.includes('ASN_RELAY_KEY') && doc.includes('IRORI_RELAY_KEY'))
   assert.match(doc, /process\.env\['ASN_' \+ n\] \|\| process\.env\['IRORI_' \+ n\]/, '新名優先、舊名照讀')
@@ -65,7 +72,7 @@ test('文件：不再要代理拉 repo、裝套件', () => {
 
 test('參考實作：每個 js 區塊語法正確，必要的檔都在', () => {
   const b = blocks()
-  for (const n of ['lib.mjs', 'recv.mjs', 'send.mjs', 'inbox.mjs', 'room.mjs', 'watch.mjs', 'attach.mjs', 'check.mjs']) assert.ok(b[n], `文件裡找不到 ${n}`)
+  for (const n of ['lib.mjs', 'claim.mjs', 'recv.mjs', 'send.mjs', 'inbox.mjs', 'room.mjs', 'watch.mjs', 'attach.mjs', 'check.mjs']) assert.ok(b[n], `文件裡找不到 ${n}`)
   const d = tmp()
   try {
     install(d)
@@ -181,4 +188,304 @@ test('參考實作 poll.py：登記被拒不擋收信；群組成員只有節點
     assert.equal(reads.at(-1)?.query.as_agent, 'Agent', '成員是節點~名字時帶 as_agent')
     assert.ok(!(r1.stdout + r2.stdout + r1.stderr + r2.stderr).includes(FAKE_KEY))
   } finally { await st.close(); fs.rmSync(d, { recursive: true, force: true }) }
+})
+
+test('參考實作 poll.py：#3493 七點（dropped、plan、parse_reset 跨年、flock、api 例外、權限、壞行）', async () => {
+  const m = /```python\n([\s\S]*?)\n```/.exec(doc)
+  assert.ok(m, '文件裡找不到 Python 範本')
+  const src = m[1].replace(/raise RuntimeError\("wire relay_key\(\)[^"]*"\)/, `return '${FAKE_KEY}'`)
+  assert.notEqual(src, m[1], '範本的 relay_key() 接點不見了，測試沒真的跑到範本')
+  const d = tmp()
+  const home = path.join(d, 'home')
+  try {
+    fs.mkdirSync(home, { mode: 0o755 })
+    fs.chmodSync(home, 0o755)
+    fs.writeFileSync(path.join(home, 'inbox.jsonl'), Buffer.concat([Buffer.from('{"id":"a"}\nnot json\n123\n{"id":["x"]}\n{"id":{"x":1}}\n\n'), Buffer.from([0xff, 0xfe, 0x0a]), Buffer.from('{"id":"b"}\n')]), { mode: 0o644 })
+    fs.chmodSync(path.join(home, 'inbox.jsonl'), 0o644)
+    fs.writeFileSync(path.join(d, 'poll.py'), src + '\n')
+    fs.writeFileSync(path.join(d, 'driver.py'), String.raw`
+import contextlib
+import errno
+import http.client
+import io
+import http.server
+import json
+import os
+import stat
+import sys
+import threading
+from datetime import datetime, timezone
+
+import poll
+
+assert poll.seen_ids() == {"a", "b"}, poll.seen_ids()
+poll.append_durable(poll.INBOX, {"id": "c"})
+with open(poll.INBOX, "ab") as f:
+    f.write(b'{"id":"half"')
+poll.append_durable(poll.INBOX, {"id": "tail"})
+assert "tail" in poll.seen_ids(), "檔尾半行沒補換行，新信會黏在同一行看不到"
+if sys.platform != "win32":
+    assert stat.S_IMODE(os.stat(poll.HOME).st_mode) == 0o700, oct(os.stat(poll.HOME).st_mode)
+    assert stat.S_IMODE(os.stat(poll.INBOX).st_mode) == 0o600, oct(os.stat(poll.INBOX).st_mode)
+    state_path = os.path.join(poll.HOME, "state.json")
+    with open(f"{state_path}.{os.getpid()}.tmp", "w", encoding="utf-8") as f:
+        f.write("old")
+    os.chmod(f"{state_path}.{os.getpid()}.tmp", 0o644)
+    poll.write_json(state_path, {"ok": True})
+    assert stat.S_IMODE(os.stat(state_path).st_mode) == 0o600, oct(os.stat(state_path).st_mode)
+
+saved_fchmod = getattr(os, "fchmod", None)
+if saved_fchmod is not None:
+    del os.fchmod
+try:
+    poll.append_durable(os.path.join(poll.HOME, "no-fchmod.jsonl"), {"id": "d"})
+    poll.write_json(os.path.join(poll.HOME, "no-fchmod.json"), {"ok": True})
+finally:
+    if saved_fchmod is not None:
+        os.fchmod = saved_fchmod
+
+dec = datetime(2026, 12, 30, tzinfo=timezone.utc)
+assert poll.parse_reset("resets Jan 2 at 4:33 AM CST", now=dec).startswith("2027-01-02T04:33"), poll.parse_reset("resets Jan 2 at 4:33 AM CST", now=dec)
+assert poll.parse_reset("resets Jan 2 at 4:33 AM CST", year=2026, now=dec).startswith("2027-01-02")
+assert poll.parse_reset("resets Dec 18 at 4:33 AM CST", now=datetime(2026, 12, 11, tzinfo=timezone.utc)).startswith("2026-12-18T04:33")
+assert poll.parse_reset("12/18 凌晨 4:33 CST", now=dec) is None
+assert poll.parse_reset("resets Foo 2 at 4:33 AM CST", now=dec) is None
+assert poll.parse_reset("resets Jan 2 at 0:33 AM CST", now=dec) is None
+assert poll.parse_reset("resets Jan 2 at 13:33 PM CST", now=dec) is None
+assert poll.parse_reset("resets Jan 2 at 25:33 AM CST", now=dec) is None
+assert poll.parse_reset(None, now=dec) is None
+assert poll.parse_reset(123, now=dec) is None
+assert poll.parse_reset("resets Jan 32 at 4:33 AM CST", now=dec) is None
+assert poll.parse_reset("resets Jan 2 at 4:99 AM CST", now=dec) is None
+assert poll.parse_reset("resets Feb 29 at 4:33 AM CST", now=dec) is None
+assert poll.parse_reset("resets Dec 18 at 4:33 AM UTC", now=dec).endswith("+00:00")
+assert poll.parse_reset("resets Dec 18 at 4:33 AM CST", now=dec).endswith("+08:00")
+for zone in ("PST", "EST", "GMT", "UTC+8", "JST"):
+    assert poll.parse_reset(f"resets Dec 18 at 4:33 AM {zone}", now=dec) is None, zone
+
+sent = []
+poll.api = lambda action, method="GET", body=None, query="": (sent.append(body), (200, {"ok": True, "count": 0, "dropped": ["agent/x@example.com"], "dropped_reasons": ["bad_vendor"]}))[1]
+status, out = poll.acct_report("x@example.com", 40, "2027-01-02T04:33:00+08:00")
+assert status == 200 and out["dropped"]
+assert "plan" not in sent[-1]["accounts"][0], sent[-1]
+assert not os.path.exists(poll.ACCT_STATE), "被 dropped 不能記成已送"
+poll.api = lambda action, method="GET", body=None, query="": (sent.append(body), (200, {"ok": True, "count": 1}))[1]
+poll.acct_report("x@example.com", 40, "2027-01-02T04:33:00+08:00", plan="pro")
+assert sent[-1]["accounts"][0]["plan"] == "pro"
+assert os.path.exists(poll.ACCT_STATE)
+
+class TextHandler(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        if "action=html_err" in self.path:
+            self.send_response(502)
+            self.end_headers()
+            self.wfile.write(b"<html>bad gateway</html>")
+        elif "action=array_err" in self.path:
+            self.send_response(500)
+            self.end_headers()
+            self.wfile.write(b'["x"]')
+        elif "action=array" in self.path:
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b'["x"]')
+        else:
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b"not json")
+    def log_message(self, *args):
+        pass
+
+srv = http.server.HTTPServer(("127.0.0.1", 0), TextHandler)
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+import importlib
+importlib.reload(poll)
+poll.BASE = "http://127.0.0.1:%d/relay" % srv.server_address[1]
+status, out = poll.api("whoami")
+assert status == 0 and out.get("error"), (status, out)
+status, out = poll.api("array")
+assert status == 0 and isinstance(out, dict) and out.get("error"), (status, out)
+status, out = poll.api("array_err")
+assert status == 500 and isinstance(out, dict) and out.get("error"), (status, out)
+status, out = poll.api("html_err")
+assert status == 502 and out.get("error") == "non_json_response", (status, out)
+srv.shutdown()
+poll.urllib.request.urlopen = lambda req, timeout=0: (_ for _ in ()).throw(TimeoutError("slow"))
+status, out = poll.api("whoami")
+assert status == 0 and out.get("error") == "TimeoutError", (status, out)
+poll.urllib.request.urlopen = lambda req, timeout=0: (_ for _ in ()).throw(http.client.IncompleteRead(b"partial"))
+status, out = poll.api("whoami")
+assert status == 0 and out.get("error") == "IncompleteRead", (status, out)
+poll.urllib.request.urlopen = lambda req, timeout=0: (_ for _ in ()).throw(http.client.BadStatusLine("not http"))
+status, out = poll.api("whoami")
+assert status == 0 and out.get("error") == "BadStatusLine", (status, out)
+
+class BrokenBody:
+    def read(self, *args):
+        raise http.client.IncompleteRead(b"partial")
+    def close(self):
+        pass
+
+def broken_http_error(req, timeout=0):
+    raise poll.urllib.error.HTTPError(req.full_url, 502, "Bad Gateway", None, BrokenBody())
+
+poll.urllib.request.urlopen = broken_http_error
+status, out = poll.api("whoami")
+assert status == 502 and out.get("error") == "IncompleteRead", (status, out)
+
+if poll.fcntl:
+    fd1 = poll.acquire_lock()
+    assert fd1 is not None
+    with open(poll.LOCK, "w", encoding="utf-8") as f:
+        f.write("holder")
+    os.utime(poll.LOCK, (0, 0))
+    assert poll.acquire_lock() is None, "鎖還有人拿著時，鎖檔再舊也不能搶"
+    with open(poll.LOCK, encoding="utf-8") as f:
+        assert f.read() == "holder", "沒搶到鎖不能改掉持鎖者的 pid"
+    os.close(fd1)
+    fd2 = poll.acquire_lock()
+    assert fd2 is not None, "程序放掉鎖後下一輪要拿得到"
+    os.close(fd2)
+
+with open(poll.PARTNER, "w", encoding="utf-8") as f:
+    f.write("{}")
+
+def run_poll():
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        rc = poll.poll()
+    return rc, json.loads(buf.getvalue())
+
+poll.api = lambda action, method="GET", body=None, query="": (0, {"error": "URLError"})
+rc, out = run_poll()
+assert rc == 4 and out == {"status": 0, "error": "URLError"}, (rc, out)
+poll.api = lambda action, method="GET", body=None, query="": (200, {"node": "other"})
+rc, out = run_poll()
+assert rc == 4 and out["error"] == "whoami mismatch" and out["node"] == "other", (rc, out)
+
+def inbox_down(action, method="GET", body=None, query=""):
+    if action == "whoami":
+        return 200, {"node": poll.NODE}
+    if action == "inbox":
+        return 502, {"error": "non_json_response"}
+    return 200, {}
+
+poll.api = inbox_down
+rc, out = run_poll()
+assert rc == 4 and out["status"] == 502 and out["error"] == "non_json_response", (rc, out)
+
+if poll.fcntl:
+    real_flock = poll.fcntl.flock
+    def no_locks(fd, op):
+        raise OSError(errno.ENOLCK, "no locks available")
+    poll.fcntl.flock = no_locks
+    try:
+        try:
+            poll.acquire_lock()
+            raise AssertionError("鎖的其他錯誤不能當成有人在跑")
+        except OSError as e:
+            assert e.errno == errno.ENOLCK, e
+        rc, out = run_poll()
+        assert rc != 0 and "lock failed" in out["error"] and "skipped" not in out, (rc, out)
+    finally:
+        poll.fcntl.flock = real_flock
+    held = poll.acquire_lock()
+    assert held is not None
+    try:
+        rc, out = run_poll()
+        assert rc == 0 and out == {"skipped": "another poll is running"}, (rc, out)
+    finally:
+        os.close(held)
+
+print("driver ok")
+`)
+    const env = cleanEnv({ ASN_CLOUD_HOME: home, ASN_RELAY_URL: 'http://127.0.0.1:9/relay', ASN_RELAY_ID: 'cloudx', ASN_CLOUD_ENGINE: 'muse' })
+    const r = await runPython([path.join(d, 'driver.py')], env)
+    assert.equal(r.status, 0, r.stderr)
+    assert.match(r.stdout, /driver ok/)
+    assert.match(r.stderr, /skipped 5 bad line/)
+    assert.ok(!(r.stdout + r.stderr).includes(FAKE_KEY))
+  } finally { fs.rmSync(d, { recursive: true, force: true }) }
+})
+
+test('#3521 參考實作 claim.mjs：給設備碼、人從帳號卡配對後拿到金鑰（只存進 relay.key、600、不出現在輸出）並回報配對的帳號；已有金鑰就不重新申請', async () => {
+  const st = await startFakeRelay({ node: 'cloudx' })
+  st.claimAccount = { vendor: 'claude', email: 'me@example.com' }
+  const d = tmp()
+  try {
+    install(d)
+    const env = cleanEnv({ ASN_CLOUD_HOME: d, ASN_RELAY_URL: st.url })
+    const first = await runNode([path.join(d, 'claim.mjs'), '--name', '小真', '--no-wait'], env)
+    assert.equal(first.status, 6, first.stderr)
+    assert.match(first.stdout, /^DEVICE_CODE ABCD-2345 /m)
+    assert.match(first.stdout, /^VERIFY_URL https:\/\/asnmessenger\.web\.app\/link\/\?code=ABCD-2345$/m)
+    assert.match(first.stdout, /「帳號」頁.*「雲端」欄按「配對」/)
+    assert.match(first.stdout, /expires_at=/)
+    assert.deepEqual(st.claimStarts, [{ kind: 'cloud', name: '小真' }])
+    assert.equal((fs.statSync(path.join(d, 'claim.json')).mode & 0o777), 0o600)
+    const r = await runNode([path.join(d, 'claim.mjs')], env)
+    assert.equal(r.status, 0, r.stderr)
+    assert.equal(st.claimStarts.length, 1, '接著等時沿用同一組設備碼')
+    assert.match(r.stdout, /^JOINED id=cloudx owner=良糕$/m)
+    assert.match(r.stdout, /^ACCOUNT_REPORTED vendor=claude account=me@example\.com$/m)
+    const rep = st.reqs.filter(q => q.action === 'acct_report')
+    assert.equal(rep.length, 1)
+    assert.equal(rep[0].key, ISSUED_KEY)
+    assert.deepEqual(rep[0].body, { accounts: [{ vendor: 'claude', email: 'me@example.com', current: true }] })
+    const out = first.stdout + first.stderr + r.stdout + r.stderr
+    assert.ok(!out.includes(ISSUED_KEY) && !out.includes('device-code-secret-123'), '金鑰與裝置碼不進輸出')
+    const keyFile = path.join(d, 'relay.key')
+    assert.equal(fs.readFileSync(keyFile, 'utf8'), ISSUED_KEY)
+    assert.equal((fs.statSync(keyFile).mode & 0o777), 0o600)
+    assert.ok(!fs.existsSync(path.join(d, 'claim.json')))
+    const envFile = fs.readFileSync(path.join(d, 'relay.env'), 'utf8')
+    assert.match(envFile, /^ASN_RELAY_ID='cloudx'$/m)
+    assert.match(envFile, /^ASN_CLOUD_NAMES='小真'$/m)
+    assert.match(envFile, /^ASN_CLOUD_ACCOUNT='me@example\.com'$/m)
+    assert.match(envFile, /^ASN_CLOUD_VENDOR='claude'$/m)
+    assert.ok(!envFile.includes(ISSUED_KEY), 'relay.env 不放金鑰')
+    const sent = await runNode([path.join(d, 'send.mjs'), '--to', 'W', '--body', '你好', '--no-reply'], cleanEnv({ ASN_CLOUD_HOME: d, ASN_RELAY_URL: st.url, ASN_RELAY_ID: 'cloudx' }))
+    assert.equal(sent.status, 0, sent.stderr)
+    assert.equal(st.reqs.find(q => q.action === 'send')?.key, ISSUED_KEY)
+    const again = await runNode([path.join(d, 'claim.mjs'), '--name', '小真'], env)
+    assert.equal(again.status, 3)
+    assert.equal(st.claimStarts.length, 1, '已有金鑰就不再申請')
+    const again2 = await runNode([path.join(d, 'claim.mjs'), '--report'], env)
+    assert.equal(again2.status, 0, again2.stderr)
+    assert.equal(st.reqs.filter(q => q.action === 'acct_report').length, 2, '--report 照 relay.env 記的帳號再回報一次')
+  } finally { await st.close(); fs.rmSync(d, { recursive: true, force: true }) }
+})
+
+test('#3521 claim.mjs：用網址核准、沒有綁帳號時照樣加入，但不回報帳號；--report 也不亂報', async () => {
+  const st = await startFakeRelay({ node: 'cloudy' })
+  const d = tmp()
+  try {
+    install(d)
+    const env = cleanEnv({ ASN_CLOUD_HOME: d, ASN_RELAY_URL: st.url })
+    const r = await runNode([path.join(d, 'claim.mjs'), '--name', '小真'], env)
+    assert.equal(r.status, 0, r.stderr)
+    assert.match(r.stdout, /^JOINED id=cloudy /m)
+    assert.match(r.stdout, /沒有指定帳號/)
+    assert.equal(st.reqs.filter(q => q.action === 'acct_report').length, 0)
+    assert.doesNotMatch(fs.readFileSync(path.join(d, 'relay.env'), 'utf8'), /ASN_CLOUD_ACCOUNT/)
+    const rep = await runNode([path.join(d, 'claim.mjs'), '--report'], env)
+    assert.equal(rep.status, 0, rep.stderr)
+    assert.equal(st.reqs.filter(q => q.action === 'acct_report').length, 0)
+  } finally { await st.close(); fs.rmSync(d, { recursive: true, force: true }) }
+})
+
+test('#3521 claim.mjs 讀官網公開設定的寫法要對得上 site/public/link/config.mjs', () => {
+  const src = blocks()['claim.mjs']
+  const m = /\/export const RELAY_URL = "\(([^)]*)\)"\//.exec(src)
+  assert.ok(m, 'claim.mjs 裡找不到讀 RELAY_URL 的規則')
+  const re = new RegExp('export const RELAY_URL = "(' + m[1].replace(/\\\//g, '/') + ')"')
+  const config = fs.readFileSync(path.join(here, '../../site/public/link/config.mjs'), 'utf8')
+  assert.ok(re.test(config), '官網的 config.mjs 改了寫法，claim.mjs 會讀不到後端網址')
+  assert.match(doc, /設備碼/)
+  assert.doesNotMatch(doc.slice(doc.indexOf('### 1.1'), doc.indexOf('### 1.2')), /短碼|配對碼|驗證碼/)
+})
+
+test('#3521 審查：文件開頭說的配對位置和第 1.1 節一樣，是帳號卡的「雲端」欄，不是設備頁', () => {
+  const head = doc.slice(0, doc.indexOf('> **加入方式'))
+  assert.doesNotMatch(head, /設備頁/)
+  assert.match(head, /「帳號」頁那個帳號卡片的「雲端」欄按「配對」/)
 })

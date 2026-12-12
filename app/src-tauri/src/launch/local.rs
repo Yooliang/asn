@@ -13,6 +13,7 @@ pub fn partner_launch_local(_node: &str, work_dir: &Path, data_dir: &Path, req: 
         return Err("請填寫模型、名字與工作資料夾".into());
     }
     let mut config = load_launch_config()?;
+    super::remote_control::apply(&mut config, super::remote_control::pref_on(data_dir));
     super::cwds::grant_local_cwd(&mut config, &req.cwd, &crate::identity::home_dir(), data_dir)?;
     let mut launch_req = LaunchReq {
         profile: &req.profile,

@@ -16,6 +16,7 @@
   { "file": "supabase/migrations/20261205100000_usage_on_partner_sessions.sql", "fn": "public.asn_relay_list", "count": 2, "reason": "夥伴列多帶 usage；上一版（20261204120000）的兩處名單列對夥伴現名比對原樣沿用，處數不增加", "task": "E2" },
   { "file": "supabase/migrations/20261208180000_partner_archived_one.sql", "fn": "public.asn_relay_list", "count": 2, "reason": "封存判斷改呼叫 relay.partner_archived（#2768）；上一版（20261205140000）的兩處名單列對夥伴現名比對原樣沿用，處數不增加", "task": "E2" },
   { "file": "supabase/migrations/20261208200000_list_archived_agents.sql", "fn": "public.asn_relay_list", "count": 2, "reason": "名單多一欄已封存的已關夥伴（#2852；新的那段用夥伴編號認人，名字只拿來顯示）；上一版（20261208180000）的兩處名單列對夥伴現名比對原樣沿用，處數不增加", "task": "E2" },
+  { "file": "supabase/migrations/20261214210000_list_name_match_narrow.sql", "fn": "public.asn_relay_list", "count": 2, "reason": "名單判斷改成：兩個編號都空的舊列才比名字、有編號的只認編號（#2771 第 6 項）；上一版（20261208200000）名單列補夥伴編號時對現名的兩處比對原樣沿用，處數不增加", "task": "E2" },
   { "file": "supabase/migrations/20261205140000_offline_partners_list.sql", "fn": "public.asn_relay_list","count": 2, "reason": "離線列在名單之外另補夥伴資料裡的已關夥伴（#2729；補的那一段用夥伴編號、不用名字認人）；上一版（20261205100000）的兩處名單列對夥伴現名比對原樣沿用，處數不增加", "task": "E2" },
   { "file": "supabase/migrations/20261207100000_compact_notice_retry_no_number.sql", "fn": "public.asn_relay_compact_notice", "count": 2, "reason": "重定義：只改失敗信那一句、不再寫死門檻數字（#2842）；p_window 與 v_name 沿用前一版（20261204130000），處數不增加", "task": "E2" },
   { "file": "supabase/migrations/20261207210000_other_account_auto.sql", "fn": "public.asn_relay_waiting_notice", "count": 2, "reason": "重定義：只多換帳號畫面的兩種通知（#2725）；p_window 與 v_name 沿用前一版（20261130740000），處數不增加", "task": "E2" },
@@ -36,6 +37,7 @@
   { "file": "supabase/migrations/20261212140000_node_kind_sender_alert.sql", "fn": "public.asn_relay_inbox_agent", "count": 5, "reason": "重定義：sender_engine 改認節點種類 cloud、machine 當備援（#3408）；收件視窗名比對沿用前一版（20261209000000），處數不增加", "task": "E2" },
   { "file": "supabase/migrations/20261212160000_node_kind_only.sql", "fn": "public.asn_relay_inbox", "count": 1, "reason": "重定義：sender_engine 只認節點種類 cloud，machine 不再參與判斷（#3503）；排除視窗名那一處沿用前一版（20261212140000），處數不增加", "task": "E2" },
   { "file": "supabase/migrations/20261212160000_node_kind_only.sql", "fn": "public.asn_relay_inbox_agent", "count": 5, "reason": "重定義：sender_engine 只認節點種類 cloud，machine 不再參與判斷（#3503）；收件視窗名比對沿用前一版（20261212140000），處數不增加", "task": "E2" },
-  { "file": "supabase/migrations/20261213010000_room_no_post_limits.sql", "fn": "public.asn_relay_room_post", "count": 5, "reason": "重定義：拿掉每小時 20 則與 AI 互相叫醒輪數上限（#3539）；認發言者與成員檢查沿用前一版（20261102180000），處數不增加", "task": "E2" }
+  { "file": "supabase/migrations/20261213010000_room_no_post_limits.sql", "fn": "public.asn_relay_room_post", "count": 5, "reason": "重定義：拿掉每小時 20 則與 AI 互相叫醒輪數上限（#3539）；認發言者與成員檢查沿用前一版（20261102180000），處數不增加", "task": "E2" },
+  { "file": "supabase/migrations/20261214020000_cloud_claim.sql", "fn": "public.asn_device_code_approve", "count": 2, "reason": "重定義：多收要綁的帳號（p_vendor、p_account，#3521），先 drop 舊的五參數簽名；p_name 是設備名、不是夥伴名，沿用前一版（20261119200000），處數不增加", "task": "E2" }
  ]
 }

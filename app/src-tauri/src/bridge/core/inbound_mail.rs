@@ -190,7 +190,6 @@ impl Core {
                 self.log.line(&format!("id={} cannot record the resend: {e}", m.id));
             }
         }
-        self.refund_owner_mail(&m, &to);
         if !no_reply {
             self.last_requester.insert(to.clone(), LastReq { from_node: m.from_node.clone(), from_agent: from_agent.clone(), mail_id: m.id.clone(), t: self.now });
         }

@@ -173,15 +173,15 @@ function walk(dir, out = []) {
 const relUi = u => u.href.slice(UI_DIR.href.length)
 const uiFiles = walk(UI_DIR)
 
-// 允許清單：目前 main 上就有的「新鮮度常數」定義（檔名::常數名）。新增新的要先想能不能共用既有常數，不能才加進來。
-const FRESH_DEFS = [
-  'lib/account/account-quota.mjs::STALE_MS',
-  'lib/account/account-roster.mjs::FIVE_HOUR_STALE_MS',
-  'lib/device/device-state.mjs::REPORT_FRESH_MS',
-  // 用量列（#2708）：夥伴回報的用量數字多久沒更新就標「已過期」。對象是用量回報，不是額度或上線判斷，
-  // 擁有者要能單獨調這一個數字，所以不共用 FIVE_HOUR_STALE_MS（額度 5 小時那條，且未匯出）。
-  'lib/usage/usage-model.mjs::USAGE_STALE_MS',
+const FRESHNESS_FILE = 'lib/core/freshness.mjs'
+const FRESHNESS_NAMES = ['STALE_MS', 'FIVE_HOUR_STALE_MS', 'REPORT_FRESH_MS', 'USAGE_STALE_MS']
+const FRESHNESS_USERS = [
+  'lib/account/account-quota.mjs',
+  'lib/account/account-roster.mjs',
+  'lib/device/device-state.mjs',
+  'lib/usage/usage-model.mjs',
 ]
+const FRESHNESS_IMPORT_RE = /from\s+'(?:\.\.?\/)+core\/freshness\.mjs'/
 
 // 目前 main 上「名字含 fresh／online／stale／seen／alive 的行」裡出現 3 分鐘字面量的既有命中（檔名::行內容摘要）。
 // 現況為空：既有的 3 分鐘字面量（OFFLINE_DEBOUNCE_MS、CONT_GAP_MS 等）名字都不含上述字根。
@@ -234,23 +234,27 @@ test('#2161 前端 findFreshDefs／findFreshThreeMinutes：正反例', () => {
   ]) assert.deepEqual(findFreshThreeMinutes(s), [], s)
 })
 
-test('#2161 前提：前端掃得到檔案、FRESH_DEFS／ALLOW_FRONT 項目都真的存在', () => {
+test('#2161 前提：前端掃得到檔案、freshness.mjs 與四個引用端都在、ALLOW_FRONT 項目都真的存在', () => {
   assert.ok(uiFiles.length > 20, `只掃到 ${uiFiles.length} 個前端檔，掃描可能空過`)
-  const found = new Set()
-  for (const u of uiFiles) for (const n of findFreshDefs(rdAbs(u))) found.add(`${relUi(u)}::${n}`)
-  for (const d of FRESH_DEFS) assert.ok(found.has(d), `FRESH_DEFS 裡的 ${d} 已不存在（清單過期，請移除）`)
+  const byRel = new Map(uiFiles.map(u => [relUi(u), rdAbs(u)]))
+  assert.ok(byRel.has(FRESHNESS_FILE), `掃不到 ${FRESHNESS_FILE}`)
+  assert.deepEqual(findFreshDefs(byRel.get(FRESHNESS_FILE)).sort(), [...FRESHNESS_NAMES].sort(), `${FRESHNESS_FILE} 應該恰好定義這四個常數`)
+  for (const f of FRESHNESS_USERS) {
+    assert.ok(byRel.has(f), `掃不到引用端 ${f}`)
+    assert.ok(FRESHNESS_IMPORT_RE.test(byRel.get(f)), `${f} 沒有引用 freshness.mjs`)
+  }
   const hits = new Set()
   for (const u of uiFiles) for (const l of findFreshThreeMinutes(rdAbs(u))) hits.add(`${relUi(u)}::${l}`)
   for (const a of ALLOW_FRONT) assert.ok(hits.has(a), `ALLOW_FRONT 裡的 ${a} 已不存在（清單過期，請移除）`)
 })
 
-test('#2161 前端不得新增新鮮度常數定義（掃到的 ⊆ FRESH_DEFS）', () => {
+test('#2161 前端只有 lib/core/freshness.mjs 可以定義 *_STALE_MS／*_FRESH_MS（其他檔一律不行）', () => {
   const extra = []
-  for (const u of uiFiles) for (const n of findFreshDefs(rdAbs(u))) {
-    const key = `${relUi(u)}::${n}`
-    if (!FRESH_DEFS.includes(key)) extra.push(key)
+  for (const u of uiFiles) {
+    if (relUi(u) === FRESHNESS_FILE) continue
+    for (const n of findFreshDefs(rdAbs(u))) extra.push(`${relUi(u)}::${n}`)
   }
-  assert.deepEqual(extra, [], `前端新增了新鮮度常數：${extra.join('、')}；請共用既有常數，確有需要再加進 FRESH_DEFS`)
+  assert.deepEqual(extra, [], `前端在 ${FRESHNESS_FILE} 以外定義了新鮮度常數：${extra.join('、')}；請加進 ${FRESHNESS_FILE} 再引用`)
 })
 
 test('#2161 前端不得在 fresh／online／stale／seen／alive 的行上新增 3 分鐘字面量', () => {
