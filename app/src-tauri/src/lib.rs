@@ -117,7 +117,6 @@ mod view_stream;
 #[path = "view/view_seen.rs"] #[cfg(desktop)]
 mod view_seen;
 #[path = "view/live_port.rs"] #[cfg(desktop)] mod live_port;   // 被看那台讀畫面、交字、查開關（兩版同一份）
-#[path = "device/headless_view_gate.rs"] #[cfg(desktop)] mod headless_view_gate;
 #[path = "view/headless_view.rs"] #[cfg(desktop)] mod headless_view;   // 無視窗版接上看畫面輪詢（#2863）
 #[path = "view/view_poll.rs"] #[cfg(desktop)] mod view_poll;   // 被看那台的輪詢主體（#2862）：不掛 gui，桌面與無視窗橋共用
 #[path = "view/view_wake.rs"] #[cfg(desktop)] mod view_wake;   // 被看那台的輪詢：門鈴一響就醒（#1762）
