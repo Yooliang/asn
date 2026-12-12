@@ -39,7 +39,6 @@ export const ITEM_NEEDS = build(
   group([], 'avatar-remove'),
   group([], 'now-playing', 'file.me.showNowPlaying'),
   group([], 'app.account-name'),
-  group([], 'app.ai-wake-limit'),
   group([], 'app.me-status', 'me-status', 'file.me.me'),
   group([], 'app.me-psm', 'me-psm'),
   group([], 'app.login-logout'),
