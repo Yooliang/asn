@@ -126,8 +126,8 @@ import {
 import {
   browsePartnerCwd, closeLaunchPicker, closePartnerDlg, dlgAuto, dlgModels, dlgPiPick, dlgRemote, dlgRow,
   dlgVendors, focusSearch, launchDeviceRowsList, launchDisableReasonFor, launchModel, launchPicker,
-  launchPickerEl, launchPickerPos, launchToolRows, openPartnerDlg, partnerCanNext, partnerCanRun,
-  partnerCwdChoices, partnerDevKey, partnerDlg, partnerFgOnly, partnerModels, partnerNext,
+  launchPickerEl, launchPickerPos, launchToolRows, openPartnerDlg, partnerActions, partnerCanNext, partnerCanRun,
+  partnerChips, partnerCwdChoices, partnerDevKey, partnerDlg, partnerFgOnly, partnerModels, partnerNext,
   partnerShowDisplay, piChoice, pickPartnerDevice, pickPartnerModel, refreshCwdCandidates,
   reloadLaunchModels, searchInput, termOpSlotEl
 } from './partner-dialog.mjs'
@@ -150,7 +150,7 @@ import {
   adI, adopt, adoptClose, adoptDo, adoptLoad, adoptRelease, adoptUnlockAsk, adoptUnlockCancel,
   adoptUnlockConfirm, ads, answerPermission, closePermissionDlg, onTermBarOp, openTermTab,
   openWaitingTerm, pages, permHold, permHoldKey, permHoldStart, permPress, permissionDlg,
-  permissionDlgView, selfDeviceName, setTabDim, shotTab, submitPartnerDlg, termBarApi,
+  partnerAct, permissionDlgView, selfDeviceName, setTabDim, shotTab, submitPartnerDlg, termBarApi,
   termBarBlockedView, termBarOps, termClose, termCloseCancel, termCloseConfirm, termComposer,
   termConfirm, termDismiss, termPane, termPaneActive, termPaneAnswer, termPaneFriend, termPaneRow,
   termPick, termPrompt, termRoster, termSend, termSendAsk, termSendBack, termSendConfirm,
@@ -161,7 +161,7 @@ import { useTabsPrefs } from './use-tabs-prefs.mjs'
 import { useDevicesVoice } from './use-devices-voice.mjs'
 import { useDeskAsk } from './use-desk-ask.mjs'
 import { useNarrowChat } from './use-narrow-chat.mjs'
-import { useDevicePane } from './use-device-pane.mjs'
+import { useDevicePane } from '../../lib/device/use-device-pane.mjs'
 import { useWideDevice } from './use-wide-device.mjs'
 import { AsnNoticePage, useNarrowNotice } from '../../parts/notice-page.mjs'
 import { NarrowChatHead } from '../../lib/roster/narrow-chat-head.mjs'
@@ -170,6 +170,8 @@ import { UsageSheet } from '../../lib/usage/usage-bar.mjs'
 import { AsnAskBox, AsnWaitHand } from '../../parts/ask-box.mjs'
 import { AsnPhoneHead, AsnPhonePlus, AsnPhoneTabs } from '../../parts/phone-frame.mjs'
 import { deskTabOf, narrowHeadKind, narrowPhoneCur, narrowPhoneDot, narrowPhoneIcon, narrowPhoneIndicator, narrowPhoneLabel, narrowPhoneTabs, narrowPlusPick } from '../../lib/roster/narrow-phone-frame.mjs'
+import { AsnLaunchStage } from '../../parts/launch-stage.mjs'
+import { LAUNCH_ACTION_TEXT } from '../../lib/launch/launch-stage.mjs'
 
 const phoneShell = androidBridge(window)
 const phonePrefs = reactive({ value: savedMe.mobilePrefs })
@@ -421,8 +423,8 @@ const app = createApp({
       fourth: narrowFourth, st: narrowFourthSt, setSt: narrowSetSt, summary: catSub, apply: applySetting,
       wakeDevices: () => void replacePace.wake(), updateWaiting: () => upd.phase !== 'idle' && !!upd.info, phone: isPhone,
     }))
-    const narrowDevice = useDevicePane({ panel: computed(() => narrowSet.panel), viewing: fourthViewing, deviceTree, openChat })
-    const wideDevice = useDevicePane({ panel: computed(() => ({ catKey: 'devices', dev: wideDev.value })), viewing: wideDeviceShown, deviceTree, openChat })
+    const narrowDevice = useDevicePane({ panel: computed(() => narrowSet.panel), viewing: fourthViewing, deviceTree, openChat, rel: releases, loadRel: reloadReleases })
+    const wideDevice = useDevicePane({ panel: computed(() => ({ catKey: 'devices', dev: wideDev.value })), viewing: wideDeviceShown, deviceTree, openChat, rel: releases, loadRel: reloadReleases })
     watch(() => narrowSet.panel?.catKey, k => { if (k) settingShown(k) })
     const pushSettings = () => { if (ui.mode === 'split') emit('asn:settings', settingsState.value) }
     watch(settingsState, pushSettings, { deep: true })
@@ -478,6 +480,7 @@ const app = createApp({
       beingViewed, stopBeingViewed, termViewApi, remoteViewApi: mineViewApi, remoteInputApi: deskRemoteInput, termPane, termPaneRow, termPaneFriend, termBarApi, termBarBlocked: termBarBlockedView, termBarOps, onTermBarOp, termClose, termCloseCancel, termCloseConfirm, TERM_CLOSE_NOTE, termPaneActive, termRoster, termComposer, openTermTab, termPaneAnswer, termTimeline, entryLabel,
       dlgRow, dlgVendors, dlgRemote, PI_REMOTE_VERSION_NOTE, piChoice, dlgAuto, dlgPiPick, partnerCanRun, launchModel, reloadLaunchModels, termWaitCount, openWaitingTerm,
       adopt, adoptLoad, adoptClose, adoptDo, adoptRelease, adoptUnlockAsk, adoptUnlockCancel, adoptUnlockConfirm, UNLOCK_TEXT,
+      partnerActions, partnerChips, partnerAct, LAUNCH_ACTION_TEXT,
       openPartnerDlg, closePartnerDlg, partnerDlg, PARTNER_NAME_MAX, partnerFgOnly, partnerModels, dlgModels, partnerCwdChoices, browsePartnerCwd, CWD_EMPTY_HINT, pickPartnerModel, submitPartnerDlg,
       launchNotice, closeLaunchNotice, openLaunchLogFolder,
       ruleSegs, permissionDlg, permissionDlgView, closePermissionDlg, answerPermission, permHold, permPress, permHoldStart, permHoldKey, HOLD_TIP,
@@ -495,6 +498,7 @@ app.component('asn-ask-box', AsnAskBox)
 app.component('asn-phone-tabs', AsnPhoneTabs)
 app.component('asn-phone-head', AsnPhoneHead)
 app.component('asn-phone-plus', AsnPhonePlus)
+app.component('asn-launch-stage', AsnLaunchStage)
 app.component('narrow-chat-head', NarrowChatHead)
 app.component('narrow-ops-sheet', NarrowOpsSheet)
 app.component('asn-notice-page', AsnNoticePage)

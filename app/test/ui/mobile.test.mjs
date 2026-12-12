@@ -10,9 +10,10 @@ import { launchPage } from '../../ui/lib/mobile/mobile-fourth.mjs'
 
 const F = (id, node, nick, status = 'online', extra = {}) => ({ id, node, agent: nick, nick, status, device: `設備${node}`, unread: 0, ...extra })
 
-test('開新夥伴兩頁（#461：內頁的兩層）：第 2 頁 step: 2，其他值都當第 1 頁；舊的 sheet=launch 記錄轉成內頁，壞 step 退回第 1 頁', () => {
+test('開新夥伴三頁（內頁的三層）：step 只認 2、3，其他值都當第 1 頁；舊的 sheet=launch 記錄轉成內頁，壞 step 退回第 1 頁', () => {
   assert.deepEqual(launchPage(2), { kind: 'launch', step: 2 })
-  for (const bad of [undefined, 0, 1, 3, '2', null, {}]) assert.deepEqual(launchPage(bad), { kind: 'launch', step: 1 }, String(bad))
+  assert.deepEqual(launchPage(3), { kind: 'launch', step: 3 })
+  for (const bad of [undefined, 0, 1, 4, '2', null, {}]) assert.deepEqual(launchPage(bad), { kind: 'launch', step: 1 }, String(bad))
   assert.deepEqual(normalizeNav({ sheet: 'launch', tab: 'me', step: 2 }), pageNav(launchPage(2)))
   assert.deepEqual(normalizeNav({ sheet: 'launch', step: 9 }), pageNav(launchPage()))
   assert.deepEqual(normalizeNav({ sheet: 'ops', step: 2 }), opsNav(), '別的浮層不帶 step')

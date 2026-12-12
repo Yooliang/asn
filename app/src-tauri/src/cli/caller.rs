@@ -6,7 +6,6 @@
 //!
 //! 認出視窗之後，「這是哪一位夥伴」問橋每輪寫的目錄快照檔（程序 → 夥伴代號，見 `bridge::directory_snapshot`），不拿名字認人。
 use super::env::{Env, ProcTable};
-use super::send_rate::RateKey;
 use super::{Fail, R};
 use crate::bridge::directory_snapshot;
 use crate::bridge::name_gate::same_name;
@@ -29,14 +28,6 @@ impl Caller {
     /// 「同一個名字」只有 `same_name` 一份判斷）
     pub fn is_me(&self, address: &str) -> bool {
         self.partner_id.as_ref().is_some_and(|id| id.to_string() == address) || same_name(&self.name, address)
-    }
-
-    /// 寄信額度的鍵：有代號用代號，同名的兩個視窗各自計次；認不到代號的才退回視窗名
-    pub fn rate_key(&self) -> RateKey {
-        match &self.partner_id {
-            Some(id) => RateKey::Partner(id.clone()),
-            None => RateKey::Unidentified(self.name.clone()),
-        }
     }
 }
 

@@ -278,6 +278,7 @@
 .m-opt-tag.is-out{color:var(--accent)}   /* 尚未登入：只標字、卡片照樣能選，顏色跟反灰的「尚未安裝」分開 */
 .m-field{display:flex;flex-direction:column;gap:6px;font-size:14px;color:var(--title-fg)}
 .m-field .set-sel,.m-field .set-input,.m-field .set-area{min-height:44px;border:1px solid var(--line);border-radius:8px;padding:8px 12px;background:var(--panel);user-select:text;-webkit-user-select:text;width:100%}
+.m-form .set-input:disabled,.m-form .set-sel:disabled,.m-field .set-sel:disabled,.m-field .set-input:disabled,.m-field .set-area:disabled{background:var(--panel-soft);color:var(--muted)}
 .m-prog{margin:12px 0 0;font-size:17px;line-height:1.5;color:var(--title-fg)}
 .m-prog.is-failed{color:var(--busy)}
 .m-prog.is-done{color:#1f7a2a;font-weight:700}
@@ -449,7 +450,7 @@ body > .callview.mobile{position:fixed;inset:0;z-index:90;padding:calc(env(safe-
 @media (max-height:500px){.m-chat .m-term-keys{display:none}}
 .m-chat .m-term-key{min-width:0;min-height:40px;padding:0 2px;border:1px solid var(--line,#c9d1dc);border-radius:8px;background:#fff;color:inherit;font:inherit;font-size:15px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .m-chat .m-term-key:disabled{opacity:.45}
-.m-chat .m-term-sub{grid-row:2;margin-top:4px}
+.m-chat .m-term-sub{grid-row:2;margin-top:4px;grid-column:span var(--span,1)}
 /* 複製與網址長鈕：和按鍵同一套外觀（白底、細框、8px 圓角），高度至少 40px，不另上顏色。長鈕是第二列左邊四格合併（#2737） */
 .m-chat .m-term-copy,.m-chat .m-term-login{min-width:0;min-height:40px;padding:0 4px;border:1px solid var(--line,#c9d1dc);border-radius:8px;background:#fff;color:inherit;font:inherit;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* 複製鈕＝圖示加「複製」兩字；長鈕＝文字靠左、後面的圖示或個數靠最右邊：復古外觀的 style.css 把 .lic 一律藏起來，這兩顆鈕三種外觀都要看得到，所以在這裡單獨顯示 */
@@ -460,6 +461,7 @@ body > .callview.mobile{position:fixed;inset:0;z-index:90;padding:calc(env(safe-
 /* 兩個以上網址時長鈕後面的個數：小圓框數字。框用全站的 --line、字繼承按鈕的前景色，不另上顏色（全站 .unread 數字徽章是提示類 class，守門測試不准增加用處，所以不用它） */
 .m-chat .m-term-count{flex:none;min-width:20px;height:20px;box-sizing:border-box;padding:0 5px;border:1px solid var(--line,#c9d1dc);border-radius:10px;font-size:12px;line-height:18px;text-align:center}
 .m-chat .m-term-copy,.m-chat .m-term-copied{grid-column:5 / span 2;grid-row:1 / span 2}
+.m-chat .m-term-keys.is-wide-sub .m-term-copy,.m-chat .m-term-keys.is-wide-sub .m-term-copied{grid-row:1}
 /* 複製完的結果提示：蓋在複製那一格上面、暫時換掉格子裡的字，不佔版面、不撐高；點下去穿透到底下的複製鈕 */
 .m-chat .m-term-copied{display:flex;align-items:center;justify-content:center;min-width:0;padding:0 4px;border:1px solid var(--line,#c9d1dc);border-radius:8px;background:#fff;font-size:12px;line-height:1.2;color:#2f7d32;text-align:center;pointer-events:none}
 .m-peer-strip{flex:none;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 14px;background:var(--warn-bg);border-bottom:1px solid var(--warn-line)}

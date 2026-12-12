@@ -43,14 +43,14 @@
 
 - 本人沒有專屬節點；在 ASN 視窗打的字走「這台電腦的節點金鑰」，加標頭 `x-asn-user: Bearer <登入憑證>`；後台驗過憑證並核對「節點與租戶都是這個人的」才把訊息標 `trust=owner`（`asn_user_owns_node`，`20261021060000_owner_signed.sql` 第 11～30 行；`20261023050000_trust_owner_signed_only.sql` 第 89～140 行 `asn_relay_room_post`）。
 - 手機版走 `android_room_post`（要本人簽章，`relay.rs` 第 681～684 行）；身分挑選見 `ui/lib/mobile/mobile-rooms.mjs` 的 `memberIdentity`（挑「本機節點~這支手機的視窗名」）。
-- 限流：非 `~owner` 的成員每群組每小時 20 則（`room_post` 的 `v_recent >= 20`）；每則最多 @ 8 位（同函式 `limit 8`、`rooms.ts` 的 `MAX_MENTIONS`）。**本人 `~owner` 不限流**。
+- 發言不限則數（#3539，擁有者 12-12：次數這個都拿掉）；每則最多 @ 8 位（`room_post` 的 `limit 8`、`rooms.ts` 的 `MAX_MENTIONS`）。
 
 ### 1.4 群組信怎麼投遞給 AI
 
 1. 發言寫入 `room_messages`，同時對「群組內所有成員節點」的門鈴主題敲門鈴（`room_post` 尾端；只查同租戶節點，`n.tenant_id is not distinct from v_t`）。
 2. 內建橋（`app/src-tauri/src/bridge/rooms.rs`）／機器橋（`relay/machine/rooms.mjs`）對每個「我所在的群組成員身分」用本地游標呼叫 `room_read`，只處理後端標 `for_me=true` 的訊息。
 3. `for_me` 由 `shouldRespond` 決定（`_shared/rooms.ts` 第 56～62 行）：自己發的不回；有點名時只有被點名的回；沒點名時只有 `trust=owner` 的訊息大家都可回。
-4. 轉給視窗的文字帶 `[群組 名稱] trust=… from=… #seq` 與固定提示 `ROOM_HINT`（`rooms.rs`；逐字內容見 MAIL-HEADER.md「群組信抬頭」）：先看歷史紀錄，確定跟自己有關（被點名、或是在回自己剛才說的事）才回覆。AI 點名另一個 AI 也會叫醒對方，但以「真人最近一次發言」為起點，AI 之間最多互相叫醒 N 輪（AI 沒 @ 但經 Jev 判斷叫醒了別的 AI 也算一輪，見 2.7.1）（帳號設定 `ai_wake_limit`，預設 5，0～20，0＝不能互相叫醒；跨租戶群組取主持人的設定），超過就只記未讀不叫醒，真人再發言才重新起算。
+4. 轉給視窗的文字帶 `[群組 名稱] trust=… from=… #seq` 與固定提示 `ROOM_HINT`（`rooms.rs`；逐字內容見 MAIL-HEADER.md「群組信抬頭」）：先看歷史紀錄，確定跟自己有關（被點名、或是在回自己剛才說的事）才回覆。AI 點名另一個 AI 也會叫醒對方，不限輪數（#3539 拿掉原本的互相叫醒輪數上限與帳號設定 `ai_wake_limit`；別的帳號叫醒我的 AI 的次數限制照舊，見下方「別人叫醒我的 AI」那一列）。
 5. `@點名` 由 `parseMentions` 解析（顯示名或成員鍵，最長名字優先；`rooms.ts` 第 28～50 行）。
 
 ### 1.5 手機與電腦版的群組畫面
@@ -240,7 +240,7 @@ relay.friendships      新增（第 2 期）：user_a、user_b（已排序）、
 
 | 規則 | 數值 | 來源 |
 |---|---|---|
-| 每成員每群組每小時發言 | 20 則（第 1a 期：新群組的本人 `~u:` 也計 20；舊群組的 `~owner` 仍不限；開頭紀錄與系統訊息不計） | ROADMAP 第 3 項；現行 `room_post` |
+| 每成員每群組每小時發言 | 不限（#3539 拿掉，原為 20 則） | 擁有者 12-12 |
 | 每則 @ 人數 | 8 位 | 現行 |
 | 一代理一佇列 | 每個代理在每個群組單一佇列、串行處理，忙時把多則合併成一次叫醒 | ROADMAP 第 3 項（第 2 期做） |
 | 別人叫醒我的 AI | 每個 AI 每群組每小時最多被非主人叫醒 10 次，跨群組合計 30 次，超過只記未讀（訊息的 `suppressed` 欄記錄，讀取時 `wake_ok=false`）；主人可逐 AI 關閉接受別人點名 | 新增，保護主人的額度 |
@@ -271,7 +271,7 @@ relay.friendships      新增（第 2 期）：user_a、user_b（已排序）、
     1. Jev 失敗、逾時、沒設定，或輪數查詢／存入失敗：**誰都不叫醒**，不退回固定順位（否則 AI 互叫失控）；失敗不存，之後別的讀者還能重算。
     2. 不套用「全員低分的保底」（保底只給真人發言）。
     3. 已有 @ 點名的 AI 訊息維持原行為：只叫醒被點名者，仍受發言時的額度檢查。
-    4. **輪數上限涵蓋這類訊息，且在後台讀信時強制**：從該則之前「群組最近一則真人發言」起算，AI 的話只要叫醒了別的 AI（有 @ 點名 AI，或存下的 `wake_info` 有通過者）就算一輪；已達上限（預設 5、帳號設定 0～20、0＝AI 不能互相叫醒，取主持人帳號）的 AI 訊息不叫醒任何 AI、**不打 Jev**，`wake_info` 記為全部略過並標 `limited:true`；真人再發言重新起算。算法在資料庫 `relay.room_ai_rounds`，讀信（`asn_relay_room_ai_chain`）與發言時的檢查（`room_ai_chain_blocked`）共用同一口徑。
+    4. **不限輪數**（#3539）：原本的互相叫醒輪數上限已拿掉，讀信時不再查 `asn_relay_room_ai_chain`，發言時也不再查 `room_ai_chain_blocked`。舊訊息存下的 `limited:true` 照原樣讀出。
     5. 發言者本人、已離開成員、系統訊息、開頭紀錄（`is_seed`）不叫醒；真人不列入候選。
     6. 跨租戶可見性沿用：候選只用讀者看得到的成員，輸出的成員鍵仍是 `x:` 代號。
     7. 同一則訊息以第一次存下的 `wake_info` 為準：`asn_relay_room_wake_set` 只在尚未有值時寫入，並回傳「存下的版本」，兩位讀者同時算出不同結果時，輸的人也採用贏的人那份。

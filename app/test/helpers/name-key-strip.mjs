@@ -38,7 +38,7 @@ const regexEnd = (text, i) => {
 }
 
 /** JS／TS／Kotlin 去註解。regex=false 時不認正規式字面（Kotlin）；htmlInStrings=true 時，字串（引號或樣板字串）同一段裡自己收尾的 <!-- --> 也換成空白，跨字串或跨到程式本身的 <!-- 不動 */
-export function stripSlashComments(text, { regex = true, htmlInStrings = false } = {}) {
+export function stripSlashComments(text, { regex = true, htmlInStrings = false, maskLiterals = false } = {}) {
   let out = ''
   let i = 0
   let last = ''
@@ -47,11 +47,19 @@ export function stripSlashComments(text, { regex = true, htmlInStrings = false }
   const keep = (end, mark, chunk = text.slice(i, end)) => { out += chunk; i = end; last = mark; word = '' }
   const drop = end => { out += blank(text.slice(i, end)); i = end }
   const htmlOf = end => (htmlInStrings ? stripXmlComments(text.slice(i, end)) : undefined)
-  const quoted = () => { const end = quotedEnd(text, i); keep(end, ')', htmlOf(end)) }
+  const masked = (chunk, head, tail) => (maskLiterals
+    ? chunk.slice(0, head) + chunk.slice(head, chunk.length - tail).replace(/[^\n]/g, '_') + chunk.slice(chunk.length - tail)
+    : chunk)
+  const quoted = () => {
+    const end = quotedEnd(text, i)
+    const chunk = htmlOf(end) ?? text.slice(i, end)
+    keep(end, ')', masked(chunk, 1, chunk.length > 1 && chunk.at(-1) === text[i] ? 1 : 0))
+  }
   const template = () => {
     const p = templatePart(text, i + 1)
     if (p.open) templates.push(0)
-    keep(p.end, p.open ? '{' : ')', htmlOf(p.end))
+    const chunk = htmlOf(p.end) ?? text.slice(i, p.end)
+    keep(p.end, p.open ? '{' : ')', masked(chunk, 1, p.open ? 2 : chunk.length > 1 && chunk.at(-1) === '`' ? 1 : 0))
   }
   while (i < text.length) {
     const c = text[i]
@@ -64,7 +72,7 @@ export function stripSlashComments(text, { regex = true, htmlInStrings = false }
     else if (c === '/' && regex && (REGEX_AFTER_CHAR.has(last) || REGEX_AFTER_WORD.has(word))) {
       const end = regexEnd(text, i)
       if (end < 0) keep(i + 1, '/')
-      else keep(end, ')')
+      else keep(end, ')', masked(text.slice(i, end), 1, 1))
     } else if (/[A-Za-z_$]/.test(c)) {
       const w = /[\w$]+/y
       w.lastIndex = i

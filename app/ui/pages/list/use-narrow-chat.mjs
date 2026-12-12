@@ -3,22 +3,12 @@ import { headCallView } from '../../lib/call/head-call.mjs'
 import { offlineView } from '../../lib/rooms/group-offline.mjs'
 import { USAGE_TEXT } from '../../lib/usage/usage-model.mjs'
 import { readUsageBar, writeUsageBar } from '../../lib/usage/usage-pref.mjs'
+import { setNarrowPhoneCss } from '../../lib/settings/phone-css.mjs'
 
 const { computed, ref, watch } = Vue
 
-export const NARROW_PHONE_CSS_ID = 'narrow-phone-css'
-export const NARROW_PHONE_PAGE_CSS_ID = 'narrow-phone-page-css'
-
 export const NARROW_LIST_PANE_PROPS = Object.freeze({ showBack: false, shotApi: null, voice: null })
 const NO_PROPS = Object.freeze({})
-
-export function setNarrowPhoneCss(on, doc = globalThis.document, deviceOnly = false) {
-  const link = doc?.getElementById?.(NARROW_PHONE_CSS_ID)
-  if (link) link.media = on || deviceOnly ? 'all' : 'not all'
-  const page = doc?.getElementById?.(NARROW_PHONE_PAGE_CSS_ID)
-  if (page) page.media = on ? 'all' : 'not all'
-  return !!link
-}
 
 export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, opsCtx, refreshOpsCtx, runOp, openGroup, voice = null, isPhone = false, extraPhoneCss = () => false, deviceCss = () => false, selfNode = () => '' }) {
   const friend = computed(() => (paneOnly.value === 'chat' ? mergedTabs.value.find(t => t.id === ui.active) ?? null : null))

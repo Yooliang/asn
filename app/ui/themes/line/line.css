@@ -59,7 +59,7 @@
 :root[data-skin="line"] .aero-btn.danger,:root[data-skin="line"] .gs-btn.danger,:root[data-skin="line"] .aero-btn.dv-danger{border-color:#c4463d;background:#fff4f3;color:#b3261e;font-weight:600}
 
 /* ---------- 輸入框：邊框加深，現代的淺底上也看得出邊界（約 1.6:1） ---------- */
-:root[data-skin="line"] .search input,:root[data-skin="line"] .m-search input,:root[data-skin="line"] .set-sel{border-color:#c9c6be}
+:root[data-skin="line"] .search input,:root[data-skin="line"] .m-search input,:root[data-skin="line"] .set-sel,:root[data-skin="line"] .set-input,:root[data-skin="line"] .set-area{border-color:#c9c6be}
 
 /* ---------- 頭像：圓形色塊＋右下狀態點（Aero 是相框顏色＝狀態，改圓後用點表示） ---------- */
 :root[data-skin="line"] .dp{position:relative;padding:0;border-radius:50%;background:none;box-shadow:none}
