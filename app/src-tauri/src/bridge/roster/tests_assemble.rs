@@ -54,6 +54,36 @@ fn _2161_共用組法_一般模式與原本逐欄位相同() {
 }
 
 #[test]
+fn _2161_共用組法_一般模式上傳的每個視窗條目都有活動時間() {
+    let mut w = windows();
+    let id_a = "p_aaaaaaaaaaaaaaaaaaaa".parse::<PartnerId>().unwrap();
+    let id_b = "p_bbbbbbbbbbbbbbbbbbbb".parse::<PartnerId>().unwrap();
+    w[1].partner_id = Some(id_b.clone());
+    let marks: HashMap<PartnerId, u64> = [(id_a, 9_000u64), (id_b, 7_500u64)].into_iter().collect();
+    let got = assemble_roster_body(RosterBodyParts {
+        windows: &w,
+        asn_window: Some("T-ASN"),
+        launcher: json!({"profiles": []}),
+        procs: &[],
+        active: Some(&marks),
+        legacy_env: vec![],
+        remote: Some((true, true)),
+        meta: Some(UploadMeta { platform: Some("windows"), launch_closed_reason: None }),
+    });
+    let agents = got["agents"].as_array().unwrap();
+    assert!(agents.len() >= w.len(), "{got}");
+    let stamps: Vec<&Value> = agents.iter().take(w.len()).map(|a| &a["active_at"]).collect();
+    assert_eq!(stamps, vec![&json!(9_000), &json!(7_500)], "{got}");
+}
+
+#[test]
+fn _2161_共用組法_收件匣模式的活動時間欄位不出現() {
+    let w = windows();
+    let got = assemble_roster_body(RosterBodyParts { windows: &w, asn_window: None, launcher: Value::Null, procs: &[], active: None, legacy_env: vec![], remote: None, meta: None });
+    assert!(got["agents"].as_array().unwrap().iter().all(|a| a.get("active_at").is_none()), "{got}");
+}
+
+#[test]
 fn _2161_共用組法_收件匣模式與原本逐欄位相同_不送平台與活動時間() {
     let w = windows();
     let procs = procs();
