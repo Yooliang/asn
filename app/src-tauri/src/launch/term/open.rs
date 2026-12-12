@@ -44,6 +44,10 @@ impl<R: Runner, F: Fs> TermService<R, F> {
 
     /// 同 start_pi，失敗時另外說明 GUI 啟動了沒有（pi 的退路也只在還沒啟動時才走，見 pi_term）
     pub(crate) fn start_pi_staged(&self, cwd: &Path, argv: &[String], env: &EnvVars) -> Result<(String, u32), super::win_term::WinOpenError> {
+        self.start_pi_with(cwd, argv, env, false)
+    }
+
+    pub(super) fn start_pi_with(&self, cwd: &Path, argv: &[String], env: &EnvVars, hidden: bool) -> Result<(String, u32), super::win_term::WinOpenError> {
         use super::win_term::WinOpenError::NotStarted;
         let Some(exe) = argv.first() else { return Err(NotStarted("沒有指定要執行的指令".into())) };
         if !crate::bridge::procscan::is_pi_process(exe, argv) {
@@ -52,7 +56,8 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         if !cwd.is_dir() {
             return Err(NotStarted(format!("工作資料夾不存在：{}", cwd.display())));
         }
-        self.open_staged("pi", cwd.to_path_buf(), argv, Some(env), &super::open_wait::pi_extra(env)).inspect(|(id, _)| self.note_opened(id))
+        let extra = OpenExtra { hidden, ..super::open_wait::pi_extra(env) };
+        self.open_staged("pi", cwd.to_path_buf(), argv, Some(env), &extra).inspect(|(id, _)| self.note_opened(id))
     }
 
     /// 開窗點（local::start_window）開夥伴視窗（0.2.0 第 1 階段，設計 1.1～1.2）。指令與參數由呼叫端照本機啟動設定組好，這裡不改一個字；
@@ -141,10 +146,11 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         let w = self.wez(&dir);
         // 夥伴視窗跟 mux 一樣包一層（見 local::mux_wrapped_argv）：.cmd 的路徑有空白或中文也跑得起來、
         // 開不起來看得出來（結束標記）、結束畫面是中文
-        let exit_nonce = (env.is_some() && !extra.kind.is_empty()).then(new_nonce);
+        let exit_nonce = (env.is_some() && super::open_wait::is_partner_window(profile, &extra.kind)).then(new_nonce);
         let spawned_ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
+        let shell = if extra.kind.is_empty() { self.partner_shell } else { PartnerShell::PowerShell };
         let wrapped: Vec<String> = match (&exit_nonce, env) {
-            (Some(n), Some(e)) => wrap_partner(command, n, e, PartnerShell::PowerShell),
+            (Some(n), Some(e)) => wrap_opened(command, n, e, shell, &extra.kind),
             _ => command.to_vec(),
         };
         let command: &[String] = &wrapped;
@@ -173,7 +179,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         };
         #[cfg(term_host)]
         if extra.hidden {
-            hide_gui(win.gui_pid);
+            self.runner.hide_window(win.gui_pid, hide_gui);
         }
         let panes = match w.list(&win.sock) {
             Ok(p) if !p.is_empty() => p,
@@ -277,23 +283,21 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         let pane_env = env.cloned().unwrap_or_else(|| base_env.clone());
         // 登錄檔使用者變數（11.2-6）：只看名字。登錄檔的值會蓋過下 cli 時給的（B0 實測），所以這個窗格自己的變數（跟共用白名單不同的）
         // 若同名，夥伴會拿到錯的值：寧可不在 mux 裡開（NotStarted，呼叫端可退到原生主控台），也不悄悄給錯的。
-        // 目前只有 pi 窗格有自己的變數，而 pi 窗格沒有包裝殼（kind 是空的），所以撞名維持不開在 mux；要改得先讓 pi 也有包裝殼
         let reg = registry_env_names();
         let (_, secret_like) = mux::registry_conflicts(&reg, &pane_env);
         if let Some(n) = mux::pane_collisions(&reg, &pane_env, &base_env).first() {
             env_log(&format!("終端服務：使用者環境變數裡有 {n}，會蓋過這個窗格自己的設定，不在共用終端裡開"));
             return Err(NotStarted(format!("使用者環境變數裡已經有「{n}」，會蓋過這個夥伴自己的設定，所以沒有在共用終端裡開；請把它從使用者環境變數移除")));
         }
-        // 有包裝殼的夥伴由 wrap_partner 移除；沒有包裝殼的窗格（pi、終端面板）WezTerm 會帶進去，只留紀錄（夥伴清單上也有一句話，見 mux::secret_notice）。不改使用者的登錄檔
         if extra.kind.is_empty() && !secret_like.is_empty() {
-            env_log(&format!("終端服務：使用者環境變數的 {} 會被帶進這個窗格（它沒有包裝殼）", secret_like.join("、")));
+            env_log(&format!("終端服務：使用者環境變數的 {} 會被帶進這個窗格（這種窗格不移除變數）", secret_like.join("、")));
         }
         let cwd_s = cwd.to_string_lossy().into_owned();
         // 夥伴窗格：外面包一層 PowerShell，程式結束後印帶暗號的結束標記（Hold 不會把結束寫進 mux 的畫面，只能自己留）
-        let exit_nonce = (!extra.kind.is_empty()).then(new_nonce);
+        let exit_nonce = super::open_wait::is_partner_window(profile, &extra.kind).then(new_nonce);
         let spawned_ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
         let wrapped: Vec<String> = match &exit_nonce {
-            Some(n) => wrap_partner(command, n, &pane_env, self.partner_shell),
+            Some(n) => wrap_opened(command, n, &pane_env, self.partner_shell, &extra.kind),
             None => command.to_vec(),
         };
         let mut sub: Vec<&str> = vec!["spawn", "--new-window", "--workspace", &workspace, "--cwd", &cwd_s, "--"];

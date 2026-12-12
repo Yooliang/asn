@@ -466,10 +466,7 @@ impl super::pi_term::PiTermHost for LiveTerms {
     }
     fn start_pi(&self, cwd: &Path, argv: &[String], env: &EnvVars, hidden: bool) -> Result<u32, super::win_term::WinOpenError> {
         self.ensure_config().map_err(super::win_term::WinOpenError::NotStarted)?;
-        let (_, gui) = TermService::start_pi_staged(self, cwd, argv, env)?;
-        if hidden && !self.use_mux {
-            hide_gui(gui);
-        }
+        let (_, gui) = TermService::start_pi_with(self, cwd, argv, env, hidden)?;
         Ok(gui)
     }
 }

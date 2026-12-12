@@ -44,11 +44,13 @@ test('查窗失敗：畫面講白話，原文進 log 且只記一次', async () 
   assert.match(openWaitView(pend, a, {}).note, /查不到它的終端視窗/)
 })
 
-test('只找這台的暫時列與 codex 僅顯示列；別台、pi 僅顯示列不找', () => {
+test('只找這台的暫時列與 codex、pi 僅顯示列；別台、其他引擎的僅顯示列不找', () => {
   assert.deepEqual(openWaitQuery(pend, 'n1'), { typed: '小皮' })
   assert.deepEqual(openWaitQuery(proc, 'n1'), { pid: 42 })
+  assert.deepEqual(openWaitQuery({ ...proc, engine: 'pi' }, 'n1'), { pid: 42 })
+  for (const engine of ['claude', 'grok', 'gemini', null]) assert.equal(openWaitQuery({ ...proc, engine }, 'n1'), null, String(engine))
   assert.equal(openWaitQuery(pend, 'n2'), null)
-  assert.equal(openWaitQuery({ ...proc, engine: 'pi' }, 'n1'), null)
+  assert.equal(openWaitQuery({ ...proc, engine: 'pi' }, 'n2'), null)
 })
 
 test('僅顯示列：沒認到窗不顯示；那位夥伴已在名單上（連上了）什麼都不跳', () => {

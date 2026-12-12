@@ -53,12 +53,16 @@ pub const RELATION_HINT: &str = "relation：mine＝你主人本人、mine_ai＝�
 
 /// 抬頭用的寄件人標示：換行與控制字元變空白、拿掉「」『』[]【】、空白連續段變底線、最長到夥伴名字上限（`PARTNER_NAME_MAX`）
 pub fn clean_label(s: &str) -> String {
-    let t: String = s.chars().map(|c| if c.is_control() { ' ' } else { c }).filter(|c| !"「」『』[]【】".contains(*c)).collect();
+    let t: String = s.chars().map(|c| if c.is_control() { ' ' } else { c }).filter(|c| !crate::names::label_drops(*c)).collect();
     t.split_whitespace().collect::<Vec<_>>().join("_").chars().take(crate::names::PARTNER_NAME_MAX).collect()
 }
 
-pub fn group_label(title: &str) -> String {
+pub fn group_key(title: &str) -> String {
     crate::bridge::mail::clean_label(title).replace('=', "＝")
+}
+
+pub fn group_label(title: &str) -> String {
+    Some(group_key(title)).filter(|t| !t.is_empty()).unwrap_or_else(|| "（空白名稱）".to_string())
 }
 
 /// 寄件人標示：後台給的 from_display_label（真人帳號名、自己帳號的夥伴「夥伴名（設備名）」、別的帳號的夥伴「夥伴名（主人名）」）優先，其次 from_label；舊後台沒有 → 退回 from_name／節點/視窗名。
@@ -371,8 +375,26 @@ mod tests {
         assert_eq!(room_header("一\n二]三【四】= 五\u{2028}六", &msg), "[群組 一 二三四＝ 五 六] trust=member from=甲 #1");
         assert_eq!(room_header("一\u{200B}二\u{200E}三\u{200F}四\u{202A}五\u{202E}六\u{2066}七\u{2069}八\u{FEFF}九", &msg), "[群組 一二三四五六七八九] trust=member from=甲 #1");
         assert_eq!(crate::bridge::mail::clean_label("甲\u{202E}乙"), "甲乙");
+        assert_eq!(room_header("一\u{061C}二\u{2060}三\u{2064}四", &msg), "[群組 一二三四] trust=member from=甲 #1");
         for name in ["財務小組", "Asn 開發 群", "出遊🎉", "一家人👨\u{200D}👩\u{200D}👧"] {
             assert_eq!(room_header(name, &msg), format!("[群組 {name}] trust=member from=甲 #1"));
+        }
+    }
+
+    #[test]
+    fn 寄件人標示與群組名稱共用濾字判斷() {
+        assert_eq!(clean_label("甲\u{061C}乙\u{200B}丙\u{202E}丁\u{2060}戊\u{2064}己\u{FEFF} 庚"), "甲乙丙丁戊己_庚");
+        for kept in ["甲\u{200C}乙", "\u{2764}\u{FE0F}", "👨\u{200D}👧", "🏴\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}"] {
+            assert_eq!(clean_label(kept), kept);
+            assert_eq!(group_label(kept), kept);
+        }
+    }
+
+    #[test]
+    fn 清理後沒有字的群組名稱顯示替代字() {
+        let msg = json!({ "trust": "member", "from_label": "甲", "seq": 1 });
+        for title in ["", "【】", " \u{200B} "] {
+            assert_eq!(room_header(title, &msg), "[群組 （空白名稱）] trust=member from=甲 #1");
         }
     }
 

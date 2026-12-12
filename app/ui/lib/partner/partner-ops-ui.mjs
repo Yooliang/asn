@@ -96,7 +96,8 @@ const TOAST_ONLY_OPS = ['archive', 'unarchive']
 // 狀態列只有一格。手機與電腦用同一份狀態形狀、同一份文字。failAt＝結果提示掛哪個位置（電腦 list／chat，手機不給）。
 // 滑鼠停在狀態列上、手指按著時：hold(id) 暫停倒數，release(id) 從剩下的時間繼續。
 // state＝{ runs }（電腦版傳 reactive 物件）；runs 的形狀與手機相同：{ [夥伴位址]: { op, name, view, seq } }（seq＝這是第幾次送出，留記錄時用來避免重複寫）
-export function createOpRunner({ api, state, onDone = () => {}, onRecord = () => {}, failAt = '', failInBar = null, run = runPartnerOp, setTimer = (f, ms) => setTimeout(f, ms), clearTimer = t => clearTimeout(t), now = Date.now } = {}) {
+export function createOpRunner({ api, state, onDone = () => {}, onRecord = () => {}, failAt = '', failInBar = null, announce = null, run = runPartnerOp, setTimer = (f, ms) => setTimeout(f, ms), clearTimer = t => clearTimeout(t), now = Date.now } = {}) {
+  const spoken = (friend, op) => typeof announce === 'function' && !TOAST_ONLY_OPS.includes(op) && announce(friend, op) === true
   const barOk = (friend, op) => typeof failInBar === 'function' && !TOAST_ONLY_OPS.includes(op) && failInBar(friend, op) === true
   const reqs = new Map()     // 夥伴位址 → 上一次送出的內容（retry 用）
   const timers = new Map()
@@ -120,6 +121,7 @@ export function createOpRunner({ api, state, onDone = () => {}, onRecord = () =>
     const name = friend.nick || friend.agent || ''
     const put = view => { if (view?.phase !== 'failed' && token.get(id) === mine && current === id) state.runs = setRun(state.runs, id, { op, name, view, seq: mine }) }
     put(opProgressView(null, { op }))
+    if (spoken(friend, op)) { const first = opLineNote({ op, name, seq: mine, view: opProgressView(null, { op }) }); if (first) showResult('ok', first.text, { at: failAt }) }
     const v = await run(api, friend, op, input, { onUpdate: put, cancelled: () => token.get(id) !== mine })
     if (token.get(id) !== mine || !v) return v
     const rec = opLineNote({ op, name, seq: mine, view: v })
@@ -133,6 +135,7 @@ export function createOpRunner({ api, state, onDone = () => {}, onRecord = () =>
       showResult('fail', name ? `${name}：${b.text}` : b.text, { at: failAt })
       return v
     }
+    if (rec && rec.record !== true && v.noted !== true && spoken(friend, op)) showResult('ok', rec.text, { at: failAt })
     const ms = runBanner({ view: v }).hideMs
     if (ms > 0 && current === id) arm(id, ms)
     if (v.phase === 'done') onDone({ op, view: v, friend, input })
