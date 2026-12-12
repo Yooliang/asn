@@ -70,8 +70,9 @@ test('電腦版面（split）：大頭貼 → 正在聽的歌，登入與登出�
     assert.deepEqual(m.findAll('.av-btns button').map(b => b.textContent.trim()), ['選擇圖片…', '移除，改回自動產生'])
     assert.equal(m.find('.av-set > small').textContent, '目前用的是這台設備上傳的大頭貼。')
     assert.equal(m.find('.np-set > b').textContent, '正在聽的歌')
-    assert.equal(m.find('.np-set label.chk span').textContent, '顯示正在聽的歌')
-    assert.equal(m.find('.np-set input').getAttribute('aria-label'), '顯示正在聽的歌')
+    assert.equal(m.find('.np-set button[role="switch"] .asn-switch-txt').textContent.trim(), '顯示正在聽的歌')
+    assert.equal(m.find('.np-set button[role="switch"]').getAttribute('aria-label'), '顯示正在聽的歌')
+    assert.equal(m.find('.np-set input[type="checkbox"]'), null, '#2718 改成開關，不再是勾選框')
   } finally { m.unmount() }
   const m2 = mountComponent(AsnProfilePanel, { layout: 'split' })
   try {

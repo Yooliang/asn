@@ -39,10 +39,6 @@
 .asn-row-hint{font-size:var(--asn-fs-s); color:var(--asn-muted)}
 .asn-row-ctl{display:flex; align-items:center; gap:var(--asn-gap-s); min-width:0; flex:0 1 auto}
 
-/* ---- 開關（勾選） ---- */
-.asn-toggle{display:inline-flex; align-items:center; gap:var(--asn-gap-s); min-height:var(--asn-hit); font-size:var(--asn-fs); color:var(--asn-fg); cursor:pointer}
-.asn-toggle input{flex:none; width:var(--asn-check); height:var(--asn-check); margin:0; accent-color:var(--asn-accent)}
-.asn-toggle.is-disabled{color:var(--asn-muted); cursor:default}
 
 /* ---- 下拉與輸入框 ---- */
 .asn-select,.asn-text{box-sizing:border-box; min-width:0; min-height:var(--asn-hit); padding:0 var(--asn-gap-s); font:inherit; font-size:var(--asn-fs); color:var(--asn-fg); background:var(--asn-bg); border:1px solid var(--asn-line); border-radius:var(--asn-radius)}

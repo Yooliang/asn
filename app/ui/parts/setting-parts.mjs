@@ -17,16 +17,15 @@ export const AsnSettingRow = {
   template: `<div class="asn-row"><div class="asn-row-label"><span>{{ label }}</span><small class="asn-row-hint" v-if="hint">{{ hint }}</small></div><div class="asn-row-ctl"><slot></slot></div></div>`,
 }
 
-// ---------- 開關（勾選） ----------
 export const AsnToggle = {
   name: 'AsnToggle',
-  props: { modelValue: { type: Boolean, default: false }, label: { type: String, default: '' }, disabled: { type: Boolean, default: false } },
+  props: { modelValue: { type: Boolean, default: false }, label: { type: String, default: '' }, note: { type: String, default: '' }, disabled: { type: Boolean, default: false } },
   emits: ['update:modelValue', 'change'],
   setup(props, { emit }) {
-    const onChange = e => { const v = e.target.checked === true; emit('update:modelValue', v); emit('change', v) }
-    return { onChange }
+    const flip = () => { if (props.disabled) return; const v = !props.modelValue; emit('update:modelValue', v); emit('change', v) }
+    return { flip }
   },
-  template: `<label :class="['asn-toggle', { 'is-disabled': disabled }]"><input type="checkbox" :checked="modelValue" :disabled="disabled" @change="onChange"><span v-if="label">{{ label }}</span><slot></slot></label>`,
+  template: `<button type="button" role="switch" :class="['asn-switch', { 'is-on': modelValue }]" :aria-checked="modelValue ? 'true' : 'false'" :aria-label="label || null" :disabled="disabled" @click="flip"><span class="asn-switch-txt"><span v-if="label && !$slots.default">{{ label }}</span><slot></slot><small class="asn-switch-note" v-if="note">{{ note }}</small></span><span class="asn-switch-track" aria-hidden="true"><span class="asn-switch-knob"></span></span></button>`,
 }
 
 // ---------- 下拉 ----------

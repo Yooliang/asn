@@ -45,13 +45,13 @@ export default {
     { op: 'match', pat: /v-for="t in head\.tags"/, why: '#1707 同一份資料，手機和電腦的種類標籤都是「雲端」（同一個判斷函式，手機詳情頁頭也讀它）', from: 'device-cloud-1707.test.mjs:50', msg: '頁頭元件畫的是 acctHeadView 的標籤，手機與電腦窄版共用（#3494）' },
   ],
   'app/ui/parts/device-desk.mjs': [
-    { op: 'match', pat: /<template v-if="dev\.phone \|\| known\.loginOk">\s*<label class="chk"><input type="checkbox" :checked="known\.loginOk"/, why: '「允許替這台登入」：是手機、或已經勾過（不論是不是手機）都要顯示，勾過的一定取消得掉', from: 'device-known.test.mjs:33' },
-    { op: 'match', pat: /act\('known-login-ok', \{ node: known\.id, on: \$event\.target\.checked \}\); \$event\.target\.checked = known\.loginOk"/, why: '詳情的勾選框：送出後把勾選狀態還原成目前的值（按「先不要」不殘留打勾，#1367）', from: 'device-known.test.mjs:74' },
+    { op: 'match', pat: /<template v-if="dev\.phone \|\| known\.loginOk">\s*<asn-toggle :model-value="known\.loginOk === true"/, why: '「允許替這台登入」：是手機、或已經勾過（不論是不是手機）都要顯示，勾過的一定取消得掉', from: 'device-known.test.mjs:33' },
+    { op: 'match', pat: /:model-value="known\.loginOk === true"[^>]*@change="on => act\('known-login-ok', \{ node: known\.id, on \}\)"/, why: '詳情的勾選框：送出後把勾選狀態還原成目前的值（按「先不要」不殘留打勾，#1367）', from: 'device-known.test.mjs:74' },
     { op: 'notMatch', pat: /known-input-no-ask|inputNoAsk/, why: '詳情的勾選框：送出後把勾選狀態還原成目前的值（按「先不要」不殘留打勾，#1367）', from: 'device-known.test.mjs:75', msg: '打字不再問本人（#1745），那顆勾選框已經拿掉' },
-    { op: 'notMatch', pat: /act\('known-login-ok', \{[^}]*\}\)"/, why: '詳情的勾選框：送出後把勾選狀態還原成目前的值（按「先不要」不殘留打勾，#1367）', from: 'device-known.test.mjs:76', msg: '每一顆允許登入的勾選框都要還原' },
-    { op: 'match', pat: /act\('known-login-ok', \{ node: known\.id, on: \$event\.target\.checked \}\)/, why: '設定頁：勾選框在手機的詳情頁，送 known-login-ok（手機才能勾；已經勾過的不論哪一台都看得到、取消得掉）', from: 'device-login-ok.test.mjs:31' },
-    { op: 'match', pat: /<template v-if="dev\.phone \|\| known\.loginOk">\s*<label class="chk"><input type="checkbox" :checked="known\.loginOk"/, why: '設定頁：勾選框在手機的詳情頁，送 known-login-ok（手機才能勾；已經勾過的不論哪一台都看得到、取消得掉）', from: 'device-login-ok.test.mjs:32' },
-    { op: 'match', pat: /act\('known-login-ok', \{ node: known\.id, on: \$event\.target\.checked \}\); \$event\.target\.checked = known\.loginOk"/, why: '設定頁：按了勾選框先放回目前存的狀態，確認框按「先不要」後不會留著打勾（要按允許、重讀後才打勾）', from: 'device-login-ok.test.mjs:37' },
+    { op: 'notMatch', pat: /<input type="checkbox"[^>]*known-login-ok/, why: '詳情的勾選框：送出後把勾選狀態還原成目前的值（按「先不要」不殘留打勾，#1367）', from: 'device-known.test.mjs:76', msg: '允許登入是開關，照目前存的值畫（#2718），不再有自己記勾的勾選框' },
+    { op: 'match', pat: /act\('known-login-ok', \{ node: known\.id, on \}\)/, why: '設定頁：勾選框在手機的詳情頁，送 known-login-ok（手機才能勾；已經勾過的不論哪一台都看得到、取消得掉）', from: 'device-login-ok.test.mjs:31' },
+    { op: 'match', pat: /<template v-if="dev\.phone \|\| known\.loginOk">\s*<asn-toggle :model-value="known\.loginOk === true"/, why: '設定頁：勾選框在手機的詳情頁，送 known-login-ok（手機才能勾；已經勾過的不論哪一台都看得到、取消得掉）', from: 'device-login-ok.test.mjs:32' },
+    { op: 'match', pat: /:model-value="known\.loginOk === true"[^>]*@change="on => act\('known-login-ok', \{ node: known\.id, on \}\)"/, why: '設定頁：按了勾選框先放回目前存的狀態，確認框按「先不要」後不會留著打勾（要按允許、重讀後才打勾）', from: 'device-login-ok.test.mjs:37' },
   ],
   'app/ui/parts/device-list.mjs': [
     { op: 'notMatch', pat: /asn-device-(list|row)["' ]*class|class="asn-device/, why: '元件只畫與發事件：沒有 invoke、儲存、剪貼簿、v-html、行內樣式 px；沒有寫死的 CSS；不新增 class', from: 'device-list.test.mjs:255', msg: '根元素不加新 class（沒有 CSS 要配）', lf: true },
@@ -66,7 +66,7 @@ export default {
     { op: 'match', pat: /\$emit\('yes'\)">\{\{ box\.yes \}\}/, why: '畫面接線：「忘記」與「重新認這台」都先問；確認框預設焦點在取消', from: 'forget-confirm.test.mjs:50', msg: '確認鈕的字跟著問的是哪一種', lf: true },
   ],
   'app/ui/parts/notify-panel.mjs': [
-    { op: 'match', pat: /<template v-if="pushItem && push\.show">\s*<label class="m-check asn-notify-push"><input type="checkbox" :checked="push\.checked" @change="\$emit\('push', \$event\.target\.checked\)"> \{\{ pushItem\.label \}\}<\/label>/, why: '設定頁（PR④）：開關接到 prefs.push 與同步；預設開；沒有 Firebase 整列不顯示', from: 'android-push.test.mjs:162', lf: true },
+    { op: 'match', pat: /<template v-if="pushItem && push\.show">\s*<asn-toggle class="asn-notify-push" :model-value="push\.checked === true" :label="pushItem\.label" @change="on => \$emit\('push', on\)"><\/asn-toggle>/, why: '設定頁（PR④）：開關接到 prefs.push 與同步；預設開；沒有 Firebase 整列不顯示', from: 'android-push.test.mjs:162', lf: true },
     { op: 'match', pat: /v-if="push\.denied"/, why: '設定頁（PR④）：開關接到 prefs.push 與同步；預設開；沒有 Firebase 整列不顯示', from: 'android-push.test.mjs:163', lf: true },
     { op: 'match', pat: /label: PUSH_TEXT\.label/, why: '設定頁（PR④）：開關接到 prefs.push 與同步；預設開；沒有 Firebase 整列不顯示', from: 'android-push.test.mjs:164', msg: '開關的字以 PUSH_TEXT.label 為準', lf: true },
   ],
@@ -78,7 +78,7 @@ export default {
   ],
   'app/ui/parts/update-panel.mjs': [
     { op: 'match', pat: /PLAY_BUTTON_LABEL/, why: '畫面接線：更新頁、設定列、分頁紅點', from: 'play-update.test.mjs:64' },
-    { op: 'match', pat: /:checked="autoCheck" @change="\$emit\('toggle', \$event\.target\.checked\)" aria-label="自動檢查更新"/, why: '接線：設定頁開關與立即檢查、存檔欄位、--shot 不檢查、Rust 指令註冊', from: 'update.test.mjs:120' },
+    { op: 'match', pat: /:model-value="autoCheck === true" label="自動檢查更新" @change="on => \$emit\('toggle', on\)"/, why: '接線：設定頁開關與立即檢查、存檔欄位、--shot 不檢查、Rust 指令註冊', from: 'update.test.mjs:120' },
     { op: 'match', pat: /@click="\$emit\('check'\)"[^>]*>立即檢查</, why: '接線：設定頁開關與立即檢查、存檔欄位、--shot 不檢查、Rust 指令註冊', from: 'update.test.mjs:121' },
   ],
 }

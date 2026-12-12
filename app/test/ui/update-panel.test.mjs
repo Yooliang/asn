@@ -33,8 +33,9 @@ for (const [pname, caps, attrs] of PLATFORMS) {
       const l = mountComponent(AsnReleaseLog, { log: LOG, layout: attrs.layout })
       try {
         m.document.documentElement.setAttribute('data-skin', skin)
-        assert.equal(m.findAll('input[type="checkbox"]').length, items.some(i => i.kind === 'toggle') ? 1 : 0)
-        assert.equal(m.findAll('button').length, items.some(i => i.kind === 'check') ? 1 : 0)
+        assert.equal(m.findAll('button[role="switch"]').length, items.some(i => i.kind === 'toggle') ? 1 : 0)
+        assert.equal(m.findAll('input[type="checkbox"]').length, 0, '開／關改成開關（#2718）')
+        assert.equal(m.findAll('button:not([role="switch"])').length, items.some(i => i.kind === 'check') ? 1 : 0)
         if (items.length) assert.ok(m.find(attrs.layout === 'stack' ? '.is-stack' : '.is-split'), '版面類別跟著 layout')
         assert.equal(l.findAll('article').length, 2)
         assert.deepEqual(l.findAll('li').map(x => x.textContent), ['甲', '乙', '丙'])

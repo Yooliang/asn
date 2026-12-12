@@ -103,7 +103,7 @@ export const fxHelperSource = rootSel => `(() => {
   const fire = (el, type) => el.dispatchEvent(new Event(type, { bubbles: true }));
   const operate = (el, kind) => {
     el.scrollIntoView && el.scrollIntoView({ block: 'center' });
-    if (kind === 'checkbox' || kind === 'radio' || kind === 'switch') { const was = el.checked; el.click(); return kind === 'radio' ? (was ? '點選（原本就選著）' : '點選') : (was ? '取消勾選' : '勾選'); }
+    if (kind === 'checkbox' || kind === 'radio' || kind === 'switch') { const was = kind === 'switch' ? el.getAttribute('aria-checked') === 'true' : el.checked; el.click(); return kind === 'radio' ? (was ? '點選（原本就選著）' : '點選') : (was ? '取消勾選' : '勾選'); }
     if (kind === 'select') {
       const opts = [...el.options].filter(o => !o.disabled);
       const i = opts.findIndex(o => o.value === el.value);

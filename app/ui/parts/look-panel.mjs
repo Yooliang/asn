@@ -7,6 +7,7 @@
 // 版面照殼的 data-layout（shells/platform-attrs.mjs）：split＝電腦（外觀縮圖橫排在欄位組裡、選單一個一個）、stack＝手機（外觀放在一張卡裡直排）。
 // 這一張只搬不改：標籤、選項、順序、字都跟搬家前逐字相同；沿用原本的 class（skin-pick、skin-opt、skin-mini、chk、set-sel、m-card、m-form、m-check），
 // 另外加 asn-look-* 與 is-split／is-stack 當記號（沒有任何樣式選擇器用到），所以沒有 CSS 要搬。縮圖 skin-mini 本來就是兩邊共用。
+import { AsnToggle } from './setting-parts.mjs'
 import { BUBBLES, BUBBLE_LABEL, DP_LABEL, DP_MODES, MODES, MODE_LABEL, TOOLBARS, TOOLBAR_LABEL } from '../lib/roster/merge.mjs'
 import { SKINS, SKIN_LABEL } from '../lib/settings/skin.mjs'
 import { FRAMES, FRAME_LABEL } from '../lib/settings/prefs.mjs'
@@ -78,7 +79,7 @@ export const AsnSkinPicker = {
 
 export const AsnLookPanel = {
   name: 'AsnLookPanel',
-  components: { AsnSkinPicker },
+  components: { AsnSkinPicker, AsnToggle },
   props: {
     items: { type: Array, default: () => [] },                 // lookItems(caps, custom) 的結果
     skin: { type: String, default: '' },                       // 目前的外觀：電腦是 st.skin，手機是 prefs.skin
@@ -100,10 +101,9 @@ export const AsnLookPanel = {
     <select class="set-sel" :value="values[o.key]" @change="$emit('pick', { key: o.key, value: $event.target.value })" :aria-label="o.label"><option v-for="x in optionsOf(o.key)" :key="x.value" :value="x.value">{{ x.label }}</option></select>
   </label>
   <div v-if="usageBar !== null && usageBar !== undefined" class="m-card m-form asn-look-usage">
-    <label class="m-check asn-look-usage-row">
+    <asn-toggle class="asn-look-usage-row" :model-value="usageBar === true" label="對話底部顯示用量列" @change="on => $emit('usage-bar', on)">
       <span class="asn-look-usage-ic" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 17a7.5 7.5 0 1 1 15 0"/><path d="M12 17l3.6-4.6"/></svg></span>
       <span class="asn-look-usage-txt"><b>對話底部顯示用量列</b><span class="m-fine">關掉後從「⋯」→「用量」查看</span></span>
-      <input type="checkbox" :checked="usageBar" @change="$emit('usage-bar', $event.target.checked)">
-    </label>
+    </asn-toggle>
   </div>`,
 }

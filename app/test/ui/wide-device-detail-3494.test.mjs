@@ -107,7 +107,7 @@ test('#3494 寬版的本機（自己這台）詳情：額度讀取器、允許�
     const root = m.container
     assert.ok(root.querySelector('.m-dv-node > .dv-dev-h'))
     assert.ok(root.querySelector('.dv-qread'))
-    assert.ok(root.querySelector('.dv-safety input[type=checkbox]'))
+    assert.ok(root.querySelector('.dv-safety button[role=switch]'))
     assert.ok(root.querySelector('.dv-safety .pair-fp'))
     assert.ok(root.querySelector('.dv-tabs .dv-tasks'), '工作管理員分頁')
     assert.ok(!root.querySelector('.dvid-actions'))

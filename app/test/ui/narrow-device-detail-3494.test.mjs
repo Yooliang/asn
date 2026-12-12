@@ -66,7 +66,7 @@ test('#3494 窄版本機（自己這台）詳情：電腦才有的額度讀取�
     await settle(m)
     assert.ok(m.container.querySelector('.m-dv-node'))
     assert.ok(m.container.querySelector('.dv-qread'), '額度讀取器還在')
-    assert.ok(m.container.querySelector('.dv-safety input[type=checkbox]'), '允許別台設備替這台切換帳號還在')
+    assert.ok(m.container.querySelector('.dv-safety button[role=switch]'), '允許別台設備替這台切換帳號還在')
     assert.ok(m.container.querySelector('.dv-safety .pair-fp'), '本機的指紋在連線安全裡')
   } finally { m.unmount() }
 })

@@ -318,9 +318,9 @@ test('連線安全（電腦）：本機看自己的指紋，別台看認得的�
   try {
     await settle(me)
     assert.equal(me.find('.dv-safety code.pair-fp').textContent, 'AABB CCDD EEFF 0011 2233')
-    const box = me.find('.dv-safety label.chk input')
-    assert.equal(box.checked, true)
-    await me.trigger(box, 'change', { checked: false })
+    const box = me.find('.dv-safety button[role="switch"]')
+    assert.equal(box.getAttribute('aria-checked'), 'true')
+    await me.trigger(box, 'click')
     assert.deepEqual(me.emitted('act').at(-1), ['acct-allow-switch', false])
   } finally { me.unmount() }
   const other = mountDesk({ known: KNOWN([peer('W', { firstSeen: '11-01 10:00', fingerprint: 'ffeeddccbbaa9988' })]) }, { dev: 'W' })
@@ -328,22 +328,22 @@ test('連線安全（電腦）：本機看自己的指紋，別台看認得的�
     await settle(other)
     assert.match(other.find('.dv-safety code.pair-fp').textContent, /ffee/i, '別台看認得的紀錄裡的指紋')
     assert.ok(other.find('.dv-safety dl.dv-kv').textContent.includes('11-01 10:00'), '第一次連線')
-    assert.ok(!other.find('.dv-safety label.chk'), '別台沒有切換帳號的勾')
+    assert.ok(!other.find('.dv-safety button[role="switch"]'), '別台沒有切換帳號的開關')
   } finally { other.unmount() }
   const none = mountDesk({ known: KNOWN([]) }, { dev: 'W' })
   try { await settle(none); assertNoEl(none, '.dv-safety', '沒有指紋、又不是本機：整張卡不畫') } finally { none.unmount() }
 })
-test('信任（電腦）：是手機、或已經勾過才顯示；勾選送 known-login-ok，送出後還原成目前的值（按「先不要」不殘留打勾）', async () => {
+test('信任（電腦）：是手機、或已經打開過才顯示；按開關送 known-login-ok，開關照目前的值（按「先不要」不殘留打開）', async () => {
   const m = mountDesk({ known: KNOWN([peer('P'), peer('W')]) }, { dev: 'P' })
   try {
     await settle(m)
     const trust = m.findAll('.set-card').find(c => c.querySelector('h3.set-h')?.textContent === '信任')
     assert.ok(trust, '手機有「信任」卡')
-    const cb = trust.querySelector('input[type="checkbox"]')
-    assert.equal(cb.checked, false)
-    await m.trigger(cb, 'change', { checked: true }); await settle(m)
+    const cb = trust.querySelector('button[role="switch"]')
+    assert.equal(cb.getAttribute('aria-checked'), 'false')
+    await m.trigger(cb, 'click'); await settle(m)
     assert.deepEqual(m.emitted('act').at(-1), ['known-login-ok', { node: 'P', on: true }])
-    assert.equal(cb.checked, false, '還沒真的存下去，勾選放回目前的值')
+    assert.equal(trust.querySelector('button[role="switch"]').getAttribute('aria-checked'), 'false', '還沒真的存下去，開關照目前的值')
   } finally { m.unmount() }
   const pc = mountDesk({ known: KNOWN([peer('W')]) }, { dev: 'W' })
   try { await settle(pc); assert.ok(!pc.findAll('.set-card').some(c => c.querySelector('h3.set-h')?.textContent === '信任'), '電腦沒勾過：不畫') } finally { pc.unmount() }
@@ -351,7 +351,7 @@ test('信任（電腦）：是手機、或已經勾過才顯示；勾選送 know
   try {
     await settle(was)
     const t = was.findAll('.set-card').find(c => c.querySelector('h3.set-h')?.textContent === '信任')
-    assert.ok(t && t.querySelector('input').checked && t.querySelector('small.pair-warn'), '勾過的不論哪一台都看得到、取消得掉，並附警語')
+    assert.ok(t && t.querySelector('button[role="switch"]').getAttribute('aria-checked') === 'true' && t.querySelector('small.pair-warn'), '打開過的不論哪一台都看得到、關得掉，並附警語')
   } finally { was.unmount() }
 })
 

@@ -29,7 +29,7 @@ export const listnotesProbeSource = ({ listnotes }) => `(async () => {
     return { ok: true, why: '' };
   }
   if (kind === 'env-settings') {
-    const row = await wait(() => [...document.querySelectorAll('label.chk')].find(e => vis(e) && (e.textContent || '').includes('夥伴共用同一個終端服務')), 60);
+    const row = await wait(() => [...document.querySelectorAll('button[role=switch]')].find(e => vis(e) && (e.textContent || '').includes('夥伴共用同一個終端服務')), 60);
     if (!row) return { ok: false, why: '設定頁終端區沒有出現「夥伴共用同一個終端服務」' };
     row.scrollIntoView({ block: 'center' });
     await sleep(300);

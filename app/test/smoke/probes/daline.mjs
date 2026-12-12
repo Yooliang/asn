@@ -40,13 +40,13 @@ export const dalineProbeSource = ({ daline }) => `(async () => {
   if ([...page.querySelectorAll('.asn-aline, .dv-vendors, .dv-accts')].some(vis)) return { ok: false, why: '電腦詳情不該再有帳號行或廠商卡片' };
   const safety = await wait(() => [...page.querySelectorAll('.set-card')].find(c => vis(c) && c.querySelector('.set-h')?.textContent.trim() === '連線安全'));
   if (!safety) return { ok: false, why: '詳情裡沒有「連線安全」' };
-  const label = [...safety.querySelectorAll('label.chk')].find(l => l.textContent.includes('允許別台設備替這台切換帳號'));
-  if (!label) return { ok: false, why: '「連線安全」裡沒有「允許別台設備替這台切換帳號」：' + safety.textContent.trim().slice(0, 120) };
-  const box = label.querySelector('input[type=checkbox]');
-  if (!box || box.disabled) return { ok: false, why: '「允許別台設備替這台切換帳號」的勾選不能按' };
-  const before = box.checked;
+  const box = [...safety.querySelectorAll('button[role=switch]')].find(l => l.textContent.includes('允許別台設備替這台切換帳號'));
+  if (!box) return { ok: false, why: '「連線安全」裡沒有「允許別台設備替這台切換帳號」：' + safety.textContent.trim().slice(0, 120) };
+  if (box.disabled) return { ok: false, why: '「允許別台設備替這台切換帳號」的開關不能按' };
+  const on = () => box.getAttribute('aria-checked');
+  const before = on();
   await tap(box);
-  if (!(await wait(() => box.checked !== before, 30))) return { ok: false, why: '點了「允許別台設備替這台切換帳號」，勾選沒有變' };
+  if (!(await wait(() => on() !== before, 30))) return { ok: false, why: '點了「允許別台設備替這台切換帳號」，開關沒有變' };
   await tap(box);   // 還原
   return { ok: true, why: '電腦：詳情沒有帳號分頁，「允許別台設備替這台切換帳號」在連線安全' };
   ${CATCH_END_JS}`

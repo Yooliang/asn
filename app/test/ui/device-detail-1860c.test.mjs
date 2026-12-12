@@ -61,16 +61,16 @@ test('這台的詳情：「允許別台設備替這台切換帳號」在「連�
   const card = /<div class="set-card dv-safety">[\s\S]*?<\/div><!---->|<div class="set-card dv-safety">[\s\S]*?(?=<div class="set-card)/.exec(html)?.[0] ?? ''
   assert.ok(card.includes('連線安全'), '有連線安全卡')
   assert.ok(card.includes('允許別台設備替這台切換帳號'), '設定在連線安全裡')
-  assert.ok(card.includes('勾了之後，手機或別台設備可以替這台切換 Claude 帳號。'))
+  assert.ok(card.includes('打開之後，手機或別台設備可以替這台切換 Claude 帳號。'))
   assert.equal((html.match(/允許別台設備替這台切換帳號/g) ?? []).length, 1, '只出現一處')
   assert.ok(!html.includes('允許切換帳號'), '舊位置、舊文字都沒有了')
-  assert.match(html, /<input type="checkbox" checked>/, '目前值照 st.accounts.allowSwitch')
+  assert.match(card, /role="switch"[^>]*aria-checked="true"/, '目前值照 st.accounts.allowSwitch（#2718 改成開關）')
   // 行為：勾選照舊送 acct-allow-switch（值是布林），樞紐照舊接
-  assert.ok(read('ui/parts/device-desk.mjs').includes("@change=\"act('acct-allow-switch', $event.target.checked)\""), '畫面在 AsnDeviceDesk（#3494），照舊送 acct-allow-switch')
+  assert.ok(read('ui/parts/device-desk.mjs').includes("@change=\"on => act('acct-allow-switch', on)\""), '畫面在 AsnDeviceDesk（#3494），照舊送 acct-allow-switch')
   assert.ok(/<asn-device-detail\b[^>]*:accounts="st\.accounts"[^>]*@act="act"/.test(SettingsPanel.template.replace(/\s+/g, ' ')), '殼把 st.accounts 傳進元件，並把元件的 act 接回原本的 act')
   assert.ok(read('ui/pages/list/list.js').includes("case 'acct-allow-switch': await accounts.setAllowSwitch(value === true)"))
   const off = await render({ dev: 'H' }, st({ accounts: { ...st().accounts, allowSwitch: false } }))
-  assert.doesNotMatch(off.slice(off.indexOf('連線安全')), /<input type="checkbox" checked>/)
+  assert.match(off.slice(off.indexOf('連線安全')), /role="switch"[^>]*aria-checked="false"/)
 })
 
 test('別台與手機的詳情沒有這個設定（只有被切換的那台自己能設）', async () => {

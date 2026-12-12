@@ -46,7 +46,7 @@ for (const [pname, caps, attrs] of PLATFORMS) {
         assert.ok(q('section.asn-card > h3.asn-card-title'), '卡片與標題')
         assert.equal(m.findAll('.asn-row').length, 3, '三列')
         assert.ok(q('.asn-row-hint'), '列的說明')
-        const chk = q('label.asn-toggle > input[type=checkbox]'); assert.ok(chk, '開關')
+        const chk = q('button.asn-switch[role=switch]'); assert.ok(chk, '開關'); assert.equal(chk.getAttribute('aria-checked'), 'false'); assert.equal(chk.getAttribute('aria-label'), '開啟')
         const sel = q('select.asn-select'); assert.deepEqual([...sel.options].map(o => o.value), ['a', 'b'])
         assert.equal(sel.getAttribute('aria-label'), '模式')
         const tx = q('input.asn-text')
@@ -57,7 +57,7 @@ for (const [pname, caps, attrs] of PLATFORMS) {
         assert.ok(q('p.asn-note.asn-note-info[role=note]'), '說明文字是共用的 info 提示')
         assert.ok(q('p.asn-note.asn-note-warn[role=status] button'), 'warn 提示附動作')
         // 互動：開關、下拉、按鈕
-        await m.trigger(chk, "change", { checked: true })
+        await m.trigger(chk, 'click'); await settle(m); assert.equal(chk.getAttribute('aria-checked'), 'true', 'v-model 跟著翻過來')
         await m.trigger(bt, 'click')
         await settle(m)
       } finally { m.unmount() }
@@ -70,9 +70,28 @@ test('U1 事件：開關、下拉、輸入框在確認時才送出；Enter 會�
   const t = mountComponent(AsnToggle, { modelValue: false, label: '開' })
   try {
     await settle(t)
-    await t.trigger(t.find('input'), 'change', { checked: true })
+    assert.equal(t.findAll('input').length, 0, '不是勾選框（#2718）')
+    const sw = t.find('button[role=switch]')
+    assert.equal(sw.getAttribute('type'), 'button'); assert.equal(sw.getAttribute('aria-checked'), 'false'); assert.equal(sw.getAttribute('aria-label'), '開')
+    assert.ok(t.find('.asn-switch-track[aria-hidden=true] .asn-switch-knob'), '軌道與旋鈕不朗讀')
+    await t.trigger(sw, 'click')
     assert.deepEqual(t.emitted('change'), [[true]]); assert.deepEqual(t.emitted('update:modelValue'), [[true]])
   } finally { t.unmount() }
+  const on = mountComponent(AsnToggle, { modelValue: true, label: '開', note: '一行說明' })
+  try {
+    await settle(on)
+    assert.equal(on.find('button').getAttribute('aria-checked'), 'true'); assert.ok(on.find('.asn-switch.is-on'))
+    assert.equal(on.find('.asn-switch-note').textContent, '一行說明')
+    await on.trigger(on.find('button'), 'click')
+    assert.deepEqual(on.emitted('change'), [[false]], '開著按一下送 false')
+  } finally { on.unmount() }
+  const off = mountComponent(AsnToggle, { modelValue: false, label: '開', disabled: true })
+  try {
+    await settle(off)
+    assert.equal(off.find('button').disabled, true, '沒作用時變灰（原生 disabled），不是藏起來')
+    await off.trigger(off.find('button'), 'click')
+    assert.deepEqual(off.emitted('change'), [], '變灰時按了不送')
+  } finally { off.unmount() }
   const s = mountComponent(AsnSelect, { modelValue: 'a', options: [{ value: 'a', label: '甲' }, { value: 2, label: '乙' }] })
   try {
     await settle(s)
