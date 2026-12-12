@@ -11,7 +11,7 @@ import { capturePng, closeTarget, emulateReproducible, evalValue, makeBrowserSes
 import { writeFileDeep } from '../../../../build/lib/file-out.mjs'
 import { outDirOf } from '../../../../build/lib/cli-flags.mjs'
 import { SCENARIOS, findBrowser, probeKind, probeSource } from '../smoke-lib.mjs'
-import { applyScenarioViewport, loadScenarioPage, pagerSettleResult, shotScenarioSource, widenProbe } from '../lib/scenario-page.mjs'
+import { applyScenarioViewport, loadScenarioPage, pagerSettleResult, shotScenarioSource, waitQuiet, widenProbe, SHOT_QUIET_MS, SHOT_QUIET_CAP_MS } from '../lib/scenario-page.mjs'
 import { enableSmokePage, listenSmokePage, makeSmokeFiles } from '../smoke-input.mjs'
 import { MOBILE_TOLERANCE, shardScenarios, cjkProbeSource, cjkVerdict, toolBroken, compareImages, coverage, decodePng, diffLines, encodePng, formatReport, freezeSource, isMonochrome, parseShotArgs, rowStatus, sampleScenarios, scenarioSkin, scenarioWidth, shotScenarios, sideBySide, snapshotSource, strictFailed, UNSTABLE_SCENARIOS, isPassing } from './ui-shots-lib.mjs'
 import { loadIntended } from './ui-shots-intended.mjs'
@@ -78,7 +78,7 @@ async function runShot(cdp, sc, base, { wantCjk = false } = {}) {
     await emulateReproducible(S)   // 固定時區、一律減少動態（可重現）
     const { evalCheck, check: mounted } = await loadScenarioPage(S, sc, { base, source: shotScenarioSource(sc), timeoutMs: opts.timeoutMs })
     let check = mounted
-    if (check.ok) { await sleep(1000); check = await evalCheck() }
+    if (check.ok) { await waitQuiet(S, SHOT_QUIET_MS, SHOT_QUIET_CAP_MS); check = await evalCheck() }
     const res = { problems: [], png: null, lines: null, cjk: null, notes: [], probeWhy: '' }
     if (!check.ok) { res.problems.push(`沒有掛上：${check.why}`); return res }
     let probeWhy = ''
