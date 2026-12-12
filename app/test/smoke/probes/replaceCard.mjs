@@ -35,8 +35,7 @@ export const replaceCardProbeSource = mode => `(async () => {
   if (!go2 || go2.textContent.trim() !== '取代 舊筆電' || !card.textContent.includes('取代後，舊筆電 會移到')) return { ok: false, why: '選第二個候選後按鈕與說明沒有跟著換：' + (go2 && go2.textContent) };
   ${OK_CATCH_END_JS}`
 
-const NOW = Date.now()
-const day = n => new Date(NOW - n * 86400000).toISOString()
+const day = n => new Date(Date.now() - n * 86400000).toISOString()
 const cardsOf = mode => ({ cards: [{ node: 'nodeNEW-aaaa-0001', name: mode === 'phone' ? '手機（X7K2）' : '電腦（X7K2）', platform: mode === 'phone' ? 'android' : 'windows', created_at: day(0), candidates: [{ node: 'nodeOLD-bbbb-0002', name: '臥室電腦', last_seen: day(3) }, { node: 'nodeOLD-cccc-0003', name: '舊筆電', last_seen: day(70) }] }] })
 const members = [{ id: 'Q', name: '辦公室', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo' }] }, { id: 'R', name: '書房電腦', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo' }] }]
 const DESK_ME = settingMe('devices')
