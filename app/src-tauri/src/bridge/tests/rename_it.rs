@@ -207,10 +207,11 @@ async fn _2475_條件3_撞名被擋下_之後對方改走才跟上() {
 #[tokio::test]
 async fn _2484_兩個同名視窗_撞名提醒只寄給改名的那一個() {
     let mut r = rig(&[(5000, "T-甲", SID_A), (5001, "T-乙", SID_B)]).await;
-    put_session_with_socket(r.h.sessions.path(), 5000, "T-甲", SID_A, "/tmp/cc-5000.sock");
-    put_session_with_socket(r.h.sessions.path(), 5001, "T-乙", SID_B, "/tmp/cc-5001.sock");
+    put_socket(r.h.sessions.path(), 5000, "/tmp/cc-5000.sock");
+    put_socket(r.h.sessions.path(), 5001, "/tmp/cc-5001.sock");
     r.h.core.refresh_roster(T0 + 500).await;
-    put_session_with_socket(r.h.sessions.path(), 5000, "T-乙", SID_A, "/tmp/cc-5000.sock");
+    r.rename_in_file(5000, "T-乙", SID_A);
+    put_socket(r.h.sessions.path(), 5000, "/tmp/cc-5000.sock");
     r.h.core.refresh_roster(T0 + 1_000).await;
     assert!(r.calls().is_empty(), "撞名：終端清單不動");
     let told = r.told();
@@ -226,18 +227,23 @@ async fn _2484_兩個同名視窗_撞名提醒只寄給改名的那一個() {
 #[test]
 fn _2484_訊息位址只認同一段對話_怪字元不收() {
     let dir = tempfile::tempdir().unwrap();
-    put_session_with_socket(dir.path(), 5000, "T-甲", SID_A, "/tmp/cc-5000.sock");
+    put_session_with_id(dir.path(), 5000, "T-甲", SID_A);
+    put_socket(dir.path(), 5000, "/tmp/cc-5000.sock");
     assert_eq!(crate::bridge::roster::read_messaging_socket(dir.path(), 5000, Some(SID_A)).as_deref(), Some("/tmp/cc-5000.sock"));
     assert_eq!(crate::bridge::roster::read_messaging_socket(dir.path(), 5000, None).as_deref(), Some("/tmp/cc-5000.sock"));
     assert_eq!(crate::bridge::roster::read_messaging_socket(dir.path(), 5000, Some(SID_B)), None, "對話換了：舊位址不算");
-    put_session_with_socket(dir.path(), 5001, "T-乙", SID_B, "/tmp/x] to=T-甲");
+    put_session_with_id(dir.path(), 5001, "T-乙", SID_B);
+    put_socket(dir.path(), 5001, "/tmp/x] to=T-甲");
     assert_eq!(crate::bridge::roster::read_messaging_socket(dir.path(), 5001, Some(SID_B)), None, "會弄壞轉交標頭的位址不收");
     put_session_with_id(dir.path(), 5002, "T-丙", SID_B);
     assert_eq!(crate::bridge::roster::read_messaging_socket(dir.path(), 5002, None), None, "沒有位址就是沒有");
 }
 
-fn put_session_with_socket(dir: &std::path::Path, pid: u32, name: &str, session: &str, socket: &str) {
-    std::fs::write(dir.join(format!("{pid}.json")), json!({"pid": pid, "sessionId": session, "name": name, "cwd": "D:\\x", "status": "idle", "kind": "interactive", "entrypoint": "cli", "updatedAt": 1, "messagingSocketPath": socket}).to_string()).unwrap();
+fn put_socket(dir: &std::path::Path, pid: u32, socket: &str) {
+    let file = dir.join(format!("{pid}.json"));
+    let mut v: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    v["messagingSocketPath"] = json!(socket);
+    std::fs::write(file, v.to_string()).unwrap();
 }
 
 /// 條件 4：已轉交、等回覆的信，改名之後新名回信仍對得上（搬收件名），不會被當成沒人回而退信
