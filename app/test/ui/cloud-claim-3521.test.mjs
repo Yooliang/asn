@@ -54,7 +54,7 @@ test('#3521 從帳號卡的「配對」打開：貼滿 8 碼只查不加入，�
   await flush()
   assert.deepEqual(api.calls, [['peek', 'ABCD-2345']], '貼完只查，不加入')
   assert.equal(f.state.stage, 'confirm')
-  assert.equal(f.state.req.name, '小真')
+  assert.equal(f.state.req.label, '小真')
   await f.join()
   assert.deepEqual(api.calls, [['peek', 'ABCD-2345'], ['peek', 'ABCD-2345'], ['claim', 'ABCD-2345', 'Claude 雲端-7K2Q', BIND]], '加入前再查一次，確認還是同一筆')
   assert.equal(f.state.stage, 'done')
@@ -143,7 +143,7 @@ test('#3521 配對失敗會說原因、改一格再填滿就再試；配對中�
   release()
   await flush()
   assert.equal(f.state.stage, 'done')
-  assert.deepEqual(readPeek({ kind: 'x', age_s: -5 }), { cloud: false, name: '', ageS: null })
+  assert.deepEqual(readPeek({ kind: 'x', age_s: -5 }), { cloud: false, label: '', ageS: null })
 })
 
 test('#3521 配對視窗：電腦開對話框，手機開底部抽屜，兩邊同一個元件；8 格設備碼', async () => {

@@ -84,7 +84,7 @@ export const claimCodeOf = boxes => (boxes.length === CODE_LEN && boxes.every(c 
 
 export function readPeek(r) {
   const age = Number(r?.age_s)
-  return { cloud: r?.kind === 'cloud', name: typeof r?.name === 'string' ? r.name : '', ageS: Number.isFinite(age) && age >= 0 ? Math.floor(age) : null }
+  return { cloud: r?.kind === 'cloud', label: typeof r?.name === 'string' ? r.name : '', ageS: Number.isFinite(age) && age >= 0 ? Math.floor(age) : null }
 }
 
 export function cleanBind(b) {
@@ -112,7 +112,7 @@ export function createCloudClaim({ api, reactive = globalThis.Vue?.reactive ?? (
       const req = readPeek(await api.peek(code))
       if (mine !== ask) return
       if (!req.cloud) { s.msg = CLAIM_TEXT.host; failed.set(code, s.msg); s.stage = 'code'; return }
-      s.req = { code, name: req.name, ageS: req.ageS, at: now() }
+      s.req = { code, label: req.label, ageS: req.ageS, at: now() }
       s.stage = 'confirm'
     } catch (e) {
       if (mine !== ask) return
@@ -131,7 +131,7 @@ export function createCloudClaim({ api, reactive = globalThis.Vue?.reactive ?? (
       let again
       try { again = readPeek(await api.peek(seen.code)) } catch (e) { if (STALE_CODE.test(String(e?.message ?? e))) { if (mine === ask) restart(CLAIM_TEXT.gone); return } throw e }
       if (mine !== ask) return
-      if (!again.cloud || again.name !== seen.name) { restart(CLAIM_TEXT.changed); return }
+      if (!again.cloud || again.label !== seen.label) { restart(CLAIM_TEXT.changed); return }
       const name = nameOf(s.bind.vendor)
       const r = await api.claim(seen.code, name, s.bind)
       s.done = CLAIM_TEXT.done(r?.name || name, s.bind.account); s.stage = 'done'

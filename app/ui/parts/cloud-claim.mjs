@@ -35,7 +35,7 @@ const AsnCloudClaimBody = {
     <template v-if="confirming">
       <p class="cc-lead">{{ T.confirmLead }}</p>
       <dl class="cc-req">
-        <div class="cc-req-row"><dt>{{ T.rowName }}</dt><dd class="cc-req-name">{{ st.req.name || T.noName }}</dd></div>
+        <div class="cc-req-row"><dt>{{ T.rowName }}</dt><dd class="cc-req-name">{{ st.req.label || T.noName }}</dd></div>
         <div class="cc-req-row"><dt>{{ T.rowTarget }}</dt><dd>{{ target }}</dd></div>
         <div class="cc-req-row" v-if="when"><dt>{{ T.rowTime }}</dt><dd>{{ when }}</dd></div>
       </dl>
