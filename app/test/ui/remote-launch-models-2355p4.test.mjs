@@ -205,7 +205,7 @@ test('bad_model、model_unsupported 的中文跟後台 launch.ts 逐字相同（
 test('開好後顯示實際型號：用那台回報的 model_used；沒有回報就不提型號，也不拿選的值頂替', () => {
   const done = { status: 'ok', model_used: 'gemini-4-argon-high' }
   assert.equal(launchProgressView(done, true, '小格').text, '「小格」已經開好了（型號：gemini-4-argon-high），可以直接對話。')
-  assert.equal(launchProgressView(done, false, '小格').text, '那台已經開好（型號：gemini-4-argon-high），等它出現在名單上…')
+  assert.equal(launchProgressView(done, false, '小格').text, '啟動好了（型號：gemini-4-argon-high），等新夥伴上線…')
   // 沒指定型號：跟以前一樣
   assert.equal(launchProgressView({ status: 'ok' }, true, '小格').text, '「小格」已經開好了，可以直接對話。')
   // 有選型號、那台沒回報 model_used：照實說，不寫成已套用、不把選的值寫上去
@@ -215,7 +215,7 @@ test('開好後顯示實際型號：用那台回報的 model_used；沒有回報
   assert.equal(launchProgressView(null, true, '小格', 'sonnet').text, '「小格」已經開好了（型號：sonnet），可以直接對話。')
   // 顯示名：呼叫端用那台的清單查到的名字；沒給就用代號
   assert.equal(launchProgressView(done, true, '小格', '', { label: 'Gemini 4 Argon (High)' }).text, '「小格」已經開好了（型號：Gemini 4 Argon (High)），可以直接對話。')
-  assert.equal(launchProgressView(done, false, '小格', '', { label: 'Gemini 4 Argon (High)' }).text, '那台已經開好（型號：Gemini 4 Argon (High)），等它出現在名單上…')
+  assert.equal(launchProgressView(done, false, '小格', '', { label: 'Gemini 4 Argon (High)' }).text, '啟動好了（型號：Gemini 4 Argon (High)），等新夥伴上線…')
   assert.equal(launchProgressView({ status: 'ok' }, true, '小格', '', { label: 'X' }).text, '「小格」已經開好了，可以直接對話。', '沒有實際型號就不顯示 label')
   // 這一輪沒查到（row 是 null）時沿用之前拿到的
   assert.equal(launchProgressView(null, true, '小格', '', { used: 'opus' }).text, '「小格」已經開好了（型號：opus），可以直接對話。')
@@ -244,7 +244,8 @@ test('電腦版開好提示：只有那台回報了 model_used 才通知，內�
   assert.deepEqual(launchOkToastText('小格', 'Gemini 4 Argon (High)'), { title: '「小格」在那台開好了', line: '型號：Gemini 4 Argon (High)' })
   assert.equal(launchOkToastText('', 'x').title, '「夥伴」在那台開好了')
   const list = jsSource('ui/pages/list/list.js')
-  assert.match(list, /for \(const ok of collectLaunchModelUsed\(body\?\.launches, trackSnap\)\) showLaunchOkToast\(ok\)/, 'pollLaunchResults 接上開好的提示')
+  assert.match(list, /for \(const ok of collectLaunchModelUsed\(rows, trackSnap\)\) if \(unseen\(ok\.id\)\) showLaunchOkToast\(ok\)/, 'pollLaunchResults 接上開好的提示')
+  assert.match(list, /const rows = \(body\?\.launches \?\? \[\]\)\.filter\(r => dialogClaim\(partnerDlg, r\.id\) !== 'watching'\)/, '對話框還在等的那一筆留到下一輪（#2739）')
   assert.doesNotMatch(list, /launchOkNoticeText/, '不再用擋畫面的對話框')
   assert.match(list, /function showLaunchOkToast\(ok\) \{[\s\S]*?usedModelLabel\(remoteLaunchers\.value\[ok\.node\], ok\.modelUsed\)[\s\S]*?windowApi\.showToast\(/, '顯示名用那台的清單查、用右下角提示')
   assert.match(list, /model: body\.model \?\? ''/, '追蹤項目記下送出的型號')

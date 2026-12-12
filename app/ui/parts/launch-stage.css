@@ -1,0 +1,100 @@
+.lst{display:block;text-align:center;color:var(--fg)}
+.lst-steps{display:flex;margin:0;padding:6px 0 4px;list-style:none}
+.lst-steps li{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:var(--fs-2);color:var(--muted);position:relative}
+.lst-steps li i{width:10px;height:10px;border-radius:50%;background:var(--line)}
+.lst-steps li + li::before{content:"";position:absolute;top:4px;right:calc(50% + 9px);width:calc(100% - 18px);height:2px;background:var(--line)}
+.lst-steps li.is-done i,.lst-steps li.is-done::before{background:var(--online)}
+.lst-steps li.is-now,.lst-steps li.is-run{color:var(--fg);font-weight:700}
+.lst-steps li.is-now i,.lst-steps li.is-run i{background:var(--accent)}
+.lst-steps li.is-now::before,.lst-steps li.is-run::before,.lst-steps li.is-bad::before,.lst-steps li.is-slow::before{background:var(--online)}
+.lst-steps li.is-run i{animation:lst-dot 1.4s ease-in-out infinite}
+.lst-steps li.is-bad{color:var(--busy);font-weight:700}.lst-steps li.is-bad i{background:var(--busy)}
+.lst-steps li.is-slow{color:var(--fg);font-weight:700}.lst-steps li.is-slow i{background:var(--away)}
+
+.lst-stage{height:136px;display:grid;place-content:center;place-items:center;transition:height .35s ease;position:relative;overflow:hidden}
+.lst-stage::before{content:"";position:absolute;height:92%;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 50% 42%,var(--panel-soft) 0 55%,var(--panel-head) 100%)}
+.lst-bot{position:relative;display:block;overflow:visible;transform:scale(.8);transition:transform .35s ease;--lst-bulb:var(--accent)}
+.lst.is-auto .lst-stage{height:230px}
+.lst.is-auto .lst-bot{transform:scale(1.16)}
+.lst-title{margin:0;padding:4px 12px 0;font-size:var(--fs-4);line-height:1.5;text-wrap:balance;overflow-wrap:anywhere}
+.lst-sub{margin:2px 0 0;padding:0 12px;font-size:var(--fs-2);color:var(--muted)}
+.lst-sum{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin:8px 0 0;padding:0 12px;list-style:none}
+.lst-sum li{border:1px solid var(--line);background:var(--panel-soft);border-radius:999px;padding:3px 12px;font-size:var(--fs-2);overflow-wrap:anywhere}
+.lst-why{margin:8px 0 0;background:var(--warn-bg);border:1px solid var(--warn-line);border-radius:8px;padding:8px 12px;font-size:var(--fs-2);overflow-wrap:anywhere}
+
+.lst-bot *{transform-box:view-box}
+.lst-bot .lst-eye,.lst-bot .lst-spark{transform-box:fill-box;transform-origin:50% 50%}
+.lst-bot[data-state="opening"],.lst-bot[data-state="timeout"]{--lst-bulb:var(--away)}
+.lst-bot[data-state="waiting"],.lst-bot[data-state="done"]{--lst-bulb:var(--online)}
+.lst-bot[data-state="failed"]{--lst-bulb:var(--busy)}
+.lst-bot .lst-bulb,.lst-bot .lst-halo,.lst-bot .lst-chest{fill:var(--lst-bulb)}
+.lst-bot .lst-halo{opacity:0;fill-opacity:.3}
+.lst-bot .lst-body{transform-origin:80px 156px}
+.lst-bot .lst-antenna{transform-origin:80px 34px}
+.lst-bot .lst-arm-l{transform-origin:41px 100px}
+.lst-bot .lst-arm-r{transform-origin:119px 100px}
+.lst-bot .lst-eyes{transform-origin:80px 67px}
+.lst-bot .lst-happy,.lst-bot .lst-cross,.lst-bot .lst-q,.lst-bot .lst-z,.lst-bot .lst-spark{opacity:0}
+.lst-bot[data-state="form"] .lst-eyes{transform:translateY(7px)}
+.lst-bot[data-state="done"] .lst-eyes,.lst-bot[data-state="failed"] .lst-eyes{opacity:0}
+.lst-bot[data-state="done"] .lst-happy,.lst-bot[data-state="failed"] .lst-cross{opacity:1}
+.lst-bot[data-state="done"] .lst-spark{opacity:.85}
+.lst-bot[data-state="done"] .lst-arm-r{transform:rotate(-130deg)}
+.lst-bot[data-state="failed"] .lst-antenna{transform:rotate(38deg)}
+.lst-bot[data-state="failed"] .lst-arm-l{transform:rotate(-6deg)}
+.lst-bot[data-state="failed"] .lst-arm-r{transform:rotate(6deg)}
+.lst-bot[data-state="timeout"] .lst-antenna{transform:rotate(-14deg)}
+.lst-bot[data-state="timeout"] .lst-body{transform:rotate(-4deg)}
+.lst-bot[data-state="timeout"] .lst-eyes{transform:translateX(5px)}
+.lst-bot[data-state="timeout"] .lst-q{opacity:1}
+.lst-bot[data-state="failed"] .lst-halo,.lst-bot[data-state="done"] .lst-halo{opacity:.25}
+
+.lst-bot[data-state="idle"] .lst-body,.lst-bot[data-state="waiting"] .lst-body,.lst-bot[data-state="form"] .lst-body,.lst-bot[data-state="choose"] .lst-body{animation:lst-breathe 3.2s ease-in-out infinite}
+.lst-bot[data-state="idle"] .lst-eye,.lst-bot[data-state="form"] .lst-eye,.lst-bot[data-state="waiting"] .lst-eye{animation:lst-blink 4s ease-in-out infinite}
+.lst-bot[data-state="sending"] .lst-body,.lst-bot[data-state="picked"] .lst-body{animation:lst-wake .7s cubic-bezier(.2,.9,.3,1.3) 1,lst-breathe 3.2s ease-in-out .7s infinite}
+.lst-bot[data-state="sending"] .lst-eye{animation:lst-eyeopen .5s ease-out .15s 1 backwards}
+.lst-bot[data-state="sending"] .lst-z1{animation:lst-zz 1.6s ease-out 1 both}
+.lst-bot[data-state="sending"] .lst-z2{animation:lst-zz 1.6s ease-out .35s 1 both}
+.lst-bot[data-state="sending"] .lst-bulb,.lst-bot[data-state="sending"] .lst-halo{animation:lst-fast .8s ease-in-out infinite}
+.lst-bot[data-state="picked"] .lst-eye{animation:lst-eyeopen .36s ease-out 1 backwards}
+.lst-bot[data-state="picked"] .lst-antenna{animation:lst-wiggle .7s ease-out 1}
+.lst-bot[data-state="choose"] .lst-eyes{animation:lst-look 2.8s ease-in-out infinite}
+.lst-bot[data-state="opening"] .lst-body{animation:lst-wake .7s cubic-bezier(.2,.9,.3,1.3) 1,lst-breathe 3s ease-in-out .7s infinite}
+.lst-bot[data-state="opening"] .lst-antenna{animation:lst-wiggle .7s ease-out 1}
+.lst-bot[data-state="opening"] .lst-eyes{animation:lst-look 2.4s ease-in-out .9s infinite}
+.lst-bot[data-state="opening"] .lst-chest{animation:lst-fast .9s ease-in-out infinite}
+.lst-bot[data-state="opening"] .lst-arm-r{animation:lst-tinker-r .45s ease-in-out infinite alternate}
+.lst-bot[data-state="opening"] .lst-arm-l{animation:lst-tinker-l .45s ease-in-out .22s infinite alternate}
+.lst-bot[data-state="opening"] .lst-bulb,.lst-bot[data-state="opening"] .lst-halo{animation:lst-fast .6s ease-in-out infinite}
+.lst-bot[data-state="waiting"] .lst-chest,.lst-bot[data-state="waiting"] .lst-bulb{animation:lst-pulse 2s ease-in-out infinite}
+.lst-bot[data-state="done"] .lst-body{animation:lst-hop .7s cubic-bezier(.3,1.4,.5,1) 1,lst-breathe 3.2s ease-in-out .7s infinite}
+.lst-bot[data-state="done"] .lst-arm-r{animation:lst-wave .5s ease-in-out .5s 4}
+.lst-bot[data-state="done"] .lst-spark{animation:lst-spark .6s ease-out .3s 1 backwards}
+.lst-bot[data-state="done"] .lst-s2{animation-delay:.45s}
+.lst-bot[data-state="done"] .lst-s3{animation-delay:.6s}
+.lst-bot[data-state="failed"] .lst-body{animation:lst-shake .45s ease-in-out 1}
+.lst-bot[data-state="failed"] .lst-antenna{animation:lst-droop .5s ease-in .1s 1 backwards}
+.lst-bot[data-state="timeout"] .lst-body{animation:lst-tilt .4s ease-out 1}
+.lst-bot[data-state="timeout"] .lst-q{animation:lst-qq 1.8s ease-in-out infinite}
+.lst.is-paused *,.lst.is-paused *::before{animation-play-state:paused!important}
+@media (prefers-reduced-motion:reduce){.lst,.lst *,.lst *::before{animation:none!important;transition:none!important}}
+
+@keyframes lst-dot{0%,100%{opacity:.45}50%{opacity:1}}
+@keyframes lst-breathe{0%,100%{transform:scaleY(1)}50%{transform:scaleY(1.025)}}
+@keyframes lst-zz{0%{transform:translate(0,0) scale(.6);opacity:0}20%{opacity:.9}100%{transform:translate(14px,-26px) scale(1.1);opacity:0}}
+@keyframes lst-pulse{0%,100%{opacity:.45}50%{opacity:1}}
+@keyframes lst-fast{0%,100%{opacity:.3}50%{opacity:1}}
+@keyframes lst-wake{0%{transform:translateY(0)}30%{transform:translateY(-8px)}55%{transform:translateY(1px)}100%{transform:translateY(0)}}
+@keyframes lst-wiggle{0%,100%{transform:rotate(0)}25%{transform:rotate(-10deg)}50%{transform:rotate(8deg)}75%{transform:rotate(-4deg)}}
+@keyframes lst-eyeopen{from{transform:scaleY(.12)}to{transform:scaleY(1)}}
+@keyframes lst-look{0%,100%{transform:translateX(0)}30%{transform:translateX(-5px)}70%{transform:translateX(5px)}}
+@keyframes lst-tinker-r{from{transform:rotate(-8deg)}to{transform:rotate(-34deg)}}
+@keyframes lst-tinker-l{from{transform:rotate(8deg)}to{transform:rotate(34deg)}}
+@keyframes lst-blink{0%,92%,100%{transform:scaleY(1)}96%{transform:scaleY(.1)}}
+@keyframes lst-hop{0%{transform:translateY(0)}35%{transform:translateY(-16px)}70%{transform:translateY(0)}85%{transform:translateY(-4px)}100%{transform:translateY(0)}}
+@keyframes lst-wave{0%,100%{transform:rotate(-130deg)}50%{transform:rotate(-165deg)}}
+@keyframes lst-spark{0%{transform:scale(0);opacity:0}40%{transform:scale(1.2);opacity:1}100%{transform:scale(1);opacity:.85}}
+@keyframes lst-shake{0%,100%{transform:translateX(0)}20%{transform:translateX(-5px)}40%{transform:translateX(5px)}60%{transform:translateX(-4px)}80%{transform:translateX(3px)}}
+@keyframes lst-droop{from{transform:rotate(0)}to{transform:rotate(38deg)}}
+@keyframes lst-tilt{from{transform:rotate(0)}to{transform:rotate(-4deg)}}
+@keyframes lst-qq{0%,100%{transform:translateY(0);opacity:1}50%{transform:translateY(-4px);opacity:.6}}

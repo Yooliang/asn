@@ -56,8 +56,8 @@ export const dlmProbeSource = ({ kase, card = '', expect = {}, closed = false })
   ${FAIL_JS}
   try {
     ${openLaunchDialogJs()}
-    const stepNow = txt([...dlg().querySelectorAll('.partner-steps li')].find(l => l.className.includes('on')));
-    if (!stepNow.startsWith('2.')) return fail('對話框應該直接在第 2 步：' + stepNow);
+    const stepNow = txt(dlg().querySelector('.lst-steps li.is-now'));
+    if (stepNow !== '模型') return fail('對話框應該直接在第 2 步：' + stepNow);
     if (want.card) {
       const c = cards().find(x => txt(x.querySelector('.pmodel-lb')) === want.card);
       if (!c) return fail('找不到廠牌卡「' + want.card + '」：' + cards().map(x => txt(x)).join('、'));

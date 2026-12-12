@@ -25,7 +25,9 @@ import { foregroundOnlyProfile } from '../../lib/partner/partner-launch-ui.mjs'
 import { existingPartnerNoticeText, modelNotAppliedNoticeText } from '../../lib/partner/partner-launch-notify.mjs'
 import { resolveTyped } from '../../lib/partner-id.mjs'
 import { piLaunchArgs } from '../../lib/launch/pi-models.mjs'
-import { MODEL_PICK_ERR, buildLaunchRequest as remoteLaunchRequest } from '../../lib/mobile/mobile-launch.mjs'
+import { FAIL_PREFIX, MODEL_PICK_ERR, buildLaunchRequest as remoteLaunchRequest, launchProgressView } from '../../lib/mobile/mobile-launch.mjs'
+import { trackLaunch } from '../../lib/mobile/launch-track.mjs'
+import { withReached } from '../../lib/launch/launch-stage.mjs'
 import { localLaunchRequest } from '../../lib/launch/auto-run.mjs'
 import { deviceNameOf } from '../../lib/device/device-known.mjs'
 import { computed, reactive, ref, watch } from './boot.mjs'
@@ -34,7 +36,7 @@ import {
   cloudOnline, core, dims, enterChatPane, friends, friendsAct, nodeNames, nodeOrder, roomsPace, setRailTabNow, sync, ui
 } from './core-roster.mjs'
 import {
-  closeLaunchNotice, launchNotice, launchPending, launchPrefs, launchTrack, launchersPace, listScreen, refreshKnown, replacePace,
+  closeLaunchNotice, launchNotice, launchPending, launchPrefs, launchTrack, launchersPace, listScreen, refreshKnown, remoteLaunchers, replacePace,
   saveLaunchPrefs, showLaunchNotice
 } from './launch-state.mjs'
 import { wakeOnForeground } from '../../lib/core/paced-query.mjs'
@@ -42,7 +44,7 @@ import {
   closeLaunchPicker, closePartnerDlg, dlgAuto, dlgRemoteLauncher, dlgRow, launchModelPick,
   partnerCanRun, partnerDlg, partnerShowDisplay, piChoice, piInfo
 } from './partner-dialog.mjs'
-import { setSetRailTab } from './chat-open.mjs'
+import { openChat, setSetRailTab } from './chat-open.mjs'
 
 // ---- 從別處搬來的宣告（函式宣告會提升、位置不影響行為；放這裡是為了讓檔案之間的依賴只往前指）----
 export async function submitPartnerDlg() {
@@ -55,7 +57,8 @@ export async function submitPartnerDlg() {
   const display = !foregroundOnly && partnerShowDisplay.value && partnerDlg.display === 'background' ? 'background' : 'foreground'
   const pend = pendingFriend({ node: partnerDlg.node, device: partnerDlg.deviceLabel, name: partnerDlg.name.trim(), profileId: partnerDlg.profile, mode, launchDisplay: display })
   launchPending.value = [...launchPending.value, pend]
-  let existingHit = false   // 同名夥伴已在跑（沒另外開新的）
+  let existingHit = false
+  let noticed = false
   try {
     if (partnerDlg.node === info.node) {
       if (partnerShowDisplay.value) {
@@ -65,15 +68,19 @@ export async function submitPartnerDlg() {
       // 經 pi：一律用 pi 的啟動設定，帶這次查到清單裡的提供者與模型（piLaunchArgs 驗過才送，清單外的不送）
       const viaPi = dlgAuto.value.run === 'pi' ? piLaunchArgs(dlgRow.value?.id, partnerDlg.piModel || piChoice.value.defaultModel, piInfo.models, piInfo.providers) : null
       if (dlgAuto.value.run === 'pi' && !viaPi) throw new Error('pi 的模型清單裡沒有這個模型，請重新選一次')
-      const opened = await launchSetupApi.partnerLaunchLocal(localLaunchRequest(dlgAuto.value, { name: partnerDlg.name, cwd: partnerDlg.cwd, display, firstMessage: partnerDlg.firstMessage, foregroundOnly, model: launchModelPick.value, viaPi }))
+      const request = localLaunchRequest(dlgAuto.value, { name: partnerDlg.name, cwd: partnerDlg.cwd, display, firstMessage: partnerDlg.firstMessage, foregroundOnly, model: launchModelPick.value, viaPi })
+      showPartnerProgress(launchProgressView(null, false))
+      const opened = await launchSetupApi.partnerLaunchLocal(request)
       // 內建終端開不起來、改用一般視窗：後端只在 ASN 這次執行的第一次帶 note，這裡照實顯示
       if (opened?.existing) {
         existingHit = true
         // 同名夥伴已在跑：後端沒有另開，只把原本那個切到前景；不會多出新的夥伴，所以拿掉啟動中列
         launchPending.value = launchPending.value.filter(p => p.id !== pend.id)
         showLaunchNotice(existingPartnerNoticeText(partnerDlg.name, opened.reason, opened.initial_dropped, opened.model_note))
-      } else if (opened?.note) showLaunchNotice(modelNotAppliedNoticeText(partnerDlg.name, opened.model_note, { title: '已改用一般視窗', body: opened.note }))
-      else if (opened?.model_note) showLaunchNotice(modelNotAppliedNoticeText(partnerDlg.name, opened.model_note))
+      } else if (opened?.note || opened?.model_note) {
+        noticed = true
+        showLaunchNotice(opened.note ? modelNotAppliedNoticeText(partnerDlg.name, opened.model_note, { title: '已改用一般視窗', body: opened.note }) : modelNotAppliedNoticeText(partnerDlg.name, opened.model_note))
+      }
     } else {
       // 經 pi：profile 一律 pi，帶那台清單裡的提供者與模型（不在清單裡就不送）；其他開法照舊
       // 型號（#2355 P4）：選了卻已不在那台目前的清單裡（清單剛換）就請他重選，不偷偷改成不指定
@@ -81,11 +88,20 @@ export async function submitPartnerDlg() {
       const body = remoteLaunchRequest({ node: partnerDlg.node, profile: partnerDlg.profile, name: partnerDlg.name, cwd: partnerDlg.cwd, first: partnerDlg.firstMessage, piModel: partnerDlg.piModel }, { run: dlgAuto.value.run, row: dlgRow.value, launcher: dlgRemoteLauncher.value, model: launchModelPick.value })
       if (!body) throw new Error('那台的 pi 模型清單裡沒有這個模型，請重新選一次')
       const r = await launchApi.launch(body)
-      if (r?.id) launchTrack.value = [...launchTrack.value, { id: r.id, node: partnerDlg.node, name: partnerDlg.name.trim(), profile: partnerDlg.profile, model: body.model ?? '' }]
+      if (!r?.id) throw new Error('送出失敗')
+      launchTrack.value = [...launchTrack.value, { id: r.id, node: partnerDlg.node, name: partnerDlg.name.trim(), profile: partnerDlg.profile, model: body.model ?? '' }]
+      showPartnerProgress(launchProgressView(null, false), r.id)
+      followPartnerLaunch({ id: r.id, node: partnerDlg.node, name: partnerDlg.name.trim(), model: body.model ?? '' }, launchApi)
     }
     Object.assign(launchPrefs, bumpRecentCwd(launchPrefs, partnerDlg.cwd))
     void saveLaunchPrefs()
-    closePartnerDlg()
+    if (partnerDlg.node === info.node) {
+      if (existingHit || noticed) closePartnerDlg()
+      else {
+        showPartnerProgress(launchProgressView({ status: 'ok' }, false))
+        followPartnerLaunch({ id: LOCAL_LAUNCH_ID, node: partnerDlg.node, name: partnerDlg.name.trim(), model: '' }, { launchers: async () => ({ launches: [{ id: LOCAL_LAUNCH_ID, status: 'ok' }] }) })
+      }
+    }
     if (partnerDlg.node === info.node && !foregroundOnly && !existingHit && partnerDlg.firstMessage.trim()) {
       const first = { node: partnerDlg.node, name: partnerDlg.name.trim(), text: partnerDlg.firstMessage.trim() }
       setTimeout(async () => {
@@ -96,9 +112,31 @@ export async function submitPartnerDlg() {
     }
   } catch (e) {
     launchPending.value = launchPending.value.filter(p => p.id !== pend.id)
-    partnerDlg.error = plainMessage(e)
+    if (partnerDlg.progress) showPartnerProgress({ phase: 'failed', text: `${FAIL_PREFIX}${plainMessage(e)}` })
+    else partnerDlg.error = plainMessage(e)
     partnerDlg.open = true
   } finally { partnerDlg.busy = false }
+}
+
+const LOCAL_LAUNCH_ID = 'local'
+let followSeq = 0
+function showPartnerProgress({ phase, text }, id = partnerDlg.progress?.id ?? '') {
+  partnerDlg.progress = { ...withReached(partnerDlg.progress, { vphase: phase, text, stopped: false }), id }
+}
+function followPartnerLaunch(t, api) {
+  const run = ++followSeq
+  const alive = () => run === followSeq && partnerDlg.open && !!partnerDlg.progress
+  void trackLaunch(t, {
+    api, friends: () => friends.value, launcherOf: () => remoteLaunchers.value[t.node],
+    refreshRoster: () => core.refreshRoster(), alive,
+    onUpdate: v => { partnerDlg.progress = { ...withReached(partnerDlg.progress, v), id: partnerDlg.progress.id } },
+  }).then(appeared => { if (appeared && run === followSeq) partnerDlg.friendId = resolveTyped([...core.friends.values()], t.node, t.name, { live: true })?.id ?? '' })
+}
+export function partnerAct(a) {
+  if (a === 'retry') { followSeq++; Object.assign(partnerDlg, { progress: null, step: 3, error: '' }); return }
+  const id = partnerDlg.friendId
+  closePartnerDlg()
+  if (a === 'chat' && id && core.friends.get(id)) void openChat(id)
 }
 
 // 設定頁改「分頁依」：分組若撞到自動換成剩下兩個裡的第一個

@@ -40,7 +40,8 @@ import { transportsFor } from '../../shells/transports.mjs'
 const { launch: mobileLaunchApi } = transportsFor(capsAndroid)   // 啟動夥伴：依能力表挑傳輸（#3185）
 import { deviceNameOf } from '../../lib/device/device-known.mjs'
 import { isRoomChat, roomIdOf, roomPseudoFriend } from '../../lib/mobile/mobile-rooms.mjs'
-import { PAGE_TAB } from '../../lib/mobile/mobile-fourth.mjs'
+import { PAGE_TAB, launchPage } from '../../lib/mobile/mobile-fourth.mjs'
+import { withReached } from '../../lib/launch/launch-stage.mjs'
 import { opsTransport, info, nav, fourthNav, lastChat, prefs, friends, nodeNames, banner, core, go } from './boot.mjs'
 
 const { reactive, ref, computed, watch } = Vue
@@ -50,19 +51,18 @@ const laterOf = (st, dismissed) => () => { if (st.cur) dismissed.add(st.cur.id);
 
 export function useOpsRequests({
   togglePinChat, rowPress, roomRowOf, groupItems, chatFriend, fourthPage, openLoginPage, lch, lchData,
-  acctSigned, lchModelLoader, lchModelChoice, lchModel, lchReq, lchFormErr, loadLaunchers, lchStep2,
+  acctSigned, lchModelLoader, lchModelChoice, lchModel, lchReq, lchFormErr, loadLaunchers, lchDraft,
   closeLaunch, reloginDrawer, chatPaneEl
 }) {
     let acct
-    // 第 2 步才去讀型號清單（切回第 1 步再回來不重讀；要重讀按「再查一次」）。放在這裡：廠牌卡要用到後面才宣告的 acctAllDevs，watch 一建立就會算一次
-    watch(() => [lchStep2.value, lch.node, lchModelChoice.value.kind === 'list' ? lchModelChoice.value.vendor : ''], ([step2, , vendor]) => { if (step2 && vendor) lchModelLoader.ensure(vendor) })
+    watch(() => [lchDraft.value, lch.node, lchModelChoice.value.kind === 'list' ? lchModelChoice.value.vendor : ''], ([draft, , vendor]) => { if (draft && vendor) lchModelLoader.ensure(vendor) })
     // 下拉不顯示了（那台的旗標沒了、換了廠牌或開法）：選擇一起清掉。留著的話，送出會一直被「請重新選一次型號」擋下，畫面上卻沒有地方可以重選
     watch(() => lchModel.value.show, () => { lch.model = pickKeptWhenShown(lchModel.value, lch.model) })
     // 追進度的迴圈在 lib/mobile/launch-track.mjs；這裡只接畫面：開好了記住是哪一位，人不在那一頁就跳橫幅
     async function followLaunch(t) {
       const appeared = await trackLaunch(t, {
         api: mobileLaunchApi, friends: () => friends.value, launcherOf: () => lchData.machines[t.node]?.launcher,
-        refreshRoster: () => core.refreshRoster(), onUpdate: v => Object.assign(lch, v), alive: () => lch.id === t.id,
+        refreshRoster: () => core.refreshRoster(), onUpdate: v => Object.assign(lch, withReached(lch, v)), alive: () => lch.id === t.id,
       })
       if (!appeared) return
       lch.friendId = resolveTyped(friends.value, t.node, t.name, { live: true })?.id ?? ''
@@ -78,18 +78,24 @@ export function useOpsRequests({
         if (!body) throw new Error('請選一個 pi 的模型')
         const r = await mobileLaunchApi.launch(body)
         if (!r?.id) throw new Error('送出失敗')
-        Object.assign(lch, { phase: 'progress', id: r.id, since: Date.now(), friendId: '', detail: '', ...(({ phase, text }) => ({ vphase: phase, text }))(launchProgressView(null, false)) })
+        Object.assign(lch, { phase: 'progress', id: r.id, since: Date.now(), friendId: '', stopped: false, reached: 4, ...(({ phase, text }) => ({ vphase: phase, text }))(launchProgressView(null, false)) })
+        if (fourthPage.value?.kind === 'launch') fourthNav.flattenPage()
         void followLaunch({ id: r.id, node: lch.node, name, model: body.model ?? '' })
       } catch (e) { lch.error = launchErrorText(e) } finally { lch.busy = false }
     }
-    // 開好了「開始對話」：收起內頁並直接切到對話分頁（對話分頁就是那一位，#1438）；不再多推「進那一則」的記錄，返回鍵不會多按一次（#1442）
     function openLaunched() {
       const id = lch.friendId
-      if (!id) return
-      if (!core.friends.get(id)) { closeLaunch(); return }
+      if (!id || !core.friends.get(id)) { closeLaunch(); return }
       lastChat.value = id; banner.value = null
       fourthNav.closePage(HOME_TAB)
     }
+    function retryLaunch() {
+      if (fourthPage.value?.kind !== 'launch') return
+      Object.assign(lch, { phase: 'form', error: '' })
+      for (let step = fourthPage.value.step + 1; step <= 3; step++) fourthNav.pushLayer(launchPage(step))
+    }
+    const lchActs = { chat: openLaunched, close: closeLaunch, retry: retryLaunch, roster: () => fourthNav.closePage('list') }
+    const lchAct = a => lchActs[a]?.()
     // ---------- 「⋯」選單：管理這位夥伴的視窗（詳情、改名、切換模型、關閉視窗、換班接手；離線的只有喚醒） ----------
     // 判斷全部用 lib/partner/partner-ops.mjs 的 menuItems／opFormError／opProgressView，手機不另寫一套。手機只下指令，視窗在那台電腦上
     const opsCtx = computed(() => ({ machines: lchData.machines, loaded: lchData.loaded, signedIn: acctSigned(), authError: acct.value.error, friends: friends.value, nonWindowNodes: [info.node], phone: true }))   // phone：剛開不久那句取手機句（#2735）
@@ -320,7 +326,7 @@ export function useOpsRequests({
     core?.hub.on('relay-bell', () => { void checkTermReqs() })
     const bindLate = v => { ({ acct = acct } = v) }
     return {
-      submitLaunch, openLaunched, opsTargetId, opsFriend, headWake, opsItems, opsRows, opsView, ops,
+      submitLaunch, lchAct, opsTargetId, opsFriend, headWake, opsItems, opsRows, opsView, ops,
       opsAcpReading, opsAcp, opsAcpNote, opsAcpCanRetry, opsAcpRetryLabel, reloadOpsAcp, opsText, opsTitle,
       opsModels, opsModelNote, opsIsPi, opsPiChoices, opsPiNote, opsBanner, opsClickGuard, openRowMenu,
       opsPinLabel, pickPin, openOps, pickOp, submitOp, setArchived, retryInfo, holdRun, releaseRun, sec,

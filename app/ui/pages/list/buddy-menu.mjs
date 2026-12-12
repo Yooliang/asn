@@ -14,6 +14,7 @@ import { placeMenu, placeSubmenu, submenuNext } from '../../lib/roster/menu-plac
 import { winSize } from '../../lib/core/win-size.mjs'
 import { createOpRunner, loadOpsContext } from '../../lib/partner/partner-ops-ui.mjs'
 import { LAUNCH_TRACK_POLL_MS } from '../../lib/launch/launcher-poll.mjs'
+import { dialogClaim } from '../../lib/launch/launch-stage.mjs'
 import { initialOpsCtx, sharedWhy } from '../../lib/partner/partner-ops.mjs'
 import { archiveResultText, runArchive, setForgetter } from '../../lib/partner/archive.mjs'
 import {
@@ -33,7 +34,7 @@ import {
   showLaunchNotice, showLaunchOkToast
 } from './launch-state.mjs'
 import {
-  closeLaunchPicker, launchPicker, launchPickerEl, launchPickerPos, openPartnerDlg
+  closeLaunchPicker, launchPicker, launchPickerEl, launchPickerPos, openPartnerDlg, partnerDlg
 } from './partner-dialog.mjs'
 
 // ---- 從別處搬來的宣告（函式宣告會提升、位置不影響行為；放這裡是為了讓檔案之間的依賴只往前指）----
@@ -251,14 +252,16 @@ async function pollLaunchResults() {
       const ids = launchTrack.value.map(t => t.id)
       const trackSnap = launchTrack.value
       const body = await launchApi.launchers(ids)
-      for (const fail of collectLaunchFailures(body?.launches, trackSnap)) {
+      const rows = (body?.launches ?? []).filter(r => dialogClaim(partnerDlg, r.id) !== 'watching')
+      const unseen = id => dialogClaim(partnerDlg, id) !== 'shown'
+      for (const fail of collectLaunchFailures(rows, trackSnap)) {
         console.info('[ASN] 開新夥伴失敗', fail.detail)
-        showLaunchNotice(launchFailedNoticeText(fail.name, fail.detail))
+        if (unseen(fail.id)) showLaunchNotice(launchFailedNoticeText(fail.name, fail.detail))
       }
       // 開好了而且那台回報了實際用的型號：用不打斷操作的右下角提示告訴使用者（沒回報就不講型號，不拿選的值頂替）
-      for (const ok of collectLaunchModelUsed(body?.launches, trackSnap)) showLaunchOkToast(ok)
+      for (const ok of collectLaunchModelUsed(rows, trackSnap)) if (unseen(ok.id)) showLaunchOkToast(ok)
       // 已經有結果（開好或失敗）的追蹤項目從清單拿掉
-      for (const row of body?.launches ?? []) {
+      for (const row of rows) {
         if (row.status === 'ok' || row.status === 'failed') {
           launchTrack.value = launchTrack.value.filter(t => t.id !== row.id)
         }

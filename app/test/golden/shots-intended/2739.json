@@ -1,0 +1,18 @@
+{
+  "reason": "開新夥伴併成六步（#2739）：手機內頁整段換成步驟條加小機器人，原本第 2 步拆成「模型」與「設定」兩步，送出後的進度改在同一頁走完。",
+  "scenarios": [
+    "m-launch",
+    "m-launch-360",
+    "m-launch-big",
+    "m-launch-models-ready",
+    "m-launch-models-ready-closed",
+    "m-launch-models-claude",
+    "m-launch-models-claude-closed",
+    "m-launch-models-unavailable",
+    "m-launch-models-noflag",
+    "m-launch-models-used",
+    "m-launch-models-used-missing",
+    "m-launch-models-flagoff",
+    "m-launch-models-error"
+  ]
+}

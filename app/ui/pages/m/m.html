@@ -17,6 +17,7 @@
 <link rel="stylesheet" href="../../parts/relogin-drawer.css">
 <link rel="stylesheet" href="../../parts/update-panel.css">
 <link rel="stylesheet" href="../../parts/account-card.css">
+<link rel="stylesheet" href="../../parts/launch-stage.css">
 <link rel="stylesheet" href="../../themes/base/group.css">
 <link rel="stylesheet" href="../../themes/shared/skin-common.css">
 <link rel="stylesheet" href="../../themes/modern/modern.css">
@@ -357,24 +358,24 @@
               </div>
             </div>
             <div class="m-pgin m-lch" v-else-if="fourthPage.kind === 'launch'">
-              <!-- 開新夥伴（遠端開視窗）：視窗開在選的那台電腦上，手機只下指令。第 1 步選電腦、第 2 步（多一層，返回鍵回第 1 步）設定這位夥伴；收起後背景照常開，再進來接著看進度 -->
-              <asn-phone-head chat back :title="lchTitle" :sub="lchStep2 ? '開在 ' + lch.deviceLabel : '先選一台電腦，夥伴會開在那台上'" @back="back"></asn-phone-head>
+              <asn-phone-head chat back :title="fourthTitle" :sub="lch.node && (lch.phase !== 'form' || lchDraft) ? '開在 ' + lch.deviceLabel : ''" @back="back"></asn-phone-head>
               <div class="m-sheet-body">
-                <template v-if="lch.phase === 'form' && !lchStep2">
+                <asn-launch-stage :form-step="lchStep" :picked="!!lch.node" :progress="lchProgress" :chips="lchChips"></asn-launch-stage>
+                <template v-if="lch.phase === 'form' && lchStep === 1">
                   <fieldset class="m-fs">
                     <legend>設備</legend>
                     <button v-for="d in lchDevices" :key="d.key" type="button" class="m-opt" :class="{ on: lch.node === d.key, off: !d.ok }" :disabled="!d.ok" :aria-pressed="lch.node === d.key" @click="pickLaunchDevice(d.key)"><span class="m-opt-t">{{ d.label }}</span><small class="m-opt-why" v-if="!d.ok">{{ d.reason }}</small></button>
-                    <p class="m-note" v-if="!lchDevices.length">名單上還沒有其他電腦。</p>
-                    <p class="m-note" v-else-if="!lchData.loaded && !lchData.error">查詢各台電腦的設定中…</p>
+                    <p class="m-note" v-if="!lchDevices.length">名單上還沒有其他設備。</p>
+                    <p class="m-note" v-else-if="!lchData.loaded && !lchData.error">查詢各台設備的設定中…</p>
                     <p class="m-err" v-if="lchData.error">{{ lchData.error }}</p>
                   </fieldset>
                   <button class="m-btn m-btn-big" type="button" :disabled="!lchCanNext" @click="nextLaunch">下一步</button>
+                  <button class="m-btn" type="button" @click="closeLaunch">取消</button>
                 </template>
-                <template v-else-if="lch.phase === 'form'">
-                  <p class="m-note">設備：{{ lch.deviceLabel }}</p>
+                <template v-else-if="lch.phase === 'form' && lchStep === 2">
                   <template v-if="lch.node && lchElig.ok">
                     <fieldset class="m-fs">
-                      <legend>廠牌</legend>
+                      <legend>模型</legend>
                       <!-- 只選廠牌（#2354）：卡片只寫名稱，右邊同一行放短標示（尚未安裝、尚未登入＝反灰不能選；無終端畫面）；開法由系統自動決定 -->
                       <button v-for="m in lchVendors" :key="m.id" type="button" class="m-opt" :class="{ on: lch.vendor === m.id, off: m.disabled }" :disabled="m.disabled" :aria-pressed="lch.vendor === m.id" @click="pickLaunchVendor(m)"><span class="m-opt-row"><span class="m-opt-t">{{ m.label }}</span><small class="m-opt-tag" :class="{ 'is-out': m.badge.kind === 'loggedOut' }" v-if="m.badge.text">{{ m.badge.text }}</small></span></button>
                     </fieldset>
@@ -388,21 +389,22 @@
                       <p class="m-note" role="status" aria-label="型號清單狀況">{{ lchModel.note }}</p>
                       <button class="m-btn" type="button" v-if="lchModel.canRetry" @click="reloadLchModels">{{ lchModel.retryLabel || '再查一次' }}</button>
                     </template>
-                    <label class="m-field">名字<input class="set-input" v-model="lch.name" :maxlength="PARTNER_NAME_MAX" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-                    <label class="m-field">工作資料夾<select class="set-sel" v-model="lch.cwd"><option v-for="c in lchChoices.cwds" :key="c" :value="c">{{ c }}</option></select></label>
-                    <label class="m-field">第一句話（選填）<textarea class="set-area" v-model="lch.first" rows="3" maxlength="4000"></textarea></label>
                   </template>
+                  <p class="m-note" v-if="lchPickErr">{{ lchPickErr }}</p>
+                  <button class="m-btn m-btn-big" type="button" :disabled="!lchCanNext" @click="nextLaunch">下一步</button>
+                  <button class="m-btn" type="button" @click="back">上一步</button>
+                </template>
+                <template v-else-if="lch.phase === 'form'">
+                  <label class="m-field">名字<input class="set-input" v-model="lch.name" :maxlength="PARTNER_NAME_MAX" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+                  <label class="m-field">工作資料夾<select class="set-sel" v-model="lch.cwd"><option v-for="c in lchChoices.cwds" :key="c" :value="c">{{ c }}</option></select></label>
+                  <label class="m-field">第一句話（選填）<textarea class="set-area" v-model="lch.first" rows="3" maxlength="4000"></textarea></label>
                   <p class="m-err" v-if="lch.error" role="alert">{{ lch.error }}</p>
                   <p class="m-note" v-else-if="lch.node && lchFormErr">{{ lchFormErr }}</p>
                   <button class="m-btn m-btn-big" type="button" :disabled="lch.busy || !!lchFormErr" @click="submitLaunch">{{ lch.busy ? '送出中…' : '開始' }}</button>
+                  <button class="m-btn" type="button" @click="back">上一步</button>
                 </template>
                 <template v-else>
-                  <p class="m-prog" :class="'is-' + lch.vphase" role="status">{{ lch.text }}</p>
-                  <p class="m-note" v-if="lch.detail">{{ lch.detail }}</p>
-                  <div class="m-bar" v-if="!lch.stopped && (lch.vphase === 'sending' || lch.vphase === 'opening' || lch.vphase === 'waiting')" aria-hidden="true"><i></i></div>
-                  <button class="m-btn m-btn-big" type="button" v-if="lch.vphase === 'done'" @click="openLaunched">開始對話</button>
-                  <button class="m-btn" type="button" v-if="lch.vphase === 'failed'" @click="lch.phase = 'form'">再試一次</button>
-                  <button class="m-btn" type="button" @click="closeLaunch">{{ OP_PROGRESS_TEXT.close }}</button>
+                  <button v-for="a in lchActions" :key="a" type="button" class="m-btn" :class="{ 'm-btn-big': a === 'chat' || a === 'retry' || a === 'roster' }" @click="lchAct(a)">{{ LAUNCH_ACTION_TEXT[a] }}</button>
                 </template>
               </div>
             </div>
