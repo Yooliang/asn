@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { mountComponent } from '../helpers/render.mjs'
-import { AsnTermAdopt, AsnTermList, AsnTermPrompt, AsnTermSendConfirm, AsnTermUnlock } from '../../ui/parts/term-dialogs.mjs'
+import { AsnTermAdopt, AsnTermList, AsnTermPaneAsk, AsnTermPrompt, AsnTermSendBody, AsnTermSendConfirm, AsnTermSendForm, AsnTermUnlock } from '../../ui/parts/term-dialogs.mjs'
 
 const prompt = (options = [{ n: 1, label: '允許' }, { n: 2, label: '不允許' }]) => ({ row: { id: 't1', title: '資料清洗', folder: 'proj' }, pv: { title: '要執行這個指令嗎？', text: 'npm test', options } })
 const idle = { selected: 0, busy: false, error: '', note: '' }
@@ -144,6 +144,89 @@ const withLabel =(m, label) => own(m).find(b => b.textContent.trim() === label)
 const clickLabel = async (m, label) => press(m, withLabel(m, label))
 const notes = m => [...box(m).querySelectorAll('.asn-note')].map(e => e.textContent.trim())
 const statuses = (m, kind) => [...box(m).querySelectorAll(`.asn-status.k-${kind}`)].map(e => e.textContent.trim())
+
+const body = m => m.document.body
+const bodyButtons = m => [...body(m).querySelectorAll('button')]
+const bodyLabels = m => bodyButtons(m).map(b => b.textContent.trim())
+const byText = (m, label) => bodyButtons(m).find(b => b.textContent.trim() === label)
+const paneRow = (over = {}) => ({ id: '4', adopted: false, answerUnlocked: false, prompt: { title: '要執行這個指令嗎？', text: 'npm test', options: [{ n: 1, label: '允許' }, { n: 2, label: '不允許' }] }, ...over })
+
+test('#1763 R4d 終端分頁掛的三個標籤都有註冊元件，接上原本那幾支動作', () => {
+  const read = name => fs.readFileSync(new URL(`../../ui/pages/list/${name}`, import.meta.url), 'utf8')
+  const html = read('list.html'), js = read('list.js')
+  const pane = html.slice(html.indexOf('<div class="pane term-pane"'), html.indexOf('<!-- 指引、設定的聊天窗'))
+  const tag = name => pane.slice(pane.indexOf(`<${name} `), pane.indexOf(`</${name}>`))
+  for (const [name, component, wires] of [
+    ['asn-term-pane-ask', 'AsnTermPaneAsk', [':row="termPaneRow"', ':busy="terms.busy"', ':error="terms.error"', '@unlock="adoptUnlockAsk"', '@answer="termPaneAnswer"']],
+    ['asn-term-send-body', 'AsnTermSendBody', [':view="termSendConfirmView"', ':st="termSend"', '@back="termSendBack"', '@phone="termSendPhone"', '@send="termSendConfirm"']],
+    ['asn-term-send-form', 'AsnTermSendForm', [':send="termSend"', ':draft="termSendDraft"', ':rows="2"', ':locked="Boolean(termSendConfirmView)"', '@ask="termSendAsk"']],
+  ]) {
+    assert.ok(js.includes(`app.component('${name}', ${component})`), `${name} 有註冊`)
+    for (const wire of wires) assert.ok(tag(name).includes(wire), `${name} ${wire}`)
+  }
+  assert.ok(!/aero-btn|partner-hint|partner-err/.test(pane), '終端分頁沒有舊按鈕與舊提示')
+})
+
+test('#1763 R4d 終端分頁的提問：按選項就是代答那一項；忙碌時鎖住；看不出選項與失敗各有固定元件', async () => {
+  const m = mountComponent(AsnTermPaneAsk, { row: paneRow() })
+  try {
+    assert.equal(body(m).querySelector('.term-prompt-text').textContent, 'npm test')
+    assert.deepEqual(bodyLabels(m), ['1. 允許', '2. 不允許'])
+    assert.ok(bodyButtons(m).every(b => b.classList.contains('asn-btn') && !b.disabled))
+    await press(m, byText(m, '2. 不允許'))
+    assert.deepEqual([m.emitted('answer'), m.emitted('unlock').length], [[[2]], 0])
+  } finally { m.unmount() }
+  const busy = mountComponent(AsnTermPaneAsk, { row: paneRow(), busy: true, error: '沒送到，請稍後再試' })
+  try {
+    assert.ok(bodyButtons(busy).every(b => b.disabled))
+    assert.equal(body(busy).querySelector('.asn-status.k-fail').textContent.trim(), '沒送到，請稍後再試')
+  } finally { busy.unmount() }
+  const none = mountComponent(AsnTermPaneAsk, { row: paneRow({ prompt: { title: '要繼續嗎？', text: '', options: [] } }) })
+  try {
+    assert.deepEqual(bodyLabels(none), [])
+    assert.equal(body(none).querySelector('.asn-note').textContent.trim(), '這個提示看不出選項，請直接在終端視窗裡處理。')
+  } finally { none.unmount() }
+})
+
+test('#1763 R4d 接手來的窗格還沒允許代答：只有「允許…」，按了只開確認框、不代答', async () => {
+  const row = paneRow({ adopted: true })
+  const m = mountComponent(AsnTermPaneAsk, { row })
+  try {
+    assert.deepEqual(bodyLabels(m), ['允許…'])
+    await press(m, byText(m, '允許…'))
+    assert.deepEqual([m.emitted('unlock').map(([r, kind]) => [r.id, kind]), m.emitted('answer').length], [[['4', 'answer']], 0])
+  } finally { m.unmount() }
+  const allowed = mountComponent(AsnTermPaneAsk, { row: paneRow({ adopted: true, answerUnlocked: true }) })
+  try { assert.deepEqual(bodyLabels(allowed), ['1. 允許', '2. 不允許']) } finally { allowed.unmount() }
+})
+
+test('#1763 R4d 分頁的確認送字：和對話框同一份內容，取消在左、確認送出在右', async () => {
+  const view = { target: '資料清洗・proj', text: '繼續把剩下的做完'.repeat(12), note: '送完後會再按一次 Enter。' }
+  const m = mountComponent(AsnTermSendBody, { view, st: { busy: false, phone: false } })
+  try {
+    assert.equal(body(m).querySelector('.term-prompt-text').textContent, view.text, '要送出去的字整段看得到')
+    assert.deepEqual(bodyLabels(m), ['取消', '改用手機確認', '確認送出'])
+    for (const [label, event] of [['取消', 'back'], ['改用手機確認', 'phone'], ['確認送出', 'send']]) {
+      await press(m, byText(m, label))
+      assert.equal(m.emitted(event).length, 1, label)
+    }
+  } finally { m.unmount() }
+  const busy = mountComponent(AsnTermSendBody, { view, st: { busy: true, phone: true } })
+  try { assert.deepEqual(bodyButtons(busy).map(b => b.disabled), [false, true, true]) } finally { busy.unmount() }
+})
+
+test('#1763 R4d 分頁的送字框：確認列開著時不能改字、也不能再送一次', async () => {
+  const send = sendState({ id: '4', text: '繼續' }), draft = { ok: true, reason: '' }
+  const open = mountComponent(AsnTermSendForm, { send, draft, rows: 2 })
+  try {
+    assert.equal(body(open).querySelector('textarea').getAttribute('rows'), '2')
+    assert.equal(body(open).querySelector('textarea').disabled, false)
+    await press(open, byText(open, '送出'))
+    assert.equal(open.emitted('ask').length, 1)
+  } finally { open.unmount() }
+  const locked = mountComponent(AsnTermSendForm, { send, draft, rows: 2, locked: true })
+  try { assert.deepEqual([body(locked).querySelector('textarea').disabled, byText(locked, '送出').disabled], [true, true]) } finally { locked.unmount() }
+})
 
 test('#1763 R4b 清單頁掛的三個標籤都有註冊元件，接上原本那幾支動作', () => {
   const read = name => fs.readFileSync(new URL(`../../ui/pages/list/${name}`, import.meta.url), 'utf8')
