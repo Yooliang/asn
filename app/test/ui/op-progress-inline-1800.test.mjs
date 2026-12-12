@@ -333,7 +333,7 @@ test('#1907 守門：狀態列（PartnerOpStrip 範本、list.html／actionbar �
     for (const m of src.matchAll(/<partner-op-strip\b[^>]*>([\s\S]*?)<\/partner-op-strip>/g)) { strips++; assert.doesNotMatch(m[0], /<button/, n + ' 的 partner-op-strip 裡沒有按鈕') }
     assert.doesNotMatch(src, /partner-op-strip[^>]*@launch-new/, n)
   }
-  assert.ok(strips >= 1, 'list.html 有 partner-op-strip')
+  assert.equal(strips, 0, '名單頁不放 partner-op-strip（進度走底部條）')
   assert.match(read('ui/lib/chat/actionbar.mjs'), /<partner-op-strip [^>]*><\/partner-op-strip>/)
   // #2177：手機也不再有獨立橫幅，進度是 chat-pane 最下面那條狀態列；那一行沒有按鈕，按住暫停倒數接到 holdRun／releaseRun
   const m = read('ui/pages/m/m.html')

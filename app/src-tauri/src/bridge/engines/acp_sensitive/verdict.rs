@@ -5,9 +5,14 @@ use super::*;
 
 impl SensitiveRoots {
     /// 寫入判定用：這個位置在環境變數指定的位置裡，而且不在明確放行的資料夾裡
-    pub fn env_write_hit(&self, p: &Path) -> bool {
+    pub fn env_write_hit(&self, p: &Path, fold_case: bool) -> bool {
         let f = nstr(&p.to_string_lossy());
-        self.env_roots.iter().any(|r| f == *r || f.starts_with(&format!("{r}/"))) && !self.exempt(&f)
+        let key = |s: &str| if fold_case { s.to_lowercase() } else { s.to_string() };
+        let lf = key(&f);
+        self.env_roots.iter().any(|r| {
+            let r = key(r);
+            lf == r || lf.starts_with(&format!("{r}/"))
+        }) && !self.exempt(&f)
     }
 }
 
@@ -150,7 +155,17 @@ pub fn read_verdict(path_raw: &str, ctx: &ReadCtx) -> ReadVerdict {
     }
     let roots = ctx.roots;
     let hosts: Vec<&str> = roots.local_names.iter().map(String::as_str).collect();
-    let (cands, mut failed) = expand(&strip_file_url(raw), &roots.home_paths, &roots.env);
+    let mut cands: Vec<String> = vec![];
+    let mut failed = false;
+    for form in file_url_forms(raw) {
+        let (more, bad) = expand(&form, &roots.home_paths, &roots.env);
+        failed |= bad;
+        for c in more {
+            if !cands.contains(&c) {
+                cands.push(c);
+            }
+        }
+    }
     let mut literals: Vec<String> = vec![];
     for c0 in cands {
         if cfg!(windows) && (opaque_device_path(&c0, &roots.local_names) || drive_relative(&c0)) {
@@ -182,7 +197,12 @@ pub fn read_verdict(path_raw: &str, ctx: &ReadCtx) -> ReadVerdict {
             }
         }
         match real_path_with(roots.canon, &folded) {
-            Some(p) => forms.push((nstr(&p.to_string_lossy()), !has_dotdot)),
+            Some(p) => {
+                if roots.hardlink_hit(&p) {
+                    return ReadVerdict::Sensitive;
+                }
+                forms.push((nstr(&p.to_string_lossy()), !has_dotdot));
+            }
             None => failed = true,
         }
         literals.push(nstr(&folded.to_string_lossy()));

@@ -18,7 +18,7 @@ const [compare, , , , lookup] = APPROVED_HITS.map(e => e.text)
 test('#3290 名字守門放行共七處、逐處指定檔案與那一行', () => {
   assert.deepEqual(checkNotPartner(APPROVED_HITS), [])
   assert.deepEqual(APPROVED_HITS.map(e => `${e.rule} ${e.file} ${e.count}`), [
-    `R2 ${CONSENT} 1`, `R5 ${CONSENT} 1`, `R5 ${CONSENT} 1`, `R5 ${CONSENT} 1`, `R5 ${CONSENT} 1`, `R5 ${ANDROID} 1`, `R1 ${ALIAS} 2`,
+    `R2 ${CONSENT} 1`, `R5 ${CONSENT} 1`, `R5 ${CONSENT} 1`, `R5 ${CONSENT} 1`, `R5 ${CONSENT} 1`, `R5 ${ANDROID} 1`, `R1 ${ALIAS} 1`,
   ])
   const both = [...hitsOf(CONSENT, source(CONSENT)), ...hitsOf(ANDROID, source(ANDROID)), ...hitsOf(ALIAS, source(ALIAS))]
   assert.deepEqual(applyNotPartner(both, APPROVED_HITS).stale, [])

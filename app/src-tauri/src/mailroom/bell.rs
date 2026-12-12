@@ -35,8 +35,6 @@ pub enum BellKind {
 pub enum BellAction {
     /// emit 'relay-bell'（前端收信、重拉名單等），payload {kind}；沒帶種類的舊門鈴與入群成功＝None
     EmitBell(Option<String>),
-    /// emit 'relay-report-bell'，payload {kind, node}
-    EmitReport { kind: String, node: String },
     WakeSecret,
     /// 叫醒手機決定權限框的領取（perm_req_take）
     WakePerm,
@@ -79,7 +77,7 @@ pub fn ring_actions(ring: &Ring) -> Vec<BellAction> {
             // mail／roster 和其他不認得的種類一樣叫醒全部，只是把種類交給前端（#2161 B1）
             other => all(Some(other)),
         },
-        Ring::Bell(BellKind::Report { kind, node }) => vec![BellAction::EmitReport { kind: kind.clone(), node: node.clone() }],
+        Ring::Bell(BellKind::Report { .. }) => vec![],
         Ring::Down => vec![],
     }
 }
@@ -492,8 +490,7 @@ mod tests {
         assert_eq!(ring_actions(&Ring::Bell(BellKind::Legacy)), vec![EmitBell(None), WakeSecret, WakePerm, WakeTerm, WakeView]);
         assert_eq!(ring_actions(&Ring::Joined), vec![EmitBell(None), WakeSecret, WakePerm, WakeTerm, WakeView], "入群成功照舊（再加權限框領取）");
         let r = ring_actions(&Ring::Bell(BellKind::Report { kind: "echo".into(), node: "n1".into() }));
-        assert_eq!(r, vec![EmitReport { kind: "echo".into(), node: "n1".into() }]);
-        assert!(!r.iter().any(|a| matches!(a, EmitBell(_))) && !r.contains(&WakeSecret) && !r.contains(&WakeTerm) && !r.contains(&WakeView));
+        assert!(r.is_empty(), "回報門鈴沒有人接，不叫醒任何東西、也不 emit 事件");
         assert!(ring_actions(&Ring::Down).is_empty());
     }
 
@@ -524,7 +521,7 @@ mod tests {
             assert!(wakes_mail(&ring), "{k} 要叫醒收信");
         }
         assert_eq!(ring_actions(&Ring::Bell(bell_kind(&json!({}))))[0], EmitBell(None), "沒帶種類＝前端照舊全抓");
-        assert_eq!(ring_actions(&Ring::Bell(BellKind::Report { kind: "perm_req".into(), node: "x".into() })), vec![EmitReport { kind: "perm_req".into(), node: "x".into() }], "有 node 的仍是回報");
+        assert!(ring_actions(&Ring::Bell(BellKind::Report { kind: "perm_req".into(), node: "x".into() })).is_empty(), "有 node 的仍是回報，沒人接");
         assert!(ring_actions(&Ring::Down).is_empty());
     }
 
@@ -533,7 +530,7 @@ mod tests {
         let lib = crate::settings::src_scan::module_source("lib.rs").replace("\r\n", "\n");
         let cb = lib.split("bell::run(url, topic, move |ring| {").nth(1).expect("有門鈴回呼").split(".await;").next().unwrap();
         assert!(cb.contains("bell::ring_actions(ring)"), "回呼要依門鈴種類分流");
-        assert!(cb.contains("\"relay-report-bell\""), "回報門鈴走自己的事件");
+        assert!(!cb.contains("relay-report-bell"), "回報門鈴沒有前端接，不再 emit 事件（#2161 第 12 項）");
         assert!(cb.contains("BellAction::WakePerm =>") && cb.contains("perm_wake_bell"), "權限框領取要被門鈴叫醒");
         assert!(cb.contains("BellAction::WakeFpShow =>") && cb.contains("fp_wake_bell"), "指紋 QR Code 視窗的領取要被門鈴叫醒（#1863）");
         assert!(cb.contains("BellAction::EmitBell(kind) =>"), "舊門鈴的 relay-bell 只在 EmitBell 裡 emit");
@@ -575,9 +572,11 @@ mod tests {
     }
 
     #[test]
-    fn 守門_回報事件的_payload_恰為_kind_與_node() {
+    fn 守門_沒有前端接的回報事件與指令不再存在() {
         let lib = crate::settings::src_scan::module_source("lib.rs").replace("\r\n", "\n");
-        assert!(lib.contains("emit(\"relay-report-bell\", serde_json::json!({ \"kind\": kind, \"node\": node }))"));
+        for gone in ["relay-report-bell", "settings_cmds::report_send", "settings_cmds::report_get", "fn report_send", "fn report_get"] {
+            assert!(!lib.contains(gone), "{gone} 已在 #2161 第 12 項刪掉，不要加回來");
+        }
     }
 
     #[test]

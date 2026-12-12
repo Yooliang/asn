@@ -2,8 +2,8 @@
 // 視窗開在那台電腦上，手機只是下指令（後台 relay 的 launch／launchers，要本人簽章）。node 與瀏覽器都能跑，不碰 DOM、不碰 Tauri。
 import { CLOUD_CLOSED, CLOUD_OFFLINE, closedReasonOf, remoteModelRows, remoteTermProfile } from '../partner/partner-launch-ui.mjs'
 import { isCloudAgentDevice } from '../device/presence.mjs'
-import { deviceFriends, isDeviceOnline, isDeviceRemoved } from '../device/device-order.mjs'
-import { deviceNameOf, unnamedLabelOf } from '../device/device-known.mjs'
+import { deviceFriends, isDeviceOnline, launchDeviceEntries } from '../device/device-order.mjs'
+import { unnamedLabelOf } from '../device/device-known.mjs'
 import { MODEL_CATALOG, vendorRows } from '../launch/model-catalog.mjs'
 import { PI_ONLY_VENDORS, cleanPiModels, piChoiceFor, piLaunchArgs, piOnlyVendorRows, piVendorState } from '../launch/pi-models.mjs'
 import { vendorCards } from '../launch/auto-run.mjs'
@@ -48,9 +48,7 @@ export const cwdList = launcher => (Array.isArray(launcher?.cwd_allow) ? launche
 
 // 能選的電腦：名單上的各台設備，不含這支手機與「永久移除」的設備；本機以外照名單順序。每列 { key, label, ok, reason }
 export function launchDevices(allFriends, { selfNode = '', nodeNames = null, nodeOrder = [], removed = [], ...ctx } = {}) {
-  const friends = deviceFriends(allFriends)   // 通知對話不是設備（#1830）
-  const label = new Map()
-  for (const f of friends) if (f.node && f.node !== selfNode && !isDeviceRemoved(f.node, removed, { selfNode }) && !label.has(f.node)) label.set(f.node, deviceNameOf(f.node, { nodeNames, fallback: f.device }) || unnamedLabelOf(f.node, { friends }))
+  const { friends, labels: label } = launchDeviceEntries(allFriends, { selfNode, nodeNames, removed, skip: f => !f.node || f.node === selfNode, emptyLabel: (f, all) => unnamedLabelOf(f.node, { friends: all }) })
   const order = [...nodeOrder.filter(n => label.has(n)), ...[...label.keys()].filter(n => !nodeOrder.includes(n))]
   return order.map(key => ({ key, label: label.get(key), ...launchEligibility(key, { ...ctx, friends }) }))
 }

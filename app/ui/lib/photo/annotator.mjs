@@ -1,6 +1,7 @@
 // 截圖標註畫面（對話區裡的全區浮層）：畫筆、螢光筆、矩形、箭頭、文字、馬賽克、復原／重做、清除；確定後輸出 PNG 與說明文字。
 // 只顯示與發事件（done／cancel），不碰網路與 Tauri；規則與畫法在 markup.mjs（有單元測試）。
 // 兩層畫布：底層＝底圖＋已確定的標註（變動時才重畫），上層＝正在拖曳的那一筆（每次移動重畫，很輕）。
+import { AsnActions, AsnButton } from '../core/ui-kit.mjs'
 import { COLORS, COLOR_LABEL, SIZES, SIZE_LABEL, TOOLS, TOOL_LABEL, createMarkup, drawOp, exportSize, fitView, mosaicCell, rectOf, placeTextBox, renderAll, strokeWidth, textBackdrop, textSize, textStroke, toImagePoint } from '../chat/markup.mjs'
 
 const { ref, computed, reactive, onMounted, onBeforeUnmount, nextTick } = Vue
@@ -15,6 +16,7 @@ const ICON = {   // 每個圖示一條路徑；fill＝實心
 
 export const Annotator = {
   name: 'Annotator',
+  components: { AsnButton, AsnActions },
   props: {
     blob: { type: Object, required: true },        // 要標註的圖片（截圖的 PNG，或貼上的圖片）
     caption: { type: String, default: '' },         // 說明文字的初始值（輸入框裡原本打的字）
@@ -189,8 +191,10 @@ export const Annotator = {
   </div>
   <div class="an-foot">
     <input ref="capEl" class="an-cap" type="text" v-model="cap" maxlength="500" placeholder="說明文字（選填）" aria-label="說明文字" @keydown.enter.prevent="finish">
-    <button class="aero-btn" type="button" :disabled="busy" @click="finish">{{ busy ? '傳送中…' : '傳送' }}</button>
-    <button class="aero-btn" type="button" :disabled="busy" @click="cancel">取消</button>
+    <asn-actions>
+      <asn-button :disabled="busy" @click="cancel">取消</asn-button>
+      <asn-button level="primary" :disabled="busy" @click="finish">{{ busy ? '傳送中…' : '傳送' }}</asn-button>
+    </asn-actions>
   </div>
 </div>`,
 }

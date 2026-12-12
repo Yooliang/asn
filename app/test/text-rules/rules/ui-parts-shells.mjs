@@ -2,6 +2,8 @@
 export default {
   'app/ui/parts/term-dialogs.mjs': [
     { op: 'has', pat: ':disabled="!st.selected || st.busy" @click="$emit(\'confirm\')"', why: '接線：term_answer 只在 termConfirm 裡呼叫一次；termConfirm 只有「送出」按鈕觸發，且要先選了選項', from: 'term-panel.test.mjs:134', msg: '沒選選項、或送出中，按鈕是停用的', lf: true },
+    { op: 'has', pat: 'class="term-held" v-if="r.held"', why: '卡太久的提示：只有狀態與時間，不帶終端畫面文字；接線在輪詢更新裡', from: 'term-panel.test.mjs:267', lf: true },
+    { op: 'has', pat: 'aria-label="要送進終端的文字"', why: '接線：term_send 只在 termSendConfirm 裡呼叫一次；只有「確認送出」按鈕觸發；「送出」只跳確認框，不送', from: 'term-panel.test.mjs:238', lf: true },
   ],
   'app/ui/parts/setting-home.mjs': [
     { op: 'match', pat: /<line-icon class="m-row-lic" :name="r\.lic" :size="24">/, why: '第四格圖示：畫面接線，分頁列用 tabIconOf、設定清單用 r.lic，樣式沿用前三格的 m-tab-ic', from: 'line-icons.test.mjs:150', lf: true },

@@ -2317,7 +2317,7 @@ mod mux_mode {
     /// #1818 端到端：終端服務崩潰、ASN 自己還握著它的 handle（程序已結束、建立時間還讀得到）。
     /// 走真的 mux_snapshot（live_pid）→ 監看一輪（run_round）→ 事故、紀錄、通知 → 接回（resume_entries，和重開機接回同一套 run）。
     /// 拿掉 live_pid 的 alive 檢查：崩潰後一直被當活著，沒有事故（紅）；拿掉接回或通知任一段也紅
-    #[cfg(feature = "gui")]
+    #[cfg(term_host)]
     mod t1818 {
         use super::*;
         use crate::bridge::known::{KnownEntry, WindowFacts};
@@ -2433,7 +2433,7 @@ mod mux_mode {
         fn resume_all(dir: &Path, partners: &[Member], never_up: &[&str]) -> (Status, Vec<String>) {
             let entries = crash_entries(partners, vec![known("小乙", 1), known("小丙", 2)], &Default::default());
             let dp = Dp { now: Cell::new(5_000_000), launched: RefCell::new(vec![]), never_up: never_up.iter().map(|s| s.to_string()).collect() };
-            let st = resume_entries(dir, entries, true, &dp, || ());
+            let st = resume_entries(dir, entries, true, &dp, || (), &|l| { use std::io::Write; writeln!(std::fs::OpenOptions::new().create(true).append(true).open(dir.join("ui.log")).unwrap(), "{l}").unwrap() });
             let launched = dp.launched.borrow().clone();
             (st, launched)
         }
@@ -2965,7 +2965,7 @@ mod mux_mode {
         let body = &src[start..];
         let body = &body[..body.find("\n}\n").unwrap()];
         let real = &body[body.find("#[cfg(not(test))]").unwrap()..body.find("#[cfg(test)]").unwrap()];
-        assert!(real.contains("display_effective()") && real.contains("effective(raw, good.as_deref())") && real.contains(".last_good_for(sid)"), "正式建置走 effective：{real}");
+        assert!(real.contains("asn_name_with(crate::bridge::name_gate::display_effective(), sid, raw") && src.contains("k.asn_name_for_session(sid, raw)"), "正式建置走 asn_name_with：{real}");
         assert_eq!(src.matches("\n            asn_name_of: default_asn_name_of(),\n").count(), 1, "三個建構式共用 build，只在 build 接一次"); assert_eq!(src.matches("Self::build(").count(), 3, "三個建構式都要經 build");
         let reclaim = include_str!("../term_reclaim.rs").replace("\r\n", "\n");
         assert!(reclaim.contains("(self.asn_name_of)(&s, &n)"), "認回要經換算");
