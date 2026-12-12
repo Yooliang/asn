@@ -23,7 +23,7 @@ export const narrowGuideProbeSource = () => `(async () => {
   const article = () => document.querySelector('.nf-host .guide-article');
   const entry = () => document.querySelector('.nf-home .m-guide-entry .m-row-btn');
   if (shown(backBtn())) { backBtn().click(); if (!await until(() => listShown(list()) && !shown(backBtn()))) return { ok: false, why: '「‹ 名單」沒有回到名單' } }
-  const settingsTab = document.querySelector('.top-tabs .ttab-settings');
+  const settingsTab = document.querySelector('.list-pane .m-tabs button[data-tab="me"]');
   if (!settingsTab) return { ok: false, why: '找不到「設定」大分頁' };
   settingsTab.click();
   if (!await until(() => shown(entry()))) return { ok: false, why: '窄版設定首頁沒有「使用指引」那一列' };
@@ -40,9 +40,9 @@ export const narrowGuideProbeSource = () => `(async () => {
   if (items().length) return { ok: false, why: '單篇不該還留著篇目清單' };
   if (document.querySelector('.nf-host .m-guide-note')) return { ok: false, why: '電腦窄版的單篇不該帶手機版的附註' };
   if (history.length !== base + 2) return { ok: false, why: '進篇目與單篇應各推一筆記錄（長度 ' + base + ' → ' + history.length + '）' };
-  document.querySelector('.nf-host .nf-back').click();
+  document.querySelector('.nf-host .m-head button[aria-label="返回"]').click();
   if (!await until(() => depth() === 1 && items().length === total && !article())) return { ok: false, why: '單篇按返回應退回篇目（depth ' + depth() + '）' };
-  document.querySelector('.nf-host .nf-back').click();
+  document.querySelector('.nf-host .m-head button[aria-label="返回"]').click();
   if (!await until(() => !host() && depth() === 0 && shown(entry()))) return { ok: false, why: '篇目按返回應回到設定首頁的入口（內頁位置 ' + !!host() + '，depth ' + depth() + '）' };
   ${OK_CATCH_END_JS}`
 
@@ -51,6 +51,6 @@ export default {
   kind: '電腦窄版使用指引開在第 4 格',
   source: () => narrowGuideProbeSource(),
   scenarios: [
-    { name: 'list-narrow-guide', page: 'pages/list/list.html', width: 360, height: 640, state: { signedIn: true, partnerTab: true }, ready: '#app.win .top-tabs .ttab', probe: { narrowGuide: true }, shot: 'list-narrow-guide.png' },
+    { name: 'list-narrow-guide', page: 'pages/list/list.html', width: 360, height: 640, state: { signedIn: true, partnerTab: true }, ready: '#app.win .m-tabs button[data-tab]', probe: { narrowGuide: true }, shot: 'list-narrow-guide.png' },
   ],
 }
