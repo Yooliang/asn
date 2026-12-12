@@ -1,12 +1,16 @@
 //! 遠端開視窗被擋下或失敗時回給對方的固定說明句與已關閉原因句（前端有同一份對照表，要一起改）。
 
+use std::sync::LazyLock;
+
+use crate::launch::claude_screen::TRUST_NO;
+
 /// 開了視窗、多久沒出現在名單上就先回 unconfirmed（下面視窗類說明句裡的秒數要一致）
 pub const WINDOW_CONFIRM_MS: u64 = 60_000;
 
 /// 背景夥伴多久沒開出來就先回 unconfirmed（BG_HINT 裡的秒數要一致）
 pub const BG_CONFIRM_MS: u64 = 30_000;
 
-pub const TRUST_HINT: &str = "視窗已開，但 60 秒內沒出現在名單上：可能卡在 Claude 第一次的確認畫面（例如「是否信任這個資料夾」）。請到 ASN 打開這個夥伴的終端，看清楚後自己選（直接按 Enter 會選到預設的「No, exit」）";
+pub static TRUST_HINT: LazyLock<String> = LazyLock::new(|| format!("視窗已開，但 60 秒內沒出現在名單上：可能卡在 Claude 第一次的確認畫面（例如「是否信任這個資料夾」）。請到 ASN 打開這個夥伴的終端，看清楚後自己選（直接按 Enter 會選到預設的「{TRUST_NO}」）"));
 
 pub const NO_CONFIG: &str = "這台電腦還沒有可用的啟動設定";
 
@@ -61,7 +65,7 @@ pub fn headless_closed_reason(r: &'static str) -> &'static str {
 
 pub const HEADLESS_NO_CONFIG: &str = "這台還沒有開啟遠端管理，請到那台執行 asn-bridge remote on 後再試";
 
-pub const HEADLESS_TRUST_HINT: &str = "視窗已開，但 60 秒內沒出現在名單上：可能卡在 Claude 第一次的確認畫面（例如「是否信任這個資料夾」）。請從手機或另一台電腦的 ASN 看這個夥伴的終端畫面，看清楚後自己選（直接按 Enter 會選到預設的「No, exit」）";
+pub static HEADLESS_TRUST_HINT: LazyLock<String> = LazyLock::new(|| format!("視窗已開，但 60 秒內沒出現在名單上：可能卡在 Claude 第一次的確認畫面（例如「是否信任這個資料夾」）。請從手機或另一台電腦的 ASN 看這個夥伴的終端畫面，看清楚後自己選（直接按 Enter 會選到預設的「{TRUST_NO}」）"));
 
 pub const HEADLESS_TRUST_HINT_NO_VIEW: &str = "視窗已開，但 60 秒內沒出現在名單上：可能卡在 Claude 第一次的確認畫面（例如「是否信任這個資料夾」）。這台現在不能從遠端看畫面，請到那台進這個資料夾執行一次 claude 並按信任，再開一次";
 
@@ -77,7 +81,7 @@ pub const HEADLESS_WAKE_UNCONFIRMED_NO_VIEW: &str = "視窗已送出，但一直
 pub fn headless_hint(text: &'static str, viewable: bool) -> &'static str {
     let pick = |yes, no| if viewable { yes } else { no };
     match text {
-        TRUST_HINT => pick(HEADLESS_TRUST_HINT, HEADLESS_TRUST_HINT_NO_VIEW),
+        t if t == TRUST_HINT.as_str() => pick(HEADLESS_TRUST_HINT.as_str(), HEADLESS_TRUST_HINT_NO_VIEW),
         PI_HINT => pick(HEADLESS_PI_HINT, HEADLESS_PI_HINT_NO_VIEW),
         crate::bridge::partner_ops::WAKE_UNCONFIRMED => pick(HEADLESS_WAKE_UNCONFIRMED, HEADLESS_WAKE_UNCONFIRMED_NO_VIEW),
         other => other,
@@ -100,7 +104,7 @@ mod tests {
 
     #[test]
     fn _2863_4_沒有視窗版的說明句_不叫人打開那台的視窗_不能看畫面就不叫人看() {
-        for desktop in [TRUST_HINT, PI_HINT, WAKE_UNCONFIRMED] {
+        for desktop in [TRUST_HINT.as_str(), PI_HINT, WAKE_UNCONFIRMED] {
             let (yes, no) = (headless_hint(desktop, true), headless_hint(desktop, false));
             assert!(yes != desktop && no != desktop && yes != no, "{desktop}");
             assert!(yes.contains("從手機或另一台電腦的 ASN 看"), "{yes}");
@@ -117,7 +121,7 @@ mod tests {
     #[test]
     fn _3113_視窗等_60_秒_背景維持_30_秒_說明句的秒數跟著() {
         assert_eq!((WINDOW_CONFIRM_MS, BG_CONFIRM_MS), (60_000, 30_000));
-        for t in [TRUST_HINT, PI_HINT, HEADLESS_TRUST_HINT, HEADLESS_TRUST_HINT_NO_VIEW, HEADLESS_PI_HINT, HEADLESS_PI_HINT_NO_VIEW] {
+        for t in [TRUST_HINT.as_str(), PI_HINT, HEADLESS_TRUST_HINT.as_str(), HEADLESS_TRUST_HINT_NO_VIEW, HEADLESS_PI_HINT, HEADLESS_PI_HINT_NO_VIEW] {
             assert!(t.contains("60 秒內") && !t.contains("30 秒"), "{t}");
         }
         assert!(BG_HINT.contains("30 秒內"));
