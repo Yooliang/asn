@@ -305,9 +305,97 @@ pub async fn run_channel(url: String, topic: String, ack: bool, mut out: Option<
     }
 }
 
+pub const TOPIC_RETRY_BASE_MS: u64 = 5_000;
+pub const TOPIC_RETRY_MAX_MS: u64 = 300_000;
+
+pub fn bell_retry_delay(failures: u32) -> Duration {
+    let ms = TOPIC_RETRY_BASE_MS.saturating_mul(1u64 << failures.saturating_sub(1).min(20));
+    Duration::from_millis(ms.min(TOPIC_RETRY_MAX_MS))
+}
+
+#[derive(Default)]
+pub struct BellRetry {
+    failures: u32,
+}
+
+impl BellRetry {
+    pub fn fail(&mut self) -> Duration {
+        self.failures = self.failures.saturating_add(1);
+        bell_retry_delay(self.failures)
+    }
+
+    pub fn succeed(&mut self) {
+        self.failures = 0;
+    }
+}
+
+pub async fn await_topic<F, Fut>(mut whoami: F, mut on_error: impl FnMut(&str)) -> String
+where
+    F: FnMut() -> Fut,
+    Fut: Future<Output = Result<Value, String>>,
+{
+    let mut retry = BellRetry::default();
+    loop {
+        match whoami().await {
+            Ok(v) => {
+                if let Some(t) = v.get("bell_topic").and_then(Value::as_str) {
+                    retry.succeed();
+                    return t.to_string();
+                }
+            }
+            Err(e) => on_error(&e),
+        }
+        tokio::time::sleep(retry.fail()).await;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn 門鈴主題重試間隔遞增並封頂() {
+        let secs: Vec<u64> = (1..=9).map(|n| bell_retry_delay(n).as_secs()).collect();
+        assert_eq!(secs, vec![5, 10, 20, 40, 80, 160, 300, 300, 300]);
+        assert_eq!(bell_retry_delay(u32::MAX).as_secs(), 300);
+        assert_eq!(bell_retry_delay(0).as_secs(), 5);
+    }
+
+    #[test]
+    fn 門鈴主題重試成功後歸零() {
+        let mut r = BellRetry::default();
+        assert_eq!(r.fail().as_secs(), 5);
+        assert_eq!(r.fail().as_secs(), 10);
+        assert_eq!(r.fail().as_secs(), 20);
+        r.succeed();
+        assert_eq!(r.fail().as_secs(), 5);
+        for _ in 0..30 {
+            r.fail();
+        }
+        assert_eq!(r.fail().as_secs(), 300);
+    }
+
+    #[tokio::test]
+    async fn 門鈴主題連續失敗後取得() {
+        let mut n = 0u32;
+        let mut errs = 0u32;
+        let t = await_topic(
+            || {
+                n += 1;
+                let k = n;
+                async move {
+                    match k {
+                        1 => Err("斷線".to_string()),
+                        _ => Ok(json!({"bell_topic": "bell-x"})),
+                    }
+                }
+            },
+            |_| errs += 1,
+        )
+        .await;
+        assert_eq!(t, "bell-x");
+        assert_eq!(errs, 1);
+    }
 
     #[test]
     fn 網址_https_換_wss_並帶編碼後的_anon() {

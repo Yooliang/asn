@@ -359,15 +359,7 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
             #[cfg(desktop)]
             let fp_wake_bell = fp_notify.clone();
             tauri::async_runtime::spawn(async move {
-                let topic = loop {
-                    match r.api("whoami", None).await {
-                        Ok(v) => match v.get("bell_topic").and_then(Value::as_str) {
-                            Some(t) => break t.to_string(),
-                            None => tokio::time::sleep(std::time::Duration::from_secs(10)).await,
-                        },
-                        Err(_) => tokio::time::sleep(std::time::Duration::from_secs(5)).await,
-                    }
-                };
+                let topic = bell::await_topic(|| r.api("whoami", None), |_| {}).await;
                 bell::run(url, topic, move |ring| {
                     // 依門鈴種類分流（bell::ring_actions）：沒有 kind 的舊門鈴照舊叫醒全部，回報門鈴只通知回報
                     for act in bell::ring_actions(ring) {

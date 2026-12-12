@@ -332,18 +332,7 @@ pub async fn run_loop<A: MailApi>(api: Arc<A>, mut store: InboxStore, cfg: Inbox
 /// 門鈴：取得頻道後連 Realtime，響鈴就喚醒主迴圈（沒有 anon 金鑰時呼叫端不要叫這個，只剩補拉）
 pub fn spawn_bell(relay: Arc<Relay>, url: String, wake: Arc<Notify>, log: Arc<BridgeLog>) -> crate::rt::JoinHandle<()> {
     crate::rt::spawn(async move {
-        let topic = loop {
-            match relay.api("whoami", None).await {
-                Ok(v) => match v.get("bell_topic").and_then(Value::as_str) {
-                    Some(t) => break t.to_string(),
-                    None => tokio::time::sleep(std::time::Duration::from_secs(10)).await,
-                },
-                Err(e) => {
-                    log.line(&format!("whoami failed: {e}"));
-                    tokio::time::sleep(std::time::Duration::from_secs(5)).await
-                }
-            }
-        };
+        let topic = crate::bell::await_topic(|| relay.api("whoami", None), |e| log.line(&format!("whoami failed: {e}"))).await;
         crate::bell::run(url, topic, move |ring| if crate::bell::wakes_mail(ring) { wake.notify_one() }).await;
     })
 }
