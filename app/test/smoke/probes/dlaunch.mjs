@@ -1,5 +1,4 @@
 // 冒煙探測「電腦版開新夥伴三頁」（probe.dlaunch，#2354）。test/smoke/probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
-// 第 2 頁（step 2）：步驟列寫「1. 設備 2. 廠牌 3. 設定」；沒有「運行」；廠牌卡右邊同一行有短標示
 //   （Claude 無、Codex 尚未登入［只標字、可選］、Gemini 無終端畫面、Grok 與 DeepSeek、MiniMax 尚未安裝［反灰］）；反灰的點了不會被選起來；Claude 有型號
 // 第 3 頁（step 3）：名字、工作資料夾、第一句話，加上只有本機視窗廠牌才有的「顯示方式」（Gemini 沒有）；沒有摘要列、沒有 pi 的模型；按鈕寫「開始」；截圖拍得到顯示方式
 // 送出（step 'submit'）：按「開始」＝呼叫 partner_launch_local，profile 是 claude，沒有「運行」欄位
@@ -21,16 +20,16 @@ export const dlaunchProbeSource = ({ step = 2 } = {}) => `(async () => {
   ${TXT_JS}
   ${CALLS_JS}
   ${PARTNER_DLG_JS}
-  const stepNow = () => { const s = [...(dlg()?.querySelectorAll('.partner-steps li') ?? [])].find(l => l.className.includes('on')); return txt(s) };
+  const stepNow = () => txt(dlg()?.querySelector('.lst-steps li.is-now'));
   try {
     ${openLaunchDialogJs({ useFail: false })}
     // ---- 第 2 頁 ----
-    if (!stepNow().startsWith('2.')) return { ok: false, why: '對話框應該直接在第 2 步：' + stepNow() };
+    if (stepNow() !== '模型') return { ok: false, why: '對話框應該直接在第 2 步：' + stepNow() };
     await sleep(300);
     ${MODEL_CARDS_JS}
     if (want.step === 2) {
-    const steps = [...dlg().querySelectorAll('.partner-steps li')].map(txt).join('|');
-    if (steps !== '1. 設備|2. 廠牌|3. 設定') return { ok: false, why: '步驟列不對：' + steps };
+    const steps = [...dlg().querySelectorAll('.lst-steps li')].map(txt).join('|');
+    if (steps !== '設備|模型|設定|啟動|回報|完成') return { ok: false, why: '步驟列不對：' + steps };
     if (dlg().querySelector('.partner-run') || dlg().querySelector('input[name="partner-run"]')) return { ok: false, why: '第 2 頁還有「運行」選項' };
     // 只看畫面上看得到的字（innerText 不含被收起的第 3 頁；第 3 頁「顯示方式」的「背景運行」是另一回事）
     const shown = dlg().innerText.replace(/\\s+/g, ' ');
@@ -75,7 +74,7 @@ export const dlaunchProbeSource = ({ step = 2 } = {}) => `(async () => {
     }
     // ---- 第 3 頁 ----
     const nextBtn = () => [...dlg().querySelectorAll('.partner-actions .aero-btn.primary')].find(vis);
-    const goPage3 = async () => { const b = nextBtn(); if (!b || b.disabled) return '第 2 頁的「下一步」不能按'; b.click(); await sleep(250); return stepNow().startsWith('3.') ? '' : '按下一步沒有到第 3 頁：' + stepNow() };
+    const goPage3 = async () => { const b = nextBtn(); if (!b || b.disabled) return '第 2 頁的「下一步」不能按'; b.click(); await sleep(250); return stepNow() === '設定' ? '' : '按下一步沒有到第 3 頁：' + stepNow() };
     let bad = await goPage3();
     if (bad) return { ok: false, why: bad };
     const labels = [...dlg().querySelectorAll('label')].filter(vis).map(l => txt(l).slice(0, 12));

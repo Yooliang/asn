@@ -24,7 +24,7 @@ test('錯用：把管理視窗的引數傳給開新夥伴的進度，不得說�
   // 其他「看起來是真、其實不是 true」的值一樣不算出現了
   for (const appeared of [{}, [], 'false', 'yes', 1]) {
     const v = launch.launchProgressView({ status: 'taken' }, appeared, '小格', 'opus')
-    assert.deepEqual(v, { phase: 'opening', text: '那台正在開…' }, `appeared=${JSON.stringify(appeared)}`)
+    assert.deepEqual(v, { phase: 'opening', text: '那台設備正在啟動…' }, `appeared=${JSON.stringify(appeared)}`)
   }
 })
 
