@@ -84,7 +84,7 @@ const AsnCloudChannelsBody = {
       <ul class="cch-list" v-else-if="st.rows.length">
         <li v-for="r in st.rows" :key="r.key" :class="['cch-row', 'is-' + r.state]" :data-channel="r.key">
           <span class="cch-name">{{ r.name }}</span>
-          <span class="cch-state" v-if="r.note">{{ r.note }}</span>
+          <span class="cch-state" v-if="r.note" :title="r.note">{{ r.note }}</span>
           <asn-button fixed class="cch-bring" v-if="r.state === 'open' || r.state === 'waiting'" :aria-label="T.bring + ' ' + r.name" @click="flow.choose(r.key)">{{ r.state === 'waiting' ? T.rebring : T.bring }}</asn-button>
         </li>
       </ul>

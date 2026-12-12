@@ -88,3 +88,21 @@ test('#3537 名字欄按 Enter：中文輸入法選字中（isComposing）不送
     } finally { m.unmount() }
   }
 })
+
+test('#3537 頻道很長、夥伴名字很長時，狀態字收成省略號、游標停上去看得到全文，不撐出橫向捲軸', async () => {
+  const css = read('../../ui/parts/style-settings.css')
+  assert.match(css, /\.cch-state\{min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;[^}]*white-space:nowrap\}/)
+  assert.match(css, /\.cch-name\{[^}]*overflow:hidden;text-overflow:ellipsis/)
+  const LONG = { channels: [{ key: 'k', name: '很'.repeat(60), self: false, joined: { node: 'n1', name: '長'.repeat(40), state: 'joined' } }] }
+  const m = mountComponent(AsnCloudClaim, Vue => {
+    const flow = createCloudClaim({ api: { channels: async () => LONG, invite: async () => ({}), peek: async () => ({}), claim: async () => ({}) }, reactive: Vue.reactive })
+    flow.partners.show(SLOT)
+    return { flow, layout: 'split' }
+  })
+  try {
+    await settle(m)
+    const el = m.document.querySelector('.cch-state')
+    assert.ok(el.textContent.includes('長'.repeat(40)))
+    assert.equal(el.getAttribute('title'), el.textContent.trim())
+  } finally { m.unmount() }
+})

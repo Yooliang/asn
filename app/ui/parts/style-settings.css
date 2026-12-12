@@ -500,7 +500,7 @@
 .cch-list{display:flex;flex-direction:column;margin:0;padding:0;list-style:none}
 .cch-row{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;min-width:0;padding:8px 0;border-bottom:1px solid var(--line)}
 .cch-name{flex:1 1 6em;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.cch-state{font-size:var(--fs-2);color:var(--muted);white-space:nowrap}
+.cch-state{min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;font-size:var(--fs-2);color:var(--muted);white-space:nowrap}
 .cch-row.is-joined .cch-state{color:var(--accent);font-weight:600}
 .cch-bring{flex:0 0 auto}
 .cch-field{display:flex;flex-direction:column;gap:4px}
