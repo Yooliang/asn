@@ -44,7 +44,7 @@ import { planRestore, sameSession } from '../../lib/chat/session.mjs'
 import { orderTabs } from '../../lib/roster/ctabs.mjs'
 import { nowPlayingLine } from '../../lib/roster/now-playing.mjs'
 import { CLOSE_CHOICES, CLOSE_LABEL, FRAMES, FRAME_LABEL, notifyWith } from '../../lib/settings/prefs.mjs'
-import { TERM_CLOSE_NOTE, entryLabel } from '../../lib/term/term-chat.mjs'
+import { entryLabel } from '../../lib/term/term-chat.mjs'
 import { ruleSegments as ruleSegs } from '../../lib/notice/perm-ask.mjs'
 import { HOLD_TIP } from '../../lib/partner/partner-notice.mjs'
 import { usageAccountOf } from '../../lib/usage/usage-account.mjs'
@@ -91,7 +91,7 @@ import { accountDeviceRows, nodeLabelOf, rosterQuotaFor, rosterView, selfClaudeQ
 import {
   isDeviceOnline, moveDevice, removeDevice, reorderDevice, restoreDevice, showDevice, visibleRows
 } from '../../lib/device/device-order.mjs'
-import { dialogTitle as deviceAcctTitle, dialogView as deviceAcctViewOf, CONFIRM_NOTE as DEVICE_CONFIRM_NOTE, CLOSE_NOTE as DEVICE_CLOSE_NOTE } from '../../lib/device/device-acct-dialog.mjs'
+import { dialogTitle as deviceAcctTitle, dialogView as deviceAcctViewOf } from '../../lib/device/device-acct-dialog.mjs'
 import { deviceNameError } from '../../lib/device/device-known.mjs'
 import { alignDeviceName, syncPendingDeviceName } from '../../lib/device/device-rename.mjs'
 import { progressPct, progressText, updateNoticeText, updateStatus } from '../../lib/update/update.mjs'
@@ -172,7 +172,9 @@ import { AsnAskBox, AsnWaitHand } from '../../parts/ask-box.mjs'
 import { AsnPhoneHead, AsnPhonePlus, AsnPhoneTabs } from '../../parts/phone-frame.mjs'
 import { deskTabOf, narrowHeadKind, narrowPhoneCur, narrowPhoneDot, narrowPhoneIcon, narrowPhoneIndicator, narrowPhoneLabel, narrowPhoneTabs, narrowPlusPick } from '../../lib/roster/narrow-phone-frame.mjs'
 import { AsnLaunchStage } from '../../parts/launch-stage.mjs'
-import { AsnTermAdopt, AsnTermList, AsnTermPaneAsk, AsnTermPrompt, AsnTermSendBody, AsnTermSendConfirm, AsnTermSendForm, AsnTermUnlock } from '../../parts/term-dialogs.mjs'
+import { AsnTermAdopt, AsnTermClose, AsnTermList, AsnTermPaneAsk, AsnTermPrompt, AsnTermSendBody, AsnTermSendConfirm, AsnTermSendForm, AsnTermUnlock } from '../../parts/term-dialogs.mjs'
+import { AsnAcctDone, AsnAcctIncoming, AsnDeviceAcct } from '../../parts/account-dialogs.mjs'
+import { AsnLaunchNotice, AsnModelDlg } from '../../parts/launch-dialogs.mjs'
 import { LAUNCH_ACTION_TEXT } from '../../lib/launch/launch-stage.mjs'
 
 const phonePrefs = reactive({ value: savedMe.mobilePrefs })
@@ -461,7 +463,7 @@ const app = createApp({
       narrow,
       narrowNotice,
       termOpSlotEl,
-      version: info.version, skin, lookNow, paneOnly, sideFolded, sideLocked, backToList, pickTop, NOTICE_TAB, chatHint, swipe, swipeStart, swipeMove, swipeEnd, swipeStyle, NOTICE_CATS, NOTICE_CAT_ICON, NOTICE_CAT_LABEL, NOTICE_CHAT_LEAD, NOTICE_SCREEN_LABEL, noticeView, noticeShown, noticeAll, noticeUnreadN, noticeSelRow, goNotice,noticeTime, markAllNotices, openNoticeRow, accounts, accountLine, deviceMenu, deviceMenuPos, openDeviceMenu, closeDeviceMenu, deviceMenuSwitch, deviceAcct, deviceAcctView, deviceAcctTitleText, closeDeviceAcct, deviceAcctSubmit, DEVICE_CONFIRM_NOTE, DEVICE_CLOSE_NOTE, voice, voiceCfg, ttsVoices, sttSt, sttText, voiceMsg, saveVoice, installFromSettings, AUTO_CHOICES, AUTO_LABEL, STT_LANGS, STT_LANG_LABEL, STT_MODELS, STT_MODEL_LABEL,
+      version: info.version, skin, lookNow, paneOnly, sideFolded, sideLocked, backToList, pickTop, NOTICE_TAB, chatHint, swipe, swipeStart, swipeMove, swipeEnd, swipeStyle, NOTICE_CATS, NOTICE_CAT_ICON, NOTICE_CAT_LABEL, NOTICE_CHAT_LEAD, NOTICE_SCREEN_LABEL, noticeView, noticeShown, noticeAll, noticeUnreadN, noticeSelRow, goNotice,noticeTime, markAllNotices, openNoticeRow, accounts, accountLine, deviceMenu, deviceMenuPos, openDeviceMenu, closeDeviceMenu, deviceMenuSwitch, deviceAcct, deviceAcctView, deviceAcctTitleText, closeDeviceAcct, deviceAcctSubmit,voice, voiceCfg, ttsVoices, sttSt, sttText, voiceMsg, saveVoice, installFromSettings, AUTO_CHOICES, AUTO_LABEL, STT_LANGS, STT_LANG_LABEL, STT_MODELS, STT_MODEL_LABEL,
       upd, autoCheck, checkUpdate, installUpdate, updateNoticeText, progressText, progressPct,
       reloginBar, LOGIN_NOT_SAVED_TEXT, LOGIN_NOT_SAVED_ACTION, LOGIN_NOT_SAVED_DISMISS, dismissNotSaved, dismissReloginBar, goLogin: isPhone ? () => narrowGoto.panel('setting', 'me') : goLogin, rosterFail, retryRoster, sysAlert, retrySysAlert, partnerSync, retryPartnerSync, localNotices, localConfirm, dismissLocalNotice, askLocalNotice, cancelLocalNotice, confirmLocalNotice, roomsNote, refreshRooms,
       frame, FRAMES, FRAME_LABEL, setFrame, closeTo, CLOSE_CHOICES, CLOSE_LABEL, setCloseTo, trayOk, autostart, setAutostart, RESIZE_DIRS, resizeFrom, avMenu,
@@ -480,7 +482,7 @@ const app = createApp({
       DISPLAY_MODES, partnerShowDisplay,
       terms, termPrompt, termWill, termPick, termConfirm, termDismiss,
       termSend, termSendRow, termSendDraft, termSendConfirmView, termSendOpen, termsClose, termSendAsk, termSendPhone, termSendBack, termSendConfirm,
-      beingViewed, stopBeingViewed, termViewApi, remoteViewApi: mineViewApi, remoteInputApi: deskRemoteInput, termPane, termPaneRow, termPaneFriend, termBarApi, termBarBlocked: termBarBlockedView, termBarOps, onTermBarOp, termClose, termCloseCancel, termCloseConfirm, TERM_CLOSE_NOTE, termPaneActive, termRoster, termComposer, openTermTab, termPaneAnswer, termTimeline, entryLabel,
+      beingViewed, stopBeingViewed, termViewApi, remoteViewApi: mineViewApi, remoteInputApi: deskRemoteInput, termPane, termPaneRow, termPaneFriend, termBarApi, termBarBlocked: termBarBlockedView, termBarOps, onTermBarOp, termClose, termCloseCancel, termCloseConfirm,termPaneActive, termRoster, termComposer, openTermTab, termPaneAnswer, termTimeline, entryLabel,
       dlgRow, dlgVendors, dlgRemote, PI_REMOTE_VERSION_NOTE, piChoice, dlgAuto, dlgPiPick, partnerCanRun, launchModel, reloadLaunchModels, termWaitCount, openWaitingTerm,
       adopt, adoptLoad, adoptClose, adoptDo, adoptRelease, adoptUnlockAsk, adoptUnlockCancel, adoptUnlockConfirm,
       partnerActions, partnerChips, partnerAct, LAUNCH_ACTION_TEXT,
@@ -512,6 +514,12 @@ app.component('asn-term-send-confirm', AsnTermSendConfirm)
 app.component('asn-term-list', AsnTermList)
 app.component('asn-term-adopt', AsnTermAdopt)
 app.component('asn-term-unlock', AsnTermUnlock)
+app.component('asn-term-close', AsnTermClose)
+app.component('asn-model-dlg', AsnModelDlg)
+app.component('asn-device-acct', AsnDeviceAcct)
+app.component('asn-acct-incoming', AsnAcctIncoming)
+app.component('asn-acct-done', AsnAcctDone)
+app.component('asn-launch-notice', AsnLaunchNotice)
 app.component('asn-term-pane-ask', AsnTermPaneAsk)
 app.component('asn-term-send-body', AsnTermSendBody)
 app.component('asn-term-send-form', AsnTermSendForm)

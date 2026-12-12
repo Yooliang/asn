@@ -1,0 +1,64 @@
+import { AsnDialog } from '../lib/core/dialog.mjs'
+import { AsnActions, AsnButton, AsnNote, AsnStatus } from '../lib/core/ui-kit.mjs'
+import { CLOSE_NOTE, CONFIRM_NOTE } from '../lib/device/device-acct-dialog.mjs'
+
+const KIT = Object.freeze({ AsnDialog, AsnActions, AsnButton, AsnNote, AsnStatus })
+const vendorName = vendor => (vendor === 'grok' ? 'Grok' : 'Claude')
+
+export const AsnDeviceAcct = {
+  name: 'AsnDeviceAcct',
+  components: KIT,
+  props: {
+    title: { type: String, required: true },
+    view: { type: Object, required: true },
+    busy: { type: Boolean, default: false },
+  },
+  emits: ['close', 'pick', 'switch'],
+  setup: () => ({ CONFIRM_NOTE, CLOSE_NOTE }),
+  template: `<asn-dialog layout="split" :title="title" @close="$emit('close')">
+    <asn-note>{{ view.onlineText }}<br>{{ view.currentText }}<br>{{ view.reportedText }}</asn-note>
+    <ul class="acct-list" v-if="view.rows.length">
+      <li v-for="a in view.rows" :key="a.email">
+        <label class="chk"><input type="radio" name="device-acct" :value="a.email" :checked="a.picked" :disabled="a.current || a.incomplete || busy" @change="$emit('pick', a.email)" /><span class="acct-txt"><span class="acct-name">{{ a.email }}<em v-if="a.current">使用中</em><em v-else-if="a.incomplete">{{ a.incompleteLabel }}</em></span><asn-note v-if="a.incomplete && !a.current">{{ a.incompleteReason }}</asn-note><small v-if="a.plan">{{ a.plan }}</small><small class="acct-quota" :class="{ stale: a.quotaStale }" v-if="a.quotaText">{{ a.quotaText }}<template v-if="a.quotaMeta">（{{ a.quotaMeta }}）</template></small></span></label>
+      </li>
+    </ul>
+    <asn-status :text="view.status" v-if="view.status"></asn-status>
+    <asn-note>{{ CONFIRM_NOTE }}{{ CLOSE_NOTE }}</asn-note>
+    <asn-actions class="partner-actions">
+      <asn-button @click="$emit('close')">關閉</asn-button>
+      <asn-button level="primary" :disabled="!view.canSwitch" @click="$emit('switch')">切換</asn-button>
+    </asn-actions>
+  </asn-dialog>`,
+}
+
+export const AsnAcctIncoming = {
+  name: 'AsnAcctIncoming',
+  components: KIT,
+  props: { item: { type: Object, required: true } },
+  emits: ['decline', 'approve'],
+  setup: () => ({ vendorName }),
+  template: `<asn-dialog layout="split" :title="'有人要切換這台的 ' + vendorName(item.vendor) + ' 帳號'"@close="$emit('decline', item.id)">
+    <asn-note>「{{ item.fromLabel }}」要求把這台電腦的 {{ vendorName(item.vendor) }} 帳號切換成 {{ item.email }}。</asn-note>
+    <asn-note><template v-if="item.vendor === 'grok'">同意後，這台開著的 Grok 視窗要關掉重開，才會用新帳號。</template><template v-else>同意後馬上生效，開著的 Claude 視窗不用重開。</template>不是你本人操作就按拒絕。</asn-note>
+    <asn-actions class="partner-actions">
+      <asn-button @click="$emit('decline', item.id)">拒絕</asn-button>
+      <asn-button level="primary" @click="$emit('approve', item.id)">同意切換</asn-button>
+    </asn-actions>
+  </asn-dialog>`,
+}
+
+export const AsnAcctDone = {
+  name: 'AsnAcctDone',
+  components: KIT,
+  props: { item: { type: Object, required: true } },
+  emits: ['undo', 'dismiss'],
+  setup: () => ({ vendorName }),
+  template: `<asn-dialog layout="split" :title="'已依手機的要求切換 ' + vendorName(item.vendor) + ' 帳號'"@close="$emit('dismiss', item.id)">
+    <asn-note>「{{ item.fromLabel }}」要求把這台電腦的 {{ vendorName(item.vendor) }} 帳號切換成 {{ item.email }}，已經切好了。</asn-note>
+    <asn-note><template v-if="item.vendor === 'grok'">開著的 Grok 視窗要關掉重開，才會用新帳號。不是你本人操作，請到設定關掉「允許切換帳號」。</template><template v-else>開著的 Claude 視窗不用重開。不是你本人操作，請按「還原」（會回到這次切換之前的帳號），並到設定關掉「允許切換帳號」。</template></asn-note>
+    <asn-actions class="partner-actions">
+      <asn-button v-if="item.vendor !== 'grok'" @click="$emit('undo', item.id)">還原</asn-button>
+      <asn-button level="primary" @click="$emit('dismiss', item.id)">知道了</asn-button>
+    </asn-actions>
+  </asn-dialog>`,
+}

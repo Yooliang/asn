@@ -2,7 +2,7 @@
 // 判斷全部用 lib/partner/partner-ops.mjs 的 menuItems／buildOpRequest／opFormError／opProgressView／infoRows，這裡不另寫一套。
 // 純繁體中文；不顯示節點代號與夥伴 ID。node 也要能載入（測試），所以 Vue 只在元件 setup 裡才取用。
 import { AsnDialog } from '../core/dialog.mjs'
-import { showResult } from '../core/ui-kit.mjs'
+import { AsnActions, AsnButton, AsnNote, AsnStatus, showResult } from '../core/ui-kit.mjs'
 import { machinesByNode } from '../mobile/mobile-launch.mjs'
 import { createPollMemory } from './poll-trouble.mjs'
 import { PARTNER_NAME_MAX } from './partner-name.mjs'
@@ -273,9 +273,12 @@ export function opDialogText(op, name, device = '', engine = 'claude', { hasList
   }
 }
 
+const OP_STATUS_KIND = Object.freeze({ sent: 'busy', working: 'busy', done: 'ok', failed: 'fail' })
+export const opStatusKind = view => OP_STATUS_KIND[view?.phase] ?? 'empty'
+
 export const PartnerOpDialog = {
   name: 'PartnerOpDialog',
-  components: { AsnDialog },
+  components: { AsnDialog, AsnActions, AsnButton, AsnNote, AsnStatus },
   props: {
     friend: { type: Object, required: true },
     op: { type: String, required: true },
@@ -385,12 +388,12 @@ export const PartnerOpDialog = {
       if (isLocalClaude) void loadClaudeWindow()
     })
     onBeforeUnmount(() => { closed = true; acpLoader?.reset() })
-    return { text, form, st, submit, close, T: OP_PROGRESS_TEXT, launchNew, name, pi, piNote, acpModels, acpView, reloadAcp, isSelfPull, PARTNER_NAME_MAX, isClaudeModel, claudeWindow, claudeChoices, claudeNote, pickClaude }
+    return { text, form, st, submit, close, opStatusKind, T: OP_PROGRESS_TEXT, launchNew,name, pi, piNote, acpModels, acpView, reloadAcp, isSelfPull, PARTNER_NAME_MAX, isClaudeModel, claudeWindow, claudeChoices, claudeNote, pickClaude }
   },
   template: `
 <asn-dialog :title="text.title" @close="close">
   <template v-if="st.phase === 'form'">
-    <p class="launch-notice-body" v-if="text.lead">{{ text.lead }}</p>
+    <asn-note v-if="text.lead">{{ text.lead }}</asn-note>
     <label class="op-field" v-if="isSelfPull">名字
       <input class="set-input" type="text" v-model="form.newName" :maxlength="PARTNER_NAME_MAX" aria-label="接進收發室的名字" @keydown.enter.prevent="submit">
     </label>
@@ -407,42 +410,41 @@ export const PartnerOpDialog = {
         <optgroup v-for="g in pi.groups" :key="g.provider" :label="g.provider"><option v-for="o in g.options" :key="o.value" :value="o.value">{{ o.label }}</option></optgroup>
       </select>
     </label>
-    <p class="launch-notice-body" v-else-if="op === 'model' && pi.loading">正在查這台 pi 能用的模型…</p>
+    <asn-status kind="busy" text="正在查這台 pi 能用的模型…" v-else-if="op === 'model' && pi.loading"></asn-status>
     <div class="op-field" v-else-if="isClaudeModel">
-      <p class="launch-notice-body" v-if="claudeWindow.loading" role="status">正在查這個視窗目前的模型…</p>
-      <button v-for="m in claudeChoices" :key="m.id" type="button" class="aero-btn" :data-model="m.id" :disabled="m.disabled" @click="pickClaude(m)">{{ m.checked ? '✓ ' : '' }}{{ m.label }}</button>
-      <p class="launch-notice-body" v-if="claudeNote" role="status">{{ claudeNote }}</p>
+      <asn-status kind="busy" text="正在查這個視窗目前的模型…" v-if="claudeWindow.loading"></asn-status>
+      <asn-button v-for="m in claudeChoices" :key="m.id" :data-model="m.id" :disabled="m.disabled" @click="pickClaude(m)">{{ m.checked ? '✓ ' : '' }}{{ m.label }}</asn-button>
+      <asn-note v-if="claudeNote">{{ claudeNote }}</asn-note>
     </div>
     <label class="op-field" v-else-if="op === 'model'">模型
       <input class="set-input" type="text" v-model="form.model" maxlength="101" autocomplete="off" autocapitalize="off" spellcheck="false" :placeholder="text.placeholder || '例如 anthropic/claude-sonnet-5'" aria-label="模型" @keydown.enter.prevent="submit">
     </label>
-    <small class="partner-hint" v-if="piNote">{{ piNote }}</small>
-    <small class="partner-hint" v-if="op === 'model' && acpView.note" role="status" aria-label="型號清單狀況">{{ acpView.note }}
-      <button type="button" class="aero-btn" v-if="acpView.canRetry" @click="reloadAcp">{{ acpView.retryLabel || '重新讀取' }}</button></small>
+    <asn-note v-if="piNote">{{ piNote }}</asn-note>
+    <asn-note v-if="op === 'model' && acpView.note" aria-label="型號清單狀況" :action-label="acpView.canRetry ? acpView.retryLabel || '重新讀取' : ''" @action="reloadAcp">{{ acpView.note }}</asn-note>
     <ul class="model-points" v-if="text.points.length"><li v-for="p in text.points" :key="p">{{ p }}</li></ul>
     <label class="op-field" v-if="text.ack"><input type="checkbox" v-model="form.ack" aria-label="確認接手前要先關掉終端機"> {{ text.ack }}</label>
     <label class="op-field" v-if="op === 'handover' && !text.ack && !isSelfPull">補充的話（選填，會附在新夥伴的第一句話後面）
       <textarea class="set-area" rows="3" v-model="form.note" maxlength="1000" aria-label="補充的話"></textarea>
     </label>
-    <p class="partner-err" v-if="st.error" role="alert">{{ st.error }}</p>
-    <div class="partner-actions">
-      <button class="aero-btn" type="button" @click="close">取消</button>
-      <button class="aero-btn" :class="text.danger ? 'danger' : 'primary'" type="button" v-if="!isClaudeModel" @click="submit">{{ text.ok }}</button>
-    </div>
+    <asn-status kind="fail" :text="st.error" v-if="st.error"></asn-status>
+    <asn-actions class="partner-actions">
+      <asn-button @click="close">取消</asn-button>
+      <asn-button :level="text.danger ? 'secondary' : 'primary'" :state="text.danger ? 'danger' : ''" v-if="!isClaudeModel" @click="submit">{{ text.ok }}</asn-button>
+    </asn-actions>
   </template>
   <template v-else>
-    <p class="launch-notice-body" :class="{ 'model-err': st.view && st.view.phase === 'failed' }" role="status">{{ st.view && st.view.text }}</p>
+    <asn-status :kind="opStatusKind(st.view)" :text="st.view.text" v-if="st.view && st.view.text"></asn-status>
     <ol class="op-steps" v-if="st.view && st.view.steps" aria-label="換班接手的進度">
       <li v-for="s in st.view.steps" :key="s.key" :class="'op-step-' + s.state">{{ s.text }}</li>
     </ol>
-    <p class="launch-notice-body" v-for="l in (st.view && st.view.extra) || []" :key="l">{{ l }}</p>
+    <asn-note v-for="l in (st.view && st.view.extra) || []" :key="l">{{ l }}</asn-note>
     <dl class="op-rows" v-if="st.view && st.view.rows && st.view.rows.length"><template v-for="r in st.view.rows" :key="r.label"><dt>{{ r.label }}</dt><dd>{{ r.value }}</dd></template></dl>
-    <p class="launch-notice-body" v-if="st.view && st.view.rows && !st.view.rows.length">沒有更多資料。</p>
-    <div class="partner-actions">
-      <button class="aero-btn primary" type="button" v-if="st.view && st.view.action && st.view.action.kind === 'launch-new'" @click="launchNew">{{ T.launchNew }}</button>
-      <button class="aero-btn primary" type="button" v-if="st.view && st.view.phase === 'failed' && !st.view.noRetry" @click="submit">{{ T.retry }}</button>
-      <button class="aero-btn" type="button" @click="close">{{ T.close }}</button>
-    </div>
+    <asn-status text="沒有更多資料。" v-if="st.view && st.view.rows && !st.view.rows.length"></asn-status>
+    <asn-actions class="partner-actions">
+      <asn-button level="primary" v-if="st.view && st.view.action && st.view.action.kind === 'launch-new'" @click="launchNew">{{ T.launchNew }}</asn-button>
+      <asn-button level="primary" v-if="st.view && st.view.phase === 'failed' && !st.view.noRetry" @click="submit">{{ T.retry }}</asn-button>
+      <asn-button @click="close">{{ T.close }}</asn-button>
+    </asn-actions>
   </template>
 </asn-dialog>`,
 }
