@@ -16,14 +16,14 @@ const SET_PLATFORM = 'create or replace function public.asn_relay_set_platform('
 const SET_NODE_PLATFORM = 'create or replace function public.asn_relay_set_node_platform('
 
 test('靜態：舊用戶端走 asn_relay_set_platform 與 asn_relay_set_node_platform 兩條路徑，都寫進同一個單一寫入處', () => {
-  assert.match(grab(MIG, SET_PLATFORM), /return relay\.node_platform_write\(p_node, p_platform, p_closed_reason, true, false\);/)
-  assert.match(grab(MIG, SET_NODE_PLATFORM), /return relay\.node_platform_write\(p_node, p_platform, null, false, true\);/)
+  assert.match(grab(MIG, SET_PLATFORM), /return relay\.node_platform_write\(p_node, p_platform, p_closed_reason, true, false, false\);/)
+  assert.match(grab(MIG, SET_NODE_PLATFORM), /return relay\.node_platform_write\(p_node, p_platform, null, false, true, true\);/)
   assert.doesNotMatch(grab(MIG, SET_PLATFORM), /update relay\.nodes/)
   assert.doesNotMatch(grab(MIG, SET_NODE_PLATFORM), /update relay\.nodes/)
   const writes = MIG.match(/update relay\.nodes/g) ?? []
   assert.equal(writes.length, 2, '寫 relay.nodes 的 update 只在單一寫入處（兩個分支）')
   assert.equal((grab(MIG, WRITER).match(/update relay\.nodes/g) ?? []).length, 2)
-  assert.match(MIG, /revoke all on function relay\.node_platform_write\(text, text, text, boolean, boolean\) from public, anon, authenticated;/)
+  assert.match(MIG, /revoke all on function relay\.node_platform_write\(text, text, text, boolean, boolean, boolean\) from public, anon, authenticated;/)
   assert.doesNotMatch(MIG, /grant execute on function relay\.node_platform_write/)
   assert.match(MIG, /grant execute on function public\.asn_relay_set_platform\(text, text, text\) to service_role;/)
   assert.match(MIG, /grant execute on function public\.asn_relay_set_node_platform\(text, text\) to service_role;/)
@@ -76,10 +76,10 @@ async function boot() {
 
 test('實跑：舊用戶端走 asn_relay_set_platform 與 asn_relay_set_node_platform 兩條路徑，都寫進同一個單一寫入處（換成替身兩條都經過）', { skip }, async () => {
   const b = await boot()
-  await b.db.exec(`create or replace function relay.node_platform_write(p_node text, p_platform text, p_reason text, p_touch_reason boolean, p_strict boolean)
-    returns jsonb language sql as $$ select jsonb_build_object('via', 'stub', 'touch', p_touch_reason, 'strict', p_strict) $$`)
-  assert.deepEqual(await b.setPlatform('pc', 'windows', 'x'), { via: 'stub', touch: true, strict: false })
-  assert.deepEqual(await b.setNodePlatform('pc', 'android'), { via: 'stub', touch: false, strict: true })
+  await b.db.exec(`create or replace function relay.node_platform_write(p_node text, p_platform text, p_reason text, p_touch_reason boolean, p_strict boolean, p_check_new_device boolean)
+    returns jsonb language sql as $$ select jsonb_build_object('via', 'stub', 'touch', p_touch_reason, 'strict', p_strict, 'check', p_check_new_device) $$`)
+  assert.deepEqual(await b.setPlatform('pc', 'windows', 'x'), { via: 'stub', touch: true, strict: false, check: false })
+  assert.deepEqual(await b.setNodePlatform('pc', 'android'), { via: 'stub', touch: false, strict: true, check: true })
   assert.deepEqual(await b.row('pc'), { platform: null, launch_closed_reason: null }, '兩個入口自己不寫表')
 })
 
@@ -106,18 +106,31 @@ test('實跑：兩條舊路徑的結果與合併前一樣（回傳、寫入的�
   assert.equal((await b.row('gone')).platform, null)
 })
 
-test('實跑：新設備檢查只在平台由空變有值的第一次呼叫，兩條路徑都一樣；檢查丟例外不影響回報', { skip }, async () => {
+test('實跑：在線回報路徑（asn_relay_set_node_platform）只在平台由空變有值的第一次查新設備；檢查丟例外不影響回報', { skip }, async () => {
   const b = await boot()
-  await b.setPlatform('pc', 'windows', null)
-  await b.setPlatform('pc', 'windows', null)
   await b.setNodePlatform('pc', 'windows')
+  await b.setNodePlatform('pc', 'windows')
+  await b.setNodePlatform('pc', 'macos')
   assert.deepEqual(await b.checks(), ['pc'])
   await b.setNodePlatform('phone', 'android')
   await b.setNodePlatform('phone', 'android')
   assert.deepEqual(await b.checks(), ['pc', 'phone'])
   await b.db.exec(`insert into relay.nodes(id) values ('pc2'); create or replace function relay.new_device_check(p_node text) returns jsonb language plpgsql as $$ begin raise exception 'boom'; end $$;`)
-  assert.deepEqual(await b.setPlatform('pc2', 'linux', null), { ok: true })
+  assert.deepEqual(await b.setNodePlatform('pc2', 'linux'), { ok: true })
   assert.equal((await b.row('pc2')).platform, 'linux')
+})
+
+test('實跑：雲端節點走名單回報（asn_relay_set_platform、帶 platform linux），同帳號有離線的 Linux 舊節點：不查新設備、不發通知，與合併前相同', { skip }, async () => {
+  const b = await boot()
+  await b.db.exec(`insert into relay.nodes(id, platform) values ('old-dgx', 'linux'), ('cloud', null), ('cloud2', null)`)
+  assert.deepEqual(await b.setPlatform('cloud', 'linux', null), { ok: true })
+  assert.deepEqual(await b.setPlatform('cloud', 'linux', null), { ok: true })
+  assert.equal((await b.row('cloud')).platform, 'linux')
+  assert.deepEqual(await b.checks(), [], '名單回報從來不查新設備')
+  await b.setPlatform('pc', 'windows', '原因')
+  assert.deepEqual(await b.checks(), [])
+  assert.deepEqual(await b.setNodePlatform('cloud2', 'linux'), { ok: true })
+  assert.deepEqual(await b.checks(), ['cloud2'], '在線回報照舊會查')
 })
 
 test('實跑：回復檔換回舊本體後兩個函式仍可用，單一寫入處已不在', { skip }, async () => {

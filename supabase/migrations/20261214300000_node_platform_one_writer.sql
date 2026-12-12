@@ -1,6 +1,6 @@
 begin;
 
-create or replace function relay.node_platform_write(p_node text, p_platform text, p_reason text, p_touch_reason boolean, p_strict boolean)
+create or replace function relay.node_platform_write(p_node text, p_platform text, p_reason text, p_touch_reason boolean, p_strict boolean, p_check_new_device boolean)
  returns jsonb
  language plpgsql
  security definer
@@ -41,7 +41,7 @@ begin
   else
     update relay.nodes set platform = v_new where id = p_node and status = 'active' and platform is distinct from v_new;
   end if;
-  if v_found and v_prev is null and v_new is not null then
+  if p_check_new_device and v_found and v_prev is null and v_new is not null then
     begin
       perform relay.new_device_check(p_node);
     exception when others then
@@ -60,7 +60,7 @@ begin
   return jsonb_build_object('ok', true);
 end;
 $function$;
-revoke all on function relay.node_platform_write(text, text, text, boolean, boolean) from public, anon, authenticated;
+revoke all on function relay.node_platform_write(text, text, text, boolean, boolean, boolean) from public, anon, authenticated;
 
 create or replace function public.asn_relay_set_platform(p_node text, p_platform text, p_closed_reason text)
  returns jsonb
@@ -69,7 +69,7 @@ create or replace function public.asn_relay_set_platform(p_node text, p_platform
  set search_path to ''
 as $function$
 begin
-  return relay.node_platform_write(p_node, p_platform, p_closed_reason, true, false);
+  return relay.node_platform_write(p_node, p_platform, p_closed_reason, true, false, false);
 end;
 $function$;
 revoke all on function public.asn_relay_set_platform(text, text, text) from public, anon, authenticated;
@@ -82,7 +82,7 @@ create or replace function public.asn_relay_set_node_platform(p_node text, p_pla
  set search_path to ''
 as $function$
 begin
-  return relay.node_platform_write(p_node, p_platform, null, false, true);
+  return relay.node_platform_write(p_node, p_platform, null, false, true, true);
 end;
 $function$;
 revoke all on function public.asn_relay_set_node_platform(text, text) from public, anon, authenticated;

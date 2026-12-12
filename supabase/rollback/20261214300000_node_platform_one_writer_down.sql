@@ -68,6 +68,6 @@ $function$;
 revoke all on function public.asn_relay_set_node_platform(text, text) from public, anon, authenticated;
 grant execute on function public.asn_relay_set_node_platform(text, text) to service_role;
 
-drop function if exists relay.node_platform_write(text, text, text, boolean, boolean);
+drop function if exists relay.node_platform_write(text, text, text, boolean, boolean, boolean);
 
 commit;
