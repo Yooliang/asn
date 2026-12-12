@@ -64,6 +64,17 @@ const source = probe => `(async () => {
   if (shown(q('.list-pane .rail'))) return { ok: false, why: '窄版左邊還留著設備小頁籤，手機預設沒有' };
   const ghead = [...document.querySelectorAll('.list-pane .list .g-head')].find(shown);
   if (ghead) { const gs = getComputedStyle(ghead); if (gs.fontSize !== '16px' || Number(gs.fontWeight) < 700) return { ok: false, why: '窄版分組標題字體沒對齊手機粗體大字：' + gs.fontSize + '／' + gs.fontWeight }; }
+  if (kind === 'roster') {
+    const heads = [...document.querySelectorAll('.list-pane .list .g-head')].filter(shown).map(e => e.textContent);
+    if (!heads.some(t => t.includes('辦公室')) || !heads.some(t => t.includes('書房電腦'))) return { ok: false, why: '窄版名單沒同時列全部設備分組：' + heads.join('／') };
+    const nicks = [...document.querySelectorAll('.list-pane .list .b-nick')].filter(shown).map(e => e.textContent.trim());
+    if (!nicks.includes('demo') || !nicks.includes('阿明')) return { ok: false, why: '窄版名單沒同時看得到兩台設備的夥伴：' + nicks.join('／') };
+    const input = q('.list-pane .search input');
+    if (!shown(input)) return { ok: false, why: '窄版夥伴頁看不到搜尋框' };
+    const cs = getComputedStyle(input);
+    if (input.getBoundingClientRect().height < 44 || parseFloat(cs.borderTopLeftRadius) < 22) return { ok: false, why: '窄版搜尋框沒對齊手機圓角框：高 ' + Math.round(input.getBoundingClientRect().height) + '、圓角 ' + cs.borderTopLeftRadius };
+    if (shown(q('.list-pane .search .search-in'))) return { ok: false, why: '窄版搜尋框右邊還留著電腦版放大鏡鈕，手機是簡單圓角框' };
+  }
   const shellEl = q('.shell.narrow-frame');
   if (!shellEl) return { ok: false, why: '窄版沒有手機框' };
   if (shellEl.querySelector('.titlebar, .t-btns, .tb')) return { ok: false, why: '手機框裡面還放著視窗鈕，視窗鈕要由外層包' };
@@ -96,7 +107,12 @@ const source = probe => `(async () => {
 
 const table = (scenario, base) => {
   if (!['roster', 'settings', 'inner', 'plus'].includes(scenario.probe?.width390)) return undefined
-  return { store_load: { ...base.store_load, values: { ...base.store_load.values, me: JSON.stringify({ winMode: 'merged' }) } } }
+  const t = { store_load: { ...base.store_load, values: { ...base.store_load.values, me: JSON.stringify({ winMode: 'merged' }) } } }
+  if (scenario.probe.width390 === 'roster') t.relay_list = { members: [
+    { id: 'Q', name: '辦公室', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo' }, { name: '小工', status: 'idle', cwd_label: 'work' }] },
+    { id: 'R', name: '書房電腦', agents: [{ name: '阿明', status: 'idle', cwd_label: 'home' }] },
+  ] }
+  return t
 }
 
 export default {

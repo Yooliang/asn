@@ -143,6 +143,10 @@ html.toast-page,html.toast-page body{background:transparent}
 .shell.narrow-frame .m-tabs{--pages:4}
 .shell.narrow-frame .ad-new{left:-14px}
 #app.win .shell.narrow-frame .list .g-head{font-size:16px;font-weight:700;min-height:44px;padding:0 12px;color:var(--title-fg)}
+#app.win .shell.narrow-frame .search{padding:8px}
+#app.win .shell.narrow-frame .search input{min-height:44px;border-radius:22px;padding-top:0;padding-bottom:0;padding-left:16px;padding-right:16px}
+#app.win .shell.narrow-frame .search-in{display:none}
+:root[data-skin="line"] #app.win .shell.narrow-frame .search input{border-radius:999px;padding-left:38px}
 /* 窄版左右滑動切換大分頁（#3248 S2，手勢在 lib/roster/narrow-swipe.mjs）：手指拖著的時候，目前這頁（名單欄是分頁列下面的內容、對話欄是對話區）跟著手指走，
    看不到隔壁頁，放開才換（暫定，階段 5 才做成並排）。平常不設 transform：就算是 translateX(0) 也會讓裡面固定定位的東西改以它為準；放開時從拖到的位置回到沒有 transform，用 transition 緩一下 */
 .shell.only-list > .list-pane > .body, .shell.only-chat > .chat-area{transition:transform .18s ease-out}

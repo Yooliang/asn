@@ -7,8 +7,9 @@ import { TABS, TAB_LABEL } from '../../ui/lib/mobile/mobile.mjs'
 import { PAGE_TAB } from '../../ui/lib/mobile/mobile-fourth.mjs'
 import {
   deskTabOf, narrowHeadKind, narrowPhoneCur, narrowPhoneDot, narrowPhoneIcon, narrowPhoneIndicator,
-  narrowPhoneLabel, narrowPhoneTabs, narrowPlusPick, phoneTabOf,
+  narrowPhoneLabel, narrowPhoneTabs, narrowPlusPick, narrowRosterPlan, phoneTabOf,
 } from '../../ui/lib/roster/narrow-phone-frame.mjs'
+import { rosterShownGroups } from '../../ui/lib/chat/search.mjs'
 
 const read = rel => fs.readFileSync(new URL(`../../ui/${rel}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const css = rel => read(rel).replace(/\/\*[\s\S]*?\*\//g, '')
@@ -132,4 +133,31 @@ test('窄版對話頁頭不被視窗鈕疊住（#3498 第 2 步）：探測量�
   const width = fs.readFileSync(new URL('../smoke/probes/width390.mjs', import.meta.url), 'utf8')
   assert.match(width, /shellEl\.querySelector\('\.titlebar, \.t-btns, \.tb'\)/)
   assert.match(width, /tr\.bottom > sr\.top \+ 2/)
+})
+
+test('窄版名單列全部設備（#3498 第 2 步）：三套外觀不照選到設備篩、分組照手機依設備，寬版照舊', () => {
+  const friends = [
+    { id: 'Q/demo', node: 'Q', device: '辦公室', nick: 'demo', status: 'online' },
+    { id: 'R/阿明', node: 'R', device: '書房電腦', nick: '阿明', status: 'online' },
+  ]
+  for (const skin of ['aero', 'modern', 'line']) {
+    const plan = narrowRosterPlan({ narrow: true, skin, groupDim: 'status', tab: 'R' })
+    assert.deepEqual(plan, { flat: true, tabKey: null, groupDim: 'device' }, skin)
+    const groups = rosterShownGroups(friends, { tabDim: 'device', ...plan, selfNode: 'Q', selfName: '辦公室', query: '', plainText: s => s })
+    assert.deepEqual(groups.map(g => [g.label, g.items.map(f => f.nick)]), [['辦公室', ['demo']], ['書房電腦', ['阿明']]], skin + ' 390 寬同時看得到兩台的夥伴')
+  }
+  assert.deepEqual(narrowRosterPlan({ narrow: false, skin: 'aero', groupDim: 'status', tab: 'R' }), { flat: false, tabKey: 'R', groupDim: 'status' }, '拉寬回寬版直欄與原本選的設備照舊')
+  assert.deepEqual(narrowRosterPlan({ narrow: false, skin: 'line', groupDim: 'status', tab: 'R' }), { flat: true, tabKey: null, groupDim: 'status' }, '寬版 LINE 照舊不分頁、分組不變')
+  const prefs = read('pages/list/use-tabs-prefs.mjs')
+  assert.match(prefs, /narrowRosterPlan\(\{ narrow: isNarrow\(\{ mode: ui\.mode, width: win\.width \}\), skin: skin\.value, groupDim: dims\.groupDim, tab: tab\.value \}\)/)
+  assert.match(prefs, /launchPending\.value\.filter\(p => flat \|\|/, '開啟中注入用同一個 flat 判斷')
+})
+
+test('窄版搜尋框對齊手機（#3498 第 2 步）：簡單圓角框、框內右邊放大鏡鈕不顯示，LINE 留左邊放大鏡', () => {
+  const shell = css('parts/style-shell.css')
+  assert.match(shell, /#app\.win \.shell\.narrow-frame \.search\{padding:8px\}/)
+  assert.match(shell, /#app\.win \.shell\.narrow-frame \.search input\{min-height:44px;border-radius:22px;padding-top:0;padding-bottom:0;padding-left:16px;padding-right:16px\}/)
+  assert.match(shell, /#app\.win \.shell\.narrow-frame \.search-in\{display:none\}/)
+  assert.match(shell, /:root\[data-skin="line"\] #app\.win \.shell\.narrow-frame \.search input\{border-radius:999px;padding-left:38px\}/)
+  assert.match(css('themes/base/mobile.css'), /\.m-search input\{width:100%;min-height:44px;border:1px solid var\(--line\);border-radius:22px;padding:0 16px;/, '手機搜尋框就是這份尺寸')
 })

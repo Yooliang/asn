@@ -15,6 +15,11 @@ export const narrowPhoneIcon = (t, fourthPage, acctTab) => (t === PAGE_TAB ? pag
 export const narrowPhoneDot = (t, { chats = 0, partners = false, notice = 0, update = false } = {}) => tabDot(t, { chats: chats + (partners ? 1 : 0), notice, update })
 export const narrowPlusPick = op => (['create', 'join', 'launch'].includes(op) ? op : '')
 
+export function narrowRosterPlan({ narrow, skin, groupDim, tab } = {}) {
+  const flat = Boolean(narrow) || skin === 'line'
+  return { flat, tabKey: flat ? null : tab, groupDim: narrow ? 'device' : groupDim }
+}
+
 export function narrowHeadKind({ paneOnly, fourthViewing, isDevice, tab } = {}) {
   if (paneOnly !== 'list' || fourthViewing) return ''
   if (isDevice) return 'partners'
