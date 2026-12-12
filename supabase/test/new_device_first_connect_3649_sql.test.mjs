@@ -78,6 +78,20 @@ test('實跑：名單回報（帶平台）比在線回報先到，新電腦第�
   assert.match(n.body, /^有一台新的電腦連上了：/)
 })
 
+test('實跑：已經提醒過的同一台，平台被清空再回報（名單回報、在線回報、直接再查）也不再發第二則', { skip }, async () => {
+  const b = await boot()
+  await b.node('nw', { name: '新電腦' })
+  await b.roster('nw', 'windows')
+  assert.equal((await b.notices()).length, 1)
+  await b.db.exec("update relay.nodes set platform = null where id = 'nw'")
+  await b.roster('nw', 'windows')
+  await b.db.exec("update relay.nodes set platform = null where id = 'nw'")
+  await b.online('nw', 'windows')
+  assert.equal((await b.db.query("select new_device_noticed_at is not null as done from relay.nodes where id = 'nw'")).rows[0].done, true)
+  assert.equal((await b.db.query("select relay.new_device_check('nw') r")).rows[0].r.notify, 'skipped')
+  assert.equal((await b.notices()).length, 1, '同一台只發一次')
+})
+
 test('實跑：在線回報先到也提醒一次；沒有同帳號離線的同平台舊電腦也照發，內文不叫人去取代舊設備', { skip }, async () => {
   const b = await boot()
   await b.node('nw', { name: '新電腦' })
