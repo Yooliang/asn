@@ -556,3 +556,10 @@ test('#3521 審查：文件開頭說的配對位置和第 1.1 節一樣，是帳
   assert.doesNotMatch(head, /設備頁/)
   assert.match(head, /「帳號」頁那個帳號卡片的「雲端」欄按「配對」/)
 })
+
+test('#3537 文件：頻道代號範例不用會撞的 main，並寫明代號要在整個帳號底下不重複', () => {
+  const sec = doc.slice(doc.indexOf('### 1.3'), doc.indexOf('### 1.2'))
+  assert.match(sec, /"key": "main-ab12"/)
+  assert.doesNotMatch(sec, /"key": "main"/)
+  assert.match(sec, /代號要在你的整個帳號底下都不重複/)
+})
