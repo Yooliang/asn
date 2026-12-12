@@ -159,6 +159,7 @@ const DIALOGUE_MARK = /^[●✻⎿⏺]/u
 const OPTION_ROW = /^(❯\s*)?(\d{1,2})\.\s+(\S.*)$/u
 const RULE_CHARS = /[─━═╌▔▁]/gu
 const MORE_LINES = /^[↑↓]\s*\d+\s+more\s+lines?$/u
+const DESCRIBED_MENU_FOOTERS = ['Enter to select', 'ctrl+g to edit']
 const MENU_FOOTER_MAX = 3, MENU_MORE_MAX = 2, MENU_WRAP_MAX = 3, MENU_OPTIONS_MAX = 9, NUMBER_KEYS_MAX = 4
 
 export const isRuleRow = t => /^[─━═╌▔▁]/u.test(t) && /[─━═╌▔▁]$/u.test(t) && (t.match(RULE_CHARS) ?? []).length >= 10
@@ -169,37 +170,50 @@ const isFooterWrap = (rows, i) => {
   return i > 0 && !t.startsWith(CURSOR) && !OPTION_ROW.test(t) && FOOTER_TAIL_WORDS.some(w => t.includes(w)) && isFooterRow(rows[i - 1].trim())
 }
 
+const indentOf = row => row.length - row.trimStart().length
+const joinOptionLabel = (column, first, below) => {
+  const kept = []
+  for (const row of below) {
+    if (indentOf(row) < column) break
+    kept.push(row.trim())
+  }
+  return [first, ...kept].join(' ').replace(/\s+/g, ' ')
+}
+
 /**
  * 畫面（已接回折行的純文字）最底下有沒有編號選項的選單：有就回 [{ n, label }]（照編號由小到大，完整的選項，最多 9 項），沒有就回空陣列。
  * 讀不準就回空陣列：寧可不給數字鈕（輸入框照樣能打數字），也不要在一般回答的清單上多出會打進那台的鈕
  */
 export function findNumberedOptions(text) {
   const rows = String(text ?? '').replace(/\r\n?/g, '\n').split('\n').map(r => r.replace(/\s+$/, ''))
-  let end = rows.length, footers = 0, mores = 0
+  let end = rows.length, footers = 0, mores = 0, described = false
   while (end > 0 && !rows[end - 1].trim()) end--
   while (end > 0) {
     const t = rows[end - 1].trim()
     if (STATUS_MARKS.some(m => t.includes(m))) return []
     if (!t || isRuleRow(t)) end--
     else if (MORE_LINES.test(t)) { if (++mores > MENU_MORE_MAX) return []; end-- }
-    else if (isFooterRow(t) || isFooterWrap(rows, end - 1)) { if (++footers > MENU_FOOTER_MAX) return []; end-- }
+    else if (isFooterRow(t) || isFooterWrap(rows, end - 1)) { if (++footers > MENU_FOOTER_MAX) return []; described ||= DESCRIBED_MENU_FOOTERS.some(p => t.startsWith(p)); end-- }
     else break
   }
   const found = []   // 由下往上
-  let wraps = 0
+  let wraps = 0, below = []
   for (let i = end - 1; i >= 0; i--) {
     const row = rows[i], t = row.trim()
     if (!t) return []
-    if (isRuleRow(t)) continue
+    if (isRuleRow(t)) { below = []; continue }
     const m = OPTION_ROW.exec(t)
     if (m) {
-      found.push({ n: Number(m[2]), label: m[3], cursor: !!m[1], rule: i > 0 && isRuleRow(rows[i - 1].trim()) })
+      const label = described ? m[3] : joinOptionLabel(row.length - m[3].length, m[3], below.reverse())
+      below = []
+      found.push({ n: Number(m[2]), label, cursor: !!m[1], rule: i > 0 && isRuleRow(rows[i - 1].trim()) })
       wraps = 0
       if (found.length > MENU_OPTIONS_MAX) return []
       if (found[found.length - 1].n === 1) break
       continue
     }
     if (DIALOGUE_MARK.test(t) || t.startsWith(CURSOR) || ++wraps > MENU_WRAP_MAX) return []
+    below.push(row)
   }
   found.reverse()
   const cursors = found.filter(o => o.cursor)
