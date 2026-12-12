@@ -19,8 +19,8 @@ fn partner(tag: &str) -> KnownEntry {
     e
 }
 
-fn same_name(tag: &str, name: &str) -> KnownEntry {
-    let mut e = twin(tag, name);
+fn shared_label(tag: &str, label: &str) -> KnownEntry {
+    let mut e = twin(tag, label);
     e.facts.session = session_of(tag);
     e
 }
@@ -42,10 +42,10 @@ impl World {
         World { procs: Mutex::new(vec![]), sessions: Mutex::new(vec![]), opened: Mutex::new(vec![]), next_pid: AtomicU32::new(5000), clock: AtomicU64::new(1_000_000), writes_session, hold_ms, inflight: AtomicUsize::new(0), peak: AtomicUsize::new(0) }
     }
 
-    fn window(&self, pid: u32, name: &str, session: &str, alive: bool) {
-        self.sessions.lock().unwrap().push(json!({ "pid": pid, "sessionId": session, "name": name, "kind": "interactive" }));
+    fn window(&self, pid: u32, title: &str, session: &str, alive: bool) {
+        self.sessions.lock().unwrap().push(json!({ "pid": pid, "sessionId": session, "name": title, "kind": "interactive" }));
         if alive {
-            self.procs.lock().unwrap().push((pid, format!("claude --resume {session} -n {name}")));
+            self.procs.lock().unwrap().push((pid, format!("claude --resume {session} -n {title}")));
         }
     }
 
@@ -276,7 +276,7 @@ fn _3681_兩條路登記用同一組鍵_代號對代號_舊列對代號都互擋
 
 #[test]
 fn _3681_同名不同編號_現有的夥伴不被換掉_也不留登記() {
-    let (mine, other) = (same_name("同名一", "共用名字"), same_name("同名二", "共用名字"));
+    let (mine, other) = (shared_label("同名一", "共用名字"), shared_label("同名二", "共用名字"));
     let w = World::new(true, 0);
     w.window(4301, &mine.name, &mine.facts.session, true);
     let st = run(vec![other.clone()], &w);
@@ -317,7 +317,7 @@ fn _3681_封存的夥伴_開機接回與服務中斷接回都不開_存檔還留
     let members: Vec<Member> = ["封存一", "封存二", "封存三"].iter().map(|n| Member { id: test_id(n), label: n.to_string() }).collect();
     let crash = crash_entries(&members, known.entries(), &archived);
     assert_eq!(crash.len(), 2);
-    assert!(crash.iter().all(|e| e.name != "封存二"));
+    assert!(crash.iter().all(|e| e.id != Some(test_id("封存二"))));
     assert_eq!(archived_skips(&members, &archived).iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["封存二"]);
     let w = World::new(true, 0);
     let st = run(crash.clone(), &w);
