@@ -49,17 +49,12 @@ pub const KINDS: &[KindSpec] = &[KindSpec { kind: "echo", min_interval_ms: 5_000
 
 /// payload 序列化後的上限（與 Edge 的 REPORT_MAX_BYTES 一致）
 pub const MAX_BYTES: usize = 65_536;
-pub const GET_MAX_NODES: usize = 50;
 const BACKOFF_FIRST_MS: u64 = 1_000;
 const BACKOFF_MAX_MS: u64 = 300_000;
 /// 給畫面的錯誤，開頭固定帶 `[report:代號]`，前端靠代號判斷、不比對中文（比照 settings 的 `CODE_*`）。
 /// 永久錯誤（前端不重試）：unknown_kind、bad_request；其餘是暫時性。系統原文與 payload 一律不進這些字串
 pub const CODE_UNKNOWN_KIND: &str = "[report:unknown_kind]";
 pub const CODE_BAD_REQUEST: &str = "[report:bad_request]";
-pub const CODE_RATE: &str = "[report:rate]";
-pub const CODE_NETWORK: &str = "[report:network]";
-pub const CODE_SERVER: &str = "[report:server]";
-pub const CODE_NOT_READY: &str = "[report:not_ready]";
 
 fn coded(code: &str, msg: &str) -> String {
     format!("{code} {msg}")
@@ -71,10 +66,6 @@ fn bad_request(msg: &str) -> String {
     coded(CODE_BAD_REQUEST, msg)
 }
 /// relay 還沒準備好（沒有金鑰、尚未連上等本機狀態）：不回系統原文
-pub fn not_ready() -> String {
-    coded(CODE_NOT_READY, "收發室還沒準備好，請稍後再試")
-}
-
 const MASK_EMAIL: &str = "[email]";
 const MASK_SECRET: &str = "[已遮罩]";
 
@@ -87,29 +78,6 @@ pub fn kind_ok(k: &str) -> bool {
     let b = k.as_bytes();
     !b.is_empty() && b.len() <= 32 && b[0].is_ascii_lowercase() && b.iter().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == b'_')
 }
-fn node_ok(n: &str) -> bool {
-    !n.is_empty() && n.len() <= 32 && n.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
-}
-
-/// report_get 的預檢：kind 格式、nodes 每個格式合格、去重（保留第一次出現的順序）後 1～50 個。錯誤文字固定白話
-pub fn precheck_get(kind: &str, nodes: &[String]) -> Result<Vec<String>, String> {
-    if !kind_ok(kind) {
-        return Err(bad_request("回報種類的格式不正確"));
-    }
-    if !nodes.iter().all(|n| node_ok(n)) {
-        return Err(bad_request("設備代號的格式不正確"));
-    }
-    let mut seen = std::collections::HashSet::new();
-    let uniq: Vec<String> = nodes.iter().filter(|n| seen.insert(n.as_str())).cloned().collect();
-    if uniq.is_empty() {
-        return Err(bad_request("請至少指定一台設備"));
-    }
-    if uniq.len() > GET_MAX_NODES {
-        return Err(bad_request("一次最多查詢 50 台設備"));
-    }
-    Ok(uniq)
-}
-
 // ---- 送出前整理 ----
 /// 欄位名是不是金鑰類：依底線、連字號、大小寫交界切成詞，任一個詞**等於**下列之一才算
 /// （api_key、access_token、secret_value 會刪；hotkey、keyboard、tokens_used 不是）
@@ -251,8 +219,6 @@ pub type BoxFut<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 pub trait Backend: Send + Sync + 'static {
     /// 送一份回報；成功回後台說的 changed
     fn send<'a>(&'a self, kind: &'a str, payload: &'a Value) -> BoxFut<'a, Result<bool, SendErr>>;
-    /// 讀別台的回報（nodes 已預檢）
-    fn get<'a>(&'a self, kind: &'a str, nodes: &'a [String]) -> BoxFut<'a, Result<Value, String>>;
 }
 
 pub struct RelayBackend(pub Arc<Relay>);
@@ -282,18 +248,6 @@ impl Backend for RelayBackend {
             match self.0.api_status("report", json!({ "kind": kind, "payload": payload })).await {
                 Ok((status, body)) => map_send_response(status, &body),
                 Err(_) => Err(SendErr::Network),
-            }
-        })
-    }
-    fn get<'a>(&'a self, kind: &'a str, nodes: &'a [String]) -> BoxFut<'a, Result<Value, String>> {
-        Box::pin(async move {
-            match self.0.api_status("report_get", json!({ "kind": kind, "nodes": nodes })).await {
-                Ok((200..=299, body)) => Ok(body),
-                Ok((404, _)) => Err(unknown_kind()),
-                Ok((429, _)) => Err(coded(CODE_RATE, "查詢太頻繁，請稍後再試")),
-                Ok((400 | 413 | 422, _)) => Err(bad_request("查詢內容不正確")),
-                Ok(_) => Err(coded(CODE_SERVER, "收發室暫時沒有正常回應，請稍後再試")),
-                Err(_) => Err(coded(CODE_NETWORK, "連不上收發室，請稍後再試")),
             }
         })
     }
@@ -478,12 +432,6 @@ impl Reporter {
         if let Some(l) = line {
             (self.log)(&l);
         }
-    }
-
-    /// 讀別台的回報（預檢後直接問後台）
-    pub async fn get(&self, kind: &str, nodes: &[String]) -> Result<Value, String> {
-        let nodes = precheck_get(kind, nodes)?;
-        self.backend.get(kind, &nodes).await
     }
 }
 
