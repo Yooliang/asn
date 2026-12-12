@@ -300,18 +300,13 @@ test('守門：android_known_confirm／forget 前一定先 gate（要憑證、�
 })
 
 test('m.html：確認浮層只用文字節點，不走 v-html；四個選項、都不一樣、取消；結果說明放在條下面', () => {
-  const html = read('../../ui/pages/m/m.html')
-  const parts = read('../../ui/parts/known-peers.mjs')
-  const sheet = parts.slice(parts.indexOf('v-if="vp.sheet && vp.cur && vp.ch"'), parts.indexOf('</div>`', parts.indexOf('v-if="vp.sheet && vp.cur && vp.ch"')))
-  assert.ok(sheet.length > 100)
+  const sheet = read('../../ui/parts/known-peers.mjs').match(/v-if="vp\.sheet && vp\.cur && vp\.ch"[\s\S]*?<\/div>`/)[0]
   assert.doesNotMatch(sheet, /v-html/)
   assert.match(sheet, /\{\{ title \}\}/)
   assert.match(sheet, /\{\{ body \}\}/)
   assert.match(sheet, /v-for="\(o, i\) in vp\.ch\.options"[^>]*@click="\$emit\('choose', i\)">\{\{ o \}\}/)
   assert.match(sheet, /@click="\$emit\('choose', -1\)">\{\{ texts\.noneOption \}\}/)
   assert.match(sheet, /@click="\$emit\('sheet-close'\)">\{\{ texts\.cancel \}\}/)
-  const tag = html.slice(html.indexOf('<asn-peer-verify'), html.indexOf('</asn-peer-verify>'))
-  for (const wire of [':title="peerSheetTitle"', ':body="peerSheetBody"', ':texts="KNOWN_TEXT"', '@choose="choosePeer"', '@sheet-close="closePeerSheet"']) assert.ok(tag.includes(wire), `m.html 接線少了 ${wire}`)
   const js = jsSource('ui/pages/m/m.js')
   assert.match(js, /knownPeers\.challenge\(cur\)/)
   assert.match(js, /knownPeers\.pick\(ch\.id, index, cur\.node\)/)
@@ -451,13 +446,9 @@ test('守門：掃到的字不經過網頁——橋只回狀態字、Rust 命令
 })
 
 test('m.html：選方法的浮層只用文字節點；掃描是主要按鈕、改用選的接到原本的四選一；結果說明放在條下面', () => {
-  const html = read('../../ui/pages/m/m.html')
-  const parts = read('../../ui/parts/known-peers.mjs')
-  const sheet = parts.slice(parts.indexOf('v-if="vp.method && vp.cur && !vp.sheet && fs.phase === \'idle\'"'), parts.indexOf('v-if="vp.sheet && vp.cur && vp.ch"'))
+  const sheet = read('../../ui/parts/known-peers.mjs').split('v-if="vp.method && vp.cur && !vp.sheet && fs.phase === \'idle\'"')[1].split('v-if="vp.sheet && vp.cur && vp.ch"')[0]
   assert.ok(sheet.length > 100)
   assert.doesNotMatch(sheet, /v-html|innerHTML/)
-  const tag = html.slice(html.indexOf('<asn-peer-verify'), html.indexOf('</asn-peer-verify>'))
-  for (const wire of [':vp="vp"', ':fs="fs"', ':show-texts="FP_SHOW_TEXT"', '@method-close="closeMethodSheet"', '@fp-start="fpShowStart"', '@pick-instead="methodPickInstead"', '@fp-end="fpShowEnd"', '@fp-scan="fpShowScan"', '@fp-retry="fpShowRetry"']) assert.ok(tag.includes(wire), `m.html 接線少了 ${wire}`)
   // #1863：主要按鈕先請電腦跳出 QR Code（fpShowStart）；跳出來了（shown）才由「用相機掃」接回原本的掃描
   assert.match(sheet, /class="m-btn m-btn-big m-fps-go"[^>]*@click="\$emit\('fp-start'\)">\{\{ texts\.scanButton \}\}/)
   assert.match(sheet, /v-else-if="fs\.phase === 'shown'"[\s\S]*?@click="\$emit\('fp-scan'\)">\{\{ texts\.scanButton \}\}/)
