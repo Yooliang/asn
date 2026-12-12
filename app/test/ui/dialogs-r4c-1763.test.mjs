@@ -5,7 +5,9 @@ import { mountComponent } from '../helpers/render.mjs'
 import { AsnTermClose } from '../../ui/parts/term-dialogs.mjs'
 import { AsnAcctDone, AsnAcctIncoming, AsnDeviceAcct } from '../../ui/parts/account-dialogs.mjs'
 import { AsnLaunchNotice, AsnModelDlg } from '../../ui/parts/launch-dialogs.mjs'
+import { MODEL_SWITCHING_TEXT } from '../../ui/lib/launch/model-switch.mjs'
 import { PartnerOpDialog, opStatusKind } from '../../ui/lib/partner/partner-ops-ui.mjs'
+import { OP_POLL_MS } from '../../ui/lib/partner/partner-ops.mjs'
 import { dialogView } from '../../ui/lib/device/device-acct-dialog.mjs'
 import { TERM_CLOSE_NOTE } from '../../ui/lib/term/term-chat.mjs'
 import { fid, PID } from '../fake-relay.mjs'
@@ -83,7 +85,7 @@ test('#1763 R4c 切換模型框：確認前有說明與兩顆鈕', using(AsnMode
 
 test('#1763 R4c 切換模型框：切換中是忙碌狀態行、兩顆鈕鎖住', using(AsnModelDlg, { dlg: { ...modelState, busy: true }, text: modelText }, async m => {
   const status = box(m).querySelector('.asn-status.k-busy')
-  assert.ok(status.textContent.includes('正在切換'))
+  assert.equal(status.textContent.trim(), MODEL_SWITCHING_TEXT)
   assert.ok(status.querySelector('.asn-spin'))
   assert.ok(buttons(m).every(b => b.disabled))
 }))
@@ -204,6 +206,71 @@ test('#1763 R4c 夥伴操作框：移除是危險鈕、不是主要鈕', using(P
   assert.ok(ok.classList.contains('st-danger'))
   assert.ok(!ok.classList.contains('lv-primary'))
   assert.ok(box(m).querySelector('p.asn-lead')?.textContent.trim(), '操作框的開頭那句是主句')
+}))
+
+const flush = async m => {
+  for (let i = 0; i < 10; i++) {
+    await new Promise(done => setImmediate(done))
+    await m.nextTick()
+  }
+}
+const afterSend = async (t, api, run) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const info = console.info
+  console.info = () => {}
+  const m = mountComponent(PartnerOpDialog, { friend, op: 'info', api })
+  try {
+    await flush(m)
+    await run(m)
+  } finally {
+    m.unmount()
+    console.info = info
+  }
+}
+const answers = row => ({ partnerOp: async () => ({ id: 'OP1' }), partnerOps: async () => ({ ops: [{ id: 'OP1', ...row }] }) })
+const poll = async (t, m) => {
+  t.mock.timers.tick(OP_POLL_MS)
+  await flush(m)
+}
+
+test('#1763 R4c 夥伴操作框送出後：先是忙碌，查到結果變完成', t => afterSend(t, answers({ status: 'ok', result: {} }), async m => {
+  assert.ok(box(m).querySelector('.asn-status.k-busy .asn-spin'), '送出後是忙碌')
+  await poll(t, m)
+  assert.ok(box(m).querySelector('.asn-status.k-ok'), '查到結果是完成')
+  assert.equal(all(m, '.asn-status.k-busy').length, 0)
+  shared(m)
+}))
+
+test('#1763 R4c 夥伴操作框送出後：還沒確認結果是主句，讀螢幕聽得到', t => afterSend(t, answers({ status: 'unconfirmed' }), async m => {
+  await poll(t, m)
+  const line = box(m).querySelector('p.asn-lead')
+  assert.ok(line?.textContent.includes('還沒確認結果'))
+  assert.equal(line.parentNode.getAttribute('role'), 'status')
+}))
+
+test('#1763 R4c 夥伴操作框送出後：失敗可以重試，重試又回到忙碌', t => {
+  let calls = 0
+  const api = {
+    partnerOp: async () => {
+      calls++
+      if (calls === 1) throw new Error('partner_op HTTP 500 internal')
+      return new Promise(() => {})
+    },
+    partnerOps: async () => ({ ops: [] }),
+  }
+  return afterSend(t, api, async m => {
+    assert.ok(box(m).querySelector('.asn-status.k-fail'))
+    await m.trigger(buttons(m).find(b => b.textContent.trim() === '重試'), 'click')
+    await flush(m)
+    assert.equal(calls, 2)
+    assert.ok(box(m).querySelector('.asn-status.k-busy'))
+    assert.equal(all(m, '.asn-status.k-fail').length, 0)
+  })
+})
+
+test('#1763 R4c 夥伴操作框：型號說明那行讀螢幕聽得到', using(PartnerOpDialog, { friend, op: 'model', api: {} }, async m => {
+  const note = all(m, '.asn-note').find(n => n.textContent.trim())
+  assert.equal(note?.getAttribute('role'), 'status')
 }))
 
 test('#1763 R4c 夥伴操作框：查詢失敗寫在失敗狀態行，可以重試或關閉', async () => {

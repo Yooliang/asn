@@ -414,13 +414,13 @@ export const PartnerOpDialog = {
     <div class="op-field" v-else-if="isClaudeModel">
       <asn-status kind="busy" text="正在查這個視窗目前的模型…" v-if="claudeWindow.loading"></asn-status>
       <asn-button v-for="m in claudeChoices" :key="m.id" :data-model="m.id" :disabled="m.disabled" @click="pickClaude(m)">{{ m.checked ? '✓ ' : '' }}{{ m.label }}</asn-button>
-      <asn-note v-if="claudeNote">{{ claudeNote }}</asn-note>
+      <asn-note role="status" v-if="claudeNote">{{ claudeNote }}</asn-note>
     </div>
     <label class="op-field" v-else-if="op === 'model'">模型
       <input class="set-input" type="text" v-model="form.model" maxlength="101" autocomplete="off" autocapitalize="off" spellcheck="false" :placeholder="text.placeholder || '例如 anthropic/claude-sonnet-5'" aria-label="模型" @keydown.enter.prevent="submit">
     </label>
     <asn-note v-if="piNote">{{ piNote }}</asn-note>
-    <asn-note v-if="op === 'model' && acpView.note" aria-label="型號清單狀況" :action-label="acpView.canRetry ? acpView.retryLabel || '重新讀取' : ''" @action="reloadAcp">{{ acpView.note }}</asn-note>
+    <asn-note role="status" v-if="op === 'model' && acpView.note" aria-label="型號清單狀況" :action-label="acpView.canRetry ? acpView.retryLabel || '重新讀取' : ''" @action="reloadAcp">{{ acpView.note }}</asn-note>
     <ul class="model-points" v-if="text.points.length"><li v-for="p in text.points" :key="p">{{ p }}</li></ul>
     <label class="op-field" v-if="text.ack"><input type="checkbox" v-model="form.ack" aria-label="確認接手前要先關掉終端機"> {{ text.ack }}</label>
     <label class="op-field" v-if="op === 'handover' && !text.ack && !isSelfPull">補充的話（選填，會附在新夥伴的第一句話後面）
@@ -434,7 +434,7 @@ export const PartnerOpDialog = {
   </template>
   <template v-else>
     <asn-status :kind="opStatusKind(st.view)" :text="st.view.text" v-if="st.view && st.view.text && opStatusKind(st.view)"></asn-status>
-    <p class="asn-lead" v-else-if="st.view && st.view.text">{{ st.view.text }}</p>
+    <div role="status" v-else-if="st.view && st.view.text"><p class="asn-lead">{{ st.view.text }}</p></div>
     <ol class="op-steps" v-if="st.view && st.view.steps" aria-label="換班接手的進度">
       <li v-for="s in st.view.steps" :key="s.key" :class="'op-step-' + s.state">{{ s.text }}</li>
     </ol>

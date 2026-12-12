@@ -37,7 +37,7 @@ export const AsnAcctIncoming = {
   props: { item: { type: Object, required: true } },
   emits: ['decline', 'approve'],
   setup: () => ({ vendorName }),
-  template: `<asn-dialog layout="split" :title="'有人要切換這台的 ' + vendorName(item.vendor) + ' 帳號'"@close="$emit('decline', item.id)">
+  template: `<asn-dialog layout="split" :title="'有人要切換這台的 ' + vendorName(item.vendor) + ' 帳號'" @close="$emit('decline', item.id)">
     <p class="asn-lead">「{{ item.fromLabel }}」要求把這台電腦的 {{ vendorName(item.vendor) }} 帳號切換成 {{ item.email }}。</p>
     <asn-note><template v-if="item.vendor === 'grok'">同意後，這台開著的 Grok 視窗要關掉重開，才會用新帳號。</template><template v-else>同意後馬上生效，開著的 Claude 視窗不用重開。</template>不是你本人操作就按拒絕。</asn-note>
     <asn-actions class="partner-actions">
@@ -53,7 +53,7 @@ export const AsnAcctDone = {
   props: { item: { type: Object, required: true } },
   emits: ['undo', 'dismiss'],
   setup: () => ({ vendorName }),
-  template: `<asn-dialog layout="split" :title="'已依手機的要求切換 ' + vendorName(item.vendor) + ' 帳號'"@close="$emit('dismiss', item.id)">
+  template: `<asn-dialog layout="split" :title="'已依手機的要求切換 ' + vendorName(item.vendor) + ' 帳號'" @close="$emit('dismiss', item.id)">
     <p class="asn-lead">「{{ item.fromLabel }}」要求把這台電腦的 {{ vendorName(item.vendor) }} 帳號切換成 {{ item.email }}，已經切好了。</p>
     <asn-note><template v-if="item.vendor === 'grok'">開著的 Grok 視窗要關掉重開，才會用新帳號。不是你本人操作，請到設定關掉「允許切換帳號」。</template><template v-else>開著的 Claude 視窗不用重開。不是你本人操作，請按「還原」（會回到這次切換之前的帳號），並到設定關掉「允許切換帳號」。</template></asn-note>
     <asn-actions class="partner-actions">

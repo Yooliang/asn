@@ -1,5 +1,6 @@
 import { AsnDialog } from '../lib/core/dialog.mjs'
 import { AsnActions, AsnButton, AsnNote, AsnStatus } from '../lib/core/ui-kit.mjs'
+import { MODEL_SWITCHING_TEXT } from '../lib/launch/model-switch.mjs'
 
 const KIT = Object.freeze({ AsnDialog, AsnActions, AsnButton, AsnNote, AsnStatus })
 
@@ -11,10 +12,11 @@ export const AsnModelDlg = {
     text: { type: Object, required: true },
   },
   emits: ['close', 'copy', 'submit'],
+  setup: () => ({ MODEL_SWITCHING_TEXT }),
   template: `<asn-dialog layout="split" :title="text.title" @close="$emit('close')">
     <p class="asn-lead" v-if="!dlg.done">{{ text.lead }}</p>
     <ul class="model-points" v-if="!dlg.done && !dlg.error"><li v-for="p in text.points" :key="p">{{ p }}</li></ul>
-    <asn-status kind="busy" text="正在切換…（舊視窗關掉、新視窗開好大約要十幾秒）" v-if="dlg.busy"></asn-status>
+    <asn-status kind="busy" :text="MODEL_SWITCHING_TEXT" v-if="dlg.busy"></asn-status>
     <asn-status kind="ok" :text="dlg.done" v-if="dlg.done"></asn-status>
     <asn-status kind="fail" :text="dlg.error" v-if="dlg.error"></asn-status>
     <div v-if="dlg.manual">
