@@ -10,7 +10,7 @@
 //! 寄成功後在 ~/.asn/machine-<節點>/ 留記號給橋：`replied/<信件id>`（直接回信）、`sent/<sha1>`（曾寄給某節點／視窗）。
 use super::caller::{backend, find_caller, identity, relay, whoami};
 use super::env::Env;
-use super::upload::{attachment_text, prepare_files, upload_items, EXIT_ATTACH_MISSING, MAX_FILES};
+use super::upload::{attachment_text, prepare_files, tall_image_hint, upload_items, EXIT_ATTACH_MISSING, MAX_FILES};
 use super::{Fail, Io, R};
 use crate::attach::{missing_attachment_names, missing_attachments_message};
 use crate::bridge::core::sent_mark_name;
@@ -264,6 +264,9 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     }
     if !note.is_empty() {
         io.errln(&note);
+    }
+    for hint in items.iter().filter_map(tall_image_hint) {
+        io.errln(&hint);
     }
     if let Some(m) = lack {
         io.errln(&m);
