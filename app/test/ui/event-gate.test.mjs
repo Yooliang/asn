@@ -163,7 +163,7 @@ export const sitesOf = (files, file) => {
 const READY_FOR_RE = new RegExp(`(?:${DOT}readyFor${CALL_OPEN}|(?<![\\w$.])readyFor\\s*\\?\\.\\s*\\()\\s*(?:\\[([^\\]]*)\\]|([^)]*))`, 'g')
 const readyForNames = (files, file) => [...stripComments(file.src).matchAll(READY_FOR_RE)].flatMap((m) => (m[1] === undefined ? [null] : m[1].split(',').map((x) => x.trim()).filter(Boolean).map((x) => tokenName(files, file, x))))
 
-// tauri.mjs 自己的訂閱：模組層那座 hub、initFrame 預設那座 hub、以及直接 listen 的（relay-report-bell 走 listen 回呼）
+// tauri.mjs 自己的訂閱：模組層那座 hub、initFrame 預設那座 hub、以及直接 listen 的
 const tauriSites = (file) => {
   const s = stripComments(file.src)
   const out = []
