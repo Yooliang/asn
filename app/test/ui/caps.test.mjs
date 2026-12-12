@@ -11,6 +11,8 @@ import { SETTING_CATS } from '../../ui/lib/settings/settings-cats.mjs'
 import { MOBILE_SETTING_KEYS } from '../../ui/lib/mobile/mobile-settings.mjs'
 import { confirmViewer, confirmWithToken, scanFingerprint } from '../../ui/lib/mobile/mobile-confirm.mjs'
 import { normalizeQr } from '../../ui/lib/device/fp-qr.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { bindShellEvents } from '../../ui/lib/mobile/shell-events.mjs'
+import { createEventHub } from '../../ui/lib/core/event-hub.mjs'
 
 // 11-26 依調查員審查定案，之後不改（#1853 會引用）
 const NAMES = ['tray', 'desktopWindow', 'autostart', 'guard', 'bridge', 'localSpeech', 'hostAgents', 'claudeLocalLogs', 'push', 'shellSelfUpdate', 'vibrate', 'desktopToast', 'quotaReader', 'taskManager', 'biometric', 'qrShow', 'qrScan']
@@ -86,6 +88,7 @@ const fakeWin = (methods) => {
   const calls = []
   const bridge = {}
   const win = { AsnAndroid: bridge }
+  bindShellEvents(win, createEventHub())
   for (const m of methods) bridge[m] = (id) => { calls.push(m); win.__asnConfirmViewer(id, 'ok') }
   return { win, calls }
 }

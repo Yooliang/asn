@@ -27,6 +27,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
   UPSTREAM_TAG: '20240203-110809-5046fc22'
   UPSTREAM_SHA: '5046fc225992db6ba2ef8812743fadfdfe4b184a'

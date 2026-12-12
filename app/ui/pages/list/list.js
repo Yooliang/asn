@@ -108,6 +108,7 @@ import {
 } from './startup-prefs.mjs'
 import { createPhonePush } from './phone-push.mjs'
 import { androidBridge } from '../../lib/mobile/mobile.mjs'
+import { bindShellEvents } from '../../lib/mobile/shell-events.mjs'
 import { createPhoneVibrate, phonePrefsSaver } from './phone-vibrate.mjs'
 import { accountAuthApi } from './ops-transport.mjs'
 import { chatBarApi, opDialogApi, piLocalApi } from './ops-transport.mjs'
@@ -175,6 +176,7 @@ import { deskTabOf, narrowHeadKind, narrowPhoneCur, narrowPhoneDot, narrowPhoneI
 import { AsnLaunchStage } from '../../parts/launch-stage.mjs'
 import { LAUNCH_ACTION_TEXT } from '../../lib/launch/launch-stage.mjs'
 
+bindShellEvents(window, core.hub)
 const phoneShell = androidBridge(window)
 const phonePrefs = reactive({ value: savedMe.mobilePrefs })
 const savePhonePrefs = phonePrefsSaver({ store: meStore, base: savedMe, resave: () => saveMe() })

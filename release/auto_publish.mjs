@@ -15,6 +15,7 @@ import { fileURLToPath } from 'node:url'
 import { isMainScript } from '../build/lib/root.mjs'
 import { spawnSync } from 'node:child_process'
 import { startViaWmi } from './auto_publish_start.mjs'
+import { checkTagRefs, spawnAncestorProbe, notOnRefsDetail } from './release_line.mjs'
 import { checkAlive, writeHeartbeat, installStopHandlers } from './auto_publish_alive.mjs'
 import { decide, applyResult, seed, acknowledge, compareVersions, validateState, STALE_MS } from './auto_publish_core.mjs'
 import { makeAsnCli, asnCliFail, parsePostFailedMarker } from './asn_cli.mjs'
@@ -146,8 +147,8 @@ export function prepareWorktree(deps, { platform = 'linux', tag } = {}) {
     const sha = String(rp.stdout ?? '').trim()
     if (rp.status !== 0 || !/^[0-9a-f]{40}$/.test(sha)) return fail(`找不到標籤 ${tag}，請確認標籤已推上並抓到本機`, `解不出標籤 ${tag} 的提交（結束碼 ${rp.status}，${String(rp.stderr).trim().slice(0, 200)}）`)
     // 動工作樹之前先確認標籤的提交是 origin/main 的祖先：結束碼 0 才放行；1（不是）與其他（git 出錯）一律當失敗
-    const anc = git(['merge-base', '--is-ancestor', sha, 'origin/main'])
-    if (anc.status !== 0) return fail(`標籤 ${tag} 的提交不在 main 上，不自動發佈`, `標籤 ${tag} 的提交 ${sha.slice(0, 8)} 不是 origin/main 的祖先（結束碼 ${anc.status}，${String(anc.stderr).trim().slice(0, 200)}），不切換工作樹`)
+    const res = checkTagRefs(tag, spawnAncestorProbe(git, sha))
+    if (!res.ok) return fail(`標籤 ${tag} 的提交不在 main 上，不自動發佈`, notOnRefsDetail(tag, sha, res.tried))
     target = sha
     checkoutFailCat = `切到標籤 ${tag} 失敗`
   }

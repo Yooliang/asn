@@ -1,9 +1,9 @@
 // 手機查看電腦終端前的本人確認：叫外殼（AsnBridge.kt 的 confirmViewer）跳生物辨識或螢幕鎖。
 // 回傳只有三種：'ok'（通過）｜'cancel'（取消、失敗、逾時，或外殼不存在／出錯）｜'no_lock'（這支手機沒設螢幕鎖）。
 // 外殼不存在或出錯一律回 'cancel'，絕不回 'ok'。每次查看都要叫一次，這裡不記住上一次的結果。
+import { onShellEvent } from './shell-events.mjs'
 export const NO_LOCK_TEXT = '這支手機沒有設定螢幕鎖，請先設定再查看終端'
 export const CONFIRM_TIMEOUT_MS = 120_000
-const HOOK = '__asnConfirmViewer'   // 外殼把結果交回網頁的函式：window.__asnConfirmViewer(callbackId, result)
 const RESULTS = ['ok', 'cancel', 'no_lock']
 // 掃 QR code 核對指紋（外殼的 scanFingerprint）多出來的狀態字；掃到的字不會交回網頁，只有這些狀態
 const SCAN_RESULTS = [...RESULTS, 'denied', 'no_camera', 'bad_qr']
@@ -42,18 +42,16 @@ async function run(win, timeoutMs, method, token, allowed = RESULTS) {
   return new Promise(resolve => {
     let done = false
     let timer = null
-    const prev = win[HOOK]
+    let off = null
     const finish = r => {
       if (done) return
       done = true
       if (timer) clearTimeout(timer)
-      win[HOOK] = prev
+      off?.()
       resolve(allowed.includes(r) ? r : 'cancel')
     }
-    win[HOOK] = (cbId, r) => {
-      if (cbId === id) finish(r)
-      else if (typeof prev === 'function') prev(cbId, r)
-    }
+    off = onShellEvent(win, 'shell:confirm', ({ id: cbId, result }) => { if (cbId === id) finish(result) })
+    if (!off) { console.info('[ASN]', `本人確認（${method}）：外殼事件沒有接上事件中心，當作取消`); finish('cancel'); return }
     timer = setTimeout(() => finish('cancel'), timeoutMs)
     try { if (token === undefined) bridge[method](id); else bridge[method](id, token) } catch { finish('cancel') }
   })
