@@ -310,7 +310,7 @@
               <asn-phone-head chat back :title="settingTitle" @back="back"></asn-phone-head>
               <div class="m-sheet-body m-set-detail">
                 <template v-if="settingCat === 'me'">
-                  <asn-profile-panel :layout="profileLayout" :av-self="avSelf" @open-avatar-style="openAvatarStyle" :me-av="meAv":status="me.status" :av-busy="avBusy" :has-upload="selfHasUpload" :av-msg="avMsg" :name="myName" v-model:name-draft="nameDraft" :name-err="nameErr" v-model:wake-draft="wakeDraft" :wake-err="wakeErr" :signed-in="!!acct.signed_in" :account-text="accountText" v-model:status-value="me.status" :status-options="MY_STATUS" v-model:psm="me.psm" :logging-out="loggingOut" @pick-avatar="pickAvatar" @remove-avatar="removeAvatar" @commit-name="commitName" @commit-wake="commitWake" @logout="doLogout"></asn-profile-panel>
+                  <asn-profile-panel :layout="profileLayout" :av-self="avSelf" @open-avatar-style="openAvatarStyle" :me-av="meAv":status="me.status" :av-busy="avBusy" :has-upload="selfHasUpload" :av-msg="avMsg" :name="myName" v-model:name-draft="nameDraft" :name-err="nameErr" :account-text="accountText" v-model:status-value="me.status" :status-options="MY_STATUS" v-model:psm="me.psm" :logging-out="loggingOut" @pick-avatar="pickAvatar" @remove-avatar="removeAvatar" @commit-name="commitName" @logout="doLogout"></asn-profile-panel>
                 </template>
                 <!-- 頭像風格（#2826）：「個人」底下的一頁，畫面在共用元件 AsnAvatarStylePage（電腦同一個） -->
                 <asn-avatar-style-page v-else-if="settingCat === AVATAR_STYLE_PAGE" layout="stack" :self="avSelf" :mates="avMates" @pick="id => setAvatarStyle(id)"></asn-avatar-style-page>

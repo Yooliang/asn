@@ -23,7 +23,7 @@ const MAIL = 'x@example.test'
 const U = (o = {}) => ({ has: true, account: null, ctxPct: null, compact: 2, compactLimit: 4, tokens: { total: 1_680_000, here: 410_000, before: 1_270_000, sub: 90_000, cacheRead: 37_770_000 }, ageSec: 60, device: '工作機', calc: 'idle', calcError: '', ...o })
 const F = (o = {}, u = U()) => ({ id: 'M1/p1', node: 'M1', agent: 'a', nick: 'a', engine: 'claude', status: 'idle', contextPct: 62, partnerId: 'p_' + 'a'.repeat(20), usage: u, ...o })
 const view = (f = F(), o = {}) => usageView(f, { account: { vendor: 'claude', email: MAIL }, ...o })
-const barText = m => { const c = m.find('.usage-bar').cloneNode(true); c.querySelectorAll('.usage-pop,.usage-bubble,.usage-hover').forEach(e => e.remove()); return c.textContent.replace(/\s+/g, ' ').trim() }
+const barText = m => { const c = m.find('.usage-bar').cloneNode(true); c.querySelectorAll('.usage-pop,.usage-bubble,.asn-hover-tip').forEach(e => e.remove()); return c.textContent.replace(/\s+/g, ' ').trim() }
 
 test('電腦：條上只有圖示和數字、帳號信箱；沒有「內容」「壓縮」「累積」字樣、電腦名、N 分鐘前', () => {
   const m = mountComponent(UsageBar, { view: view(F({}, U({ ageSec: 7200 }))), phone: false })
@@ -51,7 +51,7 @@ test('長條顏色跟著百分比：黃、紅各一例；到了自動交接那�
     assert.equal(y.find('.usage-meter i').className, 'tone-mid')
     assert.equal(r.find('.usage-meter i').className, 'tone-high')
     assert.ok(r.find('.usage-compact.is-hot')); assertNoEl(y, '.usage-compact.is-hot')
-    assert.equal(r.find('.usage-compact .usage-hover').textContent, '已壓縮 3 次，請交接'); assert.doesNotMatch(barText(r), /請交接/)
+    assert.equal(r.find('.usage-compact .asn-hover-tip').textContent, '已壓縮 3 次，請交接'); assert.doesNotMatch(barText(r), /請交接/)
   } finally { y.unmount(); r.unmount() }
 })
 
@@ -291,7 +291,7 @@ test('舊記錄已不在這台電腦（kept_old）：資料留著，但浮層與
     const v0 = view(F({}, U({ keptOld: false })))
     const [d0, s0] = [mountComponent(UsageBar, { view: v0 }), mountComponent(UsageSheet, { view: v0 })]
     try {
-      const norm = el => el.container.innerHTML.replace(/usage-hover-\d+/g, 'usage-hover-N')   // 停住提示的序號每次掛載遞增，不算內容
+      const norm = el => el.container.innerHTML.replace(/hover-tip-\d+/g, 'hover-tip-N')   // 停住提示的序號每次掛載遞增，不算內容
       assert.equal(norm(d), norm(d0), '電腦：有沒有標 kept_old 畫面一樣')
       assert.equal(norm(s), norm(s0), '手機抽屜：有沒有標 kept_old 畫面一樣')
     } finally { d0.unmount(); s0.unmount() }

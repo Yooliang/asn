@@ -56,7 +56,7 @@
 :root[data-skin="line"] .m-av-wrap,:root[data-skin="line"] .m-av-wrap .dp{width:44px;height:44px}
 
 /* ---------- 危險動作：紅色要留著（上面把一般按鈕換成白底，權重比原本的紅色高，這裡再蓋回來） ---------- */
-:root[data-skin="line"] .aero-btn.danger,:root[data-skin="line"] .gs-btn.danger,:root[data-skin="line"] .aero-btn.dv-danger{border-color:#c4463d;background:#fff4f3;color:#b3261e;font-weight:600}
+:root[data-skin="line"] .aero-btn.danger,:root[data-skin="line"] .gs-btn.danger{border-color:#c4463d;background:#fff4f3;color:#b3261e;font-weight:600}
 
 /* ---------- 輸入框：邊框加深，現代的淺底上也看得出邊界（約 1.6:1） ---------- */
 :root[data-skin="line"] .search input,:root[data-skin="line"] .m-search input,:root[data-skin="line"] .set-sel,:root[data-skin="line"] .set-input,:root[data-skin="line"] .set-area{border-color:#c9c6be}
@@ -400,7 +400,6 @@
 :root[data-skin="line"] .m-chat .compose-main .lc-photo:hover:not(:disabled),:root[data-skin="line"] .m-chat .compose-main .mc-plus:hover:not([aria-expanded="true"]),:root[data-skin="line"] .m-chat .compose-main .mc-dict:hover:not(:disabled):not(.rec),:root[data-skin="line"] .m-chat .compose-main .lc-more:hover,:root[data-skin="line"] .m-chat .compose-main .lc-emo:hover:not(:disabled){background:transparent}
 /* 6. 聽寫：不顯示「準備中…」「聆聽中…」字樣，準備中淡紅、聆聽中正紅；按鈕固定 40px，旁邊的輸入框和按鈕不會被擠動 */
 :root[data-skin="line"] .m-chat .compose-main .mc-dict{width:40px;min-width:40px}
-:root[data-skin="line"] .m-chat .compose-main .mc-dict .dict-state{display:none}
 :root[data-skin="line"] .m-chat .compose-main .mc-dict.rec{background:transparent;color:#e0352b}
 :root[data-skin="line"] .m-chat .compose-main .mc-dict.busy{opacity:1;background:transparent;color:#f3a29b}
 /* 準備中（等麥克風權限）：淡紅，按下去馬上有反應；開始聽才變正紅（#1541 審查） */

@@ -8,7 +8,7 @@ import { keyDir } from '../../photo/photo-nav.mjs'
 import { canCallPartner } from '../../mobile/mobile-call.mjs'
 import { splitCallEnd } from '../../call/call-end.mjs'
 import { dupCloseText, shownMine, splitDupMark } from '../../partner/dup-windows.mjs'
-import { DICT_PHASE_TEXT, DICT_TIP, appendDictation } from '../../mobile/mobile-dictation.mjs'
+import { DICT_TIP, appendDictation } from '../../mobile/mobile-dictation.mjs'
 import { buildNameHints } from '../../voice/stt-text.mjs'
 import { statusTip, tierOf } from '../sent-status.mjs'
 import { githubUrl, refOf, refRange, refTip } from '../msg-ref.mjs'
@@ -137,7 +137,6 @@ export function usePaneTalk({
     }) : null
     const showDictBtn = computed(() => !!dict)
     const dictPhase = computed(() => dict?.state.phase || 'idle')
-    const dictLabel = computed(() => DICT_PHASE_TEXT[dictPhase.value] || '')
     const dictTip = computed(() => DICT_TIP[dictPhase.value] || DICT_TIP.idle)
     const dictClick = () => { if (dict && !callActive.value) void dict.toggle() }
     if (dict) {
@@ -198,7 +197,7 @@ export function usePaneTalk({
       insertEmo, micClick, canReply, startReply, actAt, tapMsg, cancelReply, msgQuote, jumpTo,
       onRefDown, onRefMove, onRefUp, onRefMenu, onRefKey, spkOff, spkVendorKey, speakerAv, msgKey, msgTier,
       msgStatusTip, spk, speaking, speakTip, speak, micTip, call, showCallBtn, callActive, startCall, hangUp,
-      showDictBtn, dictPhase, dictLabel, dictTip, dictClick, shownBody, voiceNote, voiceFail, closeDup, dupPressed, docEl,
+      showDictBtn, dictPhase, dictTip, dictClick, shownBody, voiceNote, voiceFail, closeDup, dupPressed, docEl,
       onBodyClick, copyMsg
     }
 }

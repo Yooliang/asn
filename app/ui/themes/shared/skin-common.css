@@ -59,11 +59,10 @@
 :root[data-skin="modern"] .m-card,:root[data-skin="line"] .m-card{margin:10px 12px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
 :root[data-skin="modern"] .m-btn,:root[data-skin="line"] .m-btn{border:1px solid var(--line);border-radius:10px;background:var(--panel);box-shadow:none;color:var(--fg)}
 :root[data-skin="modern"] .m-pg.m-fourth,:root[data-skin="line"] .m-pg.m-fourth{background:var(--panel-soft)}
-:root[data-skin="modern"] .aero-btn.danger:hover,:root[data-skin="line"] .aero-btn.danger:hover,:root[data-skin="modern"] .gs-btn.danger:hover,:root[data-skin="line"] .gs-btn.danger:hover,:root[data-skin="modern"] .aero-btn.dv-danger:hover,:root[data-skin="line"] .aero-btn.dv-danger:hover{border-color:#8c1d16;background:#fde3e0}
+:root[data-skin="modern"] .aero-btn.danger:hover,:root[data-skin="line"] .aero-btn.danger:hover,:root[data-skin="modern"] .gs-btn.danger:hover,:root[data-skin="line"] .gs-btn.danger:hover{border-color:#8c1d16;background:#fde3e0}
 :root[data-skin="modern"] .m-btn.m-danger,:root[data-skin="line"] .m-btn.m-danger{border-color:#d79a95;color:#b3261e}
 :root[data-skin="modern"] .m-btn.m-dv-danger,:root[data-skin="line"] .m-btn.m-dv-danger{border-color:#b3261e;background:#b3261e;color:#fff}
 /* ---------- 浮層、提示、右下角通知：不留 Aero 的藍色漸層與藍框 ---------- */
-:root[data-skin="modern"] .m-sheet,:root[data-skin="line"] .m-sheet{background:var(--panel-soft)}
 :root[data-skin="modern"] .m-banner,:root[data-skin="line"] .m-banner{border:1px solid var(--line);background:var(--panel);box-shadow:0 6px 18px rgba(0,0,0,.12)}
 :root[data-skin="modern"] .toast,:root[data-skin="line"] .toast,:root[data-skin="modern"] .sp,:root[data-skin="line"] .sp{border:1px solid #d9d6cf;background:var(--panel-soft);box-shadow:none}
 :root[data-skin="modern"] .m-ops,:root[data-skin="line"] .m-ops{background:rgba(20,22,26,.4)}
@@ -158,8 +157,6 @@
 /* 離線：名牌變灰（標題列本身的灰底照舊在 mobile.css 的 .m-chathead.is-offline） */
 :root[data-skin="modern"] .m-plate.is-offline,:root[data-skin="line"] .m-plate.is-offline{background:#efeeea}
 :root[data-skin="modern"] .m-plate.is-offline .m-plate-name,:root[data-skin="line"] .m-plate.is-offline .m-plate-name,:root[data-skin="modern"] .m-plate.is-offline .m-plate-sub,:root[data-skin="line"] .m-plate.is-offline .m-plate-sub{color:#8a8f96}
-:root[data-skin="modern"] .compose-main .mc-dict:not(:has(.dict-state)),:root[data-skin="line"] .compose-main .mc-dict:not(:has(.dict-state)){width:40px}
-:root[data-skin="modern"] .compose-main .mc-dict .dict-state,:root[data-skin="line"] .compose-main .mc-dict .dict-state{font-size:12px;font-weight:600;white-space:nowrap;padding-right:6px}
 :root[data-skin="modern"] .compose-main .mc-dict.rec,:root[data-skin="line"] .compose-main .mc-dict.rec{background:#fde3e0;color:#b3261e}
 :root[data-skin="modern"] .compose-main .mc-dict.busy,:root[data-skin="line"] .compose-main .mc-dict.busy{opacity:.6}
 :root[data-skin="modern"] .compose-main .composer .aero-btn:hover:not(:disabled),:root[data-skin="line"] .compose-main .composer .aero-btn:hover:not(:disabled){background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 19V5M6 11l6-6 6 6'/%3E%3C/svg%3E") center/18px 18px no-repeat #276a61}

@@ -189,8 +189,6 @@ export const authApi = {
   logout: (stop = false) => { shownPhotos.clear(); return invoke('auth_logout', { stop: stop === true }) },   // 只清登入權杖，不刪節點金鑰；之後自動重新啟動，回到登入畫面（收發信照常）；stop＝true 是本人選了「一併停止」：登出後直接結束 ASN
   accountInfo: () => invoke('auth_account_info'),            // → { email, created, node_count, this_node_mine }
   setAccountName: name => invoke('auth_account_name_set', { name }),   // 改帳號名稱（我的名字，所有設備共用）→ 存好的名字
-  getAiWakeLimit: () => invoke('auth_ai_wake_limit_get'),   // 帳號設定：AI 之間互相叫醒的上限（0～200，預設 20）
-  setAiWakeLimit: limit => invoke('auth_ai_wake_limit_set', { limit }),   // 改上限 → 存好的值
   getOtherAccountAuto: () => invoke('auth_other_account_auto_get'),   // 帳號設定：換帳號後自動選繼續（預設開）
   setOtherAccountAuto: on => invoke('auth_other_account_auto_set', { on }),   // 改開關 → 存好的值
   getDevicePrefs: () => invoke('auth_device_prefs_get'),   // 帳號層設備順序：→ { prefs: { order, shown, removed, rev } | null }

@@ -6,7 +6,6 @@
 .photo:hover:not(:disabled){border-color:var(--accent)}
 .photo img{display:block;max-width:220px;max-height:180px;object-fit:contain}
 .photo.gone,.photo:disabled{cursor:default}
-.photo-ph{display:flex;align-items:center;justify-content:center;width:150px;height:84px;line-height:1.4;color:var(--muted);font-size:12px}
 /* 對話裡的圖片直接顯示（#1911）：框的大小由程式依原圖比例算（電腦最大 280×320、手機 250×300）；兩張以上排兩欄方格 */
 :root{--att-r:4px}
 .msg .photos{align-items:flex-start}
@@ -35,7 +34,7 @@
 .att-frame.cell .att-pill{padding:6px 10px;font-size:12px}
 .att-frame.cell.gone svg{width:24px;height:24px}
 .att-grid{display:grid;grid-template-columns:repeat(2,var(--gw));gap:3px}
-.att-acts{display:flex;align-items:center;font-size:12px;line-height:1.2;color:var(--muted)}
+.att-acts{display:flex;align-items:center;line-height:1.2;color:var(--muted)}
 .att-acts button{border:0;background:none;color:var(--accent);font:inherit;padding:3px 6px;cursor:pointer;border-radius:4px}
 .att-acts button:first-of-type{padding-left:0}
 .att-acts i{font-style:normal;color:#b3bcc7}
@@ -125,8 +124,6 @@
 .an-foot{display:flex;align-items:center;gap:8px;padding:6px 10px;flex:none}
 .an-cap{flex:1;min-width:0;padding:4px 8px;border:1px solid var(--line);border-radius:3px;font:inherit;background:var(--panel);color:var(--fg)}
 /* 設定頁：Claude 帳號 */
-.acct-set{display:flex;flex-direction:column;gap:10px}
-.acct-set .set-card{gap:8px}
 .usage-set{display:flex;flex-direction:column;gap:10px}
 .usage-card{gap:6px}
 .usage-cost{font-weight:600}
@@ -136,13 +133,11 @@
 .vendor-h{display:flex;align-items:baseline;gap:8px}
 .vendor-h small{color:var(--muted)}
 .acct-warn{color:#a86f00}
-.acct-add{display:flex;gap:6px}
 .acct-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
 .acct-list li{display:flex;align-items:center;gap:6px}
 .acct-txt{flex:1;min-width:0;display:flex;flex-direction:column}
 .acct-name em{font-style:normal;margin-left:6px;font-size:11px;color:#2a7a3a}
 .acct-txt small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.acct-add{display:flex;gap:6px}
 .acct-list .chk{display:flex;flex-direction:row;align-items:center;gap:8px;flex:1;min-width:0}
 .upd-bar{display:flex;gap:6px;align-items:center;padding:4px 8px;background:#fff6d6;border-bottom:1px solid #d9c26a;font-size:12px}
 .upd-bar.failed{background:#fde4e0;border-bottom-color:#d98a80}
@@ -155,7 +150,6 @@
 .upd-prog{position:relative;flex:1;min-width:0;height:18px;box-sizing:border-box;border:1px solid #9bb3cc;border-radius:0;background:#fff;overflow:hidden}
 .upd-fill{position:absolute;left:0;top:0;bottom:0;border-radius:0;background:linear-gradient(#d4f1c6,#9bd884);transition:width .2s linear}
 .upd-prog > .upd-text{position:relative;display:block;padding:0 6px;line-height:16px;text-align:center;color:#1d2b3a}
-.settings .upd-set{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 /* 版本更新記錄的規則已搬到 parts/update-panel.css（#1763 C2） */
 
 /* 共用對話框（設定分類、指引內容、夥伴管理）：teleport 到 body、position:fixed、層級 --z-mask，遮罩蓋滿整個視窗；內容區自己捲動 */
