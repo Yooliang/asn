@@ -15,7 +15,6 @@ impl Core {
 
     /// 送名單時要帶的用量列（只留名單上的視窗）。節流：巡檢換了新一輪、或距上次帶出已 55 秒以上才帶，
     /// 其他時候回空（夥伴同步就不多這個欄位，後台沿用上次的值）。
-    /// 壓縮次數還不知道的視窗先不帶：後台收的是數字，不能拿 0 充數；巡檢數過一輪後就會帶。
     /// 每列另帶 `compact_limit`（設定的自動交接次數，沒開自動交接就不帶；#2728）。節流不動：改了次數，最晚下一個節流間隔到後台
     pub(super) fn usage_report_rows(&mut self, now: u64) -> Vec<serde_json::Value> {
         let generation = crate::bridge::usage_totals::published_gen();
@@ -25,7 +24,8 @@ impl Core {
         self.usage_sent_gen = generation;
         self.usage_sent_at = now;
         let live: Vec<String> = usage_targets(&self.reportable_windows()).into_iter().map(|t| t.1).collect();
-        let rows: Vec<serde_json::Value> = crate::bridge::usage_totals::published_rows(now).into_iter().filter(|r| r.compact.is_some() && live.iter().any(|s| *s == r.session_id)).filter_map(|r| serde_json::to_value(r).ok()).collect();
+        let live_rows = crate::bridge::usage_totals::published_rows(now).into_iter().filter(|r| live.iter().any(|s| *s == r.session_id)).collect();
+        let rows: Vec<serde_json::Value> = crate::bridge::usage_totals::rows_with_custom(live_rows, crate::bridge::usage_totals::custom_of).into_iter().filter_map(|r| serde_json::to_value(r).ok()).collect();
         with_compact_limit(rows, self.compact_limit())
     }
 
@@ -129,9 +129,20 @@ mod tests {
         }
     }
 
+    #[test]
+    fn 守門_名單空也要呼叫巡檢_缺壓縮次數的列照帶_2716() {
+        use crate::settings::src_scan::{module_source, prod_source_of, strip_comments};
+        let src = strip_comments(&prod_source_of("bridge/core/usage_tick.rs", module_source("bridge/core/usage_tick.rs"))).replace("\r\n", "\n");
+        let tick = src.split("fn usage_tick(").nth(1).unwrap().split("\n    }\n").next().unwrap();
+        assert!(tick.contains("usage_totals::tick(dir, usage_targets(&self.reportable_windows()), now);"), "usage_tick 要把視窗交給巡檢");
+        assert!(!tick.contains("is_empty()"), "名單空也要呼叫：最後一個視窗關掉後，記錄與快取靠這一輪清");
+        let report = src.split("fn usage_report_rows(").nth(1).unwrap().split("\n    }\n").next().unwrap();
+        assert!(!report.contains("compact.is_some()"), "壓縮次數不知道的視窗也要上傳 token");
+    }
+
     /// 一列真的用量列（和橋實際帶出去的同一個型別、同一套欄位名）
     fn row(sid: &str) -> serde_json::Value {
-        serde_json::to_value(crate::bridge::usage_totals::WindowRow { session_id: sid.into(), new_tokens: 10, output_tokens: 20, cache_read_tokens: 30, sub_tokens: 4, compact: Some(2), age_s: 5 }).unwrap()
+        serde_json::to_value(crate::bridge::usage_totals::WindowRow { session_id: sid.into(), new_tokens: 10, output_tokens: 20, cache_read_tokens: 30, sub_tokens: 4, compact: Some(2), age_s: 5, custom_config: None }).unwrap()
     }
 
     #[test]

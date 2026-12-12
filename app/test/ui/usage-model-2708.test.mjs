@@ -131,7 +131,7 @@ const P1 = 'p_' + '1'.repeat(20), P2 = 'p_' + '2'.repeat(20), P3 = 'p_' + '3'.re
 test('roster：後台 a.usage 安全轉成 friend.usage；缺什麼就是 null；舊後台沒有＝null；離線也帶最後一份', () => {
   assert.equal(usageOf(undefined), null); assert.equal(usageOf('x'), null); assert.equal(usageOf({}), null); assert.equal(usageOf({ compact: 'a' }), null)
   const u = usageOf({ compact: 2, compact_limit: 3, tokens: { total: 100, here: 40, before: 60, sub: 7, cache_read: 900 }, age_s: 12, device: ' 工作機 ' })
-  assert.deepEqual(u, { has: true, account: null, ctxPct: null, compact: 2, compactLimit: 3, tokens: { total: 100, here: 40, before: 60, sub: 7, cacheRead: 900 }, ageSec: 12, device: '工作機', calc: 'idle', calcError: '', firstAt: null, sinceAt: null, sinceTotal: null })
+  assert.deepEqual(u, { has: true, account: null, ctxPct: null, compact: 2, compactLimit: 3, tokens: { total: 100, here: 40, before: 60, sub: 7, cacheRead: 900 }, ageSec: 12, device: '工作機', calc: 'idle', calcError: '', firstAt: null, sinceAt: null, sinceTotal: null, customConfig: null })
   assert.equal(usageOf({ compact: 1, tokens: { total: 'x' } }).tokens, null)
   assert.equal(usageOf({ compact: -1 }), null, '負數當沒有')
   const members = [{ id: 'M1', name: '工作機', agents: [{ name: 'a', partner_id: P1, online: true, usage: { compact: 1 } }], offline_agents: [{ name: 'b', partner_id: P2, usage: { compact: 4, age_s: 9000 } }, { name: 'c', partner_id: P3 }] }]
@@ -140,6 +140,16 @@ test('roster：後台 a.usage 安全轉成 friend.usage；缺什麼就是 null�
   assert.equal(by('a').usage.compact, 1)
   assert.equal(by('b').usage.compact, 4, '離線夥伴的最後一份沒被清掉')
   assert.equal(by('c').usage, null)
+})
+
+test('roster：後台用量的 custom_config 帶進 usage.customConfig，只認布林；缺壓縮次數的列照樣有 token 用量（#2716）', () => {
+  assert.equal(usageOf({ here: 40, before: 60, compact: 1, custom_config: true }).customConfig, true)
+  assert.equal(usageOf({ here: 40, before: 60, compact: 1, custom_config: false }).customConfig, false)
+  for (const odd of [undefined, null, 'true', 1, {}]) assert.equal(usageOf({ here: 40, compact: 1, custom_config: odd }).customConfig, null, String(odd))
+  const noCompact = usageOf({ here: 40, before: 60, compact: null, custom_config: true })
+  assert.equal(noCompact.compact, null); assert.equal(noCompact.tokens.total, 100); assert.equal(noCompact.customConfig, true)
+  const members = [{ id: 'M2', name: '家裡', agents: [{ name: 'a', partner_id: P1, online: true, usage: { here: 1, compact: 0, custom_config: true } }] }]
+  assert.equal(buildFriends(members, { selfNode: 'X', selfName: 'X' })[0].usage.customConfig, true, '遠端夥伴的旗標從名冊進來')
 })
 
 test('roster：後台定案形狀（全在 usage 頂層）— here/before/total/cache_read/sub 讀頂層，頂層優先於舊 tokens 子物件', () => {

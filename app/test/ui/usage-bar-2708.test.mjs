@@ -1,6 +1,6 @@
 // #2708 用量列的畫面：電腦與手機共用的 UsageBar／UsageSheet、接進 ChatPane（取代「上次接收訊息」、正在發生的事照舊優先）、手機開關、樣式與守門。
 // 真的掛載（happy-dom 不排版：尺寸與顏色用樣式原文檢查，真畫面用 test/smoke 或預覽頁截圖）。
-import { test } from 'node:test'
+import { test, mock } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { UsageBar, UsageSheet } from '../../ui/lib/usage/usage-bar.mjs'
@@ -358,9 +358,9 @@ test('帳號信箱：用既有帳號列表查那台電腦使用中的帳號；�
   const UNKNOWN = { vendor: 'claude', email: '', unknown: true }
   const MAIL = { vendor: 'claude', email: 'x@example.test' }
   // 走帳號頁同一份名冊：該台使用中帳號恰好一個才給信箱（本機旗標 false、旗標缺的遠端視窗都一樣）
-  assert.deepEqual(usageAccountOf({ node: 'M1', engine: 'claude', customConfig: false }, roster), MAIL)
-  assert.deepEqual(usageAccountOf({ node: 'M1', engine: 'claude' }, roster), MAIL, '旗標缺（遠端、本機未被掃到）→ 照顯示該台使用中帳號')
-  assert.deepEqual(usageAccountOf({ node: 'M1', engine: 'claude', customConfig: null }, roster), MAIL)
+  assert.deepEqual(usageAccountOf({ node: 'M1', engine: 'claude', usage: { customConfig: false } }, roster), MAIL)
+  assert.deepEqual(usageAccountOf({ node: 'M1', engine: 'claude' }, roster), MAIL, '旗標缺（舊版電腦端、本機未被掃到）→ 照顯示該台使用中帳號')
+  assert.deepEqual(usageAccountOf({ node: 'M1', engine: 'claude', usage: { customConfig: null } }, roster), MAIL)
   assert.deepEqual(usageAccountOf({ node: 'M2', engine: 'claude' }, roster), UNKNOWN, '同一台兩個使用中＝不猜')
   assert.deepEqual(usageAccountOf({ node: 'M3', engine: 'claude' }, roster), UNKNOWN, '該台沒有使用中帳號')
   assert.deepEqual(usageAccountOf({ node: 'M1', engine: 'claude' }, null), UNKNOWN, '名冊讀不到')
@@ -369,13 +369,14 @@ test('帳號信箱：用既有帳號列表查那台電腦使用中的帳號；�
   assert.deepEqual(usageAccountOf({ node: 'M1', engine: 'claude' }, { accounts: [seenOnly, ...roster.accounts] }), MAIL, '同台另有真正使用中的帳號：只看使用中那一個，不因多一個只被讀過的而變帳號不明')
   assert.deepEqual(usageAccountOf({ engine: 'claude' }, roster), UNKNOWN, '舊後台沒有節點資料')
   // 已知用了自訂設定資料夾（本機橋回報 true）：不猜
-  assert.deepEqual(usageAccountOf({ node: 'M1', engine: 'claude', customConfig: true }, roster), UNKNOWN)
+  assert.deepEqual(usageAccountOf({ node: 'M1', engine: 'claude', usage: { customConfig: true } }, roster), UNKNOWN)
+  assert.deepEqual(usageAccountOf({ node: 'M1', engine: 'claude', customConfig: true }, roster), MAIL, '夥伴物件上的舊 customConfig 沒人設定，不再當後備（#2716）')
   assert.deepEqual(usageAccountOf({ node: 'M1', engine: 'codex' }, roster), { vendor: 'codex', email: '', unknown: true }, '名冊裡沒有 Codex 的使用中帳號＝帳號不明（不再是 null）')
   const v = usageView(F(), { account: { vendor: 'claude', email: '', unknown: true } })
   assert.equal(v.account.email, '帳號不明'); assert.doesNotMatch(JSON.stringify(v), /example/)
 })
 
-test('帳號旗標：本機用量帶 customConfig（usage 上）；只有 true 才帳號不明，false、沒帶、遠端都照名冊查；舊的 friend.customConfig 當後備', async () => {
+test('帳號旗標：本機用量帶 customConfig（usage 上）；只有 true 才帳號不明，false、沒帶都照名冊查；遠端的旗標隨後台用量帶來（#2716）', async () => {
   const { usageAccountOf } = await import('../../ui/lib/usage/usage-account.mjs')
   const { mergeLocalUsage } = await import('../../ui/lib/usage/usage-model.mjs')
   const roster = { accounts: [{ vendor: 'claude', account: 'x@example.test', plan: 'max', nodes: [{ node: 'M1', current: true }], windows: [] }] }
@@ -386,10 +387,9 @@ test('帳號旗標：本機用量帶 customConfig（usage 上）；只有 true �
   const MAIL = { vendor: 'claude', email: 'x@example.test' }
   assert.deepEqual(usageAccountOf(withFlag(undefined), roster), MAIL, '本機沒帶旗標 → 照名冊顯示該台使用中帳號')
   assert.deepEqual(usageAccountOf(withFlag(null), roster), MAIL); assert.deepEqual(usageAccountOf(withFlag('false'), roster), MAIL)
-  assert.deepEqual(usageAccountOf({ node: 'M1', engine: 'claude', usage: U() }, roster), MAIL, '遠端（後台的用量沒有旗標）→ 照名冊顯示該台使用中帳號')
+  assert.deepEqual(usageAccountOf({ node: 'M1', engine: 'claude', usage: U() }, roster), MAIL, '遠端、舊後台沒帶旗標 → 照名冊顯示該台使用中帳號')
   assert.equal(withFlag(false).usage.customConfig, false); assert.equal(withFlag(undefined).usage.customConfig, null)
-  assert.deepEqual(usageAccountOf({ node: 'M1', engine: 'claude', customConfig: false, usage: U() }, roster), { vendor: 'claude', email: 'x@example.test' }, '後備')
-  assert.deepEqual(usageAccountOf({ ...withFlag(true), customConfig: false }, roster), UNKNOWN, '用量上的 true 優先於後備')
+  assert.deepEqual(usageAccountOf({ ...withFlag(true), customConfig: false }, roster), UNKNOWN, '只看用量上的旗標')
 })
 
 test('ChatPane：帳號查詢拿到的是合併本機結果後的夥伴（本機 false 才有信箱）', async () => {
@@ -402,6 +402,58 @@ test('ChatPane：帳號查詢拿到的是合併本機結果後的夥伴（本機
   }
   assert.equal(await run(false), 'x@example.test')
   assert.equal(await run(true), '帳號不明')
+})
+
+test('遠端視窗：後台用量帶 custom_config＝true 就帳號不明，false 或沒帶照名冊；拿掉後台旗標的讀法就會顯示錯的帳號（#2716）', async () => {
+  const { usageAccountOf } = await import('../../ui/lib/usage/usage-account.mjs')
+  const { usageOf } = await import('../../ui/lib/roster/roster.mjs')
+  const roster = { accounts: [{ vendor: 'claude', account: 'x@example.test', plan: 'max', nodes: [{ node: 'M2', current: true }], windows: [] }] }
+  const remote = extra => ({ node: 'M2', engine: 'claude', usage: usageOf({ here: 10, before: 0, total: 10, compact: null, age_s: 3, ...extra }) })
+  assert.equal(remote({ custom_config: true }).usage.customConfig, true)
+  assert.deepEqual(usageAccountOf(remote({ custom_config: true }), roster), { vendor: 'claude', email: '', unknown: true })
+  assert.deepEqual(usageAccountOf(remote({ custom_config: false }), roster), { vendor: 'claude', email: 'x@example.test' })
+  assert.deepEqual(usageAccountOf(remote({}), roster), { vendor: 'claude', email: 'x@example.test' }, '舊版電腦端沒上傳旗標')
+  for (const odd of ['true', 1, null]) assert.equal(remote({ custom_config: odd }).usage.customConfig, null, String(odd))
+  assert.equal(remote({}).usage.compact, null, '缺壓縮次數的列照樣有 token 用量')
+  assert.equal(remote({}).usage.tokens.total, 10)
+})
+
+test('ChatPane：遠端視窗＋名冊有使用中帳號：後台旗標 true 顯示帳號不明、false 顯示信箱（不讀本機用量）', async () => {
+  const { usageAccountOf } = await import('../../ui/lib/usage/usage-account.mjs')
+  const roster = { accounts: [{ vendor: 'claude', account: 'x@example.test', plan: 'max', nodes: [{ node: 'M2', current: true }], windows: [] }] }
+  const run = async custom => {
+    const api = { usageGet: async () => { throw new Error('遠端視窗不該讀本機用量') }, usageRecalc: async () => null }
+    const m = await mountPane(V => V.reactive({ friend: F({ node: 'M2' }, U({ customConfig: custom })), log: [], noBar: false, selfNode: 'M1', usageApi: api, usageAccount: f => usageAccountOf(f, roster) }))
+    try { await settle(m); return m.find('.usage-mail')?.textContent } finally { m.unmount() }
+  }
+  assert.equal(await run(true), '帳號不明')
+  assert.equal(await run(false), 'x@example.test')
+})
+
+test('ChatPane：本機旗標由 false 變 true，下一輪重讀帳號就變帳號不明；之後讀不到本機用量，改看後台旗標、不沿用舊的 false（#2716）', async () => {
+  const { usageAccountOf } = await import('../../ui/lib/usage/usage-account.mjs')
+  const { USAGE_TICK_MS } = await import('../../ui/lib/chat/chatpane/pane-usage.mjs')
+  const roster = { accounts: [{ vendor: 'claude', account: 'x@example.test', plan: 'max', nodes: [{ node: 'M1', current: true }], windows: [] }] }
+  const base = { total: 2_000_000, here: 700_000, before: 1_300_000, sub: 0, cache_read: 0, age_s: 5, kept_old: false }
+  let reply = { ...base, custom_config: false }
+  const api = { usageGet: async () => { if (reply instanceof Error) throw reply; return reply }, usageRecalc: async () => null }
+  const info = mock.method(console, 'info', () => {})
+  mock.timers.enable({ apis: ['setInterval'] })
+  const m = await mountPane(V => V.reactive({ friend: F({ node: 'M1' }, U({ customConfig: true })), log: [], noBar: false, selfNode: 'M1', usageApi: api, usageAccount: f => usageAccountOf(f, roster) }))
+  try {
+    await settle(m)
+    assert.equal(m.find('.usage-mail')?.textContent, 'x@example.test', '本機說不是自訂，蓋過後台')
+    reply = { ...base, custom_config: true }
+    mock.timers.tick(USAGE_TICK_MS); await settle(m)
+    assert.equal(m.find('.usage-mail')?.textContent, '帳號不明', '旗標由 false 變 true')
+    reply = { ...base, custom_config: false }
+    mock.timers.tick(USAGE_TICK_MS); await settle(m)
+    assert.equal(m.find('.usage-mail')?.textContent, 'x@example.test')
+    reply = new Error('夥伴已關閉')
+    mock.timers.tick(USAGE_TICK_MS); await settle(m)
+    assert.equal(m.find('.usage-mail')?.textContent, '帳號不明', '讀不到就改用後台的旗標（true）')
+    assert.equal(info.mock.callCount(), 1)
+  } finally { m.unmount(); mock.timers.reset(); info.mock.restore() }
 })
 
 test('ChatPane：獨立對話視窗的接法（名單快照有信箱）遇到本機自訂資料夾也顯示帳號不明，與內嵌窗格一致（不顯示該台使用中帳號＝錯帳號）', async () => {

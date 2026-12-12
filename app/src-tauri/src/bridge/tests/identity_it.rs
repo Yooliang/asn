@@ -268,7 +268,7 @@ mod changed_it;
 async fn 名單同步帶用量列_沒有就不多欄位() {
     use crate::bridge::usage_totals::{set_published_for_test, WindowRow, PUBLISHED_TEST_LOCK};
     let _only_one = PUBLISHED_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    let row = |sid: &str| WindowRow { session_id: sid.into(), new_tokens: 11, output_tokens: 22, cache_read_tokens: 33, sub_tokens: 4, compact: Some(2), age_s: 0 };
+    let row = |sid: &str| WindowRow { session_id: sid.into(), new_tokens: 11, output_tokens: 22, cache_read_tokens: 33, sub_tokens: 4, compact: Some(2), age_s: 0, custom_config: None };
     let rig = Rig::new(ok());
     let mut core = rig.core(T0);
     set_published_for_test(T0, vec![row("sess-other-0000")]);
@@ -287,10 +287,10 @@ async fn 名單同步帶用量列_沒有就不多欄位() {
 /// 而且用量變了不會讓本機監看多送一次名單（用量不進指紋）
 #[cfg(all(feature = "gui", desktop))]
 #[tokio::test]
-async fn 名單帶用量節流_且用量變了不多送名單() {
+async fn 隨夥伴同步帶用量_且用量變了不多送名單() {
     use crate::bridge::usage_totals::{set_published_for_test, WindowRow, PUBLISHED_TEST_LOCK};
     let _only_one = PUBLISHED_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    let row = |out: u64| WindowRow { session_id: SID.into(), new_tokens: 1, output_tokens: out, cache_read_tokens: 0, sub_tokens: 0, compact: Some(0), age_s: 0 };
+    let row = |out: u64| WindowRow { session_id: SID.into(), new_tokens: 1, output_tokens: out, cache_read_tokens: 0, sub_tokens: 0, compact: Some(0), age_s: 0, custom_config: None };
     let rig = Rig::new(ok());
     let mut core = rig.core(T0);
     let last = || rig.fr.st.lock().unwrap().partner_posts.last().cloned().expect("送過夥伴同步");

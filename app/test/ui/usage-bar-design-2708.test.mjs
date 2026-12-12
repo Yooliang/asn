@@ -272,14 +272,14 @@ test('鍵盤聚焦（Tab）：內容用量、壓縮次數、累積 token 都能 
   assert.doesNotMatch(base.split('}').filter(r => /\.usage-/.test(r)).join('}'), /outline:\s*(none|0)\b/, '條上的焦點框不能被拿掉，鍵盤的人要看得出停在哪')
 })
 
-test('獨立對話視窗查帳號（usageAccountFromShare）：本機旗標 true 的 Claude 視窗蓋過快照＝帳號不明；旗標 false／缺就用快照；快照沒有這位夥伴走同一條規則不留空', async () => {
+test('獨立對話視窗查帳號（usageAccountFromShare）：本機旗標 true 的 Claude 視窗蓋過快照＝帳號不明；旗標 false／缺就用快照，夥伴物件上的舊旗標不算；快照沒有這位夥伴走同一條規則不留空', async () => {
   const { usageAccountFromShare } = await import('../../ui/lib/usage/usage-account.mjs')
   const MAILA = { vendor: 'claude', email: MAIL }, UNK = { vendor: 'claude', email: '', unknown: true }
   const share = { 'M1/p1': MAILA, 'M1/c1': { vendor: 'codex', email: 'c@example.test' } }, before = structuredClone(share)
   const fr = (usage, o = {}) => ({ id: 'M1/p1', node: 'M1', engine: 'claude', ...(usage === undefined ? {} : { usage }), ...o })
   assert.deepEqual(usageAccountFromShare(fr({ customConfig: true }), share), UNK, '快照有信箱、本機旗標 true：不能顯示該台使用中帳號（那是別的登入）')
-  assert.deepEqual(usageAccountFromShare(fr({ customConfig: false }), share), MAILA); assert.deepEqual(usageAccountFromShare(fr({}), share), MAILA, '旗標缺（遠端視窗）')
-  assert.deepEqual(usageAccountFromShare(fr(undefined, { customConfig: true }), share), UNK, '舊的 friend.customConfig 作後備'); assert.deepEqual(usageAccountFromShare(fr({ customConfig: false }, { customConfig: true }), share), MAILA, '用量上的布林優先於後備')
+  assert.deepEqual(usageAccountFromShare(fr({ customConfig: false }), share), MAILA); assert.deepEqual(usageAccountFromShare(fr({}), share), MAILA, '旗標缺（舊版電腦端的遠端視窗）')
+  assert.deepEqual(usageAccountFromShare(fr(undefined, { customConfig: true }), share), MAILA, '夥伴物件上的舊 customConfig 不再當後備（#2716）'); assert.deepEqual(usageAccountFromShare(fr({ customConfig: false }, { customConfig: true }), share), MAILA, '只看用量上的布林')
   assert.deepEqual(usageAccountFromShare(fr({ customConfig: 'true' }), share), MAILA, '非布林當缺')
   assert.deepEqual(usageAccountFromShare(fr({}, { id: 'M1/zz' }), share), UNK, '快照沒有這位夥伴：沒有名冊＝帳號不明，不留空')
   assert.deepEqual(usageAccountFromShare(fr({}, { id: 'M1/zz' }), undefined), UNK); assert.deepEqual(usageAccountFromShare(fr({}, { id: 'M1/zz', engine: 'gemini' }), null), { vendor: 'gemini', email: '', unknown: true })

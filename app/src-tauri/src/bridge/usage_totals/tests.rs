@@ -208,7 +208,7 @@ fn 巡檢_每個視窗各更新一筆_讀不到的略過_壓縮次數帶出() {
 
 #[test]
 fn 公布的列隨時間變老() {
-    *lock(&PUBLISHED) = (10_000, 1, vec![WindowRow { session_id: "s".into(), new_tokens: 1, output_tokens: 2, cache_read_tokens: 3, sub_tokens: 0, compact: Some(0), age_s: 4 }]);
+    *lock(&PUBLISHED) = (10_000, 1, vec![WindowRow { session_id: "s".into(), new_tokens: 1, output_tokens: 2, cache_read_tokens: 3, sub_tokens: 0, compact: Some(0), age_s: 4, custom_config: None }]);
     assert_eq!(published_rows(10_000)[0].age_s, 4);
     assert_eq!(published_rows(70_000)[0].age_s, 64);
 }
