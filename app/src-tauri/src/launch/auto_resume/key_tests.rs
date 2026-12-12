@@ -83,5 +83,5 @@ fn 守門_接回的已經開著與等上線只認對話編號() {
     // 撞名檢查仍在開窗前：start_resumed_window 內先問開關、換算，才查撞名
     let local = crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("launch/local.rs")).replace("\r\n", "\n");
     let start = local.split("pub fn start_resumed_window(").nth(1).unwrap().split("\n}\n").next().unwrap().to_string();
-    assert!(start.contains("display_effective()") && start.contains("live_seen_as(") && start.contains("ensure_name_free("), "{start}");
+    assert!(start.contains("display_effective()") && start.contains("live_seen_via(") && start.contains("ensure_name_free("), "{start}");
 }

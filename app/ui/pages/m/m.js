@@ -3,6 +3,7 @@
 // 打開 App 才收信：前景時照電腦版的節奏輪詢，加上門鈴一響就拉；回到前景時立刻拉一次（推播留給第二期）。
 import { capsAndroid } from '../../shells/caps-android.mjs'
 import { pageVisibility } from '../../shells/page-visibility.mjs'
+import { pageScreen } from '../../shells/page-screen.mjs'
 import { plainMessage } from '../../lib/notice/plain-errors.mjs'
 import { ChatPane } from '../../lib/chat/chatpane.mjs'
 import { LineIcon, itemIcon, isDangerItem, tabIcon } from '../../lib/chat/line-icons.mjs'
@@ -298,6 +299,7 @@ const app = createApp({
     }
 
     return {
+      pageScreen,
       eventHub: core?.hub ?? null,   // 終端畫面的事件走這座（#2038 PR-6）；沒登入時 core 是 null，但終端元件只在登入後的對話頁才渲染
       itemIcon, isDangerItem, tabIcon, tabIconOf,
       mobileRemoteViewApi, mobileRemoteInputApi, selfNode: computed(() => info.node),   // 看別台電腦夥伴的終端（案 A：對話頁「訊息／終端」切換）、在下方輸入框打字（#1378）；發起先過生物辨識，不能用電腦版的 remoteViewApi／remoteInputApi

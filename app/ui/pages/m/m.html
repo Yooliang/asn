@@ -207,7 +207,7 @@
             <chat-pane v-if="chatFriend" :friend="chatFriend" :me="meForChat" :log="chatLog" :friend-av="avOf(chatFriend)" :me-av="meAv" :event-hub="eventHub"
               :open-member="openMember" :skin="prefs.skin" :no-bar="true" :camera="true" :phone="true" :dp-mode="fixedLook.dpMode" :bubble="fixedLook.bubble" :toolbar="fixedLook.toolbar" win-mode="merged" :hide-busy-warn="true" :active="false" :view-active="nav.tab === 'chats'" :self-node="selfNode" :remote-view-api="mobileRemoteViewApi" :remote-input-api="mobileRemoteInputApi" :op-note="opsBanner" @op-hold="holdRun" @op-release="releaseRun" :usage-bar="usageBar" :usage-account="usageAccount" @usage-open="openUsage" @urls-open="openUrls" :usage-api="usageSinceApi" :enter-sends="false" :photo-api="photoApi" :call-api="callApi" :dict-api="dictApi" :speak-api="speakApi" :hint-names="friends" @call-state="onCallState" :load-older="loadOlder" @remote-started="onRemoteStarted" @remote-ended="onRemoteEnded"
               @send="(text, opts) => sendTo(chatFriend.id, text, opts)" @nudge="nudgeTo(chatFriend.id)" @bar-record="addBarRecord" @attach="(p, cap, done) => sendAttachTo(chatFriend.id, p, cap, done)"
-              :room-cards="chatCards" @group-decide="(cid, ok) => decideCard(chatFriend.id, cid, ok)" @viewer="onPhotoViewer" ref="chatPaneEl">
+              :room-cards="chatCards" @group-decide="(cid, ok) => decideCard(chatFriend.id, cid, ok)" :screen="pageScreen" @viewer="onPhotoViewer" ref="chatPaneEl">
               <!-- 這位夥伴停著等人選（asn#2439）：框接在對話最下面 -->
               <template #msgs-tail><asn-ask-box v-if="askBox" :box="askBox" :body="askBody" @open="openAskTerm"></asn-ask-box></template>
             </chat-pane>
@@ -225,7 +225,7 @@
           <!-- 通知：「通知」對話（唯讀：沒有輸入列、沒有通話鈕、沒有上線狀態） -->
           <section class="m-pg m-chat m-notice" aria-label="通知">
             <asn-notice-page :rows="localNotices" :chat="noticeChat" :me="meForChat" :log="noticeLog" :friend-av="noticeChat ? avOf(noticeChat) : ''" :me-av="meAv" :photo-api="photoApi" :hint-names="friends" :load-older="loadOlder" :gos="noticeGos" @action="actLocalNotice" @dismiss="dismissLocalNotice" @go="goNotice"
-              :pane="{ noBar: true, dpMode: fixedLook.dpMode, bubble: fixedLook.bubble, toolbar: fixedLook.toolbar, winMode: 'merged', hideBusyWarn: true, active: false, enterSends: false }"></asn-notice-page>
+              :pane="{ noBar: true, dpMode: fixedLook.dpMode, bubble: fixedLook.bubble, toolbar: fixedLook.toolbar, winMode: 'merged', hideBusyWarn: true, active: false, enterSends: false, screen: pageScreen }"></asn-notice-page>
           </section>
 
           <!-- 內頁（#461）：設備與帳號、設定的某一項、使用指引、開新夥伴。暫時佔用第四格（蓋在通知上，分頁字換成內頁的標題），跟其他頁一樣滑；切走後留著（內容不卸載），切回第四格就回到內頁，3 分鐘沒回來、或這段時間有新通知進來，第四格就變回通知（#1429） -->

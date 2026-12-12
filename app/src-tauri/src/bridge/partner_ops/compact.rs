@@ -142,6 +142,9 @@ impl OpsEnv for LocalEnv {
     fn launch_config(&self) -> Result<LaunchConfig, String> {
         self.0.launch_config()
     }
+    fn known_names(&self) -> Option<crate::bridge::known::Known> {
+        self.0.known_names()
+    }
     fn claude_remote_control(&self) -> crate::launch::remote_control::Reopen {
         self.0.claude_remote_control()
     }

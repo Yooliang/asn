@@ -78,18 +78,6 @@
       "displayDeviceName",
       "unnamedLabelOf"
     ],
-    "app/ui/lib/device/device-order.mjs": [
-      "DEVICE_TEXT",
-      "applyDeviceOrder",
-      "canRemoveRow",
-      "canShowBackRow",
-      "deviceFriends",
-      "isDeviceOnline",
-      "isDeviceRemoved",
-      "moveDevice",
-      "reorderDevice",
-      "visibleRows"
-    ],
     "app/ui/lib/device/device-replace.mjs": [
       "REPLACE_TEXT"
     ],
@@ -162,9 +150,6 @@
     ],
     "app/ui/lib/partner/display-only.mjs": [
       "isDisplayOnly"
-    ],
-    "app/ui/lib/partner/partner-launch-ui.mjs": [
-      "withTimeout"
     ],
     "app/ui/lib/partner/partner-name.mjs": [
       "PARTNER_NAME_MAX"

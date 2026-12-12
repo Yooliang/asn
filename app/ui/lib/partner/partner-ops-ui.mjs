@@ -57,7 +57,7 @@ export async function runPartnerOp(api, friend, op, input, { onUpdate = () => {}
     if (cancelled()) return null
     // 沿用的那一列連同它的放棄上限：換班常等超過 3 分鐘，一次抖動不能判失敗。從沒讀到過就照「還沒被接手」的上限收尾
     const row = await poll.read(async () => ((await api.partnerOps([id]))?.ops ?? []).find(o => o?.id === id))
-    let v = opProgressView(row ??{ status: 'pending' }, { op, sentAt, now: now() })
+    let v = opProgressView(row ??{ status: 'pending' }, { op, sentAt, now: now(), device: friend?.device })
     if (poll.blind()) {   // 接手過才改口：從沒接手的照原本的收尾
       if (v.done) v = { phase: 'failed', done: true, text: LOST_TEXT, noRetry: true }
       else v.text = poll.note(v.text)
@@ -102,7 +102,7 @@ export function createOpRunner({ api, state, onDone = () => {}, onRecord = () =>
   const reqs = new Map()     // 夥伴位址 → 上一次送出的內容（retry 用）
   const timers = new Map()
   const due = new Map()      // 夥伴位址 → { at: 預定消失的時間, held: 被暫停時剩下的毫秒 }
-  const token = new Map()    // 同一位連按時，只認最後一次
+  const token = new Map()    // 同一位連按時，狀態列只顯示最後一次；前一次照常做完，結果與記錄、失敗提示照留
   let current = null         // 狀態列只有一格：現在顯示的是哪一位。被蓋掉的那位只是不再顯示，背景照常做完、onDone 照常跑
   const holding = new Set()  // 滑鼠／手指目前停在哪幾列上：新結果蓋掉舊結果時 mouseenter 不會再觸發，要自己記得
   const dropTimer = id => { if (timers.has(id)) { clearTimer(timers.get(id)); timers.delete(id) } due.delete(id) }
@@ -122,22 +122,23 @@ export function createOpRunner({ api, state, onDone = () => {}, onRecord = () =>
     const put = view => { if (view?.phase !== 'failed' && token.get(id) === mine && current === id) state.runs = setRun(state.runs, id, { op, name, view, seq: mine }) }
     put(opProgressView(null, { op }))
     if (spoken(friend, op)) { const first = opLineNote({ op, name, seq: mine, view: opProgressView(null, { op }) }); if (first) showResult('ok', first.text, { at: failAt }) }
-    const v = await run(api, friend, op, input, { onUpdate: put, cancelled: () => token.get(id) !== mine })
-    if (token.get(id) !== mine || !v) return v
+    const v = await run(api, friend, op, input, { onUpdate: put })
+    if (!v) return v
+    const live = token.get(id) === mine
     const rec = opLineNote({ op, name, seq: mine, view: v })
-    if (rec?.record === true) onRecord({ friendId: id, text: rec.text, tone: v.phase === 'failed' ? 'fail' : 'ok', key: 'op', look: 'event', ...(rec.rid ? { rid: rec.rid } : {}) })
+    if (rec?.record === true) onRecord({ friendId: id, text: rec.recText ?? rec.text, tone: v.phase === 'failed' ? 'fail' : 'ok', key: 'op', look: 'event', ...(rec.rid ? { rid: rec.rid } : {}) })
     if (v.phase === 'failed') {
       // 對話開著、底部那一條看得到：失敗那一行留在狀態列（不排消失倒數，直到下一個結果蓋掉），不跳提示
-      if (current === id && barOk(friend, op)) { state.runs = setRun(state.runs, id, { op, name, view: v, seq: mine }); return v }
+      if (live && current === id && barOk(friend, op)) { state.runs = setRun(state.runs, id, { op, name, view: v, seq: mine }); return v }
       // 其他地方：清掉狀態列、改用結果提示（位置 D）；蓋掉這一位的狀態列只是不再顯示，提示照出
-      if (current === id) state.runs = clearRun(state.runs, id)
+      if (live && current === id) state.runs = clearRun(state.runs, id)
       const b = runBanner({ view: v })
       showResult('fail', name ? `${name}：${b.text}` : b.text, { at: failAt })
       return v
     }
     if (rec && rec.record !== true && v.noted !== true && spoken(friend, op)) showResult('ok', rec.text, { at: failAt })
     const ms = runBanner({ view: v }).hideMs
-    if (ms > 0 && current === id) arm(id, ms)
+    if (live && ms > 0 && current === id) arm(id, ms)
     if (v.phase === 'done') onDone({ op, view: v, friend, input })
     return v
   }

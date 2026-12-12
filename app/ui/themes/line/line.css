@@ -202,7 +202,7 @@
 /* 自己的頭像不顯示（群組裡原本會顯示） */
 :root[data-skin="line"] .msg .m-av-me{display:none}
 /* 系統提示：置中的灰藍小膠囊；催促（nudge）維持醒目的顏色 */
-:root[data-skin="line"] .sys{display:block;width:fit-content;max-width:92%;margin:4px auto;padding:3px 14px;border:0;border-radius:999px;background:#5d7399;color:#fff;font-size:12.5px;text-align:center}
+:root[data-skin="line"] .sys{display:block;width:fit-content;max-width:92%;margin:4px auto;padding:3px 14px;border:0;border-radius:999px;background:#5d7399;color:#fff;font-size:12.5px;overflow-wrap:anywhere;text-align:center}
 :root[data-skin="line"] .sys.nudge{background:#fff;color:var(--busy)}
 :root[data-skin="line"] .sys:empty{display:none}
 

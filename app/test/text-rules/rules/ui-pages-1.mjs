@@ -191,7 +191,6 @@ export default {
     { op: 'has', pat: '@confirm="termConfirm"', why: '接線：term_answer 只在 termConfirm 裡呼叫一次；termConfirm 只有「送出」按鈕觸發，且要先選了選項', from: 'term-panel.test.mjs:134', msg: '提問框的「送出」接到 termConfirm', lf: true },
     { op: 'hasNot', pat: 'term-ic', why: '接線：終端入口併進「＋」選單（#349）；有終端等你回答時「＋」上有紅點、選單可直接跳過去', from: 'term-panel.test.mjs:153', msg: '搜尋列不再有終端按鈕', lf: true },
     { op: 'hasNot', pat: 'terms.open = false', why: '接線：term_send 只在 termSendConfirm 裡呼叫一次；只有「確認送出」按鈕觸發；「送出」只跳確認框，不送', from: 'term-panel.test.mjs:230', msg: '模板裡不再直接把面板關掉（一律走 termsClose）', lf: true },
-    { op: 'has', pat: 'aria-label="要送進終端的文字"', why: '接線：term_send 只在 termSendConfirm 裡呼叫一次；只有「確認送出」按鈕觸發；「送出」只跳確認框，不送', from: 'term-panel.test.mjs:238', lf: true },
     { op: 'notMatch', pat: /viewed-bar/, why: '別台連到這台：頂端紅條（含「結束」鈕）拿掉了，改寫在對話底部訊息列（被打字與被看畫面都走 createBarStatus）', from: 'term-remote-input.test.mjs:61' },
     { op: 'notMatch', pat: /遠端打字・\{\{ v\.who \}\}|不是你請按結束|stopBeingViewed\(v\.id\)/, why: '別台連到這台：頂端紅條的整句與「結束」鈕都不在名單頁了，結束的方式是在這台打開那位夥伴的「終端」', from: 'term-remote-input.test.mjs:62' },
     { op: 'match', pat: /:being-viewed="beingViewed" @viewed-stop="stopBeingViewed"/, why: '別台連到這台：名單頁的對話窗格拿到同一份連線名單，本人切到「終端」時由名單頁結束連線', from: 'term-remote-input.test.mjs:61' },

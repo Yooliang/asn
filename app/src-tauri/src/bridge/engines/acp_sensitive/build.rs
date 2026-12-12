@@ -119,7 +119,7 @@ pub(super) fn push_forms(out: &mut Vec<String>, p: &Path, canon: Canon) {
     }
 }
 
-/// 比對用的字串：反斜線換成斜線、去掉 `\\?\` 與 `\\.\` 前綴與尾端斜線，Windows 轉小寫
+/// 比對用的字串：反斜線換成斜線、去掉 `\\?\` 與 `\\.\` 前綴與尾端斜線，Windows 與 macOS 轉小寫
 pub(super) fn nstr(s: &str) -> String {
     let mut t = s.replace('\\', "/");
     for p in ["//?/", "//./"] {
@@ -129,7 +129,20 @@ pub(super) fn nstr(s: &str) -> String {
         }
     }
     let t = t.trim_end_matches('/');
-    if cfg!(windows) { t.to_lowercase() } else { t.to_string() }
+    if fold_case() { t.to_lowercase() } else { t.to_string() }
+}
+
+#[cfg(test)]
+thread_local! {
+    pub(super) static FOLD_FOR_TEST: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+}
+
+fn fold_case() -> bool {
+    #[cfg(test)]
+    if let Some(v) = FOLD_FOR_TEST.with(|c| c.get()) {
+        return v;
+    }
+    cfg!(any(windows, target_os = "macos"))
 }
 
 /// 最深一層存在的上層用 canonicalize 解開捷徑，還不存在的尾段接回去；一層都解不開回 None
@@ -161,10 +174,14 @@ pub(super) fn strip_file_url(s: &str) -> String {
     let mut rest: &str = &decoded;
     let mut unc: Option<String> = None;
     if let Some(after) = rest.strip_prefix("//") {
-        let end = after.find('/').unwrap_or(after.len());
+        let end = after.find(['/', '\\']).unwrap_or(after.len());
         let (host, path) = after.split_at(end);
+        let hb = host.as_bytes();
+        if hb.len() == 2 && hb[0].is_ascii_alphabetic() && (hb[1] == b':' || hb[1] == b'|') {
+            return format!("{}:{path}", hb[0] as char);
+        }
         let pb = path.as_bytes();
-        let admin_share = pb.len() >= 3 && pb[0] == b'/' && pb[1].is_ascii_alphabetic() && pb[2] == b'$';
+        let admin_share = pb.len() >= 3 && matches!(pb[0], b'/' | b'\\') && pb[1].is_ascii_alphabetic() && pb[2] == b'$';
         if host.is_empty() || (host.eq_ignore_ascii_case("localhost") && !admin_share) {
             rest = path;
         } else {
@@ -174,11 +191,58 @@ pub(super) fn strip_file_url(s: &str) -> String {
     if let Some(u) = unc {
         return u;
     }
-    let b = rest.as_bytes();
-    if b.len() >= 3 && b[0] == b'/' && b[1].is_ascii_alphabetic() && b[2] == b':' {
-        rest = &rest[1..];
+    let trimmed = rest.trim_start_matches(['/', '\\']);
+    let tb = trimmed.as_bytes();
+    if trimmed.len() < rest.len() && tb.len() >= 2 && tb[0].is_ascii_alphabetic() && (tb[1] == b':' || (tb[1] == b'|' && tb.get(2).is_none_or(|c| matches!(c, b'/' | b'\\')))) {
+        return format!("{}:{}", tb[0] as char, &trimmed[2..]);
     }
     rest.to_string()
+}
+
+pub(super) fn is_file_url(s: &str) -> bool {
+    s.get(..5).is_some_and(|p| p.eq_ignore_ascii_case("file:"))
+}
+
+pub(super) fn clean_url(s: &str) -> String {
+    s.trim_matches(|c: char| c.is_control() || c.is_whitespace()).chars().filter(|c| !matches!(c, '\t' | '\n' | '\r')).collect()
+}
+
+pub(super) fn file_url_forms(s: &str) -> Vec<String> {
+    let mut srcs: Vec<String> = vec![s.to_string()];
+    let cleaned = clean_url(s);
+    if is_file_url(&cleaned) {
+        for v in [cleaned.clone(), cleaned.replace('\\', "/")] {
+            if !v[5..].starts_with(['/', '\\']) {
+                srcs.push(format!("file:/{}", &v[5..]));
+            }
+            srcs.push(v);
+        }
+    }
+    let mut out: Vec<String> = vec![];
+    for src in &srcs {
+        let mut forms = vec![strip_file_url(src)];
+        if is_file_url(src) {
+            if let Some(i) = src.find(['#', '?']) {
+                forms.push(strip_file_url(&src[..i]));
+            }
+        }
+        for f in forms {
+            if !out.contains(&f) {
+                out.push(f);
+            }
+        }
+    }
+    out
+}
+
+pub fn file_url_has_mark(raw: &str) -> bool {
+    let c = clean_url(raw);
+    is_file_url(&c) && c.contains(['#', '?'])
+}
+
+pub fn file_url_has_backslash(raw: &str) -> bool {
+    let c = clean_url(raw);
+    is_file_url(&c) && c.contains('\\')
 }
 
 pub(super) fn percent_decode(s: &str) -> String {
@@ -306,11 +370,15 @@ pub(super) fn expand(raw: &str, homes: &[PathBuf], env: &[(String, String)]) -> 
 }
 
 pub fn write_forms(raw: &str, homes: &[PathBuf], env: &[(String, String)]) -> Vec<String> {
-    let base = strip_file_url(raw);
-    let mut out = vec![base.clone()];
-    for c in expand(&base, homes, env).0 {
-        if !out.contains(&c) {
-            out.push(c);
+    let mut out: Vec<String> = vec![];
+    for base in file_url_forms(raw) {
+        if !out.contains(&base) {
+            out.push(base.clone());
+        }
+        for c in expand(&base, homes, env).0 {
+            if !out.contains(&c) {
+                out.push(c);
+            }
         }
     }
     out
