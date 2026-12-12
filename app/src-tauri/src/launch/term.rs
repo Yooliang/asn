@@ -600,6 +600,10 @@ mod directory_tests;
 #[path = "term_live_mux.rs"]
 mod live_mux;
 
+#[cfg(all(test, target_os = "linux"))]
+#[path = "term_live_svc_crash.rs"]
+mod live_svc_crash;
+
 /// #1860 F PR3：Windows 真實 mux 重啟整合測試（#[ignore]，CI 的 windows-check 明跑）
 #[cfg(all(test, windows, feature = "gui"))]
 #[path = "term_restart_real.rs"]
@@ -724,7 +728,7 @@ pub use self::watch::{start_background_partner_watch, start_screen_watch, start_
 #[cfg(test)]
 pub use self::watch::{set_background_partners_for_test};
 #[allow(unused_imports)]
-#[cfg(all(feature = "gui", not(windows)))]
+#[cfg(all(term_host, not(windows)))]
 pub(crate) use self::watch::{free_memory_bytes};
 #[allow(unused_imports)]
 #[cfg(all(feature = "gui", windows))]

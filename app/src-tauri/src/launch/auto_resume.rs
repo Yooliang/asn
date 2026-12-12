@@ -335,37 +335,37 @@ pub const WHY_RESTART: ResumeWhy = ResumeWhy { cause: "重啟", notice: false };
 
 /// 終端服務中斷之後（`mux_watch` 呼叫）：`resume` 為真就照 #788 的做法把這些夥伴接回；
 /// 為假（十分鐘內又中斷）只把名字與原因寫進結果給畫面，不接回
-#[cfg(feature = "gui")]
-pub fn after_mux_crash(work_dir: &Path, data_dir: &Path, members: &[Member], resume: bool) {
-    after_mux(work_dir, data_dir, members, resume, WHY_CRASH)
+#[cfg(term_host)]
+pub fn after_mux_crash(work_dir: &Path, data_dir: &Path, members: &[Member], resume: bool, log: &dyn Fn(&str)) {
+    after_mux(work_dir, data_dir, members, resume, WHY_CRASH, log)
 }
 
 /// 使用者重啟終端服務之後（工作管理員）：把重啟前的夥伴接回，原因寫「重啟」、不計冷卻
 #[cfg(feature = "gui")]
 pub fn after_mux_restart(work_dir: &Path, data_dir: &Path, members: &[Member]) {
-    after_mux(work_dir, data_dir, members, true, WHY_RESTART)
+    after_mux(work_dir, data_dir, members, true, WHY_RESTART, &*super::mux_watch::ui_log_fn(work_dir))
 }
 
-#[cfg(feature = "gui")]
-fn after_mux(work_dir: &Path, data_dir: &Path, members: &[Member], resume: bool, why: ResumeWhy) {
+#[cfg(term_host)]
+fn after_mux(work_dir: &Path, data_dir: &Path, members: &[Member], resume: bool, why: ResumeWhy, log: &dyn Fn(&str)) {
     let now = crate::heartbeat::now_ms();
     let known = crate::bridge::known::Known::load(&work_dir.join(crate::bridge::known::KNOWN_FILE), now);
     let entries = crash_entries(members, known_entries(&known, data_dir, &claude_projects(), now), &known.archived_ids());
     let pre_skipped = archived_skips(members, &known.archived_ids());
     let deps = RealDeps { data_dir: data_dir.to_path_buf(), work_dir: work_dir.to_path_buf(), sessions: crate::claude_dirs::session_dirs(), launched: Default::default(), cause: why.cause, native: Default::default(), pre_skipped };
-    resume_entries_why(work_dir, entries, resume, why, &deps, resume_lock);
+    resume_entries_why(work_dir, entries, resume, why, &deps, resume_lock, log);
 }
 
 /// 終端服務中斷的接回（原因與通知照舊）；本體見 [`resume_entries_why`]
-#[cfg(feature = "gui")]
-pub fn resume_entries<G>(work_dir: &Path, entries: Vec<KnownEntry>, resume: bool, deps: &dyn Deps, lock: impl FnOnce() -> G) -> Status {
-    resume_entries_why(work_dir, entries, resume, WHY_CRASH, deps, lock)
+#[cfg(term_host)]
+pub fn resume_entries<G>(work_dir: &Path, entries: Vec<KnownEntry>, resume: bool, deps: &dyn Deps, lock: impl FnOnce() -> G, log: &dyn Fn(&str)) -> Status {
+    resume_entries_why(work_dir, entries, resume, WHY_CRASH, deps, lock, log)
 }
 
 /// `after_mux_crash` 的本體（對外的動作都經 `deps`，測試用假的）：接回、寫紀錄、排「接回結果」通知（`why.notice` 為真才排）。
 /// `lock` 取同一時間只讓一條接回在跑的鎖（回的東西活著期間持鎖）
-#[cfg(feature = "gui")]
-pub fn resume_entries_why<G>(work_dir: &Path, entries: Vec<KnownEntry>, resume: bool, why: ResumeWhy, deps: &dyn Deps, lock: impl FnOnce() -> G) -> Status {
+#[cfg(term_host)]
+pub fn resume_entries_why<G>(work_dir: &Path, entries: Vec<KnownEntry>, resume: bool, why: ResumeWhy, deps: &dyn Deps, lock: impl FnOnce() -> G, log: &dyn Fn(&str)) -> Status {
     let now = deps.now();
     if !resume {
         let failed = entries.iter().map(|e| Failed { name: e.name.clone(), reason: super::mux_watch::COOLDOWN_REASON.to_string() }).collect();
@@ -378,11 +378,11 @@ pub fn resume_entries_why<G>(work_dir: &Path, entries: Vec<KnownEntry>, resume: 
         let _one = lock();
         run(entries, deps)
     };
-    let line = format!("{} info [ASN] mux-resume total={} resumed={} failed={}", crate::quota_core::iso_secs(st.at as i64), st.total, st.resumed.len(), st.failed.len());
+    log(&format!("mux-resume total={} resumed={} failed={}", st.total, st.resumed.len(), st.failed.len()));
     // 沒接回來的原因是技術細節，只進紀錄；通知與畫面只講名字
-    let mut lines = vec![line];
-    lines.extend(st.failed.iter().map(|f| format!("{} info [ASN] mux-resume 沒接回：{}（{}）", crate::quota_core::iso_secs(st.at as i64), f.name, f.reason)));
-    let _ = crate::ui_log::append(work_dir, &lines);
+    for f in &st.failed {
+        log(&format!("mux-resume 沒接回：{}（{}）", f.name, f.reason));
+    }
     // 接回做完了：斷了幾位、接回幾位、誰沒接回，排一則通知（只有「真的接回過」的那一次；十分鐘內第二次本來就只通知）
     let failed: Vec<String> = st.failed.iter().map(|f| f.name.clone()).collect();
     if why.notice {
@@ -523,7 +523,7 @@ pub fn probe_window(pid: u32) -> (bool, Vec<String>) {
     (opened, perm)
 }
 
-#[cfg(feature = "gui")]
+#[cfg(term_host)]
 struct RealDeps {
     data_dir: std::path::PathBuf,
     /// 橋工作資料夾：開機接回與開窗前的同名檢查，在名單顯示開關打開後要讀 known-partners.json 算活視窗的 ASN 用的名字（關著不讀）
@@ -584,7 +584,7 @@ pub(crate) fn release_for(e: &KnownEntry) {
     super::opening::release(&e.facts.session, super::opening::Opener::of(e.id.as_ref()));
 }
 
-#[cfg(feature = "gui")]
+#[cfg(term_host)]
 impl Deps for RealDeps {
     fn now(&self) -> u64 {
         crate::heartbeat::now_ms()
@@ -661,7 +661,7 @@ pub(crate) fn known_entries(known: &crate::bridge::known::Known, data_dir: &Path
     crate::bridge::handover_next::apply(data_dir, projects, known.entries(), now)
 }
 
-#[cfg(feature = "gui")]
+#[cfg(term_host)]
 fn claude_projects() -> crate::claude_dirs::Dirs {
     crate::claude_dirs::project_dirs()
 }
@@ -703,3 +703,5 @@ mod tests;
 mod key_tests;
 #[cfg(test)]
 mod dup_tests;
+#[cfg(test)]
+mod log_tests;

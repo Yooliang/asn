@@ -248,3 +248,40 @@ fn _2578_讀清單途中服務沒了_記住的名單不蓋成空的_中斷仍帶
     let inc = (3..=4).find_map(|n| w.tick(&snap(&rig.svc).unwrap(), n * 1_000)).expect("服務沒了要判成中斷");
     assert_eq!(inc.partners, names(&["小乙"]));
 }
+
+#[cfg(not(windows))]
+#[test]
+fn _3681_被信號中止的結束碼算當掉_使用者關閉與正常結束不算() {
+    for (code, crashed) in [(137, true), (139, true), (134, true), (143, false), (130, false), (129, false), (1, false), (0, false)] {
+        fix_nonce();
+        let (rig, _) = mux_rig();
+        open_partner(&rig);
+        *rig.runner.inner.screen.borrow_mut() = dead_screen(code);
+        snap(&rig.svc);
+        if crashed {
+            assert_eq!(rig.svc.take_crashed(), vec![(Member::from("小乙"), code)], "結束碼 {code}");
+            assert!(rig.svc.take_exited().is_empty(), "結束碼 {code}");
+        } else {
+            assert_eq!(rig.svc.take_exited(), names(&["小乙"]), "結束碼 {code}");
+            assert!(rig.svc.take_crashed().is_empty(), "結束碼 {code}");
+        }
+    }
+}
+
+#[cfg(not(windows))]
+#[test]
+fn _3681_被記憶體不足中止的夥伴_走監看一輪_要求接回並排通知() {
+    fix_nonce();
+    let (rig, _) = mux_rig();
+    stoppable(&rig);
+    open_partner(&rig);
+    let mut m = Mon::new();
+    m.round(&rig.svc);
+    *rig.runner.inner.screen.borrow_mut() = dead_screen(137);
+    *rig.runner.inner.list_json.borrow_mut() = "[]".into();
+    m.round(&rig.svc);
+    assert_eq!(*m.out.resumes.borrow(), vec![(names(&["小乙"]), true)]);
+    assert_eq!(read_notice(m.dir.path()).map(|n| (n.0, n.1)), Some((1, true)));
+    let line = m.out.records.borrow().join("\n");
+    assert!(line.contains("夥伴程式異常結束（結束碼 137（被強制結束，常見原因是記憶體不足））"), "{line}");
+}
