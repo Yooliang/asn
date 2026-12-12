@@ -354,6 +354,8 @@ fn 路徑形式變體_純字串正規化() {
     assert_eq!(win_clean(r"C:\u\...\x"), "C:/u/x");
     assert_eq!(win_clean(r"\\?\C:\u\x"), "C:/u/x");
     assert_eq!(win_clean(r"\\localhost\C$\u\x"), "C:/u/x");
+    assert_eq!(win_clean(r"\\?\UNC\srv\share\x"), "//srv/share/x");
+    assert_eq!(win_clean(r"\\?\unc\SRV\Share\x"), "//SRV/Share/x");
     assert_eq!(win_clean("rel/.ssh./a"), "rel/.ssh/a");
     assert_eq!(win_clean("/etc/ssh/x"), "/etc/ssh/x");
 }

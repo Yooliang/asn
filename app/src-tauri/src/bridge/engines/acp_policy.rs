@@ -3,7 +3,7 @@
 //!   read 讀檔搜尋思考、write 寫刪搬、execute 執行指令、network 上網（預設都是 allow）；other 分不出類別（預設 deny）。
 //!   寫入以白名單資料夾（預設只有工作者自己的工作資料夾）為界；讀取不限資料夾，只擋敏感位置（登入資料、金鑰、各工具的設定，見 acp_sensitive.rs）。
 //!   執行指令沒有路徑可查，敏感位置清單不是邊界：邊界只靠 agents.json 的明寫設定（要完全封閉就把 execute 與 network 都設 deny）。
-use super::acp_sensitive::{extract_read_paths, extract_write_paths, param_keys, path_like_key, path_unresolvable, write_forms, read_verdict, ReadCtx, ReadTool, ReadVerdict, SensitiveRoots, SENSITIVE_HOME_DIRS};
+use super::acp_sensitive::{extract_read_paths, extract_write_paths, param_keys, path_like_key, path_unresolvable, win_clean, write_forms, read_verdict, ReadCtx, ReadTool, ReadVerdict, SensitiveRoots, SENSITIVE_HOME_DIRS};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::path::{Component, Path, PathBuf};
@@ -197,24 +197,18 @@ pub fn normalize_permissions(raw: Option<&Value>, cwd: &Path) -> (Permissions, V
     (Permissions { rules, allow_dirs: dirs, write_dirs, sensitive: None }, warnings)
 }
 
-fn win_clean(s: &str) -> String {
-    let unc = ["//?/", "//./"].iter().find_map(|p| s.get(..p.len() + 4).filter(|h| h[..p.len()].eq_ignore_ascii_case(p) && h[p.len()..].eq_ignore_ascii_case("unc/")).map(|_| p.len() + 4));
-    let (lead, rest) = match unc {
-        Some(n) => ("//", &s[n..]),
-        None => ("", s.strip_prefix("//?/").or_else(|| s.strip_prefix("//./")).unwrap_or(s)),
-    };
-    let parts: Vec<&str> = rest.split('/').map(|seg| if seg == "." || seg == ".." { seg } else { seg.trim_end_matches(['.', ' ']) }).collect();
-    format!("{lead}{}", parts.join("/"))
-}
-
 fn norm_as(p: &Path, fold_case: bool, win: bool) -> String {
     let s = p.to_string_lossy().replace('\\', "/");
     let s = if win { win_clean(&s) } else { s };
     if fold_case { s.to_lowercase() } else { s }
 }
 
+fn norm_w(p: &Path, win: bool) -> String {
+    norm_as(p, win || cfg!(target_os = "macos"), win)
+}
+
 fn norm(p: &Path) -> String {
-    norm_as(p, cfg!(any(windows, target_os = "macos")), cfg!(windows))
+    norm_w(p, cfg!(windows))
 }
 
 fn within(abs: &str, dir: &str) -> bool {
@@ -301,15 +295,21 @@ pub fn inside_dirs(p: &str, dirs: &[PathBuf], base: &Path, roots: Option<&Sensit
 }
 
 fn inside_dirs_as(p: &str, dirs: &[PathBuf], base: &Path, roots: Option<&SensitiveRoots>, win: bool) -> bool {
-    forms_of(p, roots, &[]).iter().all(|f| inside_dirs_one(f, dirs, base, win))
+    inside_dirs_with(p, dirs, base, roots, win, cfg!(target_os = "macos"))
 }
 
-fn inside_dirs_one(p: &str, dirs: &[PathBuf], base: &Path, win: bool) -> bool {
-    let abs = norm(&resolve(base, p));
+fn inside_dirs_with(p: &str, dirs: &[PathBuf], base: &Path, roots: Option<&SensitiveRoots>, win: bool, mac: bool) -> bool {
+    forms_of(p, roots, &[]).iter().all(|f| inside_dirs_one(f, dirs, base, win, mac))
+}
+
+fn inside_dirs_one(p: &str, dirs: &[PathBuf], base: &Path, win: bool, mac: bool) -> bool {
+    let literal = |x: &Path| norm_as(x, win || mac, win);
+    let actual = |x: &Path| norm_as(x, win, win);
+    let abs = literal(&resolve(base, p));
     let Some(forms) = real_forms_as(base, p, win) else { return false };
     dirs.iter().any(|d| {
         let dir = d.to_string_lossy();
-        within(&abs, &norm(d)) && real_walk(base, &dir, win).is_some_and(|rd| forms.iter().all(|f| within(&norm(f), &norm(&rd))))
+        within(&abs, &literal(d)) && real_walk(base, &dir, win).is_some_and(|rd| forms.iter().all(|f| within(&actual(f), &actual(&rd))))
     })
 }
 
@@ -464,11 +464,11 @@ fn sensitive_one(p: &str, user_home: &Path, real_home: &Path, base: &Path, roots
         if roots.is_some_and(|s| s.env_write_hit(c)) {
             return true;
         }
-        let r = norm(c);
+        let r = norm_w(c, win);
         let r = r.trim_start_matches("//?/");
         SENSITIVE_HOME_DIRS.iter().any(|d| {
             [real_home, user_home].iter().any(|h| {
-                let h = norm(&h.join(d));
+                let h = norm_w(&h.join(d), win);
                 let h = h.trim_start_matches("//?/").trim_end_matches('/').to_string();
                 r == h || r.starts_with(&format!("{h}/"))
             })
@@ -750,3 +750,5 @@ impl WorkerError {
 mod tests;
 #[cfg(test)]
 mod tests_shapes;
+#[cfg(test)]
+mod tests_win;

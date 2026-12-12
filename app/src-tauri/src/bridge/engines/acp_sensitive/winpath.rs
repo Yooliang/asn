@@ -58,6 +58,9 @@ pub(super) fn win_clean_with(s: &str, hosts: &[&str]) -> String {
             break;
         }
     }
+    if t.get(..4).is_some_and(|h| h.eq_ignore_ascii_case("unc/")) {
+        t = format!("//{}", &t[4..]);
+    }
     if let Some((host, rest)) = split_unc(&t) {
         if hosts.iter().any(|h| h.eq_ignore_ascii_case(host)) {
             let (first, tail) = rest.split_once('/').unwrap_or((rest, ""));
