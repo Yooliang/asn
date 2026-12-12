@@ -143,3 +143,36 @@ for (const pg of PHONE_PAGES) for (const skin of SKINS) {
     }
   })
 }
+
+for (const pg of PAGES) for (const skin of SKINS) {
+  test(`#3446 ${pg.name}・${skin}：回覆、複製與附件動作同一個顏色，中間用同一種分隔線`, async () => {
+    const { m, done } = await mountIn(pg, skin)
+    try {
+      const cs = el => m.window.getComputedStyle(el)
+      const reply = m.findAll('.msg .reply-btn')
+      const att = m.findAll('.msg .att-acts button')
+      assert.ok(reply.length >= 2 && att.length >= 2, '找得到兩排動作')
+      const colors = [...reply, ...att].map(e => [e.textContent.trim(), cs(e).color])
+      assert.equal(new Set(colors.map(([, c]) => c)).size, 1, `兩排動作要同一個顏色：${JSON.stringify(colors)}`)
+      const row = reply[0].parentElement
+      const kids = [...row.children]
+      const between = kids.slice(kids.indexOf(reply[0]) + 1, kids.indexOf(reply[1]))
+      assert.equal(between.length, 1, '回覆和複製中間要有一條分隔線')
+      const sepReply = between[0]
+      let sepAtt = m.find('.msg .att-acts .act-sep')
+      if (!sepAtt) {
+        assert.equal(att[0].parentElement.querySelectorAll('button').length, 1, '附件有兩個以上動作時中間要有分隔線')
+        sepAtt = m.document.createElement('i')
+        sepAtt.className = 'act-sep'
+        sepAtt.textContent = '｜'
+        sepAtt.setAttribute('aria-hidden', 'true')
+        att[0].after(sepAtt)
+      }
+      assert.equal(sepReply.textContent, sepAtt.textContent, '兩排用同一個分隔符號')
+      assert.equal(sepReply.getAttribute('aria-hidden'), 'true', '分隔線不唸出來')
+      for (const k of ['color', 'fontSize', 'fontStyle']) assert.equal(cs(sepReply)[k], cs(sepAtt)[k], `兩排分隔線的 ${k} 要一樣`)
+    } finally {
+      done()
+    }
+  })
+}
