@@ -33,7 +33,6 @@
   "fpm-tip": ["ui/lib/device/fp-mark.mjs","ui/parts/style-settings.css"],
   "fps-err": ["ui/pages/panel/panel.html","ui/parts/style-settings.css"],
   "g-note": ["ui/lib/settings/guide-doc.mjs","ui/parts/style-shell.css"],
-  "gl-empty-hint": ["ui/themes/base/group.css","ui/pages/list/list.html"],
   "gs-err": ["ui/themes/base/group.css","ui/lib/rooms/group-sheet.mjs"],
   "gs-note": ["ui/themes/base/group.css","ui/lib/rooms/group-sheet.mjs"],
   "gs-warn": ["ui/themes/base/group.css","ui/lib/rooms/group-sheet.mjs"],
