@@ -11,7 +11,7 @@ import { isBadRequest } from '../notice/plain-errors.mjs'
 import { NO_RECORD_CODE, isUnknownPartner, isNoPartnerTarget, ACP_NEWCONV_LABEL, ADOPT_ACK, PI_ADOPT_ACK, LOST_TEXT, OP_LABEL,OP_POLL_MS, OP_PROGRESS_TEXT, PI_MODEL_PICK_ERR, PI_MODEL_REMOTE_NOTE, SELF_PULL_LABEL, buildOpRequest, dialogEngine, infoRows, opErrorText, opFormError, opProgressView, piModelChoices, selfPullPid } from './partner-ops.mjs'
 import { cleanPiModels } from '../launch/pi-models.mjs'
 import { runArchive } from './archive.mjs'
-import { MODEL_NOTE, clearRun, moveRun, runBanner, runFor, setRun } from '../mobile/mobile-ops.mjs'
+import { MODEL_NOTE, clearRun, moveRun, opLineNote, runBanner, runFor, setRun } from '../mobile/mobile-ops.mjs'
 import { switchModelsFor } from '../launch/model-catalog.mjs'
 import { createModelSwitcher } from '../launch/model-switch.mjs'
 import { createModelLoader } from '../launch/local-models.mjs'
@@ -96,7 +96,7 @@ const TOAST_ONLY_OPS = ['archive', 'unarchive']
 // 狀態列只有一格。手機與電腦用同一份狀態形狀、同一份文字。failAt＝結果提示掛哪個位置（電腦 list／chat，手機不給）。
 // 滑鼠停在狀態列上、手指按著時：hold(id) 暫停倒數，release(id) 從剩下的時間繼續。
 // state＝{ runs }（電腦版傳 reactive 物件）；runs 的形狀與手機相同：{ [夥伴位址]: { op, name, view, seq } }（seq＝這是第幾次送出，留記錄時用來避免重複寫）
-export function createOpRunner({ api, state, onDone = () => {}, failAt = '', failInBar = null, run = runPartnerOp, setTimer = (f, ms) => setTimeout(f, ms), clearTimer = t => clearTimeout(t), now = Date.now } = {}) {
+export function createOpRunner({ api, state, onDone = () => {}, onRecord = () => {}, failAt = '', failInBar = null, run = runPartnerOp, setTimer = (f, ms) => setTimeout(f, ms), clearTimer = t => clearTimeout(t), now = Date.now } = {}) {
   const barOk = (friend, op) => typeof failInBar === 'function' && !TOAST_ONLY_OPS.includes(op) && failInBar(friend, op) === true
   const reqs = new Map()     // 夥伴位址 → 上一次送出的內容（retry 用）
   const timers = new Map()
@@ -122,6 +122,8 @@ export function createOpRunner({ api, state, onDone = () => {}, failAt = '', fai
     put(opProgressView(null, { op }))
     const v = await run(api, friend, op, input, { onUpdate: put, cancelled: () => token.get(id) !== mine })
     if (token.get(id) !== mine || !v) return v
+    const rec = opLineNote({ op, name, seq: mine, view: v })
+    if (rec?.record === true) onRecord({ friendId: id, text: rec.text, tone: v.phase === 'failed' ? 'fail' : 'ok', key: 'op', look: 'event', ...(rec.rid ? { rid: rec.rid } : {}) })
     if (v.phase === 'failed') {
       // 對話開著、底部那一條看得到：失敗那一行留在狀態列（不排消失倒數，直到下一個結果蓋掉），不跳提示
       if (current === id && barOk(friend, op)) { state.runs = setRun(state.runs, id, { op, name, view: v, seq: mine }); return v }

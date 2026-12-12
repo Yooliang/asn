@@ -41,6 +41,7 @@ export function usePaneTerm({ props, emit, bar, say }) {
     // 電腦版由功能列回報（barNote，記著是哪位夥伴的，換對象就不認）；手機由 opNote 給
     const barNote = ref(null)
     const onOpNote = n => { barNote.value = n }
+    const onOpRecord = e => emit('bar-record', e)
     const opLine = computed(() => {
       if (props.opNote) return props.opNote
       const n = barNote.value
@@ -179,7 +180,7 @@ export function usePaneTerm({ props, emit, bar, say }) {
     const showWaiting = computed(() => showsWaiting(props.friend))
     const sideCol = computed(() => hasSideCol(props.dpMode))
     return {
-      draft, pickerOpen, nudgeCooling, plusOpen, onToolbarClick, replying, msgsEl, composeEl, onOpNote, opLine,
+      draft, pickerOpen, nudgeCooling, plusOpen, onToolbarClick, replying, msgsEl, composeEl, onOpNote, onOpRecord, opLine,
       opHold, opRelease, opPressHold, opPressRelease, isRoom, opsItems, groupItems, pickMenu, isAsn,
       termViewName, termPartnerId, termEntryView, canTermView, stuckNoteText, termViewOn, termShown, canRemote,
       remoteOn, remoteShown, remoteTyping, remoteBar, rinEl, setRemoteBar, canRemoteInput,

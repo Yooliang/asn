@@ -32,18 +32,11 @@ export function usePaneBar({ props, emit }) {
  */
 export function useBarSources({ bar, say, fid, opLine, voiceNote, voiceFail, showWaiting, visible, viewedLine }) {
   const { watch } = globalThis.Vue
-  const recordedOps = new Set()   // 已經留過記錄的「夥伴＋第幾次送出」：換到別位夥伴再換回來，同一次的結果不重寫
   watch(() => (opLine.value ? [fid(), opLine.value.phase, opLine.value.text, opLine.value.record === true, opLine.value.seq ?? 0].join('\n') : ''), () => {
     const n = opLine.value
     if (!n) { bar.withdraw('op'); return }
     const tone = n.phase === 'failed' ? 'fail' : n.phase === 'done' ? 'ok' : 'working'
-    let record = n.record
-    if (record === true && n.seq > 0) {
-      const once = fid() + '\n' + n.seq
-      if (recordedOps.has(once)) record = false
-      else recordedOps.add(once)
-    }
-    say({ key: 'op', text: n.text, tone, priority: tone === 'fail' ? BAR_PRIORITY.failure : BAR_PRIORITY.progress, seconds: 0, record, rid: n.rid, look: 'event' })
+    say({ key: 'op', text: n.text, tone, priority: tone === 'fail' ? BAR_PRIORITY.failure : BAR_PRIORITY.progress, seconds: 0, record: false })
   }, { immediate: true })
   // seen：這個窗格已經見過的語音提示。見過就不再留記錄——掛上時就已經在的、看不到時別的窗格說的、換成看得到時才輪到的，都不是在這個窗格發生的事
   let seen = voiceNote.value

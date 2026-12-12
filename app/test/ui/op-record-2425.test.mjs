@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { AsnCore } from '../../ui/lib/core/core.mjs'
+import { dismissResult } from '../../ui/lib/core/ui-kit.mjs'
+import { createOpRunner } from '../../ui/lib/partner/partner-ops-ui.mjs'
 import { createBarStatus } from '../../ui/lib/status/bar-status.mjs'
 import { OP_RECORD_ON_DONE, opLineNote, opWantsRecord } from '../../ui/lib/mobile/mobile-ops.mjs'
 import { lastIncomingAt, unreadAfter } from '../../ui/lib/chat/read-sync.mjs'
@@ -58,13 +60,73 @@ test('#2425 P9 記錄列：event 欄位只管樣式，不是 nudge，不算未�
   await core.stop(); await relay.close()
 })
 
-test('#2425 P9 接線：電腦與手機四條路都把 look 帶到核心，畫面把 event 畫成震動的樣式', () => {
-  assert.match(read('../../ui/lib/chat/chatpane/pane-bar.mjs'), /rid: n\.rid, look: 'event'/)
+test('#2425 P9 接線：記錄由操作執行器完成時寫，電腦名單右鍵、對話功能列、手機三條路都接上，畫面把 event 畫成震動的樣式', () => {
+  assert.match(read('../../ui/lib/partner/partner-ops-ui.mjs'), /onRecord\(\{ friendId: id, text: rec\.text/)
+  assert.match(read('../../ui/pages/list/buddy-menu.mjs'), /onRecord: e => \{ if \(!isRoomChat\(e\.friendId\)\) core\.addBarRecord\(e\.friendId, e\.text, e\.rid, e\.look\) \}/)
+  assert.match(read('../../ui/pages/m/use-ops-requests.mjs'), /onRecord: e => \{ if \(!isRoomChat\(e\.friendId\)\) core\.addBarRecord\(e\.friendId, e\.text, e\.rid, e\.look\) \}/)
+  assert.match(read('../../ui/lib/chat/actionbar.mjs'), /onRecord: e => emit\('op-record', e\)/)
+  assert.match(read('../../ui/lib/chat/chatpane/pane-term.mjs'), /const onOpRecord = e => emit\('bar-record', e\)/)
+  assert.match(read('../../ui/lib/chat/chatpane/pane-bar.mjs'), /seconds: 0, record: false \}\)/)
   assert.match(read('../../ui/pages/chat/chat.js'), /rid: e\?\.rid, look: e\?\.look/)
   assert.match(read('../../ui/pages/list/chat-open.mjs'), /core\.addBarRecord\(c\.id, c\.text, c\.rid, c\.look\)/)
-  assert.match(read('../../ui/pages/list/chat-open.mjs'), /core\.addBarRecord\(e\?\.friendId, e\?\.text, e\?\.rid, e\?\.look\)/)
-  assert.match(read('../../ui/pages/m/use-chats.mjs'), /core\.addBarRecord\(e\?\.friendId, e\?\.text, e\?\.rid, e\?\.look\)/)
   assert.match(read('../../ui/lib/chat/chatpane/template.mjs'), /:class="\{ nudge: m\.nudge \|\| m\.event \}"/)
+})
+
+const runnerOf = (result, got) => createOpRunner({ api: {}, state: { runs: {} }, run: async () => result, onRecord: e => got.push(e), setTimer: () => 0, clearTimer: () => {} })
+const FR = { id: 'T/小書', node: 'T', agent: '小書', nick: '小書' }
+
+test('#2425 P9 名單右鍵那種沒有窗格的執行器：做完（成功與失敗）各寫一行，進行中、詳情、移除成功不寫', async () => {
+  for (const op of ['rename', 'model', 'close', 'handover', 'resume', 'restart']) {
+    for (const phase of ['done', 'failed']) {
+      const got = []
+      await runnerOf({ phase, done: true, text: phase === 'done' ? '好了' : '沒有成功：不行' }, got).start(FR, op, {})
+      assert.equal(got.length, 1, `${op} ${phase}`)
+      assert.equal(got[0].friendId, 'T/小書')
+      assert.equal(got[0].look, 'event')
+      assert.equal(got[0].tone, phase === 'done' ? 'ok' : 'fail')
+      assert.match(got[0].text, /^小書：/)
+    }
+  }
+  dismissResult()
+  for (const [op, phase] of [['info', 'done'], ['remove', 'done'], ['resume', 'unconfirmed']]) {
+    const got = []
+    await runnerOf({ phase, done: true, text: '字' }, got).start(FR, op, {})
+    assert.equal(got.length, 0, `${op} ${phase}`)
+  }
+})
+
+test('#2425 P9 人不在那個對話也寫：記錄不靠窗格，晚點才打開對話，一行已經在記錄裡；再進再出不多寫', async () => {
+  const relay = await startFakeRelay({ node: 'T', members })
+  const core = new AsnCore({ transport: httpTransport(relay.url, NAME), store: memStore(), selfNode: 'T', windowName: NAME, pollMs: 60_000, rosterMs: 60_000 })
+  await core.start()
+  const id = fid('W', 'W-政策')
+  const r = createOpRunner({ api: {}, state: { runs: {} }, run: async () => ({ phase: 'done', done: true, text: '已喚醒' }), onRecord: e => core.addBarRecord(e.friendId, e.text, e.rid, e.look), setTimer: () => 0, clearTimer: () => {} })
+  await r.start({ id, node: 'W', agent: 'W-政策', nick: '小書' }, 'resume', {})
+  assert.equal(core.logOf(id).filter(m => m.k === 'sys').length, 1)
+  assert.equal(core.logOf(id).find(m => m.k === 'sys').event, true)
+  for (let i = 0; i < 3; i++) core.viewOf(id)
+  assert.equal(core.logOf(id).filter(m => m.k === 'sys').length, 1)
+  await core.stop(); await relay.close()
+})
+
+test('#2425 P9 後台小字先到或後到都只有一行：帶 noted 就不寫；帶 noteRid 取代那一則，後到的小字不再重複', async () => {
+  const relay = await startFakeRelay({ node: 'T', members })
+  const core = new AsnCore({ transport: httpTransport(relay.url, NAME), store: memStore(), selfNode: 'T', windowName: NAME, pollMs: 60_000, rosterMs: 60_000 })
+  await core.start()
+  const id = fid('W', 'W-政策')
+  const fr = { id, node: 'W', agent: 'W-政策', nick: '小書' }
+  const mk = result => createOpRunner({ api: {}, state: { runs: {} }, run: async () => result, onRecord: e => core.addBarRecord(e.friendId, e.text, e.rid, e.look), setTimer: () => 0, clearTimer: () => {} })
+  await mk({ phase: 'done', done: true, text: '已換班', noted: true }).start(fr, 'handover', {})
+  assert.equal(core.logOf(id).filter(m => m.k === 'sys').length, 0, '後台已寄小字，這邊不再多寫')
+  core.logOf(id).push({ k: 'sys', rid: 'N1', text: '後台那句', t: 1 })
+  await mk({ phase: 'failed', done: true, text: '沒有成功：原因', noteRid: 'N1' }).start(fr, 'restart', {})
+  const rows = core.logOf(id).filter(m => m.k === 'sys')
+  assert.equal(rows.length, 1, '先到的後台小字被同編號取代，不是再多一行')
+  assert.match(rows[0].text, /^小書：沒有成功：原因/)
+  assert.equal(rows[0].event, true)
+  await mk({ phase: 'failed', done: true, text: '沒有成功：原因', noteRid: 'N2' }).start(fr, 'restart', {})
+  assert.equal(core.logOf(id).filter(m => m.k === 'sys').length, 2)
+  await core.stop(); await relay.close()
 })
 
 test('#2425 P9 後台寄來的操作結果小字（換班、失敗）也帶 event，ask 權限框與一般小字不帶', async () => {
