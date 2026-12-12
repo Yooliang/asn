@@ -19,6 +19,8 @@ export const STOP_TIMEOUT_MS = 5_000         // 停麥克風最久等多久
 export const RECOGNIZE_TIMEOUT_MS = 75_000   // 辨識最久等多久（Rust 端 60 秒就會自己結束）
 
 const CANCELLED = Symbol('cancelled')
+const LISTENING_NOTE = '聆聽中…停頓一下就出字，按一下麥克風結束（Esc 取消）'
+export const MISSED_NOTE = '剛才那一句沒辨識出來，可以再說一次。'
 
 const joinSamples = parts => {
   const out = new Float32Array(parts.reduce((n, p) => n + p.length, 0))
@@ -67,6 +69,7 @@ export class VoiceInput {
     this.said = []
     this.failure = null
     this.split = false
+    this.warned = false
     this.#set('starting')
     this.onNote('準備麥克風…再按一下取消')
     try { await this.#race(this.mic.start({ onChunk: c => this.#chunk(c, gen) }), this.startTimeoutMs, '麥克風沒有回應，請再試一次。') }
@@ -79,7 +82,7 @@ export class VoiceInput {
     }
     if (gen !== this.gen) return false
     this.#set('recording')
-    this.onNote('聆聽中…說完再按一下麥克風（Esc 取消）')
+    this.onNote(LISTENING_NOTE)
     this.limitTimer = this.setTimer(() => { void this.finish() }, MAX_SECONDS * 1000)
     return true
   }
@@ -141,8 +144,15 @@ export class VoiceInput {
     this.pending++
     this.queue = this.queue
       .then(() => this.#hear(take, gen))
-      .catch(e => { this.log(`分句辨識失敗：${e?.message}`); this.failure = { note: e?.message || '辨識失敗', fail: true } })
+      .catch(e => { this.log(`分句辨識失敗：${e?.message}`); this.failure = { note: e?.message || '辨識失敗', fail: true }; return 'failed' })
+      .then(heard => this.#tell(heard, gen))
       .finally(() => { this.pending-- })
+  }
+
+  #tell(heard, gen) {
+    if (gen !== this.gen || this.state !== 'recording' || this.finishing) return
+    if (heard === 'failed' || heard === 'unheard') { this.warned = true; this.onNote(MISSED_NOTE, true) }
+    else if (heard === 'said' && this.warned) { this.warned = false; this.onNote(LISTENING_NOTE) }
   }
 
   async #hear(take, gen) {
@@ -157,6 +167,7 @@ export class VoiceInput {
       if (e === CANCELLED || gen !== this.gen) return 'cancelled'
       const timedOut = (e?.message || '').includes(TIMED_OUT)
       if (timedOut) { try { this.onCancelRecognize() } catch { /* 忽略 */ } }   // 前端先到期：也請後端結束辨識程式
+      this.log(`辨識失敗：${e?.message}`)
       this.failure = { note: e?.message || '辨識失敗', fail: !timedOut }   // 逾時照舊當一般提示（asn#2771 留言列著，改不改另定）
       return 'failed'
     }
@@ -164,7 +175,7 @@ export class VoiceInput {
     const text = normalize(raw)
     if (!text) {
       this.lastDropped = isHallucination(raw) ? raw : null
-      return 'quiet'
+      return 'unheard'
     }
     this.lastDropped = null
     this.said.push(text)

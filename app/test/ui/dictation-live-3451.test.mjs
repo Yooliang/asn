@@ -248,14 +248,109 @@ test('#3451 電腦：分句辨識中按 Esc，請後端結束辨識，晚到的�
   assert.deepEqual(r.texts, [])
 })
 
+const deskVoice = (mic, queue, reactive) => createVoiceUi({
+  invoke: async cmd => (cmd === 'stt_status' ? { ready: true } : cmd === 'stt_transcribe' ? queue.shift() : undefined),
+  listen: async () => {},
+  createMic: () => mic,
+  createAudio: () => ({ play: async () => {}, stop() {}, onended: null }),
+  reactive,
+})
+
+test('#3451 電腦語音功能：另一個面板按麥克風只會停止，這一輪的字全部留在按開始的那個面板', async () => {
+  const mic = fakeMic(), a = [], b = []
+  const ui = deskVoice(mic, ['第一句', '第二句'])
+  await ui.toggleMic(t => a.push(t))
+  await mic.say(sentence())
+  await mic.say(build([1.5, 0.1, true]))
+  await ui.toggleMic(t => b.push(t))
+  assert.deepEqual(a, ['第一句', '第二句'])
+  assert.deepEqual(b, [])
+})
+
+async function deskPane(mic, queue) {
+  let ui = null, P = null
+  const m = mountComponent(ChatPane, V => (P = V.reactive({ friend: friend(), log: [], noBar: true, voice: (ui = deskVoice(mic, queue, V.reactive)) })))
+  await settle(m)
+  const box = () => m.find('textarea')
+  const press = async () => { await m.trigger(m.find('.mc-mic') ?? m.find('.tool.icon.mic'), 'click'); for (let i = 0; i < 10; i++) await tick(); await settle(m) }
+  const say = async audio => { await mic.say(audio); await settle(m) }
+  return { m, P: () => P, ui: () => ui, box, press, say }
+}
+
+test('#3451 電腦畫面：換夥伴就停止聽寫，下一句不會寫進新夥伴的輸入框', async () => {
+  const p = await deskPane(fakeMic(), ['給第一位', '晚到的字'])
+  try {
+    await p.press()
+    await p.say(sentence())
+    p.P().friend = friend('M1/p2')
+    await settle(p.m)
+    const left = p.box().value
+    assert.equal(p.ui().state.mic.phase, 'idle')
+    await p.say(sentence())
+    assert.equal(p.box().value, left)
+  } finally { p.m.unmount() }
+})
+
+test('#3451 電腦：某一句沒辨識出來當場說、原文寫進記錄，下一句成功就回到聆聽中', async () => {
+  for (const first of [new Error('辨識程式沒有回應'), '']) {
+    const r = desktop([]), logs = []
+    let n = 0
+    r.input.log = t => logs.push(t)
+    r.input.transcribe = async () => {
+      if (++n > 1) return '第二句'
+      if (first instanceof Error) throw first
+      return first
+    }
+    await r.input.toggle()
+    await r.mic.say(sentence())
+    assert.equal(r.notes.at(-1), '剛才那一句沒辨識出來，可以再說一次。')
+    assert.equal(r.input.state, 'recording')
+    if (first) assert.ok(logs.some(t => t.includes('辨識程式沒有回應')))
+    await r.mic.say(sentence())
+    assert.match(r.notes.at(-1), /聆聽中/)
+    await r.input.cancel()
+  }
+})
+
+test('#3451 電腦：切句後按結束只補辨識剩下那一段，送過的聲音不再送', async () => {
+  const sizes = []
+  const r = desktop([])
+  r.input.transcribe = async wav => { sizes.push(wav.length); return `句${sizes.length}` }
+  await r.input.toggle()
+  await r.mic.say(sentence())
+  await r.mic.say(build([1.5, 0.1, true]))
+  await r.input.toggle()
+  assert.equal(sizes.length, 2)
+  assert.ok(sizes[1] < sizes[0] * 1.5, `第二段長度 ${sizes[1]}，第一段 ${sizes[0]}`)
+})
+
+test('#3451 電腦畫面：錄音中按傳送就停止聽寫，下一句不會落進空框', async () => {
+  const p = await deskPane(fakeMic(), ['我到了', '晚到的字'])
+  try {
+    await p.press()
+    await p.say(sentence())
+    assert.equal(p.box().value, '我到了')
+    await p.m.trigger(p.m.find('form.composer'), 'submit')
+    await settle(p.m)
+    assert.deepEqual(p.m.emitted('send'), [['我到了']])
+    assert.equal(p.ui().state.mic.phase, 'idle')
+    await p.say(sentence())
+    assert.equal(p.box().value, '')
+  } finally { p.m.unmount() }
+})
+
+test('#3451 電腦畫面：按開始的那個視窗關掉，錄音跟著停', async () => {
+  const p = await deskPane(fakeMic(), ['晚到的字'])
+  await p.press()
+  assert.equal(p.ui().state.mic.phase, 'recording')
+  p.m.unmount()
+  await tick()
+  assert.equal(p.ui().state.mic.phase, 'idle')
+})
+
 test('#3451 電腦語音功能：每一句都交給按下麥克風的那個面板', async () => {
-  const mic = fakeMic(), queue = ['第一句', '第二句'], got = []
-  const ui = createVoiceUi({
-    invoke: async cmd => (cmd === 'stt_status' ? { ready: true } : cmd === 'stt_transcribe' ? queue.shift() : undefined),
-    listen: async () => {},
-    createMic: () => mic,
-    createAudio: () => ({ play: async () => {}, stop() {}, onended: null }),
-  })
+  const mic = fakeMic(), got = []
+  const ui = deskVoice(mic, ['第一句', '第二句'])
   await ui.toggleMic(t => got.push(t))
   await mic.say(sentence())
   await mic.say(sentence())

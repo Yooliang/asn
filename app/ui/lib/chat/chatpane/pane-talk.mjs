@@ -30,13 +30,17 @@ export function usePaneTalk({
     }
     // 語音輸入：辨識完的字接在輸入框後面讓人確認，不自動送出
     let micWrote = false
-    function micClick() {
-      if (!props.voice) return
-      void props.voice.toggleMic(text => {
-        draft.value = appendDictation(draft.value, text)
-        micWrote = true
-      })
+    const micText = text => {
+      draft.value = appendDictation(draft.value, text)
+      micWrote = true
     }
+    function micClick() {
+      if (props.voice) void props.voice.toggleMic(micText)
+    }
+    const micStop = () => { void props.voice?.cancelMicFor?.(micText) }
+    watch(draft, (text, was) => { if (was && !text) micStop() })
+    watch(() => props.friend?.id, () => { micWrote = false; micStop() })
+    onBeforeUnmount(micStop)
     watch(() => props.voice?.state.mic.phase, p => {
       if (p !== 'idle' || !micWrote) return
       micWrote = false
@@ -121,7 +125,7 @@ export function usePaneTalk({
     const speaking = (m, i) => !!spk.value && spk.value.state.tts.key === msgKey(m, i) && spk.value.state.tts.phase !== 'idle'
     const speakTip = (m, i) => (speaking(m, i) ? '停止念出' : '念出這則訊息')
     const speak = (m, i) => spk.value && spk.value.speak(msgKey(m, i), shownBody(m).text)
-    const MIC_TIP = { starting: '準備麥克風…按一下取消', recording: '聆聽中…說完了，按一下辨識（Esc 取消）', recognizing: '辨識中…按一下取消' }
+    const MIC_TIP = { starting: '準備麥克風…按一下取消', recording: '聆聽中…停頓一下就出字，按一下結束（Esc 取消）', recognizing: '辨識中…按一下取消' }
     const micTip = computed(() => MIC_TIP[props.voice?.state.mic.phase] || '語音輸入（按一下開始說話）')
     // ---- 通話（#99）：每個面板自己一個通話；回信到達（log 變多）時交給通話念出來。換夥伴、切走分頁、關掉面板都自動掛斷 ----
     const call = props.callApi?.newCall ? props.callApi.newCall({ hints: () => buildNameHints(props.friend, props.hintNames) }) : props.voice?.newCall ? props.voice.newCall({ send: (t, o) => emit('send', t, o), hints: () => buildNameHints(props.friend, props.hintNames) }) : null
