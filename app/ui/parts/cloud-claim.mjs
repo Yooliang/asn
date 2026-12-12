@@ -1,7 +1,7 @@
 import { AsnButton, AsnNote, AsnStatus } from '../lib/core/ui-kit.mjs'
 import { AsnDialog } from '../lib/core/dialog.mjs'
 import { CLAIM_TEXT, claimTargetOf, typedOf } from '../lib/account/cloud-claim.mjs'
-import { CHANNEL_TEXT, NAME_MAX } from '../lib/account/cloud-channels.mjs'
+import { CHANNEL_TEXT, CHANNEL_NAME_MAX } from '../lib/account/cloud-channels.mjs'
 import { useStack } from './layout.mjs'
 
 export const CLOUD_CLAIM_LAYOUTS = Object.freeze(['split', 'stack'])
@@ -74,7 +74,7 @@ const AsnCloudChannelsBody = {
     const { computed } = globalThis.Vue
     const st = computed(() => props.flow.state)
     const onName = e => { props.flow.state.name = e.target.value }
-    return { st, onName, NAME_MAX, T: CHANNEL_TEXT }
+    return { st, onName, CHANNEL_NAME_MAX, T: CHANNEL_TEXT }
   },
   template: `<div class="cch-body">
     <template v-if="st.stage === 'loading' || st.stage === 'list'">
@@ -92,7 +92,7 @@ const AsnCloudChannelsBody = {
     <template v-else-if="st.stage === 'naming' || st.stage === 'inviting'">
       <label class="cch-field">
         <span class="cch-label">{{ T.nameLabel }}</span>
-        <input class="cch-input" type="text" :value="st.name" :maxlength="NAME_MAX" :disabled="st.stage === 'inviting'" @input="onName" @keydown.enter.prevent="flow.join()">
+        <input class="cch-input" type="text" :value="st.name" :maxlength="CHANNEL_NAME_MAX" :disabled="st.stage === 'inviting'" @input="onName" @keydown.enter.prevent="flow.join()">
       </label>
       <asn-note>{{ T.nameHint }}</asn-note>
       <asn-status v-if="st.stage === 'inviting'" kind="busy" :text="T.inviting"></asn-status>
@@ -111,7 +111,7 @@ const AsnCloudChannelsBody = {
       </template>
       <template v-else-if="st.stage === 'naming' || st.stage === 'inviting'">
         <asn-button :disabled="st.stage === 'inviting'" @click="flow.back()">{{ T.cancel }}</asn-button>
-        <asn-button level="primary" class="cch-confirm" :disabled="st.stage === 'inviting'" @click="flow.join()">{{ T.confirm }}</asn-button>
+        <asn-button level="primary" class="cch-join" :disabled="st.stage === 'inviting'" @click="flow.join()">{{ T.confirm }}</asn-button>
       </template>
       <template v-else>
         <asn-button @click="flow.back()">{{ T.back }}</asn-button>
@@ -140,13 +140,11 @@ export const AsnCloudClaim = {
     </div>
   </template>
   <template v-if="ps.open">
-    <asn-dialog v-if="!stack" :title="C.title" initial-focus=".cch-bring, .cch-input, .cch-copy" @close="flow.partners.hide()"><asn-cloud-channels-body :flow="flow.partners"></asn-cloud-channels-body></asn-dialog>
-    <div v-else class="m-ops" @click.self="flow.partners.hide()">
-      <section class="m-ops-panel cc-sheet" data-toast-anchor="sheet" role="dialog" aria-modal="true" :aria-label="C.title">
-        <div class="cc-grip" aria-hidden="true"></div>
-        <h2 class="m-ops-h">{{ C.title }}</h2>
-        <asn-cloud-channels-body :flow="flow.partners"></asn-cloud-channels-body>
-      </section>
-    </div>
+    <asn-dialog v-if="!stack" layout="split" :title="C.title" initial-focus=".cch-bring, .cch-input, .cch-copy" @close="flow.partners.hide()"><asn-cloud-channels-body :flow="flow.partners"></asn-cloud-channels-body></asn-dialog>
+    <asn-dialog v-else layout="stack" class="cc-sheet" :title="C.title" initial-focus=".cch-bring, .cch-input, .cch-copy" @close="flow.partners.hide()">
+      <div class="cc-grip" aria-hidden="true"></div>
+      <h2 class="m-ops-h">{{ C.title }}</h2>
+      <asn-cloud-channels-body :flow="flow.partners"></asn-cloud-channels-body>
+    </asn-dialog>
   </template>`,
 }

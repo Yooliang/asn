@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { NAME_MAX, cleanPartnerName } from '../../ui/lib/account/cloud-channels.mjs'
+import { CHANNEL_NAME_MAX, cleanPartnerName } from '../../ui/lib/account/cloud-channels.mjs'
 import { createCloudClaim } from '../../ui/lib/account/cloud-claim.mjs'
 import { AsnCloudClaim } from '../../ui/parts/cloud-claim.mjs'
 import { mountComponent } from '../helpers/render.mjs'
@@ -13,9 +13,8 @@ const settle = async m => { for (let i = 0; i < 6; i++) { await new Promise(r =>
 
 test('#3537 手機「加入夥伴」抽屜掛在頁面記錄的 sheet 上，返回鍵先收抽屜（照配對抽屜的寫法）', () => {
   const sw = read('../../ui/pages/m/use-account-switch.mjs')
-  assert.match(sw, /const openPartners = b => \{\s*if \(nav\.sheet\) return\s*claimFlow\.partners\.show\(b\)\s*go\(\{ tab: nav\.tab, sheet: 'partners' \}\)/)
-  assert.match(sw, /s !== 'partners' && claimFlow\.partners\.state\.open\) claimFlow\.partners\.hide\(\)/)
-  assert.match(sw, /!on && nav\.sheet === 'partners'\) history\.back\(\)/)
+  assert.match(sw, /const partnersBack = bindSheetBack\(\{ record: 'partners', nav, push: sheet => go\(\{ tab: nav\.tab, sheet \}\), gate: fourthNav, isOpen: \(\) => claimFlow\.partners\.state\.open, onBack: \(\) => claimFlow\.partners\.hide\(\) \}\)/)
+  assert.match(sw, /const openPartners = b => \{\s*if \(!partnersBack\.open\(\)\) return\s*claimFlow\.partners\.show\(b\)/)
   assert.match(sw, /claimFlow, openClaim, openPartners,/, '模組要交出 openPartners')
   const m = read('../../ui/pages/m/m.js')
   assert.equal((m.match(/claimFlow, openClaim, openPartners,/g) || []).length, 2, 'm.js 的取出與 setup 回傳都要有 openPartners，模板才拿得到')
@@ -24,10 +23,10 @@ test('#3537 手機「加入夥伴」抽屜掛在頁面記錄的 sheet 上，返�
   assert.doesNotMatch(html, /claimFlow\.partners\.show/, '手機不再直接開抽屜、略過返回鍵')
 })
 
-test('#3537 名字欄上限和規則同一個數字（NAME_MAX），不再各寫一份', async () => {
-  assert.equal(NAME_MAX, 40)
-  assert.equal(cleanPartnerName('字'.repeat(NAME_MAX)), '字'.repeat(NAME_MAX), '剛好上限可以')
-  assert.equal(cleanPartnerName('字'.repeat(NAME_MAX + 1)), '', '多一個字就不行')
+test('#3537 名字欄上限和規則同一個數字（CHANNEL_NAME_MAX），不再各寫一份', async () => {
+  assert.equal(CHANNEL_NAME_MAX, 40)
+  assert.equal(cleanPartnerName('字'.repeat(CHANNEL_NAME_MAX)), '字'.repeat(CHANNEL_NAME_MAX), '剛好上限可以')
+  assert.equal(cleanPartnerName('字'.repeat(CHANNEL_NAME_MAX + 1)), '', '多一個字就不行')
   const api = { channels: async () => LIST, invite: async () => ({}) }
   for (const layout of ['split', 'stack']) {
     const m = mountComponent(AsnCloudClaim, Vue => {
@@ -39,7 +38,7 @@ test('#3537 名字欄上限和規則同一個數字（NAME_MAX），不再各寫
       await settle(m)
       await m.trigger(m.document.querySelector('.cch-bring'), 'click')
       await m.nextTick()
-      assert.equal(m.document.querySelector('.cch-input').getAttribute('maxlength'), String(NAME_MAX), layout)
+      assert.equal(m.document.querySelector('.cch-input').getAttribute('maxlength'), String(CHANNEL_NAME_MAX), layout)
     } finally { m.unmount() }
   }
   assert.doesNotMatch(read('../../ui/parts/cloud-claim.mjs'), /:maxlength="\d+"/)

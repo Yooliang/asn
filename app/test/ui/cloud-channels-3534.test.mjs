@@ -128,7 +128,7 @@ test('#3534 接線：配對流程帶著加入夥伴的子流程；電腦設定�
   assert.match(read('../../ui/pages/m/m.html'), /@partners="openPartners"/)
   const parts = read('../../ui/parts/cloud-claim.mjs')
   assert.match(parts, /<template v-if="ps\.open">/)
-  assert.equal((parts.match(/data-toast-anchor="sheet"/g) || []).length, 2, '手機的加入夥伴抽屜也掛 sheet 錨點')
+  assert.match(parts, /<asn-dialog v-else layout="stack" class="cc-sheet" :title="C\.title"/, '手機的加入夥伴抽屜用共用外殼（外殼自己掛 sheet 錨點）')
   const tauri = read('../../ui/lib/core/tauri.mjs')
   assert.match(tauri, /channels: node => invoke\('cloud_channel_list', \{ node \}\)/)
   assert.match(tauri, /invite: \(node, channel, label\) => invoke\('cloud_channel_invite', \{ node, channel, label \}\)/)
@@ -158,7 +158,7 @@ test('#3534 畫面：電腦開對話框、手機開底部抽屜，列出頻道�
       await m.trigger(rows[0].querySelector('.cch-bring'), 'click')
       await m.nextTick()
       assert.equal(doc.querySelector('.cch-input').value, 'Claude')
-      await m.trigger(doc.querySelector('.cch-confirm'), 'click')
+      await m.trigger(doc.querySelector('.cch-join'), 'click')
       for (let i = 0; i < 6; i++) { await new Promise(r => setTimeout(r, 0)); await m.nextTick() }
       assert.match(doc.querySelector('.cch-paste').textContent, /--join JOIN-CODE-1/)
     } finally { m.unmount() }

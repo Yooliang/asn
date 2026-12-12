@@ -1,7 +1,7 @@
 import { cloudErrorText } from './cloud-invite.mjs'
 
 export const SKILL_URL = 'https://asnmessenger.web.app/skill/asn-cloud-agent.md'
-export const NAME_MAX = 40
+export const CHANNEL_NAME_MAX = 40
 
 export const CHANNEL_TEXT = Object.freeze({
   button: '加入夥伴',
@@ -17,7 +17,7 @@ export const CHANNEL_TEXT = Object.freeze({
   rebring: '重新產生',
   nameLabel: '夥伴名字',
   nameHint: '這個名字會出現在 ASN 的夥伴名單上，之後可以在設備頁改。',
-  nameBad: `請輸入夥伴的名字（1 到 ${NAME_MAX} 個字）`,
+  nameBad: `請輸入夥伴的名字（1 到 ${CHANNEL_NAME_MAX} 個字）`,
   confirm: '加入',
   inviting: '產生加入碼中…',
   codeLead: (name, channel) => `把下面這段貼到「${channel}」這個頻道的對話裡，它就會以「${name}」加入 ASN。`,
@@ -32,13 +32,13 @@ export const CHANNEL_TEXT = Object.freeze({
 
 export function channelPartnerName(channelName) {
   const s = String(channelName ?? '').replace(/[\u0000-\u001f\u007f-\u009f]/g, '').trim()
-  return Array.from(s).slice(0, NAME_MAX).join('').trim()
+  return Array.from(s).slice(0, CHANNEL_NAME_MAX).join('').trim()
 }
 
 export function cleanPartnerName(raw) {
   const s = String(raw ?? '').trim()
   const n = Array.from(s).length
-  if (!n || n > NAME_MAX || /[\u0000-\u001f\u007f-\u009f]/.test(s)) return ''
+  if (!n || n > CHANNEL_NAME_MAX || /[\u0000-\u001f\u007f-\u009f]/.test(s)) return ''
   return s
 }
 

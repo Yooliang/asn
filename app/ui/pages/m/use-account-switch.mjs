@@ -246,13 +246,11 @@ export function useAccountSwitch({
     }
     watch(() => nav.sheet, s => { if (s !== 'claim' && claimFlow.state.open) claimFlow.hide() })
     watch(() => claimFlow.state.open, on => { if (!on && nav.sheet === 'claim') history.back() })
+    const partnersBack = bindSheetBack({ record: 'partners', nav, push: sheet => go({ tab: nav.tab, sheet }), gate: fourthNav, isOpen: () => claimFlow.partners.state.open, onBack: () => claimFlow.partners.hide() })
     const openPartners = b => {
-      if (nav.sheet) return
+      if (!partnersBack.open()) return
       claimFlow.partners.show(b)
-      go({ tab: nav.tab, sheet: 'partners' })
     }
-    watch(() => nav.sheet, s => { if (s !== 'partners' && claimFlow.partners.state.open) claimFlow.partners.hide() })
-    watch(() => claimFlow.partners.state.open, on => { if (!on && nav.sheet === 'partners') history.back() })
     const setupNo = () => { if (setupSt.stage === 'confirm') setupReset() }
     const setupPoll = async () => {
       const node = setupSt.node
