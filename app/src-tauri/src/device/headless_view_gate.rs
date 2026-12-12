@@ -40,19 +40,27 @@ impl Refusal {
 pub struct World<'a> {
     pub windowless: bool,
     pub remote_on: bool,
+    pub legacy_ok: bool,
     pub euid: u32,
     pub owner_of: &'a dyn Fn(&std::fs::Metadata) -> u32,
 }
 
-#[cfg(unix)]
 pub fn check_in(dir: &Path, w: &World) -> Result<(), Refusal> {
-    use std::os::unix::fs::PermissionsExt;
     if !w.windowless {
         return Err(Refusal::WindowBuild);
     }
     if !w.remote_on {
         return Err(Refusal::RemoteOff);
     }
+    if w.legacy_ok {
+        return Ok(());
+    }
+    file_permission_check(dir, w)
+}
+
+#[cfg(unix)]
+fn file_permission_check(dir: &Path, w: &World) -> Result<(), Refusal> {
+    use std::os::unix::fs::PermissionsExt;
     let key = match std::fs::symlink_metadata(dir.join(crate::device_id::KEY_FILE)) {
         Ok(m) => m,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err(Refusal::KeyMissing),
@@ -82,14 +90,14 @@ pub fn check_in(dir: &Path, w: &World) -> Result<(), Refusal> {
 }
 
 #[cfg(not(unix))]
-pub fn check_in(_dir: &Path, _w: &World) -> Result<(), Refusal> {
+fn file_permission_check(_dir: &Path, _w: &World) -> Result<(), Refusal> {
     Err(Refusal::NotUnix)
 }
 
 pub fn check(dir: &Path) -> Result<(), Refusal> {
     check_in(
         dir,
-        &World { windowless: !cfg!(feature = "gui"), remote_on: crate::bridge::remote_management_on(dir), euid: crate::login_phone::binary::service_uid(), owner_of: &crate::login_phone::binary::real_owner },
+        &World { windowless: !cfg!(feature = "gui"), remote_on: crate::bridge::remote_management_on(dir), legacy_ok: crate::device_id::can_be_viewed_here(dir), euid: crate::login_phone::binary::service_uid(), owner_of: &crate::login_phone::binary::real_owner },
     )
 }
 
@@ -97,8 +105,8 @@ pub fn can_be_viewed_headless(dir: &Path) -> bool {
     check(dir).is_ok()
 }
 
-pub fn refusal_line(dir: &Path) -> Option<String> {
-    check(dir).err().map(|r| r.line())
+pub fn verdict(dir: &Path) -> Result<(), String> {
+    check(dir).map_err(|r| r.line())
 }
 
 #[cfg(test)]

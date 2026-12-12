@@ -63,7 +63,7 @@ impl view_poll::ViewPollHost for DesktopPollHost {
 #[cfg(all(desktop, feature = "gui"))]
 pub(super) fn start_view_poller(app: AppHandle, relay: Arc<Relay>, terms: Arc<launch::term::LiveTerms>, data_dir: std::path::PathBuf, me_node: String, wake: Arc<tokio::sync::Notify>) {
     let host = Arc::new(DesktopPollHost { app, relay: relay.clone(), terms, data_dir: data_dir.clone() });
-    tauri::async_runtime::spawn(view_poll::run_view_poller(host, relay, data_dir, me_node, wake, device_id::can_be_viewed_here));
+    tauri::async_runtime::spawn(view_poll::run_view_poller(host, relay, data_dir, me_node, wake, view_poll::from_bool(device_id::can_be_viewed_here)));
 }
 
 /// 本人在被看的這台按「結束」

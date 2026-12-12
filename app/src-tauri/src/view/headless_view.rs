@@ -6,7 +6,7 @@ use crate::bridge::core::BridgeLog;
 use crate::launch::term::LiveTerms;
 use crate::live_port::{LiveTPort, PortShell, Watch};
 use crate::relay::Relay;
-use crate::{bridge, device_id, input_consent, view_poll};
+use crate::{device_id, input_consent, view_poll};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -17,14 +17,14 @@ pub mod headless_view_gate;
 const KEY_RETRY: std::time::Duration = std::time::Duration::from_secs(600);
 
 /// 這台目前不能被看的那一行
-pub const NOT_VIEWABLE_LINE: &str = "view: 這台目前不能讓別台看畫面或遠端打字：設備金鑰要由系統金鑰庫保護（例如 GNOME 金鑰圈），現在只靠檔案權限。開信、開夥伴照常；裝好並解鎖金鑰庫後重新啟動 asn-bridge run";
+pub const NOT_VIEWABLE_LINE: &str = "view: 這台目前不能讓別台看畫面或遠端打字：";
 
 /// 拒絕「不是 ASN 內建終端裡的夥伴」的那一行
 pub const NO_WINDOW_LINE: &str = "只能看與打 ASN 內建終端裡的夥伴；自己在 tmux 或其他終端開的視窗看不到、也打不進，這次已拒絕";
 
 /// 現在別台能不能看這台的畫面（給「去看畫面」這類說明句用）
 pub fn screen_viewable(data_dir: &Path) -> bool {
-    device_id::can_be_viewed_here(data_dir) && bridge::remote_management_on(data_dir)
+    headless_view_gate::can_be_viewed_headless(data_dir)
 }
 
 /// 沒有紅條：誰在看、誰在打字寫進 bridge.log
@@ -60,6 +60,7 @@ pub struct HeadlessPollHost {
     pub net: Option<String>,
     /// 取設備金鑰；正式是 `device_id::live::key`（系統金鑰庫），測試換成不碰金鑰庫的
     pub key: fn(&Path) -> Result<device_id::DeviceKey, String>,
+    pub gate_note: std::sync::Mutex<Option<String>>,
 }
 
 impl view_poll::ViewPollHost for HeadlessPollHost {
@@ -79,6 +80,18 @@ impl view_poll::ViewPollHost for HeadlessPollHost {
     fn load_key(&self, dir: &Path) -> Result<device_id::DeviceKey, String> {
         (self.key)(dir)
     }
+    fn gate_result(&self, _dir: &Path, verdict: &Result<(), String>) {
+        let now = verdict.as_ref().err().cloned();
+        let mut last = self.gate_note.lock().unwrap_or_else(|e| e.into_inner());
+        if *last == now {
+            return;
+        }
+        match &now {
+            Some(why) => self.log.line(&format!("{NOT_VIEWABLE_LINE}{why}。開信、開夥伴照常；改好後不用重啟，下一輪檢查會自動放行")),
+            None => self.log.line("view: 這台現在可以讓同一個本人的別台看畫面與打字了"),
+        }
+        *last = now;
+    }
     fn can_show(&self, title: &str) -> bool {
         match self.terms.partner_term_id(title) {
             Ok(_) => true,
@@ -97,8 +110,8 @@ impl view_poll::ViewPollHost for HeadlessPollHost {
     }
 }
 
-/// 準備好設備金鑰、確認這台能被看，才開始輪詢。`can_view` 與電腦版同一個判斷（測試才換掉）
-pub async fn serve<H: view_poll::ViewPollHost>(host: Arc<H>, relay: Arc<Relay>, data_dir: PathBuf, me_node: String, wake: Arc<tokio::sync::Notify>, can_view: fn(&Path) -> bool) {
+/// 準備好設備金鑰、等到這台能被看，才開始輪詢。`can_view` 正式執行時是 `can_be_viewed_headless`（測試才換掉）
+pub async fn serve<H: view_poll::ViewPollHost>(host: Arc<H>, relay: Arc<Relay>, data_dir: PathBuf, me_node: String, wake: Arc<tokio::sync::Notify>, can_view: fn(&Path) -> Result<(), String>) {
     // 第一次啟動要先建金鑰（有系統金鑰庫就在這一步包起來），之後的「能不能被看」才判得準
     loop {
         let (h, d) = (host.clone(), data_dir.clone());
@@ -110,9 +123,13 @@ pub async fn serve<H: view_poll::ViewPollHost>(host: Arc<H>, relay: Arc<Relay>, 
             }
         }
     }
-    if !can_view(&data_dir) {
-        host.log_line(NOT_VIEWABLE_LINE);
-        return;
+    loop {
+        let verdict = can_view(&data_dir);
+        host.gate_result(&data_dir, &verdict);
+        if verdict.is_ok() {
+            break;
+        }
+        crate::view_wake::wait_next(std::time::Duration::from_secs(crate::view_wake::POLL_INTERVAL_SECS), &wake).await;
     }
     let (r, d) = (relay.clone(), data_dir.clone());
     let publish = tokio::spawn(async move { device_id::live::publish_until_ok(&r, &d).await });
