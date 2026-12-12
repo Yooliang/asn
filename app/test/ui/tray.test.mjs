@@ -70,6 +70,7 @@ test('守門：開機啟動項指向另一份還在的 ASN 時，設定頁只多
   assert.ok(between(js, 'const setAutostart', 'const runBridge').includes('autostart.note = (await autostartApi.note()'), '打勾或取消後重讀提示')
   assert.match(tray, /fn autostart_mine\(exe: &std::path::Path\) -> bool \{\s*entry_mine\(sys::entry\(\), exe, std::path::Path::exists\)\s*\}/, '是不是這份的走 entry_mine（單元測試吃假的啟動項）')
   assert.ok(tray.includes('desktop_file::entry(&config_base())') && tray.includes('desktop_file::set(&config_base(), on, exe)'), 'Linux 的啟動項讀寫都走 desktop_file（單元測試用暫存資料夾）')
+  assert.ok(tray.includes('super::config_base_from(std::env::var_os("XDG_CONFIG_HOME"), &crate::identity::home_dir())'), 'Linux 的設定資料夾只在這一行讀環境變數，選哪個資料夾走 config_base_from（單元測試帶暫存資料夾）')
   // 畫面上那句話登記在文案規則表（app/test/text-rules/rules/rust.mjs 的 tray.rs），不在這裡重複斷言
 })
 
