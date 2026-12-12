@@ -24,6 +24,8 @@ pub const NOT_BOUND_TEXT: &str = "那台還沒綁定帳號，請先在那台執�
 pub const SEND_FAILED_TEXT: &str = "無法把授權請求送到你的手機（網路或後台的問題），請稍後按重來";
 pub const GONE_TEXT: &str = "這個授權要求已經過期或被取代了，請在手機重新發起";
 pub const WRONG_HOME_TEXT: &str = "授權到了別的資料夾，那台的夥伴還是沒有授權。請到那台檢查 Claude 的設定資料夾";
+pub const SAVE_FAILED_TEXT: &str = "授權成功了，但沒能存進那台的帳號庫，之後在手機上切換帳號會受影響。請到那台檢查帳號庫資料夾的權限和剩餘空間，再按重來";
+pub const KEEP_FAILED_TEXT: &str = "那台正在用的帳號沒能先存進帳號庫，為免被新的授權蓋掉，這次先不授權。請到那台檢查帳號庫資料夾的權限和剩餘空間，再按重來";
 pub const DONE_TEXT: &str = "授權完成，那台的 Claude 可以用了";
 const CODE_AGAIN: &str = "授權碼沒有貼完整：請回授權頁把授權碼整串重新複製（中間的 # 也要），再貼一次";
 
@@ -186,11 +188,54 @@ impl LoginEngine for PhoneEngine {
             return Ok(false);
         }
         match crate::headless_acct::read_in(&self.home, self.cfg_env.clone()) {
-            Login::In(_) => Ok(true),
+            Login::In(email) => match crate::claude_accounts::save_after_phone_login(&self.home) {
+                Ok(info) if info.email.eq_ignore_ascii_case(&email) => Ok(true),
+                Ok(info) => {
+                    self.log.line(&format!("login-phone: saved account {} is not the authorized account {email}", info.email));
+                    Err(SAVE_FAILED_TEXT.to_string())
+                }
+                Err(e) => {
+                    self.log.line(&format!("login-phone: cannot save authorized account into the library: {e}"));
+                    Err(SAVE_FAILED_TEXT.to_string())
+                }
+            },
             other => {
                 self.log.line(&format!("login-phone: status says logged in but the partner home shows {}", if matches!(other, Login::NotLoggedIn) { "no account" } else { "unreadable login file" }));
                 Err(WRONG_HOME_TEXT.to_string())
             }
+        }
+    }
+}
+
+pub fn keep_current(home: &Path, cfg_env: Option<OsString>, who: &dyn Fn(&[u8]) -> crate::claude_accounts::Lookup, log: &BridgeLog) -> Result<(), String> {
+    use crate::claude_accounts::{AccErr, AutoOutcome};
+    if let Err(e) = std::fs::read_to_string(crate::claude_login::live_json_path(home, cfg_env.clone())) {
+        if !matches!(e.kind(), std::io::ErrorKind::NotFound | std::io::ErrorKind::InvalidData) {
+            log.line(&format!("login-phone: cannot open the current login info before authorization: {e}"));
+            return Err(KEEP_FAILED_TEXT.to_string());
+        }
+    }
+    match crate::headless_acct::read_in(home, cfg_env) {
+        Login::In(_) => {}
+        Login::NotLoggedIn => return Ok(()),
+        Login::Unreadable(why) => {
+            log.line(&format!("login-phone: current login unreadable before authorization, nothing to keep: {why}"));
+            return Ok(());
+        }
+    }
+    match crate::claude_accounts::keep_before_phone_login(home, who) {
+        Ok(AutoOutcome::Added(_)) => {
+            log.line("login-phone: current account was not in the library, saved before authorization");
+            Ok(())
+        }
+        Ok(_) => Ok(()),
+        Err(e @ (AccErr::NoLogin | AccErr::Corrupt(_))) => {
+            log.line(&format!("login-phone: current login cannot be saved, authorization goes on: {e}"));
+            Ok(())
+        }
+        Err(e) => {
+            log.line(&format!("login-phone: cannot save current account before authorization: {e}"));
+            Err(KEEP_FAILED_TEXT.to_string())
         }
     }
 }
