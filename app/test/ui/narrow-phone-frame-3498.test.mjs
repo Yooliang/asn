@@ -108,14 +108,44 @@ test('窄版視窗鈕與拖曳（#3498 第 2 步）：藏電腦標題列、鈕�
   assert.match(shell, /\.win:has\(> \.shell\.narrow-frame\)\{padding:0\}/)
   assert.match(shell, /\.win:has\(> \.shell\.narrow-frame\) > \.titlebar\{position:absolute;top:32px;right:6px;height:60px/)
   assert.match(shell, /> \.titlebar \.t-icon,\.win:has\(> \.shell\.narrow-frame\) > \.titlebar \.t-text\{display:none\}/)
-  assert.match(shell, /\.shell\.narrow-frame \.m-head\{padding-right:118px\}/)
+  assert.match(shell, /\.shell\.narrow-frame \.m-head,\.shell\.narrow-frame\.only-chat \.chat-area \.m-head\.m-chathead\.m-plate-head\{padding-right:118px\}/)
   assert.match(shell, /\.shell\.narrow-frame \.m-head-tx\{pointer-events:none\}/)
   assert.match(shell, /\.shell\.narrow-frame \.ad-new\{left:-14px\}/)
   assert.match(shell, /html\.frame-native \.titlebar,html\.frame-native \.rz\{display:none\}/)
-  assert.match(shell, /html\.frame-native \.shell\.narrow-frame \.m-head\{padding-right:10px\}/)
+  assert.match(shell, /html\.frame-native \.shell\.narrow-frame \.m-head,html\.frame-native \.shell\.narrow-frame\.only-chat \.chat-area \.m-head\.m-chathead\.m-plate-head\{padding-right:10px\}/)
   assert.doesNotMatch(shell, /> \.titlebar\{[^}]*display:/)
   assert.match(css('themes/shared/skin-common.css'), /:root\[data-skin="modern"\] \.win:has\(> \.shell\.narrow-frame\) > \.titlebar\{top:40px\}/)
   assert.match(css('themes/line/line.css'), /:root\[data-skin="line"\] \.win:has\(> \.shell\.narrow-frame\) > \.titlebar\{top:0\}/)
   assert.match(read('parts/phone-frame.mjs'), /<header class="m-head" :class="\{ 'm-chathead': chat \}" data-tauri-drag-region>/)
   assert.match(read('pages/list/list.html'), /<narrow-chat-head data-tauri-drag-region :view="narrow\.head"/)
+})
+
+test('窄版對話頁頭右邊留位贏過三套外觀（#3498 第 2 步）：留位規則權重高於每條設頁頭 padding 的外觀規則，探測量矩形不相交', () => {
+  const spec = sel => {
+    const s = sel.replace(/:(?:has|not|is)\(/g, '(').replace(/\[[^\]]*\]/g, '[]')
+    return [(s.match(/#[\w-]+/g) ?? []).length, (s.match(/\.[\w-]+|\[\]|:(?!:)[\w-]+/g) ?? []).length, (s.match(/(^|[\s>+~(,])[a-zA-Z][\w-]*/g) ?? []).length]
+  }
+  const heavier = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]
+  const paddingRules = text => [...text.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+    .filter(([, , body]) => /(^|;)\s*padding(-right)?\s*:/.test(body))
+    .flatMap(([, sels, body]) => sels.split(',').map(sel => ({ sel: sel.trim(), body })))
+  const shell = css('parts/style-shell.css')
+  const reserve = paddingRules(shell).filter(r => r.body.includes('padding-right:118px'))
+  const native = paddingRules(shell).filter(r => r.body.includes('padding-right:10px'))
+  assert.equal(reserve.length, 2)
+  assert.equal(native.length, 2)
+  const chatReserve = reserve.find(r => r.sel.includes('.m-plate-head'))
+  const chatNative = native.find(r => r.sel.includes('.m-plate-head'))
+  assert.ok(chatReserve && chatNative)
+  assert.ok(heavier(spec(chatNative.sel), spec(chatReserve.sel)) > 0, '原生框收回留位的規則要贏過留位規則')
+  const skins = ['themes/base/mobile.css', 'themes/shared/skin-common.css', 'themes/modern/modern.css', 'themes/line/line.css']
+  const competing = skins.flatMap(rel => paddingRules(css(rel)))
+    .filter(r => /\.m-plate-head\b/.test(r.sel) || /\.m-head(?![\w-])/.test(r.sel))
+  assert.ok(competing.length >= 4, `要量到三套外觀的頁頭 padding 規則，實際 ${competing.length} 條`)
+  for (const r of competing) assert.ok(heavier(spec(chatReserve.sel), spec(r.sel)) > 0, `留位規則要贏過 ${r.sel}（${spec(r.sel)}）`)
+  assert.match(css('themes/modern/modern.css'), /:root\[data-skin="modern"\] \.m-plate-head > \.m-head-more\{display:none\}/)
+  const probe = fs.readFileSync(new URL('../smoke/probes/narrowChatMount.mjs', import.meta.url), 'utf8')
+  assert.match(probe, /querySelectorAll\('\.titlebar \.tb'\)/)
+  assert.match(probe, /r\.left < w\.right && w\.left < r\.right && r\.top < w\.bottom && w\.top < r\.bottom/)
+  assert.match(probe, /const SKINS = \[\['aero', \{\}\], \['modern', \{ skin: 'modern' \}\], \['line', \{ skin: 'line', lineMsgs: true \}\]\]/)
 })

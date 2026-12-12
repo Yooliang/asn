@@ -30,6 +30,15 @@ export const narrowChatMountProbeSource = () => `(async () => {
   const lineLook = document.documentElement.dataset.skin === 'line';
   if (lineLook && anyShown('.list-pane .m-tabs button[data-tab]')) return { ok: false, why: 'LINE 外觀的窄版對話頁照手機要收起四個大分頁' };
   if (!lineLook && !anyShown('.list-pane .m-tabs button[data-tab]')) return { ok: false, why: '四個大分頁不見了（只有 LINE 外觀照手機收起）' };
+  const winBtns = [...document.querySelectorAll('.titlebar .tb')].filter(shown);
+  if (!winBtns.length) return { ok: false, why: '量不到視窗鈕，頁頭按鈕有沒有被疊住沒量到' };
+  for (const btn of [...document.querySelectorAll(head + 'button')].filter(shown)) {
+    const r = btn.getBoundingClientRect();
+    for (const wb of winBtns) {
+      const w = wb.getBoundingClientRect();
+      if (r.left < w.right && w.left < r.right && r.top < w.bottom && w.top < r.bottom) return { ok: false, why: '對話頁頭按鈕（' + (btn.getAttribute('aria-label') || btn.className) + '）被視窗鈕（' + (wb.getAttribute('aria-label') || wb.className) + '）疊住：頁頭鈕 @' + Math.round(r.left) + ',' + Math.round(r.top) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height) + '，視窗鈕 @' + Math.round(w.left) + ',' + Math.round(w.top) + ' ' + Math.round(w.width) + 'x' + Math.round(w.height) };
+    }
+  }
   for (const sel of ['.reply-btn', '.spk']) {
     const btn = q('.chat-stack.m-chat ' + sel);
     if (!btn) return { ok: false, why: '沒有可量字級的按鈕（' + sel + '）' };
