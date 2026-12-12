@@ -6,7 +6,7 @@ import { noticeFriend } from '../../ui/lib/notice/notice.mjs'
 import { launchDeviceRows } from '../../ui/lib/partner/partner-launch-ui.mjs'
 import { launchDevices } from '../../ui/lib/mobile/mobile-launch.mjs'
 
-const F = (node, device, status = 'online', extra = {}) => ({ id: `${node}/${extra.agent ?? 'a'}`, node, device, agent: 'a', nick: 'a', engine: 'claude', status, ...extra })
+const F = (node, device, status = 'online', extra = {}) => ({ id: 'fixed-id', node, device, agent: 'a', nick: 'a', engine: 'claude', status, ...extra })
 const ctxM = { signedIn: true, loaded: true, machines: { H: { node: 'H', online: true, launcher: { profiles: [{ id: 'claude', engine: 'claude', mode: 'background' }], cwd_allow: ['/x'] } }, W: { node: 'W', online: true, launcher: null } } }
 
 const DESKTOP = [
