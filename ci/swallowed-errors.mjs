@@ -1,10 +1,8 @@
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
-import { execFileSync } from 'node:child_process'
 import { writeFileDeep } from '../build/lib/file-out.mjs'
 import { isMainScript, repoRoot } from '../build/lib/root.mjs'
-import { isRustTestFile, maskRust, rustProd } from '../app/test/helpers/hint-registry-scan.mjs'
+import { extractBase, isRustTestFile, maskRust, rustProd } from '../app/test/helpers/hint-registry-scan.mjs'
 import { stripSlashComments } from '../app/test/helpers/name-key-strip.mjs'
 import { existsAt, showAt } from '../app/test/helpers/pr-base.mjs'
 import { compareComments, isScannedFile, kindOfFile, scannedFiles } from './comment-lines.mjs'
@@ -143,14 +141,13 @@ function countFiles(root, files) {
 export const scanSwallowed = (repoDir = repoRoot, options = {}) => countFiles(repoDir, scannedFiles(repoDir, options).filter(isScannedForSwallow))
 
 export function scanSwallowedAt(repoDir, ref) {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'swallow-base-'))
+  const { root, cleanup } = extractBase(repoDir, ref)
   try {
-    const tar = execFileSync('git', ['archive', '--format=tar', ref, '--', 'app/ui', 'app/src-tauri/src'], { cwd: repoDir, maxBuffer: 1 << 29, stdio: ['ignore', 'pipe', 'ignore'] })
-    execFileSync('tar', ['-xf', '-', '-C', tmp], { input: tar, stdio: ['pipe', 'ignore', 'ignore'] })
-    const files = fs.readdirSync(tmp, { recursive: true }).map(f => f.split(path.sep).join('/')).filter(f => isScannedFile(f) && isScannedForSwallow(f)).sort()
-    return countFiles(tmp, files)
+    const top = path.dirname(root)
+    const files = fs.readdirSync(top, { recursive: true }).map(f => f.split(path.sep).join('/')).filter(f => isScannedFile(f) && isScannedForSwallow(f)).sort()
+    return countFiles(top, files)
   } finally {
-    fs.rmSync(tmp, { recursive: true, force: true })
+    cleanup()
   }
 }
 
