@@ -1,0 +1,142 @@
+use super::*;
+
+fn raw(k: &mut Known, tag: &str, shown: &str, now: u64) -> PartnerId {
+    let id = test_id(tag);
+    k.touch(&id, shown, "claude", now);
+    id
+}
+
+fn nobody(_: &str) -> bool {
+    false
+}
+
+#[test]
+fn _2622_不合規的名字轉出來存進該位夥伴的列_重開後還是同一個() {
+    let d = tempfile::tempdir().unwrap();
+    let f = d.path().join("known.json");
+    let mut k = Known::default();
+    let a = raw(&mut k, "甲", "my partner", 1000);
+    assert_eq!(k.assign_alias(&a, &nobody).as_deref(), Some("my-partner"));
+    k.save_if_dirty(&f, 1000).unwrap();
+    let mut back = Known::load(&f, 1000);
+    assert_eq!(back.alias_of(&a).as_deref(), Some("my-partner"));
+    assert_eq!(back.assign_alias(&a, &nobody).as_deref(), Some("my-partner"));
+    back.save_if_dirty(&f, 2_000_000).unwrap();
+}
+
+#[test]
+fn _2622_同名的兩位各拿各的序號_重開後不換() {
+    let d = tempfile::tempdir().unwrap();
+    let f = d.path().join("known.json");
+    let mut k = Known::default();
+    let a = raw(&mut k, "甲", "my partner", 1000);
+    let b = raw(&mut k, "乙", "my partner", 1000);
+    let (na, nb) = (k.assign_alias(&a, &nobody).unwrap(), k.assign_alias(&b, &nobody).unwrap());
+    assert_ne!(na, nb);
+    let mut got = [na.as_str(), nb.as_str()];
+    got.sort();
+    assert_eq!(got, ["my-partner", "my-partner-2"]);
+    k.save_if_dirty(&f, 1000).unwrap();
+    let mut back = Known::load(&f, 1000);
+    assert_eq!(back.assign_alias(&a, &nobody).unwrap(), na);
+    assert_eq!(back.assign_alias(&b, &nobody).unwrap(), nb);
+}
+
+#[test]
+fn _2622_別位正在用的名字不撞_含視窗名單上的現名() {
+    let mut k = Known::default();
+    let a = raw(&mut k, "甲", "my partner", 1000);
+    raw(&mut k, "乙", "my-partner", 1000);
+    assert_eq!(k.assign_alias(&a, &nobody).as_deref(), Some("my-partner-2"), "別位的現名就是合規的 my-partner");
+    let mut k2 = Known::default();
+    let c = raw(&mut k2, "丙", "my partner", 1000);
+    assert_eq!(k2.assign_alias(&c, &|n: &str| n == "my-partner").as_deref(), Some("my-partner-2"), "名單上別的視窗正在用");
+}
+
+#[test]
+fn _2622_自己的紀錄被清掉後重新分_不會撞到別人正在用的() {
+    let mut k = Known::default();
+    let a = raw(&mut k, "甲", "my partner", 1000);
+    let b = raw(&mut k, "乙", "my partner", 1000);
+    let na = k.assign_alias(&a, &nobody).unwrap();
+    let nb = k.assign_alias(&b, &nobody).unwrap();
+    k.forget(&a);
+    raw(&mut k, "甲", "my partner", 2000);
+    let again = k.assign_alias(&a, &nobody).unwrap();
+    assert_ne!(again, nb, "清掉自己的紀錄後重新分，不能拿到別位正在用的");
+    assert_eq!(k.alias_of(&b).as_deref(), Some(nb.as_str()));
+    assert_ne!(na, nb);
+}
+
+#[test]
+fn _2622_現名改了就重轉_改成合規就不留() {
+    let mut k = Known::default();
+    let a = raw(&mut k, "甲", "my partner", 1000);
+    assert_eq!(k.assign_alias(&a, &nobody).as_deref(), Some("my-partner"));
+    raw(&mut k, "甲", "my partner", 2000);
+    assert_eq!(k.alias_of(&a).as_deref(), Some("my-partner"), "現名沒變就沿用");
+    raw(&mut k, "甲", "other one", 3000);
+    assert_eq!(k.alias_of(&a), None, "現名變了：舊的轉換結果作廢");
+    assert_eq!(k.assign_alias(&a, &nobody).as_deref(), Some("other-one"));
+    raw(&mut k, "甲", "合規-名", 4000);
+    assert_eq!(k.alias_of(&a), None);
+    assert_eq!(k.assign_alias(&a, &nobody), None, "合規的不分");
+}
+
+#[test]
+fn _2622_轉完是空的用引擎名_沒有引擎才用夥伴() {
+    let mut k = Known::default();
+    let a = test_id("甲");
+    k.touch(&a, "😀", "gemini", 1000);
+    assert_eq!(k.assign_alias(&a, &nobody).as_deref(), Some("gemini"));
+    let b = test_id("乙");
+    k.touch(&b, "😀", "", 1000);
+    assert_eq!(k.assign_alias(&b, &nobody).as_deref(), Some("夥伴"));
+}
+
+#[test]
+fn _2622_換號跟著搬_封存的不分_存檔裡不合規的轉換結果不信() {
+    let d = tempfile::tempdir().unwrap();
+    let f = d.path().join("known.json");
+    let mut k = Known::default();
+    let a = raw(&mut k, "甲", "my partner", 1000);
+    k.assign_alias(&a, &nobody);
+    let to = test_id("新");
+    k.rekey(&a, &to);
+    assert_eq!(k.alias_of(&to).as_deref(), Some("my-partner"));
+    assert_eq!(k.alias_of(&a), None);
+    let c = raw(&mut k, "丙", "x y", 1000);
+    k.set_archived([c.clone()].into_iter().collect());
+    assert_eq!(k.assign_alias(&c, &nobody), None);
+    let mut bad = Known::default();
+    let d1 = raw(&mut bad, "丁", "p q", 1000);
+    bad.assign_alias(&d1, &nobody);
+    bad.save_if_dirty(&f, 1000).unwrap();
+    let text = std::fs::read_to_string(&f).unwrap().replace("\"alias\":\"p-q\"", "\"alias\":\"p q\"");
+    std::fs::write(&f, text).unwrap();
+    assert_eq!(Known::load(&f, 1000).alias_of(&d1), None);
+}
+
+#[test]
+fn _2622_已分到的名字不因為別位離開就換() {
+    let mut k = Known::default();
+    let a = raw(&mut k, "甲", "my partner", 1000);
+    let b = raw(&mut k, "乙", "my partner", 1000);
+    let na = k.assign_alias(&a, &nobody).unwrap();
+    let nb = k.assign_alias(&b, &nobody).unwrap();
+    let (stay, leave, kept) = if nb == "my-partner-2" { (&b, &a, nb) } else { (&a, &b, na) };
+    k.forget(leave);
+    assert_eq!(kept, "my-partner-2");
+    assert_eq!(k.assign_alias(stay, &nobody).as_deref(), Some("my-partner-2"), "已經拿到的名字不能因為前面那位走了就往前換");
+}
+
+#[test]
+fn _2622_比名字只用出口的同名判斷_不自己寫等號() {
+    let src = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/bridge/known/alias.rs")).unwrap();
+    let prod = src.split("#[cfg(test)]").next().unwrap();
+    let call = ["same", "_name("].concat();
+    assert!(prod.matches(call.as_str()).count() >= 2, "撞名比對要問同名判斷出口");
+    for bad in ["r.shown ==", "== n", "== Some(n)", "r.shown !=", "!= n"] {
+        assert!(!prod.contains(bad), "別列的名字不准自己寫等號比對：{bad}");
+    }
+}

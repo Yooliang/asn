@@ -34,7 +34,7 @@ export const dalineProbeSource = ({ daline }) => `(async () => {
   const row = await wait(() => [...document.querySelectorAll('.dv-list .dv-row')].find(r => !r.querySelector('.dv-grip')));
   if (!row) return { ok: false, why: '設備列表裡找不到本機那一列' };
   ${TAP_DETAIL_JS}
-  page = await wait(() => [...document.querySelectorAll('.dv-dev')].find(vis));
+  page = await wait(() => [...document.querySelectorAll('.m-dv-node')].find(vis));
   if (!page) return { ok: false, why: '點了詳情，沒有進到詳情頁' };
   if ([...page.querySelectorAll('.dv-tabs button')].some(b => b.textContent.trim() === '帳號')) return { ok: false, why: '電腦詳情不該再有「帳號」分頁' };
   if ([...page.querySelectorAll('.asn-aline, .dv-vendors, .dv-accts')].some(vis)) return { ok: false, why: '電腦詳情不該再有帳號行或廠商卡片' };

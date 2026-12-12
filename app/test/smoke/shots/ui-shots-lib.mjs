@@ -333,6 +333,7 @@ const pixelDiffers = (p, pixelTolerance, tolerance) => {
 }
 export const rowStatus = (row, { pixelTolerance = DEFAULT_PIXEL_TOLERANCE, tolerance = null } = {}) => {
   if (row.error) return 'error'
+  if (row.newProbe) return 'probe'
   if (row.blank) return 'blank'
   const differs = row.structDiff > 0 || pixelDiffers(row.pixel, pixelTolerance, tolerance)
   if (row.intended) return differs ? 'intended' : 'unused'
@@ -351,6 +352,10 @@ export const formatReport = ({ rows, meta = {}, cjk = null, coverageMissing = []
   if (cjk && !cjk.ok && !cjk.missing) L.push(`> **🔴 警告：中文字沒有確實畫出來。** ${cjk.why}。截圖會「一致地」全是方框，比對結果不可信。`, '')
   if (broken) L.push(`> **🔴 比對工具自己壞了，下面的結果不能當成「沒有差異」：** ${broken}`, '')
   if (intended?.problems.length) L.push(`> **🔴 「故意的差異」清單有問題：** ${intended.problems.join('；')}`, '')
+  const listProbe = (list, key) => list.map(r => `${r.name}（${cell(r[key], 120)}）`).join('；')
+  const newProbed = rows.filter(r => r.newProbe), baseProbed = rows.filter(r => r.baseProbe)
+  if (newProbed.length) L.push(`> **🔴 新版探測沒走完，截到的不是要比的畫面，「故意的差異」清單蓋不過去：** ${listProbe(newProbed, 'newProbe')}`, '')
+  if (baseProbed.length) L.push(`> **🟠 基準探測沒走完，差異圖不是前後對照，請直接看新版原圖：** ${listProbe(baseProbed, 'baseProbe')}`, '')
   const allowed = rows.filter((_, i) => status[i] === 'intended')
   if (allowed.length) L.push(`> 故意的差異（已指名、放行）${allowed.length} 個：${allowed.map(r => `${r.name}（${r.intended}：${cell(intended?.names.get(r.name)?.reason ?? '', 200)}）`).join('；')}`, '')
   if (status.includes('diff')) L.push('> 故意改畫面的話：新增 `app/test/golden/shots-intended/<單號>.json`，內容 `{"reason":"為什麼改","scenarios":["情境全名"]}`；只有這張 PR 新增的檔算數。', '')
@@ -369,7 +374,7 @@ export const formatReport = ({ rows, meta = {}, cjk = null, coverageMissing = []
   rows.forEach((r, i) => {
     const s = status[i]
     const px = r.pixel ? (r.pixel.sizeMismatch ? '尺寸不同' : pct(r.pixel.ratio)) : '—'
-    const res = s === 'ok' ? (opts.tolerance && r.pixel?.diff > 0 ? `通過（容差內有 ${r.pixel.diff} 個差異像素，最大色差 ${r.pixel.maxDelta}）` : '通過') : s === 'diff' ? '**有差異**' : s === 'intended' ? '故意的差異' : s === 'unused' ? '**列了但沒有差異**' : s === 'blank' ? '**單色（空白頁？）**' : `**錯誤**：${cell(r.error, 200)}`
+    const res = s === 'ok' ? (opts.tolerance && r.pixel?.diff > 0 ? `通過（容差內有 ${r.pixel.diff} 個差異像素，最大色差 ${r.pixel.maxDelta}）` : '通過') : s === 'diff' ? '**有差異**' : s === 'intended' ? '故意的差異' : s === 'unused' ? '**列了但沒有差異**' : s === 'blank' ? '**單色（空白頁？）**' : s === 'probe' ? `**新版探測沒走完：${cell(r.newProbe, 200)}**` : `**錯誤**：${cell(r.error, 200)}`
     L.push(`| ${r.name} | ${r.page} | ${r.width} | ${r.skin} | ${r.structDiff ?? '—'} | ${px} | ${res}${r.note ? `（${cell(r.note, 160)}）` : ''} |`)
   })
   L.push('')

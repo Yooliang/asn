@@ -70,6 +70,13 @@ pub fn effective(raw: &str, last_good: Option<&str>) -> Effective {
     }
 }
 
+pub fn effective_assigned(raw: &str, last_good: Option<&str>, alias: Option<&str>) -> Effective {
+    match alias.filter(|a| is_compliant(a)) {
+        Some(a) if !is_compliant(raw) => Effective { name: a.to_string(), raw: raw.to_string(), pending: Pending::NotAsnRule, from_last_good: false },
+        _ => effective(raw, last_good),
+    }
+}
+
 /// 名單上傳前，這個視窗這一筆要不要先扣下不傳（#2544）。三個條件同時成立才扣：
 /// ①現名超過後台名字上限（`roster::ROSTER_NAME_MAX`）；②沒有合規的舊名可用（[`effective`] 判成「待改」且不是沿用舊名）；
 /// ③後台從沒認得這段對話（`backend_knew == Some(false)`）。
@@ -109,6 +116,15 @@ mod tests {
         let long = format!("my partner {}", "長".repeat(59));
         assert_eq!(effective(&long, None).name, long);
         assert_eq!(effective(&long, Some("T-甲")).name, "T-甲");
+    }
+
+    #[test]
+    fn _2622_有轉出來的名字就用它_沒有才沿用舊名() {
+        let e = effective_assigned("my partner", Some("T-甲"), Some("my-partner"));
+        assert_eq!((e.name.as_str(), e.raw.as_str(), e.pending, e.from_last_good), ("my-partner", "my partner", Pending::NotAsnRule, false));
+        assert_eq!(effective_assigned("my partner", Some("T-甲"), None).name, "T-甲");
+        assert_eq!(effective_assigned("my partner", Some("T-甲"), Some("not ok")).name, "T-甲", "轉換結果不合規就不信");
+        assert_eq!(effective_assigned("T-乙", Some("T-甲"), Some("my-partner")).name, "T-乙", "現名合規就用現名");
     }
 
     #[test]
