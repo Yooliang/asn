@@ -208,7 +208,7 @@ const aliasProblems = (partsCss, knownVars) => {
   }
   return { bad, count: srcOf.size }
 }
-const definedVars = () => new Set(['../../ui/themes/base/kit.css', '../../ui/themes/base/style.css'].flatMap(p => [...read(p).matchAll(/(--[\w-]+)\s*:/g)].map(m => m[1])))
+const definedVars = () => new Set(['../../ui/themes/base/kit.css', '../../ui/themes/base/style.css', '../../ui/themes/aero/aero.css'].flatMap(p => [...read(p).matchAll(/(--[\w-]+)\s*:/g)].map(m => m[1])))
 
 test('守門：parts.css 的 --asn-*（--asn-hit、--asn-check 以外）都是既有變數的別名；.m-body 重設的來源跟 :root 一致', () => {
   const { bad, count } = aliasProblems(CSS, definedVars())
