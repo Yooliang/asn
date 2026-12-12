@@ -239,3 +239,24 @@ async fn 授權前沒有登入_照常授權() {
     assert!(rig.last_result().0);
     assert!(!rig.log().contains("saved before authorization"));
 }
+
+fn cfg_dir_with(root: &Path, email: &str) -> std::ffi::OsString {
+    let dir = root.join("cfg-dir");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join(".claude.json"), format!(r#"{{"oauthAccount":{{"accountUuid":"u-x","emailAddress":"{email}"}}}}"#)).unwrap();
+    dir.into_os_string()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn 存進庫的帳號與登入讀到的帳號不同_授權算失敗_不報成功() {
+    let root = tempfile::tempdir().unwrap();
+    let cfg = cfg_dir_with(root.path(), "other@x.test");
+    let rig = Rig::with(|c| c.cfg_env = Some(cfg));
+    rig.pair_phone();
+    let (_, ask) = rig.request(None);
+    rig.agent.handle(ask).await;
+    assert_eq!(rig.last_result(), (false, run::SAVE_FAILED_TEXT.to_string()));
+    let log = rig.log();
+    assert!(log.contains("is not the authorized account other@x.test"), "{log}");
+    assert_log_clean(&log);
+}
