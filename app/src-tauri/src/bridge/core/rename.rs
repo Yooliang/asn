@@ -239,6 +239,11 @@ impl Core {
         }
     }
 
+    #[cfg(test)]
+    pub(in crate::bridge) fn alias_of(&self, id: &PartnerId) -> Option<String> {
+        self.known.alias_of(id)
+    }
+
     pub(in crate::bridge) fn known_entry(&self, name: &str) -> Option<super::super::known::KnownEntry> {
         self.known.entries().into_iter().find(|e| e.name == name)
     }

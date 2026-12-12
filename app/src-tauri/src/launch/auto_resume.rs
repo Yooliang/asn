@@ -709,6 +709,8 @@ mod key_tests;
 #[cfg(test)]
 mod dup_tests;
 #[cfg(test)]
+mod alias_name_tests;
+#[cfg(test)]
 mod log_tests;
 #[cfg(test)]
 mod partner_live_tests;
