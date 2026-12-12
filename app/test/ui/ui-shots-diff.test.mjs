@@ -167,7 +167,16 @@ test('情境：種子是帶 shot 的子集；矩陣涵蓋 412／360／900 與三
   assert.deepEqual(coverage(all).missing, [])
   assert.deepEqual(coverage(all.filter(s => s.page.startsWith('pages/m/m.html'))).missing, ['電腦 900'])
   assert.ok(!all.some(s => s.name in UNSTABLE_SCENARIOS), '不穩定的情境預設排除')
-  assert.ok(shotScenarios(SCENARIOS, [], { includeUnstable: true }).length > all.length)
+  const fake = 'm-msg-ref'
+  UNSTABLE_SCENARIOS[fake] = '測試暫放的排除原因'
+  try {
+    const without = shotScenarios(SCENARIOS)
+    assert.ok(!without.some(s => s.name === fake), '排除表裡的情境預設不挑')
+    assert.ok(shotScenarios(SCENARIOS, [], { includeUnstable: true }).length > without.length, '加了 includeUnstable 才挑得到')
+  } finally {
+    delete UNSTABLE_SCENARIOS[fake]
+  }
+  assert.ok(shotScenarios(SCENARIOS, [], { includeUnstable: true }).length >= all.length)
   for (const n of Object.keys(UNSTABLE_SCENARIOS)) assert.ok(SCENARIOS.some(s => s.name === n && s.shot), `${n} 要真的存在，不然排除名單是死的`)
   assert.deepEqual(shotScenarios(SCENARIOS, ['m-acct-cards']).map(s => s.name), ['m-acct-cards'])
   const few = sampleScenarios(all, 24)
