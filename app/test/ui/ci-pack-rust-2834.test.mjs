@@ -31,7 +31,7 @@ const problems = src => {
 }
 
 const read = () => fs.readFileSync(FILE, 'utf8').replace(/\r\n/g, '\n')
-const COND = "if: ${{ github.event_name != 'pull_request' || startsWith(github.head_ref, 'pack/') }}"
+const PACK_PART = "startsWith(github.head_ref, 'pack/')"
 
 test('#2834 合併包與主線都跑 Rust 單元測試和金鑰庫整合測試，單張 PR 只編譯', () => {
   assert.deepEqual(problems(read()), [])
@@ -39,10 +39,12 @@ test('#2834 合併包與主線都跑 Rust 單元測試和金鑰庫整合測試�
 
 test('#2834 守門本身會紅：退回只在主線跑、換分支名、主線不跑、每張 PR 都跑', () => {
   const src = read()
-  assert.equal(src.split(COND).length - 1, 2, '找不到兩個步驟的條件，壞例子無從替換')
-  const bad = to => problems(src.replaceAll(COND, () => to))
-  assert.deepEqual(bad("if: ${{ github.event_name != 'pull_request' }}"), RUST.map(c => `合併包沒有跑 ${c}`))
-  assert.deepEqual(bad(COND.replace('pack/', 'x/')), RUST.map(c => `合併包沒有跑 ${c}`))
-  assert.deepEqual(bad("if: ${{ startsWith(github.head_ref, 'pack/') }}"), RUST.map(c => `主線沒有跑 ${c}`))
-  assert.deepEqual(bad("if: ${{ github.event_name != '' }}"), RUST.map(c => `單張 PR 不用跑 ${c}`))
+  const conds = src.split('\n').filter(l => l.includes(PACK_PART)).map(l => l.trim())
+  assert.equal(conds.length, 2, '找不到兩個步驟的條件，壞例子無從替換')
+  assert.equal(conds[0], conds[1])
+  const bad = to => problems(src.replaceAll(conds[0], () => to))
+  assert.deepEqual(bad(conds[0].replace(` || ${PACK_PART}`, '')), RUST.map(c => `合併包沒有跑 ${c}`))
+  assert.deepEqual(bad(conds[0].replace('pack/', 'x/')), RUST.map(c => `合併包沒有跑 ${c}`))
+  assert.deepEqual(bad(`if: \${{ ${PACK_PART} }}`), RUST.map(c => `主線沒有跑 ${c}`))
+  assert.deepEqual(bad('if: ${{ true }}'), RUST.map(c => `單張 PR 不用跑 ${c}`))
 })
