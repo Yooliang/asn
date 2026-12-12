@@ -47,6 +47,21 @@ fn spawn(argv: &[String]) -> Child {
     Command::new(&argv[0]).no_window().args(&argv[1..]).env("FAKE_ENV_SECRET", "ENV-SECRET-4471").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().expect("起子程序")
 }
 
+fn wait_cmdline(pid: u32) {
+    let t0 = Instant::now();
+    let mut last = String::new();
+    loop {
+        if let Some(line) = RealOs.cmdline(pid) {
+            if line.contains(LOOP) {
+                return;
+            }
+            last = line;
+        }
+        assert!(t0.elapsed() < Duration::from_secs(5), "等了 5 秒，程序 {pid} 的啟動參數還是沒放好；最後讀到的內容：{last:?}");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
 fn fx(under_mux: bool, model: &[&str], cwd: &str) -> Fx {
     let tmp = tempfile::tempdir().unwrap();
     let bin = tmp.path().join("bin");
@@ -66,10 +81,12 @@ fn fx(under_mux: bool, model: &[&str], cwd: &str) -> Fx {
             assert!(t0.elapsed() < Duration::from_secs(5), "等不到子程序 claude");
             std::thread::sleep(Duration::from_millis(20));
         };
+        wait_cmdline(pid);
         (Some(parent), None, pid)
     } else {
         let child = spawn(&argv);
         let pid = child.id();
+        wait_cmdline(pid);
         (None, Some(child), pid)
     };
     let sessions = tmp.path().join("claude").join("sessions");
