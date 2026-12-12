@@ -42,3 +42,11 @@ test('#2105 電腦小檔 B：沒人用的 .call-hang 樣式與手機通話鈕的
   assert.match(read('themes/base/mobile.css'), /\.callview\.mobile \.call-actions \.asn-btn\{flex:1\}/)
   assert.ok(!/call-hang/.test(read('lib/call/call-view.mjs')))
 })
+
+test('#2105 電腦小檔 B：靜音鈕保留 aria-pressed；標註忙碌時傳送與取消都不能按', () => {
+  const c = read('lib/call/call-view.mjs')
+  assert.match(c, /<asn-button :aria-pressed="state\.muted" :disabled="state\.phase === 'starting'" @click="\$emit\('mute'\)">/)
+  const a = read('lib/photo/annotator.mjs')
+  assert.match(a, /<asn-button :disabled="busy" @click="cancel">取消<\/asn-button>/)
+  assert.match(a, /<asn-button level="primary" :disabled="busy" @click="finish">/)
+})
