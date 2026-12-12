@@ -318,6 +318,19 @@ test('#3412 編號選項：接回折行時換行與多餘空白收成一個空�
   assert.ok(!/\s{2}|\n/.test(findNumberedOptions(fixture('term-screens/claude-permission-write.txt'))[1].label))
 })
 
+test('#3412 編號選項：折成三列的選項全部接回，標籤、標題、無障礙文字是完整一句', () => {
+  const bash = fixture('term-screens/claude-permission-bash.txt').replace(
+    '      C:\\Users\\<user>\\AppData\\Local\\Temp\\c1trust from this project',
+    '      C:\\Users\\<user>\\AppData\\Local\\Temp\\c1trust   \n      from this    \n      project')
+  const full = 'Yes, and always allow access to C:\\Users\\<user>\\AppData\\Local\\Temp\\c1trust from this project'
+  const options = findNumberedOptions(bash)
+  assert.equal(options.length, 4)
+  assert.equal(options[1].label, full)
+  const key = numberKeys(options)[1]
+  assert.deepEqual([key.label, key.title, key.aria], ['2 ' + full, '2. ' + full, '按 2：' + full])
+  assert.equal(options[2].label, 'Yes, and switch to auto mode · auto mode handles these prompts for you')
+})
+
 test('#3412 數字鈕：標籤、標題、無障礙文字都用接回後的完整選項文字', () => {
   const key = numberKeys(findNumberedOptions(fixture('term-screens/claude-permission-bash.txt')))[1]
   const full = 'Yes, and always allow access to C:\\Users\\<user>\\AppData\\Local\\Temp\\c1trust from this project'
