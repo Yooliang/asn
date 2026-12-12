@@ -359,6 +359,7 @@ async function barPaneShown() {
   return viewedBarShown({ merged: false, chatsVisible: seen.filter(Boolean).length })
 }
 core.on('relay-bell', p => { void core.pull('bell'); core.refreshRosterSoon(); roomBells.ring(p); refreshLaunchersOnBell() })   // #2038 PR-5；Rust 端的 Realtime 門鈴：收信，也立刻重拉名單（別台設備的忙碌／閒置變了也是敲這個鈴）
+core.on('window-spool', () => void core.pull('spool'))
 window.addEventListener('focus', () => core.refreshRosterSoon())   // 回到前景立刻更新名單
 core.on('asn:open', c => void openChat(c.cid))   // 提示被點了
 await core.ready()   // 以前是逐個 await 底層監聽：事件註冊完才往下走
