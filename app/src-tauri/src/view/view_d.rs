@@ -280,8 +280,7 @@ async fn run_view<B: ViewBackend, S: ViewSink>(b: Arc<B>, sink: Arc<S>, views: A
                         let send = outbox.as_ref().map(|ob| {
                             let (otx, orx) = tokio::sync::mpsc::channel::<crate::bell::Outbound>(16);
                             inputs.add(&id, ob.clone(), otx);
-                            let (sink3, id3) = (sink.clone(), id.clone());
-                            crate::rt::spawn(crate::view_d_input::resend_loop(views.clone(), inputs.clone(), id.clone(), move || sink3.emit(crate::view_d_input::STALLED_EVENT, json!({ "id": id3 }))));
+                            crate::rt::spawn(crate::view_d_input::resend_loop(views.clone(), inputs.clone(), id.clone()));
                             orx
                         });
                         let ack_to = outbox.clone();

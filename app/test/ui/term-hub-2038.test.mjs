@@ -59,11 +59,11 @@ function mountComp(Comp, rh, api) {
 }
 
 // ---------- 事件表 ----------
-test('事件表：五種終端事件登記為已搬；remote-input-stalled 沒有接收處、沒登記', () => {
+test('事件表：五種終端事件登記為已搬；remote-input-stalled 已不送、不在表裡', () => {
   for (const k of FIVE) assert.ok(HUB_MIGRATED.includes(k), k)
   assert.ok(HUB_MIGRATED.length >= 21, '總數不寫死，之後搬更多事件不用回頭改')
   assert.ok(!HUB_MIGRATED.includes('term-view-remote-input-stalled'))
-  assert.equal(RUST_EVENTS['term-view-remote-input-stalled'].listeners, 0)
+  assert.ok(!('term-view-remote-input-stalled' in RUST_EVENTS))
 })
 
 // ---------- 註冊集合、共用底層 listener ----------

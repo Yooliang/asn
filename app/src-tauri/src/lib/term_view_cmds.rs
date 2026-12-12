@@ -63,7 +63,7 @@ pub(super) fn start_remote_view(app: AppHandle, label: String, relay: Arc<Relay>
                             let send = outbox.as_ref().map(|ob| {
                                 let (otx, orx) = tokio::sync::mpsc::channel::<bell::Outbound>(16);
                                 inputs.add(&id, ob.clone(), otx);
-                                spawn_input_resend(app.clone(), label.clone(), views.clone(), inputs.clone(), id.clone());
+                                spawn_input_resend(views.clone(), inputs.clone(), id.clone());
                                 orx
                             });
                             let ack_to = outbox.clone();
