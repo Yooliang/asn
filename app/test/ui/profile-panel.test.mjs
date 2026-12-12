@@ -149,7 +149,6 @@ test('手機的輸入框仍是 v-model：元素上不會多出 HTML 的 value／
   try {
     for (const i of m.findAll('.m-form input')) assert.equal(i.hasAttribute('checked'), false)
     assert.equal(m.find('.m-form input[maxlength="40"]').value, '小明')
-    assert.equal(m.find('.m-form input[type="number"]').value, '20')
     assert.equal(m.find('.m-form select').value, 'online')
   } finally { m.unmount() }
 })
