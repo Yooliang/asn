@@ -60,7 +60,7 @@ export function writeDismissed(dismissed, storage = undefined) {
 }
 
 const launchRow = ({ id, name }) => {
-  const title = `開新夥伴『${name}』還沒看到結果，可能已經開好了，請先看名單。`
+  const title = `開新夥伴「${name}」還沒看到結果，可能已經開好了，請先看名單。`
   return { key: `local:${LAUNCH_KIND}`, kind: LAUNCH_KIND, level: 'A', batch: id, title, lines: [], text: title, note: '', actions: [{ id: 'roster', label: LAUNCH_ACTION_TEXT.roster, disabled: false }], dismissible: true }
 }
 

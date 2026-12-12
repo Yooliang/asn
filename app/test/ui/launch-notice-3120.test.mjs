@@ -14,7 +14,7 @@ import { isNewNotice, noticeLastAt, noticeUnread, tabDot } from '../../ui/lib/mo
 import { PID, fid } from '../fake-relay.mjs'
 import { assertNoEl, mountComponent } from '../helpers/render.mjs'
 
-const TEXT = '開新夥伴『小書』還沒看到結果，可能已經開好了，請先看名單。'
+const TEXT = '開新夥伴「小書」還沒看到結果，可能已經開好了，請先看名單。'
 const friend = (node = 'H', extra = {}) => ({ id: fid(node, '小書'), node, partnerId: PID(node, '小書'), agent: '小書', nick: '小書', status: 'online', ...extra })
 const source = rel => fs.readFileSync(new URL(`../../ui/${rel}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
