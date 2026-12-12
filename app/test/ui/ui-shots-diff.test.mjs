@@ -171,7 +171,7 @@ test('情境：種子是帶 shot 的子集；矩陣涵蓋 412／360／900 與三
   UNSTABLE_SCENARIOS[fake] = '測試暫放的排除原因'
   try {
     const without = shotScenarios(SCENARIOS)
-    assert.ok(!without.some(s => s.name === fake), '排除表裡的情境預設不挑')
+    assert.ok(!without.map(({ name }) => name).includes(fake), '排除表裡的情境預設不挑')
     assert.ok(shotScenarios(SCENARIOS, [], { includeUnstable: true }).length > without.length, '加了 includeUnstable 才挑得到')
   } finally {
     delete UNSTABLE_SCENARIOS[fake]
