@@ -32,7 +32,8 @@ import {
 import { renameErrorText } from '../../lib/notice/plain-errors.mjs'
 import { FP_SHOW_POLL_MS, createFpShowFlow, newFpShowState } from '../../lib/device/fp-show.mjs'
 import { CLOUD_KEY_KEEP_MS, CLOUD_LEAVE_TEXT, createMobileCloud } from '../../lib/mobile/mobile-cloud.mjs'
-import { POLL_MS as CLOUD_POLL_MS } from '../../lib/account/cloud-invite.mjs'
+import { startCloudPoll } from '../../lib/account/cloud-invite.mjs'
+import { pageScreen } from '../../shells/page-screen.mjs'
 import { buildLogView } from '../../lib/update/changelog.mjs'
 import { openPlayStore, playUpdateView } from '../../lib/update/play-update.mjs'
 import {
@@ -256,13 +257,13 @@ export function usePeersSettings({ playNewVersion, noticeLog, fourthPage, openCh
       timer: { set: (f, ms) => setTimeout(f, ms), clear: id => clearTimeout(id) },
     })
     const cloudSt = cloud.state, cloudLayout = ATTRS_ANDROID.layout   // 「雲端代理」頁的版面（畫面在 parts/cloud-panel.mjs，行為都在 cloud）
-    let cloudTimer = null
+    let cloudStop = null
     watch(settingCat, (c, old) => {
       if (c === 'cloud') {
         void cloud.load()
-        clearInterval(cloudTimer); cloudTimer = setInterval(() => void cloud.load(), CLOUD_POLL_MS)
+        cloudStop?.(); cloudStop = startCloudPoll({ load: () => cloud.load(), screen: pageScreen })
       } else if (old === 'cloud') {
-        clearInterval(cloudTimer); cloudTimer = null
+        cloudStop?.(); cloudStop = null
         void cloud.leave().then(() => { if (cloudSt.msg) showResult('fail', cloudSt.msg) })   // 頁面已關：丟金鑰、清不掉的提示改用一句話提示
       }
     })
