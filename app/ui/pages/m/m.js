@@ -92,7 +92,7 @@ import { MY_STATUS_OPTIONS, friendStatusText } from '../../lib/partner/partner-s
 import {
   CONN_LABEL, bridge, pushSt, push, photoApi, info, screen, fatal, login, onboard, onboardApi,
   finishOnboard, loginNote, startLogin, cancelLogin, reloginBar, dismissReloginBar, dismissNotSaved,
-  goLogin, backFromLogin, nav, go, fourthNav, fourthSt, me, prefs, speakApi, readVoices, friends, conn, localNotices, dismissLocalNotice, avatars,
+  goLogin, backFromLogin, nav, go, fourthNav, fourthSt, me, prefs, speakApi, readVoices, friends, conn, localNotices, dismissLocalNotice, actLocalNotice, avatars,
   query, collapsed, banner, shake, refreshing, ownerName, core,
   lastMap, refreshLast, startCore, goTab, PtrZone, sw, usageBar, setUsageBar, opsTransport, phoneRemoteView as mobileRemoteViewApi, phoneRemoteInput as mobileRemoteInputApi
 } from './boot.mjs'
@@ -306,7 +306,7 @@ const app = createApp({
       screen, fatal, login, loginNote, PROVIDERS, canStart, startLogin, cancelLogin, reloginBar, LOGIN_NOT_SAVED_TEXT, LOGIN_NOT_SAVED_ACTION, LOGIN_NOT_SAVED_DISMISS, dismissNotSaved, dismissReloginBar, goLogin, backFromLogin,
       pf, sw, pagerStyle, pagerMoved, indicator, swipeStart, swipeMove, swipeEnd, goTab, tabs, curTab, pages, TAB_LABEL, tabLabel, fourthPage, pageSlot, fourthTitle, myName, meForChat, lastOf,
       pushView: computed(() => pushSettingView(pushSt.state, prefs.push)), notifyList, notifyLayout, setNotifyPref, lookList, lookLayout, setSkin, fixedLook, setPush: on => { prefs.push = on === true; if (on === true) push?.enable(); else void push?.disable() },
-      listTimeText, nav, me, prefs, conn, localNotices, dismissLocalNotice, query, collapsed, groups, unreadTotal, emptyText, MY_STATUS: MY_STATUS_OPTIONS, friendStatusText, headTone, CONN_LABEL, info, banner, shake, refreshing,
+      listTimeText, nav, me, prefs, conn, localNotices, dismissLocalNotice, actLocalNotice, query, collapsed, groups, unreadTotal, emptyText, MY_STATUS: MY_STATUS_OPTIONS, friendStatusText, headTone, CONN_LABEL, info, banner, shake, refreshing,
       sec, SECRET_TEXT, secCountdown, answerSecret, laterSecret, secOpenPage, loginOpenPage,
       pqBar, openAskBar, askBox, askBody, askPlate, openAskTerm, handOf,
       tq, TERMREQ_TEXT, tqCountdown, decideTermReq, laterTermReq,

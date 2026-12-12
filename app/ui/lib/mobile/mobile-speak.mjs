@@ -102,3 +102,8 @@ export function createMobileSpeaker({
     dispose() { stop(); unsub?.() },
   }
 }
+
+export function speakerFor({ isPhone, phoneRead, desktop, ...phone }) {
+  if (!isPhone) return desktop
+  return phoneRead ? createMobileSpeaker({ native: phoneRead, ...phone }) : null
+}
