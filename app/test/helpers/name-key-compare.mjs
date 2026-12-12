@@ -21,7 +21,7 @@ export function applyNotPartner(hits, entries) {
   return { rest, stale, used: entries.map((e, i) => e.count - left[i]) }
 }
 
-const approved = (rule, file, text) => Object.freeze({ rule, file, text, count: 1, reason: '#3290 手機本次畫面授權綁節點與視窗名：只在記憶體、最長 600 秒、對不上只會多驗一次本人' })
+const approved = (rule, file, text, count = 1, reason = '#3290 手機本次畫面授權綁節點與視窗名：只在記憶體、最長 600 秒、對不上只會多驗一次本人') => Object.freeze({ rule, file, text, count, reason })
 const CONSENT_RS = 'app/src-tauri/src/device/consent.rs'
 export const APPROVED_HITS = Object.freeze([
   approved('R2', CONSENT_RS, 'g.node == node && g.partner == partner'),
@@ -30,6 +30,7 @@ export const APPROVED_HITS = Object.freeze([
   approved('R5', CONSENT_RS, 'pub fn gate_start(data_dir: &Path, scope: Scope, node: &str, partner: &str,'),
   approved('R5', CONSENT_RS, 'pub fn granted(node: &str, partner: &str) -> bool'),
   approved('R5', 'app/src-tauri/src/android/android.rs', 'pub fn term_view_remote_granted('),
+  approved('R1', 'app/src-tauri/src/bridge/known/alias.rs', 'other != id && (same_name(&r.shown, n)', 2, '#2622 轉合規名字分序號時避開別位已在用的名字：拿別列的現名與轉換結果跟候選名比，只為了不分到同名，不用來認人、不當鍵；比對一律問同名判斷出口'),
 ])
 
 /** 清單格式：規則認得、檔與文字有寫、處數是正整數、理由有寫、不重複 */

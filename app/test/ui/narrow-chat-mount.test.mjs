@@ -6,11 +6,15 @@ import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 import { NARROW_CHAT_PANE_PROPS } from '../../ui/lib/roster/narrow-chat-view.mjs'
 import { USAGE_TEXT } from '../../ui/lib/usage/usage-model.mjs'
 import { NOT_PAIRED_YET_DESKTOP_TEXT, NOT_PAIRED_YET_TEXT } from '../../ui/lib/partner/partner-ops.mjs'
+import { closeChatTab, openChatTab } from '../../ui/lib/roster/ctabs.mjs'
+import { panelTabId } from '../../ui/lib/settings/panels.mjs'
+import { normalizeCatKey } from '../../ui/lib/settings/settings-cats.mjs'
 
 const probe = mountComponent({ render() { return globalThis.Vue.h('i') } })
 const hadVue = Object.getOwnPropertyDescriptor(globalThis, 'Vue')
 globalThis.Vue = probe.Vue
-const { useNarrowChat, setNarrowPhoneCss, NARROW_LIST_PANE_PROPS, NARROW_PHONE_CSS_ID } = await import('../../ui/pages/list/use-narrow-chat.mjs')
+const { useNarrowChat, setNarrowPhoneCss, NARROW_LIST_PANE_PROPS, NARROW_PHONE_CSS_ID, NARROW_PHONE_PAGE_CSS_ID } = await import('../../ui/pages/list/use-narrow-chat.mjs')
+const { useWideDevice } = await import('../../ui/pages/list/use-wide-device.mjs')
 const { reactive, ref, computed, nextTick } = probe.Vue
 after(() => {
   probe.unmount()
@@ -24,7 +28,7 @@ const pick = name => { const c = BY_CASE.get(name); assert.ok(c, `對照表少�
 const { ChatPane } = await import('../../ui/lib/chat/chatpane.mjs')
 const Pane = { inheritAttrs: false, render() { return globalThis.Vue.h(ChatPane, this.$attrs) } }
 
-function rig({ caseName = 'claude|idle|P|ok', column = 'chat', skin = 'aero', pane = {}, askLine = '', isPhone } = {}) {
+function rig({ caseName = 'claude|idle|P|ok', column = 'chat', skin = 'aero', pane = {}, askLine = '', isPhone, deviceCss } = {}) {
   const c = pick(caseName)
   const other = { id: 'P/other', nick: 'other', node: 'P', status: 'idle', partnerId: 'p_00000000000000000099' }
   const ui = reactive({ active: c.friend.id })
@@ -42,6 +46,7 @@ function rig({ caseName = 'claude|idle|P|ok', column = 'chat', skin = 'aero', pa
     ui, paneOnly, mergedTabs, skin: skinRef, askBox, paneOf: id => (id === c.friend.id ? paneState : null),
     opsCtx: computed(() => c.ctx), refreshOpsCtx: () => { calls.refresh++ }, runOp: (f, key) => calls.runOp.push([f.id, key]), openGroup: (id, key) => calls.openGroup.push([id, key]), voice,
     ...(isPhone === undefined ? {} : { isPhone }),
+    ...(deviceCss ? { deviceCss } : {}),
   })
   return { api, ui, paneOnly, mergedTabs, paneState, calls, friend: c.friend, other, voice, askBox }
 }
@@ -275,6 +280,86 @@ test('手機樣式表只在窄版對話頁啟用：進對話開、回名單關�
     assert.equal(link.media, 'not all')
   } finally { link.remove() }
   assert.equal(setNarrowPhoneCss(true), false)
+})
+
+test('寬版設備詳情（#3494 第 3 步）只開手機樣式表本體：頁面層級那一份不開，離開詳情就關', () => {
+  const base = document.createElement('link'), page = document.createElement('link')
+  base.id = NARROW_PHONE_CSS_ID; page.id = NARROW_PHONE_PAGE_CSS_ID
+  for (const l of [base, page]) { l.rel = 'stylesheet'; l.media = 'not all'; document.head.appendChild(l) }
+  try {
+    const shown = ref(false)
+    const r = rig({ column: '', deviceCss: () => shown.value })
+    assert.deepEqual([base.media, page.media], ['not all', 'not all'])
+    shown.value = true
+    assert.deepEqual([base.media, page.media], ['all', 'not all'], '寬版看設備詳情：只開本體，html、body 的背景與高度不能跟著進寬版')
+    shown.value = false
+    assert.deepEqual([base.media, page.media], ['not all', 'not all'], '離開詳情（切到聊天分頁、回設備列表）就關')
+    r.paneOnly.value = 'chat'
+    assert.deepEqual([base.media, page.media], ['all', 'all'], '窄版對話頁照舊兩份都開')
+    shown.value = true
+    r.paneOnly.value = 'list'
+    assert.deepEqual([base.media, page.media], ['all', 'not all'], '窄版回名單時兩份各依自己的條件：詳情還開著就只留本體')
+  } finally { base.remove(); page.remove() }
+})
+
+function wideRig() {
+  const ui = reactive({ tabs: [], active: '', pinnedChat: [], panel: { setting: '' } })
+  const deviceTree = ref([{ key: 'H' }, { key: 'Q' }])
+  const wide = useWideDevice({ ui, paneOnly: ref(''), view: ref('chat'), deviceTree, tabId: panelTabId('setting'), catOf: () => normalizeCatKey(ui.panel.setting) })
+  const open = key => { ui.panel.setting = key; Object.assign(ui, openChatTab(ui, panelTabId('setting'), ui.pinnedChat)) }
+  const close = () => { Object.assign(ui, closeChatTab(ui, panelTabId('setting'))) }
+  return { ui, deviceTree, wide, open, close }
+}
+
+test('寬版設備詳情：關掉設定分頁（走 closeChatTab，ui.panel.setting 不會被清）就清掉選的那台，下次開設定回到設備列表', () => {
+  const w = wideRig()
+  w.open('devices')
+  w.wide.dev.value = 'Q'
+  assert.equal(w.wide.shown.value, true)
+  w.close()
+  assert.equal(w.ui.panel.setting, 'devices', '前提：關分頁不會清類別，所以不能只監看 ui.panel.setting')
+  assert.equal(w.wide.dev.value, '')
+  assert.equal(w.wide.shown.value, false)
+  w.open('devices')
+  assert.equal(w.wide.dev.value, '', '重新開設定→設備，停在列表，不跳回上次那台')
+  assert.equal(w.wide.shown.value, false)
+})
+
+test('寬版設備詳情：在設定裡換去別的類別就清掉選的那台，換回設備是列表；切去聊天分頁不誤清', () => {
+  const w = wideRig()
+  w.open('devices')
+  w.wide.dev.value = 'Q'
+  w.ui.active = 'someone'
+  assert.equal(w.wide.dev.value, 'Q', '設定分頁還開著、只是切去聊天：選的那台保留')
+  assert.equal(w.wide.shown.value, false, '不在設定分頁上，不算在看詳情')
+  w.ui.active = panelTabId('setting')
+  assert.equal(w.wide.shown.value, true)
+  w.ui.panel.setting = 'look'
+  assert.equal(w.wide.dev.value, '')
+  w.ui.panel.setting = 'devices'
+  assert.equal(w.wide.dev.value, '')
+  assert.equal(w.wide.shown.value, false)
+})
+
+test('寬版設備詳情：正在看的那台從名單消失，選的那台與手機樣式一起收掉；別台消失不受影響', () => {
+  const base = document.createElement('link'), page = document.createElement('link')
+  base.id = NARROW_PHONE_CSS_ID; page.id = NARROW_PHONE_PAGE_CSS_ID
+  for (const l of [base, page]) { l.rel = 'stylesheet'; l.media = 'not all'; document.head.appendChild(l) }
+  try {
+    const w = wideRig()
+    rig({ column: '', deviceCss: () => w.wide.shown.value })
+    w.open('devices')
+    w.wide.dev.value = 'Q'
+    assert.equal(base.media, 'all')
+    w.deviceTree.value = [{ key: 'H' }]
+    assert.equal(w.wide.dev.value, '')
+    assert.equal(w.wide.shown.value, false)
+    assert.deepEqual([base.media, page.media], ['not all', 'not all'], '詳情退回列表時，手機樣式不能繼續開著')
+    w.wide.dev.value = 'H'
+    w.deviceTree.value = [{ key: 'H' }, { key: 'X' }]
+    assert.equal(w.wide.dev.value, 'H', '別台出現、消失都不影響正在看的這台')
+    assert.equal(base.media, 'all')
+  } finally { base.remove(); page.remove() }
 })
 
 test('接線：list.html 只在對話區一處掛手機元件（標題列＋選單＋用量抽屜），分頁列在窄版對話頁換掉，窗格參數整包一處綁', () => {
