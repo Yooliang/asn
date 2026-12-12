@@ -50,3 +50,17 @@ test('#2105 電腦小檔 A：引導卡與新手設定卡的送出鈕走共用按
   assert.ok(!/mobile \?/.test(card.split('template')[1] ?? ''), '送出鈕不該再分手機與電腦的 class')
   assert.match(read('pages/onboard/onboard.html'), /themes\/base\/kit\.css/)
 })
+
+test('#2105 電腦小檔 A：密碼詢問框只有「確定」是送出鈕，取消按 Enter 不會被觸發', async () => {
+  const html = read('pages/askpass/askpass.html')
+  const submits = [...html.matchAll(/<asn-button\b[^>]*>/g)].map(m => m[0]).filter(t => /type="submit"/.test(t))
+  assert.equal(submits.length, 1, '送出型的按鈕只能有一顆')
+  assert.match(submits[0], /level="primary"/)
+  assert.match(submits[0], /vm\.okText|:disabled="done"/)
+  const cancel = [...html.matchAll(/<asn-button\b[^>]*@click="cancel"[^>]*>/g)].map(m => m[0])
+  assert.equal(cancel.length, 1)
+  assert.ok(!/type=/.test(cancel[0]), '取消鈕不寫 type，靠共用按鈕預設是 button')
+  const { AsnButton } = await import('../../ui/lib/core/ui-kit.mjs')
+  assert.equal(AsnButton.props.type.default, 'button', '共用按鈕預設一定要是 button 型，否則取消會變送出')
+  assert.match(html, /<form\b[^>]*@submit\.prevent="ok"|@submit/, '表單送出走確定')
+})
