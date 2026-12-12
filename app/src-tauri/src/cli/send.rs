@@ -5,10 +5,10 @@
 //!   asn send --to PC1 --file 報告.pdf --file 截圖.webp --body "說明" --no-reply
 //! 寄給成員／視窗（含回信）一定要明說要不要回信；結果以 expects_reply 欄位送給後端，不往內文加任何標記。
 //! 寄件視窗名不能自填：沿父行程鏈找 ~/.claude/sessions 登記的 claude 程序（備援 CLAUDE_CODE_MESSAGING_SOCKET）。
-//! 輸出 `sent id=…`（或 `posted room=… seq=…`）；錯誤印到 stderr，結束碼：1 用法／內容、2 認不出呼叫者、3 超量、4 後端錯誤、
+//! 輸出 `sent id=…`（或 `posted room=… seq=…`）；錯誤印到 stderr，結束碼：1 用法／內容、2 認不出呼叫者、4 後端錯誤、
 //! 5 信已寄出但有附件沒附上（#1205；stderr 說明缺哪幾個，不要重寄整封信，只再寄缺的附件）。
 //! 寄成功後在 ~/.asn/machine-<節點>/ 留記號給橋：`replied/<信件id>`（直接回信）、`sent/<sha1>`（曾寄給某節點／視窗）。
-use super::caller::{backend, find_caller, identity, relay, whoami, Caller};
+use super::caller::{backend, find_caller, identity, relay, whoami};
 use super::env::Env;
 use super::upload::{attachment_text, prepare_files, upload_items, EXIT_ATTACH_MISSING, MAX_FILES};
 use super::{Fail, Io, R};
@@ -19,15 +19,6 @@ use std::path::Path;
 
 const MAX_BODY: usize = 20000;
 
-
-/// 群組發言達 AI 互相叫醒上限時要印的提示（room_post 的回應帶 wake_limited）。訊息已寫進群組，結束碼仍是 0
-pub(super) fn wake_note(r: &Value) -> Option<String> {
-    if r.get("wake_limited").and_then(Value::as_bool) != Some(true) {
-        return None;
-    }
-    let who = r.get("not_woken").and_then(Value::as_i64).map_or("人".to_string(), |n| format!(" {n} 位"));
-    Some(format!("（這次點名沒有叫醒{who}：已達 AI 互相叫醒上限，對方只留未讀。要對方馬上看到請改用私信；真人發言後會重新計算）"))
-}
 /// 內文 @ 了但對不到任何群組成員時要印的提醒（room_post 的回應帶 unmatched: [名字]）。舊後台沒有這欄就不印；結束碼仍是 0
 pub(super) fn unmatched_note(r: &Value) -> Option<String> {
     let names: Vec<&str> = r
@@ -127,11 +118,6 @@ fn valid_id(s: &str) -> bool {
     crate::identity::valid_id(s)
 }
 
-/// 每位夥伴每小時上限（計數與鎖見 send_rate.rs；鍵是夥伴代號，同名的兩個視窗各算各的）；回「寄完還剩幾封」
-fn take_rate(relay_home: &Path, me: &Caller, limit: usize, now: u64) -> R<usize> {
-    super::send_rate::take(relay_home, &me.rate_key(), limit, now).map_err(|wait| Fail::new(3, format!("被擋：視窗「{}」每小時最多寄 {limit} 封，{wait} 分鐘後再試", me.name)))
-}
-
 /// 視窗直接回信（--reply-to）後在本機留記號：機器橋看到就不再寄「10 分鐘內沒有收到回覆」
 pub fn mark_replied(work_dir: &Path, mail_id: &str, now: u64) {
     let d = work_dir.join("replied");
@@ -210,13 +196,12 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
         }
     }
     let id = identity(env, true)?;
-    let me = find_caller(env, "寄信")?; // 先認人，再計次、再寄
+    let me = find_caller(env, "寄信")?; // 先認人，再寄
     // 同節點可以寄（例如寄給本機的 ASN）：信經後端回到本機橋，照一般信轉交。只擋「寄給自己這個視窗」
     if to_node == id.node && !to_agent.is_empty() && me.is_me(&to_agent) {
         return Err(Fail::new(1, format!("收件人就是你自己（{}/{}）；不能寄給自己", id.node, me.name)));
     }
     let now = crate::heartbeat::now_ms();
-    let left = take_rate(&env.relay_home, &me, env.send_per_hour, now)?;
     let rl = relay(&id, &me.name);
     // 附件先傳完並確認；任何一個失敗就丟錯，下面不會寄信
     let attachment_ids = if items.is_empty() { None } else { Some(upload_items(&rl, &items).await?) };
@@ -229,9 +214,6 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
         let r = rl.api("room_post", Some(b)).await.map_err(backend)?;
         let seq = r.get("seq").and_then(Value::as_i64).map(|s| format!(" seq={s}")).unwrap_or_default();
         io.outln(&format!("posted room={room}{seq} from={}/{}", id.node, me.name));
-        if let Some(n) = wake_note(&r) {
-            io.outln(&n);
-        }
         if let Some(n) = unmatched_note(&r) {
             io.outln(&n);
         }
@@ -282,9 +264,6 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     }
     if !note.is_empty() {
         io.errln(&note);
-    }
-    if let Some(w) = super::send_rate::warn_text(&crate::partner::id::DisplayName::new(&me.name), left, env.send_per_hour) {
-        io.errln(&w);
     }
     if let Some(m) = lack {
         io.errln(&m);
