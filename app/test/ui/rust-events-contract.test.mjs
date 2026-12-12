@@ -34,7 +34,6 @@ const rustNames = emittedNames(walk(SRC))
 // 表裡 origin:'js' 的是視窗之間的 JS 事件（#2038 PR-7），不是 Rust 送的，不拿去跟 Rust 原始碼比對
 const tableNames = new Set(rustEventNames())
 // Rust 送了前端還沒人接的（不刪 Rust，本版不改 Rust；之後另開單決定刪或接上）
-// relay-report-bell：tauri.mjs 的 onReport 仍直接 listen，#2340 處理中（PR-5 只登記、不搬接收處）
 const NO_LISTENER_OK = new Set()
 
 test('Rust 送的每個事件都在事件表裡（新增事件要先登記）', () => {
@@ -48,8 +47,8 @@ test('事件表的每一種 Rust 都真的會送（表不放死事件）', () =>
 })
 
 test('掃描有抓到東西：事件數對得上表（掃描規則壞掉不會假綠）', () => {
-  assert.equal(rustNames.size, 24)
-  assert.equal(tableNames.size, 24)
+  assert.equal(rustNames.size, 23)
+  assert.equal(tableNames.size, 23)
   for (const must of ['agent-setup', 'asn:frame', 'auth-signed-out', 'attach-cache-cleared', 'term-view-remote-end']) assert.ok(rustNames.has(must), `常數／間接送出的事件也要抓到：${must}`)
 })
 

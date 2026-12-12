@@ -209,7 +209,6 @@
 .call-cap{margin:2px 0}
 .call-note{margin:4px 0;color:#b3261e}
 .call-actions{display:flex;gap:12px}
-.call-hang{background:linear-gradient(#f08a84,#d9302b);color:#fff;border-color:#a8201c}
 @keyframes call-pulse{50%{transform:scale(1.04)}}
 @media (prefers-reduced-motion:reduce){.call-who .dp.speaking{animation:none}}
 
