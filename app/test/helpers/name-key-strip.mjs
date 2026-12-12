@@ -37,26 +37,28 @@ const regexEnd = (text, i) => {
   return -1
 }
 
-/** JS／TS／Kotlin 去註解。regex=false 時不認正規式字面（Kotlin） */
-export function stripSlashComments(text, { regex = true } = {}) {
+/** JS／TS／Kotlin 去註解。regex=false 時不認正規式字面（Kotlin）；htmlInStrings=true 時，字串（引號或樣板字串）同一段裡自己收尾的 <!-- --> 也換成空白，跨字串或跨到程式本身的 <!-- 不動 */
+export function stripSlashComments(text, { regex = true, htmlInStrings = false } = {}) {
   let out = ''
   let i = 0
   let last = ''
   let word = ''
   const templates = []   // 每一層 ${ } 裡還沒收的大括號數
-  const keep = (end, mark) => { out += text.slice(i, end); i = end; last = mark; word = '' }
+  const keep = (end, mark, chunk = text.slice(i, end)) => { out += chunk; i = end; last = mark; word = '' }
   const drop = end => { out += blank(text.slice(i, end)); i = end }
+  const htmlOf = end => (htmlInStrings ? stripXmlComments(text.slice(i, end)) : undefined)
+  const quoted = () => { const end = quotedEnd(text, i); keep(end, ')', htmlOf(end)) }
   const template = () => {
     const p = templatePart(text, i + 1)
     if (p.open) templates.push(0)
-    keep(p.end, p.open ? '{' : ')')
+    keep(p.end, p.open ? '{' : ')', htmlOf(p.end))
   }
   while (i < text.length) {
     const c = text[i]
     const n = text[i + 1]
     if (c === '/' && n === '/') { const j = text.indexOf('\n', i); drop(j < 0 ? text.length : j) }
     else if (c === '/' && n === '*') { const j = text.indexOf('*/', i + 2); drop(j < 0 ? text.length : j + 2) }
-    else if (c === '"' || c === "'") keep(quotedEnd(text, i), ')')
+    else if (c === '"' || c === "'") quoted()
     else if (c === '`') template()
     else if (c === '}' && templates.length && templates.at(-1) === 0) { templates.pop(); template() }
     else if (c === '/' && regex && (REGEX_AFTER_CHAR.has(last) || REGEX_AFTER_WORD.has(word))) {
