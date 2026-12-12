@@ -195,7 +195,26 @@ Deno.test("relay/index.ts：帳號動作排在金鑰驗證之後，行動者是 
 });
 
 Deno.test("動作清單與分派一致", () => {
-  assertEquals([...ACCT_ACTIONS].sort(), ["acct_list", "acct_login_alert", "acct_report", "acct_roster", "acct_switch", "acct_switch_pending", "acct_switch_result", "acct_switch_status"]);
+  assertEquals([...ACCT_ACTIONS].sort(), ["acct_list", "acct_login_alert", "acct_report", "acct_roster", "acct_switch", "acct_switch_cancel", "acct_switch_pending", "acct_switch_result", "acct_switch_status"]);
+});
+
+Deno.test("acct_switch_cancel：只帶指令編號、行動者取自金鑰；那台已收到回 409 taken、結束的回 409 done、別人的回 404；格式不對不打資料庫", async () => {
+  const ok = fakeDeps(() => ({ ok: true }));
+  const r = await handleAcctAction(ok.deps, { id: "P" }, "acct_switch_cancel", { id: ID, actor: "H", node: "W" });
+  assertEquals(r, { status: 200, body: { ok: true } });
+  assertEquals(ok.calls, [{ fn: "asn_relay_acct_switch_cancel", args: { p_actor: "P", p_id: ID } }]);
+  for (const [code, status] of [["taken", 409], ["done", 409], ["not_found", 404]] as const) {
+    const d = fakeDeps(() => ({ error: code }));
+    const res = await handleAcctAction(d.deps, { id: "P" }, "acct_switch_cancel", { id: ID });
+    assertEquals(res.status, status, code);
+    assertEquals(res.body.error, code);
+    assert(typeof res.body.detail === "string" && res.body.detail !== "操作失敗", code);
+  }
+  const bad = fakeDeps(() => ({ ok: true }));
+  for (const p of [{}, { id: "x" }, { id: 7 }, { ids: [ID] }, null]) {
+    assertEquals((await handleAcctAction(bad.deps, { id: "P" }, "acct_switch_cancel", p)).status, 400);
+  }
+  assertEquals(bad.calls, []);
 });
 
 Deno.test("上次確認可用（#1512 C2）：只收 claude、UTC 到秒的 ISO、合理範圍；不合格只丟這一欄，不退回整份", () => {
