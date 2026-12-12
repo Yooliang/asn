@@ -307,12 +307,12 @@ mod tests {
     fn _3477_status_列出已配對的手機_名字指紋配對時間_只被看過的不列() {
         let d = tempfile::tempdir().unwrap();
         assert!(execute(d.path(), RemoteCmd::Status).unwrap().ends_with(NO_PHONES));
-        device_id::live::pair_phone(d.path(), "P1", "小良的手機", "pkA", 1_765_526_400_000).unwrap();
+        device_id::live::pair_phone(d.path(), "P1", "甲的手機", "pkA", 1_765_526_400_000).unwrap();
         device_id::live::see(d.path(), "P2", "只看過", "pkB", 1_765_526_400_000).unwrap();
         let t = execute(d.path(), RemoteCmd::Status).unwrap();
         assert!(t.contains("遠端管理：關"), "{t}");
         assert!(t.contains("已配對的手機（1 支；要忘記一支：asn-bridge remote forget-phone"), "{t}");
-        assert!(t.contains(&format!("小良的手機　指紋 {}　配對時間 2025-12-12T08:00:00Z", device_id::fp_grouped("pkA"))), "{t}");
+        assert!(t.contains(&format!("甲的手機　指紋 {}　配對時間 2025-12-12T08:00:00Z", device_id::fp_grouped("pkA"))), "{t}");
         assert!(!t.contains("只看過"), "{t}");
     }
 
