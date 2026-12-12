@@ -60,14 +60,29 @@ export async function attachToRelease({ version, files, gh, ghDownload, fetchFn 
   const st = releaseState(gh, version)
   if (!st) throw new Error(`${tag} 的 Release 不存在：Linux 版只附加到已發的電腦版 Release，請先發電腦版`)
   if (st.draft) throw new Error(`${tag} 還是草稿：不附加（官網連結會指到草稿、匿名下載 404），請先確認電腦版已公開`)
-  for (const w of want) if (st.assets.has(w.name)) throw new Error(`${tag} 上已經有 ${w.name}：不覆蓋，請人工確認`)
-  for (const w of want) { gh(['release', 'upload', tag, w.file, '--repo', REPO]); log(`已附加 ${w.name}（${w.size} 位元組）`) }
+  for (const w of want) {
+    if (!st.assets.has(w.name)) continue
+    if (st.assets.get(w.name) !== w.size || sha256(await download(fetchFn, githubUrl(version, w.name), { log, idleTimeoutMs: downloadIdleTimeoutMs })) !== w.sha256) throw new Error(`${tag} 上已經有 ${w.name}，內容跟這次的不一樣：不覆蓋，請人工確認`)
+    log(`${tag} 上已經有 ${w.name}，內容一致，不再上傳`)
+  }
+  for (const w of want) if (!st.assets.has(w.name)) { gh(['release', 'upload', tag, w.file, '--repo', REPO]); log(`已附加 ${w.name}（${w.size} 位元組）`) }
   for (const w of want) {
     const got = await download(fetchFn, githubUrl(version, w.name), { log, idleTimeoutMs: downloadIdleTimeoutMs })
     if (sha256(got) !== w.sha256) throw new Error(`${tag} 上附加的 ${w.name} 下載回來的 sha256 跟本機的不一樣：檔已上傳、沒有自動刪除，請人工處理，不要部署官網`)
   }
   log(`${tag} 附加完成並下載比對一致：${want.map(w => w.name).join('、')}`)
   return { attached: want.map(w => w.name) }
+}
+
+export async function reuseReleaseSig({ gh, fetchFn = fetch, version, name, log = () => {} }) {
+  let st
+  try { st = releaseState(gh, version) } catch { return null }
+  if (!st || st.draft || !st.assets.has(name)) return null
+  let text
+  try { text = (await download(fetchFn, githubUrl(version, name), { log })).toString('utf8') } catch (e) { throw new Error(`${tagOf(version)} 已公開且有 ${name}，但下載失敗（${e?.message ?? e}）：不重簽，請稍後重跑`) }
+  if (!text.trim()) throw new Error(`${tagOf(version)} 上的 ${name} 是空的：不重簽，請人工確認`)
+  log(`${tagOf(version)} 已公開：沿用 Release 上的 ${name}，不重簽`)
+  return text
 }
 
 export const DOWNLOAD_IDLE_TIMEOUT_MS = 60000

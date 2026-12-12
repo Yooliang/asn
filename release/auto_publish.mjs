@@ -23,6 +23,7 @@ import { POST_FAILED_FIXED, PENDING_WRITE_FAILED_FIXED, SEND_TIMEOUT_MS, READ_TI
 import { runPostPending } from './post_pending_cmd.mjs'
 import { sweepAfterIdle, realReadPlatforms, FAILED_CAUSE as PLATFORMS_FAILED } from './auto_publish_platforms.mjs'
 import { SITE_UPDATE } from './github_release.mjs'
+import { sameVersionRerunHint } from './same_version_hint.mjs'
 
 // 決定階段的回報裡，貼群組失敗時要另寫進待貼佇列的類別（其餘回報沒有版號與 commit）
 const PENDING_REPORT_KINDS = ['ci-failed', 'blocked']
@@ -559,7 +560,7 @@ export async function runOnce(opts, deps) {
     log(`執行：node ${args.join(' ')}`)
     const r = spawn('node', args, { cwd: root })
     log(`子程序結束碼 ${r.status}\n--- stdout ---\n${r.stdout ?? ''}\n--- stderr ---\n${r.stderr ?? ''}`)
-    const out = finish(r.status === 0, `local_sign_publish 結束碼 ${r.status}，細節看 auto-publish.log`, r.status)
+    const out = finish(r.status === 0, `local_sign_publish 結束碼 ${r.status}，細節看 auto-publish.log${r.status === 0 ? '' : sameVersionRerunHint({ stdout: r.stdout, stderr: r.stderr, platform: d.platform, tag: d.tag, room: opts.room })}`, r.status)
     // 正式發佈成功但群組沒貼成（#2345）：子程序結束碼是 0，只能靠 stdout 的固定標記得知。發佈結果照記成功（不暫停發佈），
     // 另外留 post-failed 告警讓人補貼。放在 finish 之後：finish 若貼出別的訊息成功會 resolve post-failed，不能把這筆清掉；
     // 之後只有 --ack-alert post-failed（一次清全部）、或下一次真的貼成功才會清；已發佈的版本不是失敗類，--ack 不收。

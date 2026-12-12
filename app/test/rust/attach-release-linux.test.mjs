@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { attachToRelease } from '../../../release/github_release.mjs'
+import { attachToRelease, reuseReleaseSig } from '../../../release/github_release.mjs'
 
 const V = '0.2.38'
 const APP = `ASN_${V}_amd64.AppImage`
@@ -41,6 +41,28 @@ test('附加：同名檔已存在就停，什麼都不上傳（不覆蓋）；Re
   assert.ok(!a.calls.some(c => c[1] === 'upload'))
   const b = attachWorld(null)
   await assert.rejects(attachToRelease({ version: V, files: b.files, gh: b.gh, ghDownload: () => {}, fetchFn: b.fetchFn, tmp: b.tmp }), /Release 不存在/)
+})
+test('附加：重跑——同名檔已在且內容一致就不再上傳，只補缺的', async () => {
+  const a = attachWorld({ isDraft: false, assets: [{ name: APP, size: Buffer.byteLength(`content-of-${APP}`) }] })
+  const r = await attachToRelease({ version: V, files: a.files, gh: a.gh, ghDownload: () => {}, fetchFn: a.fetchFn, tmp: a.tmp })
+  assert.deepEqual(r.attached, [DEB, APP, `${APP}.sig`])
+  assert.deepEqual(a.calls.filter(c => c[1] === 'upload').map(c => path.basename(c[3])), [DEB, `${APP}.sig`])
+})
+test('附加：同名檔同大小但內容不同→上傳前就拒，upload 次數 0', async () => {
+  const a = attachWorld({ isDraft: false, assets: [{ name: APP, size: Buffer.byteLength(`content-of-${APP}`) }] }, { tamper: true })
+  await assert.rejects(attachToRelease({ version: V, files: a.files, gh: a.gh, ghDownload: () => {}, fetchFn: a.fetchFn, tmp: a.tmp }), /已經有 .*AppImage.*不覆蓋/)
+  assert.equal(a.calls.filter(c => c[1] === 'upload').length, 0)
+})
+test('沿用 Release 上已公開的 .sig：公開且有檔才沿用；草稿、沒有該檔回 null（照常重簽）；有檔但下載失敗或是空的就報錯停下，不重簽', async () => {
+  const sigName = `${APP}.sig`
+  const fetchFn = async () => ({ ok: true, status: 200, arrayBuffer: async () => Buffer.from('SIG-ON-RELEASE') })
+  const gh = rel => () => JSON.stringify({ tagName: `v${V}`, isDraft: rel.isDraft, assets: rel.assets })
+  assert.equal(await reuseReleaseSig({ gh: gh({ isDraft: false, assets: [{ name: sigName, size: 14 }] }), fetchFn, version: V, name: sigName }), 'SIG-ON-RELEASE')
+  assert.equal(await reuseReleaseSig({ gh: gh({ isDraft: true, assets: [{ name: sigName, size: 14 }] }), fetchFn, version: V, name: sigName }), null)
+  assert.equal(await reuseReleaseSig({ gh: gh({ isDraft: false, assets: [] }), fetchFn, version: V, name: sigName }), null)
+  await assert.rejects(reuseReleaseSig({ gh: gh({ isDraft: false, assets: [{ name: sigName, size: 1 }] }), fetchFn: async () => ({ ok: false, status: 404 }), version: V, name: sigName }), /下載失敗.*不重簽/)
+  await assert.rejects(reuseReleaseSig({ gh: gh({ isDraft: false, assets: [{ name: sigName, size: 1 }] }), fetchFn: async () => ({ ok: true, status: 200, arrayBuffer: async () => Buffer.from('  ') }), version: V, name: sigName }), /是空的/)
+  assert.equal(await reuseReleaseSig({ gh: () => { throw new Error('x') }, fetchFn, version: V, name: sigName }), null)
 })
 test('附加：上傳後下載比對不一致→報錯且不自動刪檔', async () => {
   const a = attachWorld({ isDraft: false, assets: [] }, { tamper: true })
