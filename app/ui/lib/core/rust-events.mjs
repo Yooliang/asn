@@ -27,7 +27,6 @@ export const RUST_EVENTS = Object.freeze({
   'attach-cache-cleared': { scope: 'all', platform: 'both', shape: '無' },
   // 門鈴
   'relay-bell': { scope: 'all', platform: 'both', shape: '{kind}（mail／roster 等；沒帶種類＝null）' },
-  'relay-report-bell': { scope: 'all', platform: 'both', shape: '{kind,node}' },
   // 終端
   'term-being-viewed': { scope: 'all', platform: 'desktop', shape: '陣列 [{id,who,window,input,partnerId}]（別台正連到這台的夥伴終端；partnerId 可能是 null）' },
   'window-spool': { scope: 'all', platform: 'desktop', shape: '數字（代收區封數）' },

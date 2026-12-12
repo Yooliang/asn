@@ -46,5 +46,5 @@ test('#3521 帳號卡元件畫「雲端」格（雲端代理能回報的廠牌�
   assert.equal((m.match(/acctCloudSlot, claimFlow/g) || []).length, 2, '手機殼要把這兩個交給畫面')
   for (const t of Object.values(CLOUD_SLOT_TEXT)) assert.doesNotMatch(t, /[A-Za-z]/)
   const css = read('ui/parts/account-card.css')
-  for (const c of ['asn-acct-cloud', 'asn-acct-cloudtag', 'asn-acct-cloudname', 'asn-acct-cloudstate', 'asn-acct-cloudpair']) assert.match(css, new RegExp(`\\.${c}\\{`))
+  for (const c of ['asn-acct-cloud', 'asn-acct-cloudsub', 'asn-acct-cloudname', 'asn-acct-cloudstate', 'asn-acct-cloudpair']) assert.match(css, new RegExp(`\\.${c}\\{`))
 })

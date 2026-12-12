@@ -9,6 +9,7 @@ enum Hook {
 }
 
 const HOOKS: &[(&str, &str, Hook, &str)] = &[
+    ("src/bridge/engines/acp_sensitive/build.rs", "FOLD_FOR_TEST", Hook::Inject, "只取代 fold_case() 回答「這個系統比對路徑時不分大小寫嗎」，讓 Linux 測得到不分大小寫的行為；轉小寫以後的比對照正式版（#2634）"),
     ("src/launch/local/headless_open.rs", "TEST_HOST", Hook::Inject, "只取代 host() 拿到的終端服務（測試沒有全域服務）；開不開得成、走哪條路照正式版（#2863）"),
     ("src/launch/local/headless_open.rs", "TEST_ENV", Hook::Inject, "只給 env_off() 開關環境變數的值（不改程序環境）；點名哪個變數、要不要擋照正式版（#2937 一審）"),
     ("src/launch/term_reclaim.rs", "KICKS", Hook::Record, "只在 kick_retry 裡加一，數「叫了幾次背景重試」；不影響是否要叫（#2424 B）"),

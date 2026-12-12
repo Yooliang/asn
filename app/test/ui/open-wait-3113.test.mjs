@@ -76,7 +76,7 @@ test('畫面：標題列右側「終端」、下面說明；一開始沒有鈕�
   assert.match(start, /開啟中/)
   assert.doesNotMatch(start, /<button|超過 1 分鐘/)
   const slow = await render({ pane: PANE, since: 0 }, OPEN_WAIT_MS)
-  assert.match(slow, /margin-left:\s*auto[\s\S]*>終端<\/button>[\s\S]*超過 1 分鐘還沒連上/)
+  assert.match(slow, /margin-left:\s*auto[\s\S]*終端(?:<!--\]-->)?<\/button>[\s\S]*超過 1 分鐘還沒連上/)
 })
 
 test('接線：點得進暫時列、對話區掛這一塊、查窗走 term_view_pane、不代按任何鍵', () => {

@@ -306,3 +306,39 @@ fn _2498_同對話最後一個合規名_挑最新的一列_不合規的列不算
     assert_eq!(back.last_good_for("cccccccc-cccc-4ccc-8ccc-cccccccccccc"), None);
     assert_eq!(back.last_good_for(""), None, "沒有對話編號不猜");
 }
+
+fn alias_of_name(r: &Rig, file: &str) -> Option<String> {
+    let id = r.h.core.known_entry(file).and_then(|e| e.id)?;
+    r.h.core.alias_of(&id)
+}
+
+#[tokio::test]
+async fn _2622_名單輪到不合規的名字_同一輪裡先分好轉換名_連跑兩輪不換() {
+    let mut r = rig(&[(5001, "my partner", SID_A), (5002, "My-Partner", SID_B)], &[]).await;
+    assert_eq!(alias_of_name(&r, "my partner").as_deref(), Some("my-partner-2"), "別位視窗的現名只差大小寫也算撞名");
+    assert_eq!(alias_of_name(&r, "My-Partner"), None, "合規的名字不轉");
+    for i in 1..=3u64 {
+        r.h.core.refresh_roster(T0 + i * 1_000).await;
+        assert_eq!(alias_of_name(&r, "my partner").as_deref(), Some("my-partner-2"), "第 {i} 輪還是同一個");
+    }
+}
+
+#[tokio::test]
+async fn _2622_開關關著_名單上傳的名字照原樣() {
+    let r = rig(&[(5001, "my partner", SID_A)], &[]).await;
+    assert_eq!(alias_of_name(&r, "my partner").as_deref(), Some("my-partner"));
+    let posted = r.last_posted();
+    assert!(posted.contains(&"my partner".to_string()) && !posted.iter().any(|n| n.contains("my-partner")), "開關仍關：上傳的是視窗現名：{posted:?}");
+}
+
+#[test]
+fn _2622_名單上傳在組好之後換成轉好的名字_問的是名單顯示開關() {
+    let src = include_str!("../core/roster_upload.rs");
+    let prod = src.split("#[cfg(test)]").next().unwrap();
+    let (build, show) = (prod.find("let mut upload"), prod.find("display_windows(&mut upload, crate::bridge::name_gate::display_effective())"));
+    let body = prod.find("roster::assemble_roster_body(");
+    assert!(build.is_some() && show.is_some() && body.is_some(), "上傳的名字要經過轉名，且看名單顯示開關");
+    assert!(build < show && show < body, "順序：挑出要上傳的 → 換名 → 組 body");
+    let known = include_str!("../core/windows_known.rs");
+    assert!(known.contains("self.known.assign_all(&live)"), "每輪在同一個函式裡先分配");
+}

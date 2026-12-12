@@ -4,7 +4,7 @@ export const cloudClaimProbeSource = ({ cloudClaim, short = false }) => `(async 
   const short = ${JSON.stringify(short)};
   try {
   ${SLEEP_JS}
-  const phone = ${JSON.stringify(cloudClaim === 'phone')}, narrow = ${JSON.stringify(cloudClaim === 'narrow')};
+  const phone = ${JSON.stringify(cloudClaim === 'phone' || cloudClaim === 'paired-long')}, narrow = ${JSON.stringify(cloudClaim === 'narrow')}, pairedLong = ${JSON.stringify(cloudClaim === 'paired-long')};
   const until = async f => { for (let i = 0; i < 50; i++) { if (f()) return true; await sleep(100) } return false };
   const shown = e => e.getClientRects().length > 0;
   if (narrow) {
@@ -19,9 +19,31 @@ export const cloudClaimProbeSource = ({ cloudClaim, short = false }) => `(async 
     tab().click();
   }
   ${openSettingRowJs()}
+  if (pairedLong) {
+    const nameEl = () => [...document.querySelectorAll('.asn-acct-cloudname')].find(shown);
+    if (!await until(() => nameEl())) return { ok: false, why: '已配對雲端列沒有名字' };
+    const row = nameEl().closest('.asn-acct-cloud'), title = row.querySelector('.asn-acct-cloudtitle'), state = row.querySelector('.asn-acct-cloudstate');
+    if (!nameEl().textContent.includes('名字很長')) return { ok: false, why: '已配對名字不是長名字情境：' + nameEl().textContent.trim() };
+    if (title.scrollWidth > title.clientWidth + 1) return { ok: false, why: '已配對長名字時標題被截掉：' + title.textContent.trim() };
+    if (nameEl().scrollWidth <= nameEl().clientWidth + 1) return { ok: false, why: '長名字沒有收成省略號（情境名字不夠長）' };
+    if (row.querySelector('.asn-acct-cloudpair')) return { ok: false, why: '已配對還顯示配對鈕' };
+    if (!state || state.textContent.trim() !== '已連線') return { ok: false, why: '已配對狀態小標籤不對：' + (state?.textContent.trim() ?? '無') };
+    const card = row.closest('.asn-acct'), q = card.querySelector('.asn-acct-quota').getBoundingClientRect(), d = card.querySelector('.asn-acct-devs').getBoundingClientRect();
+    if (d.top < q.bottom - 1) return { ok: false, why: '360 寬帳號卡沒有上下排' };
+    return { ok: true, why: '已配對長名字收成省略號、標題完整、上下排' };
+  }
   const pairBtn = () => [...document.querySelectorAll('.asn-acct-cloudpair')].find(shown);
   const bodies = () => document.querySelectorAll('.cc-body').length;
   if (!await until(() => pairBtn())) return { ok: false, why: '帳號卡雲端格沒有「配對」鈕' };
+  const cloudRow = pairBtn().closest('.asn-acct-cloud'), title = cloudRow.querySelector('.asn-acct-cloudtitle'), state = cloudRow.querySelector('.asn-acct-cloudstate');
+  if (!title || !state) return { ok: false, why: '雲端列少了第一行名稱或第二行狀態小標籤' };
+  const rr = cloudRow.getBoundingClientRect(), br = pairBtn().getBoundingClientRect(), tr = title.getBoundingClientRect(), sr = state.getBoundingClientRect();
+  if (sr.top < tr.bottom - 1) return { ok: false, why: '雲端列狀態小標籤不在名稱下一行' };
+  if (title.scrollWidth > title.clientWidth + 1) return { ok: false, why: '雲端列標題被省略號截掉：' + title.textContent.trim() + '（內容寬 ' + title.scrollWidth + '、框寬 ' + title.clientWidth + '）' };
+  if (innerWidth <= 360) { const card = cloudRow.closest('.asn-acct'), q = card.querySelector('.asn-acct-quota').getBoundingClientRect(), d = card.querySelector('.asn-acct-devs').getBoundingClientRect(); if (d.top < q.bottom - 1) return { ok: false, why: '360 寬帳號卡沒有上下排（圓圈在上、設備列在下）' }; }
+  if (br.top < rr.top - 1 || br.bottom > rr.bottom + 1 || Math.abs(br.right - rr.right) > 1) return { ok: false, why: '配對鈕沒有靠右留在雲端列同一行' };
+  const sw = [...cloudRow.closest('.asn-acct').querySelectorAll('.dv-devbtn')].find(shown);
+  if (sw && Math.abs(sw.getBoundingClientRect().width - br.width) > 1) return { ok: false, why: '配對鈕與切換鈕寬度不同' };
   pairBtn().click();
   if (!await until(() => bodies() > 0)) return { ok: false, why: '按「配對」沒有出現配對框' };
   await sleep(500);
@@ -78,6 +100,8 @@ export default {
     { name: 'm-cloud-claim', page: 'pages/m/m.html', width: 360, height: 640, state: { signedIn: true, mnoself: 'android' }, ready: '#app.m .m-row-btn', probe: { cloudClaim: 'phone' } },
     { name: 'm-cloud-claim-short', page: 'pages/m/m.html', width: 360, height: 360, state: { signedIn: true, mnoself: 'android' }, ready: '#app.m .m-row-btn', probe: { cloudClaim: 'phone', short: true } },
     { name: 'list-cloud-claim-short', page: 'pages/list/list.html', width: 1100, height: 220, state: DESK, ready: '#app.win .dv-my .asn-acct', probe: { cloudClaim: 'wide', short: true } },
+    { name: 'm-cloud-claim-390', page: 'pages/m/m.html', width: 390, height: 844, state: { signedIn: true, mnoself: 'android' }, ready: '#app.m .m-row-btn', probe: { cloudClaim: 'phone' } },
+    { name: 'm-cloud-paired-long-360', page: 'pages/m/m.html', width: 360, height: 640, state: { signedIn: true, mcloudLong: true }, ready: '#app.m .m-row-btn', probe: { cloudClaim: 'paired-long' }, shot: 'm-cloud-paired-long-360.png' },
     { name: 'list-cloud-claim-narrow', page: 'pages/list/list.html', width: 420, height: 800, state: DESK, ready: '#app.win', probe: { cloudClaim: 'narrow' } },
     { name: 'list-cloud-claim-wide', page: 'pages/list/list.html', width: 1100, height: 800, state: DESK, ready: '#app.win .dv-my .asn-acct', probe: { cloudClaim: 'wide' } },
   ],
