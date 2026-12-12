@@ -49,28 +49,39 @@ test('addBarRecord：不在名單、沒有字就不寫；空白壓成一個；�
   await core.stop()
 })
 
-test('記錄上限 600：剛好放得下的不動；超長的交接檔位置從路徑前段截、用「…」接、保住檔名與設備名', async () => {
+test('記錄上限 600：剛好放得下的不動；超長的交接檔位置只截路徑前段、檔名與設備名都在', async () => {
   const core = mk(memStore())
   await core.start()
   try {
     assert.equal(BAR_RECORD_MAX_CHARS, 600)
-    const tail = '\\handoff\\交接-2026-12-13.md（在 辦公室）'
-    const lead = '小甲：已換班，新視窗接手了。交接檔位置：'
-    const exact = lead + 'C:' + '長'.repeat(BAR_RECORD_MAX_CHARS - lead.length - 2 - tail.length) + tail
-    assert.equal(exact.length, BAR_RECORD_MAX_CHARS)
+    const head = '小甲：已換班，新視窗接手了。交接檔位置：', tail = '（在 辦公室）', name = '\\交接-2026-12-13.md'
+    const exact = { head, path: 'C:' + '長'.repeat(BAR_RECORD_MAX_CHARS - head.length - tail.length - 2 - name.length) + name, tail }
     assert.equal(core.addBarRecord(A, exact), true)
-    assert.equal(core.logOf(A)[0].text, exact)
-    const long = lead + 'C:' + '長'.repeat(900) + tail
-    assert.equal(core.addBarRecord(A, long), true)
+    assert.equal(core.logOf(A)[0].text, head + exact.path + tail)
+    assert.equal(core.logOf(A)[0].text.length, BAR_RECORD_MAX_CHARS)
+    assert.equal(core.addBarRecord(A, { head, path: 'C:' + '長'.repeat(900) + name, tail }), true)
     const got = core.logOf(A)[1].text
     assert.equal(got.length, BAR_RECORD_MAX_CHARS)
-    const keep = tail.slice(tail.lastIndexOf('\\'))
-    assert.ok(got.startsWith(lead) && got.endsWith(keep), got)
-    assert.ok(got.includes('…' + keep), '用「…」接上檔名')
+    assert.ok(got.startsWith(head + 'C:') && got.endsWith('…' + name + tail), got)
   } finally {
     await core.stop()
   }
 })
+
+test('設備名含斜線：檔名照樣保住，設備名整段在句尾', async () => {
+  const core = mk(memStore())
+  await core.start()
+  try {
+    const head = '小甲：已換班，新視窗接手了。交接檔位置：', tail = '（在 北/南 辦公室）', name = '/交接-2026-12-13.md'
+    assert.equal(core.addBarRecord(A, { head, path: '/home/' + '長'.repeat(900) + name, tail }), true)
+    const got = core.logOf(A)[0].text
+    assert.equal(got.length, BAR_RECORD_MAX_CHARS)
+    assert.ok(got.endsWith('…' + name + tail), got)
+  } finally {
+    await core.stop()
+  }
+})
+
 
 test('重新載入還在（存檔後新開一個 core 讀得到）', async () => {
   const store = memStore()

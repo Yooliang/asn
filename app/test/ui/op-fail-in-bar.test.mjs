@@ -123,7 +123,7 @@ test('換班接手成功：底部條沒有交接檔路徑；對話記錄有路�
     assert.equal(n.text, '小文：已換班，新視窗接手了')
     assert.doesNotMatch(n.text, /handoff|交接檔|C:\\|\.md/)
     assert.equal(got.length, 1)
-    assert.equal(got[0].text, `小文：已換班，新視窗接手了。交接檔位置：${PATH}（在 設備）`)
+    assert.equal(Object.values(got[0].text).join(''), `小文：已換班，新視窗接手了。交接檔位置：${PATH}（在 設備）`)
     assert.equal(got[0].rid, 'rid-1')
   })
 })

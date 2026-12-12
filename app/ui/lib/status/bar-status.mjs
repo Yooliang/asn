@@ -43,13 +43,15 @@ export const BAR_LONG_CHARS = 30
 export const BAR_RECORD_MAX_CHARS = 600
 
 export const HANDOVER_PATH_MARK = '交接檔位置：'
-export function clipRecord(line, max = BAR_RECORD_MAX_CHARS) {
-  if (line.length <= max) return line
-  const mark = line.indexOf(HANDOVER_PATH_MARK), cut = Math.max(line.lastIndexOf('\\'), line.lastIndexOf('/'))
-  if (mark < 0 || cut <= mark) return line.slice(0, max)
-  const tail = line.slice(cut)
-  if (tail.length > max / 2) return line.slice(0, max)
-  return `${line.slice(0, max - tail.length - 1)}…${tail}`
+const flat = s => String(s ?? '').replace(/\s+/g, ' ')
+export function clipRecord(text, max = BAR_RECORD_MAX_CHARS) {
+  if (typeof text !== 'object' || text === null) return flat(text).trim().slice(0, max)
+  const head = flat(text.head).trimStart(), path = flat(text.path).trim(), tail = flat(text.tail).trimEnd()
+  if (head.length + path.length + tail.length <= max) return head + path + tail
+  const room = max - head.length - tail.length, cut = Math.max(path.lastIndexOf('\\'), path.lastIndexOf('/'))
+  const name = cut >= 0 ? path.slice(cut) : ''
+  if (room < name.length + 1) return (head + path + tail).slice(0, max)
+  return `${head}${path.slice(0, room - name.length - 1)}…${name}${tail}`
 }
 
 /**
