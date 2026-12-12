@@ -42,13 +42,13 @@ export const phoneShellProbeSource = () => `(async () => {
     return until(() => only() === 'list');
   };
   if (!await goList()) return { ok: false, why: '回不到名單：' + shell().className };
-  const other = () => document.querySelector('.shell > .list-pane .rtab[data-dev="M1"]');
-  if (!await until(() => shown(other()))) return { ok: false, why: '左邊沒有別台電腦的頁籤' };
+  if ([...document.querySelectorAll('.shell > .list-pane .rail')].some(shown)) return { ok: false, why: '左邊還畫著設備頁籤直欄，窄版名單要直接列全部設備' };
+  const m1Head = () => [...document.querySelectorAll('.shell > .list-pane .g-head')].find(b => shown(b) && b.textContent.includes('辦公室電腦'));
+  if (!await until(() => !!m1Head())) return { ok: false, why: '名單沒有別台電腦（M1）那一組' };
   await sleep(300);
   if ([...document.querySelectorAll('.ng-card')].some(shown)) return { ok: false, why: '手機上還畫著新手引導卡' };
   if (document.querySelector('.me-this')) return { ok: false, why: '手機上還寫著「這台電腦」' };
-  other().click();
-  const row = () => [...document.querySelectorAll('.shell > .list-pane .buddy:not(.term-buddy)')].find(shown);
+  const row = () => [...document.querySelectorAll('.shell > .list-pane .buddy:not(.term-buddy)')].find(b => shown(b) && b.textContent.includes('demo'));
   if (!await until(() => !!row())) return { ok: false, why: '名單沒有夥伴列' };
   const menu = () => document.querySelector('.buddy-menu');
   row().dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 120, clientY: 220 }));

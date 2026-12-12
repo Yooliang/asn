@@ -25,6 +25,10 @@ export const narrowChatMountProbeSource = () => `(async () => {
   for (const [sel, name] of present) if (!await until(() => anyShown(sel))) return { ok: false, why: '應該有' + name + '（' + sel + '）' };
   for (const [sel, name] of absent) if (anyShown(sel)) return { ok: false, why: '不該出現' + name + '（' + sel + '）' };
   if (!q('.chat-area .toolbar .tool.cam')) return { ok: false, why: '輸入列沒有相機（收合狀態也要在）' };
+  const usageStrip = () => anyShown('.chat-area .typing.usage-strip');
+  if (!await until(() => !!usageStrip())) return { ok: false, why: '窄版對話底部用量列不見了（三套外觀都要在，預設開）' };
+  const ur = usageStrip().getBoundingClientRect();
+  if (ur.bottom > innerHeight + 1 || ur.top < 0) return { ok: false, why: '窄版對話底部用量列被擠出畫面：@' + Math.round(ur.top) + ' 高 ' + Math.round(ur.height) + '，視窗高 ' + innerHeight };
   if (!css() || css().media !== 'all') return { ok: false, why: '顯示窄版對話頁時，手機樣式表應該啟用（media=' + (css() && css().media) + '）' };
   if (!q('.chat-area').classList.contains('m-body')) return { ok: false, why: '對話區沒有掛手機的字級與鈕高範圍（m-body）' };
   const lineLook = document.documentElement.dataset.skin === 'line';
@@ -80,6 +84,21 @@ export const narrowChatMountProbeSource = () => `(async () => {
     if (!await until(() => shown(q('.m-ops .usage-panel')))) return { ok: false, why: '點「用量」沒有升起用量抽屜' };
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     if (!await until(() => !q('.m-ops'))) return { ok: false, why: '按 Esc 沒有收起用量抽屜' };
+    q('.chat-area .m-chathead .m-back').click();
+    if (!await until(() => shown(q('.list-pane .m-tabs button[data-tab="me"]')))) return { ok: false, why: '用量抽屜收起後回不到名單' };
+    q('.list-pane .m-tabs button[data-tab="me"]').click();
+    if (!await until(look)) return { ok: false, why: '設定分頁沒有「外觀」（開回用量列）' };
+    look().click();
+    if (!await until(() => shown(q('.nf-host .asn-look-usage input')))) return { ok: false, why: '窄版的外觀頁沒有用量列開關（開回用量列）' };
+    if (q('.nf-host .asn-look-usage input').checked) return { ok: false, why: '用量列開關應該還關著' };
+    q('.nf-host .asn-look-usage input').click();
+    q('.nf-host .m-head button[aria-label="返回"]').click();
+    if (!await until(() => !q('.nf-host') && shown(q('.list-pane .m-tabs button[data-tab="list"]')))) return { ok: false, why: '開回用量列後從外觀頁回不到名單' };
+    q('.list-pane .m-tabs button[data-tab="list"]').click();
+    if (!await until(buddy)) return { ok: false, why: '名單上找不到剛才的夥伴（開回用量列）' };
+    buddy().click();
+    if (!await until(() => opener())) return { ok: false, why: '開回用量列後從名單回不到窄版對話頁' };
+    if (!await until(() => !!usageStrip())) return { ok: false, why: '開回用量列後對話底部用量列沒有回來' };
   } finally { localStorage.removeItem('asnUsageBar') }
   ${OK_CATCH_END_JS}`
 
