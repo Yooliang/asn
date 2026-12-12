@@ -17,20 +17,20 @@ export const KEY_ENV = 'ASN_RELAY_KEY'
 export function startCloudPoll({ load, screen = null, ms = POLL_MS, every = setInterval, cancel = clearInterval }) {
   let missed = false, stopped = false
   const id = every(async () => {
+    missed = false
     if (screen) {
       await screen.refresh?.()
       if (stopped) return
       if (!screen.visible()) { missed = true; return }
     }
-    missed = false
     void load()
   }, ms)
-  screen?.onVisibility(() => {
+  const off = screen?.onVisibility(() => {
     if (stopped || !missed || !screen.visible()) return
     missed = false
     void load()
   })
-  return () => { stopped = true; cancel(id) }
+  return () => { stopped = true; cancel(id); if (typeof off === 'function') off() }
 }
 
 /** 雲端代理面板的錯誤字（電腦與手機共用）：有訊息照原文，什麼都沒有給一句通用的 */

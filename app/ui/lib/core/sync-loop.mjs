@@ -8,14 +8,16 @@ export function createSyncLoop({ schedule, clear, everyMs, pull, shown = null, o
   let missed = false
   async function tick() {
     if (!shown) { void pull(); return }
+    missed = false
     const on = await shown()
     if (st.stopped) return
     if (!on) { missed = true; return }
-    missed = false
     void pull()
   }
   onVisible(async () => {
-    if (!shown || !missed || st.stopped || !(await shown())) return
+    if (!shown || !missed || st.stopped) return
+    const on = await shown()
+    if (st.stopped || !missed || !on) return
     missed = false
     void pull()
   })
