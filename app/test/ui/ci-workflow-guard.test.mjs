@@ -175,6 +175,7 @@ const splitJobProblems = src => {
     const okIf = SCOPED[j] ?? PR_SKIP
     if (t !== null && (t.match(/^    if:.*$/gm) ?? []).some(l => !okIf.test(l))) problems.push(`${j} job 層級的 if: 只准是「PR 不跑」或讀 scope（${j} 在主線層必須照跑）`)
     if (t !== null && SCOPED[j] && !/^    needs: scope\s*$/m.test(t)) problems.push(`${j} 要 needs: scope`)
+    if (t !== null && SCOPED[j] && !/^    if:/m.test(t)) problems.push(`${j} 沒有 job 層級的 if:（要讀 scope 的輸出）`)
   }
   const scope = jobText(src, 'scope')
   if (scope === null) problems.push('沒有 scope job（決定平台專屬 job 要不要在 PR 跑）')
@@ -243,6 +244,7 @@ test('#1977 守門本身會紅：拿掉 rust-test、串起兩個 job、少一步
   assert.ok(splitJobProblems(src.replace('    needs: scope\n    if: ${{ needs.scope.outputs.android', '    if: ${{ needs.scope.outputs.android')).some(p => /android-kotlin 要 needs: scope/.test(p)), 'android-kotlin 沒有 needs: scope')
   assert.ok(splitJobProblems(src.replace("needs.scope.outputs.sql == 'true'", "needs.scope.outputs.windows == 'true'")).some(p => /sql-tests job 層級/.test(p)), 'sql-tests 讀錯 scope 輸出')
   assert.ok(splitJobProblems(src.replace('    needs: scope\n    if: ${{ needs.scope.outputs.sql', '    if: ${{ needs.scope.outputs.sql')).some(p => /sql-tests 要 needs: scope/.test(p)), 'sql-tests 沒有 needs: scope')
+  assert.ok(splitJobProblems(src.replace("    if: ${{ needs.scope.outputs.sql == 'true' }}\n", '')).some(p => /sql-tests 沒有 job 層級的 if/.test(p)), 'sql-tests 拿掉 if')
   assert.ok(splitJobProblems(src.replace('echo "sql=$sql" >> "$GITHUB_OUTPUT"', 'echo "sq=$sql" >> "$GITHUB_OUTPUT"')).some(p => /沒有把 sql 輸出出來/.test(p)), 'scope 輸出名寫錯')
   assert.ok(splitJobProblems(src.replace('smk=true; sql=true', 'smk=true; sql=false')).some(p => /scope 預設/.test(p)), 'scope 的 sql 預設被改成 false')
   assert.ok(splitJobProblems(src.replace('cargo check --tests', 'cargo check')).some(p => /PR 層的 Rust 編譯檢查/.test(p)), 'rust-test 少了 cargo check --tests')
