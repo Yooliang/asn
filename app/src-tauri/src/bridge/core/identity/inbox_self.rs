@@ -29,8 +29,12 @@ impl InboxSelf {
             w.partner_id = None;
         }
         self.load(now, log);
-        let seen = windows.iter().map(|w| partner_round::observe(w, None)).collect();
+        let process = |pid: u32| (pid != 0).then(|| crate::heartbeat::process_started_ms(pid).map(|at| ProcRef(pid, at))).flatten();
+        let seen: Vec<Observation> = windows.iter().map(|w| partner_round::observe(w, process(w.pid))).collect();
+        let keyed: Vec<bool> = seen.iter().map(crate::partner::bind::has_usable_key).collect();
+        self.identity.fleeting.clear();
         let Some(ids) = self.identity.directory.ingest(&self.identity.token, self.identity.gen, seen, now) else { return };
+        self.identity.fleeting = ids.iter().zip(&keyed).filter(|(_, keyed)| !**keyed).map(|(id, _)| id.clone()).collect();
         for (w, id) in windows.iter_mut().zip(ids) {
             w.partner_id = Some(id);
         }

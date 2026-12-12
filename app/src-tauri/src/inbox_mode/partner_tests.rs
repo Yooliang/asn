@@ -263,9 +263,54 @@ async fn _3447_後台不收某一列時只換那一列_併號照接班() {
 
 #[test]
 fn _3447_名單上傳後整份名單都做夥伴同步_不是只有第一列() {
-    let src = include_str!("../inbox_mode.rs");
+    let src = include_str!("../inbox_mode.rs").replace("\r\n", "\n");
     let at = src.find("async fn roster_once").unwrap();
     let body = &src[at..src[at..].find("\n}\n").map(|e| at + e).unwrap()];
     assert!(body.contains("own.sync(api, &mut listed"), "{body}");
     assert!(!body.contains("windows.first()"), "{body}");
+}
+
+fn session_row(dir: &Path, pid: u32, shown: &str, sid: Option<&str>) {
+    let mut v = json!({"pid": pid, "name": shown, "cwd": "/home/u/proj", "status": "idle", "kind": "interactive", "entrypoint": "cli"});
+    if let Some(sid) = sid {
+        v["sessionId"] = json!(sid);
+    }
+    std::fs::write(dir.join(format!("{pid}.json")), v.to_string()).unwrap();
+}
+
+#[tokio::test]
+async fn _3447_同一個程序換對話_編號不換() {
+    let d = tempfile::tempdir().unwrap();
+    let sessions = tempfile::tempdir().unwrap();
+    let pid = std::process::id();
+    let b = backend(true);
+    let api = relay(&b.fake.url());
+    let mut own = InboxSelf::new(d.path());
+    session_row(sessions.path(), pid, "家-換對話", Some(SID_A));
+    let before = listed_round(&api, &mut own, sessions.path()).await;
+    session_row(sessions.path(), pid, "家-換對話", Some(SID_B));
+    let after = listed_round(&api, &mut own, sessions.path()).await;
+    assert_eq!(after, before, "同一個程序換了對話就換號");
+    let again = listed_round(&api, &mut InboxSelf::new(d.path()), sessions.path()).await;
+    assert_eq!(again, before, "重開後換過對話的同一個程序換了號");
+}
+
+#[tokio::test]
+async fn _3447_沒有對話編號也查不到程序的列_這一輪不上報() {
+    let d = tempfile::tempdir().unwrap();
+    let sessions = tempfile::tempdir().unwrap();
+    session_row(sessions.path(), 99_999_999, "家-無號", None);
+    let b = backend(true);
+    let api = relay(&b.fake.url());
+    let mut own = InboxSelf::new(d.path());
+    for _ in 0..3 {
+        listed_round(&api, &mut own, sessions.path()).await;
+    }
+    let syncs = b.fake.of("partner_sync");
+    assert!(!syncs.is_empty(), "收件匣自己那一位要照常上報");
+    for r in syncs {
+        let names: Vec<String> = r.json()["windows"].as_array().unwrap().iter().map(|w| w["name"].as_str().unwrap_or("").to_string()).collect();
+        assert_eq!(names, vec![ME.to_string()], "沒有可認鍵的列不該上報");
+    }
+    assert_eq!(b.fake.of("partner_claim").len(), 1, "沒有可認鍵的列不該要號");
 }
