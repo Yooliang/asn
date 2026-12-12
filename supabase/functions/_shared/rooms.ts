@@ -124,7 +124,7 @@ const labelCmp = (a: RoomMember, b: RoomMember) => {
 /**
  * 退回叫醒（#1656）：真人發的訊息點名了某些 AI，但被點名的全是離線的 AI（沒有任何在線的 AI、也沒有點名真人）時，
  * 就改叫醒群組裡在線的 AI（發言者除外），免得「講完沒人回」。條件刻意收窄：
- * - 只有真人發的訊息（AI 發的不退回，避免 AI 互相叫來叫去；AI 之間另有輪數上限）；開頭紀錄、系統訊息不算
+ * - 只有真人發的訊息（AI 發的不退回，避免 AI 互相叫來叫去）；開頭紀錄、系統訊息不算
  * - 每一個被點名的鍵都對得到成員、而且都是離線的 AI（有點名真人、跨租戶對不到的、在線的 AI，都不退回）
  * - 沒有「純觀察」的成員種類（群組角色只有 owner／admin／member，AI 視窗都是一般成員），所以不另外排除
  */
@@ -142,7 +142,7 @@ export function fallbackWake(msg: WakeMsg, members: RoomMember[], selfKey = ""):
 export function wokenAis(msg: WakeMsg, members: RoomMember[], selfKey: string): RoomMember[] | null {
   if (msg.from === selfKey) return null;
   if (fallbackWake(msg, members, selfKey)) {
-    // 被點名的都離線：叫醒在線的 AI（不看 shouldRespond：沒有人被點到；真人發的訊息沒有輪數上限的問題）。讀者自己一定算在線
+    // 被點名的都離線：叫醒在線的 AI（不看 shouldRespond：沒有人被點到）。讀者自己一定算在線
     const on = [...new Map(members.filter((m) => isAiMember(m) && (isOnline(m) || m.key === selfKey) && m.key !== msg.from).map((m) => [m.key, m])).values()].sort(labelCmp);
     return on.some((m) => m.key === selfKey) ? on : null;
   }
@@ -211,8 +211,8 @@ export function wakeInfoOf(msg: WakeMsg, members: RoomMember[], selfKey: string,
 }
 
 // ── AI 發的、沒有 @ 任何人的訊息（#230）：交給排序判斷（Jev）對「發言者以外的 AI 成員」打分，≥ 門檻的才叫醒 ──
-// 安全規則：判斷失敗／逾時／沒設定、輪數查詢或存入失敗，一律誰都不叫醒（不退回固定順位）；不套用全員低分的保底；
-// 達輪數上限不打 Jev，wake_info 全部略過並標 lim；結果以第一次存下的 wake_info 為準。
+// 安全規則：判斷失敗／逾時／沒設定、存入失敗，一律誰都不叫醒（不退回固定順位）；不套用全員低分的保底；
+// 結果以第一次存下的 wake_info 為準；#3539 起沒有輪數上限，不再產生 lim 標記。
 type StoredWake = { key: string; label?: string; rank: number; hold: boolean }[];
 /** 這則是不是「AI 發的、沒點名任何人」的訊息（開頭紀錄、系統訊息、真人訊息都不是） */
 export function isSilentAiMsg(msg: { from: string; body?: string; mentions?: string[]; is_seed?: boolean; from_kind?: string }, members: RoomMember[]): boolean {
@@ -228,7 +228,7 @@ export function silentCandidates(msg: { from: string }, members: RoomMember[]): 
   const c = members.filter((m) => isAiMember(m) && isOnline(m) && m.key !== msg.from);
   return [...new Map(c.map((m) => [m.key, m])).values()].sort(labelCmp);
 }
-/** 分數 → 要存的 wake_info：≥ 門檻者依分數高到低（同分固定規則）排順位，其餘略過；沒有保底。scores 為 null＝輪數上限，全部略過並標 lim */
+/** 分數 → 要存的 wake_info：≥ 門檻者依分數高到低（同分固定規則）排順位，其餘略過；沒有保底 */
 export function silentWakeInfo(cands: RoomMember[], scores: Record<string, number>, min: number): WakeInfoEntry[] {
   const sc = (m: RoomMember) => scores[wakeSortKey(m)];
   const pass = cands.filter((m) => sc(m) >= min).sort((a, b) => sc(b) - sc(a) || labelCmp(a, b));
@@ -322,7 +322,7 @@ async function silentAiWake(
     const sc = await rk.score(`${room}:${m.seq}:silent:${input.candidates.map((c) => c.id).sort().join("|")}`, input);
     if (!sc) return none; // 逾時／出錯：不退回固定順位
     const entries = silentWakeInfo(cands, sc, rk.cfg.min);
-    // 先存再決定：存不下來（舊後台、出錯）就不叫醒，免得輪數無法計算；兩人同時算時以資料庫存下的版本為準
+    // 先存再決定：存不下來（舊後台、出錯）就不叫醒；兩人同時算時以資料庫存下的版本為準
     const res = await deps.rpc("asn_relay_room_wake_set", { p_node: node, p_agent: agent, p_room: room, p_seq: m.seq, p_info: entries });
     if (res.error || !Array.isArray(res.data?.wake_info)) return none;
     return wakeFromStored(res.data.wake_info, selfKey);
@@ -378,7 +378,7 @@ export async function handleNodeRoomAction(deps: RoomDeps, me: { id: string }, a
     });
     if (isReply(r)) return r;
     const selfKey = r.data.key as string;
-    // AI 發的、沒點名任何人的訊息：for_me 先一律 false，要等成員名單與排序判斷（含輪數上限）算完才可能轉真（失敗＝誰都不叫醒）
+    // AI 發的、沒點名任何人的訊息：for_me 先一律 false，要等成員名單與排序判斷算完才可能轉真（失敗＝誰都不叫醒）
     const silentAi = (m: RoomMessage) => m.from_kind === "ai" && !(m.mentions ?? []).length;
     let messages = (r.data.messages ?? []).map((m: RoomMessage) => ({ ...m, for_me: shouldRespond(m, selfKey) && !silentAi(m) }));
     // 順位（#230）：有 for_me 的信才查成員名單；查不到就不附（橋當作第一順位，照舊立即處理）
