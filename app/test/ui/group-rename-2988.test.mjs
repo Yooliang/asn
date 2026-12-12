@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createGroupFlow } from '../../ui/lib/rooms/group-flow.mjs'
 import { createGroupApi } from '../../ui/lib/rooms/groups.mjs'
+import { roomItems, roomLog } from '../../ui/lib/mobile/mobile-rooms.mjs'
 import { mountComponent } from '../helpers/render.mjs'
 
 let GroupSheet
@@ -52,6 +53,32 @@ test('#2988 建立者改名：送出修掉頭尾空白的新名字，成功後�
     assert.equal(nameBox(t.m).value, '會計小組')
     assert.ok(renameButton(t.m).disabled)
   } finally { t.m.unmount() }
+})
+
+test('#2988 改名成功、清單重抓沒跟上（還是舊的）：標題與欄位停在新名字，不退回舊名', async () => {
+  const t = mountSheet({ respond: { group_rename: { ok: true, name: '會計小組' } } })
+  try {
+    const input = nameBox(t.m)
+    await t.m.trigger(input, 'input', { value: '會計小組' })
+    await t.m.trigger(renameButton(t.m), 'click')
+    await settle(t.m)
+    assert.equal(t.ref.room.name, '財務小組')
+    assert.equal(t.m.find('.gs-title').textContent.trim(), '會計小組：成員與設定')
+    assert.equal(nameBox(t.m).value, '會計小組')
+    assert.ok(renameButton(t.m).disabled)
+  } finally { t.m.unmount() }
+})
+
+test('#2988 群組系統小字與清單預覽濾掉隱藏字元；收到的資料與一般發言不改', () => {
+  const body = '擁有者 把群組名稱改為「財\u202e務\u2066小\u200b組👨\u200d👧」。', clean = '擁有者 把群組名稱改為「財務小組👨\u200d👧」。'
+  const messages = [{ seq: 1, from_kind: 'system', body }, { seq: 2, from: '~u:other', from_kind: 'human', body }]
+  const log = roomLog(messages, [], [])
+  assert.deepEqual([log[0].k, log[0].text], ['sys', clean])
+  assert.equal(log[1].text, body)
+  assert.equal(messages[0].body, body)
+  const [sys, said] = roomItems([{ id: 'g1', last_body: body, last_from_kind: 'system', last_at: '2026-12-13T02:00:00Z' }, { id: 'g2', last_body: body, last_from_kind: 'human', last_at: '2026-12-13T01:00:00Z' }])
+  assert.deepEqual([sys.id, sys.last], ['g1', clean])
+  assert.equal(said.last, body)
 })
 
 test('#2988 改名鈕是共用按鈕；清空名字不能送', async () => {

@@ -84,6 +84,30 @@ fn 請求_名稱對到兩個以上的群組就不送出() {
 }
 
 #[test]
+fn 請求_用名稱找群組_清理後沒字的找不到_只差括號對到同一個() {
+    let b = Fake::start(|req: &Req, _| match req.action().as_str() {
+        "room_list" => Resp::ok(json!({"rooms": [
+            {"id": "g1", "name": "【】", "mine": [{"member": "T~T-視窗甲"}]},
+            {"id": "g2", "name": "（空白名稱）", "mine": [{"member": "T~T-視窗甲"}]},
+            {"id": "g3", "name": "【乙】", "mine": [{"member": "T~T-視窗甲"}]}
+        ]})),
+        _ => Resp::ok(json!({"id": CID, "short": "0b9c8f3a"})),
+    });
+    let f = fx(&b.url(), Some("T-視窗甲"));
+    for want in ["「」", "\u{200B}"] {
+        let (c, _, err) = go(&f.env, &["room", "confirm-request", "--room", want, "--kind", "spend", "--summary", "付款"], "");
+        assert!(c == 3 && err.contains("找不到"), "{want:?} → {c} {err}");
+    }
+    assert!(b.of("room_confirm_request").is_empty());
+    for (want, id) in [("（空白名稱）", "g2"), ("乙", "g3")] {
+        let (c, _, err) = go(&f.env, &["room", "confirm-request", "--room", want, "--kind", "spend", "--summary", "付款"], "");
+        assert_eq!(c, 0, "{want} → {err}");
+        let sent = b.of("room_confirm_request").pop().unwrap().json();
+        assert_eq!(sent["room"].as_str(), Some(id), "{want}");
+    }
+}
+
+#[test]
 fn 請求_不在的群組被擋_太多筆待確認有提示() {
     let b = confirm_backend("pending", false);
     let f = fx(&b.url(), Some("T-視窗甲"));

@@ -391,6 +391,13 @@ mod tests {
     }
 
     #[test]
+    fn 寄件人標示_方向字元濾掉_各種空白變底線() {
+        assert_eq!(clean_label("甲\u{2066}乙\u{2067}丙\u{2068}丁\u{2069} 戊"), "甲乙丙丁_戊");
+        assert_eq!(clean_label("甲\u{200E}乙\u{200F} 丙"), "甲乙_丙");
+        assert_eq!(clean_label("甲\t乙\n丙\u{3000}丁\r\n戊"), "甲_乙_丙_丁_戊");
+    }
+
+    #[test]
     fn 清理後沒有字的群組名稱顯示替代字() {
         let msg = json!({ "trust": "member", "from_label": "甲", "seq": 1 });
         for title in ["", "【】", " \u{200B} "] {

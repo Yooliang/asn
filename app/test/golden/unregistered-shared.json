@@ -166,9 +166,6 @@
     "app/ui/lib/partner/partner-launch-ui.mjs": [
       "withTimeout"
     ],
-    "app/ui/lib/partner/partner-name.mjs": [
-      "PARTNER_NAME_MAX"
-    ],
     "app/ui/lib/photo/photo.mjs": [
       "normalizePhotos",
       "photoExpired"
