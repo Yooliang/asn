@@ -173,6 +173,7 @@
 .dv-devres.ok{color:#2e7d32}
 .dv-devres.fail{color:#b3261e}
 .dv-devres.waiting{color:var(--muted)}
+.dv-devcancel{margin-top:4px}
 /* 登入失效（#1960）：名單上方的提示、設備列下方展開的重新登入確認與進度 */
 .dv-lostnotes{list-style:none;margin:0 0 var(--sp-2);padding:var(--sp-2) var(--sp-3);display:flex;flex-direction:column;gap:var(--sp-1);border:1px solid var(--kit-warn-line);border-radius:4px;background:var(--panel-soft);color:var(--kit-warn);font-size:var(--fs-2)}
 .dv-devconfirm{margin:0 0 var(--sp-2)}
