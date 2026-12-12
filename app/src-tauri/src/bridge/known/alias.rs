@@ -1,5 +1,5 @@
 use super::*;
-use crate::bridge::name_gate::to_compliant;
+use crate::bridge::name_gate::{same_name, to_compliant};
 
 impl Known {
     pub fn alias_of(&self, id: &PartnerId) -> Option<String> {
@@ -13,7 +13,7 @@ impl Known {
         }
         let (shown, engine, current) = (row.shown.clone(), row.engine.clone(), row.alias.clone());
         let used_by_others = |n: &str| {
-            in_use(n) || self.rows.iter().any(|(other, r)| other != id && (r.shown == n || r.alias.as_deref() == Some(n)))
+            in_use(n) || self.rows.iter().any(|(other, r)| other != id && (same_name(&r.shown, n) || r.alias.as_deref().is_some_and(|a| same_name(a, n))))
         };
         if let Some(a) = current.filter(|a| !used_by_others(a)) {
             return Some(a);
