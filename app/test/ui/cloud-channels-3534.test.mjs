@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { CHANNEL_TEXT, SKILL_URL, channelRows, cleanPartnerName, createCloudChannels, defaultPartnerName, joinText } from '../../ui/lib/account/cloud-channels.mjs'
+import { CHANNEL_TEXT, SKILL_URL, cloudChannelRows, cleanPartnerName, createCloudChannels, channelPartnerName, joinText } from '../../ui/lib/account/cloud-channels.mjs'
 import { CLOUD_SLOT_TEXT } from '../../ui/lib/account/account-roster.mjs'
 import { createCloudClaim } from '../../ui/lib/account/cloud-claim.mjs'
 import { AsnCloudClaim } from '../../ui/parts/cloud-claim.mjs'
@@ -39,18 +39,18 @@ test('#3534 帳號卡雲端欄配對好之後的按鈕叫「加入夥伴」', ()
 })
 
 test('#3534 頻道清單：自己所在的頻道不能帶入，已加入的顯示夥伴名字，等待中的可以重新產生', () => {
-  const rows = channelRows(LIST)
+  const rows = cloudChannelRows(LIST)
   assert.deepEqual(rows.map(r => [r.key, r.state]), [['main', 'open'], ['asn-dev', 'self'], ['trip', 'joined'], ['note', 'waiting']])
   assert.equal(rows[1].note, '代理所在')
   assert.equal(rows[2].note, '已加入：小美')
   assert.equal(rows[3].note, '等待加入：小記')
-  assert.deepEqual(channelRows({ channels: [{ key: 'x' }, null, 'y'] }), [])
-  assert.deepEqual(channelRows(null), [])
+  assert.deepEqual(cloudChannelRows({ channels: [{ key: 'x' }, null, 'y'] }), [])
+  assert.deepEqual(cloudChannelRows(null), [])
 })
 
 test('#3534 預設夥伴名字＝頻道名字（最多 40 字）；名字要 1 到 40 字、不含控制字元', () => {
-  assert.equal(defaultPartnerName(' asn開發 '), 'asn開發')
-  assert.equal(Array.from(defaultPartnerName('字'.repeat(60))).length, 40)
+  assert.equal(channelPartnerName(' asn開發 '), 'asn開發')
+  assert.equal(Array.from(channelPartnerName('字'.repeat(60))).length, 40)
   assert.equal(cleanPartnerName(' 小明 '), '小明')
   assert.equal(cleanPartnerName('   '), '')
   assert.equal(cleanPartnerName('x'.repeat(41)), '')

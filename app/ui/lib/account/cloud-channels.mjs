@@ -1,7 +1,7 @@
 import { cloudErrorText } from './cloud-invite.mjs'
 
 export const SKILL_URL = 'https://asnmessenger.web.app/skill/asn-cloud-agent.md'
-export const NAME_MAX = 40
+const NAME_MAX = 40
 
 export const CHANNEL_TEXT = Object.freeze({
   button: '加入夥伴',
@@ -30,7 +30,7 @@ export const CHANNEL_TEXT = Object.freeze({
   close: '完成',
 })
 
-export function defaultPartnerName(channelName) {
+export function channelPartnerName(channelName) {
   const s = String(channelName ?? '').replace(/[\u0000-\u001f\u007f-\u009f]/g, '').trim()
   return Array.from(s).slice(0, NAME_MAX).join('').trim()
 }
@@ -53,7 +53,7 @@ export function joinText(code, name) {
   ].join('\n')
 }
 
-export function channelRows(r) {
+export function cloudChannelRows(r) {
   const list = Array.isArray(r?.channels) ? r.channels : []
   return list.filter(c => c && typeof c.key === 'string' && typeof c.name === 'string').map(c => {
     const j = c.self ? null : c.joined
@@ -73,7 +73,7 @@ export function createCloudChannels({ api, reactive = globalThis.Vue?.reactive ?
     const mine = ++ask
     Object.assign(s, { stage: 'loading', msg: '', pick: null, invite: null, copied: false })
     try {
-      const rows = channelRows(await api.channels(s.node))
+      const rows = cloudChannelRows(await api.channels(s.node))
       if (mine !== ask) return
       s.rows = rows; s.stage = 'list'
     } catch (e) {
@@ -102,7 +102,7 @@ export function createCloudChannels({ api, reactive = globalThis.Vue?.reactive ?
     const row = s.rows.find(r => r.key === key)
     if (!row || row.state === 'self' || row.state === 'joined' || s.stage !== 'list') return
     s.pick = { key: row.key, name: row.name }
-    s.name = defaultPartnerName(row.name)
+    s.name = channelPartnerName(row.name)
     s.msg = ''; s.stage = 'naming'
   }
 
