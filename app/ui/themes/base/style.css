@@ -113,8 +113,6 @@ textarea,input{user-select:text;-webkit-user-select:text}
 .model-manual{width:100%;box-sizing:border-box;font-family:Consolas,"Liberation Mono",monospace;font-size:11px;resize:none}
 .launch-picker button.off{color:var(--muted);cursor:default}
 .launch-picker .menu-sep{height:0;margin:3px 4px;border-top:1px solid var(--line, #c9d8e8)}   /* 設備清單和「在這台開終端…」之間的分隔線 */
-.partner-channels{margin:2px 0 6px;padding:0;list-style:none;font-size:11px;color:var(--muted)}.partner-channels li{margin:1px 0}.partner-channels small{display:block;margin-left:1em}   /* 開新夥伴：三條通道說明（#351） */
-.partner-channels .ch-ok b{color:#2e7d32}.partner-channels .ch-no b{color:var(--muted)}
 .launch-picker .launch-why{display:block;font-size:11px;font-weight:400;color:var(--muted);margin-top:2px;white-space:normal}
 .partner-dlg-back{position:fixed;inset:0;z-index:var(--z-mask);background:rgba(10,24,40,.45);display:flex;align-items:center;justify-content:center;padding:12px}
 .partner-dlg{min-width:min(420px,96vw);max-width:480px;padding:14px 16px;border:1px solid #7a9ec4;border-radius:6px;background:var(--panel);box-shadow:0 8px 28px rgba(0,30,70,.35);display:flex;flex-direction:column;gap:8px}
@@ -157,10 +155,6 @@ textarea,input{user-select:text;-webkit-user-select:text}
 .pdevice.off{opacity:.55;cursor:default}
 .pdevice .launch-why{display:block;font-size:11px;font-weight:400;color:var(--muted);margin-top:2px}
 .partner-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:4px}
-.gmode{flex:none;display:flex;border:1px solid #9ab7d6;border-radius:3px;overflow:hidden}
-.gmode button{border:0;padding:3px 7px;font-size:12px;background:linear-gradient(#fdfeff,#e3eef9);color:var(--muted);cursor:pointer}
-.gmode button + button{border-left:1px solid #9ab7d6}
-.gmode button.on{background:linear-gradient(#d9ebfd,#bcd9f7);color:var(--title-fg);font-weight:600}
 .list{flex:1;overflow-y:auto;padding:4px 0}
 .list ul{list-style:none;margin:0;padding:0}
 .g-head{display:flex;align-items:center;gap:4px;width:100%;border:0;background:none;text-align:left;padding:5px 8px;font-weight:600;color:var(--title-fg);cursor:pointer}
@@ -197,7 +191,6 @@ textarea,input{user-select:text;-webkit-user-select:text}
 .c-foot{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 8px;border-top:1px solid var(--line);background:var(--panel-soft);font-size:12px;color:var(--muted)}
 .conn{display:flex;align-items:center;gap:5px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .conn .dot{margin-top:0}
-.foot-btns{display:flex;gap:4px;flex:none}
 .aero-btn{border:1px solid #7a9ec4;border-radius:3px;padding:3px 10px;background:linear-gradient(#fdfeff 0 45%,#dfeaf6 50%,#eaf2fb);cursor:pointer;color:var(--title-fg);flex:none}
 .aero-btn:hover{border-color:var(--accent);background:linear-gradient(#f2f9ff 0 45%,#bfe0fb 50%,#d8ecfc)}
 .aero-btn:disabled{opacity:.55;cursor:default}
