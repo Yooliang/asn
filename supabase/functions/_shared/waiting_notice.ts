@@ -3,7 +3,7 @@
 import { optionalPartnerId } from "./partners.ts";
 import { CONTROL_CHARS_ALL as CONTROL } from "./control_chars.ts";
 
-const KINDS = new Set(["permission", "input", "other", "login", "forward_stuck", "forward_stuck_manual", "stuck_prompt", "handoff_wait", "partner_down", "account_continued", "account_stuck"]);
+const KINDS = new Set(["permission", "input", "other", "login", "forward_stuck", "forward_stuck_manual", "stuck_prompt", "handoff_wait", "account_continued", "account_stuck"]);
 // 收發室轉交連續被擋（#2146 ③）：detail 只收固定的原因代號、tool 只收次數（1～2 位數字），不收任何自由文字
 const STUCK_REASONS = new Set(["frame", "no_id", "missing_fields", "recipient_conflict", "wrong_to", "head_mismatch", "not_in_flight", "record_unreadable"]);
 const WINDOW_MAX = 60;
@@ -40,11 +40,6 @@ function parseContent(b: Record<string, unknown>, kind: string): { detail: strin
     const minutes = typeof b.detail === "string" && /^[0-9]{1,4}$/.test(b.detail) ? b.detail : null;
     const agents = typeof b.tool === "string" && /^[0-9]{1,3}$/.test(b.tool) ? b.tool : null;
     return { detail: minutes, tool: agents };
-  }
-  // 夥伴不在了、判斷不出是不是它自己結束（#2578）：detail 一律丟掉；tool 只收 1～3 位數字（這次的夥伴人數），原樣保留
-  if (kind === "partner_down") {
-    const partners = typeof b.tool === "string" && /^[0-9]{1,3}$/.test(b.tool) ? b.tool : null;
-    return { detail: null, tool: partners };
   }
   // 換帳號的畫面（#2725）：內文固定在資料庫，什麼內容都不收（畫面上有帳號，不能進後台）
   if (kind === "account_continued" || kind === "account_stuck") return { detail: null, tool: null };

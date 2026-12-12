@@ -370,22 +370,16 @@ pub(super) fn unix_inputs(headless: bool, user_on: bool, found: bool) -> (bool, 
 }
 
 #[cfg(term_host)]
-pub fn live(data_dir: &Path, work_dir: &Path) -> LiveTerms {
-    // 監看共用紀錄要早於 live_with 裡的認回與收空服務載入（#2578 P1a-2）；測試與截圖模式只留在記憶體
-    let ledger = if cfg!(test) || std::env::args().any(|a| a == "--shot") {
-        super::watch_ledger::WatchLedger::memory()
-    } else {
-        super::watch_ledger::WatchLedger::load(work_dir, super::auto_resume::boot_ms(crate::heartbeat::now_ms()))
-    };
+pub fn live(data_dir: &Path) -> LiveTerms {
     // 正式啟動：mux 用本機真的位置（default_base）；背景工作（取 WezTerm、收空 mux）照常開。
     // 測試編譯時 default_base 會回暫存資料夾、背景工作一律不開（見 live_with）
-    live_with(data_dir, super::mux::default_base(), !cfg!(test), std::sync::Arc::new(ledger))
+    live_with(data_dir, super::mux::default_base(), !cfg!(test), std::sync::Arc::new(super::watch_ledger::WatchLedger::new()))
 }
 
 /// 測試專用：mux 資料夾固定用新的暫存位置、不開任何背景工作、不改整個程序共用的開關。測試一律走這個，不直接呼叫 `live`（有原始碼守衛測試把關）
 #[cfg(all(test, feature = "gui"))]
 pub fn live_for_test(data_dir: &Path) -> LiveTerms {
-    live_with(data_dir, Some(crate::test_guard::mux_base()), false, std::sync::Arc::new(super::watch_ledger::WatchLedger::memory()))
+    live_with(data_dir, Some(crate::test_guard::mux_base()), false, std::sync::Arc::new(super::watch_ledger::WatchLedger::new()))
 }
 
 /// `live` 的本體：mux 的上層資料夾與「是否開背景工作」都由呼叫的人給。

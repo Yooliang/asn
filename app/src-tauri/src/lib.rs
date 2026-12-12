@@ -578,7 +578,7 @@ pub fn run() {
     #[cfg(desktop)]
     launch::term::set_known_file(work_dir.join(bridge::known::KNOWN_FILE));
     #[cfg(desktop)]
-    let terms = Arc::new(launch::term::live(&term_data_dir, &work_dir));
+    let terms = Arc::new(launch::term::live(&term_data_dir));
     #[cfg(desktop)]
     launch::term::set_global(terms.clone());
     #[cfg(desktop)]
