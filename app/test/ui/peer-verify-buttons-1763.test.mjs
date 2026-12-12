@@ -66,7 +66,10 @@ test('1763-9 請電腦顯示：已顯示時掃碼送 fp-scan、取消送 fp-end�
   } finally { m.unmount() }
   const b = mount({ method: true, sheet: false, busy: true }, { phase: 'shown' })
   try {
-    for (const l of ['用相機掃', '取消顯示']) assert.deepEqual(await press(b, l), [])
+    for (const l of ['用相機掃', '取消顯示']) {
+      assert.equal(b.findByText(l).disabled, true, `${l} 處理中要停用`)
+      assert.deepEqual(await press(b, l), [])
+    }
   } finally { b.unmount() }
 })
 
@@ -104,8 +107,11 @@ test('1763-9 四選一：選第幾項送 choose 與序號、都不一樣送 -1�
     await m.trigger(m.find('.m-ops'), 'click')
     assert.deepEqual(m.emitted(), [['sheet-close']])
   } finally { m.unmount() }
-  const b = mount({ sheet: true, ch: { options: ['甲'] } }, { phase: 'idle' })
+  const b = mount({ sheet: true, busy: true, ch: { options: ['甲'] } }, { phase: 'idle' })
   try {
-    for (const l of ['甲', '都不一樣', '取消選擇']) assert.deepEqual(await press(b, l), [])
+    for (const l of ['甲', '都不一樣', '取消選擇']) {
+      assert.equal(b.findByText(l).disabled, true, `${l} 處理中要停用`)
+      assert.deepEqual(await press(b, l), [])
+    }
   } finally { b.unmount() }
 })
