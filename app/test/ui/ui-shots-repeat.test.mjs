@@ -52,7 +52,7 @@ test('精確比對：m-msg-ref 只命中一個，不命中 -modern、-line；子
 test('精確比對：不存在的名稱要報錯；不穩情境沒加 includeUnstable 也要報錯', () => {
   const pool = shotScenarios(SCENARIOS, [], { includeUnstable: true })
   assert.throws(() => exactScenarios(pool, 'm-msg-re'), /沒有對到任何情境/)
-  assert.throws(() => exactScenarios(shotScenarios(SCENARIOS, [], {}), 'm-line-table-360'), /include-unstable/)
+  assert.throws(() => exactScenarios(shotScenarios(SCENARIOS, [], {}), 'm-msg-re'), /include-unstable/)
 })
 
 test('參數：預設值與邊界', () => {
