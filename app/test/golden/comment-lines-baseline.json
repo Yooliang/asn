@@ -2133,7 +2133,6 @@
     "plugins/pi/test/control.test.mjs": 1,
     "plugins/pi/test/inbox.test.mjs": 20,
     "plugins/pi/test/rename.test.mjs": 3,
-    "release/abort_notice.mjs": 3,
     "release/asn_cli.mjs": 9,
     "release/auto_publish.mjs": 126,
     "release/auto_publish_alive.mjs": 31,

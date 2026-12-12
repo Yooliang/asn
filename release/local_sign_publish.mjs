@@ -1,5 +1,5 @@
 // 發版機器的本機一步（#1892 規格 2.5）：確認來源 → 下載 CI 的未簽章安裝檔 → 本機簽章 → 驗簽與反向驗證 → 產 latest.json／index.html → 版本不退
-//   →（以上全過才）寫入網站檔、發 GitHub Release → firebase 部署 → 線上核對 → 官網版本紀錄 → 貼群組 → 提交回 main。
+//   →（以上全過才）發 GitHub Release → 網站檔推主線 → firebase 部署 → 線上核對 → 官網版本紀錄 → 貼群組。
 // 發版只建一次（雯 11-20、asn真 同意）：CI 已把正式建置（含冒煙、npm test）做完，這裡全過之前不推 main、不發 Release、不部署官網；
 // 失敗就丟掉版號提交、重來。--dry-run 只跑到版本不退，全部寫暫存資料夾，不呼叫任何發布類函式。
 //
@@ -26,7 +26,6 @@ import { REPO, publishRelease as realPublishRelease, attachToRelease as realAtta
 import { pushSiteToMain, checkoutSiteSha, redeployIfSiteMoved } from './site_to_main.mjs'
 import { linuxSignPublish } from './linux_publish.mjs'
 import { makeAsnCli, asnCliFail, formatPostFailedMarker } from './asn_cli.mjs'
-import { onlineAheadOfMain } from './abort_notice.mjs'
 import { EXIT_HEAD_BEHIND } from './auto_publish_core.mjs'
 import { StepError, bad, trimmed } from './linux_latest_lib.mjs'
 import { checkTagRefs, gitAncestorProbe, notOnRefsMessage } from './release_line.mjs'
@@ -305,7 +304,7 @@ export async function localSignPublish(opts, deps) {
       return { ok: true, dryRun: true, failedStep: null, completed, record: S.record, latest: S.latest, dir: S.dir }
     }
 
-    // ---- 7 寫入網站檔並發 Release
+    // ---- 7 發 Release
     await step(7, '發 Release', async () => {
       await publishRelease({
         version, target: S.tagSha, notes: S.notes, gh, ghDownload, fetchFn, log,
@@ -378,8 +377,7 @@ export async function localSignPublish(opts, deps) {
     // ---- 11 貼群組
     await step(12, '貼群組', async () => {
       const text = `【發版完成】v${version}：安裝檔已發 GitHub Release、官網已部署並線上核對通過、官網版本紀錄已寫入（平台：${S.record.platforms.join('、')}）。commit ${S.record.commit}。網站檔已提交回 main。`
-      // 貼群組失敗只記 log、不中止（#2093）：工作機常駐程式不在 Claude 視窗裡，asn-cli 寄信會被拒；
-      // 此時 Release、部署、官網紀錄都已完成，不能因此讓網站檔停在沒提交回 main
+      // 貼群組失敗只記 log、不中止（#2093）：工作機常駐程式不在 Claude 視窗裡，asn-cli 寄信會被拒
       let r
       try { r = await asnCli(['send', '--room', room, '--body', text]) } catch (e) { r = { status: 1, stderr: e?.message } }
       if (r?.status !== 0) {
@@ -394,7 +392,7 @@ export async function localSignPublish(opts, deps) {
     const known = e instanceof StepError
     const done = completed.length ? completed.join('、') : '（無）'
     // 只有自己寫的訊息才貼出去；其他錯誤（外部指令的原文）只留終端機
-    const text = `【發版中止】v${version}：卡在第 ${st.step} 步（${st.name}）${known ? `：${e.message}` : '（詳見發版機器終端機）'}。已完成：${done}${onlineAheadOfMain(completed, version)}`
+    const text = `【發版中止】v${version}：卡在第 ${st.step} 步（${st.name}）${known ? `：${e.message}` : '（詳見發版機器終端機）'}。已完成：${done}`
     log(`${text}${known ? '' : `\n原因：${e?.message ?? e}`}`)
     await post(text)
     return { ok: false, dryRun, failedStep: st.step, failedName: st.name, completed, error: e.message }

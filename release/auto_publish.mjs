@@ -46,7 +46,6 @@ export const BLOCKED_NOTICE_MS = 30 * 60 * 1000
 // gh 連續失敗（含 403 rate limit）超過這段時間就貼一次群組
 export const GH_FAIL_NOTICE_MS = 30 * 60 * 1000
 
-// 告警檔裡會出現的類別（--ack-alert 只認這些）
 export const ALERT_CAUSES = ['post-failed', 'already-running', 'bad-state', 'gh-failed', 'prep-failed', 'pending-bad', 'pending-write-failed', 'daemon-stopped', 'daemon-dead', 'daemon-start-failed', 'daemon-startup-failed', PLATFORMS_FAILED]
 
 export function parseArgs(argv) {

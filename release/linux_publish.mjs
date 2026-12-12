@@ -4,7 +4,7 @@
 //   asn-bridge、asn-cli 跟 AppImage 走同一套核對、來源證明、簽章與驗簽，連同 .sig 附加到 Release；不進 latest.json 與首頁。
 //   這裡做：來源綁定 → 下載核對 → 驗來源證明 → 本機簽章 AppImage（同一把更新金鑰）→ 驗簽＋反向驗證 →
 //   產 latest.json（既有內容不動，只新增 platforms["linux-x86_64"]）與首頁（只加 Linux 下載連結）→（--dry-run 到此為止，全寫暫存資料夾）
-//   → 附加 deb、AppImage、AppImage.sig 到既有 Release v<版本>（不建、不轉正式、同名檔已存在就停）→ firebase 部署 → 線上核對 → 貼群組 → 提交回 main。
+//   → 附加 deb、AppImage、AppImage.sig 到既有 Release v<版本>（不建、不轉正式、同名檔內容不同就停）→ 網站檔推主線 → firebase 部署 → 線上核對 → 貼群組。
 // 設計跟電腦版一樣：會碰外面的東西全部注入；簽章金鑰與密碼這裡不讀、不經手、不印。
 import path from 'node:path'
 import { REPO, releaseState, reuseReleaseSig, sha256 } from './github_release.mjs'
@@ -12,7 +12,6 @@ import { verifyAll, sigMatchesLatest } from './verify_sig.mjs'
 import { verifyOnlineLinux } from './verify_online.mjs'
 import { listZip } from './zip_lite.mjs'
 import { asnCliFail } from './asn_cli.mjs'
-import { onlineAheadOfMain } from './abort_notice.mjs'
 import { pushSiteToMain, checkoutSiteSha, redeployIfSiteMoved } from './site_to_main.mjs'
 import { checkTagRefs, gitAncestorProbe, notOnRefsMessage } from './release_line.mjs'
 import { LINUX_PLATFORM, LATEST_PATH, INDEX_PATH, SITE_BASE, linuxTag, appImageName, debName, headlessNames, linuxUrl, mergeLinuxLatest, patchLinuxLinks, StepError, bad, trimmed } from './linux_latest_lib.mjs'
@@ -213,7 +212,7 @@ export async function linuxSignPublish(opts, deps) {
       return { ok: true, dryRun: true, failedStep: null, completed, latest: S.latest, dir: S.dir }
     }
 
-    await step(6, '寫入網站檔並附加到 Release', async () => {
+    await step(6, '附加到 Release', async () => {
       // 線上版本要正好是這一版（電腦版已部署）；不是就不附加
       let online
       try {
@@ -276,7 +275,7 @@ export async function linuxSignPublish(opts, deps) {
   } catch (e) {
     const known = e instanceof StepError
     const done = completed.length ? completed.join('、') : '（無）'
-    const text = `【Linux 發版中止】v${version}：卡在第 ${st.step} 步（${st.name}）${known ? `：${e.message}` : '（詳見發版機器終端機）'}。已完成：${done}${onlineAheadOfMain(completed, version)}`
+    const text = `【Linux 發版中止】v${version}：卡在第 ${st.step} 步（${st.name}）${known ? `：${e.message}` : '（詳見發版機器終端機）'}。已完成：${done}`
     log(`${text}${known ? '' : `\n原因：${e?.message ?? e}`}`)
     // 主線剛好往前不貼群組：自動發佈下一輪會重做，連續幾次都一樣才由它回報
     if (!S.headBehind) await post(text)
