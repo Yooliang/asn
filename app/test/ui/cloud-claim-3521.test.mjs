@@ -422,7 +422,7 @@ test('#3521 審查：手機配對抽屜掛在頁面最上層、不在會位移�
   assert.ok(at > html.indexOf('<asn-relogin-drawer'), '和其他抽屜並列在最上層')
   assert.match(html, /<asn-relogin-drawer :flow="reloginDrawer"><\/asn-relogin-drawer>\s*<asn-cloud-claim :flow="claimFlow" layout="stack"><\/asn-cloud-claim>/, '緊接在重新登入抽屜後面')
   const sw = read('../../ui/pages/m/use-account-switch.mjs')
-  assert.match(read('../../ui/pages/m/m.js'), /claimFlow, openClaim, acctLoginTargets,/, 'setup 的 return 要交出 openClaim，模板才拿得到')
+  assert.match(read('../../ui/pages/m/m.js'), /claimFlow, openClaim, openPartners, acctLoginTargets,/, 'setup 的 return 要交出 openClaim，模板才拿得到')
   assert.match(sw, /go\(\{ tab: nav\.tab, sheet: 'claim' \}\)/)
   assert.match(sw, /s !== 'claim' && claimFlow\.state\.open\) claimFlow\.hide\(\)/)
   assert.match(sw, /!on && nav\.sheet === 'claim'\) history\.back\(\)/)

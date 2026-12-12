@@ -1,7 +1,7 @@
 import { cloudErrorText } from './cloud-invite.mjs'
 
 export const SKILL_URL = 'https://asnmessenger.web.app/skill/asn-cloud-agent.md'
-const NAME_MAX = 40
+export const NAME_MAX = 40
 
 export const CHANNEL_TEXT = Object.freeze({
   button: '加入夥伴',

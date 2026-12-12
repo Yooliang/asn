@@ -246,6 +246,13 @@ export function useAccountSwitch({
     }
     watch(() => nav.sheet, s => { if (s !== 'claim' && claimFlow.state.open) claimFlow.hide() })
     watch(() => claimFlow.state.open, on => { if (!on && nav.sheet === 'claim') history.back() })
+    const openPartners = b => {
+      if (nav.sheet) return
+      claimFlow.partners.show(b)
+      go({ tab: nav.tab, sheet: 'partners' })
+    }
+    watch(() => nav.sheet, s => { if (s !== 'partners' && claimFlow.partners.state.open) claimFlow.partners.hide() })
+    watch(() => claimFlow.partners.state.open, on => { if (!on && nav.sheet === 'partners') history.back() })
     const setupNo = () => { if (setupSt.stage === 'confirm') setupReset() }
     const setupPoll = async () => {
       const node = setupSt.node
@@ -423,7 +430,7 @@ export function useAccountSwitch({
     const acctBackToPick = () => { acctSw.phase = 'pick' }
     const bindLate = v => { ({ pqDeviceName = pqDeviceName } = v) }
     return {
-      acctRoster, acctKeys, acctSw, acctMy, acctAllDevs, acctDevs, joined, removedBlock, acctRowLine, deviceListLayout, claimFlow, openClaim,
+      acctRoster, acctKeys, acctSw, acctMy, acctAllDevs, acctDevs, joined, removedBlock, acctRowLine, deviceListLayout, claimFlow, openClaim, openPartners,
       peerBlockedLayout, deviceDetailLayout, acctRowFp, acctRowBlocked, curKnown, acctTitle, acctHead,
       acctCur, acctCanRemove, acctCanShowBack, acctRep, openAcct,
       openAcctInfo, setAcctTab, acctCanSwitchTo, acctDevRows, acctCloudSlot, acctLoginLostOf,

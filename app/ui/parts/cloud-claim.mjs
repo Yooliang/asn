@@ -1,7 +1,7 @@
 import { AsnButton, AsnNote, AsnStatus } from '../lib/core/ui-kit.mjs'
 import { AsnDialog } from '../lib/core/dialog.mjs'
 import { CLAIM_TEXT, claimTargetOf, typedOf } from '../lib/account/cloud-claim.mjs'
-import { CHANNEL_TEXT } from '../lib/account/cloud-channels.mjs'
+import { CHANNEL_TEXT, NAME_MAX } from '../lib/account/cloud-channels.mjs'
 import { useStack } from './layout.mjs'
 
 export const CLOUD_CLAIM_LAYOUTS = Object.freeze(['split', 'stack'])
@@ -74,7 +74,7 @@ const AsnCloudChannelsBody = {
     const { computed } = globalThis.Vue
     const st = computed(() => props.flow.state)
     const onName = e => { props.flow.state.name = e.target.value }
-    return { st, onName, T: CHANNEL_TEXT }
+    return { st, onName, NAME_MAX, T: CHANNEL_TEXT }
   },
   template: `<div class="cch-body">
     <template v-if="st.stage === 'loading' || st.stage === 'list'">
@@ -92,7 +92,7 @@ const AsnCloudChannelsBody = {
     <template v-else-if="st.stage === 'naming' || st.stage === 'inviting'">
       <label class="cch-field">
         <span class="cch-label">{{ T.nameLabel }}</span>
-        <input class="cch-input" type="text" :value="st.name" :maxlength="80" :disabled="st.stage === 'inviting'" @input="onName" @keydown.enter.prevent="flow.join()">
+        <input class="cch-input" type="text" :value="st.name" :maxlength="NAME_MAX" :disabled="st.stage === 'inviting'" @input="onName" @keydown.enter.prevent="flow.join()">
       </label>
       <asn-note>{{ T.nameHint }}</asn-note>
       <asn-status v-if="st.stage === 'inviting'" kind="busy" :text="T.inviting"></asn-status>
