@@ -86,15 +86,22 @@ async fn _2702_只載入剛補的_原本有編號卻起不來的不拖累這次(
     eng.stop();
 }
 
-#[tokio::test]
-async fn _2717_補編號遇到同名且起不來的舊夥伴_不換掉它_名冊舊列留著_設定不動() {
+fn one_worker(spelled: &str) -> Value {
+    json!({ "name": spelled, "engine": "acp", "command": "x", "protocol": "acp" })
+}
+
+fn roster_row(spelled: &str, cwd: &std::path::Path, key: &str) -> String {
+    json!({ "version": 1, "partners": [{ "name": spelled, "profile": "grok", "cwd": cwd.to_string_lossy(), "worker_id": key }] }).to_string()
+}
+
+async fn dead_holder_kept(config: Value, roster_text: impl Fn(&std::path::Path) -> String, expect_same: Vec<String>) {
     let (work, cwd) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let env = env_for(cwd.path());
-    let c = cwd.path().to_string_lossy().to_string();
-    let agents = json!({ "workers": [{ "name": "同名", "engine": "acp", "command": "x", "protocol": "acp" }] }).to_string();
+    let agents = json!({ "workers": [config] }).to_string();
     std::fs::write(work.path().join("agents.json"), &agents).unwrap();
     let roster = work.path().join(PARTNERS_FILE);
-    std::fs::write(&roster, json!({ "version": 1, "partners": [{ "name": "同名", "profile": "grok", "cwd": c, "worker_id": "old-key" }] }).to_string()).unwrap();
+    let before = roster_text(cwd.path());
+    std::fs::write(&roster, &before).unwrap();
     let (eng, seen) = model_engine(work.path(), &env, Arc::new(AtomicBool::new(false)), true);
     wait_for(|| !seen.lock().unwrap().is_empty()).await;
     for _ in 0..200 {
@@ -104,37 +111,54 @@ async fn _2717_補編號遇到同名且起不來的舊夥伴_不換掉它_名冊
         tokio::time::sleep(std::time::Duration::from_millis(20)).await;
     }
     assert!(eng.list().await.unwrap().is_empty(), "前提：名冊那位起不來、沒列出");
-    assert_eq!(eng.keyless(), KeylessList { removable: vec![], config: vec![], same_name: vec!["同名".to_string()] }, "同名那筆不列在可以補的，另外列出");
+    assert_eq!(eng.keyless(), KeylessList { removable: vec![], config: vec![], same_name: expect_same }, "同名那筆不列在可以補的，另外列出");
     assert_eq!(eng.fill_keyless().unwrap(), 0);
     assert!(read_partners(&roster).iter().any(|p| p.3 == "old-key"), "名冊舊列不動：{:?}", read_partners(&roster));
     assert_eq!(std::fs::read_to_string(work.path().join("agents.json")).unwrap(), agents, "設定一個字都不動");
+    assert!(!std::fs::read_dir(work.path()).unwrap().any(|e| e.unwrap().file_name().to_string_lossy().contains(".bak")), "沒有建備份");
     eng.stop();
 }
 
-#[tokio::test]
-async fn _2717_補編號撞到同名且在名單上的_不換掉它_也不重建() {
+async fn running_holder_kept(config: Value, roster_text: impl Fn(&std::path::Path) -> String, expect_same: Vec<String>) {
     let (work, cwd) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let env = env_for(cwd.path());
-    let c = cwd.path().to_string_lossy().to_string();
-    let agents = json!({ "workers": [
-        { "name": "同名", "engine": "acp", "command": "x", "protocol": "acp" },
-        { "name": "別人", "engine": "acp", "command": "x", "protocol": "acp" },
-    ] }).to_string();
+    let agents = json!({ "workers": [config, one_worker("別人")] }).to_string();
     std::fs::write(work.path().join("agents.json"), &agents).unwrap();
     let roster = work.path().join(PARTNERS_FILE);
-    std::fs::write(&roster, json!({ "version": 1, "partners": [{ "name": "同名", "profile": "grok", "cwd": c, "worker_id": "run-key" }] }).to_string()).unwrap();
+    std::fs::write(&roster, roster_text(cwd.path())).unwrap();
     let (eng, seen, _) = id_engine(work.path(), &env);
-    wait_for(|| seen.lock().unwrap().iter().any(|(n, _)| n == "同名")).await;
-    assert_eq!(eng.keyless().same_name, vec!["同名".to_string()]);
+    wait_for(|| seen.lock().unwrap().iter().any(|(_, id)| id == "run-key")).await;
+    assert_eq!(eng.keyless().same_name, expect_same);
     assert_eq!(eng.keyless().config, vec!["別人".to_string()]);
     assert_eq!(eng.fill_keyless().unwrap(), 1, "只補別人");
     wait_for(|| seen.lock().unwrap().iter().any(|(n, _)| n == "別人")).await;
-    let runs: Vec<String> = seen.lock().unwrap().iter().filter(|(n, _)| n == "同名").map(|(_, id)| id.clone()).collect();
-    assert_eq!(runs, vec!["run-key".to_string()], "在名單上的同名夥伴沒有被換掉或重建");
+    let started: Vec<String> = seen.lock().unwrap().iter().map(|(_, id)| id.clone()).filter(|id| id == "run-key").collect();
+    assert_eq!(started, vec!["run-key".to_string()], "在名單上的同名夥伴沒有被換掉或重建");
+    assert_eq!(eng.list().await.unwrap().len(), 2, "名單上是原本那位加別人，沒有多出或換掉");
     let now: Value = serde_json::from_str(&std::fs::read_to_string(work.path().join("agents.json")).unwrap()).unwrap();
     assert!(now["workers"][0].get("worker_id").is_none(), "同名那筆沒有補");
     assert!(read_partners(&roster).iter().any(|p| p.3 == "run-key"));
     eng.stop();
+}
+
+#[tokio::test]
+async fn _2717_補編號遇到同名且起不來的舊夥伴_不換掉它_名冊舊列留著_設定不動() {
+    dead_holder_kept(one_worker("同名"), |c| roster_row("同名", c, "old-key"), vec!["同名".to_string()]).await;
+}
+
+#[tokio::test]
+async fn _2717_大小寫不同的同名且起不來_也不換掉() {
+    dead_holder_kept(one_worker("Foo"), |c| roster_row("foo", c, "old-key"), vec!["Foo".to_string()]).await;
+}
+
+#[tokio::test]
+async fn _2717_補編號撞到同名且在名單上的_不換掉它_也不重建() {
+    running_holder_kept(one_worker("同名"), |c| roster_row("同名", c, "run-key"), vec!["同名".to_string()]).await;
+}
+
+#[tokio::test]
+async fn _2717_大小寫不同的同名且在名單上_也不換掉不重建() {
+    running_holder_kept(one_worker("Foo"), |c| roster_row("foo", c, "run-key"), vec!["Foo".to_string()]).await;
 }
 
 #[tokio::test]

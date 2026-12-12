@@ -71,6 +71,10 @@ pub fn holding<'a>(ws: &'a [Slot], name: &str) -> Option<&'a Slot> {
     ws.iter().find(|s| s.name == name)
 }
 
+pub fn names_clash(a: &str, b: &str) -> bool {
+    a.eq_ignore_ascii_case(b)
+}
+
 /// 固定編號鍵是這一把的那一位在清單裡的位置。恰好一位才回：手寫設定裡兩位填了同一個值就不猜
 fn position(ws: &[Slot], key: &WorkerKey) -> Option<usize> {
     let mut hits = ws.iter().enumerate().filter(|(_, s)| s.key == *key).map(|(i, _)| i);
@@ -283,14 +287,14 @@ impl AcpAdminImpl {
         }
         let i = position(ws, key).ok_or_else(|| missing_in(ws, key))?;
         let current = ws[i].name.as_str();
-        if new_name.eq_ignore_ascii_case(current) {
+        if names_clash(new_name, current) {
             return Err("新名字和現在的一樣".into());
         }
         // 名冊讀不到就不能確認有沒有撞名、這位是不是名冊裡的：整個擋下，不當成「名冊是空的」
         let partners = super::partner_queue::try_read_partners(&self.partners_file).map_err(|e| self.unreadable("改名", e))?;
         let adopted = try_read_adopted(&self.adopted_file).map_err(|e| self.unreadable("改名", e))?;
         // 這台電腦上的內建通道工作者，含名冊裡有但這次沒開起來的，名字不分大小寫都不能撞
-        let same = |n: &str| n.eq_ignore_ascii_case(new_name);
+        let same = |n: &str| names_clash(n, new_name);
         if ws.iter().any(|s| same(&s.name)) || partners.iter().any(|(n, _, _, _)| same(n)) || adopted.iter().any(|(n, _, _, _)| same(n)) {
             return Err("已有同名的夥伴，換個名字".into());
         }

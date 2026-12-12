@@ -45,3 +45,18 @@ test('_2717_舊版橋沒有同名清單_當成沒有', async () => {
   await w.refresh()
   assert.deepEqual(w.st.sameName, [])
 })
+
+test('_2717_橋回的同名清單是 null_當成沒有', async () => {
+  const w = createKeylessWatch({ status: async () => ({ keyless_checked: true, keyless: { removable: [], config: ['乙'], same_name: null } }), remove: async () => ({}), delay: async () => {} })
+  await w.refresh()
+  assert.deepEqual(w.st.sameName, [])
+  const [row] = buildLocalNotices({ keyless: w.st })
+  assert.doesNotMatch(row.text, /同名/)
+})
+
+test('_2717_同名清單裡名字重複_只列一次_人數也只算一位', () => {
+  const [row] = buildLocalNotices({ keyless: { removable: [], config: [], sameName: ['甲', '甲'] } })
+  assert.equal(row.text.split('甲').length - 1, 1)
+  assert.doesNotMatch(row.text, /這 2 位/)
+  assert.equal(row.title, '這台電腦上有 1 位內建通道夥伴現在不會出現在名單上')
+})
