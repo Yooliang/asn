@@ -325,7 +325,7 @@ test('_2702_讀到過狀態才算數_讀不到不能拿空清單洗記錄', asyn
   const w = createKeylessWatch({ status: async () => { throw new Error('沒有這個指令') }, remove: async () => ({}) })
   await w.refresh(); assert.equal(w.st.loaded, false)
   await createKeylessWatch({ status: async () => ({ keyless: { removable: [], config: [] } }), remove: async () => ({}) }).refresh()
-  const ok = createKeylessWatch({ status: async () => ({ keyless: { removable: [], config: [] } }), remove: async () => ({}) }); await ok.refresh(); assert.equal(ok.st.loaded, true)
+  const ok = createKeylessWatch({ status: async () => ({ keyless: { removable: [], config: [] }, keyless_checked: true }), remove: async () => ({}) }); await ok.refresh(); assert.equal(ok.st.loaded, true)
 })
 
 // ---------- 接線守門（電腦與手機同一個元件、舊位置拿掉） ----------

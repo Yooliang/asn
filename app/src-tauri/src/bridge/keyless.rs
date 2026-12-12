@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex};
 pub struct KeylessState {
     /// 移除這個動作：要求、進行中、上一次有沒成功（和名單橫幅同一套旗標）
     pub act: RosterHealth,
-    pub list: Mutex<KeylessList>,
+    pub list: Mutex<Option<KeylessList>>,
     /// 「補上編號」（#2702）：畫面立要求、橋在下一次定時檢查做完放結果（回補了幾位或白話原因）
     pub fill: Mutex<FillSlot>,
 }
@@ -28,6 +28,13 @@ pub struct FillSlot {
 }
 
 impl KeylessState {
+    pub(in crate::bridge) fn snapshot(&self) -> (KeylessList, bool) {
+        match &*self.list.lock().unwrap() {
+            Some(list) => (list.clone(), true),
+            None => (KeylessList::default(), false),
+        }
+    }
+
     /// 畫面要求補編號並等結果：最多等 `ticks` 個 100 毫秒；已在要求或進行中就回「請稍候」，不多觸發
     pub(in crate::bridge) async fn ask_fill(&self, ticks: u32) -> Result<usize, String> {
         let my = {
@@ -86,7 +93,7 @@ impl Core {
                 }
                 r
             });
-            *self.keyless.list.lock().unwrap() = engines.keyless();
+            *self.keyless.list.lock().unwrap() = Some(engines.keyless());
             // 清單先更新、結果後放：畫面拿到結果時清單已經是新的
             if let (Some(seq), Some(r)) = (ticket, result) {
                 self.put_fill_result(seq, r);

@@ -28,7 +28,7 @@ async fn _2702_補編號要求到結果的交接_橋做完才回_沒有缺的回
         let f = state.fill.lock().unwrap();
         assert!(!f.asked && !f.running && f.done.is_none(), "做完收乾淨");
     }
-    assert!(state.list.lock().unwrap().config.is_empty(), "清單已經是新的");
+    assert!(state.snapshot().0.config.is_empty(), "清單已經是新的");
     let st = state.clone();
     let again = tokio::spawn(async move { st.ask_fill(50).await });
     pause().await;
@@ -97,4 +97,31 @@ async fn _2702_沒有引擎時回白話原因_不卡住() {
     let e = ask.await.unwrap().unwrap_err();
     assert!(e.contains("沒有引擎在運作"), "{e}");
     assert!(!state.fill.lock().unwrap().running);
+}
+
+#[tokio::test]
+async fn _3530_橋還沒查過時回還沒查_查過沒有舊筆時回查過了且清單空() {
+    let h = eh(Some(json!([worker("Gemini", "acp", json!({}))])), &[], "acp", &[]).await;
+    let state = h.core.keyless_state();
+    assert_eq!(state.snapshot(), (crate::bridge::engines::KeylessList::default(), false), "第一次定時檢查之前：清單空，但不能說查過了");
+    h.core.keyless_tick();
+    assert_eq!(state.snapshot(), (crate::bridge::engines::KeylessList::default(), true), "查過了、沒有舊筆");
+    h.set.stop();
+}
+
+#[tokio::test]
+async fn _3530_沒有引擎時不算查過() {
+    let fr = FakeRelay::start();
+    let (work, sessions) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let core = new_core(&fr, work.path(), sessions.path(), Arc::new(FakeSink::default()), crate::heartbeat::now_ms());
+    core.keyless_tick();
+    assert_eq!(core.keyless_state().snapshot(), (crate::bridge::engines::KeylessList::default(), false));
+}
+
+#[test]
+fn _3530_橋沒在跑時狀態回還沒查過() {
+    let (work, data) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let m = crate::bridge::Manager::new(None, None, "T".into(), work.path().to_path_buf(), data.path().to_path_buf());
+    let s = m.status();
+    assert!(!s.running && !s.keyless_checked && s.keyless == crate::bridge::engines::KeylessList::default(), "{s:?}");
 }
