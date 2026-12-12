@@ -141,6 +141,14 @@ fn write_key(k: &str) -> bool {
         || WRITE_KEY_PAIRS.iter().any(|p| joined == *p || joined.starts_with(&format!("{p}_")) || joined.ends_with(&format!("_{p}")) || joined.contains(&format!("_{p}_")))
 }
 
+pub fn json_unparsed(s: &str) -> bool {
+    container_like(s) && (s.contains('"') || s.trim_end().ends_with(['}', ']']))
+}
+
+pub fn path_unresolvable(raw: &str) -> bool {
+    raw.len() > MAX_PATH_LEN || raw.contains(['\n', '\r', '\0']) || json_unparsed(raw)
+}
+
 pub fn path_like_key(k: &str) -> bool {
     let b = k.as_bytes();
     k.contains('/')
@@ -166,7 +174,7 @@ fn walk_write(v: &Value, under_key: bool, drop_strings: bool, in_move: bool, out
                 } else {
                     push_unique(out, s);
                 }
-            } else if under_key {
+            } else if under_key || json_unparsed(s) {
                 push_unique(out, s);
             }
         }

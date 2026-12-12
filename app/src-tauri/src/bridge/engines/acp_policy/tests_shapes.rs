@@ -387,3 +387,78 @@ fn 路徑比對_視窗系統上只有點與空白的名字解不出位置() {
         assert!(real_forms_as(Path::new("/w"), fine, true).is_some(), "{fine}");
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn 路徑比對_視窗系統的名字寫法照實際位置() {
+    let d = tempfile::tempdir().unwrap();
+    let h = d.path().join("home");
+    let w = h.join("work");
+    let outside = d.path().join("outside");
+    std::fs::create_dir_all(w.join("sub")).unwrap();
+    std::fs::create_dir_all(&outside).unwrap();
+    std::fs::create_dir_all(h.join(".ssh")).unwrap();
+    std::os::unix::fs::symlink(&outside, w.join("link")).unwrap();
+    std::os::unix::fs::symlink(h.join(".ssh"), w.join("keep")).unwrap();
+    let dirs = vec![w.clone()];
+    for tail in ["link./f.txt", "link /f.txt", "link.../f.txt", "link. ./f.txt", "sub/../link./f.txt"] {
+        let path = s(&w.join(tail));
+        assert!(!inside_dirs_as(&path, &dirs, &w, None, true), "{tail}");
+        assert!(inside_dirs_as(&path, &dirs, &w, None, false), "{tail}");
+    }
+    assert!(inside_dirs_as(&s(&w.join("sub").join("f.txt")), &dirs, &w, None, true));
+    assert!(inside_dirs_as(&s(&w.join("plain.txt")), &dirs, &w, None, true));
+    assert!(sensitive_write_as(&[s(&w.join("keep./x"))], &h, &w, None, true));
+    assert!(!sensitive_write_as(&[s(&w.join("keep./x"))], &h, &w, None, false));
+    assert!(real_forms_as(&w, &s(&w.join("a/.../b")), true).is_none(), "解不出位置");
+    std::os::unix::fs::symlink("odd/.../target", w.join("odd_link")).unwrap();
+    assert!(real_forms_as(&w, &s(&w.join("odd_link").join("x")), true).is_none(), "解不出位置");
+    assert!(real_forms_as(&w, &s(&w.join("odd_link").join("x")), false).is_some());
+    let dotted = h.join("wk.");
+    std::fs::create_dir_all(&dotted).unwrap();
+    assert!(inside_dirs_as(&s(&dotted.join("f.txt")), &[dotted.clone()], &h, None, true), "白名單資料夾用同一個算法");
+}
+
+#[test]
+fn 寫入請求形狀_像_json_卻解不開的字串照讀取側處理() {
+    let paths = |raw: Value| acp("edit", raw).paths;
+    assert_eq!(paths(json!({"note": "{\"path\":\"/etc/x\""})), ["{\"path\":\"/etc/x\""]);
+    assert_eq!(paths(json!({"note": "[\"/etc/x\", "})), ["[\"/etc/x\", "]);
+    assert_eq!(paths(json!({"path": "/w/a", "note": "{broken}"})).len(), 2);
+    assert_eq!(paths(json!({"path": "/w/a", "note": "[id]/page.tsx", "other": "[WIP] 修正"})), ["/w/a"], "一般字串不受影響");
+    assert_eq!(paths(json!({"path": "/w/a", "new_string": "{\"path\":\"/etc/x\""})), ["/w/a"], "內容欄位仍然整個跳過");
+    let deep = (0..8).fold("\"/etc/x\"".to_string(), |inner, _| serde_json::to_string(&json!({ "a": inner })).unwrap());
+    let left = paths(json!({ "note": deep }));
+    assert!(left.len() == 1 && path_unresolvable(&left[0]), "層數超過上限、還沒解開的原樣收進來：{left:?}");
+    for bad in ["{\"a\":1", "[\"/etc/x\"", "\"{\\\"p\\\":1}\"", "a\nb", "a\0b"] {
+        assert!(path_unresolvable(bad), "{bad:?}");
+    }
+    for fine in ["[id]/page.tsx", "{id}.txt", "/w/a.txt", "a b/c"] {
+        assert!(!path_unresolvable(fine), "{fine:?}");
+    }
+    let (p, _) = normalize_permissions(Some(&json!({"write": "allow", "allow_dirs": ["/w"]})), Path::new("/w"));
+    let req = Req { category: "write".into(), paths: vec!["{\"path\":\"/etc/x\"".into()], ..Default::default() };
+    let (v, why) = decide(&p, &req, Path::new("/w"));
+    assert_eq!(v, Verdict::Deny);
+    assert!(why.contains("解不開"), "{why}");
+    assert!(sensitive_write(&["{\"p\":".into()], Path::new("/h"), Path::new("/w"), None));
+}
+
+#[cfg(windows)]
+#[test]
+fn 路徑比對_視窗系統的連接點照實際位置() {
+    use crate::nowin::NoWindow;
+    let d = tempfile::tempdir().unwrap();
+    let w = d.path().join("work");
+    let outside = d.path().join("outside");
+    std::fs::create_dir_all(w.join("sub")).unwrap();
+    std::fs::create_dir_all(&outside).unwrap();
+    let made = std::process::Command::new("cmd").no_window().args(["/C", "mklink", "/J", s(&w.join("link")).as_str(), s(&outside).as_str()]).output().unwrap();
+    assert!(made.status.success(), "mklink /J：{}", String::from_utf8_lossy(&made.stdout));
+    let (p, _) = normalize_permissions(Some(&json!({"write": "allow", "allow_dirs": [s(&w)]})), &w);
+    let verdict = |path: String| decide(&p, &Req { category: "write".into(), paths: vec![path], ..Default::default() }, &w).0;
+    for tail in ["link\\f.txt", "link.\\f.txt", "link \\f.txt", "link...\\f.txt", "sub\\..\\link.\\f.txt"] {
+        assert_eq!(verdict(s(&w.join(tail))), Verdict::Deny, "{tail}");
+    }
+    assert_eq!(verdict(s(&w.join("sub").join("f.txt"))), Verdict::Allow);
+}

@@ -3,7 +3,7 @@
 //!   read 讀檔搜尋思考、write 寫刪搬、execute 執行指令、network 上網（預設都是 allow）；other 分不出類別（預設 deny）。
 //!   寫入以白名單資料夾（預設只有工作者自己的工作資料夾）為界；讀取不限資料夾，只擋敏感位置（登入資料、金鑰、各工具的設定，見 acp_sensitive.rs）。
 //!   執行指令沒有路徑可查，敏感位置清單不是邊界：邊界只靠 agents.json 的明寫設定（要完全封閉就把 execute 與 network 都設 deny）。
-use super::acp_sensitive::{extract_read_paths, extract_write_paths, param_keys, path_like_key, write_forms, read_verdict, ReadCtx, ReadTool, ReadVerdict, SensitiveRoots, SENSITIVE_HOME_DIRS};
+use super::acp_sensitive::{extract_read_paths, extract_write_paths, param_keys, path_like_key, path_unresolvable, write_forms, read_verdict, ReadCtx, ReadTool, ReadVerdict, SensitiveRoots, SENSITIVE_HOME_DIRS};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::path::{Component, Path, PathBuf};
@@ -224,7 +224,7 @@ fn within(abs: &str, dir: &str) -> bool {
 
 const MAX_LINK_HOPS: usize = 40;
 
-fn walk_from(joined: &Path, hops: &mut usize) -> Option<PathBuf> {
+fn walk_from(joined: &Path, hops: &mut usize, win: bool) -> Option<PathBuf> {
     let mut cur = PathBuf::new();
     for c in joined.components() {
         match c {
@@ -235,7 +235,16 @@ fn walk_from(joined: &Path, hops: &mut usize) -> Option<PathBuf> {
             }
             Component::CurDir => {}
             Component::Normal(n) => {
-                cur.push(n);
+                if win {
+                    let kept = n.to_string_lossy();
+                    let kept = kept.trim_end_matches(['.', ' ']);
+                    if kept.is_empty() {
+                        return None;
+                    }
+                    cur.push(kept);
+                } else {
+                    cur.push(n);
+                }
                 match std::fs::canonicalize(&cur) {
                     Ok(r) => cur = r,
                     Err(_) if std::fs::symlink_metadata(&cur).is_ok_and(|m| m.file_type().is_symlink()) => {
@@ -245,7 +254,7 @@ fn walk_from(joined: &Path, hops: &mut usize) -> Option<PathBuf> {
                         *hops -= 1;
                         let target = std::fs::read_link(&cur).ok()?;
                         let abs = if target.is_absolute() { target } else { cur.parent().map(|d| d.join(&target)).unwrap_or(target) };
-                        cur = walk_from(&abs, hops)?;
+                        cur = walk_from(&abs, hops, win)?;
                     }
                     Err(_) => {}
                 }
@@ -256,10 +265,10 @@ fn walk_from(joined: &Path, hops: &mut usize) -> Option<PathBuf> {
     Some(cur)
 }
 
-fn real_walk(base: &Path, p: &str) -> Option<PathBuf> {
+fn real_walk(base: &Path, p: &str, win: bool) -> Option<PathBuf> {
     let joined = if Path::new(p).is_absolute() || p.starts_with('/') || p.starts_with('\\') { PathBuf::from(p) } else { base.join(p) };
     let mut hops = MAX_LINK_HOPS;
-    walk_from(&joined, &mut hops)
+    walk_from(&joined, &mut hops, win)
 }
 
 fn odd_win_segment(p: &str) -> bool {
@@ -271,11 +280,11 @@ fn real_forms(base: &Path, p: &str) -> Option<Vec<PathBuf>> {
 }
 
 fn real_forms_as(base: &Path, p: &str, win: bool) -> Option<Vec<PathBuf>> {
-    if win && odd_win_segment(p) {
+    if (win && odd_win_segment(p)) || path_unresolvable(p) {
         return None;
     }
     let mut hops = MAX_LINK_HOPS;
-    Some(vec![real_walk(base, p)?, walk_from(&resolve(base, p), &mut hops)?])
+    Some(vec![real_walk(base, p, win)?, walk_from(&resolve(base, p), &mut hops, win)?])
 }
 
 fn forms_of(raw: &str, roots: Option<&SensitiveRoots>, extra_homes: &[PathBuf]) -> Vec<String> {
@@ -288,15 +297,19 @@ fn forms_of(raw: &str, roots: Option<&SensitiveRoots>, extra_homes: &[PathBuf]) 
 }
 
 pub fn inside_dirs(p: &str, dirs: &[PathBuf], base: &Path, roots: Option<&SensitiveRoots>) -> bool {
-    forms_of(p, roots, &[]).iter().all(|f| inside_dirs_one(f, dirs, base))
+    inside_dirs_as(p, dirs, base, roots, cfg!(windows))
 }
 
-fn inside_dirs_one(p: &str, dirs: &[PathBuf], base: &Path) -> bool {
+fn inside_dirs_as(p: &str, dirs: &[PathBuf], base: &Path, roots: Option<&SensitiveRoots>, win: bool) -> bool {
+    forms_of(p, roots, &[]).iter().all(|f| inside_dirs_one(f, dirs, base, win))
+}
+
+fn inside_dirs_one(p: &str, dirs: &[PathBuf], base: &Path, win: bool) -> bool {
     let abs = norm(&resolve(base, p));
-    let Some(forms) = real_forms(base, p) else { return false };
+    let Some(forms) = real_forms_as(base, p, win) else { return false };
     dirs.iter().any(|d| {
         let dir = d.to_string_lossy();
-        within(&abs, &norm(d)) && real_walk(base, &dir).is_some_and(|rd| forms.iter().all(|f| within(&norm(f), &norm(&rd))))
+        within(&abs, &norm(d)) && real_walk(base, &dir, win).is_some_and(|rd| forms.iter().all(|f| within(&norm(f), &norm(&rd))))
     })
 }
 
@@ -433,15 +446,19 @@ pub fn inside_agy_conv_dir(paths: &[String], brain: &Path, base: &Path) -> bool 
 /// 使用者資料夾底下放登入資料、金鑰、對話記錄的地方：寫到這些地方算真的越權，整輪中止，不給它換位置再試（#608）。
 /// 清單（SENSITIVE_HOME_DIRS）與讀取共用，只定義在 acp_sensitive.rs；roots 帶著環境變數指定的位置（解析與讀取同一份）
 pub fn sensitive_write(paths: &[String], user_home: &Path, base: &Path, roots: Option<&SensitiveRoots>) -> bool {
-    let real_home = std::fs::canonicalize(user_home).unwrap_or_else(|_| user_home.to_path_buf());
-    let homes = [user_home.to_path_buf(), real_home.clone()];
-    paths.iter().any(|raw| forms_of(raw, roots, &homes).iter().any(|p| sensitive_one(p, user_home, &real_home, base, roots)))
+    sensitive_write_as(paths, user_home, base, roots, cfg!(windows))
 }
 
-fn sensitive_one(p: &str, user_home: &Path, real_home: &Path, base: &Path, roots: Option<&SensitiveRoots>) -> bool {
+fn sensitive_write_as(paths: &[String], user_home: &Path, base: &Path, roots: Option<&SensitiveRoots>, win: bool) -> bool {
+    let real_home = std::fs::canonicalize(user_home).unwrap_or_else(|_| user_home.to_path_buf());
+    let homes = [user_home.to_path_buf(), real_home.clone()];
+    paths.iter().any(|raw| forms_of(raw, roots, &homes).iter().any(|p| sensitive_one(p, user_home, &real_home, base, roots, win)))
+}
+
+fn sensitive_one(p: &str, user_home: &Path, real_home: &Path, base: &Path, roots: Option<&SensitiveRoots>, win: bool) -> bool {
     let mut cands = vec![resolve(base, p)];
     cands.extend(real_path(base, p));
-    let Some(walked) = real_forms(base, p) else { return true };
+    let Some(walked) = real_forms_as(base, p, win) else { return true };
     cands.extend(walked);
     cands.iter().any(|c| {
         if roots.is_some_and(|s| s.env_write_hit(c)) {
