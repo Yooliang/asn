@@ -78,7 +78,6 @@ pub fn wrapper_removals(names: &[String], pane_env: &EnvVars) -> Vec<String> {
     names.iter().filter(|n| super::config::env_filtered_out(n) && !ours.contains(&n.to_ascii_uppercase())).cloned().collect()
 }
 
-/// 夥伴清單上的提示（規格 11.2-6）：登錄檔使用者變數裡有 `child_env` 會濾掉的名字。有包裝殼的夥伴不會收到（`wrapper_removals`），pi 窗格沒有包裝殼，還會收到。
 /// 只列名字（最多 5 個，每個最多 40 字），沒有就回 None。不改使用者的登錄檔
 pub fn secret_notice(names: &[String]) -> Option<String> {
     let (_, secret_like) = registry_conflicts(names, &BTreeMap::new());

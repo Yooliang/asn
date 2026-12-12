@@ -46,6 +46,9 @@ pub trait Runner {
     }
     /// 結束一個自己剛啟動的行程與它的子行程樹（等 socket 逾時要清掉剛開的視窗，不留桌面孤兒）
     fn kill_tree(&self, pid: u32);
+    fn hide_window(&self, pid: u32, hide: fn(u32)) {
+        hide(pid)
+    }
     /// 這個程序底下所有還活著的子孫（沿著父程序編號往下找；中間那層已經退出也找得到，因為父編號是登記在子程序上的）。
     /// 建立時間比 pid 早的要由呼叫端自己濾掉（編號可能被重用）。預設沒有（測試的假 runner 不用改）
     fn descendants_of(&self, _pid: u32) -> Vec<u32> {

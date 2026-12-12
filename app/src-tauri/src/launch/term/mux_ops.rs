@@ -236,7 +236,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             let g = &*g;
             g.sessions
                 .iter()
-                .filter(|s| s.window.mux && !s.kind.is_empty())
+                .filter(|s| s.window.mux)
                 .filter(|s| !g.probed.contains_key(&s.id))
                 .filter_map(|s| s.exit_nonce.clone().map(|n| (s.id.clone(), s.pane_id, s.window.sock.clone(), n, row_member(s.partner_id.as_ref(), &s.id, &s.title))))
                 .collect()
