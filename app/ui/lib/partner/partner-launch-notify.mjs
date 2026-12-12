@@ -1,13 +1,15 @@
 // 開新夥伴：背景逾時與遠端啟動失敗的使用者可見通知（純邏輯，可單測）。
 import { isValidModelId } from '../launch/model-id.mjs'
+import { STUCK_SCREENS } from '../launch/stuck-screens.mjs'
 
 export const BACKGROUND_LAUNCH_TIMEOUT_MS = 30_000
 
 export function backgroundRestoreNoticeText(partnerName) {
   const name = String(partnerName ?? '').trim() || '夥伴'
+  const { yes } = STUCK_SCREENS.find(s => s.code === 'trust').confirm
   return {
     title: '已改為前台顯示',
-    body: `「${name}」背景啟動沒有成功，已改為前台顯示。可能卡在 Claude 第一次問「是否信任此資料夾」。請到 ASN 打開這個夥伴的終端，選「Yes, I trust this folder」；詳細原因可以看記錄檔。`,
+    body: `「${name}」背景啟動沒有成功，已改為前台顯示。可能卡在 Claude 第一次問「是否信任此資料夾」。請到 ASN 打開這個夥伴的終端，選「${yes}」；詳細原因可以看記錄檔。`,
   }
 }
 

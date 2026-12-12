@@ -131,7 +131,7 @@
           </div>
           <partner-op-strip :runner="opRunner" :runs="opRun.runs"></partner-op-strip>
           <div class="list">
-            <p class="gl-empty-hint" v-if="paneOnly !== '' && roomsNote" role="status">{{ roomsNote }}</p>
+            <div class="gl-pad" v-if="paneOnly !== '' && roomsNote"><asn-status :kind="hub.st.err ? 'fail' : 'empty'" :text="roomsNote"></asn-status></div>
             <button class="rooms-retry" type="button" v-if="paneOnly !== '' && hub.st.err" @click="refreshRooms()">重試</button>
             <!-- 最上面的「未讀」（#3003，行為同手機版）：夥伴與群組、最新的在前，讀完整組消失；群組那一列帶 roomRow -->
             <div v-for="g in partnerGroups" :key="g.key">
@@ -205,9 +205,9 @@
             <div class="empty-list" v-else-if="!chatRowsPinned.length">{{ chatQuery.trim() ? '找不到符合的對話。' : '還沒有對話。到「夥伴」點一位開始。' }}</div>
           <p class="ng-note ng-msg" v-if="guideOnChats && guideMsg" role="alert">{{ guideMsg }}</p>
           <div class="ng-reshow-wrap" v-if="guideReshowChats"><button type="button" class="ng-reshow" @click="setGuideHidden(false)">{{ GUIDE_TEXT.show }}</button></div>
-          <p class="gl-empty-hint" v-if="roomsNote" role="status">{{ roomsNote }}</p>
+          <div class="gl-pad" v-if="roomsNote"><asn-status :kind="hub.st.err ? 'fail' : 'empty'" :text="roomsNote"></asn-status></div>
           <button class="rooms-retry" type="button" v-if="hub.st.err" @click="refreshRooms()">重試</button>
-          <p class="gl-empty-hint" v-if="!roomRows.length && !hub.st.err && !chatQuery.trim()">要和好幾位一起聊，可以建立群組，或貼上別人給你的邀請連結加入。</p>
+          <div class="gl-pad" v-if="!roomRows.length && !hub.st.err && !chatQuery.trim()"><asn-status kind="empty" text="要和好幾位一起聊，可以建立群組，或貼上別人給你的邀請連結加入。"></asn-status></div>
         </div>
         <section class="m-pgin m-chat" aria-label="通知" v-else-if="tab === 'notice' && paneOnly !== ''">
           <asn-notice-page :rows="localNotices" :confirm="localConfirm" :chat="narrowNotice.chat" :me="me" :log="narrowNotice.log" :friend-av="narrowNotice.chat ? avOf(narrowNotice.chat) : ''" :me-av="meAv" :pane="narrowNotice.pane" :photo-api="photoApi" :hint-names="friends" :load-older="loadOlder" :gos="narrowNotice.gos"
@@ -316,7 +316,7 @@
           </section>
         </div>
       </template>
-      <chat-pane v-for="t in mergedTabs" :key="t.id" v-show="view === 'chat' && t.id === ui.active" :friend="t" :me="me" :log="logs[t.id] || []" :friend-av="avOf(t)" :me-av="meAv" :event-hub="eventHub" :win-mode="ui.mode" :skin="skin" :open-member="openMember" :show-back="paneOnly === 'chat'" @back="backToList" :dp-mode="lookNow.dpMode" :bubble="lookNow.bubble" :toolbar="ui.toolbar" :dp-collapsed="sideFolded" :dp-locked="sideLocked" :active="view === 'chat' && t.id === ui.active" :voice="voice" :hint-names="friends" :agent-api="chatBarApi" :self-node="selfNode" :term-view-api="termViewApi" :remote-view-api="remoteViewApi" :remote-input-api="remoteInputApi" :pi-models-for="remotePiModelsFor" :being-viewed="beingViewed" @viewed-stop="stopBeingViewed"
+      <chat-pane v-for="t in mergedTabs" :key="t.id" v-show="view === 'chat' && t.id === ui.active" :friend="t" :me="me" :log="logs[t.id] || []" :friend-av="avOf(t)" :me-av="meAv" :event-hub="eventHub" :win-mode="ui.mode" :skin="skin" :open-member="openMember" :show-back="paneOnly === 'chat'" @back="backToList" :dp-mode="lookNow.dpMode" :bubble="lookNow.bubble" :toolbar="ui.toolbar" :dp-collapsed="sideFolded" :dp-locked="sideLocked" :active="view === 'chat' && t.id === ui.active" :view-active="narrow.viewActive(t.id)" :voice="voice" :hint-names="friends" :agent-api="chatBarApi" :self-node="selfNode" :term-view-api="termViewApi" :remote-view-api="remoteViewApi" :remote-input-api="remoteInputApi" :pi-models-for="remotePiModelsFor" :being-viewed="beingViewed" @viewed-stop="stopBeingViewed"
         :room-cards="hub.st.cards[t.id.slice(5)] || []" :group-menu="true" @group-menu="op => openGroupMenu(t.id, op)" @group-decide="(cid, ok) => decideCard(t.id, cid, ok)"
         :photo-api="photoApi" :shot-api="shotApi" :usage-api="usageApi" :usage-account="usageAccount" :compact-limit="compactLimit" :load-older="loadOlder" @call-state="on => setPaneCall(t.id, on)" @send="(text, opts) => sendTo(t.id, text, opts)" @nudge="nudgeTo(t.id)" @bar-record="addBarRecord" @attach="(p, cap, done) => sendAttachTo(t.id, p, cap, done)" @toggle-dp="toggleDp" v-bind="narrow.paneProps" @usage-open="narrow.openUsage" :ref="el => setPane(t.id, el)"><template #msgs-tail><asn-ask-box v-if="t.id === ui.active && askBox" :box="askBox" :body="askBody" @open="openAskTerm"></asn-ask-box></template></chat-pane>
       <!-- 終端的對話分頁（#331）：上方狀態、中間時間軸與畫面文字（純文字）、等你回答時的選項按鈕、下方輸入框與確認列 -->

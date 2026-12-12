@@ -14,7 +14,8 @@ import { countOf, formatTokenCount } from './usage-format.mjs'
 import { sinceBar, sincePoint, sinceRows, sinceViewOf } from './usage-since-view.mjs'
 import { trimmed as nameOf } from '../core/value.mjs'
 
-export const USAGE_STALE_MS = 30 * 60 * 1000   // 暫定 30 分鐘；擁有者說可以調，只改這一個數字
+import { USAGE_STALE_MS } from '../core/freshness.mjs'
+export { USAGE_STALE_MS } from '../core/freshness.mjs'
 
 export { compactRound, isCompactHot } from '../account/context-usage.mjs'
 

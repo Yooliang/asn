@@ -363,6 +363,34 @@ test('寬版設備詳情：正在看的那台從名單消失，選的那台與�
   } finally { base.remove(); page.remove() }
 })
 
+test('手機上別台夥伴的對話有「終端」入口（#3186 h1）：窗格照清單頁的綁法掛上去，看得到那段對話就問那台能不能看', async () => {
+  const r = rig({ isPhone: true })
+  const asked = []
+  const remoteViewApi = { available: async node => { asked.push(node); return true } }
+  const m = mountComponent(ChatPane, V => V.reactive({
+    friend: r.friend, log: [], selfNode: 'S', remoteViewApi, active: true,
+    get viewActive() { return r.api.viewActive(r.friend.id) },
+    ...r.api.paneProps.value,
+  }))
+  try {
+    for (let i = 0; i < 10; i++) { await new Promise(res => setImmediate(res)); await m.nextTick() }
+    assert.deepEqual(asked, ['P'])
+    assert.equal(m.find('.m-term-switch')?.getAttribute('aria-label'), '終端')
+  } finally {
+    m.unmount()
+  }
+})
+
+test('手機的「對話看得到」：清單頁在前或看別的分頁就不算（離開就結束觀看）；電腦窄版不給，照舊看 active', () => {
+  const r = rig({ isPhone: true })
+  assert.equal(r.api.viewActive(r.friend.id), true)
+  assert.equal(r.api.viewActive(r.other.id), false, '沒在看的那個分頁')
+  r.paneOnly.value = 'list'
+  assert.equal(r.api.viewActive(r.friend.id), false, '回到名單')
+  assert.equal(rig().api.viewActive('P/other'), null)
+  assert.equal(rig({ isPhone: false }).api.viewActive('P/other'), null)
+})
+
 test('接線：list.html 只在對話區一處掛手機元件（標題列＋選單＋用量抽屜），分頁列在窄版對話頁換掉，窗格參數整包一處綁', () => {
   const html = read('pages/list/list.html')
   assert.equal(html.split('<narrow-chat-head').length - 1, 1)
@@ -372,10 +400,11 @@ test('接線：list.html 只在對話區一處掛手機元件（標題列＋選�
   assert.match(html, /<div class="chat-stack" :class="narrow\.stackClass">\s*<template v-if="narrow\.on">\s*<narrow-chat-head /, '標題列是對話區裡 m-chat 的第一個子元素，和手機的 section.m-chat 裡標題列在窗格前面同一個結構')
   assert.equal(html.split('v-bind="narrow.paneProps"').length - 1, 1, '手機參數整包只在窗格那一處綁')
   assert.match(html, /v-bind="narrow\.paneProps" @usage-open="narrow\.openUsage" :ref="el => setPane\(t\.id, el\)"/)
+  assert.match(html, /:active="view === 'chat' && t\.id === ui\.active" :view-active="narrow\.viewActive\(t\.id\)" /)
   assert.match(html, /<section class="chat-area" :class="\{ 'm-body': narrow\.on \}"/)
   assert.match(html, /<link id="narrow-phone-css" rel="stylesheet" href="..\/..\/themes\/base\/mobile\.css" media="not all">/)
   const js = read('pages/list/list.js')
-  assert.match(js, /const narrow = reactive\(useNarrowChat\(\{ ui, paneOnly, mergedTabs, skin, askBox: deskAsk\.askBox, paneOf: deskAsk\.paneOf, opsCtx: buddyOpsCtx, refreshOpsCtx, runOp: openPartnerOpFor, openGroup: openGroupMenu, voice, isPhone, extraPhoneCss: [^\n]+, selfNode: \(\) => info\.node \}\)\)/)
+  assert.match(js, /const narrow = reactive\(useNarrowChat\(\{ ui, paneOnly, mergedTabs, skin, askBox: deskAsk\.askBox, paneOf: deskAsk\.paneOf, opsCtx: buddyOpsCtx, refreshOpsCtx, runOp: openPartnerOpFor, openGroup: openGroupMenu, voice: readAloud, isPhone, extraPhoneCss: [^\n]+, selfNode: \(\) => info\.node \}\)\)/)
   assert.match(js, /\n      narrow,\n/)
   for (const n of ['narrow-chat-head', 'narrow-ops-sheet', 'usage-sheet']) assert.ok(js.includes(`app.component('${n}'`), `${n} 要註冊`)
 })

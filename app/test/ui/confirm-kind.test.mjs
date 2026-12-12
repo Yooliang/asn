@@ -45,9 +45,20 @@ test('手機窄畫面：折行、列首空白不影響；頁尾後面還有東�
   assert.equal(confirmKindOf(trust + '\n❯ hello'), '', '後面又有輸入框＝已經不是確認畫面')
 })
 
-test('關鍵字和 Rust 端 claude_screen.rs 一致（兩邊各寫一份，改一邊要改另一邊）', () => {
+test('#3567 辨認字樣由 Rust 清單產出，和 claude_screen.rs 辨認畫面用的是同一份', () => {
   const rs = srcModule('launch/claude_screen.rs')
-  for (const s of [CONFIRM_KEYWORDS.trust.question, ...CONFIRM_KEYWORDS.trust.options, CONFIRM_KEYWORDS.bypass.question, ...CONFIRM_KEYWORDS.bypass.options, CONFIRM_KEYWORDS.footer]) assert.ok(rs.includes(s), s)
+  const grab = k => rs.match(new RegExp(`const ${k}: &str = "([^"]+)"`))[1]
+  assert.deepEqual(CONFIRM_KEYWORDS.trust, { question: grab('TRUST_QUESTION'), options: [grab('TRUST_NO'), grab('TRUST_YES')] })
+  assert.deepEqual(CONFIRM_KEYWORDS.bypass, { question: grab('BYPASS_QUESTION'), options: [grab('TRUST_NO'), grab('BYPASS_YES')] })
+  assert.ok(rs.includes(CONFIRM_KEYWORDS.footer), CONFIRM_KEYWORDS.footer)
+})
+
+test('#3567 背景啟動提醒、開窗逾時提示、確認框辨認都不自己寫一份 Claude 的選項字樣', () => {
+  const copied = /Yes, I trust this folder|Yes, I accept|No, exit|Quick safety check|Bypass Permissions mode/
+  for (const f of ['ui/lib/notice/confirm-kind.mjs', 'ui/lib/partner/partner-launch-notify.mjs']) {
+    assert.doesNotMatch(read(...f.split('/')), copied, f)
+  }
+  assert.doesNotMatch(read('src-tauri', 'src', 'bridge', 'launcher', 'hints.rs').split('#[cfg(test)]')[0], copied, 'hints.rs')
 })
 
 test('只做顯示、不代按：這個模組沒有任何送鍵／呼叫後台的字；聊天頁只把它算成說明字', () => {

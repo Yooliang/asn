@@ -1,0 +1,4 @@
+{
+  "reason": "長圖打開改成滿寬、從最上面看；看大圖拿掉 will-change，放大後的圖照放大後的大小重畫，邊緣像素不同",
+  "scenarios": ["m-tall-photo", "m-photo-zoom"]
+}
