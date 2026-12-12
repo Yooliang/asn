@@ -70,6 +70,7 @@ import { AsnProfilePanel } from '../../parts/profile-panel.mjs'
 import { AsnCloudPanel } from '../../parts/cloud-panel.mjs'
 import { AsnDeviceList } from '../../parts/device-list.mjs'
 import { AsnAccountCard } from '../../parts/account-card.mjs'
+import { AsnCloudClaim } from '../../parts/cloud-claim.mjs'
 import { AsnAccountList } from '../../parts/account-list.mjs'
 import { AsnOtherAccountAuto } from '../../parts/other-account-auto.mjs'
 import { AsnAdvancedSettings } from '../../parts/advanced-settings.mjs'
@@ -77,7 +78,7 @@ import { AsnAvatarStylePage } from '../../parts/avatar-style-page.mjs'
 import { currentAvatarStyle, loadAvatarStyle } from '../../lib/avatar/avatar-style.mjs'
 import { AsnAccountAction } from '../../parts/account-action.mjs'
 import { AsnDeviceDetail, AsnDeviceReplace } from '../../parts/device-detail.mjs'
-import { AsnPeerBlocked, AsnPeerFingerprint } from '../../parts/known-peers.mjs'
+import { AsnPeerBlocked, AsnPeerFingerprint, AsnPeerVerify } from '../../parts/known-peers.mjs'
 import { GUIDE_ENTRY_LABEL, GUIDE_ENTRY_SUB } from '../../lib/mobile/mobile-guides.mjs'
 import { AsnAcctTabs, AsnSettingHome } from '../../parts/setting-home.mjs'
 import { AsnPageHead } from '../../parts/page-head.mjs'
@@ -91,7 +92,7 @@ import { MY_STATUS_OPTIONS, friendStatusText } from '../../lib/partner/partner-s
 import {
   CONN_LABEL, bridge, pushSt, push, photoApi, info, screen, fatal, login, onboard, onboardApi,
   finishOnboard, loginNote, startLogin, cancelLogin, reloginBar, dismissReloginBar, dismissNotSaved,
-  goLogin, backFromLogin, nav, go, fourthNav, fourthSt, me, prefs, speakApi, readVoices, friends, conn, localNotices, dismissLocalNotice, avatars,
+  goLogin, backFromLogin, nav, go, fourthNav, fourthSt, me, prefs, speakApi, readVoices, friends, conn, localNotices, dismissLocalNotice, actLocalNotice, avatars,
   query, collapsed, banner, shake, refreshing, ownerName, core,
   lastMap, refreshLast, startCore, goTab, PtrZone, sw, usageBar, setUsageBar, opsTransport, phoneRemoteView as mobileRemoteViewApi, phoneRemoteInput as mobileRemoteInputApi
 } from './boot.mjs'
@@ -101,6 +102,8 @@ import { useAccountSwitch } from './use-account-switch.mjs'
 import { useOpsRequests } from './use-ops-requests.mjs'
 import { useAskBox } from './use-ask-box.mjs'
 import { AsnAskBox, AsnWaitHand } from '../../parts/ask-box.mjs'
+import { AsnLaunchStage } from '../../parts/launch-stage.mjs'
+import { LAUNCH_ACTION_TEXT } from '../../lib/launch/launch-stage.mjs'
 import { useUsageSheet } from './use-usage-sheet.mjs'
 import { useUrlsSheet } from './use-urls-sheet.mjs'
 import { useDeviceUpdate } from '../../lib/update/device-update.mjs'
@@ -135,17 +138,17 @@ const app = createApp({
       profileLayout, aboutLayout, aboutLogViewer, openGuides, askBeforeLeave, answerLeave,
       leaveAsk, leaveText, openGuide, lch, lchData, acctSigned, lchCtx, lchDevices, lchElig, lchChoices,
       lchVendors, lchRow, lchPi, lchAuto, lchModelLoader, lchModelChoice, lchModel, reloadLchModels, lchReq,
-      lchFormErr, pickLaunchVendor, loadLaunchers, pickLaunchDevice, openLaunch, lchStep2, lchTitle,
-      lchCanNext, nextLaunch, closeLaunch, bindLate: bindLate2,
+      lchFormErr, pickLaunchVendor, loadLaunchers, pickLaunchDevice, openLaunch, lchStep, lchDraft, lchPickErr,
+      lchProgress, lchActions, lchChips, lchCanNext, nextLaunch, closeLaunch, bindLate: bindLate2,
       advVendor, isAdvanced, advancedLayout, openAdvanced, ADVANCED_TEXT,
       avSelf, avMates, openAvatarStyle, setAvatarStyle, AVATAR_STYLE_PAGE
     } = usePeersSettings({ playNewVersion, noticeLog, fourthPage, openChat })
-    bindLate1({ rel, cloudSt, loadLaunchers, openLaunch, lchStep2, lchTitle })
+    bindLate1({ rel, cloudSt, loadLaunchers, openLaunch, lchDraft })
     const {
       acctKeys, acctSw, acctMy, acctAllDevs, acctDevs, joined, removedBlock, acctRowLine, deviceListLayout,
       peerBlockedLayout, deviceDetailLayout, acctRowFp, acctRowBlocked, curKnown, acctTitle, acctHead,
       acctCur, acctCanRemove, acctCanShowBack, acctRep, openAcct,
-      openAcctInfo, setAcctTab, acctCanSwitchTo, acctDevRows, acctLoginLostOf,
+      openAcctInfo, setAcctTab, acctCanSwitchTo, acctDevRows, acctCloudSlot, claimFlow, openClaim, acctLoginLostOf,
       acctLoginNotices, acctLoginTargets, acctLoginPress, acctReloginPress, acctCurLost, acctDevPress,
       acctRowResult, setupSt, setupAsk, reloginDrawer, acctAuth, setupNo, setupYes, setupClose, guideNode,
       guideRowList, guideOn, guideReshow, guideHintView, setGuideHidden, guideSite, guideAct, loginSt,
@@ -161,7 +164,7 @@ const app = createApp({
     const deviceOnScreen = computed(() => nav.tab === PAGE_TAB && fourthPage.value?.kind === 'acct')   // 設備詳情要在畫面上才查版本紀錄與更新狀態
     const { devUpdate, pressDevUpdate } = useDeviceUpdate({ cur: acctCur, onScreen: deviceOnScreen, rel, loadRel, api: updateApi, errorText: plainMessage, playView, openPlay, visibility: pageVisibility })
     const {
-      submitLaunch, openLaunched, opsTargetId, opsFriend, headWake, opsItems, opsRows, opsView, ops,
+      submitLaunch, lchAct, opsTargetId, opsFriend, headWake, opsItems, opsRows, opsView, ops,
       opsAcpReading, opsAcp, opsAcpNote, opsAcpCanRetry, opsAcpRetryLabel, reloadOpsAcp, opsText, opsTitle,
       opsModels, opsModelNote, opsIsPi, opsPiChoices, opsPiNote, opsBanner, opsClickGuard, openRowMenu,
       opsPinLabel, pickPin, openOps, pickOp, submitOp, setArchived, retryInfo, holdRun, releaseRun, sec,
@@ -170,7 +173,7 @@ const app = createApp({
       permView, permOn, pqQuietId, pqWaiting, pqBar, tq, tqCountdown, decideTermReq, laterTermReq, bindLate: bindLate4
     } = useOpsRequests({
       togglePinChat, rowPress, roomRowOf, groupItems, chatFriend, fourthPage, openLoginPage, lch, lchData,
-      acctSigned, lchModelLoader, lchModelChoice, lchModel, lchReq, lchFormErr, loadLaunchers, lchStep2,
+      acctSigned, lchModelLoader, lchModelChoice, lchModel, lchReq, lchFormErr, loadLaunchers, lchDraft,
       closeLaunch, reloginDrawer, chatPaneEl
     })
     bindLate1({ opsFriend, opsItems, openRowMenu, openOps, pickOp })
@@ -271,8 +274,7 @@ const app = createApp({
     }
 
     // 我的名字（帳號層）可改：走後台 account_name，所有設備共用；不合格或失敗就還原並提示
-    const { nameDraft, nameErr, commitName, wakeDraft, wakeErr, commitWake, loadWake } = profileFieldsState(ref, authApi, plainMessage, { accountName: () => myName.value, setAccountName: v => { ownerName.value = v } })
-    void loadWake()
+    const { nameDraft, nameErr, commitName } = profileFieldsState(ref, authApi, plainMessage, { accountName: () => myName.value, setAccountName: v => { ownerName.value = v } })
     const autoContinue = otherAccountAutoState(ref, authApi, plainMessage)   // 換帳號後自動選繼續（帳號層設定，#2725）
     void autoContinue.load()
     const acct = ref({ signed_in: false, email: '', known: false, error: '' })
@@ -299,20 +301,20 @@ const app = createApp({
       eventHub: core?.hub ?? null,   // 終端畫面的事件走這座（#2038 PR-6）；沒登入時 core 是 null，但終端元件只在登入後的對話頁才渲染
       itemIcon, isDangerItem, tabIcon, tabIconOf,
       mobileRemoteViewApi, mobileRemoteInputApi, selfNode: computed(() => info.node),   // 看別台電腦夥伴的終端（案 A：對話頁「訊息／終端」切換）、在下方輸入框打字（#1378）；發起先過生物辨識，不能用電腦版的 remoteViewApi／remoteInputApi
-      onboard, onboardApi, finishOnboard, ONBOARD_TEXT, acct, nameDraft, nameErr, commitName, wakeDraft, wakeErr, commitWake,
+      onboard, onboardApi, finishOnboard, ONBOARD_TEXT, acct, nameDraft, nameErr, commitName,
       autoOn: autoContinue.on, autoBusy: autoContinue.busy, autoMsg: autoContinue.msg, toggleAuto: autoContinue.toggle,
       screen, fatal, login, loginNote, PROVIDERS, canStart, startLogin, cancelLogin, reloginBar, LOGIN_NOT_SAVED_TEXT, LOGIN_NOT_SAVED_ACTION, LOGIN_NOT_SAVED_DISMISS, dismissNotSaved, dismissReloginBar, goLogin, backFromLogin,
       pf, sw, pagerStyle, pagerMoved, indicator, swipeStart, swipeMove, swipeEnd, goTab, tabs, curTab, pages, TAB_LABEL, tabLabel, fourthPage, pageSlot, fourthTitle, myName, meForChat, lastOf,
       pushView: computed(() => pushSettingView(pushSt.state, prefs.push)), notifyList, notifyLayout, setNotifyPref, lookList, lookLayout, setSkin, fixedLook, setPush: on => { prefs.push = on === true; if (on === true) push?.enable(); else void push?.disable() },
-      listTimeText, nav, me, prefs, conn, localNotices, dismissLocalNotice, query, collapsed, groups, unreadTotal, emptyText, MY_STATUS: MY_STATUS_OPTIONS, friendStatusText, headTone, CONN_LABEL, info, banner, shake, refreshing,
+      listTimeText, nav, me, prefs, conn, localNotices, dismissLocalNotice, actLocalNotice, query, collapsed, groups, unreadTotal, emptyText, MY_STATUS: MY_STATUS_OPTIONS, friendStatusText, headTone, CONN_LABEL, info, banner, shake, refreshing,
       sec, SECRET_TEXT, secCountdown, answerSecret, laterSecret, secOpenPage, loginOpenPage,
       pqBar, openAskBar, askBox, askBody, askPlate, openAskTerm, handOf,
       tq, TERMREQ_TEXT, tqCountdown, decideTermReq, laterTermReq,
       peerBlockedLayout, caps, KNOWN_TEXT, IDENTITY_TEXT, ACTION_TEXT, phoneFpMark, NAME_MAX, kp, forgetKnown, reaccept, reacceptAsk, reacceptNo, reacceptYes, dn, dnBad, dnHint, devRenameStart, devRenameCancel, devRenameSave, removedBlock, acctRowLine, joined, curKnown, openAcctInfo, vp, peerStrip, onRemoteStarted, onRemoteEnded, openPeerSheet, closePeerSheet, choosePeer, openMethodSheet, closeMethodSheet, confirmKnown, methodPickInstead, scanPeer, peerSheetTitle, peerSheetBody, fs, FP_SHOW_TEXT, fpShowStart, fpShowRetry, fpShowEnd, fpShowScan,
       usageAccount, usageSheetView, usageMenuShown, openUsage, closeUsage, pickUsage, recalcUsage, sinceUsage, usageSinceApi, usageBar, setUsageBar, USAGE_TEXT, urlsSheetView, openUrls, closeUrls, pickUrlsRow, URLS_TEXT, avOf, avById, meAv, chatFriend, chatEmptyText, chatPlate, chatPaneEl, onPhotoViewer, headTerm, toggleHeadTerm, headWake, chatOffline, lineChat, offlineOpen, toggleOffline, closeOffline, chatLog, opsItems, opsRows, opsView, opsAcp, opsAcpNote, opsAcpReading, opsAcpCanRetry, opsAcpRetryLabel, reloadOpsAcp, ops, opsText, opsTitle, opsModels, opsModelNote, opsIsPi, opsPiNote, opsPiChoices, opsBanner, openOps, pickOp, submitOp, retryInfo, OP_PROGRESS_TEXT, holdRun, releaseRun, setArchived, photoApi, emo, groupHeading, statusNote,
       GUIDE_TEXT, guideNode, guideOn, guideReshow, guideRowList, guideHintView, setGuideHidden, guideAct, guideSite,
-      setupSt, setupAsk, setupNo, setupYes, setupClose, SETUP_TEXT, reloginDrawer, acctAuth, acctCurLost, loginSt, loginAsk, loginNo, loginYes, loginClose, LOGIN_TEXT, LOGIN_VENDORS, acctSw, setAcctTab, acctCanSwitchTo, acctSwitchTargets: (vendor, a) => acctSwitchTargetsOf(acctDevs.value, vendor, a, info.node), acctDevRows, acctLoginTargets, acctLoginPress, acctLoginLostOf, acctLoginNotices, acctReloginPress, LOGIN_LOST_TEXT, acctDevPress, acctRowResult, usedOnText, ROSTER_TEXT, acctMy, acctDevs, acctCanRemove, acctCanShowBack, acctDrag, acctShowBack, acctAskRemove, acctRemoveText, acctRemoveNow, acctRestore, acctBackToList, gripDown, gripMove, gripUp, gripKey, acctMove, DEVICE_TEXT, acctCur, acctRep, ACCT_TEXT, acctTitle, acctHead, acctKeys, openAcct, acctBackToPick,PLAN_UNKNOWN, INCOMPLETE_LABEL, INCOMPLETE_REASON, LOGIN_FAILED_LABEL, CURRENT_LABEL, CURRENT_FAILED_ARIA,
-      PARTNER_NAME_MAX, lch, lchData, lchDevices, lchElig, lchFormErr, lchChoices, lchVendors, lchRow, lchAuto, lchPi, lchModel, reloadLchModels, pickLaunchVendor, PI_REMOTE_VERSION_NOTE, lchStep2, lchTitle, lchCanNext, nextLaunch, closeLaunch, openLaunch, pickLaunchDevice, submitLaunch, openLaunched,
+      setupSt, setupAsk, setupNo, setupYes, setupClose, SETUP_TEXT, reloginDrawer, acctAuth, acctCurLost, loginSt, loginAsk, loginNo, loginYes, loginClose, LOGIN_TEXT, LOGIN_VENDORS, acctSw, setAcctTab, acctCanSwitchTo, acctSwitchTargets: (vendor, a) => acctSwitchTargetsOf(acctDevs.value, vendor, a, info.node), acctDevRows, acctCloudSlot, claimFlow, openClaim, acctLoginTargets, acctLoginPress, acctLoginLostOf, acctLoginNotices, acctReloginPress, LOGIN_LOST_TEXT, acctDevPress, acctRowResult, usedOnText, ROSTER_TEXT, acctMy, acctDevs, acctCanRemove, acctCanShowBack, acctDrag, acctShowBack, acctAskRemove, acctRemoveText, acctRemoveNow, acctRestore, acctBackToList, gripDown, gripMove, gripUp, gripKey, acctMove, DEVICE_TEXT, acctCur, acctRep, ACCT_TEXT, acctTitle, acctHead, acctKeys, openAcct, acctBackToPick,PLAN_UNKNOWN, INCOMPLETE_LABEL, INCOMPLETE_REASON, LOGIN_FAILED_LABEL, CURRENT_LABEL, CURRENT_FAILED_ARIA,
+      PARTNER_NAME_MAX, lch, lchData, lchDevices, lchElig, lchFormErr, lchChoices, lchVendors, lchRow, lchAuto, lchPi, lchModel, reloadLchModels, pickLaunchVendor, PI_REMOTE_VERSION_NOTE, lchStep, lchDraft, lchPickErr, lchProgress, lchActions, lchChips, lchAct, LAUNCH_ACTION_TEXT, lchCanNext, nextLaunch, closeLaunch, openLaunch, pickLaunchDevice, submitLaunch,
       openMember, pickOffline, topGroups, rowPressOf, opsClickGuard, isChatPinned, opsTargetId, opsPinLabel, pickPin, unreadRows, unreadShown, UNREAD_GROUP_KEY, UNREAD_GROUP_LABEL, plusOpen, pickPlus, rooms, roomRows, roomsNote, roomsErr, roomsLoaded, refreshRooms, roomNote, openRoom, ROOM_GROUP_KEY, ROOM_GROUP_LABEL, roomEmptyText, groupFlow, groupItems, pickGroup, chatCards, decideCard, guides, guideOpen, openGuides, openGuide, about, openAboutLink, aboutLayout, aboutLogViewer, GUIDE_ENTRY_LABEL, GUIDE_ENTRY_SUB,
       leaveAsk, answerLeave, LEAVE_ASK_TEXT, leaveText,
       friends, callApi, dictApi, speakApi, readVoices, onCallState, openChat, openDeviceBuddy, chatBack, nameplateView, plain, back, openBanner, bannerHandover, contextLabel, elevatedBadge, sendTo, nudgeTo, addBarRecord, sendAttachTo, loadOlder, refreshAll,
@@ -341,6 +343,7 @@ app.component('asn-phone-tabs', AsnPhoneTabs)
 app.component('asn-phone-head', AsnPhoneHead)
 app.component('asn-phone-plus', AsnPhonePlus)
 app.component('asn-ask-box', AsnAskBox)
+app.component('asn-launch-stage', AsnLaunchStage)
 app.component('asn-wait-hand', AsnWaitHand)   // 名單那一列右側的手（#3090）
 app.component('fp-mark', FpMark)
 app.component('device-identity', DeviceIdentity)
@@ -360,11 +363,13 @@ app.component('AsnOtherAccountAuto', AsnOtherAccountAuto)
 app.component('AsnAdvancedSettings', AsnAdvancedSettings)
 app.component('AsnAvatarStylePage', AsnAvatarStylePage)
 app.component('AsnAccountCard', AsnAccountCard)
+app.component('AsnCloudClaim', AsnCloudClaim)
 app.component('AsnAccountAction', AsnAccountAction)
 app.component('AsnDeviceDetail', AsnDeviceDetail)
 app.component('AsnDeviceReplace', AsnDeviceReplace)
 app.component('AsnPeerBlocked', AsnPeerBlocked)
 app.component('AsnPeerFingerprint', AsnPeerFingerprint)
+app.component('AsnPeerVerify', AsnPeerVerify)
 app.component('AsnReleaseLog', AsnReleaseLog)
 for (const [name, comp] of Object.entries(UI_KIT)) app.component(name, comp)
 await loadAvatarStyle(currentAvatarStyle())   // 選的是分檔的頭像風格就先載入，第一屏才不會先出別的樣子（#2826）

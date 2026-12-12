@@ -138,11 +138,11 @@ struct FakeEnv {
     notices: Mutex<Vec<(String, Option<usize>, u64, u64)>>,
     notice_result: Mutex<Option<Result<String, String>>>,
     /// 夥伴改名後要求同步終端對照表的紀錄 (舊名, 新名)（#2471）
-    relabeled: Mutex<Vec<(String, String)>>, blocked: Mutex<Option<String>>, blocked_after: AtomicUsize, auto_off: AtomicBool,   // #2863 3c：開不了新視窗的原因（None＝開得成）；前 N 次問還回「開得成」（模擬中途才壞掉）
+    relabeled: Mutex<Vec<(String, String)>>, remote_control: AtomicBool, blocked: Mutex<Option<String>>, blocked_after: AtomicUsize, auto_off: AtomicBool,   // #2863 3c：開不了新視窗的原因（None＝開得成）；前 N 次問還回「開得成」（模擬中途才壞掉）
 }
 
 impl OpsEnv for FakeEnv {
-    fn allow_folder_hint(&self) -> &'static str { "假環境的做法" } fn headless_viewable(&self) -> Option<bool> { self.auto_off.load(Ordering::SeqCst).then_some(false) } fn auto_handoff(&self) -> bool { !self.auto_off.load(Ordering::SeqCst) } fn relaunch_blocked(&self) -> Option<String> { if self.blocked_after.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1)).is_ok() { None } else { self.blocked.lock().unwrap().clone() } } fn relabel_terminal(&self, old: &str, new: &str) {
+    fn claude_remote_control(&self) -> crate::launch::remote_control::Reopen { crate::launch::remote_control::reopen_mode_from(self.remote_control.load(Ordering::SeqCst), &self.cfg.lock().unwrap()) } fn allow_folder_hint(&self) -> &'static str { "假環境的做法" } fn headless_viewable(&self) -> Option<bool> { self.auto_off.load(Ordering::SeqCst).then_some(false) } fn auto_handoff(&self) -> bool { !self.auto_off.load(Ordering::SeqCst) } fn relaunch_blocked(&self) -> Option<String> { if self.blocked_after.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1)).is_ok() { None } else { self.blocked.lock().unwrap().clone() } } fn relabel_terminal(&self, old: &str, new: &str) {
         self.relabeled.lock().unwrap().push((old.to_string(), new.to_string()));
     }
     fn mono_ms(&self) -> u64 {
@@ -497,7 +497,7 @@ fn rig(o: Opt) -> Rig {
         poll_ms: std::sync::atomic::AtomicU64::new(1),
         notices: Mutex::new(Vec::new()),
         notice_result: Mutex::new(None),
-        relabeled: Mutex::new(Vec::new()),
+        relabeled: Mutex::new(Vec::new()), remote_control: AtomicBool::new(false),
     });
     let status = tmp.path().join("status");
     let control = tmp.path().join("control");
@@ -3452,7 +3452,7 @@ fn claude_的編號找不到紀錄_照舊一句() {
     assert_eq!(resume(&r, "離線夥伴", "aaaaaaaa-1111-4222-8333-444444444444").detail, NO_RECORD, "不是 pi 的編號就不提 pi");
 }
 
-mod owner_submit; mod dup; mod compact; mod names; mod resume_names; mod lock_identity; mod corr_names; mod opening_by_id; mod resume_unlisted; mod context_window; mod spawn_parked_2358; mod handover_inherit_2898; mod handover_retry_3065; mod handover_next_3070; mod pending_pairing_2903; mod relaunch_blocked_2863; mod restart_left_2284; mod chat_note_3066; mod chat_note_3163; mod chat_note_3201; mod claude_dirs_3061; mod fake_backend; use fake_backend::{rig_with_server, wait_results, Srv};
+mod owner_submit; mod dup; mod compact; mod names; mod resume_names; mod lock_identity; mod corr_names; mod opening_by_id; mod resume_unlisted; mod context_window; mod spawn_parked_2358; mod handover_inherit_2898; mod handover_retry_3065; mod handover_next_3070; mod pending_pairing_2903; mod relaunch_blocked_2863; mod restart_left_2284; mod chat_note_3066; mod chat_note_3163; mod chat_note_3201; mod claude_dirs_3061; mod headless_info_2863; mod remote_control_2426; mod fake_backend; use fake_backend::{rig_with_server, wait_results, Srv};
 
 
 /// #735：讀一次就判斷完。半份、空檔要算「正在寫」，不能算外掛沒了

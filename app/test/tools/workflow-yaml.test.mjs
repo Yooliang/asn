@@ -206,6 +206,17 @@ test('scope：「檔名清單 → windows／android／smoke」的表（假 gh �
   }
 })
 
+const JQ = ['/usr/bin/jq', '/usr/local/bin/jq', '/opt/homebrew/bin/jq', 'C:/Program Files/Git/usr/bin/jq.exe'].find(p => fs.existsSync(p))
+test('#2834 scope 列檔的 jq 表達式：用真的 jq 跑含改名的 PR 檔案清單，新舊檔名都列出、沒改名的不多出空行', { skip: JQ ? false : '找不到 jq' }, () => {
+  const expr = (scopeRun().match(/--jq '([^']+)'/) || [])[1]
+  assert.ok(expr, 'scope 的 gh api 要帶 --jq 表達式')
+  const page = [{ filename: 'docs/moved.md', previous_filename: 'app/ui/pages/old.mjs', status: 'renamed' }, { filename: 'app/test/ui/x.test.mjs', status: 'modified' }, { filename: 'docs/新.md', previous_filename: null, status: 'added' }]
+  const r = spawnSync(JQ, ['-r', expr], { input: JSON.stringify(page), encoding: 'utf8' })
+  assert.equal(r.status, 0, `jq 結束碼 ${r.status}：${r.stderr}`)
+  assert.deepEqual(r.stdout.split('\n').filter(l => l !== ''), ['docs/moved.md', 'app/ui/pages/old.mjs', 'app/test/ui/x.test.mjs', 'docs/新.md'])
+  assert.doesNotMatch(r.stdout, /^null$/m, '沒有舊檔名的不能印出 null')
+})
+
 const SQL_SELECT = /_sql|login_domains/
 const sqlTestFiles = () => fs.readdirSync(new URL('supabase/test/', root)).filter(f => f.endsWith('.test.mjs') && SQL_SELECT.test(f.toLowerCase())).map(f => `supabase/test/${f}`)
 const codeOnly = src => src.split('\n').filter(l => !/^\s*(\/\/|\*|\/\*)/.test(l)).map(l => l.replace(/\s\/\/.*$/, '')).join('\n')

@@ -37,10 +37,12 @@ const ERROR_TEXT: Record<string, string> = {
   unknown_account: "對方電腦的帳號庫裡沒有這個 email（請對方開著 ASN 讓清單更新）",
   busy: "對方電腦還有一個切換指令在處理中，請稍後再試",
   rate_limited: "這台電腦這個小時切換太多次了，稍後再試",
+  taken: "對方電腦已經收到這個指令，請在那台按同意或不同意",
+  done: "這個指令已經結束，不能取消",
   internal: "伺服器發生錯誤",
 };
 export const acctErrorText = (code: string) => ERROR_TEXT[code] ?? "操作失敗";
-const STATUS: Record<string, number> = { forbidden: 403, not_found: 404, asn_offline: 409, unknown_account: 409, busy: 409, rate_limited: 429, internal: 500 };
+const STATUS: Record<string, number> = { forbidden: 403, not_found: 404, asn_offline: 409, unknown_account: 409, busy: 409, taken: 409, done: 409, rate_limited: 429, internal: 500 };
 export const fail = (code: string): Reply => ({ status: STATUS[code] ?? 400, body: { error: code, detail: acctErrorText(code) } });
 
 // email 整理：去頭尾空白、轉小寫；不合格回 null
@@ -211,9 +213,9 @@ const isReply = (x: { data: Json } | Reply): x is Reply => "status" in x;
 
 // 帳號列表（#374）：舊回報寫完後再寫一份到 relay.asn_user_accounts。失敗只記 log（不含 email），不影響 acct_report 的回覆。
 // 回傳資料庫又丟掉的帳號（#2510；新資料庫才有，舊的沒有這兩個鍵＝空陣列）。
-async function rosterReport(deps: AcctDeps, node: string, accounts: ReportedAccount[]): Promise<DroppedAccount[]> {
+async function rosterReport(deps: AcctDeps, node: string, accounts: ReportedAccount[], complete: boolean): Promise<DroppedAccount[]> {
   try {
-    const { data, error } = await deps.rpc("asn_relay_acct_roster_report", { p_node: node, p_accounts: accounts });
+    const { data, error } = await deps.rpc("asn_relay_acct_roster_report", { p_node: node, p_accounts: accounts, p_complete: complete });
     if (error) {
       console.warn("asn_relay_acct_roster_report failed", node, error);
       return [];
@@ -285,7 +287,7 @@ export async function handleAcctAction(deps: AcctDeps, me: { id: string }, actio
     const skipLegacy = sentLegacy && legacy.length === 0;
     const r = skipLegacy ? { data: {} as Json } : await call(deps, "asn_relay_acct_report", { p_node: me.id, p_accounts: legacy });
     if (isReply(r)) return r;
-    const rosterDropped = await rosterReport(deps, me.id, accounts);
+    const rosterDropped = await rosterReport(deps, me.id, accounts, parsed.dropped_total === 0);
     const dropped = [...parsed.dropped, ...dbDropped(r.data), ...rosterDropped].slice(0, DROPPED_MAX);
     // 有丟的那一輪留一行 log：只記節點、筆數、原因代碼，絕不記 email 原文
     if (parsed.dropped_total + dbDropped(r.data).length + rosterDropped.length > 0) {
@@ -357,6 +359,12 @@ export async function handleAcctAction(deps: AcctDeps, me: { id: string }, actio
     const r = await call(deps, "asn_relay_acct_switch_status", { p_actor: me.id, p_ids: list });
     return isReply(r) ? r : { status: 200, body: r.data };
   }
+  if (action === "acct_switch_cancel") {
+    const id = params?.id;
+    if (typeof id !== "string" || !UUID_RE.test(id)) return fail("bad_request");
+    const r = await call(deps, "asn_relay_acct_switch_cancel", { p_actor: me.id, p_id: id });
+    return isReply(r) ? r : { status: 200, body: { ok: true } };
+  }
   return { status: 404, body: { error: "not_found" } };
 }
-export const ACCT_ACTIONS = new Set(["acct_report", "acct_list", "acct_switch", "acct_switch_pending", "acct_switch_result", "acct_switch_status", "acct_roster", "acct_login_alert"]);
+export const ACCT_ACTIONS = new Set(["acct_report", "acct_list", "acct_switch", "acct_switch_pending", "acct_switch_result", "acct_switch_status", "acct_switch_cancel", "acct_roster", "acct_login_alert"]);

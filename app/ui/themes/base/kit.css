@@ -97,3 +97,10 @@
 .ln-line,.ln-sub{margin:0; font-size:var(--fs-2); line-height:1.55; overflow-wrap:anywhere}
 .ln-sub{color:var(--muted)}
 .ln-acts{display:flex; flex-wrap:wrap; justify-content:flex-end; gap:var(--sp-2); margin-top:var(--sp-1)}
+:root{--hover-tip-bg:#2b2f36;--hover-tip-fg:#ffffff}
+.asn-hover-host{position:relative}
+.asn-hover-tip{display:none;position:absolute;left:50%;bottom:calc(100% + 8px);transform:translateX(-50%);padding:var(--sp-1) var(--sp-2);border-radius:6px;background:var(--hover-tip-bg);color:var(--hover-tip-fg);font-size:var(--fs-1);line-height:18px;font-weight:400;white-space:nowrap;z-index:6;pointer-events:none}
+.asn-hover-tip::after{content:"";position:absolute;top:100%;left:50%;margin-left:-5px;border:5px solid transparent;border-top-color:var(--hover-tip-bg)}
+.asn-hover-tip.at-end{left:auto;right:0;transform:none}
+.asn-hover-tip.at-end::after{left:auto;right:10px;margin-left:0}
+.asn-hover-host:hover>.asn-hover-tip,.asn-hover-host:focus-within>.asn-hover-tip{display:block}

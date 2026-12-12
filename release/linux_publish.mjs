@@ -14,6 +14,7 @@ import { listZip } from './zip_lite.mjs'
 import { asnCliFail } from './asn_cli.mjs'
 import { onlineAheadOfMain } from './abort_notice.mjs'
 import { pushSiteToMain, checkoutSiteSha, redeployIfSiteMoved } from './site_to_main.mjs'
+import { checkTagRefs, gitAncestorProbe, notOnRefsMessage } from './release_line.mjs'
 import { LINUX_PLATFORM, LATEST_PATH, INDEX_PATH, SITE_BASE, linuxTag, appImageName, debName, headlessNames, linuxUrl, mergeLinuxLatest, patchLinuxLinks, StepError, bad, trimmed } from './linux_latest_lib.mjs'
 
 export const LINUX_WORKFLOW = '.github/workflows/asn-release-linux.yml'
@@ -86,7 +87,7 @@ export async function linuxSignPublish(opts, deps) {
     })
 
     await step(1, '來源綁定', async () => {
-      if (!gitOk(['merge-base', '--is-ancestor', S.tagSha, 'origin/main'])) bad(`標籤 ${tag} 的 commit 不是 origin/main 的祖先（標籤只能打在 main）`)
+      { const res = checkTagRefs(tag, gitAncestorProbe(git, S.tagSha)); if (!res.ok) bad(notOnRefsMessage(tag, res.tried)) }
       const a = blobOf(tag, LINUX_WORKFLOW), b = blobOf('origin/main', LINUX_WORKFLOW)
       if (!a || !b) bad(`讀不到 ${LINUX_WORKFLOW}（標籤或 origin/main 上沒有）`)
       if (a !== b) bad(`標籤上的 ${LINUX_WORKFLOW} 與 origin/main 上的不同（位元組不相同）`)

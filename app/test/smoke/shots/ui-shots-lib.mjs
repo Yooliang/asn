@@ -58,11 +58,7 @@ export const scenarioGroup = s => `${s.page.split('?')[0]}|${scenarioWidth(s)}|$
 // 種子＝既有情境裡帶 shot 的子集；--only 是名稱片段（逗號分隔，任一符合）
 // 已知「同一份程式碼每次畫面都不同」的情境（量到才加，要寫原因）：預設排除，報告頂端會列出；--include-unstable 才跑
 export const UNSTABLE_SCENARIOS = {
-  'm-line-table-360': '探測用手指甩動表格，慣性捲動的停點隨速度而變，每次差幾十像素（同一份程式碼跑 5 次，表格左緣 -128、-79、-123、-129…）',
-  'm-line-table-412': '同上（同一個探測，412 寬）',
-  'm-msg-ref': '頭像右下角小徽章與氣泡邊緣的反鋸齒每次差零點幾個色階，約 1～10 個像素（0.001%～0.012%），同一份程式碼連跑 12 次有 9 次不同；結構快照完全一致，延長等待 2.5 秒與捲動位置取整都沒用（排除了動畫沒停與小數捲動），根因未明，疑似頁面載入大量頭像時的光柵化不確定（#3251 手機組容許值 0 本機實測）',
-  'm-msg-ref-modern': '同上（modern 外觀）',
-  'm-msg-ref-line': '同上（line 外觀）',
+  'm-photo-back-modern': '頁頭那顆「頭像＋名字」膠囊的左右邊緣整條差約半個像素（結構 0、像素 0.017%，數值每次一樣），同一份程式碼實跑 8 次紅 4 次（run 48970326914、48972119619 等）；#3563 把固定等 1 秒改成等畫面安靜之後才開始出現，原因還在查（疑似探測捏合縮放看大圖後返回的殘留），查出來再移出本表（查因在 #3607）',
 }
 export const pageOf = s => s.page.split('?')[0].split('/')[1] ?? ''   // pages/m/m.html -> m
 export const shotScenarios = (all, only = [], { includeUnstable = false, page = '' } = {}) => all.filter(s => s.shot && (!page || pageOf(s) === page) && (includeUnstable || !(s.name in UNSTABLE_SCENARIOS)) && (!only.length || only.some(f => s.name.includes(f))))

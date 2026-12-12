@@ -71,9 +71,11 @@ const QUESTION_FOOTER: &str = "Enter to select";
 const QUESTION_CHAT: &str = "Chat about this";
 const QUESTION_TYPE: &str = "Type something";
 const QUESTION_TYPE_DOT: &str = "Type something.";
-const TRUST_NO: &str = "No, exit";
-const TRUST_YES: &str = "Yes, I trust this folder";
-const BYPASS_YES: &str = "Yes, I accept";
+pub(crate) const TRUST_NO: &str = "No, exit";
+pub(crate) const TRUST_YES: &str = "Yes, I trust this folder";
+pub(crate) const BYPASS_YES: &str = "Yes, I accept";
+pub(crate) const TRUST_QUESTION: &str = "Quick safety check";
+pub(crate) const BYPASS_QUESTION: &str = "Bypass Permissions mode";
 const LOGIN_MENU: &str = "Select login method";
 const LOGIN_EXPIRED: &str = "Please run /login";
 /// 登入失效那一行（#1512 C 收緊）：Claude Code 把錯誤掛在 ⎿ 底下，原樣是「<固定開頭> · Please run /login」。
@@ -511,11 +513,11 @@ fn judge(m: Menu, single_cursor: bool, context: &str, confirm_footer: bool) -> C
     if !single_cursor {
         return attention(m);
     }
-    if !m.numbered && labels.len() == 2 && labels.contains(&TRUST_NO) && labels.contains(&TRUST_YES) && context.contains("Quick safety check") {
+    if !m.numbered && labels.len() == 2 && labels.contains(&TRUST_NO) && labels.contains(&TRUST_YES) && context.contains(TRUST_QUESTION) {
         let (allow, deny) = (n_of(TRUST_YES), n_of(TRUST_NO));
         return screen(ClaudeScreenKind::TrustFolder, &m.question, m.options, m.cursor, allow, deny);
     }
-    if labels.contains(&BYPASS_YES) && labels.contains(&TRUST_NO) && context.contains("Bypass Permissions mode") {
+    if labels.contains(&BYPASS_YES) && labels.contains(&TRUST_NO) && context.contains(BYPASS_QUESTION) {
         return screen(ClaudeScreenKind::BypassWarning, &m.question, m.options, m.cursor, None, None);
     }
     // 額度用完的選單（#1512）：標題完全相同、頁尾是「Enter to confirm」、有編號，「停下來等」「在這裡等」各恰好一項

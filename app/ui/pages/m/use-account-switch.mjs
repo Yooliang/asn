@@ -7,7 +7,7 @@ import { launchEligibility } from '../../lib/mobile/mobile-launch.mjs'
 import { createReloginDrawer } from '../../lib/account/relogin-drawer.mjs'
 import { TEXT as SECRET_TEXT } from '../../lib/notice/secret-ask.mjs'
 import {
-  accountDeviceRows, accountLoginLost, deviceLoginLost, loginLostNotices, fetchRoster,
+  accountCloudSlot, accountDeviceRows, accountLoginLost, deviceLoginLost, loginLostNotices, fetchRoster,
   ROSTER_POLL_MS
 } from '../../lib/account/account-roster.mjs'
 import {
@@ -36,13 +36,15 @@ import {
 import { createGripDrag } from '../../lib/device/device-grip.mjs'
 import { activeFriends } from '../../lib/partner/archive.mjs'
 import { isMergedAway, isNoticeFriend } from '../../lib/notice/notice.mjs'
-import { mobileSetupApi, openLink } from '../../lib/core/tauri.mjs'
+import { cloudApi, mobileSetupApi, openLink } from '../../lib/core/tauri.mjs'
+import { createCloudClaim } from '../../lib/account/cloud-claim.mjs'
 import { knownPeers } from '../../lib/mobile/mobile-known-peers.mjs'
 import { authRouteOf } from '../../lib/account/auth-entry.mjs'
 import { transportsFor } from '../../shells/transports.mjs'
 import { capsAndroid } from '../../shells/caps-android.mjs'
 import { joinKnown, removedDevices } from '../../lib/device/device-known.mjs'
 import { acctPage } from '../../lib/mobile/mobile-fourth.mjs'
+import { bindSheetBack } from '../../lib/mobile/sheet-back.mjs'
 import {
   acctTransport, info, nav, fourthNav, friends, conn, nodeOrder, nodeFacts, nodeNames, nodeAsn, nodeCloudOnline, devPrefs,
   prefs, notifyResult, go
@@ -79,6 +81,7 @@ export function useAccountSwitch({
     const acctRowLine = d => deviceRowLine(d)
     // 設備列表元件（parts/device-list.mjs，#1763 C7a）要的版面與兩個小函式：指紋小圖示（不含本機）與「已擋下」
     const deviceListLayout = ATTRS_ANDROID.layout
+    const claimFlow = createCloudClaim({ api: cloudApi })
     const peerBlockedLayout = ATTRS_ANDROID.layout   // 「被擋下的提示」的版面（手機是 stack；畫面在 parts/known-peers.mjs，行為仍在這個檔）
     const deviceDetailLayout = ATTRS_ANDROID.layout  // 「設備詳情」「換新電腦」卡片的版面（手機是 stack；畫面在 parts/device-detail.mjs、parts/device-replace.mjs，行為仍在這個檔）
     const acctRowFp = d => (!d.self ? phoneFpMark(joined.value.byNode[d.key]) || null : null)
@@ -182,6 +185,7 @@ export function useAccountSwitch({
     const acctDevRows = (vendor, a) => accountDeviceRows(acctDevs.value, vendor, a?.account, a?.usedOn, { vendors: ['claude'], switchingNode: switchBusyNode(acctRowSwitch, vendor, a?.account, acctDevs.value.map(d => d.key)) })
     // 登入失效（#1960）：和電腦同一組函式（account-roster.mjs）；「重新登入」開專屬抽屜（#2557，lib/account/relogin-drawer.mjs）
     const acctLoginLostOf = (vendor, a) => accountLoginLost(acctDevRows(vendor, a))
+    const acctCloudSlot = (vendor, a) => accountCloudSlot(acctDevs.value, vendor, a?.account, a?.usedOn)
     const acctLoginNotices = computed(() => loginLostNotices(acctMy.value?.vendors ?? [], acctDevRows))
     // 還沒登入 Codex 的別台電腦（那台回報「可以從手機替它登入」）：帳號頁列出，按下去開確認（確認與進度在那台的詳情裡原位顯示）
     const acctLoginTargets = computed(() => acctDevs.value.filter(d => !d.self && !d.phone && d.online && d.cloud !== true)
@@ -202,7 +206,7 @@ export function useAccountSwitch({
       const email = a.account
       void acctRowTracker.press({
         key: switchRowKey(vendor, email, b.node), label: b.label,
-        run: async note => { const v = await runAcctSwitch(acctTransport, b.node, email, { onUpdate: u => note(u.note ?? '') }); return v.phase === 'done' ? { ok: true } : { ok: false, fail: v.fail } },
+        run: async note => { const v = await runAcctSwitch(acctTransport, b.node, email, { onUpdate: u => note(u.note ?? '', u.cancel ?? null) }); return v.phase === 'done' ? { ok: true } : { ok: false, fail: v.fail } },
         reload: async () => { await loadRoster(); await loadAcct(b.node, true) },
         synced: () => acctRowCurrent(vendor, email, b.node),
       })
@@ -228,15 +232,20 @@ export function useAccountSwitch({
       onAuthorized: ({ node }) => { void loadRoster(); void loadAcct(node, true) },   // 帳號頁的「登入已失效」提示跟著消失（#1960）
     })
     // 抽屜佔一筆瀏覽記錄：系統返回鍵退掉那一筆＝按左下那一顆；抽屜自己關掉時把那一筆退掉
+    const reloginBack = bindSheetBack({ record: 'relogin', nav, push: sheet => go({ tab: nav.tab, sheet }), gate: fourthNav, isOpen: () => reloginDrawer.state.active, onBack: () => reloginDrawer.dismiss() })
     const openRelogin = (node, account = '', route = '') => {
-      if (nav.sheet) return
+      if (!reloginBack.open()) return
       const dev = acctDevs.value.find(d => d.key === node)
       void reloginDrawer.open(node, dev?.label || pqDeviceName(node) || node, account, { route: route || authRouteOf(dev) })
-      go({ tab: nav.tab, sheet: 'relogin' })
     }
     const acctAuth = { api: accountAuth, authorize: p => openRelogin(p.node, p.account, p.route) }
-    watch(() => nav.sheet, s => { if (s !== 'relogin') void reloginDrawer.dismiss() })
-    watch(() => reloginDrawer.state.active, on => { if (!on && nav.sheet === 'relogin') history.back() })
+    const openClaim = b => {
+      if (nav.sheet) return
+      claimFlow.show(b)
+      go({ tab: nav.tab, sheet: 'claim' })
+    }
+    watch(() => nav.sheet, s => { if (s !== 'claim' && claimFlow.state.open) claimFlow.hide() })
+    watch(() => claimFlow.state.open, on => { if (!on && nav.sheet === 'claim') history.back() })
     const setupNo = () => { if (setupSt.stage === 'confirm') setupReset() }
     const setupPoll = async () => {
       const node = setupSt.node
@@ -414,10 +423,10 @@ export function useAccountSwitch({
     const acctBackToPick = () => { acctSw.phase = 'pick' }
     const bindLate = v => { ({ pqDeviceName = pqDeviceName } = v) }
     return {
-      acctRoster, acctKeys, acctSw, acctMy, acctAllDevs, acctDevs, joined, removedBlock, acctRowLine, deviceListLayout,
+      acctRoster, acctKeys, acctSw, acctMy, acctAllDevs, acctDevs, joined, removedBlock, acctRowLine, deviceListLayout, claimFlow, openClaim,
       peerBlockedLayout, deviceDetailLayout, acctRowFp, acctRowBlocked, curKnown, acctTitle, acctHead,
       acctCur, acctCanRemove, acctCanShowBack, acctRep, openAcct,
-      openAcctInfo, setAcctTab, acctCanSwitchTo, acctDevRows, acctLoginLostOf,
+      openAcctInfo, setAcctTab, acctCanSwitchTo, acctDevRows, acctCloudSlot, acctLoginLostOf,
       acctLoginNotices, acctLoginTargets, acctLoginPress, acctReloginPress, acctCurLost, acctDevPress,
       acctRowResult, setupSt, setupAsk, reloginDrawer, acctAuth, setupNo, setupYes, setupClose, guideNode,
       guideRowList, guideOn, guideReshow, guideHintView, setGuideHidden, guideSite, guideAct, loginSt,

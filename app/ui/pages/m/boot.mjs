@@ -19,6 +19,7 @@ import { sharePhoto } from '../../lib/photo/photo-inline.mjs'
 import { showResult } from '../../lib/core/ui-kit.mjs'
 import { createPushSync } from '../../lib/mobile/mobile-push.mjs'
 import { startForegroundReport } from '../../lib/mobile/foreground-report.mjs'
+import { bindShellEvents } from '../../lib/mobile/shell-events.mjs'
 import { createPhoneSaved } from '../../lib/mobile/mobile-saved.mjs'
 import { autoSpeakPlan, createMobileSpeaker } from '../../lib/mobile/mobile-speak.mjs'
 import { startCallPoll } from '../../lib/call/call-poll.mjs'
@@ -32,7 +33,7 @@ import { NOTICE_ID } from '../../lib/notice/notice.mjs'
 import { HOME_TAB, viewedChatId } from '../../lib/mobile/mobile.mjs'
 import { applySkin } from '../../lib/settings/skin.mjs'
 import {
-  authApi, bindRustEvents, invoke, mobileAccountApi, mobilePhotoApi, mobilePushApi,
+  authApi, bindRustEvents, createWindowHub, invoke, mobileAccountApi, mobilePhotoApi, mobilePushApi,
   mobileStateApi, shellApi, store
 } from '../../lib/core/tauri.mjs'
 import { capsAndroid } from '../../shells/caps-android.mjs'
@@ -48,12 +49,15 @@ import { installUiLog } from '../../lib/core/ui-log.mjs'
 
 applyPlatformAttrs(document.documentElement, ATTRS_ANDROID)   // data-input／data-layout（#1763 F2）；目前沒有樣式用到
 import { buildLocalNotices, createLocalNoticeStore } from '../../lib/notice/notice-local.mjs'
+import { createLaunchNotice } from '../../lib/launch/launch-notice.mjs'
 const { createApp, reactive, ref, computed, watch } = Vue
 let fgListener = null   // 版本紀錄的重讀（#1501）掛在這裡：外殼的前景事件與 visibilitychange 都會走到 tellFg，不另掛一套監聽
 export function setFgListener(v) { fgListener = v }
 // 手機的 [ASN] 記錄也寫進 App 自己資料夾的 ui.log（#2129 ①，規則同電腦版）；越早裝越好，啟動過程的失敗也記得到
 installUiLog({ source: 'mobile' })
 export const CONN_LABEL = { connecting: '連線中…', on: '已連線', off: '連線中斷，重試中' }
+const shellHub = createWindowHub()
+bindShellEvents(window, shellHub)
 export const bridge = androidBridge(window)
 // 推播（#797）：App 關著也要響。權杖由外殼向 Firebase 取、經這裡交給 Rust；沒有 Firebase 的建置 state 是 unavailable，什麼都不做
 export const pushSt = reactive({ state: bridge?.push?.state() ?? 'unavailable' })   // 通知權限的狀態（設定頁「App 關著時也通知我」那一列看這個）
@@ -74,6 +78,7 @@ export const acctTransport = {   // 指令名與參數形狀在 lib/core/tauri.m
   acctList: node => mobileAccountApi.list(node),
   acctSwitch: (node, email) => mobileAccountApi.switchTo(node, email),
   acctStatus: ids => mobileAccountApi.status(ids),
+  acctCancel: id => mobileAccountApi.cancel(id),
   acctRoster: () => mobileAccountApi.roster(),   // 帳號列表（#374）：跟電腦版同一個後台動作
 }
 // 存檔位置（#2746）：存好時外殼回「給人看的位置＋系統下載清單裡那個項目的位址」，位址由 createPhoneSaved 暫放、記進 Rust 的存檔位置表；
@@ -164,8 +169,10 @@ export const nodeAsn = ref({})   // 節點 → 正在跑的 ASN（版本、狀�
 export const nodeCloudOnline = ref([])   // 在線的雲端代理節點（#3147）：設備在線與開新夥伴的判斷用
 // 通知分頁最上面的本機通知（位置 G）：還沒更新的電腦上的夥伴（等級 C，可關；關掉的記錄存在這支手機的本機設定）。舊內建通道夥伴只在電腦版有，手機沒有這條路
 export const localDismiss = createLocalNoticeStore({ reactive })
-export const localNotices = computed(() => buildLocalNotices({ unnumberedList: unnumberedList.value ?? [], nodeNames: nodeNames.value, dismissed: localDismiss.st }))
-export const dismissLocalNotice = row => localDismiss.dismiss(row)
+export const launchResultNotice = createLaunchNotice({ reactive, goRoster: () => goTab('list') })
+export const localNotices = computed(() => buildLocalNotices({ launch: launchResultNotice.st.pending, unnumberedList: unnumberedList.value ?? [], nodeNames: nodeNames.value, dismissed: localDismiss.st }))
+export const dismissLocalNotice = row => { localDismiss.dismiss(row); launchResultNotice.dismiss(row) }
+export const actLocalNotice = (row, id) => launchResultNotice.act(row, id)
 // 設備順序與手動顯示的隱藏設備：存在這支手機自己的設定（asn-me.json 的 deviceOrder／deviceShown／deviceRemoved）當離線快取，有登入就與帳號層同步（lib/device/device-sync.mjs）
 export const devPrefs = reactive({ deviceOrder: [], deviceShown: [], deviceRemoved: [], deviceRev: 0, deviceSynced: false })
 export const logs = reactive({})
@@ -235,7 +242,7 @@ watch([me, prefs, devPrefs, ownerName, lastChat, () => nav.tab, () => nav.chat],
   bindRustEvents(core.hub)   // Rust 事件從 core 訂閱（#2038）
   reloginWatch.attach(core.hub)   // 登入被清掉的事件（#2038 PR-3）
   setForgetter(f => core.forgetFriend(f))   // 封存時後台查不到的舊好友：從名單拿掉
-  const sync = () => { const s = core.snapshot(); friends.value = s.friends; conn.value = s.conn; unnumberedList.value = core.rosterLoaded === true ? (s.unnumberedList ?? []) : null; localDismiss.prune({ unnumberedList: unnumberedList.value }); nodeOrder.value = s.nodeOrder; nodeNames.value = s.nodeNames ?? {}; nodeFacts.value = s.nodeFacts ?? {}; nodeAsn.value = s.asn ?? {}; nodeCloudOnline.value = s.cloudOnline ?? [];for (const f of s.friends) refreshLast(f.id) }
+  const sync = () => { const s = core.snapshot(); friends.value = s.friends; conn.value = s.conn; unnumberedList.value = core.rosterLoaded === true ? (s.unnumberedList ?? []) : null; localDismiss.prune({ unnumberedList: unnumberedList.value }); launchResultNotice.roster(s.friends); nodeOrder.value = s.nodeOrder; nodeNames.value = s.nodeNames ?? {}; nodeFacts.value = s.nodeFacts ?? {}; nodeAsn.value = s.asn ?? {}; nodeCloudOnline.value = s.cloudOnline ?? [];for (const f of s.friends) refreshLast(f.id) }
   core.on('state', sync)
   core.on('log', id => { pushLog(id); refreshLast(id) })
   core.on('avatars', () => { avatars.value = core.avatarMap() })

@@ -135,6 +135,10 @@ impl Relay {
         self.api("acct_switch_status", Some(build_acct_status_body(ids)?)).await
     }
 
+    pub async fn acct_switch_cancel(&self, id: &str) -> Result<Value, String> {
+        self.api("acct_switch_cancel", Some(build_acct_cancel_body(id)?)).await
+    }
+
     /// 查管理操作的進度（手機用）：同樣要本人簽章。回 { ops: [...] }
     pub async fn partner_ops_signed(&self, ids: &[String], token: Option<&str>) -> Result<Value, String> {
         let b = build_partner_ops_body(ids)?;

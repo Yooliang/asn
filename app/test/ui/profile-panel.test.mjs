@@ -1,7 +1,7 @@
 // 「個人」頁共用元件 AsnProfilePanel（#1763 C5，U7）：電腦（split）與手機（stack）用同一個元件，畫面只搬不改。
-// 守門：三張能力表（平台屬性）× 三套外觀都渲染得出來；兩種版面的字與順序照搬家前；事件送對（大頭貼、名字、上限、登出、正在聽的歌）；
+// 守門：三張能力表（平台屬性）× 三套外觀都渲染得出來；兩種版面的字與順序照搬家前；事件送對（大頭貼、名字、登出、正在聽的歌）；
 // 兩個殼真的掛載確認版面（電腦 is-split 那一版：登入、大頭貼、正在聽的歌、登出的順序；手機 stack）；
-// 名字錯誤訊息、上限邊界值、登出二次確認的接線照舊（點了要呼叫原本的函式）；舊的畫面已從殼的模板拿掉。
+// 名字錯誤訊息、登出二次確認的接線照舊；AI 互相叫醒上限已拿掉（#3539），兩種版面都沒有那一欄（點了要呼叫原本的函式）；舊的畫面已從殼的模板拿掉。
 // tauri.mjs 在載入時就把 __TAURI__ 抓起來，所以要先放假的、再動態載入設定頁；node --test 每支測試檔各自一個行程。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -9,7 +9,7 @@ import fs from 'node:fs'
 import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 import { waitFor } from '../helpers/wait-for.mjs'
 import { ATTRS_DESKTOP, ATTRS_ANDROID, ATTRS_WEB } from '../../ui/shells/platform-attrs.mjs'
-import { AI_WAKE_LIMIT_LABEL, AI_WAKE_LIMIT_NOTE, checkAiWakeLimit } from '../../ui/lib/settings/ai-wake-limit.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { jsSource } from '../helpers/js-module.mjs'
 
 const calls = []
 globalThis.__TAURI__ = {
@@ -18,8 +18,6 @@ globalThis.__TAURI__ = {
       calls.push([cmd, args])
       if (cmd === 'auth_status') return { signed_in: true, email: 'a@example.com' }
       if (cmd === 'auth_account_info') return { email: 'a@example.com', owner_name: '小明', created: '', node_count: 1, this_node_mine: true }
-      if (cmd === 'auth_ai_wake_limit_get') return 20
-      if (cmd === 'auth_ai_wake_limit_set') return args.limit
       if (cmd === 'auth_account_name_set') return args.name
       if (cmd === 'autostart_get') return false
       return null
@@ -36,7 +34,7 @@ const PLATFORMS = [['desktop', ATTRS_DESKTOP], ['android', ATTRS_ANDROID], ['web
 const SKINS = ['aero', 'modern', 'line']
 // 輸入框的 v-model 在更新時會問「根節點是不是 Document」；測試環境的全域沒有 Document（共用的掛載工具沒放），不補的話 Vue 在更新輸入框時丟 ReferenceError 被吞掉、只留一堆 stderr
 const DOC = { globals: { Document: class FakeDocument {} } }
-const STACK_PROPS ={ layout: 'stack', meAv: 'data:x', status: 'online', name: '小明', nameDraft: '小明', wakeDraft: '20', signedIn: true, accountText: '已登入：a@example.com', statusValue: 'online', statusOptions: { online: '線上', busy: '忙碌' }, psm: '' }
+const STACK_PROPS ={ layout: 'stack', meAv: 'data:x', status: 'online', name: '小明', nameDraft: '小明', accountText: '已登入：a@example.com', statusValue: 'online', statusOptions: { online: '線上', busy: '忙碌' }, psm: '' }
 
 // ---- 渲染：三份平台屬性 × 三套外觀 ----
 for (const [pname, attrs] of PLATFORMS) {
@@ -85,11 +83,11 @@ test('電腦版面（split）：大頭貼 → 正在聽的歌，登入與登出�
   } finally { m3.unmount() }
 })
 
-test('手機版面（stack）：大頭貼卡 → 表單卡（名字、上限、帳號、狀態、個人訊息）→ 登出；字照搬家前', () => {
-  const m = mountComponent(AsnProfilePanel, { ...STACK_PROPS, hasUpload: true, avMsg: '好了', nameErr: '名字不能是空的', wakeErr: '請輸入 0 到 200 的整數' })
+test('手機版面（stack）：大頭貼卡 → 名字與帳號卡 → 狀態與個人訊息卡 → 登出；字照搬家前，沒有叫醒上限（#3539）', () => {
+  const m = mountComponent(AsnProfilePanel, { ...STACK_PROPS, hasUpload: true, avMsg: '好了', nameErr: '名字不能是空的' })
   try {
     const top = [...m.container.children].map(e => e.className || e.tagName.toLowerCase())
-    assert.deepEqual(top.filter(x => /m-card|m-logout/.test(x)), ['m-card m-card-av', 'm-card m-form', 'm-logout'])
+    assert.deepEqual(top.filter(x => /m-card|m-logout/.test(x)), ['m-card m-card-av', 'm-card m-form', 'm-card m-form', 'm-logout'])
     assert.equal(m.find('.m-who').textContent, '小明')
     assert.equal(m.find('.m-hint').textContent, '點一下換大頭貼')
     assert.equal(m.find('.m-link').textContent, '改回自動產生')
@@ -97,24 +95,27 @@ test('手機版面（stack）：大頭貼卡 → 表單卡（名字、上限、�
     assert.equal(m.find('.m-av-big').getAttribute('aria-label'), '換大頭貼')
     assert.equal(m.find('.m-pic-lg').getAttribute('width'), '112')
     const labels = m.findAll('.m-form > label').map(l => l.firstChild.textContent)
-    assert.deepEqual(labels, ['我的名字', AI_WAKE_LIMIT_LABEL, '狀態', '個人訊息'])
-    assert.deepEqual(m.findAll('.m-form > p').map(p => p.className + ':' + p.textContent), ['m-err:名字不能是空的', 'm-err:請輸入 0 到 200 的整數', 'm-acct:已登入：a@example.com'])
-    assert.deepEqual(m.findAll('.m-form p.m-err').map(p => p.getAttribute('role')), ['alert', 'alert'])
-    assert.equal(m.findAll('.m-form small.m-fine')[1].textContent, AI_WAKE_LIMIT_NOTE)
+    assert.deepEqual(labels, ['我的名字', '狀態', '個人訊息'])
+    assertNoEl(m, '.m-form input[type="number"]', '叫醒上限的數字框已拿掉（#3539）')
+    const cards = m.findAll('.m-form')
+    assert.equal(cards.length, 2, '名字與帳號一張卡，狀態與個人訊息一張卡')
+    assert.ok(cards[0].querySelector('input[maxlength="40"]') && !cards[0].querySelector('[data-toast-anchor]'), '名字那張卡沒有提示錨點')
+    assert.deepEqual([...cards[1].children].filter(e => e.tagName === 'LABEL').map(l => l.getAttribute('data-toast-anchor')), ['foot', 'foot'], '提示放在狀態上方時，中間隔著卡的留白，不會蓋到名字輸入框（#3539）')
+    assert.deepEqual(m.findAll('.m-form > p').map(p => p.className + ':' + p.textContent), ['m-err:名字不能是空的', 'm-acct:已登入：a@example.com'])
+    assert.deepEqual(m.findAll('.m-form p.m-err').map(p => p.getAttribute('role')), ['alert'])
     assert.deepEqual(m.findAll('.m-form select option').map(o => o.textContent), ['線上', '忙碌'])
     assert.equal(m.find('.m-form input[placeholder="輸入個人訊息"]').getAttribute('maxlength'), '60')
-    for (const i of m.findAll('.m-form input[maxlength="40"], .m-form input[type="number"]')) assert.equal(i.getAttribute('enterkeyhint'), 'done')
+    for (const i of m.findAll('.m-form input[maxlength="40"]')) assert.equal(i.getAttribute('enterkeyhint'), 'done')
   } finally { m.unmount() }
-  const n = mountComponent(AsnProfilePanel, { ...STACK_PROPS, signedIn: false })
+  const n = mountComponent(AsnProfilePanel, { ...STACK_PROPS, hasUpload: false })
   try {
-    assert.deepEqual(n.findAll('.m-form > label').map(l => l.firstChild.textContent), ['我的名字', '狀態', '個人訊息'], '沒登入不顯示上限')
     assertNoEl(n, '.m-link', '沒上傳過沒有「改回自動產生」')
     assertNoEl(n, '.m-err')
   } finally { n.unmount() }
 })
 
 // ---- 事件與 v-model ----
-test('事件送對：大頭貼選檔原封送出、移除、正在聽的歌帶勾選值、名字與上限改完送 commit、登出', async () => {
+test('事件送對：大頭貼選檔原封送出、移除、正在聽的歌帶勾選值、名字改完送 commit、登出', async () => {
   const d = mountComponent(AsnProfilePanel, { layout: 'split', hasUpload: true, nowPlaying: false })
   try {
     assert.equal(d.find('.np-set input').checked, false)
@@ -138,11 +139,6 @@ test('事件送對：大頭貼選檔原封送出、移除、正在聽的歌帶�
     assert.deepEqual(s.emitted('update:nameDraft'), [['新名字']], 'v-model：輸入就送 update')
     await s.trigger(name, 'change')
     assert.equal(s.emitted('commit-name').length, 1)
-    const wake = s.find('.m-form input[type="number"]')
-    await s.trigger(wake, 'input', { value: '200' })
-    assert.deepEqual(s.emitted('update:wakeDraft'), [[200]], '數字框的 v-model 照舊自動轉成數字（搬家前就是這樣）')
-    await s.trigger(wake, 'change')
-    assert.equal(s.emitted('commit-wake').length, 1)
     await s.trigger(s.find('.m-form select'), 'change', { value: 'busy' })
     assert.deepEqual(s.emitted('update:statusValue'), [['busy']])
     await s.trigger(s.find('.m-form input[placeholder="輸入個人訊息"]'), 'input', { value: '開會中' })
@@ -157,7 +153,6 @@ test('手機的輸入框仍是 v-model：元素上不會多出 HTML 的 value／
   try {
     for (const i of m.findAll('.m-form input')) assert.equal(i.hasAttribute('checked'), false)
     assert.equal(m.find('.m-form input[maxlength="40"]').value, '小明')
-    assert.equal(m.find('.m-form input[type="number"]').value, '20')
     assert.equal(m.find('.m-form select').value, 'online')
   } finally { m.unmount() }
 })
@@ -188,7 +183,7 @@ test('版面接線（電腦殼）：真的掛載設定頁的「個人」頁，�
   } finally { m2.unmount() }
 })
 
-test('名字錯誤訊息、上限邊界值、登出二次確認：電腦殼的接線照舊（呼叫原本的函式與指令）', async () => {
+test('名字錯誤訊息、登出二次確認、沒有叫醒上限：電腦殼的接線照舊（呼叫原本的函式與指令）', async () => {
   calls.length = 0
   const m = mountComponent(SettingsPanel, { st: { status: 'online' }, catKey: 'me', meAv: 'data:x' }, DOC)
   try {
@@ -201,19 +196,9 @@ test('名字錯誤訊息、上限邊界值、登出二次確認：電腦殼的�
     await m.trigger(nameInput, 'input', { value: ' 新名字 ' })
     await m.trigger(m.findAll('.login-name-row button')[0], 'click')
     await waitFor(() => calls.some(([c, a]) => c === 'auth_account_name_set' && a.name === '新名字'), { what: '存好名字（去掉前後空白）' })
-    // 上限：邊界值 -1、201 擋下並顯示 checkAiWakeLimit 的訊息；0 與 200 通過
-    const wake = m.find('input[aria-label="AI 之間互相叫醒的上限"]')
-    for (const bad of ['-1', '201']) {
-      await m.trigger(wake, 'input', { value: bad })
-      await m.trigger(m.findAll('.login-name-row button')[1], 'click')
-      assert.ok(m.findAll('small[role="status"]').some(s => s.textContent === checkAiWakeLimit(bad).error), `${bad} 被擋下`)
-    }
-    assert.equal(calls.filter(([c]) => c === 'auth_ai_wake_limit_set').length, 0)
-    for (const ok of ['0', '200']) {
-      await m.trigger(wake, 'input', { value: ok })
-      await m.trigger(m.findAll('.login-name-row button')[1], 'click')
-      await waitFor(() => calls.some(([c, a]) => c === 'auth_ai_wake_limit_set' && a.limit === Number(ok)), { what: `上限 ${ok} 通過` })
-    }
+    assertNoEl(m, 'input[aria-label="AI 之間互相叫醒的上限"]', '叫醒上限已拿掉（#3539）')
+    assert.equal(m.findAll('.login-name-row button').length, 1, '登入區只剩名字的儲存鈕')
+    assert.equal(calls.some(([c]) => c.startsWith('auth_ai_wake_limit')), false, '不再讀寫叫醒上限')
     // 登出：先出確認框，取消不呼叫後端，選「只登出」送 stop=false
     const out = await waitFor(() => m.findAll('.logout-set button').find(b => b.textContent.trim() === '登出'), { what: '登出鈕' })
     await m.trigger(out, 'click')
@@ -240,10 +225,10 @@ function hostFor() {
       const { reactive, ref } = globalThis.Vue
       const me = reactive({ status: 'online', psm: '' })
       const acct = ref({ signed_in: true })
-      const nameDraft = ref('小明'), wakeDraft = ref('20')
+      const nameDraft = ref('小明')
       const fn = name => (...a) => { log.push([name, ...a.map(x => (x && x.type) || x)]) }
-      return { me, acct, nameDraft, wakeDraft, profileLayout: ATTRS_ANDROID.layout, meAv: 'data:x', avBusy: false, selfHasUpload: true, avMsg: '', myName: '小明', nameErr: '', wakeErr: '', accountText: '已登入：a@example.com', MY_STATUS: { online: '線上', busy: '忙碌' }, loggingOut: false,
-        pickAvatar: fn('pickAvatar'), removeAvatar: fn('removeAvatar'), commitName: fn('commitName'), commitWake: fn('commitWake'), doLogout: fn('doLogout') }
+      return { me, acct, nameDraft, profileLayout: ATTRS_ANDROID.layout, meAv: 'data:x', avBusy: false, selfHasUpload: true, avMsg: '', myName: '小明', nameErr: '', accountText: '已登入：a@example.com', MY_STATUS: { online: '線上', busy: '忙碌' }, loggingOut: false,
+        pickAvatar: fn('pickAvatar'), removeAvatar: fn('removeAvatar'), commitName: fn('commitName'), doLogout: fn('doLogout') }
     },
     template: `<div>${TAG}</asn-profile-panel></div>`,
   }
@@ -266,7 +251,7 @@ test('版面接線（手機殼）：標籤傳 ATTRS_ANDROID.layout（stack）；
   } finally { m.unmount() }
 })
 
-test('殼裡的接線（手機）：換大頭貼、改回自動產生、名字與上限改完、登出，各自呼叫原本的函式；輸入回寫殼裡的 nameDraft／wakeDraft／me', async () => {
+test('殼裡的接線（手機）：換大頭貼、改回自動產生、名字改完、登出，各自呼叫原本的函式；輸入回寫殼裡的 nameDraft／me', async () => {
   const { Host, log } = hostFor()
   const m = mountComponent(Host, {}, DOC)
   try {
@@ -274,20 +259,19 @@ test('殼裡的接線（手機）：換大頭貼、改回自動產生、名字�
     await m.trigger(m.find('.m-link'), 'click')
     await m.trigger(m.find('.m-form input[maxlength="40"]'), 'input', { value: '新名字' })
     await m.trigger(m.find('.m-form input[maxlength="40"]'), 'change')
-    await m.trigger(m.find('.m-form input[type="number"]'), 'input', { value: '201' })
-    await m.trigger(m.find('.m-form input[type="number"]'), 'change')
     await m.trigger(m.find('.m-form select'), 'change', { value: 'busy' })
     await m.trigger(m.find('.m-form input[placeholder="輸入個人訊息"]'), 'input', { value: '開會' })
     await m.trigger(m.findByText('登出'), 'click')
-    assert.deepEqual(log.map(l => l[0]), ['pickAvatar', 'removeAvatar', 'commitName', 'commitWake', 'doLogout'])
+    assert.deepEqual(log.map(l => l[0]), ['pickAvatar', 'removeAvatar', 'commitName', 'doLogout'])
     assert.equal(log[0][1], 'change', 'pickAvatar 收到 change 事件（跟搬家前 @change="pickAvatar" 一樣）')
     assert.equal(m.find('.m-form input[maxlength="40"]').value, '新名字')
     assert.equal(m.find('.m-card-av .m-pic-lg').className.includes('st-busy'), true, '狀態改了，大頭貼外框跟著變（me.status 回寫）')
   } finally { m.unmount() }
 })
 
-test('手機殼的標籤：屬性一個都沒少（登出中變灰、名字錯誤、上限錯誤、登入狀態、提醒、狀態、個人訊息）', () => {
-  for (const a of [':logging-out="loggingOut"', ':name-err="nameErr"', ':wake-err="wakeErr"', ':signed-in="!!acct.signed_in"', 'v-model:status-value="me.status"', 'v-model:psm="me.psm"', ':status-options="MY_STATUS"', ':account-text="accountText"', ':has-upload="selfHasUpload"', ':av-busy="avBusy"', ':av-msg="avMsg"']) assert.ok(TAG.includes(a), `標籤缺 ${a}`)
+test('手機殼的標籤：屬性一個都沒少（登出中變灰、名字錯誤、登入狀態、提醒、狀態、個人訊息）；叫醒上限的屬性已拿掉（#3539）', () => {
+  for (const a of [':logging-out="loggingOut"', ':name-err="nameErr"', 'v-model:status-value="me.status"', 'v-model:psm="me.psm"', ':status-options="MY_STATUS"', ':account-text="accountText"', ':has-upload="selfHasUpload"', ':av-busy="avBusy"', ':av-msg="avMsg"']) assert.ok(TAG.includes(a), `標籤缺 ${a}`)
+  for (const a of ['wake-draft', 'wake-err', 'commit-wake', 'signed-in']) assert.ok(!TAG.includes(a), `標籤不該還有 ${a}`)
 })
 
 // ---- 舊畫面已拿掉 ----
