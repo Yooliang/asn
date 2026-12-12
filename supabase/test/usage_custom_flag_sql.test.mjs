@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { boot as bootBase, one, rows, sync, read, files, skip, PC, PC2, P, S, T1 } from './_partner_sync_boot.mjs'
 
 closeAtEnd()
-const F = '20261213020000_usage_custom_flag.sql'
+const F = '20261214010000_usage_custom_flag.sql'
 const mig = read(F)
 const down = read(`../rollback/${F.replace('.sql', '_down.sql')}`)
 const squash = sql => sql.replace(/--[^\n]*/g, '').replace(/\s+/g, ' ').trim().toLowerCase()
@@ -38,7 +38,7 @@ const withPartner = async db => {
 }
 
 test('靜態：版本號不撞；只加一個可空欄位、只重寫兩支函式、不刪資料；權限照舊；單一交易；沒有註釋', () => {
-  assert.equal(files.filter(f => f.startsWith('20261213020000_')).length, 1)
+  assert.equal(files.filter(f => f.startsWith('20261214010000_')).length, 1)
   assert.ok(files.indexOf(F) > files.indexOf('20261211150000_usage_archive.sql'))
   const c = squash(mig)
   assert.deepEqual([...c.matchAll(/add column if not exists (\w+) (\w+)/g)].map(m => `${m[1]} ${m[2]}`), ['usage_custom_config boolean'])
