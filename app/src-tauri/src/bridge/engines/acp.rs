@@ -352,10 +352,6 @@ impl AcpEngine {
     /// 回被換下來那一位的固定編號鍵。
     /// pinned＝佇列項目帶了型號（cfg.model 就是項目的）：工作者建立時以項目為準、不被記下的模型蓋掉，
     /// 等它真的用這個型號啟動成功才把型號記下來
-    fn taken_names(&self) -> std::collections::HashSet<String> {
-        self.workers.lock().unwrap().iter().map(|s| s.name.to_lowercase()).collect()
-    }
-
     fn add_partner(&self, cfg: WorkerCfg, pinned: bool) -> Result<Option<WorkerKey>, String> {
         let store = self.store.lock().unwrap().clone().ok_or("工作者管理還沒啟動")?;
         let mut replaced = None;
@@ -632,8 +628,7 @@ impl Engine for AcpEngine {
     fn keyless(&self) -> KeylessList {
         let wd = &self.ctx.work_dir;
         let mut list = super::acp_admin::keyless_list(&self.ctx.agents_file, &wd.join(super::partner_queue::PARTNERS_FILE), &wd.join(ADOPTED_FILE));
-        let taken = self.taken_names();
-        let (same, config) = list.config.into_iter().partition(|n: &String| taken.contains(&n.to_lowercase()));
+        let (same, config) = list.config.into_iter().partition(|n: &String| holding(&self.workers.lock().unwrap(), n).is_some());
         list.config = config;
         list.same_name = same;
         list
@@ -646,8 +641,7 @@ impl Engine for AcpEngine {
 
     fn fill_keyless(&self) -> Result<usize, String> {
         let log = self.ctx.log.clone();
-        let taken = self.taken_names();
-        let filled = super::acp_admin::fill_keyless_config(&self.ctx.agents_file, &self.ctx.work_dir, &|n| taken.contains(&n.to_lowercase()), &move |m| log(m))?;
+        let filled = super::acp_admin::fill_keyless_config(&self.ctx.agents_file, &self.ctx.work_dir, &|n| holding(&self.workers.lock().unwrap(), n).is_some(), &move |m| log(m))?;
         if filled.is_empty() {
             return Ok(0);
         }
