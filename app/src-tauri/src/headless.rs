@@ -362,7 +362,7 @@ fn view_wake_for(o: &RunOpts) -> Option<Arc<tokio::sync::Notify>> {
 /// 名單回報用的「能不能被看」：沒有輪詢的模式一律不能，其餘與電腦版同一個判斷
 fn view_gate_for(o: &RunOpts) -> fn(&std::path::Path) -> bool {
     if view_wake_for(o).is_some() {
-        crate::device_id::can_be_viewed_here
+        crate::headless_view::headless_view_gate::can_be_viewed_headless
     } else {
         |_| false
     }
@@ -377,8 +377,8 @@ fn start_view(relay: &Arc<crate::relay::Relay>, data_dir: std::path::PathBuf, no
     };
     let relay = relay.clone();
     Some(crate::rt::spawn(async move {
-        let host = Arc::new(crate::headless_view::HeadlessPollHost { log, rt: tokio::runtime::Handle::current(), relay: relay.clone(), terms, data_dir: data_dir.clone(), net: url, key: crate::device_id::live::key });
-        crate::headless_view::serve(host, relay, data_dir, node, wake, crate::device_id::can_be_viewed_here).await;
+        let host = Arc::new(crate::headless_view::HeadlessPollHost { log, rt: tokio::runtime::Handle::current(), relay: relay.clone(), terms, data_dir: data_dir.clone(), net: url, key: crate::device_id::live::key, gate_note: Default::default() });
+        crate::headless_view::serve(host, relay, data_dir, node, wake, crate::headless_view::headless_view_gate::can_be_viewed_headless).await;
     }))
 }
 
@@ -548,6 +548,8 @@ mod tests {
         let prod = &src[..src.find("#[cfg(test)]\nmod tests").unwrap_or(src.len())];
         assert!(prod.contains("cfg.view_wake = view_wake_for(&o);") && prod.contains("view_wake.and_then(|wake| start_view("));
         assert_eq!(prod.matches("start_view(").count(), 2, "定義一次、呼叫一次");
+        assert_eq!(prod.matches("headless_view_gate::can_be_viewed_headless").count(), 2, "名單回報與輪詢都走無視窗專用的判斷");
+        assert!(!prod.contains("can_be_viewed_here"), "無視窗路徑不再用電腦版的判斷");
     }
 
     #[test]

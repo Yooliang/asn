@@ -41,6 +41,7 @@ pub trait ViewPollHost: Send + Sync + 'static {
     }
     /// 對方金鑰變了、已拒絕。電腦版的設定頁會標「已擋下」；沒有畫面的版本在這裡寫紀錄
     fn key_changed(&self, _node: &str, _sign_pub: &str) {}
+    fn gate_result(&self, _dir: &std::path::Path, _ok: bool) {}
     /// 組這次觀看的 port
     fn make_port(&self, args: PortArgs) -> Self::Port;
     /// 取這台的設備金鑰（可能要問系統金鑰庫，所以由輪詢丟到另一條執行緒呼叫）。預設就是正式的取法，測試才換掉
@@ -55,7 +56,7 @@ pub trait ViewPollHost: Send + Sync + 'static {
 
 /// 別台要看這台：有人可以看這台才查。全部驗過才接受，否則拒絕。Hello 接上之前一律拒絕。
 /// `can_view` 回 false（這台還不能被看，例如 Linux 的設備私鑰還沒有系統金鑰庫保護）就不查別台的觀看請求，函式直接結束
-pub async fn run_view_poller<H: ViewPollHost>(host: Arc<H>, relay: Arc<Relay>, data_dir: std::path::PathBuf, me_node: String, wake: Arc<tokio::sync::Notify>, can_view: impl FnOnce(&std::path::Path) -> bool) {
+pub async fn run_view_poller<H: ViewPollHost>(host: Arc<H>, relay: Arc<Relay>, data_dir: std::path::PathBuf, me_node: String, wake: Arc<tokio::sync::Notify>, can_view: impl Fn(&std::path::Path) -> bool) {
     if !can_view(&data_dir) {
         return;
     }
@@ -63,6 +64,11 @@ pub async fn run_view_poller<H: ViewPollHost>(host: Arc<H>, relay: Arc<Relay>, d
     loop {
         // 門鈴一響（後台建了看畫面／打字的要求會敲這台的門鈴）就馬上查；門鈴斷了或沒響，每 30 秒照常查（#1762、#2161 3b）
         let _ = view_wake::wait_next(std::time::Duration::from_secs(view_wake::POLL_INTERVAL_SECS), &wake).await;
+        let viewable = can_view(&data_dir);
+        host.gate_result(&data_dir, viewable);
+        if !viewable {
+            continue;
+        }
         // 放行條件：本機的「允許其他設備替這台開新視窗」開著（兩台是同一個本人，由後台擋）
         let settings = bridge::read_settings(&data_dir);
         if !settings.allow_remote_launch {
@@ -80,6 +86,10 @@ pub async fn run_view_poller<H: ViewPollHost>(host: Arc<H>, relay: Arc<Relay>, d
         }) else { continue };
         for row in v.get("requests").and_then(Value::as_array).cloned().unwrap_or_default() {
             let Some(id) = row.get("id").and_then(Value::as_str).map(str::to_string) else { continue };
+            if !can_view(&data_dir) {
+                host.gate_result(&data_dir, false);
+                break;
+            }
             let now_s = (auth::now_ms() / 1000) as i64;
             // 握手紀錄（#1700）：被看的一端每筆請求記一行結果（誰、TOFU、範圍、接受或拒絕與原因代號；只有雜湊前 6 碼，不記公鑰與內容）
             let peer_pub = row.get("from_pub").and_then(Value::as_str).unwrap_or("").to_string();
@@ -394,6 +404,40 @@ pub(crate) mod tests {
         let d = tempfile::tempdir().unwrap();
         let k = device_id::load_or_create(d.path(), &auth::PlainFile).unwrap();
         (d, k)
+    }
+
+    fn start_counting(batches: Vec<Vec<Value>>, passes: usize) -> Rig {
+        let dir = tempfile::tempdir().unwrap();
+        bridge::update_settings(dir.path(), |s| s.allow_remote_launch = true).unwrap();
+        let backend = FakeBackend::start(batches);
+        let relay = Arc::new(Relay::new(backend.url.clone(), "k".into(), "t".into(), "w".into()));
+        let (host, wake) = (Arc::new(FakeHost::default()), Arc::new(tokio::sync::Notify::new()));
+        let calls = std::sync::atomic::AtomicUsize::new(0);
+        let task = tokio::spawn(run_view_poller(host.clone(), relay, dir.path().to_path_buf(), "t".into(), wake.clone(), move |_| calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst) < passes));
+        Rig { host, backend, wake, task, dir }
+    }
+
+    #[tokio::test]
+    async fn 啟動時能被看_之後每一輪都重檢_變成不能就不查後台() {
+        let (_dd, d) = d_key();
+        let rig = start_counting(vec![vec![request(&d, Scope::View)]], 1);
+        for _ in 0..3 {
+            rig.wake.notify_one();
+            tokio::time::sleep(Duration::from_millis(150)).await;
+        }
+        assert_eq!(rig.backend.count("term_view_pending") + rig.backend.count("term_view_accept"), 0);
+        rig.task.abort();
+    }
+
+    #[tokio::test]
+    async fn 這一輪查到請求之後_接受之前再檢一次_變成不能就不接受() {
+        let (_dd, d) = d_key();
+        let rig = start_counting(vec![vec![request(&d, Scope::View)]], 2);
+        rig.wake.notify_one();
+        until("查過後台", || rig.backend.count("term_view_pending") >= 1).await;
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert_eq!(rig.backend.count("term_view_accept"), 0, "每筆請求接受之前都要重檢");
+        rig.task.abort();
     }
 
     #[tokio::test]

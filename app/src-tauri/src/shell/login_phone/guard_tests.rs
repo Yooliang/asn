@@ -123,8 +123,8 @@ fn 登入主機清單與桌面版的官方網域規則一致() {
 fn 看畫面的入口維持原樣_沒有金鑰庫就不能被看_先擋再上傳() {
     let view = include_str!("../../view/headless_view.rs");
     let serve = body_of(view, "pub async fn serve<");
-    assert!(at(serve, "if !can_view(&data_dir)") < at(serve, "publish_until_ok("));
-    assert!(view.contains("device_id::can_be_viewed_here(data_dir) && bridge::remote_management_on(data_dir)"));
+    assert!(at(serve, "let ok = can_view(&data_dir);") < at(serve, "publish_until_ok("));
+    assert!(view.contains("headless_view_gate::can_be_viewed_headless(data_dir)"));
 }
 
 #[test]
