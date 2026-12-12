@@ -72,6 +72,7 @@ export const CHATPANE_TEMPLATE = `
               </div>
               <div class="m-act" v-if="canReply(m) || (m.wake && m.wake.length)">
                 <button v-if="canReply(m)" class="reply-btn" type="button" data-label="回覆" @click="startReply(m, i)" aria-label="回覆這則訊息" title="回覆這則訊息">回覆</button>
+                <i v-if="canReply(m) && shownBody(m).text" class="act-sep" aria-hidden="true">｜</i>
                 <button v-if="canReply(m) && shownBody(m).text" class="reply-btn" type="button" data-label="複製" @click="copyMsg(m)" aria-label="複製這則訊息" title="複製這則訊息">複製</button>
                 <div class="wake-tags" v-if="m.wake && m.wake.length" aria-label="叫醒順序"><template v-for="(w, wi) in m.wake" :key="wi"><span v-if="wi > 0 && !w.off && !m.wake[wi - 1].off" class="wake-arrow" aria-hidden="true">→</span><span class="wake-tag" :class="{ off: w.off, offline: w.offline }" :title="w.offline ? '目前離線，上線後會看到' : w.off ? '不通知' : ''">{{ w.label }}<small class="wake-off" v-if="w.offline">（離線）</small></span></template></div>
               </div>
