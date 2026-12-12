@@ -213,6 +213,8 @@ export const cloudApi = {
   revoke: node => invoke('cloud_agent_revoke', { node }),
   rename: (node, name) => invoke('cloud_agent_rename', { node, name }),   // → 後台確認後的名字（只改設備名）
   approve: (code, name, nodeId) => invoke('cloud_agent_approve', { code, name, nodeId: nodeId || null }),   // 核准無畫面主機的短碼 → { id, name }（金鑰不經過這裡）
+  peek: code => invoke('cloud_agent_peek', { code }),
+  claim: (code, label, bind) => invoke('cloud_agent_claim', { code, label: label || '', vendor: bind?.vendor || null, account: bind?.account || null }),
 }
 // 存檔寫入改在背景執行緒跑之後（todo-next-191），兩支同時送出時後端不保證照順序寫完：同一個存檔名一支寫完才送下一支，
 // 內容在呼叫當下就轉成文字（之後改了資料不影響這一次）。前一支失敗不擋後一支
