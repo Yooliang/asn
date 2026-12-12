@@ -23,8 +23,14 @@ rss() { awk '/RssAnon/{print $2}' "/proc/$PID/status"; }
 export WEZTERM_UNIX_SOCKET="$SOCK"
 for _ in $(seq 1 20); do "$WEZ" cli --no-auto-start list >/dev/null 2>&1; done
 before=$(rss)
-for _ in $(seq 1 "$N"); do "$WEZ" cli --no-auto-start list --format json >/dev/null 2>&1; done
+ok=0
+for _ in $(seq 1 "$N"); do "$WEZ" cli --no-auto-start list --format json >/dev/null 2>"$OUT/cli.err" && ok=$((ok + 1)); done
 after=$(rss)
+if [ "$ok" -ne "$N" ] || [ -z "$before" ] || [ -z "$after" ]; then
+  echo "::error::量測不算數：$N 次連線只成功 $ok 次，記憶體讀到「$before」→「$after」" >&2
+  cat "$OUT/cli.err" "$OUT/mux.log" >&2
+  exit 1
+fi
 grew=$((after - before))
 echo "[subscription] 連線 $N 次：私有記憶體 ${before} KB → ${after} KB（增加 ${grew} KB，門檻 ${LIMIT_KB} KB）"
 {
