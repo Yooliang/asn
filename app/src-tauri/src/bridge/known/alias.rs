@@ -34,6 +34,10 @@ impl Known {
         Some(name)
     }
 
+    pub fn load_at(path: Option<&std::path::Path>) -> Option<Known> {
+        path.map(|f| Known::load(f, crate::heartbeat::now_ms()))
+    }
+
     pub fn alias_for_session(&self, session: &str) -> Option<String> {
         if session.is_empty() {
             return None;

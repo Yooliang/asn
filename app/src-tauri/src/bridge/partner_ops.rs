@@ -282,7 +282,7 @@ impl OpsEnv for SystemOpsEnv {
         15_000
     }
     fn known_names(&self) -> Option<crate::bridge::known::Known> {
-        crate::launch::term::known_file().map(|f| crate::bridge::known::Known::load(f, crate::heartbeat::now_ms()))
+        crate::bridge::known::Known::load_at(crate::launch::term::known_file().map(|f| f.as_path()))
     }
     fn launch_config(&self) -> Result<LaunchConfig, String> {
         use super::launcher::LaunchEnv;
