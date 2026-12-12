@@ -80,6 +80,10 @@ impl Relay {
         self.reports_foreground
     }
 
+    pub fn is_foreground(&self) -> bool {
+        self.foreground_at(crate::heartbeat::now_ms())
+    }
+
     /// 這一次在線回報要帶的 foreground：手機版帶目前狀態，電腦版不帶
     pub(super) fn presence_foreground(&self) -> Option<bool> {
         self.presence_foreground_at(crate::heartbeat::now_ms())

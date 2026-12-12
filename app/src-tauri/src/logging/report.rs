@@ -6,7 +6,7 @@
 //! 2. 送出前整理：只留登記的欄位、刪掉 `redact` 與金鑰類欄位、遮掉疑似 email 與長金鑰片段。
 //! 3. 內容雜湊沒變且未達保活間隔就不送。
 //! 4. 每個 kind 最小間隔節流；被節流時只保留**最新值**，間隔到了再送一次，不丟。
-//! 5. App 在背景（最小化／不可見）或離線時停止送（[`Reporter::set_active`]），回到前景補送一次最新值。
+//! 5. 手機在背景時停止送（[`Reporter::set_active`]，由 [`follow_foreground`] 接前景告知），回到前景補送一次最新值；電腦版與縮到系統匣照送；離線不加旗標。
 //! 6. 失敗退避重試（1 秒、2、4…上限 5 分鐘）；收到 429 以 `retry_after_seconds` 為準；記錄只寫 kind、次數、錯誤類別，不寫內容。
 //!
 //! 保活：要靠呼叫端每 60 秒（或各 kind 的 keepalive_ms）呼叫一次 `report()`；`tick` 只送待送值、不會自己補送沒變的值。
@@ -314,6 +314,7 @@ struct KState {
     fails: u32,
     /// 連續各類失敗總次數：只給記錄的「第幾次」與「已恢復」用
     errs: u32,
+    net_wait: bool,
     inflight: bool,
 }
 struct Inner {
@@ -370,10 +371,21 @@ impl Reporter {
 
     /// 前景／在線狀態：false＝停止送（待送值留著、只保留最新）；回到 true 立刻補送一次
     pub async fn set_active(&self, active: bool) {
-        let was = std::mem::replace(&mut self.lock().active, active);
-        if active && !was {
+        if self.set_active_now(active) {
             self.tick().await;
         }
+    }
+
+    pub fn set_active_now(&self, active: bool) -> bool {
+        let mut g = self.lock();
+        let was = std::mem::replace(&mut g.active, active);
+        let back = active && !was;
+        if back {
+            for ks in g.kinds.values_mut().filter(|k| k.net_wait) {
+                ks.retry_at = 0;
+            }
+        }
+        back
     }
 
     /// 把到期的都送一送（重試時間到、節流間隔到、回到前景）。正式環境每秒呼叫一次
@@ -433,6 +445,7 @@ impl Reporter {
                     ks.last_sent_at = Some(now2);
                     ks.fails = 0;
                     ks.errs = 0;
+                    ks.net_wait = false;
                     ks.retry_at = 0;
                     if n_before > 0 {
                         line = Some(format!("回報 kind={} 已恢復（失敗 {n_before} 次後送出）", spec.kind));
@@ -442,16 +455,21 @@ impl Reporter {
                     ks.errs += 1;
                     match e {
                         SendErr::Rate { retry_after_ms, .. } => {
+                            ks.net_wait = false;
                             ks.retry_at = now2.saturating_add(*retry_after_ms);
                             requeue(ks);
                         }
                         SendErr::Network | SendErr::Server(_) => {
                             ks.fails += 1;
+                            ks.net_wait = true;
                             ks.retry_at = now2.saturating_add(backoff_ms(ks.fails));
                             requeue(ks);
                         }
                         // 後台說這份內容不行：重送也一樣，丟掉；之後有新內容照常送
-                        SendErr::Rejected(_) => ks.retry_at = 0,
+                        SendErr::Rejected(_) => {
+                            ks.net_wait = false;
+                            ks.retry_at = 0;
+                        }
                     }
                     line = Some(format!("回報 kind={} 失敗第 {} 次 類別={}", spec.kind, ks.errs, e.class()));
                 }
@@ -476,17 +494,17 @@ static GLOBAL: OnceLock<Arc<Reporter>> = OnceLock::new();
 pub fn global(relay: Arc<Relay>, log: Arc<dyn Fn(&str) + Send + Sync>) -> Arc<Reporter> {
     GLOBAL
         .get_or_init(|| {
+            let (reports, fg) = (relay.reports_foreground(), relay.is_foreground());
             let r = Arc::new(Reporter::new(Arc::new(RelayBackend(relay)), Arc::new(crate::heartbeat::now_ms), log));
+            follow_foreground(&r, reports, fg);
             r.spawn_driver();
             r
         })
         .clone()
 }
 
-pub async fn follow_foreground(reporter: &Reporter, reports_foreground: bool, foreground: bool) {
-    if reports_foreground {
-        reporter.set_active(foreground).await;
-    }
+pub fn follow_foreground(reporter: &Reporter, reports_foreground: bool, foreground: bool) -> bool {
+    reports_foreground && reporter.set_active_now(foreground)
 }
 
 #[path = "report/tests_foreground.rs"]
