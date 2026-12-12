@@ -74,6 +74,7 @@ export const acctTransport = {   // 指令名與參數形狀在 lib/core/tauri.m
   acctList: node => mobileAccountApi.list(node),
   acctSwitch: (node, email) => mobileAccountApi.switchTo(node, email),
   acctStatus: ids => mobileAccountApi.status(ids),
+  acctCancel: id => mobileAccountApi.cancel(id),
   acctRoster: () => mobileAccountApi.roster(),   // 帳號列表（#374）：跟電腦版同一個後台動作
 }
 // 存檔位置（#2746）：存好時外殼回「給人看的位置＋系統下載清單裡那個項目的位址」，位址由 createPhoneSaved 暫放、記進 Rust 的存檔位置表；

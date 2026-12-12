@@ -461,8 +461,8 @@ fn 切換帳號_請求內容只有設備_廠商_email() {
     }
     assert!(build_acct_switch_body("W W", "a@b.c").is_err());
     let id = "11111111-1111-1111-1111-111111111111".to_string();
-    assert_eq!(build_acct_status_body(&[id.clone()]).unwrap(), json!({ "ids": [id.clone()] }));
-    assert!(build_acct_status_body(&[]).is_err() && build_acct_status_body(&["x".to_string()]).is_err() && build_acct_status_body(&vec![id; 21]).is_err());
+    assert_eq!((build_acct_status_body(&[id.clone()]).unwrap(), build_acct_cancel_body(&id).unwrap()), (json!({ "ids": [id.clone()] }), json!({ "id": id.clone() })));
+    assert!(build_acct_status_body(&[]).is_err() && build_acct_status_body(&["x".to_string()]).is_err() && build_acct_cancel_body("x").is_err() && build_acct_cancel_body("").is_err() && build_acct_status_body(&vec![id; 21]).is_err());
 }
 
 #[test]

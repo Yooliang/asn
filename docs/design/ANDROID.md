@@ -262,7 +262,7 @@ Google Play 資料安全性申報要補：「音訊：語音或聲音錄音」�
 - **用途**：在外面時，用手機把某台電腦（含工作機）正在用的 Claude 帳號換成另一個。名單的設備標題列（別台電腦才有）多一顆「切換 Claude 帳號」：打開後顯示那台電腦回報的帳號（email、方案、使用中）→ 點選要換的帳號 →「下一步」看確認畫面（哪台電腦、從哪個換到哪個、對方要按同意、開著的 Claude 視窗要重開）→「確定切換」→ 顯示等待中、成功或失敗原因。
 - **沿用電腦版的後台動作**：`acct_list`／`acct_switch`／`acct_switch_status`（設計見 `acct_remote.rs`、`supabase/migrations/20261021040000_asn_account_switch.sql`）。權杖只在各自那台電腦搬，不經過手機與收發室；指令只帶設備與目標 email。對方電腦預設仍要使用者在本機按「同意」才會換（或對方設定「信任我自己的設備」）；這和「允許遠端管理」開關是兩回事。
 - **權限**：手機節點是 `member`，所以 `acct_list`／`acct_switch` 多認一條本人簽章（`asn_user_owns_node`，與遠端開視窗 `launch_signed` 同一套）；`supabase/migrations/20261024130000_acct_switch_signed.sql`。沒簽章＝行為與以前相同（只有 owner 節點准）。沒權限時畫面說明「只有登入同一個帳號的本人手機才能替自己的電腦切換帳號」。
-- **手機端指令**：`android_acct_list`、`android_acct_switch`（要本人簽章；沒登入在打後台之前就回錯）、`android_acct_status`。電腦版的 `acct_remote_*` 仍只在電腦編進去。
+- **手機端指令**：`android_acct_list`、`android_acct_switch`（要本人簽章；沒登入在打後台之前就回錯）、`android_acct_status`、`android_acct_cancel`（取消自己送出、那台還沒取走的切換；後台 `acct_switch_cancel` 只認發起端與 pending，用節點金鑰即可，asn#2723）。電腦版的 `acct_remote_*` 仍只在電腦編進去。
 - **不做**：剩餘額度。後台的帳號回報只有 email、方案、是否使用中；要顯示各帳號剩餘額度，需要電腦端把額度也回報（新欄位），另案處理。（後來 #228 加了 Claude 額度四欄，#374 再加下面的帳號列表。）
 
 ### 帳號列表（#374 第一批，後台）
