@@ -65,7 +65,10 @@ export const termKeysProbeSource = () => `(async () => {
       if (!near(c.height, k0.height, 1)) return '沒有第二列時複製鈕要是一列高：' + Math.round(c.height) + ' 對 ' + Math.round(k0.height);
       if (!near(br.height, k0.height + 9, 1.5)) return '沒有第二列時整塊只能有一列高：' + Math.round(br.height) + ' 對 ' + Math.round(k0.height + 9);
     } else {
-      if (!near(c.height, 2 * k0.height + 4, 1.5)) return '有第二列時複製鈕要是兩列高：' + Math.round(c.height) + ' 對 ' + Math.round(2 * k0.height + 4);
+      const span = long ? 1 : nums === 2 ? 3 : nums === 3 ? 2 : 1;
+      if (span > 1) {
+        if (!near(c.height, k0.height, 1)) return '第二列放寬時複製鈕只佔第一列高：' + Math.round(c.height) + ' 對 ' + Math.round(k0.height);
+      } else if (!near(c.height, 2 * k0.height + 4, 1.5)) return '有第二列時複製鈕要是兩列高：' + Math.round(c.height) + ' 對 ' + Math.round(2 * k0.height + 4);
       if (!near(br.height, 2 * k0.height + 4 + 9, 1.5)) return '有第二列時整塊的高度不對：' + Math.round(br.height);
       if (long) {
         const s = subs[0], r = rect(s);
@@ -76,10 +79,10 @@ export const termKeysProbeSource = () => `(async () => {
         if (r.right > c.left || r.right > br.right) return '網址長鈕蓋到複製鈕或溢出';
       } else {
         for (let i = 0; i < subs.length; i++) {
-          const r = rect(subs[i]);
-          if (!near(r.width, w0, 0.6) || !near(r.left, rect(keys[i]).left, 0.6)) return '第二列第 ' + (i + 1) + ' 格沒有和第一列的格子對齊：' + subs[i].textContent.trim();
+          const r = rect(subs[i]), cell = w0 + gap;
+          if (!near(r.width, span * w0 + (span - 1) * gap, 0.8) || !near(r.left, k0.left + i * span * cell, 0.8)) return '第二列第 ' + (i + 1) + ' 顆要佔 ' + span + ' 格並依序排開（寬 ' + Math.round(span * w0 + (span - 1) * gap) + '、左緣 ' + Math.round(k0.left + i * span * cell) + '），實際寬 ' + Math.round(r.width) + '、左緣 ' + Math.round(r.left) + '：' + subs[i].textContent.trim();
           if (r.height < 39.5 || !near(r.top, k0.top + k0.height + 4, 1)) return '第二列第 ' + (i + 1) + ' 格太矮或位置不對：' + subs[i].textContent.trim() + ' ' + Math.round(r.height);
-          if (r.right > br.right || r.right > c.left) return '第二列蓋到複製鈕或溢出：' + subs[i].textContent.trim();
+          if (r.right > br.right + 0.5 || (span === 1 && r.right > c.left)) return '第二列蓋到複製鈕或溢出：' + subs[i].textContent.trim();
         }
       }
     }
@@ -159,6 +162,14 @@ export const termKeysProbeSource = () => `(async () => {
   if (subLabels !== '1 Claude account with subscription,2 Anthropic Console account') return { ok: false, why: '第二列的數字鈕不對：' + subLabels };
   const bad0 = layoutBad(2, false); if (bad0) return { ok: false, why: '有編號選項時，' + bad0 };
   if (longBtn()) return { ok: false, why: '有編號選項時第二列只放數字鈕，不該有網址長鈕' };
+  for (const n of [3, 4]) {
+    const more = ['Do you want to proceed?', '', ' ' + CURSOR + ' 1. Yes', ...Array.from({ length: n - 1 }, (_, i) => '   ' + (i + 2) + '. ' + (i === n - 2 ? 'No' : 'Yes, and allow ' + (i + 2))), '', 'Esc to cancel'];
+    frame(more);
+    if (!(await wait(() => q('.m-term-keys .m-term-sub').length === n))) return { ok: false, why: n + ' 個編號選項時第二列應該有 ' + n + ' 顆數字鈕，實際 ' + q('.m-term-keys .m-term-sub').length };
+    const badn = layoutBad(n, false); if (badn) return { ok: false, why: n + ' 個編號選項時，' + badn };
+  }
+  frame(menu);
+  if (!(await wait(() => q('.m-term-keys .m-term-sub').length === 2))) return { ok: false, why: '換回兩個編號選項後第二列沒有回到兩顆' };
   // 按 ↓：還沒在打字 → 先開始（本人確認）→ 那台開始送畫面才算開始打字 → 這時才送。假那台一直送同一幅
   globalThis.__tkBefore = (globalThis.__smokeCalls || []).length;
   await tap(byLabel('↓'));
