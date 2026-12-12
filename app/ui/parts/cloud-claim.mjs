@@ -27,19 +27,19 @@ const AsnCloudClaimBody = {
       else if (e.key === 'ArrowRight' && i < st.value.boxes.length - 1) { e.preventDefault(); focusBox(i + 1) }
       else if (e.key === 'Enter') { e.preventDefault(); props.flow.pair() }
     }
-    const locked = computed(() => st.value.stage === 'joining' || st.value.stage === 'done' || !st.value.bind)
-    const confirming = computed(() => !!st.value.req && (st.value.stage === 'confirm' || st.value.stage === 'joining'))
+    const joining = computed(() => st.value.stage === 'joining')
+    const locked = computed(() => joining.value || !st.value.bind)
+    const confirming = computed(() => !!st.value.req && (st.value.stage === 'confirm' || joining.value))
     const when = computed(() => { const m = props.flow.ageMin(); return m === null ? '' : CLAIM_TEXT.ago(m) })
     const target = computed(() => claimTargetOf(st.value.bind))
-    const intro = computed(() => st.value.page === 'intro' && st.value.stage !== 'done')
+    const intro = computed(() => st.value.page === 'intro')
     const product = computed(() => CLOUD_VENDOR_NAME[st.value.bind?.vendor] ?? '')
-    return { st, setRef, onInput, onPaste, onKey, locked, confirming, when, target, intro, product, T: CLAIM_TEXT }
+    return { st, setRef, onInput, onPaste, onKey, joining, locked, confirming, when, target, intro, product, T: CLAIM_TEXT }
   },
   template: `<div class="cc-body">
     <template v-if="intro">
       <p class="cc-lead">{{ T.introLead(product) }}</p>
       <p class="cc-paste">{{ T.paste }}</p>
-      <asn-button class="cc-copy" @click="flow.copy()">{{ st.copied ? T.copied : T.copy }}</asn-button>
       <asn-status v-if="st.copyFail" kind="fail" :text="st.copyFail"></asn-status>
       <asn-status v-if="!st.bind && st.msg" kind="fail" :text="st.msg"></asn-status>
     </template>
@@ -51,10 +51,10 @@ const AsnCloudClaimBody = {
         <div class="cc-req-row" v-if="when"><dt>{{ T.rowTime }}</dt><dd>{{ when }}</dd></div>
       </dl>
       <asn-note>{{ T.nameNote }}</asn-note>
-      <asn-status v-if="st.stage === 'joining'" kind="busy" :text="T.joining"></asn-status>
+      <asn-status v-if="joining" kind="busy" :text="T.joining"></asn-status>
       <asn-note>{{ T.only }}</asn-note>
     </template>
-    <template v-else-if="st.stage !== 'done'">
+    <template v-else>
       <p class="cc-lead" v-if="st.bind">{{ T.lead(st.bind.account) }}</p>
       <div class="cc-boxes" role="group" :aria-label="T.boxes">
         <template v-for="(c, i) in st.boxes" :key="i">
@@ -67,13 +67,17 @@ const AsnCloudClaimBody = {
       <asn-status v-if="st.msg" kind="fail" :text="st.msg"></asn-status>
       <asn-note>{{ T.safety }}</asn-note>
     </template>
-    <asn-status v-else kind="ok" :text="st.done"></asn-status>
     <div class="cc-btns">
-      <asn-button v-if="st.stage !== 'done'" :disabled="st.stage === 'joining'" @click="flow.hide()">{{ T.cancel }}</asn-button>
-      <asn-button v-if="intro" level="primary" class="cc-next" :disabled="!st.bind" @click="flow.next()">{{ T.next }}</asn-button>
-      <asn-button v-else-if="st.stage !== 'done'" class="cc-prev" :disabled="st.stage === 'joining'" @click="flow.prev()">{{ T.prev }}</asn-button>
-      <asn-button v-if="confirming && !intro" level="primary" class="cc-join" :disabled="st.stage === 'joining'" @click="flow.join()">{{ T.join }}</asn-button>
-      <asn-button v-if="st.stage === 'done'" level="primary" @click="flow.hide()">{{ T.close }}</asn-button>
+      <template v-if="intro">
+        <asn-button class="cc-cancel" @click="flow.hide()">{{ T.cancel }}</asn-button>
+        <asn-button class="cc-copy" @click="flow.copy()">{{ st.copied ? T.copied : T.copy }}</asn-button>
+        <asn-button level="primary" class="cc-next" :disabled="!st.bind" @click="flow.next()">{{ T.next }}</asn-button>
+      </template>
+      <template v-else>
+        <asn-button class="cc-prev" :disabled="joining" @click="flow.prev()">{{ T.prev }}</asn-button>
+        <asn-button class="cc-read" :disabled="confirming" @click="flow.paste()">{{ T.read }}</asn-button>
+        <asn-button level="primary" class="cc-join" :disabled="st.stage !== 'confirm'" @click="flow.join()">{{ T.finish }}</asn-button>
+      </template>
     </div>
   </div>`,
 }

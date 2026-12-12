@@ -6,6 +6,7 @@ import { CLOUD_VENDOR_NAME } from '../../ui/lib/account/account-roster.mjs'
 import { AsnCloudClaim } from '../../ui/parts/cloud-claim.mjs'
 import { mountComponent } from '../helpers/render.mjs'
 import { RELAY_URL } from '../../../site/public/link/config.mjs'
+import { relayUrlSource } from '../../../build/lib/relay-url.mjs'
 
 const BIND = { vendor: 'claude', account: 'me@example.test' }
 const LAYOUTS = [['split', '電腦'], ['stack', '手機']]
@@ -15,11 +16,13 @@ const fakeApi = ({ peek, claim = () => new Promise(() => {}) } = {}) => ({
   claim,
 })
 
-const open = ({ layout = 'split', bind = BIND, api = fakeApi(), copy } = {}) => {
+const open = ({ layout = 'split', bind = BIND, api = fakeApi(), copy, read, onDone } = {}) => {
   const copied = []
+  const notes = []
+  const clip = { text: '' }
   let flow
   const m = mountComponent(AsnCloudClaim, Vue => {
-    flow = createCloudClaim({ api, reactive: Vue.reactive, copy: copy ?? (async text => { copied.push(text) }) })
+    flow = createCloudClaim({ api, reactive: Vue.reactive, copy: copy ?? (async text => { copied.push(text) }), read: read ?? (async () => clip.text), notify: (...a) => notes.push(a), onDone })
     flow.show(bind)
     return { flow, layout }
   })
@@ -33,7 +36,14 @@ const open = ({ layout = 'split', bind = BIND, api = fakeApi(), copy } = {}) => 
     boxes()[0].dispatchEvent(ev)
     await flush()
   }
-  return { m, flow: () => flow, copied, flush, one, press, boxes, paste }
+  const buttons = () => [...m.document.querySelectorAll('.cc-btns button')].map(b => [b.textContent.trim(), b.disabled])
+  return { m, flow: () => flow, copied, notes, clip, flush, one, press, boxes, paste, buttons }
+}
+const quiet = async run => {
+  const logged = []
+  const info = console.info
+  console.info = (...args) => { logged.push(args.join(' ')) }
+  try { await run(logged) } finally { console.info = info }
 }
 const using = (options, run) => async () => {
   const d = open(options)
@@ -44,12 +54,14 @@ const using = (options, run) => async () => {
 }
 
 for (const [layout, side] of LAYOUTS) {
-  test(`#3745 ${side}：打開是第一頁，只有說明、要貼的話、「複製」與「我拿到設備碼了」`, using({ layout }, async d => {
+  test(`#3745 ${side}：第一頁是說明與要貼的話，底部固定「取消｜複製｜下一步」`, using({ layout }, async d => {
     assert.equal(d.boxes().length, 0, '第一頁沒有輸入格')
     assert.equal(d.one('.cc-lead').textContent.trim(), '把這段話貼給你的雲端 Duet，它會照著做，然後給你一組 8 碼設備碼。')
     assert.equal(d.one('.cc-paste').textContent.trim(), CLAIM_TEXT.paste)
-    assert.deepEqual([...d.m.document.querySelectorAll('.cc-btns button')].map(b => b.textContent.trim()), ['取消', '我拿到設備碼了'])
-    assert.equal(d.one('.cc-copy').textContent.trim(), '複製')
+    assert.deepEqual(d.buttons(), [['取消', false], ['複製', false], ['下一步', false]])
+    assert.equal(d.one('.cc-body').querySelectorAll('button').length, 3, '框裡沒有別的按鈕')
+    await d.press('.cc-cancel')
+    assert.equal(d.flow().state.open, false)
   }))
 
   test(`#3745 ${side}：複製出去的話含技能網址、後端網址與「被擋的主機講給我聽」，鈕改寫「已複製」`, using({ layout }, async d => {
@@ -61,8 +73,9 @@ for (const [layout, side] of LAYOUTS) {
     assert.equal(d.one('.cc-copy').textContent.trim(), '已複製')
   }))
 
-  test(`#3745 ${side}：按「我拿到設備碼了」到第二頁，焦點在第一格`, using({ layout }, async d => {
+  test(`#3745 ${side}：按「下一步」到第二頁，焦點在第一格，底部固定「上一步｜貼上｜完成」、查到之前「完成」不能按`, using({ layout }, async d => {
     await d.press('.cc-next')
+    assert.deepEqual(d.buttons(), [['上一步', false], ['貼上', false], ['完成', true]])
     assert.equal(d.boxes().length, 8)
     assert.ok(d.m.document.activeElement === d.boxes()[0], '焦點要在第一格')
     assert.ok(!d.one('.cc-paste'))
@@ -77,26 +90,136 @@ for (const [layout, side] of LAYOUTS) {
     assert.deepEqual(d.boxes().slice(0, 4).map(b => b.value), ['A', 'B', 'C', ''])
   }))
 
-  test(`#3745 ${side}：配對中「上一步」不能按，叫了也不會換頁`, using({ layout }, async d => {
+  test(`#3745 ${side}：配對中三顆都不能按，叫了也不會換頁或改碼`, using({ layout }, async d => {
     await d.press('.cc-next')
     await d.paste('ABCD-2345')
     await d.press('.cc-join')
     assert.equal(d.flow().state.stage, 'joining')
-    assert.equal(d.one('.cc-prev').disabled, true)
+    assert.deepEqual(d.buttons(), [['上一步', true], ['貼上', true], ['完成', true]])
+    d.clip.text = 'WXYZ-6789'
     d.flow().prev()
+    await d.flow().paste()
     assert.equal(d.flow().state.page, 'code')
+    assert.equal(d.flow().state.stage, 'joining')
+    assert.equal(d.flow().state.boxes.join(''), 'ABCD2345')
   }))
+
+  test(`#3745 ${side}：「貼上」讀剪貼簿，整段話裡抓出設備碼並查詢，查到後「完成」才能按`, using({ layout }, async d => {
+    await d.press('.cc-next')
+    d.clip.text = '好了，你的設備碼是 abcd-2345，10 分鐘內有效。'
+    await d.press('.cc-read')
+    assert.equal(d.flow().state.boxes.join(''), 'ABCD2345')
+    assert.ok(d.one('.cc-req'), '出現核對資料')
+    assert.deepEqual(d.buttons(), [['上一步', false], ['貼上', true], ['完成', false]])
+  }))
+
+  test(`#3745 ${side}：查到後按「完成」就配對，框自己關掉並提示「已配對」`, async () => {
+    const done = []
+    const api = fakeApi({ claim: async () => ({ id: 'n1', name: '小真' }) })
+    const d = open({ layout, api, onDone: r => done.push(r) })
+    try {
+      await d.flush()
+      await d.press('.cc-next')
+      await d.paste('ABCD-2345')
+      await d.press('.cc-join')
+      assert.ok(!d.one('.cc-body'), '框自己關掉')
+      assert.equal(d.flow().state.open, false)
+      assert.deepEqual(d.notes, [['ok', '已配對']])
+      assert.equal(done.length, 1)
+    } finally { d.m.unmount() }
+  })
+
+  test(`#3745 ${side}：配對失敗留在第二頁顯示原因，「完成」不能按，再貼一次可以重試`, async () => {
+    const d = open({ layout, api: fakeApi({ claim: async () => { throw new Error('節點已達上限') } }) })
+    try {
+      await d.flush()
+      await d.press('.cc-next')
+      d.clip.text = 'ABCD-2345'
+      await d.press('.cc-read')
+      await d.press('.cc-join')
+      assert.equal(d.one('.asn-status.k-fail').textContent.trim(), '節點已達上限')
+      assert.deepEqual(d.buttons(), [['上一步', false], ['貼上', false], ['完成', true]])
+      assert.deepEqual(d.notes, [])
+      await d.press('.cc-read')
+      assert.ok(d.one('.cc-req'), '再貼一次重新查詢')
+    } finally { d.m.unmount() }
+  })
 }
 
-test('#3745 確認畫面按「上一步」回第一頁，再過來仍是同一筆確認', using({}, async d => {
-  await d.press('.cc-next')
-  await d.paste('ABCD-2345')
-  assert.ok(d.one('.cc-join'))
-  await d.press('.cc-prev')
-  assert.ok(!d.one('.cc-join') && !d.one('.cc-req'), '第一頁不出現確認內容與「加入」')
-  await d.press('.cc-next')
-  assert.ok(d.one('.cc-req') && d.one('.cc-join'))
+test('#3745 剪貼簿裡沒有設備碼（還是剛複製的那段話）要講出來，格子不動、內容不進 log', () => quiet(async logged => {
+  for (const text of [CLAIM_TEXT.paste, '', 'ABCD', '密碼 hunter2horse']) {
+    const d = open({ read: async () => text })
+    try {
+      await d.flush()
+      await d.press('.cc-next')
+      await d.press('.cc-read')
+      assert.equal(d.one('.asn-status.k-fail')?.textContent.trim(), CLAIM_TEXT.noCode, `「${text.slice(0, 12)}」`)
+      assert.equal(d.flow().state.boxes.join(''), '')
+    } finally { d.m.unmount() }
+  }
+  assert.ok(!logged.some(line => line.includes('hunter2horse')))
 }))
+
+test('#3745 讀不到剪貼簿要講出來並說可以直接貼在格子裡，原文進 log', () => quiet(async logged => {
+  const d = open({ read: async () => { throw new Error('Read permission denied') } })
+  try {
+    await d.flush()
+    await d.press('.cc-next')
+    await d.press('.cc-read')
+    assert.equal(d.one('.asn-status.k-fail').textContent.trim(), CLAIM_TEXT.readFail)
+    assert.match(CLAIM_TEXT.readFail, /直接在格子裡貼上/)
+    assert.ok(logged.some(line => line.includes('Read permission denied')))
+  } finally { d.m.unmount() }
+}))
+
+test('#3745 沒指定讀法時走共用的 readClipboard', async () => {
+  const had = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { clipboard: { readText: async () => 'ABCD-2345' } } })
+  try {
+    const flow = createCloudClaim({ api: fakeApi(), notify: () => {} })
+    flow.show(BIND)
+    flow.next()
+    await flow.paste()
+    assert.equal(flow.state.boxes.join(''), 'ABCD2345')
+  } finally {
+    if (had) Object.defineProperty(globalThis, 'navigator', had)
+    else delete globalThis.navigator
+  }
+  assert.match(fs.readFileSync(new URL('../../ui/pages/m/use-account-switch.mjs', import.meta.url), 'utf8'), /import \{ readClipboard \} from '\.\.\/\.\.\/lib\/rooms\/groups\.mjs'/)
+})
+
+test('#3745 底部三顆等寬；面板視窗也掛得出「已配對」提示', () => {
+  const css = fs.readFileSync(new URL('../../ui/parts/style-settings.css', import.meta.url), 'utf8')
+  assert.match(css, /\.cc-btns\{display:grid;grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/)
+  assert.match(fs.readFileSync(new URL('../../ui/pages/panel/panel.html', import.meta.url), 'utf8'), /<asn-toast><\/asn-toast>/)
+  assert.match(fs.readFileSync(new URL('../../ui/pages/panel/panel.js', import.meta.url), 'utf8'), /app\.component\('AsnToast', AsnToast\)/)
+})
+
+test('#3745 官網設定的後端網址是空的就停下來報錯，不產生空網址', () => {
+  for (const empty of ['', '   ', undefined, null]) assert.throws(() => relayUrlSource(empty), /RELAY_URL/)
+  assert.equal(relayUrlSource(RELAY_URL), `export const RELAY_URL = ${JSON.stringify(RELAY_URL)}\n`)
+  assert.match(fs.readFileSync(new URL('../../../release/prep.mjs', import.meta.url), 'utf8'), /writeFileSync\(path\.join\(vendor, 'relay-url\.mjs'\), relayUrlSource\(RELAY_URL\)\)/)
+})
+
+test('#3745 核對畫面按「上一步」回到填碼那一步，格子清空、那組碼沒有送出', async () => {
+  const sent = []
+  const d = open({ api: fakeApi({ claim: async () => { sent.push(1) } }) })
+  try {
+    await d.flush()
+    await d.press('.cc-next')
+    await d.paste('ABCD-2345')
+    assert.ok(d.one('.cc-req'))
+    assert.match(d.one('.cc-body').textContent, /按「完成」[\s\S]*按「上一步」/)
+    await d.press('.cc-prev')
+    assert.equal(d.flow().state.page, 'code')
+    assert.ok(!d.one('.cc-req'))
+    assert.equal(d.flow().state.boxes.join(''), '')
+    assert.equal(d.one('.cc-join').disabled, true)
+    await d.press('.cc-prev')
+    assert.ok(d.one('.cc-paste'), '再按一次回第一頁')
+    assert.deepEqual(sent, [])
+  } finally { d.m.unmount() }
+})
 
 test('#3745 關掉再開從第一頁開始，「已複製」也歸零', using({}, async d => {
   await d.press('.cc-copy')
@@ -140,7 +263,7 @@ test('#3745 第一頁依帳號的廠家寫產品名；認不得的寫「雲端�
   }
 })
 
-test('#3745 不知道是哪個帳號時，第一頁就說明原因，「我拿到設備碼了」不能按', using({ bind: null }, async d => {
+test('#3745 不知道是哪個帳號時，第一頁就說明原因，「下一步」不能按', using({ bind: null }, async d => {
   assert.equal(d.one('.asn-status.k-fail').textContent.trim(), CLAIM_TEXT.noAccount)
   assert.equal(d.one('.cc-next').disabled, true)
   d.flow().next()
