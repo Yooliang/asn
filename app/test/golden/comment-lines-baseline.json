@@ -160,7 +160,7 @@
     "app/src-tauri/src/bridge/core/partner_notice.rs": 19,
     "app/src-tauri/src/bridge/core/partner_round.rs": 14,
     "app/src-tauri/src/bridge/core/quota.rs": 62,
-    "app/src-tauri/src/bridge/core/rename.rs": 62,
+    "app/src-tauri/src/bridge/core/rename.rs": 58,
     "app/src-tauri/src/bridge/core/reply_notices.rs": 23,
     "app/src-tauri/src/bridge/core/room_msgs.rs": 34,
     "app/src-tauri/src/bridge/core/roster_notice.rs": 23,

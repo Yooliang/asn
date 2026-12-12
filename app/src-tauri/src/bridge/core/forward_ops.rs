@@ -93,7 +93,7 @@ impl Core {
     /// 登記一封要交給 worker 的信（hook 與 SENT 比對用），回傳要送進 worker 的指令。
     /// 原文替換生效時：全文存內文檔、指令只帶一行佔位；內文檔寫不進去就退回舊做法（整封交給 worker）
     pub(super) fn register_forward(&mut self, id: &str, to: &str, text: &str) -> String {
-        // `to` 是視窗現名：名單上的名字與送進視窗的名字是同一個，worker 的 SendMessage 靠它找視窗，hook 與 SENT 核對也比它
+        // `to` 是 worker 的 SendMessage 填的收件人（視窗現名，或同名時那個視窗的 `uds:` 訊息位址），hook 與 SENT 核對都原樣比它
         if self.exact_for(id) {
             // 重登記同一封（重送）：上一次的已套用紀錄作廢，不然這次 hook 失效時會讀到舊紀錄而假成功
             super::forward_gate::remove_applied(&self.cfg.work_dir, id);
