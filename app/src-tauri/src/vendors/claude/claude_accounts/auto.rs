@@ -27,6 +27,9 @@ pub fn auto_sync(home: &Path) -> R<AutoOutcome> {
     if saved_accounts(home).into_iter().any(|s| s.uuid == uuid || s.email == email) {
         return Ok(AutoOutcome::Nothing);
     }
+    if cred_owner(home).is_some() {
+        return Ok(AutoOutcome::Nothing);
+    }
     save_current(home)?;
     Ok(AutoOutcome::Added(email))
 }
@@ -141,41 +144,70 @@ impl Steady {
     }
 }
 
+pub const AUTO_FIRST: std::time::Duration = std::time::Duration::from_secs(15);
+
+pub fn auto_every() -> std::time::Duration {
+    std::time::Duration::from_millis(crate::env_ms("ASN_CLAUDE_AUTO_MS", 60_000))
+}
+
 /// 背景工作：先等 `first`，之後每 `every` 看一次 asn-me.json 的開關，開著就同步一次；有動作就叫 `on_event`
 pub async fn auto_loop(data_dir: PathBuf, first: std::time::Duration, every: std::time::Duration, on_event: impl Fn(&AutoOutcome) + Send + 'static) {
+    auto_loop_with(data_dir, first, every, claude_home, on_event, |l| elog!("{l}")).await
+}
+
+pub async fn auto_loop_with(
+    data_dir: PathBuf,
+    first: std::time::Duration,
+    every: std::time::Duration,
+    home_of: impl Fn() -> PathBuf + Clone + Send + 'static,
+    on_event: impl Fn(&AutoOutcome) + Send + 'static,
+    on_line: impl Fn(String) + Send + Sync + 'static,
+) {
     tokio::time::sleep(first).await;
     let mut state = (Steady::default(), Watch::default());
+    let mut last_err: Option<String> = None;
+    let on_line = std::sync::Arc::new(on_line);
     loop {
         let dd = data_dir.clone();
+        let home_of = home_of.clone();
+        let line = on_line.clone();
         let (mut steady_in, mut watch_in) = std::mem::take(&mut state);
         let r = tokio::task::spawn_blocking(move || {
             // 固定開啟（擁有者 10-24：不再有開關，asn-me.json 寫什麼都當開）；經共用層唯讀讀取，不搬檔
             let on = crate::settings::me_flags(&dd).auto_add_claude;
             if !on {
-                return (vec![], (steady_in, watch_in));
+                return (vec![], None, (steady_in, watch_in));
             }
-            let home = claude_home();
+            let home = home_of();
             let mut outs = vec![];
+            let mut err = None;
             if steady_in.settled(&home) {
                 let _g = lock_as("auto_loop");
                 if let Some(x) = watch_in.check(&home) {
-                    elog!("{}", x.line());
+                    line(x.line());
                     outs.push(x.outcome());
                 }
                 drop(_g);
                 match auto_tick(&LOCK, &home) {
-                    Ok(AutoOutcome::Nothing) | Err(_) => {}
+                    Ok(AutoOutcome::Nothing) => {}
+                    Err(e) => err = Some(e.to_string()),
                     Ok(o) => outs.push(o),
                 }
             }
-            (outs, (steady_in, watch_in))
+            (outs, err, (steady_in, watch_in))
         })
         .await;
-        if let Ok((outs, st)) = r {
+        if let Ok((outs, err, st)) = r {
             state = st;
+            if err != last_err {
+                if let Some(e) = &err {
+                    on_line(format!("帳號自動加入沒成功：{e}"));
+                }
+                last_err = err;
+            }
             for out in &outs {
                 if let AutoOutcome::Added(e) = out {
-                    elog!("已自動加入 {e}");
+                    on_line(format!("已自動加入 {e}"));
                 }
                 on_event(out);
             }
