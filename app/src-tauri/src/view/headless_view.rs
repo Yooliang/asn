@@ -110,7 +110,7 @@ impl view_poll::ViewPollHost for HeadlessPollHost {
     }
 }
 
-/// 準備好設備金鑰、確認這台能被看，才開始輪詢。`can_view` 與電腦版同一個判斷（測試才換掉）
+/// 準備好設備金鑰、等到這台能被看，才開始輪詢。`can_view` 正式執行時是 `can_be_viewed_headless`（測試才換掉）
 pub async fn serve<H: view_poll::ViewPollHost>(host: Arc<H>, relay: Arc<Relay>, data_dir: PathBuf, me_node: String, wake: Arc<tokio::sync::Notify>, can_view: fn(&Path) -> bool) {
     // 第一次啟動要先建金鑰（有系統金鑰庫就在這一步包起來），之後的「能不能被看」才判得準
     loop {
@@ -129,7 +129,7 @@ pub async fn serve<H: view_poll::ViewPollHost>(host: Arc<H>, relay: Arc<Relay>, 
         if ok {
             break;
         }
-        let _ = crate::view_wake::wait_next(std::time::Duration::from_secs(crate::view_wake::POLL_INTERVAL_SECS), &wake).await;
+        crate::view_wake::wait_next(std::time::Duration::from_secs(crate::view_wake::POLL_INTERVAL_SECS), &wake).await;
     }
     let (r, d) = (relay.clone(), data_dir.clone());
     let publish = tokio::spawn(async move { device_id::live::publish_until_ok(&r, &d).await });
