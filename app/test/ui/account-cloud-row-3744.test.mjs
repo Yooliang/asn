@@ -54,6 +54,7 @@ test('#3744 配對鈕靠右、與切換鈕同寬，窄寬不換行，長名字�
   } finally { m.unmount() }
   const css = read('ui/parts/account-card.css')
   assert.match(rule(css, '.asn-acct-cloud'), /flex-wrap:nowrap/, '雲端列不換行，鈕不掉到下一行')
+  assert.match(css, /@container \(max-width:320px\)\{\.asn-acct-cloud\{flex-wrap:wrap\}\}/, '卡片窄到名字放不下時配對鈕換到下一行靠右，名字不被省略號截掉')
   assert.match(rule(css, '.asn-acct .asn-acct-cloudpair'), /flex:none;margin-left:auto/, '配對鈕靠右端')
   assert.match(rule(css, '.asn-acct-cloudname'), /min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap/, '長名字省略不撐開')
   assert.match(rule(css, '.asn-acct-cloudstate'), /flex:none/, '狀態小標籤不被擠掉')
