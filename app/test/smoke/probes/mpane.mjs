@@ -8,7 +8,7 @@ const NO_LIST_CHAT_GUARD_JS = `if (!list || !chat) return { ok: false, why: '找
 const BOTH_JS = `${LIST_SHOWN_JS}
   const both = listShown(list) && shown(chat);
   // 窄版對話頁：上方的四個大分頁在對話上方、不超出視窗
-  const tabsAbove = () => { const t = list.querySelector('.top-tabs'); return !!t && shown(t) && t.querySelectorAll('.ttab').length === 4 && t.getBoundingClientRect().bottom <= chat.getBoundingClientRect().top + 1 && t.getBoundingClientRect().right <= window.innerWidth + 1 };`
+  const tabsAbove = () => { const t = list.querySelector('.m-tabs'); return !!t && shown(t) && t.querySelectorAll('button[data-tab]').length === 4 && t.getBoundingClientRect().bottom <= chat.getBoundingClientRect().top + 1 && t.getBoundingClientRect().right <= window.innerWidth + 1 };`
 
 export const MPANE_CHAT_MIN = CHAT_PANE_MIN_W   // 跟斷點用同一個常數（200）
 
@@ -39,14 +39,14 @@ export const mpaneProbeSource = ({ single }) => `(async () => {
     if (!back || !shown(back)) return { ok: false, why: '單窗格顯示右邊時沒有「返回名單」按鈕' };
     if (back.disabled) return { ok: false, why: '返回名單按鈕不能按' };
     // 對話頁上方的大分頁點了要回到名單，而且亮在點的那一個（階段 3a）
-    const noticeTab = [...list.querySelectorAll('.top-tabs .ttab')].find(e => (e.getAttribute('aria-label') || '').startsWith('通知'));
+    const noticeTab = list.querySelector('.m-tabs button[data-tab="notice"]');
     if (!noticeTab) return { ok: false, why: '對話頁上方找不到「通知」分頁' };
     noticeTab.click(); await sleep(400);
     if (!listShown(list) || shown(chat)) return { ok: false, why: '在對話頁點上方的大分頁，應該回到名單' };
     if (!noticeTab.classList.contains('on')) return { ok: false, why: '點了「通知」分頁，分頁要亮在通知' };
     if (list.getBoundingClientRect().right > W + 1 || !noScroll()) return { ok: false, why: '名單單獨顯示時超出視窗寬 ' + W };
     // 從名單再開一次設定的帳號：在名單欄開內頁、看得到帳號卡
-    const gear = [...list.querySelectorAll('.top-tabs .ttab')].find(e => e.getAttribute('aria-label') === '設定');   // 0.2.18：齒輪拿掉，改成上方的「設定」分頁
+    const gear = list.querySelector('.m-tabs button[data-tab="me"]');
     if (!gear) return { ok: false, why: '名單找不到設定分頁' };
     gear.click(); await sleep(300);
     const acct = [...list.querySelectorAll('.nf-home .m-set-list .m-row-btn')].find(e => e.textContent.includes('帳號'));

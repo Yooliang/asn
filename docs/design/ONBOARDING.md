@@ -332,7 +332,7 @@ AUTH.md 已建議：人類動作不要塞進現有 `relay` 函式的金鑰驗證
 | 引擎、啟動器、安全逾時等 | `IRORI_ENGINES`、`IRORI_LAUNCH_*`、`IRORI_CODEX_*`、`IRORI_REPLY_TIMEOUT_MS`、`IRORI_BUSY_*`、`IRORI_LATE_*`、`IRORI_NOREPLY_WINDOW_MS`、`IRORI_SEND_PER_HOUR`、`IRORI_SELF_UPDATE_MS`、`IRORI_MAILBOX_*` … | 一律 `ASN_` 加原名 |
 | 後端函式秘密 | `IRORI_FIREBASE_DB_URL`、`IRORI_FIREBASE_SA`、`IRORI_SIGNAL_*` | `ASN_FIREBASE_*`、`ASN_SIGNAL_*`（新專案目前未設，直接用新名，不需相容） |
 | 邀請碼傳遞 | `IRORI_INVITE` | `ASN_INVITE` |
-| 使用者資料夾 | `~/.irori-relay`（Windows `%USERPROFILE%\.irori-relay`） | `~/.asn`；底下檔名（`<代號>.key`、`node`、`anon.key`、`machine-<代號>/`、`agents.json`、`launcher.json`、`send-rate.json`）不變 |
+| 使用者資料夾 | `~/.irori-relay`（Windows `%USERPROFILE%\.irori-relay`） | `~/.asn`；底下檔名（`<代號>.key`、`node`、`anon.key`、`machine-<代號>/`、`agents.json`、`launcher.json`）不變 |
 | 工作排程 | `IroriRelayMachine-<代號>` | 內建橋後不再有；仍需獨立安裝的環境（Linux 之外的獨立橋）用 `AsnBridge-<代號>` |
 | systemd 單元 | `irori-relay-aegis.service` | 移出 ASN repo（第 7.5 節） |
 | 程式識別 | `tw.irori.asn`（Tauri 識別、資料夾 `%APPDATA%\tw.irori.asn`）、套件名 `irori-asn` | 識別 `tw.yooliang.asn`、套件名 `asn`（識別名稱見第 9 節待決事項 D8） |

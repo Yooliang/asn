@@ -15,7 +15,7 @@ export const AsnPhoneTabs = {
   emits: ['pick'],
   template: `<nav class="m-tabs" :class="{ dragging }" role="tablist" aria-label="大分頁">
     <i class="m-ind" :style="{ transform: 'translateX(' + indicator * 100 + '%)' }" aria-hidden="true"></i>
-    <button v-for="t in tabs" :key="t" type="button" role="tab" :class="{ on: cur === t }" :aria-selected="cur === t" @click="$emit('pick', t)"><line-icon class="m-tab-ic" :name="iconOf(t)" :size="18"></line-icon><span>{{ labelOf(t) }}</span><i class="red" v-if="dotOf(t)"></i></button>
+    <button v-for="t in tabs" :key="t" type="button" role="tab" :data-tab="t" :class="{ on: cur === t }" :aria-selected="cur === t" @click="$emit('pick', t)"><line-icon class="m-tab-ic" :name="iconOf(t)" :size="18"></line-icon><span>{{ labelOf(t) }}</span><i class="red" v-if="dotOf(t)"></i></button>
   </nav>`,
 }
 
@@ -46,10 +46,11 @@ export const AsnPhonePlus = {
   name: 'AsnPhonePlus',
   props: {
     open: { type: Boolean, default: false },
+    badge: { type: Number, default: 0 },
   },
   emits: ['toggle', 'close', 'pick'],
   template: `<div class="m-plus-wrap">
-    <button class="m-icon-btn" type="button" aria-label="新增" aria-haspopup="menu" :aria-expanded="open" @click="$emit('toggle')"><svg class="m-ic" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M12 4.5v15M4.5 12h15" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>
+    <button class="m-icon-btn" type="button" :aria-label="badge ? '新增，' + badge + ' 個終端等你回答' : '新增'" :title="badge ? '新增（' + badge + ' 個終端等你回答）' : null" aria-haspopup="menu" :aria-expanded="open" @click="$emit('toggle')"><svg class="m-ic" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M12 4.5v15M4.5 12h15" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg><span class="term-badge" v-if="badge" aria-hidden="true">{{ badge }}</span></button>
     <div class="m-plus-back" v-if="open" @click="$emit('close')"></div>
     <div class="m-plus-menu" v-if="open" role="menu">
       <button type="button" role="menuitem" @click="$emit('pick', 'create')">建立群組</button>
