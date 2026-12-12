@@ -46,6 +46,16 @@ export async function loadReleases(read, { force = false } = {}) {
   }
 }
 
+export function createReleasesLoader(read, skip = () => false) {
+  const releases = globalThis.Vue.reactive(initialReleases())
+  const reload = async (force = false) => {
+    if (skip() || releases.phase === 'loading') return
+    releases.phase = 'loading'
+    Object.assign(releases, await loadReleases(read, { force }))
+  }
+  return { releases, reload }
+}
+
 // 畫面上這一塊要顯示的一句話（讀取中、讀不到、沒有資料；有資料回空字串）
 export const releasesNote = rel =>
   rel?.phase === 'error' ? (rel.text || UNREADABLE_TEXT)
