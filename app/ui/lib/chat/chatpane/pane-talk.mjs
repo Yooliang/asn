@@ -29,13 +29,19 @@ export function usePaneTalk({
       focusCompose(composeEl)
     }
     // 語音輸入：辨識完的字接在輸入框後面讓人確認，不自動送出
+    let micWrote = false
     function micClick() {
       if (!props.voice) return
       void props.voice.toggleMic(text => {
-        draft.value = draft.value && !/\s$/.test(draft.value) ? draft.value + ' ' + text : draft.value + text
-        focusCompose(composeEl)
+        draft.value = appendDictation(draft.value, text)
+        micWrote = true
       })
     }
+    watch(() => props.voice?.state.mic.phase, p => {
+      if (p !== 'idle' || !micWrote) return
+      micWrote = false
+      focusCompose(composeEl)
+    })
     // ---- 針對某則訊息回覆（#225）：引用顯示在訊息上方，點引用跳回原訊息；群組自動 @ 原作者 ----
     const canReply = m => !isNotice.value && !!replyTarget(m, { friend: props.friend, meName: props.me.nick, index: 0 })
     function startReply(m, i) {
@@ -130,20 +136,33 @@ export function usePaneTalk({
       watch(() => props.active, a => { if (!a) void call.end() })
       onBeforeUnmount(() => { void call.end() })
     }
-    // ---- 語音輸入（手機）：辨識完的字接在輸入框後面，不自動送出；通話中不給按（外殼的事件接收者只有一個） ----
+    // ---- 語音輸入（手機）：邊講邊放進輸入框，不自動送出；通話中不給按（外殼的事件接收者只有一個） ----
+    let dictBase = '', dictShown = null
+    const dictEdited = () => dictShown !== null && draft.value !== dictShown
+    const dictShow = text => {
+      if (dictShown === null || dictEdited()) return false
+      draft.value = dictShown = appendDictation(dictBase, text)
+      return true
+    }
     const dict = props.dictApi?.newDictation ? props.dictApi.newDictation({
       hints: () => buildNameHints(props.friend, props.hintNames),
-      onText: text => { draft.value = appendDictation(draft.value, text); focusCompose(composeEl) },
+      onText: text => dictShow(text),
     }) : null
     const showDictBtn = computed(() => !!dict)
     const dictPhase = computed(() => dict?.state.phase || 'idle')
     const dictLabel = computed(() => DICT_PHASE_TEXT[dictPhase.value] || '')
     const dictTip = computed(() => DICT_TIP[dictPhase.value] || DICT_TIP.idle)
-    const dictClick = () => { if (dict && !callActive.value) void dict.toggle() }
+    const dictClick = () => {
+      if (!dict || callActive.value) return
+      if (dictPhase.value === 'idle') dictBase = dictShown = draft.value
+      void dict.toggle()
+    }
     if (dict) {
-      watch(() => props.friend?.id, () => dict.stop())
-      watch(() => props.active, a => { if (!a) dict.stop() })
-      onBeforeUnmount(() => dict.stop())
+      watch(draft, () => { if (dictEdited()) dict.cancel() })
+      watch(dictPhase, p => { if (p === 'idle' && dictShown !== null && dictShown !== dictBase && !dictEdited()) focusCompose(composeEl) })
+      watch(() => props.friend?.id, () => { dictShown = null; dict.cancel() })
+      watch(() => props.active, a => { if (!a) dict.cancel() })
+      onBeforeUnmount(() => dict.cancel())
     }
     // 對方（通話對象）回信最後一行的結束記號不顯示在對話裡，改顯示一行小提示
     // 同名兩個視窗的說明（#584）：記號行改成「關掉」按鈕；自己寄出的關閉指令改顯示白話

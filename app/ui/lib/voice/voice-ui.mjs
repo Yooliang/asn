@@ -42,7 +42,7 @@ export function createVoiceUi({ invoke, hub = null, createMic, createAudio, reac
   let sttReady = false     // 確認過辨識已下載就記住，之後的點擊不必再問 stt_status
   let checkGen = 0, checking = false   // 開始前的 stt_status 檢查（可被再按一下取消）
   let pendingText = null   // 目前這次錄音辨識完要交給誰（多個面板共用時，交給「按結束」的那個面板）
-  input.onText = t => { const f = pendingText; pendingText = null; if (f) f(t) }
+  input.onText = t => pendingText?.(t)
 
   let unsubProgress = null   // 只訂一次；dispose 時退訂
   async function trackProgress() {
