@@ -1,4 +1,3 @@
-// #3584：電腦版推主線後部署失敗，CI 已把新版推上線；重跑要 --same-version 並切回標籤。自動發佈不自己重發，失敗訊息要寫出人工指令。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { parseArgs as parseLocal } from '../../../release/local_sign_publish.mjs'
