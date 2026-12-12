@@ -364,6 +364,16 @@ struct Inner {
 }
 
 impl Inner {
+    fn partner_row_alive(&self, id: &PartnerId) -> bool {
+        self.sessions.iter().any(|s| {
+            s.window.mux
+                && !s.kind.is_empty()
+                && !self.missing_once.contains(&s.id)
+                && self.last_live.is_some_and(|(p, b)| s.window.gui_pid == p && s.window.started_ms == Some(b))
+                && s.partner_id.as_ref() == Some(id)
+        })
+    }
+
     /// 確定結束的夥伴分流（#2578 S0）：當掉類結束碼進 `crashed`，其他照舊進 `exited`（忘掉、退信）
     fn note_partner_end(&mut self, who: super::mux_watch::Member, code: i32) {
         if super::mux_watch::crash_exit_code(code) {

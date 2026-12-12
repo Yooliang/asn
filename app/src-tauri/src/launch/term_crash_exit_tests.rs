@@ -285,3 +285,18 @@ fn _3681_被記憶體不足中止的夥伴_走監看一輪_要求接回並排通
     let line = m.out.records.borrow().join("\n");
     assert!(line.contains("夥伴程式異常結束（結束碼 137（被強制結束，常見原因是記憶體不足））"), "{line}");
 }
+
+#[test]
+fn _3681_依夥伴代號查活窗格_服務沒了就不算活() {
+    fix_nonce();
+    let (rig, _) = mux_rig();
+    open_partner(&rig);
+    let who = Member::from("小乙").id;
+    let mut m = Mon::new();
+    m.round(&rig.svc);
+    assert!(rig.svc.partner_alive(&who), "窗格在現行服務裡");
+    assert!(!rig.svc.partner_alive(&Member::from("別位").id), "別位不算");
+    *rig.runner.inner.proc_dead.borrow_mut() = true;
+    snap(&rig.svc);
+    assert!(!rig.svc.partner_alive(&who), "服務沒了，舊服務的列不算活");
+}

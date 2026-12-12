@@ -20,6 +20,11 @@ pub(crate) fn already_live(os: &dyn super::switch::Os, sessions: &[Value], sessi
     !super::live_process::session_holders(os, &os.processes(), sessions, session, None).is_empty()
 }
 
+#[cfg_attr(not(feature = "gui"), allow(dead_code))]
+pub(crate) fn already_live_for(os: &dyn super::switch::Os, sessions: &[Value], session: &str, id: Option<&PartnerId>, partner_alive: &dyn Fn(&PartnerId) -> bool) -> bool {
+    id.is_some_and(partner_alive) || already_live(os, sessions, session)
+}
+
 /// 接回結果，畫面讀（在資料資料夾）
 pub const STATUS_FILE: &str = "auto-resume.json";
 /// 使用者自己結束 ASN 時留的記號（在機器資料夾）：之後才重開機，就不知道視窗還是不是開著，不接回
@@ -605,9 +610,9 @@ impl Deps for RealDeps {
         }
     }
     fn live(&self, e: &KnownEntry) -> bool {
-        // 只看對話編號（session 記錄＋命令列帶 --resume 的程序，手開、被改過名字的視窗也算）；
+        // 先看夥伴代號（終端對照表這位還有活窗格），再看對話編號（session 記錄＋命令列帶 --resume 的程序，手開、被改過名字的視窗也算）；
         // 同名但是另一段對話的視窗不算：名字被占用由 start_resumed_window 開窗前的撞名檢查擋下
-        already_live(&super::switch::RealOs, &super::console::read_sessions(&self.sessions), &e.facts.session)
+        already_live_for(&super::switch::RealOs, &super::console::read_sessions(&self.sessions), &e.facts.session, e.id.as_ref(), &|id| super::term::global().is_some_and(|t| t.partner_alive(id)))
     }
     fn unclaim(&self, e: &KnownEntry) {
         release_for(e);
@@ -705,3 +710,5 @@ mod key_tests;
 mod dup_tests;
 #[cfg(test)]
 mod log_tests;
+#[cfg(test)]
+mod partner_live_tests;
