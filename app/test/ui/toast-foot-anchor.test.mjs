@@ -312,6 +312,13 @@ test('#2604 結構：帳號頁底部的控制項是 foot 錨點——設備詳�
   assert.equal(stack.match(/data-toast-anchor="foot"/g).length, 1)
 })
 
+test('#3521 結構：帳號卡的設備列（含雲端欄）在手機版面是 foot 錨點，電腦版面不多出屬性——卡片變高時提示不蓋到設備列的按鈕', () => {
+  const card = read('parts/account-card.mjs')
+  const tag = card.slice(card.indexOf('<div class="asn-acct-devs"'), card.indexOf('>', card.indexOf('<div class="asn-acct-devs"')))
+  assert.match(tag, /:data-toast-anchor="lay === 'is-stack' \? 'foot' : null"/)
+  assert.doesNotMatch(card, /(?<![:\w-])data-toast-anchor="foot"/)
+})
+
 test('設備與帳號的清單頁底部沒有「關閉」鈕（左上有返回）；帳號分頁底部也沒有要避開的開關（#2923 搬到進階設定的最上面）', () => {
   const html = read('pages/m/m.html')
   const from = html.indexOf(`v-if="acctSw.phase === 'pick' && !acctCur"`), to = html.indexOf(`<template v-else-if="acctSw.phase === 'pick'">`)
