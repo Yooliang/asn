@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 
 const UI = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'ui')
 
-export const STYLE_PARTS = ['themes/base/style.css', 'parts/style-shell.css', 'parts/style-chat-media.css', 'parts/style-settings.css']
+export const STYLE_PARTS = ['themes/base/style.css', 'themes/aero/aero.css', 'parts/style-shell.css', 'parts/style-chat-media.css', 'parts/style-settings.css']
 
 /** 切開前 ui/themes/base/style.css 的完整文字（四份串起來） */
 export const styleCss = () => STYLE_PARTS.map(f => fs.readFileSync(path.join(UI, f), 'utf8').replace(/\r\n/g, '\n')).join('\n')
