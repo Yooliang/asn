@@ -52,7 +52,7 @@
     "test/ui/account-roster.test.mjs": 536,
     "test/ui/android.test.mjs": 578,
     "test/ui/event-gate.test.mjs": 566,
-    "test/ui/mobile-known-peers.test.mjs": 548,
+    "test/ui/mobile-known-peers.test.mjs": 546,
     "test/ui/name-key-guard.test.mjs": 772,
     "test/ui/photo.test.mjs": 530,
     "test/ui/pr-checklist.test.mjs": 795,
