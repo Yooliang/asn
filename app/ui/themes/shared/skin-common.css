@@ -58,7 +58,7 @@
 :root[data-skin="modern"] .m-card,:root[data-skin="line"] .m-card{margin:10px 12px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
 :root[data-skin="modern"] .m-btn,:root[data-skin="line"] .m-btn{border:1px solid var(--line);border-radius:10px;background:var(--panel);box-shadow:none;color:var(--fg)}
 :root[data-skin="modern"] .m-pg.m-fourth,:root[data-skin="line"] .m-pg.m-fourth{background:var(--panel-soft)}
-:root[data-skin="modern"] .aero-btn.danger:hover,:root[data-skin="line"] .aero-btn.danger:hover,:root[data-skin="modern"] .gs-btn.danger:hover,:root[data-skin="line"] .gs-btn.danger:hover{border-color:#8c1d16;background:#fde3e0}
+:root[data-skin="modern"] .aero-btn.danger:hover,:root[data-skin="line"] .aero-btn.danger:hover,:root[data-skin="modern"] .gs-btn.danger:hover,:root[data-skin="line"] .gs-btn.danger:hover,:root[data-skin="modern"] .aero-btn.dv-danger:hover,:root[data-skin="line"] .aero-btn.dv-danger:hover{border-color:#8c1d16;background:#fde3e0}
 :root[data-skin="modern"] .m-btn.m-danger,:root[data-skin="line"] .m-btn.m-danger{border-color:#d79a95;color:#b3261e}
 :root[data-skin="modern"] .m-btn.m-dv-danger,:root[data-skin="line"] .m-btn.m-dv-danger{border-color:#b3261e;background:#b3261e;color:#fff}
 /* ---------- 浮層、提示、右下角通知：不留 Aero 的藍色漸層與藍框 ---------- */

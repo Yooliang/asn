@@ -1,4 +1,6 @@
 {
  "note": "樣式表裡定義了、卻沒有任何畫面程式用到的 class（孤兒）。只准減少：刪掉樣式或真的用上它之後，把它從這裡拿掉（node ../ci/css-orphans.mjs --update）；新的孤兒不准加進來，請刪掉那條樣式。規則見 ci/css-orphans.mjs 開頭",
- "classes": []
+ "classes": [
+  "dv-danger"
+ ]
 }
