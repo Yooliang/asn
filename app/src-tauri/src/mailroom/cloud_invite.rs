@@ -364,7 +364,7 @@ mod tests {
         assert!(req.contains(r#""account":{"email":"me@example.test","vendor":"claude"}"#) || req.contains(r#""account":{"vendor":"claude","email":"me@example.test"}"#));
 
         let (bad, seen) = fake_server(400, r#"{"error":"invalid_code"}"#.into());
-        assert!(peek_device(&c, &bad, "tok", "ABCD-2345").await.unwrap_err().contains("雲端代理給你的"));
+        assert_eq!(peek_device(&c, &bad, "tok", "ABCD-2345").await.unwrap_err(), claim_error_text("invalid_code"));
         assert!(peek_device(&c, &bad, "tok", "AB").await.is_err());
         assert_eq!(seen.lock().unwrap().len(), 1, "設備碼不合格就不送出");
     }
