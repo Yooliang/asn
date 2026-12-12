@@ -142,6 +142,9 @@ impl OpsEnv for LocalEnv {
     fn launch_config(&self) -> Result<LaunchConfig, String> {
         self.0.launch_config()
     }
+    fn claude_remote_control(&self) -> crate::launch::remote_control::Reopen {
+        self.0.claude_remote_control()
+    }
     fn tell(&self, to: &str, text: &str) -> Result<(), String> {
         self.0.tell(to, text)
     }

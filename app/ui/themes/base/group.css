@@ -39,7 +39,8 @@
 .gs-av.human,.spk-av.is-human{border-radius:50%;background:#3b82c4}
 .gs-av.ai,.spk-av.is-ai{border-radius:7px;background:#7b6bc9}
 /* 針對某則訊息回覆：回覆鈕平時淡淡的，滑過那則才明顯（觸控裝置一直看得到）；引用列在內文上方 */
-.reply-btn{border:0;background:none;padding:0 4px;font-size:11px;color:var(--muted);cursor:pointer}
+.reply-btn{border:0;background:none;padding:0 4px;color:var(--muted);cursor:pointer}
+.msg .reply-btn,.msg .att-acts,.msg .att-acts button{font-size:var(--fs-1)}
 /* 訊息下方的操作列（叫醒順序＋回覆）：平常隱藏（仍佔位，不跳版），滑過、鍵盤聚焦、手機點該則才出現 */
 .m-act{display:flex;flex-wrap:nowrap;align-items:center;gap:0 6px;margin:0 0 0 12px;height:18px;overflow:hidden;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .12s}
 .m-act .wake-tags{flex:0 1 auto;min-width:0;overflow:hidden;flex-wrap:nowrap}.m-act .reply-btn{flex:none}

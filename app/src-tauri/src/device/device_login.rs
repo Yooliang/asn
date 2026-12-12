@@ -181,6 +181,13 @@ pub fn save_key_with(dir: &Path, id: &str, key: &str, aead: Option<&dyn crate::a
 /// 網頁核准頁（官網 site/public/link）。短碼放在網址的 code 參數；網址不帶任何別的資訊
 pub const APPROVE_PAGE: &str = "https://asnmessenger.web.app/link/";
 
+fn unsaved_key_text(save_err: &str, retired: Result<(), String>) -> String {
+    match retired {
+        Ok(()) => format!("{save_err}。剛核准的這台已經從帳號撤掉，不會留下沒人用的設備；處理好之後重新執行 asn-bridge login 即可"),
+        Err(raw) => format!("{save_err}。剛核准的這台沒能從帳號撤掉（{raw}），請到 ASN 的設備清單把它移除，再重新執行 asn-bridge login"),
+    }
+}
+
 pub fn approve_url(user_code: &str) -> String {
     format!("{APPROVE_PAGE}?code={user_code}")
 }
@@ -215,7 +222,9 @@ pub async fn login(client: &reqwest::Client, url: &str, dir: &Path, say: &dyn Fn
             Ok(Poll::Pending) => {}
             Ok(Poll::Expired) => return Err(error_text("expired")),
             Ok(Poll::Approved { id, key, .. }) => {
-                save_key(dir, &id, &key)?;
+                if let Err(e) = save_key(dir, &id, &key) {
+                    return Err(unsaved_key_text(&e, crate::relay::Relay::retire_unsaved_node(url, &id, &key).await));
+                }
                 say(&format!("已核准：節點代號 {id}，金鑰已存進 {}（沒有顯示）。接著執行 asn-bridge run。", dir.join(format!("{id}.key")).display()));
                 return Ok(id);
             }
@@ -379,6 +388,45 @@ mod tests {
         let e = login(&reqwest::Client::new(), &url, d.path(), &|_| {}).await.unwrap_err();
         assert!(e.contains("過期"), "{e}");
         assert_eq!(std::fs::read_dir(d.path()).unwrap().count(), 0);
+    }
+
+    #[tokio::test]
+    async fn 整個流程_金鑰存不下來_用剛拿到的金鑰把節點撤掉_重試不會越積越多_2613() {
+        let (url, seen) = fake_server(vec![(200, START_OK.into()), (200, APPROVED.into()), (200, r#"{"ok":true}"#.into())]);
+        let d = tempfile::tempdir().unwrap();
+        let not_dir = d.path().join("occupied");
+        std::fs::write(&not_dir, "x").unwrap();
+        let said = Mutex::new(String::new());
+        let e = login(&reqwest::Client::new(), &url, &not_dir, &|m| said.lock().unwrap().push_str(m)).await.unwrap_err();
+        assert!(e.contains("建不了資料夾") && e.contains("已經從帳號撤掉"), "{e}");
+        assert!(!e.contains("SECRETKEY_once_only") && !said.lock().unwrap().contains("SECRETKEY_once_only"));
+        let reqs = seen.lock().unwrap().clone();
+        assert_eq!(reqs.len(), 3, "start、poll、leave 各一次");
+        let leave = reqs[2].to_lowercase();
+        assert!(leave.starts_with("post /relay?action=leave "), "{}", reqs[2]);
+        assert!(leave.contains("x-relay-key: secretkey_once_only"), "撤掉要用剛核准拿到的那把金鑰\n{}", reqs[2]);
+    }
+
+    #[tokio::test]
+    async fn 整個流程_金鑰存不下來_撤也撤不掉_請使用者到設備清單移除_2613() {
+        let (url, seen) = fake_server(vec![(200, START_OK.into()), (200, APPROVED.into()), (401, r#"{"error":"unauthorized"}"#.into())]);
+        let d = tempfile::tempdir().unwrap();
+        let not_dir = d.path().join("occupied");
+        std::fs::write(&not_dir, "x").unwrap();
+        let e = login(&reqwest::Client::new(), &url, &not_dir, &|_| {}).await.unwrap_err();
+        assert!(e.contains("建不了資料夾") && e.contains("設備清單把它移除"), "{e}");
+        assert!(!e.contains("SECRETKEY_once_only") && e.contains("leave 401 unauthorized"), "原始原因要跟著印出來\n{e}");
+        assert_eq!(seen.lock().unwrap().len(), 3);
+    }
+
+    #[tokio::test]
+    async fn 整個流程_存得下來就不撤_2613() {
+        let (url, seen) = fake_server(vec![(200, START_OK.into()), (200, APPROVED.into()), (200, r#"{"ok":true}"#.into())]);
+        let d = tempfile::tempdir().unwrap();
+        login(&reqwest::Client::new(), &url, d.path(), &|_| {}).await.unwrap();
+        let reqs = seen.lock().unwrap().clone();
+        assert_eq!(reqs.len(), 2, "存好了不打 leave");
+        assert!(!reqs.iter().any(|r| r.contains("action=leave")));
     }
 
     #[test]
