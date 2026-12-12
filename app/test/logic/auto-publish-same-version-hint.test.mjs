@@ -37,6 +37,11 @@ test('Linux、卡在推主線之前、只有版本不退那句、標籤格式不
   assert.equal(sameVersionRerunHint({ stderr: MSG, platform: 'desktop', tag: 'x; rm' }), '')
 })
 
+test('Linux 版已經推了主線才失敗：也不帶電腦版指令', () => {
+  const stderr = aborted('8 步（firebase 部署）', '0 起手檢查、6 附加到 Release、7 網站檔推主線')
+  for (const tag of ['linux-v0.2.45', 'v0.2.45']) assert.equal(sameVersionRerunHint({ stderr, platform: 'linux', tag }), '', tag)
+})
+
 test('自動發佈：子程序回報推主線後失敗，失敗紀錄帶人工指令，且不自己加 --same-version', async () => {
   const done = { 'desktop@0.2.44': { result: 'seeded' }, 'linux@0.2.44': { result: 'seeded' } }
   const e = env({ desktopRows: [row('v0.2.45', 111)], linuxRows: [], files: { [STATE]: JSON.stringify(seededState({ done })) } })

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { attachToRelease, reuseReleaseSig } from '../../../release/github_release.mjs'
+import { attachToRelease, releaseState, reuseReleaseSig } from '../../../release/github_release.mjs'
 
 const V = '0.2.38'
 const APP = `ASN_${V}_amd64.AppImage`
@@ -64,6 +64,14 @@ test('沿用 Release 上已公開的 .sig：公開且有檔才沿用；草稿、
   await assert.rejects(reuseReleaseSig({ gh: gh({ isDraft: false, assets: [{ name: sigName, size: 1 }] }), fetchFn: async () => ({ ok: true, status: 200, arrayBuffer: async () => Buffer.from('  ') }), version: V, name: sigName }), /是空的/)
   assert.equal(await reuseReleaseSig({ gh: () => { throw new Error('release not found') }, fetchFn, version: V, name: sigName }), null)
   await assert.rejects(reuseReleaseSig({ gh: () => { throw new Error('HTTP 502') }, fetchFn, version: V, name: sigName }), /查不到.*不重簽/)
+})
+test('Release 狀態：只有「release not found」算沒有；認證、權限造成的 404 等其他錯誤一律丟出、不重簽', async () => {
+  const fail = message => () => { throw new Error(message) }
+  assert.equal(releaseState(fail('release not found\n'), V), null)
+  for (const message of ['HTTP 404: Not Found (https://api.github.com/repos/o/r/releases/tags/v0.2.38)', 'gh: Not Found (HTTP 404)', 'HTTP 401: Bad credentials', 'GraphQL: Could not resolve to a Repository with the name \'o/r\'.']) {
+    assert.throws(() => releaseState(fail(message), V), e => e.message === message, message)
+    await assert.rejects(reuseReleaseSig({ gh: fail(message), version: V, name: `${APP}.sig` }), /查不到.*不重簽/, message)
+  }
 })
 test('附加：上傳後下載比對不一致→報錯且不自動刪檔', async () => {
   const a = attachWorld({ isDraft: false, assets: [] }, { tamper: true })

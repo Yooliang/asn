@@ -41,7 +41,7 @@ export function githubUrlForSite(url) {
 export function releaseState(gh, version) {
   let out
   try { out = gh(['release', 'view', tagOf(version), '--repo', REPO, '--json', 'tagName,isDraft,assets']) } catch (e) {
-    if (/release not found|not found/i.test(String(e?.message ?? e))) return null
+    if (/release not found/i.test(String(e?.message ?? e))) return null
     throw e
   }
   const j = JSON.parse(out)
