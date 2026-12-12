@@ -162,7 +162,7 @@
 - `windows-sys`、`windows`（Media_Control 等）：已是 `cfg(windows)` 目標相依，Linux 不編。
 - `nowin.rs`：`.no_window()` 在非 Windows 本來就空操作，無需處理。
 - `partner_ops`（遠端 Claude 帳號／夥伴操作）：需要視窗與本機 Claude，無視窗版不啟用。
-- Claude 帳號回報（#2856）：`build.rs` 在無視窗建置也會補上 `desktop` 條件，所以 `claude_accounts`、`claude_login`、`acct_remote` 其實有編進無視窗版，只是電腦版啟動回報迴圈的 `lib/setup.rs` 是 `gui` 專屬，無視窗版從來沒起過那個迴圈，後台沒有這台的帳號名冊，桌面版看這台夥伴的額度列就寫「帳號不明」。現在 `accounts/headless_acct.rs` 的 `run` 在 `run`、`run_inbox` 兩種模式都起一個迴圈（啟動後 5 秒、每 5 分鐘）：只讀 `.claude.json` 的使用中 email（`CLAUDE_CONFIG_DIR` 優先，同電腦版；不開權杖檔、不上報任何權杖或帳號編號），送 `acct_report` 一個使用中的 Claude 帳號、方案留空；沒登入或讀不到就送空名單，額度列維持「帳號不明」，讀不到的原因（固定字串）寫進 `bridge.log`，送出失敗走電腦版同一個 `ReportLog`。注意：帳號是用跑 `asn-bridge` 的那個使用者的家目錄找，Claude 若登入在別的使用者底下，要用 `ASN_CLAUDE_HOME` 指過去。
+- Claude 帳號回報（#2856）：`build.rs` 在無視窗建置也會補上 `desktop` 條件，所以 `claude_accounts`、`claude_login`、`acct_remote` 其實有編進無視窗版，只是電腦版啟動回報迴圈的 `lib/setup.rs` 是 `gui` 專屬，無視窗版從來沒起過那個迴圈，後台沒有這台的帳號名冊，桌面版看這台夥伴的額度列就寫「帳號不明」。現在 `accounts/headless_acct.rs` 的 `run` 在 `run`、`run_inbox` 兩種模式都起迴圈（啟動後 5 秒、每 5 分鐘）：讀 `.claude.json` 的使用中 email（`CLAUDE_CONFIG_DIR` 優先，同電腦版；不開權杖檔、不上報任何權杖或帳號編號），連同帳號庫裡的帳號送 `acct_report`，並自己讀這台的 Claude 額度、隨帳號回報（#3454）；同一個函式也取別台送來的切換指令（遠端管理關著就不取）；沒登入或讀不到就送空名單，額度列維持「帳號不明」，讀不到的原因（固定字串）寫進 `bridge.log`，送出失敗走電腦版同一個 `ReportLog`。注意：帳號是用跑 `asn-bridge` 的那個使用者的家目錄找，Claude 若登入在別的使用者底下，要用 `ASN_CLAUDE_HOME` 指過去。
 - `Config.sessions_dir`（各 Claude 設定資料夾的 `sessions`，預設 `~/.claude/sessions`）：Aegis／雲端沒有 Claude 視窗，名單為空，不是錯誤。
 
 ## 5. 架構
@@ -415,7 +415,7 @@ GitHub Actions 停擺時，可在 Windows／macOS／Linux 本機直接編出 Lin
 
 產物：`app/src-tauri/target/linux/asn-bridge`（aarch64 是 `asn-bridge-aarch64`；在忽略清單內，不進 git）。
 
-發版（#2863）：`asn-release-linux.yml` 用同一支腳本建兩個架構，跟電腦版同一個版號，做來源證明與更新簽章，附加到 Release `v<版本>`，檔名 `asn-bridge_<版本>_linux_x86_64`／`_aarch64`（各附 `.sig`）。程式還不會自己下載或更新。
+發版（#2863）：`asn-release-linux.yml` 用同一支腳本建兩個架構，跟電腦版同一個版號，做來源證明與更新簽章，附加到 Release `v<版本>`，檔名 `asn-bridge_<版本>_linux_x86_64`／`_aarch64`（各附 `.sig`）。更新見下面的「遠端更新」一節。
 
 驗證（腳本內建，失敗就不複製產物）：讀 ELF 標頭確認機器型別與目標架構相符、64 位元小端；程式標頭沒有 PT_INTERP 與 PT_DYNAMIC（即靜態連結）；檔內不含 webkit、gtk、libsoup 字串，也沒有 libssl.so 或 OpenSSL 版本字串；最後印出大小與 sha256。本機（Windows）不執行它；實際執行請在 Linux 上以 `asn-bridge --version` 確認。
 
@@ -482,7 +482,7 @@ GitHub Actions 停擺時，可在 Windows／macOS／Linux 本機直接編出 Lin
 
 無視窗版（`asn-bridge run` 與 `--inbox`、`--respond` 各模式，`run`／`run_inbox` 都啟動）會像電腦版一樣定時送在線與版本給後台（`asn_presence`，間隔 `ASN_PRESENCE_MS`，預設 60 秒，啟動 2 秒後第一次），手機名單上看得到這台是哪一版、是否在線。迴圈與電腦版共用同一份（`app/src-tauri/src/relay/presence_loop.rs` 的 `presence_loop`，登記在唯一出口表），停止時一併停掉。
 
-無視窗版可以從手機更新自己（下一節），還不能從手機安裝並登入。後台收到手機的請求後會記成已取走，不回報就要等 30 到 40 分鐘才逾時，所以安裝請求一律馬上明確回報「這台是無視窗版，暫時不能從遠端安裝，請在這台用 asn-bridge login 登入」。
+無視窗版可以從手機更新自己（下一節），也可以從手機授權 Claude 登入（「遠端管理開關與新裝預設」一節的 `asn-bridge remote pair` 與授權流程）；不能從手機遠端安裝。後台收到手機的請求後會記成已取走，不回報就要等 30 到 40 分鐘才逾時，所以遠端安裝的請求一律馬上明確回報「這台是無視窗版，暫時不能從遠端安裝，請在這台用 asn-bridge login 登入」（`relay/presence_loop.rs` 的 `HEADLESS_NO_SETUP`）。
 
 ## 遠端更新（#2863）
 
@@ -496,7 +496,7 @@ GitHub Actions 停擺時，可在 Windows／macOS／Linux 本機直接編出 Lin
 
 要在那台做一次（管理者身分）：`sudo sh deploy/linux-bridge/move-install.sh`（只需要帶這一個檔過去；其他服務名用 `--unit`）。它把兩個執行檔放到服務帳號的 `~/.local/lib/asn-bridge/`、`~/.local/bin` 放連結、在 `/usr/local/lib/asn-bridge/` 放換回上一版的腳本、替服務加一個覆寫檔並重啟；起不來會撤掉覆寫檔照原樣啟動。現在裝的版本還不能自己更新時，它從官方發版下載（來源與傳輸方式和第一次手動安裝相同；之後每次更新都由已裝好的程式驗章）。新的安裝位置屬於服務帳號，也就是夥伴使用的同一個帳號。
 
-下載與檢查：版號讀官網 `update/latest.json`，檔案抓同版 GitHub Release 的 `asn-bridge_<版本>_linux_<處理器>`、`asn-cli_<版本>_linux_<處理器>` 與 `.sig`；公鑰是 `tauri.conf.json` 那一把（編譯時嵌入）。版本與處理器只認簽章涵蓋的檔名註記，必須比現在新。電腦版先發、無畫面版的檔還沒附上時回「還沒發出」。換檔前試跑（`--version`，橋另跑 `selfcheck`）。
+下載與檢查：版號讀官網 `update/latest.json`，檔案抓同版 GitHub Release 的 `asn-bridge_<版本>_linux_<處理器>`、`asn-cli_<版本>_linux_<處理器>` 與 `.sig`；公鑰是 `tauri.conf.json` 那一把（編譯時嵌入）。版本與處理器只認簽章涵蓋的檔名註記，必須比現在新。電腦版先發、官網 `latest.json` 還沒有 Linux 那一項時，視為已是最新，不提示、不下載（#3492、#3526）；有那一項、但檔案抓不到時回「還沒發出」。換檔前試跑（`--version`，橋另跑 `selfcheck`）。
 
 換檔與退回：留 `.prev` → 寫 `update-pending` → 改名換上 → 結束碼 75 讓服務重新拉起。開窗、換班進行中先等（最多 10 分鐘）。新版第一次成功回報在線才清記號；3 分鐘內沒回報就自己離開。起不來時由服務單元的步驟換回：啟動前數次數（三次沒確認，第四次啟動前換回）；以不重啟的結束碼 2、3 離開時，停止後步驟立刻換回並再啟動。換回後舊版向手機回報「新版啟動不了，已換回原來的版本」。同一時間只有一個更新（`update.lock`）。
 
@@ -554,7 +554,7 @@ GitHub Actions 停擺時，可在 Windows／macOS／Linux 本機直接編出 Lin
 
 - `asn-bridge run`（含 `--engine-only`）起和電腦版同一個輪詢（`view/view_poll.rs`）與同一個 port（`view/live_port.rs`）；`--respond`、`--inbox` 不起。接線在 `view/headless_view.rs`。
 - 安全檢查全部沿用電腦版：端對端加密握手、設備公鑰比對（金鑰變了就拒絕並通知本人）、重放檢查、通知送不出去就不傳畫面、遠端管理／遠端打字／手機可看每次重讀、停在外來訊息確認框時遠端打字結束。
-- **設備金鑰要由系統金鑰庫保護**（Secret Service，例如 GNOME 金鑰圈），和 Linux 電腦版同一個判斷。沒有金鑰庫的主機不能被看，啟動時在 `bridge.log` 寫一行原因，名單回報的兩個遠端開關報關。
+- **設備金鑰要由系統金鑰庫保護**（Secret Service，例如 GNOME 金鑰圈），和 Linux 電腦版同一個判斷（`device_id::can_be_viewed_here`）。沒有金鑰庫的主機不能被看，啟動時在 `bridge.log` 寫一行原因，名單回報的兩個遠端開關報關。金鑰庫服務在、但沒有預設集合（或連不上 session bus）而且還沒包過任何檔時，設備金鑰改成只靠檔案權限建出來（#3519、#3528）；這樣的主機仍照上一句判斷為不能被看。
 - 只看得到、打得進 ASN 內建終端裡的夥伴；其他視窗在接受之前就拒絕。
 - 沒有紅條：誰開始看、誰在打字寫在 `bridge.log`（另有既有的通知信）。要馬上停止用 `asn-bridge remote off`。紀錄不寫打的字與畫面內容。
 - 金鑰變了的設備：無視窗版沒有「重新認這台」的操作，一直拒絕。
