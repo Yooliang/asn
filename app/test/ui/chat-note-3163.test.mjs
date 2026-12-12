@@ -98,6 +98,14 @@ test('拿不到路徑只寫原句、沒有空括號；查不到設備名只寫�
   assert.equal(handoverLine({ handoff_path: PATH_H }, '辦公室').recText, undefined)
 })
 
+test('只有換班帶交接檔位置：別的操作即使結果裡有路徑與編號也不帶', () => {
+  for (const op of ['resume', 'restart', 'close', 'rename', 'model']) {
+    const v = opProgressView({ status: 'ok', op, result: { handoff_path: PATH_H, note_rid: RID } }, { op, device: '辦公室' })
+    assert.equal(v.phase, 'done', op)
+    assert.equal(v.recText, undefined, op)
+  }
+})
+
 test('交接檔路徑很長：交給記錄時整段原樣，不先截', () => {
   const long = 'C:\\' + '長'.repeat(1500) + '\\交接.md'
   assert.equal(handoverLine({ handoff_path: long, note_rid: RID }, '辦公室').recText.path, long)
