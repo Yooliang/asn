@@ -99,6 +99,57 @@ test('U1 事件：開關、下拉、輸入框在確認時才送出；Enter 會�
   assert.ok(UI_KIT.AsnButton, '共用按鈕仍由 ui-kit 提供')
 })
 
+test('1763-2 組字中按 Enter 不失焦；組完字再按 Enter 才失焦', async () => {
+  const x = mountComponent(PARTS_U1.AsnText, { modelValue: '' })
+  try {
+    await settle(x)
+    const inp = x.find('input')
+    inp.focus()
+    await x.trigger(inp, 'keydown', { key: 'Enter', isComposing: true })
+    assert.ok(x.document.activeElement === inp, '輸入法還在選字時按 Enter，焦點要留在輸入框')
+    await x.trigger(inp, 'keydown', { key: 'Enter' })
+    assert.ok(x.document.activeElement !== inp, '組完字按 Enter 才失焦')
+  } finally { x.unmount() }
+})
+
+test('1763-2 開關與下拉：上層沒接受新值就彈回原值，接受了就留著', async () => {
+  const { AsnToggle, AsnSelect } = PARTS_U1
+  const opts = [{ value: 'a', label: '甲' }, { value: 'b', label: '乙' }]
+  const t = mountComponent(AsnToggle, { modelValue: false, label: '開' })
+  try {
+    await settle(t)
+    const chk = t.find('input')
+    await t.trigger(chk, 'change', { checked: true })
+    await settle(t)
+    assert.deepEqual(t.emitted('change'), [[true]])
+    assert.equal(chk.checked, false, '上層沒改 modelValue，勾選要彈回沒勾')
+  } finally { t.unmount() }
+  const s = mountComponent(AsnSelect, { modelValue: 'a', options: opts })
+  try {
+    await settle(s)
+    const sel = s.find('select')
+    await s.trigger(sel, 'change', { value: 'b' })
+    await settle(s)
+    assert.deepEqual(s.emitted('change'), [['b']])
+    assert.equal(sel.value, 'a', '上層沒改 modelValue，下拉要彈回原本的選項')
+  } finally { s.unmount() }
+  const Host = {
+    components: { AsnToggle, AsnSelect },
+    setup() { const { ref } = globalThis.Vue; return { on: ref(false), pick: ref('a'), opts } },
+    template: `<div><asn-toggle v-model="on"></asn-toggle><asn-select v-model="pick" :options="opts"></asn-select><b class="st">{{ on }}-{{ pick }}</b></div>`,
+  }
+  const h = mountComponent(Host)
+  try {
+    await settle(h)
+    await h.trigger(h.find('input'), 'change', { checked: true })
+    await h.trigger(h.find('select'), 'change', { value: 'b' })
+    await settle(h)
+    assert.equal(h.find('.st').textContent, 'true-b', '上層接受了新值')
+    assert.equal(h.find('input').checked, true, '接受了就不彈回')
+    assert.equal(h.find('select').value, 'b', '接受了就不彈回')
+  } finally { h.unmount() }
+})
+
 test('#2425 AsnNote 只有一份：F2 轉出的就是共用元件，parts.css 沒有自己的 .asn-note 規則', () => {
   assert.equal(PARTS_U1.AsnNote, UI_KIT.AsnNote)
   assert.doesNotMatch(read('../../ui/parts/setting-parts.mjs'), /name:\s*'AsnNote'/)

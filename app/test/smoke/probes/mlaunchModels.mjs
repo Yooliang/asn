@@ -21,6 +21,7 @@ const BEFORE_JS = `const before = calls('android_launchers').length;`
 const GO_JS = `const go = [...root().querySelectorAll('.m-btn-big')].find(b => txt(b) === '開始');`
 const NAME_JS = `const name = [...root().querySelectorAll('label.m-field')].find(l => txt(l).startsWith('名字'))?.querySelector('input');`
 const SENT_JS = `const sent = await waitFor(() => calls('android_launch')[0], 30);`
+const TO_STEP3_JS = `const nx = [...root().querySelectorAll('.m-btn-big')].find(b => txt(b) === '下一步'); if (!nx || nx.disabled) return fail('第 2 步的「下一步」不能按'); nx.click(); if (!(await waitFor(() => root().querySelector('label.m-field textarea'), 40))) return fail('按下一步沒有到第 3 步');`
 
 const GEM_PENDING = { vendor: 'gemini', status: 'pending', models: [] }
 
@@ -68,7 +69,7 @@ export const mlmProbeSource = ({ kase, closed = false, expect = {} }) => `(async
     ${M_NEXT_BTN_JS}
     if (!next || next.disabled) return '「下一步」不能按';
     next.click();
-    if (!(await waitFor(() => [...document.querySelectorAll('.m-lch fieldset legend')].find(l => txt(l) === '廠牌')))) return '第 2 步沒有「廠牌」';
+    if (!(await waitFor(() => [...document.querySelectorAll('.m-lch fieldset legend')].find(l => txt(l) === '模型')))) return '第 2 步沒有「模型」';
     return '';
   };
   const pickCard = async name => {
@@ -212,6 +213,7 @@ export const mlmProbeSource = ({ kase, closed = false, expect = {} }) => `(async
       if (txt(note()) !== NONE_NOTE) return fail('說明不對：「' + txt(note()) + '」');
       if ([...root().querySelectorAll('.m-err')].some(vis)) return fail('畫面上不該有錯誤：' + txt(root().querySelector('.m-err')));
       ${FLAGOFF_DONE_JS}
+      ${TO_STEP3_JS}
       ${NAME_JS}
       ${NO_NAME_FIELD_GUARD_JS}
       await setInput(name, '小格');
@@ -227,6 +229,7 @@ export const mlmProbeSource = ({ kase, closed = false, expect = {} }) => `(async
     // ---------- 送出：used／used-missing／error ----------
     ${MODEL_LIST_NOTE_GUARD_JS}
     ${SEL_FIRST_JS}
+    ${TO_STEP3_JS}
     ${NAME_JS}
     ${NO_NAME_FIELD_GUARD_JS}
     await setInput(name, '小格');
@@ -252,8 +255,8 @@ export const mlmProbeSource = ({ kase, closed = false, expect = {} }) => `(async
       await sleep(250);
       return { ok: true, why: '' };
     }
-    const prog = await waitFor(() => { const p = [...root().querySelectorAll('.m-prog')].find(vis); return p && txt(p).includes('已經開好') ? p : null }, 160);
-    if (!prog) return fail('等了 16 秒，沒有看到「已經開好」：' + txt(root().querySelector('.m-prog')));
+    const prog = await waitFor(() => { const p = [...root().querySelectorAll('.lst.is-auto .lst-title')].find(vis); return p && txt(p).includes('已經開好') ? p : null }, 160);
+    if (!prog) return fail('等了 16 秒，沒有看到「已經開好」：' + txt(root().querySelector('.lst-title')));
     const t = txt(prog);
     if (want.kase === 'used') {
       if (t !== '「小格」已經開好了（型號：' + FIRST_NAME + '），可以直接對話。') return fail('要寫出那台回報的實際型號（顯示名，不是代號）：' + t);

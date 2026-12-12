@@ -34,7 +34,11 @@ const TABLE = [
   ['空清單預設全跑', [], { shots: true, effects: true }],
   ['只動後台', ['supabase/functions/a/index.ts', 'supabase/migrations/1.sql'], { shots: false, effects: false }],
   ['只動文件', ['docs/開發紀律.md', 'README.md'], { shots: false, effects: false }],
-  ['只動 Rust 也全跑（冒煙探測讀 lib.rs 與 tests/fixtures）', ['app/src-tauri/src/foo.rs', 'app/src-tauri/gen/android/app/x.kt'], { shots: true, effects: true }],
+  ['只動 Rust、手機專案、設定檔：畫面工具不讀，不跑', ['app/src-tauri/src/foo.rs', 'app/src-tauri/src/bridge/core.rs', 'app/src-tauri/gen/android/app/x.kt', 'app/src-tauri/Cargo.toml', 'app/src-tauri/tauri.conf.json'], { shots: false, effects: false }],
+  ['只動其他 Rust 測試資料：不跑', ['app/src-tauri/tests/fixtures/term-screens/a.txt', 'app/src-tauri/tests/fixtures/grok-models/a.json', 'app/src-tauri/tests/it.rs'], { shots: false, effects: false }],
+  ['Rust 加畫面檔：畫面檔照跑', ['app/src-tauri/src/foo.rs', 'app/ui/lib/x.mjs'], { shots: true, effects: true }],
+  ['Rust 加探測讀的檔：照跑', ['app/src-tauri/src/foo.rs', 'app/src-tauri/src/lib.rs'], { shots: true, effects: true }],
+  ['同名樣式不誤判：lib.rs 只認 src 底下那支', ['app/src-tauri/src/bridge/lib.rs', 'app/src-tauri/lib.rs'], { shots: false, effects: false }],
   ['只動 lib.rs', ['app/src-tauri/src/lib.rs'], { shots: true, effects: true }],
   ['只動 agy 型號樣本', ['app/src-tauri/tests/fixtures/agy-models/sample.txt'], { shots: true, effects: true }],
   ['只動 codex 型號樣本', ['app/src-tauri/tests/fixtures/codex-models/debug-models.json'], { shots: true, effects: true }],
@@ -113,7 +117,7 @@ test('#3398 畫面工具讀的檔（new URL 與 readFile 的目標）解析出�
     for (const m of [...src.matchAll(URL_LITERAL), ...src.matchAll(HERE_LITERAL)]) {
       const target = path.posix.normalize(path.posix.join(path.posix.dirname(f), m[2]))
       targets.add(target)
-      for (const t of [target, target.endsWith('/') ? target : `${target}/`]) assert.notEqual(kindOf(t), 'none', `${f}：讀 ${target}，卻在略過名單裡（kind=none）`)
+      for (const t of /\.\w+$/.test(target) ? [target] : [target, target.endsWith('/') ? target : `${target}/`]) assert.notEqual(kindOf(t), 'none', `${f}：讀 ${target}，卻在略過名單裡（kind=none）`)
     }
     for (const m of src.matchAll(READ_CALL)) {
       const arg = m[1].trim()
@@ -137,6 +141,21 @@ test('#3398 只改冒煙探測會讀的 src-tauri 檔也要跑比對（實際樣
     assert.ok(exists(f), `${f}：檔案不存在`)
     assert.equal(scopeOf([f]).shots, true, f)
   }
+})
+
+test('#3437 冒煙工具程式碼裡出現的 src-tauri 路徑，每一條都判為全跑（新增讀 Rust 檔的探測會紅）', () => {
+  const found = new Set()
+  const execPathFiles = []
+  for (const f of smokeFiles()) {
+    const code = fs.readFileSync(new URL(f, repo), 'utf8').split('\n').filter(l => !/^\s*(\/\/|\*|\/\*)/.test(l)).map(l => l.replace(/\s\/\/.*$/, '')).join('\n')
+    for (const m of code.matchAll(/src-tauri\/[\w./-]+/g)) found.add(path.posix.normalize(`app/${m[0]}`))
+    if (/['"`]src-tauri['"`]/.test(code)) execPathFiles.push(f)
+  }
+  for (const want of ['app/src-tauri/src/lib.rs', 'app/src-tauri/tests/fixtures/agy-models/sample.txt', 'app/src-tauri/tests/fixtures/codex-models/debug-models.json']) assert.ok(found.has(want), `${want}：掃描沒找到，掃描失效`)
+  for (const t of found) assert.equal(kindOf(t), 'all', `${t}：畫面工具讀它，卻沒判成全跑`)
+  assert.deepEqual(execPathFiles, ['app/test/smoke/shots/shot.mjs'], '以片段組路徑指向 src-tauri 的只能是 shot.mjs（執行檔路徑，畫面比對不啟動它）；新增的要先確認會不會讀到')
+  const compare = ['ui-shots', 'hit-targets', 'settings-effects', 'settings-effects-merge', 'ui-shots-lib', 'ui-shots-repeat', 'ui-shots-intended', 'settings-effects-lib', 'settings-effects-scope', 'hit-targets-lib']
+  for (const n of compare) assert.doesNotMatch(fs.readFileSync(new URL(`app/test/smoke/shots/${n}.mjs`, repo), 'utf8'), /\.\/shot\.mjs/, `${n}：比對工具不可匯入 shot.mjs（它會啟動 Rust 執行檔）`)
 })
 
 test('#3398 workflow 的 changes 工作用 ci/scope.mjs，不在 workflow 裡另寫路徑清單', () => {

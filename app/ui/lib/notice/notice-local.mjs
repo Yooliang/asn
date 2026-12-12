@@ -27,6 +27,8 @@ const UNKNOWN_NODE = '另一台電腦'
 const SEP = '\u0002'
 
 const names = list => [...new Set(list)].join('、')
+export const sameNameLine = (list, more = false) => `這台電腦上${more ? '還有' : '有'}${nameInSentence(names(list))}${list.length > 1 ? `這 ${list.length} 位` : ''}和現有的夥伴同名，ASN 不會替${list.length > 1 ? '它們' : '它'}補設定。請先把現有的同名夥伴改名。`
+export const sameNameResult = n => `有 ${n} 位因為和現有夥伴同名，沒有補，請先改名。`
 // 名字夾在中文句子中間：英文、數字結尾或開頭的名字前後留一個空格（Gemini 夥伴），中文名字不留（甲夥伴）；多個名字看頭尾
 const padBefore = s => (s && !hasCjk(s[0]) ? ' ' : '')
 const padAfter = s => (s && !hasCjk(s[s.length - 1]) ? ' ' : '')
@@ -58,14 +60,15 @@ export function writeDismissed(dismissed, storage = undefined) {
 /** 通知列的內容。keyless＝{ removable, config, removing, filling, failed }；unnumberedList＝[{ node, name }]；nodeNames＝節點 → 電腦名；dismissed＝readDismissed 的結果 */
 export function buildLocalNotices({ keyless = null, unnumberedList = [], nodeNames = {}, dismissed = {} } = {}) {
   const rows = []
-  const removable = [...new Set(keyless?.removable ?? [])], config = [...new Set(keyless?.config ?? [])]
+  const removable = [...new Set(keyless?.removable ?? [])], config = [...new Set(keyless?.config ?? [])], sameName = [...new Set(keyless?.sameName ?? [])]
   const stuck = keyless?.stuck && Array.isArray(keyless.stuck.names) ? keyless.stuck : null   // 設定補好了、但還沒回到名單的那幾位：通知留著
-  const all = [...new Set([...removable, ...config, ...(stuck?.names ?? [])])]
+  const all = [...new Set([...removable, ...config, ...sameName, ...(stuck?.names ?? [])])]
   if (all.length) {
-    const batch = keylessBatchKey(removable, [...config, ...(stuck?.names ?? [])])
+    const batch = keylessBatchKey(removable, [...config, ...sameName, ...(stuck?.names ?? [])])
     if (hasNewMember(dismissed?.[KEYLESS_KIND], batch.split(SEP))) {
       const lines = []
       if (config.length) lines.push(`這台電腦上，${nameInSentence(names(config), { before: false })}${config.length > 1 ? `這 ${config.length} 位的` : '的'}設定不完整，所以沒有出現在名單上。按「${FILL_ACTION}」，ASN 會替${config.length > 1 ? '它們' : '它'}補齊設定並重新載入，讓${config.length > 1 ? '它們' : '它'}回到名單。`)
+      if (sameName.length) lines.push(sameNameLine(sameName, lines.length > 0))
       if (stuck?.text) lines.push(`${lines.length ? '' : '這台電腦上，'}${names(stuck.names)}：${stuck.text.replace(/。$/, '')}。`)
       if (removable.length) lines.push(`這台電腦上${lines.length ? '還有' : '有'} ${removable.length} 位舊的${nameInSentence(names(removable))}夥伴已經不能用了。按「${REMOVE_ACTION}」清掉${removable.length > 1 ? '它們' : '它'}，再另外開新夥伴。`)
       if (keyless?.failed) lines.push(KEYLESS_FAIL_LINE)
@@ -104,8 +107,8 @@ export function buildLocalNotices({ keyless = null, unnumberedList = [], nodeNam
  *  還不知道（keyless、unnumberedList 給 null：狀態還沒讀到、名單還沒載入）的那一種不動，免得一開機就把記錄洗掉 */
 export function pruneDismissed(dismissed, { keyless = null, unnumberedList = null } = {}) {
   const out = { ...readEmpty(), ...dismissed }
-  if (keyless && !(keyless.removable?.length || keyless.config?.length) && !keyless.stuck) out[KEYLESS_KIND] = ''   // 補好但還沒放回名單（stuck）的那則還在，關掉的記錄不能清
-  else if (keyless) out[KEYLESS_KIND] = shrinkRecord(out[KEYLESS_KIND], [...(keyless.removable ?? []), ...(keyless.config ?? []), ...(keyless.stuck?.names ?? [])])
+  if (keyless && !(keyless.removable?.length || keyless.config?.length || keyless.sameName?.length) && !keyless.stuck) out[KEYLESS_KIND] = ''   // 補好但還沒放回名單（stuck）的那則還在，關掉的記錄不能清
+  else if (keyless) out[KEYLESS_KIND] = shrinkRecord(out[KEYLESS_KIND], [...(keyless.removable ?? []), ...(keyless.config ?? []), ...(keyless.sameName ?? []), ...(keyless.stuck?.names ?? [])])
   if (Array.isArray(unnumberedList) && !unnumberedList.length) out[UNNUMBERED_KIND] = ''
   else if (Array.isArray(unnumberedList)) out[UNNUMBERED_KIND] = shrinkRecord(out[UNNUMBERED_KIND], unnumberedMembers(unnumberedList))
   return out
@@ -139,7 +142,9 @@ export async function runLocalConfirm(c, { watch, keyless, show }) {
     return
   }
   const r = await watch.fill()
-  show(r.ok ? 'ok' : 'fail', r.ok ? (r.count > 0 ? `已補好 ${r.count} 位，${r.count === 1 ? '它' : '它們'}回到名單了` : '已處理完，沒有需要補的') : r.text)
+  const skipped = [...new Set(keyless?.sameName ?? [])].length
+  if (r.ok && skipped) show('fail', `${r.count > 0 ? `已補好 ${r.count} 位，${r.count === 1 ? '它' : '它們'}回到名單了。` : ''}${sameNameResult(skipped)}`)
+  else show(r.ok ? 'ok' : 'fail', r.ok ? (r.count > 0 ? `已補好 ${r.count} 位，${r.count === 1 ? '它' : '它們'}回到名單了` : '已處理完，沒有需要補的') : r.text)
 }
 
 /** 「關掉」的狀態與持久化（電腦、手機各建一個）：st 是畫面讀的 reactive；dismiss(row) 記下這一批並存起來；prune(輸入) 原因消失就清記錄 */

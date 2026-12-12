@@ -11,7 +11,7 @@ use crate::partner::bind::Claimed;
 use serde_json::{json, Map, Value};
 
 /// 一輪最多要幾筆
-const MAX_PER_ROUND: usize = 20;
+pub(super) const MAX_PER_ROUND: usize = 20;
 
 pub(in crate::bridge::core) fn claim_request(key: &str, engine: Option<String>, model: Option<String>) -> Value {
     let mut body = Map::new();

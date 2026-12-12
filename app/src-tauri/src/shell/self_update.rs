@@ -26,6 +26,7 @@ const ROLLBACK_FAILED: &str = "update-rollback-failed";
 const LOCK: &str = "update.lock";
 const DOWNLOAD_DIR: &str = ".update-download";
 const REPO_PATH: &str = "/Yooliang/asn/releases/download/";
+const LINUX_SITE_KEY: &str = "linux-x86_64";
 const GITHUB: &str = "github.com";
 /// GitHub 的下載會轉到這些主機
 const REDIRECT_HOSTS: &[&str] = &["github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"];
@@ -232,12 +233,17 @@ fn prepare_in(env: &Env, dir: &Path) -> Result<Plan, Fail> {
         return Err(fail(BAD_ARCH, env.arch));
     }
     let text = env.latest.get_text(&env.source.latest_url, 64 * 1024).map_err(|e| fail(DOWNLOAD_FAILED, e))?;
-    let version = serde_json::from_str::<serde_json::Value>(&text)
-        .ok()
+    let latest = serde_json::from_str::<serde_json::Value>(&text).ok();
+    let version = latest
+        .as_ref()
         .and_then(|v| v["version"].as_str().map(str::to_string))
         .filter(|v| vi::valid_version(v))
         .ok_or_else(|| fail(DOWNLOAD_FAILED, "latest.json 讀不出版號"))?;
     if !newer(env.current, &version) {
+        return Ok(Plan::Latest);
+    }
+    if !linux_released(latest.as_ref()) {
+        elog!("self-update: latest.json {version} has no {LINUX_SITE_KEY} entry, treating as latest");
         return Ok(Plan::Latest);
     }
     let work = dir.join(DOWNLOAD_DIR);
@@ -270,6 +276,10 @@ fn prepare_in(env: &Env, dir: &Path) -> Result<Plan, Fail> {
         files.push((bin, path));
     }
     Ok(Plan::Ready { version, files })
+}
+
+fn linux_released(latest: Option<&serde_json::Value>) -> bool {
+    latest.is_some_and(|v| v["platforms"][LINUX_SITE_KEY].is_object())
 }
 
 fn write_executable(path: &Path, bytes: &[u8]) -> std::io::Result<()> {

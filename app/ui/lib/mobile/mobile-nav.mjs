@@ -3,7 +3,6 @@
 //   - 對話分頁是底；切到其他分頁推一筆記錄，其他分頁之間互換不增加記錄，切回對話＝上一頁。
 //   - 對話分頁直接就是最後在聊的那一則（#1438，回到 0.2.17 的做法，不先列清單）。從別的分頁點夥伴／群組：換成那一位，再回對話分頁（不多推一層）。
 //     nav.chat 只在「⋯」選單等浮層的記錄裡是 true（chatNav 那幾筆），一般不會出現。
-//   - 進內頁（設備與帳號、設定的某一項、使用指引、開新夥伴）：第四格換成這個內頁並切過去，內頁的每一層各推一筆（指引單篇、設備細部、開新夥伴第 2 步各多一層）。
 //   - 在內頁按返回：先退內頁自己的層，退到頭就收起內頁，回到底下那個分頁。
 //   - 從內頁切到別的分頁：先把它那幾筆記錄退掉（之後的返回鍵照分頁的規則走），內頁與內容留著，開始計時；切回第四格再把那幾層推回去。
 //     3 分鐘沒回來、或這段時間有新通知進來（noticeArrived），第四格變回「通知」。
@@ -15,13 +14,12 @@ import { GUIDE_ENTRY_LABEL, phoneGuide } from './mobile-guides.mjs'
 import { acctPageTitle } from './mobile-acct.mjs'
 import { createHistoryGate } from '../core/history-gate.mjs'
 
-// 內頁的標題（指引單篇用那一篇的標題；開新夥伴第 2 步叫「設定這位夥伴」）
-export const LAUNCH_TITLE = { 1: '開新夥伴', 2: '設定這位夥伴' }
+export const LAUNCH_TITLE = '開新夥伴'
 export function pageTitle(raw) {
   const p = normalizePage(raw)
   if (!p) return ''
   if (p.kind === 'acct') return acctPageTitle('devices')   // 預設；實際標題畫面上依分頁換（m.js 的 acctTitle）
-  if (p.kind === 'launch') return LAUNCH_TITLE[p.step]
+  if (p.kind === 'launch') return LAUNCH_TITLE
   if (p.kind === 'setting') return mobileSettingTitle(p.cat)
   return p.guide ? (phoneGuide(p.guide)?.guide.title ?? GUIDE_ENTRY_LABEL) : GUIDE_ENTRY_LABEL
 }
@@ -139,6 +137,14 @@ export function createMobileNav({ history, nav, st, now = () => Date.now(), jump
     if (tab) leavePage({ close: true, tab, chat })
     else history.go(-depth())
   }
+  function flattenPage() {
+    if (!st.fourth || gate.busy()) return
+    const [base] = pageLayers(st.fourth.page)
+    const extra = depth() - 1
+    if (!base) return
+    if (extra > 0) gate.go({ flat: true }, -(extra + (nav.sheet ? 1 : 0)))
+    st.fourth = { ...st.fourth, page: base }
+  }
   function onPop(raw) {
     land(raw)
     dropSpentJump()
@@ -152,6 +158,7 @@ export function createMobileNav({ history, nav, st, now = () => Date.now(), jump
       if (then.tab === HOME_TAB && n.tab !== HOME_TAB) { history.back(); return }
       gate.take()
       if (then.close) st.fourth = null
+      if (then.flat) layers = 1
       setNav(n)
       if (then.goTab) goTab(then.goTab)
       else if (then.page) openPage(then.page)
@@ -185,7 +192,7 @@ export function createMobileNav({ history, nav, st, now = () => Date.now(), jump
     st.fourth = fourthOnNotice(st.fourth)
     return st.fourth === null
   }
-  return { go, goTab, openChat, openPage, pushLayer, closePage, layJump, onPop, check, noticeArrived, state, depth, whenSettled, useSheetCloser, busy: gate.busy }
+  return { go, goTab, openChat, openPage, pushLayer, closePage, flattenPage, layJump, onPop, check, noticeArrived, state, depth, whenSettled, useSheetCloser, busy: gate.busy }
 }
 
 // 換內頁前先問一句（例如開新夥伴第 2 步還沒送出）：needs(next) 說要不要問；要問就開一層底部浮層（sheet: 'leave'，系統返回鍵＝留下）。

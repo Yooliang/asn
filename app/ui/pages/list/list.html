@@ -12,6 +12,7 @@
 <link rel="stylesheet" href="../../parts/update-panel.css">
 <link rel="stylesheet" href="../../parts/account-card.css">
 <link rel="stylesheet" href="../../parts/ask-box.css">
+<link rel="stylesheet" href="../../parts/launch-stage.css">
 <link rel="stylesheet" href="../../themes/base/kit.css">
 <link id="narrow-phone-css" rel="stylesheet" href="../../themes/base/mobile.css" media="not all">
 <link id="narrow-phone-page-css" rel="stylesheet" href="../../themes/base/mobile-page.css" media="not all">
@@ -34,9 +35,13 @@
     </span>
   </header>
   <!-- 窄版左右滑動切換四個大分頁（#3248 S2）：只接觸控事件（滑鼠不會產生），規則在 lib/roster/narrow-swipe.mjs；拖動時 --nsw-x 是目前這頁跟著手指走的距離 -->
-  <div class="shell" :class="[{ merged: ui.mode === 'merged' }, paneOnly ? 'only-' + paneOnly : '', { 'nsw-drag': swipe.dragging }]" :style="swipeStyle" @touchstart.passive="swipeStart" @touchmove="swipeMove" @touchend="swipeEnd" @touchcancel="swipeEnd">
+  <div class="shell" :class="[{ merged: ui.mode === 'merged', 'narrow-frame': paneOnly !== '' }, paneOnly ? 'only-' + paneOnly : '', { 'nsw-drag': swipe.dragging }]" :data-line-chat="skin === 'line' && paneOnly === 'chat' && narrow.on ? '' : null" :style="swipeStyle" @touchstart.passive="swipeStart" @touchmove="swipeMove" @touchend="swipeEnd" @touchcancel="swipeEnd">
   <div class="pane list-pane">
-    <div class="me">
+    <asn-phone-tabs v-if="paneOnly !== ''" :tabs="phoneTabs" :cur="phoneCur" :indicator="phoneIndicator" :dragging="swipe.dragging" :label-of="phoneTabLabel" :icon-of="phoneTabIcon" :dot-of="phoneTabDot" @pick="pickPhoneTab"></asn-phone-tabs>
+    <asn-phone-head v-if="narrowHead === 'partners'" :avatar="meAv" :avatar-class="'st-' + me.status" :title="selfDeviceName" @avatar="pickTop('settings')"><template #sub><div class="m-conn"><span class="dot" :class="conn === 'on' ? 'st-online' : conn === 'off' ? 'st-busy' : 'st-away'"></span><span class="m-conn-tx">{{ narrowHeadSub }}</span></div></template><template #right><asn-phone-plus :open="plusOpen" :badge="termWaitCount" @toggle="plusOpen = !plusOpen" @close="plusOpen = false" @pick="pickPlus"></asn-phone-plus></template></asn-phone-head>
+    <asn-phone-head v-else-if="narrowHead === 'settings'" :avatar="meAv" :avatar-class="'st-' + me.status" title="設定" @avatar="pickTop('settings')"></asn-phone-head>
+    <asn-phone-head v-else-if="narrowHead === 'chats'" title="對話"></asn-phone-head>
+    <div class="me" v-if="paneOnly === ''">
       <div class="me-av">
         <button class="dp me-dp" type="button" :class="'st-' + me.status" :style="{ '--h': 205 }" :disabled="avBusy" aria-label="點一下換大頭貼" data-tip="點一下換大頭貼" @click="avMenu = false; avFile.click()" @contextmenu.prevent="avMenu = !avMenu"><span><img :src="meAv" alt="我的大頭貼"></span></button>
         <ul class="av-menu" v-if="avMenu" role="menu" @click.stop>
@@ -77,7 +82,7 @@
       <button class="aero-btn upd-btn" type="button" v-if="upd.phase !== 'installing'" @click.stop="installUpdate">{{ upd.phase === 'failed' ? '重試' : '更新' }}</button>
     </div>
     <!-- 四個大分頁（0.2.18，和手機同樣的字、同樣的順序）：夥伴／對話／設定／通知（#1429）。左邊直排的設備頁籤只在「夥伴」裡 -->
-    <nav class="top-tabs" role="tablist" aria-label="大分頁">
+    <nav class="top-tabs" role="tablist" aria-label="大分頁" v-if="paneOnly === ''">
       <button v-for="t in (skin === 'line' ? TOP_TABS_LINE : TOP_TABS)" :key="t.key" class="ttab" :class="['ttab-' + t.key, { on: topShown === t.key }]" type="button" role="tab" :aria-selected="topShown === t.key" :aria-label="(t.key === 'notice' && fourthLabel ? fourthLabel : t.label) + (t.key === 'notice' && noticeUnreadN ? '（' + noticeUnreadN + ' 則未讀）' : '')" :title="skin === 'line' ? t.label : null" @click="pickTop(t.key)">
         <line-icon class="ttab-ic" v-if="skin === 'line'" :name="t.key" :size="22"></line-icon>
         <span>{{ t.key === 'notice' && fourthLabel ? fourthLabel : t.label }}</span>
@@ -87,7 +92,7 @@
       </button>
     </nav>
     <div class="body" :class="{ 'nf-on': fourthViewing }">
-      <nav class="rail" role="tablist" aria-label="設備頁籤" v-if="isDevice && skin !== 'line'">
+      <nav class="rail" role="tablist" aria-label="設備頁籤" v-if="paneOnly === '' && isDevice && skin !== 'line'">
         <button v-for="d in dev.visible" :key="d.key" class="rtab dev" :class="{ on: tab === d.key, empty: d.empty, 'dev-dragging': deviceDrag === d.key, 'dev-drop-before': deviceDrop.over === d.key && !deviceDrop.after, 'dev-drop-after': deviceDrop.over === d.key && deviceDrop.after }" role="tab" :aria-selected="tab === d.key" :title="dimTab === 'device' && d.key !== selfNode ? d.label + '（可拖曳排序，或按 Alt+上／下）' : d.label" :aria-label="d.label" :data-dev="dimTab === 'device' ? d.key : null" :draggable="dimTab === 'device' && d.key !== selfNode" @click="tab = d.key" @dragstart="onDeviceDragStart(d.key, $event)" @dragover="dimTab === 'device' && onDeviceDragOver(d.key, $event)" @drop="dimTab === 'device' && onDeviceDrop(d.key, $event)" @dragend="clearDeviceDrag" @keydown="onDeviceTabKey(d.key, $event)">
           <img v-if="dimTab === 'device' && d.key === selfNode" src="../../img/logo.svg" alt="">
           <img v-else-if="dimTab === 'engine' && d.vendorKey === 'asn'" src="../../img/logo.svg" alt="">
@@ -107,10 +112,8 @@
       </nav>
       <div class="content" role="tabpanel" data-toast-anchor="list">
         <section class="nf-host" v-if="fourthViewing" :aria-label="fourthLabel" :data-kind="fourthPage && fourthPage.kind">
-          <header class="nf-head">
-            <button class="nf-back" type="button" aria-label="返回" title="返回" @click="fourthBack"><svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M15 4.5L7.5 12 15 19.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-            <asn-page-head v-if="fourthHead" :head="fourthHead"></asn-page-head>
-          </header>
+          <asn-phone-head v-if="fourthHead" chat back @back="fourthBack"><asn-page-head :head="fourthHead"></asn-page-head></asn-phone-head>
+          <asn-phone-head v-else chat back :title="fourthTitle" :sub="fourthPage && fourthPage.kind === 'guide' && !narrowSet.guideOpen ? GUIDE_ENTRY_SUB : ''" @back="fourthBack"></asn-phone-head>
           <div class="nf-body m-sheet-body" :class="fourthPage && fourthPage.kind === 'acct' ? 'm-dv' : fourthPage && fourthPage.kind === 'guide' ? 'm-guide' : 'm-set-detail'">
             <asn-guide-page v-if="fourthPage && fourthPage.kind === 'guide'" :guides="narrowSet.guides" :open="narrowSet.guideOpen" @pick="narrowSet.pickGuide"></asn-guide-page>
             <asn-acct-tabs v-if="narrowSet.seg" :tab="narrowSet.acctTab" @pick="narrowSet.setAcctTab"></asn-acct-tabs>
@@ -124,7 +127,7 @@
               <input ref="searchInput" v-model="query" placeholder="搜尋聯絡人..." aria-label="搜尋聯絡人">
               <button class="search-in" type="button" title="搜尋" aria-label="搜尋" @click="focusSearch"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15.5 15.5L21 21" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
             </span>
-            <button class="search-plus" type="button" :title="termWaitCount ? `新增（${termWaitCount} 個終端等你回答）` : '新增'" :aria-label="termWaitCount ? `新增，${termWaitCount} 個終端等你回答` : '新增'" @click.stop="openLaunchPicker"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span class="term-badge" v-if="termWaitCount" aria-hidden="true">{{ termWaitCount }}</span></button>
+            <button class="search-plus" type="button" v-if="paneOnly === ''" :title="termWaitCount ? `新增（${termWaitCount} 個終端等你回答）` : '新增'" :aria-label="termWaitCount ? `新增，${termWaitCount} 個終端等你回答` : '新增'" @click.stop="openLaunchPicker"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span class="term-badge" v-if="termWaitCount" aria-hidden="true">{{ termWaitCount }}</span></button>
           </div>
           <partner-op-strip :runner="opRunner" :runs="opRun.runs"></partner-op-strip>
           <div class="list">
@@ -176,7 +179,7 @@
         <div class="list chat-list" v-else-if="tab === 'chats'">
           <div class="search">
             <input v-model="chatQuery" placeholder="搜尋對話..." aria-label="搜尋對話">
-            <button class="search-plus" type="button" :title="termWaitCount ? `新增（${termWaitCount} 個終端等你回答）` : '新增'" :aria-label="termWaitCount ? `新增，${termWaitCount} 個終端等你回答` : '新增'" @click.stop="openLaunchPicker"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span class="term-badge" v-if="termWaitCount" aria-hidden="true">{{ termWaitCount }}</span></button>
+            <button class="search-plus" type="button" v-if="paneOnly === ''" :title="termWaitCount ? `新增（${termWaitCount} 個終端等你回答）` : '新增'" :aria-label="termWaitCount ? `新增，${termWaitCount} 個終端等你回答` : '新增'" @click.stop="openLaunchPicker"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span class="term-badge" v-if="termWaitCount" aria-hidden="true">{{ termWaitCount }}</span></button>
           </div>
           <ul>
             <li v-for="x in chatRowsPinned" :key="x.id" :class="[x.kind === 'room' ? 'room-item' : '', { 'is-pinned': isChatPinned(x.id) }]" @contextmenu.prevent="x.kind === 'friend' ? openBuddyMenu(x.friend, $event) : openRoomMenu(x.room, $event)">
@@ -540,16 +543,16 @@
     <div class="partner-dlg" role="dialog" aria-labelledby="partner-dlg-title" @click.stop>
       <h3 id="partner-dlg-title">開新夥伴</h3>
       <p class="partner-node" v-if="partnerDlg.step > 1 &amp;&amp; partnerDlg.node &amp;&amp; partnerDlg.node !== selfNode &amp;&amp; partnerDlg.deviceLabel">設備：{{ partnerDlg.deviceLabel }}</p>
-      <ol class="partner-steps" aria-label="步驟"><li :class="{ on: partnerDlg.step === 1 }">1. 設備</li><li :class="{ on: partnerDlg.step === 2 }">2. 廠牌</li><li :class="{ on: partnerDlg.step === 3 }">3. 設定</li></ol>
+      <asn-launch-stage :form-step="partnerDlg.step" :picked="!!partnerDlg.node" :progress="partnerDlg.progress" :chips="partnerChips"></asn-launch-stage>
       <!-- #351：第 1 頁選設備；不能開的反灰並寫原因。換設備時第 2、3 頁的選項跟著重算 -->
-      <div v-show="partnerDlg.step === 1">
+      <div v-show="!partnerDlg.progress &amp;&amp; partnerDlg.step === 1" class="partner-step">
       <div class="partner-devices" role="radiogroup" aria-label="設備" @keydown="partnerDevKey">
         <button v-for="d in launchDeviceRows" :key="d.key" type="button" class="pdevice" role="radio" :data-node="d.key" :aria-checked="partnerDlg.node === d.key" :tabindex="partnerDlg.node === d.key || !partnerDlg.node ? 0 : -1" :class="{ on: partnerDlg.node === d.key, off: launchDisableReason(d.key) }" :disabled="!!launchDisableReason(d.key)" :title="launchDisableReason(d.key) || d.label" @click="pickPartnerDevice(d.key)">
           <span class="pdevice-lb">{{ d.label }}</span><small class="launch-why" v-if="launchDisableReason(d.key)">{{ launchDisableReason(d.key) }}</small>
         </button>
       </div>
       </div>
-      <div v-show="partnerDlg.step === 2">
+      <div v-show="!partnerDlg.progress &amp;&amp; partnerDlg.step === 2" class="partner-step">
       <div class="partner-models" role="radiogroup" aria-label="模型">
         <!-- 只選廠牌（#2354）：卡片只寫名稱，右邊同一行放短標示（尚未安裝、尚未登入＝反灰不能選；無終端畫面）；開法由系統自動決定 -->
         <button v-for="m in dlgVendors" :key="m.id" type="button" class="pmodel" :class="{ on: partnerDlg.vendor ? partnerDlg.vendor === m.id : partnerDlg.profile === m.profileId, off: m.disabled }" :disabled="m.disabled" @click="pickPartnerModel(m)">
@@ -579,7 +582,7 @@
       <p class="partner-hint" v-if="dlgPiPick &amp;&amp; dlgRemote">{{ PI_REMOTE_VERSION_NOTE }}</p>
       <p class="partner-hint" v-else-if="!dlgAuto.ok &amp;&amp; dlgAuto.why">{{ dlgAuto.why }}</p>
       </div>
-      <div v-show="partnerDlg.step === 3">
+      <div v-show="!partnerDlg.progress &amp;&amp; partnerDlg.step === 3" class="partner-step">
       <label>名字<input class="set-input" v-model="partnerDlg.name" :maxlength="PARTNER_NAME_MAX" aria-label="夥伴名字"></label>
       <label>工作資料夾
         <span class="partner-cwd-row">
@@ -601,11 +604,14 @@
       <label>第一句話（選填）<textarea class="set-area" rows="2" v-model="partnerDlg.firstMessage" maxlength="4000" aria-label="第一句話"></textarea></label>
       </div>
       <p class="partner-err" v-if="partnerDlg.error" role="alert">{{ partnerDlg.error }}</p>
-      <div class="partner-actions">
+      <div class="partner-actions" v-if="partnerDlg.progress">
+        <button v-for="a in partnerActions" :key="a" class="aero-btn" type="button" :class="{ primary: a === 'chat' || a === 'retry' || a === 'roster' }" @click="partnerAct(a)">{{ LAUNCH_ACTION_TEXT[a] }}</button>
+      </div>
+      <div class="partner-actions" v-else>
         <button class="aero-btn" type="button" v-if="partnerDlg.step === 1" @click="closePartnerDlg">取消</button>
         <button class="aero-btn" type="button" v-else @click="partnerDlg.step -= 1">〈 上一步</button>
         <button class="aero-btn primary" type="button" v-if="partnerDlg.step < 3" :disabled="!partnerCanNext" @click="partnerNext">下一步 〉</button>
-        <button class="aero-btn primary" type="button" v-else :disabled="partnerDlg.busy || !partnerCanRun" @click="submitPartnerDlg">{{ partnerDlg.busy ? '啟動中…' : '開始' }}</button>
+        <button class="aero-btn primary" type="button" v-else :disabled="partnerDlg.busy || !partnerCanRun" @click="submitPartnerDlg">{{ partnerDlg.busy ? '送出中…' : '開始' }}</button>
       </div>
     </div>
   </div>
@@ -706,6 +712,7 @@
   </div>
 
 <group-sheet :flow="groupFlow"></group-sheet>
+<asn-cloud-claim v-if="cloudClaim" :flow="cloudClaim" layout="split"></asn-cloud-claim>
 <asn-toast></asn-toast>
 </div>
 <script src="../../vendor/vue.global.prod.js"></script>

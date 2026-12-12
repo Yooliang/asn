@@ -344,6 +344,21 @@ fn 對話資料夾的例外_兩個家目錄各自的對話資料夾() {
     assert!(c(&h1.join(".gemini").join("oauth_creds.json")) && c(&h2.join(".gemini").join("oauth_creds.json")));
 }
 
+#[cfg(windows)]
+#[test]
+fn 相對路徑第一層叫_unc_讀取照實際位置判斷() {
+    let d = tempfile::tempdir().unwrap();
+    let home = d.path().join("home");
+    let work = home.join("work");
+    std::fs::create_dir_all(&work).unwrap();
+    std::fs::create_dir_all(home.join(".ssh")).unwrap();
+    let roots = SensitiveRoots::build(&[home.clone()], &[]);
+    for tool in [ReadTool::Single, ReadTool::Recursive] {
+        assert!(is_sensitive_read("unc/../../.ssh/*", &ReadCtx { roots: &roots, base: &work, tool }));
+        assert!(is_sensitive_read("UNC/../../.ssh/id", &ReadCtx { roots: &roots, base: &work, tool }));
+    }
+}
+
 #[test]
 fn 路徑形式變體_純字串正規化() {
     assert_eq!(win_clean(r"C:\u\.ssh.\id"), "C:/u/.ssh/id");
@@ -354,6 +369,13 @@ fn 路徑形式變體_純字串正規化() {
     assert_eq!(win_clean(r"C:\u\...\x"), "C:/u/x");
     assert_eq!(win_clean(r"\\?\C:\u\x"), "C:/u/x");
     assert_eq!(win_clean(r"\\localhost\C$\u\x"), "C:/u/x");
+    assert_eq!(win_clean(r"\\?\UNC\srv\share\x"), "//srv/share/x");
+    assert_eq!(win_clean(r"\\?\unc\SRV\Share\x"), "//SRV/Share/x");
+    assert_eq!(win_clean("UNC/x"), "UNC/x");
+    assert_eq!(win_clean("unc/a/b"), "unc/a/b");
+    assert_eq!(win_clean("./UNC/x"), "./UNC/x");
+    assert_eq!(win_clean("unc/../../.ssh/*"), "unc/../../.ssh/*");
+    assert_eq!(win_clean(r"\\.\UNC\srv\share\x"), "//srv/share/x");
     assert_eq!(win_clean("rel/.ssh./a"), "rel/.ssh/a");
     assert_eq!(win_clean("/etc/ssh/x"), "/etc/ssh/x");
 }

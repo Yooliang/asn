@@ -205,7 +205,7 @@ export function useAccountSwitch({
       const email = a.account
       void acctRowTracker.press({
         key: switchRowKey(vendor, email, b.node), label: b.label,
-        run: async note => { const v = await runAcctSwitch(acctTransport, b.node, email, { onUpdate: u => note(u.note ?? '') }); return v.phase === 'done' ? { ok: true } : { ok: false, fail: v.fail } },
+        run: async note => { const v = await runAcctSwitch(acctTransport, b.node, email, { onUpdate: u => note(u.note ?? '', u.cancel ?? null) }); return v.phase === 'done' ? { ok: true } : { ok: false, fail: v.fail } },
         reload: async () => { await loadRoster(); await loadAcct(b.node, true) },
         synced: () => acctRowCurrent(vendor, email, b.node),
       })
@@ -240,6 +240,13 @@ export function useAccountSwitch({
     const acctAuth = { api: accountAuth, authorize: p => openRelogin(p.node, p.account, p.route) }
     watch(() => nav.sheet, s => { if (s !== 'relogin') void reloginDrawer.dismiss() })
     watch(() => reloginDrawer.state.active, on => { if (!on && nav.sheet === 'relogin') history.back() })
+    const openClaim = b => {
+      if (nav.sheet) return
+      claimFlow.show(b)
+      go({ tab: nav.tab, sheet: 'claim' })
+    }
+    watch(() => nav.sheet, s => { if (s !== 'claim' && claimFlow.state.open) claimFlow.hide() })
+    watch(() => claimFlow.state.open, on => { if (!on && nav.sheet === 'claim') history.back() })
     const setupNo = () => { if (setupSt.stage === 'confirm') setupReset() }
     const setupPoll = async () => {
       const node = setupSt.node
@@ -417,7 +424,7 @@ export function useAccountSwitch({
     const acctBackToPick = () => { acctSw.phase = 'pick' }
     const bindLate = v => { ({ pqDeviceName = pqDeviceName } = v) }
     return {
-      acctRoster, acctKeys, acctSw, acctMy, acctAllDevs, acctDevs, joined, removedBlock, acctRowLine, deviceListLayout, claimFlow,
+      acctRoster, acctKeys, acctSw, acctMy, acctAllDevs, acctDevs, joined, removedBlock, acctRowLine, deviceListLayout, claimFlow, openClaim,
       peerBlockedLayout, deviceDetailLayout, acctRowFp, acctRowBlocked, curKnown, acctTitle, acctHead,
       acctCur, acctCanRemove, acctCanShowBack, acctRep, openAcct,
       openAcctInfo, setAcctTab, acctCanSwitchTo, acctDevRows, acctCloudSlot, acctLoginLostOf,

@@ -15,6 +15,7 @@ import crypto from 'node:crypto'
 const DIR = new URL('../migrations/', import.meta.url)
 const MIG = '20261024170000_ai_silent_wake.sql'
 const read = f => fs.readFileSync(new URL(f, DIR), 'utf8').replace(/\r\n/g, '\n').replace(/create extension if not exists \w+[^;]*;/g, '')
+const NO_LIMITS = '20261213010000_room_no_post_limits.sql'
 const files = fs.readdirSync(DIR).filter(f => f.endsWith('.sql')).sort()
 
 test('靜態：在交易內、不刪資料、新函式只授權 service_role、時間戳夠新、只在尚未有值時寫入', () => {
@@ -39,7 +40,7 @@ const T2 = 'bbbbbbbb-0000-0000-0000-000000000002'
 const P1 = 'phn7a1', W1 = 'wrk9b2', Q2 = 'qqq3c4'
 const A = `${W1}~財務`, B = `${W1}~管理`, C = `${W1}~監看`
 
-async function boot({ mutate } = {}) {
+async function boot({ mutate, before } = {}) {
   const db = track(new PGlite())
   await db.exec(`create role service_role; create role anon; create role authenticated; create schema auth;
     create table auth.users(id uuid primary key, email text, created_at timestamptz default now());
@@ -50,7 +51,7 @@ async function boot({ mutate } = {}) {
     create schema cron; create table cron.job(jobid serial, jobname text, schedule text, command text);
     create function cron.schedule(n text, s text, c text) returns bigint language sql as $$ insert into cron.job(jobname,schedule,command) values (n,s,c) returning jobid::bigint $$;
     create function cron.unschedule(n text) returns boolean language sql as $$ delete from cron.job where jobname=n returning true $$;`)
-  for (const f of files) {
+  for (const f of files.filter(f => !before || f < before)) {
     let sql = read(f)
     if (mutate && mutate[f]) sql = mutate[f](sql)
     await db.exec(sql)
@@ -130,7 +131,7 @@ test('實跑：上限讀主持人帳號的設定（0 照給）；非成員與缺
 })
 
 test('實跑：發言時的上限檢查也把靠判斷叫醒的輪算進去——5 輪無 @ 叫醒後，AI 再 @ 別的 AI 就被擋', { skip }, async () => {
-  const db = await boot()
+  const db = await boot({ before: NO_LIMITS })
   const room = await room3(db)
   await human(db, room, '開始')
   for (let i = 0; i < 5; i++) {

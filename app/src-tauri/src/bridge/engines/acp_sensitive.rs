@@ -34,7 +34,8 @@ use self::build::{expand, expand_one, nstr, percent_decode, push_forms, real_pat
 #[allow(unused_imports)]
 use self::extract::{MAX_JSON_DEPTH, PATH_KEY_WORDS, key_is_path, looks_like_path, push_unique, walk};
 #[allow(unused_imports)]
-pub use self::extract::{extract_read_paths, param_keys};
+pub use self::extract::{extract_read_paths, extract_write_paths, param_keys, path_like_key, path_unresolvable};
+pub use self::build::write_forms;
 #[allow(unused_imports)]
 use self::model::{APPDATA_ROOTS, Canon, ENV_ROOTS, HOST_KEY_DIR, LOCALAPPDATA_ROOTS, MAX_PATH_LEN, OTHER_HOME_PARENTS, SHARED_HOME_NAMES, SKIP_KEYS, SYSTEM_FILES, std_canon};
 #[allow(unused_imports)]

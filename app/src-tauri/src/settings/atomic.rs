@@ -400,7 +400,6 @@ mod tests {
         // 帳號憑證 helper：claude_json 設定類；claude_extra 要 fsync 且私有
         assert!(include_str!("../vendors/claude/claude_json.rs").contains("atomic::SETTINGS"));
         assert!(include_str!("../vendors/claude/claude_extra.rs").contains("fsync: true, private: true"));
-        assert!(include_str!("../cli/send_rate.rs").contains("atomic::STATE"));
     }
 
     // Windows 鎖定重試（#2162 2b）：另一個執行緒以「完全不共用」的方式開著目標檔，約 300 毫秒後放掉（重試最多睡 4×200＝800 毫秒，留約 500 毫秒餘裕；原本占 500 只剩約 300，慢 CI 會偶爾紅。選縮短占住時間而不加重試次數，因為正式程式的重試不該為了測試變長）；

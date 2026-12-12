@@ -1,6 +1,6 @@
 import { AsnButton, AsnNote, AsnStatus } from '../lib/core/ui-kit.mjs'
 import { AsnDialog } from '../lib/core/dialog.mjs'
-import { CLAIM_TEXT } from '../lib/account/cloud-claim.mjs'
+import { CLAIM_TEXT, claimTargetOf, typedOf } from '../lib/account/cloud-claim.mjs'
 import { CHANNEL_TEXT } from '../lib/account/cloud-channels.mjs'
 import { useStack } from './layout.mjs'
 
@@ -18,7 +18,7 @@ const AsnCloudClaimBody = {
     watch(() => st.value.focus, i => focusBox(i))
     onMounted(() => focusBox(st.value.focus))
     const setRef = i => el => { if (el) boxes.value[i] = el }
-    const onInput = (i, e) => { const v = e.target.value; e.target.value = st.value.boxes[i] || ''; props.flow.input(i, v); nextTick(() => { e.target.value = st.value.boxes[i] || '' }) }
+    const onInput = (i, e) => { const old = st.value.boxes[i] || '', v = typedOf(old, e.target.value); e.target.value = old; props.flow.input(i, v); nextTick(() => { e.target.value = st.value.boxes[i] || '' }) }
     const onPaste = (i, e) => { e.preventDefault(); props.flow.input(i, e.clipboardData?.getData('text') ?? '') }
     const onKey = (i, e) => {
       if (e.key === 'Backspace' || e.key === 'Delete') { e.preventDefault(); props.flow.back(i) }
@@ -27,10 +27,24 @@ const AsnCloudClaimBody = {
       else if (e.key === 'Enter') { e.preventDefault(); props.flow.pair() }
     }
     const locked = computed(() => st.value.stage === 'joining' || st.value.stage === 'done' || !st.value.bind)
-    return { st, setRef, onInput, onPaste, onKey, locked, T: CLAIM_TEXT }
+    const confirming = computed(() => !!st.value.req && (st.value.stage === 'confirm' || st.value.stage === 'joining'))
+    const when = computed(() => { const m = props.flow.ageMin(); return m === null ? '' : CLAIM_TEXT.ago(m) })
+    const target = computed(() => claimTargetOf(st.value.bind))
+    return { st, setRef, onInput, onPaste, onKey, locked, confirming, when, target, T: CLAIM_TEXT }
   },
   template: `<div class="cc-body">
-    <template v-if="st.stage !== 'done'">
+    <template v-if="confirming">
+      <p class="cc-lead">{{ T.confirmLead }}</p>
+      <dl class="cc-req">
+        <div class="cc-req-row"><dt>{{ T.rowName }}</dt><dd class="cc-req-name">{{ st.req.label || T.noName }}</dd></div>
+        <div class="cc-req-row"><dt>{{ T.rowTarget }}</dt><dd>{{ target }}</dd></div>
+        <div class="cc-req-row" v-if="when"><dt>{{ T.rowTime }}</dt><dd>{{ when }}</dd></div>
+      </dl>
+      <asn-note>{{ T.nameNote }}</asn-note>
+      <asn-status v-if="st.stage === 'joining'" kind="busy" :text="T.joining"></asn-status>
+      <asn-note>{{ T.only }}</asn-note>
+    </template>
+    <template v-else-if="st.stage !== 'done'">
       <p class="cc-lead" v-if="st.bind">{{ T.lead(st.bind.account) }}</p>
       <div class="cc-boxes" role="group" :aria-label="T.boxes">
         <template v-for="(c, i) in st.boxes" :key="i">
@@ -46,7 +60,8 @@ const AsnCloudClaimBody = {
     <asn-status v-else kind="ok" :text="st.done"></asn-status>
     <div class="cc-btns">
       <asn-button v-if="st.stage !== 'done'" :disabled="st.stage === 'joining'" @click="flow.hide()">{{ T.cancel }}</asn-button>
-      <asn-button v-else level="primary" @click="flow.hide()">{{ T.close }}</asn-button>
+      <asn-button v-if="confirming" level="primary" class="cc-join" :disabled="st.stage === 'joining'" @click="flow.join()">{{ T.join }}</asn-button>
+      <asn-button v-if="st.stage === 'done'" level="primary" @click="flow.hide()">{{ T.close }}</asn-button>
     </div>
   </div>`,
 }

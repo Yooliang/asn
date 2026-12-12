@@ -91,6 +91,12 @@ impl Core {
     }
 
     #[cfg(test)]
+    pub fn test_tell_window_pid(&mut self, pid: u32, text: &str) {
+        self.window_tells.push((pid, text.to_string()));
+        self.flush_window_tells();
+    }
+
+    #[cfg(test)]
     pub fn test_register_forward(&mut self, id: &str, to: &str, text: &str) -> String {
         self.register_forward(id, to, text)
     }

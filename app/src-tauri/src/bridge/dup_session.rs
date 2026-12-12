@@ -21,13 +21,6 @@ pub struct DupWin {
     pub started_ms: u64,
     /// ASN 開的（自帶終端或舊式承載殼）
     pub by_asn: bool,
-    /// 啟動參數有 --remote-control
-    pub remote: bool,
-}
-
-/// 啟動參數有沒有遠端控制
-pub fn has_remote_control(args: &[String]) -> bool {
-    args.iter().any(|a| a == "--remote-control" || a.starts_with("--remote-control="))
 }
 
 /// 「約 2 小時前」這類相對時間（不用時區，手機與電腦看都一樣）
@@ -48,9 +41,9 @@ fn same_conversation(wins: &[DupWin]) -> bool {
     wins.first().is_some_and(|f| !f.session_id.is_empty() && wins.iter().all(|w| w.session_id == f.session_id))
 }
 
-/// 建議留下哪一個：只有一個是 ASN 開、有遠端控制的才建議（1 起算）
+/// 建議留下哪一個：只有一個是 ASN 開的才建議（1 起算）
 fn keep_hint(wins: &[DupWin]) -> Option<usize> {
-    let good: Vec<usize> = wins.iter().enumerate().filter(|(_, w)| w.by_asn && w.remote).map(|(i, _)| i + 1).collect();
+    let good: Vec<usize> = wins.iter().enumerate().filter(|(_, w)| w.by_asn).map(|(i, _)| i + 1).collect();
     (good.len() == 1).then(|| good[0])
 }
 
@@ -77,15 +70,14 @@ pub fn notice_text(shown: &DisplayName, wins: &[DupWin], now_ms: u64, with_butto
     });
     for (i, w) in wins.iter().enumerate() {
         out.push_str(&format!(
-            "{}. {}，{}，{}\n",
+            "{}. {}，{}\n",
             i + 1,
             ago_text(w.started_ms, now_ms),
-            if w.by_asn { "ASN 開的" } else { "自己開的" },
-            if w.remote { "有遠端控制" } else { "沒有遠端控制" }
+            if w.by_asn { "ASN 開的" } else { "自己開的" }
         ));
     }
     if let Some(k) = keep_hint(wins) {
-        out.push_str(&format!("建議留下第 {k} 個（ASN 開的、有遠端控制）。\n"));
+        out.push_str(&format!("建議留下第 {k} 個（ASN 開的）。\n"));
     }
     if same {
         out.push_str("以後請不要用 /resume 把夥伴的對話接到另一個視窗。\n");
@@ -135,17 +127,8 @@ mod tests {
 
     const NOW: u64 = 1_800_000_000_000;
 
-    fn w(pid: u32, sid: &str, ago_min: u64, by_asn: bool, remote: bool) -> DupWin {
-        DupWin { pid, session_id: sid.into(), started_ms: NOW - ago_min * 60_000, by_asn, remote }
-    }
-
-    #[test]
-    fn 遠端控制_只認旗標本身() {
-        let s = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
-        assert!(has_remote_control(&s(&["claude", "-n", "甲", "--remote-control", "甲"])));
-        assert!(has_remote_control(&s(&["claude", "--remote-control=甲"])));
-        assert!(!has_remote_control(&s(&["claude", "-n", "--remote-control-x"])));
-        assert!(!has_remote_control(&s(&["claude", "-n", "甲"])));
+    fn w(pid: u32, sid: &str, ago_min: u64, by_asn: bool) -> DupWin {
+        DupWin { pid, session_id: sid.into(), started_ms: NOW - ago_min * 60_000, by_asn }
     }
 
     #[test]
@@ -159,12 +142,13 @@ mod tests {
 
     #[test]
     fn 同一段對話_講清楚兩個視窗_建議留_asn_開的_附按鈕記號() {
-        let wins = [w(1234, "s1", 180, true, true), w(5678, "s1", 10, false, false)];
+        let wins = [w(1234, "s1", 180, true), w(5678, "s1", 10, false)];
         let t = notice_text(&DisplayName::new("甲"), &wins, NOW, true);
         assert!(t.starts_with("「甲」同一段對話開了兩個視窗，這封信沒送出。"), "{t}");
-        assert!(t.contains("1. 約 3 小時前開的，ASN 開的，有遠端控制"), "{t}");
-        assert!(t.contains("2. 約 10 分鐘前開的，自己開的，沒有遠端控制"), "{t}");
-        assert!(t.contains("建議留下第 1 個"), "{t}");
+        assert!(t.lines().any(|l| l == "1. 約 3 小時前開的，ASN 開的"), "{t}");
+        assert!(t.lines().any(|l| l == "2. 約 10 分鐘前開的，自己開的"), "{t}");
+        assert!(t.contains("建議留下第 1 個（ASN 開的）"), "{t}");
+        assert!(!t.contains("遠端控制"), "#2426：ASN 預設不再帶遠端控制，說明不再用它分辨：{t}");
         assert!(t.contains("/resume"), "{t}");
         assert_eq!(t.lines().last().unwrap(), "〔重複視窗 1=1234 2=5678〕");
         assert!(!t.contains("收發室") && !t.contains("session"), "不說內部名詞：{t}");
@@ -172,7 +156,7 @@ mod tests {
 
     #[test]
     fn 不同對話同名_換說法_不提_resume() {
-        let wins = [w(1, "s1", 5, false, false), w(2, "s2", 5, false, false)];
+        let wins = [w(1, "s1", 5, false), w(2, "s2", 5, false)];
         let t = notice_text(&DisplayName::new("甲"), &wins, NOW,true);
         assert!(t.starts_with("這台電腦有兩個視窗都叫「甲」"), "{t}");
         assert!(!t.contains("/resume") && !t.contains("建議留下"), "{t}");
@@ -180,14 +164,14 @@ mod tests {
 
     #[test]
     fn ai_寄件人_沒有按鈕記號_改請主人處理() {
-        let wins = [w(1, "s1", 5, true, true), w(2, "s1", 5, false, false)];
+        let wins = [w(1, "s1", 5, true), w(2, "s1", 5, false)];
         let t = notice_text(&DisplayName::new("甲"), &wins, NOW,false);
         assert!(!t.contains(MARK_PREFIX) && t.contains("請這台電腦的主人"), "{t}");
     }
 
     #[test]
     fn 兩個都是_asn_開的_不亂建議() {
-        let wins = [w(1, "s1", 5, true, true), w(2, "s1", 5, true, true), w(3, "s1", 1, false, false)];
+        let wins = [w(1, "s1", 5, true), w(2, "s1", 5, true), w(3, "s1", 1, false)];
         let t = notice_text(&DisplayName::new("甲"), &wins, NOW,true);
         assert!(t.contains("開了3個視窗") && !t.contains("建議留下"), "{t}");
     }

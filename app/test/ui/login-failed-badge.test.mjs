@@ -49,7 +49,7 @@ test('只有 Claude 帳號會標登入失效（其他廠牌帶了也不理）', 
 test('手機頁接線（#1592→#2111 ⑦）：設備頁的帳號改成一行＋狀態標籤，不再有獨立的紅色標籤與「使用中」交替格', () => {
   const html = read('ui', 'pages/m/m.html')
   assert.equal((html.match(/m-dv-failed/g) ?? []).length, 0, '設備頁沒有獨立的紅色「登入失效」標籤')
-  assert.match(read('ui', 'themes/base/mobile.css'), /\.m-dv-failed\{[^}]*background:#b3261e[^}]*color:#fff/)
+  assert.doesNotMatch(read('ui', 'themes/base/mobile.css'), /\.m-dv-failed\b/, '沒人用的紅色標籤樣式已刪')
   assert.match(read('ui', 'pages/m/m.js'), /CURRENT_LABEL, CURRENT_FAILED_ARIA/)
 })
 
