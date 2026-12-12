@@ -1,4 +1,5 @@
 import { cloudErrorText } from './cloud-invite.mjs'
+import { createCloudChannels } from './cloud-channels.mjs'
 
 export const CODE_LEN = 8
 const CODE_CHAR = /[A-HJ-NP-Z2-9]/
@@ -106,5 +107,5 @@ export function createCloudClaim({ api, reactive = globalThis.Vue?.reactive ?? (
     s.boxes = r.boxes; s.focus = r.focus; s.stage = 'code'; if (s.bind) s.msg = ''
   }
 
-  return { state: s, show, hide, input, back, pair }
+  return { state: s, show, hide, input, back, pair, partners: createCloudChannels({ api, reactive }) }
 }

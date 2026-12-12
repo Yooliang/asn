@@ -303,7 +303,7 @@ export const DEVICE_BUTTON_TEXT = { group: '用在哪幾台' }
 
 /** 帳號卡設備列：按鈕上的字（電腦、手機同一份，#2111）。readTip＝負責回報額度那台旁「N 天前」標籤被停住／長按時顯示的字（#2698，取代原本的「額度回報」標籤） */
 export const CLOUD_PAIR_VENDORS = Object.freeze(['claude', 'codex', 'grok'])
-export const CLOUD_SLOT_TEXT = Object.freeze({ title: '雲端', empty: '尚未配對', pair: '配對', online: '已連線', offline: '已配對，目前離線' })
+export const CLOUD_SLOT_TEXT = Object.freeze({ title: '雲端', empty: '尚未配對', pair: '配對', partners: '加入夥伴', online: '已連線', offline: '已配對，目前離線' })
 
 export function accountCloudSlot(devices, vendor, email, usedOn) {
   const mail = String(email ?? '').trim().toLowerCase()

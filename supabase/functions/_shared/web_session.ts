@@ -37,7 +37,7 @@ export const WEB_ALLOWED_ACTIONS: ReadonlySet<string> = new Set([
 /** 網頁節點明確不能做的動作（其餘沒列的也一律拒絕；這份清單的用途是讓守門測試逼人對每個新動作表態） */
 export const WEB_DENIED_ACTIONS: ReadonlySet<string> = new Set([
   // 發節點、發金鑰、換金鑰、邀請、裝置授權
-  "register", "reissue", "invite", "node_create", "node_claim", "node_rotate_key", "cloud_node_create", "cloud_node_list", "cloud_node_revoke", "cloud_node_rename",
+  "register", "reissue", "invite", "node_create", "node_claim", "node_rotate_key", "cloud_node_create", "cloud_node_list", "cloud_node_revoke", "cloud_node_rename", "cloud_channel_list", "cloud_channel_invite", "cloud_channels_report",
   "node_setup_request", "node_setup_status", "node_setup_code_fetch", "node_device_key", "node_update_request", "node_update_status",
   "device_code_start", "device_code_poll", "device_code_approve", "device_code_peek", "device_key_publish", "device_key_alert", "device_rename", "leave",
   // 設備取代（#1860 H）：資料庫的 asn_user_owns_node 不排除網頁節點，網頁不能做取代靠這份清單擋

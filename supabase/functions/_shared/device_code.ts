@@ -82,7 +82,8 @@ const ERR_STATUS: Record<string, number> = {
 };
 
 const userHash = (deps: DeviceCodeDeps, code: string) => deps.sha256Hex("dc-user:" + code);
-const deviceHash = (deps: DeviceCodeDeps, code: string) => deps.sha256Hex("dc-device:" + code);
+export const deviceCodeHash = (sha256Hex: (s: string) => Promise<string>, code: string) => sha256Hex("dc-device:" + code);
+const deviceHash = (deps: DeviceCodeDeps, code: string) => deviceCodeHash(deps.sha256Hex, code);
 const internal = (): DeviceCodeReply => ({ status: 500, body: { error: "internal" } });
 const asObj = (b: unknown): Record<string, unknown> => (b && typeof b === "object" && !Array.isArray(b) ? (b as Record<string, unknown>) : {});
 
@@ -107,7 +108,7 @@ export function parseBind(v: unknown): CloudBind | null | "bad" {
 const bindOf = (d: Record<string, unknown>): CloudBind | null =>
   typeof d.bind_vendor === "string" && typeof d.bind_account === "string" ? { vendor: d.bind_vendor as CloudBind["vendor"], email: d.bind_account } : null;
 
-async function signedInUser(deps: DeviceCodeDeps, authHeader: string | null): Promise<{ user: AuthUser } | { reply: DeviceCodeReply }> {
+export async function signedInUser(deps: Pick<DeviceCodeDeps, "verifyJwt">, authHeader: string | null): Promise<{ user: AuthUser } | { reply: DeviceCodeReply }> {
   const token = bearerToken(authHeader);
   if (!token) return { reply: { status: 401, body: { error: "unauthorized" } } };
   let user: AuthUser | null = null;
