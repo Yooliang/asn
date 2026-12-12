@@ -114,7 +114,7 @@ fn 硬連結_每個根各有自己的比對上限_先淺後深_一個根塞滿�
         std::fs::write(&secret, "k").unwrap();
         let link = h.work.join("copy");
         std::fs::hard_link(&secret, &link).unwrap();
-        let deep = h.home.join(".claude").join("a").join("b");
+        let deep = h.home.join(".aws").join("a").join("b");
         std::fs::create_dir_all(&deep).unwrap();
         for i in 0..40 {
             std::fs::write(deep.join(format!("f{i}")), "x").unwrap();
