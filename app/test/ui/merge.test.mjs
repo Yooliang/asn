@@ -6,7 +6,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { splitTabs } from '../../ui/lib/settings/panels.mjs'
-import { DEFAULT_LOOK, DEFAULT_SIZE, MIN_SIZE, chatShown, closeTab,foldArrow, hasSideCol, isCollapsed, msgLayout, normalizeBubble, normalizeDpMode, normalizeLook, normalizeMode, normalizeSize, normalizeToolbar, openTab, paneClasses, SINGLE_PANE_BELOW, SIDE_FOLD_BELOW, SIDE_FOLD_LOCK_TIP, SIDE_OPEN_W, SIDE_FOLDED_W, LIST_PANE_W, autoFoldSide, sideAutoFolded, singlePane, sideOf, switchMode, tabVisible, toggleCollapsed } from '../../ui/lib/roster/merge.mjs'
+import { capsAndroid } from '../../ui/shells/caps-android.mjs'; import { capsDesktop } from '../../ui/shells/caps-desktop.mjs'; import { capsWeb } from '../../ui/shells/caps-web.mjs'
+import { DEFAULT_LOOK, DEFAULT_SIZE, MIN_SIZE, chatShown, modeFor, closeTab,foldArrow, hasSideCol, isCollapsed, msgLayout, normalizeBubble, normalizeDpMode, normalizeLook, normalizeMode, normalizeSize, normalizeToolbar, openTab, paneClasses, SINGLE_PANE_BELOW, SIDE_FOLD_BELOW, SIDE_FOLD_LOCK_TIP, SIDE_OPEN_W, SIDE_FOLDED_W, LIST_PANE_W, autoFoldSide, sideAutoFolded, singlePane, sideOf, switchMode, tabVisible, toggleCollapsed } from '../../ui/lib/roster/merge.mjs'
 import { styleCss } from '../helpers/ui-css.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 const UI = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..', 'ui')
@@ -32,6 +33,22 @@ test('分頁：關目前分頁切到右邊、沒有右邊切左邊、全關光�
   assert.deepEqual(closeTab(st, 'a'), { tabs: ['b', 'c'], active: 'b' })
   assert.deepEqual(closeTab({ tabs: ['a'], active: 'a' }, 'a'), { tabs: [], active: '' })
   assert.deepEqual(closeTab(st, 'zzz'), st)
+})
+
+test('#3186 視窗模式看能力不看存檔：沒有視窗能力時存檔寫分離也是整合，電腦照讀存檔', () => {
+  for (const caps of [capsAndroid, capsWeb, undefined]) for (const saved of ['split', 'merged', undefined]) assert.equal(modeFor(saved, caps), 'merged')
+  assert.equal(modeFor('split', capsDesktop), 'split')
+  assert.equal(modeFor('merged', capsDesktop), 'merged')
+  assert.equal(modeFor(undefined, capsDesktop), 'split')
+  assert.match(jsSource('ui/pages/list/core-roster.mjs'), /export const modeHere = v => modeFor\(v, caps\)/)
+})
+
+test('#3186 回到對話欄補標已讀：人沒在看這扇窗就不標；群組讀完要重畫', () => {
+  const js = jsSource('ui/pages/list/core-roster.mjs')
+  const part = js.slice(js.indexOf('const readUncovered'), js.indexOf('export const friends'))
+  assert.match(part, /uncoveredUnwatched = !document\.hasFocus\(\)\s+if \(uncoveredUnwatched\) return/)
+  assert.match(part, /hub\.read\(roomIdOf\(id\)\)\.then\(\(\) => \{ pushLog\(id\); sync\(\) \}\)/)
+  assert.match(part, /addEventListener\('focus', \(\) => \{ if \(uncoveredUnwatched\) readUncovered\(\) \}\)/)
 })
 
 test('整合視窗下對話看不看得到：要是目前分頁，而且主視窗開著沒最小化', () => {

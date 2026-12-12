@@ -58,7 +58,8 @@ test('needs 裡出現的每個能力名稱都在表裡；類別層每一類都�
   }
   assert.deepEqual(Object.keys(CAT_NEEDS), catKeys.map(k => `cat.${k}`), '類別層要跟 SETTING_CATS 同一組、同順序')
   assert.deepEqual(settingNeeds('cat.window'), ['tray', 'desktopWindow'])
-  for (const t of ['mode', 'dpMode', 'toolbar', 'bubble', 'tabDim', 'groupDim']) assert.deepEqual(settingNeeds(t), [], `${t} 是設計選擇，不放進能力表`)
+  for (const t of ['dpMode', 'toolbar', 'bubble', 'tabDim', 'groupDim']) assert.deepEqual(settingNeeds(t), [], `${t} 是設計選擇，不放進能力表`)
+  assert.deepEqual(settingNeeds('mode'), ['desktopWindow'])
   assert.deepEqual(settingNeeds('不存在的指令'), [])
 })
 
