@@ -3,7 +3,7 @@
 //!   read 讀檔搜尋思考、write 寫刪搬、execute 執行指令、network 上網（預設都是 allow）；other 分不出類別（預設 deny）。
 //!   寫入以白名單資料夾（預設只有工作者自己的工作資料夾）為界；讀取不限資料夾，只擋敏感位置（登入資料、金鑰、各工具的設定，見 acp_sensitive.rs）。
 //!   執行指令沒有路徑可查，敏感位置清單不是邊界：邊界只靠 agents.json 的明寫設定（要完全封閉就把 execute 與 network 都設 deny）。
-use super::acp_sensitive::{extract_read_paths, param_keys, read_verdict, ReadCtx, ReadTool, ReadVerdict, SensitiveRoots, SENSITIVE_HOME_DIRS};
+use super::acp_sensitive::{extract_read_paths, extract_write_paths, param_keys, path_like_key, read_verdict, ReadCtx, ReadTool, ReadVerdict, SensitiveRoots, SENSITIVE_HOME_DIRS};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::path::{Component, Path, PathBuf};
@@ -197,17 +197,83 @@ pub fn normalize_permissions(raw: Option<&Value>, cwd: &Path) -> (Permissions, V
     (Permissions { rules, allow_dirs: dirs, write_dirs, sensitive: None }, warnings)
 }
 
-fn norm(p: &Path) -> String {
+fn norm_as(p: &Path, fold_case: bool) -> String {
     let s = p.to_string_lossy().replace('\\', "/");
-    if cfg!(windows) { s.to_lowercase() } else { s }
+    if fold_case { s.to_lowercase() } else { s }
+}
+
+fn norm(p: &Path) -> String {
+    norm_as(p, cfg!(windows))
+}
+
+fn within(abs: &str, dir: &str) -> bool {
+    let dir = dir.trim_end_matches('/');
+    abs == dir || abs.starts_with(&format!("{dir}/"))
+}
+
+const MAX_LINK_HOPS: usize = 40;
+
+fn walk_from(joined: &Path, hops: &mut usize) -> Option<PathBuf> {
+    let mut cur = PathBuf::new();
+    for c in joined.components() {
+        match c {
+            Component::ParentDir => {
+                if !cur.pop() {
+                    cur.push("..");
+                }
+            }
+            Component::CurDir => {}
+            Component::Normal(n) => {
+                cur.push(n);
+                match std::fs::canonicalize(&cur) {
+                    Ok(r) => cur = r,
+                    Err(_) if std::fs::symlink_metadata(&cur).is_ok_and(|m| m.file_type().is_symlink()) => {
+                        if *hops == 0 {
+                            return None;
+                        }
+                        *hops -= 1;
+                        let target = std::fs::read_link(&cur).ok()?;
+                        let abs = if target.is_absolute() { target } else { cur.parent().map(|d| d.join(&target)).unwrap_or(target) };
+                        cur = walk_from(&abs, hops)?;
+                    }
+                    Err(_) => {}
+                }
+            }
+            other => cur.push(other.as_os_str()),
+        }
+    }
+    Some(cur)
+}
+
+fn real_walk(base: &Path, p: &str) -> Option<PathBuf> {
+    let joined = if Path::new(p).is_absolute() || p.starts_with('/') || p.starts_with('\\') { PathBuf::from(p) } else { base.join(p) };
+    let mut hops = MAX_LINK_HOPS;
+    walk_from(&joined, &mut hops)
+}
+
+fn norm_real_as(p: &Path, fold_case: bool) -> String {
+    let s = norm_as(p, fold_case);
+    match s.get(..8) {
+        Some(head) if head.eq_ignore_ascii_case("//?/unc/") => format!("//{}", &s[8..]),
+        _ => s.trim_start_matches("//?/").to_string(),
+    }
+}
+
+fn norm_real(p: &Path) -> String {
+    norm_real_as(p, cfg!(windows))
+}
+
+fn real_forms(base: &Path, p: &str) -> Option<Vec<PathBuf>> {
+    let mut hops = MAX_LINK_HOPS;
+    Some(vec![real_walk(base, p)?, walk_from(&resolve(base, p), &mut hops)?])
 }
 
 pub fn inside_dirs(p: &str, dirs: &[PathBuf], base: &Path) -> bool {
     let abs = norm(&resolve(base, p));
+    let Some(forms) = real_forms(base, p) else { return false };
     dirs.iter().any(|d| {
-        let nd = norm(d);
-        let nd = nd.trim_end_matches('/');
-        abs == nd || abs.starts_with(&format!("{nd}/"))
+        let dir = d.to_string_lossy();
+        within(&abs, &norm(d)) && real_walk(base, &dir).is_some_and(|rd| forms.iter().all(|f| within(&norm_real(f), &norm_real(&rd))))
     })
 }
 
@@ -272,6 +338,9 @@ pub fn decide(policy: &Permissions, req: &Req, base: &Path) -> (Verdict, String)
         }
     }
     if req.category == "write" {
+        if let Some(out) = req.paths.iter().find(|p| real_forms(base, p).is_none()) {
+            return (Verdict::Deny, format!("路徑經過的捷徑解不開，沒有放行：{}", redact(out)));
+        }
         if let Some(out) = req.paths.iter().find(|p| !inside_dirs(p, &policy.allow_dirs, base)) {
             return (Verdict::Deny, format!("路徑在白名單資料夾之外：{}", redact(out)));
         }
@@ -310,6 +379,13 @@ pub fn real_path(base: &Path, p: &str) -> Option<PathBuf> {
     super::acp_sensitive::real_path_std(&resolve(base, p))
 }
 
+pub fn no_path_note(req: &Req) -> Option<String> {
+    (req.category == "write" && req.paths.is_empty()).then(|| {
+        let keys: Vec<&str> = req.param_keys.iter().map(|k| if path_like_key(k) { "（路徑形的欄位名）" } else { k.as_str() }).collect();
+        format!("寫入請求沒有取到路徑：工具 {}；欄位 {}", redact(&req.tool), keys.join("、"))
+    })
+}
+
 /// 寫入的路徑解析成實際位置後，是不是都在 brain 底下「某一段對話的資料夾」裡的檔：`brain/<合法編號>/<檔>`（含 scratch）。
 /// 為什麼不只限 scratch、也不只限目前這段：agy 會把分析檔寫在對話資料夾本身，換班或重開後的新一段也要能改舊段寫的文件。
 /// 不算：直接寫在 `brain/` 底下的檔、對話資料夾本身、任一段的 `.system_generated/`（agy 自己的內部資料）、brain 以外的地方。
@@ -339,6 +415,8 @@ pub fn sensitive_write(paths: &[String], user_home: &Path, base: &Path, roots: O
         // 實際位置與字面位置都比：路徑或使用者資料夾本身都可能經過捷徑
         let mut cands = vec![resolve(base, p)];
         cands.extend(real_path(base, p));
+        let Some(walked) = real_forms(base, p) else { return true };
+        cands.extend(walked);
         cands.iter().any(|c| {
             if roots.is_some_and(|s| s.env_write_hit(c)) {
                 return true;
@@ -426,6 +504,14 @@ pub fn describe_acp_request(params: &Value) -> Req {
             paths.extend(extract_read_paths(raw));
         }
     }
+    if category == "write" {
+        if let Some(raw) = tc.get("rawInput") {
+            paths.extend(extract_write_paths(raw));
+        }
+        if let Some(shown) = tc.get("content") {
+            paths.extend(extract_write_paths(shown));
+        }
+    }
     paths.retain(|p| !p.is_empty());
     let cmd = match tc.pointer("/rawInput/command") {
         Some(Value::String(s)) => s.clone(),
@@ -466,6 +552,11 @@ pub fn describe_agy_tool(tool_name: &str, parameters: Option<&Value>) -> Req {
     if category == "read" {
         if let Some(v) = parameters {
             paths.extend(extract_read_paths(v));
+        }
+    }
+    if category == "write" {
+        if let Some(v) = parameters {
+            paths.extend(extract_write_paths(v));
         }
     }
     let paths = uniq(paths);
@@ -615,3 +706,5 @@ impl WorkerError {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_shapes;
