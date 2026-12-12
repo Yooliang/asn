@@ -1,7 +1,7 @@
 {
  "note": "提示類 class 的基準（#2425，棘輪）。這是舊畫面還在用的提示樣式，只准減少：搬完頁面、class 消失了就從這裡刪掉。新的提示樣式要用 AsnStatus／AsnNote，不准加進這份。規則見 docs/畫面規範.md〈四之一、訊息與提示的位置〉。更新（只會刪掉已消失的）：ASN_GOLDEN_UPDATE=1 node --test test/ui/hint-classes.test.mjs",
  "classes": {
-  "acct-warn": ["ui/lib/settings/settings-panel.mjs","ui/pages/list/list.html","ui/parts/device-desk.mjs","ui/parts/style-chat-media.css"],
+  "acct-warn": ["ui/lib/settings/settings-panel.mjs","ui/pages/list/list.html","ui/parts/style-chat-media.css"],
   "an-msg": ["ui/lib/photo/annotator.mjs"],
   "ap-left": ["ui/pages/askpass/askpass.html"],
   "ap-note": ["ui/pages/askpass/askpass.html","ui/parts/style-chat-media.css"],
@@ -138,7 +138,6 @@
   "warn": ["ui/lib/chat/chatpane/template.mjs","ui/themes/base/mobile.css","ui/parts/device-list.mjs","ui/parts/style-settings.css","ui/themes/base/style.css"]
  },
  "moved": {
-  "acct-warn（ui/parts/device-desk.mjs）": {"note":"搬家帶進共用元件、待換","from":"ui/parts/device-detail.mjs"},
   "acct-warn（ui/parts/style-chat-media.css）": {"note":"搬家帶進共用元件、待換","from":"ui/themes/base/style.css"},
   "ap-note（ui/parts/style-chat-media.css）": {"note":"搬家帶進共用元件、待換","from":"ui/themes/base/style.css"},
   "av-note（ui/parts/style-shell.css）": {"note":"搬家帶進共用元件、待換","from":"ui/themes/base/style.css"},
