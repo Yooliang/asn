@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 
-const F = '20261213020000_acct_roster_reporters.sql'
+const F = '20261214000000_acct_roster_reporters.sql'
 const rd = s => s.replace(/\r+\n/g, '\n')
 const read = f => rd(fs.readFileSync(new URL(`../migrations/${f}`, import.meta.url), 'utf8'))
 const mig = read(F)
@@ -59,7 +59,7 @@ const withLiveFilter = s => s.replace("        where u.user_id = p_signed_user a
 
 test('靜態：編號在最新之後；寫入只加「誰在回報」的記錄與完整時才拿掉；讀出只加濾掉沒人回報的；舊兩參數版只加不減；回復檔換回原版', () => {
   const files = fs.readdirSync(new URL('../migrations/', import.meta.url)).filter(f => f.endsWith('.sql')).sort()
-  assert.equal(files.filter(f => f.startsWith('20261213020000_')).length, 1, '版本號沒撞')
+  assert.equal(files.filter(f => f.startsWith('20261214000000_')).length, 1, '版本號沒撞')
   assert.ok(files.indexOf(F) > files.indexOf('20261213010000_room_no_post_limits.sql'), '編號比現有最新的大')
   assert.equal(code(mig), mig, '新 migration 沒有註釋行')
   assert.equal(code(down), down, '新回滾檔沒有註釋行')
@@ -126,7 +126,7 @@ const fnDef = async (db, name) => (await db.query(`select pg_get_functiondef(p.o
 const privs = async db => {
   const out = {}
   for (const [name, sig] of Object.entries(FNS)) {
-    const p = (await db.query(`select prosecdef, proconfig from pg_proc where proname = $1`, [name])).rows[0]
+    const p = (await db.query(`select prosecdef, proconfig from pg_proc where oid = $1::regprocedure`, [`public.${sig}`])).rows[0]
     out[name] = { definer: p.prosecdef, config: p.proconfig }
     for (const role of ['anon', 'authenticated', 'service_role']) out[name][role] = (await db.query(`select has_function_privilege($1, $2, 'execute') v`, [role, `public.${sig}`])).rows[0].v
   }
@@ -228,6 +228,8 @@ test('實跑：權限、definer、search_path；可重跑；回滾後函式換�
   assert.equal((await db.query("select count(*)::int c from information_schema.columns where table_schema = 'relay' and table_name = 'asn_user_accounts' and column_name = 'reporters'")).rows[0].c, 0)
   assert.deepEqual((await db.query('select account from relay.asn_user_accounts')).rows.map(r => r.account), ['a@x.test'])
   await db.exec(mig)
+  assert.deepEqual(await listed(db), ['claude/a@x.test'], '回滾拿掉了誰在回報，重套後這列照 30 天規則列出')
+  await report(db, 'W', [CL, GROK])
   await report(db, 'W', [GROK])
   assert.deepEqual(await listed(db), ['grok/g@x.test'], '回滾後重套照常')
 })
