@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { scanTextCounts } from './hint-classes-scan.mjs'
+import { scanTextCounts, HINT_RE } from './hint-classes-scan.mjs'
 import { stripHtmlComments, stripSlashComments } from './name-key-strip.mjs'
 
 export const KIT_EXT = new Set(['.html', '.js', '.mjs'])
@@ -21,11 +21,18 @@ export function uiEntries(appRoot) {
 const TAG = String.raw`(?:"[^"]*"|'[^']*'|[^<>"'])*`
 const BLOCK_RE = new RegExp(String.raw`<asn-actions\b${TAG}>([\s\S]*?)</asn-actions>`, 'g')
 const BUTTON_RE = new RegExp(String.raw`<asn-button\b(${TAG})>([\s\S]*?)</asn-button>`, 'g')
-const CANCEL_RE = /cancel|dismiss|\$emit\('no'\)|取消|先不要/i
+const CANCEL_CLICK = /^(?:\$emit\('(?:no|[\w-]*(?:cancel|dismiss)[\w-]*)'\)|(?:act|emit)\('[\w-]*(?:cancel|dismiss)[\w-]*'\)|(?:on)?(?:cancel|dismiss)\w{0,12}(?:\(\))?)$/i
+const CANCEL_TEXT = /^(?:取消|先不要|不要)$/
+const clickOf = attrs => (attrs.match(/@click(?:\.\w+)*="([^"]*)"/) ?? [])[1]?.trim() ?? ''
+const isCancel = (attrs, inner) => {
+  const label = inner.replace(/<[^>]*>/g, '').trim()
+  if (/^取消.+/.test(label)) return false
+  return CANCEL_CLICK.test(clickOf(attrs)) || CANCEL_TEXT.test(label)
+}
 
 export function buttonsOf(block) {
   return [...block.matchAll(BUTTON_RE)].map(m => ({
-    cancel: CANCEL_RE.test(m[1] + m[2]),
+    cancel: isCancel(m[1], m[2]),
     primary: /level="primary"/.test(m[1]),
     label: m[2].trim(),
   }))
@@ -54,8 +61,8 @@ export function scanActions(entries) {
   return blocks
 }
 
-const CONFIRM_CLASS = { test: n => /^(?!asn-)(?:.*-)?[a-z]*confirm[a-z]*(?:-.*)?$/.test(n) }
-const CONFIRM_TEXT = /確定要[^"'`<>{}\n]{0,40}[嗎？?]/g
+const CONFIRM_CLASS = { test: n => /^(?!asn-|is-|has-)(?:.*-)?[a-z]*confirm[a-z]*(?:-.*)?$/.test(n) }
+const CONFIRM_TEXT = /(?<=>\s*)確定要[^"'`<>{}\n]{0,40}[嗎？?]/g
 const CONFIRM_CALL = /\b(?:window|globalThis)\.confirm\s*\(/g
 
 const blankKitConfirm = text => text.replace(new RegExp(String.raw`<asn-confirm\b${TAG}>`, 'g'), s => ' '.repeat(s.length))
@@ -80,8 +87,8 @@ export const STATUS_CATEGORIES = Object.freeze({
   empty: { label: '空狀態', segments: ['empty'] },
   loading: { label: '載入中', segments: ['loading', 'loader', 'spin', 'spinner'] },
 })
-const LOADING_TEXT = /載入中|讀取中|請稍候|稍等/g
-const statusClass = segs => ({ test: n => !n.startsWith('asn-') && n.split('-').some(s => segs.includes(s)) })
+const LOADING_TEXT = /(?:載入|讀取)中(?![斷止])|請稍候|稍等(?!\s*[一二兩三四五六七八九十\d])/g
+const statusClass = segs => ({ test: n => !/^(?:asn|is|has)-/.test(n) && !HINT_RE.test(n) && n.split('-').some(s => segs.includes(s)) })
 
 export function scanStatus(entries) {
   const out = new Map()

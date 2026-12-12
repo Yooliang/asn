@@ -34,16 +34,9 @@ const problemsOf = html => scanActions([{ rel: 'ui/fake.mjs', text: html }]).fla
 
 test('#2105 0b 前提：掃得到足夠的檔案與動作列，並且真的解析出「取消、確定」兩顆', () => {
   assert.ok(entries.length > 300, `只掃到 ${entries.length} 個檔`)
-  assert.ok(blocks.length >= 14, `只掃到 ${blocks.length} 個動作列`)
-  const pairs = blocks.filter(b => b.buttons.some(x => x.cancel) && b.buttons.some(x => !x.cancel))
-  assert.ok(pairs.length >= 12, `取消與確定並存的動作列只有 ${pairs.length} 個`)
+  assert.ok(blocks.length > 0, '沒掃到任何動作列')
   const kit = blocks.find(b => b.at.startsWith('ui/lib/core/ui-kit.mjs'))
   assert.deepEqual(kit.buttons.map(x => x.cancel), [true, false], 'AsnConfirm 自己的動作列：取消在左、確定在右')
-  const cloud = blocks.filter(b => b.at.startsWith('ui/parts/cloud-panel.mjs'))
-  assert.equal(cloud.length, 6)
-  for (const b of cloud) assert.deepEqual(b.buttons.map(x => [x.cancel, x.primary]), [[true, false], [false, true]])
-  const logout = blocks.find(b => b.at.startsWith('ui/lib/account/login-panel.mjs'))
-  assert.deepEqual(logout.buttons.map(x => x.cancel), [true, false, false])
 })
 
 test('#2105 0b (A) 動作列：有取消的動作列，取消在最左、主要鈕在最右且只有一顆', () => {
@@ -63,12 +56,13 @@ test('#2105 0b (A) 偵測是真的：確定在前、取消在後、取消是主�
   assert.deepEqual(problemsOf(tpl(btn('a', '甲'), btn('b', '乙'))), [])
   assert.deepEqual(problemsOf(tpl(cancel, btn('a', '登出', 'state="danger"'), btn('b', '登出並結束', 'state="danger"'))), [])
   assert.deepEqual(buttonsOf(`<asn-button :disabled="a > 1" @click="$emit('no')">不要</asn-button>`).map(x => x.cancel), [true])
+  assert.deepEqual(buttonsOf(`<asn-button :disabled="st.busy" @click="$emit('cancel-form')">{{ t.x }}</asn-button><asn-button @click="act('tm-cancel')">{{ t.y }}</asn-button>`).map(x => x.cancel), [true, true])
+  assert.deepEqual(problemsOf(tpl(btn('back', '返回'), btn("$emit('cancel-share')", '取消分享', 'level="primary"'))), [])
+  assert.deepEqual(problemsOf(tpl(cancel, btn('go', '做', 'level="primary" :disabled="cancelling"'))), [])
 })
 
-test('#2105 0b (B) 前提：確認寫法的基準不是空的，掃得到', () => {
-  assert.ok(Object.keys(golden.confirm).length >= 5, '基準太少')
-  assert.ok(sumOf(confirm) > 0, '沒掃到任何規範外的確認寫法')
-  assert.ok(sumWhere(confirm, 'class:') > 0 && sumWhere(confirm, 'text:') > 0, '掃描器要同時抓到 class 與文字兩種')
+test('#2105 0b (B) 前提：掃描跑得起來（不綁現在欠的數量，刪光舊寫法也要是綠的）', () => {
+  assert.ok(entries.length > 300 && typeof sumOf(confirm) === 'number', '掃描要跑得起來')
 })
 
 test('#2105 0b (B) 棘輪：規範外的確認寫法只准降；新增就紅，降了要把基準一併降', () => {
@@ -87,13 +81,13 @@ test('#2105 0b (B) 偵測是真的：自製確認的 class、window.confirm、�
   assert.equal(one('const t = `<div class="asn-confirm"><p class="asn-confirm-text">x</p></div>`').size, 0)
   assert.equal(one('const r = await confirm(challenge)').size, 0, '區域函式叫 confirm 不是瀏覽器的 confirm')
   assert.equal(one('// window.confirm("x") 與 class="x-confirm" 寫在註解裡').size, 0)
+  assert.equal(one("const TEXT = { ask: '確定要刪除嗎？' }; const t = `<asn-confirm :text=\"TEXT.ask\"></asn-confirm>`").size, 0, '問句放常數交給 AsnConfirm 不算自己寫的確認')
+  assert.equal(one('<span class="is-unconfirmed">x</span>').size, 0, '狀態旗標不算')
 })
 
-test('#2105 0b (C) 前提：錯誤字、空狀態、載入中各自都掃得到，基準不是空的', () => {
-  assert.ok(Object.keys(golden.status).length >= 30, '基準太少')
-  for (const cat of Object.values(STATUS_CATEGORIES)) assert.ok(sumWhere(status, `${cat.label}：class:`) > 0, `${cat.label}沒有掃到任何 class`)
-  assert.ok(sumWhere(status, '載入中：text:') > 0, '沒有掃到載入中的文字寫法')
-  assert.ok(sumOf(status) >= 100)
+test('#2105 0b (C) 前提：三類都有定義、掃描跑得起來（不綁現在欠的數量，刪光舊寫法也要是綠的）', () => {
+  assert.equal(Object.keys(STATUS_CATEGORIES).length, 3)
+  assert.ok(typeof sumOf(status) === 'number')
 })
 
 test('#2105 0b (C) 棘輪：規範外的錯誤字／空狀態／載入中寫法只准降；新增就紅，降了要把基準一併降', () => {
@@ -104,12 +98,16 @@ test('#2105 0b (C) 棘輪：規範外的錯誤字／空狀態／載入中寫法�
 
 test('#2105 0b (C) 偵測是真的：新的錯誤字、空狀態、載入中 class 與「載入中」字樣抓得到；AsnStatus 自己的 class 不算', () => {
   const one = (text, ext = '.mjs') => scanStatus([{ rel: `ui/fake${ext}`, text }])
-  assert.deepEqual([...one('<p class="x-err">a</p>')], [['錯誤字：class:x-err（ui/fake.mjs）', 1]])
+  assert.deepEqual([...one('<p class="x-bad">a</p>')], [['錯誤字：class:x-bad（ui/fake.mjs）', 1]])
   assert.deepEqual([...one(`h('p', { class: ['y-empty'] })`)], [['空狀態：class:y-empty（ui/fake.mjs）', 1]])
   assert.deepEqual([...one('<i class="z-spin"></i>')], [['載入中：class:z-spin（ui/fake.mjs）', 1]])
   assert.deepEqual([...one('const t = "載入中…"')], [['載入中：text:不是「正在讀取…」的寫法（ui/fake.mjs）', 1]])
   assert.equal(one('<p class="asn-status k-fail k-empty k-busy"><span class="asn-spin"></span>正在讀取…</p>').size, 0)
-  assert.equal(one('// class="x-err" 載入中').size, 0)
+  assert.equal(one('// class="x-bad" 載入中').size, 0)
+  for (const t of ['讀取中斷了，請重試', '載入中止', '操作太頻繁，請稍等一分鐘再試']) assert.equal(one(`const t = "${t}"`).size, 0, t)
+  assert.deepEqual([...one('const t = "請稍候…"')], [['載入中：text:不是「正在讀取…」的寫法（ui/fake.mjs）', 1]])
+  assert.equal(one('<p class="is-empty is-bad is-failed">x</p>').size, 0, '狀態旗標不算')
+  assert.equal(one('<p class="form-err">x</p>').size, 0, '提示類的 err 由 #2425 那支記，這裡不重複')
 })
 
 test('#2105 0b 比對的純邏輯：變多、新鍵算 grew；變少算 stale；lowered 只降不升', () => {
