@@ -1,6 +1,6 @@
 import { AsnButton, AsnNote, AsnStatus } from '../lib/core/ui-kit.mjs'
 import { AsnDialog } from '../lib/core/dialog.mjs'
-import { CLAIM_TEXT, typedOf } from '../lib/account/cloud-claim.mjs'
+import { CLAIM_TEXT, claimTargetOf, typedOf } from '../lib/account/cloud-claim.mjs'
 import { useStack } from './layout.mjs'
 
 export const CLOUD_CLAIM_LAYOUTS = Object.freeze(['split', 'stack'])
@@ -26,10 +26,24 @@ const AsnCloudClaimBody = {
       else if (e.key === 'Enter') { e.preventDefault(); props.flow.pair() }
     }
     const locked = computed(() => st.value.stage === 'joining' || st.value.stage === 'done' || !st.value.bind)
-    return { st, setRef, onInput, onPaste, onKey, locked, T: CLAIM_TEXT }
+    const confirming = computed(() => !!st.value.req && (st.value.stage === 'confirm' || st.value.stage === 'joining'))
+    const when = computed(() => { const m = props.flow.ageMin(); return m === null ? '' : CLAIM_TEXT.ago(m) })
+    const target = computed(() => claimTargetOf(st.value.bind))
+    return { st, setRef, onInput, onPaste, onKey, locked, confirming, when, target, T: CLAIM_TEXT }
   },
   template: `<div class="cc-body">
-    <template v-if="st.stage !== 'done'">
+    <template v-if="confirming">
+      <p class="cc-lead">{{ T.confirmLead }}</p>
+      <dl class="cc-req">
+        <div class="cc-req-row"><dt>{{ T.rowName }}</dt><dd class="cc-req-name">{{ st.req.name || T.noName }}</dd></div>
+        <div class="cc-req-row"><dt>{{ T.rowTarget }}</dt><dd>{{ target }}</dd></div>
+        <div class="cc-req-row" v-if="when"><dt>{{ T.rowTime }}</dt><dd>{{ when }}</dd></div>
+      </dl>
+      <asn-note>{{ T.nameNote }}</asn-note>
+      <asn-status v-if="st.stage === 'joining'" kind="busy" :text="T.joining"></asn-status>
+      <asn-note>{{ T.only }}</asn-note>
+    </template>
+    <template v-else-if="st.stage !== 'done'">
       <p class="cc-lead" v-if="st.bind">{{ T.lead(st.bind.account) }}</p>
       <div class="cc-boxes" role="group" :aria-label="T.boxes">
         <template v-for="(c, i) in st.boxes" :key="i">
@@ -45,7 +59,8 @@ const AsnCloudClaimBody = {
     <asn-status v-else kind="ok" :text="st.done"></asn-status>
     <div class="cc-btns">
       <asn-button v-if="st.stage !== 'done'" :disabled="st.stage === 'joining'" @click="flow.hide()">{{ T.cancel }}</asn-button>
-      <asn-button v-else level="primary" @click="flow.hide()">{{ T.close }}</asn-button>
+      <asn-button v-if="confirming" level="primary" class="cc-join" :disabled="st.stage === 'joining'" @click="flow.join()">{{ T.join }}</asn-button>
+      <asn-button v-if="st.stage === 'done'" level="primary" @click="flow.hide()">{{ T.close }}</asn-button>
     </div>
   </div>`,
 }
