@@ -179,7 +179,7 @@ impl Rpc {
             .stderr(std::process::Stdio::piped())
             .kill_on_drop(true);
         lead_own_group(&mut cmd);
-        let mut child = cmd.spawn().map_err(|e| e.to_string())?;
+        let mut child = crate::agent_setup::proc::spawn_retrying_busy(|| cmd.spawn()).map_err(|e| e.to_string())?;
         let pid = child.id().unwrap_or(0);
         let group = OwnGroup::of(&child);
         let (tx, mut rx) = mpsc::unbounded_channel::<String>();
@@ -433,3 +433,5 @@ impl Rpc {
 mod tests;
 #[cfg(all(test, target_os = "linux"))]
 mod group_tests;
+#[cfg(all(test, unix))]
+mod busy_tests;

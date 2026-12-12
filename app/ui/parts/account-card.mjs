@@ -36,6 +36,7 @@ export const AsnAccountCard = {
     reloginDisabled: { type: Function, default: () => false },                   // 設備列 → 這一列的「重新登入」現在不能按（電腦：那台正在重新登入）
     cloud: { type: Object, default: null },
     pairable: { type: Boolean, default: false },
+    footAnchor: { type: Boolean, default: false },
   },
   emits: ['switch', 'relogin', 'pair', 'partners'],
   setup(props) {
@@ -95,7 +96,7 @@ export const AsnAccountCard = {
         </div>
         <small class="asn-acct-fivegone" v-if="view.note">{{ view.note }}</small>
       </div>
-      <div class="asn-acct-devs" v-if="rows.length || hasCloud" role="group" :aria-label="DEVICE_BUTTON_TEXT.group + ' ' + acct.account">
+      <div class="asn-acct-devs" v-if="rows.length || hasCloud" :data-toast-anchor="footAnchor ? 'foot' : null" role="group" :aria-label="DEVICE_BUTTON_TEXT.group + ' ' + acct.account">
         <div v-if="hasCloud" :class="['asn-acct-cloud', cloud ? (cloud.online ? 'is-on' : 'is-off') : 'is-empty']" :data-cloud="cloud ? cloud.node : ''">
           <span class="asn-acct-cloudtag">{{ CLOUD_SLOT_TEXT.title }}</span>
           <span class="asn-acct-cloudname" v-if="cloud">{{ cloud.label }}</span>

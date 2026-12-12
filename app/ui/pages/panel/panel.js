@@ -7,11 +7,13 @@ import { blockContextMenu } from '../../lib/core/nomenu.mjs'
 import { GuideDoc } from '../../lib/settings/guide-doc.mjs'
 import { SettingsPanel } from '../../lib/settings/settings-panel.mjs'
 import { PANEL_KINDS, panelItem, panelTitle } from '../../lib/settings/panels.mjs'
-import { selfAvatarSrc } from '../../lib/avatar/avatar.mjs'
+import { avatarSrc, selfAvatarSrc } from '../../lib/avatar/avatar.mjs'
 import { currentAvatarStyle, loadAvatarStyle, syncAvatarStyle } from '../../lib/avatar/avatar-style.mjs'
 import { plainMessage } from '../../lib/notice/plain-errors.mjs'
 import { avatarFromFile } from '../../lib/avatar/avatar-canvas.mjs'
-import { RESIZE_DIRS, cloudApi, createWindowHub, ctl, emit, fpShowCancel, initFrame, knownDeviceApi, resizeFrom } from '../../lib/core/tauri.mjs'
+import { RESIZE_DIRS, createWindowHub, ctl, emit, fpShowCancel, initFrame, knownDeviceApi, resizeFrom, siteApi, cloudApi } from '../../lib/core/tauri.mjs'
+import { createReleasesLoader } from '../../lib/update/releases.mjs'
+import { usePanelDevice } from './use-panel-device.mjs'
 import { createCloudClaim } from '../../lib/account/cloud-claim.mjs'
 import { installUiLog } from '../../lib/core/ui-log.mjs'
 import { winSize } from '../../lib/core/win-size.mjs'
@@ -67,6 +69,10 @@ const app = createApp({
     // 頭像上傳時選到壞圖的訊息在這裡產生（裁圖在這扇視窗），其餘訊息由樞紐的快照帶來
     const st = computed(() => (settings.value ? { ...settings.value, avMsg: localMsg.value || settings.value.avMsg } : null))
     const meAv = computed(() => selfAvatarSrc({ selfNode: snap.value?.selfNode ?? '', windowName: snap.value?.windowName ?? '', avatars: avatars.value }))
+    const { releases, reload: reloadReleases } = createReleasesLoader(f => siteApi.siteReleases(f))
+    const devices = computed(() => (Array.isArray(settings.value?.devices) ? settings.value.devices : []))
+    const device = usePanelDevice({ kind, key, devices, openChat: id => emit('asn:cmd', { op: 'open-chat', id }), rel: releases, loadRel: reloadReleases })
+    const avatarOf = f => avatarSrc(f, { avatars: avatars.value })
     eventHub.subscribe('asn:panel', p => { if (p.kind === kind) { key.value = p.key; document.title = panelTitle(kind, p.key) } })
     eventHub.subscribe('asn:settings', s => { settings.value = s; localMsg.value = '' })
     eventHub.subscribe('asn:state', s => { snap.value = s })
@@ -93,7 +99,7 @@ const app = createApp({
     return {
       ...fpShow, FPS: FP_SHOW_TEXT, QR_TEXT,
       kind, key, title: computed(() => (kind === 'fpshow' ? FP_SHOW_TEXT.pcTitle : title.value)), itemTitle: computed(() => item.value?.title ?? ''), guide: computed(() => (kind === 'guide' ? item.value : null)),
-      st, meAv, ctl, RESIZE_DIRS, resizeFrom, pickFile, cloudClaim: createCloudClaim({ api: cloudApi, reactive }),
+      st, meAv, ctl, RESIZE_DIRS, resizeFrom, pickFile, device, avatarOf, cloudClaim: createCloudClaim({ api: cloudApi, reactive }),
       act: (op, value) => emit('asn:set', { op, value }),
     }
   },
