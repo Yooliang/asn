@@ -16,8 +16,8 @@ fn cfg_of(profiles: Vec<(&str, Profile)>) -> LaunchConfig {
     LaunchConfig { profiles: profiles.into_iter().map(|(k, v)| (k.to_string(), v)).collect::<HashMap<_, _>>(), cwd_allow: vec![], max_per_hour: 6 }
 }
 
-fn spawn_args(cfg: &LaunchConfig, profile: &str, name: &str) -> Vec<String> {
-    build_spawn_spec(cfg, &LaunchReq { profile, name, cwd: ".".into() }).unwrap().1
+fn spawn_args(cfg: &LaunchConfig, profile: &str, title: &str) -> Vec<String> {
+    build_spawn_spec(cfg, &LaunchReq { profile, name: title, cwd: ".".into() }).unwrap().1
 }
 
 fn default_claude() -> LaunchConfig {
@@ -125,7 +125,7 @@ fn _2426_接回_開關關著不帶_打開才帶且值是接回的名字() {
     assert!(!has(&off.args), "{:?}", off.args);
     apply(&mut cfg, true);
     let on = crate::launch::local::plan_resumed_window(&cfg, None, "小乙", cwd, sid, &[]).unwrap();
-    assert!(on.args.windows(2).any(|w| w[0] == FLAG && w[1] == on.rn.name), "{:?}", on.args);
+    assert!(on.args.windows(2).any(|w| w[0] == FLAG && w[1] == "小乙"), "{:?}", on.args);
 }
 
 #[test]

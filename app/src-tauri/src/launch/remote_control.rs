@@ -36,13 +36,13 @@ pub fn strip(args: &[String]) -> Vec<String> {
     out
 }
 
-pub fn align(args: Vec<String>, on: bool, name: &str) -> Vec<String> {
+pub fn align(args: Vec<String>, on: bool, title: &str) -> Vec<String> {
     if !on {
         return strip(&args);
     }
     let mut out = args;
-    if !has(&out) && !name.is_empty() {
-        out.extend([FLAG.to_string(), name.to_string()]);
+    if !has(&out) && !title.is_empty() {
+        out.extend([FLAG.to_string(), title.to_string()]);
     }
     out
 }
