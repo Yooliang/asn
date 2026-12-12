@@ -78,7 +78,7 @@ function world(mod = () => {}) {
     }
     if (inDir) {
       if (args[0] === 'add') { ev('git add', args); w.wtFiles = Object.fromEntries(args.slice(2).map(f => [f, fs.readFileSync(path.join(inDir, ...f.split('/')), 'utf8')])); return '' }
-      if (j === 'diff --cached --name-only') return 'site/public/update/latest.json\nsite/public/index.html\n'
+      if (j === 'diff --cached --name-only') return w.siteChanged === '' ? '' : 'site/public/update/latest.json\nsite/public/index.html\n'
       if (args[0] === 'commit') { ev('git commit', args); return '' }
       if (j === 'rev-parse HEAD') return `${'f'.repeat(40)}\n`
       throw new Error(`假 git 不認得（-C）：${j}`)
@@ -103,12 +103,18 @@ function world(mod = () => {}) {
     if (j === `show ${TAG}:app/CHANGELOG.md`) return w.changelog
     if (j === `show ${TAG}:site/public/index.html`) return w.index
     if (j === 'diff --cached --name-only') return w.staged
+    const showM = /^show (\S+):(site\/public\/\S+)$/.exec(j)
+    if (showM) return showM[2].endsWith('latest.json') ? JSON.stringify({ version: w.mainVersion ?? '0.2.36', platforms: {} }) : w.mainIndex ?? w.index
+    if (args[0] === 'diff' && args[1] === '--name-only') return w.siteMoved ?? ''
+    if (args[0] === 'checkout') { ev('git checkout', args); for (const [f, t] of Object.entries(w.wtFiles ?? {})) fs.writeFileSync(path.join(repo, ...f.split('/')), t); return '' }
     if (['add', 'commit', 'push'].includes(args[0])) { ev(`git ${args[0]}`, args); return '' }
     throw new Error(`假 git 不認得：${j}`)
   }
   const gh = args => {
     const j = args.join(' ')
     ev('gh', args)
+    if (args[0] === 'workflow') { if (w.dispatchFails) throw new Error('dispatch failed'); ev('gh workflow', args); return '' }
+    if (args[0] === 'release' && args[1] === 'view') return JSON.stringify({ tagName: `v${V}`, isDraft: w.releaseDraft === true, assets: [] })
     if (j === 'auth status') { if (!w.ghAuth) throw new Error('not logged in'); return '' }
     if (args[0] === 'attestation') { if (!w.attest) throw new Error('attestation failed'); return '' }
     if (/\/actions\/workflows\/asn-release\.yml\/runs\?/.test(j)) return JSON.stringify({ workflow_runs: w.runs })
@@ -189,14 +195,13 @@ const aborts = (x, step, re) => {
   }
 }
 
-test('全流程：順序是 簽章→Release→部署→官網紀錄→貼群組→提交推送；網站檔先寫好才發 Release', async () => {
+test('全流程：順序是 簽章→Release→網站檔推主線→部署→官網紀錄→貼群組；推主線在 Release 公開之後、部署之前', async () => {
   const x = await run()
   assert.equal(x.r.ok, true, x.r.error)
   const k = kinds(x.w)
   const at = n => k.indexOf(n)
-  assert.ok(at('sign') < at('release') && at('release') < at('firebase deploy') && at('firebase deploy') < at('asn-cli site') && at('asn-cli site') < at('asn-cli send') && at('asn-cli send') < at('git push'), k.join(' > '))
-  assert.equal(JSON.parse(x.w.siteAtRelease).version, V)
-  const idx = fs.readFileSync(path.join(x.repo, 'site/public/index.html'), 'utf8')
+  assert.ok(at('sign') < at('release') && at('release') < at('git push') && at('git push') < at('git checkout') && at('git checkout') < at('firebase deploy') && at('firebase deploy') < at('asn-cli site') && at('asn-cli site') < at('asn-cli send'), k.join(' > '))
+  const idx = x.w.wtFiles['site/public/index.html']
   assert.match(idx, new RegExp(`ASN_${V}_x64-setup\\.exe`))
   assert.ok(!idx.includes('\r'))
   assert.equal(x.r.completed.length, 13)
@@ -379,19 +384,18 @@ test('失敗就停：Release 失敗後不部署；群組訊息寫「卡在第 N 
 })
 test('失敗就停：部署失敗不寫官網紀錄；官網紀錄失敗不貼完成、不提交', async () => {
   const a = await run(w => { w.firebaseDeployFails = true })
-  aborts(a, 8)
+  aborts(a, 9)
   assert.ok(!kinds(a.w).includes('asn-cli site'))
   const c = await run(w => { w.asnStatus.site = 1 })
-  aborts(c, 10)
+  aborts(c, 11)
   assert.ok(!c.w.events.some(e => e.k === 'asn-cli send' && /發版完成/.test(e.a[4])))
-  assert.ok(!kinds(c.w).includes('git push'))
 })
-test('線上核對一直不過（上線的 .sig 不對）→ 第 9 步中止，不寫官網紀錄', async () => {
+test('線上核對一直不過（上線的 .sig 不對）→ 第 10 步中止，不寫官網紀錄', async () => {
   const y = world()
   const orig = y.deps.fetchFn
   y.deps.fetchFn = async url => { const u = new URL(url); return y.w.deployed && u.pathname.endsWith('.sig') ? { ok: true, status: 200, text: async () => 'WRONG' } : orig(url) }
   const r = await localSignPublish(y.opts, y.deps)
-  assert.equal(r.failedStep, 9)
+  assert.equal(r.failedStep, 10)
   assert.ok(!kinds(y.w).includes('asn-cli site'))
 })
 test('群組貼文失敗：終端機要印出（不當成沒事）', async () => {
@@ -403,17 +407,13 @@ test('群組貼文失敗：終端機要印出（不當成沒事）', async () =>
 })
 
 // ---- 提交回 main
-test('提交回 main：暫存區有別的檔→中止、不提交', async () => {
-  const x = await run(w => { w.staged = 'relay/asn/foo.rs\nsite/public/index.html' })
-  aborts(x, 12, /暫存區/)
-  assert.ok(!kinds(x.w).includes('git commit'))
+test('網站檔推主線：Release 是草稿、或相關測試沒過→中止，不提交不推不部署', async () => {
+  for (const [mod, re] of [[w => { w.releaseDraft = true }, /還不是公開/], [w => { w.testsOk = false }, /測試/]]) {
+    const x = await run(mod); aborts(x, 8, re)
+    assert.ok(!['git commit', 'git push', 'firebase deploy'].some(k => kinds(x.w).includes(k)))
+  }
 })
-test('提交回 main：相關測試沒過→不提交', async () => {
-  const b = await run(w => { w.testsOk = false })
-  aborts(b, 12, /測試/)
-  assert.ok(!kinds(b.w).includes('git commit'))
-})
-test('提交回 main：標籤落後 origin/main→提交以最新 origin/main 為父、只含兩個網站檔、推的是該提交', async () => {
+test('網站檔推主線：標籤落後 origin/main→提交以最新 origin/main 為父、只含兩個網站檔、推的是該提交', async () => {
   const NEWMAIN = 'd'.repeat(40)
   const x = await run(w => { w.originMain = NEWMAIN })
   assert.equal(x.r.ok, true, x.r.error)
@@ -427,10 +427,14 @@ test('提交回 main：標籤落後 origin/main→提交以最新 origin/main �
   assert.ok(!push.includes('HEAD:main') && !push.includes('--force'))
   assert.ok(kinds(x.w).includes('git worktree remove'), '暫存 worktree 要清掉')
 })
-test('提交回 main：標籤之後最新 main 上的網站檔被改過→中止、不提交不推送', async () => {
-  const x = await run(w => { w.originMain = 'd'.repeat(40); w.mainBlobs['site/public/index.html'] = 'someone-else' })
-  aborts(x, 12, /不覆蓋/)
-  assert.ok(!kinds(x.w).includes('git push') && !kinds(x.w).includes('git commit'))
+test('網站檔推主線：版號只准往前——主線官網的版本比這次新就不套、不推、不部署', async () => {
+  const x = await run(w => { w.mainVersion = '0.2.38' }); aborts(x, 8, /只准往前/)
+  assert.ok(!['git push', 'firebase deploy'].some(k => kinds(x.w).includes(k)))
+})
+test('網站檔推主線：標籤之後主線的首頁被別人改過→套在最新主線的首頁上（不拿標籤上的整檔蓋掉）', async () => {
+  const x = await run(w => { w.originMain = 'd'.repeat(40); w.mainIndex = `${OLD_INDEX}<p>主線新增的說明</p>\n` })
+  assert.equal(x.r.ok, true, x.r.error)
+  const h = x.w.wtFiles['site/public/index.html']; assert.ok(/主線新增的說明/.test(h) && h.includes(`ASN_${V}_x64-setup`))
 })
 test('#2093 貼群組失敗（找不到呼叫者所屬的 Claude 視窗）：不中止，網站檔照樣提交並推送回 main，結果成功並標示貼群組失敗；丟例外也一樣', async () => {
   const x = world()
@@ -463,20 +467,21 @@ test('#2093 貼群組成功：postFailed 為 false', async () => {
   assert.equal(x.r.postFailed, false)
 })
 
-test('提交回 main：推送被拒→重新 fetch 重做（最多 3 次）；用盡就中止並貼群組', async () => {
+test('網站檔推主線：推送被拒→重新 fetch 重做（最多 3 次）；用盡就中止並貼群組', async () => {
   const a = await run(w => { w.pushFailTimes = 2 })
   assert.equal(a.r.ok, true, a.r.error)
   assert.equal(a.w.pushCount, 3)
   assert.ok(a.w.events.filter(e => e.k === 'git fetch').length >= 3 + 1, '每次重做前都重新 fetch')
   assert.equal(kinds(a.w).filter(k => k === 'git commit').length, 3)
   const b = await run(w => { w.pushFailTimes = 99 })
-  aborts(b, 12, /連續被拒 3 次/)
+  aborts(b, 8, /連續被拒 3 次/)
   assert.equal(b.w.pushCount, 3)
+  assert.ok(!kinds(b.w).includes('firebase deploy'), '推不上主線就不部署')
   assert.ok(!b.w.events.some(e => e.k === 'git push' && e.a.includes('--force')))
 })
-test('提交回 main：兩個網站檔沒變就不提交', async () => {
+test('網站檔推主線：兩個網站檔沒變就不提交', async () => {
   const x = await run(w => { w.siteChanged = '' })
-  assert.equal(x.r.ok, true)
+  assert.equal(x.r.ok, true, x.r.error)
   assert.ok(!kinds(x.w).includes('git commit') && !kinds(x.w).includes('git push'))
 })
 
@@ -515,21 +520,16 @@ test('--items-file：優先於 CI 草稿，仍過同一組檢查', async () => {
 test('#1966 asn-cli 失敗：stderr 原文只進終端機，貼到群組的中止訊息不含原文', async () => {
   const SECRET = '原文-不能上群組-7f3a'
   const c = await run(w => { w.asnStatus.site = 1; w.asnStderr = { site: SECRET } })
-  aborts(c, 10)
+  aborts(c, 11)
   const posts = c.w.events.filter(e => e.k === 'asn-cli send').map(e => e.a[4])
   assert.ok(posts.length >= 1, '前提：有貼中止訊息')
   assert.ok(posts.every(p => !p.includes(SECRET)), `群組文字不能帶 stderr：${posts.join(' | ')}`)
   assert.ok(posts.some(p => /asn-cli site release 失敗（結束碼 1/.test(p)))
   assert.ok(c.w.logs.some(l => l.includes(SECRET)), '終端機要印出原文')
 })
-test('#1999 部署之後才中止（推送回 main 用盡）：群組中止訊息標明「線上已是 vX、網站檔沒回 main」；部署前中止不加', async () => {
+test('#1999 順序換了：網站檔先推主線再部署，任何中止都不會留下「線上比主線新」', async () => {
   const b = await run(w => { w.pushFailTimes = 99 })
-  const posts = b.w.events.filter(e => e.k === 'asn-cli send').map(e => e.a[4])
-  assert.ok(posts.some(p => /發版中止/.test(p) && /⚠ 線上已是 v\d+\.\d+\.\d+、網站檔沒回 main/.test(p)), posts.join(' | '))
-  const c = await run(w => { w.asnStatus.site = 1 }) // 第 10 步（部署之後）
-  assert.ok(c.w.events.filter(e => e.k === 'asn-cli send').some(e => /線上已是/.test(e.a[4])))
-  const a = await run(w => { w.firebaseDeployFails = true }) // 第 8 步部署本身失敗
-  assert.ok(!a.w.events.filter(e => e.k === 'asn-cli send').some(e => /線上已是/.test(e.a[4])), '部署沒成功不能說線上已更新')
+  assert.ok(!kinds(b.w).includes('firebase deploy') && !b.w.events.some(e => e.k === 'asn-cli send' && /線上已是/.test(e.a[4])))
 })
 
 // ---- #1964 Linux 項暫時移除：不靜默
