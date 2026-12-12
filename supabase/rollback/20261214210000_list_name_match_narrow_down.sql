@@ -38,7 +38,6 @@ AS $function$
     'offline_agents', coalesce((
       select jsonb_agg(o.j order by o.name, o.src)
       from (
-        -- 來源一：名單（relay.roster）裡離線、30 天內出現過的視窗（與上一版逐字相同）
         select r.name as name, 0 as src, jsonb_build_object('name', r.name, 'status', 'offline', 'cwd_label', r.cwd_label, 'engine', r.engine, 'detail', r.detail, 'context_pct', r.context_pct, 'mod_loaded', r.mod_loaded,
           'kind', r.kind, 'receivable', r.receivable, 'model', r.model, 'hidden', r.hidden, 'elevated', r.elevated,
           'partner_id', coalesce(pt.partner_id, case when not exists (select 1 from relay.partners x where x.partner_id = r.declared_partner_id) then r.declared_partner_id end),
@@ -57,10 +56,6 @@ AS $function$
         left join lateral (select relay.partner_usage_json(pt.partner_id) as j) us on true
         where r.node = n.id and r.seen_at <= now() - relay.online_window() and r.seen_at > now() - interval '30 days'
         union all
-        -- 來源二（#2729）：夥伴資料（relay.partners）裡名字不空、未封存、30 天內有活動、而且不在這台節點名單裡的已關夥伴。
-        -- 名單每一輪整份重寫，關掉的視窗下一輪就從名單消失，所以只靠名單看不到它們；夥伴資料不會因為關掉視窗而消失。
-        -- 最多補最近的 50 位（依最後活動或更新時間，新到舊），避免老節點一次倒出整張表；在線的在 agents，不受這個上限影響。
-        -- 欄位與來源一同一格式（含 usage），畫面不用分兩種處理。
         select q.name, 1, q.j
         from (
           select p.current_name as name, jsonb_build_object('name', p.current_name, 'status', 'offline', 'cwd_label', null, 'engine', p.engine, 'detail', null, 'context_pct', null, 'mod_loaded', null,
@@ -84,7 +79,6 @@ AS $function$
         ) q
       ) o
     ), '[]'::jsonb),
-    -- 已封存而且已關的夥伴（#2852）
     'archived_agents', coalesce((
       select jsonb_agg(z.j order by z.name, z.partner_id)
       from (
