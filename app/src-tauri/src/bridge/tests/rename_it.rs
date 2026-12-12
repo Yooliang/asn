@@ -231,11 +231,23 @@ async fn _2484_同名而視窗檔沒有訊息位址_不寄_原文進_log() {
     r.h.core.test_tell_window_pid(5000, "（收發室）測試提醒");
     assert!(!r.h.said().iter().any(|t| t.contains("測試提醒")), "分不出是誰就不寄，也不退回用名字寄：{:?}", r.h.said());
     assert_eq!(r.h.core.log.count("has no messaging socket"), 1, "原文進 log");
+    #[cfg(feature = "gui")]
+    {
+        let ui = std::fs::read_to_string(r.h.work.path().join("ui.log")).unwrap_or_default();
+        assert_eq!(ui.matches("有 2 個視窗都叫「T-乙」，收發室有一則系統提醒").count(), 1, "給人看的 ui.log 也記一行：{ui}");
+        assert!(!ui.contains("uds:") && !ui.contains("cc-500"), "ui.log 不寫視窗位址：{ui}");
+    }
     put_socket(r.h.sessions.path(), 5000, "/tmp/cc-5000.sock");
     r.h.core.test_tell_window_pid(5000, "（收發室）測試提醒");
     let sent: Vec<String> = r.h.said().into_iter().filter(|t| t.contains("測試提醒")).collect();
     assert_eq!(sent.len(), 1, "補上位址就寄得到：{sent:?}");
     assert!(sent[0].contains("to=uds:/tmp/cc-5000.sock]"), "{sent:?}");
+    #[cfg(feature = "gui")]
+    {
+        let ui = std::fs::read_to_string(r.h.work.path().join("ui.log")).unwrap_or_default();
+        assert_eq!(ui.matches("有 2 個視窗都叫「T-乙」，收發室有一則系統提醒").count(), 1, "寄得到就不再多記：{ui}");
+        assert!(!ui.contains("uds:") && !ui.contains("cc-500"), "ui.log 不寫視窗位址：{ui}");
+    }
 }
 
 #[test]
