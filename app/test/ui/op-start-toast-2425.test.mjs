@@ -51,3 +51,17 @@ test('#2425 P9 後半 開著的是別位的對話：仍然講一次', () => {
   start('T/別人')
   try { assert.match(currentResult().text, /^小書：/) } finally { dismissResult() }
 })
+
+test('#2425 P9 後半 「對話開著」的判斷：要在對話頁、不是只開名單的窄版、而且正是那位', () => {
+  const on = { view: 'chat', paneOnly: '', active: 'T/小書' }
+  assert.equal(menu.chatOpenOf(on, 'T/小書'), true)
+  assert.equal(menu.chatOpenOf({ ...on, paneOnly: 'chat' }, 'T/小書'), true)
+  assert.equal(menu.chatOpenOf({ ...on, paneOnly: 'list' }, 'T/小書'), false)
+  assert.equal(menu.chatOpenOf({ ...on, view: 'list' }, 'T/小書'), false)
+  assert.equal(menu.chatOpenOf(on, 'T/別人'), false)
+})
+
+test('#2425 P9 後半 名單頁真的把判斷接給選單：list.js 設定 chatOpenFor.check，呼叫的是 chatOpenOf', () => {
+  const src = fs.readFileSync(new URL('../../ui/pages/list/list.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+  assert.match(src, /chatOpenFor\.check = id => chatOpenOf\(\{ view: view\.value, paneOnly: paneOnly\.value, active: ui\.active \}, id\)/)
+})

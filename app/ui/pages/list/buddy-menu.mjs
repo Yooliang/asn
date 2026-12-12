@@ -104,17 +104,12 @@ async function setArchived(f, archived) {
 }
 export function closeOpDlg() { opDlg.open = false }
 // 夥伴操作的進度：對話框送出後收起，進度就地顯示在名單上方的提示列（#1800）；改名完成要讓釘選跟著換位址
-export const opRun = reactive({ runs: {} })
-export const opRunner = createOpRunner({ api: opsApi, state: opRun, failAt: 'list', onRecord: e => { if (!isRoomChat(e.friendId)) core.addBarRecord(e.friendId, e.text, e.rid, e.look) }, onDone: d => onPartnerOpDone({ op: d.op, newName: d.input?.newName, friend: d.friend }) })
-const runOpDlg = opRunner.onRun(() => opDlg.friend)
-export const opNoteOf = id => opLineNote(runFor(opRun.runs, id))
 export const chatOpenFor = { check: () => false }
-export const onOpRun = e => {
-  const f = opDlg.friend
-  runOpDlg(e)
-  const n = f && !chatOpenFor.check(f.id) ? opNoteOf(f.id) : null
-  if (n) showResult('ok', n.text, { at: 'list' })
-}
+export const chatOpenOf = ({ view, paneOnly, active }, id) => view === 'chat' && paneOnly !== 'list' && active === id
+export const opRun = reactive({ runs: {} })
+export const opRunner = createOpRunner({ api: opsApi, state: opRun, failAt: 'list', announce: f => !chatOpenFor.check(f.id), onRecord: e => { if (!isRoomChat(e.friendId)) core.addBarRecord(e.friendId, e.text, e.rid, e.look) }, onDone: d => onPartnerOpDone({ op: d.op, newName: d.input?.newName, friend: d.friend }) })
+export const opNoteOf = id => opLineNote(runFor(opRun.runs, id))
+export const onOpRun = opRunner.onRun(() => opDlg.friend)
 // 喚醒找不到對話紀錄：關掉操作對話框，改開「新增夥伴」，預選原夥伴所在的電腦
 export function launchNewFromOp(e) { closeOpDlg(); openPartnerDlg(e?.node || '') }
 // 右鍵選單立刻出現（固定有「開啟對話」）；主控台切換項目先顯示「檢查中…」，查到才可按，逾時／查不到就停用
