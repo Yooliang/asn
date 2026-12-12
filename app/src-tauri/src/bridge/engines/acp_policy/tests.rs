@@ -166,7 +166,7 @@ fn 敏感讀取_請求描述_取出所有像路徑的字串與讀取類別() {
     assert_eq!(describe_agy_tool("grep_search", Some(&json!({"SearchPath": "/x"}))).read_tool, ReadTool::Recursive);
     assert_eq!(describe_agy_tool("list_dir", Some(&json!({"DirectoryPath": "/x"}))).read_tool, ReadTool::List);
     let w = describe_agy_tool("write_file", Some(&json!({"TargetFile": "/w/a", "Note": "/other/b"})));
-    assert_eq!(w.paths, vec!["/w/a".to_string()]);
+    assert_eq!(w.paths, vec!["/w/a".to_string(), "/other/b".to_string()]);
     let a = describe_acp_request(&json!({"toolCall": {"kind": "search", "rawInput": {"roots": ["/a", "/b"], "pattern": "x"}}}));
     assert_eq!((a.category.as_str(), a.read_tool), ("read", ReadTool::Recursive));
     assert!(a.paths.contains(&"/a".to_string()) && a.paths.contains(&"/b".to_string()), "{:?}", a.paths);
@@ -218,9 +218,20 @@ fn write_dirs_只收窄寫入_讀取不受影響() {
     assert_eq!(decide(&p4, &req("write", &["/w/Review/a"]), cwd).0, Verdict::Deny, "壞型別不能放大權限：寫入一律拒絕");
     // 有設 write_dirs 時，沒帶路徑的寫入不能跳過檢查
     assert_eq!(decide(&p, &req("write", &[]), cwd).0, Verdict::Deny);
-    // 沒設 write_dirs：行為不變（沒帶路徑照規則）
     let (p5, _) = normalize_permissions(Some(&json!({"write": "allow"})), cwd);
-    assert_eq!(decide(&p5, &req("write", &[]), cwd).0, Verdict::Allow);
+    let keyed = Req { category: "write".into(), param_keys: vec!["blob".into()], ..Default::default() };
+    let (v5, why5) = decide(&p5, &keyed, cwd);
+    assert_eq!(v5, Verdict::Ask, "{why5}");
+    assert_eq!(decide(&p5, &req("write", &[]), cwd).0, Verdict::Allow, "連欄位都沒有的請求（沒有東西可判）照規則");
+    let (p6, _) = normalize_permissions(Some(&json!({"write": "allow", "allow_dirs": ["/w"]})), cwd);
+    assert_eq!(decide(&p6, &keyed, cwd).0, Verdict::Ask);
+    for (rule, want) in [("ask", Verdict::Ask), ("deny", Verdict::Deny)] {
+        let (p7, _) = normalize_permissions(Some(&json!({"write": rule})), cwd);
+        assert_eq!(decide(&p7, &keyed, cwd).0, want, "{rule}");
+    }
+    let (p8, _) = normalize_permissions(Some(&json!({"write": "allow", "write_dirs": ["/w/Review"]})), cwd);
+    assert_eq!(decide(&p8, &keyed, cwd).0, Verdict::Deny, "設了 write_dirs 照舊拒絕");
+    assert_eq!(decide(&p5, &req("write", &[&format!("{}/a", cwd.display())]), cwd).0, Verdict::Allow, "有路徑且在白名單裡照常放行");
 }
 
 #[test]

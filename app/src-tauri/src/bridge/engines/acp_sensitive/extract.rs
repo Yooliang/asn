@@ -162,7 +162,42 @@ fn move_key(k: &str) -> bool {
     key_words(k).iter().any(|w| MOVE_WORDS.contains(&w.as_str()))
 }
 
-fn walk_write(v: &Value, under_key: bool, drop_strings: bool, in_move: bool, out: &mut Vec<String>, depth: usize) {
+pub fn write_input_hint(keys: &[String]) -> bool {
+    keys.iter().any(|k| key_is_path(k) || key_words(k).iter().any(|w| matches!(w.as_str(), "patch" | "diff")))
+}
+
+fn abs_like(s: &str) -> Option<String> {
+    let t = s.trim_matches(|c: char| c.is_control() || c.is_whitespace());
+    if t.is_empty() || s.len() > MAX_PATH_LEN {
+        return None;
+    }
+    let cleaned = clean_url(t);
+    if is_file_url(&cleaned) {
+        return Some(cleaned);
+    }
+    if t.contains(['\n', '\r', '\0']) {
+        return None;
+    }
+    if s.starts_with('/') && !s.starts_with("//") {
+        return (!s.contains(char::is_whitespace)).then(|| s.to_string());
+    }
+    let b = t.as_bytes();
+    let sep = |i: usize| b.get(i).is_none_or(|c| *c == b'/' || *c == b'\\');
+    let var_end = |from: usize, close: u8| b[from..].iter().position(|c| *c == close).map(|p| from + p + 1);
+    let unc = |p: &str| t.strip_prefix(p).is_some_and(|r| r.chars().next().is_some_and(|c| !c.is_whitespace()));
+    let hit = unc("//")
+        || unc("\\\\")
+        || (b[0] == b'~' && sep(1))
+        || (b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && sep(2))
+        || (b[0] == b'$' && b.get(1).is_some_and(|c| c.is_ascii_alphabetic() || *c == b'_' || *c == b'{') && {
+            let end = if b[1] == b'{' { var_end(2, b'}') } else { Some(1 + b[1..].iter().take_while(|c| c.is_ascii_alphanumeric() || **c == b'_').count()) };
+            end.is_some_and(sep)
+        })
+        || (b[0] == b'%' && var_end(1, b'%').is_some_and(sep));
+    hit.then(|| t.to_string())
+}
+
+fn walk_write(v: &Value, under_key: bool, drop_strings: bool, in_move: bool, loose: bool, out: &mut Vec<String>, depth: usize) {
     match v {
         Value::String(s) => {
             if drop_strings {
@@ -170,21 +205,23 @@ fn walk_write(v: &Value, under_key: bool, drop_strings: bool, in_move: bool, out
             }
             if let Some(inner) = json_container(s) {
                 if depth < MAX_JSON_DEPTH {
-                    walk_write(&inner, under_key, false, in_move, out, depth + 1);
+                    walk_write(&inner, under_key, false, in_move, loose, out, depth + 1);
                 } else {
                     push_unique(out, s);
                 }
             } else if under_key || json_unparsed(s) {
                 push_unique(out, s);
+            } else if let Some(found) = loose.then(|| abs_like(s)).flatten() {
+                push_unique(out, &found);
             }
         }
-        Value::Array(a) => a.iter().for_each(|x| walk_write(x, under_key, drop_strings, in_move, out, depth)),
+        Value::Array(a) => a.iter().for_each(|x| walk_write(x, under_key, drop_strings, in_move, loose, out, depth)),
         Value::Object(m) => m.iter().for_each(|(k, x)| {
             if path_like_key(k) {
                 push_unique(out, k);
-                walk_write(x, under_key || in_move, !in_move, false, out, depth);
+                walk_write(x, under_key || in_move, !in_move, false, loose && in_move, out, depth);
             } else {
-                walk_write(x, under_key || in_move || write_key(k), !in_move && content_key(k), in_move || move_key(k), out, depth);
+                walk_write(x, under_key || in_move || write_key(k), !in_move && content_key(k), in_move || move_key(k), loose && !content_key(k), out, depth);
             }
         }),
         _ => {}
@@ -193,6 +230,6 @@ fn walk_write(v: &Value, under_key: bool, drop_strings: bool, in_move: bool, out
 
 pub fn extract_write_paths(params: &Value) -> Vec<String> {
     let mut out = vec![];
-    walk_write(params, false, false, false, &mut out, 0);
+    walk_write(params, false, false, false, true, &mut out, 0);
     out
 }
