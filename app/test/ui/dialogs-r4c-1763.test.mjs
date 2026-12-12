@@ -23,7 +23,7 @@ const cross = async (m, event) => {
   await m.trigger(box(m).querySelector('.dlg-x'), 'click')
   assert.equal(m.emitted(event).length, 1, `✕ 等同「${event}」`)
 }
-const noOldClasses = m => assert.equal(all(m, '.aero-btn, .launch-notice-body, .launch-notice-log, .partner-err, .partner-hint, .model-err, .acct-warn').length, 0, '沒有舊按鈕與舊提示')
+const noOldClasses = m => assert.equal(all(m, '.aero-btn, .launch-notice-body, .launch-notice-log, .partner-err, .partner-hint, .model-err').length, 0, '沒有舊按鈕與舊提示')
 const shared = m => {
   assert.ok(all(m, 'button:not(.dlg-x)').every(b => b.classList.contains('asn-btn')), '框裡的按鈕全部是共用按鈕')
   noOldClasses(m)
@@ -126,8 +126,8 @@ test('#1763 R4c 切換帳號框：使用中與登入不完整的選不了、沒�
   assert.deepEqual(radios.map(r => r.disabled), [true, false, true])
   const rows = all(m, '.acct-list li')
   assert.ok(rows[2].textContent.includes(view.rows[2].incompleteLabel) && view.rows[2].incompleteLabel, '登入不完整的那一列有標籤')
-  assert.equal(rows[2].querySelector('.asn-note').textContent.trim(), view.rows[2].incompleteReason)
-  assert.ok(!rows[1].querySelector('.asn-note'))
+  assert.equal(rows[2].querySelector('.acct-warn')?.textContent.trim(), view.rows[2].incompleteReason, '登入不完整的原因是警告色')
+  assert.ok(!rows[1].querySelector('.acct-warn'))
   assert.deepEqual(labels(m), ['關閉', '切換'])
   assert.equal(buttons(m)[1].disabled, true)
   assert.equal(all(m, '.asn-status').length, 0, '沒有訊息就不佔一行')
