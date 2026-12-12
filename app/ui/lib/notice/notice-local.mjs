@@ -4,12 +4,14 @@
 // 電腦與手機共用這一份；文字純繁體中文，不出現檔名與內部名詞。node 也要能載入（測試）：Vue 只在元件 setup 裡取用。
 import { AsnButton, AsnConfirm } from '../core/ui-kit.mjs'
 import { getLocal, setLocal } from '../settings/local-prefs.mjs'
+import { LAUNCH_ACTION_TEXT } from '../launch/launch-stage.mjs'
 import { hasCjk } from './plain-errors.mjs'
 
 /** 存「關掉的是哪一批」的本機設定鍵（電腦版與手機版各存各的） */
 export const DISMISSED_KEY = 'asnNoticeDismissedBatch'
 export const KEYLESS_KIND = 'keyless'
 export const UNNUMBERED_KIND = 'unnumbered'
+export const LAUNCH_KIND = 'launch'
 
 export const FILL_ACTION = '修好並重新載入'
 export const FILL_BUSY = '修好中…'
@@ -57,9 +59,14 @@ export function writeDismissed(dismissed, storage = undefined) {
   setLocal(DISMISSED_KEY, JSON.stringify({ [KEYLESS_KIND]: dismissed?.[KEYLESS_KIND] ?? '', [UNNUMBERED_KIND]: dismissed?.[UNNUMBERED_KIND] ?? '' }), storage)   // 存不進去 setLocal 自己吞掉
 }
 
+const launchRow = ({ id, name }) => {
+  const title = `開新夥伴『${name}』還沒看到結果，可能已經開好了，請先看名單。`
+  return { key: `local:${LAUNCH_KIND}`, kind: LAUNCH_KIND, level: 'A', batch: id, title, lines: [], text: title, note: '', actions: [{ id: 'roster', label: LAUNCH_ACTION_TEXT.roster, disabled: false }], dismissible: true }
+}
+
 /** 通知列的內容。keyless＝{ removable, config, removing, filling, failed }；unnumberedList＝[{ node, name }]；nodeNames＝節點 → 電腦名；dismissed＝readDismissed 的結果 */
-export function buildLocalNotices({ keyless = null, unnumberedList = [], nodeNames = {}, dismissed = {} } = {}) {
-  const rows = []
+export function buildLocalNotices({ launch = null, keyless = null, unnumberedList = [], nodeNames = {}, dismissed = {} } = {}) {
+  const rows = launch ? [launchRow(launch)] : []
   const removable = [...new Set(keyless?.removable ?? [])], config = [...new Set(keyless?.config ?? [])], sameName = [...new Set(keyless?.sameName ?? [])]
   const stuck = keyless?.stuck && Array.isArray(keyless.stuck.names) ? keyless.stuck : null   // 設定補好了、但還沒回到名單的那幾位：通知留著
   const all = [...new Set([...removable, ...config, ...sameName, ...(stuck?.names ?? [])])]
