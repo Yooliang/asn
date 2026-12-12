@@ -286,6 +286,7 @@ test('#3451 電腦畫面：換夥伴就停止聽寫，下一句不會寫進新�
     await settle(p.m)
     const left = p.box().value
     assert.equal(p.ui().state.mic.phase, 'idle')
+    assert.equal(p.ui().state.note, '')
     await p.say(sentence())
     assert.equal(p.box().value, left)
   } finally { p.m.unmount() }
@@ -353,6 +354,21 @@ test('#3451 電腦畫面：錄音中把輸入框刪光，停止錄音並說明',
   } finally { p.m.unmount() }
 })
 
+test('#3451 電腦畫面：手動刪光過一次之後再傳送，照樣不提示', async () => {
+  const p = await deskPane(fakeMic(), ['第二次'])
+  try {
+    await p.m.trigger(p.box(), 'input', { value: '先打的字' })
+    await p.m.trigger(p.box(), 'input', { value: '' })
+    await settle(p.m)
+    await p.press()
+    await p.say(sentence())
+    await p.m.trigger(p.m.find('form.composer'), 'submit')
+    await settle(p.m)
+    assert.equal(p.ui().state.mic.phase, 'idle')
+    assert.equal(p.ui().state.note, '')
+  } finally { p.m.unmount() }
+})
+
 test('#3451 電腦：切句後按結束只補辨識剩下那一段，送過的聲音不再送', async () => {
   const sizes = []
   const r = desktop([])
@@ -375,6 +391,7 @@ test('#3451 電腦畫面：錄音中按傳送就停止聽寫，下一句不會�
     await settle(p.m)
     assert.deepEqual(p.m.emitted('send'), [['我到了']])
     assert.equal(p.ui().state.mic.phase, 'idle')
+    assert.equal(p.ui().state.note, '')
     await p.say(sentence())
     assert.equal(p.box().value, '')
   } finally { p.m.unmount() }
@@ -387,6 +404,7 @@ test('#3451 電腦畫面：按開始的那個視窗關掉，錄音跟著停', as
   p.m.unmount()
   await tick()
   assert.equal(p.ui().state.mic.phase, 'idle')
+  assert.equal(p.ui().state.note, '')
 })
 
 test('#3451 電腦語音功能：每一句都交給按下麥克風的那個面板', async () => {
