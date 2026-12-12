@@ -69,7 +69,8 @@ test('#1830 設備順序：notice 讀與存都忽略，其他照舊', () => {
 
 test('#1830 守門：手機與電腦的設備列都經過同一個過濾函式 deviceFriends，沒有各寫一份', () => {
   const src = f => readFileSync(new URL(`../../ui/lib/${f}`, import.meta.url), 'utf8')
-  for (const f of ['device/device-tree.mjs', 'partner/partner-launch-ui.mjs', 'mobile/mobile-launch.mjs', 'roster/tabs.mjs']) assert.match(src(f), /deviceFriends\(/, f)
+  for (const f of ['device/device-tree.mjs', 'device/device-order.mjs', 'roster/tabs.mjs']) assert.match(src(f), /deviceFriends\(/, f)
+  for (const f of ['partner/partner-launch-ui.mjs', 'mobile/mobile-launch.mjs']) assert.match(src(f), /launchDeviceEntries\(/, f)
   assert.match(src('mobile/mobile-acct.mjs'), /buildDeviceTree\(/, '手機設備樹走 buildDeviceTree')
   assert.match(jsSource('ui/pages/list/list.js'), /buildDeviceTree\(/, '電腦設備樹走 buildDeviceTree')
   // 設備在線／隱藏／自動解除只看 isLiveStatus，不再各自寫 status !== 'offline'
