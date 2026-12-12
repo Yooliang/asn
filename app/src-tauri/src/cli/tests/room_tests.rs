@@ -200,6 +200,21 @@ fn 用名稱找群組_原名全同優先_多於一個就停手列代號() {
 }
 
 #[test]
+fn 清理後沒有字的輸入不拿去比名稱() {
+    let b = Fake::start(|req: &Req, _| match req.action().as_str() {
+        "room_list" => Resp::ok(json!({"rooms": [
+            {"id": "g1", "name": "【】", "last_seq": 0, "mine": [{"member": "T~T-視窗甲", "read_seq": 0}]}
+        ]})),
+        _ => Resp::ok(json!({"messages": [], "last_seq": 0})),
+    });
+    let f = fx(&b.url(), Some("T-視窗甲"));
+    let (c, _, err) = go(&f.env, &["room", "--room-read", "「」"], "");
+    assert_eq!(c, 3, "{err}");
+    assert!(err.contains("找不到"), "{err}");
+    assert!(b.of("room_read").is_empty());
+}
+
+#[test]
 fn 台北時間格式() {
     assert_eq!(taipei("2026-10-21T10:30:05.000Z"), "2026/10/21 18:30:05");
     assert_eq!(taipei("2026-12-31T20:00:00Z"), "2027/1/1 04:00:00");
