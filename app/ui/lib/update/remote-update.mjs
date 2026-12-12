@@ -34,16 +34,22 @@ export function mineFromStatus(res) {
 // 「那台是不是落後」只有這一份（「有新版」標記與「更新」鈕共用）：在線版本比版本紀錄裡「官網」最新版舊才算；
 // 不看看的人自己的版本、帳號、登入。紀錄讀不到、沒有官網版、那台沒有在線版本 → 不算
 export const SITE_PLATFORM = '官網'
-export function behindSiteLatest(version, releases) {
-  const latest = latestVersionOn(releases?.entries, SITE_PLATFORM)
+export const LINUX_PLATFORM = 'Linux'
+export const latestFor = (releases, platform = '') => {
+  const site = latestVersionOn(releases?.entries, SITE_PLATFORM)
+  if (String(platform ?? '').toLowerCase() !== 'linux') return site
+  return latestVersionOn(releases?.entries, LINUX_PLATFORM) === site ? site : ''
+}
+export function behindSiteLatest(version, releases, platform = '') {
+  const latest = latestFor(releases, platform)
   return Boolean(latest) && compareVersion(version, latest) < 0
 }
 
 // 「該不該顯示更新鈕」（電腦名單在用；設備詳情要放鈕時也用它）：落後之外，還要在本人帳號底下；
 // self（看的這台自己）與 phone（手機沒有內建更新器，收到要求也不會做）一律沒有鈕
-export function remoteUpdateButton({ mine, node, version, releases, self = false, phone = false, localErr = '' }) {
+export function remoteUpdateButton({ mine, node, version, releases, platform = '', self = false, phone = false, localErr = '' }) {
   if (self || phone) return null
-  return remoteUpdateView(mine, node, behindSiteLatest(version, releases), localErr)
+  return remoteUpdateView(mine, node, behindSiteLatest(version, releases, platform), localErr)
 }
 
 // 「更新」動作的字與狀態：沒有鈕回 null。

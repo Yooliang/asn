@@ -213,9 +213,9 @@ const isReply = (x: { data: Json } | Reply): x is Reply => "status" in x;
 
 // 帳號列表（#374）：舊回報寫完後再寫一份到 relay.asn_user_accounts。失敗只記 log（不含 email），不影響 acct_report 的回覆。
 // 回傳資料庫又丟掉的帳號（#2510；新資料庫才有，舊的沒有這兩個鍵＝空陣列）。
-async function rosterReport(deps: AcctDeps, node: string, accounts: ReportedAccount[]): Promise<DroppedAccount[]> {
+async function rosterReport(deps: AcctDeps, node: string, accounts: ReportedAccount[], complete: boolean): Promise<DroppedAccount[]> {
   try {
-    const { data, error } = await deps.rpc("asn_relay_acct_roster_report", { p_node: node, p_accounts: accounts });
+    const { data, error } = await deps.rpc("asn_relay_acct_roster_report", { p_node: node, p_accounts: accounts, p_complete: complete });
     if (error) {
       console.warn("asn_relay_acct_roster_report failed", node, error);
       return [];
@@ -287,7 +287,7 @@ export async function handleAcctAction(deps: AcctDeps, me: { id: string }, actio
     const skipLegacy = sentLegacy && legacy.length === 0;
     const r = skipLegacy ? { data: {} as Json } : await call(deps, "asn_relay_acct_report", { p_node: me.id, p_accounts: legacy });
     if (isReply(r)) return r;
-    const rosterDropped = await rosterReport(deps, me.id, accounts);
+    const rosterDropped = await rosterReport(deps, me.id, accounts, parsed.dropped_total === 0);
     const dropped = [...parsed.dropped, ...dbDropped(r.data), ...rosterDropped].slice(0, DROPPED_MAX);
     // 有丟的那一輪留一行 log：只記節點、筆數、原因代碼，絕不記 email 原文
     if (parsed.dropped_total + dbDropped(r.data).length + rosterDropped.length > 0) {
