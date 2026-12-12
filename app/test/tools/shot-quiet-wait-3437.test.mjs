@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { quietSource, SHOT_QUIET_MS, SHOT_QUIET_CAP_MS } from '../smoke/lib/scenario-page.mjs'
+import { quietSource, waitQuiet, SHOT_QUIET_MS, SHOT_QUIET_CAP_MS } from '../smoke/lib/scenario-page.mjs'
 
 const read = rel => fs.readFileSync(new URL(rel, import.meta.url), 'utf8')
 
@@ -32,4 +32,18 @@ test('#3437 等畫面安靜：畫面不動就在安靜窗後回 true，一直在
   const busy = await runQuiet(20, 150, 500)
   assert.equal(busy.ok, false)
   assert.ok(busy.ms >= 480, `一直在變的頁面要等到上限，實際 ${busy.ms}`)
+})
+
+test('#3437 等畫面安靜：頁面評估丟錯或沒回結果時，補等到上限才回來（不比舊版的固定等待短）', async () => {
+  const cap = 300
+  for (const S of [async () => { throw new Error('頁面已關') }, async () => ({ result: { value: undefined } }), async () => ({ result: { value: false } })]) {
+    const t0 = performance.now()
+    const ok = await waitQuiet(S, 100, cap)
+    const ms = performance.now() - t0
+    assert.equal(ok, false)
+    assert.ok(ms >= cap - 20, `沒有安靜時要補等到上限 ${cap}ms，實際只等 ${ms}ms`)
+  }
+  const t1 = performance.now()
+  assert.equal(await waitQuiet(async () => ({ result: { value: true } }), 100, cap), true)
+  assert.ok(performance.now() - t1 < 100, '已經安靜就不用補等')
 })
