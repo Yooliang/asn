@@ -34,6 +34,7 @@
 :root[data-skin="modern"] .dlg-head,:root[data-skin="line"] .dlg-head{background:transparent;border-bottom:1px solid var(--line);text-shadow:none}
 :root[data-skin="modern"] .set-card,:root[data-skin="line"] .set-card{border:1px solid var(--line);border-radius:12px;background:var(--panel)}
 :root[data-skin="modern"] .set-sel,:root[data-skin="line"] .set-sel,:root[data-skin="modern"] .set-input,:root[data-skin="line"] .set-input,:root[data-skin="modern"] .set-area,:root[data-skin="line"] .set-area{border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+:root[data-skin="modern"] .set-sel:disabled,:root[data-skin="line"] .set-sel:disabled,:root[data-skin="modern"] .set-input:disabled,:root[data-skin="line"] .set-input:disabled,:root[data-skin="modern"] .set-area:disabled,:root[data-skin="line"] .set-area:disabled{background:var(--panel-soft);color:var(--muted)}
 :root[data-skin="modern"] .ctab,:root[data-skin="line"] .ctab{border-color:transparent;background:transparent}
 :root[data-skin="modern"] .toolbar,:root[data-skin="line"] .toolbar,:root[data-skin="modern"] .tb-bottom .toolbar,:root[data-skin="line"] .tb-bottom .toolbar{background:var(--panel)}
 :root[data-skin="modern"] .to-line,:root[data-skin="line"] .to-line{background:var(--panel)}

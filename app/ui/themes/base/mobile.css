@@ -277,6 +277,7 @@
 .m-opt-tag.is-out{color:var(--accent)}   /* 尚未登入：只標字、卡片照樣能選，顏色跟反灰的「尚未安裝」分開 */
 .m-field{display:flex;flex-direction:column;gap:6px;font-size:14px;color:var(--title-fg)}
 .m-field .set-sel,.m-field .set-input,.m-field .set-area{min-height:44px;border:1px solid var(--line);border-radius:8px;padding:8px 12px;background:var(--panel);user-select:text;-webkit-user-select:text;width:100%}
+.m-form .set-input:disabled,.m-form .set-sel:disabled,.m-field .set-sel:disabled,.m-field .set-input:disabled,.m-field .set-area:disabled{background:var(--panel-soft);color:var(--muted)}
 .m-prog{margin:12px 0 0;font-size:17px;line-height:1.5;color:var(--title-fg)}
 .m-prog.is-failed{color:var(--busy)}
 .m-prog.is-done{color:#1f7a2a;font-weight:700}
