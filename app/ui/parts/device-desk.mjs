@@ -46,7 +46,7 @@ export const AsnDeviceDesk = {
                 <asn-note kind="warn">{{ QUOTA_TEXT.refreshRisk }}{{ QUOTA_TEXT.refreshWarn }}<template #action><asn-button :disabled="quota.busy" @click="act('quota-refresh', true)">{{ QUOTA_TEXT.refreshConfirm }}</asn-button></template></asn-note>
               </template>
               <span class="dv-ibtns" v-if="quota.confirm !== 'refresh'">
-                <asn-button :disabled="quota.busy" @click="act('quota-refresh', !quota.extraRefresh)">{{ quota.extraRefresh ? QUOTA_TEXT.refreshOff : quota.confirm === 'refresh' ? QUOTA_TEXT.refreshConfirm : QUOTA_TEXT.refreshOn }}</asn-button>
+                <asn-button :disabled="quota.busy" @click="act('quota-refresh', !quota.extraRefresh)">{{ quota.extraRefresh ? QUOTA_TEXT.refreshOff : QUOTA_TEXT.refreshOn }}</asn-button>
               </span>
               <details><summary>{{ QUOTA_TEXT.more }}</summary>
                 <small>{{ QUOTA_TEXT.refreshNote }}</small>
