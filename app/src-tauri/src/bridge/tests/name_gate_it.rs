@@ -85,7 +85,8 @@ impl Rig {
 }
 
 const TOO_LONG: &str = "改名之前其他設備看不到它"; // 不上傳那一版的通知句，這次不做，測試確認不會出現
-const RULE: &str = "不合 ASN 的命名規則";
+const RULE: &str = "outside the ASN rule";
+const RULE_TEXT: &str = "不合 ASN 的命名規則";
 
 /// #2544：名字太長、沒有舊名、後台從沒認得這段對話（夥伴存檔裡沒有）→ 這一筆不上傳，其餘照傳；畫面一則、那個視窗一則，只講一次，log 不寫名字原文
 #[tokio::test]
@@ -204,9 +205,10 @@ async fn _2498_開著時改成含空格的名字_當下通知一次_各表照搬
     r.h.core.refresh_roster(T0 + 1_000).await;
     assert_eq!(r.calls(), vec![("T-甲".to_string(), "my partner".to_string())], "照搬，行為不變");
     assert!(r.h.core.known_entry("my partner").is_some() && r.h.core.known_entry("T-甲").is_none());
-    assert_eq!(r.h.core.log.count(RULE), 1, "使用者畫面講一次");
-    assert_eq!(r.tips(RULE), 1, "視窗收到一次");
-    assert!(r.tips("/rename") >= 1);
+    assert_eq!(r.h.core.log.count(RULE), 1, "只寫進 log 一次");
+    assert_eq!(r.h.core.log.count(RULE_TEXT), 0, "不再對使用者講");
+    assert_eq!(r.tips(RULE_TEXT), 0, "視窗不再收到");
+    assert_eq!(r.tips("/rename"), 0);
     r.h.core.refresh_roster(T0 + 2_000).await;
     assert_eq!(r.h.core.log.count(RULE), 1, "同名不重複");
     // 改成合規：照搬、不通知
@@ -229,8 +231,8 @@ async fn _2498_改名被撞名擋下_每輪偵測到同一筆_不合規的名字
         r.h.core.refresh_roster(T0 + i * 1_000).await;
     }
     assert!(r.calls().is_empty(), "撞名：終端清單不動（確認每輪真的是被擋下的同一筆）");
-    assert_eq!(r.h.core.log.count(RULE), 1, "三輪只講一次");
-    assert_eq!(r.tips(RULE), 1, "視窗只收到一次");
+    assert_eq!(r.h.core.log.count(RULE), 1, "三輪 log 只寫一次");
+    assert_eq!(r.tips(RULE_TEXT), 0, "視窗不再收到");
 }
 
 /// 名字改好（合規）之後就忘掉；之後同一個名字再被改壞，可以再講一次
@@ -271,19 +273,19 @@ async fn _2498_終端清單沒跟上改名_原因進通知_同一組只講一次
     assert_eq!(r.h.core.log.count("終端清單沒有跟著改"), 1);
 }
 
-/// 同一次改名，新名既不合 ASN 命名規則（含空格）、終端標題規則又拒：視窗只收到「不合命名規則」那一則，不另收「終端清單沒跟著改」
+/// 同一次改名，新名既不合 ASN 命名規則（含空格）、終端標題規則又拒：只講「終端清單沒跟著改」（不合命名規則只進 log）
 #[tokio::test]
-async fn _2498_新名不合命名規則又被終端拒_同一件事只講一次() {
+async fn _2622_新名不合命名規則又被終端拒_只講終端沒跟上這一則() {
     let mut r = rig(&[(5000, "T-甲", SID_A)], &[]).await;
     *r.reject.lock().unwrap() = Some("標題最多 40 個字".into());
     let n45 = format!("長 {}", "長".repeat(43));
     r.rename_in_file(5000, &n45, SID_A);
     r.h.core.refresh_roster(T0 + 1_000).await;
     assert_eq!(r.h.core.log.count("relabel rejected"), 1, "原因仍進 log");
-    assert_eq!(r.tips(RULE), 1, "收到不合命名規則那則");
-    assert_eq!(r.tips("終端清單沒有跟著改"), 0, "不再另發終端那則");
+    assert_eq!(r.tips(RULE_TEXT), 0, "不合命名規則那則已拿掉");
+    assert_eq!(r.tips("終端清單沒有跟著改"), 1, "終端沒跟上要讓使用者知道");
     assert_eq!(r.tips("/rename"), 1, "視窗總共只收到一則");
-    assert_eq!(r.h.core.log.count("終端清單沒有跟著改"), 0);
+    assert_eq!(r.h.core.log.count("終端清單沒有跟著改"), 1);
     assert_eq!(r.h.core.log.count(RULE), 1);
 }
 
