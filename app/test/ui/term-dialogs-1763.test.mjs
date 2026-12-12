@@ -213,7 +213,36 @@ test('#1763 R4b 終端清單的送字區：不能送時說原因、按不下去�
   try { assert.equal(withLabel(sending, '送出').disabled, true) } finally { sending.unmount() }
 })
 
-test('#1763 R4b 終端清單的訊息走固定元件；清單空的時候有去路', () => {
+const realTermsClose = (send, terms) => {
+  const src = fs.readFileSync(new URL('../../ui/pages/list/ads-terms.mjs', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+  const withdraw = /function termSendWithdraw\(\) \{[\s\S]*?\n\}/.exec(src)[0]
+  const close = /export (function termsClose\(\) \{[^}]*\})/.exec(src)[1]
+  const api = { withdraw: async () => {} }
+  return new Function('termSend', 'terms', 'termRemoteApi', 'termEntrySet', `${withdraw}\n${close}\nreturn termsClose`)(send, terms, api, () => {})
+}
+
+test('#1763 R4b 送字打到一半用 Esc、點框外、✕ 關掉終端清單：字不丟，重開還在', async () => {
+  for (const way of [esc, outside, cross]) {
+    const send = sendState({ id: '4' }), terms = { open: true }
+    const draft = { ok: true, reason: '' }
+    const first = openList({ send, draft })
+    let name
+    try {
+      await first.trigger(box(first).querySelector('textarea'), 'input', { value: '打到一半的指令' })
+      const [label, fire] = way(first)
+      name = label
+      first.clearEmitted()
+      await fire()
+      assert.equal(first.emitted('close').length, 1, `${name} 會要求關閉`)
+      realTermsClose(send, terms)()
+    } finally { first.unmount() }
+    assert.deepEqual([terms.open, send.id, send.text], [false, '4', '打到一半的指令'], name)
+    const again = openList({ send, draft })
+    try { assert.equal(box(again).querySelector('textarea').value, '打到一半的指令', name) } finally { again.unmount() }
+  }
+})
+
+test('#1763 R4b 終端清單的訊息走固定元件；清單空的時候有去路',() => {
   const m = openList({ rows: [termRow({ held: '已等你 6 分鐘' })], send: sendState({ id: '4', note: '已送出', error: '沒有送出' }), adopt: { note: '已解除接手', error: '接手失敗' } })
   try {
     assert.deepEqual(statuses(m, 'ok'), ['已送出', '已解除接手'])
