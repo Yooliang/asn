@@ -560,7 +560,7 @@ export async function runOnce(opts, deps) {
     log(`執行：node ${args.join(' ')}`)
     const r = spawn('node', args, { cwd: root })
     log(`子程序結束碼 ${r.status}\n--- stdout ---\n${r.stdout ?? ''}\n--- stderr ---\n${r.stderr ?? ''}`)
-    const out = finish(r.status === 0, `local_sign_publish 結束碼 ${r.status}，細節看 auto-publish.log${r.status === 0 ? '' : sameVersionRerunHint({ stdout: r.stdout, stderr: r.stderr, platform: d.platform, tag: d.tag })}`, r.status)
+    const out = finish(r.status === 0, `local_sign_publish 結束碼 ${r.status}，細節看 auto-publish.log${r.status === 0 ? '' : sameVersionRerunHint({ stdout: r.stdout, stderr: r.stderr, platform: d.platform, tag: d.tag, room: opts.room })}`, r.status)
     // 正式發佈成功但群組沒貼成（#2345）：子程序結束碼是 0，只能靠 stdout 的固定標記得知。發佈結果照記成功（不暫停發佈），
     // 另外留 post-failed 告警讓人補貼。放在 finish 之後：finish 若貼出別的訊息成功會 resolve post-failed，不能把這筆清掉；
     // 之後只有 --ack-alert post-failed（一次清全部）、或下一次真的貼成功才會清；已發佈的版本不是失敗類，--ack 不收。
