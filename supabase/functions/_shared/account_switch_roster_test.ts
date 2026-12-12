@@ -203,3 +203,17 @@ Deno.test("額外帳號：只有 Claude 能標；不進舊表、會進帳號列�
   const roster = calls.find((c) => c.fn === "asn_relay_acct_roster_report")!.args.p_accounts as { email: string }[];
   assertEquals(roster.map((a) => a.email), ["q@x.test", "a@x.test"]);
 });
+
+Deno.test("#3409 帳號列表的回報有沒有完整：Edge 一筆都沒丟才告訴資料庫是完整的（可以拿掉這台沒報的帳號），丟了任一筆就只加不減", async () => {
+  const clean = fakeDeps();
+  await handleAcctAction(clean.deps, { id: "W" }, "acct_report", { accounts: [C, { ...C, email: "q@x.test", current: false, extra: true }] });
+  assertEquals(clean.calls.find((c) => c.fn === "asn_relay_acct_roster_report")!.args.p_complete, true);
+  const empty = fakeDeps();
+  await handleAcctAction(empty.deps, { id: "W" }, "acct_report", { accounts: [] });
+  assertEquals(empty.calls.find((c) => c.fn === "asn_relay_acct_roster_report")!.args.p_complete, true, "空名單＝這台現在沒有帳號，也是完整的");
+  const mixed = fakeDeps();
+  await handleAcctAction(mixed.deps, { id: "W" }, "acct_report", { accounts: [C, { vendor: "claude", email: "壞掉" }] });
+  const call = mixed.calls.find((c) => c.fn === "asn_relay_acct_roster_report")!;
+  assertEquals(call.args.p_complete, false);
+  assertEquals((call.args.p_accounts as { email: string }[]).map((a) => a.email), ["a@x.test"]);
+});
