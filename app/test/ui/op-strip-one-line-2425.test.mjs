@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { createOpRunner, PartnerOpStrip } from '../../ui/lib/partner/partner-ops-ui.mjs'
 import { opLineNote, runFor } from '../../ui/lib/mobile/mobile-ops.mjs'
-import { mountComponent } from '../helpers/render.mjs'
+import { assertNoEl, mountComponent } from '../helpers/render.mjs'
 import { dismissResult } from '../../ui/lib/core/ui-kit.mjs'
 import { PID } from '../fake-relay.mjs'
 
@@ -37,7 +37,7 @@ test('#2425 P9 後半 名單列選單開始的操作，點進那位的對話後�
   const m = mountComponent(ChatPane, V => (props = V.reactive({ friend: FR, log: [], noBar: true, opNote: null })))
   try {
     await settle(m)
-    assert.equal(m.find('.typing.typing-op'), null)
+    assertNoEl(m, '.typing.typing-op')
     void runner.start(FR, 'close', {})
     props.opNote = opLineNote(runFor(state.runs, FR.id)); await settle(m)
     assert.ok(m.find('.typing.typing-op'), '底部條進入操作進度')
@@ -47,7 +47,7 @@ test('#2425 P9 後半 名單列選單開始的操作，點進那位的對話後�
     assert.match(m.find('.typing .bar-text').textContent, /^小文：已關閉/)
     runner.dismiss(FR.id)
     props.opNote = opLineNote(runFor(state.runs, FR.id)); await settle(m)
-    assert.equal(m.find('.typing.typing-op'), null, '進度消失後回到平常那一行')
+    assertNoEl(m, '.typing.typing-op', '進度消失後回到平常那一行')
   } finally { m.unmount(); dismissResult() }
 })
 
