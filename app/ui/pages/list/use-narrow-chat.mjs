@@ -20,6 +20,7 @@ export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, 
   const fixed = narrowChatPaneProps({ isPhone })
   const narrowProps = computed(() => Object.freeze({ ...fixed, ...NARROW_LIST_PANE_PROPS, speakApi: voice, usageBar: usageBar.value }))
   const paneProps = computed(() => (paneOnly.value !== '' ? narrowProps.value : NO_PROPS))
+  const viewActive = id => (isPhone ? paneOnly.value !== 'list' && ui.active === id : null)
 
   const opsOpen = ref(false)
   const usageOpen = ref(false)
@@ -84,7 +85,7 @@ export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, 
   })
 
   return {
-    on, stackClass, friend, head, ops: opsView, paneProps, usageBar, setUsageBar,
+    on, stackClass, friend, head, ops: opsView, paneProps, viewActive, usageBar, setUsageBar,
     opsOpen, usageOpen, offlineOpen, usageView, text: USAGE_TEXT,
     openOps, closeOps, pickOps, wake: wakeUp, toggleTerm, toggleOffline, pickOffline,
     openUsage, closeUsage, sinceUsage, recalcUsage,

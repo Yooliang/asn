@@ -72,7 +72,7 @@
 .pv-body img.pv-thumb{opacity:.75;image-rendering:auto}
 /* 看大圖縮放（#1498）：觸控交給程式處理（不讓瀏覽器捲動或整頁縮放）；放大後可以拖 */
 .pv-body{overflow:hidden}
-.pv-body img.pv-img{touch-action:none;user-select:none;-webkit-user-select:none;cursor:zoom-in;transform-origin:center center;will-change:transform}
+.pv-body img.pv-img{touch-action:none;user-select:none;-webkit-user-select:none;cursor:zoom-in;transform-origin:center center}
 .pv-body img.pv-img.zoomed{cursor:grab}
 .pv-body img.pv-img.zoomed:active{cursor:grabbing}
 .pv-msg{color:#fff;font-size:13px;text-align:center;overflow-wrap:anywhere}

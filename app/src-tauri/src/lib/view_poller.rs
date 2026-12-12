@@ -130,11 +130,8 @@ pub(super) type RemoteInputs = view_d_input::RemoteInputs;
 
 /// 打字的補送：每 300 毫秒看一次，那台沒確認的再送；最舊的一幅 5 秒還沒確認就停下（不跳過缺的字），結束這次打字
 #[cfg(all(desktop, feature = "gui"))]
-pub(super) fn spawn_input_resend(app: AppHandle, label: String, views: Arc<view_remote::RemoteViews>, inputs: Arc<RemoteInputs>, id: String) {
-    let id2 = id.clone();
-    tauri::async_runtime::spawn(view_d_input::resend_loop(views, inputs, id, move || {
-        let _ = app.emit_to(label.as_str(), view_d_input::STALLED_EVENT, serde_json::json!({ "id": id2 }));
-    }));
+pub(super) fn spawn_input_resend(views: Arc<view_remote::RemoteViews>, inputs: Arc<RemoteInputs>, id: String) {
+    tauri::async_runtime::spawn(view_d_input::resend_loop(views, inputs, id));
 }
 
 /// 看的那台要看的那台：節點、名字、設備公鑰，和本機記住的比過的結果
