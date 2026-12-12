@@ -132,7 +132,7 @@ impl PartnerOps {
     }
 
     /// Claude 換班（`handover`）做完記一行。舊視窗關了沒看那個程序還在不在，不看失敗句子。
-    /// 作罷（前任又被壓縮）不記。寄出去了就在結果上標 `noted`，下令的畫面看到它不再另寫本機那一行。
+    /// 作罷（前任又被壓縮）不記。換班成功且後台回了編號就在結果帶 `note_rid`（下令的畫面用附交接檔位置的那一行取代它），其餘寄出去了標 `noted`，下令的畫面看到就不再另寫本機那一行。
     pub(super) fn noted_handover(&self, op: &Op, t: switch::Target) -> OpResult {
         let old_pid = t.pid;
         self.handover_claude(&op.id, &op.partner_id);
@@ -146,8 +146,10 @@ impl PartnerOps {
             _ => "handover_noshow",
         };
         let sent = self.chat_note_within(&op.partner_id, code, CHAT_NOTE_CAP);
-        if sent.is_some() {
-            mark(&mut r, "noted", Value::Bool(true));
+        match sent {
+            Some(rid) if r.status == "ok" && !rid.is_empty() => mark(&mut r, "note_rid", Value::String(rid)),
+            Some(_) => mark(&mut r, "noted", Value::Bool(true)),
+            None => {}
         }
         r
     }
