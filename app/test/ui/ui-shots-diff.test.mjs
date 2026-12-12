@@ -290,7 +290,7 @@ test('#3251 --page m／--shard i/n：只挑手機頁；各片互不重疊、合�
   const mobile = shotScenarios(SCENARIOS, [], { page: 'm' })
   assert.ok(mobile.length > 100 && mobile.every(s => pageOf(s) === 'm'))
   assert.ok(shotScenarios(SCENARIOS).length > mobile.length, '還有別的頁面，--page 真的有篩')
-  for (const n of ['m-msg-ref', 'm-msg-ref-modern', 'm-msg-ref-line']) assert.ok(!new Set(mobile.map(s => s.name)).has(n) && n in UNSTABLE_SCENARIOS && UNSTABLE_SCENARIOS[n].length > 5, `${n} 是本機實測不穩、明列排除的情境（要附原因）`)
+  for (const n of ['m-msg-ref', 'm-msg-ref-modern', 'm-msg-ref-line']) assert.ok(new Set(mobile.map(s => s.name)).has(n) && !(n in UNSTABLE_SCENARIOS), `${n} 已移出排除表，要在手機組裡`)
   for (const total of [1, 4, 6]) {
     const parts = Array.from({ length: total }, (_, i) => shardScenarios(mobile, { index: i + 1, total }).map(s => s.name))
     assert.deepEqual(parts.flat().sort(), mobile.map(s => s.name).sort(), `${total} 片合起來剛好是全部`)
