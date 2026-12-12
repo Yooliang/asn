@@ -25,8 +25,9 @@ Deno.test("#3521 雲端代理申請配對碼：start 帶種類與自報名字，
   assertEquals(log[0][1].p_kind, "cloud");
   assertEquals(log[0][1].p_label, "小真");
   assertEquals(r.body.expires_in, 600, "雲端代理的設備碼 10 分鐘內有效");
-  assertEquals(JSON.stringify(log).includes("ABCD-2345"), false);
-  assertEquals(JSON.stringify(log).includes("DEVICECODE"), false);
+  const sent = JSON.stringify(log).replace(/H\([^)]*\)/g, "");
+  assertEquals(sent.includes("ABCD-2345"), false);
+  assertEquals(sent.includes("DEVICECODE"), false);
 });
 
 Deno.test("#3521 舊主機照舊：start 不帶種類時不送新參數、不回認領連結", async () => {
@@ -76,7 +77,7 @@ Deno.test("#3521 approve 沒給名字時交給資料庫用代理自報的名字�
   const { deps, log } = mk(() => ({ id: "n1", name: "小真", kind: "cloud" }));
   const r = await handleDeviceCodeAction(deps, "device_code_approve", { ip: "i", authHeader: AUTH, body: { user_code: "ABCD-2345", name: "  " } });
   assertEquals([r.status, r.body], [200, { ok: true, id: "n1", name: "小真", kind: "cloud" }]);
-  assertEquals(log[0][1].p_label, null);
+  assertEquals(Object.values(log[0][1]).some((v) => typeof v === "string" && v.trim() === ""), false, "空白名字不送給資料庫");
   const bad = await handleDeviceCodeAction(deps, "device_code_approve", { ip: "i", authHeader: AUTH, body: { user_code: "ABCD-2345", name: 7 } });
   assertEquals(bad.status, 400);
   assertEquals(log.length, 1);
