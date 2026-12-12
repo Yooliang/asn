@@ -10,6 +10,9 @@ use crate::{bridge, device_id, input_consent, view_poll};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+#[path = "../device/headless_view_gate.rs"]
+pub mod headless_view_gate;
+
 /// 讀不到設備金鑰時多久再試
 const KEY_RETRY: std::time::Duration = std::time::Duration::from_secs(600);
 
