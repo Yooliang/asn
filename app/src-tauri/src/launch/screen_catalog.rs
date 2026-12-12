@@ -13,7 +13,8 @@
 
 #![cfg_attr(not(test), allow(dead_code))]
 
-use super::claude_screen::ClaudeScreenKind as K;
+use super::claude_screen::{ClaudeScreenKind as K, BYPASS_YES, TRUST_NO, TRUST_YES};
+use crate::partner::id::DisplayName;
 
 /// 一種畫面的完整說明
 pub(crate) struct ScreenEntry {
@@ -26,6 +27,13 @@ pub(crate) struct ScreenEntry {
     pub notice: Option<(&'static str, &'static str)>,
     /// 終端畫面開著時的一行提示；沒有就不顯示
     pub hint: Option<&'static str>,
+    pub terminal: Option<TerminalStep>,
+}
+
+pub(crate) struct TerminalStep {
+    pub choices: &'static [&'static str],
+    pub note: &'static str,
+    pub timeout: &'static str,
 }
 
 pub(crate) const SCREEN_CATALOG: [ScreenEntry; 12] = [
@@ -35,6 +43,7 @@ pub(crate) const SCREEN_CATALOG: [ScreenEntry; 12] = [
         label: "等你回答：權限",
         notice: Some(("夥伴在等你回答", "「{name}」在等你同意一項操作，請到它的視窗確認。")),
         hint: Some("它在等你同意一項操作：直接在下面的畫面按數字鍵回答。"),
+        terminal: None,
     },
     ScreenEntry {
         kind: K::TrustFolder,
@@ -42,6 +51,11 @@ pub(crate) const SCREEN_CATALOG: [ScreenEntry; 12] = [
         label: "等你回答：信任資料夾",
         notice: Some(("夥伴在等你回答", "「{name}」在問要不要信任這個資料夾，請到它的視窗確認。")),
         hint: Some("它在問要不要信任這個資料夾：直接在下面的畫面回答。"),
+        terminal: Some(TerminalStep {
+            choices: &[TRUST_YES],
+            note: "卡在「是否信任這個資料夾」，打開終端選「{0}」",
+            timeout: "「{name}」卡在 Claude 第一次問「是否信任這個資料夾」。請到 ASN 打開這個夥伴的終端，選「{0}」。",
+        }),
     },
     ScreenEntry {
         kind: K::BypassWarning,
@@ -49,6 +63,11 @@ pub(crate) const SCREEN_CATALOG: [ScreenEntry; 12] = [
         label: "卡在略過權限警告",
         notice: Some(("夥伴在等你確認", "「{name}」第一次開啟，要你同意它的權限設定，請到它的視窗確認。")),
         hint: Some("它在等你確認權限設定：直接在下面的畫面回答。"),
+        terminal: Some(TerminalStep {
+            choices: &[BYPASS_YES, TRUST_NO],
+            note: "卡在「是否同意略過權限模式」，打開終端看清楚警告後自己選「{0}」（不同意選「{1}」）",
+            timeout: "「{name}」卡在 Claude 第一次問是否同意略過權限模式。請到 ASN 打開這個夥伴的終端，看清楚警告後自己選「{0}」；不同意就選「{1}」。",
+        }),
     },
     ScreenEntry {
         kind: K::Login,
@@ -56,6 +75,7 @@ pub(crate) const SCREEN_CATALOG: [ScreenEntry; 12] = [
         label: "需要登入",
         notice: Some(("夥伴需要登入", "「{name}」需要登入才能繼續，請到它的視窗登入。")),
         hint: None,
+        terminal: None,
     },
     ScreenEntry {
         kind: K::UsageLimit,
@@ -63,6 +83,7 @@ pub(crate) const SCREEN_CATALOG: [ScreenEntry; 12] = [
         label: "額度用完",
         notice: Some(("夥伴的額度用完了", "「{name}」的額度用完了，要等額度恢復才能繼續。")),
         hint: None,
+        terminal: None,
     },
     ScreenEntry {
         kind: K::UsageMenu,
@@ -70,6 +91,7 @@ pub(crate) const SCREEN_CATALOG: [ScreenEntry; 12] = [
         label: "額度用完：等你選",
         notice: Some(("夥伴的額度用完了", "「{name}」的額度用完了，在問接下來要怎麼做，請到它的對話或視窗選。")),
         hint: Some("它的額度用完了，在問接下來要怎麼做：直接在下面的畫面選。"),
+        terminal: None,
     },
     ScreenEntry {
         kind: K::OtherAccount,
@@ -77,6 +99,7 @@ pub(crate) const SCREEN_CATALOG: [ScreenEntry; 12] = [
         label: "等你回答：換帳號",
         notice: Some(("夥伴在等你回答", "「{name}」在問換了帳號之後要不要接著這段對話，請到它的對話或視窗選。")),
         hint: Some("它在問換了帳號之後要不要接著這段對話：直接在下面的畫面選。"),
+        terminal: None,
     },
     ScreenEntry {
         kind: K::PlanApproval,
@@ -84,6 +107,7 @@ pub(crate) const SCREEN_CATALOG: [ScreenEntry; 12] = [
         label: "等你回答：計畫",
         notice: Some(("夥伴在等你回答", "「{name}」寫好計畫，在問要不要開始做，請到它的對話或視窗選。")),
         hint: Some("它寫好計畫，在問要不要開始做：直接在下面的畫面選。"),
+        terminal: None,
     },
     ScreenEntry {
         kind: K::Question,
@@ -91,6 +115,7 @@ pub(crate) const SCREEN_CATALOG: [ScreenEntry; 12] = [
         label: "等你回答：問題",
         notice: Some(("夥伴在問你問題", "「{name}」在等你選一個答案，請到它的視窗回答。")),
         hint: None,
+        terminal: None,
     },
     ScreenEntry {
         kind: K::QuestionView,
@@ -98,15 +123,17 @@ pub(crate) const SCREEN_CATALOG: [ScreenEntry; 12] = [
         label: "等你回答：問題",
         notice: Some(("夥伴在問你問題", "「{name}」在等你選答案，請到它的視窗回答。")),
         hint: None,
+        terminal: None,
     },
     // 認不得種類的選單（#1799）：名單標「需要人工確認」，但不跳提醒、不給終端提示，只寫 ui.log
-    ScreenEntry { kind: K::Attention, code: "attention", label: "需要人工確認", notice: None, hint: None },
+    ScreenEntry { kind: K::Attention, code: "attention", label: "需要人工確認", notice: None, hint: None, terminal: None },
     ScreenEntry {
         kind: K::HeldMessage,
         code: "held_message",
         label: "等你確認：外來訊息",
         notice: Some(("夥伴收到外來訊息", "「{name}」收到一則外來訊息，等你決定要不要放行。")),
         hint: Some("它收到一則外來訊息，在等你決定要不要放行：請用跳出的提示框，或到它自己的終端視窗處理；這裡打的字不會送出。"),
+        terminal: None,
     },
 ];
 
@@ -118,6 +145,19 @@ pub(crate) fn code_of(kind: K) -> &'static str {
 /// 代號 → 名單顯示的說明；不認得的代號回 None（檔案裡的其他內容一律不顯示）
 pub(crate) fn label_of(code: &str) -> Option<&'static str> {
     SCREEN_CATALOG.iter().find(|e| e.code == code).map(|e| e.label)
+}
+
+fn fill(template: &str, choices: &[&str]) -> String {
+    choices.iter().enumerate().fold(template.to_string(), |s, (i, c)| s.replace(&format!("{{{i}}}"), c))
+}
+
+pub(crate) fn has_terminal_step(code: &str) -> bool {
+    SCREEN_CATALOG.iter().any(|e| e.code == code && e.terminal.is_some())
+}
+
+pub(crate) fn terminal_timeout(code: &str, shown: &DisplayName) -> Option<String> {
+    let step = SCREEN_CATALOG.iter().find(|e| e.code == code)?.terminal.as_ref()?;
+    Some(fill(step.timeout, step.choices).replace("{name}", &shown.to_string()))
 }
 
 /// 前端檔案 `ui/lib/launch/stuck-screens.mjs` 應有的內容（由清單產出）
@@ -132,7 +172,8 @@ pub(crate) fn render_frontend_module() -> String {
     );
     for e in &SCREEN_CATALOG {
         let notice = e.notice.map_or("null".to_string(), |(t, b)| format!("{{ title: {}, body: {} }}", q(t), q(b)));
-        out.push_str(&format!("  {{ code: {}, label: {}, notice: {}, hint: {} }},\n", q(e.code), q(e.label), notice, opt(e.hint)));
+        let terminal = e.terminal.as_ref().map(|t| fill(t.note, t.choices));
+        out.push_str(&format!("  {{ code: {}, label: {}, notice: {}, hint: {}, terminal: {} }},\n", q(e.code), q(e.label), notice, opt(e.hint), opt(terminal.as_deref())));
     }
     out.push_str("]\n");
     out
@@ -174,6 +215,30 @@ mod tests {
             if let Some((_, body)) = e.notice {
                 assert!(body.contains("{name}"), "提醒要說是哪位夥伴：{}", e.code);
             }
+        }
+    }
+
+    #[test]
+    fn _2277_到終端怎麼選的說明只在清單裡_選項字樣用畫面辨認的那一份() {
+        let with: Vec<K> = SCREEN_CATALOG.iter().filter(|e| e.terminal.is_some()).map(|e| e.kind).collect();
+        assert_eq!(with, [K::TrustFolder, K::BypassWarning]);
+        for e in SCREEN_CATALOG.iter() {
+            let Some(t) = e.terminal.as_ref() else { continue };
+            let timeout = terminal_timeout(e.code, &DisplayName::new("小乙")).expect("有終端步驟就有逾時說明");
+            assert!(timeout.starts_with("「小乙」"), "{timeout}");
+            for s in [fill(t.note, t.choices), timeout] {
+                assert!(!s.contains('{') && !s.contains('}'), "還有沒換掉的位置：{s}");
+                assert!(s.contains("終端") && !s.contains("Enter"), "{s}");
+                for c in t.choices {
+                    assert!(s.contains(&format!("「{c}」")), "{s} 少了「{c}」");
+                }
+            }
+        }
+        assert_eq!(SCREEN_CATALOG.iter().find(|e| e.kind == K::TrustFolder).and_then(|e| e.terminal.as_ref()).map(|t| t.choices), Some(&[TRUST_YES][..]));
+        assert_eq!(SCREEN_CATALOG.iter().find(|e| e.kind == K::BypassWarning).and_then(|e| e.terminal.as_ref()).map(|t| t.choices), Some(&[BYPASS_YES, TRUST_NO][..]));
+        for code in ["permission", "login", "", "unknown"] {
+            assert_eq!(terminal_timeout(code, &DisplayName::new("小乙")), None, "{code}");
+            assert!(!has_terminal_step(code), "{code}");
         }
     }
 
