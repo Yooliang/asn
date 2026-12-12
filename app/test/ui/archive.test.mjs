@@ -99,6 +99,21 @@ test('送出：內容只含節點、夥伴代號與旗標（不送名字）；�
   assert.deepEqual([none.ok, /更新/.test(none.text)], [false, true], '沒有這個介面（舊版）')
 })
 
+test('封存失敗：畫面講白話，後台給的原文與錯誤內容寫進記錄（不准只換白話就把原文丟掉）', async () => {
+  const lines = []
+  const real = console.warn
+  console.warn = (...a) => lines.push(a)
+  try {
+    const thrown = await runArchive({ partnerArchive: async () => { throw new Error('partner_archive HTTP 502 upstream_down') } }, F('H', 'a'), true)
+    const refused = await runArchive({ partnerArchive: async () => ({ ok: false, error: 'db_locked_by_other', status: 409 }) }, F('H', 'b'), false)
+    assert.equal(thrown.ok, false); assert.doesNotMatch(thrown.text, /502|upstream_down/, '畫面不露原文')
+    assert.deepEqual([refused.ok, refused.text], [false, '封存失敗，請稍後再試'])
+    assert.equal(lines.length, 2)
+    assert.equal(lines[0][0], '[ASN]'); assert.match(lines[0].slice(1).join(' '), /封存失敗：a.*HTTP 502 upstream_down/)
+    assert.equal(lines[1][0], '[ASN]'); assert.match(lines[1].slice(1).join(' '), /封存（取消）失敗：b.*db_locked_by_other.*409/)
+  } finally { console.warn = real }
+})
+
 test('接線：電腦版右鍵與手機「⋯」只用 manageItems；已封存另成群組；取消封存有入口；介面名單與 Rust 指令', () => {
   const list = jsSource('ui/pages/list/list.js'), lhtml = read('ui/pages/list/list.html'), m = jsSource('ui/pages/m/m.js'), mhtml = read('ui/pages/m/m.html')
   assert.match(list, /rosterShownGroups\(activeFriends\(friendsAct\.value\), o\)/, '電腦版名單只放沒封存的')
