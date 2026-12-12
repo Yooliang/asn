@@ -769,5 +769,11 @@ mod tests;
 #[cfg(test)]
 mod tests_ctx;
 
+mod assemble;
+pub use self::assemble::{assemble_roster_body, RosterBodyParts, UploadMeta};
+
+#[cfg(test)]
+mod tests_assemble;
+
 #[cfg(test)]
 mod tests_usage;
