@@ -22,7 +22,7 @@ fn mine(_: &std::fs::Metadata) -> u32 {
 }
 
 fn world(owner_of: &dyn Fn(&std::fs::Metadata) -> u32) -> World<'_> {
-    World { windowless: true, remote_on: true, euid: ME, owner_of }
+    World { windowless: true, remote_on: true, legacy_ok: false, euid: ME, owner_of }
 }
 
 fn verdict(d: &Path) -> Result<(), Refusal> {
@@ -139,6 +139,46 @@ fn 原因講白話_不含路徑與金鑰內容() {
     let line = verdict(d.path()).unwrap_err().line();
     assert!(line.contains("權限不合格（要只有本人可讀寫"), "{line}");
     assert!(!line.contains(d.path().to_str().unwrap()) && !line.contains("key-bytes"), "{line}");
+}
+
+fn sealed_key(dir: &Path) {
+    use base64::Engine;
+    let body = [crate::keystore::PREFIX, &[7u8; 40][..]].concat();
+    let key = dir.join(crate::device_id::KEY_FILE);
+    std::fs::write(&key, base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(body)).unwrap();
+}
+
+#[test]
+fn 有金鑰庫保護的金鑰_權限寬鬆也照舊可被看() {
+    let d = ready();
+    sealed_key(d.path());
+    assert!(crate::keystore::device_key_sealed(d.path()));
+    chmod(&d.path().join(crate::device_id::KEY_FILE), 0o644);
+    chmod(d.path(), 0o777);
+    assert_eq!(verdict(d.path()), Err(Refusal::KeyLoose(0o644)), "沒有舊判斷時只看新檢查");
+    let w = World { legacy_ok: crate::device_id::can_be_viewed_here(d.path()), ..world(&mine) };
+    assert!(w.legacy_ok);
+    assert_eq!(check_in(d.path(), &w), Ok(()));
+}
+
+#[test]
+fn 舊判斷成立也要遠端管理開著() {
+    let d = ready();
+    let w = World { legacy_ok: true, remote_on: false, ..world(&mine) };
+    assert_eq!(check_in(d.path(), &w), Err(Refusal::RemoteOff));
+}
+
+#[test]
+fn 舊判斷成立時不看檔案權限_這也是非_unix_的走法() {
+    let d = tempfile::tempdir().unwrap();
+    let w = World { legacy_ok: true, ..world(&mine) };
+    assert_eq!(check_in(d.path(), &w), Ok(()));
+    let src = include_str!("headless_view_gate.rs");
+    let prod = &src[..src.find("#[cfg(test)]").unwrap()];
+    let tail = prod.split("#[cfg(not(unix))]").nth(1).unwrap();
+    assert!(tail.contains("fn file_permission_check") && tail.contains("Refusal::NotUnix"));
+    let head = prod.split("fn file_permission_check").next().unwrap();
+    assert!(head.contains("if w.legacy_ok {") && head.matches("file_permission_check(").count() == 1);
 }
 
 #[test]

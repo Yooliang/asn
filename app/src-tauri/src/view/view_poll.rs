@@ -41,7 +41,7 @@ pub trait ViewPollHost: Send + Sync + 'static {
     }
     /// 對方金鑰變了、已拒絕。電腦版的設定頁會標「已擋下」；沒有畫面的版本在這裡寫紀錄
     fn key_changed(&self, _node: &str, _sign_pub: &str) {}
-    fn gate_result(&self, _dir: &std::path::Path, _ok: bool) {}
+    fn gate_result(&self, _dir: &std::path::Path, _verdict: &Result<(), String>) {}
     /// 組這次觀看的 port
     fn make_port(&self, args: PortArgs) -> Self::Port;
     /// 取這台的設備金鑰（可能要問系統金鑰庫，所以由輪詢丟到另一條執行緒呼叫）。預設就是正式的取法，測試才換掉
@@ -54,19 +54,23 @@ pub trait ViewPollHost: Send + Sync + 'static {
     }
 }
 
+pub fn from_bool(can: fn(&std::path::Path) -> bool) -> impl Fn(&std::path::Path) -> Result<(), String> {
+    move |dir| if can(dir) { Ok(()) } else { Err(device_id::NOT_VIEWABLE_HERE.to_string()) }
+}
+
 /// 別台要看這台：有人可以看這台才查。全部驗過才接受，否則拒絕。Hello 接上之前一律拒絕。
 /// `can_view` 回 false（這台還不能被看，例如 Linux 的設備私鑰還沒有系統金鑰庫保護）就不查別台的觀看請求，函式直接結束
-pub async fn run_view_poller<H: ViewPollHost>(host: Arc<H>, relay: Arc<Relay>, data_dir: std::path::PathBuf, me_node: String, wake: Arc<tokio::sync::Notify>, can_view: impl Fn(&std::path::Path) -> bool) {
-    if !can_view(&data_dir) {
+pub async fn run_view_poller<H: ViewPollHost>(host: Arc<H>, relay: Arc<Relay>, data_dir: std::path::PathBuf, me_node: String, wake: Arc<tokio::sync::Notify>, can_view: impl Fn(&std::path::Path) -> Result<(), String>) {
+    if can_view(&data_dir).is_err() {
         return;
     }
     let rt = tokio::runtime::Handle::current();
     loop {
         // 門鈴一響（後台建了看畫面／打字的要求會敲這台的門鈴）就馬上查；門鈴斷了或沒響，每 30 秒照常查（#1762、#2161 3b）
         let _ = view_wake::wait_next(std::time::Duration::from_secs(view_wake::POLL_INTERVAL_SECS), &wake).await;
-        let viewable = can_view(&data_dir);
-        host.gate_result(&data_dir, viewable);
-        if !viewable {
+        let verdict = can_view(&data_dir);
+        host.gate_result(&data_dir, &verdict);
+        if verdict.is_err() {
             continue;
         }
         // 放行條件：本機的「允許其他設備替這台開新視窗」開著（兩台是同一個本人，由後台擋）
@@ -86,8 +90,9 @@ pub async fn run_view_poller<H: ViewPollHost>(host: Arc<H>, relay: Arc<Relay>, d
         }) else { continue };
         for row in v.get("requests").and_then(Value::as_array).cloned().unwrap_or_default() {
             let Some(id) = row.get("id").and_then(Value::as_str).map(str::to_string) else { continue };
-            if !can_view(&data_dir) {
-                host.gate_result(&data_dir, false);
+            let verdict = can_view(&data_dir);
+            host.gate_result(&data_dir, &verdict);
+            if verdict.is_err() {
                 break;
             }
             let now_s = (auth::now_ms() / 1000) as i64;
@@ -388,7 +393,7 @@ pub(crate) mod tests {
         let backend = FakeBackend::start(batches);
         let relay = Arc::new(Relay::new(backend.url.clone(), "k".into(), "t".into(), "w".into()));
         let (host, wake) = (Arc::new(FakeHost::default()), Arc::new(tokio::sync::Notify::new()));
-        let task = tokio::spawn(run_view_poller(host.clone(), relay, dir.path().to_path_buf(), "t".into(), wake.clone(), move |_| can_view));
+        let task = tokio::spawn(run_view_poller(host.clone(), relay, dir.path().to_path_buf(), "t".into(), wake.clone(), move |_| if can_view { Ok(()) } else { Err("測試".to_string()) }));
         Rig { host, backend, wake, task, dir }
     }
 
@@ -413,7 +418,7 @@ pub(crate) mod tests {
         let relay = Arc::new(Relay::new(backend.url.clone(), "k".into(), "t".into(), "w".into()));
         let (host, wake) = (Arc::new(FakeHost::default()), Arc::new(tokio::sync::Notify::new()));
         let calls = std::sync::atomic::AtomicUsize::new(0);
-        let task = tokio::spawn(run_view_poller(host.clone(), relay, dir.path().to_path_buf(), "t".into(), wake.clone(), move |_| calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst) < passes));
+        let task = tokio::spawn(run_view_poller(host.clone(), relay, dir.path().to_path_buf(), "t".into(), wake.clone(), move |_| if calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst) < passes { Ok(()) } else { Err("測試".to_string()) }));
         Rig { host, backend, wake, task, dir }
     }
 

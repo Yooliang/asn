@@ -23,7 +23,7 @@ const CALLERS = [
   'bridge/launcher.rs',
   'bridge/partner_ops.rs',
   'headless.rs',
-  'view/headless_view.rs',
+  'device/headless_view_gate.rs',
 ]
 
 const walk = dir => fs.readdirSync(dir, { withFileTypes: true }).flatMap(e => {

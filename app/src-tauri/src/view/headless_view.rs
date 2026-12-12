@@ -80,8 +80,8 @@ impl view_poll::ViewPollHost for HeadlessPollHost {
     fn load_key(&self, dir: &Path) -> Result<device_id::DeviceKey, String> {
         (self.key)(dir)
     }
-    fn gate_result(&self, dir: &Path, ok: bool) {
-        let now = if ok { None } else { Some(headless_view_gate::refusal_line(dir).unwrap_or_else(|| "沒有通過檢查".to_string())) };
+    fn gate_result(&self, _dir: &Path, verdict: &Result<(), String>) {
+        let now = verdict.as_ref().err().cloned();
         let mut last = self.gate_note.lock().unwrap_or_else(|e| e.into_inner());
         if *last == now {
             return;
@@ -111,7 +111,7 @@ impl view_poll::ViewPollHost for HeadlessPollHost {
 }
 
 /// 準備好設備金鑰、等到這台能被看，才開始輪詢。`can_view` 正式執行時是 `can_be_viewed_headless`（測試才換掉）
-pub async fn serve<H: view_poll::ViewPollHost>(host: Arc<H>, relay: Arc<Relay>, data_dir: PathBuf, me_node: String, wake: Arc<tokio::sync::Notify>, can_view: fn(&Path) -> bool) {
+pub async fn serve<H: view_poll::ViewPollHost>(host: Arc<H>, relay: Arc<Relay>, data_dir: PathBuf, me_node: String, wake: Arc<tokio::sync::Notify>, can_view: fn(&Path) -> Result<(), String>) {
     // 第一次啟動要先建金鑰（有系統金鑰庫就在這一步包起來），之後的「能不能被看」才判得準
     loop {
         let (h, d) = (host.clone(), data_dir.clone());
@@ -124,9 +124,9 @@ pub async fn serve<H: view_poll::ViewPollHost>(host: Arc<H>, relay: Arc<Relay>, 
         }
     }
     loop {
-        let ok = can_view(&data_dir);
-        host.gate_result(&data_dir, ok);
-        if ok {
+        let verdict = can_view(&data_dir);
+        host.gate_result(&data_dir, &verdict);
+        if verdict.is_ok() {
             break;
         }
         crate::view_wake::wait_next(std::time::Duration::from_secs(crate::view_wake::POLL_INTERVAL_SECS), &wake).await;

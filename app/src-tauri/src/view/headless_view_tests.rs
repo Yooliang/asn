@@ -26,7 +26,7 @@ struct Rig {
     dir: tempfile::TempDir,
 }
 
-fn start(batches: Vec<Vec<Value>>, can_view: fn(&Path) -> bool, setup: impl FnOnce(&Path)) -> Rig {
+fn start(batches: Vec<Vec<Value>>, can_view: fn(&Path) -> Result<(), String>, setup: impl FnOnce(&Path)) -> Rig {
     let dir = tempfile::tempdir().unwrap();
     bridge::update_settings(dir.path(), |s| s.allow_remote_launch = true).unwrap();
     setup(dir.path());
@@ -56,7 +56,7 @@ fn d_key() -> (tempfile::TempDir, device_id::DeviceKey) {
 #[tokio::test]
 async fn 不是內建終端的夥伴_接受之前就拒絕_紀錄講白話() {
     let (_dd, d) = d_key();
-    let r = start(vec![vec![request(&d, Scope::View)]], |_| true, |_| {});
+    let r = start(vec![vec![request(&d, Scope::View)]], |_| Ok(()), |_| {});
     until("拒絕", || r.backend.count("term_view_stop") == 1).await;
     assert_eq!(r.backend.count("term_view_accept"), 0, "不能接受");
     assert_eq!(r.backend.bodies("term_view_stop")[0]["reason"], "rejected");
@@ -71,7 +71,7 @@ async fn 金鑰變了_拒絕_通知本人_紀錄講清楚沒有重新認的操�
     let (_dd, d) = d_key();
     let (_od, old) = d_key();
     let old_pub = old.public_b64();
-    let r = start(vec![vec![request(&d, Scope::Input)]], |_| true, |dir| {
+    let r = start(vec![vec![request(&d, Scope::Input)]], |_| Ok(()), |dir| {
         device_id::live::see(dir, "d", "工作機", &old_pub, 1).unwrap();
     });
     until("拒絕", || r.backend.count("term_view_stop") == 1).await;
@@ -84,7 +84,7 @@ async fn 金鑰變了_拒絕_通知本人_紀錄講清楚沒有重新認的操�
 
 #[tokio::test]
 async fn 這台不能被看_寫一行白話原因_不查後台也不上傳公鑰_不重複刷() {
-    let r = start(vec![], |_| false, |_| {});
+    let r = start(vec![], |_| Err("測試".to_string()), |_| {});
     until("寫原因", || r.log.has(NOT_VIEWABLE_LINE)).await;
     for _ in 0..3 {
         r.wake.notify_one();
@@ -96,11 +96,44 @@ async fn 這台不能被看_寫一行白話原因_不查後台也不上傳公鑰
     r.task.abort();
 }
 
+#[cfg(all(unix, not(feature = "gui")))]
 #[test]
-fn 能不能被看的說明_要金鑰保護而且遠端管理開著() {
+fn 能不能被看的說明_條件齊備為真_缺一為假() {
+    use std::os::unix::fs::PermissionsExt;
     let d = tempfile::tempdir().unwrap();
+    std::fs::set_permissions(d.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
+    plain_key(d.path()).unwrap();
     bridge::update_settings(d.path(), |s| s.allow_remote_launch = true).unwrap();
-    assert!(!screen_viewable(d.path()), "沒有包過的設備金鑰：不能");
+    assert!(screen_viewable(d.path()), "金鑰檔 0600、資料夾只有本人可寫、遠端管理開：可被看");
+    bridge::update_settings(d.path(), |s| s.allow_remote_launch = false).unwrap();
+    assert!(!screen_viewable(d.path()), "遠端管理關");
+    bridge::update_settings(d.path(), |s| s.allow_remote_launch = true).unwrap();
+    let key = d.path().join(device_id::KEY_FILE);
+    std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o644)).unwrap();
+    assert!(!screen_viewable(d.path()), "金鑰檔太寬");
+    std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600)).unwrap();
+    std::fs::set_permissions(d.path(), std::fs::Permissions::from_mode(0o775)).unwrap();
+    assert!(!screen_viewable(d.path()), "資料夾同群組可寫");
+}
+
+#[cfg(all(unix, not(feature = "gui")))]
+#[tokio::test]
+async fn 真的判斷接在輪詢上_合格就上傳公鑰開始輪詢_不合格不啟動() {
+    let ok = start(vec![], headless_view_gate::verdict, |dir| {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700)).unwrap();
+    });
+    until("合格：上傳公鑰", || ok.backend.count("device_key_publish") >= 1).await;
+    ok.task.abort();
+    let bad = start(vec![], headless_view_gate::verdict, |dir| {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o777)).unwrap();
+    });
+    until("不合格：寫原因", || bad.log.has("資料夾別人也能寫入")).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(bad.backend.count("device_key_publish") + bad.backend.count("term_view_pending"), 0);
+    assert!(!bad.task.is_finished());
+    bad.task.abort();
 }
 
 #[test]
@@ -142,17 +175,17 @@ mod gate_log {
             let d = tempfile::tempdir().unwrap();
             ready(d.path());
             let (host, log) = host_in(d.path());
-            host.gate_result(d.path(), crate::headless_view::headless_view_gate::can_be_viewed_headless(d.path()));
+            host.gate_result(d.path(), &headless_view_gate::verdict(d.path()));
             assert!(!log.has(NOT_VIEWABLE_LINE), "{what}：齊備時不該寫不能被看 {:?}", log.recent());
             match what {
                 "遠端管理關" => bridge::update_settings(d.path(), |s| s.allow_remote_launch = false).unwrap(),
                 "金鑰檔權限" => chmod(&d.path().join(device_id::KEY_FILE), 0o644),
                 _ => chmod(d.path(), 0o777),
             }
-            let ok = crate::headless_view::headless_view_gate::can_be_viewed_headless(d.path());
-            assert!(!ok, "{what}");
-            host.gate_result(d.path(), ok);
-            host.gate_result(d.path(), ok);
+            let verdict = headless_view_gate::verdict(d.path());
+            assert!(verdict.is_err(), "{what}");
+            host.gate_result(d.path(), &verdict);
+            host.gate_result(d.path(), &verdict);
             let lines: Vec<String> = log.recent().into_iter().filter(|l| l.contains(NOT_VIEWABLE_LINE)).collect();
             assert_eq!(lines.len(), 1, "{what}：同一個原因只寫一次 {lines:?}");
             assert!(lines[0].contains(phrase), "{what}：{lines:?}");
@@ -170,9 +203,9 @@ mod gate_log {
         ready(d.path());
         let (host, log) = host_in(d.path());
         chmod(&d.path().join(device_id::KEY_FILE), 0o644);
-        host.gate_result(d.path(), false);
+        host.gate_result(d.path(), &headless_view_gate::verdict(d.path()));
         chmod(&d.path().join(device_id::KEY_FILE), 0o600);
-        host.gate_result(d.path(), crate::headless_view::headless_view_gate::can_be_viewed_headless(d.path()));
+        host.gate_result(d.path(), &headless_view_gate::verdict(d.path()));
         assert!(log.has("現在可以讓同一個本人的別台看畫面與打字了"), "{:?}", log.recent());
     }
 }
