@@ -23,11 +23,12 @@ test('#3261 表格探測不用手指甩動，截圖前把表格捲到固定位�
 })
 
 test('#3417 真手指滑表格另有不帶截圖的冒煙情境，守著手勢不被換分頁接走', () => {
-  const s = SCENARIOS.find(x => x.name === 'm-line-table-swipe')
-  assert.ok(s, '要有 m-line-table-swipe')
+  const scenarioNames = SCENARIOS.map(({ name }) => name)
+  assert.ok(scenarioNames.includes('m-line-table-swipe'), '要有 m-line-table-swipe')
+  const s = SCENARIOS[scenarioNames.indexOf('m-line-table-swipe')]
   assert.ok(!s.shot, '不能帶 shot（慣性停點不進畫面比對）')
   assert.deepEqual(s.probe, { lineM: 'swipe' })
-  assert.ok(!shotScenarios(SCENARIOS, [], { page: 'm' }).some(x => x.name === s.name), '不能進畫面比對清單')
+  assert.ok(!shotScenarios(SCENARIOS, [], { page: 'm' }).map(({ name }) => name).includes('m-line-table-swipe'), '不能進畫面比對清單')
   const src = lineMProbeSource('swipe')
   assert.ok(src.includes('gesture'), '要用真手指拖動')
   assert.ok(src.includes('aria-selected=true'), '要確認分頁沒換')
