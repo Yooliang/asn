@@ -323,7 +323,7 @@ impl Runner for RealRunner {
         use std::process::Stdio;
         let mut cmd = std::process::Command::new(program);
         cmd.args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).no_window();
-        let mut child = cmd.spawn().map_err(|e| e.to_string())?;
+        let mut child = crate::agent_setup::proc::spawn_retrying_busy(|| cmd.spawn()).map_err(|e| e.to_string())?;
         // 兩條管線一開始就各自有人讀，不等程序結束
         let out_rx = child.stdout.take().map(drain);
         let err_rx = child.stderr.take().map(drain);

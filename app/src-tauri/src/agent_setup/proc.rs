@@ -119,7 +119,7 @@ impl Spawner for PartnerSpawner {
 
 fn start(mut cmd: Command, pid_file: Option<PathBuf>) -> Result<Box<dyn LoginProc>, String> {
     group::lead_own_group(&mut cmd);
-    let mut child = spawn_retrying_busy(&mut cmd).map_err(|e| format!("無法啟動登入程序：{e}"))?;
+    let mut child = spawn_retrying_busy(|| cmd.spawn()).map_err(|e| format!("無法啟動登入程序：{e}"))?;
     let (tx, rx) = channel::<String>();
     for pipe in [child.stdout.take().map(Pipe::Out), child.stderr.take().map(Pipe::Err)].into_iter().flatten() {
         let tx = tx.clone();
@@ -267,15 +267,15 @@ pub fn run_capture(exe: &Path, args: &[&str], timeout: Duration) -> Result<(i32,
 /// 啟動子程序。剛寫好的執行檔（下載下來的更新檔、剛裝好的工具）可能還有一個寫入端沒關：
 /// 同一時間別的執行緒啟動子程序，會把還開著的寫入端帶進去，直到那個子程序真的開始執行才關掉；這段時間去執行那個檔，核心回「執行檔忙碌」（Linux 的 ETXTBSY）。
 /// 這是暫時的，等一下就好，所以只對這個錯誤重試（每次 50 毫秒、最多 40 次，約 2 秒）；其他錯誤與重試用完都照實回。其他系統沒有這個錯誤，一次就回
-fn spawn_retrying_busy(cmd: &mut Command) -> std::io::Result<Child> {
+pub(crate) fn spawn_retrying_busy<T>(mut spawn: impl FnMut() -> std::io::Result<T>) -> std::io::Result<T> {
     const TRIES: u32 = 40;
     for _ in 1..TRIES {
-        match cmd.spawn() {
+        match spawn() {
             Err(e) if is_text_file_busy(&e) => std::thread::sleep(Duration::from_millis(50)),
             done => return done,
         }
     }
-    cmd.spawn()
+    spawn()
 }
 
 #[cfg(unix)]
@@ -316,7 +316,7 @@ fn run_capture_core(exe: &Path, args: &[&str], cwd: Option<&Path>, env: Option<&
     }
     cmd.stdin(Stdio::null()).stdout(if o.max_out.is_some() { Stdio::piped() } else { Stdio::null() }).stderr(Stdio::null());
     group::lead_own_group(&mut cmd);
-    let mut child = spawn_retrying_busy(&mut cmd).map_err(|e| format!("{}：{e}", o.spawn_fail))?;
+    let mut child = spawn_retrying_busy(|| cmd.spawn()).map_err(|e| format!("{}：{e}", o.spawn_fail))?;
     let pid = child.id();
     // 一開始就有人讀管線（只留 max_out 位元組，多的讀掉丟棄）：不等程序結束才讀，也不在結束後無限等讀完（#3234，做法在 launch/child_pipes.rs）
     let pipes = ChildPipes::start_capped(&mut child, o.max_out.map_or(0, |m| m as usize));
