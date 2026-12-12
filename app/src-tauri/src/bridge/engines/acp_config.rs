@@ -206,6 +206,24 @@ pub struct Loaded {
     pub warnings: Vec<String>,
 }
 
+pub enum Entry {
+    Accepted { index: usize, cfg: WorkerCfg, warnings: Vec<String> },
+    Rejected(String),
+}
+
+pub fn accepted_entries(list: &[Value], work_dir: &Path) -> Vec<Entry> {
+    let mut seen = std::collections::HashSet::new();
+    list.iter()
+        .enumerate()
+        .filter(|(_, raw)| raw.get("enabled").and_then(Value::as_bool) != Some(false))
+        .map(|(i, raw)| match normalize_worker(raw, work_dir, i) {
+            Err(e) => Entry::Rejected(e),
+            Ok((cfg, _)) if !seen.insert(cfg.name.to_lowercase()) => Entry::Rejected(format!("workers[{i}]（{}）：名稱重複", cfg.name)),
+            Ok((cfg, warnings)) => Entry::Accepted { index: i, cfg, warnings },
+        })
+        .collect()
+}
+
 pub fn load_workers_config(file: &Path, work_dir: &Path) -> Loaded {
     let mut out = Loaded::default();
     let text = match std::fs::read_to_string(file) {
@@ -228,20 +246,12 @@ pub fn load_workers_config(file: &Path, work_dir: &Path) -> Loaded {
         out.errors.push(format!("{} 缺少 workers 陣列", file.display()));
         return out;
     };
-    let mut seen = std::collections::HashSet::new();
-    for (i, raw) in list.iter().enumerate() {
-        if raw.get("enabled").and_then(Value::as_bool) == Some(false) {
-            continue; // 範本裡的備援條目用 enabled:false 關著
-        }
-        match normalize_worker(raw, work_dir, i) {
-            Err(e) => out.errors.push(e),
-            Ok((w, warns)) => {
-                if !seen.insert(w.name.to_lowercase()) {
-                    out.errors.push(format!("workers[{i}]（{}）：名稱重複", w.name));
-                    continue;
-                }
-                out.warnings.extend(warns.into_iter().map(|x| format!("{}：{x}", w.name)));
-                out.workers.push(w);
+    for entry in accepted_entries(list, work_dir) {
+        match entry {
+            Entry::Rejected(e) => out.errors.push(e),
+            Entry::Accepted { cfg, warnings, .. } => {
+                out.warnings.extend(warnings.into_iter().map(|x| format!("{}：{x}", cfg.name)));
+                out.workers.push(cfg);
             }
         }
     }

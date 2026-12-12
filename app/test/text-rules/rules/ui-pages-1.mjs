@@ -237,7 +237,6 @@ export default {
     { op: 'hasNot', pat: 'm-dv-my-h', why: '#2111 帳號頁沒有「我的帳號」那行標題（電腦、手機都沒有）；區塊仍有給讀屏用的名字', from: 'account-card-2111f.test.mjs:52', msg: '手機也拿掉標題', lf: true },
     { op: 'notMatch', pat: /idleText/, why: '#1883 手機與電腦同一份文字：額度的說法都從 QUOTA_LINES 引用，頁面不各寫一次', from: 'account-quota.test.mjs:116', msg: '手機不畫「沒有設備在用」', lf: true },
     { op: 'match', pat: /<asn-account-list[^>]*layout="stack"/, why: '接線：電腦打開「設備」或「帳號」讀一次、開著時跟 5 分鐘排程一起讀；手機用 android_acct_roster、進頁讀一次（#1763 C8a：「我的帳號」整塊 class="m-dv-my" 搬進共用元件，殼改用 asn-account-list 的手機版面）', from: 'account-roster.test.mjs:452', lf: true },
-    { op: 'match', pat: /<asn-profile-panel[^>]*v-model:wake-draft="wakeDraft"[^>]*@commit-wake="commitWake"/, why: '電腦版、手機版設定頁與外殼指令都接上同一個設定', from: 'ai-wake-limit.test.mjs:31', lf: true },
     { op: 'match', pat: /<asn-notify-panel [^>]*:push="pushView"[^>]*@push="setPush"/, why: '設定頁（PR④）：開關接到 prefs.push 與同步；預設開；沒有 Firebase 整列不顯示', from: 'android-push.test.mjs:161', lf: true },
     { op: 'match', pat: /viewport-fit=cover/, why: '手機頁面：不載電腦端的樣式與腳本；觸控目標有放大；電腦版頁面沒被改成手機版', from: 'android.test.mjs:197', lf: true },
     { op: 'match', pat: /mobile\.css/, why: '手機頁面：不載電腦端的樣式與腳本；觸控目標有放大；電腦版頁面沒被改成手機版', from: 'android.test.mjs:197', lf: true },
@@ -404,8 +403,8 @@ export default {
     { op: 'match', pat: /:disabled="tq\.busy \|\| \(tq\.cur\.kind === 'answer' && tq\.choice === null\)" @click="decideTermReq\('approve'\)"/, why: '守門：只呼叫兩個指令、只在本人按鈕時決定；預覽與雜湊不進儲存／網址／console；沒登入不打；Rust 端有註冊且是手機專用', from: 'term-ask.test.mjs:94', msg: '代答沒選項時確認鈕停用', lf: true },
   ],
   'app/ui/pages/m/m.js': [
-    { op: 'match', pat: /profileFieldsState\(ref, authApi, plainMessage, \{ accountName: \(\) => myName\.value, setAccountName: v => \{ ownerName\.value = v \} \}\)/, why: '電腦版、手機版設定頁與外殼指令都接上同一個設定：名字與叫醒上限的草稿、檢查、存檔只有 profileFieldsState 一份', from: 'ai-wake-limit.test.mjs:28', lf: true },
-    { op: 'notMatch', pat: /checkAiWakeLimit|authApi\.setAiWakeLimit|authApi\.getAiWakeLimit|checkName\(/, why: '手機殼不再自己寫名字與叫醒上限的檢查與存檔，統一走 profileFieldsState', from: 'ai-wake-limit.test.mjs:28', lf: true },
+    { op: 'match', pat: /profileFieldsState\(ref, authApi, plainMessage, \{ accountName: \(\) => myName\.value, setAccountName: v => \{ ownerName\.value = v \} \}\)/, why: '電腦版、手機版設定頁與外殼指令都接上同一個設定：名字的草稿、檢查、存檔只有 profileFieldsState 一份', from: 'ai-wake-limit.test.mjs:28', lf: true },
+    { op: 'notMatch', pat: /checkName\(/, why: '手機殼不再自己寫名字的檢查與存檔，統一走 profileFieldsState', from: 'ai-wake-limit.test.mjs:28', lf: true },
     { op: 'match', pat: /import \{ (CURRENT_FAILED_ARIA, CURRENT_LABEL, )?INCOMPLETE_LABEL, INCOMPLETE_REASON(, LOGIN_FAILED_LABEL)? \} from '\.\.\/\.\.\/lib\/account\/claude-accounts\.mjs'/, why: '畫面接線：切換按鈕在登入不完整時反灰，並寫出標籤與原因', from: 'claude-login-incomplete.test.mjs:81', lf: true },
     { op: 'match', pat: /PLAN_UNKNOWN, INCOMPLETE_LABEL, INCOMPLETE_REASON,/, why: '畫面接線：切換按鈕在登入不完整時反灰，並寫出標籤與原因', from: 'claude-login-incomplete.test.mjs:82', lf: true },
     { op: 'match', pat: /import \{ UI_KIT \} from '\.\.\/\.\.\/lib\/core\/ui-kit\.mjs'/, why: '#2105 手機：m.js 註冊共用元件、m.html 載入 kit.css', from: 'm-settings-kit-guard.test.mjs:108', lf: true },

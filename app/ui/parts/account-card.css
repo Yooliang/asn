@@ -70,3 +70,9 @@
 /* 復古 Aero 的按鈕：可以切換的那顆沿用 Aero 的玻璃漸層（現代、LINE 在 skin-common.css 改成膠囊） */
 .asn-acct .asn-btn.lv-secondary:not(.st-current):not(.st-busy):not(.st-blocked):not(.st-relogin):not(.st-danger){border-color:#7a9ec4;background:linear-gradient(#fdfeff 0 45%,#dfeaf6 50%,#eaf2fb);color:var(--title-fg)}
 .asn-acct .asn-btn.lv-secondary:not(.st-current):not(.st-busy):not(.st-blocked):not(.st-relogin):not(.st-danger):hover:not(:disabled){border-color:var(--accent);background:linear-gradient(#f2f9ff 0 45%,#bfe0fb 50%,#d8ecfc)}
+.asn-acct-cloud{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-1) var(--sp-2);min-width:0;padding:var(--sp-2) 0;border-bottom:1px solid var(--line)}
+.asn-acct-cloudtag{flex:0 0 auto;padding:1px 8px;border:1px solid var(--line);border-radius:999px;font-size:var(--fs-1);color:var(--muted)}
+.asn-acct-cloudname{flex:1 1 4em;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--fs-3)}
+.asn-acct-cloudstate{margin-left:auto;font-size:var(--fs-2);color:var(--muted);white-space:nowrap}
+.asn-acct-cloud.is-on .asn-acct-cloudstate{color:var(--accent);font-weight:600}
+.asn-acct-cloudpair{flex:0 0 auto}

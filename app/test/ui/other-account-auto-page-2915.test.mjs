@@ -18,7 +18,6 @@ globalThis.__TAURI__ = {
       if (cmd === 'auth_account_info') return { email: 'a@example.com', owner_name: '小明', created: '', node_count: 1, this_node_mine: true }
       if (cmd === 'auth_other_account_auto_get') return server.value
       if (cmd === 'auth_other_account_auto_set') return args.on
-      if (cmd === 'auth_ai_wake_limit_get') return 20
       return null
     },
   },

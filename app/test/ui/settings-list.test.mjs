@@ -20,7 +20,6 @@ import { DEFAULT_CFG, STT_LANG_LABEL, STT_MODEL_LABEL } from '../../ui/lib/voice
 import { normalizeLaunchPrefs } from '../../ui/lib/launch/launch-prefs.mjs'
 import { autoCheckFromSaved } from '../../ui/lib/update/update.mjs'
 import { normalizeNowPlaying } from '../../ui/lib/roster/now-playing.mjs'
-import { AI_WAKE_LIMIT_DEFAULT } from '../../ui/lib/settings/ai-wake-limit.mjs'
 import { LAUNCH_INSTALL_BTN } from '../../ui/lib/core/flags.mjs'
 import { RESUME_WAIT_MS, ASN_RESTART_WAIT_MS } from '../../ui/lib/tasks/task-manager.mjs'
 import { LOCAL_KEYS } from '../../ui/lib/settings/local-prefs.mjs'
@@ -76,7 +75,6 @@ const defaults = () => {
     { token: 'app.launch-display', includes: [lp.launchDisplay === 'background' ? '背景' : '前景'] },
     { token: 'autoCheck', startsWith: autoCheckFromSaved(undefined) ? '開' : '關' },
     { token: 'now-playing', startsWith: normalizeNowPlaying(undefined) ? '開' : '關' },
-    { token: 'app.ai-wake-limit', startsWith: String(AI_WAKE_LIMIT_DEFAULT) },
     { token: 'app.other-account-auto', startsWith: '開', code: [['../supabase/migrations/20261207210000_other_account_auto.sql', /'other_account_auto'\) is distinct from 'false'::jsonb/]] },
     { token: 'app.me-status', includes: ['在線'], code: [['ui/pages/list/list.js', /reactive\(\{ psm: '', status: 'online'/]] },
     { token: 'app.me-psm', startsWith: '空白', code: [['ui/pages/list/list.js', /reactive\(\{ psm: '', status: 'online'/]] },

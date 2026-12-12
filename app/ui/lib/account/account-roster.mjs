@@ -302,6 +302,24 @@ export const usedOnText = row => (row?.usedOn ?? []).map(n => (n.current ? `${n.
 export const DEVICE_BUTTON_TEXT = { group: '用在哪幾台' }
 
 /** 帳號卡設備列：按鈕上的字（電腦、手機同一份，#2111）。readTip＝負責回報額度那台旁「N 天前」標籤被停住／長按時顯示的字（#2698，取代原本的「額度回報」標籤） */
+export const CLOUD_PAIR_VENDORS = Object.freeze(['claude', 'codex', 'grok'])
+export const CLOUD_SLOT_TEXT = Object.freeze({ title: '雲端', empty: '尚未配對', pair: '配對', online: '已連線', offline: '已配對，目前離線' })
+
+export function accountCloudSlot(devices, vendor, email, usedOn) {
+  const mail = String(email ?? '').trim().toLowerCase()
+  const used = new Map((Array.isArray(usedOn) ? usedOn : []).filter(u => u && typeof u.node === 'string' && u.node).map(u => [u.node, u]))
+  for (const d of inDevicePageOrder(devices)) {
+    if (!d || !d.key || d.cloud !== true || d.removed) continue
+    const v = (d.vendors ?? []).find(x => x.key === vendor)
+    const has = (v?.accounts ?? []).some(x => String(x.email ?? '').trim().toLowerCase() === mail)
+    const u = used.get(d.key)
+    if (!has && !u) continue
+    const online = d.online === true
+    return { node: d.key, label: d.label || u?.label || unnamedLabelOf(d.key), online, text: online ? CLOUD_SLOT_TEXT.online : CLOUD_SLOT_TEXT.offline }
+  }
+  return null
+}
+
 export const DEVICE_ROW_TEXT = Object.freeze({ current: '使用中', switch: '切換', busy: '切換中…', blocked: '不能切換', offline: '離線中', readTip: '額度回報時間' })
 
 /** 設備列的鈕畫成哪種狀態：離線中沿用「不能切換」的虛線淡色（#2111 ⑥）；電腦（asn-button 的 state）與手機（m-dv-dev 的 class）共用 */
@@ -373,7 +391,7 @@ export function accountDeviceRows(devices, vendor, email, usedOn, opts = {}) {
   const used = new Map((Array.isArray(usedOn) ? usedOn : []).filter(u => u && typeof u.node === 'string' && u.node).map(u => [u.node, u]))
   const rows = []
   for (const d of inDevicePageOrder(devices)) {
-    if (!d || !d.key || d.hidden || d.removed) continue
+    if (!d || !d.key || d.hidden || d.removed || d.cloud === true) continue
     const v = (d.vendors ?? []).find(x => x.key === vendor)
     const has = (v?.accounts ?? []).find(x => String(x.email ?? '').trim().toLowerCase() === mail)
     const u = used.get(d.key)

@@ -99,8 +99,6 @@ export const lineMProbeSource = part => part === 'swipe' ? lineMSwipeSource() : 
     globalThis.__asnCallEvent && globalThis.__asnCallEvent(JSON.stringify({ t: 'perm', granted: true }));
     await sleep(400);
     if (!mic.classList.contains('rec')) return { ok: false, why: '允許麥克風後沒有進入聆聽中' };
-    const label = mic.querySelector('.dict-state');
-    if (vis(label) && label.textContent.trim()) return { ok: false, why: '聆聽中還看得到字樣：' + label.textContent.trim() };
     if ([...main.querySelectorAll('*')].some(e => vis(e) && e.children.length === 0 && e.textContent.includes('聆聽中'))) return { ok: false, why: '輸入列看得到「聆聽中」' };
     const after = R(mic);
     if (Math.abs(after.width - before.width) > 0.5 || Math.abs(after.height - before.height) > 0.5) return { ok: false, why: '麥克風大小變了：' + Math.round(before.width) + ' → ' + Math.round(after.width) };

@@ -13,15 +13,17 @@ export function isPhoneDevice({ platform = '', kinds = [] } = {}) {
   return (kinds ?? []).some(k => PHONE_KINDS.has(String(k ?? '').toLowerCase()))
 }
 
-let known = {}, selfNode = '', selfIsPhone = false
+let known = {}, selfNode = '', selfIsPhone = false, version = null
+const track = () => { version ??= globalThis.Vue?.shallowRef(0) ?? null; return version?.value }
 /** 登記後台回報的平台：machines＝節點 → { platform }；self＝{ node, phone }（手機版的本機一定是手機，不等後台回報） */
 export function setNodePlatforms(machines, self = {}) {
   known = machines && typeof machines === 'object' ? machines : {}
   selfNode = typeof self?.node === 'string' ? self.node : ''
   selfIsPhone = self?.phone === true
+  if (version) version.value++
 }
 /** 登記過的平台（小寫）；沒有就空字串 */
-export const platformOf = node => String(known[node]?.platform ?? '').toLowerCase() || (selfIsPhone && node && node === selfNode ? 'android' : '')
+export const platformOf = node => (track(), String(known[node]?.platform ?? '').toLowerCase() || (selfIsPhone && node && node === selfNode ? 'android' : ''))
 
 /** 這個節點是不是手機：平台（給了就用、沒給用登記的）加上名單裡這台夥伴的種類 */
 export const isPhoneNode = (node, { platform = '', friends = [] } = {}) =>

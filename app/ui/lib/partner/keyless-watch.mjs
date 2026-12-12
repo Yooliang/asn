@@ -24,12 +24,13 @@ const fillCount = r => (Array.isArray(r) ? r.length : Number.isFinite(Number(r))
 
 /** 狀態與觸發。status：() => Promise<橋狀態>；remove：() => Promise<橋狀態>；fill：() => Promise<補了幾位>；delay 測試可換 */
 export function createKeylessWatch({ status, remove, fill = async () => { throw new Error('這個版本還不能補好設定，請更新到最新版再試') }, roster = () => [], reactive = x => x, delay = ms => new Promise(r => setTimeout(r, ms)), log = (...a) => console.info(...a) }) {
-  const st = reactive({ removable: [], config: [], stuck: null, removing: false, filling: false, failed: false, loaded: false })
+  const st = reactive({ removable: [], config: [], sameName: [], stuck: null, removing: false, filling: false, failed: false, loaded: false })
   let asking = false   // 這個畫面送出的移除還沒追完：定時讀取先不蓋掉按鈕狀態
   const apply = s => {
     st.loaded = s?.keyless_checked === true
     st.removable = s?.keyless?.removable ?? []
     st.config = s?.keyless?.config ?? []
+    st.sameName = s?.keyless?.same_name ?? []
     st.removing = s?.keyless_removing === true
     st.failed = !st.removing && s?.keyless_remove_fail === true
     if (st.stuck && allListed(st.stuck.names)) st.stuck = null   // 之後它們真的回到名單了：那一行自己消失

@@ -23,7 +23,7 @@
 - `asn-bridge run --inbox`（或環境變數 `ASN_BRIDGE_INBOX=1`；不能和 `--engine-only` 同用）：不啟動 claude worker、不需 Aegis。主體在 `src/inbox_mode.rs`（不依賴 Tauri）。
   - 收信：Realtime 門鈴＋每 2 分鐘補拉（`ASN_RELAY_POLL_MS`）；失敗退避 5/10/20/40/60 秒重試。每封信「先 append 到 `<ASN_HOME>/inbox/inbox.jsonl` 並 fsync，成功才 ack」；寫失敗不 ack（信留在收發室信箱）；以信件 id 去重，重啟時由檔案重建（ack 沒送達的信重啟後只補 ack、不重複寫）。壞行（寫到一半被砍斷）略過，下一筆自動補換行。
   - 檔案格式與 `cloud-agent/recv.mjs` 的 `recordOf` 相同（`id／trust／from_node／from_agent／to_agent／reply_to／created_at／expects_reply／body／received_at`，另有選填的 `sender_display／sender_device／sender_engine／voice`，附件只存 `id／kind／name／mime／bytes／width／height／expired`，不存縮圖），所以現有 Grok 的 `inbox.mjs` 過渡期也讀得懂。
-  - 名單：每 60 秒（`ASN_ROSTER_MS`）回報。內容＝收件匣視窗（`ASN_INBOX_NAME`，預設節點代號；引擎名 `ASN_INBOX_ENGINE`，預設 `claude`；狀態 idle）加本機執行中的 Claude 視窗（沿用電腦版的 `bridge/roster.rs`：讀 `~/.claude/sessions/<pid>.json`，只留互動式 CLI 視窗；Linux 以 `/proc/<pid>` 驗證 pid 還活著；外掛狀態檔 `~/.asn/status` 有效時一併帶出忙／閒、上下文百分比）。欄位與電腦版同一個函式產生（`name／status／cwd_label／engine`，選填 `detail／context_pct／mod_loaded`），所以電腦版介面不用改。名單回 403（節點沒有 `can_roster`）只記一次 log，之後每小時才試一次。名單上傳成功之後，收件匣視窗自己會再做一次夥伴編號的要號與同步（#2666，固定穩定鍵 `asn-inbox`，目錄存檔 `partner-directory.json` 放在 `<ASN_HOME>/inbox`），所以收件匣視窗在後台名單上有夥伴編號；其他 Claude 視窗列暫時沒有（#3447）。
+  - 名單：每 60 秒（`ASN_ROSTER_MS`）回報。內容＝收件匣視窗（`ASN_INBOX_NAME`，預設節點代號；引擎名 `ASN_INBOX_ENGINE`，預設 `claude`；狀態 idle）加本機執行中的 Claude 視窗（沿用電腦版的 `bridge/roster.rs`：讀 `~/.claude/sessions/<pid>.json`，只留互動式 CLI 視窗；Linux 以 `/proc/<pid>` 驗證 pid 還活著；外掛狀態檔 `~/.asn/status` 有效時一併帶出忙／閒、上下文百分比）。欄位與電腦版同一個函式產生（`name／status／cwd_label／engine`，選填 `detail／context_pct／mod_loaded`），所以電腦版介面不用改。名單回 403（節點沒有 `can_roster`）只記一次 log，之後每小時才試一次。名單上傳成功之後，整份名單會再做一次夥伴編號的要號與同步（#2666、#3447：收件匣視窗用固定穩定鍵 `asn-inbox`，其他 Claude 視窗列和電腦版的橋一樣以程序（pid 與建立時間）、對話編號認人，同一個視窗換對話不換號，兩把都沒有的列這一輪不上報；目錄存檔 `partner-directory.json` 放在 `<ASN_HOME>/inbox`），所以名單上每一列在後台都有夥伴編號，重開後同一位不換號。
   - 結束碼沿用：0 正常、2 設定錯（找不到金鑰、建不了資料夾）、3 另一個收信者在跑。
 - `asn-cli inbox [--all|--unread|--json|--done <id>…]`：讀 `inbox.jsonl`、標記已處理（寫 `done.jsonl`，可給前 8 碼以上唯一前綴）。只讀本機檔案，不連後台。輸出格式照 `inbox.mjs`（抬頭、寄件人說明、內文跳脫、附件下載提示）。回信是代理自己呼叫 `asn-cli send --to <from_node>/<from_agent> --reply-to <id> … (--reply|--no-reply)`，橋不自動回。
 - 無人值守寄信（`ASN_CLI_UNATTENDED`）：收件匣節點上的 cron、腳本或 `claude -p` 沒有 Claude 視窗，原本 `asn-cli send` 會被「只有在 Claude 視窗裡執行才能寄信」擋下。三個條件**同時成立**才放行，預設全關：
@@ -511,10 +511,12 @@ GitHub Actions 停擺時，可在 Windows／macOS／Linux 本機直接編出 Lin
 - `asn-bridge remote input on|off`、`asn-bridge remote mobile on|off`：遠端打字（預設允許）與手機可看（預設允許）。兩項只有遠端管理開著才有作用。
 - `asn-bridge remote pair`：讓手機第一次替這台授權 Claude 登入。請在 SSH 或本機終端執行，不要在夥伴視窗裡執行（偵測到夥伴視窗會拒絕並說明原因）；要用跑 `asn-bridge` 的那個帳號執行，遠端管理要先開。會把這台的設備公鑰上傳、印出指紋與 16 個字元的配對碼（分四組，10 分鐘有效、只能用一次、輸入錯誤累計 5 次作廢）。手機核對指紋、輸入配對碼後，這台才記住那支手機可以授權；之後同一支手機不用再取碼。換了手機金鑰或這台的金鑰，就重新執行一次。那台被標為已擋下時，請到認得的電腦忘記它，再重新配對。
 - `asn-bridge remote fingerprint`：只印這台的指紋（唯讀，沒有金鑰時不會建立）。
+- `asn-bridge remote status` 最後列出這台已配對的手機（設備名、指紋、配對時間）；只被看過畫面、沒配對過的不列。
+- `asn-bridge remote forget-phone <手機>`（#3477）：忘記一支已配對的手機，`<手機>` 可以是 status 列出的設備名、指紋（前 4 碼以上，空白與大小寫不拘）或節點代號；符合的不只一支或找不到就不動任何一支。忘記之後那支手機要授權這台得重新配對（`asn-bridge remote pair`），其他已配對的手機不受影響。手機不用了或遺失時，先從帳號的設備清單移除那支手機，再到這台執行 forget-phone。
 - 授權 Claude 登入的流程：手機送簽章過的要求，這台用夥伴同一份環境開 `claude auth login --claudeai`，把授權頁網址加密送回手機，授權碼由手機加密回傳後只寫進該程序的標準輸入；結束後用同一份環境查登入狀態，登入到別的家目錄不算成功。開程序前會檢查 `claude` 執行檔（解開連結後的真實路徑；擁有者是服務帳號，或是 root 且整條路徑別人不能寫；檔案別人不能寫；上層資料夾別人不能寫，群組可寫只有在那個群組是服務帳號自己的主要群組、而且 `/etc/group` 裡沒有服務帳號以外的成員時才接受，所以 umask 是 0002 的一般機器（每人一個私人群組）不用改權限，群組有別人或不是主要群組才要收緊權限），開起來之後再核對實際執行的檔案。腳本式安裝（檔案開頭是 `#!`，例如 npm 的包裝腳本）不支援，會回固定句子請改用官方安裝方式。檢查沒過會把白話原因回到手機。
 - 手機這一半（#2863 B2）：授權抽屜依序做「配對說明（不送請求）→ 向後台取這台的公鑰當候選（`node_device_key`）→ 四選一核對指紋 → 輸入配對碼 → 送簽章過的要求（第一次帶以配對碼為鑰的證明，證明綁這台的公鑰與手機的公鑰）→ 等網址 → 開授權頁 → 貼授權碼」。後台給的公鑰只是候選，不核對就不送；已配對之後免碼。只認用途結尾帶這次短編號的那一筆「要密碼」請求。電腦殼目前不能發起，入口灰掉並說請改用手機。
 
-讀寫與設定頁同一條路（`bridge::read_settings`、`bridge::update_settings`，寫進工作資料夾的 `bridge.json`），子命令的程式在 `app/src-tauri/src/shell/headless_remote.rs`。
+讀寫與設定頁同一條路（`bridge::read_settings`、`bridge::update_settings`，寫進工作資料夾的 `bridge.json`），子命令的程式在 `app/src-tauri/src/shell/headless_remote.rs`。已配對手機的清單讀工作資料夾裡記住的設備（`device_id::live::known`），忘記走 `device_id::live::forget`，這個檔只有 `forget_phone` 會叫（檔內守門測試）。
 
 新裝預設：全新的無視窗機器第一次 `run`（含 `--inbox`、`--respond`）時，遠端管理自動打開，與電腦版同一份判斷與標記（`first_run.rs`，沒有文件資料夾白名單那一半）。
 無視窗版是先 `login` 才 `run`，`login` 會把金鑰檔與節點代號檔寫進家目錄，所以判斷「全新」時把 `login` 自己寫的檔（`device_login::saved_names`）和工作資料夾本身排除；家目錄或工作資料夾裡有任何別的東西、標記壞掉、讀不到資料夾，一律當舊機器、不動設定。舊機器升級上來也不會被改。標記寫過一次就不再套，所以之後關掉的不會被再打開。
