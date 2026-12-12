@@ -63,7 +63,7 @@ export default {
   ],
   table: (scenario, t) => {
     const k = scenario.state?.daline
-    if (k === 'desktop') return { store_load: storeWithMe(t, ME_DEVICES) }
+    if (k === 'desktop') return { store_load: storeWithMe(t, ME_DEVICES), acct_remote_allow_get: true, acct_remote_allow_set: null }
     if (k === 'mobile') {
       const at = new Date().toISOString().slice(0, 16) + ':00.000Z'
       return { android_acct_list: { by: 'node', values: { Q: { asn_online: true, reported_at: at, accounts: [{ vendor: 'claude', email: 'me@example.com', plan: 'claude_max', current: true }] } }, fallback: null } }

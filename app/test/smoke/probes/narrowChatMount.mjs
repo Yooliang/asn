@@ -53,9 +53,9 @@ export const narrowChatMountProbeSource = () => `(async () => {
     const look = () => [...document.querySelectorAll('.nf-home .m-set-list .m-row-btn')].find(b => shown(b) && b.querySelector('b').textContent.trim() === '外觀');
     if (!await until(look)) return { ok: false, why: '設定分頁沒有「外觀」' };
     look().click();
-    if (!await until(() => shown(q('.nf-host .asn-look-usage input')))) return { ok: false, why: '窄版的外觀頁沒有用量列開關' };
-    if (!q('.nf-host .asn-look-usage input').checked) return { ok: false, why: '用量列開關預設要是開的' };
-    q('.nf-host .asn-look-usage input').click();
+    if (!await until(() => shown(q('.nf-host .asn-look-usage button[role=switch]')))) return { ok: false, why: '窄版的外觀頁沒有用量列開關' };
+    if (q('.nf-host .asn-look-usage button[role=switch]').getAttribute('aria-checked') !== 'true') return { ok: false, why: '用量列開關預設要是開的' };
+    q('.nf-host .asn-look-usage button[role=switch]').click();
     q('.nf-host .nf-back').click();
     if (!await until(() => !q('.nf-host') && shown(q('.top-tabs .ttab-partners')))) return { ok: false, why: '從外觀頁回不到名單' };
     q('.top-tabs .ttab-partners').click();
