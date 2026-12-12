@@ -1,9 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { CLAIM_TEXT, CLAIM_PLATFORM, CLOUD_NAME_PREFIX, CODE_LEN, backKey, cleanBind, cloudNameOf, claimCodeOf, codeOfText, createCloudClaim, emptyBoxes, putChars, readPeek, requestAgeMin, claimTargetOf, typedOf } from '../../ui/lib/account/cloud-claim.mjs'
+import { CLAIM_TEXT, CLAIM_PLATFORM, CLOUD_SKILL_URL,CLOUD_NAME_PREFIX, CODE_LEN, backKey, cleanBind, cloudNameOf, claimCodeOf, codeOfText, createCloudClaim, emptyBoxes, putChars, readPeek, requestAgeMin, claimTargetOf, typedOf } from '../../ui/lib/account/cloud-claim.mjs'
 import { CLOUD_TEXT } from '../../ui/lib/mobile/mobile-cloud.mjs'
 import { AsnCloudClaim } from '../../ui/parts/cloud-claim.mjs'
+import { RELAY_URL } from '../../../site/public/link/config.mjs'
 import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -151,6 +152,7 @@ test('#3521 配對視窗：電腦開對話框，手機開底部抽屜，兩邊�
     const m = mountComponent(AsnCloudClaim, Vue => {
       const flow = createCloudClaim({ api: fakeApi(), reactive: Vue.reactive })
       flow.show(BIND)
+      flow.next()
       return { flow, layout }
     })
     try {
@@ -175,6 +177,7 @@ test('#3521 在格子裡貼上整組設備碼先出現確認畫面，按「加�
   const m = mountComponent(AsnCloudClaim, Vue => {
     const flow = createCloudClaim({ api, reactive: Vue.reactive })
     flow.show(BIND)
+    flow.next()
     return { flow, layout: 'split' }
   })
   try {
@@ -245,7 +248,8 @@ test('#3521 接線：配對只從帳號卡的雲端欄進來，設備清單不�
   assert.match(rs, /pub async fn cloud_agent_claim\([^)]*label: String, vendor: Option<String>, account: Option<String>\)[\s\S]{0,300}auth\.access_token\(/)
   for (const t of Object.values(CLAIM_TEXT)) {
     const s = typeof t === 'function' ? t('小真', 'me') : t
-    assert.doesNotMatch(String(s).replace('me', ''), /短碼|配對碼|驗證碼|[A-Za-z]{3,}/, s)
+    const shown = t === CLAIM_TEXT.paste ? s.replace(CLOUD_SKILL_URL, '').replace(RELAY_URL, '').replaceAll('ASN', '') : String(s).replace('me', '')
+    assert.doesNotMatch(shown, /短碼|配對碼|驗證碼|[A-Za-z]{3,}/, s)
   }
 })
 

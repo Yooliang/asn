@@ -29,6 +29,15 @@ export const cloudClaimProbeSource = ({ cloudClaim }) => `(async () => {
   const r = panel.getBoundingClientRect();
   if (r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1) return { ok: false, why: '配對框跑出畫面：左 ' + Math.round(r.left) + ' 上 ' + Math.round(r.top) + ' 大小 ' + Math.round(r.width) + 'x' + Math.round(r.height) };
   if (!panel.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2))) return { ok: false, why: '配對框被別的東西蓋住' };
+  const fits = e => { const b = e.getBoundingClientRect(), p = panel.getBoundingClientRect(); return b.left >= p.left - 1 && b.right <= p.right + 1 && b.top >= p.top - 1 && b.bottom <= p.bottom + 1 };
+  const paste = panel.querySelector('.cc-paste'), next = panel.querySelector('.cc-next');
+  if (!paste || !next) return { ok: false, why: '打開應該是第一頁：要有要貼的話與「我拿到設備碼了」' };
+  if (![paste, next].every(fits)) return { ok: false, why: '第一頁的內容超出配對框' };
+  next.click();
+  if (!await until(() => panel.querySelectorAll('.cc-box').length === 8)) return { ok: false, why: '按「我拿到設備碼了」沒有到第二頁' };
+  await sleep(300);
+  if (![...panel.querySelectorAll('.cc-box, .cc-prev')].every(fits)) return { ok: false, why: '第二頁的輸入格或「上一步」超出配對框' };
+  if (document.activeElement !== panel.querySelector('.cc-box')) return { ok: false, why: '到第二頁焦點應該在第一格' };
   if (phone) {
     history.back();
     if (!await until(() => !bodies())) return { ok: false, why: '系統返回鍵關不掉配對抽屜' };

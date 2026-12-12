@@ -1,11 +1,22 @@
 import { cloudErrorText } from './cloud-invite.mjs'
+import { copyText } from '../rooms/groups.mjs'
+import { RELAY_URL } from '../../vendor/relay-url.mjs'
 
 export const CODE_LEN = 8
 const CODE_CHAR = /[A-HJ-NP-Z2-9]/
 
+export const CLOUD_SKILL_URL = 'https://asnmessenger.web.app/skill/asn-cloud-agent.md'
+
 export const CLAIM_TEXT = Object.freeze({
   button: '配對',
   title: '配對雲端',
+  introLead: product => `把這段話貼給你的${product ? `雲端 ${product}` : '雲端代理'}，它會照著做，然後給你一組 8 碼設備碼。`,
+  paste: `請閱讀並照著做，加入我的 ASN：${CLOUD_SKILL_URL}\nASN 後端網址：${RELAY_URL}\n拿到 8 碼設備碼後告訴我。連不到時把被擋的主機講給我聽。`,
+  copy: '複製',
+  copied: '已複製',
+  copyFail: '複製沒有成功，請手動選取後複製',
+  next: '我拿到設備碼了',
+  prev: '上一步',
   lead: account => `輸入雲端代理在對話裡給你的 8 碼設備碼，可以整組直接貼上。配對好，這個雲端就歸「${account}」這個帳號。`,
   safety: '設備碼 10 分鐘內有效、只能用一次。只輸入你剛請自己的雲端代理申請時拿到的設備碼，別人傳給你的不要輸入。',
   boxes: '設備碼',
@@ -93,11 +104,23 @@ export function cleanBind(b) {
   return vendor && account ? { vendor, account } : null
 }
 
-export function createCloudClaim({ api, reactive = globalThis.Vue?.reactive ?? (o => o), onDone = () => {}, nameOf = cloudNameOf, now = () => Date.now() }) {
-  const s = reactive({ open: false, boxes: emptyBoxes(), focus: 0, stage: 'code', msg: '', bind: null, done: '', req: null })
+export function createCloudClaim({ api, reactive = globalThis.Vue?.reactive ?? (o => o), onDone = () => {}, nameOf = cloudNameOf, now = () => Date.now(), copy = copyText }) {
+  const s = reactive({ open: false, page: 'intro', copied: false, copyFail: '', boxes: emptyBoxes(), focus: 0, stage: 'code', msg: '', bind: null, done: '', req: null })
   let ask = 0
   const failed = new Map()
-  const reset = () => { ask++; failed.clear(); Object.assign(s, { boxes: emptyBoxes(), focus: 0, stage: 'code', msg: '', done: '', req: null }) }
+  const reset = () => { ask++; failed.clear(); Object.assign(s, { page: 'intro', copied: false, copyFail: '', boxes: emptyBoxes(), focus: 0, stage: 'code', msg: '', done: '', req: null }) }
+  const movable = () => s.stage !== 'joining' && s.stage !== 'done'
+  const next = () => { if (s.bind && movable()) s.page = 'code' }
+  const prev = () => { if (movable()) s.page = 'intro' }
+  async function copyPaste() {
+    try {
+      await copy(CLAIM_TEXT.paste)
+      Object.assign(s, { copied: true, copyFail: '' })
+    } catch (e) {
+      console.info('[ASN] 複製給雲端代理的話失敗', String(e?.message ?? e))
+      Object.assign(s, { copied: false, copyFail: CLAIM_TEXT.copyFail })
+    }
+  }
   const show = bind => { reset(); s.bind = cleanBind(bind); s.msg = s.bind ? '' : CLAIM_TEXT.noAccount; s.open = true }
   const hide = () => { if (s.stage === 'joining') return; reset(); s.bind = null; s.open = false }
   const editable = () => s.stage === 'code' || s.stage === 'checking' || s.stage === 'confirm'
@@ -160,5 +183,5 @@ export function createCloudClaim({ api, reactive = globalThis.Vue?.reactive ?? (
     s.boxes = r.boxes; s.focus = r.focus; s.stage = 'code'; s.req = null; if (s.bind) s.msg = ''
   }
 
-  return { state: s, show, hide, input, back, pair, join, ageMin: () => requestAgeMin(s.req, now()) }
+  return { state: s, show, hide, input, back, pair, join, next, prev, copy: copyPaste, ageMin: () => requestAgeMin(s.req, now()) }
 }

@@ -481,6 +481,8 @@
 .avs-page.is-stack .avs-ck{width:24px;height:24px;font-size:15px;line-height:24px}
 .cc-body{display:flex;flex-direction:column;gap:12px;padding:4px 2px;min-width:0}
 .cc-lead{margin:0;line-height:1.5;overflow-wrap:anywhere}
+.cc-paste{margin:0;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);line-height:1.6;white-space:pre-line;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
+.cc-copy{align-self:flex-start}
 .cc-boxes{display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:nowrap}
 .cc-box{box-sizing:border-box;width:2.4em;min-width:0;height:2.8em;padding:0;flex:0 1 2.4em;text-align:center;font-size:1.2em;font-weight:700;font-variant-numeric:tabular-nums;text-transform:uppercase;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--fg)}
 .cc-box:focus{outline:2px solid var(--accent);outline-offset:1px}
@@ -496,3 +498,4 @@
 .cc-sheet .cc-boxes{gap:4px}
 .cc-sheet .cc-box{height:3em;font-size:1.25em}
 .cc-sheet .cc-btns .asn-btn{flex:1 1 0;min-height:48px;justify-content:center}
+.cc-sheet .cc-copy{min-height:44px}
