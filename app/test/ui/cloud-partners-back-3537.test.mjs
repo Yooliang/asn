@@ -63,3 +63,28 @@ test('#3537 清單頁窄版（電腦的 split）：設定面板收得到加入�
     } finally { m.unmount() }
   }
 })
+
+test('#3537 名字欄按 Enter：中文輸入法選字中（isComposing）不送出，選好再按才送；電腦與手機同一份', async () => {
+  for (const layout of ['split', 'stack']) {
+    const calls = []
+    const api = { channels: async () => LIST, invite: async (...a) => { calls.push(a); return { id: 'n1', name: a[2], join_code: 'CODE-1', expires_at: 'x' } }, peek: async () => ({}), claim: async () => ({}) }
+    const m = mountComponent(AsnCloudClaim, Vue => {
+      const flow = createCloudClaim({ api, reactive: Vue.reactive })
+      flow.partners.show(SLOT)
+      return { flow, layout }
+    })
+    try {
+      await settle(m)
+      await m.trigger(m.document.querySelector('.cch-bring'), 'click')
+      await m.nextTick()
+      const input = m.document.querySelector('.cch-input')
+      const press = isComposing => input.dispatchEvent(new m.window.KeyboardEvent('keydown', { key: 'Enter', isComposing, bubbles: true, cancelable: true }))
+      press(true)
+      await settle(m)
+      assert.equal(calls.length, 0, `${layout}：選字中按 Enter 不能送出`)
+      press(false)
+      await settle(m)
+      assert.equal(calls.length, 1, `${layout}：選好字再按 Enter 才送出`)
+    } finally { m.unmount() }
+  }
+})

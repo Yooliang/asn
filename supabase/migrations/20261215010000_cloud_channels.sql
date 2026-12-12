@@ -141,19 +141,12 @@ begin
   if (select count(*) from relay.account_events where user_id = p_user and event = 'cloud_channel_invited' and at > now() - interval '1 hour') >= 20 then
     return jsonb_build_object('error', 'rate_limited');
   end if;
-  if v_old.id is not null then
-    update relay.nodes set status = 'left', key_hash = 'revoked:' || gen_random_uuid()::text,
-           bell_topic = 'revoked-bell-' || gen_random_uuid()::text
-     where id = v_old.id;
-    update relay.device_codes set status = 'expired' where node_id = v_old.id and status = 'approved';
-    update relay.cloud_channels set joined_node = null where joined_node = v_old.id;
-  end if;
   v_t := relay.asn_ensure_tenant(p_user, null);
   if v_t.status <> 'active' then
     return jsonb_build_object('error', 'tenant_inactive');
   end if;
-  if (select count(*) from relay.nodes where owner_user = p_user and status = 'active' and coalesce(kind, '') <> 'web') >= 20
-     or (select count(*) from relay.nodes where owner_user = p_user and status = 'active' and created_via = 'cloud-invite') >= 10 then
+  if (select count(*) from relay.nodes where owner_user = p_user and status = 'active' and coalesce(kind, '') <> 'web') - (case when v_old.id is not null then 1 else 0 end) >= 20
+     or (select count(*) from relay.nodes where owner_user = p_user and status = 'active' and created_via = 'cloud-invite') - (case when v_old.id is not null then 1 else 0 end) >= 10 then
     return jsonb_build_object('error', 'too_many');
   end if;
   loop
@@ -177,6 +170,13 @@ begin
     delete from relay.nodes where id = v_id;
     return jsonb_build_object('error', 'collision');
   end;
+  if v_old.id is not null then
+    update relay.nodes set status = 'left', key_hash = 'revoked:' || gen_random_uuid()::text,
+           bell_topic = 'revoked-bell-' || gen_random_uuid()::text
+     where id = v_old.id;
+    update relay.device_codes set status = 'expired' where node_id = v_old.id and status = 'approved';
+    update relay.cloud_channels set joined_node = null where joined_node = v_old.id;
+  end if;
   update relay.cloud_channels set joined_node = v_id where parent_node = p_node and channel_key = p_channel;
   insert into relay.account_events (user_id, event, node, detail)
     values (p_user, 'cloud_channel_invited', v_id, jsonb_build_object('parent', p_node));

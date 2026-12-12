@@ -74,7 +74,8 @@ const AsnCloudChannelsBody = {
     const { computed } = globalThis.Vue
     const st = computed(() => props.flow.state)
     const onName = e => { props.flow.state.name = e.target.value }
-    return { st, onName, CHANNEL_NAME_MAX, T: CHANNEL_TEXT }
+    const onEnter = e => { if (e.isComposing) return; e.preventDefault(); props.flow.join() }
+    return { st, onName, onEnter, CHANNEL_NAME_MAX, T: CHANNEL_TEXT }
   },
   template: `<div class="cch-body">
     <template v-if="st.stage === 'loading' || st.stage === 'list'">
@@ -92,7 +93,7 @@ const AsnCloudChannelsBody = {
     <template v-else-if="st.stage === 'naming' || st.stage === 'inviting'">
       <label class="cch-field">
         <span class="cch-label">{{ T.nameLabel }}</span>
-        <input class="cch-input" type="text" :value="st.name" :maxlength="CHANNEL_NAME_MAX" :disabled="st.stage === 'inviting'" @input="onName" @keydown.enter.prevent="flow.join()">
+        <input class="cch-input" type="text" :value="st.name" :maxlength="CHANNEL_NAME_MAX" :disabled="st.stage === 'inviting'" @input="onName" @keydown.enter="onEnter">
       </label>
       <asn-note>{{ T.nameHint }}</asn-note>
       <asn-status v-if="st.stage === 'inviting'" kind="busy" :text="T.inviting"></asn-status>

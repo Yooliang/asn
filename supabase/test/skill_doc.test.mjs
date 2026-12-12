@@ -559,8 +559,8 @@ test('#3521 審查：文件開頭說的配對位置和第 1.1 節一樣，是帳
 
 test('#3537 文件：頻道代號範例不用會撞的 main，並寫明代號要在整個帳號底下不重複', () => {
   const sec = doc.slice(doc.indexOf('### 1.3'), doc.indexOf('### 1.2'))
-  assert.match(sec, /"key": "main-ab12"/)
   assert.doesNotMatch(sec, /"key": "main"/)
+  assert.match(sec, /只是示範，換成你這個平台工作區自己固定的後綴，不要照抄/)
   assert.match(sec, /代號要在你的整個帳號底下都不重複/)
 })
 

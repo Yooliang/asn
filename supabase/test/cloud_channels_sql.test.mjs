@@ -173,3 +173,50 @@ test('#3534 實跑：回復檔套得上，等待中的頻道節點作廢、函�
   assert.deepEqual(fns, [])
   assert.equal((await db.query(`select to_regclass('relay.cloud_channels') r`)).rows[0].r, null)
 })
+
+test('#3537 實跑：帶入失敗不作廢上一個還在等的加入碼（檢查都過了才作廢）；回復檔可以連跑兩次', { skip }, async () => {
+  const stillWaiting = async (db, a, dev) => {
+    assert.equal((await node(db, a.id)).status, 'active', '舊的等待節點還在')
+    assert.equal((await db.query(`select status from relay.device_codes where node_id = $1`, [a.id])).rows[0].status, 'approved', '舊的加入碼還有效')
+    assert.deepEqual((await list(db)).channels[0].joined, { node: a.id, name: '小華', state: 'waiting' })
+    assert.ok(dev)
+  }
+  const fail = async (label, setupFn, want, args) => {
+    const db = await setup()
+    await report(db)
+    const a = await invite(db, 'main', '小華')
+    const dev = 'dev-' + seq
+    await setupFn(db, dev)
+    const r = args ? await one(db, 'select public.asn_cloud_channel_invite($1,$2,$3,$4,$5,$6,$7) r', args(dev)) : await invite(db, 'main', '小華二號')
+    assert.deepEqual(r, { error: want }, label)
+    await stillWaiting(db, a, dev)
+    const got = await poll(db, dev)
+    assert.ok(got && !got.error, `${label}：舊加入碼照樣能用 ${JSON.stringify(got)}`)
+  }
+  await fail('名額滿', async db => {
+    for (let i = 0; i < 9; i++) await db.query(`insert into relay.nodes(id, name, key_hash, bell_topic, kind, tenant_id, owner_user, created_via) values ($1, 'c', 'h', 'b', 'cloud', $2, $3, 'cloud-invite')`, ['c' + i, T1, U1])
+  }, 'too_many')
+  await fail('帳號停用', db => db.exec(`update relay.tenants set status = 'suspended' where id = '${T1}'`), 'tenant_inactive')
+  await fail('每小時上限', db => db.exec(`insert into relay.account_events(user_id, event, node) select '${U1}', 'cloud_channel_invited', 'x' from generate_series(1, 20)`), 'rate_limited')
+  await fail('設備碼碰撞', async () => {}, 'collision', dev => [U1, P, 'main', '小華二號', dev, 'spare-x', 'bell-x'])
+  const db = await setup()
+  await report(db)
+  await invite(db, 'main', '小華')
+  await db.exec(down)
+  await db.exec(down)
+  assert.equal((await db.query(`select to_regclass('relay.cloud_channels') r`)).rows[0].r, null)
+})
+
+test('#3537 靜態：帶入函式是 security definer、search_path 清空；作廢舊節點在所有檢查之後', () => {
+  const body = mig.slice(mig.indexOf('create or replace function public.asn_cloud_channel_invite('), mig.indexOf('revoke all on function public.asn_cloud_channel_invite('))
+  assert.match(body, /\n security definer\n set search_path to ''\n/)
+  for (const sig of ['asn_cloud_channels_report', 'asn_cloud_channel_list']) {
+    const f = mig.slice(mig.indexOf(`create or replace function public.${sig}(`))
+    assert.match(f.slice(0, f.indexOf('$function$;') + 12), /security definer[\s\S]*set search_path to ''/i, sig)
+  }
+  const voidAt = body.indexOf("update relay.nodes set status = 'left'")
+  for (const check of ["'bad_request'", "'not_found'", "'self'", "'already_joined'", "'rate_limited'", "'tenant_inactive'", "'too_many'", "'collision'", "'internal'"]) {
+    assert.ok(body.lastIndexOf(check) < voidAt, `${check} 的檢查要在作廢舊節點之前`)
+  }
+  assert.match(down, /to_regclass\('relay\.cloud_channels'\) is not null/)
+})
