@@ -314,7 +314,7 @@ textarea,input{user-select:text;-webkit-user-select:text}
 
 /* 對話底部用量列（#2708）：閒著時佔用最下面那一條（.typing）；電腦與手機共用，高度跟其他內容一樣是 --bar-h（手機只調左右間距與字，在 mobile.css）。
    尺寸與色碼照設計稿（2026-12-04 的狀態列稿，gen_sb.py）；色碼只放在下面三組外觀變數（Aero 在這裡，現代在 modern.css、LINE 在 line.css），規則一律用變數 */
-:root{--usage-claude:#b8532f;--usage-menu-bg:#d6e8fb;--usage-hover-bg:#2b2f36;--usage-hover-fg:#ffffff;--usage-dot:#d98c00;--usage-rb:3px;--usage-pop-r:5px;
+:root{--usage-claude:#b8532f;--usage-menu-bg:#d6e8fb;--usage-dot:#d98c00;--usage-rb:3px;--usage-pop-r:5px;
   --usage-ok:#2f9a1a;--usage-ok-trk:#d3e8cc;--usage-warn:#d98c00;--usage-warn-trk:#f8e2b8;--usage-bad:#c9302b;--usage-bad-trk:#f2cdcb;--usage-hot-bg:#fbe8c6;--usage-hot-fg:#7a4d00;--usage-skel:#cfdbe8;
   --usage-bar-bg:linear-gradient(#f6faff,#e2edf9);
   --usage-btn-bg:linear-gradient(#fdfeff 0 45%,#dfeaf6 50%,#eaf2fb);--usage-btn-bd:#7a9ec4;--usage-btn-fg:#0b2a4a;
@@ -386,6 +386,3 @@ textarea,input{user-select:text;-webkit-user-select:text}
 .usage-pop-since-btn[aria-disabled="true"],.usage-sheet-since-btn[aria-disabled="true"]{background:var(--usage-btno-bg);border-color:var(--usage-btno-bd);color:var(--usage-btno-fg);cursor:default}
 .usage-pop-since-btn .usage-ic{color:inherit}
 /* 停住提示（電腦）：黑底圓角、箭頭朝下指著該元件；滑鼠停住或鍵盤聚焦才出現（設計稿的畫法，不用原生 title） */
-.usage-hover{display:none;position:absolute;left:50%;bottom:calc(100% + 8px);transform:translateX(-50%);padding:4px 9px;border-radius:6px;background:var(--usage-hover-bg);color:var(--usage-hover-fg);font-size:11.5px;line-height:18px;font-weight:400;white-space:nowrap;z-index:6;pointer-events:none}
-.usage-hover::after{content:"";position:absolute;top:100%;left:50%;margin-left:-5px;border:5px solid transparent;border-top-color:var(--usage-hover-bg)}
-.usage-item:hover>.usage-hover,.usage-item:focus-within>.usage-hover{display:block}
