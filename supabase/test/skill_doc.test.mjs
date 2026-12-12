@@ -193,7 +193,7 @@ test('參考實作 poll.py：#3493 七點（dropped、plan、parse_reset 跨年�
   try {
     fs.mkdirSync(home, { mode: 0o755 })
     fs.chmodSync(home, 0o755)
-    fs.writeFileSync(path.join(home, 'inbox.jsonl'), '{"id":"a"}\nnot json\n123\n\n{"id":"b"}\n', { mode: 0o644 })
+    fs.writeFileSync(path.join(home, 'inbox.jsonl'), Buffer.concat([Buffer.from('{"id":"a"}\nnot json\n123\n\n'), Buffer.from([0xff, 0xfe, 0x0a]), Buffer.from('{"id":"b"}\n')]), { mode: 0o644 })
     fs.chmodSync(path.join(home, 'inbox.jsonl'), 0o644)
     fs.writeFileSync(path.join(d, 'poll.py'), src + '\n')
     fs.writeFileSync(path.join(d, 'driver.py'), String.raw`
@@ -212,6 +212,12 @@ poll.append_durable(poll.INBOX, {"id": "c"})
 if sys.platform != "win32":
     assert stat.S_IMODE(os.stat(poll.HOME).st_mode) == 0o700, oct(os.stat(poll.HOME).st_mode)
     assert stat.S_IMODE(os.stat(poll.INBOX).st_mode) == 0o600, oct(os.stat(poll.INBOX).st_mode)
+    state_path = os.path.join(poll.HOME, "state.json")
+    with open(f"{state_path}.{os.getpid()}.tmp", "w", encoding="utf-8") as f:
+        f.write("old")
+    os.chmod(f"{state_path}.{os.getpid()}.tmp", 0o644)
+    poll.write_json(state_path, {"ok": True})
+    assert stat.S_IMODE(os.stat(state_path).st_mode) == 0o600, oct(os.stat(state_path).st_mode)
 
 dec = datetime(2026, 12, 30, tzinfo=timezone.utc)
 assert poll.parse_reset("resets Jan 2 at 4:33 AM CST", now=dec).startswith("2027-01-02T04:33"), poll.parse_reset("resets Jan 2 at 4:33 AM CST", now=dec)
@@ -219,6 +225,11 @@ assert poll.parse_reset("resets Jan 2 at 4:33 AM CST", year=2026, now=dec).start
 assert poll.parse_reset("resets Dec 18 at 4:33 AM CST", now=datetime(2026, 12, 11, tzinfo=timezone.utc)).startswith("2026-12-18T04:33")
 assert poll.parse_reset("12/18 凌晨 4:33 CST", now=dec) is None
 assert poll.parse_reset("resets Foo 2 at 4:33 AM CST", now=dec) is None
+assert poll.parse_reset("resets Jan 2 at 0:33 AM CST", now=dec) is None
+assert poll.parse_reset("resets Jan 2 at 13:33 PM CST", now=dec) is None
+assert poll.parse_reset("resets Jan 2 at 25:33 AM CST", now=dec) is None
+assert poll.parse_reset(None, now=dec) is None
+assert poll.parse_reset(123, now=dec) is None
 
 sent = []
 poll.api = lambda action, method="GET", body=None, query="": (sent.append(body), (200, {"ok": True, "count": 0, "dropped": ["agent/x@example.com"], "dropped_reasons": ["bad_vendor"]}))[1]
@@ -233,9 +244,18 @@ assert os.path.exists(poll.ACCT_STATE)
 
 class TextHandler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
-        self.send_response(200)
-        self.end_headers()
-        self.wfile.write(b"not json")
+        if "action=array_err" in self.path:
+            self.send_response(500)
+            self.end_headers()
+            self.wfile.write(b'["x"]')
+        elif "action=array" in self.path:
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b'["x"]')
+        else:
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b"not json")
     def log_message(self, *args):
         pass
 
@@ -246,6 +266,10 @@ importlib.reload(poll)
 poll.BASE = "http://127.0.0.1:%d/relay" % srv.server_address[1]
 status, out = poll.api("whoami")
 assert status == 0 and out.get("error"), (status, out)
+status, out = poll.api("array")
+assert status == 0 and isinstance(out, dict) and out.get("error"), (status, out)
+status, out = poll.api("array_err")
+assert status == 500 and isinstance(out, dict) and out.get("error"), (status, out)
 srv.shutdown()
 poll.urllib.request.urlopen = lambda req, timeout=0: (_ for _ in ()).throw(TimeoutError("slow"))
 status, out = poll.api("whoami")
@@ -254,8 +278,12 @@ assert status == 0 and out.get("error") == "TimeoutError", (status, out)
 if poll.fcntl:
     fd1 = poll.acquire_lock()
     assert fd1 is not None
+    with open(poll.LOCK, "w", encoding="utf-8") as f:
+        f.write("holder")
     os.utime(poll.LOCK, (0, 0))
     assert poll.acquire_lock() is None, "鎖還有人拿著時，鎖檔再舊也不能搶"
+    with open(poll.LOCK, encoding="utf-8") as f:
+        assert f.read() == "holder", "沒搶到鎖不能改掉持鎖者的 pid"
     os.close(fd1)
     fd2 = poll.acquire_lock()
     assert fd2 is not None, "程序放掉鎖後下一輪要拿得到"
@@ -267,7 +295,7 @@ print("driver ok")
     const r = await runPython([path.join(d, 'driver.py')], env)
     assert.equal(r.status, 0, r.stderr)
     assert.match(r.stdout, /driver ok/)
-    assert.match(r.stderr, /skipped 2 bad line/)
+    assert.match(r.stderr, /skipped 3 bad line/)
     assert.ok(!(r.stdout + r.stderr).includes(FAKE_KEY))
   } finally { fs.rmSync(d, { recursive: true, force: true }) }
 })
