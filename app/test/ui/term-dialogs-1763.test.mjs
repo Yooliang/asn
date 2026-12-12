@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { mountComponent } from '../helpers/render.mjs'
-import { AsnTermPrompt, AsnTermSendConfirm } from '../../ui/parts/term-dialogs.mjs'
+import { AsnTermAdopt, AsnTermList, AsnTermPrompt, AsnTermSendConfirm, AsnTermUnlock } from '../../ui/parts/term-dialogs.mjs'
 
 const prompt = (options = [{ n: 1, label: '允許' }, { n: 2, label: '不允許' }]) => ({ row: { id: 't1', title: '資料清洗', folder: 'proj' }, pv: { title: '要執行這個指令嗎？', text: 'npm test', options } })
 const idle = { selected: 0, busy: false, error: '', note: '' }
@@ -127,4 +127,178 @@ test('#1763 R4a 送字確認框：送出中與等手機確認時該鎖的鎖住�
     assert.deepEqual(buttons(phone).map(b => b.disabled), [false, true, false])
     assert.equal(labels(phone)[1], '已傳到手機，等你確認')
   } finally { phone.unmount() }
+})
+
+const termRow = (over = {}) => ({ id: '4', title: 'grok #4', folder: 'proj', tone: 'ok', stateLabel: '閒置', held: '', adopted: false, answerUnlocked: false, sendUnlocked: false, ...over })
+const sendState = (over = {}) => ({ id: '', text: '', enter: true, note: '', error: '', busy: false, ...over })
+const adoptState = (over = {}) => ({ open: false, loading: false, rows: [], note: '', error: '', busy: '', unlockAsk: null, ...over })
+const openList = ({ rows = [termRow()], send = sendState(), draft = { ok: false, reason: '' }, adopt = {} } = {}) =>
+  mountComponent(AsnTermList, { terms: { rows }, send, draft, adopt: adoptState(adopt) })
+const candidate = (over = {}) => ({ key: '1:3', profile: 'grok', folder: 'proj', title: 'my grok', authorized: true, canAdopt: true, adopted: false, note: '', ...over })
+const openAdopt = (over = {}) => mountComponent(AsnTermAdopt, { adopt: adoptState({ open: true, ...over }) })
+const unlockAsk = { id: '4', kind: 'send', title: 'grok #4', text: '允許 ASN 在你按下「確認送出」後，替你把文字送進這個終端？' }
+const openUnlock = (busy = false) => mountComponent(AsnTermUnlock, { ask: unlockAsk, busy })
+
+const own = m => [...box(m).querySelectorAll('button:not(.dlg-x)')]
+const withLabel =(m, label) => own(m).find(b => b.textContent.trim() === label)
+const clickLabel = async (m, label) => press(m, withLabel(m, label))
+const notes = m => [...box(m).querySelectorAll('.asn-note')].map(e => e.textContent.trim())
+const statuses = (m, kind) => [...box(m).querySelectorAll(`.asn-status.k-${kind}`)].map(e => e.textContent.trim())
+
+test('#1763 R4b 清單頁掛的三個標籤都有註冊元件，接上原本那幾支動作', () => {
+  const read = name => fs.readFileSync(new URL(`../../ui/pages/list/${name}`, import.meta.url), 'utf8')
+  const html = read('list.html'), js = read('list.js')
+  const tag = name => html.slice(html.indexOf(`<${name} `), html.indexOf(`</${name}>`))
+  for (const [name, component, wires] of [
+    ['asn-term-list', 'AsnTermList', [':terms="terms"', ':send="termSend"', ':draft="termSendDraft"', ':adopt="adopt"', '@close="termsClose"', '@toggle="termSendOpen"', '@ask="termSendAsk"', '@unlock="adoptUnlockAsk"', '@release="adoptRelease"', '@scan="adoptLoad"']],
+    ['asn-term-adopt', 'AsnTermAdopt', [':adopt="adopt"', '@close="adoptClose"', '@scan="adoptLoad"', '@adopt="adoptDo"']],
+    ['asn-term-unlock', 'AsnTermUnlock', [':ask="adopt.unlockAsk"', ':busy="!!adopt.busy"', '@cancel="adoptUnlockCancel"', '@allow="adoptUnlockConfirm"']],
+  ]) {
+    assert.ok(js.includes(`app.component('${name}', ${component})`), `${name} 有註冊`)
+    for (const wire of wires) assert.ok(tag(name).includes(wire), `${name} ${wire}`)
+  }
+})
+
+test('#1763 R4b 終端清單：共用外殼與共用按鈕；接手過的列才有解鎖與解除，各鈕發各自的事件', async () => {
+  const adopted = termRow({ id: '9', adopted: true })
+  const m = openList({ rows: [termRow(), adopted] })
+  try {
+    assert.equal(box(m).getAttribute('aria-label'), '終端')
+    assert.ok(own(m).every(b => b.classList.contains('asn-btn') && !b.classList.contains('aero-btn')))
+    assert.deepEqual(own(m).map(b => b.textContent.trim()), ['送字…', '送字…', '允許 ASN 代答提問…', '允許 ASN 代送文字…', '解除接手', '接手既有視窗…', '關閉'])
+    await press(m, own(m)[0])
+    assert.equal(m.emitted('toggle')[0][0].id, '4')
+    await clickLabel(m, '允許 ASN 代答提問…')
+    assert.deepEqual(m.emitted('unlock').map(([r, kind]) => [r.id, kind]), [['9', 'answer']])
+    await clickLabel(m, '允許 ASN 代送文字…')
+    assert.deepEqual(m.emitted('unlock').map(([r, kind]) => [r.id, kind]), [['9', 'send']])
+    await clickLabel(m, '解除接手')
+    assert.equal(m.emitted('release')[0][0].id, '9')
+    await clickLabel(m, '接手既有視窗…')
+    assert.equal(m.emitted('scan').length, 1)
+    await clickLabel(m, '關閉')
+    assert.equal(m.emitted('close').length, 1)
+    await closeWays(m, 'close', [cross(m), esc(m), outside(m)])
+  } finally { m.unmount() }
+  const done = openList({ rows: [termRow({ adopted: true, answerUnlocked: true, sendUnlocked: true })] })
+  try {
+    assert.deepEqual(statuses(done, 'ok'), ['已允許代答提問', '已允許代送文字'])
+    assert.equal(withLabel(done, '允許 ASN 代送文字…'), undefined)
+  } finally { done.unmount() }
+  const busy = openList({ rows: [adopted], adopt: { busy: '9' } })
+  try {
+    for (const label of ['允許 ASN 代答提問…', '允許 ASN 代送文字…', '解除接手']) assert.equal(withLabel(busy, label).disabled, true, label)
+  } finally { busy.unmount() }
+})
+
+test('#1763 R4b 終端清單的送字區：不能送時說原因、按不下去；能送時只發「ask」，打的字寫回同一份狀態', async () => {
+  const blocked = openList({ send: sendState({ id: '4', text: '繼續' }), draft: { ok: false, reason: '終端在等你回答' } })
+  try {
+    assert.equal(withLabel(blocked, '收起').getAttribute('aria-expanded'), 'true')
+    assert.deepEqual(notes(blocked), ['終端在等你回答'])
+    assert.equal(withLabel(blocked, '送出').disabled, true)
+  } finally { blocked.unmount() }
+  const send = sendState({ id: '4' })
+  const ready = openList({ send, draft: { ok: true, reason: '' } })
+  try {
+    const area = box(ready).querySelector('textarea')
+    assert.equal(area.getAttribute('aria-label'), '要送進終端的文字')
+    await ready.trigger(area, 'input', { value: '跑測試' })
+    await ready.trigger(box(ready).querySelector('.chk input'), 'change', { checked: false })
+    assert.deepEqual([send.text, send.enter], ['跑測試', false])
+    await clickLabel(ready, '送出')
+    assert.equal(ready.emitted('ask').length, 1)
+  } finally { ready.unmount() }
+  const sending = openList({ send: sendState({ id: '4', busy: true }), draft: { ok: true, reason: '' } })
+  try { assert.equal(withLabel(sending, '送出').disabled, true) } finally { sending.unmount() }
+})
+
+test('#1763 R4b 終端清單的訊息走固定元件；清單空的時候有去路', () => {
+  const m = openList({ rows: [termRow({ held: '已等你 6 分鐘' })], send: sendState({ id: '4', note: '已送出', error: '沒有送出' }), adopt: { note: '已解除接手', error: '接手失敗' } })
+  try {
+    assert.deepEqual(statuses(m, 'ok'), ['已送出', '已解除接手'])
+    assert.deepEqual(statuses(m, 'fail'), ['沒有送出', '接手失敗'])
+    assert.equal(box(m).querySelector('.term-held').textContent, '已等你 6 分鐘')
+    assert.equal(box(m).querySelectorAll('.partner-hint, .partner-err').length, 0)
+  } finally { m.unmount() }
+  const empty = openList({ rows: [] })
+  try {
+    assert.ok(statuses(empty, 'empty')[0].includes('接手既有視窗…'))
+    assert.ok(withLabel(empty, '接手既有視窗…'))
+  } finally { empty.unmount() }
+  const behind = openList({ rows: [], adopt: { open: true, error: '接手失敗' } })
+  try { assert.deepEqual(statuses(behind, 'fail'), [], '接手框開著時，錯誤只在那一框') } finally { behind.unmount() }
+})
+
+test('#1763 R4b 接手候選框：不能接手的按不下去，接手、重掃、關閉各發各的事件', async () => {
+  const rows = [candidate(), candidate({ key: '2:1', adopted: true, canAdopt: false }), candidate({ key: '3:1', authorized: false, note: '版本不對，只能讀取' })]
+  const m = openAdopt({ rows })
+  try {
+    assert.equal(box(m).getAttribute('aria-label'), '接手既有視窗')
+    assert.ok(own(m).every(b => b.classList.contains('asn-btn') && !b.classList.contains('aero-btn')))
+    assert.deepEqual(own(m).map(b => [b.textContent.trim(), b.disabled]), [['接手', false], ['已接手', true], ['接手', false], ['重新掃描', false], ['關閉', false]])
+    assert.ok(notes(m).includes('版本不對，只能讀取'))
+    await press(m, own(m)[0])
+    assert.equal(m.emitted('adopt')[0][0].key, '1:3')
+    await clickLabel(m, '重新掃描')
+    assert.equal(m.emitted('scan').length, 1)
+    await clickLabel(m, '關閉')
+    await closeWays(m, 'close', [cross(m), esc(m), outside(m)])
+  } finally { m.unmount() }
+})
+
+test('#1763 R4b 接手候選框的掃描中、沒找到、接手中與結果都看得到', () => {
+  const loading = openAdopt({ loading: true })
+  try {
+    assert.deepEqual(statuses(loading, 'busy'), ['掃描中…'])
+    assert.equal(withLabel(loading, '重新掃描').disabled, true)
+  } finally { loading.unmount() }
+  const none = openAdopt()
+  try { assert.ok(statuses(none, 'empty')[0].includes('沒有找到可以接手的窗格')) } finally { none.unmount() }
+  const busy = openAdopt({ rows: [candidate()], busy: '1:3', note: '已接手 grok', error: '接手失敗' })
+  try {
+    assert.equal(own(busy)[0].textContent.trim(), '接手中…')
+    assert.equal(own(busy)[0].disabled, true)
+    assert.deepEqual([statuses(busy, 'ok'), statuses(busy, 'fail')], [['已接手 grok'], ['接手失敗']])
+  } finally { busy.unmount() }
+})
+
+test('#1763 R4b 解鎖確認框：焦點不在鈕上、點框外不關；只有「允許」解鎖', async () => {
+  const m = openUnlock()
+  try {
+    assert.equal(box(m).getAttribute('aria-label'), '允許 ASN 代送文字？')
+    assert.ok(m.document.activeElement === box(m), '焦點要在框本身')
+    assert.deepEqual(own(m).map(b => b.textContent.trim()), ['取消', '允許'])
+    m.clearEmitted()
+    await outside(m)[1]()
+    for (const key of ['Enter', ' ']) await m.trigger(m.document.activeElement, 'keydown', { key })
+    assert.deepEqual(m.emitted(), [])
+    await closeWays(m, 'cancel', [cross(m), esc(m)])
+    assert.equal(m.emitted('allow').length, 0)
+    await clickLabel(m, '允許')
+    assert.equal(m.emitted('allow').length, 1)
+  } finally { m.unmount() }
+  const busy = openUnlock(true)
+  try { assert.equal(withLabel(busy, '允許').disabled, true) } finally { busy.unmount() }
+})
+
+test('#1763 R4b 清單上面疊著送字確認框按 Esc：只退回確認框，清單不關', async () => {
+  const got = []
+  let asking
+  const m = mountComponent({
+    setup() {
+      const { ref, h } = globalThis.Vue
+      asking = ref(false)
+      return () => [
+        h(AsnTermList, { terms: { rows: [termRow()] }, send: sendState({ id: '4' }), draft: { ok: true }, adopt: adoptState(), onClose: () => got.push('關清單') }),
+        asking.value ? h(AsnTermSendConfirm, { view: sendView, st: { busy: false, phone: false }, onBack: () => got.push('退回確認') }) : null,
+      ]
+    },
+  })
+  try {
+    asking.value = true
+    await m.nextTick()
+    await esc(m)[1]()
+    assert.deepEqual(got, ['退回確認'])
+  } finally { m.unmount() }
 })

@@ -48,7 +48,7 @@ import { TERM_CLOSE_NOTE, entryLabel } from '../../lib/term/term-chat.mjs'
 import { ruleSegments as ruleSegs } from '../../lib/notice/perm-ask.mjs'
 import { HOLD_TIP } from '../../lib/partner/partner-notice.mjs'
 import { usageAccountOf } from '../../lib/usage/usage-account.mjs'
-import { SEND_MAX, UNLOCK_TEXT } from '../../lib/term/term-panel.mjs'
+import { SEND_MAX } from '../../lib/term/term-panel.mjs'
 import {
   RESIZE_DIRS, authApi, cliLoginApi, cloudApi, ctl, emit, invoke, linkApi, photoApi, resizeFrom, shellApi,
   shotApi, store, termViewApi, usageApi
@@ -173,7 +173,7 @@ import { AsnAskBox, AsnWaitHand } from '../../parts/ask-box.mjs'
 import { AsnPhoneHead, AsnPhonePlus, AsnPhoneTabs } from '../../parts/phone-frame.mjs'
 import { deskTabOf, narrowHeadKind, narrowPhoneCur, narrowPhoneDot, narrowPhoneIcon, narrowPhoneIndicator, narrowPhoneLabel, narrowPhoneTabs, narrowPlusPick } from '../../lib/roster/narrow-phone-frame.mjs'
 import { AsnLaunchStage } from '../../parts/launch-stage.mjs'
-import { AsnTermPrompt, AsnTermSendConfirm } from '../../parts/term-dialogs.mjs'
+import { AsnTermAdopt, AsnTermList, AsnTermPrompt, AsnTermSendConfirm, AsnTermUnlock } from '../../parts/term-dialogs.mjs'
 import { LAUNCH_ACTION_TEXT } from '../../lib/launch/launch-stage.mjs'
 
 const phonePrefs = reactive({ value: savedMe.mobilePrefs })
@@ -482,7 +482,7 @@ const app = createApp({
       termSend, termSendRow, termSendDraft, termSendConfirmView, termSendOpen, termsClose, termSendAsk, termSendPhone, termSendBack, termSendConfirm, SEND_MAX,
       beingViewed, stopBeingViewed, termViewApi, remoteViewApi: mineViewApi, remoteInputApi: deskRemoteInput, termPane, termPaneRow, termPaneFriend, termBarApi, termBarBlocked: termBarBlockedView, termBarOps, onTermBarOp, termClose, termCloseCancel, termCloseConfirm, TERM_CLOSE_NOTE, termPaneActive, termRoster, termComposer, openTermTab, termPaneAnswer, termTimeline, entryLabel,
       dlgRow, dlgVendors, dlgRemote, PI_REMOTE_VERSION_NOTE, piChoice, dlgAuto, dlgPiPick, partnerCanRun, launchModel, reloadLaunchModels, termWaitCount, openWaitingTerm,
-      adopt, adoptLoad, adoptClose, adoptDo, adoptRelease, adoptUnlockAsk, adoptUnlockCancel, adoptUnlockConfirm, UNLOCK_TEXT,
+      adopt, adoptLoad, adoptClose, adoptDo, adoptRelease, adoptUnlockAsk, adoptUnlockCancel, adoptUnlockConfirm,
       partnerActions, partnerChips, partnerAct, LAUNCH_ACTION_TEXT,
       openPartnerDlg, closePartnerDlg, partnerDlg, PARTNER_NAME_MAX, partnerFgOnly, partnerModels, dlgModels, partnerCwdChoices, browsePartnerCwd, CWD_EMPTY_HINT, pickPartnerModel, submitPartnerDlg,
       launchNotice, closeLaunchNotice, openLaunchLogFolder,
@@ -509,6 +509,9 @@ app.component('asn-notice-page', AsnNoticePage)
 app.component('usage-sheet', UsageSheet)
 app.component('asn-term-prompt', AsnTermPrompt)
 app.component('asn-term-send-confirm', AsnTermSendConfirm)
+app.component('asn-term-list', AsnTermList)
+app.component('asn-term-adopt', AsnTermAdopt)
+app.component('asn-term-unlock', AsnTermUnlock)
 app.component('asn-wait-hand', AsnWaitHand)   // 名單那一列右側的手（#3090）
 app.component('term-view', TermView)
 app.component('action-bar', ActionBar)

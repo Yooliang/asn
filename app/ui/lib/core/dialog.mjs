@@ -6,6 +6,9 @@ export const closesDialog = e => e?.key === 'Escape' && !e.defaultPrevented
 // 確認框的「取消／關閉」：st 是那個框的狀態（open、busy）；送出中不能關，其他時候關掉（功能列切換模型、名單右鍵切換模型、關閉終端視窗的確認框共用）
 export const closeUnlessBusy = st => { if (!st.busy) st.open = false }
 
+const opened = new Set()
+const onTop = self => [...opened].filter(p => p.layout !== 'stack').at(-1) === self
+
 export const AsnDialog = {
   inheritAttrs: false,
   props: { title: { type: String, required: true }, initialFocus: { type: String, default: '' }, layout: { type: String, default: 'split' }, backdropClose: { type: Boolean, default: true } },
@@ -13,12 +16,16 @@ export const AsnDialog = {
   setup(props, { emit }) {
     const { onMounted, onBeforeUnmount, ref } = globalThis.Vue
     const box = ref(null)
-    const onKey = e => { if (props.layout !== 'stack' && closesDialog(e)) { e.preventDefault(); emit('close') } }
+    const onKey = e => { if (onTop(props) && closesDialog(e)) { e.preventDefault(); emit('close') } }
     onMounted(() => {
+      opened.add(props)
       document.addEventListener('keydown', onKey, true)
       if (props.layout !== 'stack' || props.initialFocus) (box.value?.querySelector(props.initialFocus || ':not(*)') ?? box.value)?.focus()
     })
-    onBeforeUnmount(() => document.removeEventListener('keydown', onKey, true))
+    onBeforeUnmount(() => {
+      opened.delete(props)
+      document.removeEventListener('keydown', onKey, true)
+    })
     return { box }
   },
   template: `<div v-if="layout === 'stack'" class="m-ops" @click.self="backdropClose && $emit('close')">
