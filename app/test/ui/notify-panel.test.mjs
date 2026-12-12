@@ -182,12 +182,12 @@ function hostFor(layout, pushState = 'granted') {
   const Host = {
     components: { AsnNotifyPanel },
     setup() {
-      const { reactive } = globalThis.Vue
+      const { computed, reactive } = globalThis.Vue
       const prefs = reactive({ vibrateNudge: true, vibrateMsg: false, push: true })
       const push = { enable: () => calls.push('enable'), disable: () => { calls.push('disable'); return Promise.resolve() } }
       const setNotifyPref = new Function('prefs', `const ${setNotifySrc}; return setNotifyPref`)(prefs)
       const setPush = new Function('prefs', 'push', `return ${setPushSrc}`)(prefs, push)
-      return { prefs, notifyList: notifyItems(capsAndroid), notifyLayout: layout, pushView: pushSettingView(pushState, true), setNotifyPref, setPush }
+      return { prefs, notifyList: notifyItems(capsAndroid), notifyLayout: layout, pushView: computed(() => pushSettingView(pushState, prefs.push)), setNotifyPref, setPush }
     },
     template: MOBILE_TAG.replace(/><\/asn-notify-panel>$/, '>') + '</asn-notify-panel>',
   }

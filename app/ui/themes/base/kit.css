@@ -109,7 +109,7 @@
 .asn-switch:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
 .asn-switch:disabled{cursor:default; color:var(--muted)}
 .asn-switch-txt{display:flex; flex-direction:column; min-width:0; flex:1 1 auto; overflow-wrap:anywhere}
-.asn-switch-note{font-size:var(--fs-1); color:var(--muted)}
+.asn-switch-sub{font-size:var(--fs-1); color:var(--muted)}
 .asn-switch-track{position:relative; flex:none; width:var(--switch-w); height:var(--switch-h); border-radius:var(--switch-r); background:var(--switch-off); transition:background-color .15s}
 .asn-switch-knob{position:absolute; top:var(--switch-inset); left:var(--switch-inset); width:var(--switch-knob); height:var(--switch-knob); border-radius:var(--switch-knob-r); background:#fff; box-shadow:0 1px 2px rgba(0,0,0,.25); transition:left .15s}
 .asn-switch.is-on .asn-switch-track{background:var(--switch-on)}

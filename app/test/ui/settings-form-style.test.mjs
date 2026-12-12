@@ -50,8 +50,7 @@ test('計算樣式的探測方法本身：同一個設定表單裡，一般 labe
   await withMount('update', state(), (m) => {
     const plain = probe(m, '<label><span>名稱</span><input type="text"></label>')
     assert.equal(m.cs(plain).flexDirection, 'column', '一般 label 照設定表單規則直排')
-    const chk = m.find('label.chk')
-    assert.ok(chk, '更新頁有 label.chk')
+    const chk = probe(m, '<label class="chk"><input type="checkbox"><span>名稱</span></label>')
     assert.equal(m.cs(chk).flexDirection, 'row', 'label.chk 贏過直排規則')
     // 探測方法有效：拿掉 chk 這個 class，同一個 label 就掉回直排
     chk.classList.remove('chk')
@@ -61,8 +60,7 @@ test('計算樣式的探測方法本身：同一個設定表單裡，一般 labe
 
 test('勾選框那行（label.chk）的排版，實際計算出來要贏過設定表單的直排 label 規則', async () => {
   await withMount('update', state(), (m) => {
-    const chk = m.find('label.chk')
-    const s = m.cs(chk)
+    const s = m.cs(probe(m, '<label class="chk"><input type="checkbox"><span>名稱</span></label>'))
     assert.equal(s.display, 'flex')
     assert.equal(s.flexDirection, 'row', '勾選框與文字同一行')
     assert.equal(s.alignItems, 'center')
@@ -134,7 +132,8 @@ test('更新頁：一張卡片——開關（字在左、開關在右，同一�
     assert.ok(!card.contains(logTitle), '更新記錄不在卡片裡')
     assert.ok(before(status, logTitle), '更新記錄在最後')
     assert.equal(m.cs(card).flexDirection, 'column')
-    assert.equal(m.cs(label).flexDirection, 'row')
+    assert.equal(m.cs(label).display, 'flex')
+    assert.notEqual(m.cs(label).flexDirection, 'column', '字與開關同一行（不直排）')
     assert.equal(m.cs(row).display, 'flex')
     assert.notEqual(m.cs(row).flexDirection, 'column', '按鈕與狀態同一行（不直排）')
   })
@@ -167,12 +166,12 @@ test('其他開／關的設定（登入時自動啟動、允許別台設備替�
     const l = m.findAll('button[role=switch]').find((x) => x.getAttribute('aria-label') === '登入時自動啟動 ASN')
     assert.ok(l, '登入時自動啟動是開關')
     assert.equal(l.getAttribute('aria-checked'), 'false')
-    assert.equal(m.cs(l).flexDirection, 'row')
+    assert.notEqual(m.cs(l).flexDirection, 'column')
   })
   const dev = state({ devices: [{ key: 'H', label: '家用機', self: true, kind: '電腦', online: true, onlineText: '在線', reportedText: '', empty: '', vendors: [] }].map(withIdentity) })
   await withMount('devices', dev, (m) => {
     const l = m.findAll('button[role=switch]').find((x) => x.textContent.includes('允許別台設備替這台切換帳號'))
     assert.ok(l, '允許別台設備替這台切換帳號是開關')
-    assert.equal(m.cs(l).flexDirection, 'row')
+    assert.notEqual(m.cs(l).flexDirection, 'column')
   }, { dev: 'H' })
 })

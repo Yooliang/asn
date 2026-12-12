@@ -13,7 +13,7 @@ import { capsDesktop } from '../../ui/shells/caps-desktop.mjs'
 import { capsAndroid } from '../../ui/shells/caps-android.mjs'
 import { capsWeb } from '../../ui/shells/caps-web.mjs'
 import { ATTRS_DESKTOP, ATTRS_ANDROID, ATTRS_WEB } from '../../ui/shells/platform-attrs.mjs'
-import { mountComponent, assertNoEl } from '../helpers/render.mjs'
+import { mountComponent, assertNoEl, isOn } from '../helpers/render.mjs'
 import { COLS, colOf, parsePlatform, parseList } from '../settings-list-check.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -58,8 +58,8 @@ test('網頁（shellSelfUpdate 是 false）：updateItems 是空的，兩種版�
 test('文字與順序照搬家前：電腦「自動檢查更新」→「立即檢查」→ 狀態', () => {
   const d = mountComponent(AsnUpdatePanel, upProps(capsDesktop, ATTRS_DESKTOP))
   try {
-    assert.equal(d.find('label.chk span').textContent, '自動檢查更新')
-    assert.equal(d.find('input[aria-label="自動檢查更新"]').checked, true)
+    assert.equal(d.find('button[role="switch"] .asn-switch-txt').textContent.trim(), '自動檢查更新')
+    assert.equal(isOn(d.switchOf('自動檢查更新')), true)
     assert.equal(d.findAll('.upd-row > *').length, 2)
     assert.equal(d.find('.upd-row button').textContent.trim(), '立即檢查')
     assert.equal(d.find('.upd-status b').textContent, '已是最新版')
@@ -68,20 +68,20 @@ test('文字與順序照搬家前：電腦「自動檢查更新」→「立即�
   } finally { d.unmount() }
 })
 
-test('按鈕與勾選送對的事件：toggle 帶勾選後的值、check 不帶值；檢查中或安裝下載中變灰', async () => {
+test('按鈕與開關送對的事件：toggle 帶切換後的值、check 不帶值；檢查中或安裝下載中變灰', async () => {
   for (const [caps, attrs] of [[capsDesktop, ATTRS_DESKTOP]]) {
     const m = mountComponent(AsnUpdatePanel, upProps(caps, attrs))
     try {
-      await m.trigger(m.find('input'), 'change', { checked: false })
-      await m.trigger(m.find('button'), 'click')
+      await m.trigger(m.switchOf('自動檢查更新'), 'click')
+      await m.trigger(m.findByText('立即檢查'), 'click')
       assert.deepEqual(m.emitted('toggle'), [[false]])
       assert.equal(m.emitted('check').length, 1)
     } finally { m.unmount() }
     for (const extra of [{ checking: true }, { busy: true }]) {
       const b = mountComponent(AsnUpdatePanel, upProps(caps, attrs, extra))
       try {
-        assert.equal(b.find('button').disabled, true, JSON.stringify(extra))
-        await b.trigger(b.find('button'), 'click')
+        assert.equal(b.findByText('立即檢查').disabled, true, JSON.stringify(extra))
+        await b.trigger(b.findByText('立即檢查'), 'click')
         assert.equal((b.emitted('check') ?? []).length, 0, '變灰就不送')
       } finally { b.unmount() }
     }

@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { mountComponent, assertNoEl } from '../helpers/render.mjs'
+import { mountComponent, assertNoEl, isOn } from '../helpers/render.mjs'
 import { SETTING_CATS, SETTING_KEYS, catByKey, catSummary } from '../../ui/lib/settings/settings-cats.mjs'
 import { SETTING_OPS, SettingsPanel } from '../../ui/lib/settings/settings-panel.mjs'
 import { closesDialog } from '../../ui/lib/core/dialog.mjs'
@@ -288,7 +288,7 @@ test('電腦設定第一頁（真的渲染）——登入帳號資訊與我的�
   })
   const withIds = fullState(); withIds.devices = withIds.devices.map(withIdentity)
   await withCat('devices', withIds, (m) => {
-    assert.ok(m.findAll('label.chk').some((l) => l.textContent.includes('允許別台設備替這台切換帳號')), '切換帳號的允許選項在這台詳情的連線安全裡（#1860）')
+    assert.ok(m.find('.dv-safety') && m.switchOf('允許別台設備替這台切換帳號', m.find('.dv-safety')), '切換帳號的允許開關在這台詳情的連線安全裡（#1860）')
     assertNoEl(m, '.login-set')
     assertNoEl(m, '.logout-set')
   }, { dev: 'H' })
@@ -340,10 +340,10 @@ test('視窗與系統匣：「ASN 意外關閉時自動重新開啟」預設關�
     assert.ok(html.includes('ASN 意外關閉時自動重新開啟'))
     assert.ok(html.includes('只在 ASN 意外關閉時重開，你自己按結束不會重開。'))
     assert.ok(!html.includes('恢復自動重開'))
-    // 預設關；勾起來會送 guard 指令
-    const box = m.find('input[aria-label="ASN 意外關閉時自動重新開啟"]')
-    assert.equal(box.checked, false)
-    await m.trigger(box, 'change', { checked: true })
+    // 預設關；打開會送 guard 指令
+    const box = m.switchOf('ASN 意外關閉時自動重新開啟')
+    assert.equal(isOn(box), false)
+    await m.trigger(box, 'click')
     assert.deepEqual(m.emitted('act'), [['guard', true]])
   })
   st.guard = { ...st.guard, on: true, paused: 'ASN 最近反覆被關閉，已暫停自動重開。' }

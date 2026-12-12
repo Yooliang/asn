@@ -54,7 +54,7 @@ test('畫面：Windows 顯示開關；固定時停用；其他平台不顯示', 
   assert.ok(on.includes('夥伴共用同一個終端服務'), on.slice(0, 200))
   assert.ok(/aria-label="夥伴共用同一個終端服務"/.test(on) && !/disabled[^>]*aria-label="夥伴共用同一個終端服務"|aria-label="夥伴共用同一個終端服務"[^>]*disabled/.test(on.replace(/<small[\s\S]*?<\/small>/g, '')), '一般狀態可以按')
   const locked = await render({ ...base(), bridge: bridge({ termServer: false, termServerActive: false, termServerLocked: true }) })
-  const box = locked.match(/<input[^>]*aria-label="夥伴共用同一個終端服務"[^>]*>/)?.[0] ?? ''
+  const box = locked.match(/<button[^>]*aria-label="夥伴共用同一個終端服務"[^>]*>/)?.[0] ?? ''
   assert.ok(box.includes('disabled'), '被系統設定固定：反灰：' + box)
   assert.ok(locked.includes('已由系統設定固定'))
   const other = await render({ ...base(), bridge: bridge({ termServerSupported: false }) })
@@ -63,7 +63,7 @@ test('畫面：Windows 顯示開關；固定時停用；其他平台不顯示', 
 
 test('畫面：忙碌時也停用，避免連按', async () => {
   const html = await render({ ...base(), bridge: bridge({ busy: true }) })
-  assert.ok((html.match(/<input[^>]*aria-label="夥伴共用同一個終端服務"[^>]*>/)?.[0] ?? '').includes('disabled'))
+  assert.ok((html.match(/<button[^>]*aria-label="夥伴共用同一個終端服務"[^>]*>/)?.[0] ?? '').includes('disabled'))
 })
 
 test('接線：指令在清單裡、樞紐會分派、前端只呼叫存檔的命令', () => {

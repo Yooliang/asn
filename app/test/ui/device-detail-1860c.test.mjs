@@ -62,7 +62,8 @@ test('這台的詳情：「允許別台設備替這台切換帳號」在「連�
   assert.ok(card.includes('連線安全'), '有連線安全卡')
   assert.ok(card.includes('允許別台設備替這台切換帳號'), '設定在連線安全裡')
   assert.ok(card.includes('打開之後，手機或別台設備可以替這台切換 Claude 帳號。'))
-  assert.equal((html.match(/允許別台設備替這台切換帳號/g) ?? []).length, 1, '只出現一處')
+  assert.equal((html.replace(/aria-label="[^"]*"/g, '').match(/允許別台設備替這台切換帳號/g) ?? []).length, 1, '只出現一處（開關自己的 aria-label 不算）')
+  assert.equal((html.match(/aria-label="允許別台設備替這台切換帳號"/g) ?? []).length, 1, '只有一個開關')
   assert.ok(!html.includes('允許切換帳號'), '舊位置、舊文字都沒有了')
   assert.match(card, /role="switch"[^>]*aria-checked="true"/, '目前值照 st.accounts.allowSwitch（#2718 改成開關）')
   // 行為：勾選照舊送 acct-allow-switch（值是布林），樞紐照舊接

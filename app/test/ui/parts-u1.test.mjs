@@ -81,7 +81,7 @@ test('U1 事件：開關、下拉、輸入框在確認時才送出；Enter 會�
   try {
     await settle(on)
     assert.equal(on.find('button').getAttribute('aria-checked'), 'true'); assert.ok(on.find('.asn-switch.is-on'))
-    assert.equal(on.find('.asn-switch-note').textContent, '一行說明')
+    assert.equal(on.find('.asn-switch-sub').textContent, '一行說明')
     await on.trigger(on.find('button'), 'click')
     assert.deepEqual(on.emitted('change'), [[false]], '開著按一下送 false')
   } finally { on.unmount() }

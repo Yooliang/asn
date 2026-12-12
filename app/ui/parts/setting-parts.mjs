@@ -25,7 +25,7 @@ export const AsnToggle = {
     const flip = () => { if (props.disabled) return; const v = !props.modelValue; emit('update:modelValue', v); emit('change', v) }
     return { flip }
   },
-  template: `<button type="button" role="switch" :class="['asn-switch', { 'is-on': modelValue }]" :aria-checked="modelValue ? 'true' : 'false'" :aria-label="label || null" :disabled="disabled" @click="flip"><span class="asn-switch-txt"><span v-if="label && !$slots.default">{{ label }}</span><slot></slot><small class="asn-switch-note" v-if="note">{{ note }}</small></span><span class="asn-switch-track" aria-hidden="true"><span class="asn-switch-knob"></span></span></button>`,
+  template: `<button type="button" role="switch" :class="['asn-switch', { 'is-on': modelValue }]" :aria-checked="modelValue ? 'true' : 'false'" :aria-label="label || null" :disabled="disabled" @click="flip"><span class="asn-switch-txt"><span v-if="label && !$slots.default">{{ label }}</span><slot></slot><small class="asn-switch-sub" v-if="note">{{ note }}</small></span><span class="asn-switch-track" aria-hidden="true"><span class="asn-switch-knob"></span></span></button>`,
 }
 
 // ---------- 下拉 ----------
