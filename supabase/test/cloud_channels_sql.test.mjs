@@ -220,3 +220,29 @@ test('#3537 靜態：帶入函式是 security definer、search_path 清空；作
   }
   assert.match(down, /to_regclass\('relay\.cloud_channels'\) is not null/)
 })
+
+test('#3537 實跑：撤銷雲端代理時，它發出、還沒用的加入碼一併作廢、等待中的節點清掉；已加入的頻道照原規定不連帶撤銷', { skip }, async () => {
+  const db = await setup()
+  await report(db)
+  const joined = await invite(db, 'trip', '小旅')
+  const joinedDev = 'dev-' + seq
+  assert.ok(!(await poll(db, joinedDev)).error, '前提：這個頻道已經拿到金鑰加入了')
+  const waiting = await invite(db, 'main', '小華')
+  const waitingDev = 'dev-' + seq
+  assert.deepEqual(await one(db, 'select public.asn_cloud_node_revoke($1, $2) r', [U1, P]), { ok: true })
+  assert.equal((await node(db, waiting.id)).status, 'left', '等待中的節點清掉')
+  const late = await poll(db, waitingDev, 'KHLATE')
+  assert.ok(late.error || late.status === 'expired' || !late.key, `撤銷後拿舊碼加入要失敗：${JSON.stringify(late)}`)
+  assert.equal((await node(db, joined.id)).status, 'active', '已加入的頻道不連帶撤銷（#3534 原規定）')
+  assert.equal((await db.query(`select joined_node from relay.cloud_channels where channel_key = 'main'`)).rows[0].joined_node, null)
+  assert.deepEqual(await one(db, 'select public.asn_cloud_node_revoke($1, $2) r', [U2, P]), { error: 'not_found' }, '別人撤銷不了')
+})
+
+test('#3537 靜態：帶入兩個上限檢查之前先取同一個帳號的交易鎖；回復檔把撤銷函式還原', () => {
+  const body = mig.slice(mig.indexOf('create or replace function public.asn_cloud_channel_invite('), mig.indexOf('revoke all on function public.asn_cloud_channel_invite('))
+  const lock = body.indexOf("perform pg_advisory_xact_lock(hashtext('cloud_channel_invite:' || p_user::text));")
+  assert.ok(lock > 0)
+  for (const limit of ["'rate_limited'", "'too_many'"]) assert.ok(lock < body.indexOf(limit), `${limit} 的檢查要在取鎖之後`)
+  assert.match(down, /create or replace function public\.asn_cloud_node_revoke/)
+  assert.doesNotMatch(down.slice(down.indexOf('asn_cloud_node_revoke')), /cloud_channels/, '還原的撤銷函式不再碰頻道表')
+})
