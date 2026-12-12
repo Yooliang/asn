@@ -273,7 +273,7 @@ AUTH.md 已建議：人類動作不要塞進現有 `relay` 函式的金鑰驗證
 2. 人在 ASN「帳號」頁，在這個雲端環境登入的那個帳號卡片上，「雲端」欄按「配對」，在 8 格輸入框貼上或逐格打字。電腦是對話框、手機是下方抽屜。入口只有這一個，設備頁沒有另外的加入鈕。
 3. 輸滿就先 `device_code_peek`（登入憑證）確認是雲端代理申請的（主機的設備碼直接拒絕，請人改用代理給的），接著自動 `device_code_approve` 並帶 `account: {vendor, email}`（那張帳號卡），不用再按一次。設備名預設是「廠牌 雲端-四碼」（例如「Claude 雲端-7K2Q」，四碼亂數用設備碼同一組字母），同一個人有好幾個 Claude 帳號時設備頁才不會好幾台同名；之後可以在設備頁改名。peek 與 approve 共用每 15 分鐘 5 次的嘗試上限。
 4. 代理輪詢 `device_code_poll`，核准後第一次輪詢由後台產生金鑰，只回給代理一次；代理存進 `relay.key`（權限 600），不經過人、不經過聊天、不經過 ASN 電腦。回應帶 `owner_name`，代理據此確認是加進對的人。
-5. 節點：`kind='cloud'`、`machine='雲端代理'`、`created_via='cloud-invite'`，雲端代理上限 10 個照舊；事件 `cloud_node_claimed`。migration `20261212183000_cloud_claim.sql`（附回復檔）。
+5. 節點：`kind='cloud'`、`machine='雲端代理'`、`created_via='cloud-invite'`，雲端代理上限 10 個照舊；事件 `cloud_node_claimed`。migration `20261213000000_cloud_claim.sql`（附回復檔）。
 6. 帳號卡的「雲端」格：Claude、Codex、Grok 的帳號卡在設備列上面固定一格「雲端」（每個帳號只有一個雲端環境；雲端代理回報不了的廠牌不畫）。核准時綁的帳號存在 `relay.device_codes` 的 `bind_vendor`、`bind_account`，代理輪詢拿金鑰時一起拿到，`claim.mjs` 用自己的金鑰送 `acct_report`（現有動作）並記進 `relay.env`，之後每次啟動 `--report` 再報一次；用官網網址核准的不綁帳號，雲端格就空著。`account-roster.mjs` 的 `accountCloudSlot` 找出回報這個帳號的雲端代理，填進那一格：沒有＝「尚未配對」，在線＝「已連線」，離線＝「已配對，目前離線」。雲端代理不再出現在一般設備列。
 7. 部署順序：migration → `relay` 函式 → 官網與用戶端。舊的「設定頁建節點、金鑰設成秘密環境變數」還能用，技能文件 1.2 節保留。
 
