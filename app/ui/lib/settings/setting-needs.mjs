@@ -124,6 +124,7 @@ export const ITEM_NEEDS = build(
   group([], 'flag.LOG_REPORT_ROOM'),
   group([], 'app.guide-hidden', 'file.local.asnNewComputerGuideHidden'),
   group(['hostAgents'], 'app.launch-display', 'file.launch-prefs.launchDisplay'),
+  group(['hostAgents'], 'app.claude-remote-control', 'file.launch-prefs.claudeRemoteControl'),
   // 手機沒有視窗：視窗大小、頭像欄收合、釘選的對話分頁
   group(['desktopWindow'], 'app.window-layout', 'file.me.dpCollapsed', 'file.me.pinnedChat', 'file.me.splitSize', 'file.me.mergedSize', 'file.me.guideSize', 'file.me.settingSize'),
   // 十三、內部存檔欄位

@@ -18,14 +18,15 @@ impl Core {
     /// 壓縮次數還不知道的視窗先不帶：後台收的是數字，不能拿 0 充數；巡檢數過一輪後就會帶。
     /// 每列另帶 `compact_limit`（設定的自動交接次數，沒開自動交接就不帶；#2728）。節流不動：改了次數，最晚下一個節流間隔到後台
     pub(super) fn usage_report_rows(&mut self, now: u64) -> Vec<serde_json::Value> {
-        let generation = crate::bridge::usage_totals::published_gen();
+        let Some(dir) = self.cfg.data_dir.clone() else { return Vec::new() };
+        let generation = crate::bridge::usage_totals::published_gen(&dir);
         if !usage_send_due(generation, self.usage_sent_gen, now, self.usage_sent_at) {
             return Vec::new();
         }
         self.usage_sent_gen = generation;
         self.usage_sent_at = now;
         let live: Vec<String> = usage_targets(&self.reportable_windows()).into_iter().map(|t| t.1).collect();
-        let rows: Vec<serde_json::Value> = crate::bridge::usage_totals::published_rows(now).into_iter().filter(|r| r.compact.is_some() && live.iter().any(|s| *s == r.session_id)).filter_map(|r| serde_json::to_value(r).ok()).collect();
+        let rows: Vec<serde_json::Value> = crate::bridge::usage_totals::published_rows(&dir, now).into_iter().filter(|r| r.compact.is_some() && live.iter().any(|s| *s == r.session_id)).filter_map(|r| serde_json::to_value(r).ok()).collect();
         with_compact_limit(rows, self.compact_limit())
     }
 
@@ -124,7 +125,7 @@ mod tests {
         assert!(tick.contains("self.usage_tick(now);") && !tick.contains("// self.usage_tick"), "tick 要呼叫 usage_tick");
         let totals = crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("bridge/usage_totals.rs")).replace("\r\n", "\n");
         let body = totals.split("pub fn tick(").nth(1).unwrap().split("\n}\n").next().unwrap();
-        for need in ["spawn_round(", "refresh_all(", "*p = (now_ms, p.1 + 1, rows);", "LAST_MS.store(now_ms"] {
+        for need in ["spawn_round(", "refresh_all(", "publish(&dir, now_ms, rows);", "LAST_MS.store(now_ms"] {
             assert!(body.contains(need), "usage_totals::tick 少了 {need}");
         }
     }

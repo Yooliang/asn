@@ -61,7 +61,7 @@ fn me() -> Window {
 async fn round(api: &Relay, own: &mut InboxSelf) -> Option<String> {
     let mut w = me();
     let lg = |_: &str| {};
-    own.sync_self(api, &mut w, 5_000, &lg).await;
+    own.sync(api, std::slice::from_mut(&mut w), 5_000, &lg).await;
     w.partner_id.map(|id| id.to_string())
 }
 
@@ -174,4 +174,143 @@ async fn _2666_後台沒有要號動作時不報編號也不重打() {
     round(&api, &mut own).await.unwrap();
     assert_eq!(b.fake.of("partner_claim").len(), 1, "404 之後不該一直打 partner_claim");
     assert!(b.fake.of("partner_sync").is_empty(), "還沒有正式編號不該上報");
+}
+
+const SID_A: &str = "aaaaaaaa-1111-2222-3333-444444444444";
+const SID_B: &str = "bbbbbbbb-1111-2222-3333-444444444444";
+
+fn sessions_with_two() -> tempfile::TempDir {
+    let d = tempfile::tempdir().unwrap();
+    let rows = [(201, json!({"pid": 201, "name": "家-甲", "cwd": "/home/u/proj", "status": "idle", "kind": "interactive", "entrypoint": "cli", "sessionId": SID_A})), (202, json!({"pid": 202, "name": "家-乙", "cwd": "/home/u/proj", "status": "idle", "kind": "interactive", "entrypoint": "cli", "sessionId": SID_B}))];
+    for (pid, v) in rows {
+        std::fs::write(d.path().join(format!("{pid}.json")), v.to_string()).unwrap();
+    }
+    d
+}
+
+async fn listed_round(api: &Relay, own: &mut InboxSelf, sessions: &Path) -> Vec<(String, Option<String>)> {
+    let status = sessions.join("沒有status");
+    let mut ws = roster_windows(ME, "inbox", sessions, &status, |_| true, 1000);
+    let lg = |_: &str| {};
+    own.sync(api, &mut ws, 5_000, &lg).await;
+    ws.into_iter().map(|w| (w.name, w.partner_id.map(|id| id.to_string()))).collect()
+}
+
+fn last_sync(b: &Backend) -> Vec<(String, String)> {
+    let all = b.fake.of("partner_sync");
+    let last = all.last().expect("沒有做夥伴同步").json();
+    last["windows"].as_array().unwrap().iter().map(|w| (w["name"].as_str().unwrap().to_string(), w["partner_id"].as_str().unwrap_or("").to_string())).collect()
+}
+
+#[tokio::test]
+async fn _3447_合成的_claude_視窗列也要號_上報時每列都帶夥伴編號() {
+    let d = tempfile::tempdir().unwrap();
+    let sessions = sessions_with_two();
+    let b = backend(true);
+    let api = relay(&b.fake.url());
+    let got = listed_round(&api, &mut InboxSelf::new(d.path()), sessions.path()).await;
+    let names: Vec<&str> = got.iter().map(|(n, _)| n.as_str()).collect();
+    assert_eq!(names, vec![ME, "家-乙", "家-甲"]);
+    assert!(got.iter().all(|(_, id)| id.as_deref().is_some_and(crate::relay::valid_partner_id)), "{got:?}");
+    let claims = b.fake.of("partner_claim");
+    assert_eq!(claims.len(), 3, "每一列都要向後台要一次正式編號");
+    let mut engines: Vec<String> = claims.iter().map(|r| r.json()["engine"].as_str().unwrap_or("").to_string()).collect();
+    engines.sort();
+    assert_eq!(engines, vec!["claude", "claude", "inbox"]);
+    let ids: Vec<String> = (0..3).map(|n| claimed_id(&b, n)).collect();
+    let expect: Vec<(String, String)> = got.iter().map(|(n, id)| (n.clone(), id.clone().unwrap())).collect();
+    assert_eq!(last_sync(&b), expect);
+    let mut sent: Vec<String> = expect.iter().map(|(_, id)| id.clone()).collect();
+    sent.sort();
+    let mut want = ids;
+    want.sort();
+    assert_eq!(sent, want, "上報的要是後台給的正式編號");
+}
+
+#[tokio::test]
+async fn _3447_重開後合成列同一位不換號_也不再要號() {
+    let d = tempfile::tempdir().unwrap();
+    let sessions = sessions_with_two();
+    let b = backend(true);
+    let api = relay(&b.fake.url());
+    let first = listed_round(&api, &mut InboxSelf::new(d.path()), sessions.path()).await;
+    let again = listed_round(&api, &mut InboxSelf::new(d.path()), sessions.path()).await;
+    assert_eq!(again, first, "重開後同一位換了號");
+    assert_eq!(b.fake.of("partner_claim").len(), 3, "重開後又向後台要了號");
+}
+
+#[tokio::test]
+async fn _3447_後台不收某一列時只換那一列_併號照接班() {
+    let d = tempfile::tempdir().unwrap();
+    let sessions = sessions_with_two();
+    let b = backend(true);
+    let api = relay(&b.fake.url());
+    let mut own = InboxSelf::new(d.path());
+    let first = listed_round(&api, &mut own, sessions.path()).await;
+    let id_of = |v: &[(String, Option<String>)], row: usize| v[row].1.clone().unwrap();
+    b.refuse.lock().unwrap().push(id_of(&first, 2));
+    b.replace.lock().unwrap().push((id_of(&first, 1), GONE.to_string()));
+    let during = listed_round(&api, &mut own, sessions.path()).await;
+    assert_ne!(id_of(&during, 2), id_of(&first, 2), "被拒絕的那一列沒有換號");
+    assert_eq!(id_of(&during, 1), GONE, "併號後沒改用接班的編號");
+    assert_eq!(id_of(&during, 0), id_of(&first, 0), "收件匣自己那一位不該跟著換");
+    b.refuse.lock().unwrap().clear();
+    let after = listed_round(&api, &mut InboxSelf::new(d.path()), sessions.path()).await;
+    assert_eq!(id_of(&after, 1), GONE);
+    assert_eq!(id_of(&after, 2), claimed_id(&b, 3), "換號後要拿後台給的正式編號");
+    assert_eq!(id_of(&after, 0), id_of(&first, 0));
+}
+
+#[test]
+fn _3447_名單上傳後整份名單都做夥伴同步_不是只有第一列() {
+    let src = include_str!("../inbox_mode.rs").replace("\r\n", "\n");
+    let at = src.find("async fn roster_once").unwrap();
+    let body = &src[at..src[at..].find("\n}\n").map(|e| at + e).unwrap()];
+    assert!(body.contains("own.sync(api, &mut listed"), "{body}");
+    assert!(!body.contains("windows.first()"), "{body}");
+}
+
+fn session_row(dir: &Path, pid: u32, shown: &str, sid: Option<&str>) {
+    let mut v = json!({"pid": pid, "name": shown, "cwd": "/home/u/proj", "status": "idle", "kind": "interactive", "entrypoint": "cli"});
+    if let Some(sid) = sid {
+        v["sessionId"] = json!(sid);
+    }
+    std::fs::write(dir.join(format!("{pid}.json")), v.to_string()).unwrap();
+}
+
+#[tokio::test]
+async fn _3447_同一個程序換對話_編號不換() {
+    let d = tempfile::tempdir().unwrap();
+    let sessions = tempfile::tempdir().unwrap();
+    let pid = std::process::id();
+    let b = backend(true);
+    let api = relay(&b.fake.url());
+    let mut own = InboxSelf::new(d.path());
+    session_row(sessions.path(), pid, "家-換對話", Some(SID_A));
+    let before = listed_round(&api, &mut own, sessions.path()).await;
+    session_row(sessions.path(), pid, "家-換對話", Some(SID_B));
+    let after = listed_round(&api, &mut own, sessions.path()).await;
+    assert_eq!(after, before, "同一個程序換了對話就換號");
+    let again = listed_round(&api, &mut InboxSelf::new(d.path()), sessions.path()).await;
+    assert_eq!(again, before, "重開後換過對話的同一個程序換了號");
+}
+
+#[tokio::test]
+async fn _3447_沒有對話編號也查不到程序的列_這一輪不上報() {
+    let d = tempfile::tempdir().unwrap();
+    let sessions = tempfile::tempdir().unwrap();
+    session_row(sessions.path(), 99_999_999, "家-無號", None);
+    let b = backend(true);
+    let api = relay(&b.fake.url());
+    let mut own = InboxSelf::new(d.path());
+    for _ in 0..3 {
+        listed_round(&api, &mut own, sessions.path()).await;
+    }
+    let syncs = b.fake.of("partner_sync");
+    assert!(!syncs.is_empty(), "收件匣自己那一位要照常上報");
+    for r in syncs {
+        let names: Vec<String> = r.json()["windows"].as_array().unwrap().iter().map(|w| w["name"].as_str().unwrap_or("").to_string()).collect();
+        assert_eq!(names, vec![ME.to_string()], "沒有可認鍵的列不該上報");
+    }
+    assert_eq!(b.fake.of("partner_claim").len(), 1, "沒有可認鍵的列不該要號");
 }

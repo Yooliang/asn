@@ -25,15 +25,41 @@ export const narrowChatMountProbeSource = () => `(async () => {
   for (const [sel, name] of present) if (!await until(() => anyShown(sel))) return { ok: false, why: '應該有' + name + '（' + sel + '）' };
   for (const [sel, name] of absent) if (anyShown(sel)) return { ok: false, why: '不該出現' + name + '（' + sel + '）' };
   if (!q('.chat-area .toolbar .tool.cam')) return { ok: false, why: '輸入列沒有相機（收合狀態也要在）' };
+  const usageStrip = () => anyShown('.chat-area .typing.usage-strip');
+  if (!await until(() => !!usageStrip())) return { ok: false, why: '窄版對話底部用量列不見了（三套外觀都要在，預設開）' };
+  const ur = usageStrip().getBoundingClientRect();
+  if (ur.bottom > innerHeight + 1 || ur.top < 0) return { ok: false, why: '窄版對話底部用量列被擠出畫面：@' + Math.round(ur.top) + ' 高 ' + Math.round(ur.height) + '，視窗高 ' + innerHeight };
   if (!css() || css().media !== 'all') return { ok: false, why: '顯示窄版對話頁時，手機樣式表應該啟用（media=' + (css() && css().media) + '）' };
   if (!q('.chat-area').classList.contains('m-body')) return { ok: false, why: '對話區沒有掛手機的字級與鈕高範圍（m-body）' };
   const lineLook = document.documentElement.dataset.skin === 'line';
-  if (lineLook && anyShown('.top-tabs .ttab')) return { ok: false, why: 'LINE 外觀的窄版對話頁照手機要收起四個大分頁' };
-  if (!lineLook && !anyShown('.top-tabs .ttab')) return { ok: false, why: '四個大分頁不見了（只有 LINE 外觀照手機收起）' };
-  for (const sel of ['.reply-btn', '.spk']) {
+  if (lineLook && anyShown('.list-pane .m-tabs button[data-tab]')) return { ok: false, why: 'LINE 外觀的窄版對話頁照手機要收起四個大分頁' };
+  if (!lineLook && !anyShown('.list-pane .m-tabs button[data-tab]')) return { ok: false, why: '四個大分頁不見了（只有 LINE 外觀照手機收起）' };
+  if (q('.shell.narrow-frame')?.querySelector('.titlebar, .t-btns, .tb')) return { ok: false, why: '手機框裡面還放著視窗鈕，視窗鈕要由外層包' };
+  const winBtns = [...document.querySelectorAll('.win > .titlebar .tb')].filter(shown);
+  if (!winBtns.length) return { ok: false, why: '量不到外層視窗鈕，頁頭按鈕有沒有被疊住沒量到' };
+  for (const btn of [...document.querySelectorAll(head + 'button')].filter(shown)) {
+    const r = btn.getBoundingClientRect();
+    for (const wb of winBtns) {
+      const w = wb.getBoundingClientRect();
+      if (r.left < w.right && w.left < r.right && r.top < w.bottom && w.top < r.bottom) return { ok: false, why: '對話頁頭按鈕（' + (btn.getAttribute('aria-label') || btn.className) + '）被視窗鈕（' + (wb.getAttribute('aria-label') || wb.className) + '）疊住：頁頭鈕 @' + Math.round(r.left) + ',' + Math.round(r.top) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height) + '，視窗鈕 @' + Math.round(w.left) + ',' + Math.round(w.top) + ' ' + Math.round(w.width) + 'x' + Math.round(w.height) };
+    }
+  }
+  for (const [sel, size] of [['.reply-btn', '12px'], ['.spk', '16px']]) {
     const btn = q('.chat-stack.m-chat ' + sel);
     if (!btn) return { ok: false, why: '沒有可量字級的按鈕（' + sel + '）' };
-    if (getComputedStyle(btn).fontSize !== '16px') return { ok: false, why: sel + ' 的字級要和手機一樣是 16px，實際 ' + getComputedStyle(btn).fontSize };
+    if (getComputedStyle(btn).fontSize !== size) return { ok: false, why: sel + ' 的字級要和手機一樣是 ' + size + '，實際 ' + getComputedStyle(btn).fontSize };
+  }
+  for (const btn of [...document.querySelectorAll('.chat-stack.m-chat .msg .reply-btn')].filter(b => b.getClientRects().length)) {
+    const r = btn.getBoundingClientRect();
+    const pad = parseFloat(getComputedStyle(btn).paddingLeft) + parseFloat(getComputedStyle(btn).paddingRight);
+    const ruler = document.createElement('span');
+    ruler.textContent = btn.textContent.trim();
+    ruler.style.cssText = 'position:absolute;visibility:hidden;white-space:nowrap;font-size:16px';
+    ruler.style.fontFamily = getComputedStyle(btn).fontFamily;
+    btn.parentNode.appendChild(ruler);
+    const want = Math.round(ruler.getBoundingClientRect().width + pad);
+    ruler.remove();
+    if (r.width + 0.5 < want || r.height + 0.5 < 24) return { ok: false, why: '「' + btn.textContent.trim() + '」字變小後可按範圍也縮了：' + Math.round(r.width) + 'x' + Math.round(r.height) + '，要至少 ' + want + 'x24' };
   }
   opener().click();
   if (!await until(() => shown(q('.m-ops .m-ops-panel')))) return { ok: false, why: '按「⋯」或名牌沒有升起選單' };
@@ -47,18 +73,18 @@ export const narrowChatMountProbeSource = () => `(async () => {
   if (!await until(() => !q('.m-ops'))) return { ok: false, why: '按「取消」沒有收起選單' };
   q('.chat-area .m-chathead .m-back').click();
   if (!await until(() => !shown(q('.chat-area')))) return { ok: false, why: '按返回箭頭沒有回到名單' };
-  if (css().media !== 'not all') return { ok: false, why: '離開對話頁後手機樣式表應該停用（media=' + css().media + '）' };
+  if (css().media !== 'all') return { ok: false, why: '回到窄版名單後手機樣式表應該繼續啟用（media=' + css().media + '）' };
   try {
-    q('.top-tabs .ttab-settings').click();
+    q('.list-pane .m-tabs button[data-tab="me"]').click();
     const look = () => [...document.querySelectorAll('.nf-home .m-set-list .m-row-btn')].find(b => shown(b) && b.querySelector('b').textContent.trim() === '外觀');
     if (!await until(look)) return { ok: false, why: '設定分頁沒有「外觀」' };
     look().click();
     if (!await until(() => shown(q('.nf-host .asn-look-usage input')))) return { ok: false, why: '窄版的外觀頁沒有用量列開關' };
     if (!q('.nf-host .asn-look-usage input').checked) return { ok: false, why: '用量列開關預設要是開的' };
     q('.nf-host .asn-look-usage input').click();
-    q('.nf-host .nf-back').click();
-    if (!await until(() => !q('.nf-host') && shown(q('.top-tabs .ttab-partners')))) return { ok: false, why: '從外觀頁回不到名單' };
-    q('.top-tabs .ttab-partners').click();
+    q('.nf-host .m-head button[aria-label="返回"]').click();
+    if (!await until(() => !q('.nf-host') && shown(q('.list-pane .m-tabs button[data-tab="list"]')))) return { ok: false, why: '從外觀頁回不到名單' };
+    q('.list-pane .m-tabs button[data-tab="list"]').click();
     const buddy = () => anyShown('.list-pane .buddy:not(.term-buddy):not(.guide-item)');
     if (!await until(buddy)) return { ok: false, why: '名單上找不到剛才的夥伴' };
     buddy().click();
@@ -70,6 +96,21 @@ export const narrowChatMountProbeSource = () => `(async () => {
     if (!await until(() => shown(q('.m-ops .usage-panel')))) return { ok: false, why: '點「用量」沒有升起用量抽屜' };
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     if (!await until(() => !q('.m-ops'))) return { ok: false, why: '按 Esc 沒有收起用量抽屜' };
+    q('.chat-area .m-chathead .m-back').click();
+    if (!await until(() => shown(q('.list-pane .m-tabs button[data-tab="me"]')))) return { ok: false, why: '用量抽屜收起後回不到名單' };
+    q('.list-pane .m-tabs button[data-tab="me"]').click();
+    if (!await until(look)) return { ok: false, why: '設定分頁沒有「外觀」（開回用量列）' };
+    look().click();
+    if (!await until(() => shown(q('.nf-host .asn-look-usage input')))) return { ok: false, why: '窄版的外觀頁沒有用量列開關（開回用量列）' };
+    if (q('.nf-host .asn-look-usage input').checked) return { ok: false, why: '用量列開關應該還關著' };
+    q('.nf-host .asn-look-usage input').click();
+    q('.nf-host .m-head button[aria-label="返回"]').click();
+    if (!await until(() => !q('.nf-host') && shown(q('.list-pane .m-tabs button[data-tab="list"]')))) return { ok: false, why: '開回用量列後從外觀頁回不到名單' };
+    q('.list-pane .m-tabs button[data-tab="list"]').click();
+    if (!await until(buddy)) return { ok: false, why: '名單上找不到剛才的夥伴（開回用量列）' };
+    buddy().click();
+    if (!await until(() => opener())) return { ok: false, why: '開回用量列後從名單回不到窄版對話頁' };
+    if (!await until(() => !!usageStrip())) return { ok: false, why: '開回用量列後對話底部用量列沒有回來' };
   } finally { localStorage.removeItem('asnUsageBar') }
   ${OK_CATCH_END_JS}`
 
