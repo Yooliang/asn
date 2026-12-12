@@ -86,7 +86,7 @@ test('窄版換框接線（#3498 第 2 步）：手機分頁列、頁頭、「�
   assert.match(html, /<asn-phone-tabs v-if="paneOnly !== ''" :tabs="phoneTabs" :cur="phoneCur" :indicator="phoneIndicator" :dragging="swipe\.dragging" :label-of="phoneTabLabel" :icon-of="phoneTabIcon" :dot-of="phoneTabDot" @pick="pickPhoneTab"><\/asn-phone-tabs>/)
   assert.match(html, /<asn-phone-head v-if="narrowHead === 'partners'" :avatar="meAv" :avatar-class="'st-' \+ me\.status" :title="selfDeviceName" @avatar="pickTop\('settings'\)"><template #sub><div class="m-conn"><span class="dot" :class="conn === 'on' \? 'st-online' : conn === 'off' \? 'st-busy' : 'st-away'"><\/span><span class="m-conn-tx">\{\{ narrowHeadSub \}\}<\/span><\/div><\/template>/)
   assert.match(js, /watch\(\[paneOnly, narrowHead\], \(\) => \{ plusOpen\.value = false \}\)/)
-  assert.match(js, /me\.nick \? '・' \+ me\.nick : ''/)
+  assert.doesNotMatch(js, /narrowHeadSub[^\n]*me\.nick/, '窄版標題已是設備名，副標不重複暱稱')
   assert.match(html, /<asn-phone-plus :open="plusOpen" :badge="termWaitCount" @toggle="plusOpen = !plusOpen" @close="plusOpen = false" @pick="pickPlus"><\/asn-phone-plus>/)
   assert.match(html, /<asn-phone-head v-else-if="narrowHead === 'settings'" :avatar="meAv" :avatar-class="'st-' \+ me\.status" title="設定" @avatar="pickTop\('settings'\)"><\/asn-phone-head>/)
   assert.match(html, /<asn-phone-head v-else-if="narrowHead === 'chats'" title="對話"><\/asn-phone-head>/)
