@@ -190,7 +190,7 @@ pub fn keyless_list(agents_file: &Path, partners_file: &Path, adopted_file: &Pat
     let config = super::acp_config::load_workers_config(agents_file, work_dir).workers.into_iter().filter(|c| c.worker_id.is_empty()).map(|c| c.name).collect();
     let partners = super::partner_queue::read_partners(partners_file).into_iter().filter(|p| p.3.is_empty()).map(|p| p.0);
     let adopted = read_adopted(adopted_file).into_iter().filter(|a| a.3.is_empty()).map(|a| a.0);
-    KeylessList { removable: partners.chain(adopted).collect(), config }
+    KeylessList { removable: partners.chain(adopted).collect(), config, same_name: vec![] }
 }
 
 /// 把兩份名冊裡缺固定編號鍵的舊筆整批移除（#2479）。只刪欄位齊、缺 `worker_id` 的筆（讀得出來、列在提示裡的那些）；
