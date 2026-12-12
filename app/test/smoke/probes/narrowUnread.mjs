@@ -38,6 +38,24 @@ export const narrowUnreadProbeSource = () => `(async () => {
   await sleep(200);
   if (!await toList()) return { ok: false, why: '前進回對話後回不到名單' };
   if (badges().length) return { ok: false, why: '用系統前進回到對話，看過之後未讀沒有消掉：' + JSON.stringify(badges()) };
+  deliver();
+  if (!await until(oneUnread)) return { ok: false, why: '第三次停在名單時收到的信沒有算未讀：' + JSON.stringify(badges()) };
+  const hasFocus = document.hasFocus;
+  document.hasFocus = () => false;
+  history.forward();
+  const back = await until(onChat) && (await sleep(200), await toList());
+  document.hasFocus = hasFocus;
+  if (!back) return { ok: false, why: '沒有焦點時前進回對話後回不到名單' };
+  if (!oneUnread()) return { ok: false, why: '人沒在看這扇窗卻被標成已讀：' + JSON.stringify(badges()) };
+  document.hasFocus = () => false;
+  history.forward();
+  if (!await until(onChat)) return { ok: false, why: '第四次前進沒有回到對話' };
+  await sleep(200);
+  document.hasFocus = hasFocus;
+  window.dispatchEvent(new Event('focus'));
+  await sleep(200);
+  if (!await toList()) return { ok: false, why: '拿回焦點後回不到名單' };
+  if (badges().length) return { ok: false, why: '人回到這扇窗、對話開在眼前，未讀卻沒有消掉：' + JSON.stringify(badges()) };
   ${OK_CATCH_END_JS}`
 
 export default {
