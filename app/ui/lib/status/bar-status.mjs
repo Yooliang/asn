@@ -202,7 +202,7 @@ export function createBarStatus({
     // 要原文的失敗，由來源在自己那邊記（完整文字電腦仍放 title）
     log('[ASN] 對話底部：', `識別鍵=${key || '（無）'} 樣式=${tone} 優先級=${pr.value} 字數=${[...text].length}`)
     const recorded = wantsRecord({ tone, text, record: opts.record })
-    if (recorded) record({ friendId: fid, text, tone, key, ...(opts.rid ? { rid: opts.rid } : {}) })
+    if (recorded) record({ friendId: fid, text, tone, key, ...(opts.rid ? { rid: opts.rid } : {}), ...(opts.look ? { look: opts.look } : {}) })
     if (!key) { log('[ASN] 對話底部：沒有識別鍵，這則不上條（要上條請給 key）'); return recorded }
     if (fid && here && fid !== here) return recorded   // 屬於別位夥伴的對話：只在那邊顯示，這裡不留（記錄照留給那位夥伴）
     if (armed && armed.key === key) disarm()

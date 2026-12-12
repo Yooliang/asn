@@ -65,7 +65,7 @@ export function runBanner(run) {
 }
 // 要在對話尾端留記錄的夥伴操作：失敗一律留；成功只有「換班接手」留（交接結果之後還要查）。其他操作成功、進行中、還沒確認都不留。
 // 記錄的字就是狀態列的字：#1907 的規矩，交接檔位置等細節不放畫面（view.log 只進 ui.log），所以這裡也不會有路徑
-export const OP_RECORD_ON_DONE = ['handover']
+export const OP_RECORD_ON_DONE = ['rename', 'model', 'close', 'handover', 'resume', 'restart']
 export const opWantsRecord = (op, phase) => phase === 'failed' || (phase === 'done' && OP_RECORD_ON_DONE.includes(op))
 
 // 對話最下面那條狀態列要顯示的夥伴操作進度或結果（#2177）：電腦與手機共用；跟原本的狀態列一樣「夥伴名：句子」。沒有進度回 null（那一行就回到額度列）。

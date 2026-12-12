@@ -276,7 +276,7 @@ core.hub.on('asn:cmd', async c => {
   else if (c.op === 'group-menu') await openGroupMenu(c.id, c.what)
   else if (c.op === 'group-decide') await decideCard(c.id, c.cardId, c.approve === true)
   else if (c.op === 'nudge') { if (!isRoomChat(c.id)) await core.nudge(c.id) }
-  else if (c.op === 'bar-record') { if (!isRoomChat(c.id)) core.addBarRecord(c.id, c.text, c.rid) }   // 對話視窗底部那一條要留的記錄：寫進這位夥伴對話尾端
+  else if (c.op === 'bar-record') { if (!isRoomChat(c.id)) core.addBarRecord(c.id, c.text, c.rid, c.look) }   // 對話視窗底部那一條要留的記錄：寫進這位夥伴對話尾端
   else if (c.op === 'forget') core.forgetFriend({ id: c.id })   // 對話視窗封存時後台查不到那位（#2852）
   else if (c.op === 'attach') await sendAttachTo(c.id, c.photo, c.caption, r => { if (c.token) emit('asn:attach-done', { id: c.id, token: c.token, ...r }) })
   else if (c.op === 'viewed-stop') { if (typeof c.id === 'string' && c.id) await stopBeingViewed(c.id) }   // 獨立對話視窗：本人在這台切到那位夥伴的「終端」，請名單視窗結束別台的連線（跟整合模式的分頁同一條路）
@@ -292,7 +292,7 @@ export const sendMsg = async (id, text, opts) => {
 }
 export const nudgeTo = id => (isRoomChat(id) ? undefined : core.nudge(id))
 // 對話底部那一條要留的記錄（整合模式的對話分頁）：e＝{ friendId, text, tone, key }；群組沒有這種記錄
-export const addBarRecord = e => (isRoomChat(e?.friendId) ? false : core.addBarRecord(e?.friendId, e?.text, e?.rid))
+export const addBarRecord = e => (isRoomChat(e?.friendId) ? false : core.addBarRecord(e?.friendId, e?.text, e?.rid, e?.look))
 // 送一張附件；done（選填）收 { ok, error }：對話框一次選多張時，等這張的結果再送下一張（#1497）。流程跟手機共用（lib/photo/attach-send.mjs），群組送完這邊重畫那個房間
 export const sendAttachTo = createSendAttachTo({ hub, getCore: () => core, afterRoomPost: pushLog })
 export const activateTab = id => { ui.active = id; if (id === panelTabId('setting') && ui.panel.setting === 'devices') void replacePace.wake(); core.markRead(id); sync(); if (isRoomChat(id) && openedRooms.has(id)) { void hub.read(roomIdOf(id)).then(() => { pushLog(id); sync() }); void hub.loadCards(roomIdOf(id), 'activateTab') } }   // 指引、設定的分頁 id 不是好友，markRead 會直接略過；切到群組分頁＝現在看著它，有未讀就標已讀
