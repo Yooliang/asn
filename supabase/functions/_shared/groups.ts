@@ -86,6 +86,8 @@ const keyList = (v: unknown, max: number): string[] | null => {
   return v.every(validWindowKey) ? [...new Set(v as string[])] : null;
 };
 
+const NOT_ONE_LINE = /[\p{Cc}\p{Zl}\p{Zp}]/u;
+
 // 本人簽章過的讀寫：發言照舊帶 p_signed_user；讀、列表、成員清單改呼叫帶簽章的新函式（asn_relay_group_*），
 // 沒簽章時照舊呼叫原函式（簽章不變、行為與以前相同）
 const SIGNED_TARGET: Record<string, string> = {
@@ -136,7 +138,7 @@ export async function handleGroupAction(deps: GroupDeps, me: { id: string }, act
     case "group_create": {
       const name = typeof b.name === "string" ? b.name.trim() : "";
       const ai = b.ai === undefined ? [] : keyList(b.ai, 20);
-      if (name.length < 1 || name.length > 60 || ai === null) return groupFail("bad_request");
+      if (name.length < 1 || name.length > 60 || NOT_ONE_LINE.test(name) || ai === null) return groupFail("bad_request");
       return await run("asn_relay_group_create", { ...base, p_name: name, p_ai: ai });
     }
     case "group_invite_create": {
@@ -181,7 +183,7 @@ export async function handleGroupAction(deps: GroupDeps, me: { id: string }, act
       const seed = clampSeed(b.seed);
       const name = b.name === undefined || b.name === null ? null : typeof b.name === "string" ? b.name.trim() || null : false;
       if (typeof node !== "string" || !NODE_ID.test(node) || (agent !== null && (typeof agent !== "string" || agent.length > 60 || agent.includes("~")))
-        || !extra || extra.length < 1 || seed === null || name === false || (typeof name === "string" && name.length > 60)) {
+        || !extra || extra.length < 1 || seed === null || name === false || (typeof name === "string" && (name.length > 60 || NOT_ONE_LINE.test(name)))) {
         return groupFail("bad_request");
       }
       return await run("asn_relay_group_upgrade", { ...base, p_src_node: node, p_src_agent: agent, p_seed: seed, p_name: name, p_extra: extra });
