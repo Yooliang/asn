@@ -242,7 +242,7 @@
                    按鈕行為不變：「切換」走 acctDevPress、「重新登入」走 acctReloginPress，結果在那一列下方原位顯示 -->
               <asn-account-list v-if="acctSw.tab === 'accounts' && acctMy" layout="stack" :title="acctMy.title" :empty="acctMy.empty" :notices="acctLoginNotices" :vendors="acctMy.vendors">
                 <template #card="{ vendor: v, acct: a }">
-                  <asn-account-card :vendor="v.key" :acct="a" :rows="acctDevRows(v.key, a)" :cloud="acctCloudSlot(v.key, a)" pairable :login-lost="acctLoginLostOf(v.key, a)" layout="stack" :relogin-label="LOGIN_LOST_TEXT.authButton" :result-of="node => acctRowResult(v.key, a, node)" @switch="b => acctDevPress(b, a)" @relogin="b => acctReloginPress(b, a.account)" @pair="b => claimFlow.show(b)"></asn-account-card>
+                  <asn-account-card :vendor="v.key" :acct="a" :rows="acctDevRows(v.key, a)" :cloud="acctCloudSlot(v.key, a)" pairable foot-anchor :login-lost="acctLoginLostOf(v.key, a)" layout="stack" :relogin-label="LOGIN_LOST_TEXT.authButton" :result-of="node => acctRowResult(v.key, a, node)" @switch="b => acctDevPress(b, a)" @relogin="b => acctReloginPress(b, a.account)" @pair="b => claimFlow.show(b)"></asn-account-card>
                 </template>
                 <!-- 還沒登入 Codex 的電腦：從這裡替它登入（#1860：原本在設備詳情裡的常駐按鈕搬到帳號頁）。按下去進那台的詳情，確認與進度在那裡原位顯示（放在元件的預設插槽：所有廠牌區段後面、還在整塊裡面） -->
                 <ul class="m-dv-logins" v-if="acctLoginTargets.length">
