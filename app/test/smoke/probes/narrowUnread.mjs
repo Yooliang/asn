@@ -47,6 +47,15 @@ export const narrowUnreadProbeSource = () => `(async () => {
   document.hasFocus = hasFocus;
   if (!back) return { ok: false, why: '沒有焦點時前進回對話後回不到名單' };
   if (!oneUnread()) return { ok: false, why: '人沒在看這扇窗卻被標成已讀：' + JSON.stringify(badges()) };
+  document.hasFocus = () => false;
+  history.forward();
+  if (!await until(onChat)) return { ok: false, why: '第四次前進沒有回到對話' };
+  await sleep(200);
+  document.hasFocus = hasFocus;
+  window.dispatchEvent(new Event('focus'));
+  await sleep(200);
+  if (!await toList()) return { ok: false, why: '拿回焦點後回不到名單' };
+  if (badges().length) return { ok: false, why: '人回到這扇窗、對話開在眼前，未讀卻沒有消掉：' + JSON.stringify(badges()) };
   ${OK_CATCH_END_JS}`
 
 export default {

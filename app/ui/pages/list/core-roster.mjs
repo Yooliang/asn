@@ -217,12 +217,17 @@ export const roomRows = computed(() => hub.rows())
 export const roomsNote = computed(() => roomsNoteText(hub.st))   // 群組清單原位的說明（讀不到、或登入失效只列得出這台的群組）；正常時是空字串
 export const roomFriends = computed(() => roomRows.value.map(r => ({ ...roomPseudoFriend(r), unread: r.unread })))
 export const openedRooms = new Set()   // 開過的群組對話（整合模式的分頁、分開模式的視窗）：這些要持續讀新訊息
-watch(coveredByList, covered => {
+let uncoveredUnwatched = false
+const readUncovered = () => {
   const id = ui.active
-  if (covered || !id || !document.hasFocus()) return
+  if (coveredByList() || !id) return
+  uncoveredUnwatched = !document.hasFocus()
+  if (uncoveredUnwatched) return
   core.markRead(id === NOTICE_TAB ? NOTICE_ID : id)
   if (openedRooms.has(id)) void hub.read(roomIdOf(id)).then(() => { pushLog(id); sync() })
-})
+}
+watch(coveredByList, readUncovered)
+window.addEventListener('focus', () => { if (uncoveredUnwatched) readUncovered() })
 
 export const friends = ref([])
 // 永久移除的設備：之後又有在線視窗或未讀（活過來了）就自動解除，不論設定頁有沒有開著

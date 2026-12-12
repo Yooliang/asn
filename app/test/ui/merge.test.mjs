@@ -45,9 +45,10 @@ test('#3186 視窗模式看能力不看存檔：沒有視窗能力時存檔寫�
 
 test('#3186 回到對話欄補標已讀：人沒在看這扇窗就不標；群組讀完要重畫', () => {
   const js = jsSource('ui/pages/list/core-roster.mjs')
-  const part = js.slice(js.indexOf('watch(coveredByList'), js.indexOf('export const friends'))
-  assert.match(part, /if \(covered \|\| !id \|\| !document\.hasFocus\(\)\) return/)
+  const part = js.slice(js.indexOf('const readUncovered'), js.indexOf('export const friends'))
+  assert.match(part, /uncoveredUnwatched = !document\.hasFocus\(\)\s+if \(uncoveredUnwatched\) return/)
   assert.match(part, /hub\.read\(roomIdOf\(id\)\)\.then\(\(\) => \{ pushLog\(id\); sync\(\) \}\)/)
+  assert.match(part, /addEventListener\('focus', \(\) => \{ if \(uncoveredUnwatched\) readUncovered\(\) \}\)/)
 })
 
 test('整合視窗下對話看不看得到：要是目前分頁，而且主視窗開著沒最小化', () => {
