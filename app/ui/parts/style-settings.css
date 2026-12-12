@@ -195,6 +195,7 @@
 .term-prompt-text{margin:6px 0;padding:6px 8px;max-height:140px;overflow:auto;white-space:pre-wrap;word-break:break-word;font:12px/1.4 Consolas,monospace;border:1px solid var(--line);border-radius:4px;background:rgba(255,255,255,.55)}
 .term-options{flex-direction:column;align-items:stretch;margin-bottom:8px}
 .term-opt{text-align:left;justify-content:flex-start}
+.term-list-dlg .dlg-body{display:flex;flex-direction:column;gap:8px}
 .term-rows{list-style:none;margin:6px 0;padding:0}
 .term-row{display:flex;gap:10px;align-items:center;padding:4px 2px;border-bottom:1px solid var(--line);font-size:13px}
 .term-row-wrap{list-style:none;border-bottom:1px solid var(--line)}

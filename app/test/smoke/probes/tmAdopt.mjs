@@ -34,7 +34,7 @@ export const tmAdoptProbeSource = () => `(async () => {
   const b = btnOf(withBtn[0]);
   if (b.textContent.trim() !== '納入管理') return { ok: false, why: '按鈕字不對：' + b.textContent.trim() };
   await click(b);
-  const dlg = await waitFor(() => [...document.querySelectorAll('.partner-dlg.term-list-dlg')].find(d => vis(d) && d.querySelector('#term-adopt-title')));
+  const dlg = await waitFor(() => [...document.querySelectorAll('.dlg.term-list-dlg')].find(d => vis(d) && d.getAttribute('aria-label') === '接手既有視窗'));
   if (!dlg) return { ok: false, why: '按了「納入管理」沒有打開接手清單' };
   const pick = await waitFor(() => [...dlg.querySelectorAll('button')].find(x => vis(x) && x.textContent.trim() === '接手'));
   if (!pick) return { ok: false, why: '接手清單沒有列出候選窗格（應該有一個「接手」）' };

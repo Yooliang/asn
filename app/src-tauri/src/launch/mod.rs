@@ -57,6 +57,8 @@ pub(crate) mod stuck_prompt;
 #[cfg_attr(not(all(feature = "gui", desktop)), allow(dead_code))]
 pub(crate) mod awaiting;
 pub mod auto_resume;
+#[cfg_attr(not(desktop), allow(dead_code))]
+pub(crate) mod exit_class;
 pub mod mux_watch;
 #[cfg(desktop)]
 #[cfg_attr(not(feature = "gui"), allow(dead_code))]
