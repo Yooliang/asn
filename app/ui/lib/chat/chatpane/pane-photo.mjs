@@ -124,9 +124,9 @@ export function usePanePhoto({ props, emit, draft, pickerOpen, msgsEl, composeEl
     const viewer = ref(null)
     // 看大圖縮放（#1498）：每次打開、關掉都回到原本大小
     const zoom = reactive({ s: 1, x: 0, y: 0 })
-    const zoomer = createZoom(zoom)
-    const pvStyle = computed(() => zoomStyle(zoom))
     const pvTall = ref(false)
+    const zoomer = createZoom(zoom, undefined, on => { pvTall.value = on })
+    const pvStyle = computed(() => zoomStyle(zoom))
     const onPvLoad = e => { pvTall.value = zoomer.onLoad(e) }
     const expired = p => photoExpired(p)
     // ---- 存檔位置（#2746）：每個存過的附件各自記著「存到哪」（Rust 的存檔位置表），畫面只問「檔案還在不在原位」：

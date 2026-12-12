@@ -58,7 +58,7 @@ export const zoomStyle = z => (z.s === 1 && z.x === 0 && z.y === 0 ? '' : `trans
 
 // 把縮放接到圖片元素上。state 是 Vue 的 reactive（{ s, x, y }），畫面用 zoomStyle(state) 畫。
 // 回傳的處理函式綁在 <img> 上：@wheel、@pointerdown／move／up／cancel、@dblclick（滑鼠）。
-export function createZoom(state, now = () => Date.now()) {
+export function createZoom(state, now = () => Date.now(), onTall = () => {}) {
   const pts = new Map()               // 按著的指頭（或滑鼠）：pointerId → { x, y }
   let pinch = null                    // 雙指開始時：{ d, s, mx, my, x, y }
   let lastTap = null                  // 上一次觸控點擊：{ t, x, y }
@@ -78,7 +78,13 @@ export function createZoom(state, now = () => Date.now()) {
     const o = (img.parentElement || img).getBoundingClientRect()
     return { cx: r.left + r.width / 2 - state.x, cy: r.top + r.height / 2 - state.y, w: r.width / state.s, h: r.height / state.s, W: o.width, H: o.height }
   }
-  const apply = (img, z) => { const g = geom(img); const next = clampPan(z, g.w, g.h, g.W, g.H); wide = g.w * next.s > g.W + 1; set(next) }
+  const apply = (img, z) => {
+    const g = geom(img)
+    const next = clampPan(z, g.w, g.h, g.W, g.H)
+    wide = g.w * next.s > g.W + 1
+    if (tall && next.s <= ZOOM_MIN) { tall = false; onTall(false) }
+    set(next)
+  }
   const rel = (img, x, y) => { const g = geom(img); return [x - g.cx, y - g.cy] }
   const cur = () => ({ s: state.s, x: state.x, y: state.y })
   const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)

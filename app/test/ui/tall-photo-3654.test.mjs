@@ -87,6 +87,18 @@ test('接線：使用者動過之後同一張圖再載入一次，不把他捲�
   assert.ok(st.y > at, '換一張（重設後）要回到最上面')
 })
 
+test('接線：雙擊看整張之後，滾輪可以一直放大，長圖的提示也收掉', () => {
+  const st = { ...NONE }, seen = []
+  const z = createZoom(st, () => 0, on => seen.push(on))
+  const img = fakeImg(st)
+  z.onLoad(ev(img, {}))
+  z.onDblClick(ev(img, { clientX: 440, clientY: 290 }))
+  assert.equal(st.s, 1)
+  const steps = [1, 2, 3].map(() => { z.onWheel(wheel(img, -100)); return st.s })
+  assert.ok(steps[0] > 1 && steps[1] > steps[0] && steps[2] > steps[1], JSON.stringify(steps))
+  assert.deepEqual(seen, [false])
+})
+
 test('接線：一般的圖打開不動，滾輪照舊是縮放', () => {
   const { st, z, img, tall } = open({ natW: 1600, natH: 1200, w: 773, h: 580 })
   assert.equal(tall, false)
