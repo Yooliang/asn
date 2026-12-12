@@ -76,7 +76,10 @@ export async function attachToRelease({ version, files, gh, ghDownload, fetchFn 
 
 export async function reuseReleaseSig({ gh, fetchFn = fetch, version, name, log = () => {} }) {
   let st
-  try { st = releaseState(gh, version) } catch { return null }
+  try { st = releaseState(gh, version) } catch (e) {
+    log(`查 ${tagOf(version)} 的 Release 狀態失敗：${e?.message ?? e}`)
+    throw new Error(`查不到 ${tagOf(version)} 的 Release 狀態：不確定有沒有公開的 ${name}，不重簽，請稍後重跑`)
+  }
   if (!st || st.draft || !st.assets.has(name)) return null
   let text
   try { text = (await download(fetchFn, githubUrl(version, name), { log })).toString('utf8') } catch (e) { throw new Error(`${tagOf(version)} 已公開且有 ${name}，但下載失敗（${e?.message ?? e}）：不重簽，請稍後重跑`) }

@@ -53,7 +53,7 @@ test('附加：同名檔同大小但內容不同→上傳前就拒，upload 次�
   await assert.rejects(attachToRelease({ version: V, files: a.files, gh: a.gh, ghDownload: () => {}, fetchFn: a.fetchFn, tmp: a.tmp }), /已經有 .*AppImage.*不覆蓋/)
   assert.equal(a.calls.filter(c => c[1] === 'upload').length, 0)
 })
-test('沿用 Release 上已公開的 .sig：公開且有檔才沿用；草稿、沒有該檔回 null（照常重簽）；有檔但下載失敗或是空的就報錯停下，不重簽', async () => {
+test('沿用 Release 上已公開的 .sig：公開且有檔才沿用；草稿、沒有該檔回 null（照常重簽）；查不到狀態、下載失敗或是空的就報錯停下，不重簽', async () => {
   const sigName = `${APP}.sig`
   const fetchFn = async () => ({ ok: true, status: 200, arrayBuffer: async () => Buffer.from('SIG-ON-RELEASE') })
   const gh = rel => () => JSON.stringify({ tagName: `v${V}`, isDraft: rel.isDraft, assets: rel.assets })
@@ -62,7 +62,8 @@ test('沿用 Release 上已公開的 .sig：公開且有檔才沿用；草稿、
   assert.equal(await reuseReleaseSig({ gh: gh({ isDraft: false, assets: [] }), fetchFn, version: V, name: sigName }), null)
   await assert.rejects(reuseReleaseSig({ gh: gh({ isDraft: false, assets: [{ name: sigName, size: 1 }] }), fetchFn: async () => ({ ok: false, status: 404 }), version: V, name: sigName }), /下載失敗.*不重簽/)
   await assert.rejects(reuseReleaseSig({ gh: gh({ isDraft: false, assets: [{ name: sigName, size: 1 }] }), fetchFn: async () => ({ ok: true, status: 200, arrayBuffer: async () => Buffer.from('  ') }), version: V, name: sigName }), /是空的/)
-  assert.equal(await reuseReleaseSig({ gh: () => { throw new Error('x') }, fetchFn, version: V, name: sigName }), null)
+  assert.equal(await reuseReleaseSig({ gh: () => { throw new Error('release not found') }, fetchFn, version: V, name: sigName }), null)
+  await assert.rejects(reuseReleaseSig({ gh: () => { throw new Error('HTTP 502') }, fetchFn, version: V, name: sigName }), /查不到.*不重簽/)
 })
 test('附加：上傳後下載比對不一致→報錯且不自動刪檔', async () => {
   const a = attachWorld({ isDraft: false, assets: [] }, { tamper: true })
