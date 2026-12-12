@@ -504,7 +504,7 @@ fn default_asn_name_of() -> AsnNameOf {
         #[cfg(not(test))]
         {
             asn_name_with(crate::bridge::name_gate::display_effective(), sid, raw, || {
-                KNOWN_FILE_PATH.get().map(|f| crate::bridge::known::Known::load(f, crate::heartbeat::now_ms()))
+                crate::bridge::known::Known::load_at(known_file().map(|f| f.as_path()))
             })
         }
         #[cfg(test)]

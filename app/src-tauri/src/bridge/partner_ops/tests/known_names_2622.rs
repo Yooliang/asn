@@ -37,4 +37,7 @@ fn _2622_守門_開窗前撞名與手機喚醒的存檔都經_load_at_壓縮轉�
     let env = &compact[compact.find("impl OpsEnv for LocalEnv {").expect("有 LocalEnv")..];
     let f = &env[env.find("    fn known_names(&self)").expect("LocalEnv 有轉 known_names")..];
     assert!(f[..f.find("\n    }\n").unwrap()].contains("self.0.known_names()"));
+    let term = crate::settings::src_scan::module_source("launch/term.rs").replace("\r\n", "\n");
+    let of = term.split("fn default_asn_name_of() -> AsnNameOf {").nth(1).expect("有 default_asn_name_of").split("\n}\n").next().unwrap().to_string();
+    assert!(of.contains("Known::load_at(known_file()"), "{of}");
 }
