@@ -1,17 +1,15 @@
 // 「個人」頁共用元件 AsnProfilePanel（#1763 C5，規格 U7）：電腦設定（lib/settings/settings-panel.mjs 的 me 頁）與手機設定（m.html 的 settingCat === 'me'）都用這一個。
 // 這個元件只負責畫與發事件：不碰 Tauri、不存任何東西、不自己驗證。驗證與存檔全留在殼裡（沒有動）：
 //   名字：手機 m.js 的 commitName（onboard.checkName）；電腦在 lib/account/login-panel.mjs 的 LoginPanel（同一個 checkName）。
-//   AI 叫醒上限：手機 m.js 的 commitWake；電腦在 LoginPanel（同一個 checkAiWakeLimit，規則沒動）。
 //   登出：手機 m.js 的 doLogout；電腦在 LogoutPanel（二次確認照舊）。
 //   大頭貼：選檔後的裁切與上傳流程兩邊各留各的（電腦 panel.js、手機 m.js 的 pickAvatar）；元件只把 change 事件原封送出（pick-avatar）。
 // 版面照殼的 data-layout（shells/platform-attrs.mjs）：
-//   split＝電腦：登入狀態＋名字＋上限（LoginPanel，由殼用 login 插槽放進來）→ 大頭貼 → 正在聽的歌（電腦限定）→ 登出（LogoutPanel，logout 插槽）。
-//   stack＝手機：大頭貼卡（名字、換大頭貼）→ 表單卡（名字、上限、帳號、狀態、個人訊息）→ 登出。
+//   split＝電腦：登入狀態＋名字（LoginPanel，由殼用 login 插槽放進來）→ 大頭貼 → 正在聽的歌（電腦限定）→ 登出（LogoutPanel，logout 插槽）。
+//   stack＝手機：大頭貼卡（名字、換大頭貼）→ 表單卡（名字、帳號、狀態、個人訊息）→ 登出。
 // LoginPanel／LogoutPanel 自己呼叫 Rust 指令（lib/core/tauri.mjs），parts/ 不能 import 它，所以用插槽由電腦殼放進來，沒有重寫。
 // 這一張只搬不改：兩種版面的標籤、順序、字都跟搬家前逐字相同；沿用原本的 class（av-set、m-card-av 等），沒有搬動樣式，所以沒有 CSS 要搬。
 // 手機的輸入框原本是 v-model：這裡用 computed 的 get／set 包住（讀 props、寫就送 update 事件），仍是 v-model，不會多寫 HTML 屬性。
 import { AsnButton, AsnNote, AsnStatus } from '../lib/core/ui-kit.mjs'
-import { AI_WAKE_LIMIT_LABEL, AI_WAKE_LIMIT_NOTE } from '../lib/settings/ai-wake-limit.mjs'
 import { autoAvatarDataUrl } from '../lib/avatar/avatar.mjs'
 import { currentAvatarStyle } from '../lib/avatar/avatar-style.mjs'
 import { AVATAR_STYLE_TEXT, avatarStyleOf } from '../lib/avatar/avatar-styles.mjs'
@@ -40,9 +38,6 @@ export const AsnProfilePanel = {
     name: { type: String, default: '' },                                      // （手機）我的名字（大頭貼卡上顯示）
     nameDraft: { type: String, default: '' },                                 // （手機）名字輸入框
     nameErr: { type: String, default: '' },                                   // （手機）名字錯誤訊息
-    wakeDraft: { type: String, default: '20' },                               // （手機）AI 叫醒上限輸入框
-    wakeErr: { type: String, default: '' },                                   // （手機）上限錯誤訊息
-    signedIn: { type: Boolean, default: false },                              // （手機）有沒有登入（沒登入不顯示上限）
     accountText: { type: String, default: '' },                               // （手機）「已登入：…」或「尚未登入」
     accountNotes: { type: Array, default: () => [] },
     accountError: { type: String, default: '' },
@@ -51,7 +46,7 @@ export const AsnProfilePanel = {
     psm: { type: String, default: '' },                                       // （手機）個人訊息
     loggingOut: { type: Boolean, default: false },                            // （手機）正在登出（按鈕變灰）
   },
-  emits: ['pick-avatar', 'remove-avatar', 'open-avatar-style', 'now-playing','commit-name', 'commit-wake', 'logout','update:nameDraft','update:wakeDraft', 'update:statusValue', 'update:psm'],
+  emits: ['pick-avatar', 'remove-avatar', 'open-avatar-style', 'now-playing','commit-name', 'logout','update:nameDraft', 'update:statusValue', 'update:psm'],
   setup(props, { emit }) {
     const { computed, ref } = globalThis.Vue
     const stack = useStack(props)
@@ -59,7 +54,7 @@ export const AsnProfilePanel = {
     const model = key => computed({ get: () => props[key], set: v => emit(`update:${key}`, v) })
     const styleThumb = computed(() => autoAvatarDataUrl(props.avSelf))
     const styleName = computed(() => avatarStyleOf(currentAvatarStyle()).name)
-    return { stack, fileEl, nameModel: model('nameDraft'), wakeModel: model('wakeDraft'), statusModel: model('statusValue'), psmModel: model('psm'), AI_WAKE_LIMIT_LABEL, AI_WAKE_LIMIT_NOTE, AVATAR_STYLE_TEXT, NOW_PLAYING_TEXT, styleThumb, styleName }
+    return { stack, fileEl, nameModel: model('nameDraft'), statusModel: model('statusValue'), psmModel: model('psm'), AVATAR_STYLE_TEXT, NOW_PLAYING_TEXT, styleThumb, styleName }
   },
   template: `<template v-if="!stack">
     <slot name="login"></slot>
@@ -105,8 +100,6 @@ export const AsnProfilePanel = {
     <div class="m-card m-form">
       <label>我的名字<input class="set-input" v-model="nameModel" maxlength="40" enterkeyhint="done" @change="$emit('commit-name')" @keydown.enter="$event.target.blur()"><small class="m-fine">帳號的名字，所有設備共用，改了每台設備都會跟著變。</small></label>
       <p class="m-err" v-if="nameErr" role="alert">{{ nameErr }}</p>
-      <label v-if="signedIn">{{ AI_WAKE_LIMIT_LABEL }}<input class="set-input" type="number" inputmode="numeric" min="0" max="200" step="1" v-model="wakeModel" enterkeyhint="done" @change="$emit('commit-wake')" @keydown.enter="$event.target.blur()"><small class="m-fine">{{ AI_WAKE_LIMIT_NOTE }}</small></label>
-      <p class="m-err" v-if="wakeErr" role="alert">{{ wakeErr }}</p>
       <p class="m-acct">{{ accountText }}</p>
       <asn-note v-for="n in accountNotes" :key="n">{{ n }}</asn-note>
       <asn-status v-if="accountError" kind="unreadable" :text="accountError"></asn-status>

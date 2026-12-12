@@ -271,8 +271,7 @@ const app = createApp({
     }
 
     // 我的名字（帳號層）可改：走後台 account_name，所有設備共用；不合格或失敗就還原並提示
-    const { nameDraft, nameErr, commitName, wakeDraft, wakeErr, commitWake, loadWake } = profileFieldsState(ref, authApi, plainMessage, { accountName: () => myName.value, setAccountName: v => { ownerName.value = v } })
-    void loadWake()
+    const { nameDraft, nameErr, commitName } = profileFieldsState(ref, authApi, plainMessage, { accountName: () => myName.value, setAccountName: v => { ownerName.value = v } })
     const autoContinue = otherAccountAutoState(ref, authApi, plainMessage)   // 換帳號後自動選繼續（帳號層設定，#2725）
     void autoContinue.load()
     const acct = ref({ signed_in: false, email: '', known: false, error: '' })
@@ -299,7 +298,7 @@ const app = createApp({
       eventHub: core?.hub ?? null,   // 終端畫面的事件走這座（#2038 PR-6）；沒登入時 core 是 null，但終端元件只在登入後的對話頁才渲染
       itemIcon, isDangerItem, tabIcon, tabIconOf,
       mobileRemoteViewApi, mobileRemoteInputApi, selfNode: computed(() => info.node),   // 看別台電腦夥伴的終端（案 A：對話頁「訊息／終端」切換）、在下方輸入框打字（#1378）；發起先過生物辨識，不能用電腦版的 remoteViewApi／remoteInputApi
-      onboard, onboardApi, finishOnboard, ONBOARD_TEXT, acct, nameDraft, nameErr, commitName, wakeDraft, wakeErr, commitWake,
+      onboard, onboardApi, finishOnboard, ONBOARD_TEXT, acct, nameDraft, nameErr, commitName,
       autoOn: autoContinue.on, autoBusy: autoContinue.busy, autoMsg: autoContinue.msg, toggleAuto: autoContinue.toggle,
       screen, fatal, login, loginNote, PROVIDERS, canStart, startLogin, cancelLogin, reloginBar, LOGIN_NOT_SAVED_TEXT, LOGIN_NOT_SAVED_ACTION, LOGIN_NOT_SAVED_DISMISS, dismissNotSaved, dismissReloginBar, goLogin, backFromLogin,
       pf, sw, pagerStyle, pagerMoved, indicator, swipeStart, swipeMove, swipeEnd, goTab, tabs, curTab, pages, TAB_LABEL, tabLabel, fourthPage, pageSlot, fourthTitle, myName, meForChat, lastOf,
