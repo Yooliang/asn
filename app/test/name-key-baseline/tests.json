@@ -177,7 +177,7 @@
    "app/src-tauri/src/launch/taskmgr/tests.rs": 2,
    "app/src-tauri/src/launch/term/tests.rs": 1,
    "app/src-tauri/src/launch/term_crash_exit_tests.rs": 1,
-   "app/src-tauri/src/launch/watch_ledger.rs": 3,
+   "app/src-tauri/src/launch/watch_ledger.rs": 1,
    "app/src-tauri/src/mailroom/self_windows.rs": 1,
    "app/src-tauri/src/paths/datadir.rs": 1,
    "app/src-tauri/src/view/perm_remote.rs": 2,
