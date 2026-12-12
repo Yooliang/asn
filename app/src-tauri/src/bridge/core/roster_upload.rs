@@ -137,7 +137,8 @@ impl Core {
         self.active = roster::active_marks(&self.active, &self.roster, now);
         // 名字太長、沒舊名、後台從沒認得的那一筆這一輪不上傳（#2544）；其餘照傳，後台認得過的交給後台只丟那一筆
         let withheld = self.roster_withheld();
-        let upload: Vec<Window> = self.roster.iter().filter(|w| !w.partner_id.as_ref().is_some_and(|id| withheld.contains(id))).cloned().collect();
+        let mut upload: Vec<Window> = self.roster.iter().filter(|w| !w.partner_id.as_ref().is_some_and(|id| withheld.contains(id))).cloned().collect();
+        self.known.display_windows(&mut upload, crate::bridge::name_gate::display_effective());
         let flags = self.remote_flags();
         let mut body = roster::assemble_roster_body(roster::RosterBodyParts {
             windows: &upload,

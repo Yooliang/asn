@@ -158,6 +158,9 @@ pub(crate) trait OpsEnv: Send + Sync {
     }
     /// 本機啟動設定（profile、工作資料夾允許清單）；每次現讀。喚醒用它決定能不能在原資料夾開、怎麼開
     fn launch_config(&self) -> Result<LaunchConfig, String>;
+    fn known_names(&self) -> Option<crate::bridge::known::Known> {
+        None
+    }
     /// 把一段話當成信送進某個視窗（換班接手時請前任寫交接）。`to` 是寄信位址（收件人那一串字，現在是視窗現名）；失敗回原因
     fn tell(&self, to: &str, text: &str) -> Result<(), String>;
     /// 中途回報階段（只更新後台那筆的 detail，狀態仍是處理中）。失敗回原因：呼叫端只寫 log、操作照做（舊後台沒有這個動作）
@@ -277,6 +280,9 @@ impl OpsEnv for SystemOpsEnv {
     }
     fn mod_probe_ms(&self) -> u64 {
         15_000
+    }
+    fn known_names(&self) -> Option<crate::bridge::known::Known> {
+        crate::bridge::known::Known::load_at(crate::launch::term::known_file().map(|f| f.as_path()))
     }
     fn launch_config(&self) -> Result<LaunchConfig, String> {
         use super::launcher::LaunchEnv;
