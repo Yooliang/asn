@@ -14,6 +14,25 @@ export const DEFAULT_NAME = '雲端代理'
 export const POLL_MS = 20000
 export const KEY_ENV = 'ASN_RELAY_KEY'
 
+export function startCloudPoll({ load, screen = null, ms = POLL_MS, every = setInterval, cancel = clearInterval }) {
+  let missed = false, stopped = false
+  const id = every(async () => {
+    if (screen) {
+      await screen.refresh?.()
+      if (stopped) return
+      if (!screen.visible()) { missed = true; return }
+    }
+    missed = false
+    void load()
+  }, ms)
+  screen?.onVisibility(() => {
+    if (stopped || !missed || !screen.visible()) return
+    missed = false
+    void load()
+  })
+  return () => { stopped = true; cancel(id) }
+}
+
 /** 雲端代理面板的錯誤字（電腦與手機共用）：有訊息照原文，什麼都沒有給一句通用的 */
 export const cloudErrorText = e => msgOf(e).trim() || '沒有成功，請再試一次'
 
@@ -57,7 +76,7 @@ export const INVITE_NOTE = '這段說明沒有金鑰，只有公開資訊，可�
 
 export const CloudInvitePanel = {
   components: { AsnCloudPanel },
-  props: { layout: { type: String, default: ATTRS_DESKTOP.layout } },
+  props: { layout: { type: String, default: ATTRS_DESKTOP.layout }, screen: { type: Object, default: null } },
   setup(props) {
     const { ref, computed, reactive, onMounted, onUnmounted } = globalThis.Vue
     const signedIn = ref(null)          // null＝還沒問到
@@ -66,7 +85,7 @@ export const CloudInvitePanel = {
     const created = ref(null)            // { id, name, key, invite } —— 只在記憶體，按「完成」就丟
     const reveal = ref(false), copiedKey = ref(false), copiedInvite = ref(false)
     const confirmId = ref('')
-    let timer = null
+    let stopPoll = null
     const errText = cloudErrorText
     const refresh = async () => {
       try {
@@ -140,8 +159,8 @@ export const CloudInvitePanel = {
     const justJoined = computed(() => !!created.value && joined(rows.value, created.value.id))
     // 交給共用元件畫的狀態：欄位名稱跟手機一致；stage 由 created／form 算出來（有金鑰優先，跟搬家前的 v-if 順序相同）
     const st = reactive({ signedIn, rows, busy, msg, stage: computed(() => (created.value ? 'created' : form.value ? 'form' : 'list')), created, reveal, copiedKey, copiedInvite, name, approveForm, code, hostName, hostId, approved, renameId, renameName, confirmId })
-    onMounted(() => { refresh(); timer = setInterval(refresh, POLL_MS) })
-    onUnmounted(() => { clearInterval(timer); created.value = null })
+    onMounted(() => { refresh(); stopPoll = startCloudPoll({ load: refresh, screen: props.screen }) })
+    onUnmounted(() => { stopPoll?.(); created.value = null })
     const layout = computed(() => (props.layout === 'stack' ? 'stack' : 'split'))
     return { st, layout, signedIn, rows, busy, msg, form, name, created, reveal, copiedKey, copiedInvite, confirmId, justJoined, COPY_NOTE, INVITE_NOTE, create, copyKey, copyInvite, done, revoke, openForm, cancelForm, renameId, renameName, openRename, cancelRename, rename, approveForm, code, hostName, hostId, approved, openApprove, cancelApprove, approve }
   },

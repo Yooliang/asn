@@ -1,0 +1,83 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import test from 'node:test'
+import { createSyncLoop } from '../../ui/lib/core/sync-loop.mjs'
+
+const read = f => fs.readFileSync(new URL(`../../ui/${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+const settle = async () => { for (let i = 0; i < 5; i++) await new Promise(r => setImmediate(r)) }
+
+function boot(extra = {}) {
+  const timers = []
+  const subs = []
+  const screen = { on: true }
+  const n = { pulls: 0 }
+  const loop = createSyncLoop({
+    schedule: fn => { timers.push(fn); return timers.length },
+    clear: () => {},
+    everyMs: 120_000,
+    pull: async () => { n.pulls++ },
+    ...extra(screen, subs),
+  })
+  const fire = async () => { for (const f of subs) f(); await settle() }
+  const tick = async () => { timers.shift()(); await settle() }
+  return { loop, screen, n, fire, tick }
+}
+
+const withScreen = (screen, subs) => ({ shown: async () => screen.on, onVisible: fn => { subs.push(fn) } })
+
+test('帳號層同步：畫面看不到時不拉，轉可見補拉一次', async () => {
+  const h = boot(withScreen)
+  h.loop.start()
+  await settle()
+  assert.equal(h.n.pulls, 1, '啟動時先拉一次')
+  await h.tick()
+  assert.equal(h.n.pulls, 2, '看得到：定時照拉')
+  h.screen.on = false
+  await h.tick(); await h.tick()
+  assert.equal(h.n.pulls, 2, '看不到：兩輪都不拉')
+  h.screen.on = true
+  await h.fire()
+  assert.equal(h.n.pulls, 3, '轉可見：補拉一次')
+  await h.fire()
+  assert.equal(h.n.pulls, 3, '沒有漏掉的輪次不再補')
+  h.loop.stop()
+})
+
+test('帳號層同步：停止之後不補拉', async () => {
+  const h = boot(withScreen)
+  h.loop.start()
+  await settle()
+  h.screen.on = false
+  await h.tick()
+  h.loop.stop()
+  h.screen.on = true
+  await h.fire()
+  assert.equal(h.n.pulls, 1)
+})
+
+test('帳號層同步：沒給畫面時照舊每輪都拉', async () => {
+  const h = boot(() => ({}))
+  h.loop.start()
+  await settle()
+  await h.tick(); await h.tick()
+  assert.equal(h.n.pulls, 3)
+  h.loop.stop()
+})
+
+test('設備順序同步有交進畫面', () => {
+  assert.match(read('pages/list/startup-prefs.mjs'), /createDeviceSync\(\{[^\n]*shown: listVisible, onVisible: listScreen\.onVisibility \}\)/)
+  assert.match(read('pages/m/boot.mjs'), /createDeviceSync\(\{[^\n]*shown: async \(\) => pageScreen\.visible\(\), onVisible: pageScreen\.onVisibility \}\)/)
+  assert.match(read('lib/device/device-sync.mjs'), /createSyncLoop\(\{ schedule, clear, everyMs, pull, shown, onVisible \}\)/)
+})
+
+test('對話釘選同步有交進畫面', () => {
+  assert.match(read('pages/list/startup-prefs.mjs'), /createPinsSync\(\{[^\n]*shown: listVisible, onVisible: listScreen\.onVisibility \}\)/)
+  assert.match(read('pages/m/boot.mjs'), /createPinsSync\(\{[^\n]*shown: async \(\) => pageScreen\.visible\(\), onVisible: pageScreen\.onVisibility \}\)/)
+  assert.match(read('lib/chat/pins-sync.mjs'), /createSyncLoop\(\{ schedule, clear, everyMs, pull: run, shown, onVisible \}\)/)
+})
+
+test('清單頁的畫面只在 list-screen.mjs 定義一份，launch-state 沿用同一個', () => {
+  assert.match(read('pages/list/list-screen.mjs'), /export const listScreen = windowScreen\(pageScreen, windowApi\.mainVisible\)/)
+  assert.match(read('pages/list/launch-state.mjs'), /import \{ listScreen \} from '\.\/list-screen\.mjs'/)
+  assert.doesNotMatch(read('pages/list/launch-state.mjs'), /windowScreen\(/)
+})

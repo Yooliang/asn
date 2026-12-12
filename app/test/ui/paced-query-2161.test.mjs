@@ -15,7 +15,7 @@ const block = (src, from, to) => { const a = src.indexOf(from), b = src.indexOf(
 
 const CODE = [
   block(coreRoster, 'export const roomsPace', '\n}\n') + '\n}',
-  line(launchState, 'export const listScreen'),
+  'const listScreen = windowScreen(pageScreen, windowApi.mainVisible)',
   line(launchState, 'const listShown'),
   line(launchState, 'export const replacePace'),
   block(launchState, 'let launchersDelay', '// pi 與 ASN'),
