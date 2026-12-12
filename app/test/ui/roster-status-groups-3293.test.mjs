@@ -6,6 +6,7 @@ import { groupItems } from '../../ui/lib/roster/dims.mjs'
 import { injectPendingGroups, pendingFriend } from '../../ui/lib/partner/partner.mjs'
 import { withUnreadGroup } from '../../ui/lib/roster/unread-group.mjs'
 import { chatListRows } from '../../ui/lib/roster/recent.mjs'
+import { waitTone } from '../../ui/lib/notice/ask-box.mjs'
 
 const f = (nick, status, extra = {}) => ({ id: `H/${nick}`, node: 'H', device: '家用', nick, status, ...extra })
 
@@ -18,6 +19,20 @@ test('#3293 各列歸到哪一組：開啟中、等你回應、等你按確認�
   assert.equal(statusGroupOf(f('g', 'online', { activity: 'active' })), 'active')
   assert.equal(statusGroupOf(f('h', 'quota')), 'idle')
   assert.equal(statusGroupOf(f('i', 'offline')), 'offline')
+})
+
+test('#3293 讀畫面認出來的停住（只改說明字、不改狀態）也進待處理，和名單上的手掌同一個判斷', () => {
+  const stuck = [
+    f('權', 'busy', { psm: '等你回答：權限' }),
+    f('計', 'online', { activity: 'active', psm: '等你回答：計畫' }),
+    f('額', 'quota', { psm: '額度用完：等你選' }),
+    f('登', 'online', { activity: 'active', psm: '需要登入' }),
+  ]
+  for (const x of stuck) assert.equal(statusGroupOf(x), 'pending', x.psm)
+  for (const x of stuck.slice(0, 3)) assert.notEqual(waitTone(x), '', `${x.psm} 名單上有手掌`)
+  assert.deepEqual(groupInDevice([...stuck, f('閒', 'online')], 'status').map(g => [g.key, g.items.length]), [['status:pending', 4], ['status:idle', 1]])
+  assert.equal(statusGroupOf(f('完', 'quota', { psm: '額度用完' })), 'idle', '額度用完沒在等人選，不算待處理')
+  assert.equal(statusGroupOf(f('離', 'offline', { psm: '等你回答：權限' })), 'offline', '離線的照舊進離線')
 })
 
 test('#3293 依狀態分組的順序：待處理 → 忙碌 → 活躍 → 閒置 → 離線，空組不列', () => {

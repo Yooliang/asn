@@ -1,8 +1,9 @@
 // 名單的「活躍度」（#347，取代原本依忙閒分組）：純邏輯，桌面與手機共用。
-// 三級：active＝在線且近 8 小時有收發；idle＝在線但 8 小時沒往來；offline＝離線。依狀態分組時前面再加待處理、忙碌兩組，未讀那組接在待處理後面（#3293，statusGroupOf、unread-group.mjs）。
+// 三級：active＝在線且近 8 小時有收發；idle＝在線但 8 小時沒往來；offline＝離線。依狀態分組時前面再加待處理（名單上掛手掌的、要重新登入的，同 ask-box.mjs 的判斷）、忙碌兩組，未讀那組接在待處理後面（#3293，statusGroupOf、unread-group.mjs）。
 // 防跳：進活躍立刻生效；離開活躍要再多等 5 分鐘；判成離線要連續 3 分鐘不在名單上。收發時間取本機對話記錄、名單列的 lastAt 與後台的最後活動時間（activeAt，E3 #397：別台設備、在終端裡忙的也看得到）三者最新的；舊後台沒有 activeAt 就跟以前一樣。
 import { lastTrafficAt } from './recent.mjs'
 import { AWAITING_STATUS } from '../partner/awaiting.mjs'
+import { waitsYou } from '../notice/ask-box.mjs'
 
 export const ACTIVE_WINDOW_MS = 8 * 60 * 60 * 1000
 export const LEAVE_GRACE_MS = 5 * 60 * 1000
@@ -12,7 +13,7 @@ export const activityRank = level => { const i = ACTIVITY_LEVELS.findIndex(([k])
 export const STATUS_GROUP_LEVELS = Object.freeze([['pending', '待處理'], ['busy', '忙碌'], ...ACTIVITY_LEVELS])
 const NEEDS_YOU_STATUSES = new Set(['away', AWAITING_STATUS, 'login-required'])
 export const PENDING_GROUP_KEYS = Object.freeze(['status:pending', 'pending'])
-export const needsYou = f => f?.pending === true || NEEDS_YOU_STATUSES.has(f?.status)
+export const needsYou = f => f?.pending === true || NEEDS_YOU_STATUSES.has(f?.status) || waitsYou(f)
 
 /** 不帶防跳的原始判斷。lastAt＝最後一次收或發的時間（毫秒，0＝沒有） */
 export function rawActivity(status, lastAt, now) {
