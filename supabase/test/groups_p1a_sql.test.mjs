@@ -8,7 +8,7 @@
 //    - trust 依讀者重算：同一則訊息對 A 的 AI 是 owner、對 B 的 AI 是 member；冒名內文不影響
 //    - 代號不外洩：別租戶看到的輸出掃不到節點代號、帳號 id、設備名稱
 //    - 危險操作確認：請求→主持人本人確認→AI 放行（只能一次）；非主持人、AI、過期、拒絕、重複
-//    - 額度：每人每群組每小時 20 則、每則 @ 最多 8 位、別人叫醒我的 AI 每群組每小時 10 次、可關閉
+//    - 額度：每人不限則數（#3539）、每則 @ 最多 8 位、別人叫醒我的 AI 每群組每小時 10 次、可關閉
 //    - 典型情境：擁有者與工作機 AI「財務」→ 邀財務人員 → 升級成群組 → 討論 → 動帳請擁有者確認
 // 3. 還原驗證：拿掉 trust 重算、拿掉代號映射、拿掉一次性，對應的測試要變紅。
 import { track, closeAtEnd, fastPGlite } from './_pglite_close.mjs'
@@ -249,9 +249,8 @@ test('實跑：升級複製筆數——預設 40、0、超過 50 被截；複製
   assert.equal(await count(g0.id), 0); assert.equal(await count(g40.id), 40); assert.equal(await count(g99.id), 50); assert.equal(await count(gneg.id), 0)
   assert.equal(new Set([g0.id, g40.id, g99.id, gneg.id]).size, 4, '同來源多次邀請各自成群')
   assert.deepEqual(await convDigest(db), before, '原信件逐筆不變')
-  // 不叫醒、不計額度：擁有者在 g99 連發 20 則仍可，第 21 則才被限
-  for (let i = 0; i < 20; i++) assert.ok((await post(db, { node: P1, room: g99.id, signed: U1, body: 'x' + i })).seq)
-  assert.equal((await post(db, { node: P1, room: g99.id, signed: U1, body: 'x21' })).error, 'rate_limited')
+  // 不叫醒、不計額度：擁有者在 g99 連發 30 則都貼得出去（#3539 拿掉每小時則數上限）
+  for (let i = 0; i < 30; i++) assert.ok((await post(db, { node: P1, room: g99.id, signed: U1, body: 'x' + i })).seq)
   // 不叫醒：開頭紀錄沒有任何 wake 紀錄、mentions 空；讀取標 is_seed
   assert.equal((await q(db, `select count(*)::int n from relay.room_wakes`))[0].n, 0)
   assert.equal((await q(db, `select count(*)::int n from relay.room_messages where is_seed and cardinality(mentions) > 0`))[0].n, 0)
@@ -440,7 +439,7 @@ test('實跑：確認流程——拒絕、重複、過期、非成員、壞類�
 })
 
 // ===== 額度 =====
-test('實跑：額度——每人每群組每小時 20 則、每則 @ 最多 8 位、別人叫醒我的 AI 每群組每小時 10 次、可關閉', { skip }, async () => {
+test('實跑：額度——每人不限則數、每則 @ 最多 8 位、別人叫醒我的 AI 每群組每小時 10 次、可關閉', { skip }, async () => {
   const db = await boot()
   const keys = Array.from({ length: 10 }, (_, i) => `${W1}~w${i + 1}`)
   const g = await rpc(db, 'asn_relay_group_create', { p_user: U1, p_node: P1, p_name: '額度', p_ai: [...keys, `${W1}~財務`] })
@@ -448,10 +447,9 @@ test('實跑：額度——每人每群組每小時 20 則、每則 @ 最多 8 �
   // 每則 @ 最多 8 位
   const p = await post(db, { node: P1, room: g.id, signed: U1, body: '大家好', mentions: keys })
   assert.equal((await q(db, `select cardinality(mentions) n from relay.room_messages where room_id = $1 and seq = $2`, [g.id, p.seq]))[0].n, 8)
-  // 每人每小時 20 則（財務員，已發 0）
-  for (let i = 0; i < 20; i++) assert.ok((await post(db, { node: Q2, room: g.id, signed: U2, body: 'm' + i })).seq)
-  assert.equal((await post(db, { node: Q2, room: g.id, signed: U2, body: 'm21' })).error, 'rate_limited')
-  assert.ok((await post(db, { node: P1, room: g.id, signed: U1, body: '別人不受影響' })).seq, '額度是每人各自算')
+  // 每人每小時不限則數（#3539）：財務員連發 30 則都貼得出去
+  for (let i = 0; i < 30; i++) assert.ok((await post(db, { node: Q2, room: g.id, signed: U2, body: 'm' + i })).seq)
+  assert.ok((await post(db, { node: P1, room: g.id, signed: U1, body: '別人照常' })).seq)
   // 別人叫醒我的 AI：每群組每小時 10 次，超過只記未讀（suppressed）
   const db2 = await boot()
   const g2 = await rpc(db2, 'asn_relay_group_create', { p_user: U1, p_node: P1, p_name: '叫醒', p_ai: [`${W1}~財務`] })

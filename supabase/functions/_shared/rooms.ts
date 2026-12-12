@@ -229,8 +229,7 @@ export function silentCandidates(msg: { from: string }, members: RoomMember[]): 
   return [...new Map(c.map((m) => [m.key, m])).values()].sort(labelCmp);
 }
 /** 分數 → 要存的 wake_info：≥ 門檻者依分數高到低（同分固定規則）排順位，其餘略過；沒有保底。scores 為 null＝輪數上限，全部略過並標 lim */
-export function silentWakeInfo(cands: RoomMember[], scores: Record<string, number> | null, min: number): WakeInfoEntry[] {
-  if (!scores) return cands.map((m) => ({ key: m.key, rank: 0, hold: true, lim: true as const }));
+export function silentWakeInfo(cands: RoomMember[], scores: Record<string, number>, min: number): WakeInfoEntry[] {
   const sc = (m: RoomMember) => scores[wakeSortKey(m)];
   const pass = cands.filter((m) => sc(m) >= min).sort((a, b) => sc(b) - sc(a) || labelCmp(a, b));
   const held = cands.filter((m) => !(sc(m) >= min));
@@ -299,11 +298,9 @@ export async function postMessage(
   if (isReply(res)) return res;
   if (deps.beforeRing) await deps.beforeRing(res.data.seq);
   await Promise.all((res.data.bell_topics ?? []).map((t: string) => deps.ring(t)));
-  // 達 AI 互相叫醒上限：這次點名沒有叫醒人，回給發言者知道（人數就好，不回成員鍵）
-  const notWoken = res.data.wake_limited === true && Array.isArray(res.data.suppressed) ? res.data.suppressed.length : 0;
   // #898：點名的名字不在這個群組，回給發言者（只回內文裡打的名字，不回成員鍵）
   const unmatched = unmatchedMentions(body, mem.data.members ?? []);
-  return { status: 200, body: { seq: res.data.seq, mentions, ...(notWoken > 0 ? { wake_limited: true, not_woken: notWoken } : {}), ...(unmatched.length ? { unmatched } : {}) } };
+  return { status: 200, body: { seq: res.data.seq, mentions, ...(unmatched.length ? { unmatched } : {}) } };
 }
 
 // 無 @ 的 AI 訊息的叫醒結果。任何一步失敗都回「不叫醒」
@@ -315,25 +312,16 @@ async function silentAiWake(
     const cands = silentCandidates(m, members);
     if (!cands.some((c) => c.key === selfKey)) return none;
     if (Array.isArray(m.wake_info)) return wakeFromStored(m.wake_info, selfKey); // 第一次存下的為準
-    // 輪數上限（後台讀信時強制）：從最近一則真人發言起算，AI 叫醒了別的 AI 的訊息算一輪
-    const ch = await deps.rpc("asn_relay_room_ai_chain", { p_node: node, p_agent: agent, p_room: room, p_seq: m.seq, p_owner: false });
-    const count = ch.data?.count, limit = ch.data?.limit;
-    if (ch.error || typeof count !== "number" || typeof limit !== "number") return none;
-    let entries: WakeInfoEntry[];
-    if (count >= limit) {
-      entries = silentWakeInfo(cands, null, 0);
-    } else {
-      const rk = deps.rank;
-      if (!rk) return none; // 沒開／沒設定：誰都不叫醒，也不存（開了之後下一位讀者還能算）
-      const input: RankInput = {
-        body: m.body,
-        recent: before.map((x) => ({ from: x.from_name ?? x.from, body: x.body })),
-        candidates: [...new Map(cands.map((x) => [wakeSortKey(x), { id: wakeSortKey(x), label: wakeSortKey(x) }])).values()],
-      };
-      const sc = await rk.score(`${room}:${m.seq}:silent:${input.candidates.map((c) => c.id).sort().join("|")}`, input);
-      if (!sc) return none; // 逾時／出錯：不退回固定順位
-      entries = silentWakeInfo(cands, sc, rk.cfg.min);
-    }
+    const rk = deps.rank;
+    if (!rk) return none; // 沒開／沒設定：誰都不叫醒，也不存（開了之後下一位讀者還能算）
+    const input: RankInput = {
+      body: m.body,
+      recent: before.map((x) => ({ from: x.from_name ?? x.from, body: x.body })),
+      candidates: [...new Map(cands.map((x) => [wakeSortKey(x), { id: wakeSortKey(x), label: wakeSortKey(x) }])).values()],
+    };
+    const sc = await rk.score(`${room}:${m.seq}:silent:${input.candidates.map((c) => c.id).sort().join("|")}`, input);
+    if (!sc) return none; // 逾時／出錯：不退回固定順位
+    const entries = silentWakeInfo(cands, sc, rk.cfg.min);
     // 先存再決定：存不下來（舊後台、出錯）就不叫醒，免得輪數無法計算；兩人同時算時以資料庫存下的版本為準
     const res = await deps.rpc("asn_relay_room_wake_set", { p_node: node, p_agent: agent, p_room: room, p_seq: m.seq, p_info: entries });
     if (res.error || !Array.isArray(res.data?.wake_info)) return none;

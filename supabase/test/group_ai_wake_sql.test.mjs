@@ -16,7 +16,8 @@ const DIR = new URL('../migrations/', import.meta.url)
 const MIG = '20261023190000_group_ai_wake_limit.sql'
 const MIG2 = '20261024170000_ai_silent_wake.sql' // 之後把輪數算法移到 relay.room_ai_rounds，「真人重置」的還原驗證要改這份
 const read = f => fs.readFileSync(new URL(f, DIR), 'utf8').replace(/\r\n/g, '\n').replace(/create extension if not exists \w+[^;]*;/g, '')
-const files = fs.readdirSync(DIR).filter(f => f.endsWith('.sql')).sort()
+const NO_LIMITS = '20261213010000_room_no_post_limits.sql'
+const files = fs.readdirSync(DIR).filter(f => f.endsWith('.sql') && f < NO_LIMITS).sort()
 
 test('靜態：在交易內、不刪資料、只授權 service_role；room_post 簽章不變', () => {
   const sql = read(MIG)
