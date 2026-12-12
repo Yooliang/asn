@@ -59,17 +59,20 @@ test('#3657 往上載入更早的訊息：接縫處的標籤對，不重複、�
 test('#3657 開著過了午夜，「今日」跟著變成「昨日」', async () => {
   mock.timers.enable({ apis: ['setTimeout', 'Date'], now: new Date(2026, 10, 14, 23, 30).getTime() })
   const m = mountComponent(ChatPane, { friend, log: [mk('them', at(2026, 11, 14, 22, 0))], skin: 'aero', noBar: true })
+  let before, after
   try {
     await m.nextTick()
-    assert.deepEqual(m.findAll('.msgs .l-day').map(e => e.textContent.trim()), ['今日'])
+    before = m.findAll('.msgs .l-day').map(e => e.textContent.trim())
     mock.timers.tick(61 * 60 * 1000)
     await m.nextTick()
     await m.nextTick()
-    assert.deepEqual(m.findAll('.msgs .l-day').map(e => e.textContent.trim()), ['昨日'])
+    after = m.findAll('.msgs .l-day').map(e => e.textContent.trim())
   } finally {
     m.unmount()
     mock.timers.reset()
   }
+  assert.deepEqual(before, ['今日'])
+  assert.deepEqual(after, ['昨日'])
 })
 
 test('#3657 樣式：標籤的樣式在共用的樣式檔，不只在 LINE 外觀', () => {
