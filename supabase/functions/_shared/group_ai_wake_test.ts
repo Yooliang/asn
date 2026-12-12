@@ -85,13 +85,13 @@ Deno.test("migration：交易內、新函式只給 service_role、不刪東西�
   assertEquals(stripped, fn(base));
 });
 
-Deno.test("發言達叫醒上限：回應帶 wake_limited 與人數，不回成員鍵；沒達上限不帶", async () => {
+Deno.test("發言：後台回 wake_limited 也不帶給發言者（#3539 拿掉叫醒輪數上限）", async () => {
   const mk = (extra: Record<string, unknown>) => ({
     ring: () => Promise.resolve(),
     rpc: (fn: string) => Promise.resolve({ data: fn === "asn_relay_room_members" ? { members: [] } : { seq: 5, bell_topics: [], ...extra }, error: null }),
   });
-  const limited = await postMessage(mk({ wake_limited: true, suppressed: ["W~甲", "W~乙"] }) as never, { node: "W", agent: "丙" }, "r1", "嗨");
-  assertEquals(limited.body, { seq: 5, mentions: [], wake_limited: true, not_woken: 2 });
+  const old = await postMessage(mk({ wake_limited: true, suppressed: ["W~甲", "W~乙"] }) as never, { node: "W", agent: "丙" }, "r1", "嗨");
+  assertEquals(old.body, { seq: 5, mentions: [] });
   const normal = await postMessage(mk({ wake_limited: false, suppressed: ["W~甲"] }) as never, { node: "W", agent: "丙" }, "r1", "嗨");
   assertEquals(normal.body, { seq: 5, mentions: [] });
 });

@@ -2325,7 +2325,7 @@
     "supabase/functions/_shared/reserved_names_test.ts": 3,
     "supabase/functions/_shared/reserved_sender.ts": 11,
     "supabase/functions/_shared/reserved_sender_test.ts": 5,
-    "supabase/functions/_shared/rooms.ts": 92,
+    "supabase/functions/_shared/rooms.ts": 90,
     "supabase/functions/_shared/rooms_test.ts": 18,
     "supabase/functions/_shared/roster.ts": 29,
     "supabase/functions/_shared/roster_accepted_test.ts": 10,
