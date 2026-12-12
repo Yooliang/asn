@@ -7,8 +7,8 @@ closeAtEnd()
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const base = read('../migrations/20261024120000_device_code.sql')
-const mig = read('../migrations/20261212183000_cloud_claim.sql')
-const down = read('../rollback/20261212183000_cloud_claim_down.sql')
+const mig = read('../migrations/20261213000000_cloud_claim.sql')
+const down = read('../rollback/20261213000000_cloud_claim_down.sql')
 
 test('#3521 靜態：新函式只授權 service_role；舊的四參數 start 先拿掉再建，避免兩個同名函式讓呼叫分不清', () => {
   for (const sig of ['asn_device_code_start(text, text, text, integer, text, text)', 'asn_device_code_peek(uuid, text)',
@@ -175,4 +175,5 @@ test('#3521 實跑：從帳號卡的「雲端」格配對＝核准時綁定那�
   await startHost(db, 'dev2', 'usr2')
   assert.deepEqual(await approveBind(db, 'claude', 'me@example.test', 'usr2'), { error: 'bad_request' })
   await assert.rejects(db.exec(`update relay.device_codes set bind_vendor = 'claude', bind_account = null`))
+  await assert.rejects(db.exec(`update relay.device_codes set bind_vendor = null, bind_account = 'me@example.test'`))
 })
