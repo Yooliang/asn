@@ -199,7 +199,7 @@
     "app/ui/lib/mobile/mobile-push.mjs": 1,
     "app/ui/lib/mobile/mobile-saved.mjs": 3,
     "app/ui/lib/mobile/mobile-speak.mjs": 3,
-    "app/ui/lib/mobile/mobile.mjs": 4,
+    "app/ui/lib/mobile/mobile.mjs": 2,
     "app/ui/lib/notice/ask-session.mjs": 3,
     "app/ui/lib/notice/env-notice.mjs": 1,
     "app/ui/lib/notice/hold-press.mjs": 1,

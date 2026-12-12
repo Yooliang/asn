@@ -17,7 +17,7 @@ test('網頁：外殼事件與 visibilitychange 都呼叫 set_foreground，啟�
   assert.match(m, /\n  startForegroundReport\(tellFg\)\n/)
   assert.match(m, /mobileStateApi\.foreground\(fg\)/)
   assert.match(rd('ui', 'lib', 'core/tauri.mjs'), /foreground: fg => call\('set_foreground', \{ foreground: fg === true \}\)/, '指令名與參數形狀在出口（#2106 ⑪）')
-  assert.match(report, /win\.__asnFgEvent = tell\n/)
+  assert.match(report, /onShellEvent\(win, 'shell:fg', tell\)/)
   assert.match(report, /addEventListener\('visibilitychange', \(\) => tell\(visible\(\)\)\)/)
   assert.match(report, /\n  tell\(visible\(\)\)\n/)
 })

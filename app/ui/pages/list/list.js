@@ -106,6 +106,7 @@ import {
 } from './startup-prefs.mjs'
 import { createPhonePush } from './phone-push.mjs'
 import { androidBridge } from '../../lib/mobile/mobile.mjs'
+import { bindShellEvents } from '../../lib/mobile/shell-events.mjs'
 import { createPhoneVibrate, phonePrefsSaver } from './phone-vibrate.mjs'
 import { accountAuthApi } from './ops-transport.mjs'
 import { chatBarApi, opDialogApi, piLocalApi } from './ops-transport.mjs'
@@ -169,6 +170,7 @@ import { NarrowOpsSheet } from '../../lib/roster/narrow-ops-sheet.mjs'
 import { UsageSheet } from '../../lib/usage/usage-bar.mjs'
 import { AsnAskBox, AsnWaitHand } from '../../parts/ask-box.mjs'
 
+bindShellEvents(window, core.hub)
 const phoneShell = androidBridge(window)
 const phonePrefs = reactive({ value: savedMe.mobilePrefs })
 const savePhonePrefs = phonePrefsSaver({ store: meStore, base: savedMe, resave: () => saveMe() })
