@@ -60,6 +60,7 @@ export const SET_NARROW_JS = `
   const lit = (list.querySelector('.m-tabs button.on span')?.textContent ?? '').trim();
   if (lit !== title) return { ok: false, why: where + '：內頁開著時亮的分頁字應是「' + title + '」，實際「' + lit + '」' };
   if (!host.querySelector('.panel-set') || !(host.querySelector('.nf-body')?.textContent ?? '').trim()) return { ok: false, why: where + '：內頁沒有內容' };
+  if (key === 'look' && (host.querySelector('select[aria-label="分頁依"], select[aria-label="分組依"]') || /分頁依|分組依/.test(row.textContent))) return { ok: false, why: where + '：窄版名單固定依設備分組，「分頁依／分組依」選單與摘要都不該出現' };
   if (!noScroll()) return { ok: false, why: where + '內頁出現橫向捲動：' + document.documentElement.scrollWidth };
   const c4 = cut(host, false);
   if (c4) return { ok: false, why: where + '內頁：' + c4 };

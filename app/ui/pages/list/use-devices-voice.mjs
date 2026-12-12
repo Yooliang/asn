@@ -5,7 +5,7 @@ import { AD_PAGE_MS, TOP_TABS, adPageUrl, topOf } from '../../lib/roster/tabs.mj
 import { isPanelTab, panelTabItem } from '../../lib/settings/panels.mjs'
 import { catSummary, normalizeCatKey } from '../../lib/settings/settings-cats.mjs'
 import { loadCloudNodes, saveCloudNodes, nextCloudNodes, sameNodes } from '../../lib/account/cloud-memory.mjs'
-import { autoFoldSide, sideAutoFolded, toggleCollapsed } from '../../lib/roster/merge.mjs'
+import { autoFoldSide, isNarrow, sideAutoFolded, toggleCollapsed } from '../../lib/roster/merge.mjs'
 import { narrowShell } from '../../lib/roster/narrow-shell.mjs'
 import { createNarrowSwipe, narrowSwipeShift, narrowSwipeState } from '../../lib/roster/narrow-swipe.mjs'
 import { FOURTH_CHECK_MS, narrowFourthLabel } from '../../lib/roster/narrow-fourth.mjs'
@@ -74,7 +74,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       notify: notifyPrefs.value, voiceEnabled: ttsVoices.value.enabled, ttsAuto: voiceCfg.tts_auto, sttLang: voiceCfg.stt_lang,
       closeTo: closeTo.value, trayOk: trayOk.value, autostartSupported: autostart.supported, autostartOn: autostart.on,
       maxPerHour: launchPrefs.maxPerHour, cwdCount: launchPrefs.cwdAllow.length, autoCheck: autoCheck.value, version: info.version,
-    })
+    }, { narrow: isNarrow({ mode: ui.mode, width: win.width }) })
     const view = computed(() => (ui.tabs.length ? 'chat' : 'home'))
     // 窄視窗（#1192）：兩個窗格放不下就一次只顯示一個。從名單開對話、群組、設定、終端時（每個 openChatTab 之後）叫 enterChatPane（core-roster.mjs）切到右邊；
     // 不監看 ui.tabs／ui.active：終端消失自動關分頁也會改到它們，使用者在名單看到一半會被切走。按「返回名單」回名單

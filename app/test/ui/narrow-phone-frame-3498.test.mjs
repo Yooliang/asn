@@ -10,6 +10,9 @@ import {
   narrowPhoneLabel, narrowPhoneTabs, narrowPlusPick, narrowRosterPlan, phoneTabOf,
 } from '../../ui/lib/roster/narrow-phone-frame.mjs'
 import { rosterShownGroups } from '../../ui/lib/chat/search.mjs'
+import { AsnLookPanel, lookItems } from '../../ui/parts/look-panel.mjs'
+import { catSummary, lookOptions } from '../../ui/lib/settings/settings-cats.mjs'
+import { capsDesktop } from '../../ui/shells/caps-desktop.mjs'
 
 const read = rel => fs.readFileSync(new URL(`../../ui/${rel}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const css = rel => read(rel).replace(/\/\*[\s\S]*?\*\//g, '')
@@ -160,4 +163,25 @@ test('窄版搜尋框對齊手機（#3498 第 2 步）：簡單圓角框、框�
   assert.match(shell, /#app\.win \.shell\.narrow-frame \.search-in\{display:none\}/)
   assert.match(shell, /:root\[data-skin="line"\] #app\.win \.shell\.narrow-frame \.search input\{border-radius:999px;padding-left:38px\}/)
   assert.match(css('themes/base/mobile.css'), /\.m-search input\{width:100%;min-height:44px;border:1px solid var\(--line\);border-radius:22px;padding:0 16px;/, '手機搜尋框就是這份尺寸')
+})
+
+test('窄版外觀設定不列沒作用的分頁依／分組依（#3498 第 2 步）：三套外觀選單與摘要都藏，拉寬照舊、存檔值不動', () => {
+  const st = { frame: 'custom', mode: 'merged', dpMode: 'right', toolbar: 'bottom', bubble: 'color', tabDim: 'engine', groupDim: 'status' }
+  for (const skin of ['aero', 'modern', 'line']) {
+    const narrow = mountComponent(AsnLookPanel, { items: lookItems(capsDesktop, true), skin, values: { ...st, skin }, layout: 'stack' })
+    try {
+      assert.equal(narrow.find('select[aria-label="分頁依"]'), null, skin + ' 窄版不列分頁依')
+      assert.equal(narrow.find('select[aria-label="分組依"]'), null, skin + ' 窄版不列分組依')
+    } finally { narrow.unmount() }
+    assert.ok(!lookOptions(skin, true).includes('tabDim') && !lookOptions(skin, true).includes('groupDim'), skin)
+    assert.doesNotMatch(catSummary('look', { ...st, skin }, { narrow: true }), /分頁依|分組依/, skin + ' 窄版摘要不列')
+  }
+  const wide = mountComponent(AsnLookPanel, { items: lookItems(capsDesktop, true), skin: 'aero', values: { ...st, skin: 'aero' }, layout: 'split' })
+  try {
+    assert.equal(wide.find('select[aria-label="分頁依"]').value, 'engine', '拉寬後分頁依照舊、原值保留')
+    assert.equal(wide.find('select[aria-label="分組依"]').value, 'status', '拉寬後分組依照舊、原值保留')
+  } finally { wide.unmount() }
+  assert.match(catSummary('look', { ...st, skin: 'aero' }), /分頁依廠商、分組依活躍度/, '寬版摘要照舊')
+  assert.match(read('pages/list/use-devices-voice.mjs'), /\{ narrow: isNarrow\(\{ mode: ui\.mode, width: win\.width \}\) \}/, '摘要接窄版判斷、拉寬自動回來')
+  assert.match(fs.readFileSync(new URL('../smoke/smoke-set-narrow.mjs', import.meta.url), 'utf8'), /select\[aria-label="分頁依"\], select\[aria-label="分組依"\]/, '窄版設定探測量這兩列與摘要都不出現')
 })
