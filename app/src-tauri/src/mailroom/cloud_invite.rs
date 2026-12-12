@@ -121,7 +121,7 @@ pub const CLAIM_CODE_HINT: &str = "請輸入雲端代理給你的 8 碼設備碼
 
 pub fn claim_error_text(code: &str) -> String {
     match code {
-        "invalid_code" => "設備碼不對、已經用過，或已經過期（10 分鐘內有效）。請確認雲端代理給你的設備碼，再輸入一次".to_string(),
+        "invalid_code" => "設備碼不對、已經用過，或已經過期（10 分鐘內有效）。打錯了就改正再試；過期或用過的設備碼不能再用，請雲端代理重新給你一組".to_string(),
         "bad_request" => CLAIM_CODE_HINT.to_string(),
         _ => error_text(code),
     }
@@ -336,7 +336,7 @@ mod tests {
         assert!(claim_body("ABCD-2345", "", "gemini", "me@example.test").is_err());
         assert!(claim_body("ABCD-2345", "", "claude", "不是信箱").is_err());
         assert!(claim_body("ABCD-2345", "", "claude", "").is_err());
-        assert!(claim_error_text("invalid_code").contains("雲端代理給你的"));
+        assert!(claim_error_text("invalid_code").contains("請雲端代理重新給你一組"));
         assert!(!claim_error_text("invalid_code").contains("短碼"));
         assert!(claim_error_text("invalid_code").contains("10 分鐘"));
     }

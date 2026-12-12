@@ -1,7 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { CLAIM_TEXT, CLOUD_NAME_PREFIX, CODE_LEN, backKey, cleanBind, cloudNameOf, claimCodeOf, createCloudClaim, emptyBoxes, putChars, readPeek } from '../../ui/lib/account/cloud-claim.mjs'
+import { CLAIM_TEXT, CLOUD_NAME_PREFIX, CODE_LEN, backKey, cleanBind, cloudNameOf, claimCodeOf, codeOfText, createCloudClaim, emptyBoxes, putChars, readPeek, typedOf } from '../../ui/lib/account/cloud-claim.mjs'
+import { CLOUD_TEXT } from '../../ui/lib/mobile/mobile-cloud.mjs'
 import { AsnCloudClaim } from '../../ui/parts/cloud-claim.mjs'
 import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 
@@ -251,4 +252,42 @@ test('#3521 帳號卡上方固定一格「雲端」：沒配對寫「尚未配�
     assert.equal(paired.container.querySelectorAll('.asn-acct-devrow').length, 1)
     paired.unmount()
   }
+})
+
+test('#3521 審查：查不過後在第 8 格直接打新字，取到的是新打的字，不會把同一組錯碼再送一次', async () => {
+  assert.equal(typedOf('5', '59'), '9')
+  assert.equal(typedOf('5', '95'), '9')
+  assert.equal(typedOf('5', '5'), '')
+  assert.equal(typedOf('', 'abcd-2345'), 'abcd-2345')
+  assert.equal(typedOf('5', '5ABCD-2345'), 'ABCD-2345')
+  const api = fakeApi({ peek: new Error('設備碼不對') })
+  const f = createCloudClaim({ api })
+  f.show(BIND)
+  f.input(0, 'WXYZ2345')
+  await flush()
+  assert.equal(api.calls.length, 1)
+  f.input(7, typedOf(f.state.boxes[7], '59'))
+  assert.equal(claimCodeOf(f.state.boxes), 'WXYZ-2349')
+  await flush()
+  assert.deepEqual(api.calls.map(c => c[1]), ['WXYZ-2345', 'WXYZ-2349'])
+  f.input(7, '5')
+  await flush()
+  assert.equal(api.calls.length, 2, '同一組查不過的設備碼不會自動再送')
+  assert.equal(f.state.msg, '設備碼不對', '再打回查不過的那組，直接說上次的原因')
+})
+
+test('#3521 審查：把代理整句話貼上，先找「四碼-四碼」，找不到才逐字取', () => {
+  const said = '我已經申請加入 ASN 了，設備碼是 ABCD-2345（10 分鐘內有效，只能用一次）'
+  assert.deepEqual(codeOfText(said), [...'ABCD2345'])
+  assert.equal(claimCodeOf(putChars(emptyBoxes(), 0, said).boxes), 'ABCD-2345')
+  assert.equal(claimCodeOf(putChars(emptyBoxes(), 0, '設備碼：wxyz – 6789。').boxes), 'WXYZ-6789')
+  assert.deepEqual(codeOfText('abcd2345'), [...'ABCD2345'])
+})
+
+test('#3521 審查：主機核准的欄位、按鈕與提示也叫「設備碼」，不再寫「短碼」', () => {
+  const panel = read('../../ui/parts/cloud-panel.mjs').split('\n').filter(l => !/^\s*\/\//.test(l)).join('\n')
+  assert.doesNotMatch(panel, /短碼/)
+  assert.match(panel, /輸入設備碼核准主機/)
+  for (const v of Object.values(CLOUD_TEXT)) if (typeof v === 'string') assert.doesNotMatch(v, /短碼/, v)
+  assert.doesNotMatch(read('../../ui/lib/account/cloud-invite.mjs'), /msg\.value = '[^']*短碼/)
 })

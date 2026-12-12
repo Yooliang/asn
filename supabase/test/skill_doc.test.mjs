@@ -259,3 +259,9 @@ test('#3521 claim.mjs 讀官網公開設定的寫法要對得上 site/public/lin
   assert.match(doc, /設備碼/)
   assert.doesNotMatch(doc.slice(doc.indexOf('### 1.1'), doc.indexOf('### 1.2')), /短碼|配對碼|驗證碼/)
 })
+
+test('#3521 審查：文件開頭說的配對位置和第 1.1 節一樣，是帳號卡的「雲端」欄，不是設備頁', () => {
+  const head = doc.slice(0, doc.indexOf('> **加入方式'))
+  assert.doesNotMatch(head, /設備頁/)
+  assert.match(head, /「帳號」頁那個帳號卡片的「雲端」欄按「配對」/)
+})

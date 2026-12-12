@@ -31,8 +31,23 @@ export const emptyBoxes = () => Array(CODE_LEN).fill('')
 
 export const codeChars = text => [...String(text ?? '').toUpperCase()].filter(c => CODE_CHAR.test(c))
 
+const CODE_IN_TEXT = /(?<![A-Z0-9])([A-HJ-NP-Z2-9]{4})[ \t]*[-‐‑–—－][ \t]*([A-HJ-NP-Z2-9]{4})(?![A-Z0-9])/
+
+export function codeOfText(text) {
+  const m = CODE_IN_TEXT.exec(String(text ?? '').toUpperCase())
+  return m ? [...m[1], ...m[2]] : codeChars(text)
+}
+
+export function typedOf(old, value) {
+  const v = String(value ?? ''), o = String(old ?? '')
+  if (!o || v.length <= o.length) return v === o ? '' : v
+  if (v.startsWith(o)) return v.slice(o.length)
+  if (v.endsWith(o)) return v.slice(0, v.length - o.length)
+  return v
+}
+
 export function putChars(boxes, at, text) {
-  const chars = codeChars(text)
+  const chars = codeOfText(text)
   const next = boxes.slice(0, CODE_LEN)
   while (next.length < CODE_LEN) next.push('')
   if (!chars.length) return { boxes: next, focus: at, changed: false }
@@ -64,7 +79,8 @@ export function cleanBind(b) {
 export function createCloudClaim({ api, reactive = globalThis.Vue?.reactive ?? (o => o), onDone = () => {}, nameOf = cloudNameOf }) {
   const s = reactive({ open: false, boxes: emptyBoxes(), focus: 0, stage: 'code', msg: '', bind: null, done: '' })
   let ask = 0
-  const reset = () => { ask++; Object.assign(s, { boxes: emptyBoxes(), focus: 0, stage: 'code', msg: '', done: '' }) }
+  const failed = new Map()
+  const reset = () => { ask++; failed.clear(); Object.assign(s, { boxes: emptyBoxes(), focus: 0, stage: 'code', msg: '', done: '' }) }
   const show = bind => { reset(); s.bind = cleanBind(bind); s.msg = s.bind ? '' : CLAIM_TEXT.noAccount; s.open = true }
   const hide = () => { if (s.stage === 'joining') return; reset(); s.bind = null; s.open = false }
   const editable = () => s.stage === 'code' || s.stage === 'checking'
@@ -78,7 +94,7 @@ export function createCloudClaim({ api, reactive = globalThis.Vue?.reactive ?? (
     try {
       const req = readPeek(await api.peek(code))
       if (mine !== ask) return
-      if (!req.cloud) { s.msg = CLAIM_TEXT.host; s.stage = 'code'; return }
+      if (!req.cloud) { s.msg = CLAIM_TEXT.host; failed.set(code, s.msg); s.stage = 'code'; return }
       s.stage = 'joining'
       const name = nameOf(s.bind.vendor)
       const r = await api.claim(code, name, s.bind)
@@ -86,7 +102,7 @@ export function createCloudClaim({ api, reactive = globalThis.Vue?.reactive ?? (
       onDone(r)
     } catch (e) {
       if (mine !== ask) return
-      s.msg = cloudErrorText(e); s.stage = 'code'
+      s.msg = cloudErrorText(e); failed.set(code, s.msg); s.stage = 'code'
     }
   }
 
@@ -95,7 +111,9 @@ export function createCloudClaim({ api, reactive = globalThis.Vue?.reactive ?? (
     const r = putChars(s.boxes, at, text)
     s.boxes = r.boxes; s.focus = r.focus
     if (!r.changed) return
-    if (claimCodeOf(s.boxes)) pair()
+    const code = claimCodeOf(s.boxes)
+    if (failed.has(code)) { ask++; s.stage = 'code'; s.msg = failed.get(code); return }
+    if (code) pair()
     else { ask++; s.stage = 'code'; if (s.bind) s.msg = '' }
   }
 
