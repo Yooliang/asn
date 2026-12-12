@@ -14,12 +14,14 @@ test('clockLabel：上午／下午、十二小時制', () => {
   assert.equal(clockLabel('不是時間'), '')
 })
 
-test('dayPillText：今天不顯示、昨天、更早帶星期', () => {
+test('dayPillText：今日、昨日、今年的 M/D、跨年才帶年份', () => {
   const now = at(2026, 11, 14, 10, 0)
-  assert.equal(dayPillText(at(2026, 11, 14, 1, 0), now), '')
-  assert.equal(dayPillText(at(2026, 11, 13, 23, 59), now), '昨天')
-  assert.equal(dayPillText(at(2026, 11, 10, 8, 0), now), '2026/11/10（二）')
-  assert.equal(dayPillText(at(2026, 10, 31, 8, 0), at(2026, 11, 1, 8, 0)), '昨天', '跨月的昨天')
+  assert.equal(dayPillText(at(2026, 11, 14, 1, 0), now), '今日')
+  assert.equal(dayPillText(at(2026, 11, 13, 23, 59), now), '昨日')
+  assert.equal(dayPillText(at(2026, 11, 10, 8, 0), now), '11/10')
+  assert.equal(dayPillText(at(2026, 10, 31, 8, 0), at(2026, 11, 1, 8, 0)), '昨日', '跨月的昨天')
+  assert.equal(dayPillText(at(2025, 12, 31, 8, 0), at(2026, 1, 1, 8, 0)), '昨日', '跨年的昨天')
+  assert.equal(dayPillText(at(2025, 11, 25, 8, 0), now), '2025/11/25', '不是今年加年份')
 })
 
 test('sentStateText：一對一只認真的送達／已讀資料，已送出不冒充已讀', () => {
@@ -51,7 +53,7 @@ test('lineRows：同一人連發只有第一則不是 cont；換人、超過間�
   assert.deepEqual(lineRows(log, { now }).map(r => r.cont ?? null), [false, true, false, false, null, false, false, true])
 })
 
-test('lineRows：日期膠囊只在新的一天第一則，今天沒有膠囊', () => {
+test('lineRows：日期標籤在每一天的第一則上面，今天也有', () => {
   const now = at(2026, 11, 14, 12, 0)
   const log = [
     { k: 'them', t: at(2026, 11, 13, 23, 59) },
@@ -59,7 +61,7 @@ test('lineRows：日期膠囊只在新的一天第一則，今天沒有膠囊', 
     { k: 'me', t: at(2026, 11, 14, 0, 2) },
   ]
   const r = lineRows(log, { now })
-  assert.deepEqual(r.map(x => x.pill), ['昨天', '', ''])
+  assert.deepEqual(r.map(x => x.pill), ['昨日', '今日', ''])
   assert.equal(r[1].cont, false, '跨日不算連續')
   assert.deepEqual(lineRows([], { now }), [])
   assert.deepEqual(lineRows(null, { now }), [])
@@ -75,12 +77,13 @@ test('對話區：LINE 專用的節點都帶 isLine 條件，原本的名字列�
   for (const cls of ['l-day', 'l-name', 'l-line']) {
     const hits = linesWith(pane, new RegExp(`<div class="${cls}"`))
     assert.equal(hits.length, 1, cls)
-    assert.match(hits[0], /v-if="isLine/, `${cls} 要在 isLine 條件下才輸出`)
+    if (cls === 'l-day') assert.doesNotMatch(hits[0], /isLine/, 'l-day 所有外觀都出')
+    else assert.match(hits[0], /v-if="isLine/, `${cls} 要在 isLine 條件下才輸出`)
   }
   assert.match(pane, /<div class="who" v-if="!isLine">/)
   assert.match(pane, /v-if="!isLine && shownBody\(m\)\.text"/)
   assert.match(pane, /'l-cont': isLine && lrows\[i\] && lrows\[i\]\.cont/)
-  assert.match(pane, /const lrows = computed\(\(\) => \(isLine\.value \? lineRows\(/, '其他外觀不計算 LINE 旗標')
+  assert.match(pane, /const lrows = computed\(\(\) => lineRows\(props\.log, \{ now: dayNow\.value/, '日期標籤所有外觀都算，且跟著過午夜的時鐘')
 })
 
 test('標題列：返回、人數、通話鍵只在 LINE；通話鍵走既有的 startCall，不新增通話邏輯', () => {
