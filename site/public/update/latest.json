@@ -1,15 +1,11 @@
 {
-  "version": "0.3.21",
-  "notes": "- 改善：電腦寬版和獨立的設定視窗，設備詳情都改成跟手機同一頁\n- 改善：看終端的數字鈕在選項少時放寬，長選項折到下一行的字也看得到\n- 改善：視窗名字不合命名規則、但照常能用時，不再跳通知\n- 修正：電腦上的設備詳情，版本號下面不見的「有新版」那一行和「更新」鈕回來了\n- 修正：「內建通道夥伴不會出現在名單上」的提醒按了關掉，重開 ASN 後不再又跳出來\n- 修正：Linux 上剛裝好或剛更新的 AI 工具，馬上開不再失敗\n- 修正：沒有畫面的 Linux 電腦，系統金鑰庫還沒設好時，也能建立設備金鑰\n- 修正：Linux 上手寫的開機自動啟動項，指令後面帶了參數時，設定頁也認得出是不是這份 ASN",
-  "pub_date": "2026-12-12T09:11:41.245Z",
+  "version": "0.3.22",
+  "notes": "- 新增：開新夥伴改成六步，一路看得到做到哪：設備、模型、設定、啟動、回報、完成\n- 新增：帳號頁的「雲端」欄可以按「配對」，貼上雲端代理給的設備碼就加入，不用再抄金鑰\n- 新增：語音輸入邊講邊出現在輸入框，停頓一下不會中斷\n- 新增：手機送出切換帳號後，那台電腦還沒取走時可以取消\n- 新增：沒有畫面的 Linux 電腦可以用指令列出已配對的手機，也能忘記其中一支\n- 改善：電腦視窗拉窄時，分頁列、頁頭和「＋」選單都跟手機同一份\n- 改善：群組發言和命令列寄信不再有每小時次數上限，AI 互相叫醒也不再有輪數上限\n- 改善：對夥伴送「/指令」的結果顯示在那位夥伴的對話裡，不再混進通知\n- 改善：訊息和附件下面的「回覆、複製、儲存」字變小、顏色一致\n- 改善：帳號頁不再列出已經沒有任何設備在用的帳號\n- 改善：ASN 開的 Claude 夥伴預設不再出現在 claude.ai 的遠端清單，換帳號後不會再冒出重複的對話\n- 修正：電腦視窗拉窄停在名單時收到的信，會算進未讀\n- 修正：兩個視窗同名時，撞名提醒只會送到改名的那一個\n- 修正：這一版沒有 Linux 安裝檔時，Linux 設備不再顯示按了會失敗的「更新」\n- 修正：沒有畫面的 Linux 電腦登入時存不下金鑰，不會再留下一台沒人用的設備",
+  "pub_date": "2026-12-12T17:05:23.426Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybnpnUjE0cEVvcEhxMFFpa1pVaVdFcHc4ckFGcmt0Z3ZWaHZwYkllYjhZR0s1dUpkeGNOVWxvaHRTNUlXZGtvOGZrYW1sVVJTSjlNUTJrUDlXQzFwbnc4PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MDY2NzAwCWZpbGU6QVNOXzAuMy4yMV94NjQtc2V0dXAuZXhlCkt4L2tnYjl2dy9YQ3RXSUxLakZ2U1EyaWtrS3RsQ3FNa1V1anRud1pLNEppazBydDVrSzY5ZnNRQ2tYMXc1RnVubS9DSE9QZFdRWU1VeC9lem9uTURRPT0K",
-      "url": "https://asnmessenger.web.app/update/ASN_0.3.21_x64-setup.exe"
-    },
-    "linux-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybitVU1ZObmlnUG42NTJucTJxTHRMaGpVRFQxdytBcFpMaUc0MkI5Y3I2VVY1WVJIMm1hZXpxbzhrYUtrVDBZckNQWXh6M3hnR3R1ODFwMjh6TDYxcVEwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MDY3NDgxCWZpbGU6QVNOXzAuMy4yMV9hbWQ2NC5BcHBJbWFnZQpoYjQ1SE9wZ2dTNElBdGJZOXVvYkJXRWNzeW40R09GTE5PTGZhUVBYcVdkVUd4dTQ5dHBMSWtEWFZ5VllYNGNmb041V3B5NlJNVVRZZFl3b1R0cnBEUT09Cg==",
-      "url": "https://asnmessenger.web.app/update/ASN_0.3.21_amd64.AppImage"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybjNIRUE2OW5BdXArbE1vZVd5WEJBc2llZzFuS1o3Q0psaGpRNldXL0J4dzllc0xoU0ZRdkVEbGJDUHJuakQ5R3lPZmVHNkRJOHo0a3EwdWtCdGZCTmdjPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MDk1MTIyCWZpbGU6QVNOXzAuMy4yMl94NjQtc2V0dXAuZXhlCjVFSmJHa1lNZVJFWVBJOWdsYlVXZ0hQUXlYb1ZsVjRlN0RpMnhDc3AwM0l6MVo4QzRxTkxTWlBkbkpIUVRCazd3clNmQmtiRm1UeDkvZktyTnhrbURRPT0K",
+      "url": "https://asnmessenger.web.app/update/ASN_0.3.22_x64-setup.exe"
     }
   }
 }
