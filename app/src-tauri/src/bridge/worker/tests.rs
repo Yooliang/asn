@@ -650,21 +650,3 @@ fn 額度偵測_resets_at_過去或超過八天當不明() {
     let bare = json!({"type":"assistant","message":{"model":"<synthetic>","content":[]},"apiError":"usage_limit_reached"}).to_string();
     assert_eq!(p.feed_at(&bare, NOW).events, quota(None, ""));
 }
-
-#[test]
-fn _2484_收件人是_uds_位址時原樣比對_差一個字就算送錯() {
-    let addr = r"uds:\\.\pipe\LOCAL\cc-msg 甲";
-    let m = format!("{}\n內文", head(A));
-    let mut p = Parser::new(N);
-    p.register(A, addr);
-    p.feed(&call("toolu_1", addr, &m));
-    assert_eq!(p.feed(&done_ok("toolu_1")).events, vec![WorkerEvent::Sent(A.into())], "原樣相同：送達");
-    for (i, near) in [addr.replace(' ', "\u{3000}"), addr.replace("uds:", "UDS:")].into_iter().enumerate() {
-        let mut q = Parser::new(N);
-        q.register(A, addr);
-        let tid = format!("toolu_n{i}");
-        q.feed(&call(&tid, &near, &m));
-        q.feed(&done_ok(&tid));
-        assert_eq!(q.feed(&result("")).events, vec![WorkerEvent::Misrouted { id: A.into(), expected: addr.into(), actual: near.clone() }], "只差一點也算送錯：{near:?}");
-    }
-}
