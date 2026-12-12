@@ -178,7 +178,7 @@ for (const [name, mk] of SHELLS) {
     try {
       await click(s.m, '邀請雲端代理'); await click(s.m, '取消')
       await click(s.m, '改名'); await click(s.m, '取消')
-      await click(s.m, '輸入短碼核准主機'); await click(s.m, '取消')
+      await click(s.m, '輸入設備碼核准主機'); await click(s.m, '取消')
       for (const c of ['cloud_agent_create', 'cloud_agent_rename', 'cloud_agent_approve', 'cloud_agent_revoke']) assert.equal(s.be.count(c), 0, `${c} 沒被呼叫`)
       assert.ok(s.m.findByText('邀請雲端代理'), '取消後回到清單')
     } finally { s.done() }

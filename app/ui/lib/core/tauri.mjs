@@ -137,7 +137,7 @@ export const photoApi = {
 }
 // 夥伴累積 token（#2708，只在電腦版）：本機夥伴的用量走這兩條命令，不等後台來回
 export const usageApi = {
-  usageGet: partnerId => invoke('usage_get', { partnerId }),         // → { total, here, before, sub, cache_read, age_s, kept_old } 或 null（還沒有這位夥伴的帳）
+  usageGet: partnerId => invoke('usage_get', { partnerId }),         // → { total, here, before, sub, cache_read, age_s, kept_old, custom_config } 或 null（還沒有這位夥伴的帳）
   usageRecalc: partnerId => invoke('usage_recalc', { partnerId }),   // 重讀本機對話記錄整份重算 → 新數字（同上）；失敗丟白話錯誤字串
 }
 // 截圖（Rust 端隱藏 ASN 視窗、擷取所有螢幕、開框選視窗）：capture 回 PNG 的 Blob，使用者取消回 null；Linux 版 supported 為 false（按鈕隱藏）
@@ -213,6 +213,8 @@ export const cloudApi = {
   revoke: node => invoke('cloud_agent_revoke', { node }),
   rename: (node, name) => invoke('cloud_agent_rename', { node, name }),   // → 後台確認後的名字（只改設備名）
   approve: (code, name, nodeId) => invoke('cloud_agent_approve', { code, name, nodeId: nodeId || null }),   // 核准無畫面主機的短碼 → { id, name }（金鑰不經過這裡）
+  peek: code => invoke('cloud_agent_peek', { code }),
+  claim: (code, label, bind) => invoke('cloud_agent_claim', { code, label: label || '', vendor: bind?.vendor || null, account: bind?.account || null }),
 }
 // 存檔寫入改在背景執行緒跑之後（todo-next-191），兩支同時送出時後端不保證照順序寫完：同一個存檔名一支寫完才送下一支，
 // 內容在呼叫當下就轉成文字（之後改了資料不影響這一次）。前一支失敗不擋後一支
