@@ -137,7 +137,7 @@ export const photoApi = {
 }
 // 夥伴累積 token（#2708，只在電腦版）：本機夥伴的用量走這兩條命令，不等後台來回
 export const usageApi = {
-  usageGet: partnerId => invoke('usage_get', { partnerId }),         // → { total, here, before, sub, cache_read, age_s, kept_old } 或 null（還沒有這位夥伴的帳）
+  usageGet: partnerId => invoke('usage_get', { partnerId }),         // → { total, here, before, sub, cache_read, age_s, kept_old, custom_config } 或 null（還沒有這位夥伴的帳）
   usageRecalc: partnerId => invoke('usage_recalc', { partnerId }),   // 重讀本機對話記錄整份重算 → 新數字（同上）；失敗丟白話錯誤字串
 }
 // 截圖（Rust 端隱藏 ASN 視窗、擷取所有螢幕、開框選視窗）：capture 回 PNG 的 Blob，使用者取消回 null；Linux 版 supported 為 false（按鈕隱藏）
