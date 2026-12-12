@@ -9,7 +9,7 @@ import { withDeviceBuddies } from '../../ui/lib/device/device-buddies.mjs'
 import { narrowPanelProps } from '../../ui/lib/roster/narrow-settings.mjs'
 import { acctPage } from '../../ui/lib/mobile/mobile-fourth.mjs'
 import { DEVICE_DETAIL_TEXT, DEVICE_TEXT } from '../../ui/lib/device/device-order.mjs'
-import { wideDeviceOnScreen } from '../../ui/lib/settings/wide-device.mjs'
+import { wideDeviceKept, wideDeviceOnScreen } from '../../ui/lib/settings/wide-device.mjs'
 import { platformIcon } from '../../ui/lib/device/device-identity.mjs'
 import { fid } from '../fake-relay.mjs'
 
@@ -139,13 +139,22 @@ test('#3494 寬版什麼時候算在看設備詳情：只有寬版、在聊天�
   }
 })
 
+test('#3494 寬版選的那台還算不算數：設定分頁還開著、類別是設備、那台還在名單裡，三個缺一就不算', () => {
+  const keep = { tabs: ['a', 'panel:setting'], tabId: 'panel:setting', cat: 'devices', dev: 'Q', devices: [{ key: 'H' }, { key: 'Q' }] }
+  assert.equal(wideDeviceKept(keep), true)
+  for (const gone of [{ tabs: ['a'] }, { cat: 'look' }, { devices: [{ key: 'H' }] }, { devices: [] }]) {
+    assert.equal(wideDeviceKept({ ...keep, ...gone }), false, JSON.stringify(gone))
+  }
+})
+
 test('#3494 寬版接線：名單頁把詳情接到共用的更新與夥伴出口，樣式只在看詳情時載入', () => {
   const html = read('pages/list/list.html'), js = read('pages/list/list.js')
   assert.match(html, /<settings-panel :title="panelTitle\(k, ui\.panel\[k\]\)"[^>]*device-stack :dev="wideDev" @dev="wideDev = \$event" :device-update="wideDevice\.devUpdate" :avatar-of="avOf" @device-update="wideDevice\.pressDevUpdate" @buddy="wideDevice\.openBuddy"/)
   assert.equal((html.match(/<settings-panel /g) || []).length, 2)
   assert.match(js, /const wideDevice = useDevicePane\(\{ panel: computed\(\(\) => \(\{ catKey: 'devices', dev: wideDev\.value \}\)\), viewing: wideDeviceShown, deviceTree, openChat \}\)/)
   assert.match(js, /deviceCss: \(\) => wideDeviceShown\.value/)
-  assert.match(js, /watch\(\(\) => ui\.panel\.setting, v => \{ if \(!v\) wideDev\.value = '' \}\)/, '關掉設定分頁要清掉選的那台，不然下次開啟還當作在看詳情')
+  assert.match(js, /const \{ dev: wideDev, shown: wideDeviceShown \} = useWideDevice\(\{ ui, paneOnly, view, deviceTree, tabId: panelTabId\('setting'\), catOf: \(\) => normalizeCatKey\(ui\.panel\.setting\) \}\)/)
+  assert.match(read('pages/list/use-wide-device.mjs'), /watch\(\(\) => dev\.value !== '' && !kept\.value, stale => \{ if \(stale\) dev\.value = '' \}, \{ flush: 'sync' \}\)/, '分頁關了、類別換了、那台不在名單了，選的那台都要清掉')
   assert.match(read('pages/list/use-narrow-chat.mjs'), /watch\(\(\) => \[on\.value \|\| extraPhoneCss\(\), deviceCss\(\)\], \(\[whole, device\]\) => setNarrowPhoneCss\(whole, undefined, device\)/)
   assert.match(html, /<link id="narrow-phone-css" rel="stylesheet" href="..\/..\/themes\/base\/mobile\.css" media="not all">\n<link id="narrow-phone-page-css" rel="stylesheet" href="..\/..\/themes\/base\/mobile-page\.css" media="not all">/)
   assert.match(read('lib/settings/settings-panel.mjs'), /<asn-device-detail v-else :layout="detailLayout" :head="deviceHead"/)
