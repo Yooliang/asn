@@ -175,4 +175,5 @@ test('#3521 實跑：從帳號卡的「雲端」格配對＝核准時綁定那�
   await startHost(db, 'dev2', 'usr2')
   assert.deepEqual(await approveBind(db, 'claude', 'me@example.test', 'usr2'), { error: 'bad_request' })
   await assert.rejects(db.exec(`update relay.device_codes set bind_vendor = 'claude', bind_account = null`))
+  await assert.rejects(db.exec(`update relay.device_codes set bind_vendor = null, bind_account = 'me@example.test'`))
 })

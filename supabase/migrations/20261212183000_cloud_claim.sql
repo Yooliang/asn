@@ -10,7 +10,7 @@ alter table relay.device_codes add column if not exists bind_account text;
 alter table relay.device_codes drop constraint if exists device_codes_bind_check;
 alter table relay.device_codes add constraint device_codes_bind_check
   check ((bind_vendor is null and bind_account is null)
-      or (bind_vendor in ('claude', 'codex', 'grok') and char_length(bind_account) between 3 and 120
+      or (bind_vendor is not null and bind_account is not null and bind_vendor in ('claude', 'codex', 'grok') and char_length(bind_account) between 3 and 120
           and bind_account = lower(bind_account) and bind_account ~ '^[^[:space:][:cntrl:]@]+@[^[:space:][:cntrl:]@]+$'));
 alter table relay.device_codes drop constraint if exists device_codes_client_name_check;
 alter table relay.device_codes add constraint device_codes_client_name_check
