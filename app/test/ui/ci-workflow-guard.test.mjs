@@ -197,15 +197,15 @@ const splitJobProblems = src => {
     if (/^\s*continue-on-error:/m.test(text)) problems.push(`${name} job 不准有 continue-on-error（測試失敗要讓 job 變紅）`)
   }
   // rust-test 的單元測試三步（npm test、test:rust、keyring）不准被條件略過或吞掉失敗：if:、continue-on-error、|| true（含 || 換行接 true）、set +e／set +eu
-  for (const re of [/^\s+run: (?:[^\n]*[;&|]\s*)?npm test\b/m, /^\s+run: (?:[^\n]*[;&|]\s*)?npm run test:rust\b/m, /keystore::linux -- --ignored/]) {
+  const PACK_RUN = /^\s+if: \$\{\{ github\.event_name != 'pull_request' \|\| startsWith\(github\.head_ref, 'pack\/'\) \}\}\s*$/
+  for (const [re, okIf] of [[/^\s+run: (?:[^\n]*[;&|]\s*)?npm test\b/m, PR_SKIP], [/^\s+run: (?:[^\n]*[;&|]\s*)?npm run test:rust\b/m, PACK_RUN], [/keystore::linux -- --ignored/, PACK_RUN]]) {
     const i = rust.search(re)
     if (i < 0) continue   // 少了這一步，下面「少了…」那條會報
     const start = rust.lastIndexOf('\n      - ', i)
     const next = rust.indexOf('\n      - ', i)
     const step = rust.slice(start < 0 ? 0 : start, next < 0 ? rust.length : next)
     const label = step.trim().split('\n')[0]
-    // #2834 分層：只准一種條件——PR 層不跑（主線層 push main 照跑）；其他任何 if: 都會讓測試被略過
-    if ((step.match(/^\s+if:.*$/gm) ?? []).some(l => !PR_SKIP.test(l))) problems.push(`rust-test 的單元測試步驟不准有 if:（會被略過）：${label}`)
+    if ((step.match(/^\s+if:.*$/gm) ?? []).some(l => !okIf.test(l))) problems.push(`rust-test 的單元測試步驟不准有 if:（會被略過）：${label}`)
     if (/^\s+continue-on-error:/m.test(step)) problems.push(`rust-test 的單元測試步驟不准 continue-on-error：${label}`)
     if (/\|\|\s*(?:true|:)\b|\|\|\s*\n\s*true\b|\bset\s+\+[a-z]*e/.test(step)) problems.push(`rust-test 的單元測試步驟不准 || true／set +e（會吞掉失敗）：${label}`)
   }
