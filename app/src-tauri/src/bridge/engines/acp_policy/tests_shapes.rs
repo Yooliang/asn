@@ -182,7 +182,7 @@ fn 路徑比對_先收掉上一層再解捷徑的算法也要過() {
 
 #[test]
 fn 路徑比對_視窗系統的前綴與大小寫() {
-    let n = |s: &str, fold: bool| norm_real_as(Path::new(s), fold);
+    let n = |s: &str, fold: bool| norm_as(Path::new(s), fold, true);
     assert_eq!(n("\\\\?\\C:\\work\\x", true), "c:/work/x");
     assert!(within(&n("\\\\?\\C:\\work\\x", true), &n("C:\\work", true)));
     assert!(within(&n("C:\\WORK\\x", true), &n("c:\\work", true)));
@@ -312,7 +312,78 @@ fn 路徑比對_捷徑次數剛好四十放行_四十一拒絕() {
     assert_eq!(check(&w40).0, Verdict::Allow);
     let (v41, why) = check(&w41);
     assert_eq!(v41, Verdict::Deny);
-    assert!(why.contains("捷徑解不開") && !why.contains("白名單資料夾之外"), "{why}");
+    assert!(why.contains("解不開") && !why.contains("白名單資料夾之外"), "{why}");
     assert!(!sensitive_write(&[s(&w40.join("l1"))], &h, &w40, None));
     assert!(sensitive_write(&[s(&w41.join("l1"))], &h, &w41, None));
+}
+
+fn url(p: &Path) -> String {
+    format!("file:///{}", s(p).replace('\\', "/").trim_start_matches('/'))
+}
+
+fn roots_with_home(h: &Path) -> Arc<SensitiveRoots> {
+    Arc::new(SensitiveRoots::build(&[h.to_path_buf()], &[]))
+}
+
+#[test]
+fn 路徑比對_原樣與展開後都要過() {
+    let d = tempfile::tempdir().unwrap();
+    let h = d.path().join("home");
+    let w = h.join("work");
+    std::fs::create_dir_all(&w).unwrap();
+    let (mut p, _) = normalize_permissions(Some(&json!({"write": "allow", "allow_dirs": [s(&w)]})), &w);
+    p.sensitive = Some(roots_with_home(&h));
+    let verdict = |path: &str| decide(&p, &Req { category: "write".into(), paths: vec![path.into()], ..Default::default() }, &w).0;
+    for outside in ["~/notes.txt", "$HOME/notes.txt", "${HOME}/notes.txt", "%USERPROFILE%/notes.txt", "~"] {
+        assert_eq!(verdict(outside), Verdict::Deny, "{outside}");
+    }
+    for ordinary in ["routes/$id.tsx", "50%off.txt", "a%b%c.txt", "~foo/x", "sub/$HOMEWORK/x.txt"] {
+        assert_eq!(verdict(ordinary), Verdict::Allow, "{ordinary}");
+    }
+    assert_eq!(verdict(&url(&w.join("a.txt"))), Verdict::Allow);
+    assert_eq!(verdict(&url(&h.join("elsewhere").join("a.txt"))), Verdict::Deny);
+    assert_eq!(verdict("file://other-host/share/a.txt"), Verdict::Deny);
+}
+
+#[test]
+fn 路徑比對_展開後落在敏感位置也算() {
+    let d = tempfile::tempdir().unwrap();
+    let h = d.path().join("home");
+    let w = h.join("work");
+    std::fs::create_dir_all(&w).unwrap();
+    let roots = roots_with_home(&h);
+    let hit = |path: &str| sensitive_write(&[path.to_string()], &h, &w, Some(&roots));
+    for sensitive in ["~/.ssh/x", "$HOME/.claude/x", "${HOME}/.ssh/x", "%USERPROFILE%/.gemini/x"] {
+        assert!(hit(sensitive), "{sensitive}");
+    }
+    assert!(hit(&url(&h.join(".ssh").join("x"))));
+    for ordinary in ["~/notes.txt", "routes/$id.tsx", "50%off.txt", "$HOMEWORK/.ssh/x"] {
+        assert!(!hit(ordinary), "{ordinary}");
+    }
+}
+
+#[test]
+fn 路徑比對_大小寫與視窗系統的寫法() {
+    let n = |s: &str, fold: bool, win: bool| norm_as(Path::new(s), fold, win);
+    assert_eq!(n("/Users/u/.SSH/id", true, false), "/users/u/.ssh/id");
+    assert_eq!(n("/Users/u/.SSH/id", false, false), "/Users/u/.SSH/id");
+    assert_eq!(n("C:\\Users\\u\\.ssh.\\id", true, true), "c:/users/u/.ssh/id");
+    assert_eq!(n("C:\\Users\\u\\.ssh \\id", true, true), "c:/users/u/.ssh/id");
+    assert_eq!(n("\\\\.\\C:\\Users\\u\\.ssh\\id", true, true), "c:/users/u/.ssh/id");
+    assert_eq!(n("\\\\?\\C:\\Users\\u\\.ssh\\id", true, true), "c:/users/u/.ssh/id");
+    assert_eq!(n("C:\\Users\\u\\..\\x\\.\\y", true, true), "c:/users/u/../x/./y");
+    assert_eq!(n("/home/u/.ssh./id", false, false), "/home/u/.ssh./id", "非視窗系統名字尾巴的點是名字的一部分");
+}
+
+#[test]
+fn 路徑比對_視窗系統上只有點與空白的名字解不出位置() {
+    for odd in ["C:\\w\\.. \\x", "a/.../b", "a/ /b", "a\\...\\b", "/w/.  /x", "x/. ."] {
+        assert!(odd_win_segment(odd), "{odd}");
+        assert!(real_forms_as(Path::new("/w"), odd, true).is_none(), "{odd}");
+        assert!(real_forms_as(Path::new("/w"), odd, false).is_some(), "{odd}：非視窗系統維持普通檔名");
+    }
+    for fine in ["a/./b", "a/../b", "a//b", "a/.hidden/b", "a/b./c", "a/b /c", "C:\\w\\x", "/w/", "...x/y", "a/.x./b"] {
+        assert!(!odd_win_segment(fine), "{fine}");
+        assert!(real_forms_as(Path::new("/w"), fine, true).is_some(), "{fine}");
+    }
 }

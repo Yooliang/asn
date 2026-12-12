@@ -304,3 +304,24 @@ pub(super) fn expand(raw: &str, homes: &[PathBuf], env: &[(String, String)]) -> 
     }
     (outs, bad)
 }
+
+pub fn write_forms(raw: &str, homes: &[PathBuf], env: &[(String, String)]) -> Vec<String> {
+    let base = strip_file_url(raw);
+    let mut out = vec![base.clone()];
+    for c in expand(&base, homes, env).0 {
+        if !out.contains(&c) {
+            out.push(c);
+        }
+    }
+    out
+}
+
+impl SensitiveRoots {
+    pub fn home_paths(&self) -> &[PathBuf] {
+        &self.home_paths
+    }
+
+    pub fn env_pairs(&self) -> &[(String, String)] {
+        &self.env
+    }
+}

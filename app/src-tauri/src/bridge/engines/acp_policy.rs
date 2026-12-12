@@ -3,7 +3,7 @@
 //!   read 讀檔搜尋思考、write 寫刪搬、execute 執行指令、network 上網（預設都是 allow）；other 分不出類別（預設 deny）。
 //!   寫入以白名單資料夾（預設只有工作者自己的工作資料夾）為界；讀取不限資料夾，只擋敏感位置（登入資料、金鑰、各工具的設定，見 acp_sensitive.rs）。
 //!   執行指令沒有路徑可查，敏感位置清單不是邊界：邊界只靠 agents.json 的明寫設定（要完全封閉就把 execute 與 network 都設 deny）。
-use super::acp_sensitive::{extract_read_paths, extract_write_paths, param_keys, path_like_key, read_verdict, ReadCtx, ReadTool, ReadVerdict, SensitiveRoots, SENSITIVE_HOME_DIRS};
+use super::acp_sensitive::{extract_read_paths, extract_write_paths, param_keys, path_like_key, write_forms, read_verdict, ReadCtx, ReadTool, ReadVerdict, SensitiveRoots, SENSITIVE_HOME_DIRS};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::path::{Component, Path, PathBuf};
@@ -197,13 +197,24 @@ pub fn normalize_permissions(raw: Option<&Value>, cwd: &Path) -> (Permissions, V
     (Permissions { rules, allow_dirs: dirs, write_dirs, sensitive: None }, warnings)
 }
 
-fn norm_as(p: &Path, fold_case: bool) -> String {
+fn win_clean(s: &str) -> String {
+    let unc = ["//?/", "//./"].iter().find_map(|p| s.get(..p.len() + 4).filter(|h| h[..p.len()].eq_ignore_ascii_case(p) && h[p.len()..].eq_ignore_ascii_case("unc/")).map(|_| p.len() + 4));
+    let (lead, rest) = match unc {
+        Some(n) => ("//", &s[n..]),
+        None => ("", s.strip_prefix("//?/").or_else(|| s.strip_prefix("//./")).unwrap_or(s)),
+    };
+    let parts: Vec<&str> = rest.split('/').map(|seg| if seg == "." || seg == ".." { seg } else { seg.trim_end_matches(['.', ' ']) }).collect();
+    format!("{lead}{}", parts.join("/"))
+}
+
+fn norm_as(p: &Path, fold_case: bool, win: bool) -> String {
     let s = p.to_string_lossy().replace('\\', "/");
+    let s = if win { win_clean(&s) } else { s };
     if fold_case { s.to_lowercase() } else { s }
 }
 
 fn norm(p: &Path) -> String {
-    norm_as(p, cfg!(windows))
+    norm_as(p, cfg!(any(windows, target_os = "macos")), cfg!(windows))
 }
 
 fn within(abs: &str, dir: &str) -> bool {
@@ -251,29 +262,41 @@ fn real_walk(base: &Path, p: &str) -> Option<PathBuf> {
     walk_from(&joined, &mut hops)
 }
 
-fn norm_real_as(p: &Path, fold_case: bool) -> String {
-    let s = norm_as(p, fold_case);
-    match s.get(..8) {
-        Some(head) if head.eq_ignore_ascii_case("//?/unc/") => format!("//{}", &s[8..]),
-        _ => s.trim_start_matches("//?/").to_string(),
-    }
-}
-
-fn norm_real(p: &Path) -> String {
-    norm_real_as(p, cfg!(windows))
+fn odd_win_segment(p: &str) -> bool {
+    p.split(['/', '\\']).any(|seg| !seg.is_empty() && seg != "." && seg != ".." && seg.trim_end_matches(['.', ' ']).is_empty())
 }
 
 fn real_forms(base: &Path, p: &str) -> Option<Vec<PathBuf>> {
+    real_forms_as(base, p, cfg!(windows))
+}
+
+fn real_forms_as(base: &Path, p: &str, win: bool) -> Option<Vec<PathBuf>> {
+    if win && odd_win_segment(p) {
+        return None;
+    }
     let mut hops = MAX_LINK_HOPS;
     Some(vec![real_walk(base, p)?, walk_from(&resolve(base, p), &mut hops)?])
 }
 
-pub fn inside_dirs(p: &str, dirs: &[PathBuf], base: &Path) -> bool {
+fn forms_of(raw: &str, roots: Option<&SensitiveRoots>, extra_homes: &[PathBuf]) -> Vec<String> {
+    let mut homes: Vec<PathBuf> = roots.map(|r| r.home_paths().to_vec()).unwrap_or_default();
+    homes.extend(extra_homes.iter().cloned());
+    if homes.is_empty() {
+        homes.extend(["HOME", "USERPROFILE"].iter().filter_map(|k| std::env::var_os(k)).map(PathBuf::from));
+    }
+    write_forms(raw, &homes, roots.map(|r| r.env_pairs()).unwrap_or(&[]))
+}
+
+pub fn inside_dirs(p: &str, dirs: &[PathBuf], base: &Path, roots: Option<&SensitiveRoots>) -> bool {
+    forms_of(p, roots, &[]).iter().all(|f| inside_dirs_one(f, dirs, base))
+}
+
+fn inside_dirs_one(p: &str, dirs: &[PathBuf], base: &Path) -> bool {
     let abs = norm(&resolve(base, p));
     let Some(forms) = real_forms(base, p) else { return false };
     dirs.iter().any(|d| {
         let dir = d.to_string_lossy();
-        within(&abs, &norm(d)) && real_walk(base, &dir).is_some_and(|rd| forms.iter().all(|f| within(&norm_real(f), &norm_real(&rd))))
+        within(&abs, &norm(d)) && real_walk(base, &dir).is_some_and(|rd| forms.iter().all(|f| within(&norm(f), &norm(&rd))))
     })
 }
 
@@ -339,16 +362,16 @@ pub fn decide(policy: &Permissions, req: &Req, base: &Path) -> (Verdict, String)
     }
     if req.category == "write" {
         if let Some(out) = req.paths.iter().find(|p| real_forms(base, p).is_none()) {
-            return (Verdict::Deny, format!("路徑經過的捷徑解不開，沒有放行：{}", redact(out)));
+            return (Verdict::Deny, format!("路徑的位置解不開（經過的捷徑或特殊寫法），沒有放行：{}", redact(out)));
         }
-        if let Some(out) = req.paths.iter().find(|p| !inside_dirs(p, &policy.allow_dirs, base)) {
+        if let Some(out) = req.paths.iter().find(|p| !inside_dirs(p, &policy.allow_dirs, base, policy.sensitive.as_deref())) {
             return (Verdict::Deny, format!("路徑在白名單資料夾之外：{}", redact(out)));
         }
         if let Some(wd) = &policy.write_dirs {
             if req.paths.is_empty() {
                 return (Verdict::Deny, "有設可寫入的資料夾，但這次寫入沒有帶路徑，拒絕".into());
             }
-            if let Some(out) = req.paths.iter().find(|p| !inside_dirs(p, wd, base)) {
+            if let Some(out) = req.paths.iter().find(|p| !inside_dirs(p, wd, base, policy.sensitive.as_deref())) {
                 return (Verdict::Deny, format!("路徑不在可寫入的資料夾裡：{}", redact(out)));
             }
         }
@@ -411,24 +434,26 @@ pub fn inside_agy_conv_dir(paths: &[String], brain: &Path, base: &Path) -> bool 
 /// 清單（SENSITIVE_HOME_DIRS）與讀取共用，只定義在 acp_sensitive.rs；roots 帶著環境變數指定的位置（解析與讀取同一份）
 pub fn sensitive_write(paths: &[String], user_home: &Path, base: &Path, roots: Option<&SensitiveRoots>) -> bool {
     let real_home = std::fs::canonicalize(user_home).unwrap_or_else(|_| user_home.to_path_buf());
-    paths.iter().any(|p| {
-        // 實際位置與字面位置都比：路徑或使用者資料夾本身都可能經過捷徑
-        let mut cands = vec![resolve(base, p)];
-        cands.extend(real_path(base, p));
-        let Some(walked) = real_forms(base, p) else { return true };
-        cands.extend(walked);
-        cands.iter().any(|c| {
-            if roots.is_some_and(|s| s.env_write_hit(c)) {
-                return true;
-            }
-            let r = norm(c);
-            let r = r.trim_start_matches("//?/");
-            SENSITIVE_HOME_DIRS.iter().any(|d| {
-                [real_home.as_path(), user_home].iter().any(|h| {
-                    let h = norm(&h.join(d));
-                    let h = h.trim_start_matches("//?/").trim_end_matches('/').to_string();
-                    r == h || r.starts_with(&format!("{h}/"))
-                })
+    let homes = [user_home.to_path_buf(), real_home.clone()];
+    paths.iter().any(|raw| forms_of(raw, roots, &homes).iter().any(|p| sensitive_one(p, user_home, &real_home, base, roots)))
+}
+
+fn sensitive_one(p: &str, user_home: &Path, real_home: &Path, base: &Path, roots: Option<&SensitiveRoots>) -> bool {
+    let mut cands = vec![resolve(base, p)];
+    cands.extend(real_path(base, p));
+    let Some(walked) = real_forms(base, p) else { return true };
+    cands.extend(walked);
+    cands.iter().any(|c| {
+        if roots.is_some_and(|s| s.env_write_hit(c)) {
+            return true;
+        }
+        let r = norm(c);
+        let r = r.trim_start_matches("//?/");
+        SENSITIVE_HOME_DIRS.iter().any(|d| {
+            [real_home, user_home].iter().any(|h| {
+                let h = norm(&h.join(d));
+                let h = h.trim_start_matches("//?/").trim_end_matches('/').to_string();
+                r == h || r.starts_with(&format!("{h}/"))
             })
         })
     })
