@@ -351,7 +351,7 @@ fn close_now(rig: &Rig, row: &str, code: i32, refuse: bool) -> Result<(), String
 
 #[test]
 fn _3681_ASN自己關夥伴_關到一半監看讀到強制結束的結束標記_不算當掉也不接回() {
-    for code in [137, 143] {
+    for code in [137, 139] {
         fix_nonce();
         let (rig, _) = mux_rig();
         let row = open_partner(&rig);
@@ -411,4 +411,65 @@ fn _3681_直接關夥伴窗格也先記自己關的_換班與遠端關閉都走�
     let row = open_partner(&rig);
     rig.svc.stop_partner(&row).unwrap();
     assert!(rig.svc.inner.lock().unwrap().closing.contains_key(&row));
+}
+
+#[test]
+fn _3681_直接關夥伴窗格失敗_自己記的記號要清掉_之後真的被強制結束照常算當掉() {
+    fix_nonce();
+    let (rig, _) = mux_rig();
+    let row = open_partner(&rig);
+    *rig.runner.inner.fail_substr.borrow_mut() = Some("kill-pane".into());
+    assert!(rig.svc.stop_partner(&row).is_err());
+    *rig.runner.inner.fail_substr.borrow_mut() = None;
+    assert!(!rig.svc.inner.lock().unwrap().closing.contains_key(&row));
+    *rig.runner.inner.screen.borrow_mut() = dead_screen(137);
+    snap(&rig.svc);
+    assert_eq!(rig.svc.take_crashed(), vec![(Member::from("小乙"), 137)]);
+}
+
+#[test]
+fn _3681_直接關夥伴窗格失敗_進來前就有的記號要保留_之後的強制結束不接回() {
+    fix_nonce();
+    let (rig, _) = mux_rig();
+    let row = open_partner(&rig);
+    rig.svc.set_closing(&row, true);
+    *rig.runner.inner.fail_substr.borrow_mut() = Some("kill-pane".into());
+    assert!(rig.svc.stop_partner(&row).is_err());
+    *rig.runner.inner.fail_substr.borrow_mut() = None;
+    assert!(rig.svc.inner.lock().unwrap().closing.contains_key(&row));
+    *rig.runner.inner.screen.borrow_mut() = dead_screen(137);
+    snap(&rig.svc);
+    assert!(rig.svc.take_crashed().is_empty());
+    assert_eq!(rig.svc.take_exited(), names(&["小乙"]));
+}
+
+#[test]
+fn _3681_自己關的記號超過一百二十秒就過期_強制結束照舊算當掉() {
+    fix_nonce();
+    let (rig, _) = mux_rig();
+    let row = open_partner(&rig);
+    let old = std::time::Instant::now().checked_sub(CLOSING_HOLD + std::time::Duration::from_secs(1)).unwrap();
+    rig.svc.inner.lock().unwrap().closing.insert(row.clone(), old);
+    *rig.runner.inner.screen.borrow_mut() = dead_screen(137);
+    snap(&rig.svc);
+    assert_eq!(rig.svc.take_crashed(), vec![(Member::from("小乙"), 137)]);
+}
+
+#[test]
+fn _3681_自己關的記號記新的時候順手清掉過期的_表不會一直長() {
+    fix_nonce();
+    let (rig, _) = mux_rig();
+    let row = open_partner(&rig);
+    let old = std::time::Instant::now().checked_sub(CLOSING_HOLD + std::time::Duration::from_secs(1)).unwrap();
+    {
+        let mut g = rig.svc.inner.lock().unwrap();
+        for stale in ["舊一", "舊二", "舊三"] {
+            g.closing.insert(stale.to_string(), old);
+        }
+    }
+    rig.svc.set_closing(&row, true);
+    let g = rig.svc.inner.lock().unwrap();
+    let mut keys: Vec<&String> = g.closing.keys().collect();
+    keys.sort();
+    assert_eq!(keys, vec![&row]);
 }

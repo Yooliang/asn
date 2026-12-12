@@ -102,6 +102,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
     pub fn set_closing(&self, id: &str, on: bool) {
         let mut g = self.inner.lock().unwrap();
         if on {
+            g.closing.retain(|_, at| at.elapsed() < super::CLOSING_HOLD);
             g.closing.insert(id.to_string(), Instant::now());
         } else {
             g.closing.remove(id);
@@ -150,9 +151,13 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         if snap.window.mux {
             // 共用 mux 裡的窗格：只關這個窗格，絕不 kill_tree（snap.window.gui_pid 是 mux 的編號）。
             // mux 的連線檔都不在了＝mux 已經沒了、窗格跟著沒了，視為完成（同第 1 階段「視窗早已不在」）
+            let had_mark = self.inner.lock().unwrap().is_closing(id);
             self.set_closing(id, true);
             if let Err(e) = w.kill_pane(&snap.window.sock, snap.pane_id) {
                 if self.fs.exists(&snap.window.sock) {
+                    if !had_mark {
+                        self.set_closing(id, false);
+                    }
                     return Err(e);
                 }
             }
