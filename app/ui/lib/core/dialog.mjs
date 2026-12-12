@@ -8,7 +8,7 @@ export const closeUnlessBusy = st => { if (!st.busy) st.open = false }
 
 export const AsnDialog = {
   inheritAttrs: false,
-  props: { title: { type: String, required: true }, initialFocus: { type: String, default: '' }, layout: { type: String, default: 'split' } },
+  props: { title: { type: String, required: true }, initialFocus: { type: String, default: '' }, layout: { type: String, default: 'split' }, backdropClose: { type: Boolean, default: true } },
   emits: ['close'],
   setup(props, { emit }) {
     const { onMounted, onBeforeUnmount, ref } = globalThis.Vue
@@ -21,10 +21,10 @@ export const AsnDialog = {
     onBeforeUnmount(() => document.removeEventListener('keydown', onKey, true))
     return { box }
   },
-  template: `<div v-if="layout === 'stack'" class="m-ops" @click.self="$emit('close')">
+  template: `<div v-if="layout === 'stack'" class="m-ops" @click.self="backdropClose && $emit('close')">
     <section class="m-ops-panel" ref="box" data-toast-anchor="sheet" role="dialog" aria-modal="true" :aria-label="title" :tabindex="initialFocus ? -1 : null" v-bind="$attrs"><slot></slot></section>
   </div>
-  <teleport v-else to="body"><div class="dlg-back" @mousedown.self="$emit('close')">
+  <teleport v-else to="body"><div class="dlg-back" @mousedown.self="backdropClose && $emit('close')">
     <div class="dlg" ref="box" role="dialog" aria-modal="true" :aria-label="title" tabindex="-1" v-bind="$attrs">
       <header class="dlg-head"><h3>{{ title }}</h3><button class="dlg-x" type="button" aria-label="關閉" title="關閉" @click="$emit('close')">✕</button></header>
       <div class="dlg-body"><slot></slot></div>

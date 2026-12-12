@@ -213,7 +213,6 @@ html.toast-page,html.toast-page body{background:transparent}
 .av-menu button.off,.ab-menu button.off{cursor:default}
 .av-menu button.off:hover,.ab-menu button.off:hover{background:none;border-color:transparent}
 .av-menu button.off .mi-t,.ab-menu button.off .mi-t{opacity:.55}
-.menu-why{display:block;margin-top:1px;max-width:260px;font-size:11px;line-height:1.35;font-weight:400;color:var(--muted);white-space:normal}
 .av-note{font-size:11px;color:var(--muted)}
 
 /* ---------- 自訂外框：拖邊緣調整大小的把手（原生外框時整組藏起來） ---------- */

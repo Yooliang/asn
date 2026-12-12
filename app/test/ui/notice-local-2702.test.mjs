@@ -472,9 +472,9 @@ test('_2702_操作進行中仍在狀態列_只有失敗搬走', async () => {
   assert.equal(currentResult().text, '', '成功不走失敗提示')
 })
 test('_2702_守門_兩個操作入口都帶結果提示的位置_手機不帶；對話開著時失敗改留在底部那一條（只有名單頁不帶 failInBar）', () => {
-  assert.match(read('ui/pages/list/buddy-menu.mjs'), /createOpRunner\(\{ api: opsApi, state: opRun, failAt: 'list'/)
+  assert.match(read('ui/pages/list/buddy-menu.mjs'), /createOpRunner\(\{ api: opsApi, state: opRun, failAt: 'list', onRecord:/)
   assert.doesNotMatch(read('ui/pages/list/buddy-menu.mjs'), /failInBar/, '名單頁沒有那一條，失敗仍走結果提示')
-  assert.match(read('ui/lib/chat/actionbar.mjs'), /createOpRunner\(\{ api: props\.api, state: opRun, failAt: 'chat', failInBar: \(\) => props\.opLine === true && props\.active !== false \}\)/)
+  assert.match(read('ui/lib/chat/actionbar.mjs'), /createOpRunner\(\{ api: props\.api, state: opRun, failAt: 'chat', onRecord: e => emit\('op-record', e\), failInBar: \(\) => props\.opLine === true && props\.active !== false \}\)/)
   assert.doesNotMatch(read('ui/pages/m/use-ops-requests.mjs'), /failAt/)
   assert.match(read('ui/pages/m/use-ops-requests.mjs'), /failInBar: f => opFailInChatBar\(f\?\.id, \{ tab: nav\.tab, lastChat: lastChat\.value \}\)/, '手機：不只比夥伴代號，還要人正在「對話」分頁（行為見 op-fail-in-bar.test.mjs）')
   assert.doesNotMatch(read('ui/pages/m/use-ops-requests.mjs'), /failInBar: f => Boolean\(f\?\.id\) && f\.id === chatFriend/, '舊寫法（只比夥伴代號）不在了：人在夥伴分頁長按名單列操作會無聲失敗')

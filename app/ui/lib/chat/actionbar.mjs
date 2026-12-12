@@ -315,7 +315,7 @@ export const OpsMenuButton = {
   <teleport to="body">
     <ul class="ab-menu ab-ops" v-if="open" ref="pop" role="menu" :style="{ left: pos.x + 'px', top: pos.y + 'px', visibility: pos.ready ? 'visible' : 'hidden' }">
       <li class="menu-note menu-shared" v-for="n in view.notes" :key="n" role="note">{{ n }}</li>
-      <template v-for="it in view.rows" :key="it.key"><li class="ab-sep" v-if="it.sep" role="separator"></li><li><button type="button" role="menuitem" :class="{ off: it.ok === false }" :aria-disabled="it.ok === false ? 'true' : 'false'" :aria-describedby="it.ok === false ? 'ops-why-' + it.key : null" :title="it.ok === false ? it.reason : ''" @click="pick(it)"><span class="mi-t">{{ it.label }}</span><small class="menu-why" v-if="it.ok === false && it.why" :id="'ops-why-' + it.key">{{ it.why }}</small></button></li></template>
+      <template v-for="it in view.rows" :key="it.key"><li class="ab-sep" v-if="it.sep" role="separator"></li><li><button type="button" role="menuitem" :class="{ off: it.ok === false }" :aria-disabled="it.ok === false ? 'true' : 'false'" :aria-describedby="it.ok === false ? 'ops-why-' + it.key : null" :title="it.ok === false ? it.reason : ''" @click="pick(it)"><span class="mi-t">{{ it.label }}</span><small class="asn-why" v-if="it.ok === false && it.why" :id="'ops-why-' + it.key">{{ it.why }}</small></button></li></template>
     </ul>
   </teleport>
 </div>`,
@@ -343,7 +343,7 @@ export const MoreMenuButton = {
   <teleport to="body">
     <ul class="ab-menu ab-ops more-menu" v-if="open" ref="pop" role="menu" :style="{ left: pos.x + 'px', top: pos.y + 'px', visibility: pos.ready ? 'visible' : 'hidden' }">
       <li class="menu-note menu-shared" v-for="n in view.notes" :key="n" role="note">{{ n }}</li>
-      <template v-for="it in view.rows" :key="it.key"><li class="ab-sep" v-if="it.sep" role="separator"></li><li><button type="button" role="menuitem" :class="{ off: it.ok === false }" :aria-disabled="it.ok === false ? 'true' : 'false'" :aria-describedby="it.ok === false ? 'more-why-' + it.key : null" :title="it.ok === false ? it.reason : ''" @click="pick(it)"><line-icon class="mi-ic" :class="{ danger: iconDanger(it) }" :name="iconOf(it)" :size="18"></line-icon><span class="mi-t">{{ it.label }}</span><small class="menu-why" v-if="it.ok === false && it.why" :id="'more-why-' + it.key">{{ it.why }}</small></button></li></template>
+      <template v-for="it in view.rows" :key="it.key"><li class="ab-sep" v-if="it.sep" role="separator"></li><li><button type="button" role="menuitem" :class="{ off: it.ok === false }" :aria-disabled="it.ok === false ? 'true' : 'false'" :aria-describedby="it.ok === false ? 'more-why-' + it.key : null" :title="it.ok === false ? it.reason : ''" @click="pick(it)"><line-icon class="mi-ic" :class="{ danger: iconDanger(it) }" :name="iconOf(it)" :size="18"></line-icon><span class="mi-t">{{ it.label }}</span><small class="asn-why" v-if="it.ok === false && it.why" :id="'more-why-' + it.key">{{ it.why }}</small></button></li></template>
     </ul>
   </teleport>
 </div>`,
@@ -401,7 +401,7 @@ export const ActionBar = {
     showBack: { type: Boolean, default: false },   // 窄視窗單窗格時才有返回鍵（LINE 外觀）
     term: { type: Object, default: null },   // 終端（#902）：{ ready：在共用終端服務裡、第 2 格放「終端」, on：終端開著 }；按下發 term 事件，由對話區切換
   },
-  emits: ['call', 'ops', 'term', 'back', 'member', 'launch-new', 'op-note'],   // launch-new：喚醒找不到對話紀錄，請畫面開「開新夥伴」（#1800）；member：點了群組「N 人離線」名單裡的人（#1515）
+  emits: ['call', 'ops', 'term', 'back', 'member', 'launch-new', 'op-note', 'op-record'],   // launch-new：喚醒找不到對話紀錄，請畫面開「開新夥伴」（#1800）；member：點了群組「N 人離線」名單裡的人（#1515）
   setup(props, { emit }) {
     const { ref, computed, reactive, watch, onMounted, onBeforeUnmount } = globalThis.Vue
     const cons = reactive({ state: 'none', visible: true, busy: false, reason: '' })   // state：none／checking／toggle
@@ -415,7 +415,7 @@ export const ActionBar = {
     // 夥伴操作的進度就地顯示在功能列上（#1800），不再用擋畫面的對話框
     const opRun = reactive({ runs: {} })
     // 失敗：對話分頁開著（底部那一條看得到）就留在那一條上；不是對話分頁或分頁沒在看，仍跳結果提示
-    const opRunner = createOpRunner({ api: props.api, state: opRun, failAt: 'chat', failInBar: () => props.opLine === true && props.active !== false })
+    const opRunner = createOpRunner({ api: props.api, state: opRun, failAt: 'chat', onRecord: e => emit('op-record', e), failInBar: () => props.opLine === true && props.active !== false })
     const onOpRun = opRunner.onRun(() => props.friend)
     // #2177：只回報「這位夥伴」的那一格；換對象、進度消失都會回報 null（並帶著 friendId，收的一方不認別人的）
     if (props.opLine) {
