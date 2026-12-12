@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import * as Vue from 'vue'
 import { renderToString } from 'vue/server-renderer'
-import { CloudInvitePanel, COPY_NOTE, DEFAULT_NAME, INVITE_NOTE, agoText, cleanName, joined, rowView, rowsFromList } from '../../ui/lib/account/cloud-invite.mjs'
+import { CloudInvitePanel, COPY_NOTE, DEFAULT_NAME, INVITE_NOTE, agoText, cleanName, joined, rowView, rowsFromList, startCloudPoll } from '../../ui/lib/account/cloud-invite.mjs'
 import { SettingsPanel } from '../../ui/lib/settings/settings-panel.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'
 
@@ -122,4 +122,55 @@ test('改名：電腦版有入口、走 cloudApi.rename、名字不合格不送�
   assert.ok(rn.indexOf("if (!n)") < rn.indexOf('cloudApi.rename('), '先檢查名字才送')
   assert.ok(!/\.key\b/.test(rn), '改名流程不碰金鑰')
   assert.ok(read('ui/lib/core/tauri.mjs').includes("invoke('cloud_agent_rename'"))
+})
+
+const fakeScreen = () => {
+  const subs = []
+  const s = { on: true, visible: () => s.on, onVisibility: fn => { subs.push(fn) }, fire: () => { for (const f of subs) f() } }
+  return s
+}
+
+test('雲端代理頁：畫面看不到時不讀列表，轉可見補一次', async () => {
+  const ticks = []
+  let reads = 0
+  const screen = fakeScreen()
+  const stop = startCloudPoll({ load: async () => { reads++ }, screen, every: fn => { ticks.push(fn); return 7 }, cancel: () => {} })
+  await ticks[0]()
+  assert.equal(reads, 1, '看得到：照讀')
+  screen.on = false
+  for (let i = 0; i < 5; i++) await ticks[0]()
+  assert.equal(reads, 1, '看不到：過幾輪都不讀')
+  screen.on = true
+  screen.fire()
+  assert.equal(reads, 2, '轉可見：補一次')
+  screen.fire()
+  assert.equal(reads, 2, '沒有漏掉的輪次就不再補')
+  screen.on = false
+  await ticks[0]()
+  stop()
+  screen.on = true
+  screen.fire()
+  assert.equal(reads, 2, '停掉之後不補')
+})
+
+test('雲端代理頁：沒給畫面時照舊每輪都讀', async () => {
+  const ticks = []
+  let reads = 0
+  startCloudPoll({ load: async () => { reads++ }, every: fn => { ticks.push(fn); return 1 }, cancel: () => {} })
+  await ticks[0](); await ticks[0]()
+  assert.equal(reads, 2)
+})
+
+test('電腦設定頁有交畫面', () => {
+  const norm = f => read(f).replace(/\s+/g, ' ')
+  assert.match(read('ui/lib/account/cloud-invite.mjs'), /startCloudPoll\(\{ load: refresh, screen: props\.screen \}\)/)
+  assert.match(read('ui/lib/settings/settings-panel.mjs'), /<cloud-invite-panel :layout="panelLayout" :screen="screen">/)
+  const list = norm('ui/pages/list/list.html')
+  assert.equal((list.match(/<settings-panel[^>]*:screen="listScreen"/g) || []).length, 2, '清單頁兩處設定面板都交 listScreen')
+  assert.match(read('ui/pages/list/list.js'), /accountAuthApi, listScreen,/)
+  assert.match(norm('ui/pages/panel/panel.html'), /<settings-panel[^>]*:screen="pageScreen"/)
+})
+
+test('手機（use-peers-settings.mjs）有交畫面', () => {
+  assert.match(read('ui/pages/m/use-peers-settings.mjs'), /startCloudPoll\(\{ load: \(\) => cloud\.load\(\), screen: pageScreen \}\)/)
 })

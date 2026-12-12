@@ -150,19 +150,30 @@ pub(crate) fn default_partner_shell() -> PartnerShell {
 /// 夥伴一開就結束的失敗原因（結束碼印不出來就不帶）
 /// 夥伴視窗的包裝（視窗與 mux 兩種模式共用）。包裝殼啟動時 PowerShell 會擴充 PSModulePath，夥伴的環境要還原成窗格開窗時給的值（沒給就移除）
 fn wrap_partner(command: &[String], nonce: &str, env: &EnvVars, shell: PartnerShell) -> Vec<String> {
-    let get = |var: &str| env.iter().find(|(k, _)| k.eq_ignore_ascii_case(var)).map(|(_, v)| v.as_str());
-    if shell == PartnerShell::Sh {
-        // sh 版：指令原樣當位置參數交給 sh，由 sh 照窗格的 PATH 自己找；只移除登錄檔類的名字（Linux 上沒有，保持對稱）
-        let remove = super::mux::wrapper_removals(&registry_env_names(), env);
-        return super::local::mux_wrapped_argv_sh(command, nonce, &remove);
-    }
-    let resolved = super::local::resolve_for_wrap(command, get("PATH"), &|p| p.is_file());
+    // sh 版：指令原樣當位置參數交給 sh，由 sh 照窗格的 PATH 自己找；只移除登錄檔類的名字（Linux 上沒有，保持對稱）
     // WezTerm 會把使用者環境變數帶進窗格（B0 實測，11-05 再驗）：包裝殼移除原生主控台不會給的，夥伴拿到的環境才相同
     let remove = super::mux::wrapper_removals(&registry_env_names(), env);
-    if !remove.is_empty() {
+    if shell == PartnerShell::PowerShell && !remove.is_empty() {
         env_log(&format!("終端：使用者環境變數的 {} 不傳給這個夥伴", remove.join("、")));
     }
-    super::local::mux_wrapped_argv_env(&resolved, nonce, get("PSModulePath"), &remove)
+    wrap_window(command, nonce, env, shell, &remove)
+}
+
+fn wrap_window(command: &[String], nonce: &str, env: &EnvVars, shell: PartnerShell, remove: &[String]) -> Vec<String> {
+    let get = |var: &str| env.iter().find(|(k, _)| k.eq_ignore_ascii_case(var)).map(|(_, v)| v.as_str());
+    if shell == PartnerShell::Sh {
+        return super::local::mux_wrapped_argv_sh(command, nonce, remove);
+    }
+    let resolved = super::local::resolve_for_wrap(command, get("PATH"), &|p| p.is_file());
+    super::local::mux_wrapped_argv_env(&resolved, nonce, get("PSModulePath"), remove)
+}
+
+fn wrap_opened(command: &[String], nonce: &str, env: &EnvVars, shell: PartnerShell, kind: &str) -> Vec<String> {
+    if kind.is_empty() {
+        wrap_window(command, nonce, env, shell, &[])
+    } else {
+        wrap_partner(command, nonce, env, shell)
+    }
 }
 
 /// 機器資料夾（ui.log 所在）：環境變數的處理要留紀錄，stderr 正式版看不到。無視窗版改寫 bridge.log（見 term/headless.rs）

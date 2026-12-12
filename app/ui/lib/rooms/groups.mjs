@@ -51,6 +51,7 @@ const ERR = {
   already_decided: '這個請求已經處理過了。',
   expired: '這個請求已過期。',
   no_host: '這個群組找不到主持人。',
+  not_host: '只有建立群組的人可以改名。',
   internal: '伺服器發生錯誤，晚點再試。',
 }
 const HTTP_STATUS = { 401: 'unauthorized', 403: 'forbidden', 404: 'not_found', 410: 'invite_expired', 429: 'rate_limited' }
@@ -256,6 +257,7 @@ export function createGroupApi(invoke) {
     invitePreview: code => act('group_invite_preview', { code }),
     inviteAccept: code => act('group_invite_accept', { code }),
     leave: room => act('group_leave', { room }),
+    rename: (room, name) => act('group_rename', { room, name }),
     aiAdd: (room, keys) => act('group_ai_add', { room, keys }),
     aiRemove: (room, key) => act('group_ai_remove', { room, key }),
     allowOthers: (room, key, allow) => act('group_allow_others', { room, key, allow }),
