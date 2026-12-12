@@ -315,7 +315,7 @@ export const OpsMenuButton = {
   <teleport to="body">
     <ul class="ab-menu ab-ops" v-if="open" ref="pop" role="menu" :style="{ left: pos.x + 'px', top: pos.y + 'px', visibility: pos.ready ? 'visible' : 'hidden' }">
       <li class="menu-note menu-shared" v-for="n in view.notes" :key="n" role="note">{{ n }}</li>
-      <template v-for="it in view.rows" :key="it.key"><li class="ab-sep" v-if="it.sep" role="separator"></li><li><button type="button" role="menuitem" :class="{ off: it.ok === false }" :aria-disabled="it.ok === false ? 'true' : 'false'" :aria-describedby="it.ok === false ? 'ops-why-' + it.key : null" :title="it.ok === false ? it.reason : ''" @click="pick(it)"><span class="mi-t">{{ it.label }}</span><small class="menu-why" v-if="it.ok === false && it.why" :id="'ops-why-' + it.key">{{ it.why }}</small></button></li></template>
+      <template v-for="it in view.rows" :key="it.key"><li class="ab-sep" v-if="it.sep" role="separator"></li><li><button type="button" role="menuitem" :class="{ off: it.ok === false }" :aria-disabled="it.ok === false ? 'true' : 'false'" :aria-describedby="it.ok === false ? 'ops-why-' + it.key : null" :title="it.ok === false ? it.reason : ''" @click="pick(it)"><span class="mi-t">{{ it.label }}</span><small class="asn-why" v-if="it.ok === false && it.why" :id="'ops-why-' + it.key">{{ it.why }}</small></button></li></template>
     </ul>
   </teleport>
 </div>`,
@@ -343,7 +343,7 @@ export const MoreMenuButton = {
   <teleport to="body">
     <ul class="ab-menu ab-ops more-menu" v-if="open" ref="pop" role="menu" :style="{ left: pos.x + 'px', top: pos.y + 'px', visibility: pos.ready ? 'visible' : 'hidden' }">
       <li class="menu-note menu-shared" v-for="n in view.notes" :key="n" role="note">{{ n }}</li>
-      <template v-for="it in view.rows" :key="it.key"><li class="ab-sep" v-if="it.sep" role="separator"></li><li><button type="button" role="menuitem" :class="{ off: it.ok === false }" :aria-disabled="it.ok === false ? 'true' : 'false'" :aria-describedby="it.ok === false ? 'more-why-' + it.key : null" :title="it.ok === false ? it.reason : ''" @click="pick(it)"><line-icon class="mi-ic" :class="{ danger: iconDanger(it) }" :name="iconOf(it)" :size="18"></line-icon><span class="mi-t">{{ it.label }}</span><small class="menu-why" v-if="it.ok === false && it.why" :id="'more-why-' + it.key">{{ it.why }}</small></button></li></template>
+      <template v-for="it in view.rows" :key="it.key"><li class="ab-sep" v-if="it.sep" role="separator"></li><li><button type="button" role="menuitem" :class="{ off: it.ok === false }" :aria-disabled="it.ok === false ? 'true' : 'false'" :aria-describedby="it.ok === false ? 'more-why-' + it.key : null" :title="it.ok === false ? it.reason : ''" @click="pick(it)"><line-icon class="mi-ic" :class="{ danger: iconDanger(it) }" :name="iconOf(it)" :size="18"></line-icon><span class="mi-t">{{ it.label }}</span><small class="asn-why" v-if="it.ok === false && it.why" :id="'more-why-' + it.key">{{ it.why }}</small></button></li></template>
     </ul>
   </teleport>
 </div>`,
