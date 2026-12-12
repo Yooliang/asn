@@ -3,7 +3,7 @@
 //!   read 讀檔搜尋思考、write 寫刪搬、execute 執行指令、network 上網（預設都是 allow）；other 分不出類別（預設 deny）。
 //!   寫入以白名單資料夾（預設只有工作者自己的工作資料夾）為界；讀取不限資料夾，只擋敏感位置（登入資料、金鑰、各工具的設定，見 acp_sensitive.rs）。
 //!   執行指令沒有路徑可查，敏感位置清單不是邊界：邊界只靠 agents.json 的明寫設定（要完全封閉就把 execute 與 network 都設 deny）。
-use super::acp_sensitive::{extract_read_paths, extract_write_paths, param_keys, path_like_key, path_unresolvable, win_clean, write_forms, read_verdict, ReadCtx, ReadTool, ReadVerdict, SensitiveRoots, SENSITIVE_HOME_DIRS};
+use super::acp_sensitive::{extract_read_paths, extract_write_paths, param_keys, path_like_key, path_unresolvable, win_clean, file_url_has_backslash, file_url_has_mark, write_forms, write_input_hint, read_verdict, ReadCtx, ReadTool, ReadVerdict, SensitiveRoots, SENSITIVE_HOME_DIRS};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::path::{Component, Path, PathBuf};
@@ -326,6 +326,7 @@ pub struct Req {
     pub scan_paths: Vec<String>,
     /// 參數的最上層欄位名（沒有值；沒抽到路徑時寫 log 用）
     pub param_keys: Vec<String>,
+    pub guessed_write: bool,
 }
 
 /// 讀取沒有帶路徑時的提醒（寫進 log 的原因文字）
@@ -378,7 +379,17 @@ pub fn decide(policy: &Permissions, req: &Req, base: &Path) -> (Verdict, String)
             return (Verdict::Deny, format!("路徑的位置解不開（經過的捷徑或特殊寫法），沒有放行：{}", redact(out)));
         }
         if let Some(out) = req.paths.iter().find(|p| !inside_dirs(p, &policy.allow_dirs, base, policy.sensitive.as_deref())) {
-            return (Verdict::Deny, format!("路徑在白名單資料夾之外：{}", redact(out)));
+            let hint = if file_url_has_mark(out) {
+                "；網址裡有 # 或 ?，請改用 %23、%3F，或直接寫路徑"
+            } else if file_url_has_backslash(out) {
+                "；網址裡有反斜線，請改用斜線或直接寫路徑"
+            } else {
+                ""
+            };
+            return (Verdict::Deny, format!("路徑在白名單資料夾之外：{}{hint}", redact(out)));
+        }
+        if req.paths.is_empty() && !req.param_keys.is_empty() && !req.tool.eq_ignore_ascii_case("delete_knowledge") && !(req.guessed_write && !write_input_hint(&req.param_keys)) && policy.write_dirs.is_none() && rule == Verdict::Allow {
+            return (Verdict::Ask, "寫入沒有取到路徑，沒有放行，請本人確認".into());
         }
         if let Some(wd) = &policy.write_dirs {
             if req.paths.is_empty() {
@@ -465,7 +476,7 @@ fn sensitive_one(p: &str, user_home: &Path, real_home: &Path, base: &Path, roots
     let Some(walked) = real_forms_as(base, p, win) else { return true };
     cands.extend(walked);
     cands.iter().any(|c| {
-        if roots.is_some_and(|s| s.env_write_hit(c)) {
+        if roots.is_some_and(|s| s.env_write_hit(c, win || mac) || s.hardlink_hit(c)) {
             return true;
         }
         let r = norm_w(c, win, mac);
@@ -578,7 +589,7 @@ pub fn describe_acp_request(params: &Value) -> Req {
     let kind = tc.get("kind").and_then(Value::as_str).unwrap_or("");
     let scan_paths = if category != "read" && category != "write" { tc.get("rawInput").map(extract_read_paths).unwrap_or_default() } else { vec![] };
     let param_keys = tc.get("rawInput").map(param_keys).unwrap_or_default();
-    Req { category: category.into(), paths, summary: format!("{}：{what}", category_label(category)), tool: kind.into(), read_tool: ReadTool::of_acp_kind(kind), scan_paths, param_keys }
+    Req { category: category.into(), paths, summary: format!("{}：{what}", category_label(category)), tool: kind.into(), read_tool: ReadTool::of_acp_kind(kind), scan_paths, param_keys, guessed_write: false }
 }
 
 /// agy tool_info.parameters → 路徑與摘要
@@ -617,7 +628,8 @@ pub fn describe_agy_tool(tool_name: &str, parameters: Option<&Value>) -> Req {
     // 不是讀取、寫入的工具（含沒登記的、會呼叫外部工具的）：參數裡抽得到路徑就照讀取判定。登記過的純狀態更新不碰檔案，不掃
     let scan_paths = if category != "read" && category != "write" && !(category == "internal" && is_registered_agy_tool(tool_name)) { parameters.map(extract_read_paths).unwrap_or_default() } else { vec![] };
     let param_keys = parameters.map(param_keys).unwrap_or_default();
-    Req { category: category.into(), paths, summary: format!("{}：{what}", category_label(category)), tool: tool_name.into(), read_tool: ReadTool::of_agy(&tool_name.to_lowercase()), scan_paths, param_keys }
+    let guessed_write = category == "write" && !is_registered_agy_tool(tool_name);
+    Req { category: category.into(), paths, summary: format!("{}：{what}", category_label(category)), tool: tool_name.into(), read_tool: ReadTool::of_agy(&tool_name.to_lowercase()), scan_paths, param_keys, guessed_write }
 }
 
 // ---- 錯誤分類 ----
@@ -756,3 +768,7 @@ mod tests;
 mod tests_shapes;
 #[cfg(test)]
 mod tests_win;
+#[cfg(test)]
+mod tests_url;
+#[cfg(test)]
+mod tests_abs;
