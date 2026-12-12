@@ -59,8 +59,8 @@ export const AsnCloudPanel = {
         </div>
         <div v-else class="av-btns"><asn-button :disabled="st.busy" @click="$emit('open-form')">邀請雲端代理</asn-button></div>
         <div v-if="st.approveForm" class="cloud-form">
-          <label>主機上顯示的短碼
-            <input class="set-sel" type="text" v-model="st.code" maxlength="12" placeholder="ABCD-2345" aria-label="短碼" autocomplete="off" spellcheck="false" @keydown.enter.prevent="$emit('approve')">
+          <label>主機上顯示的設備碼
+            <input class="set-sel" type="text" v-model="st.code" maxlength="12" placeholder="ABCD-2345" aria-label="設備碼" autocomplete="off" spellcheck="false" @keydown.enter.prevent="$emit('approve')">
           </label>
           <label>主機的名字
             <input class="set-sel" type="text" v-model="st.hostName" maxlength="40" aria-label="主機的名字" @keydown.enter.prevent="$emit('approve')">
@@ -73,7 +73,7 @@ export const AsnCloudPanel = {
             <asn-button level="primary" :disabled="st.busy" @click="$emit('approve')">核准</asn-button>
           </asn-actions>
         </div>
-        <div v-else class="av-btns"><asn-button :disabled="st.busy" @click="$emit('open-approve')">輸入短碼核准主機</asn-button></div>
+        <div v-else class="av-btns"><asn-button :disabled="st.busy" @click="$emit('open-approve')">輸入設備碼核准主機</asn-button></div>
         <small v-if="st.approved" role="status">{{ st.approved }}</small>
         <ul class="acct-list" v-if="st.rows.length" aria-label="已加入的雲端代理">
           <li v-for="r in st.rows" :key="r.id">

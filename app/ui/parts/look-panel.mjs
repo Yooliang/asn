@@ -91,7 +91,7 @@ export const AsnLookPanel = {
     const { computed } = globalThis.Vue
     const hasSkin = computed(() => props.items.some(i => i.key === 'skin'))
     // 自訂選項：依所選外觀藏起來用不到的（lookShows 傳原本的值，空的視同 aero，aero 什麼都不藏）
-    const shown = computed(() => props.items.filter(i => i.key !== 'skin' && lookShows(props.skin, i.key)))
+    const shown = computed(() => props.items.filter(i => i.key !== 'skin' && lookShows(props.skin, i.key, props.layout === 'stack')))
     const optionsOf = key => (key === 'groupDim' ? groupOptions(props.values.tabDim).map(d => ({ value: d.key, label: d.label })) : OPTIONS[key]())
     return { hasSkin, shown, optionsOf }
   },

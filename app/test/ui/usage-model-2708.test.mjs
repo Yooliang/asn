@@ -131,7 +131,7 @@ const P1 = 'p_' + '1'.repeat(20), P2 = 'p_' + '2'.repeat(20), P3 = 'p_' + '3'.re
 test('roster：後台 a.usage 安全轉成 friend.usage；缺什麼就是 null；舊後台沒有＝null；離線也帶最後一份', () => {
   assert.equal(usageOf(undefined), null); assert.equal(usageOf('x'), null); assert.equal(usageOf({}), null); assert.equal(usageOf({ compact: 'a' }), null)
   const u = usageOf({ compact: 2, compact_limit: 3, tokens: { total: 100, here: 40, before: 60, sub: 7, cache_read: 900 }, age_s: 12, device: ' 工作機 ' })
-  assert.deepEqual(u, { has: true, account: null, ctxPct: null, compact: 2, compactLimit: 3, tokens: { total: 100, here: 40, before: 60, sub: 7, cacheRead: 900 }, ageSec: 12, device: '工作機', calc: 'idle', calcError: '', firstAt: null, sinceAt: null, sinceTotal: null })
+  assert.deepEqual(u, { has: true, account: null, ctxPct: null, compact: 2, compactLimit: 3, tokens: { total: 100, here: 40, before: 60, sub: 7, cacheRead: 900 }, ageSec: 12, device: '工作機', calc: 'idle', calcError: '', firstAt: null, sinceAt: null, sinceTotal: null, customConfig: null })
   assert.equal(usageOf({ compact: 1, tokens: { total: 'x' } }).tokens, null)
   assert.equal(usageOf({ compact: -1 }), null, '負數當沒有')
   const members = [{ id: 'M1', name: '工作機', agents: [{ name: 'a', partner_id: P1, online: true, usage: { compact: 1 } }], offline_agents: [{ name: 'b', partner_id: P2, usage: { compact: 4, age_s: 9000 } }, { name: 'c', partner_id: P3 }] }]
@@ -140,6 +140,16 @@ test('roster：後台 a.usage 安全轉成 friend.usage；缺什麼就是 null�
   assert.equal(by('a').usage.compact, 1)
   assert.equal(by('b').usage.compact, 4, '離線夥伴的最後一份沒被清掉')
   assert.equal(by('c').usage, null)
+})
+
+test('roster：後台用量的 custom_config 帶進 usage.customConfig，只認布林；缺壓縮次數的列照樣有 token 用量（#2716）', () => {
+  assert.equal(usageOf({ here: 40, before: 60, compact: 1, custom_config: true }).customConfig, true)
+  assert.equal(usageOf({ here: 40, before: 60, compact: 1, custom_config: false }).customConfig, false)
+  for (const odd of [undefined, null, 'true', 1, {}]) assert.equal(usageOf({ here: 40, compact: 1, custom_config: odd }).customConfig, null, String(odd))
+  const noCompact = usageOf({ here: 40, before: 60, compact: null, custom_config: true })
+  assert.equal(noCompact.compact, null); assert.equal(noCompact.tokens.total, 100); assert.equal(noCompact.customConfig, true)
+  const members = [{ id: 'M2', name: '家裡', agents: [{ name: 'a', partner_id: P1, online: true, usage: { here: 1, compact: 0, custom_config: true } }] }]
+  assert.equal(buildFriends(members, { selfNode: 'X', selfName: 'X' })[0].usage.customConfig, true, '遠端夥伴的旗標從名冊進來')
 })
 
 test('roster：後台定案形狀（全在 usage 頂層）— here/before/total/cache_read/sub 讀頂層，頂層優先於舊 tokens 子物件', () => {
@@ -212,4 +222,20 @@ test('夥伴換過電腦：本機只看得到本機視窗，before 取本機與�
   assert.equal(mergeLocalUsage(synced, { here: 5 }), synced, '沒有合計的本機結果不算資料')
   const odd = mergeLocalUsage(usageOf({ compact: 1, here: 100, before: 5000, total: 5100 }), { total: 200, here: 200, before: 0, sub: 0, cache_read: 0, age_s: 1, kept_old: false })
   assert.equal(odd.tokens.before, 5000, '後台 before 比本機大用後台的'); assert.equal(odd.tokens.total, 5200, '合計＝here＋before，不是 max(本機合計, 後台合計)')
+})
+
+test('本機旗標還沒掃到（null／沒帶）時沿用後台的旗標；本機明確給 true／false 才以本機為準（#2716）', async () => {
+  const { mergeLocalUsage } = await import('../../ui/lib/usage/usage-model.mjs')
+  const { usageAccountOf } = await import('../../ui/lib/usage/usage-account.mjs')
+  const roster = { accounts: [{ vendor: 'claude', account: 'x@example.test', plan: 'max', nodes: [{ node: 'M1', current: true }], windows: [] }] }
+  const UNKNOWN = { vendor: 'claude', email: '', unknown: true }
+  const MAIL = { vendor: 'claude', email: 'x@example.test' }
+  const local = extra => ({ total: 9, here: 9, before: 0, sub: 0, cache_read: 0, age_s: 1, kept_old: false, ...extra })
+  const pane = (backFlag, extra) => ({ node: 'M1', engine: 'claude', usage: mergeLocalUsage(usageOf({ here: 1, before: 2, compact: 1, custom_config: backFlag }), local(extra)) })
+  assert.deepEqual(usageAccountOf(pane(true, { custom_config: null }), roster), UNKNOWN, '後台 true、本機剛重開還是 null：仍是帳號不明，不先閃成信箱')
+  assert.deepEqual(usageAccountOf(pane(true, {}), roster), UNKNOWN, '後台 true、本機沒帶：仍是帳號不明')
+  assert.deepEqual(usageAccountOf(pane(true, { custom_config: false }), roster), MAIL, '本機明確 false：照名冊顯示')
+  assert.deepEqual(usageAccountOf(pane(false, { custom_config: true }), roster), UNKNOWN, '本機明確 true：帳號不明')
+  assert.deepEqual(usageAccountOf(pane(undefined, { custom_config: null }), roster), MAIL, '兩邊都不知道：照名冊顯示')
+  assert.equal(pane(false, { custom_config: 'true' }).usage.customConfig, false, '本機不是布林＝沒帶，沿用後台')
 })

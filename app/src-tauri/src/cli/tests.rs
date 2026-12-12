@@ -79,7 +79,6 @@ pub fn fx(url: &str, window: Option<&str>) -> Fx {
         relay_url: Some(url.to_string()),
         anon_key: None,
         socket: None,
-        send_per_hour: 30,
         procs: Arc::new(move || Ok(table.clone())),
         alive: Arc::new(move |p| if p == CLAUDE_PID { f2.load(Ordering::SeqCst) } else { p != 999_999 }),
         is_claude: Arc::new(|_| true),

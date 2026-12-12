@@ -52,14 +52,21 @@ export const RUST_EVENTS = Object.freeze({
   'asn:set': { origin: 'js', scope: 'all', platform: 'desktop', shape: '{ op, value }', from: 'panel,list', to: 'list' },
   // 外觀：skin-boot.js 是 classic script（要在畫面出來前套好外觀，不能 import），直接聽 Tauri 事件，不經 hub
   'asn:skin': { origin: 'js', scope: 'all', platform: 'desktop', shape: '外觀字串', from: 'list', to: 'themes/skin-boot.js', exception: 'skin-boot' },
+  'shell:push': { origin: 'shell', hook: '__asnPushEvent', args: 'json', scope: 'all', platform: 'mobile', shape: '推播事件物件（外殼送 JSON 字串，入口解開；權杖只在這裡過，不記錄）', from: 'MainActivity.kt', to: 'mobile-push.mjs' },
+  'shell:call': { origin: 'shell', hook: '__asnCallEvent', args: 'json', scope: 'all', platform: 'mobile', shape: '{t,…}（perm／level／partial／result／error／tts-done／tts-error／background）', from: 'CallVoice.kt', to: 'mobile-call.mjs,mobile-dictation.mjs' },
+  'shell:read': { origin: 'shell', hook: '__asnReadEvent', args: 'json', scope: 'all', platform: 'mobile', shape: '{t,…}（念出的進度與 read-voices）', from: 'ReadAloud.kt', to: 'mobile.mjs 的 readBridge' },
+  'shell:fg': { origin: 'shell', hook: '__asnFgEvent', args: 'bool', scope: 'all', platform: 'mobile', shape: 'bool（true＝回到前景）', from: 'MainActivity.kt', to: 'foreground-report.mjs' },
+  'shell:confirm': { origin: 'shell', hook: '__asnConfirmViewer', args: 'callback', scope: 'all', platform: 'mobile', shape: '{id,result}（本人確認的結果）', from: 'ViewerConfirm.kt', to: 'mobile-confirm.mjs' },
 })
 
 // 這個事件是 JS 發的（視窗之間），不是 Rust 送的
 export const isJsEvent = name => RUST_EVENTS[name]?.origin === 'js'
 // Rust 送的事件名（契約測試與 Rust 原始碼的 emit 比對用）
-export const rustEventNames = () => Object.keys(RUST_EVENTS).filter(k => !isJsEvent(k))
+export const isShellEvent = name => RUST_EVENTS[name]?.origin === 'shell'
+export const rustEventNames = () => Object.keys(RUST_EVENTS).filter(k => !isJsEvent(k) && !isShellEvent(k))
 // JS 發的事件名
 export const jsEventNames = () => Object.keys(RUST_EVENTS).filter(isJsEvent)
+export const shellEventNames = () => Object.keys(RUST_EVENTS).filter(isShellEvent)
 
 // 已經搬到 hub 的事件（其餘還是各處直接 listen，之後的 PR 再搬）
 export const HUB_MIGRATED = Object.freeze(['agent-setup', 'agent-setup-remote', 'asn:frame', 'asn:open', 'update-progress','asn:stt-progress', 'claude-mod-status', 'claude-account-auto', 'grok-account-auto', 'acct-incoming', 'auth-signed-out', 'attach-cache-cleared', 'asn:invite', 'asn:now-playing', 'term-being-viewed', 'relay-bell', 'window-spool', 'term-view-frame', 'term-view-closed', 'term-view-input-error', 'term-view-remote-frame', 'term-view-remote-end', 'asn:fpshow', 'asn:state', 'asn:log', 'asn:room', 'asn:avatars', 'asn:avatar-style','asn:older', 'asn:attach-done', 'asn:panel', 'asn:settings', 'asn:call', 'asn:cmd', 'asn:set'])

@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { RUST_EVENTS, isJsEvent, jsEventNames, rustEventNames } from '../../ui/lib/core/rust-events.mjs'
+import { RUST_EVENTS, isJsEvent, jsEventNames, rustEventNames, shellEventNames } from '../../ui/lib/core/rust-events.mjs'
 
 const SRC = fileURLToPath(new URL('../../src-tauri/src/', import.meta.url))
 const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => (e.isDirectory() ? walk(path.join(d, e.name)) : e.name.endsWith('.rs') ? [path.join(d, e.name)] : []))
@@ -63,7 +63,7 @@ test('JS 事件：正向有 13 種、與 Rust 送的名字不相交、from／to 
     assert.ok(RUST_EVENTS[n].from && RUST_EVENTS[n].to, `${n} 要寫 from／to`)
     assert.equal(RUST_EVENTS[n].listeners, undefined, `${n} 不填 listeners`)
   }
-  assert.equal(tableNames.size + js.length, Object.keys(RUST_EVENTS).length)
+  assert.equal(tableNames.size + js.length + shellEventNames().length, Object.keys(RUST_EVENTS).length)
 })
 
 test('listeners:0 的白名單與事件表一致（只准少、不准多）', () => {

@@ -3,6 +3,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createPushSync, isPushToken, pushSettingView, PUSH_MAX_RETRY, PUSH_RETRY_MS, PUSH_SYNC_MIN_MS, PUSH_TEXT, PUSH_UNREGISTER_MS } from '../../ui/lib/mobile/mobile-push.mjs'
 import { androidBridge } from '../../ui/lib/mobile/mobile.mjs'
+import { bindShellEvents } from '../../ui/lib/mobile/shell-events.mjs'
+import { createEventHub } from '../../ui/lib/core/event-hub.mjs'
 
 const TOK = 'f'.repeat(40) + ':APA91b_tok-1'
 
@@ -137,13 +139,15 @@ test('外殼橋：push 只在外殼有這些方法時才有；state 認不得的
   const win = { AsnAndroid: { vibrate() {} } }
   assert.equal(androidBridge(win).push, null, '舊外殼沒有推播方法')
   win.AsnAndroid.pushState = () => 'weird'
+  bindShellEvents(win, createEventHub())
   const b = androidBridge(win).push
   assert.equal(b.state(), 'unavailable')
   win.AsnAndroid.pushState = () => 'ask'; assert.equal(b.state(), 'ask')
   const seen = []; const off = b.onEvent(e => seen.push(e))
   win.__asnPushEvent('{"t":"refresh"}'); win.__asnPushEvent('不是 JSON')
   assert.deepEqual(seen, [{ t: 'refresh' }])
-  off(); assert.equal(win.__asnPushEvent, null)
+  off(); win.__asnPushEvent('{"t":"refresh"}')
+  assert.deepEqual(seen, [{ t: 'refresh' }], '退訂之後收不到')
 })
 
 test('設定頁那一列：沒有 Firebase 不顯示；問過被拒時打勾仍留著並說明怎麼打開；文字是白話', () => {

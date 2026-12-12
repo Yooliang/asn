@@ -82,7 +82,8 @@ pub fn load_launch_config_from(path: &Path, bootstrap: Option<Bootstrap>) -> Res
     }
     if let Some(obj) = j.get("profiles").and_then(Value::as_object) {
         for (id, p) in obj {
-            if let Some(prof) = parse_one_profile(id, p)? {
+            if let Some(mut prof) = parse_one_profile(id, p)? {
+                super::remote_control::migrate_old_default(&mut prof);
                 merged.insert(id.clone(), prof);
             }
         }

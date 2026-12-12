@@ -37,8 +37,7 @@ impl PartnerOps {
         let me = self.clone();
         tokio::spawn(async move {
             // 帶了夥伴代號的操作：換成那位現在的視窗名，認不得就在這裡回失敗
-            let directory = me.directory.lock().unwrap().clone();
-            let op = match directory.map_or_else(|| Ok(op.clone()), |d| addressed::addressed(&d, &op)) {
+            let op = match me.addressed_op(&op) {
                 Ok(found) => found,
                 Err(why) => {
                     me.finish(&op, failed(why), None).await;
@@ -63,6 +62,11 @@ impl PartnerOps {
             }
             me.finish(&op, r, id.raw.as_deref()).await;
         });
+    }
+
+    pub(crate) fn addressed_op(&self, op: &Op) -> Result<Op, &'static str> {
+        let directory = self.directory.lock().unwrap().clone();
+        directory.map_or_else(|| Ok(op.clone()), |d| addressed::addressed(&d, op))
     }
 
     /// 寫 log、往來記錄，再回報後台

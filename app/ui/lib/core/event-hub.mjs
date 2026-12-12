@@ -15,7 +15,7 @@ export function createEventHub({ listen = null, emit = null, emitTo = null, even
     subscribe(evt, fn) {
       const entry = { fn, active: true, unsub: null }
       handlers = new Map(handlers).set(evt, [...(handlers.get(evt) ?? []), entry])
-      const release = Object.hasOwn(events, evt) ? bridge.acquire(evt) : () => {}
+      const release = Object.hasOwn(events, evt) && events[evt].origin !== 'shell' ? bridge.acquire(evt) : () => {}
       entry.unsub = () => {
         if (!entry.active) return
         entry.active = false

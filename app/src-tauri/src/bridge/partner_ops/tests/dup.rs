@@ -28,12 +28,11 @@ fn target_ids(r: &Rig) -> Vec<PartnerId> {
 #[test]
 fn 列出同名視窗_殘檔與_pid_被重用的不算_帶開啟時間與是否_asn_開() {
     let r = dup_rig(Opt { asn_host: true, ..Opt::default() });
-    // 讓 220 看起來是 ASN 開、有遠端控制
-    r.os().cmd.lock().unwrap().insert(220, r#"claude.exe -n "目標" --remote-control "目標""#.into());
+    r.os().cmd.lock().unwrap().insert(220, r#"claude.exe -n "目標""#.into());
     let w = r.ops.dup_windows(&target_ids(&r));
     assert_eq!(w.iter().map(|w| w.pid).collect::<Vec<_>>(), vec![220, 240], "{w:?}");
-    assert_eq!((w[0].by_asn, w[0].remote, w[0].started_ms), (true, true, 1220));
-    assert_eq!((w[1].by_asn, w[1].remote, w[1].session_id.as_str()), (false, false, "sid-220"));
+    assert_eq!((w[0].by_asn, w[0].started_ms), (true, 1220));
+    assert_eq!((w[1].by_asn, w[1].session_id.as_str()), (false, "sid-220"));
     assert_eq!(r.ops.dup_windows(&rig_partners(&r, &[(231, "別人")])).len(), 1, "沒問到的那幾位不算");
 }
 
