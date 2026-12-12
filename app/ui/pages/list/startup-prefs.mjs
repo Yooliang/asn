@@ -1,7 +1,7 @@
 // list.js 的「音效、啟動資訊、偏好設定、更新檢查」（#2479 清債，只搬不改）：原本在 list.js 第 138～282 行。
 // 不 import list.js（互相 import 載入會卡住）；前面的段落由各檔 import 進來，後面的段落與主檔再從這裡 import。
 import { applySkin, normalizeSkin } from '../../lib/settings/skin.mjs'
-import { initialReleases, loadReleases } from '../../lib/update/releases.mjs'
+import { createReleasesLoader, loadReleases } from '../../lib/update/releases.mjs'
 import { showResult } from '../../lib/core/ui-kit.mjs'
 import { normalizeNowPlaying } from '../../lib/roster/now-playing.mjs'
 import { normalizeClose, normalizeFrame, notifyFromSaved } from '../../lib/settings/prefs.mjs'
@@ -144,12 +144,7 @@ export async function copyAskpassPath() {
 export const autoCheck = ref(autoCheckFromSaved(savedMe.autoUpdate))
 export const upd = reactive({ ...initialUpdateState(), checking: false, manual: '', lastCheck: 0, checkErr: '' })
 // 版本更新記錄：從後台公開的 asn_site_releases 讀（Rust 的 site_releases 指令；讀成功的在記憶體留 10 分鐘），讀不到照實說（#462）
-export const releases = reactive(initialReleases())
-export const reloadReleases = async (force = false) => {
-  if (info.shot || releases.phase === 'loading') return
-  releases.phase = 'loading'
-  Object.assign(releases, await loadReleases(f => siteApi.siteReleases(f), { force }))
-}
+export const { releases, reload: reloadReleases } = createReleasesLoader(f => siteApi.siteReleases(f), () => info.shot)
 export const setUpd = next => Object.assign(upd, next)
 export const checkUpdate = async (manual = false) => {
   if (!caps.shellSelfUpdate) return

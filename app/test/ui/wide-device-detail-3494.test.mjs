@@ -114,7 +114,7 @@ test('#3494 寬版的本機（自己這台）詳情：額度讀取器、允許�
   } finally { m.unmount() }
 })
 
-test('#3494 不傳 device-stack（獨立設定視窗）仍是舊版面；窄版（stack）頁頭在殼裡，詳情不再畫第二個', async () => {
+test('#3494 不傳 device-stack 仍是舊版面；窄版（stack）頁頭在殼裡，詳情不再畫第二個', async () => {
   const old = mountComponent(SettingsPanel, { st: { devices: tree(), accounts: {}, known, version: '1' }, catKey: 'devices', meAv: '', dev: 'Q' })
   try {
     await settle(old)
@@ -151,7 +151,7 @@ test('#3494 寬版接線：名單頁把詳情接到共用的更新與夥伴出�
   const html = read('pages/list/list.html'), js = read('pages/list/list.js')
   assert.match(html, /<settings-panel :title="panelTitle\(k, ui\.panel\[k\]\)"[^>]*device-stack :dev="wideDev" @dev="wideDev = \$event" :device-update="wideDevice\.devUpdate" :avatar-of="avOf" @device-update="wideDevice\.pressDevUpdate" @buddy="wideDevice\.openBuddy"/)
   assert.equal((html.match(/<settings-panel /g) || []).length, 2)
-  assert.match(js, /const wideDevice = useDevicePane\(\{ panel: computed\(\(\) => \(\{ catKey: 'devices', dev: wideDev\.value \}\)\), viewing: wideDeviceShown, deviceTree, openChat \}\)/)
+  assert.match(js, /const wideDevice = useDevicePane\(\{ panel: computed\(\(\) => \(\{ catKey: 'devices', dev: wideDev\.value \}\)\), viewing: wideDeviceShown, deviceTree, openChat, rel: releases, loadRel: reloadReleases \}\)/)
   assert.match(js, /deviceCss: \(\) => wideDeviceShown\.value/)
   assert.match(js, /const \{ dev: wideDev, shown: wideDeviceShown \} = useWideDevice\(\{ ui, paneOnly, view, deviceTree, tabId: panelTabId\('setting'\), catOf: \(\) => normalizeCatKey\(ui\.panel\.setting\) \}\)/)
   assert.match(read('pages/list/use-wide-device.mjs'), /watch\(\(\) => dev\.value !== '' && !kept\.value, stale => \{ if \(stale\) dev\.value = '' \}, \{ flush: 'sync' \}\)/, '分頁關了、類別換了、那台不在名單了，選的那台都要清掉')

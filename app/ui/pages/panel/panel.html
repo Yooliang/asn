@@ -12,6 +12,7 @@
 <link rel="stylesheet" href="../../parts/update-panel.css">
 <link rel="stylesheet" href="../../parts/account-card.css">
 <link rel="stylesheet" href="../../themes/base/kit.css">
+<link id="narrow-phone-css" rel="stylesheet" href="../../themes/base/mobile.css" media="not all">
 <link rel="stylesheet" href="../../themes/shared/skin-common.css">
 <link rel="stylesheet" href="../../themes/modern/modern.css">
 <link rel="stylesheet" href="../../themes/line/line.css">
@@ -32,7 +33,7 @@
   <div class="pane panel-pane panel-win">
     <guide-doc v-if="kind === 'guide' && guide" :guide="guide"></guide-doc>
     <template v-else-if="kind === 'setting' && st && itemTitle">
-      <settings-panel :title="title" :st="st" :cat-key="key" :me-av="meAv" @act="act" @avatar-file="pickFile"></settings-panel>
+      <settings-panel :title="title" :st="st" :cat-key="key" :me-av="meAv" device-stack :dev="device.dev" @dev="device.dev = $event" :device-update="device.pane.devUpdate" :avatar-of="avatarOf" @device-update="device.pane.pressDevUpdate" @buddy="device.pane.openBuddy" @act="act" @avatar-file="pickFile"></settings-panel>
     </template>
     <!-- 手機正在核對這台的指紋（#1863）：QR Code 由本機產生，只用 canvas 畫；指紋、倒數只用文字節點 -->
     <section class="fps" v-else-if="kind === 'fpshow'" aria-live="polite">
