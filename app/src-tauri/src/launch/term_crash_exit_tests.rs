@@ -8,6 +8,8 @@ use crate::launch::mux_watch::{exited_members, pending_split, read_notice, Membe
 
 /// 0xC0000409 在結束標記裡的寫法（有號十進位）
 const CRASH: i32 = -1_073_740_791;
+const KILLED: i32 = if cfg!(windows) { CRASH } else { 137 };
+const KILLS: [i32; 2] = if cfg!(windows) { [CRASH, 0x4001_0004] } else { [137, 139] };
 
 fn dead_screen(code: i32) -> String {
     format!("畫面\n[asn-exit {NONCE} {code}]\n")
@@ -351,7 +353,7 @@ fn close_now(rig: &Rig, row: &str, code: i32, refuse: bool) -> Result<(), String
 
 #[test]
 fn _3681_ASN自己關夥伴_關到一半監看讀到強制結束的結束標記_不算當掉也不接回() {
-    for code in [137, 139] {
+    for code in KILLS {
         fix_nonce();
         let (rig, _) = mux_rig();
         let row = open_partner(&rig);
@@ -370,7 +372,7 @@ fn _3681_ASN自己關夥伴_關閉的結束標記照一般結束處理_信退回
     fix_nonce();
     let (rig, _) = mux_rig();
     let row = open_partner(&rig);
-    assert!(close_now(&rig, &row, 137, false).is_ok());
+    assert!(close_now(&rig, &row, KILLED, false).is_ok());
     assert_eq!(rig.svc.take_exited(), names(&["小乙"]));
 }
 
@@ -379,10 +381,10 @@ fn _3681_關閉沒成功_自己關的記號要清掉_之後真的被強制結束
     fix_nonce();
     let (rig, _) = mux_rig();
     let row = open_partner(&rig);
-    assert!(close_now(&rig, &row, 137, true).is_err());
-    *rig.runner.inner.screen.borrow_mut() = dead_screen(137);
+    assert!(close_now(&rig, &row, KILLED, true).is_err());
+    *rig.runner.inner.screen.borrow_mut() = dead_screen(KILLED);
     snap(&rig.svc);
-    assert_eq!(rig.svc.take_crashed(), vec![(Member::from("小乙"), 137)]);
+    assert_eq!(rig.svc.take_crashed(), vec![(Member::from("小乙"), KILLED)]);
 }
 
 #[test]
@@ -393,7 +395,7 @@ fn _3681_重開這位_先關再開_只開一個_不是接回造成的() {
     let row = open_partner(&rig);
     let mut m = Mon::new();
     m.round(&rig.svc);
-    assert!(close_now(&rig, &row, 137, false).is_ok());
+    assert!(close_now(&rig, &row, KILLED, false).is_ok());
     *rig.runner.inner.screen.borrow_mut() = "畫面一行".into();
     open_second(&rig, "小乙");
     *rig.runner.inner.list_json.borrow_mut() = one_pane("asn-2", "ASN:2", 10, 0);
@@ -422,9 +424,9 @@ fn _3681_直接關夥伴窗格失敗_自己記的記號要清掉_之後真的被
     assert!(rig.svc.stop_partner(&row).is_err());
     *rig.runner.inner.fail_substr.borrow_mut() = None;
     assert!(!rig.svc.inner.lock().unwrap().closing.contains_key(&row));
-    *rig.runner.inner.screen.borrow_mut() = dead_screen(137);
+    *rig.runner.inner.screen.borrow_mut() = dead_screen(KILLED);
     snap(&rig.svc);
-    assert_eq!(rig.svc.take_crashed(), vec![(Member::from("小乙"), 137)]);
+    assert_eq!(rig.svc.take_crashed(), vec![(Member::from("小乙"), KILLED)]);
 }
 
 #[test]
@@ -437,7 +439,7 @@ fn _3681_直接關夥伴窗格失敗_進來前就有的記號要保留_之後的
     assert!(rig.svc.stop_partner(&row).is_err());
     *rig.runner.inner.fail_substr.borrow_mut() = None;
     assert!(rig.svc.inner.lock().unwrap().closing.contains_key(&row));
-    *rig.runner.inner.screen.borrow_mut() = dead_screen(137);
+    *rig.runner.inner.screen.borrow_mut() = dead_screen(KILLED);
     snap(&rig.svc);
     assert!(rig.svc.take_crashed().is_empty());
     assert_eq!(rig.svc.take_exited(), names(&["小乙"]));
@@ -450,9 +452,9 @@ fn _3681_自己關的記號超過一百二十秒就過期_強制結束照舊算�
     let row = open_partner(&rig);
     let old = std::time::Instant::now().checked_sub(CLOSING_HOLD + std::time::Duration::from_secs(1)).unwrap();
     rig.svc.inner.lock().unwrap().closing.insert(row.clone(), old);
-    *rig.runner.inner.screen.borrow_mut() = dead_screen(137);
+    *rig.runner.inner.screen.borrow_mut() = dead_screen(KILLED);
     snap(&rig.svc);
-    assert_eq!(rig.svc.take_crashed(), vec![(Member::from("小乙"), 137)]);
+    assert_eq!(rig.svc.take_crashed(), vec![(Member::from("小乙"), KILLED)]);
 }
 
 #[test]
