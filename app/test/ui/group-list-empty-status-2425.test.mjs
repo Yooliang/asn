@@ -16,7 +16,7 @@ test('#2425 群組清單空狀態：電腦版用 AsnStatus 的 empty 掛出原�
     assert.equal(p.getAttribute('role'), 'status')
     assert.equal(p.textContent.trim(), EMPTY_TEXT)
   } finally { m.unmount() }
-  assert.ok(html.includes(`<asn-status class="gl-pad" kind="empty" v-if="!roomRows.length && !hub.st.err && !chatQuery.trim()" text="${EMPTY_TEXT}"></asn-status>`))
+  assert.ok(html.includes(`<div class="gl-pad" v-if="!roomRows.length && !hub.st.err && !chatQuery.trim()"><asn-status kind="empty" text="${EMPTY_TEXT}"></asn-status></div>`))
   assert.equal(html.includes('gl-empty-hint'), false)
 })
 
@@ -27,11 +27,11 @@ test('#2425 群組讀不到的說明：用 AsnStatus 的 fail，讀不到的原�
     assert.ok(p.classList.contains('k-fail'))
     assert.equal(p.textContent.trim(), ROOM_LOAD_FAIL_TEXT)
   } finally { m.unmount() }
-  assert.equal(html.split(`<asn-status class="gl-pad" :kind="hub.st.err ? 'fail' : 'empty'"`).length - 1, 2)
+  assert.equal(html.split(`<asn-status :kind="hub.st.err ? 'fail' : 'empty'"`).length - 1, 2)
 })
 
 test('#2425 群組清單裡的狀態列要有 8px 12px 內距（舊的提示有，換成共用元件後不能掉）', () => {
   const css = fs.readFileSync(new URL('../../ui/themes/base/group.css', import.meta.url), 'utf8')
   assert.match(css, /\.gl-pad\{padding:8px 12px\}/)
-  assert.equal((html.match(/<asn-status class="gl-pad"/g) || []).length, 3)
+  assert.equal((html.match(/<div class="gl-pad" v-if=[^>]*><asn-status /g) || []).length, 3)
 })
