@@ -222,6 +222,14 @@ pub fn local_list() -> Vec<AccountInfo> {
     let _g = lock_as("local_list");
     list(&claude_home())
 }
+pub fn save_after_phone_login(home: &Path) -> R<AccountInfo> {
+    let _g = lock_as("login_phone_after");
+    save_current(home)
+}
+pub fn keep_before_phone_login(home: &Path) -> R<AutoOutcome> {
+    let _g = lock_as("login_phone_before");
+    auto_sync(home)
+}
 
 #[path = "claude_accounts/hold_tests.rs"]
 #[cfg(test)]

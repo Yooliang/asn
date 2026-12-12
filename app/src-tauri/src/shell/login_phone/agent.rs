@@ -238,6 +238,11 @@ impl Agent {
                 text.to_string()
             })?
         };
+        let (keep_home, keep_cfg, keep_log) = (self.cfg.home.clone(), self.cfg.cfg_env.clone(), self.log());
+        tokio::task::spawn_blocking(move || run::keep_current(&keep_home, keep_cfg, &keep_log)).await.map_err(|e| {
+            self.say(&format!("keeping current account failed to run: {e}"));
+            run::KEEP_FAILED_TEXT.to_string()
+        })??;
         let short_id = run::new_short_id().map_err(str::to_string)?;
         let total_s = (approved.req.exp - now_s()).clamp(1, TOTAL_MAX_SECS);
         let log = Arc::new(self.log());
