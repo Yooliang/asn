@@ -249,6 +249,9 @@ mod hold_tests;
 #[path = "claude_accounts/tests.rs"]
 #[cfg(test)]
 mod tests;
+#[path = "claude_accounts/auto_loop_tests.rs"]
+#[cfg(test)]
+mod auto_loop_tests;
 
 #[path = "claude_accounts/store.rs"]
 mod store;
@@ -265,7 +268,7 @@ mod auto;
 #[allow(unused_imports)]
 use self::auto::{OWN_WRITE, cred_owner, fingerprint, mark_own_write, take_own_write};
 #[allow(unused_imports)]
-pub use self::auto::{AutoOutcome, ExternalChange, Steady, Watch, auto_loop, auto_sync, auto_tick};
+pub use self::auto::{AutoOutcome, ExternalChange, Steady, Watch, AUTO_FIRST, auto_every, auto_loop, auto_loop_with, auto_sync, auto_tick};
 #[allow(unused_imports)]
 use self::library::{info_of, read_cred, read_usable_at, saved_accounts, write_usable_at};
 #[allow(unused_imports)]

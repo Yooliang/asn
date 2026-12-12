@@ -59,12 +59,15 @@ pub fn unreadable_line(login: &Login) -> Option<String> {
 /// 無視窗版的帳號背景工作：定時回報帳號清單、取別台送來的切換指令並執行。`data_dir` 放取走記錄與許可設定
 pub async fn run(relay: Arc<Relay>, log: Arc<BridgeLog>, data_dir: std::path::PathBuf) {
     let log2 = log.clone();
+    let data_dir_auto = data_dir.clone();
     // 遠端管理總開關（bridge 設定的 allow_remote_launch，預設關）：每一輪取之前重讀，關著就不取、也不碰網路（與自我更新、看畫面同一條原則）
     let (gate_dir, log3) = (data_dir.clone(), log.clone());
     let incoming = crate::acct_remote::run_incoming_gated(relay.clone(), data_dir, crate::acct_remote::ASK_NO_SCREEN, move |l| log2.line(&l), || {}, gate_of(gate_dir, move |l| log3.line(&l)));
     let quota_log = log.clone();
     let quota = crate::claude_quota::run_loop(crate::claude_accounts::claude_home(), move |l| quota_log.line(&l));
-    tokio::join!(report_loop(relay, log), incoming, quota);
+    let auto_log = log.clone();
+    let auto = claude_accounts::auto_loop_with(data_dir_auto, claude_accounts::AUTO_FIRST, claude_accounts::auto_every(), claude_accounts::claude_home, |_| {}, move |l| auto_log.line(&l));
+    tokio::join!(report_loop(relay, log), incoming, quota, auto);
 }
 
 /// 取切換指令的閘：每次被問都重讀總開關（不快取），開關的狀態每次改變（含第一次）交給 `note` 記一行，同一個狀態不重複記。
