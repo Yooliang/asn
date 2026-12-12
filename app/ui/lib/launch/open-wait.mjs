@@ -1,4 +1,3 @@
-// 開窗中的暫時列與 codex「僅顯示」列的終端入口（#3113）：什麼時候放「終端」鈕、什麼時候才說超過 1 分鐘。
 // 只算畫面要顯示什麼；認哪一個窗在 Rust 端（launch/term/open_wait.rs），這裡不比對、不代按任何鍵。
 import { hasTyped, procPidOf, resolveTyped } from '../partner-id.mjs'
 
@@ -8,16 +7,16 @@ export const OPENING_TEXT = '開啟中'
 export const SLOW_OPEN_TEXT = '超過 1 分鐘還沒連上，可能停在登入或詢問畫面，請按「終端」處理。'
 export const OPEN_TERM_LABEL = '終端'
 export const LOOKUP_FAIL_TEXT = '查不到它的終端視窗，稍後會再試。'
+const PANE_BY_PROCESS = ['codex', 'pi']
 
 // 剛消失的暫時列要交給誰：[{ from, to }]；名單上認得出那位就給他的 id，認不出（開不起來）給 null
 export const pendingHandover = (before, after, friends) =>
   (before ?? []).filter(p => !after.some(x => x.id === p.id)).map(p => ({ from: p.id, to: resolveTyped(friends, p.node, p.agent)?.id ?? null }))
 
-// 這一列要拿什麼去找窗：這台的暫時列給打的名字，這台的 codex 僅顯示列給程序編號；其他（含別台）都不找
 export function openWaitQuery(friend, selfNode) {
   if (!friend || !selfNode || friend.node !== selfNode) return null
   if (friend.pending) return { typed: friend.agent }
-  if (friend.entryKind !== 'process' || friend.engine !== 'codex') return null
+  if (friend.entryKind !== 'process' || !PANE_BY_PROCESS.includes(friend.engine)) return null
   const pid = Number(procPidOf(friend.agent))
   return pid > 0 ? { pid } : null
 }
