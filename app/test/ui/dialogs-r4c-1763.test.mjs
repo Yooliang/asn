@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import { mountComponent } from '../helpers/render.mjs'
 import { AsnTermClose } from '../../ui/parts/term-dialogs.mjs'
 import { AsnAcctDone, AsnAcctIncoming, AsnDeviceAcct } from '../../ui/parts/account-dialogs.mjs'
-import { AsnLaunchNotice, AsnModelDlg, launchNoticeLines } from '../../ui/parts/launch-dialogs.mjs'
+import { AsnLaunchNotice, AsnModelDlg } from '../../ui/parts/launch-dialogs.mjs'
 import { PartnerOpDialog, opStatusKind } from '../../ui/lib/partner/partner-ops-ui.mjs'
 import { dialogView } from '../../ui/lib/device/device-acct-dialog.mjs'
 import { TERM_CLOSE_NOTE } from '../../ui/lib/term/term-chat.mjs'
@@ -49,7 +49,8 @@ test('#1763 R4c 清單頁的六個框都有掛上也都有註冊', () => {
 
 test('#1763 R4c 關閉終端確認框：取消在左、兩顆鈕各發各的事件', using(AsnTermClose, { st: closing }, async m => {
   assert.equal(box(m).getAttribute('aria-label'), closing.title)
-  assert.equal(box(m).querySelector('.asn-note').textContent.trim(), TERM_CLOSE_NOTE)
+  assert.equal(box(m).querySelector('p.asn-lead')?.textContent.trim(), TERM_CLOSE_NOTE, '主句是黑字原字級')
+  assert.equal(all(m, '.asn-note').length, 0)
   assert.deepEqual(labels(m), ['取消', '關閉視窗'])
   assert.equal(all(m, '.asn-status').length, 0)
   await press(m, buttons(m)[1])
@@ -70,7 +71,8 @@ const modelText = { title: '切換「小格」的模型', lead: '要換成 Opus 
 const modelState = { busy: false, done: '', error: '', manual: '', copied: false }
 
 test('#1763 R4c 切換模型框：確認前有說明與兩顆鈕', using(AsnModelDlg, { dlg: modelState, text: modelText }, async m => {
-  assert.equal(box(m).querySelector('.asn-note').textContent.trim(), '要換成 Opus 嗎？')
+  assert.equal(box(m).querySelector('p.asn-lead')?.textContent.trim(), '要換成 Opus 嗎？', '問句是主句')
+  assert.equal(all(m, '.asn-note').length, 0)
   assert.deepEqual(all(m, '.model-points li').map(li => li.textContent), ['視窗會重開'])
   assert.deepEqual(labels(m), ['先不要', '切換'])
   await press(m, buttons(m)[1])
@@ -99,13 +101,9 @@ test('#1763 R4c 切換模型框：失敗附手動指令時可以複製', using(A
   assert.deepEqual(m.emitted('copy'), [[]])
 }))
 
-test('#1763 R4c 啟動通知：一行一句、空行不佔位', () => {
-  assert.deepEqual(launchNoticeLines('第一句\n\n第二句\n'), ['第一句', '第二句'])
-  assert.deepEqual(launchNoticeLines(undefined), [])
-})
-
 test('#1763 R4c 啟動通知：有記錄檔時可以開資料夾', using(AsnLaunchNotice, { notice: { title: '開新夥伴失敗', body: '「小格」沒有成功啟動。\n原因不明', logPath: 'C:\\logs\\bridge.log' } }, async m => {
-  assert.deepEqual(all(m, '.asn-note').map(p => p.textContent.trim()), ['「小格」沒有成功啟動。', '原因不明', '記錄檔：C:\\logs\\bridge.log'])
+  assert.deepEqual(all(m, 'p.asn-lead').map(p => p.textContent.trim()), ['「小格」沒有成功啟動。\n原因不明'], '內文是主句、換行照原文')
+  assert.deepEqual(all(m, '.asn-note').map(p => p.textContent.trim()), ['記錄檔：C:\\logs\\bridge.log'])
   assert.deepEqual(labels(m), ['開啟記錄資料夾', '知道了'])
   await press(m, buttons(m)[0])
   assert.deepEqual(m.emitted('open-log'), [[]])
@@ -131,6 +129,8 @@ test('#1763 R4c 切換帳號框：使用中與登入不完整的選不了、沒�
   assert.deepEqual(labels(m), ['關閉', '切換'])
   assert.equal(buttons(m)[1].disabled, true)
   assert.equal(all(m, '.asn-status').length, 0, '沒有訊息就不佔一行')
+  assert.deepEqual(all(m, 'p.asn-lead').map(p => p.textContent.trim()), [view.currentText], '只有目前使用是主句')
+  assert.ok(all(m, '.asn-note').some(n => n.textContent.includes(view.onlineText)) && all(m, '.asn-note').some(n => n.textContent.includes(view.reportedText)))
   m.clearEmitted()
   await m.trigger(radios[1], 'change')
   assert.deepEqual(m.emitted('pick'), [['b@x.test']])
@@ -151,6 +151,8 @@ const ask = vendor => ({ id: 'ID9', vendor, fromLabel: 'Oppo 手機', email: 'b@
 
 test('#1763 R4c 別台要求切換：拒絕與同意帶著那一筆的編號；✕ 等同拒絕', using(AsnAcctIncoming, { item: ask('claude') }, async m => {
   assert.equal(box(m).getAttribute('aria-label'), '有人要切換這台的 Claude 帳號')
+  assert.deepEqual(all(m, 'p.asn-lead').map(p => p.textContent.trim()), ['「Oppo 手機」要求把這台電腦的 Claude 帳號切換成 b@x.test。'])
+  assert.ok(box(m).querySelector('.asn-note').textContent.includes('不是你本人操作就按拒絕'))
   assert.deepEqual(labels(m), ['拒絕', '同意切換'])
   await press(m, buttons(m)[0])
   assert.deepEqual(m.emitted('decline'), [['ID9']])
@@ -160,6 +162,8 @@ test('#1763 R4c 別台要求切換：拒絕與同意帶著那一筆的編號；�
 }))
 
 test('#1763 R4c 切好後的通知：Claude 可以還原', using(AsnAcctDone, { item: ask('claude') }, async m => {
+  assert.deepEqual(all(m, 'p.asn-lead').map(p => p.textContent.trim()), ['「Oppo 手機」要求把這台電腦的 Claude 帳號切換成 b@x.test，已經切好了。'])
+  assert.ok(box(m).querySelector('.asn-note').textContent.includes('請按「還原」'))
   assert.deepEqual(labels(m), ['還原', '知道了'])
   await press(m, buttons(m)[0])
   assert.deepEqual(m.emitted('undo'), [['ID9']])
@@ -178,9 +182,9 @@ const settle = async m => {
   await m.nextTick()
 }
 
-test('#1763 R4c 夥伴操作框的進度狀態：送出與進行中是忙碌，成功與失敗各有樣子，其他是一般', () => {
-  assert.deepEqual(['sent', 'working', 'done', 'failed', 'unconfirmed', undefined].map(phase => opStatusKind({ phase })), ['busy', 'busy', 'ok', 'fail', 'empty', 'empty'])
-  assert.equal(opStatusKind(null), 'empty')
+test('#1763 R4c 夥伴操作框的進度狀態：送出與進行中是忙碌，成功與失敗各有樣子，其他走主句', () => {
+  assert.deepEqual(['sent', 'working', 'done', 'failed', 'unconfirmed', undefined].map(phase => opStatusKind({ phase })), ['busy', 'busy', 'ok', 'fail', '', ''])
+  assert.equal(opStatusKind(null), '')
 })
 
 test('#1763 R4c 夥伴操作框：改名的主要鈕與取消是共用按鈕，名字不合格寫在狀態行', using(PartnerOpDialog, { friend, op: 'rename', api: {} }, async m => {
@@ -199,6 +203,7 @@ test('#1763 R4c 夥伴操作框：移除是危險鈕、不是主要鈕', using(P
   assert.equal(ok.textContent.trim(), '移除')
   assert.ok(ok.classList.contains('st-danger'))
   assert.ok(!ok.classList.contains('lv-primary'))
+  assert.ok(box(m).querySelector('p.asn-lead')?.textContent.trim(), '操作框的開頭那句是主句')
 }))
 
 test('#1763 R4c 夥伴操作框：查詢失敗寫在失敗狀態行，可以重試或關閉', async () => {

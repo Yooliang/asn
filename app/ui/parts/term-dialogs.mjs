@@ -180,7 +180,7 @@ export const AsnTermClose = {
   emits: ['cancel', 'confirm'],
   setup: () => ({ TERM_CLOSE_NOTE }),
   template: `<asn-dialog layout="split" :title="st.title" @close="$emit('cancel')">
-    <asn-note>{{ TERM_CLOSE_NOTE }}</asn-note>
+    <p class="asn-lead">{{ TERM_CLOSE_NOTE }}</p>
     <asn-status kind="fail" :text="st.error" v-if="st.error"></asn-status>
     <asn-actions class="partner-actions">
       <asn-button :disabled="st.busy" @click="$emit('cancel')">取消</asn-button>

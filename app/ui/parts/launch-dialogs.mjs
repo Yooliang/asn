@@ -12,7 +12,7 @@ export const AsnModelDlg = {
   },
   emits: ['close', 'copy', 'submit'],
   template: `<asn-dialog layout="split" :title="text.title" @close="$emit('close')">
-    <asn-note v-if="!dlg.done">{{ text.lead }}</asn-note>
+    <p class="asn-lead" v-if="!dlg.done">{{ text.lead }}</p>
     <ul class="model-points" v-if="!dlg.done && !dlg.error"><li v-for="p in text.points" :key="p">{{ p }}</li></ul>
     <asn-status kind="busy" text="正在切換…（舊視窗關掉、新視窗開好大約要十幾秒）" v-if="dlg.busy"></asn-status>
     <asn-status kind="ok" :text="dlg.done" v-if="dlg.done"></asn-status>
@@ -29,16 +29,13 @@ export const AsnModelDlg = {
   </asn-dialog>`,
 }
 
-export const launchNoticeLines = body => String(body ?? '').split('\n').filter(line => line.trim())
-
 export const AsnLaunchNotice = {
   name: 'AsnLaunchNotice',
   components: KIT,
   props: { notice: { type: Object, required: true } },
   emits: ['close', 'open-log'],
-  setup: () => ({ launchNoticeLines }),
   template: `<asn-dialog layout="split" :title="notice.title" @close="$emit('close')">
-    <asn-note v-for="(line, i) in launchNoticeLines(notice.body)" :key="i">{{ line }}</asn-note>
+    <p class="asn-lead">{{ notice.body }}</p>
     <asn-note v-if="notice.logPath">記錄檔：<code>{{ notice.logPath }}</code></asn-note>
     <asn-actions class="partner-actions">
       <asn-button v-if="notice.logPath" @click="$emit('open-log')">開啟記錄資料夾</asn-button>

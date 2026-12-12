@@ -16,7 +16,7 @@ export const AsnDeviceAcct = {
   emits: ['close', 'pick', 'switch'],
   setup: () => ({ CONFIRM_NOTE, CLOSE_NOTE }),
   template: `<asn-dialog layout="split" :title="title" @close="$emit('close')">
-    <asn-note>{{ view.onlineText }}<br>{{ view.currentText }}<br>{{ view.reportedText }}</asn-note>
+    <div><asn-note>{{ view.onlineText }}</asn-note><p class="asn-lead">{{ view.currentText }}</p><asn-note>{{ view.reportedText }}</asn-note></div>
     <ul class="acct-list" v-if="view.rows.length">
       <li v-for="a in view.rows" :key="a.email">
         <label class="chk"><input type="radio" name="device-acct" :value="a.email" :checked="a.picked" :disabled="a.current || a.incomplete || busy" @change="$emit('pick', a.email)" /><span class="acct-txt"><span class="acct-name">{{ a.email }}<em v-if="a.current">使用中</em><em v-else-if="a.incomplete">{{ a.incompleteLabel }}</em></span><small class="acct-warn" v-if="a.incomplete && !a.current">{{ a.incompleteReason }}</small><small v-if="a.plan">{{ a.plan }}</small><small class="acct-quota" :class="{ stale: a.quotaStale }" v-if="a.quotaText">{{ a.quotaText }}<template v-if="a.quotaMeta">（{{ a.quotaMeta }}）</template></small></span></label>
@@ -38,7 +38,7 @@ export const AsnAcctIncoming = {
   emits: ['decline', 'approve'],
   setup: () => ({ vendorName }),
   template: `<asn-dialog layout="split" :title="'有人要切換這台的 ' + vendorName(item.vendor) + ' 帳號'"@close="$emit('decline', item.id)">
-    <asn-note>「{{ item.fromLabel }}」要求把這台電腦的 {{ vendorName(item.vendor) }} 帳號切換成 {{ item.email }}。</asn-note>
+    <p class="asn-lead">「{{ item.fromLabel }}」要求把這台電腦的 {{ vendorName(item.vendor) }} 帳號切換成 {{ item.email }}。</p>
     <asn-note><template v-if="item.vendor === 'grok'">同意後，這台開著的 Grok 視窗要關掉重開，才會用新帳號。</template><template v-else>同意後馬上生效，開著的 Claude 視窗不用重開。</template>不是你本人操作就按拒絕。</asn-note>
     <asn-actions class="partner-actions">
       <asn-button @click="$emit('decline', item.id)">拒絕</asn-button>
@@ -54,7 +54,7 @@ export const AsnAcctDone = {
   emits: ['undo', 'dismiss'],
   setup: () => ({ vendorName }),
   template: `<asn-dialog layout="split" :title="'已依手機的要求切換 ' + vendorName(item.vendor) + ' 帳號'"@close="$emit('dismiss', item.id)">
-    <asn-note>「{{ item.fromLabel }}」要求把這台電腦的 {{ vendorName(item.vendor) }} 帳號切換成 {{ item.email }}，已經切好了。</asn-note>
+    <p class="asn-lead">「{{ item.fromLabel }}」要求把這台電腦的 {{ vendorName(item.vendor) }} 帳號切換成 {{ item.email }}，已經切好了。</p>
     <asn-note><template v-if="item.vendor === 'grok'">開著的 Grok 視窗要關掉重開，才會用新帳號。不是你本人操作，請到設定關掉「允許切換帳號」。</template><template v-else>開著的 Claude 視窗不用重開。不是你本人操作，請按「還原」（會回到這次切換之前的帳號），並到設定關掉「允許切換帳號」。</template></asn-note>
     <asn-actions class="partner-actions">
       <asn-button v-if="item.vendor !== 'grok'" @click="$emit('undo', item.id)">還原</asn-button>

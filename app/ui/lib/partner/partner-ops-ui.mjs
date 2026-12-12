@@ -274,7 +274,7 @@ export function opDialogText(op, name, device = '', engine = 'claude', { hasList
 }
 
 const OP_STATUS_KIND = Object.freeze({ sent: 'busy', working: 'busy', done: 'ok', failed: 'fail' })
-export const opStatusKind = view => OP_STATUS_KIND[view?.phase] ?? 'empty'
+export const opStatusKind = view => OP_STATUS_KIND[view?.phase] ?? ''
 
 export const PartnerOpDialog = {
   name: 'PartnerOpDialog',
@@ -393,7 +393,7 @@ export const PartnerOpDialog = {
   template: `
 <asn-dialog :title="text.title" @close="close">
   <template v-if="st.phase === 'form'">
-    <asn-note v-if="text.lead">{{ text.lead }}</asn-note>
+    <p class="asn-lead" v-if="text.lead">{{ text.lead }}</p>
     <label class="op-field" v-if="isSelfPull">名字
       <input class="set-input" type="text" v-model="form.newName" :maxlength="PARTNER_NAME_MAX" aria-label="接進收發室的名字" @keydown.enter.prevent="submit">
     </label>
@@ -433,7 +433,8 @@ export const PartnerOpDialog = {
     </asn-actions>
   </template>
   <template v-else>
-    <asn-status :kind="opStatusKind(st.view)" :text="st.view.text" v-if="st.view && st.view.text"></asn-status>
+    <asn-status :kind="opStatusKind(st.view)" :text="st.view.text" v-if="st.view && st.view.text && opStatusKind(st.view)"></asn-status>
+    <p class="asn-lead" v-else-if="st.view && st.view.text">{{ st.view.text }}</p>
     <ol class="op-steps" v-if="st.view && st.view.steps" aria-label="換班接手的進度">
       <li v-for="s in st.view.steps" :key="s.key" :class="'op-step-' + s.state">{{ s.text }}</li>
     </ol>
