@@ -26,13 +26,17 @@ export const bad = msg => { throw new StepError(msg) }
 export const trimmed = s => String(s ?? '').trim()
 
 /** latest.json：既有內容原樣保留，只新增 platforms["linux-x86_64"]；版本不對、沒有電腦版項、已有 Linux 項都擋 */
-export function mergeLinuxLatest({ latestText, version, signature, url }) {
+export function mergeLinuxLatest({ latestText, version, signature, url, allowSame = false, precheck = false }) {
   let old
   try { old = JSON.parse(latestText) } catch { bad('官網 latest.json 不是合法的 JSON') }
   if (old?.version !== version) bad(`官網 latest.json 的版本是 ${old?.version}，不是 ${version}：Linux 版要接在同版的電腦版之後，請先發電腦版`)
   if (!old.platforms?.['windows-x86_64']) bad('官網 latest.json 沒有 windows-x86_64 項：先發電腦版')
-  if (old.platforms[LINUX_PLATFORM]) bad(`官網 latest.json 已經有 ${LINUX_PLATFORM} 項：不覆蓋，請人工確認`)
   const sig = String(signature ?? '').trim()
+  const have = old.platforms[LINUX_PLATFORM]
+  if (have && !precheck) {
+    if (!allowSame || String(have.signature ?? '').trim() !== sig || have.url !== url) bad(`官網 latest.json 已經有 ${LINUX_PLATFORM} 項：不覆蓋，請人工確認`)
+    return { latest: old, text: latestText }
+  }
   if (!sig) bad('簽章是空的')
   const next = { ...old, platforms: { ...old.platforms, [LINUX_PLATFORM]: { signature: sig, url } } }
   return { latest: next, text: `${JSON.stringify(next, null, 2)}\n` }

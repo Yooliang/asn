@@ -22,7 +22,7 @@ import { SiteFilesError, SITE_BASE as SHARED_SITE_BASE, buildSiteFiles, compareV
 import { verifyOnline } from './verify_online.mjs'
 import { checkRecord } from './site_record_check.mjs'
 import { listZip } from './zip_lite.mjs'
-import { REPO, publishRelease as realPublishRelease, attachToRelease as realAttachToRelease, realGh, realGhDownload, releaseState, sha256 } from './github_release.mjs'
+import { REPO, publishRelease as realPublishRelease, attachToRelease as realAttachToRelease, realGh, realGhDownload, releaseState, reuseReleaseSig, sha256 } from './github_release.mjs'
 import { pushSiteToMain, checkoutSiteSha, redeployIfSiteMoved } from './site_to_main.mjs'
 import { linuxSignPublish } from './linux_publish.mjs'
 import { makeAsnCli, asnCliFail, formatPostFailedMarker } from './asn_cli.mjs'
@@ -248,7 +248,10 @@ export async function localSignPublish(opts, deps) {
 
     // ---- 3 本機簽章
     await step(3, '本機簽章', async () => {
-      const sigPath = await signer.sign(S.exe)
+      let old
+      try { old = await reuseReleaseSig({ gh, fetchFn, version, name: `${installerName(version)}.sig`, log }) } catch (e) { bad(e.message) }
+      if (old) fsx.writeFileSync(`${S.exe}.sig`, old)
+      const sigPath = old ? `${S.exe}.sig` : await signer.sign(S.exe)
       if (sigPath !== `${S.exe}.sig`) bad('簽章檔不在預期的位置（安裝檔旁的 .sig）')
       S.sigText = fsx.readFileSync(sigPath, 'utf8')
       if (!S.sigText.trim()) bad('簽章檔是空的')

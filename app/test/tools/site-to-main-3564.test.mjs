@@ -111,6 +111,19 @@ test('#3564 部署後主線的 site/ 又動了→觸發一次 site-deploy；沒�
 })
 
 test('#3564 兩支發版腳本部署後都要呼叫 redeployIfSiteMoved，checkout 不帶 --force', () => {
-  for (const f of ['release/local_sign_publish.mjs', 'release/linux_publish.mjs']) assert.match(fs.readFileSync(new URL(`../../../${f}`, import.meta.url), 'utf8'), /redeployIfSiteMoved\(/, f)
+  for (const f of ['release/local_sign_publish.mjs', 'release/linux_publish.mjs']) for (const fn of ['redeployIfSiteMoved', 'reuseReleaseSig']) assert.match(fs.readFileSync(new URL(`../../../${f}`, import.meta.url), 'utf8'), new RegExp(`${fn}\\(`), `${f} ${fn}`)
   assert.doesNotMatch(fs.readFileSync(new URL('../../../release/site_to_main.mjs', import.meta.url), 'utf8'), /--force', '--detach/)
+})
+
+test('#3584 Linux 重跑：主線已有同簽章同網址的 Linux 項→原樣保留；簽章或網址不同、沒開 allowSame 都照舊停', async () => {
+  const { mergeLinuxLatest } = await import('../../../release/linux_latest_lib.mjs')
+  const win = { 'windows-x86_64': { signature: 'W', url: 'wu' } }
+  const text = v => `${JSON.stringify({ version: '0.3.22', platforms: { ...win, 'linux-x86_64': v } }, null, 2)}\n`
+  const have = text({ signature: 'S', url: 'u' })
+  const same = mergeLinuxLatest({ latestText: have, version: '0.3.22', signature: ' S\n', url: 'u', allowSame: true })
+  assert.equal(same.text, have)
+  assert.throws(() => mergeLinuxLatest({ latestText: have, version: '0.3.22', signature: 'S', url: 'u' }), /已經有/)
+  assert.throws(() => mergeLinuxLatest({ latestText: have, version: '0.3.22', signature: 'OTHER', url: 'u', allowSame: true }), /已經有/)
+  assert.throws(() => mergeLinuxLatest({ latestText: have, version: '0.3.22', signature: 'S', url: 'other', allowSame: true }), /已經有/)
+  assert.doesNotThrow(() => mergeLinuxLatest({ latestText: have, version: '0.3.22', signature: 'x', url: 'x', precheck: true }))
 })
