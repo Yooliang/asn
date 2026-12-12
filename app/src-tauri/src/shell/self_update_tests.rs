@@ -96,7 +96,7 @@ pub(super) fn source() -> Source {
 /// 官網說最新是 `version`，Release 上 `version` 底下放的是 `signed` 那一版簽過的兩個檔
 pub(super) fn site(version: &str, signed: &[(&str, &str)]) -> Files {
     let mut f = Files::default();
-    f.0.insert(source().latest_url, format!(r#"{{"version":"{version}"}}"#).into_bytes());
+    f.0.insert(source().latest_url, format!(r#"{{"version":"{version}","platforms":{{"linux-x86_64":{{}}}}}}"#).into_bytes());
     for (bin, fixture_name) in signed {
         let url = format!("{}v{version}/{}", source().release_base, asset_name(bin, version, "x86_64"));
         f.0.insert(format!("{url}.sig"), fixture(&format!("{fixture_name}.sig")));
@@ -123,6 +123,18 @@ pub(super) fn installed() -> tempfile::TempDir {
 #[cfg(unix)]
 pub(super) fn read(d: &Path, file: &str) -> String {
     std::fs::read_to_string(d.join(file)).unwrap_or_default()
+}
+
+#[cfg(unix)]
+#[test]
+fn 官網那一版沒有這個平台的檔_當作沒有新版_不下載() {
+    let d = installed();
+    let mut files = site("9.9.9", &[("asn-bridge", BRIDGE), ("asn-cli", CLI)]);
+    files.0.insert(source().latest_url, br#"{"version":"9.9.9","platforms":{"windows-x86_64":{}}}"#.to_vec());
+    assert!(matches!(plan_with(&files, "0.3.12", d.path()), Ok(Plan::Latest)));
+    assert!(!d.path().join(DOWNLOAD_DIR).exists(), "沒有新版就不建下載資料夾");
+    files.0.insert(source().latest_url, br#"{"version":"9.9.9"}"#.to_vec());
+    assert!(matches!(plan_with(&files, "0.3.12", d.path()), Ok(Plan::Latest)), "連 platforms 都沒有也一樣");
 }
 
 #[cfg(unix)]

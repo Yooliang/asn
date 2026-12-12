@@ -232,12 +232,17 @@ fn prepare_in(env: &Env, dir: &Path) -> Result<Plan, Fail> {
         return Err(fail(BAD_ARCH, env.arch));
     }
     let text = env.latest.get_text(&env.source.latest_url, 64 * 1024).map_err(|e| fail(DOWNLOAD_FAILED, e))?;
-    let version = serde_json::from_str::<serde_json::Value>(&text)
-        .ok()
+    let latest = serde_json::from_str::<serde_json::Value>(&text).ok();
+    let version = latest
+        .as_ref()
         .and_then(|v| v["version"].as_str().map(str::to_string))
         .filter(|v| vi::valid_version(v))
         .ok_or_else(|| fail(DOWNLOAD_FAILED, "latest.json 讀不出版號"))?;
     if !newer(env.current, &version) {
+        return Ok(Plan::Latest);
+    }
+    let platform = format!("linux-{}", env.arch);
+    if !latest.as_ref().is_some_and(|v| v["platforms"][platform.as_str()].is_object()) {
         return Ok(Plan::Latest);
     }
     let work = dir.join(DOWNLOAD_DIR);
