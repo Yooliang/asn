@@ -369,7 +369,9 @@ mod tests {
     fn 群組信抬頭的群組名稱走共用的名稱清理() {
         let msg = json!({ "trust": "member", "from_label": "甲", "seq": 1 });
         assert_eq!(room_header("一\n二]三【四】= 五\u{2028}六", &msg), "[群組 一 二三四＝ 五 六] trust=member from=甲 #1");
-        for name in ["財務小組", "Asn 開發 群", "出遊🎉"] {
+        assert_eq!(room_header("一\u{200B}二\u{200E}三\u{200F}四\u{202A}五\u{202E}六\u{2066}七\u{2069}八\u{FEFF}九", &msg), "[群組 一二三四五六七八九] trust=member from=甲 #1");
+        assert_eq!(crate::bridge::mail::clean_label("甲\u{202E}乙"), "甲乙");
+        for name in ["財務小組", "Asn 開發 群", "出遊🎉", "一家人👨\u{200D}👩\u{200D}👧"] {
             assert_eq!(room_header(name, &msg), format!("[群組 {name}] trust=member from=甲 #1"));
         }
     }

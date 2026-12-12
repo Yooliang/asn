@@ -144,12 +144,8 @@ pub async fn main(sub: &str, argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i
     let list = rl.api("room_list", None).await.map_err(backend)?;
     let rooms = list.get("rooms").and_then(Value::as_array).cloned().unwrap_or_default();
     let mine = |r: &Value| r.get("mine").and_then(Value::as_array).map(|m| m.iter().any(|x| x.get("member").and_then(Value::as_str) == Some(my_key.as_str()))).unwrap_or(false);
-    let room = rooms
-        .iter()
-        .filter(|r| mine(r))
-        .find(|r| r.get("id").and_then(Value::as_str) == Some(want))
-        .or_else(|| rooms.iter().filter(|r| mine(r)).find(|r| r.get("name").and_then(Value::as_str).map(|n| crate::bridge::rooms::group_label(n).to_lowercase() == crate::bridge::rooms::group_label(want).to_lowercase()).unwrap_or(false)));
-    let Some(room) = room else {
+    let joined: Vec<&Value> = rooms.iter().filter(|r| mine(r)).collect();
+    let Some(room) = super::room::pick_room(&joined, want)? else {
         return Err(Fail::new(3, format!("找不到「{want}」或你（{}）不在這個群組；用 asn room --rooms 看你在的群組", me.name)));
     };
     let rid = room.get("id").and_then(Value::as_str).unwrap_or("").to_string();

@@ -126,6 +126,26 @@ fn one_line(s: &str, n: usize) -> String {
     if t.chars().count() > n { format!("{}…", t.chars().take(n).collect::<String>()) } else { t }
 }
 
+fn titled<'a>(rooms: &[&'a Value], same: impl Fn(&str) -> bool) -> Vec<&'a Value> {
+    rooms.iter().copied().filter(|r| r.get("name").and_then(Value::as_str).is_some_and(|n| same(n))).collect()
+}
+
+pub(crate) fn pick_room<'a>(rooms: &[&'a Value], want: &str) -> Result<Option<&'a Value>, Fail> {
+    if let Some(r) = rooms.iter().copied().find(|r| r.get("id").and_then(Value::as_str) == Some(want)) {
+        return Ok(Some(r));
+    }
+    let mut hits = titled(rooms, |n| n == want);
+    if hits.is_empty() {
+        let loose = group_label(want).to_lowercase();
+        hits = titled(rooms, |n| !loose.is_empty() && group_label(n).to_lowercase() == loose);
+    }
+    if hits.len() > 1 {
+        let ids: Vec<&str> = hits.iter().filter_map(|r| r.get("id").and_then(Value::as_str)).collect();
+        return Err(Fail::new(3, format!("有兩個以上同名的群組，請改用群組代號：{}", ids.join("、"))));
+    }
+    Ok(hits.pop())
+}
+
 /// 後台算好的標示（自己帳號的夥伴「夥伴名（設備名）」、別的帳號的夥伴「夥伴名（主人名）」），清理過才印
 fn display_label(m: &Value) -> Option<String> {
     m.get("from_display_label").and_then(Value::as_str).map(crate::bridge::rooms::clean_label).filter(|s| !s.is_empty())
@@ -284,11 +304,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
 
     let want = a.read.clone().unwrap_or_default();
     let want = want.trim();
-    let room = mine
-        .iter()
-        .find(|r| r.get("id").and_then(Value::as_str) == Some(want))
-        .or_else(|| mine.iter().find(|r| r.get("name").and_then(Value::as_str).map(|n| group_label(n).to_lowercase() == group_label(want).to_lowercase()).unwrap_or(false)));
-    let Some(room) = room else {
+    let Some(room) = pick_room(&mine, want)? else {
         return Err(Fail::new(3, format!("找不到「{want}」或你（{my_key}）不在這個群組；用 --rooms 看你在的群組")));
     };
     let rid = room.get("id").and_then(Value::as_str).unwrap_or("").to_string();
