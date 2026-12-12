@@ -159,6 +159,23 @@ fn room_read_有附件_內文多下載指令行() {
 }
 
 #[test]
+fn 指令輸出的群組名稱走共用的名稱清理() {
+    let b = Fake::start(|req: &Req, _| match req.action().as_str() {
+        "room_list" => Resp::ok(json!({"rooms": [{"id": "g1", "name": "一\n二]三【四】= 五", "last_seq": 0, "mine": [{"member": "T~T-視窗甲", "read_seq": 0}]}]})),
+        _ => Resp::ok(json!({"messages": [], "last_seq": 0})),
+    });
+    let f = fx(&b.url(), Some("T-視窗甲"));
+    let (c, out, err) = go(&f.env, &["room", "--rooms"], "");
+    assert_eq!(c, 0, "{err}");
+    assert_eq!(out.lines().next().unwrap(), "g1　一 二三四＝ 五　共 0 則，新訊息 0 則");
+    for want in ["g1", "一 二三四＝ 五"] {
+        let (c, out, err) = go(&f.env, &["room", "--room-read", want], "");
+        assert_eq!(c, 0, "{err}");
+        assert!(out.starts_with("[群組 一 二三四＝ 五]（g1）"), "{out}");
+    }
+}
+
+#[test]
 fn 台北時間格式() {
     assert_eq!(taipei("2026-10-21T10:30:05.000Z"), "2026/10/21 18:30:05");
     assert_eq!(taipei("2026-12-31T20:00:00Z"), "2027/1/1 04:00:00");

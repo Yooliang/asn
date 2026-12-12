@@ -57,6 +57,10 @@ pub fn clean_label(s: &str) -> String {
     t.split_whitespace().collect::<Vec<_>>().join("_").chars().take(crate::names::PARTNER_NAME_MAX).collect()
 }
 
+pub fn group_label(title: &str) -> String {
+    crate::bridge::mail::clean_label(title).replace('=', "＝")
+}
+
 /// 寄件人標示：後台給的 from_display_label（真人帳號名、自己帳號的夥伴「夥伴名（設備名）」、別的帳號的夥伴「夥伴名（主人名）」）優先，其次 from_label；舊後台沒有 → 退回 from_name／節點/視窗名。
 /// 帳號代號（`/u:…`、`u:…`）、`~u:…` 一律不外露
 pub fn from_text(msg: &Value) -> String {
@@ -76,7 +80,7 @@ pub fn room_header(room_name: &str, msg: &Value) -> String {
     let trust = msg.get("trust").and_then(Value::as_str).unwrap_or("");
     let rel = msg.get("relation").and_then(Value::as_str).filter(|r| !r.is_empty() && r.len() <= 16 && r.chars().all(|c| c.is_ascii_lowercase() || c == '_'));
     let rel = rel.map(|r| format!(" relation={r}")).unwrap_or_default();
-    format!("[群組 {room_name}] trust={trust} from={}{rel} #{}", from_text(msg), num_text(msg.get("seq")))
+    format!("[群組 {}] trust={trust} from={}{rel} #{}", group_label(room_name), from_text(msg), num_text(msg.get("seq")))
 }
 
 fn has_relation(msg: &Value) -> bool {
@@ -360,6 +364,15 @@ impl Cursors {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn 群組信抬頭的群組名稱走共用的名稱清理() {
+        let msg = json!({ "trust": "member", "from_label": "甲", "seq": 1 });
+        assert_eq!(room_header("一\n二]三【四】= 五\u{2028}六", &msg), "[群組 一 二三四＝ 五 六] trust=member from=甲 #1");
+        for name in ["財務小組", "Asn 開發 群", "出遊🎉"] {
+            assert_eq!(room_header(name, &msg), format!("[群組 {name}] trust=member from=甲 #1"));
+        }
+    }
 
     /// #2479：群組抬頭的寄件人標示放得下上限 60 字的夥伴名，超過才截
     #[test]

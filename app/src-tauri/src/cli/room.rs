@@ -9,6 +9,7 @@ use super::caller::{backend, find_caller, http_status, identity, relay};
 use super::env::Env;
 use super::{Fail, Io, R};
 use crate::bridge::attach::{normalize, notes_for};
+use crate::bridge::rooms::group_label;
 use crate::relay::encode_component;
 use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
@@ -275,7 +276,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
                 Some(b) => format!("　最後：{}{}", if r.get("last_from_kind").and_then(Value::as_str) == Some("system") { String::new() } else { format!("{}：", r.get("last_from_name").and_then(Value::as_str).unwrap_or("")) }, one_line(b, 60)),   // 系統訊息的內文自己就有人名（#3056）
                 None => String::new(),
             };
-            io.outln(&format!("{}　{}　共 {last_seq} 則，新訊息 {fresh} 則{last}", r.get("id").and_then(Value::as_str).unwrap_or(""), r.get("name").and_then(Value::as_str).unwrap_or("")));
+            io.outln(&format!("{}　{}　共 {last_seq} 則，新訊息 {fresh} 則{last}", r.get("id").and_then(Value::as_str).unwrap_or(""), group_label(r.get("name").and_then(Value::as_str).unwrap_or(""))));
         }
         io.outln(&format!("看內容：{} --room-read <群組id> --last 20", env.prefix("room").unwrap_or_else(|| "asn room".into())));
         return Ok(0);
@@ -286,12 +287,12 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     let room = mine
         .iter()
         .find(|r| r.get("id").and_then(Value::as_str) == Some(want))
-        .or_else(|| mine.iter().find(|r| r.get("name").and_then(Value::as_str).map(|n| n.to_lowercase() == want.to_lowercase()).unwrap_or(false)));
+        .or_else(|| mine.iter().find(|r| r.get("name").and_then(Value::as_str).map(|n| group_label(n).to_lowercase() == group_label(want).to_lowercase()).unwrap_or(false)));
     let Some(room) = room else {
         return Err(Fail::new(3, format!("找不到「{want}」或你（{my_key}）不在這個群組；用 --rooms 看你在的群組")));
     };
     let rid = room.get("id").and_then(Value::as_str).unwrap_or("").to_string();
-    let rname = room.get("name").and_then(Value::as_str).unwrap_or("").to_string();
+    let rname = group_label(room.get("name").and_then(Value::as_str).unwrap_or(""));
     let last_seq = room.get("last_seq").and_then(Value::as_u64).unwrap_or(0);
     let n = if a.since.is_some() { MAX_LAST } else { a.last.unwrap_or(20) };
     let since = match a.since {

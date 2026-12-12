@@ -148,7 +148,7 @@ pub async fn main(sub: &str, argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i
         .iter()
         .filter(|r| mine(r))
         .find(|r| r.get("id").and_then(Value::as_str) == Some(want))
-        .or_else(|| rooms.iter().filter(|r| mine(r)).find(|r| r.get("name").and_then(Value::as_str).map(|n| n.to_lowercase() == want.to_lowercase()).unwrap_or(false)));
+        .or_else(|| rooms.iter().filter(|r| mine(r)).find(|r| r.get("name").and_then(Value::as_str).map(|n| crate::bridge::rooms::group_label(n).to_lowercase() == crate::bridge::rooms::group_label(want).to_lowercase()).unwrap_or(false)));
     let Some(room) = room else {
         return Err(Fail::new(3, format!("找不到「{want}」或你（{}）不在這個群組；用 asn room --rooms 看你在的群組", me.name)));
     };
