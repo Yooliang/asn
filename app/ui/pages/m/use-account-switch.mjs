@@ -36,13 +36,18 @@ import {
 import { createGripDrag } from '../../lib/device/device-grip.mjs'
 import { activeFriends } from '../../lib/partner/archive.mjs'
 import { isMergedAway, isNoticeFriend } from '../../lib/notice/notice.mjs'
-import { mobileAskApi, mobileSetupApi, openLink } from '../../lib/core/tauri.mjs'
+import { mobileSetupApi, openLink } from '../../lib/core/tauri.mjs'
+import { knownPeers } from '../../lib/mobile/mobile-known-peers.mjs'
+import { authRouteOf } from '../../lib/account/auth-entry.mjs'
+import { transportsFor } from '../../shells/transports.mjs'
+import { capsAndroid } from '../../shells/caps-android.mjs'
 import { joinKnown, removedDevices } from '../../lib/device/device-known.mjs'
 import { acctPage } from '../../lib/mobile/mobile-fourth.mjs'
 import {
   acctTransport, info, nav, fourthNav, friends, conn, nodeOrder, nodeFacts, nodeNames, nodeAsn, nodeCloudOnline, devPrefs,
   prefs, notifyResult, go
 } from './boot.mjs'
+const { accountAuth } = transportsFor(capsAndroid)
 
 const { reactive, ref, computed, watch } = Vue
 
@@ -197,7 +202,7 @@ export function useAccountSwitch({
       const email = a.account
       void acctRowTracker.press({
         key: switchRowKey(vendor, email, b.node), label: b.label,
-        run: async note => { const v = await runAcctSwitch(acctTransport, b.node, email, { onUpdate: u => note(u.note ?? '') }); return v.phase === 'done' ? { ok: true } : { ok: false, fail: v.fail } },
+        run: async note => { const v = await runAcctSwitch(acctTransport, b.node, email, { onUpdate: u => note(u.note ?? '', u.cancel ?? null) }); return v.phase === 'done' ? { ok: true } : { ok: false, fail: v.fail } },
         reload: async () => { await loadRoster(); await loadAcct(b.node, true) },
         synced: () => acctRowCurrent(vendor, email, b.node),
       })
@@ -217,17 +222,19 @@ export function useAccountSwitch({
     const setupAsk = node => { setupReset(); Object.assign(setupSt, { node, stage: 'confirm' }) }
     // 重新登入不走原位確認：帳號頁、設備細部頁、新電腦引導卡都開同一個抽屜（#2557）
     const reloginDrawer = createReloginDrawer({
-      setupApi: mobileSetupApi, askApi: mobileAskApi, reactive, notify: notifyResult,
+      authApi: accountAuth, verifyApi: knownPeers, reactive, notify: notifyResult,
       openPage: url => openLoginPage(url, SECRET_TEXT.openFail),
       readClipboard: () => navigator.clipboard.readText(),
-      onDone: node => { void loadRoster(); void loadAcct(node, true) },   // 帳號頁的「登入已失效」提示跟著消失（#1960）
+      onAuthorized: ({ node }) => { void loadRoster(); void loadAcct(node, true) },   // 帳號頁的「登入已失效」提示跟著消失（#1960）
     })
     // 抽屜佔一筆瀏覽記錄：系統返回鍵退掉那一筆＝按左下那一顆；抽屜自己關掉時把那一筆退掉
-    const openRelogin = (node, account = '') => {
+    const openRelogin = (node, account = '', route = '') => {
       if (nav.sheet) return
-      void reloginDrawer.open(node, acctDevs.value.find(d => d.key === node)?.label || pqDeviceName(node) || node, account)
+      const dev = acctDevs.value.find(d => d.key === node)
+      void reloginDrawer.open(node, dev?.label || pqDeviceName(node) || node, account, { route: route || authRouteOf(dev) })
       go({ tab: nav.tab, sheet: 'relogin' })
     }
+    const acctAuth = { api: accountAuth, authorize: p => openRelogin(p.node, p.account, p.route) }
     watch(() => nav.sheet, s => { if (s !== 'relogin') void reloginDrawer.dismiss() })
     watch(() => reloginDrawer.state.active, on => { if (!on && nav.sheet === 'relogin') history.back() })
     const setupNo = () => { if (setupSt.stage === 'confirm') setupReset() }
@@ -412,7 +419,7 @@ export function useAccountSwitch({
       acctCur, acctCanRemove, acctCanShowBack, acctRep, openAcct,
       openAcctInfo, setAcctTab, acctCanSwitchTo, acctDevRows, acctLoginLostOf,
       acctLoginNotices, acctLoginTargets, acctLoginPress, acctReloginPress, acctCurLost, acctDevPress,
-      acctRowResult, setupSt, setupAsk, reloginDrawer, setupNo, setupYes, setupClose, guideNode,
+      acctRowResult, setupSt, setupAsk, reloginDrawer, acctAuth, setupNo, setupYes, setupClose, guideNode,
       guideRowList, guideOn, guideReshow, guideHintView, setGuideHidden, guideSite, guideAct, loginSt,
       loginOpenPage, loginAsk, loginNo, loginYes, loginClose, acctBackToList, acctShowBack, acctAskRemove,
       acctRemoveText, acctRemoveNow, acctRestore, acctDrag, acctMove, gripDown, gripMove, gripUp, gripKey,

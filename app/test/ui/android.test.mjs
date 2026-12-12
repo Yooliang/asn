@@ -228,8 +228,8 @@ test('四個大分頁：夥伴／對話／設定／通知（#1429），橫向翻
   const html = read('ui', 'pages/m/m.html'), css = read('ui', 'themes/base/mobile.css'), js = jsSource('ui/pages/m/m.js')
   assert.deepEqual([...html.matchAll(/<section class="m-pg(?: m-chat(?: m-notice)?)?"(?: :class="[^"]*")? aria-label="([^"]+)">/g)].map(m => m[1]), ['夥伴', '對話', '設定', '通知'])   // 四個分頁的標籤固定、順序固定（內頁另外蓋在進來的那一格上）
   // 分頁列在最上方（pager 之前），不留底部列；視覺高 32px、可點範圍 36px；輸入區貼底並讓出安全區
-  assert.ok(html.indexOf('<nav class="m-tabs"') > html.indexOf('<section class="m-page"') && html.indexOf('<nav class="m-tabs"') < html.indexOf('class="m-pager-wrap"'), '分頁列在 pager 之上')
-  assert.equal((html.match(/<nav class="m-tabs"/g) || []).length, 1, '只有一個分頁列')
+  assert.ok(html.indexOf('<asn-phone-tabs') > html.indexOf('<section class="m-page"') && html.indexOf('<asn-phone-tabs') < html.indexOf('class="m-pager-wrap"'), '分頁列在 pager 之上')
+  assert.equal((html.match(/<asn-phone-tabs/g) || []).length, 1, '只有一個分頁列')
   // 手勢：頁面並排區接觸控（對話分頁在裡面，所以對話上也能左右滑；輸入框與工具列不接手）
   // 邏輯接線：邊緣、輸入、選取、水平鎖定、吸附
   // 手勢本體在共用的 lib/core/swipe-pager.mjs（行為由 swipe-pager.test.mjs 用假觸控事件驗），手機這邊只驗接線
@@ -264,14 +264,14 @@ test('名單頁：群組標題沒有開新夥伴按鈕、標題列沒有重新�
   // 群組標題只有收合鈕；開新夥伴只剩右上角那一個「＋」
   const group = /<div v-for="g in groups"[\s\S]*?<ul v-show/.exec(html)[0]
   assert.doesNotMatch(group, /開新夥伴|openLaunch|m-gplus/, '群組標題旁不放開新夥伴')
-  assert.equal(html.split("pickPlus('launch')").length - 1, 1, '只有標題列右上角「＋」選單一個入口')
+  const frame = read('ui', 'parts/phone-frame.mjs')
+  assert.equal(frame.split("$emit('pick', 'launch')").length - 1, 1, '只有標題列右上角「＋」選單一個入口'); assert.equal(html.split('@pick="pickPlus"').length - 1, 1, '「＋」選單只接一處')
   assert.equal(html.split("openLaunch('')").length - 1, 0, '開新夥伴不再直接散在名單上')
   // 標題列沒有重新整理鈕（改下拉重整）
-  const head = /<header class="m-head">[\s\S]*?<\/header>/.exec(html)[0]
-  assert.doesNotMatch(head, /重新整理|refreshAll|⟳/)
+  const head = /<asn-phone-head :avatar="meAv"[\s\S]*?<\/asn-phone-head>/.exec(html)[0]; assert.doesNotMatch(head, /重新整理|refreshAll|⟳/)
   // 所有圖示按鈕（返回、＋）同一個類別與同尺寸：觸控區 48px、圖示 28px，且都用 SVG（不用字元，大小才會一致）
-  for (const m of html.matchAll(/<button class="m-icon-btn"[^>]*>([\s\S]*?)<\/button>/g)) assert.match(m[1], /<svg class="m-ic" viewBox="0 0 24 24" width="28" height="28"/, m[0].slice(0, 80))
-  assert.ok(html.match(/<button class="m-icon-btn"/g).length >= 3, '返回（開新夥伴）、＋與「⋯」')
+  for (const m of (html + frame).matchAll(/<button (?:v-if="back" )?class="m-icon-btn"[^>]*>([\s\S]*?)<\/button>/g)) assert.match(m[1], /<svg class="m-ic" viewBox="0 0 24 24" width="28" height="28"/, m[0].slice(0, 80))
+  assert.ok((html + frame).match(/class="m-icon-btn[ "]/g).length >= 3, '返回（開新夥伴）、＋與「⋯」')
   const rule = /\.m-icon-btn\{([^}]*)\}/.exec(css)[1]
   assert.match(rule, /width:48px/); assert.match(rule, /height:48px/)
   // 下拉重整：觸控事件接在名單捲動區；動畫只用 transform／opacity；用我們自己的機器人（與 logo.svg 同一份圖形）

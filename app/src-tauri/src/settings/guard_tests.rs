@@ -36,6 +36,7 @@ const HOW_TO: &str = "新增的設定請走 settings::（Doc，或 load_text／s
 /// 分類依 #2162 A-3：乙組＝使用者手寫、外部程式要讀；丙組＝狀態、佇列、計數、快取、產生檔、憑證類，明確不搬進設定層。
 /// 「待搬」＝設定類但還沒搬。
 const PENDING_JSON: &[(&str, usize)] = &[
+    ("shell/login_phone/record.rs", 2),
     // ---- 讀外部程式（Claude／Codex／Grok／Pi）自己維護的檔：不是 ASN 的設定，格式由對方決定，不搬 ----
     ("bridge/engines/codex_state.rs", 1), // 讀 Codex 的 session_index.jsonl（唯讀）
     ("bridge/engines/grok_adopt.rs", 1),  // 讀 Grok 的 ~/.grok/active_sessions.json（唯讀）；錯誤訊息已不再提檔名（畫面不放檔名）
@@ -64,7 +65,6 @@ const PENDING_JSON: &[(&str, usize)] = &[
     ("bridge/forward_gate.rs", 1),        // INFLIGHT_FILE forward-inflight.json：轉交進行中的標記（狀態）
     ("vendors/claude/claude_accounts/switching.rs", 2),  // 讀寫 Claude 的 .credentials.json／.claude.json（外部程式的檔）與帳號庫的 account.json／憑證備份（憑證類，明確不搬進設定層；以前檔名在常數裡掃不到）。claude_accounts.rs 切檔前合計 9 處；切檔後檔名常數（CRED、FRAG 等）留在 claude_accounts.rs、用到的地方在子模組，守門的常數追蹤只看同一支檔，所以只剩這 2 處直接寫檔名的算得到（已知限制 7）
     ("vendors/claude/claude_extra.rs", 1),               // 計到的是 read_dir 裡讀 CREDENTIALS（額外帳號的 .credentials.json 憑證檔，fs::read）1 處；STOPS（claude-extra-stops.json 停用狀態）的路徑經 stops_path 函式回傳才讀，守門沒計到（已知限制 7）；寫入走 atomic::write，不算
-    ("cli/send_rate.rs", 2),              // FILE send-rate.json、REFUNDED send-refunded.json：送信頻率計數（計數類，丙組）
     ("paths/datadir.rs", 1),                    // MARKER：資料夾搬遷完成的標記檔（一次性標記，不是設定）
     ("device/device_id.rs", 1),                  // KNOWN_FILE device_known.json：已知設備清單（狀態；與金鑰同一支，刻意維持自己的寫法）
     ("vendors/grok/grok_accounts.rs", 2),              // 讀寫 Grok 的 auth.json 與帳號庫副本（外部程式的憑證檔，憑證類）

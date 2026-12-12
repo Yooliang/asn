@@ -14,7 +14,7 @@
  "app/src-tauri/src/device/secret_file.rs": 1,
  "app/src-tauri/src/inbox_mode.rs": 1,
  "app/src-tauri/src/launch/mux_watch.rs": 1,
- "app/src-tauri/src/launch/proc_tree.rs": 1,
+ "app/src-tauri/src/launch/proc_tree.rs": 2,
  "app/src-tauri/src/launch/resume.rs": 1,
  "app/src-tauri/src/launch/stuck_resume.rs": 1,
  "app/src-tauri/src/launch/term.rs": 2,

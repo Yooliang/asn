@@ -297,7 +297,7 @@ test('手機細部頁：標題列返回鍵先回列表（頁內不再另放「�
   const html = read('ui/pages/m/m.html'), js = jsSource('ui/pages/m/m.js')
   const pane = /<section class="m-pg m-fourth"[\s\S]*?<!-- \/內頁 -->/.exec(html)[0]
   assert.doesNotMatch(pane, /class="m-dv-back"/, '只留標題列那一個返回')
-  assert.match(pane, /<button class="m-icon-btn" type="button" aria-label="返回" @click="back">/)
+  assert.match(pane, /<asn-phone-head chat back @back="back">/)
   assert.match(pane, /v-else-if="acctSw\.phase === 'pick'"/)
   assert.match(js, /const acctBackToList = \(\) => back\(\)/, '#461：細部是內頁的一層，「‹ 返回」、標題列返回、系統返回鍵都退一筆記錄')
   assert.match(js, /fourthNav\.pushLayer\(acctPage\(key\), \{ replace: stale \}\)/, '點一台進細部＝多一層')

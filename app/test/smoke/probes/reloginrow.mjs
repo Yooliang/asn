@@ -15,10 +15,11 @@ export const reloginrowProbeSource = ({ reloginrow, open = '' }) => `(async () =
   if (!y.length) return { ok: false, why: '登入失效的情境，卻沒有看到黃色「重新登入」鈕' };
   if (y.length !== 1) return { ok: false, why: '黃色鈕應只有失效那一列有一顆，現在有 ' + y.length + ' 顆' };
   const b = y[0], row = b.closest(S.row), card = b.closest(S.card);
-  if (b.textContent.trim() !== '重新登入') return { ok: false, why: '黃色鈕上的字是「' + b.textContent.trim() + '」，應為「重新登入」' };
-  if (b.disabled) return { ok: false, why: '黃色「重新登入」鈕應該可以按' };
+  const word = mobile ? '重新授權' : '重新登入';
+  if (b.textContent.trim() !== word) return { ok: false, why: '黃色鈕上的字是「' + b.textContent.trim() + '」，應為「' + word + '」' };
+  if (b.disabled) return { ok: false, why: '黃色「' + word + '」鈕應該可以按' };
   ${BG_RGB_JS}
-  if (!(rgb[0] > 200 && rgb[1] > 180 && rgb[2] < 140)) return { ok: false, why: '重新登入鈕不是黃色：' + getComputedStyle(b).backgroundColor };
+  if (!(rgb[0] > 200 && rgb[1] > 180 && rgb[2] < 140)) return { ok: false, why: word + '鈕不是黃色：' + getComputedStyle(b).backgroundColor };
   if (!row.querySelector(S.why).textContent.includes('登入已失效')) return { ok: false, why: '失效那一列的設備名下方沒有寫「登入已失效」' };
   // 黃鈕在該列右側、和同卡其他列的鈕同一欄（右緣一致）
   const br = b.getBoundingClientRect(), kr = card.getBoundingClientRect();

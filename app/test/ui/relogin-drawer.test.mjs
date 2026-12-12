@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import * as Vue from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { AsnReloginDrawer } from '../../ui/parts/relogin-drawer.mjs'
-import { LOGIN_PROGRAM, TIMED_OUT_TEXT, HEALTHY_TEXT, RENEW_MAX, DRAWER_TEXT, AGAIN_PURPOSE, buttonsOf, pickRequest, createReloginDrawer } from '../../ui/lib/account/relogin-drawer.mjs'
+import { LOGIN_PROGRAM, TIMED_OUT_TEXT, HEALTHY_TEXT, OLD_HEALTHY_TEXT, HEALTHY_TEXTS, RENEW_MAX, DRAWER_TEXT, AGAIN_PURPOSE, buttonsOf, pickRequest, createReloginDrawer } from '../../ui/lib/account/relogin-drawer.mjs'
 
 const rust = p => fs.readFileSync(new URL('../../src-tauri/src/' + p, import.meta.url), 'utf8')
 const LINK = 'https://claude.ai/oauth/authorize?abc'
@@ -26,7 +26,7 @@ function rig({ replyError = null, requestError = null, already = [] } = {}) {
     openPage: async url => { world.opened.push(url); return '' },
     readClipboard: async () => world.clip ?? '',
     notify: (text, kind) => world.notes.push([kind, text]),
-    onDone: node => world.done.push(node),
+    onAuthorized: ({ node }) => world.done.push(node),
     now: () => world.now,
     setIntervalFn: () => 1, clearIntervalFn: () => {},
   })
@@ -140,13 +140,23 @@ test('#2557 成功：右鍵「完成」、其餘灰；重讀帳號', async () =>
   assert.equal(s.active, false)
 })
 
-test('#2557 那台目前登入正常：不說「登入好了」', async () => {
+test('#2557 那台目前已經授權：新舊兩種句子都認得，都不說「授權好了」', async () => {
+  assert.deepEqual(HEALTHY_TEXTS, [HEALTHY_TEXT, OLD_HEALTHY_TEXT])
+  assert.equal(OLD_HEALTHY_TEXT, '這台電腦的 Claude 目前登入正常，不需要重新登入')
+  assert.equal(HEALTHY_TEXT, '這台電腦的 Claude 目前已經授權，不需要再授權')
+  for (const text of [HEALTHY_TEXT, OLD_HEALTHY_TEXT]) {
+    const { world, flow, s } = rig()
+    await flow.open('H', '家用', '')
+    world.setup = setupRow('done', text)
+    await flow.poll()
+    assert.equal(s.step, 'ok', text)
+    assert.equal(s.healthy, true, text)
+  }
   const { world, flow, s } = rig()
   await flow.open('H', '家用', '')
-  world.setup = setupRow('done', HEALTHY_TEXT)
+  world.setup = setupRow('done', '別的句子')
   await flow.poll()
-  assert.equal(s.step, 'ok')
-  assert.equal(s.healthy, true)
+  assert.equal(s.healthy, false)
 })
 
 test('#2557 電腦回報失敗：寫原因、「上一步」灰、「重來」回第 1 步重新送要求', async () => {
@@ -349,12 +359,12 @@ const bottom = html => [...html.slice(html.indexOf('m-rl-btns')).matchAll(/<butt
 test('#2557 畫面：七種畫面的字與三顆按鈕', async () => {
   const base = { active: true, node: 'H', label: '家用', account: 'someone@example.com', step: 'prepare', req: { linkHost: 'claude.com', fingerprint: 'c156-67ee' }, left: 523, code: '', error: '', openErr: '', note: '', reason: '授權碼無效或已過期', canBack: false, healthy: false }
   const cases = [
-    ['prepare', ['家用 重新登入 Claude', '等 家用 準備登入頁', DRAWER_TEXT.prepareNote], '取消 (上一步) (下一步)'],
-    ['open', ['用 someone@example.com 登入', '開啟登入頁', 'claude.com ・ 核對碼 c156-67ee ・ 剩 8:43'], '取消 (上一步) 下一步'],
+    ['prepare', ['家用 授權 Claude', '等 家用 準備授權頁', DRAWER_TEXT.prepareNote], '取消 (上一步) (下一步)'],
+    ['open', ['用 someone@example.com 授權', '開啟授權頁', 'claude.com ・ 核對碼 c156-67ee ・ 剩 8:43'], '取消 (上一步) 下一步'],
     ['code', ['貼上授權碼', DRAWER_TEXT.codeHint, '從剪貼簿貼上', '剩 8:43', 'type="password"'], '取消 上一步 下一步'],
-    ['signing', ['家用 登入中', DRAWER_TEXT.signingNote], '先關掉 (上一步) (下一步)'],
-    ['ok', ['登入好了', '那台的 Claude 可以正常用了'], '(取消) (上一步) 完成'],
-    ['fail', ['沒登入成功', '授權碼無效或已過期'], '取消 (上一步) 重來'],
+    ['signing', ['家用 授權中', DRAWER_TEXT.signingNote], '先關掉 (上一步) (下一步)'],
+    ['ok', ['授權好了', '那台的 Claude 可以正常用了'], '(取消) (上一步) 完成'],
+    ['fail', ['沒授權成功', '授權碼無效或已過期'], '取消 (上一步) 重來'],
   ]
   for (const [step, texts, buttons] of cases) {
     const html = await draw({ ...base, step })
@@ -363,7 +373,7 @@ test('#2557 畫面：七種畫面的字與三顆按鈕', async () => {
     assert.equal((html.match(/<i class="[^"]*\bon\b/g) ?? []).length, { prepare: 1, open: 2, code: 3 }[step] ?? 4, step)
   }
   const healthy = await draw({ ...base, step: 'ok', healthy: true })
-  assert.ok(healthy.includes('不需要重新登入') && !healthy.includes(DRAWER_TEXT.okNote))
+  assert.ok(healthy.includes('不需要授權') && !healthy.includes(DRAWER_TEXT.okNote))
   assert.ok(!(await draw({ ...base, step: 'ok' })).includes('扣著'), '扣不扣信不一定，成功畫面不提')
   assert.equal(await draw({ ...base, active: false }), '<!---->')
 })

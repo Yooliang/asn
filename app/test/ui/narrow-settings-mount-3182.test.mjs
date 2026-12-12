@@ -5,8 +5,9 @@ import { mountComponent } from '../helpers/render.mjs'
 import { withIdentity } from '../helpers/with-identity.mjs'
 import { jsSource } from '../helpers/js-module.mjs'
 import { SettingsPanel } from '../../ui/lib/settings/settings-panel.mjs'
+import { DEVICE_DETAIL_TEXT } from '../../ui/lib/device/device-order.mjs'
 import { NOW_PLAYING_TEXT } from '../../ui/lib/roster/now-playing.mjs'
-import { narrowPageTitle, narrowPanelProps, narrowSettingRows, narrowStepsBack } from '../../ui/lib/roster/narrow-settings.mjs'
+import { narrowPageHead, narrowPageTitle, narrowPanelProps, narrowSettingRows, narrowStepsBack } from '../../ui/lib/roster/narrow-settings.mjs'
 import { useNarrowSettings } from '../../ui/lib/roster/narrow-settings-view.mjs'
 import { createNarrowFourth, narrowFourthState } from '../../ui/lib/roster/narrow-fourth.mjs'
 import { acctPage } from '../../ui/lib/mobile/mobile-fourth.mjs'
@@ -49,27 +50,47 @@ test('面板屬性帶「是不是手機」：phone=true 的提醒與聲音頁沒
   }
 })
 
-test('電腦窄版：手機版面缺東西的頁沿用電腦原頁，其他照手機；手機本身一律手機版面', async () => {
+test('電腦窄版：只有雲端、更新、關於沿用電腦原頁，其他（含某一台設備的詳情）照手機；手機本身一律手機版面', async () => {
   const layoutOf = (page, ctx) => narrowPanelProps(page, ctx).layout
   const setting = cat => ({ kind: 'setting', cat })
   assert.deepEqual(['cloud', 'update', 'about'].map(c => layoutOf(setting(c), {})), ['split', 'split', 'split'])
   assert.deepEqual(['me', 'look', 'notify', 'advanced'].map(c => layoutOf(setting(c), {})), ['stack', 'stack', 'stack', 'stack'])
-  assert.deepEqual([layoutOf(acctPage(), {}), layoutOf(acctPage('W'), {}), layoutOf(acctPage('W'), { acctTab: 'accounts' })], ['stack', 'split', 'stack'])
+  assert.deepEqual([layoutOf(acctPage(), {}), layoutOf(acctPage('W'), {}), layoutOf(acctPage('W'), { acctTab: 'accounts' })], ['stack', 'stack', 'stack'])
   assert.equal(layoutOf(setting('about'), { phone: true }), 'stack')
   const st = { devices: DEVICES(), accounts: {}, version: '1', upd: { checking: false, installing: false, status: { tone: '', head: '', lines: [] } } }
-  for (const [page, words] of [[setting('update'), '立即檢查'], [setting('about'), '檢視記錄'], [acctPage('H'), '這台是哪一台']]) {
+  for (const [page, words] of [[setting('update'), '立即檢查'], [setting('about'), '檢視記錄']]) {
     const m = mountComponent(SettingsPanel, { st, meAv: '', ...narrowPanelProps(page, {}) })
     try { await settle(m); assert.ok(m.container.textContent.includes(words), words) } finally { m.unmount() }
   }
+  const m = mountComponent(SettingsPanel, { st, meAv: '', ...narrowPanelProps(acctPage('H'), {}) })
+  try {
+    await settle(m)
+    assert.ok(m.container.querySelector('.m-dv-node'), '窄版的設備詳情是手機那一頁（m-dv-node）')
+    assert.ok(!m.container.querySelector('.dv-dev'), '不再是電腦原頁（dv-dev）')
+    assert.ok(!m.container.textContent.includes('這台是哪一台'), '電腦原頁的「這台是哪一台」不該出現')
+    assert.ok(m.container.textContent.includes(DEVICE_DETAIL_TEXT.asn), '有 ASN 版本區')
+  } finally { m.unmount() }
 })
 
 test('設備與帳號的內頁：依上方切換畫面板的哪一類，看某台時帶那一台', () => {
   const stack = { title: '', layout: 'stack', phone: false }
   assert.deepEqual(narrowPanelProps(acctPage(), {}), { catKey: 'devices', ...stack, dev: '' })
-  assert.deepEqual(narrowPanelProps(acctPage('W'), { acctTab: 'devices' }), { catKey: 'devices', ...stack, layout: 'split', dev: 'W' })
+  assert.deepEqual(narrowPanelProps(acctPage('W'), { acctTab: 'devices' }), { catKey: 'devices', ...stack, dev: 'W' })
   assert.deepEqual(narrowPanelProps(acctPage('W'), { acctTab: 'accounts' }), { catKey: 'accounts', ...stack, dev: '' })
   assert.equal(narrowPageTitle(acctPage(), { acctTab: 'accounts' }), '帳號')
   assert.equal(narrowPageTitle(acctPage('W'), { acctTab: 'accounts' }), '設備')
+})
+
+test('窄版看某一台設備時，內頁左上返回鈕旁寫那台的名字與狀態標籤，跟手機標題列同一個算法；列表頁與找不到那台沒有標頭，第 4 格的字仍是「設備」', () => {
+  const devices = [
+    { key: 'W', label: '辦公室', identity: { title: '辦公室 電腦' }, online: true, onlineText: '在線', kind: '電腦' },
+    { key: 'X', label: '書房手機', online: false, onlineText: '離線', kind: '手機', hidden: true },
+  ]
+  assert.deepEqual(narrowPageHead(acctPage('W'), { devices, hiddenTag: '已隱藏' }), { title: '辦公室 電腦', tags: [{ text: '在線', cls: 'on' }] })
+  assert.deepEqual(narrowPageHead(acctPage('X'), { devices, hiddenTag: '已隱藏' }), { title: '書房手機', tags: [{ text: '手機', cls: 'kind' }, { text: '離線', cls: 'off' }, { text: '已隱藏', cls: 'hid' }] })
+  assert.equal(narrowPageHead(acctPage('Z'), { devices }), null)
+  assert.equal(narrowPageHead(acctPage(), { devices }), null)
+  assert.equal(narrowPageTitle(acctPage('W'), { acctTab: 'devices', devices }), '設備')
 })
 
 test('窄版設定首頁的列：電腦的全部分類照順序，有圖示名與摘要；手機只有手機那幾類', () => {

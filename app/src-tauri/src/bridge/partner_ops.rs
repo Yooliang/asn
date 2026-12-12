@@ -222,7 +222,7 @@ impl OpsEnv for SystemOpsEnv {
         &switch::RealOs
     }
     fn allow_remote(&self) -> bool {
-        super::read_settings(&self.data_dir).allow_remote_launch
+        super::remote_management_on(&self.data_dir)
     }
     fn launch(&self, plan: &Plan) -> Result<(), String> {
         switch::real_launch(plan)

@@ -4,6 +4,6 @@ import { caps } from '../../shells/current-shell.mjs'
 import { transportsFor } from '../../shells/transports.mjs'
 
 const picked = transportsFor(caps)
-export const { partnerOps: opsApi, launch: launchApi, models: modelsApi, site: siteApi } = picked
+export const { partnerOps: opsApi, launch: launchApi, models: modelsApi, site: siteApi, accountAuth: accountAuthApi } = picked
 export const { launchSetup: launchSetupApi, localTerm: localTermApi, partnerNotice: partnerNoticeApi, piLocal: piLocalApi, deskAsk: deskAskApi, partnerConsole: partnerConsoleApi, taskManager: taskManagerApi, accountSwitch: accountSwitchApi, chatBar: chatBarApi } = picked.desktopOnly ?? {}
 export const opDialogApi = chatBarApi ?? { ...opsApi, ...launchApi }

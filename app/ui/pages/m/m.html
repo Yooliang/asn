@@ -11,11 +11,14 @@
 <link rel="stylesheet" href="../../parts/style-settings.css">
 <link rel="stylesheet" href="../../themes/base/kit.css">
 <link rel="stylesheet" href="../../themes/base/mobile.css">
+<link rel="stylesheet" href="../../themes/base/mobile-page.css">
 <link rel="stylesheet" href="../../parts/ask-box.css">
 <link rel="stylesheet" href="../../parts/about-panel.css">
 <link rel="stylesheet" href="../../parts/relogin-drawer.css">
+<link rel="stylesheet" href="../../parts/known-peers.css">
 <link rel="stylesheet" href="../../parts/update-panel.css">
 <link rel="stylesheet" href="../../parts/account-card.css">
+<link rel="stylesheet" href="../../parts/launch-stage.css">
 <link rel="stylesheet" href="../../themes/base/group.css">
 <link rel="stylesheet" href="../../themes/shared/skin-common.css">
 <link rel="stylesheet" href="../../themes/modern/modern.css">
@@ -64,10 +67,7 @@
 
     <!-- 四個大分頁：夥伴／對話／設定／通知（#1429；和電腦版同樣的字、同樣的順序；section 的先後就是滑動的順序，要和 TABS 一致）。左右滑動切換（跟手，放開吸附到最近的分頁），也可以點上方分頁；內頁暫時佔第四格；下拉重整只在夥伴頁 -->
     <section class="m-page" :style="{ '--pages': pages }" :data-line-chat="lineChat ? '' : null">
-      <nav class="m-tabs" :class="{ dragging: sw.dragging }" role="tablist" aria-label="大分頁">
-        <i class="m-ind" :style="{ transform: 'translateX(' + indicator * 100 + '%)' }" aria-hidden="true"></i>
-        <button v-for="t in tabs" :key="t" type="button" role="tab" :class="{ on: curTab === t }" :aria-selected="curTab === t" @click="goTab(t)"><line-icon class="m-tab-ic" :name="tabIconOf(t)" :size="18"></line-icon><span>{{ tabLabel(t) }}</span><i class="red" v-if="tabHasDot(t)"></i></button>
-      </nav>
+      <asn-phone-tabs :tabs="tabs" :cur="curTab" :indicator="indicator" :dragging="sw.dragging" :label-of="tabLabel" :icon-of="tabIconOf" :dot-of="tabHasDot" @pick="goTab"></asn-phone-tabs>
       <relogin-bar variant="phone" :show="reloginBar.show" @login="goLogin" @dismiss="dismissReloginBar"></relogin-bar>
       <asn-note v-if="reloginBar.notSavedShow && !pqBar" kind="warn" banner><template #action><asn-button level="text" @click="goLogin">{{ LOGIN_NOT_SAVED_ACTION }}</asn-button><asn-button level="text" @click="dismissNotSaved">{{ LOGIN_NOT_SAVED_DISMISS }}</asn-button></template>{{ LOGIN_NOT_SAVED_TEXT }}</asn-note>
       <!-- 沒在看那位時的詢問入口（asn#2439）：整條可點，進那則對話在框裡按；認不出是哪位的只講請到哪台、沒有鈕。頂端一次只一條，推開下面的畫面、不蓋住；「需要重新登入」排在它前面（登入掉了本來就回答不了） -->
@@ -77,22 +77,10 @@
 
           <!-- 夥伴：依設備分組的全部夥伴（群組在最上面），廠商小徽章、最後一句話 -->
           <section class="m-pg" aria-label="夥伴">
-            <header class="m-head">
-              <button class="m-me" type="button" aria-label="設定" @click="goTab('me')"><img class="m-pic" :class="'st-' + me.status" :src="meAv" alt="" width="44" height="44"></button>
-              <div class="m-head-tx">
-                <div class="m-title">{{ myName }}</div>
-                <div class="m-conn"><span class="dot" :class="conn === 'on' ? 'st-online' : conn === 'off' ? 'st-busy' : 'st-away'"></span><span class="m-conn-tx">{{ conn === 'on' ? MY_STATUS[me.status] : CONN_LABEL[conn] }}<template v-if="conn === 'on' && me.nick">・{{ me.nick }}</template><template v-if="conn === 'on' && me.psm"> · {{ me.psm }}</template></span></div>
-              </div>
-              <div class="m-plus-wrap">
-                <button class="m-icon-btn" type="button" aria-label="新增" aria-haspopup="menu" :aria-expanded="plusOpen" @click="plusOpen = !plusOpen"><svg class="m-ic" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M12 4.5v15M4.5 12h15" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>
-                <div class="m-plus-back" v-if="plusOpen" @click="plusOpen = false"></div>
-                <div class="m-plus-menu" v-if="plusOpen" role="menu">
-                  <button type="button" role="menuitem" @click="pickPlus('create')">建立群組</button>
-                  <button type="button" role="menuitem" @click="pickPlus('join')">加入群組／貼邀請碼</button>
-                  <button type="button" role="menuitem" @click="pickPlus('launch')">開新夥伴</button>
-                </div>
-              </div>
-            </header>
+            <asn-phone-head :avatar="meAv" :avatar-class="'st-' + me.status" :title="myName" @avatar="goTab('me')">
+              <template #sub><div class="m-conn"><span class="dot" :class="conn === 'on' ? 'st-online' : conn === 'off' ? 'st-busy' : 'st-away'"></span><span class="m-conn-tx">{{ conn === 'on' ? MY_STATUS[me.status] : CONN_LABEL[conn] }}<template v-if="conn === 'on' && me.nick">・{{ me.nick }}</template><template v-if="conn === 'on' && me.psm"> · {{ me.psm }}</template></span></div></template>
+              <template #right><asn-phone-plus :open="plusOpen" @toggle="plusOpen = !plusOpen" @close="plusOpen = false" @pick="pickPlus"></asn-phone-plus></template>
+            </asn-phone-head>
             <ptr-zone :ptr="pf.ptr"></ptr-zone>
             <div class="m-scroll" :ref="el => (pf.ptr.el = el)" @touchstart.passive="pf.start" @touchmove="pf.move" @touchend="pf.end" @touchcancel="pf.end">
               <div class="m-search"><input v-model="query" type="search" placeholder="搜尋聯絡人..." aria-label="搜尋聯絡人" enterkeyhint="search"></div>
@@ -228,10 +216,7 @@
 
           <!-- 設定 -->
           <section class="m-pg" aria-label="設定">
-            <header class="m-head">
-              <button class="m-me" type="button" aria-label="設定" @click="goTab('me')"><img class="m-pic" :class="'st-' + me.status" :src="meAv" alt="" width="44" height="44"></button>
-              <div class="m-head-tx"><div class="m-title">設定</div></div>
-            </header>
+            <asn-phone-head :avatar="meAv" :avatar-class="'st-' + me.status" title="設定" @avatar="goTab('me')"></asn-phone-head>
             <div class="m-scroll m-meview">
               <asn-setting-home :rows="settingRows" :has-dot="rowHasDot" @open="openSetting" @guides="openGuides"></asn-setting-home>
             </div>
@@ -247,10 +232,7 @@
           <section class="m-pg m-fourth" v-if="fourthPage && pageSlot >= 0" :style="{ '--host': pageSlot }" :aria-label="fourthTitle">
             <template v-if="fourthPage.kind === 'acct'">
               <!-- 設備與帳號（替電腦切換 Claude 帳號）：先看設備列表，點一台進細部（多一層，返回鍵回列表）；切換在帳號分頁的設備列 -->
-              <header class="m-head m-chathead">
-                <button class="m-icon-btn" type="button" aria-label="返回" @click="back"><svg class="m-ic" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M15 4.5L7.5 12 15 19.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-                <div class="m-head-tx m-dv-headtx"><div class="m-title">{{ acctHead.title }}</div><span class="m-dv-tag" :class="t.cls" v-for="t in acctHead.tags" :key="t.cls">{{ t.text }}</span></div>
-              </header>
+              <asn-phone-head chat back @back="back"><asn-page-head :head="acctHead"></asn-page-head></asn-phone-head>
           <div class="m-sheet-body m-dv">
             <template v-if="acctSw.phase === 'pick' && !acctCur">
               <!-- 上方兩個分頁（#650）：設備＝設備列表；帳號＝我的帳號（用在哪幾台、切換到…） -->
@@ -262,7 +244,7 @@
                    按鈕行為不變：「切換」走 acctDevPress、「重新登入」走 acctReloginPress，結果在那一列下方原位顯示 -->
               <asn-account-list v-if="acctSw.tab === 'accounts' && acctMy" layout="stack" :title="acctMy.title" :empty="acctMy.empty" :notices="acctLoginNotices" :vendors="acctMy.vendors">
                 <template #card="{ vendor: v, acct: a }">
-                  <asn-account-card :vendor="v.key" :acct="a" :rows="acctDevRows(v.key, a)" :login-lost="acctLoginLostOf(v.key, a)" layout="stack" :result-of="node => acctRowResult(v.key, a, node)" @switch="b => acctDevPress(b, a)" @relogin="b => acctReloginPress(b, a.account)"></asn-account-card>
+                  <asn-account-card :vendor="v.key" :acct="a" :rows="acctDevRows(v.key, a)" :login-lost="acctLoginLostOf(v.key, a)" layout="stack" :relogin-label="LOGIN_LOST_TEXT.authButton" :result-of="node => acctRowResult(v.key, a, node)" @switch="b => acctDevPress(b, a)" @relogin="b => acctReloginPress(b, a.account)"></asn-account-card>
                 </template>
                 <!-- 還沒登入 Codex 的電腦：從這裡替它登入（#1860：原本在設備詳情裡的常駐按鈕搬到帳號頁）。按下去進那台的詳情，確認與進度在那裡原位顯示（放在元件的預設插槽：所有廠牌區段後面、還在整塊裡面） -->
                 <ul class="m-dv-logins" v-if="acctLoginTargets.length">
@@ -283,27 +265,20 @@
               <p class="m-fine m-dv-foot" v-if="acctSw.tab === 'accounts'">{{ ACCT_TEXT.quotaNote }}</p>
             </template>
             <template v-else-if="acctSw.phase === 'pick'">
-              <!-- 設備詳情（平台、ASN、夥伴、指紋、改名／顯示回來／移除，#2983）：畫面在共用元件 AsnDeviceDetail（#1763 C7b-1）；被擋下的提示與重新接受、指紋列的畫面在共用元件 AsnPeerBlocked／AsnPeerFingerprint（#1763 C7b-2a，行為仍在 m.js）；夥伴那一列、登入失效列、新電腦引導卡與安裝／登入的確認進度仍在這個檔，用插槽放回原位。底部沒有「關閉」（左上有返回） -->
-              <asn-device-detail :layout="deviceDetailLayout" :dev="acctCur" :known="curKnown" :guided="guideOn" :asn-update="devUpdate" @asn-update="pressDevUpdate" v-model:name-model="dn.text" :renaming="dn.node === acctCur.key" :name-hint="dnHint" :name-err="dn.err" :name-busy="dn.busy" :rename-texts="{ label: KNOWN_TEXT.renameLabel, hint: KNOWN_TEXT.renameHint, save: KNOWN_TEXT.renameSave, cancel: KNOWN_TEXT.renameCancel }" :error="kp.error" :known-error="kp.listError" :note="vp.noteOwn ? vp.note : ''"
+              <!-- 設備詳情（平台、ASN、夥伴、指紋、改名／顯示回來／移除，#2983）：畫面在共用元件 AsnDeviceDetail（#1763 C7b-1）；被擋下的提示與重新接受、指紋列的畫面在共用元件 AsnPeerBlocked／AsnPeerFingerprint（#1763 C7b-2a，行為仍在 m.js）；夥伴那一列在共用元件 AsnDeviceBuddy；登入失效列、新電腦引導卡與安裝／登入的確認進度仍在這個檔，用插槽放回原位。底部沒有「關閉」（左上有返回） -->
+              <asn-device-detail :layout="deviceDetailLayout" :dev="acctCur" :known="curKnown" :guided="guideOn" :asn-update="devUpdate" @asn-update="pressDevUpdate" :avatar-of="avOf" @buddy="openDeviceBuddy" v-model:name-model="dn.text" :renaming="dn.node === acctCur.key" :name-hint="dnHint" :name-err="dn.err" :name-busy="dn.busy" :rename-texts="{ label: KNOWN_TEXT.renameLabel, hint: KNOWN_TEXT.renameHint, save: KNOWN_TEXT.renameSave, cancel: KNOWN_TEXT.renameCancel }" :error="kp.error" :known-error="kp.listError" :note="vp.noteOwn ? vp.note : ''"
                 @rename-start="devRenameStart(acctCur)" @rename-save="devRenameSave" @rename-cancel="devRenameCancel" @show-back="acctShowBack" @remove-ask="acctAskRemove">
                 <template #block>
                 <!-- 被擋下的這台（指紋對不上）：最上面提示＋「重新認這台」（原位確認）；正常的設備什麼都不出（#1860） -->
                 <asn-peer-blocked v-if="curKnown && curKnown.blocked" :layout="peerBlockedLayout" :notice="KNOWN_TEXT.reacceptNotice(acctCur.identity.title)" :confirming="reaccept === curKnown.node" :confirm-text="KNOWN_TEXT.reacceptConfirm(acctCur.identity.title)" :cancel="KNOWN_TEXT.cancel" :yes="KNOWN_TEXT.reacceptYes" :reaccept="KNOWN_TEXT.reaccept" :busy="kp.busy"
                   @ask="reacceptAsk(curKnown.node)" @no="reacceptNo" @yes="reacceptYes"></asn-peer-blocked>
                 </template>
-                <template #buddy="{ friend: c }">
-                  <button class="m-buddy" :class="{ offline: c.status === 'offline' }" type="button" @click="openDeviceBuddy(c.id)">
-                    <span class="m-av-wrap"><asn-avatar size="sm" :src="avOf(c)" :friend="c" :status="c.status" :off="false"></asn-avatar></span>
-                    <span class="b-text"><span class="b-line"><span class="b-nick">{{ plain(c.nick) }}</span><span class="b-st">{{ nameplateView(c).state }}</span></span></span>
-                    <span class="m-dv-chev" aria-hidden="true">›</span>
-                  </button>
-                </template>
                 <template #fp>
                   <asn-peer-fingerprint v-if="!acctCur.self && curKnown" :known="curKnown" :caps="caps" :busy="kp.busy || vp.busy" :texts="KNOWN_TEXT" @confirm="confirmKnown(curKnown)"></asn-peer-fingerprint>
                 </template>
                 <template #after>
                 <!-- 這台的 Claude 登入失效（#2557）：整列標黃，按鈕開重新登入抽屜；通知的「去重新登入」帶到這一頁 -->
-                <div class="m-dv-devrow lost m-dv-curlost" v-if="acctCurLost"><span class="m-dv-devname"><span class="m-dv-devn">Claude</span><small class="m-fine">{{ acctCurLost.reason }}</small></span><button type="button" class="m-dv-dev relogin" v-if="acctCurLost.relogin" @click="acctReloginPress({ state: 'relogin', node: acctCur.key }, acctCurLost.account)">{{ LOGIN_LOST_TEXT.button }}</button></div>
+                <div class="m-dv-devrow lost m-dv-curlost" v-if="acctCurLost"><span class="m-dv-devname"><span class="m-dv-devn">Claude</span><small class="m-fine">{{ acctCurLost.reason }}</small></span><button type="button" class="m-dv-dev relogin" v-if="acctCurLost.relogin" @click="acctReloginPress({ state: 'relogin', node: acctCur.key }, acctCurLost.account)">{{ LOGIN_LOST_TEXT.authButton }}</button></div>
                 <!-- 新電腦引導卡與它開出來的確認／進度（只在別台、沒有夥伴視窗的電腦詳情出現）。帳號清單與帳號操作不在這裡，只在設定的「帳號」頁（#1860） -->
                 <template v-if="guideNode || (setupSt.node === acctCur.key && setupSt.stage !== 'idle') || (loginSt.node === acctCur.key && loginSt.stage !== 'idle')">
                 <p class="m-err" v-if="guideNode && acctRep && acctRep.msg" role="alert">{{ acctRep.msg }}</p>
@@ -318,6 +293,8 @@
                 </div>
                 </template>
                 </template>
+                <template #auth-new="{ dev }"><asn-auth-entry kind="new" :dev="dev" :api="acctAuth.api" @authorize="acctAuth.authorize"></asn-auth-entry></template>
+                <template #auth-row="{ dev, account }"><asn-auth-entry kind="row" :dev="dev" :account="account" :api="acctAuth.api" @authorize="acctAuth.authorize"></asn-auth-entry></template>
               </asn-device-detail>
             </template>
             <template v-else-if="acctSw.phase === 'rm'">
@@ -330,10 +307,7 @@
             </template>
             <div class="m-pgin m-set" v-else-if="fourthPage.kind === 'setting'">
               <!-- 設定的某一項（個人、通知、更新、關於）：左上返回回設定分頁 -->
-              <header class="m-head m-chathead">
-                <button class="m-icon-btn" type="button" aria-label="返回" @click="back"><svg class="m-ic" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M15 4.5L7.5 12 15 19.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-                <div class="m-head-tx"><div class="m-title">{{ settingTitle }}</div></div>
-              </header>
+              <asn-phone-head chat back :title="settingTitle" @back="back"></asn-phone-head>
               <div class="m-sheet-body m-set-detail">
                 <template v-if="settingCat === 'me'">
                   <asn-profile-panel :layout="profileLayout" :av-self="avSelf" @open-avatar-style="openAvatarStyle" :me-av="meAv":status="me.status" :av-busy="avBusy" :has-upload="selfHasUpload" :av-msg="avMsg" :name="myName" v-model:name-draft="nameDraft" :name-err="nameErr" v-model:wake-draft="wakeDraft" :wake-err="wakeErr" :signed-in="!!acct.signed_in" :account-text="accountText" v-model:status-value="me.status" :status-options="MY_STATUS" v-model:psm="me.psm" :logging-out="loggingOut" @pick-avatar="pickAvatar" @remove-avatar="removeAvatar" @commit-name="commitName" @commit-wake="commitWake" @logout="doLogout"></asn-profile-panel>
@@ -379,36 +353,30 @@
             </div>
             <div class="m-pgin m-guide" v-else-if="fourthPage.kind === 'guide'">
               <!-- 使用指引：先列篇目，點一篇看內文（多一層，返回鍵回篇目）。內文一律當純文字顯示（guide-doc） -->
-              <header class="m-head m-chathead">
-                <button class="m-icon-btn" type="button" aria-label="返回" @click="back"><svg class="m-ic" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M15 4.5L7.5 12 15 19.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-                <div class="m-head-tx"><div class="m-title">{{ guideOpen ? guideOpen.guide.title : GUIDE_ENTRY_LABEL }}</div><div class="m-conn" v-if="!guideOpen"><span class="m-conn-tx">{{ GUIDE_ENTRY_SUB }}</span></div></div>
-              </header>
+              <asn-phone-head chat back :title="guideOpen ? guideOpen.guide.title : GUIDE_ENTRY_LABEL" :sub="guideOpen ? '' : GUIDE_ENTRY_SUB" @back="back"></asn-phone-head>
               <div class="m-sheet-body">
                 <asn-guide-page :guides="guides" :open="guideOpen" @pick="openGuide"></asn-guide-page>
               </div>
             </div>
             <div class="m-pgin m-lch" v-else-if="fourthPage.kind === 'launch'">
-              <!-- 開新夥伴（遠端開視窗）：視窗開在選的那台電腦上，手機只下指令。第 1 步選電腦、第 2 步（多一層，返回鍵回第 1 步）設定這位夥伴；收起後背景照常開，再進來接著看進度 -->
-              <header class="m-head m-chathead">
-                <button class="m-icon-btn" type="button" aria-label="返回" @click="back"><svg class="m-ic" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M15 4.5L7.5 12 15 19.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-                <div class="m-head-tx"><div class="m-title">{{ lchTitle }}</div><div class="m-conn"><span class="m-conn-tx">{{ lchStep2 ? '開在 ' + lch.deviceLabel : '先選一台電腦，夥伴會開在那台上' }}</span></div></div>
-              </header>
+              <asn-phone-head chat back :title="fourthTitle" :sub="lch.node && (lch.phase !== 'form' || lchDraft) ? '開在 ' + lch.deviceLabel : ''" @back="back"></asn-phone-head>
               <div class="m-sheet-body">
-                <template v-if="lch.phase === 'form' && !lchStep2">
+                <asn-launch-stage :form-step="lchStep" :picked="!!lch.node" :progress="lchProgress" :chips="lchChips"></asn-launch-stage>
+                <template v-if="lch.phase === 'form' && lchStep === 1">
                   <fieldset class="m-fs">
                     <legend>設備</legend>
                     <button v-for="d in lchDevices" :key="d.key" type="button" class="m-opt" :class="{ on: lch.node === d.key, off: !d.ok }" :disabled="!d.ok" :aria-pressed="lch.node === d.key" @click="pickLaunchDevice(d.key)"><span class="m-opt-t">{{ d.label }}</span><small class="m-opt-why" v-if="!d.ok">{{ d.reason }}</small></button>
-                    <p class="m-note" v-if="!lchDevices.length">名單上還沒有其他電腦。</p>
-                    <p class="m-note" v-else-if="!lchData.loaded && !lchData.error">查詢各台電腦的設定中…</p>
+                    <p class="m-note" v-if="!lchDevices.length">名單上還沒有其他設備。</p>
+                    <p class="m-note" v-else-if="!lchData.loaded && !lchData.error">查詢各台設備的設定中…</p>
                     <p class="m-err" v-if="lchData.error">{{ lchData.error }}</p>
                   </fieldset>
                   <button class="m-btn m-btn-big" type="button" :disabled="!lchCanNext" @click="nextLaunch">下一步</button>
+                  <button class="m-btn" type="button" @click="closeLaunch">取消</button>
                 </template>
-                <template v-else-if="lch.phase === 'form'">
-                  <p class="m-note">設備：{{ lch.deviceLabel }}</p>
+                <template v-else-if="lch.phase === 'form' && lchStep === 2">
                   <template v-if="lch.node && lchElig.ok">
                     <fieldset class="m-fs">
-                      <legend>廠牌</legend>
+                      <legend>模型</legend>
                       <!-- 只選廠牌（#2354）：卡片只寫名稱，右邊同一行放短標示（尚未安裝、尚未登入＝反灰不能選；無終端畫面）；開法由系統自動決定 -->
                       <button v-for="m in lchVendors" :key="m.id" type="button" class="m-opt" :class="{ on: lch.vendor === m.id, off: m.disabled }" :disabled="m.disabled" :aria-pressed="lch.vendor === m.id" @click="pickLaunchVendor(m)"><span class="m-opt-row"><span class="m-opt-t">{{ m.label }}</span><small class="m-opt-tag" :class="{ 'is-out': m.badge.kind === 'loggedOut' }" v-if="m.badge.text">{{ m.badge.text }}</small></span></button>
                     </fieldset>
@@ -422,21 +390,22 @@
                       <p class="m-note" role="status" aria-label="型號清單狀況">{{ lchModel.note }}</p>
                       <button class="m-btn" type="button" v-if="lchModel.canRetry" @click="reloadLchModels">{{ lchModel.retryLabel || '再查一次' }}</button>
                     </template>
-                    <label class="m-field">名字<input class="set-input" v-model="lch.name" :maxlength="PARTNER_NAME_MAX" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-                    <label class="m-field">工作資料夾<select class="set-sel" v-model="lch.cwd"><option v-for="c in lchChoices.cwds" :key="c" :value="c">{{ c }}</option></select></label>
-                    <label class="m-field">第一句話（選填）<textarea class="set-area" v-model="lch.first" rows="3" maxlength="4000"></textarea></label>
                   </template>
+                  <p class="m-note" v-if="lchPickErr">{{ lchPickErr }}</p>
+                  <button class="m-btn m-btn-big" type="button" :disabled="!lchCanNext" @click="nextLaunch">下一步</button>
+                  <button class="m-btn" type="button" @click="back">上一步</button>
+                </template>
+                <template v-else-if="lch.phase === 'form'">
+                  <label class="m-field">名字<input class="set-input" v-model="lch.name" :maxlength="PARTNER_NAME_MAX" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+                  <label class="m-field">工作資料夾<select class="set-sel" v-model="lch.cwd"><option v-for="c in lchChoices.cwds" :key="c" :value="c">{{ c }}</option></select></label>
+                  <label class="m-field">第一句話（選填）<textarea class="set-area" v-model="lch.first" rows="3" maxlength="4000"></textarea></label>
                   <p class="m-err" v-if="lch.error" role="alert">{{ lch.error }}</p>
                   <p class="m-note" v-else-if="lch.node && lchFormErr">{{ lchFormErr }}</p>
                   <button class="m-btn m-btn-big" type="button" :disabled="lch.busy || !!lchFormErr" @click="submitLaunch">{{ lch.busy ? '送出中…' : '開始' }}</button>
+                  <button class="m-btn" type="button" @click="back">上一步</button>
                 </template>
                 <template v-else>
-                  <p class="m-prog" :class="'is-' + lch.vphase" role="status">{{ lch.text }}</p>
-                  <p class="m-note" v-if="lch.detail">{{ lch.detail }}</p>
-                  <div class="m-bar" v-if="!lch.stopped && (lch.vphase === 'sending' || lch.vphase === 'opening' || lch.vphase === 'waiting')" aria-hidden="true"><i></i></div>
-                  <button class="m-btn m-btn-big" type="button" v-if="lch.vphase === 'done'" @click="openLaunched">開始對話</button>
-                  <button class="m-btn" type="button" v-if="lch.vphase === 'failed'" @click="lch.phase = 'form'">再試一次</button>
-                  <button class="m-btn" type="button" @click="closeLaunch">{{ OP_PROGRESS_TEXT.close }}</button>
+                  <button v-for="a in lchActions" :key="a" type="button" class="m-btn" :class="{ 'm-btn-big': a === 'chat' || a === 'retry' || a === 'roster' }" @click="lchAct(a)">{{ LAUNCH_ACTION_TEXT[a] }}</button>
                 </template>
               </div>
             </div>
@@ -584,57 +553,7 @@
         <button type="button" class="m-btn m-ops-cancel" :disabled="tq.busy" @click="laterTermReq">{{ TERMREQ_TEXT.later }}</button>
       </section>
     </div>
-    <!-- 確認電腦的指紋：名字、指紋都只用文字節點顯示 -->
-    <div class="m-ops" v-if="vp.method && vp.cur && !vp.sheet && fs.phase === 'idle'" @click.self="closeMethodSheet">
-      <section class="m-ops-panel" data-toast-anchor="sheet" role="dialog" aria-modal="true" :aria-label="peerSheetTitle">
-        <h2 class="m-ops-h">{{ peerSheetTitle }}</h2>
-        <p class="m-note m-peer-body">{{ KNOWN_TEXT.methodBody }}</p>
-        <button type="button" class="m-btn m-btn-big m-fps-go" :disabled="vp.busy" @click="fpShowStart">{{ KNOWN_TEXT.scanButton }}</button>
-        <button type="button" class="m-btn" :disabled="vp.busy" @click="methodPickInstead">{{ KNOWN_TEXT.scanFallback }}</button>
-        <button type="button" class="m-btn m-ops-cancel" :disabled="vp.busy" @click="closeMethodSheet">{{ KNOWN_TEXT.cancel }}</button>
-      </section>
-    </div>
-    <!-- #1863：請那台電腦自動跳出 QR Code（等待中、出現了、沒有回應、電腦端取消、要更新）；字都在 fp-show.mjs，只用文字節點 -->
-    <div class="m-ops" v-if="vp.method && vp.cur && !vp.sheet && fs.phase !== 'idle'">
-      <section :class="['m-ops-panel', 'm-fps', 'm-fps-' + fs.phase]" data-toast-anchor="sheet" role="dialog" aria-modal="true" :aria-label="peerSheetTitle">
-        <h2 class="m-ops-h">{{ peerSheetTitle }}</h2>
-        <template v-if="fs.phase === 'wait'">
-          <span class="m-fps-spin" aria-hidden="true"></span>
-          <p class="m-note m-peer-body m-fps-msg" role="status">{{ FP_SHOW_TEXT.wait }}</p>
-          <p class="m-fps-sub" v-if="fs.note" role="status">{{ fs.note }}</p>
-          <p class="m-fps-sub">{{ FP_SHOW_TEXT.waitNote }}</p>
-          <button type="button" class="m-btn m-ops-cancel" @click="fpShowEnd">{{ FP_SHOW_TEXT.cancel }}</button>
-        </template>
-        <template v-else-if="fs.phase === 'shown'">
-          <p class="m-note m-peer-body m-fps-msg" role="status">{{ FP_SHOW_TEXT.shown }}</p>
-          <div class="m-fps-row">
-            <button type="button" class="m-btn m-btn-big m-fps-scan" :disabled="vp.busy" @click="fpShowScan">{{ KNOWN_TEXT.scanButton }}</button>
-            <button type="button" class="m-btn m-ops-cancel" :disabled="vp.busy" @click="fpShowEnd">{{ FP_SHOW_TEXT.cancel }}</button>
-          </div>
-        </template>
-        <template v-else-if="fs.phase === 'noreply'">
-          <p class="m-note m-peer-body m-fps-msg" role="alert"><b>{{ FP_SHOW_TEXT.noReplyHead }}</b><br>{{ FP_SHOW_TEXT.noReplyBody }}</p>
-          <div class="m-fps-row">
-            <button type="button" class="m-btn m-btn-big m-fps-retry" @click="fpShowRetry">{{ FP_SHOW_TEXT.retry }}</button>
-            <button type="button" class="m-btn m-ops-cancel" @click="fpShowEnd">{{ FP_SHOW_TEXT.cancel }}</button>
-          </div>
-        </template>
-        <template v-else>
-          <p class="m-note m-peer-body m-fps-msg" role="alert">{{ fs.phase === 'pc_cancelled' ? FP_SHOW_TEXT.pcCancelled : FP_SHOW_TEXT.old }}</p>
-          <button type="button" class="m-btn m-ops-cancel" @click="fpShowEnd">{{ FP_SHOW_TEXT.ok }}</button>
-        </template>
-      </section>
-    </div>
-    <div class="m-ops" v-if="vp.sheet && vp.cur && vp.ch" @click.self="closePeerSheet">
-      <section class="m-ops-panel" data-toast-anchor="sheet" role="dialog" aria-modal="true" :aria-label="peerSheetTitle">
-        <h2 class="m-ops-h">{{ peerSheetTitle }}</h2>
-        <p class="m-note m-peer-body">{{ peerSheetBody }}</p>
-        <p class="m-err" v-if="vp.error" role="alert">{{ vp.error }}</p>
-        <button type="button" class="m-btn m-btn-big m-peer-opt" v-for="(o, i) in vp.ch.options" :key="i" :disabled="vp.busy" @click="choosePeer(i)">{{ o }}</button>
-        <button type="button" class="m-btn" :disabled="vp.busy" @click="choosePeer(-1)">{{ KNOWN_TEXT.noneOption }}</button>
-        <button type="button" class="m-btn m-ops-cancel" :disabled="vp.busy" @click="closePeerSheet">{{ KNOWN_TEXT.cancel }}</button>
-      </section>
-    </div>
+    <asn-peer-verify :vp="vp" :fs="fs" :title="peerSheetTitle" :body="peerSheetBody" :texts="KNOWN_TEXT" :show-texts="FP_SHOW_TEXT" @method-close="closeMethodSheet" @fp-start="fpShowStart" @pick-instead="methodPickInstead" @fp-end="fpShowEnd" @fp-scan="fpShowScan" @fp-retry="fpShowRetry" @choose="choosePeer" @sheet-close="closePeerSheet"></asn-peer-verify>
     <group-sheet :flow="groupFlow"></group-sheet>
   </template>
 </div>

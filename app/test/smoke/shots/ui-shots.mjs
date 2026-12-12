@@ -11,7 +11,7 @@ import { capturePng, closeTarget, emulateReproducible, evalValue, makeBrowserSes
 import { writeFileDeep } from '../../../../build/lib/file-out.mjs'
 import { outDirOf } from '../../../../build/lib/cli-flags.mjs'
 import { SCENARIOS, findBrowser, probeKind, probeSource } from '../smoke-lib.mjs'
-import { applyScenarioViewport, loadScenarioPage, pagerSettleResult, shotScenarioSource, widenProbe } from '../lib/scenario-page.mjs'
+import { applyScenarioViewport, loadScenarioPage, pagerSettleResult, shotScenarioSource, waitQuiet, widenProbe, SHOT_QUIET_MS, SHOT_QUIET_CAP_MS } from '../lib/scenario-page.mjs'
 import { enableSmokePage, listenSmokePage, makeSmokeFiles } from '../smoke-input.mjs'
 import { MOBILE_TOLERANCE, shardScenarios, cjkProbeSource, cjkVerdict, toolBroken, compareImages, coverage, decodePng, diffLines, encodePng, formatReport, freezeSource, isMonochrome, parseShotArgs, rowStatus, sampleScenarios, scenarioSkin, scenarioWidth, shotScenarios, sideBySide, snapshotSource, strictFailed, UNSTABLE_SCENARIOS, isPassing } from './ui-shots-lib.mjs'
 import { loadIntended } from './ui-shots-intended.mjs'
@@ -78,8 +78,8 @@ async function runShot(cdp, sc, base, { wantCjk = false } = {}) {
     await emulateReproducible(S)   // 固定時區、一律減少動態（可重現）
     const { evalCheck, check: mounted } = await loadScenarioPage(S, sc, { base, source: shotScenarioSource(sc), timeoutMs: opts.timeoutMs })
     let check = mounted
-    if (check.ok) { await sleep(1000); check = await evalCheck() }
-    const res = { problems: [], png: null, lines: null, cjk: null, notes: [] }
+    if (check.ok) { await waitQuiet(S, SHOT_QUIET_MS, SHOT_QUIET_CAP_MS); check = await evalCheck() }
+    const res = { problems: [], png: null, lines: null, cjk: null, notes: [], probeWhy: '' }
     if (!check.ok) { res.problems.push(`沒有掛上：${check.why}`); return res }
     let probeWhy = ''
     if (sc.probe) {
@@ -89,7 +89,7 @@ async function runShot(cdp, sc, base, { wantCjk = false } = {}) {
       probeWhy = await widenProbe(S, sc)
       await sleep(300)
     }
-    if (probeWhy) res.notes.push(`${probeKind(sc.probe)}：${probeWhy}`)
+    if (probeWhy) res.probeWhy = `${probeKind(sc.probe)}：${probeWhy}`
     if (probeWhy && sc.probe?.setPage) res.problems.push(`設定頁沒有畫出來（${probeWhy}）`)   // 基準與新版同樣畫不出來也不能算「一致」（R9 假綠）
     const settled = await pagerSettleResult(S)
     if (!settled.ok) res.notes.push(`截圖前：${settled.thrown ? settled.thrown.message : (settled.why || '等滑頁停下來時沒有回結果')}`)
@@ -172,6 +172,8 @@ async function shootAll(cdp, bases) {
       const b = await runShot(cdp, sc, bases[1])
       save('base', sc.name, a); save('new', sc.name, b)
       if (a.cjk) cjk = a.cjk
+      if (a.probeWhy) row.baseProbe = a.probeWhy
+      if (b.probeWhy) row.newProbe = b.probeWhy
       const errs = [...a.problems.map(p => `基準 ${p}`), ...b.problems.map(p => `新版 ${p}`)]
       if (errs.length) row.error = errs.join('；')
       else {

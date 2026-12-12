@@ -7,13 +7,13 @@ export const dnoticeProbeSource = ({ dnotice }) => `(async () => {
   ${LIST_SHOWN_JS}
   const mode = ${JSON.stringify(dnotice)}, W = window.innerWidth;
   ${NO_SCROLL_JS}
-  const badge = () => { const c = document.querySelector('.top-tabs .ttab-notice .rtab-count'); return c ? c.textContent.trim() : '' };
+  const badge = () => { if (mode === 'narrow') return document.querySelector('.m-tabs button[data-tab="notice"] .red') ? '4' : ''; const c = document.querySelector('.top-tabs .ttab-notice .rtab-count'); return c ? c.textContent.trim() : '' };
   let bell = null;
   for (let i = 0; i < 60 && badge() !== '4'; i++) await sleep(100);
-  bell = document.querySelector('.top-tabs .ttab-notice');
+  bell = document.querySelector(mode === 'narrow' ? '.m-tabs button[data-tab="notice"]' : '.top-tabs .ttab-notice');
   if (!bell) return { ok: false, why: '上方沒有「通知」分頁' };
   if (badge() !== '4') return { ok: false, why: '通知頁籤的未讀數應是 4，實際：' + (badge() || '沒有') };
-  const tops = [...document.querySelectorAll('.top-tabs .ttab')].filter(shown).sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left);
+  const tops = [...document.querySelectorAll(mode === 'narrow' ? '.m-tabs button[data-tab]' : '.top-tabs .ttab')].filter(shown).sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left);
   const order = tops.map(e => e.querySelector('span').textContent.trim()).join('|');
   ${TOP_TABS_ORDER_GUARD_JS}
   if (tops[3] !== bell) return { ok: false, why: '通知應是上方最後一個分頁（和手機一樣，#1429）' };
@@ -42,10 +42,10 @@ export const dnoticeProbeSource = ({ dnotice }) => `(async () => {
     if (!host() || host().dataset.kind !== 'acct' || !listShown(list)) return { ok: false, why: '按通知的去處鈕應在名單欄打開「設備」內頁' };
     if (document.querySelector('.chat-stack .set-pane, .chat-area .pane-back')) return { ok: false, why: '窄視窗的去處鈕不該打開右邊窗格' };
     if (!noScroll()) return { ok: false, why: '設備內頁出現橫向捲動' };
-    host().querySelector('.nf-back').click();
+    host().querySelector('.m-head button[aria-label="返回"]').click();
     for (let i = 0; i < 40 && !(page() && !host()); i++) await sleep(100);
     if (host() || !page() || !shown(page())) return { ok: false, why: '按返回後應回到通知頁' };
-    document.querySelector('.top-tabs .ttab-partners').click(); await sleep(400);
+    document.querySelector('.m-tabs button[data-tab="list"]').click(); await sleep(400);
     if (page() || !listShown(list)) return { ok: false, why: '換到「夥伴」後通知頁應收起' };
     return noScroll() ? { ok: true, why: '' } : { ok: false, why: '換分頁後出現橫向捲動' };
   }

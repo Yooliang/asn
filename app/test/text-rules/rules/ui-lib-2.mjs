@@ -39,11 +39,6 @@ export default {
     { op: 'has', pat: 'attachTermCopy(t, { base: termKeyHandler,', why: '守門：貼上鍵不被 xterm 吃掉（Ctrl+V、Ctrl+Shift+V、Shift+Insert 回 false）；其他鍵照舊', from: 'term-view.test.mjs:367', msg: '要接上 xterm' },
     { op: 'notMatch', pat: /<button[^>]*>\s*回到訊息\s*<\/button>/, why: '守門 901b-noscroll：終端畫面直捲軸隱藏、回到訊息按鈕已不存在', from: 'term-view.test.mjs:378', msg: '沒有「回到訊息」按鈕' },
   ],
-  'app/ui/lib/core/ui-kit.mjs': [
-    { op: 'match', pat: /@pointerenter="hoverIn" @pointerleave="hoverOut"/, why: '#2425 元件接線：pointerenter／pointerleave 只認滑鼠（觸控點一下也會送 pointerenter，不能因此停住倒數）', from: 'result-toast.test.mjs:124', lf: true },
-    { op: 'match', pat: /const hoverIn = e => \{ if \(e\?\.pointerType === 'mouse'\) pauseResult\(\) \}/, why: '#2425 元件接線：pointerenter／pointerleave 只認滑鼠（觸控點一下也會送 pointerenter，不能因此停住倒數）', from: 'result-toast.test.mjs:125', lf: true },
-    { op: 'match', pat: /const hoverOut = e => \{ if \(e\?\.pointerType === 'mouse'\) resumeResult\(\) \}/, why: '#2425 元件接線：pointerenter／pointerleave 只認滑鼠（觸控點一下也會送 pointerenter，不能因此停住倒數）', from: 'result-toast.test.mjs:126', lf: true },
-  ],
   'app/ui/lib/settings/view-log.mjs': [
     { op: 'match', pat: /api\.openUiLog\(\)/, why: '路徑由後端決定：前端不帶參數；Rust 指令沒有路徑參數、只開機器資料夾的 ui.log', from: 'view-log.test.mjs:81', lf: true },
   ],

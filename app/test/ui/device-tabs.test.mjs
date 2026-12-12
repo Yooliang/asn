@@ -42,8 +42,8 @@ test('「返回」在頁首那一行（共用按鈕）；改名只在動作區�
 })
 
 test('四種設備各自有哪幾顆鈕', async () => {
-  assert.deepEqual(labels(await render({ dev: 'H' })), ['工作管理員', '詳情'], '這台：兩顆（帳號分頁 #1860 拿掉了；QR Code 分頁 #1863 拿掉了，手機核對時自動跳出）')
-  assert.deepEqual(labels(await render({ dev: 'W' })), ['詳情'], '別台電腦：沒有工作管理員、沒有 QR')
+  assert.deepEqual(labels(await render({ dev: 'H' })), ['工作管理員', '詳情', '授權'], '這台：三顆（帳號分頁 #1860 拿掉了；QR Code 分頁 #1863 拿掉了，手機核對時自動跳出）')
+  assert.deepEqual(labels(await render({ dev: 'W' })), ['詳情', '授權'], '別台電腦：沒有工作管理員、沒有 QR')
   assert.deepEqual(labels(await render({ dev: 'P' })), ['詳情'], '手機')
   assert.deepEqual(labels(await render({ dev: 'C' })), ['詳情'], '雲端節點：沒有指紋，不出 QR')
 })

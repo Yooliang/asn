@@ -37,7 +37,7 @@ mod auto_continue_notice;
 mod misroute;
 pub mod rotate;
 mod quota;
-mod dev_prefix;
+pub(crate) mod dev_prefix;
 mod selftest;
 mod mux_notice;
 mod compact_notice;
@@ -176,8 +176,6 @@ pub struct Config {
     pub engine_env: Vec<(String, String)>,
     /// ACP 工作者設定檔（預設 `~/.asn/agents.json`，與舊橋同一份；ASN_AGENTS_FILE 可改，舊名 IRORI_AGENTS_FILE 仍可用）
     pub agents_file: PathBuf,
-    /// 寄信額度計數檔（send-rate.json）所在資料夾：本人簽章的私信轉交給視窗時退回一封額度
-    pub rate_home: PathBuf,
     /// 使用者家目錄（找 ~/.codex；測試指到暫存資料夾）
     pub home: PathBuf,
     /// 引擎名單重列的間隔
@@ -204,7 +202,7 @@ impl Config {
             let (new, old) = crate::envc::get_pair("ASN_ENGINES");
             super::engines::engine_spec(new.as_deref(), old.as_deref())
         };
-        let (work_dir_agents, work_dir_home, work_dir_rate) = (work_dir.join("agents.json"), work_dir.join("home"), work_dir.join("rate"));
+        let (work_dir_agents, work_dir_home) = (work_dir.join("agents.json"), work_dir.join("home"));
         let home = crate::identity::home_dir();
         let list = |k: &str| crate::envc::get(k).unwrap_or_default().split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect::<Vec<_>>();
         Config {
@@ -253,7 +251,6 @@ impl Config {
             engines_pi_added: engines.pi_added,
             engine_env: std::env::vars().collect(),
             agents_file: if cfg!(test) { work_dir_agents } else { crate::envc::get_os("ASN_AGENTS_FILE").filter(|s| !s.is_empty()).map(PathBuf::from).unwrap_or_else(|| crate::identity::relay_home().join("agents.json")) },
-            rate_home: if cfg!(test) { work_dir_rate } else { crate::identity::relay_home() },
             home: if cfg!(test) { work_dir_home } else { home },
             engine_refresh_ms: env_u64("ASN_ROSTER_MS", 60_000),
             engine_only: false,

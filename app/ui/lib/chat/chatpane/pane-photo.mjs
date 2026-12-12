@@ -63,22 +63,30 @@ export function usePanePhoto({ props, emit, draft, pickerOpen, msgsEl, composeEl
     }
     function pickPhoto(ev) { const fs = [...(ev.target.files ?? [])]; ev.target.value = ''; void sendFiles(fs) }
     // ---- 拍照（#1490，只有手機）：<input capture> 交給 WebView，由系統的相機 App 拍好交回（wry 走 ACTION_IMAGE_CAPTURE）；拍好就跟選圖一樣送出 ----
-    // 取消或沒允許相機時不會有照片：選檔欄位的 cancel 事件、或回到 App 後等一下還沒拿到照片，就用白話說明；輸入列不會卡住
+    // 本人取消什麼都不說（#3449）：相機真的開過（頁面被蓋住）又沒照片回來、或選檔欄位說取消，都是本人不想拍；只有按下去很快就回來、相機沒開成，才說明怎麼辦
     const camEl = ref(null), camWait = ref(false)
-    const CAMERA_MISS = '沒有拍到照片：可能取消了，或沒有允許 ASN 使用相機。要拍照請到手機的「設定 → 應用程式 → ASN → 權限」打開相機；也可以改按「傳照片」從相簿選。'
-    let camAt = 0, camTimer = 0, camOwner = ''   // camOwner：按下拍照時開著的是哪位夥伴（等相機回來的期間人可能切走）
+    const CAMERA_MISS = '打不開相機：請到手機的「設定 → 應用程式 → ASN → 權限」確認相機已允許；也可以改按「傳照片」從相簿選。'
+    let camAt = 0, camTimer = 0, camOwner = '', camOpened = false, camBackAt = 0
     function openCamera() {
       if (!camEl.value || photoBusy.value) return
-      camWait.value = true; camAt = Date.now(); camOwner = fid(); bar.withdraw('photo'); bar.withdraw('camera')
+      camWait.value = true; camAt = Date.now(); camOwner = fid(); camOpened = false; camBackAt = 0; bar.withdraw('photo'); bar.withdraw('camera')
       camEl.value.click()
     }
-    // 照片比 1.5 秒的等待晚到（大照片）：先前跳出的「沒有拍到照片」一起清掉
+    // 照片比 1.5 秒的等待晚到（大照片）：先前跳出的說明一起清掉
     function pickCamera(ev) { camWait.value = false; clearTimeout(camTimer); bar.withdraw('camera'); pickPhoto(ev) }
-    function cameraMissed() { if (!camWait.value) return; camWait.value = false; clearTimeout(camTimer); say({ key: 'camera', text: CAMERA_MISS, tone: 'fail', priority: BAR_PRIORITY.failure, friendId: camOwner }) }
-    // 相機或權限框關掉、回到 ASN：等一下（照片交回來的 change 會先到）還沒拿到就說明
+    function camSettle(backAt) {
+      if (!camWait.value) return
+      camWait.value = false; clearTimeout(camTimer)
+      if (!camOpened && backAt - camAt < 2000) say({ key: 'camera', text: CAMERA_MISS, tone: 'fail', priority: BAR_PRIORITY.failure, friendId: camOwner, record: false })
+    }
+    function cameraMissed() { camSettle(camBackAt || Date.now()) }
+    function cameraCancelled() { camSettle(Date.now()) }
+    // 相機或權限框關掉、回到 ASN：等一下（照片交回來的 change 會先到）還沒拿到就結算；頁面被蓋住過＝相機真的開過
     function cameraBack() {
-      if (!camWait.value || document.visibilityState === 'hidden' || Date.now() - camAt < 500) return
-      clearTimeout(camTimer); camTimer = setTimeout(cameraMissed, 1500)
+      if (!camWait.value) return
+      if (document.visibilityState === 'hidden') { camOpened = true; return }
+      if (Date.now() - camAt < 500) return
+      camBackAt = Date.now(); clearTimeout(camTimer); camTimer = setTimeout(cameraMissed, 1500)
     }
     onMounted(() => { if (!props.camera) return; window.addEventListener('focus', cameraBack); document.addEventListener('visibilitychange', cameraBack) })
     onBeforeUnmount(() => { clearTimeout(camTimer); window.removeEventListener('focus', cameraBack); document.removeEventListener('visibilitychange', cameraBack) })
@@ -365,7 +373,7 @@ export function usePanePhoto({ props, emit, draft, pickerOpen, msgsEl, composeEl
     // 看圖開著時窗格被拆掉（例如那位夥伴剛好被移除）：watch 不會再跑，補送一次「關」，手機才會把看圖那一筆記錄退掉（#1542 審查）
     onBeforeUnmount(() => { if (viewer.value) emit('viewer', false) })
     return {
-      fileEl, photoBusy, pickPhoto, camEl, openCamera, pickCamera, cameraMissed, onPaste, shotOk,
+      fileEl, photoBusy, pickPhoto, camEl, openCamera, pickCamera, cameraMissed, cameraCancelled, onPaste, shotOk,
       annot, startShot, annotDone, annotCancel, viewer, viewerHere, viewerOpen, zoom, zoomer, pvStyle, expired, revealSaved, openSaved,
       wantInline, imgsOf, filesOf, picState, picSrc, picBox, picActs, picNote, picBig, gridCellPx, attItems, fileItems, fileHint,
       actPhoto, openPhoto, stepViewer, swipeDown, swipeUp, swipeCancel, saveViewer, closeViewer

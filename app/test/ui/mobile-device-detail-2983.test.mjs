@@ -8,14 +8,13 @@ import { AsnDeviceDetail } from '../../ui/parts/device-detail.mjs'
 import { acctDeviceTree } from '../../ui/lib/mobile/mobile-acct.mjs'
 import { canRemoveRow } from '../../ui/lib/device/device-order.mjs'
 import { DeviceIdentity, platformIcon } from '../../ui/lib/device/device-identity.mjs'
-import { AsnAvatar } from '../../ui/lib/avatar/avatar-badge.mjs'
 import { nameplateView } from '../../ui/lib/chat/actionbar.mjs'
-import { plain } from '../../ui/lib/chat/text.mjs'
 import { EMPTY_PINS, pinChat } from '../../ui/lib/chat/chat-pins.mjs'
 import { mountComponent } from '../helpers/render.mjs'
 import { fid } from '../fake-relay.mjs'
 
-const SLOT = /<template #buddy="\{ friend: c \}">[\s\S]*?<\/template>/.exec(fs.readFileSync(new URL('../../ui/pages/m/m.html', import.meta.url), 'utf8'))?.[0]
+const HTML = fs.readFileSync(new URL('../../ui/pages/m/m.html', import.meta.url), 'utf8')
+const WIRE = [/:avatar-of="[^"]*"/, /@buddy="[^"]*"/].map(re => re.exec(HTML)?.[0] ?? '').join(' ')
 const NOW = Date.parse('2026-12-01T12:00:00+08:00')
 const friend = (node, name, o = {}) => ({ id: fid(node, name), node, agent: name, nick: name, status: 'online', kind: 'claude', lastAt: 0, ...o })
 const treeOf = (o = {}) => acctDeviceTree({ selfNode: 'P', now: NOW, ...o })
@@ -25,12 +24,12 @@ const mountPhone = (first, props = {}) => {
   const picked = []
   const box = {}
   const Host = {
-    components: { AsnDeviceDetail, 'asn-avatar': AsnAvatar },
+    components: { AsnDeviceDetail },
     setup() {
       box.dev = globalThis.Vue.shallowRef(first)
-      return { dev: box.dev, extra: props, openDeviceBuddy: id => picked.push(id), avOf: () => '', nameplateView, plain }
+      return { dev: box.dev, extra: props, openDeviceBuddy: id => picked.push(id), avOf: () => '' }
     },
-    template: `<div><asn-device-detail layout="stack" :dev="dev" v-bind="extra">${SLOT}</asn-device-detail></div>`,
+    template: `<div><asn-device-detail layout="stack" :dev="dev" v-bind="extra" ${WIRE}></asn-device-detail></div>`,
   }
   const m = mountComponent(Host)
   return {

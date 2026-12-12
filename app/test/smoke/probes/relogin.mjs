@@ -8,7 +8,7 @@
 //   wait     電腦還沒來取（它跟著 60 秒一次的在線回報才來取）：送出 25 秒時還在第 1 步；系統返回鍵關掉抽屜、留在帳號頁
 //   noreply  電腦一直沒接手：超過 90 秒才顯示「這台電腦沒有回應」
 //   （等待時間用「注入腳本把這個頁面的 Date.now 往前推」縮短，只在探測自己的頁面生效；點擊都是真的，正式程式沒有任何可改等待時間的入口）
-//   healthy  電腦回報目前登入正常：顯示「不需要重新登入」
+//   healthy  電腦回報目前已經授權：顯示「不需要授權」
 //   done     重新登入成功：成功畫面寫那台的 Claude 可以正常用了，不提扣信
 //   already  後台說已經有進行中的要求：第 1 步明說
 // 探測原始碼是字串，裡面不寫反斜線
@@ -17,7 +17,7 @@ import { AT_JS, CALLS_JS, OK_END_JS, PAGE_OVERFLOW_JS, SLEEP_JS, TAP_120_JS, VIS
 const DONE_BUTTONS_GUARD_JS = `if (bottom() !== '(取消) (上一步) 完成') return { ok: false, why: '完成畫面的按鈕：' + bottom() };`
 
 export const NOT_INSTALLED = '這台電腦還沒安裝 Claude Code，重新登入不會替你安裝；要安裝請在這台電腦打開「允許從手機安裝並登入」'
-export const LOGIN_OK = '這台電腦的 Claude 目前登入正常，不需要重新登入'
+export const LOGIN_OK = '這台電腦的 Claude 目前已經授權，不需要再授權'
 const REQUEST = { id: '11111111-1111-4111-8111-111111111111', node_name: '辦公室', program: 'Claude Code 登入', purpose: '示範', fingerprint: 'c156-67ee', link: 'https://claude.com/cai/oauth/authorize?code=true', link_host: 'claude.com', seconds_left: 523 }
 
 const TAP_RELOGIN_JS = `await tap(await wait(() => [...document.querySelectorAll('.m-dv-my .dv-devbtn.st-relogin')].find(vis)));`
@@ -50,8 +50,8 @@ export const reloginProbeSource = (kind = 'base') => `(async () => {
   if (!notes || !notes.textContent.includes('需要重新登入')) return { ok: false, why: '帳號頁名單上方沒有「需要重新登入」的提示' };
   if ([...document.querySelectorAll('.m-dv-my .asn-acct:not([data-status="lost"]) .asn-acct-lost')].some(vis)) return { ok: false, why: '沒失效的帳號卡不該有「登入已失效」標籤' };
   const relogin = await wait(() => [...document.querySelectorAll('.m-dv-my .dv-devbtn.st-relogin')].find(vis), 200);   // 帳號回報讀回來才有入口：全套並行跑時比較慢，多等一點
-  if (!relogin) return { ok: false, why: '那台回報 Claude 登入失效，帳號頁卻沒有「重新登入」鈕' };
-  if (relogin.textContent.trim() !== '重新登入') return { ok: false, why: '按鈕的字不對：' + relogin.textContent };
+  if (!relogin) return { ok: false, why: '那台回報 Claude 登入失效，帳號頁卻沒有「重新授權」鈕' };
+  if (relogin.textContent.trim() !== '重新授權') return { ok: false, why: '按鈕的字不對：' + relogin.textContent };
   const row = relogin.closest('.asn-acct-devrow');
   if (!row.classList.contains('lost') || getComputedStyle(row).borderTopWidth === '0px' || !row.textContent.includes('登入已失效') || row.textContent.includes('扣著')) return { ok: false, why: '失效那一列要整列標黃、只寫登入已失效（扣不扣信不一定）：' + row.textContent };
   if ([...document.querySelectorAll('.m-dv-my .m-btn, .m-dv-my button')].filter(vis).some(b => b.textContent.includes('安裝並登入'))) return { ok: false, why: '安裝入口的總開關關著，不該出現「從手機安裝並登入」' };
@@ -61,7 +61,7 @@ export const reloginProbeSource = (kind = 'base') => `(async () => {
   if (!(await wait(() => calls('setup_remote_request').length === 1))) return { ok: false, why: '開抽屜沒有送出要求（或送了不只一次）：' + calls('setup_remote_request').length };
   const args = calls('setup_remote_request')[0][1] || {};
   if (JSON.stringify(Object.keys(args).sort()) !== JSON.stringify(['mode', 'node']) || args.node !== 'Q' || args.mode !== 'relogin') return { ok: false, why: '要求只帶那台的節點與 mode: relogin，不帶別的：' + JSON.stringify(args) };
-  if (!drawer().textContent.includes('辦公室 重新登入 Claude')) return { ok: false, why: '抽屜標題不對：' + drawer().textContent.slice(0, 60) };
+  if (!drawer().textContent.includes('辦公室 授權 Claude')) return { ok: false, why: '抽屜標題不對：' + drawer().textContent.slice(0, 60) };
   const base = shape();
   if (!base.inside || new Set(base.w).size > 2 || Math.max(...base.w) - Math.min(...base.w) > 1) return { ok: false, why: '三顆按鈕要等寬、都在畫面內：' + JSON.stringify(base) };
   const same = label => { const s = shape(); return Math.abs(s.h - base.h) <= 1 && Math.abs(s.y - base.y) <= 1 ? '' : label + '：抽屜高度或按鈕位置跟第 1 步不一樣 ' + JSON.stringify([base, s]) };
@@ -71,7 +71,7 @@ export const reloginProbeSource = (kind = 'base') => `(async () => {
     if (!(await stepIs('open', 100))) return { ok: false, why: '登入頁到了沒有自動到第 2 步：' + drawer()?.textContent };
     if (bottom() !== '取消 (上一步) 下一步') return { ok: false, why: '第 2 步的按鈕：' + bottom() };
     const t = drawer().textContent;
-    if (!t.includes('開啟登入頁') || !t.includes('claude.com') || !t.includes('c156-67ee') || !t.includes('剩 ')) return { ok: false, why: '第 2 步少了開啟登入頁或「網域・核對碼・剩餘時間」：' + t };
+    if (!t.includes('開啟授權頁') || !t.includes('claude.com') || !t.includes('c156-67ee') || !t.includes('剩 ')) return { ok: false, why: '第 2 步少了開啟登入頁或「網域・核對碼・剩餘時間」：' + t };
     if (same('第 2 步')) return { ok: false, why: same('第 2 步') };
     await tap(buttons()[2]);
     if (!(await stepIs('code'))) return { ok: false, why: '下一步沒有到貼授權碼' };
@@ -93,11 +93,11 @@ export const reloginProbeSource = (kind = 'base') => `(async () => {
     if (calls('android_secret_reply').length !== 1) return { ok: false, why: '「先關掉」不該回絕請求' };
     // 截圖要留抽屜：再開一次，會接回進行中的第 4 步
     ${TAP_RELOGIN_JS}
-    if (!(await stepIs('signing'))) return { ok: false, why: '再按「重新登入」沒有接回進行中的那一步' };
+    if (!(await stepIs('signing'))) return { ok: false, why: '再按「重新授權」沒有接回進行中的那一步' };
   } else if (KIND === 'failed') {
     if (!(await stepIs('fail', 100))) return { ok: false, why: '電腦回報失敗，抽屜沒有到失敗畫面：' + drawer()?.textContent };
     const t = drawer().textContent;
-    if (!t.includes('沒登入成功') || !t.includes('這台電腦還沒安裝 Claude Code') || !t.includes('打開「允許從手機安裝並登入」')) return { ok: false, why: '失敗的原因與下一步沒寫出來：' + t };
+    if (!t.includes('沒授權成功') || !t.includes('這台電腦還沒安裝 Claude Code') || !t.includes('打開「允許從手機安裝並登入」')) return { ok: false, why: '失敗的原因與下一步沒寫出來：' + t };
     if (bottom() !== '取消 (上一步) 重來') return { ok: false, why: '失敗畫面的按鈕：' + bottom() };
     if (same('失敗畫面')) return { ok: false, why: same('失敗畫面') };
   } else if (KIND === 'noreply') {
@@ -124,12 +124,12 @@ export const reloginProbeSource = (kind = 'base') => `(async () => {
     if (!(await stepIs('prepare'))) return { ok: false, why: '關掉後再按沒有重新開抽屜' };
   } else if (KIND === 'healthy') {
     const d = await stepIs('ok', 100);
-    if (!d || !d.textContent.includes('不需要重新登入') || !d.textContent.includes('這台電腦的 Claude 目前登入正常，不需要重新登入')) return { ok: false, why: '電腦回報登入正常，抽屜沒有說不需要重新登入：' + drawer()?.textContent };
-    if (d.textContent.includes('扣著') || d.textContent.includes('可以正常用了')) return { ok: false, why: '沒有重新登入就不該說重新登入成功的話：' + d.textContent };
+    if (!d || !d.textContent.includes('不需要授權') || !d.textContent.includes('這台電腦的 Claude 目前已經授權，不需要再授權')) return { ok: false, why: '電腦回報已經授權，抽屜沒有說不需要授權：' + drawer()?.textContent };
+    if (d.textContent.includes('扣著') || d.textContent.includes('可以正常用了')) return { ok: false, why: '沒有重新授權就不該說授權成功的話：' + d.textContent };
     ${DONE_BUTTONS_GUARD_JS}
   } else if (KIND === 'done') {
     const d = await stepIs('ok', 100);
-    if (!d || !d.textContent.includes('登入好了') || !d.textContent.includes('那台的 Claude 可以正常用了')) return { ok: false, why: '成功畫面的字不對：' + drawer()?.textContent };
+    if (!d || !d.textContent.includes('授權好了') || !d.textContent.includes('那台的 Claude 可以正常用了')) return { ok: false, why: '成功畫面的字不對：' + drawer()?.textContent };
     if (d.textContent.includes('扣著')) return { ok: false, why: '成功畫面不提扣信（不一定在扣）：' + d.textContent };
     ${DONE_BUTTONS_GUARD_JS}
     if (same('成功畫面')) return { ok: false, why: same('成功畫面') };

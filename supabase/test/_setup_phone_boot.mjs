@@ -17,9 +17,13 @@ export const FILES = {
 }
 export const MIG_FILE = '20261212100000_setup_relogin_phone.sql'
 export const DOWN_FILE = '20261212100000_setup_relogin_phone_down.sql'
+export const GATE_FILE = '20261212130000_setup_relogin_phone_floor_0320.sql'
+export const GATE_DOWN_FILE = '20261212130000_setup_relogin_phone_floor_0320_down.sql'
 export const SRC = Object.fromEntries(Object.entries(FILES).map(([k, f]) => [k, rd(`migrations/${f}`)]))
 export const MIG = rd(`migrations/${MIG_FILE}`)
 export const DOWN = rd(`rollback/${DOWN_FILE}`)
+export const GATE = rd(`migrations/${GATE_FILE}`)
+export const GATE_DOWN = rd(`rollback/${GATE_DOWN_FILE}`)
 
 export const grab = (text, start) => {
   const i = text.toLowerCase().indexOf(start.toLowerCase())
@@ -74,6 +78,9 @@ export async function boot(stage = 'mig') {
   await db.exec(grab(SRC.online, 'create or replace function public.asn_relay_launchers('))
   if (stage === 'mig' || stage === 'down') await db.exec(MIG)
   if (stage === 'down') await db.exec(DOWN)
+  if (stage === 'gate' || stage === 'gatedown') await db.exec(MIG)
+  if (stage === 'gate' || stage === 'gatedown') await db.exec(GATE)
+  if (stage === 'gatedown') await db.exec(GATE_DOWN)
   const q = async (t, a) => (await db.query(t, a)).rows
   const node = async (id, o = {}) => {
     await db.query('insert into relay.nodes(id, owner_user, platform, last_seen_at, status) values ($1,$2,$3, now(), $4)', [id, o.owner ?? U1, o.platform ?? null, o.status ?? 'active'])

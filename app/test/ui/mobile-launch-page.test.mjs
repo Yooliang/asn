@@ -30,12 +30,34 @@ function harness(saved = 'list', afterPop = () => {}) {
   return { r, nav, st, clock, flush, press, history, stack: () => entries.slice(0, idx + 1).map(e => e.state) }
 }
 
-test('內頁描述：開新夥伴兩步；第 2 步下面墊第 1 步；標題沿用「開新夥伴／設定這位夥伴」', () => {
-  assert.deepEqual(launchPage(), { kind: 'launch', step: 1 }); assert.deepEqual(launchPage(2), { kind: 'launch', step: 2 }); assert.deepEqual(launchPage('2'), { kind: 'launch', step: 1 })
+test('內頁描述：開新夥伴三步，每一步下面墊前面幾步；標題一直是「開新夥伴」', () => {
+  assert.deepEqual(launchPage(), { kind: 'launch', step: 1 }); assert.deepEqual(launchPage(3), { kind: 'launch', step: 3 }); assert.deepEqual(launchPage('2'), { kind: 'launch', step: 1 })
   assert.deepEqual(normalizePage({ kind: 'launch', step: 2 }), launchPage(2)); assert.deepEqual(normalizePage({ kind: 'launch', step: 7 }), launchPage())
+  assert.deepEqual(pageLayers(launchPage(3)), [launchPage(), launchPage(2), launchPage(3)])
   assert.deepEqual(pageLayers(launchPage(2)), [launchPage(), launchPage(2)])
   assert.deepEqual(pageLayers(launchPage()), [launchPage()])
-  assert.equal(pageTitle(launchPage()), '開新夥伴'); assert.equal(pageTitle(launchPage(2)), '設定這位夥伴')
+  for (const step of [1, 2, 3]) assert.equal(pageTitle(launchPage(step)), '開新夥伴')
+})
+
+test('#2739 送出後內頁收成一層：按一次返回就收起；不在內頁上也一樣，切回來只鋪一層', () => {
+  const h = harness()
+  h.r.openPage(launchPage()); h.r.pushLayer(launchPage(2)); h.r.pushLayer(launchPage(3))
+  h.r.flattenPage(); h.flush()
+  assert.deepEqual(h.st.fourth.page, launchPage()); assert.equal(h.nav.tab, PAGE_TAB)
+  assert.deepEqual(h.stack(), [initialNav(), tabNav('list'), pageNav(launchPage())])
+  h.press(); assert.equal(h.st.fourth, null, '一次就收起'); assert.equal(h.nav.tab, 'list')
+  const away = harness()
+  away.r.openPage(launchPage()); away.r.pushLayer(launchPage(2)); away.r.pushLayer(launchPage(3))
+  away.r.goTab('me'); away.flush()
+  away.r.flattenPage(); away.flush()
+  away.r.goTab(PAGE_TAB); away.flush()
+  away.press(); assert.equal(away.st.fourth, null)
+  const sheet = harness()
+  sheet.r.openPage(launchPage()); sheet.r.pushLayer(launchPage(2)); sheet.r.pushLayer(launchPage(3))
+  sheet.r.go({ tab: PAGE_TAB, sheet: 'leave', chat: false })
+  sheet.r.flattenPage(); sheet.flush()
+  assert.deepEqual(sheet.stack(), [initialNav(), tabNav('list'), pageNav(launchPage())], '送出中開著的浮層一起退掉，不留多按一下的記錄')
+  assert.equal(sheet.nav.sheet, '')
 })
 
 test('開新夥伴是內頁、蓋在夥伴分頁上；第 2 步按返回回第 1 步，第 1 步再返回就收起、回原本的分頁', () => {
@@ -91,7 +113,7 @@ test('3 分鐘到了收起、卸載畫面時，背景的開窗照常；再進「
   assert.match(track, /if \(!\(nav\.tab === PAGE_TAB && fourthPage\.value\?\.kind === 'launch'\)\) banner\.value =/)
   assert.match(js, /if \(launchInProgress\(lch\) \|\| \(isLaunch && lch\.phase === 'form'\)\) \{ if \(isLaunch\) goTab\(PAGE_TAB\); else fourthNav\.openPage\(launchPage\(\)\); return \}/, '還在開：接著顯示進度；還在填：接著填')
   const blk = html.slice(html.indexOf('<div class="m-pgin m-lch"'), html.indexOf('<!-- /內頁 -->'))
-  assert.match(blk, /v-if="lch\.phase === 'form' && !lchStep2"[\s\S]*v-else-if="lch\.phase === 'form'"[\s\S]*<template v-else>[\s\S]*lch\.text/)
+  assert.match(blk, /<asn-launch-stage :form-step="lchStep"[^>]*:progress="lchProgress"[\s\S]*v-if="lch\.phase === 'form' && lchStep === 1"[\s\S]*v-else-if="lch\.phase === 'form' && lchStep === 2"[\s\S]*v-else-if="lch\.phase === 'form'"[\s\S]*<template v-else>[\s\S]*lchActions/)
 })
 
 test('第 2 步還沒送出時換別的內頁先問：選留下不換、選離開才換；換成開新夥伴自己、單純切頁都不問', () => {
@@ -141,9 +163,10 @@ test('畫面接線：開新夥伴在內頁裡、不再是滿版層；先問的�
   const html = read('ui', 'pages/m/m.html'), js = jsSource('ui/pages/m/m.js')
   const fourth = html.slice(html.indexOf('<section class="m-pg m-fourth"'), html.indexOf('<!-- /內頁 -->'))
   assert.match(fourth, /<div class="m-pgin m-lch" v-else-if="fourthPage\.kind === 'launch'">/)
-  assert.match(fourth, /<div class="m-title">\{\{ lchTitle \}\}<\/div>/)
-  assert.match(js, /const lchStep2 = computed\(\(\) => fourthPage\.value\?\.kind === 'launch' && fourthPage\.value\.step === 2 && !!lch\.node && lch\.phase === 'form'\)/)
-  assert.match(js, /fourthNav\.pushLayer\(launchPage\(2\)\)/, '下一步＝多一層')
+  assert.match(fourth, /<asn-phone-head chat back :title="fourthTitle" :sub="lch\.node && \(lch\.phase !== 'form' \|\| lchDraft\) \? '開在 ' \+ lch\.deviceLabel : ''" @back="back">/)
+  assert.match(js, /const lchStep = computed\(\(\) => \(fourthPage\.value\?\.kind === 'launch' && !!lch\.node && lch\.phase === 'form' \? fourthPage\.value\.step : 1\)\)/)
+  assert.match(js, /fourthNav\.pushLayer\(launchPage\(lchStep\.value \+ 1\)\)/, '下一步＝多一層')
+  assert.match(js, /if \(fourthPage\.value\?\.kind === 'launch'\) fourthNav\.flattenPage\(\)/, '送出後收成一層')
   assert.match(js, /const closeLaunch = \(\) => fourthNav\.closePage\(\)/)
   assert.match(js, /fourthNav\.closePage\(HOME_TAB\)/, '開始對話：收起後直接到對話分頁（就是那一位，不多推一層，#1442）')
   assert.doesNotMatch(js, /closePage\(HOME_TAB, \{ chat: true \}\)/)
@@ -166,7 +189,8 @@ test('進行中的進度只有最新那一次寫得進畫面', () => {
 test('舊的 nav（sheet=launch、step）經 normalizeNav 轉成內頁，不會壞', () => {
   assert.deepEqual(normalizeNav({ tab: 'list', sheet: 'launch' }), pageNav(launchPage()))
   assert.deepEqual(normalizeNav({ tab: 'list', sheet: 'launch', step: 2 }), pageNav(launchPage(2)))
-  for (const step of [0, 3, '2', null, {}]) assert.deepEqual(normalizeNav({ sheet: 'launch', step }), pageNav(launchPage()), String(step))
+  assert.deepEqual(normalizeNav({ sheet: 'launch', step: 3 }), pageNav(launchPage(3)))
+  for (const step of [0, 4, '2', null, {}]) assert.deepEqual(normalizeNav({ sheet: 'launch', step }), pageNav(launchPage()), String(step))
   assert.deepEqual(normalizeNav(pageNav(launchPage(2))), pageNav(launchPage(2)))
   const h = harness()
   h.r.onPop({ tab: 'list', sheet: 'launch', step: 2 })

@@ -2,7 +2,7 @@
    版面照設計稿：每一步同高、最下方三顆等寬按鈕固定不動；中間放不下時只有中間捲動。 */
 .m-ops-panel.m-rl{box-sizing:border-box;height:min(600px,92dvh);max-height:92dvh;overflow:hidden;gap:16px;padding:12px 20px calc(20px + env(safe-area-inset-bottom,0px));border-radius:22px 22px 0 0}
 .m-rl-grip{flex:none;align-self:center;width:44px;height:5px;border-radius:3px;background:var(--line)}
-.m-rl-steps{flex:none;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.m-rl-steps{flex:none;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px}
 .m-rl-steps i{height:5px;border-radius:3px;background:var(--line)}
 .m-rl-steps i.on{background:var(--accent)}
 .m-rl-steps i.bad{background:var(--kit-warn)}
@@ -21,5 +21,6 @@
 .m-rl-mark{align-self:center;display:flex;align-items:center;justify-content:center;width:56px;height:56px;border-radius:50%;font-size:30px;font-weight:700;color:#fff}
 .m-rl-mark.ok{background:var(--accent)}
 .m-rl-mark.bad{background:var(--kit-warn)}
+.m-rl-opt{box-sizing:border-box;width:100%;min-height:50px;justify-content:center;font-size:16px;font-variant-numeric:tabular-nums}
 .m-rl-btns{flex:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .m-rl-btns .asn-btn{box-sizing:border-box;width:100%;min-width:0;min-height:50px;justify-content:center;font-size:16px}

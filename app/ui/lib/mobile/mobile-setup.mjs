@@ -52,6 +52,8 @@ const ERR = [
   ['rate_limited', '要求太頻繁了，請稍候幾分鐘再試'],
   ['not_found', '找不到這台設備（它不在你的帳號底下）'],
   ['unauthorized', '請先登入 ASN 帳號'],
+  ['unsupported', '後台還不支援，請稍後再試'],
+  ['bad_request', '後台還不支援，請稍後再試'],
 ]
 export function setupErrorText(e) {
   const s = isSignedOut(e) ? 'unauthorized' : String(e?.message ?? e ?? '')

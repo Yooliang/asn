@@ -65,19 +65,24 @@ export const FIRST_MAX = 4000
 // 還在開（送出後、還在追蹤）：關掉畫面也照常在背景追蹤，再進「開新夥伴」接著顯示進度。
 // 開好、失敗、或追到上限停下（stopped，launch-track.mjs 給）就不算，再進來是空白表單（#3115）
 export const launchInProgress = l => l?.phase === 'progress' && !l.stopped && l.vphase !== 'done' && l.vphase !== 'failed'
-export const initialLaunch = () => ({ open: false, phase: 'form', node: '', deviceLabel: '', profile: '', vendor: '', piModel: '', model: '', cwd: '', name: '', first: '', error: '', busy: false, id: '', text: '', detail: '', friendId: '', since: 0, stopped: false })
+export const initialLaunch = () => ({ open: false, phase: 'form', node: '', deviceLabel: '', profile: '', vendor: '', piModel: '', model: '', cwd: '', name: '', first: '', error: '', busy: false, id: '', text: '', friendId: '', since: 0, stopped: false, reached: 4 })
 
 // 送出前的檢查：不能開的電腦、缺欄位、名字格式都擋在這裡（不送出）。回中文錯誤，通過回空字串
 // run：這個廠牌自動用的開法（autoRunFor，null＝現在沒有能用的開法，why 是原因）；piOk：經 pi 時選的模型在那台的清單裡
 // modelOk：選的型號還在那台目前的清單裡（沒選型號＝true）；清單換了、選的不見了就請他重選，不偷偷改成不指定
 export const MODEL_PICK_ERR = '請重新選一次型號'
-export function launchFormError(f, elig, { run = 'term', piOk = true, why = '', modelOk = true } = {}) {
-  if (!f.node) return '請先選一台電腦'
+export function launchPickError(f, elig, { run = 'term', piOk = true, why = '', modelOk = true } = {}) {
+  if (!f.node) return '請先選一台設備'
   if (!elig?.ok) return elig?.reason || REASON.unknown
   if (!f.profile) return '請選一個模型'
   if (!run) return why || '這個模型在那台電腦沒有能用的開法'
   if (run === 'pi' && !piOk) return '請選一個 pi 的模型'
   if (!modelOk) return MODEL_PICK_ERR
+  return ''
+}
+export function launchFormError(f, elig, opts = {}) {
+  const pick = launchPickError(f, elig, opts)
+  if (pick) return pick
   if (!f.cwd) return '請選工作資料夾'
   if (!NAME_RE.test(f.name.trim())) return NAME_RULE_ERR
   if (f.first.trim().length > FIRST_MAX) return `第一句話最多 ${FIRST_MAX} 字`
@@ -197,6 +202,7 @@ export const modelUsedOf = (row, used = '') => {
 }
 // label＝實際型號的顯示名（呼叫端用那台的清單查，usedModelLabel；沒給或查不到就用代號本身）
 export const NO_MODEL_REPORTED_TEXT = '（那台沒有回報實際使用的型號）'
+export const FAIL_PREFIX = '沒有啟動成功：'
 // 名字帶 launch：這是「開新夥伴」的進度；管理夥伴視窗的進度是 partner-ops.mjs 的 opProgressView，簽章不同（#2773）。
 // appeared 只認 true（appearedIn 回的就是布林）：拿錯函式把 { op } 之類的物件傳進來時，不能當成「名單上出現了」而說已經開好。
 export function launchProgressView(row, appeared, name = '', model = '', { used = '', picked = '', label = '' } = {}) {
@@ -211,10 +217,10 @@ export function launchProgressView(row, appeared, name = '', model = '', { used 
     return { phase: 'done', text: `「${name}」已經開好了，可以直接對話。` }
   }
   switch (row?.status) {
-    case 'failed': return { phase: 'failed', text: `沒有開成功：${friendlyDetail(row.detail)}` }
-    case 'ok': return { phase: 'waiting', text: actual ? `那台已經開好（型號：${shown}），等它出現在名單上…` : '那台已經開好，等它出現在名單上…' }
-    case 'unconfirmed': return { phase: 'waiting', text: '已經送出，但還沒確認開好；等一下看看名單。' }
-    case 'taken': return { phase: 'opening', text: '那台正在開…' }
+    case 'failed': return { phase: 'failed', text: `${FAIL_PREFIX}${friendlyDetail(row.detail)}` }
+    case 'ok': return { phase: 'waiting', text: actual ? `啟動好了（型號：${shown}），等新夥伴上線…` : '啟動好了，等新夥伴上線…' }
+    case 'unconfirmed': return { phase: 'waiting', text: '已經送出，還沒收到回報；等一下看看名單。' }
+    case 'taken': return { phase: 'opening', text: '那台設備正在啟動…' }
     default: return { phase: 'sending', text: '正在發送指令…' }
   }
 }

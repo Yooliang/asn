@@ -5,6 +5,7 @@ import fs from 'node:fs'
 import { QUOTA_TEXT, createQuotaReaders, normalizeReaders, quotaReadersView, shareKey } from '../../ui/lib/account/quota-readers.mjs'
 import { SETTING_OPS, SettingsPanel } from '../../ui/lib/settings/settings-panel.mjs'
 import { AsnDeviceDetail } from '../../ui/parts/device-detail.mjs'
+import { AsnDeviceDesk } from '../../ui/parts/device-desk.mjs'
 import { rosterQuota, rosterView } from '../../ui/lib/account/account-roster.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'
 
@@ -139,14 +140,14 @@ test('設定頁：指令都在清單；key 欄位是密碼欄且只綁元件內�
   const ops = ['quota-refresh','quota-mm-add', 'quota-mm-remove', 'quota-share', 'quota-unshare', 'quota-copy', 'quota-close']
   const list = fs.readFileSync(new URL('../../ui/pages/list/list.js', import.meta.url), 'utf8')
   // 設定指令的畫面一部分搬進 AsnDeviceDetail（#1763 C7b-1）：兩個檔一起看
-  const panel = fs.readFileSync(new URL('../../ui/lib/settings/settings-panel.mjs', import.meta.url), 'utf8') + fs.readFileSync(new URL('../../ui/parts/device-detail.mjs', import.meta.url), 'utf8')
+  const panel = fs.readFileSync(new URL('../../ui/lib/settings/settings-panel.mjs', import.meta.url), 'utf8') + fs.readFileSync(new URL('../../ui/parts/device-detail.mjs', import.meta.url), 'utf8') + fs.readFileSync(new URL('../../ui/parts/device-desk.mjs', import.meta.url), 'utf8')
   for (const op of ops) {
     assert.ok(SETTING_OPS.includes(op), op)
     assert.ok(panel.includes(`act('${op}'`), `${op} 元件`)
     assert.ok(list.includes(`case '${op}':`), `${op} 樞紐`)
   }
-  const both = SettingsPanel.template + AsnDeviceDetail.template
-  assert.match(AsnDeviceDetail.template, /type="password"[^>]*autocomplete="off"/)
+  const both = SettingsPanel.template + AsnDeviceDetail.template + AsnDeviceDesk.template
+  assert.match(AsnDeviceDesk.template, /type="password"[^>]*autocomplete="off"/)
   assert.doesNotMatch(both.replaceAll('st.quotaReaders.code.key', '').replaceAll('st.quotaReaders.shareMsg.key', ''), /(?:st\.quotaReaders|\bquota)\.[a-zA-Z.]*key\b/i, '快照裡沒有 MiniMax key')
 })
 
@@ -213,14 +214,14 @@ test('自動換新的文字寫明只能有一個程式在換，以及失敗不�
 })
 
 test('設定頁（#2111 ④）：沒有額外帳號的人，「這台讀額度」裡看不到「讀 Claude 額外帳號」那一列（說明要有額外帳號才出現）', () => {
-  const t = AsnDeviceDetail.template   // 讀額度各列搬進 AsnDeviceDetail（#1763 C7b-1）
+  const t = AsnDeviceDesk.template   // 讀額度各列在 AsnDeviceDesk（#3494 從 AsnDeviceDetail 搬來）
   assert.match(t, /<li class="dv-qrow" data-reader="claude" v-if="quota\.extraDirs\.length">/)
   assert.doesNotMatch(t, /dv-qsw/, '讀額度沒有開關')
 })
 
 test('自動換新的風險：按「確認打開」之前一定看得到（在按鈕之前）；平常收在可展開的說明裡', () => {
   assert.equal(QUOTA_TEXT.refreshRisk, '這是非公開的登入方式，可能隨時失效，也可能不符合服務條款；失效時要重新登入。')
-  const t = AsnDeviceDetail.template   // 讀額度各列搬進 AsnDeviceDetail（#1763 C7b-1）
+  const t = AsnDeviceDesk.template   // 讀額度各列在 AsnDeviceDesk（#3494 從 AsnDeviceDetail 搬來）
   const confirm = t.indexOf(`<template v-if="quota.confirm === 'refresh'">`)
   const risk = t.indexOf('QUOTA_TEXT.refreshRisk', confirm)
   const button = t.indexOf("act('quota-refresh'")
@@ -230,8 +231,8 @@ test('自動換新的風險：按「確認打開」之前一定看得到（在�
 })
 
 test('登入過期的原因：後端組好完整一句，設定頁原樣畫出，額外帳號那行不再重複加資料夾名（#1184）', () => {
-  assert.match(AsnDeviceDetail.template, /v-for="d in quota\.extraDirs\.filter\(x => x\.status\)" :key="d\.name">\{\{ d\.status \}\}</)
-  assert.doesNotMatch(AsnDeviceDetail.template, /\{\{ d\.name \}\}：/)
+  assert.match(AsnDeviceDesk.template, /v-for="d in quota\.extraDirs\.filter\(x => x\.status\)" :key="d\.name">\{\{ d\.status \}\}</)
+  assert.doesNotMatch(AsnDeviceDesk.template, /\{\{ d\.name \}\}：/)
   const r = normalizeReaders({ ...off, extra_claude_dirs: [{ name: 'a', status: 'Claude（a）登入已過期，請重新登入這個帳號' }] })
   assert.deepEqual(r.extraDirs, [{ name: 'a', status: 'Claude（a）登入已過期，請重新登入這個帳號' }])
   const g = normalizeReaders({ ...off, status: { grok: 'Grok 登入已過期，請在這台開一次 Grok 或重新登入', agy: 'Gemini 登入已過期，請在這台開一次 agy 或重新登入' } })
@@ -240,7 +241,7 @@ test('登入過期的原因：後端組好完整一句，設定頁原樣畫出�
 })
 
 test('設定頁：Gemini 自動讀取，沒有開關也沒有說明，讀不到的原因照舊顯示', () => {
-  const t = AsnDeviceDetail.template   // 讀額度各列搬進 AsnDeviceDetail（#1763 C7b-1）
+  const t = AsnDeviceDesk.template   // 讀額度各列在 AsnDeviceDesk（#3494 從 AsnDeviceDetail 搬來）
   assert.ok(!t.includes("source: 'agy'"), '不放開關')
   assert.ok(!t.includes('agyShort') && !('agyShort' in QUOTA_TEXT), '不放說明')
   assert.match(t, /\{\{ quota\.status\.agy \}\}/)

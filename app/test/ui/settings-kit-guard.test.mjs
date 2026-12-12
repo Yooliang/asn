@@ -35,7 +35,7 @@ const profileSplit = profilePanel.slice(profilePanel.indexOf('<template v-if="!s
 const deviceListPart = read('../../ui/parts/device-list.mjs')   // 「設備列表」（#1763 C7a）：電腦版面那一段（<template v-if="!stack"> 到 <template v-else>），含列元件的電腦那一份
 const deviceListSplit = deviceListPart.slice(deviceListPart.indexOf('<li v-if="!stack"'), deviceListPart.indexOf('<li v-else')) + deviceListPart.slice(deviceListPart.lastIndexOf('<template v-if="!stack">'), deviceListPart.lastIndexOf('<template v-else>'))
 const detailPart = read('../../ui/parts/device-detail.mjs')   // 「設備詳情」（#1763 C7b-1）：電腦版面那一段（<section class="dv-dev" v-if="!stack" 到 <section class="m-dv-node"），按鈕一顆沒少，只是從 settings-panel 搬進元件
-const deviceDetailSplit = detailPart.slice(detailPart.indexOf('<section class="dv-dev" v-if="!stack"'), detailPart.indexOf('<section class="m-dv-node"'))// 「換新電腦」卡片（#1763 C7b-1，AsnDeviceReplace 和詳情元件同一個檔）：電腦版面那一段（<template v-if="!stack"> 到它後面的 <template v-else>），2 顆
+const deviceDetailSplit = detailPart.slice(detailPart.indexOf('<section class="dv-dev" v-if="!stack"'), detailPart.indexOf('<section class="m-dv-node"')) + '\n' + read('../../ui/parts/device-desk.mjs')// 「換新電腦」卡片（#1763 C7b-1，AsnDeviceReplace 和詳情元件同一個檔）：電腦版面那一段（<template v-if="!stack"> 到它後面的 <template v-else>），2 顆
 const replaceStart = detailPart.indexOf('<template v-if="!stack">')
 const deviceReplaceSplit = detailPart.slice(replaceStart, detailPart.indexOf('<template v-else>', replaceStart))
 assert.ok(replaceStart > detailPart.indexOf('<section class="m-dv-node"') && deviceReplaceSplit.includes('dv-replace'), '前提：切得到「換新電腦」電腦版面那一段')
@@ -52,7 +52,8 @@ const accountActionSplit = accountActionPart.slice(accountActionPart.indexOf('<d
 assert.ok(accountActionSplit.includes('dv-prog') && accountActionSplit.includes("$emit('close')") && !accountActionSplit.includes('m-dv-'), '前提：切得到帳號動作元件的電腦版面那一段')
 const DEV_ROW = { key: 'G', label: '舊電腦', self: false, online: true, hidden: false, phone: false }
 const DEV_REMOVED = { count: 2, items: [{ key: 'R1', label: '可恢復', kind: 'restore' }, { key: 'R2', label: '只剩紀錄', kind: 'forget', peer: {} }] }
-const panelAll =`${panel}\n${aboutSplit}\n${notifyPanel}\n${lookPanel}\n${updateSplit}\n${profileSplit}\n${deviceListSplit}\n${deviceDetailSplit}\n${deviceReplaceSplit}\n${accountCard}\n${accountList}\n${accountActionSplit}`   // 設定頁實際用到的畫面原始碼：settings-panel 加上共用的「關於」「提醒與聲音」「外觀」「更新」「個人」「設備列表」「設備詳情」「換新電腦」「帳號卡」「帳號清單」「帳號動作」元件（電腦版面）
+const deviceAuth = read('../../ui/parts/device-auth.mjs')
+const panelAll =`${deviceAuth}\n${panel}\n${aboutSplit}\n${notifyPanel}\n${lookPanel}\n${updateSplit}\n${profileSplit}\n${deviceListSplit}\n${deviceDetailSplit}\n${deviceReplaceSplit}\n${accountCard}\n${accountList}\n${accountActionSplit}`   // 設定頁實際用到的畫面原始碼：settings-panel 加上共用的「關於」「提醒與聲音」「外觀」「更新」「個人」「設備列表」「設備詳情」「換新電腦」「帳號卡」「帳號清單」「帳號動作」元件（電腦版面）
 
 test('#2105 設定頁：舊按鈕（aero-btn）與裸 <button> 都不得再出現，全部走共用按鈕', () => {
   assert.ok(aboutSplit.includes('<asn-button') && aboutStack.includes('m-row-btn'), '前提：切得到「關於」元件的兩段（電腦、手機）')
@@ -88,16 +89,18 @@ test('#2105 設定頁：舊按鈕（aero-btn）與裸 <button> 都不得再出�
   // 「被擋下的提示」「忘記確認框」搬進 AsnPeerBlocked／AsnForgetConfirm（#1763 C7b-2a）：原本在 settings-panel 的 3 顆（重新認這台 1、確認框取消與確認 2）只是換地方算，門檻 57 不放寬
   const peerBtns = (peerSplit.match(/<asn-button[\s>]/g) ?? []).length
   assert.equal(peerBtns, 3, '被擋下與忘記確認框電腦版面共 3 顆共用按鈕（搬家前後同數）')
-  // 「帳號卡」搬進 AsnAccountCard（#2698）：原本在 settings-panel 設備列的 2 顆（切換、重新登入）只是換地方算，門檻 57 不放寬
+  // 「帳號卡」搬進 AsnAccountCard（#2698）：原本在 settings-panel 設備列的 2 顆（切換、重新登入）只是換地方算；#2723 加手機的「取消切換」1 顆，門檻 57 不放寬
   const cardBtns = (accountCard.match(/<asn-button[\s>]/g) ?? []).length
-  assert.equal(cardBtns, 2, '帳號卡共 2 顆共用按鈕（切換、重新登入；搬家前後同數）')
+  assert.equal(cardBtns, 3, '帳號卡共 3 顆共用按鈕（切換、重新登入、取消切換）')
   // 「帳號動作」搬進 AsnAccountAction（#1763 C8b）：原本在 settings-panel 設備列下面的 3 顆（重新登入確認的先不要與確認、進度的關閉）只是換地方算，門檻 57 不放寬
   const actionBtns = (accountActionSplit.match(/<asn-button[\s>]/g) ?? []).length
   assert.equal(actionBtns, 3, '帳號動作電腦版面共 3 顆共用按鈕（先不要、確認、關閉；搬家前後同數）')
-  const inPanel = (panel.match(/<asn-button[\s>]/g) ?? []).length + updBtns + profBtns + devBtns + moved + peerBtns + cardBtns + actionBtns
+  const tabBtns = (deviceAuth.match(/<asn-button[\s>]/g) ?? []).length
+  assert.equal(tabBtns, 2, '設備詳情的分頁列共 2 顆共用按鈕（詳情、授權；電腦與手機同一份）')
+  const inPanel = (panel.match(/<asn-button[\s>]/g) ?? []).length + updBtns + profBtns + devBtns + moved + peerBtns + cardBtns + actionBtns + tabBtns
   // 下限 57（#2455 二審收緊）：搬完 52＋5＝57 顆；下限留 55 的話從設定頁拿掉 2 顆還是綠。二審建議 56，但 56 只擋得住拿掉 2 顆，
   // 要做到「拿掉 1 顆就紅」得是 57（目前實際顆數）。之後真的有意減按鈕要連這個數字一起改。
-  assert.ok(inPanel + aboutBtns >= 57, `原本約 75 顆按鈕都換成共用按鈕（#1860 拿掉設備詳情的帳號區之後剩約 59 顆）；現在 settings-panel ${inPanel} 顆＋「關於」元件 ${aboutBtns} 顆`)
+  assert.ok(inPanel + aboutBtns >= 58,`原本約 75 顆按鈕都換成共用按鈕（#1860 拿掉設備詳情的帳號區之後剩約 59 顆）；現在 settings-panel ${inPanel} 顆＋「關於」元件 ${aboutBtns} 顆`)
 })
 
 test('#2105 設定頁專屬的按鈕尺寸覆寫都刪掉了：樣式表不再替設定頁的按鈕改尺寸／內距／字級', () => {

@@ -183,7 +183,7 @@ export function partnerEngine(friend) {
   const engine = String(friend?.engine ?? '').trim().toLowerCase()
   const kind = String(friend?.kind ?? '').trim().toLowerCase()
   if (CLOUD_ENGINES.has(engine) || CLOUD_ENGINES.has(kind) || kind === 'grok') return 'cloud'
-  // 邀請建的雲端代理：名單成員的 machine 寫「雲端代理」，roster 轉成 cloudNode:true（#2869）；它的視窗引擎是 claude 或 agent，不能再當一般視窗看（#2871）
+  // 邀請建的雲端代理：名單成員的種類寫 cloud（machine「雲端代理」備援），roster 轉成 cloudNode:true（#2869、#3408）；它的視窗引擎是 claude 或 agent，不能再當一般視窗看（#2871）
   if (friend?.cloudNode === true) return 'cloud'
   if (!engine || engine === 'claude') return 'claude'
   if (ACP_ENGINES.has(engine) || engine === 'grok') return 'acp'

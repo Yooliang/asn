@@ -1,11 +1,8 @@
 /* 手機版（m.html）：單欄、直式小螢幕、觸控大小。沿用 style.css 的 Aero 玻璃配色與對話版面，只在這裡改尺寸與排法。
    狀態列、導覽列、鍵盤的高度由安卓外殼（MainActivity）用內距讓出來，這裡不用處理。 */
-html,body.m-body{height:100%;margin:0;overflow:hidden;background:linear-gradient(180deg,var(--glass-top),var(--glass-bottom) 55%,#a9cdee);-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
-body.m-body{font-size:16px;user-select:none;-webkit-user-select:none}
 .m{display:flex;flex-direction:column;height:100dvh;min-height:0}
 /* .m 的 display:flex 和 style.css 的 [v-cloak] 一樣大，後寫的會贏，Vue 掛上之前整個樣板原文就露出來了：這裡明確壓過 */
 .m[v-cloak]{display:none!important}
-#splash{height:100dvh}
 .m button,.m input,.m select,.m textarea{font-size:16px}
 :where(.chat-stack).m-chat button,:where(.chat-stack).m-chat input,:where(.chat-stack).m-chat select,:where(.chat-stack).m-chat textarea{font-size:16px}
 
@@ -38,6 +35,7 @@ body.m-body{font-size:16px;user-select:none;-webkit-user-select:none}
 .m-icon-btn:active:not(:disabled){background:rgba(255,255,255,.55)}
 .m-icon-btn:disabled{opacity:.5}
 .m-plus-wrap{position:relative;flex:none}
+.m-plus-wrap .term-badge{top:2px;right:2px}
 .m-plus-back{position:fixed;inset:0;z-index:30}
 .m-plus-menu{position:absolute;right:0;top:50px;z-index:31;min-width:200px;white-space:nowrap;display:flex;flex-direction:column;background:#fff;color:#1d2733;border:1px solid rgba(0,0,0,.14);border-radius:10px;box-shadow:0 6px 18px rgba(0,0,0,.22);overflow:hidden}
 .m-plus-menu button{border:0;background:transparent;text-align:left;padding:13px 16px;font:inherit;font-size:15px;color:inherit;border-bottom:1px solid rgba(0,0,0,.07)}
@@ -280,6 +278,7 @@ body.m-body{font-size:16px;user-select:none;-webkit-user-select:none}
 .m-opt-tag.is-out{color:var(--accent)}   /* 尚未登入：只標字、卡片照樣能選，顏色跟反灰的「尚未安裝」分開 */
 .m-field{display:flex;flex-direction:column;gap:6px;font-size:14px;color:var(--title-fg)}
 .m-field .set-sel,.m-field .set-input,.m-field .set-area{min-height:44px;border:1px solid var(--line);border-radius:8px;padding:8px 12px;background:var(--panel);user-select:text;-webkit-user-select:text;width:100%}
+.m-form .set-input:disabled,.m-form .set-sel:disabled,.m-field .set-sel:disabled,.m-field .set-input:disabled,.m-field .set-area:disabled{background:var(--panel-soft);color:var(--muted)}
 .m-prog{margin:12px 0 0;font-size:17px;line-height:1.5;color:var(--title-fg)}
 .m-prog.is-failed{color:var(--busy)}
 .m-prog.is-done{color:#1f7a2a;font-weight:700}
@@ -394,7 +393,6 @@ body > .callview.mobile{position:fixed;inset:0;z-index:90;padding:calc(env(safe-
 .m-guide .guide-article{padding-bottom:24px}
 
 /* ---------- Frutiger Aero 背景（手機）：全 App 共用一張貼頂，對話分頁另用一張貼左上；皆往下漸變成白色 ---------- */
-html,body.m-body{background:linear-gradient(to bottom,rgba(255,255,255,0) 0,#fff 55%),url(../../img/bg-app.webp) top center/max(100%,720px) auto no-repeat,#fff}
 .m-scroll{background:rgba(255,255,255,.62)}
 .m-card{background:rgba(238,245,252,.72)}
 .m-chat{background:linear-gradient(to bottom,rgba(255,255,255,0) 0,#fff 62%),url(../../img/bg-chat.webp) left top/max(100%,520px) auto no-repeat,#fff}
@@ -452,7 +450,7 @@ html,body.m-body{background:linear-gradient(to bottom,rgba(255,255,255,0) 0,#fff
 @media (max-height:500px){.m-chat .m-term-keys{display:none}}
 .m-chat .m-term-key{min-width:0;min-height:40px;padding:0 2px;border:1px solid var(--line,#c9d1dc);border-radius:8px;background:#fff;color:inherit;font:inherit;font-size:15px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .m-chat .m-term-key:disabled{opacity:.45}
-.m-chat .m-term-sub{grid-row:2;margin-top:4px}
+.m-chat .m-term-sub{grid-row:2;margin-top:4px;grid-column:span var(--span,1)}
 /* 複製與網址長鈕：和按鍵同一套外觀（白底、細框、8px 圓角），高度至少 40px，不另上顏色。長鈕是第二列左邊四格合併（#2737） */
 .m-chat .m-term-copy,.m-chat .m-term-login{min-width:0;min-height:40px;padding:0 4px;border:1px solid var(--line,#c9d1dc);border-radius:8px;background:#fff;color:inherit;font:inherit;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* 複製鈕＝圖示加「複製」兩字；長鈕＝文字靠左、後面的圖示或個數靠最右邊：復古外觀的 style.css 把 .lic 一律藏起來，這兩顆鈕三種外觀都要看得到，所以在這裡單獨顯示 */
@@ -463,6 +461,7 @@ html,body.m-body{background:linear-gradient(to bottom,rgba(255,255,255,0) 0,#fff
 /* 兩個以上網址時長鈕後面的個數：小圓框數字。框用全站的 --line、字繼承按鈕的前景色，不另上顏色（全站 .unread 數字徽章是提示類 class，守門測試不准增加用處，所以不用它） */
 .m-chat .m-term-count{flex:none;min-width:20px;height:20px;box-sizing:border-box;padding:0 5px;border:1px solid var(--line,#c9d1dc);border-radius:10px;font-size:12px;line-height:18px;text-align:center}
 .m-chat .m-term-copy,.m-chat .m-term-copied{grid-column:5 / span 2;grid-row:1 / span 2}
+.m-chat .m-term-keys.is-wide-sub .m-term-copy,.m-chat .m-term-keys.is-wide-sub .m-term-copied{grid-row:1}
 /* 複製完的結果提示：蓋在複製那一格上面、暫時換掉格子裡的字，不佔版面、不撐高；點下去穿透到底下的複製鈕 */
 .m-chat .m-term-copied{display:flex;align-items:center;justify-content:center;min-width:0;padding:0 4px;border:1px solid var(--line,#c9d1dc);border-radius:8px;background:#fff;font-size:12px;line-height:1.2;color:#2f7d32;text-align:center;pointer-events:none}
 .m-peer-strip{flex:none;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 14px;background:var(--warn-bg);border-bottom:1px solid var(--warn-line)}
@@ -509,15 +508,6 @@ html,body.m-body{background:linear-gradient(to bottom,rgba(255,255,255,0) 0,#fff
 .m-notice-go{list-style:none;margin:0;padding:var(--sp-2) var(--sp-3)}
 .m-notice-go li{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-2);padding:var(--sp-1) 0}
 .m-notice-go-tx{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-/* #1863 請電腦自動跳出 QR Code：等待中轉圈、說明、按鈕列（三套外觀共用，顏色跟著外觀變數） */
-.m-fps .m-fps-msg{text-align:center}
-.m-fps-noreply .m-fps-msg,.m-fps-old .m-fps-msg,.m-fps-pc_cancelled .m-fps-msg{text-align:left}
-.m-fps-sub{margin:0;font-size:13px;text-align:center;color:var(--muted)}
-.m-fps-spin{align-self:center;width:36px;height:36px;margin:4px 0;border-radius:50%;border:4px solid var(--line);border-top-color:var(--accent);animation:m-fps-spin 1s linear infinite}
-@keyframes m-fps-spin{to{transform:rotate(360deg)}}
-@media (prefers-reduced-motion:reduce){.m-fps-spin{animation:none}}
-.m-fps-row{display:flex;gap:8px;flex-wrap:wrap}
-.m-fps-row>.m-btn{flex:1 1 auto}
 /* 念出訊息的喇叭鈕（#2304）：圖示維持小小一顆不撐高那一行，用看不見的外圈把手指點得到的範圍放大 */
 .m-chat .spk{position:relative}
 .m-chat .spk::after{content:"";position:absolute;inset:-12px -10px}

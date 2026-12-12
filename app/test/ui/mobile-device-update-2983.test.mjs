@@ -10,7 +10,8 @@ import { acctDeviceTree } from '../../ui/lib/mobile/mobile-acct.mjs'
 import { plainMessage } from '../../ui/lib/notice/plain-errors.mjs'
 import { initialReleases, loadReleases, stampReleases } from '../../ui/lib/update/releases.mjs'
 import { ACTIVE_POLL_MS, IDLE_POLL_MS } from '../../ui/lib/update/remote-update.mjs'
-import { useDeviceUpdate } from '../../ui/pages/m/use-device-update.mjs'
+import { useDeviceUpdate } from '../../ui/lib/update/device-update.mjs'
+import { pageVisibility } from '../../ui/shells/page-visibility.mjs'
 import { AsnDeviceDetail } from '../../ui/parts/device-detail.mjs'
 import { fid } from '../fake-relay.mjs'
 import { jsSource } from '../helpers/js-module.mjs'
@@ -66,7 +67,7 @@ const open = (first, o = {}) => {
       const loadRel = async () => { box.rel.phase = 'loading'; Object.assign(box.rel, stampReleases(initialReleases(), await loadReleases(f => siteApi.siteReleases(f)), Date.now())) }
       const { devUpdate, pressDevUpdate } = useDeviceUpdate({
         cur: box.dev, onScreen: box.onScreen, rel: box.rel, loadRel, api: updateApi, errorText: plainMessage,
-        playView: ref(o.play ?? { kind: 'unknown' }), openPlay: () => { box.played++ },
+        playView: ref(o.play ?? { kind: 'unknown' }), openPlay: () => { box.played++ }, visibility: pageVisibility,
         timers: { setTimer: (f, ms) => (box.timer = { f, ms }), clearTimer: () => { box.timer = null } },
       })
       return { dev: box.dev, devUpdate, pressDevUpdate }

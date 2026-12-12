@@ -167,7 +167,16 @@ test('情境：種子是帶 shot 的子集；矩陣涵蓋 412／360／900 與三
   assert.deepEqual(coverage(all).missing, [])
   assert.deepEqual(coverage(all.filter(s => s.page.startsWith('pages/m/m.html'))).missing, ['電腦 900'])
   assert.ok(!all.some(s => s.name in UNSTABLE_SCENARIOS), '不穩定的情境預設排除')
-  assert.ok(shotScenarios(SCENARIOS, [], { includeUnstable: true }).length > all.length)
+  const fake = 'm-msg-ref'
+  UNSTABLE_SCENARIOS[fake] = '測試暫放的排除原因'
+  try {
+    const without = shotScenarios(SCENARIOS)
+    assert.ok(!without.map(({ name }) => name).includes(fake), '排除表裡的情境預設不挑')
+    assert.ok(shotScenarios(SCENARIOS, [], { includeUnstable: true }).length > without.length, '加了 includeUnstable 才挑得到')
+  } finally {
+    delete UNSTABLE_SCENARIOS[fake]
+  }
+  assert.ok(shotScenarios(SCENARIOS, [], { includeUnstable: true }).length >= all.length)
   for (const n of Object.keys(UNSTABLE_SCENARIOS)) assert.ok(SCENARIOS.some(s => s.name === n && s.shot), `${n} 要真的存在，不然排除名單是死的`)
   assert.deepEqual(shotScenarios(SCENARIOS, ['m-acct-cards']).map(s => s.name), ['m-acct-cards'])
   const few = sampleScenarios(all, 24)
@@ -205,6 +214,40 @@ test('--strict 的判定：全過＝不失敗；任一差異、中文字失敗�
   assert.equal(strictFailed({ rows: ok, cjk: { ok: false } }), true)
   assert.equal(strictFailed({ rows: ok, cjk: { ok: true }, countMismatch: true }), true)
   assert.equal(rowStatus({ pixel: { sizeMismatch: true, ratio: 1 } }), 'diff')
+})
+
+test('#3483 新版探測沒走完：不通過，「故意的差異」清單蓋不過去；只有基準沒走完照舊判差異', () => {
+  const why = '抽屜：找不到「重新登入」鈕'
+  const listed = { name: 'm-relogin', structDiff: 9, pixel: { ratio: 0.5 }, intended: '3481.json' }
+  assert.equal(rowStatus(listed), 'intended')
+  assert.equal(rowStatus({ ...listed, newProbe: why }), 'probe')
+  assert.equal(rowStatus({ ...listed, baseProbe: why }), 'intended')
+  assert.equal(rowStatus({ name: 'x', structDiff: 0, pixel: { ratio: 0 }, newProbe: why }), 'probe')
+  assert.equal(rowStatus({ name: 'x', error: 'e', newProbe: why }), 'error')
+  assert.equal(strictFailed({ rows: [listed], cjk: { ok: true } }), false)
+  assert.equal(strictFailed({ rows: [{ ...listed, newProbe: why }], cjk: { ok: true } }), true)
+  assert.equal(strictFailed({ rows: [{ name: 'x', structDiff: 0, pixel: { ratio: 0 }, newProbe: why }], cjk: { ok: true } }), true)
+})
+test('#3483 報告：新版探測沒走完寫原因；基準沒走完在最上面標明差異圖不是前後對照；沒有就不出現', () => {
+  const why = '抽屜：找不到「重新登入」鈕'
+  const at = { page: 'pages/m/m.html', width: 412, skin: 'aero', structDiff: 9, pixel: { ratio: 0.5, sizeMismatch: false } }
+  const rows = [
+    { ...at, name: 'new-fail', newProbe: why, intended: '3481.json' },
+    { ...at, name: 'base-fail', baseProbe: why },
+    { ...at, name: 'fine', structDiff: 0, pixel: { ratio: 0, sizeMismatch: false } },
+  ]
+  const intended = { names: new Map([['new-fail', { file: '3481.json', reason: '改版' }]]), problems: [] }
+  const md = formatReport({ rows, meta: { base: 'B', new: 'N' }, opts: {}, intended })
+  assert.match(md, /\| new-fail \|.*\*\*新版探測沒走完：抽屜：找不到「重新登入」鈕\*\*/)
+  assert.doesNotMatch(md, /\| new-fail \|.*故意的差異/)
+  assert.doesNotMatch(md, /故意的差異（已指名、放行）/)
+  const top = md.split('\n').slice(0, 8).join('\n')
+  assert.match(top, /新版探測沒走完.*「故意的差異」清單蓋不過去.*new-fail（抽屜：找不到「重新登入」鈕）/)
+  assert.match(top, /基準探測沒走完，差異圖不是前後對照，請直接看新版原圖.*base-fail（抽屜：找不到「重新登入」鈕）/)
+  assert.doesNotMatch(top, /基準探測沒走完[^\n]*new-fail/)
+  assert.doesNotMatch(top, /新版探測沒走完[^\n]*base-fail/)
+  assert.match(md, /有差異或錯誤 2 個/)
+  assert.doesNotMatch(formatReport({ rows: [rows[2]], meta: {}, opts: {} }), /探測沒走完/)
 })
 
 test('--limit 60（CI 用）：設定頁基準情境自成一組，輪得到；原本各組也都還在（#1763 T3）', () => {
@@ -256,7 +299,7 @@ test('#3251 --page m／--shard i/n：只挑手機頁；各片互不重疊、合�
   const mobile = shotScenarios(SCENARIOS, [], { page: 'm' })
   assert.ok(mobile.length > 100 && mobile.every(s => pageOf(s) === 'm'))
   assert.ok(shotScenarios(SCENARIOS).length > mobile.length, '還有別的頁面，--page 真的有篩')
-  for (const n of ['m-msg-ref', 'm-msg-ref-modern', 'm-msg-ref-line']) assert.ok(!new Set(mobile.map(s => s.name)).has(n) && n in UNSTABLE_SCENARIOS && UNSTABLE_SCENARIOS[n].length > 5, `${n} 是本機實測不穩、明列排除的情境（要附原因）`)
+  for (const n of ['m-msg-ref', 'm-msg-ref-modern', 'm-msg-ref-line']) assert.ok(new Set(mobile.map(s => s.name)).has(n) && !(n in UNSTABLE_SCENARIOS), `${n} 已移出排除表，要在手機組裡`)
   for (const total of [1, 4, 6]) {
     const parts = Array.from({ length: total }, (_, i) => shardScenarios(mobile, { index: i + 1, total }).map(s => s.name))
     assert.deepEqual(parts.flat().sort(), mobile.map(s => s.name).sort(), `${total} 片合起來剛好是全部`)

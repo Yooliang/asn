@@ -1,7 +1,7 @@
 // 無頭瀏覽器驅動腳本（smoke-ui、ui-shots、hit-targets、settings-effects）「開一個情境的頁面」共用的步驟（#2479 清債：原本各寫一份）。
 // 這四支各自的差別（要不要真輸入、要不要凍住畫面…）留在各腳本；這裡只放逐字相同的那幾步。
 // 這支 import smoke-lib（要情境表與掛上檢查），所以只給驅動腳本用；探測檔（test/smoke/probes/）不能 import 它。
-import { closeTarget, emulateReproducible, evalValue, makeMountCheck, makeTableAt, openTarget, waitMounted } from './cdp-lib.mjs'
+import { closeTarget, emulateReproducible, evalValue, makeMountCheck, makeTableAt, openTarget, sleep, waitMounted } from './cdp-lib.mjs'
 import { SMOKE_NOW, injectSource, mountCheckSource, mpaneWidenProbeSource, pagerSettleSource, pathOf, tableFor } from '../smoke-lib.mjs'
 import { clockSource, scenarioSkin, scenarioWidth, storageSeedSource } from '../shots/ui-shots-lib.mjs'
 import { describeMountStall, mountStallSnapshotSource } from './mount-stall.mjs'
@@ -58,6 +58,27 @@ export const reloadScenarioPage = async (S, sc, { timeoutMs }) => {
     return stale ? { ok: false, why: '頁面還沒重新載入' } : evalCheck()
   }
   return waitMounted(fresh, timeoutMs, { pollMs: 50 })
+}
+
+export const SHOT_QUIET_MS = 400
+export const SHOT_QUIET_CAP_MS = 1000
+export const quietSource = (stableMs, capMs) => `(async () => {
+  const sig = () => { const h = document.documentElement.outerHTML; let x = h.length; for (let i = 0; i < h.length; i++) x = (x * 31 + h.charCodeAt(i)) | 0; return x + ':' + scrollX + ':' + scrollY + ':' + document.getAnimations().length };
+  const t0 = performance.now();
+  let s = sig(), since = performance.now();
+  while (performance.now() - t0 < ${capMs}) {
+    await new Promise(r => setTimeout(r, 40));
+    const n = sig();
+    if (n !== s) { s = n; since = performance.now(); } else if (performance.now() - since >= ${stableMs}) return true;
+  }
+  return false;
+})()`
+export const waitQuiet = async (S, stableMs, capMs) => {
+  const t0 = Date.now()
+  let ok = false
+  try { ok = (await evalValue(S, quietSource(stableMs, capMs), true)) === true } catch { ok = false }
+  if (!ok) { const left = capMs - (Date.now() - t0); if (left > 0) await sleep(left) }
+  return ok
 }
 
 // 手機頁：等滑頁停下來。回 { ok: true }，或 { ok: false, why }（頁面回報沒停）／{ ok: false, thrown }（評估丟錯）；訊息怎麼寫由呼叫端決定

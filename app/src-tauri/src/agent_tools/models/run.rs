@@ -103,7 +103,7 @@ pub async fn run(spec: Spawn, timeout: Duration) -> Result<String, RunFail> {
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
         .kill_on_drop(true);
-    let mut child = cmd.spawn().map_err(|e| RunFail::Spawn(e.to_string()))?;
+    let mut child = crate::agent_setup::proc::spawn_retrying_busy(|| cmd.spawn()).map_err(|e| RunFail::Spawn(e.to_string()))?;
     let pid = child.id();
     let (so, se) = (child.stdout.take(), child.stderr.take());
     let merge = spec.merge_stderr;
@@ -238,6 +238,26 @@ mod tests {
         assert_eq!(run(me("hang"), Duration::from_millis(1500)).await, Err(RunFail::Timeout));
         assert!(t.elapsed() < Duration::from_secs(10), "逾時要馬上回來，不等子程序睡完");
         assert_eq!(run(me("big"), Duration::from_secs(30)).await, Err(RunFail::TooLarge));
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn 剛裝好的工具寫入端還開著_忙碌時等一下再試_不當成失敗() {
+        use std::io::Write;
+        use std::os::unix::fs::PermissionsExt;
+        let d = tempfile::tempdir().unwrap();
+        let exe = d.path().join("tool");
+        let mut writer = std::fs::File::create(&exe).unwrap();
+        writer.write_all(b"#!/bin/sh\necho 1.2.3\n").unwrap();
+        std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let closer = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(300));
+            drop(writer);
+        });
+        let spec = Spawn { program: exe, args: vec![], cwd: None, env: vec![], merge_stderr: false };
+        let r = run(spec, Duration::from_secs(10)).await;
+        closer.join().unwrap();
+        assert_eq!(r.expect("忙碌是暫時的，要等到能跑").trim(), "1.2.3");
     }
 
     #[tokio::test]

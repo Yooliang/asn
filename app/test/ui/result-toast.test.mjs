@@ -119,6 +119,47 @@ test('#2425 滑鼠停在提示上暫停倒數，移開後接著剩下的時間�
   } finally { Date.now = realNow; clock.restore(); dismissResult() }
 })
 
+test('#2425 暫停中來了新的提示：新的照自己的時間倒數，也能再暫停，不被上一則的暫停卡住（假時鐘）', () => {
+  const clock = fakeClock()
+  const realNow = Date.now
+  let now = 2_000_000
+  Date.now = () => now
+  try {
+    showResult('fail', '字'.repeat(80))
+    now += 3000
+    pauseResult()
+    assert.equal(clock.live().length, 0, '第一則暫停：計時取消')
+    showResult('ok', '新的一則')
+    assert.equal(clock.live().length, 1); assert.equal(clock.live()[0].ms, 4000, '新的一則重新計 4 秒')
+    now += 1000
+    pauseResult()
+    assert.equal(clock.live().length, 0, '新的一則也停得住')
+    resumeResult()
+    assert.equal(clock.live().length, 1); assert.equal(clock.live()[0].ms, 3000, '接著新的一則剩下的 3 秒，不是上一則剩下的 8 秒')
+  } finally { Date.now = realNow; clock.restore(); dismissResult() }
+})
+
+test('#2425 元件接線：滑鼠進入提示就暫停倒數、離開接著倒數；觸控送的 pointerenter 不暫停（真的掛上元件、發事件）', async () => {
+  const clock = fakeClock()
+  const m = mountComponent(AsnToast, {})
+  try {
+    await m.nextTick()
+    showResult('fail', '字'.repeat(40))
+    await m.nextTick()
+    const el = m.find('.asn-toast')
+    const point = async (type, pointerType) => { el.dispatchEvent(new m.window.PointerEvent(type, { pointerType, bubbles: true })); await m.nextTick() }
+    assert.equal(clock.live().length, 1)
+    await point('pointerenter', 'touch')
+    assert.equal(clock.live().length, 1, '觸控進入不暫停')
+    await point('pointerenter', 'mouse')
+    assert.equal(clock.live().length, 0, '滑鼠進入：計時取消')
+    await point('pointerleave', 'touch')
+    assert.equal(clock.live().length, 0, '觸控離開不接續')
+    await point('pointerleave', 'mouse')
+    assert.equal(clock.live().length, 1, '滑鼠離開：接著倒數')
+  } finally { dismissResult(); m.unmount(); clock.restore() }
+})
+
 test('#2425 同一時間只有一則：新的取代舊的，舊的計時作廢、新的重新計時', async () => {
   const m = mountComponent(AsnToast, {})
   try {

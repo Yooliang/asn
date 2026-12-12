@@ -117,7 +117,7 @@ textarea,input{user-select:text;-webkit-user-select:text}
 .partner-channels .ch-ok b{color:#2e7d32}.partner-channels .ch-no b{color:var(--muted)}
 .launch-picker .launch-why{display:block;font-size:11px;font-weight:400;color:var(--muted);margin-top:2px;white-space:normal}
 .partner-dlg-back{position:fixed;inset:0;z-index:var(--z-mask);background:rgba(10,24,40,.45);display:flex;align-items:center;justify-content:center;padding:12px}
-.partner-dlg{min-width:min(420px,96vw);max-width:480px;padding:14px 16px;border:1px solid #7a9ec4;border-radius:6px;background:var(--panel);box-shadow:0 8px 28px rgba(0,30,70,.35);display:flex;flex-direction:column;gap:8px}
+.partner-dlg{min-width:min(420px,96vw);max-width:480px;padding:14px 16px;border:1px solid #7a9ec4;border-radius:6px;background:var(--panel);box-shadow:0 8px 28px rgba(0,30,70,.35);display:flex;flex-direction:column;gap:8px;max-height:100%;overflow-y:auto}
 .partner-dlg h3{margin:0 0 4px;font-size:15px}
 .launch-notice-body{margin:0;white-space:pre-line;font-size:13px;line-height:1.45}
 .permission-risk{margin:0 0 8px;padding:7px 10px;border-left:4px solid var(--close);border-radius:3px;background:#fdecea;color:#8f1d15;font-size:12px;line-height:1.5}
@@ -138,6 +138,8 @@ textarea,input{user-select:text;-webkit-user-select:text}
 .launch-notice-log{margin:0;font-size:11px;color:#4a6080;word-break:break-all}
 .launch-notice-log code{font-family:Consolas,"Liberation Mono",monospace;font-size:11px}
 .partner-dlg label{display:flex;flex-direction:column;gap:3px;font-size:12px}
+.partner-step{display:flex;flex-direction:column;gap:8px}
+.partner-step .set-input,.partner-step .set-sel{box-sizing:border-box;min-height:28px}
 .partner-cwd-row{display:flex;gap:6px;align-items:center}
 .partner-cwd-row .set-sel{flex:1;min-width:0}
 .partner-hint{margin:0;font-size:12px;color:#b25b00}
@@ -283,7 +285,6 @@ textarea,input{user-select:text;-webkit-user-select:text}
 .older-note{flex:none;align-self:center;color:var(--muted);font-size:12px;line-height:18px;padding:2px 0}
 .sys{color:var(--muted);font-size:12px;padding:2px 0;border-top:1px dotted var(--line);border-bottom:1px dotted var(--line)}
 .sys.nudge{color:var(--busy);font-weight:600}
-.msg .unanswered{color:var(--muted);font-size:11px;margin-top:2px}
 .emo{display:inline-block;font-size:1.15em;line-height:1;vertical-align:-1px}
 .dp-col{flex:none}
 .toolbar{position:relative;display:flex;flex-wrap:wrap;gap:2px 4px;padding:4px 8px;border-bottom:1px solid var(--line);background:linear-gradient(var(--panel-soft),var(--panel-head))}

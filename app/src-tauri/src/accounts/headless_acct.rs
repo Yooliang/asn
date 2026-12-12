@@ -23,6 +23,10 @@ pub fn read_in(home: &Path, cfg_env: Option<OsString>) -> Login {
     claude_login::read_login_retry(&claude_login::live_json_path(home, cfg_env), Duration::from_millis(150))
 }
 
+pub fn live_login_paths() -> (std::path::PathBuf, Option<OsString>) {
+    (claude_accounts::claude_home(), std::env::var_os("CLAUDE_CONFIG_DIR"))
+}
+
 /// 要回報的帳號清單：帳號庫的清單，加上這台目前登入、但還不在庫裡的那一個（標使用中）；庫裡已有的以庫為準，只確保它標了使用中。
 /// 沒登入或讀不到：只有庫裡的清單（沒有人標使用中）
 pub fn accounts_with_library(login: &Login, library: Vec<AccountInfo>) -> Vec<AccountInfo> {
@@ -63,19 +67,18 @@ pub async fn run(relay: Arc<Relay>, log: Arc<BridgeLog>, data_dir: std::path::Pa
     tokio::join!(report_loop(relay, log), incoming, quota);
 }
 
-/// 這台有沒有開遠端管理（bridge 設定的總開關）。每次都重讀，開關改了不用重開橋
-pub fn remote_on(work_dir: &Path) -> bool {
-    crate::bridge::read_settings(work_dir).allow_remote_launch
-}
-
 /// 取切換指令的閘：每次被問都重讀總開關（不快取），開關的狀態每次改變（含第一次）交給 `note` 記一行，同一個狀態不重複記。
 /// 無視窗版的取指令迴圈每一輪問它一次；關著就不取、也不碰網路
 pub fn gate_of(work_dir: std::path::PathBuf, note: impl Fn(String) + Send + Sync + 'static) -> impl Fn() -> bool + Send + Sync + 'static {
+    gate_with_lines(work_dir, GATE_ON_LINE, GATE_OFF_LINE, note)
+}
+
+pub fn gate_with_lines(work_dir: std::path::PathBuf, on_line: &'static str, off_line: &'static str, note: impl Fn(String) + Send + Sync + 'static) -> impl Fn() -> bool + Send + Sync + 'static {
     let last: Mutex<Option<bool>> = Mutex::new(None);
     move || {
-        let on = remote_on(&work_dir);
+        let on = crate::bridge::remote_management_on(&work_dir);
         if last.lock().unwrap_or_else(|e| e.into_inner()).replace(on) != Some(on) {
-            note(if on { GATE_ON_LINE } else { GATE_OFF_LINE }.to_string());
+            note(if on { on_line } else { off_line }.to_string());
         }
         on
     }
@@ -98,7 +101,11 @@ async fn report_loop(relay: Arc<Relay>, log: Arc<BridgeLog>) {
     crate::acct_remote::report_loop(Duration::from_secs(5), Duration::from_secs(300), move || {
         let (relay, log, report_log, last) = (relay.clone(), log.clone(), report_log.clone(), last_unreadable.clone());
         async move {
-            let (login, accounts) = tokio::task::spawn_blocking(|| gather(&claude_accounts::claude_home(), std::env::var_os("CLAUDE_CONFIG_DIR"), claude_accounts::local_list)).await.map_err(|e| {
+            let (login, accounts) = tokio::task::spawn_blocking(|| {
+                let (home, cfg_env) = live_login_paths();
+                gather(&home, cfg_env, claude_accounts::local_list)
+            })
+            .await.map_err(|e| {
                 let msg = format!("讀不到這台的 Claude 登入（背景工作失敗）：{e}");
                 log.line(&msg);
                 msg
@@ -249,11 +256,15 @@ mod tests {
     #[test]
     fn 遠端管理總開關_每次重讀_預設關() {
         let d = tempfile::tempdir().unwrap();
-        assert!(!remote_on(d.path()), "沒設定過＝關");
+        let on = crate::bridge::remote_management_on;
+        assert!(!on(d.path()), "沒設定過＝關");
         crate::bridge::update_settings(d.path(), |s| s.allow_remote_launch = true).unwrap();
-        assert!(remote_on(d.path()));
+        assert!(on(d.path()));
         crate::bridge::update_settings(d.path(), |s| s.allow_remote_launch = false).unwrap();
-        assert!(!remote_on(d.path()), "關回去下一次就生效");
+        assert!(!on(d.path()), "關回去下一次就生效");
+        crate::bridge::update_settings(d.path(), |s| s.allow_remote_launch = true).unwrap();
+        std::fs::write(d.path().join("bridge.json"), "{壞掉").unwrap();
+        assert!(!on(d.path()), "設定檔壞了＝關");
     }
     #[test]
     fn 取指令的閘_同一個閘在呼叫之間翻開關_每次都照當下的設定() {

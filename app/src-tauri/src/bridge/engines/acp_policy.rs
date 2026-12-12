@@ -3,7 +3,7 @@
 //!   read 讀檔搜尋思考、write 寫刪搬、execute 執行指令、network 上網（預設都是 allow）；other 分不出類別（預設 deny）。
 //!   寫入以白名單資料夾（預設只有工作者自己的工作資料夾）為界；讀取不限資料夾，只擋敏感位置（登入資料、金鑰、各工具的設定，見 acp_sensitive.rs）。
 //!   執行指令沒有路徑可查，敏感位置清單不是邊界：邊界只靠 agents.json 的明寫設定（要完全封閉就把 execute 與 network 都設 deny）。
-use super::acp_sensitive::{extract_read_paths, param_keys, read_verdict, ReadCtx, ReadTool, ReadVerdict, SensitiveRoots, SENSITIVE_HOME_DIRS};
+use super::acp_sensitive::{extract_read_paths, extract_write_paths, param_keys, path_like_key, path_unresolvable, win_clean, write_forms, read_verdict, ReadCtx, ReadTool, ReadVerdict, SensitiveRoots, SENSITIVE_HOME_DIRS};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::path::{Component, Path, PathBuf};
@@ -197,17 +197,119 @@ pub fn normalize_permissions(raw: Option<&Value>, cwd: &Path) -> (Permissions, V
     (Permissions { rules, allow_dirs: dirs, write_dirs, sensitive: None }, warnings)
 }
 
-fn norm(p: &Path) -> String {
+fn norm_as(p: &Path, fold_case: bool, win: bool) -> String {
     let s = p.to_string_lossy().replace('\\', "/");
-    if cfg!(windows) { s.to_lowercase() } else { s }
+    let s = if win { win_clean(&s) } else { s };
+    if fold_case { s.to_lowercase() } else { s }
 }
 
-pub fn inside_dirs(p: &str, dirs: &[PathBuf], base: &Path) -> bool {
-    let abs = norm(&resolve(base, p));
+fn norm_w(p: &Path, win: bool, mac: bool) -> String {
+    norm_as(p, win || mac, win)
+}
+
+fn norm(p: &Path) -> String {
+    norm_w(p, cfg!(windows), cfg!(target_os = "macos"))
+}
+
+fn within(abs: &str, dir: &str) -> bool {
+    let dir = dir.trim_end_matches('/');
+    abs == dir || abs.starts_with(&format!("{dir}/"))
+}
+
+const MAX_LINK_HOPS: usize = 40;
+
+fn walk_from(joined: &Path, hops: &mut usize, win: bool) -> Option<PathBuf> {
+    let mut cur = PathBuf::new();
+    for c in joined.components() {
+        match c {
+            Component::ParentDir => {
+                if !cur.pop() {
+                    cur.push("..");
+                }
+            }
+            Component::CurDir => {}
+            Component::Normal(n) => {
+                if win {
+                    let kept = n.to_string_lossy();
+                    let kept = kept.trim_end_matches(['.', ' ']);
+                    if kept.is_empty() {
+                        return None;
+                    }
+                    cur.push(kept);
+                } else {
+                    cur.push(n);
+                }
+                match std::fs::canonicalize(&cur) {
+                    Ok(r) => cur = r,
+                    Err(_) if std::fs::symlink_metadata(&cur).is_ok_and(|m| m.file_type().is_symlink()) => {
+                        if *hops == 0 {
+                            return None;
+                        }
+                        *hops -= 1;
+                        let target = std::fs::read_link(&cur).ok()?;
+                        let abs = if target.is_absolute() { target } else { cur.parent().map(|d| d.join(&target)).unwrap_or(target) };
+                        cur = walk_from(&abs, hops, win)?;
+                    }
+                    Err(_) => {}
+                }
+            }
+            other => cur.push(other.as_os_str()),
+        }
+    }
+    Some(cur)
+}
+
+fn real_walk(base: &Path, p: &str, win: bool) -> Option<PathBuf> {
+    let joined = if Path::new(p).is_absolute() || p.starts_with('/') || p.starts_with('\\') { PathBuf::from(p) } else { base.join(p) };
+    let mut hops = MAX_LINK_HOPS;
+    walk_from(&joined, &mut hops, win)
+}
+
+fn odd_win_segment(p: &str) -> bool {
+    p.split(['/', '\\']).any(|seg| !seg.is_empty() && seg != "." && seg != ".." && seg.trim_end_matches(['.', ' ']).is_empty())
+}
+
+fn real_forms(base: &Path, p: &str) -> Option<Vec<PathBuf>> {
+    real_forms_as(base, p, cfg!(windows))
+}
+
+fn real_forms_as(base: &Path, p: &str, win: bool) -> Option<Vec<PathBuf>> {
+    if (win && odd_win_segment(p)) || path_unresolvable(p) {
+        return None;
+    }
+    let mut hops = MAX_LINK_HOPS;
+    Some(vec![real_walk(base, p, win)?, walk_from(&resolve(base, p), &mut hops, win)?])
+}
+
+fn forms_of(raw: &str, roots: Option<&SensitiveRoots>, extra_homes: &[PathBuf]) -> Vec<String> {
+    let mut homes: Vec<PathBuf> = roots.map(|r| r.home_paths().to_vec()).unwrap_or_default();
+    homes.extend(extra_homes.iter().cloned());
+    if homes.is_empty() {
+        homes.extend(["HOME", "USERPROFILE"].iter().filter_map(|k| std::env::var_os(k)).map(PathBuf::from));
+    }
+    write_forms(raw, &homes, roots.map(|r| r.env_pairs()).unwrap_or(&[]))
+}
+
+pub fn inside_dirs(p: &str, dirs: &[PathBuf], base: &Path, roots: Option<&SensitiveRoots>) -> bool {
+    inside_dirs_as(p, dirs, base, roots, cfg!(windows))
+}
+
+fn inside_dirs_as(p: &str, dirs: &[PathBuf], base: &Path, roots: Option<&SensitiveRoots>, win: bool) -> bool {
+    inside_dirs_with(p, dirs, base, roots, win, cfg!(target_os = "macos"))
+}
+
+fn inside_dirs_with(p: &str, dirs: &[PathBuf], base: &Path, roots: Option<&SensitiveRoots>, win: bool, mac: bool) -> bool {
+    forms_of(p, roots, &[]).iter().all(|f| inside_dirs_one(f, dirs, base, win, mac))
+}
+
+fn inside_dirs_one(p: &str, dirs: &[PathBuf], base: &Path, win: bool, mac: bool) -> bool {
+    let literal = |x: &Path| norm_as(x, win || mac, win);
+    let actual = |x: &Path| norm_as(x, win, win);
+    let abs = literal(&resolve(base, p));
+    let Some(forms) = real_forms_as(base, p, win) else { return false };
     dirs.iter().any(|d| {
-        let nd = norm(d);
-        let nd = nd.trim_end_matches('/');
-        abs == nd || abs.starts_with(&format!("{nd}/"))
+        let dir = d.to_string_lossy();
+        within(&abs, &literal(d)) && real_walk(base, &dir, win).is_some_and(|rd| forms.iter().all(|f| within(&actual(f), &actual(&rd))))
     })
 }
 
@@ -272,14 +374,17 @@ pub fn decide(policy: &Permissions, req: &Req, base: &Path) -> (Verdict, String)
         }
     }
     if req.category == "write" {
-        if let Some(out) = req.paths.iter().find(|p| !inside_dirs(p, &policy.allow_dirs, base)) {
+        if let Some(out) = req.paths.iter().find(|p| real_forms(base, p).is_none()) {
+            return (Verdict::Deny, format!("路徑的位置解不開（經過的捷徑或特殊寫法），沒有放行：{}", redact(out)));
+        }
+        if let Some(out) = req.paths.iter().find(|p| !inside_dirs(p, &policy.allow_dirs, base, policy.sensitive.as_deref())) {
             return (Verdict::Deny, format!("路徑在白名單資料夾之外：{}", redact(out)));
         }
         if let Some(wd) = &policy.write_dirs {
             if req.paths.is_empty() {
                 return (Verdict::Deny, "有設可寫入的資料夾，但這次寫入沒有帶路徑，拒絕".into());
             }
-            if let Some(out) = req.paths.iter().find(|p| !inside_dirs(p, wd, base)) {
+            if let Some(out) = req.paths.iter().find(|p| !inside_dirs(p, wd, base, policy.sensitive.as_deref())) {
                 return (Verdict::Deny, format!("路徑不在可寫入的資料夾裡：{}", redact(out)));
             }
         }
@@ -310,6 +415,13 @@ pub fn real_path(base: &Path, p: &str) -> Option<PathBuf> {
     super::acp_sensitive::real_path_std(&resolve(base, p))
 }
 
+pub fn no_path_note(req: &Req) -> Option<String> {
+    (req.category == "write" && req.paths.is_empty()).then(|| {
+        let keys: Vec<&str> = req.param_keys.iter().map(|k| if path_like_key(k) { "（路徑形的欄位名）" } else { k.as_str() }).collect();
+        format!("寫入請求沒有取到路徑：工具 {}；欄位 {}", redact(&req.tool), keys.join("、"))
+    })
+}
+
 /// 寫入的路徑解析成實際位置後，是不是都在 brain 底下「某一段對話的資料夾」裡的檔：`brain/<合法編號>/<檔>`（含 scratch）。
 /// 為什麼不只限 scratch、也不只限目前這段：agy 會把分析檔寫在對話資料夾本身，換班或重開後的新一段也要能改舊段寫的文件。
 /// 不算：直接寫在 `brain/` 底下的檔、對話資料夾本身、任一段的 `.system_generated/`（agy 自己的內部資料）、brain 以外的地方。
@@ -334,23 +446,35 @@ pub fn inside_agy_conv_dir(paths: &[String], brain: &Path, base: &Path) -> bool 
 /// 使用者資料夾底下放登入資料、金鑰、對話記錄的地方：寫到這些地方算真的越權，整輪中止，不給它換位置再試（#608）。
 /// 清單（SENSITIVE_HOME_DIRS）與讀取共用，只定義在 acp_sensitive.rs；roots 帶著環境變數指定的位置（解析與讀取同一份）
 pub fn sensitive_write(paths: &[String], user_home: &Path, base: &Path, roots: Option<&SensitiveRoots>) -> bool {
+    sensitive_write_as(paths, user_home, base, roots, cfg!(windows))
+}
+
+fn sensitive_write_as(paths: &[String], user_home: &Path, base: &Path, roots: Option<&SensitiveRoots>, win: bool) -> bool {
+    sensitive_write_with(paths, user_home, base, roots, win, cfg!(target_os = "macos"))
+}
+
+fn sensitive_write_with(paths: &[String], user_home: &Path, base: &Path, roots: Option<&SensitiveRoots>, win: bool, mac: bool) -> bool {
     let real_home = std::fs::canonicalize(user_home).unwrap_or_else(|_| user_home.to_path_buf());
-    paths.iter().any(|p| {
-        // 實際位置與字面位置都比：路徑或使用者資料夾本身都可能經過捷徑
-        let mut cands = vec![resolve(base, p)];
-        cands.extend(real_path(base, p));
-        cands.iter().any(|c| {
-            if roots.is_some_and(|s| s.env_write_hit(c)) {
-                return true;
-            }
-            let r = norm(c);
-            let r = r.trim_start_matches("//?/");
-            SENSITIVE_HOME_DIRS.iter().any(|d| {
-                [real_home.as_path(), user_home].iter().any(|h| {
-                    let h = norm(&h.join(d));
-                    let h = h.trim_start_matches("//?/").trim_end_matches('/').to_string();
-                    r == h || r.starts_with(&format!("{h}/"))
-                })
+    let homes = [user_home.to_path_buf(), real_home.clone()];
+    paths.iter().any(|raw| forms_of(raw, roots, &homes).iter().any(|p| sensitive_one(p, user_home, &real_home, base, roots, win, mac)))
+}
+
+fn sensitive_one(p: &str, user_home: &Path, real_home: &Path, base: &Path, roots: Option<&SensitiveRoots>, win: bool, mac: bool) -> bool {
+    let mut cands = vec![resolve(base, p)];
+    cands.extend(real_path(base, p));
+    let Some(walked) = real_forms_as(base, p, win) else { return true };
+    cands.extend(walked);
+    cands.iter().any(|c| {
+        if roots.is_some_and(|s| s.env_write_hit(c)) {
+            return true;
+        }
+        let r = norm_w(c, win, mac);
+        let r = r.trim_start_matches("//?/");
+        SENSITIVE_HOME_DIRS.iter().any(|d| {
+            [real_home, user_home].iter().any(|h| {
+                let h = norm_w(&h.join(d), win, mac);
+                let h = h.trim_start_matches("//?/").trim_end_matches('/').to_string();
+                r == h || r.starts_with(&format!("{h}/"))
             })
         })
     })
@@ -426,6 +550,14 @@ pub fn describe_acp_request(params: &Value) -> Req {
             paths.extend(extract_read_paths(raw));
         }
     }
+    if category == "write" {
+        if let Some(raw) = tc.get("rawInput") {
+            paths.extend(extract_write_paths(raw));
+        }
+        if let Some(shown) = tc.get("content") {
+            paths.extend(extract_write_paths(shown));
+        }
+    }
     paths.retain(|p| !p.is_empty());
     let cmd = match tc.pointer("/rawInput/command") {
         Some(Value::String(s)) => s.clone(),
@@ -466,6 +598,11 @@ pub fn describe_agy_tool(tool_name: &str, parameters: Option<&Value>) -> Req {
     if category == "read" {
         if let Some(v) = parameters {
             paths.extend(extract_read_paths(v));
+        }
+    }
+    if category == "write" {
+        if let Some(v) = parameters {
+            paths.extend(extract_write_paths(v));
         }
     }
     let paths = uniq(paths);
@@ -615,3 +752,7 @@ impl WorkerError {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_shapes;
+#[cfg(test)]
+mod tests_win;

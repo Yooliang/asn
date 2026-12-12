@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { hasIcon } from '../../ui/lib/chat/line-icons.mjs'
-import { TERM_KEYS, KEYS_TEXT, LOGIN_HOSTS, LOGIN_MAX, URL_SHORT, joinWrapped, stripAnsi, findLoginUrls, findNumberedOptions, numberKeys, urlButtonLabel, urlRowView, droppedGrew } from '../../ui/lib/term/term-keys.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { TERM_KEYS, KEYS_TEXT, LOGIN_HOSTS, LOGIN_MAX, URL_SHORT, joinWrapped, stripAnsi, findLoginUrls, findNumberedOptions, numberKeys, numberKeySpan, urlButtonLabel, urlRowView, droppedGrew } from '../../ui/lib/term/term-keys.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 import { CONFIRM_NO_DEFAULT } from '../../ui/lib/core/ui-kit.mjs'
 import { URLS_TEXT } from '../../ui/pages/m/use-urls-sheet.mjs'
 
@@ -280,9 +280,10 @@ const shown = f => findNumberedOptions(fixture(f)).map(o => o.n + '.' + o.label)
 
 test('#2738 編號選項：真的授權、額度、提問、登入方式選單，認出整組編號與文字', () => {
   assert.deepEqual(shown('term-screens/claude-permission-bash.txt'), [
-    '1.Yes', '2.Yes, and always allow access to',
-    '3.Yes, and switch to auto mode · auto mode handles these prompts for you', '4.No'])   // 第二項的路徑折到下一列：那一列算第二項的折行，不是第五項
-  assert.deepEqual(shown('term-screens/claude-permission-write.txt').map(s => s.split(',')[0]), ['1.Yes', '2.Yes', '3.No'])
+    '1.Yes', '2.Yes, and always allow access to C:\\Users\\<user>\\AppData\\Local\\Temp\\c1trust from this project',
+    '3.Yes, and switch to auto mode · auto mode handles these prompts for you', '4.No'])
+  assert.deepEqual(shown('term-screens/claude-permission-write.txt'), [
+    '1.Yes', '2.Yes, and switch to accept edits (auto-approve file edits and common file commands) for this session (shift+tab)', '3.No'])
   assert.deepEqual(shown('term-screens/claude-permission-webfetch.txt').length, 3)
   assert.equal(shown('term-screens/claude-permission-long-bash.txt').length, 4, '長指令的授權框：頁尾後面沒有換行也行')
   assert.deepEqual(shown('term-screens/claude-permission-scrolled-more-lines.txt'), ['1.Yes', '2.No'], '底下有「↑ 10 more lines」、頁尾與帶視窗名的分隔線')
@@ -295,6 +296,45 @@ test('#2738 編號選項：真的授權、額度、提問、登入方式選單�
   assert.equal(shown('term-screens/claude-limit-menu-paid-first.synthetic.txt').length, 4)
   assert.equal(shown('term-screens/claude-limit-menu-auto-armed.synthetic.txt').length, 3)
   assert.deepEqual(shown('term-screens/claude-bypass-warning.synthetic.txt'), ['1.No, exit', '2.Yes, I accept'])
+})
+
+test('#3412 編號選項：折到下一列的選項接回同一項，選項下面的說明、頁尾、別項不併進來', () => {
+  const bash = fixture('term-screens/claude-permission-bash.txt')
+  const [, second] = findNumberedOptions(bash)
+  assert.equal(second.label, 'Yes, and always allow access to C:\\Users\\<user>\\AppData\\Local\\Temp\\c1trust from this project')
+  assert.ok(!findNumberedOptions(bash)[2].label.includes('Esc to cancel'), '第三項不吃到頁尾')
+  assert.equal(findNumberedOptions(bash.replace('      C:\\Users', '  C:\\Users'))[1].label, 'Yes, and always allow access to', '縮得比選項文字還少的列不是折行')
+  const ruled = fixture('term-screens/claude-permission-write.txt').replace('   3. No', '─'.repeat(40) + '\n      stray note\n   3. No')
+  assert.equal(findNumberedOptions(ruled)[1].label.includes('stray'), false, '分隔線底下的字不併進分隔線上面的選項')
+  assert.deepEqual(shown('term-screens/claude-ask-user-question.txt'), ['1.紅色', '2.藍色', '3.Type something.', '4.Chat about this'], '選項下面帶說明的選單（頁尾是 Enter to select）不併')
+  assert.deepEqual(shown('term-screens/claude-plan-approval.txt').slice(2), ['3.Tell Claude what to change'], '第三項下面的說明不併進來')
+  assert.deepEqual(shown('term-screens/claude-limit-menu.real.txt'), ['1.Stop and wait for limit to reset', '2.Wait here, then continue automatically at Nov 16, 12am', '3.Switch to usage credits'])
+  assert.deepEqual(shown('term-screens/claude-permission-tab-footer.txt'), ['1.Yes', '2.No'])
+})
+
+test('#3412 編號選項：接回折行時換行與多餘空白收成一個空格', () => {
+  const bash = fixture('term-screens/claude-permission-bash.txt').replace('always allow access to', 'always   allow   access to  ')
+  assert.equal(findNumberedOptions(bash)[1].label, 'Yes, and always allow access to C:\\Users\\<user>\\AppData\\Local\\Temp\\c1trust from this project')
+  assert.ok(!/\s{2}|\n/.test(findNumberedOptions(fixture('term-screens/claude-permission-write.txt'))[1].label))
+})
+
+test('#3412 編號選項：折成三列的選項全部接回，標籤、標題、無障礙文字是完整一句', () => {
+  const bash = fixture('term-screens/claude-permission-bash.txt').replace(
+    '      C:\\Users\\<user>\\AppData\\Local\\Temp\\c1trust from this project',
+    '      C:\\Users\\<user>\\AppData\\Local\\Temp\\c1trust   \n      from this    \n      project')
+  const full = 'Yes, and always allow access to C:\\Users\\<user>\\AppData\\Local\\Temp\\c1trust from this project'
+  const options = findNumberedOptions(bash)
+  assert.equal(options.length, 4)
+  assert.equal(options[1].label, full)
+  const key = numberKeys(options)[1]
+  assert.deepEqual([key.label, key.title, key.aria], ['2 ' + full, '2. ' + full, '按 2：' + full])
+  assert.equal(options[2].label, 'Yes, and switch to auto mode · auto mode handles these prompts for you')
+})
+
+test('#3412 數字鈕：標籤、標題、無障礙文字都用接回後的完整選項文字', () => {
+  const key = numberKeys(findNumberedOptions(fixture('term-screens/claude-permission-bash.txt')))[1]
+  const full = 'Yes, and always allow access to C:\\Users\\<user>\\AppData\\Local\\Temp\\c1trust from this project'
+  assert.deepEqual([key.label, key.title, key.aria], ['2 ' + full, '2. ' + full, '按 2：' + full])
 })
 
 test('#2738 編號選項：一般畫面（閒置、執行中、回答裡的編號清單、貼在回答裡的選單字樣、沒有編號的選單）一律不出數字鈕', () => {
@@ -344,7 +384,7 @@ test('#2738 數字鈕：最多取前四個，送出的按鍵就是數字本身�
   const six = Array.from({ length: 6 }, (_, i) => ({ n: i + 1, label: 'x' + i }))
   assert.deepEqual(numberKeys(six).map(k => k.label), ['1 x0', '2 x1', '3 x2', '4 x3'])
   assert.deepEqual(numberKeys(six).map(k => k.seq), ['1', '2', '3', '4'])
-  assert.deepEqual(numberKeys(six)[1], { id: '2', label: '2 x1', seq: '2', aria: '按 2：x1', title: '2. x1' })
+  assert.deepEqual(numberKeys(six)[1], { id: '2', label: '2 x1', seq: '2', aria: '按 2：x1', title: '2. x1', span: 1 })
   assert.deepEqual(numberKeys(findNumberedOptions(fixture('term-screens/claude-permission-webfetch.txt'))).map(k => k.seq), ['1', '2', '3'])
   assert.deepEqual(numberKeys([]), []); assert.deepEqual(numberKeys(null), [])
 })
@@ -384,4 +424,30 @@ test('#2738 第二列：數字與網址同時在畫面上時數字優先、網�
   const fetchScreen = fixture('term-screens/claude-permission-webfetch.txt').replace(/example\.com/g, 'claude.ai')
   assert.ok(findLoginUrls(fetchScreen).length >= 1, '前提：畫面上有可開的網址（那個畫面把網址寫了兩次：工具呼叫列與詢問內文）')
   assert.equal(numberKeys(findNumberedOptions(fetchScreen)).length, 3, '前提：也有三個編號選項')
+})
+
+test('#3394 數字鈕依個數放寬：兩個各佔三格、三個各佔兩格、四個一格，用真的畫面算', () => {
+  const spans = name => numberKeys(findNumberedOptions(fixture('term-screens/' + name))).map(k => k.span)
+  assert.deepEqual(spans('claude-permission-tab-footer.txt'), [3, 3])
+  assert.deepEqual(spans('claude-permission-webfetch.txt'), [2, 2, 2])
+  assert.deepEqual(spans('claude-permission-bash.txt'), [1, 1, 1, 1])
+  assert.deepEqual(spans('claude-limit-menu.real.txt'), [2, 2, 2])
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 6].map(numberKeySpan), [1, 1, 3, 2, 1, 1, 1])
+  const six = Array.from({ length: 6 }, (_, i) => ({ n: i + 1, label: 'x' + i }))
+  assert.deepEqual(numberKeys(six).map(k => k.span), [1, 1, 1, 1], '超過四個只取前四個，寬度也照取到的四個算')
+  for (const name of ['claude-permission-tab-footer.txt', 'claude-permission-webfetch.txt', 'claude-permission-bash.txt', 'claude-limit-menu.real.txt']) {
+    const keys = numberKeys(findNumberedOptions(fixture('term-screens/' + name)))
+    const cells = keys.reduce((n, k) => n + k.span, 0)
+    assert.ok(cells === 6 || keys.length === 4, name + '：兩、三個選項要剛好排滿六格，實際 ' + cells)
+  }
+})
+
+test('#3394 數字鈕的畫面：每顆帶佔幾格、按鍵區帶放寬記號，樣式只在按鍵區底下，複製鈕讓出第二列（手機與電腦窄版同一份）', () => {
+  const tpl = jsSource('ui/lib/chat/chatpane/template.mjs')
+  assert.match(tpl, /v-for="k in numberKeyList"[^>]*:style="\{ '--span': k\.span \}"/)
+  assert.match(tpl, /class="m-term-keys" :class="\{ 'is-wide-sub': numberKeyList\.some\(k => k\.span > 1\) \}"/)
+  const css = fs.readFileSync(path.join(root, 'ui', 'themes', 'base', 'mobile.css'), 'utf8').split('\n')
+  assert.ok(css.some(l => l.startsWith('.m-chat .m-term-sub{') && l.includes('grid-column:span var(--span,1)')), '第二列的格子依 --span 佔欄')
+  assert.ok(css.some(l => l.startsWith('.m-chat .m-term-keys.is-wide-sub .m-term-copy,') && l.includes('grid-row:1}')), '放寬時複製鈕只佔第一列')
+  assert.equal(css.filter(l => /(^|,)\s*\.is-wide-sub/.test(l)).length, 0, '放寬記號的樣式不能是沒有範圍的選擇器')
 })

@@ -134,7 +134,7 @@ impl Core {
             .collect();
         let changes = detect_renames(&self.rename_prev, &cur);
         for ch in &changes {
-            // #2498：新名字不合 ASN 的命名規則就當下講一次白話（不管這次改名照不照搬；搬不搬的行為是 3b 的事）
+            // #2498：新名字不合 ASN 的命名規則就寫一行 log（不管這次改名照不照搬；搬不搬的行為是 3b 的事）
             match ch.verdict {
                 Verdict::Go => self.apply_rename(&ch.old, &ch.new, ch.pid).await,
                 Verdict::Unsure => self.log.line(&format!("rename seen pid={} {} -> {}: process start time unknown, cannot prove it is the same window; copies left alone", ch.pid, ch.old, ch.new)),
@@ -176,16 +176,13 @@ impl Core {
             return;
         }
         let why = if ch.verdict == Verdict::Collision { "another window already uses the new name" } else { "the new name was another window's name last round (swap or chained rename)" };
-        // 轉交指令只能用名字指定視窗：新名只有改名的這一個視窗在用時，寄給這個名字就是寄給它本人（以程序編號核對）；
-        // 有兩個以上視窗叫這個名字（撞名）時，寄給這個名字分不出是誰（橋對來信也是這樣擋，見 core/dup.rs），所以不寄，
-        // 改記進 bridge.log 與 ui.log（桌面版），不能只是沒反應
         let holders: Vec<u32> = self.claude_roster.iter().filter(|w| w.name == ch.new).map(|w| w.pid).collect();
-        if holders == [ch.pid] {
-            self.log.line(&format!("rename blocked pid={} {} -> {}: {why}; terminal table left alone, window told", ch.pid, ch.old, ch.new));
-            // 文字裡「改成」的是使用者剛打的現名，「還是顯示」的是終端清單上還掛著的舊名
+        let session = self.claude_roster.iter().find(|w| w.pid == ch.pid).and_then(|w| w.session_id.clone());
+        if holders == [ch.pid] || self.socket_address(ch.pid, session.as_deref()).is_some() {
+            self.log.line(&format!("rename blocked pid={} {} -> {}: {why}; terminal table left alone, window told ({} windows use the new name)", ch.pid, ch.old, ch.new, holders.len()));
             self.window_tells.push((ch.pid, blocked_text(&ch.old, &ch.new, ch.verdict)));
         } else {
-            self.log.line(&format!("rename blocked pid={} {} -> {}: {why}; {} windows share the new name so it cannot be told to the window by name; terminal table left alone", ch.pid, ch.old, ch.new, holders.len()));
+            self.log.line(&format!("rename blocked pid={} {} -> {}: {why}; {} windows share the new name so it cannot be told to the window by name, and its session file has no messaging socket; terminal table left alone", ch.pid, ch.old, ch.new, holders.len()));
             #[cfg(feature = "gui")]
             {
                 let line = format!("[ASN] 夥伴改名：有 {} 個視窗都叫「{}」，其中一個剛從「{}」改名，終端清單先沒有跟著改，請把其中一個改成不同的名字", holders.len(), ch.new, ch.old);

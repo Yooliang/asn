@@ -10,6 +10,8 @@ use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
+mod group;
+
 /// 一行輸出最多收這麼多字元（超過就截掉，免得被灌爆）
 const MAX_LINE_CHARS: usize = 4096;
 
@@ -22,6 +24,9 @@ pub enum ReadLine {
 }
 
 pub trait LoginProc {
+    fn pid(&self) -> u32 {
+        0
+    }
     /// 最多等 `timeout` 讀一行
     fn read_line(&mut self, timeout: Duration) -> ReadLine;
     /// 寫進子程序的標準輸入。呼叫端負責不把內容寫進 log
@@ -85,31 +90,51 @@ pub struct RealSpawner {
 
 impl Spawner for RealSpawner {
     fn spawn(&self, exe: &Path, args: &[&str]) -> Result<Box<dyn LoginProc>, String> {
-        let mut child = Command::new(exe)
-            .no_window()
-            .args(args)
-            .envs(self.env.iter().copied())
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .map_err(|e| format!("無法啟動登入程序：{e}"))?;
-        let (tx, rx) = channel::<String>();
-        for pipe in [child.stdout.take().map(Pipe::Out), child.stderr.take().map(Pipe::Err)].into_iter().flatten() {
-            let tx = tx.clone();
-            std::thread::spawn(move || match pipe {
-                Pipe::Out(p) => pump(BufReader::new(p), tx),
-                Pipe::Err(p) => pump(BufReader::new(p), tx),
-            });
-        }
-        drop(tx);
-        let stdin = child.stdin.take();
-        let pid = child.id();
-        if let Some(f) = &self.pid_file {
-            write_pid_file(f, pid, crate::heartbeat::process_started_ms(pid));
-        }
-        Ok(Box::new(RealProc { child, stdin, rx, pid, pid_file: self.pid_file.clone(), done: false }))
+        let mut cmd = Command::new(exe);
+        cmd.no_window().args(args).envs(self.env.iter().copied()).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        start(cmd, self.pid_file.clone())
     }
+}
+
+pub struct PartnerSpawner {
+    pub pid_file: PathBuf,
+    pub env: Vec<(String, String)>,
+    pub expect_exe: PathBuf,
+}
+
+pub const EXE_SWAPPED: &str = "開起來的程式和檢查過的不一樣，為了安全已經停止授權";
+
+impl Spawner for PartnerSpawner {
+    fn spawn(&self, exe: &Path, args: &[&str]) -> Result<Box<dyn LoginProc>, String> {
+        let mut cmd = Command::new(exe);
+        cmd.no_window().args(args).env_clear().envs(self.env.iter().map(|(k, v)| (k.as_str(), v.as_str()))).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        let mut proc = start(cmd, Some(self.pid_file.clone()))?;
+        if !group::runs_exe(proc.pid(), &self.expect_exe) {
+            proc.kill_tree();
+            return Err(EXE_SWAPPED.to_string());
+        }
+        Ok(proc)
+    }
+}
+
+fn start(mut cmd: Command, pid_file: Option<PathBuf>) -> Result<Box<dyn LoginProc>, String> {
+    group::lead_own_group(&mut cmd);
+    let mut child = spawn_retrying_busy(|| cmd.spawn()).map_err(|e| format!("無法啟動登入程序：{e}"))?;
+    let (tx, rx) = channel::<String>();
+    for pipe in [child.stdout.take().map(Pipe::Out), child.stderr.take().map(Pipe::Err)].into_iter().flatten() {
+        let tx = tx.clone();
+        std::thread::spawn(move || match pipe {
+            Pipe::Out(p) => pump(BufReader::new(p), tx),
+            Pipe::Err(p) => pump(BufReader::new(p), tx),
+        });
+    }
+    drop(tx);
+    let stdin = child.stdin.take();
+    let pid = child.id();
+    if let Some(f) = &pid_file {
+        write_pid_file(f, pid, crate::heartbeat::process_started_ms(pid));
+    }
+    Ok(Box::new(RealProc { child, stdin, rx, pid, pid_file, done: false }))
 }
 
 enum Pipe {
@@ -155,6 +180,10 @@ impl RealProc {
 }
 
 impl LoginProc for RealProc {
+    fn pid(&self) -> u32 {
+        self.pid
+    }
+
     fn read_line(&mut self, timeout: Duration) -> ReadLine {
         match self.rx.recv_timeout(timeout) {
             Ok(l) => ReadLine::Line(l),
@@ -194,7 +223,7 @@ impl LoginProc for RealProc {
             return;
         }
         // 只結束自己啟動、記下編號的這一棵
-        let _ = Command::new("taskkill").no_window().args(["/PID", &self.pid.to_string(), "/T", "/F"]).output();
+        group::kill_tree_of(self.pid);
         let _ = self.child.kill();
         let _ = self.child.wait();
         self.finish();
@@ -238,15 +267,15 @@ pub fn run_capture(exe: &Path, args: &[&str], timeout: Duration) -> Result<(i32,
 /// 啟動子程序。剛寫好的執行檔（下載下來的更新檔、剛裝好的工具）可能還有一個寫入端沒關：
 /// 同一時間別的執行緒啟動子程序，會把還開著的寫入端帶進去，直到那個子程序真的開始執行才關掉；這段時間去執行那個檔，核心回「執行檔忙碌」（Linux 的 ETXTBSY）。
 /// 這是暫時的，等一下就好，所以只對這個錯誤重試（每次 50 毫秒、最多 40 次，約 2 秒）；其他錯誤與重試用完都照實回。其他系統沒有這個錯誤，一次就回
-fn spawn_retrying_busy(cmd: &mut Command) -> std::io::Result<Child> {
+pub(crate) fn spawn_retrying_busy<T>(mut spawn: impl FnMut() -> std::io::Result<T>) -> std::io::Result<T> {
     const TRIES: u32 = 40;
     for _ in 1..TRIES {
-        match cmd.spawn() {
+        match spawn() {
             Err(e) if is_text_file_busy(&e) => std::thread::sleep(Duration::from_millis(50)),
             done => return done,
         }
     }
-    cmd.spawn()
+    spawn()
 }
 
 #[cfg(unix)]
@@ -267,13 +296,27 @@ pub(super) fn run_capture_with(exe: &Path, args: &[&str], cwd: Option<&Path>, ti
 
 /// 同 `run_capture_with`，但輸出沒讀完時輸出是 `None`（不是空字串）：#3238，版本輸出沒讀完不能當成「真的沒輸出」
 pub(super) fn run_capture_opt(exe: &Path, args: &[&str], cwd: Option<&Path>, timeout: Duration, o: &CaptureOpts) -> Result<(i32, Option<String>), String> {
+    run_capture_core(exe, args, cwd, None, timeout, o)
+}
+
+pub fn run_capture_env(exe: &Path, args: &[&str], timeout: Duration, env: &[(String, String)]) -> Result<(i32, String), String> {
+    const OPTS: CaptureOpts =
+        CaptureOpts { poll: Duration::from_millis(50), max_out: Some(8192), spawn_fail: "無法執行指令", wait_fail: "等不到指令結束", timed_out: "指令跑太久，已結束它" };
+    run_capture_core(exe, args, None, Some(env), timeout, &OPTS).map(|(code, out)| (code, out.unwrap_or_default()))
+}
+
+fn run_capture_core(exe: &Path, args: &[&str], cwd: Option<&Path>, env: Option<&[(String, String)]>, timeout: Duration, o: &CaptureOpts) -> Result<(i32, Option<String>), String> {
     let mut cmd = Command::new(exe);
     cmd.no_window().args(args);
+    if let Some(env) = env {
+        cmd.env_clear().envs(env.iter().map(|(k, v)| (k.as_str(), v.as_str())));
+    }
     if let Some(dir) = cwd {
         cmd.current_dir(dir);
     }
     cmd.stdin(Stdio::null()).stdout(if o.max_out.is_some() { Stdio::piped() } else { Stdio::null() }).stderr(Stdio::null());
-    let mut child = spawn_retrying_busy(&mut cmd).map_err(|e| format!("{}：{e}", o.spawn_fail))?;
+    group::lead_own_group(&mut cmd);
+    let mut child = spawn_retrying_busy(|| cmd.spawn()).map_err(|e| format!("{}：{e}", o.spawn_fail))?;
     let pid = child.id();
     // 一開始就有人讀管線（只留 max_out 位元組，多的讀掉丟棄）：不等程序結束才讀，也不在結束後無限等讀完（#3234，做法在 launch/child_pipes.rs）
     let pipes = ChildPipes::start_capped(&mut child, o.max_out.map_or(0, |m| m as usize));
@@ -285,7 +328,7 @@ pub(super) fn run_capture_opt(exe: &Path, args: &[&str], cwd: Option<&Path>, tim
             Err(e) => return Err(format!("{}：{e}", o.wait_fail)),
         }
         if start.elapsed() >= timeout {
-            let _ = Command::new("taskkill").no_window().args(["/PID", &pid.to_string(), "/T", "/F"]).output();
+            group::kill_tree_of(pid);
             let _ = child.kill();
             let _ = child.wait();
             return Err(o.timed_out.to_string());
@@ -328,13 +371,14 @@ pub fn reap_stale_at(path: &Path, started_of: &dyn Fn(u32) -> Option<u64>, kill:
 
 /// 真的環境版：ASN 啟動時呼叫一次
 pub fn reap_stale(path: &Path) -> bool {
-    reap_stale_at(path, &crate::heartbeat::process_started_ms, &|pid| {
-        let _ = Command::new("taskkill").no_window().args(["/PID", &pid.to_string(), "/T", "/F"]).output();
-    })
+    reap_stale_at(path, &crate::heartbeat::process_started_ms, &group::kill_tree_of)
 }
 
 #[cfg(test)]
 mod hold_tests;
+
+#[cfg(all(test, unix))]
+mod group_tests;
 
 #[cfg(test)]
 mod tests;

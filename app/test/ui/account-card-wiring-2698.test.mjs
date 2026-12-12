@@ -128,3 +128,14 @@ test('#3196 設備列的「額度讀不到」說明：獨立一行、灰色小�
   assert.match(panel, /accountDeviceRows\(/)
   assert.match(read('ui/pages/m/use-account-switch.mjs'), /accountDeviceRows\(/)
 })
+
+test('#3406 帳號卡標頭信箱一列不換行：太長截斷加省略號（同設備名稱的做法），完整信箱在 title', () => {
+  const mail = rule(partCss, '.asn-acct-mail')
+  assert.match(mail, /white-space:nowrap/)
+  assert.match(mail, /overflow:hidden/)
+  assert.match(mail, /text-overflow:ellipsis/)
+  assert.match(mail, /min-width:0/)
+  assert.ok(!/overflow-wrap:anywhere/.test(mail), '不准任意斷行，手機寬度下信箱不該斷成兩行')
+  const card = noMarkupComments(read('ui/parts/account-card.mjs'))
+  assert.match(card, /<span class="asn-acct-mail" :title="acct\.account">\{\{ acct\.account \}\}<\/span>/)
+})

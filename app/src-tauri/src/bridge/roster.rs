@@ -143,6 +143,13 @@ pub fn read_session_wait(dirs: impl Into<crate::claude_dirs::Dirs>, pid: u32) ->
     Some(SessionWait { status: text("status"), waiting_for: text("waitingFor"), since: v.get("statusUpdatedAt").and_then(Value::as_u64).unwrap_or(0) })
 }
 
+pub fn read_messaging_socket(dirs: impl Into<crate::claude_dirs::Dirs>, pid: u32, session_id: Option<&str>) -> Option<String> {
+    let same_session = |v: &Value| session_id.is_none_or(|s| v.get("sessionId").and_then(Value::as_str) == Some(s));
+    let v: Value = crate::claude_dirs::record_of(&dirs.into(), pid, same_session)?.value;
+    let socket = v.get("messagingSocketPath").and_then(Value::as_str)?.trim();
+    (!socket.is_empty() && !socket.chars().any(|c| c.is_control() || c == ']')).then(|| socket.to_string())
+}
+
 /// 外掛回報的工具名（跳權限框時），通知本人用。只收一般字元
 pub fn read_mod_tool(dir: &Path, sid: &str) -> Option<String> {
     if !valid_sid(sid) {

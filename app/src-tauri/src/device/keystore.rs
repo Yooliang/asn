@@ -41,6 +41,7 @@ pub enum StoreErr {
     Unavailable,
     /// 有，但鎖著；不互動就拿不到
     Locked,
+    NoDefault,
     Other(String),
 }
 
@@ -48,6 +49,7 @@ pub enum StoreErr {
 pub trait SecretStore: Send + Sync {
     fn get(&self, attrs: &[(String, String)]) -> Result<Option<Zeroizing<Vec<u8>>>, StoreErr>;
     fn create(&self, attrs: &[(String, String)], secret: &[u8]) -> Result<(), StoreErr>;
+    fn ready(&self) -> Result<(), StoreErr>;
 }
 
 /// 包裝金鑰的屬性：app、用途、這個資料夾（雜湊，不把路徑寫進金鑰庫）
@@ -142,6 +144,10 @@ fn store_text(e: StoreErr) -> String {
     match e {
         StoreErr::Locked => LOCKED.to_string(),
         StoreErr::Unavailable => "這台沒有系統金鑰庫".to_string(),
+        StoreErr::NoDefault => {
+            elog!("[ASN] 系統金鑰庫錯誤：服務在，但沒有可用的預設集合（result not returned from SS API）");
+            "系統金鑰庫暫時用不了".to_string()
+        }
         StoreErr::Other(s) => {
             elog!("[ASN] 系統金鑰庫錯誤：{s}");
             "系統金鑰庫暫時用不了".to_string()
@@ -166,16 +172,21 @@ impl<S: SecretStore> crate::auth::Protector for SecretWrap<S> {
     }
 }
 
-/// 啟動時決定這台用哪種保護：金鑰庫在（就算鎖著）＝金鑰庫；完全沒有才是只靠檔案權限
+/// 啟動時決定這台用哪種保護：金鑰庫在而且建得了包裝金鑰（就算鎖著）＝金鑰庫；沒有金鑰庫、或在但沒有預設集合＝只靠檔案權限
 pub fn probe(store: &dyn SecretStore, data_dir: &Path) -> Protection {
     match store.get(&attrs(data_dir)) {
-        Err(StoreErr::Unavailable) => Protection::FileOnly,
+        Err(e) if unusable(&e) => Protection::FileOnly,
+        Ok(None) if store.ready().is_err_and(|e| unusable(&e)) => Protection::FileOnly,
         _ => Protection::Keyring,
     }
 }
 
+fn unusable(e: &StoreErr) -> bool {
+    matches!(e, StoreErr::Unavailable | StoreErr::NoDefault)
+}
+
 /// 這次該用哪種保護。**用過金鑰庫就永不降級：** 兩個檔案任一個已經是包過的，就一定用金鑰庫（拿不到就錯）；
-/// 都還沒包過時，金鑰庫完全不在才退回只靠檔案權限
+/// 都還沒包過時，金鑰庫不在或建不了包裝金鑰才退回只靠檔案權限
 pub fn choose(any_sealed: bool, probed: Protection) -> Protection {
     if any_sealed {
         Protection::Keyring
@@ -254,12 +265,16 @@ fn cached_label(data_dir: &Path, compute: fn(&Path) -> &'static str) -> &'static
         at: Option<Instant>,
         busy: bool,
     }
-    static CACHE: Mutex<Option<Cache>> = Mutex::new(None);
+    static CACHE: Mutex<Vec<Cache>> = Mutex::new(Vec::new());
     let mut g = CACHE.lock().unwrap_or_else(|e| e.into_inner());
-    if g.as_ref().is_none_or(|c| c.dir != data_dir) {
-        *g = Some(Cache { dir: data_dir.to_path_buf(), value: "", at: None, busy: false });
-    }
-    let c = g.as_mut().unwrap();
+    let i = match g.iter().position(|c| c.dir == data_dir) {
+        Some(i) => i,
+        None => {
+            g.push(Cache { dir: data_dir.to_path_buf(), value: "", at: None, busy: false });
+            g.len() - 1
+        }
+    };
+    let c = &mut g[i];
     let stale = c.at.is_none_or(|t| t.elapsed() > Duration::from_secs(60));
     if stale && !c.busy {
         c.busy = true;
@@ -267,7 +282,7 @@ fn cached_label(data_dir: &Path, compute: fn(&Path) -> &'static str) -> &'static
         std::thread::spawn(move || {
             let v = compute(&dir);
             let mut g = CACHE.lock().unwrap_or_else(|e| e.into_inner());
-            if let Some(c) = g.as_mut().filter(|c| c.dir == dir) {
+            if let Some(c) = g.iter_mut().find(|c| c.dir == dir) {
                 c.value = v;
                 c.at = Some(Instant::now());
                 c.busy = false;
@@ -293,8 +308,12 @@ pub fn protection_label(data_dir: &Path) -> &'static str {
 /// Linux：這個檔案該用的 Protector。金鑰庫可以用（或用過）＝包裝；完全沒有金鑰庫＝None（呼叫端退回只靠檔案權限）
 #[cfg(target_os = "linux")]
 pub fn wrap_for(data_dir: &Path, purpose: Purpose, file: &str) -> Option<SecretWrap<linux::LinuxStore>> {
-    match choose(any_sealed(data_dir), probe(&linux::LinuxStore, data_dir)) {
-        Protection::Keyring => Some(SecretWrap { store: linux::LinuxStore, attrs: attrs(data_dir), purpose, file: file.to_string() }),
+    wrap_with(linux::LinuxStore, data_dir, purpose, file)
+}
+
+pub fn wrap_with<S: SecretStore>(store: S, data_dir: &Path, purpose: Purpose, file: &str) -> Option<SecretWrap<S>> {
+    match choose(any_sealed(data_dir), probe(&store, data_dir)) {
+        Protection::Keyring => Some(SecretWrap { store, attrs: attrs(data_dir), purpose, file: file.to_string() }),
         Protection::FileOnly => None,
     }
 }
@@ -337,10 +356,15 @@ pub mod linux {
         match e {
             Error::Unavailable => StoreErr::Unavailable,
             Error::Locked | Error::Prompt | Error::PromptDisconnected => StoreErr::Locked,
+            Error::NoResult => StoreErr::NoDefault,
             // 沒有金鑰庫服務（不直接相依 zbus，看錯誤名稱）
-            Error::Zbus(ref z) if { let t = z.to_string(); t.contains("ServiceUnknown") || t.contains("NameHasNoOwner") } => StoreErr::Unavailable,
+            Error::Zbus(ref z) if { let t = z.to_string(); t.contains("ServiceUnknown") || t.contains("NameHasNoOwner") || no_bus_socket(&t) } => StoreErr::Unavailable,
             e => StoreErr::Other(e.to_string()),
         }
+    }
+
+    fn no_bus_socket(text: &str) -> bool {
+        text.starts_with("Failed to connect to address") && text.ends_with("(os error 2)")
     }
 
     fn connect<'a>() -> Result<SecretService<'a>, StoreErr> {
@@ -360,6 +384,14 @@ pub mod linux {
             let (a, s) = (attrs.to_vec(), Zeroizing::new(secret.to_vec()));
             off_runtime(move || create_now(&a, &s))
         }
+        fn ready(&self) -> Result<(), StoreErr> {
+            off_runtime(ready_now)
+        }
+    }
+
+    fn ready_now() -> Result<(), StoreErr> {
+        let ss = connect()?;
+        ss.get_default_collection().map(|_| ()).map_err(map)
     }
 
     fn get_now(attrs: &[(String, String)]) -> Result<Option<Zeroizing<Vec<u8>>>, StoreErr> {
@@ -390,6 +422,25 @@ pub mod linux {
             }
             let a: HashMap<&str, &str> = attrs.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
             c.create_item(LABEL, a, secret, false, "application/octet-stream").map(|_| ()).map_err(map)
+        }
+    }
+
+    #[cfg(test)]
+    mod map_tests {
+        use super::super::StoreErr;
+
+        #[test]
+        fn 沒有預設集合的錯誤_對成_NoDefault_不是其他錯誤() {
+            assert_eq!(super::map(secret_service::Error::NoResult), StoreErr::NoDefault);
+            assert_eq!(super::map(secret_service::Error::Unavailable), StoreErr::Unavailable);
+            assert_eq!(super::map(secret_service::Error::Locked), StoreErr::Locked);
+        }
+
+        #[test]
+        fn 連不上_session_bus_插座不存在_當成沒有金鑰庫() {
+            assert!(super::no_bus_socket("Failed to connect to address `unix:path=/run/user/0/bus`: No such file or directory (os error 2)"));
+            assert!(!super::no_bus_socket("Failed to connect to address `unix:path=/run/user/0/bus`: Permission denied (os error 13)"), "權限錯誤不是沒有金鑰庫");
+            assert!(!super::no_bus_socket("I/O error: No such file or directory (os error 2)"));
         }
     }
 
@@ -435,6 +486,7 @@ mod tests {
     struct FakeStore {
         items: Mutex<Vec<(Vec<(String, String)>, Vec<u8>)>>,
         state: Mutex<Option<StoreErr>>,
+        no_default: Mutex<Option<StoreErr>>,
         creates: Mutex<u32>,
     }
     impl SecretStore for &FakeStore {
@@ -449,12 +501,21 @@ mod tests {
             if let Some(e) = self.state.lock().unwrap().clone() {
                 return Err(e);
             }
+            if let Some(e) = self.no_default.lock().unwrap().clone() {
+                return Err(e);
+            }
             *self.creates.lock().unwrap() += 1;
             // 像 gnome-keyring：建立時自動多加系統屬性
             let mut a = attrs.to_vec();
             a.push(("xdg:schema".into(), "org.freedesktop.Secret.Generic".into()));
             self.items.lock().unwrap().push((a, secret.to_vec()));
             Ok(())
+        }
+        fn ready(&self) -> Result<(), StoreErr> {
+            if let Some(e) = self.state.lock().unwrap().clone() {
+                return Err(e);
+            }
+            self.no_default.lock().unwrap().clone().map_or(Ok(()), Err)
         }
     }
 
@@ -580,27 +641,6 @@ mod tests {
         assert!(STORE_LIMIT <= std::time::Duration::from_secs(3));
     }
 
-    static SLOW_CALLS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-
-    #[test]
-    fn 設定頁的保護方式不等_背景重算同時只有一個_算好再更新() {
-        fn slow(_: &Path) -> &'static str {
-            SLOW_CALLS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-            std::thread::sleep(std::time::Duration::from_millis(300));
-            "keyring"
-        }
-        let dir = Path::new("/tmp/asn-cache-test");
-        let t = std::time::Instant::now();
-        assert_eq!(cached_label(dir, slow), "", "第一次：不等，先回空的");
-        assert!(t.elapsed() < std::time::Duration::from_millis(100));
-        for _ in 0..5 {
-            assert_eq!(cached_label(dir, slow), "", "還在算：照樣不等");
-        }
-        std::thread::sleep(std::time::Duration::from_millis(600));
-        assert_eq!(SLOW_CALLS.load(std::sync::atomic::Ordering::SeqCst), 1, "還在算的時候不再開新的");
-        assert_eq!(cached_label(dir, slow), "keyring", "背景算好之後就有");
-    }
-
     #[test]
     fn 用過金鑰庫就永不降級() {
         assert_eq!(choose(true, Protection::FileOnly), Protection::Keyring, "已經包過：金鑰庫不見了也不改寫明文");
@@ -616,6 +656,67 @@ mod tests {
         })
         .unwrap();
         assert!(any_sealed(d.path()), "設備金鑰檔（base64 包著）也認得出來");
+    }
+
+    fn sealed_device_key(dir: &Path) {
+        use base64::Engine;
+        std::fs::write(dir.join("device_key.bin"), base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(b"ss1:xxxx")).unwrap();
+    }
+
+    #[test]
+    fn 金鑰庫在但沒有預設集合_沒包過的資料夾走只靠檔案權限_設備金鑰建得起來() {
+        let s = FakeStore::default();
+        *s.no_default.lock().unwrap() = Some(StoreErr::NoDefault);
+        let d = tempfile::tempdir().unwrap();
+        assert_eq!(probe(&&s, d.path()), Protection::FileOnly, "建不了包裝金鑰：不能當成有金鑰庫");
+        let w = wrap_with(&s, d.path(), Purpose::DeviceKey, "device_key.bin");
+        assert!(w.is_none(), "沒包過：退回只靠檔案權限");
+        let plain = crate::auth::PlainFile;
+        let prot: &dyn Protector = match &w {
+            Some(w) => w,
+            None => &plain,
+        };
+        let key = crate::device_id::load_or_create(d.path(), prot).expect("設備金鑰要建得起來");
+        assert!(!key.public_b64().is_empty());
+        assert!(!device_key_sealed(d.path()), "只靠檔案權限：不是包過的");
+        assert_eq!(crate::device_id::load_or_create(d.path(), prot).unwrap().public_b64(), key.public_b64(), "再讀還是同一把");
+        assert_eq!(*s.creates.lock().unwrap(), 0);
+    }
+
+    #[test]
+    fn 金鑰庫在但沒有預設集合_已包過的維持金鑰庫並照舊報錯() {
+        let s = FakeStore::default();
+        *s.no_default.lock().unwrap() = Some(StoreErr::NoDefault);
+        let d = tempfile::tempdir().unwrap();
+        sealed_device_key(d.path());
+        let w = wrap_with(&s, d.path(), Purpose::DeviceKey, "device_key.bin").expect("包過的：維持金鑰庫，不降級");
+        assert_eq!(w.protect(b"key").unwrap_err(), "系統金鑰庫暫時用不了");
+        assert_eq!(w.unprotect(b"ss1:xxxxxxxxxxxxxxxx").unwrap_err(), NOT_FOUND, "包過的檔不會被當成明文");
+        assert_eq!(*s.creates.lock().unwrap(), 0);
+    }
+
+    #[test]
+    fn 查詢本身回沒有預設集合_沒包過也走只靠檔案權限() {
+        let s = FakeStore::default();
+        *s.state.lock().unwrap() = Some(StoreErr::NoDefault);
+        let d = tempfile::tempdir().unwrap();
+        assert_eq!(probe(&&s, d.path()), Protection::FileOnly);
+        assert!(wrap_with(&s, d.path(), Purpose::DeviceKey, "device_key.bin").is_none());
+        sealed_device_key(d.path());
+        assert!(wrap_with(&s, d.path(), Purpose::DeviceKey, "device_key.bin").is_some(), "包過的：維持金鑰庫");
+    }
+
+    #[test]
+    fn 預設集合查詢逾時或鎖著_不降級() {
+        let s = FakeStore::default();
+        let d = Path::new("/d");
+        *s.no_default.lock().unwrap() = Some(StoreErr::Other(STORE_TIMEOUT.to_string()));
+        assert_eq!(probe(&&s, d), Protection::Keyring, "逾時不是沒有預設集合");
+        *s.no_default.lock().unwrap() = Some(StoreErr::Locked);
+        assert_eq!(probe(&&s, d), Protection::Keyring, "鎖著仍是金鑰庫");
+        *s.no_default.lock().unwrap() = Some(StoreErr::NoDefault);
+        s.items.lock().unwrap().push((attrs(d), vec![1u8; 32]));
+        assert_eq!(probe(&&s, d), Protection::Keyring, "包裝金鑰已經在：照用金鑰庫");
     }
 
     #[test]
@@ -657,3 +758,7 @@ mod without_secret_service_tests {
         assert_eq!(again.public_b64(), key.public_b64());
     }
 }
+
+#[cfg(test)]
+#[path = "keystore/label_cache_tests.rs"]
+mod label_cache_tests;

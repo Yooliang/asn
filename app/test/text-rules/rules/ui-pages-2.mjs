@@ -1,7 +1,9 @@
 // 文字規則表（ui-pages）：被搜的字原樣搬自原測試檔，from＝原測試檔:行號；欄位與判斷方式見 ../../text-rules.test.mjs、../engine.mjs
 export default {
-  'app/ui/themes/base/mobile.css': [
+  'app/ui/themes/base/mobile-page.css': [
     { op: 'match', pat: /html,body\.m-body\{background:linear-gradient\(to bottom,rgba\(255,255,255,0\) 0,#fff \d+%\),url\(\.\.\/\.\.\/img\/bg-app\.webp\) top center\/[^;]*no-repeat,#fff\}/, why: '手機版：整個 App 用 bg-app、對話分頁用 bg-chat，同樣往下淡成白', from: 'aero-bg.test.mjs:33' },
+  ],
+  'app/ui/themes/base/mobile.css': [
     { op: 'match', pat: /\.m-chat\{background:linear-gradient\(to bottom,rgba\(255,255,255,0\) 0,#fff \d+%\),url\(\.\.\/\.\.\/img\/bg-chat\.webp\) left top\/[^;]*no-repeat,#fff\}/, why: '手機版：整個 App 用 bg-app、對話分頁用 bg-chat，同樣往下淡成白', from: 'aero-bg.test.mjs:34' },
     { op: 'match', pat: /\.m-scroll\{background:rgba\(255,255,255,\.\d+\)\}/, why: '手機版：整個 App 用 bg-app、對話分頁用 bg-chat，同樣往下淡成白', from: 'aero-bg.test.mjs:35' },
     { op: 'match', pat: /min-height:\s*44px/, why: '手機頁面：不載電腦端的樣式與腳本；觸控目標有放大；電腦版頁面沒被改成手機版', from: 'android.test.mjs:200', msg: '觸控目標至少 44px', lf: true },

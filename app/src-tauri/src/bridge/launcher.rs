@@ -264,7 +264,7 @@ impl SystemEnv {
 
 impl LaunchEnv for SystemEnv {
     fn config(&self, fresh: bool) -> Result<LaunchConfig, String> {
-        let consent = super::read_settings(&self.data_dir).allow_remote_launch;
+        let consent = super::remote_management_on(&self.data_dir);
         if !fresh {
             if let Some((t, c, r)) = self.cache.lock().unwrap().as_ref() {
                 if *c == consent && t.elapsed() < std::time::Duration::from_secs(30) {
@@ -310,7 +310,7 @@ impl LaunchEnv for SystemEnv {
         crate::agent_tools::models::report_value()
     }
     fn remote_consent(&self) -> bool {
-        super::read_settings(&self.data_dir).allow_remote_launch
+        super::remote_management_on(&self.data_dir)
     }
     fn windowless(&self) -> bool {
         cfg!(not(feature = "gui"))

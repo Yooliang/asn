@@ -48,7 +48,7 @@ pub enum Finish {
 }
 
 /// 重新登入的固定句子（#1592）。回報到手機，不帶路徑、帳號、網址
-pub const LOGIN_HEALTHY: &str = "這台電腦的 Claude 目前登入正常，不需要重新登入";
+pub const LOGIN_HEALTHY: &str = "這台電腦的 Claude 目前已經授權，不需要再授權";
 pub const REFUSE_NOT_INSTALLED: &str = "這台電腦還沒安裝 Claude Code，重新登入不會替你安裝；要安裝請在這台電腦打開「允許從手機安裝並登入」";
 pub const REFUSE_BROKEN: &str = "這台電腦的 Claude Code 看起來壞了，重新登入不會替你重新安裝；請在這台電腦上處理";
 /// 現有的 Claude Code 版本沒能確認（#3238）：不是壞了，所以不重裝、不動現有的檔案；安裝並登入與重新登入都停在這一句
@@ -304,7 +304,7 @@ fn finish_after(s: &Steps, phone: &dyn Phone, report: &dyn Fn(Event), version: S
 }
 
 /// 重新登入（#1592）：只看現況、只重新登入，不安裝、不更新、不下載任何東西。
-/// 沒裝好（沒有、壞掉）一律擋下並回固定句子；裝好了才看登入狀態：登入正常而且本機沒有失效的證據，回「登入正常，不需要重新登入」；
+/// 沒裝好（沒有、壞掉）一律擋下並回固定句子；裝好了才看登入狀態：登入正常而且本機沒有失效的證據，回「目前已經授權，不需要再授權」；
 /// 沒登入、或登入已失效（本機證據），才用手機重新登入；看不出登入狀態就停下來回報，不蓋掉現有的登入
 pub fn run_relogin_with(s: &Steps, phone: &dyn Phone, report: &dyn Fn(Event)) -> Done {
     let done = |finish: Finish| Done { finish, replaced: None, installed: false };

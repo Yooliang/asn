@@ -6,13 +6,10 @@ import { DEVICE_BLOCK_REASON, nodeLabelOf, rosterView } from '../account/account
 import { isFinalStatus, remoteStatusText } from '../account/claude-accounts.mjs'
 import { QUOTA_NOTE } from '../account/account-quota.mjs'
 import { buildDeviceTree } from '../device/device-tree.mjs'
-import { deviceAsn } from '../device/presence.mjs'
-import { activeFriends } from '../partner/archive.mjs'
-import { EMPTY_PINS } from '../chat/chat-pins.mjs'
-import { rosterGroups } from './mobile.mjs'
+import { withDeviceBuddies } from '../device/device-buddies.mjs'
 import { REPORT_RETRY_MS, shouldRetryReport } from '../device/device-state.mjs'
 import { nextReport } from '../core/report-reload.mjs'
-import { notTakenText, switchFailReason } from '../account/switch-result.mjs'
+import { SWITCH_CANCELLED_DETAIL, SWITCH_CANCEL_TEXT, cancelFailText, notTakenText, switchFailReason } from '../account/switch-result.mjs'
 import { acctErrorText } from '../account/acct-error.mjs'
 import { uniqueStrings } from '../core/value.mjs'
 
@@ -54,13 +51,11 @@ export function acctReportEntry(prev, outcome, now = Date.now()) {
 // 詳情頁另外要的兩欄（#2983）：
 //   asnVersion：這台正在跑的 ASN 版本（asn＝名單帶的各節點 ASN 列；沒有回報＝空字串）
 //   buddies：這台上面的夥伴，過濾與順序和手機名單同一套（不套搜尋字；pins＝名單的釘選）；手機類設備不列＝null
-export function acctDeviceTree({ friends = [], nodeNames = null, nodeOrder = [], deviceOrder = [], shown = [], removed = [], selfNode = '', reports = {}, launchers = {}, machines = launchers, roster = null, now = Date.now(), cloudNodes = [], nodeFacts = null, asn = {}, cloudOnline = [], pins = EMPTY_PINS } = {}) {
+export function acctDeviceTree({ friends = [], nodeNames = null, nodeOrder = [], deviceOrder = [], shown = [], removed = [], selfNode = '', reports = {}, launchers = {}, machines = launchers, roster = null, now = Date.now(), cloudNodes = [], nodeFacts = null, asn = {}, cloudOnline = [], pins } = {}) {
   const rep = Object.fromEntries(Object.entries(reports).map(([k, r]) => [k, acctReportOf(r)]).filter(([, r]) => r))
-  const groups = rosterGroups(activeFriends(friends), { selfNode, pins })
-  return buildDeviceTree({ friends, nodeNames, nodeOrder, deviceOrder, shown, removed, selfNode, launchers, machines, reports: rep, roster, selfIsPhone: true, now, cloudNodes, nodeFacts, asn, cloudOnline }).map(d => ({
+  const tree = buildDeviceTree({ friends, nodeNames, nodeOrder, deviceOrder, shown, removed, selfNode, launchers, machines, reports: rep, roster, selfIsPhone: true, now, cloudNodes, nodeFacts, asn, cloudOnline })
+  return withDeviceBuddies(tree, { friends, selfNode, pins }).map(d => ({
     ...d,
-    asnVersion: deviceAsn(asn?.[d.key])?.version ?? '',
-    buddies: d.kind === '手機' ? null : groups.find(g => g.node === d.key)?.items ?? [],
     // 手機（本機與別支）只顯示，不提供切換，也不顯示「ASN 沒有在線」的提示
     vendors: d.kind === '手機' ? d.vendors.map(v => ({ ...v, switchable: false, switchHint: '' })) : d.vendors,
   }))
@@ -92,16 +87,47 @@ export async function runAcctSwitch(transport, node, email, { onUpdate = () => {
   let sent
   try { sent = await transport.acctSwitch(node, email) } catch (e) { return emit({ phase: 'failed', text: acctErrorText(e), done: true, fail: { error: e } }) }
   if (!sent?.id) return emit({ phase: 'failed', text: switchFailReason({ code: 'no_id' }), done: true, fail: { code: 'no_id' } })
-  emit({ phase: 'waiting', text: remoteStatusText({ status: 'pending' }), done: false })
+  let last = { phase: 'waiting', text: remoteStatusText({ status: 'pending' }), done: false }
+  emit(last)
+  const cancelled = { phase: 'cancelled', text: SWITCH_CANCEL_TEXT.done, done: true, fail: { code: 'cancelled' } }
+  let stopped = null
+  let asking = false
+  let cancelNote = ''
+  const cancel = typeof transport.acctCancel === 'function' ? {
+    label: SWITCH_CANCEL_TEXT.button,
+    aria: SWITCH_CANCEL_TEXT.aria,
+    run: async () => {
+      if (asking || stopped) return
+      asking = true
+      cancelNote = ''
+      emit({ ...last, cancel: null, note: SWITCH_CANCEL_TEXT.busy })
+      try {
+        await transport.acctCancel(sent.id)
+        stopped = cancelled
+        emit({ ...last, cancel: null, note: SWITCH_CANCEL_TEXT.done })
+      } catch (e) {
+        cancelNote = cancelFailText(e)
+        if (cancelNote === SWITCH_CANCEL_TEXT.taken || cancelNote === SWITCH_CANCEL_TEXT.over) last = { ...last, cancel: null }
+        emit({ ...last, note: cancelNote })
+      } finally { asking = false }
+    },
+  } : null
   for (let i = 0; i < pollMax; i++) {
     await sleep(pollMs)
+    if (stopped) return emit(stopped)
     let st
     try { st = ((await transport.acctStatus([sent.id]))?.switches ?? []).find(x => x.id === sent.id) } catch (e) { return emit({ phase: 'failed', text: acctErrorText(e), done: true, fail: { error: e } }) }
+    if (stopped) return emit(stopped)
     if (!st) return emit({ phase: 'failed', text: '查不到這個指令的結果。', done: true, fail: { code: 'missing' } })
+    if (st.status === 'failed' && st.detail === SWITCH_CANCELLED_DETAIL) return emit(cancelled)
     const waited = (i + 1) * pollMs
     const text = remoteStatusText(st, email, waited)
     if (isFinalStatus(st.status)) return emit({ phase: st.status === 'ok' ? 'done' : 'failed', text, done: true, ...(st.status === 'ok' ? {} : { fail: { status: st.status, detail: st.detail } }) })
-    emit({ phase: 'waiting', text, done: false, note: notTakenText(st, waited) })
+    const slow = notTakenText(st, waited)
+    const offer = cancel && slow && cancelNote !== SWITCH_CANCEL_TEXT.taken && cancelNote !== SWITCH_CANCEL_TEXT.over
+    last = { phase: 'waiting', text, done: false, ...(offer ? { cancel } : {}) }
+    if (asking) continue
+    emit({ ...last, note: cancelNote ? (st.status === 'taken' ? SWITCH_CANCEL_TEXT.taken : cancelNote) : slow })
   }
   return emit({ phase: 'failed', text: '等太久了，那台電腦沒有回應；稍後再看它的帳號清單。', done: true, fail: { code: 'timeout' } })
 }

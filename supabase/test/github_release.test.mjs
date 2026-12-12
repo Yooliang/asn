@@ -4,7 +4,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { REPO, githubUrl, githubUrlForSite, installerFiles, publishRelease, sha256 } from '../../release/github_release.mjs'
+import { EventEmitter } from 'node:events'
+import { REPO, download, githubUrl, githubUrlForSite, installerFiles, publishRelease, realGhDownload, sha256 } from '../../release/github_release.mjs'
 
 const V = '0.2.26'
 const T = 'b'.repeat(40)
@@ -115,4 +116,87 @@ test('發版腳本：安裝檔與 .sig 不再寫進官網目錄，放 target/rel
   assert.match(rel, /fs\.copyFileSync\(exe, path\.join\(out, name\)\)/)
   assert.doesNotMatch(rel, /copyFileSync\([^)]*siteUpdate/)
   assert.match(rel, /release\/github_release\.mjs --version/)
+})
+
+const hangUntilAbort = signal => new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true }))
+
+test('下載卡住（連標頭都沒回）：連續沒收到資料就逾時中止，log 寫一行，不無限等下去', async () => {
+  const logs = []
+  const t0 = Date.now()
+  await assert.rejects(download((url, opt) => hangUntilAbort(opt.signal), 'https://example.com/x.exe', { idleTimeoutMs: 50, log: m => logs.push(m) }), /下載逾時中止（連續 0 秒沒有收到資料）/)
+  assert.ok(Date.now() - t0 < 5000, '要在時限附近退出，不是卡住')
+  assert.deepEqual(logs.length, 1)
+  assert.match(logs[0], /下載逾時中止/)
+})
+
+test('下載到一半卡住：已收到一部分、之後連續沒資料，一樣逾時中止', async () => {
+  const fetchFn = async (url, opt) => ({
+    ok: true,
+    status: 200,
+    body: (async function* () { yield Buffer.from('part'); await hangUntilAbort(opt.signal) })(),
+  })
+  await assert.rejects(download(fetchFn, 'https://example.com/x.exe', { idleTimeoutMs: 50 }), /下載逾時中止/)
+})
+
+test('慢慢下但一直有資料：總時長超過時限也下得完，時限算的是連續沒資料、不是總時長', async () => {
+  const fetchFn = async () => ({
+    ok: true,
+    status: 200,
+    body: (async function* () {
+      for (const c of ['a', 'b', 'c', 'd']) { await new Promise(r => setTimeout(r, 30)); yield Buffer.from(c) }
+    })(),
+  })
+  const buf = await download(fetchFn, 'https://example.com/x.exe', { idleTimeoutMs: 80 })
+  assert.equal(buf.toString(), 'abcd')
+})
+
+test('公開後匿名下載卡住逾時：照既有失敗流程退回草稿，錯誤與 log 都寫明逾時', async () => {
+  const g = fakeGitHub()
+  const logs = []
+  g.fetchFn = (url, opt) => hangUntilAbort(opt.signal)
+  await assert.rejects(run(g, { downloadIdleTimeoutMs: 50, log: m => logs.push(m) }), /匿名下載 ASN_0\.2\.26_x64-setup\.exe 不對（下載逾時中止.*已退回草稿/)
+  assert.equal(g.state.rel.draft, true)
+  assert.ok(logs.some(m => /下載逾時中止/.test(m)))
+})
+
+const fakeGhChild = () => {
+  const child = new EventEmitter()
+  child.stderr = new EventEmitter()
+  child.stdout = new EventEmitter()
+  child.killed = false
+  child.kill = () => { child.killed = true }
+  return child
+}
+
+test('草稿階段 gh 下載卡住：連續沒收到資料就逾時中止、殺掉程序、log 寫一行，不轉正式', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'asn-ghdl-'))
+  const child = fakeGhChild()
+  const logs = []
+  await assert.rejects(realGhDownload(V, EXE_NAME, dir, { idleTimeoutMs: 50, log: m => logs.push(m), spawnFn: () => child }), /下載逾時中止（草稿 v0\.2\.26 .*連續 0 秒沒有收到資料）：不轉正式/)
+  assert.equal(child.killed, true)
+  assert.equal(logs.length, 1)
+})
+
+test('草稿階段 gh 下載慢慢下但檔案一直長大：總時長超過時限也下得完', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'asn-ghdl-'))
+  const child = fakeGhChild()
+  const spawnFn = (bin, args) => {
+    assert.equal(bin, 'gh')
+    assert.deepEqual(args.slice(0, 3), ['release', 'download', `v${V}`])
+    let n = 0
+    const iv = setInterval(() => {
+      fs.appendFileSync(path.join(dir, EXE_NAME), 'x')
+      if (++n === 6) { clearInterval(iv); child.emit('close', 0) }
+    }, 250)
+    return child
+  }
+  await realGhDownload(V, EXE_NAME, dir, { idleTimeoutMs: 400, spawnFn })
+  assert.equal(fs.readFileSync(path.join(dir, EXE_NAME), 'utf8'), 'xxxxxx')
+})
+
+test('草稿階段 gh 下載失敗：錯誤帶 gh 印的訊息', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'asn-ghdl-'))
+  const child = fakeGhChild()
+  const spawnFn = () => { setTimeout(() => { child.stderr.emit('data', 'not found\n'); child.emit('close', 1) }, 10); return child }
+  await assert.rejects(realGhDownload(V, EXE_NAME, dir, { idleTimeoutMs: 5000, spawnFn }), /not found/)
 })

@@ -85,7 +85,7 @@ export async function apply(steps, { gh, fetchFn = fetch, tmp = fs.mkdtempSync(p
       log(`建好 ${tagOf(s.version)}（指向 ${s.target.slice(0, 8)}）`)
     }
     for (const a of s.upload) {
-      const buf = await download(fetchFn, siteUrl(a.name))
+      const buf = await download(fetchFn, siteUrl(a.name), { log })
       verifyBuf(buf, a, '官網')
       const dir = fs.mkdtempSync(path.join(tmp, 'f-'))
       const file = path.join(dir, a.name)
@@ -102,7 +102,7 @@ export async function verify(manifest, { fetchFn = fetch, log = () => {} } = {})
   const ok = [], bad = []
   for (const r of manifest) {
     for (const a of r.assets) {
-      try { verifyBuf(await download(fetchFn, githubUrl(r.version, a.name)), a, 'GitHub'); ok.push(`${tagOf(r.version)}/${a.name}`); log(`一致 ${tagOf(r.version)}/${a.name}`) } catch (e) { bad.push(e.message) }
+      try { verifyBuf(await download(fetchFn, githubUrl(r.version, a.name), { log }), a, 'GitHub'); ok.push(`${tagOf(r.version)}/${a.name}`); log(`一致 ${tagOf(r.version)}/${a.name}`) } catch (e) { bad.push(e.message) }
     }
   }
   return { ok, bad }

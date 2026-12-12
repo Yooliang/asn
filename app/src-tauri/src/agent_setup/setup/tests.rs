@@ -339,7 +339,7 @@ fn 重新登入_登入正常而且沒有失效證據_回登入正常_什麼都�
     assert_eq!((c.install.get(), c.login.get(), asked), (0, 0, 1));
     let (ok, text, replaced) = d.report_fields();
     assert!(ok && replaced.is_none());
-    assert_eq!(text, "這台電腦的 Claude 目前登入正常，不需要重新登入");
+    assert_eq!(text, "這台電腦的 Claude 目前已經授權，不需要再授權");
 }
 
 #[test]

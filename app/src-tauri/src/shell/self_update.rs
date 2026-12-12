@@ -555,7 +555,7 @@ impl Agent {
 
     /// 能不能更新（遠端管理、服務設定），能就下載到換檔之前。回握著的鎖與計畫
     fn plan(&self) -> Result<(std::fs::File, Plan), Fail> {
-        if !crate::bridge::read_settings(&self.work_dir).allow_remote_launch {
+        if !crate::bridge::remote_management_on(&self.work_dir) {
             return Err(fail(NOT_MANAGED, "remote management is off"));
         }
         system_service(&self.install.exe)?;

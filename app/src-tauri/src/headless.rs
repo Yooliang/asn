@@ -40,7 +40,7 @@ pub struct RunOpts {
     pub respond: bool,
 }
 
-const USAGE: &str = "用法：asn-bridge run [--engine-only | --inbox | --respond]\n       asn-bridge login [--url <後端網址>] [--home <資料夾>]\n       asn-bridge remote status | on | off | input on|off | mobile on|off\n\
+const USAGE: &str = "用法：asn-bridge run [--engine-only | --inbox | --respond]\n       asn-bridge login [--url <後端網址>] [--home <資料夾>]\n       asn-bridge remote status | on | off | input on|off | mobile on|off | pair | fingerprint\n\
   login          還沒有金鑰時用：印出短碼，請人在已登入的 ASN 輸入核准，金鑰自動存進資料夾的 <代號>.key（權限 600，不會顯示）\n\
   run            讀資料夾（ASN_HOME，預設 ~/.asn，舊的 ~/.irori-relay 也認）裡的節點金鑰，啟動內建的收發信核心（收信、門鈴、名單回報）\n\
   --engine-only  只有引擎：不啟動 claude -p 的自動回信 worker（也可設環境變數 ASN_BRIDGE_ENGINE_ONLY=1）\n\
@@ -53,6 +53,8 @@ const USAGE: &str = "用法：asn-bridge run [--engine-only | --inbox | --respon
 \x20\x20\x20\x20remote on|off         開或關遠端管理（同一個帳號的其他設備能不能看這台的終端畫面、替這台開關視窗）\n\
 \x20\x20\x20\x20remote input on|off   開或關遠端打字（要先開遠端管理才有作用；預設開）\n\
 \x20\x20\x20\x20remote mobile on|off  開或關手機可看（要先開遠端管理才有作用；預設開）\n\
+\x20\x20\x20\x20remote pair           印出這台的指紋與配對碼，讓手機第一次授權這台（請在 SSH 或本機終端執行，不要在夥伴視窗裡執行）\n\
+\x20\x20\x20\x20remote fingerprint    只印這台的指紋（唯讀）\n\
   selfcheck      檢查這個執行檔在這台讀得到節點設定（更新換檔前試跑用）\n\
   --version      顯示版本\n\
   --help         顯示這段說明";
@@ -210,7 +212,7 @@ fn prepare_work_dir(home: &crate::home::HomeInfo, node: &str, work_dir: &std::pa
 /// 判斷同樣排除 login 自己寫的檔，認得出「接下來 run 會自動開」就老實說，免得叫人多此一舉
 fn login_hint(dir: &std::path::Path, id: &str) -> String {
     let work_dir = crate::identity::work_dir(dir, id);
-    if crate::bridge::read_settings(&work_dir).allow_remote_launch {
+    if crate::bridge::remote_management_on(&work_dir) {
         return "遠端管理已開啟，要關閉請執行 asn-bridge remote off".into();
     }
     if crate::first_run::decide_ignoring(&work_dir, &[dir], &login_written(id)) == crate::first_run::Decision::Fresh {
@@ -310,7 +312,7 @@ fn run(o: RunOpts) -> i32 {
         // 在線與版本回報（#2865）：與電腦版同一個迴圈；更新請求自己更新（#2863），安裝請求回報「不能」
         let agent = crate::self_update::Agent::new(relay.clone(), install, work_dir.clone(), running.window_busy.clone());
         let restart = agent.restart.clone();
-        let presence = crate::relay::spawn_headless(relay.clone(), move || agent.clone().on_report());
+        let presence = spawn_presence(&relay, agent, &work_dir);
         let view = view_wake.and_then(|wake| start_view(&relay, view_dir, view_node, view_url, wake));
         let code = wait_for_stop_or_update(&restart).await;
         acct.abort();
@@ -330,6 +332,18 @@ fn run(o: RunOpts) -> i32 {
             say("asn-bridge：有子程序在時限內沒有收完");
         }
         code
+    })
+}
+
+fn spawn_presence(relay: &Arc<crate::relay::Relay>, agent: Arc<crate::self_update::Agent>, work_dir: &std::path::Path) -> crate::rt::JoinHandle<()> {
+    let login = crate::login_phone::Agent::new(relay.clone(), work_dir.to_path_buf());
+    login.reap_stale();
+    crate::relay::spawn_headless(relay.clone(), move || {
+        let (update, authorize) = (agent.clone(), login.clone());
+        async move {
+            update.on_report().await;
+            authorize.on_report().await;
+        }
     })
 }
 
@@ -440,7 +454,7 @@ fn run_inbox(node: &str, relay_home: &std::path::Path, work_dir: std::path::Path
         // 在線與版本回報（#2865）：與電腦版同一個迴圈；更新請求自己更新（#2863），安裝請求回報「不能」
         let agent = crate::self_update::Agent::new(relay.clone(), install, work_dir.clone(), Arc::new(|| false));
         let restart = agent.restart.clone();
-        let presence = crate::relay::spawn_headless(relay.clone(), move || agent.clone().on_report());
+        let presence = spawn_presence(&relay, agent, &work_dir);
         let main = crate::rt::spawn(crate::inbox_mode::run_loop(relay.clone(), store, cfg, log.clone(), wake, shutdown.clone()));
         // 回報這台使用中的 Claude 帳號（#2856）：桌面版額度列的帳號信箱靠它
         let acct = crate::rt::spawn(crate::headless_acct::run(relay.clone(), log.clone(), work_dir.clone()));
@@ -659,7 +673,7 @@ mod tests {
         // 視窗版專屬（lib.rs 用 cfg(feature = "gui") 掛上的模組與檔案）與兩個本來就要提到 tauri 的檔案
         const GUI_ONLY: &[&str] = &[
             "presence.rs", "input_consent.rs", "lib.rs", "main.rs", "rt.rs", "headless.rs", "account.rs", "ads.rs", "tray.rs", "updater.rs", "wins.rs", "shot.rs", "tts.rs", "stt.rs", "usage.rs", "cloud_invite.rs", "android.rs",
-            "claude_mod.rs", "claude_accounts.rs", "codex_accounts.rs", "dialog.rs", "desktop.rs", "tests.rs",
+            "claude_mod.rs", "claude_accounts.rs", "codex_accounts.rs", "dialog.rs", "desktop.rs", "tests.rs", "claude_auth.rs",
             "relaunch.rs",   // 重新啟動 ASN 的共用流程（#2204）：lib.rs 用 cfg(feature = "gui")、cfg(desktop) 掛上，要 AppHandle 收尾與結束
             "fp_show.rs",   // 手機核對指紋時跳出 QR Code 視窗（#1863）：lib.rs 用 cfg(all(desktop, feature = "gui")) 掛上
             "guard.rs",   // 意外關閉自動重開（lib.rs 用 cfg(feature = "gui")、cfg(desktop) 掛上；設定頁的三支指令用 tauri::command）
