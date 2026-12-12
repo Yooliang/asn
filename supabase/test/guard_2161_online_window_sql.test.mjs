@@ -248,7 +248,7 @@ test('#2161 前提：前端掃得到檔案、freshness.mjs 與四個引用端都
   for (const a of ALLOW_FRONT) assert.ok(hits.has(a), `ALLOW_FRONT 裡的 ${a} 已不存在（清單過期，請移除）`)
 })
 
-test('#2161 前端只有 lib/freshness.mjs 可以定義 *_STALE_MS／*_FRESH_MS（其他檔一律不行）', () => {
+test('#2161 前端只有 lib/core/freshness.mjs 可以定義 *_STALE_MS／*_FRESH_MS（其他檔一律不行）', () => {
   const extra = []
   for (const u of uiFiles) {
     if (relUi(u) === FRESHNESS_FILE) continue
