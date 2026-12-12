@@ -26,8 +26,12 @@ pub(super) fn set_presence(app: State<'_, App>, status: String, psm: String) -> 
 /// 手機版：App 進前景／進背景（外殼與網頁告知）。狀態有變就立刻回報一次在線（#1281：推播只看前景）
 #[cfg(feature = "gui")]
 #[tauri::command]
-pub(super) fn set_foreground(app: State<'_, App>, foreground: bool) -> Result<(), String> {
-    relay_of(&app)?.set_foreground(foreground);
+pub(super) async fn set_foreground(app: State<'_, App>, foreground: bool) -> Result<(), String> {
+    let relay = relay_of(&app)?;
+    relay.set_foreground(foreground);
+    let dir = app.work_dir.clone();
+    let reports = relay.reports_foreground();
+    report::follow_foreground(&report::global(relay, Arc::new(move |line| ui_log::log_info(&dir, line))), reports, foreground).await;
     Ok(())
 }
 

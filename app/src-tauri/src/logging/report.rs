@@ -11,9 +11,8 @@
 //!
 //! 保活：要靠呼叫端每 60 秒（或各 kind 的 keepalive_ms）呼叫一次 `report()`；`tick` 只送待送值、不會自己補送沒變的值。
 //!
-//! TODO(#2161 2d 前必接)：`Reporter::set_active` 目前沒有接到任何來源（預設 true）。第一個真正的 kind 接上之前，一定要接到
-//! 既有的前景／在線狀態：桌面看視窗可見且未最小化（lib.rs 的 `visible()`、`any_visible`）、手機看 `Relay::set_foreground`
-//! （relay.rs 的 foreground_at）、離線看連線狀態；否則背景與離線時仍會一直送。
+//! 前景／背景的來源只有手機：`set_foreground` 指令告知時走 [`follow_foreground`] 接到 `Reporter::set_active`。
+//! 電腦版不接，縮到系統匣照樣送、永遠是活躍；離線不加旗標（請求本來就到不了後台，下一輪固定送出就補上）。
 //!
 //! 單一寫入者：同一行程內，同一個 kind 同時只有一個在途請求、一份待送值（`Mutex` 內的 per-kind 狀態）。
 //! 跨行程（同一台多開）不做檔案鎖，只靠後台伺服器端的最小間隔與 `rate`／`rate_node` 限流擋住（被擋就依 retry_after 退避）。
@@ -483,6 +482,16 @@ pub fn global(relay: Arc<Relay>, log: Arc<dyn Fn(&str) + Send + Sync>) -> Arc<Re
         })
         .clone()
 }
+
+pub async fn follow_foreground(reporter: &Reporter, reports_foreground: bool, foreground: bool) {
+    if reports_foreground {
+        reporter.set_active(foreground).await;
+    }
+}
+
+#[path = "report/tests_foreground.rs"]
+#[cfg(test)]
+mod tests_foreground;
 
 #[path = "report/tests.rs"]
 #[cfg(test)]

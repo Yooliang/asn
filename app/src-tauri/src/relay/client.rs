@@ -76,6 +76,10 @@ impl Relay {
         t != 0 && now_ms.saturating_sub(t) <= FG_TTL_MS
     }
 
+    pub fn reports_foreground(&self) -> bool {
+        self.reports_foreground
+    }
+
     /// 這一次在線回報要帶的 foreground：手機版帶目前狀態，電腦版不帶
     pub(super) fn presence_foreground(&self) -> Option<bool> {
         self.presence_foreground_at(crate::heartbeat::now_ms())
