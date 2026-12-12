@@ -96,5 +96,5 @@ test('接線：三處選單都用 aria-disabled＋說明小字，不靠隱藏；
 test('樣式：反灰只淡化項目名稱，說明維持完整對比；手機說明可換行', () => {
   const css = styleCss(), m = read('ui/themes/base/mobile.css')
   assert.match(css, /\.av-menu button\.off \.mi-t,\.ab-menu button\.off \.mi-t\{opacity:\.\d+\}/)
-  assert.match(css, /\.menu-why\{[^}]*color:var\(--muted\)[^}]*white-space:normal/)
+  assert.match(read('ui/themes/base/kit.css'), /\.asn-why\{[^}]*color:var\(--muted\)[^}]*white-space:normal/)
 })

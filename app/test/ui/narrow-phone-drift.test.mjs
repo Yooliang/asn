@@ -61,7 +61,7 @@ const BOTH_SHEET = [
   ['共用說明', /<p class="m-ops-shared"[^>]*role="note">/],
   ['管理項目的變灰與說明', /class="m-ops-item" :class="\{ off: !i\.ok \}" :aria-disabled="i\.ok \? 'false' : 'true'" :aria-describedby="i\.ok \? null : 'ops-why-' \+ i\.key"/],
   ['項目圖示與危險色', /<line-icon class="mi-ic" :class="\{ danger: isDangerItem\(i\) \}" :name="itemIcon\(i\)">/],
-  ['項目文字與原因', /<span class="m-opt-t">[\s\S]*<small class="m-opt-why" :id="'ops-why-' \+ i\.key" v-if="!i\.ok && i\.why">/],
+  ['項目文字與原因', /<span class="m-opt-t">[\s\S]*<small class="asn-why" :id="'ops-why-' \+ i\.key" v-if="!i\.ok && i\.why">/],
   ['取消鈕', /<button type="button" class="m-btn m-ops-cancel"[^>]*>取消<\/button>/],
 ]
 

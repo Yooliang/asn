@@ -410,23 +410,23 @@ test('#2425 檔案層比對的純邏輯：擴散到新檔、已不用的檔各�
 const PAIRED_FILE = PAIRED_ALLOWED.file
 const PAIRED_KEYS = pairedAllowedKeys()
 const pairedEntry = { note: PAIRED_NOTE, with: PAIRED_ALLOWED.with }
-const pairedGolden = (paired = Object.fromEntries(PAIRED_KEYS.map(k => [k, pairedEntry]))) => ({ classes: { 'm-ops-shared': [PAIRED_ALLOWED.with], 'm-opt-why': [PAIRED_ALLOWED.with] }, paired })
-const pairedFound = (files = [PAIRED_ALLOWED.with, PAIRED_FILE]) => new Map([['m-ops-shared', files], ['m-opt-why', files]])
+const pairedGolden = (paired = Object.fromEntries(PAIRED_KEYS.map(k => [k, pairedEntry]))) => ({ classes: { 'm-ops-shared': [PAIRED_ALLOWED.with] }, paired })
+const pairedFound = (files = [PAIRED_ALLOWED.with, PAIRED_FILE]) => new Map([['m-ops-shared', files]])
 const EMPTY_PAIRED = { notAllowed: [], badNote: [], unknownClass: [], notUsed: [], phoneGone: [] }
 
-test('#2425 配對：窄版 ⋯ 選單與手機同一個畫面，m-ops-shared、m-opt-why 只准 narrow-ops-sheet.mjs 這一個新檔用，基準裡的配對沒有別的', () => {
-  assert.deepEqual(PAIRED_KEYS, [`m-ops-shared（${PAIRED_FILE}）`, `m-opt-why（${PAIRED_FILE}）`])
+test('#2425 配對：窄版 ⋯ 選單與手機同一個畫面，m-ops-shared 只准 narrow-ops-sheet.mjs 這一個新檔用，基準裡的配對沒有別的', () => {
+  assert.deepEqual(PAIRED_KEYS, [`m-ops-shared（${PAIRED_FILE}）`])
   assert.deepEqual(Object.keys(golden.paired ?? {}).sort(), PAIRED_KEYS)
   assert.deepEqual(pairedProblems({ golden, foundClasses: scan.classes }), EMPTY_PAIRED)
-  assert.ok(scan.classes.get('m-ops-shared').includes(PAIRED_FILE) && scan.classes.get('m-opt-why').includes(PAIRED_FILE), '窄版選單真的用了這兩個 class，配對才有意義')
-  assert.ok(!golden.classes['m-ops-shared'].includes(PAIRED_FILE) && !golden.classes['m-opt-why'].includes(PAIRED_FILE), '配對不是把新檔記進一般的檔案清單')
+  assert.ok(scan.classes.get('m-ops-shared').includes(PAIRED_FILE), '窄版選單真的用了這個 class，配對才有意義')
+  assert.ok(!golden.classes['m-ops-shared'].includes(PAIRED_FILE), '配對不是把新檔記進一般的檔案清單')
 })
 
 test('#2425 配對（紅）：別的新檔用同一個 class 仍然紅，配對只放行 narrow-ops-sheet.mjs', () => {
   const g = pairedGolden()
-  const f = new Map([['m-ops-shared', [PAIRED_ALLOWED.with, PAIRED_FILE, 'ui/lib/roster/other.mjs']], ['m-opt-why', [PAIRED_ALLOWED.with, PAIRED_FILE]]])
+  const f = new Map([['m-ops-shared', [PAIRED_ALLOWED.with, PAIRED_FILE, 'ui/lib/roster/other.mjs']]])
   assert.deepEqual(compareHintFiles(g.classes, f, g.paired), { spread: ['m-ops-shared（ui/lib/roster/other.mjs）'], stale: [] })
-  assert.deepEqual(compareHintFiles(g.classes, pairedFound(), {}).spread, [`m-ops-shared（${PAIRED_FILE}）`, `m-opt-why（${PAIRED_FILE}）`].sort(), '沒有配對時窄版選單也是擴散')
+  assert.deepEqual(compareHintFiles(g.classes, pairedFound(), {}).spread, [`m-ops-shared（${PAIRED_FILE}）`], '沒有配對時窄版選單也是擴散')
   assert.deepEqual(compareHintFiles(g.classes, pairedFound(), g.paired), { spread: [], stale: [] })
 })
 

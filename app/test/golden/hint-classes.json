@@ -43,7 +43,6 @@
   "launch-install-note": ["ui/lib/settings/settings-panel.mjs","ui/parts/style-settings.css"],
   "launch-notice-body": ["ui/lib/chat/actionbar.mjs","ui/lib/partner/partner-ops-ui.mjs","ui/lib/settings/settings-panel.mjs","ui/pages/list/list.html","ui/parts/known-peers.mjs","ui/themes/base/style.css"],
   "launch-notice-log": ["ui/pages/list/list.html","ui/themes/base/style.css"],
-  "launch-why": ["ui/pages/list/list.html","ui/themes/base/style.css"],
   "login-err": ["ui/lib/launch/connect-tools.mjs","ui/lib/onboard/onboard-card.mjs","ui/pages/login/login.html","ui/pages/m/m.html","ui/themes/base/mobile.css","ui/pages/onboard/onboard.html","ui/parts/style-shell.css"],
   "login-note": ["ui/lib/onboard/onboard-card.mjs","ui/pages/login/login.html","ui/pages/m/m.html","ui/themes/base/mobile.css","ui/parts/style-chat-media.css","ui/parts/style-shell.css"],
   "login-sub": ["ui/lib/onboard/onboard-card.mjs"],
@@ -68,7 +67,6 @@
   "m-notice-go-tx": ["ui/themes/base/mobile.css","ui/parts/notice-page.mjs"],
   "m-ops-lead": ["ui/pages/m/m.html"],
   "m-ops-shared": ["ui/pages/m/m.html"],
-  "m-opt-why": ["ui/pages/m/m.html","ui/themes/base/mobile.css"],
   "m-peer-body": ["ui/parts/known-peers.mjs"],
   "m-peer-strip": ["ui/pages/m/m.html"],
   "m-perm-warn": ["ui/parts/ask-box.css","ui/parts/ask-box.mjs"],
@@ -83,7 +81,6 @@
   "menu-note": ["ui/lib/chat/actionbar.mjs","ui/pages/list/list.html","ui/themes/shared/skin-common.css","ui/themes/base/style.css"],
   "menu-shared": ["ui/lib/chat/actionbar.mjs","ui/pages/list/list.html"],
   "menu-warn": ["ui/pages/list/list.html","ui/themes/base/style.css"],
-  "menu-why": ["ui/lib/chat/actionbar.mjs","ui/pages/list/list.html","ui/parts/style-shell.css"],
   "model-err": ["ui/lib/chat/actionbar.mjs","ui/lib/partner/partner-ops-ui.mjs","ui/pages/list/list.html","ui/themes/base/style.css"],
   "ng-checking": ["ui/lib/device/new-computer-guide-view.mjs"],
   "ng-hint": ["ui/lib/device/new-computer-guide-view.mjs","ui/parts/style-settings.css"],
@@ -198,7 +195,6 @@
   "m-perm-warn-h（ui/parts/ask-box.mjs）": {"note":"搬家帶進共用元件、待換","from":"ui/pages/m/m.html"},
   "m-perm-warn（ui/parts/ask-box.css）": {"note":"搬家帶進共用元件、待換","from":"ui/themes/base/mobile.css"},
   "m-perm-warn（ui/parts/ask-box.mjs）": {"note":"搬家帶進共用元件、待換","from":"ui/pages/m/m.html"},
-  "menu-why（ui/parts/style-shell.css）": {"note":"搬家帶進共用元件、待換","from":"ui/themes/base/style.css"},
   "ng-hint（ui/parts/style-settings.css）": {"note":"搬家帶進共用元件、待換","from":"ui/themes/base/style.css"},
   "ng-note（ui/parts/style-settings.css）": {"note":"搬家帶進共用元件、待換","from":"ui/themes/base/style.css"},
   "note（ui/parts/account-action.mjs）": {"note":"搬家帶進共用元件、待換","from":"ui/lib/settings/settings-panel.mjs"},
@@ -229,7 +225,6 @@
   "warn（ui/parts/style-settings.css）": {"note":"搬家帶進共用元件、待換","from":"ui/themes/base/style.css"}
  },
  "paired": {
-  "m-ops-shared（ui/lib/roster/narrow-ops-sheet.mjs）": {"note":"窄版配對手機的同一個畫面，階段 5 手機退場時一對一搬家","with":"ui/pages/m/m.html"},
-  "m-opt-why（ui/lib/roster/narrow-ops-sheet.mjs）": {"note":"窄版配對手機的同一個畫面，階段 5 手機退場時一對一搬家","with":"ui/pages/m/m.html"}
+  "m-ops-shared（ui/lib/roster/narrow-ops-sheet.mjs）": {"note":"窄版配對手機的同一個畫面，階段 5 手機退場時一對一搬家","with":"ui/pages/m/m.html"}
  }
 }
