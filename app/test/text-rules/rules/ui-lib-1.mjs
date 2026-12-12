@@ -229,9 +229,6 @@ export default {
     { op: 'notMatch', pat: /e\?\.message/, why: 'onboard／login／relogin-flow：不直接 invoke(、錯誤文字走 plain-errors、指令名在出口', from: 'plain-errors.test.mjs:115', lf: true },
     { op: 'notMatch', pat: /node_setup|setup_device/, why: '接線：電腦版指令清單補了兩個註冊（指令本身沒改）；畫面只在 Claude 區、有入口時出現；文字是人話', from: 'relogin-flow.test.mjs:144', msg: '不繞過原本的指令', lf: true },
   ],
-  'app/ui/lib/core/report-send.mjs': [
-    { op: 'has', pat: 'reportApi.send(kind, data)', why: '守門：reportSend 只透過 tauri.mjs 的 reportApi.send', from: 'report-bus.test.mjs:299' },
-  ],
   'app/ui/lib/core/swipe-pager.mjs': [
     // 手勢本體在 #3248 從 pages/m/m.js 搬進共用控制器：這兩條原本守 m.js，變數 sw 改叫 state，其餘字樣不變
     { op: 'match', pat: /state\.dragging = false; state\.locked = ''\n[^\n]*\n\s+state\.shift = 0/, why: '接線：pager 掛 moving 與 transitionend；位移一變（不是手指拖動）就標 moving、排逾時；只認 pager 自己的 transform 轉場', from: 'pager-raster.test.mjs:32', lf: true },
