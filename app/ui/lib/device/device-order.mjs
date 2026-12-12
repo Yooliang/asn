@@ -3,6 +3,7 @@
 // 舊存檔沒有這兩個欄位＝空陣列＝維持自動規則（本機第一、有人在線在前）。
 import { isAsnWindow, isDeviceLiveStatus } from '../roster/roster.mjs'
 import { isMergedAway, isNoticeFriend } from '../notice/notice.mjs'
+import { deviceNameOf } from './device-known.mjs'
 
 const MAX_KEYS = 200
 // 不是設備的鍵（#1830）：「通知」對話的節點。舊存檔／後台的順序裡若有，讀與存都忽略
@@ -87,6 +88,16 @@ export const removeDevice = (removed, key, { selfNode } = {}) => {
 }
 export const restoreDevice = (removed, key) => normalizeKeys(removed).filter(k => k !== key)
 export const isDeviceRemoved = (key, removed, { selfNode } = {}) => Boolean(key) && key !== selfNode && normalizeKeys(removed).includes(key)
+
+export function launchDeviceEntries(allFriends, { selfNode, nodeNames = null, removed = [], skip = () => false, emptyLabel }) {
+  const friends = deviceFriends(allFriends)
+  const labels = new Map()
+  for (const f of friends) {
+    if (skip(f) || isDeviceRemoved(f.node, removed, { selfNode }) || labels.has(f.node)) continue
+    labels.set(f.node, deviceNameOf(f.node, { nodeNames, fallback: f.device }) || emptyLabel(f, friends))
+  }
+  return { friends, labels }
+}
 // 自動解除：被移除的設備之後又有在線的視窗（ASN 視窗也算）＝它活過來了，從名單拿掉。
 // 移除時它一定是離線；有未讀不算活過來（使用者明確移除了它，舊的未讀不能讓它又冒出來）。
 export function pruneRemoved(removed, friends, { selfNode, cloudOnline = [] } = {}) {

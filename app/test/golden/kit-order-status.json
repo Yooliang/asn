@@ -7,7 +7,6 @@
   "class:m-dv-confirm（ui/parts/known-peers.mjs）": 1,
   "class:term-confirm-note（ui/lib/chat/chatpane/template.mjs）": 1,
   "class:tm-confirm（ui/lib/settings/settings-panel.mjs）": 1,
-  "class:tp-confirm-text（ui/pages/list/list.html）": 1,
   "class:tp-confirm（ui/pages/list/list.html）": 1,
   "text:確定要…嗎（ui/lib/rooms/group-sheet.mjs）": 1
  },
