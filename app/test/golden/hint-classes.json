@@ -55,7 +55,6 @@
   "m-dv-prog": ["ui/parts/account-action.mjs"],
   "m-dv-replace-err": ["ui/themes/base/mobile.css","ui/parts/device-detail.mjs"],
   "m-dv-replace-note": ["ui/themes/base/mobile.css","ui/parts/device-detail.mjs"],
-  "m-dv-why": ["ui/themes/base/mobile.css"],
   "m-err": ["ui/pages/m/m.html","ui/themes/base/mobile.css","ui/parts/account-action.mjs","ui/parts/cloud-panel.mjs","ui/parts/device-detail.mjs","ui/parts/known-peers.mjs","ui/parts/notify-panel.mjs","ui/parts/profile-panel.mjs"],
   "m-fine": ["ui/parts/cloud-panel.mjs","ui/parts/device-detail.mjs"],
   "m-fps-msg": ["ui/parts/known-peers.mjs"],

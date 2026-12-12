@@ -92,7 +92,6 @@
 .m-dv-dot{flex:none;width:9px;height:9px;border-radius:50%;background:var(--offline)}
 .m-dv-dot.on{background:var(--online);box-shadow:0 0 4px var(--online)}
 .m-dv-my{display:flex;flex-direction:column;gap:8px;margin:0 0 14px}
-.m-dv-my-h{margin:0;font-size:var(--fs-3);color:var(--title-fg)}
 .m-dv-my-v{border:1px solid var(--line);border-radius:8px;overflow:hidden}
 .m-dv-my-v .m-dv-accts{padding:8px 10px}
 .m-dv-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
@@ -148,8 +147,6 @@
 .m-dv-fprow{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0;padding:0 14px}
 .m-dv-fp{font-family:ui-monospace,monospace;font-size:var(--fs-2);white-space:nowrap}
 .m-dv-tag.hid{border:1px solid var(--line);background:none;color:var(--muted)}
-.m-dv-back{align-self:flex-start;min-height:44px;padding:0 12px;border:0;background:none;color:var(--link);font:inherit;font-size:var(--fs-3);cursor:pointer}
-.m-dv-hid-act{display:flex;gap:8px;flex-wrap:wrap}
 .m-dv-danger{color:#b3261e;border-color:#b3261e}
 .m-btn.m-dv-danger{background:#b3261e;color:#fff}
 .m-dv-node{display:flex;flex-direction:column;gap:18px;min-width:0}
@@ -188,15 +185,7 @@
 .m-dv-curlost{margin:10px 0}
 /* 登入失效（#1960）：名單上方的提示、設備列下方展開的確認與進度（和電腦版同一份文字；卡片頂端的標籤在 parts/account-card.css） */
 .m-dv-lostnotes{list-style:none;margin:0 0 var(--sp-2);padding:var(--sp-2) var(--sp-3);display:flex;flex-direction:column;gap:var(--sp-1);border:1px solid var(--kit-warn-line);border-radius:8px;background:var(--panel-soft);color:var(--kit-warn);font-size:var(--fs-2)}
-.m-dv-devconfirm{margin:0 0 var(--sp-2)}
 .m-dv-dev.blocked,.m-dv-dev.blocked:disabled{background:transparent;border:1px dashed var(--muted);color:var(--muted);opacity:.8}
-.m-dv-incomplete{padding:2px 9px;border:1px solid #a86f00;border-radius:4px;font-size:var(--fs-1);color:#a86f00}
-.m-dv-failed{padding:2px 9px;border:1px solid #b3261e;border-radius:4px;font-size:var(--fs-1);font-weight:600;background:#b3261e;color:#fff}
-.m-dv-why{display:block;font-size:var(--fs-1);color:#a86f00}
-/* 上次確認可用（#1512 C2）：一般說明，不是警告 */
-.m-dv-usable{display:block;font-size:var(--fs-1);color:#6b7480}
-.m-dv-sw{min-height:40px;min-width:60px;padding:0 14px;border:1px solid #7a9ec4;border-radius:8px;background:linear-gradient(#fdfeff 0 45%,#dfeaf6 50%,#eaf2fb);color:var(--title-fg);font:inherit;font-size:var(--fs-2);cursor:pointer}
-.m-dv-sw:disabled{opacity:.5}
 .m-ghead-act{flex:none;min-height:36px;min-width:44px;padding:0 10px;border:0;background:none;color:var(--muted);font:inherit;font-size:12px;opacity:.8;cursor:pointer}
 .m-ghead-act:active{opacity:1;background:rgba(0,0,0,.06);border-radius:8px}
 .m-ops-item.picked{border-color:var(--accent);background:#e6f1fc}
@@ -261,7 +250,6 @@
 /* 一句話的提示：底部置中、讓出手勢列，深底白字；點一下就關 */
 
 /* 開新夥伴：蓋滿整個畫面的表單 */
-.m-sheet{position:fixed;z-index:70;inset:0;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0px);background:linear-gradient(180deg,var(--glass-top),var(--glass-bottom) 55%,#a9cdee)}
 .m-sheet-body{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:14px;padding:14px 16px 24px;background:var(--panel);border-top:1px solid var(--line)}
 .m-fs{display:flex;flex-direction:column;gap:8px;margin:0;padding:0;border:0;min-width:0}
 .m-fs legend{padding:0;margin-bottom:6px;font-weight:700;color:var(--title-fg)}
@@ -375,9 +363,6 @@ body > .callview.mobile{position:fixed;inset:0;z-index:90;padding:calc(env(safe-
 /* 群組對話：名單裡的群組列、對話頁（沿用對話版面，群組沒有震動、語音輸入；傳照片、傳檔案照常，有外部成員的群組也一樣） */
 .m-room-ic{display:flex;align-items:center;justify-content:center;width:38px;height:38px;border-radius:12px;color:#fff;background:linear-gradient(160deg,#6fb6f0,#2f6fb8);box-shadow:0 0 0 2px #cfe3f7}
 .m-chat.is-room .toolbar>.tool.dict,.m-chat.is-room .toolbar>.tool.mic{display:none}
-.m-rooms-actions{display:flex;gap:8px;padding:6px 14px 8px}
-.m-rooms-actions .m-btn{flex:1}
-.m-rooms-empty{padding:2px 14px 8px;margin:0}
 .m-chat .gc-list{max-height:46%}
 .m-room-note{padding:6px 14px;background:var(--warn-bg);border-bottom:1px solid var(--warn-line)}
 
@@ -470,11 +455,8 @@ body > .callview.mobile{position:fixed;inset:0;z-index:90;padding:calc(env(safe-
 .m-peer-strip{flex:none;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 14px;background:var(--warn-bg);border-bottom:1px solid var(--warn-line)}
 .m-peer-strip-tx{font-size:14px;overflow-wrap:anywhere}
 .m-peer-strip-btn{flex:none}
-.m-known-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
-.m-known-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
 .m-known-edit{flex-basis:100%;display:flex;flex-direction:column;gap:6px}
 .m-known-edit .m-input{font:inherit;padding:8px 10px;border:1px solid var(--line,#ccc);border-radius:8px;background:var(--bg,#fff);color:inherit}
-.m-known-row .m-row-tx{display:flex;flex-direction:column;min-width:0;overflow-wrap:anywhere}
 .m-peer-body{font-size:15px;line-height:1.5;text-align:left;color:inherit}
 /* 內頁（0.2.18）：蓋在進來的那個分頁上，跟著那一格一起滑 */
 .m-pager{position:relative}
