@@ -40,5 +40,5 @@ test('自動發佈：子程序失敗並印出這句話，失敗紀錄帶人工�
   assert.ok(e.calls.spawn.length > 0)
   assert.ok(e.calls.spawn.every(([, a]) => !a.includes('--same-version')))
   const fsMap = e.fsMap
-  assert.match(fsMap.get(STATE) + e.calls.posts.join('\n') + e.calls.logs.join('\n'), /git checkout --detach v0\.2\.45.*--room rel-room/)
+  assert.match(fsMap.get(STATE) + e.calls.posts.join('\n') + e.calls.logs.join('\n'), /--same-version --with-play no --room rel-room/)
 })
