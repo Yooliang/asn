@@ -58,6 +58,7 @@ struct Row {
     /// 最後一個合規（ASN 命名規則）的顯示名：改成不合規則的名字也留著上一個
     good: Option<String>,
     engine: String,
+    alias: Option<String>,
     /// 最後看到的時間
     seen: u64,
 }
@@ -118,7 +119,8 @@ impl Known {
                 continue;
             }
             let good = Some(text("good")).filter(|g| is_compliant(g));
-            k.rows.insert(id.clone(), Row { shown, good, engine: text("engine"), seen });
+            let alias = Some(text("alias")).filter(|a| is_compliant(a) && !is_compliant(&shown));
+            k.rows.insert(id.clone(), Row { shown, good, engine: text("engine"), alias, seen });
             let perm: Vec<String> = e.get("perm").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(String::from).collect();
             let facts = WindowFacts { session: text("session"), cwd: text("cwd"), asn_opened: e.get("asn_opened").and_then(Value::as_bool).unwrap_or(false), perm, hidden: e.get("hidden").and_then(Value::as_bool).unwrap_or(false) };
             if facts != WindowFacts::default() {
@@ -178,7 +180,8 @@ impl Known {
         let prior = self.rows.get(id);
         let unchanged = prior.is_some_and(|r| r.shown.as_str() == shown && r.engine == engine);
         let good = Some(shown).filter(|s| is_compliant(s)).map(String::from).or_else(|| prior.and_then(|r| r.good.clone()));
-        let next = Row { shown: shown.to_string(), good, engine: engine.to_string(), seen: now };
+        let alias = prior.filter(|r| r.shown == shown).and_then(|r| r.alias.clone());
+        let next = Row { shown: shown.to_string(), good, engine: engine.to_string(), alias, seen: now };
         self.dirty |= !unchanged;
         self.rows.insert(id.clone(), next);
     }
@@ -313,6 +316,9 @@ impl Known {
                 if let Some(g) = &r.good {
                     e["good"] = json!(g);
                 }
+                if let Some(a) = &r.alias {
+                    e["alias"] = json!(a);
+                }
                 if let Some(f) = self.facts.get(id) {
                     e["session"] = json!(f.session);
                     e["cwd"] = json!(f.cwd);
@@ -405,6 +411,9 @@ pub(crate) fn test_id(tag: &str) -> PartnerId {
     format!("p_{hash:020x}").parse().expect("測試代號格式")
 }
 
+mod alias;
+#[cfg(test)]
+mod alias_tests;
 #[cfg(test)]
 mod archived_tests;
 
