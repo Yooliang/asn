@@ -220,7 +220,6 @@ test('#3521 帳號卡雲端欄沒配對時有「配對」，按了把這張卡�
 test('#3521 接線：配對只從帳號卡的雲端欄進來，設備清單不再有加入鈕；指令走登入憑證那一組並帶帳號', () => {
   const panel = read('../../ui/lib/settings/settings-panel.mjs')
   assert.match(panel, /<asn-account-card [^\n]*:pairable="Boolean\(cloudClaim\)"[^\n]*@pair="b => cloudClaim\.show\(b\)"/)
-  assert.match(panel, /<asn-cloud-claim v-if="cloudClaim" :flow="cloudClaim" :layout="accountLayout"><\/asn-cloud-claim>/)
   assert.match(panel, /cloudClaim: \{ type: Object, default: null \}/)
   assert.doesNotMatch(panel, /core\/tauri\.mjs/)
   assert.doesNotMatch(panel, /<asn-device-list [^>]*:claim=/)
@@ -231,8 +230,7 @@ test('#3521 接線：配對只從帳號卡的雲端欄進來，設備清單不�
   assert.match(read('../../ui/pages/panel/panel.html'), /<settings-panel [^>]*:cloud-claim="cloudClaim"/)
   assert.match(read('../../ui/pages/panel/panel.js'), /cloudClaim: createCloudClaim\(\{ api: cloudApi, reactive \}\)/)
   const mh = read('../../ui/pages/m/m.html')
-  assert.match(mh, /<asn-account-card [^\n]* pairable [^\n]*@pair="b => claimFlow\.show\(b\)"/)
-  assert.match(mh, /<asn-cloud-claim v-if="acctSw\.tab === 'accounts'" :flow="claimFlow" layout="stack"><\/asn-cloud-claim>/)
+  assert.match(mh, /<asn-account-card [^\n]* pairable [^\n]*@pair="openClaim"/)
   assert.doesNotMatch(mh, /<asn-device-list [^>]*:claim=/)
   assert.match(read('../../ui/pages/m/m.js'), /app\.component\('AsnCloudClaim', AsnCloudClaim\)/)
   assert.match(read('../../ui/pages/m/use-account-switch.mjs'), /createCloudClaim\(\{ api: cloudApi \}\)/)
@@ -370,7 +368,7 @@ test('#3521 審查：查不過後在第 8 格直接打新字，取到的是新�
   assert.equal(typedOf('5', '5'), '')
   assert.equal(typedOf('', 'abcd-2345'), 'abcd-2345')
   assert.equal(typedOf('5', '5ABCD-2345'), 'ABCD-2345')
-  const api = fakeApi({ peek: new Error('設備碼不對') })
+  const api = fakeApi({ peek: new Error('設備碼不對、已經用過，或已經過期（10 分鐘內有效）') })
   const f = createCloudClaim({ api })
   f.show(BIND)
   f.input(0, 'WXYZ2345')
@@ -383,7 +381,7 @@ test('#3521 審查：查不過後在第 8 格直接打新字，取到的是新�
   f.input(7, '5')
   await flush()
   assert.equal(api.calls.length, 2, '同一組查不過的設備碼不會自動再送')
-  assert.equal(f.state.msg, '設備碼不對', '再打回查不過的那組，直接說上次的原因')
+  assert.match(f.state.msg, /已經過期/, '再打回查不過的那組，直接說上次的原因')
 })
 
 test('#3521 審查：把代理整句話貼上，先找「四碼-四碼」，找不到才逐字取', () => {
@@ -400,4 +398,43 @@ test('#3521 審查：主機核准的欄位、按鈕與提示也叫「設備碼�
   assert.match(panel, /輸入設備碼核准主機/)
   for (const v of Object.values(CLOUD_TEXT)) if (typeof v === 'string') assert.doesNotMatch(v, /短碼/, v)
   assert.doesNotMatch(read('../../ui/lib/account/cloud-invite.mjs'), /msg\.value = '[^']*短碼/)
+})
+
+test('#3521 審查：連線失敗不算碼的錯，同一組碼再貼會重送；碼本身不行才不重送', async () => {
+  let n = 0
+  const api = { peek: async () => { n++; if (n === 1) throw new Error('連不上後台'); return { kind: 'cloud', name: '小真', age_s: 5 } }, claim: async () => ({ id: 'x' }) }
+  const f = createCloudClaim({ api })
+  f.show(BIND)
+  f.input(0, 'ABCD2345')
+  await flush()
+  assert.equal(f.state.msg, '連不上後台')
+  f.input(7, '5')
+  await flush()
+  assert.equal(n, 2, '同一組再貼會重送')
+  assert.equal(f.state.stage, 'confirm')
+})
+
+test('#3521 審查：手機配對抽屜掛在頁面最上層、不在會位移的分頁軌道裡，並接系統返回鍵', () => {
+  const html = read('../../ui/pages/m/m.html')
+  const at = html.indexOf('<asn-cloud-claim')
+  assert.ok(at > 0)
+  assert.equal((html.match(/<asn-cloud-claim/g) || []).length, 1)
+  assert.ok(at > html.indexOf('<asn-relogin-drawer'), '和其他抽屜並列在最上層')
+  assert.match(html, /<asn-relogin-drawer :flow="reloginDrawer"><\/asn-relogin-drawer>\s*<asn-cloud-claim :flow="claimFlow" layout="stack"><\/asn-cloud-claim>/, '緊接在重新登入抽屜後面')
+  const sw = read('../../ui/pages/m/use-account-switch.mjs')
+  assert.match(sw, /go\(\{ tab: nav\.tab, sheet: 'claim' \}\)/)
+  assert.match(sw, /s !== 'claim' && claimFlow\.state\.open\) claimFlow\.hide\(\)/)
+  assert.match(sw, /!on && nav\.sheet === 'claim'\) history\.back\(\)/)
+  assert.match(html, /@pair="openClaim"/)
+})
+
+test('#3521 審查：電腦與窄版的設定頁只在頁面層掛一份配對框，設定面板裡不再掛', () => {
+  assert.doesNotMatch(read('../../ui/lib/settings/settings-panel.mjs'), /asn-cloud-claim|AsnCloudClaim/)
+  const list = read('../../ui/pages/list/list.html')
+  assert.equal((list.match(/<asn-cloud-claim/g) || []).length, 1)
+  assert.match(list, /<asn-cloud-claim [^>]*:layout="narrow\.on \? 'stack' : 'split'"/)
+  assert.match(read('../../ui/pages/list/list.js'), /app\.component\('AsnCloudClaim', AsnCloudClaim\)/)
+  const panel = read('../../ui/pages/panel/panel.html')
+  assert.equal((panel.match(/<asn-cloud-claim/g) || []).length, 1)
+  assert.match(read('../../ui/pages/panel/panel.js'), /app\.component\('AsnCloudClaim', AsnCloudClaim\)/)
 })

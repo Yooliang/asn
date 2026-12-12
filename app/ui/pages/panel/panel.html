@@ -46,6 +46,7 @@
       <div class="fps-act"><asn-button class="fps-cancel" :disabled="fps.busy" @click="fpsCancel">{{ FPS.pcCancel }}</asn-button></div>
     </section>
   </div>
+  <asn-cloud-claim v-if="kind === 'setting' && cloudClaim" :flow="cloudClaim" layout="split"></asn-cloud-claim>
 </div>
 <script src="../../vendor/vue.global.prod.js"></script>
 <script type="module" src="panel.js"></script>

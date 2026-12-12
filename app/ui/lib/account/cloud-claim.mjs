@@ -116,7 +116,7 @@ export function createCloudClaim({ api, reactive = globalThis.Vue?.reactive ?? (
       s.stage = 'confirm'
     } catch (e) {
       if (mine !== ask) return
-      s.msg = cloudErrorText(e); failed.set(code, s.msg); s.stage = 'code'
+      s.msg = cloudErrorText(e); if (STALE_CODE.test(s.msg)) failed.set(code, s.msg); s.stage = 'code'
     }
   }
 
@@ -138,7 +138,7 @@ export function createCloudClaim({ api, reactive = globalThis.Vue?.reactive ?? (
       onDone(r)
     } catch (e) {
       if (mine !== ask) return
-      s.msg = cloudErrorText(e); failed.set(seen.code, s.msg); s.stage = 'code'; s.req = null
+      s.msg = cloudErrorText(e); s.stage = 'code'; s.req = null
     }
   }
 

@@ -148,7 +148,7 @@ const app = createApp({
       acctKeys, acctSw, acctMy, acctAllDevs, acctDevs, joined, removedBlock, acctRowLine, deviceListLayout,
       peerBlockedLayout, deviceDetailLayout, acctRowFp, acctRowBlocked, curKnown, acctTitle, acctHead,
       acctCur, acctCanRemove, acctCanShowBack, acctRep, openAcct,
-      openAcctInfo, setAcctTab, acctCanSwitchTo, acctDevRows, acctCloudSlot, claimFlow, acctLoginLostOf,
+      openAcctInfo, setAcctTab, acctCanSwitchTo, acctDevRows, acctCloudSlot, claimFlow, openClaim, acctLoginLostOf,
       acctLoginNotices, acctLoginTargets, acctLoginPress, acctReloginPress, acctCurLost, acctDevPress,
       acctRowResult, setupSt, setupAsk, reloginDrawer, acctAuth, setupNo, setupYes, setupClose, guideNode,
       guideRowList, guideOn, guideReshow, guideHintView, setGuideHidden, guideSite, guideAct, loginSt,

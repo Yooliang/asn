@@ -14,6 +14,7 @@ import { avatarFromFile } from '../../lib/avatar/avatar-canvas.mjs'
 import { RESIZE_DIRS, createWindowHub, ctl, emit, fpShowCancel, initFrame, knownDeviceApi, resizeFrom, siteApi, cloudApi } from '../../lib/core/tauri.mjs'
 import { createReleasesLoader } from '../../lib/update/releases.mjs'
 import { usePanelDevice } from './use-panel-device.mjs'
+import { AsnCloudClaim } from '../../parts/cloud-claim.mjs'
 import { createCloudClaim } from '../../lib/account/cloud-claim.mjs'
 import { installUiLog } from '../../lib/core/ui-log.mjs'
 import { winSize } from '../../lib/core/win-size.mjs'
@@ -107,6 +108,7 @@ const app = createApp({
 app.component('guide-doc', GuideDoc)
 app.component('line-icon', LineIcon)
 app.component('settings-panel', SettingsPanel)
+app.component('AsnCloudClaim', AsnCloudClaim)
 app.component('fp-qr-canvas', FpQrCanvas)
 app.component('asn-button', AsnButton)
 await loadAvatarStyle(currentAvatarStyle())
