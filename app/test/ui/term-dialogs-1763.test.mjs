@@ -414,3 +414,9 @@ test('#1763 R4b 清單上面疊著送字確認框按 Esc：只退回確認框，
     assert.deepEqual(got, ['退回確認'])
   } finally { m.unmount() }
 })
+
+test('#1763 R4d 矮視窗貼長文：輸入區可以縮也可以捲，確認列的預覽框跟著變矮', () => {
+  const css = fs.readFileSync(new URL('../../ui/parts/style-settings.css', import.meta.url), 'utf8')
+  assert.match(css, /\.tp-compose\{[^}]*min-height:0;overflow-y:auto[^}]*\}/)
+  assert.match(css, /\.tp-confirm \.term-prompt-text\{max-height:clamp\(48px,calc\(100vh - 460px\),140px\)\}/)
+})
