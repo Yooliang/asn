@@ -16,7 +16,7 @@ use sha2::{Digest, Sha256};
 use crate::private_fs::{write_private, write_private_new};
 use std::path::{Path, PathBuf};
 
-const KEY_FILE: &str = "device_key.bin";
+pub(crate) const KEY_FILE: &str = "device_key.bin";
 const KNOWN_FILE: &str = "device_known.json";
 pub const SCOPE_VIEW: &str = "view";
 /// 別台打字（0.2.10）：和看畫面分開簽、分開開
