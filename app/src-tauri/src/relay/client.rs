@@ -10,7 +10,7 @@ impl Relay {
     pub fn new(base: String, key: String, node: String, window: String) -> Relay {
         Relay {
             client: reqwest::Client::new(), base, key: std::sync::RwLock::new(key), node, window: Mutex::new(window), old: Mutex::new(vec![]), ack_agent: Mutex::new(HashMap::new()), unaddressed: Mutex::new(vec![]), unaddressed_acked: Mutex::new(vec![]), bridge_on: AtomicBool::new(false), connect_retry_ms: if cfg!(test) { &[][..] } else { &CONNECT_RETRY_MS[..] }, gateway_retry_ms: if cfg!(test) { &[][..] } else { &GATEWAY_RETRY_MS[..] }, log_sink: Mutex::new(None), owner_dir: Mutex::new(None),
-            presence: Mutex::new(("online".into(), String::new())), presence_slow: AtomicBool::new(false), presence_ok: AtomicBool::new(false), presence_closed: AtomicBool::new(false), update_requested: AtomicBool::new(false), setup_requested: Mutex::new(None),
+            presence: Mutex::new(("online".into(), String::new())), presence_slow: AtomicBool::new(false), presence_ok: AtomicBool::new(false), presence_closed: AtomicBool::new(false), update_requested: AtomicBool::new(false), setup_requested: Mutex::new(None), caps_source: Mutex::new(None),
             presence_wake: tokio::sync::Notify::new(), foreground_ms: AtomicU64::new(0), reports_foreground: cfg!(target_os = "android"), now_playing: Default::default(),
             ui_inbox_ms: AtomicU64::new(0), started_ms: crate::heartbeat::now_ms(), spool: Mutex::new(vec![]),
         }
@@ -100,7 +100,10 @@ impl Relay {
         }
         let (status, psm) = self.presence.lock().unwrap().clone();
         let psm = crate::nowplaying::compose_psm(&psm, &self.now_playing.current());
-        let body = build_presence_body_fg(&self.window_name(), version, &status, &psm, self.presence_foreground());
+        let mut body = build_presence_body_fg(&self.window_name(), version, &status, &psm, self.presence_foreground());
+        if let Some(caps) = self.caps() {
+            body["caps"] = caps;
+        }
         match self.api_with("asn_presence", Some(body), timeout).await {
             Ok(v) => {
                 self.presence_ok.store(true, Ordering::Relaxed);
@@ -159,6 +162,24 @@ impl Relay {
     /// 取走「要求更新」的旗標（有就回 true，並清掉，不會重複觸發）
     pub fn take_update_request(&self) -> bool {
         self.update_requested.swap(false, Ordering::SeqCst)
+    }
+
+    pub fn set_caps_source(&self, source: std::sync::Arc<dyn Fn() -> Option<Value> + Send + Sync>) {
+        *self.caps_source.lock().unwrap() = Some(source);
+    }
+
+    fn caps(&self) -> Option<Value> {
+        let source = self.caps_source.lock().unwrap().clone()?;
+        source()
+    }
+
+    pub fn take_setup_request_for_mode(&self, mode: &str) -> Option<SetupAsk> {
+        let mut slot = self.setup_requested.lock().unwrap();
+        if slot.as_ref().is_some_and(|a| a.mode == mode) {
+            slot.take()
+        } else {
+            None
+        }
     }
 
     /// 取走「手機要這台安裝並登入」的請求（有就回請求內容，並清掉，不會重複觸發）

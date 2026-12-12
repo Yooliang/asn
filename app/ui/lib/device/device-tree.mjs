@@ -12,10 +12,10 @@ import { agoText } from '../account/cloud-invite.mjs'
 import { accountLine, loginIncomplete, loginFailed, usableAtText } from '../account/claude-accounts.mjs'
 import { deviceIdentity } from './device-identity.mjs'
 import { isPhoneNode } from './node-platform.mjs'
-import { isCloudAgentDevice } from './presence.mjs'
+import { deviceAsn, isCloudAgentDevice } from './presence.mjs'
 import { ROSTER_TEXT, nodeLabelOf, rosterAccountsOn, rosterLookup, rosterQuota, selfClaudeQuota } from '../account/account-roster.mjs'
 import { modelVendorKey } from '../roster/vendor-icons.mjs'
-import { CORE_VENDORS, STATE, STATE_TEXT, deviceKindLabel, REPORT_TEXT, deviceReportStatus, deviceStateLine, engineEvidence, installAction, isCloudNode, loginAction, localReloginAction, reloginAction, rememberCloud, reportFreshness, reportNote, vendorState } from './device-state.mjs'
+import { CORE_VENDORS, STATE, STATE_TEXT, deviceKindLabel, REPORT_TEXT, deviceReportStatus, deviceStateLine, engineEvidence, installAction, isCloudNode, loginAction, localReloginAction, authorizeAction, rememberCloud, reportFreshness, reportNote, vendorState } from './device-state.mjs'
 
 export const NOT_REPORTED = '未回報'
 // 引擎名稱 → 廠商鍵（gpt 與 codex 是同一家）；asn 視窗與其他不算廠商
@@ -87,7 +87,7 @@ export function buildDeviceTree({ friends: allFriends = [], nodeOrder = [], devi
     const rep = reports[node] ?? null
     const asnOnline = Array.isArray(asn[node]) && asn[node].length > 0
     // 雲端夥伴（#930、#2867）：只標「大廠自己的雲端代理」，自己的機器（含無視窗的主機、虛擬機、Aegis）一律是電腦；只標記，不改這裡的分組與顯示
-    // 是不是雲端代理：節點是邀請建的雲端代理（名單成員的 machine＝「雲端代理」，roster.mjs 轉成夥伴的 cloudNode）最準，這是節點的事實：
+    // 是不是雲端代理：節點是邀請建的雲端代理（名單成員的種類＝cloud（machine＝「雲端代理」備援），roster.mjs 轉成夥伴的 cloudNode）最準，這是節點的事實：
     // 只要這台有一位夥伴帶 cloudNode，整台都當雲端代理（存檔還原的離線列沒有這個鍵，不能讓它把這台拉成「混著別的引擎」）。
     // 沒帶 machine 的舊資料退回夥伴選單的判斷（partnerEngine：引擎 cloud／cloud-agent，或節點種類 grok 的名單列，文件範例的寫法）。其餘照 engineKey
     // 在線的雲端代理（cloudOnline，#3147）同樣是這個事實：沒有夥伴列也要認得出來，否則「在線」會讓它寫著「電腦」並一直等帳號回報
@@ -152,7 +152,7 @@ export function buildDeviceTree({ friends: allFriends = [], nodeOrder = [], devi
       // 從手機替這台登入（只登入、不安裝）：別台電腦上已裝未登入的 Codex
       const login = loginAction({ vendor: k, isSelf, phone, online: isOn, asnOnline: rep?.asnOnline, state: st.state })
       // 從手機要別台重新登入 Claude（#1512 C）：那台回報登入失效時才有入口
-      const relogin = reloginAction({ vendor: k, isSelf, phone, online: isOn, asnOnline: rep?.asnOnline, state: st.state }) ?? localReloginAction({ vendor: k, isSelf, phone, state: st.state })
+      const relogin = authorizeAction({ vendor: k, isSelf, phone, online: isOn, asnOnline: rep?.asnOnline, state: st.state, caps: machines[node]?.caps ?? null }) ?? localReloginAction({ vendor: k, isSelf, phone, state: st.state })
       return { key: k, label: vendorLabel(k), state: st.state, stateText: st.text, ...(st.reason ? { stateReason: st.reason } : {}), ...(action ? { action } : {}), ...(login ? { login } : {}), ...(relogin ? { relogin } : {}), ...note, ...(via.length ? { via: via.map(x => PI_VIA_LABEL[x]).join('、'), iconKey: via.length === 1 ? via[0] : 'pi' } : {}), account: v.text, reported: v.reported, extra: v.extra, accounts: list, switchable, switchHint: canPick && !switchable ? '對方電腦的 ASN 沒有在線，無法切換' : '' }
     })
     // 主要幾家 AI 這台沒用到的：本機偵測得到就說未安裝；別台看啟動器有沒有回報，沒回報就老實說不確定
@@ -168,7 +168,7 @@ export function buildDeviceTree({ friends: allFriends = [], nodeOrder = [], devi
     return {
       key: node, label, named: Boolean(named), identity: deviceIdentity({ node, label, named: Boolean(named), platform, phone, online: isOn, createdMs: nodeFacts?.[node]?.createdMs ?? 0, seenMs: nodeFacts?.[node]?.seenMs ?? 0, version: isSelf ? version : '', now }), self: isSelf, platform, phone, cloud, missing, cloudStore, stateLine: deviceStateLine({ vendors, missing, phone, online: isOn, self: isSelf, cloud }), reportStatus, reportTag: reportStatus === 'failed' ? REPORT_TEXT.failedTag : '', reportNote: reportNote(reportStatus), hidden: mine.length > 0 && isDeviceHidden(node, friends, { selfNode, shown, cloudOnline }), removed: isDeviceRemoved(node, removed, { selfNode }), kind: phone ? '手機' : '電腦', kindLabel: deviceKindLabel({ kind: phone ? '手機' : '電腦', cloud }), online: isOn, onlineText: isOn ? '在線' : '離線中',
       reportedText: ago ? `帳號最後回報：${ago}` : (!isSelf && rep?.error ? '帳號回報讀取失敗' : ''),
-      vendors, empty: vendors.length ? '' : '這台設備還沒有回報任何廠商',
+      asnOnline: isSelf || rep?.asnOnline === true, asnVersion: deviceAsn(asn[node])?.version || (isSelf ? version : ''), caps: machines[node]?.caps ?? null, vendors, empty: vendors.length ? '' : '這台設備還沒有回報任何廠商',
     }
   })
 }

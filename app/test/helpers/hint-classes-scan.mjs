@@ -2,6 +2,7 @@
 // 找出「名稱像提示」或「掛在 role=status／alert／note 元素上」的 class。規範見 docs/畫面規範.md〈四之一、訊息與提示的位置〉。
 import fs from 'node:fs'
 import path from 'node:path'
+import { stripHtmlComments, stripSlashComments } from './name-key-strip.mjs'
 
 // 名稱以 - 分隔的片段裡有這幾個字，就算提示類
 export const HINT_RE = /(?:^|-)(note|hint|err|error|warn|warning|why|tip|notice|banner|toast)s?(?:$|-)/
@@ -22,6 +23,7 @@ const HINT_ROLE = /\brole\s*=\s*["'](?:status|alert|note)["']|:role\s*=\s*(?:"[^
 // 下面每個函式回傳 [{ n: class 名稱, pos: 在原文裡的位置 }]。位置用來去重：同一處被好幾關抓到只算一次，
 // 所以「用處數」＝class 真的出現在 class 位置的次數（註解、一般字串、一般字眼都不算）
 const blank = s => ' '.repeat(s.length)   // 同長度換成空白，位置不位移
+const blankComments = (text, ext) => (ext === '.js' || ext === '.mjs' ? stripSlashComments(text, { htmlInStrings: true }) : stripHtmlComments(text))
 const words = (s, off = 0) => [...s.matchAll(/\S+/g)].filter(m => TOKEN.test(m[0])).map(m => ({ n: m[0], pos: off + m.index }))
 // :class 的運算式：取引號字串（拆空白）與物件寫法的鍵
 const exprTokens = (e, off = 0) => {
@@ -70,6 +72,7 @@ const CLASS_CTX = /(?<![\w-])class\s*:\s*|(?<![\w-])className\s*\+?=(?!=)\s*|\bs
  * ext 是副檔名（含點）。同一個位置被好幾關抓到只算一次；註解、一般字串、屬性名、role="note" 本身都不是 class 位置，不算。
  */
 export function scanTextCounts(text, ext, opts = {}) {
+  if (ext !== '.css') text = blankComments(text, ext)
   const re = opts.re ?? HINT_RE            // 預設是提示類名稱；#2425 提示清單守門傳入自己的名稱規則（.sys、.typing…）重用同一支掃描
   const roleAny = opts.roleAny !== false   // 預設 role 元素上的 class 不管名字都算；傳 false 就只看名稱
   const occ = new Map()   // class → Set(位置)
@@ -204,9 +207,13 @@ export function evaluateMoves({ baseGolden, headGolden, baseUses, headUses, base
       if (froms.length === 0 || froms.some(x => typeof x !== 'string' || !x) || new Set(froms).size !== froms.length) { out.noFrom.push(key); continue }
       const gain = fileUse(headByFile, k, f) - fileUse(baseByFile, k, f)
       const badFrom = froms.find(x => !bc[k].includes(x) || x === f)
-      const drop = froms.reduce((s, x) => s + fileUse(baseByFile, k, x) - fileUse(headByFile, k, x), 0)
+      const drops = froms.map(x => fileUse(baseByFile, k, x) - fileUse(headByFile, k, x))
+      const drop = drops.reduce((a, b) => a + b, 0)
       const fromText = froms.join('、')
+      const idle = froms.find((x, i) => drops[i] <= 0)
       if (badFrom) out.badSource.push(`${key}（來源 ${badFrom} 不是 base 上這個 class 記著的檔）`)
+      else if (gain <= 0) out.badSource.push(`${key}（目的地 ${f} 沒有新增用處）`)
+      else if (idle) out.badSource.push(`${key}（來源 ${idle} 沒有減少）`)
       else if (drop < gain) out.badSource.push(`${key}（來源 ${fromText} 減少 ${drop} 處，少於新增的 ${gain} 處）`)
     }
   }

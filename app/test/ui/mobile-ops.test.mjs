@@ -155,7 +155,7 @@ test('接線：對話分頁直接就是最後那一則（#1438，回到 0.2.17�
   assert.doesNotMatch(back, /history\.back|@click="back"/)
   assert.ok(html.indexOf('m-icon-btn m-back') < html.indexOf('class="m-plate"'), '返回在名牌前面（頂端左邊）')
   // 選單是 position:fixed 的最外層元素，不放在 pager 裡（pager 有 transform 與 overflow:hidden，會裁掉）
-  assert.ok(html.indexOf('class="m-ops"') > html.indexOf('<nav class="m-tabs"'), '選單在三個分頁之外')
+  assert.ok(html.indexOf('class="m-ops"') > html.indexOf('<asn-phone-tabs'), '選單在三個分頁之外')
   assert.match(js, /const opsItems = computed\(\(\) => \(opsFriend\.value \? manageItems\(opsFriend\.value, opsCtx\.value\) : \[\]\)\)/, '選單項目只用 manageItems（menuItems 加封存）')
   assert.match(js, /nonWindowNodes: \[info\.node\]/, '手機自己的視窗不顯示')
 })

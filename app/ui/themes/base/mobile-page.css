@@ -1,0 +1,4 @@
+html,body.m-body{height:100%;margin:0;overflow:hidden;background:linear-gradient(180deg,var(--glass-top),var(--glass-bottom) 55%,#a9cdee);-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
+body.m-body{font-size:16px;user-select:none;-webkit-user-select:none}
+#splash{height:100dvh}
+html,body.m-body{background:linear-gradient(to bottom,rgba(255,255,255,0) 0,#fff 55%),url(../../img/bg-app.webp) top center/max(100%,720px) auto no-repeat,#fff}

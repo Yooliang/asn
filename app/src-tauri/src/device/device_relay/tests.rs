@@ -67,7 +67,7 @@ fn 電腦_任何一條不過就拒絕() {
     // 種類、對象不對
     assert!(matches!(verify_request(&payload, &sig, "grok", "PC", "PH", None, &w.t_known, NOW), Err(Refuse::Bad(_))));
     assert!(matches!(verify_request(&payload, &sig, "codex", "PC2", "PH", None, &w.t_known, NOW), Err(Refuse::Bad(_))));
-    assert!(matches!(verify_request(&payload, &sig, "claude", "PC", "PH", None, &w.t_known, NOW), Err(Refuse::Bad(_))));
+    assert!(matches!(verify_request(&payload, &sig, "agy", "PC", "PH", None, &w.t_known, NOW), Err(Refuse::Bad(_))));
     // 過期、到期太遠
     assert_eq!(verify_request(&payload, &sig, "codex", "PC", "PH", None, &w.t_known, NOW + MAX_LIFETIME_SECS), Err(Refuse::Expired));
     assert_eq!(verify_request(&payload, &sig, "codex", "PC", "PH", None, &w.t_known, NOW - 2 * CLOCK_SKEW_SECS), Err(Refuse::Expired));
@@ -213,6 +213,6 @@ fn 網址檢查_只收這一家的登入主機_https_ascii_沒帳密_埠只能_4
     ] {
         assert!(!url_ok(bad, "codex"), "{bad:?}");
     }
-    assert!(!url_ok(URL, "claude") && !url_ok(URL, ""), "不認得的種類一律不收");
+    assert!(!url_ok(URL, "agy") && !url_ok(URL, ""), "不認得的種類一律不收");
     assert!(url_ok("https://accounts.x.ai/device", "grok") && !url_ok(URL, "grok"));
 }

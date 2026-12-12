@@ -633,9 +633,16 @@ pub async fn auth_bind(app: State<'_, App>, auth: State<'_, AuthState>, handle: 
     Ok(with_restart_result(out, restart))
 }
 
+#[path = "account/claude_auth.rs"]
+pub mod claude_auth;
+
 #[path = "account/tests.rs"]
 #[cfg(test)]
 mod tests;
+
+#[path = "account/claude_auth_tests.rs"]
+#[cfg(test)]
+mod claude_auth_tests;
 
 /// 手機要某台電腦「安裝並登入 Claude Code」（#628／174 的 F）：後台只認登入憑證的本人，對別人的設備一律 not_found。
 /// 錯誤字串形如 `setup:asn_outdated`（後台的錯誤代碼），畫面再對應成人話；連不上等沒有代碼的錯誤直接回人話。→ { ok, already, state, mode? }
@@ -683,7 +690,7 @@ fn unix_now() -> i64 {
 /// 那台已經有進行中的請求（already）：這筆沒有建立，私鑰丟掉，回 { already: true, kind }。
 /// 那台電腦不是這支手機上確認過指紋的（confirmed_at 沒值）：不送出，回 { state: "untrusted" }。→ { rid, exp }
 #[tauri::command]
-pub async fn setup_device_request(app: State<'_, App>, auth: State<'_, AuthState>, node: String, vendor: String) -> Result<Value, String> {
+pub async fn setup_device_request(app: State<'_, App>, auth: State<'_, AuthState>, node: String, vendor: String, pair_code: Option<String>) -> Result<Value, String> {
     if app.shot.is_some() {
         return Err("--shot 模式不登入".into());
     }
@@ -694,6 +701,11 @@ pub async fn setup_device_request(app: State<'_, App>, auth: State<'_, AuthState
     }
     let now = unix_now();
     let key = crate::device_id::live::key_async(&app.data_dir).await?;
+    if vendor == crate::device_relay::PAIRED_VENDOR {
+        let c = ctx()?;
+        let token = auth.access_token(&c.client, &c.auth_base, &c.anon).await?;
+        return claude_auth::send_request(&c.client, &c.relay_url, &token, &known, &key, &node, &app.node, pair_code.as_deref(), now).await;
+    }
     let (pending, payload, sig) = crate::device_relay::new_request(&key, &node, &app.node, &vendor, now).map_err(str::to_string)?;
     let c = ctx()?;
     let token = auth.access_token(&c.client, &c.auth_base, &c.anon).await?;
@@ -745,10 +757,14 @@ pub async fn setup_device_fetch(app: State<'_, App>, auth: State<'_, AuthState>,
     };
     let (t_pub, name) = (peer.sign_pub.clone(), peer.name.clone());
     let vendor = pending.req.vendor.clone();
+    let pending_node = pending.req.t_node.clone();
     match pending.open(&t_pub, &s("t_eph_pub"), &s("cipher"), &s("t_sig"), unix_now()) {
         // 網址交給畫面之前再驗一次：不是這一家的登入網址就不給（畫面只會顯示「登入網址不對」）
         Ok(code) if !crate::device_relay::url_ok(code.url.as_str(), &vendor) => Ok(json!({ "state": "bad_url" })),
-        Ok(code) => Ok(json!({ "state": "ready", "url": code.url.as_str(), "code": code.code.as_str(), "code_exp": code.code_exp, "name": name })),
+        Ok(code) => {
+            claude_auth::mark_paired_after_ready(&app.data_dir, &pending_node, &vendor, unix_now());
+            Ok(json!({ "state": "ready", "url": code.url.as_str(), "code": code.code.as_str(), "code_exp": code.code_exp, "name": name }))
+        }
         Err(_) => Ok(json!({ "state": "bad" })),
     }
 }

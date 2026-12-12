@@ -328,7 +328,7 @@ test('「我的帳號」卡片：時間在讀額度的那台設備旁（#2698，
   ]), { nodeLabel, now: NOW })
   const cl = (self, key) => ({ key, label: labels[key], self, kind: '電腦', hidden: false, removed: false, vendors: [{ key: 'claude', accounts: [{ email: 'a@x.test', current: false }, { email: 'old@x.test', current: false }], switchable: !self, switchHint: '' }] })
   const html = await render({ devices: [cl(false, W), cl(true, S)], accounts: ACCT, myAccounts: my })
-  assert.ok(/<span class="asn-acct-mail">a@x\.test<\/span><span class="asn-acct-tags">/.test(html) && /<span class="asn-acct-age"[^>]*>3 小時前<\/span>/.test(html), '標頭只有信箱與方案，時間在讀額度的那台設備旁')
+  assert.ok(/<span class="asn-acct-mail" title="a@x\.test">a@x\.test<\/span><span class="asn-acct-tags">/.test(html) && /<span class="asn-acct-age"[^>]*>3 小時前<\/span>/.test(html), '標頭只有信箱與方案，時間在讀額度的那台設備旁')
   assert.ok(html.includes('11 小時前'), '#2111 舊資料只寫時間')
   assert.ok(!html.includes('較舊') && !html.includes('開新視窗就會更新'))
   assert.ok(html.includes('c@x.test') && html.includes('1 小時前') && html.includes('開 Codex 後才讀得到'), '說明文字照留，時間在帳號後面')

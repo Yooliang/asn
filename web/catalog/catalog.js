@@ -1,12 +1,7 @@
 // 目錄頁：上面一條控制列（版面、外觀），左邊是情境（狀態）清單，右邊舞台只放一個畫面（同一頁，版面只改寬度）。
 // 版面、外觀、選到的情境都記在網址上，重整或傳連結看到同一個。
 import { SCREENS, SKINS, VIEWS } from './screens.js'
-
-const el = (tag, props = {}, ...children) => {
-  const node = Object.assign(document.createElement(tag), props)
-  node.append(...children)
-  return node
-}
+import { el, segment } from './controls.js'
 
 // 同一組小標題底下可以有好幾個畫面（例如「開新夥伴」含填設定與開起來之後的畫面）
 const scenes = [...new Set(SCREENS.map(s => s.title))].map(title => ({
@@ -41,13 +36,6 @@ const fit = () => {
   const frame = stage.querySelector('.frame')
   frame.style.width = width ? `${width + 2}px` : ''
   frame.querySelector('iframe').title = `${label}：${current.key}`
-}
-
-const segment = (key, label, pressed, onClick) => {
-  const b = el('button', { type: 'button', textContent: label, onclick: onClick })
-  b.dataset.key = key
-  b.setAttribute('aria-pressed', String(pressed))
-  return b
 }
 
 const row = r => {

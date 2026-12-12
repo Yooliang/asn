@@ -135,7 +135,7 @@ export const DEVICE_DETAIL_TEXT = Object.freeze({
   allBuddies: n => `全部 ${n} 位`,
   fewer: '收合',
   fingerprint: '指紋',
-  // ASN 版本下面那一行與「更新」鈕（#2983 乙；什麼時候出哪一句在 pages/m/use-device-update.mjs）
+  // ASN 版本下面那一行與「更新」鈕（#2983 乙；什麼時候出哪一句在 lib/update/device-update.mjs）
   newer: v => `有新版 ${v}`,
   latest: '已是最新',
   update: '更新',

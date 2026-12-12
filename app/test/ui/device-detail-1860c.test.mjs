@@ -66,7 +66,7 @@ test('這台的詳情：「允許別台設備替這台切換帳號」在「連�
   assert.ok(!html.includes('允許切換帳號'), '舊位置、舊文字都沒有了')
   assert.match(html, /<input type="checkbox" checked>/, '目前值照 st.accounts.allowSwitch')
   // 行為：勾選照舊送 acct-allow-switch（值是布林），樞紐照舊接
-  assert.ok(read('ui/parts/device-detail.mjs').includes("@change=\"act('acct-allow-switch', $event.target.checked)\""), '畫面在 AsnDeviceDetail（#1763 C7b-1），照舊送 acct-allow-switch')
+  assert.ok(read('ui/parts/device-desk.mjs').includes("@change=\"act('acct-allow-switch', $event.target.checked)\""), '畫面在 AsnDeviceDesk（#3494），照舊送 acct-allow-switch')
   assert.ok(/<asn-device-detail\b[^>]*:accounts="st\.accounts"[^>]*@act="act"/.test(SettingsPanel.template.replace(/\s+/g, ' ')), '殼把 st.accounts 傳進元件，並把元件的 act 接回原本的 act')
   assert.ok(read('ui/pages/list/list.js').includes("case 'acct-allow-switch': await accounts.setAllowSwitch(value === true)"))
   const off = await render({ dev: 'H' }, st({ accounts: { ...st().accounts, allowSwitch: false } }))

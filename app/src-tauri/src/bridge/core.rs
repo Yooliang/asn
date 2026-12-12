@@ -37,7 +37,7 @@ mod auto_continue_notice;
 mod misroute;
 pub mod rotate;
 mod quota;
-mod dev_prefix;
+pub(crate) mod dev_prefix;
 mod selftest;
 mod mux_notice;
 mod compact_notice;

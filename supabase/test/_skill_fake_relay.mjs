@@ -1,5 +1,5 @@
 // 官網雲端代理技能守門（skill_doc.test.mjs）用的本機假 relay（只在記憶體，只聽 127.0.0.1；行為照 supabase/functions/irori-relay/index.ts）。
-// 比 app/test/fake-relay.mjs 多了 register、節點信箱（不帶 agent 的 inbox／ack）、roster（可設成 403）。
+// 比 app/test/fake-relay.mjs 多了 register、節點信箱（不帶 agent 的 inbox／ack）、roster（可設成 403）、夥伴編號登記（partner_claim／partner_sync，可設成被拒）。
 import http from 'node:http'
 
 export const U = n => `00000000-0000-0000-0000-${String(n).padStart(12, '0')}`
@@ -12,13 +12,13 @@ export async function startFakeRelay({ node = 'grok', rosterStatus = 200, onAck 
     { id: node, name: node, online: true, presence: 'live', agents: [] },
     { id: 'W', name: '工作', online: false, presence: 'idle', agents: [] },
   ]
-  const st = { mails: [], reqs: [], sent: [], rosters: [], acks: [], rosterStatus, roomListStatus, roomReadStatus: 200, roomPostStatus: 200, posts: [], rooms: [], roomMsgs: {}, members: members ?? defaultMembers, url: '', port: 0 }
+  const st = { mails: [], reqs: [], sent: [], rosters: [], acks: [], rosterStatus, roomListStatus, roomReadStatus: 200, roomPostStatus: 200, partnerClaimStatus: 200, partnerSyncStatus: 200, partnerSyncOut: null, posts: [], rooms: [], roomMsgs: {}, members: members ?? defaultMembers, url: '', port: 0 }
   let inboxFailsLeft = inboxFailRemaining
   const readBody = req => new Promise(r => { let b = ''; req.on('data', d => (b += d)); req.on('end', () => r(b ? JSON.parse(b) : null)) })
   const srv = http.createServer(async (req, res) => {
     const u = new URL(req.url, 'http://x'), action = u.searchParams.get('action')
     const body = await readBody(req)
-    st.reqs.push({ action, method: req.method, key: req.headers['x-relay-key'], body })
+    st.reqs.push({ action, method: req.method, key: req.headers['x-relay-key'], body, query: Object.fromEntries(u.searchParams) })
     const out = (code, obj) => {
       res.writeHead(code, { 'content-type': 'application/json', connection: 'close' })
       res.end(JSON.stringify(obj))
@@ -51,7 +51,9 @@ export async function startFakeRelay({ node = 'grok', rosterStatus = 200, onAck 
     if (action === 'room_read') {
       if (st.roomReadStatus !== 200) return out(st.roomReadStatus, { error: 'server_error' })
       const room = u.searchParams.get('room'), since = Number(u.searchParams.get('since')), limit = Number(u.searchParams.get('limit') || 50)
-      if (!st.rooms.some(r => r.id === room)) return out(403, { error: 'not_member' })
+      const asAgent = u.searchParams.get('as_agent')
+      const isMine = m => { const [memberNode, ...rest] = m.member.split('~'); return memberNode === node && (asAgent ? rest.join('~') === asAgent : rest.length === 0) }
+      if (!st.rooms.some(r => r.id === room && r.mine.some(isMine))) return out(403, { error: 'not_member' })
       const all = st.roomMsgs[room] ?? []
       return out(200, { messages: all.filter(m => m.seq > since).slice(0, limit), last_seq: all.at(-1)?.seq ?? 0 })
     }
@@ -63,6 +65,14 @@ export async function startFakeRelay({ node = 'grok', rosterStatus = 200, onAck 
       st.posts.push(body)
       st.roomMsgs[body.room].push({ seq, from: body.from_agent ? [node, body.from_agent].join('~') : node, from_name: body.from_agent ?? node, trust: 'member', at: '2026-10-25T09:00:00Z', body: body.body, for_me: false })
       return out(200, { seq, mentions: [] })
+    }
+    if (action === 'partner_claim') {
+      if (st.partnerClaimStatus !== 200) return out(st.partnerClaimStatus, { error: 'claim_failed' })
+      return out(200, { partner_id: 'p_fake_partner' })
+    }
+    if (action === 'partner_sync') {
+      if (st.partnerSyncStatus !== 200) return out(st.partnerSyncStatus, { error: 'sync_failed' })
+      return out(200, st.partnerSyncOut ?? { ok: true })
     }
     if (action === 'roster') {
       st.rosters.push(body)

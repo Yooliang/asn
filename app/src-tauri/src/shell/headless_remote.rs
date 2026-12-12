@@ -20,6 +20,7 @@ pub enum Which {
 pub enum RemoteCmd {
     Status,
     Set(Which, bool),
+    Pair(crate::login_phone::pair_cmd::PairCmd),
 }
 
 /// 解析 `remote` 後面的參數。沒給或打錯回錯誤句（呼叫端會接著印用法）
@@ -33,6 +34,8 @@ pub fn parse(args: &[String]) -> Result<RemoteCmd, String> {
     match a.as_slice() {
         [] => Err("remote 後面要接 on、off 或 status".into()),
         ["status"] => Ok(RemoteCmd::Status),
+        ["pair"] => Ok(RemoteCmd::Pair(crate::login_phone::pair_cmd::PairCmd::Pair)),
+        ["fingerprint"] => Ok(RemoteCmd::Pair(crate::login_phone::pair_cmd::PairCmd::Fingerprint)),
         ["on" | "off"] => Ok(RemoteCmd::Set(Which::Manage, onoff(a[0])?)),
         ["input", v] => Ok(RemoteCmd::Set(Which::Input, onoff(v)?)),
         ["mobile", v] => Ok(RemoteCmd::Set(Which::Mobile, onoff(v)?)),
@@ -40,6 +43,8 @@ pub fn parse(args: &[String]) -> Result<RemoteCmd, String> {
         [first, ..] => Err(format!("remote 不認得的參數：{first}")),
     }
 }
+
+pub const PAIR_NEEDS_BACKEND: &str = "配對要連後台，請直接執行 asn-bridge remote pair";
 
 const NEED_MANAGE: &str = "先 asn-bridge remote on";
 
@@ -70,7 +75,7 @@ pub fn status_text(s: &BridgeSettings) -> String {
 
 fn confirm_text(which: Which, on: bool, s: &BridgeSettings) -> String {
     match (which, on) {
-        (Which::Manage, true) => "已開啟遠端管理。\n注意：同一個帳號的其他設備現在可以看這台的終端畫面、替這台開關視窗；遠端打字與手機可看目前也是開的（可用 asn-bridge remote input off、asn-bridge remote mobile off 分別關掉）。\n要再關閉請執行 asn-bridge remote off。".to_string()
+        (Which::Manage, true) => "已開啟遠端管理。\n注意：同一個帳號的其他設備現在可以看這台的終端畫面、替這台開關視窗；遠端打字與手機可看目前也是開的（可用 asn-bridge remote input off、asn-bridge remote mobile off 分別關掉）。\n要再關閉請執行 asn-bridge remote off。\n要讓手機授權這台，請在 SSH 或本機終端執行 asn-bridge remote pair。".to_string()
             + if cfg!(target_os = "linux") { "\n這台如果還沒有內建終端需要的 WezTerm，要重新啟動 asn-bridge run 之後才會開始下載。" } else { "" },
         // 事實依據：新請求每一輪都重讀設定（view_poll::run_view_poller）；進行中的觀看每 15 秒查一次（view_stream::CTL_EVERY_MS）、打字在下一批按鍵就查（view/live_port.rs 的 input）
         (Which::Manage, false) => "已關閉遠端管理。其他設備不能再看這台的畫面，也不能替這台開關視窗或打字，不用重新啟動。\n新的連線馬上不收；已經在看的連線不是當場斷掉，最多約 15 秒內會被結束（正在打字的，下一次按鍵就結束）。".into(),
@@ -85,6 +90,7 @@ fn confirm_text(which: Which, on: bool, s: &BridgeSettings) -> String {
 pub fn execute(data_dir: &Path, cmd: RemoteCmd) -> Result<String, String> {
     match cmd {
         RemoteCmd::Status => Ok(status_text(&bridge::read_settings(data_dir))),
+        RemoteCmd::Pair(_) => Err(PAIR_NEEDS_BACKEND.to_string()),
         RemoteCmd::Set(which, on) => {
             bridge::update_settings(data_dir, |s| match which {
                 Which::Manage => s.allow_remote_launch = on,
@@ -109,6 +115,9 @@ pub fn work_dir() -> Result<std::path::PathBuf, String> {
 
 /// 進入點：回結束碼（0 成功、1 沒寫成功、2 認不出這台）
 pub fn run(cmd: RemoteCmd) -> i32 {
+    if let RemoteCmd::Pair(p) = cmd {
+        return crate::login_phone::pair_cmd::run(p);
+    }
     let dir = match work_dir() {
         Ok(d) => d,
         Err(e) => {

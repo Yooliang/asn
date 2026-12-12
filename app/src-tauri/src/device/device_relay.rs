@@ -15,6 +15,7 @@ use serde_json::{json, Value};
 use zeroize::Zeroizing;
 
 pub const REQ_V: &str = "asn-device-login-req-v1";
+pub const REQ_V2: &str = "asn-device-login-req-v2";
 pub const CODE_V: &str = "asn-device-code-v1";
 pub const PUT_V: &str = "asn-device-code-put-v1";
 /// 請求最長活多久（秒）
@@ -35,12 +36,14 @@ pub const CIPHER_BYTES: usize = 1 + 8 + NONCE_LEN + PLAIN_LEN + TAG_LEN;
 /// 和 agent_setup::device_login 的同名清單、login_domains.json 的 exact 由一致性測試對齊
 pub const CODEX_LOGIN_HOSTS: [&str; 1] = ["auth.openai.com"];
 pub const GROK_LOGIN_HOSTS: [&str; 1] = ["accounts.x.ai"];
+pub const CLAUDE_LOGIN_HOSTS: [&str; 2] = ["claude.ai", "claude.com"];
 
 /// 支援的種類與各自的登入網址主機
 pub fn vendor_hosts(vendor: &str) -> Option<&'static [&'static str]> {
     match vendor {
         "codex" => Some(&CODEX_LOGIN_HOSTS),
         "grok" => Some(&GROK_LOGIN_HOSTS),
+        "claude" => Some(&CLAUDE_LOGIN_HOSTS),
         _ => None,
     }
 }
@@ -112,6 +115,19 @@ impl Request {
         ])
     }
 
+    pub fn payload_paired(&self, pair_proof: &str) -> String {
+        canon(&[
+            ("v", json!(REQ_V2)),
+            ("rid", json!(self.rid)),
+            ("t_node", json!(self.t_node)),
+            ("p_node", json!(self.p_node)),
+            ("vendor", json!(self.vendor)),
+            ("p_eph_pub", json!(self.p_eph_pub)),
+            ("exp", json!(self.exp)),
+            ("pair_proof", json!(pair_proof)),
+        ])
+    }
+
     fn aad(&self) -> Vec<u8> {
         canon(&[
             ("v", json!(CODE_V)),
@@ -143,15 +159,15 @@ impl Request {
     }
 }
 
-fn rid_ok(s: &str) -> bool {
+pub(crate) fn rid_ok(s: &str) -> bool {
     s.len() == 22 && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') && B64.decode(s).map(|v| v.len() == 16).unwrap_or(false)
 }
 
-fn node_ok(s: &str) -> bool {
+pub(crate) fn node_ok(s: &str) -> bool {
     (1..=32).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
-fn pub_bytes(b64: &str) -> Option<[u8; PUB_LEN]> {
+pub(crate) fn pub_bytes(b64: &str) -> Option<[u8; PUB_LEN]> {
     if b64.len() != 43 {
         return None;
     }
@@ -255,6 +271,10 @@ impl std::fmt::Debug for Sealed {
     }
 }
 
+pub fn plain_len(url: &str, code: &str, code_exp: i64) -> usize {
+    canon(&[("url", json!(url)), ("code", json!(code)), ("code_exp", json!(code_exp))]).len()
+}
+
 /// T：用 P 的一次性公鑰加密網址＋代碼，再用 T 的設備金鑰簽。`code_exp` 不晚於請求的到期
 pub fn seal(req: &Request, url: &str, code: &str, code_exp: i64, key: &DeviceKey) -> Result<Sealed, &'static str> {
     const FAIL: &str = "加密登入資料失敗";
@@ -304,9 +324,7 @@ impl std::fmt::Debug for Pending {
     }
 }
 
-/// P：產生一筆請求。回（記得的內容與私鑰、要送出的本文、設備簽章）
-#[cfg_attr(not(test), allow(dead_code))]
-pub fn new_request(key: &DeviceKey, t_node: &str, p_node: &str, vendor: &str, now: i64) -> Result<(Pending, String, String), &'static str> {
+fn fresh_request(t_node: &str, p_node: &str, vendor: &str, now: i64) -> Result<(Request, agreement::EphemeralPrivateKey), &'static str> {
     if vendor_hosts(vendor).is_none() || !node_ok(t_node) || !node_ok(p_node) {
         return Err("不支援的登入種類");
     }
@@ -316,7 +334,29 @@ pub fn new_request(key: &DeviceKey, t_node: &str, p_node: &str, vendor: &str, no
     let mut r = [0u8; 16];
     rng.fill(&mut r).map_err(|_| "產生金鑰失敗")?;
     let req = Request { rid: B64.encode(r), t_node: t_node.into(), p_node: p_node.into(), vendor: vendor.into(), p_eph_pub, exp: now + MAX_LIFETIME_SECS };
+    Ok((req, private))
+}
+
+/// P：產生一筆請求。回（記得的內容與私鑰、要送出的本文、設備簽章）
+#[cfg_attr(not(test), allow(dead_code))]
+pub fn new_request(key: &DeviceKey, t_node: &str, p_node: &str, vendor: &str, now: i64) -> Result<(Pending, String, String), &'static str> {
+    let (req, private) = fresh_request(t_node, p_node, vendor, now)?;
     let payload = req.payload();
+    let sig = key.sign_b64(payload.as_bytes());
+    Ok((Pending { req, private }, payload, sig))
+}
+
+pub const PAIRED_VENDOR: &str = "claude";
+pub const BAD_PAIR_CODE: &str = "配對碼的格式不對";
+
+pub fn new_paired_request(key: &DeviceKey, t_node: &str, t_sign_pub: &str, p_node: &str, code: &str, now: i64) -> Result<(Pending, String, String), &'static str> {
+    if !device_id::valid_sign_pub(t_sign_pub) {
+        return Err("那台的金鑰格式不對");
+    }
+    let code = pair::normalise(code).ok_or(BAD_PAIR_CODE)?;
+    let (req, private) = fresh_request(t_node, p_node, PAIRED_VENDOR, now)?;
+    let parts = pair::ProofParts { t_node, t_sign_pub, p_node, p_sign_pub: &key.public_b64(), rid: &req.rid };
+    let payload = req.payload_paired(&pair::proof(&code, &parts));
     let sig = key.sign_b64(payload.as_bytes());
     Ok((Pending { req, private }, payload, sig))
 }
@@ -391,6 +431,13 @@ impl Pending {
         Ok(Code { url: Zeroizing::new(url.to_string()), code: Zeroizing::new(code.to_string()), code_exp })
     }
 }
+
+#[path = "device_relay/pair.rs"]
+pub mod pair;
+
+#[path = "device_relay/pair_tests.rs"]
+#[cfg(test)]
+mod pair_tests;
 
 #[path = "device_relay/tests.rs"]
 #[cfg(test)]

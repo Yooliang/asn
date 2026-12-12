@@ -99,7 +99,7 @@ test('入口改成低調的「選項」小按鈕，按下當內頁整頁顯示�
   // 畫面：在內頁裡，有返回鍵；對話分頁不再被借用
   const fourth = html.slice(html.indexOf('<section class="m-pg m-fourth"'), html.indexOf('<!-- /內頁 -->'))
   assert.match(fourth, /v-if="fourthPage\.kind === 'acct'"/)
-  assert.match(fourth, /aria-label="返回"[^>]*@click="back"/)   // 標題列返回鍵＝系統返回鍵：細部頁先回列表，列表才收起
+  assert.match(fourth, /<asn-phone-head chat back @back="back">/)   // 標題列返回鍵＝系統返回鍵：細部頁先回列表，列表才收起
   const chat = /<section class="m-pg m-chat" :class="\{ shake[\s\S]*?<!-- 設定 -->/.exec(html)[0]   // #1438：對話分頁直接就是那一則
   assert.doesNotMatch(chat, /acctSw|m-keep/)
   assert.doesNotMatch(js, /nav\.sheet === 'acct'|nav\.sheet !== 'acct'/, '分頁切換與已讀判斷不再有設備與帳號的特例')

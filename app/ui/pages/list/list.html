@@ -14,6 +14,7 @@
 <link rel="stylesheet" href="../../parts/ask-box.css">
 <link rel="stylesheet" href="../../themes/base/kit.css">
 <link id="narrow-phone-css" rel="stylesheet" href="../../themes/base/mobile.css" media="not all">
+<link id="narrow-phone-page-css" rel="stylesheet" href="../../themes/base/mobile-page.css" media="not all">
 <link rel="stylesheet" href="../../themes/base/group.css">
 <link rel="stylesheet" href="../../themes/shared/skin-common.css">
 <link rel="stylesheet" href="../../themes/modern/modern.css">
@@ -108,11 +109,12 @@
         <section class="nf-host" v-if="fourthViewing" :aria-label="fourthLabel" :data-kind="fourthPage && fourthPage.kind">
           <header class="nf-head">
             <button class="nf-back" type="button" aria-label="返回" title="返回" @click="fourthBack"><svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M15 4.5L7.5 12 15 19.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+            <asn-page-head v-if="fourthHead" :head="fourthHead"></asn-page-head>
           </header>
           <div class="nf-body m-sheet-body" :class="fourthPage && fourthPage.kind === 'acct' ? 'm-dv' : fourthPage && fourthPage.kind === 'guide' ? 'm-guide' : 'm-set-detail'">
             <asn-guide-page v-if="fourthPage && fourthPage.kind === 'guide'" :guides="narrowSet.guides" :open="narrowSet.guideOpen" @pick="narrowSet.pickGuide"></asn-guide-page>
             <asn-acct-tabs v-if="narrowSet.seg" :tab="narrowSet.acctTab" @pick="narrowSet.setAcctTab"></asn-acct-tabs>
-            <settings-panel v-if="narrowSet.panel" v-bind="narrowSet.panel" :st="settingsState" :me-av="meAv" :profile-api="authApi" :usage-bar="narrow.usageBar" @usage-bar="narrow.setUsageBar" @act="narrowSet.act" @avatar-file="pickAvatarFile" @dev="narrowSet.dev"></settings-panel>
+            <settings-panel v-if="narrowSet.panel" v-bind="narrowSet.panel" :st="settingsState" :me-av="meAv" :profile-api="authApi" :account-auth="accountAuthApi" :usage-bar="narrow.usageBar" @usage-bar="narrow.setUsageBar" @act="narrowSet.act" @avatar-file="pickAvatarFile" @dev="narrowSet.dev" :device-update="narrowDevice.devUpdate" :avatar-of="avOf" @device-update="narrowDevice.pressDevUpdate" @buddy="narrowDevice.openBuddy"></settings-panel>
           </div>
         </section>
         <template v-else-if="isDevice">
@@ -361,7 +363,7 @@
         <div class="pane panel-pane" v-if="view === 'chat' && ui.active === panelTabId(k) && ui.panel[k]">
           <guide-doc v-if="k === 'guide'" :guide="panelGuide"></guide-doc>
           <template v-else>
-            <settings-panel :title="panelTitle(k, ui.panel[k])" :st="settingsState" :cat-key="ui.panel[k]" :me-av="meAv" @act="applySetting" @avatar-file="pickAvatarFile" :usage-bar="paneOnly !== '' ? narrow.usageBar : null" @usage-bar="narrow.setUsageBar"></settings-panel>
+            <settings-panel :title="panelTitle(k, ui.panel[k])" :st="settingsState" :cat-key="ui.panel[k]" :me-av="meAv" device-stack :dev="wideDev" @dev="wideDev = $event" :device-update="wideDevice.devUpdate" :avatar-of="avOf" @device-update="wideDevice.pressDevUpdate" @buddy="wideDevice.openBuddy" @act="applySetting" @avatar-file="pickAvatarFile" :usage-bar="paneOnly !== '' ? narrow.usageBar : null" :account-auth="accountAuthApi" @usage-bar="narrow.setUsageBar"></settings-panel>
           </template>
         </div>
       </template>

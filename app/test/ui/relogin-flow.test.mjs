@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { DESK_RELOGIN_TEXT, LOCAL_GIVE_UP_MS, LOCAL_POLL_MS, createReloginFlow, reloginSnap } from '../../ui/lib/account/relogin-flow.mjs'
 import { SETUP_TEXT, PENDING_WAIT_MS } from '../../ui/lib/mobile/mobile-setup.mjs'
-import { STATE, localReloginAction, reloginAction } from '../../ui/lib/device/device-state.mjs'
+import { STATE, localReloginAction, authorizeAction } from '../../ui/lib/device/device-state.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -39,8 +39,8 @@ test('入口：本機只在 Claude 登入失效時有（kind local）；別台�
   assert.equal(localReloginAction({ vendor: 'codex', isSelf: true, state: STATE.LOGIN_FAILED }), null)
   assert.equal(localReloginAction({ vendor: 'claude', isSelf: false, state: STATE.LOGIN_FAILED }), null, '別台不是本機入口')
   assert.equal(localReloginAction({ vendor: 'claude', isSelf: true, phone: true, state: STATE.LOGIN_FAILED }), null)
-  assert.equal(reloginAction({ vendor: 'claude', isSelf: true, online: true, state: STATE.LOGIN_FAILED }), null, '原本的別台判斷照舊不給本機')
-  assert.deepEqual(reloginAction({ vendor: 'claude', online: true, state: STATE.LOGIN_FAILED }), { kind: 'remote' })
+  assert.equal(authorizeAction({ vendor: 'claude', isSelf: true, online: true, state: STATE.LOGIN_FAILED }), null, '原本的別台判斷照舊不給本機')
+  assert.deepEqual(authorizeAction({ vendor: 'claude', online: true, state: STATE.LOGIN_FAILED }), { kind: 'remote' })
 })
 
 test('別台：先確認才送；送出帶 node 與 mode relogin；接手後說網址送到手機；完成就結束輪詢', async () => {

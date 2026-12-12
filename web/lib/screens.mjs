@@ -9,7 +9,7 @@ const SAY = {
   // 這台電腦一個夥伴也沒有：引導卡列出 Claude、Codex、Gemini、Grok 各自偵測到的結果
   noneBlank: '這台電腦還沒有夥伴：四家 AI 都還沒裝', nonePartial: '這台電腦還沒有夥伴：有的裝好了、有的要登入', noneReady: '這台電腦還沒有夥伴：都就緒，選一個開始', nonePending: '這台電腦還沒有夥伴：正在檢查裝了哪些',
   chat: '和夥伴正常對話', offline: '對方的電腦離線了', group: '在群組裡聊天',
-  devices: '想看有哪些設備', device: '查看某台設備的資訊',
+  devices: '想看有哪些設備', device: '查看某台設備的資訊', deviceSelf: '查看這台電腦自己的設備資訊', auth: '查看這台設備登入了哪些 AI 帳號',
   lost: '某帳號需要重新登入', waiting: '已送出，等那台電腦回應', open: '那台電腦接手了，登入要在手機上完成', failed: '重新登入沒有成功', done: '重新登入完成',
   pickDevice: '想新開一位夥伴，先選電腦', pickVendor: '選要用哪一家的 AI', fill: '填這位夥伴的設定',
   look: '想換外觀', accounts: '看登入的 AI 帳號', tasks: '看夥伴正在做的工作', about: '看版本與關於',
@@ -71,7 +71,8 @@ const D_DEV_BTN = '.dv-set .dv-list .dv-row button, .m-dv-row button'
 const D_ACCT = '.dv-my .asn-acct, .m-dv-my .asn-acct'
 // 設備詳情要看到辦公室的帳號回報（沒有的話詳情會一直轉圈「正在讀取這台的帳號資料」）：疊上冒煙 drelogin 的「別台登入正常」那份
 const D_DEVICES = { ...D_SET('devices'), drelogin: 'healthy' }
-const D_DEVICES_PATCH = { relay_list: { members: SET_MEMBERS } }
+const MEMBERS_WITH_ASN = SET_MEMBERS.map(m => (m.id === 'Q' ? { ...m, asn: [{ window_name: 'asn', version: '0.3.17', status: 'online' }] } : m))
+const D_DEVICES_PATCH = { relay_list: { members: MEMBERS_WITH_ASN } }
 // 重新登入：辦公室回報 Claude 登入失效，帳號頁那一列出現黃色「重新登入」（冒煙 drelogin 的 remote 情境）
 const D_BTN = '.dv-my .dv-devbtn.st-relogin, .m-dv-my .dv-devbtn.st-relogin'
 const D_ASK = '.dv-my .dv-devconfirm[role="alertdialog"], .m-dv-my [role="alertdialog"]'
@@ -83,6 +84,24 @@ const D_SENT = [{ click: D_BTN }, { wait: D_ASK }, { click: D_ASK_BTN, text: '�
 const Q_REPORT_OK = { accounts: [{ vendor: 'claude', email: 'me@example.com', plan: 'max', current: true }], asn_online: true, reported_at: new Date(Math.floor((Date.now() - 3 * 60_000) / 60_000) * 60_000).toISOString() }
 const taken = (state, detail = null, more = {}) => ({ override: { setup_remote_status: { nodes: [{ id: 'Q', setup: { state, detail, replaced: null } }] }, ...more } })
 const drelogin = (id, title, ...steps) => shot(DESK, id, title, { drelogin: 'remote' }, [...inSetting('帳號', D_BTN), ...steps], { relay_list: { members: SET_MEMBERS.slice(0, 2) }, ...NOW_ACCT })
+
+const NO_ACCOUNTS = Object.freeze({
+  claude_accounts_list: [], claude_account_current: null, codex_account_current: null,
+  acct_roster: { accounts: [] },
+  acct_remote_list: { by: 'node', values: { Q: { accounts: [], asn_online: true, reported_at: Q_REPORT_OK.reported_at } }, fallback: { accounts: [], asn_online: false, reported_at: '' } },
+})
+
+export const DEMO = Object.freeze({
+  base: shot(DESK, 'home', '示範', { ...D_SET('accounts'), drelogin: 'healthy' }, [], { relay_list: { members: MEMBERS_WITH_ASN }, ...NOW_ACCT }),
+  pages: [{
+    key: 'accounts', title: '帳號', how: '設定 → 帳號', at: '.dv-acctpage, .m-dv-my', cmds: Object.keys(NO_ACCOUNTS),
+    variants: [
+      { id: 'has', title: '有帳號', see: '.asn-acct' },
+      { id: 'none', title: '還沒有帳號', patch: NO_ACCOUNTS, gone: '.asn-acct' },
+      { id: 'lost', title: '帳號需要重新登入', state: { drelogin: 'remote' }, see: '.asn-acct[data-status="lost"]' },
+    ],
+  }],
+})
 
 export const SCREENS = Object.freeze([
   { id: 'd-list', title: '清單', states: [
@@ -103,6 +122,8 @@ export const SCREENS = Object.freeze([
   { id: 'd-device', title: '設備詳情', states: [
     shot(DESK, 'list', SAY.devices, D_DEVICES, inSetting('設備', D_DEV_ROW), D_DEVICES_PATCH),
     shot(DESK, 'detail', SAY.device, D_DEVICES, [...inSetting('設備', D_DEV_ROW), { click: D_DEV_BTN, text: '詳情', within: ['.dv-row, .m-dv-row', '辦公室'] }, { wait: '.dv-set .dv-tabs' }], D_DEVICES_PATCH),
+    shot({ ...DESK, height: 1400 }, 'self', SAY.deviceSelf, D_DEVICES, [...inSetting('設備', D_DEV_ROW), { click: D_DEV_BTN, text: '詳情', within: ['.dv-row, .m-dv-row', '測試機'] }, { wait: '.dv-set .dv-tabs, .m-dv-node' }], D_DEVICES_PATCH),
+    shot(DESK, 'auth', SAY.auth, D_DEVICES, [...inSetting('設備', D_DEV_ROW), { click: D_DEV_BTN, text: '詳情', within: ['.dv-row, .m-dv-row', '辦公室'] }, { wait: '.dv-set .dv-tabs' }, { click: '.dv-tabs .dv-auth-tab' }, { wait: '.dv-auth .dv-acct' }], D_DEVICES_PATCH),
   ] },
   { id: 'd-relogin', title: '重新登入', states: [
     drelogin('accounts', SAY.lost),

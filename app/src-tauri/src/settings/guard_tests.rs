@@ -36,6 +36,7 @@ const HOW_TO: &str = "新增的設定請走 settings::（Doc，或 load_text／s
 /// 分類依 #2162 A-3：乙組＝使用者手寫、外部程式要讀；丙組＝狀態、佇列、計數、快取、產生檔、憑證類，明確不搬進設定層。
 /// 「待搬」＝設定類但還沒搬。
 const PENDING_JSON: &[(&str, usize)] = &[
+    ("shell/login_phone/record.rs", 2),
     // ---- 讀外部程式（Claude／Codex／Grok／Pi）自己維護的檔：不是 ASN 的設定，格式由對方決定，不搬 ----
     ("bridge/engines/codex_state.rs", 1), // 讀 Codex 的 session_index.jsonl（唯讀）
     ("bridge/engines/grok_adopt.rs", 1),  // 讀 Grok 的 ~/.grok/active_sessions.json（唯讀）；錯誤訊息已不再提檔名（畫面不放檔名）

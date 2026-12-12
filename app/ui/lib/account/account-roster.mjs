@@ -6,6 +6,7 @@
 //   nodes[] 每台另有 login_failed、login_incomplete、sub_state；某台額度讀不到時多 quota_fail（timeout／rate_limited／login_expired／unavailable）與選填的 quota_ok_at
 //   （該台最後一次成功讀到額度的時間，UTC 到秒的 ISO 字串）。沒有問題時這兩個鍵不存在（#3196）。
 // 後台沒部署、沒登入、回錯（404／forbidden）時一律當「沒有列表」（null），畫面退回各設備自己回報的數字。
+import { STATE } from '../device/device-state.mjs'
 import { deviceNameOf } from '../device/device-known.mjs'
 import { agoText } from './cloud-invite.mjs'
 import { QUOTA_LINES, STALE_MS, planLabel, quotaBar, resetIn } from './account-quota.mjs'
@@ -312,6 +313,7 @@ export const deviceRowOffline = (d, v) => d?.self !== true && (d?.online === fal
 /** 登入失效（#1960，電腦、手機同一份）：設備列、卡片頂端標籤、額度區、名單上方提示的字都在這裡 */
 export const LOGIN_LOST_TEXT = Object.freeze({
   button: '重新登入',
+  authButton: '重新授權',
   row: '登入已失效',
   rowElsewhere: '登入已失效，到那台重新登入',   // 現在沒辦法從這裡替那台重新登入（離線、ASN 沒開）：不放鈕，講清楚去哪做
   tag: '登入已失效',
@@ -407,8 +409,8 @@ export function accountDeviceRows(devices, vendor, email, usedOn, opts = {}) {
 export function deviceLoginLost(device) {
   const v = (device?.vendors ?? []).find(x => x.key === 'claude')
   const lost = (v?.accounts ?? []).filter(a => a?.loginFailed === true)
+  if (v?.state !== STATE.LOGIN_FAILED && !lost.length) return null
   const relogin = v?.relogin?.kind === 'remote'
-  if (!relogin && !lost.length) return null
   const account = String((lost.find(a => a.current) ?? lost[0])?.email ?? '')
   return { relogin, reason: relogin ? LOGIN_LOST_TEXT.row : LOGIN_LOST_TEXT.rowElsewhere, account }
 }

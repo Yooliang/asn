@@ -36,6 +36,9 @@ pub fn is_compliant(name: &str) -> bool {
     crate::launch::config::valid_partner_name(name)
 }
 
+mod compliant;
+pub use compliant::to_compliant;
+
 /// 名單顯示、各表與寄信用的名字，要不要改用 [`effective`] 給的名字（#2498 最後一張小 PR 才打開；現在一律照原名）。
 /// 關著時 ASN 用的名字就是視窗現名，行為與以前相同
 pub const fn display_effective() -> bool {
@@ -64,6 +67,13 @@ pub fn effective(raw: &str, last_good: Option<&str>) -> Effective {
     match last_good.filter(|g| is_compliant(g)) {
         Some(g) => make(g, Pending::NotAsnRule, true),
         None => make(raw, Pending::NotAsnRule, false),
+    }
+}
+
+pub fn effective_assigned(raw: &str, last_good: Option<&str>, alias: Option<&str>) -> Effective {
+    match alias.filter(|a| is_compliant(a)) {
+        Some(a) if !is_compliant(raw) => Effective { name: a.to_string(), raw: raw.to_string(), pending: Pending::NotAsnRule, from_last_good: false },
+        _ => effective(raw, last_good),
     }
 }
 
@@ -106,6 +116,15 @@ mod tests {
         let long = format!("my partner {}", "長".repeat(59));
         assert_eq!(effective(&long, None).name, long);
         assert_eq!(effective(&long, Some("T-甲")).name, "T-甲");
+    }
+
+    #[test]
+    fn _2622_有轉出來的名字就用它_沒有才沿用舊名() {
+        let e = effective_assigned("my partner", Some("T-甲"), Some("my-partner"));
+        assert_eq!((e.name.as_str(), e.raw.as_str(), e.pending, e.from_last_good), ("my-partner", "my partner", Pending::NotAsnRule, false));
+        assert_eq!(effective_assigned("my partner", Some("T-甲"), None).name, "T-甲");
+        assert_eq!(effective_assigned("my partner", Some("T-甲"), Some("not ok")).name, "T-甲", "轉換結果不合規就不信");
+        assert_eq!(effective_assigned("T-乙", Some("T-甲"), Some("my-partner")).name, "T-乙", "現名合規就用現名");
     }
 
     #[test]

@@ -11,11 +11,11 @@ export const CHATPANE_TEMPLATE = `
   <term-view v-if="termShown" ref="tvEl" @unsent="restoreDraft" @used="onTermUsed":api="termViewApi" :event-hub="eventHub" :partner-id="termPartnerId" :name="termViewName" :active="active" :keep="viewActive === null"></term-view>
   <remote-view v-if="remoteShown && !typingShown" ref="rvEl" :ended-note="typingEndedNote" :api="remoteViewApi" :event-hub="eventHub" :node="friend.node" :name="termViewName" :machine="friend.device || friend.machine || friend.nodeName || ''" :active="remoteLive" :bar-inline="false" @cancel="showMsgs" @status="s => setRemoteBar('view', s)" @started="$emit('remote-started', $event)" @ended="$emit('remote-ended')" @screen="onRemoteScreen"></remote-view>
   <remote-input v-if="typingShown" ref="rinEl" @unsent="restoreDraft" :bar-inline="false" @status="s => setRemoteBar('input', s)" :api="remoteInputApi" :event-hub="eventHub" :node="friend.node" :name="termViewName" :machine="friend.device || friend.machine || friend.nodeName || ''" :active="remoteLive" @back="remoteTyping = false" @screen="onRemoteScreen" :snap="waitSnap" @phase="p => { inputPhase = p }" @refused="onInputRefused"></remote-input>
-  <div class="m-term-keys" :data-toast-anchor="phone ? 'foot' : null" v-if="keyRowShown" role="group" :aria-label="KEYS_TEXT.row">
+  <div class="m-term-keys" :class="{ 'is-wide-sub': numberKeyList.some(k => k.span > 1) }" :data-toast-anchor="phone ? 'foot' : null" v-if="keyRowShown" role="group" :aria-label="KEYS_TEXT.row">
     <button v-for="k in TERM_KEYS" :key="k.id" type="button" class="m-term-key" :class="'k-' + k.id" :aria-label="k.aria" :disabled="!keysUsable" @click="pressKey(k)">{{ k.label }}</button>
     <button type="button" class="m-term-copy" :aria-label="KEYS_TEXT.copy" :title="KEYS_TEXT.copy" @click="copyScreen"><line-icon name="copy" :size="22"></line-icon>{{ KEYS_TEXT.copyLabel }}</button>
     <span class="m-term-copied" role="status" v-if="copyNote">{{ copyNote }}</span>
-    <button v-for="k in numberKeyList" :key="'n' + k.id" type="button" class="m-term-key m-term-sub" :class="'k-' + k.id" :aria-label="k.aria" :title="k.title" :disabled="!keysUsable" @click="pressKey(k)">{{ k.label }}</button>
+    <button v-for="k in numberKeyList" :key="'n' + k.id" type="button" class="m-term-key m-term-sub" :class="'k-' + k.id" :aria-label="k.aria" :title="k.title" :style="{ '--span': k.span }" :disabled="!keysUsable" @click="pressKey(k)">{{ k.label }}</button>
     <button v-if="urlRow.kind !== 'none'" type="button" class="m-term-login m-term-sub" :aria-label="urlRow.aria" :title="urlRow.aria" @click="onUrlRow"><span>{{ urlRow.label }}</span><line-icon v-if="urlRow.kind === 'one'" name="external" :size="18"></line-icon><span v-else class="m-term-count">{{ urlRow.count }}</span></button>
   </div>
   <div class="conv" v-show="!paneTermShown">
@@ -76,7 +76,6 @@ export const CHATPANE_TEMPLATE = `
                 <div class="wake-tags" v-if="m.wake && m.wake.length" aria-label="叫醒順序"><template v-for="(w, wi) in m.wake" :key="wi"><span v-if="wi > 0 && !w.off && !m.wake[wi - 1].off" class="wake-arrow" aria-hidden="true">→</span><span class="wake-tag" :class="{ off: w.off, offline: w.offline }" :title="w.offline ? '目前離線，上線後會看到' : w.off ? '不通知' : ''">{{ w.label }}<small class="wake-off" v-if="w.offline">（離線）</small></span></template></div>
               </div>
               <div class="call-end-note" v-if="shownBody(m).ends">{{ CALL_END_NOTE }}</div>
-              <div class="unanswered" v-if="m.k === 'me' && m.unanswered != null && !isAsn">{{ m.unanswered > 0 ? '超過 ' + m.unanswered + ' 分鐘未回' : '對方視窗已關閉，未回' }}</div>
               <div class="photos" v-if="m.photos && m.photos.length">
                 <div class="att-grid" v-if="useGrid(imgsOf(m).length)" :style="{ '--gw': gridCellPx + 'px' }">
                   <att-photo v-for="p in imgsOf(m)" :key="p.id" :p="p" :state="picState(p)" :src="picSrc(p)" :box="picBox(p)" :cell="gridCellPx" :title="photoTitle(p)" :big-text="picBig(p)" :can-open="!!photoApi" @open="openPhoto(p)" @retry="wantInline(p, true)" @load="wantInline(p, true)"></att-photo>
@@ -133,7 +132,7 @@ export const CHATPANE_TEMPLATE = `
           <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7.5h3.2l1.5-2.4h6.6l1.5 2.4H20a1 1 0 0 1 1 1V18a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8.5a1 1 0 0 1 1-1z" fill="#e8f3ff" stroke="#4a5d73" stroke-width="1.4" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.6" fill="#fff" stroke="#2f7d3c" stroke-width="1.6"/></svg>
           <line-icon name="camera"></line-icon>
         </button>
-        <input ref="camEl" v-if="camera" type="file" accept="image/*" capture="environment" hidden @change="pickCamera" @cancel="cameraMissed" aria-hidden="true" tabindex="-1">
+        <input ref="camEl" v-if="camera" type="file" accept="image/*" capture="environment" hidden @change="pickCamera" @cancel="cameraCancelled" aria-hidden="true" tabindex="-1">
         <button class="tool icon" type="button" @click="docEl && docEl.click()" :disabled="photoBusy" aria-label="傳送檔案" title="傳送檔案（pdf、txt、md、json、csv、zip、docx、xlsx、pptx，單檔 25 MB 內；一次可以選多個）" v-show="!termCompose">
           <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 2.5h8.5L19 7v14.5H6z" fill="#fff" stroke="#4a5d73" stroke-width="1.4" stroke-linejoin="round"/><path d="M14.5 2.5V7H19" fill="none" stroke="#4a5d73" stroke-width="1.4" stroke-linejoin="round"/><path d="M9 12h7M9 15.5h7" stroke="#2f7d3c" stroke-width="1.5" stroke-linecap="round"/></svg>
           <line-icon name="file"></line-icon>

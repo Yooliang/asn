@@ -141,7 +141,7 @@ test('畫面接線：開新夥伴在內頁裡、不再是滿版層；先問的�
   const html = read('ui', 'pages/m/m.html'), js = jsSource('ui/pages/m/m.js')
   const fourth = html.slice(html.indexOf('<section class="m-pg m-fourth"'), html.indexOf('<!-- /內頁 -->'))
   assert.match(fourth, /<div class="m-pgin m-lch" v-else-if="fourthPage\.kind === 'launch'">/)
-  assert.match(fourth, /<div class="m-title">\{\{ lchTitle \}\}<\/div>/)
+  assert.match(fourth, /<asn-phone-head chat back :title="lchTitle" :sub="lchStep2 \? '開在 ' \+ lch\.deviceLabel : '先選一台電腦，夥伴會開在那台上'" @back="back">/)
   assert.match(js, /const lchStep2 = computed\(\(\) => fourthPage\.value\?\.kind === 'launch' && fourthPage\.value\.step === 2 && !!lch\.node && lch\.phase === 'form'\)/)
   assert.match(js, /fourthNav\.pushLayer\(launchPage\(2\)\)/, '下一步＝多一層')
   assert.match(js, /const closeLaunch = \(\) => fourthNav\.closePage\(\)/)

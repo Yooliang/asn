@@ -21,9 +21,12 @@ test('無視窗版 run 與 run_inbox 都啟動在線回報，停止時都 abort'
   for (const head of ['fn run(', 'fn run_inbox(']) {
     const body = fnBody(src, head)
     // #2863：回呼接到自己更新的 on_report（沒接上的話，手機按更新要等逾時）
-    assert.match(body, /let presence = crate::relay::spawn_headless\(relay\.clone\(\), move \|\| agent\.clone\(\)\.on_report\(\)\)/, `${head} 啟動在線回報`)
+    assert.match(body, /let presence = spawn_presence\(&relay, agent, &work_dir\)/, `${head} 啟動在線回報`)
     assert.match(body, /presence\.abort\(\)/, `${head} 停止時 abort`)
   }
+  const helper = fnBody(src, 'fn spawn_presence(')
+  assert.match(helper, /crate::relay::spawn_headless\(relay\.clone\(\), move \|\| \{/, '共用函式啟動在線回報')
+  assert.match(helper, /update\.on_report\(\)\.await;\s*authorize\.on_report\(\)\.await;/, '回呼先接自己更新，再接手機授權')
   // 無視窗版的回呼要真的把安裝請求接到「回報不能」，不然請求會被取走卻沒人回報，手機要等 30～40 分鐘才逾時
   const shared = code(read('relay/presence_loop.rs').split('#[cfg(test)]')[0])
   assert.match(fnBody(shared, 'pub fn spawn_headless<'), /refuse_remote_requests\(/, 'spawn_headless 把 refuse_remote_requests 接進迴圈')

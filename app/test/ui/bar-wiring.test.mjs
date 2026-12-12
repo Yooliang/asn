@@ -180,18 +180,35 @@ test('跳轉：找不到原訊息時條上寫那一句（一般樣式）、沒�
   } finally { t.restore(); m.unmount() }
 })
 
-test('拍照：沒拍到照片是失敗（紅邊）：條上寫白話說明、同時在對話尾端留記錄；沒有按鈕', async () => {
+test('拍照：打不開相機（按下去很快回來、相機沒開過）才說：條上寫白話說明一句、不在對話紀錄再留一筆；沒有按鈕', async () => {
   const t = fakeFive()
   const m = await mountShell(V => V.reactive({ friend: F(), log: [], noBar: true, camera: true, phone: true }))
   try {
     cp.openCamera(); cp.cameraMissed(); await settle(m)
-    assert.match(barText(m), /^沒有拍到照片：可能取消了，或沒有允許 ASN 使用相機/)
+    assert.match(barText(m), /^打不開相機：請到手機的「設定 → 應用程式 → ASN → 權限」確認相機已允許/)
     assert.match(bar(m).className, /is-failed/)
     assertNoEl(bar(m), 'button')
-    assert.equal(records.length, 1, '失敗留記錄一次')
-    assert.equal(records[0].friendId, 'M1/p1'); assert.equal(records[0].tone, 'fail'); assert.equal(records[0].key, 'camera')
+    assert.equal(records.length, 0, '只說一次，不留記錄（#3449）')
     assert.equal(t.armed.length, 1); assert.ok(t.armed[0] >= 6000, '失敗用結果提示的秒數（6 秒起）')
   } finally { t.restore(); m.unmount() }
+})
+
+test('拍照：本人取消什麼都不說（相機開過又沒照片回來、選檔欄位說取消都一樣），條上不跳紅字、不留記錄', async () => {
+  const m = await mountShell(V => V.reactive({ friend: F(), log: [], noBar: true, camera: true, phone: true }))
+  try {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' })
+    cp.openCamera(); document.dispatchEvent(new Event('visibilitychange'))
+    delete document.visibilityState
+    cp.cameraCancelled(); await settle(m)
+    assert.ok(m.find('.typing .usage-bar'), '取消後回到額度列，沒有警告')
+    assert.equal(records.length, 0, '取消不留記錄')
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' })
+    cp.openCamera(); document.dispatchEvent(new Event('visibilitychange'))
+    delete document.visibilityState
+    cp.cameraMissed(); await settle(m)
+    assert.ok(m.find('.typing .usage-bar'), '相機開過、等不到照片也當本人取消，不跳紅字')
+    assert.equal(records.length, 0)
+  } finally { delete document.visibilityState; m.unmount() }
 })
 
 test('念出：手機念不出來的說明走同一個語音來源（失敗樣式、留記錄）；說明清掉就撤回', async () => {

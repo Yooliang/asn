@@ -1,0 +1,14 @@
+{
+  "reason": "asn#2863 B2：手機帳號列的鈕改成「重新授權」，冒煙探測跟著改找新字；基準那邊（主線還是「重新登入」）按不到鈕、沒開抽屜，新版九個情境探測都走完、抽屜標題「授權 Claude」與各步驟畫面都在（領隊逐一看過報告，wait、healthy、line 看過並排圖）",
+  "scenarios": [
+    "m-relogin",
+    "m-relogin-wait",
+    "m-relogin-healthy",
+    "m-relogin-modern",
+    "m-relogin-already",
+    "m-relogin-line",
+    "m-relogin-done",
+    "m-relogin-failed",
+    "m-relogin-noreply"
+  ]
+}

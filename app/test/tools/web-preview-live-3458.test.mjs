@@ -4,14 +4,13 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import vm from 'node:vm'
 import { Window } from 'happy-dom'
 import { buildPreview } from '../../../web/build.mjs'
 import { GENERIC_FORBIDDEN } from '../../../web/lib/names.mjs'
 import { skinJs, stepsJs } from '../../../web/lib/page-shim.mjs'
 import { SCREENS } from '../../../web/lib/screens.mjs'
+import { framed, PREVIEW_ORIGIN as ORIGIN } from '../helpers/framed.mjs'
 
-const ORIGIN = 'http://preview.local'
 const nap = ms => new Promise(r => setTimeout(r, ms))
 
 test('#3458 目錄頁：換外觀、換版面沿用同一個畫面框並通知裡面；只有換情境才換框', async t => {
@@ -26,7 +25,7 @@ test('#3458 目錄頁：換外觀、換版面沿用同一個畫面框並通知�
   })
   const dist = path.join(out, 'dist')
   await buildPreview({ out: dist, prep: false, names: { renames: [], forbidden: GENERIC_FORBIDDEN }, log: () => {} })
-  win.document.body.innerHTML = fs.readFileSync(path.join(dist, 'index.html'), 'utf8').split('<body>')[1].split('<script')[0]
+  win.document.body.innerHTML = fs.readFileSync(path.join(dist, 'catalog.html'), 'utf8').split('<body>')[1].split('<script')[0]
   await import(pathToFileURL(path.join(dist, 'catalog.js')).href)
 
   const sent = []
@@ -41,8 +40,11 @@ test('#3458 目錄頁：換外觀、換版面沿用同一個畫面框並通知�
   assert.equal(first.getAttribute('src'), src, '換外觀不可以改網址重開')
   assert.deepEqual(sent.splice(0), [[{ type: 'preview-skin', skin: 'modern' }, ORIGIN]])
   assert.match(win.document.querySelector('.open').getAttribute('href'), /skin=modern/)
+  const inUrl = key => new URLSearchParams(win.location.search).get(key)
+  assert.equal(inUrl('skin'), 'modern', '網址要跟著換外觀，重整或傳連結看到同一個')
 
   press('.devices button[data-key="phone"]')
+  assert.equal(inUrl('device'), 'phone', '網址要跟著換版面')
   assert.ok(frameNow() === first, '換版面不可以換掉畫面框')
   assert.equal(win.document.querySelector('.stage .frame').style.width, '392px')
   assert.deepEqual(sent.splice(0), [[{ type: 'preview-resize' }, ORIGIN]])
@@ -58,19 +60,6 @@ test('#3458 目錄頁：換外觀、換版面沿用同一個畫面框並通知�
   assert.ok(frameNow() !== first, '換情境要換成新的畫面框')
   assert.match(frameNow().getAttribute('src'), /skin=modern/)
 })
-
-const framed = (code, { width = 900, extra = {} } = {}) => {
-  const parent = {}
-  const handlers = []
-  const window = { innerWidth: width, parent, ...extra.window }
-  vm.runInNewContext(code, {
-    window, location: { origin: ORIGIN, search: extra.search ?? '' }, URLSearchParams, setTimeout, console,
-    addEventListener: (type, run) => (type === 'message' ? handlers.push(run) : run()),
-    ...extra.globals,
-  })
-  const post = (data, { source = parent, origin = ORIGIN } = {}) => handlers.forEach(run => run({ data, source, origin }))
-  return { window, post }
-}
 
 test('#3458 畫面裡收到換外觀：走清單頁本來收 asn:set 的那條路，之後讀存檔也是新外觀；別人送的不理', async () => {
   const heard = []

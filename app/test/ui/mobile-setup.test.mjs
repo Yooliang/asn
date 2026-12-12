@@ -74,11 +74,11 @@ test('#1860／#2557 手機的入口：「安裝並登入」只進確認；「重
 
 test('重新登入 Claude（#1512 C）：只看那台回報登入失效，不受安裝入口的總開關影響；這只是入口，放不放行由那台電腦決定', async () => {
   const { RELOGIN_TEXT } = await import('../../ui/lib/mobile/mobile-setup.mjs')
-  const { reloginAction, STATE } = await import('../../ui/lib/device/device-state.mjs')
+  const { authorizeAction, STATE } = await import('../../ui/lib/device/device-state.mjs')
   const base = { vendor: 'claude', online: true, asnOnline: true, state: STATE.LOGIN_FAILED }
-  assert.deepEqual(reloginAction(base), { kind: 'remote' })
-  for (const [k, v] of [['isSelf', true], ['phone', true], ['online', false], ['asnOnline', false], ['vendor', 'codex']]) assert.equal(reloginAction({ ...base, [k]: v }), null, k)
-  for (const s of Object.values(STATE).filter(s => s !== STATE.LOGIN_FAILED)) assert.equal(reloginAction({ ...base, state: s }), null, s)
+  assert.deepEqual(authorizeAction(base), { kind: 'remote' })
+  for (const [k, v] of [['isSelf', true], ['phone', true], ['online', false], ['asnOnline', false], ['vendor', 'codex']]) assert.equal(authorizeAction({ ...base, [k]: v }), null, k)
+  for (const s of Object.values(STATE).filter(s => s !== STATE.LOGIN_FAILED)) assert.equal(authorizeAction({ ...base, state: s }), null, s)
   // 重新登入不受安裝開關限制：不再要求那台打開「允許從手機替這台安裝並登入」，改成同一個帳號、而且已經裝好
   assert.doesNotMatch(RELOGIN_TEXT.confirmNeed, /允許從手機/)
   assert.match(RELOGIN_TEXT.confirmNeed, /登入著同一個 ASN 帳號/)

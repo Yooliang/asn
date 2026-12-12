@@ -103,7 +103,7 @@ const STAGE_READY = `(() => {
   return frames.length > 0 && frames.every(f => f.contentDocument?.documentElement.dataset.preview === 'ready') ? 'frame' : '';
 })()`
 const checkCatalog = (cdp, base, { skin, shots, views }, timeoutMs) => withPage(cdp, { base, width: 1600, height: 900, mobile: false }, async S => {
-  await S('Page.navigate', { url: `${base}/?skin=${skin}` })
+  await S('Page.navigate', { url: `${base}/catalog.html?skin=${skin}` })
   const rows = await until(S, `document.querySelectorAll('.menu button').length`, timeoutMs)
   if (!rows) throw new Error('目錄頁左邊沒有任何情境可選')
   for (const { key: device } of views) {
@@ -117,10 +117,60 @@ const checkCatalog = (cdp, base, { skin, shots, views }, timeoutMs) => withPage(
   }
 })
 
+const checkDemo = (cdp, base, demo, { skin, shots }, timeoutMs) => withPage(cdp, { base, width: 1400, height: 800, mobile: false }, async S => {
+  await S('Page.navigate', { url: `${base}/?skin=${skin}` })
+  const inside = `document.querySelector('.stage iframe')?.contentDocument`
+  if (!(await until(S, `${inside}?.documentElement.dataset.preview === 'ready'`, timeoutMs))) throw new Error('示範頁裡的畫面一直沒有畫好')
+  const hidden = `${inside}?.documentElement.classList.contains('frame-native')`
+  const mark = `document.querySelector('.frame-opt button')?.getAttribute('aria-pressed')`
+  const frameSteps = [
+    ['桌面版面預設有視窗框', '', false],
+    ['手機版面預設沒有視窗框', `document.querySelector('.devices button[data-key="phone"]').click()`, true],
+    ['換回桌面版面又有視窗框', `document.querySelector('.devices button[data-key="desk"]').click()`, false],
+    ['按「視窗框」收起來', `document.querySelector('.frame-opt button').click()`, true],
+    ['再按一次又出現', `document.querySelector('.frame-opt button').click()`, false],
+  ]
+  for (const [what, act, gone] of frameSteps) {
+    if (act) await evalValue(S, act)
+    if (!(await until(S, `${hidden} === ${gone} && ${mark} === '${!gone}'`, timeoutMs))) throw new Error(`「視窗框」：${what}，畫面的標題列與按鈕的選取狀態不對`)
+  }
+  for (const page of demo.pages) {
+    for (const v of [...page.variants, page.variants[0]]) {
+      if (!(await until(S, `(() => { const b = document.querySelector('.panel button[data-key="${v.id}"]'); b?.click(); return !!b })()`, timeoutMs))) throw new Error(`右側沒有「${v.title}」`)
+      const hit = `[...(${inside}?.querySelectorAll(${JSON.stringify(v.see ?? v.gone)}) ?? [])].some(e => e.getClientRects().length > 0)`
+      const want = v.see ? hit : `!!${inside}?.querySelector(${JSON.stringify(page.at)}) && !${hit}`
+      if (!(await until(S, want, timeoutMs))) throw new Error(`按了「${v.title}」畫面沒有跟著換`)
+      const marks = page.variants.map(x => `${x.id}:${x.id === v.id}`).join(',')
+      const shown = `[...document.querySelectorAll('.panel button')].map(b => b.dataset.key + ':' + b.getAttribute('aria-pressed')).join(',')`
+      if (!(await until(S, `${shown} === ${JSON.stringify(marks)}`, timeoutMs))) throw new Error(`按了「${v.title}」右側的「已選」標示沒有跟著換`)
+      await nap(SETTLE_MS)
+      if (shots) writeFileDeep(path.join(shots, `demo-${skin}-${page.key}-${v.id}.png`), await capturePng(S))
+    }
+  }
+})
+
+const checkDemoDevice = (cdp, base, demo, { skin }, timeoutMs) => withPage(cdp, { base, width: 430, height: 900, mobile: false }, async S => {
+  const inside = `document.querySelector('.stage iframe')?.contentDocument`
+  const press = (sel, text, rowText) => `(() => { const d = ${inside}; if (!d) return false; const b = [...d.querySelectorAll(${JSON.stringify(sel)})].find(e => e.getClientRects().length > 0 && e.textContent.includes(${JSON.stringify(text)}) && (!${JSON.stringify(rowText)} || e.closest('.m-dv-row')?.textContent.includes(${JSON.stringify(rowText)}))); if (!b) return false; b.click(); return true })()`
+  const route = [['手機版面上方的「設定」', press('.ttab-settings', '')], ['設定裡的「設備」', press('.m-row-btn', '設備')], ['辦公室那一列的「詳情」', press('.m-dv-row button', '詳情', '辦公室')]]
+  const loaded = `(() => { const t = ${inside}?.querySelector('.m-dv-node, .dv-set')?.innerText ?? ''; const name = ${inside}?.querySelector('.nf-head .m-title')?.textContent ?? ''; return t !== '' && (name + t).includes('辦公室') && !t.includes('正在讀取這台的帳號資料') })()`
+  for (const v of demo.pages[0].variants) {
+    await S('Page.navigate', { url: `${base}/?skin=${skin}&device=phone&sim=1` })
+    if (!(await until(S, `${inside}?.documentElement.dataset.preview === 'ready'`, timeoutMs))) throw new Error('示範頁裡的畫面一直沒有畫好')
+    if (!(await until(S, `(() => { const b = document.querySelector('.panel button[data-key="${v.id}"]'); b?.click(); return !!b })()`, timeoutMs))) throw new Error(`右側沒有「${v.title}」`)
+    await nap(1500)
+    for (const [what, step] of route) {
+      if (!(await until(S, step, timeoutMs))) throw new Error(`選了「${v.title}」後，手機版面走不到${what}`)
+      await nap(600)
+    }
+    if (!(await until(S, loaded, timeoutMs))) throw new Error(`選了「${v.title}」後，辦公室的設備詳情一直在讀取帳號資料`)
+  }
+})
+
 const run = async () => {
   const opts = readArgs(process.argv.slice(2))
   if (!fs.existsSync(path.join(DIST, 'screens.js'))) throw new Error('web/dist 還沒建：先跑 node web/build.mjs')
-  const { SCREENS, SKINS, VIEWS } = await import(`${pathToFileURL(path.join(DIST, 'screens.js')).href}?t=${Date.now()}`)
+  const { DEMO, SCREENS, SKINS, VIEWS } = await import(`${pathToFileURL(path.join(DIST, 'screens.js')).href}?t=${Date.now()}`)
   const skins = opts.skins.length ? opts.skins : SKINS.map(s => s.key)
   const jobs = skins.flatMap(skin => VIEWS.flatMap(view => SCREENS.filter(s => !opts.only.length || opts.only.includes(s.id)).flatMap(screen => screen.states.map(state => ({ screen, state, view, skin })))))
   const server = makePreviewServer(DIST)
@@ -148,6 +198,14 @@ const run = async () => {
       }
       for (const skin of skins) {
         failed.push(...(await checkCatalog(cdp, base, { skin, shots: opts.shots, views: VIEWS }, opts.timeoutMs)).map(p => `目錄頁（${skin}） ${p}`))
+      }
+      for (const skin of skins) {
+        const demo = await checkDemo(cdp, base, DEMO, { skin, shots: opts.shots }, opts.timeoutMs)
+        failed.push(...demo.map(p => `示範頁（${skin}） ${p}`))
+        printVerdict({ ok: !demo.length, message: `示範頁（${skin}）` })
+        const device = await checkDemoDevice(cdp, base, DEMO, { skin }, opts.timeoutMs)
+        failed.push(...device.map(p => `示範頁的設備詳情（${skin}） ${p}`))
+        printVerdict({ ok: !device.length, message: `示範頁的設備詳情（${skin}）` })
       }
     },
   })

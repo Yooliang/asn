@@ -54,6 +54,13 @@ test('實跑：新 Edge 對新後台——沒開下限時回 409 asn_outdated；
   assert.equal(log.length, before)
 })
 
+test('實跑：新 Edge 對放寬到 0.3.20 的後台——0.3.19 回 409 asn_outdated、0.3.20 收下', { skip }, async () => {
+  const low = await ready('gate', { version: '0.3.19' })
+  assert.deepEqual(await act(bridge(low, []), 'node_setup_request', phoneReq()), { status: 409, body: { error: 'asn_outdated' } })
+  const top = await ready('gate', { version: '0.3.20' })
+  assert.deepEqual(await act(bridge(top, []), 'node_setup_request', phoneReq()), { status: 200, body: { ok: true, already: false, state: 'pending' } })
+})
+
 test('實跑：舊呼叫形狀不變——install 兩參數、relogin 多帶 p_mode；codex 照舊帶本文', { skip }, async () => {
   const h = await ready('mig')
   await h.node('OLD', { version: '0.2.27' })

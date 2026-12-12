@@ -1,15 +1,15 @@
 {
-  "version": "0.3.18",
-  "notes": "- 改善：對話訊息可以整則複製，程式碼區塊右上角多一顆複製鈕\n- 改善：帳號頁多了 Muse，看得到本週額度；Muse 夥伴大頭貼上的小圖換成 Muse 的圖示\n- 改善：看終端的數字鈕直接寫出選項文字（例如「2 No」）\n- 修正：夥伴停著等你回答、但畫面讀不到字的時候，名單現在看得到舉手，對話裡有框可以處理\n- 修正：從手機換帳號沒成功時，原因寫得對了（例如一小時內切換太多次）\n- 修正：手機開新夥伴時追蹤中途出錯，不再一直顯示還在開",
-  "pub_date": "2026-12-11T10:06:48.468Z",
+  "version": "0.3.20",
+  "notes": "- 改善：電腦視窗拉窄時，設備詳情跟手機同一頁，看得到那台的 ASN 版本和上面的夥伴\n- 修正：設備頁裡有登入帳號的雲端代理，也標成「雲端」，不再當成電腦\n- 修正：Muse 的圖示不再有白底\n- 修正：手機拍照時自己按取消，不再跳紅字；相機打不開時才提醒一次",
+  "pub_date": "2026-12-12T01:39:03.235Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybjNyMGN3M09LRTV0c2hHT1haVFFjUDNQa013VERDeUIwQ0N3RXQ3b2pQMDhXbi8zU0dnTnVDSko0MGtlODlaTWNBcU92T3dlY1NsTGlsR1ArRldjcXcwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2OTgzNjA3CWZpbGU6QVNOXzAuMy4xOF94NjQtc2V0dXAuZXhlCkZZUkJuWWZEUHNCNXVlWXhZemkxSXJlMjNoVzRQTVdyR3hySFN0R3Y5bEV6VUhXRm9zR1NmYWpzdDFXTjl3M2Y3UkdsZGZ5Z0pQYVREQUhyNVBOTUJnPT0K",
-      "url": "https://asnmessenger.web.app/update/ASN_0.3.18_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybjZKcUNmc2R3RW9lVFhsOXdWRVVCWGViZWM3Wjc2TVlmWXlwTTNibG9ScElyVWVlclNWVWZKL2wvNG5CSDlTdG1iR1U0RzhuWEh5SkIxQ2FYTEkvWmdBPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MDM5NTQyCWZpbGU6QVNOXzAuMy4yMF94NjQtc2V0dXAuZXhlCi9WQ1l0NUxYcEY3aWNhS3B3U0RpMkI2ZWZuYVdXdnpWbWtsdk5CdlgxVGovUHZOSXgyVThydmhuTWxseU44R3NyaG9Hb2liOXlqRzFTR21RdjVYM0NRPT0K",
+      "url": "https://asnmessenger.web.app/update/ASN_0.3.20_x64-setup.exe"
     },
     "linux-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybjZoTEt5SXJZN3BGaG56REtzQ0M2aFl5T2Rzb25xeGlHcm1LWTdGMTA4d2ZaemVISFI4cEF5bDRuTSt5bFkrZnpvOWlCbFRuQitGNnQ3L003L0psc3dnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2OTg0NjUwCWZpbGU6QVNOXzAuMy4xOF9hbWQ2NC5BcHBJbWFnZQoyTVRSSEpibVBWWVBmZUh6MTBvSFdYeVhyRHNQNGlyUkJpQTRlZXRUUmlIWmpJbnFKSWsweDZBRTZRdWNHVVN6a0dMbld1Qkw1ZzVINHFlNFZiQ0RCdz09Cg==",
-      "url": "https://asnmessenger.web.app/update/ASN_0.3.18_amd64.AppImage"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0Nybno0Y2w3RytYUzhGa1Q1aEZYdzIrWmU3WW12RXpxYmtPYnVCd1RVbGVyUGY0ZFVSTVRKUnh6M1pXUVp0OWhNUmU5UUZBQjA4S01NK0NPVTJHK2ZsNUFrPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MDQwMjc0CWZpbGU6QVNOXzAuMy4yMF9hbWQ2NC5BcHBJbWFnZQoxdXZpeXVtbXVrdjdmRlBMWVZKeGNSK0xuVFVHQ0EyZ3AyUHBuTGZoaTMxVStOUlcvV0hacHZwUVBNQXJJWXUrOXpGNGJBNU56cC80RUN3ZVJWejBCZz09Cg==",
+      "url": "https://asnmessenger.web.app/update/ASN_0.3.20_amd64.AppImage"
     }
   }
 }

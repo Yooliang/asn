@@ -3,11 +3,12 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import {
-  SWALLOW_BASELINE_GIT, SWALLOW_HOW, SWALLOW_UPDATE_CMD, badExempt, compareSwallowed, explainSwallowed,
-  isScannedForSwallow, readSwallowBaseline, scanSwallowed, swallowBaselineText, swallowedLines,
+  SWALLOW_BASELINE_GIT, SWALLOW_HOW, SWALLOW_UPDATE_CMD, badExempt, baselineAt, compareSwallowed, explainSwallowed,
+  isScannedForSwallow, readSwallowBaseline, scanSwallowed, scanSwallowedAt, swallowBaselineText, swallowedLines,
 } from '../../../ci/swallowed-errors.mjs'
 import { baselineGrowth, renamedSince, scannedFiles } from '../../../ci/comment-lines.mjs'
-import { existsAt, resolveBaseRef, showAt } from '../helpers/pr-base.mjs'
+import { resolveBaseRef, showAt } from '../helpers/pr-base.mjs'
+import { stripSlashComments } from '../helpers/name-key-strip.mjs'
 import { repoRoot } from '../../../build/lib/root.mjs'
 
 const baseline = readSwallowBaseline()
@@ -23,13 +24,21 @@ test('#2617 只准減少：處數變少了，基準要跟著更新', () => {
   assert.deepEqual(better.map(b => `${b.file}：基準 ${b.allowed}，現在 ${b.now}`), [], `重新產生：${SWALLOW_UPDATE_CMD}（豁免的處數手動改）`)
 })
 
-test('#2617 舊帳只准減少：相對 PR base，files 欄不准變多、不准加新檔案', t => {
+test('#2617 舊帳只准減少：拿現在的規則重掃 PR base，files 欄不准比那個多、不准加新檔案', t => {
   const { ref, skip } = resolveBaseRef(repoRoot)
   if (skip) return t.skip(skip)
-  if (!existsAt(repoRoot, ref, SWALLOW_BASELINE_GIT)) return t.skip('PR base 上還沒有這份基準（第一次加入）')
-  const old = JSON.parse(showAt(repoRoot, ref, SWALLOW_BASELINE_GIT)).files
-  const { grew, added } = baselineGrowth(old, baseline.files, renamedSince(repoRoot, ref))
+  const { grew, added } = baselineGrowth(baselineAt(repoRoot, ref), baseline.files, renamedSince(repoRoot, ref))
   assert.deepEqual({ grew, added }, { grew: [], added: [] }, SWALLOW_HOW)
+})
+
+test('#3432 重掃某個提交：掃得到、只含範圍內的檔、處數都是正整數', () => {
+  const at = scanSwallowedAt(repoRoot, 'HEAD')
+  assert.ok(Object.keys(at).length > 100, `只掃到 ${Object.keys(at).length} 個檔`)
+  for (const [file, n] of Object.entries(at)) assert.ok(isScannedForSwallow(file) && Number.isInteger(n) && n > 0, `${file}：${n}`)
+  const files = baselineAt(repoRoot, 'HEAD')
+  const excused = JSON.parse(showAt(repoRoot, 'HEAD', SWALLOW_BASELINE_GIT)).exempt
+  assert.ok(Object.keys(excused).length > 0, '要有豁免的檔才量得到扣除')
+  for (const [file, e] of Object.entries(excused)) assert.equal(files[file] ?? 0, Math.max(0, (at[file] ?? 0) - e.count), `${file}：豁免的處數要從舊帳扣掉`)
 })
 
 test('#2617 基準檔的形狀：排序固定、正整數、檔案在掃描範圍內、豁免都有原因', () => {
@@ -72,7 +81,68 @@ test('#2617 自證 前端：有記 log、有處理、有回別的值的不算', 
   for (const code of kept) assert.equal(front(code), 0, code)
 })
 
+test('#3432 前端：沒處理就回空值的等價寫法都算', () => {
+  const counted = [
+    'try { a() } catch (e) { e }',
+    'try { a() } catch { void 0 }',
+    'try { a() } catch (e) { void e }',
+    'try { a() } catch { return null }',
+    'try { a() } catch { return [] }',
+    'try { a() } catch { return {} }',
+    'try { a() } catch { return }',
+    'try { a() } catch { return undefined }',
+    'try { a() } catch { return false }',
+    'try { a() } catch { return 0 }',
+    "try { a() } catch { return '' }",
+    'p.catch(() => ({}))',
+    'p.catch(() => 0)',
+    "p.catch(() => '')",
+    'p.catch(()=>{return null})',
+    'p.catch(function noop(){})',
+    'p.then(ok, () => {})',
+    'p.then(a => f(a), () => null)',
+    'p.then(ok, function () {})',
+  ]
+  for (const code of counted) assert.equal(front(code), 1, code)
+})
+
+test('#3432 前端：有處理、有往外丟、有帶出錯誤的不算', () => {
+  const kept = [
+    'try { a() } catch (e) { throw e }',
+    'try { a() } catch (e) { return e }',
+    'try { a() } catch (e) { report(e) }',
+    'try { a() } catch (e) { report(e); return null }',
+    'try { a() } catch { return fallback }',
+    'try { a() } catch { return { ok: false } }',
+    'try { a() } catch { value = null }',
+    'try { a() } catch { if (retry) return null }',
+    'p.then(ok)',
+    'p.then(ok, report)',
+    'p.then(() => {})',
+    'p.then(ok, e => { console.info(e) })',
+    'p.catch(() => 1)',
+  ]
+  for (const code of kept) assert.equal(front(code), 0, code)
+})
+
+test('#3432 字串、樣板、正規式裡寫的 catch 不算；html 只看 script 裡面', () => {
+  for (const code of [
+    'const s = "try {} catch {}"',
+    "const s = 'p.catch(() => {})'",
+    'const s = `catch { return null }`',
+    'const r = /catch {}/g',
+  ]) assert.equal(front(code), 0, code)
+  assert.equal(front('<p>catch {}</p>\n<script>try { a() } catch { return null }</script>', 'app/ui/pages/x/x.html'), 1)
+  const source = 'const a = "x // y"; b()\n'
+  assert.equal(stripSlashComments(source, { maskLiterals: true }).length, source.length)
+})
+
 const rust = code => swallowedLines(code, 'app/src-tauri/src/x.rs').length
+
+test('#3432 Rust：Some／Ok／Err 是建構不是呼叫，裡面的呼叫與系統 API 照算', () => {
+  for (const code of ['let _ = Some(1);', 'let _ = Ok(());', 'let _ = Err(e);', 'let _ = Option::Some(x);']) assert.equal(rust(`fn a() {\n    ${code}\n}`), 0, code)
+  for (const code of ['let _ = Some(f());', 'let _ = Ok(tx.send(a));', 'let _ = CoInitializeEx(None, COINIT_MULTITHREADED);', 'let _ = OkToGo(1);']) assert.equal(rust(`fn a() {\n    ${code}\n}`), 1, code)
+})
 
 test('#2617 自證 Rust：let _ = 或 _ = 丟掉呼叫結果才算，select! 分支不算', () => {
   const counted = [

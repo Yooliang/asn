@@ -208,6 +208,24 @@ test('#2425 搬家（紅）：來源檔減少的量比目的地新增的少（�
   assert.deepEqual(r.usesGrew, [])
   assert.match(r.badSource[0], /減少 1 處，少於新增的 2 處/)
 })
+test('#2425 搬家（紅）：目的地其實沒有新增、來源也沒有減少（基準寫了搬家，掃出來什麼都沒動）', () => {
+  const r = move({ headFiles: BASE_FILES })
+  assert.deepEqual(r.badSource, [`${KEY}（目的地 ${DEST} 沒有新增用處）`])
+})
+test('#2425 搬家（紅）：來源寫了兩個檔，其中一個其實沒有減少，不能用另一個的減少量代替', () => {
+  const A = 'ui/lib/a.mjs', B = 'ui/pages/m/m.html'
+  const key = 'warn（ui/parts/p.mjs）'
+  const headFiles = { warn: { [A]: 0, [B]: 2, 'ui/parts/p.mjs': 2 } }
+  const r = move({ base: G({ warn: [A, B] }), baseFiles: { warn: { [A]: 2, [B]: 2 } }, headFiles, head: G({ warn: [A, B, 'ui/parts/p.mjs'] }, { [key]: { note: MOVE_NOTE, from: [A, B] } }) })
+  assert.deepEqual(r.badSource, [`${key}（來源 ${B} 沒有減少）`])
+})
+test('#2425 搬家（紅）：來源兩個檔的減少量要加總，加總 4 處不夠新增的 5 處', () => {
+  const A = 'ui/lib/a.mjs', B = 'ui/pages/m/m.html'
+  const key = 'warn（ui/parts/p.mjs）'
+  const run = added => move({ base: G({ warn: [A, B] }), baseFiles: { warn: { [A]: 3, [B]: 3 } }, headFiles: { warn: { [A]: 1, [B]: 1, 'ui/parts/p.mjs': added } }, head: G({ warn: [A, B, 'ui/parts/p.mjs'] }, { [key]: { note: MOVE_NOTE, from: [A, B] } }) })
+  assert.deepEqual(run(4).badSource, [])
+  assert.deepEqual(run(5).badSource, [`${key}（來源 ${A}、${B} 減少 4 處，少於新增的 5 處）`])
+})
 test('#2425 搬家（紅）：搬家了但基準沒把 A 換成 B（還記著 A、沒記 B）——檔案層「基準有、實際沒有」那條會紅', () => {
   // 假資料：基準還是 A，實際找到的是 B。compareHintFiles 一邊抓到擴散、一邊抓到已不用
   assert.deepEqual(compareHintFiles({ 'm-err': ['ui/pages/m/m.html'] }, new Map([['m-err', ['ui/parts/notify-panel.mjs']]])),
@@ -271,6 +289,37 @@ test('#2425 用處數：只數 class 位置——註解、一般字串、屬性�
   const a = scanSources([{ rel: 'ui/pages/m/m.html', text: '<p class="m-err">x</p>' }])
   const b = scanSources([{ rel: DEST, text: 'const t = `<p class="m-err">${x}</p>`' }])
   assert.equal(a.uses.get('m-err'), b.uses.get('m-err'), 'html 屬性 → mjs 模板字串，同一把尺')
+})
+test('#2425 用處數：行註解、區塊註解、HTML 註解裡寫的 class 不算一處；<script> 裡的註解也不算；字串裡的 // 不是註解', () => {
+  const n = (text, ext, name = 'm-err') => countUses(text, ext).get(name) ?? 0
+  assert.equal(n('// <p class="m-err">舊寫法</p>\nconst a = 1', '.mjs'), 0)
+  assert.equal(n('const a = 1 // el.className = "m-err"', '.mjs'), 0)
+  assert.equal(n('/* h("p", { class: "m-err" }) */\nconst a = 1', '.js'), 0)
+  assert.equal(n('<!-- <p class="m-err">舊寫法</p> -->\n<p>x</p>', '.html'), 0)
+  assert.equal(n('<!--\n<p class="m-err">a</p>\n-->\n<p class="m-err">b</p>', '.html'), 1, '多行的 HTML 註解只吃註解本身')
+  assert.equal(n('<script>\n// el.className = "m-err"\n</script><p class="m-err">x</p>', '.html'), 1)
+  assert.equal(n('const u = "http://x.test/a"; el.className = "m-err"', '.mjs'), 1, '字串裡的 // 不會把後面的 class 吃掉')
+  assert.equal(n('const t = `<p class="m-err">${x}</p>`', '.mjs'), 1)
+  assert.equal(n('// 註解\nconst t = `<p class="m-err">a</p>`', '.mjs'), 1, '註解在前、真的用處在後：仍算一處')
+})
+test('#3512 用處數：正規表示式字面量裡的 // 或以斜線結尾，不會把同一行後面的程式當成行註解清掉', () => {
+  const n = text => countUses(text, '.mjs').get('m-err') ?? 0
+  assert.equal(n('const re = /https?:\\/\\//; el.className = "m-err"'), 1)
+  assert.equal(n('const re = /a\\//; el.className = "m-err"'), 1)
+  assert.equal(n('const re = /https?:\\/\\//; el.className = "m-err" // 後面真的行註解 el.className = "m-err"'), 1, '真的行註解照樣不算')
+})
+test('#3512 用處數：字串裡寫 <!--、後面某處有 -->，中間的程式不會被當成 HTML 註解清掉；字串裡自己收尾的 HTML 註解照樣不算', () => {
+  const n = text => countUses(text, '.mjs').get('m-err') ?? 0
+  assert.equal(n('const open = \'<!--\'; el.className = "m-err"; const close = \'-->\''), 1)
+  assert.equal(n('const open = "<!--"\nel.className = "m-err"\nconst close = "-->"'), 1)
+  assert.equal(n('const h = \'<!-- <p class="m-err">舊寫法</p> --><p class="m-err">新</p>\''), 1)
+  assert.equal(n('const t = `<!-- <p class="m-err">舊寫法</p> --><p class="m-err">新</p>`'), 1)
+  assert.equal(n('const t = `<!--\n<p class="m-err">a</p>\n-->\n<p class="m-err">b</p>`'), 1)
+})
+test('#2425 用處數：role 元素與一般 class 屬性在同一個標籤、前面有別的字時，仍只算一處', () => {
+  const n = (text, name = 'note') => countUses(text, '.html').get(name) ?? 0
+  assert.equal(n('先有一段字 <p role="note" class="note">x</p>'), 1)
+  assert.equal(n('先有一段字 <p role="note" class="note">x</p> 中間 <i role="alert" class="note">y</i>'), 2)
 })
 test('#2425 用處數：note 從 1 處改成放 2 處 class，守門要紅（舊版用整個字數，一般字會當餘額）', () => {
   const base = scanSources([{ rel: 'ui/lib/s.mjs', text: '<p class="note">x</p> ' + 'st.voice.note '.repeat(12) + '<i role="note">' }])
