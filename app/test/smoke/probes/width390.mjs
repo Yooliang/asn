@@ -61,9 +61,15 @@ const source = probe => `(async () => {
   if (want && labels().join('|') !== want) return { ok: false, why: '窄版分頁字或順序不對：' + labels().join('|') };
   if (kind === 'inner' && (labels()[3] === '通知' || !labels()[3])) return { ok: false, why: '內頁開著時第四格應換成內頁標題，實際「' + labels()[3] + '」' };
   if (shown(q('.list-pane > .me')) || shown(q('.list-pane > .top-tabs'))) return { ok: false, why: '窄版還看得到電腦的「我」區塊或上方分頁列' };
-  if (shown(q('.titlebar .t-text'))) return { ok: false, why: '窄版還看得到電腦自畫標題列的標題' };
-  const bar = q('.titlebar .t-btns');
-  if (!shown(bar) || bar.getBoundingClientRect().right < window.innerWidth - 20) return { ok: false, why: '窄版視窗鈕不在右上角' };
+  const shellEl = q('.shell.narrow-frame');
+  if (!shellEl) return { ok: false, why: '窄版沒有手機框' };
+  if (shellEl.querySelector('.titlebar, .t-btns, .tb')) return { ok: false, why: '手機框裡面還放著視窗鈕，視窗鈕要由外層包' };
+  const titlebar = q('.win > .titlebar');
+  if (!shown(titlebar)) return { ok: false, why: '外層標題列不見了，視窗鈕要由外層包' };
+  const bar = q('.win > .titlebar .t-btns');
+  if (!shown(bar) || bar.getBoundingClientRect().right < window.innerWidth - 20) return { ok: false, why: '外層視窗鈕不在標題列右邊' };
+  const tr = titlebar.getBoundingClientRect(), sr = shellEl.getBoundingClientRect();
+  if (tr.bottom > sr.top + 2) return { ok: false, why: '標題列疊進手機框：標題列底 ' + Math.round(tr.bottom) + '，框頂 ' + Math.round(sr.top) };
   const tabsEl = q('.list-pane .m-tabs');
   if (kind === 'chat' && skin === 'line') {
     if (shown(tabsEl)) return { ok: false, why: 'LINE 窄版對話頁應藏起分頁列，照手機' };
@@ -71,14 +77,14 @@ const source = probe => `(async () => {
   else if (skin === 'line' && kind !== 'chat') {
     if (tabsEl.getBoundingClientRect().bottom < window.innerHeight - 4) return { ok: false, why: 'LINE 窄版分頁列不在底部，實際 bottom ' + Math.round(tabsEl.getBoundingClientRect().bottom) + '／視窗高 ' + window.innerHeight };
     if (tabsEl.getBoundingClientRect().height < 50) return { ok: false, why: 'LINE 窄版分頁列不是底部有字的高度' };
-  } else if (tabsEl.getBoundingClientRect().top > 2) return { ok: false, why: '窄版分頁列不在最上面，實際 top ' + Math.round(tabsEl.getBoundingClientRect().top) };
+  } else if (tabsEl.getBoundingClientRect().top > tr.bottom + 2) return { ok: false, why: '窄版分頁列不在手機框最上面，實際 top ' + Math.round(tabsEl.getBoundingClientRect().top) + '，外層標題列底 ' + Math.round(tr.bottom) };
   const head = kind === 'chat' ? q('.chat-area .m-head') : kind === 'inner' ? q('.nf-host .m-head') : kind === 'notice' ? q('.content .m-head') : q('.list-pane > .m-head');
   if (!shown(head)) return { ok: false, why: '窄版這一頁沒有手機頁頭' };
   const hr = head.getBoundingClientRect(), br = bar.getBoundingClientRect();
-  if (br.top < hr.top - 2 || br.bottom > hr.bottom + 2) return { ok: false, why: '視窗鈕沒有跟頁頭同列：鈕 ' + Math.round(br.top) + '-' + Math.round(br.bottom) + '，頁頭 ' + Math.round(hr.top) + '-' + Math.round(hr.bottom) };
+  if (br.bottom > hr.top + 2) return { ok: false, why: '視窗鈕疊進頁頭：鈕底 ' + Math.round(br.bottom) + '，頁頭頂 ' + Math.round(hr.top) };
   if (kind === 'roster' || kind === 'plus') {
     const plus = q('.list-pane > .m-head .m-plus-wrap > button');
-    if (!shown(plus) || plus.getBoundingClientRect().right > br.left + 2) return { ok: false, why: '「＋」不在夥伴頁頁頭右側、視窗鈕左邊' };
+    if (!shown(plus) || plus.getBoundingClientRect().right > hr.right + 2 || plus.getBoundingClientRect().right < hr.right - 60) return { ok: false, why: '「＋」不在夥伴頁頁頭右側' };
   }
   if (kind === 'settings' && head.querySelector('.m-title')?.textContent.trim() !== '設定') return { ok: false, why: '設定首頁頁頭標題不對' };
   if (kind === 'inner' && !shown(head.querySelector('button[aria-label="返回"]'))) return { ok: false, why: '內頁頁頭沒有返回鈕' };

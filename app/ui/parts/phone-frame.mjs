@@ -30,7 +30,7 @@ export const AsnPhoneHead = {
     sub: { type: String, default: '' },
   },
   emits: ['back', 'avatar'],
-  template: `<header class="m-head" :class="{ 'm-chathead': chat }" data-tauri-drag-region>
+  template: `<header class="m-head" :class="{ 'm-chathead': chat }">
     <button v-if="back" class="m-icon-btn" type="button" aria-label="返回" @click="$emit('back')"><svg class="m-ic" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M15 4.5L7.5 12 15 19.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     <button v-else-if="avatar" class="m-me" type="button" aria-label="設定" @click="$emit('avatar')"><img class="m-pic" :class="avatarClass" :src="avatar" alt="" width="44" height="44"></button>
     <slot v-if="$slots.default"></slot>

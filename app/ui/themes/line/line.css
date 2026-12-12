@@ -273,7 +273,6 @@
 :root[data-skin="line"] .top-tabs > .ttab-notice{margin-top:auto}
 /* 窄版的對話頁（階段 3a，#3181）：名單窗格只剩上方的分頁列，左邊那條直的圖示欄改成橫的一排（和手機一樣在最上面），選中的底下有亮色細條 */
 :root[data-skin="line"] .shell.merged.only-chat > .list-pane,:root[data-skin="line"] .shell.merged.only-list > .list-pane{width:auto;padding-left:0}
-:root[data-skin="line"] .win:has(> .shell.narrow-frame) > .titlebar{top:0}
 :root[data-skin="line"] .shell[data-line-chat] .m-tabs{display:none}
 
 /* ---------- 手機：底部導覽（圖示在上、文字在下；選中亮色；未讀紅點照舊掛在「夥伴」）。進到對話頁時整條收起來 ---------- */

@@ -30,8 +30,9 @@ export const narrowChatMountProbeSource = () => `(async () => {
   const lineLook = document.documentElement.dataset.skin === 'line';
   if (lineLook && anyShown('.list-pane .m-tabs button[data-tab]')) return { ok: false, why: 'LINE 外觀的窄版對話頁照手機要收起四個大分頁' };
   if (!lineLook && !anyShown('.list-pane .m-tabs button[data-tab]')) return { ok: false, why: '四個大分頁不見了（只有 LINE 外觀照手機收起）' };
-  const winBtns = [...document.querySelectorAll('.titlebar .tb')].filter(shown);
-  if (!winBtns.length) return { ok: false, why: '量不到視窗鈕，頁頭按鈕有沒有被疊住沒量到' };
+  if (q('.shell.narrow-frame')?.querySelector('.titlebar, .t-btns, .tb')) return { ok: false, why: '手機框裡面還放著視窗鈕，視窗鈕要由外層包' };
+  const winBtns = [...document.querySelectorAll('.win > .titlebar .tb')].filter(shown);
+  if (!winBtns.length) return { ok: false, why: '量不到外層視窗鈕，頁頭按鈕有沒有被疊住沒量到' };
   for (const btn of [...document.querySelectorAll(head + 'button')].filter(shown)) {
     const r = btn.getBoundingClientRect();
     for (const wb of winBtns) {
