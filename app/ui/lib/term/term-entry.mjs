@@ -1,3 +1,5 @@
+import { STUCK_SCREENS } from '../launch/stuck-screens.mjs'
+
 // 聊天頁的終端入口（#900／#901／#902）：只有在共用終端服務裡的夥伴才有「終端」按鈕（放在上面那排大按鈕的第 2 格），
 // 更新前開的舊夥伴照舊是前台顯示／後台隱藏，下面常駐一行小字請本人重新開一次。打開終端時占滿訊息區，關掉回到原本的捲動位置。
 // 「在不在服務裡」由電腦端回答（term_view_available，只回是或否）；查不到（null）時當作不在，但不顯示那行小字。
@@ -94,13 +96,7 @@ export function restoreTop(memo, { scrollHeight, clientHeight }) {
 }
 
 // ---- 卡在「第一次問」畫面的夥伴（#1632）----
-// 安全上的同意（信任資料夾、略過權限模式）一律由本人在 Claude 自己的畫面上按：ASN 不代按、不寫設定、不送任何按鍵，
-// 只讓本人看得到那個畫面、告訴他要按什麼。這種夥伴還沒有 session 檔，名單上是離線，所以「終端」入口要例外開給它。
-// 選項字樣與 Rust 端 launch/stuck_notice.rs 的逾時訊息一致（test/ui/term-entry.test.mjs 有跨語言一致性測試）。
-export const STUCK_NOTES = {
-  trust: '卡在「是否信任這個資料夾」，打開終端選「Yes, I trust this folder」',
-  bypass_warning: '卡在「是否同意略過權限模式」，打開終端看清楚警告後自己選「Yes, I accept」（不同意選「No, exit」）',
-}
+export const STUCK_NOTES = Object.fromEntries(STUCK_SCREENS.filter(s => s.terminal).map(s => [s.code, s.terminal]))
 
 /** 讀畫面的提醒清單裡，這位夥伴是不是卡在信任資料夾／略過權限同意：回 'trust'／'bypass_warning'，不是回 '' */
 export function stuckCodeOf(notices, name) {

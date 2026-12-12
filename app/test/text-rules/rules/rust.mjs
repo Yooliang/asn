@@ -171,10 +171,6 @@ export default {
     { op: 'match', pat: /找不到 pi 擴充/, why: '啟動端：先找安裝資料夾旁的 pi-extension，開發環境退回 repo；找不到有明確說明', from: 'pi-extension-bundle.test.mjs:39' },
     { op: 'match', pat: /pi install/, why: '啟動端：先找安裝資料夾旁的 pi-extension，開發環境退回 repo；找不到有明確說明', from: 'pi-extension-bundle.test.mjs:40' },
   ],
-  'app/src-tauri/src/launch/stuck_notice.rs': [
-    { op: 'match', pat: /CODE_TRUST: &str = "trust"/, why: '跨語言一致：前端的小字與逾時通知、Rust 端的句子用同一組選項字樣', from: 'term-entry.test.mjs:276', lf: true },
-    { op: 'match', pat: /CODE_BYPASS: &str = "bypass_warning"/, why: '跨語言一致：前端的小字與逾時通知、Rust 端的句子用同一組選項字樣', from: 'term-entry.test.mjs:277', lf: true },
-  ],
   'app/src-tauri/src/launch/term_view.rs': [
     { op: 'match', pat: /pub paused: AtomicBool,/, why: 'Rust：暫停旗標、指令、註冊、迴圈裡的判斷都在（本機不能編譯，靠這個守門與 CI）', from: 'term-view-pause.test.mjs:46' },
     { op: 'match', pat: /if state\.paused\.load\(Ordering::SeqCst\) \{\s*\r?\n\s*last = None;\s*\r?\n\s*port\.sleep\(Duration::from_millis\(HIDDEN_MS\)\);\s*\n\s*continue;/, why: 'Rust：暫停旗標、指令、註冊、迴圈裡的判斷都在（本機不能編譯，靠這個守門與 CI）', from: 'term-view-pause.test.mjs:47', msg: '暫停：不讀、清掉上一幅、睡一下' },

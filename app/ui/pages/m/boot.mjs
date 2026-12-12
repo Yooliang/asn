@@ -19,6 +19,7 @@ import { sharePhoto } from '../../lib/photo/photo-inline.mjs'
 import { showResult } from '../../lib/core/ui-kit.mjs'
 import { createPushSync } from '../../lib/mobile/mobile-push.mjs'
 import { startForegroundReport } from '../../lib/mobile/foreground-report.mjs'
+import { bindShellEvents } from '../../lib/mobile/shell-events.mjs'
 import { createPhoneSaved } from '../../lib/mobile/mobile-saved.mjs'
 import { autoSpeakPlan, createMobileSpeaker } from '../../lib/mobile/mobile-speak.mjs'
 import { startCallPoll } from '../../lib/call/call-poll.mjs'
@@ -32,7 +33,7 @@ import { NOTICE_ID } from '../../lib/notice/notice.mjs'
 import { HOME_TAB, viewedChatId } from '../../lib/mobile/mobile.mjs'
 import { applySkin } from '../../lib/settings/skin.mjs'
 import {
-  authApi, bindRustEvents, invoke, mobileAccountApi, mobilePhotoApi, mobilePushApi,
+  authApi, bindRustEvents, createWindowHub, invoke, mobileAccountApi, mobilePhotoApi, mobilePushApi,
   mobileStateApi, shellApi, store
 } from '../../lib/core/tauri.mjs'
 import { capsAndroid } from '../../shells/caps-android.mjs'
@@ -55,6 +56,8 @@ export function setFgListener(v) { fgListener = v }
 // 手機的 [ASN] 記錄也寫進 App 自己資料夾的 ui.log（#2129 ①，規則同電腦版）；越早裝越好，啟動過程的失敗也記得到
 installUiLog({ source: 'mobile' })
 export const CONN_LABEL = { connecting: '連線中…', on: '已連線', off: '連線中斷，重試中' }
+const shellHub = createWindowHub()
+bindShellEvents(window, shellHub)
 export const bridge = androidBridge(window)
 // 推播（#797）：App 關著也要響。權杖由外殼向 Firebase 取、經這裡交給 Rust；沒有 Firebase 的建置 state 是 unavailable，什麼都不做
 export const pushSt = reactive({ state: bridge?.push?.state() ?? 'unavailable' })   // 通知權限的狀態（設定頁「App 關著時也通知我」那一列看這個）

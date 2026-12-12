@@ -6,6 +6,8 @@ import { readFileSync } from 'node:fs'
 import { AUTO_SPEAK_MAX_AGE_MS, AUTO_QUEUE_MAX, autoSpeakPlan, createMobileSpeaker } from '../../ui/lib/mobile/mobile-speak.mjs'
 import { speakableText } from '../../ui/lib/voice/tts-player.mjs'
 import { androidBridge, normalizePrefs, DEFAULT_PREFS } from '../../ui/lib/mobile/mobile.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { bindShellEvents } from '../../ui/lib/mobile/shell-events.mjs'
+import { createEventHub } from '../../ui/lib/core/event-hub.mjs'
 
 const NOW = 1_000_000_000_000
 const ON = { tts_auto: true }
@@ -129,6 +131,7 @@ test('聲音清單：取不到（外殼沒回應、格式壞、引擎沒啟動�
 })
 test('聲音清單：引擎啟動中先回 pending，之後用 read-voices 事件送', async () => {
   const win = { AsnAndroid: { vibrate() {}, callAvailable: () => true, readAvailable: () => true, readVoices: () => 'pending', readSpeak() {}, readStop() {} } }
+  bindShellEvents(win, createEventHub())
   const b = androidBridge(win)
   const p = b.read.voices()
   win.__asnReadEvent(JSON.stringify({ t: 'read-voices', voices: [{ id: 'x', name: 'x', lang: 'zh-TW' }], langs: ['zh-TW'] }))
