@@ -212,7 +212,7 @@ test('名單每列：廠商小徽章疊在頭像右下角（約 40%、白底圓�
   const html = read('ui', 'pages/m/m.html'), css = read('ui', 'themes/base/mobile.css'), js = jsSource('ui/pages/m/m.js')
   // 小徽章改用統一頭像 <asn-avatar size="sm">（#336），樣式是 style.css 的 .avb 那一套
   const base = styleCss()
-  const v = /\.avb-v\{([^}]*)\}/.exec(base)[1]
+  const v = [...base.matchAll(/\.avb-v\{([^}]*)\}/g)].map(m => m[1]).join(';')
   assert.match(v, /position:absolute/); assert.match(v, /right:-?\d+px/); assert.match(v, /bottom:-?\d+px/); assert.match(v, /background:#fff/); assert.match(v, /border-radius:\d+px/)
   const w = Number(/\.avb\.sm \.avb-v\{width:(\d+)px/.exec(base)[1]), a = Number(/\.m-av-wrap\{[^}]*width:(\d+)px/.exec(css)[1])
   assert.ok(w / a >= 0.35 && w / a <= 0.45, `徽章約頭像寬的 40%（${w}/${a}）`)
