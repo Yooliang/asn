@@ -8,7 +8,6 @@ import { namesJsonOf, normalize } from '../voice/stt-text.mjs'
 import { createMicPermission } from '../voice/mic-permission.mjs'
 import { setNote } from '../voice/voice-note.mjs'
 
-export const DICT_PHASE_TEXT = { starting: '準備中…', listening: '聆聽中…' }
 export const DICT_TIP = { idle: '語音輸入：用說的打字，辨識完放進輸入框，由你確認後再送出', starting: '準備中…按一下取消', listening: '聆聽中…說完會自動停，也可以按一下結束' }
 export const DICT_DENIED = '沒有麥克風權限，不能語音輸入。請到手機的「設定」→「應用程式」→「ASN」→「權限」，允許使用麥克風。'
 export const DICT_NOTES = {
