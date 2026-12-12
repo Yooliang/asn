@@ -278,6 +278,7 @@ textarea,input{user-select:text;-webkit-user-select:text}
 .older-note{flex:none;align-self:center;color:var(--muted);font-size:12px;line-height:18px;padding:2px 0}
 .sys{color:var(--muted);font-size:12px;padding:2px 0;border-top:1px dotted var(--line);border-bottom:1px dotted var(--line)}
 .sys.nudge{color:var(--busy);font-weight:600}
+.l-day{display:block;width:fit-content;max-width:92%;margin:6px auto;padding:2px 12px;border-radius:999px;background:var(--panel-head);color:var(--muted);font-size:12px;text-align:center}
 .emo{display:inline-block;font-size:1.15em;line-height:1;vertical-align:-1px}
 .dp-col{flex:none}
 .toolbar{position:relative;display:flex;flex-wrap:wrap;gap:2px 4px;padding:4px 8px;border-bottom:1px solid var(--line);background:linear-gradient(var(--panel-soft),var(--panel-head))}

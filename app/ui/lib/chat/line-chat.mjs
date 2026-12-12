@@ -25,15 +25,15 @@ export function sysLine(m, isLine) {
   return `${isLine ? clockLabel(m.t) : fmt(m.t)}　${m.text}`
 }
 
-/** 日期膠囊文字：今天不顯示（回空字串）；昨天「昨天」；更早「2026/11/14（六）」 */
 export function dayPillText(t, now = Date.now()) {
   if (!Number.isFinite(num(t))) return ''
   const k = dayKey(t), today = dayKey(now)
-  if (k === today) return ''
+  if (k === today) return '今日'
   const y = new Date(num(now)); y.setDate(y.getDate() - 1)
-  if (k === dayKey(y.getTime())) return '昨天'
+  if (k === dayKey(y.getTime())) return '昨日'
   const d = new Date(num(t))
-  return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}（${WEEK[d.getDay()]}）`
+  const md = `${d.getMonth() + 1}/${d.getDate()}`
+  return d.getFullYear() === new Date(num(now)).getFullYear() ? md : `${d.getFullYear()}/${md}`
 }
 
 /**
@@ -55,7 +55,7 @@ const speakerOf = (m, friendNick) => (m.k === 'me' ? '\u0000me' : String(m.who |
 /**
  * 逐則算 LINE 版面要的旗標（回傳陣列，與 log 一一對應）：
  *  cont：與上一則同一人、同一天、間隔不長 → 省略頭像與名字（系統提示那一格沒有，而且會打斷連續）
- *  pill：這一列是新的一天的第一列時的日期膠囊文字（今天不顯示）；有時間的系統提示也算一列（#3093）
+ *  pill：這一列是新的一天的第一列時的日期標籤文字（今日、昨日、M/D、跨年加年份）；有時間的系統提示也算一列（#3093）
  */
 export function lineRows(log, { now = Date.now(), friendNick = '' } = {}) {
   const out = []
