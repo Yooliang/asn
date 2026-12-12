@@ -61,6 +61,23 @@ export const reloadScenarioPage = async (S, sc, { timeoutMs }) => {
 }
 
 // 手機頁：等滑頁停下來。回 { ok: true }，或 { ok: false, why }（頁面回報沒停）／{ ok: false, thrown }（評估丟錯）；訊息怎麼寫由呼叫端決定
+export const SHOT_QUIET_MS = 400
+export const SHOT_QUIET_CAP_MS = 1000
+export const quietSource = (stableMs, capMs) => `(async () => {
+  const sig = () => { const h = document.documentElement.outerHTML; let x = h.length; for (let i = 0; i < h.length; i++) x = (x * 31 + h.charCodeAt(i)) | 0; return x + ':' + scrollX + ':' + scrollY + ':' + document.getAnimations().length };
+  const t0 = performance.now();
+  let s = sig(), since = performance.now();
+  while (performance.now() - t0 < ${capMs}) {
+    await new Promise(r => setTimeout(r, 40));
+    const n = sig();
+    if (n !== s) { s = n; since = performance.now(); } else if (performance.now() - since >= ${stableMs}) return true;
+  }
+  return false;
+})()`
+export const waitQuiet = async (S, stableMs, capMs) => {
+  try { return (await evalValue(S, quietSource(stableMs, capMs), true)) === true } catch { return false }
+}
+
 export const pagerSettleResult = async S => {
   try {
     const v = await evalValue(S, pagerSettleSource(), true)
