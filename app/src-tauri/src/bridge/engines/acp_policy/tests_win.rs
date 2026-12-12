@@ -74,3 +74,13 @@ fn 視窗路徑_真的磁碟上的各種寫法() {
         assert_eq!(decide(&p, &req, &work).0, Verdict::Deny, "{spelled}");
     }
 }
+
+#[test]
+fn 路徑比對_敏感位置在不分大小寫的系統上兩種大小寫都算() {
+    let h = Path::new("/Users/u");
+    let w = Path::new("/w");
+    let upper = ["/Users/u/.SSH/id".to_string()];
+    assert!(sensitive_write_with(&upper, h, w, None, false, true));
+    assert!(!sensitive_write_with(&upper, h, w, None, false, false));
+    assert!(sensitive_write_with(&["/Users/u/.ssh/id".to_string()], h, w, None, false, false));
+}

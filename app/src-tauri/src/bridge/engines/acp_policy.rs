@@ -203,12 +203,12 @@ fn norm_as(p: &Path, fold_case: bool, win: bool) -> String {
     if fold_case { s.to_lowercase() } else { s }
 }
 
-fn norm_w(p: &Path, win: bool) -> String {
-    norm_as(p, win || cfg!(target_os = "macos"), win)
+fn norm_w(p: &Path, win: bool, mac: bool) -> String {
+    norm_as(p, win || mac, win)
 }
 
 fn norm(p: &Path) -> String {
-    norm_w(p, cfg!(windows))
+    norm_w(p, cfg!(windows), cfg!(target_os = "macos"))
 }
 
 fn within(abs: &str, dir: &str) -> bool {
@@ -450,12 +450,16 @@ pub fn sensitive_write(paths: &[String], user_home: &Path, base: &Path, roots: O
 }
 
 fn sensitive_write_as(paths: &[String], user_home: &Path, base: &Path, roots: Option<&SensitiveRoots>, win: bool) -> bool {
-    let real_home = std::fs::canonicalize(user_home).unwrap_or_else(|_| user_home.to_path_buf());
-    let homes = [user_home.to_path_buf(), real_home.clone()];
-    paths.iter().any(|raw| forms_of(raw, roots, &homes).iter().any(|p| sensitive_one(p, user_home, &real_home, base, roots, win)))
+    sensitive_write_with(paths, user_home, base, roots, win, cfg!(target_os = "macos"))
 }
 
-fn sensitive_one(p: &str, user_home: &Path, real_home: &Path, base: &Path, roots: Option<&SensitiveRoots>, win: bool) -> bool {
+fn sensitive_write_with(paths: &[String], user_home: &Path, base: &Path, roots: Option<&SensitiveRoots>, win: bool, mac: bool) -> bool {
+    let real_home = std::fs::canonicalize(user_home).unwrap_or_else(|_| user_home.to_path_buf());
+    let homes = [user_home.to_path_buf(), real_home.clone()];
+    paths.iter().any(|raw| forms_of(raw, roots, &homes).iter().any(|p| sensitive_one(p, user_home, &real_home, base, roots, win, mac)))
+}
+
+fn sensitive_one(p: &str, user_home: &Path, real_home: &Path, base: &Path, roots: Option<&SensitiveRoots>, win: bool, mac: bool) -> bool {
     let mut cands = vec![resolve(base, p)];
     cands.extend(real_path(base, p));
     let Some(walked) = real_forms_as(base, p, win) else { return true };
@@ -464,11 +468,11 @@ fn sensitive_one(p: &str, user_home: &Path, real_home: &Path, base: &Path, roots
         if roots.is_some_and(|s| s.env_write_hit(c)) {
             return true;
         }
-        let r = norm_w(c, win);
+        let r = norm_w(c, win, mac);
         let r = r.trim_start_matches("//?/");
         SENSITIVE_HOME_DIRS.iter().any(|d| {
             [real_home, user_home].iter().any(|h| {
-                let h = norm_w(&h.join(d), win);
+                let h = norm_w(&h.join(d), win, mac);
                 let h = h.trim_start_matches("//?/").trim_end_matches('/').to_string();
                 r == h || r.starts_with(&format!("{h}/"))
             })
