@@ -68,7 +68,12 @@ export function codeOfText(text) {
   return m ? [...m[1], ...m[2]] : codeChars(text)
 }
 
-export const hasClaimCode = text => CODE_IN_TEXT.test(String(text ?? '').toUpperCase()) || codeChars(text).length === CODE_LEN
+const CODE_ONLY = /^[A-HJ-NP-Z2-9]{8}$/
+
+export const hasClaimCode = text => {
+  const upper = String(text ?? '').toUpperCase()
+  return CODE_IN_TEXT.test(upper) || CODE_ONLY.test(upper.replace(/\s+/g, ''))
+}
 
 export function typedOf(old, value) {
   const v = String(value ?? ''), o = String(old ?? '')

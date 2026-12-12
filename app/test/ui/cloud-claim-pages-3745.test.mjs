@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { CLAIM_TEXT, CLOUD_SKILL_URL, createCloudClaim } from '../../ui/lib/account/cloud-claim.mjs'
+import { CLAIM_TEXT, CLOUD_SKILL_URL, createCloudClaim, hasClaimCode } from '../../ui/lib/account/cloud-claim.mjs'
 import { CLOUD_VENDOR_NAME } from '../../ui/lib/account/account-roster.mjs'
 import { AsnCloudClaim } from '../../ui/parts/cloud-claim.mjs'
 import { mountComponent } from '../helpers/render.mjs'
@@ -147,17 +147,56 @@ for (const [layout, side] of LAYOUTS) {
 }
 
 test('#3745 剪貼簿裡沒有設備碼（還是剛複製的那段話）要講出來，格子不動、內容不進 log', () => quiet(async logged => {
-  for (const text of [CLAIM_TEXT.paste, '', 'ABCD', '密碼 hunter2horse']) {
-    const d = open({ read: async () => text })
+  for (const text of [CLAIM_TEXT.paste, '', 'ABCD', '密碼 hunter2horse', 'Hello World', '設備碼 ABCD2345', 'ABCD2345 謝謝']) {
+    const peeked = []
+    const d = open({ read: async () => text, api: { peek: async code => { peeked.push(code) }, claim: async () => {} } })
     try {
       await d.flush()
       await d.press('.cc-next')
       await d.press('.cc-read')
       assert.equal(d.one('.asn-status.k-fail')?.textContent.trim(), CLAIM_TEXT.noCode, `「${text.slice(0, 12)}」`)
       assert.equal(d.flow().state.boxes.join(''), '')
+      assert.deepEqual(peeked, [], '不送去查')
     } finally { d.m.unmount() }
   }
   assert.ok(!logged.some(line => line.includes('hunter2horse')))
+}))
+
+test('#3745 「貼上」鈕收：有「四碼-四碼」，或整段去掉空白剛好是 8 碼', () => {
+  for (const text of ['ABCD-2345', 'abcd - 2345', '設備碼是 ABCD－2345 喔', 'ABCD2345', '  abcd 2345\n']) assert.ok(hasClaimCode(text), JSON.stringify(text))
+  for (const text of ['Hello World', 'ABCD23456', 'ABCD234', 'ABCD2345!', 'O0I1ABCD2345', '', null]) assert.ok(!hasClaimCode(text), JSON.stringify(text))
+})
+
+test('#3745 配對送出中再叫一次配對，只送一次', async () => {
+  let sent = 0
+  const flow = createCloudClaim({ api: fakeApi({ claim: () => { sent++; return new Promise(() => {}) } }), notify: () => {} })
+  const settle = async () => { for (let i = 0; i < 6; i++) await new Promise(r => setTimeout(r, 0)) }
+  flow.show(BIND)
+  flow.input(0, 'ABCD2345')
+  await settle()
+  flow.join()
+  await settle()
+  assert.equal(sent, 1)
+  flow.join()
+  await settle()
+  assert.equal(sent, 1)
+})
+
+test('#3745 只有上面的內容捲，三顆按鈕固定在框底', using({}, async d => {
+  for (const page of ['intro', 'code']) {
+    assert.equal(d.flow().state.page, page)
+    assert.ok(d.one('.cc-body > .cc-main') && d.one('.cc-body > .cc-btns'), page)
+    assert.ok(!d.one('.cc-main .cc-btns'), '按鈕不在會捲的那一塊裡')
+    assert.ok(d.one('.cc-main .cc-lead'))
+    d.flow().next()
+    await d.flush()
+  }
+  assert.ok(d.one('.dlg.cc-modal'))
+  const css = fs.readFileSync(new URL('../../ui/parts/style-settings.css', import.meta.url), 'utf8')
+  assert.match(css, /\.cc-main\{[^}]*min-height:0;overflow-y:auto/)
+  assert.match(css, /\.cc-btns\{display:grid;flex:none/)
+  assert.match(css, /\.cc-modal>div\{[^}]*overflow:hidden\}/)
+  assert.match(css, /\.m-ops-panel\.cc-sheet\{[^}]*overflow:hidden\}/)
 }))
 
 test('#3745 讀不到剪貼簿要講出來並說可以直接貼在格子裡，原文進 log', () => quiet(async logged => {
@@ -190,7 +229,7 @@ test('#3745 沒指定讀法時走共用的 readClipboard', async () => {
 
 test('#3745 底部三顆等寬；面板視窗也掛得出「已配對」提示', () => {
   const css = fs.readFileSync(new URL('../../ui/parts/style-settings.css', import.meta.url), 'utf8')
-  assert.match(css, /\.cc-btns\{display:grid;grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/)
+  assert.match(css, /\.cc-btns\{display:grid;flex:none;grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/)
   assert.match(fs.readFileSync(new URL('../../ui/pages/panel/panel.html', import.meta.url), 'utf8'), /<asn-toast><\/asn-toast>/)
   assert.match(fs.readFileSync(new URL('../../ui/pages/panel/panel.js', import.meta.url), 'utf8'), /app\.component\('AsnToast', AsnToast\)/)
 })

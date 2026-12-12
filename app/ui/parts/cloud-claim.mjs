@@ -37,6 +37,7 @@ const AsnCloudClaimBody = {
     return { st, setRef, onInput, onPaste, onKey, joining, locked, confirming, when, target, intro, product, T: CLAIM_TEXT }
   },
   template: `<div class="cc-body">
+    <div class="cc-main">
     <template v-if="intro">
       <p class="cc-lead">{{ T.introLead(product) }}</p>
       <p class="cc-paste">{{ T.paste }}</p>
@@ -67,6 +68,7 @@ const AsnCloudClaimBody = {
       <asn-status v-if="st.msg" kind="fail" :text="st.msg"></asn-status>
       <asn-note>{{ T.safety }}</asn-note>
     </template>
+    </div>
     <div class="cc-btns">
       <template v-if="intro">
         <asn-button class="cc-cancel" @click="flow.hide()">{{ T.cancel }}</asn-button>
@@ -91,7 +93,7 @@ export const AsnCloudClaim = {
     return { stack: useStack(props), st: computed(() => props.flow.state), T: CLAIM_TEXT }
   },
   template: `<template v-if="st.open">
-    <asn-dialog v-if="!stack" :title="T.title" initial-focus=".cc-box" @close="flow.hide()"><asn-cloud-claim-body :flow="flow"></asn-cloud-claim-body></asn-dialog>
+    <asn-dialog v-if="!stack" class="cc-modal" :title="T.title" initial-focus=".cc-box" @close="flow.hide()"><asn-cloud-claim-body :flow="flow"></asn-cloud-claim-body></asn-dialog>
     <div v-else class="m-ops" @click.self="flow.hide()">
       <section class="m-ops-panel cc-sheet" data-toast-anchor="sheet" role="dialog" aria-modal="true" :aria-label="T.title">
         <div class="cc-grip" aria-hidden="true"></div>
