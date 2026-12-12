@@ -35,7 +35,6 @@
   {"rule":"R2","file":"site/tools/extract-roadmap-seed.mjs","text":"name === 'li' && !close","count":1,"reason":"HTML 標籤名"},
   {"rule":"R2","file":"site/tools/extract-roadmap-seed.mjs","text":"name === 'ul'","count":1,"reason":"HTML 標籤名"},
   {"rule":"R2","file":"site/tools/extract-roadmap-seed.mjs","text":"name === 'li' && close","count":1,"reason":"HTML 標籤名"},
-  {"rule":"R2","file":"release/abort_notice.mjs","text":"c === name","count":1,"reason":"發版流程的工作名稱"},
   {"rule":"R2","file":"release/linux_publish.mjs","text":"x.name === n","count":1,"reason":"壓縮檔裡的檔名"},
   {"rule":"R2","file":"release/local_sign_publish.mjs","text":"j.name === 'android-upload'","count":1,"reason":"CI 工作名稱"},
   {"rule":"R2","file":"release/local_sign_publish.mjs","text":"x.name === w","count":1,"reason":"發版成品檔名"},

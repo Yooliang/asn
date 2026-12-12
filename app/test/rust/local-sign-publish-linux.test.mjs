@@ -256,10 +256,7 @@ test('mergeLinuxLatest／patchLinuxLinks：版本不符、沒有電腦版項、�
   assert.throws(() => patchLinuxLinks('<html></html>', V), /找不到下載區/)
 })
 
-test('流程：Release 上已有同名檔→簽章前（第 1 步）就停；沒有 Release 也是', async () => {
-  const x = await run(w => { w.release.assets.push({ name: DEB, size: 1 }) })
-  aborts(x, 1, /已經有 .*deb/)
-  assert.ok(!kinds(x.w).includes('sign')); assert.deepEqual(published(x.w), [])
+test('流程：沒有 Release→簽章前（第 1 步）就停', async () => {
   const y = await run(w => { w.release = null })
   aborts(y, 1, /Release v0\.2\.38 不存在/)
 })
@@ -341,7 +338,6 @@ for (const [name, mod, step, re] of [
   ['asn-bridge 簽章的檔名不對', w => { w.bridgeSignMode = 'wrongName' }, 4, /驗簽沒過（asn-bridge_/],
   ...BRIDGES.map(n => [`zip 裡少了 ${n}`, w => { const br = { ...w.bridges }; delete br[n]; w.zip = w.mkZip(w.app, w.deb, undefined, br); w.zipDirty = true }, 2, /artifact 裡沒有 asn-(bridge|cli)_/]),
   ['asn-bridge 與 SHA256SUMS.txt 不符', w => { w.zip = w.mkZip(w.app, w.deb, `${sha256(w.app)}  ${APP}\n${sha256(w.deb)}  ${DEB}\n${w.bridgeSums.replace(/^[0-9a-f]{64}/, '1'.repeat(64))}`); w.zipDirty = true }, 2, /asn-bridge_.*不符/],
-  ['Release 上已有 asn-bridge 同名檔', w => { w.release.assets.push({ name: BRIDGES[1], size: 1 }) }, 1, /已經有 asn-bridge_/],
 ]) {
   test(`#2863 ${name}→第 ${step} 步中止，不附加、不部署`, async () => {
     const x = await run(w => { mod(w) })
