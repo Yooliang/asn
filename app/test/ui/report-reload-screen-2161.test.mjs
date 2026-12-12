@@ -81,6 +81,6 @@ test('windowScreen.onVisibility 回傳取消函式：取消後視窗狀態變了
 test('list.js 呼叫 createReportScheduler 時 isVisible 與 onVisibleChange 取自 listScreen', () => {
   const call = listJs.split('\n').find(l => l.includes('createReportScheduler({'))
   assert.ok(call, '找得到呼叫')
-  assert.ok(call.includes('isVisible: () => listScreen.visible()'))
+  assert.ok(call.includes('isVisible: () => listSeen()'))
   assert.ok(call.includes('onVisibleChange: fn => listScreen.onVisibility(fn)'))
 })

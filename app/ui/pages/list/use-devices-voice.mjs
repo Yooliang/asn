@@ -50,7 +50,7 @@ import {
   tabFriend, ui, win
 } from './core-roster.mjs'
 import {
-  cliStatus, cliTools, launchPending, launchPrefs, listScreen, refreshCliTools, remoteLaunchers, remoteMachines,
+  cliStatus, cliTools, launchPending, launchPrefs, listSeen, refreshCliTools, remoteLaunchers, remoteMachines,
   stateLog
 } from './launch-state.mjs'
 import {
@@ -344,7 +344,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     // 每 5 分鐘回報時順便重讀這台的額度紀錄，設備卡的額度條才不會停在開機那時的數字
     // 帳號列表（#374）也跟著這個節奏，但只在「設備與帳號」開著時讀（打開那一刻另讀一次，見下面監看設定頁那段）
     const devicesOpen = () => ['devices', 'accounts'].includes(normalizeCatKey(ui.panel.setting)) || (fourthViewing.value && fourthPage.value?.kind === 'acct')
-    setInterval(() => { void accounts.refreshQuota(); if (devicesOpen() && listScreen.visible()) void accounts.refreshRoster() }, ROSTER_POLL_MS)
+    setInterval(() => { void accounts.refreshQuota(); if (devicesOpen() && listSeen()) void accounts.refreshRoster() }, ROSTER_POLL_MS)
     // 帳號類事件走事件中心（#2038 PR-3）；兩處 Rust 送同名 claude-mod-status，前端一個訂閱
     const offAccountEvents = watchAccountEvents(core.hub, accounts)
     onBeforeUnmount(offAccountEvents)

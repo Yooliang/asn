@@ -34,7 +34,8 @@ import { core, sess } from './core-roster.mjs'
 
 // 主視窗看不看得到（#2161）：縮到系統匣、最小化時網頁的可見狀態不會變，要問視窗本身；分開模式的指引、設定視窗開著也算看得到
 export const listScreen = windowScreen(pageScreen, windowApi.mainVisible)
-const listShown = async () => { await listScreen.refresh(); return listScreen.visible() || sess.panelWins.length > 0 }
+export const listSeen = () => listScreen.visible() || sess.panelWins.length > 0
+const listShown = async () => { await listScreen.refresh(); return listSeen() }
 
 // ---------- 開新夥伴 ----------
 export const cliTools = ref({})

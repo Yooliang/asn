@@ -9,12 +9,12 @@ const intervalLine = src.split('\n').find(l => l.trim().startsWith('setInterval(
 function boot({ open, visible }) {
   const n = { quota: 0, roster: 0 }
   const accounts = { refreshQuota: async () => { n.quota++ }, refreshRoster: async () => { n.roster++ } }
-  const listScreen = { visible: () => visible }
+  const listSeen = () => visible
   const devicesOpen = () => open
   let tick = null
   let every = null
   const setInterval = (f, ms) => { tick = f; every = ms }
-  new Function('accounts', 'listScreen', 'devicesOpen', 'setInterval', 'ROSTER_POLL_MS', intervalLine)(accounts, listScreen, devicesOpen, setInterval, ROSTER_POLL_MS)
+  new Function('accounts', 'listSeen', 'devicesOpen', 'setInterval', 'ROSTER_POLL_MS', intervalLine)(accounts, listSeen, devicesOpen, setInterval, ROSTER_POLL_MS)
   return { n, tick, every }
 }
 
@@ -40,4 +40,12 @@ test('間隔用 ROSTER_POLL_MS，不再寫死 5 * 60_000', () => {
   assert.ok(!intervalLine.includes('5 * 60_000'))
   assert.equal(boot({ open: true, visible: true }).every, ROSTER_POLL_MS)
   assert.match(src, /import \{ ROSTER_POLL_MS \} from '\.\.\/\.\.\/lib\/account\/account-roster\.mjs'/)
+})
+
+test('listSeen 把開著的面板視窗也算看得到，且重讀判斷用它', () => {
+  const launch = fs.readFileSync(new URL('../../ui/pages/list/launch-state.mjs', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+  assert.match(launch, /export const listSeen = \(\) => listScreen\.visible\(\) \|\| sess\.panelWins\.length > 0/)
+  assert.match(launch, /const listShown = async \(\) => \{ await listScreen\.refresh\(\); return listSeen\(\) \}/)
+  assert.ok(intervalLine.includes('devicesOpen() && listSeen()'))
+  assert.match(src, /listSeen, refreshCliTools/)
 })
