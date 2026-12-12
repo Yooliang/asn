@@ -2964,7 +2964,7 @@ mod mux_mode {
         let body = &src[start..];
         let body = &body[..body.find("\n}\n").unwrap()];
         let real = &body[body.find("#[cfg(not(test))]").unwrap()..body.find("#[cfg(test)]").unwrap()];
-        assert!(real.contains("display_effective()") && real.contains("effective(raw, good.as_deref())") && real.contains(".last_good_for(sid)"), "正式建置走 effective：{real}");
+        assert!(real.contains("asn_name_with(crate::bridge::name_gate::display_effective(), sid, raw") && src.contains("k.asn_name_for_session(sid, raw)"), "正式建置走 asn_name_with：{real}");
         assert_eq!(src.matches("\n            asn_name_of: default_asn_name_of(),\n").count(), 1, "三個建構式共用 build，只在 build 接一次"); assert_eq!(src.matches("Self::build(").count(), 3, "三個建構式都要經 build");
         let reclaim = include_str!("../term_reclaim.rs").replace("\r\n", "\n");
         assert!(reclaim.contains("(self.asn_name_of)(&s, &n)"), "認回要經換算");

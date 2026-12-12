@@ -488,18 +488,24 @@ pub(crate) fn set_known_file(path: PathBuf) {
     let _ = KNOWN_FILE_PATH.set(path);
 }
 
-/// 正式：名單顯示開關關著＝原樣（不讀任何檔）；打開時走唯一出口 `name_gate::effective`，最後合規名的來源與 `Core`
-/// 一樣（`Known::last_good_for`）。現名本來就合規時不讀檔。測試一律原樣
+pub(crate) fn asn_name_with(show: bool, sid: &str, raw: &str, known: impl FnOnce() -> Option<crate::bridge::known::Known>) -> String {
+    if !show || crate::bridge::name_gate::is_compliant(raw) {
+        return raw.to_string();
+    }
+    known().map_or_else(|| raw.to_string(), |k| k.asn_name_for_session(sid, raw))
+}
+
+pub(crate) fn known_file() -> Option<&'static PathBuf> {
+    KNOWN_FILE_PATH.get()
+}
+
 fn default_asn_name_of() -> AsnNameOf {
     std::sync::Arc::new(|sid, raw| {
         #[cfg(not(test))]
         {
-            use crate::bridge::name_gate::{display_effective, effective, is_compliant};
-            if !display_effective() || is_compliant(raw) {
-                return raw.to_string();
-            }
-            let good = KNOWN_FILE_PATH.get().and_then(|f| crate::bridge::known::Known::load(f, crate::heartbeat::now_ms()).last_good_for(sid));
-            effective(raw, good.as_deref()).name
+            asn_name_with(crate::bridge::name_gate::display_effective(), sid, raw, || {
+                KNOWN_FILE_PATH.get().map(|f| crate::bridge::known::Known::load(f, crate::heartbeat::now_ms()))
+            })
         }
         #[cfg(test)]
         {

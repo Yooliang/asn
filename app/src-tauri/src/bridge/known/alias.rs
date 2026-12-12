@@ -1,8 +1,8 @@
 use super::*;
-use crate::bridge::name_gate::{effective_assigned, same_name, to_compliant};
+use crate::bridge::name_gate::{effective_assigned, is_compliant, same_name, to_compliant};
 use crate::bridge::roster::Window;
 
-fn collides(a: &str, b: &str) -> bool {
+pub(super) fn collides(a: &str, b: &str) -> bool {
     same_name(&a.to_lowercase(), &b.to_lowercase())
 }
 
@@ -32,6 +32,24 @@ impl Known {
             self.dirty = true;
         }
         Some(name)
+    }
+
+    pub fn alias_for_session(&self, session: &str) -> Option<String> {
+        if session.is_empty() {
+            return None;
+        }
+        self.rows
+            .iter()
+            .filter(|(id, r)| r.alias.is_some() && self.facts.get(*id).is_some_and(|f| f.session == session))
+            .max_by_key(|(id, r)| (r.seen, id.to_string()))
+            .and_then(|(_, r)| r.alias.clone())
+    }
+
+    pub fn asn_name_for_session(&self, session: &str, raw: &str) -> String {
+        if is_compliant(raw) {
+            return raw.to_string();
+        }
+        effective_assigned(raw, self.last_good_for(session).as_deref(), self.alias_for_session(session).as_deref()).name
     }
 
     pub fn assign_all(&mut self, live: &[String]) {

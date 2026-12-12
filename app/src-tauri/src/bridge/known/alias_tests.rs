@@ -250,3 +250,42 @@ fn _2622_撞名不分大小寫_別位現名只差大小寫也要避開() {
     k2.assign_all(&live);
     assert_eq!(k2.alias_of(&b).as_deref(), Some("my-partner-2"));
 }
+
+#[test]
+fn _2622_別人改名撞到已分的轉換名_下一輪重新分_沒撞就沿用不換() {
+    let mut k = Known::default();
+    let a = raw(&mut k, "甲", "my partner", 1000);
+    k.assign_all(&[]);
+    assert_eq!(k.alias_of(&a).as_deref(), Some("my-partner"));
+    k.assign_all(&[]);
+    assert_eq!(k.alias_of(&a).as_deref(), Some("my-partner"), "沒人撞：沿用不換");
+    k.assign_all(&["My-Partner".to_string()]);
+    assert_eq!(k.alias_of(&a).as_deref(), Some("my-partner-2"), "別位視窗改名成只差大小寫的同名：重新分");
+    k.assign_all(&[]);
+    assert_eq!(k.alias_of(&a).as_deref(), Some("my-partner-2"), "撞名消失後也不跳回去");
+}
+
+#[test]
+fn _2622_同一輪兩位要同一個名字_各拿各的_順序固定() {
+    let mut k = Known::default();
+    let a = raw(&mut k, "甲", "my partner", 1000);
+    let b = raw(&mut k, "乙", "My Partner", 1000);
+    k.assign_all(&[]);
+    let (x, y) = (k.alias_of(&a).unwrap(), k.alias_of(&b).unwrap());
+    assert_ne!(x.to_lowercase(), y.to_lowercase(), "兩位的轉換名不能撞：{x}／{y}");
+    let mut again = Known::default();
+    let a2 = raw(&mut again, "甲", "my partner", 1000);
+    let b2 = raw(&mut again, "乙", "My Partner", 1000);
+    again.assign_all(&[]);
+    assert_eq!((again.alias_of(&a2), again.alias_of(&b2)), (Some(x), Some(y)), "同樣的輸入每次結果一樣");
+}
+
+#[test]
+fn _2622_撞名只認不分大小寫的同名_全形對半形與前後空白目前不算撞() {
+    use super::alias::collides;
+    assert!(collides("Foo", "foo"));
+    assert!(collides("甲\u{3000}乙", "甲 乙"));
+    assert!(!collides("ＦＯＯ", "foo"), "全形對半形英文字母：未實測，不算撞");
+    assert!(!collides(" foo", "foo"), "前導空白：未實測，不算撞");
+    assert!(!collides("foo ", "foo"), "結尾空白：未實測，不算撞");
+}

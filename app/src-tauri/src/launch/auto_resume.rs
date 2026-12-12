@@ -703,3 +703,5 @@ mod tests;
 mod key_tests;
 #[cfg(test)]
 mod dup_tests;
+#[cfg(test)]
+mod alias_name_tests;

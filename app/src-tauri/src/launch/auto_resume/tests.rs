@@ -905,7 +905,7 @@ fn win(name: &str, sid: &str) -> Vec<(String, Option<String>)> {
 /// 開窗前的撞名檢查（`start_resumed_window` 內走的那一段，開機接回與終端服務中斷接回共用）：
 /// 要用的名字被別段對話的活視窗占著嗎。名字根治 S3 之後，接回流程在這一步以前不再用名字判斷「已經開著」
 fn name_blocked(live: &[(String, Option<String>)], name: &str, session: &str, show: bool, last_good: impl Fn(&str) -> Option<String>) -> bool {
-    let seen = super::super::resume_name::live_seen_as(live.to_vec(), name, show, last_good);
+    let seen = super::super::resume_name::live_seen_as(live.to_vec(), name, show, last_good, |_| None);
     super::super::resume_name::name_held_by_other(&seen, name, session)
 }
 
