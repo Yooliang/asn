@@ -48,7 +48,7 @@ import { TERM_CLOSE_NOTE, entryLabel } from '../../lib/term/term-chat.mjs'
 import { ruleSegments as ruleSegs } from '../../lib/notice/perm-ask.mjs'
 import { HOLD_TIP } from '../../lib/partner/partner-notice.mjs'
 import { usageAccountOf } from '../../lib/usage/usage-account.mjs'
-import { SEND_MAX, UNLOCK_TEXT } from '../../lib/term/term-panel.mjs'
+import { SEND_MAX } from '../../lib/term/term-panel.mjs'
 import {
   RESIZE_DIRS, authApi, cliLoginApi, cloudApi, ctl, emit, invoke, linkApi, photoApi, resizeFrom, shellApi,
   shotApi, store, termViewApi, usageApi
@@ -70,7 +70,7 @@ import { PI_SETUP_TEXT, piSetupError, piSetupView } from '../../lib/launch/pi-se
 import { CONNECT_TEXT, PI_DOC_URL } from '../../lib/launch/connect-tools.mjs'
 import { CWD_EMPTY_HINT, clampMaxPerHour, suggestCwds } from '../../lib/launch/launch-prefs.mjs'
 import { DISPLAY_MODES } from '../../lib/partner/partner-launch-ui.mjs'
-import { PartnerOpDialog, PartnerOpStrip } from '../../lib/partner/partner-ops-ui.mjs'
+import { PartnerOpDialog } from '../../lib/partner/partner-ops-ui.mjs'
 import { contextLabel } from '../../lib/account/context-usage.mjs'
 import { elevatedBadge } from '../../lib/partner/elevated.mjs'
 import {
@@ -137,7 +137,7 @@ import {
   buddyMenu, buddyMenuEl, buddyMenuPos, buddyMenuTitle, buddyMenuTogglePin, buddyMenuView, buddyModel,
   buddyModelBtn, buddyModelItem, buddyModelLabel, buddyModelOp, buddyModelWhy, buddyOpItems,
   buddyPinLabel, buddySlots, buddySubEl, buddySubEnabled, buddySubPos, buddyWhyOf, closeBuddyMenu,
-  closeModelDlg, closeOpDlg, copyModelManual, launchNewFromOp, modelDlg, modelDlgText, onOpRun,
+  closeModelDlg, closeOpDlg, copyModelManual, launchNewFromOp, modelDlg, modelDlgText, onOpRun, opNoteOf, chatOpenFor, chatOpenOf,
   buddyOpsCtx, onPartnerOpDone, opDlg, opRun, opRunner, openBuddyMenu, openLaunchPicker, openPartnerOp, openPartnerOpFor, openRoomMenu, refreshOpsCtx,
   pickBuddyModel, openModelConfirm, roomMenu, roomMenuEl, roomMenuItems, roomMenuPos, roomMenuTogglePin, roomPinLabel,
   subEvent, submitModelDlg, toggleBuddyConsole
@@ -173,7 +173,7 @@ import { AsnAskBox, AsnWaitHand } from '../../parts/ask-box.mjs'
 import { AsnPhoneHead, AsnPhonePlus, AsnPhoneTabs } from '../../parts/phone-frame.mjs'
 import { deskTabOf, narrowHeadKind, narrowPhoneCur, narrowPhoneDot, narrowPhoneIcon, narrowPhoneIndicator, narrowPhoneLabel, narrowPhoneTabs, narrowPlusPick } from '../../lib/roster/narrow-phone-frame.mjs'
 import { AsnLaunchStage } from '../../parts/launch-stage.mjs'
-import { AsnTermPrompt, AsnTermSendConfirm } from '../../parts/term-dialogs.mjs'
+import { AsnTermAdopt, AsnTermList, AsnTermPrompt, AsnTermSendConfirm, AsnTermUnlock } from '../../parts/term-dialogs.mjs'
 import { LAUNCH_ACTION_TEXT } from '../../lib/launch/launch-stage.mjs'
 
 const phonePrefs = reactive({ value: savedMe.mobilePrefs })
@@ -237,6 +237,7 @@ const app = createApp({
     watch(() => reloginBar.signedIn, () => sync())
     const { dev: wideDev, shown: wideDeviceShown } = useWideDevice({ ui, paneOnly, view, deviceTree, tabId: panelTabId('setting'), catOf: () => normalizeCatKey(ui.panel.setting) })
     const narrow = reactive(useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox: deskAsk.askBox, paneOf: deskAsk.paneOf, opsCtx: buddyOpsCtx, refreshOpsCtx, runOp: openPartnerOpFor, openGroup: openGroupMenu, voice: readAloud, isPhone, extraPhoneCss: () => paneOnly.value !== '', deviceCss: () => wideDeviceShown.value, selfNode: () => info.node }))
+    chatOpenFor.check = id => chatOpenOf({ view: view.value, paneOnly: paneOnly.value, active: ui.active }, id)
     if (phoneVibrate) core.on('notify', n => phoneVibrate.onNotice(n, view.value === 'chat' && paneOnly.value !== 'list' ? ui.active : ''))
     const narrowNotice = reactive(useNarrowNotice({
       paneOnly, tab, fourthViewing, friends, log: computed(() => logs[NOTICE_ID] ?? []), devices: deviceTree, roster: computed(() => accounts.state.roster),
@@ -482,12 +483,12 @@ const app = createApp({
       termSend, termSendRow, termSendDraft, termSendConfirmView, termSendOpen, termsClose, termSendAsk, termSendPhone, termSendBack, termSendConfirm, SEND_MAX,
       beingViewed, stopBeingViewed, termViewApi, remoteViewApi: mineViewApi, remoteInputApi: deskRemoteInput, termPane, termPaneRow, termPaneFriend, termBarApi, termBarBlocked: termBarBlockedView, termBarOps, onTermBarOp, termClose, termCloseCancel, termCloseConfirm, TERM_CLOSE_NOTE, termPaneActive, termRoster, termComposer, openTermTab, termPaneAnswer, termTimeline, entryLabel,
       dlgRow, dlgVendors, dlgRemote, PI_REMOTE_VERSION_NOTE, piChoice, dlgAuto, dlgPiPick, partnerCanRun, launchModel, reloadLaunchModels, termWaitCount, openWaitingTerm,
-      adopt, adoptLoad, adoptClose, adoptDo, adoptRelease, adoptUnlockAsk, adoptUnlockCancel, adoptUnlockConfirm, UNLOCK_TEXT,
+      adopt, adoptLoad, adoptClose, adoptDo, adoptRelease, adoptUnlockAsk, adoptUnlockCancel, adoptUnlockConfirm,
       partnerActions, partnerChips, partnerAct, LAUNCH_ACTION_TEXT,
       openPartnerDlg, closePartnerDlg, partnerDlg, PARTNER_NAME_MAX, partnerFgOnly, partnerModels, dlgModels, partnerCwdChoices, browsePartnerCwd, CWD_EMPTY_HINT, pickPartnerModel, submitPartnerDlg,
       launchNotice, closeLaunchNotice, openLaunchLogFolder,
       ruleSegs, permissionDlg, permissionDlgView, closePermissionDlg, answerPermission, permHold, permPress, permHoldStart, permHoldKey, HOLD_TIP,
-      opDlg, closeOpDlg, launchNewFromOp, opRun, opRunner, onOpRun, buddyOpItems, openPartnerOp, buddyMenuEl, buddySubEl, buddyModelBtn, buddySubPos, buddySubEnabled, subEvent,
+      opDlg, closeOpDlg, launchNewFromOp, opRun, opRunner, onOpRun, opNoteOf, buddyOpItems, openPartnerOp, buddyMenuEl, buddySubEl, buddyModelBtn, buddySubPos, buddySubEnabled, subEvent,
       buddyMenu, buddyMenuPos, openBuddyMenu, closeBuddyMenu, buddySlots, buddyModelItem, buddyMenuOpenChat, toggleBuddyConsole,
       buddyModel, buddyModelOp, buddyModelLabel, buddyModelWhy, buddyMenuView, buddyWhyOf, pickBuddyModel, openModelConfirm, modelDlg, modelDlgText, closeModelDlg, submitModelDlg, copyModelManual,
       launchToolRows, launchPrefs, launchCwdMsg, saveLaunchPrefs,
@@ -509,6 +510,9 @@ app.component('asn-notice-page', AsnNoticePage)
 app.component('usage-sheet', UsageSheet)
 app.component('asn-term-prompt', AsnTermPrompt)
 app.component('asn-term-send-confirm', AsnTermSendConfirm)
+app.component('asn-term-list', AsnTermList)
+app.component('asn-term-adopt', AsnTermAdopt)
+app.component('asn-term-unlock', AsnTermUnlock)
 app.component('asn-wait-hand', AsnWaitHand)   // 名單那一列右側的手（#3090）
 app.component('term-view', TermView)
 app.component('action-bar', ActionBar)
@@ -523,7 +527,6 @@ app.component('pin-dot', PinDot)
 app.component('asn-room-avatar', AsnRoomAvatar)   // 群組列的大頭像（#3003）
 app.component('new-guide-card', NewGuideCard)
 app.component('partner-op-dialog', PartnerOpDialog)
-app.component('partner-op-strip', PartnerOpStrip)
 app.component('guide-doc', GuideDoc)
 app.component('line-icon', LineIcon)
 app.component('settings-panel', SettingsPanel)

@@ -79,3 +79,29 @@ test('#1763 R3 重新登入抽屜走共用外殼：開著時是抽屜、關著�
     assertNoEl(m, '.m-ops', '流程結束，整個抽屜收掉')
   } finally { m.unmount() }
 })
+
+test('#1763 R4b 對話框疊著按 Esc：只有最上層要求關閉，收掉才輪到下面；抽屜版面不佔位', async () => {
+  const closed = []
+  let upper, drawer
+  const Stacked = {
+    setup() {
+      const { ref, h } = globalThis.Vue
+      upper = ref(false)
+      drawer = ref(false)
+      const dlg = (title, extra = {}) => h(AsnDialog, { title, onClose: () => closed.push(title), ...extra })
+      return () => [dlg('下層'), upper.value ? dlg('上層') : null, drawer.value ? dlg('抽屜', { layout: 'stack' }) : null]
+    },
+  }
+  const m = mountComponent(Stacked)
+  try {
+    upper.value = true
+    await m.nextTick()
+    await escape(m)
+    assert.deepEqual(closed, ['上層'])
+    upper.value = false
+    drawer.value = true
+    await m.nextTick()
+    await escape(m)
+    assert.deepEqual(closed, ['上層', '下層'])
+  } finally { m.unmount() }
+})

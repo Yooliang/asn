@@ -46,6 +46,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
                 crashed: Vec::new(),
                 missing_once: Default::default(),
                 last_live: None,
+                closing: Default::default(),
                 probed: BTreeMap::new(),
                 last_sweep: None,
                 hb: Default::default(),

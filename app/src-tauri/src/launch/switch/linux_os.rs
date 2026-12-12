@@ -125,6 +125,9 @@ impl Os for RealOs {
     fn stop_mux_session(&self, id: &str) -> Result<(), String> {
         crate::launch::term::stop_mux_partner(id)
     }
+    fn note_closing(&self, id: &str, on: bool) {
+        crate::launch::term::note_closing(id, on)
+    }
     fn terminate(&self, pid: u32) -> Result<(), String> {
         terminate_in(pid, proc_tree::GRACE)
     }
