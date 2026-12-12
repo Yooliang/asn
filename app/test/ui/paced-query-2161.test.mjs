@@ -14,13 +14,14 @@ const line = (src, start) => { const l = src.split('\n').find(x => x.trim().star
 const block = (src, from, to) => { const a = src.indexOf(from), b = src.indexOf(to, a); assert.ok(a >= 0 && b > a, `找得到「${from}」到「${to}」`); return src.slice(a, b) }
 
 const CODE = [
+  line(coreRoster, 'const rosterScreen'),
   block(coreRoster, 'export const roomsPace', '\n}\n') + '\n}',
   line(launchState, 'export const listScreen'),
   line(launchState, 'const listShown'),
   line(launchState, 'export const replacePace'),
   block(launchState, 'let launchersDelay', '// pi 與 ASN'),
   line(adsTerms, 'if (!info.shot) { void refreshKnown()'),
-  line(tabsPrefs, 'setInterval(() => void refreshRooms'),
+  line(tabsPrefs, 'setInterval(() => void roomsPace.tick'),
   line(tabsPrefs, "void refreshRooms('start')"),
   'void launchersLoop()',
   block(chatOpen, 'export async function openPanel', 'export async function closePanel'),
@@ -41,7 +42,7 @@ async function boot({ visible = true } = {}) {
   const win = { visible }
   const timers = []   // { f, ms, at, repeat }
   const add = repeat => (f, ms) => { timers.push({ f, ms, at: t + ms, repeat }); return timers.length }
-  const sess = { panelWins: [] }, ui = { mode: 'merged', panel: {}, active: '' }
+  const sess = { wins: [], panelWins: [] }, ui = { mode: 'merged', panel: {}, active: '' }
   const env = {
     createPacedQuery, wakeOnForeground, windowScreen, pageScreen, ...lp,
     windowApi: { mainVisible: async () => win.visible, openPanel: async () => {} },
@@ -88,8 +89,8 @@ run('看得到：新設備卡片每小時 6 次，群組清單與啟動設定每
   assert.deepEqual(await h.during(HOUR), { candidates: 6, rooms: 60, launchers: 60 })
 })
 
-run('主視窗藏起來（網頁可見狀態沒變）：啟動設定每小時 12 次，群組清單維持 60 次', { visible: false }, async h => {
-  assert.deepEqual(await h.during(HOUR), { candidates: 6, rooms: 60, launchers: 12 })
+run('主視窗藏起來（網頁可見狀態沒變）：啟動設定與群組清單每小時各 12 次', { visible: false }, async h => {
+  assert.deepEqual(await h.during(HOUR), { candidates: 6, rooms: 12, launchers: 12 })
 })
 
 run('分開模式的設定視窗開著：主視窗藏起來也照 60 秒查啟動設定', { visible: false }, async h => {
@@ -103,7 +104,7 @@ run('回到前景（取得焦點）三支立刻補查；30 秒內來回切換不
   const before = { ...h.n }
   h.win.visible = true
   for (let i = 0; i < 20; i++) await h.focus()
-  assert.deepEqual(h.n, { candidates: before.candidates + 1, rooms: before.rooms, launchers: before.launchers + 1 })
+  assert.deepEqual(h.n, { candidates: before.candidates + 1, rooms: before.rooms + 1, launchers: before.launchers + 1 })
 })
 
 run('回到前景：群組清單距上次查詢滿 30 秒也立刻補', {}, async h => {

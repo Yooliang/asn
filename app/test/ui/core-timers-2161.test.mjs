@@ -9,15 +9,17 @@ import { pageNetwork, pageScreen, windowScreen } from '../../ui/shells/page-scre
 const HOUR = 3_600_000
 const settle = async () => { for (let i = 0; i < 20; i++) await new Promise(r => setImmediate(r)) }
 
-async function boot(t, { visible = true, onLine = true } = {}) {
+async function boot(t, { visible = true, onLine = true, isActive = null } = {}) {
   t.mock.timers.enable({ apis: ['setInterval', 'setTimeout', 'Date'], now: 1_000_000 })
   const n = { list: 0, inbox: 0, readSync: 0 }
   const net = { onLine, fail: false }
   const win = { visible }
   const fired = { focus: [], vis: [], online: [], offline: [] }
   const call = async (k, body) => { n[k]++; if (net.fail) throw new Error('連線失敗'); return body }
+  const sent = { n: 0 }
   const core = new AsnCore({
-    transport: { list: () => call('list', { members: [] }), inbox: () => call('inbox', { messages: [] }), ack: async () => {}, send: async () => ({}), readSync: () => call('readSync', { marks: {} }) },
+    ...(isActive ? { isActive } : {}),
+    transport: { list: () => call('list', { members: [] }), inbox: () => call('inbox', { messages: [] }), ack: async () => {}, send: async () => ({}), readSync: () => call('readSync', { marks: {} }), sentStatus: async () => { sent.n++; return [] } },
     store: { load: async () => null, save: async () => {} }, selfNode: 'T', windowName: 'me',
     screen: { visible: () => win.visible, onFocus: f => fired.focus.push(f), onVisibility: f => fired.vis.push(f) },
     network: { online: () => net.onLine, onOnline: f => fired.online.push(f), onOffline: f => fired.offline.push(f) },
@@ -33,7 +35,7 @@ async function boot(t, { visible = true, onLine = true } = {}) {
   }
   const fire = async name => { for (const f of fired[name]) f(); await settle() }
   const delta = async body => { const before = { ...n }; await body(); return Object.fromEntries(Object.keys(n).map(k => [k, n[k] - before[k]])) }
-  return { core, n, net, win, during, fire, delta }
+  return { core, n, net, win, during, fire, delta, sent }
 }
 
 test('看得到：名單與已讀每小時 60 次、收信 30 次', async t => {
@@ -135,6 +137,44 @@ test('電腦版：主視窗藏起來算看不到，分開模式開著對話或�
     assert.equal(await shown(), true)
     sess.wins = []; sess.panelWins = ['setting']
     assert.equal(await shown(), true)
+  } finally { delete globalThis.document; delete globalThis.window }
+})
+
+test('電腦版：視窗藏起來時寄出狀態不查，回前景補查一次', async t => {
+  globalThis.document = Object.assign(new EventTarget(), { visibilityState: 'visible' })
+  globalThis.window = new EventTarget()
+  try {
+    const shell = { visible: true }, sess = { wins: [], panelWins: [] }
+    const code = block(src('list/core-roster.mjs'), 'const rosterScreen', '\n})\n')
+    const o = construct(code, { windowScreen, pageScreen, pageNetwork, windowApi: { mainVisible: async () => shell.visible }, sess, transport: {}, store: () => ({}), info, chatShownId: async () => false })
+    const h = await boot(t, { isActive: o.isActive })
+    h.core.logs.set('f', [{ k: 'me', id: 'a', t: Date.now() - 1000 }])
+    shell.visible = false
+    await o.screen.refresh()
+    await h.during(60_000)
+    assert.equal(h.sent.n, 0, '藏起來不查')
+    shell.visible = true
+    await o.screen.refresh()
+    const before = h.sent.n
+    await h.during(15_000)
+    assert.equal(h.sent.n - before, 1, '回前景補查一次')
+  } finally { delete globalThis.document; delete globalThis.window }
+})
+
+test('電腦版：核心的寄出狀態判斷取自 rosterScreen（縮到系統匣算看不到）', async () => {
+  globalThis.document = Object.assign(new EventTarget(), { visibilityState: 'visible' })
+  globalThis.window = new EventTarget()
+  try {
+    const win = { visible: true }, sess = { wins: [], panelWins: [] }
+    const code = block(src('list/core-roster.mjs'), 'const rosterScreen', '\n})\n')
+    const o = construct(code, { windowScreen, pageScreen, pageNetwork, windowApi: { mainVisible: async () => win.visible }, sess, transport: {}, store: () => ({}), info, chatShownId: async () => false })
+    assert.equal(typeof o.isActive, 'function')
+    win.visible = false
+    await o.screen.refresh()
+    assert.equal(o.isActive(), false)
+    win.visible = true
+    await o.screen.refresh()
+    assert.equal(o.isActive(), true)
   } finally { delete globalThis.document; delete globalThis.window }
 })
 
