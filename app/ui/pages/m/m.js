@@ -77,7 +77,7 @@ import { AsnAvatarStylePage } from '../../parts/avatar-style-page.mjs'
 import { currentAvatarStyle, loadAvatarStyle } from '../../lib/avatar/avatar-style.mjs'
 import { AsnAccountAction } from '../../parts/account-action.mjs'
 import { AsnDeviceDetail, AsnDeviceReplace } from '../../parts/device-detail.mjs'
-import { AsnPeerBlocked, AsnPeerFingerprint } from '../../parts/known-peers.mjs'
+import { AsnPeerBlocked, AsnPeerFingerprint, AsnPeerVerify } from '../../parts/known-peers.mjs'
 import { GUIDE_ENTRY_LABEL, GUIDE_ENTRY_SUB } from '../../lib/mobile/mobile-guides.mjs'
 import { AsnAcctTabs, AsnSettingHome } from '../../parts/setting-home.mjs'
 import { AsnPageHead } from '../../parts/page-head.mjs'
@@ -365,6 +365,7 @@ app.component('AsnDeviceDetail', AsnDeviceDetail)
 app.component('AsnDeviceReplace', AsnDeviceReplace)
 app.component('AsnPeerBlocked', AsnPeerBlocked)
 app.component('AsnPeerFingerprint', AsnPeerFingerprint)
+app.component('AsnPeerVerify', AsnPeerVerify)
 app.component('AsnReleaseLog', AsnReleaseLog)
 for (const [name, comp] of Object.entries(UI_KIT)) app.component(name, comp)
 await loadAvatarStyle(currentAvatarStyle())   // 選的是分檔的頭像風格就先載入，第一屏才不會先出別的樣子（#2826）
