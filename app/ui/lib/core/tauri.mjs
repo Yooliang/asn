@@ -653,7 +653,8 @@ export const mobilePushApi = makeMobilePushApi()
 export const makeMobileAccountApi = (call = invoke) => ({
   list: node => call('android_acct_list', { node }),
   switchTo: (node, email) => call('android_acct_switch', { node, email }),
-  status: ids => call('android_acct_status', { ids }),   // 輪詢切換結果：失敗時出口已記一行，呼叫端不再多記
+  status: ids => call('android_acct_status', { ids }),
+  cancel: id => call('android_acct_cancel', { id }),   // 輪詢切換結果：失敗時出口已記一行，呼叫端不再多記
   roster: () => call('android_acct_roster'),             // 帳號列表（#374），輪詢用
 })
 export const mobileAccountApi = makeMobileAccountApi()

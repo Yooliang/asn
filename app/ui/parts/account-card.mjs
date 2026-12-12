@@ -115,6 +115,7 @@ export const AsnAccountCard = {
           <small class="asn-acct-quotafail" v-if="b.quotaNote">{{ b.quotaNote }}</small>
           <slot name="dev-extra" :b="b"></slot>
           <span :class="['dv-devres', resultOf(b.node).phase]" role="status" v-if="resultOf(b.node)">{{ resultOf(b.node).text }}</span>
+          <asn-button fixed class="dv-devcancel" v-if="resultOf(b.node)?.cancel" :aria-label="resultOf(b.node).cancel.aria" @click="resultOf(b.node).cancel.run()">{{ resultOf(b.node).cancel.label }}</asn-button>
         </div>
       </div>
     </div>

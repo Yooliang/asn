@@ -205,7 +205,7 @@ export function useAccountSwitch({
       const email = a.account
       void acctRowTracker.press({
         key: switchRowKey(vendor, email, b.node), label: b.label,
-        run: async note => { const v = await runAcctSwitch(acctTransport, b.node, email, { onUpdate: u => note(u.note ?? '') }); return v.phase === 'done' ? { ok: true } : { ok: false, fail: v.fail } },
+        run: async note => { const v = await runAcctSwitch(acctTransport, b.node, email, { onUpdate: u => note(u.note ?? '', u.cancel ?? null) }); return v.phase === 'done' ? { ok: true } : { ok: false, fail: v.fail } },
         reload: async () => { await loadRoster(); await loadAcct(b.node, true) },
         synced: () => acctRowCurrent(vendor, email, b.node),
       })
