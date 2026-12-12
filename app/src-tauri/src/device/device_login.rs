@@ -159,7 +159,7 @@ pub fn save_key_with(dir: &Path, id: &str, key: &str, aead: Option<&dyn crate::a
     if !crate::identity::valid_id(id) {
         return Err("節點代號格式不對".into());
     }
-    std::fs::create_dir_all(dir).map_err(|e| format!("建不了資料夾：{e}"))?;
+    crate::private_fs::create_dir_all(dir).map_err(|e| format!("建不了資料夾：{e}"))?;
     let f = dir.join(format!("{id}.key"));
     // 手機：金鑰庫加密、原子寫入（secret_file.rs），加密失敗就回錯誤、不寫檔；沒有金鑰庫的系統才走原本的寫法
     let sealed = crate::secret_file::write_node_key(&f, id, key, aead)?;
