@@ -83,11 +83,11 @@ test('電腦版面（split）：大頭貼 → 正在聽的歌，登入與登出�
   } finally { m3.unmount() }
 })
 
-test('手機版面（stack）：大頭貼卡 → 表單卡（名字、帳號、狀態、個人訊息）→ 登出；字照搬家前，沒有叫醒上限（#3539）', () => {
+test('手機版面（stack）：大頭貼卡 → 名字與帳號卡 → 狀態與個人訊息卡 → 登出；字照搬家前，沒有叫醒上限（#3539）', () => {
   const m = mountComponent(AsnProfilePanel, { ...STACK_PROPS, hasUpload: true, avMsg: '好了', nameErr: '名字不能是空的' })
   try {
     const top = [...m.container.children].map(e => e.className || e.tagName.toLowerCase())
-    assert.deepEqual(top.filter(x => /m-card|m-logout/.test(x)), ['m-card m-card-av', 'm-card m-form', 'm-logout'])
+    assert.deepEqual(top.filter(x => /m-card|m-logout/.test(x)), ['m-card m-card-av', 'm-card m-form', 'm-card m-form', 'm-logout'])
     assert.equal(m.find('.m-who').textContent, '小明')
     assert.equal(m.find('.m-hint').textContent, '點一下換大頭貼')
     assert.equal(m.find('.m-link').textContent, '改回自動產生')
@@ -97,6 +97,10 @@ test('手機版面（stack）：大頭貼卡 → 表單卡（名字、帳號、�
     const labels = m.findAll('.m-form > label').map(l => l.firstChild.textContent)
     assert.deepEqual(labels, ['我的名字', '狀態', '個人訊息'])
     assertNoEl(m, '.m-form input[type="number"]', '叫醒上限的數字框已拿掉（#3539）')
+    const cards = m.findAll('.m-form')
+    assert.equal(cards.length, 2, '名字與帳號一張卡，狀態與個人訊息一張卡')
+    assert.ok(cards[0].querySelector('input[maxlength="40"]') && !cards[0].querySelector('[data-toast-anchor]'), '名字那張卡沒有提示錨點')
+    assert.deepEqual([...cards[1].children].filter(e => e.tagName === 'LABEL').map(l => l.getAttribute('data-toast-anchor')), ['foot', 'foot'], '提示放在狀態上方時，中間隔著卡的留白，不會蓋到名字輸入框（#3539）')
     assert.deepEqual(m.findAll('.m-form > p').map(p => p.className + ':' + p.textContent), ['m-err:名字不能是空的', 'm-acct:已登入：a@example.com'])
     assert.deepEqual(m.findAll('.m-form p.m-err').map(p => p.getAttribute('role')), ['alert'])
     assert.deepEqual(m.findAll('.m-form select option').map(o => o.textContent), ['線上', '忙碌'])

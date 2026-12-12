@@ -5,7 +5,7 @@
 //   大頭貼：選檔後的裁切與上傳流程兩邊各留各的（電腦 panel.js、手機 m.js 的 pickAvatar）；元件只把 change 事件原封送出（pick-avatar）。
 // 版面照殼的 data-layout（shells/platform-attrs.mjs）：
 //   split＝電腦：登入狀態＋名字（LoginPanel，由殼用 login 插槽放進來）→ 大頭貼 → 正在聽的歌（電腦限定）→ 登出（LogoutPanel，logout 插槽）。
-//   stack＝手機：大頭貼卡（名字、換大頭貼）→ 表單卡（名字、帳號、狀態、個人訊息）→ 登出。
+//   stack＝手機：大頭貼卡（名字、換大頭貼）→ 名字與帳號卡 → 狀態與個人訊息卡 → 登出。
 // LoginPanel／LogoutPanel 自己呼叫 Rust 指令（lib/core/tauri.mjs），parts/ 不能 import 它，所以用插槽由電腦殼放進來，沒有重寫。
 // 這一張只搬不改：兩種版面的標籤、順序、字都跟搬家前逐字相同；沿用原本的 class（av-set、m-card-av 等），沒有搬動樣式，所以沒有 CSS 要搬。
 // 手機的輸入框原本是 v-model：這裡用 computed 的 get／set 包住（讀 props、寫就送 update 事件），仍是 v-model，不會多寫 HTML 屬性。
@@ -103,6 +103,8 @@ export const AsnProfilePanel = {
       <p class="m-acct">{{ accountText }}</p>
       <asn-note v-for="n in accountNotes" :key="n">{{ n }}</asn-note>
       <asn-status v-if="accountError" kind="unreadable" :text="accountError"></asn-status>
+    </div>
+    <div class="m-card m-form">
       <label data-toast-anchor="foot">狀態<select class="set-sel" v-model="statusModel"><option v-for="(label, key) in statusOptions" :key="key" :value="key">{{ label }}</option></select></label>
       <label data-toast-anchor="foot">個人訊息<input class="set-input" v-model="psmModel" maxlength="60" placeholder="輸入個人訊息" enterkeyhint="done" @keydown.enter="$event.target.blur()"></label>
     </div>
