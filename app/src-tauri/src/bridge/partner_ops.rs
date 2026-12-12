@@ -153,8 +153,8 @@ pub(crate) trait OpsEnv: Send + Sync {
     fn release_opening(&self, session: &str, who: &PartnerId) {
         crate::launch::opening::release(session, who)
     }
-    fn claude_remote_control(&self) -> bool {
-        false
+    fn claude_remote_control(&self) -> crate::launch::remote_control::Reopen {
+        crate::launch::remote_control::Reopen::Strip
     }
     /// 本機啟動設定（profile、工作資料夾允許清單）；每次現讀。喚醒用它決定能不能在原資料夾開、怎麼開
     fn launch_config(&self) -> Result<LaunchConfig, String>;
@@ -224,8 +224,8 @@ impl OpsEnv for SystemOpsEnv {
     fn os(&self) -> &dyn Os {
         &switch::RealOs
     }
-    fn claude_remote_control(&self) -> bool {
-        crate::launch::remote_control::pref_on(&self.data_dir)
+    fn claude_remote_control(&self) -> crate::launch::remote_control::Reopen {
+        crate::launch::remote_control::reopen_mode(&self.data_dir)
     }
     fn allow_remote(&self) -> bool {
         super::remote_management_on(&self.data_dir)

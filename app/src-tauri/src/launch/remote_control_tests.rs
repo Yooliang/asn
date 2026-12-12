@@ -139,10 +139,32 @@ fn _2426_拿掉旗標_連值與等號寫法一起拿掉() {
 #[test]
 fn _2426_重開時對齊開關() {
     let with = s(&["-n", "甲", FLAG, "甲"]);
-    assert_eq!(align(with.clone(), false, "甲"), s(&["-n", "甲"]));
-    assert_eq!(align(with.clone(), true, "甲"), with, "已經帶了就照舊");
-    assert_eq!(align(s(&["-n", "甲"]), true, "甲"), with);
-    assert_eq!(align(s(&["-n", "甲"]), true, ""), s(&["-n", "甲"]), "沒有名字不亂補");
+    assert_eq!(align(with.clone(), Reopen::Strip, "甲"), s(&["-n", "甲"]));
+    assert_eq!(align(with.clone(), Reopen::Keep, "甲"), with);
+    assert_eq!(align(s(&["-n", "甲"]), Reopen::Keep, "甲"), s(&["-n", "甲"]), "保留不代表補上");
+    assert_eq!(align(with.clone(), Reopen::Add, "甲"), with, "已經帶了就照舊");
+    assert_eq!(align(s(&["-n", "甲"]), Reopen::Add, "甲"), with);
+    assert_eq!(align(s(&["-n", "甲"]), Reopen::Add, ""), s(&["-n", "甲"]), "沒有名字不亂補");
+}
+
+#[test]
+fn _2426_重開模式_launcher_json手寫的旗標保留_舊預設帶的照開關拿掉() {
+    let d = tempfile::tempdir().unwrap();
+    let load = |args: Vec<&str>| {
+        let file = d.path().join("launcher.json");
+        std::fs::write(&file, json!({ "cwd_allow": [d.path()], "profiles": { "claude": { "label": "Claude", "command": "claude", "args": args } } }).to_string()).unwrap();
+        load_launch_config_from(&file, None)
+    };
+    let old_default: Vec<&str> = CLAUDE_DEFAULT_ARGS.iter().copied().chain([FLAG, NAME_SLOT]).collect();
+    let hand: Vec<&str> = CLAUDE_DEFAULT_ARGS.iter().copied().chain(["--model", "opus", FLAG, NAME_SLOT]).collect();
+    assert_eq!(reopen_mode_from(false, &load(old_default.clone())), Reopen::Strip);
+    assert_eq!(reopen_mode_from(false, &load(hand.clone())), Reopen::Keep);
+    assert_eq!(reopen_mode_from(false, &load(CLAUDE_DEFAULT_ARGS.to_vec())), Reopen::Strip);
+    assert_eq!(reopen_mode_from(false, &Err("讀不到".into())), Reopen::Strip);
+    assert_eq!(reopen_mode_from(true, &load(old_default)), Reopen::Add);
+    assert_eq!(reopen_mode_from(true, &load(hand)), Reopen::Add);
+    let pi = cfg_of(vec![("pi", prof("pi", "pi", LaunchMode::Window, &[FLAG, "x"]))]);
+    assert_eq!(reopen_mode_from(false, &Ok(pi)), Reopen::Strip, "只看 Claude 的視窗設定");
 }
 
 #[test]

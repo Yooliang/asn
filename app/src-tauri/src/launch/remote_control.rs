@@ -36,15 +36,43 @@ pub fn strip(args: &[String]) -> Vec<String> {
     out
 }
 
-pub fn align(args: Vec<String>, on: bool, title: &str) -> Vec<String> {
-    if !on {
-        return strip(&args);
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Reopen {
+    Add,
+    Keep,
+    Strip,
+}
+
+pub fn written_in(cfg: &LaunchConfig) -> bool {
+    cfg.profiles.values().any(|p| is_claude_window(p) && has(&p.args))
+}
+
+pub fn reopen_mode_from(on: bool, cfg: &Result<LaunchConfig, String>) -> Reopen {
+    if on {
+        Reopen::Add
+    } else if cfg.as_ref().is_ok_and(written_in) {
+        Reopen::Keep
+    } else {
+        Reopen::Strip
     }
-    let mut out = args;
-    if !has(&out) && !title.is_empty() {
-        out.extend([FLAG.to_string(), title.to_string()]);
+}
+
+pub fn reopen_mode(data_dir: &Path) -> Reopen {
+    reopen_mode_from(pref_on(data_dir), &super::config::load_launch_config())
+}
+
+pub fn align(args: Vec<String>, mode: Reopen, title: &str) -> Vec<String> {
+    match mode {
+        Reopen::Strip => strip(&args),
+        Reopen::Keep => args,
+        Reopen::Add => {
+            let mut out = args;
+            if !has(&out) && !title.is_empty() {
+                out.extend([FLAG.to_string(), title.to_string()]);
+            }
+            out
+        }
     }
-    out
 }
 
 pub(crate) fn is_claude_window(p: &Profile) -> bool {
