@@ -66,3 +66,25 @@ test('#2425 P9 接線：電腦與手機四條路都把 look 帶到核心，畫�
   assert.match(read('../../ui/pages/m/use-chats.mjs'), /core\.addBarRecord\(e\?\.friendId, e\?\.text, e\?\.rid, e\?\.look\)/)
   assert.match(read('../../ui/lib/chat/chatpane/template.mjs'), /:class="\{ nudge: m\.nudge \|\| m\.event \}"/)
 })
+
+test('#2425 P9 後台寄來的操作結果小字（換班、失敗）也帶 event，ask 權限框與一般小字不帶', async () => {
+  const { chatNoteEntry } = await import('../../ui/lib/chat/chat-note.mjs')
+  const e = kind => chatNoteEntry({ kind, body: '字', nick: '小書', rid: 'r', t: 1 })
+  for (const k of ['sys:handover_ok', 'sys:handover_noshow', 'sys:handover_kept', 'sys:op_failed', 'sys:fail_online', 'sys:fail_busy']) assert.equal(e(k).event, true, k)
+  for (const k of ['sys:ask_allowed', 'sys:ask_denied', 'sys:something_new']) assert.equal(Object.hasOwn(e(k), 'event'), false, k)
+  assert.equal(e('sys:handover_ok').nudge, undefined)
+})
+
+test('#2425 P9 先到的後台小字被畫面端的記錄取代時，也補上 event', async () => {
+  const relay = await startFakeRelay({ node: 'T', members })
+  const core = new AsnCore({ transport: httpTransport(relay.url, NAME), store: memStore(), selfNode: 'T', windowName: NAME, pollMs: 60_000, rosterMs: 60_000 })
+  await core.start()
+  const id = fid('W', 'W-政策')
+  core.addBarRecord(id, '小書：先到的字', 'r9', undefined)
+  core.addBarRecord(id, '小書：取代後的字', 'r9', 'event')
+  const rows = core.logOf(id).filter(m => m.rid === 'r9')
+  assert.equal(rows.length, 1)
+  assert.equal(rows[0].event, true)
+  assert.equal(rows[0].text, '小書：取代後的字')
+  await core.stop(); await relay.close()
+})

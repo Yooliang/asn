@@ -40,7 +40,7 @@ test('即時收到：畫成系統小字，不算未讀、不提示、照常確�
 
 test('往來記錄（重開、換裝置）：一樣是小字；清單外的新代碼照後台的內文；沒有 kind 的同一句仍是一般訊息', () => {
   const row = (kind, body) => entriesOf(cleanRow({ id: U(1), dir: 'them', body, created_at: T1, ...(kind ? { kind } : {}) }), 'W-政策')
-  assert.deepStrictEqual(row('sys:handover_kept', 'x'), [{ k: 'sys', rid: U(1), text: LINES.handover_kept, t: Date.parse(T1) }])
+  assert.deepStrictEqual(row('sys:handover_kept', 'x'), [{ k: 'sys', rid: U(1), text: LINES.handover_kept, t: Date.parse(T1), event: true }])
   assert.equal(row('sys:later_code', '後台給的句子')[0].text, '後台給的句子')
   assert.equal(row(null, LINES.handover_kept)[0].k, 'them')
 })

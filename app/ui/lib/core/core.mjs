@@ -558,7 +558,7 @@ export class AsnCore {
     const line = String(text ?? '').replace(/\s+/g, ' ').trim().slice(0, BAR_RECORD_MAX_CHARS)
     if (!this.friends.has(id) || !line) return false
     const lg = this.#log(id), at = rid ? lg.findIndex(m => m.rid === rid) : -1
-    if (at >= 0) lg[at] = { ...lg[at], text: line }; else lg.push(barRecordEntry({ text: line, t: this.now(), rid: rid || undefined, event: look === 'event' ? true : undefined }))
+    if (at >= 0) lg[at] = { ...lg[at], text: line, ...(look === 'event' ? { event: true } : {}) }; else lg.push(barRecordEntry({ text: line, t: this.now(), rid: rid || undefined, event: look === 'event' ? true : undefined }))
     this.#scheduleSave(); this.emit('log', id); return true
   }
 
