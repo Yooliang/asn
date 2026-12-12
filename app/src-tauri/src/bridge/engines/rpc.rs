@@ -433,3 +433,5 @@ impl Rpc {
 mod tests;
 #[cfg(all(test, target_os = "linux"))]
 mod group_tests;
+#[cfg(all(test, unix))]
+mod busy_tests;
