@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { splitTabs } from '../../ui/lib/settings/panels.mjs'
-import { DEFAULT_LOOK, DEFAULT_SIZE, MIN_SIZE, closeTab, foldArrow, hasSideCol, isCollapsed, msgLayout, normalizeBubble, normalizeDpMode, normalizeLook, normalizeMode, normalizeSize, normalizeToolbar, openTab, paneClasses, SINGLE_PANE_BELOW, SIDE_FOLD_BELOW, SIDE_FOLD_LOCK_TIP, SIDE_OPEN_W, SIDE_FOLDED_W, LIST_PANE_W, autoFoldSide, sideAutoFolded, singlePane, sideOf, switchMode, tabVisible, toggleCollapsed } from '../../ui/lib/roster/merge.mjs'
+import { DEFAULT_LOOK, DEFAULT_SIZE, MIN_SIZE, chatShown, closeTab,foldArrow, hasSideCol, isCollapsed, msgLayout, normalizeBubble, normalizeDpMode, normalizeLook, normalizeMode, normalizeSize, normalizeToolbar, openTab, paneClasses, SINGLE_PANE_BELOW, SIDE_FOLD_BELOW, SIDE_FOLD_LOCK_TIP, SIDE_OPEN_W, SIDE_FOLDED_W, LIST_PANE_W, autoFoldSide, sideAutoFolded, singlePane, sideOf, switchMode, tabVisible, toggleCollapsed } from '../../ui/lib/roster/merge.mjs'
 import { styleCss } from '../helpers/ui-css.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 const UI = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..', 'ui')
@@ -40,6 +40,14 @@ test('整合視窗下對話看不看得到：要是目前分頁，而且主視�
   assert.equal(tabVisible(st, 'b', true), false, '背景分頁來信要算未讀')
   assert.equal(tabVisible(st, 'a', false), false, '主視窗最小化時要算未讀並提示')
   assert.equal(tabVisible(st, 'zzz', true), false)
+})
+
+test('#3186 窄版停在名單時，目前分頁的對話不算看得到；分開模式不受影響', async () => {
+  const st = { mode: 'merged', active: 'a' }
+  const ask = { mainVisible: async () => true, chatVisible: async () => true }
+  assert.equal(await chatShown(st, 'a', { ...ask, listOnly: () => true }), false)
+  assert.equal(await chatShown(st, 'a', { ...ask, listOnly: () => false }), true)
+  assert.equal(await chatShown({ mode: 'split', active: '' }, 'a', { ...ask, listOnly: () => true }), true)
 })
 
 test('切模式：分離→整合＝已開的對話視窗變分頁（最後一個當目前分頁）、視窗全關', () => {
