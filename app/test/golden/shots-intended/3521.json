@@ -1,5 +1,5 @@
 {
-  "reason": "#3521 雲端代理反向認領：帳號卡在設備列上方多一列「雲端」欄（沒配對時顯示「配對」按鈕），claude、codex、grok 的帳號卡都變高，帳號頁、重新登入抽屜後面的帳號清單與帳號截圖跟著往下推。",
+  "reason": "#3521 雲端代理反向認領：帳號卡在設備列上方多一列「雲端」欄（沒配對時顯示「配對」按鈕），claude、codex、grok 的帳號卡都變高，帳號頁、重新登入抽屜後面的帳號清單與帳號截圖跟著往下推；設定的雲端代理頁把主機核准的「短碼」改叫「設備碼」，只差那幾個字。",
   "scenarios": [
     "m-acct-cards",
     "m-acct-devbtn",
@@ -24,6 +24,11 @@
     "m-noself-android",
     "m-relogin-line",
     "m-relogin-done",
-    "m-set-accounts-line"
+    "m-set-accounts-line",
+    "m-set-cloud-empty",
+    "m-set-cloud-error",
+    "m-set-cloud-aero",
+    "m-set-cloud-modern",
+    "m-set-cloud-line"
   ]
 }
