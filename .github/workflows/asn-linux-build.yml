@@ -47,6 +47,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   # #2834 分層：這一支決定「平台專屬」的整套 job 要不要在 PR 層跑（push main 一律都跑）。
   # PR 只列出改到哪些檔（API 讀檔名，不 checkout、不執行任何來自 PR 的內容），檔名只用來比對路徑，結果只有 true／false；
