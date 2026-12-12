@@ -616,7 +616,7 @@
     </div>
   </div>
   <!-- 終端：等你回答的提示框（使用者先選一個選項、再按「送出」才會送出按鍵；「我自己在視窗裡處理」只關框） -->
-  <asn-term-prompt v-if="termPrompt && !(view === 'chat' && termPaneActive && termPaneRow.id === termPrompt.row.id)" :prompt="termPrompt" :st="terms" :will="termWill" @pick="termPick" @dismiss="termDismiss" @confirm="termConfirm"></asn-term-prompt>
+  <asn-term-prompt v-if="termPrompt && !(view === 'chat' && termPaneActive && termPaneRow.id === termPrompt.row.id)" :key="termPrompt.key" :prompt="termPrompt" :st="terms" :will="termWill" @pick="termPick" @dismiss="termDismiss" @confirm="termConfirm"></asn-term-prompt>
 
   <!-- 終端：替你送字的確認框（按「確認送出」才送；關掉或取消都不送） -->
   <asn-term-send-confirm v-if="termSendConfirmView && !(view === 'chat' && termPaneActive)" :view="termSendConfirmView" :st="termSend" @back="termSendBack" @phone="termSendPhone" @send="termSendConfirm"></asn-term-send-confirm>

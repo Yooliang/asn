@@ -17,12 +17,11 @@ const press = async (m, el) => {
   m.clearEmitted()
   await m.trigger(el, 'click')
 }
-const closeWays = async (m, event) => {
-  for (const [name, fire] of [
-    ['✕', () => m.trigger(box(m).querySelector('.dlg-x'), 'click')],
-    ['Esc', () => m.trigger(m.document.body, 'keydown', { key: 'Escape' })],
-    ['點框外', () => m.trigger(box(m).parentElement, 'mousedown')],
-  ]) {
+const cross = m => ['✕', () => m.trigger(box(m).querySelector('.dlg-x'), 'click')]
+const esc = m => ['Esc', () => m.trigger(m.document.body, 'keydown', { key: 'Escape' })]
+const outside = m => ['點框外', () => m.trigger(box(m).parentElement, 'mousedown')]
+const closeWays = async (m, event, ways) => {
+  for (const [name, fire] of ways) {
     m.clearEmitted()
     await fire()
     assert.equal(m.emitted(event).length, 1, `${name} 等同「${event}」`)
@@ -79,12 +78,27 @@ test('#1763 R4a 終端提問框的訊息走固定元件：看不出選項是提�
   } finally { m.unmount() }
 })
 
-test('#1763 R4a 關框的三種方式都只等於「我自己在視窗裡處理」，不會送出', async () => {
+test('#1763 R4a 提問框：✕ 與 Esc 只等於「我自己在視窗裡處理」；自己跳出來的框點框外不關', async () => {
   const m = openPrompt({ selected: 1 })
   try {
-    await closeWays(m, 'dismiss')
+    m.clearEmitted()
+    await outside(m)[1]()
+    assert.deepEqual(m.emitted(), [])
+    await closeWays(m, 'dismiss', [cross(m), esc(m)])
     assert.equal(m.emitted('confirm').length, 0)
   } finally { m.unmount() }
+})
+
+test('#1763 R4a 提問框跳出來：焦點在框本身、不在任何鈕上，按 Enter、空白鍵什麼都不送', async () => {
+  const m = openPrompt({ selected: 1 })
+  try {
+    assert.ok(m.document.activeElement === box(m), '焦點要在框本身')
+    m.clearEmitted()
+    for (const key of ['Enter', ' ']) await m.trigger(m.document.activeElement, 'keydown', { key })
+    assert.deepEqual(m.emitted(), [])
+  } finally { m.unmount() }
+  const read = fs.readFileSync(new URL('../../ui/pages/list/list.html', import.meta.url), 'utf8')
+  assert.match(read, /<asn-term-prompt [^>]*:key="termPrompt\.key"/)
 })
 
 test('#1763 R4a 送字確認框：取消在左、確認送出在右，三顆各發各的事件', async () => {
@@ -97,7 +111,7 @@ test('#1763 R4a 送字確認框：取消在左、確認送出在右，三顆各�
       await press(m, buttons(m)[i])
       assert.equal(m.emitted(event).length, 1, event)
     }
-    await closeWays(m, 'back')
+    await closeWays(m, 'back', [cross(m), esc(m), outside(m)])
     assert.equal(m.emitted('send').length, 0)
   } finally { m.unmount() }
 })

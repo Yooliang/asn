@@ -14,7 +14,7 @@ export const AsnTermPrompt = {
   },
   emits: ['pick', 'dismiss', 'confirm'],
   setup: () => ({ ruleSegments }),
-  template: `<asn-dialog layout="split" class="term-prompt" :title="prompt.pv.title" @close="$emit('dismiss')">
+  template: `<asn-dialog layout="split" :backdrop-close="false" class="term-prompt" :title="prompt.pv.title" @close="$emit('dismiss')">
     <p class="partner-node">{{ prompt.row.title }}<template v-if="prompt.row.folder">・{{ prompt.row.folder }}</template></p>
     <pre class="term-prompt-text" v-if="prompt.pv.text"><template v-for="(g, i) in ruleSegments(prompt.pv.text)" :key="i"><hr class="term-prompt-rule" aria-hidden="true" v-if="g.rule"><template v-else>{{ g.text }}</template></template></pre>
     <div class="partner-models term-options" role="group" aria-label="選項" v-if="prompt.pv.options.length">
