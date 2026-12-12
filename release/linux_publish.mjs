@@ -13,6 +13,7 @@ import { verifyOnlineLinux } from './verify_online.mjs'
 import { listZip } from './zip_lite.mjs'
 import { asnCliFail } from './asn_cli.mjs'
 import { onlineAheadOfMain } from './abort_notice.mjs'
+import { pushSiteToMain, checkoutSiteSha, redeployIfSiteMoved } from './site_to_main.mjs'
 import { LINUX_PLATFORM, LATEST_PATH, INDEX_PATH, SITE_BASE, linuxTag, appImageName, debName, headlessNames, linuxUrl, mergeLinuxLatest, patchLinuxLinks, StepError, bad, trimmed } from './linux_latest_lib.mjs'
 
 export const LINUX_WORKFLOW = '.github/workflows/asn-release-linux.yml'
@@ -117,7 +118,6 @@ export async function linuxSignPublish(opts, deps) {
       if (!seen.has(LINUX_ARTIFACT)) bad(`沒有 ${LINUX_ARTIFACT} 這個 artifact`)
       S.artifact = seen.get(LINUX_ARTIFACT)
       // 官網與 Release 的前提（簽章前就查，免得簽完才發現接不上）
-      S.siteBlobs = Object.fromEntries(LINUX_SITE_FILES.map(f => [f, blobOf('origin/main', f)]))
       S.latestBase = fsx.readFileSync(path.join(repoRoot, ...LATEST_PATH.split('/')), 'utf8')
       mergeLinuxLatest({ latestText: S.latestBase, version, signature: 'x', url: 'x' })
       let rel
@@ -218,19 +218,36 @@ export async function linuxSignPublish(opts, deps) {
       if (online?.version !== version) bad(`線上 latest.json 的版本是 ${online?.version}，不是 ${version}：電腦版還沒部署這一版`)
       S.onlineWindows = online.platforms?.['windows-x86_64']
       if (!S.onlineWindows) bad('線上 latest.json 沒有 windows-x86_64 項')
-      fsx.writeFileSync(path.join(repoRoot, ...LATEST_PATH.split('/')), S.latestText)
-      fsx.writeFileSync(path.join(repoRoot, ...INDEX_PATH.split('/')), S.indexText)
       await attachRelease({
         version, gh, ghDownload, fetchFn, log,
         files: [{ name: dName, file: S.deb }, { name: exeName, file: S.exe }, { name: `${exeName}.sig`, file: S.sigPath }, ...S.bridges.flatMap(b => [{ name: b.name, file: b.file }, { name: `${b.name}.sig`, file: b.sigPath }])],
       })
     })
 
-    await step(7, 'firebase 部署', async () => {
-      await firebase({ version: S.firebaseVersion, args: ['deploy', '--only', 'hosting', '--project', FIREBASE_PROJECT], cwd: path.join(repoRoot, 'site') })
+    await step(7, '網站檔推主線', async () => {
+      const r = await pushSiteToMain({
+        git, fsx, mkTmp: deps.mkTmp, log, version, runTests,
+        message: `發版 Linux v${version}：latest.json 加 ${LINUX_PLATFORM}、首頁加 Linux 下載連結`,
+        isPublic: () => { const st = releaseState(gh, version); return !!st && st.draft === false },
+        build: main => {
+          const m = mergeLinuxLatest({ latestText: main[LATEST_PATH], version, signature: S.sigText, url: linuxUrl(version, exeName) })
+          const chk = sigMatchesLatest({ sigText: S.sigText, latest: m.latest, platform: LINUX_PLATFORM })
+          if (!chk.ok) bad(chk.problems.join('；'))
+          S.latest = m.latest; S.latestText = m.text
+          S.indexText = patchLinuxLinks(main[INDEX_PATH].replace(/\r\n/g, '\n'), version)
+          return { [LATEST_PATH]: S.latestText, [INDEX_PATH]: S.indexText }
+        },
+      })
+      checkoutSiteSha(git, r.sha)
+      S.siteSha = r.sha
     })
 
-    await step(8, '線上核對', async () => {
+    await step(8, 'firebase 部署', async () => {
+      await firebase({ version: S.firebaseVersion, args: ['deploy', '--only', 'hosting', '--project', FIREBASE_PROJECT], cwd: path.join(repoRoot, 'site') })
+      redeployIfSiteMoved({ git, gh, repo: REPO, sha: S.siteSha, log })
+    })
+
+    await step(9, '線上核對', async () => {
       const r = await verifyOnlineLinux({
         expected: {
           version, windows: { signature: S.onlineWindows.signature, url: S.onlineWindows.url },
@@ -239,44 +256,6 @@ export async function linuxSignPublish(opts, deps) {
         base: SITE_BASE, fetchFn, sleep, now, attempts: deps.onlineAttempts ?? 10, intervalMs: deps.onlineIntervalMs ?? 15000, log,
       })
       if (!r.ok) bad(`線上核對 ${r.attempts} 次都沒過：${r.problems.join('；')}`)
-    })
-
-    // 提交回 main 要排在貼群組之前：貼群組失敗不能讓網站檔停在未提交（下次部署會把 linux 項洗掉）
-    await step(9, '提交回 main', async () => {
-      const staged = git(['diff', '--cached', '--name-only']).split('\n').map(s => s.trim()).filter(Boolean)
-      const extra = staged.filter(f => !LINUX_SITE_FILES.includes(f))
-      if (extra.length) bad(`暫存區有網站檔以外的檔案：${extra.slice(0, 5).join('、')}`)
-      const changed = git(['status', '--porcelain', '--', ...LINUX_SITE_FILES]).trim()
-      if (!changed) { log('兩個網站檔與 HEAD 相同，不需要提交'); return }
-      const t = await runTests()
-      if (!t?.ok) bad('提交前的相關測試沒過')
-      const MAX_TRIES = 3
-      for (let attempt = 1; attempt <= MAX_TRIES; attempt++) {
-        git(['fetch', 'origin', 'main', '--quiet'])
-        const base = trimmed(git(['rev-parse', 'origin/main']))
-        if (!/^[0-9a-f]{40}$/.test(base)) bad('讀不到最新 origin/main 的 commit')
-        for (const f of LINUX_SITE_FILES) {
-          if (!S.siteBlobs[f] || blobOf(base, f) !== S.siteBlobs[f]) bad(`最新 origin/main 上的 ${f} 與發版開始時的不同（之後有人改過）：不覆蓋，請人工處理`)
-        }
-        const wt = deps.mkTmp()
-        let sha
-        try {
-          git(['worktree', 'add', '--detach', wt, base])
-          for (const f of LINUX_SITE_FILES) {
-            const dest = path.join(wt, ...f.split('/'))
-            fsx.mkdirSync(path.dirname(dest), { recursive: true })
-            fsx.writeFileSync(dest, fsx.readFileSync(path.join(repoRoot, ...f.split('/'))))
-          }
-          git(['-C', wt, 'add', '--', ...LINUX_SITE_FILES])
-          if (!git(['-C', wt, 'diff', '--cached', '--name-only']).trim()) { log('最新 origin/main 上的兩個網站檔已是這次的內容，不需要提交'); return }
-          git(['-C', wt, 'commit', '-m', `發版 Linux v${version}：latest.json 加 ${LINUX_PLATFORM}、首頁加 Linux 下載連結`, '--', ...LINUX_SITE_FILES])
-          sha = trimmed(git(['-C', wt, 'rev-parse', 'HEAD']))
-        } finally {
-          try { git(['worktree', 'remove', '--force', wt]) } catch { log(`暫存 worktree 沒清掉：${wt}（可手動 git worktree remove）`) }
-        }
-        try { git(['push', 'origin', `${sha}:main`]); return } catch { log(`推送被拒（第 ${attempt} 次）${attempt < MAX_TRIES ? '，重新 fetch 重做' : ''}`) }
-      }
-      bad(`推送回 main 連續被拒 ${MAX_TRIES} 次（有人一直在推 main）：請人工處理，不強推`)
     })
 
     // 貼群組：失敗只記 log，不中止（此時 Release、部署、提交都已完成）
