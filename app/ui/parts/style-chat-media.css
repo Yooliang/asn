@@ -223,7 +223,6 @@ html.askpass-page,html.askpass-page body{margin:0;background:var(--panel)}
 .ap-info dd{margin:0;word-break:break-all;user-select:text}
 .ap-input{border:1px solid var(--line);border-radius:3px;padding:6px 8px;font-size:14px}
 .ap-note,.ap-left{margin:0;font-size:12px;color:var(--muted)}
-.ap-btns{display:flex;justify-content:flex-end;gap:8px}
 
 /* 首次登入引導、設定頁的帳號名稱 */
 .onboard-form{display:flex;flex-direction:column;gap:10px;text-align:left}
