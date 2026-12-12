@@ -239,7 +239,7 @@ pub fn switch_impl(home: &Path, email: &str, fault: Fault, who: &dyn Fn(&[u8]) -
     }
     // 每個檔各記一個切換前的狀態：本來有就存內容，本來沒有就留一個空的記號（還原時刪掉新寫的那份）
     match &old_cred {
-        Some(c) => atomic::write(&bk.join("credentials.json"), c, atomic::SETTINGS)?,
+        Some(c) => atomic::write(&bk.join("credentials.json"), c, atomic::SECRET_SETTINGS)?,
         None => atomic::write(&bk.join(ABSENT_CRED), b"", atomic::SETTINGS)?,
     }
     match &old_cj {
