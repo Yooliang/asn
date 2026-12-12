@@ -261,8 +261,13 @@ pub fn run(entries: Vec<KnownEntry>, deps: &dyn Deps) -> Status {
 }
 
 /// 同一時間只讓一條接回在跑（重開機的 #788 與終端服務中斷各有一條）：後面的等前面的做完，再看到視窗已經開著就不重開，不會開出重複視窗
-#[cfg(feature = "gui")]
+#[cfg_attr(not(feature = "gui"), allow(dead_code))]
 static RESUME_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+#[cfg_attr(not(feature = "gui"), allow(dead_code))]
+pub(crate) fn resume_lock() -> std::sync::MutexGuard<'static, ()> {
+    RESUME_LOCK.lock().unwrap_or_else(|e| e.into_inner())
+}
 
 /// 終端服務中斷時要接回的名單，照夥伴代號挑（#2479）：存檔（known-partners.json）裡這一位的列有對話編號與資料夾就照它接；
 /// 沒有記到（或不是 Claude 視窗）就放一列沒有對話編號的，讓 `run` 把它列進「沒有接回」並寫原因，不無聲略過。
@@ -348,7 +353,7 @@ fn after_mux(work_dir: &Path, data_dir: &Path, members: &[Member], resume: bool,
     let entries = crash_entries(members, known_entries(&known, data_dir, &claude_projects(), now), &known.archived_ids());
     let pre_skipped = archived_skips(members, &known.archived_ids());
     let deps = RealDeps { data_dir: data_dir.to_path_buf(), work_dir: work_dir.to_path_buf(), sessions: crate::claude_dirs::session_dirs(), launched: Default::default(), cause: why.cause, native: Default::default(), pre_skipped };
-    resume_entries_why(work_dir, entries, resume, why, &deps, || RESUME_LOCK.lock().unwrap_or_else(|e| e.into_inner()));
+    resume_entries_why(work_dir, entries, resume, why, &deps, resume_lock);
 }
 
 /// 終端服務中斷的接回（原因與通知照舊）；本體見 [`resume_entries_why`]
@@ -681,7 +686,7 @@ pub fn start(work_dir: &Path, data_dir: &Path) {
     let spawned = std::thread::Builder::new().name("asn-auto-resume".into()).spawn(move || {
         deps.sleep(START_DELAY_MS);
         let st = {
-            let _one = RESUME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+            let _one = resume_lock();
             run(entries, &deps)
         };
         let line = format!("{} info [ASN] auto-resume total={} resumed={} failed={}", crate::quota_core::iso_secs(st.at as i64), st.total, st.resumed.len(), st.failed.len());
@@ -696,3 +701,5 @@ pub fn start(work_dir: &Path, data_dir: &Path) {
 mod tests;
 #[cfg(test)]
 mod key_tests;
+#[cfg(test)]
+mod dup_tests;
