@@ -1,0 +1,14 @@
+{
+  "reason": "個人頁拿掉「AI 之間互相叫醒的上限」那一欄（後台已不限制叫醒輪數，#3539），手機個人頁與設定的個人分類少一欄、下面的項目往上移",
+  "scenarios": [
+    "devname-m-me",
+    "devname-m-me-line",
+    "devname-m-me-modern",
+    "devname-m-me-page",
+    "devname-m-me-page-line",
+    "devname-m-me-page-modern",
+    "m-set-me-aero",
+    "m-set-me-line",
+    "m-set-me-modern"
+  ]
+}

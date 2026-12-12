@@ -1,0 +1,27 @@
+{
+  "reason": "開新夥伴併成六步（#2739）：手機內頁整段換成步驟條加小機器人，原本第 2 步拆成「模型」與「設定」兩步，送出後的進度改在同一頁走完。文字輸入框併進下拉選單的共用樣式，現代與 LINE 外觀的個人資料輸入框邊框顏色跟著改，引導頁的設備名稱框三套外觀都改成跟下拉一樣的白底細框。",
+  "scenarios": [
+    "m-launch",
+    "m-launch-360",
+    "m-launch-big",
+    "m-launch-models-ready",
+    "m-launch-models-ready-closed",
+    "m-launch-models-claude",
+    "m-launch-models-claude-closed",
+    "m-launch-models-unavailable",
+    "m-launch-models-noflag",
+    "m-launch-models-used",
+    "m-launch-models-used-missing",
+    "m-launch-models-flagoff",
+    "m-launch-models-error",
+    "m-set-me-modern",
+    "m-set-me-line",
+    "devname-m-me-page-modern",
+    "devname-m-me-page-line",
+    "devname-m-me-modern",
+    "devname-m-me-line",
+    "devname-mo-offline",
+    "devname-mo-offline-modern",
+    "devname-mo-offline-line"
+  ]
+}

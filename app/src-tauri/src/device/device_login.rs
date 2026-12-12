@@ -53,7 +53,7 @@ pub fn error_text(code: &str) -> String {
 /// 核准端（已登入的 ASN）的錯誤碼 → 給人看的話
 pub fn approve_error_text(code: &str) -> Option<String> {
     Some(match code {
-        "invalid_code" => "短碼不對，或已經過期（15 分鐘有效）。請看主機上顯示的短碼再輸入一次",
+        "invalid_code" => "設備碼不對，或已經過期（15 分鐘有效）。請看主機上顯示的設備碼再輸入一次",
         "rate_limited" => "輸錯太多次了，請 15 分鐘後再試",
         "id_taken" => "這個節點代號已經有人用了，請換一個",
         "bad_id_prefix" => "節點代號的開頭不符合這個帳號的規則，請留空讓系統自動取，或改用帳號指定的開頭",
@@ -64,11 +64,16 @@ pub fn approve_error_text(code: &str) -> Option<String> {
 }
 
 /// 核准的輸入整理成要送後台的內容：短碼 8 碼（容忍小寫、空白、連字號）、名字 1～40 字不含控制字元、代號（可留空）英數 -_ 1～32 字。不合格回說明
-pub fn approve_body(raw_code: &str, raw_name: &str, raw_id: &str) -> Result<Value, String> {
+pub fn user_code(raw_code: &str) -> Option<String> {
     let code: String = raw_code.chars().filter(|c| !c.is_whitespace() && *c != '-').collect::<String>().to_uppercase();
     if code.chars().count() != 8 || !code.chars().all(|c| c.is_ascii_alphanumeric()) {
-        return Err("請輸入主機上顯示的 8 碼短碼（例如 ABCD-2345）".into());
+        return None;
     }
+    Some(format!("{}-{}", &code[..4], &code[4..]))
+}
+
+pub fn approve_body(raw_code: &str, raw_name: &str, raw_id: &str) -> Result<Value, String> {
+    let code = user_code(raw_code).ok_or("請輸入主機上顯示的 8 碼設備碼（例如 ABCD-2345）")?;
     let name = raw_name.trim();
     let n = name.chars().count();
     if n == 0 || n > 40 || name.chars().any(|c| c.is_control()) {
@@ -78,7 +83,7 @@ pub fn approve_body(raw_code: &str, raw_name: &str, raw_id: &str) -> Result<Valu
     if !id.is_empty() && !crate::identity::valid_id(id) {
         return Err("節點代號只能用英文、數字、-、_，最多 32 個字".into());
     }
-    let mut body = json!({ "user_code": format!("{}-{}", &code[..4], &code[4..]), "name": name });
+    let mut body = json!({ "user_code": code, "name": name });
     if !id.is_empty() {
         body["node_id"] = json!(id);
     }
@@ -181,6 +186,13 @@ pub fn save_key_with(dir: &Path, id: &str, key: &str, aead: Option<&dyn crate::a
 /// 網頁核准頁（官網 site/public/link）。短碼放在網址的 code 參數；網址不帶任何別的資訊
 pub const APPROVE_PAGE: &str = "https://asnmessenger.web.app/link/";
 
+fn unsaved_key_text(save_err: &str, retired: Result<(), String>) -> String {
+    match retired {
+        Ok(()) => format!("{save_err}。剛核准的這台已經從帳號撤掉，不會留下沒人用的設備；處理好之後重新執行 asn-bridge login 即可"),
+        Err(raw) => format!("{save_err}。剛核准的這台沒能從帳號撤掉（{raw}），請到 ASN 的設備清單把它移除，再重新執行 asn-bridge login"),
+    }
+}
+
 pub fn approve_url(user_code: &str) -> String {
     format!("{APPROVE_PAGE}?code={user_code}")
 }
@@ -215,7 +227,9 @@ pub async fn login(client: &reqwest::Client, url: &str, dir: &Path, say: &dyn Fn
             Ok(Poll::Pending) => {}
             Ok(Poll::Expired) => return Err(error_text("expired")),
             Ok(Poll::Approved { id, key, .. }) => {
-                save_key(dir, &id, &key)?;
+                if let Err(e) = save_key(dir, &id, &key) {
+                    return Err(unsaved_key_text(&e, crate::relay::Relay::retire_unsaved_node(url, &id, &key).await));
+                }
                 say(&format!("已核准：節點代號 {id}，金鑰已存進 {}（沒有顯示）。接著執行 asn-bridge run。", dir.join(format!("{id}.key")).display()));
                 return Ok(id);
             }
@@ -379,6 +393,45 @@ mod tests {
         let e = login(&reqwest::Client::new(), &url, d.path(), &|_| {}).await.unwrap_err();
         assert!(e.contains("過期"), "{e}");
         assert_eq!(std::fs::read_dir(d.path()).unwrap().count(), 0);
+    }
+
+    #[tokio::test]
+    async fn 整個流程_金鑰存不下來_用剛拿到的金鑰把節點撤掉_重試不會越積越多_2613() {
+        let (url, seen) = fake_server(vec![(200, START_OK.into()), (200, APPROVED.into()), (200, r#"{"ok":true}"#.into())]);
+        let d = tempfile::tempdir().unwrap();
+        let not_dir = d.path().join("occupied");
+        std::fs::write(&not_dir, "x").unwrap();
+        let said = Mutex::new(String::new());
+        let e = login(&reqwest::Client::new(), &url, &not_dir, &|m| said.lock().unwrap().push_str(m)).await.unwrap_err();
+        assert!(e.contains("建不了資料夾") && e.contains("已經從帳號撤掉"), "{e}");
+        assert!(!e.contains("SECRETKEY_once_only") && !said.lock().unwrap().contains("SECRETKEY_once_only"));
+        let reqs = seen.lock().unwrap().clone();
+        assert_eq!(reqs.len(), 3, "start、poll、leave 各一次");
+        let leave = reqs[2].to_lowercase();
+        assert!(leave.starts_with("post /relay?action=leave "), "{}", reqs[2]);
+        assert!(leave.contains("x-relay-key: secretkey_once_only"), "撤掉要用剛核准拿到的那把金鑰\n{}", reqs[2]);
+    }
+
+    #[tokio::test]
+    async fn 整個流程_金鑰存不下來_撤也撤不掉_請使用者到設備清單移除_2613() {
+        let (url, seen) = fake_server(vec![(200, START_OK.into()), (200, APPROVED.into()), (401, r#"{"error":"unauthorized"}"#.into())]);
+        let d = tempfile::tempdir().unwrap();
+        let not_dir = d.path().join("occupied");
+        std::fs::write(&not_dir, "x").unwrap();
+        let e = login(&reqwest::Client::new(), &url, &not_dir, &|_| {}).await.unwrap_err();
+        assert!(e.contains("建不了資料夾") && e.contains("設備清單把它移除"), "{e}");
+        assert!(!e.contains("SECRETKEY_once_only") && e.contains("leave 401 unauthorized"), "原始原因要跟著印出來\n{e}");
+        assert_eq!(seen.lock().unwrap().len(), 3);
+    }
+
+    #[tokio::test]
+    async fn 整個流程_存得下來就不撤_2613() {
+        let (url, seen) = fake_server(vec![(200, START_OK.into()), (200, APPROVED.into()), (200, r#"{"ok":true}"#.into())]);
+        let d = tempfile::tempdir().unwrap();
+        login(&reqwest::Client::new(), &url, d.path(), &|_| {}).await.unwrap();
+        let reqs = seen.lock().unwrap().clone();
+        assert_eq!(reqs.len(), 2, "存好了不打 leave");
+        assert!(!reqs.iter().any(|r| r.contains("action=leave")));
     }
 
     #[test]

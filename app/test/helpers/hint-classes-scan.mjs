@@ -13,6 +13,7 @@ export const ALLOW_CLASSES = Object.freeze(new Set([
   'asn-note', 'asn-note-info', 'asn-note-warn', 'asn-note-banner', 'asn-note-text', 'asn-note-action',
   'asn-toast', 'asn-toast-text', 'asn-toast-close',   // AsnToast（#2425 位置 D）；種類沿用 k-ok、k-fail
   'asn-confirm',
+  'asn-hover-tip',
 ]))
 export const ALLOW_RE = { test: n => ALLOW_CLASSES.has(n) }
 export const SCAN_EXT = new Set(['.html', '.js', '.mjs', '.css'])

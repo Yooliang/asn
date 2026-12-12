@@ -1,0 +1,12 @@
+{
+  "reason": "訊息下的回覆、複製與照片、檔案下的動作文字改成同一個字級、比內文小（手機原本被 16px 蓋過）；有這兩排動作的手機情境字變小",
+  "scenarios": [
+    "m-inline-pics-conv-line",
+    "m-inline-pics-conv-modern",
+    "m-msg-copy",
+    "m-photo-back",
+    "m-photo-back-line",
+    "m-photo-back-modern",
+    "m-photo-zoom"
+  ]
+}

@@ -6,15 +6,17 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { NOT_SEEN_TEXT, trackLaunch } from '../../ui/lib/mobile/launch-track.mjs'
 import { LAUNCH_GIVE_UP_MS, LAUNCH_POLL_MS, initialLaunch, launchInProgress } from '../../ui/lib/mobile/mobile-launch.mjs'
-import { LOST_TEXT, OP_PROGRESS_TEXT, POLL_FAIL_TEXT } from '../../ui/lib/partner/partner-ops.mjs'
+import { LOST_TEXT, POLL_FAIL_TEXT } from '../../ui/lib/partner/partner-ops.mjs'
 import { setHost } from '../../ui/lib/core/host.mjs'
 import { makeMobileLaunchApi } from '../../ui/lib/core/tauri.mjs'
 import { PID, fid } from '../fake-relay.mjs'
 import { mountComponent } from '../helpers/render.mjs'
 import { jsSource } from '../helpers/js-module.mjs'
+import { AsnLaunchStage } from '../../ui/parts/launch-stage.mjs'
+import { LAUNCH_ACTION_TEXT, launchStage } from '../../ui/lib/launch/launch-stage.mjs'
 
 const NOTE = `・${POLL_FAIL_TEXT}`
-const OPENING = '那台正在開…'
+const OPENING = '那台設備正在啟動…'
 const SENDING = '正在發送指令…'
 
 // 虛擬時間跑一次：reply(t) 回這個時間點後台那一列（null＝回應裡沒有這一列），丟錯＝查不到
@@ -97,7 +99,7 @@ test('#3105 最後查得到、只是一直沒出現：照舊收尾；中途失�
 
 test('#3105 那台回報失敗照舊立刻結束', async () => {
   const r = await run(t => (t < 30_000 ? { status: 'taken' } : { status: 'failed', detail: '找不到資料夾' }))
-  assert.deepEqual(r.end.slice(1), ['沒有開成功：找不到資料夾', 'failed'])
+  assert.deepEqual(r.end.slice(1), ['沒有啟動成功：找不到資料夾', 'failed'])
   assert.equal(r.t, 30_000)
 })
 
@@ -132,20 +134,20 @@ test('#3120 開窗初始值是「還沒停」，重開清得掉上一次的；�
   const lch = { ...initialLaunch(), stopped: true }
   Object.assign(lch, initialLaunch(), { vphase: 'sending' })
   assert.equal(lch.stopped, false)
-  assert.match(jsSource('ui/pages/m/m.js'), /onUpdate: v => Object\.assign\(lch, v\), alive: \(\) => lch\.id === t\.id/)
+  assert.match(jsSource('ui/pages/m/m.js'), /onUpdate: v => Object\.assign\(lch, withReached\(lch, v\)\), alive: \(\) => lch\.id === t\.id/)
 })
 
-test('#3115 手機進度頁的按鈕與進度條：到上限的兩種收尾沒有「再試一次」、進度條也不轉（拿真的那段樣板掛起來看）', () => {
+test('#3115 手機進度頁的按鈕與步驟燈號：查不到沒有「再試一次」、到上限就不再閃（拿真的那段樣板掛起來看）', () => {
   const html = fs.readFileSync(new URL('../../ui/pages/m/m.html', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
-  const block = /<template v-else>\n(\s*<p class="m-prog"[\s\S]*?)<\/template>/.exec(html.slice(html.indexOf('<div class="m-pgin m-lch"')))[1]   // 別的內頁也有進度段落，從開新夥伴那塊找起
-  // [狀態, 追蹤停了沒, 多出的按鈕, 有沒有進度條]
-  const cases = [['lost', true, [], false], ['waiting', true, [], false], ['waiting', false, [], true], ['opening', false, [], true], ['failed', false, ['再試一次'], false], ['done', false, ['開始對話'], false]]
-  for (const [vphase, stopped, buttons, bar] of cases) {
-    const m = mountComponent({ template: `<div>${block}</div>`, setup: () => ({ lch: { ...initialLaunch(), phase: 'progress', vphase, stopped, text: '字' }, openLaunched() {}, closeLaunch() {}, OP_PROGRESS_TEXT }) })
+  const block = /<template v-else>\n(\s*<button v-for="a in lchActions"[\s\S]*?)<\/template>/.exec(html.slice(html.indexOf('<div class="m-pgin m-lch"')))[1]
+  const cases = [['lost', true, ['看名單', '關閉'], false], ['waiting', true, ['看名單', '再試一次', '關閉'], false], ['waiting', false, ['關閉'], true], ['opening', false, ['關閉'], true], ['failed', false, ['再試一次', '關閉'], false], ['done', false, ['開始對話', '關閉'], false]]
+  for (const [vphase, stopped, buttons, running] of cases) {
+    const progress = { vphase, stopped, text: '字', reached: 4 }
+    const m = mountComponent({ components: { AsnLaunchStage }, template: `<div><asn-launch-stage :progress="progress"></asn-launch-stage>${block}</div>`, setup: () => ({ progress, lchActions: launchStage({ progress }).actions, lchAct() {}, LAUNCH_ACTION_TEXT }) })
     const label = `${vphase}${stopped ? '（停了）' : ''}`
     try {
-      assert.deepEqual(m.findAll('button').map(b => b.textContent.trim()), [...buttons, OP_PROGRESS_TEXT.close], label)
-      assert.equal(!!m.find('.m-bar'), bar, `${label} 的進度條`)
+      assert.deepEqual(m.findAll('button').map(b => b.textContent.trim()), buttons, label)
+      assert.equal(!!m.find('.lst-steps .is-run'), running, `${label} 的步驟燈號`)
     } finally { m.unmount() }
   }
 })

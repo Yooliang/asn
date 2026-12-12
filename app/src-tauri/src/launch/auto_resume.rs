@@ -612,6 +612,7 @@ impl Deps for RealDeps {
     }
     fn launch(&self, e: &KnownEntry) -> Result<(), String> {
         let mut config = super::config::load_launch_config()?;
+        super::remote_control::apply(&mut config, super::remote_control::pref_on(&self.data_dir));
         // 一般使用者從畫面選的資料夾記在本機同意清單（launch-prefs.json），不在 launcher.json；併進來才接得回來
         super::cwds::allow_consented(&mut config, &e.facts.cwd, &self.data_dir);
         super::win_term::clear_native_why();

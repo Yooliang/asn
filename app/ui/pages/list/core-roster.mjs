@@ -6,9 +6,9 @@ import { normalizePanelSize } from '../../lib/settings/panels.mjs'
 import { loadDims } from '../../lib/roster/dims.mjs'
 import { activityRound, withActivity } from '../../lib/roster/activity.mjs'
 import { deviceAsn } from '../../lib/device/presence.mjs'
-import { behindSiteLatest, remoteUpdateButton, SITE_PLATFORM } from '../../lib/update/remote-update.mjs'
+import { behindSiteLatest, LINUX_PLATFORM, remoteUpdateButton, SITE_PLATFORM } from '../../lib/update/remote-update.mjs'
 import { createRemoteUpdateFlow } from '../../lib/update/remote-update-flow.mjs'
-import { isPhoneNode } from '../../lib/device/node-platform.mjs'
+import { isPhoneNode, platformOf } from '../../lib/device/node-platform.mjs'
 import { createGroupApi } from '../../lib/rooms/groups.mjs'
 import { createCardGate, createRoomHub } from '../../lib/rooms/room-hub.mjs'
 import { createRoomPollCounter } from '../../lib/rooms/room-poll-counter.mjs'
@@ -119,9 +119,9 @@ export const mineViewApi = {
   },
 }
 // 示範截圖（--shot）不讀版本紀錄：當作官網最新版就是這支程式的版本，示範資料裡的舊版設備照樣標「有新版」
-const siteLog = () => (info.shot ? { entries: [{ version: info.version, platforms: [SITE_PLATFORM] }] } : releases)
-export const behindLatest = node => behindSiteLatest(asnBadge(node)?.version, siteLog())
-export const remoteBtn = node => remoteUpdateButton({ mine: remoteMine.value, node, version: asnBadge(node)?.version, releases, self: node === info.node, phone: isPhoneNode(node, { friends: friends.value }), localErr: remoteErr[node] })
+const siteLog = () => (info.shot ? { entries: [{ version: info.version, platforms: [SITE_PLATFORM, LINUX_PLATFORM] }] } : releases)
+export const behindLatest = node => behindSiteLatest(asnBadge(node)?.version, siteLog(), platformOf(node))
+export const remoteBtn = node => remoteUpdateButton({ mine: remoteMine.value, node, version: asnBadge(node)?.version, releases, platform: platformOf(node), self: node === info.node, phone: isPhoneNode(node, { friends: friends.value }), localErr: remoteErr[node] })
 export const requestRemoteUpdate = node => remoteFlow.request(node)
 if (!info.shot) {
   void refreshRemoteUpd().then(scheduleRemoteUpd)

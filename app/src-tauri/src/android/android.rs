@@ -169,6 +169,11 @@ pub async fn android_acct_status(app: State<'_, App>, ids: Vec<String>) -> Resul
     relay_of(&app)?.acct_switch_status(&ids).await
 }
 
+#[tauri::command]
+pub async fn android_acct_cancel(app: State<'_, App>, id: String) -> Result<serde_json::Value, String> {
+    relay_of(&app)?.acct_switch_cancel(&id).await
+}
+
 // ---------- 電腦要往終端送字／代答提問的確認（#285、#296；後台 term_req_list／term_req_decide，要本人簽章；桌面才能建立請求，手機只能決定） ----------
 
 /// 待確認的終端請求（哪台電腦、哪個終端與資料夾、預覽前 200 字、有沒有 Enter、選項、雜湊、到期時間）。要本人簽章；沒登入回錯，不打後台。回 { requests: [...] }
