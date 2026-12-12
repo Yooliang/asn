@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { mountComponent } from '../helpers/render.mjs'
+import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 import { AsnPhonePlus, AsnPhoneTabs } from '../../ui/parts/phone-frame.mjs'
 import { TABS, TAB_LABEL } from '../../ui/lib/mobile/mobile.mjs'
 import { PAGE_TAB } from '../../ui/lib/mobile/mobile-fourth.mjs'
@@ -170,8 +170,8 @@ test('窄版外觀設定不列沒作用的分頁依／分組依（#3498 第 2 �
   for (const skin of ['aero', 'modern', 'line']) {
     const narrow = mountComponent(AsnLookPanel, { items: lookItems(capsDesktop, true), skin, values: { ...st, skin }, layout: 'stack' })
     try {
-      assert.equal(narrow.find('select[aria-label="分頁依"]'), null, skin + ' 窄版不列分頁依')
-      assert.equal(narrow.find('select[aria-label="分組依"]'), null, skin + ' 窄版不列分組依')
+      assertNoEl(narrow, 'select[aria-label="分頁依"]', skin + ' 窄版不列分頁依')
+      assertNoEl(narrow, 'select[aria-label="分組依"]', skin + ' 窄版不列分組依')
     } finally { narrow.unmount() }
     assert.ok(!lookOptions(skin, true).includes('tabDim') && !lookOptions(skin, true).includes('groupDim'), skin)
     assert.doesNotMatch(catSummary('look', { ...st, skin }, { narrow: true }), /分頁依|分組依/, skin + ' 窄版摘要不列')
