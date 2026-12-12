@@ -163,13 +163,13 @@ pub(super) fn write_back_current(home: &Path, who: &dyn Fn(&[u8]) -> Lookup, old
             let l = who(c);
             let (ok, what) = verdict(&l, &owner.uuid, &owner.email);
             if ok {
-                atomic::write(&owner.dir.join(CRED), c, atomic::SETTINGS)?;
+                atomic::write(&owner.dir.join(CRED), c, atomic::SECRET_SETTINGS)?;
                 atomic::write(&owner.dir.join(FRAG), frag.as_bytes(), atomic::SETTINGS)?;
                 let _ = std::fs::remove_file(owner.dir.join(QUAR));
                 let _ = write_usable_at(&owner.dir, crate::auth::now_ms() as i64);
                 elog!("切走前核對 {}：{what}，已回存", owner.email);
             } else if matches!(l, Lookup::Timeout | Lookup::Failed) {
-                atomic::write(&owner.dir.join(QUAR), c, atomic::SETTINGS)?;
+                atomic::write(&owner.dir.join(QUAR), c, atomic::SECRET_SETTINGS)?;
                 elog!("切走前核對 {}：{what}，先存成隔離檔，切回時再核對", owner.email);
             } else {
                 elog!("切走前核對 {}：{what}，這次不回存", owner.email);
@@ -277,7 +277,7 @@ pub fn switch_impl(home: &Path, email: &str, fault: Fault, who: &dyn Fn(&[u8]) -
     }
     match quar_done {
         Some(true) => {
-            atomic::write(&dir.join(CRED), &tgt_cred, atomic::SETTINGS)?;
+            atomic::write(&dir.join(CRED), &tgt_cred, atomic::SECRET_SETTINGS)?;
             let _ = std::fs::remove_file(dir.join(QUAR));
         }
         Some(false) => {
