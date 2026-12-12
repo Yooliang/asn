@@ -42,3 +42,12 @@ test('自動發佈：子程序失敗並印出這句話，失敗紀錄帶人工�
   const fsMap = e.fsMap
   assert.match(fsMap.get(STATE) + e.calls.posts.join('\n') + e.calls.logs.join('\n'), /--same-version --with-play no --room rel-room/)
 })
+
+test('標籤夾帶指令、沒帶 v、後面多字：不給提示；群組代號帶不合法字元：不原樣印出', () => {
+  for (const tag of ['v0.2.45; rm', '0.2.45', 'v0.2.45 && x', 'v0.2.45\n', 'v0.2', ' v0.2.45']) assert.equal(sameVersionRerunHint({ stderr: MSG, platform: 'desktop', tag }), '', JSON.stringify(tag))
+  for (const room of ['a; rm -rf', 'a b', '$(x)', 'a`b`', 'a|b', 'a&b', '']) {
+    const h = sameVersionRerunHint({ stderr: MSG, platform: 'desktop', tag: 'v0.2.45', room })
+    assert.match(h, /--room <群組代號>/, JSON.stringify(room))
+    assert.ok(!h.includes(room) || room === '', JSON.stringify(room))
+  }
+})
