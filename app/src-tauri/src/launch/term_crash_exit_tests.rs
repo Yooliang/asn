@@ -283,7 +283,7 @@ fn _3681_被記憶體不足中止的夥伴_走監看一輪_要求接回並排通
     assert_eq!(*m.out.resumes.borrow(), vec![(names(&["小乙"]), true)]);
     assert_eq!(read_notice(m.dir.path()).map(|n| (n.0, n.1)), Some((1, true)));
     let line = m.out.records.borrow().join("\n");
-    assert!(line.contains("夥伴程式異常結束（結束碼 137（被強制結束，常見原因是記憶體不足））"), "{line}");
+    assert!(line.contains("夥伴程式異常結束（結束碼 137（被強制結束））"), "{line}");
 }
 
 #[test]
@@ -299,4 +299,116 @@ fn _3681_依夥伴代號查活窗格_服務沒了就不算活() {
     *rig.runner.inner.proc_dead.borrow_mut() = true;
     snap(&rig.svc);
     assert!(!rig.svc.partner_alive(&who), "服務沒了，舊服務的列不算活");
+}
+
+struct Closer<'a> {
+    rig: &'a Rig,
+    row: String,
+    code: i32,
+    alive: std::cell::Cell<bool>,
+    refuse: bool,
+}
+
+impl crate::launch::switch::Os for Closer<'_> {
+    fn cmdline(&self, _pid: u32) -> Option<String> {
+        None
+    }
+    fn processes(&self) -> Vec<crate::launch::switch::Proc> {
+        if self.alive.get() { vec![crate::launch::switch::Proc { pid: 900, ppid: 1, name: "claude".into() }] } else { vec![] }
+    }
+    fn alive(&self, pid: u32) -> bool {
+        pid == 900 && self.alive.get()
+    }
+    fn close_window(&self, _pid: u32) -> bool {
+        false
+    }
+    fn mux_session_of(&self, _pid: u32) -> Option<String> {
+        Some(self.row.clone())
+    }
+    fn note_closing(&self, id: &str, on: bool) {
+        self.rig.svc.set_closing(id, on);
+    }
+    fn stop_mux_session(&self, id: &str) -> Result<(), String> {
+        self.rig.svc.stop_partner(id)
+    }
+    fn terminate(&self, _pid: u32) -> Result<(), String> {
+        if self.refuse {
+            return Err("結束不了".into());
+        }
+        *self.rig.runner.inner.screen.borrow_mut() = dead_screen(self.code);
+        snap(&self.rig.svc);
+        self.alive.set(false);
+        Ok(())
+    }
+    fn sleep(&self, _ms: u64) {}
+}
+
+fn close_now(rig: &Rig, row: &str, code: i32, refuse: bool) -> Result<(), String> {
+    let os = Closer { rig, row: row.to_string(), code, alive: std::cell::Cell::new(true), refuse };
+    let timing = crate::launch::switch::Timing { close_grace_ms: 0, gone_wait_ms: 50, appear_wait_ms: 0, poll_ms: 1 };
+    crate::launch::switch::close_session(&os, &timing, 900, &[900], None, false)
+}
+
+#[test]
+fn _3681_ASN自己關夥伴_關到一半監看讀到強制結束的結束標記_不算當掉也不接回() {
+    for code in [137, 143] {
+        fix_nonce();
+        let (rig, _) = mux_rig();
+        let row = open_partner(&rig);
+        let mut m = Mon::new();
+        m.round(&rig.svc);
+        assert!(close_now(&rig, &row, code, false).is_ok());
+        assert!(rig.svc.take_crashed().is_empty(), "結束碼 {code}：自己關的不進當掉名單");
+        m.round(&rig.svc);
+        assert!(m.out.resumes.borrow().is_empty(), "結束碼 {code}");
+        assert_eq!(read_notice(m.dir.path()), None, "結束碼 {code}");
+    }
+}
+
+#[test]
+fn _3681_ASN自己關夥伴_關閉的結束標記照一般結束處理_信退回() {
+    fix_nonce();
+    let (rig, _) = mux_rig();
+    let row = open_partner(&rig);
+    assert!(close_now(&rig, &row, 137, false).is_ok());
+    assert_eq!(rig.svc.take_exited(), names(&["小乙"]));
+}
+
+#[test]
+fn _3681_關閉沒成功_自己關的記號要清掉_之後真的被強制結束照常算當掉() {
+    fix_nonce();
+    let (rig, _) = mux_rig();
+    let row = open_partner(&rig);
+    assert!(close_now(&rig, &row, 137, true).is_err());
+    *rig.runner.inner.screen.borrow_mut() = dead_screen(137);
+    snap(&rig.svc);
+    assert_eq!(rig.svc.take_crashed(), vec![(Member::from("小乙"), 137)]);
+}
+
+#[test]
+fn _3681_重開這位_先關再開_只開一個_不是接回造成的() {
+    fix_nonce();
+    let (rig, _) = mux_rig();
+    stoppable(&rig);
+    let row = open_partner(&rig);
+    let mut m = Mon::new();
+    m.round(&rig.svc);
+    assert!(close_now(&rig, &row, 137, false).is_ok());
+    *rig.runner.inner.screen.borrow_mut() = "畫面一行".into();
+    open_second(&rig, "小乙");
+    *rig.runner.inner.list_json.borrow_mut() = one_pane("asn-2", "ASN:2", 10, 0);
+    m.round(&rig.svc);
+    m.round(&rig.svc);
+    assert!(m.out.resumes.borrow().is_empty(), "重開不經接回");
+    assert_eq!(rig.svc.partner_refs().len(), 1, "只有一個視窗");
+    assert!(rig.svc.partner_alive(&Member::from("小乙").id));
+}
+
+#[test]
+fn _3681_直接關夥伴窗格也先記自己關的_換班與遠端關閉都走這兩條() {
+    fix_nonce();
+    let (rig, _) = mux_rig();
+    let row = open_partner(&rig);
+    rig.svc.stop_partner(&row).unwrap();
+    assert!(rig.svc.inner.lock().unwrap().closing.contains_key(&row));
 }

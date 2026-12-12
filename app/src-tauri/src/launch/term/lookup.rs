@@ -101,6 +101,15 @@ impl<R: Runner, F: Fs> TermService<R, F> {
 
     /// 結束自己開的視窗。只拿對照表裡的 Window 交給 wezterm::stop（裡面核對 started_ms），不接受呼叫端傳入的程序編號。
     /// 成功（含視窗早已不在）才從表上移除；建立時間對不上就保留編號，方便呼叫端知道沒關掉。
+    pub fn set_closing(&self, id: &str, on: bool) {
+        let mut g = self.inner.lock().unwrap();
+        if on {
+            g.closing.insert(id.to_string(), Instant::now());
+        } else {
+            g.closing.remove(id);
+        }
+    }
+
     pub fn stop(&self, id: &str) -> Result<(), String> {
         self.stop_p(id, false)
     }
@@ -141,6 +150,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         if snap.window.mux {
             // 共用 mux 裡的窗格：只關這個窗格，絕不 kill_tree（snap.window.gui_pid 是 mux 的編號）。
             // mux 的連線檔都不在了＝mux 已經沒了、窗格跟著沒了，視為完成（同第 1 階段「視窗早已不在」）
+            self.set_closing(id, true);
             if let Err(e) = w.kill_pane(&snap.window.sock, snap.pane_id) {
                 if self.fs.exists(&snap.window.sock) {
                     return Err(e);

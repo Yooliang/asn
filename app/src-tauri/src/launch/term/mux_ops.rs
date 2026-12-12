@@ -260,9 +260,9 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             {
                 let mut g = self.inner.lock().unwrap();
                 g.sessions.retain(|s| !dead.iter().any(|(id, ..)| *id == s.id));
-                for (_, _, _, who, code) in &dead {
+                for (id, _, _, who, code) in &dead {
                     if let Some(who) = who {
-                        g.note_partner_end(who.clone(), *code);
+                        g.note_partner_end(who.clone(), *code, id);
                     }
                 }
             }

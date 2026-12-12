@@ -232,6 +232,15 @@ pub(crate) fn mux_row_of_process(os: &dyn super::switch::Os, pid: u32) -> Option
     }
 }
 
+pub(crate) fn note_closing(id: &str, on: bool) {
+    #[cfg(all(term_host, not(test)))]
+    if let Some(t) = GLOBAL.get() {
+        t.set_closing(id, on);
+    }
+    #[cfg(not(all(term_host, not(test))))]
+    let _ = (id, on);
+}
+
 /// 測試用：指定（或清掉）詳情讀到的終端狀態
 #[cfg(test)]
 pub(crate) fn set_test_term_state(state: Option<TermState>) {
