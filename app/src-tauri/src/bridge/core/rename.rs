@@ -134,7 +134,7 @@ impl Core {
             .collect();
         let changes = detect_renames(&self.rename_prev, &cur);
         for ch in &changes {
-            // #2498：新名字不合 ASN 的命名規則就當下講一次白話（不管這次改名照不照搬；搬不搬的行為是 3b 的事）
+            // #2498：新名字不合 ASN 的命名規則就寫一行 log（不管這次改名照不照搬；搬不搬的行為是 3b 的事）
             match ch.verdict {
                 Verdict::Go => self.apply_rename(&ch.old, &ch.new, ch.pid).await,
                 Verdict::Unsure => self.log.line(&format!("rename seen pid={} {} -> {}: process start time unknown, cannot prove it is the same window; copies left alone", ch.pid, ch.old, ch.new)),
