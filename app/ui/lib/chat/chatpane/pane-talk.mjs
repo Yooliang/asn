@@ -37,10 +37,10 @@ export function usePaneTalk({
     function micClick() {
       if (props.voice) void props.voice.toggleMic(micText)
     }
-    const micStop = () => { void props.voice?.cancelMicFor?.(micText) }
-    watch(draft, (text, was) => { if (was && !text) micStop() })
+    const micStop = note => { void props.voice?.cancelMicFor?.(micText, note) }
+    watch(draft, (text, was) => { if (was && !text) micStop('輸入框清空了，已停止錄音。') })
     watch(() => props.friend?.id, () => { micWrote = false; micStop() })
-    onBeforeUnmount(micStop)
+    onBeforeUnmount(() => micStop())
     watch(() => props.voice?.state.mic.phase, p => {
       if (p !== 'idle' || !micWrote) return
       micWrote = false

@@ -111,7 +111,12 @@ export function createVoiceUi({ invoke, hub = null, createMic, createAudio, reac
       await input.cancel()
       state.mic.phase = 'idle'
     },
-    cancelMicFor(onText) { return state.mic.phase !== 'idle' && pendingText === onText ? this.cancelMic() : undefined },
+    cancelMicFor(onText, note = '') {
+      if (state.mic.phase === 'idle' || pendingText !== onText) return undefined
+      const done = this.cancelMic()
+      if (note) setNote(state, note)
+      return done
+    },
     /** 按下「下載」：抓辨識引擎與目前選的模型（只下載一次） */
     async installStt() {
       if (state.install.busy) return

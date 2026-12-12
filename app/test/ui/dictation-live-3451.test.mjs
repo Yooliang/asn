@@ -202,15 +202,15 @@ function fakeMic() {
 }
 
 function desktop(said) {
-  const mic = fakeMic(), texts = [], notes = []
+  const mic = fakeMic(), texts = [], notes = [], failed = []
   const queue = [...said]
   let cancels = 0
   const input = new VoiceInput({
     mic, tailMs: 0, setTimer: () => 0, clearTimer: () => {},
     transcribe: async () => queue.shift() ?? '',
-    onText: t => texts.push(t), onNote: n => notes.push(n), onCancelRecognize: () => { cancels++ },
+    onText: t => texts.push(t), onNote: (n, fail) => { notes.push(n); if (fail) failed.push(n) }, onCancelRecognize: () => { cancels++ },
   })
-  return { mic, input, texts, notes, cancels: () => cancels }
+  return { mic, input, texts, notes, failed, cancels: () => cancels }
 }
 
 test('#3451 電腦：停頓一下就先把那一句辨識出來，錄音不中斷', async () => {
@@ -304,12 +304,53 @@ test('#3451 電腦：某一句沒辨識出來當場說、原文寫進記錄，�
     await r.input.toggle()
     await r.mic.say(sentence())
     assert.equal(r.notes.at(-1), '剛才那一句沒辨識出來，可以再說一次。')
+    assert.equal(r.failed.at(-1), r.notes.at(-1))
     assert.equal(r.input.state, 'recording')
     if (first) assert.ok(logs.some(t => t.includes('辨識程式沒有回應')))
     await r.mic.say(sentence())
     assert.match(r.notes.at(-1), /聆聽中/)
     await r.input.cancel()
   }
+})
+
+test('#3451 電腦：中間某一句失敗、後面成功，按結束說白話，原文不攤在畫面上', async () => {
+  const r = desktop([])
+  let n = 0
+  r.input.log = () => {}
+  r.input.transcribe = async () => { if (++n === 1) throw new Error('engine died'); return '第二句' }
+  await r.input.toggle()
+  await r.mic.say(sentence())
+  await r.mic.say(sentence())
+  assert.equal(await r.input.toggle(), '第二句')
+  assert.equal(r.notes.at(-1), '有一句沒辨識出來，可以再說一次。')
+  assert.equal(r.failed.at(-1), r.notes.at(-1))
+  assert.deepEqual(r.notes.filter(t => t.includes('engine died')), [])
+})
+
+test('#3451 電腦：最後那一段自己失敗，按結束照舊說原因', async () => {
+  const r = desktop([])
+  let n = 0
+  r.input.log = () => {}
+  r.input.transcribe = async () => { if (++n === 1) return '第一句'; throw new Error('辨識程式沒有回應') }
+  await r.input.toggle()
+  await r.mic.say(sentence())
+  await r.mic.say(build([1.5, 0.1, true]))
+  await r.input.toggle()
+  assert.equal(r.notes.at(-1), '辨識程式沒有回應')
+  assert.equal(r.failed.at(-1), '辨識程式沒有回應')
+})
+
+test('#3451 電腦畫面：錄音中把輸入框刪光，停止錄音並說明', async () => {
+  const p = await deskPane(fakeMic(), ['我到了'])
+  try {
+    await p.press()
+    await p.say(sentence())
+    await p.m.trigger(p.box(), 'input', { value: '' })
+    await settle(p.m)
+    assert.equal(p.ui().state.mic.phase, 'idle')
+    assert.equal(p.ui().state.note, '輸入框清空了，已停止錄音。')
+    assert.ok(p.m.container.textContent.includes('輸入框清空了，已停止錄音。'))
+  } finally { p.m.unmount() }
 })
 
 test('#3451 電腦：切句後按結束只補辨識剩下那一段，送過的聲音不再送', async () => {

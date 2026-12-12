@@ -21,6 +21,7 @@ export const RECOGNIZE_TIMEOUT_MS = 75_000   // 辨識最久等多久（Rust 端
 const CANCELLED = Symbol('cancelled')
 const LISTENING_NOTE = '聆聽中…停頓一下就出字，按一下麥克風結束（Esc 取消）'
 export const MISSED_NOTE = '剛才那一句沒辨識出來，可以再說一次。'
+export const GAP_NOTE = '有一句沒辨識出來，可以再說一次。'
 
 const joinSamples = parts => {
   const out = new Float32Array(parts.reduce((n, p) => n + p.length, 0))
@@ -127,8 +128,8 @@ export class VoiceInput {
     if (gen !== this.gen) return null
     const heard = await this.#hear(rest, gen)
     if (gen !== this.gen) return null
-    if (this.failure) return this.#end(this.failure.note, this.failure.fail)
-    if (this.said.length) { this.#end(''); return this.said.join('') }
+    if (this.failure && (heard === 'failed' || !this.said.length)) return this.#end(this.failure.note, this.failure.fail)
+    if (this.said.length) { this.#end(this.failure ? GAP_NOTE : '', !!this.failure); return this.said.join('') }
     if (heard === 'short' && !this.split) return this.#end('說話時間太短。', true)
     return this.#end('沒聽到聲音。')
   }
