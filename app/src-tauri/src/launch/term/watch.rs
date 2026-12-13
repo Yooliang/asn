@@ -110,9 +110,25 @@ pub(crate) fn free_memory_bytes() -> Option<u64> {
     (unsafe { GlobalMemoryStatusEx(&mut m) } != 0).then_some(m.avail_phys)
 }
 
-#[cfg(all(term_host, not(windows)))]
+#[cfg(all(term_host, target_os = "linux"))]
+pub(crate) fn free_memory_bytes() -> Option<u64> {
+    mem_available_bytes(&std::fs::read_to_string("/proc/meminfo").ok()?)
+}
+
+#[cfg(all(term_host, not(any(windows, target_os = "linux"))))]
 pub(crate) fn free_memory_bytes() -> Option<u64> {
     None
+}
+
+#[cfg(any(all(term_host, target_os = "linux"), test))]
+pub(crate) fn mem_available_bytes(meminfo: &str) -> Option<u64> {
+    let line = meminfo.lines().find_map(|l| l.strip_prefix("MemAvailable:"))?;
+    let mut parts = line.split_whitespace();
+    let kib: u64 = parts.next()?.parse().ok()?;
+    match parts.next() {
+        Some("kB") => kib.checked_mul(1024),
+        _ => None,
+    }
 }
 
 /// 外掛狀態檔的 state（只拿來決定讀的頻率，讀不到就是 None）

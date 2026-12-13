@@ -31,7 +31,7 @@ struct FState {
     roster_fail_n: usize,
     /// roster 成功時的回應內容；None＝`{"ok":true}`（測後台回 `dropped` 用，#2498）
     roster_resp: Option<Value>,
-    fail_inbox: usize,
+    list_resp: Option<Value>, fail_inbox: usize,
     /// 已 ack 的信下次 inbox 仍回傳（模擬 ack 沒生效，測去重）
     sticky: bool,
     /// 群組：[{id,name,last_seq,mine:[{member,read_seq}],messages:[{seq,…,forMe:{視窗名:true}}]}]；forMe 的鍵「空字串」＝節點本身
@@ -391,7 +391,7 @@ fn route(st: &Arc<Mutex<FState>>, head: &str, body: Value) -> (u16, Value, Strin
                 }
             }
         }
-        "partner_claim" => claim_it::answer(&mut s.claims, body), _ => (404, json!({"error": "not_found"})),
+        "partner_claim" => claim_it::answer(&mut s.claims, body), "list" if s.list_resp.is_some() => (200, s.list_resp.clone().unwrap_or_default()), _ => (404, json!({"error": "not_found"})),
     };
     drop(s);
     (code, out, action)
@@ -2852,7 +2852,7 @@ mod awaiting_it;
 mod rename_it;
 mod name_gate_it;
 mod directory_snapshot_it;
-mod identity_it; mod claim_it; mod reply_same_name_it; mod pending_unbound_it; mod corrlog_header_it; mod room_notice_absent_it; mod keyless_fill_it; mod launch_partner_id_it; mod launch_cancel_3891_it; mod rekey_followup_it; mod launch_guard_it; mod hold_forwards_it; mod launcher_reply_it;
+mod close_known_it; mod identity_it; mod claim_it; mod reply_same_name_it; mod pending_unbound_it; mod corrlog_header_it; mod room_notice_absent_it; mod keyless_fill_it; mod launch_partner_id_it; mod launch_cancel_3891_it; mod rekey_followup_it; mod launch_guard_it; mod hold_forwards_it; mod launcher_reply_it;
 
 
 // ---- 信箱行頭堵塞（寄給別人的新信被一整頁「橋不處理」的舊信擋在後面）----------------------------------------

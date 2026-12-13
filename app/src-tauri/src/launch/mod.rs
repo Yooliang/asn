@@ -66,7 +66,7 @@ pub mod mux_watch;
 pub mod watch_ledger;
 pub mod mux_heartbeat;
 pub mod mux_round;
-#[cfg(all(feature = "gui", not(test)))]
+#[cfg(all(term_host, not(test)))]
 pub use auto_resume::{boot_ms, probe_window};
 mod subagents;
 pub(crate) mod tasks;
