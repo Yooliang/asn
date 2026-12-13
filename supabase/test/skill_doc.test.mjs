@@ -64,6 +64,13 @@ test('文件：金鑰讀 ASN_RELAY_KEY（舊名 IRORI_RELAY_KEY 也認），沒�
   assert.ok(!/https:\/\/[a-z0-9]{20}\.supabase\.co/.test(doc), '不內嵌特定後端網址（由邀請說明給）')
 })
 
+test('文件：配對確認鈕寫「完成」並註明舊版是「加入」，指示裡不再只寫舊名（#3745）', () => {
+  const body = doc.slice(0, doc.indexOf('## 9. 版本與更新'))
+  assert.doesNotMatch(body, /按「加入」/)
+  assert.match(body, /本人核對後按「完成」（舊版 ASN 是「加入」）才算完成/)
+  assert.match(body, /console\.log\([^\n]*按「完成」（舊版 ASN 是「加入」）才完成/)
+})
+
 test('文件：不再要代理拉 repo、裝套件', () => {
   assert.ok(!/git (clone|pull|fetch)|npm (i|install|ci)\b|pip install|拉(取)? ?repo/i.test(doc.replace('不需要拉任何 repo', '')), '不該有拉 repo、裝套件的步驟')
   assert.ok(doc.includes('不需要拉任何 repo'))
