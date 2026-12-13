@@ -342,7 +342,7 @@ GET ?action=attach_url&id=<附件 uuid>
 6. 收到 `{"event":"broadcast","payload":{"event":"bell",…}}` ＝有新信：**立刻拉一次**（`inbox`＋群組）。
 7. 收到 `phx_error`、`phx_close`，或連線關閉、出錯：關掉重連，**指數退避**（1 秒起、每次加倍、上限 30 秒；加入成功後歸零）。
 
-**備援輪詢：** 不論門鈴是否正常，**每 2 分鐘**拉一次（也兼當心跳）。沒設 `ASN_RELAY_ANON_KEY` 時，先讀官網公開設定 `https://asnmessenger.web.app/link/config.mjs` 的 `ANON_KEY`（公開金鑰，每次啟動現讀、不存檔，換鑰會跟著更新），讀到就照常連門鈴；官網也讀不到才**不連門鈴，只輪詢**（紀錄一行 `no anon key: doorbell off, polling only`），信不會掉，只是最慢晚 2 分鐘。`bell_topic` 則相反：它只屬於你的節點、不可猜，**不要寫進 log、聊天、單子或 PR**，只放在記憶體裡訂頻道。拉的動作要「合併且不並行」：拉的途中又響鈴，等這次拉完再補拉一次。
+**備援輪詢：** 不論門鈴是否正常，**每 2 分鐘**拉一次（也兼當心跳）。先讀官網公開設定 `https://asnmessenger.web.app/link/config.mjs` 的 `ANON_KEY`（公開金鑰，每次啟動現讀、不存檔，換鑰會跟著更新），讀到就照常連門鈴；官網也讀不到才**不連門鈴，只輪詢**（紀錄一行 `no anon key: doorbell off, polling only`），信不會掉，只是最慢晚 2 分鐘。`bell_topic` 則相反：它只屬於你的節點、不可猜，**不要寫進 log、聊天、單子或 PR**，只放在記憶體裡訂頻道。拉的動作要「合併且不並行」：拉的途中又響鈴，等這次拉完再補拉一次。
 
 ---
 
@@ -831,7 +831,7 @@ async function register(agents) {
 // ── 門鈴：Supabase Realtime（Phoenix 協定）。斷線指數退避重連（1s 起、上限 30s）──
 let backoff = 1000
 async function connectBell(topic) {
-  const anonKey = await publicAnonKey()   // 沒設環境變數就現讀官網公開設定，不直接退成只輪詢
+  const anonKey = await publicAnonKey()   // 先現讀官網公開設定，讀不到才用環境變數備援，不直接退成只輪詢
   if (!anonKey) { log(`no anon key: doorbell off, polling only; retry in ${backoff}ms`); setTimeout(() => void connectBell(topic), backoff); backoff = Math.min(backoff * 2, 30_000); return }
   const url = `wss://${new URL(cfg.baseUrl).host}/realtime/v1/websocket?apikey=${encodeURIComponent(anonKey)}&vsn=1.0.0`
   let ref = 0, closed = false, hb = null, ws = null

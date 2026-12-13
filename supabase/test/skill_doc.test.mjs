@@ -519,7 +519,7 @@ test('文件：門鈴 anon 沒設環境變數時現讀官網公開設定，無�
   assert.match(doc, /有界聽鈴＋保底輪詢/)
   assert.match(doc, /CONNECT <後端主機>:443/)
   assert.doesNotMatch(doc, /沒有 `ASN_RELAY_ANON_KEY` 就\*\*不連門鈴/)
-  assert.match(doc, /no anon key: doorbell off, polling only; retry in/, '無鑰要退避重試，不能直接 return')
+  assert.match(doc, /no anon key: doorbell off, polling only; retry in \$\{backoff\}ms`\); setTimeout\(\(\) => void connectBell\(topic\), backoff\)/, '無鑰要退避重試，不能直接 return')
   assert.match(doc, /forgetAnonKey\(\); setTimeout\(\(\) => void connectBell/, '斷線重連要清快取重讀官網')
   const d = tmp()
   try {
