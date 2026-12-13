@@ -201,3 +201,16 @@ test('樣式：窄版軌道四格並排平移、拖動中不套緩動、放開�
   assert.match(css, /\.shell\.nsw-chat-peek\.only-list > \.chat-area\{display:flex;position:absolute/)
   assert.match(css, /prefers-reduced-motion:reduce\)\{\.shell\.narrow-frame \.nsw-pager/)
 })
+
+test('非目前頁 inert＋aria-hidden：Tab／讀螢幕／點擊都進不去隔壁頁，寬版不鎖', () => {
+  const html = read('pages/list/list.html')
+  for (const page of KEYS) {
+    assert.match(html, new RegExp(`data-page="${page}" :inert="paneOnly !== '' && topShown !== '${page}'"`), page + ' 非目前頁要 inert')
+    assert.match(html, new RegExp(`data-page="${page}"[^>]*:aria-hidden="paneOnly !== '' && topShown !== '${page}'`), page + ' 非目前頁要 aria-hidden')
+  }
+})
+
+test('開設定內頁等返回結算：滑動中點列不會被遲到的 popstate 關掉', () => {
+  assert.match(read('lib/roster/narrow-settings-view.mjs'), /const openCat = key => \{ void settle\(\)\.then\(\(\) => openNarrowCat/)
+  assert.match(read('pages/list/list.js'), /settle: \(\) => narrowBack\.whenSettled\(\)/)
+})

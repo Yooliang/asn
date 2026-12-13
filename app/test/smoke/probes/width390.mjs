@@ -16,7 +16,7 @@ const SCREENS = [
   { ...desk, key: 'list-390-inner', state: { munread: true }, ready: '#app.win .buddy', probe: { width390: 'inner' } },
   { ...desk, key: 'list-390-notice', state: { dnotice: 'merged' }, ready: '#app.win .m-tabs button[data-tab="notice"]', probe: { width390: 'notice' } },
   { ...desk, key: 'list-390-plus', state: { munread: true }, ready: '#app.win .buddy', probe: { width390: 'plus' } },
-  { ...desk, key: 'list-390-swipe', state: { partnerTab: true }, ready: '#app.win .buddy', probe: { width390: 'swipe' } },
+  { ...desk, key: 'list-390-swipe', state: { partnerTab: true }, ready: '#app.win .m-tabs', probe: { width390: 'swipe' } },
 ]
 
 const scenarios = SCREENS.flatMap(({ key, state, ...screen }) => SKIN_PAIRS.map(([skin, label]) => ({
@@ -52,7 +52,7 @@ const source = probe => `(async () => {
     if (!await until(() => bubbles() >= 4, 40)) return { ok: false, why: '窄視窗按「通知」後沒有看到通知頁的氣泡，實際 ' + bubbles() + ' 則' };
   }
   if (kind === 'plus') {
-    q('.list-pane .m-head .m-plus-wrap > button')?.click();
+    q('.nsw-pg[data-page="partners"] .m-head .m-plus-wrap > button')?.click();
     if (!await until(() => shown(q('.m-plus-menu')))) return { ok: false, why: '窄版夥伴頁右上角「＋」選單沒有打開' };
     const items = [...document.querySelectorAll('.m-plus-menu button')].map(b => b.textContent.trim());
     if (items.join('|') !== '建立群組|加入群組／貼邀請碼|開新夥伴') return { ok: false, why: '「＋」選單三項不對：' + items.join('|') };
@@ -104,12 +104,15 @@ const source = probe => `(async () => {
     if (tabsEl.getBoundingClientRect().bottom < window.innerHeight - 4) return { ok: false, why: 'LINE 窄版分頁列不在底部，實際 bottom ' + Math.round(tabsEl.getBoundingClientRect().bottom) + '／視窗高 ' + window.innerHeight };
     if (tabsEl.getBoundingClientRect().height < 50) return { ok: false, why: 'LINE 窄版分頁列不是底部有字的高度' };
   } else if (tabsEl.getBoundingClientRect().top > tr.bottom + 2) return { ok: false, why: '窄版分頁列不在手機框最上面，實際 top ' + Math.round(tabsEl.getBoundingClientRect().top) + '，外層標題列底 ' + Math.round(tr.bottom) };
-  const head = kind === 'chat' ? q('.chat-area .m-head') : kind === 'inner' ? q('.nf-host .m-head') : kind === 'notice' ? q('.content .m-head') : q('.list-pane > .m-head');
+  const headPage = kind === 'settings' ? 'settings' : kind === 'swipe' ? 'partners' : 'partners';
+  const head = kind === 'chat' ? q('.chat-area .m-head') : kind === 'inner' ? q('.nf-host .m-head') : kind === 'notice' ? q('.nsw-pg[data-page="notice"] .m-head') : q('.nsw-pg[data-page="' + headPage + '"] .m-head');
   if (!shown(head)) return { ok: false, why: '窄版這一頁沒有手機頁頭' };
+  const headRect = head.getBoundingClientRect();
+  if (headRect.left < -1 || headRect.right > window.innerWidth + 1) return { ok: false, why: '窄版頁頭不在視窗內：左 ' + Math.round(headRect.left) + '、右 ' + Math.round(headRect.right) };
   const hr = head.getBoundingClientRect(), br = bar.getBoundingClientRect();
   if (br.bottom > hr.top + 2) return { ok: false, why: '視窗鈕疊進頁頭：鈕底 ' + Math.round(br.bottom) + '，頁頭頂 ' + Math.round(hr.top) };
   if (kind === 'roster' || kind === 'plus') {
-    const plus = q('.list-pane > .m-head .m-plus-wrap > button');
+    const plus = q('.nsw-pg[data-page="partners"] .m-head .m-plus-wrap > button');
     if (!shown(plus) || plus.getBoundingClientRect().right > hr.right + 2 || plus.getBoundingClientRect().right < hr.right - 60) return { ok: false, why: '「＋」不在夥伴頁頁頭右側' };
   }
   if (kind === 'settings' && head.querySelector('.m-title')?.textContent.trim() !== '設定') return { ok: false, why: '設定首頁頁頭標題不對' };

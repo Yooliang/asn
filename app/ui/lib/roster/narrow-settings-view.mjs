@@ -10,7 +10,7 @@ export function openNarrowCat(fourth, setSt, key) {
   return fourth.open(acctPage())
 }
 
-export function useNarrowSettings({ fourth, st, setSt, summary, apply, wakeDevices, updateWaiting, phone = false }) {
+export function useNarrowSettings({ fourth, st, setSt, summary, apply, wakeDevices, updateWaiting, phone = false, settle = () => Promise.resolve() }) {
   const { computed, watch } = globalThis.Vue
   const ctx = () => ({ acctTab: setSt.acctTab, phone })
   const page = computed(() => st.fourth?.page ?? null)
@@ -21,7 +21,7 @@ export function useNarrowSettings({ fourth, st, setSt, summary, apply, wakeDevic
 
   watch(() => panel.value?.catKey, key => { if (key === 'devices') wakeDevices() }, { flush: 'sync' })
 
-  const openCat = key => { openNarrowCat(fourth, setSt, key) }
+  const openCat = key => { void settle().then(() => openNarrowCat(fourth, setSt, key)) }
 
   const setAcctTab = key => { setSt.acctTab = acctTabOf(key) }
 
@@ -45,7 +45,7 @@ export function useNarrowSettings({ fourth, st, setSt, summary, apply, wakeDevic
     const guide = page.value?.kind === 'guide' ? guideByKey(page.value.guide) : null
     return guide ? { guide } : null
   })
-  const openGuides = () => fourth.open(guidePage())
+  const openGuides = () => { void settle().then(() => fourth.open(guidePage())) }
   const pickGuide = key => fourth.pushLayer(guidePage(key))
 
   return { rows, panel, seg, acctTab, openCat, setAcctTab, dev, act, hasDot, guides, guideOpen, openGuides, pickGuide }
