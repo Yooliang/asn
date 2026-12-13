@@ -2,7 +2,7 @@
 // 只顯示與發事件（done／cancel），不碰網路與 Tauri；規則與畫法在 markup.mjs（有單元測試）。
 // 兩層畫布：底層＝底圖＋已確定的標註（變動時才重畫），上層＝正在拖曳的那一筆（每次移動重畫，很輕）。
 import { AsnActions, AsnButton } from '../core/ui-kit.mjs'
-import { COLORS, COLOR_LABEL, SIZES, SIZE_LABEL, TOOLS, TOOL_LABEL, createMarkup, drawOp, exportSize, fitView, mosaicCell, rectOf, placeTextBox, renderAll, strokeWidth, textBackdrop, textSize, textStroke, toImagePoint } from '../chat/markup.mjs'
+import { COLORS, COLOR_LABEL, SIZES, SIZE_LABEL, TOOLS, TOOL_LABEL, createMarkup, drawOp, exportPlan, fitView, mosaicCell, rectOf, placeTextBox, renderAll, strokeWidth, textBackdrop, textSize, textStroke, toImagePoint } from '../chat/markup.mjs'
 
 const { ref, computed, reactive, onMounted, onBeforeUnmount, nextTick } = Vue
 const ICON = {   // 每個圖示一條路徑；fill＝實心
@@ -128,19 +128,25 @@ export const Annotator = {
     const redo = () => { if (marks.redo()) repaint() }
     const clearAll = () => { if (marks.clear()) repaint() }
 
-    // 輸出：標註後的整張圖（長邊超過上限先縮小）→ PNG
     async function finish() {
       if (props.busy || !bmp) return
       commitText()
-      const { w, h } = exportSize(state.w, state.h)
-      let out = baseEl.value
-      if (w !== state.w || h !== state.h) {
-        out = makeCanvas(w, h)
-        const g = out.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(baseEl.value, 0, 0, w, h)
+      for (const { w, h } of exportPlan(state.w, state.h)) {
+        try {
+          let out = baseEl.value
+          if (w !== state.w || h !== state.h) {
+            out = makeCanvas(w, h)
+            const g = out.getContext('2d')
+            if (!g) throw new Error('getContext 回 null')
+            g.imageSmoothingQuality = 'high'; g.drawImage(baseEl.value, 0, 0, w, h)
+          }
+          const png = await new Promise((res, rej) => { try { out.toBlob(res, 'image/png') } catch (e) { rej(e) } })
+          if (!png) throw new Error('toBlob 回 null')
+          emit('done', { blob: png, caption: cap.value.trim() })
+          return
+        } catch (e) { console.warn('[markup] 這一輪輸出畫布配不出來，改試下一輪較小的尺寸', w, h, e) }
       }
-      const png = await new Promise(res => out.toBlob(res, 'image/png'))
-      if (!png) { note.value = '這個環境不能輸出圖片。'; return }
-      emit('done', { blob: png, caption: cap.value.trim() })
+      note.value = '這個環境不能輸出圖片。'
     }
     const cancel = () => { if (!props.busy) emit('cancel') }
 
