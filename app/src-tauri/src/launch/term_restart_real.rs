@@ -27,13 +27,9 @@ fn wait(what: &str, mut ok: impl FnMut() -> bool) {
     }
 }
 
-fn old_mux_gone(alive: bool, now_started: Option<u64>, want_started: u64) -> bool {
-    !alive || matches!(now_started, Some(t) if t != want_started)
-}
-
 fn wait_gone(what: &str, old: (u32, u64)) {
     let t = Instant::now();
-    while !old_mux_gone(crate::heartbeat::pid_alive(old.0), crate::heartbeat::process_started_ms(old.0), old.1) {
+    while !crate::heartbeat::old_process_gone(crate::heartbeat::pid_alive(old.0), crate::heartbeat::process_started_ms(old.0), old.1) {
         assert!(t.elapsed() < LIMIT, "等了 {} 秒仍然不成立：{what}（編號 {} 現在是 {:?}，建立時間 {:?}，舊 mux 建立時間 {}）", LIMIT.as_secs(), old.0, crate::heartbeat::process_image(old.0), crate::heartbeat::process_started_ms(old.0), old.1);
         std::thread::sleep(POLL);
     }
@@ -211,12 +207,4 @@ fn windows_real_mux_restart() {
     wait("(c) 新 mux 窗格數＝名單", || rig.svc.restart_mux_handle().unwrap().pane_count() == Ok(n));
     assert_eq!(rig.partners(), want, "(c) 名單全接回");
     assert_eq!(mux_restart::pending_count(), 0, "(c) STASH 清空");
-}
-
-#[test]
-fn 舊_mux_判斷_同編號不同建立時間算已結束_同建立時間算還活著() {
-    assert!(old_mux_gone(true, Some(2000), 1000));
-    assert!(!old_mux_gone(true, Some(1000), 1000));
-    assert!(old_mux_gone(false, None, 1000));
-    assert!(!old_mux_gone(true, None, 1000));
 }
