@@ -13,7 +13,8 @@ import { createGroupApi } from '../../lib/rooms/groups.mjs'
 import { createCardGate, createRoomHub } from '../../lib/rooms/room-hub.mjs'
 import { createRoomPollCounter } from '../../lib/rooms/room-poll-counter.mjs'
 import { createRoomBellGate } from '../../lib/rooms/bell-rooms.mjs'
-import { createPacedQuery } from '../../lib/core/paced-query.mjs'
+import { createPacedQuery, wakeOnForeground } from '../../lib/core/paced-query.mjs'
+import { viewingRefillPlan } from '../../lib/core/foreground-refill.mjs'
 import { pageNetwork, pageScreen, windowScreen } from '../../shells/page-screen.mjs'
 import { isRoomChat, roomChatId, roomIdOf, roomPseudoFriend } from '../../lib/mobile/mobile-rooms.mjs'
 import { avatarSrc, isAvatarDataUrl, selfAvatarSrc } from '../../lib/avatar/avatar.mjs'
@@ -228,6 +229,14 @@ const readUncovered = () => {
 }
 watch(coveredByList, readUncovered)
 window.addEventListener('focus', () => { if (uncoveredUnwatched) readUncovered() })
+const refillViewing = () => {
+  const plan = viewingRefillPlan({ active: ui.active, covered: coveredByList() })
+  if (!plan) return
+  if (plan.kind === 'notice') { core.markRead(NOTICE_ID); pushLog(NOTICE_ID); return }
+  if (plan.kind === 'room') { void hub.read(roomIdOf(plan.id)).then(() => { pushLog(plan.id); sync() }); return }
+  core.markRead(plan.id); void core.syncHistory(plan.id); void core.syncReads()
+}
+if (!info.shot) wakeOnForeground(pageScreen, [{ wake: refillViewing }])
 
 export const friends = ref([])
 // 永久移除的設備：之後又有在線視窗或未讀（活過來了）就自動解除，不論設定頁有沒有開著
