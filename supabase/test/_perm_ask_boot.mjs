@@ -1,7 +1,7 @@
 import { track, fastPGlite } from './_pglite_close.mjs'
 import fs from 'node:fs'
 
-export const F = '20261215060000_perm_req_window_ask.sql'
+export const F = '20261215080000_perm_req_window_ask.sql'
 export const DIR = new URL('../migrations/', import.meta.url)
 export const rd = s => s.replace(/\r+\n/g, '\n')
 export const read = f => rd(fs.readFileSync(new URL(f, DIR), 'utf8')).replace(/create extension if not exists \w+[^;]*;/g, '')

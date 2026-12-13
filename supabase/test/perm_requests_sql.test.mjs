@@ -13,7 +13,7 @@ const DIR = new URL('../migrations/', import.meta.url)
 const MIG = '20261105130000_perm_requests.sql'
 // #1445 的 migration 重寫了決定函式：還原驗證要兩支一起拿掉保護，才量得到
 const MIG2 = '20261114100000_perm_requests_full_options.sql'
-const MIG4 = '20261215060000_perm_req_window_ask.sql'
+const MIG4 = '20261215080000_perm_req_window_ask.sql'
 const MIG3 = '20261125310000_perm_req_decide_bell.sql' // #2161 3d-1 再重寫一次決定函式（成功多回 bell_topic），也要一起拿掉保護
 const read = f => fs.readFileSync(new URL(f, DIR), 'utf8').replace(/\r\n/g, '\n').replace(/create extension if not exists \w+[^;]*;/g, '')
 const files = fs.readdirSync(DIR).filter(f => f.endsWith('.sql')).sort()

@@ -30,7 +30,7 @@ const OLD_CREATE = 'public.asn_relay_perm_req_create(text, text, text, boolean, 
 test('靜態：排在既有檔的後面、版本號沒撞、回復檔的五支函式逐字等於上一版', () => {
   assert.ok(files.includes(F))
   assert.ok(files.at(-1) >= F)
-  assert.equal(files.filter(f => f.startsWith('20261215060000_')).length, 1)
+  assert.equal(files.filter(f => f.startsWith('20261215080000_')).length, 1)
   for (const [name, file] of Object.entries(PREVIOUS)) {
     assert.ok(files.includes(file) && file < F, file)
     assert.deepEqual(files.filter(f => f > file && f < F && read(f).toLowerCase().includes(`create or replace function ${name}(`)), [], `${name} 本張之前最後一次定義`)

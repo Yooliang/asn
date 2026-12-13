@@ -12,7 +12,7 @@ const DIR = new URL('../migrations/', import.meta.url)
 const MIG = '20261114100000_perm_requests_full_options.sql'
 const BELL = '20261125310000_perm_req_decide_bell.sql' // #2161 3d-1 另外重新定義了決定函式（成功多回 bell_topic），還原驗證與回復比對要把它排除
 const WEB = '20261119200000_web_sessions.sql' // 之後重新定義了同一支建立函式（只多排除網頁的門鈴），要一起看
-const ASK = '20261215060000_perm_req_window_ask.sql'
+const ASK = '20261215080000_perm_req_window_ask.sql'
 const PID = '20261130740000_term_perm_notice_partner_id.sql' // 之後又重新定義了建立函式（多收夥伴編號）；回復順序是它先退，所以回復比對不套它
 const read = f => fs.readFileSync(new URL(f, DIR), 'utf8').replace(/\r\n/g, '\n').replace(/create extension if not exists \w+[^;]*;/g, '')
 const files = fs.readdirSync(DIR).filter(f => f.endsWith('.sql')).sort()
