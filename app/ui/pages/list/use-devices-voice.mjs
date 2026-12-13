@@ -28,7 +28,7 @@ import { NOTICE_TAB, isNoticeFriend } from '../../lib/notice/notice.mjs'
 import { activeFriends } from '../../lib/partner/archive.mjs'
 import { loggedOutFromCli, loggedOutFromStates, vendorStatesOf } from '../../lib/launch/auto-run.mjs'
 import { watchAccountEvents } from '../../lib/account/account-events.mjs'
-import { ROSTER_POLL_MS } from '../../lib/account/account-roster.mjs'
+import { ROSTER_POLL_MS, rosterAccountCount, rosterView } from '../../lib/account/account-roster.mjs'
 import { codexLine, createAccountsUi } from '../../lib/account/claude-accounts.mjs'
 import { createAgentInstall } from '../../lib/launch/agent-install.mjs'
 import { createReloginFlow } from '../../lib/account/relogin-flow.mjs'
@@ -70,7 +70,7 @@ const dragState = () => {
 export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPinned, shown, selfHasUpload, avMenu }) {
     const catSub = key => catSummary(key, {
       devices: visibleRows(deviceTree.value),
-      hasUpload: selfHasUpload.value, nowPlayingOn: showNowPlaying.value, accountCount: accounts.state.list.length, accountCurrent: accounts.state.current?.email ?? '',
+      hasUpload: selfHasUpload.value, nowPlayingOn: showNowPlaying.value, accountCount: rosterAccountCount(rosterView(accounts.state.roster), accounts.state.list.length + accounts.state.grok.length + (accounts.state.codex ? 1 : 0)), accountCurrent: accounts.state.current?.email ?? '',
       skin: skin.value, frame: frame.value, mode: ui.mode, dpMode: ui.dpMode, toolbar: ui.toolbar, bubble: ui.bubble, tabDim: dims.tabDim, groupDim: dims.groupDim,
       notify: notifyPrefs.value, voiceEnabled: ttsVoices.value.enabled, ttsAuto: voiceCfg.tts_auto, sttLang: voiceCfg.stt_lang,
       closeTo: closeTo.value, trayOk: trayOk.value, autostartSupported: autostart.supported, autostartOn: autostart.on,

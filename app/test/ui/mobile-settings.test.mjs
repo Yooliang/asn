@@ -55,7 +55,7 @@ test('手機與電腦共用同一個摘要函式：同一輸入的手機列與�
 test('手機專屬的說法：帳號 0 個、外觀只列外觀名、震動、更新三句（Play 版）；電腦版不受影響', () => {
   assert.equal(rowSummary('accounts', { accountCurrent: 'a@b.c' }), '各家 AI 的帳號與額度', '手機帳號 0 個不列使用中的帳號')
   assert.equal(catSummary('accounts', { accountCurrent: 'a@b.c' }), '使用中：a@b.c（還沒加入帳號庫）', '電腦版照舊')
-  assert.equal(rowSummary('accounts', { accountCount: 2, accountCurrent: 'a@b.c' }), '2 個 Claude 帳號')
+  assert.equal(rowSummary('accounts', { accountCount: 2, accountCurrent: 'a@b.c' }), '2 個帳號')
   assert.equal(rowSummary('look', { skin: 'modern', mode: 'merged' }), '現代 Flat')
   assert.equal(rowSummary('look', {}), '復古 Aero')
   assert.ok(catSummary('look', { skin: 'modern', mode: 'merged' }).includes('自訂（Aero 風）'))
@@ -68,7 +68,7 @@ test('手機專屬的說法：帳號 0 個、外觀只列外觀名、震動、�
 test('手機的邊角輸入與守門（#1763-12 加固）：帳號數壞值、個人不漏電腦句、更新預設句、未知鍵', () => {
   // 帳號數：不是整數一律當 0 個（既有行為）
   for (const bad of [1.5, NaN, '2']) assert.equal(rowSummary('accounts', { accountCount: bad }), '各家 AI 的帳號與額度', String(bad))
-  assert.equal(rowSummary('accounts', { accountCount: -1 }), '-1 個 Claude 帳號', '-1 是整數且非 0，照舊行為直接帶進句子（既有行為，不在這張修）')
+  assert.equal(rowSummary('accounts', { accountCount: -1 }), '-1 個帳號', '-1 是整數且非 0，照舊行為直接帶進句子（既有行為，不在這張修）')
   assert.ok(!catSummary('me', { nowPlayingOn: true }, { mobile: true }).includes('顯示正在聽的歌'), '手機不漏電腦才有的那一句')
   assert.ok(catSummary('me', { nowPlayingOn: true }).includes('顯示正在聽的歌'), '電腦版照舊')
   assert.equal(catSummary('update', {}, { mobile: true }), '這個版本不提供自動檢查')
