@@ -113,7 +113,6 @@ export function useChats() {
       if (isRoomChat(lastChat.value) && nav.tab === 'chats') await showRoom()
     }
     roomsHook.refresh = refreshRooms
-    // 退出（或被移出）最後使用的那個群組後，清單一更新就把 lastChat 清掉，免得對話分頁卡在「目前不在任何群組」、冷啟動也一樣（#3935）
     watch([rooms, roomsLoaded, roomsErr, () => hub.st.signed], () => {
       const next = reconcileRoomChat(lastChat.value, rooms.value, { loaded: roomsLoaded.value, err: roomsErr.value, signed: hub.st.signed })
       if (next !== lastChat.value) lastChat.value = next

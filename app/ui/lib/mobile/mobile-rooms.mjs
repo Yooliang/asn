@@ -218,8 +218,6 @@ export function roomErrorText(msg) {
 }
 export const ROOM_EMPTY_TEXT = '目前不在任何群組。'
 export const ROOM_GONE_TEXT = '你已經不在這個群組了。'
-// 最後使用的對話指著一個已經不在清單上的群組（自己退出、被移出）：清單成功載入、且是完整清單（有本人簽章）時清掉，
-// 不然對話分頁會一直停在「目前不在任何群組」，冷啟動讀回本機設定也一樣（#3935）。讀不到或只有部分清單（登入失效只回這台的群組）不清，免得誤清還在的群組
 export function reconcileRoomChat(lastChat, rooms, { loaded = false, err = false, signed = true } = {}) {
   if (!isRoomChat(lastChat) || !loaded || err || signed === false) return lastChat
   return (Array.isArray(rooms) ? rooms : []).some(r => r?.id === roomIdOf(lastChat)) ? lastChat : ''

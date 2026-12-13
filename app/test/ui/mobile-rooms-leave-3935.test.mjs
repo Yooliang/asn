@@ -1,5 +1,3 @@
-// #3935：手機退出一個群組後，對話分頁卡在「目前不在任何群組」，冷啟動也一樣。
-// 根因是 lastChat 還指著已退出的群組；清單成功載入後要對帳清掉，其他群組仍列得出。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -11,7 +9,7 @@ const ok = { loaded: true, err: false, signed: true }
 test('退出其中一個群組後：lastChat 清掉，其他群組仍列得出', () => {
   const before = [R('g1', '測試群'), R('g2', 'Muse群'), R('g3', 'Asn')]
   assert.equal(reconcileRoomChat('room:g1', before, ok), 'room:g1', '還在群組裡不清')
-  const after = before.filter(r => r.id !== 'g1')   // 退出 g1 後後台回的清單
+  const after = before.filter(r => r.id !== 'g1')
   assert.equal(reconcileRoomChat('room:g1', after, ok), '', '已退出的群組不再佔著對話分頁')
   assert.deepEqual(roomItems(after).map(r => r.name).sort(), ['Asn', 'Muse群'], '其他群組照常列出')
   assert.equal(reconcileRoomChat('room:g2', after, ok), 'room:g2')
