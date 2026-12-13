@@ -242,3 +242,13 @@ test('畫面上沒有「接受別人點名」勾選：AI 永遠可被點名（#1
   const sheet = fs.readFileSync(new URL('../../ui/lib/rooms/group-sheet.mjs', import.meta.url), 'utf8')
   assert.doesNotMatch(sheet, /接受別人點名|gs-allow|setAllow/)
 })
+
+test('#2988 改名成功當下清單已帶來另一台改的名字：標題與輸入欄用清單的，不用自己剛送的', async () => {
+  const rooms = [{ id: 'g1', name: '舊名', is_host: true, members: [] }]
+  const t = setup({ rooms, respond: { group_rename: () => { rooms[0] = { ...rooms[0], name: '另一台改的名字' }; return {} } } })
+  t.flow.openManage('g1')
+  t.flow.state.newName = '我改的名字'
+  await t.flow.rename()
+  assert.equal(t.flow.state.roomName, '另一台改的名字', '標題用清單帶回的名字')
+  assert.equal(t.flow.state.newName, '另一台改的名字', '輸入欄跟著更新')
+})

@@ -1,15 +1,15 @@
 {
-  "version": "0.3.25",
-  "notes": "- 新增：電腦視窗拉窄時，夥伴、對話、設定、通知四頁可以左右滑，隔壁頁跟著手指走\n- 新增：語音輸入自動補標點，停頓處加逗號、講完加句號\n- 新增：背景執行的 Gemini 夥伴可以自己寄信給別人、查群組\n- 新增：電腦視窗拉窄時，要密碼、要重新登入、終端要你確認，都會從下面升起來讓你處理\n- 新增：電腦視窗拉窄看別台的終端時，畫面上有好幾個登入網址，可以列出來挑一個\n- 改善：往上翻舊訊息時來了新訊息，畫面不再跳到最底下；右下角出現一顆小鈕，按了回到最新\n- 改善：輸入框打到一半的字，每位夥伴、每個群組各記一份，換人不會跟著跑\n- 改善：夥伴的操作失敗時，對話底部的紅條 6 到 12 秒後自己收掉，失敗紀錄仍留在對話裡\n- 改善：Aero 外觀的按鈕恢復玻璃感\n- 修正：手機語音輸入時，中間停頓不再一直響提示音（Android 13 以上）\n- 修正：從手機或別台電腦開的夥伴，重開 ASN 後會自動接回來",
-  "pub_date": "2026-12-13T08:28:30.678Z",
+  "version": "0.3.26",
+  "notes": "- 新增：訊息裡連續幾行用「|」或全形「｜」隔開時，會排成表格\n- 新增：電腦視窗拉窄時，對話也能用語音輸入\n- 新增：電腦視窗拉窄時，雲端代理的金鑰還在畫面上就要離開，會先問你一聲\n- 改善：夥伴卡在「信任這個資料夾」、權限警告或要登入時，還沒進名單的視窗也會跳出讓你處理的框；要登入時只放一顆登入鈕\n- 改善：額度不夠、沒有自動換班時，夥伴本人也會收到通知，先把交接寫好\n- 改善：夥伴超過 5 分鐘沒動靜才算離線（原本 3 分鐘）\n- 改善：你寄給夥伴的信，夥伴視窗裡只出現你寫的內容\n- 改善：手機語音輸入比較聽得懂常用英文詞\n- 改善：版本更新記錄會列出中間跳過的版本\n- 改善：設定頁最下面沒有作用的「進階」拿掉了\n- 改善：從群組選「加我的另一個 AI」時，畫面直接捲到加人那一區\n- 修正：手機語音連按送出時，往來記錄不再多出一模一樣的一筆\n- 修正：手機語音輸入停頓時不再響提示音，上一版這項沒生效（Android 13 以上）\n- 修正：剛開還沒說話就中斷的夥伴，自動接回時會重新開一個，不再顯示開不起來\n- 修正：夥伴用命令列回過的信，不再被當成沒回而寄出提醒\n- 修正：拖曳排序設備到一半被來電之類打斷時，不會亂改順序\n- 修正：清新 Bubble 外觀下「分組依」的選項不再少一項\n- 修正：超長截圖做標註後匯出，不再先被壓窄\n- 修正：手機退出群組後，對話頁的群組清單不再變空",
+  "pub_date": "2026-12-13T18:19:39.009Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybnhsNUJpYVYvQ1RCTnRaZC9UdzA0aHc3Y3FMMkE2NkRFbjhkY1lIamdXUmpvSXNtc3YyL0I1VW5ER2l4SWJjcWJBY2cxTjlXM0RKZDFzWlJhbHNBREFJPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MTUwNDc4CWZpbGU6QVNOXzAuMy4yNV94NjQtc2V0dXAuZXhlCjZKWTB0L0o0cDZxcGpuenRqVnFXVzA1Y3VwRXIzUmtId0ZjcGRBRlZQSi90LzVUbGRBSkxrZ2JPZXVkemZXKzUxQ0xGbnhBaC9DQ043dElHU2hMVEF3PT0K",
-      "url": "https://myasn.app/update/ASN_0.3.25_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybnpMREFmbmNSOTZwM3YwZzN2N0JEaDJLbkxycTQxY2xWK0dPREg0MUkwZ2MxbnlPOEJDVFhPVUdlRlVGQkNOejZTeVczMVVsYmtuQ3dlWnRUc2hJVXdNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MTg1OTI4CWZpbGU6QVNOXzAuMy4yNl94NjQtc2V0dXAuZXhlCjNwY2wwbUVhenpaRHdzQUJWbHB6TEl5TWszdjBmSEZlTFFLNk1TQkMzUjNaVjFQU2Q3NFQzVml6YklaemZ3ZWFGbG5QNDZZOE1HdDJkKzMxWUYvMUJBPT0K",
+      "url": "https://asnmessenger.web.app/update/ASN_0.3.26_x64-setup.exe"
     },
     "linux-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybjMyY1BCejhHNjY3UVJqSzBQSmJnemhqelBVVFVwN29YMWFZRHlubG1JWGVQOG5BOStZdFh0VnlVZGNlekZBMy94NTZiajRveDJkQUNESUJEOUF5WHc0PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MTUxMTUzCWZpbGU6QVNOXzAuMy4yNV9hbWQ2NC5BcHBJbWFnZQpBV3ZXSllZN2VlL1EvR1VCKzdmblpZT2UwbmtwcFFtSTVYZVBWUXc1bXAvMFd5RldFSlJvTXdsNE5MMkZyT0cyUGdhcll1Z1NvUm5qUkZOMkNVa3pDdz09Cg==",
-      "url": "https://myasn.app/update/ASN_0.3.25_amd64.AppImage"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybjYxMm5tWTA0SDAyOEpzQ2U3Rnkwb2FZRjROMlowSG0xS01rOFVWeGdZWlB0Rnk3L3hReE1ZTjF4bXFXRzB4ZnZMbHdWd3kyR0xwbDY5ODdHRkc2UXdJPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MTg3MzU4CWZpbGU6QVNOXzAuMy4yNl9hbWQ2NC5BcHBJbWFnZQpBbHVXbTB3cUhUdjRLZDErSmc2TnVtY255czNiNzZOOXVRZ0s5VWFtZGxNUXN5dWhHNnhOQmpiaTFhUlpyN2pWQVRwMkordnVQakh4eVg0TzRRUGxEdz09Cg==",
+      "url": "https://asnmessenger.web.app/update/ASN_0.3.26_amd64.AppImage"
     }
   }
 }

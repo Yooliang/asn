@@ -355,7 +355,7 @@ test('登入狀態由重新登入的那一份提供', async () => {
 test('畫面上有對話框就算蓋著', t => {
   const m = mountComponent({ setup: () => () => null })
   t.after(() => m.unmount())
-  for (const cls of ['dlg-back', 'partner-dlg-back']) {
+  for (const cls of ['dlg-back']) {
     assert.equal(pageScreen.covered(), false)
     const el = m.document.createElement('div')
     el.setAttribute('class', cls)

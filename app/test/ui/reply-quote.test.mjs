@@ -52,7 +52,7 @@ test('#2988 引用行的作者名濾掉的字跟電腦端寄件人標示同一�
   for (const code of [...codes, ...brackets.map(c => c.codePointAt(0)), ...controls]) {
     assert.equal(quoteLine(`甲${String.fromCodePoint(code)}乙`, 'x'), '↩ 回覆 甲乙：x', code.toString(16))
   }
-  for (const kept of ['甲\u200c乙', '👨\u200d👧', '❤\ufe0f']) assert.equal(quoteLine(kept, 'x'), `↩ 回覆 ${kept}：x`)
+  for (const kept of ['甲\u200c乙', '👨\u200d👧', '❤\ufe0f', '甲🏴󠁧󠁢󠁥󠁮󠁧󠁿乙']) assert.equal(quoteLine(kept, 'x'), `↩ 回覆 ${kept}：x`)
 })
 
 test('#2988 作者名帶隱藏字元時，點引用仍找得回原訊息', () => {

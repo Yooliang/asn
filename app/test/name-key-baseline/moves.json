@@ -3161,6 +3161,11 @@
    "from": "app/src-tauri/src/bridge/partner_ops/tests.rs",
    "to": "app/src-tauri/src/bridge/partner_ops/tests/fake_backend.rs",
    "reason": "#2284 假後端搬到獨立測試檔（大檔只能縮）"
+  },
+  {
+   "from": "app/src-tauri/src/bridge/launcher.rs",
+   "to": "app/src-tauri/src/bridge/launcher/late.rs",
+   "reason": "#3815 開窗等待 wait_for_window 搬到 launcher/late.rs，跟晚開好的偵測放一起，只搬不改"
   }
  ]
 }

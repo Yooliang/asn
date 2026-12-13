@@ -290,7 +290,7 @@ export function usePeersSettings({ playNewVersion, noticeLog, fourthPage, openCh
     // 官網、隱私權政策開瀏覽器（openAboutLink）；版本紀錄＝「更新」頁（openSetting('update')）、使用指引＝指引頁（openGuides），都在 App 內；事件在 m.html 的 asn-about-panel 上接
     const openGuides = () => askBeforeLeave(guidePage(), () => fourthNav.openPage(guidePage()))
     const leaveSt = reactive({ ask: null })
-    const leave = createLeaveAsk({ nav, st: leaveSt, go, back: () => history.back(), needs: next => !!cloudSt.created || needsLeaveAsk(fourthSt.fourth, next, { draft: lchDraft.value }) })
+    const leave = createLeaveAsk({ nav, st: leaveSt, go, back: () => fourthNav.backOnce(), needs: next => !!cloudSt.created || needsLeaveAsk(fourthSt.fourth, next, { draft: lchDraft.value }) })
     const askBeforeLeave = (next, run) => { leave.ask(next, () => { cloud.confirmLeave(); run() }) }   // 本人按了離開：丟掉金鑰不再另外提示
     const answerLeave = ok => leave.answer(ok)
     const leaveAsk = computed(() => leaveSt.ask)
@@ -299,7 +299,7 @@ export function usePeersSettings({ playNewVersion, noticeLog, fourthPage, openCh
     setKeyBackGuard(() => {
       if (!cloudSt.created || nav.sheet || fourthNav.busy()) return false
       history.pushState(fourthNav.state(), '')
-      leave.ask(null, () => { cloud.confirmLeave(); void cloud.leave(); history.back() })
+      leave.ask(null, () => { cloud.confirmLeave(); void cloud.leave(); fourthNav.backOnce() })
       return true
     })
     watch(() => nav.sheet, s => leave.onSheet(s))

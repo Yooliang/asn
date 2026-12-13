@@ -55,7 +55,7 @@ export function releaseState(gh, version) {
  * 不建 Release、不轉正式、不改 Latest；同名檔已存在就停（不覆蓋）；上傳後下載回來比對 sha256
  * （匿名下載）。草稿 Release 一律停：附加後官網連結會指到草稿、匿名 404。驗證不一致只報錯，不自動刪檔（刪除要人工確認）。
  */
-export async function attachToRelease({ version, files, gh, ghDownload, fetchFn = fetch, tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'asn-gh-attach-')), log = () => {}, downloadIdleTimeoutMs }) {
+export async function attachToRelease({ version, files, gh, ghDownload, ghUpload, fetchFn = fetch, tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'asn-gh-attach-')), log = () => {}, downloadIdleTimeoutMs }) {
   if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error(`版本號格式不對：${version}`)
   const tag = tagOf(version)
   const want = files.map(f => { const buf = fs.readFileSync(f.file); return { name: f.name, size: buf.length, sha256: sha256(buf), file: f.file } })
@@ -67,7 +67,7 @@ export async function attachToRelease({ version, files, gh, ghDownload, fetchFn 
     if (st.assets.get(w.name) !== w.size || sha256(await download(fetchFn, githubUrl(version, w.name), { log, idleTimeoutMs: downloadIdleTimeoutMs })) !== w.sha256) throw new Error(`${tag} 上已經有 ${w.name}，內容跟這次的不一樣：不覆蓋，請人工確認`)
     log(`${tag} 上已經有 ${w.name}，內容一致，不再上傳`)
   }
-  for (const w of want) if (!st.assets.has(w.name)) { gh(['release', 'upload', tag, w.file, '--repo', REPO]); log(`已附加 ${w.name}（${w.size} 位元組）`) }
+  for (const w of want) if (!st.assets.has(w.name)) { await (ghUpload ?? defaultGhUpload(gh))(tag, w); log(`已附加 ${w.name}（${w.size} 位元組）`) }
   for (const w of want) {
     const got = await download(fetchFn, githubUrl(version, w.name), { log, idleTimeoutMs: downloadIdleTimeoutMs })
     if (sha256(got) !== w.sha256) throw new Error(`${tag} 上附加的 ${w.name} 下載回來的 sha256 跟本機的不一樣：檔已上傳、沒有自動刪除，請人工處理，不要部署官網`)
@@ -117,7 +117,7 @@ export async function download(fetchFn, url, { idleTimeoutMs = DOWNLOAD_IDLE_TIM
  * gh(args) 跑 gh 指令回傳標準輸出（測試用假的）；ghDownload(version, name, dir) 用 gh 登入把草稿的檔下載到 dir。
  * 已經是正式版、檔案都在而且一致：什麼都不做（可以重跑）。
  */
-export async function publishRelease({ version, files, notes = '', target, gh, ghDownload, fetchFn = fetch, tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'asn-gh-release-')), log = () => {}, downloadIdleTimeoutMs }) {
+export async function publishRelease({ version, files, notes = '', target, gh, ghDownload, ghUpload, fetchFn = fetch, tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'asn-gh-release-')), log = () => {}, downloadIdleTimeoutMs }) {
   if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error(`版本號格式不對：${version}`)
   if (!/^[0-9a-f]{40}$/.test(target ?? '')) throw new Error('commit 要是完整的 40 位')
   const want = files.map(f => { const buf = fs.readFileSync(f.file); return { name: f.name, size: buf.length, sha256: sha256(buf), file: f.file } })
@@ -142,7 +142,7 @@ export async function publishRelease({ version, files, notes = '', target, gh, g
   }
   for (const w of want) {
     const size = st.assets.get(w.name)
-    if (size === undefined) { gh(['release', 'upload', tag, w.file, '--repo', REPO]); log(`已上傳 ${w.name}（${w.size} 位元組）`) }
+    if (size === undefined) { await (ghUpload ?? defaultGhUpload(gh))(tag, w); log(`已上傳 ${w.name}（${w.size} 位元組）`) }
     else if (size !== w.size) throw new Error(`草稿 ${tag} 上已經有 ${w.name}，大小 ${size} 跟這次的 ${w.size} 不一樣：不覆蓋，請人工確認`)
   }
   // 草稿不公開：用 gh 登入下載回來比對
@@ -197,6 +197,55 @@ export function realGhDownload(version, name, dir, { idleTimeoutMs = DOWNLOAD_ID
   })
 }
 
+const defaultGhUpload = gh => (tag, w) => gh(['release', 'upload', tag, w.file, '--repo', REPO])
+export const UPLOAD_BASE_TIMEOUT_MS = 120000
+export const UPLOAD_MIN_BYTES_PER_SEC = 64 * 1024
+export const uploadTimeoutMs = size => UPLOAD_BASE_TIMEOUT_MS + Math.ceil(Math.max(0, size ?? 0) / UPLOAD_MIN_BYTES_PER_SEC) * 1000
+export function realGhUpload(tag, file, { size, timeoutMs, log = () => {}, spawnFn = spawn, cwd } = {}) {
+  const limit = timeoutMs ?? uploadTimeoutMs(size ?? fs.statSync(file).size)
+  return new Promise((resolve, reject) => {
+    const child = spawnFn('gh', ['release', 'upload', tag, file, '--repo', REPO], { cwd, stdio: ['ignore', 'pipe', 'pipe'] })
+    let stderr = '', settled = false
+    const finish = (fn, value) => { if (settled) return; settled = true; clearTimeout(timer); fn(value) }
+    const timer = setTimeout(() => {
+      try { child.kill() } catch {}
+      const err = new Error(`上傳逾時中止（${path.basename(file)} 在 ${Math.round(limit / 1000)} 秒內沒傳完）：明確失敗，不繼續發版`)
+      log(err.message)
+      finish(reject, err)
+    }, limit)
+    child.stderr?.on('data', d => { stderr += d })
+    child.stdout?.on('data', () => {})
+    child.on('error', e => finish(reject, e))
+    child.on('close', code => code === 0 ? finish(resolve) : finish(reject, new Error(stderr.trim() || `gh release upload 失敗（結束碼 ${code}）`)))
+  })
+}
+export function realGhDownloadArtifact(id, dest, { idleTimeoutMs = DOWNLOAD_IDLE_TIMEOUT_MS, log = () => {}, spawnFn = spawn, cwd } = {}) {
+  return new Promise((resolve, reject) => {
+    const child = spawnFn('gh', ['api', `repos/${REPO}/actions/artifacts/${id}/zip`], { cwd, stdio: ['ignore', 'pipe', 'pipe'] })
+    const chunks = []
+    let stderr = '', settled = false, timer
+    const finish = (fn, value) => { if (settled) return; settled = true; clearTimeout(timer); fn(value) }
+    const arm = () => {
+      clearTimeout(timer)
+      timer = setTimeout(() => {
+        try { child.kill() } catch {}
+        const err = new Error(`下載逾時中止（CI 產物 ${id} 連續 ${Math.round(idleTimeoutMs / 1000)} 秒沒有收到資料）：明確失敗，不繼續發版`)
+        log(err.message)
+        finish(reject, err)
+      }, idleTimeoutMs)
+    }
+    arm()
+    child.stdout?.on('data', d => { chunks.push(Buffer.from(d)); arm() })
+    child.stderr?.on('data', d => { stderr += d })
+    child.on('error', e => finish(reject, e))
+    child.on('close', code => {
+      if (code !== 0) return finish(reject, new Error(stderr.trim() || `gh 下載 CI 產物失敗（結束碼 ${code}）`))
+      try { fs.writeFileSync(dest, Buffer.concat(chunks)) } catch (e) { return finish(reject, e) }
+      finish(resolve)
+    })
+  })
+}
+
 if (isMainScript(import.meta.url)) {
   const a = process.argv.slice(2)
   const opt = {}
@@ -218,7 +267,7 @@ if (isMainScript(import.meta.url)) {
       // tag 要掛在 GitHub 上找得到的 commit：目前的 commit 一定要已經推上去
       if (!execFileSync('git', ['branch', '-r', '--contains', target], { encoding: 'utf8' }).trim()) throw new Error(`目前的 commit ${target.slice(0, 8)} 還沒推上 GitHub：先提交並推上去再發`)
     } else if (!/^[0-9a-f]{40}$/.test(target)) throw new Error('--target 要是完整的 40 位 commit')
-    await publishRelease({ version: opt.version, files: [{ name: exeName, file: opt.exe }, { name: sigName, file: opt.sig }], notes: opt.notes, target, gh: realGh, ghDownload: realGhDownload, log: m => console.log(m) })
+    await publishRelease({ version: opt.version, files: [{ name: exeName, file: opt.exe }, { name: sigName, file: opt.sig }], notes: opt.notes, target, gh: realGh, ghDownload: realGhDownload, ghUpload: (tag, w) => realGhUpload(tag, w.file, { size: w.size, log: m => console.log(m) }), log: m => console.log(m) })
     console.log(`完成：${githubUrl(opt.version, exeName)}。接著才部署官網（latest.json 與首頁）。`)
   } catch (e) { console.error(`發到 GitHub 中止：${e.message}`); process.exit(1) }
 }

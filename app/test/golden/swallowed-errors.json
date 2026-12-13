@@ -55,7 +55,7 @@
     "app/src-tauri/src/bridge/forward_gate.rs": 6,
     "app/src-tauri/src/bridge/forward_selftest.rs": 13,
     "app/src-tauri/src/bridge/forward_selftest/version.rs": 2,
-    "app/src-tauri/src/bridge/launcher.rs": 4,
+    "app/src-tauri/src/bridge/launcher.rs": 3,
     "app/src-tauri/src/bridge/lock.rs": 1,
     "app/src-tauri/src/bridge/mod.rs": 4,
     "app/src-tauri/src/bridge/mod/start_run.rs": 1,

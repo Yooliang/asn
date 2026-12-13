@@ -45,7 +45,7 @@ node web/check.mjs                     # 無頭瀏覽器逐一打開每個畫面
 node web/serve.mjs                     # http://127.0.0.1:5050/，標頭同 web/firebase.json
 ```
 
-檢查之前要先建過（`web/dist/` 要在）。示範頁是 `demo.html`（本機 http://127.0.0.1:5050/demo.html ）：打開就是設定的帳號頁，右側「模擬模式」面板可就地切換帳號頁的狀態；要加可切換的頁或狀態改 `web/lib/screens.mjs` 的 `DEMO`。`web/check.mjs` 目前不在 CI 裡跑（#3486），改了預覽站要自己跑一次。
+檢查之前要先建過（`web/dist/` 要在）。示範頁就是首頁（`index.html`，本機 http://127.0.0.1:5050/ ）：打開就是設定的帳號頁，右側「模擬模式」面板可就地切換帳號頁的狀態；要加可切換的頁或狀態改 `web/lib/screens.mjs` 的 `DEMO`。`web/check.mjs` 已接進 CI（#3851，PR 動到預覽站時跑 aero 外觀），本機改了預覽站也可自己跑一次。
 
 ## 部署（只部預覽站）
 

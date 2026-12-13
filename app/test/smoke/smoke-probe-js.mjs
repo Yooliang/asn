@@ -174,7 +174,7 @@ export const TERM_HOOK_JS = [
 export const COMPOSE_SUBMIT_JS = `const go = ta && ta.closest('form').querySelector('button[type=submit]');`
 export const PARTNER_PAGE_JS = `const page = () => document.querySelector('section.m-pg[aria-label="夥伴"]');`
 export const MODEL_CARDS_JS = `const cards = () => [...dlg().querySelectorAll('.pmodel')];`
-export const PARTNER_DLG_JS = `const dlg = () => [...document.querySelectorAll('.partner-dlg-back .partner-dlg')].find(vis);`
+export const PARTNER_DLG_JS = `const dlg = () => [...document.querySelectorAll('.dlg-back .partner-dlg')].find(vis);`
 export const TERM_ENTRY_JS = `const entry = await wait(() => vis('.chatpane .actionbar button').find(b => (b.getAttribute('aria-label') || b.textContent || '').includes('終端')));`
 export const NAME_OF_JS = `const nameOf = li => txt(li.querySelector('.b-nick'));`
 export const M_COMPOSER_JS = `const ta = document.querySelector('.m-chat .composer textarea');`
