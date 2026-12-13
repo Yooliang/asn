@@ -1,0 +1,14 @@
+{
+  "reason": "#3308 電腦外觀頁七個下拉改分段鈕並加分區標題（視窗／頭像、工具列與文字／名單，順序照 #1547 定案），主題卡選中加 ✓（手機主題卡同享）；設定／外觀情境畫面與舊版一定不同",
+  "scenarios": [
+    "list-390-settings-aero",
+    "list-390-settings-line",
+    "list-390-settings-modern",
+    "list-set-narrow-look-aero",
+    "list-set-narrow-look-line",
+    "list-set-narrow-look-modern",
+    "list-line-settings",
+    "m-line-settings",
+    "m-settings"
+  ]
+}

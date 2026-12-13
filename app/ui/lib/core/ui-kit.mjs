@@ -37,6 +37,27 @@ export const AsnButton = {
   template: `<button :type="type" :class="classes" :disabled="view.disabled" :aria-busy="view.state === 'busy' ? 'true' : null" @click="onClick"><slot></slot></button>`,
 }
 
+export function segView(options, value) {
+  const list = Array.isArray(options) ? options.filter(o => o && typeof o.value === 'string') : []
+  return list.map(o => ({ value: o.value, label: String(o.label ?? o.value), checked: o.value === value }))
+}
+
+export const AsnSegmented = {
+  name: 'AsnSegmented',
+  props: {
+    options: { type: Array, default: () => [] },
+    value: { type: String, default: '' },
+    label: { type: String, default: '' },
+  },
+  emits: ['pick'],
+  setup(props, { emit }) {
+    const { computed } = globalThis.Vue
+    const items = computed(() => segView(props.options, props.value))
+    return { items, pick: v => emit('pick', v) }
+  },
+  template: `<span class="asn-segmented" role="radiogroup" :aria-label="label"><button v-for="o in items" :key="o.value" type="button" class="asn-btn asn-seg" :class="{ 'is-on': o.checked }" role="radio" :aria-checked="o.checked ? 'true' : 'false'" :data-value="o.value" @click="pick(o.value)">{{ o.label }}</button></span>`,
+}
+
 // ---------- 動作列 ----------
 export const AsnActions = {
   name: 'AsnActions',
@@ -385,4 +406,4 @@ export const AsnMoreMenu = {
 }
 
 /** 要註冊進 app 的共用元件（電腦 list.js、手機 m.js 都用這一份） */
-export const UI_KIT = Object.freeze({ AsnButton, AsnActions, AsnConfirm, AsnStatus, AsnNote, AsnToast, AsnMoreMenu })
+export const UI_KIT = Object.freeze({ AsnButton, AsnSegmented, AsnActions, AsnConfirm, AsnStatus, AsnNote, AsnToast, AsnMoreMenu })
