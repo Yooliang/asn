@@ -83,7 +83,7 @@ async fn _2705_存檔寫檔不在持鎖時發生_也不在跑_async_的執行緒
     let file = r.tmp.path().join(LEDGER_FILE);
     r.ops.set_compact_store(file.clone());
     let seen = probe(&r);
-    r.ops.compact_round(true, 2, quota_ok).await;
+    r.ops.compact_round(true, 2, 80, quota_ok).await;
     assert_eq!(ledger_entry(&file)["round"], json!(4), "叫的當下就存了（內容與以前一樣）");
     assert!(wait_for(|| ledger_entry(&file)["done"] == json!(true)).await, "交接收尾也存了：{:?}", r.log.recent());
     // 收尾存完才寄信：信一到，兩次寫檔就都做完了
@@ -109,14 +109,14 @@ async fn _2705_寫檔失敗還是只記一次_下一次寫得進去就恢復() {
         }
         crate::bridge::compact::write_body(f, body)
     }));
-    r.ops.compact_round(true, 2, quota_ok).await;
+    r.ops.compact_round(true, 2, 80, quota_ok).await;
     assert!(!file.exists(), "第一次寫失敗：檔案還沒有");
     assert!(wait_for(|| r.log.has("交接「目標」完成")).await, "存不下來也照常交接：{:?}", r.log.recent());
     assert!(wait_for(|| r.log.has("compact-notice")).await, "收尾也跑完了（第二次寫也失敗）：{:?}", r.log.recent());
     assert!(!file.exists(), "兩次都寫失敗：檔案還沒有");
     // 下一次巡檢：紀錄還是「有改過、沒存完」，這次寫得進去
     r.ops.compact_rewind_throttle();
-    r.ops.compact_round(true, 2, quota_ok).await;
+    r.ops.compact_round(true, 2, 80, quota_ok).await;
     assert_eq!(ledger_entry(&file)["done"], json!(true), "補寫的是最新一版（已交接），不是叫的當下那一版");
     assert_eq!(r.log.count("存不下「自動交接叫過哪一輪」的紀錄"), 1, "同一個毛病只記一次：{:?}", r.log.recent());
 }

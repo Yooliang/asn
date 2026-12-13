@@ -15,7 +15,7 @@ import { plainMessage } from '../../lib/notice/plain-errors.mjs'
 import { authApi, autostartApi, bridgeApi, linkApi, settingsApi } from '../../lib/core/tauri.mjs'
 import { ROSTER_CONNECTING_TEXT, ROSTER_LOAD_FAIL_TEXT } from '../../lib/account/relogin-bar.mjs'
 import { injectPendingGroups } from '../../lib/partner/partner.mjs'
-import { clampCompactN } from '../../lib/settings/compact-handoff.mjs'
+import { clampCompactN, clampCompactQuota } from '../../lib/settings/compact-handoff.mjs'
 import { isNoticeFriend, withoutNoticeItems } from '../../lib/notice/notice.mjs'
 import { ARCHIVE_GROUP_KEY, activeFriends, archivedFriends, withArchivedGroup } from '../../lib/partner/archive.mjs'
 import { pinnedTargets, sortPinned } from '../../lib/chat/chat-pins.mjs'
@@ -149,7 +149,7 @@ export function useTabsPrefs() {
     const setBridgeRemoteLaunch = on => runBridge(() => bridgeApi.setRemoteLaunch(on))
     const setBridgeAutoResume = on => runBridge(() => bridgeApi.setAutoResume(on))
     // 壓縮 N 次自動交接（#1852）：開關與次數存在一起；次數夾在 2～10（跟 Rust 認的範圍一樣），不是數字就維持原本的
-    const setBridgeCompact = (on, n) => runBridge(() => bridgeApi.setCompactHandoff(on, clampCompactN(n, bridge.compactN)))
+    const setBridgeCompact = (on, n, quotaPct) => runBridge(() => bridgeApi.setCompactHandoff(on, clampCompactN(n, bridge.compactN), clampCompactQuota(quotaPct, bridge.compactQuotaPct)))
     const setBridgeTermServer = on => runBridge(() => bridgeApi.setTermServer(on))
     const retryBridgeTermFetch = () => runBridge(() => bridgeApi.retryTermFetch())
     const setBridgePermPhone = on => runBridge(() => bridgeApi.setPermPhone(on))

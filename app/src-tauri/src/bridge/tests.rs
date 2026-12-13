@@ -3367,7 +3367,7 @@ fn 只有引擎模式_不啟動收發室_worker_但照常收信回報名單() {
 fn 壓縮交接設定_預設開且三次_記的是關_次數夾在二到十_寫了讀得回來且不蓋掉別的欄位() {
     let d = tempfile::tempdir().unwrap();
     let s = super::read_settings(d.path());
-    assert!(!s.compact_handoff_off && s.compact_handoff_n == 3, "沒有檔：預設打勾、3 次");
+    assert!(!s.compact_handoff_off && s.compact_handoff_n == 3 && s.compact_handoff_quota_pct == 98, "沒有檔：預設打勾、3 次、額度用到 98% 以前");
     // 繞過 write_settings 直接放原文：走 save_raw_in，寫入前先讓讀取快取失效。快取只看修改時間與大小，直接 fs::write 連續寫
     // 同樣大小的內容（99 與 -3）會偶爾讀到上一份（#2406）。每次把修改時間固定成同一個值，不靠計時就能測到這個最壞情況
     let put = |text: &str| {
@@ -3378,10 +3378,10 @@ fn 壓縮交接設定_預設開且三次_記的是關_次數夾在二到十_寫�
     // 舊版寫的 bridge.json 沒有這兩個欄位
     put(r#"{"enabled":true,"auto_resume_off":true}"#);
     let s = super::read_settings(d.path());
-    assert!(!s.compact_handoff_off && s.compact_handoff_n == 3 && s.auto_resume_off, "缺欄位＝開、3 次；其他欄位照讀");
-    super::write_settings(d.path(), super::BridgeSettings { compact_handoff_off: true, compact_handoff_n: 5, ..s }).unwrap();
+    assert!(!s.compact_handoff_off && s.compact_handoff_n == 3 && s.compact_handoff_quota_pct == 98 && s.auto_resume_off, "缺欄位＝開、3 次、98%；其他欄位照讀");
+    super::write_settings(d.path(), super::BridgeSettings { compact_handoff_off: true, compact_handoff_n: 5, compact_handoff_quota_pct: 90, ..s }).unwrap();
     let back = super::read_settings(d.path());
-    assert!(back.compact_handoff_off && back.compact_handoff_n == 5 && back.auto_resume_off, "寫了讀得回來，沒有蓋掉別的欄位");
+    assert!(back.compact_handoff_off && back.compact_handoff_n == 5 && back.compact_handoff_quota_pct == 90 && back.auto_resume_off, "寫了讀得回來，沒有蓋掉別的欄位");
     for (raw, want) in [("1", 2), ("99", 10), ("-3", 2), ("\"x\"", 3), ("null", 3)] {
         put(&format!(r#"{{"compact_handoff_n":{raw}}}"#));
         assert_eq!(super::read_settings(d.path()).compact_handoff_n, want, "{raw}");
@@ -3391,9 +3391,12 @@ fn 壓縮交接設定_預設開且三次_記的是關_次數夾在二到十_寫�
     assert!(!bad.compact_handoff_off && bad.compact_handoff_n == 3, "壞檔：預設");
     // 畫面送來的次數也夾在 2～10
     let m = super::Manager::new(None, None, "T".into(), d.path().to_path_buf(), d.path().to_path_buf());
-    assert_eq!(m.set_compact_handoff(true, 50).unwrap().compact_handoff_n, 10);
-    assert_eq!(m.set_compact_handoff(false, 0).unwrap().compact_handoff_n, 2);
+    assert_eq!(m.set_compact_handoff(true, 50, 98).unwrap().compact_handoff_n, 10);
+    assert_eq!(m.set_compact_handoff(false, 0, 98).unwrap().compact_handoff_n, 2);
     assert!(super::read_settings(d.path()).compact_handoff_off, "關掉會存成「記關」");
+    assert_eq!(m.set_compact_handoff(true, 3, 100).unwrap().compact_handoff_quota_pct, 99, "畫面送來的額度門檻夾在 50～99");
+    assert_eq!(m.set_compact_handoff(true, 3, 10).unwrap().compact_handoff_quota_pct, 50);
+    assert_eq!(super::read_settings(d.path()).compact_handoff_quota_pct, 50, "門檻存得下來");
 }
 
 #[test]

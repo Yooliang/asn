@@ -8,10 +8,10 @@ impl Core {
             return;
         }
         let Some(p) = self.partner_ops.clone() else { return };
-        let (enabled, n) = match self.cfg.data_dir.as_ref().map(|d| super::super::read_settings(d)) {
-            Some(s) => (!s.compact_handoff_off, s.compact_handoff_n),
-            None => (true, super::super::compact::N_DEFAULT),
+        let (enabled, n, quota_used_pct) = match self.cfg.data_dir.as_ref().map(|d| super::super::read_settings(d)) {
+            Some(s) => (!s.compact_handoff_off, s.compact_handoff_n, s.compact_handoff_quota_pct),
+            None => (true, super::super::compact::N_DEFAULT, super::super::compact::QUOTA_USED_DEFAULT),
         };
-        p.compact_tick(enabled, n).await;
+        p.compact_tick(enabled, n, quota_used_pct).await;
     }
 }

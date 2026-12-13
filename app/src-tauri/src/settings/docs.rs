@@ -295,7 +295,7 @@ mod voice {
 #[cfg(desktop)]
 mod launch_bridge {
     use super::lenient;
-    use crate::bridge::compact::clamp_n;
+    use crate::bridge::compact::{clamp_n, clamp_quota_used};
     use crate::settings::{Doc, Scope};
     use serde::{Deserialize, Serialize};
     use serde_json::{Map, Value};
@@ -328,6 +328,15 @@ mod launch_bridge {
 
     fn default_n() -> u32 {
         clamp_n(None)
+    }
+
+    fn lenient_quota_pct<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u32, D::Error> {
+        let v = Value::deserialize(d)?;
+        Ok(clamp_quota_used(v.as_i64()))
+    }
+
+    fn default_quota_pct() -> u32 {
+        clamp_quota_used(None)
     }
 
     /// 文字欄位：不是字串當空字串；前後空白去掉（跟舊的 `as_str().unwrap_or("").trim()` 一致）
@@ -367,6 +376,8 @@ mod launch_bridge {
         pub compact_handoff_off: bool,
         #[serde(deserialize_with = "lenient_n")]
         pub compact_handoff_n: u32,
+        #[serde(deserialize_with = "lenient_quota_pct")]
+        pub compact_handoff_quota_pct: u32,
         /// 系統告警代寄（#2440）：要寄到哪個群組；空白＝不代寄（也完全不讀告警檔）
         #[serde(deserialize_with = "lenient_trimmed", skip_serializing_if = "String::is_empty")]
         pub sys_alert_room: String,
@@ -393,6 +404,7 @@ mod launch_bridge {
                 remote_input_off: false,
                 compact_handoff_off: false,
                 compact_handoff_n: default_n(),
+                compact_handoff_quota_pct: default_quota_pct(),
                 sys_alert_room: String::new(),
                 sys_alert_file: String::new(),
                 extra: Map::new(),
@@ -415,6 +427,7 @@ mod launch_bridge {
             self.sys_alert_room = self.sys_alert_room.trim().to_string();
             self.sys_alert_file = self.sys_alert_file.trim().to_string();
             self.compact_handoff_n = clamp_n(Some(i64::from(self.compact_handoff_n)));
+            self.compact_handoff_quota_pct = clamp_quota_used(Some(i64::from(self.compact_handoff_quota_pct)));
         }
     }
 }

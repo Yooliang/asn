@@ -371,8 +371,9 @@ const app = createApp({
         case 'replace-keep': if (value) await replaceFlow.dismiss(String(value)); break
         case 'known-login-ok': if (value?.node) await setKnownLoginOk(value.node, value.on); break
         case 'bridge-auto-resume': await setBridgeAutoResume(value === true); break
-        case 'bridge-compact': await setBridgeCompact(value === true, bridge.compactN); break
-        case 'bridge-compact-n': await setBridgeCompact(bridge.compactHandoff, value); break
+        case 'bridge-compact': await setBridgeCompact(value === true, bridge.compactN, bridge.compactQuotaPct); break
+        case 'bridge-compact-n': await setBridgeCompact(bridge.compactHandoff, value, bridge.compactQuotaPct); break
+        case 'bridge-compact-quota': await setBridgeCompact(bridge.compactHandoff, bridge.compactN, value); break
         case 'bridge-term-server': await setBridgeTermServer(value === true); break
         case 'bridge-term-fetch-retry': await retryBridgeTermFetch(); break
         case 'bridge-screen-watch': await setBridgeScreenWatch(value === true); break
