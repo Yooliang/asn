@@ -43,7 +43,7 @@ export const voiceScreenProbeSource = () => `(async () => {
   history.back();
   if (!await until(() => !screen())) return fail('返回鍵沒有收掉語音畫面');
   if (!ta()) return fail('返回鍵把對話也退掉了');
-  if (ta().value !== '先打的字，明天下午三點開會') return fail('返回後字沒有帶回輸入框：' + ta().value);
+  if (ta().value !== '先打的字，明天下午三點開會。') return fail('返回後字沒有帶回輸入框：' + ta().value);
   if (document.activeElement === ta()) return fail('返回後鍵盤跳出來了');
   if (awake.join() !== 'true,false') return fail('螢幕常亮沒有開關：' + awake.join());
   await sleep(200);
