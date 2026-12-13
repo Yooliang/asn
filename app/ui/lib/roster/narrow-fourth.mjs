@@ -83,7 +83,7 @@ export function createNarrowFourth({ history, st, isNarrow, column, showList, ph
   function open(raw) {
     const page = narrowNormalizePage(raw, ctx())
     if (!page || busy() || !isNarrow() || column() !== 'list') return false
-    if (guard?.needs() && !samePage(st.fourth?.page, page)) {
+    if (st.viewing && guard?.needs() && !samePage(st.fourth?.page, page)) {
       guard.ask(() => openNow(page))
       return true
     }

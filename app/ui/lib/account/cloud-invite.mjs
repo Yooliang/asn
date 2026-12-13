@@ -9,7 +9,8 @@ import { AsnCloudPanel } from '../../parts/cloud-panel.mjs'
 import { ATTRS_DESKTOP } from '../../shells/platform-attrs.mjs'
 import { authApi, cloudApi } from '../core/tauri.mjs'
 import { msgOf } from '../notice/plain-errors.mjs'
-import { cloudKeyScreen } from '../roster/narrow-leave-ask.mjs'
+
+export const CLOUD_KEY_REPORT = 'asnCloudKeyReport'
 
 export const DEFAULT_NAME = '雲端代理'
 export const POLL_MS = 20000
@@ -79,7 +80,7 @@ export const CloudInvitePanel = {
   components: { AsnCloudPanel },
   props: { layout: { type: String, default: ATTRS_DESKTOP.layout }, screen: { type: Object, default: null }, text: { type: Object, default: () => ({}) } },
   setup(props) {
-    const { ref, computed, reactive, onMounted, onUnmounted, watch } = globalThis.Vue
+    const { ref, computed, reactive, onMounted, onUnmounted, watch, inject } = globalThis.Vue
     const signedIn = ref(null)          // null＝還沒問到
     const rows = ref([]), busy = ref(false), msg = ref('')
     const form = ref(false), name = ref(DEFAULT_NAME)
@@ -161,8 +162,9 @@ export const CloudInvitePanel = {
     // 交給共用元件畫的狀態：欄位名稱跟手機一致；stage 由 created／form 算出來（有金鑰優先，跟搬家前的 v-if 順序相同）
     const st = reactive({ signedIn, rows, busy, msg, stage: computed(() => (created.value ? 'created' : form.value ? 'form' : 'list')), created, reveal, copiedKey, copiedInvite, name, approveForm, code, hostName, hostId, approved, renameId, renameName, confirmId })
     onMounted(() => { refresh(); stopPoll = startCloudPoll({ load: refresh, screen: props.screen }) })
-    watch(created, c => { cloudKeyScreen.shown = !!c })
-    onUnmounted(() => { stopPoll?.(); created.value = null; cloudKeyScreen.shown = false })
+    const reportKey = inject(CLOUD_KEY_REPORT, null)
+    watch(created, c => { reportKey?.(!!c) })
+    onUnmounted(() => { stopPoll?.(); created.value = null; reportKey?.(false) })
     const layout = computed(() => (props.layout === 'stack' ? 'stack' : 'split'))
     const text = computed(() => (layout.value === 'stack' ? props.text : {}))
     return { st, layout, text, signedIn, rows, busy, msg, form, name, created, reveal, copiedKey, copiedInvite, confirmId, justJoined, COPY_NOTE, INVITE_NOTE, create, copyKey, copyInvite, done, revoke, openForm, cancelForm, renameId, renameName, openRename, cancelRename, rename, approveForm, code, hostName, hostId, approved, openApprove, cancelApprove, approve }

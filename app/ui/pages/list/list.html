@@ -243,7 +243,7 @@
           <div class="nf-body m-sheet-body" :class="fourthPage && fourthPage.kind === 'acct' ? 'm-dv' : fourthPage && fourthPage.kind === 'guide' ? 'm-guide' : 'm-set-detail'">
             <asn-guide-page v-if="fourthPage && fourthPage.kind === 'guide'" :guides="narrowSet.guides" :open="narrowSet.guideOpen" @pick="narrowSet.pickGuide"></asn-guide-page>
             <asn-acct-tabs v-if="narrowSet.seg" :tab="narrowSet.acctTab" @pick="narrowSet.setAcctTab"></asn-acct-tabs>
-            <settings-panel v-if="narrowSet.panel" v-bind="narrowSet.panel" :st="settingsState" :me-av="meAv" :profile-api="authApi" :account-auth="accountAuthApi" :cloud-claim="cloudClaim" :screen="listScreen" :usage-bar="narrow.usageBar" @usage-bar="narrow.setUsageBar" @act="narrowSet.act" @avatar-file="pickAvatarFile" @dev="narrowSet.dev" :device-update="narrowDevice.devUpdate" :avatar-of="avOf" @device-update="narrowDevice.pressDevUpdate" @buddy="narrowDevice.openBuddy"></settings-panel>
+            <settings-panel v-if="narrowSet.panel" v-bind="narrowSet.panel" :cloud-key="narrowLeave.setKey" :st="settingsState" :me-av="meAv" :profile-api="authApi" :account-auth="accountAuthApi" :cloud-claim="cloudClaim" :screen="listScreen" :usage-bar="narrow.usageBar" @usage-bar="narrow.setUsageBar" @act="narrowSet.act" @avatar-file="pickAvatarFile" @dev="narrowSet.dev" :device-update="narrowDevice.devUpdate" :avatar-of="avOf" @device-update="narrowDevice.pressDevUpdate" @buddy="narrowDevice.openBuddy"></settings-panel>
           </div>
         </section>
         <section class="m-pgin m-chat" aria-label="通知" v-if="pageMount('notice') && paneOnly !== '' && !fourthViewing">
