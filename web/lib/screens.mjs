@@ -14,6 +14,7 @@ const SAY = {
   pickDevice: '想新開一位夥伴，先選電腦', pickVendor: '選要用哪一家的 AI', fill: '填這位夥伴的設定',
   look: '想換外觀', accounts: '看登入的 AI 帳號', tasks: '看夥伴正在做的工作', about: '看版本與關於',
   rejected: '無法正常建立：開立被拒絕了',
+  stuckTrust: '別台的夥伴在等你按信任這個資料夾', stuckLogin: '別台的夥伴要先登入', stuckUnknown: '別台的夥伴停在一個看不出來的畫面',
   opened: '可以正常開立：夥伴剛開啟，等它起來', slow: '無法正常建立：等了超過 1 分鐘還沒起來', term: '無法正常建立：打開終端機看它卡在哪',
 }
 
@@ -53,6 +54,27 @@ const OPENING_TABLE = {
 }
 // sketch＝示意：畫面程式是真的，但這一格靠假資料與固定步驟湊出來（例如快轉時鐘、假終端），不是真機拍得到的樣子；目錄頁會在名稱後面標「示意」
 const opening = (id, title, steps) => ({ ...shot(DESK, id, title, { dlaunch: true }, steps, OPENING_TABLE), sketch: true })
+
+const OFFICE = { id: 'Q', name: '辦公室', agents: [agent('demo')] }
+const OFFICE_LAUNCHER = { node: 'Q', online: true, platform: 'windows', launcher: { profiles: [{ id: 'claude', label: 'Claude', engine: 'claude', mode: 'window' }], cwd_allow: ['D:/work'] } }
+const OFFICE_OPEN = [
+  { click: '.ttab-partners, .m-tabs [data-tab="list"]' },
+  { click: '.search-plus, .search-ic.plus-btn, .m-icon-btn[aria-label="新增"]' },
+  ...wide({ click: '.launch-picker button', text: '新增夥伴' }),
+  ...narrow({ click: '.m-plus-menu button', text: '開新夥伴' }),
+  { wait: `${DLG} .lst-steps` },
+  { click: `${DLG} .pdevice[data-node="Q"]` },
+  NEXT, NEXT,
+  { click: `${DLG} .partner-actions .aero-btn.primary`, text: '開始' },
+]
+const stuckTable = code => ({
+  relay_list: { members: [{ id: 'P', name: '測試機', agents: [] }, OFFICE] },
+  relay_launchers: { machines: [OFFICE_LAUNCHER], launches: [{ id: 'L1', status: 'unconfirmed', stuck_code: code }] },
+  relay_launch: { id: 'L1' },
+  update_remote_status: { nodes: [{ id: 'Q', update: null }] },
+  term_view_remote_available: true,
+})
+const stuck = (id, title, code) => ({ ...shot(DESK, id, title, { dlaunch: true }, [...OFFICE_OPEN, { wait: `${DLG} .partner-actions button`, text: '看畫面' }], stuckTable(code)), sketch: true })
 
 // ---- 電腦：設定（設備、帳號）與重新登入 ----
 // 設定頁的假資料用冒煙「設定頁基準情境」那一份（zSetPage）：設備有辦公室與兩支手機、帳號有已登入的 Claude。
@@ -151,5 +173,8 @@ export const SCREENS = Object.freeze([
     opening('new', SAY.opened, OPENING),
     opening('slow', SAY.slow, SLOW),
     opening('term', SAY.term, [...SLOW, { click: '.open-wait .asn-btn', text: '終端' }, { wait: '.open-wait .xterm' }]),
+    stuck('trust', SAY.stuckTrust, 'trust'),
+    stuck('login', SAY.stuckLogin, 'login'),
+    stuck('unknown', SAY.stuckUnknown, 'unknown'),
   ] },
 ])
