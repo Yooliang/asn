@@ -4,12 +4,12 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 
 closeAtEnd()
-const F = '20261216030000_device_versions.sql'
+const F = '20261216040000_device_versions.sql'
 const mig = read(F)
 const down = read(`../rollback/${F.replace('.sql', '_down.sql')}`)
 
 test('#3882 靜態：offline 不刪列、名單多帶 asn_last 與 min_supported、權限只給 service_role', () => {
-  assert.equal(files.filter(f => f.startsWith('20261216030000_')).length, 1)
+  assert.equal(files.filter(f => f.startsWith('20261216040000_')).length, 1)
   assert.doesNotMatch(mig, /delete from relay\.asn_presence where node = p_node and window_name = v_window/)
   assert.match(mig, /fg_at = null/)
   assert.match(mig, /updated_at = least\(updated_at, now\(\) - relay\.online_window\(\) - interval '1 second'\)/)

@@ -48,7 +48,7 @@
   { "file": "supabase/migrations/20261214900000_group_name_check.sql", "fn": "public.asn_relay_group_upgrade", "count": 6, "reason": "重定義：只多群組名稱檢查（#2988）；p_name 是群組名稱、p_src_agent 是來源視窗名，沿用前一版（20261023170200），處數不增加", "task": "E2" },
   { "file": "supabase/migrations/20261215040000_cloud_claim_muse.sql", "fn": "public.asn_device_code_approve", "count": 2, "reason": "重定義：綁定廠牌清單只加 muse（#3835）；p_name 是設備名、不是夥伴名，參數與寫入沿用前一版（20261214020000），處數不增加", "task": "E2" },
   { "file": "supabase/migrations/20261215050000_cloud_claim_self_report.sql", "fn": "public.asn_device_code_approve", "count": 2, "reason": "重定義：核准多一道自報身分一致檢查（#3835 C）；p_name 是設備名、不是夥伴名，參數與寫入沿用前一版（20261215040000），處數不增加", "task": "E2" },
-  { "file": "supabase/migrations/20261216030000_device_versions.sql", "fn": "public.asn_relay_asn_presence_set", "count": 2, "reason": "重定義：offline 不再刪列、保留最後版本供設備版本列表（#3882）；p_window 是視窗名、不是夥伴名，參數與寫入沿用前一版（20261130000000），處數不增加", "task": "E2" },
-  { "file": "supabase/migrations/20261216030000_device_versions.sql", "fn": "public.asn_relay_list", "count": 2, "reason": "名單每台多帶 asn_last 與 min_supported（#3882）；上一版（20261215020000）名單列補夥伴編號時對現名的兩處比對原樣沿用，處數不增加", "task": "E2" }
+  { "file": "supabase/migrations/20261216040000_device_versions.sql", "fn": "public.asn_relay_asn_presence_set", "count": 2, "reason": "重定義：offline 不再刪列、保留最後版本供設備版本列表（#3882）；p_window 是視窗名、不是夥伴名，參數與寫入沿用前一版（20261130000000），處數不增加", "task": "E2" },
+  { "file": "supabase/migrations/20261216040000_device_versions.sql", "fn": "public.asn_relay_list", "count": 2, "reason": "名單每台多帶 asn_last 與 min_supported（#3882）；上一版（20261215020000）名單列補夥伴編號時對現名的兩處比對原樣沿用，處數不增加", "task": "E2" }
  ]
 }
