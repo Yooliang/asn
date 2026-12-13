@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { mineFromStatus, remoteUpdateView } from '../../ui/lib/update/remote-update.mjs'
+import { behindSiteLatest, mineFromStatus, remoteUpdateButton, remoteUpdateView } from '../../ui/lib/update/remote-update.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -69,4 +69,20 @@ test('Rust 端：命令登錄、回報迴圈取走旗標後走內建更新器、
   assert.match(fn, /install_from\([^;]*Trigger::Remote\)/, '遠端走 install_from（觸發來源：遠端）')
   const inst = up.slice(up.indexOf('async fn install_from'), up.indexOf('/// 遠端更新'))
   assert.match(inst, /run_install\(&app, &update\)/, 'install_from 內含下載→驗簽→安裝')
+})
+
+test('#3492 名單的「有新版」與「更新」鈕：官網最新版沒發 Linux 時 Linux 的設備一律不算落後，有發才照官網比；平台不明照官網', () => {
+  const late = { entries: [{ version: '0.3.19', platforms: ['官網', 'Play'] }, { version: '0.3.18', platforms: ['官網', 'Linux', 'Play'] }] }
+  const onTime = { entries: [{ version: '0.3.19', platforms: ['官網', 'Linux', 'Play'] }, { version: '0.3.18', platforms: ['官網', 'Linux', 'Play'] }] }
+  assert.equal(behindSiteLatest('0.3.18', late, 'linux'), false)
+  assert.equal(behindSiteLatest('0.3.17', late, 'linux'), false, '無視窗版只抓得到 latest.json 那一版，0.3.18 抓不到，按了只會回「已是最新版」')
+  assert.equal(behindSiteLatest('0.3.18', late, 'windows'), true)
+  assert.equal(behindSiteLatest('0.3.18', late), true, '舊版設備沒回報平台：照原本的官網比')
+  assert.equal(behindSiteLatest('0.3.17', onTime, 'linux'), true)
+  assert.equal(behindSiteLatest('0.3.19', onTime, 'linux'), false)
+  const btn = (version, releases, platform) => remoteUpdateButton({ mine: { L: null }, node: 'L', version, releases, platform })
+  assert.equal(btn('0.3.18', late, 'linux'), null)
+  assert.equal(btn('0.3.17', late, 'linux'), null)
+  assert.equal(btn('0.3.18', late, 'windows').label, '更新')
+  assert.equal(btn('0.3.17', onTime, 'linux').label, '更新')
 })

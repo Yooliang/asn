@@ -74,6 +74,11 @@ class CallVoice(private val activity: MainActivity) {
       val s = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: ""
       ev("result") { put("text", s) }
     }
+    override fun onSegmentResults(segmentResults: Bundle) {
+      val s = segmentResults.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: ""
+      ev("segment") { put("text", s) }
+    }
+    override fun onEndOfSegmentedSession() { ev("session-end") }
     override fun onError(error: Int) {
       val kind = when (error) {
         SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "silence"
@@ -109,7 +114,11 @@ class CallVoice(private val activity: MainActivity) {
   }
 
   /** names：通話對象與名單上夥伴的名字（JSON 陣列字串）。安卓 13（API 33）以上用 EXTRA_BIASING_STRINGS 讓辨識偏向這些詞；舊版略過。不做自動替換。 */
-  fun listen(names: String? = null) {
+  fun listen(names: String? = null) = listenWith(names, false)
+
+  fun listenSegmented(names: String? = null) = listenWith(names, true)
+
+  private fun listenWith(names: String?, segmented: Boolean) {
     inCall = true
     val hints = parseNames(names)
     activity.runOnUiThread {
@@ -125,9 +134,13 @@ class CallVoice(private val activity: MainActivity) {
           putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
           putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
           putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, activity.packageName)
-          putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1200L)
-          if (hints.isNotEmpty() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS, hints)
+          if (segmented && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1200)
+            putExtra(RecognizerIntent.EXTRA_SEGMENTED_SESSION, RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS)
+          }
+          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            putExtra(RecognizerIntent.EXTRA_ENABLE_FORMATTING, RecognizerIntent.FORMATTING_OPTIMIZE_QUALITY)
+            if (hints.isNotEmpty()) putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS, hints)
           }
         }
         r.startListening(intent)

@@ -82,3 +82,65 @@ export const AsnForgetConfirm = {
       </asn-actions>
     </asn-dialog>`,
 }
+
+export const AsnPeerVerify = {
+  name: 'AsnPeerVerify',
+  props: {
+    vp: { type: Object, required: true },
+    fs: { type: Object, required: true },
+    title: { type: String, default: '' },
+    body: { type: String, default: '' },
+    texts: { type: Object, default: () => ({}) },
+    showTexts: { type: Object, default: () => ({}) },
+  },
+  emits: ['method-close', 'fp-start', 'pick-instead', 'fp-end', 'fp-scan', 'fp-retry', 'choose', 'sheet-close'],
+  template: `<div class="m-ops" v-if="vp.method && vp.cur && !vp.sheet && fs.phase === 'idle'" @click.self="$emit('method-close')">
+      <section class="m-ops-panel" data-toast-anchor="sheet" role="dialog" aria-modal="true" :aria-label="title">
+        <h2 class="m-ops-h">{{ title }}</h2>
+        <p class="m-note m-peer-body">{{ texts.methodBody }}</p>
+        <button type="button" class="m-btn m-btn-big m-fps-go" :disabled="vp.busy" @click="$emit('fp-start')">{{ texts.scanButton }}</button>
+        <button type="button" class="m-btn" :disabled="vp.busy" @click="$emit('pick-instead')">{{ texts.scanFallback }}</button>
+        <button type="button" class="m-btn m-ops-cancel" :disabled="vp.busy" @click="$emit('method-close')">{{ texts.cancel }}</button>
+      </section>
+    </div>
+    <div class="m-ops" v-if="vp.method && vp.cur && !vp.sheet && fs.phase !== 'idle'">
+      <section :class="['m-ops-panel', 'm-fps', 'm-fps-' + fs.phase]" data-toast-anchor="sheet" role="dialog" aria-modal="true" :aria-label="title">
+        <h2 class="m-ops-h">{{ title }}</h2>
+        <template v-if="fs.phase === 'wait'">
+          <span class="m-fps-spin" aria-hidden="true"></span>
+          <p class="m-note m-peer-body m-fps-msg" role="status">{{ showTexts.wait }}</p>
+          <p class="m-fps-sub" v-if="fs.note" role="status">{{ fs.note }}</p>
+          <p class="m-fps-sub">{{ showTexts.waitNote }}</p>
+          <button type="button" class="m-btn m-ops-cancel" @click="$emit('fp-end')">{{ showTexts.cancel }}</button>
+        </template>
+        <template v-else-if="fs.phase === 'shown'">
+          <p class="m-note m-peer-body m-fps-msg" role="status">{{ showTexts.shown }}</p>
+          <div class="m-fps-row">
+            <button type="button" class="m-btn m-btn-big m-fps-scan" :disabled="vp.busy" @click="$emit('fp-scan')">{{ texts.scanButton }}</button>
+            <button type="button" class="m-btn m-ops-cancel" :disabled="vp.busy" @click="$emit('fp-end')">{{ showTexts.cancel }}</button>
+          </div>
+        </template>
+        <template v-else-if="fs.phase === 'noreply'">
+          <p class="m-note m-peer-body m-fps-msg" role="alert"><b>{{ showTexts.noReplyHead }}</b><br>{{ showTexts.noReplyBody }}</p>
+          <div class="m-fps-row">
+            <button type="button" class="m-btn m-btn-big m-fps-retry" @click="$emit('fp-retry')">{{ showTexts.retry }}</button>
+            <button type="button" class="m-btn m-ops-cancel" @click="$emit('fp-end')">{{ showTexts.cancel }}</button>
+          </div>
+        </template>
+        <template v-else>
+          <p class="m-note m-peer-body m-fps-msg" role="alert">{{ fs.phase === 'pc_cancelled' ? showTexts.pcCancelled : showTexts.old }}</p>
+          <button type="button" class="m-btn m-ops-cancel" @click="$emit('fp-end')">{{ showTexts.ok }}</button>
+        </template>
+      </section>
+    </div>
+    <div class="m-ops" v-if="vp.sheet && vp.cur && vp.ch" @click.self="$emit('sheet-close')">
+      <section class="m-ops-panel" data-toast-anchor="sheet" role="dialog" aria-modal="true" :aria-label="title">
+        <h2 class="m-ops-h">{{ title }}</h2>
+        <p class="m-note m-peer-body">{{ body }}</p>
+        <p class="m-err" v-if="vp.error" role="alert">{{ vp.error }}</p>
+        <button type="button" class="m-btn m-btn-big m-peer-opt" v-for="(o, i) in vp.ch.options" :key="i" :disabled="vp.busy" @click="$emit('choose', i)">{{ o }}</button>
+        <button type="button" class="m-btn" :disabled="vp.busy" @click="$emit('choose', -1)">{{ texts.noneOption }}</button>
+        <button type="button" class="m-btn m-ops-cancel" :disabled="vp.busy" @click="$emit('sheet-close')">{{ texts.cancel }}</button>
+      </section>
+    </div>`,
+}

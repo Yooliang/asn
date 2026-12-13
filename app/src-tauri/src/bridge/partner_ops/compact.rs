@@ -142,6 +142,12 @@ impl OpsEnv for LocalEnv {
     fn launch_config(&self) -> Result<LaunchConfig, String> {
         self.0.launch_config()
     }
+    fn known_names(&self) -> Option<crate::bridge::known::Known> {
+        self.0.known_names()
+    }
+    fn claude_remote_control(&self) -> crate::launch::remote_control::Reopen {
+        self.0.claude_remote_control()
+    }
     fn tell(&self, to: &str, text: &str) -> Result<(), String> {
         self.0.tell(to, text)
     }
@@ -467,6 +473,7 @@ impl PartnerOps {
                     tokio::spawn(async move { me.run_handover(sid, shown, count, auto, ctx_pct).await });
                 }
                 mail @ Act::Mail { .. } => self.send_compact_mail(&mail).await,
+                hold @ Act::Hold { .. } => self.tell_hold(&hold).await,
             }
         }
     }
@@ -548,6 +555,21 @@ impl PartnerOps {
                 *kind = compact::MailKind::Unconfirmed;
             }
             self.send_compact_mail(&mail).await;
+        }
+    }
+
+    async fn tell_hold(self: &Arc<Self>, act: &Act) {
+        let Act::Hold { sid, name, count, why } = act else { return };
+        let (me, sid, to, count, why) = (self.clone(), sid.clone(), name.clone(), *count, why.clone());
+        let sent = tokio::task::spawn_blocking(move || {
+            let path = me.partner_of_session(&sid).and_then(|p| handoff_path(&me.handoff_dir, &p.to_string(), me.env.now_ms()));
+            me.env.tell(&to, &super::handoff_ask::hold_notice_text(&why, count, path.as_deref()))
+        })
+        .await
+        .unwrap_or_else(|e| Err(format!("背景工作失敗：{e}")));
+        match sent {
+            Ok(()) => self.log.line(&format!("compact: 已告訴「{}」這次不會自動換班，請它先寫好交接", clean(&name, PARTNER_NAME_MAX))),
+            Err(e) => self.log.line(&format!("compact: 沒能告訴「{}」這次不會自動換班：{}", clean(&name, PARTNER_NAME_MAX), clean(&e, 120))),
         }
     }
 

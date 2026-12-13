@@ -20,13 +20,13 @@ export const ME_FIELDS_PENDING = Object.freeze(['pendingDeviceName', 'pendingDev
 export const ONBOARD_FIELDS = Object.freeze(['done'])
 
 // launch-prefs.json 存檔時會有的欄位（lib/launch/launch-prefs.mjs 的 launchPrefsToSave；maxPerHourSet 只有設定頁改過才有）
-export const LAUNCH_PREFS_FIELDS = Object.freeze(['cwdAllow', 'launchDisplay', 'maxPerHourSet', 'recentCwd', 'showAdvanced'])
+export const LAUNCH_PREFS_FIELDS = Object.freeze(['claudeRemoteControl', 'cwdAllow', 'launchDisplay', 'maxPerHourSet', 'recentCwd', 'showAdvanced'])
 
 // 各設定檔的欄位（不含 `extra`），檔名＝Doc 的 NAME。照抄 src-tauri/src/settings/docs.rs，由 test/ui/storage-keys.test.mjs 逐一比對
 export const DOC_FIELDS = Object.freeze({
   'acct-prefs': ['remote_trust_own', 'remote_trust_signed', 'remote_allow_switch'],
   'agent-setup-prefs': ['remote_allow_install'],
-  bridge: ['enabled', 'allow_takeover', 'allow_remote_launch', 'unaddressed_to', 'auto_resume_off', 'term_server_off', 'term_server_on', 'screen_watch_off', 'perm_phone_off', 'mobile_view_off', 'remote_input_off', 'compact_handoff_off', 'compact_handoff_n', 'sys_alert_room', 'sys_alert_file'],
+  bridge: ['enabled', 'allow_takeover', 'allow_remote_launch', 'unaddressed_to', 'auto_resume_off', 'term_server_off', 'term_server_on', 'screen_watch_off', 'perm_phone_off', 'mobile_view_off', 'compact_handoff_off', 'compact_handoff_n', 'sys_alert_room', 'sys_alert_file'],
   'launch-prefs': [],
   'pi-auto': ['auto', 'done'],
   'quota-readers': ['grok_usage', 'agy_usage', 'minimax', 'extra_claude_usage', 'extra_claude_refresh'],

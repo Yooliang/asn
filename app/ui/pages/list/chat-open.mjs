@@ -7,6 +7,9 @@ import { createGroupFlow } from '../../lib/rooms/group-flow.mjs'
 import { createSendAttachTo } from '../../lib/photo/attach-send.mjs'
 import { copyText, memberFriendId } from '../../lib/rooms/groups.mjs'
 import { isRoomChat, roomIdOf } from '../../lib/mobile/mobile-rooms.mjs'
+import { androidBridge } from '../../lib/mobile/mobile.mjs'
+import { bindShellEvents } from '../../lib/mobile/shell-events.mjs'
+import { speakerFor } from '../../lib/mobile/mobile-speak.mjs'
 import { avatarFor } from '../../lib/avatar/avatar.mjs'
 import { normalizeSize, sideAutoFolded, switchMode, toggleCollapsed } from '../../lib/roster/merge.mjs'
 import { narrowShell } from '../../lib/roster/narrow-shell.mjs'
@@ -20,6 +23,8 @@ import { emit, invoke, linkApi, trayApi, voiceApi } from '../../lib/core/tauri.m
 import { caps, isPhone, shellPorts as shellApi, windowPorts as windowApi } from '../../shells/current-shell.mjs'
 import { taskManagerApi } from './ops-transport.mjs'
 import { createTaskManager, initialState as initialTaskState } from '../../lib/tasks/task-manager.mjs'
+import { createPhoneDictApi } from '../../lib/mobile/phone-dictation.mjs'
+import { createPhoneCallApi } from '../../lib/mobile/phone-call.mjs'
 import {
   NOTICE_CAT_ALL, NOTICE_ID, NOTICE_TAB, filterNoticeRows, isNoticeFriend, noticeRows, noticeUnreadCount,
   withoutNoticeTabs
@@ -41,7 +46,7 @@ import {
 } from './startup-prefs.mjs'
 import {
   avatars, beingViewed, core, currentSession, dims, enterChatPane, friends, groupApi, hub, loadOlder, logs, openedRooms, pane, pendingRows,
-  pushLog, refreshRooms, roomBells, roomFriends, sess, sizes, sync, ui, win, narrowBack, narrowColumn, narrowFourth, narrowFourthSt, narrowSetSt, modeHere
+  pushLog, refreshRooms, roomBells, roomFriends, sess, sizes, sync, ui, win, narrowBack, narrowColumn, narrowFourth, narrowFourthSt, narrowSetSt, modeHere, narrowHangUpOnBack
 } from './core-roster.mjs'
 import { createNarrowGoto } from '../../lib/roster/narrow-goto.mjs'
 import { winSize } from '../../lib/core/win-size.mjs'
@@ -60,17 +65,22 @@ export const taskMgr = createTaskManager({ api: taskManagerApi, getFriends: () =
 
 // 語音：整合模式的對話分頁用這一份；設定存在 Rust 端的 voice.json（對話視窗也讀同一份）
 export const voice = createVoiceUi({ invoke, hub: core.hub, createMic, createAudio: browserAudio, reactive })
+bindShellEvents(window, core.hub)
+export const phoneShell = androidBridge(window)
+export const readAloud = speakerFor({ isPhone, phoneRead: phoneShell?.read, desktop: voice, voice: () => savedMe.mobilePrefs?.voice?.tts_voice ?? '', reactive, log: m => console.info('[ASN]', m) })
+export const phoneDict = isPhone ? createPhoneDictApi({ shell: phoneShell, reactive, log: m => console.info('[ASN]', m) }) : null
+export const phoneCall = isPhone ? createPhoneCallApi({ shell: phoneShell, send: (id, text, opts) => core.send(id, text, opts), reactive, log: m => console.info('[ASN]', m), holdBack: narrowHangUpOnBack.hold }) : null
 export const callTick = ref(0)                 // 通話狀態變動時加一，讓「關閉閒置」的可用判斷重算
 export const mergedCalls = reactive({})        // 整合模式：哪些分頁的 chat-pane 正在通話（chat-pane 的 call-state 事件）
 export const setPaneCall = (id, on) => { if (on) mergedCalls[id] = true; else delete mergedCalls[id]; callTick.value++ }
-export const callBeats = createCallBeats({ isLocalCall: isCallActive })   // 通話中（本視窗或對話視窗）不自動念，通話自己會念回信
+export const callBeats = createCallBeats({ isLocalCall: () => isCallActive() || (isPhone && Object.keys(mergedCalls).length > 0) })   // 通話中（本視窗或對話視窗）不自動念，通話自己會念回信
 core.hub.on('asn:call', p => { callBeats.onBeat(p); callTick.value++ })   // 分開模式：對話視窗的通話廣播（不能寫 hub.on：上面的 hub 是群組的）
 startCallPoll({ anyCall: () => callBeats.anyCall(), pull: why => core.pull(why) })   // 通話中每 2 秒多收一次信，結束就停
 export const voiceCfg = reactive(normalizeCfg(caps.localSpeech ? await voiceApi.cfgGet().catch(() => null) : null))
 core.on('notify', n => {
   const plan = notifyPlan(n, notifyPrefs.value, me.status, { desktop: caps.desktopToast })
   if (plan.sound) SOUNDS[plan.sound]?.()
-  if (shouldAutoSpeak(n, voiceCfg, me.status) && !callBeats.anyCall()) voice.speakAuto(`auto:${n.friend.id}:${Date.now()}`, n.line)   // 預設關
+  if (shouldAutoSpeak(n, voiceCfg, me.status) && !callBeats.anyCall()) readAloud?.speakAuto(`auto:${n.friend.id}:${Date.now()}`, n.line)   // 預設關
   if (n.shake) void windowApi.shake(n.friend.id, ui.mode === 'merged')   // 整合模式抖整個主視窗
   if (plan.toast) void windowApi.showToast({ cid: n.friend.id, title: plain(n.friend.nick), line: n.line, status: n.friend.status, hue: n.friend.hue, dp: n.friend.dp, av: (a => (a.kind === 'upload' ? a.src : null))(avatarFor(n.friend, { avatars: avatars.value })) })
 })
@@ -276,7 +286,7 @@ core.hub.on('asn:cmd', async c => {
   else if (c.op === 'group-menu') await openGroupMenu(c.id, c.what)
   else if (c.op === 'group-decide') await decideCard(c.id, c.cardId, c.approve === true)
   else if (c.op === 'nudge') { if (!isRoomChat(c.id)) await core.nudge(c.id) }
-  else if (c.op === 'bar-record') { if (!isRoomChat(c.id)) core.addBarRecord(c.id, c.text, c.rid) }   // 對話視窗底部那一條要留的記錄：寫進這位夥伴對話尾端
+  else if (c.op === 'bar-record') { if (!isRoomChat(c.id)) core.addBarRecord(c.id, c.text, c.rid, c.look) }   // 對話視窗底部那一條要留的記錄：寫進這位夥伴對話尾端
   else if (c.op === 'forget') core.forgetFriend({ id: c.id })   // 對話視窗封存時後台查不到那位（#2852）
   else if (c.op === 'attach') await sendAttachTo(c.id, c.photo, c.caption, r => { if (c.token) emit('asn:attach-done', { id: c.id, token: c.token, ...r }) })
   else if (c.op === 'viewed-stop') { if (typeof c.id === 'string' && c.id) await stopBeingViewed(c.id) }   // 獨立對話視窗：本人在這台切到那位夥伴的「終端」，請名單視窗結束別台的連線（跟整合模式的分頁同一條路）
@@ -292,7 +302,7 @@ export const sendMsg = async (id, text, opts) => {
 }
 export const nudgeTo = id => (isRoomChat(id) ? undefined : core.nudge(id))
 // 對話底部那一條要留的記錄（整合模式的對話分頁）：e＝{ friendId, text, tone, key }；群組沒有這種記錄
-export const addBarRecord = e => (isRoomChat(e?.friendId) ? false : core.addBarRecord(e?.friendId, e?.text, e?.rid))
+export const addBarRecord = e => (isRoomChat(e?.friendId) ? false : core.addBarRecord(e?.friendId, e?.text, e?.rid, e?.look))
 // 送一張附件；done（選填）收 { ok, error }：對話框一次選多張時，等這張的結果再送下一張（#1497）。流程跟手機共用（lib/photo/attach-send.mjs），群組送完這邊重畫那個房間
 export const sendAttachTo = createSendAttachTo({ hub, getCore: () => core, afterRoomPost: pushLog })
 export const activateTab = id => { ui.active = id; if (id === panelTabId('setting') && ui.panel.setting === 'devices') void replacePace.wake(); core.markRead(id); sync(); if (isRoomChat(id) && openedRooms.has(id)) { void hub.read(roomIdOf(id)).then(() => { pushLog(id); sync() }); void hub.loadCards(roomIdOf(id), 'activateTab') } }   // 指引、設定的分頁 id 不是好友，markRead 會直接略過；切到群組分頁＝現在看著它，有未讀就標已讀
@@ -358,7 +368,9 @@ async function barPaneShown() {
   const seen = await Promise.all(chats.map(cid => windowApi.chatVisible(cid)))
   return viewedBarShown({ merged: false, chatsVisible: seen.filter(Boolean).length })
 }
-core.on('relay-bell', p => { void core.pull('bell'); core.refreshRosterSoon(); roomBells.ring(p); refreshLaunchersOnBell() })   // #2038 PR-5；Rust 端的 Realtime 門鈴：收信，也立刻重拉名單（別台設備的忙碌／閒置變了也是敲這個鈴）
+export const bellTaps = []
+core.on('relay-bell', p => { void core.pull('bell'); core.refreshRosterSoon(); roomBells.ring(p); refreshLaunchersOnBell(); for (const tap of bellTaps) tap() })   // #2038 PR-5；Rust 端的 Realtime 門鈴：收信，也立刻重拉名單（別台設備的忙碌／閒置變了也是敲這個鈴）
+core.on('window-spool', () => void core.pull('spool'))
 window.addEventListener('focus', () => core.refreshRosterSoon())   // 回到前景立刻更新名單
 core.on('asn:open', c => void openChat(c.cid))   // 提示被點了
 await core.ready()   // 以前是逐個 await 底層監聽：事件註冊完才往下走

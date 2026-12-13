@@ -44,6 +44,8 @@ const TABLE = [
   ['只動 codex 型號樣本', ['app/src-tauri/tests/fixtures/codex-models/debug-models.json'], { shots: true, effects: true }],
   ['只動節點測試', ['app/test/ui/x.test.mjs', 'app/test/tools/y.test.mjs', 'app/test/golden/css-orphans-baseline.json'], { shots: false, effects: false }],
   ['只動發版腳本', ['release/tag_check.mjs'], { shots: false, effects: false }],
+  ['官網的後端網址設定檔：prep 會產進畫面，全跑', ['site/public/link/config.mjs'], { shots: true, effects: true }],
+  ['其他官網檔：不跑', ['site/public/index.html', 'site/public/link/other.mjs'], { shots: false, effects: false }],
   ['只動圖片：跑截圖不跑設定效果', ['app/ui/img/logo.svg'], { shots: true, effects: false }],
   ['只動觸控目標基準：跑截圖不跑設定效果', ['app/test/golden/hit-targets-baseline.json'], { shots: true, effects: false }],
   ['只動故意改畫面登記：跑截圖不跑設定效果', ['app/test/golden/shots-intended/3281.json'], { shots: true, effects: false }],
@@ -57,6 +59,25 @@ test('#3398 範圍表：改到哪些路徑一定跑哪些畫面檢查', () => {
     const { shots, effects } = scopeOf(files)
     assert.deepEqual({ shots, effects }, want, label)
   }
+})
+
+const PREVIEW_TABLE = [
+  ['預覽站本身', ['web/check.mjs'], true],
+  ['預覽站的畫面清單', ['web/lib/screens.mjs'], true],
+  ['畫面', ['app/ui/pages/list/list.html'], true],
+  ['冒煙零件', ['app/test/smoke/lib/cdp-lib.mjs'], true],
+  ['prep 與相依清單', ['release/prep.mjs', 'app/package-lock.json'], true],
+  ['建置共用檔', ['build/lib/vendor-files.mjs'], true],
+  ['只動文件', ['docs/開發紀律.md'], false],
+  ['只動 Rust', ['app/src-tauri/src/bridge/core.rs'], false],
+  ['只動節點測試', ['app/test/tools/web-preview-vendor-3486.test.mjs'], false],
+  ['長得像但不是', ['webx/a.mjs', 'app/uix/a.js'], false],
+  ['空清單預設跑', [], true],
+]
+
+test('#3486 預覽站瀏覽器檢查的範圍：動到 web/、畫面與預覽站讀的檔才跑；web/ 不連帶觸發畫面比對', () => {
+  for (const [label, files, want] of PREVIEW_TABLE) assert.equal(scopeOf(files).preview, want, label)
+  assert.deepEqual({ shots: scopeOf(['web/check.mjs']).shots, effects: scopeOf(['web/check.mjs']).effects }, { shots: false, effects: false })
 })
 
 test('#3398 畫面工具真的會匯入的檔，全部都判為全跑（匯入推導，改了匯入關係這條會紅）', () => {
@@ -162,4 +183,17 @@ test('#3398 workflow 的 changes 工作用 ci/scope.mjs，不在 workflow 裡另
   const wf = fs.readFileSync(new URL('.github/workflows/asn-ui-shots.yml', repo), 'utf8')
   assert.match(wf, /node ci\/scope\.mjs/)
   assert.doesNotMatch(wf, /app\/ui\/\*\|shared\/\*/)
+})
+
+test('#3486 預覽站檢查的工作：看 changes 的 preview、只在 PR 跑、先建再檢查、不吞失敗', () => {
+  const wf = fs.readFileSync(new URL('.github/workflows/asn-ui-shots.yml', repo), 'utf8').replace(/\r\n/g, '\n')
+  const job = wf.match(/^  web-preview:\n([\s\S]*?)(?=^  \S|(?![\s\S]))/m)?.[1] ?? ''
+  assert.ok(job, '找不到 web-preview 工作')
+  assert.match(job, /needs: changes\n/)
+  assert.match(job, /if: needs\.changes\.outputs\.preview == 'true'/)
+  assert.match(job, /\bgithub\.event_name\b.*\bpull_request\b/)
+  assert.ok(job.indexOf('node web/build.mjs') > 0 && job.indexOf('node web/build.mjs') < job.indexOf('node web/check.mjs --skin aero'), '要先建再檢查')
+  assert.ok(job.indexOf('node release/prep.mjs') < job.indexOf('node web/build.mjs'), '建之前要先產 vendor')
+  assert.doesNotMatch(job.replace(/^\s*#.*$/gm, ''), /continue-on-error|\|\| true/)
+  assert.match(wf, /preview: \$\{\{ steps\.diff\.outputs\.preview \}\}/)
 })

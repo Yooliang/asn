@@ -125,7 +125,7 @@ pub struct BridgeLock {
 
 impl BridgeLock {
     pub fn acquire(work_dir: &Path, my_pid: u32, alive: impl Fn(u32) -> bool) -> Result<BridgeLock, LockError> {
-        std::fs::create_dir_all(work_dir).map_err(|e| LockError::Io(e.to_string()))?;
+        crate::private_fs::create_dir_all(work_dir).map_err(|e| LockError::Io(e.to_string()))?;
         if let Some(p) = foreign_holder(work_dir, my_pid, alive) {
             return Err(LockError::HeldBy(p));
         }

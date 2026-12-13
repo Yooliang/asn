@@ -63,10 +63,6 @@
     "app/ui/lib/core/clamp.mjs": [
       "clamp"
     ],
-    "app/ui/lib/core/dialog.mjs": [
-      "AsnDialog",
-      "closeUnlessBusy"
-    ],
     "app/ui/lib/core/nomenu.mjs": [
       "blockContextMenu"
     ],
@@ -82,24 +78,8 @@
       "displayDeviceName",
       "unnamedLabelOf"
     ],
-    "app/ui/lib/device/device-order.mjs": [
-      "DEVICE_TEXT",
-      "applyDeviceOrder",
-      "canRemoveRow",
-      "canShowBackRow",
-      "deviceFriends",
-      "isDeviceOnline",
-      "isDeviceRemoved",
-      "moveDevice",
-      "reorderDevice",
-      "visibleRows"
-    ],
     "app/ui/lib/device/device-replace.mjs": [
       "REPLACE_TEXT"
-    ],
-    "app/ui/lib/device/fp-mark.mjs": [
-      "FpMark",
-      "phoneFpMark"
     ],
     "app/ui/lib/device/known-peers.mjs": [
       "TEXT"
@@ -140,9 +120,6 @@
       "GUIDE_ENTRY_LABEL",
       "GUIDE_ENTRY_SUB"
     ],
-    "app/ui/lib/mobile/mobile-ops.mjs": [
-      "runFor"
-    ],
     "app/ui/lib/mobile/mobile-rooms.mjs": [
       "ROOM_LOAD_FAIL_TEXT",
       "isRoomChat",
@@ -155,9 +132,6 @@
       "setupLeadOf",
       "setupStateOf",
       "setupStep"
-    ],
-    "app/ui/lib/notice/secret-ask.mjs": [
-      "TEXT"
     ],
     "app/ui/lib/onboard/onboard.mjs": [
       "ONBOARD_STORE",
@@ -173,12 +147,6 @@
     ],
     "app/ui/lib/partner/display-only.mjs": [
       "isDisplayOnly"
-    ],
-    "app/ui/lib/partner/partner-launch-ui.mjs": [
-      "withTimeout"
-    ],
-    "app/ui/lib/partner/partner-name.mjs": [
-      "PARTNER_NAME_MAX"
     ],
     "app/ui/lib/photo/photo.mjs": [
       "normalizePhotos",

@@ -6,6 +6,7 @@
 - Google：OAuth 同意畫面已發布；需要的「應用程式首頁、隱私權政策、服務條款」由官網提供（`https://asnmessenger.web.app`、`/privacy`、`/terms`）。
 - **第一期「登入與認領」已實作**（見下一節）：ASN 桌面版一鍵登入、每個帳號一個租戶（D3）、新電腦自動建立節點與金鑰、舊電腦登入後自動綁定現有節點、管理者一次性認領舊租戶。內建收發室橋是之後幾期，這期沒有。
 - 還沒做：真人好友、我的設備清單頁（改名、換金鑰、移除）、邀請雲端代理（見 [design/ONBOARDING.md](design/ONBOARDING.md)）。
+- 雲端代理也可以自己申請：代理拿到 8 碼設備碼（10 分鐘內有效、只能用一次）交給人，人在帳號頁那個帳號卡片的「雲端」欄按「配對」貼上，就核准並綁到那個帳號；金鑰只發給代理（#3521，見 [design/ONBOARDING.md](design/ONBOARDING.md) 4.5.2）。
 
 ## 第一期：登入與認領（已實作）
 
@@ -57,14 +58,18 @@
 
 ### 要在 Supabase 後台設定的（由管理者做，不進 repo）
 
-Authentication → URL Configuration → **Redirect URLs** 加入以下 20 條（逐個列出比萬用字元安全；比對時查詢字串會被忽略，`?state=…` 不用列）：
+Authentication → URL Configuration → **Redirect URLs** 加入以下 22 條（電腦版的回送位址逐個列出比萬用字元安全；`?state=…` 對 `http://127.0.0.1` 這類本機位址不用列，但非本機位址比對時**不會**忽略查詢字串，所以核准頁要用結尾 `/**` 那條）：
 
 ```
 http://127.0.0.1:49200/callback
 http://127.0.0.1:49201/callback
 …（依序到）…
 http://127.0.0.1:49219/callback
+https://asnmessenger.web.app/link/
+https://asnmessenger.web.app/link/**
 ```
+
+最後兩條給官網的核准頁用（網頁登入完成後導回核准頁，帶 `?state=` 的網址由 `/**` 那條接住）；不在清單裡的網址照舊不收。
 
 Site URL 不用改。Google 與 GitHub 的授權回呼網址仍是 Supabase 提供的那一條，不用動。
 
@@ -72,7 +77,7 @@ Site URL 不用改。Google 與 GitHub 的授權回呼網址仍是 Supabase 提�
 
 1. 套用 migration `supabase/migrations/20261021030000_account_login.sql`（只新增欄位、表、函式，不改既有資料；回復：`supabase/rollback/20261021030000_account_login_down.sql`）。
 2. 部署 Edge Function `relay`（`supabase functions deploy relay --no-verify-jwt`；`verify_jwt` 維持 false，因為舊的節點動作用金鑰、不用登入憑證；新動作在函式內自己驗登入憑證）。
-3. 在 Supabase 後台加上面 20 條 Redirect URLs。
+3. 在 Supabase 後台加上面 22 條 Redirect URLs。
 4. 發 ASN 新版（舊版 ASN 不認得登入，照常運作）。
 5. 管理者登入一次後，執行一次性的舊租戶認領（下一節）。
 

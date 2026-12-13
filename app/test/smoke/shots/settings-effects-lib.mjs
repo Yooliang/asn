@@ -123,7 +123,7 @@ export const fxHelperSource = rootSel => `(() => {
     return '按一下';
   };
   const dialogText = () => {
-    const d = [...document.querySelectorAll('.dlg-back, .partner-dlg-back, [role="dialog"], .m-ops')].find(vis);
+    const d = [...document.querySelectorAll('.dlg-back, [role="dialog"], .m-ops')].find(vis);
     return d ? clean(d.textContent).slice(0, 60) : null;
   };
   // 記下設定元件對名單視窗送出的 act（op 名＋值）：只為了知道「這個控制項走了哪個 op」（SETTING_OPS 的覆蓋對照）；

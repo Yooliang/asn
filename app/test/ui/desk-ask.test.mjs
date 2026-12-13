@@ -355,7 +355,7 @@ test('登入狀態由重新登入的那一份提供', async () => {
 test('畫面上有對話框就算蓋著', t => {
   const m = mountComponent({ setup: () => () => null })
   t.after(() => m.unmount())
-  for (const cls of ['dlg-back', 'partner-dlg-back']) {
+  for (const cls of ['dlg-back']) {
     assert.equal(pageScreen.covered(), false)
     const el = m.document.createElement('div')
     el.setAttribute('class', cls)
@@ -378,7 +378,8 @@ test('守門：電腦兩頁有接畫面（對話框蓋著）與登入狀態', ()
   const list = read('pages/list/list.js'), merged = read('pages/list/use-desk-ask.mjs'), chat = read('pages/chat/chat.js')
   assert.match(list, /useDeskAsk\(\{[^}]*signedIn: \(\) => reloginBar\.signedIn/)
   assert.match(merged, /signedIn, screen: windowScreen\(pageScreen, windowApi\.mainVisible\)/)
-  assert.match(chat, /signedIn: \(\) => snap\.value\?\.signedIn === true, screen: windowScreen\(pageScreen, \(\) => windowApi\.chatVisible\(id\)\)/)
+  assert.match(chat, /const paneScreen = windowScreen\(pageScreen, \(\) => windowApi\.chatVisible\(id\)\)/)
+  assert.match(chat, /signedIn: \(\) => snap\.value\?\.signedIn === true, screen: paneScreen/)
   assert.match(read('pages/list/core-roster.mjs'), /emit\('asn:state', \{[^\n]*signedIn: reloginBar\.signedIn/, '分開的對話視窗拿得到登入狀態')
   assert.match(list, /watch\(\(\) => reloginBar\.signedIn, \(\) => sync\(\)\)/)
   assert.match(list, /useDeskAsk\(\{[^}]*hub: core\.hub/, '合併模式聽得到門鈴')

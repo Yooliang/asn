@@ -22,10 +22,12 @@ import { mentionTargets } from '../chat/mention.mjs'
 import { normalizePhotos } from '../photo/photo.mjs'
 import { modelVendorKey } from '../roster/vendor-icons.mjs'
 import { offlineNames } from '../rooms/group-offline.mjs'
+import { LABEL_HIDDEN_MARKS } from '../partner/partner-name.mjs'
 import { KIND_BADGE, isAiMember, kindOf, memberPartners, safeLabel, speakerAvatarSeed, speakerLabels } from '../rooms/groups.mjs'
 import { OFFLINE_TEXT, isOffline, isSignedOut, msgOf } from '../notice/plain-errors.mjs'
 
 const oneLine = (s, n) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n)
+const systemText = s => String(s ?? '').replace(LABEL_HIDDEN_MARKS, '')
 const memberList = r => (Array.isArray(r?.mine) ? r.mine : [])
 // 這個群組裡「我」的未讀（我的各個成員身分加總）
 // 只算「我本人」的未讀（成員鍵以 ~ 開頭＝真人身分：~u:<帳號>、~owner）。我名下 AI 視窗各自的未讀要等它們的橋去讀才會清，不能算進我的徽章，否則數字會一直卡住
@@ -56,7 +58,7 @@ export function roomItems(rooms, { query = '', plainText = s => s } = {}) {
     const count = Array.isArray(r.members) ? r.members.length : memberList(r).length
     rows.push({
       id: r.id, chatId: roomChatId(r.id), name, count, unread: roomUnread(r), lastSeq: Number.isInteger(r.last_seq) ? r.last_seq : 0,
-      last: r.last_body ? `${r.last_from_name && r.last_from_kind !== 'system' ? `${r.last_from_name}：` : ''}${oneLine(r.last_body, 40)}` : '',   // 系統訊息的內文自己就有人名（#3056）
+      last: r.last_body ? `${r.last_from_name && r.last_from_kind !== 'system' ? `${r.last_from_name}：` : ''}${oneLine(r.last_from_kind === 'system' ? systemText(r.last_body) : r.last_body, 40)}` : '',   // 系統訊息的內文自己就有人名（#3056）
       at: Date.parse(r.last_at ?? r.created_at) || 0,
       external: r.external === true, host: r.is_host === true, mentionable: mentionTargets(r.members), spk: speakerStates(r.members), offline: offlineNames(r.members), partners: memberPartners(r.members),
     })
@@ -174,7 +176,7 @@ export function roomLog(messages, myKeys, members, { photos = false } = {}) {
     const att = photos || !Array.isArray(m.attachments) ? [] : m.attachments.map(a => String(a?.name ?? '').trim()).filter(Boolean)
     const text = [String(m.body ?? ''), ...att.map(n => `（附件：${n}，請用電腦版查看）`)].filter(Boolean).join('\n')
     const t = Date.parse(m.at) || 0, id = `room-${m.seq}`
-    if (m.from_kind === 'system' || m.relation === 'system') { out.push({ k: 'sys', text, t, id, seq: m.seq }); continue }
+    if (m.from_kind === 'system' || m.relation === 'system') { out.push({ k: 'sys', text: systemText(text), t, id, seq: m.seq }); continue }
     const isMe = m.relation ? m.relation === 'mine' : mine.has(m.from)
     const kind = kindOf(m)
     out.push({ k: isMe ? 'me' : 'them', who: isMe ? '' : (labels.get(m.from) || fromLabel(m)), kind, badge: isMe ? '' : KIND_BADGE[kind] ?? '', av: isMe ? '' : speakerAvatarSeed(m.from), fk: isMe || typeof m.from !== 'string' ? '' : m.from, reply: replyOf(m.reply_to, labels), wake: wakeTags(m.wake_info, offKeys), wk: Array.isArray(m.wake_info), rd: isMe && !m.is_seed ? readInfo(m) : null, text, t, id, seq: m.seq, seed: m.is_seed === true, ...(pics.length ? { photos: pics } : {}) })
@@ -215,5 +217,10 @@ export function roomErrorText(msg) {
   return '群組暫時無法使用，晚點再試。'
 }
 export const ROOM_EMPTY_TEXT = '目前不在任何群組。'
+export const ROOM_GONE_TEXT = '你已經不在這個群組了。'
+export function reconcileRoomChat(lastChat, rooms, { loaded = false, err = false, signed = true } = {}) {
+  if (!isRoomChat(lastChat) || !loaded || err || signed === false) return lastChat
+  return (Array.isArray(rooms) ? rooms : []).some(r => r?.id === roomIdOf(lastChat)) ? lastChat : ''
+}
 export const ROOM_NO_IDENTITY_TEXT = '你不在這個群組裡，沒辦法發言。'
 export const ROOM_LOAD_FAIL_TEXT = '群組暫時讀不到。'

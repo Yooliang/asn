@@ -37,7 +37,9 @@ test('#1813 #1254 #1512 #1632 #1792 每一種畫面種類在唯一的清單（sc
   assert.deepEqual(Object.keys(codeOf).filter(k => !kinds.includes(k)).sort(), [], '清單有已經不存在的種類')
   // 前端檔案（由 Rust 清單產出）的代號要和清單完全一致；內容一致由 Rust 測試「前端清單檔和_rust_清單一致」守
   const gen = read('ui/lib/launch/stuck-screens.mjs')
-  assert.deepEqual([...gen.matchAll(/\{ code: "([a-z_]+)", label:/g)].map(m => m[1]), Object.values(codeOf), 'stuck-screens.mjs 和 Rust 清單的代號不一致')
+  const peekOnly = [...catalogSrc.matchAll(/pub\(crate\) const (?:UNKNOWN|BLANK|NO_WINDOW|READ_FAILED): &str = "([a-z_]+)";/g)].map(m => m[1])
+  assert.deepEqual(peekOnly, ['unknown', 'blank', 'no_window', 'read_failed'], '開窗判斷用的四個代號')
+  assert.deepEqual([...gen.matchAll(/\{ code: "([a-z_]+)", label:/g)].map(m => m[1]), [...Object.values(codeOf), ...peekOnly], 'stuck-screens.mjs 和 Rust 清單的代號不一致')
   // #1799：認不得種類的選單（attention）不跳提醒，只寫 ui.log；其餘種類都要有提醒文字（本人不在電腦前也能知道）
   const noNotice = kinds.filter(k => codeOf[k] !== 'attention' && !noticeText({ code: codeOf[k], name: '甲' }))
   assert.deepEqual(noNotice, [], '沒有提醒文字的種類')
@@ -63,7 +65,7 @@ test('#1813 只有一份來源：status_code、名單 screen_label、前端提�
   }
   // 前端：提醒與終端提示只能讀 stuck-screens.mjs
   // 其他檔案：同一個檔案裡不准出現三個以上的畫面代號當作表格的鍵（Rust 的 `"code" =>`、前端的 `code:`）。
-  // 例外：清單本身、產出檔；trust／bypass_warning 兩種在別處各只有一行用途不同的說明（term-entry、stuck_notice），不到三個
+  // 例外：清單本身、產出檔
   const hits = []
   const scan = (file, text) => {
     const src = text.split('#[cfg(test)]')[0]
@@ -80,7 +82,7 @@ test('#1512 #1254 #1632 偵測用的字串都在真實畫面樣本裡找得到�
   const samples = walk(path.join(root, 'src-tauri/tests/fixtures')).filter(f => f.endsWith('.txt')).map(f => fs.readFileSync(f, 'utf8'))
   assert.ok(samples.length >= 20, `樣本數 ${samples.length}`)
   const consts = {}
-  for (const m of prod.matchAll(/^(?:pub )?const ([A-Z_]+): &str = "([^"\n]+)";/gm)) consts[m[1]] = m[2]
+  for (const m of prod.matchAll(/^(?:pub(?:\(crate\))? )?const ([A-Z_]+): &str = "([^"\n]+)";/gm)) consts[m[1]] = m[2]
   // 這幾個是各種畫面的辨認字：種類 ↔ 常數
   const need = { TrustFolder: ['TRUST_YES', 'TRUST_NO'], BypassWarning: ['BYPASS_YES'], Login: ['LOGIN_MENU', 'LOGIN_EXPIRED'], UsageLimit: ['USAGE_LIMIT'], UsageMenu: ['USAGE_MENU_TITLE', 'USAGE_MENU_FOOTER', 'USAGE_STOP', 'USAGE_WAIT'], HeldMessage: ['HELD_TITLE'], Question: ['QUESTION_FOOTER'] }
   const missing = []

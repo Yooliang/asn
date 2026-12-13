@@ -96,8 +96,18 @@ fn 背景取得_超過時限留下網路失敗紀錄_設定頁看得到失敗與
     spawn_fetch(&FLAG, Duration::from_millis(300), base.clone(), |_| std::future::pending::<()>());
     assert!(cleared(&FLAG, Duration::from_secs(5)));
     assert_eq!(read_fail(&root).map(|(k, _)| k), Some(FailKind::Network), "超時要記一筆失敗，退避才會自然生效");
-    let st = status(&base);
+    let st = status_with(&FLAG, &base);
     assert_eq!((st.state, st.kind), ("failed", "network"), "設定頁要顯示失敗（並有重試鈕），不能一聲不響地消失");
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+#[test]
+fn 背景取得_取得狀態只看傳進來的旗標_不看正式旗標() {
+    static ON: AtomicBool = AtomicBool::new(true);
+    static OFF: AtomicBool = AtomicBool::new(false);
+    let base = tmp_base("status-flag");
+    assert_eq!(status_with(&ON, &base).state, "fetching");
+    assert_eq!(status_with(&OFF, &base).state, "");
     let _ = std::fs::remove_dir_all(&base);
 }
 

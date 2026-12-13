@@ -164,7 +164,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             g.parked = parked;
             g.parked_info = infos;
             for (who, code) in ended_now {
-                g.note_partner_end(who, code);
+                g.note_partner_end(who, code, "");
             }
             g.probed = probed_now;
         }
@@ -246,7 +246,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
                         g.parked.remove(pos);
                         g.parked_info.remove(&term.id);
                         if let Some((who, code)) = exited {
-                            g.note_partner_end(who, code);
+                            g.note_partner_end(who, code, &term.id);
                         }
                         lines.push(format!("終端對照表：{}已不在終端服務裡，從對照表移除：{why}（編號 {}）", row_label(&term), term.id));
                     }

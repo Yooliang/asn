@@ -427,3 +427,73 @@ fn 捷徑指向敏感位置_windows() {
     assert!(blocked(&r, &ps(&r.work.join("innocent").join("oauth_creds.json"))));
     assert!(blocked(&r, &format!(r"{}\innocent.\oauth_creds.json", ps(&r.work))), "捷徑加路徑形式變體");
 }
+
+#[test]
+fn 檔案網址_主機是磁碟代號_當成那個磁碟的路徑() {
+    assert_eq!(strip_file_url("file://C:/Users/x/.ssh/id"), "C:/Users/x/.ssh/id");
+    assert_eq!(strip_file_url("file://c:/Users/x"), "c:/Users/x");
+    assert_eq!(strip_file_url("file://c|/a"), "c:/a");
+    assert_eq!(strip_file_url("file://pc-name/C$/a"), "//pc-name/C$/a");
+    assert_eq!(strip_file_url("file://ab:/a"), "//ab:/a");
+}
+
+#[test]
+fn 檔案網址_反斜線與直線符號的磁碟代號寫法() {
+    assert_eq!(strip_file_url("file://C:\\Users\\x\\.ssh\\id"), "C:\\Users\\x\\.ssh\\id");
+    assert_eq!(strip_file_url("file://localhost\\C:\\a"), "C:\\a");
+    assert_eq!(strip_file_url("file://localhost/C:/a"), "C:/a");
+    assert_eq!(strip_file_url("file:///C|/Users/x"), "C:/Users/x");
+    assert_eq!(strip_file_url("file:///c|/Users/x"), "c:/Users/x");
+    assert_eq!(strip_file_url("file:/C|/x"), "C:/x");
+    assert_eq!(strip_file_url("file://C|/x"), "C:/x");
+    assert_eq!(strip_file_url("file://pc-name\\C$\\a"), "//pc-name\\C$\\a");
+    assert_eq!(strip_file_url("file://localhost\\C$\\a"), "//localhost\\C$\\a");
+    assert_eq!(strip_file_url("file:///etc/x|y"), "/etc/x|y");
+    assert_eq!(strip_file_url("file:///\\C:\\Users\\x"), "C:\\Users\\x");
+    assert_eq!(strip_file_url("file:////C:/Users/x"), "C:/Users/x");
+    assert_eq!(strip_file_url("file:///\\c|\\x"), "c:\\x");
+    assert_eq!(strip_file_url("file:////srv/share"), "//srv/share");
+    assert_eq!(strip_file_url("file:///Cx/a"), "/Cx/a");
+    for (url, want) in [
+        ("file:///C:.ssh/id", "C:.ssh/id"),
+        ("file:///C:.ssh\\id", "C:.ssh\\id"),
+        ("file:///C:foo", "C:foo"),
+        ("file:/C:foo", "C:foo"),
+        ("file://localhost/C:foo", "C:foo"),
+        ("file:///C%3Afoo", "C:foo"),
+        ("file:///c:foo", "c:foo"),
+    ] {
+        assert_eq!(strip_file_url(url), want, "{url}");
+        assert!(file_url_forms(&format!(" {url}")).iter().any(|f| f == want), "前面帶空白：{url}");
+    }
+    assert_eq!(strip_file_url("file:///c|foo"), "/c|foo", "直線符號後面沒有分隔符就不當磁碟代號");
+}
+
+#[test]
+fn 檔案網址_主機寫成_localhost_與三斜線寫法的讀取判定() {
+    let r = rig();
+    let slash = |p: &Path| tests_url::slashed(&ps(p));
+    let tail = slash(&r.home.join(".ssh").join("id"));
+    assert!(blocked(&r, &format!("file://localhost{tail}")));
+    assert!(blocked(&r, &format!("file:///{}", tail.trim_start_matches('/'))));
+    assert!(!blocked(&r, &format!("file://localhost{}", slash(&r.work.join("a.txt")))));
+}
+
+#[test]
+fn 檔案網址_帶井號或問號時兩份都列出來() {
+    assert_eq!(file_url_forms("file:///a/b#f"), ["/a/b#f", "/a/b"]);
+    assert_eq!(file_url_forms("file:///a/b?x=1#f"), ["/a/b?x=1#f", "/a/b"]);
+    assert_eq!(file_url_forms("file:///a/b%23c"), ["/a/b#c"]);
+    assert_eq!(file_url_forms("/plain/a#b?c"), ["/plain/a#b?c"]);
+    assert_eq!(file_url_forms("file:///a/b"), ["/a/b"]);
+}
+
+#[test]
+fn 檔案網址_讀取判定也看截斷後的那份() {
+    let r = rig();
+    let base = format!("file://{}", ps(&r.home.join(".ssh")));
+    for mark in ["#", "?"] {
+        assert!(blocked(&r, &format!("{base}{mark}x/id")), "{mark}");
+    }
+    assert!(!blocked(&r, &format!("file://{}#x", ps(&r.work.join("a.txt")))));
+}

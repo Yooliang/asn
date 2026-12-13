@@ -15,6 +15,11 @@ macro_rules! partner_name_max {
 pub(crate) use partner_name_max;
 pub const PARTNER_NAME_MAX: usize = partner_name_max!();
 
+pub fn label_drops(c: char) -> bool {
+    "「」『』[]【】".contains(c)
+        || matches!(c, '\u{061C}' | '\u{200B}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{2064}' | '\u{2066}'..='\u{2069}' | '\u{FEFF}')
+}
+
 /// ASN 自己的暱稱上限（和夥伴名字上限是兩回事）
 pub const NAME_MAX_CHARS: usize = 40;
 pub const OLD_MAX: usize = 5;

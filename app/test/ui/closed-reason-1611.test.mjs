@@ -79,9 +79,13 @@ test('跨語言一致：launcher.rs 的原因句常數與前端常數表逐字�
 })
 
 test('roster 上報：平台與原因兩鍵一起送；launcher 欄仍是摘要或 null（原因不放進去）', () => {
-  const core = readModule(path.join(asnRoot, 'src-tauri/src/bridge/core.rs'))
-  assert.match(core, /body\["platform"\] = json!\(crate::relay::platform_name\(\)\)/)
-  assert.match(core, /body\["launch_closed_reason"\] = json!\(closed_reason\)/)
+  const assemble = readModule(path.join(asnRoot, 'src-tauri/src/bridge/roster/assemble.rs'))
+  const upload = readModule(path.join(asnRoot, 'src-tauri/src/bridge/core/roster_upload.rs'))
+  assert.match(assemble, /body\["platform"\] = json!\(m\.platform\)/)
+  assert.match(assemble, /body\["launch_closed_reason"\] = json!\(m\.launch_closed_reason\)/)
+  assert.match(upload, /meta: Some\(roster::UploadMeta \{ platform: crate::relay::platform_name\(\), launch_closed_reason: closed_reason \}\)/)
+  assert.match(upload, /RosterBodyParts \{[^}]*\blauncher,/)
+  assert.doesNotMatch(upload, /\blauncher: [^,\n]*closed_reason/)
 })
 
 test('「允許」的字樣統一：舊的「允許遠端開視窗與管理視窗」不再出現在程式', () => {

@@ -1,21 +1,25 @@
 // 群組的對話框畫面（建立群組、邀請別人、加入群組、成員與設定）與「待主持人確認」卡片。電腦版與手機版共用。
 // 只顯示、只呼叫 flow（lib/rooms/group-flow.mjs）的方法；不碰網路與 Tauri。畫面上不出現任何節點代號、成員鍵或 x: 代號。
 import { INVITE_NOTE, INVITE_HELP, PRIVACY_NOTE, SEED_MAX, GROUP_NAME_MAX, aiRowInfo } from './groups.mjs'
-import { AsnHelp } from '../core/ui-kit.mjs'
+import { AsnActions, AsnButton, AsnHelp } from '../core/ui-kit.mjs'
 
-const { computed } = Vue
+const { computed, ref, watch, nextTick } = Vue
 const TITLE = { create: '建立群組', invite: '邀請別人加入', join: '加入群組', manage: '成員與設定' }
 
 export const GroupSheet = {
   name: 'GroupSheet',
-  components: { AsnHelp },
+  components: { AsnActions, AsnButton, AsnHelp },
   props: { flow: { type: Object, required: true } },
   setup(props) {
     const s = props.flow.state
     const title = computed(() => (s.view === 'manage' && s.roomName ? `${s.roomName}：成員與設定` : TITLE[s.view] ?? ''))
     const fmtTime = t => (t ? new Date(t).toLocaleString('zh-TW', { hour12: false, month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '')
     const onSeed = ev => props.flow.setSeed(ev.target.value)
-    return { s, title, fmtTime, onSeed, aiRowInfo, INVITE_NOTE, INVITE_HELP, PRIVACY_NOTE, SEED_MAX, GROUP_NAME_MAX }
+    const addHead = ref(null)
+    watch(() => [s.view, s.focusAdd], ([view, focusAdd]) => {
+      if (view === 'manage' && focusAdd) nextTick(() => addHead.value?.scrollIntoView({ block: 'start' }))
+    })
+    return { s, title, fmtTime, onSeed, addHead, aiRowInfo, INVITE_NOTE, INVITE_HELP, PRIVACY_NOTE, SEED_MAX, GROUP_NAME_MAX }
   },
   template: `
 <div class="gs-back" v-if="s.view" @click.self="flow.close()" @keydown.esc="flow.close()">
@@ -77,6 +81,12 @@ export const GroupSheet = {
       </template>
 
       <template v-else-if="s.view === 'manage'">
+        <template v-if="s.host">
+          <label class="gs-field">群組名稱
+            <input class="gs-input" v-model="s.newName" :maxlength="GROUP_NAME_MAX" autocomplete="off" spellcheck="false" @keydown.enter.prevent="flow.rename()">
+          </label>
+          <asn-actions><asn-button level="secondary" :disabled="s.busy || !flow.canRename()" :title="flow.canRename() ? null : '先把名稱改成別的（不能空白）'" @click="flow.rename()">改名</asn-button></asn-actions>
+        </template>
         <h3 class="gs-h">真人</h3>
         <ul class="gs-members">
           <li v-for="m in s.members.filter(x => x.kind === 'human')" :key="m.ref"><span class="gs-av human" aria-hidden="true">{{ m.label.slice(0, 1) }}</span><span class="gs-name">{{ m.label }}</span><small class="gs-badge" v-if="m.host">主持人</small><small class="gs-badge" v-if="m.mine">你</small></li>
@@ -91,7 +101,7 @@ export const GroupSheet = {
           </li>
           <li class="gs-empty" v-if="!s.members.some(x => x.kind === 'ai')">還沒有 AI 夥伴。</li>
         </ul>
-        <h3 class="gs-h" :class="{ 'gs-focus': s.focusAdd }">加我的另一個 AI</h3>
+        <h3 class="gs-h" ref="addHead" :class="{ 'gs-focus': s.focusAdd }">加我的另一個 AI</h3>
         <ul class="gs-members">
           <li v-for="a in s.addable" :key="a.key"><span class="gs-av ai" aria-hidden="true">{{ a.label.slice(0, 1) }}</span><span class="gs-name">{{ a.label }}</span><small class="gs-sub" v-if="aiRowInfo(a).device">{{ aiRowInfo(a).device }}</small><small class="gs-sub off" v-if="aiRowInfo(a).offline">{{ aiRowInfo(a).offlineText }}</small><button class="gs-btn small" type="button" :disabled="s.busy" @click="flow.addAi(a.key)">帶進來</button></li>
           <li class="gs-empty" v-if="!s.addable.length">你名下沒有其他夥伴可以帶進來。</li>

@@ -29,6 +29,8 @@ pub struct Window {
     pub detail: Option<String>,
     /// 外掛狀態檔 context.percent（上下文已用百分比，0～100 整數）；沒有或不合格就是 None，名單不帶這個欄位
     pub context_pct: Option<u8>,
+    pub context_used: Option<u64>,
+    pub context_limit: Option<u64>,
     /// 這個視窗有載入 ASN 外掛（外掛狀態檔有效）；名單只在 true 時帶 mod_loaded
     pub mod_loaded: bool,
     /// 這個視窗背後實際用的模型（pi 視窗：「提供者/模型」，最多 60 字）；沒有就是 None，名單不帶這個欄位
@@ -61,7 +63,7 @@ impl Window {
             no_fallback: true,
             cwd_label_override: None,
             detail: Some(SELF_PULL_DETAIL.into()),
-            context_pct: None,
+            context_pct: None, context_used: None, context_limit: None,
             mod_loaded: false,
             model: None,
             hidden: None,
@@ -89,7 +91,7 @@ impl Window {
     }
     /// Claude 視窗（由 ~/.claude/sessions 讀出）
     pub fn claude(name: &str, status: Option<String>, cwd: &str, pid: u32, updated_at: u64, session_id: Option<String>) -> Window {
-        Window { name: name.into(), status, cwd: cwd.into(), pid, updated_at, session_id, engine: "claude".into(), engine_label: None, no_fallback: false, cwd_label_override: None, detail: None, context_pct: None, mod_loaded: false, model: None, hidden: None, kind: None, elevated: false, partner_id: None, worker_id: None }
+        Window { name: name.into(), status, cwd: cwd.into(), pid, updated_at, session_id, engine: "claude".into(), engine_label: None, no_fallback: false, cwd_label_override: None, detail: None, context_pct: None, context_used: None, context_limit: None, mod_loaded: false, model: None, hidden: None, kind: None, elevated: false, partner_id: None, worker_id: None }
     }
     pub fn cwd_label(&self) -> String {
         if let Some(l) = &self.cwd_label_override {
@@ -220,10 +222,12 @@ pub fn apply_mod_status(windows: &mut [Window], dir: &Path, now_ms: u64) {
         if !valid_sid(&sid) {
             continue;
         }
-        if let Some((status, detail, ctx, _)) = read_mod_status(&dir.join(format!("{sid}.json")), &sid, now_ms) {
+        if let Some((status, detail, ctx, _, used, limit)) = read_mod_status(&dir.join(format!("{sid}.json")), &sid, now_ms) {
             w.status = Some(status);
             w.detail = detail;
             w.context_pct = ctx;
+            w.context_used = used;
+            w.context_limit = limit;
             w.mod_loaded = true;
         }
     }
@@ -259,7 +263,7 @@ fn apply_screen_codes(windows: &mut [Window], dir: &Path, now_ms: u64) {
 }
 
 /// 回（名單狀態, 說明, 上下文用量 %, 那個用量的讀取時間 `ctxAt`）。用量 %＝已用 token ÷ 這個視窗的壓縮窗（見 `context_pct`）
-fn read_mod_status(path: &Path, sid: &str, now_ms: u64) -> Option<(String, Option<String>, Option<u8>, Option<u64>)> {
+fn read_mod_status(path: &Path, sid: &str, now_ms: u64) -> Option<(String, Option<String>, Option<u8>, Option<u64>, Option<u64>, Option<u64>)> {
     if std::fs::metadata(path).ok()?.len() > MOD_STATUS_MAX_BYTES {
         return None;
     }
@@ -285,7 +289,8 @@ fn read_mod_status(path: &Path, sid: &str, now_ms: u64) -> Option<(String, Optio
     let ctx_at = v.get("ctxAt").and_then(Value::as_u64).filter(|c| *c <= at);
     // 這個視窗的壓縮窗（含觀測校準，#2835 B）：名單、橫幅、巡檢叫交接都從這裡取，和詳情同一個出口
     let window = crate::compact_window::window_of(sid, v.get("model").and_then(Value::as_str));
-    Some((status.to_string(), detail, context_pct(&v, window), ctx_at))
+    let (pct, used, limit) = context_counts(&v, window);
+    Some((status.to_string(), detail, pct, ctx_at, used, limit))
 }
 
 /// 狀態檔的上下文用量（%）與「那個用量是什麼時候讀的」（毫秒，`ctxAt`）：壓縮自動交接用（`bridge/compact.rs`），
@@ -298,7 +303,7 @@ pub fn read_mod_context(dir: &Path, sid: &str, now_ms: u64) -> Option<(u8, u64)>
     if !valid_sid(sid) {
         return None;
     }
-    let (_, _, ctx, ctx_at) = read_mod_status(&dir.join(format!("{sid}.json")), sid, now_ms)?;
+    let (_, _, ctx, ctx_at, _, _) = read_mod_status(&dir.join(format!("{sid}.json")), sid, now_ms)?;
     Some((ctx?, ctx_at?))
 }
 
@@ -308,10 +313,15 @@ pub fn read_mod_context(dir: &Path, sid: &str, now_ms: u64) -> Option<(u8, u64)>
 /// 超過 100 夾成 100，不當成壞資料：用量比壓縮窗大是正常的（還沒吃到新設定的舊視窗），這種視窗最該叫它交接，
 /// 當成讀不到會退回「壓縮完才叫」、等到下一次壓縮才動。沒有 `used`、不是數字、負數、NaN 一律當沒有
 pub fn context_pct(v: &Value, window: u64) -> Option<u8> {
-    let c = v.get("context")?;
-    let used = c.get("used")?.as_f64().filter(|u| u.is_finite() && *u >= 0.0)?;
+    context_counts(v, window).0
+}
+
+pub fn context_counts(v: &Value, window: u64) -> (Option<u8>, Option<u64>, Option<u64>) {
+    let Some(c) = v.get("context") else { return (None, None, None) };
+    let Some(used) = c.get("used").and_then(Value::as_f64).filter(|u| u.is_finite() && *u >= 0.0) else { return (None, None, None) };
     let w = crate::compact_window::effective_window(window, c.get("limit").and_then(Value::as_f64));
-    Some(crate::compact_window::percent_of(used, w).min(100.0).round() as u8)
+    let pct = crate::compact_window::percent_of(used, w).min(100.0).round() as u8;
+    (Some(pct), Some(used.round() as u64), Some(w))
 }
 
 /// 順手清掉 `<dir>` 底下過時的狀態檔：只刪檔名是合法 sessionId 的 .json、內容是完整 JSON 且 sessionId 與檔名相符、
@@ -434,12 +444,12 @@ pub fn local_fingerprint(windows: &[Window]) -> String {
     v.join("\u{2}")
 }
 
-/// 本機兩個開關要回報的值（看畫面, 打字）。別台要看或打字，本機「允許其他設備替這台開新視窗」都要開著；打字另外看「允許遠端在這台打字」。
+/// 本機要回報的值（看畫面, 打字）。別台要看或打字，本機「允許其他設備替這台開新視窗」都要開著，兩者相同。
 /// **「看畫面」這個值不含移動設備的開關**（「允許移動設備查看終端」`mobile_view_off`）：那個開關只對手機這類移動設備的檢視要求生效，
 /// 所以手機能不能看這台，要另外判斷（被看的那台領請求時依本機設定決定），不能只靠這個值。
 /// 只是給後台與網頁的提示，握手時本機會自己再檢查一次，不以這裡為準
 pub fn remote_flags(s: &super::BridgeSettings) -> (bool, bool) {
-    (s.allow_remote_launch, s.allow_remote_launch && s.input_allowed())
+    (s.allow_remote_launch, s.allow_remote_launch)
 }
 
 /// 開關和上次成功回報的不同，要不要馬上補報（沒回報過、或讀不到設定都不算：頭一次回報跟著一般名單送）
@@ -562,7 +572,11 @@ pub fn roster_body_with_procs(windows: &[Window], asn_window: Option<&str>, laun
                 o["detail"] = json!(d); // 可選欄位：舊後台會丟掉，舊用戶端看不到也不壞
             }
             if let Some(p) = w.context_pct {
-                o["context_pct"] = json!(p); // 可選欄位：舊後台會丟掉，舊用戶端略過
+                o["context_pct"] = json!(p);
+            }
+            if let (Some(u), Some(l)) = (w.context_used, w.context_limit) {
+                o["context_used"] = json!(u);
+                o["context_limit"] = json!(l);
             }
             if w.mod_loaded {
                 o["mod_loaded"] = json!(true); // 可選欄位：這個視窗有載入外掛；舊後台會丟掉，舊用戶端略過
@@ -761,7 +775,7 @@ pub fn parse_partner_answer(resp: &Value) -> PartnerAnswer {
 }
 
 mod mod_gate;
-pub use self::mod_gate::{mod_flight_view, mod_takes_submit, mod_takes_typed_mail, FlightView};
+pub use self::mod_gate::{mod_flight_view, mod_takes_submit, FlightView};
 
 #[cfg(test)]
 mod tests;
@@ -769,5 +783,14 @@ mod tests;
 #[cfg(test)]
 mod tests_ctx;
 
+mod assemble;
+pub use self::assemble::{assemble_roster_body, RosterBodyParts, UploadMeta};
+
+#[cfg(test)]
+mod tests_assemble;
+
 #[cfg(test)]
 mod tests_usage;
+
+#[cfg(test)]
+mod tests_counts;

@@ -21,6 +21,7 @@ pub struct Caller {
     pub name: String,
     /// 這個程序是哪一位夥伴：橋的目錄快照檔對得上這個程序才有。認不到（沒有檔、對不上、橋不在、無人值守的收件匣）是 None，不拿名字猜
     pub partner_id: Option<PartnerId>,
+    pub is_background: bool,
 }
 
 impl Caller {
@@ -33,7 +34,17 @@ impl Caller {
 
 /// Claude 視窗的呼叫者：視窗名取自 sessions 檔；夥伴代號問橋寫的目錄快照檔（讀不到、對不上就沒有代號，不猜）
 fn claude_caller(env: &Env, pid: u32, s: &Value) -> Caller {
-    Caller { pid, name: session_name(s), partner_id: partner_of(env, pid) }
+    Caller { pid, name: session_name(s), partner_id: partner_of(env, pid), is_background: false }
+}
+
+fn acp_caller(env: &Env, pid: u32) -> Option<Caller> {
+    let work_dir = identity(env, false).ok()?.work_dir;
+    let e = directory_snapshot::read(&work_dir, pid)?;
+    if !source_confirmed(env, &e, pid) {
+        return None;
+    }
+    let name = e.acp_sender?;
+    Some(Caller { pid, name, partner_id: Some(e.partner_id), is_background: true })
 }
 
 /// 這個程序是哪一位夥伴：問橋每輪寫的目錄快照檔（`bridge::directory_snapshot`）。
@@ -153,12 +164,17 @@ pub fn inspect(env: &Env) -> Evidence {
             // 本人接進收發室的視窗（各家轉接層第 2 步）：pid 和程序建立時間都對上登記才算
             if let Some(e) = crate::self_windows::find_pid(&self_dir, pid, &|p| started(p)).filter(|e| !name_in_use_by_live_window(env, &e.name)) {
                 ev.chain.push(ChainItem { pid, name: table.get(&pid).map(|x| x.1.clone()).unwrap_or_else(|| "(已結束)".into()), session: Some(format!("{}（接進收發室的視窗）", e.name)) });
-                ev.via_chain = Some(Caller { pid, name: e.name, partner_id: partner_of(env, pid) });
+                ev.via_chain = Some(Caller { pid, name: e.name, partner_id: partner_of(env, pid), is_background: false });
                 break;
             }
             if let Some(name) = pi_window_name(&env.relay_home.join("pi-windows"), pid) {
                 ev.chain.push(ChainItem { pid, name: table.get(&pid).map(|x| x.1.clone()).unwrap_or_else(|| "(已結束)".into()), session: Some(name.clone()) });
-                ev.via_chain = Some(Caller { pid, name, partner_id: partner_of(env, pid) });
+                ev.via_chain = Some(Caller { pid, name, partner_id: partner_of(env, pid), is_background: false });
+                break;
+            }
+            if let Some(c) = acp_caller(env, pid) {
+                ev.chain.push(ChainItem { pid, name: table.get(&pid).map(|x| x.1.clone()).unwrap_or_else(|| "(已結束)".into()), session: Some(format!("{}（背景工作者）", c.name)) });
+                ev.via_chain = Some(c);
                 break;
             }
             let raw = read_session(&env.sessions_dir, pid);
@@ -201,6 +217,9 @@ pub fn inspect(env: &Env) -> Evidence {
 pub fn find_caller(env: &Env, what: &str) -> R<Caller> {
     let ev = inspect(env);
     if let Some(hit) = ev.via_chain.clone().or(ev.via_env.clone()) {
+        if hit.is_background && what == "收信" {
+            return Err(Fail::new(2, "拒絕：背景夥伴的信由收發室直接轉交，不能用 asn-cli recv 收信（避免與橋搶信）"));
+        }
         if hit.name.is_empty() {
             let role = if what == "收信" { "收件人" } else { "寄件人" };
             return Err(Fail::new(2, format!("找到 claude 視窗（pid {}）但它沒有名字，無法當{role}；請先 /rename", hit.pid)));
@@ -214,7 +233,7 @@ pub fn find_caller(env: &Env, what: &str) -> R<Caller> {
             Some(n) => n,
             None => identity(env, false)?.node,
         };
-        return Ok(Caller { pid: env.self_pid, name, partner_id: None });
+        return Ok(Caller { pid: env.self_pid, name, partner_id: None, is_background: false });
     }
     let why = ev.table_error.map(|e| format!("；讀行程表失敗：{e}")).unwrap_or_default();
     Err(Fail::new(2, format!("拒絕：找不到呼叫者所屬的 Claude 視窗（只有在 Claude 視窗裡執行才能{what}）{why}\n除錯：加 --whoami 看父行程鏈與 session 對照")))

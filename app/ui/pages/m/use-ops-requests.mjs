@@ -42,12 +42,12 @@ import { deviceNameOf } from '../../lib/device/device-known.mjs'
 import { isRoomChat, roomIdOf, roomPseudoFriend } from '../../lib/mobile/mobile-rooms.mjs'
 import { PAGE_TAB, launchPage } from '../../lib/mobile/mobile-fourth.mjs'
 import { withReached } from '../../lib/launch/launch-stage.mjs'
-import { opsTransport, info, nav, fourthNav, lastChat, prefs, friends, nodeNames, banner, core, go } from './boot.mjs'
+import { opsTransport, info, nav, fourthNav, lastChat, prefs, friends, nodeNames, banner, core, go, launchResultNotice } from './boot.mjs'
 
 const { reactive, ref, computed, watch } = Vue
 
 // 「晚點再說」：把這一筆記成已略過（下一輪不會又彈出同一筆），再退回上一頁（密碼、權限、終端三種請求共用）
-const laterOf = (st, dismissed) => () => { if (st.cur) dismissed.add(st.cur.id); history.back() }
+const laterOf = (st, dismissed) => () => { const id = st.cur?.id; if (!fourthNav.backOnce()) return; if (id) dismissed.add(id) }
 
 export function useOpsRequests({
   togglePinChat, rowPress, roomRowOf, groupItems, chatFriend, fourthPage, openLoginPage, lch, lchData,
@@ -58,15 +58,16 @@ export function useOpsRequests({
     watch(() => [lchDraft.value, lch.node, lchModelChoice.value.kind === 'list' ? lchModelChoice.value.vendor : ''], ([draft, , vendor]) => { if (draft && vendor) lchModelLoader.ensure(vendor) })
     // 下拉不顯示了（那台的旗標沒了、換了廠牌或開法）：選擇一起清掉。留著的話，送出會一直被「請重新選一次型號」擋下，畫面上卻沒有地方可以重選
     watch(() => lchModel.value.show, () => { lch.model = pickKeptWhenShown(lchModel.value, lch.model) })
+    const onLaunchPage = () => nav.tab === PAGE_TAB && fourthPage.value?.kind === 'launch'
     // 追進度的迴圈在 lib/mobile/launch-track.mjs；這裡只接畫面：開好了記住是哪一位，人不在那一頁就跳橫幅
     async function followLaunch(t) {
       const appeared = await trackLaunch(t, {
         api: mobileLaunchApi, friends: () => friends.value, launcherOf: () => lchData.machines[t.node]?.launcher,
         refreshRoster: () => core.refreshRoster(), onUpdate: v => Object.assign(lch, withReached(lch, v)), alive: () => lch.id === t.id,
       })
-      if (!appeared) return
+      if (!appeared) { launchResultNotice.gaveUp(t, { stopped: lch.id === t.id && lch.stopped, watching: onLaunchPage(), friends: friends.value }); return }
       lch.friendId = resolveTyped(friends.value, t.node, t.name, { live: true })?.id ?? ''
-      if (!(nav.tab === PAGE_TAB && fourthPage.value?.kind === 'launch')) banner.value = { id: lch.friendId, nick: t.name, line: '已經開好了，點一下開始對話', status: 'online', hue: 200 }
+      if (!onLaunchPage()) banner.value = { id: lch.friendId, nick: t.name, line: '已經開好了，點一下開始對話', status: 'online', hue: 200 }
     }
     async function submitLaunch() {
       lch.error = lchFormErr.value
@@ -78,6 +79,7 @@ export function useOpsRequests({
         if (!body) throw new Error('請選一個 pi 的模型')
         const r = await mobileLaunchApi.launch(body)
         if (!r?.id) throw new Error('送出失敗')
+        launchResultNotice.started()
         Object.assign(lch, { phase: 'progress', id: r.id, since: Date.now(), friendId: '', stopped: false, reached: 4, ...(({ phase, text }) => ({ vphase: phase, text }))(launchProgressView(null, false)) })
         if (fourthPage.value?.kind === 'launch') fourthNav.flattenPage()
         void followLaunch({ id: r.id, node: lch.node, name, model: body.model ?? '' })
@@ -171,7 +173,7 @@ export function useOpsRequests({
     function pickPin() {
       const id = opsTargetId.value
       if (!id) return
-      history.back()
+      if (!fourthNav.backOnce()) return
       togglePinChat(id)
     }
     function openOps() {
@@ -186,7 +188,7 @@ export function useOpsRequests({
       const item = opsItems.value.find(i => i.key === op)
       if (!item || !item.ok) return
       ops.error = ''
-      if (op === 'archive' || op === 'unarchive') { history.back(); void setArchived(opsFriend.value, op === 'archive'); return }
+      if (op === 'archive' || op === 'unarchive') { if (fourthNav.backOnce()) void setArchived(opsFriend.value, op === 'archive'); return }
       if (opStep(op) === 'run') void submitOp(op)
       else {
         if (op === 'model' && opsPiChoices.value.groups.length) ops.model = opsPiChoices.value.selected
@@ -207,7 +209,7 @@ export function useOpsRequests({
       if (err) { ops.error = err; return }
       const inSheet = showsInSheet(op)
       if (inSheet) ops.phase = 'info'
-      else history.back()
+      else if (!fourthNav.backOnce()) return
       await execOp(f, op, input)
     }
     // 送出並顯示進度（#1800）：詳情的進度留在選單裡；其他動作就地顯示在對話頁頂端，成功幾秒後自己消失、失敗附「重試」。
@@ -221,7 +223,7 @@ export function useOpsRequests({
       showResult('ok', r.text)
     }
     // 失敗：人正在「對話」分頁看著那位夥伴的對話（底部那一條看得到）才留在那一條上；從夥伴分頁的名單長按叫出選單、對話沒開著時，仍跳結果提示（不會無聲失敗）
-    const opRunner = createOpRunner({ api: opsTransport, state: opsRunState, run: makeOpRun({ onArchived }), failInBar: f => opFailInChatBar(f?.id, { tab: nav.tab, lastChat: lastChat.value }), onDone: d => { void afterOpDone(d) } })
+    const opRunner = createOpRunner({ api: opsTransport, state: opsRunState, run: makeOpRun({ onArchived }), failInBar: f => opFailInChatBar(f?.id, { tab: nav.tab, lastChat: lastChat.value }), announce: f => !opFailInChatBar(f?.id, { tab: nav.tab, lastChat: lastChat.value }), onRecord: e => { if (!isRoomChat(e.friendId)) core.addBarRecord(e.friendId, e.text, e.rid, e.look) }, onDone: d => { void afterOpDone(d) } })
     async function afterOpDone({ op }) {
       if (op === 'archive' || op === 'unarchive') return
       await core.refreshRoster()   // 狀態與名字變了：重新拉名單；對話鍵是夥伴代號，改名不換鍵，進度、釘選與正在看的對話都不用搬
@@ -261,7 +263,7 @@ export function useOpsRequests({
       if (!next || nav.sheet) return
       Object.assign(sec, { cur: next, secret: '', error: '', busy: false, left: next.secondsLeft, openErr: '' })
       clearInterval(secTimer)
-      secTimer = setInterval(() => { if (sec.left > 0) sec.left -= 1; else { secDismissed.add(sec.cur?.id); history.back() } }, 1000)
+      secTimer = setInterval(() => { if (sec.left > 0) sec.left -= 1; else if (fourthNav.backOnce()) secDismissed.add(sec.cur?.id) }, 1000)
       go(secretNav())
     }
     async function answerSecret(deny) {
@@ -271,7 +273,7 @@ export function useOpsRequests({
       sec.busy = true; sec.error = ''
       const value = deny ? null : sec.secret
       sec.secret = ''
-      try { await mobileAskApi.secretReply(cur.id, value); history.back() }
+      try { await mobileAskApi.secretReply(cur.id, value); if (nav.sheet === 'secret') fourthNav.backOnce() }
       catch (e) { sec.error = secretError(e); sec.busy = false }
     }
     const laterSecret = laterOf(sec, secDismissed)
@@ -307,7 +309,7 @@ export function useOpsRequests({
       if (!next || nav.sheet) return
       Object.assign(tq, { cur: next, choice: null, error: '', busy: false, left: next.secondsLeft })
       clearInterval(tqTimer)
-      tqTimer = setInterval(() => { if (tq.left > 0) tq.left -= 1; else { tqDismissed.add(tq.cur?.id); history.back() } }, 1000)
+      tqTimer = setInterval(() => { if (tq.left > 0) tq.left -= 1; else if (fourthNav.backOnce()) tqDismissed.add(tq.cur?.id) }, 1000)
       go(termReqNav())
     }
     async function decideTermReq(decision) {
@@ -316,7 +318,7 @@ export function useOpsRequests({
       const args = tqDecideArgs(cur, decision, tq.choice)
       if (!args) { tq.error = TERMREQ_TEXT.pickFirst; return }
       tq.busy = true; tq.error = ''
-      try { await mobileAskApi.termReqDecide(args); history.back() }
+      try { await mobileAskApi.termReqDecide(args); if (nav.sheet === 'termreq') fourthNav.backOnce() }
       catch (e) { tq.error = tqError(e); tq.busy = false }
     }
     const laterTermReq = laterOf(tq, tqDismissed)

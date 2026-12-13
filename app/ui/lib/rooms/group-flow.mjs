@@ -14,7 +14,7 @@ const blank = () => ({
   // 加入
   input: '', code: '', join: null,
   // 成員與設定
-  roomId: '', roomName: '', members: [], addable: [], host: false, external: false, leaving: false, focusAdd: false,
+  roomId: '', roomName: '', newName: '', members: [], addable: [], host: false, external: false, leaving: false, focusAdd: false,
 })
 
 export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends, getRoom, logOf, reactive = x => x }) {
@@ -103,8 +103,23 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
   function openManage(roomId, { focusAdd = false } = {}) {
     reset({ view: 'manage', roomId, focusAdd })
     loadManage()
+    state.newName = state.roomName
   }
   const afterChange = async () => { await refreshRooms(); loadManage() }
+  const canRename = () => {
+    const n = state.newName.trim()
+    return state.host && n !== '' && n !== state.roomName
+  }
+  const rename = () => guard(async () => {
+    if (!canRename()) return
+    const id = state.roomId, name = state.newName.trim(), before = state.roomName
+    await api.rename(id, name)
+    await afterChange()
+    if (state.roomId === id) {
+      if (state.roomName === before) state.roomName = name
+      state.newName = state.roomName
+    }
+  })
   const addAi = key => guard(async () => { await api.aiAdd(state.roomId, [key]); await afterChange() })
   const removeAi = ref => guard(async () => {
     const m = (getRoom(state.roomId)?.members ?? []).find(x => x?.mine === true && x.key === ref)
@@ -125,5 +140,5 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
     close()
   })
 
-  return { state, close, openCreate, togglePick, createProblem, submitCreate, openInvite, setSeed, confirmInvite, copyLink, revokeInvite, openJoin, lookup, acceptInvite, openManage, addAi, removeAi, setAllow, askLeave, cancelLeave, leave, INVITE_NOTE }
+  return { state, close, openCreate, togglePick, createProblem, submitCreate, openInvite, setSeed, confirmInvite, copyLink, revokeInvite, openJoin, lookup, acceptInvite, openManage, canRename, rename, addAi, removeAi, setAllow, askLeave, cancelLeave, leave, INVITE_NOTE }
 }

@@ -15,7 +15,7 @@ const TOAST_W: f64 = 270.0;
 const TOAST_H: f64 = 96.0;
 const TOAST_GAP: f64 = 8.0;
 const TOAST_MAX: usize = 3;
-const TOAST_MS: u64 = 5500;
+const TOAST_MS: u64 = 4000;
 /// 安裝並登入的常駐進度小窗（#650 E1）
 const PROG_W: f64 = 360.0;
 const PROG_H: f64 = 208.0;
@@ -171,12 +171,16 @@ pub fn frame_native(frame: State<'_, Frame>) -> bool {
     frame.0.load(Ordering::Relaxed)
 }
 
+pub fn decorations_for(label: &str, native: bool) -> bool {
+    native && (label == "list" || label.starts_with("chat-") || is_panel_label(label))
+}
+
 /// 設定頁切換外框：名單、對話視窗立刻改，之後開的視窗也照這個；提示視窗永遠無邊框
 #[tauri::command]
 pub fn set_frame(app: AppHandle, frame: State<'_, Frame>, native: bool) {
     frame.0.store(native, Ordering::Relaxed);
     for (label, w) in app.webview_windows() {
-        if label == "list" || label.starts_with("chat-") || is_panel_label(&label) {
+        if decorations_for(&label, true) {
             let _ = w.set_decorations(native);
         }
     }

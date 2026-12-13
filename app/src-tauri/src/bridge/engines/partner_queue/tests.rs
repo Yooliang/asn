@@ -1475,7 +1475,7 @@ async fn _2479_c2_舊筆缺鍵不載入_檔案原樣_出提示() {
     wait_for(|| !seen.lock().unwrap().is_empty()).await;
     assert_eq!(eng.list().await.unwrap().into_iter().map(|w| w.name).collect::<Vec<_>>(), vec!["手寫新".to_string()], "只載入有鍵的那一位");
     assert_eq!(seen.lock().unwrap().len(), 1, "缺鍵的不建驅動");
-    let want = KeylessList { removable: vec!["開的舊".to_string(), "接手舊".to_string()], config: vec!["手寫舊".to_string()] };
+    let want = KeylessList { removable: vec!["開的舊".to_string(), "接手舊".to_string()], config: vec!["手寫舊".to_string()], same_name: vec![] };
     assert_eq!(eng.keyless(), want, "名冊裡的可以整批移除，手寫的另列");
     for (f, t) in &files {
         assert_eq!(&std::fs::read_to_string(work.path().join(f)).unwrap(), t, "{f} 原樣");
@@ -1502,7 +1502,7 @@ async fn _2479_c2_整批移除舊筆_手寫設定檔與模型紀錄原樣_舊筆
     // 只寫在手寫設定檔的舊筆不算撞名：走到名冊檢查（手寫新不在名冊裡）
     assert_eq!(admin.rename("手寫新", "手寫舊").unwrap_err(), "這位是另外設定的，請告訴管理者改名");
     eng.remove_keyless().unwrap();
-    assert_eq!(eng.keyless(), KeylessList { removable: vec![], config: vec!["手寫舊".to_string()] });
+    assert_eq!(eng.keyless(), KeylessList { removable: vec![], config: vec!["手寫舊".to_string()], same_name: vec![] });
     assert!(read_partners(&work.path().join(PARTNERS_FILE)).is_empty());
     assert!(crate::bridge::engines::acp_admin::read_adopted(&work.path().join(crate::bridge::engines::acp::ADOPTED_FILE)).is_empty());
     assert_eq!(std::fs::read_to_string(work.path().join("agents.json")).unwrap(), files[0].1, "設定檔不改寫");

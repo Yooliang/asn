@@ -171,7 +171,7 @@ test('守門：自動收框只在 5 秒輪詢那條、計時器會清、確認�
   assert.match(arm, /clearTimeout\(pqAutoTimer\)/, '排之前先清舊的')
   assert.match(block, /const pqClose = \(\) => \{ pqWatchStop\(\); clearTimeout\(pqAutoTimer\);/, '關框會清計時器')
   assert.match(block, /else \{ pqWatchStop\(\); clearTimeout\(pqAutoTimer\)/, '切背景會清計時器')
-  assert.match(js, /const laterOf = \(st, dismissed\) => \(\) => \{ if \(st\.cur\) dismissed\.add\(st\.cur\.id\); history\.back\(\) \}/)   // 先記不再問再 history.back（密碼、終端兩種共用）
+  assert.match(js, /const laterOf = \(st, dismissed\) => \(\) => \{ const id = st\.cur\?\.id; if \(!fourthNav\.backOnce\(\)\) return; if \(id\) dismissed\.add\(id\) \}/)
 })
 
 // 分隔線：終端抄來的整排「────」在手機會折成好幾行，換成一條細線
@@ -211,7 +211,9 @@ test('分隔線：Windows 換行', () => {
 test('分隔線：畫面都走 ruleSegments、不用 v-html', () => {
   assert.match(askBodySource(), /ruleSegments\(shown\.text\)/)
   const list = read('../../ui/pages/list/list.html')
-  for (const e of ['termPaneRow.prompt.text', 'termPrompt.pv.text', 'permissionDlgView.text']) assert.ok(list.includes(`ruleSegs(${e})`), e)
+  assert.ok(list.includes('ruleSegs(permissionDlgView.text)') && list.includes('<asn-term-pane-ask '))
+  const dialogs = read('../../ui/parts/term-dialogs.mjs')
+  assert.ok(dialogs.includes('ruleSegments(text)') && dialogs.includes('<asn-term-prompt-text :text="row.prompt.text">') && !dialogs.includes('v-html'))
 })
 
 test('分隔線：ASCII 的 - _ = 要至少 8 個才算，寫檔內容裡的 --- 與 === 照原樣顯示；框線字元 3 個就算', async () => {

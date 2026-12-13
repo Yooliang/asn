@@ -2,11 +2,11 @@
 import { OPEN_WAIT_POLL_MS, openWaitQuery, openWaitView, probeOpenWait } from '../launch/open-wait.mjs'
 import { plain } from '../chat/text.mjs'
 import { TermView } from './term-view.mjs'
-import { AsnNote } from '../core/ui-kit.mjs'
+import { AsnButton, AsnNote } from '../core/ui-kit.mjs'
 
 export const OpenWaitPane = {
   name: 'OpenWaitPane',
-  components: { TermView, AsnNote },
+  components: { TermView, AsnNote, AsnButton },
   props: { friend: Object, friends: { type: Array, default: () => [] }, selfNode: String, api: Object, eventHub: Object, active: { type: Boolean, default: true } },
   emits: ['term'],
   setup(props, { emit }) {
@@ -37,7 +37,7 @@ export const OpenWaitPane = {
   },
   template: `
 <div v-if="view.show" class="pane term-pane open-wait" :class="{ 'term-pane-live': open }" :style="friend.pending || open ? null : { flex: 'none', height: 'auto' }">
-  <div class="tp-head"><span v-if="friend.pending"><b>{{ plain(friend.nick) }}</b> <span class="term-state" v-if="view.label">{{ view.label }}</span></span><button v-if="view.button" class="aero-btn" type="button" style="margin-left: auto" :aria-pressed="open" @click="on = !on">{{ view.button }}</button></div>
+  <div class="tp-head"><span v-if="friend.pending"><b>{{ plain(friend.nick) }}</b> <span class="term-state" v-if="view.label">{{ view.label }}</span></span><asn-button v-if="view.button" style="margin-left: auto" :aria-pressed="open" @click="on = !on">{{ view.button }}</asn-button></div>
   <asn-note v-if="view.note" style="padding: 4px 12px">{{ view.note }}</asn-note>
   <div class="tp-body" v-if="open"><term-view :key="state.pane.id" :api="api" :event-hub="eventHub" :id="state.pane.id" :name="state.pane.name" :active="active"></term-view></div>
 </div>`,

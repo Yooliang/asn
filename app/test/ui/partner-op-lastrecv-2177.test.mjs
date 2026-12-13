@@ -43,20 +43,25 @@ function fakeTimers() {
   let seq = 0
   globalThis.setTimeout = (f, ms, ...a) => {
     if (ms === OP_POLL_MS) return real.st(f, 0, ...a)
-    if ((ms > OP_DONE_HIDE_MS - 1500 && ms <= OP_DONE_HIDE_MS) || ms === OP_UNCONFIRMED_HIDE_MS) { const id = `fake-${++seq}`; pending.set(id, f); armed.push(ms); return id }
+    if ((ms > OP_DONE_HIDE_MS - 1500 && ms <= OP_DONE_HIDE_MS) || (ms > 5000 && ms <= 12000) || ms === OP_UNCONFIRMED_HIDE_MS) { const id = `fake-${++seq}`; pending.set(id, f); armed.push(ms); return id }
     return real.st(f, ms, ...a)
   }
   globalThis.clearTimeout = id => { if (typeof id === 'string' && pending.has(id)) pending.delete(id); else real.ct(id) }
   return { pending, armed, fire: () => { const fs_ = [...pending.values()]; pending.clear(); fs_.forEach(f => f()) }, restore: () => { globalThis.setTimeout = real.st; globalThis.clearTimeout = real.ct } }
 }
-const until = async (m, fn, ms) => { const t0 = Date.now(); while (!fn() && Date.now() - t0 < ms) { await new Promise(r => setTimeout(r, 50)); await m.nextTick() } }
+function holdPolls() {
+  const real = globalThis.setTimeout, ids = []
+  globalThis.setTimeout = (f, ms, ...a) => { const id = real(f, ms, ...a); if (ms === OP_POLL_MS) ids.push(id); return id }
+  return () => { for (const id of ids) clearTimeout(id); globalThis.setTimeout = real }
+}
+const until = async (m, fn) => { for (let i = 0; i < 300 && !fn(); i++) { await new Promise(r => setTimeout(r, 0)); await m.nextTick() } }
 const lines = m => m.findAll('.typing')
 const text = m => lines(m)[0]?.textContent.replace(/\s+/g, ' ').trim() ?? ''
 const wake = async m => { const w = m.find('[data-slot="line-wake"]'); assert.ok(w, '離線可喚醒的夥伴有喚醒鍵'); await m.trigger(w, 'click'); for (let i = 0; i < 10; i++) await settle(m) }
 const basePane = (V, f, a, extra = {}) => V.reactive({ friend: f, agentApi: a, selfNode: 'M1', skin: 'line', groupMenu: false, log: [], ...extra })
 
 test('#2177 電腦：進度中最下面只有一條狀態列，進度取代「上次接收訊息」，沒有另外的進度列', async () => {
-  const status = { value: 'pending' }
+  const status = { value: 'pending' }, stopPolls = holdPolls()
   const m = await mount(V => basePane(V, friend('小文'), api(status)))
   try {
     assert.equal(lines(m).length, 1)
@@ -68,7 +73,7 @@ test('#2177 電腦：進度中最下面只有一條狀態列，進度取代「�
     assert.ok(m.find('.typing.typing-op'))
     assertNoEl(m, '.op-strip-row', '沒有獨立的進度列')
     assertNoEl(m, '.op-slot')
-  } finally { status.value = 'failed'; m.unmount() }   // 讓背景輪詢下一輪就收工，不拖住測試行程
+  } finally { stopPolls(); status.value = 'failed'; m.unmount() }   // 讓背景輪詢下一輪就收工，不拖住測試行程
 })
 
 test('#2177 電腦：操作結束、結果顯示完後，那一行恢復成「上次接收訊息是…」', async () => {
@@ -78,7 +83,7 @@ test('#2177 電腦：操作結束、結果顯示完後，那一行恢復成「�
   try {
     assert.ok(m.find('.usage-bar'))
     await wake(m)
-    await until(m, () => /已喚醒/.test(text(m)), 8000)
+    await until(m, () => /已喚醒/.test(text(m)))
     assertNoEl(m, '.usage-bar', '結果還在顯示，還是同一條')
     assert.equal(lines(m).length, 1)
     assert.deepEqual(ft.armed, [OP_DONE_HIDE_MS], '成功排了 4 秒後消失')
@@ -89,7 +94,7 @@ test('#2177 電腦：操作結束、結果顯示完後，那一行恢復成「�
 })
 
 test('#2177 電腦：切換對象時不殘留（換到別位夥伴看到的是他的「上次接收訊息」；換回來仍是進行中）', async () => {
-  const status = { value: 'pending' }
+  const status = { value: 'pending' }, stopPolls = holdPolls()
   let props
   const m = await mount(V => (props = basePane(V, friend('小文'), api(status))))
   try {
@@ -103,7 +108,7 @@ test('#2177 電腦：切換對象時不殘留（換到別位夥伴看到的是�
     props.friend = friend('小文')
     await settle(m)
     assert.match(text(m), /^小文：/, '換回來，那位的進度還在')
-  } finally { status.value = 'failed'; m.unmount() }
+  } finally { stopPolls(); status.value = 'failed'; m.unmount() }
 })
 
 test('#2177 手機：ChatPane 收到 opNote 就取代「上次接收訊息」，傳 null 就恢復；沒有按鈕；按住／放開交給手機的暫停倒數', async () => {
@@ -147,7 +152,7 @@ test('#2177 守門：手機與電腦只有一份畫面（chatpane 的 .typing）
   assert.doesNotMatch(css.match(/\.typing\.typing-op\{[^}]*\}/)[0], /\d+px/, '不寫死 px')
 })
 
-// ---- 一審（#2187）補的：優先順序、失敗不清掉、按住暫停倒數 ----
+// ---- 一審（#2187）補的與 #3827：優先順序、失敗自動退回額度列、按住暫停倒數 ----
 const NOTE = { phase: 'done', done: true, text: '小文：已喚醒，視窗開好了。' }
 // 看別台畫面時，遠端狀態列由子元件經 setRemoteBar 回報；測試用外殼元件拿到 ChatPane 的實例直接呼叫它
 let cp = null
@@ -193,20 +198,29 @@ test('#2177 優先順序：只有純資訊的遠端狀態（30）才讓位給進
   } finally { m.unmount() }
 })
 
-test('#2177 失敗訊息不會自動清掉；成功的在按住期間不消失、放開才恢復（真的走 runner，pointer 事件）', async () => {
+test('#2177 #3827 失敗訊息依字數 6～12 秒自動退回額度列（按住期間不消失、放開繼續），記錄照留在對話尾端；成功亦同（真的走 runner，pointer 事件）', async () => {
   const quiet = console.info; console.info = () => {}
   const ft = fakeTimers()
   try {
     const status = { value: 'failed' }
     const m = await mount(V => basePane(V, friend('小文'), api(status)))
     try {
+      ft.armed.length = 0; ft.pending.clear()
       await wake(m)
-      await until(m, () => /沒有成功/.test(text(m)), 8000)
+      await until(m, () => /沒有成功/.test(text(m)))
       assert.match(text(m), /^小文：沒有成功.*再按一次就會重試/, '對話開著、底部那一條看得到：失敗那一行留在條上')
       assert.match(cls(m), /is-failed/)
       assert.equal(currentResult().text, '', '不再另外跳結果提示（同一件事只說一次）')
-      assert.deepEqual(ft.armed, [], '條上沒有排任何自動消失：留到下一個結果蓋掉')
-      assert.equal(ft.pending.size, 0)
+      assert.equal(ft.armed.length, 1, '失敗依字數排自動退回倒數（6～12 秒）')
+      assert.ok(ft.armed[0] >= 6000 && ft.armed[0] <= 12000, `失敗倒數應在 6～12 秒，實際 ${ft.armed[0]}`)
+      assert.equal(ft.pending.size, 1)
+      await m.trigger(lines(m)[0], 'pointerenter')
+      assert.equal(ft.pending.size, 0, '指標停在失敗條上暫停倒數')
+      await m.trigger(lines(m)[0], 'pointerleave')
+      assert.equal(ft.pending.size, 1, '移開後恢復倒數')
+      ft.fire(); await settle(m)
+      assert.ok(m.find('.typing .usage-bar'), '倒數到了恢復成用量列，不再永久卡住')
+      assertNoEl(m, '.typing.typing-op')
       const rec = m.emitted('bar-record') ?? []
       assert.equal(rec.length, 1, '失敗在那位夥伴的對話尾端留一行記錄')
       assert.equal(rec[0][0].friendId, 'M1/小文'); assert.equal(rec[0][0].tone, 'fail'); assert.match(rec[0][0].text, /^小文：沒有成功/)
@@ -215,8 +229,9 @@ test('#2177 失敗訊息不會自動清掉；成功的在按住期間不消失�
     status.value = 'ok'
     const m2 = await mount(V => basePane(V, friend('小文'), api(status)))
     try {
+      ft.armed.length = 0; ft.pending.clear()
       await wake(m2)
-      await until(m2, () => /已喚醒/.test(text(m2)), 8000)
+      await until(m2, () => /已喚醒/.test(text(m2)))
       assert.equal(ft.pending.size, 1, '成功正在倒數')
       await m2.trigger(lines(m2)[0], 'pointerenter')   // 指標停在上面：暫停倒數
       assert.equal(ft.pending.size, 0, '按住期間計時器被清掉')

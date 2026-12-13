@@ -71,7 +71,7 @@ test('設定頁（#1547）：被當前外觀用不到的選項整個藏起來，
     assert.equal(ma.find('select[aria-label="頭像模式"]').value, 'right', '選單顯示存檔的原值（頭像模式）')
     assert.equal(ma.find('select[aria-label="文字底色"]').value, 'color', '選單顯示存檔的原值（文字底色）')
   } finally { ma.unmount() }
-  assert.match(read('ui/parts/look-panel.mjs'), /lookShows\(props\.skin, i\.key\)/, '藏起來的規則是 settings-cats 的 lookShows，沒有另寫一份')
+  assert.match(read('ui/parts/look-panel.mjs'), /lookShows\(props\.skin, i\.key, props\.layout === 'stack'\)/, '藏起來的規則是 settings-cats 的 lookShows，沒有另寫一份')
   const st = { skin: 'line', dpMode: 'left', bubble: 'none' }
   assert.deepEqual([effectiveLook(st.skin, st).dpMode, effectiveLook(st.skin, st).bubble], ['inline', 'auto'], '對話畫面仍用 effectiveLook 的有效值')
   assert.deepEqual(st, { skin: 'line', dpMode: 'left', bubble: 'none' }, '快照沒被改')

@@ -44,7 +44,7 @@ const SET_WANT_STATE = {
 const setScenario = ({ name, mode, cat, skin, width, fx, narrow }) => {
   const desk = mode === 'desk'
   const title = desk ? SETTING_CATS.find(c => c.key === cat).title : mobileSettingTitle(cat)
-  const want = fx ? SET_WANT_STATE[`${mode}:${cat}`]?.[fx] ?? [] : (desk ? SET_WANT_DESK : SET_WANT_PHONE)[cat]
+  const want = (fx ? SET_WANT_STATE[`${mode}:${cat}`]?.[fx] ?? [] : (desk ? SET_WANT_DESK : SET_WANT_PHONE)[cat]).filter(w => !(narrow && cat === 'look' && w === '分組依'))
   return {
     name, page: desk ? 'pages/list/list.html' : 'pages/m/m.html', ...(desk ? { width: width ?? 900, height: 640 } : width ? { width } : {}),
     state: { signedIn: true, ...(skin && skin !== 'aero' ? { skin } : {}), setPage: { mode, cat, fx: fx ?? 'data' } },

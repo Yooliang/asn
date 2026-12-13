@@ -32,20 +32,21 @@ test('pickTop：先換分頁；只有「單窗格顯示對話」時才回到名�
   assert.match(list, /backToList, pickTop, NOTICE_TAB/)    // 交給範本
 })
 
-test('窄版對話頁的樣式：名單窗格只留 .top-tabs、排在對話上方；名單在前時對話窗格照舊整個藏起來', () => {
+test('窄版對話頁的樣式：名單窗格只留手機分頁列、排在對話上方；名單在前時對話窗格照舊整個藏起來', () => {
   const base = css('parts/style-shell.css')
   assert.ok(!/\.shell\.only-chat\s*>\s*\.list-pane\s*\{[^}]*display:\s*none/.test(base), '窄版對話頁不能再把整個名單窗格藏起來，四個大分頁在裡面')
   assert.match(base, /\.shell\.only-chat\s*\{[^}]*flex-direction:\s*column/)
-  assert.match(base, /\.shell\.only-chat\s*>\s*\.list-pane\s*>\s*:not\(\.top-tabs\)\s*\{[^}]*display:\s*none/)
+  assert.match(base, /\.shell\.only-chat\s*>\s*\.list-pane\s*>\s*:not\(\.m-tabs\)\s*\{[^}]*display:\s*none/)
   assert.match(base, /\.shell\.only-list\s*>\s*\.chat-area\s*\{[^}]*display:\s*none/)
   assert.match(base, /\.shell\.merged\.only-chat\s*>\s*\.list-pane\s*\{[^}]*width:\s*auto/)
 })
 
-test('LINE 外觀：窄版對話頁的圖示欄改成橫的一排，不再是左邊 60px 的直欄', () => {
+test('LINE 外觀：窄版不再是左邊 60px 的直欄，底部有字分頁照手機，對話頁藏分頁列', () => {
   const line = css('themes/line/line.css')
-  assert.match(line, /\.shell\.only-chat \.top-tabs\s*\{[^}]*position:\s*static[^}]*flex-direction:\s*row/)
-  assert.match(line, /\.shell\.merged\.only-chat > \.list-pane\s*\{[^}]*width:\s*auto[^}]*padding-left:\s*0/)
-  assert.match(line, /\.shell\.only-chat \.top-tabs > \.ttab-notice\s*\{[^}]*margin-top:\s*0/)
+  assert.doesNotMatch(line, /\.shell\.only-chat \.top-tabs/, '窄版對話頁不再用寬版直欄的分頁列')
+  assert.match(line, /\.shell\.merged\.only-chat > \.list-pane,:root\[data-skin="line"\] \.shell\.merged\.only-list > \.list-pane\s*\{[^}]*width:\s*auto[^}]*padding-left:\s*0/)
+  assert.match(line, /\.shell\[data-line-chat\] \.m-tabs\{display:none\}/)
+  assert.match(line, /:root\[data-skin="line"\] \.m-tabs\{order:99/, 'LINE 分頁列靠 order 落到底部，和手機同一條')
 })
 
 test('冒煙探針認得「窄版對話頁名單窗格還露著分頁列」：判斷名單要看名單本身，不能只看窗格自己', () => {

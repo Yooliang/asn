@@ -6,8 +6,8 @@
 // 資料來源都是現有的，沒有新的後台回報：帳號回報（reports[node]）、啟動器回報（launchers[node].profiles）、名單的引擎、本機偵測。
 import { loginFailed } from '../account/claude-accounts.mjs'
 
-/** 帳號回報超過這麼久沒更新就當「還沒收到回報」（每 5 分鐘回報一次，夠寬；電腦睡眠醒來不會閃，要實機看一次） */
-export const REPORT_FRESH_MS = 15 * 60 * 1000
+import { REPORT_FRESH_MS } from '../core/freshness.mjs'
+export { REPORT_FRESH_MS } from '../core/freshness.mjs'
 
 // 帳號回報讀失敗後多久可以再讀一次（電腦版、手機版共用）。剛開 ASN 時常常還沒登入、簽章拿不到，第一次讀就失敗；
 // 以前失敗的那台不會再讀，那台的帳號就一直列不出來，也排除不了「掛著雲端代理視窗的電腦」（雲端標示不再靠它猜，#2867）。現在失敗後超過這段時間就視為該重讀。
@@ -71,7 +71,7 @@ export function engineEvidence(engines = []) {
  *   - phone：isPhoneDevice 的結果（後台平台優先、再看名單種類）
  *   - asnOnline：這台現在有沒有在線的 ASN 視窗（名單帶的 asn，只有 ASN 應用程式會回報；橋與雲端代理不會）
  *   - rep：這台的帳號回報（acct_list：{ error, reportedAt, asnOnline }）。電腦版 ASN 與無頭橋都會送，雲端代理也可能送（#3408）；
- *     後台存最後一次的時間；回報裡的 asnOnline 是後台查的「3 分鐘內有 ASN 回報在線」，手機讀到的也保留這個欄位
+ *     後台存最後一次的時間；回報裡的 asnOnline 是後台查的「5 分鐘內有 ASN 回報在線」，手機讀到的也保留這個欄位
  *   - engines：這台名單上各視窗的引擎；全部是 'cloud'（雲端代理）才是雲端
  * 平台（platform）不能拿來判斷：機器橋也會回報 linux／windows，有一台虛擬機就是 linux。
  *

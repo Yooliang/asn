@@ -25,11 +25,12 @@ import {
   savedMe, skin
 } from './startup-prefs.mjs'
 import {
-  activityTick, avatars, conn, core, dims, friendsAct, hub, nodeNames, refreshRooms, roomRows,
+  activityTick, avatars, conn, core, dims, friendsAct, hub, nodeNames, refreshRooms, roomRows, roomsPace,
   setLastSyncedAvatar, ui, win
 } from './core-roster.mjs'
 import { isNarrow } from '../../lib/roster/merge.mjs'
 import { withRoomsGroup } from '../../lib/roster/narrow-chat-tab.mjs'
+import { narrowRosterPlan } from '../../lib/roster/narrow-phone-frame.mjs'
 import { launchPending } from './launch-state.mjs'
 import { adI, ads, pages, selfDeviceName, shotTab } from './ads-terms.mjs'
 
@@ -43,7 +44,7 @@ export function useTabsPrefs() {
     // 大幅廣告的左右鍵與小圓點：換了就重新計時，不會剛點完又被自動換掉
     const stepAd = d => { adI.value = d < 0 ? prevAd(adI.value, ads.value.length) : nextAd(adI.value, ads.value.length); if (!info.shot) startAds() }
     const jumpAd = i => { adI.value = goAd(i, ads.value.length); if (!info.shot) startAds() }
-    setInterval(() => void refreshRooms('timer'), 60_000)
+    setInterval(() => void roomsPace.tick(), 60_000)
     void refreshRooms('start')
     const query = ref('')
     const collapsed = reactive({ [ARCHIVE_GROUP_KEY]: true })   // 「已封存」群組預設收合
@@ -94,10 +95,9 @@ export function useTabsPrefs() {
     // 選到的頁籤不在現在的清單（改了維度、設備消失…）時退回第一個（設備維度的第一個就是本機）
     watch(dev, d => { if (!normalizeTab(tab.value, d.all.map(x => x.key))) tab.value = d.all[0]?.key ?? '' }, { immediate: true })
     const shown = computed(() => {
-      if (!isDevice.value) return []
-      // LINE 外觀（#1527）：沒有左邊的設備頁籤欄，名單不分頁、全部夥伴直接用分組（例如「Claude (7/20)」），每組可收合
-      const flat = skin.value === 'line'
-      const o = { tabDim: dims.tabDim, tabKey: flat ? null : tab.value, groupDim: dims.groupDim, selfNode: info.node, selfName: selfDeviceName.value, nodeNames: nodeNames.value, deviceOrder: devPrefs.deviceOrder, query: query.value, plainText: plain, pins: chatPins.value }
+      if (!isDevice.value && !isNarrow({ mode: ui.mode, width: win.width })) return []
+      const { flat, tabKey, groupDim } = narrowRosterPlan({ narrow: isNarrow({ mode: ui.mode, width: win.width }), skin: skin.value, groupDim: dims.groupDim, tab: tab.value })
+      const o = { tabDim: dims.tabDim, tabKey, groupDim, selfNode: info.node, selfName: selfDeviceName.value, nodeNames: nodeNames.value, deviceOrder: devPrefs.deviceOrder, query: query.value, plainText: plain, pins: chatPins.value }
       // 「通知」對話不進名單（連搜尋也不列），只在「通知」分頁看
       const base = withoutNoticeItems(rosterShownGroups(activeFriends(friendsAct.value), o))
       // 已封存的不放進名單，另成最底下一個預設收合的「已封存（N）」群組（同一個分頁與搜尋字）
@@ -106,7 +106,7 @@ export function useTabsPrefs() {
     })
     const narrowRooms = computed(() => (isNarrow({ mode: ui.mode, width: win.width }) ? hub.rows({ query: query.value, plainText: plain }) : []))
     // 畫面上的分組：最上面多一組「未讀」（#3003），不分設備頁籤與分組方式；和紅點同一份 chatAll
-    const partnerGroups = computed(() => (isDevice.value ? withUnreadGroup(withRoomsGroup(shown.value, narrowRooms.value), chatAll.value, normalizeSearchQuery(query.value), id => lastWords(core.viewOf(id) ?? [])) : []))
+    const partnerGroups = computed(() => ((isDevice.value || isNarrow({ mode: ui.mode, width: win.width })) ? withUnreadGroup(withRoomsGroup(shown.value, narrowRooms.value), chatAll.value, normalizeSearchQuery(query.value), id => lastWords(core.viewOf(id) ?? [])) : []))
     const emptyText = computed(() => (normalizeSearchQuery(query.value) ? '沒有符合的聯絡人。' : conn.value === 'off' ? ROSTER_LOAD_FAIL_TEXT : conn.value !== 'on' ? ROSTER_CONNECTING_TEXT : '這一頁目前沒有視窗。'))
     const openAd = a => openAdWith(a, url => void linkApi.openUrl(url))
     // 左上角的名字＝這台設備的後台名字，只顯示不能改（#1803：設備名稱只在「設定 → 設備」改，全程式只有一個改名入口）
@@ -154,11 +154,10 @@ export function useTabsPrefs() {
     const retryBridgeTermFetch = () => runBridge(() => bridgeApi.retryTermFetch())
     const setBridgePermPhone = on => runBridge(() => bridgeApi.setPermPhone(on))
     const setBridgeMobileView = on => runBridge(() => bridgeApi.setMobileView(on))
-    const setBridgeRemoteInput = on => runBridge(() => bridgeApi.setRemoteInput(on))
     const setBridgeScreenWatch = on => runBridge(() => bridgeApi.setScreenWatch(on))
     const setBridgeUnaddressed = name => runBridge(() => bridgeApi.setUnaddressedTo(String(name ?? '')))
     const takeoverBridge = () => runBridge(() => bridgeApi.takeover())
     // 指引、設定的聊天窗（openPanel／closePanel 在上面）：列表只負責「點一項就開」，內容在右邊分頁或獨立視窗
     const panelGuide = computed(() => panelItem('guide', ui.panel.guide))
-  return { tab, moreOpen, stepAd, jumpAd, query, collapsed, dev, isDevice, top, moreWrap, goTop, chatQuery, chatRows, chatRowsPinned, chatsUnreadN, partnersUnread, moreOn, moreUnreadN, shown, partnerGroups, emptyText, openAd, avBusy, avMsg, avFile, selfHasUpload, say, avMenu, pickAvatar, uploadPicked, removeAvatar, setFrame, setCloseTo, setGuard, resumeGuard, setAutostart, setBridgeRemoteLaunch, setBridgeAutoResume, setBridgeCompact, setBridgeTermServer, retryBridgeTermFetch, setBridgePermPhone, setBridgeMobileView, setBridgeRemoteInput, setBridgeScreenWatch, setBridgeUnaddressed, takeoverBridge, panelGuide }
+  return { tab, moreOpen, stepAd, jumpAd, query, collapsed, dev, isDevice, top, moreWrap, goTop, chatQuery, chatRows, chatRowsPinned, chatsUnreadN, partnersUnread, moreOn, moreUnreadN, shown, partnerGroups, emptyText, openAd, avBusy, avMsg, avFile, selfHasUpload, say, avMenu, pickAvatar, uploadPicked, removeAvatar, setFrame, setCloseTo, setGuard, resumeGuard, setAutostart, setBridgeRemoteLaunch, setBridgeAutoResume, setBridgeCompact, setBridgeTermServer, retryBridgeTermFetch, setBridgePermPhone, setBridgeMobileView, setBridgeScreenWatch, setBridgeUnaddressed, takeoverBridge, panelGuide }
 }

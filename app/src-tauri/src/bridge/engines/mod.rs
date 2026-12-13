@@ -80,6 +80,7 @@ pub struct KeylessList {
     pub removable: Vec<String>,
     /// 寫在手寫設定檔裡、要本人改檔的
     pub config: Vec<String>,
+    pub same_name: Vec<String>,
 }
 
 /// 引擎不支援補編號時 [`Engine::fill_keyless`] 回的記號（引擎集合看到它就略過這個引擎）
@@ -340,6 +341,7 @@ impl EngineSet {
             let one = e.keyless();
             all.removable.extend(one.removable);
             all.config.extend(one.config);
+            all.same_name.extend(one.same_name);
         }
         all
     }

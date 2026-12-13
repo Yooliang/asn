@@ -79,7 +79,12 @@ test('#1253 服務停了：沒有夥伴也要記一次事故；監看連續看�
   // 同一個 if 區塊（到縮排 20 格的 `}` 為止）裡要有 queue_blind；比原本的「後面 400 字內」更嚴，因為搬家後區塊裡多了幾行紀錄，距離超過 400 字
   assert.match(WATCH, /BlindEvent::Became \{(?:(?!\n {20}\})[\s\S])*?queue_blind\(/, '看不到要排通知')
   assert.match(BLIND, /pub fn queue_blind\(/, 'queue_blind 的定義在 blind_notice.rs')
-  assert.match(WATCH, /BlindEvent::Became \{(?:(?!\n {20}\})[\s\S])*?ui_log::append\(/,'要寫進使用者看得到的紀錄')
+  assert.match(WATCH, /BlindEvent::Became \{(?:(?!\n {20}\})[\s\S])*?note_both\(&log,/, '看不到要交給注入的記錄函式')
+  assert.match(WATCH, /fn note_both\([^)]*\) \{[\s\S]*?\n    log\(line\);\n\}/, 'note_both 要呼叫注入的記錄函式')
+  assert.match(WATCH, /fn record\(&self, line: &str\) \{[\s\S]*?\(self\.log\)\(line\);/, '事故行要交給注入的記錄函式')
+  assert.match(WATCH, /pub fn ui_log_fn\([\s\S]*?ui_log::append\(/, '電腦版的記錄函式要寫 ui.log')
+  assert.match(rd('app/src-tauri/src/lib.rs'), /mux_watch::start\([^;]*ui_log_fn\(/, '電腦版啟動監看要傳寫 ui.log 的函式')
+  assert.match(rd('app/src-tauri/src/launch/term/headless.rs'), /mux_watch::start\([^;]*file_log/, '無頭機啟動監看要傳寫 bridge.log 的函式')
 })
 
 test('#1253 通知種類 mux_down／mux_blind 在介面通知中心與後台 relay 都有接', () => {
@@ -106,9 +111,9 @@ test('#2863 固定版本檔的 linux_aarch64 表：兩個鍵寫死比對現值�
     assert.ok(Number.isInteger(v.size) && v.size > 0, `${key}：size`)
   }
   // 換 WezTerm 版本時，同一張 PR 要一起更新這裡
-  const name = d => `wezterm-20240203-110809-5046fc22-asn.4.${d}.aarch64.tar.xz`
+  const name = d => `wezterm-20240203-110809-5046fc22-asn.5.${d}.aarch64.tar.xz`
   assert.deepEqual(arm, {
-    'ubuntu-22.04': { tarball: name('Ubuntu22.04'), sha256: 'd8cdb9de751689cd2c71587e61f7574c631fbc47d35d4a7eaa98a41deb5077c3', size: 15190772 },
-    'debian-12': { tarball: name('Debian12'), sha256: '05b3fefdbf586432baa423e25595d11cccfa5207ed0295a3d73ee2a22a0313a5', size: 15172780 },
+    'ubuntu-22.04': { tarball: name('Ubuntu22.04'), sha256: '7e03be5afee292b57b28e3b30fc5b910dc3a3942ae5b82639b873e44af735d40', size: 15192448 },
+    'debian-12': { tarball: name('Debian12'), sha256: 'b132ac12781eb16c71020e2a91a1ff051da9affb20ff5cdcd0bf871b4969c03d', size: 15173872 },
   })
 })

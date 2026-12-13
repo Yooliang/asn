@@ -15,8 +15,6 @@ use tokio::sync::mpsc::Sender;
 
 /// 這個編號沒有開著的打字（沒開始、對方還沒接受、已經結束或停住）
 pub const NOT_OPEN: &str = "這個畫面現在不能打字";
-/// 補送太久沒確認、停下來時送給畫面的事件（電腦版與手機版相同）
-pub const STALLED_EVENT: &str = "term-view-remote-input-stalled";
 
 /// 一個打字的位子：發起時先占位（還沒有送出端）；對方接受、驗過簽章之後才放上送出端
 struct Slot {
@@ -78,8 +76,8 @@ pub async fn send(inputs: &RemoteInputs, id: &str, data: &str, paste: bool, now_
     Ok(())
 }
 
-/// 打字的補送：每 300 毫秒看一次，那台沒確認的再送；最舊的一幅 5 秒還沒確認就停下（不跳過缺的字），結束這次打字並叫 `on_stalled`
-pub async fn resend_loop<F: FnOnce() + Send + 'static>(views: Arc<RemoteViews>, inputs: Arc<RemoteInputs>, id: String, on_stalled: F) {
+/// 打字的補送：每 300 毫秒看一次，那台沒確認的再送；最舊的一幅 5 秒還沒確認就停下（不跳過缺的字），結束這次打字；原因在結束事件裡告訴本人
+pub async fn resend_loop(views: Arc<RemoteViews>, inputs: Arc<RemoteInputs>, id: String) {
     loop {
         tokio::time::sleep(std::time::Duration::from_millis(300)).await;
         let Some((ob, tx)) = inputs.get(&id) else { break };
@@ -94,7 +92,6 @@ pub async fn resend_loop<F: FnOnce() + Send + 'static>(views: Arc<RemoteViews>, 
         if stalled {
             inputs.stall(&id);
             views.set(&id, Want::Ended);
-            on_stalled();
             break;
         }
         for w in again {
@@ -187,6 +184,21 @@ mod tests {
             let _got = open_one(&inputs, "s2");
             assert!(!inputs.remove("s2"), "正常結束");
             assert_eq!(send(&inputs, "s2", "d", false, NOW).await.err().unwrap(), NOT_OPEN);
+        });
+    }
+
+    #[test]
+    fn _2332_補送太久沒確認_停下並結束這次打字_收尾讀得回是停住的_結束說明講網路不穩() {
+        run(async {
+            let (inputs, views) = (Arc::new(RemoteInputs::default()), Arc::new(RemoteViews::default()));
+            views.add("s1").unwrap();
+            let _got = open_one(&inputs, "s1");
+            send(&inputs, "s1", "a", false, crate::auth::now_ms() - 60_000).await.unwrap();
+            tokio::time::timeout(std::time::Duration::from_secs(5), resend_loop(views.clone(), inputs.clone(), "s1".into())).await.expect("停住就收掉補送");
+            assert_eq!(views.want("s1"), Want::Ended);
+            assert_eq!(send(&inputs, "s1", "b", false, NOW).await.err().unwrap(), NOT_OPEN);
+            assert!(inputs.remove("s1"));
+            assert!(crate::view_remote::end_text("input_stalled").contains("網路不穩"));
         });
     }
 

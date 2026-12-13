@@ -11,6 +11,7 @@ import {
   noticeLastAt, noticeUnread, tabDot
 } from '../../lib/mobile/mobile.mjs'
 import { createSheetCloser } from '../../lib/mobile/sheet-closer.mjs'
+import { bindSheetBack } from '../../lib/mobile/sheet-back.mjs'
 import { showResult } from '../../lib/core/ui-kit.mjs'
 import { MOBILE_PHASE_TEXT, createMobileCall } from '../../lib/mobile/mobile-call.mjs'
 import { canDictate, createMobileDictation } from '../../lib/mobile/mobile-dictation.mjs'
@@ -29,7 +30,7 @@ import { invoke, mobileStateApi } from '../../lib/core/tauri.mjs'
 import { deviceNameOf } from '../../lib/device/device-known.mjs'
 import { playUpdateVersion } from '../../lib/update/play-update.mjs'
 import {
-  ROOM_POLL_MS, ROOM_EMPTY_HINT, ROOM_EMPTY_TEXT, ROOM_LOAD_FAIL_TEXT, isRoomChat, roomChatId,
+  ROOM_POLL_MS, ROOM_EMPTY_HINT, ROOM_EMPTY_TEXT, ROOM_GONE_TEXT, ROOM_LOAD_FAIL_TEXT, isRoomChat, reconcileRoomChat, roomChatId,
   roomIdOf, roomPseudoFriend
 } from '../../lib/mobile/mobile-rooms.mjs'
 import { createGroupFlow } from '../../lib/rooms/group-flow.mjs'
@@ -42,7 +43,7 @@ import { pageTitle } from '../../lib/mobile/mobile-nav.mjs'
 import {
   bridge, callOn, setLiveCall, info, screen, reloginWatch, nav, fourthSt, fourthNav, lastChat,
   setMemberJump, prefs, speaker, friends, conn, nodeNames, devPrefs, logs, avatars, query, banner,
-  core, roomsHook, roomBells, lastMap, go, goTab, pushLog, dropPageJump, pageJumpActive
+  core, roomsHook, roomBells, lastMap, go, goTab, pushLog, dropPageJump, pageJumpActive, launchResultNotice
 } from './boot.mjs'
 import { capsAndroid } from '../../shells/caps-android.mjs'
 import { transportsFor } from '../../shells/transports.mjs'
@@ -112,6 +113,10 @@ export function useChats() {
       if (isRoomChat(lastChat.value) && nav.tab === 'chats') await showRoom()
     }
     roomsHook.refresh = refreshRooms
+    watch([rooms, roomsLoaded, roomsErr, () => hub.st.signed], () => {
+      const next = reconcileRoomChat(lastChat.value, rooms.value, { loaded: roomsLoaded.value, err: roomsErr.value, signed: hub.st.signed })
+      if (next !== lastChat.value) lastChat.value = next
+    })
     // 讀這個群組新的訊息（接在已有的後面）與待主持人確認的卡片；在看的時候順便標已讀
     async function showRoom() { const id = roomIdOf(lastChat.value); await hub.read(id); await hub.loadCards(id) }
     const postRoom = (chatId, text, opts) => hub.post(roomIdOf(chatId), text, { replySeq: opts?.replySeq })
@@ -128,7 +133,7 @@ export function useChats() {
     })
     watch(() => groupFlow.state.view, v => {
       if (v && nav.sheet !== 'group') go({ tab: nav.tab, sheet: 'group' })
-      else if (!v && nav.sheet === 'group') history.back()
+      else if (!v && nav.sheet === 'group') fourthNav.backOnce()
     })
     watch(() => nav.sheet, s => { if (s !== 'group' && groupFlow.state.view) groupFlow.close() })
     // 對話標頭「⋯」多出的項目：一對一對話「邀請別人加入」；群組再加「成員與設定」
@@ -140,7 +145,7 @@ export function useChats() {
     function pickGroup(key) {
       const f = opsFriend.value
       if (!f) return
-      history.back()   // 先收起「⋯」選單，再開群組對話框
+      if (!fourthNav.backOnce()) return
       setTimeout(() => {
         if (key === 'manage' && f.room) groupFlow.openManage(roomIdOf(f.id))
         else if (key === 'addai' && f.room) groupFlow.openManage(roomIdOf(f.id), { focusAdd: true })
@@ -157,13 +162,15 @@ export function useChats() {
       void refreshRooms()
     }
     const unreadTotal = computed(() => chatRowsUnread(unreadRows.value))   // 「夥伴」分頁的紅點（#1429）：和夥伴頁最上面的「未讀」那一組同一份（#1438）
-    const noticeDot = computed(() => noticeUnread(friends.value))
+    const noticeDot = computed(() => noticeUnread(friends.value) + Number(launchResultNotice.st.unseen))
     // Play 安裝的版本（不能自己下載更新）：版本紀錄裡 Play 上最新的版本比自己新 → 「設定」分頁與設定列表的「更新」那列亮紅點（#1437）
     const playNewVersion = computed(() => playUpdateVersion(rel, info.version))
     const tabHasDot = t => tabDot(t, { chats: unreadTotal.value, notice: noticeDot.value, update: playNewVersion.value !== '' })
     // 內頁佔著第四格、人已經離開它（3 分鐘計時中）時有新通知進來：第四格馬上變回「通知」（#1429）。雲端代理的金鑰還在內頁上時不動（金鑰只顯示一次）
     // 看通知最新一則的時間（不看未讀數：名單重載時未讀數會 0→N，不是新通知）
     watch(() => noticeLastAt(friends.value), (n, o) => { if (isNewNotice(o, n) && !cloudSt.created && !lchDraft.value) fourthNav.noticeArrived() })
+    watch(() => launchResultNotice.st.unseen, on => { if (on && !cloudSt.created && !lchDraft.value) fourthNav.noticeArrived() })
+    watch(() => [nav.tab, launchResultNotice.st.unseen], () => launchResultNotice.viewing(nav.tab))
     const emptyText = computed(() => (query.value.trim() ? '找不到符合的聯絡人。' : conn.value === 'off' ? ROSTER_LOAD_FAIL_TEXT : conn.value === 'connecting' ? ROSTER_CONNECTING_TEXT : '名單上還沒有夥伴。'))
     const avOf = f => avatarSrc(f, { avatars: avatars.value })
     const avById = id => { const f = friends.value.find(x => x.id === id); return f ? avOf(f) : '' }
@@ -172,7 +179,7 @@ export function useChats() {
       if (!isRoomChat(lastChat.value)) return chatPageState(friends.value, lastChat.value)
       const row = roomRowOf(roomIdOf(lastChat.value))
       if (row) return { kind: 'friend', friend: roomPseudoFriend(row), text: '' }
-      return roomsLoaded.value ? { kind: 'empty', friend: null, text: ROOM_EMPTY_TEXT } : { kind: 'loading', friend: null, text: roomsErr.value ? ROOM_LOAD_FAIL_TEXT : '載入中…' }
+      return roomsLoaded.value ? { kind: 'empty', friend: null, text: rooms.value.length ? ROOM_GONE_TEXT : ROOM_EMPTY_TEXT } : { kind: 'loading', friend: null, text: roomsErr.value ? ROOM_LOAD_FAIL_TEXT : '載入中…' }
     })
     const chatFriend = computed(() => chatState.value.friend)
     const chatEmptyText = computed(() => chatState.value.text)
@@ -199,11 +206,11 @@ export function useChats() {
     function onPhotoViewer(open) {
       photoShown = open
       if (open) { if (nav.tab === HOME_TAB && !nav.sheet && !fourthNav.busy()) go(photoNav()) }
-      else if (nav.sheet === 'photo' && !fourthNav.busy()) history.back()
+      else if (nav.sheet === 'photo') fourthNav.backOnce()
     }
     watch(() => nav.sheet, s => { if (s !== 'photo' && photoShown) chatPaneEl.value?.closeViewer?.() })
     window.addEventListener('keydown', e => { if (e.key === 'Escape') closeOffline() })
-    const headTerm = computed(() => { const p = chatPaneEl.value; return p && p.mSwitch ? p.mToggle : null })
+    const headTerm = computed(() => { const p = chatPaneEl.value; return p && p.mSwitch ? { ...p.mToggle, on: p.remoteShown === true } : null })
     function toggleHeadTerm() { const p = chatPaneEl.value; if (!p || !p.mSwitch) return; if (p.remoteShown) p.showMsgs(); else p.showTerm() }
     const chatLog = computed(() => (isRoomChat(lastChat.value) ? hub.view(roomIdOf(lastChat.value)) : logs[lastChat.value]) ?? [])
     // 群組裡點成員（#1515）：用成員的夥伴代號換成夥伴 id，在夥伴名單裡就換成那一位，推一筆對話分頁的記錄（返回鍵回到群組，見 popstate）；
@@ -259,7 +266,7 @@ export function useChats() {
       fourthNav.layJump(to, { jumpFrom: id, jumpTo: id })
     }
     // 對話左上「返回」：從設備詳情點進來的回那台（跟系統返回鍵同一步），其他回「夥伴」分頁
-    const chatBack = () => { if (history.state?.jumpBack === true && pageJumpActive()) history.back(); else goTab('list') }
+    const chatBack = () => { if (history.state?.jumpBack === true && pageJumpActive()) fourthNav.backOnce(); else goTab('list') }
     // 對話往上捲到頂：載入更舊的信；群組訊息編號點了、那一則還沒載入（opts.toSeq，#1530）：往前補載到那一則
     const loadOlder = (id, opts) => (isRoomChat(id) && Number.isInteger(opts?.toSeq) ? hub.loadBack(roomIdOf(id), opts.toSeq) : core.loadOlder(id))
     // 對話分頁正在顯示某位：標已讀、補往來。切到對話分頁、換了最後使用的那位、名單載入完都會跑
@@ -278,7 +285,7 @@ export function useChats() {
     const noticeShown = computed(() => nav.tab === 'notice' && !nav.sheet && !!noticeChat.value)
     function showNotice() { if (!noticeShown.value) return; core.markRead(NOTICE_ID); pushLog(NOTICE_ID) }
     watch([noticeShown, () => noticeChat.value?.unread, () => noticeLog.value.length], showNotice, { immediate: true })
-    const back = () => history.back()
+    const back = () => fourthNav.backOnce()
     // 內頁：目前的內頁與標題（標題在內頁自己的頂端）
     const fourthPage = computed(() => fourthSt.fourth?.page ?? null)
     const fourthTitle = computed(() => (fourthPage.value?.kind === 'acct' ? acctTitle.value : pageTitle(fourthPage.value)))
@@ -305,13 +312,24 @@ export function useChats() {
       })),
     } : null
     // 語音輸入（純輸入法，不限對象）：同一套外殼；這支手機沒有語音辨識服務就不給（畫面不出現按鈕）
+    const voiceHeld = ref(false)
+    let voiceOnBack = null
+    const voiceSheet = bindSheetBack({ record: 'voice', nav, push: sheet => go({ tab: nav.tab, chat: nav.chat, sheet }), gate: fourthNav, isOpen: () => voiceHeld.value, onBack: () => voiceOnBack?.() })
+    const holdBack = onBack => {
+      if (!voiceSheet.open()) return null
+      voiceOnBack = onBack
+      voiceHeld.value = true
+      return () => { voiceOnBack = null; voiceHeld.value = false }
+    }
     const dictApi = canDictate(bridge?.call) ? {
       newDictation: ({ hints, onText } = {}) => createMobileDictation({ hints, onText, native: bridge.call, reactive, log: m => console.info('[ASN]', m) }),
+      holdBack,
+      keepAwake: on => bridge?.keepAwake(on),
     } : null
     const onCallState = on => { callOn.value = on; if (on) speaker?.stop(); bridge?.keepAwake(on) }   // 開始通話就停掉念出（兩邊不要同時出聲）
     const sendTo = async (id, text, opts) => { if (isRoomChat(id)) return postRoom(id, text, opts); const r = await core.send(id, text, opts); if (!r.ok) console.info('[ASN] send failed', r.error) }
     const nudgeTo = id => { if (!isRoomChat(id)) core.nudge(id) }   // 群組沒有震動與傳檔（工具列的鈕在群組畫面已藏起來）
-    const addBarRecord = e => { if (!isRoomChat(e?.friendId)) core.addBarRecord(e?.friendId, e?.text, e?.rid) }   // 對話底部那一條要留的記錄：e＝{ friendId, text, tone, key }，寫進那位夥伴對話尾端
+    const addBarRecord = e => { if (!isRoomChat(e?.friendId)) core.addBarRecord(e?.friendId, e?.text, e?.rid, e?.look) }   // 對話底部那一條要留的記錄：e＝{ friendId, text, tone, key }，寫進那位夥伴對話尾端
     // 送一張附件；done（選填）收 { ok, error }：一次選多張時等這張的結果再送下一張（#1497）。流程跟電腦版共用（lib/photo/attach-send.mjs）；core 開機後才有，所以傳取得它的函式；群組送完在對話分頁時重讀那個群組
     const sendAttachTo = createSendAttachTo({ hub, getCore: () => core, afterRoomPost: () => { if (nav.tab === 'chats') void showRoom() } })
     const bindLate = v => {

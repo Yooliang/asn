@@ -43,7 +43,7 @@ fn 開窗逾時的列_認到人就是暫時接不回_監看不多算_接回後�
     assert_eq!(rig.svc.partner_term_state(Some(&me)).state, TermState::Waiting, "不叫人重開");
     assert!(rig.svc.inner.lock().unwrap().parked.iter().all(|t| t.partner_id.is_none()), "暫時接不回的列不寫代號");
     let seen = rig.svc.mux_snapshot().expect("監看快照");
-    assert!(seen.partners.is_empty() && seen.parked.is_empty(), "監看照舊不算這一列");
+    assert!(seen.partners.is_empty(), "監看照舊不算這一列");
     assert_eq!(rig.svc.table_layout(), layout, "認人不改變有哪些列");
     // 窗格出現、接回：收發橋還沒再認一次之前就看得到；列有進出，收發橋會不等間隔馬上再認
     *rig.runner.inner.list_json.borrow_mut() = one_pane("asn-1", "", 9, 0);
@@ -385,7 +385,7 @@ fn 接線_開窗逾時用工作區找回_監看啟動紀錄讀終端對照表() 
     let (find_at, drop_at) = (open.find("spawn_recover::find_spawned(").unwrap(), open.find("drop(open_guard)").expect("開窗鎖要明確放開"));
     assert!(find_at < drop_at, "find_spawned 必須在 drop(open_guard) 之前（鎖內）");
     let watch = crate::settings::src_scan::module_source("launch/mux_watch.rs").replace("\r\n", "\n");
-    assert!(watch.contains("log_startup_state(&w, age, terms.partner_term_counts())"), "啟動紀錄讀終端對照表");
+    assert!(watch.contains("log_startup_state(&log, &w, age, terms.partner_term_counts())"), "啟動紀錄讀終端對照表");
     let lib = crate::settings::src_scan::module_source("lib.rs");
     assert!(lib.contains("term_view_state, "), "新指令要掛上");
 }

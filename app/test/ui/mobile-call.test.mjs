@@ -6,6 +6,8 @@ import { createMobileCall, canCallPartner, MOBILE_PHASE_TEXT, MIC_DENIED_TEXT, N
 import { CALL_MARKER, ECHO_GUARD_MS, REPLY_TIMEOUT_MS } from '../../ui/lib/call/call-session.mjs'
 import { CALL_POLL_MS, startCallPoll } from '../../ui/lib/call/call-poll.mjs'
 import { androidBridge } from '../../ui/lib/mobile/mobile.mjs'
+import { bindShellEvents } from '../../ui/lib/mobile/shell-events.mjs'
+import { createEventHub } from '../../ui/lib/core/event-hub.mjs'
 
 function clock() {
   let t = 0, seq = 0
@@ -306,6 +308,7 @@ test('階段文字：手機用自己的說法，五個階段都有', () => {
 
 test('外殼橋：事件用字串推進來；外殼太舊沒有通話方法就回 null', () => {
   const win = { AsnAndroid: { vibrate() {}, callAvailable: () => true, callMicState: () => 'granted', callSpeak: (id, t) => { win.said = [id, t] } } }
+  bindShellEvents(win, createEventHub())
   const b = androidBridge(win)
   assert.equal(b.call.available(), true)
   assert.equal(b.call.micState(), 'granted')
@@ -315,11 +318,12 @@ test('外殼橋：事件用字串推進來；外殼太舊沒有通話方法就�
   win.__asnCallEvent('{"t":"result","text":"你好"}')
   win.__asnCallEvent('壞掉的')
   assert.deepEqual(got, [{ t: 'result', text: '你好' }])
-  off(); assert.equal(win.__asnCallEvent, null)
+  off(); win.__asnCallEvent('{"t":"result","text":"再見"}')
+  assert.deepEqual(got, [{ t: 'result', text: '你好' }], '退訂之後收不到')
   assert.equal(androidBridge({ AsnAndroid: { vibrate() {} } }).call, null)
 })
 
-test('手機通話：開始聽時把名字（JSON 陣列字串）交給外殼；沒給就是空陣列', async () => {
+test('手機通話：開始聽時把名字加常用英文詞（JSON 陣列字串）交給外殼；沒給名字就只有英文詞（#3779）', async () => {
   const seen = []
   const mk = hints => {
     const native = fakeNative()
@@ -331,6 +335,6 @@ test('手機通話：開始聽時把名字（JSON 陣列字串）交給外殼；
   assert.equal(await a.start([]), true)
   const b = mk(undefined)
   assert.equal(await b.start([]), true)
-  assert.deepEqual(seen, ['["希緒","正見"]', '[]'])
+  assert.deepEqual(seen, ['["希緒","正見","issue","PR","commit","merge","Claude","ASN"]', '["issue","PR","commit","merge","Claude","ASN"]'])
   await a.end(); await b.end()
 })

@@ -20,7 +20,6 @@ import { DEFAULT_CFG, STT_LANG_LABEL, STT_MODEL_LABEL } from '../../ui/lib/voice
 import { normalizeLaunchPrefs } from '../../ui/lib/launch/launch-prefs.mjs'
 import { autoCheckFromSaved } from '../../ui/lib/update/update.mjs'
 import { normalizeNowPlaying } from '../../ui/lib/roster/now-playing.mjs'
-import { AI_WAKE_LIMIT_DEFAULT } from '../../ui/lib/settings/ai-wake-limit.mjs'
 import { LAUNCH_INSTALL_BTN } from '../../ui/lib/core/flags.mjs'
 import { RESUME_WAIT_MS, ASN_RESTART_WAIT_MS } from '../../ui/lib/tasks/task-manager.mjs'
 import { LOCAL_KEYS } from '../../ui/lib/settings/local-prefs.mjs'
@@ -76,7 +75,6 @@ const defaults = () => {
     { token: 'app.launch-display', includes: [lp.launchDisplay === 'background' ? '背景' : '前景'] },
     { token: 'autoCheck', startsWith: autoCheckFromSaved(undefined) ? '開' : '關' },
     { token: 'now-playing', startsWith: normalizeNowPlaying(undefined) ? '開' : '關' },
-    { token: 'app.ai-wake-limit', startsWith: String(AI_WAKE_LIMIT_DEFAULT) },
     { token: 'app.other-account-auto', startsWith: '開', code: [['../supabase/migrations/20261207210000_other_account_auto.sql', /'other_account_auto'\) is distinct from 'false'::jsonb/]] },
     { token: 'app.me-status', includes: ['在線'], code: [['ui/pages/list/list.js', /reactive\(\{ psm: '', status: 'online'/]] },
     { token: 'app.me-psm', startsWith: '空白', code: [['ui/pages/list/list.js', /reactive\(\{ psm: '', status: 'online'/]] },
@@ -90,7 +88,6 @@ const defaults = () => {
     bridgeOn('bridge-screen-watch', 'screen_watch_off'),
     bridgeOn('bridge-perm-phone', 'perm_phone_off'),
     bridgeOn('bridge-mobile-view', 'mobile_view_off'),
-    bridgeOn('bridge-remote-input', 'remote_input_off'),
     { ...bridgeOn('bridge-compact', 'compact_handoff_off'), includes: [`${rustConst(readFile('src-tauri/src/bridge/compact.rs'), 'N_DEFAULT')} 次`] },
     { token: 'bridge-unaddressed', startsWith: '空白', code: [[BRIDGE, /impl Default for BridgeSettings[\s\S]*?\bunaddressed_to: String::new\(\)/]] },
     // 設備順序、顯示、移除：存檔欄位讀進來都是 normalizeKeys，沒存過就是空陣列
@@ -347,7 +344,7 @@ const withoutToken = (text, tok) => {
 
 test('#1853 存檔欄位：標準答案取得到（Rust 具名 Doc、asn-me.json、localStorage 都有東西）', () => {
   const f = T.files
-  assert.deepEqual(f.bridge.length, 15)   // 含 #2440 的 sys_alert_room、sys_alert_file
+  assert.deepEqual(f.bridge.length, 14)   // 含 #2440 的 sys_alert_room、sys_alert_file
   assert.deepEqual(f.voice, ['tts_voice', 'tts_auto', 'stt_lang', 'stt_model'])
   assert.ok(f.me.includes('autoAddClaude') && f.me.includes('navTab') && f.me.includes('pendingDeviceName'))
   assert.deepEqual([...f.local], [...LOCAL_KEYS])

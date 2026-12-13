@@ -232,6 +232,15 @@ pub(crate) fn mux_row_of_process(os: &dyn super::switch::Os, pid: u32) -> Option
     }
 }
 
+pub(crate) fn note_closing(id: &str, on: bool) {
+    #[cfg(all(term_host, not(test)))]
+    if let Some(t) = GLOBAL.get() {
+        t.set_closing(id, on);
+    }
+    #[cfg(not(all(term_host, not(test))))]
+    let _ = (id, on);
+}
+
 /// 測試用：指定（或清掉）詳情讀到的終端狀態
 #[cfg(test)]
 pub(crate) fn set_test_term_state(state: Option<TermState>) {
@@ -466,10 +475,7 @@ impl super::pi_term::PiTermHost for LiveTerms {
     }
     fn start_pi(&self, cwd: &Path, argv: &[String], env: &EnvVars, hidden: bool) -> Result<u32, super::win_term::WinOpenError> {
         self.ensure_config().map_err(super::win_term::WinOpenError::NotStarted)?;
-        let (_, gui) = TermService::start_pi_staged(self, cwd, argv, env)?;
-        if hidden && !self.use_mux {
-            hide_gui(gui);
-        }
+        let (_, gui) = TermService::start_pi_with(self, cwd, argv, env, hidden)?;
         Ok(gui)
     }
 }

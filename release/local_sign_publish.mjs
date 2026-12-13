@@ -1,5 +1,5 @@
 // 發版機器的本機一步（#1892 規格 2.5）：確認來源 → 下載 CI 的未簽章安裝檔 → 本機簽章 → 驗簽與反向驗證 → 產 latest.json／index.html → 版本不退
-//   →（以上全過才）寫入網站檔、發 GitHub Release → firebase 部署 → 線上核對 → 官網版本紀錄 → 貼群組 → 提交回 main。
+//   →（以上全過才）發 GitHub Release → 網站檔推主線 → firebase 部署 → 線上核對 → 官網版本紀錄 → 貼群組。
 // 發版只建一次（雯 11-20、asn真 同意）：CI 已把正式建置（含冒煙、npm test）做完，這裡全過之前不推 main、不發 Release、不部署官網；
 // 失敗就丟掉版號提交、重來。--dry-run 只跑到版本不退，全部寫暫存資料夾，不呼叫任何發布類函式。
 //
@@ -22,12 +22,13 @@ import { SiteFilesError, SITE_BASE as SHARED_SITE_BASE, buildSiteFiles, compareV
 import { verifyOnline } from './verify_online.mjs'
 import { checkRecord } from './site_record_check.mjs'
 import { listZip } from './zip_lite.mjs'
-import { REPO, publishRelease as realPublishRelease, attachToRelease as realAttachToRelease, realGh, realGhDownload, sha256 } from './github_release.mjs'
+import { REPO, publishRelease as realPublishRelease, attachToRelease as realAttachToRelease, realGh, realGhDownload, realGhDownloadArtifact, realGhUpload, releaseState, reuseReleaseSig, sha256 } from './github_release.mjs'
+import { pushSiteToMain, checkoutSiteSha, redeployIfSiteMoved } from './site_to_main.mjs'
 import { linuxSignPublish } from './linux_publish.mjs'
 import { makeAsnCli, asnCliFail, formatPostFailedMarker } from './asn_cli.mjs'
-import { onlineAheadOfMain } from './abort_notice.mjs'
 import { EXIT_HEAD_BEHIND } from './auto_publish_core.mjs'
-import { StepError, bad, trimmed } from './linux_latest_lib.mjs'
+import { StepError, bad, keepSameVersionLinux, trimmed } from './linux_latest_lib.mjs'
+import { checkTagRefs, gitAncestorProbe, notOnRefsMessage } from './release_line.mjs'
 
 export const WORKFLOW = '.github/workflows/asn-release.yml'
 // asn-installer-signed：#2024 起 CI 的 desktop-sign 會多產這一包（GitHub 上簽好的安裝檔）。這裡只允許它存在、不使用，
@@ -141,7 +142,7 @@ export async function localSignPublish(opts, deps) {
 
     // ---- 1 來源綁定（簽章前全部要過）
     await step(1, '來源綁定', async () => {
-      if (!gitOk(['merge-base', '--is-ancestor', S.tagSha, 'origin/main'])) bad(`標籤 ${tag} 的 commit 不是 origin/main 的祖先（標籤只能打在 main）`)
+      { const res = checkTagRefs(tag, gitAncestorProbe(git, S.tagSha)); if (!res.ok) bad(notOnRefsMessage(tag, res.tried)) }
       const a = blobOf(tag, WORKFLOW), b = blobOf('origin/main', WORKFLOW)
       if (!a || !b) bad(`讀不到 ${WORKFLOW}（標籤或 origin/main 上沒有）`)
       if (a !== b) bad(`標籤上的 ${WORKFLOW} 與 origin/main 上的不同（位元組不相同）`)
@@ -190,10 +191,10 @@ export async function localSignPublish(opts, deps) {
     await step(2, '下載與來源證明', async () => {
       S.dir = deps.mkTmp()
       if (fsx.readdirSync(S.dir).length) bad('下載資料夾不是空的')
-      const fetchZip = (name, wanted) => {
+      const fetchZip = async (name, wanted) => {
         const art = S.artifacts.get(name)
         const zip = path.join(S.dir, `${name}.zip`)
-        ghDownloadArtifact(art.id, zip)
+        await ghDownloadArtifact(art.id, zip)
         const want = String(art.digest ?? '').replace(/^sha256:/, '')
         if (!/^[0-9a-f]{64}$/.test(want)) bad(`artifact ${name} 的 API 沒有 sha256 digest`)
         const buf = fsx.readFileSync(zip)
@@ -207,7 +208,7 @@ export async function localSignPublish(opts, deps) {
         return out
       }
       const exeName = installerName(version)
-      const inst = fetchZip('asn-installer-unsigned', [exeName, 'SHA256SUMS.txt'])
+      const inst = await fetchZip('asn-installer-unsigned', [exeName, 'SHA256SUMS.txt'])
       if (!inst[exeName]?.length) bad(`artifact 裡沒有 ${exeName}`)
       if (!inst['SHA256SUMS.txt']) bad('artifact 裡沒有 SHA256SUMS.txt')
       const sums = new Map(inst['SHA256SUMS.txt'].toString('utf8').split(/\r?\n/).map(l => /^([0-9a-f]{64}) [ *]?(\S.*)$/.exec(l)).filter(Boolean).map(m => [m[2], m[1]]))
@@ -225,7 +226,7 @@ export async function localSignPublish(opts, deps) {
       if (opts.itemsFile) {
         try { given = JSON.parse(fsx.readFileSync(opts.itemsFile, 'utf8')) } catch { bad('--items-file 讀不到或不是合法的 JSON') }
       } else if (S.artifacts.has('asn-site-draft')) {
-        const d = fetchZip('asn-site-draft', ['site-record-draft.json'])
+        const d = await fetchZip('asn-site-draft', ['site-record-draft.json'])
         if (!d['site-record-draft.json']) bad('asn-site-draft 裡沒有 site-record-draft.json')
         try { given = JSON.parse(d['site-record-draft.json'].toString('utf8')) } catch { bad('site-record-draft.json 不是合法的 JSON') }
       } else bad('沒有官網紀錄草稿（asn-site-draft），也沒給 --items-file')
@@ -247,7 +248,10 @@ export async function localSignPublish(opts, deps) {
 
     // ---- 3 本機簽章
     await step(3, '本機簽章', async () => {
-      const sigPath = await signer.sign(S.exe)
+      let old
+      try { old = await reuseReleaseSig({ gh, fetchFn, version, name: `${installerName(version)}.sig`, log }) } catch (e) { bad(e.message) }
+      if (old) fsx.writeFileSync(`${S.exe}.sig`, old)
+      const sigPath = old ? `${S.exe}.sig` : await signer.sign(S.exe)
       if (sigPath !== `${S.exe}.sig`) bad('簽章檔不在預期的位置（安裝檔旁的 .sig）')
       S.sigText = fsx.readFileSync(sigPath, 'utf8')
       if (!S.sigText.trim()) bad('簽章檔是空的')
@@ -300,12 +304,10 @@ export async function localSignPublish(opts, deps) {
       return { ok: true, dryRun: true, failedStep: null, completed, record: S.record, latest: S.latest, dir: S.dir }
     }
 
-    // ---- 7 寫入網站檔並發 Release
-    await step(7, '寫入網站檔並發 Release', async () => {
-      fsx.writeFileSync(path.join(repoRoot, ...SITE_FILES[0].split('/')), S.latestText)
-      fsx.writeFileSync(path.join(repoRoot, ...SITE_FILES[1].split('/')), S.indexText)
+    // ---- 7 發 Release
+    await step(7, '發 Release', async () => {
       await publishRelease({
-        version, target: S.tagSha, notes: S.notes, gh, ghDownload, fetchFn, log,
+        version, target: S.tagSha, notes: S.notes, gh, ghDownload, ghUpload: deps.ghUpload, fetchFn, log,
         files: [{ name: installerName(version), file: S.exe }, { name: `${installerName(version)}.sig`, file: S.sigPath }],
       })
     })
@@ -313,7 +315,7 @@ export async function localSignPublish(opts, deps) {
     // #1964：latest.json 只有一個 version，舊的 Linux 項不能留（Linux 端會看到新版、裝到舊檔，無限更新），所以電腦版部署後 Linux 項會暫時沒有。
     // 不靜默：每次都寫 log；這版沒打 linux-v 標籤（不發 Linux）時另貼群組。有發 Linux 時空窗只有幾分鐘（常駐程式接著跑），不貼群組以免洗版（領隊 #1964 定 A）
     const noteLinuxGap = async () => {
-      if (!S.onlineHadLinux) return
+      if (!S.onlineHadLinux || S.keptLinux) return
       let linuxTag = ''
       try { linuxTag = String(git(['tag', '--list', `linux-v${version}`])).trim() } catch { linuxTag = '' }
       const releasing = !!linuxTag
@@ -321,14 +323,40 @@ export async function localSignPublish(opts, deps) {
       if (!releasing) await post(`【Linux 更新資訊暫停】v${version}：這版不發 Linux，Linux 使用者停在上一版，直到下一個有 Linux 的版本。`)
     }
 
-    // ---- 8 firebase 部署（predeploy 照舊由 firebase.json 觸發）
-    await step(8, 'firebase 部署', async () => {
+    await step(8, '網站檔推主線', async () => {
+      let cl
+      try { cl = showAt(tag, 'app/CHANGELOG.md') } catch { bad('讀不到標籤上的 CHANGELOG.md') }
+      const samePubDate = text => { try { const m = JSON.parse(text); return m.version === version && String(m.platforms?.[PLATFORM]?.signature ?? '').trim() === String(S.sigText).trim() && m.pub_date ? new Date(m.pub_date) : null } catch { return null } }
+      const r = await pushSiteToMain({
+        git, fsx, mkTmp: deps.mkTmp, log, version, runTests,
+        message: `發版 v${version}：更新 latest.json 與首頁下載連結`,
+        isPublic: () => { const st = releaseState(gh, version); return !!st && st.draft === false },
+        build: main => {
+          let built
+          try { built = buildSiteFiles({ version, sigText: S.sigText, changelog: cl, indexHtml: main[SITE_FILES[1]], pubDate: samePubDate(main[SITE_FILES[0]]) ?? new Date(now()), date: S.record.date }) } catch (e) { if (e instanceof SiteFilesError) bad(e.message); throw e }
+          const out = keepSameVersionLinux({ version, latestText: built.latestText, indexText: built.indexText, mainText: main[SITE_FILES[0]] })
+          S.keptLinux = out.kept
+          if (out.kept) log(`主線上已有 v${version} 的 Linux 項，照樣保留`)
+          S.notes = built.notes
+          S.latest = JSON.parse(out.latestText)
+          S.latestText = out.latestText
+          S.indexText = out.indexText
+          return { [SITE_FILES[0]]: out.latestText, [SITE_FILES[1]]: out.indexText }
+        },
+      })
+      checkoutSiteSha(git, r.sha)
+      S.siteSha = r.sha
+    })
+
+    // ---- 9 firebase 部署（predeploy 照舊由 firebase.json 觸發；部署的是主線的 site/）
+    await step(9, 'firebase 部署', async () => {
       await firebase({ version: S.firebaseVersion, args: ['deploy', '--only', 'hosting', '--project', FIREBASE_PROJECT], cwd: path.join(repoRoot, 'site') })
+      redeployIfSiteMoved({ git, gh, repo: REPO, sha: S.siteSha, log })
       await noteLinuxGap()
     })
 
     // ---- 9 線上核對
-    await step(9, '線上核對', async () => {
+    await step(10, '線上核對', async () => {
       const skill = JSON.parse(fsx.readFileSync(path.join(repoRoot, 'site', 'public', 'skill', 'version.json'), 'utf8'))
       const r = await verifyOnline({
         expected: { version, notes: S.latest.notes, signature: S.latest.platforms[PLATFORM].signature, sigText: S.sigText, exeSha256: S.exeSha, exeSize: S.exeSize, skill },
@@ -338,7 +366,7 @@ export async function localSignPublish(opts, deps) {
     })
 
     // ---- 10 官網版本紀錄
-    await step(10, '官網版本紀錄', async () => {
+    await step(11, '官網版本紀錄', async () => {
       const rec = buildRecord()
       const problems = checkRecord(rec)
       if (problems.length) bad(`官網紀錄再檢查沒過：${problems.map(p => p.message).join('；')}`)
@@ -350,10 +378,9 @@ export async function localSignPublish(opts, deps) {
     })
 
     // ---- 11 貼群組
-    await step(11, '貼群組', async () => {
-      const text = `【發版完成】v${version}：安裝檔已發 GitHub Release、官網已部署並線上核對通過、官網版本紀錄已寫入（平台：${S.record.platforms.join('、')}）。commit ${S.record.commit}。接著提交兩個網站檔回 main。`
-      // 貼群組失敗只記 log、不中止（#2093）：工作機常駐程式不在 Claude 視窗裡，asn-cli 寄信會被拒；
-      // 此時 Release、部署、官網紀錄都已完成，不能因此讓網站檔停在沒提交回 main
+    await step(12, '貼群組', async () => {
+      const text = `【發版完成】v${version}：安裝檔已發 GitHub Release、官網已部署並線上核對通過、官網版本紀錄已寫入（平台：${S.record.platforms.join('、')}）。commit ${S.record.commit}。網站檔已提交回 main。`
+      // 貼群組失敗只記 log、不中止（#2093）：工作機常駐程式不在 Claude 視窗裡，asn-cli 寄信會被拒
       let r
       try { r = await asnCli(['send', '--room', room, '--body', text]) } catch (e) { r = { status: 1, stderr: e?.message } }
       if (r?.status !== 0) {
@@ -363,53 +390,12 @@ export async function localSignPublish(opts, deps) {
       }
     })
 
-    // ---- 12 提交回 main
-    await step(12, '提交回 main', async () => {
-      const staged = git(['diff', '--cached', '--name-only']).split('\n').map(s => s.trim()).filter(Boolean)
-      const extra = staged.filter(f => !SITE_FILES.includes(f))
-      if (extra.length) bad(`暫存區有網站檔以外的檔案：${extra.slice(0, 5).join('、')}`)
-      const changed = git(['status', '--porcelain', '--', ...SITE_FILES]).trim()
-      if (!changed) { log('兩個網站檔與 HEAD 相同，不需要提交'); return }
-      const t = await runTests()
-      if (!t?.ok) bad('提交前的相關測試沒過')
-      // 標籤可以落後 main：不在標籤 commit 上提交，改在最新 origin/main 上用暫存的 worktree 只套這兩個檔，
-      // 不動使用者目前工作樹與暫存區的其他東西；推送被拒（有人又推了）就重新 fetch 重做，最多共 3 次，不強推、不 rebase。
-      const MAX_TRIES = 3
-      for (let attempt = 1; attempt <= MAX_TRIES; attempt++) {
-        git(['fetch', 'origin', 'main', '--quiet'])
-        const base = trimmed(git(['rev-parse', 'origin/main']))
-        if (!/^[0-9a-f]{40}$/.test(base)) bad('讀不到最新 origin/main 的 commit')
-        for (const f of SITE_FILES) {
-          const onTag = blobOf(tag, f), onMain = blobOf(base, f)
-          if (!onTag || onTag !== onMain) bad(`最新 origin/main 上的 ${f} 與標籤 ${tag} 上的不同（標籤之後有人改過）：不覆蓋，請人工處理`)
-        }
-        const wt = deps.mkTmp()
-        let sha
-        try {
-          git(['worktree', 'add', '--detach', wt, base])
-          for (const f of SITE_FILES) {
-            const dest = path.join(wt, ...f.split('/'))
-            fsx.mkdirSync(path.dirname(dest), { recursive: true })
-            fsx.writeFileSync(dest, fsx.readFileSync(path.join(repoRoot, ...f.split('/'))))
-          }
-          git(['-C', wt, 'add', '--', ...SITE_FILES])
-          if (!git(['-C', wt, 'diff', '--cached', '--name-only']).trim()) { log('最新 origin/main 上的兩個網站檔已是這次的內容，不需要提交'); return }
-          git(['-C', wt, 'commit', '-m', `發版 v${version}：更新 latest.json 與首頁下載連結`, '--', ...SITE_FILES])
-          sha = trimmed(git(['-C', wt, 'rev-parse', 'HEAD']))
-        } finally {
-          try { git(['worktree', 'remove', '--force', wt]) } catch { log(`暫存 worktree 沒清掉：${wt}（可手動 git worktree remove）`) }
-        }
-        try { git(['push', 'origin', `${sha}:main`]); return } catch { log(`推送被拒（第 ${attempt} 次）${attempt < MAX_TRIES ? '，重新 fetch 重做' : ''}`) }
-      }
-      bad(`推送回 main 連續被拒 ${MAX_TRIES} 次（有人一直在推 main）：請人工處理，不強推`)
-    })
-
     return { ok: true, dryRun: false, failedStep: null, completed, record: S.record, latest: S.latest, dir: S.dir, postFailed: S.postFailed === true, postFailedText: S.postFailedText ?? null }
   } catch (e) {
     const known = e instanceof StepError
     const done = completed.length ? completed.join('、') : '（無）'
     // 只有自己寫的訊息才貼出去；其他錯誤（外部指令的原文）只留終端機
-    const text = `【發版中止】v${version}：卡在第 ${st.step} 步（${st.name}）${known ? `：${e.message}` : '（詳見發版機器終端機）'}。已完成：${done}${onlineAheadOfMain(completed, version)}`
+    const text = `【發版中止】v${version}：卡在第 ${st.step} 步（${st.name}）${known ? `：${e.message}` : '（詳見發版機器終端機）'}。已完成：${done}`
     log(`${text}${known ? '' : `\n原因：${e?.message ?? e}`}`)
     await post(text)
     return { ok: false, dryRun, failedStep: st.step, failedName: st.name, completed, error: e.message }
@@ -425,7 +411,8 @@ function realDeps(repoRoot, env) {
   const tauriJs = path.join(repoRoot, 'app', 'node_modules', '@tauri-apps', 'cli', 'tauri.js')
   return {
     repoRoot, git, gh,
-    ghDownloadArtifact: (id, dest) => { const buf = execFileSync('gh', ['api', `repos/${REPO}/actions/artifacts/${id}/zip`], { cwd: repoRoot, maxBuffer: 1024 * 1024 * 1024 }); fs.writeFileSync(dest, buf) },
+    ghDownloadArtifact: (id, dest) => realGhDownloadArtifact(id, dest, { cwd: repoRoot, log: m => console.log(m) }),
+    ghUpload: (tag, w) => realGhUpload(tag, w.file, { size: w.size, cwd: repoRoot, log: m => console.log(m) }),
     ghDownload: (version, name, dir, opt) => realGhDownload(version, name, dir, { ...opt, cwd: repoRoot }),
     asnCli: makeAsnCli({ env }),
     // firebase-tools 固定版本；版本字串已驗證過是 x.y.z，shell 只用來找 npx.cmd
@@ -449,9 +436,9 @@ function realDeps(repoRoot, env) {
     sleep: ms => new Promise(r => setTimeout(r, ms)),
     publishRelease: realPublishRelease,
     attachRelease: realAttachToRelease,
-    runTests: () => {
-      const files = ['supabase/test/site_predeploy.test.mjs', 'supabase/test/github_release.test.mjs', 'app/test/ui/ci-workflow-guard.test.mjs', 'app/test/tools/release-workflow-guard.test.mjs', 'app/test/rust/local-sign-publish-linux.test.mjs'].filter(f => fs.existsSync(path.join(repoRoot, f)))
-      const r = spawnSync(process.execPath, ['--test', ...files], { cwd: repoRoot, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
+    runTests: ({ cwd = repoRoot } = {}) => {
+      const files = ['supabase/test/site_predeploy.test.mjs', 'supabase/test/github_release.test.mjs', 'app/test/ui/ci-workflow-guard.test.mjs', 'app/test/tools/release-workflow-guard.test.mjs', 'app/test/rust/local-sign-publish-linux.test.mjs'].filter(f => fs.existsSync(path.join(cwd, f)))
+      const r = spawnSync(process.execPath, ['--test', ...files], { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
       return { ok: r.status === 0, output: r.stdout }
     },
     mkTmp: () => fs.mkdtempSync(path.join(os.tmpdir(), 'asn-local-sign-')),

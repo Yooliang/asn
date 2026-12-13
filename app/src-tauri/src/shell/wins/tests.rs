@@ -53,11 +53,11 @@ async fn t1953_提示視窗沒畫完會重截_直到畫好() {
     assert_eq!(calls[1], Some(vec!["toast-2-2".to_string()]), "畫好的 list 不重截");
 }
 
-/// #1953：--shot 模式提示視窗不自動關（否則 5.5 秒就消失，重截拍不到）；正式路徑仍是 5500ms
+/// #1953：--shot 模式提示視窗不自動關（否則 4 秒就消失，重截拍不到）；正式路徑是 4000ms（與結果提示成功時相同）
 #[test]
 fn t1953_提示視窗只有shot模式不自動關() {
     assert_eq!(toast_auto_close_ms(true), None);
-    assert_eq!(toast_auto_close_ms(false), Some(5500));
+    assert_eq!(toast_auto_close_ms(false), Some(4000));
 }
 
 /// #1953：關提示視窗一定晚於截圖（含重截）做完，截圖失敗也照關
@@ -214,4 +214,16 @@ fn 指引與設定視窗標籤_只認兩種() {
 fn 截斷() {
     assert_eq!(clip("abcdef", 3), "abc…");
     assert_eq!(clip("ab", 3), "ab");
+}
+
+#[test]
+fn _2968_外框收回照目前設定_只有名單對話面板照設定() {
+    assert!(decorations_for("list", true));
+    assert!(decorations_for("chat-70616e656c2d", true));
+    assert!(decorations_for("panel-setting", true));
+    assert!(!decorations_for("list", false));
+    assert!(!decorations_for("chat-70616e656c2d", false));
+    assert!(!decorations_for("askpass-1", true));
+    assert!(!decorations_for("setup-progress", true));
+    assert!(!decorations_for("toast-0-1", true));
 }

@@ -186,12 +186,12 @@ pub(super) fn render_crash(ctx: &EvtH, ev: &EvtH) -> Option<CrashEvent> {
 }
 
 /// 事故時查事件記錄（只有 Windows 有；其他平台整段省略）
-#[cfg(all(windows, feature = "gui"))]
+#[cfg(all(windows, term_host))]
 pub(super) fn event_log_text(pid: Option<u32>) -> Option<String> {
     Some(lookup_crash_text(&WinEventLog, pid))
 }
 
-#[cfg(all(not(windows), feature = "gui"))]
+#[cfg(all(not(windows), term_host))]
 pub(super) fn event_log_text(_pid: Option<u32>) -> Option<String> {
     None
 }

@@ -41,6 +41,7 @@ pub trait ViewPollHost: Send + Sync + 'static {
     }
     /// 對方金鑰變了、已拒絕。電腦版的設定頁會標「已擋下」；沒有畫面的版本在這裡寫紀錄
     fn key_changed(&self, _node: &str, _sign_pub: &str) {}
+    fn gate_result(&self, _dir: &std::path::Path, _verdict: &Result<(), String>) {}
     /// 組這次觀看的 port
     fn make_port(&self, args: PortArgs) -> Self::Port;
     /// 取這台的設備金鑰（可能要問系統金鑰庫，所以由輪詢丟到另一條執行緒呼叫）。預設就是正式的取法，測試才換掉
@@ -53,16 +54,25 @@ pub trait ViewPollHost: Send + Sync + 'static {
     }
 }
 
+pub fn from_bool(can: fn(&std::path::Path) -> bool) -> impl Fn(&std::path::Path) -> Result<(), String> {
+    move |dir| if can(dir) { Ok(()) } else { Err(device_id::NOT_VIEWABLE_HERE.to_string()) }
+}
+
 /// 別台要看這台：有人可以看這台才查。全部驗過才接受，否則拒絕。Hello 接上之前一律拒絕。
 /// `can_view` 回 false（這台還不能被看，例如 Linux 的設備私鑰還沒有系統金鑰庫保護）就不查別台的觀看請求，函式直接結束
-pub async fn run_view_poller<H: ViewPollHost>(host: Arc<H>, relay: Arc<Relay>, data_dir: std::path::PathBuf, me_node: String, wake: Arc<tokio::sync::Notify>, can_view: impl FnOnce(&std::path::Path) -> bool) {
-    if !can_view(&data_dir) {
+pub async fn run_view_poller<H: ViewPollHost>(host: Arc<H>, relay: Arc<Relay>, data_dir: std::path::PathBuf, me_node: String, wake: Arc<tokio::sync::Notify>, can_view: impl Fn(&std::path::Path) -> Result<(), String>) {
+    if can_view(&data_dir).is_err() {
         return;
     }
     let rt = tokio::runtime::Handle::current();
     loop {
         // 門鈴一響（後台建了看畫面／打字的要求會敲這台的門鈴）就馬上查；門鈴斷了或沒響，每 30 秒照常查（#1762、#2161 3b）
         let _ = view_wake::wait_next(std::time::Duration::from_secs(view_wake::POLL_INTERVAL_SECS), &wake).await;
+        let verdict = can_view(&data_dir);
+        host.gate_result(&data_dir, &verdict);
+        if verdict.is_err() {
+            continue;
+        }
         // 放行條件：本機的「允許其他設備替這台開新視窗」開著（兩台是同一個本人，由後台擋）
         let settings = bridge::read_settings(&data_dir);
         if !settings.allow_remote_launch {
@@ -70,8 +80,6 @@ pub async fn run_view_poller<H: ViewPollHost>(host: Arc<H>, relay: Arc<Relay>, d
         }
         // 移動設備另外看「允許移動設備查看終端」（每一輪都重讀，不用快取）
         let allow_mobile = !settings.mobile_view_off;
-        // 「允許遠端在這台打字」（每一輪都重讀）：關著時，要打字的請求驗章通過後馬上拒絕，不等、不跳框（#1745）
-        let allow_input = settings.input_allowed();
         let Ok(known) = host.load_known(&data_dir) else { continue };
         let Ok(v) = relay.api("term_view_pending", Some(serde_json::json!({}))).await else { continue };
         let Ok(key) = ({
@@ -80,6 +88,11 @@ pub async fn run_view_poller<H: ViewPollHost>(host: Arc<H>, relay: Arc<Relay>, d
         }) else { continue };
         for row in v.get("requests").and_then(Value::as_array).cloned().unwrap_or_default() {
             let Some(id) = row.get("id").and_then(Value::as_str).map(str::to_string) else { continue };
+            let verdict = can_view(&data_dir);
+            host.gate_result(&data_dir, &verdict);
+            if verdict.is_err() {
+                break;
+            }
             let now_s = (auth::now_ms() / 1000) as i64;
             // 握手紀錄（#1700）：被看的一端每筆請求記一行結果（誰、TOFU、範圍、接受或拒絕與原因代號；只有雜湊前 6 碼，不記公鑰與內容）
             let peer_pub = row.get("from_pub").and_then(Value::as_str).unwrap_or("").to_string();
@@ -97,7 +110,7 @@ pub async fn run_view_poller<H: ViewPollHost>(host: Arc<H>, relay: Arc<Relay>, d
                     rej = "replay_or_seen";
                     Err(e)
                 }
-                Ok(()) => match view_stream::accept_request_with(&row, &me_node, &known, &key, now_s, allow_mobile, allow_input) {
+                Ok(()) => match view_stream::accept_request(&row, &me_node, &known, &key, now_s, allow_mobile) {
                     Err(view_stream::Refused::KeyChanged { node, sign_pub }) => {
                         rej = "key_changed";
                         if let Err(e) = device_id::live::mark_blocked(&data_dir, &node, &sign_pub) {
@@ -116,10 +129,6 @@ pub async fn run_view_poller<H: ViewPollHost>(host: Arc<H>, relay: Arc<Relay>, d
                         rej = "mobile_off";
                         Err(view_stream::MOBILE_OFF.to_string())
                     }
-                    Err(view_stream::Refused::InputOff) => {
-                        rej = "input_off";
-                        Err(view_stream::INPUT_OFF.to_string())
-                    }
                     Ok(a) => match view_seen::record(&data_dir, &id, a.session.expires_s, now_s) {
                         Ok(()) => Ok(a),
                         Err(e) => {
@@ -133,12 +142,8 @@ pub async fn run_view_poller<H: ViewPollHost>(host: Arc<H>, relay: Arc<Relay>, d
                 Err(e) => {
                     hs(row_tofu, "rejected", rej);
                     // 這台不允許移動設備查看：回報固定原因，手機那邊看到一句清楚的話；沒開始看，不跳紅條、不寄通知信
-                    let reason = if e == view_stream::MOBILE_OFF { view_stream::MOBILE_OFF } else if e == view_stream::INPUT_OFF { view_stream::INPUT_OFF } else { "rejected" };
-                    let r = relay.api("term_view_stop", Some(serde_json::json!({ "id": id, "reason": reason }))).await;
-                    // 舊後台還不認得 input_off：改用 rejected 結束，不能讓這次掛著
-                    if reason == view_stream::INPUT_OFF && view_stream::stop_refused(&r) {
-                        let _ = relay.api("term_view_stop", Some(serde_json::json!({ "id": id, "reason": "rejected" }))).await;
-                    }
+                    let reason = if e == view_stream::MOBILE_OFF { view_stream::MOBILE_OFF } else { "rejected" };
+                    let _ = relay.api("term_view_stop", Some(serde_json::json!({ "id": id, "reason": reason }))).await;
                 }
                 Ok(a) => {
                     if a.tofu == device_id::Tofu::New {
@@ -154,8 +159,6 @@ pub async fn run_view_poller<H: ViewPollHost>(host: Arc<H>, relay: Arc<Relay>, d
                     }
                     // 框上和紅條上的「誰」：後台的設備名（#1388，每台只有一個名字）＋指紋前 8 碼；名字不可信，像指紋的當未命名；第一次連線標示
                     let who = host.who_label(&known, &a.session.d_node, &a.from_name, &a.from_pub, a.tofu);
-                    // 打字（#1745）：同一個帳號底下的設備，本機「允許遠端在這台打字」開著（預設）就直接可以打，不問、不等；
-                    // 關著的在 accept_request_with 驗章之後就拒絕了。握手的驗章、公鑰比對（TOFU）、金鑰變了的處理都照舊。紅條照樣顯示誰在打字、有「結束」
                     let mobile = a.mobile;
                     let tofu_a = a.tofu;
                     let view_stream::Accepted { session, t_eph, t_sig, key: session_key, .. } = a;
@@ -378,7 +381,7 @@ pub(crate) mod tests {
         let backend = FakeBackend::start(batches);
         let relay = Arc::new(Relay::new(backend.url.clone(), "k".into(), "t".into(), "w".into()));
         let (host, wake) = (Arc::new(FakeHost::default()), Arc::new(tokio::sync::Notify::new()));
-        let task = tokio::spawn(run_view_poller(host.clone(), relay, dir.path().to_path_buf(), "t".into(), wake.clone(), move |_| can_view));
+        let task = tokio::spawn(run_view_poller(host.clone(), relay, dir.path().to_path_buf(), "t".into(), wake.clone(), move |_| if can_view { Ok(()) } else { Err("測試".to_string()) }));
         Rig { host, backend, wake, task, dir }
     }
 
@@ -394,6 +397,40 @@ pub(crate) mod tests {
         let d = tempfile::tempdir().unwrap();
         let k = device_id::load_or_create(d.path(), &auth::PlainFile).unwrap();
         (d, k)
+    }
+
+    fn start_counting(batches: Vec<Vec<Value>>, passes: usize) -> Rig {
+        let dir = tempfile::tempdir().unwrap();
+        bridge::update_settings(dir.path(), |s| s.allow_remote_launch = true).unwrap();
+        let backend = FakeBackend::start(batches);
+        let relay = Arc::new(Relay::new(backend.url.clone(), "k".into(), "t".into(), "w".into()));
+        let (host, wake) = (Arc::new(FakeHost::default()), Arc::new(tokio::sync::Notify::new()));
+        let calls = std::sync::atomic::AtomicUsize::new(0);
+        let task = tokio::spawn(run_view_poller(host.clone(), relay, dir.path().to_path_buf(), "t".into(), wake.clone(), move |_| if calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst) < passes { Ok(()) } else { Err("測試".to_string()) }));
+        Rig { host, backend, wake, task, dir }
+    }
+
+    #[tokio::test]
+    async fn 啟動時能被看_之後每一輪都重檢_變成不能就不查後台() {
+        let (_dd, d) = d_key();
+        let rig = start_counting(vec![vec![request(&d, Scope::View)]], 1);
+        for _ in 0..3 {
+            rig.wake.notify_one();
+            tokio::time::sleep(Duration::from_millis(150)).await;
+        }
+        assert_eq!(rig.backend.count("term_view_pending") + rig.backend.count("term_view_accept"), 0);
+        rig.task.abort();
+    }
+
+    #[tokio::test]
+    async fn 這一輪查到請求之後_接受之前再檢一次_變成不能就不接受() {
+        let (_dd, d) = d_key();
+        let rig = start_counting(vec![vec![request(&d, Scope::View)]], 2);
+        rig.wake.notify_one();
+        until("查過後台", || rig.backend.count("term_view_pending") >= 1).await;
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert_eq!(rig.backend.count("term_view_accept"), 0, "每筆請求接受之前都要重檢");
+        rig.task.abort();
     }
 
     #[tokio::test]
@@ -524,6 +561,6 @@ pub(crate) mod tests {
         let lib = crate::settings::src_scan::module_source("lib.rs").replace("\r\n", "\n");
         let f = lib.split("fn start_view_poller(").nth(1).expect("有 start_view_poller").split("\n}\n").next().unwrap();
         assert!(f.contains("view_poll::run_view_poller(") && f.contains("device_id::can_be_viewed_here"), "桌面輪詢要走共用主體，並傳入能不能被看的判斷");
-        assert!(!f.contains("view_wake::wait_next") && !f.contains("accept_request_with"), "桌面端不能再自己寫一份輪詢");
+        assert!(!f.contains("view_wake::wait_next") && !f.contains("accept_request_with") && !f.contains("input_allowed"), "桌面端不能再自己寫一份輪詢");
     }
 }

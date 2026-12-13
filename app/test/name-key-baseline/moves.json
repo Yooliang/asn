@@ -254,12 +254,6 @@
    "countOnly": true
   },
   {
-   "from": "relay/asn/src-tauri/src/report.rs",
-   "to": "relay/asn/src-tauri/src/report/tests.rs",
-   "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
-   "countOnly": true
-  },
-  {
    "from": "relay/asn/src-tauri/src/secret_file.rs",
    "to": "relay/asn/src-tauri/src/secret_file/tests.rs",
    "reason": "#2479 清債：大檔的檔內測試搬到獨立檔，只搬不改（縮排少四格、相對路徑多一層）",
@@ -1234,12 +1228,6 @@
   {
    "from": "relay/asn/src-tauri/src/attach/tests.rs",
    "to": "app/src-tauri/src/media/attach/tests.rs",
-   "reason": "#2479 目錄整理：只搬位置，內容不變",
-   "countOnly": true
-  },
-  {
-   "from": "relay/asn/src-tauri/src/report.rs",
-   "to": "app/src-tauri/src/logging/report.rs",
    "reason": "#2479 目錄整理：只搬位置，內容不變",
    "countOnly": true
   },
@@ -3173,6 +3161,11 @@
    "from": "app/src-tauri/src/bridge/partner_ops/tests.rs",
    "to": "app/src-tauri/src/bridge/partner_ops/tests/fake_backend.rs",
    "reason": "#2284 假後端搬到獨立測試檔（大檔只能縮）"
+  },
+  {
+   "from": "app/src-tauri/src/bridge/launcher.rs",
+   "to": "app/src-tauri/src/bridge/launcher/late.rs",
+   "reason": "#3815 開窗等待 wait_for_window 搬到 launcher/late.rs，跟晚開好的偵測放一起，只搬不改"
   }
  ]
 }

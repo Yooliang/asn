@@ -189,13 +189,13 @@ test('C2 stt_status 很慢時連點兩下：不會各開一次錄音，最後是
   assert.equal(ui.state.mic.phase, 'idle')
 })
 
-test('F 多個面板共用一個 voice：面板 A 開始、面板 B 按結束，字填進按結束的那個面板', async () => {
+test('F 多個面板共用一個 voice：面板 A 開始、面板 B 按結束，字仍填進按開始的那個面板', async () => {
   const { ui } = uiRig()
   const a = [], b = []
   await ui.toggleMic(t => a.push(t))
   await ui.toggleMic(t => b.push(t))
-  assert.deepEqual(a, [])
-  assert.deepEqual(b, ['你好嗎'])
+  assert.deepEqual(a, ['你好嗎'])
+  assert.deepEqual(b, [])
   assert.equal(ui.state.mic.phase, 'idle')
 })
 

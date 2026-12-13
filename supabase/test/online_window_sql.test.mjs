@@ -11,7 +11,7 @@
 //    （不會變成 '00:03:00'::interval——那是 view／預設值這類被解析過的運算式才會）；取代規則因此就是字串取代。
 // 3. 行為測試（pglite 實跑，用全部真實 migration）：asn_relay_list 的 online／presence／agents／asn、asn_relay_send_core 的在線分送（三處）、
 //    messages_resolve_partner 的轉寄（包在 exception when others then null 裡，壞了不報錯，所以要驗「真的有轉寄／真的沒轉寄」）。
-//    每個案例都量 2 分 58 秒（在線）與 3 分 02 秒（離線）；並證明把 online_window() 改成 0 秒或 1 小時這些測試會變紅。
+//    每個案例都量 4 分 58 秒（在線）與 5 分 02 秒（離線）；並證明把 online_window() 改成 0 秒或 1 小時這些測試會變紅。
 import { track, closeAtEnd, fastPGlite } from './_pglite_close.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -209,10 +209,10 @@ test('回復：套 down 之後所有函式定義與改前逐字相同、online_w
 })
 
 // ---------------------------------------------------------------------------------------------------------------------
-// 行為測試：用全部真實 migration，真的呼叫函式。2 分 58 秒前＝在線、3 分 02 秒前＝離線（兩邊各留 2 秒餘裕，避免機器忙時邊界抖動）。
+// 行為測試：用全部真實 migration，真的呼叫函式。4 分 58 秒前＝在線、5 分 02 秒前＝離線（兩邊各留 2 秒餘裕，避免機器忙時邊界抖動）。
 const U1 = '11111111-1111-1111-1111-111111111111'
 const T1 = 'aaaaaaaa-0000-0000-0000-000000000001'
-const IN = '2 minutes 58 seconds', OUT = '3 minutes 2 seconds'
+const IN = '4 minutes 58 seconds', OUT = '5 minutes 2 seconds'
 
 async function world({ window: win = null } = {}) {
   const db = await boot()
@@ -263,7 +263,7 @@ async function scenarioSendPhone(w, ago, wantOn) {
   await w.node('PH', { platform: 'android' })
   await w.presence('PH', 'ASN', ago)
   const r = await w.send('AI', w.alias)
-  // 手機在線：進分送名單（fanout 1）；離線（3 分鐘以上、30 天內）：不算分送，但「留一列」仍會有一列給它
+  // 手機在線：進分送名單（fanout 1）；離線（5 分鐘以上、30 天內）：不算分送，但「留一列」仍會有一列給它
   assert.equal(r.fanout, wantOn ? 1 : 0, `send_core 手機（${ago}）`)
   assert.deepEqual((await w.rows()).map(x => x.to_node), wantOn ? ['PH'] : ['AI', 'PH'], '在線：只分送給手機；離線：原收件列＋留給手機的一列')
 }
@@ -309,10 +309,10 @@ async function runAll(opts) {
   }
 }
 
-test('行為：asn_relay_list 的 online／presence／agents／offline_agents／asn，2:58 在線、3:02 離線', { skip }, async () => {
+test('行為：asn_relay_list 的 online／presence／agents／offline_agents／asn，4:58 在線、5:02 離線', { skip }, async () => {
   for (const [ago, on] of [[IN, true], [OUT, false]]) await scenarioList(await world(), ago, on)
 })
-test('行為：asn_relay_send_core——桌機在線分送、手機在線與離線、網頁車道、本人主節點保底（2:58／3:02）', { skip }, async () => {
+test('行為：asn_relay_send_core——桌機在線分送、手機在線與離線、網頁車道、本人主節點保底（4:58／5:02）', { skip }, async () => {
   for (const [ago, on] of [[IN, true], [OUT, false]]) {
     await scenarioSend(await world(), ago, on)
     await scenarioSendPhone(await world(), ago, on)
@@ -320,7 +320,7 @@ test('行為：asn_relay_send_core——桌機在線分送、手機在線與離�
     await scenarioSendOwnerNode(await world(), ago, on)
   }
 })
-test('行為：messages_resolve_partner——舊名字在線不轉寄、不在線真的轉寄給現名（2:58／3:02）', { skip }, async () => {
+test('行為：messages_resolve_partner——舊名字在線不轉寄、不在線真的轉寄給現名（4:58／5:02）', { skip }, async () => {
   for (const [ago, on] of [[IN, true], [OUT, false]]) await scenarioResolve(await world(), ago, on)
 })
 

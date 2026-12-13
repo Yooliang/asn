@@ -117,16 +117,18 @@ const app = createApp({
       if (over) return   // 等的期間已經逾時結束
       emit('asn:cmd', { op: 'attach', id, photo, caption, token })   // 先掛好再送，回報不會比接收處早到
     }
-    const barRecord = e => emit('asn:cmd', { op: 'bar-record', id: e?.friendId || id, text: e?.text, rid: e?.rid })   // 底部那一條要留的記錄：請名單視窗寫進這位夥伴對話尾端
+    const barRecord = e => emit('asn:cmd', { op: 'bar-record', id: e?.friendId || id, text: e?.text, rid: e?.rid, look: e?.look })   // 底部那一條要留的記錄：請名單視窗寫進這位夥伴對話尾端
     // 對話裡的選項框（asn#2439）：和名單視窗的合併模式同一份
     const paneEl = ref(null)
+    const paneScreen = windowScreen(pageScreen, () => windowApi.chatVisible(id))
     const deskAsk = createDeskAsk({
       friend: () => (f.value && !f.value.room ? f.value : null), friends: () => roster.value,
-      selfNode: () => selfNode.value, signedIn: () => snap.value?.signedIn === true, screen: windowScreen(pageScreen, () => windowApi.chatVisible(id)), pane: () => paneEl.value,
+      selfNode: () => selfNode.value, signedIn: () => snap.value?.signedIn === true, screen: paneScreen, pane: () => paneEl.value,
       local: { offer: deskAskApi?.partnerAskOffer ?? (async () => null), choose: deskAskApi?.partnerAskChoose ?? (async () => null) }, remote: permAskApi, say: barRecord, hub: eventHub,
     })
     return {
       ...deskAsk,
+      paneScreen,
       paneEl,
       openMember,
       cards,

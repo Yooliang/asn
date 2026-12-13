@@ -243,18 +243,7 @@ pub fn start_with(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>, laun
             let (w2, l2) = (wake, log.clone());
             let view_wake = cfg.view_wake.clone();
             tasks.push(crate::rt::spawn(async move {
-                let topic = loop {
-                    match relay.api("whoami", None).await {
-                        Ok(v) => match v.get("bell_topic").and_then(Value::as_str) {
-                            Some(t) => break t.to_string(),
-                            None => tokio::time::sleep(std::time::Duration::from_secs(10)).await,
-                        },
-                        Err(e) => {
-                            l2.line(&format!("whoami failed: {e}"));
-                            tokio::time::sleep(std::time::Duration::from_secs(5)).await
-                        }
-                    }
-                };
+                let topic = crate::bell::await_topic(|| relay.api("whoami", None), |e| l2.line(&format!("whoami failed: {e}"))).await;
                 crate::bell::run(url, topic, move |ring| {
                     if let Some(v) = &view_wake {
                         crate::bell::wake_view(ring, v);

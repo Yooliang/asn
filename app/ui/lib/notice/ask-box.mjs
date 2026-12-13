@@ -12,6 +12,7 @@ const labelsOf = codes => new Set(STUCK_SCREENS.filter(s => codes.includes(s.cod
 const CHOICE_LABELS = labelsOf(CHOICE_CODES)
 const DANGER_LABELS = labelsOf(DANGER_SCREENS)
 const NO_CHOICE_LABELS = labelsOf(['login', 'usage_limit'])
+const LOGIN_LABELS = labelsOf(['login'])
 const shows = (f, labels) => String(f?.psm ?? '').split('・').some(s => labels.has(s))
 
 export const BOX_TEXT = Object.freeze({
@@ -35,6 +36,8 @@ export const QUIET_MS = 150_000
 const waitsOnStatus = f => f.needsInput === true && !shows(f, NO_CHOICE_LABELS)
 
 export const waitsChoice = f => !!f && !f.room && f.status !== 'offline' && (f.awaiting === true || shows(f, CHOICE_LABELS) || waitsOnStatus(f))
+
+export const waitsYou = f => waitsChoice(f) || (!!f && !f.room && f.status !== 'offline' && shows(f, LOGIN_LABELS))
 
 /** 通知上的「前往對話」看名單（#3083）。回 (對話鍵) => null 名單上沒有這一位；true 在等；
  *  false 明確沒在等（閒置或忙碌，而且沒有在等的畫面字）；undefined 看不出來：

@@ -1,18 +1,18 @@
 // list.js 的「聊天分頁選單與拖曳、語音、帳號與設備選單」（#2479 清債，只搬不改）：setup() 的中間一段，原本在 list.js 第 316～613 行（catSub～otherDeviceNodes）。
 // 組合函式：主檔的 setup() 依原順序呼叫；不 import list.js（互相 import 載入會卡住），需要的東西由外面傳進來或從前面的檔案 import。
 import { isMergedAway } from '../../lib/notice/notice.mjs'
-import { AD_PAGE_MS, TOP_TABS, TOP_TABS_LINE, adPageUrl, topOf } from '../../lib/roster/tabs.mjs'
+import { AD_PAGE_MS, TOP_TABS, adPageUrl, topOf } from '../../lib/roster/tabs.mjs'
 import { isPanelTab, panelTabItem } from '../../lib/settings/panels.mjs'
 import { catSummary, normalizeCatKey } from '../../lib/settings/settings-cats.mjs'
 import { loadCloudNodes, saveCloudNodes, nextCloudNodes, sameNodes } from '../../lib/account/cloud-memory.mjs'
-import { autoFoldSide, sideAutoFolded, toggleCollapsed } from '../../lib/roster/merge.mjs'
+import { autoFoldSide, isNarrow, sideAutoFolded, toggleCollapsed } from '../../lib/roster/merge.mjs'
 import { narrowShell } from '../../lib/roster/narrow-shell.mjs'
-import { createNarrowSwipe, narrowSwipeShift, narrowSwipeState } from '../../lib/roster/narrow-swipe.mjs'
+import { createNarrowSwipe, narrowChatTransform, narrowNeighborKey, narrowPageMount, narrowPagerIndex, narrowPagerTransform, narrowSwipeShift, narrowSwipeState } from '../../lib/roster/narrow-swipe.mjs'
 import { FOURTH_CHECK_MS, narrowFourthLabel } from '../../lib/roster/narrow-fourth.mjs'
 import { chatTabHint, createNarrowChatTab } from '../../lib/roster/narrow-chat-tab.mjs'
 import { normalizeLastChat } from '../../lib/mobile/mobile-ops.mjs'
 import { patchWithFallback } from '../../lib/settings/settings-save.mjs'
-import { FOURTH_SLOT } from '../../lib/mobile/mobile.mjs'
+import { FOURTH_SLOT, PAGER_SETTLE_MS } from '../../lib/mobile/mobile.mjs'
 import {
   chatTabSameZone, closeAllChatTabs, closeIdleChatTabs, idleTabIds, withCallState, dropInsertBefore,
   closeChatTab, closeOtherChatTabs, closeRightChatTabs, isPinned, moveChatTab, toggleChatPin
@@ -28,6 +28,7 @@ import { NOTICE_TAB, isNoticeFriend } from '../../lib/notice/notice.mjs'
 import { activeFriends } from '../../lib/partner/archive.mjs'
 import { loggedOutFromCli, loggedOutFromStates, vendorStatesOf } from '../../lib/launch/auto-run.mjs'
 import { watchAccountEvents } from '../../lib/account/account-events.mjs'
+import { ROSTER_POLL_MS } from '../../lib/account/account-roster.mjs'
 import { codexLine, createAccountsUi } from '../../lib/account/claude-accounts.mjs'
 import { createAgentInstall } from '../../lib/launch/agent-install.mjs'
 import { createReloginFlow } from '../../lib/account/relogin-flow.mjs'
@@ -37,7 +38,7 @@ import {
   GUIDE_VENDORS, guideReshowVisible, guideRows, guideVisible, localVendorStates, useGuideHidden
 } from '../../lib/device/new-computer-guide.mjs'
 import { DEVICE_TEXT, moveDevice, reorderDevice, visibleRows } from '../../lib/device/device-order.mjs'
-import { narrowPageHead } from '../../lib/roster/narrow-settings.mjs'
+import { narrowPageHead, narrowPageTitle } from '../../lib/roster/narrow-settings.mjs'
 import { createUsageUi } from '../../lib/account/usage.mjs'
 import { normalizeCfg, sttStatusText } from '../../lib/voice/voice-prefs.mjs'
 import { reactive, ref, computed, watch, onBeforeUnmount } from './boot.mjs'
@@ -49,7 +50,7 @@ import {
   tabFriend, ui, win
 } from './core-roster.mjs'
 import {
-  cliStatus, cliTools, launchPending, launchPrefs, refreshCliTools, remoteLaunchers, remoteMachines,
+  cliStatus, cliTools, launchPending, launchPrefs, listSeen, refreshCliTools, remoteLaunchers, remoteMachines,
   stateLog
 } from './launch-state.mjs'
 import {
@@ -74,7 +75,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       notify: notifyPrefs.value, voiceEnabled: ttsVoices.value.enabled, ttsAuto: voiceCfg.tts_auto, sttLang: voiceCfg.stt_lang,
       closeTo: closeTo.value, trayOk: trayOk.value, autostartSupported: autostart.supported, autostartOn: autostart.on,
       maxPerHour: launchPrefs.maxPerHour, cwdCount: launchPrefs.cwdAllow.length, autoCheck: autoCheck.value, version: info.version,
-    })
+    }, { narrow: isNarrow({ mode: ui.mode, width: win.width }) })
     const view = computed(() => (ui.tabs.length ? 'chat' : 'home'))
     // 窄視窗（#1192）：兩個窗格放不下就一次只顯示一個。從名單開對話、群組、設定、終端時（每個 openChatTab 之後）叫 enterChatPane（core-roster.mjs）切到右邊；
     // 不監看 ui.tabs／ui.active：終端消失自動關分頁也會改到它們，使用者在名單看到一半會被切走。按「返回名單」回名單
@@ -91,6 +92,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     const fourthViewing = computed(() => narrowFourthSt.viewing && paneOnly.value === 'list')
     const fourthLabel = computed(() => (paneOnly.value === '' ? null : narrowFourthLabel(narrowFourthSt.fourth, narrowSetSt)))
     const fourthHead = computed(() => narrowPageHead(narrowFourthSt.fourth?.page, { devices: deviceTree.value, hiddenTag: DEVICE_TEXT.hiddenTag }))
+    const fourthTitle = computed(() => narrowPageTitle(narrowFourthSt.fourth?.page, { acctTab: narrowSetSt.acctTab }))
     const lastChat = ref(normalizeLastChat(savedMe.lastChat))
     const chatTab = createNarrowChatTab({
       column: () => paneOnly.value, active: () => ui.active, tabs: () => ui.tabs, tab: () => tab.value, goTop,
@@ -130,9 +132,27 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     // 左右滑動切換四個大分頁（#3248 S2）：只有窄版接手；順序跟上方分頁列一樣（LINE 外觀的順序不同）；放開換頁走 pickTop。規則在 lib/roster/narrow-swipe.mjs
     const swipe = reactive(narrowSwipeState())
     const { start: swipeStart, move: swipeMove, end: swipeEnd } = createNarrowSwipe({
-      state: swipe, order: () => (skin.value === 'line' ? TOP_TABS_LINE : TOP_TABS).map(t => t.key), current: () => topShown.value, pick: pickTop, narrow: () => paneOnly.value !== '',
+      state: swipe, order: () => TOP_TABS.map(t => t.key), current: () => topShown.value, pick: pickTop, narrow: () => paneOnly.value !== '',
     })
-    const swipeStyle = computed(() => ({ '--nsw-x': narrowSwipeShift(swipe) + 'px' }))
+    const swipeOrder = TOP_TABS.map(t => t.key)
+    const swipeIndex = computed(() => narrowPagerIndex(swipeOrder, topShown.value))
+    const swipeNeighbor = computed(() => narrowNeighborKey(swipe, swipeOrder, topShown.value))
+    const swipePeek = ref('')
+    watch(swipeNeighbor, k => { if (k) swipePeek.value = k })
+    const pageMount = key => paneOnly.value === '' || narrowPageMount(key, { current: topShown.value, neighbor: swipeNeighbor.value, peek: swipe.moving ? swipePeek.value : '', moving: swipe.moving })
+    const swipeStyle = computed(() => ({ '--nsw-x': narrowSwipeShift(swipe) + 'px', '--nsw-pages': swipeOrder.length }))
+    const pagerStyle = computed(() => (paneOnly.value === '' ? {} : { transform: narrowPagerTransform(swipeIndex.value, narrowSwipeShift(swipe), swipeOrder.length) }))
+    const chatPeek = computed(() => paneOnly.value !== '' && (swipe.dragging || swipe.moving) && (topShown.value === 'chats' || swipeNeighbor.value === 'chats' || swipePeek.value === 'chats'))
+    const chatPeekStyle = computed(() => (chatPeek.value ? { transform: narrowChatTransform(swipeIndex.value, narrowSwipeShift(swipe), swipeOrder.indexOf('chats')) } : {}))
+    let swipeSettleTimer = 0
+    const swipeSettled = () => { clearTimeout(swipeSettleTimer); swipeSettleTimer = 0; swipe.moving = false; swipePeek.value = '' }
+    watch(() => pagerStyle.value.transform, () => {
+      if (swipe.dragging || paneOnly.value === '') return
+      swipe.moving = true
+      clearTimeout(swipeSettleTimer)
+      swipeSettleTimer = setTimeout(swipeSettled, PAGER_SETTLE_MS)
+    })
+    const pagerMoved = e => { if (e.target === e.currentTarget && e.propertyName === 'transform' && !swipe.dragging) swipeSettled() }
     // 大幅廣告的網頁（iframe）：--shot 不載入；載入失敗或 5 秒內沒載入完就退回樣板（load 事件才算成功）
     const pageSrc = a => (info.shot || pageFail[a.key] ? '' : adPageUrl(a))
     const pageLoaded = reactive({})
@@ -342,7 +362,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     // 每 5 分鐘回報時順便重讀這台的額度紀錄，設備卡的額度條才不會停在開機那時的數字
     // 帳號列表（#374）也跟著這個節奏，但只在「設備與帳號」開著時讀（打開那一刻另讀一次，見下面監看設定頁那段）
     const devicesOpen = () => ['devices', 'accounts'].includes(normalizeCatKey(ui.panel.setting)) || (fourthViewing.value && fourthPage.value?.kind === 'acct')
-    setInterval(() => { void accounts.refreshQuota(); if (devicesOpen()) void accounts.refreshRoster() }, 5 * 60_000)
+    setInterval(() => { void accounts.refreshQuota(); if (devicesOpen() && listSeen()) void accounts.refreshRoster() }, ROSTER_POLL_MS)
     // 帳號類事件走事件中心（#2038 PR-3）；兩處 Rust 送同名 claude-mod-status，前端一個訂閱
     const offAccountEvents = watchAccountEvents(core.hub, accounts)
     onBeforeUnmount(offAccountEvents)
@@ -407,5 +427,5 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       const missing = otherDeviceNodes().filter(k => !accounts.state.reports[k])
       if (missing.length) void accounts.loadReports(missing)
     }, { immediate: true })
-  return { catSub, view, paneOnly, sideFolded, sideLocked, toggleDp, backToList, pickTop, chatHint, swipe, swipeStart, swipeMove, swipeEnd, swipeStyle, pageSrc, pageDone, pageBroken, tabItems, mergedTabs, chatTabMenu, closeChatTabMenu, chatTabMenuPos, openChatTabMenu, tabPinLabel, menuCloseTab, menuCloseOther, menuCloseRight, menuCloseAll, hasIdleTabs, menuCloseIdle, menuTogglePin, chatTabMenuPanel, isChatTabPinned, deviceDrag, deviceDrop, clearDeviceDrag, onDeviceDragStart, onDeviceDragOver, onDeviceDrop, onDeviceTabKey, onTabDragStart, onTabDragEnd, onTabDragOver, onTabDrop, tabDragClass, ttsVoices, sttSt, voiceMsg, sttText, refreshVoice, saveVoice, accounts, usage, agentInstall, reloginFlow, guideHidden, guideMsg, guideRowList, guideOnPartners, guideOnChats, guideReshowPartners, guideReshowChats, guideRechecking, guideRecheck, setGuideHidden, guideAct, guideSite, devicesOpen, deviceMenu, deviceMenuPos, deviceAcct, openDeviceMenu, closeDeviceMenu, openDeviceAcct, deviceMenuSwitch, deviceTree, otherDeviceNodes, fourthViewing, fourthLabel, fourthHead, topShown, fourthPage, fourthBack }
+  return { catSub, view, paneOnly, sideFolded, sideLocked, toggleDp, backToList, pickTop, chatHint, swipe, swipeStart, swipeMove, swipeEnd, swipeStyle, pagerStyle, pagerMoved, pageMount, chatPeek, chatPeekStyle, pageSrc, pageDone, pageBroken, tabItems, mergedTabs, chatTabMenu, closeChatTabMenu, chatTabMenuPos, openChatTabMenu, tabPinLabel, menuCloseTab, menuCloseOther, menuCloseRight, menuCloseAll, hasIdleTabs, menuCloseIdle, menuTogglePin, chatTabMenuPanel, isChatTabPinned, deviceDrag, deviceDrop, clearDeviceDrag, onDeviceDragStart, onDeviceDragOver, onDeviceDrop, onDeviceTabKey, onTabDragStart, onTabDragEnd, onTabDragOver, onTabDrop, tabDragClass, ttsVoices, sttSt, voiceMsg, sttText, refreshVoice, saveVoice, accounts, usage, agentInstall, reloginFlow, guideHidden, guideMsg, guideRowList, guideOnPartners, guideOnChats, guideReshowPartners, guideReshowChats, guideRechecking, guideRecheck, setGuideHidden, guideAct, guideSite, devicesOpen, deviceMenu, deviceMenuPos, deviceAcct, openDeviceMenu, closeDeviceMenu, openDeviceAcct, deviceMenuSwitch, deviceTree, otherDeviceNodes, fourthViewing, fourthLabel, fourthHead, fourthTitle, topShown, fourthPage, fourthBack }
 }

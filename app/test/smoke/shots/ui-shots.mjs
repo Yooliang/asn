@@ -11,7 +11,7 @@ import { capturePng, closeTarget, emulateReproducible, evalValue, makeBrowserSes
 import { writeFileDeep } from '../../../../build/lib/file-out.mjs'
 import { outDirOf } from '../../../../build/lib/cli-flags.mjs'
 import { SCENARIOS, findBrowser, probeKind, probeSource } from '../smoke-lib.mjs'
-import { applyScenarioViewport, loadScenarioPage, pagerSettleResult, shotScenarioSource, widenProbe } from '../lib/scenario-page.mjs'
+import { applyScenarioViewport, loadScenarioPage, pagerSettleResult, shotScenarioSource, waitQuiet, widenProbe, SHOT_QUIET_MS, SHOT_QUIET_CAP_MS } from '../lib/scenario-page.mjs'
 import { enableSmokePage, listenSmokePage, makeSmokeFiles } from '../smoke-input.mjs'
 import { MOBILE_TOLERANCE, shardScenarios, cjkProbeSource, cjkVerdict, toolBroken, compareImages, coverage, decodePng, diffLines, encodePng, formatReport, freezeSource, isMonochrome, parseShotArgs, rowStatus, sampleScenarios, scenarioSkin, scenarioWidth, shotScenarios, sideBySide, snapshotSource, strictFailed, UNSTABLE_SCENARIOS, isPassing } from './ui-shots-lib.mjs'
 import { loadIntended } from './ui-shots-intended.mjs'
@@ -28,7 +28,9 @@ if (opts.exact) {
   try { scenarios = exactScenarios(shotScenarios(SCENARIOS, [], { includeUnstable: opts.includeUnstable, page: opts.page }), opts.exact) } catch (e) { fatal(e.message) }
 } else scenarios = shotScenarios(SCENARIOS, opts.only, { includeUnstable: opts.includeUnstable, page: opts.page })
 if (!scenarios.length) fatal(`沒有符合 --only ${opts.only.join(',')}${opts.page ? ` --page ${opts.page}` : ''} 的情境（只有帶 shot 的情境會參與比對）`)
-scenarios = shardScenarios(sampleScenarios(scenarios, opts.limit), opts.shard)
+const baseUi = path.resolve(opts.base), newUi = path.resolve(opts.new)
+const intended = opts.base && opts.new ? loadIntended(baseUi, newUi, new Set(shotScenarios(SCENARIOS, [], { includeUnstable: opts.includeUnstable }).map(s => s.name))) : { names: new Map(), problems: [] }
+scenarios = shardScenarios(sampleScenarios(scenarios, opts.limit, intended.names.keys()), opts.shard)
 if (!scenarios.length) fatal(`--shard ${opts.shard.index}/${opts.shard.total} 分到 0 個情境（分片數比情境多）`)
 if (opts.repeat > 1 && scenarios.length !== 1) fatal(`--repeat 只能用在剛好選到一個情境（現在 ${scenarios.length} 個），請用 --exact 指定完整名稱`)
 if (opts.list) {
@@ -40,7 +42,6 @@ if (opts.list) {
 }
 
 const out = outDirOf(opts.out, 'asn-ui-shots')
-const baseUi = path.resolve(opts.base), newUi = path.resolve(opts.new)
 const writeReport = md => writeFileDeep(path.join(out, 'report.md'), md)
 const baseMeta = { base: baseUi, new: newUi }
 
@@ -57,7 +58,6 @@ for (const [label, dir] of [['--base', baseUi], ['--new', newUi]]) {
   if (!fs.existsSync(path.join(dir, 'vendor', 'vue.global.prod.js'))) fatal(`${label} ${dir} 沒有 vendor/（先在那份程式碼裡執行 node ../release/prep.mjs）`)
 }
 for (const d of ['base', 'new', 'diff']) fs.rmSync(path.join(out, d), { recursive: true, force: true })
-const intended = loadIntended(baseUi, newUi, new Set(shotScenarios(SCENARIOS, [], { includeUnstable: opts.includeUnstable }).map(s => s.name)))
 for (const p of intended.problems) console.log(`::error::「故意的差異」清單：${p}`)
 
 // ---- 靜態伺服器（每份 ui 一台，依序是基準、新版）----
@@ -78,7 +78,7 @@ async function runShot(cdp, sc, base, { wantCjk = false } = {}) {
     await emulateReproducible(S)   // 固定時區、一律減少動態（可重現）
     const { evalCheck, check: mounted } = await loadScenarioPage(S, sc, { base, source: shotScenarioSource(sc), timeoutMs: opts.timeoutMs })
     let check = mounted
-    if (check.ok) { await sleep(1000); check = await evalCheck() }
+    if (check.ok) { await waitQuiet(S, SHOT_QUIET_MS, SHOT_QUIET_CAP_MS); check = await evalCheck() }
     const res = { problems: [], png: null, lines: null, cjk: null, notes: [], probeWhy: '' }
     if (!check.ok) { res.problems.push(`沒有掛上：${check.why}`); return res }
     let probeWhy = ''

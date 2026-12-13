@@ -6,6 +6,7 @@ import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { isMainScript } from '../build/lib/root.mjs'
 import { changelogSections, sectionItems } from './site_record_check.mjs'
+import { acceptedRefsOfTag, tagOnAcceptedRef } from './release_line.mjs'
 
 export const TAG_RE = /^v[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$/
 // 前綴：電腦版 'v'（預設，行為不變）；手機版 'android-v'（#1944，分開打標籤）；Linux 版 'linux-v'。只收這三個
@@ -119,7 +120,8 @@ export function checkTag({ tag, files, git, prefix = 'v', gh, repo }) {
 
   let ancestor = false
   try { ancestor = git.isAncestorOfMain(tag) === true } catch { ancestor = false }
-  if (!ancestor) problems.push('標籤的 commit 不在 origin/main 上（標籤只能打在 main）')
+  const accepted = acceptedRefsOfTag(tag)
+  if (!ancestor) problems.push(accepted.length === 1 ? '標籤的 commit 不在 origin/main 上（標籤只能打在 main）' : `標籤的 commit 不在 ${accepted.join(' 或 ')} 上（標籤只能打在 main 或同版號的發布線）`)
 
   if (typeof gh === 'function') problems.push(...parentCheckProblems({ tag, git, gh, repo }))
 
@@ -144,7 +146,7 @@ export function main(argv = process.argv.slice(2), env = process.env, {
     packageJson: rd('package.json'), cargoLock: rd('src-tauri/Cargo.lock'), cargoToml: rd('src-tauri/Cargo.toml'),
     tauriConf: rd('src-tauri/tauri.conf.json'), changelog: rd('CHANGELOG.md'),
   }
-  const git = { isAncestorOfMain: t => { try { run(['merge-base', '--is-ancestor', `${t}^{commit}`, 'origin/main']); return true } catch { return false } }, parentOfTag: parentOf }
+  const git = { isAncestorOfMain: t => tagOnAcceptedRef(t, ref => { try { run(['merge-base', '--is-ancestor', `${t}^{commit}`, ref]); return true } catch { return false } }), parentOfTag: parentOf }
   const r = checkTag({ tag, files, git, prefix, gh, repo: env.GITHUB_REPOSITORY || DEFAULT_REPO })
   if (!r.ok) {
     log(`標籤檢查沒過（${r.problems.length} 項）：`)

@@ -105,11 +105,10 @@ test('整頁畫面接線（細部頁）：廠商卡片、帳號列、虛線未�
   assert.match(read('ui', 'lib', 'mobile/mobile-acct.mjs'), /from '\.\.\/device\/device-tree\.mjs'/)
   assert.match(js, /acctDeviceTree\(/)
   assert.doesNotMatch(js, /buildDeviceTree|vendorLabel|VENDOR_LABEL/)
-  // 樣式：觸控區至少 40px、離線偏灰、虛線框（橫向頁籤已被列表取代）
-  for (const sel of ['m-dv-list', 'm-dv-row', 'm-dv-body.off', 'm-dv-sw']) assert.ok(css.includes(`.${sel}`), `缺樣式 ${sel}`)
+  // 樣式：離線偏灰、虛線框（橫向頁籤已被列表取代）
+  for (const sel of ['m-dv-list', 'm-dv-row', 'm-dv-body.off']) assert.ok(css.includes(`.${sel}`), `缺樣式 ${sel}`)
   assert.ok(read('ui', 'parts', 'account-card.css').includes('.asn-acct.is-stack'), '#2698：帳號卡的手機版面樣式在共用的 parts/account-card.css')
-  assert.match(/\.m-dv-sw\{([^}]*)\}/.exec(css)[1], /min-height:\s*4\dpx/)
-  for (const gone of ['m-dv-vendor', 'm-dv-none', 'm-dv-empty', 'm-dv-subbtn']) assert.ok(!css.includes(`.${gone}`), `#1860：沒人用的 ${gone} 樣式已刪`)
+  for (const gone of ['m-dv-vendor', 'm-dv-none', 'm-dv-empty', 'm-dv-subbtn', 'm-dv-sw']) assert.ok(!css.includes(`.${gone}`), `#1860：沒人用的 ${gone} 樣式已刪`)
   assert.match(/\.m-dv-body\.off\{([^}]*)\}/.exec(css)[1], /grayscale/)
   assert.match(SWIPE_BLOCK_SELECTOR, /\.m-dv-grip/, '拖排序把手時不能被分頁手勢搶走')
 })

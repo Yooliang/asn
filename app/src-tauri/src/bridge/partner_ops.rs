@@ -153,8 +153,14 @@ pub(crate) trait OpsEnv: Send + Sync {
     fn release_opening(&self, session: &str, who: &PartnerId) {
         crate::launch::opening::release(session, who)
     }
+    fn claude_remote_control(&self) -> crate::launch::remote_control::Reopen {
+        crate::launch::remote_control::Reopen::Strip
+    }
     /// 本機啟動設定（profile、工作資料夾允許清單）；每次現讀。喚醒用它決定能不能在原資料夾開、怎麼開
     fn launch_config(&self) -> Result<LaunchConfig, String>;
+    fn known_names(&self) -> Option<crate::bridge::known::Known> {
+        None
+    }
     /// 把一段話當成信送進某個視窗（換班接手時請前任寫交接）。`to` 是寄信位址（收件人那一串字，現在是視窗現名）；失敗回原因
     fn tell(&self, to: &str, text: &str) -> Result<(), String>;
     /// 中途回報階段（只更新後台那筆的 detail，狀態仍是處理中）。失敗回原因：呼叫端只寫 log、操作照做（舊後台沒有這個動作）
@@ -221,6 +227,9 @@ impl OpsEnv for SystemOpsEnv {
     fn os(&self) -> &dyn Os {
         &switch::RealOs
     }
+    fn claude_remote_control(&self) -> crate::launch::remote_control::Reopen {
+        crate::launch::remote_control::reopen_mode(&self.data_dir)
+    }
     fn allow_remote(&self) -> bool {
         super::remote_management_on(&self.data_dir)
     }
@@ -271,6 +280,9 @@ impl OpsEnv for SystemOpsEnv {
     }
     fn mod_probe_ms(&self) -> u64 {
         15_000
+    }
+    fn known_names(&self) -> Option<crate::bridge::known::Known> {
+        crate::bridge::known::Known::load_at(crate::launch::term::known_file().map(|f| f.as_path()))
     }
     fn launch_config(&self) -> Result<LaunchConfig, String> {
         use super::launcher::LaunchEnv;
@@ -517,7 +529,7 @@ fn clean(s: &str, max: usize) -> String {
 
 /// 這個程序是不是掛在 wezterm-mux-server（共用終端服務）底下：往上 8 層內有沒有
 fn in_mux_server(table: &[crate::launch::switch::Proc], pid: u32) -> bool {
-    crate::launch::switch::ancestors(table, pid).into_iter().take(8).any(|a| table.iter().any(|p| p.pid == a && p.name.starts_with("wezterm-mux-server")))
+    crate::launch::switch::ancestors(table, pid).into_iter().take(8).any(|a| table.iter().any(|p| p.pid == a && switch::is_mux_server(&p.name)))
 }
 
 /// 詳情的「開啟方式」與要不要放「終端」那一列，回 `(ASN 開的, 放終端列)`。
@@ -664,6 +676,8 @@ pub(crate) mod chat_note;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod mux_name_3860_tests;
 #[cfg(test)]
 mod progress_report_tests;
 

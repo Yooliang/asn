@@ -155,6 +155,32 @@ pub(crate) fn lock_for_test(who: &'static str) -> (LockGuard<'static>, std::sync
     (lock_as(who), q) // 先放鎖、再放排隊的那把
 }
 
+pub(super) fn write_back_current(home: &Path, who: &dyn Fn(&[u8]) -> Lookup, old_cred: &Option<Vec<u8>>, cur: &Option<(String, String)>) -> R<()> {
+    match (old_cred, cur) {
+        (Some(c), Some((frag, uuid))) => {
+            let cur_email = email_of_fragment(frag);
+            let owner = saved_accounts(home).into_iter().find(|s| &s.uuid == uuid || Some(&s.email) == cur_email.as_ref()).ok_or(AccErr::CurrentUnsaved)?;
+            let l = who(c);
+            let (ok, what) = verdict(&l, &owner.uuid, &owner.email);
+            if ok {
+                atomic::write(&owner.dir.join(CRED), c, atomic::SECRET_SETTINGS)?;
+                atomic::write(&owner.dir.join(FRAG), frag.as_bytes(), atomic::SETTINGS)?;
+                let _ = std::fs::remove_file(owner.dir.join(QUAR));
+                let _ = write_usable_at(&owner.dir, crate::auth::now_ms() as i64);
+                elog!("切走前核對 {}：{what}，已回存", owner.email);
+            } else if matches!(l, Lookup::Timeout | Lookup::Failed) {
+                atomic::write(&owner.dir.join(QUAR), c, atomic::SECRET_SETTINGS)?;
+                elog!("切走前核對 {}：{what}，先存成隔離檔，切回時再核對", owner.email);
+            } else {
+                elog!("切走前核對 {}：{what}，這次不回存", owner.email);
+            }
+            Ok(())
+        }
+        (Some(_), None) => Err(AccErr::CurrentUnsaved),
+        _ => Ok(()),
+    }
+}
+
 /// `who`：查這份權杖是哪個帳號（正式是 `profile_lookup`，測試傳假的）。查不到或對不上只是「不回存」，切換照常
 pub fn switch_impl(home: &Path, email: &str, fault: Fault, who: &dyn Fn(&[u8]) -> Lookup) -> R<SwitchOutcome> {
     let email = normalize_email(email).ok_or(AccErr::BadEmail)?;
@@ -175,30 +201,7 @@ pub fn switch_impl(home: &Path, email: &str, fault: Fault, who: &dyn Fn(&[u8]) -
     let old_cred = read_cred(home)?;
     let old_cj = std::fs::read_to_string(cj_path(home)).ok();
     let cur = current_fragment(home)?;
-    match (&old_cred, &cur) {
-        (Some(c), Some((frag, uuid))) => {
-            let cur_email = email_of_fragment(frag);
-            let owner = saved_accounts(home).into_iter().find(|s| &s.uuid == uuid || Some(&s.email) == cur_email.as_ref()).ok_or(AccErr::CurrentUnsaved)?;
-            let l = who(c);
-            let (ok, what) = verdict(&l, &owner.uuid, &owner.email);
-            if ok {
-                atomic::write(&owner.dir.join(CRED), c, atomic::SETTINGS)?;
-                atomic::write(&owner.dir.join(FRAG), frag.as_bytes(), atomic::SETTINGS)?;
-                let _ = std::fs::remove_file(owner.dir.join(QUAR)); // 已有核對過的新權杖，舊的隔離檔沒用了
-                // 上次確認可用（#1512 C）：只記時間；寫失敗不影響切換（不用 ?，不改切換的流程）
-                let _ = write_usable_at(&owner.dir, crate::auth::now_ms() as i64);
-                elog!("切走前核對 {}：{what}，已回存", owner.email);
-            } else if matches!(l, Lookup::Timeout | Lookup::Failed) {
-                // 查不到不代表不對：先隔離，切回這個帳號時再查（#591）
-                atomic::write(&owner.dir.join(QUAR), c, atomic::SETTINGS)?;
-                elog!("切走前核對 {}：{what}，先存成隔離檔，切回時再核對", owner.email);
-            } else {
-                elog!("切走前核對 {}：{what}，這次不回存", owner.email);
-            }
-        }
-        (Some(_), None) => return Err(AccErr::CurrentUnsaved),
-        _ => {}
-    }
+    write_back_current(home, who, &old_cred, &cur)?;
 
     // 1b. 要切去的帳號有隔離檔：切回這一刻查一次。相符就改用它（切換成功後才轉正）；不符或 401 刪掉；查不到留著下次再查
     let mut tgt_cred = tgt_cred;
@@ -236,7 +239,7 @@ pub fn switch_impl(home: &Path, email: &str, fault: Fault, who: &dyn Fn(&[u8]) -
     }
     // 每個檔各記一個切換前的狀態：本來有就存內容，本來沒有就留一個空的記號（還原時刪掉新寫的那份）
     match &old_cred {
-        Some(c) => atomic::write(&bk.join("credentials.json"), c, atomic::SETTINGS)?,
+        Some(c) => atomic::write(&bk.join("credentials.json"), c, atomic::SECRET_SETTINGS)?,
         None => atomic::write(&bk.join(ABSENT_CRED), b"", atomic::SETTINGS)?,
     }
     match &old_cj {
@@ -274,7 +277,7 @@ pub fn switch_impl(home: &Path, email: &str, fault: Fault, who: &dyn Fn(&[u8]) -
     }
     match quar_done {
         Some(true) => {
-            atomic::write(&dir.join(CRED), &tgt_cred, atomic::SETTINGS)?;
+            atomic::write(&dir.join(CRED), &tgt_cred, atomic::SECRET_SETTINGS)?;
             let _ = std::fs::remove_file(dir.join(QUAR));
         }
         Some(false) => {

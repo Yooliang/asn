@@ -17,7 +17,7 @@ import {
   LAUNCHERS_HIDDEN_POLL_MS, LAUNCHERS_LIST_POLL_MS, isAuthDenied, nextLaunchersDelay, shouldRefreshOnBell
 } from '../../lib/launch/launcher-poll.mjs'
 import { createPacedQuery } from '../../lib/core/paced-query.mjs'
-import { pageScreen, windowScreen } from '../../shells/page-screen.mjs'
+import { bindPanelWins, listScreen } from './list-screen.mjs'
 import { launchOkToastText } from '../../lib/partner/partner-launch-notify.mjs'
 import { usedModelLabel } from '../../lib/launch/remote-launch-models.mjs'
 import { ONBOARD_STORE } from '../../lib/onboard/onboard.mjs'
@@ -33,8 +33,9 @@ import { devSync, info, me, nickNotice, notifyPrefs, reloadReleases } from './st
 import { core, sess } from './core-roster.mjs'
 
 // 主視窗看不看得到（#2161）：縮到系統匣、最小化時網頁的可見狀態不會變，要問視窗本身；分開模式的指引、設定視窗開著也算看得到
-export const listScreen = windowScreen(pageScreen, windowApi.mainVisible)
-const listShown = async () => { await listScreen.refresh(); return listScreen.visible() || sess.panelWins.length > 0 }
+bindPanelWins(() => sess.panelWins.length > 0)
+export const listSeen = () => listScreen.visible() || sess.panelWins.length > 0
+const listShown = async () => { await listScreen.refresh(); return listSeen() }
 
 // ---------- 開新夥伴 ----------
 export const cliTools = ref({})
@@ -91,7 +92,7 @@ export const replaceFlow = createReplaceFlow({
   beforeReplace: () => devSync.flush(),
   afterReplace: () => syncAfterReplace({ getPrefs: authApi.getDevicePrefs, devSync, refreshRoster: () => core.refreshRoster(), log: (...a) => console.info(...a) }),
 })
-export const replacePace = createPacedQuery({ run: () => replaceFlow.load(), shownMs: 10 * 60_000 })   // 新設備很少出現：十分鐘一次，打開設備頁與回到前景立刻補查
+export const replacePace = createPacedQuery({ run: () => replaceFlow.load(), shown: listShown, shownMs: 10 * 60_000, hiddenMs: 30 * 60_000 })   // 新設備很少出現：十分鐘一次（看不到時三十分鐘），打開設備頁與回到前景立刻補查
 // 替某台設備改名（名字只有一個、存在後台）：規則與送出都在 Rust，成功後重讀設備列表與認得的電腦
 export async function renameDevice(node, name) {
   known.busy = true

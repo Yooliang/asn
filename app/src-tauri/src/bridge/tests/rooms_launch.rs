@@ -1,6 +1,6 @@
 //! 第二段（群組、附件、孤兒、舊橋退出後接手）與第三段（遠端開視窗）的整合測試。
 //! 只連 127.0.0.1 的假後端、假 worker、假視窗程式；工作資料夾都是暫存資料夾，不碰真的 bridge.pid。
-use super::*; mod headless_2863;
+use super::*; mod headless_2863; mod stuck_3786; mod late_3815;
 use crate::nowin::NoWindow;
 use crate::bridge::launcher::{self, LaunchEnv, Launched, Launcher};
 use crate::bridge::rooms::{room_uuid, ROOM_HINT};
@@ -68,7 +68,7 @@ async fn 信帶附件_轉給視窗的文字多一行提示_替代文字行不重
     let lines: Vec<&str> = f[0].2.lines().collect();
     assert!(lines[0].starts_with("[RELAY 來信]"));
     assert_eq!(lines[1], "寄件人：W-政策（成員身分）");
-    assert_eq!(lines[2], crate::bridge::mail::RESPONSIVE_NOTE, "#494：說明行最後一行是保持能回應的提醒");
+    assert_eq!(lines[2], crate::bridge::mail::responsive_note("claude"), "#494：說明行最後一行是保持能回應的提醒");
     assert_eq!(lines[3], "看這隻");
     assert_eq!(lines[4], format!("〔照片〕cat.webp（image/webp，179 KB，1536×2048）下載：/x/asn-cli attach --id {}", uid(0x50)));
     assert_eq!(lines[5], crate::bridge::corrlog::path_line_of(&crate::bridge::corrlog::pid_file_of(&h.core.cfg.handoff_dir, &h.core.partner_names()["T-乙"])), "最後多一行往來記錄的路徑");
@@ -109,7 +109,7 @@ async fn 群組_只轉_for_me_點名轉給對的視窗_標頭提示與上下文_
     // 標頭、提示、內文、上下文（前面最近的幾則，舊→新）、往回翻的指令
     let j3 = &f.iter().find(|x| key(x) == "T-視窗甲#3").unwrap().2;
     assert_eq!(j3, &format!("[群組 專案群] trust=member from=W/W-政策 #3 id={}\n{ROOM_HINT}\n{}\n群組內文-3\n---- 前面 1 則（舊→新）----\n#2 政策：群組內文-2\n（要看更多：/x/asn-cli room --room-read R1 --last 20）
-{}", room_uuid("R1", 3, "T~T-視窗甲"), crate::bridge::mail::RESPONSIVE_NOTE, crate::bridge::corrlog::path_line_of(&crate::bridge::corrlog::pid_file_of(&h.core.cfg.handoff_dir, &h.core.partner_names()["T-視窗甲"]))));
+{}", room_uuid("R1", 3, "T~T-視窗甲"), crate::bridge::mail::responsive_note("claude"), crate::bridge::corrlog::path_line_of(&crate::bridge::corrlog::pid_file_of(&h.core.cfg.handoff_dir, &h.core.partner_names()["T-視窗甲"]))));
     assert!(d4.2.contains("---- 前面 2 則（舊→新）----\n#2 政策：群組內文-2\n#3 政策：群組內文-3\n（要看更多"));
     assert!(d4.2.starts_with("[群組 專案群] trust=owner from=主人 #4 id="));
     // 所有 room_read 都帶 since、不帶 mark（不動後端已讀）；視窗帶 as_agent、節點本身不帶；起算點是 read_seq
@@ -974,7 +974,7 @@ fn 守門_遠端終端路徑不碰本機授權與本機開窗入口_start_term_�
     assert!(!body.contains("grant_local_cwd"), "{body}");
     assert!(body.contains("terms.start(tool, cwd, config)"), "只把 tool、cwd、設定交給 TermService::start");
     // begin_term 開終端只呼叫 env.start_term，不碰 env.start／enqueue_background
-    let bt = launcher_src.split("async fn begin_term(").nth(1).unwrap().split("async fn wait_for_window(").next().unwrap();
+    let bt = launcher_src.split("async fn begin_term(").nth(1).unwrap().split("async fn wait_for_background(").next().unwrap();
     assert!(bt.contains("env.start_term(&cfg, tool, &n2, &cwd)") && !bt.contains("env.start(") && !bt.contains("enqueue_background"));
 }
 
@@ -1092,7 +1092,7 @@ async fn 遠端開視窗_太久沒出現先回_unconfirmed_之後出現再補_ok
     l.h.core.pull("bell", T0).await;
     wait_until(|| results(&l.h).len() >= 2).await;
     let r = results(&l.h);
-    assert_eq!((r[0]["status"].as_str(), r[0]["detail"].as_str()), (Some("unconfirmed"), Some(launcher::TRUST_HINT)));
+    assert_eq!((r[0]["status"].as_str(), r[0]["detail"].as_str()), (Some("unconfirmed"), Some(launcher::TRUST_HINT.as_str())));
     assert_eq!(r[1]["status"], "ok");
     assert_eq!(l.rx.recv().await.unwrap().name, "T-新1");
     // 一直沒出現：放棄，不回 ok
@@ -1101,7 +1101,7 @@ async fn 遠端開視窗_太久沒出現先回_unconfirmed_之後出現再補_ok
     g.h.fr.st.lock().unwrap().launches.push(lreq(1, "T-新1", &cwd, json!({})));
     g.h.core.pull("bell", T0).await;
     tokio::time::sleep(std::time::Duration::from_millis(600)).await;
-    assert_eq!(results(&g.h).iter().map(|x| x["status"].as_str().unwrap()).collect::<Vec<_>>(), vec!["unconfirmed"]);
+    assert_eq!(results(&g.h).iter().map(|x| x["status"].as_str().unwrap()).collect::<Vec<_>>(), vec!["unconfirmed", "unconfirmed"]);
     assert!(g.h.core.log.has("gave-up") || std::fs::read_to_string(g.h.work.path().join("launch.log")).unwrap().contains("gave-up"));
 }
 

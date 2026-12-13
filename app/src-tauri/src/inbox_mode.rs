@@ -251,21 +251,24 @@ async fn roster_once<A: MailApi>(api: &A, cfg: &InboxCfg, blocked_until: &mut u6
     // 本機執行中的代理（僅顯示、不可收信；開關見 procscan::enabled）
     let scan = cfg.scan;
     let procs = tokio::task::spawn_blocking(move || scan(&registered)).await.unwrap_or_default();
-    let mut body = crate::bridge::roster::roster_body_with_procs(&windows, None, Value::Null, &procs);
-    // 收件匣模式沒有內建終端也沒有看畫面輪詢：照實報不能看、不能打字，免得後台留著上一次一般模式報的「開」
-    body["remote_view"] = Value::Bool(false);
-    body["remote_input"] = Value::Bool(false);
-    // 靠舊環境變數名才拿到設定的舊名（只送名字；新版一律帶，沒用到是空陣列）
-    let body = crate::bridge::roster::with_legacy_env(body, (cfg.legacy_env)());
+    let body = crate::bridge::roster::assemble_roster_body(crate::bridge::roster::RosterBodyParts {
+        windows: &windows,
+        asn_window: None,
+        launcher: Value::Null,
+        procs: &procs,
+        active: None,
+        legacy_env: (cfg.legacy_env)(),
+        remote: Some((false, false)),
+        meta: None,
+    });
     match api.call("roster", Some(body)).await {
         Ok(_) => {
             if *warned {
                 log("roster ok again");
             }
             *warned = false;
-            if let Some(mut me) = windows.first().cloned() {
-                own.sync_self(api, &mut me, now_ms(), log).await;
-            }
+            let mut listed = windows;
+            own.sync(api, &mut listed, now_ms(), log).await;
         }
         Err(e) => {
             if e.contains("403") {
@@ -329,18 +332,7 @@ pub async fn run_loop<A: MailApi>(api: Arc<A>, mut store: InboxStore, cfg: Inbox
 /// 門鈴：取得頻道後連 Realtime，響鈴就喚醒主迴圈（沒有 anon 金鑰時呼叫端不要叫這個，只剩補拉）
 pub fn spawn_bell(relay: Arc<Relay>, url: String, wake: Arc<Notify>, log: Arc<BridgeLog>) -> crate::rt::JoinHandle<()> {
     crate::rt::spawn(async move {
-        let topic = loop {
-            match relay.api("whoami", None).await {
-                Ok(v) => match v.get("bell_topic").and_then(Value::as_str) {
-                    Some(t) => break t.to_string(),
-                    None => tokio::time::sleep(std::time::Duration::from_secs(10)).await,
-                },
-                Err(e) => {
-                    log.line(&format!("whoami failed: {e}"));
-                    tokio::time::sleep(std::time::Duration::from_secs(5)).await
-                }
-            }
-        };
+        let topic = crate::bell::await_topic(|| relay.api("whoami", None), |e| log.line(&format!("whoami failed: {e}"))).await;
         crate::bell::run(url, topic, move |ring| if crate::bell::wakes_mail(ring) { wake.notify_one() }).await;
     })
 }

@@ -90,6 +90,7 @@ export async function requestLaunch(deps: LaunchDeps, actor: string, raw: Json, 
 }
 
 // 預留的夥伴編號：格式合格才轉出
+const validCancel = (c: unknown): boolean => isRec(c) && typeof c.id === "string" && UUID_RE.test(c.id);
 const validLaunchPartnerId = (v: unknown): string | null => (typeof v === "string" && PARTNER_ID_RE.test(v) ? v : null);
 // 取件清單：每筆的 partner_id 格式不合就丟掉那個欄位，其餘原樣；舊電腦忽略多出來的欄位
 function cleanPending(list: Json): Json {
@@ -297,19 +298,44 @@ export async function handleNodeLaunchAction(deps: LaunchDeps, me: { id: string 
   if (action === "launch_pending") {
     const r = await call(deps, "asn_relay_launch_pending", { p_node: me.id });
     if (isReply(r)) return r;
-    return { status: 200, body: { launches: cleanPending(r.data ?? []) } };
+    const c = await deps.rpc("asn_relay_launch_cancels_pending", { p_node: me.id });
+    if (c.error) console.warn("launch_cancels_pending", me.id, c.error);
+    const cancels = Array.isArray(c.data) ? c.data.filter(validCancel) : [];
+    return { status: 200, body: cancels.length ? { launches: cleanPending(r.data ?? []), cancels } : { launches: cleanPending(r.data ?? []) } };
+  }
+  if (action === "launch_cancel") {
+    const id = params?.id;
+    if (typeof id !== "string" || !UUID_RE.test(id)) return fail("bad_request");
+    const r = await call(deps, "asn_relay_launch_cancel", { p_actor: me.id, p_id: id, ...(signedUser ? { p_signed_user: signedUser } : {}) });
+    if (isReply(r)) return r;
+    const { bell_topic, ...body } = r.data;
+    if (typeof bell_topic === "string" && body.cancel_status === "pending") await deps.ring(bell_topic);
+    return { status: 200, body };
+  }
+  if (action === "launch_cancel_result") {
+    const { id, outcome, detail } = params ?? {};
+    if (typeof id !== "string" || !UUID_RE.test(id) || !["closed", "gone", "refused"].includes(outcome)) return fail("bad_request");
+    const r = await call(deps, "asn_relay_launch_cancel_result", { p_node: me.id, p_id: id, p_outcome: outcome, p_detail: typeof detail === "string" ? detail.slice(0, 500) : null });
+    if (isReply(r)) return r;
+    return { status: 200, body: { ok: true } };
   }
   if (action === "launch_result") {
-    const { id, status, detail, model_used } = params ?? {};
+    const { id, status, detail, model_used, stuck_code } = params ?? {};
     if (typeof id !== "string" || !UUID_RE.test(id) || !["ok", "failed", "unconfirmed"].includes(status)) return fail("bad_request");
     // 實際採用的型號：格式合格才轉送（5 參數版）；舊電腦不送或不合格，照舊呼叫 4 參數版，結果照收
     const r = await call(deps, "asn_relay_launch_result", {
       p_node: me.id, p_id: id, p_status: status, p_detail: typeof detail === "string" ? detail.slice(0, 500) : null,
-      ...(isValidModelId(model_used) ? { p_model_used: model_used } : {}),
+      ...resultExtras(model_used, stuck_code),
     });
     if (isReply(r)) return r;
     return { status: 200, body: { ok: true } };
   }
   return { status: 404, body: { error: "not_found" } };
 }
-export const LAUNCH_ACTIONS = new Set(["launch", "launchers", "launch_pending", "launch_result"]);
+export const STUCK_CODE_RE = /^[a-z][a-z0-9_]{0,31}$/;
+function resultExtras(model_used: unknown, stuck_code: unknown): Record<string, unknown> {
+  const model = isValidModelId(model_used) ? model_used : null;
+  if (typeof stuck_code === "string" && STUCK_CODE_RE.test(stuck_code)) return { p_model_used: model, p_stuck_code: stuck_code };
+  return model === null ? {} : { p_model_used: model };
+}
+export const LAUNCH_ACTIONS = new Set(["launch", "launchers", "launch_pending", "launch_result", "launch_cancel", "launch_cancel_result"]);

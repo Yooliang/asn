@@ -35,8 +35,6 @@ pub enum BellKind {
 pub enum BellAction {
     /// emit 'relay-bell'（前端收信、重拉名單等），payload {kind}；沒帶種類的舊門鈴與入群成功＝None
     EmitBell(Option<String>),
-    /// emit 'relay-report-bell'，payload {kind, node}
-    EmitReport { kind: String, node: String },
     WakeSecret,
     /// 叫醒手機決定權限框的領取（perm_req_take）
     WakePerm,
@@ -79,7 +77,7 @@ pub fn ring_actions(ring: &Ring) -> Vec<BellAction> {
             // mail／roster 和其他不認得的種類一樣叫醒全部，只是把種類交給前端（#2161 B1）
             other => all(Some(other)),
         },
-        Ring::Bell(BellKind::Report { kind, node }) => vec![BellAction::EmitReport { kind: kind.clone(), node: node.clone() }],
+        Ring::Bell(BellKind::Report { .. }) => vec![],
         Ring::Down => vec![],
     }
 }
@@ -305,9 +303,127 @@ pub async fn run_channel(url: String, topic: String, ack: bool, mut out: Option<
     }
 }
 
+pub const TOPIC_RETRY_BASE_MS: u64 = 5_000;
+pub const TOPIC_RETRY_MAX_MS: u64 = 60_000;
+
+pub fn bell_retry_delay(failures: u32) -> Duration {
+    let ms = TOPIC_RETRY_BASE_MS.saturating_mul(1u64 << failures.saturating_sub(1).min(20));
+    Duration::from_millis(ms.min(TOPIC_RETRY_MAX_MS))
+}
+
+#[derive(Default)]
+pub struct BellRetry {
+    failures: u32,
+}
+
+impl BellRetry {
+    pub fn fail(&mut self) -> Duration {
+        self.failures = self.failures.saturating_add(1);
+        bell_retry_delay(self.failures)
+    }
+}
+
+pub async fn await_topic<F, Fut>(whoami: F, on_error: impl FnMut(&str)) -> String
+where
+    F: FnMut() -> Fut,
+    Fut: Future<Output = Result<Value, String>>,
+{
+    await_topic_with(whoami, on_error, tokio::time::sleep).await
+}
+
+pub async fn await_topic_with<F, Fut, S, SFut>(mut whoami: F, mut on_error: impl FnMut(&str), mut sleep: S) -> String
+where
+    F: FnMut() -> Fut,
+    Fut: Future<Output = Result<Value, String>>,
+    S: FnMut(Duration) -> SFut,
+    SFut: Future<Output = ()>,
+{
+    let mut retry = BellRetry::default();
+    loop {
+        match whoami().await {
+            Ok(v) => {
+                if let Some(t) = v.get("bell_topic").and_then(Value::as_str) {
+                    return t.to_string();
+                }
+            }
+            Err(e) => on_error(&e),
+        }
+        sleep(retry.fail()).await;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn 門鈴主題重試間隔遞增並封頂() {
+        let secs: Vec<u64> = (1..=9).map(|n| bell_retry_delay(n).as_secs()).collect();
+        assert_eq!(secs, vec![5, 10, 20, 40, 60, 60, 60, 60, 60]);
+        assert_eq!(bell_retry_delay(u32::MAX).as_secs(), 60);
+        assert_eq!(bell_retry_delay(0).as_secs(), 5);
+    }
+
+    #[test]
+    fn 門鈴主題重試逐次加倍到封頂() {
+        let mut r = BellRetry::default();
+        assert_eq!(r.fail().as_secs(), 5);
+        assert_eq!(r.fail().as_secs(), 10);
+        assert_eq!(r.fail().as_secs(), 20);
+        for _ in 0..30 {
+            r.fail();
+        }
+        assert_eq!(r.fail().as_secs(), 60);
+    }
+
+    async fn 取主題記下等待(replies: Vec<Result<Value, String>>) -> (String, Vec<u64>, u32) {
+        let mut queue = replies.into_iter();
+        let mut waits: Vec<u64> = Vec::new();
+        let mut errs = 0u32;
+        let t = await_topic_with(
+            || {
+                let r = queue.next().expect("回應用完了");
+                async move { r }
+            },
+            |_| errs += 1,
+            |d| {
+                waits.push(d.as_secs());
+                async {}
+            },
+        )
+        .await;
+        (t, waits, errs)
+    }
+
+    #[tokio::test]
+    async fn 門鈴主題連續失敗後取得() {
+        let (t, waits, errs) = 取主題記下等待(vec![Err("斷線".to_string()), Ok(json!({"bell_topic": "bell-x"}))]).await;
+        assert_eq!(t, "bell-x");
+        assert_eq!(waits, vec![5]);
+        assert_eq!(errs, 1);
+    }
+
+    #[tokio::test]
+    async fn 門鈴主題先回沒有主題再回有也走同一個退避() {
+        let (t, waits, errs) = 取主題記下等待(vec![
+            Ok(json!({})),
+            Err("斷線".to_string()),
+            Ok(json!({"bell_topic": null})),
+            Ok(json!({"bell_topic": "bell-y"})),
+        ])
+        .await;
+        assert_eq!(t, "bell-y");
+        assert_eq!(waits, vec![5, 10, 20]);
+        assert_eq!(errs, 1);
+    }
+
+    #[tokio::test]
+    async fn 門鈴主題每次呼叫重新計間隔() {
+        let (_, first, _) = 取主題記下等待(vec![Err("a".to_string()), Err("b".to_string()), Ok(json!({"bell_topic": "x"}))]).await;
+        let (_, second, _) = 取主題記下等待(vec![Err("c".to_string()), Ok(json!({"bell_topic": "y"}))]).await;
+        assert_eq!(first, vec![5, 10]);
+        assert_eq!(second, vec![5]);
+    }
 
     #[test]
     fn 網址_https_換_wss_並帶編碼後的_anon() {
@@ -374,8 +490,7 @@ mod tests {
         assert_eq!(ring_actions(&Ring::Bell(BellKind::Legacy)), vec![EmitBell(None), WakeSecret, WakePerm, WakeTerm, WakeView]);
         assert_eq!(ring_actions(&Ring::Joined), vec![EmitBell(None), WakeSecret, WakePerm, WakeTerm, WakeView], "入群成功照舊（再加權限框領取）");
         let r = ring_actions(&Ring::Bell(BellKind::Report { kind: "echo".into(), node: "n1".into() }));
-        assert_eq!(r, vec![EmitReport { kind: "echo".into(), node: "n1".into() }]);
-        assert!(!r.iter().any(|a| matches!(a, EmitBell(_))) && !r.contains(&WakeSecret) && !r.contains(&WakeTerm) && !r.contains(&WakeView));
+        assert!(r.is_empty(), "回報門鈴沒有人接，不叫醒任何東西、也不 emit 事件");
         assert!(ring_actions(&Ring::Down).is_empty());
     }
 
@@ -406,7 +521,7 @@ mod tests {
             assert!(wakes_mail(&ring), "{k} 要叫醒收信");
         }
         assert_eq!(ring_actions(&Ring::Bell(bell_kind(&json!({}))))[0], EmitBell(None), "沒帶種類＝前端照舊全抓");
-        assert_eq!(ring_actions(&Ring::Bell(BellKind::Report { kind: "perm_req".into(), node: "x".into() })), vec![EmitReport { kind: "perm_req".into(), node: "x".into() }], "有 node 的仍是回報");
+        assert!(ring_actions(&Ring::Bell(BellKind::Report { kind: "perm_req".into(), node: "x".into() })).is_empty(), "有 node 的仍是回報，沒人接");
         assert!(ring_actions(&Ring::Down).is_empty());
     }
 
@@ -415,7 +530,7 @@ mod tests {
         let lib = crate::settings::src_scan::module_source("lib.rs").replace("\r\n", "\n");
         let cb = lib.split("bell::run(url, topic, move |ring| {").nth(1).expect("有門鈴回呼").split(".await;").next().unwrap();
         assert!(cb.contains("bell::ring_actions(ring)"), "回呼要依門鈴種類分流");
-        assert!(cb.contains("\"relay-report-bell\""), "回報門鈴走自己的事件");
+        assert!(!cb.contains("relay-report-bell"), "回報門鈴沒有前端接，不再 emit 事件（#2161 第 12 項）");
         assert!(cb.contains("BellAction::WakePerm =>") && cb.contains("perm_wake_bell"), "權限框領取要被門鈴叫醒");
         assert!(cb.contains("BellAction::WakeFpShow =>") && cb.contains("fp_wake_bell"), "指紋 QR Code 視窗的領取要被門鈴叫醒（#1863）");
         assert!(cb.contains("BellAction::EmitBell(kind) =>"), "舊門鈴的 relay-bell 只在 EmitBell 裡 emit");
@@ -457,9 +572,11 @@ mod tests {
     }
 
     #[test]
-    fn 守門_回報事件的_payload_恰為_kind_與_node() {
+    fn 守門_沒有前端接的回報事件與指令不再存在() {
         let lib = crate::settings::src_scan::module_source("lib.rs").replace("\r\n", "\n");
-        assert!(lib.contains("emit(\"relay-report-bell\", serde_json::json!({ \"kind\": kind, \"node\": node }))"));
+        for gone in ["relay-report-bell", "settings_cmds::report_send", "settings_cmds::report_get", "fn report_send", "fn report_get"] {
+            assert!(!lib.contains(gone), "{gone} 已在 #2161 第 12 項刪掉，不要加回來");
+        }
     }
 
     #[test]

@@ -39,7 +39,6 @@ export const ITEM_NEEDS = build(
   group([], 'avatar-remove'),
   group([], 'now-playing', 'file.me.showNowPlaying'),
   group([], 'app.account-name'),
-  group([], 'app.ai-wake-limit'),
   group([], 'app.me-status', 'me-status', 'file.me.me'),
   group([], 'app.me-psm', 'me-psm'),
   group([], 'app.login-logout'),
@@ -71,8 +70,8 @@ export const ITEM_NEEDS = build(
   // 五、外觀
   group([], 'skin', 'prefs.skin', 'file.me.skin', 'file.local.asnSkin'),
   group(['desktopWindow'], 'frame', 'file.me.frame'),
-  // 視窗模式、頭像模式、工具列位置、文字底色、分頁依、分組依：手機固定單欄、固定值，是設計選擇，不放進能力表，清單標「無（未做）」
-  group([], 'mode', 'file.me.winMode'),
+  group(['desktopWindow'], 'mode', 'file.me.winMode'),
+  // 頭像模式、工具列位置、文字底色、分頁依、分組依：手機固定單欄、固定值，是設計選擇，不放進能力表，清單標「無（未做）」
   group([], 'dpMode', 'file.me.dpMode'),
   group([], 'toolbar', 'file.me.toolbar'),
   group([], 'bubble', 'file.me.bubble'),
@@ -100,16 +99,15 @@ export const ITEM_NEEDS = build(
   group(['bridge'], 'bridge-screen-watch', 'file.bridge.screen_watch_off'),
   group(['bridge'], 'bridge-perm-phone', 'file.bridge.perm_phone_off'),
   group(['bridge'], 'bridge-mobile-view', 'file.bridge.mobile_view_off'),
-  group(['bridge'], 'bridge-remote-input', 'file.bridge.remote_input_off'),
   group(['bridge'], 'bridge-unaddressed', 'file.bridge.unaddressed_to'),
   group(['bridge'], 'bridge-takeover', 'bridge-takeover-yes', 'bridge-takeover-no', 'file.bridge.allow_takeover'),
   // 九、啟動設定：本機開 AI 視窗、安裝與偵測 AI 工具
   group(['hostAgents'], 'launch-max', 'file.launch-prefs.maxPerHourSet'),
+  group(['hostAgents'], 'launch-remote-control', 'file.launch-prefs.claudeRemoteControl'),
   group(['hostAgents'], 'launch-cwd-add', 'launch-cwd-remove', 'launch-cwd-suggest', 'file.launch-prefs.cwdAllow'),
   group(['hostAgents'], 'launch-install-ask', 'launch-install-yes', 'launch-install-no'),
   group(['hostAgents'], 'launch-recheck'),
   group(['hostAgents'], 'pi-setup-ask', 'pi-setup-install', 'pi-setup-cancel', 'pi-setup-remove', 'pi-login'),
-  group(['hostAgents'], 'askpass-copy'),
   // 十、用量
   group(['claudeLocalLogs'], 'usage-refresh'),
   // 十一、更新

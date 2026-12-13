@@ -39,7 +39,7 @@ export const WEB_DENIED_ACTIONS: ReadonlySet<string> = new Set([
   // 發節點、發金鑰、換金鑰、邀請、裝置授權
   "register", "reissue", "invite", "node_create", "node_claim", "node_rotate_key", "cloud_node_create", "cloud_node_list", "cloud_node_revoke", "cloud_node_rename",
   "node_setup_request", "node_setup_status", "node_setup_code_fetch", "node_device_key", "node_update_request", "node_update_status",
-  "device_code_start", "device_code_poll", "device_code_approve", "device_key_publish", "device_key_alert", "device_rename", "leave",
+  "device_code_start", "device_code_poll", "device_code_approve", "device_code_peek", "device_key_publish", "device_key_alert", "device_rename", "leave",
   // 設備取代（#1860 H）：資料庫的 asn_user_owns_node 不排除網頁節點，網頁不能做取代靠這份清單擋
   "device_replace_candidates", "device_replace", "device_replace_dismiss",
   // 帳號層設定（之後依需要逐項開放）
@@ -51,9 +51,9 @@ export const WEB_DENIED_ACTIONS: ReadonlySet<string> = new Set([
   "secret_request", "secret_fetch", "secret_pending", "secret_reply",
   "group_confirm_decide", "group_confirm_list", "acct_login_alert",
   // 電腦端取件與回報、遠端開視窗與管理夥伴
-  "launch", "launchers", "launch_pending", "launch_result",
+  "launch", "launchers", "launch_pending", "launch_result", "launch_cancel", "launch_cancel_result",
   "partner_op", "partner_ops", "partner_archive", "partner_usage_since", "partner_op_pending", "partner_op_result", "partner_op_progress", "partner_sync", "partner_claim", "partner_list", "partner_succeed",
-  "acct_report", "acct_list", "acct_switch", "acct_switch_pending", "acct_switch_result", "acct_switch_status", "acct_roster",
+  "acct_report", "acct_list", "acct_switch", "acct_switch_pending", "acct_switch_result", "acct_switch_status", "acct_switch_cancel", "acct_roster",
   "term_view_start", "term_view_report", "term_view_pending", "term_view_accept", "term_view_notice", "term_view_stop",
   "asn_setup_result", "asn_setup_code_put", "asn_update_result",
   // 分享、額度、用量、官網寫入、推播註冊
@@ -67,7 +67,7 @@ export const WEB_DENIED_ACTIONS: ReadonlySet<string> = new Set([
   "report", "report_get",
   // 寄信、附件、群組：第 2、3 階段再開放
   "send", "sent_status", "inbox_peek", "attach_init", "attach_commit", "attach_url", "attach_sweep",
-  "group_ai_add", "group_ai_remove", "group_allow_others", "group_create", "group_invite_accept", "group_invite_create", "group_invite_preview", "group_invite_revoke", "group_leave", "group_upgrade",
+  "group_ai_add", "group_ai_remove", "group_allow_others", "group_create", "group_invite_accept", "group_invite_create", "group_invite_preview", "group_invite_revoke", "group_leave", "group_rename", "group_upgrade",
   "room_list", "room_post", "room_read", "room_create", "room_add", "room_remove", "room_pin_set", "room_pin_get", "room_confirm_request", "room_confirm_status",
 ]);
 

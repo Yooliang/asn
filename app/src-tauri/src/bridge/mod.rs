@@ -22,6 +22,8 @@ pub mod alert_key;
 pub mod login_alert;
 pub mod wait_alert;
 pub mod mail;
+#[path = "../vendors/claude/claude_mail.rs"]
+mod claude_mail;
 pub mod mail_id;
 pub mod notice_route;
 pub mod orphans;
@@ -89,8 +91,6 @@ pub struct BridgeSettings {
     pub perm_phone_off: bool,
     /// 使用者關掉了「允許移動設備查看終端」。預設是開的，所以記「關」。關掉後，手機看這台的請求一律拒絕，進行中的也會結束
     pub mobile_view_off: bool,
-    /// 使用者關掉了「允許遠端在這台打字」（#1745）。預設是開的，所以記「關」。關掉後，別台要在這台打字一律馬上拒絕，進行中的打字也會結束；看畫面不受影響
-    pub remote_input_off: bool,
     /// 使用者關掉了「壓縮 N 次自動交接」（#1852）。預設是開的，所以記「關」；關掉後到次數只提醒，不自動交接
     pub compact_handoff_off: bool,
     /// 壓縮幾次自動交接（2～10）。檔案缺這欄＝3；讀進來一律夾在 2～10
@@ -99,7 +99,7 @@ pub struct BridgeSettings {
 
 impl Default for BridgeSettings {
     fn default() -> Self {
-        BridgeSettings { enabled: false, allow_takeover: false, allow_remote_launch: false, unaddressed_to: String::new(), auto_resume_off: false, term_server_off: false, term_server_on: false, screen_watch_off: false, perm_phone_off: false, mobile_view_off: false, remote_input_off: false, compact_handoff_off: false, compact_handoff_n: compact::N_DEFAULT }
+        BridgeSettings { enabled: false, allow_takeover: false, allow_remote_launch: false, unaddressed_to: String::new(), auto_resume_off: false, term_server_off: false, term_server_on: false, screen_watch_off: false, perm_phone_off: false, mobile_view_off: false, compact_handoff_off: false, compact_handoff_n: compact::N_DEFAULT }
     }
 }
 
@@ -109,10 +109,6 @@ impl BridgeSettings {
         self.allow_remote_launch && !(mobile_viewer && self.mobile_view_off)
     }
 
-    /// 別台現在能不能在這台打字（#1745）：本機「允許遠端在這台打字」要開著（預設開）；看畫面不看這個
-    pub fn input_allowed(&self) -> bool {
-        !self.remote_input_off
-    }
 }
 
 pub fn settings_path(data_dir: &Path) -> PathBuf {
@@ -144,7 +140,7 @@ pub fn remote_management_on(data_dir: &Path) -> bool {
     read_settings(data_dir).allow_remote_launch
 }
 fn doc_to_settings(d: &crate::settings::BridgeDoc) -> BridgeSettings {
-    BridgeSettings { enabled: true /* 固定開啟：內建收發室不可關閉（舊設定檔裡的 false 一律忽略） */, allow_takeover: d.allow_takeover, allow_remote_launch: d.allow_remote_launch, unaddressed_to: d.unaddressed_to.clone(), auto_resume_off: d.auto_resume_off, term_server_off: d.term_server_off, term_server_on: d.term_server_on, screen_watch_off: d.screen_watch_off, perm_phone_off: d.perm_phone_off, mobile_view_off: d.mobile_view_off, remote_input_off: d.remote_input_off, compact_handoff_off: d.compact_handoff_off, compact_handoff_n: compact::clamp_n(Some(i64::from(d.compact_handoff_n))) }
+    BridgeSettings { enabled: true /* 固定開啟：內建收發室不可關閉（舊設定檔裡的 false 一律忽略） */, allow_takeover: d.allow_takeover, allow_remote_launch: d.allow_remote_launch, unaddressed_to: d.unaddressed_to.clone(), auto_resume_off: d.auto_resume_off, term_server_off: d.term_server_off, term_server_on: d.term_server_on, screen_watch_off: d.screen_watch_off, perm_phone_off: d.perm_phone_off, mobile_view_off: d.mobile_view_off, compact_handoff_off: d.compact_handoff_off, compact_handoff_n: compact::clamp_n(Some(i64::from(d.compact_handoff_n))) }
 }
 /// 系統告警代寄的兩個設定（#2440）。不放進 [`BridgeSettings`]：它們沒有畫面、不經 `update_settings` 寫入，
 /// 只由使用者手改 `bridge.json`；寫其他欄位時這兩欄原樣留在檔裡（`BridgeDoc` 有宣告，`apply_settings` 不動它們）
@@ -161,7 +157,7 @@ pub fn read_sys_alert_settings(data_dir: &Path) -> SysAlertSettings {
     let d = crate::settings::peek_in::<crate::settings::BridgeDoc>(data_dir).value;
     SysAlertSettings { room: d.sys_alert_room, file: d.sys_alert_file }
 }
-/// 只動這 13 個欄位，檔裡不認得的欄位（較新版本寫的）原樣留著
+/// 只動這 12 個欄位，檔裡不認得的欄位（較新版本寫的）原樣留著
 fn apply_settings(d: &mut crate::settings::BridgeDoc, s: &BridgeSettings) {
     d.enabled = s.enabled;
     d.allow_takeover = s.allow_takeover;
@@ -173,7 +169,6 @@ fn apply_settings(d: &mut crate::settings::BridgeDoc, s: &BridgeSettings) {
     d.screen_watch_off = s.screen_watch_off;
     d.perm_phone_off = s.perm_phone_off;
     d.mobile_view_off = s.mobile_view_off;
-    d.remote_input_off = s.remote_input_off;
     d.compact_handoff_off = s.compact_handoff_off;
     d.compact_handoff_n = compact::clamp_n(Some(i64::from(s.compact_handoff_n)));
 }
@@ -187,7 +182,7 @@ pub fn update_settings(data_dir: &Path, f: impl FnOnce(&mut BridgeSettings)) -> 
     })
     .map_err(|e| e.to_string())
 }
-/// 整份寫入（轉接用，保留舊簽章）：只換這 13 個欄位，不認得的欄位照留。新程式請用 [`update_settings`]，免得拿舊值蓋掉別處剛改的欄位
+/// 整份寫入（轉接用，保留舊簽章）：只換這 12 個欄位，不認得的欄位照留。新程式請用 [`update_settings`]，免得拿舊值蓋掉別處剛改的欄位
 pub fn write_settings(data_dir: &Path, s: BridgeSettings) -> Result<(), String> {
     update_settings(data_dir, |cur| *cur = s)
 }
@@ -238,11 +233,9 @@ pub struct Status {
     pub perm_phone: bool,
     /// 設定：允許移動設備查看終端（設定頁的開關現在的值，預設開）
     pub mobile_view: bool,
-    /// 設定：允許遠端在這台打字（設定頁的開關現在的值，預設開；#1745）
-    pub remote_input: bool,
     /// 設定：沒指定收件人的信交給哪個視窗（空＝交給本人）
     pub unaddressed_to: String,
-    /// 名單上傳已連續失敗滿 3 分鐘（主畫面上方的橫幅依這個顯示；成功一次就回 false）。橋沒在跑＝false
+    /// 名單上傳已連續失敗滿 5 分鐘（主畫面上方的橫幅依這個顯示；成功一次就回 false）。橋沒在跑＝false
     pub roster_fail: bool,
     /// 按了「重試」、重傳還在進行中（橫幅上的按鈕變灰寫「重試中…」）
     pub roster_retrying: bool,
@@ -311,7 +304,7 @@ impl Manager {
         let g = self.inner.lock().unwrap();
         let fetch = term_fetch_status();
         let keyless_checked = g.running.as_ref().is_some_and(|r| r.keyless.checked.load(std::sync::atomic::Ordering::SeqCst));
-        Status { enabled: s.enabled, running: g.running.is_some(), legacy: g.running.is_none() && self.legacy(), takeover_allowed: s.allow_takeover, remote_launch: s.allow_remote_launch, auto_resume: !s.auto_resume_off, compact_handoff: !s.compact_handoff_off, compact_handoff_n: s.compact_handoff_n, screen_watch: !s.screen_watch_off, perm_phone: !s.perm_phone_off, mobile_view: !s.mobile_view_off, remote_input: !s.remote_input_off, term_server: if cfg!(windows) { !s.term_server_off } else { s.term_server_on }, term_server_supported: term_server_supported(), term_server_missing: !term_server_supported(), term_fetch: fetch.state.to_string(), term_fetch_kind: fetch.kind.to_string(), term_fetch_detail: fetch.detail.clone(), key_protection: crate::keystore::protection_label_cached(&self.data_dir).to_string(), term_server_active: crate::launch::win_term::term_server_active(), term_server_why: crate::launch::term::mux_off_reason(), term_server_locked: crate::launch::win_term::term_server_locked(), term_server_background: crate::launch::term::background_partners_cached(), unaddressed_to: s.unaddressed_to, roster_fail: g.running.as_ref().is_some_and(|r| r.roster_health.failing()), roster_retrying: g.running.as_ref().is_some_and(|r| r.roster_health.retrying()), sys_alert_fail: g.running.as_ref().is_some_and(|r| r.sys_alert_health.failing()), sys_alert_retrying: g.running.as_ref().is_some_and(|r| r.sys_alert_health.retrying()), partner_sync_fail: g.running.as_ref().is_some_and(|r| r.partner_health.failing()), partner_sync_retrying: g.running.as_ref().is_some_and(|r| r.partner_health.retrying()), partner_directory_fail: g.running.as_ref().is_some_and(|r| r.directory_health.failing()), keyless: g.running.as_ref().map(|r| r.keyless.list.lock().unwrap().clone()).unwrap_or_default(), keyless_checked, keyless_removing: g.running.as_ref().is_some_and(|r| r.keyless.act.retrying()), keyless_remove_fail: g.running.as_ref().is_some_and(|r| r.keyless.act.failing()), error: g.error.clone() }
+        Status { enabled: s.enabled, running: g.running.is_some(), legacy: g.running.is_none() && self.legacy(), takeover_allowed: s.allow_takeover, remote_launch: s.allow_remote_launch, auto_resume: !s.auto_resume_off, compact_handoff: !s.compact_handoff_off, compact_handoff_n: s.compact_handoff_n, screen_watch: !s.screen_watch_off, perm_phone: !s.perm_phone_off, mobile_view: !s.mobile_view_off, term_server: if cfg!(windows) { !s.term_server_off } else { s.term_server_on }, term_server_supported: term_server_supported(), term_server_missing: !term_server_supported(), term_fetch: fetch.state.to_string(), term_fetch_kind: fetch.kind.to_string(), term_fetch_detail: fetch.detail.clone(), key_protection: crate::keystore::protection_label_cached(&self.data_dir).to_string(), term_server_active: crate::launch::win_term::term_server_active(), term_server_why: crate::launch::term::mux_off_reason(), term_server_locked: crate::launch::win_term::term_server_locked(), term_server_background: crate::launch::term::background_partners_cached(), unaddressed_to: s.unaddressed_to, roster_fail: g.running.as_ref().is_some_and(|r| r.roster_health.failing()), roster_retrying: g.running.as_ref().is_some_and(|r| r.roster_health.retrying()), sys_alert_fail: g.running.as_ref().is_some_and(|r| r.sys_alert_health.failing()), sys_alert_retrying: g.running.as_ref().is_some_and(|r| r.sys_alert_health.retrying()), partner_sync_fail: g.running.as_ref().is_some_and(|r| r.partner_health.failing()), partner_sync_retrying: g.running.as_ref().is_some_and(|r| r.partner_health.retrying()), partner_directory_fail: g.running.as_ref().is_some_and(|r| r.directory_health.failing()), keyless: g.running.as_ref().map(|r| r.keyless.list.lock().unwrap().clone()).unwrap_or_default(), keyless_checked, keyless_removing: g.running.as_ref().is_some_and(|r| r.keyless.act.retrying()), keyless_remove_fail: g.running.as_ref().is_some_and(|r| r.keyless.act.failing()), error: g.error.clone() }
     }
 
     /// 主畫面橫幅的「重試」（#2504）：要求橋馬上重傳一次名單。橋沒在跑、或上一次重傳還沒做完就什麼都不做；
@@ -484,10 +477,6 @@ impl Manager {
         self.save_setting(|s| s.mobile_view_off = !on)
     }
 
-    /// 打開／關閉「允許遠端在這台打字」（#1745）。只存檔：被打字的這台每次領請求、每次交字前都重讀設定，不用通知背景工作
-    pub fn set_remote_input(&self, on: bool) -> Result<Status, String> {
-        self.save_setting(|s| s.remote_input_off = !on)
-    }
 
     pub fn set_screen_watch(&self, on: bool) -> Result<Status, String> {
         self.save_setting(|s| s.screen_watch_off = !on)
