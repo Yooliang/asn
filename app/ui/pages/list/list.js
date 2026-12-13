@@ -28,7 +28,7 @@ import { emo, initial, plain } from '../../lib/chat/text.mjs'
 import { ChatPane } from '../../lib/chat/chatpane.mjs'
 import { TermView } from '../../lib/term/term-view.mjs'
 import { ActionBar } from '../../lib/chat/actionbar.mjs'
-import { AsnButton, AsnNote, AsnStatus, AsnToast } from '../../lib/core/ui-kit.mjs'
+import { AsnButton, AsnNote, AsnStatus, AsnToast, showResult } from '../../lib/core/ui-kit.mjs'
 import { AsnAvatar } from '../../lib/avatar/avatar-badge.mjs'
 import { GroupSheet } from '../../lib/rooms/group-sheet.mjs'
 import { AsnRoomAvatar } from '../../lib/avatar/room-avatar.mjs'
@@ -49,11 +49,13 @@ import { ruleSegments as ruleSegs } from '../../lib/notice/perm-ask.mjs'
 import { HOLD_TIP } from '../../lib/partner/partner-notice.mjs'
 import { usageAccountOf } from '../../lib/usage/usage-account.mjs'
 import {
-  RESIZE_DIRS, authApi, cliLoginApi, cloudApi, ctl, emit, invoke, linkApi, photoApi, resizeFrom, shellApi,
+  RESIZE_DIRS, authApi, cliLoginApi, mobileAskApi, cloudApi, ctl, emit, invoke, linkApi, photoApi, resizeFrom, shellApi,
   shotApi, store, termViewApi, usageApi
 } from '../../lib/core/tauri.mjs'
 import { useNarrowSettings } from '../../lib/roster/narrow-settings-view.mjs'
 import { AsnCloudClaim } from '../../parts/cloud-claim.mjs'
+import { AsnNarrowAsks } from '../../parts/narrow-asks.mjs'
+import { knownPeers } from '../../lib/mobile/mobile-known-peers.mjs'
 import { createCloudClaim } from '../../lib/account/cloud-claim.mjs'
 import { AsnAcctTabs, AsnSettingHome } from '../../parts/setting-home.mjs'
 import { AsnPageHead } from '../../parts/page-head.mjs'
@@ -92,7 +94,7 @@ import {
   isDeviceOnline, moveDevice, removeDevice, reorderDevice, restoreDevice, showDevice, visibleRows
 } from '../../lib/device/device-order.mjs'
 import { dialogTitle as deviceAcctTitle, dialogView as deviceAcctViewOf } from '../../lib/device/device-acct-dialog.mjs'
-import { deviceNameError } from '../../lib/device/device-known.mjs'
+import { deviceNameError, deviceNameOf } from '../../lib/device/device-known.mjs'
 import { alignDeviceName, syncPendingDeviceName } from '../../lib/device/device-rename.mjs'
 import { progressPct, progressText, updateNoticeText, updateStatus } from '../../lib/update/update.mjs'
 import {
@@ -145,7 +147,7 @@ import {
   activateTab, addBarRecord, buddyMenuOpenChat, closeOneChatTab, closePanel, decideCard, goNotice, groupFlow, narrowGoto,
   markAllNotices, noticeAll, noticeSelRow, noticeShown, noticeUnreadN, noticeView, nudgeTo, openChat,
   openGroupMenu, openMember, openNoticeRow, openPanel, roomMenuPick, saveMe, sendAttachTo, sendMsg, setMode,
-  setPaneCall, taskMgr, voice, voiceCfg, phoneShell, readAloud
+  setPaneCall, taskMgr, voice, voiceCfg, phoneShell, readAloud, bellTaps
 } from './chat-open.mjs'
 import {
   adI, adopt, adoptClose, adoptDo, adoptLoad, adoptRelease, adoptUnlockAsk, adoptUnlockCancel,
@@ -162,6 +164,7 @@ import { useTabsPrefs } from './use-tabs-prefs.mjs'
 import { useDevicesVoice } from './use-devices-voice.mjs'
 import { useDeskAsk } from './use-desk-ask.mjs'
 import { useNarrowChat } from './use-narrow-chat.mjs'
+import { useNarrowAsks } from './use-narrow-asks.mjs'
 import { useDevicePane } from '../../lib/device/use-device-pane.mjs'
 import { useWideDevice } from './use-wide-device.mjs'
 import { AsnNoticePage, useNarrowNotice } from '../../parts/notice-page.mjs'
@@ -238,6 +241,13 @@ const app = createApp({
     const deskAsk = useDeskAsk({ view, ui, friends, selfNode: info.node, signedIn: () => reloginBar.signedIn, say: addBarRecord, hub: core.hub })
     watch(() => reloginBar.signedIn, () => sync())
     const { dev: wideDev, shown: wideDeviceShown } = useWideDevice({ ui, paneOnly, view, deviceTree, tabId: panelTabId('setting'), catOf: () => normalizeCatKey(ui.panel.setting) })
+    const narrowAsks = reactive(useNarrowAsks({
+      reactive, enabled: () => isPhone, askApi: mobileAskApi, accountAuth: accountAuthApi, verifyApi: knownPeers,
+      openLink: linkApi.openLink, notify: (text, kind = 'ok') => showResult(kind, text), readClipboard: () => navigator.clipboard.readText(), signedIn: () => reloginBar.signedIn, visible: () => listScreen.visible(),
+      deviceName: node => deviceNameOf(node, { nodeNames: nodeNames.value, friends: friends.value }), bellTaps, onAuthorized: () => { void accounts.refreshRoster() },
+      sheetNav: { nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate }, onVisible: fn => listScreen.onVisibility(fn),
+    }))
+    const narrowAccountAuth = Object.freeze({ ...accountAuthApi, authorize: pick => narrowAsks.openRelogin(pick) })
     const narrow = reactive(useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox: deskAsk.askBox, paneOf: deskAsk.paneOf, opsCtx: buddyOpsCtx, refreshOpsCtx, runOp: openPartnerOpFor, openGroup: openGroupMenu, voice: readAloud, isPhone, sheetNav: { nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate }, extraPhoneCss: () => paneOnly.value !== '', deviceCss: () => wideDeviceShown.value, selfNode: () => info.node }))
     core.on('notify', n => { if (n.shake) narrow.shakeFor(n.friend.id) })
     chatOpenFor.check = id => chatOpenOf({ view: view.value, paneOnly: paneOnly.value, active: ui.active }, id)
@@ -463,6 +473,7 @@ const app = createApp({
       eventHub: core.hub,   // 終端畫面的事件走這座（#2038 PR-6）；不能叫 hub（上面已有群組的 hub）
       ...deskAsk,   // askBox／askBody／openAskTerm／handOf／setPane
       narrow,
+      narrowAsks, narrowAccountAuth,
       narrowNotice,
       termOpSlotEl,
       version: info.version, skin, lookNow, paneOnly, sideFolded, sideLocked, backToList, pickTop, NOTICE_TAB, chatHint, swipe, swipeStart, swipeMove, swipeEnd, swipeStyle, pagerStyle, pagerMoved, pageMount, chatPeek, chatPeekStyle, NOTICE_CATS, NOTICE_CAT_ICON, NOTICE_CAT_LABEL, NOTICE_CHAT_LEAD, NOTICE_SCREEN_LABEL, noticeView, noticeShown, noticeAll, noticeUnreadN, noticeSelRow, goNotice,noticeTime, markAllNotices, openNoticeRow, accounts, accountLine, deviceMenu, deviceMenuPos, openDeviceMenu, closeDeviceMenu, deviceMenuSwitch, deviceAcct, deviceAcctView, deviceAcctTitleText, closeDeviceAcct, deviceAcctSubmit, voice, voiceCfg, ttsVoices, sttSt, sttText, voiceMsg, saveVoice, installFromSettings, AUTO_CHOICES, AUTO_LABEL, STT_LANGS, STT_LANG_LABEL, STT_MODELS, STT_MODEL_LABEL,
@@ -501,6 +512,7 @@ const app = createApp({
   },
 })
 app.component('AsnCloudClaim', AsnCloudClaim)
+app.component('AsnNarrowAsks', AsnNarrowAsks)
 app.component('chat-pane', ChatPane)
 app.component('asn-ask-box', AsnAskBox)
 app.component('asn-phone-tabs', AsnPhoneTabs)
