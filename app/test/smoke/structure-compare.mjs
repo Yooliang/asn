@@ -100,7 +100,8 @@ export const STRUCTURE_JS = `
       return { plus: { place, items } };
     }
     const inViewX = el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.right > 0 && r.left < window.innerWidth };
-    const head = [...document.querySelectorAll(page === 'chat' ? '.m-chathead' : '.m-head')].find(el => shownEl(el) && inViewX(el));
+    const headSel = page === 'chat' ? '.m-chathead' : page === 'inner' ? '.m-fourth .m-head, .nf-host .m-head' : '.m-head';
+    const head = [...document.querySelectorAll(headSel)].find(el => shownEl(el) && inViewX(el));
     const has = sel => !!head && shownEl(head.querySelector(sel));
     const plateParts = [['.m-plate-pic', '頭像'], ['.m-plate-name', '名字'], ['.m-plate-sub', '副標'], ['.m-plate-count', '人數']]
       .filter(([sel]) => has(sel)).map(([, part]) => part);

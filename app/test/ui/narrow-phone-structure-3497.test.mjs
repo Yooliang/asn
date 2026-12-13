@@ -144,4 +144,6 @@ test('#3497 乙：390 情境手機名單／設定／內頁與窄版三頁都接�
     assert.equal(program.split(call).length - 1, 2, call)
   }
   for (const sel of ['.m-set-list .m-row-btn', '.m-guide-entry .m-row-btn', '.nf-host .nf-body']) assert.ok(STRUCTURE_JS.includes(sel), sel)
+  assert.ok(STRUCTURE_JS.includes("page === 'inner' ? '.m-fourth .m-head, .nf-host .m-head'"), '內頁頁頭要限定內頁，不能抓到別頁頁頭')
+  assert.ok(program.includes("await until(() => !structureWhy('inner', expected.inner[skinKey].phone), 30)"), '手機內頁要等結構到位再量')
 })

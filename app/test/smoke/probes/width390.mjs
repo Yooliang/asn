@@ -62,7 +62,7 @@ const source = probe => `(async () => {
     if (!row) return { ok: false, why: '手機設定首頁找不到「個人」列' };
     row.click();
     if (!await until(() => shown(q('.m-fourth .m-head')))) return { ok: false, why: '手機設定內頁沒有頁頭' };
-    await sleep(400);
+    await until(() => !structureWhy('inner', expected.inner[skinKey].phone), 30);
     const innerWhy = structureWhy('inner', expected.inner[skinKey].phone);
     q('.m-fourth .m-head button[aria-label="返回"]')?.click();
     await until(() => shown(q('.m-set-list')));
