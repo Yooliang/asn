@@ -204,6 +204,7 @@ const BASE_SCENARIOS = [
   // #1421 B 之三：可以看終端的夥伴，頂端右邊有「看終端」圓鈕
   { name: 'list-modern-more', page: 'pages/list/list.html', width: 900, height: 640, state: { signedIn: true, bar: 'offline', chatMsgs: true, skin: 'modern' }, ready: '#app.win .actionbar', probe: MENU_ICONS_PROBE, shot: 'list-modern-more.png' },
   { name: 'm-modern-ops', page: 'pages/m/m.html', state: { signedIn: true, mbar: 'claude', skin: 'modern' }, ready: '#app.m .m-chat .chatpane', probe: MENU_ICONS_PROBE, shot: 'm-modern-ops.png' },
+  { name: 'm-line-ops', page: 'pages/m/m.html', state: { signedIn: true, mbar: 'claude', skin: 'line' }, ready: '#app.m .m-chat .chatpane', probe: MENU_ICONS_PROBE, shot: 'm-line-ops.png' },
   { name: 'm-modern-term', page: 'pages/m/m.html', state: { signedIn: true, mtermview: true, skin: 'modern' }, ready: '#app.m .m-head-term', probe: SKIN_PROBE, shot: 'm-modern-term.png' },
   { name: 'list-tabs', page: 'pages/list/list.html', width: 420, height: 720, state: { signedIn: true }, ready: '#app.win .top-tabs .ttab', probe: DTABS_PROBE, shot: 'list-tabs.png' },
   // #1531：電腦版名單頂端精簡，三種外觀各一張（真點框內放大鏡、真點「＋」選單裡的建立／加入群組）

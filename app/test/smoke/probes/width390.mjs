@@ -12,6 +12,7 @@ const SCREENS = [
   { ...phone, key: 'm-390-settings', state: { mtab: 'me' }, ready: '#app.m .m-pager .m-search' },
   { ...desk, key: 'list-390-roster', state: { munread: true }, ready: '#app.win .buddy', probe: { width390: 'roster' } },
   { ...desk, key: 'list-390-chat', state: { partnerTab: true }, ready: '#app.win .chat-area .compose-main', probe: { width390: 'chat' } },
+  { ...desk, key: 'list-390-chat-ops', state: { partnerTab: true, chatMsgs: true }, ready: '#app.win .chat-area .m-chathead', probe: { width390: 'chat-ops' } },
   { ...desk, key: 'list-390-settings', state: { munread: true }, ready: '#app.win .buddy', probe: { width390: 'settings' } },
   { ...desk, key: 'list-390-inner', state: { munread: true }, ready: '#app.win .buddy', probe: { width390: 'inner' } },
   { ...desk, key: 'list-390-notice', state: { dnotice: 'merged' }, ready: '#app.win .m-tabs button[data-tab="notice"]', probe: { width390: 'notice' } },
@@ -85,14 +86,14 @@ const source = probe => `(async () => {
   const tr = titlebar.getBoundingClientRect(), sr = shellEl.getBoundingClientRect();
   if (tr.bottom > sr.top + 2) return { ok: false, why: '標題列疊進手機框：標題列底 ' + Math.round(tr.bottom) + '，框頂 ' + Math.round(sr.top) };
   const tabsEl = q('.list-pane .m-tabs');
-  if (kind === 'chat' && skin === 'line') {
+  if ((kind === 'chat' || kind === 'chat-ops') && skin === 'line') {
     if (shown(tabsEl)) return { ok: false, why: 'LINE 窄版對話頁應藏起分頁列，照手機' };
   } else if (!shown(tabsEl)) return { ok: false, why: '窄版看不到手機分頁列' };
   else if (skin === 'line' && kind !== 'chat') {
     if (tabsEl.getBoundingClientRect().bottom < window.innerHeight - 4) return { ok: false, why: 'LINE 窄版分頁列不在底部，實際 bottom ' + Math.round(tabsEl.getBoundingClientRect().bottom) + '／視窗高 ' + window.innerHeight };
     if (tabsEl.getBoundingClientRect().height < 50) return { ok: false, why: 'LINE 窄版分頁列不是底部有字的高度' };
   } else if (tabsEl.getBoundingClientRect().top > tr.bottom + 2) return { ok: false, why: '窄版分頁列不在手機框最上面，實際 top ' + Math.round(tabsEl.getBoundingClientRect().top) + '，外層標題列底 ' + Math.round(tr.bottom) };
-  const head = kind === 'chat' ? q('.chat-area .m-head') : kind === 'inner' ? q('.nf-host .m-head') : kind === 'notice' ? q('.content .m-head') : q('.list-pane > .m-head');
+  const head = (kind === 'chat' || kind === 'chat-ops') ? q('.chat-area .m-head') : kind === 'inner' ? q('.nf-host .m-head') : kind === 'notice' ? q('.content .m-head') : q('.list-pane > .m-head');
   if (!shown(head)) return { ok: false, why: '窄版這一頁沒有手機頁頭' };
   const hr = head.getBoundingClientRect(), br = bar.getBoundingClientRect();
   if (br.bottom > hr.top + 2) return { ok: false, why: '視窗鈕疊進頁頭：鈕底 ' + Math.round(br.bottom) + '，頁頭頂 ' + Math.round(hr.top) };
@@ -102,6 +103,14 @@ const source = probe => `(async () => {
   }
   if (kind === 'settings' && head.querySelector('.m-title')?.textContent.trim() !== '設定') return { ok: false, why: '設定首頁頁頭標題不對' };
   if (kind === 'inner' && !shown(head.querySelector('button[aria-label="返回"]'))) return { ok: false, why: '內頁頁頭沒有返回鈕' };
+  if (kind === 'chat-ops') {
+    const opener = () => [...document.querySelectorAll('.chat-area .m-chathead .m-head-more, .chat-area .m-chathead .m-plate')].find(shown);
+    if (!await until(opener)) return { ok: false, why: '窄版對話頁沒有打開選單的入口' };
+    opener().click();
+    const cancel = () => [...document.querySelectorAll('.m-ops .m-ops-cancel')].find(shown);
+    if (!await until(() => shown(q('.m-ops .m-ops-panel')) && cancel())) return { ok: false, why: '窄版按「⋯」或名牌沒有升起選單，或選單沒有「取消」' };
+    if (cancel().textContent.trim() !== '取消') return { ok: false, why: '選單底部那顆不是「取消」：' + cancel().textContent.trim() };
+  }
   return { ok: true, why: '' };
 })()`
 

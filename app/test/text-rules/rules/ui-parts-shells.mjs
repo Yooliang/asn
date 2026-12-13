@@ -86,7 +86,6 @@ export default {
     { op: 'match', pat: /:checked="autoCheck" @change="\$emit\('toggle', \$event\.target\.checked\)" aria-label="自動檢查更新"/, why: '接線：設定頁開關與立即檢查、存檔欄位、--shot 不檢查、Rust 指令註冊', from: 'update.test.mjs:120' },
     { op: 'match', pat: /@click="\$emit\('check'\)"[^>]*>立即檢查</, why: '接線：設定頁開關與立即檢查、存檔欄位、--shot 不檢查、Rust 指令註冊', from: 'update.test.mjs:121' },
   ],
-  // 對話頁頭與「⋯」選單共用元件（#3498 第 4 步）：原本寫在 m.html 的標記搬進 phone-frame.mjs，手機與電腦窄版共用同一份；原守門改在這裡守（被搜的字改成元件裡的寫法，意思不變），殼的接線仍在 ui-pages-1.mjs 的 m.html 目標守
   'app/ui/parts/phone-frame.mjs': [
     { op: 'match', pat: /<img class="m-pic"[^>]*width="44" height="44"/, why: '手機頁面：不載電腦端的樣式與腳本；觸控目標有放大；電腦版頁面沒被改成手機版', from: 'android.test.mjs:205', lf: true },
     { op: 'match', pat: /<li v-for="it in view\.offline\.items"[^>]*:role="it\.key \? 'button' : null"[^>]*@click="\$emit\('pick-offline', it\)"/, why: '「N 人離線」名單：能點的列（有成員鍵）有 role、aria-label、Enter／空白鍵；點了先收起名單再交給上層', from: 'group-member-jump.test.mjs:28' },

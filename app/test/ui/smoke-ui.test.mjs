@@ -379,15 +379,16 @@ test('現代外觀情境（0.2.18）：電腦名單、電腦對話、手機對�
   assert.equal(kept.navTab, 'list', '各情境原本的存檔照留（#1438 起這一張看夥伴頁）')
 })
 
-test('選單圖示情境（#1461）：電腦「更多」、手機「⋯」各一，存檔選現代；表達式語法正確，檢查每一項有線條圖示、移除是紅色', async () => {
+test('選單圖示情境（#1461）：電腦「更多」一、手機「⋯」現代與 LINE 各一，存檔選對應外觀；表達式語法正確，檢查每一項有線條圖示、移除是紅色', async () => {
   const vm = await import('node:vm')
   const sc = SCENARIOS.filter(s => s.probe?.menuIcons)
-  assert.deepEqual(sc.map(s => s.name), ['list-modern-more', 'm-modern-ops'])
+  assert.deepEqual(sc.map(s => s.name), ['list-modern-more', 'm-modern-ops', 'm-line-ops'])
   assert.equal(probeKind(sc[0].probe), '選單圖示檢查')
   const src = probeSource(sc[0].probe)
   assert.doesNotThrow(() => new vm.Script(src))
   for (const w of ['.mbar-more .mbtn', '.m-chathead .m-plate:not(:disabled)', '這幾項沒有圖示', 'rgb(179, 38, 30)']) assert.ok(src.includes(w), w)
-  for (const s of sc) assert.equal(JSON.parse(tableFor(s).store_load.values.me).skin, 'modern', s.name)
+  for (const s of sc) assert.equal(JSON.parse(tableFor(s).store_load.values.me).skin, s.state.skin, s.name)
+  for (const s of sc) assert.ok(s.shot, s.name + ' 要存截圖，選單開著的畫面才進得了前後並排比對')
 })
 
 test('現代外觀補齊（#1421 A）：有訊息、離線、忙碌的情境；檢查量卡片圓角、圓頭像、狀態點、手機輸入框邊框、忙碌／離線變色', async () => {

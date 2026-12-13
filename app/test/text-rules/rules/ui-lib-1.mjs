@@ -243,7 +243,6 @@ export default {
   'app/ui/lib/roster/roster.mjs': [
     { op: 'match', pat: /entryKind: typeof a\.kind === 'string'/, why: '主控台查詢請求帶明確欄位（引擎、名字、條目種類、選填 pid），不從顯示名解析', from: 'partner-launch-ui.test.mjs:103', msg: '名單要把條目自己的 kind 帶進好友物件' },
   ],
-  // 對話標題列檢視模型（#3498 第 4 步）：頁首色調與 rootClass 原本寫在 m.html，搬進 narrowHeadView 後改在這裡守（被搜的字改成檢視模型的寫法，意思不變）
   'app/ui/lib/roster/narrow-chat-view.mjs': [
     { op: 'has', pat: 'headTone(friend.status, friend)', why: '守門：ChatPane 用僅顯示判斷禁用輸入與傳送；core 的 #fail 走白話轉換；標題列檢視模型頁首色調傳好友', from: 'display-only.test.mjs:70' },
     { op: 'match', pat: /rootClass: \{ 'is-busy': tone === 'busy',/, why: '接線守門：手機版傳 hide-busy-warn、標題列掛 is-busy、樣式存在；共用元件用 warnKind 且預設不隱藏', from: 'head-tone.test.mjs:47', lf: true },
