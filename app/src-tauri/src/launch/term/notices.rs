@@ -74,6 +74,13 @@ pub struct PhoneOffer {
     pub hash: String,
 }
 
+impl PhoneOffer {
+    pub fn is_login(&self) -> bool {
+        use super::claude_screen::{LOGIN_BUTTON, LOGIN_PHONE_TEXT};
+        self.text == LOGIN_PHONE_TEXT && matches!(self.options_full.as_slice(), [o] if o.n == 1 && o.label == LOGIN_BUTTON)
+    }
+}
+
 /// `shown`＝畫面上顯示的夥伴名（只顯示，不認人）；`cwd`＝這個視窗的工作資料夾（判斷寫到資料夾外面用；讀不到給 None）
 pub(super) fn phone_offer(shown: &DisplayName, screen: &super::claude_screen::ClaudeScreen, p: super::claude_screen::PromptText, cwd: Option<&str>) -> PhoneOffer {
     use super::claude_screen::ClaudeScreenKind as K;
@@ -148,8 +155,19 @@ pub(super) static UNKNOWN_MENUS: Mutex<Vec<PartnerId>> = Mutex::new(Vec::new());
 
 #[cfg(any(feature = "gui", test))]
 pub fn askable(notices: &[PartnerNotice], unknown_menus: &[PartnerId]) -> Vec<PartnerId> {
+    let known = notices.iter().filter(|n| super::claude_screen::goes_to_phone(n.code) && !is_login_code(n.code)).filter_map(|n| n.partner_id.clone());
+    known.chain(unknown_menus.iter().cloned()).collect()
+}
+
+#[cfg(any(feature = "gui", test))]
+pub fn remote_askable(notices: &[PartnerNotice], unknown_menus: &[PartnerId]) -> Vec<PartnerId> {
     let known = notices.iter().filter(|n| super::claude_screen::goes_to_phone(n.code)).filter_map(|n| n.partner_id.clone());
     known.chain(unknown_menus.iter().cloned()).collect()
+}
+
+#[cfg(any(feature = "gui", test))]
+fn is_login_code(code: &str) -> bool {
+    code == super::claude_screen::status_code(super::claude_screen::ClaudeScreenKind::Login)
 }
 
 #[cfg(any(feature = "gui", test))]
@@ -167,6 +185,11 @@ pub fn askable_window_notices() -> Vec<PartnerNotice> {
 #[cfg(feature = "gui")]
 pub fn askable_partners() -> Vec<PartnerId> {
     askable(&partner_notices(), &UNKNOWN_MENUS.lock().map(|g| g.clone()).unwrap_or_default())
+}
+
+#[cfg(feature = "gui")]
+pub fn remote_askable_partners() -> Vec<PartnerId> {
+    remote_askable(&partner_notices(), &UNKNOWN_MENUS.lock().map(|g| g.clone()).unwrap_or_default())
 }
 
 /// 權限命令要開關開著才能用
