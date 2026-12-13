@@ -123,3 +123,11 @@ test('#4017 一張單失敗：其他單照常處理，原文記進紀錄，最�
   assert.deepEqual(tool.calls.filter(c => c[0] === 'add').map(c => c[1]), [3])
   assert.match(logs.join('\n'), /#2 沒處理成：.*rate limit/)
 })
+
+test('#4017 標題寫「參考 #N」也排除；沒有「必填檢查」小標時，從勾選列或復發單號起就不再認對應', () => {
+  assert.deepEqual(issuesFromPr({ title: '接 #4017 的 A（參考 #4017）', body: '## 說明\n對應 #4017 的 A。' }), [])
+  assert.deepEqual(issuesFromPr({ title: 'x（#3）', body: '## 說明\n對應 #3。\n- [x] 這張少做了什麼？ 說明：對應 #50 還沒做\n## 復發單號\n對應 #51' }), [3])
+  assert.deepEqual(issuesFromPr({ title: 'x', body: '對應 #4。\n## 復發單號\n不是復發：對應 #60' }), [4])
+  assert.deepEqual(issuesFromPr({ title: 'x', body: '對應 #4。\n- [ ] 少做\n  - 對應 #61' }), [4])
+  assert.deepEqual(issuesFromPr({ title: 'y（#3988）', body: real['3994'].body.replace('## 必填檢查', '## 檢查').replace(/^## 復發單號[\s\S]*$/m, '## 復發單號\n不是復發：對應 #3999') }), [3988])
+})
