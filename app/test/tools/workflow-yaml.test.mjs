@@ -302,6 +302,12 @@ test('#3258 畫面比對：prep.mjs 本身、它相對匯入的檔（連帶匯�
   }
 })
 
+test('#3745 Linux 建置的冒煙條件：prep 從官網設定檔取後端網址，改那個檔要跑冒煙', () => {
+  const pattern = new RegExp(/grep -Eq '([^']+)'; then smk=true/.exec(read('.github/workflows/asn-linux-build.yml'))[1])
+  assert.match('site/public/link/config.mjs', pattern)
+  assert.doesNotMatch('site/public/index.html', pattern)
+})
+
 test('#3258 畫面比對：不影響畫面輸入的檔不跑比對', skipWithoutBash, () => {
   for (const f of ['docs/開發紀律.md', 'app/test/ui/x.test.mjs', 'supabase/functions/x/index.ts', 'release/tag_check.mjs', 'build/wezterm-pins.json', 'app/src-tauri/Cargo.lock', 'app/src-tauri/src/bridge/core.rs', 'app/src-tauri/tests/fixtures/term-screens/a.txt']) {
     assert.equal(shotsDecision(['docs/a.md', f]), 'run=false', f)

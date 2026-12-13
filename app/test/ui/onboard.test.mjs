@@ -82,7 +82,8 @@ test('畫面元件：第一步問帳號名稱、一步一頁、最後一步才�
   assert.match(only, /value="家用機"/, '預設帶系統偵測的名稱')
   assert.match(only, />完成</)
   assert.doesNotMatch(only, /第 \d 步/)
-  assert.match(only, /m-btn/, '手機版用手機的按鈕樣式')
+  assert.match(only, /<button type="submit" class="asn-btn lv-primary"/, '手機與電腦同一顆共用主要按鈕')
+  assert.doesNotMatch(only, /m-btn|aero-btn/)
 })
 
 test('接線守門：電腦版登入後轉引導頁、手機版有引導畫面，兩邊旗標用同一個存檔名', () => {

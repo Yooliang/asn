@@ -1,6 +1,6 @@
 // list.js 的「登入／名單／告警橫幅、遠端更新、核心、名單與同步、大頭貼、群組」（#2479 清債，只搬不改）：原本在 list.js 第 286～496 行。
 // 不 import list.js（互相 import 載入會卡住）；前面的段落由各檔 import 進來，後面的段落與主檔再從這裡 import。
-import { AsnCore } from '../../lib/core/core.mjs'
+import { AsnCore, PHONE_BACKLOG_AFTER_MS } from '../../lib/core/core.mjs'
 import { effectiveLook } from '../../lib/settings/skin.mjs'
 import { normalizePanelSize } from '../../lib/settings/panels.mjs'
 import { loadDims } from '../../lib/roster/dims.mjs'
@@ -201,7 +201,7 @@ export const core = new AsnCore({
   transport, store: store('chats'), selfNode: info.node, windowName: info.window_name,
   isChatVisible: chatShownId, isActive: () => rosterScreen.visible(), screen: rosterScreen, network: pageNetwork,
   aliases: info.old_names,
-  pollMs: info.poll_ms, rosterMs: info.roster_ms,
+  pollMs: info.poll_ms, rosterMs: info.roster_ms, backlogAfterMs: isPhone ? PHONE_BACKLOG_AFTER_MS : 0,
   log: m => console.info('[ASN]', m),
 })
 bindRustEvents(core.hub)   // Rust 事件從 core 訂閱（#2038）；橋只在有人訂閱時才向 Tauri 註冊

@@ -3,12 +3,13 @@ import { blockContextMenu } from '../../lib/core/nomenu.mjs'
 import { setupProgressApi, createWindowHub, ctl } from '../../lib/core/tauri.mjs'
 import { CANCEL_LABEL, CLOSE_LABEL, applyEvent, canCancel, initialView, requestCancel, statusLines } from '../../lib/onboard/setup-progress.mjs'
 import { installUiLog } from '../../lib/core/ui-log.mjs'
+import { UI_KIT } from '../../lib/core/ui-kit.mjs'
 // 這個視窗的 [ASN] 記錄也寫進 ui.log（#2106 ⑥），行裡帶視窗名
 installUiLog({ source: 'setup-progress' })
 
 const { createApp, reactive, computed } = Vue
 
-createApp({
+const app = createApp({
   setup() {
     const state = reactive({ v: initialView() })
     const apply = e => { state.v = applyEvent(state.v, e) }
@@ -24,5 +25,7 @@ createApp({
     }
     return { v: computed(() => state.v), lines: computed(() => statusLines(state.v)), can: computed(() => canCancel(state.v)), cancel, close: () => ctl('close'), CANCEL_LABEL, CLOSE_LABEL }
   },
-}).mount('#app')
+})
+for (const [name, comp] of Object.entries(UI_KIT)) app.component(name, comp)
+app.mount('#app')
 blockContextMenu(document)

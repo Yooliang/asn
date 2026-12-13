@@ -8,6 +8,7 @@ import { bindSheetBack } from '../../lib/mobile/sheet-back.mjs'
 
 const { computed, ref, watch } = Vue
 
+export const SHAKE_MS = 700
 export const NARROW_LIST_PANE_PROPS = Object.freeze({ showBack: false, shotApi: null, voice: null })
 const NO_PROPS = Object.freeze({})
 
@@ -15,7 +16,15 @@ export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, 
   const friend = computed(() => (paneOnly.value === 'chat' ? mergedTabs.value.find(t => t.id === ui.active) ?? null : null))
   const pane = computed(() => (friend.value ? paneOf(friend.value.id) : null))
   const on = computed(() => friend.value !== null)
-  const stackClass = computed(() => (on.value ? { 'm-chat': true, 'is-room': Boolean(friend.value.room) } : null))
+  const shaking = ref(false)
+  let shakeTimer = null
+  const shakeFor = id => {
+    if (!isPhone || !on.value || friend.value.id !== id) return
+    shaking.value = true
+    clearTimeout(shakeTimer)
+    shakeTimer = setTimeout(() => { shaking.value = false }, SHAKE_MS)
+  }
+  const stackClass = computed(() => (on.value ? { 'm-chat': true, 'is-room': Boolean(friend.value.room), ...(shaking.value ? { shake: true } : {}) } : null))
   const usageBar = ref(readUsageBar())
   const setUsageBar = v => { usageBar.value = v !== false; writeUsageBar(usageBar.value) }
   const fixed = narrowChatPaneProps({ isPhone })
@@ -109,7 +118,7 @@ export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, 
   })
 
   return {
-    on, stackClass, friend, head, ops: opsView, paneProps, viewActive, usageBar, setUsageBar,
+    on, stackClass, shakeFor, friend, head, ops: opsView, paneProps, viewActive, usageBar, setUsageBar,
     opsOpen, usageOpen, offlineOpen, urlsOpen, usageView, urlsView, text: USAGE_TEXT,
     openOps, closeOps, pickOps, wake: wakeUp, toggleTerm, toggleOffline, pickOffline,
     openUsage, closeUsage, sinceUsage, recalcUsage, openUrls, closeUrls, pickUrls,

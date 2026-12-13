@@ -44,6 +44,8 @@ const TABLE = [
   ['只動 codex 型號樣本', ['app/src-tauri/tests/fixtures/codex-models/debug-models.json'], { shots: true, effects: true }],
   ['只動節點測試', ['app/test/ui/x.test.mjs', 'app/test/tools/y.test.mjs', 'app/test/golden/css-orphans-baseline.json'], { shots: false, effects: false }],
   ['只動發版腳本', ['release/tag_check.mjs'], { shots: false, effects: false }],
+  ['官網的後端網址設定檔：prep 會產進畫面，全跑', ['site/public/link/config.mjs'], { shots: true, effects: true }],
+  ['其他官網檔：不跑', ['site/public/index.html', 'site/public/link/other.mjs'], { shots: false, effects: false }],
   ['只動圖片：跑截圖不跑設定效果', ['app/ui/img/logo.svg'], { shots: true, effects: false }],
   ['只動觸控目標基準：跑截圖不跑設定效果', ['app/test/golden/hit-targets-baseline.json'], { shots: true, effects: false }],
   ['只動故意改畫面登記：跑截圖不跑設定效果', ['app/test/golden/shots-intended/3281.json'], { shots: true, effects: false }],

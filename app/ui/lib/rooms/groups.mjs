@@ -280,6 +280,10 @@ export async function copyText(text) {
   if (!ok) throw new Error('copy failed')
 }
 
+export async function readClipboard() {
+  return globalThis.navigator.clipboard.readText()
+}
+
 // ---------- 群組列表的大頭像（跟個人名單一樣用 .dp xs 方框，裡面放群組名第一個字、底色依名稱固定） ----------
 export const roomInitial = name => (Array.from(String(name ?? '').trim())[0] ?? '群')
 export function roomHue(name) {
