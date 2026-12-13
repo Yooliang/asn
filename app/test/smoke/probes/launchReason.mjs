@@ -10,7 +10,7 @@ export const launchReasonSource = ({ phone }) => `(async () => {
   const phone = ${phone};
   const txt = e => (e?.textContent || '').trim();
   const all = sel => [...document.querySelectorAll(sel)];
-  const root = () => document.querySelector(phone ? '.m-lch' : '.partner-dlg-back .partner-dlg');
+  const root = () => document.querySelector(phone ? '.m-lch' : '.dlg-back .partner-dlg');
   const btn = t => all(phone ? '.m-lch .m-btn' : '.partner-dlg .partner-actions button').find(b => txt(b).includes(t) && !b.disabled && b.getClientRects().length);
   const press = async find => { const el = await wait(find); el?.click(); return Boolean(el) };
   const lost = step => ({ ok: false, why: '走不到失敗畫面：' + step });
