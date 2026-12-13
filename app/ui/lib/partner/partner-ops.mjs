@@ -17,7 +17,7 @@ export const OPS = ['info', 'rename', 'model', 'close', 'handover', 'resume', 'r
 export const ONLINE_OPS = ['info', 'rename', 'model', 'close', 'handover']
 // ACP 工作者（Gemini 等收發室自己跑的背景工作者）：詳情、改名、切換模型、關閉（只停止本次執行，不改設定檔）、重開、換班接手、移除；喚醒電腦端會回「這類夥伴不支援」，所以反灰。
 // 切換模型（0.2 B4）：Grok 用原生切換不重開；Gemini（agy）帶同一段對話重開。移除（0.2 B3）：只移除「開新夥伴」與接手開出來的。
-// 改名（B5，#266）：同樣只改「開新夥伴」與接手開出來的，對話保留、短暫重開。名單分不出哪些寫在 agents.json，所以不在這裡擋，由電腦端回「這位是另外設定的，請告訴管理者改名」。
+// 改名（B5，#266）：同樣只改「開新夥伴」與接手開出來的，對話保留、短暫重開。名單分不出哪些寫在 agents.json，所以不在這裡擋，由電腦端回「這位是另外設定的，請到那台電腦改名」。
 // 舊版電腦端（改名是 0.1.107 起）會回「這類夥伴不支援」
 export const ACP_OPS = ['info', 'rename', 'model', 'close', 'restart', 'handover', 'remove']
 // 已停止（被「關閉」、名單上留著）的工作者：只能看詳情、重開、移除（改名也要先重開）
@@ -443,10 +443,7 @@ export const isUnknownPartner = detail => { const d = String(detail ?? ''); retu
 // 電腦端另外兩句「找不到對象」（Rust 端 NO_PARTNER_WINDOW／NO_PARTNER_ID，句首與它們同字，測試對照）：句尾已經寫了該怎麼做，畫面不再接「再按一次就會重試」
 export const NO_PARTNER_WINDOW_HEAD = '找不到這位夥伴的視窗'
 export const NO_PARTNER_ID_HEAD = '找不到這個操作要對哪一位夥伴做'
-// 另外設定的夥伴（寫在電腦設定檔裡）不能由 ASN 改名、移除（Rust 端 acp_admin.rs 的兩句，句首同字，測試對照）：句尾已經寫了「請告訴管理者」，再按也沒用
 export const OUTSIDE_CONFIG_HEAD = '這位是另外設定的'
-// 移除做到一半的三句（程序已停掉、工作者已從清單拿掉，再按只會得到「找不到這個工作者」）、設定重複那一句：
-// 再按也沒用，句尾都叫人告訴管理者（Rust 端 acp_admin.rs，句首同字，測試對照）
 export const REMOVE_HALF_HEAD = '這位已經停掉了'
 export const KEY_SHARED_HEAD = '有兩位工作者的設定重複了'
 // 換班重開兩次都沒開成（#3065，Rust 端 reopen_retry.rs 的 NOT_OPENED_TWICE 含這幾個字，測試對照）：舊視窗已經關了，再按換班只會找不到視窗；句尾自己寫了怎麼做

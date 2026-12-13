@@ -1786,7 +1786,7 @@ async fn acp_移除_寫在agents_json的拒絕並說明_不改檔_工作者照�
     let pid = wait_pid(&admin, "Gemini", |_| true).await;
     let before = std::fs::read_to_string(h.work.path().join("agents.json")).unwrap();
     let e = remove_blocking(&admin, "Gemini").await.unwrap_err();
-    assert!(e.contains("另外設定的") && e.contains("告訴管理者") && !e.contains("agents.json"), "{e}");
+    assert!(e.contains("另外設定的") && e.contains("那台電腦的設定") && !e.contains("agents.json"), "{e}");
     assert_eq!(std::fs::read_to_string(h.work.path().join("agents.json")).unwrap(), before, "設定檔一個字都沒改");
     assert_eq!(wait_pid(&admin, "Gemini", |_| true).await, pid, "程序沒被結束");
     h.put_pull(to_agent(1, "Gemini", "一")).await;
@@ -2344,7 +2344,7 @@ async fn acp_改名_設定檔裡的_沒對話的_已停止的_同名的_都擋�
         assert_eq!(rename_blocking(&admin, &old, new).await.unwrap_err(), want, "{new}");
     }
     let e = rename_blocking(&admin, "Gemini", "小新").await.unwrap_err();
-    assert_eq!(e, "這位是另外設定的，請告訴管理者改名");
+    assert_eq!(e, "這位是另外設定的，請到那台電腦改名");
     let bad = rename_blocking(&admin, &old, "-壞").await.unwrap_err();
     assert_eq!(bad, engines::acp_admin::BAD_NAME);
     assert!(h.log_text().contains("擋下：這位是另外設定的"), "擋下的原因也記 log");

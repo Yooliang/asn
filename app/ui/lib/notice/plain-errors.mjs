@@ -13,7 +13,7 @@ export const rawMessage = e => String(e?.message ?? e)                          
 export const KNOWN_PEER_FAILED_TEXT = '操作沒有成功，請稍後再試。'
 
 /** 後台說「送出的內容不合格」（bad_request）：重按不會好（多半是電腦或手機的 ASN 太舊）。夥伴操作、帳號切換共用這一句，要說使用者做得了的事，且不接「再按一次就會重試」 */
-export const BAD_REQUEST_TEXT = '這個操作這次沒辦法送出，請把 ASN 更新到最新版再試；還是不行請告訴管理者。'
+export const BAD_REQUEST_TEXT = '這個操作這次沒辦法送出，請把 ASN 更新到最新版再試。'
 export const isBadRequest = msg => /HTTP \d+\s*bad_request/.test(String(msg ?? ''))
 
 /** 連不上、逾時。Rust 端的字串是「<動作> 連線失敗：<英文原因鏈>」，裡面有中文也不能原樣給人看（#2721） */

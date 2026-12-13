@@ -72,7 +72,7 @@ test('_2702_送出內容不合格_夥伴操作與帳號切換同一句_不接重
   assert.equal(opErrorText('partner_op HTTP 400 bad_request'), BAD_REQUEST_TEXT)
   assert.equal(acctErrorText(new Error('acct_switch HTTP 400 bad_request')), BAD_REQUEST_TEXT)
   assert.equal(switchFailReason({ error: 'HTTP 400 bad_request' }), BAD_REQUEST_TEXT)
-  assert.match(BAD_REQUEST_TEXT, /更新到最新版/); assert.match(BAD_REQUEST_TEXT, /告訴管理者/); assert.doesNotMatch(BAD_REQUEST_TEXT, /不合格|再按|重試/)
+  assert.match(BAD_REQUEST_TEXT, /更新到最新版/); assert.doesNotMatch(BAD_REQUEST_TEXT, /不合格|再按|重試/)
   const friend = { node: 'H', agent: '小文', partnerId: PID('H', '小文'), status: 'online', engine: 'claude' }
   const v = await quietInfo(() => runPartnerOp({ partnerOp: async () => { throw new Error('partner_op HTTP 400 bad_request') } }, friend, 'rename', { newName: '新名' }))
   assert.equal(v.text, `沒有成功：${BAD_REQUEST_TEXT}`); assert.equal(v.noRetry, true,'再按一次不會好，手機不接「再按一次就會重試」')
@@ -121,7 +121,7 @@ test('_2702_找不到夥伴視窗與找不到對象_走完 opProgressView 加 ru
 })
 
 // 還原驗證：把 OUTSIDE_CONFIG_HEAD 從 isNoPartnerTarget 拿掉，改名與移除被擋那兩句會多出「，再按一次就會重試」而紅
-test('_2702_另外設定的夥伴改名與移除被擋_走完 opProgressView 加 runBanner 不接重試句、仍叫人告訴管理者', () => {
+test('_2702_另外設定的夥伴改名與移除被擋_走完 opProgressView 加 runBanner 不接重試句、說去那台電腦的設定裡改', () => {
   const rs = read('src-tauri/src/bridge/engines/acp_admin.rs')
   const sentences = [...rs.matchAll(/const (?:RENAME|REMOVE)_OUTSIDE_CONFIG: &str = "(這位是另外設定的[^"]*)";/g)].map(m => m[1])
   assert.equal(sentences.length, 2, `Rust 端兩句都找得到：${sentences}`)
@@ -131,13 +131,13 @@ test('_2702_另外設定的夥伴改名與移除被擋_走完 opProgressView 加
     const v = opProgressView({ status: 'failed', detail: s }, { op })
     assert.equal(v.noRetry, true, op)
     const b = runBanner({ op, name: '小文', view: v })
-    assert.match(b.text, /請告訴管理者/, op)
+    assert.match(b.text, /請到那台電腦/, op)
     assert.doesNotMatch(b.text, /再按一次就會重試|稍後再/, op)
   }
 })
 
 // 還原驗證：把 REMOVE_HALF_HEAD／KEY_SHARED_HEAD 從 NO_RETRY_HEADS 拿掉，這些句子會多出「，再按一次就會重試」而紅
-test('_2702_移除半途失敗與設定重複_走完 opProgressView 加 runBanner 不接重試句、仍叫人告訴管理者', () => {
+test('_2702_移除半途失敗與設定重複_走完 opProgressView 加 runBanner 不接重試句', () => {
   const admin = read('src-tauri/src/bridge/engines/acp_admin.rs')
   const half = [...admin.matchAll(/const REMOVE_HALF_\w+: &str = "([^"]+)";/g)].map(m => m[1])
   const shared = /pub const KEY_SHARED: &str = "([^"]+)";/.exec(admin)?.[1]
@@ -149,7 +149,7 @@ test('_2702_移除半途失敗與設定重複_走完 opProgressView 加 runBanne
     const v = opProgressView({ status: 'failed', detail: s }, { op: 'remove' })
     assert.equal(v.noRetry, true, s)
     const b = runBanner({ op: 'remove', name: '小文', view: v })
-    assert.match(b.text, /請告訴管理者/, s)
+    assert.ok(b.text.includes(s), `${b.text}`)
     assert.doesNotMatch(b.text, /再按一次就會重試|稍後再|重新整理|重啟/, s)
     assert.doesNotMatch(s, /\.json|編號|名冊|worker|partner|重新整理/, s)
   }
