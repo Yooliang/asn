@@ -124,6 +124,23 @@ test('#3800 手機退回清單再進來：對話窗格整個卸掉重掛，字�
   } finally { m.unmount() }
 })
 
+test('#3800 附件送到一半切走、失敗才回來：說明回到原本那一位，下一位是空的', withPane(async p => {
+  const wait = async () => { for (let i = 0; i < 6; i++) { await new Promise(r => setTimeout(r, 2)); await p.m.nextTick() } }
+  await p.type('這份給一號')
+  const input = p.m.find('input[type="file"][multiple]')
+  Object.defineProperty(input, 'files', { value: [new File(['abc'], 'a.txt', { type: 'text/plain' })], configurable: true })
+  await p.m.trigger(input, 'change')
+  await wait()
+  const [[, caption, done]] = p.m.emitted('attach')
+  assert.equal(caption, '這份給一號')
+  await p.go(friend(2))
+  done({ ok: false, error: '沒傳出去' })
+  await wait()
+  assert.equal(p.box(), '', '失敗的說明不能出現在二號')
+  await p.go(friend(1))
+  assert.equal(p.box(), '這份給一號')
+}))
+
 test('#3800 終端送到一半切走、送失敗退回：字回到原本那一位，下一位是空的', async () => {
   const typed = []
   let sendFailed = null
