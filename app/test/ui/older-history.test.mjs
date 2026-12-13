@@ -198,5 +198,5 @@ test('接線（靜態）：三個宿主都不再 slice(-200)、都把 loadOlder 
   const pane = jsSource('ui/lib/chat/chatpane.mjs')
   assert.match(pane, /@scroll\.passive="onScroll"/)
   assert.match(pane, /keepScroll\(keep\.top, keep\.h, el\.scrollHeight\)/)
-  assert.match(pane, /if \(!keep\) scrollDown\(\)/, '載入更舊的信時不能被拉到底')
+  assert.match(pane, /follow\.onLog\(next, prev, Boolean\(keep\)\)/, '載入更舊的信時不能被拉到底')
 })
