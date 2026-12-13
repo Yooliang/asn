@@ -2,6 +2,7 @@
 // 不 import list.js（互相 import 載入會卡住）；前面的段落由各檔 import 進來，後面的段落與主檔再從這裡 import。
 import { plain } from '../../lib/chat/text.mjs'
 import { showResult } from '../../lib/core/ui-kit.mjs'
+import { opLineNote, runFor } from '../../lib/mobile/mobile-ops.mjs'
 import { closeUnlessBusy } from '../../lib/core/dialog.mjs'
 import { authApi } from '../../lib/core/tauri.mjs'
 import { chatBarApi, launchApi, localTermApi, opsApi, partnerConsoleApi, partnerNoticeApi } from './ops-transport.mjs'
@@ -14,6 +15,7 @@ import { placeMenu, placeSubmenu, submenuNext } from '../../lib/roster/menu-plac
 import { winSize } from '../../lib/core/win-size.mjs'
 import { createOpRunner, loadOpsContext } from '../../lib/partner/partner-ops-ui.mjs'
 import { LAUNCH_TRACK_POLL_MS } from '../../lib/launch/launcher-poll.mjs'
+import { dialogWatching } from '../../lib/launch/launch-stage.mjs'
 import { initialOpsCtx, sharedWhy } from '../../lib/partner/partner-ops.mjs'
 import { archiveResultText, runArchive, setForgetter } from '../../lib/partner/archive.mjs'
 import {
@@ -28,12 +30,13 @@ import { pinMenuLabel } from '../../lib/chat/chat-pins.mjs'
 import { computed, nextTick, reactive, ref, watch } from './boot.mjs'
 import { bridge, chatPins, info, togglePinChat } from './startup-prefs.mjs'
 import { asnMap, core, friends } from './core-roster.mjs'
+import { isRoomChat } from '../../lib/mobile/mobile-rooms.mjs'
 import {
   launchPending, launchTrack, launchersLoop, loadLaunchPrefs, loadPiSetup, refreshCliTools,
   showLaunchNotice, showLaunchOkToast
 } from './launch-state.mjs'
 import {
-  closeLaunchPicker, launchPicker, launchPickerEl, launchPickerPos, openPartnerDlg
+  closeLaunchPicker, launchPicker, launchPickerEl, launchPickerPos, openPartnerDlg, partnerDlg
 } from './partner-dialog.mjs'
 
 // ---- 從別處搬來的宣告（函式宣告會提升、位置不影響行為；放這裡是為了讓檔案之間的依賴只往前指）----
@@ -101,8 +104,11 @@ async function setArchived(f, archived) {
 }
 export function closeOpDlg() { opDlg.open = false }
 // 夥伴操作的進度：對話框送出後收起，進度就地顯示在名單上方的提示列（#1800）；改名完成要讓釘選跟著換位址
+export const chatOpenFor = { check: () => false }
+export const chatOpenOf = ({ view, paneOnly, active }, id) => view === 'chat' && paneOnly !== 'list' && active === id
 export const opRun = reactive({ runs: {} })
-export const opRunner = createOpRunner({ api: opsApi, state: opRun, failAt: 'list', onDone: d => onPartnerOpDone({ op: d.op, newName: d.input?.newName, friend: d.friend }) })
+export const opRunner = createOpRunner({ api: opsApi, state: opRun, failAt: 'list', announce: f => !chatOpenFor.check(f.id), onRecord: e => { if (!isRoomChat(e.friendId)) core.addBarRecord(e.friendId, e.text, e.rid, e.look) }, onDone: d => onPartnerOpDone({ op: d.op, newName: d.input?.newName, friend: d.friend }) })
+export const opNoteOf = id => opLineNote(runFor(opRun.runs, id))
 export const onOpRun = opRunner.onRun(() => opDlg.friend)
 // 喚醒找不到對話紀錄：關掉操作對話框，改開「新增夥伴」，預選原夥伴所在的電腦
 export function launchNewFromOp(e) { closeOpDlg(); openPartnerDlg(e?.node || '') }
@@ -251,14 +257,15 @@ async function pollLaunchResults() {
       const ids = launchTrack.value.map(t => t.id)
       const trackSnap = launchTrack.value
       const body = await launchApi.launchers(ids)
-      for (const fail of collectLaunchFailures(body?.launches, trackSnap)) {
+      const rows = (body?.launches ?? []).filter(r => launchTrack.value.some(t => t.id === r.id) && !dialogWatching(partnerDlg, r.id))
+      for (const fail of collectLaunchFailures(rows, trackSnap)) {
         console.info('[ASN] 開新夥伴失敗', fail.detail)
         showLaunchNotice(launchFailedNoticeText(fail.name, fail.detail))
       }
       // 開好了而且那台回報了實際用的型號：用不打斷操作的右下角提示告訴使用者（沒回報就不講型號，不拿選的值頂替）
-      for (const ok of collectLaunchModelUsed(body?.launches, trackSnap)) showLaunchOkToast(ok)
+      for (const ok of collectLaunchModelUsed(rows, trackSnap)) showLaunchOkToast(ok)
       // 已經有結果（開好或失敗）的追蹤項目從清單拿掉
-      for (const row of body?.launches ?? []) {
+      for (const row of rows) {
         if (row.status === 'ok' || row.status === 'failed') {
           launchTrack.value = launchTrack.value.filter(t => t.id !== row.id)
         }

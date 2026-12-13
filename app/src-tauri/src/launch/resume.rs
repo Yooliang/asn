@@ -9,7 +9,7 @@ use std::io::BufRead;
 use std::path::{Path, PathBuf};
 
 /// Claude 把資料夾路徑編成 projects 底下的資料夾名：非英數字元一律換成 `-`
-pub(super) fn project_dir_name(cwd: &str) -> String {
+pub(crate) fn project_dir_name(cwd: &str) -> String {
     cwd.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect()
 }
 
@@ -36,6 +36,28 @@ pub(crate) fn transcript_files(projects: impl Into<crate::claude_dirs::Dirs>, si
     let hinted: Vec<PathBuf> = cwd.filter(|c| !c.trim().is_empty()).map(|c| projects.iter().filter_map(|p| find_project_dir(p, c)).collect()).unwrap_or_default();
     let scanned = projects.iter().cloned().collect::<Vec<_>>().into_iter().flat_map(|p| std::fs::read_dir(p).into_iter().flatten().flatten().map(|e| e.path()));
     hinted.into_iter().chain(scanned).filter_map(move |dir| file.as_ref().map(|f| dir.join(f)).filter(|p| p.is_file()))
+}
+
+pub(crate) fn has_transcript(projects: impl Into<crate::claude_dirs::Dirs>, sid: &str, cwd: Option<&str>) -> bool {
+    transcript_files(projects, sid, cwd).any(|p| std::fs::metadata(&p).is_ok_and(|m| m.len() > 0))
+}
+
+pub(crate) fn move_aside_empty_transcripts(projects: impl Into<crate::claude_dirs::Dirs>, sid: &str, cwd: Option<&str>) -> Result<usize, String> {
+    let mut moved = 0;
+    for p in transcript_files(projects, sid, cwd) {
+        let empty = std::fs::symlink_metadata(&p).is_ok_and(|m| m.file_type().is_file() && m.len() == 0);
+        if !empty {
+            continue;
+        }
+        let aside = p.with_file_name(format!("{}.empty-{}", p.file_name().unwrap_or_default().to_string_lossy(), crate::heartbeat::now_ms()));
+        std::fs::rename(&p, &aside).map_err(|e| {
+            elog!("[接回] 空的對話檔移不開：對話 {sid}、{e}");
+            "這位夥伴還沒有對話紀錄，但留下一個空的對話檔移不開，沒辦法重新開；請到那台電腦把它改名或刪掉再試".to_string()
+        })?;
+        elog!("[接回] 空的對話檔已改名移開：對話 {sid}");
+        moved += 1;
+    }
+    Ok(moved)
 }
 
 /// 一個對話檔現在的名字與編號：最後一筆標題記錄

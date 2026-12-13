@@ -26,8 +26,6 @@ pub struct Env {
     pub anon_key: Option<String>,
     /// CLAUDE_CODE_MESSAGING_SOCKET
     pub socket: Option<String>,
-    /// ASN_SEND_PER_HOUR（每視窗每小時最多寄幾封）
-    pub send_per_hour: usize,
     /// 讀行程表（失敗回原因）
     pub procs: Arc<dyn Fn() -> Result<ProcTable, String> + Send + Sync>,
     /// pid 是否還活著
@@ -109,7 +107,6 @@ impl Env {
             relay_url: var("ASN_RELAY_URL"),
             anon_key: var("ASN_RELAY_ANON_KEY"),
             socket: std::env::var("CLAUDE_CODE_MESSAGING_SOCKET").ok(),
-            send_per_hour: num("ASN_SEND_PER_HOUR", 30) as usize,
             procs: Arc::new(super::caller::process_table),
             alive: Arc::new(crate::heartbeat::pid_alive),
             is_claude: Arc::new(crate::launch::live_process::real_is_claude),

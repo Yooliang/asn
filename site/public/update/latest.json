@@ -1,15 +1,15 @@
 {
-  "version": "0.3.20",
-  "notes": "- 改善：電腦視窗拉窄時，設備詳情跟手機同一頁，看得到那台的 ASN 版本和上面的夥伴\n- 修正：設備頁裡有登入帳號的雲端代理，也標成「雲端」，不再當成電腦\n- 修正：Muse 的圖示不再有白底\n- 修正：手機拍照時自己按取消，不再跳紅字；相機打不開時才提醒一次",
-  "pub_date": "2026-12-12T01:39:03.235Z",
+  "version": "0.3.25",
+  "notes": "- 新增：電腦視窗拉窄時，夥伴、對話、設定、通知四頁可以左右滑，隔壁頁跟著手指走\n- 新增：語音輸入自動補標點，停頓處加逗號、講完加句號\n- 新增：背景執行的 Gemini 夥伴可以自己寄信給別人、查群組\n- 新增：電腦視窗拉窄時，要密碼、要重新登入、終端要你確認，都會從下面升起來讓你處理\n- 新增：電腦視窗拉窄看別台的終端時，畫面上有好幾個登入網址，可以列出來挑一個\n- 改善：往上翻舊訊息時來了新訊息，畫面不再跳到最底下；右下角出現一顆小鈕，按了回到最新\n- 改善：輸入框打到一半的字，每位夥伴、每個群組各記一份，換人不會跟著跑\n- 改善：夥伴的操作失敗時，對話底部的紅條 6 到 12 秒後自己收掉，失敗紀錄仍留在對話裡\n- 改善：Aero 外觀的按鈕恢復玻璃感\n- 修正：手機語音輸入時，中間停頓不再一直響提示音（Android 13 以上）\n- 修正：從手機或別台電腦開的夥伴，重開 ASN 後會自動接回來",
+  "pub_date": "2026-12-13T08:28:30.678Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybjZKcUNmc2R3RW9lVFhsOXdWRVVCWGViZWM3Wjc2TVlmWXlwTTNibG9ScElyVWVlclNWVWZKL2wvNG5CSDlTdG1iR1U0RzhuWEh5SkIxQ2FYTEkvWmdBPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MDM5NTQyCWZpbGU6QVNOXzAuMy4yMF94NjQtc2V0dXAuZXhlCi9WQ1l0NUxYcEY3aWNhS3B3U0RpMkI2ZWZuYVdXdnpWbWtsdk5CdlgxVGovUHZOSXgyVThydmhuTWxseU44R3NyaG9Hb2liOXlqRzFTR21RdjVYM0NRPT0K",
-      "url": "https://asnmessenger.web.app/update/ASN_0.3.20_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybnhsNUJpYVYvQ1RCTnRaZC9UdzA0aHc3Y3FMMkE2NkRFbjhkY1lIamdXUmpvSXNtc3YyL0I1VW5ER2l4SWJjcWJBY2cxTjlXM0RKZDFzWlJhbHNBREFJPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MTUwNDc4CWZpbGU6QVNOXzAuMy4yNV94NjQtc2V0dXAuZXhlCjZKWTB0L0o0cDZxcGpuenRqVnFXVzA1Y3VwRXIzUmtId0ZjcGRBRlZQSi90LzVUbGRBSkxrZ2JPZXVkemZXKzUxQ0xGbnhBaC9DQ043dElHU2hMVEF3PT0K",
+      "url": "https://asnmessenger.web.app/update/ASN_0.3.25_x64-setup.exe"
     },
     "linux-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0Nybno0Y2w3RytYUzhGa1Q1aEZYdzIrWmU3WW12RXpxYmtPYnVCd1RVbGVyUGY0ZFVSTVRKUnh6M1pXUVp0OWhNUmU5UUZBQjA4S01NK0NPVTJHK2ZsNUFrPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MDQwMjc0CWZpbGU6QVNOXzAuMy4yMF9hbWQ2NC5BcHBJbWFnZQoxdXZpeXVtbXVrdjdmRlBMWVZKeGNSK0xuVFVHQ0EyZ3AyUHBuTGZoaTMxVStOUlcvV0hacHZwUVBNQXJJWXUrOXpGNGJBNU56cC80RUN3ZVJWejBCZz09Cg==",
-      "url": "https://asnmessenger.web.app/update/ASN_0.3.20_amd64.AppImage"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybjMyY1BCejhHNjY3UVJqSzBQSmJnemhqelBVVFVwN29YMWFZRHlubG1JWGVQOG5BOStZdFh0VnlVZGNlekZBMy94NTZiajRveDJkQUNESUJEOUF5WHc0PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MTUxMTUzCWZpbGU6QVNOXzAuMy4yNV9hbWQ2NC5BcHBJbWFnZQpBV3ZXSllZN2VlL1EvR1VCKzdmblpZT2UwbmtwcFFtSTVYZVBWUXc1bXAvMFd5RldFSlJvTXdsNE5MMkZyT0cyUGdhcll1Z1NvUm5qUkZOMkNVa3pDdz09Cg==",
+      "url": "https://asnmessenger.web.app/update/ASN_0.3.25_amd64.AppImage"
     }
   }
 }

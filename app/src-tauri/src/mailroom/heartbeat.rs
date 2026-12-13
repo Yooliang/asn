@@ -43,7 +43,7 @@ pub fn read_heartbeat(work_dir: &Path, name: &str) -> Option<Heartbeat> {
 }
 
 pub fn write_heartbeat(work_dir: &Path, name: &str, pid: u32, now: u64) -> std::io::Result<()> {
-    fs::create_dir_all(self_recv_dir(work_dir))?;
+    crate::private_fs::create_dir_all(&self_recv_dir(work_dir))?;
     let file = heartbeat_file(work_dir, name);
     let body = serde_json::to_string(&Heartbeat { pid, name: name.to_string(), t: now })?;
     // 每隔幾秒就重寫的存活標記，掉了馬上補：純狀態，不 fsync
@@ -111,6 +111,11 @@ pub fn process_started_ms(pid: u32) -> Option<u64> {
 #[cfg(not(windows))]
 pub fn process_started_ms(pid: u32) -> Option<u64> {
     process_start_secs(pid).map(|s| s * 1000)
+}
+
+#[cfg_attr(not(test), allow(dead_code))]
+pub fn old_process_gone(alive: bool, now_started_ms: Option<u64>, want_started_ms: u64) -> bool {
+    !alive || matches!(now_started_ms, Some(t) if t != want_started_ms)
 }
 
 /// /proc 的時鐘刻度（USER_HZ）。Linux 上對使用者程式固定是 100；libc 不是直接相依，不為了 sysconf 新加
@@ -267,6 +272,14 @@ mod tests {
         assert!(!same_process(session_started_ms, Some(session_started_ms + SAME_PROC_TOLERANCE_MS + 1_000)));
         // 讀不到開始時間：照舊當作同一個（不因此把活著的視窗當成死掉）
         assert!(same_process(session_started_ms, None));
+    }
+
+    #[test]
+    fn 舊程序判斷_同編號不同建立時間算已結束_同建立時間算還活著() {
+        assert!(super::old_process_gone(true, Some(2000), 1000));
+        assert!(!super::old_process_gone(true, Some(1000), 1000));
+        assert!(super::old_process_gone(false, None, 1000));
+        assert!(!super::old_process_gone(true, None, 1000));
     }
 
     #[cfg(target_os = "linux")]

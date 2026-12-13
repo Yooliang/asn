@@ -78,8 +78,9 @@ test('接線（#351）：經 pi 開新夥伴一律用 pi 的啟動設定，帶 p
   assert.ok(!js.includes('const PI_VIA_READY'), '旗標不在 list.js 宣告')
   assert.ok(js.includes('piReady: PI_VIA_READY && piChoice.value.ok'), 'autoRunFor 的 piReady 看 pi 自己回答的狀態')
   assert.ok(html.includes('v-model="partnerDlg.piModel"') && html.includes('v-for="m in piChoice.models"'), '第 2 頁「型號」那一格列 pi 的模型（#2354：只能經 pi 的廠牌，原本在第 3 頁）')
-  const p2 = html.slice(html.indexOf('v-show="partnerDlg.step === 2"'), html.indexOf('v-show="partnerDlg.step === 3"'))
-  const p3 = html.slice(html.indexOf('v-show="partnerDlg.step === 3"'))
+  const at = step => html.indexOf(`v-show="!partnerDlg.progress &amp;&amp; partnerDlg.step === ${step}"`)
+  const p2 = html.slice(at(2), at(3))
+  const p3 = html.slice(at(3))
   assert.ok(p2.includes('v-model="partnerDlg.piModel"') && !p3.includes('partnerDlg.piModel'), 'pi 的模型在第 2 頁，不在第 3 頁')
 })
 

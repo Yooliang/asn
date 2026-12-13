@@ -405,3 +405,14 @@ fn inflight_檔_寫了讀得回來_run_hook_deny_輸出符合官方格式() {
     append_gate_log(d.path(), 5, "allow id=x");
     assert!(std::fs::read_to_string(d.path().join(GATE_LOG_FILE)).unwrap().contains("5 allow id=x"));
 }
+
+#[test]
+fn _2484_收件人是_uds_位址時原樣比對_差一個字都擋() {
+    let addr = r"uds:\\.\pipe\LOCAL\cc-msg 甲";
+    let f: crate::key_tables::MailIdTable<InflightItem> = [(A.to_string(), item(addr, None))].into_iter().collect();
+    let m = format!("[群組 專案] #3 id={A}\n內文");
+    assert_eq!(check(&call(addr, &m), Some(&f)).0, Verdict::Allow, "反斜線路徑原樣相同：放行");
+    for near in [addr.replace(' ', "\u{3000}"), addr.replace("uds:", "UDS:"), addr.replace("LOCAL", "local"), format!("{addr} ")] {
+        assert!(matches!(check(&call(&near, &m), Some(&f)).0, Verdict::Deny(_)), "只差一點也不算同一個收件人：{near:?}");
+    }
+}

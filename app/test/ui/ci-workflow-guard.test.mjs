@@ -169,16 +169,18 @@ const splitJobProblems = src => {
   const problems = []
   // #2834：被拿出 PR 層的整套 job，job 層級的 if: 只准是「PR 不跑」這一種（寫成別的條件，主線層也可能被略過）
   // windows-check／android-kotlin 在 PR 只在動到各自的檔時跑：條件只准讀 scope 的輸出；scope 預設 true、只有 PR 才會變 false（push main 一律跑）
-  const SCOPED = { 'windows-check': /^\s+if: \$\{\{ needs\.scope\.outputs\.windows == 'true' \}\}\s*(#.*)?$/, 'android-kotlin': /^\s+if: \$\{\{ needs\.scope\.outputs\.android == 'true' \}\}\s*(#.*)?$/, 'smoke-ui': /^\s+if: \$\{\{ needs\.scope\.outputs\.smoke == 'true' \}\}\s*(#.*)?$/ }
-  for (const j of ['smoke-ui', 'windows-check', 'android-kotlin', 'build']) {
+  const SCOPED = { 'windows-check': /^\s+if: \$\{\{ needs\.scope\.outputs\.windows == 'true' \}\}\s*(#.*)?$/, 'android-kotlin': /^\s+if: \$\{\{ needs\.scope\.outputs\.android == 'true' \}\}\s*(#.*)?$/, 'smoke-ui': /^\s+if: \$\{\{ needs\.scope\.outputs\.smoke == 'true' \}\}\s*(#.*)?$/, 'sql-tests': /^\s+if: \$\{\{ needs\.scope\.outputs\.sql == 'true' \}\}\s*(#.*)?$/ }
+  for (const j of ['smoke-ui', 'windows-check', 'android-kotlin', 'sql-tests', 'build']) {
     const t = jobText(src, j)
     const okIf = SCOPED[j] ?? PR_SKIP
     if (t !== null && (t.match(/^    if:.*$/gm) ?? []).some(l => !okIf.test(l))) problems.push(`${j} job 層級的 if: 只准是「PR 不跑」或讀 scope（${j} 在主線層必須照跑）`)
     if (t !== null && SCOPED[j] && !/^    needs: scope\s*$/m.test(t)) problems.push(`${j} 要 needs: scope`)
+    if (t !== null && SCOPED[j] && !/^    if:/m.test(t)) problems.push(`${j} 沒有 job 層級的 if:（要讀 scope 的輸出）`)
   }
   const scope = jobText(src, 'scope')
   if (scope === null) problems.push('沒有 scope job（決定平台專屬 job 要不要在 PR 跑）')
-  else if (!/^\s+win=true; adr=true; smk=true\s*$/m.test(scope) ||!/if \[ "\$EVENT" = "pull_request" \]; then/.test(scope)) problems.push('scope 預設必須是 windows／android 都 true，只有 PR 才會改成 false（push main 要全跑）')
+  else if (!/^\s+win=true; adr=true; smk=true; sql=true\s*$/m.test(scope) ||!/if \[ "\$EVENT" = "pull_request" \]; then/.test(scope)) problems.push('scope 預設必須是 windows／android／smoke／sql 都 true，只有 PR 才會改成 false（push main 要全跑）')
+  if (scope !== null && !(/^\s+sql: \$\{\{ steps\.s\.outputs\.sql \}\}\s*$/m.test(scope) && /echo "sql=\$sql" >> "\$GITHUB_OUTPUT"/.test(scope))) problems.push('scope 沒有把 sql 輸出出來（outputs 的 sql 與寫進 GITHUB_OUTPUT 的名字要一致）')
   const rt = jobText(src, 'rust-test')
   if (rt !== null && !/^\s+if: \$\{\{ github\.event_name == 'pull_request' \}\}\n\s+run: \|\n\s+node \.\.\/release\/prep\.mjs\n\s+cargo check --tests --manifest-path src-tauri\/Cargo\.toml/m.test(rt)) problems.push('rust-test 沒有 PR 層的 Rust 編譯檢查（prep.mjs ＋ cargo check --tests）')
   const rust = jobText(src, 'rust-test')
@@ -195,15 +197,15 @@ const splitJobProblems = src => {
     if (/^\s*continue-on-error:/m.test(text)) problems.push(`${name} job 不准有 continue-on-error（測試失敗要讓 job 變紅）`)
   }
   // rust-test 的單元測試三步（npm test、test:rust、keyring）不准被條件略過或吞掉失敗：if:、continue-on-error、|| true（含 || 換行接 true）、set +e／set +eu
-  for (const re of [/^\s+run: (?:[^\n]*[;&|]\s*)?npm test\b/m, /^\s+run: (?:[^\n]*[;&|]\s*)?npm run test:rust\b/m, /keystore::linux -- --ignored/]) {
+  const PACK_RUN = /^\s+if: \$\{\{ github\.event_name != 'pull_request' \|\| startsWith\(github\.head_ref, 'pack\/'\) \}\}\s*$/
+  for (const [re, okIf] of [[/^\s+run: (?:[^\n]*[;&|]\s*)?npm test\b/m, PR_SKIP], [/^\s+run: (?:[^\n]*[;&|]\s*)?npm run test:rust\b/m, PACK_RUN], [/keystore::linux -- --ignored/, PACK_RUN]]) {
     const i = rust.search(re)
     if (i < 0) continue   // 少了這一步，下面「少了…」那條會報
     const start = rust.lastIndexOf('\n      - ', i)
     const next = rust.indexOf('\n      - ', i)
     const step = rust.slice(start < 0 ? 0 : start, next < 0 ? rust.length : next)
     const label = step.trim().split('\n')[0]
-    // #2834 分層：只准一種條件——PR 層不跑（主線層 push main 照跑）；其他任何 if: 都會讓測試被略過
-    if ((step.match(/^\s+if:.*$/gm) ?? []).some(l => !PR_SKIP.test(l))) problems.push(`rust-test 的單元測試步驟不准有 if:（會被略過）：${label}`)
+    if ((step.match(/^\s+if:.*$/gm) ?? []).some(l => !okIf.test(l))) problems.push(`rust-test 的單元測試步驟不准有 if:（會被略過）：${label}`)
     if (/^\s+continue-on-error:/m.test(step)) problems.push(`rust-test 的單元測試步驟不准 continue-on-error：${label}`)
     if (/\|\|\s*(?:true|:)\b|\|\|\s*\n\s*true\b|\bset\s+\+[a-z]*e/.test(step)) problems.push(`rust-test 的單元測試步驟不准 || true／set +e（會吞掉失敗）：${label}`)
   }
@@ -240,6 +242,11 @@ test('#1977 守門本身會紅：拿掉 rust-test、串起兩個 job、少一步
   assert.ok(splitJobProblems(src.replace("needs.scope.outputs.smoke == 'true' }}   # #2834：push main 一律跑", "needs.scope.outputs.windows == 'true' }}   # #2834：push main 一律跑")).some(p => /smoke-ui job 層級/.test(p)), 'smoke-ui 條件寫錯')
   assert.ok(splitJobProblems(src.replace('    needs: scope\n    if: ${{ needs.scope.outputs.smoke', '    if: ${{ needs.scope.outputs.smoke')).some(p => /smoke-ui 要 needs: scope/.test(p)), 'smoke-ui 沒有 needs: scope')
   assert.ok(splitJobProblems(src.replace('    needs: scope\n    if: ${{ needs.scope.outputs.android', '    if: ${{ needs.scope.outputs.android')).some(p => /android-kotlin 要 needs: scope/.test(p)), 'android-kotlin 沒有 needs: scope')
+  assert.ok(splitJobProblems(src.replace("needs.scope.outputs.sql == 'true'", "needs.scope.outputs.windows == 'true'")).some(p => /sql-tests job 層級/.test(p)), 'sql-tests 讀錯 scope 輸出')
+  assert.ok(splitJobProblems(src.replace('    needs: scope\n    if: ${{ needs.scope.outputs.sql', '    if: ${{ needs.scope.outputs.sql')).some(p => /sql-tests 要 needs: scope/.test(p)), 'sql-tests 沒有 needs: scope')
+  assert.ok(splitJobProblems(src.replace("    if: ${{ needs.scope.outputs.sql == 'true' }}\n", '')).some(p => /sql-tests 沒有 job 層級的 if/.test(p)), 'sql-tests 拿掉 if')
+  assert.ok(splitJobProblems(src.replace('echo "sql=$sql" >> "$GITHUB_OUTPUT"', 'echo "sq=$sql" >> "$GITHUB_OUTPUT"')).some(p => /沒有把 sql 輸出出來/.test(p)), 'scope 輸出名寫錯')
+  assert.ok(splitJobProblems(src.replace('smk=true; sql=true', 'smk=true; sql=false')).some(p => /scope 預設/.test(p)), 'scope 的 sql 預設被改成 false')
   assert.ok(splitJobProblems(src.replace('cargo check --tests', 'cargo check')).some(p => /PR 層的 Rust 編譯檢查/.test(p)), 'rust-test 少了 cargo check --tests')
   assert.ok(splitJobProblems(src.replace('run: npm run test:rust', 'run: echo skip')).some(p => /少了/.test(p)))
   assert.ok(splitJobProblems(src.replace('keystore::linux -- --ignored', 'keystore::linux --')).some(p => /少了/.test(p)))

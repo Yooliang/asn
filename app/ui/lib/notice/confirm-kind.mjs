@@ -5,9 +5,14 @@
 // 選項恰好是那兩項（有編號或游標都行）、上面有問題標題。對話內容剛好貼了那幾句、或選項多一個，都不算。
 // test/ui/confirm-kind.test.mjs 用 Rust 測試用的畫面檔跑同一批畫面，並檢查關鍵字與 Rust 端一致。
 import { STUCK_NOTES } from '../term/term-entry.mjs'
+import { STUCK_SCREENS } from '../launch/stuck-screens.mjs'
 
-const TRUST = { question: 'Quick safety check', options: ['No, exit', 'Yes, I trust this folder'] }
-const BYPASS = { question: 'Bypass Permissions mode', options: ['No, exit', 'Yes, I accept'] }
+const keywordsOf = code => {
+  const { question, yes, no } = STUCK_SCREENS.find(s => s.code === code).confirm
+  return { question, options: [no, yes] }
+}
+const TRUST = keywordsOf('trust')
+const BYPASS = keywordsOf('bypass_warning')
 const FOOTER = 'Enter to confirm'
 
 /** 去掉列首的游標（❯）與編號（1. ），剩選項的字 */

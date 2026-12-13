@@ -129,6 +129,13 @@ test('#3196 設備列的「額度讀不到」說明：獨立一行、灰色小�
   assert.match(read('ui/pages/m/use-account-switch.mjs'), /accountDeviceRows\(/)
 })
 
+test('#3186 設備名稱區最少寬度跟著「N 分鐘前」小標的字級走：放不下小標時鈕換到下一行，小標的框線不被擠斷（排版由冒煙探測 acctAge 在 360／387／388／412 寬量）', () => {
+  const basis = /flex:1 1 max\(4em,calc\(var\(--fs-1\) \* (\d+(?:\.\d+)?) \+ (\d+)px\)\)/.exec(rule(partCss, '.asn-acct-devname'))
+  assert.ok(basis, '名稱區的 flex-basis 用小標字級 --fs-1 換算')
+  assert.ok(Number(basis[1]) >= 3.7 && Number(basis[2]) >= 16, `基準寬至少 3.7 個小標字級加 16px，實際 ${basis[1]}、${basis[2]}px`)
+  assert.match(rule(partCss, '.asn-acct-devname'), /min-width:0/)
+})
+
 test('#3406 帳號卡標頭信箱一列不換行：太長截斷加省略號（同設備名稱的做法），完整信箱在 title', () => {
   const mail = rule(partCss, '.asn-acct-mail')
   assert.match(mail, /white-space:nowrap/)

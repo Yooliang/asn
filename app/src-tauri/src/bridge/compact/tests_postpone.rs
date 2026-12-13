@@ -22,7 +22,7 @@ fn step(t: &mut Tracker, wins: &[Win], manual: &[String], k: u64) -> Vec<String>
         .into_iter()
         .filter_map(|a| match a {
             Act::Handover { sid, .. } => Some(sid),
-            Act::Mail { .. } => None,
+            Act::Mail { .. } | Act::Hold { .. } => None,
         })
         .collect()
 }

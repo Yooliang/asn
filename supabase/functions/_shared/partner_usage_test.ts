@@ -69,12 +69,21 @@ Deno.test("parsePartnerUsage：compact_limit 不合格式（超出一格、小�
   assertEquals(parsePartnerUsage([row(S1, { compact_limit: 3, new_tokens: -1 }), row(S2, { compact_limit: 3 })]), [row(S2, { compact_limit: 3 })]);
 });
 
-Deno.test("parsePartnerUsage：compact 缺欄位或 null＝當壞列丟掉，其他好列照收、不拖垮", () => {
+Deno.test("parsePartnerUsage：compact 缺欄位或 null＝這次不知道，那一列照收、compact 帶 null（#2716）；壞數字照舊丟那一列", () => {
   const { compact: _omit, ...noCompact } = row(S2);
   const r = parsePartnerUsage([row(S1), noCompact, row(S2, { compact: null }), row(S2, { compact: undefined })]);
-  assertEquals(r, [row(S1)]);
-  // 只有 compact 壞的列＝沒有任何好列＝沒有用量
-  assertEquals(parsePartnerUsage([noCompact, row(S2, { compact: null })]), null);
+  assertEquals(r, [row(S1), row(S2, { compact: null }), row(S2, { compact: null }), row(S2, { compact: null })]);
+  assertEquals(parsePartnerUsage([noCompact]), [row(S2, { compact: null })]);
+  for (const bad of [-1, 100001, "2", true, {}, [], NaN]) assertEquals(parsePartnerUsage([row(S1, { compact: bad })]), null, JSON.stringify(bad));
+});
+
+Deno.test("parsePartnerUsage：custom_config 只收布林（#2716）；缺或不是布林＝不帶這個鍵、那一列照收", () => {
+  assertEquals(parsePartnerUsage([row(S1, { custom_config: true }), row(S2, { custom_config: false })]), [row(S1, { custom_config: true }), row(S2, { custom_config: false })]);
+  for (const bad of [undefined, null, "true", 1, 0, {}, []]) {
+    const r = parsePartnerUsage([row(S1, { custom_config: bad })])!;
+    assertEquals(r, [row(S1)], JSON.stringify(bad));
+    assertEquals("custom_config" in r[0], false);
+  }
 });
 
 Deno.test("parsePartnerUsage：不是陣列、超過 100 列、沒有任何好列＝沒有用量（null）；剛好 100 列收", () => {

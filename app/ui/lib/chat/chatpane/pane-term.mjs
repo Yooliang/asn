@@ -13,11 +13,13 @@ import {
 import { isAsnWindow, showsWaiting } from '../../roster/roster.mjs'
 import { isBackgroundPartner } from '../../partner/partner-ops.mjs'
 import { BAR_PRIORITY } from '../../status/bar-status.mjs'
+import { usePerChatDraft } from '../draft-store.mjs'
 
 const { ref, watch, onBeforeUnmount, computed, onMounted, nextTick } = Vue
 
 export function usePaneTerm({ props, emit, bar, say }) {
-    const draft = ref(''), pickerOpen = ref(false), nudgeCooling = ref(false)
+    const { draft, draftKey, drafts } = usePerChatDraft(() => props.friend)
+    const pickerOpen = ref(false), nudgeCooling = ref(false)
     // 現代外觀：輸入框的「＋」展開上方工具列（復古 Aero 下沒有這個選單）；點了裡面的工具就收起來（表情符號例外：它要接著選）
     const plusOpen = ref(false)
     function onToolbarClick(ev) {
@@ -41,6 +43,7 @@ export function usePaneTerm({ props, emit, bar, say }) {
     // 電腦版由功能列回報（barNote，記著是哪位夥伴的，換對象就不認）；手機由 opNote 給
     const barNote = ref(null)
     const onOpNote = n => { barNote.value = n }
+    const onOpRecord = e => emit('bar-record', e)
     const opLine = computed(() => {
       if (props.opNote) return props.opNote
       const n = barNote.value
@@ -179,7 +182,7 @@ export function usePaneTerm({ props, emit, bar, say }) {
     const showWaiting = computed(() => showsWaiting(props.friend))
     const sideCol = computed(() => hasSideCol(props.dpMode))
     return {
-      draft, pickerOpen, nudgeCooling, plusOpen, onToolbarClick, replying, msgsEl, composeEl, onOpNote, opLine,
+      draft, draftKey, drafts, pickerOpen, nudgeCooling, plusOpen, onToolbarClick, replying, msgsEl, composeEl, onOpNote, onOpRecord, opLine,
       opHold, opRelease, opPressHold, opPressRelease, isRoom, opsItems, groupItems, pickMenu, isAsn,
       termViewName, termPartnerId, termEntryView, canTermView, stuckNoteText, termViewOn, termShown, canRemote,
       remoteOn, remoteShown, remoteTyping, remoteBar, rinEl, setRemoteBar, canRemoteInput,

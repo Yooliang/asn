@@ -385,7 +385,7 @@ fn 接線_開窗逾時用工作區找回_監看啟動紀錄讀終端對照表() 
     let (find_at, drop_at) = (open.find("spawn_recover::find_spawned(").unwrap(), open.find("drop(open_guard)").expect("開窗鎖要明確放開"));
     assert!(find_at < drop_at, "find_spawned 必須在 drop(open_guard) 之前（鎖內）");
     let watch = crate::settings::src_scan::module_source("launch/mux_watch.rs").replace("\r\n", "\n");
-    assert!(watch.contains("log_startup_state(&w, age, terms.partner_term_counts())"), "啟動紀錄讀終端對照表");
+    assert!(watch.contains("log_startup_state(&log, &w, age, terms.partner_term_counts())"), "啟動紀錄讀終端對照表");
     let lib = crate::settings::src_scan::module_source("lib.rs");
     assert!(lib.contains("term_view_state, "), "新指令要掛上");
 }

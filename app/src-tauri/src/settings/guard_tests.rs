@@ -65,7 +65,6 @@ const PENDING_JSON: &[(&str, usize)] = &[
     ("bridge/forward_gate.rs", 1),        // INFLIGHT_FILE forward-inflight.json：轉交進行中的標記（狀態）
     ("vendors/claude/claude_accounts/switching.rs", 2),  // 讀寫 Claude 的 .credentials.json／.claude.json（外部程式的檔）與帳號庫的 account.json／憑證備份（憑證類，明確不搬進設定層；以前檔名在常數裡掃不到）。claude_accounts.rs 切檔前合計 9 處；切檔後檔名常數（CRED、FRAG 等）留在 claude_accounts.rs、用到的地方在子模組，守門的常數追蹤只看同一支檔，所以只剩這 2 處直接寫檔名的算得到（已知限制 7）
     ("vendors/claude/claude_extra.rs", 1),               // 計到的是 read_dir 裡讀 CREDENTIALS（額外帳號的 .credentials.json 憑證檔，fs::read）1 處；STOPS（claude-extra-stops.json 停用狀態）的路徑經 stops_path 函式回傳才讀，守門沒計到（已知限制 7）；寫入走 atomic::write，不算
-    ("cli/send_rate.rs", 2),              // FILE send-rate.json、REFUNDED send-refunded.json：送信頻率計數（計數類，丙組）
     ("paths/datadir.rs", 1),                    // MARKER：資料夾搬遷完成的標記檔（一次性標記，不是設定）
     ("device/device_id.rs", 1),                  // KNOWN_FILE device_known.json：已知設備清單（狀態；與金鑰同一支，刻意維持自己的寫法）
     ("vendors/grok/grok_accounts.rs", 2),              // 讀寫 Grok 的 auth.json 與帳號庫副本（外部程式的憑證檔，憑證類）
@@ -98,7 +97,7 @@ const PENDING_ATOMIC: &[(&str, usize)] = &[
 /// 私有檔／私有資料夾的權限位（`0o600`、`0o700`）只准出現在這些檔：寫私有檔走 `util/private_fs.rs` 的 `write_private`、
 /// 收緊資料夾走 `restrict_dir`，不准各檔再寫一份（#2863）。次數只准少（settings/atomic.rs 是共用層本身、不在掃描內，它的 private 選項是帶 STATE 語意的原子寫入，不併）；device_id.rs、device_login.rs 不在清單＝必須是 0。
 const PENDING_PRIVATE_MODE: &[(&str, usize)] = &[
-    ("util/private_fs.rs", 2),            // 唯一出口：write_private（0600）、restrict_dir（0700）
+    ("util/private_fs.rs", 3),            // 唯一出口：write_private（0600）、restrict_dir 與 create_dir_all（0700）
     ("device/secret_file.rs", 1),         // 節點金鑰／login.bin 的加密換檔：多了 restrict 與 guard 兩道關卡，不是單純寫私有檔
     ("inbox_mode.rs", 1),                 // 收件匣日誌的附加寫入（append、不換名），不是原子換檔
     ("launch/local/unix_open.rs", 1),     // 開窗時接子程序輸出的暫存檔：附加寫入的檔柄直接交給子程序，不換名

@@ -167,7 +167,16 @@ test('情境：種子是帶 shot 的子集；矩陣涵蓋 412／360／900 與三
   assert.deepEqual(coverage(all).missing, [])
   assert.deepEqual(coverage(all.filter(s => s.page.startsWith('pages/m/m.html'))).missing, ['電腦 900'])
   assert.ok(!all.some(s => s.name in UNSTABLE_SCENARIOS), '不穩定的情境預設排除')
-  assert.ok(shotScenarios(SCENARIOS, [], { includeUnstable: true }).length > all.length)
+  const fake = 'm-msg-ref'
+  UNSTABLE_SCENARIOS[fake] = '測試暫放的排除原因'
+  try {
+    const without = shotScenarios(SCENARIOS)
+    assert.ok(!without.map(({ name }) => name).includes(fake), '排除表裡的情境預設不挑')
+    assert.ok(shotScenarios(SCENARIOS, [], { includeUnstable: true }).length > without.length, '加了 includeUnstable 才挑得到')
+  } finally {
+    delete UNSTABLE_SCENARIOS[fake]
+  }
+  assert.ok(shotScenarios(SCENARIOS, [], { includeUnstable: true }).length >= all.length)
   for (const n of Object.keys(UNSTABLE_SCENARIOS)) assert.ok(SCENARIOS.some(s => s.name === n && s.shot), `${n} 要真的存在，不然排除名單是死的`)
   assert.deepEqual(shotScenarios(SCENARIOS, ['m-acct-cards']).map(s => s.name), ['m-acct-cards'])
   const few = sampleScenarios(all, 24)
@@ -255,6 +264,23 @@ test('--limit 60（CI 用）：設定頁基準情境自成一組，輪得到；�
   assert.deepEqual([...old].filter(k => !got.has(k)), [], '限量 60 時原本的組沒有被擠掉')
 })
 
+test('#3797 --limit 抽樣：shots-intended 登記的情境一律納入、加在 limit 之外，抽到的那批不被擠掉', () => {
+  const all = shotScenarios(SCENARIOS)
+  const plain = sampleScenarios(all, 60)
+  const missed = all.filter(s => !plain.includes(s)).slice(0, 3)
+  assert.equal(missed.length, 3, '要有沒被抽到的真情境可驗，不然這支守門是空的')
+  const ops = all.filter(s => s.probe?.width390 === 'chat-ops')
+  assert.deepEqual(ops.map(s => s.state.skin ?? 'aero').sort(), ['aero', 'line', 'modern'], '窄版選單情境三外觀都要在候選清單裡')
+  const must = [...missed.map(s => s.name), 'list-390-chat-ops-aero', 'list-390-chat-ops-modern', 'list-390-chat-ops-line']
+  const pick = sampleScenarios(all, 60, must)
+  for (const s of [...missed, ...ops]) assert.ok(pick.includes(s), '登記的情境要在抽樣裡')
+  for (const s of plain) assert.ok(pick.includes(s), '原本抽到的不被登記情境擠掉')
+  assert.equal(pick.length, plain.length + [...missed, ...ops].filter(s => !plain.includes(s)).length, '只多出沒被抽到的登記情境，limit 本身不放寬')
+  assert.deepEqual(pick, all.filter(s => pick.includes(s)), '回傳依原順序')
+  assert.deepEqual(sampleScenarios(all, 60, ['不在清單裡的情境']), plain, '不在候選清單裡的不硬加（--only／--page 篩掉的照舊）')
+  assert.equal(sampleScenarios(all, 0, must), all)
+})
+
 // 工具自己壞了，不能被當成「沒有差異」（調查員一審 #1793）
 test('toolBroken：略過、整體出錯、中文字檢查沒量到或失敗都算壞了；正常與一般差異不算', () => {
   assert.match(toolBroken({ meta: { skipped: '找不到 Chrome' } }), /沒有跑：找不到 Chrome/)
@@ -290,7 +316,7 @@ test('#3251 --page m／--shard i/n：只挑手機頁；各片互不重疊、合�
   const mobile = shotScenarios(SCENARIOS, [], { page: 'm' })
   assert.ok(mobile.length > 100 && mobile.every(s => pageOf(s) === 'm'))
   assert.ok(shotScenarios(SCENARIOS).length > mobile.length, '還有別的頁面，--page 真的有篩')
-  for (const n of ['m-msg-ref', 'm-msg-ref-modern', 'm-msg-ref-line']) assert.ok(!new Set(mobile.map(s => s.name)).has(n) && n in UNSTABLE_SCENARIOS && UNSTABLE_SCENARIOS[n].length > 5, `${n} 是本機實測不穩、明列排除的情境（要附原因）`)
+  for (const n of ['m-msg-ref', 'm-msg-ref-modern', 'm-msg-ref-line']) assert.ok(new Set(mobile.map(s => s.name)).has(n) && !(n in UNSTABLE_SCENARIOS), `${n} 已移出排除表，要在手機組裡`)
   for (const total of [1, 4, 6]) {
     const parts = Array.from({ length: total }, (_, i) => shardScenarios(mobile, { index: i + 1, total }).map(s => s.name))
     assert.deepEqual(parts.flat().sort(), mobile.map(s => s.name).sort(), `${total} 片合起來剛好是全部`)

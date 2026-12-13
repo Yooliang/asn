@@ -13,6 +13,7 @@ pub fn partner_launch_local(_node: &str, work_dir: &Path, data_dir: &Path, req: 
         return Err("請填寫模型、名字與工作資料夾".into());
     }
     let mut config = load_launch_config()?;
+    super::remote_control::apply(&mut config, super::remote_control::pref_on(data_dir));
     super::cwds::grant_local_cwd(&mut config, &req.cwd, &crate::identity::home_dir(), data_dir)?;
     let mut launch_req = LaunchReq {
         profile: &req.profile,
@@ -212,9 +213,7 @@ pub fn start_resumed_window(config: &super::config::LaunchConfig, work_dir: &Pat
     let used = plan.rn.name.clone();
     // 現名可能和存檔名不同：開之前用現名再查一次，被另一段對話的活視窗用著就不開第二個同名視窗。
     // 名單顯示開關打開之後，活視窗的 ASN 用的名字也算佔用（`live_seen_as`；存檔 `work_dir` 只在開關開著時才讀，關著只比現名）
-    let show = crate::bridge::name_gate::display_effective();
-    let known = show.then(|| crate::bridge::known::Known::load(&work_dir.join(crate::bridge::known::KNOWN_FILE), crate::heartbeat::now_ms()));
-    let live = super::resume_name::live_seen_as(super::resume_name::live_windows_real(), &used, show, |sid| known.as_ref().and_then(|k| k.last_good_for(sid)));
+    let live = super::resume_name::live_seen_via(crate::bridge::name_gate::display_effective(), super::resume_name::live_windows_real(), &used, || crate::bridge::known::Known::load_at(Some(work_dir.join(crate::bridge::known::KNOWN_FILE).as_path())));
     super::resume_name::ensure_name_free(&live, &used, session)?;
     if crate::claude_dirs::may_be_open_unseen(&crate::claude_dirs::session_dirs(), session) {
         return Err(crate::claude_dirs::UNSEEN_REFUSAL.to_string());

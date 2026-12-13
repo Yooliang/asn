@@ -45,8 +45,9 @@ export const catByKey = key => {
 // 藏起來只是不顯示，存檔裡的值原封不動（只讀不寫），換回別的外觀還是原來的設定。
 export const LOOK_OPTIONS = ['skin', 'frame', 'mode', 'dpMode', 'toolbar', 'bubble', 'tabDim', 'groupDim']
 export const LOOK_HIDDEN_BY_SKIN = Object.freeze({ modern: ['toolbar'], line: ['dpMode', 'bubble', 'tabDim'] })
-export const lookShows = (skin, key) => !(LOOK_HIDDEN_BY_SKIN[skin] ?? []).includes(key)
-export const lookOptions = skin => LOOK_OPTIONS.filter(k => lookShows(skin, k))
+export const LOOK_HIDDEN_NARROW = Object.freeze(['tabDim', 'groupDim'])
+export const lookShows = (skin, key, narrow = false) => !(LOOK_HIDDEN_BY_SKIN[skin] ?? []).includes(key) && !(narrow && LOOK_HIDDEN_NARROW.includes(key))
+export const lookOptions = (skin, narrow = false) => LOOK_OPTIONS.filter(k => lookShows(skin, k, narrow))
 
 const onOff = v => (v ? '開' : '關')
 const dimLabel = k => DIMS.find(d => d.key === k)?.label ?? ''
@@ -80,7 +81,7 @@ export function catSummary(key, s = {}, opts) {
       if (mobile) return SKIN_SHORT[normalizeSkin(s.skin)]
       // 摘要只列畫面上看得到的選項；被當前外觀藏起來的不顯示原值（#1547）
       const sk = s.skin
-      const show = k => lookShows(sk, k)
+      const show = k => lookShows(sk, k, opts?.narrow === true)
       return join([SKIN_SHORT[sk] ?? SKIN_SHORT.aero, FRAME_LABEL[s.frame] ?? FRAME_LABEL.custom, MODE_LABEL[s.mode],
         show('dpMode') && `頭像${DP_LABEL[s.dpMode] ?? ''}`, show('toolbar') && `工具列${TOOLBAR_LABEL[s.toolbar] ?? ''}`, show('bubble') && `底色${BUBBLE_LABEL[s.bubble] ?? ''}`,
         show('tabDim') && `分頁依${dimLabel(s.tabDim)}`, show('groupDim') && `分組依${dimLabel(s.groupDim)}`])

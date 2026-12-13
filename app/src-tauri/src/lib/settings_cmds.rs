@@ -27,7 +27,8 @@ pub(super) fn set_presence(app: State<'_, App>, status: String, psm: String) -> 
 #[cfg(feature = "gui")]
 #[tauri::command]
 pub(super) fn set_foreground(app: State<'_, App>, foreground: bool) -> Result<(), String> {
-    relay_of(&app)?.set_foreground(foreground);
+    let relay = relay_of(&app)?;
+    relay.set_foreground(foreground);
     Ok(())
 }
 
@@ -109,25 +110,6 @@ pub(super) fn store_save(app: State<'_, App>, name: String, text: String) -> Res
 #[tauri::command(async)]
 pub(super) fn settings_patch(app: State<'_, App>, name: String, patch: serde_json::Map<String, serde_json::Value>) -> Result<(), String> {
     settings::patch_json(&app.data_dir, settings::RawName::parse(&name).map_err(|e| e.0)?, patch)
-}
-
-/// 回報匯流排（#2161）的統一送出口：去重、保活、節流、退避都在 report.rs；錯誤文字固定白話，不含 payload。
-/// 這個指令會等送出完成（最久約 20 秒），呼叫端不要 await，用 fire-and-forget
-#[cfg(feature = "gui")]
-#[tauri::command]
-pub(super) async fn report_send(app: State<'_, App>, kind: String, data: serde_json::Value) -> Result<(), String> {
-    let relay = relay_of(&app).map_err(|_| report::not_ready())?;
-    let dir = app.work_dir.clone();
-    report::global(relay, Arc::new(move |line| ui_log::log_info(&dir, line))).report(&kind, data).await
-}
-
-/// 讀別台的回報：kind 與節點數量先在這裡預檢（與後台規則一致）
-#[cfg(feature = "gui")]
-#[tauri::command]
-pub(super) async fn report_get(app: State<'_, App>, kind: String, nodes: Vec<String>) -> Result<serde_json::Value, String> {
-    let relay = relay_of(&app).map_err(|_| report::not_ready())?;
-    let dir = app.work_dir.clone();
-    report::global(relay, Arc::new(move |line| ui_log::log_info(&dir, line))).get(&kind, &nodes).await
 }
 
 /// 語音設定（念出訊息的聲音與自動念、語音輸入的語言與模型）；存在資料夾的 voice.json

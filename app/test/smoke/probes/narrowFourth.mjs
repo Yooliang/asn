@@ -9,11 +9,11 @@ export const narrowFourthProbeSource = () => `(async () => {
   const list = () => document.querySelector('.shell > .list-pane');
   const backBtn = () => document.querySelector('.chat-area .pane-back, .chat-area .m-chathead .m-back');
   const until = async (f, n = 60) => { for (let i = 0; i < n; i++) { if (f()) return true; await sleep(50) } return !!f() };
-  const tabs = () => [...document.querySelectorAll('.top-tabs .ttab')];
-  const keyOf = b => { const c = b && [...b.classList].find(x => /^ttab-(partners|chats|settings|notice)$/.test(x)); return c ? c.slice(5) : '' };
+  const tabs = () => [...document.querySelectorAll('.list-pane .m-tabs button[data-tab]')];
+  const keyOf = b => ({ list: 'partners', chats: 'chats', me: 'settings', notice: 'notice', page: 'notice' })[b?.getAttribute('data-tab')] || '';
   const slot = () => tabs().find(b => keyOf(b) === 'notice');
   const slotText = () => { const s = slot() && slot().querySelector('span'); return s ? s.textContent.trim() : '' };
-  const onKey = () => keyOf(document.querySelector('.top-tabs .ttab.on'));
+  const onKey = () => keyOf(document.querySelector('.list-pane .m-tabs button.on'));
   const host = () => document.querySelector('.nf-host');
   const depth = () => (history.state && history.state.asnNarrow === 'narrow-page' ? history.state.depth : 0);
   if (shown(backBtn())) { backBtn().click(); if (!await until(() => listShown(list()) && !shown(backBtn()))) return { ok: false, why: '「‹ 名單」沒有回到名單' } }
@@ -31,14 +31,14 @@ export const narrowFourthProbeSource = () => `(async () => {
   if (!title2 || title2 === '通知') return { ok: false, why: '內頁開著時第 4 格的字應換成標題，實際「' + title2 + '」' };
   if (title2 !== api.fourthLabel) return { ok: false, why: '第 4 格的字（' + title2 + '）應等於 fourthLabel（' + api.fourthLabel + '）' };
   if (onKey() !== 'notice') return { ok: false, why: '內頁開著時第 4 格應亮起來，實際亮 ' + onKey() };
-  if (!shown(document.querySelector('.nf-host .nf-back'))) return { ok: false, why: '內頁左上應有返回箭頭' };
+  if (!shown(document.querySelector('.nf-host .m-head button[aria-label="返回"]'))) return { ok: false, why: '內頁左上應有返回箭頭' };
   if (shown(backBtn()) || shown(document.querySelector('.chat-area .tabbar'))) return { ok: false, why: '內頁不該另開返回列或對話分頁列' };
   if (shown(document.querySelector('.rail'))) return { ok: false, why: '內頁開著時設備頁籤欄不該顯示' };
   if (tabs().length !== 4) return { ok: false, why: '內頁開著時大分頁仍應是 4 個，實際 ' + tabs().length };
-  document.querySelector('.nf-host .nf-back').click();
+  document.querySelector('.nf-host .m-head button[aria-label="返回"]').click();
   if (!await until(() => depth() === 1)) return { ok: false, why: '點返回箭頭應退一層（depth 2 → 1），實際 ' + depth() };
   if (slotText() !== '使用指引') return { ok: false, why: '退到篇目列表，第 4 格應寫「使用指引」，實際「' + slotText() + '」' };
-  document.querySelector('.nf-host .nf-back').click();
+  document.querySelector('.nf-host .m-head button[aria-label="返回"]').click();
   if (!await until(() => !host() && depth() === 0)) return { ok: false, why: '再點返回箭頭應收起內頁並把記錄退乾淨（depth ' + depth() + '）' };
   if (slotText() !== '通知') return { ok: false, why: '收起後第 4 格應變回「通知」，實際「' + slotText() + '」' };
   if (onKey() !== first) return { ok: false, why: '收起後應回到原本亮的分頁 ' + first + '，實際 ' + onKey() };
@@ -60,7 +60,7 @@ export const narrowFourthProbeSource = () => `(async () => {
   if (slotText() !== '通知') return { ok: false, why: '系統返回收起後第 4 格應變回「通知」，實際「' + slotText() + '」' };
   if (api.narrowFourth.open({ kind: 'setting', cat: 'me' }) !== true || !await until(() => shown(host()) && depth() === 1)) return { ok: false, why: '連按檢查前開內頁沒成功' };
   const hrefBefore = location.href;
-  const nfBack = document.querySelector('.nf-host .nf-back');
+  const nfBack = document.querySelector('.nf-host .m-head button[aria-label="返回"]');
   nfBack.click(); nfBack.click(); nfBack.click();
   if (!await until(() => !host() && depth() === 0)) return { ok: false, why: '連按返回箭頭後內頁應收起並退乾淨（內頁位置 ' + !!host() + '，depth ' + depth() + '）' };
   await sleep(500);
@@ -85,6 +85,6 @@ export default {
   kind: '電腦窄版借第 4 格的內頁檢查',
   source: () => narrowFourthProbeSource(),
   scenarios: [
-    { name: 'list-narrow-fourth', page: 'pages/list/list.html', width: 500, height: 640, state: { signedIn: true, partnerTab: true }, ready: '#app.win .top-tabs .ttab', probe: { narrowFourth: true }, shot: 'list-narrow-fourth.png' },
+    { name: 'list-narrow-fourth', page: 'pages/list/list.html', width: 500, height: 640, state: { signedIn: true, partnerTab: true }, ready: '#app.win .m-tabs button[data-tab]', probe: { narrowFourth: true }, shot: 'list-narrow-fourth.png' },
   ],
 }

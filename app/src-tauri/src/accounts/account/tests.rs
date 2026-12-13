@@ -96,14 +96,6 @@ fn 對話釘選驗證() {
 }
 
 #[test]
-fn 互相叫醒上限驗證() {
-    assert_eq!(clean_ai_wake_limit(0), Ok(0));
-    assert_eq!(clean_ai_wake_limit(5), Ok(5));
-    assert_eq!(clean_ai_wake_limit(200), Ok(200));
-    assert!(clean_ai_wake_limit(-1).is_err() && clean_ai_wake_limit(201).is_err());
-}
-
-#[test]
 fn 錯誤碼對映成中文() {
     assert!(error_text("tenant_not_yours").contains("舊"));
     assert!(error_text("already_claimed").contains("別的帳號"));

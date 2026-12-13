@@ -193,6 +193,7 @@ test('電腦端指令 term_view_available：只回 bool、只讀對照表、照�
 // ---- 卡在第一次問的畫面（#1632）：離線也給終端入口，本人自己在 Claude 的畫面上選 ----
 import { STUCK_NOTES, stuckCodeOf, stuckNote, termBaseOk } from '../../ui/lib/term/term-entry.mjs'
 import { backgroundRestoreNoticeText } from '../../ui/lib/partner/partner-launch-notify.mjs'
+import { STUCK_SCREENS } from '../../ui/lib/launch/stuck-screens.mjs'
 import { AWAITING_DETAIL } from '../../ui/lib/partner/awaiting.mjs'
 import { buildFriends } from '../../ui/lib/roster/roster.mjs'
 
@@ -248,10 +249,16 @@ test('聊天頁接線：離線入口例外與小字', () => {
   assert.ok(!/termViewApi\??\.(input|send)\([^)]*(\r|\n|Enter)/.test(pane + read('ui', 'lib', 'term/term-entry.mjs')), '不替本人送任何按鍵')
 })
 
-test('跨語言一致：前端的小字與逾時通知、Rust 端的句子用同一組選項字樣', () => {
-  const rs = read('src-tauri', 'src', 'launch', 'stuck_notice.rs')
-  const grab = k => rs.match(new RegExp(`${k}: &str = "([^"]+)"`))[1]
-  const [yes, accept, no] = [grab('TRUST_YES'), grab('BYPASS_YES'), grab('BYPASS_NO')]
+test('#2277 到終端怎麼選只有一份來源：前端小字由 screen_catalog 產出，選項字樣用畫面辨認的那一份', () => {
+  assert.deepEqual(STUCK_NOTES, Object.fromEntries(STUCK_SCREENS.filter(s => s.terminal).map(s => [s.code, s.terminal])))
+  assert.deepEqual(Object.keys(STUCK_NOTES), ['trust', 'bypass_warning'])
+  const labels = /Yes, I trust this folder|Yes, I accept|No, exit/
+  assert.ok(!labels.test(read('ui', 'lib', 'term', 'term-entry.mjs')), '前端不再自己寫一份選項字樣')
+  const rs = read('src-tauri', 'src', 'launch', 'stuck_notice.rs').split('#[cfg(test)]')[0]
+  assert.ok(!labels.test(rs) && !/const [A-Z_]+: &str/.test(rs), 'Rust 逾時說明不再自己寫一份代號與選項字樣')
+  const screen = read('src-tauri', 'src', 'launch', 'claude_screen.rs')
+  const grab = k => screen.match(new RegExp(`const ${k}: &str = "([^"]+)"`))[1]
+  const [yes, accept, no] = [grab('TRUST_YES'), grab('BYPASS_YES'), grab('TRUST_NO')]
   assert.ok(STUCK_NOTES.trust.includes(`「${yes}」`))
   assert.ok(STUCK_NOTES.bypass_warning.includes(`「${accept}」`) && STUCK_NOTES.bypass_warning.includes(`「${no}」`))
   assert.ok(backgroundRestoreNoticeText('小乙').body.includes(`「${yes}」`))

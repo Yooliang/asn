@@ -11,14 +11,17 @@ import { avatarSrc, selfAvatarSrc } from '../../lib/avatar/avatar.mjs'
 import { currentAvatarStyle, loadAvatarStyle, syncAvatarStyle } from '../../lib/avatar/avatar-style.mjs'
 import { plainMessage } from '../../lib/notice/plain-errors.mjs'
 import { avatarFromFile } from '../../lib/avatar/avatar-canvas.mjs'
-import { RESIZE_DIRS, createWindowHub, ctl, emit, fpShowCancel, initFrame, knownDeviceApi, resizeFrom, siteApi } from '../../lib/core/tauri.mjs'
+import { RESIZE_DIRS, createWindowHub, ctl, emit, fpShowCancel, initFrame, knownDeviceApi, resizeFrom, siteApi, cloudApi } from '../../lib/core/tauri.mjs'
 import { createReleasesLoader } from '../../lib/update/releases.mjs'
 import { usePanelDevice } from './use-panel-device.mjs'
+import { AsnCloudClaim } from '../../parts/cloud-claim.mjs'
+import { createCloudClaim } from '../../lib/account/cloud-claim.mjs'
 import { installUiLog } from '../../lib/core/ui-log.mjs'
 import { winSize } from '../../lib/core/win-size.mjs'
+import { pageScreen } from '../../shells/page-screen.mjs'
 import { FpQrCanvas, QR_TEXT, normalizeQr } from '../../lib/device/fp-qr.mjs'
 import { FP_SHOW_TEXT, FP_SHOW_WINDOW_MS, applyFpShow, groupFp16 } from '../../lib/device/fp-show.mjs'
-import { AsnButton } from '../../lib/core/ui-kit.mjs'
+import { AsnButton, AsnToast } from '../../lib/core/ui-kit.mjs'
 import { capsDesktop } from '../../shells/caps-desktop.mjs'
 export const caps = capsDesktop   // 這個入口的平台能力表（#1763 F1）；目前還沒有元件使用
 import { ATTRS_DESKTOP, applyPlatformAttrs } from '../../shells/platform-attrs.mjs'
@@ -98,7 +101,7 @@ const app = createApp({
     return {
       ...fpShow, FPS: FP_SHOW_TEXT, QR_TEXT,
       kind, key, title: computed(() => (kind === 'fpshow' ? FP_SHOW_TEXT.pcTitle : title.value)), itemTitle: computed(() => item.value?.title ?? ''), guide: computed(() => (kind === 'guide' ? item.value : null)),
-      st, meAv, ctl, RESIZE_DIRS, resizeFrom, pickFile, device, avatarOf,
+      st, meAv, ctl, RESIZE_DIRS, resizeFrom, pickFile, device, avatarOf, pageScreen, cloudClaim: createCloudClaim({ api: cloudApi, reactive }),
       act: (op, value) => emit('asn:set', { op, value }),
     }
   },
@@ -106,8 +109,10 @@ const app = createApp({
 app.component('guide-doc', GuideDoc)
 app.component('line-icon', LineIcon)
 app.component('settings-panel', SettingsPanel)
+app.component('AsnCloudClaim', AsnCloudClaim)
 app.component('fp-qr-canvas', FpQrCanvas)
 app.component('asn-button', AsnButton)
+app.component('AsnToast', AsnToast)
 await loadAvatarStyle(currentAvatarStyle())
 app.mount('#app')
 blockContextMenu(document)

@@ -102,6 +102,9 @@ pub trait LaunchEnv: Send + Sync {
     fn screen_code(&self, _name: &str) -> Option<&'static str> {
         None
     }
+    fn peek_screen(&self, _name: &str) -> Option<crate::launch::stuck_notice::WhereStuck> {
+        None
+    }
     /// 本機設定裡找得到這個 CLI（tool＝agy 或 grok）嗎：只看設定與檔案／PATH，不下載、不執行。預設找不到
     fn term_cli_found(&self, _config: &LaunchConfig, _tool: &str) -> bool {
         false
@@ -258,6 +261,7 @@ impl SystemEnv {
         // 每小時上限只有一個來源（#1548）：設定頁改過的 maxPerHourSet 優先，沒改過才用 launcher.json／預設（舊的 maxPerHour 不看）（launch/config.rs 的 effective_max_per_hour）
         let prefs = crate::launch::prefs::launch_prefs_get_sync(&self.data_dir).unwrap_or(Value::Null);
         cfg.max_per_hour = crate::launch::config::effective_max_per_hour(&prefs, Some(cfg.max_per_hour));
+        crate::launch::remote_control::apply(&mut cfg, crate::launch::remote_control::enabled(&prefs));
         Ok(cfg)
     }
 }
@@ -321,6 +325,9 @@ impl LaunchEnv for SystemEnv {
     fn screen_code(&self, name: &str) -> Option<&'static str> {
         crate::launch::stuck_notice::current_code_by_title(&crate::partner::id::DisplayName::new(name))
     }
+    fn peek_screen(&self, title: &str) -> Option<crate::launch::stuck_notice::WhereStuck> {
+        stuck::system_peek(title)
+    }
     fn term_cli_found(&self, config: &LaunchConfig, tool: &str) -> bool {
         crate::launch::term::cli_detectable(config, tool)
     }
@@ -346,7 +353,7 @@ impl SystemEnv {
         // 背景與否照這台的設定（#931）：這台存了「開新夥伴的顯示方式＝背景」就背景，其餘看有沒有在用共用終端服務（在用＝背景）；服務沒在用一律前台。遠端不能選
         let pref = crate::launch::prefs::launch_display_pref(&self.data_dir);
         let bg = crate::launch::win_term::remote_hidden(pref.as_deref(), crate::launch::win_term::term_server_active());
-        crate::launch::local::start_remote_window(config, profile, title, cwd, crate::launch::local::RemoteShow::real(bg), pi_args, model, session)
+        remember::remember_opened(&self.data_dir, cwd, crate::launch::local::start_remote_window(config, profile, title, cwd, crate::launch::local::RemoteShow::real(bg), pi_args, model, session), &|m| elog!("{m}"))
     }
 }
 
@@ -483,15 +490,7 @@ impl Launcher {
     /// 沒指定型號或拿不到實際值就是 None，不猜預設型號、不拿請求值頂替）。
     /// 沒有就不帶 `model_used` 這個鍵，跟以前送出的內容完全相同；舊後台不認得這個鍵會忽略
     async fn report_used(&self, l: &Value, status: &str, detail: &str, used: Option<&str>) {
-        self.record(l, status, detail);
-        let id = l.get("id").and_then(Value::as_str).unwrap_or("");
-        let mut body = json!({ "id": id, "status": status, "detail": detail });
-        if let Some(u) = used.filter(|u| crate::model_id::valid_model_id(u)) {
-            body["model_used"] = json!(u);
-        }
-        if let Err(e) = self.relay.api("launch_result", Some(body)).await {
-            self.log.line(&format!("launch_result failed id={id}: {e}"));
-        }
+        self.report_with(l, status, detail, used, None).await
     }
 
     /// 執行前再驗一次；通過回 Ok(正規化後的 cwd)，不通過回原因（中文，會回報給別台）
@@ -665,7 +664,7 @@ impl Launcher {
         self.record(&l, "spawned", &format!("pid={pid}"));
         let me = self.clone();
         tokio::spawn(async move {
-            let hint = if is_pi { PI_HINT } else { TRUST_HINT };
+            let hint = if is_pi { PI_HINT } else { TRUST_HINT.as_str() };
             let hint = if me.env.windowless() { headless_hint(hint, me.env.screen_viewable()) } else { hint };
             me.wait_for_window(l, hint, used).await;
             me.inflight.lock().unwrap().remove(&lower);
@@ -713,7 +712,7 @@ impl Launcher {
         let s = |k: &str| l.get(k).and_then(Value::as_str).unwrap_or("").to_string();
         let name = s("name");
         let t0 = std::time::Instant::now();
-        let mut unconfirmed = false;
+        let mut watch = stuck::Watch::default();
         while t0.elapsed().as_millis() < self.late_ms as u128 {
             tokio::time::sleep(std::time::Duration::from_millis(self.poll_ms)).await;
             if (self.names)().map(|n| n.iter().any(|x| *x == name)).unwrap_or(false) {
@@ -722,14 +721,12 @@ impl Launcher {
                 let _ = self.tx.send(Launched { id: s("id"), requested_by: s("requested_by"), name, first_message: first });
                 return;
             }
-            if !unconfirmed && t0.elapsed().as_millis() >= self.confirm_ms as u128 {
-                unconfirmed = true;
-                // 讀畫面看到卡在信任資料夾／略過權限同意：講清楚要本人到終端自己選（不代按）；讀不到維持原句
-                let detail = crate::launch::stuck_notice::with_screen(&crate::partner::id::DisplayName::new(&name), self.env.screen_code(&name), hint);
-                self.report_used(&l, "unconfirmed", &detail, used.as_deref()).await;
+            if t0.elapsed().as_millis() >= self.confirm_ms as u128 {
+                self.watch_unconfirmed(&l, &name, hint, used.as_deref(), &mut watch, t0.elapsed().as_millis()).await;
             }
         }
         self.record(&l, "gave-up", &format!("{} 分鐘內都沒出現在名單上", self.late_ms / 60_000));
+        self.report_gave_up(&l, &name, used.as_deref(), &watch).await;
     }
 
     /// 背景夥伴：等引擎消化佇列。記進名冊＝開出來了（回 ok、通知核心刷新名單與送第一句話）；引擎記了失敗＝回中文原因
@@ -784,10 +781,12 @@ impl Launcher {
 
 #[cfg(test)]
 mod tests;
-
 mod fresh;
+mod remember;
 mod hints;
 mod remote_model;
+mod report;
+mod stuck;
 #[allow(unused_imports)]
 pub use self::hints::{headless_closed_reason, headless_hint, setup_error, HEADLESS_NO_CONFIG, AGY_LIST_UNREADABLE, HEADLESS_CLOSED_NO_CONSENT, HEADLESS_CLOSED_NO_CWD, HEADLESS_NO_TERM, BG_HINT, CLOSED_NO_CONSENT, CLOSED_NO_CWD, CLOSED_NO_PROFILE, MODEL_BG_FORMAT, MODEL_BG_UNSUPPORTED, MODEL_TERM, MODEL_WITH_PI, NO_CONFIG, NO_CWD, NO_REMOTE_PROFILE, PI_HINT, TERM_EXTRA, TERM_NO_CONSENT, TERM_NO_SERVICE, TRUST_HINT, BG_CONFIRM_MS, WINDOW_CONFIRM_MS};
 #[allow(unused_imports)]

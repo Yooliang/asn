@@ -15,6 +15,7 @@ import { fileURLToPath } from 'node:url'
 import { isMainScript } from '../build/lib/root.mjs'
 import { spawnSync } from 'node:child_process'
 import { startViaWmi } from './auto_publish_start.mjs'
+import { checkTagRefs, spawnAncestorProbe, notOnRefsDetail } from './release_line.mjs'
 import { checkAlive, writeHeartbeat, installStopHandlers } from './auto_publish_alive.mjs'
 import { decide, applyResult, seed, acknowledge, compareVersions, validateState, STALE_MS } from './auto_publish_core.mjs'
 import { makeAsnCli, asnCliFail, parsePostFailedMarker } from './asn_cli.mjs'
@@ -23,6 +24,7 @@ import { POST_FAILED_FIXED, PENDING_WRITE_FAILED_FIXED, SEND_TIMEOUT_MS, READ_TI
 import { runPostPending } from './post_pending_cmd.mjs'
 import { sweepAfterIdle, realReadPlatforms, FAILED_CAUSE as PLATFORMS_FAILED } from './auto_publish_platforms.mjs'
 import { SITE_UPDATE } from './github_release.mjs'
+import { sameVersionRerunHint } from './same_version_hint.mjs'
 
 // 決定階段的回報裡，貼群組失敗時要另寫進待貼佇列的類別（其餘回報沒有版號與 commit）
 const PENDING_REPORT_KINDS = ['ci-failed', 'blocked']
@@ -44,7 +46,6 @@ export const BLOCKED_NOTICE_MS = 30 * 60 * 1000
 // gh 連續失敗（含 403 rate limit）超過這段時間就貼一次群組
 export const GH_FAIL_NOTICE_MS = 30 * 60 * 1000
 
-// 告警檔裡會出現的類別（--ack-alert 只認這些）
 export const ALERT_CAUSES = ['post-failed', 'already-running', 'bad-state', 'gh-failed', 'prep-failed', 'pending-bad', 'pending-write-failed', 'daemon-stopped', 'daemon-dead', 'daemon-start-failed', 'daemon-startup-failed', PLATFORMS_FAILED]
 
 export function parseArgs(argv) {
@@ -146,8 +147,8 @@ export function prepareWorktree(deps, { platform = 'linux', tag } = {}) {
     const sha = String(rp.stdout ?? '').trim()
     if (rp.status !== 0 || !/^[0-9a-f]{40}$/.test(sha)) return fail(`找不到標籤 ${tag}，請確認標籤已推上並抓到本機`, `解不出標籤 ${tag} 的提交（結束碼 ${rp.status}，${String(rp.stderr).trim().slice(0, 200)}）`)
     // 動工作樹之前先確認標籤的提交是 origin/main 的祖先：結束碼 0 才放行；1（不是）與其他（git 出錯）一律當失敗
-    const anc = git(['merge-base', '--is-ancestor', sha, 'origin/main'])
-    if (anc.status !== 0) return fail(`標籤 ${tag} 的提交不在 main 上，不自動發佈`, `標籤 ${tag} 的提交 ${sha.slice(0, 8)} 不是 origin/main 的祖先（結束碼 ${anc.status}，${String(anc.stderr).trim().slice(0, 200)}），不切換工作樹`)
+    const res = checkTagRefs(tag, spawnAncestorProbe(git, sha))
+    if (!res.ok) return fail(`標籤 ${tag} 的提交不在 main 上，不自動發佈`, notOnRefsDetail(tag, sha, res.tried))
     target = sha
     checkoutFailCat = `切到標籤 ${tag} 失敗`
   }
@@ -559,7 +560,7 @@ export async function runOnce(opts, deps) {
     log(`執行：node ${args.join(' ')}`)
     const r = spawn('node', args, { cwd: root })
     log(`子程序結束碼 ${r.status}\n--- stdout ---\n${r.stdout ?? ''}\n--- stderr ---\n${r.stderr ?? ''}`)
-    const out = finish(r.status === 0, `local_sign_publish 結束碼 ${r.status}，細節看 auto-publish.log`, r.status)
+    const out = finish(r.status === 0, `local_sign_publish 結束碼 ${r.status}，細節看 auto-publish.log${r.status === 0 ? '' : sameVersionRerunHint({ stdout: r.stdout, stderr: r.stderr, platform: d.platform, tag: d.tag, room: opts.room })}`, r.status)
     // 正式發佈成功但群組沒貼成（#2345）：子程序結束碼是 0，只能靠 stdout 的固定標記得知。發佈結果照記成功（不暫停發佈），
     // 另外留 post-failed 告警讓人補貼。放在 finish 之後：finish 若貼出別的訊息成功會 resolve post-failed，不能把這筆清掉；
     // 之後只有 --ack-alert post-failed（一次清全部）、或下一次真的貼成功才會清；已發佈的版本不是失敗類，--ack 不收。

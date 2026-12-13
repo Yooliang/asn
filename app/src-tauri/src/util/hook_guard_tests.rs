@@ -9,6 +9,7 @@ enum Hook {
 }
 
 const HOOKS: &[(&str, &str, Hook, &str)] = &[
+    ("src/bridge/engines/acp_sensitive/build.rs", "FOLD_FOR_TEST", Hook::Inject, "只取代 fold_case() 回答「這個系統比對路徑時不分大小寫嗎」，讓 Linux 測得到不分大小寫的行為；轉小寫以後的比對照正式版（#2634）"),
     ("src/launch/local/headless_open.rs", "TEST_HOST", Hook::Inject, "只取代 host() 拿到的終端服務（測試沒有全域服務）；開不開得成、走哪條路照正式版（#2863）"),
     ("src/launch/local/headless_open.rs", "TEST_ENV", Hook::Inject, "只給 env_off() 開關環境變數的值（不改程序環境）；點名哪個變數、要不要擋照正式版（#2937 一審）"),
     ("src/launch/term_reclaim.rs", "KICKS", Hook::Record, "只在 kick_retry 裡加一，數「叫了幾次背景重試」；不影響是否要叫（#2424 B）"),
@@ -17,6 +18,7 @@ const HOOKS: &[(&str, &str, Hook, &str)] = &[
     ("src/agent_setup/login.rs", "WIPES", Hook::Record, "只在 wipe() 開頭加一，之後照舊清零；沒有任何判斷讀它（#2435）"),
     ("src/launch/term.rs", "TEST_NONCE", Hook::Inject, "只取代 new_nonce() 的亂數；呼叫端照正式版走（#2435）"),
     ("src/launch/term.rs", "TEST_LOG", Hook::Record, "只在 env_log 開頭把那一行存起來給測試看「原文有沒有進 ui.log」；env_log 後面照舊寫 log，沒有任何判斷讀它（#2485）"),
+    ("src/elog.rs", "CAPTURED", Hook::Record, "只在測試呼叫 capture 的那個執行緒裡把 elog 的一行存起來給測試看「有沒有寫這行記錄」，那一行就不再印到 stderr；沒有任何判斷讀它，正式版（不是測試）不編進這段（#3870）"),
     ("src/launch/term.rs", "TEST_REGISTRY_NAMES", Hook::Inject, "只取代 registry_env_names() 讀登錄檔的結果；後面的邏輯照正式版（#2435）"),
     ("src/launch/wezterm.rs", "OBSERVE_TICKS", Hook::Inject, "只取代「GUI 通訊檔出現後要再核對幾次」這個次數，迴圈內的判斷照正式版；測試預設 0＝測試裡預設不跑觀察迴圈，要驗觀察的測試自己設次數（#2435）"),
     ("src/settings/migrate.rs", "FAIL_RENAME", Hook::Inject, "只取代 do_rename() 裡 std::fs::rename 的結果；改名失敗後的處理照正式版（#2435）"),
@@ -30,7 +32,6 @@ const HOOKS: &[(&str, &str, Hook, &str)] = &[
     ("src/launch/codex_open.rs", "TEST_ENV", Hook::Inject, "只取代 open_env() 拿到的環境（只換目前執行緒），讓測試把 Codex 的設定目錄指到暫存資料夾；開不開、帶什麼參數照正式版（#3128 跟進）"),
     ("src/bridge/engines/acp_worker/test_hooks.rs", "FAIL_SPAWN_IN", Hook::Inject, "只讓 should_fail_spawn() 回「這次開不起驅動」；開不起之後怎麼處理照正式版（#2467）"),
     ("src/bridge/engines/acp_worker/test_hooks.rs", "NET_WAIT", Hook::Inject, "只取代網路重試前要等的毫秒數；要不要重試照正式版（#2467）"),
-    ("src/bridge/usage_totals.rs", "PUBLISHED_TEST_LOCK", Hook::Lock, "只讓測試彼此排隊，正式版不讀（#2467）"),
     ("src/launch/stuck_prompt.rs", "QUEUE_TEST_LOCK", Hook::Lock, "只讓測試彼此排隊，正式版不讀（#2467）"),
     ("src/launch/term.rs", "test_clock_offset", Hook::Inject, "struct 欄位：只讓 meta_now() 回現在加偏移；逾時判斷照正式版（#2467）"),
     ("src/launch/term.rs", "test_launch_config", Hook::Inject, "struct 欄位：有值時取代讀啟動設定檔的結果；拿到之後怎麼用照正式版（#2467）"),

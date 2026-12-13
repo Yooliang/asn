@@ -1,6 +1,8 @@
 //! Core：新信、回信、通知視窗與寄不出去的說明。
 use super::*;
 
+pub(super) const SOCKET_ADDRESS_PREFIX: &str = "uds:";
+
 impl Core {
     /// 視窗主動寄信（代寄）：寄件人是這個視窗
     pub(super) async fn send_new(&self, from: &str, h: &SendHead) {
@@ -79,8 +81,7 @@ impl Core {
     /// 排著的通知送給那些程序現在對應的夥伴
     pub(super) fn flush_window_tells(&mut self) {
         for (pid, text) in std::mem::take(&mut self.window_tells) {
-            let to = self.partner_of_pid(pid);
-            self.tell_window(to.as_ref(), &text);
+            self.tell_window_pid(pid, &text);
         }
     }
 
@@ -95,15 +96,56 @@ impl Core {
             self.log.line(&format!("notice to {name} not delivered: it is the bridge's own auto-reply window"));
             return;
         }
+        let id = self.note_notice(to);
+        if let Err(e) = self.deliver(&id, &name, text) {
+            self.log.line(&format!("cannot tell window {name}: {e}"));
+        }
+    }
+
+    pub(super) fn tell_window_pid(&mut self, pid: u32, text: &str) {
+        let Some(w) = self.roster.iter().find(|w| w.pid == pid && w.engine == "claude").cloned() else {
+            self.log.line(&format!("notice to pid={pid} not delivered: the window is not on the roster"));
+            return;
+        };
+        let twins = self.partners_at(None, &w.name).len();
+        if twins <= 1 {
+            self.tell_window(w.partner_id.as_ref(), text);
+            return;
+        }
+        let Some(to) = w.partner_id.clone() else {
+            self.log.line(&format!("notice to pid={pid} not delivered: {twins} windows share the name {} and this one has no partner id yet", w.name));
+            return;
+        };
+        let Some(address) = self.socket_address(pid, w.session_id.as_deref()) else {
+            self.log.line(&format!("notice to pid={pid} not delivered: {twins} windows share the name {} and its session file has no messaging socket", w.name));
+            #[cfg(feature = "gui")]
+            {
+                let line = format!("[ASN] 有 {twins} 個視窗都叫「{}」，收發室有一則系統提醒要給其中一個，但分不出是哪一個，所以沒有寄出。請把其中一個改成不同的名字", w.name);
+                if let Err(e) = crate::ui_log::append(&self.cfg.work_dir, &[format!("{} info {line}", crate::quota_core::iso_secs(crate::heartbeat::now_ms() as i64))]) {
+                    self.log.line(&format!("ui.log write failed for the notice to pid={pid}: {e}"));
+                }
+            }
+            return;
+        };
+        let id = self.note_notice(&to);
+        match self.deliver_at(&id, Some(&to), &address, text) {
+            Ok(()) => self.log.line(&format!("notice to pid={pid} sent to that window alone: {twins} windows share the name {}", w.name)),
+            Err(e) => self.log.line(&format!("cannot tell window {} pid={pid}: {e}", w.name)),
+        }
+    }
+
+    pub(super) fn socket_address(&self, pid: u32, session_id: Option<&str>) -> Option<String> {
+        roster::read_messaging_socket(&self.cfg.sessions_dir, pid, session_id).map(|s| format!("{SOCKET_ADDRESS_PREFIX}{s}"))
+    }
+
+    fn note_notice(&mut self, to: &PartnerId) -> String {
         let id = crate::rand_id::uuid_v4();
         let now = self.now;
         self.notice_ids.retain(|_, t| now.saturating_sub(*t) < NOTICE_TTL_MS);
         self.notice_windows.retain(|_, t| now.saturating_sub(*t) < NOTICE_TTL_MS);
         self.notice_ids.insert(id.clone().into(), now);
         self.notice_windows.insert(to.clone(), now);
-        if let Err(e) = self.deliver(&id, &name, text) {
-            self.log.line(&format!("cannot tell window {name}: {e}"));
-        }
+        id
     }
 
     pub async fn on_reply(&mut self, from: &str, text: &str, mail_id: Option<String>) {

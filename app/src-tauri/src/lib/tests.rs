@@ -97,3 +97,13 @@ fn 正在被看的事件_帶夥伴代號給畫面認人_舊列沒有就是_null(
     keys.sort_unstable();
     assert_eq!(keys, ["id", "input", "partnerId", "who", "window"], "事件的欄位與 rust-events.mjs 記的一致");
 }
+
+#[test]
+fn 守門_set_foreground_指令把前景狀態交給_relay() {
+    let src = crate::settings::src_scan::prod_source_of("lib/settings_cmds.rs", crate::settings::src_scan::module_source("lib/settings_cmds.rs"));
+    let at = src.find("fn set_foreground(").expect("要有 set_foreground 指令");
+    let body = &src[at..];
+    let body = &body[..body.find("\n}").expect("指令要有結尾")];
+    assert!(body.contains("relay_of(&app)?"), "指令要取得這台的 relay：{body}");
+    assert!(body.contains("relay.set_foreground(foreground);"), "指令要把前景狀態交給 relay，在線回報才帶得出 foreground：{body}");
+}

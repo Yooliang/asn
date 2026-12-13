@@ -9,7 +9,7 @@ import { buildDeviceTree } from '../device/device-tree.mjs'
 import { withDeviceBuddies } from '../device/device-buddies.mjs'
 import { REPORT_RETRY_MS, shouldRetryReport } from '../device/device-state.mjs'
 import { nextReport } from '../core/report-reload.mjs'
-import { notTakenText, switchFailReason } from '../account/switch-result.mjs'
+import { SWITCH_CANCELLED_DETAIL, SWITCH_CANCEL_TEXT, cancelFailText, notTakenText, switchFailReason } from '../account/switch-result.mjs'
 import { acctErrorText } from '../account/acct-error.mjs'
 import { uniqueStrings } from '../core/value.mjs'
 
@@ -87,16 +87,47 @@ export async function runAcctSwitch(transport, node, email, { onUpdate = () => {
   let sent
   try { sent = await transport.acctSwitch(node, email) } catch (e) { return emit({ phase: 'failed', text: acctErrorText(e), done: true, fail: { error: e } }) }
   if (!sent?.id) return emit({ phase: 'failed', text: switchFailReason({ code: 'no_id' }), done: true, fail: { code: 'no_id' } })
-  emit({ phase: 'waiting', text: remoteStatusText({ status: 'pending' }), done: false })
+  let last = { phase: 'waiting', text: remoteStatusText({ status: 'pending' }), done: false }
+  emit(last)
+  const cancelled = { phase: 'cancelled', text: SWITCH_CANCEL_TEXT.done, done: true, fail: { code: 'cancelled' } }
+  let stopped = null
+  let asking = false
+  let cancelNote = ''
+  const cancel = typeof transport.acctCancel === 'function' ? {
+    label: SWITCH_CANCEL_TEXT.button,
+    aria: SWITCH_CANCEL_TEXT.aria,
+    run: async () => {
+      if (asking || stopped) return
+      asking = true
+      cancelNote = ''
+      emit({ ...last, cancel: null, note: SWITCH_CANCEL_TEXT.busy })
+      try {
+        await transport.acctCancel(sent.id)
+        stopped = cancelled
+        emit({ ...last, cancel: null, note: SWITCH_CANCEL_TEXT.done })
+      } catch (e) {
+        cancelNote = cancelFailText(e)
+        if (cancelNote === SWITCH_CANCEL_TEXT.taken || cancelNote === SWITCH_CANCEL_TEXT.over) last = { ...last, cancel: null }
+        emit({ ...last, note: cancelNote })
+      } finally { asking = false }
+    },
+  } : null
   for (let i = 0; i < pollMax; i++) {
     await sleep(pollMs)
+    if (stopped) return emit(stopped)
     let st
     try { st = ((await transport.acctStatus([sent.id]))?.switches ?? []).find(x => x.id === sent.id) } catch (e) { return emit({ phase: 'failed', text: acctErrorText(e), done: true, fail: { error: e } }) }
+    if (stopped) return emit(stopped)
     if (!st) return emit({ phase: 'failed', text: '查不到這個指令的結果。', done: true, fail: { code: 'missing' } })
+    if (st.status === 'failed' && st.detail === SWITCH_CANCELLED_DETAIL) return emit(cancelled)
     const waited = (i + 1) * pollMs
     const text = remoteStatusText(st, email, waited)
     if (isFinalStatus(st.status)) return emit({ phase: st.status === 'ok' ? 'done' : 'failed', text, done: true, ...(st.status === 'ok' ? {} : { fail: { status: st.status, detail: st.detail } }) })
-    emit({ phase: 'waiting', text, done: false, note: notTakenText(st, waited) })
+    const slow = notTakenText(st, waited)
+    const offer = cancel && slow && cancelNote !== SWITCH_CANCEL_TEXT.taken && cancelNote !== SWITCH_CANCEL_TEXT.over
+    last = { phase: 'waiting', text, done: false, ...(offer ? { cancel } : {}) }
+    if (asking) continue
+    emit({ ...last, note: cancelNote ? (st.status === 'taken' ? SWITCH_CANCEL_TEXT.taken : cancelNote) : slow })
   }
   return emit({ phase: 'failed', text: '等太久了，那台電腦沒有回應；稍後再看它的帳號清單。', done: true, fail: { code: 'timeout' } })
 }

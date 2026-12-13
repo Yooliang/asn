@@ -31,6 +31,7 @@ pub struct Entry {
     pub bridge_started: u64,
     /// 這個視窗程序的啟動時間（毫秒）；0＝沒有或查不到
     pub window_started: u64,
+    pub acp_sender: Option<String>,
 }
 
 /// 寫快照檔的橋自己：程序編號與啟動時間（asn-cli 讀檔時核對橋還在、還是同一個）
@@ -58,11 +59,16 @@ fn file(work_dir: &Path, pid: u32) -> PathBuf {
 }
 
 fn body(e: &Entry) -> String {
-    json!({
-        "pid": e.pid, "partnerId": e.partner_id.to_string(),
-        "bridgePid": e.bridge_pid, "bridgeStarted": e.bridge_started, "windowStarted": e.window_started,
-    })
-    .to_string()
+    let mut m = serde_json::Map::new();
+    m.insert("bridgePid".into(), json!(e.bridge_pid));
+    m.insert("bridgeStarted".into(), json!(e.bridge_started));
+    m.insert("partnerId".into(), json!(e.partner_id.to_string()));
+    m.insert("pid".into(), json!(e.pid));
+    m.insert("windowStarted".into(), json!(e.window_started));
+    if let Some(s) = &e.acp_sender {
+        m.insert("acpSender".into(), json!(s));
+    }
+    Value::Object(m).to_string()
 }
 
 /// 這一輪名單 → 要寫的快照檔內容：只收有代號、有程序編號的視窗。
@@ -75,7 +81,8 @@ pub fn entries_for(windows: &[Window], bridge: Bridge, created: &dyn Fn(u32) -> 
         .filter(|w| held(w))
         .filter(|w| !windows.iter().any(|o| held(o) && o.pid == w.pid && o.id() != w.id()))
         .filter_map(|w| {
-            Some(Entry { pid: w.pid, partner_id: w.id()?.clone(), bridge_pid: bridge.pid, bridge_started: bridge.started, window_started: created(w.pid).unwrap_or(0) })
+            let acp_sender = (w.engine == "acp" && crate::bridge::name_gate::is_compliant(&w.name)).then(|| w.name.clone());
+            Some(Entry { pid: w.pid, partner_id: w.id()?.clone(), bridge_pid: bridge.pid, bridge_started: bridge.started, window_started: created(w.pid).unwrap_or(0), acp_sender })
         })
         .fold(Vec::new(), |mut out: Vec<Entry>, e| {
             if !out.iter().any(|o| o.pid == e.pid) {
@@ -170,7 +177,8 @@ pub fn read(work_dir: &Path, pid: u32) -> Option<Entry> {
     let partner_id = v.get("partnerId").and_then(Value::as_str)?.parse::<PartnerId>().ok()?;
     // 來源欄位：缺的一律記 0（讀的一方當作確認不了）
     let n = |k: &str| v.get(k).and_then(Value::as_u64).unwrap_or(0);
-    Some(Entry { pid, partner_id, bridge_pid: u32::try_from(n("bridgePid")).unwrap_or(0), bridge_started: n("bridgeStarted"), window_started: n("windowStarted") })
+    let acp_sender = v.get("acpSender").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty() && crate::bridge::name_gate::is_compliant(s)).map(str::to_string);
+    Some(Entry { pid, partner_id, bridge_pid: u32::try_from(n("bridgePid")).unwrap_or(0), bridge_started: n("bridgeStarted"), window_started: n("windowStarted"), acp_sender })
 }
 
 /// 工作資料夾不在使用者家目錄底下嗎（兩邊任一邊是空的＝確認不了，不提醒）。
@@ -196,7 +204,7 @@ mod tests {
     }
 
     fn entry(pid: u32) -> Entry {
-        Entry { pid, partner_id: id(pid as u8), bridge_pid: 77, bridge_started: 1_700_000_000_000, window_started: 1_700_000_100_000 }
+        Entry { pid, partner_id: id(pid as u8), bridge_pid: 77, bridge_started: 1_700_000_000_000, window_started: 1_700_000_100_000, acp_sender: None }
     }
 
     fn window(pid: u32, partner: Option<PartnerId>) -> Window {
@@ -365,5 +373,25 @@ mod tests {
         // directory 是個檔案，資料夾建不起來
         std::fs::write(d.path().join(DIR), "x").unwrap();
         assert!(sync(d.path(), &[entry(5)]).is_err());
+    }
+
+    #[test]
+    fn _3372_acp視窗快照帶_acp_sender_非acp不帶_非法值忽略() {
+        let d = tempfile::tempdir().unwrap();
+        let mut acp = window(11, Some(id(11)));
+        acp.engine = "acp".into();
+        acp.name = "Gemini".into();
+        let claude = window(12, Some(id(12)));
+        let bridge = Bridge { pid: 77, started: 1_700_000_000_000 };
+        let entries = entries_for(&[acp, claude], bridge, &|p| Some(1_700_000_000_000 + u64::from(p)));
+        sync(d.path(), &entries).unwrap();
+        let r11 = read(d.path(), 11).unwrap();
+        assert_eq!(r11.acp_sender.as_deref(), Some("Gemini"));
+        let r12 = read(d.path(), 12).unwrap();
+        assert_eq!(r12.acp_sender, None);
+        let raw12: Value = serde_json::from_str(&std::fs::read_to_string(d.path().join(DIR).join("12.json")).unwrap()).unwrap();
+        assert!(raw12.get("acpSender").is_none());
+        std::fs::write(d.path().join(DIR).join("13.json"), json!({"pid": 13, "partnerId": id(13).to_string(), "bridgePid": 77, "bridgeStarted": 1, "windowStarted": 2, "acpSender": "bad/name"}).to_string()).unwrap();
+        assert_eq!(read(d.path(), 13).unwrap().acp_sender, None);
     }
 }

@@ -280,13 +280,13 @@ mod tests {
     #[test]
     fn 守門_n字面只准減少() {
         let got = counts(&["\"-n\"", "\"--name\"", "\"--remote-control\""]);
-        // 前四個檔是唯一出口列 59 登記的；後三個是這次掃出來的，各 1 處：dup_session 只是讀參數看有沒有 --remote-control；forward_selftest 與 worker 是自己啟動 headless 工作者時用固定名字，不是夥伴接回
+        // 前四個檔是唯一出口列 59 登記的；remote_control 是 #2426 的遠端控制開關（唯一放 --remote-control 的地方）；forward_selftest 與 worker 是自己啟動 headless 工作者時用固定名字，不是夥伴接回
         let want = expect(&[
             ("launch/switch/cmdline.rs", 6),   // switch.rs 切開後，重組參數那幾個函式在 switch/cmdline.rs
             ("launch/resume_name.rs", 5),
-            ("launch/profiles.rs", 2),
+            ("launch/profiles.rs", 1),
             ("launch/live_process.rs", 2),
-            ("bridge/dup_session.rs", 1),
+            ("launch/remote_control.rs", 1),
             ("bridge/forward_selftest.rs", 1),
             ("bridge/worker.rs", 1),
         ]);
@@ -354,9 +354,8 @@ mod tests {
         let in_use = fn_body("cli/caller.rs", "fn name_in_use_by_live_window(");
         assert!(in_use.contains("same_name("), "「同名」只有 same_name 一份判斷");
         assert!(!in_use.contains("== name"), "不准自己拿 == 比名字");
-        // 名字對照檔那一套已拿掉：額度的鍵優先用夥伴代號，認不到代號才退回視窗名
+        // 名字對照檔那一套已拿掉
         assert!(counts(&["name_files"]).is_empty(), "名字對照檔已由目錄快照檔取代，不該還有人引用 name_files");
-        assert!(fn_body("cli/caller.rs", "pub fn rate_key(").contains("RateKey::Partner("), "額度優先用夥伴代號");
         // 橋寫快照檔只有一個入口
         assert_eq!(counts(&["directory_snapshot::sync("]), expect(&[("bridge/core/names.rs", 1)]), "快照檔的寫入口只准 core/names.rs 經 directory_snapshot::sync");
         assert!(fn_body("bridge/directory_snapshot.rs", "pub fn sync(").contains("FILE_OPTS"), "快照檔要用只有本人可讀寫的寫法");

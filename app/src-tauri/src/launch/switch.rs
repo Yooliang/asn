@@ -127,6 +127,7 @@ pub(crate) trait Os {
     fn stop_mux_session(&self, _id: &str) -> Result<(), String> {
         Err("這台沒有 ASN 的共用終端服務".into())
     }
+    fn note_closing(&self, _id: &str, _on: bool) {}
     fn terminate(&self, pid: u32) -> Result<(), String>;
     fn own_pid(&self) -> u32 {
         std::process::id()
@@ -404,6 +405,9 @@ pub(crate) fn close_session(os: &dyn Os, t: &Timing, target_pid: u32, allowed: &
     let wez = asn_wez_of(os, &os.processes(), target_pid);
     // B2c：開在共用 mux 裡的（沒有自己的 GUI）：結束後改關它的窗格。mux 是 claude 的祖先，kill_set 本來就不會動它
     let mux_sess = if wez.is_none() { os.mux_session_of(target_pid) } else { None };
+    if let Some(id) = &mux_sess {
+        os.note_closing(id, true);
+    }
     let polite = polite && wez.is_none();
     let sent = polite && os.close_window(target_pid);
     if sent && wait_until(os, t.close_grace_ms, t.poll_ms, || !os.alive(target_pid)) {
@@ -413,6 +417,7 @@ pub(crate) fn close_session(os: &dyn Os, t: &Timing, target_pid: u32, allowed: &
             if *pid != target_pid || os.alive(*pid) {
                 if let Err(e) = os.terminate(*pid) {
                     if os.alive(*pid) {
+                        clear_closing(os, &mux_sess);
                         return Err(format!("結束程序失敗：{e}"));
                     }
                 }
@@ -425,6 +430,7 @@ pub(crate) fn close_session(os: &dyn Os, t: &Timing, target_pid: u32, allowed: &
         }
     }
     if !wait_until(os, t.gone_wait_ms, t.poll_ms, || !os.alive(target_pid)) {
+        clear_closing(os, &mux_sess);
         return Err("原視窗沒有關掉".into());
     }
     if let Some(gui) = wez {
@@ -440,6 +446,12 @@ pub(crate) fn close_session(os: &dyn Os, t: &Timing, target_pid: u32, allowed: &
         }
     }
     Ok(())
+}
+
+fn clear_closing(os: &dyn Os, row: &Option<String>) {
+    if let Some(id) = row {
+        os.note_closing(id, false);
+    }
 }
 
 /// 照 `argv` 重開所需的資料：工作資料夾要真的存在。`in_wt`＝原本在 Windows Terminal 分頁裡
@@ -583,6 +595,9 @@ impl Os for RealOs {
     }
     fn stop_mux_session(&self, id: &str) -> Result<(), String> {
         super::term::stop_mux_partner(id)
+    }
+    fn note_closing(&self, id: &str, on: bool) {
+        super::term::note_closing(id, on)
     }
     fn terminate(&self, pid: u32) -> Result<(), String> {
         winapi::terminate(pid)

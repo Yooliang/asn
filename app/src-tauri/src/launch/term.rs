@@ -93,6 +93,8 @@ pub(super) const EARLY_EXIT_POLL: Duration = Duration::from_millis(500);
 /// 重開認領（reclaim）剛讀過畫面、確認還活著的窗格，這段時間內監看（`sweep_exited`）不再重讀（#897：啟動時同一個窗格不要連讀兩次）。
 /// 已結束的窗格 reclaim 當場就收掉並記名字（#886），不受影響
 pub(crate) const RECENT_PROBE: Duration = Duration::from_secs(20);
+
+pub(crate) const CLOSING_HOLD: Duration = Duration::from_secs(120);
 /// 監看（`mux_snapshot`）核對服務窗格清單（`sweep_missing`，每個通訊檔一次 `wezterm cli list`）的最短間隔。
 /// 監看每 30 秒一輪，清單只每 150 秒讀一次（約每 5 輪）：WezTerm 20240203 回 list 時走程序樹會當掉（upstream #7705），盡量少問
 pub(crate) const SWEEP_MISSING_EVERY: Duration = Duration::from_secs(150);
@@ -150,19 +152,30 @@ pub(crate) fn default_partner_shell() -> PartnerShell {
 /// 夥伴一開就結束的失敗原因（結束碼印不出來就不帶）
 /// 夥伴視窗的包裝（視窗與 mux 兩種模式共用）。包裝殼啟動時 PowerShell 會擴充 PSModulePath，夥伴的環境要還原成窗格開窗時給的值（沒給就移除）
 fn wrap_partner(command: &[String], nonce: &str, env: &EnvVars, shell: PartnerShell) -> Vec<String> {
-    let get = |var: &str| env.iter().find(|(k, _)| k.eq_ignore_ascii_case(var)).map(|(_, v)| v.as_str());
-    if shell == PartnerShell::Sh {
-        // sh 版：指令原樣當位置參數交給 sh，由 sh 照窗格的 PATH 自己找；只移除登錄檔類的名字（Linux 上沒有，保持對稱）
-        let remove = super::mux::wrapper_removals(&registry_env_names(), env);
-        return super::local::mux_wrapped_argv_sh(command, nonce, &remove);
-    }
-    let resolved = super::local::resolve_for_wrap(command, get("PATH"), &|p| p.is_file());
+    // sh 版：指令原樣當位置參數交給 sh，由 sh 照窗格的 PATH 自己找；只移除登錄檔類的名字（Linux 上沒有，保持對稱）
     // WezTerm 會把使用者環境變數帶進窗格（B0 實測，11-05 再驗）：包裝殼移除原生主控台不會給的，夥伴拿到的環境才相同
     let remove = super::mux::wrapper_removals(&registry_env_names(), env);
-    if !remove.is_empty() {
+    if shell == PartnerShell::PowerShell && !remove.is_empty() {
         env_log(&format!("終端：使用者環境變數的 {} 不傳給這個夥伴", remove.join("、")));
     }
-    super::local::mux_wrapped_argv_env(&resolved, nonce, get("PSModulePath"), &remove)
+    wrap_window(command, nonce, env, shell, &remove)
+}
+
+fn wrap_window(command: &[String], nonce: &str, env: &EnvVars, shell: PartnerShell, remove: &[String]) -> Vec<String> {
+    let get = |var: &str| env.iter().find(|(k, _)| k.eq_ignore_ascii_case(var)).map(|(_, v)| v.as_str());
+    if shell == PartnerShell::Sh {
+        return super::local::mux_wrapped_argv_sh(command, nonce, remove);
+    }
+    let resolved = super::local::resolve_for_wrap(command, get("PATH"), &|p| p.is_file());
+    super::local::mux_wrapped_argv_env(&resolved, nonce, get("PSModulePath"), remove)
+}
+
+fn wrap_opened(command: &[String], nonce: &str, env: &EnvVars, shell: PartnerShell, kind: &str) -> Vec<String> {
+    if kind.is_empty() {
+        wrap_window(command, nonce, env, shell, &[])
+    } else {
+        wrap_partner(command, nonce, env, shell)
+    }
 }
 
 /// 機器資料夾（ui.log 所在）：環境變數的處理要留紀錄，stderr 正式版看不到。無視窗版改寫 bridge.log（見 term/headless.rs）
@@ -347,6 +360,7 @@ struct Inner {
     missing_once: TermIdKeys,
     /// 上一輪 mux_snapshot 看到的現行 mux（程序編號＋建立時間）；找同名夥伴時用它分辨舊 mux 的列，不另外下 cli（#923）
     last_live: Option<(u32, u64)>,
+    closing: TermIdMap<Instant>,
     /// 重開認領剛讀過畫面、確認還活著的窗格：終端編號 → 讀的時刻。監看在 [`RECENT_PROBE`] 內不重讀它們（#897）
     probed: TermIdMap<Instant>,
     /// 上一次真的讀服務窗格清單（`sweep_missing`）的時刻；沒到 [`SWEEP_MISSING_EVERY`] 這一輪就不讀
@@ -364,9 +378,23 @@ struct Inner {
 }
 
 impl Inner {
+    fn is_closing(&self, row: &str) -> bool {
+        self.closing.get(row).is_some_and(|at| at.elapsed() < CLOSING_HOLD)
+    }
+
+    fn partner_row_alive(&self, id: &PartnerId) -> bool {
+        self.sessions.iter().any(|s| {
+            s.window.mux
+                && !s.kind.is_empty()
+                && !self.missing_once.contains(&s.id)
+                && self.last_live.is_some_and(|(p, b)| s.window.gui_pid == p && s.window.started_ms == Some(b))
+                && s.partner_id.as_ref() == Some(id)
+        })
+    }
+
     /// 確定結束的夥伴分流（#2578 S0）：當掉類結束碼進 `crashed`，其他照舊進 `exited`（忘掉、退信）
-    fn note_partner_end(&mut self, who: super::mux_watch::Member, code: i32) {
-        if super::mux_watch::crash_exit_code(code) {
+    fn note_partner_end(&mut self, who: super::mux_watch::Member, code: i32, row: &str) {
+        if super::mux_watch::crash_exit_code(code) && !self.is_closing(row) {
             self.crashed.push((who, code));
         } else {
             self.exited.push(who);
@@ -488,18 +516,24 @@ pub(crate) fn set_known_file(path: PathBuf) {
     let _ = KNOWN_FILE_PATH.set(path);
 }
 
-/// 正式：名單顯示開關關著＝原樣（不讀任何檔）；打開時走唯一出口 `name_gate::effective`，最後合規名的來源與 `Core`
-/// 一樣（`Known::last_good_for`）。現名本來就合規時不讀檔。測試一律原樣
+pub(crate) fn asn_name_with(show: bool, sid: &str, raw: &str, known: impl FnOnce() -> Option<crate::bridge::known::Known>) -> String {
+    if !show || crate::bridge::name_gate::is_compliant(raw) {
+        return raw.to_string();
+    }
+    known().map_or_else(|| raw.to_string(), |k| k.asn_name_for_session(sid, raw))
+}
+
+pub(crate) fn known_file() -> Option<&'static PathBuf> {
+    KNOWN_FILE_PATH.get()
+}
+
 fn default_asn_name_of() -> AsnNameOf {
     std::sync::Arc::new(|sid, raw| {
         #[cfg(not(test))]
         {
-            use crate::bridge::name_gate::{display_effective, effective, is_compliant};
-            if !display_effective() || is_compliant(raw) {
-                return raw.to_string();
-            }
-            let good = KNOWN_FILE_PATH.get().and_then(|f| crate::bridge::known::Known::load(f, crate::heartbeat::now_ms()).last_good_for(sid));
-            effective(raw, good.as_deref()).name
+            asn_name_with(crate::bridge::name_gate::display_effective(), sid, raw, || {
+                crate::bridge::known::Known::load_at(known_file().map(|f| f.as_path()))
+            })
         }
         #[cfg(test)]
         {
@@ -600,6 +634,10 @@ mod directory_tests;
 #[path = "term_live_mux.rs"]
 mod live_mux;
 
+#[cfg(all(test, target_os = "linux"))]
+#[path = "term_live_svc_crash.rs"]
+mod live_svc_crash;
+
 /// #1860 F PR3：Windows 真實 mux 重啟整合測試（#[ignore]，CI 的 windows-check 明跑）
 #[cfg(all(test, windows, feature = "gui"))]
 #[path = "term_restart_real.rs"]
@@ -624,14 +662,13 @@ mod read;
 mod port_impl;
 mod lookup;
 mod open_wait;
+mod peek;
 pub use self::open_wait::OpenPane;
 mod viewer;
 mod mux_ops;
 mod status;
 mod screen_actions;
-mod type_mail;
-#[allow(unused_imports)]
-pub use self::type_mail::Typed;
+mod login_send;
 mod plan_file;
 mod store_ops;
 /// Linux 無視窗版啟動時接上內建終端服務（#2863）
@@ -640,7 +677,7 @@ mod headless;
 #[cfg(headless_term)]
 pub(crate) use self::headless::{file_log, start_headless};
 #[allow(unused_imports)]
-use self::early_exit::{EXIT_TAIL_LINES, EXIT_TAIL_LINE_CHARS, mask_group_keep_lines};
+use self::early_exit::{EXIT_TAIL_LINES, EXIT_TAIL_LINE_CHARS};
 pub(in crate::launch) use self::early_exit::{early_exit_failure, screen_tail};
 #[allow(unused_imports)]
 pub(crate) use self::early_exit::{early_exit_text};
@@ -662,7 +699,7 @@ pub use self::facade::{TermAdoptReq, TermAdoptUnlockReq, TermAnswerReq, TermRead
 #[cfg(term_host)]
 pub use self::facade::{set_global};
 #[allow(unused_imports)]
-pub(crate) use self::facade::{cli_detectable, env_notice_for, hand_directory, mux_console_query, mux_console_set, mux_env_notice, mux_off_reason, own_gui_pids, own_gui_windows, partner_by_session, partner_rows, partner_term_state_of, partner_title_names, relabel_partner, session_row_gone, stop_mux_partner, stop_own_gui};
+pub(crate) use self::facade::{cli_detectable, env_notice_for, hand_directory, mux_console_query, mux_console_set, mux_env_notice, mux_off_reason, own_gui_pids, own_gui_windows, partner_by_session, partner_rows, partner_term_state_of, partner_title_names, relabel_partner, note_closing, session_row_gone, stop_mux_partner, stop_own_gui};
 #[allow(unused_imports)]
 #[cfg(all(term_host, not(test)))]
 pub(crate) use self::facade::{win_host};
@@ -688,14 +725,14 @@ use self::notices::{PARTNER_NOTICES, screen_watch_required};
 #[cfg(feature = "gui")]
 use self::notices::UNKNOWN_MENUS;
 #[cfg(feature = "gui")]
-pub use self::notices::askable_partners;
+pub use self::notices::{askable_partners, askable_window_notices};
 #[cfg(test)]
-pub use self::notices::askable;
+pub use self::notices::{askable, askable_windows};
 #[allow(unused_imports)]
 pub use self::notices::{ATTENTION_CODE, DeskOption, DeskRisk, PartnerNotice, PermissionPrompt, PhoneOffer, attention_log_line, notice_for};
 #[allow(unused_imports)]
 #[cfg(feature = "gui")]
-pub use self::notices::{partner_notices, partner_permission_answer, partner_permission_choose, partner_permission_prompt, partner_phone_answer, partner_phone_offer, screen_watch_active, screen_watch_set_user_off};
+pub use self::notices::{partner_notices, partner_permission_answer, partner_permission_choose, partner_permission_prompt, partner_phone_answer, partner_phone_offer, screen_watch_active, window_phone_answer, window_phone_offer, screen_watch_set_user_off};
 #[allow(unused_imports)]
 use self::prompt::{AnswerKey, HELD_CHANGED, HELD_HALF, HELD_STEP_TRIES, HELD_STEP_WAIT, HELD_STILL, InputBox, OTHER_ACCOUNT_HALF, OTHER_ACCOUNT_REMEMBER_AT, OTHER_ACCOUNT_SECOND_TRIES, OTHER_ACCOUNT_STEP_WAIT, PARTNER_ENDED, PLAN_UNREADABLE, PROMPT_GONE, PROMPT_TAIL_LINES, ScreenPrompt, USAGE_CHANGED, USAGE_HALF, USAGE_MAX_MOVES, USAGE_STEP_TRIES, USAGE_STEP_WAIT, USAGE_STILL, USAGE_UNSURE, at_bottom, block_around, cap_tail, classify_prompt, classify_prompt_for, clean_text, describe_keys, encode_key, encode_keys, grok_input_box, grok_processing, is_selected_marker, is_unselected_marker, menu_keys, nonblank_after, normalize_title, parse_menu_block, plain_sibling, prompt_hash, sibling_label, split_marker, trust_keys, unknown_status, waiting_status};
 #[allow(unused_imports)]
@@ -724,7 +761,7 @@ pub use self::watch::{start_background_partner_watch, start_screen_watch, start_
 #[cfg(test)]
 pub use self::watch::{set_background_partners_for_test};
 #[allow(unused_imports)]
-#[cfg(all(feature = "gui", not(windows)))]
+#[cfg(all(term_host, not(windows)))]
 pub(crate) use self::watch::{free_memory_bytes};
 #[allow(unused_imports)]
 #[cfg(all(feature = "gui", windows))]

@@ -83,39 +83,16 @@ fn 找不到呼叫者的視窗_拒絕_不打後端_視窗沒有名字也拒絕()
 }
 
 #[test]
-fn 每視窗每小時上限_記在_send_rate_json_別的視窗不受影響() {
+fn _3539_同一個視窗連寄_200_封都送得出去_不擋也不提醒_不留計數檔() {
     let b = backend(200);
-    let mut f = fx(&b.url(), Some("T-視窗甲"));
-    f.env.send_per_hour = 2;
-    for n in [1, 2] {
-        assert_eq!(go(&f.env, &["send", "--to", "PC1", "--body", &format!("第{n}封"), "--no-reply"], "").0, 0);
+    let f = fx(&b.url(), Some("T-視窗甲"));
+    for n in 1..=200 {
+        let (c, _, err) = go(&f.env, &["send", "--to", "PC1", "--body", &format!("第{n}封"), "--no-reply"], "");
+        assert_eq!(c, 0, "第 {n} 封：{err}");
+        assert!(!err.contains("每小時最多寄") && !err.contains("提醒："), "第 {n} 封：{err}");
     }
-    let (c, _, err) = go(&f.env, &["send", "--to", "PC1", "--body", "第3封", "--no-reply"], "");
-    assert_eq!(c, 3);
-    assert!(err.contains("被擋：視窗「T-視窗甲」每小時最多寄 2 封"), "{err}");
-    // 另一個視窗（同一台機器、同一個 send-rate.json）
-    let other = fx(&b.url(), Some("T-視窗乙"));
-    std::fs::copy(f.rh().join("send-rate.json"), other.rh().join("send-rate.json")).unwrap();
-    let mut o = other.env.clone();
-    o.send_per_hour = 2;
-    assert_eq!(go(&o, &["send", "--to", "PC1", "--body", "別的視窗", "--no-reply"], "").0, 0);
-    let bodies: Vec<String> = b.of("send").iter().map(|r| r.json()["body"].as_str().unwrap().to_string()).collect();
-    assert_eq!(bodies, vec!["第1封", "第2封", "別的視窗"]);
-    let rate: Value = serde_json::from_str(&std::fs::read_to_string(f.rh().join("send-rate.json")).unwrap()).unwrap();
-    assert_eq!(rate["name:T-視窗甲"].as_array().unwrap().len(), 2);   // 夾具沒有目錄快照檔、認不到代號：額度記在「name:視窗名」那格（有代號的記在代號那格）
-}
-
-#[test]
-fn 快到上限時寄完會提醒_剩很多不提醒() {
-    let b = backend(200);
-    let mut f = fx(&b.url(), Some("T-視窗甲"));
-    f.env.send_per_hour = 7;
-    let (c, _, err) = go(&f.env, &["send", "--to", "PC1", "--body", "第1封", "--no-reply"], "");
-    assert_eq!(c, 0, "{err}");
-    assert!(!err.contains("提醒："), "還剩 6 封不提醒：{err}");
-    let (c, _, err) = go(&f.env, &["send", "--to", "PC1", "--body", "第2封", "--no-reply"], "");
-    assert_eq!(c, 0, "{err}");
-    assert!(err.contains("提醒：視窗「T-視窗甲」這一小時還能寄 5 封（上限 7 封）"), "{err}");
+    assert_eq!(b.of("send").len(), 200);
+    assert!(!f.rh().join("send-rate.json").exists() && !f.rh().join("send-refunded.json").exists());
 }
 
 #[test]
@@ -159,13 +136,16 @@ fn 格式與內容檢查_全部結束碼_1_不打後端_超過_20000_字被擋_�
 }
 
 #[test]
-fn 群組發言達叫醒上限會印提示_沒達上限不印() {
-    use crate::cli::send::wake_note;
-    assert_eq!(wake_note(&json!({"seq": 1})), None);
-    assert_eq!(wake_note(&json!({"seq": 1, "wake_limited": false, "not_woken": 2})), None);
-    let n = wake_note(&json!({"seq": 1, "wake_limited": true, "not_woken": 2})).unwrap();
-    assert!(n.contains("沒有叫醒 2 位") && n.contains("私信"), "{n}");
-    assert!(wake_note(&json!({"wake_limited": true})).unwrap().contains("沒有叫醒人"));
+fn _3539_群組發言_舊後台回達叫醒上限也不印提示() {
+    let b = Fake::start(|req: &Req, _| match req.action().as_str() {
+        "room_post" => Resp::ok(json!({"seq": 7, "wake_limited": true, "not_woken": 2})),
+        _ => Resp::ok(json!({"id": NEW_ID})),
+    });
+    let f = fx(&b.url(), Some("T-視窗甲"));
+    let (c, out, err) = go(&f.env, &["send", "--room", "g36", "--body", "大家好"], "");
+    assert_eq!(c, 0, "{err}");
+    assert_eq!(out.trim(), "posted room=g36 seq=7 from=T/T-視窗甲");
+    assert!(!out.contains("叫醒") && !err.contains("叫醒"), "{out}{err}");
 }
 
 #[test]

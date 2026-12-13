@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { mountComponent } from '../helpers/render.mjs'
 import { waitFor } from '../helpers/wait-for.mjs'
+import { bindShellEvents } from '../../ui/lib/mobile/shell-events.mjs'
+import { createEventHub } from '../../ui/lib/core/event-hub.mjs'
 
 const calls = []
 const backend = { logoutFails: false }
@@ -25,7 +27,9 @@ const TOKEN = 'a'.repeat(40)
 const fakeEnv = () => {
   const listeners = [], timers = []
   const doc = { visibilityState: 'visible', addEventListener: (name, fn) => listeners.push([name, fn]) }
-  return { win: {}, doc, every: (fn, ms) => timers.push([fn, ms]), listeners, timers }
+  const win = {}
+  bindShellEvents(win, createEventHub())
+  return { win, doc, every: (fn, ms) => timers.push([fn, ms]), listeners, timers }
 }
 const fakeNative = () => {
   const did = []

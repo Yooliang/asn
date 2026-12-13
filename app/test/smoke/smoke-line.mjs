@@ -312,7 +312,7 @@ export const lineProbeSource = kind => `(async () => {
     }
     // 樣本是固定的舊日期，所以第一則上方一定有日期膠囊（不是「今天」）；同一天只有一個
     const pill = msgs.querySelector('.l-day');
-    if (!pill || !/^(昨天|[0-9]{4}[/][0-9]{1,2}[/][0-9]{1,2}（.）)$/.test(pill.textContent.trim()) || msgs.querySelectorAll('.l-day').length !== 1) return { ok: false, why: 'LINE 外觀：' + '同一天只有一個日期膠囊：' + (pill && pill.textContent) };
+    if (!pill || !/^(今日|昨日|([0-9]{4}[/])?[0-9]{1,2}[/][0-9]{1,2})$/.test(pill.textContent.trim()) || msgs.querySelectorAll('.l-day').length !== 1) return { ok: false, why: 'LINE 外觀：' + '同一天只有一個日期膠囊：' + (pill && pill.textContent) };
     ${LINE_HSCROLL_GUARD_JS}
     if (mobile) {
       const page = document.querySelector('.m-page'), tabs = document.querySelector('.m-tabs');
@@ -340,6 +340,18 @@ export const lineProbeSource = kind => `(async () => {
   }
 
   // #1785：通知有未讀時，數字徽章跟著通知圖示（掛在通知鈕上），通知與設定一起靠下
+  if (kind === 'desk-nav-notice' && innerWidth < 520) {
+    const tabs = await wait(() => document.querySelector('.list-pane .m-tabs'));
+    if (!tabs) return { ok: false, why: 'LINE 外觀：' + '窄版找不到手機分頁列' };
+    const r = tabs.getBoundingClientRect();
+    if (r.bottom < innerHeight - 4 || r.height < 50) return { ok: false, why: 'LINE 外觀：' + '窄版分頁列要貼在畫面最下面有字：' + r.bottom + ' / ' + innerHeight };
+    const btns = [...tabs.querySelectorAll('button[data-tab]')];
+    if (btns.map(b => b.getAttribute('data-tab')).join() !== 'list,chats,me,notice') return { ok: false, why: 'LINE 外觀：' + '窄版分頁順序要跟手機一樣：' + btns.map(b => b.getAttribute('data-tab')).join() };
+    if (btns.map(b => b.textContent.trim()).join('|') !== '夥伴|對話|設定|通知') return { ok: false, why: 'LINE 外觀：' + '窄版分頁要有字：' + btns.map(b => b.textContent.trim()).join('|') };
+    if (!tabs.querySelector('button[data-tab="notice"] .red')) return { ok: false, why: 'LINE 外觀：' + '窄版通知有未讀要有紅點' };
+    if (document.querySelector('.list-pane .top-tabs')) return { ok: false, why: 'LINE 外觀：' + '窄版不該還有左邊直欄' };
+    return { ok: true, why: '' };
+  }
   if (kind === 'desk-nav-notice') {
     const bell = await wait(() => document.querySelector('.top-tabs .ttab-notice .rtab-count') && document.querySelector('.top-tabs .ttab-notice'));
     if (!bell) return { ok: false, why: 'LINE 外觀：' + '通知有未讀卻沒有數字徽章' };
@@ -363,7 +375,7 @@ export const lineProbeSource = kind => `(async () => {
     if (vis(document.querySelector('.shell.only-chat .tabbar'))) return { ok: false, why: 'LINE 外觀：' + '返回鍵搬進標題列後，上面那一列不該還在' };
     if (vis(document.querySelector('.chat-area .mbar'))) return { ok: false, why: 'LINE 外觀：' + '電腦版的標題列不該還在' };
     await real({ click: at(back) });
-    if (!(await wait(() => document.querySelector('.shell.only-list') && vis(document.querySelector('.top-tabs')), 20))) return { ok: false, why: 'LINE 外觀：' + '按返回鍵沒有回到名單' };
+    if (!(await wait(() => document.querySelector('.shell.only-list') && vis(document.querySelector('.list-pane .m-tabs')), 20))) return { ok: false, why: 'LINE 外觀：' + '按返回鍵沒有回到名單' };
     return { ok: true, why: '' };
   }
 

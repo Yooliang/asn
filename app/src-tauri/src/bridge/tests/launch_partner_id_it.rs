@@ -54,6 +54,7 @@ struct Rig {
     proj: tempfile::TempDir,
     env: Arc<Env>,
     hooked: Hooked,
+    ops: Mutex<Option<Arc<PartnerOps>>>,
 }
 
 impl Rig {
@@ -63,7 +64,7 @@ impl Rig {
         let (work, sessions, proj) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
         let hooked: Hooked = Arc::default();
         let env = Arc::new(Env { cwd: proj.path().to_path_buf(), engine, hook_log: hooked.clone(), at_start: Mutex::new(None), argv: Mutex::new(vec![]), plain: Mutex::new(vec![]), fail });
-        Rig { fr, work, sessions, proj, env, hooked }
+        Rig { fr, work, sessions, proj, env, hooked, ops: Mutex::new(None) }
     }
 
     /// 橋核心：不回報 ASN 自己的視窗（它也會要號）。`wired`＝接上登記入口（正式環境同樣接 `PartnerOps::note_launch_inherit`）
@@ -84,6 +85,7 @@ impl Rig {
                 log.lock().unwrap().push((session.to_string(), id.to_string()));
                 ops2.note_launch_inherit(session, &id);
             }));
+            *self.ops.lock().unwrap() = Some(ops.clone());
             core.set_partner_ops(ops);
         }
         core.set_launcher(l);
@@ -251,4 +253,35 @@ async fn _2903_沒預留編號的新視窗_第一輪照舊要號() {
     put_session(rig.sessions.path(), 6001, WINDOW, "idle", 500);
     core.refresh_roster(T0 + 1_000).await;
     assert_eq!(rig.claim_posts(), 1, "沒有開窗登記，不暫緩（#2922 的做法不變）");
+}
+
+const CHAIN_FIXTURE: &str = include_str!("../../../../../supabase/test/fixtures/partner-sync-launch-2727.json");
+const CHAIN_SESSION: &str = "00000000-0000-4000-8000-000000002727";
+
+fn remote_op(action: &str, partner_id: &str) -> crate::bridge::partner_ops::Op {
+    crate::bridge::partner_ops::Op { id: "op-2727".into(), name: "舊名".into(), op: action.into(), new_name: String::new(), model: String::new(), session_id: String::new(), note: String::new(), by: "PC1".into(), by_label: String::new(), created_at: String::new(), partner_id: partner_id.into(), ask: Default::default(), abandon: None }
+}
+
+#[tokio::test]
+async fn _2727_整鏈_電腦送出的夥伴同步原文與共用檔逐字相同_手機拿到的編號電腦認得() {
+    let rig = Rig::new("claude", false);
+    let mut core = rig.core(T0, true);
+    rig.queue(json!({"partner_id": RESERVED}));
+    core.pull("bell", T0).await;
+    let ops = rig.ops.lock().unwrap().clone().expect("接了夥伴遠端操作");
+    let sid = rig.started_session();
+    put_session(rig.sessions.path(), 6001, WINDOW, "idle", 500);
+    core.refresh_roster(T0 + 1_000).await;
+    assert!(ops.addressed_op(&remote_op("close", RESERVED)).is_err(), "視窗還沒帶對話編號：手機拿著預留編號，這一輪電腦還不認");
+    put_session_with_id(rig.sessions.path(), 6001, WINDOW, &sid);
+    core.refresh_roster(T0 + 11_000).await;
+    core.refresh_roster(T0 + 21_000).await;
+    let posts: Vec<Value> = rig.fr.st.lock().unwrap().partner_posts.clone();
+    let posts: Vec<Value> = posts.iter().map(|p| serde_json::from_str(&p.to_string().replace(&sid, CHAIN_SESSION)).unwrap()).collect();
+    let got = json!({"reserved": RESERVED, "session": CHAIN_SESSION, "window": WINDOW, "posts": posts});
+    let want: Value = serde_json::from_str(CHAIN_FIXTURE).unwrap();
+    assert_eq!(got, want, "電腦送出的夥伴同步跟 supabase/test/fixtures/partner-sync-launch-2727.json 不一致：{got}");
+    let done = ops.addressed_op(&remote_op("close", RESERVED)).expect("手機名單上的編號（後台段測試斷言它就是預留編號）電腦認得");
+    assert_eq!((done.name.as_str(), done.partner_id.as_str()), (WINDOW, RESERVED));
+    assert!(ops.addressed_op(&remote_op("close", "p_00000000000000000000")).is_err(), "對照：認不得的編號照樣退回");
 }

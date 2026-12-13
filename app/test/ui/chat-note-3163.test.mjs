@@ -75,3 +75,55 @@ test('詢問框：電腦說記過了（noted）就帶到結果；舊電腦沒說
     assert.equal(resultOf(await api.permReqList(), row.id).noted, noted, `這台的框 choose 回 ${answer}`)
   }
 })
+
+const PATH_H = 'C:\\Users\\asn西川\\.asn\\handoff\\交接.md'
+const handoverView = (result, device) => opProgressView({ status: 'ok', op: 'handover', result }, { op: 'handover', ...(device === undefined ? {} : { device }) })
+const joined = r => (r ? r.head + r.path + r.tail : undefined)
+const handoverLine = (result, device) => opLineNote({ op: 'handover', name: '小橘', seq: 1, view: handoverView(result, device) })
+
+test('換班成功帶 note_rid：記錄字含路徑與設備名，底部條的字沒有路徑', () => {
+  const n = handoverLine({ handoff_path: PATH_H, note_rid: RID }, '辦公室')
+  assert.equal(n.text, '小橘：已換班，新視窗接手了')
+  assert.equal(joined(n.recText), `小橘：已換班，新視窗接手了。交接檔位置：${PATH_H}（在 辦公室）`)
+  assert.deepEqual([n.record, n.rid], [true, RID])
+})
+
+test('拿不到路徑只寫原句、沒有空括號；查不到設備名只寫位置；沒有編號不換行', () => {
+  assert.equal(handoverLine({ note_rid: RID }, '辦公室').recText, undefined)
+  assert.equal(handoverLine({ handoff_path: '', note_rid: RID }, '辦公室').recText, undefined)
+  assert.equal(joined(handoverLine({ handoff_path: PATH_H, note_rid: RID }, '').recText), `小橘：已換班，新視窗接手了。交接檔位置：${PATH_H}`)
+  assert.equal(joined(handoverLine({ handoff_path: PATH_H, note_rid: RID }, '12d01662').recText), `小橘：已換班，新視窗接手了。交接檔位置：${PATH_H}`)
+  assert.equal(joined(handoverLine({ handoff_path: PATH_H, note_rid: RID }).recText), `小橘：已換班，新視窗接手了。交接檔位置：${PATH_H}`)
+  assert.equal(handoverLine({ handoff_path: PATH_H, noted: true }, '辦公室').recText, undefined)
+  assert.equal(handoverLine({ handoff_path: PATH_H }, '辦公室').recText, undefined)
+})
+
+test('只有換班帶交接檔位置：別的操作即使結果裡有路徑與編號也不帶', () => {
+  for (const op of ['resume', 'restart', 'close', 'rename', 'model']) {
+    const v = opProgressView({ status: 'ok', op, result: { handoff_path: PATH_H, note_rid: RID } }, { op, device: '辦公室' })
+    assert.equal(v.phase, 'done', op)
+    assert.equal(v.recText, undefined, op)
+  }
+})
+
+test('交接檔路徑很長：交給記錄時整段原樣，不先截', () => {
+  const long = 'C:\\' + '長'.repeat(1500) + '\\交接.md'
+  assert.equal(handoverLine({ handoff_path: long, note_rid: RID }, '辦公室').recText.path, long)
+})
+
+test('換班成功的完整那行以編號就地換掉後台那則，往來記錄補回不覆蓋也不重複', () => {
+  const FULL = `小橘：已換班，新視窗接手了。交接檔位置：${PATH_H}（在 辦公室）`
+  const mail = { id: RID, kind: 'sys:handover_ok', body: '小橘', from_node: 'W', created_at: '2026-12-09T01:00:00Z' }
+  for (const first of ['後台先到', '本機先寫']) {
+    const core = new AsnCore({ transport: {}, store: memStore(), selfNode: 'T', windowName: 'T-ASN', log: () => {} })
+    const id = 'W/p_0123456789abcdef0123'
+    core.friends.set(id, { id, node: 'W', agent: '小橘', nick: '小橘', partnerId: 'p_0123456789abcdef0123' })
+    const logOf = i => { if (!core.logs.has(i)) core.logs.set(i, []); return core.logs.get(i) }
+    const arrive = () => takeChatNote({ ...mail, from_agent: '小橘', from_partner_id: 'p_0123456789abcdef0123' }, { friends: core.friends, logOf, changed: () => {}, log: () => {}, now: () => 1 })
+    const rec = handoverLine({ handoff_path: PATH_H, note_rid: RID }, '辦公室')
+    if (first === '後台先到') { arrive(); assert.equal(core.logOf(id).length, 1); core.addBarRecord(id, rec.recText, rec.rid, 'event') }
+    else { core.addBarRecord(id, rec.recText, rec.rid, 'event'); arrive() }
+    assert.deepEqual(core.logOf(id).map(m => m.text), [FULL], first)
+    assert.equal(mergeHistory(core.logOf(id), [{ id: RID, dir: 'them', kind: 'sys:handover_ok', body: mail.body, created_at: mail.created_at }], '小橘').added, 0, first)
+  }
+})

@@ -7,7 +7,7 @@ import { narrowPanelProps } from '../../ui/lib/roster/narrow-settings.mjs'
 import { acctPage } from '../../ui/lib/mobile/mobile-fourth.mjs'
 import { createNarrowFourth, narrowFourthState } from '../../ui/lib/roster/narrow-fourth.mjs'
 import { catsFor } from '../../ui/lib/settings/setting-needs.mjs'
-import { SETTING_CATS } from '../../ui/lib/settings/settings-cats.mjs'
+import { SETTING_CATS, LOOK_HIDDEN_NARROW } from '../../ui/lib/settings/settings-cats.mjs'
 import { capsAndroid } from '../../ui/shells/caps-android.mjs'
 import { capsDesktop } from '../../ui/shells/caps-desktop.mjs'
 import { SettingsPanel } from '../../ui/lib/settings/settings-panel.mjs'
@@ -132,7 +132,7 @@ test('#3186 手機的提醒與聲音頁沒有電腦的右下角通知', async ()
 })
 
 test('#3186 手機的外觀頁只有手機的項目', async () => {
-  const onlyDesktop = lookItems(capsDesktop, LOOK_CUSTOM.desktop).filter(i => !lookItems(capsAndroid, LOOK_CUSTOM.mobile).some(j => j.key === i.key))
+  const onlyDesktop = lookItems(capsDesktop, LOOK_CUSTOM.desktop).filter(i => !LOOK_HIDDEN_NARROW.includes(i.key) && !lookItems(capsAndroid, LOOK_CUSTOM.mobile).some(j => j.key === i.key))
   assert.ok(onlyDesktop.length > 0)
   await both('look', (m, text, phone) => {
     for (const i of onlyDesktop) assert.equal(text.includes(i.label), !phone, i.label)
@@ -237,7 +237,7 @@ const GATES = {
   'ui/pages/list/partner-dialog.mjs': ['hosts: caps.hostAgents, selfNode: info.node, partnerModels', 'launchDeviceRows(friends.value, { hosts: caps.hostAgents,'],
   'ui/pages/list/startup-prefs.mjs': [
     'if (caps.tray) {\n    await settingsApi.setCloseToTray', 'caps.autostart && await autostartApi.supported()', 'if (caps.guard) settingsApi.guardGet()',
-    'if (caps.bridge) applyBridgeStatus(await bridgeApi.status())', 'caps.hostAgents ? await settingsApi.askpassHelperInfo()', 'if (!caps.shellSelfUpdate) return',
+    'if (caps.bridge) applyBridgeStatus(await bridgeApi.status())', 'if (!caps.shellSelfUpdate) return',
   ],
 }
 

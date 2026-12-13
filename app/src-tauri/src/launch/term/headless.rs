@@ -1,5 +1,5 @@
-//! Linux 無視窗版（asn-bridge）啟動時接上內建終端服務（#2863）。只做開窗必需的事：建服務、設全域、重試暫時接不回的列。
-//! 終端服務掛掉自動接回、開機接回、讀畫面、看畫面視窗都不在這裡。
+//! Linux 無視窗版（asn-bridge）啟動時接上內建終端服務（#2863）。只做開窗必需的事：建服務、設全域、重試暫時接不回的列、監看終端服務掛掉。
+//! 開機接回、讀畫面、看畫面視窗都不在這裡。
 use super::*;
 
 static LOG_FILE: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
@@ -17,5 +17,6 @@ pub(crate) fn start_headless(work_dir: &Path) {
     set_known_file(work_dir.join(crate::bridge::known::KNOWN_FILE));
     let terms = std::sync::Arc::new(live(work_dir));
     set_global(terms.clone());
-    start_reclaim_retry(terms);
+    start_reclaim_retry(terms.clone());
+    crate::launch::mux_watch::start(terms, work_dir, work_dir, std::sync::Arc::new(file_log));
 }

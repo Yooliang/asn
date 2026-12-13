@@ -6,6 +6,7 @@ import { withTimeout } from '../partner/partner-launch-ui.mjs'
 
 /** 查詢最久等多久（右鍵選單不能被慢的查詢卡住）；切換本身要等舊視窗關掉、新對話出現，不設前端逾時。 */
 export const MODEL_QUERY_TIMEOUT_MS = 2500
+export const MODEL_SWITCHING_TEXT = '正在切換…（舊視窗關掉、新視窗開好大約要十幾秒）'
 
 /** 啟動參數裡的 --model 屬於哪一家（opus／sonnet／haiku）；認不得回 null。 */
 export function modelFamily(raw, models = CLAUDE_ALIAS_MODELS) {

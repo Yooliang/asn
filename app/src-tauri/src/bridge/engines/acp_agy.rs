@@ -3,7 +3,7 @@
 //! 對應 engines/acp-driver-agy.mjs。權限的現實（實測）：agy 無頭模式不能問人；沒加放行旗標時，指令照樣會啟動（讀取在受限環境裡被擋，是 agy 的沙箱還是本機設定未確定），
 //! 讀檔與寫檔不問就直接做，所以看每個工具步驟的事件，違反政策就立刻殺掉行程（絆線：能擋住後續動作並明確回報，但那一次讀取或寫入可能已經發生）。
 use super::acp_config::WorkerCfg;
-use super::acp_policy::{agy_brain, agy_user_home, describe_agy_tool, is_registered_agy_tool, redact, sensitive_write, WorkerError};
+use super::acp_policy::{agy_brain, agy_user_home, describe_agy_tool, is_registered_agy_tool, no_path_note, redact, sensitive_write, WorkerError};
 use super::acp_worker::{Denied, Driver, DriverArgs, TurnResult};
 use super::rpc::{Rpc, SpawnOpts, UnparsedLine};
 use super::{acp_clean_env, BoxFut};
@@ -176,6 +176,11 @@ fn on_step(sh: &Arc<Shared>, a: &DriverArgs, s: Value) {
             _ => "內部控制",
         };
         (a.log)(format!("agy 工具名沒登記，類別以{how}處理：{}", redact(&info.tool)));
+    }
+    if first_time {
+        if let Some(note) = no_path_note(&info) {
+            (a.log)(note);
+        }
     }
     let home = agy_user_home(&a.env);
     // 先過 check_tool：agy 自己的對話資料夾（brain/<編號>/ 底下，不含 .system_generated）的寫入在這裡就放行，不會走到下面的 sensitive_write。

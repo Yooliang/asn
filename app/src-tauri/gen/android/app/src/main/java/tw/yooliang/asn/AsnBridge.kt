@@ -227,6 +227,7 @@ class AsnBridge(private val activity: MainActivity) {
   @JavascriptInterface fun callMicState(): String = activity.callVoice.micState()
   @JavascriptInterface fun callRequestMic() = activity.callVoice.requestMic()
   @JavascriptInterface fun callListen(names: String) = activity.callVoice.listen(names)
+  @JavascriptInterface fun callListenSegmented(names: String) = activity.callVoice.listenSegmented(names)
   @JavascriptInterface fun callStopListen() = activity.callVoice.stopListen()
   @JavascriptInterface fun callSpeak(id: String, text: String) = activity.callVoice.speak(id, text)
   @JavascriptInterface fun callStopSpeak() = activity.callVoice.stopSpeak()

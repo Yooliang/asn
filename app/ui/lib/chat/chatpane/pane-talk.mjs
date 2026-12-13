@@ -8,7 +8,7 @@ import { keyDir } from '../../photo/photo-nav.mjs'
 import { canCallPartner } from '../../mobile/mobile-call.mjs'
 import { splitCallEnd } from '../../call/call-end.mjs'
 import { dupCloseText, shownMine, splitDupMark } from '../../partner/dup-windows.mjs'
-import { DICT_PHASE_TEXT, DICT_TIP, appendDictation } from '../../mobile/mobile-dictation.mjs'
+import { DICT_TIP, appendDictation } from '../../mobile/mobile-dictation.mjs'
 import { buildNameHints } from '../../voice/stt-text.mjs'
 import { statusTip, tierOf } from '../sent-status.mjs'
 import { githubUrl, refOf, refRange, refTip } from '../msg-ref.mjs'
@@ -20,8 +20,8 @@ import { NOTICE_CHAT_LEAD, noticeChatBody, noticeScreen } from '../../notice/not
 const { nextTick, ref, watch, computed, onBeforeUnmount, onMounted } = Vue
 
 export function usePaneTalk({
-  props, emit, draft, pickerOpen, replying, msgsEl, composeEl, isRoom, displayOnly, isNotice, scrollDown,
-  getKeep, setKeep, setHoldUntil, shotOk, viewer, stepViewer, closeViewer, bar, say, fid
+  props, emit, draft, draftKey, drafts, pickerOpen, replying, msgsEl, composeEl, isRoom, displayOnly, isNotice, scrollDown,
+  getKeep, setKeep, setHoldUntil, shotOk, viewer, stepViewer, closeViewer, bar, say, fid, send
 }) {
     function insertEmo(code) {
       draft.value = (draft.value ? draft.value + ' ' : '') + code
@@ -29,13 +29,29 @@ export function usePaneTalk({
       focusCompose(composeEl)
     }
     // 語音輸入：辨識完的字接在輸入框後面讓人確認，不自動送出
-    function micClick() {
-      if (!props.voice) return
-      void props.voice.toggleMic(text => {
-        draft.value = draft.value && !/\s$/.test(draft.value) ? draft.value + ' ' + text : draft.value + text
-        focusCompose(composeEl)
-      })
+    let micWrote = false
+    const micText = text => {
+      draft.value = appendDictation(draft.value, text)
+      micWrote = true
     }
+    function micClick() {
+      if (props.voice) void props.voice.toggleMic(micText)
+    }
+    const micStop = note => { void props.voice?.cancelMicFor?.(micText, note) }
+    let byHand = false
+    const onBoxInput = e => { byHand = !e.target.value }
+    watch(composeEl, (el, old) => { old?.removeEventListener('input', onBoxInput); el?.addEventListener('input', onBoxInput) }, { flush: 'post' })
+    watch(draft, (text, was) => {
+      if (was && !text) micStop(byHand ? '輸入框清空了，已停止錄音。' : '')
+      byHand = false
+    })
+    watch(() => props.friend?.id, () => { micWrote = false; micStop() })
+    onBeforeUnmount(() => micStop())
+    watch(() => props.voice?.state.mic.phase, p => {
+      if (p !== 'idle' || !micWrote) return
+      micWrote = false
+      focusCompose(composeEl)
+    })
     // ---- 針對某則訊息回覆（#225）：引用顯示在訊息上方，點引用跳回原訊息；群組自動 @ 原作者 ----
     const canReply = m => !isNotice.value && !!replyTarget(m, { friend: props.friend, meName: props.me.nick, index: 0 })
     function startReply(m, i) {
@@ -115,7 +131,7 @@ export function usePaneTalk({
     const speaking = (m, i) => !!spk.value && spk.value.state.tts.key === msgKey(m, i) && spk.value.state.tts.phase !== 'idle'
     const speakTip = (m, i) => (speaking(m, i) ? '停止念出' : '念出這則訊息')
     const speak = (m, i) => spk.value && spk.value.speak(msgKey(m, i), shownBody(m).text)
-    const MIC_TIP = { starting: '準備麥克風…按一下取消', recording: '聆聽中…說完了，按一下辨識（Esc 取消）', recognizing: '辨識中…按一下取消' }
+    const MIC_TIP = { starting: '準備麥克風…按一下取消', recording: '聆聽中…停頓一下就出字，按一下結束（Esc 取消）', recognizing: '辨識中…按一下取消' }
     const micTip = computed(() => MIC_TIP[props.voice?.state.mic.phase] || '語音輸入（按一下開始說話）')
     // ---- 通話（#99）：每個面板自己一個通話；回信到達（log 變多）時交給通話念出來。換夥伴、切走分頁、關掉面板都自動掛斷 ----
     const call = props.callApi?.newCall ? props.callApi.newCall({ hints: () => buildNameHints(props.friend, props.hintNames) }) : props.voice?.newCall ? props.voice.newCall({ send: (t, o) => emit('send', t, o), hints: () => buildNameHints(props.friend, props.hintNames) }) : null
@@ -130,20 +146,61 @@ export function usePaneTalk({
       watch(() => props.active, a => { if (!a) void call.end() })
       onBeforeUnmount(() => { void call.end() })
     }
-    // ---- 語音輸入（手機）：辨識完的字接在輸入框後面，不自動送出；通話中不給按（外殼的事件接收者只有一個） ----
+    // ---- 語音輸入（手機）：邊講邊放進輸入框，不自動送出；通話中不給按（外殼的事件接收者只有一個） ----
+    let dictShown = null, releaseBack = null, dictKey = ''
+    const dictBase = ref(''), voiceOpen = ref(false)
+    const dictEdited = () => dictShown !== null && drafts.read(dictKey) !== dictShown
+    const dictShow = text => {
+      if (dictShown === null || dictEdited()) return false
+      dictShown = appendDictation(dictBase.value, text)
+      drafts.write(dictKey, dictShown)
+      return true
+    }
     const dict = props.dictApi?.newDictation ? props.dictApi.newDictation({
       hints: () => buildNameHints(props.friend, props.hintNames),
-      onText: text => { draft.value = appendDictation(draft.value, text); focusCompose(composeEl) },
+      onText: text => dictShow(text),
     }) : null
     const showDictBtn = computed(() => !!dict)
     const dictPhase = computed(() => dict?.state.phase || 'idle')
-    const dictLabel = computed(() => DICT_PHASE_TEXT[dictPhase.value] || '')
     const dictTip = computed(() => DICT_TIP[dictPhase.value] || DICT_TIP.idle)
-    const dictClick = () => { if (dict && !callActive.value) void dict.toggle() }
+    const startDictation = () => { dictKey = draftKey.value; dictBase.value = dictShown = draft.value; void dict.start() }
+    const closeVoice = ({ focus = false } = {}) => {
+      if (!voiceOpen.value) return
+      voiceOpen.value = false
+      dict.stop()
+      releaseBack?.()
+      releaseBack = null
+      props.dictApi.keepAwake?.(false)
+      if (focus) focusCompose(composeEl)
+    }
+    const dictClick = () => {
+      if (!dict || callActive.value || voiceOpen.value) return
+      composeEl.value?.blur()
+      voiceOpen.value = true
+      releaseBack = props.dictApi.holdBack?.(() => closeVoice()) ?? null
+      props.dictApi.keepAwake?.(true)
+      startDictation()
+    }
+    const voiceEdit = () => closeVoice({ focus: true })
+    const voiceRetry = () => { if (voiceOpen.value && dict.state.phase === 'idle') startDictation() }
+    const voiceSend = () => {
+      if (!voiceOpen.value) return
+      closeVoice()
+      send()
+    }
+    const voiceView = computed(() => {
+      if (!voiceOpen.value) return null
+      const { phase, done: heardDone, levels, note } = dict.state
+      const text = draft.value, confirmed = appendDictation(dictBase.value, heardDone)
+      const at = phase === 'listening' && text.startsWith(confirmed) ? confirmed.length : text.length
+      return { phase, levels, note, confirmed: text.slice(0, at), partial: text.slice(at) }
+    })
     if (dict) {
-      watch(() => props.friend?.id, () => dict.stop())
-      watch(() => props.active, a => { if (!a) dict.stop() })
-      onBeforeUnmount(() => dict.stop())
+      watch(draft, () => { if (dictEdited()) closeVoice() })
+      watch(() => dict.state.interrupted, gone => { if (gone) closeVoice() })
+      watch(() => props.friend?.id, () => closeVoice())
+      watch(() => props.viewActive ?? props.active, a => { if (!a) closeVoice() })
+      onBeforeUnmount(() => closeVoice())
     }
     // 對方（通話對象）回信最後一行的結束記號不顯示在對話裡，改顯示一行小提示
     // 同名兩個視窗的說明（#584）：記號行改成「關掉」按鈕；自己寄出的關閉指令改顯示白話
@@ -180,6 +237,7 @@ export function usePaneTalk({
         if (dir && !viewer.value.doc) { e.preventDefault(); void stepViewer(dir, '鍵盤'); return }
       }
       if (e.key !== 'Escape') return
+      if (voiceOpen.value) { closeVoice(); return }
       if (viewer.value) { closeViewer(); return }
       if (props.active && props.voice && props.voice.state.mic.phase !== 'idle') { e.preventDefault(); void props.voice.cancelMic() }
     }
@@ -198,7 +256,7 @@ export function usePaneTalk({
       insertEmo, micClick, canReply, startReply, actAt, tapMsg, cancelReply, msgQuote, jumpTo,
       onRefDown, onRefMove, onRefUp, onRefMenu, onRefKey, spkOff, spkVendorKey, speakerAv, msgKey, msgTier,
       msgStatusTip, spk, speaking, speakTip, speak, micTip, call, showCallBtn, callActive, startCall, hangUp,
-      showDictBtn, dictPhase, dictLabel, dictTip, dictClick, shownBody, voiceNote, voiceFail, closeDup, dupPressed, docEl,
+      showDictBtn, dictPhase, dictTip, dictClick, voiceView, voiceEdit, voiceRetry, voiceSend, shownBody, voiceNote, voiceFail, closeDup, dupPressed, docEl,
       onBodyClick, copyMsg
     }
 }

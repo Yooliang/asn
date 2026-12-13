@@ -14,7 +14,7 @@ use std::sync::Mutex;
 use crate::key_tables::SessionIdTable;
 
 mod custom;
-pub use custom::{custom_of, publish_custom};
+pub use custom::{custom_of, publish_custom, rows_with_custom};
 use custom::with_custom;
 
 pub const FILE_NAME: &str = "usage-totals.json";
@@ -66,8 +66,6 @@ pub struct UsageView {
     pub age_s: u64,
     /// 重新計算時有沿用舊值（舊對話檔已被清掉或讀到的比存的少）
     pub kept_old: bool,
-    /// 這個視窗是不是用自訂設定資料夾（用量可能不在預設位置）：true／false 是橋掃描過的結果，
-    /// None＝還沒掃描過或不知道。只給本機畫面，**不上傳**（回報列 `WindowRow` 沒有這個欄位）；原因字串不外傳
     #[serde(default)]
     pub custom_config: Option<bool>,
 }
@@ -83,6 +81,8 @@ pub struct WindowRow {
     /// 壓縮次數；橋還沒數過的視窗是 None（不能當 0）
     pub compact: Option<u32>,
     pub age_s: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub custom_config: Option<bool>,
 }
 
 
@@ -140,7 +140,7 @@ impl Book {
     pub fn row(&self, who: &PartnerId, sid: &str, compact: Option<u32>, now_ms: u64) -> Option<WindowRow> {
         let w = self.windows.iter().find(|w| w.partner_id == *who && w.session_id == sid)?;
         let t = w.all();
-        Some(WindowRow { session_id: sid.to_string(), new_tokens: t.new_sent(), output_tokens: t.output, cache_read_tokens: t.cache_read, sub_tokens: w.sub.total(), compact, age_s: now_ms.saturating_sub(w.confirmed_at_ms) / 1000 })
+        Some(WindowRow { session_id: sid.to_string(), new_tokens: t.new_sent(), output_tokens: t.output, cache_read_tokens: t.cache_read, sub_tokens: w.sub.total(), compact, age_s: now_ms.saturating_sub(w.confirmed_at_ms) / 1000, custom_config: None })
     }
 }
 
@@ -400,8 +400,14 @@ pub fn refresh_all(dir: &Path, roots: &[PathBuf], targets: &[Target], now_ms: u6
     rows
 }
 
-/// （公布時間, 版本, 列）：版本每公布一輪加一；送出時用公布後經過的秒數把 `age_s` 往後推，資料沒更新就會變老
-static PUBLISHED: Mutex<(u64, u64, Vec<WindowRow>)> = Mutex::new((0, 0, Vec::new()));
+struct Published {
+    dir: PathBuf,
+    at: u64,
+    generation: u64,
+    rows: Vec<WindowRow>,
+}
+
+static PUBLISHED: Mutex<Vec<Published>> = Mutex::new(Vec::new());
 static LAST_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 static RUNNING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
@@ -419,9 +425,20 @@ pub fn tick(dir: PathBuf, targets: Vec<Target>, now_ms: u64) {
     LAST_MS.store(now_ms, SeqCst);
     spawn_round(move || {
         let rows = refresh_all(&dir, &crate::claude_dirs::read_roots(), &targets, now_ms);
-        let mut p = lock(&PUBLISHED);
-        *p = (now_ms, p.1 + 1, rows);
+        publish(&dir, now_ms, rows);
     });
+}
+
+fn publish(dir: &Path, now_ms: u64, rows: Vec<WindowRow>) {
+    let mut p = lock(&PUBLISHED);
+    match p.iter_mut().find(|x| x.dir == dir) {
+        Some(x) => {
+            x.at = now_ms;
+            x.generation += 1;
+            x.rows = rows;
+        }
+        None => p.push(Published { dir: dir.to_path_buf(), at: now_ms, generation: 1, rows }),
+    }
 }
 
 /// 離開時把「正在跑」旗標還回去。只在會 unwind 的建置（開發、測試）有用；
@@ -443,26 +460,21 @@ fn spawn_round(job: impl FnOnce() + Send + 'static) -> tokio::task::JoinHandle<(
 }
 
 /// 公布的版本（巡檢每更新一輪加一）：送名單節流用
-pub fn published_gen() -> u64 {
-    lock(&PUBLISHED).1
+pub fn published_gen(dir: &Path) -> u64 {
+    lock(&PUBLISHED).iter().find(|x| x.dir == dir).map_or(0, |x| x.generation)
 }
 
-/// 測試用：公布的列是全域的，會碰它的整合測試要先拿這把鎖，免得互相蓋掉
 #[cfg(test)]
-pub(crate) static PUBLISHED_TEST_LOCK: Mutex<()> = Mutex::new(());
-
-/// 測試用：直接設定公布的列
-#[cfg(test)]
-pub(crate) fn set_published_for_test(now_ms: u64, rows: Vec<WindowRow>) {
-    let mut p = lock(&PUBLISHED);
-    *p = (now_ms, p.1 + 1, rows);
+pub(crate) fn set_published_for_test(dir: &Path, now_ms: u64, rows: Vec<WindowRow>) {
+    publish(dir, now_ms, rows);
 }
 
 /// 回報名單要帶的列；`age_s` 加上公布之後又過了幾秒（巡檢停了、ASN 卡住，數字就會變老）
-pub fn published_rows(now_ms: u64) -> Vec<WindowRow> {
+pub fn published_rows(dir: &Path, now_ms: u64) -> Vec<WindowRow> {
     let g = lock(&PUBLISHED);
-    let extra = now_ms.saturating_sub(g.0) / 1000;
-    g.2.iter().map(|r| WindowRow { age_s: r.age_s.saturating_add(extra), ..r.clone() }).collect()
+    let Some(p) = g.iter().find(|x| x.dir == dir) else { return Vec::new() };
+    let extra = now_ms.saturating_sub(p.at) / 1000;
+    p.rows.iter().map(|r| WindowRow { age_s: r.age_s.saturating_add(extra), ..r.clone() }).collect()
 }
 
 #[cfg(test)]

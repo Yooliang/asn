@@ -67,14 +67,15 @@ fn 啟用後仍不能自填寄件人_也不開放收信() {
 }
 
 #[test]
-fn 啟用後頻率限制照舊_每視窗每小時上限() {
+fn 啟用後也不限寄信次數_私信與群組連寄都送得出去() {
     let b = backend(200);
-    let mut f = headless(&b.url(), true, Some("T-收件匣"));
-    f.env.send_per_hour = 1;
-    assert_eq!(go(&f.env, &["send", "--to", "PC1", "--body", "一", "--no-reply"], "").0, 0);
-    let (c, _, err) = go(&f.env, &["send", "--room", "g1", "--body", "二"], "");
-    assert_eq!(c, 3);
-    assert!(err.contains("被擋：視窗「T-收件匣」每小時最多寄 1 封"), "{err}");
+    let f = headless(&b.url(), true, Some("T-收件匣"));
+    for n in 0..40 {
+        assert_eq!(go(&f.env, &["send", "--to", "PC1", "--body", &format!("私信{n}"), "--no-reply"], "").0, 0);
+        let (c, _, err) = go(&f.env, &["send", "--room", "g1", "--body", &format!("群組{n}")], "");
+        assert_eq!(c, 0, "{err}");
+    }
+    assert_eq!((b.of("send").len(), b.of("room_post").len()), (40, 40));
 }
 
 #[test]

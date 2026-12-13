@@ -725,6 +725,8 @@ async fn supervise(spec: WorkerSpec, sh: Arc<Shared>, line_tx: mpsc::UnboundedSe
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod to_exact_tests;
 #[cfg(all(test, target_os = "linux"))]
 mod group_tests;
 

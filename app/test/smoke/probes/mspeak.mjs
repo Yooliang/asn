@@ -22,6 +22,10 @@ export const mspeakProbeSource = () => `(async () => {
   first.click(); await sleep(250);
   if (!(globalThis.__smokeSpeak || []).includes('stop')) return { ok: false, why: '再按一次，外殼沒有收到停止' };
   if (first.classList.contains('on')) return { ok: false, why: '停止後喇叭鈕還是停止樣子' };
+  first.click(); await sleep(250);
+  for (const x of (globalThis.__smokeSpeak || []).filter(x => x && x.id)) globalThis.__asnReadEvent?.(JSON.stringify({ t: 'read-done', id: x.id }));
+  await sleep(250);
+  if (first.classList.contains('on')) return { ok: false, why: '外殼回報念完了，喇叭鈕還卡在停止' };
   first.click(); await sleep(250);   // 留在念出中，截圖看得到停止鈕
   return { ok: true, why: '' };
   } catch (e) { return { ok: false, why: String(e && e.message || e) } }
@@ -32,4 +36,5 @@ export default {
   kind: '手機念出訊息的喇叭鈕',
   source: () => mspeakProbeSource(),
   table: scenario => (scenario.state?.mSpeak ? { __speak: true } : undefined),   // 假的念出外殼（smoke-lib 的 injectSource 讀 __speak）
+  scenarios: [{ name: 'list-phone-speak', page: 'pages/list/list.html', width: 360, height: 760, state: { signedIn: true, partnerTab: true, lineMsgs: true, mSpeak: true }, ready: '#app.win .shell.merged', probe: { mspeak: true } }],
 }

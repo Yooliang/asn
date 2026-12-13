@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { OTHER_VENDORS, SWITCH_NOTICE, accountLine, codexLine, createAccountsUi, isFinalStatus, remoteStatusText } from '../../ui/lib/account/claude-accounts.mjs'
 import { BAD_REQUEST_TEXT } from '../../ui/lib/notice/plain-errors.mjs'
+import { ROSTER_POLL_MS } from '../../ui/lib/account/account-roster.mjs'
 import { acctErrorText } from '../../ui/lib/account/acct-error.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
@@ -243,8 +244,9 @@ test('Grok：帳號庫清單進狀態；切換呼叫本機指令並重抓；遠�
 
 test('手機要求切換後的彈窗：Claude 不說要重開、不提已併掉的舊選項，指到現在的「允許切換帳號」（Grok 照舊要重開）', async () => {
   const fs = await import('node:fs')
-  const html = fs.readFileSync(new URL('../../ui/pages/list/list.html', import.meta.url), 'utf8')
-  const block = html.slice(html.indexOf('accounts.state.incoming.length'), html.indexOf('av-menu launch-picker'))
+  const src = fs.readFileSync(new URL('../../ui/parts/account-dialogs.mjs', import.meta.url), 'utf8')
+  const block = src.slice(src.indexOf('export const AsnAcctIncoming'))
+  assert.ok(block.length > 0 && block.includes('export const AsnAcctDone'), '找不到兩個彈窗元件')
   assert.ok(block.includes('不用再到這台確認') === false, '舊選項已整合進「允許切換帳號」')
   assert.ok(block.includes('「允許切換帳號」'))
   assert.ok(!/Claude 視窗要關掉重開/.test(block), 'Claude 切換不用重開')
@@ -273,7 +275,8 @@ test('#1883 只重讀額度查詢狀態：不重抓帳號清單；讀不到（�
 
 test('重讀額度接線：每 5 分鐘重讀、打開設定頁時重讀；帳號回報不靠畫面定時', () => {
   const js = jsSource('ui/pages/list/list.js')
-  assert.match(js, /setInterval\(\(\) => \{ void accounts\.refreshQuota\(\);[^\n]*\}, 5 \* 60_000\)/)
+  assert.match(js, /setInterval\(\(\) => \{ void accounts\.refreshQuota\(\);[^\n]*\}, ROSTER_POLL_MS\)/)
+  assert.equal(ROSTER_POLL_MS, 5 * 60_000)
   assert.doesNotMatch(js, /accounts\.report\(\)/)   // #374 起同一支也順便讀帳號列表
   assert.match(js, /const settingShown = k => \{[^]*?if \(k\) void accounts\.refreshQuota\(\)[^]*?watch\(\(\) => ui\.panel\.setting, settingShown, \{ immediate: true \}\)/)
   assert.match(js, /watch\(\(\) => narrowSet\.panel\?\.catKey, k => \{ if \(k\) settingShown\(k\) \}\)/)
@@ -313,7 +316,7 @@ test('守門：電腦版每分鐘檢查、只在設備分類開著時重讀；�
   const src = jsSource('ui/pages/list/list.js')
   // #2158 改：排程換成共用的 createReportScheduler（每分鐘檢查、頁面關掉就停、讀成功的每 5 分鐘也重讀）
   // #1860：離線的設備不排重讀（isOnline），背景不排程（排程預設看 document.visibilityState，見 report-reload.mjs）；仍只在設備分類開著時重讀（isOpen: devicesOpen）
-  assert.match(src, /createReportScheduler\(\{ run: \(\) => accounts\.retryReports\(otherDeviceNodes\(\), \{ isOnline: deviceOnline \}\), isOpen: devicesOpen \}\)/)
+  assert.match(src, /createReportScheduler\(\{ run: \(\) => accounts\.retryReports\(otherDeviceNodes\(\), \{ isOnline: deviceOnline \}\), isOpen: devicesOpen, isVisible: \(\) => listSeen\(\), onVisibleChange: fn => listScreen\.onVisibility\(fn\) \}\)/)
   assert.match(src, /const deviceOnline = n => isDeviceOnline\(n, friends\.value, \{ selfNode: info\.node, asn: asnMap\.value, cloudOnline: cloudOnline\.value \}\)/)
   assert.match(read('ui/lib/core/report-reload.mjs'), /isVisible = docVisible/, '背景不排程')
   assert.match(src, /watch\(devicesOpen, open => \{ if \(open\) reportScheduler\.start\(\); else reportScheduler\.stop\(\) \}, \{ immediate: true \}\)/)

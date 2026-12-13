@@ -138,7 +138,7 @@ const BASE_SCENARIOS = [
   // 電腦版「通知」大分頁（方案 A）：整合模式右邊顯示內容、分離模式開通知對話視窗、窄視窗（360）只顯示右邊並有「‹ 通知」返回鈕
   { name: 'list-notice-merged', page: 'pages/list/list.html', width: 900, height: 640, state: { signedIn: true, dnotice: 'merged' }, ready: '#app.win .top-tabs .ttab-notice', probe: DNOTICE_PROBES.merged, shot: 'list-notice-merged.png' },
   { name: 'list-notice-split', page: 'pages/list/list.html', width: 360, height: 660, state: { signedIn: true, dnotice: 'split' }, ready: '#app.win .top-tabs .ttab-notice', probe: DNOTICE_PROBES.split, shot: 'list-notice-split.png' },
-  { name: 'list-notice-narrow', page: 'pages/list/list.html', width: 360, height: 640, state: { signedIn: true, dnotice: 'narrow' }, ready: '#app.win .top-tabs .ttab-notice', probe: DNOTICE_PROBES.narrow, shot: 'list-notice-narrow-360.png' },
+  { name: 'list-notice-narrow', page: 'pages/list/list.html', width: 360, height: 640, state: { signedIn: true, dnotice: 'narrow' }, ready: '#app.win .m-tabs button[data-tab="notice"]', probe: DNOTICE_PROBES.narrow, shot: 'list-notice-narrow-360.png' },
   { name: 'chat', page: 'pages/chat/chat.html?id=P%2Fdemo', state: { signedIn: true }, ready: '#app.win' },
   { name: 'onboard', page: 'pages/onboard/onboard.html', state: { signedIn: true, onboard: true }, ready: '#app.win' },
   { name: 'login', page: 'pages/login/login.html', state: { signedIn: false, needsLogin: true }, ready: '#app.win' },
@@ -204,6 +204,7 @@ const BASE_SCENARIOS = [
   // #1421 B 之三：可以看終端的夥伴，頂端右邊有「看終端」圓鈕
   { name: 'list-modern-more', page: 'pages/list/list.html', width: 900, height: 640, state: { signedIn: true, bar: 'offline', chatMsgs: true, skin: 'modern' }, ready: '#app.win .actionbar', probe: MENU_ICONS_PROBE, shot: 'list-modern-more.png' },
   { name: 'm-modern-ops', page: 'pages/m/m.html', state: { signedIn: true, mbar: 'claude', skin: 'modern' }, ready: '#app.m .m-chat .chatpane', probe: MENU_ICONS_PROBE, shot: 'm-modern-ops.png' },
+  { name: 'm-line-ops', page: 'pages/m/m.html', state: { signedIn: true, mbar: 'claude', skin: 'line' }, ready: '#app.m .m-chat .chatpane', probe: MENU_ICONS_PROBE, shot: 'm-line-ops.png' },
   { name: 'm-modern-term', page: 'pages/m/m.html', state: { signedIn: true, mtermview: true, skin: 'modern' }, ready: '#app.m .m-head-term', probe: SKIN_PROBE, shot: 'm-modern-term.png' },
   { name: 'list-tabs', page: 'pages/list/list.html', width: 420, height: 720, state: { signedIn: true }, ready: '#app.win .top-tabs .ttab', probe: DTABS_PROBE, shot: 'list-tabs.png' },
   // #1531：電腦版名單頂端精簡，三種外觀各一張（真點框內放大鏡、真點「＋」選單裡的建立／加入群組）
@@ -285,11 +286,11 @@ const BASE_SCENARIOS = [
   { name: 'm-line-list', page: 'pages/m/m.html', state: { signedIn: true, mbar: 'claude', mtab: 'list', skin: 'line' }, ready: '#app.m section[aria-label="夥伴"] .m-buddy', probe: LINE_PROBES.mobileList, shot: 'm-line-list.png' },
   { name: 'list-line-nav', page: 'pages/list/list.html', width: 900, height: 640, state: { signedIn: true, bar: 'offline', skin: 'line' }, ready: '#app.win .top-tabs .ttab', probe: LINE_PROBES.deskNav, shot: 'list-line-nav.png' },
   { name: 'list-line-nav-notice', page: 'pages/list/list.html', width: 900, height: 640, state: { signedIn: true, dnotice: 'merged', skin: 'line' }, ready: '#app.win .top-tabs .ttab-notice .rtab-count', probe: LINE_PROBES.deskNavNotice, shot: 'list-line-nav-notice.png' },
-  { name: 'list-line-nav-notice-narrow', page: 'pages/list/list.html', width: 500, height: 640, state: { signedIn: true, dnotice: 'merged', skin: 'line' }, ready: '#app.win .top-tabs .ttab-notice .rtab-count', probe: LINE_PROBES.deskNavNotice, shot: 'list-line-nav-notice-narrow.png' },
+  { name: 'list-line-nav-notice-narrow', page: 'pages/list/list.html', width: 500, height: 640, state: { signedIn: true, dnotice: 'merged', skin: 'line' }, ready: '#app.win .m-tabs button[data-tab="notice"] .red', probe: LINE_PROBES.deskNavNotice, shot: 'list-line-nav-notice-narrow.png' },
   { name: 'list-line-chat', page: 'pages/list/list.html', width: 900, height: 640, state: { signedIn: true, partnerTab: true, lineMsgs: true, skin: 'line' }, ready: '#app.win .chat-area .compose-main', probe: LINE_PROBES.deskChat, shot: 'list-line-chat.png' },
   { name: 'list-line-narrow', page: 'pages/list/list.html', width: 500, height: 640, state: { signedIn: true, partnerTab: true, lineMsgs: true, skin: 'line' }, ready: '#app.win .chat-area .compose-main', probe: LINE_PROBES.deskNarrow, shot: 'list-line-narrow.png' },
   { name: 'list-line-desk', page: 'pages/list/list.html', width: 900, height: 640, state: { signedIn: true, partnerTab: true, lineMsgs: true, lineDesk: true, skin: 'line' }, ready: '#app.win .list .g-head', probe: { lineDesk: 'wide' }, shot: 'list-line-desk.png' },
-  { name: 'list-line-desk-narrow', page: 'pages/list/list.html', width: 500, height: 640, state: { signedIn: true, partnerTab: true, lineMsgs: true, lineDesk: true, skin: 'line' }, ready: '#app.win .list .g-head', probe: { lineDesk: 'narrow' }, shot: 'list-line-desk-narrow.png' },
+  { name: 'list-line-desk-narrow', page: 'pages/list/list.html', width: 500, height: 640, state: { signedIn: true, partnerTab: true, lineMsgs: true, lineDesk: true, skin: 'line' }, ready: '#app.win .m-tabs', probe: { lineDesk: 'narrow' }, shot: 'list-line-desk-narrow.png' },
   { name: 'm-line-nav', page: 'pages/m/m.html', state: { signedIn: true, mbar: 'claude', mtab: 'list', skin: 'line' }, ready: '#app.m section[aria-label="夥伴"] .m-buddy', probe: LINE_PROBES.mobileNav, shot: 'm-line-nav.png' },
   { name: 'm-line-compose-ui', page: 'pages/m/m.html', state: { signedIn: true, mbar: 'offline', lineMsgs: true, skin: 'line' }, ready: '#app.m .m-chat .chatpane', probe: { lineUi: { mode: 'phone', part: 'compose' } }, shot: 'm-line-compose-ui.png' },
   { name: 'list-line-compose-ui', page: 'pages/list/list.html', width: 900, height: 640, state: { signedIn: true, partnerTab: true, lineMsgs: true, skin: 'line' }, ready: '#app.win .actionbar', probe: { lineUi: { mode: 'desk', part: 'compose' } }, shot: 'list-line-compose-ui.png' },
@@ -299,6 +300,7 @@ const BASE_SCENARIOS = [
   { name: 'list-line-times', page: 'pages/list/list.html', width: 900, height: 640, state: { signedIn: true, partnerTab: true, lineMsgs: true, skin: 'line' }, ready: '#app.win .actionbar', probe: { lineTimes: true }, shot: 'list-line-times.png' },
   { name: 'm-line-table-360', page: 'pages/m/m.html', width: 360, state: { signedIn: true, mbar: 'offline', lineTable: true, skin: 'line' }, ready: '#app.m .m-chat .chatpane', probe: { lineM: 'table' }, shot: 'm-line-table-360.png' },
   { name: 'm-line-table-412', page: 'pages/m/m.html', width: 412, state: { signedIn: true, mbar: 'offline', lineTable: true, skin: 'line' }, ready: '#app.m .m-chat .chatpane', probe: { lineM: 'table' }, shot: 'm-line-table-412.png' },
+  { name: 'm-line-table-swipe', page: 'pages/m/m.html', width: 360, state: { signedIn: true, mbar: 'offline', lineTable: true, skin: 'line' }, ready: '#app.m .m-chat .chatpane', probe: { lineM: 'swipe' } },
   { name: 'm-line-dict', page: 'pages/m/m.html', state: { signedIn: true, mbar: 'offline', lineMsgs: true, lineDict: true, skin: 'line' }, ready: '#app.m .m-chat .chatpane', probe: { lineM: 'dict' }, shot: 'm-line-dict.png' },
   { name: 'm-speak-aero', page: 'pages/m/m.html', state: { signedIn: true, mbar: 'offline', lineMsgs: true, mSpeak: true, skin: 'aero' }, ready: '#app.m .m-chat .chatpane', probe: { mspeak: true }, shot: 'm-speak-aero.png' },
   { name: 'm-speak-modern', page: 'pages/m/m.html', state: { signedIn: true, mbar: 'offline', lineMsgs: true, mSpeak: true, skin: 'modern' }, ready: '#app.m .m-chat .chatpane', probe: { mspeak: true }, shot: 'm-speak-modern.png' },

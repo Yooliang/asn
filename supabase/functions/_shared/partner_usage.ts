@@ -15,11 +15,12 @@ export interface PartnerUsageRow {
   /** 其中子代理用掉的 */
   sub_tokens: number;
   /** 壓縮次數 */
-  compact: number;
+  compact: number | null;
   /** 電腦算出這份用量到現在過了幾秒（後台用自己的時鐘換成時間點，不信電腦的時鐘） */
   age_s: number;
   /** 可選（#2728）：這位夥伴設定的自動交接次數（設定頁範圍內的整數）；沒開自動交接、舊版電腦端沒送、格式不合＝不帶這個鍵 */
   compact_limit?: number | null;
+  custom_config?: boolean;
 }
 
 export const USAGE_ROWS_MAX = 100;
@@ -42,7 +43,7 @@ function compactLimit(v: unknown): number | null {
 /**
  * 整理 usage：不是陣列或超過 100 列＝整份不要（回 null，夥伴同步照常）；
  * 某一列壞（不是物件、對話編號格式不對、任何數字缺少／不是有限數字／超出上限）＝只丟那一列。
- * 只留白名單內的七個必填欄位與一個可選欄位 compact_limit（自動交接次數；不合格式只是這一欄當沒有，不丟那一列、其他用量照收）。沒有任何好列＝回 null
+ * 只留白名單內的六個必填欄位、可缺的壓縮次數 compact（缺或 null＝這次不知道，帶 null）、兩個可選欄位 compact_limit 與 custom_config（不合格式只是這一欄當沒有，不丟那一列）。沒有任何好列＝回 null
  */
 export function parsePartnerUsage(raw: unknown): PartnerUsageRow[] | null {
   if (!Array.isArray(raw) || raw.length > USAGE_ROWS_MAX) return null;
@@ -55,11 +56,16 @@ export function parsePartnerUsage(raw: unknown): PartnerUsageRow[] | null {
     const output_tokens = num(o.output_tokens, TOKENS_MAX);
     const cache_read_tokens = num(o.cache_read_tokens, TOKENS_MAX);
     const sub_tokens = num(o.sub_tokens, TOKENS_MAX);
-    const compact = num(o.compact, COMPACT_MAX);
+    const compactMissing = o.compact === undefined || o.compact === null;
+    const compact = compactMissing ? null : num(o.compact, COMPACT_MAX);
     const age_s = num(o.age_s, AGE_S_MAX);
-    if (new_tokens === null || output_tokens === null || cache_read_tokens === null || sub_tokens === null || compact === null || age_s === null) continue;
+    if (new_tokens === null || output_tokens === null || cache_read_tokens === null || sub_tokens === null || (!compactMissing && compact === null) || age_s === null) continue;
     const compact_limit = compactLimit(o.compact_limit);
-    out.push({ session_id: o.session_id, new_tokens, output_tokens, cache_read_tokens, sub_tokens, compact, age_s, ...(compact_limit === null ? {} : { compact_limit }) });
+    const custom_config = typeof o.custom_config === "boolean" ? o.custom_config : null;
+    out.push({
+      session_id: o.session_id, new_tokens, output_tokens, cache_read_tokens, sub_tokens, compact, age_s,
+      ...(compact_limit === null ? {} : { compact_limit }), ...(custom_config === null ? {} : { custom_config }),
+    });
   }
   return out.length ? out : null;
 }

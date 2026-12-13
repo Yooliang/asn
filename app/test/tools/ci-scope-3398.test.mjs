@@ -34,12 +34,18 @@ const TABLE = [
   ['空清單預設全跑', [], { shots: true, effects: true }],
   ['只動後台', ['supabase/functions/a/index.ts', 'supabase/migrations/1.sql'], { shots: false, effects: false }],
   ['只動文件', ['docs/開發紀律.md', 'README.md'], { shots: false, effects: false }],
-  ['只動 Rust 也全跑（冒煙探測讀 lib.rs 與 tests/fixtures）', ['app/src-tauri/src/foo.rs', 'app/src-tauri/gen/android/app/x.kt'], { shots: true, effects: true }],
+  ['只動 Rust、手機專案、設定檔：畫面工具不讀，不跑', ['app/src-tauri/src/foo.rs', 'app/src-tauri/src/bridge/core.rs', 'app/src-tauri/gen/android/app/x.kt', 'app/src-tauri/Cargo.toml', 'app/src-tauri/tauri.conf.json'], { shots: false, effects: false }],
+  ['只動其他 Rust 測試資料：不跑', ['app/src-tauri/tests/fixtures/term-screens/a.txt', 'app/src-tauri/tests/fixtures/grok-models/a.json', 'app/src-tauri/tests/it.rs'], { shots: false, effects: false }],
+  ['Rust 加畫面檔：畫面檔照跑', ['app/src-tauri/src/foo.rs', 'app/ui/lib/x.mjs'], { shots: true, effects: true }],
+  ['Rust 加探測讀的檔：照跑', ['app/src-tauri/src/foo.rs', 'app/src-tauri/src/lib.rs'], { shots: true, effects: true }],
+  ['同名樣式不誤判：lib.rs 只認 src 底下那支', ['app/src-tauri/src/bridge/lib.rs', 'app/src-tauri/lib.rs'], { shots: false, effects: false }],
   ['只動 lib.rs', ['app/src-tauri/src/lib.rs'], { shots: true, effects: true }],
   ['只動 agy 型號樣本', ['app/src-tauri/tests/fixtures/agy-models/sample.txt'], { shots: true, effects: true }],
   ['只動 codex 型號樣本', ['app/src-tauri/tests/fixtures/codex-models/debug-models.json'], { shots: true, effects: true }],
   ['只動節點測試', ['app/test/ui/x.test.mjs', 'app/test/tools/y.test.mjs', 'app/test/golden/css-orphans-baseline.json'], { shots: false, effects: false }],
   ['只動發版腳本', ['release/tag_check.mjs'], { shots: false, effects: false }],
+  ['官網的後端網址設定檔：prep 會產進畫面，全跑', ['site/public/link/config.mjs'], { shots: true, effects: true }],
+  ['其他官網檔：不跑', ['site/public/index.html', 'site/public/link/other.mjs'], { shots: false, effects: false }],
   ['只動圖片：跑截圖不跑設定效果', ['app/ui/img/logo.svg'], { shots: true, effects: false }],
   ['只動觸控目標基準：跑截圖不跑設定效果', ['app/test/golden/hit-targets-baseline.json'], { shots: true, effects: false }],
   ['只動故意改畫面登記：跑截圖不跑設定效果', ['app/test/golden/shots-intended/3281.json'], { shots: true, effects: false }],
@@ -53,6 +59,25 @@ test('#3398 範圍表：改到哪些路徑一定跑哪些畫面檢查', () => {
     const { shots, effects } = scopeOf(files)
     assert.deepEqual({ shots, effects }, want, label)
   }
+})
+
+const PREVIEW_TABLE = [
+  ['預覽站本身', ['web/check.mjs'], true],
+  ['預覽站的畫面清單', ['web/lib/screens.mjs'], true],
+  ['畫面', ['app/ui/pages/list/list.html'], true],
+  ['冒煙零件', ['app/test/smoke/lib/cdp-lib.mjs'], true],
+  ['prep 與相依清單', ['release/prep.mjs', 'app/package-lock.json'], true],
+  ['建置共用檔', ['build/lib/vendor-files.mjs'], true],
+  ['只動文件', ['docs/開發紀律.md'], false],
+  ['只動 Rust', ['app/src-tauri/src/bridge/core.rs'], false],
+  ['只動節點測試', ['app/test/tools/web-preview-vendor-3486.test.mjs'], false],
+  ['長得像但不是', ['webx/a.mjs', 'app/uix/a.js'], false],
+  ['空清單預設跑', [], true],
+]
+
+test('#3486 預覽站瀏覽器檢查的範圍：動到 web/、畫面與預覽站讀的檔才跑；web/ 不連帶觸發畫面比對', () => {
+  for (const [label, files, want] of PREVIEW_TABLE) assert.equal(scopeOf(files).preview, want, label)
+  assert.deepEqual({ shots: scopeOf(['web/check.mjs']).shots, effects: scopeOf(['web/check.mjs']).effects }, { shots: false, effects: false })
 })
 
 test('#3398 畫面工具真的會匯入的檔，全部都判為全跑（匯入推導，改了匯入關係這條會紅）', () => {
@@ -113,7 +138,7 @@ test('#3398 畫面工具讀的檔（new URL 與 readFile 的目標）解析出�
     for (const m of [...src.matchAll(URL_LITERAL), ...src.matchAll(HERE_LITERAL)]) {
       const target = path.posix.normalize(path.posix.join(path.posix.dirname(f), m[2]))
       targets.add(target)
-      for (const t of [target, target.endsWith('/') ? target : `${target}/`]) assert.notEqual(kindOf(t), 'none', `${f}：讀 ${target}，卻在略過名單裡（kind=none）`)
+      for (const t of /\.\w+$/.test(target) ? [target] : [target, target.endsWith('/') ? target : `${target}/`]) assert.notEqual(kindOf(t), 'none', `${f}：讀 ${target}，卻在略過名單裡（kind=none）`)
     }
     for (const m of src.matchAll(READ_CALL)) {
       const arg = m[1].trim()
@@ -139,8 +164,36 @@ test('#3398 只改冒煙探測會讀的 src-tauri 檔也要跑比對（實際樣
   }
 })
 
+test('#3437 冒煙工具程式碼裡出現的 src-tauri 路徑，每一條都判為全跑（新增讀 Rust 檔的探測會紅）', () => {
+  const found = new Set()
+  const execPathFiles = []
+  for (const f of smokeFiles()) {
+    const code = fs.readFileSync(new URL(f, repo), 'utf8').split('\n').filter(l => !/^\s*(\/\/|\*|\/\*)/.test(l)).map(l => l.replace(/\s\/\/.*$/, '')).join('\n')
+    for (const m of code.matchAll(/src-tauri\/[\w./-]+/g)) found.add(path.posix.normalize(`app/${m[0]}`))
+    if (/['"`]src-tauri['"`]/.test(code)) execPathFiles.push(f)
+  }
+  for (const want of ['app/src-tauri/src/lib.rs', 'app/src-tauri/tests/fixtures/agy-models/sample.txt', 'app/src-tauri/tests/fixtures/codex-models/debug-models.json']) assert.ok(found.has(want), `${want}：掃描沒找到，掃描失效`)
+  for (const t of found) assert.equal(kindOf(t), 'all', `${t}：畫面工具讀它，卻沒判成全跑`)
+  assert.deepEqual(execPathFiles, ['app/test/smoke/shots/shot.mjs'], '以片段組路徑指向 src-tauri 的只能是 shot.mjs（執行檔路徑，畫面比對不啟動它）；新增的要先確認會不會讀到')
+  const compare = ['ui-shots', 'hit-targets', 'settings-effects', 'settings-effects-merge', 'ui-shots-lib', 'ui-shots-repeat', 'ui-shots-intended', 'settings-effects-lib', 'settings-effects-scope', 'hit-targets-lib']
+  for (const n of compare) assert.doesNotMatch(fs.readFileSync(new URL(`app/test/smoke/shots/${n}.mjs`, repo), 'utf8'), /\.\/shot\.mjs/, `${n}：比對工具不可匯入 shot.mjs（它會啟動 Rust 執行檔）`)
+})
+
 test('#3398 workflow 的 changes 工作用 ci/scope.mjs，不在 workflow 裡另寫路徑清單', () => {
   const wf = fs.readFileSync(new URL('.github/workflows/asn-ui-shots.yml', repo), 'utf8')
   assert.match(wf, /node ci\/scope\.mjs/)
   assert.doesNotMatch(wf, /app\/ui\/\*\|shared\/\*/)
+})
+
+test('#3486 預覽站檢查的工作：看 changes 的 preview、只在 PR 跑、先建再檢查、不吞失敗', () => {
+  const wf = fs.readFileSync(new URL('.github/workflows/asn-ui-shots.yml', repo), 'utf8').replace(/\r\n/g, '\n')
+  const job = wf.match(/^  web-preview:\n([\s\S]*?)(?=^  \S|(?![\s\S]))/m)?.[1] ?? ''
+  assert.ok(job, '找不到 web-preview 工作')
+  assert.match(job, /needs: changes\n/)
+  assert.match(job, /if: needs\.changes\.outputs\.preview == 'true'/)
+  assert.match(job, /\bgithub\.event_name\b.*\bpull_request\b/)
+  assert.ok(job.indexOf('node web/build.mjs') > 0 && job.indexOf('node web/build.mjs') < job.indexOf('node web/check.mjs --skin aero'), '要先建再檢查')
+  assert.ok(job.indexOf('node release/prep.mjs') < job.indexOf('node web/build.mjs'), '建之前要先產 vendor')
+  assert.doesNotMatch(job.replace(/^\s*#.*$/gm, ''), /continue-on-error|\|\| true/)
+  assert.match(wf, /preview: \$\{\{ steps\.diff\.outputs\.preview \}\}/)
 })

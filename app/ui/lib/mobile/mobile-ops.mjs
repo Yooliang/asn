@@ -2,6 +2,7 @@
 // 管理夥伴視窗的判斷（誰能按、為什麼不能按、請求內容、進度文字）全部用 lib/partner/partner-ops.mjs，這裡不另寫一套。
 // node 與瀏覽器都能跑，不碰 DOM、不碰 Tauri。給人看的文字純繁體中文，不顯示節點代號與夥伴 ID。
 import { isChatKey } from '../partner-id.mjs'
+import { toastDuration } from '../core/ui-kit.mjs'
 import { MENU_KEYS, OP_DONE_HIDE_MS, OP_UNCONFIRMED_HIDE_MS, partnerEngine } from '../partner/partner-ops.mjs'
 import { isMergedAway } from '../notice/notice.mjs'
 
@@ -54,18 +55,19 @@ export function moveRun(runs, from, to) {
 }
 
 // 夥伴操作的狀態列（#1907）：run＝{ op, name, view }；回 null＝不顯示。只有一行字（text），不放步驟、不放補充、不放任何按鈕。
-// 擁有者 11-21：狀態列裡不放按鈕；失敗的那一行留著，直到下一個操作的結果把它蓋掉（要重試就再按一次原本的操作）
+// 擁有者 12-13（#3827）：狀態列不放按鈕；失敗依字數 6～12 秒後退回額度列（滑鼠／手指按住暫停），對話尾端留記錄
 const FAIL_NEXT_STEP = '，再按一次就會重試'
+const bannerText = v => (v?.phase === 'failed' && !v.noRetry ? `${String(v.text ?? '').trim().replace(/[。.]$/, '')}${FAIL_NEXT_STEP}` : v?.text)
 export function runBanner(run) {
   const v = run?.view
   if (!v) return null
   // 失敗後面接一句能做的事（沒有按鈕可按，要說清楚下一步；再按也沒用的失敗，例如找不到對話紀錄，view.noRetry 就不接）
-  const text = v.phase === 'failed' && !v.noRetry ? `${String(v.text ?? '').trim().replace(/[。.]$/, '')}${FAIL_NEXT_STEP}` : v.text
+  const text = bannerText(v)
   return { phase: v.phase, done: v.done === true, text, hideMs: hideAfterMs(v) }
 }
 // 要在對話尾端留記錄的夥伴操作：失敗一律留；成功只有「換班接手」留（交接結果之後還要查）。其他操作成功、進行中、還沒確認都不留。
 // 記錄的字就是狀態列的字：#1907 的規矩，交接檔位置等細節不放畫面（view.log 只進 ui.log），所以這裡也不會有路徑
-export const OP_RECORD_ON_DONE = ['handover']
+export const OP_RECORD_ON_DONE = ['rename', 'model', 'close', 'handover', 'resume', 'restart']
 export const opWantsRecord = (op, phase) => phase === 'failed' || (phase === 'done' && OP_RECORD_ON_DONE.includes(op))
 
 // 對話最下面那條狀態列要顯示的夥伴操作進度或結果（#2177）：電腦與手機共用；跟原本的狀態列一樣「夥伴名：句子」。沒有進度回 null（那一行就回到額度列）。
@@ -74,11 +76,11 @@ export function opLineNote(run) {
   const b = runBanner(run)
   if (!b) return null
   const name = String(run?.name ?? '').trim()
-  return { phase: b.phase, done: b.done, text: name ? `${name}：${b.text}` : b.text, record: opWantsRecord(run?.op, b.phase) && run.view.noted !== true, seq: Number(run?.seq) || 0, ...(run.view.noteRid ? { rid: run.view.noteRid } : {}) }
+  return { phase: b.phase, done: b.done, text: name ? `${name}：${b.text}` : b.text, record: opWantsRecord(run?.op, b.phase) && run.view.noted !== true, seq: Number(run?.seq) || 0, ...(run.view.noteRid ? { rid: run.view.noteRid } : {}), ...(run.view.recText ? { recText: name ? { ...run.view.recText, head: `${name}：${run.view.recText.head}` } : run.view.recText } : {}) }
 }
-// 成功 4 秒後自己消失；「已送出、還沒確認」15 秒後消失（沒有按鈕可按，不能留到按）；失敗與進行中不消失。
+// 成功 4 秒後自己消失；「已送出、還沒確認」15 秒後消失；失敗依字數 6～12 秒（toastDuration）；進行中不消失（#3827）。
 // 有 rows（詳情）的成功結果是給對話框看的，不在狀態列自動收
-export const hideAfterMs = v => (v?.phase === 'done' && !(v.rows ?? []).length ? OP_DONE_HIDE_MS : v?.phase === 'unconfirmed' ? OP_UNCONFIRMED_HIDE_MS : 0)
+export const hideAfterMs = v => (v?.phase === 'done' && !(v.rows ?? []).length ? OP_DONE_HIDE_MS : v?.phase === 'unconfirmed' ? OP_UNCONFIRMED_HIDE_MS : v?.phase === 'failed' ? toastDuration('fail', bannerText(v)) : 0)
 
 // 進行中的畫面更新（切換帳號、夥伴詳情共用）：每次送出先編一個號（token），只有它還是最新的那一次，才把進度寫進畫面的 st.view；
 // 離開畫面或送出另一次之後，舊的那次照樣做完，只是不再更新畫面。currentToken() 到更新發生時才取最新的號（號碼放在呼叫端的 let 裡）

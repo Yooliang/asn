@@ -110,7 +110,7 @@ pub(crate) fn free_memory_bytes() -> Option<u64> {
     (unsafe { GlobalMemoryStatusEx(&mut m) } != 0).then_some(m.avail_phys)
 }
 
-#[cfg(all(feature = "gui", not(windows)))]
+#[cfg(all(term_host, not(windows)))]
 pub(crate) fn free_memory_bytes() -> Option<u64> {
     None
 }

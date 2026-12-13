@@ -79,7 +79,7 @@ const HUB_ON_RECV = /^(?:core|h|[\w$.?]*(?:hub|Hub))$/
 // 事件名引數：單引號／雙引號／反引號字面值（後面要緊接 , 或 )，不然是「'a' + b」這種運算式），其餘一律當運算式
 const ARG = "(?:'([^'\\n]*)'(?=\\s*[,)])|\"([^\"\\n]*)\"(?=\\s*[,)])|`([^`]*)`(?=\\s*[,)])|([^,)]+))"
 const QUOTED = /^(?:'([^'\n]*)'|"([^"\n]*)"|`([^`]*)`)$/
-const INFRA = new Set(['lib/core/event-hub.mjs', 'lib/core/rust-bridge.mjs', 'lib/core/core.mjs'])   // 事件中心本身：名字是參數，不是畫面檔
+const INFRA = new Set(['lib/core/event-hub.mjs', 'lib/core/rust-bridge.mjs', 'lib/core/core.mjs', 'lib/mobile/shell-events.mjs'])   // 事件中心本身：名字是參數，不是畫面檔
 const isEntry = (n) => /^(?:pages\/[^/]+\/)?[^/]+\.js$/.test(n) && n !== 'themes/skin-boot.js'   // 搬前是 ui/ 根上的 .js；現在的視窗入口在 pages/<頁>/（readDir 只放進跟頁同名的入口檔），測試用的假檔（w.js）照舊寫在根上
 const resolveImports = (src) => [...src.matchAll(/from\s+['"](\.[^'"]+)['"]|import\s+['"](\.[^'"]+)['"]/g)].map((m) => m[1] ?? m[2])
 const normName = (from, rel) => path.posix.normalize(path.posix.join(path.posix.dirname(from), rel))
@@ -163,7 +163,7 @@ export const sitesOf = (files, file) => {
 const READY_FOR_RE = new RegExp(`(?:${DOT}readyFor${CALL_OPEN}|(?<![\\w$.])readyFor\\s*\\?\\.\\s*\\()\\s*(?:\\[([^\\]]*)\\]|([^)]*))`, 'g')
 const readyForNames = (files, file) => [...stripComments(file.src).matchAll(READY_FOR_RE)].flatMap((m) => (m[1] === undefined ? [null] : m[1].split(',').map((x) => x.trim()).filter(Boolean).map((x) => tokenName(files, file, x))))
 
-// tauri.mjs 自己的訂閱：模組層那座 hub、initFrame 預設那座 hub、以及直接 listen 的（relay-report-bell 走 listen 回呼）
+// tauri.mjs 自己的訂閱：模組層那座 hub、initFrame 預設那座 hub、以及直接 listen 的
 const tauriSites = (file) => {
   const s = stripComments(file.src)
   const out = []

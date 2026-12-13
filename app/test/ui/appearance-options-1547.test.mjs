@@ -100,12 +100,21 @@ test('#1547 切外觀的後台寫法：skin 指令只改 skin，不碰分頁依�
   assert.ok(list.includes('const setTabDim = v => Object.assign(dims, withTabDim(dims, v))') && list.includes("case 'tabDim': setTabDim(value); break"), '只有使用者自己改分頁依才連帶調分組依')
 })
 
-test('#1547 LINE 下不放寬「分組依」選項：仍排除存著的分頁依；分頁依藏起來不影響', () => {
-  const m = mountComponent(SettingsPanel, { st: baseState('line', { tabDim: 'device', groupDim: 'status' }), catKey: 'look' })
-  try {
-    const opts = m.findAll('select[aria-label="分組依"] option').map(o => o.getAttribute('value'))
-    assert.deepEqual(opts, ['status', 'engine'], 'tabDim=device 時分組只有活躍度、廠商')
-  } finally { m.unmount() }
+test('#2077 LINE 下「分組依」不排除被藏起來的分頁依：三個選項都可選；其他外觀照舊排除', () => {
+  for (const tabDim of ['status', 'engine', 'device']) {
+    const m = mountComponent(SettingsPanel, { st: baseState('line', { tabDim, groupDim: 'status' }), catKey: 'look' })
+    try {
+      const opts = m.findAll('select[aria-label="分組依"] option').map(o => o.getAttribute('value'))
+      assert.deepEqual(opts, ['status', 'engine', 'device'], `LINE 下 tabDim=${tabDim} 時分組三個都可選`)
+    } finally { m.unmount() }
+  }
+  for (const skin of ['aero', 'modern']) {
+    const m = mountComponent(SettingsPanel, { st: baseState(skin, { tabDim: 'device', groupDim: 'status' }), catKey: 'look' })
+    try {
+      const opts = m.findAll('select[aria-label="分組依"] option').map(o => o.getAttribute('value'))
+      assert.deepEqual(opts, ['status', 'engine'], `${skin} 下照舊排除分頁依 device`)
+    } finally { m.unmount() }
+  }
 })
 
 test('#1547 分類摘要只列看得到的選項：現代不含工具列位置原值；LINE 不含頭像、底色、分頁依原值', () => {

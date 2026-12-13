@@ -31,11 +31,10 @@ pub const CAUSE: &str = "共用的終端服務中斷了";
 /// 十分鐘內又中斷時，每位夥伴的失敗原因
 pub const COOLDOWN_REASON: &str = "終端服務十分鐘內又中斷了，這次沒有自動接回，請手動喚醒";
 
-/// 夥伴窗格的結束碼是不是「當掉類」（#2578 S0）：`0xC0000000`～`0xCFFFFFFF`（`0xC000013A` 除外），或 `0x40010004`。
-/// 其他（含 0、1、-1、`0xC000013A`）照舊當自己結束
+/// 夥伴窗格的結束碼是不是「當掉類」（#2578 S0）：`0xC0000000`～`0xCFFFFFFF`（`0xC000013A` 除外），或 `0x40010004`；非 Windows 另加被信號中止的 132、134～137、139。
+/// 其他（含 0、1、-1、`0xC000013A`、143）照舊當自己結束，判斷表見 `exit_class`
 pub fn crash_exit_code(code: i32) -> bool {
-    let c = code as u32;
-    ((0xC000_0000..=0xCFFF_FFFF).contains(&c) && c != 0xC000_013A) || c == 0x4001_0004
+    super::exit_class::is_crash(code)
 }
 
 /// 夥伴結束寫進 ui.log 的那一行（純函式）：編號、結束碼（十進位與十六進位）、判成哪一種。不放畫面內容。
@@ -109,7 +108,7 @@ pub fn labels(list: &[Member]) -> Vec<String> {
 pub fn crash_reason(crashed: &[(Member, i32)]) -> String {
     let mut codes: Vec<String> = Vec::new();
     for (_, code) in crashed {
-        let text = format!("0x{:08X}", *code as u32);
+        let text = super::exit_class::crash_code_text(*code);
         if !codes.contains(&text) {
             codes.push(text);
         }
@@ -591,15 +590,18 @@ impl Tracker {
     }
 }
 
+pub type LogFn = std::sync::Arc<dyn Fn(&str) + Send + Sync>;
+
 /// 正式環境的對外動作
-#[cfg(feature = "gui")]
+#[cfg(term_host)]
 struct RealSink {
     work_dir: std::path::PathBuf,
     data_dir: std::path::PathBuf,
     terms: std::sync::Arc<super::term::LiveTerms>,
+    log: LogFn,
 }
 
-#[cfg(feature = "gui")]
+#[cfg(term_host)]
 impl super::mux_round::Sink for RealSink {
     fn open(&self, pid: u32) -> Option<Box<dyn ProcHandle>> {
         open_process(pid)
@@ -612,31 +614,45 @@ impl super::mux_round::Sink for RealSink {
         if let Some(base) = super::mux::default_base() {
             super::mux::note(&base.join("ASN").join("m"), line);
         }
+        (self.log)(line);
     }
     fn dispose_stuck(&self, expected: (u32, u64), seq: u64) -> super::mux::Disposal {
         self.terms.dispose_stuck_mux(expected, seq)
     }
     fn resume(&self, partners: Vec<Member>, resume: bool) {
-        let (wd, dd) = (self.work_dir.clone(), self.data_dir.clone());
-        if !dispatch("asn-mux-resume", move || super::auto_resume::after_mux_crash(&wd, &dd, &partners, resume)) {
+        let (wd, dd, log) = (self.work_dir.clone(), self.data_dir.clone(), self.log.clone());
+        if !dispatch("asn-mux-resume", move || super::auto_resume::after_mux_crash(&wd, &dd, &partners, resume, &*log)) {
             elog!("接回夥伴的背景工作開不了（不影響監看）");
         }
     }
 }
 
-/// 把啟動時讀到的上次狀態寫進程式紀錄與 mux.log
-#[cfg(feature = "gui")]
-fn log_startup_state(w: &Watch, file_age_secs: Option<Option<u64>>, counts: (usize, usize)) {
-    let line = w.startup_line(file_age_secs, counts);
+#[cfg(term_host)]
+fn note_both(log: &LogFn, line: &str) {
     elog!("{line}");
     if let Some(base) = super::mux::default_base() {
-        super::mux::note(&base.join("ASN").join("m"), &line);
+        super::mux::note(&base.join("ASN").join("m"), line);
     }
+    log(line);
+}
+
+#[cfg(feature = "gui")]
+pub fn ui_log_fn(work_dir: &Path) -> LogFn {
+    let dir = work_dir.to_path_buf();
+    std::sync::Arc::new(move |line| {
+        let _ = crate::ui_log::append(&dir, &[format!("{} info [ASN] {line}", crate::quota_core::iso_secs(crate::heartbeat::now_ms() as i64))]);
+    })
+}
+
+/// 把啟動時讀到的上次狀態寫進程式紀錄與 mux.log
+#[cfg(term_host)]
+fn log_startup_state(log: &LogFn, w: &Watch, file_age_secs: Option<Option<u64>>, counts: (usize, usize)) {
+    note_both(log, &w.startup_line(file_age_secs, counts));
 }
 
 /// 背景執行緒：ASN 啟動後一直跑。沒開 mux 模式時 `mux_snapshot` 回 None，什麼都不做
-#[cfg(feature = "gui")]
-pub fn start(terms: std::sync::Arc<super::term::LiveTerms>, work_dir: &Path, data_dir: &Path) {
+#[cfg(term_host)]
+pub fn start(terms: std::sync::Arc<super::term::LiveTerms>, work_dir: &Path, data_dir: &Path, log: LogFn) {
     // 沒有工作資料夾（還沒有節點金鑰）：沒有地方記，也沒有收發室能通知，不監看（#859）
     if std::env::args().any(|a| a == "--shot") || state_file(work_dir).is_none() {
         return;
@@ -648,13 +664,13 @@ pub fn start(terms: std::sync::Arc<super::term::LiveTerms>, work_dir: &Path, dat
         w.attach(terms.watch_ledger());
         let age = w.written_age(&file, crate::heartbeat::now_ms());
         // 啟動時讀到的上次狀態留一行（#1837）：之後查「新 ASN 有沒有接上舊狀態」有依據
-        log_startup_state(&w, age, terms.partner_term_counts());
+        log_startup_state(&log, &w, age, terms.partner_term_counts());
         let mut first = true;
         let started = std::time::Instant::now();
         let mut tracker = Tracker::new(cfg!(windows));
         // 監看自己看不到終端服務時也要有訊號（11-10 30家用：02:22～11:59 每輪都看不到，一行紀錄都沒有）
         let mut blind = Blind::default();
-        let sink = RealSink { work_dir: work_dir.clone(), data_dir: data_dir.clone(), terms: terms.clone() };
+        let sink = RealSink { work_dir: work_dir.clone(), data_dir: data_dir.clone(), terms: terms.clone(), log: log.clone() };
         let mut guard = super::mux_round::StuckGuard::default();
         loop {
             // 第一輪不等：ASN 重開時收掉的已結束夥伴，要盡快讓收發室知道
@@ -671,22 +687,14 @@ pub fn start(terms: std::sync::Arc<super::term::LiveTerms>, work_dir: &Path, dat
                     if blind.step(false) == BlindEvent::Became {
                         let now = crate::heartbeat::now_ms();
                         let line = blind_line(&reason);
-                        elog!("{line}");
-                        if let Some(base) = super::mux::default_base() {
-                            super::mux::note(&base.join("ASN").join("m"), &line);
-                        }
-                        let _ = crate::ui_log::append(&work_dir, &[format!("{} info [ASN] {line}", crate::quota_core::iso_secs(now as i64))]);
+                        note_both(&log, &line);
                         queue_blind(&work_dir, now);
                     }
                 }
                 continue;
             };
             if blind.step(true) == BlindEvent::Recovered {
-                let line = "又看得到終端服務的狀態了";
-                elog!("{line}");
-                if let Some(base) = super::mux::default_base() {
-                    super::mux::note(&base.join("ASN").join("m"), line);
-                }
+                note_both(&log, "又看得到終端服務的狀態了");
                 clear_blind(&work_dir);
             }
             let now = crate::heartbeat::now_ms();
@@ -701,6 +709,8 @@ pub fn start(terms: std::sync::Arc<super::term::LiveTerms>, work_dir: &Path, dat
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod signal_tests;
 
 mod blind_notice;
 mod recheck_quit;
@@ -710,10 +720,10 @@ pub use self::blind_notice::{BLIND_FILE, BLIND_ROUNDS, Blind, BlindEvent, NOTICE
 #[allow(unused_imports)]
 use self::event_log::{hex_text, parse_pid};
 #[allow(unused_imports)]
-#[cfg(all(not(windows), feature = "gui"))]
+#[cfg(all(not(windows), term_host))]
 use self::event_log::{event_log_text};
 #[allow(unused_imports)]
-#[cfg(all(windows, feature = "gui"))]
+#[cfg(all(windows, term_host))]
 use self::event_log::{event_log_text};
 #[allow(unused_imports)]
 #[cfg(windows)]

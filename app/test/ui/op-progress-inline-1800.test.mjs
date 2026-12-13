@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { createOpRunner, makeOpRun, runPartnerOp } from '../../ui/lib/partner/partner-ops-ui.mjs'
-import { currentResult, dismissResult } from '../../ui/lib/core/ui-kit.mjs'
+import { currentResult, dismissResult, toastDuration } from '../../ui/lib/core/ui-kit.mjs'
 import { OP_DONE_HIDE_MS, OP_GIVE_UP_MS, OP_PROGRESS_TEXT, OP_UNCONFIRMED_HIDE_MS, opProgressView } from '../../ui/lib/partner/partner-ops.mjs'
 import { hideAfterMs, runBanner } from '../../ui/lib/mobile/mobile-ops.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 import { buildArchiveRequest, runArchive } from '../../ui/lib/partner/archive.mjs'
@@ -256,11 +256,15 @@ test('#1800 電腦功能列：狀態列不再有開新夥伴的接線；對話�
 
 
 // ---- #1907 夥伴操作狀態列：只有一行字、不放按鈕；成功 4 秒、未確認 15 秒自己消失；滑鼠／手指停著時暫停倒數 ----
-test('#1907 自動消失的時間：成功 4000、未確認 15000、失敗與進行中 0、成功但有詳情列 0（hideAfterMs 與 runBanner 一致）', () => {
+test('#1907 自動消失的時間：成功 4000、未確認 15000、失敗依 toastDuration（6～12 秒）、進行中與有詳情列 0（hideAfterMs 與 runBanner 一致）', () => {
   assert.equal(OP_DONE_HIDE_MS, 4000); assert.equal(OP_UNCONFIRMED_HIDE_MS, 15000)
+  const longFail = '沒有成功：' + '字'.repeat(80)
   const cases = [
     [{ phase: 'done', done: true, text: 'x' }, 4000], [{ phase: 'unconfirmed', done: true, text: 'x' }, 15000],
-    [{ phase: 'failed', done: true, text: 'x' }, 0], [{ phase: 'working', done: false, text: 'x' }, 0], [{ phase: 'sent', done: false, text: 'x' }, 0],
+    [{ phase: 'failed', done: true, text: 'x' }, toastDuration('fail', 'x，再按一次就會重試')],
+    [{ phase: 'failed', done: true, text: longFail }, 12000],
+    [{ phase: 'failed', done: true, text: 'x', noRetry: true }, 6000],
+    [{ phase: 'working', done: false, text: 'x' }, 0], [{ phase: 'sent', done: false, text: 'x' }, 0],
     [{ phase: 'done', done: true, text: 'x', rows: [{ label: 'PID', value: '1' }] }, 0],
   ]
   for (const [v, ms] of cases) {
@@ -333,7 +337,7 @@ test('#1907 守門：狀態列（PartnerOpStrip 範本、list.html／actionbar �
     for (const m of src.matchAll(/<partner-op-strip\b[^>]*>([\s\S]*?)<\/partner-op-strip>/g)) { strips++; assert.doesNotMatch(m[0], /<button/, n + ' 的 partner-op-strip 裡沒有按鈕') }
     assert.doesNotMatch(src, /partner-op-strip[^>]*@launch-new/, n)
   }
-  assert.ok(strips >= 1, 'list.html 有 partner-op-strip')
+  assert.equal(strips, 0, '名單頁不放 partner-op-strip（進度走底部條）')
   assert.match(read('ui/lib/chat/actionbar.mjs'), /<partner-op-strip [^>]*><\/partner-op-strip>/)
   // #2177：手機也不再有獨立橫幅，進度是 chat-pane 最下面那條狀態列；那一行沒有按鈕，按住暫停倒數接到 holdRun／releaseRun
   const m = read('ui/pages/m/m.html')

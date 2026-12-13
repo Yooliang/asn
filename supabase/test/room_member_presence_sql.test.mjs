@@ -15,6 +15,7 @@ const DIR = new URL('../migrations/', import.meta.url)
 const MIG = '20261025000000_room_member_presence.sql'
 const MIG2 = '20261026300000_room_member_pi_provider.sql'   // 之後又重定義同一支函式（多帶 provider）
 const MIG3 = '20261123120000_online_window.sql'            // 再後面又重定義一次（在線門檻改引用 relay.online_window()）：改函式文字的還原驗證三份都要改，否則後面那份會蓋掉改動
+const MIG4 = '20261214400000_node_online_by_report.sql'
 const read = f => fs.readFileSync(new URL(f, DIR), 'utf8').replace(/\r\n/g, '\n').replace(/create extension if not exists \w+[^;]*;/g, '')
 const files = fs.readdirSync(DIR).filter(f => f.endsWith('.sql')).sort()
 
@@ -138,7 +139,7 @@ test('還原驗證：3 分鐘改 3 小時、或讓真人也帶欄位，對應測
   await slow.exec(`update relay.roster set seen_at = now() - interval '10 minutes' where node = '${W1}' and name = '管理'`)
   assert.equal(byName((await membersAs(slow, { node: P1, room: r1, signed: U1 })).members, '管理').online, true, '門檻放寬後離線的變在線＝測試有效')
   const humFields = s => s.replace("when p_member like '~%' then '{}'::jsonb", "when p_member like '~%' then jsonb_build_object('online', true)")
-  const hum = await boot({ mutate: { [MIG]: humFields, [MIG2]: humFields, [MIG3]: humFields } })
+  const hum = await boot({ mutate: { [MIG]: humFields, [MIG2]: humFields, [MIG3]: humFields, [MIG4]: humFields } })
   const r2 = await room2(hum)
   const human = (await membersAs(hum, { node: P1, room: r2, signed: U1 })).members.find(m => m.member_kind === 'human')
   assert.ok('online' in human, '真人也帶欄位＝守門測試有效')

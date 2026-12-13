@@ -9,6 +9,8 @@ import { DETAIL_TEXT } from './partner-status.mjs'
 import { sameAsCurrentName } from '../partner-id.mjs'
 import { BAD_REQUEST_TEXT, OFFLINE_TEXT, hasCjk, isOffline, isSignedOut, msgOf } from '../notice/plain-errors.mjs'
 import { formatTokenCount } from '../usage/usage-format.mjs'
+import { displayDeviceName } from '../device/device-known.mjs'
+import { HANDOVER_PATH_MARK } from '../status/bar-status.mjs'
 
 export const OPS = ['info', 'rename', 'model', 'close', 'handover', 'resume', 'restart', 'remove']
 // Claude 視窗：在線的五項；離線的只有「喚醒」
@@ -483,6 +485,8 @@ export function opProgressView(row, opts) {
   const v = progressOf(row, opts)
   if (v.done && row?.result?.noted === true) v.noted = true   // #3066：電腦端已在對話裡記了系統小字，這裡不用再留本機那行
   if (v.done && typeof row?.result?.note_rid === 'string') v.noteRid = row.result.note_rid   // #3163：後台那則沒帶原因，這裡的完整那行用同一個編號取代它
+  const where = typeof row?.result?.handoff_path === 'string' ? row.result.handoff_path.replace(/[\u0000-\u001f\u007f]/g, ' ').trim() : ''
+  if (v.noteRid && where && v.phase === 'done' && opts?.op === 'handover') v.recText = { head: `${v.text}。${HANDOVER_PATH_MARK}`, path: where, tail: displayDeviceName(opts.device) ? `（在 ${short(displayDeviceName(opts.device), 60)}）` : '' }
   return v
 }
 function progressOf(row, { op = row?.op, sentAt = 0, now = Date.now() } = {}) {
@@ -560,6 +564,7 @@ function contextText(c) {
   const tail = Number.isFinite(used) && Number.isFinite(limit) && limit > 0 ? `${formatTokenCount(used)} / ${formatTokenCount(limit)}` : ''
   return head && tail ? `${head}（${tail}）` : head || tail
 }
+const CONTEXT_MISSING_TEXT = '這台沒有回報'
 const PERM_LABEL = { read: '讀取', write: '寫入', execute: '執行', network: '上網' }
 const VERDICT_TEXT = { allow: '允許', ask: '詢問', deny: '拒絕' }
 const pick = (o, ...keys) => { for (const k of keys) if (o[k] != null && o[k] !== '') return o[k] }
@@ -620,7 +625,7 @@ export function infoRows(result, friend = null) {
     const loaded = modOn != null ? modOn : typeof friend.modLoaded === 'boolean' ? friend.modLoaded : null
     add('Claude 外掛', claudeModText(devMod, loaded))
   } else if (modOn != null) add('ASN 外掛', modOn ? '已安裝' : '沒有安裝')
-  add('上下文用量', contextText(pick(r, 'context', 'context_usage')))
+  add('上下文用量', contextText(pick(r, 'context', 'context_usage')) || (String(engine ?? '').toLowerCase() === 'claude' ? CONTEXT_MISSING_TEXT : ''))
   // 收發室自己跑的背景工作者（ACP）另有的欄位
   const perm = r.permissions && typeof r.permissions === 'object' && !Array.isArray(r.permissions) ? r.permissions : null
   if (perm) {

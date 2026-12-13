@@ -151,6 +151,18 @@ export const AsnHelp = {
   template: `<button type="button" class="asn-help" :aria-label="label" :aria-expanded="open ? 'true' : 'false'" @click="open = !open">？</button><asn-note v-if="open">{{ text }}</asn-note>`,
 }
 
+export const TIP_ALIGNS = Object.freeze(['center', 'end'])
+export const AsnHoverTip = {
+  name: 'AsnHoverTip',
+  props: {
+    id: { type: String, required: true },
+    text: { type: String, default: '' },
+    align: { type: String, default: 'center', validator: v => TIP_ALIGNS.includes(v) },
+  },
+  setup(props) { return { cls: () => ['asn-hover-tip', `at-${TIP_ALIGNS.includes(props.align) ? props.align : 'center'}`] } },
+  template: `<span :class="cls()" :id="id" role="tooltip">{{ text }}</span>`,
+}
+
 // ---------- 結果提示（#2425 位置 D；規範見 docs/畫面規範.md〈四之一〉） ----------
 // 剛做完的動作結果（封存、釘選滿、切換帳號…）：成功 4 秒、失敗 6 秒起（依字數延長到最多 12 秒，見 toastDuration）後自己消失，滑鼠停在上面暫停倒數，同一時間只有一則（新的取代舊的），也可以按「×」關掉。
 // 種類沿用 AsnStatus 的 ok／fail；純資訊不用這個。電腦與手機都呼叫 showResult(kind, text, { at })，頁面根部各掛一個 <asn-toast>（單一元件）。
