@@ -234,7 +234,7 @@
               <asn-device-replace :layout="deviceDetailLayout" :cards="replaceCards" :state="replaceSt" @pick="replacePick" @keep="replaceKeep" @replace="replaceDo"></asn-device-replace>
               <!-- 設備清單與已移除的設備：畫面在共用元件 AsnDeviceList／AsnDeviceRow（#1763 C7a）。一列一台（把手、名稱、第二行狀態、右邊一顆「詳情」）；順序只用拖曳（把手，鍵盤上下鍵），沒有上移／下移鈕（#1860）；已移除的能恢復的給「恢復」，只剩紀錄的給「忘記」 -->
               <asn-device-list :layout="deviceListLayout" :devs="acctDevs" :drag="acctDrag" :removed="removedBlock" :row-line="acctRowLine" :fp-of="acctRowFp" :blocked-of="acctRowBlocked" :blocked-text="KNOWN_TEXT.blockedTag" :forget-busy="kp.busy" :forget-note="KNOWN_TEXT.forgetNote"
-                @open="openAcctInfo" @grip-down="gripDown" @grip-move="gripMove" @grip-up="gripUp" @grip-key="gripKey" @restore="r => acctRestore(r.key)" @forget="r => forgetKnown(r.key)"></asn-device-list>
+                @open="openAcctInfo" @grip-down="gripDown" @grip-move="gripMove" @grip-up="gripUp" @grip-cancel="gripCancel" @grip-key="gripKey" @restore="r => acctRestore(r.key)" @forget="r => forgetKnown(r.key)"></asn-device-list>
               <p class="m-err" v-if="kp.error" role="alert">{{ kp.error }}</p>
               </template>
               <p class="m-fine m-dv-foot" v-if="acctSw.tab === 'accounts'">{{ ACCT_TEXT.quotaNote }}</p>

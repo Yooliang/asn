@@ -138,13 +138,15 @@ export const register: Register = (on, options) => {
     return { result: text, ...(ok ? {} : { isError: true }) } as never
   }).catch(($, e, next) => (next.called ? next(e) : { deny: 'asn_send 發生內部錯誤' }))
 
-  on('tool.call', { tool: 'Bash' }, async ($, e, next) => {
-    const why = guardBash(e.command)
-    if (why) return { deny: why }
-    const r = await next(e)
-    if (!(r as { isError?: boolean } | undefined)?.isError) for (const t of bashTargets(e.command)) turns.replied(t)
-    return r
-  }).catch(($, e, next) => (next.called ? next(e) : { deny: 'asn 寄信守門發生內部錯誤' }))
+  for (const tool of ['Bash', 'PowerShell'] as const) {
+    on('tool.call', { tool }, async ($, e, next) => {
+      const why = guardBash(e.command)
+      if (why) return { deny: why }
+      const r = await next(e)
+      if (!(r as { isError?: boolean } | undefined)?.isError) for (const t of bashTargets(e.command)) turns.replied(t)
+      return r
+    }).catch(($, e, next) => (next.called ? next(e) : { deny: 'asn 寄信守門發生內部錯誤' }))
+  }
 
   // ───── 視窗狀態檔（只看主迴圈 e.agentId === undefined；全部純觀察、一律 next(e)）─────
   on('turn.start', async ($, e, next) => {
