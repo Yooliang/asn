@@ -24,7 +24,24 @@ pub(crate) fn write_line(w: &mut impl Write, args: std::fmt::Arguments<'_>) {
     let _ = w.flush();
 }
 
+#[cfg(test)]
+thread_local! {
+    static CAPTURED: std::cell::RefCell<Option<Vec<String>>> = const { std::cell::RefCell::new(None) };
+}
+
+#[cfg(test)]
+pub(crate) fn capture<R>(f: impl FnOnce() -> R) -> (R, Vec<String>) {
+    CAPTURED.with(|c| *c.borrow_mut() = Some(Vec::new()));
+    let r = f();
+    let lines = CAPTURED.with(|c| c.borrow_mut().take()).unwrap_or_default();
+    (r, lines)
+}
+
 pub(crate) fn stderr_line(args: std::fmt::Arguments<'_>) {
+    #[cfg(test)]
+    if CAPTURED.with(|c| c.borrow_mut().as_mut().map(|v| v.push(std::fmt::format(args))).is_some()) {
+        return;
+    }
     // 電腦版視窗：同一行也寫進 ui.log（#2104；stderr 常是斷掉的管線或沒人看，事後查不到）。
     // 機器資料夾還沒設定時只寫 stderr
     #[cfg(all(desktop, feature = "gui"))]

@@ -117,13 +117,16 @@ test('#3497 乙：390 情境手機名單／設定／內頁與窄版三頁都接�
     'm-390-settings': 'phone-settings',
     'list-390-roster': 'roster',
     'list-390-chat': 'chat',
+    'list-390-chat-ops': 'chat-ops',
     'list-390-settings': 'settings',
     'list-390-inner': 'inner',
     'list-390-notice': 'notice',
     'list-390-plus': 'plus',
+    'list-390-swipe': 'swipe',
   }
   for (const [prefix, kind] of Object.entries(wiring)) {
-    const rows = width390.scenarios.filter(s => s.name.startsWith(`${prefix}-`))
+    const scenarioNames = new Set(['aero', 'modern', 'line'].map(label => `${prefix}-${label}`))
+    const rows = width390.scenarios.filter(scenario => scenarioNames.has(scenario.name))
     assert.equal(rows.length, 3, prefix)
     for (const row of rows) assert.equal(row.probe?.width390, kind, row.name)
   }
@@ -146,4 +149,10 @@ test('#3497 乙：390 情境手機名單／設定／內頁與窄版三頁都接�
   for (const sel of ['.m-set-list .m-row-btn', '.m-guide-entry .m-row-btn', '.nf-host .nf-body']) assert.ok(STRUCTURE_JS.includes(sel), sel)
   assert.ok(STRUCTURE_JS.includes("page === 'inner' ? '.m-fourth .m-head, .nf-host .m-head'"), '內頁頁頭要限定內頁，不能抓到別頁頁頭')
   assert.ok(program.includes("await until(() => !structureWhy('inner', expected.inner[skinKey].phone), 30)"), '手機內頁要等結構到位再量')
+})
+
+test('#3498 第 4 步：390 探測原始碼每種 kind 都解析得過，少一個大括號就紅', () => {
+  const kinds = [...new Set(width390.scenarios.map(s => s.probe?.width390).filter(Boolean))]
+  assert.ok(kinds.includes('chat-ops') && kinds.includes('roster') && kinds.includes('chat'))
+  for (const kind of kinds) assert.doesNotThrow(() => new Function(`return ${width390.source({ width390: kind })}`), kind)
 })

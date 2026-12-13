@@ -387,10 +387,10 @@ test('#2810 掃描器看得更多時：base 上本來就在用的補得進基準
 })
 
 test('#2810 配對例外改記進一般清單照樣紅：比對對象照 base 的配對清單扣，不看 head 的', () => {
-  const raw = scanSources([{ rel: PAIRED_ALLOWED.with, text: '<p class="m-ops-shared" role="note">x</p>' }, { rel: PAIRED_ALLOWED.file, text: 'export const t = `<p class="m-ops-shared" role="note">y</p>`' }])
-  const main = { classes: { 'm-ops-shared': [PAIRED_ALLOWED.with] }, paired: pairedGolden().paired }
-  const head = { classes: { 'm-ops-shared': [PAIRED_ALLOWED.with, PAIRED_ALLOWED.file] } }
-  assert.deepEqual(wire(withScanned(main, raw), raw, head, raw).moreFiles, [`m-ops-shared（${PAIRED_ALLOWED.file}）`])
+  const raw = scanSources([{ rel: 'ui/pages/m/m.html', text: '<p class="m-ops-shared" role="note">x</p>' }, { rel: 'ui/lib/roster/narrow-ops-sheet.mjs', text: 'export const t = `<p class="m-ops-shared" role="note">y</p>`' }])
+  const main = { classes: { 'm-ops-shared': ['ui/pages/m/m.html'] }, paired: { 'm-ops-shared（ui/lib/roster/narrow-ops-sheet.mjs）': { note: PAIRED_NOTE, with: 'ui/pages/m/m.html' } } }
+  const head = { classes: { 'm-ops-shared': ['ui/pages/m/m.html', 'ui/lib/roster/narrow-ops-sheet.mjs'] } }
+  assert.deepEqual(wire(withScanned(main, raw), raw, head, raw).moreFiles, ['m-ops-shared（ui/lib/roster/narrow-ops-sheet.mjs）'])
 })
 
 test('#2425 白名單是精確清單：asn-note-error／asn-note-ok／asn-note-fail 這種不在清單裡的一律照一般規則抓', () => {
@@ -407,58 +407,12 @@ test('#2425 檔案層比對的純邏輯：擴散到新檔、已不用的檔各�
   assert.deepEqual(compareHintFiles(b, new Map([['c-new', ['q.mjs']]])), { spread: [], stale: [] })
 })
 
-const PAIRED_FILE = PAIRED_ALLOWED.file
-const PAIRED_KEYS = pairedAllowedKeys()
-const pairedEntry = { note: PAIRED_NOTE, with: PAIRED_ALLOWED.with }
-const pairedGolden = (paired = Object.fromEntries(PAIRED_KEYS.map(k => [k, pairedEntry]))) => ({ classes: { 'm-ops-shared': [PAIRED_ALLOWED.with] }, paired })
-const pairedFound = (files = [PAIRED_ALLOWED.with, PAIRED_FILE]) => new Map([['m-ops-shared', files]])
-const EMPTY_PAIRED = { notAllowed: [], badNote: [], unknownClass: [], notUsed: [], phoneGone: [] }
-
-test('#2425 配對：窄版 ⋯ 選單與手機同一個畫面，m-ops-shared 只准 narrow-ops-sheet.mjs 這一個新檔用，基準裡的配對沒有別的', () => {
-  assert.deepEqual(PAIRED_KEYS, [`m-ops-shared（${PAIRED_FILE}）`])
-  assert.deepEqual(Object.keys(golden.paired ?? {}).sort(), PAIRED_KEYS)
-  assert.deepEqual(pairedProblems({ golden, foundClasses: scan.classes }), EMPTY_PAIRED)
-  assert.ok(scan.classes.get('m-ops-shared').includes(PAIRED_FILE), '窄版選單真的用了這個 class，配對才有意義')
-  assert.ok(!golden.classes['m-ops-shared'].includes(PAIRED_FILE), '配對不是把新檔記進一般的檔案清單')
-})
-
-test('#2425 配對（紅）：別的新檔用同一個 class 仍然紅，配對只放行 narrow-ops-sheet.mjs', () => {
-  const g = pairedGolden()
-  const f = new Map([['m-ops-shared', [PAIRED_ALLOWED.with, PAIRED_FILE, 'ui/lib/roster/other.mjs']]])
-  assert.deepEqual(compareHintFiles(g.classes, f, g.paired), { spread: ['m-ops-shared（ui/lib/roster/other.mjs）'], stale: [] })
-  assert.deepEqual(compareHintFiles(g.classes, pairedFound(), {}).spread, [`m-ops-shared（${PAIRED_FILE}）`], '沒有配對時窄版選單也是擴散')
-  assert.deepEqual(compareHintFiles(g.classes, pairedFound(), g.paired), { spread: [], stale: [] })
-})
-
-test('#2425 配對（紅）：多記一個配對、別的 class、別的檔、註記寫錯，都紅', () => {
-  const g = pairedGolden({ ...pairedGolden().paired, 'm-err（ui/lib/roster/other.mjs）': pairedEntry })
-  assert.deepEqual(pairedProblems({ golden: g, foundClasses: pairedFound() }).notAllowed, ['m-err（ui/lib/roster/other.mjs）'])
-  const wrongFile = pairedGolden({ [`m-ops-shared（ui/lib/roster/other.mjs）`]: pairedEntry })
-  assert.deepEqual(pairedProblems({ golden: wrongFile, foundClasses: pairedFound() }).notAllowed, ['m-ops-shared（ui/lib/roster/other.mjs）'])
-  const badNote = pairedGolden({ [PAIRED_KEYS[0]]: { note: '待換', with: PAIRED_ALLOWED.with }, [PAIRED_KEYS[1]]: { note: PAIRED_NOTE, with: 'ui/pages/other.html' } })
-  assert.deepEqual(pairedProblems({ golden: badNote, foundClasses: pairedFound() }).badNote, PAIRED_KEYS)
-  const notBase = { classes: {}, paired: pairedGolden().paired }
-  assert.deepEqual(pairedProblems({ golden: notBase, foundClasses: pairedFound() }).unknownClass, PAIRED_KEYS)
-})
-
-test('#2425 配對（紅）：手機頁不再用這兩個 class（手機退場）而配對還在，要把基準搬成窄版自己的條目；窄版不用了配對也要刪', () => {
-  const g = pairedGolden()
-  const phoneGone = pairedProblems({ golden: g, foundClasses: pairedFound([PAIRED_FILE]) })
-  assert.deepEqual(phoneGone.phoneGone, PAIRED_KEYS)
-  assert.deepEqual(pairedProblems({ golden: g, foundClasses: pairedFound([PAIRED_ALLOWED.with]) }).notUsed, PAIRED_KEYS)
-  assert.deepEqual(pairedProblems({ golden: g, foundClasses: pairedFound() }), EMPTY_PAIRED)
-})
-
-test('#2425 配對：配對的檔用處數不算進總用處數與各檔次數（不然「總用處數不增加」永遠過不了）', () => {
-  const html = '<p class="m-ops-shared" role="note">x</p>'.repeat(3)
-  const s = scanSources([{ rel: PAIRED_ALLOWED.with, text: html }, { rel: PAIRED_FILE, text: 'export const t = `<p class="m-ops-shared" role="note">a</p><p class="m-ops-shared" role="note">b</p>`' }])
-  assert.equal(s.uses.get('m-ops-shared'), 5)
-  const w = withoutPaired(s, pairedGolden().paired)
-  assert.equal(w.uses.get('m-ops-shared'), 3)
-  assert.equal(w.byFile.get('m-ops-shared').has(PAIRED_FILE), false)
-  assert.equal(w.byFile.get('m-ops-shared').get(PAIRED_ALLOWED.with), 3)
-  assert.equal(s.uses.get('m-ops-shared'), 5, '原來的掃描結果不被改動')
-  assert.equal(withoutPaired(s, {}).uses.get('m-ops-shared'), 5, '沒有配對就照舊')
+test('#3498 第 4 步：m-ops-shared 配對例外退場，手機與窄版共用同一份選單元件，只剩 phone-frame 一處', () => {
+  assert.deepEqual(pairedAllowedKeys(), [])
+  assert.deepEqual(golden.paired ?? {}, {})
+  assert.deepEqual(golden.classes['m-ops-shared'], ['ui/parts/phone-frame.mjs'])
+  assert.deepEqual(scan.classes.get('m-ops-shared'), ['ui/parts/phone-frame.mjs'])
+  assert.deepEqual(pairedProblems({ golden, foundClasses: scan.classes }), { notAllowed: [], badNote: [], unknownClass: [], notUsed: [], phoneGone: [] })
 })
 
 test('#2425 比對的純邏輯：多出來的、消失的各自抓得到', () => {

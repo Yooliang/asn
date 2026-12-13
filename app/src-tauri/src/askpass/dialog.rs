@@ -174,12 +174,6 @@ pub fn askpass_answer(state: State<'_, Arc<DialogState>>, window: Window, id: u6
     }
 }
 
-/// 設定頁「密碼小幫手」
-#[tauri::command]
-pub fn askpass_helper_info() -> serde_json::Value {
-    super::info()
-}
-
 /// 啟動時呼叫：管道服務跑起來。建不起來（名字被佔、系統不支援）只記一行 log，不影響其他功能
 pub fn start(app: &AppHandle) {
     let state: Arc<DialogState> = app.state::<Arc<DialogState>>().inner().clone();

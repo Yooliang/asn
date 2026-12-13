@@ -9,6 +9,7 @@ export const voiceScreenProbeSource = () => `(async () => {
   const mic = () => [...document.querySelectorAll('.m-chat .tool.icon.dict, .m-chat .mc-dict')].find(vis);
   const screen = () => document.querySelector('.voice-screen');
   const emit = async e => { globalThis.__asnCallEvent(JSON.stringify(e)); await sleep(60) };
+  const held = () => history.state?.sheet === 'voice' || history.state?.asnNarrowSheet === 'voice';
   if (!await until(() => ta() && mic())) return fail('找不到輸入框或麥克風');
   const awake = [];
   globalThis.AsnAndroid.keepAwake = on => awake.push(on);
@@ -24,7 +25,7 @@ export const voiceScreenProbeSource = () => `(async () => {
   await sleep(200);
   if (!await open()) return fail('按麥克風沒有開語音畫面');
   if (document.activeElement === ta()) return fail('語音畫面開著，輸入框還有焦點（鍵盤會跳出來）');
-  if (history.state?.sheet !== 'voice') return fail('沒有佔一筆瀏覽記錄，返回鍵收不掉：' + JSON.stringify(history.state));
+  if (!held()) return fail('沒有佔一筆瀏覽記錄，返回鍵收不掉：' + JSON.stringify(history.state));
   await emit({ t: 'partial', text: '明天下午三點開會' });
   const line = screen().querySelector('.voice-text p').textContent;
   if (line !== '先打的字，明天下午三點開會') return fail('畫面上的字不對：' + line);
@@ -42,14 +43,15 @@ export const voiceScreenProbeSource = () => `(async () => {
   if (getComputedStyle(screen()).backdropFilter.indexOf('blur') < 0) return fail('背景沒有模糊');
   history.back();
   if (!await until(() => !screen())) return fail('返回鍵沒有收掉語音畫面');
-  if (!ta()) return fail('返回鍵把對話也退掉了');
+  await sleep(400);
+  if (!vis(ta())) return fail('返回鍵把對話也退掉了');
   if (ta().value !== '先打的字，明天下午三點開會。') return fail('返回後字沒有帶回輸入框：' + ta().value);
   if (document.activeElement === ta()) return fail('返回後鍵盤跳出來了');
   if (awake.join() !== 'true,false') return fail('螢幕常亮沒有開關：' + awake.join());
   await sleep(200);
   if (!await open()) return fail('第二次開不起來');
   screen().querySelector('.voice-edit').click();
-  if (!await until(() => !screen() && history.state?.sheet !== 'voice')) return fail('回去編輯沒有收掉畫面或記錄');
+  if (!await until(() => !screen() && !held())) return fail('回去編輯沒有收掉畫面或記錄');
   if (document.activeElement !== ta()) return fail('回去編輯後輸入框沒有焦點');
   if (!ta()) return fail('回去編輯把對話退掉了');
   ta().blur();
@@ -68,9 +70,12 @@ export const voiceScreenProbeSource = () => `(async () => {
 
 const scenario = skin => ({ name: `m-voice-${skin}`, page: 'pages/m/m.html', width: 360, state: { signedIn: true, mbar: 'offline', lineMsgs: true, lineDict: true, skin }, ready: '#app.m .m-chat .chatpane', probe: { voiceScreen: true }, shot: `m-voice-${skin}.png` })
 
+const listNarrow = { name: 'list-voice-narrow', page: 'pages/list/list.html', width: 360, height: 760, state: { signedIn: true, partnerTab: true, chatMsgs: true, lineDict: true }, ready: '#app.win', probe: { voiceScreen: true, phoneList: true }, shot: 'list-voice-narrow.png' }
+
 export default {
   key: 'voiceScreen',
   kind: '手機語音輸入整個畫面檢查',
   source: () => voiceScreenProbeSource(),
-  scenarios: ['aero', 'modern', 'line'].map(scenario),
+  table: s => (s.probe?.phoneList ? { __phoneShell: true } : undefined),
+  scenarios: [...['aero', 'modern', 'line'].map(scenario), listNarrow],
 }

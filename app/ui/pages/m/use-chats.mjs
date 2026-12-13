@@ -206,7 +206,7 @@ export function useChats() {
     }
     watch(() => nav.sheet, s => { if (s !== 'photo' && photoShown) chatPaneEl.value?.closeViewer?.() })
     window.addEventListener('keydown', e => { if (e.key === 'Escape') closeOffline() })
-    const headTerm = computed(() => { const p = chatPaneEl.value; return p && p.mSwitch ? p.mToggle : null })
+    const headTerm = computed(() => { const p = chatPaneEl.value; return p && p.mSwitch ? { ...p.mToggle, on: p.remoteShown === true } : null })
     function toggleHeadTerm() { const p = chatPaneEl.value; if (!p || !p.mSwitch) return; if (p.remoteShown) p.showMsgs(); else p.showTerm() }
     const chatLog = computed(() => (isRoomChat(lastChat.value) ? hub.view(roomIdOf(lastChat.value)) : logs[lastChat.value]) ?? [])
     // 群組裡點成員（#1515）：用成員的夥伴代號換成夥伴 id，在夥伴名單裡就換成那一位，推一筆對話分頁的記錄（返回鍵回到群組，見 popstate）；

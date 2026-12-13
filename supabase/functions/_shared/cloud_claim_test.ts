@@ -48,7 +48,7 @@ Deno.test("#3521 start 種類或名字不合格：400，不碰資料庫", async 
     assertEquals(r.status, 400, JSON.stringify(body));
     assertEquals(log.length, 0);
   }
-  assertEquals(parseStartClient({ kind: "cloud" }), { kind: "cloud", name: null });
+  assertEquals(parseStartClient({ kind: "cloud" }), { kind: "cloud", name: null, claimed: null });
 });
 
 Deno.test("#3521 peek：要登入憑證；回種類、自報名字、申請多久了；錯碼照資料庫限次", async () => {
@@ -128,4 +128,41 @@ Deno.test("#3521 poll：核准時綁了帳號，金鑰交給代理時一併告�
   const none = mk(() => ({ status: "approved", id: "c1", bell_topic: "b", owner_name: "良", bind_vendor: null, bind_account: null }));
   const r2 = await handleDeviceCodeAction(none.deps, "device_code_poll", { ip: "i", authHeader: null, body: { device_code: "DEVICECODE" } });
   assertEquals("account" in r2.body, false);
+});
+
+Deno.test("#3835 C 申請自報身分：start 帶廠牌信箱存進申請；不合格或主機帶身分 400 不碰資料庫", async () => {
+  const { deps, log } = mk(() => ({ expires_at: "x", interval: 5 }));
+  const r = await handleDeviceCodeAction(deps, "device_code_start", { ip: "i", authHeader: null, body: { kind: "cloud", name: "芋圓", account: { vendor: "muse", email: " Me@Example.test " } } });
+  assertEquals(r.status, 200);
+  assertEquals(log[0][1].p_claim_vendor, "muse");
+  assertEquals(log[0][1].p_claim_account, "me@example.test");
+  for (const body of [
+    { kind: "cloud", account: { vendor: "gemini", email: "me@example.test" } },
+    { kind: "cloud", account: { vendor: "muse", email: "不是信箱" } },
+    { kind: "cloud", account: { vendor: "muse", email: "a".repeat(110) + "@example.test" } },
+    { account: { vendor: "muse", email: "me@example.test" } },
+  ]) {
+    const bad = mk(() => ({}));
+    const rb = await handleDeviceCodeAction(bad.deps, "device_code_start", { ip: "i", authHeader: null, body });
+    assertEquals(rb.status, 400, JSON.stringify(body));
+    assertEquals(bad.log.length, 0);
+  }
+});
+
+Deno.test("#3835 C peek 回自報身分與帳號在不在頁面上；沒自報照舊不帶", async () => {
+  for (const state of ["new", "existing"]) {
+    const { deps } = mk(() => ({ kind: "cloud", name: "芋圓", age_s: 3, claim_vendor: "muse", claim_account: "me@example.test", account_state: state }));
+    const r = await handleDeviceCodeAction(deps, "device_code_peek", { ip: "i", authHeader: AUTH, body: { user_code: "ABCD-2345" } });
+    assertEquals(r.body.claimed, { vendor: "muse", email: "me@example.test" });
+    assertEquals(r.body.account_state, state);
+  }
+  const none = mk(() => ({ kind: "cloud", name: "芋圓", age_s: 3, claim_vendor: null, claim_account: null, account_state: null }));
+  const r2 = await handleDeviceCodeAction(none.deps, "device_code_peek", { ip: "i", authHeader: AUTH, body: { user_code: "ABCD-2345" } });
+  assertEquals("claimed" in r2.body || "account_state" in r2.body, false);
+});
+
+Deno.test("#3835 C approve 自報與要綁的不一致：409 account_mismatch，不假裝成功", async () => {
+  const { deps } = mk(() => ({ error: "account_mismatch" }));
+  const r = await handleDeviceCodeAction(deps, "device_code_approve", { ip: "i", authHeader: AUTH, body: { user_code: "ABCD-2345", account: { vendor: "muse", email: "other@example.test" } } });
+  assertEquals([r.status, r.body], [409, { error: "account_mismatch" }]);
 });

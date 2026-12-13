@@ -17,7 +17,9 @@ test('標題列色調：忙碌疊黃、離線疊灰，其餘維持原樣', () =>
 })
 
 test('離線疊灰：手機標題列與電腦收件人列都掛 is-offline，樣式是半透明灰、沒有 url 背景；暫離不受影響', () => {
-  assert.match(read('pages/m/m.html'), /'is-offline': chatFriend && !chatFriend\.room && headTone\(chatFriend\.status, chatFriend\) === 'offline'/)
+  assert.match(read('lib/roster/narrow-chat-view.mjs'), /const tone = headTone\(friend\.status, friend\)[\s\S]*?'is-offline': !room && tone === 'offline'/)
+  assert.match(read('parts/phone-frame.mjs'), /<header class="m-head m-chathead" :class="view\.rootClass">/)
+  assert.match(read('pages/m/m.js'), /narrowHeadView\(\{ friend: chatFriend\.value/)
   const css = read('themes/base/mobile.css')
   const rule = css.match(/\.m-chathead\.is-offline\{([^}]*)\}/)?.[1] ?? ''
   assert.match(rule, /background:rgba\(120,128,140,\.\d+\)/); assert.doesNotMatch(rule, /url\(/)
