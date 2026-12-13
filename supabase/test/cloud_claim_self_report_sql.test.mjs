@@ -15,6 +15,9 @@ const down = read('../rollback/20261215050000_cloud_claim_self_report_down.sql')
 test('#3835 C 靜態：自報欄約束收四家、核准不一致有專門錯誤碼、版本號沒撞', () => {
   assert.ok(mig.includes("claim_vendor in ('claude', 'codex', 'grok', 'muse')"))
   assert.ok(mig.includes("'account_mismatch'"))
+  const START8 = 'public.asn_device_code_start(text, text, text, integer, text, text, text, text)'
+  assert.ok(mig.includes(`revoke all on function ${START8} from public, anon, authenticated;`), '八參數開申請只關給後台')
+  assert.ok(mig.includes(`grant execute on function ${START8} to service_role;`))
   assert.ok(down.includes('drop column if exists claim_vendor'))
   const files = fs.readdirSync(new URL('../migrations/', import.meta.url))
   assert.equal(files.filter(f => f.startsWith('20261215050000_')).length, 1, '版本號沒撞')
@@ -97,6 +100,8 @@ test('#3835 C 實跑：回復檔套得上，自報欄拿掉、核准回到第一
   await db.exec(down)
   const cols = (await db.query(`select column_name from information_schema.columns where table_schema = 'relay' and table_name = 'device_codes' and column_name like 'claim_%'`)).rows
   assert.deepEqual(cols, [])
+  const starts = (await db.query(`select p.pronargs from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'asn_device_code_start' order by p.pronargs`)).rows
+  assert.deepEqual(starts, [{ pronargs: 6 }], '回復後開申請只剩六參數版')
   const a = await approve(db, 'usr1', 'muse', 'me@example.test')
   assert.equal(a.bind_vendor, 'muse', '回復後第一張的 muse 綁定還在')
 })
