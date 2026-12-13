@@ -204,6 +204,7 @@ const BASE_SCENARIOS = [
   // #1421 B 之三：可以看終端的夥伴，頂端右邊有「看終端」圓鈕
   { name: 'list-modern-more', page: 'pages/list/list.html', width: 900, height: 640, state: { signedIn: true, bar: 'offline', chatMsgs: true, skin: 'modern' }, ready: '#app.win .actionbar', probe: MENU_ICONS_PROBE, shot: 'list-modern-more.png' },
   { name: 'm-modern-ops', page: 'pages/m/m.html', state: { signedIn: true, mbar: 'claude', skin: 'modern' }, ready: '#app.m .m-chat .chatpane', probe: MENU_ICONS_PROBE, shot: 'm-modern-ops.png' },
+  { name: 'm-line-ops', page: 'pages/m/m.html', state: { signedIn: true, mbar: 'claude', skin: 'line' }, ready: '#app.m .m-chat .chatpane', probe: MENU_ICONS_PROBE, shot: 'm-line-ops.png' },
   { name: 'm-modern-term', page: 'pages/m/m.html', state: { signedIn: true, mtermview: true, skin: 'modern' }, ready: '#app.m .m-head-term', probe: SKIN_PROBE, shot: 'm-modern-term.png' },
   { name: 'list-tabs', page: 'pages/list/list.html', width: 420, height: 720, state: { signedIn: true }, ready: '#app.win .top-tabs .ttab', probe: DTABS_PROBE, shot: 'list-tabs.png' },
   // #1531：電腦版名單頂端精簡，三種外觀各一張（真點框內放大鏡、真點「＋」選單裡的建立／加入群組）
@@ -289,7 +290,7 @@ const BASE_SCENARIOS = [
   { name: 'list-line-chat', page: 'pages/list/list.html', width: 900, height: 640, state: { signedIn: true, partnerTab: true, lineMsgs: true, skin: 'line' }, ready: '#app.win .chat-area .compose-main', probe: LINE_PROBES.deskChat, shot: 'list-line-chat.png' },
   { name: 'list-line-narrow', page: 'pages/list/list.html', width: 500, height: 640, state: { signedIn: true, partnerTab: true, lineMsgs: true, skin: 'line' }, ready: '#app.win .chat-area .compose-main', probe: LINE_PROBES.deskNarrow, shot: 'list-line-narrow.png' },
   { name: 'list-line-desk', page: 'pages/list/list.html', width: 900, height: 640, state: { signedIn: true, partnerTab: true, lineMsgs: true, lineDesk: true, skin: 'line' }, ready: '#app.win .list .g-head', probe: { lineDesk: 'wide' }, shot: 'list-line-desk.png' },
-  { name: 'list-line-desk-narrow', page: 'pages/list/list.html', width: 500, height: 640, state: { signedIn: true, partnerTab: true, lineMsgs: true, lineDesk: true, skin: 'line' }, ready: '#app.win .list .g-head', probe: { lineDesk: 'narrow' }, shot: 'list-line-desk-narrow.png' },
+  { name: 'list-line-desk-narrow', page: 'pages/list/list.html', width: 500, height: 640, state: { signedIn: true, partnerTab: true, lineMsgs: true, lineDesk: true, skin: 'line' }, ready: '#app.win .m-tabs', probe: { lineDesk: 'narrow' }, shot: 'list-line-desk-narrow.png' },
   { name: 'm-line-nav', page: 'pages/m/m.html', state: { signedIn: true, mbar: 'claude', mtab: 'list', skin: 'line' }, ready: '#app.m section[aria-label="夥伴"] .m-buddy', probe: LINE_PROBES.mobileNav, shot: 'm-line-nav.png' },
   { name: 'm-line-compose-ui', page: 'pages/m/m.html', state: { signedIn: true, mbar: 'offline', lineMsgs: true, skin: 'line' }, ready: '#app.m .m-chat .chatpane', probe: { lineUi: { mode: 'phone', part: 'compose' } }, shot: 'm-line-compose-ui.png' },
   { name: 'list-line-compose-ui', page: 'pages/list/list.html', width: 900, height: 640, state: { signedIn: true, partnerTab: true, lineMsgs: true, skin: 'line' }, ready: '#app.win .actionbar', probe: { lineUi: { mode: 'desk', part: 'compose' } }, shot: 'list-line-compose-ui.png' },

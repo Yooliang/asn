@@ -19,6 +19,7 @@
 <link rel="stylesheet" href="../../parts/update-panel.css">
 <link rel="stylesheet" href="../../parts/account-card.css">
 <link rel="stylesheet" href="../../parts/launch-stage.css">
+<link rel="stylesheet" href="../../parts/voice-screen.css">
 <link rel="stylesheet" href="../../themes/base/group.css">
 <link rel="stylesheet" href="../../themes/shared/skin-common.css">
 <link rel="stylesheet" href="../../themes/modern/modern.css">
@@ -170,34 +171,8 @@
 
           <!-- 對話：直接就是最後在聊的那一則（#1438，擁有者選 B，回到 0.2.17 的做法；不先列清單）。還沒有最後一則時顯示提示，請到「夥伴」挑一位。對話內容上方不放按鈕列，管理項目都在右上角「⋯」 -->
           <section class="m-pg m-chat" :class="{ shake, 'is-room': chatFriend && chatFriend.room }" aria-label="對話">
-            <header class="m-head m-chathead" :class="{ 'is-busy': chatFriend && headTone(chatFriend.status, chatFriend) === 'busy', 'is-offline': chatFriend && !chatFriend.room && headTone(chatFriend.status, chatFriend) === 'offline', 'm-plate-head': chatFriend }">
-              <template v-if="chatFriend">
-                <!-- 左上「返回」（擁有者 0.2.21 拍板加回來）：切到「夥伴」分頁。「對話」是瀏覽記錄的最底層，所以走 goTab，不用 history.back()；Aero 與現代、一對一與群組都有。
-                     例外（#2983）：從設備詳情點夥伴進來的，退回那台（chatBack，跟系統返回鍵同一步） -->
-                <button class="m-icon-btn m-back" type="button" aria-label="回夥伴" title="回夥伴" @click="chatBack"><svg class="m-ic" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M15 4.5L7.5 12 15 19.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-                <!-- 現代外觀（#1421 B 之三）：置中名牌＋右邊「看終端」；點名牌開「⋯」選單。復古 Aero 下這兩顆不顯示（mobile.css），照舊是下面的頭像、名字、「⋯」 -->
-                <button class="m-plate" type="button" :class="{ 'is-offline': askPlate.offline }" :aria-label="(opsItems.length || groupItems.length) ? askPlate.aria + '，更多操作' : askPlate.aria" :disabled="!opsItems.length && !groupItems.length" @click="openOps"><img class="m-plate-pic" :class="'st-' + chatFriend.status" :src="avOf(chatFriend)" alt="" width="28" height="28"><b class="m-plate-name" v-html="emo(askPlate.name)"></b><small class="m-plate-sub" v-if="askPlate.sub"><template v-if="prefs.skin === 'line' && askPlate.busy">{{ askPlate.machine }}{{ askPlate.machine ? '・' : '' }}<span class="l-busy">{{ askPlate.state }}</span></template><template v-else>{{ askPlate.sub }}</template></small><small class="m-plate-count" v-if="prefs.skin === 'line' && chatFriend.room && chatFriend.psm">{{ chatFriend.psm }}</small></button>
-                <button class="m-icon-btn m-head-term" type="button" v-if="headTerm" :class="{ on: chatPaneEl && chatPaneEl.remoteShown }" :aria-label="headTerm.label" :title="headTerm.label" @click="toggleHeadTerm"><line-icon :name="headTerm.line"></line-icon></button>
-                <div class="m-head-offline" v-if="chatOffline">
-                  <button class="m-offline-btn" type="button" aria-haspopup="true" :aria-expanded="offlineOpen" :aria-label="chatOffline.aria" :title="chatOffline.title" @click="toggleOffline">{{ chatOffline.label }}</button>
-                  <div class="m-plus-back" v-if="offlineOpen" @click="closeOffline"></div>
-                  <ul class="m-plus-menu m-offline-menu" v-if="offlineOpen" role="group" aria-label="離線的成員"><li v-for="it in chatOffline.items" :key="it.key || it.label" :class="{ 'mem-pick': it.key }" :role="it.key ? 'button' : null" :tabindex="it.key ? 0 : null" :aria-label="it.key ? '開啟和 ' + it.label + ' 的對話' : null" @click="pickOffline(it)" @keydown.enter.prevent="pickOffline(it)" @keydown.space.prevent="pickOffline(it)">{{ it.label }}</li></ul>
-                </div>
-                <button class="m-icon-btn m-head-call" type="button" v-if="prefs.skin === 'line' && chatPaneEl && chatPaneEl.showCallBtn && !chatPaneEl.displayOnly && !headWake" :disabled="chatPaneEl.callActive || chatPaneEl.dictPhase !== 'idle'" aria-label="通話" title="通話" @click="chatPaneEl.startCall()"><line-icon name="call" :size="22"></line-icon></button>
-                <button class="m-icon-btn m-head-call m-head-wake" type="button" v-if="prefs.skin === 'line' && chatFriend && !chatFriend.room && headWake" aria-label="喚醒" title="喚醒" @click="pickOp('resume')"><line-icon name="wake" :size="22"></line-icon></button>
-                <img class="m-pic" :class="'st-' + chatFriend.status" :src="avOf(chatFriend)" alt="" width="44" height="44">
-                <div class="m-head-tx">
-                  <div class="m-title" v-html="emo(chatFriend.nick)"></div>
-                  <div class="m-conn" v-if="chatFriend.room"><span class="m-conn-tx">{{ chatFriend.psm }}</span></div>
-                  <div class="m-conn" v-else-if="askBox && askBox.headLine"><span class="m-conn-tx">{{ askBox.headLine }}</span></div>
-                  <div class="m-conn" v-else><span class="m-conn-tx">{{ friendStatusText(chatFriend) }}<template v-if="chatFriend.psm"> · <span v-html="emo(chatFriend.psm)"></span></template></span></div>
-                </div>
-                <button class="m-icon-btn m-head-more" type="button" aria-label="更多操作" v-if="opsItems.length || groupItems.length" @click="openOps"><svg class="m-ic" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><circle cx="5" cy="12" r="2.4" fill="currentColor"/><circle cx="12" cy="12" r="2.4" fill="currentColor"/><circle cx="19" cy="12" r="2.4" fill="currentColor"/></svg></button>
-              </template>
-              <template v-else>
-                <div class="m-head-tx"><div class="m-title">對話</div></div>
-              </template>
-            </header>
+            <asn-phone-chat-head v-if="chatFriend" :view="phoneChatHead" :friend="chatFriend" :avatar="avOf(chatFriend)" :offline-open="offlineOpen" @back="chatBack" @more="openOps" @term="toggleHeadTerm" @offline="toggleOffline" @pick-offline="pickOffline" @call="chatPaneEl && chatPaneEl.startCall()" @wake="pickOp('resume')"></asn-phone-chat-head>
+            <header v-else class="m-head m-chathead"><div class="m-head-tx"><div class="m-title">對話</div></div></header>
             <p class="m-err m-room-note" v-if="roomNote && chatFriend && chatFriend.room" role="alert">{{ roomNote }}</p>
             <div class="m-peer-strip" v-if="chatFriend && peerStrip" role="status">
               <span class="m-peer-strip-tx">{{ KNOWN_TEXT.stripTitle }}</span>
@@ -259,7 +234,7 @@
               <asn-device-replace :layout="deviceDetailLayout" :cards="replaceCards" :state="replaceSt" @pick="replacePick" @keep="replaceKeep" @replace="replaceDo"></asn-device-replace>
               <!-- 設備清單與已移除的設備：畫面在共用元件 AsnDeviceList／AsnDeviceRow（#1763 C7a）。一列一台（把手、名稱、第二行狀態、右邊一顆「詳情」）；順序只用拖曳（把手，鍵盤上下鍵），沒有上移／下移鈕（#1860）；已移除的能恢復的給「恢復」，只剩紀錄的給「忘記」 -->
               <asn-device-list :layout="deviceListLayout" :devs="acctDevs" :drag="acctDrag" :removed="removedBlock" :row-line="acctRowLine" :fp-of="acctRowFp" :blocked-of="acctRowBlocked" :blocked-text="KNOWN_TEXT.blockedTag" :forget-busy="kp.busy" :forget-note="KNOWN_TEXT.forgetNote"
-                @open="openAcctInfo" @grip-down="gripDown" @grip-move="gripMove" @grip-up="gripUp" @grip-key="gripKey" @restore="r => acctRestore(r.key)" @forget="r => forgetKnown(r.key)"></asn-device-list>
+                @open="openAcctInfo" @grip-down="gripDown" @grip-move="gripMove" @grip-up="gripUp" @grip-cancel="gripCancel" @grip-key="gripKey" @restore="r => acctRestore(r.key)" @forget="r => forgetKnown(r.key)"></asn-device-list>
               <p class="m-err" v-if="kp.error" role="alert">{{ kp.error }}</p>
               </template>
               <p class="m-fine m-dv-foot" v-if="acctSw.tab === 'accounts'">{{ ACCT_TEXT.quotaNote }}</p>
@@ -282,7 +257,7 @@
                 <!-- 新電腦引導卡與它開出來的確認／進度（只在別台、沒有夥伴視窗的電腦詳情出現）。帳號清單與帳號操作不在這裡，只在設定的「帳號」頁（#1860） -->
                 <template v-if="guideNode || (setupSt.node === acctCur.key && setupSt.stage !== 'idle') || (loginSt.node === acctCur.key && loginSt.stage !== 'idle')">
                 <p class="m-err" v-if="guideNode && acctRep && acctRep.msg" role="alert">{{ acctRep.msg }}</p>
-                <new-guide-card v-if="guideOn" btn-class="m-btn" :rows="guideRowList" :hint="guideHintView" @act="guideAct" @site="guideSite" @hide="setGuideHidden(true)"></new-guide-card>
+                <new-guide-card v-if="guideOn" :rows="guideRowList" :hint="guideHintView" @act="guideAct" @site="guideSite" @hide="setGuideHidden(true)"></new-guide-card>
                 <div class="ng-reshow-wrap" v-else-if="guideReshow"><button type="button" class="ng-reshow" @click="setGuideHidden(false)">{{ GUIDE_TEXT.show }}</button></div>
                 <div class="m-dv-body" :class="{ off: !acctCur.online }">
                       <div class="m-dv-vb">
@@ -427,20 +402,8 @@
     </div>
 
     <!-- 「⋯」選單：底部浮層，放在三個分頁之外（分頁排有 transform 與裁切，放裡面會被裁掉）；項目與可按條件全部來自 menuItems -->
-    <div class="m-ops" v-if="nav.sheet === 'ops'" @click.capture="opsClickGuard" @click.self="back">
-      <section class="m-ops-panel" data-toast-anchor="sheet" role="dialog" aria-modal="true" :aria-label="opsTitle">
-        <h2 class="m-ops-h">{{ opsTitle }}</h2>
-        <template v-if="ops.phase === 'menu'">
-          <!-- 關掉用量列後的「用量」：選單第一項（設計稿），錢幣圖示、列高 44 -->
-          <button v-if="usageMenuShown" type="button" class="m-ops-item usage-menu-item" @click="pickUsage"><usage-icon class="mi-ic" name="coin"></usage-icon><span class="m-opt-t">{{ USAGE_TEXT.sheetTitle }}</span></button>
-          <button v-if="opsTargetId" type="button" class="m-ops-item" @click="pickPin"><line-icon class="mi-ic" name="pin"></line-icon><span class="m-opt-t">{{ opsPinLabel }}</span></button>
-          <p class="m-ops-shared" v-for="n in opsView.notes" :key="n" role="note">{{ n }}</p>
-          <button v-for="i in opsView.rows" :key="i.key" type="button" class="m-ops-item" :class="{ off: !i.ok }" :aria-disabled="i.ok ? 'false' : 'true'" :aria-describedby="i.ok ? null : 'ops-why-' + i.key" @click="pickOp(i.key)"><line-icon class="mi-ic" :class="{ danger: isDangerItem(i) }" :name="itemIcon(i)"></line-icon><span class="m-opt-t">{{ i.label }}</span><small class="asn-why" :id="'ops-why-' + i.key" v-if="!i.ok && i.why">{{ i.why }}</small></button>
-          <!-- 群組／邀請排在管理項目之後：喚醒、切換模型最常用，放最前面 -->
-          <button v-for="g in groupItems" :key="g.key" type="button" class="m-ops-item" @click="pickGroup(g.key)"><line-icon class="mi-ic" :name="itemIcon(g)"></line-icon><span class="m-opt-t">{{ g.label }}</span></button>
-          <button type="button" class="m-btn m-ops-cancel" @click="back">取消</button>
-        </template>
-        <template v-else-if="ops.phase === 'rename'">
+    <asn-phone-ops-sheet v-if="nav.sheet === 'ops'" :view="phoneOpsView" :pin="opsTargetId ? { label: opsPinLabel } : null" :menu="ops.phase === 'menu'" @click.capture="opsClickGuard" @pick="phonePickOps" @pin="pickPin" @close="back">
+<template v-if="ops.phase === 'rename'">
           <p class="m-ops-lead">{{ opsText.lead }}</p>
           <input class="set-input m-ops-input" v-model="ops.newName" :maxlength="PARTNER_NAME_MAX" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="新名字" @keydown.enter.prevent="submitOp('rename')">
           <p class="m-err" v-if="ops.error" role="alert">{{ ops.error }}</p>
@@ -487,13 +450,12 @@
           <button type="button" class="m-btn m-btn-big" v-if="ops.view && ops.view.phase === 'failed' && !ops.view.noRetry" @click="retryInfo">{{ OP_PROGRESS_TEXT.retry }}</button>
           <button type="button" class="m-btn m-ops-cancel" @click="back">{{ OP_PROGRESS_TEXT.close }}</button>
         </template>
-      </section>
-    </div>
+    </asn-phone-ops-sheet>
 
     <!-- 用量抽屜（#2708）：按對話底部用量列任一處、或關掉用量列後從「⋯」的「用量」升起；最上面帳號信箱，接著累積 token 明細，然後整寬的「重新起算」（#2731，條上不放鈕）、最底小一點的「校準數字」 -->
     <div class="m-ops" v-if="nav.sheet === 'usage' && usageSheetView" @click.self="closeUsage">
       <section class="m-ops-panel usage-panel" data-toast-anchor="sheet" role="dialog" aria-modal="true" :aria-label="USAGE_TEXT.sheetTitle">
-        <usage-sheet :view="usageSheetView" @since="sinceUsage" @recalc="recalcUsage"></usage-sheet>
+        <usage-sheet :view="usageSheetView" @since="sinceUsage"></usage-sheet>
       </section>
     </div>
 

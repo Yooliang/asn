@@ -11,6 +11,7 @@ import {
   noticeLastAt, noticeUnread, tabDot
 } from '../../lib/mobile/mobile.mjs'
 import { createSheetCloser } from '../../lib/mobile/sheet-closer.mjs'
+import { bindSheetBack } from '../../lib/mobile/sheet-back.mjs'
 import { showResult } from '../../lib/core/ui-kit.mjs'
 import { MOBILE_PHASE_TEXT, createMobileCall } from '../../lib/mobile/mobile-call.mjs'
 import { canDictate, createMobileDictation } from '../../lib/mobile/mobile-dictation.mjs'
@@ -29,7 +30,7 @@ import { invoke, mobileStateApi } from '../../lib/core/tauri.mjs'
 import { deviceNameOf } from '../../lib/device/device-known.mjs'
 import { playUpdateVersion } from '../../lib/update/play-update.mjs'
 import {
-  ROOM_POLL_MS, ROOM_EMPTY_HINT, ROOM_EMPTY_TEXT, ROOM_LOAD_FAIL_TEXT, isRoomChat, roomChatId,
+  ROOM_POLL_MS, ROOM_EMPTY_HINT, ROOM_EMPTY_TEXT, ROOM_GONE_TEXT, ROOM_LOAD_FAIL_TEXT, isRoomChat, reconcileRoomChat, roomChatId,
   roomIdOf, roomPseudoFriend
 } from '../../lib/mobile/mobile-rooms.mjs'
 import { createGroupFlow } from '../../lib/rooms/group-flow.mjs'
@@ -112,6 +113,10 @@ export function useChats() {
       if (isRoomChat(lastChat.value) && nav.tab === 'chats') await showRoom()
     }
     roomsHook.refresh = refreshRooms
+    watch([rooms, roomsLoaded, roomsErr, () => hub.st.signed], () => {
+      const next = reconcileRoomChat(lastChat.value, rooms.value, { loaded: roomsLoaded.value, err: roomsErr.value, signed: hub.st.signed })
+      if (next !== lastChat.value) lastChat.value = next
+    })
     // 讀這個群組新的訊息（接在已有的後面）與待主持人確認的卡片；在看的時候順便標已讀
     async function showRoom() { const id = roomIdOf(lastChat.value); await hub.read(id); await hub.loadCards(id) }
     const postRoom = (chatId, text, opts) => hub.post(roomIdOf(chatId), text, { replySeq: opts?.replySeq })
@@ -174,7 +179,7 @@ export function useChats() {
       if (!isRoomChat(lastChat.value)) return chatPageState(friends.value, lastChat.value)
       const row = roomRowOf(roomIdOf(lastChat.value))
       if (row) return { kind: 'friend', friend: roomPseudoFriend(row), text: '' }
-      return roomsLoaded.value ? { kind: 'empty', friend: null, text: ROOM_EMPTY_TEXT } : { kind: 'loading', friend: null, text: roomsErr.value ? ROOM_LOAD_FAIL_TEXT : '載入中…' }
+      return roomsLoaded.value ? { kind: 'empty', friend: null, text: rooms.value.length ? ROOM_GONE_TEXT : ROOM_EMPTY_TEXT } : { kind: 'loading', friend: null, text: roomsErr.value ? ROOM_LOAD_FAIL_TEXT : '載入中…' }
     })
     const chatFriend = computed(() => chatState.value.friend)
     const chatEmptyText = computed(() => chatState.value.text)
@@ -205,7 +210,7 @@ export function useChats() {
     }
     watch(() => nav.sheet, s => { if (s !== 'photo' && photoShown) chatPaneEl.value?.closeViewer?.() })
     window.addEventListener('keydown', e => { if (e.key === 'Escape') closeOffline() })
-    const headTerm = computed(() => { const p = chatPaneEl.value; return p && p.mSwitch ? p.mToggle : null })
+    const headTerm = computed(() => { const p = chatPaneEl.value; return p && p.mSwitch ? { ...p.mToggle, on: p.remoteShown === true } : null })
     function toggleHeadTerm() { const p = chatPaneEl.value; if (!p || !p.mSwitch) return; if (p.remoteShown) p.showMsgs(); else p.showTerm() }
     const chatLog = computed(() => (isRoomChat(lastChat.value) ? hub.view(roomIdOf(lastChat.value)) : logs[lastChat.value]) ?? [])
     // 群組裡點成員（#1515）：用成員的夥伴代號換成夥伴 id，在夥伴名單裡就換成那一位，推一筆對話分頁的記錄（返回鍵回到群組，見 popstate）；
@@ -307,8 +312,19 @@ export function useChats() {
       })),
     } : null
     // 語音輸入（純輸入法，不限對象）：同一套外殼；這支手機沒有語音辨識服務就不給（畫面不出現按鈕）
+    const voiceHeld = ref(false)
+    let voiceOnBack = null
+    const voiceSheet = bindSheetBack({ record: 'voice', nav, push: sheet => go({ tab: nav.tab, chat: nav.chat, sheet }), gate: fourthNav, isOpen: () => voiceHeld.value, onBack: () => voiceOnBack?.() })
+    const holdBack = onBack => {
+      if (!voiceSheet.open()) return null
+      voiceOnBack = onBack
+      voiceHeld.value = true
+      return () => { voiceOnBack = null; voiceHeld.value = false }
+    }
     const dictApi = canDictate(bridge?.call) ? {
       newDictation: ({ hints, onText } = {}) => createMobileDictation({ hints, onText, native: bridge.call, reactive, log: m => console.info('[ASN]', m) }),
+      holdBack,
+      keepAwake: on => bridge?.keepAwake(on),
     } : null
     const onCallState = on => { callOn.value = on; if (on) speaker?.stop(); bridge?.keepAwake(on) }   // 開始通話就停掉念出（兩邊不要同時出聲）
     const sendTo = async (id, text, opts) => { if (isRoomChat(id)) return postRoom(id, text, opts); const r = await core.send(id, text, opts); if (!r.ok) console.info('[ASN] send failed', r.error) }

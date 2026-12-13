@@ -5,6 +5,9 @@ import path from 'node:path'
 import { createRequire } from 'node:module'
 import { root } from '../build/lib/root.mjs'
 import { AVATAR_STYLES } from '../app/ui/lib/avatar/avatar-styles.mjs'
+import { RELAY_URL } from '../site/public/link/config.mjs'
+import { relayUrlSource } from '../build/lib/relay-url.mjs'
+import { VENDOR_FILES } from '../build/lib/vendor-files.mjs'
 // 套件都裝在 app/node_modules；這支腳本在 release/，從自己所在的資料夾往上找不到它們，所以明指從 app 找
 const { buildSync } = createRequire(path.join(root, 'package.json'))('esbuild')
 const src = path.join(root, 'node_modules', 'vue', 'dist', 'vue.global.prod.js')
@@ -14,6 +17,7 @@ if (!AVATAR_STYLES.every(s => fs.existsSync(dicebear(s.id)))) { console.error('�
 const vendor = path.join(root, 'ui', 'vendor')
 fs.mkdirSync(vendor, { recursive: true })
 fs.copyFileSync(src, path.join(vendor, 'vue.global.prod.js'))
+fs.writeFileSync(path.join(vendor, 'relay-url.mjs'), relayUrlSource(RELAY_URL))
 const bundle = (entry, out) => buildSync({
   entryPoints: [entry],
   outfile: path.join(vendor, out),
@@ -27,4 +31,6 @@ const xterm = path.join(root, 'node_modules', '@xterm', 'xterm')
 if (!fs.existsSync(path.join(xterm, 'lib', 'xterm.js'))) { console.error('找不到 node_modules/@xterm/xterm：先執行 npm install'); process.exit(1) }
 fs.copyFileSync(path.join(xterm, 'lib', 'xterm.js'), path.join(vendor, 'xterm.js'))
 fs.copyFileSync(path.join(xterm, 'css', 'xterm.css'), path.join(vendor, 'xterm.css'))
+const notMade = VENDOR_FILES.filter(name => !fs.existsSync(path.join(vendor, name)))
+if (notMade.length) { console.error(`prep 沒有產出這些 vendor 檔：${notMade.join('、')}；build/lib/vendor-files.mjs 的清單要跟著改`); process.exit(1) }
 // 版本更新記錄不再打包：畫面從後台的 asn_site_releases 讀（#462）；CHANGELOG.md 只給發版腳本產更新說明用

@@ -312,7 +312,7 @@ test('#2425 AsnToast 依 at 寫行內位置：給 at 才有，手機（沒給）
 
 test('#2425 電腦版位置的接線：訊息區與名單區各有錨點；封存／釘選滿的呼叫端各自說 at；CSS 預設只給手機與找不到錨點時用（底部）', () => {
   assert.match(jsSource('ui/lib/chat/chatpane.mjs'), /<div class="msgs" data-toast-anchor="chat"/, '訊息區（輸入區正上方）是對話錨點')
-  assert.match(read('pages/list/list.html'), /<div class="content" role="tabpanel" data-toast-anchor="list">/, '名單區（搜尋框與分頁列下面）是名單錨點')
+  assert.match(read('pages/list/list.html'), /<div class="content[^"]*"[^>]*role="tabpanel" data-toast-anchor="list">/, '名單區（搜尋框與分頁列下面）是名單錨點')
   assert.match(read('lib/chat/actionbar.mjs'), /showResult\(r\.ok \? 'ok' : 'fail', archiveResultText\(props\.friend, r\), \{ at: 'chat' \}\)/, '功能列的封存：對話視窗')
   assert.match(jsSource('ui/pages/list/list.js'), /showResult\(r\.ok \? 'ok' : 'fail', archiveResultText\(f, r\), \{ at: 'list' \}\)/, '名單的封存：名單區')
   assert.match(jsSource('ui/pages/list/list.js'), /showResult\('fail', r\.text, \{ at: 'list' \}\)/, '名單的釘選滿：名單區')

@@ -271,10 +271,10 @@ test('#2604 結構：手機每一個底部浮層（m-ops-panel）都掛 sheet �
     for (const m of fs.readFileSync(p, 'utf8').matchAll(/<section\b[^>]*\bm-ops-panel\b[^>]*>/g)) found.push({ file: rel(p), tag: m[0] })
   }
   const files = new Set(found.map(f => f.file))
-  assert.deepEqual([...files].sort(), ['lib/core/dialog.mjs', 'lib/roster/narrow-ops-sheet.mjs', 'pages/list/list.html', 'pages/m/m.html', 'parts/cloud-claim.mjs', 'parts/known-peers.mjs'], '底部浮層只在共用對話框的手機版面、手機頁、電腦窄版對話頁的「⋯」選單與用量抽屜、配對雲端抽屜（多了一處就要決定它掛不掛錨點）')
+  assert.deepEqual([...files].sort(), ['lib/core/dialog.mjs', 'pages/list/list.html', 'pages/m/m.html', 'parts/cloud-claim.mjs', 'parts/known-peers.mjs', 'parts/phone-frame.mjs'], '底部浮層只在共用對話框的手機版面、手機頁、電腦窄版對話頁的「⋯」選單與用量抽屜、配對雲端抽屜（多了一處就要決定它掛不掛錨點）')
   assert.ok(found.length >= 12, `應有 12 個以上（m.html 九個、窄版「⋯」選單一個、窄版用量抽屜一個、共用對話框一個），實際 ${found.length}`)
   assert.ok(found.some(f => f.file === 'pages/list/list.html' && anchored(f.tag)), '電腦窄版的用量抽屜與手機一樣掛 sheet 錨點')
-  assert.ok(found.some(f => f.file === 'lib/roster/narrow-ops-sheet.mjs' && anchored(f.tag)), '電腦窄版的「⋯」選單與手機一樣掛 sheet 錨點')
+  assert.ok(found.some(f => f.file === 'parts/phone-frame.mjs' && anchored(f.tag)), '共用「⋯」選單掛 sheet 錨點')
   const bare = found.filter(f => !anchored(f.tag))
   assert.deepEqual(bare.map(f => `${f.file}：${f.tag.slice(0, 90)}`), [], '這些底部浮層沒有 data-toast-anchor="sheet"，手機的提示會壓在它上面')
   assert.ok(found.some(f => f.file === 'lib/core/dialog.mjs' && anchored(f.tag)), '共用對話框的手機版面要有 sheet 錨點')

@@ -20,7 +20,7 @@ export const OWNER_ONLY_ACTIONS = new Set(["room_create", "room_add", "room_remo
 // 危險操作類別（規格 2.5.1）：被別人點名的 AI 做這些之前，必須先請主持人在群組確認
 export const CONFIRM_KINDS = ["data_change", "deploy", "spend", "external_send", "account_config", "install_software", "other"] as const;
 
-// online：後台成員清單多帶的在線狀態（AI 視窗＝roster.seen_at 在 3 分鐘內；真人沒有這個欄位）。沒給（舊後台、真人）一律當在線（#1656）
+// online：後台成員清單多帶的在線狀態（AI 視窗＝roster.seen_at 在 5 分鐘內；真人沒有這個欄位）。沒給（舊後台、真人）一律當在線（#1656）
 export type RoomMember = { key: string; name: string; role?: string; kind?: string; node_role?: string; label?: string; display_label?: string; member_kind?: string; online?: boolean;
   /** 視窗成員的夥伴編號（#2479 B6）：同租戶的讀者才有；真人、沒有夥伴資料的視窗、舊後台都沒有 */
   partner_id?: string };

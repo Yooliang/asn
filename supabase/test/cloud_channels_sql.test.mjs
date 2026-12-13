@@ -8,8 +8,8 @@ closeAtEnd()
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const base = read('../migrations/20261024120000_device_code.sql')
 const claim = read('../migrations/20261214020000_cloud_claim.sql')
-const mig = read('../migrations/20261215010000_cloud_channels.sql')
-const down = read('../rollback/20261215010000_cloud_channels_down.sql')
+const mig = read('../migrations/20261216020000_cloud_channels.sql')
+const down = read('../rollback/20261216020000_cloud_channels_down.sql')
 
 test('#3534 靜態：三支新函式只授權 service_role；新資料表開了 RLS、不給一般角色；回復檔拿掉函式與資料表', () => {
   for (const sig of ['asn_cloud_channels_report(text, jsonb)', 'asn_cloud_channel_list(uuid, text)',
@@ -232,7 +232,7 @@ test('#3537 實跑：撤銷雲端代理時，它發出、還沒用的加入碼�
   assert.deepEqual(await one(db, 'select public.asn_cloud_node_revoke($1, $2) r', [U1, P]), { ok: true })
   assert.equal((await node(db, waiting.id)).status, 'left', '等待中的節點清掉')
   const late = await poll(db, waitingDev, 'KHLATE')
-  assert.ok(late.error || late.status === 'expired' || !late.key, `撤銷後拿舊碼加入要失敗：${JSON.stringify(late)}`)
+  assert.equal(late.status, 'expired', `撤銷後拿舊碼加入要失敗：${JSON.stringify(late)}`)
   assert.equal((await node(db, joined.id)).status, 'active', '已加入的頻道不連帶撤銷（#3534 原規定）')
   assert.equal((await db.query(`select joined_node from relay.cloud_channels where channel_key = 'main'`)).rows[0].joined_node, null)
   assert.deepEqual(await one(db, 'select public.asn_cloud_node_revoke($1, $2) r', [U2, P]), { error: 'not_found' }, '別人撤銷不了')

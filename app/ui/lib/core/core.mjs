@@ -24,7 +24,7 @@ import { barRecordEntry, clipRecord } from '../status/bar-status.mjs'
 import { takeChatNote } from '../chat/chat-note.mjs'
 import { noticeOf, expiresAt, fileMimeOf, friendlyPhotoError, normalizePhotos, stripPhotoLines } from '../photo/photo.mjs'
 import { applyStatusRow, chunkIds, collectPollIds } from '../chat/sent-status.mjs'
-import { OLDER_PAGE, historyUnsupported, judgeOlder, mergeHistory, olderBeforeIso, olderCursor } from '../chat/history.mjs'
+import { OLDER_PAGE, historyUnsupported, judgeOlder, mergeHistory, mergeMine, olderBeforeIso, olderCursor } from '../chat/history.mjs'
 import { READ_DEBOUNCE_MS, batchOf, cleanMarks, lastIncomingAt, readKey, readSyncSignedOut, readSyncUnsupported, unreadAfter } from '../chat/read-sync.mjs'
 
 export const MAX_BODY = 20000
@@ -70,6 +70,7 @@ const ITEM_RETRY_MAX = 3   // 同一封信處理失敗幾次後就先 ack 掉，
 export const SPOOL_QUIET_OVER = 3
 // 手機積信時等已讀位置最多這麼久：等不到就照常收信，不能讓它卡住收信
 export const BACKLOG_READ_WAIT_MS = 5_000
+export const PHONE_BACKLOG_AFTER_MS = 5 * 60_000
 
 // 舊好友存檔的一筆：畫面離線時還要用的欄位。model（模型）決定 pi 夥伴的廠商小圖示、device（設備名）與 kind（設備種類，手機與否）決定設備分組的名字與圖示；
 // 這三欄名單沒給就不寫（舊存檔本來就沒有，讀回時照舊退回 pi 圖示／未命名設備）。欄位名與名單（buildFriends）一致，讀回直接沿用
@@ -490,7 +491,7 @@ export class AsnCore {
     let sent
     try { sent = await this.transport.send(payload) } catch (e) { return this.#fail(id, e) }
     const mid = typeof sent?.id === 'string' ? sent.id : null
-    this.#log(id).push({ k: 'me', text, t: this.now(), ...(mid ? { id: mid } : {}), ...(voice ? { voice: true } : {}) })
+    this.#pushMine(id, { k: 'me', text, t: this.now(), ...(mid ? { id: mid } : {}), ...(voice ? { voice: true } : {}) })
     f.waiting = expectsReplyTo(f)
     f.replyTo = null
     f.known = true
@@ -525,7 +526,7 @@ export class AsnCore {
     const lack = typeof r?.missing_note === 'string' && r.missing_note ? r.missing_note : null
     const photos = lack ? [] : normalizePhotos([mine])
     const mid = typeof r?.id === 'string' ? r.id : null
-    this.#log(id).push({ k: 'me', text: lack && !cap ? (r?.name || photo.name || '') : cap, t: now, ...(mid ? { id: mid } : {}), ...(photos.length ? { photos } : {}) })
+    this.#pushMine(id, { k: 'me', text: lack && !cap ? (r?.name || photo.name || '') : cap, t: now, ...(mid ? { id: mid } : {}), ...(photos.length ? { photos } : {}) })
     if (lack) this.#log(id).push({ k: 'sys', text: lack, t: now })
     f.waiting = expectsReplyTo(f)
     f.replyTo = null
@@ -546,12 +547,14 @@ export class AsnCore {
     catch (e) { return this.#fail(id, e) }
     // 帶上寄出的信件 id（rid）：之後往來記錄回來同一則才認得是它，不會再多一行
     const rid = typeof sent?.id === 'string' ? sent.id : null
-    this.#log(id).push(barRecordEntry({ nudge: true, mine: true, text: '你已傳送震動。', t: this.now(), rid: rid || undefined }))
+    this.#pushMine(id, barRecordEntry({ nudge: true, mine: true, text: '你已傳送震動。', t: this.now(), rid: rid || undefined }))
     f.known = true
     this.#scheduleSave()
     this.emit('log', id)
     return { ok: true }
   }
+
+  #pushMine(id, entry) { this.logs.set(id, mergeMine(this.#log(id), entry)) }
 
   // 對話底部那一條留下的記錄（失敗、被截掉的長訊息、換班接手的結果）：在那位夥伴對話尾端加一行小字（k:'sys'，同「沒有傳出去：…」）。
   // 不算未讀、不跳提示、不動已讀位置；不在名單（已移除、群組）或沒有字就不寫。回有沒有寫進去。rid（#3163）＝後台同一件事那則的編號：到了就換成這行，沒到的靠它不再加

@@ -95,6 +95,12 @@
     "grok": "None",
     "pi": "None"
   },
+  "fixture/claude-login-method-2.1.346.txt": {
+    "agy": "None",
+    "claude": "None",
+    "grok": "None",
+    "pi": "None"
+  },
   "fixture/claude-login-method.txt": {
     "agy": "None",
     "claude": "None",

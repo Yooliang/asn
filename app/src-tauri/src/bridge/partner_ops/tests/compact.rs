@@ -6,7 +6,7 @@ mod abandon; mod calibrate; mod headless_off;
 mod flush;
 mod gauge;
 mod handoff_text;
-mod notice_count; mod shared_with_original; mod chat_note; mod old_closed_mail_3065;
+mod notice_count; mod shared_with_original; mod chat_note; mod old_closed_mail_3065; mod hold_notice;
 
 /// 把 sid-220 的對話紀錄寫進 projects：n 個開窗之後的壓縮標記，另有 1 個開窗之前的
 fn write_compacts(r: &Rig, after: usize) {
@@ -272,8 +272,8 @@ async fn _2705_用量超過一百_觸發判斷與名單顯示都夾成一百() {
     }
     // 名單顯示也一樣夾成 100：用量比壓縮窗大是正常的（還沒吃到新設定的舊視窗），不是壞資料，名單不能因此把它藏起來
     let w = crate::compact_window::DEFAULT_WINDOW;
-    assert_eq!(crate::bridge::roster::context_pct(&json!({ "context": { "used": 404_000, "limit": 1_000_000 } }), w), Some(100));
-    assert_eq!(crate::bridge::roster::context_pct(&json!({ "context": { "used": 400_000, "limit": 1_000_000 } }), w), Some(100));
+    assert_eq!(crate::bridge::roster::context_pct(&json!({ "context": { "used": 404_000, "limit": 1_000_000 } }), w), Some(100)); assert_eq!(crate::bridge::roster::context_pct(&json!({ "context": { "used": 400_000, "limit": 1_000_000 } }), w), Some(100)); assert_eq!(crate::bridge::roster::context_counts(&json!({ "context": { "used": 112_000, "limit": 1_000_000 } }), w), (Some(28), Some(112_000), Some(w)));
+    assert_eq!(crate::bridge::roster::context_counts(&json!({}), w), (None, None, None)); assert_eq!(crate::bridge::roster::context_counts(&json!({ "context": { "limit": 1_000_000 } }), w), (None, None, None));
 }
 
 #[tokio::test]
@@ -436,7 +436,7 @@ async fn _2705_額度不夠只提醒_不消耗該輪() {
     assert!(wait_for(|| got.lock().unwrap().len() == 1).await, "{:?}", r.log.recent());
     let b = got.lock().unwrap()[0].clone();
     assert_eq!((b["kind"].as_str(), b["reason"].as_str(), b["pct"].as_u64()), (Some("remind_quota"), Some("5 小時"), Some(8)), "{b}");
-    assert!(r.env.told.lock().unwrap().is_empty(), "額度不夠：沒有請視窗寫交接");
+    assert!(r.env.told.lock().unwrap().iter().all(|(_, text)| !text.contains("請把交接寫到")), "額度不夠：沒有請視窗換班");
     // 只提醒不算叫過（round 還是 0），但「這一輪提醒過了」要存下來：ASN 重開後同一輪不會再寄第二封
     assert_eq!(ledger_entry(&file), json!({ "round": 0, "at": NOW, "done": false, "mailed": 2 }));
 }

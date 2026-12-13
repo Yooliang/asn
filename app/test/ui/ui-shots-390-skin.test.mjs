@@ -45,7 +45,7 @@ test('畫面比對開頁時帶著依情境外觀的預寫腳本', () => {
 test('手機與電腦窄版的 390 寬，三套外觀都有畫面比對情境', () => {
   const at390 = shotScenarios(SCENARIOS).filter(s => scenarioWidth(s) === 390)
   const have = new Set(at390.map(s => `${s.name}|${scenarioSkin(s)}|${s.page.split('/')[1]}`))
-  const want = { m: ['roster', 'chat', 'notice', 'settings'], list: ['roster', 'notice'] }
+  const want = { m: ['roster', 'chat', 'notice', 'settings'], list: ['roster', 'notice', 'chat-ops'] }
   for (const [page, screens] of Object.entries(want)) {
     for (const screen of screens) {
       for (const skin of ['aero', 'modern', 'line']) {
@@ -53,5 +53,10 @@ test('手機與電腦窄版的 390 寬，三套外觀都有畫面比對情境', 
         assert.ok(have.has(key), `缺 ${key}`)
       }
     }
+  }
+  for (const skin of ['aero', 'modern', 'line']) {
+    const ops = at390.filter(s => s.probe?.width390 === 'chat-ops' && scenarioSkin(s) === skin)
+    assert.equal(ops.length, 1, skin + ' 要剛好一支掛開選單探測的窄版對話情境，截圖才拍得到選單開著')
+    assert.ok(ops[0].state?.partnerTab && ops[0].state?.chatMsgs && ops[0].shot, ops[0].name + ' 要在夥伴對話、有訊息時存截圖')
   }
 })

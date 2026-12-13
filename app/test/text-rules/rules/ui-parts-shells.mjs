@@ -3,6 +3,7 @@ export default {
   'app/ui/parts/term-dialogs.mjs': [
     { op: 'has', pat: ':disabled="!st.selected || st.busy" @click="$emit(\'confirm\')"', why: '接線：term_answer 只在 termConfirm 裡呼叫一次；termConfirm 只有「送出」按鈕觸發，且要先選了選項', from: 'term-panel.test.mjs:134', msg: '沒選選項、或送出中，按鈕是停用的', lf: true },
     { op: 'has', pat: 'class="term-held" v-if="r.held"', why: '卡太久的提示：只有狀態與時間，不帶終端畫面文字；接線在輪詢更新裡', from: 'term-panel.test.mjs:267', lf: true },
+    { op: 'has', pat: 'aria-label="要送進終端的文字"', why: '接線：term_send 只在 termSendConfirm 裡呼叫一次；只有「確認送出」按鈕觸發；「送出」只跳確認框，不送', from: 'term-panel.test.mjs:238', lf: true },
   ],
   'app/ui/parts/setting-home.mjs': [
     { op: 'match', pat: /<line-icon class="m-row-lic" :name="r\.lic" :size="24">/, why: '第四格圖示：畫面接線，分頁列用 tabIconOf、設定清單用 r.lic，樣式沿用前三格的 m-tab-ic', from: 'line-icons.test.mjs:150', lf: true },
@@ -30,6 +31,15 @@ export default {
     { op: 'match', pat: /<p class="m-err" v-if="error" role="alert">\{\{ error \}\}<\/p>/, why: '③ 開失敗：框裡顯示白話、原文進 console.info、按鈕仍在', from: 'open-login-link.test.mjs:44', lf: true },
     { op: 'match', pat: /<button type="button" class="m-btn" @click="\$emit\('yes'\)">\{\{ yes \}\}<\/button>/, why: '接線守門：先確認才送出、送出只在「確認安裝」、離開頁面就停止輪詢、手機註冊了兩個指令、文字是人話', from: 'mobile-setup.test.mjs:177', lf: true },
     { op: 'notMatch', pat: /__TAURI__|invoke\(|caps-|localStorage|fetch\(|clipboard|copy/i, why: '元件只畫與發事件：不碰 Tauri、不存、不呼叫後端，登入代碼不給複製', from: 'mobile-device-login.test.mjs:118', msg: '帳號動作元件不准碰 Tauri、儲存、後端、剪貼簿', lf: true },
+  ],
+  'app/ui/parts/account-dialogs.mjs': [
+    { op: 'match', pat: /name="device-acct"[^>]*:disabled="a\.current \|\| a\.incomplete/, why: '畫面接線：切換按鈕在登入不完整時反灰，並寫出標籤與原因', from: 'claude-login-incomplete.test.mjs:78', msg: '遠端切換對話框的選項', lf: true },
+    { op: 'has', pat: '{{ a.incompleteReason }}', why: '畫面接線：切換按鈕在登入不完整時反灰，並寫出標籤與原因', from: 'claude-login-incomplete.test.mjs:79', lf: true },
+    { op: 'has', pat: '@click="$emit(\'switch\')"', why: '接線：右鍵項目打開專屬對話框，不再打開設定頁；切換走原本的 remoteSwitch', from: 'device-acct-dialog.test.mjs:53' },
+    { op: 'match', pat: /a\.quotaText/, why: '接線：電腦打開「設備」或「帳號」讀一次、開著時跟 5 分鐘排程一起讀；手機用 android_acct_roster、進頁讀一次', from: 'account-roster.test.mjs:443', lf: true },
+  ],
+  'app/ui/parts/launch-dialogs.mjs': [
+    { op: 'has', pat: 'v-if="notice.logPath" @click="$emit(\'open-log\')"', why: '#1895 list.js 用同一個函式決定路徑；框的按鈕跟路徑綁在一起', from: 'auto-resume.test.mjs:115' },
   ],
   'app/ui/parts/cloud-panel.mjs': [
     { op: 'match', pat: /components: \{ AsnButton, AsnActions \}/, why: '#2105 三個元件都有註冊共用元件（否則共用按鈕畫不出來）', from: 'panels-kit-guard.test.mjs:41', msg: '共用元件自己註冊按鈕與動作列', lf: true },
@@ -84,5 +94,20 @@ export default {
     { op: 'match', pat: /PLAY_BUTTON_LABEL/, why: '畫面接線：更新頁、設定列、分頁紅點', from: 'play-update.test.mjs:64' },
     { op: 'match', pat: /:checked="autoCheck" @change="\$emit\('toggle', \$event\.target\.checked\)" aria-label="自動檢查更新"/, why: '接線：設定頁開關與立即檢查、存檔欄位、--shot 不檢查、Rust 指令註冊', from: 'update.test.mjs:120' },
     { op: 'match', pat: /@click="\$emit\('check'\)"[^>]*>立即檢查</, why: '接線：設定頁開關與立即檢查、存檔欄位、--shot 不檢查、Rust 指令註冊', from: 'update.test.mjs:121' },
+  ],
+  'app/ui/parts/phone-frame.mjs': [
+    { op: 'match', pat: /<img class="m-pic"[^>]*width="44" height="44"/, why: '手機頁面：不載電腦端的樣式與腳本；觸控目標有放大；電腦版頁面沒被改成手機版', from: 'android.test.mjs:205', lf: true },
+    { op: 'match', pat: /<li v-for="it in view\.offline\.items"[^>]*:role="it\.key \? 'button' : null"[^>]*@click="\$emit\('pick-offline', it\)"/, why: '「N 人離線」名單：能點的列（有成員鍵）有 role、aria-label、Enter／空白鍵；點了先收起名單再交給上層', from: 'group-member-jump.test.mjs:28' },
+    { op: 'match', pat: /v-if="view\.more"/, why: '入口：手機群組分組永遠顯示並有建立／加入；電腦「對話」分頁的群組可點進對話；對話標頭有邀請', from: 'groups-template.test.mjs:72', msg: '一對一與群組對話的「⋯」', lf: true },
+    { op: 'match', pat: /@click="pickRow\(i\)"><line-icon class="mi-ic"[^>]*:name="itemIcon\(i\)"/, why: '電腦「更多」與手機「⋯」的範本都用 itemIcon 畫圖示（同一個 key 對到同一個圖）', from: 'line-icons.test.mjs:73', lf: true },
+    { op: 'match', pat: /@click="\$emit\('pick', \{ kind: 'group', key: g\.key \}\)"><line-icon class="mi-ic" :name="itemIcon\(g\)"/, why: '電腦「更多」與手機「⋯」的範本都用 itemIcon 畫圖示（同一個 key 對到同一個圖）', from: 'line-icons.test.mjs:74', lf: true },
+    { op: 'match', pat: /v-for="i in view\.rows"/, why: '接線：三處選單都用 aria-disabled＋說明小字，不靠隱藏；點反灰項目不送出也不收起選單', from: 'menu-fixed.test.mjs:96', lf: true },
+    { op: 'match', pat: /<button class="m-icon-btn m-head-more" type="button" :aria-label="MORE_ARIA" v-if="view\.more" @click="\$emit\('more'\)">/, why: '接線：對話分頁直接就是最後那一則（#1438，回到 0.2.17）、沒有最後一則時顯示提示；「⋯」只在有選單項目時出現；選單在分頁外層、觸控目標 ≥ 44px', from: 'mobile-ops.test.mjs:142', msg: '只有選單有項目（夥伴管理或邀請別人）才顯示「⋯」', lf: true },
+    { op: 'match', pat: /m-head-more[\s\S]*?<circle[\s\S]*?<circle[\s\S]*?<circle/, why: '接線：對話分頁直接就是最後那一則（#1438，回到 0.2.17）、沒有最後一則時顯示提示；「⋯」只在有選單項目時出現；選單在分頁外層、觸控目標 ≥ 44px', from: 'mobile-ops.test.mjs:143', msg: '「⋯」是三個點的 SVG（與其他圖示按鈕同一套）', lf: true },
+    { op: 'match', pat: /v-for="i in view\.rows"[^>]*:aria-disabled="i\.ok \? 'false' : 'true'"[^>]*:aria-describedby="i\.ok \? null : 'ops-why-' \+ i\.key"/, why: '接線：送出走手機的 Rust 指令、先過 opFormError、輪詢用 runPartnerOp；不能按的不送', from: 'mobile-ops.test.mjs:163', msg: '不能按的項目反灰（aria-disabled）並連到說明', lf: true },
+    { op: 'notMatch', pat: /v-for="i in view\.rows"[^>]*:disabled=/, why: '接線：送出走手機的 Rust 指令、先過 opFormError、輪詢用 runPartnerOp；不能按的不送', from: 'mobile-ops.test.mjs:164', msg: '不用原生 disabled（讀得到說明、仍可聚焦）', lf: true },
+    { op: 'match', pat: /<small class="asn-why" :id="'ops-why-' \+ i\.key" v-if="!i\.ok && i\.why">\{\{ i\.why \}\}<\/small>/, why: '接線：送出走手機的 Rust 指令、先過 opFormError、輪詢用 runPartnerOp；不能按的不送', from: 'mobile-ops.test.mjs:165', msg: '手機沒有 hover，原因寫在項目下面的小字', lf: true },
+    { op: 'match', pat: /:aria-label="MORE_ARIA" v-if="view\.more" @click="\$emit\('more'\)"/, why: '手機接線：對話頁不放任何按鈕列（手機版、電腦版都沒有）；⋯ 在；ACP 有型號下拉；群組／邀請排在管理項目之後', from: 'models-mobile-539.test.mjs:143' },
+    { op: 'has', pat: "MORE_ARIA: '更多操作'", why: '手機接線：對話頁不放任何按鈕列（手機版、電腦版都沒有）；⋯ 在；ACP 有型號下拉；群組／邀請排在管理項目之後', from: 'models-mobile-539.test.mjs:143' },
   ],
 }

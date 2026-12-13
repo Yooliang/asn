@@ -1,34 +1,48 @@
 import { cloudErrorText } from './cloud-invite.mjs'
 import { createCloudChannels } from './cloud-channels.mjs'
+import { copyText, readClipboard } from '../rooms/groups.mjs'
+import { showResult } from '../core/ui-kit.mjs'
+import { RELAY_URL } from '../../vendor/relay-url.mjs'
 
 export const CODE_LEN = 8
 const CODE_CHAR = /[A-HJ-NP-Z2-9]/
 
+export const CLOUD_SKILL_URL = 'https://asnmessenger.web.app/skill/asn-cloud-agent.md'
+
 export const CLAIM_TEXT = Object.freeze({
   button: '配對',
   title: '配對雲端',
+  introLead: product => `把這段話貼給你的${product ? `雲端 ${product}` : '雲端代理'}，它會照著做，然後給你一組 8 碼設備碼。`,
+  paste: `請閱讀並照著做，加入我的 ASN：${CLOUD_SKILL_URL}\nASN 後端網址：${RELAY_URL}\n拿到 8 碼設備碼後告訴我。連不到時把被擋的主機講給我聽。`,
+  copy: '複製',
+  copied: '已複製',
+  copyFail: '複製沒有成功，請手動選取後複製',
+  next: '下一步',
+  prev: '上一步',
+  read: '貼上',
+  finish: '完成',
+  readFail: '讀不到剪貼簿，請直接在格子裡貼上',
+  noCode: '剪貼簿裡沒有設備碼。請先複製雲端代理給你的那一組，或直接在格子裡貼上',
   lead: account => `輸入雲端代理在對話裡給你的 8 碼設備碼，可以整組直接貼上。配對好，這個雲端就歸「${account}」這個帳號。`,
   safety: '設備碼 10 分鐘內有效、只能用一次。只輸入你剛請自己的雲端代理申請時拿到的設備碼，別人傳給你的不要輸入。',
   boxes: '設備碼',
   box: i => `設備碼第 ${i + 1} 碼`,
   checking: '正在確認設備碼…',
   joining: '配對中…',
-  confirmLead: '有一個雲端代理用這組設備碼申請加入。核對下面的資料，確定是你剛剛請它申請的那一個，再按「加入」。',
+  confirmLead: '有一個雲端代理用這組設備碼申請加入。核對下面的資料，確定是你剛剛請它申請的那一個，再按「完成」。',
   rowName: '代理名稱',
   rowTarget: '配對到',
   rowTime: '申請時間',
   nameNote: '名稱是對方自己填的，不代表它的身分。',
   noName: '（沒有填名稱）',
-  only: '只加入你剛剛請它申請的那一個；不是的話按「取消」，這組設備碼不會被用掉。',
-  join: '加入',
+  only: '只加入你剛剛請它申請的那一個；不是的話按「上一步」，這組設備碼不會被用掉。',
   ago: m => (m < 1 ? '剛剛' : `${m} 分鐘前`),
   gone: '這組設備碼剛才還有效，現在已經過期、被用掉，或被別人加走了。你還沒有加入任何東西，請雲端代理重新給你一組。',
   changed: '這組設備碼對應的申請和你剛才看到的不是同一筆，所以沒有加入。請雲端代理重新給你一組，再核對一次。',
   host: '這組設備碼是一台主機申請的，不是雲端代理，不能配對到雲端欄。請改用雲端代理給你的設備碼。',
   noAccount: '不知道要配對到哪個帳號，請關掉後從帳號卡的「配對」再開一次。',
   cancel: '取消',
-  close: '完成',
-  done: (name, account) => `已把「${name || '雲端代理'}」配對到「${account}」。它會自己拿到金鑰，連上後帳號卡的雲端欄就會顯示已連線。名字之後可以在設備頁改。`,
+  done: '已配對',
 })
 
 export const CLAIM_PLATFORM = Object.freeze({ claude: 'Claude', codex: 'Codex', grok: 'Grok' })
@@ -53,6 +67,13 @@ const CODE_IN_TEXT = /(?<![A-Z0-9])([A-HJ-NP-Z2-9]{4})[ \t]*[-‐‑–—－][ 
 export function codeOfText(text) {
   const m = CODE_IN_TEXT.exec(String(text ?? '').toUpperCase())
   return m ? [...m[1], ...m[2]] : codeChars(text)
+}
+
+const CODE_ONLY = /^[A-HJ-NP-Z2-9]{8}$/
+
+export const hasClaimCode = text => {
+  const upper = String(text ?? '').toUpperCase()
+  return CODE_IN_TEXT.test(upper) || CODE_ONLY.test(upper.replace(/\s+/g, ''))
 }
 
 export function typedOf(old, value) {
@@ -94,14 +115,47 @@ export function cleanBind(b) {
   return vendor && account ? { vendor, account } : null
 }
 
-export function createCloudClaim({ api, reactive = globalThis.Vue?.reactive ?? (o => o), onDone = () => {}, nameOf = cloudNameOf, now = () => Date.now() }) {
-  const s = reactive({ open: false, boxes: emptyBoxes(), focus: 0, stage: 'code', msg: '', bind: null, done: '', req: null })
+export function createCloudClaim({ api, reactive = globalThis.Vue?.reactive ?? (o => o), onDone = () => {}, nameOf = cloudNameOf, now = () => Date.now(), copy = copyText, read = readClipboard, notify = showResult }) {
+  const s = reactive({ open: false, page: 'intro', copied: false, copyFail: '', boxes: emptyBoxes(), focus: 0, stage: 'code', msg: '', bind: null, req: null })
   let ask = 0
   const failed = new Map()
-  const reset = () => { ask++; failed.clear(); Object.assign(s, { boxes: emptyBoxes(), focus: 0, stage: 'code', msg: '', done: '', req: null }) }
+  const reset = () => { ask++; failed.clear(); Object.assign(s, { page: 'intro', copied: false, copyFail: '', boxes: emptyBoxes(), focus: 0, stage: 'code', msg: '', req: null }) }
+  const restart = msg => { ask++; failed.clear(); Object.assign(s, { boxes: emptyBoxes(), focus: 0, stage: 'code', msg, req: null }) }
+  const next = () => { if (s.bind && s.stage !== 'joining') s.page = 'code' }
+  const prev = () => {
+    if (s.stage === 'joining') return
+    if (s.stage === 'confirm') restart('')
+    else s.page = 'intro'
+  }
+  async function copyPaste() {
+    try {
+      await copy(CLAIM_TEXT.paste)
+      Object.assign(s, { copied: true, copyFail: '' })
+    } catch (e) {
+      console.info('[ASN] 複製給雲端代理的話失敗', String(e?.message ?? e))
+      Object.assign(s, { copied: false, copyFail: CLAIM_TEXT.copyFail })
+    }
+  }
   const show = bind => { reset(); s.bind = cleanBind(bind); s.msg = s.bind ? '' : CLAIM_TEXT.noAccount; s.open = true }
-  const hide = () => { if (s.stage === 'joining') return; reset(); s.bind = null; s.open = false }
-  const editable = () => s.stage === 'code' || s.stage === 'checking' || s.stage === 'confirm'
+  const close = () => { reset(); s.bind = null; s.open = false }
+  const hide = () => { if (s.stage !== 'joining') close() }
+  const editable = () => s.stage !== 'joining'
+
+  async function pasteCode() {
+    if (!s.open || !editable()) return
+    const mine = ask
+    let text
+    try {
+      text = String((await read()) ?? '')
+    } catch (e) {
+      console.info('[ASN] 讀剪貼簿失敗', String(e?.message ?? e))
+      if (mine === ask) s.msg = CLAIM_TEXT.readFail
+      return
+    }
+    if (mine !== ask) return
+    if (!hasClaimCode(text)) { s.msg = CLAIM_TEXT.noCode; return }
+    input(s.focus, text)
+  }
 
   async function pair() {
     const code = claimCodeOf(s.boxes)
@@ -121,8 +175,6 @@ export function createCloudClaim({ api, reactive = globalThis.Vue?.reactive ?? (
     }
   }
 
-  const restart = msg => { ask++; failed.clear(); Object.assign(s, { boxes: emptyBoxes(), focus: 0, stage: 'code', msg, req: null }) }
-
   async function join() {
     const seen = s.req
     if (s.stage !== 'confirm' || !seen || !s.bind) return
@@ -133,9 +185,9 @@ export function createCloudClaim({ api, reactive = globalThis.Vue?.reactive ?? (
       try { again = readPeek(await api.peek(seen.code)) } catch (e) { if (STALE_CODE.test(String(e?.message ?? e))) { if (mine === ask) restart(CLAIM_TEXT.gone); return } throw e }
       if (mine !== ask) return
       if (!again.cloud || again.label !== seen.label) { restart(CLAIM_TEXT.changed); return }
-      const name = nameOf(s.bind.vendor)
-      const r = await api.claim(seen.code, name, s.bind)
-      s.done = CLAIM_TEXT.done(r?.name || name, s.bind.account); s.stage = 'done'
+      const r = await api.claim(seen.code, nameOf(s.bind.vendor), s.bind)
+      if (mine === ask) close()
+      notify('ok', CLAIM_TEXT.done)
       onDone(r)
     } catch (e) {
       if (mine !== ask) return
@@ -161,5 +213,5 @@ export function createCloudClaim({ api, reactive = globalThis.Vue?.reactive ?? (
     s.boxes = r.boxes; s.focus = r.focus; s.stage = 'code'; s.req = null; if (s.bind) s.msg = ''
   }
 
-  return { state: s, show, hide, input, back, pair, join, ageMin: () => requestAgeMin(s.req, now()), partners: createCloudChannels({ api, reactive }) }
+  return { state: s, show, hide, input, back, pair, join, next, prev, copy: copyPaste, paste: pasteCode, ageMin: () => requestAgeMin(s.req, now()), partners: createCloudChannels({ api, reactive }) }
 }

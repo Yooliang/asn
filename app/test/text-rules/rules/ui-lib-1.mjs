@@ -207,7 +207,7 @@ export default {
     { op: 'match', pat: /if \(props\.op !== 'info'\) \{[^\n]*emit\('run'[^\n]*emit\('close'\)/, why: '#1800 電腦版：非詳情的操作送出後對話框收起（發 run 事件），進度由提示列顯示；不再有進度版面', from: 'op-progress-inline-1800.test.mjs:125', lf: true },
     { op: 'match', pat: /@click="close">\{\{ T\.close \}\}</, why: '#1800 留框的進度：按鈕文字只能是「關閉」，不能有全形括號', from: 'op-progress-inline-1800.test.mjs:151', lf: true },
     { op: 'notMatch', pat: /emits: \['launch-new'\]/, why: '#1907 守門：狀態列（PartnerOpStrip 範本、list.html／actionbar 的 partner-op-strip、m.html 的 .m-ops-run）沒有任何按鈕', from: 'op-progress-inline-1800.test.mjs:305', lf: true },
-    { op: 'match', pat: /:class="text\.danger \? 'danger' : 'primary'"/, why: '移除（0.2 B3）的對話框：寫明會結束程序、對話清掉、工作資料夾的檔案留著、另外設定的那類不能移除；確認鍵是紅色', from: 'partner-ops-ui.test.mjs:228' },
+    { op: 'match', pat: /:state="text\.danger \? 'danger' : ''"/, why: '移除（0.2 B3）的對話框：寫明會結束程序、對話清掉、工作資料夾的檔案留著、另外設定的那類不能移除；確認鍵是紅色', from: 'partner-ops-ui.test.mjs:228' },
     { op: 'match', pat: /piModels: \{ type: Function, default: null \}/, why: '接線：電腦版只有本機的 pi 視窗才查清單；選單外的不送；查不到退回輸入框並說明；手機照舊輸入框加說明', from: 'pi-model-picker.test.mjs:26' },
     { op: 'match', pat: /<optgroup v-for="g in pi\.groups"/, why: '接線：電腦版只有本機的 pi 視窗才查清單；選單外的不送；查不到退回輸入框並說明；手機照舊輸入框加說明', from: 'pi-model-picker.test.mjs:27' },
     { op: 'match', pat: /PI_MODEL_PICK_ERR/, why: '接線：電腦版只有本機的 pi 視窗才查清單；選單外的不送；查不到退回輸入框並說明；手機照舊輸入框加說明', from: 'pi-model-picker.test.mjs:28' },
@@ -229,9 +229,6 @@ export default {
     { op: 'notMatch', pat: /e\?\.message/, why: 'onboard／login／relogin-flow：不直接 invoke(、錯誤文字走 plain-errors、指令名在出口', from: 'plain-errors.test.mjs:115', lf: true },
     { op: 'notMatch', pat: /node_setup|setup_device/, why: '接線：電腦版指令清單補了兩個註冊（指令本身沒改）；畫面只在 Claude 區、有入口時出現；文字是人話', from: 'relogin-flow.test.mjs:144', msg: '不繞過原本的指令', lf: true },
   ],
-  'app/ui/lib/core/report-send.mjs': [
-    { op: 'has', pat: 'reportApi.send(kind, data)', why: '守門：reportSend 只透過 tauri.mjs 的 reportApi.send', from: 'report-bus.test.mjs:299' },
-  ],
   'app/ui/lib/core/swipe-pager.mjs': [
     // 手勢本體在 #3248 從 pages/m/m.js 搬進共用控制器：這兩條原本守 m.js，變數 sw 改叫 state，其餘字樣不變
     { op: 'match', pat: /state\.dragging = false; state\.locked = ''\n[^\n]*\n\s+state\.shift = 0/, why: '接線：pager 掛 moving 與 transitionend；位移一變（不是手指拖動）就標 moving、排逾時；只認 pager 自己的 transform 轉場', from: 'pager-raster.test.mjs:32', lf: true },
@@ -245,6 +242,11 @@ export default {
   ],
   'app/ui/lib/roster/roster.mjs': [
     { op: 'match', pat: /entryKind: typeof a\.kind === 'string'/, why: '主控台查詢請求帶明確欄位（引擎、名字、條目種類、選填 pid），不從顯示名解析', from: 'partner-launch-ui.test.mjs:103', msg: '名單要把條目自己的 kind 帶進好友物件' },
+  ],
+  'app/ui/lib/roster/narrow-chat-view.mjs': [
+    { op: 'has', pat: 'headTone(friend.status, friend)', why: '守門：ChatPane 用僅顯示判斷禁用輸入與傳送；core 的 #fail 走白話轉換；標題列檢視模型頁首色調傳好友', from: 'display-only.test.mjs:70' },
+    { op: 'match', pat: /rootClass: \{ 'is-busy': tone === 'busy',/, why: '接線守門：手機版傳 hide-busy-warn、標題列掛 is-busy、樣式存在；共用元件用 warnKind 且預設不隱藏', from: 'head-tone.test.mjs:47', lf: true },
+    { op: 'match', pat: /rootClass: \{ 'is-busy': tone === 'busy', 'is-offline': !room && tone === 'offline', 'm-plate-head': true \}/, why: '接線：名牌點了開「⋯」選單（沒有項目時不能按）；看終端切的是對話窗格裡同一顆切換', from: 'mobile-plate.test.mjs:32', lf: true },
   ],
   'app/ui/lib/settings/profile-fields.mjs': [
     { op: 'match', pat: /api\.setAccountName/, why: '名字（帳號層）走後台 account_name，所有設備共用', from: 'ai-wake-limit.test.mjs:28', lf: true },
@@ -289,7 +291,7 @@ export default {
     { op: 'match', pat: /device-move/, why: '接線：設定頁有上移／下移與已隱藏的設備', from: 'device-order.test.mjs:157' },
     { op: 'match', pat: /device-show/, why: '接線：設定頁有上移／下移與已隱藏的設備', from: 'device-order.test.mjs:158' },
     { op: 'match', pat: /accountDeviceRows\(allDevs\.value, vendor, a\?\.account, a\?\.usedOn/, why: '#2111 電腦與手機用同一個判斷函式、同一份文字：同一份輸入電腦畫面與共用函式的結果一致', from: 'device-rows-2111.test.mjs:120', lf: true },
-    { op: 'match', pat: /<template v-if="cat === 'cloud'">\s*<cloud-invite-panel :layout="panelLayout" :screen="screen"><\/cloud-invite-panel>\s*<\/template>/, why: '守門：分類鍵在 list.js 兩個都認；畫面上沒有「設備與帳號」；雲端代理自己一類、不在設備或帳號頁', from: 'device-split-page.test.mjs:154', lf: true },
+    { op: 'match', pat: /<template v-if="cat === 'cloud'">\s*<cloud-invite-panel :layout="panelLayout" :text="CLOUD_TEXT" :screen="screen"><\/cloud-invite-panel>\s*<\/template>/, why: '守門：分類鍵在 list.js 兩個都認；畫面上沒有「設備與帳號」；雲端代理自己一類、不在設備或帳號頁', from: 'device-split-page.test.mjs:154', lf: true },
     { op: 'match', pat: /<template #tabs>[\s\S]*?<\/template>\s*<template #tasks>\s*<div class="tm" v-if="view === 'tasks' && st\.taskMgr">/, why:'「工作管理員」展開時，那排按鈕還在、工作管理員那顆亮起', from: 'device-tabs.test.mjs:71', msg: '按鈕組在工作管理員內容的上面，兩者同時存在', lf: true },
     { op: 'match', pat: /:aria-pressed="view === 'tasks'" @click="setView\('tasks'\)"/, why: '「工作管理員」展開時，那排按鈕還在、工作管理員那顆亮起', from: 'device-tabs.test.mjs:72', lf: true },
     { op: 'notMatch', pat: /@click="act\('known-forget'/, why: '畫面接線：「忘記」與「重新認這台」都先問；確認框預設焦點在取消', from: 'forget-confirm.test.mjs:39', msg: '不能繞過確認直接忘記', lf: true },

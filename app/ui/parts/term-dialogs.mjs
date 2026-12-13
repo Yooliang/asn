@@ -1,27 +1,94 @@
 import { AsnDialog } from '../lib/core/dialog.mjs'
 import { AsnActions, AsnButton, AsnNote, AsnStatus } from '../lib/core/ui-kit.mjs'
 import { ruleSegments } from '../lib/notice/perm-ask.mjs'
+import { TERM_CLOSE_NOTE } from '../lib/term/term-chat.mjs'
 import { SEND_MAX, UNLOCK_TEXT } from '../lib/term/term-panel.mjs'
 
 const KIT = Object.freeze({ AsnDialog, AsnActions, AsnButton, AsnNote, AsnStatus })
 
+const NO_OPTIONS = '這個提示看不出選項，請直接在終端視窗裡處理。'
+
+export const AsnTermPromptText = {
+  name: 'AsnTermPromptText',
+  props: { text: { type: String, default: '' } },
+  setup: () => ({ ruleSegments }),
+  template: `<pre class="term-prompt-text" v-if="text"><template v-for="(g, i) in ruleSegments(text)" :key="i"><hr class="term-prompt-rule" aria-hidden="true" v-if="g.rule"><template v-else>{{ g.text }}</template></template></pre>`,
+}
+
+export const AsnTermSendBody = {
+  name: 'AsnTermSendBody',
+  components: KIT,
+  props: {
+    view: { type: Object, required: true },
+    st: { type: Object, required: true },
+  },
+  emits: ['back', 'phone', 'send'],
+  template: `<p class="partner-node">送到：{{ view.target }}</p>
+    <pre class="term-prompt-text">{{ view.text }}</pre>
+    <asn-note>{{ view.note }}</asn-note>
+    <asn-actions>
+      <asn-button @click="$emit('back')">取消</asn-button>
+      <asn-button :disabled="st.busy || st.phone" @click="$emit('phone')">{{ st.phone ? '已傳到手機，等你確認' : '改用手機確認' }}</asn-button>
+      <asn-button level="primary" :disabled="st.busy" @click="$emit('send')">{{ st.busy ? '送出中…' : '確認送出' }}</asn-button>
+    </asn-actions>`,
+}
+
+export const AsnTermSendForm = {
+  name: 'AsnTermSendForm',
+  components: KIT,
+  props: {
+    send: { type: Object, required: true },
+    draft: { type: Object, required: true },
+    rows: { type: Number, default: 3 },
+    locked: { type: Boolean, default: false },
+  },
+  emits: ['ask'],
+  setup: () => ({ SEND_MAX }),
+  template: `<textarea class="set-input" v-model="send.text" :rows="rows" :maxlength="SEND_MAX" :disabled="locked" placeholder="要送進這個終端的文字" aria-label="要送進終端的文字"></textarea>
+    <label class="chk"><input type="checkbox" v-model="send.enter" /><span>送完後按 Enter</span></label>
+    <asn-note v-if="send.text && !draft.ok">{{ draft.reason }}</asn-note>
+    <asn-status kind="ok" v-if="send.note" :text="send.note"></asn-status>
+    <asn-status kind="fail" v-if="send.error" :text="send.error"></asn-status>
+    <asn-actions><asn-button level="primary" :disabled="!draft.ok || send.busy || locked" @click="$emit('ask')">送出</asn-button></asn-actions>`,
+}
+
+export const AsnTermPaneAsk = {
+  name: 'AsnTermPaneAsk',
+  components: { ...KIT, AsnTermPromptText },
+  props: {
+    row: { type: Object, required: true },
+    busy: { type: Boolean, default: false },
+    error: { type: String, default: '' },
+  },
+  emits: ['unlock', 'answer'],
+  setup: () => ({ NO_OPTIONS }),
+  template: `<div class="tp-ask">
+    <p class="tp-ask-title">{{ row.prompt.title }}</p>
+    <asn-term-prompt-text :text="row.prompt.text"></asn-term-prompt-text>
+    <asn-note v-if="row.adopted && !row.answerUnlocked" action-label="允許…" @action="$emit('unlock', row, 'answer')">這個視窗還沒允許代答，請直接在終端視窗裡處理，或先</asn-note>
+    <asn-actions v-else-if="row.prompt.options.length"><asn-button v-for="o in row.prompt.options" :key="o.n" :disabled="busy" @click="$emit('answer', o.n)">{{ o.n }}. {{ o.label }}</asn-button></asn-actions>
+    <asn-note v-else>{{ NO_OPTIONS }}</asn-note>
+    <asn-status kind="fail" v-if="error" :text="error"></asn-status>
+  </div>`,
+}
+
 export const AsnTermPrompt = {
   name: 'AsnTermPrompt',
-  components: KIT,
+  components: { ...KIT, AsnTermPromptText },
   props: {
     prompt: { type: Object, required: true },
     st: { type: Object, required: true },
     will: { type: String, default: '' },
   },
   emits: ['pick', 'dismiss', 'confirm'],
-  setup: () => ({ ruleSegments }),
+  setup: () => ({ NO_OPTIONS }),
   template: `<asn-dialog layout="split" :backdrop-close="false" class="term-prompt" :title="prompt.pv.title" @close="$emit('dismiss')">
     <p class="partner-node">{{ prompt.row.title }}<template v-if="prompt.row.folder">・{{ prompt.row.folder }}</template></p>
-    <pre class="term-prompt-text" v-if="prompt.pv.text"><template v-for="(g, i) in ruleSegments(prompt.pv.text)" :key="i"><hr class="term-prompt-rule" aria-hidden="true" v-if="g.rule"><template v-else>{{ g.text }}</template></template></pre>
+    <asn-term-prompt-text :text="prompt.pv.text"></asn-term-prompt-text>
     <div class="partner-models term-options" role="group" aria-label="選項" v-if="prompt.pv.options.length">
       <button v-for="o in prompt.pv.options" :key="o.n" type="button" class="pmodel term-opt" :class="{ on: st.selected === o.n }" :aria-pressed="st.selected === o.n" @click="$emit('pick', o.n)"><span class="pmodel-lb">{{ o.n }}. {{ o.label }}</span></button>
     </div>
-    <asn-note v-else>這個提示看不出選項，請直接在終端視窗裡處理。</asn-note>
+    <asn-note v-else>{{ NO_OPTIONS }}</asn-note>
     <asn-note v-if="st.selected">{{ will }}</asn-note>
     <asn-status kind="ok" v-if="st.note" :text="st.note"></asn-status>
     <asn-status kind="fail" v-if="st.error" :text="st.error"></asn-status>
@@ -34,27 +101,20 @@ export const AsnTermPrompt = {
 
 export const AsnTermSendConfirm = {
   name: 'AsnTermSendConfirm',
-  components: KIT,
+  components: { ...KIT, AsnTermSendBody },
   props: {
     view: { type: Object, required: true },
     st: { type: Object, required: true },
   },
   emits: ['back', 'phone', 'send'],
   template: `<asn-dialog layout="split" class="term-prompt" :title="view.title" @close="$emit('back')">
-    <p class="partner-node">送到：{{ view.target }}</p>
-    <pre class="term-prompt-text">{{ view.text }}</pre>
-    <asn-note>{{ view.note }}</asn-note>
-    <asn-actions>
-      <asn-button @click="$emit('back')">取消</asn-button>
-      <asn-button :disabled="st.busy || st.phone" @click="$emit('phone')">{{ st.phone ? '已傳到手機，等你確認' : '改用手機確認' }}</asn-button>
-      <asn-button level="primary" :disabled="st.busy" @click="$emit('send')">{{ st.busy ? '送出中…' : '確認送出' }}</asn-button>
-    </asn-actions>
+    <asn-term-send-body :view="view" :st="st" @back="$emit('back')" @phone="$emit('phone')" @send="$emit('send')"></asn-term-send-body>
   </asn-dialog>`,
 }
 
 export const AsnTermList = {
   name: 'AsnTermList',
-  components: KIT,
+  components: { ...KIT, AsnTermSendForm },
   props: {
     terms: { type: Object, required: true },
     send: { type: Object, required: true },
@@ -62,7 +122,7 @@ export const AsnTermList = {
     adopt: { type: Object, required: true },
   },
   emits: ['close', 'toggle', 'ask', 'unlock', 'release', 'scan'],
-  setup: () => ({ SEND_MAX, UNLOCK_TEXT }),
+  setup: () => ({ UNLOCK_TEXT }),
   template: `<asn-dialog layout="split" class="term-list-dlg" title="終端" @close="$emit('close')">
     <asn-status kind="empty" v-if="!terms.rows.length" text="目前沒有由 ASN 開啟的終端。已經開著的 WezTerm 視窗，可按下面「接手既有視窗…」。"></asn-status>
     <ul class="term-rows" v-else>
@@ -74,12 +134,7 @@ export const AsnTermList = {
           <asn-button :disabled="!!adopt.busy" @click="$emit('release', r)">解除接手</asn-button>
         </div>
         <div class="term-send" v-if="send.id === r.id">
-          <textarea class="set-input" v-model="send.text" rows="3" :maxlength="SEND_MAX" placeholder="要送進這個終端的文字" aria-label="要送進終端的文字"></textarea>
-          <label class="chk"><input type="checkbox" v-model="send.enter" /><span>送完後按 Enter</span></label>
-          <asn-note v-if="send.text && !draft.ok">{{ draft.reason }}</asn-note>
-          <asn-status kind="ok" v-if="send.note" :text="send.note"></asn-status>
-          <asn-status kind="fail" v-if="send.error" :text="send.error"></asn-status>
-          <asn-actions><asn-button level="primary" :disabled="!draft.ok || send.busy" @click="$emit('ask')">送出</asn-button></asn-actions>
+          <asn-term-send-form :send="send" :draft="draft" @ask="$emit('ask')"></asn-term-send-form>
         </div>
       </li>
     </ul>
@@ -114,6 +169,22 @@ export const AsnTermAdopt = {
     <asn-actions>
       <asn-button :disabled="adopt.loading" @click="$emit('scan')">重新掃描</asn-button>
       <asn-button @click="$emit('close')">關閉</asn-button>
+    </asn-actions>
+  </asn-dialog>`,
+}
+
+export const AsnTermClose = {
+  name: 'AsnTermClose',
+  components: KIT,
+  props: { st: { type: Object, required: true } },
+  emits: ['cancel', 'confirm'],
+  setup: () => ({ TERM_CLOSE_NOTE }),
+  template: `<asn-dialog layout="split" :title="st.title" @close="$emit('cancel')">
+    <p class="asn-lead">{{ TERM_CLOSE_NOTE }}</p>
+    <asn-status kind="fail" :text="st.error" v-if="st.error"></asn-status>
+    <asn-actions class="partner-actions">
+      <asn-button :disabled="st.busy" @click="$emit('cancel')">取消</asn-button>
+      <asn-button level="primary" :disabled="st.busy" @click="$emit('confirm')">{{ st.busy ? '關閉中…' : '關閉視窗' }}</asn-button>
     </asn-actions>
   </asn-dialog>`,
 }

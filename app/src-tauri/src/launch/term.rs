@@ -662,14 +662,13 @@ mod read;
 mod port_impl;
 mod lookup;
 mod open_wait;
+mod peek;
 pub use self::open_wait::OpenPane;
 mod viewer;
 mod mux_ops;
 mod status;
 mod screen_actions;
-mod type_mail;
-#[allow(unused_imports)]
-pub use self::type_mail::Typed;
+mod login_send;
 mod plan_file;
 mod store_ops;
 /// Linux 無視窗版啟動時接上內建終端服務（#2863）
@@ -678,7 +677,7 @@ mod headless;
 #[cfg(headless_term)]
 pub(crate) use self::headless::{file_log, start_headless};
 #[allow(unused_imports)]
-use self::early_exit::{EXIT_TAIL_LINES, EXIT_TAIL_LINE_CHARS, mask_group_keep_lines};
+use self::early_exit::{EXIT_TAIL_LINES, EXIT_TAIL_LINE_CHARS};
 pub(in crate::launch) use self::early_exit::{early_exit_failure, screen_tail};
 #[allow(unused_imports)]
 pub(crate) use self::early_exit::{early_exit_text};
@@ -726,14 +725,14 @@ use self::notices::{PARTNER_NOTICES, screen_watch_required};
 #[cfg(feature = "gui")]
 use self::notices::UNKNOWN_MENUS;
 #[cfg(feature = "gui")]
-pub use self::notices::askable_partners;
+pub use self::notices::{askable_partners, askable_window_notices};
 #[cfg(test)]
-pub use self::notices::askable;
+pub use self::notices::{askable, askable_windows};
 #[allow(unused_imports)]
 pub use self::notices::{ATTENTION_CODE, DeskOption, DeskRisk, PartnerNotice, PermissionPrompt, PhoneOffer, attention_log_line, notice_for};
 #[allow(unused_imports)]
 #[cfg(feature = "gui")]
-pub use self::notices::{partner_notices, partner_permission_answer, partner_permission_choose, partner_permission_prompt, partner_phone_answer, partner_phone_offer, screen_watch_active, screen_watch_set_user_off};
+pub use self::notices::{partner_notices, partner_permission_answer, partner_permission_choose, partner_permission_prompt, partner_phone_answer, partner_phone_offer, screen_watch_active, window_phone_answer, window_phone_offer, screen_watch_set_user_off};
 #[allow(unused_imports)]
 use self::prompt::{AnswerKey, HELD_CHANGED, HELD_HALF, HELD_STEP_TRIES, HELD_STEP_WAIT, HELD_STILL, InputBox, OTHER_ACCOUNT_HALF, OTHER_ACCOUNT_REMEMBER_AT, OTHER_ACCOUNT_SECOND_TRIES, OTHER_ACCOUNT_STEP_WAIT, PARTNER_ENDED, PLAN_UNREADABLE, PROMPT_GONE, PROMPT_TAIL_LINES, ScreenPrompt, USAGE_CHANGED, USAGE_HALF, USAGE_MAX_MOVES, USAGE_STEP_TRIES, USAGE_STEP_WAIT, USAGE_STILL, USAGE_UNSURE, at_bottom, block_around, cap_tail, classify_prompt, classify_prompt_for, clean_text, describe_keys, encode_key, encode_keys, grok_input_box, grok_processing, is_selected_marker, is_unselected_marker, menu_keys, nonblank_after, normalize_title, parse_menu_block, plain_sibling, prompt_hash, sibling_label, split_marker, trust_keys, unknown_status, waiting_status};
 #[allow(unused_imports)]

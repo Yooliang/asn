@@ -109,7 +109,6 @@ export const ITEM_NEEDS = build(
   group(['hostAgents'], 'launch-install-ask', 'launch-install-yes', 'launch-install-no'),
   group(['hostAgents'], 'launch-recheck'),
   group(['hostAgents'], 'pi-setup-ask', 'pi-setup-install', 'pi-setup-cancel', 'pi-setup-remove', 'pi-login'),
-  group(['hostAgents'], 'askpass-copy'),
   // 十、用量
   group(['claudeLocalLogs'], 'usage-refresh'),
   // 十一、更新

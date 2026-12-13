@@ -159,6 +159,6 @@ use self::errors::{CONNECT_RETRY_MS, GATEWAY_RETRY_MS, jitter_rand};
 #[allow(unused_imports)]
 pub use self::errors::{BAD_REQUEST_TEXT, CODE_RENAME_FAILED, CODE_RENAME_INVALID_NAME, CODE_RENAME_LOGIN_EXPIRED, CODE_RENAME_RATE_LIMITED, CODE_RENAME_UNSIGNED, CODE_RENAME_UNSUPPORTED, DEVICE_RENAME_LOGIN, DEVICE_REPLACE_LOGIN, MAX_BODY, NUDGE_HINT, SIGN_HEADER, device_rename_error, device_replace_error, encode_component, fallback_due, ui_seen_text};
 #[allow(unused_imports)]
-pub(crate) use self::errors::{BODY_LOG_CHARS, body_excerpt, is_safe_read, is_transient_api_err, jittered_ms, long_token_ranges, mask_long_tokens, net_err, new_client_id, server_error_line, with_client_id};
+pub(crate) use self::errors::{BODY_LOG_CHARS, body_excerpt, is_safe_read, is_transient_api_err, jittered_ms, long_token_ranges, mask_group_keep_lines, mask_long_tokens, net_err, new_client_id, server_error_line, with_client_id};
 
 // 子模組裡原樣保留的 `super::X::…` 路徑（搬檔前這裡的 super 就是下面這些）

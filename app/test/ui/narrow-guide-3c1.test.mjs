@@ -26,7 +26,7 @@ const fakeHistory = () => {
   return h
 }
 
-const view = () => {
+const view = (settleWait = null) => {
   const env = mountComponent({ template: '<i></i>' })
   const Vue = globalThis.Vue
   const history = fakeHistory()
@@ -37,6 +37,7 @@ const view = () => {
   const v = useNarrowSettings({
     fourth: ctl, st, setSt: Vue.reactive({ acctTab: 'devices' }), summary: key => key,
     apply: (op, value) => calls.push([op, value]), wakeDevices: () => {}, updateWaiting: () => false,
+    settle: () => settleWait,
   })
   return { env, v, st, history, calls }
 }
@@ -53,6 +54,18 @@ test('窄版使用指引：進篇目、進單篇，返回一層一層退，退�
     assert.deepEqual([t.st.viewing, t.st.fourth.page, t.v.guideOpen.value], [true, { kind: 'guide', guide: '' }, null])
     t.history.go(-1); t.history.flush()
     assert.deepEqual([t.st.viewing, t.st.fourth], [false, null])
+  } finally { t.env.unmount() }
+})
+
+test('真的有返回在等時才晚開：等結算前不開，結算後才開', async () => {
+  let release
+  const t = view(new Promise(r => { release = r }))
+  try {
+    t.v.openGuides()
+    assert.deepEqual([t.st.viewing, t.st.fourth], [false, null], '返回還沒結算，指引不能先開')
+    release()
+    await new Promise(r => setTimeout(r, 0))
+    assert.deepEqual([t.st.viewing, t.st.fourth.page], [true, { kind: 'guide', guide: '' }])
   } finally { t.env.unmount() }
 })
 

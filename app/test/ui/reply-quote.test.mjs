@@ -40,6 +40,29 @@ test('#2479 引用行：60 字的夥伴名寫得進、讀得回來；超過 60 �
   assert.deepEqual(splitQuote(quoteLine(name, 'x')).quote, { author: name, excerpt: 'x' })
 })
 
+test('#2988 引用行的作者名濾掉的字跟電腦端寄件人標示同一批', () => {
+  const rule = /pub fn label_drops[\s\S]*?\n\}/.exec(read('src-tauri', 'src', 'mailroom', 'names.rs'))[0]
+  const codes = [...rule.matchAll(/'\\u\{([0-9A-F]+)\}'(?:\.\.='\\u\{([0-9A-F]+)\}')?/g)].flatMap(([, a, b]) => {
+    const from = parseInt(a, 16), to = parseInt(b ?? a, 16)
+    return Array.from({ length: to - from + 1 }, (_, i) => from + i)
+  })
+  const brackets = [.../"([^"]+)"\.contains\(c\)/.exec(rule)[1]]
+  assert.ok(codes.length >= 15 && brackets.length === 8, `讀到 ${codes.length} 個碼位、${brackets.length} 個括號`)
+  const controls = [0x09, 0x0a, 0x1f, 0x7f, 0x85, 0x9f, 0x2028, 0x2029]
+  for (const code of [...codes, ...brackets.map(c => c.codePointAt(0)), ...controls]) {
+    assert.equal(quoteLine(`甲${String.fromCodePoint(code)}乙`, 'x'), '↩ 回覆 甲乙：x', code.toString(16))
+  }
+  for (const kept of ['甲\u200c乙', '👨\u200d👧', '❤\ufe0f']) assert.equal(quoteLine(kept, 'x'), `↩ 回覆 ${kept}：x`)
+})
+
+test('#2988 作者名帶隱藏字元時，點引用仍找得回原訊息', () => {
+  const who = '財\u200b務\u202e', log = [{ k: 'them', who, text: '請查報表' }, { k: 'me', text: '好' }]
+  const { quote } = splitQuote(quoteLine(who, '請查報表'))
+  assert.equal(quote.author, '財務')
+  assert.equal(findQuoted(log, 1, quote), 0)
+  assert.equal(findQuoted([{ k: 'me', text: '請查報表' }], 1, quote, { meName: who }), 0)
+})
+
 test('回覆對象：群組裡回覆別人自動 @ 對方（只在對方是可點名的成員時）；回覆自己、個人聊天、系統訊息不 @', () => {
   const friend = { room: true, nick: '群', mentionable: [{ label: '擁有者', kind: 'human' }, { label: '報表（擁有者）', kind: 'ai' }] }
   const them = { k: 'them', who: '報表（擁有者）', text: '資料在這裡\n請看', seq: 7, id: 'room-7', av: 'x:1' }

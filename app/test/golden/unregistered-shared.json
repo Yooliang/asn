@@ -78,18 +78,6 @@
       "displayDeviceName",
       "unnamedLabelOf"
     ],
-    "app/ui/lib/device/device-order.mjs": [
-      "DEVICE_TEXT",
-      "applyDeviceOrder",
-      "canRemoveRow",
-      "canShowBackRow",
-      "deviceFriends",
-      "isDeviceOnline",
-      "isDeviceRemoved",
-      "moveDevice",
-      "reorderDevice",
-      "visibleRows"
-    ],
     "app/ui/lib/device/device-replace.mjs": [
       "REPLACE_TEXT"
     ],
@@ -145,9 +133,6 @@
       "setupStateOf",
       "setupStep"
     ],
-    "app/ui/lib/notice/secret-ask.mjs": [
-      "TEXT"
-    ],
     "app/ui/lib/onboard/onboard.mjs": [
       "ONBOARD_STORE",
       "TEXT",
@@ -162,12 +147,6 @@
     ],
     "app/ui/lib/partner/display-only.mjs": [
       "isDisplayOnly"
-    ],
-    "app/ui/lib/partner/partner-launch-ui.mjs": [
-      "withTimeout"
-    ],
-    "app/ui/lib/partner/partner-name.mjs": [
-      "PARTNER_NAME_MAX"
     ],
     "app/ui/lib/photo/photo.mjs": [
       "normalizePhotos",

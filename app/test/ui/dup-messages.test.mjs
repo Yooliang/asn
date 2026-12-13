@@ -77,3 +77,66 @@ test('自己按震動：本機先插的那列，之後往來記錄回來同一�
   assert.equal(core.logOf(FID).filter(m => m.nudge && m.mine).length, 1)
   await core.stop(); await relay.close()
 })
+
+const THUMB = 'data:image/webp;base64,UklGRiIAAABXRUJQVlA4IBYAAAAw'
+const nowIso = () => new Date().toISOString()
+
+test('#3852 語音寄出還沒回來、往來記錄先補進同一封 → 只一則，語音標示還在', async () => {
+  const { relay, core } = await setup()
+  await core.start()
+  relay.historyRows = [row(901, 'me', '語音那句', nowIso())]
+  core.transport = { ...core.transport, send: async () => { await core.syncHistory(FID, { force: true }); return { id: U(901) } } }
+  assert.equal((await core.send(FID, '語音那句', { voice: true })).ok, true)
+  const mine = core.logOf(FID).filter(m => m.text === '語音那句')
+  assert.equal(mine.length, 1)
+  assert.equal(mine[0].voice, true)
+  await core.stop(); await relay.close()
+})
+
+test('#3852 附件寄出還沒回來、往來記錄先補進同一封 → 只一則，本機縮圖補回去', async () => {
+  const { relay, core } = await setup()
+  await core.start()
+  relay.historyRows = [row(902, 'me', '這張', nowIso(), { attachments: [{ id: U(77), kind: 'image', name: 'cat.webp', mime: 'image/webp', bytes: 1234, width: 640, height: 480, thumb: null, expires_at: '2099-01-01T00:00:00Z', expired: false }] })]
+  core.transport = { ...core.transport, sendAttachment: async () => { await core.syncHistory(FID, { force: true }); return { id: U(902), attachment_id: U(77), name: 'cat.webp', bytes: 1234 } } }
+  assert.equal((await core.sendAttachment(FID, { name: 'cat.webp', data: 'UklG', width: 640, height: 480, thumb: THUMB }, '這張')).ok, true)
+  const mine = core.logOf(FID).filter(m => m.k === 'me')
+  assert.equal(mine.length, 1)
+  assert.equal(mine[0].photos[0].thumb, THUMB)
+  await core.stop(); await relay.close()
+})
+
+test('#3852 震動寄出還沒回來、往來記錄先補進同一則 → 只一行「你已傳送震動」', async () => {
+  const { relay, core } = await setup()
+  await core.start()
+  relay.historyRows = [row(903, 'me', nudgeBody(NAME), nowIso())]
+  core.transport = { ...core.transport, send: async () => { await core.syncHistory(FID, { force: true }); return { id: U(903) } } }
+  assert.equal((await core.nudge(FID)).ok, true)
+  assert.equal(core.logOf(FID).filter(m => m.nudge && m.mine).length, 1)
+  await core.stop(); await relay.close()
+})
+
+test('#3852 寄信回應沒帶編號、記錄裡已有另一筆沒編號的我方訊息 → 兩筆都在，不會併掉', async () => {
+  const { relay, core } = await setup()
+  await core.start()
+  core.transport = { ...core.transport, send: async () => ({}) }
+  const sent = [(await core.send(FID, '沒編號的第一句')).ok, (await core.send(FID, '沒編號的第二句')).ok]
+  const texts = core.logOf(FID).filter(m => m.k === 'me').map(m => m.text)
+  await core.stop(); await relay.close()
+  assert.deepEqual(sent, [true, true])
+  assert.deepEqual(texts, ['沒編號的第一句', '沒編號的第二句'])
+})
+
+test('#3852 往來記錄那一筆沒有附件、本機有附件 → 整組附件補回去', async () => {
+  const { relay, core } = await setup()
+  await core.start()
+  relay.historyRows = [row(904, 'me', '這張', nowIso())]
+  core.transport = { ...core.transport, sendAttachment: async () => { await core.syncHistory(FID, { force: true }); return { id: U(904), attachment_id: U(78), name: 'cat.webp', bytes: 1234 } } }
+  const sent = (await core.sendAttachment(FID, { name: 'cat.webp', data: 'UklG', width: 640, height: 480, thumb: THUMB }, '這張')).ok
+  const mine = core.logOf(FID).filter(m => m.k === 'me')
+  await core.stop(); await relay.close()
+  assert.equal(sent, true)
+  assert.equal(mine.length, 1)
+  assert.equal(mine[0].photos?.length, 1)
+  assert.equal(mine[0].photos[0].id, U(78))
+  assert.equal(mine[0].photos[0].thumb, THUMB)
+})

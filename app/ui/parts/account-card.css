@@ -63,17 +63,14 @@
 .asn-acct-quotafail{display:block;margin-top:2px;font-size:var(--fs-1);line-height:1.4;color:var(--muted);overflow-wrap:anywhere}
 .asn-acct .dv-devbtn{flex:none;margin-left:auto}
 /* 卡片窄到放不下兩欄（窗子拖到很窄、右邊窗格只剩一小條）：上下疊，圓環在上、設備列在下，什麼都不超出卡片 */
-@container (max-width: 280px){
+@container (max-width: 340px){
   .asn-acct-body{grid-template-columns:minmax(0,1fr)}
   .asn-acct-devs{margin:0 var(--sp-3) var(--sp-3);padding:var(--sp-2) 0 0;border-left:0;border-top:1px solid var(--line)}
 }
-/* 復古 Aero 的按鈕：可以切換的那顆沿用 Aero 的玻璃漸層（現代、LINE 在 skin-common.css 改成膠囊） */
-.asn-acct .asn-btn.lv-secondary:not(.st-current):not(.st-busy):not(.st-blocked):not(.st-relogin):not(.st-danger){border-color:#7a9ec4;background:linear-gradient(#fdfeff 0 45%,#dfeaf6 50%,#eaf2fb);color:var(--title-fg)}
-.asn-acct .asn-btn.lv-secondary:not(.st-current):not(.st-busy):not(.st-blocked):not(.st-relogin):not(.st-danger):hover:not(:disabled){border-color:var(--accent);background:linear-gradient(#f2f9ff 0 45%,#bfe0fb 50%,#d8ecfc)}
-.asn-acct-cloud{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-1) var(--sp-2);min-width:0;padding:var(--sp-2) 0;border-bottom:1px solid var(--line)}
-.asn-acct-cloudtag{flex:0 0 auto;padding:1px 8px;border:1px solid var(--line);border-radius:999px;font-size:var(--fs-1);color:var(--muted)}
-.asn-acct-cloudname{flex:1 1 4em;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--fs-3)}
-.asn-acct-cloudstate{margin-left:auto;font-size:var(--fs-2);color:var(--muted);white-space:nowrap}
+.asn-acct-cloud{display:flex;flex-wrap:nowrap;align-items:center;gap:var(--sp-1) var(--sp-2);min-width:0;padding:var(--sp-2) 0;border-bottom:1px solid var(--line)}
+.asn-acct-cloudsub{display:flex;align-items:center;gap:6px;min-width:0}
+.asn-acct-cloudname{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--fs-2);color:var(--muted)}
+.asn-acct-cloudstate{flex:none;padding:0 7px;border:1px solid var(--line);border-radius:4px;font-size:var(--fs-1);line-height:1.6;color:var(--muted);white-space:nowrap}
 .asn-acct-cloud.is-on .asn-acct-cloudstate{color:var(--accent);font-weight:600}
-.asn-acct-cloudpair{flex:0 0 auto}
-.asn-acct-cloudpartners{flex:0 0 auto}
+.asn-acct .asn-acct-cloudpair{flex:none;margin-left:auto}
+.asn-acct .asn-acct-cloudpartners{flex:none;margin-left:auto}
