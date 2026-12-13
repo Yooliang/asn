@@ -1,6 +1,7 @@
 //! #1883 的守門測試：一律用暫存家目錄、假憑證（帶有特徵的假 token）、本機假伺服器；不碰真的 ~/.claude、不連外。
 use super::*;
 use std::sync::{Arc, Mutex as StdMutex};
+mod segmented_3543_tests;
 
 // 2026-10-24T12:00:00Z
 pub(super) const NOW: i64 = 1_792_843_200_000;
@@ -55,12 +56,19 @@ pub(super) fn serve(profile: String, usage: String) -> Fake {
     std::thread::spawn(move || {
         for s in l.incoming() {
             let Ok(mut s) = s else { break };
-            let mut buf = [0u8; 4096];
-            let n = s.read(&mut buf).unwrap_or(0);
-            let req = String::from_utf8_lossy(&buf[..n]).to_string();
-            let reply = if req.contains("/profile") { profile.clone() } else { usage.clone() };
-            h2.lock().unwrap().push(req);
-            let _ = s.write_all(reply.as_bytes());
+            let (profile, usage, h2) = (profile.clone(), usage.clone(), h2.clone());
+            std::thread::spawn(move || {
+                let _ = s.set_read_timeout(Some(std::time::Duration::from_secs(10)));
+                let (mut buf, mut tmp): (Vec<u8>, [u8; 4096]) = (vec![], [0; 4096]);
+                while !buf.windows(4).any(|w| w == b"\r\n\r\n") {
+                    match s.read(&mut tmp) { Ok(0) | Err(_) => return, Ok(n) => buf.extend_from_slice(&tmp[..n]) }
+                }
+                let req = String::from_utf8_lossy(&buf).to_string();
+                h2.lock().unwrap().push(req.clone());
+                let _ = s.write_all(if req.contains("/profile") { &profile } else { &usage }.as_bytes());
+                let _ = s.shutdown(std::net::Shutdown::Write);
+                while matches!(s.read(&mut tmp), Ok(n) if n > 0) {}
+            });
         }
     });
     Fake { net: HttpNet::at(&format!("{base}/api/oauth/profile"), &format!("{base}/api/oauth/usage")), hits }
@@ -71,20 +79,10 @@ pub(super) fn profile_ok(email: &str) -> String {
 }
 
 pub(super) fn usage_ok() -> String {
-    http(
-        "200 OK",
-        &json!({
-            "five_hour": { "utilization": 38.0, "resets_at": "2026-10-24T14:00:00.123456+00:00" },
-            "seven_day": { "utilization": 20, "resets_at": "2026-10-30T00:00:00Z" },
-            "seven_day_opus": { "utilization": 99 },
-        })
-        .to_string(),
-    )
+    http("200 OK", &json!({ "five_hour": { "utilization": 38.0, "resets_at": "2026-10-24T14:00:00.123456+00:00" }, "seven_day": { "utilization": 20, "resets_at": "2026-10-30T00:00:00Z" }, "seven_day_opus": { "utilization": 99 } }).to_string())
 }
 
-pub(super) fn idle() -> bool {
-    false
-}
+pub(super) fn idle() -> bool { false }
 
 fn round(h: &Path, f: &Fake) -> Result<(State, Option<HttpFail>), Skip> {
     read_round(h, None, NOW, &f.net, &idle)
