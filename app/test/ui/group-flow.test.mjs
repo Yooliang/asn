@@ -105,7 +105,7 @@ test('點邀請連結開啟：帶碼進來直接查預覽；已用過／過期�
 })
 
 test('點到格式不對的邀請連結：開加入群組的框、講白話、留在輸入、不打後台，使用者能改貼或取消（#3988）', async () => {
-  for (const raw of ['asn://invite/短', 'asn://invite/', 'https://asnmessenger.web.app/i/', 'https://asnmessenger.web.app/i/AbCdEf0123456789%2f', 'ASN://INVITE/x', `https://asnmessenger.web.app/i/${'a'.repeat(65)}`, `asn://invite/${CODE}中文`]) {
+  for (const raw of ['asn://invite/短', 'asn://invite/', 'https://asnmessenger.web.app/i/', 'https://asnmessenger.web.app/i/AbCdEf0123456789%2f', 'ASN://INVITE/x', `https://asnmessenger.web.app/i/${'a'.repeat(65)}`, `asn://invite/${CODE}中文`, 'asn://invite/AbCdEf0123\uFFFD456789', 'asn://invite/AbCdEf01234567\uFFFD89', 'asn://invite/AbCdEf01\uFFFD23456789']) {
     const t = setup({ respond: {} })
     await t.flow.openJoin(raw)
     const s = t.flow.state

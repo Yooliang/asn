@@ -106,7 +106,9 @@ pub(super) fn deliver_invite(app: &tauri::AppHandle, link: invite_link::InviteLi
     use tauri::{Emitter, Manager};
     let code = link.payload().to_string();
     if let invite_link::InviteLink::Malformed(raw) = &link {
-        ui_log::log_info(&app.state::<App>().work_dir, &format!("{}，已請畫面提示使用者", invite_link::malformed_note(raw)));
+        if let Some(a) = app.try_state::<App>() {
+            ui_log::log_info(&a.work_dir, &format!("{}，已請畫面提示使用者", invite_link::malformed_note(raw)));
+        }
     }
     if let Some(inbox) = app.try_state::<InviteInbox>() {
         if let Ok(mut g) = inbox.0.lock() {

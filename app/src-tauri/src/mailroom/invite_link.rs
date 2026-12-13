@@ -37,7 +37,7 @@ pub fn invite_link_from_url(url: &str) -> Option<InviteLink> {
     if crate::relay::valid_invite_code(code) {
         return Some(InviteLink::Code(code.to_string()));
     }
-    Some(InviteLink::Malformed(u.chars().filter(|c| !c.is_control()).take(MALFORMED_MAX_CHARS).collect()))
+    Some(InviteLink::Malformed(u.chars().map(|c| if c.is_control() { '\u{FFFD}' } else { c }).take(MALFORMED_MAX_CHARS).collect()))
 }
 
 fn strip_prefix_ci<'a>(s: &'a str, p: &str) -> Option<&'a str> {
@@ -45,7 +45,6 @@ fn strip_prefix_ci<'a>(s: &'a str, p: &str) -> Option<&'a str> {
 }
 
 /// 第二個執行個體（點連結又開了一個 ASN）轉交邀請碼的信箱檔：寫在工作資料夾，正在跑的那個每 2 秒看一次、取走即刪。
-/// 檔裡只放通過格式檢查的邀請碼，不放任何網址或憑證
 pub const INBOX_FILE: &str = "invite-inbox.txt";
 pub fn drop_in_inbox(dir: &std::path::Path, text: &str) -> std::io::Result<()> {
     let ok = crate::relay::valid_invite_code(text) || matches!(invite_link_from_url(text), Some(InviteLink::Malformed(_)));
@@ -119,7 +118,7 @@ mod tests {
         let long = format!("asn://invite/{}", "é".repeat(500));
         assert_eq!(invite_link_from_url(&long).unwrap().payload().chars().count(), 200);
         let ctl = invite_link_from_url("asn://invite/ab\ncd\u{7}").unwrap();
-        assert_eq!(ctl, InviteLink::Malformed("asn://invite/abcd".to_string()));
+        assert_eq!(ctl, InviteLink::Malformed("asn://invite/ab\u{FFFD}cd\u{FFFD}".to_string()));
     }
 
     #[test]
@@ -155,6 +154,19 @@ mod tests {
         assert!(take_from_inbox(&d).is_none());
         std::fs::write(d.join(INBOX_FILE), "asn://不是碼").unwrap();
         assert!(take_from_inbox(&d).is_none() && !d.join(INBOX_FILE).exists(), "壞內容也刪掉");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn 夾帶控制字元的合格長度碼_不會被拼回合法碼_來回信箱也一樣() {
+        let d = std::env::temp_dir().join(format!("asn-inbox-ctl-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        for bad in ["asn://invite/AbCdEf0123\n456789", "asn://invite/AbCdEf01234567\u{7}89", "asn://invite/AbCdEf01\t23456789", "asn://invite/AbCdEf0123\r\n456789"] {
+            let link = invite_link_from_url(bad).unwrap();
+            assert!(matches!(&link, InviteLink::Malformed(raw) if raw.contains('\u{FFFD}') && !raw.chars().any(|c| c.is_control())), "{bad:?} 得到 {link:?}");
+            drop_in_inbox(&d, link.payload()).unwrap();
+            assert_eq!(take_from_inbox(&d), Some(link), "{bad:?} 經信箱檔來回後還是格式不對");
+        }
         let _ = std::fs::remove_dir_all(&d);
     }
 }
