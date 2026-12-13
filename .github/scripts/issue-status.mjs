@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { pathToFileURL } from 'node:url'
+import { isMainScript } from '../../build/lib/root.mjs'
 
 export const LABEL_VERIFY = '狀態-等驗收'
 export const LABEL_FIX = '狀態-待修'
@@ -69,7 +69,7 @@ export function runEvent(env, tool) {
   return done
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+if (isMainScript(import.meta.url)) {
   const done = runEvent(process.env, ghTool(process.env.GITHUB_REPOSITORY))
   console.log(done.length ? `已處理：${done.map(n => `#${n}`).join('、')}` : '沒有要處理的單')
 }
