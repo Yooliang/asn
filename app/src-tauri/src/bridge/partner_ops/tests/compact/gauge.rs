@@ -27,7 +27,7 @@ async fn _2705_舊版外掛的狀態檔沒有讀取時間_用量當讀不到_退
     write_status_legacy(&r, 95.0, NOW + 60_000);
     let file = r.tmp.path().join(LEDGER_FILE);
     r.ops.set_compact_store(file.clone());
-    r.ops.compact_round(true, 2, quota_ok).await;
+    r.ops.compact_round(true, 2, 80, quota_ok).await;
     assert!(!file.exists() && r.env.told.lock().unwrap().is_empty(), "已壓縮 1 次 < N：舊版外掛的 95% 不算數，不叫");
     // 已壓縮 2 次：退回壓縮完才叫（和 #2705 之前的行為一樣）
     let r2 = rig_notice(Opt::default(), Arc::new(Mutex::new(Vec::new())));
@@ -35,7 +35,7 @@ async fn _2705_舊版外掛的狀態檔沒有讀取時間_用量當讀不到_退
     write_status_legacy(&r2, 10.0, NOW + 60_000);
     let file2 = r2.tmp.path().join(LEDGER_FILE);
     r2.ops.set_compact_store(file2.clone());
-    r2.ops.compact_round(true, 2, quota_ok).await;
+    r2.ops.compact_round(true, 2, 80, quota_ok).await;
     assert_eq!(ledger_entry(&file2)["round"], json!(3), "已壓縮 2 次 ≥ N：叫，記第 3 輪");
 }
 
@@ -47,7 +47,7 @@ async fn _2705_狀態檔剛好被寫到一半_不當成讀不到用量_用量還
     write_status(&r, Some(40.0), NOW + 60_000);
     let file = r.tmp.path().join(LEDGER_FILE);
     r.ops.set_compact_store(file.clone());
-    r.ops.compact_round(true, 2, quota_ok).await;
+    r.ops.compact_round(true, 2, 80, quota_ok).await;
     assert!(!file.exists(), "40%：不叫");
     // 外掛寫狀態檔寫到一半：只剩前半份 JSON
     let path = r.status.join("sid-220.json");
@@ -55,11 +55,11 @@ async fn _2705_狀態檔剛好被寫到一半_不當成讀不到用量_用量還
     std::fs::write(&path, &full[..full.len() / 2]).unwrap();
     assert_eq!(scanned(&r).context, None, "半份 JSON 讀不出用量");
     r.ops.compact_rewind_throttle();
-    r.ops.compact_round(true, 2, quota_ok).await;
+    r.ops.compact_round(true, 2, 80, quota_ok).await;
     assert!(!file.exists() && r.env.told.lock().unwrap().is_empty(), "讀不到不等於讀不到用量：用量還低，不能叫");
     // 外掛寫完了，用量 95%：這一輪的「叫一次」還在，照叫
     write_status(&r, Some(95.0), NOW + 120_000);
     r.ops.compact_rewind_throttle();
-    r.ops.compact_round(true, 2, quota_ok).await;
+    r.ops.compact_round(true, 2, 80, quota_ok).await;
     assert_eq!(ledger_entry(&file)["round"], json!(3), "真的快滿時照叫");
 }

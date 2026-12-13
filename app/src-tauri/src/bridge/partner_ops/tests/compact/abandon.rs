@@ -44,7 +44,7 @@ async fn compacted_again_and_tick(r: &Rig, pct: f64) {
     write_compacts(r, 2);
     write_status(r, Some(pct), NOW + 5 * MIN);
     r.ops.compact_rewind_throttle();
-    r.ops.compact_round(true, 2, quota_ok).await;
+    r.ops.compact_round(true, 2, 80, quota_ok).await;
 }
 
 /// 作罷之後狀態機已經放開：視窗不再是交接中、沒有還在等的登記
@@ -66,7 +66,7 @@ async fn _2705_自動交接等前任寫交接時又被壓縮_作罷_不算失敗
     let file = r.tmp.path().join(LEDGER_FILE);
     r.ops.set_compact_store(file.clone());
     let hold = Hold::install(&r, |_| {});
-    r.ops.compact_round(true, 2, quota_ok).await;
+    r.ops.compact_round(true, 2, 80, quota_ok).await;
     assert!(hold.reached().await, "要先叫前任寫交接、進到等待：{:?}", r.log.recent());
     assert_eq!(r.env.told.lock().unwrap().len(), 1);
     // 等的時候前任又被壓縮了（第 3 輪），交接檔還沒出現
@@ -84,7 +84,7 @@ async fn _2705_自動交接等前任寫交接時又被壓縮_作罷_不算失敗
     write_status(&r, Some(95.0), NOW + 10 * MIN);
     r.env.write_on_tell.store(true, Ordering::SeqCst);
     r.ops.compact_rewind_throttle();
-    r.ops.compact_round(true, 2, quota_ok).await;
+    r.ops.compact_round(true, 2, 80, quota_ok).await;
     assert!(wait_for(|| r.env.told.lock().unwrap().len() == 2).await, "第 3 輪要再叫：{:?}", r.log.recent());
     assert!(r.env.told.lock().unwrap()[1].1.contains("已壓縮 2 次"), "第二封信帶新的次數");
     assert_eq!(ledger_entry(&file)["round"], json!(3));
@@ -133,11 +133,11 @@ async fn _2705_壓縮次數沒增加就不作罷_等到交接檔寫好照常交�
             std::fs::write(&p, "# 交接\n前任寫的內容").unwrap();
         }
     });
-    r.ops.compact_round(true, 2, quota_ok).await;
+    r.ops.compact_round(true, 2, 80, quota_ok).await;
     assert!(hold.reached().await, "{:?}", r.log.recent());
     // 巡檢照跑，但壓縮次數沒變（還是 1 次）
     r.ops.compact_rewind_throttle();
-    r.ops.compact_round(true, 2, quota_ok).await;
+    r.ops.compact_round(true, 2, 80, quota_ok).await;
     hold.release();
     assert!(wait_for(|| ledger_entry(&file)["done"] == json!(true)).await, "照常交接完成：{:?}", r.log.recent());
     assert!(!r.log.has("作罷"), "{:?}", r.log.recent());

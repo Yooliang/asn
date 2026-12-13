@@ -13,7 +13,7 @@ async fn _3066_3065_自動交接_成功記已換班_沒看到新視窗記未完�
         if !appears {
             *r.env.appear.lock().unwrap() = None;
         }
-        r.ops.compact_round(true, 2, quota_ok).await;
+        r.ops.compact_round(true, 2, 80, quota_ok).await;
         assert!(wait_for(|| st.lock().unwrap().mails.len() == 1).await, "{:?}", r.log.recent());
         let s = st.lock().unwrap();
         assert_eq!(s.notes.iter().map(|n| n["code"].as_str().unwrap()).collect::<Vec<_>>(), [code]);
@@ -32,11 +32,11 @@ async fn _3066_前任又被壓縮而作罷_不記() {
     r.env.write_on_tell.store(false, Ordering::SeqCst);
     r.env.wait_ms.store(u64::MAX / 2, Ordering::SeqCst);
     r.env.poll_ms.store(1, Ordering::SeqCst);
-    r.ops.compact_round(true, 2, quota_ok).await;
+    r.ops.compact_round(true, 2, 80, quota_ok).await;
     assert!(wait_for(|| !r.env.told.lock().unwrap().is_empty()).await);
     write_compacts(&r, 4);
     r.ops.compact_rewind_throttle();
-    r.ops.compact_round(true, 2, quota_ok).await;
+    r.ops.compact_round(true, 2, 80, quota_ok).await;
     assert!(wait_for(|| r.log.has("作罷（")).await, "{:?}", r.log.recent());
     assert!(st.lock().unwrap().notes.is_empty(), "{:?}", st.lock().unwrap().notes);
 }
