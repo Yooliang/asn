@@ -15,6 +15,10 @@ pub(super) struct Watch {
     next_ms: u128,
 }
 
+pub(super) fn peek_gap_ms(confirm_ms: u64) -> u128 {
+    confirm_ms.min(PEEK_EVERY_MS) as u128
+}
+
 pub(super) fn system_peek(title: &str) -> Option<WhereStuck> {
     #[cfg(term_host)]
     {
@@ -65,7 +69,7 @@ impl Launcher {
             return;
         }
         let peek = self.peek(title).await;
-        w.next_ms = elapsed_ms + self.confirm_ms.min(PEEK_EVERY_MS) as u128;
+        w.next_ms = elapsed_ms + peek_gap_ms(self.confirm_ms);
         let code = peek.as_ref().map(|p| p.code);
         if w.reported && code == w.last {
             return;
@@ -89,5 +93,17 @@ impl Launcher {
         let screen_message = message_for(&DisplayName::new(title), code.or_else(|| self.env.screen_code(title)));
         let detail = gave_up_detail(first, screen_message);
         self.report_with(l, "unconfirmed", &detail, used, code).await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::peek_gap_ms;
+
+    #[test]
+    fn _3786_重讀畫面的間隔_等待久就是十五秒_等待短就跟著短() {
+        assert_eq!(peek_gap_ms(60_000), 15_000);
+        assert_eq!(peek_gap_ms(15_000), 15_000);
+        assert_eq!(peek_gap_ms(100), 100);
     }
 }

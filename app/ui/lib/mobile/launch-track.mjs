@@ -25,7 +25,7 @@ export async function trackLaunch(t, { api, friends, launcherOf, refreshRoster, 
       const appeared = appearedIn(friends(), t.node, t.name)
       const v = launchProgressView(row, appeared, t.name, appeared ? appearedModel(friends(), t.node, t.name) : '', { used, picked: t.model, label })
       if (!alive()) return false
-      onUpdate({ vphase: v.phase, text: appeared ? v.text : poll.note(v.text) })
+      onUpdate({ vphase: v.phase, text: appeared ? v.text : poll.note(v.text), stuck: appeared ? '' : v.stuck ?? '' })
       if (appeared) return true
       if (v.phase === 'failed') return false
     }

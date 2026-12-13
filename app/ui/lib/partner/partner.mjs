@@ -2,6 +2,7 @@
 import { MODEL_CATALOG } from '../launch/model-catalog.mjs'
 import { hasTyped } from '../partner-id.mjs'
 import { OPENING_TEXT } from '../launch/open-wait.mjs'
+import { stuckFromRow, stuckShortOf } from '../launch/stuck-where.mjs'
 
 export { MODEL_CATALOG } from '../launch/model-catalog.mjs'
 
@@ -35,6 +36,25 @@ export function pendingFriend({ node, device, name, profileId, mode, launchDispl
     launchSince: t0 ?? Date.now(),
     engine: profileId === 'gemini' ? 'gemini' : profileId === 'grok' ? 'grok' : null,
   }
+}
+
+export function applyLaunchStuck(pending, tracks, rows) {
+  let changed = false
+  const next = pending.map(p => {
+    const t = tracks.find(x => x.pendingId === p.id)
+    const row = t ? rows.find(r => r.id === t.id) : null
+    const s = row ? stuckFromRow(row) : null
+    if (!s) {
+      if (!p.stuck || row?.status !== 'ok') return p
+      changed = true
+      return { ...p, stuck: '', gaveUp: false, firstNotSent: false, psm: OPENING_TEXT }
+    }
+    const code = s.code || 'unknown'
+    if (p.stuck === code && p.gaveUp === s.gaveUp && p.firstNotSent === s.firstNotSent) return p
+    changed = true
+    return { ...p, stuck: code, gaveUp: s.gaveUp, firstNotSent: s.firstNotSent, psm: stuckShortOf(code) }
+  })
+  return changed ? next : pending
 }
 
 export function injectPendingGroups(groups, pending) {

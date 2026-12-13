@@ -390,7 +390,7 @@ export function usePeersSettings({ playNewVersion, noticeLog, fourthPage, openCh
     const lchDraft = computed(() => lchStep.value > 1)
     const lchCanNext = computed(() => !!lch.node && (lchStep.value === 1 ? lchElig.value.ok : !lchPickErr.value))
     function nextLaunch() { if (!lchCanNext.value || fourthPage.value?.kind !== 'launch' || lchStep.value === 3) return; lch.error = ''; fourthNav.pushLayer(launchPage(lchStep.value + 1)) }
-    const lchProgress = computed(() => (lch.phase === 'form' ? null : { vphase: lch.vphase, text: lch.text, stopped: lch.stopped, reached: lch.reached }))
+    const lchProgress = computed(() => (lch.phase === 'form' ? null : { vphase: lch.vphase, text: lch.text, stopped: lch.stopped, reached: lch.reached, stuck: lch.stuck ?? '' }))
     const lchActions = computed(() => (lchProgress.value ? launchStage({ progress: lchProgress.value }).actions : []))
     const lchChips = computed(() => launchChips({ device: lch.deviceLabel, vendor: lchRow.value?.label, model: lch.piModel || lchModel.value.models?.find(m => m.id === lch.model)?.label, name: lch.name }))
     const closeLaunch = () => fourthNav.closePage()

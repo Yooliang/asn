@@ -1,5 +1,6 @@
 // 只算畫面要顯示什麼；認哪一個窗在 Rust 端（launch/term/open_wait.rs），這裡不比對、不代按任何鍵。
 import { hasTyped, procPidOf, resolveTyped } from '../partner-id.mjs'
+import { STUCK_TEXT, stuckHintOf, stuckShortOf, stuckViewable } from './stuck-where.mjs'
 
 export const OPEN_WAIT_MS = 60_000
 export const OPEN_WAIT_POLL_MS = 2_000
@@ -7,11 +8,37 @@ export const OPENING_TEXT = '開啟中'
 export const SLOW_OPEN_TEXT = '超過 1 分鐘還沒連上，可能停在登入或詢問畫面，請按「終端」處理。'
 export const OPEN_TERM_LABEL = '終端'
 export const LOOKUP_FAIL_TEXT = '查不到它的終端視窗，稍後會再試。'
+export const REMOTE_OPENING_NOTE = '那台還在開啟中。按「終端」可以看它的畫面。'
+export const REMOTE_NO_VIEW_NOTE = '這台現在不能看那台的畫面。請確認兩台登入同一個帳號、都連得上網路，並到那台的 設定 → 視窗與系統匣，勾「允許我的其他設備替這台開新視窗」。'
+export const REMOTE_ASKING_NOTE = '正在查這台能不能看那台的畫面……'
+export const REMOTE_NO_API_NOTE = '這裡看不了別台的畫面，請改用電腦版或手機版的 ASN 看。'
+export const REMOTE_AVAIL_RETRY_MS = 10_000
 const PANE_BY_PROCESS = ['codex', 'pi']
 
 // 剛消失的暫時列要交給誰：[{ from, to }]；名單上認得出那位就給他的 id，認不出（開不起來）給 null
 export const pendingHandover = (before, after, friends) =>
   (before ?? []).filter(p => !after.some(x => x.id === p.id)).map(p => ({ from: p.id, to: resolveTyped(friends, p.node, p.agent)?.id ?? null }))
+
+export const isRemotePending = (friend, selfNode) => friend?.pending === true && Boolean(friend.node) && Boolean(selfNode) && friend.node !== selfNode
+
+export function remotePendingView(friend, { hasView = false, hasInput = false, avail = null } = {}) {
+  const stuck = typeof friend?.stuck === 'string' ? friend.stuck : ''
+  const base = stuck ? stuckNoteOf(friend) : hasView ? REMOTE_OPENING_NOTE : ''
+  const why = !hasView ? REMOTE_NO_API_NOTE : avail === false ? REMOTE_NO_VIEW_NOTE : avail === null ? REMOTE_ASKING_NOTE : ''
+  return {
+    show: true,
+    label: stuck ? stuckShortOf(stuck) : OPENING_TEXT,
+    button: hasView && (!stuck || stuckViewable(stuck)) ? OPEN_TERM_LABEL : '',
+    buttonOff: avail !== true,
+    typeButton: hasView && hasInput && avail === true,
+    note: [base, why].filter(Boolean).join(' '),
+  }
+}
+
+function stuckNoteOf(friend) {
+  const gave = friend.gaveUp ? STUCK_TEXT.gaveUp + (friend.firstNotSent ? STUCK_TEXT.firstNotSent : '') : ''
+  return stuckHintOf(friend.stuck, friend.agent) + gave
+}
 
 export function openWaitQuery(friend, selfNode) {
   if (!friend || !selfNode || friend.node !== selfNode) return null

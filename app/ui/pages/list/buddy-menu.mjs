@@ -6,7 +6,7 @@ import { opLineNote, runFor } from '../../lib/mobile/mobile-ops.mjs'
 import { closeUnlessBusy } from '../../lib/core/dialog.mjs'
 import { authApi } from '../../lib/core/tauri.mjs'
 import { chatBarApi, launchApi, localTermApi, opsApi, partnerConsoleApi, partnerNoticeApi } from './ops-transport.mjs'
-import { resolvePending } from '../../lib/partner/partner.mjs'
+import { applyLaunchStuck, resolvePending } from '../../lib/partner/partner.mjs'
 import { loadEnvNotice } from '../../lib/notice/env-notice.mjs'
 import {
   BUDDY_CONSOLE_LABEL, CONSOLE_QUERY_TIMEOUT_MS, consoleReq, engineForProfile, withTimeout
@@ -257,6 +257,7 @@ async function pollLaunchResults() {
       const ids = launchTrack.value.map(t => t.id)
       const trackSnap = launchTrack.value
       const body = await launchApi.launchers(ids)
+      launchPending.value = applyLaunchStuck(launchPending.value, trackSnap, body?.launches ?? [])
       const rows = (body?.launches ?? []).filter(r => launchTrack.value.some(t => t.id === r.id) && !dialogWatching(partnerDlg, r.id))
       for (const fail of collectLaunchFailures(rows, trackSnap)) {
         console.info('[ASN] 開新夥伴失敗', fail.detail)

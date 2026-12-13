@@ -8,6 +8,7 @@ import { MODEL_CATALOG, vendorRows } from '../launch/model-catalog.mjs'
 import { PI_ONLY_VENDORS, cleanPiModels, piChoiceFor, piLaunchArgs, piOnlyVendorRows, piVendorState } from '../launch/pi-models.mjs'
 import { vendorCards } from '../launch/auto-run.mjs'
 import { isValidModelId } from '../launch/model-id.mjs'
+import { stuckFromRow, stuckTextOf } from '../launch/stuck-where.mjs'
 import { remoteLaunchModelChoice } from '../launch/remote-launch-models.mjs'
 import { PARTNER_NAME_MAX } from '../partner/partner-name.mjs'
 import { resolveTyped } from '../partner-id.mjs'
@@ -217,7 +218,11 @@ export function launchProgressView(row, appeared, name = '', model = '', { used 
   switch (row?.status) {
     case 'failed': return { phase: 'failed', text: `${FAIL_PREFIX}${friendlyDetail(row.detail)}` }
     case 'ok': return { phase: 'waiting', text: actual ? `啟動好了（型號：${shown}），等新夥伴上線…` : '啟動好了，等新夥伴上線…' }
-    case 'unconfirmed': return { phase: 'waiting', text: '已經送出，還沒收到回報；等一下看看名單。' }
+    case 'unconfirmed': {
+      const stuck = stuckFromRow(row)
+      if (stuck) return { phase: 'waiting', text: stuckTextOf(stuck, name), stuck: stuck.code || 'unknown' }
+      return { phase: 'waiting', text: '已經送出，還沒收到回報；等一下看看名單。' }
+    }
     case 'taken': return { phase: 'opening', text: '那台設備正在啟動…' }
     default: return { phase: 'sending', text: '正在發送指令…' }
   }

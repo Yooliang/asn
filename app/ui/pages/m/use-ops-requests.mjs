@@ -80,7 +80,7 @@ export function useOpsRequests({
         const r = await mobileLaunchApi.launch(body)
         if (!r?.id) throw new Error('送出失敗')
         launchResultNotice.started()
-        Object.assign(lch, { phase: 'progress', id: r.id, since: Date.now(), friendId: '', stopped: false, reached: 4, ...(({ phase, text }) => ({ vphase: phase, text }))(launchProgressView(null, false)) })
+        Object.assign(lch, { phase: 'progress', id: r.id, since: Date.now(), friendId: '', stopped: false, reached: 4, stuck: '', ...(({ phase, text }) => ({ vphase: phase, text }))(launchProgressView(null, false)) })
         if (fourthPage.value?.kind === 'launch') fourthNav.flattenPage()
         void followLaunch({ id: r.id, node: lch.node, name, model: body.model ?? '' })
       } catch (e) { lch.error = launchErrorText(e) } finally { lch.busy = false }
