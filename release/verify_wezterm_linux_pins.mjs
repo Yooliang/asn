@@ -15,7 +15,6 @@ import { planFromPins, verifyLinuxPins, parseTar, downloadUrl, attestationArgs }
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const DEFAULT_PINS = path.join(HERE, '..', 'build', 'wezterm-pins.json')
 const MAX_DECOMPRESSED = 256 * 1024 * 1024
-// #3918 gh attestation verify 要連網，卡住不能默默掛住發版：整體時限，超過就中止並明確失敗。
 export const GH_ATTEST_TIMEOUT_MS = 120000
 
 export function parseArgs(argv) {
