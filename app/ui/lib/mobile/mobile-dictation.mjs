@@ -40,6 +40,24 @@ export function appendDictation(draft, text) {
   return cur + (need ? ' ' : '') + add
 }
 
+const PUNCT_END = /[，。、！？；：,.!?;:…~～]$/
+const PUNCT_START = /^[，。、！？；：,.!?;:…]/
+export const DICT_PERIOD_MIN = 6
+
+export function joinSegments(done, piece) {
+  const cur = String(done ?? ''), add = String(piece ?? '').trim()
+  if (/[,.!?;:]$/.test(cur) && /^[A-Za-z0-9]/.test(add)) return `${cur} ${add}`
+  const plain = !cur || !add || PUNCT_END.test(cur) || PUNCT_START.test(add) || (/[A-Za-z0-9]$/.test(cur) && /^[A-Za-z0-9]/.test(add))
+  return plain ? appendDictation(cur, add) : `${cur}，${add}`
+}
+
+export function closeSentence(text) {
+  const s = String(text ?? '')
+  const spoken = [...s.replace(/[\s\p{P}]/gu, '')]
+  if (spoken.length < DICT_PERIOD_MIN || PUNCT_END.test(s) || !/[㐀-鿿]/.test(s)) return s
+  return `${s}。`
+}
+
 export function createMobileDictation({
   native, onText, hints = () => [], reactive = x => x,
   setTimer = (f, ms) => setTimeout(f, ms), clearTimer = id => clearTimeout(id), log = () => {},
@@ -63,7 +81,7 @@ export function createMobileDictation({
   function end(note, fail = false) { finish(); setNote(state, note, fail) }
 
   function show() {
-    const text = appendDictation(state.done, normalize(state.heard))
+    const text = joinSegments(state.done, normalize(state.heard))
     if (text === shown) return true
     shown = text
     try { return onText?.(text) !== false } catch (e) { log(`語音輸入放入輸入框失敗：${e?.message}`); return true }
@@ -72,8 +90,14 @@ export function createMobileDictation({
   function settle(raw) {
     const piece = normalize(raw) || normalize(state.heard)
     state.heard = ''
-    state.done = appendDictation(state.done, piece)
+    state.done = joinSegments(state.done, piece)
     return piece
+  }
+
+  function wrapUp() {
+    settle('')
+    state.done = closeSentence(state.done)
+    show()
   }
 
   const arm = () => { clearTimer(guardTimer); guardTimer = setTimer(() => { guardTimer = null; stalled() }, DICT_STALL_MS) }
@@ -128,7 +152,7 @@ export function createMobileDictation({
         return
       case 'result': if (listening) onResult(e.text); return
       case 'error': if (listening) onError(e.kind); return
-      case 'background': if (state.phase !== 'idle') { settle(''); show(); state.interrupted = true; end(DICT_BACKGROUND) } return
+      case 'background': if (state.phase !== 'idle') { wrapUp(); state.interrupted = true; end(DICT_BACKGROUND) } return
       default:
     }
   }
@@ -158,7 +182,7 @@ export function createMobileDictation({
   }
 
   function stop() {
-    if (state.phase === 'listening') { settle(''); show() }
+    if (state.phase === 'listening') wrapUp()
     cancel()
   }
 

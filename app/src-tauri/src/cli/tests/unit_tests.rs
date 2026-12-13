@@ -207,7 +207,7 @@ fn id(c: char) -> PartnerId {
 
 /// 橋為 `pid` 這個視窗寫的快照內容（來源欄位都對得上）
 fn entry(pid: u32, who: &PartnerId, window_started: u64) -> Entry {
-    Entry { pid, partner_id: who.clone(), bridge_pid: BRIDGE_PID, bridge_started: BRIDGE_ST, window_started }
+    Entry { pid, partner_id: who.clone(), bridge_pid: BRIDGE_PID, bridge_started: BRIDGE_ST, window_started, acp_sender: None }
 }
 
 /// 用橋真正的寫入口（`sync`）寫快照檔：資料夾裡剛好是這幾份
