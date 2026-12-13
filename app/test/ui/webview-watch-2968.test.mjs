@@ -19,8 +19,18 @@ test('畫面程序監看有接上：電腦版註冊外掛，Windows 與 Linux �
   assert.match(watch, /webview\.reload\(\)/, '第一次結束自動重新載入')
   assert.match(watch, /Action::StaticPage\(_\) => \{[\s\S]*?static_retry\(label[\s\S]*?set_decorations\(true\)[\s\S]*?static_page_url\(retry\.as_deref\(\)\)/, '60 秒內第二次停靜態提示頁：重試指記住的原網址，並開原生外框能拖能關')
   assert.match(watch, /Action::Reload\(_\) => \{[\s\S]*?note_reload\(label\)[\s\S]*?webview\.reload\(\)/, '重載前先記下待提示，載回來才跳那一句')
-  assert.match(watch, /note_loaded\(&label, payload\.url\(\)\.as_str\(\)\)[\s\S]*?loaded\.restore_frame[\s\S]*?set_decorations\(false\)/, '回原頁才收掉提示頁的原生外框')
+  assert.match(watch, /note_loaded\(&label, payload\.url\(\)\.as_str\(\)\)[\s\S]*?loaded\.restore_frame[\s\S]*?set_decorations\(crate::wins::decorations_for\(&label, native\)\)/, '回原頁才收外框，而且照目前設定值（停在提示頁期間切成原生外框，重試後不能沒標題列）')
   assert.match(watch, /asn-webview-reloaded/, '載回來後通知前端跳那一句')
   const kit = fs.readFileSync(new URL('../../ui/lib/core/ui-kit.mjs', import.meta.url), 'utf8')
   assert.match(kit, /addEventListener\('asn-webview-reloaded'.*showResult\('ok', '畫面剛剛停了，已重新載入'\)/, '前端走既有結果提示，不另刻一條')
+})
+
+test('每一頁都掛結果提示：登入、首次設定、askpass、安裝進度重載後也看得到那一句', () => {
+  for (const page of ['list', 'chat', 'panel', 'm', 'login', 'onboard', 'askpass', 'setup-progress']) {
+    const html = fs.readFileSync(new URL(`../../ui/pages/${page}/${page}.html`, import.meta.url), 'utf8')
+    const js = fs.readFileSync(new URL(`../../ui/pages/${page}/${page}.js`, import.meta.url), 'utf8')
+    assert.match(html, /<asn-toast><\/asn-toast>/, `${page} 頁面根部要掛 <asn-toast>`)
+    assert.match(html, /themes\/base\/kit\.css/, `${page} 要載 kit.css，提示才有樣式`)
+    assert.match(js, /AsnToast|UI_KIT/, `${page} 要註冊 AsnToast 元件（直接或走 UI_KIT）`)
+  }
 })

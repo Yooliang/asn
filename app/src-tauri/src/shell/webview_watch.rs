@@ -223,7 +223,9 @@ pub(crate) fn plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
                 .map(|mut p| p.note_loaded(&label, payload.url().as_str()))
                 .unwrap_or(Loaded { toast: false, restore_frame: false });
             if loaded.restore_frame {
-                if let Err(e) = webview.window().set_decorations(false) {
+                use tauri::Manager;
+                let native = webview.try_state::<crate::wins::Frame>().map(|f| f.0.load(std::sync::atomic::Ordering::Relaxed)).unwrap_or(false);
+                if let Err(e) = webview.window().set_decorations(crate::wins::decorations_for(&label, native)) {
                     elog!("[ASN] 畫面外框收不回來（視窗 {label}）：{e}");
                 }
             }
