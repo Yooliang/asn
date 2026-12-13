@@ -544,8 +544,7 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         assert!(!view_gate_for(&respond)(d.path()));
         // 接線：run() 起輪詢只靠這個叫醒鈴；收件匣那條路不碰輪詢
-        let src = include_str!("headless.rs");
-        let prod = &src[..src.find("#[cfg(test)]\nmod tests").unwrap_or(src.len())];
+        let prod = &crate::settings::src_scan::prod_source(include_str!("headless.rs"));
         assert!(prod.contains("cfg.view_wake = view_wake_for(&o);") && prod.contains("view_wake.and_then(|wake| start_view("));
         assert_eq!(prod.matches("start_view(").count(), 2, "定義一次、呼叫一次");
         #[cfg(all(unix, headless_term))]
@@ -562,8 +561,7 @@ mod tests {
 
     #[test]
     fn _2862_輪詢啟動那一行傳的是無視窗專用的判斷_不是電腦版的() {
-        let src = include_str!("headless.rs");
-        let prod = &src[..src.find("#[cfg(test)]\nmod tests").unwrap_or(src.len())];
+        let prod = &crate::settings::src_scan::prod_source(include_str!("headless.rs"));
         let start = prod.split("fn start_view(").nth(1).unwrap().split("\n}\n").next().unwrap();
         assert!(start.contains("serve(") && start.contains("headless_view_gate::verdict"), "{start}");
         assert!(!start.contains("can_be_viewed_here"), "輪詢啟動不能改回電腦版的判斷");
