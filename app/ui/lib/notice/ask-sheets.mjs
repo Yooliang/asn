@@ -24,7 +24,7 @@ export function createAskSheets({ reactive, askApi, signedIn, visible, deviceNam
   async function checkSecrets() {
     if (!idle()) return
     let list
-    try { list = secretList(await askApi.secretPending()) } catch { return }
+    try { list = secretList(await askApi.secretPending()) } catch (e) { console.info('[ASN] 查密碼請求失敗，下一輪再查', String(e?.message ?? e)); return }
     const next = nextToAsk(list.filter(r => !claims(r)), secDismissed)
     if (!next || !idle() || !openSheet(SECRET_RECORD)) return
     Object.assign(sec, { cur: next, secret: '', error: '', busy: false, left: next.secondsLeft, openErr: '' })
@@ -35,7 +35,7 @@ export function createAskSheets({ reactive, askApi, signedIn, visible, deviceNam
   async function checkTermReqs() {
     if (!idle()) return
     let list
-    try { list = termList(await askApi.termReqList(), deviceName) } catch { return }
+    try { list = termList(await askApi.termReqList(), deviceName) } catch (e) { console.info('[ASN] 查終端請求失敗，下一輪再查', String(e?.message ?? e)); return }
     const next = nextToAsk(list, tqDismissed)
     if (!next || !idle() || !openSheet(TERM_RECORD)) return
     Object.assign(tq, { cur: next, choice: null, error: '', busy: false, left: next.secondsLeft })
