@@ -18,7 +18,7 @@ fn 終端服務中斷_存檔有的照存檔接_沒有記到的列進沒有接回
 
 #[test]
 fn 結果帶原因_重開機是空的不寫出來_終端服務中斷才寫() {
-    let boot = Status { state: "done", total: 1, resumed: vec!["甲".into()], failed: vec![], at: 1, cause: "", native: vec![], skipped: vec![] };
+    let boot = Status { state: "done", total: 1, resumed: vec!["甲".into()], failed: vec![], at: 1, cause: "", native: vec![], reset: vec![], skipped: vec![] };
     assert!(!serde_json::to_string(&boot).unwrap().contains("cause"), "重開機的結果檔和以前一樣");
     let mux = Status { cause: super::super::mux_watch::CAUSE, ..boot };
     let v: serde_json::Value = serde_json::to_value(&mux).unwrap();

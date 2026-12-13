@@ -211,6 +211,9 @@ pub fn start_remote_window(config: &super::config::LaunchConfig, profile: &str, 
 pub fn start_resumed_window(config: &super::config::LaunchConfig, work_dir: &Path, id: Option<&crate::partner::id::PartnerId>, name: &str, cwd: &str, session: &str, perm: &[String], hidden: bool) -> Result<(u32, String), String> {
     let plan = plan_resumed_window(config, None, name, cwd, session, perm)?;
     let used = plan.rn.name.clone();
+    if plan.rn.source == super::resume_name::Source::Rejected {
+        super::resume_name::mark_reset();
+    }
     // 現名可能和存檔名不同：開之前用現名再查一次，被另一段對話的活視窗用著就不開第二個同名視窗。
     // 名單顯示開關打開之後，活視窗的 ASN 用的名字也算佔用（`live_seen_as`；存檔 `work_dir` 只在開關開著時才讀，關著只比現名）
     let live = super::resume_name::live_seen_via(crate::bridge::name_gate::display_effective(), super::resume_name::live_windows_real(), &used, || crate::bridge::known::Known::load_at(Some(work_dir.join(crate::bridge::known::KNOWN_FILE).as_path())));
