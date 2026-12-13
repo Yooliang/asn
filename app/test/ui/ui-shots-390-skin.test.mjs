@@ -55,7 +55,8 @@ test('手機與電腦窄版的 390 寬，三套外觀都有畫面比對情境', 
     }
   }
   for (const skin of ['aero', 'modern', 'line']) {
-    const ops = at390.find(s => s.name === `list-390-chat-ops-${skin}`)
-    assert.equal(ops.probe?.width390, 'chat-ops', ops.name + ' 要掛開選單的探測，截圖才拍得到選單開著')
+    const ops = at390.filter(s => s.probe?.width390 === 'chat-ops' && scenarioSkin(s) === skin)
+    assert.equal(ops.length, 1, skin + ' 要剛好一支掛開選單探測的窄版對話情境，截圖才拍得到選單開著')
+    assert.ok(ops[0].state?.partnerTab && ops[0].state?.chatMsgs && ops[0].shot, ops[0].name + ' 要在夥伴對話、有訊息時存截圖')
   }
 })

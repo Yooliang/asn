@@ -387,8 +387,7 @@ test('選單圖示情境（#1461）：電腦「更多」一、手機「⋯」現
   const src = probeSource(sc[0].probe)
   assert.doesNotThrow(() => new vm.Script(src))
   for (const w of ['.mbar-more .mbtn', '.m-chathead .m-plate:not(:disabled)', '這幾項沒有圖示', 'rgb(179, 38, 30)']) assert.ok(src.includes(w), w)
-  for (const s of sc) assert.equal(JSON.parse(tableFor(s).store_load.values.me).skin, s.state.skin, s.name)
-  for (const s of sc) assert.ok(s.shot, s.name + ' 要存截圖，選單開著的畫面才進得了前後並排比對')
+  for (const s of sc) { assert.equal(JSON.parse(tableFor(s).store_load.values.me).skin, s.state.skin, s.name); assert.ok(s.shot, s.name + ' 要存截圖，選單開著的畫面才進得了前後並排比對') }
 })
 
 test('現代外觀補齊（#1421 A）：有訊息、離線、忙碌的情境；檢查量卡片圓角、圓頭像、狀態點、手機輸入框邊框、忙碌／離線變色', async () => {
