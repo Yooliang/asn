@@ -1088,8 +1088,8 @@ async fn 名單上傳_後台回_dropped_走同一個通知_沒有或格式錯就
 #[tokio::test]
 async fn 收信轉交_內文包在外部資料區塊_sent_之後才_ack() {
     let mut h = harness(&[("T-甲", "idle"), ("T-乙", "idle")]).await;
-    h.fr.put(mail(1, json!({})));
-    h.core.pull("test", T0).await;
+    h.fr.st.lock().unwrap().fail_inbox = 1; h.fr.put(mail(1, json!({})));
+    ack_it::pull_served(&mut h, T0).await;
     let said = h.said();
     assert_eq!(said.len(), 1);
     assert!(said[0].starts_with(&format!("[BRIDGE-FORWARD nonce={NONCE} id={} to=T-乙]\n<<<MAIL\n", uid(1))));
