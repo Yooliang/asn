@@ -41,7 +41,7 @@ struct FState {
     room_post_status: u16,
     /// 遠端開視窗：待辦佇列（launch_pending 取走）與回報結果
     launches: Vec<Value>,
-    launch_results: Vec<Value>,
+    launch_results: Vec<Value>, launch_cancels: Vec<Value>, launch_cancel_results: Vec<Value>,
     launch_pending_calls: usize,
     /// 夥伴 ID（#109）：收到的 partner_sync 請求；partner_resp 為 None＝後台沒這個動作（404）；partner_fail＝回 500
     partner_posts: Vec<Value>,
@@ -267,10 +267,9 @@ fn route(st: &Arc<Mutex<FState>>, head: &str, body: Value) -> (u16, Value, Strin
             if s.room_post_status == 0 || s.room_post_status == 200 { (200, json!({"seq": 99})) } else { (s.room_post_status, json!({"error": "rate"})) }
         }
         "launch_pending" => {
-            s.launch_pending_calls += 1;
-            let l = std::mem::take(&mut s.launches);
-            (200, json!({"launches": l}))
+            s.launch_pending_calls += 1; (200, json!({"launches": std::mem::take(&mut s.launches), "cancels": std::mem::take(&mut s.launch_cancels)}))
         }
+        "launch_cancel_result" => { s.launch_cancel_results.push(body.clone()); (200, json!({"ok": true})) }
         "launch_result" => {
             s.launch_results.push(body.clone());
             (200, json!({"ok": true}))
@@ -2853,7 +2852,7 @@ mod awaiting_it;
 mod rename_it;
 mod name_gate_it;
 mod directory_snapshot_it;
-mod identity_it; mod claim_it; mod reply_same_name_it; mod pending_unbound_it; mod corrlog_header_it; mod room_notice_absent_it; mod keyless_fill_it; mod launch_partner_id_it; mod rekey_followup_it; mod launch_guard_it; mod hold_forwards_it; mod launcher_reply_it;
+mod identity_it; mod claim_it; mod reply_same_name_it; mod pending_unbound_it; mod corrlog_header_it; mod room_notice_absent_it; mod keyless_fill_it; mod launch_partner_id_it; mod launch_cancel_3891_it; mod rekey_followup_it; mod launch_guard_it; mod hold_forwards_it; mod launcher_reply_it;
 
 
 // ---- 信箱行頭堵塞（寄給別人的新信被一整頁「橋不處理」的舊信擋在後面）----------------------------------------

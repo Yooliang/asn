@@ -18,6 +18,7 @@
 //! - 遠端指定型號（`model`，#2353）：先驗統一規則再用；Claude 視窗帶單一參數 `--model=<值>`、Gemini 背景夥伴核對 agy 清單後把型號放進佇列項目，工作者建立時優先採用，
 //!   用它啟動成功後才照固定編號鍵記下；pi 改用 pi 的欄位、asn終端、Grok、沒寫引擎的自訂設定一律明確拒絕，不退回預設型號。開好後把實際採用的型號隨結果回報。
 use super::core::BridgeLog;
+use crate::launch::awaiting::Unmatched;
 use crate::launch::config::{check_launch, load_launch_config_from, Bootstrap, LaunchConfig, LaunchReq};
 use crate::launch::profiles::{LaunchMode, Profile};
 use super::engines::acp_config::WorkerKey;
@@ -109,6 +110,7 @@ pub trait LaunchEnv: Send + Sync {
     fn term_cli_found(&self, _config: &LaunchConfig, _tool: &str) -> bool {
         false
     }
+    fn close_unmatched(&self, _session: &str, _paired: &dyn Fn(&str) -> bool) -> Unmatched { crate::launch::awaiting::no_service() }
     /// 在 asn終端開 agy／grok，回終端編號。只收 tool、name、cwd，指令來自本機設定；config 的資料夾白名單是遠端設定的，不替資料夾補授權
     fn start_term(&self, _config: &LaunchConfig, _tool: &str, _name: &str, _cwd: &str) -> Result<String, String> {
         Err("這台電腦不能開 asn終端".into())
@@ -331,6 +333,7 @@ impl LaunchEnv for SystemEnv {
     fn term_cli_found(&self, config: &LaunchConfig, tool: &str) -> bool {
         crate::launch::term::cli_detectable(config, tool)
     }
+    fn close_unmatched(&self, session: &str, paired: &dyn Fn(&str) -> bool) -> Unmatched { crate::launch::awaiting::close_unmatched_here(session, paired) }
     fn start_term(&self, config: &LaunchConfig, tool: &str, name: &str, cwd: &str) -> Result<String, String> {
         // 用畫面那一層交進來的同一份終端服務（term::global）；不經本機點按的那條路，也不替資料夾補授權
         #[cfg(feature = "gui")]
@@ -388,6 +391,7 @@ pub struct Launcher {
     warned: Mutex<String>,
     /// 開窗前登記「新對話 → 預留編號」的入口（#2903，見 launcher/fresh.rs）；沒接上＝完全照舊
     inherit: Mutex<Option<fresh::InheritHook>>,
+    cancel: cancel::Cancels,
     confirm_ms: u64,
     late_ms: u64,
     poll_ms: u64,
@@ -402,7 +406,7 @@ impl Launcher {
     pub fn new_with(relay: Arc<Relay>, log: Arc<BridgeLog>, work_dir: PathBuf, env: Arc<dyn LaunchEnv>, names: Arc<dyn Fn() -> Option<Vec<String>> + Send + Sync>, timing: (u64, u64, u64)) -> (Arc<Launcher>, mpsc::UnboundedReceiver<Launched>) {
         let (tx, rx) = mpsc::unbounded_channel();
         let l = Launcher {
-            relay, log, work_dir, env, names, tx, seen: Mutex::new(HashSet::new()), inflight: Mutex::new(HashSet::new()), warned: Mutex::new(String::new()), inherit: Mutex::new(None),
+            relay, log, work_dir, env, names, tx, seen: Mutex::new(HashSet::new()), inflight: Mutex::new(HashSet::new()), warned: Mutex::new(String::new()), inherit: Mutex::new(None), cancel: Default::default(),
             confirm_ms: timing.0, late_ms: timing.1, poll_ms: timing.2,
         };
         (Arc::new(l), rx)
@@ -552,6 +556,7 @@ impl Launcher {
         for l in v.get("launches").and_then(Value::as_array).cloned().unwrap_or_default() {
             self.begin(l).await;
         }
+        self.cancel_all(&v).await;
     }
 
     async fn begin(self: &Arc<Self>, l: Value) {
@@ -613,14 +618,8 @@ impl Launcher {
             RemoteModel::Record(_) => None,
             RemoteModel::None => (pi_args.len() == 4).then(|| format!("{}/{}", pi_args[1], pi_args[3])).filter(|u| crate::model_id::valid_model_id(u)),
         };
-        let model_arg = match &model_plan {
-            RemoteModel::Arg(m) => Some(m.clone()),
-            _ => None,
-        };
-        let bg_model = match &model_plan {
-            RemoteModel::Record(m) => Some(m.clone()),
-            _ => None,
-        };
+        let model_arg = if let RemoteModel::Arg(m) = &model_plan { Some(m.clone()) } else { None };
+        let bg_model = if let RemoteModel::Record(m) = &model_plan { Some(m.clone()) } else { None };
         let mut h = self.read_history();
         h.push(now_ms());
         self.write_history(&h);
@@ -647,6 +646,7 @@ impl Launcher {
         }
         // #2903：後台預留了編號（指令帶 partner_id）而且開的是 Claude 視窗：先產新對話編號並登記，再開窗（順序不能顛倒），命令列帶 --session-id
         let fresh = self.plan_fresh_session(&l, !is_pi && claude_window);
+        self.note_opened(&l, fresh.clone());
         let started = tokio::task::spawn_blocking(move || match &fresh {
             Some(sid) => env.start_fresh(&cfg2, &p2, &n2, &c2, &pi_args, model_arg.as_deref(), sid),
             None => env.start(&cfg2, &p2, &n2, &c2, &pi_args, model_arg.as_deref()),
@@ -715,6 +715,7 @@ impl Launcher {
         let mut watch = stuck::Watch::default();
         while t0.elapsed().as_millis() < self.late_ms as u128 {
             tokio::time::sleep(std::time::Duration::from_millis(self.poll_ms)).await;
+            if self.is_cancelled(&s("id")) { return; }
             if (self.names)().map(|n| n.iter().any(|x| *x == name)).unwrap_or(false) {
                 self.report_used(&l, "ok", &format!("{name} 已開啟"), used.as_deref()).await;
                 let first = l.get("first_message").and_then(Value::as_str).map(str::trim).filter(|m| !m.is_empty()).map(String::from);
@@ -781,6 +782,7 @@ impl Launcher {
 
 #[cfg(test)]
 mod tests;
+pub(crate) mod cancel;
 mod fresh;
 mod remember;
 mod hints;
