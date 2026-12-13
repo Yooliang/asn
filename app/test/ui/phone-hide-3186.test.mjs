@@ -237,7 +237,7 @@ const GATES = {
   'ui/pages/list/partner-dialog.mjs': ['hosts: caps.hostAgents, selfNode: info.node, partnerModels', 'launchDeviceRows(friends.value, { hosts: caps.hostAgents,'],
   'ui/pages/list/startup-prefs.mjs': [
     'if (caps.tray) {\n    await settingsApi.setCloseToTray', 'caps.autostart && await autostartApi.supported()', 'if (caps.guard) settingsApi.guardGet()',
-    'if (caps.bridge) applyBridgeStatus(await bridgeApi.status())', 'caps.hostAgents ? await settingsApi.askpassHelperInfo()', 'if (!caps.shellSelfUpdate) return',
+    'if (caps.bridge) applyBridgeStatus(await bridgeApi.status())', 'if (!caps.shellSelfUpdate) return',
   ],
 }
 

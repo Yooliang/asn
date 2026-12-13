@@ -446,7 +446,6 @@ export const settingsApi = {
   guardGet: () => invoke('guard_get'),
   guardSet: on => invoke('guard_set', { on }),
   guardResume: () => invoke('guard_resume'),
-  askpassHelperInfo: () => invoke('askpass_helper_info'),
 }
 // 內建收發室橋的設定（狀態以 Rust 端為準）：每個設定都回新的狀態
 export const bridgeApi = {

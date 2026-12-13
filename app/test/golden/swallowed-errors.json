@@ -225,7 +225,7 @@
     "app/ui/pages/list/chat-open.mjs": 6,
     "app/ui/pages/list/core-roster.mjs": 2,
     "app/ui/pages/list/list.js": 2,
-    "app/ui/pages/list/startup-prefs.mjs": 11,
+    "app/ui/pages/list/startup-prefs.mjs": 10,
     "app/ui/pages/list/use-devices-voice.mjs": 5,
     "app/ui/pages/list/use-tabs-prefs.mjs": 3,
     "app/ui/pages/login/login.js": 2,
