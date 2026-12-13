@@ -53,7 +53,7 @@
 .dup-close{border:1px solid #c98a8a;border-radius:4px;background:rgba(201,138,138,.12);padding:2px 10px;font-size:12px;color:inherit;cursor:pointer}
 .dup-close:hover:not(:disabled){background:rgba(201,138,138,.28)}
 .dup-close:disabled{opacity:.5;cursor:default}
-.quote{display:flex;align-items:baseline;gap:6px;max-width:100%;margin:2px 0 0 12px;padding:2px 8px;border:0;border-left:3px solid #7aa7d6;border-radius:3px;background:rgba(122,167,214,.16);color:var(--muted);font-size:12px;line-height:1.5;text-align:left;cursor:pointer}
+.quote{display:flex;align-items:baseline;gap:6px;max-width:calc(100% - 12px);margin:2px 0 0 12px;padding:2px 8px;border:0;border-left:3px solid #7aa7d6;border-radius:3px;background:rgba(122,167,214,.16);color:var(--muted);font-size:12px;line-height:1.5;text-align:left;cursor:pointer}
 .quote b{flex:none;color:var(--title-fg);font-weight:600}
 .quote span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .quote:hover{background:rgba(122,167,214,.28)}
