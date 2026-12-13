@@ -125,6 +125,21 @@ test('#3534 實跑：自己這個頻道不能帶入；沒回報的頻道、別�
   assert.deepEqual(await invite(db, 'main', 'a\u0007b'), { error: 'bad_request' })
 })
 
+test('#3537 實跑：兩個帳號用同一個頻道代號互不影響', { skip }, async () => {
+  const db = await setup()
+  await db.exec(`insert into relay.nodes(id, name, key_hash, bell_topic, kind, machine, tenant_id, owner_user, created_via)
+    values ('n-cloud0002', '別人的雲端', 'KH2', 'bell-2', 'cloud', '雲端代理', '${T2}', '${U2}', 'cloud-invite')`)
+  await report(db)
+  await report(db, CHANNELS, 'n-cloud0002')
+  const a = await invite(db, 'main')
+  assert.ok(a.id)
+  assert.equal((await list(db, U2, 'n-cloud0002')).channels.find(c => c.key === 'main').joined, null, '看不到別人的')
+  assert.ok((await invite(db, 'main', '小明', U2, 'n-cloud0002')).id)
+  assert.equal((await node(db, a.id)).status, 'active', '別人帶入不會作廢我的')
+  assert.deepEqual(await one(db, 'select public.asn_cloud_node_revoke($1, $2) r', [U2, P]), { error: 'not_found' })
+  assert.equal((await node(db, P)).status, 'active')
+})
+
 test('#3534 實跑：加入碼沒用就過期，節點作廢、頻道回到可帶入；重新帶入會作廢上一個還在等的', { skip }, async () => {
   const db = await setup()
   await report(db)
