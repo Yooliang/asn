@@ -140,9 +140,21 @@ pub(crate) const SCREEN_CATALOG: [ScreenEntry; 12] = [
     },
 ];
 
+pub(crate) const UNKNOWN: &str = "unknown";
+pub(crate) const BLANK: &str = "blank";
+pub(crate) const NO_WINDOW: &str = "no_window";
+pub(crate) const READ_FAILED: &str = "read_failed";
+
+pub(crate) const PEEK_ONLY: [(&str, &str); 4] = [
+    (UNKNOWN, "停在一個認不得的畫面，判斷不出來。請按「終端」自己看。"),
+    (BLANK, "視窗還沒出現畫面，可能還在啟動。"),
+    (NO_WINDOW, "那台的終端服務裡找不到這個視窗，可能已經結束了。"),
+    (READ_FAILED, "那台暫時讀不到這個視窗的畫面。"),
+];
+
 /// 這個種類的固定代號（每個種類都在清單裡；少一列由 `每個畫面種類都在清單裡` 測試擋住）
 pub(crate) fn code_of(kind: K) -> &'static str {
-    SCREEN_CATALOG.iter().find(|e| e.kind == kind).map_or("unknown", |e| e.code)
+    SCREEN_CATALOG.iter().find(|e| e.kind == kind).map_or(UNKNOWN, |e| e.code)
 }
 
 /// 代號 → 名單顯示的說明；不認得的代號回 None（檔案裡的其他內容一律不顯示）
@@ -178,6 +190,9 @@ pub(crate) fn render_frontend_module() -> String {
         let terminal = e.terminal.as_ref().map(|t| fill(t.note, t.choices));
         let confirm = e.terminal.as_ref().map_or("null".to_string(), |t| format!("{{ question: {}, yes: {}, no: {} }}", q(t.question), q(t.choices[0]), q(TRUST_NO)));
         out.push_str(&format!("  {{ code: {}, label: {}, notice: {}, hint: {}, terminal: {}, confirm: {} }},\n", q(e.code), q(e.label), notice, opt(e.hint), opt(terminal.as_deref()), confirm));
+    }
+    for (code, label) in PEEK_ONLY {
+        out.push_str(&format!("  {{ code: {}, label: {}, notice: null, hint: null, terminal: null, confirm: null }},\n", q(code), q(label)));
     }
     out.push_str("]\n");
     out
