@@ -313,3 +313,47 @@ test('離開時沒在看內頁：不碰記錄、直接做接著的事', () => {
   assert.equal(ran, 1)
   assert.equal(t.history.size, 1)
 })
+
+for (const sync of [true, false]) {
+  const mode = sync ? '同步' : '排隊'
+  const settle = h => { if (!sync) h.flush() }
+
+  test(`#3183 從內頁進對話再返回名單：回到剛才的內頁，不是設定首頁（${mode}）`, () => {
+    const t = build({ sync })
+    t.ctl.open(SETTING_ME)
+    settle(t.history)
+    t.ctl.pushLayer({ kind: 'acct', node: 'n1' })
+    settle(t.history)
+    const page = t.st.fourth.page
+    assert.equal(t.st.viewing, true)
+    assert.equal(t.ctl.leave({ run: () => { t.env.column = 'chat' }, returning: true }), true)
+    settle(t.history)
+    assert.equal(t.st.viewing, false)
+    assert.equal(t.env.column, 'chat')
+    t.env.column = 'list'
+    assert.equal(t.ctl.comeBack(), true)
+    settle(t.history)
+    assert.equal(t.st.viewing, true)
+    assert.deepEqual(t.st.fourth.page, page)
+    assert.equal(t.ctl.comeBack(), false, '只回一次')
+  })
+
+  test(`#3183 一般離開內頁不會自己回來；忘記之後也不回（${mode}）`, () => {
+    const t = build({ sync })
+    t.ctl.open(SETTING_ME)
+    settle(t.history)
+    t.ctl.leave({ run: () => { t.env.column = 'chat' } })
+    settle(t.history)
+    t.env.column = 'list'
+    assert.equal(t.ctl.comeBack(), false)
+    assert.equal(t.st.viewing, false)
+    t.ctl.open(SETTING_ME)
+    settle(t.history)
+    t.ctl.leave({ run: () => { t.env.column = 'chat' }, returning: true })
+    settle(t.history)
+    t.ctl.forget()
+    t.env.column = 'list'
+    assert.equal(t.ctl.comeBack(), false)
+    assert.equal(t.st.viewing, false)
+  })
+}
