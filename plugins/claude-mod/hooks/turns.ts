@@ -109,17 +109,17 @@ export function createTurns() {
       const to = (target.to ?? '').trim()
       const rid = (target.replyTo ?? '').trim().toLowerCase()
       const queued = waiting.find(e => e.mail && e.mail.id === rid)
-      if (queued) {
-        queued.replied = true
-        return
-      }
+      if (queued) queued.replied = true
       const open = [...items, ...owed].filter(i => !i.replied)
-      let hit = open.find(i => i.id === rid)
-      if (!hit && to) {
+      const hits = open.filter(i => i.id === rid)
+      for (const hit of hits) hit.replied = true
+      if (hits.length === 0 && !queued && to) {
         const same = open.filter(i => i.from === to)
-        if (!rid || same.length === 1) hit = same[0]
+        if (!rid || same.length === 1) {
+          const hit = same[0]
+          if (hit) hit.replied = true
+        }
       }
-      if (hit) hit.replied = true
     },
 
     close(id: string): Closed | undefined {
