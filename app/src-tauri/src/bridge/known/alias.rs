@@ -35,7 +35,11 @@ impl Known {
     }
 
     pub fn load_at(path: Option<&std::path::Path>) -> Option<Known> {
-        path.map(|f| Known::load(f, crate::heartbeat::now_ms()))
+        let k = Known::load(path?, crate::heartbeat::now_ms());
+        if let Some(why) = k.load_note() {
+            elog!("[夥伴存檔] 這次沒讀進來，名字換算只比視窗現名：{why}");
+        }
+        Some(k)
     }
 
     pub fn alias_for_session(&self, session: &str) -> Option<String> {
