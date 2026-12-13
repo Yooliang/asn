@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { CloudInvitePanel } from '../../ui/lib/account/cloud-invite.mjs'
 import { SettingsPanel } from '../../ui/lib/settings/settings-panel.mjs'
 import { CLOUD_TEXT } from '../../ui/lib/mobile/mobile-cloud.mjs'
 import { makeHost, setHost, host as originalHost } from '../../ui/lib/core/host.mjs'
@@ -81,5 +82,32 @@ test('電腦版（split）雲端代理：畫面字維持原樣、沒有手機版
     const text = m.container.textContent
     for (const t of ['已建立「雲端代理」', '第一步：把金鑰設到代理的平台', '第二步：把說明貼給代理', '第三步：等代理上線']) assert.ok(text.includes(t), `有字「${t}」`)
     for (const t of ['顯示', '複製金鑰', '複製給代理的說明', '完成（關掉後看不到金鑰）']) assert.ok(buttons(m).includes(t), `有按鈕「${t}」`)
+  } finally { finish(m) }
+})
+
+for (const [layout, expectFilled] of [['split', false], ['stack', true]]) {
+  test(`雲端代理頁收到手機的字：${layout} 版面${expectFilled ? '轉給畫面元件' : '不轉，電腦畫面字維持原樣'}`, async () => {
+    const seen = []
+    const Spy = { props: ['st', 'layout', 'joined', 'copyNote', 'inviteNote', 'text'], setup(p) { seen.push(p); return () => null }, template: '<i></i>' }
+    const Probe = { ...CloudInvitePanel, components: { AsnCloudPanel: Spy } }
+    setHost(makeHost({ core: { invoke: async cmd => (cmd === 'auth_status' ? { signed_in: true } : cmd === 'cloud_agent_list' ? NODES : null) } }))
+    const m = mountComponent(Probe, { layout, text: CLOUD_TEXT }, { globals: { navigator: { clipboard: { writeText: async () => {} } } } })
+    try {
+      await settle()
+      assert.ok(seen.length > 0, '畫面元件有被掛載')
+      assert.equal(seen[0].layout, layout)
+      assert.equal(Object.keys(seen[0].text).length > 0, expectFilled)
+      if (expectFilled) assert.equal(seen[0].text.title, CLOUD_TEXT.title)
+    } finally { finish(m) }
+  })
+}
+
+test('電腦版（split）就算收到手機的字，畫面仍是電腦原本的字', async () => {
+  setHost(makeHost({ core: { invoke: async cmd => (cmd === 'auth_status' ? { signed_in: true } : cmd === 'cloud_agent_list' ? NODES : null) } }))
+  const m = mountComponent(CloudInvitePanel, { layout: 'split', text: { ...CLOUD_TEXT, invite: '手機的字', title: '手機標題' } }, { globals: { navigator: { clipboard: { writeText: async () => {} } } } })
+  try {
+    await settle()
+    assert.ok(buttons(m).includes('邀請雲端代理') && !buttons(m).includes('手機的字'))
+    assert.ok(!m.container.textContent.includes('手機標題') && m.find('.cloud-set'))
   } finally { finish(m) }
 })
