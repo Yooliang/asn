@@ -49,7 +49,7 @@ fn old_bridge(dir: &Path) -> BridgeSettings {
     let Ok(text) = std::fs::read_to_string(settings_path(dir)) else { return dflt };
     let Ok(v) = serde_json::from_str::<Value>(&text) else { return dflt };
     let flag = |k: &str| v.get(k).and_then(Value::as_bool).unwrap_or(false);
-    BridgeSettings { enabled: true, allow_takeover: flag("allow_takeover"), allow_remote_launch: flag("allow_remote_launch"), unaddressed_to: v.get("unaddressed_to").and_then(Value::as_str).unwrap_or("").trim().to_string(), auto_resume_off: flag("auto_resume_off"), term_server_off: flag("term_server_off"), term_server_on: flag("term_server_on"), screen_watch_off: flag("screen_watch_off"), perm_phone_off: flag("perm_phone_off"), mobile_view_off: flag("mobile_view_off"), remote_input_off: flag("remote_input_off"), compact_handoff_off: flag("compact_handoff_off"), compact_handoff_n: compact::clamp_n(v.get("compact_handoff_n").and_then(Value::as_i64)) }
+    BridgeSettings { enabled: true, allow_takeover: flag("allow_takeover"), allow_remote_launch: flag("allow_remote_launch"), unaddressed_to: v.get("unaddressed_to").and_then(Value::as_str).unwrap_or("").trim().to_string(), auto_resume_off: flag("auto_resume_off"), term_server_off: flag("term_server_off"), term_server_on: flag("term_server_on"), screen_watch_off: flag("screen_watch_off"), perm_phone_off: flag("perm_phone_off"), mobile_view_off: flag("mobile_view_off"), compact_handoff_off: flag("compact_handoff_off"), compact_handoff_n: compact::clamp_n(v.get("compact_handoff_n").and_then(Value::as_i64)) }
 }
 
 const BAD: &[&str] = &["", "{壞掉", "null", "5", "[1,2]", "\"字串\"", "true"];
@@ -124,11 +124,10 @@ fn bridge_預設值逐欄對照() {
         ("screen_watch_off", d.screen_watch_off.to_string(), s.screen_watch_off.to_string()),
         ("perm_phone_off", d.perm_phone_off.to_string(), s.perm_phone_off.to_string()),
         ("mobile_view_off", d.mobile_view_off.to_string(), s.mobile_view_off.to_string()),
-        ("remote_input_off", d.remote_input_off.to_string(), s.remote_input_off.to_string()),
         ("compact_handoff_off", d.compact_handoff_off.to_string(), s.compact_handoff_off.to_string()),
         ("compact_handoff_n", d.compact_handoff_n.to_string(), s.compact_handoff_n.to_string()),
     ];
-    assert_eq!(rows.len(), 13);
+    assert_eq!(rows.len(), 12);
     for (k, a, b) in rows {
         assert_eq!(a, b, "{k} 的預設值");
     }
@@ -262,7 +261,7 @@ fn bridge_寫入_保留不認得的欄位_舊讀法讀得出同樣的值() {
 }
 
 #[test]
-fn bridge_write_settings_轉接_簽章不變_只換十三欄() {
+fn bridge_write_settings_轉接_簽章不變_只換十二欄() {
     let d = tempfile::tempdir().unwrap();
     put(d.path(), "bridge.json", r#"{"future":1}"#);
     write_settings(d.path(), BridgeSettings { enabled: false, allow_remote_launch: true, compact_handoff_n: 99, ..Default::default() }).unwrap();
@@ -274,14 +273,14 @@ fn bridge_write_settings_轉接_簽章不變_只換十三欄() {
 }
 
 #[test]
-fn bridge_九個設定同時改不同欄位_不互相蓋掉() {
+fn bridge_八個設定同時改不同欄位_不互相蓋掉() {
     for round in 0..40 {
         let data = tempfile::tempdir().unwrap();
         let work = tempfile::tempdir().unwrap();
         put(data.path(), "bridge.json", r#"{"zzz":1}"#);
         let m = std::sync::Arc::new(Manager::new(None, None, "T".into(), work.path().to_path_buf(), data.path().to_path_buf()));
-        let barrier = std::sync::Arc::new(std::sync::Barrier::new(9));
-        let hs: Vec<_> = (0..9)
+        let barrier = std::sync::Arc::new(std::sync::Barrier::new(8));
+        let hs: Vec<_> = (0..8)
             .map(|i| {
                 let (m, b) = (m.clone(), barrier.clone());
                 std::thread::spawn(move || {
@@ -292,9 +291,8 @@ fn bridge_九個設定同時改不同欄位_不互相蓋掉() {
                         2 => m.set_compact_handoff(false, 6).unwrap(),
                         3 => m.set_perm_phone(false).unwrap(),
                         4 => m.set_mobile_view(false).unwrap(),
-                        5 => m.set_remote_input(false).unwrap(),
-                        6 => m.set_screen_watch(false).unwrap(),
-                        7 => m.set_unaddressed_to("T-丙").unwrap(),
+                        5 => m.set_screen_watch(false).unwrap(),
+                        6 => m.set_unaddressed_to("T-丙").unwrap(),
                         _ => m.set_enabled(true).unwrap(),
                     };
                 })
@@ -304,8 +302,8 @@ fn bridge_九個設定同時改不同欄位_不互相蓋掉() {
             h.join().unwrap();
         }
         let v = disk(data.path(), "bridge.json");
-        let got = (v["allow_remote_launch"].clone(), v["auto_resume_off"].clone(), v["compact_handoff_off"].clone(), v["compact_handoff_n"].clone(), v["perm_phone_off"].clone(), v["mobile_view_off"].clone(), v["remote_input_off"].clone(), v["screen_watch_off"].clone(), v["unaddressed_to"].clone(), v["zzz"].clone());
-        assert_eq!(got, (json!(true), json!(true), json!(true), json!(6), json!(true), json!(true), json!(true), json!(true), json!("T-丙"), json!(1)), "第 {round} 輪：有寫入被蓋掉");
+        let got = (v["allow_remote_launch"].clone(), v["auto_resume_off"].clone(), v["compact_handoff_off"].clone(), v["compact_handoff_n"].clone(), v["perm_phone_off"].clone(), v["mobile_view_off"].clone(), v["screen_watch_off"].clone(), v["unaddressed_to"].clone(), v["zzz"].clone());
+        assert_eq!(got, (json!(true), json!(true), json!(true), json!(6), json!(true), json!(true), json!(true), json!("T-丙"), json!(1)), "第 {round} 輪：有寫入被蓋掉");
     }
 }
 
