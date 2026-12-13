@@ -197,7 +197,7 @@ impl Core {
                     self.log.line(&format!("roster post failed: {e} (will keep trying quietly)"));
                     self.roster_warned = true;
                 }
-                // 不只記一次 log：連續失敗滿 3 分鐘要讓使用者知道（原文已在上面的 log）
+                // 不只記一次 log：連續失敗滿 5 分鐘要讓使用者知道（原文已在上面的 log）
                 self.note_roster_post(false, now);
             }
         }
