@@ -4,7 +4,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { SETTING_OPS } from '../../ui/lib/settings/settings-panel.mjs'
-import { COMPACT_N_DEFAULT, COMPACT_N_MAX, COMPACT_N_MIN, clampCompactN } from '../../ui/lib/settings/compact-handoff.mjs'
+import { COMPACT_N_DEFAULT, COMPACT_N_MAX, COMPACT_N_MIN, COMPACT_QUOTA_DEFAULT, COMPACT_QUOTA_MAX, COMPACT_QUOTA_MIN, clampCompactN, clampCompactQuota } from '../../ui/lib/settings/compact-handoff.mjs'
 import { COLUMNS, DASH, TEXT, compactCell, createTaskManager, stopPlan, stopRequest, viewRow } from '../../ui/lib/tasks/task-manager.mjs'
 import { noticeCategory } from '../../ui/lib/notice/notice.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'
@@ -30,6 +30,22 @@ test('次數夾在 2～10，缺值或不是數字用 3（和 Rust 同一個範�
   assert.equal(clampCompactN(NaN, 7), 7, '不是數字就維持原本的值')
   assert.equal(clampCompactN('', 7), 7)
   assert.equal(clampCompactN(null, 'x'), 3)
+})
+
+test('#3915 總額度門檻夾在 50～99，缺值或不是數字用 98（和 Rust 同一個範圍）', () => {
+  assert.deepEqual([COMPACT_QUOTA_MIN, COMPACT_QUOTA_MAX, COMPACT_QUOTA_DEFAULT], [50, 99, 98])
+  assert.equal(clampCompactQuota(10), 50)
+  assert.equal(clampCompactQuota(100), 99)
+  assert.equal(clampCompactQuota('90'), 90)
+  assert.equal(clampCompactQuota(90.6), 91)
+  assert.equal(clampCompactQuota(undefined), 98)
+  assert.equal(clampCompactQuota(NaN, 90), 90, '不是數字就維持原本的值')
+  assert.equal(clampCompactQuota('', 90), 90)
+  assert.equal(clampCompactQuota(null, 'x'), 98)
+})
+
+test('#3915 讀橋狀態時門檻照狀態的值，不是固定 98', () => {
+  assert.match(read('ui/pages/list/startup-prefs.mjs'), /compactQuotaPct: clampCompactQuota\(s\.compact_handoff_quota_pct, 98\)/, 'applyBridgeStatus 要讀狀態的 compact_handoff_quota_pct，缺欄位才用 98')
 })
 
 test('壓縮次數欄：位置在「狀態」之後、「運行位置」之前', () => {
