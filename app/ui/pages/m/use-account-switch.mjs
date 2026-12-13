@@ -415,7 +415,7 @@ export function useAccountSwitch({
     const acctOrderKeys = () => acctAllDevs.value.map(d => d.key)
     const acctVisibleKeys = () => acctDevs.value.map(d => d.key)
     function acctMove(key, dir) { devPrefs.deviceOrder = moveDevice(acctOrderKeys(), key, dir, { selfNode: info.node, visible: acctVisibleKeys() }) }
-    const { down: gripDown, move: gripMove, up: gripUp } = createGripDrag({
+    const { down: gripDown, move: gripMove, up: gripUp, cancel: gripCancel } = createGripDrag({
       drag: acctDrag,
       canStart: key => key !== info.node && acctSw.phase === 'pick',
       reorder: (drag, over, after) => { devPrefs.deviceOrder = reorderDevice(acctOrderKeys(), drag, over, after, { selfNode: info.node }) },
@@ -432,7 +432,7 @@ export function useAccountSwitch({
       acctRowResult, setupSt, setupAsk, reloginDrawer, acctAuth, setupNo, setupYes, setupClose, guideNode,
       guideRowList, guideOn, guideReshow, guideHintView, setGuideHidden, guideSite, guideAct, loginSt,
       loginOpenPage, loginAsk, loginNo, loginYes, loginClose, acctBackToList, acctShowBack, acctAskRemove,
-      acctRemoveText, acctRemoveNow, acctRestore, acctDrag, acctMove, gripDown, gripMove, gripUp, gripKey,
+      acctRemoveText, acctRemoveNow, acctRestore, acctDrag, acctMove, gripDown, gripMove, gripUp, gripCancel, gripKey,
       acctBackToPick, bindLate
     }
 }
