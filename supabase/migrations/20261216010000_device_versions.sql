@@ -182,7 +182,7 @@ AS $function$
         select distinct on (p.node) p.node, p.version
         from relay.asn_presence p join relay.nodes x on x.id = p.node
         where x.status = 'active' and x.tenant_id is not distinct from p_tenant
-          and p.updated_at > now() - interval '14 days'
+          and p.updated_at >= now() - interval '5 days'
         order by p.node, p.updated_at desc
       ) d
       order by string_to_array(substring(d.version from '^([0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,6})'), '.')::int[]

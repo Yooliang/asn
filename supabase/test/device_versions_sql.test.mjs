@@ -8,12 +8,12 @@ const F = '20261216010000_device_versions.sql'
 const mig = read(F)
 const down = read(`../rollback/${F.replace('.sql', '_down.sql')}`)
 
-test('#3881 靜態：offline 不刪列、名單多帶 asn_last 與 min_supported、權限只給 service_role', () => {
+test('#3882 靜態：offline 不刪列、名單多帶 asn_last 與 min_supported、權限只給 service_role', () => {
   assert.equal(files.filter(f => f.startsWith('20261216010000_')).length, 1)
   assert.doesNotMatch(mig, /delete from relay\.asn_presence/)
   assert.match(mig, /'asn_last'/)
   assert.match(mig, /'min_supported'/)
-  assert.match(mig, /interval '14 days'/)
+  assert.match(mig, /interval '5 days'/)
   assert.match(down, /delete from relay\.asn_presence where node = p_node and window_name = v_window/)
   for (const sql of [mig, down]) {
     assert.match(sql, /^begin;$/m)
@@ -30,7 +30,7 @@ const member = async (db, id) => (await db.query(`select public.asn_relay_list($
 const age = (db, node, win, interval) =>
   db.query(`update relay.asn_presence set updated_at = now() - $3::interval where node = $1 and window_name = $2`, [node, win, interval])
 
-test('#3881 實跑：offline 不刪列、版本更新但回報時間不動，名單 asn 不帶、asn_last 帶最後版本', { skip }, async () => {
+test('#3882 實跑：offline 不刪列、版本更新但回報時間不動，名單 asn 不帶、asn_last 帶最後版本', { skip }, async () => {
   const db = await boot(f => f <= F)
   await setPresence(db, PC, '工作機', '0.3.20', 'online')
   await age(db, PC, '工作機', '2 days')
@@ -45,27 +45,27 @@ test('#3881 實跑：offline 不刪列、版本更新但回報時間不動，名
   assert.ok(m.asn_last.updated_at)
 })
 
-test('#3881 實跑：min_supported 只算近 14 天、每台取最新一列、別租戶不算、沒回報的台是 null 的 asn_last', { skip }, async () => {
+test('#3882 實跑：min_supported 只算近 5 天、每台取最新一列、別租戶不算、沒回報的台是 null 的 asn_last', { skip }, async () => {
   const db = await boot(f => f <= F)
   await setPresence(db, PC, '舊視窗', '0.3.9', 'online')
-  await age(db, PC, '舊視窗', '13 days')
+  await age(db, PC, '舊視窗', '4 days')
   await setPresence(db, PC, '工作機', '0.3.25', 'online')
   await setPresence(db, PC2, '筆電', '0.3.18', 'online')
-  await age(db, PC2, '筆電', '15 days')
+  await age(db, PC2, '筆電', '6 days')
   await setPresence(db, OTHER, '別台', '0.3.1', 'online')
   const pc = await member(db, PC)
   const pc2 = await member(db, PC2)
   assert.equal(pc.min_supported, '0.3.25')
   assert.equal(pc2.min_supported, '0.3.25')
   assert.equal(pc2.asn_last.version, '0.3.18')
-  await age(db, PC, '工作機', '20 days')
-  await age(db, PC, '舊視窗', '21 days')
+  await age(db, PC, '工作機', '6 days')
+  await age(db, PC, '舊視窗', '7 days')
   const later = await member(db, PC)
   assert.equal(later.min_supported, null)
   assert.equal(later.asn_last.version, '0.3.25')
 })
 
-test('#3881 實跑：套回復檔後 offline 又刪列、名單沒有新欄位', { skip }, async () => {
+test('#3882 實跑：套回復檔後 offline 又刪列、名單沒有新欄位', { skip }, async () => {
   const db = await boot(f => f <= F)
   await setPresence(db, PC, '工作機', '0.3.20', 'online')
   await db.exec(down)
