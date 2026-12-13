@@ -41,3 +41,16 @@ fn _2622_守門_開窗前撞名與手機喚醒的存檔都經_load_at_壓縮轉�
     let of = term.split("fn default_asn_name_of() -> AsnNameOf {").nth(1).expect("有 default_asn_name_of").split("\n}\n").next().unwrap().to_string();
     assert!(of.contains("Known::load_at(known_file()"), "{of}");
 }
+
+#[test]
+fn _2622_存檔暫時讀不到或版本較新_讀存檔的入口留一行紀錄() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join(KNOWN_FILE);
+    std::fs::create_dir(&file).unwrap();
+    let k = Known::load_at(Some(file.as_path())).expect("給了路徑就回一份");
+    assert!(k.load_note().is_some(), "前提：讀不進來時有原因");
+    let alias = crate::settings::src_scan::module_source("bridge/known/alias.rs").replace("\r\n", "\n");
+    let body = &alias[alias.find("pub fn load_at(").expect("有 load_at")..];
+    let body = &body[..body.find("\n    }\n").unwrap()];
+    assert!(body.contains("load_note()") && body.contains("elog!("), "讀不進來的原因要寫 log：{body}");
+}
