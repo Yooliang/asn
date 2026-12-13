@@ -60,3 +60,17 @@ test('介面接線：設備分組標題旁有小綠點與有新版小字；狀�
   const js = jsSource('ui/pages/list/list.js')
   assert.match(js, /trayApi\.setPresence\(me\.status, me\.psm/)
 })
+
+test('#3882 asnLastByNode：離線最後版本，格式不對的丟掉、雲端沒回報不列', async () => {
+  const { asnLastByNode } = await import('../../ui/lib/device/presence.mjs')
+  const members = [
+    { id: 'H', asn: [], asn_last: { version: '0.3.20', updated_at: '2026-12-10T00:00:00Z' }, min_supported: '0.3.18' },
+    { id: 'C', asn: [], asn_last: null, min_supported: '0.3.18' },
+    { id: 'X', asn_last: { version: 'bad' }, min_supported: 'bad' },
+  ]
+  assert.deepEqual(asnLastByNode(members), { H: { version: '0.3.20', updatedAt: '2026-12-10T00:00:00Z' } })
+  assert.deepEqual(asnLastByNode(null), {})
+  const core = new AsnCore({ transport: { list: async () => ({ members }), inbox: async () => ({ messages: [] }), ack: async () => ({}) }, store: { load: async () => null, save: async () => {} }, selfNode: 'H', windowName: 'H-ASN' })
+  await core.refreshRoster()
+  assert.equal('minSupported' in core.snapshot(), false)
+})
