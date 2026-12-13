@@ -72,7 +72,7 @@ test('#2737 網址按鈕：格子上只寫簡短網域，完整網域加路徑�
   assert.equal(KEYS_TEXT.openUrl('claude.ai/oauth/authorize'), '開啟網址：claude.ai/oauth/authorize')
   for (const host of LOGIN_HOSTS) { const l = urlButtonLabel(`https://${host}/x`); assert.doesNotMatch(l.short + KEYS_TEXT.openUrl(l.full), /登入/, host) }
   assert.doesNotMatch(KEYS_TEXT.urlMany + KEYS_TEXT.urlListAria(3) + KEYS_TEXT.urlSheetTitle, /登入/)
-  const tpl = fs.readFileSync(path.join(root, 'ui/lib/chat/chatpane/template.mjs'), 'utf8')
+  const tpl = fs.readFileSync(path.join(root, 'ui/lib/chat/chatpane/template.mjs'), 'utf8') + fs.readFileSync(path.join(root, 'ui/lib/term/term-key-area.mjs'), 'utf8')
   assert.doesNotMatch(tpl, /登入網址/)
 })
 
@@ -112,7 +112,7 @@ test('#2737 網址長鈕（第二列左邊四格合併）：沒有網址不出�
 })
 
 test('#2737 網址長鈕的樣板：一顆長鈕（一個網址＝簡短網域＋開新視窗圖示、兩個以上＝多個連結＋數字徽章）；清單用 m.html 現有的 .m-ops 底部抽屜，不新增 class', () => {
-  const tpl = fs.readFileSync(path.join(root, 'ui/lib/chat/chatpane/template.mjs'), 'utf8')
+  const tpl = fs.readFileSync(path.join(root, 'ui/lib/chat/chatpane/template.mjs'), 'utf8') + fs.readFileSync(path.join(root, 'ui/lib/term/term-key-area.mjs'), 'utf8')
   assert.match(tpl, /<button v-if="urlRow\.kind !== 'none'" type="button" class="m-term-login m-term-sub" :aria-label="urlRow\.aria" :title="urlRow\.aria" @click="onUrlRow"><span>\{\{ urlRow\.label \}\}<\/span><line-icon v-if="urlRow\.kind === 'one'" name="external" :size="18"><\/line-icon><span v-else class="m-term-count">\{\{ urlRow\.count \}\}<\/span><\/button>/)
   assert.ok(hasIcon('external'), '線條圖示表裡有開新視窗圖示')
   assert.doesNotMatch(tpl, /v-for="u in loginUrls"|↗/, '舊的一個網址一格與文字箭頭都拿掉了')
@@ -152,7 +152,7 @@ test('#2737 網址長鈕的樣板：一顆長鈕（一個網址＝簡短網域�
 
 test('#2738 複製畫面文字：圖示加「複製」兩字；aria-label 與長按提示都是「複製畫面文字」，結果提示走原本的 copyNote', () => {
   assert.equal(KEYS_TEXT.copy, '複製畫面文字'); assert.equal(KEYS_TEXT.copyLabel, '複製')
-  const tpl = fs.readFileSync(path.join(root, 'ui/lib/chat/chatpane/template.mjs'), 'utf8')
+  const tpl = fs.readFileSync(path.join(root, 'ui/lib/chat/chatpane/template.mjs'), 'utf8') + fs.readFileSync(path.join(root, 'ui/lib/term/term-key-area.mjs'), 'utf8')
   // 鈕裡面是線條圖示 copy 加看得見的字（字寫在 KEYS_TEXT.copyLabel），讀屏說法與長按提示仍是完整的「複製畫面文字」
   assert.match(tpl, /<button type="button" class="m-term-copy" :aria-label="KEYS_TEXT\.copy" :title="KEYS_TEXT\.copy" @click="copyScreen"><line-icon name="copy" :size="22"><\/line-icon>\{\{ KEYS_TEXT\.copyLabel \}\}<\/button>/)
   assert.ok(hasIcon('copy'), '線條圖示表裡有複製圖示')
@@ -409,7 +409,7 @@ test('#3281 四選項權限框：第 2、3 顆都以「Yes, 」開頭，鈕面�
   bash.forEach((k, i) => assert.ok(k.label.startsWith(String(i + 1) + ' '), '第 ' + (i + 1) + ' 顆鈕面要以編號開頭：' + k.label))})
 
 test('#3281 數字鈕的畫面：鈕面用選項文字、帶 title，樣式截斷長字（手機與電腦窄版同一份）', () => {
-  const tpl = jsSource('ui/lib/chat/chatpane/template.mjs')
+  const tpl = jsSource('ui/lib/chat/chatpane/template.mjs') + jsSource('ui/lib/term/term-key-area.mjs')
   assert.match(tpl, /v-for="k in numberKeyList"[^>]*:title="k\.title"[^>]*>\{\{ k\.label \}\}<\/button>/)
   const css = fs.readFileSync(path.join(root, 'ui', 'themes', 'base', 'mobile.css'), 'utf8')
   const rule = css.split('\n').find(l => l.startsWith('.m-chat .m-term-key{'))
@@ -443,7 +443,7 @@ test('#3394 數字鈕依個數放寬：兩個各佔三格、三個各佔兩格�
 })
 
 test('#3394 數字鈕的畫面：每顆帶佔幾格、按鍵區帶放寬記號，樣式只在按鍵區底下，複製鈕讓出第二列（手機與電腦窄版同一份）', () => {
-  const tpl = jsSource('ui/lib/chat/chatpane/template.mjs')
+  const tpl = jsSource('ui/lib/chat/chatpane/template.mjs') + jsSource('ui/lib/term/term-key-area.mjs')
   assert.match(tpl, /v-for="k in numberKeyList"[^>]*:style="\{ '--span': k\.span \}"/)
   assert.match(tpl, /class="m-term-keys" :class="\{ 'is-wide-sub': numberKeyList\.some\(k => k\.span > 1\) \}"/)
   const css = fs.readFileSync(path.join(root, 'ui', 'themes', 'base', 'mobile.css'), 'utf8').split('\n')

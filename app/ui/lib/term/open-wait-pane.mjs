@@ -2,7 +2,6 @@
 import { OPEN_WAIT_POLL_MS, REMOTE_AVAIL_RETRY_MS, isRemotePending, openWaitQuery, openWaitView, probeOpenWait, remotePendingView } from '../launch/open-wait.mjs'
 import { RemoteView, askRemote, useScreenGrant } from './term-remote.mjs'
 import { INPUT_LABEL, INPUT_TIP, RemoteInput } from './term-remote-input.mjs'
-import { KEYS_TEXT, TERM_KEYS } from './term-keys.mjs'
 import { plain } from '../chat/text.mjs'
 import { TermView } from './term-view.mjs'
 import { AsnButton, AsnNote } from '../core/ui-kit.mjs'
@@ -10,8 +9,8 @@ import { AsnButton, AsnNote } from '../core/ui-kit.mjs'
 export const RemoteOpen = {
   name: 'RemoteOpen',
   components: { RemoteView, RemoteInput },
-  props: { friend: Object, remoteViewApi: Object, remoteInputApi: Object, eventHub: Object, active: { type: Boolean, default: true }, typing: { type: Boolean, default: false }, keys: { type: Boolean, default: false } },
-  emits: ['back', 'type'],
+  props: { friend: Object, remoteViewApi: Object, remoteInputApi: Object, eventHub: Object, active: { type: Boolean, default: true }, typing: { type: Boolean, default: false } },
+  emits: ['back', 'type', 'screen'],
   setup(props, { emit }) {
     const { ref, nextTick } = Vue
     const rin = ref(null)
@@ -21,19 +20,19 @@ export const RemoteOpen = {
       nextTick(() => rin.value?.sendKey?.(k.seq))
     }
     useScreenGrant({ api: () => props.remoteViewApi, shown: Vue.ref(true), friendId: () => props.friend?.id })
-    return { machine: Vue.computed(() => props.friend?.device || props.friend?.machine || ''), rin, press, TERM_KEYS, KEYS_TEXT }
+    return { machine: Vue.computed(() => props.friend?.device || props.friend?.machine || ''), rin, press }
   },
   template: `
-<remote-input v-if="typing" ref="rin" :key="'in:' + friend.id" :api="remoteInputApi" :event-hub="eventHub" :node="friend.node" :name="friend.agent" :machine="machine" :active="active" @back="$emit('back')"></remote-input>
-<remote-view v-else :key="friend.id" :api="remoteViewApi" :event-hub="eventHub" :node="friend.node" :name="friend.agent" :machine="machine" :active="active"></remote-view>
-<div class="m-term-keys" v-if="keys" role="group" :aria-label="KEYS_TEXT.row"><button v-for="k in TERM_KEYS" :key="k.id" type="button" class="m-term-key" :class="'k-' + k.id" :aria-label="k.aria" @click="press(k)">{{ k.label }}</button></div>`,
+<remote-input v-if="typing" ref="rin" :key="'in:' + friend.id" :api="remoteInputApi" :event-hub="eventHub" :node="friend.node" :name="friend.agent" :machine="machine" :active="active" @back="$emit('back')" @screen="$emit('screen', $event)"></remote-input>
+<remote-view v-else :key="friend.id" :api="remoteViewApi" :event-hub="eventHub" :node="friend.node" :name="friend.agent" :machine="machine" :active="active" @screen="$emit('screen', $event)"></remote-view>
+<slot name="keys" :press="press" :usable="true"></slot>`,
 }
 
 export const OpenWaitPane = {
   name: 'OpenWaitPane',
   components: { TermView, RemoteOpen, AsnNote, AsnButton },
-  props: { friend: Object, friends: { type: Array, default: () => [] }, selfNode: String, api: Object, remoteViewApi: Object, remoteInputApi: Object, eventHub: Object, narrow: { type: Boolean, default: false }, active: { type: Boolean, default: true } },
-  emits: ['term'],
+  props: { friend: Object, friends: { type: Array, default: () => [] }, selfNode: String, api: Object, remoteViewApi: Object, remoteInputApi: Object, eventHub: Object, active: { type: Boolean, default: true } },
+  emits: ['term', 'screen'],
   setup(props, { emit }) {
     const { ref, computed, watch, onMounted, onBeforeUnmount } = Vue
     const state = ref(null), tick = ref(Date.now()), on = ref(false), typing = ref(false), avail = ref(null)
@@ -78,7 +77,7 @@ export const OpenWaitPane = {
 <div v-if="view.show" class="pane term-pane open-wait" :class="{ 'term-pane-live': open }" :style="friend.pending || open ? null : { flex: 'none', height: 'auto' }">
   <div class="tp-head"><span v-if="friend.pending"><b>{{ plain(friend.nick) }}</b> <span class="term-state" v-if="view.label">{{ view.label }}</span></span><asn-button v-if="view.button" style="margin-left: auto" :disabled="view.buttonOff === true" :aria-pressed="open" @click="on = !on">{{ view.button }}</asn-button><asn-button v-if="remote && open && view.typeButton" :aria-pressed="typingShown" :title="INPUT_TIP" @click="typing = !typing">{{ INPUT_LABEL }}</asn-button></div>
   <asn-note v-if="view.note" style="padding: 4px 12px">{{ view.note }}</asn-note>
-  <div class="tp-body" v-if="open && remote"><remote-open :friend="friend" :remote-view-api="remoteViewApi" :remote-input-api="remoteInputApi" :event-hub="eventHub" :active="active" :typing="typingShown" :keys="narrow && view.typeButton === true" @back="typing = false" @type="typing = true"></remote-open></div>
+  <div class="tp-body" v-if="open && remote"><remote-open :friend="friend" :remote-view-api="remoteViewApi" :remote-input-api="remoteInputApi" :event-hub="eventHub" :active="active" :typing="typingShown" @back="typing = false" @type="typing = true" @screen="$emit('screen', $event)"><template #keys="k"><slot name="keys" v-bind="k"></slot></template></remote-open></div>
   <div class="tp-body" v-else-if="open"><term-view :key="state.pane.id" :api="api" :event-hub="eventHub" :id="state.pane.id" :name="state.pane.name" :active="active"></term-view></div>
 </div>`,
 }

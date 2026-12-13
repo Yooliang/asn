@@ -73,7 +73,7 @@
   "m-ptr": ["ui/pages/m/boot.mjs"],
   "m-room-note": ["ui/pages/m/m.html","ui/themes/base/mobile.css"],
   "m-rooms-note": ["ui/pages/m/m.html","ui/themes/base/mobile.css"],
-  "m-term-copied": ["ui/lib/chat/chatpane/template.mjs"],
+  "m-term-copied": ["ui/lib/term/term-key-area.mjs"],
   "m-upd": ["ui/lib/account/relogin-bar.mjs"],
   "me-np": ["ui/pages/list/list.html"],
   "menu-note": ["ui/lib/chat/actionbar.mjs","ui/pages/list/list.html","ui/themes/shared/skin-common.css","ui/themes/base/style.css"],
