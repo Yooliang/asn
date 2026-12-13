@@ -95,11 +95,12 @@ pub struct BridgeSettings {
     pub compact_handoff_off: bool,
     /// 壓縮幾次自動交接（2～10）。檔案缺這欄＝3；讀進來一律夾在 2～10
     pub compact_handoff_n: u32,
+    pub compact_handoff_quota_pct: u32,
 }
 
 impl Default for BridgeSettings {
     fn default() -> Self {
-        BridgeSettings { enabled: false, allow_takeover: false, allow_remote_launch: false, unaddressed_to: String::new(), auto_resume_off: false, term_server_off: false, term_server_on: false, screen_watch_off: false, perm_phone_off: false, mobile_view_off: false, compact_handoff_off: false, compact_handoff_n: compact::N_DEFAULT }
+        BridgeSettings { enabled: false, allow_takeover: false, allow_remote_launch: false, unaddressed_to: String::new(), auto_resume_off: false, term_server_off: false, term_server_on: false, screen_watch_off: false, perm_phone_off: false, mobile_view_off: false, compact_handoff_off: false, compact_handoff_n: compact::N_DEFAULT, compact_handoff_quota_pct: compact::QUOTA_USED_DEFAULT }
     }
 }
 
@@ -140,7 +141,7 @@ pub fn remote_management_on(data_dir: &Path) -> bool {
     read_settings(data_dir).allow_remote_launch
 }
 fn doc_to_settings(d: &crate::settings::BridgeDoc) -> BridgeSettings {
-    BridgeSettings { enabled: true /* 固定開啟：內建收發室不可關閉（舊設定檔裡的 false 一律忽略） */, allow_takeover: d.allow_takeover, allow_remote_launch: d.allow_remote_launch, unaddressed_to: d.unaddressed_to.clone(), auto_resume_off: d.auto_resume_off, term_server_off: d.term_server_off, term_server_on: d.term_server_on, screen_watch_off: d.screen_watch_off, perm_phone_off: d.perm_phone_off, mobile_view_off: d.mobile_view_off, compact_handoff_off: d.compact_handoff_off, compact_handoff_n: compact::clamp_n(Some(i64::from(d.compact_handoff_n))) }
+    BridgeSettings { enabled: true /* 固定開啟：內建收發室不可關閉（舊設定檔裡的 false 一律忽略） */, allow_takeover: d.allow_takeover, allow_remote_launch: d.allow_remote_launch, unaddressed_to: d.unaddressed_to.clone(), auto_resume_off: d.auto_resume_off, term_server_off: d.term_server_off, term_server_on: d.term_server_on, screen_watch_off: d.screen_watch_off, perm_phone_off: d.perm_phone_off, mobile_view_off: d.mobile_view_off, compact_handoff_off: d.compact_handoff_off, compact_handoff_n: compact::clamp_n(Some(i64::from(d.compact_handoff_n))), compact_handoff_quota_pct: compact::clamp_quota_used(Some(i64::from(d.compact_handoff_quota_pct))) }
 }
 /// 系統告警代寄的兩個設定（#2440）。不放進 [`BridgeSettings`]：它們沒有畫面、不經 `update_settings` 寫入，
 /// 只由使用者手改 `bridge.json`；寫其他欄位時這兩欄原樣留在檔裡（`BridgeDoc` 有宣告，`apply_settings` 不動它們）
@@ -171,6 +172,7 @@ fn apply_settings(d: &mut crate::settings::BridgeDoc, s: &BridgeSettings) {
     d.mobile_view_off = s.mobile_view_off;
     d.compact_handoff_off = s.compact_handoff_off;
     d.compact_handoff_n = compact::clamp_n(Some(i64::from(s.compact_handoff_n)));
+    d.compact_handoff_quota_pct = compact::clamp_quota_used(Some(i64::from(s.compact_handoff_quota_pct)));
 }
 /// 持鎖「讀、改、寫」（一律重讀原檔）：兩處同時改不同欄位不會互相蓋掉。**這是唯一會動 bridge.json 的路徑**；
 /// 檔案是壞的就先搬成 `.bad-` 再寫。寫不進去回固定的白話句（系統原文只進 log）
@@ -206,6 +208,7 @@ pub struct Status {
     /// 設定：壓縮 N 次自動交接（開關與次數）
     pub compact_handoff: bool,
     pub compact_handoff_n: u32,
+    pub compact_handoff_quota_pct: u32,
     /// 設定：夥伴共用同一個終端服務（設定頁的開關現在的值）
     pub term_server: bool,
     /// 這個平台有沒有「夥伴共用終端服務」：Windows 用附帶的；Linux 要 PATH 上找得到 wezterm。沒有就不顯示開關
@@ -304,7 +307,7 @@ impl Manager {
         let g = self.inner.lock().unwrap();
         let fetch = term_fetch_status();
         let keyless_checked = g.running.as_ref().is_some_and(|r| r.keyless.checked.load(std::sync::atomic::Ordering::SeqCst));
-        Status { enabled: s.enabled, running: g.running.is_some(), legacy: g.running.is_none() && self.legacy(), takeover_allowed: s.allow_takeover, remote_launch: s.allow_remote_launch, auto_resume: !s.auto_resume_off, compact_handoff: !s.compact_handoff_off, compact_handoff_n: s.compact_handoff_n, screen_watch: !s.screen_watch_off, perm_phone: !s.perm_phone_off, mobile_view: !s.mobile_view_off, term_server: if cfg!(windows) { !s.term_server_off } else { s.term_server_on }, term_server_supported: term_server_supported(), term_server_missing: !term_server_supported(), term_fetch: fetch.state.to_string(), term_fetch_kind: fetch.kind.to_string(), term_fetch_detail: fetch.detail.clone(), key_protection: crate::keystore::protection_label_cached(&self.data_dir).to_string(), term_server_active: crate::launch::win_term::term_server_active(), term_server_why: crate::launch::term::mux_off_reason(), term_server_locked: crate::launch::win_term::term_server_locked(), term_server_background: crate::launch::term::background_partners_cached(), unaddressed_to: s.unaddressed_to, roster_fail: g.running.as_ref().is_some_and(|r| r.roster_health.failing()), roster_retrying: g.running.as_ref().is_some_and(|r| r.roster_health.retrying()), sys_alert_fail: g.running.as_ref().is_some_and(|r| r.sys_alert_health.failing()), sys_alert_retrying: g.running.as_ref().is_some_and(|r| r.sys_alert_health.retrying()), partner_sync_fail: g.running.as_ref().is_some_and(|r| r.partner_health.failing()), partner_sync_retrying: g.running.as_ref().is_some_and(|r| r.partner_health.retrying()), partner_directory_fail: g.running.as_ref().is_some_and(|r| r.directory_health.failing()), keyless: g.running.as_ref().map(|r| r.keyless.list.lock().unwrap().clone()).unwrap_or_default(), keyless_checked, keyless_removing: g.running.as_ref().is_some_and(|r| r.keyless.act.retrying()), keyless_remove_fail: g.running.as_ref().is_some_and(|r| r.keyless.act.failing()), error: g.error.clone() }
+        Status { enabled: s.enabled, running: g.running.is_some(), legacy: g.running.is_none() && self.legacy(), takeover_allowed: s.allow_takeover, remote_launch: s.allow_remote_launch, auto_resume: !s.auto_resume_off, compact_handoff: !s.compact_handoff_off, compact_handoff_n: s.compact_handoff_n, compact_handoff_quota_pct: s.compact_handoff_quota_pct, screen_watch: !s.screen_watch_off, perm_phone: !s.perm_phone_off, mobile_view: !s.mobile_view_off, term_server: if cfg!(windows) { !s.term_server_off } else { s.term_server_on }, term_server_supported: term_server_supported(), term_server_missing: !term_server_supported(), term_fetch: fetch.state.to_string(), term_fetch_kind: fetch.kind.to_string(), term_fetch_detail: fetch.detail.clone(), key_protection: crate::keystore::protection_label_cached(&self.data_dir).to_string(), term_server_active: crate::launch::win_term::term_server_active(), term_server_why: crate::launch::term::mux_off_reason(), term_server_locked: crate::launch::win_term::term_server_locked(), term_server_background: crate::launch::term::background_partners_cached(), unaddressed_to: s.unaddressed_to, roster_fail: g.running.as_ref().is_some_and(|r| r.roster_health.failing()), roster_retrying: g.running.as_ref().is_some_and(|r| r.roster_health.retrying()), sys_alert_fail: g.running.as_ref().is_some_and(|r| r.sys_alert_health.failing()), sys_alert_retrying: g.running.as_ref().is_some_and(|r| r.sys_alert_health.retrying()), partner_sync_fail: g.running.as_ref().is_some_and(|r| r.partner_health.failing()), partner_sync_retrying: g.running.as_ref().is_some_and(|r| r.partner_health.retrying()), partner_directory_fail: g.running.as_ref().is_some_and(|r| r.directory_health.failing()), keyless: g.running.as_ref().map(|r| r.keyless.list.lock().unwrap().clone()).unwrap_or_default(), keyless_checked, keyless_removing: g.running.as_ref().is_some_and(|r| r.keyless.act.retrying()), keyless_remove_fail: g.running.as_ref().is_some_and(|r| r.keyless.act.failing()), error: g.error.clone() }
     }
 
     /// 主畫面橫幅的「重試」（#2504）：要求橋馬上重傳一次名單。橋沒在跑、或上一次重傳還沒做完就什麼都不做；
@@ -427,10 +430,11 @@ impl Manager {
     }
 
     /// 打開／關閉「壓縮 N 次自動交接」並設定次數（#1852）。次數夾在 2～10；下一輪巡檢就生效
-    pub fn set_compact_handoff(&self, on: bool, n: u32) -> Result<Status, String> {
+    pub fn set_compact_handoff(&self, on: bool, n: u32, quota_pct: u32) -> Result<Status, String> {
         update_settings(&self.data_dir, |s| {
             s.compact_handoff_off = !on;
             s.compact_handoff_n = compact::clamp_n(Some(i64::from(n)));
+            s.compact_handoff_quota_pct = compact::clamp_quota_used(Some(i64::from(quota_pct)));
         })?;
         Ok(self.status())
     }

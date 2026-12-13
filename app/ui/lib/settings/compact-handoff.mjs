@@ -9,3 +9,13 @@ export function clampCompactN(v, fallback = COMPACT_N_DEFAULT) {
   if (!Number.isFinite(n)) return Number.isInteger(fallback) ? Math.min(Math.max(fallback, COMPACT_N_MIN), COMPACT_N_MAX) : COMPACT_N_DEFAULT
   return Math.min(Math.max(Math.round(n), COMPACT_N_MIN), COMPACT_N_MAX)
 }
+
+export const COMPACT_QUOTA_MIN = 50
+export const COMPACT_QUOTA_MAX = 99
+export const COMPACT_QUOTA_DEFAULT = 98
+
+export function clampCompactQuota(v, fallback = COMPACT_QUOTA_DEFAULT) {
+  const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN
+  if (!Number.isFinite(n)) return Number.isInteger(fallback) ? Math.min(Math.max(fallback, COMPACT_QUOTA_MIN), COMPACT_QUOTA_MAX) : COMPACT_QUOTA_DEFAULT
+  return Math.min(Math.max(Math.round(n), COMPACT_QUOTA_MIN), COMPACT_QUOTA_MAX)
+}
