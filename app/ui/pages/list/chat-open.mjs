@@ -24,6 +24,7 @@ import { caps, isPhone, shellPorts as shellApi, windowPorts as windowApi } from 
 import { taskManagerApi } from './ops-transport.mjs'
 import { createTaskManager, initialState as initialTaskState } from '../../lib/tasks/task-manager.mjs'
 import { createPhoneDictApi } from '../../lib/mobile/phone-dictation.mjs'
+import { createPhoneCallApi } from '../../lib/mobile/phone-call.mjs'
 import {
   NOTICE_CAT_ALL, NOTICE_ID, NOTICE_TAB, filterNoticeRows, isNoticeFriend, noticeRows, noticeUnreadCount,
   withoutNoticeTabs
@@ -45,7 +46,7 @@ import {
 } from './startup-prefs.mjs'
 import {
   avatars, beingViewed, core, currentSession, dims, enterChatPane, friends, groupApi, hub, loadOlder, logs, openedRooms, pane, pendingRows,
-  pushLog, refreshRooms, roomBells, roomFriends, sess, sizes, sync, ui, win, narrowBack, narrowColumn, narrowFourth, narrowFourthSt, narrowSetSt, modeHere
+  pushLog, refreshRooms, roomBells, roomFriends, sess, sizes, sync, ui, win, narrowBack, narrowColumn, narrowFourth, narrowFourthSt, narrowSetSt, modeHere, narrowHangUpOnBack
 } from './core-roster.mjs'
 import { createNarrowGoto } from '../../lib/roster/narrow-goto.mjs'
 import { winSize } from '../../lib/core/win-size.mjs'
@@ -68,10 +69,11 @@ bindShellEvents(window, core.hub)
 export const phoneShell = androidBridge(window)
 export const readAloud = speakerFor({ isPhone, phoneRead: phoneShell?.read, desktop: voice, voice: () => savedMe.mobilePrefs?.voice?.tts_voice ?? '', reactive, log: m => console.info('[ASN]', m) })
 export const phoneDict = isPhone ? createPhoneDictApi({ shell: phoneShell, reactive, log: m => console.info('[ASN]', m) }) : null
+export const phoneCall = isPhone ? createPhoneCallApi({ shell: phoneShell, send: (id, text, opts) => core.send(id, text, opts), reactive, log: m => console.info('[ASN]', m), holdBack: narrowHangUpOnBack.hold }) : null
 export const callTick = ref(0)                 // 通話狀態變動時加一，讓「關閉閒置」的可用判斷重算
 export const mergedCalls = reactive({})        // 整合模式：哪些分頁的 chat-pane 正在通話（chat-pane 的 call-state 事件）
 export const setPaneCall = (id, on) => { if (on) mergedCalls[id] = true; else delete mergedCalls[id]; callTick.value++ }
-export const callBeats = createCallBeats({ isLocalCall: isCallActive })   // 通話中（本視窗或對話視窗）不自動念，通話自己會念回信
+export const callBeats = createCallBeats({ isLocalCall: () => isCallActive() || (isPhone && Object.keys(mergedCalls).length > 0) })   // 通話中（本視窗或對話視窗）不自動念，通話自己會念回信
 core.hub.on('asn:call', p => { callBeats.onBeat(p); callTick.value++ })   // 分開模式：對話視窗的通話廣播（不能寫 hub.on：上面的 hub 是群組的）
 startCallPoll({ anyCall: () => callBeats.anyCall(), pull: why => core.pull(why) })   // 通話中每 2 秒多收一次信，結束就停
 export const voiceCfg = reactive(normalizeCfg(caps.localSpeech ? await voiceApi.cfgGet().catch(() => null) : null))

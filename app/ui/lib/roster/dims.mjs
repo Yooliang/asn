@@ -13,12 +13,12 @@ const KEYS = DIMS.map(d => d.key)
 const STATUS_LIST = ACTIVITY_LEVELS
 
 // 分組可選的維度：除了分頁用掉的那個，剩下兩個
-export const groupOptions = tabDim => DIMS.filter(d => d.key !== tabDim)
+export const groupOptions = (tabDim, skin) => (skin === 'line' ? DIMS : DIMS.filter(d => d.key !== tabDim))
 
 // 把任意設定值整理成合法組合：分組跟分頁相同時，自動改成剩下兩個裡的第一個
-export function normalizeDims({ tabDim, groupDim } = {}) {
+export function normalizeDims({ tabDim, groupDim, skin } = {}) {
   const t = KEYS.includes(tabDim) ? tabDim : DEFAULT_DIMS.tabDim
-  const opts = groupOptions(t).map(d => d.key)
+  const opts = groupOptions(t, skin).map(d => d.key)
   const g = opts.includes(groupDim) ? groupDim : opts.includes(DEFAULT_DIMS.groupDim) ? DEFAULT_DIMS.groupDim : opts[0]
   return { tabDim: t, groupDim: g }
 }

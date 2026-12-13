@@ -44,6 +44,7 @@ pub struct Launched {
     pub requested_by: String,
     pub name: String,
     pub first_message: Option<String>,
+    pub partner_id: Option<String>,
 }
 
 /// 設定與「開視窗」這兩件事抽成介面，測試可換成假的（假設定、假視窗程式）
@@ -104,6 +105,9 @@ pub trait LaunchEnv: Send + Sync {
         None
     }
     fn peek_screen(&self, _name: &str) -> Option<crate::launch::stuck_notice::WhereStuck> {
+        None
+    }
+    fn late_window(&self, _session: &str) -> Option<bool> {
         None
     }
     /// 本機設定裡找得到這個 CLI（tool＝agy 或 grok）嗎：只看設定與檔案／PATH，不下載、不執行。預設找不到
@@ -329,6 +333,9 @@ impl LaunchEnv for SystemEnv {
     }
     fn peek_screen(&self, title: &str) -> Option<crate::launch::stuck_notice::WhereStuck> {
         stuck::system_peek(title)
+    }
+    fn late_window(&self, session: &str) -> Option<bool> {
+        late::system_late_window(session)
     }
     fn term_cli_found(&self, config: &LaunchConfig, tool: &str) -> bool {
         crate::launch::term::cli_detectable(config, tool)
@@ -647,6 +654,7 @@ impl Launcher {
         // #2903：後台預留了編號（指令帶 partner_id）而且開的是 Claude 視窗：先產新對話編號並登記，再開窗（順序不能顛倒），命令列帶 --session-id
         let fresh = self.plan_fresh_session(&l, !is_pi && claude_window);
         self.note_opened(&l, fresh.clone());
+        let late_sid = fresh.clone();
         let started = tokio::task::spawn_blocking(move || match &fresh {
             Some(sid) => env.start_fresh(&cfg2, &p2, &n2, &c2, &pi_args, model_arg.as_deref(), sid),
             None => env.start(&cfg2, &p2, &n2, &c2, &pi_args, model_arg.as_deref()),
@@ -666,8 +674,11 @@ impl Launcher {
         tokio::spawn(async move {
             let hint = if is_pi { PI_HINT } else { TRUST_HINT.as_str() };
             let hint = if me.env.windowless() { headless_hint(hint, me.env.screen_viewable()) } else { hint };
-            me.wait_for_window(l, hint, used).await;
+            let late = me.wait_for_window(l, hint, used, late_sid).await;
             me.inflight.lock().unwrap().remove(&lower);
+            if let Some(t) = late {
+                me.watch_late(t).await;
+            }
         });
     }
 
@@ -708,28 +719,6 @@ impl Launcher {
         }
     }
 
-    async fn wait_for_window(&self, l: Value, hint: &str, used: Option<String>) {
-        let s = |k: &str| l.get(k).and_then(Value::as_str).unwrap_or("").to_string();
-        let name = s("name");
-        let t0 = std::time::Instant::now();
-        let mut watch = stuck::Watch::default();
-        while t0.elapsed().as_millis() < self.late_ms as u128 {
-            tokio::time::sleep(std::time::Duration::from_millis(self.poll_ms)).await;
-            if self.is_cancelled(&s("id")) { return; }
-            if (self.names)().map(|n| n.iter().any(|x| *x == name)).unwrap_or(false) {
-                self.report_used(&l, "ok", &format!("{name} 已開啟"), used.as_deref()).await;
-                let first = l.get("first_message").and_then(Value::as_str).map(str::trim).filter(|m| !m.is_empty()).map(String::from);
-                let _ = self.tx.send(Launched { id: s("id"), requested_by: s("requested_by"), name, first_message: first });
-                return;
-            }
-            if t0.elapsed().as_millis() >= self.confirm_ms as u128 {
-                self.watch_unconfirmed(&l, &name, hint, used.as_deref(), &mut watch, t0.elapsed().as_millis()).await;
-            }
-        }
-        self.record(&l, "gave-up", &format!("{} 分鐘內都沒出現在名單上", self.late_ms / 60_000));
-        self.report_gave_up(&l, &name, used.as_deref(), &watch).await;
-    }
-
     /// 背景夥伴：等引擎消化佇列。記進名冊＝開出來了（回 ok、通知核心刷新名單與送第一句話）；引擎記了失敗＝回中文原因
     /// model＝請求指定的型號：開好後不直接拿請求值回報，而是等工作者啟動成功照它的固定編號鍵記下的值（見 [`confirmed_bg_model`]），
     /// 寬限時間內等不到就照常回報 ok、不帶 model_used。失敗不寫型號紀錄（工作者沒啟動成功就沒寫過）
@@ -748,7 +737,7 @@ impl Launcher {
                     };
                     self.report_used(&l, "ok", &format!("{name} 已開啟"), used.as_deref()).await;
                     let first = l.get("first_message").and_then(Value::as_str).map(str::trim).filter(|m| !m.is_empty()).map(String::from);
-                    let _ = self.tx.send(Launched { id: s("id"), requested_by: s("requested_by"), name, first_message: first });
+                    let _ = self.tx.send(Launched { id: s("id"), requested_by: s("requested_by"), name, first_message: first, partner_id: None });
                     return;
                 }
                 Some(Err(e)) => return self.report(&l, "failed", &format!("開不起來：{e}")).await,
@@ -784,6 +773,7 @@ impl Launcher {
 mod tests;
 pub(crate) mod cancel;
 mod fresh;
+mod late;
 mod remember;
 mod hints;
 mod remote_model;

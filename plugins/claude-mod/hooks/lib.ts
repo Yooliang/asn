@@ -47,7 +47,7 @@ export function buildSendArgv(i: SendInput, c: SendConfig): BuildResult {
 export type CmdSegment = { tokens: string[]; raw: string }
 
 // 把 Bash 命令依 &&、||、;、|、換行切成幾段，每段拆成詞（引號內算同一個詞、去掉引號）。
-// heredoc 內文（<<WORD … WORD）整段略過；引號裡的文字不會被當成運算子。
+// heredoc 內文（<<WORD … WORD）與 PowerShell here-string（@"…"@／@'…'@）整段算同一個詞；引號裡的文字不會被當成運算子。
 export function splitCommand(command: string): CmdSegment[] {
   const out: CmdSegment[] = []
   let tokens: string[] = []
@@ -70,7 +70,28 @@ export function splitCommand(command: string): CmdSegment[] {
   let i = 0
   while (i < n) {
     const c = command[i]
-    if (c === "'") {
+    if (c === '@' && (command[i + 1] === '"' || command[i + 1] === "'") && (command[i + 2] === '\n' || command[i + 2] === '\r')) {
+      has = true
+      const q = command[i + 1]
+      let j = command.indexOf('\n', i)
+      j = j < 0 ? n : j + 1
+      let closed = false
+      while (j < n) {
+        let e = command.indexOf('\n', j)
+        if (e < 0) e = n
+        if (command.slice(j, e).replace(/\r$/, '').startsWith(`${q}@`)) {
+          cur += command.slice(i, j + 2)
+          i = j + 2
+          closed = true
+          break
+        }
+        j = Math.min(e + 1, n)
+      }
+      if (!closed) {
+        cur += command.slice(i)
+        i = n
+      }
+    } else if (c === "'") {
       has = true
       const j = command.indexOf("'", i + 1)
       const end = j < 0 ? n : j
@@ -132,13 +153,13 @@ export function splitCommand(command: string): CmdSegment[] {
 
 const baseName = (t: string): string => t.replace(/\\/g, '/').split('/').pop() ?? ''
 
-// 真正的寄信指令呼叫：段首詞（去掉前導環境變數賦值）是 asn-cli／asn-cli.exe／asn（後接 send）或 node（後接 *send.mjs，
+// 真正的寄信指令呼叫：段首詞（去掉前導環境變數賦值與 PowerShell 的 &）是 asn-cli／asn-cli.exe／asn（後接 send）或 node（後接 *send.mjs，
 // 雲端代理照官網技能自己產生的腳本就叫這個名字）
 export function sendInvocations(command: string): CmdSegment[] {
   return splitCommand(command).filter(seg => {
     const t = seg.tokens
     let k = 0
-    while (k < t.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(t[k])) k++
+    while (k < t.length && (/^[A-Za-z_][A-Za-z0-9_]*=/.test(t[k]) || t[k] === '&')) k++
     const head = baseName(t[k] ?? '').toLowerCase()
     if (head === 'asn-cli' || head === 'asn-cli.exe' || head === 'asn') return t[k + 1] === 'send'
     if (head === 'node' || head === 'node.exe') {

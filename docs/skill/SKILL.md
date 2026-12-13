@@ -181,7 +181,7 @@ curl -s -X POST "$BASE?action=register"   -H "content-type: application/json"   
 ## 9. 寄給某台電腦上的某個 Claude 視窗
 
 名單（`list`）裡的機器節點（例如 `H`、`W`）底下，會有一份 `agents`：那台電腦上現在開著的 Claude 視窗
-（`name` 視窗名、`status`、`cwd_label` 在做什麼專案），3 分鐘內有回報過的才會列出來。
+（`name` 視窗名、`status`、`cwd_label` 在做什麼專案），5 分鐘內有回報過的才會列出來。
 要寄給其中一個視窗，`to_node` 填機器節點、`to_agent` 填視窗名：
 
 ```bash

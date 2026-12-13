@@ -12,6 +12,20 @@ pub(super) const LOGIN_UNSURE: &str = "按了 Enter，但看不出有沒有送�
 pub(super) const LOGIN_CHANGED: &str = "畫面變了，沒有送出登入";
 
 impl<R: Runner, F: Fs> TermService<R, F> {
+    pub(super) fn screen_text(&self, snap: &SessionSnap) -> Result<String, String> {
+        let dir = self.dir()?;
+        self.wez(&dir).get_text_escapes(&snap.window.sock, snap.pane_id)
+    }
+
+    pub(super) fn prompt_screen(&self, snap: &SessionSnap) -> Result<(String, i64, i64), String> {
+        let screen = self.screen_text(snap)?;
+        let dir = self.dir()?;
+        let w = self.wez(&dir);
+        let panes = w.list(&snap.window.sock)?;
+        let p = panes.iter().find(|p| p.pane_id == snap.pane_id).ok_or("這個窗格已經不在了")?;
+        Ok((screen, p.cursor_x, p.cursor_y))
+    }
+
     pub(super) fn login_prompt_empty(&self, snap: &SessionSnap) -> bool {
         self.prompt_screen(snap).is_ok_and(|(screen, x, y)| empty_prompt_under_login(&screen, x, y))
     }
