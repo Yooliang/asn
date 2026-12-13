@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { mountComponent } from '../helpers/render.mjs'
+import { assertNoEl, mountComponent } from '../helpers/render.mjs'
 import '../helpers/saved-loc-pane.mjs'
 import { createMobileDictation } from '../../ui/lib/mobile/mobile-dictation.mjs'
 import { RELISTEN_MS } from '../../ui/lib/mobile/mobile-call.mjs'
@@ -114,7 +114,7 @@ test('#3800 手機退回清單再進來：對話窗格整個卸掉重掛，字�
     await m.trigger(m.find('textarea'), 'input', { value: '退回去前打的字' })
     S.show = false
     await settle(m)
-    assert.equal(m.find('textarea'), null)
+    assertNoEl(m, 'textarea')
     S.friend = friend(5); S.show = true
     await settle(m)
     assert.equal(box(), '')
