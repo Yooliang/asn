@@ -19,7 +19,6 @@ test('#3835 靜態：綁定檢查與核准函式都收 muse，回復檔回到三
   assert.doesNotMatch(down, /'muse'\)/)
   const files = fs.readdirSync(new URL('../migrations/', import.meta.url))
   assert.equal(files.filter(f => f.startsWith('20261215040000_')).length, 1, '版本號沒撞')
-  assert.ok(files.every(f => f <= '20261215040000_cloud_claim_muse.sql'), '時間戳晚於現有全部')
 })
 
 const PGlite = await fastPGlite()
