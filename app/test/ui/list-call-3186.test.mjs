@@ -189,6 +189,20 @@ test('#3186 l1 通話中窗格被關掉：名單收到通話結束、螢幕常�
   } finally { if (!gone) p.m.unmount() }
 })
 
+test('#3186 l1 掛斷後畫面還沒更新窗格就被關掉：常亮、返回攔截、名單的通話中照樣收回', async () => {
+  const p = pane()
+  let gone = false
+  try {
+    await dial(p)
+    p.m.findByText('掛斷', 'button', p.m.document.body).click()
+    p.m.unmount()
+    gone = true
+    assert.deepEqual(states(p), [true, false])
+    assert.deepEqual(p.phone.awake, [true, false])
+    assert.equal(p.hangUpOnBack.swallow(), false)
+  } finally { if (!gone) p.m.unmount() }
+})
+
 test('#3186 l1 手機沒有通話要用的外殼就不給介面', () => {
   assert.equal(createPhoneCallApi({ shell: null }), null)
   assert.equal(createPhoneCallApi({ shell: { call: { available: () => false } } }), null)

@@ -139,9 +139,10 @@ export function usePaneTalk({
     const callActive = computed(() => !!call && call.state.active)
     const startCall = () => { if (call && !call.state.active) void call.start(props.log) }
     const hangUp = () => { if (call) void call.end() }
-    let releaseCall = null
+    let releaseCall = null, phoneCallShown = false
     const phoneCallChanged = on => {
       if (!props.callApi) return
+      phoneCallShown = on
       props.callApi.keepAwake?.(on)
       releaseCall?.()
       releaseCall = on ? props.callApi.holdBack?.(hangUp) ?? null : null
@@ -153,9 +154,8 @@ export function usePaneTalk({
       watch(() => props.friend?.id, () => { void call.end() })
       watch(() => props.viewActive ?? props.active, a => { if (!a) void call.end() })
       onBeforeUnmount(() => {
-        const wasActive = call.state.active
         void call.end()
-        if (!wasActive || !props.callApi) return
+        if (!phoneCallShown) return
         emit('call-state', false)
         phoneCallChanged(false)
       })
