@@ -33,7 +33,9 @@ impl Launcher {
         let mut watch = stuck::Watch::default();
         while t0.elapsed().as_millis() < self.late_ms as u128 {
             tokio::time::sleep(std::time::Duration::from_millis(self.poll_ms)).await;
+            if self.is_cancelled(&s("id")) { return None; }
             if (self.names)().map(|n| n.iter().any(|x| *x == name)).unwrap_or(false) {
+                crate::launch::window_launch::forget(&name);
                 self.report_used(&l, "ok", &format!("{name} 已開啟"), used.as_deref()).await;
                 self.hand_over(&l, Launched { id: s("id"), requested_by: s("requested_by"), name, first_message: first_message(&l), partner_id: None });
                 return None;

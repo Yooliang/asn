@@ -263,7 +263,7 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
                 if let Ok(line) = tauri::async_runtime::spawn_blocking(compact_window::init_on_start).await {
                     log8(line);
                 }
-                claude_quota::run_loop(claude_accounts::claude_home(), log8).await
+                claude_quota::run_loop(claude_accounts::claude_home(), crate::claude_dirs::env_value(), log8).await
             });
         }
         #[cfg(desktop)]

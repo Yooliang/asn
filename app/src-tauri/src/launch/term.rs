@@ -725,9 +725,9 @@ use self::notices::{PARTNER_NOTICES, screen_watch_required};
 #[cfg(feature = "gui")]
 use self::notices::UNKNOWN_MENUS;
 #[cfg(feature = "gui")]
-pub use self::notices::{askable_partners, askable_window_notices};
+pub use self::notices::{askable_partners, askable_window_notices, remote_askable_partners};
 #[cfg(test)]
-pub use self::notices::{askable, askable_windows};
+pub use self::notices::{askable, askable_windows, remote_askable};
 #[allow(unused_imports)]
 pub use self::notices::{ATTENTION_CODE, DeskOption, DeskRisk, PartnerNotice, PermissionPrompt, PhoneOffer, attention_log_line, notice_for};
 #[allow(unused_imports)]
