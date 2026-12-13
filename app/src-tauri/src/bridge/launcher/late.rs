@@ -14,7 +14,7 @@ pub(super) struct LateTicket {
 }
 
 pub(super) fn system_late_window(session: &str) -> Option<bool> {
-    let files = crate::launch::stuck_resume::all_session_files()?;
+    let files = crate::launch::stuck_resume::live_claude_sessions(crate::heartbeat::now_ms())?;
     if !files.iter().any(|f| f.sid.as_deref() == Some(session)) {
         return None;
     }
@@ -35,7 +35,7 @@ impl Launcher {
             tokio::time::sleep(std::time::Duration::from_millis(self.poll_ms)).await;
             if (self.names)().map(|n| n.iter().any(|x| *x == name)).unwrap_or(false) {
                 self.report_used(&l, "ok", &format!("{name} 已開啟"), used.as_deref()).await;
-                self.hand_over(&l, Launched { id: s("id"), requested_by: s("requested_by"), name, first_message: first_message(&l) });
+                self.hand_over(&l, Launched { id: s("id"), requested_by: s("requested_by"), name, first_message: first_message(&l), partner_id: None });
                 return None;
             }
             if t0.elapsed().as_millis() >= self.confirm_ms as u128 {
@@ -76,6 +76,6 @@ impl Launcher {
         };
         self.record(&t.l, "late-joined", if spoke { "spoke" } else { "fresh" });
         self.report_used(&t.l, "ok", &detail, t.used.as_deref()).await;
-        self.hand_over(&t.l, Launched { id: s("id"), requested_by: s("requested_by"), name: t.name, first_message: first });
+        self.hand_over(&t.l, Launched { id: s("id"), requested_by: s("requested_by"), name: t.name, first_message: first, partner_id: fresh::reserved_id(&t.l).map(|p| p.to_string()) });
     }
 }

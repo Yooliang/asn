@@ -84,6 +84,7 @@ async fn _3815_放棄等待後才按確認_沒說過話_補送第一句話一次
     assert_eq!(sent.len(), 1, "第一句話只送一次");
     assert_eq!(sent[0].first_message.as_deref(), Some("幫我看一下"));
     assert_eq!(sent[0].name, "T-晚1");
+    assert_eq!(sent[0].partner_id.as_deref(), Some(PID), "補送要帶預留的夥伴代號，不靠名字找");
     let sid = p.hooked.lock().unwrap()[0].clone();
     assert!(p.env.asked.lock().unwrap().iter().all(|s| *s == sid), "只認預留的那段對話，不認同名的其他視窗");
     tokio::time::sleep(std::time::Duration::from_millis(800)).await;
@@ -134,5 +135,17 @@ fn _3815_守門_正式環境用對話編號找視窗_看有沒有對話紀錄判
     let late = crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("bridge/launcher/late.rs"));
     let body = late.split("fn system_late_window(").nth(1).unwrap().split("\n}\n").next().unwrap();
     assert!(body.contains("f.sid.as_deref() == Some(session)"), "只認預留的那段對話：{body}");
+    assert!(body.contains("live_claude_sessions(") && !body.contains("all_session_files("), "只認還活著的視窗，關掉留下的殘檔不算：{body}");
     assert!(body.contains("has_transcript("), "說過話看對話紀錄：{body}");
+}
+
+#[tokio::test]
+async fn _3815_補送帶夥伴代號_同名已另開一扇_第一句話送到預留的那扇() {
+    let mut h = harness(&[("T-乙", "idle"), ("T-乙", "idle")]).await;
+    let id_of = |h: &H, pid: u32| h.core.roster.iter().find(|w| w.pid == pid).and_then(|w| w.partner_id.clone()).expect("名單上有這個視窗、而且有代號");
+    let late = id_of(&h, 5001);
+    let ev = Launched { id: uid(9), requested_by: "PC1".into(), name: "T-乙".into(), first_message: Some("幫我看一下".into()), partner_id: Some(late.to_string()) };
+    h.core.on_launched(ev, T0).await;
+    let p = h.core.pending.iter().find(|p| p.id == uid(9)).expect("第一句話已轉交");
+    assert_eq!(p.target_id.as_ref(), Some(&late), "要送到預留代號那扇，不是同名排第一的那扇");
 }

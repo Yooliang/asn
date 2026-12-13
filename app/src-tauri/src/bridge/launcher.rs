@@ -43,6 +43,7 @@ pub struct Launched {
     pub requested_by: String,
     pub name: String,
     pub first_message: Option<String>,
+    pub partner_id: Option<String>,
 }
 
 /// 設定與「開視窗」這兩件事抽成介面，測試可換成假的（假設定、假視窗程式）
@@ -736,7 +737,7 @@ impl Launcher {
                     };
                     self.report_used(&l, "ok", &format!("{name} 已開啟"), used.as_deref()).await;
                     let first = l.get("first_message").and_then(Value::as_str).map(str::trim).filter(|m| !m.is_empty()).map(String::from);
-                    let _ = self.tx.send(Launched { id: s("id"), requested_by: s("requested_by"), name, first_message: first });
+                    let _ = self.tx.send(Launched { id: s("id"), requested_by: s("requested_by"), name, first_message: first, partner_id: None });
                     return;
                 }
                 Some(Err(e)) => return self.report(&l, "failed", &format!("開不起來：{e}")).await,
