@@ -16,6 +16,7 @@ const SCREENS = [
   { ...desk, key: 'list-390-inner', state: { munread: true }, ready: '#app.win .buddy', probe: { width390: 'inner' } },
   { ...desk, key: 'list-390-notice', state: { dnotice: 'merged' }, ready: '#app.win .m-tabs button[data-tab="notice"]', probe: { width390: 'notice' } },
   { ...desk, key: 'list-390-plus', state: { munread: true }, ready: '#app.win .buddy', probe: { width390: 'plus' } },
+  { ...desk, key: 'list-390-swipe', state: { partnerTab: true }, ready: '#app.win .buddy', probe: { width390: 'swipe' } },
 ]
 
 const scenarios = SCREENS.flatMap(({ key, state, ...screen }) => SKIN_PAIRS.map(([skin, label]) => ({
@@ -57,6 +58,17 @@ const source = probe => `(async () => {
     if (items.join('|') !== '建立群組|加入群組／貼邀請碼|開新夥伴') return { ok: false, why: '「＋」選單三項不對：' + items.join('|') };
   }
   if (tabs().length !== 4) return { ok: false, why: '窄版手機分頁列應有 4 格，實際 ' + tabs().length };
+  if (kind === 'swipe') {
+    tabOf('list')?.click();
+    if (!await until(() => shown(q('.nsw-pg[data-page="partners"] .buddy')))) return { ok: false, why: '窄版左右滑情境回不到夥伴頁' };
+    const el = q('.nsw-pg[data-page="partners"] .buddy');
+    const mk = (type, x, y) => { const t = new Touch({ identifier: 9, target: el, clientX: x, clientY: y }); return new TouchEvent(type, { bubbles: true, cancelable: true, touches: [t], targetTouches: [t], changedTouches: [t] }) };
+    el.dispatchEvent(mk('touchstart', 300, 400));
+    for (const x of [270, 240, 210, 180]) { el.dispatchEvent(mk('touchmove', x, 400)); await sleep(40) }
+    await sleep(80);
+    const peek = q('.chat-area').getBoundingClientRect();
+    if (!(peek.left > 60 && peek.left < 330)) return { ok: false, why: '390 拖到一半隔壁對話頁沒有露出來，左緣 ' + peek.left };
+  }
   const want = kind === 'inner' ? null : '夥伴|對話|設定|通知';
   if (want && labels().join('|') !== want) return { ok: false, why: '窄版分頁字或順序不對：' + labels().join('|') };
   if (kind === 'inner' && (labels()[3] === '通知' || !labels()[3])) return { ok: false, why: '內頁開著時第四格應換成內頁標題，實際「' + labels()[3] + '」' };
