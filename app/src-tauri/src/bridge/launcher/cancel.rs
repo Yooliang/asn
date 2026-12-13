@@ -17,7 +17,7 @@ const RELEASE_POLLS: u32 = 5;
 pub const CANCEL_CLOSED: &str = "已取消：沒進到對話的視窗已經關掉，可以重新開";
 pub const CANCEL_GONE: &str = "已經不在了";
 pub const CANCEL_NO_RECORD: &str = "這台重開過，找不到這次開窗的紀錄，請到那台確認那扇視窗";
-pub const CANCEL_NO_SESSION: &str = "這個視窗不是用預留的對話編號開的，這裡認不出是哪一扇，請到那台電腦處理";
+pub const CANCEL_NO_SESSION: &str = "這個視窗不是用預留的對話開的，這裡認不出是哪一扇，請到那台電腦處理";
 pub const CANCEL_NOT_READY: &str = "那台電腦還沒準備好確認這個視窗有沒有對上夥伴，請稍後再試";
 
 pub struct Opened {

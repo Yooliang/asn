@@ -252,7 +252,7 @@ impl Refusal {
 }
 
 pub(crate) const REFUSE_HAS_CONVERSATION: &str = "這個視窗已經進到對話（有對話紀錄），不能從這裡關，請到那台電腦處理";
-pub(crate) const REFUSE_PAIRED: &str = "這個視窗已經是一位有編號的夥伴，不能從這裡關，請到夥伴頁處理";
+pub(crate) const REFUSE_PAIRED: &str = "這個視窗已經對上一位夥伴，不能從這裡關，請到夥伴頁處理";
 pub(crate) const REFUSE_NOT_WAITING: &str = "這個視窗現在不是「等你按確認」的狀態，這裡不動它，請到那台電腦看一下";
 pub(crate) const REFUSE_UNREADABLE: &str = "讀不到那台電腦的視窗清單，請稍後再試";
 pub(crate) const REFUSE_NO_SERVICE: &str = "那台電腦的終端服務沒有在跑，這裡關不了，請到那台電腦處理";
