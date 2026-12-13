@@ -9,7 +9,7 @@ export const voiceScreenProbeSource = () => `(async () => {
   const mic = () => [...document.querySelectorAll('.m-chat .tool.icon.dict, .m-chat .mc-dict')].find(vis);
   const screen = () => document.querySelector('.voice-screen');
   const emit = async e => { globalThis.__asnCallEvent(JSON.stringify(e)); await sleep(60) };
-  const held = () => history.state?.sheet === 'voice' || history.state?.asnOverlay === true;
+  const held = () => history.state?.sheet === 'voice' || history.state?.asnNarrowSheet === 'voice';
   if (!await until(() => ta() && mic())) return fail('找不到輸入框或麥克風');
   const awake = [];
   globalThis.AsnAndroid.keepAwake = on => awake.push(on);
@@ -43,10 +43,9 @@ export const voiceScreenProbeSource = () => `(async () => {
   if (getComputedStyle(screen()).backdropFilter.indexOf('blur') < 0) return fail('背景沒有模糊');
   history.back();
   if (!await until(() => !screen())) return fail('返回鍵沒有收掉語音畫面');
-  await sleep(300);
   await sleep(400);
   if (!vis(ta())) return fail('返回鍵把對話也退掉了');
-  if (ta().value !== '先打的字，明天下午三點開會') return fail('返回後字沒有帶回輸入框：' + ta().value);
+  if (ta().value !== '先打的字，明天下午三點開會。') return fail('返回後字沒有帶回輸入框：' + ta().value);
   if (document.activeElement === ta()) return fail('返回後鍵盤跳出來了');
   if (awake.join() !== 'true,false') return fail('螢幕常亮沒有開關：' + awake.join());
   await sleep(200);

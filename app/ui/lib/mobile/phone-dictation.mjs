@@ -1,36 +1,22 @@
 import { canDictate, createMobileDictation } from './mobile-dictation.mjs'
+import { bindSheetBack } from './sheet-back.mjs'
 
-const KEY = 'asnOverlay'
-
-export function createOverlayBack(history) {
-  let current = null
-  const hold = onBack => {
-    history.pushState({ ...history.state, [KEY]: true }, '')
-    const mine = { onBack, released: false }
-    current = mine
-    return () => {
-      if (current !== mine) return
-      if (history.state?.[KEY]) {
-        mine.released = true
-        history.back()
-      } else current = null
-    }
+export function createVoiceHold({ nav, push, gate }) {
+  const held = Vue.ref(false)
+  let close = null
+  const sheet = bindSheetBack({ record: 'voice', nav, push, gate, isOpen: () => held.value, onBack: () => close?.() })
+  return onBack => {
+    if (!sheet.open()) return null
+    close = onBack
+    held.value = true
+    return () => { close = null; held.value = false }
   }
-  const take = state => {
-    const held = current
-    if (!held || state?.[KEY]) return false
-    current = null
-    if (!held.released) held.onBack()
-    return true
-  }
-  return { hold, take }
 }
 
-export function createPhoneDictApi({ shell, holdBack, reactive, log }) {
+export function createPhoneDictApi({ shell, reactive, log }) {
   if (!canDictate(shell?.call)) return null
   return {
     newDictation: ({ hints, onText } = {}) => createMobileDictation({ hints, onText, native: shell.call, reactive, log }),
-    holdBack,
     keepAwake: on => shell.keepAwake(on),
   }
 }

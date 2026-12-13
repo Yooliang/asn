@@ -1,0 +1,12 @@
+{
+  "reason": "往上翻舊訊息時新訊息不再把畫面拉到底，訊息區右下角出現「捲到最新訊息」小鈕；舊畫面沒有這顆鈕，新增的六個情境兩邊一定不同；另加 m-ask-follow：訊息很多時選項框打開會停在框頂，舊畫面捲不到框",
+  "scenarios": [
+    "list-follow-latest-aero",
+    "m-ask-follow",
+    "list-follow-latest-line",
+    "list-follow-latest-modern",
+    "m-follow-latest-aero",
+    "m-follow-latest-line",
+    "m-follow-latest-modern"
+  ]
+}

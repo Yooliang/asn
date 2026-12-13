@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { ActionBar } from '../../ui/lib/chat/actionbar.mjs'
-import { createModelSwitcher } from '../../ui/lib/launch/model-switch.mjs'
+import { createModelSwitcher, MODEL_SWITCHING_TEXT } from '../../ui/lib/launch/model-switch.mjs'
 import { mountComponent } from '../helpers/render.mjs'
 import { jsSource } from '../helpers/js-module.mjs'
 
@@ -81,6 +81,21 @@ test('功能列：切換模型查得到、確認後執行，兩次都帶同一�
     assert.deepEqual(sentOf(sent, 'query'), [{ partner_id: PID }])
     assert.deepEqual(sentOf(sent, 'run'), [{ partner_id: PID, pid: 220, sessionId: 'sid-1', model: 'sonnet' }])
   } finally { m.unmount() }
+})
+
+test('#1763 功能列的切換模型框：切換中的句子跟清單頁那一框同一句', async () => {
+  let release
+  const m = await bar(friend(), { ...api([]), modelSwitchRun: () => new Promise(done => { release = done }) })
+  try {
+    await click(m, m.find('[data-slot="model"]'))
+    await click(m, m.findByText('Sonnet'))
+    await click(m, m.findByText('關掉並切換', 'button', m.document.body))
+    assert.ok(m.document.body.textContent.includes(MODEL_SWITCHING_TEXT), '切換中顯示共用的那一句')
+  } finally {
+    release?.({ ok: true })
+    await settle(m)
+    m.unmount()
+  }
 })
 
 test('名單沒帶夥伴代號的條目：四個指令都不送（不退回拿名字猜）', async () => {

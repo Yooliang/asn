@@ -1,6 +1,7 @@
 import { AsnDialog } from '../lib/core/dialog.mjs'
 import { AsnActions, AsnButton, AsnNote, AsnStatus } from '../lib/core/ui-kit.mjs'
 import { ruleSegments } from '../lib/notice/perm-ask.mjs'
+import { TERM_CLOSE_NOTE } from '../lib/term/term-chat.mjs'
 import { SEND_MAX, UNLOCK_TEXT } from '../lib/term/term-panel.mjs'
 
 const KIT = Object.freeze({ AsnDialog, AsnActions, AsnButton, AsnNote, AsnStatus })
@@ -168,6 +169,22 @@ export const AsnTermAdopt = {
     <asn-actions>
       <asn-button :disabled="adopt.loading" @click="$emit('scan')">重新掃描</asn-button>
       <asn-button @click="$emit('close')">關閉</asn-button>
+    </asn-actions>
+  </asn-dialog>`,
+}
+
+export const AsnTermClose = {
+  name: 'AsnTermClose',
+  components: KIT,
+  props: { st: { type: Object, required: true } },
+  emits: ['cancel', 'confirm'],
+  setup: () => ({ TERM_CLOSE_NOTE }),
+  template: `<asn-dialog layout="split" :title="st.title" @close="$emit('cancel')">
+    <p class="asn-lead">{{ TERM_CLOSE_NOTE }}</p>
+    <asn-status kind="fail" :text="st.error" v-if="st.error"></asn-status>
+    <asn-actions class="partner-actions">
+      <asn-button :disabled="st.busy" @click="$emit('cancel')">取消</asn-button>
+      <asn-button level="primary" :disabled="st.busy" @click="$emit('confirm')">{{ st.busy ? '關閉中…' : '關閉視窗' }}</asn-button>
     </asn-actions>
   </asn-dialog>`,
 }

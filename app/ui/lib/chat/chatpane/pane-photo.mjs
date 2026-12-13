@@ -23,7 +23,7 @@ const { ref, onMounted, onBeforeUnmount, nextTick, reactive, computed, onUpdated
 // 看過的大圖：同一個畫面裡再點同一張不必再跨到 Rust（#1493）。登入、登出時清掉（photo.mjs）
 const recentShown = shownPhotos
 
-export function usePanePhoto({ props, emit, draft, pickerOpen, msgsEl, composeEl, bar, say, fid }) {
+export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen, msgsEl, composeEl, bar, say, fid }) {
     // ---- 照片：選圖／貼上 → 前端壓縮（長邊 2048、短邊不足 1280 的長圖不縮、總像素 ≤ 8 MP、webp、≤ 5 MB）→ 發 photo 事件（樞紐經 Rust 上傳寄出）；輸入框裡的字當說明 ----
     // 要告訴使用者的字（傳送中、沒傳出去、存到哪裡）都走底部條的固定函式：進度優先級低、失敗與存檔較高，秒數用預設
     // 這一段的事件都要等（傳送、存檔、截圖、拍照）：手機的窗格跨夥伴重用，等的期間人可能切到另一位，所以每個事件開頭先抓 owner（fid()），
@@ -46,7 +46,7 @@ export function usePanePhoto({ props, emit, draft, pickerOpen, msgsEl, composeEl
       const list = [...(files ?? [])].filter(Boolean)
       if (!list.length || photoBusy.value) return
       photoBusy.value = true
-      const owner = fid()
+      const owner = fid(), key = draftKey.value
       let caption = draft.value.trim()
       draft.value = ''; pickerOpen.value = false
       try {
@@ -58,7 +58,7 @@ export function usePanePhoto({ props, emit, draft, pickerOpen, msgsEl, composeEl
         const summary = queueSummary(r)
         if (summary) say({ key: 'photo', text: summary, tone: r.failed.length ? 'fail' : 'plain', priority: r.failed.length ? BAR_PRIORITY.failure : BAR_PRIORITY.other, friendId: owner })
         else withdrawFor(owner, 'photo')
-        if (caption && !draft.value) draft.value = caption   // 說明沒有跟著任何一張出去：還給輸入框
+        if (caption && !drafts.read(key)) drafts.write(key, caption)   // 說明沒有跟著任何一張出去：還給輸入框
       } finally { photoBusy.value = false }
     }
     function pickPhoto(ev) { const fs = [...(ev.target.files ?? [])]; ev.target.value = ''; void sendFiles(fs) }
