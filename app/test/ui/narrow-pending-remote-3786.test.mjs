@@ -133,6 +133,8 @@ test('打字被拒：打字鈕與按鍵區都灰掉並寫白話原因，關掉�
       await tick(m)
       assert.equal(m.findByText('打字').disabled, true, '被拒之後灰掉')
       assert.ok(m.container.textContent.includes(INPUT_TEXT.refused(reason)), '白話原因')
+      assert.ok(m.container.textContent.includes('它在問要不要信任這個資料夾。' + INPUT_TEXT.refused(reason)), '先講它在問什麼，再接被拒原因')
+      assert.ok(!m.container.textContent.includes('直接在下面的畫面回答'), '不再叫人在下面回答')
       if (narrow) assert.ok(m.findAll('.m-term-keys .m-term-key').every(k => k.disabled), '按鍵區也灰')
       sentKeys.length = 0
       if (narrow) { await m.trigger(m.find('.m-term-keys .k-enter'), 'click'); await tick(m); assert.deepEqual(sentKeys, [], '灰掉的鍵點了也不送') }

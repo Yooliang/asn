@@ -1,5 +1,5 @@
 import { FAIL_PREFIX } from '../mobile/mobile-launch.mjs'
-import { STUCK_TEXT, stuckViewable } from './stuck-where.mjs'
+import { STUCK_TEXT, stuckSubOf, stuckViewable } from './stuck-where.mjs'
 
 export const LAUNCH_STEPS = Object.freeze(['設備', '模型', '設定', '啟動', '回報', '完成'])
 export const LAUNCH_ACTION_TEXT = Object.freeze({ chat: '開始對話', close: '關閉', retry: '再試一次', roster: '看名單', view: STUCK_TEXT.viewAction })
@@ -53,9 +53,9 @@ function progressStage({ vphase, text = '', stopped = false, reached = 4, stuck 
   }
   if (vphase === 'lost') return { step, tone: 'slow', bot: 'timeout', title: LOST_TITLE, sub: '', why: text, actions: ['roster', 'close'] }
   const view = canView && stuckViewable(stuck) ? ['view'] : []
-  if (stopped && stuck) return { step, tone: 'slow', bot: 'timeout', title: TIMEOUT_TITLE, sub: canView ? STUCK_TEXT.subView : STUCK_TEXT.subAway, why: text, actions: [...view, 'roster', 'close'] }
+  if (stopped && stuck) return { step, tone: 'slow', bot: 'timeout', title: TIMEOUT_TITLE, sub: stuckSubOf(stuck, canView), why: text, actions: [...view, 'roster', 'close'] }
   if (stopped) return { step, tone: 'slow', bot: 'timeout', title: TIMEOUT_TITLE, sub: '那台設備可能正忙，或剛好睡著了', why: text, actions: ['roster', 'retry', 'close'] }
-  if (stuck) return { step, tone: 'slow', bot: 'timeout', title: text, sub: canView ? STUCK_TEXT.subView : STUCK_TEXT.subAway, why: '', actions: [...view, 'roster', 'close'] }
+  if (stuck) return { step, tone: 'slow', bot: 'timeout', title: text, sub: stuckSubOf(stuck, canView), why: '', actions: [...view, 'roster', 'close'] }
   const running = RUNNING[vphase] ?? RUNNING.sending
   return { step, tone: 'run', bot: RUNNING[vphase] ? vphase : 'sending', title: text, sub: running.sub, why: '', actions: ['close'] }
 }
