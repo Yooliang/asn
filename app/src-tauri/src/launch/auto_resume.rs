@@ -461,9 +461,10 @@ pub fn resumed_args(command: &str, profile_args: &[String], session: &str, perm:
         }
     }
     let projects: crate::claude_dirs::Dirs = projects_root.map(Into::into).unwrap_or_else(super::resume_name::projects_root_real);
-    let flag = if super::resume::has_transcript(projects, session, Some(cwd)) {
+    let flag = if super::resume::has_transcript(&projects, session, Some(cwd)) {
         "--resume"
     } else {
+        super::resume::move_aside_empty_transcripts(&projects, session, Some(cwd))?;
         elog!("[接回] 這段對話還沒有對話紀錄，用同一個編號新開：對話 {session}");
         "--session-id"
     };
