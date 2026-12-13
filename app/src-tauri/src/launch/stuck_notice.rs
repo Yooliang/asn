@@ -6,8 +6,8 @@
 //! 畫面代號來自背景讀畫面（term.rs 的 `partner_notices`，代號定義在 claude_screen.rs 的 `status_code`），
 //! 這裡只認 `trust` 與 `bypass_warning`；讀不到畫面、或是別的代號，呼叫端照原本的說法。
 
-use super::claude_screen::ClaudeScreenKind as K;
-use super::screen_catalog::{code_of, terminal_timeout};
+use super::claude_screen::{classify, status_code, strip_unsafe, ClaudeScreenKind as K};
+use super::screen_catalog::{code_of, terminal_timeout, BLANK, UNKNOWN};
 use crate::partner::id::{DisplayName, PartnerId};
 
 pub(crate) fn trust_message(shown: &DisplayName) -> String {
@@ -57,6 +57,45 @@ pub(crate) fn current_code_by_title(shown: &DisplayName) -> Option<&'static str>
         None
     }
 }
+
+pub(crate) const EXCERPT_LINES: usize = 24;
+pub(crate) const EXCERPT_CHARS: usize = 300;
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct WhereStuck {
+    pub code: &'static str,
+    pub excerpt: String,
+    pub why: String,
+}
+
+impl WhereStuck {
+    pub(crate) fn failed(code: &'static str, why: &str) -> WhereStuck {
+        WhereStuck { code, excerpt: String::new(), why: safe_excerpt(why, 1) }
+    }
+}
+
+fn safe_excerpt(text: &str, max_lines: usize) -> String {
+    let lines: Vec<&str> = text.lines().map(str::trim_end).collect();
+    let end = lines.iter().rposition(|l| !l.trim().is_empty()).map_or(0, |i| i + 1);
+    let tail = &lines[end.saturating_sub(max_lines)..end];
+    let flat = tail.iter().map(|l| strip_unsafe(&l.replace(char::is_whitespace, " ")).split_whitespace().collect::<Vec<_>>().join(" ")).collect::<Vec<_>>().join(" ");
+    let masked = crate::relay::mask_long_tokens(&flat);
+    let keep = masked.chars().count().saturating_sub(EXCERPT_CHARS);
+    masked.chars().skip(keep).collect()
+}
+
+pub(crate) fn where_stuck(text: &str) -> WhereStuck {
+    let code = match classify(text) {
+        Some(screen) => status_code(screen.kind),
+        None if text.trim().is_empty() => BLANK,
+        None => UNKNOWN,
+    };
+    WhereStuck { code, excerpt: safe_excerpt(text, EXCERPT_LINES), why: String::new() }
+}
+
+#[cfg(test)]
+#[path = "stuck_where_tests.rs"]
+mod where_tests;
 
 #[cfg(test)]
 mod tests {

@@ -662,6 +662,7 @@ mod read;
 mod port_impl;
 mod lookup;
 mod open_wait;
+mod peek;
 pub use self::open_wait::OpenPane;
 mod viewer;
 mod mux_ops;
