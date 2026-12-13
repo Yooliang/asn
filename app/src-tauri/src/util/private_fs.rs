@@ -185,12 +185,11 @@ mod tests {
             ("accounts/account.rs", include_str!("../accounts/account.rs")),
         ];
         for (name, src) in files {
-            let prod = src.split("\n#[cfg(test)]\nmod ").next().unwrap();
+            let prod = crate::settings::src_scan::prod_source(src);
             assert!(prod.contains("private_fs::create_dir_all("), "{name} 沒有走 private_fs::create_dir_all");
             assert!(!prod.replace("private_fs::create_dir_all(", "").contains("fs::create_dir_all("), "{name} 又自己用 create_dir_all 建資料夾");
         }
-        let me = include_str!("private_fs.rs");
-        let me = me.split("\n#[cfg(test)]\nmod ").next().unwrap();
+        let me = crate::settings::src_scan::prod_source(include_str!("private_fs.rs"));
         let w = me.split("fn write_private(").nth(1).unwrap().split("\n}").next().unwrap();
         assert!(w.contains("create_dir_all(p)") && !w.contains("std::fs::create_dir_all"), "寫私有檔建上層要走共用建法");
     }
