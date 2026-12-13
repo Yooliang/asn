@@ -68,6 +68,7 @@ function inline(s, depth = 0) {
   spend(0)
   if (depth > MAX_DEPTH || (docMode && s.length > DOC_SEGMENT_MAX)) return textOut(s)
   let out = '', buf = '', i = 0
+  const dead = new Set()
   const flush = () => { if (buf) { out += textOut(buf); buf = '' } }
   const n = s.length
   while (i < n) {
@@ -116,14 +117,23 @@ function inline(s, depth = 0) {
     if (c === '*' || c === '_' || c === '~') {
       const rest = s.slice(i)
       let m, tag
-      if (c === '~') { m = /^~~(?=\S)([\s\S]*?\S)~~/.exec(rest); tag = m && 'del' }
+      const tryKind = (kind, re, openOk) => {
+        if (m || !openOk || dead.has(c + kind)) return
+        m = re.exec(rest)
+        if (m) tag = kind
+        else dead.add(c + kind)
+      }
+      if (c === '~') tryKind('del', /^~~(?=\S)([\s\S]*?\S)~~/, s.startsWith('~~', i) && /\S/.test(s[i + 2] ?? ''))
       else {
         const q = c === '*' ? '\\*' : '_'
         const wordOk = c === '*' || !isWord(s[i - 1])   // 底線在字中間不算（snake_case_name）
         if (wordOk) {
-          if ((m = new RegExp(`^${q}${q}${q}(?=[^\\s${q}])([\\s\\S]*?[^\\s${q}])${q}${q}${q}`).exec(rest))) tag = 'strong+em'
-          else if ((m = new RegExp(`^${q}${q}(?=\\S)([\\s\\S]*?\\S)${q}${q}`).exec(rest))) tag = 'strong'
-          else if ((m = new RegExp(`^${q}(?=[^\\s${q}])([\\s\\S]*?[^\\s${q}])${q}(?!${q})`).exec(rest))) tag = 'em'
+          tryKind('strong+em', new RegExp(`^${q}${q}${q}(?=[^\\s${q}])([\\s\\S]*?[^\\s${q}])${q}${q}${q}`),
+            s.startsWith(c.repeat(3), i) && !!s[i + 3] && !/\s/.test(s[i + 3]) && s[i + 3] !== c)
+          tryKind('strong', new RegExp(`^${q}${q}(?=\\S)([\\s\\S]*?\\S)${q}${q}`),
+            s.startsWith(c.repeat(2), i) && /\S/.test(s[i + 2] ?? ''))
+          tryKind('em', new RegExp(`^${q}(?=[^\\s${q}])([\\s\\S]*?[^\\s${q}])${q}(?!${q})`),
+            !!s[i + 1] && !/\s/.test(s[i + 1]) && s[i + 1] !== c)
           if (m && c === '_' && isWord(s[i + m[0].length])) m = null
         }
       }

@@ -51,3 +51,13 @@ test('切段規則改寫後顯示結果照舊', () => {
   for (const [src, want] of same) assert.equal(renderMarkdown(src), want, src)
   assert.match(renderMarkdown('a|b\n  | :-- | --: |  \n1|2'), /<th class="al-l">a<\/th><th class="al-r">b<\/th>/)
 })
+
+test('#3086 找不到結尾的強調記號不再每個都掃到段尾，顯示照舊', () => {
+  for (const src of ['*a '.repeat(19_999), '**a '.repeat(14_999), '~~a '.repeat(14_999), '_a '.repeat(19_999)]) {
+    const t0 = performance.now()
+    assert.equal(renderMarkdown(src), `<p>${src.trimEnd()}</p>`)
+    const ms = Math.round(performance.now() - t0)
+    assert.ok(ms < 300, `花了 ${ms} ms`)
+  }
+  assert.equal(renderMarkdown(`${'*a '.repeat(50)}**b** ~~c~~`), `<p>${'*a '.repeat(50)}<strong>b</strong> <del>c</del></p>`)
+})
