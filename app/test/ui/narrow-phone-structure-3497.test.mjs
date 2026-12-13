@@ -94,6 +94,11 @@ test('#3497 乙：名單、設定首頁、設定內頁三頁三套外觀都有�
   }
   assert.equal(EXPECTED_STRUCTURE.roster.line.phone.tabs.place, '下')
   assert.equal(EXPECTED_STRUCTURE.inner.aero.phone.tabs.cur, '個人')
+  for (const page of ['roster', 'settings', 'inner']) for (const side of ['phone', 'narrow']) {
+    assert.equal(EXPECTED_STRUCTURE[page].aero[side].tabs.icons, 0, `${page}/${side}/aero`)
+    assert.equal(EXPECTED_STRUCTURE[page].modern[side].tabs.icons, 4, `${page}/${side}/modern`)
+    assert.equal(EXPECTED_STRUCTURE[page].line[side].tabs.icons, 4, `${page}/${side}/line`)
+  }
   assert.deepEqual(knownDiffProblems(), [])
 })
 

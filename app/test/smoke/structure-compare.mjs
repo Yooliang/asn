@@ -5,7 +5,7 @@ const tabsAero = { place: '上', labels: TAB_LABELS, icons: 0, cur: '對話' }
 const tabsModern = { place: '上', labels: TAB_LABELS, icons: 4, cur: '對話' }
 const tabsHidden = { place: '藏起', labels: TAB_LABELS, icons: 0, cur: '對話' }
 const plus = { place: '頁頭右側', items: PLUS_ITEMS }
-const tabsFor = (skin, cur, labels = TAB_LABELS) => ({ place: skin === 'line' ? '下' : '上', labels, icons: 4, cur })
+const tabsFor = (skin, cur, labels = TAB_LABELS) => ({ place: skin === 'line' ? '下' : '上', labels, icons: skin === 'aero' ? 0 : 4, cur })
 const page = (cur, head, blocks, labels) => Object.fromEntries(['aero', 'modern', 'line'].map(skin => {
   const side = { tabs: tabsFor(skin, cur, labels), head, blocks }
   return [skin, { phone: side, narrow: side }]
