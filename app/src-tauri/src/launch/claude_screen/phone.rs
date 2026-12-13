@@ -24,7 +24,7 @@ pub const PHONE_USAGE_WAIT: &str = "在這裡等，額度恢復後自動繼續";
 const TRUST_HEAD: &str = "Accessing workspace:";
 const BYPASS_HEAD: &str = "WARNING: Claude Code running in Bypass Permissions mode";
 
-pub const LOGIN_ASKABLE: bool = false;
+pub const LOGIN_ASKABLE: bool = true;
 
 pub const LOGIN_BUTTON: &str = "登入";
 
