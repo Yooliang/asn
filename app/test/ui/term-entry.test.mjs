@@ -390,10 +390,11 @@ test('#2036 切換模型後有界重查終端狀態：照時刻查、查完就�
     setTimer: (fn, ms) => { scheduled.push({ fn, ms, live: true }); return scheduled.length - 1 },
     clearTimer: id => { scheduled[id].live = false },
   })
+  assert.deepEqual(TERM_REPROBE_DELAYS_MS, [0, 5_000, 15_000, 30_000], '重查時刻固定四次')
   rp.start()
-  assert.deepEqual(scheduled.filter(t => t.live).map(t => t.ms), TERM_REPROBE_DELAYS_MS)
+  assert.deepEqual(scheduled.filter(t => t.live).map(t => t.ms), [0, 5_000, 15_000, 30_000])
   for (const t of scheduled.filter(t => t.live)) t.fn()
-  assert.equal(calls, TERM_REPROBE_DELAYS_MS.length)
+  assert.equal(calls, 4)
   rp.start()
   const second = scheduled.filter(t => t.live)
   rp.stop()

@@ -174,3 +174,14 @@ test('#2036 接線：本機切換模型兩條路（名單右鍵、對話功能�
   assert.match(readUi('lib/chat/chatpane/pane-term.mjs'), /if \(e\?\.op === 'model' && e\?\.tone === 'ok' && \(!e\.friendId \|\| e\.friendId === props\.friend\?\.id\)\) reprobeTerm\(\)/)
   assert.match(readUi('lib/chat/chatpane/pane-term.mjs'), /createReprobe\(\{ probe: \(\) => probeTerm\(\) \}\)/)
 })
+
+test('#2036 接線細節：兩條路都用送出前存好的查詢結果，記錄帶夥伴編號、群組不寫，重查換夥伴與離開畫面都停', () => {
+  const bar = readUi('lib/chat/actionbar.mjs')
+  assert.match(bar, /const friendId = props\.friend\?\.id, friendName = name\.value, st = model\.st, targetId = dlg\.target\.id\n\s*await submitSwitch\(dlg, \(\) => switcher\.value\.run\(st, targetId\)/)
+  const menu = readUi('pages/list/buddy-menu.mjs')
+  assert.match(menu, /if \(friendId && !isRoomChat\(friendId\)\) core\.addBarRecord\(friendId, modelRecord\(name, r\)\.text, undefined, 'event'\)/)
+  const pane = readUi('lib/chat/chatpane/pane-term.mjs')
+  assert.match(pane, /reprobeTerm = \(\) => reprobe\.start\(\)/)
+  assert.match(pane, /watch\(\(\) => props\.friend\?\.id, \(\) => reprobe\.stop\(\)\)/)
+  assert.match(pane, /onBeforeUnmount\(\(\) => reprobe\.stop\(\)\)/)
+})

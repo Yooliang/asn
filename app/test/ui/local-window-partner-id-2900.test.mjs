@@ -116,5 +116,7 @@ test('名單沒帶夥伴代號的條目：四個指令都不送（不退回拿�
 test('名單右鍵的切換模型用同一個控制器，傳的是夥伴代號與查詢結果', () => {
   const js = jsSource('ui/pages/list/list.js')
   assert.match(js, /modelSwitcher\.query\(c\.partnerId\)/)
-  assert.match(js, /modelSwitcher\.run\(modelDlg\.st, modelDlg\.target\.id\)/)
+  // 送出前先把查詢結果與目標型號存進區域變數（切換途中換對象也不串），run 傳的是存好的那一份
+  assert.match(js, /const \{ friendId, name, st \} = modelDlg, targetId = modelDlg\.target\.id/)
+  assert.match(js, /modelSwitcher\.run\(st, targetId\)/)
 })
