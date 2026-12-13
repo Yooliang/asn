@@ -252,7 +252,6 @@ export const nodeFacts = ref({})   // 節點 → { createdMs, seenMs }（設備�
 export const nodeNames = ref({})   // 節點 → 後台記的設備名（名單每個成員的 name，沒有夥伴的設備也有）
 export const asnMap = ref({})   // 節點 → 在線的 ASN 視窗（版本與狀態），名單設備分組標題旁的小綠點用
 export const asnLastMap = ref({})
-export const minSupported = ref('')
 export const cloudOnline = ref([])   // 在線的雲端代理節點（#3147）：設備在線、隱藏、排序用
 export const conn = ref('connecting')
 export const rosterReady = ref(false)   // 名單讀到過了（新手引導卡要等這個，免得名單還沒到就說這台沒有視窗）
@@ -268,7 +267,7 @@ export const sync = () => {
   const s = core.snapshot()
   friends.value = s.friends
   nodeOrder.value = s.nodeOrder
-  asnMap.value = s.asn ?? {}; asnLastMap.value = s.asnLast ?? {}; minSupported.value = s.minSupported ?? ''; cloudOnline.value = s.cloudOnline ?? []
+  asnMap.value = s.asn ?? {}; asnLastMap.value = s.asnLast ?? {}; cloudOnline.value = s.cloudOnline ?? []
   nodeNames.value = s.nodeNames ?? {}
   nodeFacts.value = s.nodeFacts ?? {}
   conn.value = s.conn

@@ -32,13 +32,6 @@ export function asnLastByNode(members) {
   return out
 }
 
-export function minSupportedOf(members) {
-  for (const m of Array.isArray(members) ? members : []) {
-    if (typeof m?.min_supported === 'string' && VERSION.test(m.min_supported)) return m.min_supported
-  }
-  return ''
-}
-
 export const cloudOnlineNodes = members => (Array.isArray(members) ? members : []).filter(m => typeof m?.id === 'string' && isCloudAgentNode(m) && m.online === true).map(m => m.id)
 
 export const isCloudAgentDevice = (node, friends, cloudOnline = []) => cloudOnline.includes(node) || (friends ?? []).some(f => f.node === node && f.cloudNode === true)
