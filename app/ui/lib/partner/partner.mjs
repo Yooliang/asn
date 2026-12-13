@@ -45,7 +45,7 @@ export function applyLaunchStuck(pending, tracks, rows) {
     const row = t ? rows.find(r => r.id === t.id) : null
     const s = row ? stuckFromRow(row) : null
     if (!s) {
-      if (!p.stuck || row?.status !== 'ok') return p
+      if (!p.stuck || !row || (row.status !== 'ok' && row.status !== 'unconfirmed')) return p
       changed = true
       return { ...p, stuck: '', gaveUp: false, firstNotSent: false, psm: OPENING_TEXT }
     }

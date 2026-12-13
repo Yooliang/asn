@@ -2,10 +2,11 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { STUCK_SCREENS } from '../../ui/lib/launch/stuck-screens.mjs'
-import { FIRST_NOT_SENT_MARK, GAVE_UP_MARK, STUCK_TEXT, stuckEntryOf, stuckFromRow, stuckLineOf, stuckShortOf, stuckTextOf, stuckViewable } from '../../ui/lib/launch/stuck-where.mjs'
+import { fillName, FIRST_NOT_SENT_MARK, GAVE_UP_MARK, STUCK_TEXT, stuckEntryOf, stuckFromRow, stuckLineOf, stuckShortOf, stuckTextOf, stuckViewable } from '../../ui/lib/launch/stuck-where.mjs'
 import { launchProgressView } from '../../ui/lib/mobile/mobile-launch.mjs'
 import { trackLaunch } from '../../ui/lib/mobile/launch-track.mjs'
-import { launchStage, reachedStep } from '../../ui/lib/launch/launch-stage.mjs'
+import { launchStage, reachedStep, withReached } from '../../ui/lib/launch/launch-stage.mjs'
+import { noticeText } from '../../ui/lib/partner/partner-notice.mjs'
 import { applyLaunchStuck, pendingFriend } from '../../ui/lib/partner/partner.mjs'
 
 const rs = rel => fs.readFileSync(new URL(`../../src-tauri/src/${rel}`, import.meta.url), 'utf8')
@@ -118,6 +119,9 @@ test('名單上的開啟中暫時列：拿到代號就改講停在哪，連上�
   assert.equal(stuck.id, pend.id)
   const same = applyLaunchStuck([stuck], tracks, [unconfirmed('trust', `${GAVE_UP_MARK}；${FIRST_NOT_SENT_MARK}`)])
   assert.equal(same.at(0), stuck, '沒變就不換物件（不白白重畫）')
+  const lost = applyLaunchStuck([stuck], tracks, [{ id: 'L1', status: 'unconfirmed', detail: '還沒收到回報', stuck_code: null }])
+  assert.deepEqual([lost[0].stuck, lost[0].gaveUp, lost[0].firstNotSent, lost[0].psm], ['', false, false, '開啟中'], '代號不見了、還是未確認：舊標籤要清掉')
+  assert.equal(applyLaunchStuck([stuck], tracks, [{ id: 'L1', status: 'taken' }]).at(0), stuck, '查不到狀態或還在開就不動')
   const back = applyLaunchStuck([stuck], tracks, [{ id: 'L1', status: 'ok' }])
   assert.deepEqual([back[0].stuck, back[0].psm], ['', '開啟中'])
   assert.equal(applyLaunchStuck([pend], [], [unconfirmed('trust')]).at(0), pend, '不是追蹤中的那一列不碰')
@@ -130,4 +134,47 @@ test('代號的白話字不另寫一份：新檔只經畫面目錄取字，也�
   assert.doesNotMatch(src, /\.(send|input|sendKey|sendLine|answer)\(/)
   assert.deepEqual(stuckViewable('no_window'), false)
   assert.deepEqual(stuckTextOf(null, 'x'), '')
+})
+
+test('放棄訊息：有第一句話與沒有第一句話兩種，字照現行文案', () => {
+  const base = '「小乙」在問要不要信任這個資料夾。'
+  const withFirst = stuckFromRow(unconfirmed('trust', `${GAVE_UP_MARK}；${FIRST_NOT_SENT_MARK}，開好後請自己送`))
+  const without = stuckFromRow(unconfirmed('trust', GAVE_UP_MARK))
+  assert.deepEqual([withFirst.gaveUp, withFirst.firstNotSent, without.gaveUp, without.firstNotSent], [true, true, true, false])
+  assert.equal(stuckTextOf(withFirst, '小乙'), `${base}已停止等待，那扇視窗還開著。第一句話沒有送出，看完畫面後請自己再送。`)
+  assert.equal(stuckTextOf(without, '小乙'), `${base}已停止等待，那扇視窗還開著。`)
+  assert.equal(stuckTextOf({ code: '', gaveUp: true, firstNotSent: true }, '小乙'), '「小乙」已停止等待，那扇視窗還開著。第一句話沒有送出，看完畫面後請自己再送。')
+  assert.equal(stuckTextOf({ code: '', gaveUp: true, firstNotSent: false }, '小乙'), '「小乙」已停止等待，那扇視窗還開著。')
+  assert.equal(stuckTextOf({ code: 'trust', gaveUp: false, firstNotSent: false }, '小乙'), base)
+  assert.equal(stuckFromRow(unconfirmed('trust', `還沒收到回報；${FIRST_NOT_SENT_MARK}`)).firstNotSent, false, '沒放棄就不算')
+})
+
+test('夥伴名含 $& 與 $1 這類字：原樣顯示，不被當成取代記號', () => {
+  for (const name of ['$&', '$1', '甲$`乙', "丙$'丁", '$$', '$<x>']) {
+    assert.equal(stuckLineOf('trust', name), `「${name}」在問要不要信任這個資料夾。`, name)
+    assert.equal(stuckLineOf('login', name), `「${name}」需要登入才能繼續。`, name)
+    assert.equal(fillName('「{name}」{name}', name), `「${name}」${name}`)
+    assert.equal(stuckTextOf({ code: 'trust', gaveUp: false }, name).includes(name), true)
+  }
+  assert.equal(noticeText({ code: 'trust', name: '$&$1' }).body, '「$&$1」在問要不要信任這個資料夾，請到它的視窗確認。', '本機提醒也一樣')
+  assert.equal(stuckLineOf('trust', '甲，請乙'), '「甲，請乙」在問要不要信任這個資料夾。', '名字含「，請」也不被當成結尾的請求句')
+})
+
+test('停手之後「停在哪」還在：走真的追進度迴圈與開窗精靈的更新方式，看畫面鈕還在、沒有再試一次', async () => {
+  const row = { id: 'L1', status: 'unconfirmed', detail: '還沒收到回報', stuck_code: 'trust' }
+  const run = async (stuck, ticks = 3) => {
+    let n = 0, progress = { vphase: 'sending', reached: 4, stopped: false }
+    await trackLaunch({ id: 'L1', node: 'n9', name: '小乙', model: '' }, {
+      api: { launchers: async () => ({ launches: [stuck ? row : { id: 'L1', status: 'taken' }] }) },
+      friends: () => [], launcherOf: () => null, refreshRoster: async () => {},
+      onUpdate: v => { progress = { ...withReached(progress, v) } }, alive: () => true, sleep: async () => {}, now: () => (n++ >= ticks ? 10 ** 9 : 0),
+    })
+    return launchStage({ progress, canView: true })
+  }
+  const stage = await run(true)
+  assert.equal(stage.title, '等太久了，還沒確認開好')
+  assert.equal(stage.why, '「小乙」在問要不要信任這個資料夾。')
+  assert.deepEqual(stage.actions, ['view', 'roster', 'close'])
+  assert.ok(!stage.actions.includes('retry'))
+  assert.deepEqual((await run(false)).actions, ['roster', 'retry', 'close'], '本來就沒有代號的照舊')
 })

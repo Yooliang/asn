@@ -12,6 +12,9 @@ export const STUCK_TEXT = Object.freeze({
   subAway: '要你處理才會繼續，請到那台設備上按。',
 })
 
+export const fillName = (text, name) => text.replaceAll('{name}', () => name)
+export const trimAsk = text => text.replace(/，請[^。]*。$/, '。')
+
 const UNKNOWN = STUCK_SCREENS.find(s => s.code === 'unknown')
 export const stuckEntryOf = code => STUCK_SCREENS.find(s => s.code === code) ?? UNKNOWN
 export const stuckShortOf = code => stuckEntryOf(code).label
@@ -19,7 +22,7 @@ export const stuckViewable = code => Boolean(code) && !NO_VIEW_CODES.includes(st
 
 export function stuckLineOf(code, name) {
   const e = stuckEntryOf(code)
-  if (e.notice) return e.notice.body.replaceAll('{name}', name).replace(/，請[^。]*。$/, '。')
+  if (e.notice) return fillName(trimAsk(e.notice.body), name)
   return e.label.endsWith('。') ? e.label : `「${name}」${e.label}。`
 }
 

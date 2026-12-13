@@ -65,7 +65,7 @@ test('只做顯示、不代按：這個模組沒有任何送鍵／呼叫後台�
   const mod = read('ui', 'lib', 'notice/confirm-kind.mjs')
   assert.doesNotMatch(mod.replace(/\/\/.*$/gm, ''), /invoke|sendKey|sendLine|remoteInputApi|fetch\(/)
   const cp = jsSource('ui/lib/chat/chatpane.mjs')
-  assert.match(cp, /const confirmNote = computed\(\(\) => \(remoteShown\.value \? confirmNoteOf\(confirmKindOf\(screenPlain\.value\)\) : ''\)\)/)
+  assert.match(cp, /const confirmNote = computed\(\(\) => \(remoteShown\.value \|\| pendingTerm\.value \? confirmNoteOf\(confirmKindOf\(screenPlain\.value\)\) : ''\)\)/)
   assert.match(cp, /v-if="confirmNote" role="note">\{\{ confirmNote \}\}<\/p>/)
 })
 

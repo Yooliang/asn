@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import * as Vue from 'vue'
 import { renderToString } from 'vue/server-renderer'
-import { REMOTE_NO_API_NOTE, REMOTE_NO_VIEW_NOTE, REMOTE_OPENING_NOTE, isRemotePending, openWaitQuery, remotePendingView } from '../../ui/lib/launch/open-wait.mjs'
+import { REMOTE_NO_API_NOTE, REMOTE_NO_INPUT_NOTE, REMOTE_NO_VIEW_NOTE, REMOTE_OPENING_NOTE, isRemotePending, openWaitQuery, remotePendingView } from '../../ui/lib/launch/open-wait.mjs'
 import { stuckHintOf, stuckShortOf, STUCK_TEXT } from '../../ui/lib/launch/stuck-where.mjs'
 import { pendingFriend } from '../../ui/lib/partner/partner.mjs'
 
@@ -44,14 +44,17 @@ test('卡在確認畫面：標題旁寫停在哪，說明講怎麼做；放棄�
   assert.equal(remotePendingView({ ...stuck, stuck: 'login' }, ready).label, '需要登入')
   assert.equal(remotePendingView({ ...stuck, stuck: 'login' }, ready).note, '「小乙」需要登入才能繼續。')
   const unk = remotePendingView({ ...stuck, stuck: 'unknown' }, ready)
-  assert.equal(unk.note, '停在一個認不得的畫面，要打開來看才知道。')
+  assert.equal(unk.note, '', '標題旁已經是同一句，說明不重複')
+  assert.equal(unk.label, '停在一個認不得的畫面，要打開來看才知道。')
+  assert.equal(remotePendingView({ ...stuck, stuck: 'no_window', gaveUp: true, firstNotSent: false }, ready).note, STUCK_TEXT.gaveUp, '重複的那句拿掉，放棄那句留著')
+  assert.equal(remotePendingView({ ...stuck, stuck: 'no_window' }, ready).note, '')
   assert.equal(remotePendingView({ ...stuck, stuck: 'no_window' }, ready).button, '', '找不到視窗：不放看畫面')
 })
 
 test('畫面：遠端開啟中列渲染出終端鈕；按下去（開著）才掛看畫面，打字另一顆鈕才換成可打字', async () => {
   globalThis.Vue = Vue
   const { OpenWaitPane, RemoteOpen } = await import('../../ui/lib/term/open-wait-pane.mjs')
-  const render = o => renderToString(Vue.createSSRApp({ ...OpenWaitPane, props: [], components: { ...OpenWaitPane.components, RemoteOpen: { props: ['typing'], template: '<i :class="typing ? \'ri-stub\' : \'rv-stub\'"></i>' } }, setup: () => ({ friend: remote, plain: s => s, INPUT_LABEL: '打字', INPUT_TIP: '', state: null, remoteViewApi: {}, remoteInputApi: {}, eventHub: {}, active: true, ...o }) }))
+  const render = o => renderToString(Vue.createSSRApp({ ...OpenWaitPane, props: [], components: { ...OpenWaitPane.components, RemoteOpen: { props: ['typing'], template: '<i :class="typing ? \'ri-stub\' : \'rv-stub\'"></i>' } }, setup: () => ({ friend: remote, plain: s => s, INPUT_LABEL: '打字', INPUT_TIP: '', state: null, remoteViewApi: {}, remoteInputApi: {}, eventHub: {}, active: true, ...o, typeLocked: o.view.typeOff === true, blocked: '', onRefused() {} }) }))
   const idle = await render({ view: remotePendingView(remote, ready), open: false, remote: true, typingShown: false })
   assert.match(idle, /開啟中[\s\S]*終端/)
   assert.doesNotMatch(idle, /rv-stub|ri-stub|<button[^>]*disabled/)
@@ -88,4 +91,25 @@ test('開窗精靈的「看畫面」：桌面接去開那一列的對話，並�
   assert.match(src('pages/list/partner-dialog.mjs'), /launchStage\(\{ progress: partnerDlg\.progress, canView: true \}\)/)
   assert.doesNotMatch(src('pages/m/use-peers-settings.mjs'), /canView/)
   assert.match(src('pages/list/buddy-menu.mjs'), /applyLaunchStuck\(launchPending\.value, trackSnap, body\?\.launches \?\? \[\]\)/)
+})
+
+test('遠端不能打字：打字鈕與按鍵區灰掉並寫原因；能打字就能按', () => {
+  const ok = remotePendingView(remote, ready)
+  assert.deepEqual([ok.typeButton, ok.typeOff, ok.note.includes(REMOTE_NO_INPUT_NOTE)], [true, false, false])
+  const no = remotePendingView(remote, { ...ready, hasInput: false })
+  assert.deepEqual([no.typeButton, no.typeOff, no.buttonOff], [true, true, false])
+  assert.ok(no.note.includes(REMOTE_NO_INPUT_NOTE))
+  assert.equal(REMOTE_NO_INPUT_NOTE, '這裡不能在那台打字，只能看畫面；打字鈕與按鍵區先不能按。')
+})
+
+test('終端鈕灰掉時，說明不再叫人去按終端，也不叫人在下面的畫面回答', () => {
+  for (const avail of [false, null]) {
+    const v = remotePendingView(remote, { ...ready, avail })
+    assert.equal(v.buttonOff, true)
+    assert.ok(!v.note.includes('按「終端」') && !v.note.includes('那台還在開啟中'), v.note)
+    const t = remotePendingView({ ...remote, stuck: 'trust' }, { ...ready, avail })
+    assert.ok(!t.note.includes('直接在下面的畫面'), t.note)
+    assert.ok(t.note.length > 0)
+  }
+  assert.ok(remotePendingView(remote, ready).note.includes('按「終端」'))
 })

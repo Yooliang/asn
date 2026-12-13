@@ -14,6 +14,7 @@ export async function trackLaunch(t, { api, friends, launcherOf, refreshRoster, 
   const stop = now() + LAUNCH_GIVE_UP_MS
   let used = '', label = ''   // 那台回報的實際型號（model_used）：這一輪沒查到時沿用之前的，不拿選的值頂替；label＝它的顯示名（用那台的清單查，查不到就是代號本身）
   const poll = createPollMemory()
+  let lastStuck = '', lastStuckText = ''
   try {
     while (alive() && now() < stop) {
       await sleep(LAUNCH_POLL_MS)
@@ -25,13 +26,15 @@ export async function trackLaunch(t, { api, friends, launcherOf, refreshRoster, 
       const appeared = appearedIn(friends(), t.node, t.name)
       const v = launchProgressView(row, appeared, t.name, appeared ? appearedModel(friends(), t.node, t.name) : '', { used, picked: t.model, label })
       if (!alive()) return false
-      onUpdate({ vphase: v.phase, text: appeared ? v.text : poll.note(v.text), stuck: appeared ? '' : v.stuck ?? '' })
+      lastStuck = appeared ? '' : v.stuck ?? ''
+      lastStuckText = lastStuck ? v.text : ''
+      onUpdate({ vphase: v.phase, text: appeared ? v.text : poll.note(v.text), stuck: lastStuck })
       if (appeared) return true
       if (v.phase === 'failed') return false
     }
     if (!alive()) return false
     if (poll.fails) console.info('[ASN] 開新夥伴等不到結果', `最後一次查詢失敗：${poll.why}`)
-    onUpdate({ ...(poll.blind() ? { vphase: 'lost', text: LOST_TEXT } : { vphase: 'waiting', text: NOT_SEEN_TEXT }), stopped: true })
+    onUpdate({ ...(lastStuck ? { vphase: 'waiting', text: lastStuckText } : poll.blind() ? { vphase: 'lost', text: LOST_TEXT } : { vphase: 'waiting', text: NOT_SEEN_TEXT }), stuck: lastStuck, stopped: true })
   } catch (e) {
     console.info('[ASN] 開新夥伴追蹤中斷', String(e?.message ?? e))
     if (alive()) onUpdate({ vphase: 'lost', text: LOST_TEXT, stopped: true })

@@ -11,6 +11,7 @@ export const LOOKUP_FAIL_TEXT = '查不到它的終端視窗，稍後會再試�
 export const REMOTE_OPENING_NOTE = '那台還在開啟中。按「終端」可以看它的畫面。'
 export const REMOTE_NO_VIEW_NOTE = '這台現在不能看那台的畫面。請確認兩台登入同一個帳號、都連得上網路，並到那台的 設定 → 視窗與系統匣，勾「允許我的其他設備替這台開新視窗」。'
 export const REMOTE_ASKING_NOTE = '正在查這台能不能看那台的畫面……'
+export const REMOTE_NO_INPUT_NOTE = '這裡不能在那台打字，只能看畫面；打字鈕與按鍵區先不能按。'
 export const REMOTE_NO_API_NOTE = '這裡看不了別台的畫面，請改用電腦版或手機版的 ASN 看。'
 export const REMOTE_AVAIL_RETRY_MS = 10_000
 const PANE_BY_PROCESS = ['codex', 'pi']
@@ -23,21 +24,23 @@ export const isRemotePending = (friend, selfNode) => friend?.pending === true &&
 
 export function remotePendingView(friend, { hasView = false, hasInput = false, avail = null } = {}) {
   const stuck = typeof friend?.stuck === 'string' ? friend.stuck : ''
-  const base = stuck ? stuckNoteOf(friend) : hasView ? REMOTE_OPENING_NOTE : ''
-  const why = !hasView ? REMOTE_NO_API_NOTE : avail === false ? REMOTE_NO_VIEW_NOTE : avail === null ? REMOTE_ASKING_NOTE : ''
+  const base = stuck ? stuckNoteOf(friend, avail === true) : hasView && avail === true ? REMOTE_OPENING_NOTE : ''
+  const why = !hasView ? REMOTE_NO_API_NOTE : avail === false ? REMOTE_NO_VIEW_NOTE : avail === null ? REMOTE_ASKING_NOTE : !hasInput ? REMOTE_NO_INPUT_NOTE : ''
   return {
     show: true,
     label: stuck ? stuckShortOf(stuck) : OPENING_TEXT,
     button: hasView && (!stuck || stuckViewable(stuck)) ? OPEN_TERM_LABEL : '',
     buttonOff: avail !== true,
-    typeButton: hasView && hasInput && avail === true,
+    typeButton: hasView && avail === true,
+    typeOff: !hasInput,
     note: [base, why].filter(Boolean).join(' '),
   }
 }
 
-function stuckNoteOf(friend) {
+function stuckNoteOf(friend, withHint) {
   const gave = friend.gaveUp ? STUCK_TEXT.gaveUp + (friend.firstNotSent ? STUCK_TEXT.firstNotSent : '') : ''
-  return stuckHintOf(friend.stuck, friend.agent) + gave
+  const hint = stuckHintOf(friend.stuck, friend.agent)
+  return (withHint && hint !== stuckShortOf(friend.stuck) ? hint : '') + gave
 }
 
 export function openWaitQuery(friend, selfNode) {

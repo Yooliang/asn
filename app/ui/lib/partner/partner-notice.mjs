@@ -2,6 +2,7 @@
 import { HELD_HINT, heldTitle } from '../notice/held.mjs'
 import { RISK_TEXT } from '../notice/perm-ask.mjs'
 import { STUCK_SCREENS } from '../launch/stuck-screens.mjs'
+import { fillName } from '../launch/stuck-where.mjs'
 export const NOTICE_POLL_MS = 15_000
 
 // 卡住畫面的種類、提醒與終端提示的字都在 Rust 的 SCREEN_CATALOG（src-tauri/src/launch/screen_catalog.rs），
@@ -12,7 +13,7 @@ const NOTICES = new Map(STUCK_SCREENS.filter(s => s.notice).map(s => [s.code, s.
 export function noticeText(item) {
   const n = NOTICES.get(item?.code)
   if (!n || typeof item.name !== 'string' || !item.name) return null
-  return { title: n.title, body: n.body.replaceAll('{name}', item.name) }
+  return { title: n.title, body: fillName(n.body, item.name) }
 }
 
 /** 這一輪要新跳的提醒：上一輪沒有的才跳；回 { fresh, seen }，seen 是下一輪要帶的 */
