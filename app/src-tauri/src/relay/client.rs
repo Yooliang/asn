@@ -10,7 +10,7 @@ impl Relay {
     pub fn new(base: String, key: String, node: String, window: String) -> Relay {
         Relay {
             client: reqwest::Client::new(), base, key: std::sync::RwLock::new(key), node, window: Mutex::new(window), old: Mutex::new(vec![]), ack_agent: Mutex::new(HashMap::new()), unaddressed: Mutex::new(vec![]), unaddressed_acked: Mutex::new(vec![]), bridge_on: AtomicBool::new(false), connect_retry_ms: if cfg!(test) { &[][..] } else { &CONNECT_RETRY_MS[..] }, gateway_retry_ms: if cfg!(test) { &[][..] } else { &GATEWAY_RETRY_MS[..] }, log_sink: Mutex::new(None), owner_dir: Mutex::new(None),
-            presence: Mutex::new(("online".into(), String::new())), presence_slow: AtomicBool::new(false), presence_ok: AtomicBool::new(false), presence_closed: AtomicBool::new(false), update_requested: AtomicBool::new(false), setup_requested: Mutex::new(None), caps_source: Mutex::new(None),
+            presence: Mutex::new(("online".into(), String::new())), presence_slow: AtomicBool::new(false), presence_ok: AtomicBool::new(false), presence_closed: AtomicBool::new(false), update_requested: AtomicBool::new(false), setup_requested: Mutex::new(None), caps_sources: Mutex::new(Vec::new()),
             presence_wake: tokio::sync::Notify::new(), foreground_ms: AtomicU64::new(0), reports_foreground: cfg!(target_os = "android"), now_playing: Default::default(),
             ui_inbox_ms: AtomicU64::new(0), started_ms: crate::heartbeat::now_ms(), spool: Mutex::new(vec![]),
         }
@@ -164,13 +164,15 @@ impl Relay {
         self.update_requested.swap(false, Ordering::SeqCst)
     }
 
-    pub fn set_caps_source(&self, source: std::sync::Arc<dyn Fn() -> Option<Value> + Send + Sync>) {
-        *self.caps_source.lock().unwrap() = Some(source);
+    pub fn set_caps_source(&self, owner: &'static str, source: CapsSource) {
+        let mut all = self.caps_sources.lock().unwrap_or_else(|p| p.into_inner());
+        all.retain(|(o, _)| *o != owner);
+        all.push((owner, source));
     }
 
     fn caps(&self) -> Option<Value> {
-        let source = self.caps_source.lock().unwrap().clone()?;
-        source()
+        let sources: Vec<CapsSource> = self.caps_sources.lock().unwrap_or_else(|p| p.into_inner()).iter().map(|(_, s)| s.clone()).collect();
+        merge_caps(sources.iter().map(|s| s()))
     }
 
     pub fn take_setup_request_for_mode(&self, mode: &str) -> Option<SetupAsk> {

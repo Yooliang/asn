@@ -670,6 +670,7 @@ impl Launcher {
             }
         };
         self.record(&l, "spawned", &format!("pid={pid}"));
+        if claude_window { crate::launch::window_launch::bind(&name, &id); }
         let me = self.clone();
         tokio::spawn(async move {
             let hint = if is_pi { PI_HINT } else { TRUST_HINT.as_str() };
