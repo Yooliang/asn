@@ -7,6 +7,7 @@ use crate::bridge::engines::{self, EngineCtx, EngineEvent, EngineSet, Notice, Pi
 use crate::bridge::engines::acp_admin::by_shown::ByShown;
 use std::path::{Path, PathBuf};
 use tokio::sync::mpsc::UnboundedReceiver;
+mod agy_steps_it;
 mod reply_id_it;
 fn now() -> u64 {
     crate::heartbeat::now_ms()
@@ -679,9 +680,7 @@ async fn agy_子行程環境是白名單_金鑰不外洩_env_pass_才帶() {
 }
 
 /// agy 用的使用者資料夾指到暫存資料夾（不碰真的 ~/.gemini）
-fn agy_home() -> tempfile::TempDir {
-    tempfile::tempdir().unwrap()
-}
+fn agy_home() -> tempfile::TempDir { tempfile::tempdir().unwrap() }
 
 #[tokio::test]
 async fn agy_資料夾外寫檔被絆線中止_接回同一段對話請它換位置_做完照常回覆_檔案沒寫成_下一封仍可用() {

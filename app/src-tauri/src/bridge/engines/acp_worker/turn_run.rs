@@ -124,14 +124,15 @@ impl Worker {
         // 寫到不能寫的位置（不是敏感位置）：agy 已經被中止，接回同一段對話告訴它換位置，讓它自己做完。一輪最多一次，
         // 再犯就照一般的違規結案（#608）。agy 原生通道沒辦法只拒絕那一步，所以只能「中止＋接續」
         let mut conv_note = String::new(); // 附在回覆後面讓寄件人知道的備註（中途換過位置、改開了新對話）
-        if let Some(path) = r.as_ref().err().and_then(|e| e.redirect.clone()) {
-            self.log(format!("寫到不能寫的位置（{}）：接回同一段對話，請它改寫到工作資料夾", redact(&path)));
+        let bounce = r.as_ref().err().and_then(|e| e.redirect.clone().map(|p| (p, false)).or_else(|| e.reread.clone().map(|p| (p, true))));
+        if let Some((path, read)) = bounce {
+            self.log(if read { format!("讀到不能讀的位置（{}）：接回同一段對話，請它換方法", redact(&path)) } else { format!("寫到不能寫的位置（{}）：接回同一段對話，請它改寫到工作資料夾", redact(&path)) });
             let old = self.st.lock().unwrap().driver.take();
             if let Some(old) = old {
                 old.stop();
             }
             d = self.ensure_driver(self.base_full()).await?;
-            let note = redirect_note(&path, &cfg.cwd);
+            let note = if read { reread_note(&path) } else { redirect_note(&path, &cfg.cwd) };
             // 接不回原本的對話（新對話不知道前情）：連同開場說明與原本的信一起送
             let text = if d.resume_lost() {
                 sent_preamble = true;
@@ -141,9 +142,18 @@ impl Worker {
             };
             r = d.turn(text, cfg.turn_timeout_ms, cfg.turn_max_ms).await;
             remember(&d);
-            self.log(if r.is_ok() { "換位置後完成" } else { "換位置後仍然失敗" });
+            self.log(match (read, r.is_ok()) {
+                (true, true) => "換方法後完成",
+                (true, false) => "換方法後仍然失敗",
+                (false, true) => "換位置後完成",
+                (false, false) => "換位置後仍然失敗",
+            });
             // 絆線是事後才殺：被擋的那一次可能已經寫進去了，照實告訴寄件人
-            conv_note.push_str(&format!("\n\n（收發室）中途有一次寫到不允許的位置：{}，已中止並請它改寫到工作資料夾；那個位置可能已經留下檔案。", redact(&path)));
+            conv_note.push_str(&if read {
+                format!("\n\n（收發室）中途有一次讀到不允許的位置：{}，已中止並請它換方法。", redact(&path))
+            } else {
+                format!("\n\n（收發室）中途有一次寫到不允許的位置：{}，已中止並請它改寫到工作資料夾；那個位置可能已經留下檔案。", redact(&path))
+            });
         }
         // 登入失效（401）：長時間跑的驅動憑證到期，換一個新的驅動（重新讀登入）把同一封信再試一次；重開後還失效才報「需要登入」。
         // 每個工作者一小時最多自動重開一次，不無限重試（#517）

@@ -9,6 +9,9 @@ use std::collections::BTreeMap;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
+mod agy_steps;
+pub use agy_steps::{agy_internal_read, agy_own_step_output};
+
 pub const CATEGORIES: [&str; 5] = ["read", "write", "execute", "network", "other"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -751,10 +754,11 @@ pub struct WorkerError {
     pub had_steps: bool,
     /// 寫到不能寫的位置、但不是敏感位置（#608）：帶那個路徑，上層接回同一段對話請它改寫到工作資料夾，一輪最多一次
     pub redirect: Option<String>,
+    pub reread: Option<String>,
 }
 impl WorkerError {
     pub fn new(code: &'static str, message: impl Into<String>) -> WorkerError {
-        WorkerError { code, message: message.into(), spawn_failed: false, summary: None, had_steps: false, redirect: None }
+        WorkerError { code, message: message.into(), spawn_failed: false, summary: None, had_steps: false, redirect: None, reread: None }
     }
     /// 依錯誤文字分類（沒登入／額度），分不出來用 fallback 代碼
     pub fn classify(text: &str, fallback: &'static str, message: impl Into<String>) -> WorkerError {
@@ -772,3 +776,5 @@ mod tests_win;
 mod tests_url;
 #[cfg(test)]
 mod tests_abs;
+#[cfg(test)]
+mod tests_steps;
