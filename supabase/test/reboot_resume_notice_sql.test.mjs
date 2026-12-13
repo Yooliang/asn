@@ -41,7 +41,7 @@ const PGlite = await fastPGlite()
 const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
 const A = 'aaaaaaaa-0000-0000-0000-00000000000a'
 
-async function boot({ down: undo = false } = {}) {
+async function boot({ down: undo = false, owns = true } = {}) {
   const db = track(new PGlite())
   await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.nodes(id text primary key, name text, status text default 'active', owner_user uuid);
@@ -54,6 +54,7 @@ async function boot({ down: undo = false } = {}) {
   await db.exec(fnOf(prev) + `\nrevoke all on function public.asn_relay_mux_resume_notice(${OLD_SIG}) from public, anon, authenticated;\ngrant execute on function public.asn_relay_mux_resume_notice(${OLD_SIG}) to service_role;`)
   await db.exec(mig)
   if (undo) await db.exec(down)
+  if (!owns) await db.exec('create or replace function public.asn_user_owns_node(u uuid, n text) returns boolean language sql as $$ select false $$;')
   const q = async (t, a) => (await db.query(t, a)).rows
   const old = async (n, r, f) => (await q('select public.asn_relay_mux_resume_notice($1, $2, $3, $4::text[]) r', ['H', n, r, f]))[0].r
   const call = async (n, r, f, extra = {}) => (await q(
@@ -116,6 +117,30 @@ test('實跑：回復檔換回舊簽章，四個參數的呼叫照舊可用，�
   assert.equal((await old(1, 1, [])).notify, 'sent')
   assert.match((await last()).body, /終端服務中斷，夥伴已全部接回/)
   await assert.rejects(() => call(1, 1, [], { cause: 'reboot' }))
+})
+
+test('實跑：名字夾換行、跳格、控制字元時，通知內文不留這些字元，名字仍在', { skip }, async () => {
+  const { call, last, q } = await boot()
+  const dirty = (k) => `${k}\n\r\t\u0001\u001f\u007f\u0085尾`
+  const bad = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/
+  await call(4, 2, [dirty('丙'), '\n丁\r\n'], { cause: 'reboot', names: [dirty('甲'), '\t乙\t'], reasons: ['login'], at: AT })
+  const b = (await last()).body
+  assert.doesNotMatch(b, bad)
+  assert.equal(b.split('\n').length, 4)
+  for (const n of ['丙', '丁', '甲', '乙']) assert.ok(b.includes(n), n)
+  assert.equal((await q('select count(*)::int c from relay.sent'))[0].c, 1)
+  await call(2, 1, [dirty('戊')], {})
+  const o = (await last()).body
+  assert.doesNotMatch(o, bad)
+  assert.equal(o.split('\n').length, 2)
+  assert.ok(o.includes('戊'))
+})
+
+test('實跑：不是擁有者就不發通知、不寫入通知', { skip }, async () => {
+  const { call, old, q } = await boot({ owns: false })
+  assert.equal((await call(2, 2, [], { cause: 'reboot', names: ['甲', '乙'], at: AT })).notify, 'skipped')
+  assert.equal((await old(3, 2, ['丙'])).notify, 'skipped')
+  assert.equal((await q('select count(*)::int c from relay.sent'))[0].c, 0)
 })
 
 closeAtEnd()
