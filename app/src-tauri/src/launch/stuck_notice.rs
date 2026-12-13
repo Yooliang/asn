@@ -78,8 +78,9 @@ fn safe_excerpt(text: &str, max_lines: usize) -> String {
     let lines: Vec<&str> = text.lines().map(str::trim_end).collect();
     let end = lines.iter().rposition(|l| !l.trim().is_empty()).map_or(0, |i| i + 1);
     let tail = &lines[end.saturating_sub(max_lines)..end];
-    let flat = tail.iter().map(|l| strip_unsafe(&l.replace(char::is_whitespace, " ")).split_whitespace().collect::<Vec<_>>().join(" ")).collect::<Vec<_>>().join(" ");
-    let masked = crate::relay::mask_long_tokens(&flat);
+    let cleaned: Vec<String> = tail.iter().map(|l| strip_unsafe(&l.replace(char::is_whitespace, " ")).split_whitespace().collect::<Vec<_>>().join(" ")).collect();
+    let flat = crate::relay::mask_group_keep_lines(&cleaned).join(" ");
+    let masked = crate::agent_tools::models::mask_text(&flat);
     let keep = masked.chars().count().saturating_sub(EXCERPT_CHARS);
     masked.chars().skip(keep).collect()
 }
@@ -90,7 +91,8 @@ pub(crate) fn where_stuck(text: &str) -> WhereStuck {
         None if text.trim().is_empty() => BLANK,
         None => UNKNOWN,
     };
-    WhereStuck { code, excerpt: safe_excerpt(text, EXCERPT_LINES), why: String::new() }
+    let excerpt = if code == UNKNOWN { safe_excerpt(text, EXCERPT_LINES) } else { String::new() };
+    WhereStuck { code, excerpt, why: String::new() }
 }
 
 #[cfg(test)]

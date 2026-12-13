@@ -28,7 +28,7 @@ fn _3786_真畫面逐種判斷_沿用清單裡的代號() {
         let got = where_stuck(&text);
         assert_eq!(got.code, want, "{}", got.excerpt);
         assert!(got.why.is_empty());
-        assert!(!got.excerpt.is_empty());
+        assert!(got.excerpt.is_empty(), "認得出代號的不留畫面文字：{}", got.excerpt);
     }
 }
 
@@ -108,4 +108,44 @@ fn _3786_判斷全程唯讀_原始碼沒有任何送字或按鍵的呼叫() {
     for bad in ["send_", "send-text", "type_text", "send_keys", "confirm_send", "view_input", "answer(", "kill_pane"] {
         assert!(!region.contains(bad), "{bad}");
     }
+}
+
+#[test]
+fn _3786_登入畫面只回代號_畫面文字不進摘錄() {
+    let got = where_stuck(&screen!("term-screens", "claude-login-method"));
+    assert_eq!(got.code, "login");
+    assert!(got.excerpt.is_empty() && got.why.is_empty(), "{got:?}");
+    let unknown = where_stuck(&term("claude-running.txt"));
+    assert_eq!(unknown.code, "unknown");
+    assert!(!unknown.excerpt.is_empty(), "判不出來的才留摘錄");
+}
+
+#[test]
+fn _3786_終端折行的長字串_折成兩行三行都整段遮掉() {
+    let key = "sk-ant-api03-Zk9QvX2mLp7RtYb4NcWd8HsJf1GaUe6OiTyBn3KxMq5VhCrEl0DwSzPjAu";
+    assert!(key.len() > 64);
+    let (a, b) = key.split_at(40);
+    let two = format!("貼上的金鑰\n{a}\n{b}\n");
+    let got = where_stuck(&two);
+    assert_eq!(got.code, "unknown");
+    assert!(!got.excerpt.contains(b) && !got.excerpt.contains(&a[20..]) && got.excerpt.contains("…略…"), "{}", got.excerpt);
+    let (x, rest) = key.split_at(30);
+    let (y, z) = rest.split_at(30);
+    assert!(x.len() < 32 && y.len() < 32 && z.len() < 32);
+    let three = format!("貼上的金鑰\n{x}\n{y}\n{z}\n");
+    let got = where_stuck(&three);
+    assert!(!got.excerpt.contains(x) && !got.excerpt.contains(y) && !got.excerpt.contains(z) && got.excerpt.contains("…略…"), "{}", got.excerpt);
+    assert!(got.excerpt.contains("貼上的金鑰"));
+}
+
+#[test]
+fn _3786_信箱位址與家目錄路徑在摘錄與原因裡都遮掉() {
+    let got = where_stuck("帳號 someone.real@corp.example.com 的資料夾 /home/alice/.config/x 出錯\n");
+    assert_eq!(got.code, "unknown");
+    assert!(!got.excerpt.contains("someone.real") && !got.excerpt.contains("corp.example.com") && !got.excerpt.contains("alice"), "{}", got.excerpt);
+    assert!(got.excerpt.contains("<email>") && got.excerpt.contains("~/.config/x"), "{}", got.excerpt);
+    let f = WhereStuck::failed("read_failed", "WezTerm 失敗：打不開 /home/alice/.local/wezterm.sock，帳號 someone.real@corp.example.com");
+    assert!(!f.why.contains("alice") && !f.why.contains("someone.real") && f.why.contains("~/.local/wezterm.sock") && f.why.contains("<email>"), "{}", f.why);
+    let w = WhereStuck::failed("read_failed", r"打不開 C:\Users\Bob\AppData\x");
+    assert!(!w.why.contains("Bob") && w.why.contains('~'), "{}", w.why);
 }

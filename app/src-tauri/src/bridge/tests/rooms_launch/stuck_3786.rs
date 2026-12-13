@@ -84,7 +84,7 @@ async fn _3786_開窗逾時_讀一次回報代號_代號變了才重報_沒變�
     assert_eq!(r[0]["detail"], json!(crate::launch::stuck_notice::trust_message(&crate::partner::id::DisplayName::new("T-卡1"))));
     assert_eq!(r[1]["detail"], json!(crate::launch::stuck_notice::bypass_message(&crate::partner::id::DisplayName::new("T-卡1"))));
     assert!(p.env.reads.load(std::sync::atomic::Ordering::SeqCst) >= 4, "之後每隔一段時間再讀，同代號不重報");
-    assert!(p.h.core.log.has("stuck code=trust excerpt=\"畫面摘錄 trust\""), "{:?}", p.h.core.log.recent());
+    assert!(p.h.core.log.has("stuck code=trust") && !p.h.core.log.has("畫面摘錄"), "{:?}", p.h.core.log.recent());
     assert!(p.h.core.log.has("stuck code=bypass_warning"));
     assert_eq!(p.h.core.log.count("stuck code=trust"), 1, "代號沒變不重寫 log");
 }
@@ -160,4 +160,30 @@ fn _3786_原始碼守門_回報與判斷的檔案沒有任何送字或按鍵的�
     let trait_src = crate::settings::src_scan::module_source("bridge/launcher.rs");
     let env_trait = trait_src.split("pub trait LaunchEnv").nth(1).unwrap().split("\n}\n").next().unwrap();
     assert!(!env_trait.contains("send") && !env_trait.contains("press"), "開窗環境介面沒有任何送字的方法");
+}
+
+#[tokio::test]
+async fn _3786_說明用的代號就是這次讀到的那個_不被另一份記憶蓋掉() {
+    let mut p = pharness(vec![seen("login")], None, (100, 500, 20)).await;
+    p.env.base.screens.lock().unwrap().push(("T-同1".to_string(), "trust"));
+    let r = run_one(&mut p, "T-同1", json!({}), 900).await;
+    assert_eq!(codes(&r)[0].as_deref(), Some("login"), "{r:?}");
+    assert_eq!(r[0]["detail"], json!(crate::bridge::launcher::TRUST_HINT.as_str()), "讀到的是登入，不能講成信任資料夾：{r:?}");
+    assert_eq!(r.last().unwrap()["detail"], json!("已停止等待，視窗仍開著"));
+    let mut q = pharness(vec![seen("trust")], None, (100, 500, 20)).await;
+    q.env.base.screens.lock().unwrap().push(("T-同2".to_string(), "bypass_warning"));
+    let r = run_one(&mut q, "T-同2", json!({}), 900).await;
+    assert_eq!(r[0]["detail"], json!(crate::launch::stuck_notice::trust_message(&crate::partner::id::DisplayName::new("T-同2"))), "{r:?}");
+    assert!(r.last().unwrap()["detail"].as_str().unwrap().contains("是否信任這個資料夾"), "{r:?}");
+}
+
+#[tokio::test]
+async fn _3786_只有判不出來的畫面才把摘錄寫進_log() {
+    let known = Some(WhereStuck { code: "login", excerpt: "不該進 log 的登入畫面文字".into(), why: String::new() });
+    let mut p = pharness(vec![known], None, (100, 500, 20)).await;
+    let _ = run_one(&mut p, "T-誌1", json!({}), 900).await;
+    assert!(p.h.core.log.has("stuck code=login") && !p.h.core.log.has("登入畫面文字") && !p.h.core.log.has("excerpt="), "{:?}", p.h.core.log.recent());
+    let mut q = pharness(vec![seen("unknown")], None, (100, 500, 20)).await;
+    let _ = run_one(&mut q, "T-誌2", json!({}), 900).await;
+    assert!(q.h.core.log.has("stuck code=unknown excerpt=\"畫面摘錄 unknown\""), "{:?}", q.h.core.log.recent());
 }

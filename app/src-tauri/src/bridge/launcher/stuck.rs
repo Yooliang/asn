@@ -1,5 +1,5 @@
 use super::*;
-use crate::launch::screen_catalog::READ_FAILED;
+use crate::launch::screen_catalog::{READ_FAILED, UNKNOWN};
 use crate::launch::stuck_notice::{message_for, with_screen, WhereStuck};
 use crate::partner::id::DisplayName;
 
@@ -51,12 +51,13 @@ impl Launcher {
     fn log_peek(&self, l: &Value, title: &str, p: &WhereStuck) {
         let id = l.get("id").and_then(Value::as_str).unwrap_or("");
         let why = if p.why.is_empty() { String::new() } else { format!(" why=\"{}\"", p.why) };
-        self.log.line(&format!("launch {id} name={title} stuck code={} excerpt=\"{}\"{why}", p.code, p.excerpt));
+        let shown = if p.code == UNKNOWN { format!(" excerpt=\"{}\"", p.excerpt) } else { String::new() };
+        self.log.line(&format!("launch {id} name={title} stuck code={}{shown}{why}", p.code));
     }
 
     fn detail_for(&self, title: &str, code: Option<&str>, hint: &str) -> String {
         let shown = DisplayName::new(title);
-        with_screen(&shown, self.env.screen_code(title).or(code), hint)
+        with_screen(&shown, code.or_else(|| self.env.screen_code(title)), hint)
     }
 
     pub(super) async fn watch_unconfirmed(&self, l: &Value, title: &str, hint: &str, used: Option<&str>, w: &mut Watch, elapsed_ms: u128) {
@@ -85,7 +86,7 @@ impl Launcher {
             self.log_peek(l, title, p);
         }
         let first = l.get("first_message").and_then(Value::as_str).is_some_and(|m| !m.trim().is_empty());
-        let screen_message = message_for(&DisplayName::new(title), self.env.screen_code(title).or(code));
+        let screen_message = message_for(&DisplayName::new(title), code.or_else(|| self.env.screen_code(title)));
         let detail = gave_up_detail(first, screen_message);
         self.report_with(l, "unconfirmed", &detail, used, code).await;
     }

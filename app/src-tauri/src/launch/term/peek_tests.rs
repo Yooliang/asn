@@ -89,7 +89,7 @@ fn _3786_沒有夥伴代號_用視窗名就找得到窗格並判斷畫面() {
     assert!(svc.row_partners().is_empty(), "這一列沒有夥伴代號");
     let got = svc.peek_launch_screen("小乙");
     assert_eq!(got.code, "trust", "{got:?}");
-    assert!(got.why.is_empty() && got.excerpt.contains("trust this folder"), "{got:?}");
+    assert!(got.why.is_empty() && got.excerpt.is_empty(), "{got:?}");
 }
 
 #[test]
