@@ -90,10 +90,11 @@ async fn 送到後台才失敗的不在這裡重試_只送一次() {
 }
 
 /// 假後端：第一個連線收完請求就掐斷（請求已送達、回應讀失敗），之後的連線回 200 {"id":"m1"}；回傳每個連線收到的請求原文
-fn flaky_server(port: u16, first_status: Option<u16>) -> std::sync::Arc<Mutex<Vec<String>>> {
+fn flaky_server(first_status: Option<u16>) -> (u16, std::sync::Arc<Mutex<Vec<String>>>) {
     let seen = std::sync::Arc::new(Mutex::new(Vec::<String>::new()));
     let s2 = seen.clone();
-    let l = std::net::TcpListener::bind(("127.0.0.1", port)).unwrap();
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = l.local_addr().unwrap().port();
     std::thread::spawn(move || {
         for c in l.incoming() {
             let Ok(mut c) = c else { break };
@@ -109,7 +110,7 @@ fn flaky_server(port: u16, first_status: Option<u16>) -> std::sync::Arc<Mutex<Ve
             let _ = std::io::Write::write_all(&mut c, b"HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: 11\r\nconnection: close\r\n\r\n{\"id\":\"m1\"}");
         }
     });
-    seen
+    (port, seen)
 }
 fn client_id_of(req: &str) -> Option<String> {
     let i = req.find("\"client_id\":\"")? + 13;
@@ -119,8 +120,7 @@ static FAST_RETRY: [u64; 3] = [10, 10, 10];
 
 #[tokio::test]
 async fn 寄信_回應讀失敗_沿用同一個client_id重試_收到第一次的結果() {
-    let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
-    let seen = flaky_server(port, None);
+    let (port, seen) = flaky_server(None);
     let r = Relay::new(format!("http://127.0.0.1:{port}/relay"), "k".into(), "n".into(), "w".into()).with_connect_retry(&FAST_RETRY);
     assert_eq!(r.api("send", Some(json!({"to_node": "x", "body": "y"}))).await, Ok(json!({"id": "m1"})));
     let g = seen.lock().unwrap();
@@ -133,8 +133,7 @@ async fn 寄信_回應讀失敗_沿用同一個client_id重試_收到第一次�
 
 #[tokio::test]
 async fn 寄信_閘道503_沿用同一個client_id重試() {
-    let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
-    let seen = flaky_server(port, Some(503));
+    let (port, seen) = flaky_server(Some(503));
     let r = Relay::new(format!("http://127.0.0.1:{port}/relay"), "k".into(), "n".into(), "w".into()).with_connect_retry(&FAST_RETRY);
     assert_eq!(r.api("send", Some(json!({"to_node": "x", "body": "y"}))).await, Ok(json!({"id": "m1"})));
     let g = seen.lock().unwrap();
@@ -144,8 +143,7 @@ async fn 寄信_閘道503_沿用同一個client_id重試() {
 
 #[tokio::test]
 async fn 呼叫端自己帶了client_id就沿用_不同次寄信用不同的id() {
-    let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
-    let seen = flaky_server(port, None);
+    let (port, seen) = flaky_server(None);
     let r = Relay::new(format!("http://127.0.0.1:{port}/relay"), "k".into(), "n".into(), "w".into()).with_connect_retry(&FAST_RETRY);
     let mine = "11111111-2222-4333-8444-555555555555";
     r.api("send", Some(json!({"to_node": "x", "body": "y", "client_id": mine}))).await.unwrap();
@@ -156,10 +154,11 @@ async fn 呼叫端自己帶了client_id就沿用_不同次寄信用不同的id()
 }
 
 /// 假後端：每個連線都宣告 content-length 11 卻只送 4 個位元組就斷線（回應讀到一半斷了），記下連線數
-fn truncating_server(port: u16) -> std::sync::Arc<std::sync::atomic::AtomicUsize> {
+fn truncating_server() -> (u16, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
     let hits = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let h2 = hits.clone();
-    let l = std::net::TcpListener::bind(("127.0.0.1", port)).unwrap();
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = l.local_addr().unwrap().port();
     std::thread::spawn(move || {
         for c in l.incoming() {
             let Ok(mut c) = c else { break };
@@ -169,13 +168,12 @@ fn truncating_server(port: u16) -> std::sync::Arc<std::sync::atomic::AtomicUsize
             let _ = std::io::Write::write_all(&mut c, b"HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: 11\r\nconnection: close\r\n\r\n{\"id");
         }
     });
-    hits
+    (port, hits)
 }
 
 #[tokio::test]
 async fn 寄信_回應一直讀不完_重試用盡回暫時性錯誤_不當成功() {
-    let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
-    let hits = truncating_server(port);
+    let (port, hits) = truncating_server();
     let r = Relay::new(format!("http://127.0.0.1:{port}/relay"), "k".into(), "n".into(), "w".into()).with_connect_retry(&FAST_RETRY);
     let e = r.api("send", Some(json!({"to_node": "x", "body": "y"}))).await.unwrap_err();
     assert!(is_transient_api_err(&e), "{e}");
@@ -184,11 +182,20 @@ async fn 寄信_回應一直讀不完_重試用盡回暫時性錯誤_不當成�
 
 #[tokio::test]
 async fn 其他動作_回應一直讀不完_維持原行為回_Ok_Null() {
-    let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
-    let hits = truncating_server(port);
+    let (port, hits) = truncating_server();
     let r = Relay::new(format!("http://127.0.0.1:{port}/relay"), "k".into(), "n".into(), "w".into()).with_connect_retry(&FAST_RETRY);
     assert_eq!(r.api("ack", Some(json!({"ids": []}))).await, Ok(Value::Null));
     assert_eq!(hits.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn 假後端的埠從頭占到尾_別的程式搶不走() {
+    let (p1, _seen) = flaky_server(None);
+    let (p2, _hits) = truncating_server();
+    let (p3, _hits) = plan_server(vec![(200, "{}".into())]);
+    for port in [p1, p2, p3] {
+        assert!(std::net::TcpListener::bind(("127.0.0.1", port)).is_err(), "埠 {port} 要一直占著");
+    }
 }
 
 #[test]
@@ -203,8 +210,7 @@ fn 暫時性錯誤_含_408_429_500() {
 
 #[tokio::test]
 async fn 其他動作_回應讀失敗不重試_也不帶client_id() {
-    let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
-    let seen = flaky_server(port, None);
+    let (port, seen) = flaky_server(None);
     let r = Relay::new(format!("http://127.0.0.1:{port}/relay"), "k".into(), "n".into(), "w".into()).with_connect_retry(&FAST_RETRY);
     assert!(r.api("ack", Some(json!({"ids": []}))).await.is_err());
     let g = seen.lock().unwrap();
@@ -1349,10 +1355,11 @@ fn sent_status_只收_uuid_最多五十個() {
 // ---- #1778：5xx 記回應內容、唯讀動作閘道暫時失敗時退避重試 ----
 
 /// 假後端：第 n 個連線回 plan[n]（超過就用最後一個）（狀態碼, 內容）；回傳連線數
-fn plan_server(port: u16, plan: Vec<(u16, String)>) -> std::sync::Arc<std::sync::atomic::AtomicUsize> {
+fn plan_server(plan: Vec<(u16, String)>) -> (u16, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
     let hits = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let h2 = hits.clone();
-    let l = std::net::TcpListener::bind(("127.0.0.1", port)).unwrap();
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = l.local_addr().unwrap().port();
     std::thread::spawn(move || {
         for c in l.incoming() {
             let Ok(mut c) = c else { break };
@@ -1368,12 +1375,9 @@ connection: close
 {body}", body.len()).as_bytes());
         }
     });
-    hits
+    (port, hits)
 }
 static FAST_GW: [u64; 3] = [5, 5, 5];
-fn free_port() -> u16 {
-    std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port()
-}
 fn relay_gw(port: u16) -> Relay {
     Relay::new(format!("http://127.0.0.1:{port}/relay"), "k".into(), "n".into(), "w".into()).with_gateway_retry(&FAST_GW)
 }
@@ -1418,8 +1422,7 @@ fn t1778_只有唯讀動作算可以安全重試() {
 
 #[tokio::test]
 async fn t1778_唯讀動作遇到503_退避重試後成功() {
-    let port = free_port();
-    let hits = plan_server(port, vec![(503, "{}".into()), (503, "{}".into()), (200, r#"{"messages":[]}"#.into())]);
+    let (port, hits) = plan_server(vec![(503, "{}".into()), (503, "{}".into()), (200, r#"{"messages":[]}"#.into())]);
     let r = relay_gw(port);
     assert_eq!(r.api("inbox", None).await, Ok(json!({"messages": []})));
     assert_eq!(hits.load(Ordering::SeqCst), 3);
@@ -1427,8 +1430,7 @@ async fn t1778_唯讀動作遇到503_退避重試後成功() {
 
 #[tokio::test]
 async fn t1778_重試有上限_用完照原本方式回錯誤() {
-    let port = free_port();
-    let hits = plan_server(port, vec![(503, "{}".into())]);
+    let (port, hits) = plan_server(vec![(503, "{}".into())]);
     let e = relay_gw(port).api("sent_status", Some(json!({"ids": []}))).await.unwrap_err();
     assert!(e.contains("HTTP 503"), "{e}");
     assert_eq!(hits.load(Ordering::SeqCst), 1 + FAST_GW.len(), "第一次加最多 3 次重試，不會無限打");
@@ -1437,8 +1439,7 @@ async fn t1778_重試有上限_用完照原本方式回錯誤() {
 #[tokio::test]
 async fn t1778_非唯讀動作遇到503_不重試_只送一次() {
     for action in ["ack", "room_post", "launch", "set_name"] {
-        let port = free_port();
-        let hits = plan_server(port, vec![(503, "{}".into()), (200, "{}".into())]);
+        let (port, hits) = plan_server(vec![(503, "{}".into()), (200, "{}".into())]);
         let e = relay_gw(port).api(action, Some(json!({}))).await.unwrap_err();
         assert!(e.contains("HTTP 503"), "{action} {e}");
         assert_eq!(hits.load(Ordering::SeqCst), 1, "{action} 不能重送");
@@ -1447,8 +1448,7 @@ async fn t1778_非唯讀動作遇到503_不重試_只送一次() {
 
 #[tokio::test]
 async fn t1778_唯讀動作遇到500不重試() {
-    let port = free_port();
-    let hits = plan_server(port, vec![(500, "{}".into())]);
+    let (port, hits) = plan_server(vec![(500, "{}".into())]);
     assert!(relay_gw(port).api("list", None).await.unwrap_err().contains("HTTP 500"));
     assert_eq!(hits.load(Ordering::SeqCst), 1);
 }
@@ -1464,9 +1464,8 @@ fn relay_with_sink(port: u16) -> (Relay, std::sync::Arc<Mutex<String>>) {
 
 #[tokio::test]
 async fn t1778_call_with_key遇5xx_記錄去處收到狀態碼與前200字() {
-    let port = free_port();
     let body = format!("{}{}", "字".repeat(250), "尾巴不該出現");
-    plan_server(port, vec![(503, body)]);
+    let (port, _hits) = plan_server(vec![(503, body)]);
     let (r, got) = relay_with_sink(port);
     let (st, _) = r.call_with_key("k", "whoami", None).await.unwrap();
     assert_eq!(st, 503);
@@ -1477,9 +1476,8 @@ async fn t1778_call_with_key遇5xx_記錄去處收到狀態碼與前200字() {
 
 #[tokio::test]
 async fn t1778_api_bytes遇5xx_記錄去處收到狀態碼與前200字() {
-    let port = free_port();
     let body = format!("{}{}", "字".repeat(250), "尾巴不該出現");
-    plan_server(port, vec![(503, body)]);
+    let (port, _hits) = plan_server(vec![(503, body)]);
     let (r, got) = relay_with_sink(port);
     let e = r.api_bytes("tts", json!({}), 1024, Duration::from_secs(5)).await.unwrap_err();
     assert!(e.contains("HTTP 503"), "{e}");
@@ -1490,9 +1488,8 @@ async fn t1778_api_bytes遇5xx_記錄去處收到狀態碼與前200字() {
 
 #[tokio::test]
 async fn t1778_5xx回應內容交給記錄去處_不含金鑰() {
-    let port = free_port();
     let body = r#"{"code":"WORKER_LIMIT","message":"超過資源上限"}"#;
-    plan_server(port, vec![(503, body.into())]);
+    let (port, _hits) = plan_server(vec![(503, body.into())]);
     let got = std::sync::Arc::new(Mutex::new(String::new()));
     let g2 = got.clone();
     let r = Relay::new(format!("http://127.0.0.1:{port}/relay"), "SECRETKEY".into(), "n".into(), "w".into());
