@@ -88,10 +88,8 @@ impl<S: PortShell, R: Runner, F: Fs> view_stream::TPort for LiveTPort<S, R, F> {
         self.stop.load(std::sync::atomic::Ordering::SeqCst)
     }
     fn allowed(&mut self) -> bool {
-        // 本人在這台關掉「允許其他設備替這台開新視窗」，或（看的是移動設備時）關掉「允許移動設備查看終端」：進行中的觀看也要結束。
-        // 打字的工作階段另外看「允許遠端在這台打字」（#1745）：關掉就結束，看畫面的不受影響
         let st = bridge::read_settings(&self.data_dir);
-        st.view_allowed(self.mobile) && (self.input.is_none() || st.input_allowed())
+        st.view_allowed(self.mobile)
     }
     fn now_ms(&mut self) -> u64 {
         auth::now_ms()
@@ -114,9 +112,8 @@ impl<S: PortShell, R: Runner, F: Fs> view_stream::TPort for LiveTPort<S, R, F> {
             }
         };
         if !keys.is_empty() {
-            // 本人在這台關掉「允許其他設備替這台開新視窗」或「允許遠端在這台打字」：字不再交給窗格，馬上結束（不等下一次查控制面）
             let st = bridge::read_settings(&self.data_dir);
-            if !st.view_allowed(self.mobile) || !st.input_allowed() {
+            if !st.view_allowed(self.mobile) {
                 let line = format!("view {}: input end not_allowed typed={}", self.id, self.typed);
                 view_stream::TPort::log(self, &line);
                 return Err(view_stream::End::NotAllowed);
