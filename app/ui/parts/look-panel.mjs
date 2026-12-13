@@ -14,6 +14,7 @@ import { DIMS, groupOptions } from '../lib/roster/dims.mjs'
 import { lookShows } from '../lib/settings/settings-cats.mjs'
 import { settingNeeds } from '../lib/settings/setting-needs.mjs'
 import { useStack } from './layout.mjs'
+import { AsnToggle } from './setting-parts.mjs'
 
 export const LOOK_LAYOUTS = Object.freeze(['split', 'stack'])
 
@@ -78,7 +79,7 @@ export const AsnSkinPicker = {
 
 export const AsnLookPanel = {
   name: 'AsnLookPanel',
-  components: { AsnSkinPicker },
+  components: { AsnSkinPicker, AsnToggle },
   props: {
     items: { type: Array, default: () => [] },                 // lookItems(caps, custom) 的結果
     skin: { type: String, default: '' },                       // 目前的外觀：電腦是 st.skin，手機是 prefs.skin
@@ -100,10 +101,10 @@ export const AsnLookPanel = {
     <select class="set-sel" :value="values[o.key]" @change="$emit('pick', { key: o.key, value: $event.target.value })" :aria-label="o.label"><option v-for="x in optionsOf(o.key)" :key="x.value" :value="x.value">{{ x.label }}</option></select>
   </label>
   <div v-if="usageBar !== null && usageBar !== undefined" class="m-card m-form asn-look-usage">
-    <label class="m-check asn-look-usage-row">
+    <div class="m-check asn-look-usage-row">
       <span class="asn-look-usage-ic" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 17a7.5 7.5 0 1 1 15 0"/><path d="M12 17l3.6-4.6"/></svg></span>
       <span class="asn-look-usage-txt"><b>對話底部顯示用量列</b><span class="m-fine">關掉後從「⋯」→「用量」查看</span></span>
-      <input type="checkbox" :checked="usageBar" @change="$emit('usage-bar', $event.target.checked)">
-    </label>
+      <asn-toggle :model-value="usageBar" label="對話底部顯示用量列" @change="v => $emit('usage-bar', v)"></asn-toggle>
+    </div>
   </div>`,
 }

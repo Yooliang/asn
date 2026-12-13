@@ -1,0 +1,12 @@
+{
+  "reason": "#4009（#2718）：手機與窄版外觀頁「對話底部顯示用量列」勾選框換成 AsnToggle 開關元件（role=switch），外觀頁情境的開關外觀故意改變",
+  "scenarios": [
+    "m-set-look-aero",
+    "m-set-look-modern",
+    "m-set-look-line",
+    "m-set-look-360",
+    "list-set-narrow-look-aero",
+    "list-set-narrow-look-modern",
+    "list-set-narrow-look-line"
+  ]
+}

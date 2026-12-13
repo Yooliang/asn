@@ -238,3 +238,15 @@ test('版面接線：手機殼把 ATTRS_ANDROID.layout（stack）傳給元件；
     assert.deepEqual(m.findAll('label.skin-opt.on').map(l => l.textContent.trim()), [SKIN_LABEL.line])
   } finally { m.unmount() }
 })
+
+test('手機「對話底部顯示用量列」用開關元件：role=switch、按了送 usage-bar 新值，沒有勾選框', async () => {
+  const m = mountComponent(AsnLookPanel, { items: lookItems(capsAndroid, LOOK_CUSTOM.mobile), skin: 'aero', values: { ...ST }, layout: 'stack', usageBar: true })
+  try {
+    const sw = m.find('.asn-look-usage [role="switch"]')
+    assert.ok(sw, '用量列開關要是 role=switch')
+    assert.equal(sw.getAttribute('aria-checked'), 'true')
+    assert.equal(m.findAll('.asn-look-usage input[type="checkbox"]').length, 0)
+    await m.trigger(sw, 'click')
+    assert.deepEqual(m.emitted('usage-bar'), [[false]])
+  } finally { m.unmount() }
+})
