@@ -242,7 +242,7 @@ test('對話關光後（名單自己顯示）又從名單進對話：還是只�
 test('接線：名單頁的 popstate、回名單與進對話都走 narrowBack（拿掉就沒有返回記錄）', () => {
   const src = jsSource('ui/pages/list/list.js')
   assert.match(src, /export const narrowBack = createNarrowBack\(\{[\s\S]*?history: window\.history,[\s\S]*?isNarrow: \(\) => narrowNow\(\)\.narrow,[\s\S]*?column: \(\) => narrowNow\(\)\.column,/)
-  assert.match(src, /window\.addEventListener\('popstate', e => \{ narrowBack\.onPop\(e\.state\); narrowFourth\.onPop\(e\.state\) \}\)/)
+  assert.match(src, /window\.addEventListener\('popstate', e => \{ if \(overlayBack\.take\(e\.state\)\) return; narrowBack\.onPop\(e\.state\); narrowFourth\.onPop\(e\.state\) \}\)/)
   assert.match(src, /export const enterChatPane = \(\) => \{\s*if \(!narrowFourthSt\.viewing\) \{ narrowBack\.enter\(\); return \}/, '沒開內頁就是原本的 narrowBack.enter')
   assert.match(src, /narrowFourth\.leave\(\{ run: narrowBack\.enter \}\)/, '開著內頁：先退掉內頁的記錄，退完才進對話')
   assert.match(src, /const backToList = \(\) => narrowBack\.back\(\)/)

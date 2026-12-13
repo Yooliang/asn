@@ -23,6 +23,7 @@ import { emit, invoke, linkApi, trayApi, voiceApi } from '../../lib/core/tauri.m
 import { caps, isPhone, shellPorts as shellApi, windowPorts as windowApi } from '../../shells/current-shell.mjs'
 import { taskManagerApi } from './ops-transport.mjs'
 import { createTaskManager, initialState as initialTaskState } from '../../lib/tasks/task-manager.mjs'
+import { createPhoneDictApi } from '../../lib/mobile/phone-dictation.mjs'
 import {
   NOTICE_CAT_ALL, NOTICE_ID, NOTICE_TAB, filterNoticeRows, isNoticeFriend, noticeRows, noticeUnreadCount,
   withoutNoticeTabs
@@ -44,7 +45,7 @@ import {
 } from './startup-prefs.mjs'
 import {
   avatars, beingViewed, core, currentSession, dims, enterChatPane, friends, groupApi, hub, loadOlder, logs, openedRooms, pane, pendingRows,
-  pushLog, refreshRooms, roomBells, roomFriends, sess, sizes, sync, ui, win, narrowBack, narrowColumn, narrowFourth, narrowFourthSt, narrowSetSt, modeHere
+  pushLog, refreshRooms, roomBells, roomFriends, sess, sizes, sync, ui, win, narrowBack, narrowColumn, narrowFourth, narrowFourthSt, narrowSetSt, modeHere, overlayBack
 } from './core-roster.mjs'
 import { createNarrowGoto } from '../../lib/roster/narrow-goto.mjs'
 import { winSize } from '../../lib/core/win-size.mjs'
@@ -66,6 +67,7 @@ export const voice = createVoiceUi({ invoke, hub: core.hub, createMic, createAud
 bindShellEvents(window, core.hub)
 export const phoneShell = androidBridge(window)
 export const readAloud = speakerFor({ isPhone, phoneRead: phoneShell?.read, desktop: voice, voice: () => savedMe.mobilePrefs?.voice?.tts_voice ?? '', reactive, log: m => console.info('[ASN]', m) })
+export const phoneDict = isPhone ? createPhoneDictApi({ shell: phoneShell, holdBack: overlayBack.hold, reactive, log: m => console.info('[ASN]', m) }) : null
 export const callTick = ref(0)                 // 通話狀態變動時加一，讓「關閉閒置」的可用判斷重算
 export const mergedCalls = reactive({})        // 整合模式：哪些分頁的 chat-pane 正在通話（chat-pane 的 call-state 事件）
 export const setPaneCall = (id, on) => { if (on) mergedCalls[id] = true; else delete mergedCalls[id]; callTick.value++ }

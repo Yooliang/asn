@@ -10,7 +10,7 @@ const { computed, ref, watch } = Vue
 export const NARROW_LIST_PANE_PROPS = Object.freeze({ showBack: false, shotApi: null, voice: null })
 const NO_PROPS = Object.freeze({})
 
-export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, opsCtx, refreshOpsCtx, runOp, openGroup, voice = null, isPhone = false, extraPhoneCss = () => false, deviceCss = () => false, selfNode = () => '' }) {
+export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, opsCtx, refreshOpsCtx, runOp, openGroup, voice = null, dict = null, isPhone = false, extraPhoneCss = () => false, deviceCss = () => false, selfNode = () => '' }) {
   const friend = computed(() => (paneOnly.value === 'chat' ? mergedTabs.value.find(t => t.id === ui.active) ?? null : null))
   const pane = computed(() => (friend.value ? paneOf(friend.value.id) : null))
   const on = computed(() => friend.value !== null)
@@ -18,7 +18,7 @@ export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, 
   const usageBar = ref(readUsageBar())
   const setUsageBar = v => { usageBar.value = v !== false; writeUsageBar(usageBar.value) }
   const fixed = narrowChatPaneProps({ isPhone })
-  const narrowProps = computed(() => Object.freeze({ ...fixed, ...NARROW_LIST_PANE_PROPS, speakApi: voice, usageBar: usageBar.value }))
+  const narrowProps = computed(() => Object.freeze({ ...fixed, ...NARROW_LIST_PANE_PROPS, speakApi: voice, dictApi: dict, usageBar: usageBar.value }))
   const paneProps = computed(() => (paneOnly.value !== '' ? narrowProps.value : NO_PROPS))
   const viewActive = id => (isPhone ? paneOnly.value !== 'list' && ui.active === id : null)
 
