@@ -28,7 +28,7 @@ export const USAGE_TEXT = Object.freeze({
   total: '這位夥伴合計',
   here: '本視窗',
   before: '之前的視窗',
-  cache: n => `不含重複讀取的 ${n}`,
+  cache: n => `快取讀取 ${n}`,
   acctUnknown: '帳號不明',
   recalc: '校準數字',
   recalcBusy: '計算中…',
@@ -37,7 +37,14 @@ export const USAGE_TEXT = Object.freeze({
   compactTip: n => `已壓縮 ${n} 次`,
   compactUnknown: '壓縮次數目前不明',
   compactHot: n => `已壓縮 ${n} 次，請交接`,
-  tokensTip: '累積 token：新送出的內容加模型回答，不含重複讀取',
+  tokensTip: '累積 token：新送出的內容（含寫入快取）加模型回答的總量，不含快取讀取',
+  ctxTitle: '內容用量', compactTitle: '壓縮次數',
+  ctxLine: (used, limit) => `已用 ${used}／${limit}`, ctxLinePct: pct => `已用掉上限的 ${pct}%`, ctxNone: '目前讀不到這個視窗的內容用量',
+  ctxTipLines: ['內容用量：此刻這個視窗的對話佔了多少。上限是這個視窗會自動壓縮的大小，滿了會被壓縮，壓縮後會掉下來。', '70% 以下寬裕　70～79% 快滿了　80% 以上快要壓縮了', '和下面的「本視窗」不同：內容用量是此刻佔住的大小，會升降；本視窗累積 token 是這個視窗整段期間送出與回答的總量，只增不減。'],
+  compactLine: (n, limit, remain) => limit === null ? `已壓縮 ${n} 次・自動交接未開啟` : `已壓縮 ${n} 次・設定 ${limit} 次交接・${remain > 0 ? `還差 ${remain} 次` : '已到交接輪'}`,
+  compactTipLines: limit => ['壓縮：內容快滿時，模型把前面的對話整理成摘要再繼續，舊對話的細節會變少。數字是這個視窗已壓縮幾次。', limit === null ? '自動交接沒有開，或這位夥伴的電腦版本較舊；要開，到設定的「壓縮幾次自動交接」。' : `壓縮到第 ${limit} 輪（已壓縮 ${limit - 1} 次）、而且內容用量達 80%，就會請夥伴交接給新的視窗。`],
+  tokensTipLines: hasCache => [`累積 token：這個視窗整段期間新送出的內容${hasCache ? '（含寫入快取）' : ''}加模型回答的總量，只增不減${hasCache ? '，不含快取讀取' : ''}；和上面的內容用量（此刻佔住的大小）不同。`, ...(hasCache ? ['快取讀取：每次對話重複讀回已存內容的快取，數字很大，但不計入累積。'] : []), '本視窗＝現在這個視窗；之前的視窗＝這位夥伴其他視窗的合計。'],
+  metaLine: (device, age) => `${device || '不明'}・${age}更新`,
   stale: (age, device) => `資料是 ${age}的${device ? `（${device}）` : ''}，可在明細裡校準`,   // 小黃點的說明
   staleNote: (age, device) => `資料是 ${age}的${device ? `（${device}）` : ''}`,   // 明細裡「校準數字」旁邊那一行
   recalcRemote: '要在這位夥伴所在的電腦上才能校準',
@@ -51,6 +58,8 @@ export function ctxTone(pct) {
   if (p === null) return null
   return p >= CONTEXT_WARN_PCT ? 'high' : p >= CONTEXT_SHOW_PCT ? 'mid' : 'ok'
 }
+
+export function compactRemain(n, limit) { const a = countOf(n), b = countOf(limit); return a === null || !b ? null : Math.max(0, b - 1 - a) }
 
 /** 距離上次更新多久，寫成「N 分鐘前」「N 小時前」「N 天前」 */
 export function ageText(ms) {
@@ -97,14 +106,17 @@ export function usageView(friend, { staleMs = USAGE_STALE_MS, local = null, acco
     : account && nameOf(account.email) ? { vendor: nameOf(account.vendor), email: nameOf(account.email) } : null
   const claude = !friend?.engine || friend.engine === 'claude'   // Codex、Gemini 等一律沒有用量資料
   // 沒有用量資料那一列也要有帳號那一格：放不出來就寫「帳號不明」（Codex 等用終端機圖示），右側的欄位位置才跟其他列一樣
-  if (!u || u.has !== true || !claude) return { mode: 'none', account: acct ?? (friend ? { vendor: nameOf(friend.engine) || 'unknown', email: USAGE_TEXT.acctUnknown, unknown: true } : null), none: USAGE_TEXT.none, ctx: null, compact: null, tokens: null, calc: 'idle', recalc: null, stale: null, since: null }
+  if (!u || u.has !== true || !claude) return { mode: 'none', account: acct ?? (friend ? { vendor: nameOf(friend.engine) || 'unknown', email: USAGE_TEXT.acctUnknown, unknown: true } : null), none: USAGE_TEXT.none, ctx: null, compact: null, tokens: null, ctxDetail: null, compactDetail: null, device: '', calc: 'idle', recalc: null, stale: null, since: null }
 
   const pct = pctOf(friend.contextPct ?? u.ctxPct)
   const ctx = pct === null ? null : { pct, text: `${pct}%`, tone: ctxTone(pct), title: USAGE_TEXT.ctxTip(pct) }
+  const ctxUsed = countOf(friend.contextUsed ?? u.ctxUsed), ctxLimit = countOf(friend.contextLimit ?? u.ctxLimit)
+  const ctxDetail = { pct, tone: ctxTone(pct), line: pct === null ? USAGE_TEXT.ctxNone : ctxUsed !== null && ctxLimit ? USAGE_TEXT.ctxLine(formatTokenCount(ctxUsed), formatTokenCount(ctxLimit)) : USAGE_TEXT.ctxLinePct(pct), tip: USAGE_TEXT.ctxTipLines }
   const n = countOf(u.compact), limit = countOf(u.compactLimit) ?? countOf(compactLimit)   // 後台隨用量帶來的優先（#2728 起電腦端會送）；沒帶才用呼叫端從本機設定讀來的；都沒有就不亮琥珀
   const hot = isCompactHot(n, limit, pct)   // 與自動交接同一個判斷：有讀數要輪數到了而且用量 ≥ 80%，沒讀數只看次數（見 isCompactHot）
   // 次數不明（後台沒帶、本機也沒有）畫「—」，不能放 0：0 會讓人以為沒壓縮過
   const compact = n === null ? { n: null, limit, hot: false, text: '—', title: USAGE_TEXT.compactUnknown } : { n, limit, hot, text: String(n), title: hot ? USAGE_TEXT.compactHot(n) : USAGE_TEXT.compactTip(n) }
+  const compactDetail = { n, limit, hot, remain: compactRemain(n, limit), line: n === null ? USAGE_TEXT.compactUnknown : hot ? USAGE_TEXT.compactHot(n) : USAGE_TEXT.compactLine(n, limit, compactRemain(n, limit)), tip: USAGE_TEXT.compactTipLines(limit) }
   const t = u.tokens && typeof u.tokens === 'object' && countOf(u.tokens.total) !== null ? u.tokens : null
 
   const calc = local?.running ? 'running' : local?.error ? 'failed' : u.calc === 'running' || u.calc === 'failed' ? u.calc : 'idle'
@@ -117,6 +129,8 @@ export function usageView(friend, { staleMs = USAGE_STALE_MS, local = null, acco
     ...sinceBar(pt, t.total), title: USAGE_TEXT.tokensTip,
     rows: sinceRows(t, pt, now, USAGE_TEXT),
     cache: countOf(t.cacheRead) !== null ? USAGE_TEXT.cache(formatTokenCount(t.cacheRead)) : '',
+    tipLines: USAGE_TEXT.tokensTipLines(countOf(t.cacheRead) !== null),
+    meta: stale ? '' : USAGE_TEXT.metaLine(device, ageMs === null ? '剛剛' : ageMs < 120000 ? '剛剛' : ageText(ageMs)),
   }
   // 校準數字鈕：notes＝鈕旁邊的說明（資料多舊、不在這台的原因、用途），一行一句；hint＝按一下變灰的鈕要說的那一句（走結果提示）：
   // 計算中是進度、不在這台是這一版的限制，都不是出錯，一律用一般提示色（ok）；紅邊（fail）只留給真的失敗。資料太舊不讓鈕變色，只留說明字與條上的小黃點
@@ -124,5 +138,5 @@ export function usageView(friend, { staleMs = USAGE_STALE_MS, local = null, acco
   if (calc === 'running') recalc = { disabled: true, busy: true, stale: false, blocked: false, notes: [USAGE_TEXT.recalcBusy], hint: { kind: 'ok', text: USAGE_TEXT.recalcBusy } }
   else if (!isLocal) recalc = { disabled: true, busy: false, stale: stale !== null, blocked: true, notes: [...(stale ? [stale.note] : []), USAGE_TEXT.recalcRemote], hint: { kind: 'ok', text: USAGE_TEXT.recalcRemote } }
   else recalc = { disabled: false, busy: false, stale: stale !== null, blocked: false, notes: [stale ? stale.note : USAGE_TEXT.recalcTip], hint: null }
-  return { mode: 'data', account: acct, none: '', ctx, compact, tokens, calc, failText, recalc, stale, since: sinceViewOf(pt, since ?? {}, now) }
+  return { mode: 'data', account: acct, none: '', ctx, compact, tokens, ctxDetail, compactDetail, device, calc, failText, recalc, stale, since: sinceViewOf(pt, since ?? {}, now) }
 }

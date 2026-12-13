@@ -75,7 +75,7 @@ fn parse_window(path: &Path, stem: &str, now_ms: u64, alive: &impl Fn(u32) -> bo
         cwd_label_override: None,
         // 擴充太舊（沒有 ext 或比改名需要的版本小）：名單上的個人訊息提醒更新（新功能用不了，不是壞了）
         detail: (v.get("ext").and_then(Value::as_u64).unwrap_or(0) < super::pi_control::RENAME_EXT).then(|| OLD_EXT_DETAIL.to_string()),
-        context_pct: None,
+        context_pct: None, context_used: None, context_limit: None,
         mod_loaded: true,
         model: model_label(&v),
         hidden: None,
