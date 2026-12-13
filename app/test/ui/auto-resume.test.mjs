@@ -105,3 +105,19 @@ test('#1895 list.js 用同一個函式決定路徑；框的按鈕跟路徑綁在
   assert.match(js, /logPath: launchNoticeLogPath\(notice, launchLogPaths\.bridgeLog\)/)
   assert.match(js, /createAutoResumePoller\(\{[^}]*log:/)
 })
+
+test('#2498 接回時名字被改回存檔名：講明是哪幾位、現名原文不放；沒有就不多一行；換內容會再跳', () => {
+  const n = autoResumeNotice({ state: 'done', resumed: ['甲', '乙'], failed: [], reset: ['乙'] })
+  assert.match(n.body, /其中 1 位的名字原本不合 ASN 的命名規則，接回時已改回「乙」。/)
+  const two = autoResumeNotice({ state: 'done', resumed: ['甲', '乙', '丙'], failed: [], reset: ['乙', '丙'] })
+  assert.match(two.body, /其中 2 位的名字原本不合 ASN 的命名規則，接回時已改回「乙」、「丙」。/)
+  const none = autoResumeNotice({ state: 'done', resumed: ['甲'], failed: [] })
+  assert.doesNotMatch(none.body, /命名規則/)
+  assert.notEqual(n.key, autoResumeNotice({ state: 'done', resumed: ['甲', '乙'], failed: [] }).key, '多了這一項要再跳一次')
+  const many = autoResumeNotice({ state: 'done', resumed: [], failed: [], reset: Array.from({ length: 12 }, (_, i) => `p${i}`) })
+  assert.equal(many, null, '沒有接回的不講改名')
+  const bad = autoResumeNotice({ state: 'done', resumed: ['甲'], failed: [], reset: [1, '', null, '乙'] })
+  assert.match(bad.body, /其中 1 位.*「乙」/)
+  const order = autoResumeNotice({ state: 'done', resumed: ['甲', '乙'], failed: [{ name: '丙', reason: '卡住了' }], native: ['甲'], reset: ['乙'] }).body
+  assert.ok(order.indexOf('系統終端') < order.indexOf('命名規則') && order.indexOf('命名規則') < order.indexOf('沒有接回'), '順序：開在系統終端、改回名字、沒接回')
+})

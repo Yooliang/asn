@@ -99,6 +99,7 @@ pub struct Status {
     /// 接回了、但這幾位開在系統終端（原生主控台）而不是共用的終端服務裡：畫面要講明（#1867），原因只進 ui.log
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub native: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")] pub reset: Vec<String>,
     /// 沒有重開的夥伴（已經開著、別條路正在開、本人封存）：不是失敗，也不是接回，名字記下來讓畫面算進已知名單。舊結果檔沒有這欄
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub skipped: Vec<Skipped>,
@@ -125,6 +126,7 @@ pub trait Deps {
     fn opened_native(&self, _entry: &KnownEntry) -> bool {
         false
     }
+    fn opened_reset(&self, _entry: &KnownEntry) -> bool { false }
     /// 開了卻一直沒上線：解除「正在開」的登記（見 opening.rs），本人之後手動喚醒才不會被擋。預設什麼都不做
     fn unclaim(&self, _entry: &KnownEntry) {}
     /// 沒看到上線，但命令列接續這段對話的程序還活著（還在啟動）：不解除登記，讓它自然到期。預設沒有
@@ -173,7 +175,7 @@ fn eligible(entries: Vec<KnownEntry>, archived: &std::collections::HashSet<Partn
 pub fn run(entries: Vec<KnownEntry>, deps: &dyn Deps) -> Status {
     let started = deps.began_at().unwrap_or_else(|| deps.now());
     let deadline = started + LIMIT_MS;
-    let mut st = Status { state: "running", total: entries.len(), resumed: Vec::new(), failed: Vec::new(), at: started, cause: deps.cause(), native: Vec::new(), skipped: deps.skipped_before() };
+    let mut st = Status { state: "running", total: entries.len(), resumed: Vec::new(), failed: Vec::new(), at: started, cause: deps.cause(), native: Vec::new(), reset: Vec::new(), skipped: deps.skipped_before() };
     let push = |st: &Status, state: &'static str| {
         let mut s = st.clone();
         s.state = state;
@@ -262,6 +264,7 @@ pub fn run(entries: Vec<KnownEntry>, deps: &dyn Deps) -> Status {
             if deps.opened_native(e) {
                 st.native.push(e.name.clone());
             }
+            if deps.opened_reset(e) { st.reset.push(e.name.clone()); }
         } else if e.facts.hidden {
             // 隱藏視窗停在確認畫面：本人看不到框，只能靠我們把它顯示出來
             let shown = deps.reveal(e);
@@ -377,7 +380,7 @@ fn after_mux(work_dir: &Path, data_dir: &Path, members: &[Member], resume: bool,
     let known = crate::bridge::known::Known::load(&work_dir.join(crate::bridge::known::KNOWN_FILE), now);
     let entries = crash_entries(members, known_entries(&known, data_dir, &claude_projects(), now), &known.archived_ids());
     let pre_skipped = archived_skips(members, &known.archived_ids());
-    let deps = RealDeps { data_dir: data_dir.to_path_buf(), work_dir: work_dir.to_path_buf(), sessions: crate::claude_dirs::session_dirs(), launched: Default::default(), cause: why.cause, native: Default::default(), pre_skipped, boot: None };
+    let deps = RealDeps { data_dir: data_dir.to_path_buf(), work_dir: work_dir.to_path_buf(), sessions: crate::claude_dirs::session_dirs(), launched: Default::default(), cause: why.cause, native: Default::default(), reset: Default::default(), pre_skipped, boot: None };
     resume_entries_why(work_dir, entries, resume, why, &deps, resume_lock, log);
 }
 
@@ -394,7 +397,7 @@ pub fn resume_entries_why<G>(work_dir: &Path, entries: Vec<KnownEntry>, resume: 
     let now = deps.now();
     if !resume {
         let failed = entries.iter().map(|e| Failed { name: e.name.clone(), reason: super::mux_watch::COOLDOWN_REASON.to_string() }).collect();
-        let st = Status { state: "done", total: entries.len(), resumed: Vec::new(), failed, at: now, cause: why.cause, native: Vec::new(), skipped: deps.skipped_before() };
+        let st = Status { state: "done", total: entries.len(), resumed: Vec::new(), failed, at: now, cause: why.cause, native: Vec::new(), reset: Vec::new(), skipped: deps.skipped_before() };
         deps.report(&st);
         return st;
     }
@@ -575,6 +578,7 @@ struct RealDeps {
     cause: &'static str,
     /// 退回系統終端（原生主控台）開出來的夥伴的對話編號（開窗後讀 `win_term::take_native_why`，同一個執行緒）
     native: std::sync::Mutex<std::collections::HashSet<SessionId>>,
+    reset: reset_note::ResetSet,
     /// 名單之外事先排掉的夥伴（本人封存的），寫進結果的 skipped
     pre_skipped: Vec<Skipped>,
     boot: Option<BootRun>,
@@ -668,12 +672,14 @@ impl Deps for RealDeps {
         // 一般使用者從畫面選的資料夾記在本機同意清單（launch-prefs.json），不在 launcher.json；併進來才接得回來
         super::cwds::allow_consented(&mut config, &e.facts.cwd, &self.data_dir);
         super::win_term::clear_native_why();
+        self.reset.begin();
         let (pid, used) = super::local::start_resumed_window(&config, &self.work_dir, e.id.as_ref(), &e.name, &e.facts.cwd, &e.facts.session, &e.facts.perm, e.facts.hidden)?;
         if used != e.name {
             // 存檔裡的名字還是舊的：視窗上線後橋會照現名登記進存檔（同一段對話以最新那列為準，#2475）；這裡不另寫存檔，免得和橋互蓋
             elog!("[接回] 存檔名與實際用的名字不同：對話 {}、存檔名 {}、實際 {}", e.facts.session, e.name, used);
         }
         self.launched.record(&e.facts.session, &used, pid);
+        self.reset.note(&e.facts.session);
         if super::win_term::take_native_why().is_some() {
             if let (Ok(sid), Ok(mut n)) = (e.facts.session.parse::<SessionId>(), self.native.lock()) {
                 n.insert(sid);
@@ -685,6 +691,7 @@ impl Deps for RealDeps {
         let Ok(sid) = e.facts.session.parse::<SessionId>() else { return false };
         self.native.lock().is_ok_and(|mut n| n.remove(&sid))
     }
+    fn opened_reset(&self, e: &KnownEntry) -> bool { self.reset.take(&e.facts.session) }
     fn cause(&self) -> &'static str {
         self.cause
     }
@@ -761,7 +768,7 @@ pub fn prepare_boot(work_dir: &Path, data_dir: &Path, projects: impl Into<crate:
 pub fn start(work_dir: &Path, data_dir: &Path, log: super::mux_watch::LogFn) {
     let now = crate::heartbeat::now_ms();
     let Some(plan) = prepare_boot(work_dir, data_dir, &claude_projects(), now, boot_ms(now), &*log) else { return };
-    let deps = RealDeps { data_dir: data_dir.to_path_buf(), work_dir: work_dir.to_path_buf(), sessions: crate::claude_dirs::session_dirs(), launched: Default::default(), cause: "", native: Default::default(), pre_skipped: Vec::new(), boot: Some(BootRun { started: plan.started, log: log.clone() }) };
+    let deps = RealDeps { data_dir: data_dir.to_path_buf(), work_dir: work_dir.to_path_buf(), sessions: crate::claude_dirs::session_dirs(), launched: Default::default(), cause: "", native: Default::default(), reset: Default::default(), pre_skipped: Vec::new(), boot: Some(BootRun { started: plan.started, log: log.clone() }) };
     let work_dir = work_dir.to_path_buf();
     let spawned = std::thread::Builder::new().name("asn-auto-resume".into()).spawn(move || {
         deps.sleep(START_DELAY_MS);
@@ -788,3 +795,6 @@ mod log_tests;
 mod partner_live_tests;
 #[cfg(test)]
 mod no_record_tests;
+mod reset_note;
+#[cfg(test)]
+mod reset_2498_tests;
