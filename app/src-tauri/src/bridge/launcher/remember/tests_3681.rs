@@ -61,6 +61,9 @@ fn _3681_從別台開在候選資料夾_開成功後重開接得回來() {
     let err = s.resume(&s.cand_a).err().expect("還沒記下來時接不回");
     assert!(err.contains("不在允許清單內"), "{err}");
     assert_eq!(remember_opened(&s.data, &s.cand_a.to_string_lossy(), Ok(4242), &quiet), Ok(4242));
+    let dir = s.projects.join(crate::launch::resume::project_dir_name(&s.cand_a.to_string_lossy()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join(format!("{SID}.jsonl")), "{\"type\":\"user\"}\n").unwrap();
     let plan = s.resume(&s.cand_a).unwrap_or_else(|e| panic!("開成功的資料夾重開後要接得回來：{e}"));
     assert!(plan.args.windows(2).any(|w| w[0] == "--resume" && w[1] == SID), "{:?}", plan.args);
 }

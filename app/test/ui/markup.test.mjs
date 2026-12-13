@@ -1,7 +1,7 @@
 // 截圖標註：操作清單（堆疊／復原／重做／清除）、整理規則、幾何、輸出尺寸、畫圖（記錄用假 ctx）。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { COLORS, TEXT_MAX, arrowHead, createMarkup, drawOp, exportSize, fitView, mosaicCell, normalizeOp, renderAll, strokeScale, strokeWidth, placeTextBox, textBackdrop, textSize, textStroke, toImagePoint } from '../../ui/lib/chat/markup.mjs'
+import { COLORS, TEXT_MAX, arrowHead, createMarkup, drawOp, exportPlan, exportSize, fitView, mosaicCell, normalizeOp, renderAll, strokeScale, strokeWidth, placeTextBox, textBackdrop, textSize, textStroke, toImagePoint } from '../../ui/lib/chat/markup.mjs'
 
 const rect = (x = 0) => ({ type: 'rect', color: '#e53935', width: 4, x, y: 0, w: 50, h: 40 })
 
@@ -70,14 +70,24 @@ test('粗細隨圖片大小放大：小圖不縮、4K 圖的線比 1080p 粗', (
   assert.ok(mosaicCell(1920) >= 8 && mosaicCell(3840) > mosaicCell(1920))
 })
 
-test('輸出尺寸：不放大；長邊超過上限等比縮小；一定是整數且至少 1', () => {
+test('輸出尺寸（#2366）：照寄出端規則，超長截圖不先被長邊上限壓窄；總像素與長邊仍有上限', () => {
   assert.deepEqual(exportSize(800, 600), { w: 800, h: 600 })
-  assert.deepEqual(exportSize(8192, 4096), { w: 4096, h: 2048 })
-  assert.deepEqual(exportSize(3000, 9000, 3000), { w: 1000, h: 3000 })
+  assert.deepEqual(exportSize(1000, 8000), { w: 1000, h: 8000 })
+  assert.deepEqual(exportSize(8192, 4096), { w: 2560, h: 1280 })
+  assert.deepEqual(exportSize(7681, 4321), { w: 2275, h: 1280 })
   assert.deepEqual(exportSize(0, NaN), { w: 1, h: 1 })
-  assert.deepEqual(exportSize(10, 5000, 100), { w: 1, h: 100 })
-  const r = exportSize(7681, 4321)
-  assert.ok(Number.isInteger(r.w) && Number.isInteger(r.h) && Math.max(r.w, r.h) === 4096)
+  const big = exportSize(1500, 9000)
+  assert.deepEqual(big, { w: 1154, h: 6928 })
+  assert.ok(big.w * big.h <= 8_000_000)
+  assert.deepEqual(exportSize(1000, 20000), { w: 409, h: 8192 })
+})
+
+test('輸出後備輪次（#2366）：第一輪就是輸出尺寸，之後越試越小、最後退回舊的長邊規則', () => {
+  const plan = exportPlan(1000, 8000)
+  assert.deepEqual(plan[0], exportSize(1000, 8000))
+  assert.deepEqual(plan.at(-1), { w: 150, h: 1200 })
+  for (let i = 1; i < plan.length; i++) assert.ok(plan[i].w * plan[i].h < plan[i - 1].w * plan[i - 1].h)
+  assert.deepEqual(exportPlan(800, 600), [{ w: 800, h: 600 }])
 })
 
 test('畫面適配與座標換算：縮小顯示時，游標位置換回圖片像素', () => {

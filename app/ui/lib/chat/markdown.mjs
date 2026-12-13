@@ -68,6 +68,7 @@ function inline(s, depth = 0) {
   spend(0)
   if (depth > MAX_DEPTH || (docMode && s.length > DOC_SEGMENT_MAX)) return textOut(s)
   let out = '', buf = '', i = 0
+  const dead = new Set()
   const flush = () => { if (buf) { out += textOut(buf); buf = '' } }
   const n = s.length
   while (i < n) {
@@ -116,14 +117,23 @@ function inline(s, depth = 0) {
     if (c === '*' || c === '_' || c === '~') {
       const rest = s.slice(i)
       let m, tag
-      if (c === '~') { m = /^~~(?=\S)([\s\S]*?\S)~~/.exec(rest); tag = m && 'del' }
+      const tryKind = (kind, re, openOk) => {
+        if (m || !openOk || dead.has(c + kind)) return
+        m = re.exec(rest)
+        if (m) tag = kind
+        else dead.add(c + kind)
+      }
+      if (c === '~') tryKind('del', /^~~(?=\S)([\s\S]*?\S)~~/, s.startsWith('~~', i) && /\S/.test(s[i + 2] ?? ''))
       else {
         const q = c === '*' ? '\\*' : '_'
         const wordOk = c === '*' || !isWord(s[i - 1])   // 底線在字中間不算（snake_case_name）
         if (wordOk) {
-          if ((m = new RegExp(`^${q}${q}${q}(?=[^\\s${q}])([\\s\\S]*?[^\\s${q}])${q}${q}${q}`).exec(rest))) tag = 'strong+em'
-          else if ((m = new RegExp(`^${q}${q}(?=\\S)([\\s\\S]*?\\S)${q}${q}`).exec(rest))) tag = 'strong'
-          else if ((m = new RegExp(`^${q}(?=[^\\s${q}])([\\s\\S]*?[^\\s${q}])${q}(?!${q})`).exec(rest))) tag = 'em'
+          tryKind('strong+em', new RegExp(`^${q}${q}${q}(?=[^\\s${q}])([\\s\\S]*?[^\\s${q}])${q}${q}${q}`),
+            s.startsWith(c.repeat(3), i) && !!s[i + 3] && !/\s/.test(s[i + 3]) && s[i + 3] !== c)
+          tryKind('strong', new RegExp(`^${q}${q}(?=\\S)([\\s\\S]*?\\S)${q}${q}`),
+            s.startsWith(c.repeat(2), i) && /\S/.test(s[i + 2] ?? ''))
+          tryKind('em', new RegExp(`^${q}(?=[^\\s${q}])([\\s\\S]*?[^\\s${q}])${q}(?!${q})`),
+            !!s[i + 1] && !/\s/.test(s[i + 1]) && s[i + 1] !== c)
           if (m && c === '_' && isWord(s[i + m[0].length])) m = null
         }
       }
@@ -172,23 +182,44 @@ function headingOf(line) {
   return { level: m[1].length, text: rest.slice(0, hash < end && before < hash ? before : end) }
 }
 
-function cells(line) {
+const BAR = c => c === '|' || c === '\uFF5C'
+function cells(line, loose = false) {
   let t = line.trim()
-  if (t.startsWith('|')) t = t.slice(1)
-  if (t.endsWith('|') && !t.endsWith('\\|')) t = t.slice(0, -1)
+  if (BAR(t[0])) t = t.slice(1)
+  if (BAR(t.at(-1)) && t.at(-2) !== '\\') t = t.slice(0, -1)
   const out = []; let cur = ''
   for (let i = 0; i < t.length; i++) {
-    if (t[i] === '\\' && t[i + 1] === '|') { cur += '|'; i++ }
-    else if (t[i] === '`') { // 程式碼裡的 | 不分欄
+    if (t[i] === '\\' && BAR(t[i + 1])) { cur += t[i + 1]; i++ }
+    else if (t[i] === '`') {
       const j = t.indexOf('`', i + 1)
       if (j > -1) { cur += t.slice(i, j + 1); i = j } else cur += t[i]
-    } else if (t[i] === '|') { out.push(cur.trim()); cur = '' }
+    } else if (BAR(t[i]) && loose && (BAR(t[i - 1]) || BAR(t[i + 1]))) cur += t[i]
+    else if (BAR(t[i])) { out.push(cur.trim()); cur = '' }
     else cur += t[i]
   }
   out.push(cur.trim())
   return out
 }
 const isBlockStart = l => !!fenceOf(l) || HR.test(l) || !!headingOf(l) || QUOTE.test(l) || ULI.test(l) || OLI.test(l)
+const hasBar = l => l.includes('|') || l.includes('\uFF5C')
+const LOOSE_SEP = /^[:：]?[-－]+[:：]?$/
+const looseRow = l => (l.trim() && hasBar(l) && !isBlockStart(l) ? cells(l, true) : null)
+function looseTable(lines, i) {
+  const head = looseRow(lines[i])
+  if (!head || head.length < 2 || head.every(c => LOOSE_SEP.test(c))) return null
+  const rows = []
+  let k = i + 1
+  for (let r; k < lines.length && (r = looseRow(lines[k])) && r.length === head.length; k++) if (!r.every(c => LOOSE_SEP.test(c))) rows.push(r)
+  return rows.length ? { head, rows, end: k } : null
+}
+const gfmTableAt = (lines, i) => hasBar(lines[i]) && i + 1 < lines.length && lines[i + 1].includes('-') && isSep(lines[i + 1])
+const tableHtml = (head, rows, al = []) => {
+  const cell = (tag, t, k) => `<${tag}${al[k] ? ` class="${al[k]}"` : ''}>${inline(t)}</${tag}>`
+  spend(head.length)
+  let html = `<div class="md-tablewrap"><table><thead><tr>${head.map((t, k) => cell('th', t, k)).join('')}</tr></thead><tbody>`
+  for (const r of rows) { spend(head.length); html += `<tr>${head.map((_, k) => cell('td', r[k] ?? '', k)).join('')}</tr>` }
+  return `${html}</tbody></table></div>`
+}
 
 function blocks(lines, depth, tight) {
   const out = []
@@ -218,23 +249,19 @@ function blocks(lines, depth, tight) {
       continue
     }
     // 表格：標題列＋分隔列
-    if (line.includes('|') && i + 1 < lines.length && lines[i + 1].includes('-') && isSep(lines[i + 1])) {
+    if (gfmTableAt(lines, i)) {
       const head = cells(line), sep = cells(lines[i + 1])
       if (head.length === sep.length) {
         const al = sep.map(c => (c.startsWith(':') && c.endsWith(':') ? 'al-c' : c.endsWith(':') ? 'al-r' : c.startsWith(':') ? 'al-l' : ''))
-        const cell = (tag, t, k) => `<${tag}${al[k] ? ` class="${al[k]}"` : ''}>${inline(t)}</${tag}>`
-        spend(head.length)
-        let html = `<div class="md-tablewrap"><table><thead><tr>${head.map((t, k) => cell('th', t, k)).join('')}</tr></thead><tbody>`
+        const rows = []
         i += 2
-        while (i < lines.length && lines[i].trim() && lines[i].includes('|')) {
-          const r = cells(lines[i++])
-          spend(head.length)   // 缺的格也會補出來，所以照欄數算
-          html += `<tr>${head.map((_, k) => cell('td', r[k] ?? '', k)).join('')}</tr>`
-        }
-        out.push(`${html}</tbody></table></div>`)
+        while (i < lines.length && lines[i].trim() && hasBar(lines[i])) rows.push(cells(lines[i++]))
+        out.push(tableHtml(head, rows, al))
         continue
       }
     }
+    const loose = looseTable(lines, i)
+    if (loose) { out.push(tableHtml(loose.head, loose.rows)); i = loose.end; continue }
     // 清單（含巢狀）：同縮排的同類標記為一個清單，更深縮排的行歸給上一項
     if (ULI.test(line) || OLI.test(line)) {
       const first = ULI.exec(line) || OLI.exec(line)
@@ -278,7 +305,7 @@ function blocks(lines, depth, tight) {
     // 段落：連續的行，遇到空行或其他區塊開頭為止；單一換行也換行（聊天習慣）
     const p = [line]
     i++
-    while (i < lines.length && lines[i].trim() && !isBlockStart(lines[i]) && !(lines[i].includes('|') && i + 1 < lines.length && lines[i + 1].includes('-') && isSep(lines[i + 1]))) p.push(lines[i++])
+    while (i < lines.length && lines[i].trim() && !isBlockStart(lines[i]) && !gfmTableAt(lines, i) && !looseTable(lines, i)) p.push(lines[i++])
     if (tight && paraEnd === out.length) out.push('<br><br>')
     paraEnd = out.push(para(p.map(x => x.trimEnd()).join('\n')))
   }

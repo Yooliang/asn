@@ -193,6 +193,34 @@ mod live {
         tokio::task::spawn_blocking(move || partners.into_iter().filter_map(|p| term::partner_phone_offer(&terms, &p).ok().map(|o| (p, o))).collect::<Vec<_>>()).await.unwrap_or_default()
     }
 
+    #[allow(dead_code)]
+    pub async fn current_window_offers(terms: &Arc<LiveTerms>) -> Vec<(term::PartnerNotice, PhoneOffer)> {
+        if user_off() {
+            return Vec::new();
+        }
+        let notices = term::askable_window_notices();
+        if notices.is_empty() {
+            return Vec::new();
+        }
+        let terms = terms.clone();
+        tokio::task::spawn_blocking(move || notices.into_iter().filter_map(|n| term::window_phone_offer(&terms, &n).ok().map(|o| (n, o))).collect::<Vec<_>>()).await.unwrap_or_default()
+    }
+
+    #[allow(dead_code)]
+    pub async fn answer_window(terms: &Arc<LiveTerms>, notice: term::PartnerNotice, hash: &str, n: u32) -> Result<(), String> {
+        let (terms, hash) = (terms.clone(), hash.to_string());
+        tokio::task::spawn_blocking(move || term::window_phone_answer(&terms, &notice, &hash, n)).await.unwrap_or_else(|e| Err(e.to_string()))
+    }
+
+    #[allow(dead_code)]
+    pub fn window_offer_body(o: &PhoneOffer, launch_id: Option<&str>) -> Value {
+        let mut body = offer_body(o);
+        if let Some(id) = launch_id {
+            body["launch_id"] = json!(id);
+        }
+        body
+    }
+
     async fn result(relay: &Relay, data_dir: &Path, id: &str, status: &str, hash: &str, detail: &str) {
         let _ = relay.api("perm_req_result", Some(json!({ "id": id, "status": status, "detail": detail }))).await;
         crate::term_remote::log_event(data_dir, &format!("perm_{status}"), id, hash, 0, detail);
@@ -278,7 +306,7 @@ mod live {
 #[cfg(feature = "gui")]
 pub(crate) use live::offer_body;
 #[cfg(feature = "gui")]
-pub use live::{take_step, tick};
+pub use live::{answer_window, current_window_offers, take_step, tick, window_offer_body};
 
 #[cfg(test)]
 mod tests {

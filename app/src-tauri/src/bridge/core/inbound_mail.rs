@@ -1,7 +1,6 @@
 //! Core：處理一封收到的信（解析收件人、分流、扣住、退回）。
 use super::*;
-use super::typed_mail::Stage;
-use crate::launch::term::Typed;
+use super::typed_mail::{Stage, Typed};
 
 impl Core {
     pub async fn handle_mail(&mut self, m: Mail) {
@@ -202,7 +201,7 @@ impl Core {
         let pre_body = format!("{}\n{}{}{}", mail_head(&m, &self.engine_label_of(Some(&to))), mail::insert_await_line(mail::preamble_late_kind(&m, &pre_engine, late, self.held_auth.contains(&m.id)), await_at), if resend_note.is_empty() { String::new() } else { format!("{resend_note}\n") }, if note.is_empty() { String::new() } else { format!("{note}\n") });
         let text = self.with_path_line(format!("{pre_body}{body}"), Some(&to));
         let mut typed = false;
-        let delivered = match self.type_owner_mail(&m, &to, &text).await {
+        let delivered = match self.owner_mail_into_window(&m, &to, &body).await {
             Typed::Sent => {
                 typed = true;
                 self.record_typed(&m.id, Stage::Sent);

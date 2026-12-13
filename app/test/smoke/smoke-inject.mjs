@@ -72,7 +72,7 @@ export const tableFor = scenario => {
   if (scenario.state.updDl) { t.update_check = { version: '0.2.99', notes: '下載中改成直角進度條' }; t.update_install = null }   // 下載中（#1526）：有新版、按「更新」後一直停在下載中（進度由探測推事件）
   if (scenario.state.chatMsgs) t.relay_chat_history = { messages: CHAT_MSGS_SAMPLE }   // 對話裡放幾則來回的信（看訊息卡片）
   if (scenario.state.camera) t.relay_send_attachment = { id: '00000000-0000-4000-8000-0000000000c1', attachment_id: '00000000-0000-4000-8000-0000000000c2', name: 'photo.webp', bytes: 120 }   // 拍照（#1490）：送出回成功
-  if (scenario.state.multiPhoto) t.relay_send_attachment = { id: '00000000-0000-4000-8000-0000000000b1', attachment_id: '00000000-0000-4000-8000-0000000000b2', name: 'photo.webp', bytes: 120 }   // 一次選多張（#1497）：每一張都回寄出成功
+  if (scenario.state.multiPhoto) { t.relay_send_attachment = { id: '00000000-0000-4000-8000-0000000000b1', attachment_id: '00000000-0000-4000-8000-0000000000b2', name: 'photo.webp', bytes: 120 }; t.__attachSeq = [t.relay_send_attachment, { id: '00000000-0000-4000-8000-0000000000b3', attachment_id: '00000000-0000-4000-8000-0000000000b4', name: 'photo.webp', bytes: 120 }] }
   if (scenario.state.gjump) {   // 群組點成員跳一對一（#1515）：夥伴名單有審稿；群組裡審稿、報表各說一句
     t.relay_list = { members: GJUMP_MEMBERS }
     t.relay_room_read = { messages: GJUMP_MSGS }; t.android_room_read = { messages: GJUMP_MSGS }
@@ -249,6 +249,7 @@ export const injectSource = table => `(() => {
       }
       // 版本紀錄（#1501）：表裡的 __releasesSeq 是一串回應，第 n 次讀回第 n 筆（不夠就一直回最後一筆）；__smokeRelReads 記讀了幾次
       if (cmd === 'site_releases' && Array.isArray(T.__releasesSeq)) { const i = globalThis.__smokeRelReads = (globalThis.__smokeRelReads || 0) + 1; return JSON.parse(JSON.stringify(T.__releasesSeq[Math.min(i, T.__releasesSeq.length) - 1])) }
+      if (cmd === 'relay_send_attachment' && Array.isArray(T.__attachSeq)) { const i = globalThis.__smokeAttachSends = (globalThis.__smokeAttachSends || 0) + 1; return JSON.parse(JSON.stringify(T.__attachSeq[Math.min(i, T.__attachSeq.length) - 1])) }
       const ev = T.__emitOn && T.__emitOn[cmd];
       if (Array.isArray(ev)) ev.forEach((e, i) => setTimeout(() => { for (const fn of ((globalThis.__smokeListeners || {})[e.event] || [])) fn({ event: e.event, payload: JSON.parse(JSON.stringify(e.payload)) }) }, 50 * (i + 1)));
       // 探測中途換掉某個指令的回應（例如「剛裝好 Claude，再偵測一次」）：頁面設 globalThis.__smokeOverride = { 指令: 值 }

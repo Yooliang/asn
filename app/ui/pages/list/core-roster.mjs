@@ -24,6 +24,7 @@ import { createNarrowBack } from '../../lib/roster/narrow-back.mjs'
 import { createNarrowFourth, narrowFourthState } from '../../lib/roster/narrow-fourth.mjs'
 import { createNarrowLeaveAsk, narrowLeaveState } from '../../lib/roster/narrow-leave-ask.mjs'
 import { bindSheetBack } from '../../lib/mobile/sheet-back.mjs'
+import { createHangUpOnBack } from '../../lib/mobile/phone-call.mjs'
 import { normalizeSession, snapshotSession } from '../../lib/chat/session.mjs'
 import { normalizePinned } from '../../lib/roster/ctabs.mjs'
 import { plainMessage } from '../../lib/notice/plain-errors.mjs'
@@ -56,7 +57,7 @@ export const reloginBar = reloginWatch.st
 export const dismissReloginBar = reloginWatch.dismiss
 export const dismissNotSaved = reloginWatch.dismissNotSaved
 export const goLogin = () => location.replace('../login/login.html')
-// 名單傳不上去的橫幅（#2504）：橋連續上傳失敗滿 3 分鐘才會讓 bridgeApi.status 的 roster_fail 變真，恢復就變回假。
+// 名單傳不上去的橫幅（#2504）：橋連續上傳失敗滿 5 分鐘才會讓 bridgeApi.status 的 roster_fail 變真，恢復就變回假。
 // 橋沒有主動推事件，所以每分鐘讀一次（跟登入提醒同節奏，各掛一條計時器）；按「重試」才另外短時間追結果（lib/roster/roster-fail-bar.mjs）
 const rosterFailWatch = createRosterFailWatch({ status: () => bridgeApi.status(), retry: () => bridgeApi.retryRoster(), reactive })
 export const rosterFail = rosterFailWatch.st
@@ -178,6 +179,8 @@ export const narrowSheetGate = {
   whenSettled: () => Promise.all([narrowBack.whenSettled(), narrowFourth.whenSettled()]).then(() => {}),
 }
 export const pushNarrowSheet = record => narrowBack.pushSheet(record)
+export const narrowHangUpOnBack = createHangUpOnBack({ history: window.history, blocked: () => narrowSheetNav.sheet !== '' || narrowSheetGate.busy(), ensureRecord: () => narrowBack.enter() })
+window.addEventListener('popstate', e => { if (narrowHangUpOnBack.swallow()) e.stopImmediatePropagation() })
 window.addEventListener('popstate', e => { narrowBack.onPop(e.state); narrowFourth.onPop(e.state) })
 // 實際生效的頭像模式與文字底色（LINE 風格固定、其他外觀照使用者的值）。只用來「讀」；存檔與設定頁仍是 ui.dpMode／ui.bubble 自己的值，不會被洗掉
 export const lookNow = computed(() => effectiveLook(skin.value, { dpMode: ui.dpMode, bubble: ui.bubble }))

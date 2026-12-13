@@ -446,7 +446,6 @@ export const settingsApi = {
   guardGet: () => invoke('guard_get'),
   guardSet: on => invoke('guard_set', { on }),
   guardResume: () => invoke('guard_resume'),
-  askpassHelperInfo: () => invoke('askpass_helper_info'),
 }
 // 內建收發室橋的設定（狀態以 Rust 端為準）：每個設定都回新的狀態
 export const bridgeApi = {
@@ -463,7 +462,6 @@ export const bridgeApi = {
   retryTermFetch: () => invoke('bridge_retry_term_fetch'),
   setPermPhone: on => invoke('bridge_set_perm_phone', { on }),
   setMobileView: on => invoke('bridge_set_mobile_view', { on }),
-  setRemoteInput: on => invoke('bridge_set_remote_input', { on }),
   setScreenWatch: on => invoke('bridge_set_screen_watch', { on }),
   setUnaddressedTo: name => invoke('bridge_set_unaddressed_to', { name }),
   takeover: () => invoke('bridge_takeover', { confirmed: true }),

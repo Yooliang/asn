@@ -24,6 +24,36 @@ pub const PHONE_USAGE_WAIT: &str = "在這裡等，額度恢復後自動繼續";
 const TRUST_HEAD: &str = "Accessing workspace:";
 const BYPASS_HEAD: &str = "WARNING: Claude Code running in Bypass Permissions mode";
 
+pub const LOGIN_ASKABLE: bool = false;
+
+pub const LOGIN_BUTTON: &str = "登入";
+
+pub const LOGIN_PHONE_TEXT: &str = "需要登入";
+
+pub const LOGIN_COMMAND: &str = "/login";
+
+const LOGIN_SUBSCRIPTION: &str = "Claude account with subscription";
+
+const LOGIN_BIND_MENU: &str = "login-menu";
+
+const LOGIN_BIND_COMMAND: &str = "login-command";
+
+pub fn login_needs_command(screen: &ClaudeScreen) -> bool {
+    screen.kind == ClaudeScreenKind::Login && screen.options.is_empty()
+}
+
+pub(super) fn login_choices(screen: &ClaudeScreen) -> Vec<ClaudeOption> {
+    if screen.kind != ClaudeScreenKind::Login {
+        return Vec::new();
+    }
+    let known = login_needs_command(screen) || screen.options.first().is_some_and(|o| o.n == 1 && o.label.starts_with(LOGIN_SUBSCRIPTION));
+    if known {
+        vec![ClaudeOption { n: 1, label: LOGIN_BUTTON.to_string() }]
+    } else {
+        Vec::new()
+    }
+}
+
 pub fn phone_options(screen: &ClaudeScreen, complete: bool) -> Vec<ClaudeOption> {
     match screen.kind {
         // 游標不在「不放行」上就只能看，不給按鈕：送鍵的算法只認游標在第一項
@@ -46,6 +76,7 @@ pub fn phone_options(screen: &ClaudeScreen, complete: bool) -> Vec<ClaudeOption>
             })
             .collect(),
         ClaudeScreenKind::Question if complete => screen.options.clone(),
+        ClaudeScreenKind::Login => login_choices(screen),
         // 舊版手機沒有「按住」：認字給不花錢的兩顆，編號照畫面上的
         ClaudeScreenKind::UsageMenu => screen
             .options
@@ -104,8 +135,8 @@ pub(super) const FULL_LABEL_MAX: usize = 200;
 /// 照畫面原文的完整選項：權限框（#1445），以及信任資料夾、略過權限警告、換帳號、額度選單（#2439）。
 /// 其他框回空的（手機照舊用 `phone_options`）
 pub fn phone_options_full(screen: &ClaudeScreen) -> Vec<FullOption> {
-    screen
-        .options
+    let choices = if screen.kind == ClaudeScreenKind::Login { login_choices(screen) } else { screen.options.clone() };
+    choices
         .iter()
         // cap_chars 截斷時會補一個「…」，所以少留一個字
         .filter_map(|o| Some(FullOption { n: o.n, kind: full_kind(screen, o)?, label: cap_chars(&strip_unsafe(&o.label), FULL_LABEL_MAX - 1) }))
@@ -140,6 +171,7 @@ fn full_kind(screen: &ClaudeScreen, o: &ClaudeOption) -> Option<OptionKind> {
         ClaudeScreenKind::PlanApproval if !o.label.starts_with("Yes, ") => return None,
         ClaudeScreenKind::UsageMenu | ClaudeScreenKind::TrustFolder | ClaudeScreenKind::BypassWarning | ClaudeScreenKind::OtherAccount | ClaudeScreenKind::PlanApproval => OptionKind::AllowAlways,
         ClaudeScreenKind::Attention if screen.pickable => OptionKind::Other,
+        ClaudeScreenKind::Login if o.n == 1 && o.label == LOGIN_BUTTON => OptionKind::Other,
         _ => return None,
     })
 }
@@ -156,6 +188,11 @@ pub fn goes_to_phone(code: &str) -> bool {
         || code == status_code(ClaudeScreenKind::OtherAccount)
         || code == status_code(ClaudeScreenKind::PlanApproval)
         || code == status_code(ClaudeScreenKind::Attention)
+        || (LOGIN_ASKABLE && code == status_code(ClaudeScreenKind::Login))
+}
+
+pub fn goes_to_window_ask(code: &str) -> bool {
+    code == status_code(ClaudeScreenKind::TrustFolder) || code == status_code(ClaudeScreenKind::BypassWarning) || code == status_code(ClaudeScreenKind::Login)
 }
 
 /// 選項列開頭（可以有縮排）的游標符號換成空格：游標在哪一列不算內容。**雜湊就是從這份文字算的**，建請求和送字前重查
@@ -220,6 +257,10 @@ pub fn phone_text(screen: &str) -> Option<PromptText> {
         ClaudeScreenKind::TrustFolder => whole_box(screen, &[TRUST_HEAD]),
         ClaudeScreenKind::BypassWarning => whole_box(screen, &[BYPASS_HEAD]),
         ClaudeScreenKind::OtherAccount => whole_box(screen, &OTHER_ACCOUNT_HEADS),
+        ClaudeScreenKind::Login => {
+            let bind = if login_needs_command(&found) { LOGIN_BIND_COMMAND } else { LOGIN_BIND_MENU };
+            Some(PromptText { text: LOGIN_PHONE_TEXT.to_string(), complete: true, only_too_long: false, bind: bind.to_string(), countdown_allowed: false })
+        }
         ClaudeScreenKind::Question | ClaudeScreenKind::QuestionView => {
             let lines: Vec<&str> = screen.lines().map(str::trim_end).collect();
             let end = lines.iter().rposition(|l| !l.trim().is_empty())? + 1;

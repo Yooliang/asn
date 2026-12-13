@@ -132,10 +132,14 @@ fn typed(input: &std::sync::Arc<std::sync::Mutex<crate::view_input::TInput>>, se
     input.lock().unwrap().push(&w, 0);
 }
 
-fn set(data: &Path, manage: bool, input_off: bool, mobile_off: bool) {
+fn set(data: &Path, manage: bool, old_input_off: bool, mobile_off: bool) {
+    if old_input_off {
+        let body = serde_json::json!({"allow_remote_launch": manage, "mobile_view_off": mobile_off, "remote_input_off": true}).to_string();
+        crate::settings::atomic::write(&crate::bridge::settings_path(data), body.as_bytes(), crate::settings::atomic::SETTINGS).unwrap();
+        return;
+    }
     crate::bridge::update_settings(data, |s| {
         s.allow_remote_launch = manage;
-        s.remote_input_off = input_off;
         s.mobile_view_off = mobile_off;
     })
     .unwrap();
@@ -155,18 +159,18 @@ fn _2863_4_allowed每次重讀設定_同一個觀看關掉就不再允許() {
     set(data.path(), true, false, true);
     assert!(!port.allowed(), "mobile off（看的是手機）");
     set(data.path(), true, true, false);
-    assert!(port.allowed(), "只關打字：看畫面不受影響");
+    assert!(port.allowed(), "舊存檔的打字關閉值忽略");
     let (rig, _) = mux_rig();
     open_partner(&rig);
     set(data.path(), true, false, false);
     let (mut typing, ..) = live_port_of(rig, data.path(), "小乙", true, false);
     assert!(typing.allowed());
     set(data.path(), true, true, false);
-    assert!(!typing.allowed(), "input off：打字的工作階段結束");
+    assert!(typing.allowed(), "舊存檔的打字關閉值不結束打字");
 }
 
 #[test]
-fn _2863_4_打字每批重讀開關_紀錄只有次數不含打的字() {
+fn _3888_打字每批重讀遠端管理_舊打字欄位忽略_紀錄只有次數不含打的字() {
     use crate::view_stream::{End, TPort};
     let (rig, _) = mux_rig();
     open_partner(&rig);
@@ -180,23 +184,22 @@ fn _2863_4_打字每批重讀開關_紀錄只有次數不含打的字() {
     typed(&input, 1, "密碼HUNTER2", false);
     assert_eq!(port.input(1), Ok(Some(1)));
     assert_eq!(after(&runner), 1);
-    // 下一批之前本人關掉打字：這批一個字都不交
     set(data.path(), true, true, false);
     typed(&input, 2, "SECOND9", false);
-    assert_eq!(port.input(2), Err(End::NotAllowed));
-    assert_eq!(after(&runner), 1, "關掉之後的字不交");
-    // 遠端管理整個關掉也一樣
+    assert_eq!(port.input(2), Ok(Some(2)), "舊存檔的打字關閉值忽略");
+    assert_eq!(after(&runner), 2);
+    // 遠端管理整個關掉：這批一個字都不交
     set(data.path(), false, false, false);
     typed(&input, 3, "THIRD8", false);
     assert_eq!(port.input(3), Err(End::NotAllowed));
-    assert_eq!(after(&runner), 1);
+    assert_eq!(after(&runner), 2);
     // 終端收不下（假失敗，錯誤句裡帶著字）：紀錄仍然只有次數
     set(data.path(), true, false, false);
     *runner.inner.fail_substr.borrow_mut() = Some("FOURTH7".into());
     typed(&input, 4, "FOURTH7", false);
     assert_eq!(port.input(4), Err(End::InputStopped));
     let log = shell.0.borrow().join("\n");
-    assert!(log.contains("typed=9"), "{log}");
+    assert!(log.contains("typed=16"), "{log}");
     for secret in ["HUNTER2", "密碼", "SECOND9", "THIRD8", "FOURTH7", "秘密"] {
         assert!(!log.contains(secret), "紀錄帶出了打的字或畫面：{log}");
     }

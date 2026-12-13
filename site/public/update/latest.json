@@ -1,15 +1,11 @@
 {
-  "version": "0.3.24",
-  "notes": "- 新增：手機按麥克風改成一整個語音輸入畫面，字邊講邊出來、自動捲到最後一句；停頓多久都不會自己結束，按「編輯」帶回輸入框，按「送出」直接寄出；輸入框原本有的字會一起帶進來\n- 改善：手機的用量抽屜重新排過，分成三區\n- 改善：帳號卡的雲端代理排法和設備一樣，名字照廠家寫；配對分成兩頁，先複製要給代理的話，再貼設備碼\n- 改善：對同一位夥伴連按兩次操作，前一次的結果也會留在對話裡\n- 修正：群組剛改完名，名單還沒跟上時不會又跳回舊名",
-  "pub_date": "2026-12-13T04:27:56.004Z",
+  "version": "0.3.26",
+  "notes": "- 新增：訊息裡連續幾行用「|」或全形「｜」隔開時，會排成表格\n- 新增：電腦視窗拉窄時，對話也能用語音輸入\n- 新增：電腦視窗拉窄時，雲端代理的金鑰還在畫面上就要離開，會先問你一聲\n- 改善：夥伴卡在「信任這個資料夾」、權限警告或要登入時，還沒進名單的視窗也會跳出讓你處理的框；要登入時只放一顆登入鈕\n- 改善：額度不夠、沒有自動換班時，夥伴本人也會收到通知，先把交接寫好\n- 改善：夥伴超過 5 分鐘沒動靜才算離線（原本 3 分鐘）\n- 改善：你寄給夥伴的信，夥伴視窗裡只出現你寫的內容\n- 改善：手機語音輸入比較聽得懂常用英文詞\n- 改善：版本更新記錄會列出中間跳過的版本\n- 改善：設定頁最下面沒有作用的「進階」拿掉了\n- 改善：從群組選「加我的另一個 AI」時，畫面直接捲到加人那一區\n- 修正：手機語音連按送出時，往來記錄不再多出一模一樣的一筆\n- 修正：手機語音輸入停頓時不再響提示音，上一版這項沒生效（Android 13 以上）\n- 修正：剛開還沒說話就中斷的夥伴，自動接回時會重新開一個，不再顯示開不起來\n- 修正：夥伴用命令列回過的信，不再被當成沒回而寄出提醒\n- 修正：拖曳排序設備到一半被來電之類打斷時，不會亂改順序\n- 修正：清新 Bubble 外觀下「分組依」的選項不再少一項\n- 修正：超長截圖做標註後匯出，不再先被壓窄\n- 修正：手機退出群組後，對話頁的群組清單不再變空",
+  "pub_date": "2026-12-13T18:19:39.009Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybnkxaUVQNklFNWROUXMrNytlTzNQQXcvTXRNSHZUZUhmZVlBU28rSlZTMkpHWTZGMnA5SWxuWTBRUWdDSWtERlV4cWNIa1dkZ1dMSy93OHJXdEFlN0FvPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MTM2MDQ1CWZpbGU6QVNOXzAuMy4yNF94NjQtc2V0dXAuZXhlCk5heEE3UG90NjVHWVc2RTNWRGJkTmhMM281bUl2VVByVTYxNk9vcVdPNGJKeXFPOGJadUd5ZFF1K3M5WkYzZmJ3d2k3WUdzKytQMmFndjgweTZpNUJ3PT0K",
-      "url": "https://asnmessenger.web.app/update/ASN_0.3.24_x64-setup.exe"
-    },
-    "linux-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybjZHaTR5NDdQamF5T0ExY3o2enE0R3dVSGhCYThVQ0dTNDFXTXRTQkY5VGRPSG1pWm9nT0hFQ1pSNXVSd1Irbnd1Vmt1cDI0MGY2ZVNaM0w5bDRWOVFrPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MTM2NzQ0CWZpbGU6QVNOXzAuMy4yNF9hbWQ2NC5BcHBJbWFnZQpmbFZ1VUI5cGt5MGNRRzU0QzRuQjQwOXhhMGFKT1lrdVU2ZzBjd3I1azRMTVhuaUxWdzRwSm5sK0taY291UXVoWStCWjZCelVMYXNtd21hTnBmS1pDQT09Cg==",
-      "url": "https://asnmessenger.web.app/update/ASN_0.3.24_amd64.AppImage"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybnpMREFmbmNSOTZwM3YwZzN2N0JEaDJLbkxycTQxY2xWK0dPREg0MUkwZ2MxbnlPOEJDVFhPVUdlRlVGQkNOejZTeVczMVVsYmtuQ3dlWnRUc2hJVXdNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MTg1OTI4CWZpbGU6QVNOXzAuMy4yNl94NjQtc2V0dXAuZXhlCjNwY2wwbUVhenpaRHdzQUJWbHB6TEl5TWszdjBmSEZlTFFLNk1TQkMzUjNaVjFQU2Q3NFQzVml6YklaemZ3ZWFGbG5QNDZZOE1HdDJkKzMxWUYvMUJBPT0K",
+      "url": "https://asnmessenger.web.app/update/ASN_0.3.26_x64-setup.exe"
     }
   }
 }

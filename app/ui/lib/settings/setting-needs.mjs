@@ -99,7 +99,6 @@ export const ITEM_NEEDS = build(
   group(['bridge'], 'bridge-screen-watch', 'file.bridge.screen_watch_off'),
   group(['bridge'], 'bridge-perm-phone', 'file.bridge.perm_phone_off'),
   group(['bridge'], 'bridge-mobile-view', 'file.bridge.mobile_view_off'),
-  group(['bridge'], 'bridge-remote-input', 'file.bridge.remote_input_off'),
   group(['bridge'], 'bridge-unaddressed', 'file.bridge.unaddressed_to'),
   group(['bridge'], 'bridge-takeover', 'bridge-takeover-yes', 'bridge-takeover-no', 'file.bridge.allow_takeover'),
   // 九、啟動設定：本機開 AI 視窗、安裝與偵測 AI 工具
@@ -109,7 +108,6 @@ export const ITEM_NEEDS = build(
   group(['hostAgents'], 'launch-install-ask', 'launch-install-yes', 'launch-install-no'),
   group(['hostAgents'], 'launch-recheck'),
   group(['hostAgents'], 'pi-setup-ask', 'pi-setup-install', 'pi-setup-cancel', 'pi-setup-remove', 'pi-login'),
-  group(['hostAgents'], 'askpass-copy'),
   // 十、用量
   group(['claudeLocalLogs'], 'usage-refresh'),
   // 十一、更新

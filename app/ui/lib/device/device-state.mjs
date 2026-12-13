@@ -71,7 +71,7 @@ export function engineEvidence(engines = []) {
  *   - phone：isPhoneDevice 的結果（後台平台優先、再看名單種類）
  *   - asnOnline：這台現在有沒有在線的 ASN 視窗（名單帶的 asn，只有 ASN 應用程式會回報；橋與雲端代理不會）
  *   - rep：這台的帳號回報（acct_list：{ error, reportedAt, asnOnline }）。電腦版 ASN 與無頭橋都會送，雲端代理也可能送（#3408）；
- *     後台存最後一次的時間；回報裡的 asnOnline 是後台查的「3 分鐘內有 ASN 回報在線」，手機讀到的也保留這個欄位
+ *     後台存最後一次的時間；回報裡的 asnOnline 是後台查的「5 分鐘內有 ASN 回報在線」，手機讀到的也保留這個欄位
  *   - engines：這台名單上各視窗的引擎；全部是 'cloud'（雲端代理）才是雲端
  * 平台（platform）不能拿來判斷：機器橋也會回報 linux／windows，有一台虛擬機就是 linux。
  *

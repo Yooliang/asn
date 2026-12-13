@@ -2,29 +2,29 @@
   "_comment": "WezTerm 固定版本與雜湊的唯一來源。Windows 的 fetch-wezterm.mjs、Linux 的 wezterm_fetch.rs（編譯時讀入，取自本 repo 自建 release 的 linux_tag）、CI 的探測腳本都以這裡為準；換版本要全部一起換並重新做真機驗證。linux_aarch64 是 ARM 版（aarch64）的表，與 linux 同形（每個發行版鍵：tarball、sha256、size；tarball 檔名要含 aarch64、不與 linux 的檔名相同）；目前有 ubuntu-22.04（Ubuntu 24.04 也用它）與 debian-12 兩包；表裡沒有的發行版＝ARM 還沒有支援。",
   "version": "20240203-110809-5046fc22",
   "release_base": "https://github.com/Yooliang/asn/releases/download",
-  "linux_tag": "wezterm-20240203-110809-5046fc22-asn.4",
+  "linux_tag": "wezterm-20240203-110809-5046fc22-asn.5",
   "raw_base": "https://raw.githubusercontent.com/wezterm/wezterm",
   "license_sha256": "37db33bbbd7348969eda397b89a16f252d56c1ca7481b6ccaf56ccdcbab5dcca",
   "windows_zip_sha256": "57e5d03b585303d81e8b8e96d1230362852eb39aca92b3b29c7a42cfb82f9ac4",
   "windows_zip_size": 66162319,
   "windows_bundle": {
-    "_comment": "Windows 安裝檔實際附的 WezTerm：本 repo 的 wezterm-build.yml 自建（上游 version 加上上游 #7706 與 ASN 修補 0001（build_proc 改迭代、深度上限 64，#1896）、0002（父行程啟動時間要早於子行程，#1914）、0003（mux-server 定時寫存活訊號 heartbeat.json，#1897）；清單見 docs/design/WEZTERM-自建修改清單.md），fetch-wezterm.mjs 只從這裡取，先驗 attestation 再驗雜湊與大小，任何一項失敗就讓建置失敗，不退回上游。上面的 windows_zip_sha256／windows_zip_size 是上游官方壓縮檔，只給 CI 自建時核對現成檔用。",
+    "_comment": "Windows 安裝檔實際附的 WezTerm：本 repo 的 wezterm-build.yml 自建（上游 version 加上上游 #7706 與 ASN 修補 0001（build_proc 改迭代、深度上限 64，#1896）、0002（父行程啟動時間要早於子行程，#1914）、0003（mux-server 定時寫存活訊號 heartbeat.json，#1897）、0004（mux-server 對沒在用的窗格放掉訂閱，#2460）；清單見 docs/design/WEZTERM-自建修改清單.md），fetch-wezterm.mjs 只從這裡取，先驗 attestation 再驗雜湊與大小，任何一項失敗就讓建置失敗，不退回上游。上面的 windows_zip_sha256／windows_zip_size 是上游官方壓縮檔，只給 CI 自建時核對現成檔用。",
     "repo": "Yooliang/asn",
-    "tag": "wezterm-20240203-110809-5046fc22-asn.4",
+    "tag": "wezterm-20240203-110809-5046fc22-asn.5",
     "signer_workflow": "Yooliang/asn/.github/workflows/wezterm-build.yml",
-    "zip": "WezTerm-windows-20240203-110809-5046fc22-asn.4.zip",
-    "sha256": "84cfb7b5d2dbbfcf122f296eae9eb84526cb3ad3346d4af8e7a29696c4ae9243",
-    "size": 46671337
+    "zip": "WezTerm-windows-20240203-110809-5046fc22-asn.5.zip",
+    "sha256": "96c7db2fe67b255bc41e8b5f2c04424ce33db48f503896b00c9d9bdf812a7114",
+    "size": 46667666
   },
   "linux": {
-    "ubuntu-22.04": { "tarball": "wezterm-20240203-110809-5046fc22-asn.4.Ubuntu22.04.tar.xz", "sha256": "c057cdeed782e2f0cb18e94d0a8a28293441f74ad0dab8e2cd976da3e4926aa1", "size": 15821164 },
-    "ubuntu-20.04": { "tarball": "wezterm-20240203-110809-5046fc22-asn.4.Ubuntu20.04.tar.xz", "sha256": "b45486476110c4c4754dcb3548a12485d4fa28cffc7d60c7bad9fcd05f323206", "size": 15777640 },
-    "debian-12": { "tarball": "wezterm-20240203-110809-5046fc22-asn.4.Debian12.tar.xz", "sha256": "46949a6bf1ef0d748bd41cf64e9e482958610232e72dd83a6c3013a33653a99e", "size": 15829624 },
-    "debian-11": { "tarball": "wezterm-20240203-110809-5046fc22-asn.4.Debian11.tar.xz", "sha256": "45c55778f8363e7dc4c88d4389c18362beea9acb1d808e0df8f13e7cfab5b602", "size": 15747708 },
-    "debian-10": { "tarball": "wezterm-20240203-110809-5046fc22-asn.4.Debian10.tar.xz", "sha256": "3568854077374ac5ebe9228b40e19599d5c1a47ef0692bf1dbc751298df29ea8", "size": 15715460 }
+    "ubuntu-22.04": { "tarball": "wezterm-20240203-110809-5046fc22-asn.5.Ubuntu22.04.tar.xz", "sha256": "0fa3ea26a877e16ccd3cf3baf1eedf8746a8445f99c1330d4b39265167a3d421", "size": 15820804 },
+    "ubuntu-20.04": { "tarball": "wezterm-20240203-110809-5046fc22-asn.5.Ubuntu20.04.tar.xz", "sha256": "48d4a2de58d514ed10fec48976f501fbdcb1c8e25711daebc0e9588ca9a7c9b9", "size": 15789428 },
+    "debian-12": { "tarball": "wezterm-20240203-110809-5046fc22-asn.5.Debian12.tar.xz", "sha256": "58ea02f62e061259b59af3a70c1bff5c8d13830c65c79a84dfe4c0dc2b249be7", "size": 15834552 },
+    "debian-11": { "tarball": "wezterm-20240203-110809-5046fc22-asn.5.Debian11.tar.xz", "sha256": "3db8f9adabfadfa4dc85e96260d20fd90543683f5b065f29c56d0b1f75a8d14f", "size": 15743312 },
+    "debian-10": { "tarball": "wezterm-20240203-110809-5046fc22-asn.5.Debian10.tar.xz", "sha256": "91ec13e4e9de219280bb675c5fda7e012c6bd774ee888ec4580f76d96e983773", "size": 15725232 }
   },
   "linux_aarch64": {
-    "ubuntu-22.04": { "tarball": "wezterm-20240203-110809-5046fc22-asn.4.Ubuntu22.04.aarch64.tar.xz", "sha256": "d8cdb9de751689cd2c71587e61f7574c631fbc47d35d4a7eaa98a41deb5077c3", "size": 15190772 },
-    "debian-12": { "tarball": "wezterm-20240203-110809-5046fc22-asn.4.Debian12.aarch64.tar.xz", "sha256": "05b3fefdbf586432baa423e25595d11cccfa5207ed0295a3d73ee2a22a0313a5", "size": 15172780 }
+    "ubuntu-22.04": { "tarball": "wezterm-20240203-110809-5046fc22-asn.5.Ubuntu22.04.aarch64.tar.xz", "sha256": "7e03be5afee292b57b28e3b30fc5b910dc3a3942ae5b82639b873e44af735d40", "size": 15192448 },
+    "debian-12": { "tarball": "wezterm-20240203-110809-5046fc22-asn.5.Debian12.aarch64.tar.xz", "sha256": "b132ac12781eb16c71020e2a91a1ff051da9affb20ff5cdcd0bf871b4969c03d", "size": 15173872 }
   }
 }

@@ -68,6 +68,18 @@ test('設定畫面條目：目前版本標「目前版本」、較新未發的�
   assert.deepEqual(notesToLines('- 甲\n\n  乙 \n'), ['甲', '乙'])
 })
 
+test('設定畫面條目：跳過的中間版本全列出標可更新，比新版還新的不顯示（#2107）', () => {
+  const entries = parseChangelog('## 0.2.64（2026-11-23）\n- 未發\n## 0.2.63（2026-11-22）\n- 六三\n## 0.2.62（2026-11-21）\n- 六二\n## 0.2.61（2026-11-20）\n- 六一\n## 0.2.60（2026-11-19）\n- 六零\n## 0.2.59（2026-11-18）\n- 目前\n## 0.2.58（2026-11-17）\n- 舊')
+  const v = buildLogView({ entries, current: '0.2.59', available: { version: '0.2.63', notes: '- 新版說明' } })
+  assert.deepEqual(v.map(x => [x.version, x.tag]), [
+    ['0.2.63', 'update'], ['0.2.62', 'update'], ['0.2.61', 'update'], ['0.2.60', 'update'],
+    ['0.2.59', 'current'], ['0.2.58', ''],
+  ])
+  assert.deepEqual(v[0].lines, ['新版說明'], '新版照舊用 update_check 的 notes')
+  assert.deepEqual(v[1].lines, ['六二'], '中間版本用自己的條目內容')
+  assert.ok(!v.some(x => x.version === '0.2.64'), '比 available 還新的未發版本不顯示')
+})
+
 test('寫進 CHANGELOG：加在最上面、同版本替換、空檔也行、多行說明變條列', () => {
   const base = '# 標題\n\n## 0.1.2（2026-10-21）\n- 舊\n'
   const a = addChangelogSection(base, { version: '0.1.3', date: '2026-10-22', notes: '甲\n乙' })

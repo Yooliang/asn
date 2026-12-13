@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import vm from 'node:vm'
-import { BAR_PROBES, QUOTA_PROBES, SCENARIOS, barProbeSource, mcardsProbeSource, probeKind, probeSource, resetRoster, shotPath, tableFor } from '../smoke/smoke-lib.mjs'
+import { BAR_PROBES, QUOTA_PROBES, SCENARIOS, barProbeSource, mcardsProbeSource, probeKind, probeSource, resetRoster, SMOKE_NOW, shotPath, tableFor } from '../smoke/smoke-lib.mjs'
 import { resetWhen } from '../../ui/lib/account/account-quota.mjs'
 
 test('大按鈕探測式：去掉「▾」的正規式保留 \s（不會變成字母 s）', () => {
@@ -15,7 +15,7 @@ test('大按鈕探測式：去掉「▾」的正規式保留 \s（不會變成�
 test('情境：電腦「我的帳號」兩條各自重置時間；已過的那條不列、不寫舊百分比', () => {
   const ok = SCENARIOS.find(s => s.name === 'list-roster-resets'), past = SCENARIOS.find(s => s.name === 'list-roster-reset-passed')
   assert.ok(ok && past)
-  const now = Date.now()
+  const now = SMOKE_NOW
   const r = resetRoster(now)
   const c = r.accounts.find(a => a.vendor === 'claude')
   assert.equal(resetWhen(c.windows[0].resets_at, now), '約 3 小時後重置')
@@ -45,5 +45,5 @@ test('情境：手機「設備與帳號」三行卡片、Max 方案、舊資料�
   assert.ok(!shotPath(sc.shot, {}).includes('asn-wt'), '預設存到暫存資料夾，不在 repo 裡')
   const t = tableFor(sc).android_acct_roster
   assert.equal(t.accounts.find(a => a.vendor === 'claude').plan, 'claude_max')
-  assert.ok(t.accounts.some(a => a.windows.some(w => Date.parse(w.read_at) < Date.now() - 6 * 3600_000)), '有一張舊資料卡')
+  assert.ok(t.accounts.some(a => a.windows.some(w => Date.parse(w.read_at) < SMOKE_NOW - 6 * 3600_000)), '有一張舊資料卡')
 })
