@@ -357,7 +357,55 @@ async fn _3891_同一筆取消重送_只處理一次() {
     rig.queue_cancel(1, "PC1");
     core.pull("bell", T0 + 2).await;
     assert_eq!(rig.stopped().len(), 1);
+    assert_eq!(rig.cancel_results().len(), 1, "第二次重送不再回報任何取消結果");
     assert_eq!(rig.cancel_results().iter().filter(|r| r["detail"] == json!(crate::bridge::launcher::cancel::CANCEL_CLOSED)).count(), 1);
+}
+
+const HOUR: u64 = 3_600_000;
+
+fn launcher_of(rig: &Rig) -> Arc<Launcher> {
+    rig.launcher.lock().unwrap().clone().expect("核心已接上開窗")
+}
+
+#[tokio::test]
+async fn _3891_開窗後過了一小時再取消_登記還在_走正常取消不說重開過() {
+    let rig = Rig::new();
+    let mut core = opened(&rig).await;
+    launcher_of(&rig).age_opened_for_test(3 * HOUR);
+    rig.queue_cancel(1, "PC1");
+    core.pull("bell", T0 + 1).await;
+    assert_eq!(rig.stopped().len(), 1);
+    let last = rig.last();
+    assert_eq!((last["outcome"].clone(), last["detail"].clone()), (json!("closed"), json!(crate::bridge::launcher::cancel::CANCEL_CLOSED)));
+}
+
+#[tokio::test]
+async fn _3891_超過一天才回找不到紀錄() {
+    let rig = Rig::new();
+    let mut core = opened(&rig).await;
+    launcher_of(&rig).age_opened_for_test(24 * HOUR + 1);
+    rig.queue_cancel(1, "PC1");
+    core.pull("bell", T0 + 1).await;
+    assert!(rig.stopped().is_empty() && rig.env.asked.lock().unwrap().is_empty());
+    assert_eq!(rig.last()["detail"], json!(crate::bridge::launcher::cancel::CANCEL_NO_RECORD));
+}
+
+#[tokio::test]
+async fn _3891_登記滿五十筆_最舊的被擠出才回找不到紀錄() {
+    let rig = Rig::new();
+    let mut core = rig.core(T0, None);
+    let l = launcher_of(&rig);
+    for n in 1..=51 {
+        l.note_opened_for_test(&json!({"id": uid(n), "name": WINDOW}), Some(RESERVED.to_string()));
+    }
+    rig.queue_cancel(1, "PC1");
+    rig.queue_cancel(2, "PC1");
+    core.pull("bell", T0 + 1).await;
+    let results = rig.cancel_results();
+    assert_eq!(results.len(), 2);
+    let by_id = |n: u32| results.iter().find(|r| r["id"] == json!(uid(n))).cloned().expect("有回報");
+    assert_eq!(by_id(1)["detail"], json!(crate::bridge::launcher::cancel::CANCEL_NO_RECORD));
+    assert_ne!(by_id(2)["detail"], json!(crate::bridge::launcher::cancel::CANCEL_NO_RECORD));
 }
 
 #[tokio::test]

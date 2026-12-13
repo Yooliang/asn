@@ -12,6 +12,7 @@ pub struct Cancels {
 }
 
 const OPENED_MAX: usize = 50;
+const OPENED_KEEP_MS: u64 = 24 * HOUR_MS;
 const RELEASE_POLLS: u32 = 5;
 
 pub const CANCEL_CLOSED: &str = "已取消：沒進到對話的視窗已經關掉，可以重新開";
@@ -49,15 +50,28 @@ impl Launcher {
         let s = |k: &str| l.get(k).and_then(Value::as_str).unwrap_or("").to_string();
         let now = now_ms();
         let mut v = self.cancel.opened.lock().unwrap_or_else(|e| e.into_inner());
-        v.retain(|o| now.saturating_sub(o.at) < HOUR_MS);
+        v.retain(|o| now.saturating_sub(o.at) < OPENED_KEEP_MS);
         v.push(Opened { id: s("id"), name_lower: s("name").to_lowercase(), session, at: now });
         while v.len() > OPENED_MAX {
             v.remove(0);
         }
     }
 
+    #[cfg(test)]
+    pub fn note_opened_for_test(&self, l: &Value, session: Option<String>) {
+        self.note_opened(l, session);
+    }
+
+    #[cfg(test)]
+    pub fn age_opened_for_test(&self, ms: u64) {
+        for o in self.cancel.opened.lock().unwrap_or_else(|e| e.into_inner()).iter_mut() {
+            o.at = o.at.saturating_sub(ms);
+        }
+    }
+
     fn opened_of(&self, id: &str) -> Option<Option<String>> {
-        self.cancel.opened.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|o| o.id == id).map(|o| o.session.clone())
+        let now = now_ms();
+        self.cancel.opened.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|o| o.id == id && now.saturating_sub(o.at) < OPENED_KEEP_MS).map(|o| o.session.clone())
     }
 
     async fn release_cancelled(&self, id: &str) {
