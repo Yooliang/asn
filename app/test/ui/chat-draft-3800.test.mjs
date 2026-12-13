@@ -124,6 +124,46 @@ test('#3800 手機退回清單再進來：對話窗格整個卸掉重掛，字�
   } finally { m.unmount() }
 })
 
+test('#3800 終端送到一半切走、送失敗退回：字回到原本那一位，下一位是空的', async () => {
+  const typed = []
+  const FakeTerm = {
+    props: ['partnerId'],
+    emits: ['unsent', 'used'],
+    setup(props, { emit, expose }) {
+      let waiting = ''
+      const fail = () => { const t = waiting; waiting = ''; if (t) emit('unsent', t) }
+      expose({ sendLine: t => { waiting = t; typed.push(t) }, takeFocus: () => false })
+      Vue.watch(() => props.partnerId, fail)
+      Vue.onBeforeUnmount(fail)
+      return () => null
+    },
+  }
+  let P = null, vm = null
+  const Pane = { ...ChatPane, components: { ...ChatPane.components, TermView: FakeTerm } }
+  const Wrap = { props: ['s'], setup: p => () => Vue.h(Pane, { ...p.s, ref: el => { if (el) vm = el } }) }
+  const m = mountComponent(Wrap, V => ({ s: (P = V.reactive({
+    friend: friend(1), selfNode: 'M1', log: [], active: true,
+    termViewApi: { state: async () => ({ state: 'ok' }), input: async () => {} },
+  })) }))
+  const wait = async () => { for (let i = 0; i < 6; i++) { await new Promise(r => setTimeout(r, 0)); await m.nextTick() } }
+  const box = () => m.find('textarea').value
+  try {
+    await wait()
+    vm.toggleTerm()
+    await wait()
+    await m.trigger(m.find('textarea'), 'input', { value: '打給一號終端的指令' })
+    await m.trigger(m.find('textarea').closest('form'), 'submit')
+    await wait()
+    assert.deepEqual(typed, ['打給一號終端的指令'])
+    P.friend = friend(2)
+    await wait()
+    assert.equal(box(), '')
+    P.friend = friend(1)
+    await wait()
+    assert.equal(box(), '打給一號終端的指令')
+  } finally { m.unmount() }
+})
+
 test('#3800 切換之後才回來的字退給原本那一位：傳照片的說明、終端沒送進去的字', () => {
   const src = name => fs.readFileSync(new URL(`../../ui/lib/chat/chatpane/${name}`, import.meta.url), 'utf8')
   const photo = src('pane-photo.mjs'), compose = src('pane-compose.mjs')
