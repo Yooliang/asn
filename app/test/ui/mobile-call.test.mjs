@@ -323,7 +323,7 @@ test('外殼橋：事件用字串推進來；外殼太舊沒有通話方法就�
   assert.equal(androidBridge({ AsnAndroid: { vibrate() {} } }).call, null)
 })
 
-test('手機通話：開始聽時把名字（JSON 陣列字串）交給外殼；沒給就是空陣列', async () => {
+test('手機通話：開始聽時把名字加常用英文詞（JSON 陣列字串）交給外殼；沒給名字就只有英文詞（#3779）', async () => {
   const seen = []
   const mk = hints => {
     const native = fakeNative()
@@ -335,6 +335,6 @@ test('手機通話：開始聽時把名字（JSON 陣列字串）交給外殼；
   assert.equal(await a.start([]), true)
   const b = mk(undefined)
   assert.equal(await b.start([]), true)
-  assert.deepEqual(seen, ['["希緒","正見"]', '[]'])
+  assert.deepEqual(seen, ['["希緒","正見","issue","PR","commit","merge","Claude","ASN"]', '["issue","PR","commit","merge","Claude","ASN"]'])
   await a.end(); await b.end()
 })
