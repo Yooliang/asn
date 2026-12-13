@@ -106,3 +106,5 @@
 .asn-hover-tip.at-end{left:auto;right:0;transform:none}
 .asn-hover-tip.at-end::after{left:auto;right:10px;margin-left:0}
 .asn-hover-host:hover>.asn-hover-tip,.asn-hover-host:focus-within>.asn-hover-tip{display:block}
+.asn-frost{isolation:isolate; backdrop-filter:blur(18px); -webkit-backdrop-filter:blur(18px)}
+.asn-frost::before{content:''; position:absolute; inset:0; z-index:-1; background:var(--panel-soft); opacity:.86; pointer-events:none}

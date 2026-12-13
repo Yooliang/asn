@@ -11,6 +11,7 @@ import {
   noticeLastAt, noticeUnread, tabDot
 } from '../../lib/mobile/mobile.mjs'
 import { createSheetCloser } from '../../lib/mobile/sheet-closer.mjs'
+import { bindSheetBack } from '../../lib/mobile/sheet-back.mjs'
 import { showResult } from '../../lib/core/ui-kit.mjs'
 import { MOBILE_PHASE_TEXT, createMobileCall } from '../../lib/mobile/mobile-call.mjs'
 import { canDictate, createMobileDictation } from '../../lib/mobile/mobile-dictation.mjs'
@@ -307,8 +308,19 @@ export function useChats() {
       })),
     } : null
     // 語音輸入（純輸入法，不限對象）：同一套外殼；這支手機沒有語音辨識服務就不給（畫面不出現按鈕）
+    const voiceHeld = ref(false)
+    let voiceOnBack = null
+    const voiceSheet = bindSheetBack({ record: 'voice', nav, push: sheet => go({ tab: nav.tab, chat: nav.chat, sheet }), gate: fourthNav, isOpen: () => voiceHeld.value, onBack: () => voiceOnBack?.() })
+    const holdBack = onBack => {
+      if (!voiceSheet.open()) return null
+      voiceOnBack = onBack
+      voiceHeld.value = true
+      return () => { voiceOnBack = null; voiceHeld.value = false }
+    }
     const dictApi = canDictate(bridge?.call) ? {
       newDictation: ({ hints, onText } = {}) => createMobileDictation({ hints, onText, native: bridge.call, reactive, log: m => console.info('[ASN]', m) }),
+      holdBack,
+      keepAwake: on => bridge?.keepAwake(on),
     } : null
     const onCallState = on => { callOn.value = on; if (on) speaker?.stop(); bridge?.keepAwake(on) }   // 開始通話就停掉念出（兩邊不要同時出聲）
     const sendTo = async (id, text, opts) => { if (isRoomChat(id)) return postRoom(id, text, opts); const r = await core.send(id, text, opts); if (!r.ok) console.info('[ASN] send failed', r.error) }
