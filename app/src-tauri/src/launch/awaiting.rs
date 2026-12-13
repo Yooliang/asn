@@ -162,12 +162,12 @@ fn real_starting(now_ms: u64) -> Vec<Awaiting> {
 
 /// 不經快取、現讀一次（撞名檢查用：剛開的視窗 5 秒內就要看得到，舊快取可能還是開窗前的空清單）
 fn fresh_starting() -> Vec<Awaiting> {
-    #[cfg(all(feature = "gui", not(test)))]
+    #[cfg(all(term_host, not(test)))]
     {
         let Some(all_files) = stuck_resume::all_session_files() else { return Vec::new() };
         identify_starting(&switch::RealOs, &super::term::partner_rows(), &all_files)
     }
-    #[cfg(not(all(feature = "gui", not(test))))]
+    #[cfg(not(all(term_host, not(test))))]
     {
         Vec::new()
     }
@@ -401,6 +401,35 @@ mod tests {
         assert!(holds_name(&identify_starting(&os, &[row("7", "小乙")], &[]), "小乙", false), "連按兩次的第二次落在 30 秒內也要擋");
         assert!(identify_all(&os, &[row("7", "小乙")], &[], NOW).is_empty(), "名單上的等確認顯示照舊要滿 30 秒");
         assert!(!holds_name(&identify_starting(&os, &[row("7", "小乙")], &[live(502)]), "小乙", false), "已經有 sessions 檔的交給既有的同名檢查");
+    }
+
+    fn linux_fake() -> Fake {
+        Fake {
+            table: vec![p(MUX, 1, switch::MUX_SERVER_COMM), p(501, MUX, "bash"), p(502, 501, "claude")],
+            cmd: HashMap::from([(502, "claude --dangerously-skip-permissions -n 小乙 --remote-control 小乙".to_string())]),
+            started: HashMap::from([(MUX, MUX_AT), (501, NOW - 5_000), (502, NOW - 5_000)]),
+            wez: vec![],
+        }
+    }
+
+    #[test]
+    fn _3816_無頭版終端服務底下的同名視窗占名字_關掉就放掉() {
+        let os = linux_fake();
+        assert!(holds_name(&identify_starting(&os, &[row("7", "小乙")], &[]), "小乙", true), "無頭版的終端服務程序名是截短的，也要認得，第二次開同名要擋");
+        let mut gone = linux_fake();
+        gone.table.retain(|x| x.pid != 502);
+        assert!(!holds_name(&identify_starting(&gone, &[row("7", "小乙")], &[]), "小乙", true), "視窗關掉之後可以再開");
+        assert!(!holds_name(&identify_starting(&os, &[row("7", "小乙")], &[live(502)]), "小乙", true), "已經進到對話的交給既有的同名檢查");
+    }
+
+    #[test]
+    fn _3816_守門_撞名檢查的現讀在無頭版也開() {
+        let src = include_str!("awaiting.rs");
+        let start = src.find("fn fresh_starting()").expect("找不到 fresh_starting");
+        let end = start + src[start..].find("pub(crate) fn real_holds_name").expect("找不到 real_holds_name");
+        let body = &src[start..end];
+        assert!(body.contains("#[cfg(all(term_host, not(test)))]"), "無頭版（term_host）也要現讀等確認的視窗");
+        assert!(!body.contains("feature = \"gui\""), "不能只在有畫面的建置才現讀");
     }
 
     #[test]
