@@ -1,15 +1,11 @@
 {
-  "version": "0.3.22",
-  "notes": "- 新增：開新夥伴改成六步，一路看得到做到哪：設備、模型、設定、啟動、回報、完成\n- 新增：帳號頁的「雲端」欄可以按「配對」，貼上雲端代理給的設備碼就加入，不用再抄金鑰\n- 新增：語音輸入邊講邊出現在輸入框，停頓一下不會中斷\n- 新增：手機送出切換帳號後，那台電腦還沒取走時可以取消\n- 新增：沒有畫面的 Linux 電腦可以用指令列出已配對的手機，也能忘記其中一支\n- 改善：電腦視窗拉窄時，分頁列、頁頭和「＋」選單都跟手機同一份\n- 改善：群組發言和命令列寄信不再有每小時次數上限，AI 互相叫醒也不再有輪數上限\n- 改善：對夥伴送「/指令」的結果顯示在那位夥伴的對話裡，不再混進通知\n- 改善：訊息和附件下面的「回覆、複製、儲存」字變小、顏色一致\n- 改善：帳號頁不再列出已經沒有任何設備在用的帳號\n- 改善：ASN 開的 Claude 夥伴預設不再出現在 claude.ai 的遠端清單，換帳號後不會再冒出重複的對話\n- 修正：電腦視窗拉窄停在名單時收到的信，會算進未讀\n- 修正：兩個視窗同名時，撞名提醒只會送到改名的那一個\n- 修正：這一版沒有 Linux 安裝檔時，Linux 設備不再顯示按了會失敗的「更新」\n- 修正：沒有畫面的 Linux 電腦登入時存不下金鑰，不會再留下一台沒人用的設備",
-  "pub_date": "2026-12-12T17:05:23.426Z",
+  "version": "0.3.23",
+  "notes": "- 新增：群組可以改名，由建立群組的人在「成員與設定」最上面改\n- 新增：啟動設定多一個「讓 claude.ai 能遠端接手這位夥伴」，預設不勾\n- 新增：新電腦第一次連上會提醒一次\n- 新增：沒有畫面的 Linux 電腦，夥伴程式或終端服務當掉時會自動接回\n- 新增：沒有畫面的 Linux 電腦換了 Claude 帳號後，會自動存進帳號庫\n- 新增：pi 的「僅顯示」列也有「終端」鈕\n- 改善：對話跨日的地方標出日期（今日、昨日、11/25），放過一夜也會跟著換\n- 改善：名單依活躍度分組時多了「待處理」和「忙碌」，要你動手的夥伴排在最上面，名字旁不再寫「（暫離）」\n- 改善：改名、換模型、關閉、喚醒、重開、換班做完或失敗，都在那位夥伴的對話裡留一行，換班會附交接檔位置\n- 改善：選單裡不能按的項目，原因固定寫在項目名稱下面那一行，手機電腦同一個樣子\n- 改善：終端的提問、送字確認、終端清單、接手夥伴這幾個框改成同一種外觀，可以按 ✕ 或 Esc 關掉\n- 修正：長圖打開時以寬度為準、停在最上面，放大後不再糊掉\n- 修正：手機開新夥伴久等沒有結果、人又離開了那一頁時，「通知」會留一列提醒",
+  "pub_date": "2026-12-13T00:03:36.034Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybjNIRUE2OW5BdXArbE1vZVd5WEJBc2llZzFuS1o3Q0psaGpRNldXL0J4dzllc0xoU0ZRdkVEbGJDUHJuakQ5R3lPZmVHNkRJOHo0a3EwdWtCdGZCTmdjPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MDk1MTIyCWZpbGU6QVNOXzAuMy4yMl94NjQtc2V0dXAuZXhlCjVFSmJHa1lNZVJFWVBJOWdsYlVXZ0hQUXlYb1ZsVjRlN0RpMnhDc3AwM0l6MVo4QzRxTkxTWlBkbkpIUVRCazd3clNmQmtiRm1UeDkvZktyTnhrbURRPT0K",
-      "url": "https://asnmessenger.web.app/update/ASN_0.3.22_x64-setup.exe"
-    },
-    "linux-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybnhtME1ZY3QxcFhUZXZWVzR6bXZrTjRScTNJSGZpdXJXakk5cGM1bWlUcENlMXROa2c2a1ZDTjF1dFpCQWVxVWtEdHgvNXJyUEEyclZmVml2UFJsd2dBPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MDk1NzkyCWZpbGU6QVNOXzAuMy4yMl9hbWQ2NC5BcHBJbWFnZQpIS201NFpUMktFdnJ0VjVzK2hhTm9CZm1PZWVlczBxVGtoRG9lMUJGdkFlaHVtVi91bnBXS0hrOTZDZnFRODhwcHZ3U2NwQ1hESkpuOXpkY2FTYldCdz09Cg==",
-      "url": "https://asnmessenger.web.app/update/ASN_0.3.22_amd64.AppImage"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSNTIvdEVWT0NybjExSlEyTGpLVlQ2ZGV2Z2VTbTNrU2Q0T2ZhMEszZERoK29SSlppZGY4QVZzUXdaaFBybWEwK3h4MXRUbXpQdW83UHVsZDhjUjBoWEZrREVkREtqeUF3PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MTIwMTg1CWZpbGU6QVNOXzAuMy4yM194NjQtc2V0dXAuZXhlCnA3emNrY1JDUEZQdGhzRks3Y3loM0VuSVE5R1JkemlaV2hSMVJsUzVFWVRlVC9yVFVIWkVESk1ueG0yMERyZDlHL1hQQlhBMzNyQk9xT0h0S3ZwQkJRPT0K",
+      "url": "https://asnmessenger.web.app/update/ASN_0.3.23_x64-setup.exe"
     }
   }
 }
