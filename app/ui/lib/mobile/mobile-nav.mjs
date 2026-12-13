@@ -153,7 +153,8 @@ export function createMobileNav({ history, nav, st, now = () => Date.now(), jump
   function land(raw) {
     const n = normalizeNav(raw)
     const then = gate.pending()
-    if (then) {
+    if (then?.once) gate.take()
+    else if (then) {
       // 要回最底層的對話分頁、退到的還不是：直接再退一筆，中間那幾筆不畫出來（作廢的跳轉底下有好幾筆）
       if (then.tab === HOME_TAB && n.tab !== HOME_TAB) { history.back(); return }
       const from = st.fourth?.from

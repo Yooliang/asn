@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import { createHistoryGate } from '../../ui/lib/core/history-gate.mjs'
 import { createLeaveAsk, createMobileNav } from '../../ui/lib/mobile/mobile-nav.mjs'
 import { HOME_TAB, initialNav, opsNav } from '../../ui/lib/mobile/mobile.mjs'
-import { acctPage } from '../../ui/lib/mobile/mobile-fourth.mjs'
+import { acctPage, launchPage } from '../../ui/lib/mobile/mobile-fourth.mjs'
 
 function harness() {
   const entries = [initialNav()]
@@ -69,6 +69,21 @@ test('#3041 離開確認連答兩次只退一筆，後答不蓋掉先答', () =>
   h.flush()
   leave.onSheet(h.nav.sheet)
   assert.equal(ran, 1)
+})
+
+test('#3041 多層內頁按 backOnce 返回，畫面回到上一層', () => {
+  const h = harness()
+  h.r.goTab('list')
+  assert.equal(h.r.openPage(launchPage(1)), true)
+  h.r.pushLayer(launchPage(2))
+  h.r.pushLayer(launchPage(3))
+  assert.equal(h.st.fourth.page.step, 3)
+  assert.equal(h.r.backOnce(), true)
+  h.flush()
+  assert.deepEqual([h.st.fourth.page.step, h.r.busy()], [2, false])
+  assert.equal(h.r.backOnce(), true)
+  h.flush()
+  assert.deepEqual([h.st.fourth.page.step, h.r.busy()], [1, false])
 })
 
 test('#3041 單上呼叫點都走 backOnce，不再自己 history.back', () => {
