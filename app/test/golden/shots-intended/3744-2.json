@@ -1,9 +1,12 @@
 {
-  "reason": "#3744 擁有者更正：雲端列狀態標籤（尚未配對／已連線／已配對，目前離線）從名稱下第二行移到「雲端 Duet」右邊同一行，已配對名字留第二行、沒配對不留空行，雲端列變矮、其後畫面往上移。CI 六分片報告逐一核對，25 個情境差異都是這次搬移（標籤位置與列高）；m-cloud-paired-long-360 另把情境長名字加長校準（標籤搬走後第二行變寬，原名字收不成省略號）。3744.json 已在主線，故新登記檔名 3744-2.json。",
+  "reason": "#3744 擁有者更正：雲端列狀態標籤（尚未配對／已連線／已配對，目前離線）從名稱下第二行移到「雲端 Duet」右邊同一行，已配對名字留第二行、沒配對不留空行，雲端列變矮、其後畫面往上移。CI 六分片報告逐一核對，28 個情境差異都是這次搬移（標籤位置與列高）；m-cloud-paired-long-360 另把情境長名字加長校準（標籤搬走後第二行變寬，原名字收不成省略號）。3744.json 已在主線，故新登記檔名 3744-2.json。",
   "scenarios": [
     "acct-shot-aero-mobile",
     "acct-shot-line-mobile",
     "acct-shot-modern-mobile",
+    "m-390-account-aero",
+    "m-390-account-line",
+    "m-390-account-modern",
     "m-acct-cards",
     "m-acct-devbtn",
     "m-acct-devbtn-360",
