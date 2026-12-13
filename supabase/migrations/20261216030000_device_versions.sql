@@ -19,7 +19,9 @@ begin
     return jsonb_build_object('error', 'not_found');
   end if;
   if p_status = 'offline' then
-    update relay.asn_presence set version = case when p_version ~ '^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,6}(-[0-9A-Za-z.]{1,16})?$' then p_version else version end
+    update relay.asn_presence set version = case when p_version ~ '^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,6}(-[0-9A-Za-z.]{1,16})?$' then p_version else version end,
+      fg_at = null,
+      updated_at = least(updated_at, now() - relay.online_window() - interval '1 second')
      where node = p_node and window_name = v_window;
   else
     if p_status is null or p_status not in ('online', 'away', 'busy')
@@ -27,9 +29,15 @@ begin
        or (v_psm is not null and (char_length(v_psm) > 80 or v_psm ~ '[[:cntrl:]]')) then
       return jsonb_build_object('error', 'bad_request');
     end if;
-    if not exists (select 1 from relay.asn_presence where node = p_node and window_name = v_window)
-       and (select count(*) from relay.asn_presence where node = p_node) >= 20 then
-      return jsonb_build_object('error', 'too_many');
+    if not exists (select 1 from relay.asn_presence where node = p_node and window_name = v_window) then
+      delete from relay.asn_presence where node = p_node and window_name in (
+        select window_name from relay.asn_presence
+         where node = p_node and updated_at <= now() - relay.online_window()
+         order by updated_at asc
+         limit greatest((select count(*)::int from relay.asn_presence where node = p_node) - 19, 0));
+      if (select count(*) from relay.asn_presence where node = p_node) >= 20 then
+        return jsonb_build_object('error', 'too_many');
+      end if;
     end if;
     insert into relay.asn_presence (node, window_name, version, status, psm, updated_at, fg_at)
       values (p_node, v_window, p_version, p_status, v_psm, now(), case when p_foreground is false then null else now() end)
