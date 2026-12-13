@@ -17,7 +17,6 @@
   {"rule":"R2","file":"app/src-tauri/src/launch/console_resolve.rs","text":"p.name == WT_NAME","count":1,"reason":"程序名"},
   {"rule":"R2","file":"app/src-tauri/src/launch/live_process.rs","text":"p.name == \"node\"","count":2,"reason":"程序名"},
   {"rule":"R2","file":"app/src-tauri/src/launch/switch.rs","text":"p.name == WEZ_GUI","count":1,"reason":"程序名"},
-  {"rule":"R2","file":"app/src-tauri/src/launch/switch.rs","text":"p.name == MUX_SERVER","count":1,"reason":"程序名"},
   {"rule":"R2","file":"app/src-tauri/src/launch/taskmgr.rs","text":"p.name == switch::MUX_SERVER","count":2,"reason":"程序名"},
   {"rule":"R2","file":"app/src-tauri/src/launch/taskmgr.rs","text":"p.name == switch::WEZ_GUI","count":1,"reason":"程序名"},
   {"rule":"R2","file":"app/src-tauri/src/quota/quota_readers/parse.rs","text":"g[\"name\"] == AGY_GROUP","count":1,"reason":"模型額度群組名"},
