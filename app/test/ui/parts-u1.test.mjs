@@ -46,7 +46,7 @@ for (const [pname, caps, attrs] of PLATFORMS) {
         assert.ok(q('section.asn-card > h3.asn-card-title'), '卡片與標題')
         assert.equal(m.findAll('.asn-row').length, 3, '三列')
         assert.ok(q('.asn-row-hint'), '列的說明')
-        const chk = q('label.asn-toggle > input[type=checkbox]'); assert.ok(chk, '開關')
+        const chk = q('button.asn-toggle[role=switch]'); assert.ok(chk, '開關'); assert.equal(chk.getAttribute('aria-checked'), 'false'); assert.ok(q('.asn-toggle-track > .asn-toggle-knob'), '軌道與旋鈕')
         const sel = q('select.asn-select'); assert.deepEqual([...sel.options].map(o => o.value), ['a', 'b'])
         assert.equal(sel.getAttribute('aria-label'), '模式')
         const tx = q('input.asn-text')
@@ -57,7 +57,7 @@ for (const [pname, caps, attrs] of PLATFORMS) {
         assert.ok(q('p.asn-note.asn-note-info[role=note]'), '說明文字是共用的 info 提示')
         assert.ok(q('p.asn-note.asn-note-warn[role=status] button'), 'warn 提示附動作')
         // 互動：開關、下拉、按鈕
-        await m.trigger(chk, "change", { checked: true })
+        await m.trigger(chk, "click")
         await m.trigger(bt, 'click')
         await settle(m)
       } finally { m.unmount() }
@@ -70,7 +70,9 @@ test('U1 事件：開關、下拉、輸入框在確認時才送出；Enter 會�
   const t = mountComponent(AsnToggle, { modelValue: false, label: '開' })
   try {
     await settle(t)
-    await t.trigger(t.find('input'), 'change', { checked: true })
+    const sw = t.find('button[role=switch]')
+    assert.equal(sw.getAttribute('aria-label'), '開')
+    await t.trigger(sw, 'click')
     assert.deepEqual(t.emitted('change'), [[true]]); assert.deepEqual(t.emitted('update:modelValue'), [[true]])
   } finally { t.unmount() }
   const s = mountComponent(AsnSelect, { modelValue: 'a', options: [{ value: 'a', label: '甲' }, { value: 2, label: '乙' }] })
@@ -118,11 +120,11 @@ test('1763-2 開關與下拉：上層沒接受新值就彈回原值，接受了�
   const t = mountComponent(AsnToggle, { modelValue: false, label: '開' })
   try {
     await settle(t)
-    const chk = t.find('input')
-    await t.trigger(chk, 'change', { checked: true })
+    const chk = t.find('button[role=switch]')
+    await t.trigger(chk, 'click')
     await settle(t)
     assert.deepEqual(t.emitted('change'), [[true]])
-    assert.equal(chk.checked, false, '上層沒改 modelValue，勾選要彈回沒勾')
+    assert.equal(chk.getAttribute('aria-checked'), 'false', '上層沒改 modelValue，開關要留在關')
   } finally { t.unmount() }
   const s = mountComponent(AsnSelect, { modelValue: 'a', options: opts })
   try {
@@ -141,11 +143,11 @@ test('1763-2 開關與下拉：上層沒接受新值就彈回原值，接受了�
   const h = mountComponent(Host)
   try {
     await settle(h)
-    await h.trigger(h.find('input'), 'change', { checked: true })
+    await h.trigger(h.find('button[role=switch]'), 'click')
     await h.trigger(h.find('select'), 'change', { value: 'b' })
     await settle(h)
     assert.equal(h.find('.st').textContent, 'true-b', '上層接受了新值')
-    assert.equal(h.find('input').checked, true, '接受了就不彈回')
+    assert.equal(h.find('button[role=switch]').getAttribute('aria-checked'), 'true', '接受了就開著')
     assert.equal(h.find('select').value, 'b', '接受了就不彈回')
   } finally { h.unmount() }
 })
@@ -233,7 +235,7 @@ test('別名重設守門的偵測是真的：拿掉 .m-body 那一行會被抓�
 
 // ---- 守門：--asn-* 是別名，不是第二套值（#2398 二審） ----
 // 只有這兩個是新的值（沒有既有變數可指）；其他每一個都必須是 var(--既有變數, Aero 後備值)
-const OWN_VALUES = new Set(['--asn-hit', '--asn-check'])
+const OWN_VALUES = new Set(['--asn-hit', '--asn-check', '--asn-switch-w', '--asn-switch-h', '--asn-switch-knob', '--asn-switch-pad', '--asn-switch-off', '--asn-switch-on', '--asn-switch-knob-bg', '--asn-switch-radius', '--asn-switch-knob-radius'])
 const rootDecls = css => [...css.replace(/\/\*[\s\S]*?\*\//g, '').match(/(?:^|\n)\s*:root\s*\{([^}]*)\}/)[1].matchAll(/(--asn-[\w-]+)\s*:\s*([^;]+);/g)].map(([, k, v]) => [k, v.trim()])
 const blockDecls = (css, sel) => {
   const b = blocks(css).find(x => x.sel === sel)
@@ -306,4 +308,18 @@ test('applyPlatformAttrs：不合法的值不寫', () => {
     assert.equal(root.getAttribute('data-input'), 'touch'); assert.equal(root.getAttribute('data-layout'), 'stack')
     applyPlatformAttrs(null, ATTRS_WEB)
   } finally { m.unmount() }
+})
+
+test('#2718 開關元件：停用按了不送事件、變灰；三套外觀的開的底色與圓角在 parts.css 分開定', async () => {
+  const t = mountComponent(PARTS_U1.AsnToggle, { modelValue: true, label: '用量列', disabled: true })
+  try {
+    await settle(t)
+    const sw = t.find('button[role=switch]')
+    assert.equal(sw.getAttribute('aria-checked'), 'true')
+    assert.ok(sw.disabled && sw.classList.contains('is-disabled') && sw.classList.contains('is-on'))
+    await t.trigger(sw, 'click')
+    assert.equal(t.emitted('change').length, 0, '停用不送 change')
+  } finally { t.unmount() }
+  for (const skin of ['modern', 'line']) assert.match(CSS, new RegExp(`:root\\[data-skin="${skin}"\\]\\{--asn-switch-on:`), skin)
+  assert.match(CSS, /--asn-switch-w:44px; --asn-switch-h:26px; --asn-switch-knob:20px/)
 })
