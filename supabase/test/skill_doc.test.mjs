@@ -119,7 +119,7 @@ test('參考實作 recv.mjs：信先寫進 inbox.jsonl 才 ack；金鑰被撤銷
   let child = null
   try {
     install(d); install(d2)
-    const env = cleanEnv({ ASN_CLOUD_HOME: d, ASN_RELAY_URL: st.url, ASN_RELAY_ID: 'cloudx', ASN_RELAY_KEY: FAKE_KEY, ASN_RECV_POLL_MS: '300' })
+    const env = cleanEnv({ ASN_CLOUD_HOME: d, ASN_RELAY_URL: st.url, ASN_RELAY_ID: 'cloudx', ASN_RELAY_KEY: FAKE_KEY, ASN_RELAY_ANON_KEY: 'fake-anon', ASN_RECV_POLL_MS: '300' })
     child = spawn(process.execPath, [path.join(d, 'recv.mjs')], { env, stdio: 'ignore', windowsHide: true })
     const inbox = path.join(d, 'inbox.jsonl')
     for (let i = 0; i < 60 && !(fs.existsSync(inbox) && st.acks.length); i++) await sleep(100)
@@ -511,4 +511,53 @@ test('文件：連不到 ASN 時請人放行官網與後端兩個主機，並把
   assert.doesNotMatch(part, /[a-z0-9]{16,}\.supabase\.co/, '後端主機不寫死在文件裡')
   assert.match(blocks()['claim.mjs'], /bye\(1, `申請失敗：\$\{e\.message\}`\)/, '文件引用的那句錯誤訊息要跟範本一樣')
   assert.match(blocks()['claim.mjs'], /讀不到 ASN 官網的後端網址/)
+})
+
+test('文件：門鈴 anon 沒設環境變數時現讀官網公開設定，無常駐環境有界聽鈴（#3379）', async () => {
+  assert.match(doc, /publicAnonKey\(\)/)
+  assert.match(doc, /link\/config\.mjs.*ANON_KEY/s)
+  assert.match(doc, /有界聽鈴＋保底輪詢/)
+  assert.match(doc, /CONNECT <後端主機>:443/)
+  assert.doesNotMatch(doc, /沒有 `ASN_RELAY_ANON_KEY` 就\*\*不連門鈴/)
+  assert.match(doc, /no anon key: doorbell off, polling only; retry in/, '無鑰要退避重試，不能直接 return')
+  assert.match(doc, /forgetAnonKey\(\); setTimeout\(\(\) => void connectBell/, '斷線重連要清快取重讀官網')
+  const d = tmp()
+  try {
+    install(d)
+    const config = fs.readFileSync(path.join(here, '../../site/public/link/config.mjs'), 'utf8')
+    assert.match(config, /export const ANON_KEY = "[^"]+"/, '官網 config 格式要對得上解析正則')
+    fs.writeFileSync(path.join(d, 'probe.mjs'), `
+      let calls = 0
+      globalThis.fetch = async url => {
+        if (url !== 'https://asnmessenger.web.app/link/config.mjs') throw new Error('wrong url')
+        calls++
+        if (calls === 1) throw new Error('temporary failure')
+        return { ok: true, text: async () => 'export const ANON_KEY = "public-test-value"' }
+      }
+      const { publicAnonKey, forgetAnonKey } = await import('./lib.mjs')
+      console.log(JSON.stringify([await publicAnonKey(), await publicAnonKey(), calls]))
+      forgetAnonKey()
+      console.log(JSON.stringify([await publicAnonKey(), calls]))
+    `)
+    const r = await runNode([path.join(d, 'probe.mjs')], cleanEnv({ ASN_CLOUD_HOME: d }))
+    assert.equal(r.status, 0, r.stderr)
+    assert.deepEqual(r.stdout.trim().split('\n').map(JSON.parse), [['', 'public-test-value', 2], ['public-test-value', 3]], '失敗不快取、下次重讀；forgetAnonKey 後重讀')
+    fs.writeFileSync(path.join(d, 'probe-env.mjs'), `
+      globalThis.fetch = async () => { throw new Error('site down') }
+      const { publicAnonKey } = await import('./lib.mjs')
+      console.log(await publicAnonKey())
+    `)
+    const r2 = await runNode([path.join(d, 'probe-env.mjs')], cleanEnv({ ASN_CLOUD_HOME: d, ASN_RELAY_ANON_KEY: 'env-test-value' }))
+    assert.equal(r2.status, 0, r2.stderr)
+    assert.equal(r2.stdout.trim(), 'env-test-value', '官網讀不到才用環境變數備援')
+    fs.writeFileSync(path.join(d, 'probe-stale.mjs'), `
+      globalThis.fetch = async () => ({ ok: true, text: async () => 'export const ANON_KEY = "site-test-value"' })
+      const { publicAnonKey } = await import('./lib.mjs')
+      console.log(await publicAnonKey())
+    `)
+    const r3 = await runNode([path.join(d, 'probe-stale.mjs')], cleanEnv({ ASN_CLOUD_HOME: d, ASN_RELAY_ANON_KEY: 'stale-env-value' }))
+    assert.equal(r3.status, 0, r3.stderr)
+    assert.equal(r3.stdout.trim(), 'site-test-value', '官網新鑰優先，舊 relay.env 值不蓋')
+    assert.match(doc, /bellLines\.at\(-1\)/, 'check.mjs 要看最後一行門鈴紀錄，舊 no anon key 不能遮住現況')
+  } finally { fs.rmSync(d, { recursive: true, force: true }) }
 })
