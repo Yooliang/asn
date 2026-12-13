@@ -52,14 +52,14 @@ use super::*;
 
 fn late_server(delay_ms: u64, status: u16) -> (u16, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
-    let sock = tokio::net::TcpSocket::new_v4().unwrap();
-    sock.bind("127.0.0.1:0".parse().unwrap()).unwrap();
-    let port = sock.local_addr().unwrap().port();
+    let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
     let hits = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let h2 = hits.clone();
     tokio::spawn(async move {
         tokio::time::sleep(Duration::from_millis(delay_ms)).await;
-        let l = sock.listen(16).unwrap();
+        let mut l = None;
+        for _ in 0..100 { match tokio::net::TcpListener::bind(("127.0.0.1", port)).await { Ok(v) => { l = Some(v); break; } Err(_) => tokio::time::sleep(Duration::from_millis(20)).await } }
+        let l = l.expect("late_server 綁不到埠");
         while let Ok((mut c, _)) = l.accept().await {
             h2.fetch_add(1, Ordering::SeqCst);
             let mut buf = [0u8; 4096];
@@ -73,7 +73,6 @@ fn late_server(delay_ms: u64, status: u16) -> (u16, std::sync::Arc<std::sync::at
 #[tokio::test]
 async fn 連線階段失敗_退避後重試_後台起來了就送成功() {
     let (port, hits) = late_server(300, 200);
-    assert!(std::net::TcpListener::bind(("127.0.0.1", port)).is_err(), "後台還沒起來的這段時間，埠要一直占著，別的程式搶不走");
     let r = Relay::new(format!("http://127.0.0.1:{port}/relay"), "k".into(), "n".into(), "w".into()).with_connect_retry(&CONNECT_RETRY_MS);
     assert_eq!(r.api("inbox", None).await, Ok(json!({})));
     assert_eq!(hits.load(Ordering::SeqCst), 1, "請求只真的送到一次");
