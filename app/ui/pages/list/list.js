@@ -492,7 +492,7 @@ const app = createApp({
       buddyMenu, buddyMenuPos, openBuddyMenu, closeBuddyMenu, buddySlots, buddyModelItem, buddyMenuOpenChat, toggleBuddyConsole,
       buddyModel, buddyModelOp, buddyModelLabel, buddyModelWhy, buddyMenuView, buddyWhyOf, pickBuddyModel, openModelConfirm, modelDlg, modelDlgText, closeModelDlg, submitModelDlg, copyModelManual,
       launchToolRows, launchPrefs, launchCwdMsg, saveLaunchPrefs,
-      fourthViewing, fourthLabel, topShown, fourthPage, fourthBack, narrowLeave, narrowLeaveSt, narrowFourth, fourthHead, fourthTitle, narrowSet, authApi, accountAuthApi, listScreen, cloudClaim: createCloudClaim({ api: cloudApi, reactive }),
+      narrowLeave, narrowLeaveSt, fourthViewing, fourthLabel, topShown, fourthPage, fourthBack, narrowFourth, fourthHead, fourthTitle, narrowSet, authApi, accountAuthApi, listScreen, cloudClaim: createCloudClaim({ api: cloudApi, reactive }),
       phoneTabs, phoneCur, phoneIndicator, phoneTabLabel, phoneTabIcon, phoneTabDot, pickPhoneTab, plusOpen, pickPlus, narrowHead, narrowHeadSub,
     }
   },

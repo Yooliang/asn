@@ -2,21 +2,40 @@ import { CLOUD_LEAVE_TEXT } from '../mobile/mobile-cloud.mjs'
 
 export const cloudKeyScreen = { shown: false }
 
-export const narrowLeaveState = () => ({ open: false, run: null, text: CLOUD_LEAVE_TEXT })
+export const narrowLeaveState = () => ({ open: false, run: null, leave: false, text: CLOUD_LEAVE_TEXT })
 
-export function createNarrowLeaveAsk({ st, needs = () => cloudKeyScreen.shown }) {
-  const ask = run => {
-    st.open = true
-    st.run = run
+const KEY = 'asnSheet'
+
+export function createSheetRecords({ history, nav }) {
+  return {
+    push(record) {
+      history.pushState({ [KEY]: record }, '')
+      nav.sheet = record
+    },
+    onPop(state) {
+      if (nav.sheet && state?.[KEY] !== nav.sheet) nav.sheet = ''
+    },
   }
-  const cancel = () => {
-    st.open = false
-    st.run = null
+}
+
+export function createNarrowLeaveAsk({ st, open, needs = () => cloudKeyScreen.shown }) {
+  const ask = run => {
+    if (st.open || !open()) return
+    st.run = run
+    st.leave = false
+    st.open = true
   }
   const answer = leave => {
-    const run = st.run
-    cancel()
-    if (leave === true && run) run()
+    if (!st.open) return
+    st.leave = leave === true
+    st.open = false
   }
-  return { needs, ask, cancel, answer, asking: () => st.open }
+  const finish = () => {
+    const { leave, run } = st
+    st.open = false
+    st.run = null
+    st.leave = false
+    if (leave && run) run()
+  }
+  return { needs, ask, answer, finish }
 }

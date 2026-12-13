@@ -136,7 +136,7 @@ export function createNarrowFourth({ history, st, isNarrow, column, showList, ph
       if (guard && inflight.length === 0 && guard.needs()) {
         const from = held
         for (let i = depth + 1; i <= from; i++) history.pushState(record(i), '')
-        if (guard.asking()) guard.cancel(); else guard.ask(() => request(from - depth))
+        guard.ask(() => request(from - depth))
         return
       }
       if (depth === 0) { held = 0; st.viewing = false; st.fourth = null; return }
