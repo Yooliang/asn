@@ -11,7 +11,9 @@ export const AsnAuthEntry = {
     const entry = computed(() => authEntryOf(props.dev, { supported: props.api?.supported?.() === true, account: props.kind === 'row' ? props.account : null }))
     const press = () => {
       const e = entry.value
-      emit('authorize', { node: props.dev.key, label: props.dev.label, account: props.kind === 'row' ? props.account?.email ?? '' : '', route: e.route })
+      const pick = { node: props.dev.key, label: props.dev.label, account: props.kind === 'row' ? props.account?.email ?? '' : '', route: e.route }
+      emit('authorize', pick)
+      props.api?.authorize?.(pick)
     }
     return { entry, press }
   },

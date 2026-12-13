@@ -95,7 +95,7 @@ export function parseStartClient(body: unknown): { kind: "cloud" | null; name: s
   return name === null ? null : { kind: "cloud", name };
 }
 
-export const BIND_VENDORS = ["claude", "codex", "grok"] as const;
+export const BIND_VENDORS = ["claude", "codex", "grok", "muse"] as const;
 export type CloudBind = { vendor: (typeof BIND_VENDORS)[number]; email: string };
 export function parseBind(v: unknown): CloudBind | null | "bad" {
   if (v === undefined || v === null) return null;

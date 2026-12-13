@@ -8,8 +8,7 @@ export function bindSheetBack({ record, nav, push, gate, isOpen, onBack }) {
   return {
     open() {
       if (nav.sheet) return false
-      push(record)
-      return true
+      return push(record) !== false
     },
   }
 }

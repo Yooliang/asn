@@ -14,4 +14,8 @@ export const STUCK_SCREENS = [
   { code: "question_view", label: "等你回答：問題", notice: { title: "夥伴在問你問題", body: "「{name}」在等你選答案，請到它的視窗回答。" }, hint: null, terminal: null, confirm: null },
   { code: "attention", label: "需要人工確認", notice: null, hint: null, terminal: null, confirm: null },
   { code: "held_message", label: "等你確認：外來訊息", notice: { title: "夥伴收到外來訊息", body: "「{name}」收到一則外來訊息，等你決定要不要放行。" }, hint: "它收到一則外來訊息，在等你決定要不要放行：請用跳出的提示框，或到它自己的終端視窗處理；這裡打的字不會送出。", terminal: null, confirm: null },
+  { code: "unknown", label: "停在一個認不得的畫面，判斷不出來。請按「終端」自己看。", notice: null, hint: null, terminal: null, confirm: null },
+  { code: "blank", label: "視窗還沒出現畫面，可能還在啟動。", notice: null, hint: null, terminal: null, confirm: null },
+  { code: "no_window", label: "那台的終端服務裡找不到這個視窗，可能已經結束了。", notice: null, hint: null, terminal: null, confirm: null },
+  { code: "read_failed", label: "那台暫時讀不到這個視窗的畫面。", notice: null, hint: null, terminal: null, confirm: null },
 ]

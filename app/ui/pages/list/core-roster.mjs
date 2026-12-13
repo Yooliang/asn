@@ -171,7 +171,7 @@ export const narrowSheetGate = {
   busy: () => narrowBack.busy() || narrowFourth.busy(),
   whenSettled: () => Promise.all([narrowBack.whenSettled(), narrowFourth.whenSettled()]).then(() => {}),
 }
-export const pushNarrowSheet = record => { narrowBack.pushSheet(record) }
+export const pushNarrowSheet = record => narrowBack.pushSheet(record)
 window.addEventListener('popstate', e => { narrowBack.onPop(e.state); narrowFourth.onPop(e.state) })
 // 實際生效的頭像模式與文字底色（LINE 風格固定、其他外觀照使用者的值）。只用來「讀」；存檔與設定頁仍是 ui.dpMode／ui.bubble 自己的值，不會被洗掉
 export const lookNow = computed(() => effectiveLook(skin.value, { dpMode: ui.dpMode, bubble: ui.bubble }))
