@@ -21,7 +21,10 @@ export const longWordProbeSource = () => `(async () => { try {
   await sleep(300);
   const msgs = [...pane().querySelectorAll('.msgs')].find(vis);
   if (!msgs) return { ok: false, why: '找不到對話區' };
-  if (msgs.scrollWidth > msgs.clientWidth + 1) return { ok: false, why: '對話區出現橫向捲動：內容寬 ' + msgs.scrollWidth + '／可見寬 ' + msgs.clientWidth };
+  const edge0 = msgs.getBoundingClientRect().left + msgs.clientWidth + 1;
+  const name = e => e.tagName.toLowerCase() + (e.className && typeof e.className === 'string' ? '.' + e.className.trim().split(/\s+/).join('.') : '');
+  const over = [...msgs.querySelectorAll('*')].filter(e => vis(e) && e.getBoundingClientRect().right > edge0 && !(e.parentElement && e.parentElement !== msgs && e.parentElement.getBoundingClientRect().right > edge0));
+  if (msgs.scrollWidth > msgs.clientWidth + 1) return { ok: false, why: '對話區出現橫向捲動：內容寬 ' + msgs.scrollWidth + '／可見寬 ' + msgs.clientWidth + '；最先超出的：' + over.slice(0, 3).map(e => name(e) + '（寬 ' + Math.round(e.getBoundingClientRect().width) + '，上層 ' + name(e.parentElement) + '）').join('、') };
   if (document.documentElement.scrollWidth > innerWidth + 1) return { ok: false, why: '整頁橫向溢出：' + document.documentElement.scrollWidth + '／' + innerWidth };
   const edge = msgs.getBoundingClientRect().right + 1;
   for (const el of msgs.querySelectorAll('.m-body, .quote, .who')) {
