@@ -79,7 +79,17 @@ export const register: Register = (on, options) => {
       ctlTimer = $.clock.every(POLL_MS, () => {
         // 心跳：狀態沒變也定時重寫 at 與上下文用量（忙碌每 30 秒、其餘每 5 分鐘，見 status.ts heartbeat），讓收發室不把閒置視窗當成沒外掛，也看得到忙碌中途長到幾 %
         void st.heartbeat({ home: async () => (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')), read: p => $.fs.read(p), write: (p, t) => $.fs.write(p, t), sid: () => $.session.id(), log: t => $.ui.log(t), root: $.plugin.root, model: () => $.session.model(), usage: () => $.session.usage() })
-        void ctl.poll({ home: async () => (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')), read: p => $.fs.read(p), write: (p, t) => $.fs.write(p, t), sid: () => $.session.id(), log: t => $.ui.log(t), root: $.plugin.root, model: () => $.session.model(), usage: () => $.session.usage(), run: (command, args) => $.command.run({ command, args }), submit: text => $.prompt.submit({ text, wait: SUBMIT_WAIT, asUser: SUBMIT_AS_USER }), now: () => Date.now() })
+        void ctl.poll({ home: async () => (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')), read: p => $.fs.read(p), write: (p, t) => $.fs.write(p, t), sid: () => $.session.id(), log: t => $.ui.log(t), root: $.plugin.root, model: () => $.session.model(), usage: () => $.session.usage(), run: (command, args) => $.command.run({ command, args }), submit: async (text, mail) => {
+          const entry = mail ? turns.expect(text, mail) : undefined
+          try {
+            const r = await $.prompt.submit({ text, wait: SUBMIT_WAIT, asUser: SUBMIT_AS_USER })
+            if (entry && r.drop !== undefined) turns.forget(entry)
+            return r
+          } catch (err) {
+            if (entry) turns.forget(entry)
+            throw err
+          }
+        }, now: () => Date.now() })
       })
     } catch (err) {
       $.ui.log(`asn 控制檔輪詢啟動失敗：${err instanceof Error ? err.message : String(err)}`)
