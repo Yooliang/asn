@@ -63,12 +63,12 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         }
     }
 
-    fn screen_text(&self, snap: &SessionSnap) -> Result<String, String> {
+    pub(super) fn screen_text(&self, snap: &SessionSnap) -> Result<String, String> {
         let dir = self.dir()?;
         self.wez(&dir).get_text_escapes(&snap.window.sock, snap.pane_id)
     }
 
-    fn prompt_screen(&self, snap: &SessionSnap) -> Result<(String, i64, i64), String> {
+    pub(super) fn prompt_screen(&self, snap: &SessionSnap) -> Result<(String, i64, i64), String> {
         let screen = self.screen_text(snap)?;
         let dir = self.dir()?;
         let w = self.wez(&dir);

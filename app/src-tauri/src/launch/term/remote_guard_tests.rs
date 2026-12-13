@@ -26,7 +26,7 @@ fn 守門_所有代答與送鍵入口都碰不到外來訊息的確認框() {
     let held = ans.find("is_held_message(&text)").expect("代答前擋外來訊息框");
     assert!(held < ans.find("classify_prompt_for(").unwrap());
     // 手機代答、本機權限框：只收 classify 判成權限框或提問的，而外來訊息框一律判成 Attention（claude_screen 測試）
-    for f in ["fn phone_checked(", "fn permission_checked("] {
+    for f in ["fn phone_view(", "fn permission_checked("] {
         let body = src.split(f).nth(1).unwrap().split("\n    }\n").next().unwrap();
         assert!(body.contains("claude_screen::classify("), "{f} 依分類結果決定");
     }
@@ -88,7 +88,7 @@ fn 守門_外來訊息的送鍵只有兩個本人按下的入口會呼叫_白名
     rs_files(&root, &mut files);
     assert!(files.len() > 20, "掃得到 src");
     // launch/ 底下這幾支是 term/tests.rs 用 include! 放進去的測試（同名兩位的權限答覆、選項框、認不出的選單），跟 term/ 底下的測試檔一樣放行
-    let tests = ["term_same_name_tests.rs", "term_sensitive_box_tests.rs", "term_unknown_menu_tests.rs", "term_countdown_prompt_tests.rs"].map(|f| root.join("launch").join(f));
+    let tests = ["term_same_name_tests.rs", "term_sensitive_box_tests.rs", "term_unknown_menu_tests.rs", "term_countdown_prompt_tests.rs", "term_window_ask_tests.rs"].map(|f| root.join("launch").join(f));
     let allowed = [root.join("launch").join("term.rs"), root.join("lib.rs"), root.join("view/perm_remote.rs")];
     // launch/term/ 底下是 term.rs 切出來的子模組（含它的測試檔），一併算白名單
     let term_dir = root.join("launch").join("term");
