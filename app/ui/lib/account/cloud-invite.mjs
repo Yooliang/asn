@@ -77,7 +77,7 @@ export const INVITE_NOTE = '這段說明沒有金鑰，只有公開資訊，可�
 
 export const CloudInvitePanel = {
   components: { AsnCloudPanel },
-  props: { layout: { type: String, default: ATTRS_DESKTOP.layout }, screen: { type: Object, default: null } },
+  props: { layout: { type: String, default: ATTRS_DESKTOP.layout }, screen: { type: Object, default: null }, text: { type: Object, default: () => ({}) } },
   setup(props) {
     const { ref, computed, reactive, onMounted, onUnmounted, watch } = globalThis.Vue
     const signedIn = ref(null)          // null＝還沒問到
@@ -164,7 +164,8 @@ export const CloudInvitePanel = {
     watch(created, c => { cloudKeyScreen.shown = !!c })
     onUnmounted(() => { stopPoll?.(); created.value = null; cloudKeyScreen.shown = false })
     const layout = computed(() => (props.layout === 'stack' ? 'stack' : 'split'))
-    return { st, layout, signedIn, rows, busy, msg, form, name, created, reveal, copiedKey, copiedInvite, confirmId, justJoined, COPY_NOTE, INVITE_NOTE, create, copyKey, copyInvite, done, revoke, openForm, cancelForm, renameId, renameName, openRename, cancelRename, rename, approveForm, code, hostName, hostId, approved, openApprove, cancelApprove, approve }
+    const text = computed(() => (layout.value === 'stack' ? props.text : {}))
+    return { st, layout, text, signedIn, rows, busy, msg, form, name, created, reveal, copiedKey, copiedInvite, confirmId, justJoined, COPY_NOTE, INVITE_NOTE, create, copyKey, copyInvite, done, revoke, openForm, cancelForm, renameId, renameName, openRename, cancelRename, rename, approveForm, code, hostName, hostId, approved, openApprove, cancelApprove, approve }
   },
-  template: `<asn-cloud-panel :layout="layout" :st="st" :joined="justJoined" :copy-note="COPY_NOTE" :invite-note="INVITE_NOTE" @open-form="openForm" @cancel-form="cancelForm" @create="create" @copy-key="copyKey" @copy-invite="copyInvite" @done="done" @revoke="revoke" @open-rename="openRename" @cancel-rename="cancelRename" @rename="rename" @open-approve="openApprove" @cancel-approve="cancelApprove" @approve="approve"></asn-cloud-panel>`,
+  template: `<asn-cloud-panel :layout="layout" :st="st" :text="text" :joined="justJoined" :copy-note="COPY_NOTE" :invite-note="INVITE_NOTE" @open-form="openForm" @cancel-form="cancelForm" @create="create" @copy-key="copyKey" @copy-invite="copyInvite" @done="done" @revoke="revoke" @open-rename="openRename" @cancel-rename="cancelRename" @rename="rename" @open-approve="openApprove" @cancel-approve="cancelApprove" @approve="approve"></asn-cloud-panel>`,
 }

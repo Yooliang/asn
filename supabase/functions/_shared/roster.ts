@@ -5,7 +5,7 @@
 import { isReservedSender } from "./reserved_sender.ts";
 import { renamesFromRoster, type WindowRename } from "./window_rename.ts";
 import { PARTNER_ID_RE } from "./partner_name.ts";
-export type RosterAgent = { name: unknown; status: unknown; cwd_label: unknown; engine: string | null; detail: string | null; context_pct: number | null; mod_loaded: boolean | null; kind: string; receivable: boolean; model: string | null; hidden: boolean | null; active_at: number | null; elevated: true | null;
+export type RosterAgent = { name: unknown; status: unknown; cwd_label: unknown; engine: string | null; detail: string | null; context_pct: number | null; context_used: number | null; context_limit: number | null; mod_loaded: boolean | null; kind: string; receivable: boolean; model: string | null; hidden: boolean | null; active_at: number | null; elevated: true | null;
   /** 電腦宣告的夥伴編號（#2479）：格式對才有這個鍵；沒帶（舊版橋）或格式不對就沒有，名單逐字與以前相同 */
   partner_id?: string };
 
@@ -82,6 +82,9 @@ export function planRosterGroupSync(rawAgents: Array<Record<string, unknown>>, a
 export function contextPct(v: unknown): number | null {
   return typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 100 ? Math.round(v) : null;
 }
+export function contextCount(v: unknown): number | null {
+  return typeof v === "number" && Number.isSafeInteger(v) && v >= 0 && v <= 100000000 ? v : null;
+}
 
 export const ENGINE_RE = /^[a-z][a-z0-9_-]{0,19}$/;
 export { PARTNER_ID_RE };
@@ -96,6 +99,8 @@ export function normalizeRosterAgents(agents: Array<Record<string, unknown>>, no
     // 可選的補充說明（Claude Code 外掛狀態）：不是字串或空白＝null，過長截斷，不因此拒絕整份名單
     detail: typeof a?.detail === "string" && a.detail.trim() ? [...a.detail.trim()].slice(0, DETAIL_MAX).join("") : null,
     context_pct: contextPct(a?.context_pct),
+    context_used: contextCount(a?.context_used),
+    context_limit: contextCount(a?.context_limit) || null,
     // 這個視窗有沒有載入 ASN 外掛（選填，只收布林；舊版機器橋沒帶＝null）
     mod_loaded: typeof a?.mod_loaded === "boolean" ? a.mod_loaded : null,
     // 條目種類（window＝AI 視窗；service 等）／能不能收信／背後的模型：舊版沒帶或壞值＝window／true／null

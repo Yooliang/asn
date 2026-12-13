@@ -1,6 +1,6 @@
 // list.js 的「登入／名單／告警橫幅、遠端更新、核心、名單與同步、大頭貼、群組」（#2479 清債，只搬不改）：原本在 list.js 第 286～496 行。
 // 不 import list.js（互相 import 載入會卡住）；前面的段落由各檔 import 進來，後面的段落與主檔再從這裡 import。
-import { AsnCore } from '../../lib/core/core.mjs'
+import { AsnCore, PHONE_BACKLOG_AFTER_MS } from '../../lib/core/core.mjs'
 import { effectiveLook } from '../../lib/settings/skin.mjs'
 import { normalizePanelSize } from '../../lib/settings/panels.mjs'
 import { loadDims } from '../../lib/roster/dims.mjs'
@@ -13,7 +13,8 @@ import { createGroupApi } from '../../lib/rooms/groups.mjs'
 import { createCardGate, createRoomHub } from '../../lib/rooms/room-hub.mjs'
 import { createRoomPollCounter } from '../../lib/rooms/room-poll-counter.mjs'
 import { createRoomBellGate } from '../../lib/rooms/bell-rooms.mjs'
-import { createPacedQuery } from '../../lib/core/paced-query.mjs'
+import { createPacedQuery, wakeOnForeground } from '../../lib/core/paced-query.mjs'
+import { createViewingRefill } from '../../lib/core/foreground-refill.mjs'
 import { pageNetwork, pageScreen, windowScreen } from '../../shells/page-screen.mjs'
 import { isRoomChat, roomChatId, roomIdOf, roomPseudoFriend } from '../../lib/mobile/mobile-rooms.mjs'
 import { avatarSrc, isAvatarDataUrl, selfAvatarSrc } from '../../lib/avatar/avatar.mjs'
@@ -21,7 +22,7 @@ import { SINGLE_PANE_BELOW, modeFor, normalizeLook, normalizeSize, chatShown } f
 import { narrowShell, onDesktopResize } from '../../lib/roster/narrow-shell.mjs'
 import { createNarrowBack } from '../../lib/roster/narrow-back.mjs'
 import { createNarrowFourth, narrowFourthState } from '../../lib/roster/narrow-fourth.mjs'
-import { createNarrowLeaveAsk, createSheetRecords, narrowLeaveState } from '../../lib/roster/narrow-leave-ask.mjs'
+import { createNarrowLeaveAsk, narrowLeaveState } from '../../lib/roster/narrow-leave-ask.mjs'
 import { bindSheetBack } from '../../lib/mobile/sheet-back.mjs'
 import { normalizeSession, snapshotSession } from '../../lib/chat/session.mjs'
 import { normalizePinned } from '../../lib/roster/ctabs.mjs'
@@ -151,14 +152,13 @@ export const narrowBack = createNarrowBack({
   hasChat: () => ui.tabs.length > 0,
   showList: () => { pane.showList = true },
   showChat: () => { pane.showList = false },
+  setSheet: record => { narrowSheetNav.sheet = record },
 })
 export const narrowFourthSt = reactive(narrowFourthState())
 export const narrowSetSt = reactive({ acctTab: 'devices' })
 export const narrowLeaveSt = reactive(narrowLeaveState())
 export const narrowSheetNav = reactive({ sheet: '' })
-const narrowSheets = createSheetRecords({ history: window.history, nav: narrowSheetNav })
-window.addEventListener('popstate', e => narrowSheets.onPop(e.state))
-const narrowLeaveBack = bindSheetBack({ record: 'narrow-leave', nav: narrowSheetNav, push: record => narrowSheets.push(record), gate: { busy: () => narrowFourth.busy(), whenSettled: () => narrowFourth.whenSettled() }, isOpen: () => narrowLeaveSt.open, onBack: () => narrowLeave.finish() })
+const narrowLeaveBack = bindSheetBack({ record: 'narrow-leave', nav: narrowSheetNav, push: record => pushNarrowSheet(record), gate: { busy: () => narrowSheetGate.busy(), whenSettled: () => narrowSheetGate.whenSettled() }, isOpen: () => narrowLeaveSt.open, onBack: () => narrowLeave.finish() })
 export const narrowLeave = createNarrowLeaveAsk({ st: narrowLeaveSt, open: narrowLeaveBack.open })
 export const narrowFourth = createNarrowFourth({
   guard: narrowLeave,
@@ -173,6 +173,11 @@ export const enterChatPane = () => {
   if (!narrowFourthSt.viewing) { narrowBack.enter(); return }
   if (!narrowFourth.leave({ run: narrowBack.enter })) void narrowFourth.whenSettled().then(enterChatPane)
 }
+export const narrowSheetGate = {
+  busy: () => narrowBack.busy() || narrowFourth.busy(),
+  whenSettled: () => Promise.all([narrowBack.whenSettled(), narrowFourth.whenSettled()]).then(() => {}),
+}
+export const pushNarrowSheet = record => { narrowBack.pushSheet(record) }
 window.addEventListener('popstate', e => { narrowBack.onPop(e.state); narrowFourth.onPop(e.state) })
 // 實際生效的頭像模式與文字底色（LINE 風格固定、其他外觀照使用者的值）。只用來「讀」；存檔與設定頁仍是 ui.dpMode／ui.bubble 自己的值，不會被洗掉
 export const lookNow = computed(() => effectiveLook(skin.value, { dpMode: ui.dpMode, bubble: ui.bubble }))
@@ -203,7 +208,7 @@ export const core = new AsnCore({
   transport, store: store('chats'), selfNode: info.node, windowName: info.window_name,
   isChatVisible: chatShownId, isActive: () => rosterScreen.visible(), screen: rosterScreen, network: pageNetwork,
   aliases: info.old_names,
-  pollMs: info.poll_ms, rosterMs: info.roster_ms,
+  pollMs: info.poll_ms, rosterMs: info.roster_ms, backlogAfterMs: isPhone ? PHONE_BACKLOG_AFTER_MS : 0,
   log: m => console.info('[ASN]', m),
 })
 bindRustEvents(core.hub)   // Rust 事件從 core 訂閱（#2038）；橋只在有人訂閱時才向 Tauri 註冊
@@ -285,6 +290,13 @@ export const pushLog = id => {
   logs[id] = l; emit('asn:log', { id, log: l })
   if (room) emit('asn:room', { id, cards: hub.st.cards[roomIdOf(id)] ?? [], note: hub.st.note })
 }
+const refillViewing = createViewingRefill({
+  active: () => ui.active, covered: coveredByList, narrow: () => narrowNow().narrow,
+  markRead: id => core.markRead(id), syncHistory: id => core.syncHistory(id), syncReads: () => core.syncReads(),
+  readRoom: plan => hub.read(roomIdOf(plan.id)).then(() => { pushLog(plan.id); sync() }),
+  pushLog, noticeId: NOTICE_ID,
+})
+if (!info.shot) wakeOnForeground(pageScreen, [refillViewing])
 // 群組訊息編號（#1530）點了、那一則還沒載入：opts.toSeq＝要往前補載到哪一則；補完推一次記錄（分開模式的對話視窗經 asn:log 先收到）
 const roomBack = async (id, seq) => { const r = await hub.loadBack(roomIdOf(id), seq); pushLog(id); return r }
 export const loadOlder = (id, opts) => (isRoomChat(id) ? (Number.isInteger(opts?.toSeq) ? roomBack(id, opts.toSeq) : Promise.resolve({ more: false, added: 0 })) : core.loadOlder(id))

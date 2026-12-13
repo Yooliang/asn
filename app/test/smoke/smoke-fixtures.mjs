@@ -175,6 +175,9 @@ export const MBAR_MEMBERS = {
   offline: [{ id: 'Q', name: '辦公室', agents: [{ name: 'demo', status: 'idle', online: false, cwd_label: 'demo' }] }],
   acp: [{ id: 'Q', name: '辦公室', agents: [{ name: 'demo', status: 'idle', engine: 'gemini', cwd_label: 'demo' }] }],
   busy: [{ id: 'Q', name: '辦公室', agents: [{ name: 'demo', status: 'busy', cwd_label: 'demo' }] }],
+  usage: [{ id: 'Q', name: '辦公室', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo', context_pct: 28, context_used: 112000, context_limit: 400000, usage: { compact: 2, compact_limit: 3, total: 66230000, here: 2770000, before: 63460000, sub: 0, cache_read: 96310000, age_s: 40, device: '辦公室' } }] }],
+  usageHot: [{ id: 'Q', name: '辦公室', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo', context_pct: 91, context_used: 364000, context_limit: 400000, usage: { compact: 2, compact_limit: 3, total: 66230000, here: 2770000, before: 63460000, sub: 0, cache_read: 96310000, age_s: 40, device: '辦公室' } }] }],
+  usageNoNum: [{ id: 'Q', name: '辦公室', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo', context_pct: 28, usage: { compact: 2, compact_limit: 3, total: 66230000, here: 2770000, before: 63460000, sub: 0, cache_read: 96310000, age_s: 40, device: '辦公室' } }] }],
 }
 // lead＝「⋯」前幾項的 [名稱, 反灰]；present／absent＝一定要有／不能有的項目；tasks＝標頭要看到的字（選填）；menu:false＝不打開「⋯」（截對話頁本身）；wake＝點第一項（喚醒）要送出
 export const MCHAT_PROBES = {

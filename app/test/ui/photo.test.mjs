@@ -513,7 +513,7 @@ test('一次選多張接線：兩個選檔都能多選；外層送完回報結�
   assert.equal((pane.match(/type="file"[^>]*multiple/g) ?? []).length, 2)
   assert.match(pane, /emit\('attach', photo, caption, done\)/)
   assert.match(pane, /if \(res\?\.ok !== false\) caption = ''/, '說明掛在第一張送成功的上面')
-  assert.match(pane, /if \(caption && !draft\.value\) draft\.value = caption/, '說明沒跟著出去就還給輸入框')
+  assert.match(pane, /if \(caption && !drafts\.read\(key\)\) drafts\.write\(key, caption\)/, '說明沒跟著出去就還給輸入框')
   const annotSrc = pane.slice(pane.indexOf('function openAnnot'), pane.indexOf('function annotCancel'))
   assert.equal((annotSrc.match(/if \(photoBusy\.value\)/g) ?? []).length, 2, '貼圖、標註完送出都不插隊')
   assert.match(read('ui/pages/list/list.html'), /@attach="\(p, cap, done\) => sendAttachTo\(t\.id, p, cap, done\)"/)

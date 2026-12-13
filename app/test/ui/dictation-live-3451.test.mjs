@@ -8,7 +8,7 @@ import { mountComponent } from '../helpers/render.mjs'
 import { settle } from '../helpers/saved-loc-pane.mjs'
 import { build } from '../audio-helpers.mjs'
 const { ChatPane } = await import('../../ui/lib/chat/chatpane.mjs')
-const { createMobileDictation, DICT_NOTES, DICT_MAX_MS, DICT_BUSY_TRIES } = mobile
+const { createMobileDictation, DICT_NOTES, DICT_STALL_MS, DICT_BUSY_TRIES } = mobile
 
 function fakeNative() {
   let handler = null
@@ -52,12 +52,14 @@ test('#3451 手機：還沒講完字就交給畫面；一句講完接著聽，�
   relisten()
   assert.equal(listens(native), 2)
   native.emit({ t: 'partial', text: '我們出去走走' })
-  assert.equal(texts.at(-1), '今天天氣很好我們出去走走')
+  assert.equal(texts.at(-1), '今天天氣很好，我們出去走走')
   native.emit({ t: 'result', text: '我們出去走走吧' })
   relisten()
   native.emit({ t: 'error', kind: 'silence' })
-  assert.equal(texts.at(-1), '今天天氣很好我們出去走走吧')
-  assert.equal(d.state.phase, 'idle')
+  assert.equal(texts.at(-1), '今天天氣很好，我們出去走走吧')
+  assert.equal(d.state.phase, 'listening')
+  relisten()
+  assert.equal(listens(native), 4)
   assert.equal(d.state.note, '')
 })
 
@@ -94,7 +96,7 @@ test('#3451 手機：聽到一半出錯，已經聽到的字留著並說明原�
   relisten()
   native.emit({ t: 'partial', text: '第二句' })
   native.emit({ t: 'error', kind: 'network' })
-  assert.equal(texts.at(-1), '第一句第二句')
+  assert.equal(texts.at(-1), '第一句，第二句')
   assert.equal(d.state.phase, 'idle')
   assert.equal(d.state.note, DICT_NOTES.network)
 })
@@ -102,7 +104,7 @@ test('#3451 手機：聽到一半出錯，已經聽到的字留著並說明原�
 test('#3451 手機：保險計時從最後一次聽到字起算，長句不會在中途被收掉', async () => {
   const { native, d, timers } = dictation()
   await d.start()
-  const guards = () => [...timers].filter(([, t]) => t.ms === DICT_MAX_MS).map(([id]) => id)
+  const guards = () => [...timers].filter(([, t]) => t.ms === DICT_STALL_MS).map(([id]) => id)
   const [first] = guards()
   native.emit({ t: 'partial', text: '還在講' })
   assert.equal(guards().length, 1)
@@ -135,7 +137,7 @@ test('#3451 手機畫面：邊講邊出現在輸入框，接在原本打的字�
     assert.equal(p.box().value, '請問明天幾點')
     await p.emit({ t: 'result', text: '明天幾點開會' })
     await p.emit({ t: 'partial', text: '在哪裡' })
-    assert.equal(p.box().value, '請問明天幾點開會在哪裡')
+    assert.equal(p.box().value, '請問明天幾點開會，在哪裡')
     assert.equal(p.m.emitted('send').length, 0)
   } finally { p.m.unmount() }
 })

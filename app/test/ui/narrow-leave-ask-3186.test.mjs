@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { createNarrowFourth, narrowFourthState } from '../../ui/lib/roster/narrow-fourth.mjs'
 import { bindSheetBack } from '../../ui/lib/mobile/sheet-back.mjs'
-import { cloudKeyScreen, createNarrowLeaveAsk, createSheetRecords, narrowLeaveState } from '../../ui/lib/roster/narrow-leave-ask.mjs'
+import { cloudKeyScreen, createNarrowLeaveAsk, narrowLeaveState } from '../../ui/lib/roster/narrow-leave-ask.mjs'
+import { createNarrowBack } from '../../ui/lib/roster/narrow-back.mjs'
 import { CloudInvitePanel } from '../../ui/lib/account/cloud-invite.mjs'
 import { CLOUD_LEAVE_TEXT } from '../../ui/lib/mobile/mobile-cloud.mjs'
 import { AsnLeaveAsk } from '../../ui/parts/leave-ask.mjs'
@@ -56,9 +57,10 @@ async function shell() {
       const fourthSt = reactive(narrowFourthState())
       const askSt = reactive(narrowLeaveState())
       const nav = reactive({ sheet: '' })
-      const records = createSheetRecords({ history, nav })
-      box.records = records
-      const back = bindSheetBack({ record: 'narrow-leave', nav, push: r => records.push(r), gate: { busy: () => box.ctl.busy(), whenSettled: () => box.ctl.whenSettled() }, isOpen: () => askSt.open, onBack: () => leaveAsk.finish() })
+      const sheetEnv = { column: 'list' }
+      const sheetBack = createNarrowBack({ history, isNarrow: () => true, column: () => sheetEnv.column, hasChat: () => false, showList: () => { sheetEnv.column = 'list' }, showChat: () => { sheetEnv.column = 'chat' }, setSheet: r => { nav.sheet = r } })
+      box.records = sheetBack
+      const back = bindSheetBack({ record: 'narrow-leave', nav, push: r => sheetBack.pushSheet(r), gate: { busy: () => sheetBack.busy() || box.ctl.busy(), whenSettled: () => Promise.all([sheetBack.whenSettled(), box.ctl.whenSettled()]).then(() => {}) }, isOpen: () => askSt.open, onBack: () => leaveAsk.finish() })
       const leaveAsk = createNarrowLeaveAsk({ st: askSt, open: back.open })
       box.nav = nav
       const env = { column: 'list' }
@@ -173,7 +175,10 @@ test('#3186 i-3 接線：核心把確認交給內頁、清單頁掛了抽屜、�
   const core = read('../../ui/pages/list/core-roster.mjs')
   assert.match(core, /bindSheetBack\(\{ record: 'narrow-leave', nav: narrowSheetNav,[^\n]*isOpen: \(\) => narrowLeaveSt\.open, onBack: \(\) => narrowLeave\.finish\(\) \}\)/)
   assert.match(core, /export const narrowLeave = createNarrowLeaveAsk\(\{ st: narrowLeaveSt, open: narrowLeaveBack\.open \}\)/)
-  assert.ok(core.indexOf("addEventListener('popstate', e => narrowSheets.onPop(e.state))") > 0 && core.indexOf("addEventListener('popstate', e => narrowSheets.onPop(e.state))") < core.indexOf("narrowBack.onPop(e.state); narrowFourth.onPop(e.state)"), '抽屜記錄要比內頁先收到系統返回鍵')
+  assert.match(core, /push: record => pushNarrowSheet\(record\)/, '離開確認的記錄走主線 narrow-back 的 pushSheet')
+  assert.ok(!core.includes('narrowSheets') && !core.includes('createSheetRecords'), '不另建第二份抽屜歷史')
+  assert.ok(core.includes("addEventListener('popstate', e => { narrowBack.onPop(e.state); narrowFourth.onPop(e.state) })"), '抽屜記錄（narrowBack）要比內頁先收到系統返回鍵')
+  assert.ok(core.indexOf('export const narrowSheetNav') < core.indexOf("bindSheetBack({ record: 'narrow-leave'"), '導覽狀態要先於抽屜綁定建立')
   assert.match(read('../../test/ui/m-ops-ratchet.test.mjs'), /'ui\/parts\/leave-ask\.mjs': 'narrow-leave'/)
   assert.match(core, /createNarrowFourth\(\{\s*guard: narrowLeave,/)
   const html = read('../../ui/pages/list/list.html')

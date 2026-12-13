@@ -4,20 +4,6 @@ export const cloudKeyScreen = { shown: false }
 
 export const narrowLeaveState = () => ({ open: false, run: null, leave: false, text: CLOUD_LEAVE_TEXT })
 
-const KEY = 'asnSheet'
-
-export function createSheetRecords({ history, nav }) {
-  return {
-    push(record) {
-      history.pushState({ [KEY]: record }, '')
-      nav.sheet = record
-    },
-    onPop(state) {
-      if (nav.sheet && state?.[KEY] !== nav.sheet) nav.sheet = ''
-    },
-  }
-}
-
 export function createNarrowLeaveAsk({ st, open, needs = () => cloudKeyScreen.shown }) {
   const ask = run => {
     if (st.open || !open()) return
