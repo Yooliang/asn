@@ -100,6 +100,7 @@ export const CHATPANE_TEMPLATE = `
         </template>
         <slot name="msgs-tail"></slot>
       </div>
+      <div class="to-latest" v-if="showLatest"><button type="button" class="to-latest-btn" aria-label="捲到最新訊息" title="捲到最新訊息" @click="toLatest"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 5v13M6 12.5l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><i aria-hidden="true"></i></button></div>
     </div>
   </div>
   <div class="compose-row" :data-toast-anchor="phone ? 'foot' : null" :class="{ 'is-term': mSwitch && remoteShown }" v-if="!isNotice">
@@ -212,6 +213,7 @@ export const CHATPANE_TEMPLATE = `
   <teleport to="body" :disabled="!callApi">
     <call-view v-if="callActive" :state="call.state" :name="plain(friend.nick)" :avatar="friendAv" :hue="friend.hue" :status="friend.status" :phase-text="callApi && callApi.phaseText" @hangup="hangUp" @mute="call.toggleMute()"></call-view>
   </teleport>
+  <voice-screen v-if="voiceView" :view="voiceView" @edit="voiceEdit" @retry="voiceRetry" @send="voiceSend"></voice-screen>
   <teleport to="body" v-if="annot"><annotator :blob="annot.blob" :caption="draft.trim()" :busy="annot.busy" :message="annot.msg" @done="annotDone" @cancel="annotCancel"></annotator></teleport>
   <teleport to="body" v-if="viewer">
   <div class="photo-viewer" :class="{ 'pv-multi': viewer.total > 1 }" @click.self="closeViewer" @keydown.esc="closeViewer" role="dialog" aria-modal="true" :aria-label="viewer.doc ? '預覽文件' : '放大看照片'">

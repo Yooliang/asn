@@ -11,12 +11,12 @@ import { makeMobileLaunchApi } from '../../ui/lib/core/tauri.mjs'
 
 const rust = f => readFileSync(new URL(`../../src-tauri/src/${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
-test('_2720_內建通道工作者的確認框不出現檔名與內部詞_另外設定的仍叫人找管理者', () => {
+test('_2720_內建通道工作者的確認框不出現檔名與內部詞_也不叫人找管理者', () => {
   for (const op of ['rename', 'close', 'remove']) {
     const t = opDialogText(op, 'Grok', '工作機', 'acp')
     assert.doesNotMatch([t.lead, ...t.points].join('\n'), /agents\.json|名冊|設定檔/, op)
   }
-  for (const op of ['rename', 'remove']) assert.match(opDialogText(op, 'Grok', '', 'acp').points.join('\n'), /另外設定的[^\n]*告訴管理者/, op)
+  for (const op of ['rename', 'remove']) assert.doesNotMatch(opDialogText(op, 'Grok', '', 'acp').points.join('\n'), /管理者/, op)
   assert.match(opDialogText('close', 'Grok', '', 'acp').lead, /重啟 ASN 後會恢復/)
 })
 

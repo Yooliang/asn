@@ -37,18 +37,20 @@ function fakeHistory() {
   }
 }
 
-function rig({ secrets = [], terms = [], signed = true, replyError = null } = {}) {
+function rig({ secrets = [], terms = [], signed = true, replyError = null, chat = false, pollError = null } = {}) {
   const timers = []
   const history = fakeHistory()
   Object.defineProperty(globalThis, 'history', { value: history, configurable: true, writable: true })
   const fourthSt = narrowFourthState()
-  const narrowBack = createNarrowBack({ history, isNarrow: () => true, column: () => 'list', hasChat: () => false, showList() {}, showChat() {} })
+  const nav = V.reactive({ sheet: '' })
+  const lists = { n: 0 }
+  const narrowBack = createNarrowBack({ history, isNarrow: () => true, column: () => (chat ? 'chat' : 'list'), hasChat: () => chat, showList() { lists.n += 1 }, showChat() {}, setSheet: record => { nav.sheet = record } })
   const narrowFourth = createNarrowFourth({ history, st: fourthSt, isNarrow: () => true, column: () => 'list', showList() {} })
   history.onPop(e => { narrowBack.onPop(e.state); narrowFourth.onPop(e.state) })
   const calls = { replies: [], decides: [], pairs: [] }
   const queues = { secrets: [...secrets], terms: [...terms] }
   const askApi = {
-    secretPending: async () => ({ requests: queues.secrets }),
+    secretPending: async () => { if (pollError) throw pollError; return { requests: queues.secrets } },
     secretReply: async (id, value) => { calls.replies.push([id, value]); if (replyError) throw replyError; queues.secrets = queues.secrets.filter(r => r.id !== id) },
     termReqList: async () => ({ requests: queues.terms }),
     termReqDecide: async args => { calls.decides.push(args); queues.terms = queues.terms.filter(r => r.id !== args.id) },
@@ -67,16 +69,17 @@ function rig({ secrets = [], terms = [], signed = true, replyError = null } = {}
     secretReply: async () => ({}),
   }
   const asks = V.reactive(useNarrowAsks({
-    history, addPopListener: fn => history.onPop(fn), reactive: V.reactive, enabled: () => true, askApi, accountAuth, verifyApi: {},
+    reactive: V.reactive, enabled: () => true, askApi, accountAuth, verifyApi: {},
     openLink: async () => {}, notify: () => {}, readClipboard: async () => '', signedIn: () => signed, visible: () => true,
-    deviceName: node => (node === 'N1' ? '工作機' : ''), bellTaps: [], onAuthorized() {}, gates: [narrowBack, narrowFourth], setIntervalFn: fn => timers.push(fn),
+    deviceName: node => (node === 'N1' ? '工作機' : ''), bellTaps: [], onAuthorized() {}, sheetNav: { nav, push: record => narrowBack.pushSheet(record), gate: { busy: () => narrowBack.busy() || narrowFourth.busy(), whenSettled: () => Promise.all([narrowBack.whenSettled(), narrowFourth.whenSettled()]).then(() => {}) } }, setIntervalFn: fn => timers.push(fn),
   }))
+  if (chat) narrowBack.enter()
   const m = mountComponent(AsnNarrowAsks, { asks })
   const byText = (text, sel = 'button') => m.findByText(text, sel)
   const press = async text => { await m.trigger(byText(text), 'click'); await settle() }
   const type = async text => { const input = m.find('input[type="password"]'); input.value = text; await m.trigger(input, 'input') }
   const tick = async () => { for (const fn of [...timers]) fn(); await settle() }
-  return { history, asks, m, calls, queues, byText, press, type, tick }
+  return { history, asks, m, calls, queues, byText, press, type, tick, narrowBack, lists }
 }
 
 const secretRow = (o = {}) => ({ id: 'req-1', node_name: '工作機', program: 'git', purpose: 'push', fingerprint: 'ab12-cd34', seconds_left: 90, ...o })
@@ -215,7 +218,7 @@ test('#3186 i-1 接線：list.html 掛元件與樣式表、窄版設定頁的授
   assert.match(html, /<link rel="stylesheet" href="\.\.\/\.\.\/parts\/relogin-drawer\.css">/)
   assert.match(html, /<settings-panel v-if="narrowSet\.panel"[^>]*:account-auth="narrowAccountAuth"/)
   assert.match(js, /const narrowAsks = reactive\(useNarrowAsks\(\{/)
-  assert.match(js, /gates: \[narrowBack, narrowFourth\]/)
+  assert.match(js, /sheetNav: \{ nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate \}/)
   assert.match(js, /^\s+narrowAsks, narrowAccountAuth,$/m)
   assert.match(js, /app\.component\('AsnNarrowAsks', AsnNarrowAsks\)/)
   assert.match(js, /authorize: pick => narrowAsks\.openRelogin\(pick\)/)
@@ -296,4 +299,94 @@ test('#3186 i-1 密碼不進記錄：失敗與成功路徑的主控台輸出、�
     }
   } finally { Object.assign(console, keep) }
   assert.equal(seen.filter(l => l.includes(SECRET)).length, 0, '主控台沒有密碼')
+})
+
+test('#3186 i-1 網址抽屜開著時，密碼要求與終端要求都不搶著升起；網址抽屜退掉後才升起，記錄只多一筆', async () => {
+  const r = rig({ secrets: [secretRow()], terms: [termRow()] })
+  try {
+    assert.equal(r.narrowBack.pushSheet('linkpick'), true)
+    assert.deepEqual([r.asks.nav.sheet, r.history.depth()], ['linkpick', 1])
+    await r.asks.checkSecrets()
+    await r.asks.checkTermReqs()
+    await settle()
+    assertNoEl(r.m, '.m-ops', '網址抽屜在上面，別的抽屜不升起')
+    assert.deepEqual([r.asks.sec.cur, r.asks.tq.cur, r.asks.nav.sheet, r.history.depth()], [null, null, 'linkpick', 1])
+    r.history.back()
+    r.history.flush()
+    await settle()
+    assert.deepEqual([r.asks.nav.sheet, r.history.depth()], ['', 0])
+    await r.asks.checkSecrets()
+    await settle()
+    assert.ok(r.m.find('.m-ops'), '網址抽屜退掉後密碼抽屜升起')
+    assert.deepEqual([r.asks.nav.sheet, r.history.depth()], ['secret-ask', 1])
+  } finally { r.m.unmount() }
+})
+
+test('#3186 i-1 在對話欄升起密碼抽屜：按一次返回只收抽屜，一筆記錄都不多退', async () => {
+  const r = rig({ secrets: [secretRow()], chat: true })
+  try {
+    assert.equal(r.history.depth(), 1)
+    await r.asks.checkSecrets()
+    await settle()
+    assert.deepEqual([r.asks.nav.sheet, r.history.depth()], ['secret-ask', 2])
+    r.history.back()
+    r.history.flush()
+    await settle()
+    assertNoEl(r.m, '.m-ops')
+    assert.deepEqual([r.asks.nav.sheet, r.history.depth(), r.asks.sec.cur], ['', 1, null])
+    assert.equal(r.lists.n, 0, '沒有退回名單')
+    r.queues.secrets = [secretRow({ id: 'req-2' })]
+    await r.asks.checkSecrets()
+    await settle()
+    assert.equal(r.history.depth(), 2)
+    await r.press(SECRET_TEXT.later)
+    r.history.flush()
+    await settle()
+    assert.deepEqual([r.asks.nav.sheet, r.history.depth(), r.lists.n], ['', 1, 0], '畫面上的先不處理也只退抽屜那一筆')
+  } finally { r.m.unmount() }
+})
+
+test('#3186 i-1 抽屜退掉後對話那筆記錄還在：狀態仍是對話、再按返回照常退回名單', async () => {
+  const r = rig({ secrets: [secretRow()], chat: true })
+  try {
+    await r.asks.checkSecrets()
+    await settle()
+    await r.press(SECRET_TEXT.later)
+    r.history.flush()
+    await settle()
+    assert.equal(r.history.state?.asnNarrow, 'narrow-chat')
+    assert.equal(r.narrowBack.pushed(), true)
+    assert.equal(r.lists.n, 0)
+    r.narrowBack.back()
+    r.history.flush()
+    await settle()
+    assert.deepEqual([r.history.depth(), r.lists.n, r.narrowBack.pushed()], [0, 1, false])
+  } finally { r.m.unmount() }
+})
+
+test('#3186 i-1 查密碼請求失敗的那行 log：只有固定句與錯誤訊息兩個參數，打過的字不會被印出來', async () => {
+  const lines = []
+  const keep = console.info
+  console.info = (...a) => { lines.push(a) }
+  try {
+    const r = rig({ secrets: [secretRow()], replyError: new Error('secret_reply boom') })
+    try {
+      await r.asks.checkSecrets()
+      await settle()
+      await r.type(SECRET)
+      await r.press(SECRET_TEXT.deny)
+      r.history.flush()
+      await settle()
+      await r.press(SECRET_TEXT.later)
+      r.history.flush()
+      await settle()
+    } finally { r.m.unmount() }
+    const r2 = rig({ pollError: new Error('HTTP 503') })
+    try {
+      await r2.asks.checkSecrets()
+      await settle()
+    } finally { r2.m.unmount() }
+  } finally { console.info = keep }
+  assert.deepEqual(lines.filter(a => String(a[0]).includes('查密碼請求失敗')), [['[ASN] 查密碼請求失敗，下一輪再查', 'HTTP 503']])
+  assert.equal(JSON.stringify(lines).includes(SECRET), false)
 })

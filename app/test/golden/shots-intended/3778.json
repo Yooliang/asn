@@ -1,0 +1,9 @@
+{
+  "reason": "asn#3778：手機按麥克風改開語音輸入整個畫面。m-line-dict 停在聽寫中，整頁換成語音畫面；m-voice-* 是新情境，主線沒有這個畫面",
+  "scenarios": [
+    "m-line-dict",
+    "m-voice-aero",
+    "m-voice-modern",
+    "m-voice-line"
+  ]
+}

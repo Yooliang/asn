@@ -1,0 +1,9 @@
+{
+  "reason": "#2105 第 1 項（電腦小檔 A）：首次引導卡與新手引導卡的按鈕換成共用按鈕，手機上由大顆（50px）變成共用的 40px 高，首次引導的送出鈕仍是整排寬，下面的內容跟著往上移；現代與 LINE 外觀同。",
+  "scenarios": [
+    "m-guide",
+    "devname-mo-offline",
+    "devname-mo-offline-modern",
+    "devname-mo-offline-line"
+  ]
+}

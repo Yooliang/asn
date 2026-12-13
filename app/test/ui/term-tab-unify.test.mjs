@@ -67,7 +67,7 @@ test('#910 關閉視窗：先確認（取消不呼叫），確認後用正確的
   const open = js.slice(js.indexOf('function onTermBarOp'), js.indexOf('function termCloseCancel'))
   assert.ok(open.includes('open: true') && !open.includes('termStop') && !open.includes('closeTermRun'), '選單只開確認框')
   assert.match(js.slice(js.indexOf('async function termCloseConfirm')), /^async function termCloseConfirm[\s\S]*?closeTermRun\(localTermApi, row\)[\s\S]*?termPoller\?\.tickNow\(\)/, '確認後關閉並刷新清單')
-  assert.ok(html2.includes('v-if="termClose.open"') && html2.includes('@click="termCloseCancel"') && html2.includes('@click="termCloseConfirm"'))
+  assert.ok(html2.includes('<asn-term-close v-if="termClose.open" :st="termClose" @cancel="termCloseCancel" @confirm="termCloseConfirm">'))
   assert.equal(termCloseTitle({ title: 'agy #4' }), '要關閉『agy #4』嗎？')
   const calls = []
   const ok = { termStop: async req => { calls.push(req) } }

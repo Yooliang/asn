@@ -1,11 +1,9 @@
 import { createReloginDrawer } from '../../lib/account/relogin-drawer.mjs'
 import { SECRET_TEXT, createAskSheets } from '../../lib/notice/ask-sheets.mjs'
-import { createNarrowSheetNav } from '../../lib/roster/narrow-sheet-nav.mjs'
 import { bindSheetBack } from '../../lib/mobile/sheet-back.mjs'
 
-export function useNarrowAsks({ history, addPopListener, reactive, enabled, askApi, accountAuth, verifyApi, openLink, notify, readClipboard, signedIn, visible, deviceName, bellTaps, onAuthorized, gates, setIntervalFn = setInterval, onVisible = () => {} }) {
-  const sheet = createNarrowSheetNav({ history, reactive, gates })
-  addPopListener(e => sheet.onPop(e.state))
+export function useNarrowAsks({ reactive, enabled, askApi, accountAuth, verifyApi, openLink, notify, readClipboard, signedIn, visible, deviceName, bellTaps, onAuthorized, sheetNav, setIntervalFn = setInterval, onVisible = () => {} }) {
+  const sheet = sheetNav
 
   const openPage = async (url, failText) => {
     try { await openLink(url); return '' } catch (e) { console.info('[ASN] 開啟登入頁失敗', String(e?.message ?? e).split(url).join('（網址略）')); return failText }
@@ -25,8 +23,7 @@ export function useNarrowAsks({ history, addPopListener, reactive, enabled, askA
     sheetOpen: () => sheet.nav.sheet !== '',
     openSheet: record => {
       if (sheet.nav.sheet) return false
-      sheet.push(record)
-      return true
+      return sheet.push(record) !== false
     },
   })
 

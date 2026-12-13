@@ -40,7 +40,7 @@ export const dlswProbeSource = ({ kase, closed = false }) => `(async () => {
     if (!dlg) return fail('點了切換模型沒有開出對話框');
     const select = () => [...dlg.querySelectorAll('select[aria-label="模型"]')].find(vis) || null;
     const input = () => [...dlg.querySelectorAll('input[aria-label="模型"]')].find(vis) || null;
-    const note = () => [...dlg.querySelectorAll('.partner-hint[aria-label="型號清單狀況"]')].find(vis) || null;
+    const note = () => [...dlg.querySelectorAll('.asn-note[aria-label="型號清單狀況"]')].find(vis) || null;
     if (kase === 'agy-remote') {
       // #2355 P4：工作者在別台（辦公室），清單讀那台回報的摘要（向後台問 launchers），不向本機讀
       if (!(await waitFor(select, 60))) return fail('別台工作者的清單沒有出現（還是輸入框？）：' + (input() ? '輸入框' : '都沒有') + '／' + txt(note()));
