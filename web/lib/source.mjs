@@ -2,11 +2,12 @@
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
+import { relayUrlSource } from '../../build/lib/relay-url.mjs'
+import { RELAY_URL_FILE, VENDOR_FILES } from '../../build/lib/vendor-files.mjs'
 
 // 畫面本身，加上產假後台要用到的冒煙零件與它讀的檔
 const NEEDED = ['app/ui', 'app/test', 'app/src-tauri/tests', 'app/package.json', 'build/lib']
-// release/prep.mjs 寫進 app/ui/vendor 的檔（那個資料夾不進版控）
-const VENDOR = ['vue.global.prod.js', 'dicebear.mjs', 'xterm.js', 'xterm.css']
+export const PREVIEW_RELAY_URL = 'https://example.com/relay'
 
 const git = (repo, args) => execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })
 
@@ -38,9 +39,10 @@ export const runPrep = repo => execFileSync(process.execPath, [path.join(repo, '
 export const stageSource = ({ repo, ref, into }) => {
   if (ref) stageMerged(repo, ref, into)
   else stageWorktree(repo, into)
-  for (const name of VENDOR) {
+  for (const name of VENDOR_FILES.filter(n => n !== RELAY_URL_FILE)) {
     const from = path.join(repo, 'app', 'ui', 'vendor', name)
     if (!fs.existsSync(from)) throw new Error(`缺 ${name}：先在 app 執行 npm install，再建一次`)
     copyInto(from, path.join(into, 'app', 'ui', 'vendor', name))
   }
+  fs.writeFileSync(path.join(into, 'app', 'ui', 'vendor', RELAY_URL_FILE), relayUrlSource(PREVIEW_RELAY_URL))
 }

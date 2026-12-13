@@ -61,6 +61,25 @@ test('#3398 範圍表：改到哪些路徑一定跑哪些畫面檢查', () => {
   }
 })
 
+const PREVIEW_TABLE = [
+  ['預覽站本身', ['web/check.mjs'], true],
+  ['預覽站的畫面清單', ['web/lib/screens.mjs'], true],
+  ['畫面', ['app/ui/pages/list/list.html'], true],
+  ['冒煙零件', ['app/test/smoke/lib/cdp-lib.mjs'], true],
+  ['prep 與相依清單', ['release/prep.mjs', 'app/package-lock.json'], true],
+  ['建置共用檔', ['build/lib/vendor-files.mjs'], true],
+  ['只動文件', ['docs/開發紀律.md'], false],
+  ['只動 Rust', ['app/src-tauri/src/bridge/core.rs'], false],
+  ['只動節點測試', ['app/test/tools/web-preview-vendor-3486.test.mjs'], false],
+  ['長得像但不是', ['webx/a.mjs', 'app/uix/a.js'], false],
+  ['空清單預設跑', [], true],
+]
+
+test('#3486 預覽站瀏覽器檢查的範圍：動到 web/、畫面與預覽站讀的檔才跑；web/ 不連帶觸發畫面比對', () => {
+  for (const [label, files, want] of PREVIEW_TABLE) assert.equal(scopeOf(files).preview, want, label)
+  assert.deepEqual({ shots: scopeOf(['web/check.mjs']).shots, effects: scopeOf(['web/check.mjs']).effects }, { shots: false, effects: false })
+})
+
 test('#3398 畫面工具真的會匯入的檔，全部都判為全跑（匯入推導，改了匯入關係這條會紅）', () => {
   const entries = [...smokeFiles(), 'release/prep.mjs']
   assert.ok(entries.some(f => f.startsWith('app/test/smoke/probes/')), '入口要含 probes 底下的檔（冒煙登記用動態匯入載入它們）')
@@ -164,4 +183,16 @@ test('#3398 workflow 的 changes 工作用 ci/scope.mjs，不在 workflow 裡另
   const wf = fs.readFileSync(new URL('.github/workflows/asn-ui-shots.yml', repo), 'utf8')
   assert.match(wf, /node ci\/scope\.mjs/)
   assert.doesNotMatch(wf, /app\/ui\/\*\|shared\/\*/)
+})
+
+test('#3486 預覽站檢查的工作：看 changes 的 preview、只在 PR 跑、先建再檢查、不吞失敗', () => {
+  const wf = fs.readFileSync(new URL('.github/workflows/asn-ui-shots.yml', repo), 'utf8').replace(/\r\n/g, '\n')
+  const job = wf.match(/^  web-preview:\n([\s\S]*?)(?=^  \S|(?![\s\S]))/m)?.[1] ?? ''
+  assert.ok(job, '找不到 web-preview 工作')
+  assert.match(job, /needs: changes\n/)
+  assert.match(job, /if: needs\.changes\.outputs\.preview == 'true' && github\.event_name == 'pull_request'/)
+  assert.ok(job.indexOf('node web/build.mjs') > 0 && job.indexOf('node web/build.mjs') < job.indexOf('node web/check.mjs --skin aero'), '要先建再檢查')
+  assert.ok(job.indexOf('node release/prep.mjs') < job.indexOf('node web/build.mjs'), '建之前要先產 vendor')
+  assert.doesNotMatch(job.replace(/^\s*#.*$/gm, ''), /continue-on-error|\|\| true/)
+  assert.match(wf, /preview: \$\{\{ steps\.diff\.outputs\.preview \}\}/)
 })
