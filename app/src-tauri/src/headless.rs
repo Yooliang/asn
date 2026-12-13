@@ -51,7 +51,7 @@ const USAGE: &str = "用法：asn-bridge run [--engine-only | --inbox | --respon
   remote         遠端管理開關（這台沒有設定頁，用它看與改；不用重新啟動就生效）：\n\
 \x20\x20\x20\x20remote status         列出遠端管理、手機可看兩項現在是開還是關、怎麼改，以及這台已配對的手機\n\
 \x20\x20\x20\x20remote on|off         開或關遠端管理（同一個帳號的其他設備能不能看這台的終端畫面、替這台開關視窗）\n\
-\x20\x20\x20\x20\x20\x20\x20\x20remote mobile on|off  開或關手機可看（要先開遠端管理才有作用；預設開）\n\
+\x20\x20\x20\x20remote mobile on|off  開或關手機可看（要先開遠端管理才有作用；預設開）\n\
 \x20\x20\x20\x20remote pair           印出這台的指紋與配對碼，讓手機第一次授權這台（請在 SSH 或本機終端執行，不要在夥伴視窗裡執行）\n\
 \x20\x20\x20\x20remote fingerprint    只印這台的指紋（唯讀）\n\
 \x20\x20\x20\x20remote forget-phone <手機>  忘記一支已配對的手機（設備名、指紋或節點代號），它之後要授權這台得重新配對\n\

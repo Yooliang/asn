@@ -506,9 +506,9 @@ GitHub Actions 停擺時，可在 Windows／macOS／Linux 本機直接編出 Lin
 
 無視窗版沒有設定頁，遠端管理（同一個帳號的其他設備看這台的終端畫面、替這台開關視窗）的開關用子命令看與改：
 
-- `asn-bridge remote status`：白話列出三項，每項「開／關」與怎麼改。遠端管理關著時，遠端打字與手機可看顯示「無作用（先 asn-bridge remote on）」。
+- `asn-bridge remote status`：白話列出兩項，每項「開／關」與怎麼改。遠端管理關著時，手機可看顯示「無作用（先 asn-bridge remote on）」。連得過去就能打字，沒有獨立的遠端打字開關（#3888）。
 - `asn-bridge remote on|off`：開或關遠端管理（總開關）。`on` 會先講清楚風險；`off` 會講清楚已經在看的連線不是當場斷掉，最多約 15 秒內結束（正在打字的，下一次按鍵就結束），新的連線馬上不收。不用重新啟動。
-- `asn-bridge remote input on|off`、`asn-bridge remote mobile on|off`：遠端打字（預設允許）與手機可看（預設允許）。兩項只有遠端管理開著才有作用。
+- `asn-bridge remote mobile on|off`：手機可看（預設允許）。只有遠端管理開著才有作用。
 - `asn-bridge remote pair`：讓手機第一次替這台授權 Claude 登入。請在 SSH 或本機終端執行，不要在夥伴視窗裡執行（偵測到夥伴視窗會拒絕並說明原因）；要用跑 `asn-bridge` 的那個帳號執行，遠端管理要先開。會把這台的設備公鑰上傳、印出指紋與 16 個字元的配對碼（分四組，10 分鐘有效、只能用一次、輸入錯誤累計 5 次作廢）。手機核對指紋、輸入配對碼後，這台才記住那支手機可以授權；之後同一支手機不用再取碼。換了手機金鑰或這台的金鑰，就重新執行一次。那台被標為已擋下時，請到認得的電腦忘記它，再重新配對。
 - `asn-bridge remote fingerprint`：只印這台的指紋（唯讀，沒有金鑰時不會建立）。
 - `asn-bridge remote status` 最後列出這台已配對的手機（設備名、指紋、配對時間）；只被看過畫面、沒配對過的不列。
