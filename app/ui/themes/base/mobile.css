@@ -511,12 +511,32 @@ body > .callview.mobile{position:fixed;inset:0;z-index:90;padding:calc(env(safe-
 .usage-sheet-acct,.usage-sheet-none{display:flex;align-items:center;gap:6px;margin:0 0 var(--sp-2);color:var(--muted);font-size:12px;overflow-wrap:anywhere}
 .usage-sheet-acct .usage-ic-claude{color:var(--usage-claude)}
 .usage-sheet-acct .usage-ic-vendor{color:var(--fg)}
-.usage-sheet-h{display:flex;align-items:center;gap:6px;margin:0 0 4px;font-size:12.5px;font-weight:700}
+.usage-sheet-h{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 4px;font-size:12.5px;font-weight:700}
+.usage-sheet-h .asn-note{justify-content:flex-start;margin-left:14px;font-weight:400}
 .usage-sheet .usage-row{align-items:center;min-height:24px;line-height:24px;font-size:12.5px}
 .usage-sheet .usage-ic{width:15px;height:15px}
 .usage-sheet-small{margin:6px 0 0;color:var(--muted);font-size:11.5px;line-height:18px}
 .usage-sheet-foot{margin:6px 0 0;padding-top:6px;border-top:1px solid var(--line);color:var(--muted);font-size:11.5px;line-height:18px}   /* 設計稿的說明字：上方一條線、上下各 6 */
 .usage-sheet-hot{align-self:flex-start;max-width:100%;padding:0 var(--sp-2);border-radius:var(--usage-rb);background:var(--usage-hot-bg);color:var(--usage-hot-fg);font-weight:600}
 .usage-sheet-bad{margin:6px 0 0;color:var(--kit-fail);font-size:11.5px;line-height:18px}
+.usage-sheet-top{flex:none}
+.usage-sheet-scroll{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding-bottom:env(safe-area-inset-bottom,0px)}
+.usage-sheet-dev{flex:none;margin-left:auto;color:var(--muted);font-size:11.5px}
+.usage-sec{position:relative;padding:12px 0;border-top:1px solid var(--line)}
+.usage-sec>:not(.usage-sheet-h):not(.usage-sheet-since){margin-left:14px}
+.usage-sheet-since{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.usage-sheet-since>:first-child{margin-top:0}
+.usage-sheet-since>.usage-sheet-bad,.usage-sheet-since>.usage-sheet-small{margin-left:14px}
+.usage-sheet-hv{margin-left:auto;font-size:13px;font-weight:700;font-variant-numeric:tabular-nums}
+.usage-sheet-line{margin:6px 0 0;color:var(--muted);font-size:11.5px;line-height:18px}
+.usage-gaugerow{display:flex;align-items:center;gap:10px}
+.usage-gaugerow .usage-gauge{flex:1 1 auto;min-width:0}
+.usage-gauge{height:10px;border-radius:5px;background:var(--usage-ok-trk);overflow:hidden}
+.usage-gauge.tone-mid{background:var(--usage-warn-trk)}.usage-gauge.tone-high{background:var(--usage-bad-trk)}
+.usage-gauge i{display:block;height:100%;border-radius:inherit;background:var(--usage-ok)}
+.usage-gauge.tone-mid i{background:var(--usage-warn)}.usage-gauge.tone-high i{background:var(--usage-bad)}
+.usage-gauge.is-pending{background:var(--usage-skel)}
+.usage-gauge-pct{flex:none;min-width:2.8em;text-align:right;font-size:13px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--muted)}
+.usage-gauge-pct.tone-ok{color:var(--usage-ok)}.usage-gauge-pct.tone-mid{color:var(--usage-warn)}.usage-gauge-pct.tone-high{color:var(--usage-bad)}
 .usage-sheet-since-btn{min-height:44px;margin-top:12px;font-size:13.5px}   /* 按鈕的共用規則在 style.css；手機只放大高與字 */
-.usage-sheet-calib{display:flex;flex-direction:row-reverse;align-items:center;gap:var(--sp-3);margin-top:var(--sp-3)}   /* 「校準數字」靠右、小一點；說明字在它左邊（資料多舊、不在這台的原因） */
+

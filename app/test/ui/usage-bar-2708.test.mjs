@@ -76,26 +76,23 @@ test('資料太舊：只有累積圖示的角落有小黃點、明細裡「校�
   } finally { old.unmount(); fresh.unmount() }
 })
 
-test('計算中：累積那格改放佔位（沒有數字也沒有明細浮層）；手機抽屜裡「校準數字」鈕變淡並說明、點下去不發 recalc', async () => {
+test('計算中：累積那格改放佔位（沒有數字也沒有明細浮層）；手機抽屜寫計算中、沒有校準數字鈕', async () => {
   const v = view(F(), { local: { running: true, error: '' } })
   const m = mountComponent(UsageBar, { view: v })
   const s = mountComponent(UsageSheet, { view: v })
   try {
     assertNoEl(m, '.usage-tokens b'); assert.ok(m.find('.usage-tokens .is-pending')); assertNoEl(m, '.usage-pop', '沒有數字就沒有明細浮層')
-    const b = s.find('.usage-sheet-calib-btn')
-    assert.ok(b.className.includes('st-busy')); assert.equal(b.getAttribute('aria-disabled'), 'true'); assert.match(s.find('.usage-sheet-calib .usage-calib-aside').textContent, /計算中…/)
-    await s.trigger(b, 'click'); assert.equal((s.emitted('recalc') ?? []).length, 0)
+    assert.match(s.find('.usage-sheet').textContent, /計算中…/); assertNoEl(s, '.usage-sheet-calib-btn', '抽屜不放校準數字')
   } finally { m.unmount(); s.unmount() }
 })
 
-test('失敗：條上數字照舊、不放紅字（原因走結果提示，抽屜裡留同一句，在「校準數字」鈕正上方）', () => {
+test('失敗：條上數字照舊、不放紅字（原因走結果提示，抽屜裡留同一句，在重新起算鈕下方）', () => {
   const m = mountComponent(UsageBar, { view: view(F({}, U({ calc: 'failed', calcError: 'ENOENT x' }))) })
   const sh = mountComponent(UsageSheet, { view: view(F({}, U({ calc: 'failed', calcError: 'ENOENT x' }))) })
   try {
     assertNoEl(m, '.usage-bad'); assert.ok(m.find('.usage-tokens b'), '數字保留')
     assert.equal(sh.find('.usage-sheet-bad').textContent, '找不到這位夥伴的對話記錄')
-    const kids = [...sh.find('.usage-sheet').children].map(e => e.className.split(' ')[0])
-    assert.equal(kids.indexOf('usage-sheet-bad'), kids.indexOf('usage-sheet-calib') - 1, '失敗那句緊貼在校準數字上面'); assert.ok(kids.indexOf('usage-sheet-bad') > kids.indexOf('usage-sheet-since-btn'), '重新起算鈕在更上面，不被校準失敗的句子夾在中間')
+    assertNoEl(sh, '.usage-sheet-calib', '抽屜不放校準數字')
   } finally { m.unmount(); sh.unmount() }
 })
 
@@ -119,7 +116,7 @@ test('電腦：條上沒有任何鈕；明細浮層裡的「重新起算」發 s
     const pop = m.find('.usage-pop'); assert.ok(pop)
     assert.deepEqual(m.findAll('.usage-pop .usage-row').map(r => r.querySelector('span').textContent), ['這位夥伴合計', '本視窗', '之前的視窗'])
     assert.doesNotMatch(pop.textContent, /子代理/, '設計稿沒有這一行，不畫')
-    assert.match(pop.textContent, /不含重複讀取的 3,777 萬/)
+    assert.match(pop.textContent, /快取讀取 3,777 萬/)
     const kids = [...pop.children].map(e => e.className.split(' ')[0]); assert.equal(kids[kids.length - 1], 'usage-pop-calib', '「校準數字」在明細浮層最底下')
     assert.deepEqual(kids.slice(-3), ['usage-pop-cache', 'usage-pop-since', 'usage-pop-calib'], '重新起算在數字下面、校準數字更底下（主次靠位置）')
     assertNoEl(m, '.usage-ic-refresh', '↻ 不在了')
@@ -138,26 +135,16 @@ test('手機：按條上任一處發 open（不放帳號、沒有浮層）；條
   } finally { m.unmount() }
 })
 
-test('手機抽屜：帳號、累積 token 明細，接著整寬「重新起算」、最底小一點的「校準數字」；各發自己的事件；校準變灰時旁邊說明', async () => {
+test('手機抽屜：帳號、內容用量、壓縮次數、累積 token，重新起算在累積區塊最後；沒有校準數字', async () => {
   const m = mountComponent(UsageSheet, { view: view() })
   try {
-    const kids = [...m.find('.usage-sheet').children].map(e => e.className.split(' ')[0])
-    assert.equal(kids[0], 'usage-sheet-grip', '頂端拖曳把手'); assert.equal(kids[1], 'usage-sheet-acct'); assert.equal(kids[kids.length - 1], 'usage-sheet-calib', '最底是校準數字')
-    assert.ok(kids.indexOf('usage-sheet-since-btn') > 1 && kids.indexOf('usage-sheet-since-btn') < kids.length - 1, '重新起算在明細下面、校準數字上面')
     assert.ok(m.find('.usage-sheet-acct').textContent.includes(MAIL))
     assert.deepEqual(m.findAll('.usage-sheet .usage-row b').map(b => b.textContent), ['168 萬', '41 萬', '127 萬'])
-    assert.match(m.find('.usage-sheet-foot').textContent, /不含重複讀取的 3,777 萬/)
+    assert.match(m.find('.usage-sheet-foot').textContent, /快取讀取 3,777 萬/)
     assert.equal(m.find('.usage-sheet-since-btn').textContent.trim(), '重新起算'); assert.ok(m.find('.usage-sheet-since-btn svg.usage-ic-flag'))
-    assert.match(m.find('.usage-sheet-calib-btn').className, /asn-btn fixed/, '校準數字是共用的次要鈕、固定寬'); assert.equal(m.find('.usage-sheet-calib-btn').textContent.trim(), '校準數字'); assertNoEl(m, '.usage-sheet-calib-btn svg', '鈕裡沒有圖示')
-    await m.trigger(m.find('.usage-sheet-since-btn'), 'click'); assert.equal(m.emitted('since').length, 1); assert.equal((m.emitted('recalc') ?? []).length, 0)
-    await m.trigger(m.find('.usage-sheet-calib-btn'), 'click'); assert.equal(m.emitted('recalc').length, 1)
+    assertNoEl(m, '.usage-sheet-calib-btn', '校準拿掉')
+    await m.trigger(m.find('.usage-sheet-since-btn'), 'click'); assert.equal(m.emitted('since').length, 1)
   } finally { m.unmount() }
-  const b = mountComponent(UsageSheet, { view: view(F(), { isLocal: false }) })
-  try {
-    await b.trigger(b.find('.usage-sheet-calib-btn'), 'click'); assert.equal((b.emitted('recalc') ?? []).length, 0); assert.ok(b.find('.usage-sheet-calib-btn').className.includes('st-blocked'))
-    assert.match(b.find('.usage-sheet-calib .usage-calib-aside').textContent, /要在這位夥伴所在的電腦上才能校準/, '原因寫在鈕旁邊')
-    await b.trigger(b.find('.usage-sheet-since-btn'), 'click'); assert.equal(b.emitted('since').length, 1, '重新起算不用經過夥伴所在的電腦')
-  } finally { b.unmount() }
 })
 
 test('手機抽屜：沒有用量資料時只有帳號與「無用量資料」，沒有按鈕', () => {

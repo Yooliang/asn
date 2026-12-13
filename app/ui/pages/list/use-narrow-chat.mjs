@@ -76,7 +76,6 @@ export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, 
     pane.value?.usageSinceReset?.()
   }
   const sinceUsage = () => pane.value?.usageSince?.()
-  const recalcUsage = () => pane.value?.usageRecalc?.()
 
   watch(() => friend.value?.id, () => {
     opsOpen.value = false
@@ -97,6 +96,6 @@ export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, 
     on, stackClass, shakeFor, friend, head, ops: opsView, paneProps, viewActive, usageBar, setUsageBar,
     opsOpen, usageOpen, offlineOpen, usageView, text: USAGE_TEXT,
     openOps, closeOps, pickOps, wake: wakeUp, toggleTerm, toggleOffline, pickOffline,
-    openUsage, closeUsage, sinceUsage, recalcUsage,
+    openUsage, closeUsage, sinceUsage,
   }
 }

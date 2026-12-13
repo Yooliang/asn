@@ -488,7 +488,7 @@ impl AcpEngine {
             no_fallback: true,
             cwd_label_override: Some(cfg.label.clone()),
             detail: None,
-            context_pct: None,
+            context_pct: None, context_used: None, context_limit: None,
             mod_loaded: false,
             model: Some(w.effective_model()).filter(|m| !m.is_empty()),
             hidden: None,
