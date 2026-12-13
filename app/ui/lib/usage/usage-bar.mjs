@@ -111,7 +111,7 @@ export const UsageSheet = {
           <h2 class="usage-sheet-h"><usage-icon name="compress"></usage-icon>{{ USAGE_TEXT.compactTitle }}<asn-help :label="'說明：' + USAGE_TEXT.compactTitle" :text="view.compactDetail.tip.join(' ')"></asn-help><span class="usage-sheet-hv">{{ view.compactDetail.n === null ? '—' : view.compactDetail.n + ' 次' }}</span></h2>
           <p class="usage-sheet-line"><span v-if="view.compactDetail.hot" class="usage-sheet-hot">{{ view.compactDetail.line }}</span><template v-else>{{ view.compactDetail.line }}</template></p>
         </section>
-        <section class="usage-sec">
+        <section class="usage-sec" v-if="view.tokens || view.calc === 'running'">
           <h2 class="usage-sheet-h"><usage-icon name="coin"></usage-icon>{{ USAGE_TEXT.tokenTitle }}<asn-help v-if="view.tokens" :label="'說明：' + USAGE_TEXT.tokenTitle" :text="view.tokens.tipLines.join(' ')"></asn-help></h2>
           <p class="usage-sheet-small" v-if="view.calc === 'running'">{{ USAGE_TEXT.recalcBusy }}</p>
           <template v-if="view.tokens">
