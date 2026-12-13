@@ -208,7 +208,7 @@ impl OpsEnv for FakeEnv {
         }
         let path = text.split("請把交接寫到 ").nth(1).and_then(|s| s.split("，寫完").next()).unwrap_or("").to_string();
         *self.told_path.lock().unwrap() = Some(path.clone());
-        if self.write_on_tell.load(Ordering::SeqCst) {
+        if self.write_on_tell.load(Ordering::SeqCst) && !path.is_empty() {
             std::fs::create_dir_all(Path::new(&path).parent().unwrap()).unwrap();
             std::fs::write(&path, "# 交接
 前任寫的內容").unwrap();
