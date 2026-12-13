@@ -128,7 +128,7 @@ import {
   toolInstall, uiLogMsg
 } from './launch-state.mjs'
 import {
-  browsePartnerCwd, closeLaunchPicker, closePartnerDlg, dlgAuto, dlgModels, dlgPiPick, dlgRemote, dlgRow,
+  browsePartnerCwd, closeLaunchPicker, closePartnerDlg, dismissPartnerDlg, dlgAuto, dlgModels, dlgPiPick, dlgRemote, dlgRow,
   dlgVendors, focusSearch, launchDeviceRowsList, launchDisableReasonFor, launchModel, launchPicker,
   launchPickerEl, launchPickerPos, launchToolRows, openPartnerDlg, partnerActions, partnerCanNext, partnerCanRun,
   partnerChips, partnerCwdChoices, partnerDevKey, partnerDlg, partnerFgOnly, partnerModels, partnerNext,
@@ -496,7 +496,7 @@ const app = createApp({
       dlgRow, dlgVendors, dlgRemote, PI_REMOTE_VERSION_NOTE, piChoice, dlgAuto, dlgPiPick, partnerCanRun, launchModel, reloadLaunchModels, termWaitCount, openWaitingTerm,
       adopt, adoptLoad, adoptClose, adoptDo, adoptRelease, adoptUnlockAsk, adoptUnlockCancel, adoptUnlockConfirm,
       partnerActions, partnerChips, partnerAct, LAUNCH_ACTION_TEXT,
-      openPartnerDlg, closePartnerDlg, partnerDlg, PARTNER_NAME_MAX, partnerFgOnly, partnerModels, dlgModels, partnerCwdChoices, browsePartnerCwd, CWD_EMPTY_HINT, pickPartnerModel, submitPartnerDlg,
+      openPartnerDlg, closePartnerDlg, dismissPartnerDlg, partnerDlg, PARTNER_NAME_MAX, partnerFgOnly, partnerModels, dlgModels, partnerCwdChoices, browsePartnerCwd, CWD_EMPTY_HINT, pickPartnerModel, submitPartnerDlg,
       launchNotice, closeLaunchNotice, openLaunchLogFolder,
       ruleSegs, permissionDlg, permissionDlgView, closePermissionDlg, answerPermission, permHold, permPress, permHoldStart, permHoldKey, HOLD_TIP,
       opDlg, closeOpDlg, launchNewFromOp, opRun, opRunner, onOpRun, opNoteOf, buddyOpItems, openPartnerOp, buddyMenuEl, buddySubEl, buddyModelBtn, buddySubPos, buddySubEnabled, subEvent,
