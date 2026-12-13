@@ -198,7 +198,7 @@ export function usePaneTalk({
       watch(draft, () => { if (dictEdited()) closeVoice() })
       watch(() => dict.state.interrupted, gone => { if (gone) closeVoice() })
       watch(() => props.friend?.id, () => closeVoice())
-      watch(() => props.active, a => { if (!a) closeVoice() })
+      watch(() => props.viewActive ?? props.active, a => { if (!a) closeVoice() })
       onBeforeUnmount(() => closeVoice())
     }
     // 對方（通話對象）回信最後一行的結束記號不顯示在對話裡，改顯示一行小提示

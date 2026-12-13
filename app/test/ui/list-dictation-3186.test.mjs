@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { mountComponent } from '../helpers/render.mjs'
+import { assertNoEl, mountComponent } from '../helpers/render.mjs'
 import '../helpers/saved-loc-pane.mjs'
 import { createPhoneDictApi, createOverlayBack } from '../../ui/lib/mobile/phone-dictation.mjs'
 
@@ -82,9 +82,39 @@ test('#3186 l2 窄版對話窗格拿到這份介面就有聽寫鈕與語音畫�
     assert.deepEqual(awake, [true])
     history.back()
     for (let i = 0; i < 4; i++) await m.nextTick()
-    assert.equal(m.find('.voice-screen', m.document.body), null)
+    assertNoEl(m.document.body, '.voice-screen')
     assert.deepEqual(awake, [true, false])
     assert.equal(stack.length, 1)
+  } finally { m.unmount() }
+})
+
+test('#3186 l2 語音開著時這一格不再是正在看的那位：畫面關、聽寫停、不寄出、字留在原本那位', async () => {
+  const awake = [], calls = [], { history, overlay, stack } = fakeNav()
+  let heard = null, P = null
+  const sh = shell(awake)
+  sh.call.onEvent = f => { heard = f; return () => { heard = null } }
+  sh.call.stopListen = () => calls.push('stopListen')
+  const m = mountComponent(ChatPane, V => (P = V.reactive({
+    friend: { id: 'M1/p1', node: 'M1', agent: 'a', nick: '阿藍', engine: 'claude', status: 'idle' },
+    log: [], noBar: true, phone: true, active: false, viewActive: true,
+    dictApi: createPhoneDictApi({ shell: sh, holdBack: overlay.hold, reactive: V.reactive }),
+  })))
+  const wait = async () => { for (let i = 0; i < 4; i++) await m.nextTick() }
+  try {
+    await wait()
+    await m.trigger(m.find('[aria-label="語音輸入"]'), 'click')
+    await wait()
+    heard({ t: 'partial', text: '只給阿藍的話' })
+    await wait()
+    assert.ok(m.find('.voice-screen', m.document.body))
+    P.viewActive = false
+    await wait()
+    assertNoEl(m.document.body, '.voice-screen')
+    assert.ok(calls.includes('stopListen'), '聽寫要真的停')
+    assert.deepEqual(awake, [true, false])
+    assert.equal(stack.length, 1, '返回記錄一併收掉')
+    assert.deepEqual(m.emitted('send'), [])
+    assert.equal(m.find('textarea').value, '只給阿藍的話')
   } finally { m.unmount() }
 })
 
