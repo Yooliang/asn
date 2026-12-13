@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 
-const F = '20261214000000_waiting_notice_drop_partner_down.sql'
+const F = '20261216020000_waiting_notice_drop_partner_down.sql'
 const PREV = '20261209000000_notice_about_partner.sql'
 const DIR = new URL('../migrations/', import.meta.url)
 const read = f => fs.readFileSync(new URL(f, DIR), 'utf8').replace(/\r+\n/g, '\n')
@@ -21,7 +21,7 @@ const noComments = sql => sql.split('\n').filter(l => !l.trim().startsWith('--')
 const PARTNER_DOWN_BRANCH = /\n {4}elsif p_kind = 'partner_down' then\n(?:.*\n)*?(?= {4}elsif )/
 
 test('靜態：交易內、權限照舊、不動表；只拿掉 partner_down 的字樣與分支；回復檔本體＝上一版', () => {
-  assert.equal(files.filter(f => f.startsWith('20261214000000_')).length, 1, '版本號沒撞')
+  assert.equal(files.filter(f => f.startsWith('20261216020000_')).length, 1, '版本號沒撞')
   assert.equal(files.filter(f => f < F && read(f).includes(`create or replace function ${NOTICE}(`)).at(-1), PREV)
   for (const f of [mig, down]) {
     assert.match(f, /^begin;$/m)
