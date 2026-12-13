@@ -22,6 +22,8 @@ import { SINGLE_PANE_BELOW, modeFor, normalizeLook, normalizeSize, chatShown } f
 import { narrowShell, onDesktopResize } from '../../lib/roster/narrow-shell.mjs'
 import { createNarrowBack } from '../../lib/roster/narrow-back.mjs'
 import { createNarrowFourth, narrowFourthState } from '../../lib/roster/narrow-fourth.mjs'
+import { createNarrowLeaveAsk, narrowLeaveState } from '../../lib/roster/narrow-leave-ask.mjs'
+import { bindSheetBack } from '../../lib/mobile/sheet-back.mjs'
 import { normalizeSession, snapshotSession } from '../../lib/chat/session.mjs'
 import { normalizePinned } from '../../lib/roster/ctabs.mjs'
 import { plainMessage } from '../../lib/notice/plain-errors.mjs'
@@ -154,7 +156,12 @@ export const narrowBack = createNarrowBack({
 })
 export const narrowFourthSt = reactive(narrowFourthState())
 export const narrowSetSt = reactive({ acctTab: 'devices' })
+export const narrowLeaveSt = reactive(narrowLeaveState())
+export const narrowSheetNav = reactive({ sheet: '' })
+const narrowLeaveBack = bindSheetBack({ record: 'narrow-leave', nav: narrowSheetNav, push: record => pushNarrowSheet(record), gate: { busy: () => narrowSheetGate.busy(), whenSettled: () => narrowSheetGate.whenSettled() }, isOpen: () => narrowLeaveSt.open, onBack: () => narrowLeave.finish() })
+export const narrowLeave = createNarrowLeaveAsk({ st: narrowLeaveSt, open: narrowLeaveBack.open })
 export const narrowFourth = createNarrowFourth({
+  guard: narrowLeave,
   history: window.history,
   st: narrowFourthSt,
   isNarrow: () => narrowNow().narrow,
@@ -166,7 +173,6 @@ export const enterChatPane = () => {
   if (!narrowFourthSt.viewing) { narrowBack.enter(); return }
   if (!narrowFourth.leave({ run: narrowBack.enter })) void narrowFourth.whenSettled().then(enterChatPane)
 }
-export const narrowSheetNav = reactive({ sheet: '' })
 export const narrowSheetGate = {
   busy: () => narrowBack.busy() || narrowFourth.busy(),
   whenSettled: () => Promise.all([narrowBack.whenSettled(), narrowFourth.whenSettled()]).then(() => {}),
