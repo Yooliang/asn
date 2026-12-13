@@ -54,7 +54,7 @@ function holdPolls() {
   globalThis.setTimeout = (f, ms, ...a) => { const id = real(f, ms, ...a); if (ms === OP_POLL_MS) ids.push(id); return id }
   return () => { for (const id of ids) clearTimeout(id); globalThis.setTimeout = real }
 }
-const until = async (m, fn, ms) => { const t0 = Date.now(); while (!fn() && Date.now() - t0 < ms) { await new Promise(r => setTimeout(r, 50)); await m.nextTick() } }
+const until = async (m, fn) => { for (let i = 0; i < 300 && !fn(); i++) { await new Promise(r => setTimeout(r, 0)); await m.nextTick() } }
 const lines = m => m.findAll('.typing')
 const text = m => lines(m)[0]?.textContent.replace(/\s+/g, ' ').trim() ?? ''
 const wake = async m => { const w = m.find('[data-slot="line-wake"]'); assert.ok(w, '離線可喚醒的夥伴有喚醒鍵'); await m.trigger(w, 'click'); for (let i = 0; i < 10; i++) await settle(m) }
@@ -83,7 +83,7 @@ test('#2177 電腦：操作結束、結果顯示完後，那一行恢復成「�
   try {
     assert.ok(m.find('.usage-bar'))
     await wake(m)
-    await until(m, () => /已喚醒/.test(text(m)), 8000)
+    await until(m, () => /已喚醒/.test(text(m)))
     assertNoEl(m, '.usage-bar', '結果還在顯示，還是同一條')
     assert.equal(lines(m).length, 1)
     assert.deepEqual(ft.armed, [OP_DONE_HIDE_MS], '成功排了 4 秒後消失')
@@ -207,7 +207,7 @@ test('#2177 #3827 失敗訊息依字數 6～12 秒自動退回額度列（按住
     try {
       ft.armed.length = 0; ft.pending.clear()
       await wake(m)
-      await until(m, () => /沒有成功/.test(text(m)), 8000)
+      await until(m, () => /沒有成功/.test(text(m)))
       assert.match(text(m), /^小文：沒有成功.*再按一次就會重試/, '對話開著、底部那一條看得到：失敗那一行留在條上')
       assert.match(cls(m), /is-failed/)
       assert.equal(currentResult().text, '', '不再另外跳結果提示（同一件事只說一次）')
@@ -231,7 +231,7 @@ test('#2177 #3827 失敗訊息依字數 6～12 秒自動退回額度列（按住
     try {
       ft.armed.length = 0; ft.pending.clear()
       await wake(m2)
-      await until(m2, () => /已喚醒/.test(text(m2)), 8000)
+      await until(m2, () => /已喚醒/.test(text(m2)))
       assert.equal(ft.pending.size, 1, '成功正在倒數')
       await m2.trigger(lines(m2)[0], 'pointerenter')   // 指標停在上面：暫停倒數
       assert.equal(ft.pending.size, 0, '按住期間計時器被清掉')

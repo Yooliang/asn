@@ -26,7 +26,7 @@ export function useUsageSheet({ chatFriend, chatPaneEl, nav, go, fourthNav, usag
   function pickUsage() {
     if (nav.sheet !== 'ops') return
     const stop = watch(() => nav.sheet, s => { if (s === '') { stop(); openUsage() } })
-    history.back()
+    if (!fourthNav.backOnce()) stop()
   }
   const sinceUsage = () => chatPaneEl.value?.usageSince?.()
   // 換了對象或用量列不可用就收起抽屜

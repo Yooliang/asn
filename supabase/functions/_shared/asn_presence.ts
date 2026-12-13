@@ -22,7 +22,7 @@ export interface AsnPresence {
   caps?: Record<string, number>;
 }
 
-export const CAPS_KEYS = ["login_phone"] as const;
+export const CAPS_KEYS = ["login_phone", "ask_serve", "ask_show"] as const;
 const CAPS_MAX = 99;
 
 export function parseNodeCaps(v: unknown): Record<string, number> | null {
