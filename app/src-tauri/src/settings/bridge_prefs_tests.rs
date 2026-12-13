@@ -77,10 +77,7 @@ fn bridge_cases() -> Vec<String> {
             r#"{"compact_handoff_n":"5"}"#,
             r#"{"compact_handoff_n":null}"#,
             r#"{"compact_handoff_n":true}"#,
-            r#"{"compact_handoff_quota_pct":49}"#,
-            r#"{"compact_handoff_quota_pct":98}"#,
-            r#"{"compact_handoff_quota_pct":100}"#,
-            r#"{"compact_handoff_quota_pct":"98"}"#,
+            r#"{"compact_handoff_quota_pct":49}"#, r#"{"compact_handoff_quota_pct":98}"#, r#"{"compact_handoff_quota_pct":100}"#, r#"{"compact_handoff_quota_pct":"98"}"#,
             r#"{"version":1,"allow_remote_launch":true}"#,
             r#"{"version":"x","allow_remote_launch":true}"#,
             r#"{"version":99,"allow_remote_launch":true,"future":{"a":1}}"#,
@@ -130,15 +127,12 @@ fn bridge_預設值逐欄對照() {
         ("mobile_view_off", d.mobile_view_off.to_string(), s.mobile_view_off.to_string()),
         ("remote_input_off", d.remote_input_off.to_string(), s.remote_input_off.to_string()),
         ("compact_handoff_off", d.compact_handoff_off.to_string(), s.compact_handoff_off.to_string()),
-        ("compact_handoff_n", d.compact_handoff_n.to_string(), s.compact_handoff_n.to_string()),
-        ("compact_handoff_quota_pct", d.compact_handoff_quota_pct.to_string(), s.compact_handoff_quota_pct.to_string()),
+        ("compact_handoff_n", d.compact_handoff_n.to_string(), s.compact_handoff_n.to_string()), ("compact_handoff_quota_pct", d.compact_handoff_quota_pct.to_string(), s.compact_handoff_quota_pct.to_string()),
     ];
-    assert_eq!(rows.len(), 14);
-    for (k, a, b) in rows {
+    assert_eq!(rows.len(), 14); for (k, a, b) in rows {
         assert_eq!(a, b, "{k} 的預設值");
     }
-    assert_eq!(s.compact_handoff_n, 3);
-    assert_eq!(s.compact_handoff_quota_pct, 98);
+    assert_eq!(s.compact_handoff_n, 3); assert_eq!(s.compact_handoff_quota_pct, 98);
     // 單一欄位型別不對、整份其餘照讀
     let dir = tempfile::tempdir().unwrap();
     put(dir.path(), "bridge.json", r#"{"allow_takeover":"是","mobile_view_off":true}"#);

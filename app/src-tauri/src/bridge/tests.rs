@@ -3393,10 +3393,7 @@ fn 壓縮交接設定_預設開且三次_記的是關_次數夾在二到十_寫�
     let m = super::Manager::new(None, None, "T".into(), d.path().to_path_buf(), d.path().to_path_buf());
     assert_eq!(m.set_compact_handoff(true, 50, 98).unwrap().compact_handoff_n, 10);
     assert_eq!(m.set_compact_handoff(false, 0, 98).unwrap().compact_handoff_n, 2);
-    assert!(super::read_settings(d.path()).compact_handoff_off, "關掉會存成「記關」");
-    assert_eq!(m.set_compact_handoff(true, 3, 100).unwrap().compact_handoff_quota_pct, 99, "畫面送來的額度門檻夾在 50～99");
-    assert_eq!(m.set_compact_handoff(true, 3, 10).unwrap().compact_handoff_quota_pct, 50);
-    assert_eq!(super::read_settings(d.path()).compact_handoff_quota_pct, 50, "門檻存得下來");
+    assert!(super::read_settings(d.path()).compact_handoff_off, "關掉會存成「記關」"); assert_eq!(m.set_compact_handoff(true, 3, 100).unwrap().compact_handoff_quota_pct, 99, "畫面送來的額度門檻夾在 50～99"); assert_eq!(m.set_compact_handoff(true, 3, 10).unwrap().compact_handoff_quota_pct, 50); assert_eq!(super::read_settings(d.path()).compact_handoff_quota_pct, 50, "門檻存得下來");
 }
 
 #[test]
