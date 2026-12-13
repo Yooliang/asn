@@ -309,7 +309,7 @@ pub(crate) fn record_of(dirs: &Dirs, pid: u32, accept: impl Fn(&Value) -> bool) 
     dirs.iter()
         .filter_map(|d| match std::fs::read_to_string(d.join(&file)) {
             Ok(text) => parse(d.join(&file), &text),
-            Err(e) if e.kind() == ErrorKind::NotFound && !matches!(std::fs::symlink_metadata(d), Ok(m) if !m.is_dir()) => None,
+            Err(e) if e.kind() == ErrorKind::NotFound && !matches!(std::fs::metadata(d), Ok(m) if !m.is_dir()) => None,
             Err(_) => last_of(d, |l| l.files.get(OsStr::new(&file)).cloned()).and_then(|v| stale(d.join(&file), v)),
         })
         .filter(|r| accept(&r.value))
