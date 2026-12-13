@@ -39,20 +39,20 @@ test('累積 token：快取讀取改名、一行小字電腦與更新、太舊�
   assert.equal(stale.stale.note, '資料是 3 小時前的（工作機）')
 })
 
-test('抽屜：三區順序、問號一次只開一個、點別處收起、沒有校準、重新起算最後', async () => {
+test('抽屜：三區順序、問號各自開關說明、沒有校準、重新起算最後', async () => {
   const m = mountComponent(UsageSheet, { view: view() })
   try {
     const heads = m.findAll('.usage-sheet-h').map(h => h.textContent.replace('？', '').trim())
     assert.deepEqual(heads.slice(0, 2), ['內容用量', '壓縮次數2 次'])
     assert.ok(heads[2].startsWith('累積 token'))
-    assert.equal(m.findAll('.usage-q').length, 3)
-    assert.equal(m.findAll('.usage-tip.is-open').length, 0)
-    await m.trigger(m.findAll('.usage-q')[0], 'click')
-    assert.equal(m.findAll('.usage-tip.is-open').length, 1)
-    await m.trigger(m.findAll('.usage-q')[1], 'click')
-    assert.equal(m.findAll('.usage-tip.is-open').length, 1)
-    await m.trigger(m.find('.usage-sheet-scroll'), 'click')
-    assert.equal(m.findAll('.usage-tip.is-open').length, 0)
+    assert.equal(m.findAll('.asn-help').length, 3)
+    assert.equal(m.findAll('.usage-sheet-h .asn-note').length, 0)
+    await m.trigger(m.findAll('.asn-help')[0], 'click')
+    assert.equal(m.findAll('.usage-sheet-h .asn-note').length, 1)
+    await m.trigger(m.findAll('.asn-help')[1], 'click')
+    assert.equal(m.findAll('.usage-sheet-h .asn-note').length, 2)
+    await m.trigger(m.findAll('.asn-help')[0], 'click')
+    assert.equal(m.findAll('.usage-sheet-h .asn-note').length, 1)
     assert.doesNotMatch(m.find('.usage-sheet').textContent, /校準數字/)
     const sec = m.findAll('.usage-sec')[2]
     assert.ok(sec.querySelector('.usage-sheet-since-btn'))
@@ -63,7 +63,7 @@ test('其他廠牌無用量：只有無用量資料、沒有問號與鈕', () =>
   const m = mountComponent(UsageSheet, { view: view(F({ engine: 'codex' }, null)) })
   try {
     assert.match(m.find('.usage-sheet').textContent, /無用量資料/)
-    assert.equal(m.findAll('.usage-q').length, 0)
+    assert.equal(m.findAll('.asn-help').length, 0)
     assert.equal(m.findAll('button').length, 0)
   } finally { m.unmount() }
 })
@@ -71,7 +71,7 @@ test('其他廠牌無用量：只有無用量資料、沒有問號與鈕', () =>
 test('重新起算鈕不縮、抽屜不接 recalc 死線', async () => {
   const fs = await import('node:fs')
   const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8')
-  assert.match(read('../../ui/themes/base/mobile.css'), /\.usage-sec>:not\(\.usage-sheet-h\):not\(\.usage-tip\):not\(\.usage-sheet-since-btn\)\{margin-left:14px\}/)
+  assert.match(read('../../ui/themes/base/mobile.css'), /\.usage-sec>:not\(\.usage-sheet-h\):not\(\.usage-sheet-since-btn\)\{margin-left:14px\}/)
   assert.doesNotMatch(read('../../ui/pages/list/list.html'), /<usage-sheet[^>]*@recalc/)
   assert.doesNotMatch(read('../../ui/pages/m/m.html'), /<usage-sheet[^>]*@recalc/)
   assert.doesNotMatch(read('../../ui/pages/list/use-narrow-chat.mjs'), /recalcUsage/)

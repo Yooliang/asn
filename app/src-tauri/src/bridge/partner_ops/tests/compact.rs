@@ -272,11 +272,8 @@ async fn _2705_用量超過一百_觸發判斷與名單顯示都夾成一百() {
     }
     // 名單顯示也一樣夾成 100：用量比壓縮窗大是正常的（還沒吃到新設定的舊視窗），不是壞資料，名單不能因此把它藏起來
     let w = crate::compact_window::DEFAULT_WINDOW;
-    assert_eq!(crate::bridge::roster::context_pct(&json!({ "context": { "used": 404_000, "limit": 1_000_000 } }), w), Some(100));
-    assert_eq!(crate::bridge::roster::context_pct(&json!({ "context": { "used": 400_000, "limit": 1_000_000 } }), w), Some(100));
-    assert_eq!(crate::bridge::roster::context_counts(&json!({ "context": { "used": 112_000, "limit": 1_000_000 } }), w), (Some(28), Some(112_000), Some(w)));
-    assert_eq!(crate::bridge::roster::context_counts(&json!({}), w), (None, None, None));
-    assert_eq!(crate::bridge::roster::context_counts(&json!({ "context": { "limit": 1_000_000 } }), w), (None, None, None));
+    assert_eq!(crate::bridge::roster::context_pct(&json!({ "context": { "used": 404_000, "limit": 1_000_000 } }), w), Some(100)); assert_eq!(crate::bridge::roster::context_pct(&json!({ "context": { "used": 400_000, "limit": 1_000_000 } }), w), Some(100)); assert_eq!(crate::bridge::roster::context_counts(&json!({ "context": { "used": 112_000, "limit": 1_000_000 } }), w), (Some(28), Some(112_000), Some(w)));
+    assert_eq!(crate::bridge::roster::context_counts(&json!({}), w), (None, None, None)); assert_eq!(crate::bridge::roster::context_counts(&json!({ "context": { "limit": 1_000_000 } }), w), (None, None, None));
 }
 
 #[tokio::test]

@@ -791,3 +791,6 @@ mod tests_assemble;
 
 #[cfg(test)]
 mod tests_usage;
+
+#[cfg(test)]
+mod tests_counts;

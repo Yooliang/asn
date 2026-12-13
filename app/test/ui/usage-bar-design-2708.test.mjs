@@ -214,10 +214,9 @@ test('手機抽屜：連不上與失敗說明在重新起算鈕上方、確認�
 test('手機抽屜列距：分區、內文縮 14、長條 10、問號鈕與氣泡', () => {
   const M = MOBILE.replace(/\s+/g, ' ')
   assert.match(M, /\.usage-sec\{[^}]*border-top:1px solid var\(--line\)/)
-  assert.match(M, /\.usage-sec>:not\(\.usage-sheet-h\):not\(\.usage-tip\):not\(\.usage-sheet-since-btn\)\{margin-left:14px\}/)
+  assert.match(M, /\.usage-sec>:not\(\.usage-sheet-h\):not\(\.usage-sheet-since-btn\)\{margin-left:14px\}/)
   assert.match(M, /\.usage-gauge\{height:10px/)
-  assert.match(M, /\.usage-q\{[^}]*width:22px;height:22px/)
-  assert.match(M, /\.usage-tip\.is-open\{display:block\}/)
+  assert.match(M, /\.usage-sheet-h \.asn-note\{justify-content:flex-start;margin-left:14px/)
   assert.match(read('ui/pages/m/m.html'), /class="m-ops-panel usage-panel"/)
 })
 

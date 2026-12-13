@@ -27,7 +27,6 @@ begin
   if p_agents is null or jsonb_typeof(p_agents) <> 'array' or jsonb_array_length(p_agents) > 100 then
     return jsonb_build_object('error', 'bad_request');
   end if;
-  -- #2498：不合規則的那一筆只丟那一筆（規則與改之前相同），其餘照收；之後的處理都只看收下來的 p_agents
   select coalesce(jsonb_agg(c.v order by c.ord) filter (where c.reason is null), '[]'::jsonb),
          coalesce(jsonb_agg(left(coalesce(c.v->>'name', ''), 80) order by c.ord) filter (where c.reason is not null), '[]'::jsonb)
     into p_agents, v_dropped
@@ -40,10 +39,8 @@ begin
                       when char_length(coalesce(a.v->>'cwd_label', '')) > 80 then 'cwd_label_too_long'
                  end as reason
             from jsonb_array_elements(p_agents) with ordinality as a(v, ord)) c;
-  -- dropped 最多 20 筆（依原順序）
   select coalesce(jsonb_agg(d.x order by d.o), '[]'::jsonb) into v_dropped
     from (select e.x, e.o from jsonb_array_elements(v_dropped) with ordinality as e(x, o) order by e.o limit 20) d;
-  -- 全部不合規（名單非空、一筆都收不下）：不動資料庫裡現有的名單，回成功＋dropped；空陣列 [] 不在此列，照舊清空
   if jsonb_array_length(p_agents) = 0 and jsonb_array_length(v_dropped) > 0 then
     return jsonb_build_object('count', 0, 'changed', false, 'bell_topics', '[]'::jsonb, 'dropped', v_dropped);
   end if;
@@ -63,14 +60,12 @@ begin
            case when jsonb_typeof(a.v->'model') = 'string' then nullif(left(btrim(a.v->>'model'), 60), '') end,
            case when jsonb_typeof(a.v->'hidden') = 'boolean' then (a.v->>'hidden')::boolean end,
            case when jsonb_typeof(a.v->'elevated') = 'boolean' and (a.v->>'elevated')::boolean then true end,
-           -- #2479：電腦宣告的夥伴編號。格式對、整批只有一個條目宣告它才存；其餘存空
            case when jsonb_typeof(a.v->'partner_id') = 'string' and a.v->>'partner_id' ~ '^p_[0-9a-f]{20}$'
                      and (select count(*) from jsonb_array_elements(p_agents) b(v) where b.v->>'partner_id' = a.v->>'partner_id') = 1
                 then a.v->>'partner_id' end
     from jsonb_array_elements(p_agents) with ordinality as a(v, ord)
     order by a.v->>'name', a.ord desc;
   get diagnostics v_n = row_count;
-  -- 0.2 E2／E4（#397）：橋回報的最後收信／忙碌時間（active_at，毫秒）寫進夥伴的最後活動時間
   update relay.partners p set last_active_at = t.at
     from (select a.v->>'name' as name, max(least(to_timestamp((a.v->>'active_at')::numeric::double precision / 1000), now())) as at
             from jsonb_array_elements(p_agents) a(v)
@@ -93,17 +88,13 @@ begin
           and o.last_seen_at > now() - interval '10 minutes';
     end if;
   end if;
-  -- #2161 2d-2：鏡寫進回報匯流排（一台一列）；內容取自寫完後的 relay.roster，不用傳進來的 p_agents
   begin
-    -- 語句逾時 when others 接不到；把等鎖上限設成 1 秒，等太久就變成接得到的錯誤。失敗時這個設定跟著子交易回復。
     v_lock_timeout := current_setting('lock_timeout');
     perform set_config('lock_timeout', '1s', true);
-    -- 只帶規格列的 12 欄，值是 null 的鍵省略；沒有列時是空陣列
     select jsonb_build_object('agents', coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
              'name', r.name, 'status', r.status, 'cwd_label', r.cwd_label, 'engine', r.engine, 'detail', r.detail, 'context_pct', r.context_pct, 'context_used', r.context_used, 'context_limit', r.context_limit,
              'mod_loaded', r.mod_loaded, 'kind', r.kind, 'receivable', r.receivable, 'model', r.model, 'hidden', r.hidden, 'elevated', r.elevated)) order by r.name), '[]'::jsonb))
       into v_payload from relay.roster r where r.node = p_node;
-    -- hash、size 的算法與 asn_relay_report 相同；payload、changed_at 只有 hash 改變才換新（沒變就不重寫大欄位）
     insert into relay.reports as r (node, kind, payload, hash, size, updated_at, changed_at, written_at)
       values (p_node, 'roster', v_payload, encode(sha256(convert_to(v_payload::text, 'utf8')), 'hex'), octet_length(v_payload::text), now(), now(), now())
     on conflict (node, kind) do update
@@ -113,7 +104,6 @@ begin
           changed_at = case when r.hash = excluded.hash then r.changed_at else excluded.changed_at end;
     perform set_config('lock_timeout', v_lock_timeout, true);
   exception when others then
-    -- 只帶節點代號與 sqlstate，不帶名單內容或錯誤訊息原文
     raise warning 'roster 鏡寫失敗 node=% sqlstate=%', p_node, sqlstate;
   end;
   v_out := jsonb_build_object('count', v_n, 'changed', v_changed, 'bell_topics', v_topics);

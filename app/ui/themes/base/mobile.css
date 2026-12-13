@@ -511,7 +511,8 @@ body > .callview.mobile{position:fixed;inset:0;z-index:90;padding:calc(env(safe-
 .usage-sheet-acct,.usage-sheet-none{display:flex;align-items:center;gap:6px;margin:0 0 var(--sp-2);color:var(--muted);font-size:12px;overflow-wrap:anywhere}
 .usage-sheet-acct .usage-ic-claude{color:var(--usage-claude)}
 .usage-sheet-acct .usage-ic-vendor{color:var(--fg)}
-.usage-sheet-h{display:flex;align-items:center;gap:6px;margin:0 0 4px;font-size:12.5px;font-weight:700}
+.usage-sheet-h{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 4px;font-size:12.5px;font-weight:700}
+.usage-sheet-h .asn-note{justify-content:flex-start;margin-left:14px;font-weight:400}
 .usage-sheet .usage-row{align-items:center;min-height:24px;line-height:24px;font-size:12.5px}
 .usage-sheet .usage-ic{width:15px;height:15px}
 .usage-sheet-small{margin:6px 0 0;color:var(--muted);font-size:11.5px;line-height:18px}
@@ -523,7 +524,7 @@ body > .callview.mobile{position:fixed;inset:0;z-index:90;padding:calc(env(safe-
 .usage-sheet-dev{flex:none;margin-left:auto;color:var(--muted);font-size:11.5px}
 .usage-sec{position:relative;padding:12px 0;border-top:1px solid var(--line)}
 .usage-sec:first-child{border-top:0;padding-top:4px}
-.usage-sec>:not(.usage-sheet-h):not(.usage-tip):not(.usage-sheet-since-btn){margin-left:14px}
+.usage-sec>:not(.usage-sheet-h):not(.usage-sheet-since-btn){margin-left:14px}
 .usage-sheet-hv{margin-left:auto;font-size:13px;font-weight:700;font-variant-numeric:tabular-nums}
 .usage-sheet-line{margin:6px 0 0;color:var(--muted);font-size:11.5px;line-height:18px}
 .usage-gaugerow{display:flex;align-items:center;gap:10px}
@@ -535,12 +536,5 @@ body > .callview.mobile{position:fixed;inset:0;z-index:90;padding:calc(env(safe-
 .usage-gauge.is-pending{background:var(--usage-skel)}
 .usage-gauge-pct{flex:none;min-width:2.8em;text-align:right;font-size:13px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--muted)}
 .usage-gauge-pct.tone-ok{color:var(--usage-ok)}.usage-gauge-pct.tone-mid{color:var(--usage-warn)}.usage-gauge-pct.tone-high{color:var(--usage-bad)}
-.usage-q{position:relative;flex:none;width:22px;height:22px;padding:0;border:1px solid var(--line);border-radius:50%;background:var(--panel-soft);color:var(--muted);font:inherit;font-size:12px;font-weight:700;line-height:20px;text-align:center;cursor:pointer}
-.usage-q::after{content:"";position:absolute;inset:-9px}
-.usage-q[aria-expanded="true"]{background:var(--fg);border-color:var(--fg);color:var(--panel)}
-.usage-tip{display:none;position:absolute;left:0;right:0;top:36px;z-index:3;padding:8px 10px;border-radius:min(var(--usage-rb),8px);background:var(--hover-tip-bg);color:var(--hover-tip-fg);font-size:11.5px;line-height:18px;box-shadow:var(--shadow-pop)}
-.usage-tip.is-open{display:block}
-.usage-tip.is-up{top:auto;bottom:58px}
-.usage-tip p{margin:0}.usage-tip p+p{margin-top:4px}
 .usage-sheet-since-btn{min-height:44px;margin-top:12px;font-size:13.5px}   /* 按鈕的共用規則在 style.css；手機只放大高與字 */
 
