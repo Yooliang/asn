@@ -18,6 +18,9 @@ export const photoBackProbeSource = () => `(async () => {
   let btn = null;
   for (let i = 0; i < 60 && !btn; i++) { btn = [...document.querySelectorAll('.m-chat .chatpane button.photo')].find(e => e.getClientRects().length); if (!btn) await sleep(100) }
   if (!btn) return { ok: false, why: '對話裡找不到照片' };
+  let pane = document.querySelector('.m-chat .chatpane');
+  const paneTop0 = pane ? pane.scrollTop : 0, paneLeft0 = pane ? pane.scrollLeft : 0;
+  const winX0 = window.scrollX, winY0 = window.scrollY;
   btn.scrollIntoView({ block: 'center' }); await sleep(200);
   const base = idx(), tab0 = onTab(), name0 = chatName();
   const open = async how => {
@@ -51,6 +54,14 @@ export const photoBackProbeSource = () => `(async () => {
   // 等捏合整個生效（指距 80 → 200＝2.5 倍）再按返回；固定等一下就量，機器忙的時候手勢才做一半（asn#2357）
   if (!(await waitFor(() => img().getBoundingClientRect().width > w0 * 2.4))) return { ok: false, why: '雙指捏合沒有放大，縮放中返回的情況沒測到：' + w0 + ' → ' + img().getBoundingClientRect().width };
   history.back(); bad = await closed('縮放中按系統返回鍵'); if (bad) return { ok: false, why: bad };
+  const vvSettled = () => !window.visualViewport || (Math.abs(visualViewport.scale - 1) < 0.001 && visualViewport.offsetLeft === 0 && visualViewport.offsetTop === 0);
+  if (!(await waitFor(vvSettled))) return { ok: false, why: '縮放返回後視覺縮放沒有回到 1：scale=' + (window.visualViewport ? visualViewport.scale : '無') };
+  pane = document.querySelector('.m-chat .chatpane') || pane;
+  if (pane) { pane.scrollTop = paneTop0; pane.scrollLeft = paneLeft0; }
+  if (window.scrollTo) window.scrollTo(winX0, winY0);
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  await new Promise(r => { if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => requestAnimationFrame(r)); else setTimeout(r, 0); });
+  if (!vvSettled()) return { ok: false, why: '還原捲動後視覺縮放又偏掉：scale=' + (window.visualViewport ? visualViewport.scale : '無') };
   ${OK_CATCH_END_JS}`
 
 export default {
