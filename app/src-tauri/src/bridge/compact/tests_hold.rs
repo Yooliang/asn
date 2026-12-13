@@ -1,5 +1,5 @@
 use super::tests::handovers;
-use super::tests_retry::win;
+use super::tests_retry::{mails, win};
 use super::*;
 
 const T0: u64 = 1_800_000_000_000;
@@ -11,9 +11,6 @@ fn step(t: &mut Tracker, count: u32, enabled: bool, q: &Quota, now: u64) -> Vec<
 }
 fn holds(a: &[Act]) -> Vec<Why> {
     a.iter().filter_map(|x| if let Act::Hold { why, .. } = x { Some(why.clone()) } else { None }).collect()
-}
-fn mails(a: &[Act]) -> usize {
-    a.iter().filter(|x| matches!(x, Act::Mail { .. })).count()
 }
 fn low_five() -> Quota {
     Quota::Known { five: 8.0, week: 90.0 }

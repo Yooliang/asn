@@ -194,7 +194,7 @@ fn low_quota() -> Quota {
 fn phase_of(t: &Tracker) -> Phase {
     t.sess.get(S1).expect("視窗在名單上").phase.clone()
 }
-fn mails(a: &[Act]) -> usize {
+pub(super) fn mails(a: &[Act]) -> usize {
     a.iter().filter(|x| matches!(x, Act::Mail { .. })).count()
 }
 

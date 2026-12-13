@@ -473,7 +473,7 @@ impl PartnerOps {
                     tokio::spawn(async move { me.run_handover(sid, shown, count, auto, ctx_pct).await });
                 }
                 mail @ Act::Mail { .. } => self.send_compact_mail(&mail).await,
-                Act::Hold { sid, name, count, why } => self.tell_hold(sid, name, count, why).await,
+                hold @ Act::Hold { .. } => self.tell_hold(&hold).await,
             }
         }
     }
@@ -558,9 +558,9 @@ impl PartnerOps {
         }
     }
 
-    async fn tell_hold(self: &Arc<Self>, sid: String, name: String, count: u32, why: compact::Why) {
-        let me = self.clone();
-        let to = name.clone();
+    async fn tell_hold(self: &Arc<Self>, act: &Act) {
+        let Act::Hold { sid, name, count, why } = act else { return };
+        let (me, sid, to, count, why) = (self.clone(), sid.clone(), name.clone(), *count, why.clone());
         let sent = tokio::task::spawn_blocking(move || {
             let path = me.partner_of_session(&sid).and_then(|p| handoff_path(&me.handoff_dir, &p.to_string(), me.env.now_ms()));
             me.env.tell(&to, &super::handoff_ask::hold_notice_text(&why, count, path.as_deref()))
