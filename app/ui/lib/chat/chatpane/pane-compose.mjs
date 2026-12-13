@@ -21,7 +21,7 @@ import { focusComposeNow } from './focus.mjs'
 const { computed, ref, watch, nextTick, reactive, onBeforeUnmount, onMounted } = Vue
 
 export function usePaneCompose({
-  props, emit, draft, pickerOpen, nudgeCooling, plusOpen, replying, msgsEl, composeEl, isRoom, termViewName,
+  props, emit, draft, draftKey, drafts, pickerOpen, nudgeCooling, plusOpen, replying, msgsEl, composeEl, isRoom, termViewName,
   termShown, remoteShown, remoteTyping, remoteBar, rinEl, canRemoteInput, typingShown, typingEndedNote,
   inputPhase
 }) {
@@ -116,7 +116,9 @@ export function usePaneCompose({
     const focusBack = () => { if (!(termShown.value && usingTerm && tvEl.value?.takeFocus?.())) focusComposeNow(composeEl) }
     watch(() => props.active, a => { if (a) { scrollDown(); nextTick(() => { focusBack(); checkTop() }) } })
     // 終端畫面：整句打進那個終端。還沒在打字就先開始（第一次那台會跳確認框），字由打字元件排著、開始了才送
+    let unsentKey = ''
     function sendToTerm(text) {
+      unsentKey = draftKey.value
       draft.value = ''; pickerOpen.value = false
       if (localCompose.value) { nextTick(() => { if (tvEl.value?.sendLine) tvEl.value.sendLine(text); else restoreDraft(text) }); return }
       if (!typingShown.value) remoteTyping.value = true
@@ -163,7 +165,8 @@ export function usePaneCompose({
     function restoreDraft(text) {
       const t = String(text ?? '')
       if (!t) return
-      draft.value = draft.value.trim() ? t + '\n' + draft.value : t
+      const key = unsentKey || draftKey.value, now = drafts.read(key)
+      drafts.write(key, now.trim() ? t + '\n' + now : t)
     }
     function send() {
       if (termCompose.value) { const t = draft.value.trim(); if (t) sendToTerm(t); return }

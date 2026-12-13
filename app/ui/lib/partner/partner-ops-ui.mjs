@@ -15,6 +15,7 @@ import { MODEL_NOTE, clearRun, moveRun, opLineNote, runBanner, runFor, setRun } 
 import { switchModelsFor } from '../launch/model-catalog.mjs'
 import { createModelSwitcher } from '../launch/model-switch.mjs'
 import { createModelLoader } from '../launch/local-models.mjs'
+import { dropDraft } from '../chat/draft-store.mjs'
 
 const errText = e => String(e?.message ?? e ?? '').replace(/\s+/g, ' ').trim().slice(0, 80) || '原因不明'
 // 寫進 ui.log 的原文要完整，不截斷（開發紀律三之 2）
@@ -139,7 +140,10 @@ export function createOpRunner({ api, state, onDone = () => {}, onRecord = () =>
     if (rec && rec.record !== true && v.noted !== true && spoken(friend, op)) showResult('ok', rec.text, { at: failAt })
     const ms = runBanner({ view: v }).hideMs
     if (live && ms > 0 && current === id) arm(id, ms)
-    if (v.phase === 'done') onDone({ op, view: v, friend, input })
+    if (v.phase === 'done') {
+      if (op === 'remove') dropDraft(friend)
+      onDone({ op, view: v, friend, input })
+    }
     return v
   }
   function dismiss(id) { holding.delete(id); dropTimer(id); token.set(id, (token.get(id) ?? 0) + 1); state.runs = clearRun(state.runs, id) }
