@@ -312,7 +312,7 @@
         <narrow-ops-sheet v-if="narrow.opsOpen" :view="narrow.ops" @pick="narrow.pickOps" @close="narrow.closeOps"></narrow-ops-sheet>
         <div class="m-ops" v-if="narrow.usageOpen && narrow.usageView" @click.self="narrow.closeUsage">
           <section class="m-ops-panel usage-panel" data-toast-anchor="sheet" role="dialog" aria-modal="true" :aria-label="narrow.text.sheetTitle">
-            <usage-sheet :view="narrow.usageView" @since="narrow.sinceUsage" @recalc="narrow.recalcUsage"></usage-sheet>
+            <usage-sheet :view="narrow.usageView" @since="narrow.sinceUsage"></usage-sheet>
           </section>
         </div>
       </template>
