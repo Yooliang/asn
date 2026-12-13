@@ -7,3 +7,4 @@ const picked = transportsFor(caps)
 export const { partnerOps: opsApi, launch: launchApi, models: modelsApi, site: siteApi, accountAuth: accountAuthApi } = picked
 export const { launchSetup: launchSetupApi, localTerm: localTermApi, partnerNotice: partnerNoticeApi, piLocal: piLocalApi, deskAsk: deskAskApi, partnerConsole: partnerConsoleApi, taskManager: taskManagerApi, accountSwitch: accountSwitchApi, chatBar: chatBarApi } = picked.desktopOnly ?? {}
 export const opDialogApi = chatBarApi ?? { ...opsApi, ...launchApi }
+export const phoneUsageApi = picked.kind === 'phone' ? { partnerUsageSince: body => opsApi.partnerUsageSince(body) } : null

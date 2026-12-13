@@ -229,6 +229,6 @@ test('接線：電腦（invoke）與手機（call）各一條送出命令；手�
   assert.match(tauri, /partnerUsageSince: body => invoke\('relay_partner_usage_since', \{ body \}\)/); assert.match(tauri, /partnerUsageSince: body => call\('android_partner_usage_since', \{ body \}\)/)
   const sheet = read('ui/pages/m/use-usage-sheet.mjs'), html = read('ui/pages/m/m.html'), js = read('ui/pages/m/m.js')
   assert.match(sheet, /const usageSinceApi = \{ partnerUsageSince: body => opsTransport\.partnerUsageSince\(body\) \}/); assert.match(sheet, /watch\(usageOpen, open => \{ if \(!open\) chatPaneEl\.value\?\.usageSinceReset\?\.\(\) \}\)/)
-  assert.match(html, /:usage-api="usageSinceApi"/); assert.match(html, /<usage-sheet :view="usageSheetView" @since="sinceUsage" @recalc="recalcUsage">/)
+  assert.match(html, /:usage-api="usageSinceApi"/); assert.match(html, /<usage-sheet :view="usageSheetView" @since="sinceUsage">/)
   assert.match(js, /sinceUsage, usageSinceApi/)
 })

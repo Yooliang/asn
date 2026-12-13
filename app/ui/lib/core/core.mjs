@@ -70,6 +70,7 @@ const ITEM_RETRY_MAX = 3   // 同一封信處理失敗幾次後就先 ack 掉，
 export const SPOOL_QUIET_OVER = 3
 // 手機積信時等已讀位置最多這麼久：等不到就照常收信，不能讓它卡住收信
 export const BACKLOG_READ_WAIT_MS = 5_000
+export const PHONE_BACKLOG_AFTER_MS = 5 * 60_000
 
 // 舊好友存檔的一筆：畫面離線時還要用的欄位。model（模型）決定 pi 夥伴的廠商小圖示、device（設備名）與 kind（設備種類，手機與否）決定設備分組的名字與圖示；
 // 這三欄名單沒給就不寫（舊存檔本來就沒有，讀回時照舊退回 pi 圖示／未命名設備）。欄位名與名單（buildFriends）一致，讀回直接沿用
