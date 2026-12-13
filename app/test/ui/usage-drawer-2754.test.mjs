@@ -16,8 +16,8 @@ test('內容用量：長條下已用／上限真實數字；缺數字退百分�
   const none = view(F({ contextPct: null, contextUsed: null, contextLimit: null }))
   assert.equal(none.ctxDetail.pct, null)
   assert.equal(none.ctxDetail.line, '目前讀不到這個視窗的內容用量')
-  assert.match(view().ctxDetail.tip[0], /上限是這個視窗自動壓縮的大小/)
-  assert.doesNotMatch(view().ctxDetail.tip[0], /模型一次能看/)
+  assert.equal(view().ctxDetail.tip[0], '內容用量：此刻這個視窗的對話佔了多少。上限是這個視窗會自動壓縮的大小，滿了會被壓縮，壓縮後會掉下來。')
+  assert.doesNotMatch(view().ctxDetail.tip.join(' '), /同一次計算|模型一次能看/)
 })
 
 test('壓縮次數：還差算法、沒開自動交接、次數不明、到交接琥珀句', () => {
