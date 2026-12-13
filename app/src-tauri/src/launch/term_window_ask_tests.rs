@@ -5,8 +5,8 @@ const ENTER: &str = "\r";
 const RULE: &str = "────────────────────────────────────────";
 const AFTER: &str = "● 接著做\n\n──────\n❯ \n──────\n";
 
-fn fixture(name: &str) -> String {
-    std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/term-screens").join(name)).unwrap().replace("\r\n", "\n")
+fn fixture(file: &str) -> String {
+    std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/term-screens").join(file)).unwrap().replace("\r\n", "\n")
 }
 
 fn trust() -> String {
@@ -34,12 +34,25 @@ fn input_row() -> i64 {
 }
 
 fn rig_with(screen: String) -> Rig {
-    let rig = permission_rig();
-    let id = rig.svc.watched_partners()[0].0.clone();
+    window_rig(screen, "C:/bin/claude.exe", false)
+}
+
+fn window_rig(screen: String, exe: &str, tagged: bool) -> Rig {
+    fix_nonce();
+    let (rig, _) = mux_rig();
+    let spec = if exe.contains("codex") { super::super::win_term::WinSpec { kind: super::super::win_term::KIND_WINDOW, ..claude_spec(None) } } else { claude_spec(None) };
+    let (id, _) = rig.svc.start_window(Path::new(&rig.cwd), &spec).unwrap();
+    if tagged {
+        rig.svc.test_tag_rows();
+    }
     let pane = rig.svc.snapshot_p(&id, true).unwrap().pane_id;
     *rig.runner.inner.list_json.borrow_mut() = format!(r#"[{{"pane_id":{pane},"tab_id":1,"title":"✳ 小乙","workspace":"asn-{id}","cursor_x":2,"cursor_y":{}}}]"#, input_row());
     *rig.runner.inner.screen.borrow_mut() = screen;
     rig
+}
+
+fn tagged_rig_with(screen: String) -> Rig {
+    window_rig(screen, "C:/bin/claude.exe", true)
 }
 
 fn then(rig: &Rig, screens: Vec<String>) {
@@ -202,7 +215,7 @@ fn 登入失效_按了之後看不出送出_回報而不是當成功() {
 #[test]
 fn 已在名單的夥伴停在登入_不產生請求_夥伴代號那條也取不到框() {
     for screen in [expired(""), method()] {
-        let rig = rig_with(screen);
+        let rig = tagged_rig_with(screen);
         assert!(rig.svc.phone_offer_with(&code_of("小乙"), Some(SESSION_PID)).is_err());
         assert!(sent(&rig).is_empty());
     }
@@ -214,7 +227,7 @@ fn 已在名單的夥伴停在登入_不產生請求_夥伴代號那條也取不
 fn 守門_登入在能力閘門之前不進定時請求() {
     let perm = crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("view/perm_remote.rs"));
     let tick = perm.split("pub async fn tick(").nth(1).unwrap().split("\n    }\n").next().unwrap();
-    for banned in ["window_phone", "askable_window_names", "current_window_offers", "LOGIN_COMMAND", "login_command_send"] {
+    for banned in ["window_phone", "askable_window_notices", "current_window_offers", "LOGIN_COMMAND", "login_command_send"] {
         assert!(!tick.contains(banned), "tick 不接 {banned}");
     }
     assert!(tick.contains("askable_partners") || perm.contains("askable_partners()"), "tick 只問夥伴代號那份名單");
@@ -225,7 +238,7 @@ fn 守門_登入在能力閘門之前不進定時請求() {
 
 #[test]
 fn 對話框要問的視窗_只有沒進名單的三種() {
-    let notice = |code, name: &str, id: Option<crate::partner::id::PartnerId>| PartnerNotice { name: name.into(), code, partner_id: id };
+    let notice = |code, label: &str, id: Option<crate::partner::id::PartnerId>| PartnerNotice { name: label.into(), code, partner_id: id };
     let got = askable_windows(&[
         notice("trust", "甲", None),
         notice("login", "乙", None),
@@ -234,7 +247,7 @@ fn 對話框要問的視窗_只有沒進名單的三種() {
         notice("trust", "戊", Some(code_of("戊"))),
         notice("usage_menu", "己", None),
     ]);
-    assert_eq!(got, vec!["甲", "乙", "丙"]);
+    assert_eq!(got.iter().map(|n| n.name.as_str()).collect::<Vec<_>>(), vec!["甲", "乙", "丙"]);
 }
 
 #[test]
@@ -285,7 +298,7 @@ fn 守門_沒有夥伴代號的取框與送字只有遠端請求那一支叫得�
     let tests = root.join("launch/term_window_ask_tests.rs");
     for f in files.iter().filter(|f| !f.starts_with(&term_dir) && **f != term_rs && **f != perm && **f != tests) {
         let text = std::fs::read_to_string(f).unwrap();
-        for name in ["window_phone_offer", "window_phone_answer", "askable_window_names", "login_command_send"] {
+        for name in ["window_phone_offer", "window_phone_answer", "askable_window_notices", "login_command_send"] {
             assert!(!text.contains(name), "{} 不能叫 {name}", f.display());
         }
     }
@@ -309,4 +322,36 @@ fn 實機_2_1_346_游標在第二項_方向鍵回第一項再按_enter() {
     then(&rig, checks(vec![on_second, real_method(), AFTER.into()]));
     assert_eq!(rig.svc.window_phone_answer("小乙", &o.hash, 1), Ok(()));
     assert_eq!(sent(&rig), ["\u{1b}[A", ENTER]);
+}
+
+#[test]
+fn 視窗名那條只收無代號的_claude_視窗() {
+    let rig = rig_with(trust());
+    assert!(offer(&rig).is_ok());
+    let tagged = tagged_rig_with(trust());
+    let err = offer(&tagged).unwrap_err();
+    assert!(err.contains("夥伴代號"), "{err}");
+    tagged.runner.inner.descendants.borrow_mut().push(SESSION_PID);
+    assert!(tagged.svc.phone_offer_with(&code_of("小乙"), Some(SESSION_PID)).is_ok(), "有代號的視窗走夥伴代號那一條");
+    let hash = rig.svc.window_phone_offer("小乙").unwrap().hash;
+    assert!(tagged.svc.window_phone_answer("小乙", &hash, 2).unwrap_err().contains("夥伴代號"));
+    assert!(sent(&tagged).is_empty());
+}
+
+#[test]
+fn 視窗名那條拒絕_codex_等其他引擎() {
+    let rig = window_rig(trust(), "C:/bin/codex.exe", false);
+    let err = offer(&rig).unwrap_err();
+    assert!(err.contains("不是 Claude"), "{err}");
+    let hash = rig_with(trust()).svc.window_phone_offer("小乙").unwrap().hash;
+    assert!(rig.svc.window_phone_answer("小乙", &hash, 2).unwrap_err().contains("不是 Claude"));
+    assert!(sent(&rig).is_empty());
+}
+
+#[test]
+fn 視窗名那條同名兩扇照樣拒絕() {
+    let rig = rig_with(trust());
+    rig.svc.start_window(Path::new(&rig.cwd), &claude_spec(None)).unwrap();
+    let err = offer(&rig).unwrap_err();
+    assert!(err.contains("兩個同名"), "{err}");
 }

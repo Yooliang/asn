@@ -154,13 +154,13 @@ pub fn askable(notices: &[PartnerNotice], unknown_menus: &[PartnerId]) -> Vec<Pa
 
 #[cfg(any(feature = "gui", test))]
 #[allow(dead_code)]
-pub fn askable_windows(notices: &[PartnerNotice]) -> Vec<String> {
-    notices.iter().filter(|n| n.partner_id.is_none() && super::claude_screen::goes_to_window_ask(n.code)).map(|n| n.name.clone()).collect()
+pub fn askable_windows(notices: &[PartnerNotice]) -> Vec<PartnerNotice> {
+    notices.iter().filter(|n| n.partner_id.is_none() && super::claude_screen::goes_to_window_ask(n.code)).cloned().collect()
 }
 
 #[cfg(feature = "gui")]
 #[allow(dead_code)]
-pub fn askable_window_names() -> Vec<String> {
+pub fn askable_window_notices() -> Vec<PartnerNotice> {
     askable_windows(&partner_notices())
 }
 
@@ -189,16 +189,16 @@ pub fn partner_phone_offer(terms: &LiveTerms, partner: &PartnerId) -> Result<Pho
 
 #[cfg(feature = "gui")]
 #[allow(dead_code)]
-pub fn window_phone_offer(terms: &LiveTerms, window: &str) -> Result<PhoneOffer, String> {
+pub fn window_phone_offer(terms: &LiveTerms, notice: &PartnerNotice) -> Result<PhoneOffer, String> {
     screen_watch_required()?;
-    terms.window_phone_offer(window)
+    terms.window_phone_offer(&notice.name)
 }
 
 #[cfg(feature = "gui")]
 #[allow(dead_code)]
-pub fn window_phone_answer(terms: &LiveTerms, window: &str, hash: &str, n: u32) -> Result<(), String> {
+pub fn window_phone_answer(terms: &LiveTerms, notice: &PartnerNotice, hash: &str, n: u32) -> Result<(), String> {
     screen_watch_required()?;
-    terms.window_phone_answer(window, hash, n)
+    terms.window_phone_answer(&notice.name, hash, n)
 }
 
 /// 手機按了一個選項（只給 `perm_remote` 用）。回送出的那一項要記哪一句對話小字（#3163）

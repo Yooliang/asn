@@ -194,22 +194,22 @@ mod live {
     }
 
     #[allow(dead_code)]
-    pub async fn current_window_offers(terms: &Arc<LiveTerms>) -> Vec<(String, PhoneOffer)> {
+    pub async fn current_window_offers(terms: &Arc<LiveTerms>) -> Vec<(term::PartnerNotice, PhoneOffer)> {
         if user_off() {
             return Vec::new();
         }
-        let names = term::askable_window_names();
-        if names.is_empty() {
+        let notices = term::askable_window_notices();
+        if notices.is_empty() {
             return Vec::new();
         }
         let terms = terms.clone();
-        tokio::task::spawn_blocking(move || names.into_iter().filter_map(|n| term::window_phone_offer(&terms, &n).ok().map(|o| (n, o))).collect::<Vec<_>>()).await.unwrap_or_default()
+        tokio::task::spawn_blocking(move || notices.into_iter().filter_map(|n| term::window_phone_offer(&terms, &n).ok().map(|o| (n, o))).collect::<Vec<_>>()).await.unwrap_or_default()
     }
 
     #[allow(dead_code)]
-    pub async fn answer_window(terms: &Arc<LiveTerms>, window: &str, hash: &str, n: u32) -> Result<(), String> {
-        let (terms, window, hash) = (terms.clone(), window.to_string(), hash.to_string());
-        tokio::task::spawn_blocking(move || term::window_phone_answer(&terms, &window, &hash, n)).await.unwrap_or_else(|e| Err(e.to_string()))
+    pub async fn answer_window(terms: &Arc<LiveTerms>, notice: term::PartnerNotice, hash: &str, n: u32) -> Result<(), String> {
+        let (terms, hash) = (terms.clone(), hash.to_string());
+        tokio::task::spawn_blocking(move || term::window_phone_answer(&terms, &notice, &hash, n)).await.unwrap_or_else(|e| Err(e.to_string()))
     }
 
     #[allow(dead_code)]

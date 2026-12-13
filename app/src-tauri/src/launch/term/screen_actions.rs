@@ -1,6 +1,10 @@
 //! TermService：照畫面做的事（許可提示、手機選項、用量與卡住訊息的代送）與快照。
 use super::*;
 
+pub(super) const WINDOW_NOT_CLAUDE: &str = "這扇視窗不是 Claude，這裡不代按";
+
+pub(super) const WINDOW_HAS_PARTNER: &str = "這扇視窗已經有夥伴代號，請走夥伴那一條";
+
 impl<R: Runner, F: Fs> TermService<R, F> {
     pub(super) fn is_adopted_id(&self, id: &str) -> Result<bool, String> {
         let g = self.inner.lock().unwrap();
@@ -103,9 +107,21 @@ impl<R: Runner, F: Fs> TermService<R, F> {
 
     pub(super) fn window_screen_checked(&self, title: &str) -> Result<(SessionSnap, String), String> {
         let id = self.partner_term_id(title)?;
+        self.window_row_gate(&id)?;
         let snap = self.snapshot_p(&id, true)?;
         self.verify_window(&snap)?;
         self.screen_of_live_window(&id, snap)
+    }
+
+    fn window_row_gate(&self, id: &str) -> Result<(), String> {
+        let is_claude = self.inner.lock().unwrap().sessions.iter().any(|s| s.id == id && s.kind == super::win_term::KIND_CLAUDE);
+        if !is_claude {
+            return Err(WINDOW_NOT_CLAUDE.into());
+        }
+        if self.notice_partners().iter().any(|(row, _)| row == id) {
+            return Err(WINDOW_HAS_PARTNER.into());
+        }
+        Ok(())
     }
 
     fn screen_of_live_window(&self, id: &str, snap: SessionSnap) -> Result<(SessionSnap, String), String> {

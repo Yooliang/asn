@@ -728,7 +728,7 @@ use self::notices::{PARTNER_NOTICES, screen_watch_required};
 #[cfg(feature = "gui")]
 use self::notices::UNKNOWN_MENUS;
 #[cfg(feature = "gui")]
-pub use self::notices::{askable_partners, askable_window_names};
+pub use self::notices::{askable_partners, askable_window_notices};
 #[cfg(test)]
 pub use self::notices::{askable, askable_windows};
 #[allow(unused_imports)]
