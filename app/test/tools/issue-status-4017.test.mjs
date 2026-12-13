@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { LABEL_FIX, LABEL_VERIFY, applyPlan, issuesFromPr, mergedComment, planClosed, planFixLabeled, planMerged, runEvent } from '../../../.github/scripts/issue-status.mjs'
+import { LABEL_FIX, LABEL_VERIFY, applyPlan, ghTool, issuesFromPr, mergedComment, planClosed, planFixLabeled, planMerged, runEvent } from '../../../.github/scripts/issue-status.mjs'
 
 const root = new URL('../../../', import.meta.url)
 const read = rel => fs.readFileSync(new URL(rel, root), 'utf8').replace(/\r\n/g, '\n')
@@ -101,4 +101,25 @@ test('#4017 workflow：只在合併、掛上待修、關單時跑；不拿 PR �
   assert.doesNotMatch(y, /secrets\./)
   assert.match(y, /PR_TITLE: \$\{\{ github\.event\.pull_request\.title \}\}/)
   assert.match(y, /PR_BODY: \$\{\{ github\.event\.pull_request\.body \}\}/)
+})
+
+const httpError = (code, text) => Object.assign(new Error(`gh: ${text} (HTTP ${code})`), { stderr: `gh: ${text} (HTTP ${code})` })
+
+test('#4017 讀單、拿標籤出錯：只有 404 略過，其他（403 限流、連不上）一律丟出去，不當成沒事', () => {
+  const asRun = err => () => { throw err }
+  assert.equal(ghTool('o/r', asRun(httpError(404, 'Not Found'))).issue(5), null)
+  assert.throws(() => ghTool('o/r', asRun(httpError(403, 'API rate limit exceeded'))).issue(5), /rate limit/)
+  assert.throws(() => ghTool('o/r', asRun(new Error('spawn gh ENOENT'))).issue(5), /ENOENT/)
+  assert.doesNotThrow(() => ghTool('o/r', asRun(httpError(404, 'Label does not exist'))).remove(5, [LABEL_FIX]))
+  assert.throws(() => ghTool('o/r', asRun(httpError(403, 'Resource not accessible by integration'))).remove(5, [LABEL_FIX]), /not accessible/)
+})
+
+test('#4017 一張單失敗：其他單照常處理，原文記進紀錄，最後整個工作失敗', () => {
+  const tool = fakeTool({ 2: open(), 3: open() })
+  const real = tool.issue
+  tool.issue = n => { if (n === 2) throw httpError(403, 'API rate limit exceeded'); return real(n) }
+  const logs = []
+  assert.throws(() => runEvent({ EVENT: 'merged', PR_NUMBER: '9', PR_TITLE: 'x', PR_BODY: '對應 #2、#3。' }, tool, t => logs.push(t)), /#2/)
+  assert.deepEqual(tool.calls.filter(c => c[0] === 'add').map(c => c[1]), [3])
+  assert.match(logs.join('\n'), /#2 沒處理成：.*rate limit/)
 })
