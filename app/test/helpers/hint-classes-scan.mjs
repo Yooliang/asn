@@ -237,11 +237,11 @@ export function withScanned(baseGolden, rawBaseScan) {
   return { ...baseGolden, classes }
 }
 
-export const PAIRED_NOTE = '窄版配對手機的同一個畫面，階段 5 手機退場時一對一搬家'
+export const PAIRED_NOTE = '手機與窄版共用同一份 ⋯ 選單元件（#3498 第 4 步）'
 export const PAIRED_ALLOWED = Object.freeze({
-  file: 'ui/lib/roster/narrow-ops-sheet.mjs',
-  with: 'ui/pages/m/m.html',
-  classes: Object.freeze(['m-ops-shared']),
+  file: 'ui/parts/phone-frame.mjs',
+  with: 'ui/parts/phone-frame.mjs',
+  classes: Object.freeze([]),
 })
 export const pairedAllowedKeys = () => PAIRED_ALLOWED.classes.map(c => moveKey(c, PAIRED_ALLOWED.file)).sort()
 const splitKey = key => { const m = /^(.+)（(.+)）$/.exec(key); return m ? { cls: m[1], file: m[2] } : null }

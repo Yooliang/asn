@@ -119,7 +119,7 @@ test('窄版視窗鈕在框外（#3498 第 2 步）：手機框內不放視窗�
     assert.doesNotMatch(css(rel), /narrow-frame[^}]*padding-right:118px/, rel + ' 頁頭不得為視窗鈕留位')
   }
   assert.doesNotMatch(read('parts/phone-frame.mjs'), /data-tauri-drag-region/, '手機框元件不放電腦拖曳屬性，拖曳由外層標題列包')
-  assert.doesNotMatch(read('pages/list/list.html'), /<narrow-chat-head data-tauri-drag-region/)
+  assert.doesNotMatch(read('pages/list/list.html'), /<asn-phone-chat-head data-tauri-drag-region/)
   const html = read('pages/list/list.html')
   assert.ok(html.indexOf('<header class="titlebar"') < html.indexOf('<div class="shell"'), '標題列是手機框的外層、排在框前面')
   assert.match(html, /<header class="titlebar" data-tauri-drag-region>/)

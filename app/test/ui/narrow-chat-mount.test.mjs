@@ -393,11 +393,11 @@ test('手機的「對話看得到」：清單頁在前或看別的分頁就不�
 
 test('接線：list.html 只在對話區一處掛手機元件（標題列＋選單＋用量抽屜），分頁列在窄版對話頁換掉，窗格參數整包一處綁', () => {
   const html = read('pages/list/list.html')
-  assert.equal(html.split('<narrow-chat-head').length - 1, 1)
-  assert.equal(html.split('<narrow-ops-sheet').length - 1, 1)
+  assert.equal(html.split('<asn-phone-chat-head').length - 1, 1)
+  assert.equal(html.split('<asn-phone-ops-sheet').length - 1, 1)
   assert.equal(html.split('<usage-sheet').length - 1, 1)
   assert.match(html, /<div class="tabbar" role="tablist" v-if="!narrow\.on" /, '窄版對話頁沒有分頁列，其他畫面照舊')
-  assert.match(html, /<div class="chat-stack" :class="narrow\.stackClass">\s*<template v-if="narrow\.on">\s*<narrow-chat-head /, '標題列是對話區裡 m-chat 的第一個子元素，和手機的 section.m-chat 裡標題列在窗格前面同一個結構')
+  assert.match(html, /<div class="chat-stack" :class="narrow\.stackClass">\s*<template v-if="narrow\.on">\s*<asn-phone-chat-head /, '標題列是對話區裡 m-chat 的第一個子元素，和手機的 section.m-chat 裡標題列在窗格前面同一個結構')
   assert.equal(html.split('v-bind="narrow.paneProps"').length - 1, 1, '手機參數整包只在窗格那一處綁')
   assert.match(html, /v-bind="narrow\.paneProps" @usage-open="narrow\.openUsage" :ref="el => setPane\(t\.id, el\)"/)
   assert.match(html, /:active="view === 'chat' && t\.id === ui\.active" :view-active="narrow\.viewActive\(t\.id\)" /)
@@ -406,5 +406,5 @@ test('接線：list.html 只在對話區一處掛手機元件（標題列＋選�
   const js = read('pages/list/list.js')
   assert.match(js, /const narrow = reactive\(useNarrowChat\(\{ ui, paneOnly, mergedTabs, skin, askBox: deskAsk\.askBox, paneOf: deskAsk\.paneOf, opsCtx: buddyOpsCtx, refreshOpsCtx, runOp: openPartnerOpFor, openGroup: openGroupMenu, voice: readAloud, isPhone, extraPhoneCss: [^\n]+, selfNode: \(\) => info\.node \}\)\)/)
   assert.match(js, /\n      narrow,\n/)
-  for (const n of ['narrow-chat-head', 'narrow-ops-sheet', 'usage-sheet']) assert.ok(js.includes(`app.component('${n}'`), `${n} 要註冊`)
+  for (const n of ['asn-phone-chat-head', 'asn-phone-ops-sheet', 'usage-sheet']) assert.ok(js.includes(`app.component('${n}'`), `${n} 要註冊`)
 })

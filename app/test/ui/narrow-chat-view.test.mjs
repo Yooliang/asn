@@ -5,8 +5,7 @@ import { cases, row } from '../partner-menu-cases.mjs'
 import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 import { MOBILE_FIXED_LOOK } from '../../ui/lib/settings/look-info.mjs'
 import { NARROW_CHAT_PANE_PROPS, narrowChatPaneProps, narrowHasOps, narrowHeadView, narrowOpsView } from '../../ui/lib/roster/narrow-chat-view.mjs'
-import { NarrowChatHead } from '../../ui/lib/roster/narrow-chat-head.mjs'
-import { NarrowOpsSheet } from '../../ui/lib/roster/narrow-ops-sheet.mjs'
+import { AsnPhoneChatHead, AsnPhoneOpsSheet } from '../../ui/parts/phone-frame.mjs'
 import { NOT_PAIRED_YET_DESKTOP_TEXT, NOT_PAIRED_YET_TEXT } from '../../ui/lib/partner/partner-ops.mjs'
 
 const MATRIX = JSON.parse(fs.readFileSync(new URL('../fixtures/partner-menu-matrix.json', import.meta.url), 'utf8'))
@@ -132,7 +131,7 @@ const headProps = (over = {}) => {
 }
 
 test('標題列元件：返回箭頭、頭像 44、名字、狀態行、⋯ 都在，class 用手機樣式表現成的那一組', () => {
-  const m = mountComponent(NarrowChatHead, headProps())
+  const m = mountComponent(AsnPhoneChatHead, headProps())
   try {
     const root = m.find('header')
     assert.ok(root.classList.contains('m-head') && root.classList.contains('m-chathead') && root.classList.contains('m-plate-head'))
@@ -154,7 +153,7 @@ test('標題列元件：返回箭頭、頭像 44、名字、狀態行、⋯ 都�
 })
 
 test('標題列元件：點返回、名牌、⋯ 各發一次事件；名牌在沒有選單時不能按、⋯ 不出現', async () => {
-  const m = mountComponent(NarrowChatHead, headProps())
+  const m = mountComponent(AsnPhoneChatHead, headProps())
   try {
     await m.trigger(m.find('.m-back'), 'click')
     await m.trigger(m.find('.m-plate'), 'click')
@@ -162,7 +161,7 @@ test('標題列元件：點返回、名牌、⋯ 各發一次事件；名牌在�
     assert.deepEqual(m.emitted().map(e => e[0]), ['back', 'more', 'more'])
   } finally { m.unmount() }
   const f = friendOf('claude|idle|P|ok')
-  const n = mountComponent(NarrowChatHead, headProps({ args: { hasOps: false } }))
+  const n = mountComponent(AsnPhoneChatHead, headProps({ args: { hasOps: false } }))
   try {
     assert.equal(n.find('.m-plate').disabled, true)
     assertNoEl(n, '.m-head-more', '沒有選單項目不畫 ⋯')
@@ -171,14 +170,14 @@ test('標題列元件：點返回、名牌、⋯ 各發一次事件；名牌在�
 })
 
 test('標題列元件：忙碌黃底與離線灰底的 class、群組的離線名單（開關、點人）、LINE 的通話與喚醒', async () => {
-  const busy = mountComponent(NarrowChatHead, headProps({ friend: friendOf('claude|busy|P|ok') }))
+  const busy = mountComponent(AsnPhoneChatHead, headProps({ friend: friendOf('claude|busy|P|ok') }))
   try { assert.ok(busy.find('header').classList.contains('is-busy')) } finally { busy.unmount() }
-  const off = mountComponent(NarrowChatHead, headProps({ friend: friendOf('claude|offline|P|ok') }))
+  const off = mountComponent(AsnPhoneChatHead, headProps({ friend: friendOf('claude|offline|P|ok') }))
   try { assert.ok(off.find('header').classList.contains('is-offline')); assert.ok(off.find('.m-plate').classList.contains('is-offline')) } finally { off.unmount() }
 
   const roomF = friendOf('room|idle|P|ok', { psm: '3 人在線' })
   const offline = { label: '2 人離線', aria: '2 人離線，看名單', title: '看名單', items: [{ key: 'P/claude', label: '小明' }, { label: '還沒配對的人' }] }
-  const closed = mountComponent(NarrowChatHead, headProps({ friend: roomF, args: { friend: roomF, offline }, props: { offlineOpen: false } }))
+  const closed = mountComponent(AsnPhoneChatHead, headProps({ friend: roomF, args: { friend: roomF, offline }, props: { offlineOpen: false } }))
   try {
     assert.equal(closed.find('.m-offline-btn').textContent.trim(), '2 人離線')
     assert.equal(closed.find('.m-offline-btn').getAttribute('aria-expanded'), 'false')
@@ -186,7 +185,7 @@ test('標題列元件：忙碌黃底與離線灰底的 class、群組的離線�
     await closed.trigger(closed.find('.m-offline-btn'), 'click')
     assert.deepEqual(closed.emitted('offline'), [[]])
   } finally { closed.unmount() }
-  const open = mountComponent(NarrowChatHead, headProps({ friend: roomF, args: { friend: roomF, offline }, props: { offlineOpen: true } }))
+  const open = mountComponent(AsnPhoneChatHead, headProps({ friend: roomF, args: { friend: roomF, offline }, props: { offlineOpen: true } }))
   try {
     const items = open.findAll('.m-offline-menu li')
     assert.deepEqual(items.map(li => li.textContent.trim()), ['小明', '還沒配對的人'])
@@ -200,21 +199,21 @@ test('標題列元件：忙碌黃底與離線灰底的 class、群組的離線�
   } finally { open.unmount() }
 
   const call = { show: true, displayOnly: false, disabled: false }
-  const line = mountComponent(NarrowChatHead, headProps({ args: { skin: 'line', call } }))
+  const line = mountComponent(AsnPhoneChatHead, headProps({ args: { skin: 'line', call } }))
   try {
     const btn = line.find('button.m-head-call')
     assert.equal(btn.getAttribute('aria-label'), '通話')
     await line.trigger(btn, 'click')
     assert.equal(line.emitted('call').length, 1)
   } finally { line.unmount() }
-  const wake = mountComponent(NarrowChatHead, headProps({ friend: friendOf('claude|offline|P|ok'), args: { skin: 'line', call, wake: true } }))
+  const wake = mountComponent(AsnPhoneChatHead, headProps({ friend: friendOf('claude|offline|P|ok'), args: { skin: 'line', call, wake: true } }))
   try {
     assertNoEl(wake, 'button.m-head-call:not(.m-head-wake)', '可喚醒時沒有通話鈕')
     await wake.trigger(wake.find('button.m-head-wake'), 'click')
     assert.equal(wake.emitted('wake').length, 1)
     assert.equal(wake.find('button.m-head-wake').getAttribute('aria-label'), '喚醒')
   } finally { wake.unmount() }
-  const term = mountComponent(NarrowChatHead, headProps({ args: { term: { label: '看終端', line: 'term', on: true } } }))
+  const term = mountComponent(AsnPhoneChatHead, headProps({ args: { term: { label: '看終端', line: 'term', on: true } } }))
   try {
     const b = term.find('button.m-head-term')
     assert.ok(b.classList.contains('on'))
@@ -227,7 +226,7 @@ const sheetOf = (name, usage = null) => { const c = pick(name); return narrowOps
 
 test('⋯ 選單元件：標題是夥伴名字，順序是 用量 → 說明 → 管理項目 → 邀請／群組 → 取消', () => {
   const v = sheetOf('claude|idle|P|ok', { label: '用量' })
-  const m = mountComponent(NarrowOpsSheet, { view: v })
+  const m = mountComponent(AsnPhoneOpsSheet, { view: v })
   try {
     assert.equal(m.find('h2.m-ops-h').textContent, '小花')
     assert.equal(m.find('section.m-ops-panel').getAttribute('aria-label'), '小花')
@@ -236,6 +235,10 @@ test('⋯ 選單元件：標題是夥伴名字，順序是 用量 → 說明 →
     assert.equal(kids[0], 'm-ops-h')
     assert.equal(kids[1], 'm-ops-item.usage-menu-item', '用量排在管理項目前面')
     assert.equal(kids[kids.length - 1], 'm-ops-cancel')
+    const cancel = m.find('.m-ops-cancel')
+    assert.match(cancel.className, /\basn-btn\b/, '取消用共用 AsnButton，不再自刻 m-btn（#3498 第 4 步定案）')
+    assert.doesNotMatch(cancel.className, /\bm-btn\b/)
+    assert.equal(cancel.textContent.trim(), '取消')
     const labels = m.findAll('.m-ops-item .m-opt-t').map(e => e.textContent)
     assert.deepEqual(labels, ['用量', ...v.rows.map(r => r.label), ...v.groups.map(g => g.label)])
   } finally { m.unmount() }
@@ -245,7 +248,7 @@ test('⋯ 選單元件：變灰的項目標 off、寫原因、按了不發事件
   const closedCase = CASES.find(c => narrowOpsView({ friend: c.friend, ctx: c.ctx }).rows.some(r => !r.ok && r.why))
   assert.ok(closedCase, '要有變灰且寫了原因的情境')
   const v = narrowOpsView({ friend: closedCase.friend, ctx: closedCase.ctx, usage: { label: '用量' } })
-  const m = mountComponent(NarrowOpsSheet, { view: v })
+  const m = mountComponent(AsnPhoneOpsSheet, { view: v })
   try {
     const gray = v.rows.find(r => !r.ok && r.why)
     const btn = m.find(`button.m-ops-item.off[aria-describedby="ops-why-${gray.key}"]`)
@@ -268,7 +271,7 @@ test('⋯ 選單元件：變灰的項目標 off、寫原因、按了不發事件
     assert.equal(m.emitted('close').length, 2, '點面板裡面不收')
   } finally { m.unmount() }
   const g = sheetOf('room|idle|P|ok')
-  const r = mountComponent(NarrowOpsSheet, { view: g })
+  const r = mountComponent(AsnPhoneOpsSheet, { view: g })
   try {
     await r.trigger(r.findByText(g.groups[0].label, 'button.m-ops-item'), 'click')
     assert.deepEqual(r.emitted('pick'), [[{ kind: 'group', key: g.groups[0].key }]])

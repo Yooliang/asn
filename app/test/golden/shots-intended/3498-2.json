@@ -1,0 +1,1 @@
+{"reason":"#3498 第 4 步：對話頁頭與「⋯」選單抽進共用 phone-frame，手機與電腦窄版同一份；選單底部「取消」改用共用 AsnButton（定案 B，棘輪不加搬家例外），抽屜底部 --btn-h 設 48px 保住觸控高度。圓角與顏色跟著共用鈕變：手機 Aero 由藍邊漸層圓角 8 改共用鈕的面板底、圓角 4；現代／LINE 由圓角 10 改圓角 4、邊框與底色照共用鈕。高度與寬度不變（48px、整寬）。窄版同一顆取消鈕同樣變，現有窄版截圖情境沒有拍到選單開著的畫面，前後並排圖另附給擁有者看。","scenarios":["m-chat-claude","m-chat-cloud","m-chat-cloud-offline","m-chat-offline-menu","m-modern-ops"]}

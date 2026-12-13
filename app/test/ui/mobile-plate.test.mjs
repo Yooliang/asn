@@ -8,7 +8,8 @@ import { nameplateView } from '../../ui/lib/chat/actionbar.mjs'; import { jsSour
 
 const read = p => fs.readFileSync(new URL(`../../ui/${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const html = read('pages/m/m.html'), js = jsSource('ui/pages/m/m.js'), css = read('themes/base/mobile.css'), modern = skinCss('modern')
-const head = html.slice(html.indexOf('<header class="m-head m-chathead"'), html.indexOf('</header>', html.indexOf('<header class="m-head m-chathead"')))
+const frame = read('parts/phone-frame.mjs')
+const head = frame.slice(frame.indexOf('<header class="m-head m-chathead"'), frame.indexOf('</header>', frame.indexOf('<header class="m-head m-chathead"')))
 
 test('名牌的字和電腦頂部共用 nameplateView：名字、哪台電腦・狀態；離線標灰；群組寫「群組」', () => {
   assert.match(js, /import \{ chatGroupItems, nameplateView \} from '\.\.\/\.\.\/lib\/chat\/actionbar\.mjs'/)
@@ -23,11 +24,11 @@ test('名牌的字和電腦頂部共用 nameplateView：名字、哪台電腦・
 test('接線：名牌點了開「⋯」選單（沒有項目時不能按）；看終端切的是對話窗格裡同一顆切換', () => {
   // askPlate＝chatPlate，只有這位停著等人選時把狀態那段換成「等待選擇」（asn#2439）
   assert.match(js, /const askPlate = computed\(\(\) => plateWaiting\(chatPlate\.value, askBox\.value\?\.headLine\)\)/)
-  assert.match(head, /<button class="m-plate" type="button" :class="\{ 'is-offline': askPlate\.offline \}"[^>]*:disabled="!opsItems\.length && !groupItems\.length" @click="openOps">/)
-  assert.match(head, /<b class="m-plate-name" v-html="emo\(askPlate\.name\)"><\/b><small class="m-plate-sub" v-if="askPlate\.sub"><template v-if="prefs\.skin === 'line' && askPlate\.busy">\{\{ askPlate\.machine \}\}\{\{ askPlate\.machine \? '・' : '' \}\}<span class="l-busy">\{\{ askPlate\.state \}\}<\/span><\/template><template v-else>\{\{ askPlate\.sub \}\}<\/template><\/small>/, '名字照舊過 emo（表情符號）；副標是純文字（LINE 外觀忙碌時「忙碌」包成黃色小標籤，#1517）')
+  assert.match(head, /<button class="m-plate" type="button" :class="\{ 'is-offline': view\.plate\.offline \}"[^>]*:disabled="view\.plate\.disabled" @click="\$emit\('more'\)">/)
+  assert.match(head, /<b class="m-plate-name" v-html="emo\(view\.plate\.name\)"><\/b><small class="m-plate-sub" v-if="view\.plate\.sub"><template v-if="view\.plate\.busyTag">\{\{ view\.plate\.machine \}\}\{\{ view\.plate\.machine \? '・' : '' \}\}<span class="l-busy">\{\{ view\.plate\.state \}\}<\/span><\/template><template v-else>\{\{ view\.plate\.sub \}\}<\/template><\/small>/, '名字照舊過 emo（表情符號）；副標是純文字（LINE 外觀忙碌時「忙碌」包成黃色小標籤，#1517）')
   assert.doesNotMatch(head, /m-plate-sub[^>]*v-html/, '副標不走 v-html')
-  assert.match(head, /<button class="m-icon-btn m-head-term" type="button" v-if="headTerm"[^>]*@click="toggleHeadTerm">/)
-  assert.match(js, /const headTerm = computed\(\(\) => \{ const p = chatPaneEl\.value; return p && p\.mSwitch \? p\.mToggle : null \}\)/, '只有能看終端（和下方切換鈕同一個條件）才出現')
+  assert.match(head, /<button class="m-icon-btn m-head-term" type="button" v-if="view\.term" :class="\{ on: view\.term\.on \}"[^>]*@click="\$emit\('term'\)">/)
+  assert.match(js, /const headTerm = computed\(\(\) => \{ const p = chatPaneEl\.value; return p && p\.mSwitch \? \{ \.\.\.p\.mToggle, on: p\.remoteShown === true \} : null \}\)/, '只有能看終端（和下方切換鈕同一個條件）才出現，遠端畫面開著時帶 on 態（照窄版，#3498 第 4 步）')
   assert.match(js, /function toggleHeadTerm\(\) \{ const p = chatPaneEl\.value; if \(!p \|\| !p\.mSwitch\) return; if \(p\.remoteShown\) p\.showMsgs\(\); else p\.showTerm\(\) \}/)
   // 忙碌／離線的變色（#1423 修好的）照舊掛在標題列上
 })
