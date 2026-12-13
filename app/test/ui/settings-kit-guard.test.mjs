@@ -91,7 +91,7 @@ test('#2105 設定頁：舊按鈕（aero-btn）與裸 <button> 都不得再出�
   assert.equal(peerBtns, 3, '被擋下與忘記確認框電腦版面共 3 顆共用按鈕（搬家前後同數）')
   // 「帳號卡」搬進 AsnAccountCard（#2698）：原本在 settings-panel 設備列的 2 顆（切換、重新登入）只是換地方算；#2723 加手機的「取消切換」1 顆，門檻 57 不放寬
   const cardBtns = (accountCard.match(/<asn-button[\s>]/g) ?? []).length
-  assert.equal(cardBtns, 4, '帳號卡共 4 顆共用按鈕（切換、重新登入、取消切換，加上 #3521 雲端欄的配對）')
+  assert.equal(cardBtns, 5, '帳號卡共 5 顆共用按鈕（切換、重新登入、取消切換，加上 #3521 雲端欄的配對、#3534 配對後的加入夥伴）')
   // 「帳號動作」搬進 AsnAccountAction（#1763 C8b）：原本在 settings-panel 設備列下面的 3 顆（重新登入確認的先不要與確認、進度的關閉）只是換地方算，門檻 57 不放寬
   const actionBtns = (accountActionSplit.match(/<asn-button[\s>]/g) ?? []).length
   assert.equal(actionBtns, 3, '帳號動作電腦版面共 3 顆共用按鈕（先不要、確認、關閉；搬家前後同數）')
