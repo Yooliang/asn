@@ -312,7 +312,7 @@
         <asn-urls-drawer v-if="narrow.urlsOpen && narrow.urlsView" :view="narrow.urlsView" @pick="narrow.pickUrls" @close="narrow.closeUrls"></asn-urls-drawer>
         <div class="m-ops" v-if="narrow.usageOpen && narrow.usageView" @click.self="narrow.closeUsage">
           <section class="m-ops-panel usage-panel" data-toast-anchor="sheet" role="dialog" aria-modal="true" :aria-label="narrow.text.sheetTitle">
-            <usage-sheet :view="narrow.usageView" @since="narrow.sinceUsage" @recalc="narrow.recalcUsage"></usage-sheet>
+            <usage-sheet :view="narrow.usageView" @since="narrow.sinceUsage"></usage-sheet>
           </section>
         </div>
       </template>

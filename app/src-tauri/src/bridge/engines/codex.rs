@@ -464,7 +464,7 @@ impl Inner {
                     no_fallback: false,
                     cwd_label_override: Some(cwd_label(&cwd)),
                     detail: None,
-                    context_pct: None,
+                    context_pct: None, context_used: None, context_limit: None,
                     mod_loaded: false,
                     model: None,
                     hidden: None,
