@@ -287,6 +287,17 @@ fn _3681_守門_無視窗版啟動流程在監看之後接回_而且在橋建構
     assert!(connect < bridge, "先接終端、起接回（讀開機時間），橋才起來更新開機時間");
 }
 
+fn probe_window_gated(src: &str) -> bool {
+    crate::settings::src_scan::prod_source(src).replace("\r\n", "\n").contains("#[cfg(term_host)]\npub fn probe_window(")
+}
+
+#[test]
+fn _3681_守門_視窗探測的原始碼比對不受換行字元影響() {
+    let lf = include_str!("../auto_resume.rs").replace("\r\n", "\n");
+    assert!(probe_window_gated(&lf));
+    assert!(probe_window_gated(&lf.replace('\n', "\r\n")), "簽出成 CRLF 也要過");
+}
+
 #[test]
 fn _3681_守門_開機時間與視窗探測不再只限電腦版() {
     let construct = crate::settings::src_scan::module_source("bridge/core/construct.rs").replace("\r\n", "\n");
@@ -294,8 +305,7 @@ fn _3681_守門_開機時間與視窗探測不再只限電腦版() {
     let probe = crate::settings::src_scan::module_source("bridge/core/windows_known.rs").replace("\r\n", "\n");
     assert!(!probe.contains("feature = \"gui\""), "視窗探測不看有沒有介面");
     assert!(probe.contains("window_probe_when(!cfg!(test))"));
-    let me = crate::settings::src_scan::prod_source(include_str!("../auto_resume.rs"));
-    assert!(me.contains("#[cfg(term_host)]\npub fn probe_window("));
+    assert!(probe_window_gated(include_str!("../auto_resume.rs")));
     let lib = crate::settings::src_scan::module_source("lib.rs").replace("\r\n", "\n");
     assert!(lib.contains("launch::auto_resume::start(&work_dir, &term_data_dir, launch::mux_watch::ui_log_fn(&work_dir))"));
 }
