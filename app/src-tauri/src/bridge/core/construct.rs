@@ -42,7 +42,7 @@ impl Core {
         if c.cfg.forward_exact && c.cfg.forward_exact_unverified {
             c.log.line("forward-exact forced on: 未驗證（沒有通過自我測試，只給開發機用）");
         }
-        #[cfg(all(feature = "gui", not(test)))]
+        #[cfg(all(term_host, not(test)))]
         c.known.set_boot(crate::launch::boot_ms(now));
         c
     }

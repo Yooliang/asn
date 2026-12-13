@@ -127,7 +127,7 @@ fn _2470_本人封存的夥伴經事先排掉的名單帶進結果() {
     // 正式環境的接線（含 RealDeps 不帶就會漏）：用原始碼釘住
     let me = &crate::settings::src_scan::prod_source(include_str!("../auto_resume.rs"));
     let am = me.split("fn after_mux(").nth(1).unwrap().split("pub fn ").next().unwrap();
-    assert!(am.contains("archived_skips(members, &known.archived_ids())") && am.contains("pre_skipped }"), "after_mux 要算封存名單並交給 RealDeps");
+    assert!(am.contains("archived_skips(members, &known.archived_ids())") && am.contains("pre_skipped, boot: None }"), "after_mux 要算封存名單並交給 RealDeps");
     let rd = me.split("impl Deps for RealDeps").nth(1).unwrap();
     let sb = rd.split("fn skipped_before").nth(1).unwrap().split("fn ").next().unwrap();
     assert!(sb.contains("self.pre_skipped.clone()"), "RealDeps 的 skipped_before 要回 pre_skipped");
@@ -196,7 +196,7 @@ pub(super) fn entry(name: &str) -> KnownEntry {
 }
 
 /// 測試夥伴的對話編號（`entry` 由名字推出來的那一個）：下面 Fake 的各清單都照對話編號認人
-fn sid(name: &str) -> String {
+pub(super) fn sid(name: &str) -> String {
     entry(name).facts.session
 }
 
@@ -542,7 +542,7 @@ fn _2475_同一段對話兩列時間相同_不去重() {
 #[test]
 fn 守門_接回的去重接線() {
     let src = include_str!("../auto_resume.rs").replace("\r\n", "\n");
-    let pick_body = src.split("pub fn pick(").nth(1).unwrap().split("\n}\n").next().unwrap();
+    let pick_body = src.split("fn eligible(").nth(1).unwrap().split("\n}\n").next().unwrap(); assert!(src.split("pub fn pick(").nth(1).unwrap().split("\n}\n").next().unwrap().contains("eligible(entries, archived)"), "pick 要走 eligible");
     let (opened, dedup) = (pick_body.find("let opened"), pick_body.find("latest_per_session(opened)"));
     assert!(matches!((opened, dedup), (Some(a), Some(b)) if a < b), "pick 要先篩 ASN 開的再去重：{pick_body}");
     let crash_body = src.split("pub fn crash_entries(").nth(1).unwrap().split("\n}\n").next().unwrap();

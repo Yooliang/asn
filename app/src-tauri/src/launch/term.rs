@@ -765,6 +765,9 @@ pub use self::watch::{set_background_partners_for_test};
 #[cfg(all(term_host, not(windows)))]
 pub(crate) use self::watch::{free_memory_bytes};
 #[allow(unused_imports)]
+#[cfg(test)]
+pub(crate) use self::watch::mem_available_bytes;
+#[allow(unused_imports)]
 #[cfg(all(feature = "gui", windows))]
 pub(crate) use self::watch::{free_memory_bytes};
 
