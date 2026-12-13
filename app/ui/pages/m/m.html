@@ -50,6 +50,7 @@
       <p class="login-sub">登入後，這支手機會自動出現在你的名單裡。</p>
       <button v-for="p in PROVIDERS" :key="p.key" class="m-btn m-btn-big" type="button" :disabled="!canStart(login.phase)" @click="startLogin(p.key)">{{ p.label }}</button>
       <p class="login-note" v-if="loginNote" role="status">{{ loginNote }}</p>
+      <p class="login-note" v-if="inviteHeld" role="status">{{ INVITE_HELD_TEXT }}</p>
       <button class="m-btn" type="button" v-if="login.phase === 'waiting'" @click="cancelLogin">取消</button>
       <p class="login-err" v-if="login.phase === 'error'" role="alert">{{ login.error }}</p>
       <button class="m-btn" type="button" v-if="info.can_skip_login && !info.needs_login && login.phase !== 'waiting'" @click="backFromLogin">先不要，回名單</button>
