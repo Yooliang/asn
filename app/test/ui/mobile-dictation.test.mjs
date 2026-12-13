@@ -259,8 +259,13 @@ test('#3826 守門：連續聽旗標只在安卓 13 以上加；通話入口不�
   assert.match(web, new RegExp(`case '${end[1]}': if \\(listening\\) onSessionEnd\\(\\)`))
 })
 
-test('#3826 守門：連續聽旗標的值要是字串（Google 語音服務收到布林會整個忽略，等於沒有連續聽）', () => {
+test('#3826 守門：連續聽旗標的值要是官方允許的參數名，且同一意圖有設該參數；不准布林、不准字串 true', () => {
   const kt = read('src-tauri/gen/android/app/src/main/java/tw/yooliang/asn/CallVoice.kt')
-  assert.match(kt, /putExtra\(RecognizerIntent\.EXTRA_SEGMENTED_SESSION, "true"\)/)
-  assert.doesNotMatch(kt, /EXTRA_SEGMENTED_SESSION, (true|false)\)/)
+  const m = kt.match(/putExtra\(RecognizerIntent\.EXTRA_SEGMENTED_SESSION, (RecognizerIntent\.\w+)\)/)
+  assert.ok(m)
+  const allowed = ['EXTRA_AUDIO_SOURCE', 'EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS', 'EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS']
+  const name = m[1].replace('RecognizerIntent.', '')
+  assert.ok(allowed.includes(name))
+  assert.ok(kt.includes('putExtra(RecognizerIntent.' + name + ','))
+  assert.doesNotMatch(kt, /EXTRA_SEGMENTED_SESSION, (true|false|"true")\)/)
 })
