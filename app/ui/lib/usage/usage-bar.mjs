@@ -120,10 +120,12 @@ export const UsageSheet = {
             <p class="usage-sheet-line" v-if="view.stale"><span class="usage-dot" aria-hidden="true"></span> {{ view.stale.note }}</p>
             <p class="usage-sheet-line" v-else-if="view.tokens.meta">{{ view.tokens.meta }}</p>
           </template>
-          <p class="usage-sheet-bad usage-sheet-since-bad" v-if="view.since.failText">{{ view.since.failText }}</p>
-          <p class="usage-sheet-small usage-sheet-since-off" v-if="view.since.btn.offline">{{ view.since.btn.offlineText }}</p>
-          <button type="button" class="usage-sheet-since-btn" :class="{ 'is-stale': view.since.btn.confirming, 'is-busy': view.since.btn.busy, 'is-blocked': view.since.btn.offline }" :aria-disabled="view.since.btn.disabled ? 'true' : 'false'" @click.stop="onSince"><usage-icon name="flag"></usage-icon>{{ view.since.btn.label }}</button>
-          <p class="usage-sheet-small usage-sheet-since-ask" v-if="view.since.btn.confirming">{{ view.since.btn.ask }}</p>
+          <div class="usage-sheet-since">
+            <p class="usage-sheet-bad usage-sheet-since-bad" v-if="view.since.failText">{{ view.since.failText }}</p>
+            <p class="usage-sheet-small usage-sheet-since-off" v-if="view.since.btn.offline">{{ view.since.btn.offlineText }}</p>
+            <button type="button" class="usage-sheet-since-btn" :class="{ 'is-stale': view.since.btn.confirming, 'is-busy': view.since.btn.busy, 'is-blocked': view.since.btn.offline }" :aria-disabled="view.since.btn.disabled ? 'true' : 'false'" @click.stop="onSince"><usage-icon name="flag"></usage-icon>{{ view.since.btn.label }}</button>
+            <p class="usage-sheet-small usage-sheet-since-ask" v-if="view.since.btn.confirming">{{ view.since.btn.ask }}</p>
+          </div>
           <p class="usage-sheet-bad" v-if="view.failText">{{ view.failText }}</p>
         </section>
       </template>

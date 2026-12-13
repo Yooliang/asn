@@ -55,7 +55,7 @@ test('抽屜：三區順序、問號各自開關說明、沒有校準、重新�
     assert.equal(m.findAll('.usage-sheet-h .asn-note').length, 1)
     assert.doesNotMatch(m.find('.usage-sheet').textContent, /校準數字/)
     const sec = m.findAll('.usage-sec')[2]
-    assert.ok(sec.querySelector('.usage-sheet-since-btn'))
+    assert.ok(sec.querySelector('.usage-sheet-since > .usage-sheet-since-btn'), '重新起算在分隔線那層裡面')
   } finally { m.unmount() }
 })
 
@@ -71,7 +71,7 @@ test('其他廠牌無用量：只有無用量資料、沒有問號與鈕', () =>
 test('重新起算鈕不縮、抽屜不接 recalc 死線', async () => {
   const fs = await import('node:fs')
   const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8')
-  assert.match(read('../../ui/themes/base/mobile.css'), /\.usage-sec>:not\(\.usage-sheet-h\):not\(\.usage-sheet-since-btn\)\{margin-left:14px\}/)
+  assert.match(read('../../ui/themes/base/mobile.css'), /\.usage-sec>:not\(\.usage-sheet-h\):not\(\.usage-sheet-since\)\{margin-left:14px\}/)
   assert.doesNotMatch(read('../../ui/pages/list/list.html'), /<usage-sheet[^>]*@recalc/)
   assert.doesNotMatch(read('../../ui/pages/m/m.html'), /<usage-sheet[^>]*@recalc/)
   assert.doesNotMatch(read('../../ui/pages/list/use-narrow-chat.mjs'), /recalcUsage/)

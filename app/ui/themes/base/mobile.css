@@ -523,8 +523,10 @@ body > .callview.mobile{position:fixed;inset:0;z-index:90;padding:calc(env(safe-
 .usage-sheet-scroll{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding-bottom:env(safe-area-inset-bottom,0px)}
 .usage-sheet-dev{flex:none;margin-left:auto;color:var(--muted);font-size:11.5px}
 .usage-sec{position:relative;padding:12px 0;border-top:1px solid var(--line)}
-.usage-sec:first-child{border-top:0;padding-top:4px}
-.usage-sec>:not(.usage-sheet-h):not(.usage-sheet-since-btn){margin-left:14px}
+.usage-sec>:not(.usage-sheet-h):not(.usage-sheet-since){margin-left:14px}
+.usage-sheet-since{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.usage-sheet-since>:first-child{margin-top:0}
+.usage-sheet-since>.usage-sheet-bad,.usage-sheet-since>.usage-sheet-small{margin-left:14px}
 .usage-sheet-hv{margin-left:auto;font-size:13px;font-weight:700;font-variant-numeric:tabular-nums}
 .usage-sheet-line{margin:6px 0 0;color:var(--muted);font-size:11.5px;line-height:18px}
 .usage-gaugerow{display:flex;align-items:center;gap:10px}
