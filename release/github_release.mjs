@@ -1,5 +1,5 @@
 // 發一版電腦版安裝檔到 GitHub Release（#1585）：官網不再放安裝檔（Firebase 免費方案不准再上傳新的 .exe），
-// latest.json 與首頁照舊寫官網路徑 https://asnmessenger.web.app/update/ASN_<版本>_x64-setup.exe，由 site/firebase.json 302 轉到這裡。
+// latest.json 與首頁寫官網路徑 https://myasn.app/update/ASN_<版本>_x64-setup.exe，由 site/firebase.json 302 轉到這裡；舊網域 asnmessenger.web.app 的同路徑照樣轉（雙網域並存，舊版 App 寫死舊網域讀 latest.json）。
 // 順序（任何一步失敗就停，不寫也不部署 latest.json）：
 //   1. 建草稿 Release v<版本>（指向目前的 commit，這個 commit 要已經推上 GitHub）
 //   2. 上傳安裝檔與 .sig（不覆蓋：同名已存在且大小不同就停）
@@ -19,7 +19,7 @@ import { execFileSync, spawn } from 'node:child_process'
 import { isMainScript } from '../build/lib/root.mjs'
 
 export const REPO = 'Yooliang/asn'
-export const SITE_BASE = 'https://asnmessenger.web.app'
+export const SITE_BASE = 'https://myasn.app'
 export const SITE_UPDATE = `${SITE_BASE}/update/`
 export const tagOf = v => `v${v}`
 export const githubUrl = (v, name) => `https://github.com/${REPO}/releases/download/${tagOf(v)}/${encodeURIComponent(name)}`
@@ -30,9 +30,11 @@ export const sha256 = buf => crypto.createHash('sha256').update(buf).digest('hex
 // 檔名：ASN_<版本>_x64-setup.exe、ASN_<版本>_x64-setup.exe.sig、ASN_<版本>_android.apk、
 //       Linux：ASN_<版本>_amd64.AppImage、ASN_<版本>_amd64.AppImage.sig、ASN_<版本>_amd64.deb
 export const INSTALLER_FILE_RE = /^ASN_(\d+\.\d+\.\d+)_(?:x64-setup\.exe(?:\.sig)?|android\.apk|amd64\.(?:AppImage(?:\.sig)?|deb))$/
+export const SITE_UPDATE_OLD = 'https://asnmessenger.web.app/update/'
 export function githubUrlForSite(url) {
-  if (typeof url !== 'string' || !url.startsWith(SITE_UPDATE)) return null
-  const name = decodeURIComponent(url.slice(SITE_UPDATE.length))
+  const prefix = typeof url === 'string' ? [SITE_UPDATE, SITE_UPDATE_OLD].find(p => url.startsWith(p)) : null
+  if (!prefix) return null
+  const name = decodeURIComponent(url.slice(prefix.length))
   const m = INSTALLER_FILE_RE.exec(name)
   return m ? githubUrl(m[1], name) : null
 }

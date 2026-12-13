@@ -1,6 +1,6 @@
 // Linux 版 latest.json 與首頁連結的合併邏輯（#2022 ③④）：本機腳本（linux_publish.mjs）與 CI（ci_linux_publish.mjs）共用同一份，不各抄一份。
 // 只有純函式與常數，不碰網路、不碰檔案、不讀金鑰。發版腳本共用的 StepError、bad、trimmed 也放這裡。
-import { SITE_BASE } from './github_release.mjs'
+import { SITE_BASE, SITE_UPDATE_OLD } from './github_release.mjs'
 
 export { SITE_BASE }
 export const LINUX_PLATFORM = 'linux-x86_64'
@@ -18,6 +18,7 @@ export const bridgeName = (version, arch) => `asn-bridge_${version}_linux_${arch
 export const cliName = (version, arch) => `asn-cli_${version}_linux_${arch}`
 export const headlessNames = version => [bridgeName, cliName].flatMap(name => BRIDGE_ARCHS.map(a => name(version, a)))
 export const linuxUrl = (version, name) => `${SITE_BASE}/update/${encodeURIComponent(name)}`
+export const linuxUrlOld = (version, name) => `${SITE_UPDATE_OLD}${encodeURIComponent(name)}`
 
 // 兩邊的 catch 都用 instanceof StepError 分辨「預期內的白話錯誤」，所以一定要是同一個 class
 export class StepError extends Error {}
@@ -68,7 +69,7 @@ export function keepSameVersionLinux({ version, latestText, indexText, mainText 
   const main = JSON.parse(mainText)
   const entry = main?.version === version ? main.platforms?.[LINUX_PLATFORM] : null
   if (!entry) return { kept: false, latestText, indexText }
-  if (entry.url !== linuxUrl(version, appImageName(version))) bad(`main 上的 ${LINUX_PLATFORM} 項下載網址不是這一版的 AppImage：不照抄也不拿掉，請人工確認`)
-  const { text } = mergeLinuxLatest({ latestText, version, signature: entry.signature, url: entry.url })
+  if (entry.url !== linuxUrl(version, appImageName(version)) && entry.url !== linuxUrlOld(version, appImageName(version))) bad(`main 上的 ${LINUX_PLATFORM} 項下載網址不是這一版的 AppImage：不照抄也不拿掉，請人工確認`)
+  const { text } = mergeLinuxLatest({ latestText, version, signature: entry.signature, url: linuxUrl(version, appImageName(version)) })
   return { kept: true, latestText: text, indexText: patchLinuxLinks(indexText, version) }
 }

@@ -1,6 +1,6 @@
 // 網頁核准頁的純邏輯（不碰畫面、不碰網路，node 也能載入測試）。
 // 規矩：不寫 console；憑證只出現在請求標頭；短碼以外的東西不進網址。
-import { AUTH_BASE, RELAY_URL, SITE_ORIGIN, ANON_KEY } from './config.mjs'
+import { AUTH_BASE, RELAY_URL, SITE_ORIGIN, SITE_ORIGINS, ANON_KEY } from './config.mjs'
 
 const ALPHABET_RE = /^[A-HJ-NP-Z2-9]{8}$/
 const NODE_ID_RE = /^[A-Za-z0-9_-]{1,32}$/
@@ -119,11 +119,11 @@ export async function challengeOf(verifier) {
 }
 
 // 登入完成導回的網址：不含短碼（短碼放在本頁的暫存裡）
-export const redirectTo = state => `${SITE_ORIGIN}/link/?state=${state}`
+export const redirectTo = (state, origin = SITE_ORIGIN) => `${SITE_ORIGINS.includes(origin) ? origin : SITE_ORIGIN}/link/?state=${state}`
 
-export function buildAuthorizeUrl({ provider, state, challenge }) {
+export function buildAuthorizeUrl({ provider, state, challenge, origin }) {
   if (!PROVIDERS.includes(provider)) return null
-  return `${AUTH_BASE}/auth/v1/authorize?provider=${provider}&redirect_to=${encodeURIComponent(redirectTo(state))}&code_challenge=${challenge}&code_challenge_method=s256`
+  return `${AUTH_BASE}/auth/v1/authorize?provider=${provider}&redirect_to=${encodeURIComponent(redirectTo(state, origin))}&code_challenge=${challenge}&code_challenge_method=s256`
 }
 
 export function buildTokenRequest({ authCode, verifier }) {

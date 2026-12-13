@@ -117,7 +117,7 @@ test('廣告輪播：循環一圈回到起點；連結只有官網與正見的�
   for (let k = 0; k < ADS.length; k++) { seq.push(i); i = nextAd(i) }
   assert.deepEqual(seq, ADS.map((_, k) => k))
   assert.equal(i, 0)
-  assert.deepEqual(adUrls(), ['https://asnmessenger.web.app/privacy', 'https://policy-tw.web.app'])
+  assert.deepEqual(adUrls(), ['https://myasn.app/privacy', 'https://policy-tw.web.app'])
   for (const a of ADS) assert.ok(!/msn|messenger|microsoft/i.test(JSON.stringify([a.title, a.sub, a.cta, a.badge])), a.key)
   assert.equal(nextAd(0, 0), 0)
 })
@@ -149,7 +149,7 @@ test('廣告：打包備用的輪播順序與內容；每則一句標語加一�
     assert.ok(a.title && a.sub && !/\n/.test(a.sub) && a.sub.length <= 24, `${a.key} 標語要一句`)
     assert.ok(a.cta.length <= 3, `${a.key} 按鈕字要短`)
   }
-  assert.equal(ADS[1].url, 'https://asnmessenger.web.app/privacy')
+  assert.equal(ADS[1].url, 'https://myasn.app/privacy')
   assert.equal(ADS[2].url, 'https://policy-tw.web.app')
   let i = 0; const seq = []
   for (let k = 0; k < ADS.length * 2; k++) { seq.push(ADS[i].key); i = nextAd(i) }
@@ -177,7 +177,7 @@ test('守門：打包備用 ADS 與官網 site/public/ads.json 的 key 集合一
 test('守門：Rust 端的網域允許清單只有官網與正見，沒有 Irori；廣告網址的主機都在清單內', () => {
   const rs = fs.readFileSync(new URL('../../src-tauri/src/ads.rs', import.meta.url), 'utf8')
   const hosts = [...(/ALLOWED_HOSTS: \[&str; \d+\] = \[([^\]]*)\]/.exec(rs)?.[1] ?? '').matchAll(/"([^"]+)"/g)].map(m => m[1])
-  assert.deepEqual(hosts, ['asnmessenger.web.app', 'policy-tw.web.app'])
+  assert.deepEqual(hosts, ['myasn.app', 'www.myasn.app', 'asnmessenger.web.app', 'policy-tw.web.app'])
   for (const u of [...adUrls(), ...siteAds().ads.map(a => a.url).filter(Boolean)]) assert.ok(hosts.includes(new URL(u).hostname), `${u} 不在允許清單`)
   const lib = srcModule('lib.rs')
   assert.ok(lib.includes('ads::url_allowed(&url)'), 'open_url 要走網域允許清單')
@@ -185,7 +185,9 @@ test('守門：Rust 端的網域允許清單只有官網與正見，沒有 Irori
 })
 
 test('廣告網頁／圖片的前端檢查：只認官網 /ads/ 底下的 https 網址與 png／webp data URI', () => {
-  assert.equal(adPageUrl({ page: 'https://asnmessenger.web.app/ads/policy.html' }), 'https://asnmessenger.web.app/ads/policy.html')
+  assert.equal(adPageUrl({ page: 'https://myasn.app/ads/policy.html' }), 'https://myasn.app/ads/policy.html')
+  assert.equal(adPageUrl({ page: 'https://www.myasn.app/ads/policy.html' }), 'https://www.myasn.app/ads/policy.html')
+  assert.equal(adPageUrl({ page: 'https://asnmessenger.web.app/ads/policy.html' }), 'https://asnmessenger.web.app/ads/policy.html', '舊網域大頁照樣認')
   for (const bad of ['http://asnmessenger.web.app/ads/x.html', 'https://evil.example/ads/x.html', 'https://asnmessenger.web.app/other/x.html', 'https://asnmessenger.web.app.evil.example/ads/x.html', 'https://asnmessenger.web.app/ads/x.html" onload="x', 'javascript:alert(1)', '', undefined, 5]) {
     assert.equal(adPageUrl({ page: bad }), '', String(bad))
   }
@@ -221,7 +223,7 @@ test('守門：廣告大頁的 iframe 一律 sandbox（空＝全部關）、不�
   const conf = JSON.parse(fs.readFileSync(new URL('../../src-tauri/tauri.conf.json', import.meta.url), 'utf8'))
   const csp = conf.app.security.csp
   const frameSrc = /(?:^|;)\s*frame-src ([^;]*)/.exec(csp)?.[1].trim().split(/\s+/)
-  assert.deepEqual(frameSrc, ['https://asnmessenger.web.app'], 'frame-src 只放官網')
+  assert.deepEqual(frameSrc, ['https://myasn.app', 'https://www.myasn.app', 'https://asnmessenger.web.app'], 'frame-src 只放官網（新舊網域並存）')
   assert.ok(!/frame-src[^;]*\*/.test(csp))
   assert.match(csp, /img-src 'self' data:(;|$)/, 'img-src 不放寬')
   assert.match(csp, /connect-src ipc: http:\/\/ipc\.localhost(;|$)/, '前端不能 fetch')

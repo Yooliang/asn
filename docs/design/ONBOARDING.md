@@ -211,7 +211,7 @@ AUTH.md 已建議：人類動作不要塞進現有 `relay` 函式的金鑰驗證
    - **給代理看（不含機密）**：標題「第二步：把這段話貼給代理」。文字方塊內是下面這段，按鈕「複製說明」：
 
      ```
-     請閱讀並照著做：https://asnmessenger.web.app/skill/asn-cloud-agent.md
+     請閱讀並照著做：https://myasn.app/skill/asn-cloud-agent.md
      你的節點代號是環境變數 ASN_RELAY_ID，金鑰是環境變數 ASN_RELAY_KEY。
      金鑰你看不到也不要嘗試印出或寫進任何檔案。
      你在好友名單上的名字：小真

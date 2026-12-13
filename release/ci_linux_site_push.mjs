@@ -6,7 +6,7 @@
 // 用法：node release/ci_linux_site_push.mjs --version <版本> --files <放 latest.json 與 index.html 的資料夾>；token 只從環境變數 GH_TOKEN 進來。
 import { isMainScript } from '../build/lib/root.mjs'
 import { parseArgs, realGit, run, SITE_FILES } from './ci_site_push.mjs'
-import { bad, patchLinuxLinks, LINUX_PLATFORM, linuxUrl, appImageName } from './linux_latest_lib.mjs'
+import { bad, patchLinuxLinks, LINUX_PLATFORM, linuxUrl, linuxUrlOld, appImageName } from './linux_latest_lib.mjs'
 
 const parse = (text, what) => { try { return JSON.parse(text) } catch { return bad(`${what} 不是合法的 JSON`) } }
 
@@ -21,12 +21,12 @@ export const linuxTransform = version => (file, srcText, readFile) => {
   const art = parse(srcText, 'artifact 的 latest.json').platforms?.[LINUX_PLATFORM]
   if (!art) bad(`artifact 的 latest.json 沒有 ${LINUX_PLATFORM} 項`)
   const wantUrl = linuxUrl(version, appImageName(version)), sig = String(art.signature ?? '').trim()
-  if (art.url !== wantUrl) bad(`artifact 的 ${LINUX_PLATFORM} 項下載網址不對：期望 ${wantUrl.slice(0, 80)}，實際 ${String(art.url).slice(0, 80)}`)
+  if (art.url !== wantUrl && art.url !== linuxUrlOld(version, appImageName(version))) bad(`artifact 的 ${LINUX_PLATFORM} 項下載網址不對：期望 ${wantUrl.slice(0, 80)}，實際 ${String(art.url).slice(0, 80)}`)
   if (!sig) bad(`artifact 的 ${LINUX_PLATFORM} 項簽章是空的：期望非空白字串，實際 ${JSON.stringify(art.signature ?? null).slice(0, 80)}`)
   const mine = { signature: sig, url: wantUrl }
   const have = main.platforms[LINUX_PLATFORM]
   if (have) {
-    if (have.signature === mine.signature && have.url === mine.url) return mainText
+    if (have.signature === mine.signature && (have.url === mine.url || have.url === linuxUrlOld(version, appImageName(version)))) return mainText
     bad(`main 上的 latest.json 已有不同的 ${LINUX_PLATFORM} 項：不覆蓋，請人工確認`)
   }
   return `${JSON.stringify({ ...main, platforms: { ...main.platforms, [LINUX_PLATFORM]: mine } }, null, 2)}\n`

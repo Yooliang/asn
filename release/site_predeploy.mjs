@@ -18,7 +18,7 @@ import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { isMainScript } from '../build/lib/root.mjs'
-import { INSTALLER_FILE_RE, SITE_BASE as DEFAULT_BASE, githubUrl, githubUrlForSite, sha256 } from './github_release.mjs'
+import { INSTALLER_FILE_RE, SITE_BASE as DEFAULT_BASE, SITE_UPDATE_OLD, githubUrl, githubUrlForSite, sha256 } from './github_release.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 export const DEFAULT_SITE = path.resolve(here, '..', 'site')
@@ -49,8 +49,8 @@ const androidAllowed = url => Buffer.byteLength(url, 'utf8') <= 300 && !RUST_CON
 /** 安裝檔清單的網址不合格的原因；合格回空字串。android＝要過舊版 App 的白名單 */
 export function installerUrlProblem(url, base = DEFAULT_BASE, { android = false } = {}) {
   if (typeof url !== 'string' || !url) return '沒有網址'
-  const prefix = `${base}/update/`
-  if (!url.startsWith(prefix)) return `不是官網 update/ 底下的網址（安裝檔一律寫官網路徑，轉到 GitHub Release 交給 firebase.json）：${url}`
+  const prefix = [`${base}/update/`, SITE_UPDATE_OLD].find(p => url.startsWith(p))
+  if (!prefix) return `不是官網 update/ 底下的網址（安裝檔一律寫官網路徑，轉到 GitHub Release 交給 firebase.json）：${url}`
   const rest = url.slice(prefix.length)
   if (!rest || rest.includes('..')) return `路徑不對：${url}`
   if (android && !androidAllowed(url)) return `舊版 App 的白名單不收這個網址（不能有 @ ? # 空白、引號、角括號、反斜線與控制字元，最長 300 位元組）：${url}`
@@ -63,7 +63,7 @@ export function installerUrlProblems(siteDir, base = DEFAULT_BASE, history = and
   const errors = [], warnings = []
   const latest = readJson(path.join(pub, 'update', 'latest.json'))
   // 檔名也要是轉址認得的那幾種（firebase.json 的 redirects、github_release.mjs 的 INSTALLER_FILE_RE），不然轉不到 GitHub
-  const nameWhy = url => (INSTALLER_FILE_RE.test(decodeURIComponent(String(url).slice(`${base}/update/`.length))) ? '' : `檔名不是 ASN_<版本>_x64-setup.exe／ASN_<版本>_android.apk（firebase.json 的轉址只認這兩種）：${url}`)
+  const nameWhy = url => (INSTALLER_FILE_RE.test(decodeURIComponent(String(url).replace(/^https:\/\/(?:myasn\.app|www\.myasn\.app|asnmessenger\.web\.app)\/update\//, ''))) ? '' : `檔名不是 ASN_<版本>_x64-setup.exe／ASN_<版本>_android.apk（firebase.json 的轉址只認這兩種）：${url}`)
   for (const [k, p] of Object.entries(latest?.platforms ?? {})) {
     const why = installerUrlProblem(p?.url, base) || nameWhy(p?.url)
     if (why) errors.push(`update/latest.json 的 ${k}：${why}`)

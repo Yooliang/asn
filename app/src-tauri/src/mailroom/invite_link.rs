@@ -1,4 +1,4 @@
-//! 邀請連結：從網址取出邀請碼。支援 asn://invite/<碼>（電腦）與 https://asnmessenger.web.app/i/<碼>（安卓 App Links）。
+//! 邀請連結：從網址取出邀請碼。支援 asn://invite/<碼>（電腦）與 https://myasn.app/i/<碼>（安卓 App Links；舊網域 asnmessenger.web.app 與 www.myasn.app 的連結照樣認，雙網域並存）。
 //! 只取碼，不做別的事；碼長什麼樣由 relay::valid_invite_code 決定。網址裡其他東西（查詢字串、片段、多餘路徑）一律忽略或拒絕。
 
 /// 網址 → 邀請碼；不是邀請連結、碼的格式不對回 None
@@ -6,7 +6,10 @@ pub fn invite_code_from_url(url: &str) -> Option<String> {
     let u = url.trim();
     let rest = if let Some(r) = strip_prefix_ci(u, "asn://invite/") {
         r
-    } else if let Some(r) = strip_prefix_ci(u, "https://asnmessenger.web.app/i/") {
+    } else if let Some(r) = strip_prefix_ci(u, "https://myasn.app/i/")
+        .or_else(|| strip_prefix_ci(u, "https://www.myasn.app/i/"))
+        .or_else(|| strip_prefix_ci(u, "https://asnmessenger.web.app/i/"))
+    {
         r
     } else {
         return None;
@@ -57,6 +60,8 @@ mod tests {
         let c = "AbCdEf0123456789_-xyz";
         assert_eq!(invite_code_from_url(&format!("asn://invite/{c}")).as_deref(), Some(c));
         assert_eq!(invite_code_from_url(&format!("  ASN://invite/{c}/ ")).as_deref(), Some(c));
+        assert_eq!(invite_code_from_url(&format!("https://myasn.app/i/{c}?x=1#y")).as_deref(), Some(c));
+        assert_eq!(invite_code_from_url(&format!("https://www.myasn.app/i/{c}")).as_deref(), Some(c));
         assert_eq!(invite_code_from_url(&format!("https://asnmessenger.web.app/i/{c}?x=1#y")).as_deref(), Some(c));
         for bad in [
             "asn://invite/短", "asn://invite/", "asn://other/AbCdEf0123456789_-xyz", "http://asnmessenger.web.app/i/AbCdEf0123456789_-xyz",

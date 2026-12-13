@@ -70,7 +70,7 @@ export const GroupSheet = {
       <template v-else-if="s.view === 'join'">
         <template v-if="s.step === 'input'">
           <label class="gs-field">邀請連結或邀請碼
-            <input class="gs-input" v-model="s.input" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="貼上 https://asnmessenger.web.app/i/… 或 asn://invite/…" @keydown.enter.prevent="flow.lookup()">
+            <input class="gs-input" v-model="s.input" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="貼上 https://myasn.app/i/… 或 asn://invite/…" @keydown.enter.prevent="flow.lookup()">
           </label>
         </template>
         <template v-else-if="s.step === 'preview' && s.join">

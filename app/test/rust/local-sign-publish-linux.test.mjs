@@ -197,7 +197,7 @@ test('全流程：簽章→附加 Release→網站檔推主線→部署→貼群
   const k = kinds(x.w), at = n => k.indexOf(n)
   assert.ok(at('sign') < at('attach') && at('attach') < at('git push') && at('git push') < at('git checkout') && at('git checkout') < at('firebase deploy') && at('firebase deploy') < at('asn-cli send'), k.join(' > '))
   assert.deepEqual(x.w.events.find(e => e.k === 'attach').a, [DEB, APP, `${APP}.sig`, ...BRIDGE_ASSETS])
-  assert.deepEqual(JSON.parse(x.w.committed['site/public/update/latest.json']).platforms['linux-x86_64'].url, `https://asnmessenger.web.app/update/${APP}`)
+  assert.deepEqual(JSON.parse(x.w.committed['site/public/update/latest.json']).platforms['linux-x86_64'].url, `https://myasn.app/update/${APP}`)
   assert.ok(!kinds(x.w).includes('asn-cli site'), 'Linux 不寫官網版本紀錄（電腦版已寫）')
   assert.deepEqual(x.w.events.find(e => e.k === 'git push').a, ['push', 'origin', `${'f'.repeat(40)}:main`])
   assert.equal(x.w.committed['site/public/update/latest.json'], read(x, 'site/public/update/latest.json'))
@@ -225,7 +225,7 @@ test('latest.json 只新增 linux-x86_64，windows 項與其他欄位逐字不�
 test('首頁只加 Linux 連結（deb 與 AppImage），其餘原樣', async () => {
   const x = await run()
   const html = read(x, 'site/public/index.html')
-  assert.ok(html.includes(`href="https://asnmessenger.web.app/update/${APP}"`) && html.includes(`href="https://asnmessenger.web.app/update/${DEB}"`))
+  assert.ok(html.includes(`href="https://myasn.app/update/${APP}"`) && html.includes(`href="https://myasn.app/update/${DEB}"`))
   assert.equal(html.replace(/\n        <p>Linux[^\n]*<\/p>/, ''), INDEX)
 })
 
@@ -330,7 +330,7 @@ test('#2863 合併前的兩包（asn-linux-installers、asn-bridge-unsigned）�
 test('#2863 asn-bridge 不進 latest.json 與首頁：latest.json 逐位元組等於只合併 AppImage 的結果', async () => {
   const x = await run()
   assert.equal(x.r.ok, true, x.r.error)
-  assert.equal(read(x, 'site/public/update/latest.json'), mergeLinuxLatest({ latestText: LATEST_TEXT, version: V, signature: x.w.sigText, url: `https://asnmessenger.web.app/update/${APP}` }).text)
+  assert.equal(read(x, 'site/public/update/latest.json'), mergeLinuxLatest({ latestText: LATEST_TEXT, version: V, signature: x.w.sigText, url: `https://myasn.app/update/${APP}` }).text)
   assert.ok(!read(x, 'site/public/index.html').includes('asn-bridge'))
 })
 for (const [name, mod, step, re] of [
@@ -432,11 +432,11 @@ test('線上核對：首頁或 .sig 不對→第 9 步中止，不貼完成', as
   assert.equal(y.w.events.filter(e => e.k === 'asn-cli send').length, 1)
 })
 test('verifyOnlineLinux：電腦版項被動到、Linux 檔 sha 不對都會被抓到', async () => {
-  const L = { signature: 'S', url: `https://asnmessenger.web.app/update/${APP}`, sigText: 'SIG', appImage: { name: APP, sha256: sha256(Buffer.from('a')), size: 1 }, deb: { name: DEB, sha256: sha256(Buffer.from('d')), size: 1 } }
+  const L = { signature: 'S', url: `https://myasn.app/update/${APP}`, sigText: 'SIG', appImage: { name: APP, sha256: sha256(Buffer.from('a')), size: 1 }, deb: { name: DEB, sha256: sha256(Buffer.from('d')), size: 1 } }
   const site = { version: V, platforms: { 'windows-x86_64': WIN, 'linux-x86_64': { signature: 'S', url: L.url } } }
   const files = {
     '/update/latest.json': JSON.stringify(site), [`/update/${APP}`]: Buffer.from('a'), [`/update/${DEB}`]: Buffer.from('d'), [`/update/${APP}.sig`]: 'SIG',
-    '/': `<a href="${L.url}">x</a><a href="https://asnmessenger.web.app/update/${DEB}">d</a><a href="${WIN_URL}">w</a>`,
+    '/': `<a href="${L.url}">x</a><a href="https://myasn.app/update/${DEB}">d</a><a href="${WIN_URL}">w</a>`,
   }
   const mk = f => async url => { const b = f[new URL(url).pathname]; return b === undefined ? { ok: false, status: 404 } : { ok: true, status: 200, text: async () => String(b), arrayBuffer: async () => { const u = Buffer.from(b); return u.buffer.slice(u.byteOffset, u.byteOffset + u.length) } } }
   const expected = { version: V, windows: WIN, linux: L }

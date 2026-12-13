@@ -10,7 +10,7 @@ import crypto from 'node:crypto'
 import { githubProblems, installerUrlProblem, installerUrlProblems, installersInPublic, legacyProblems, loadLegacy, predeploy, wantedFiles } from '../../release/site_predeploy.mjs'
 import { INSTALLER_FILE_RE, githubUrl, githubUrlForSite } from '../../release/github_release.mjs'
 
-const BASE = 'https://asnmessenger.web.app'
+const BASE = 'https://myasn.app'
 const sha = buf => crypto.createHash('sha256').update(buf).digest('hex')
 const EXE = Buffer.from('fake installer bytes')
 const SIG = 'fake-minisign-signature'

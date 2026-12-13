@@ -184,7 +184,7 @@ pub fn save_key_with(dir: &Path, id: &str, key: &str, aead: Option<&dyn crate::a
 }
 
 /// 網頁核准頁（官網 site/public/link）。短碼放在網址的 code 參數；網址不帶任何別的資訊
-pub const APPROVE_PAGE: &str = "https://asnmessenger.web.app/link/";
+pub const APPROVE_PAGE: &str = "https://myasn.app/link/";
 
 fn unsaved_key_text(save_err: &str, retired: Result<(), String>) -> String {
     match retired {
@@ -381,7 +381,7 @@ mod tests {
         assert_eq!(std::fs::read_to_string(d.path().join("t1-box.key")).unwrap(), "SECRETKEY_once_only");
         let out = said.lock().unwrap().clone();
         assert!(out.contains("ABCD-2345") && out.contains("t1-box"), "{out}");
-        assert!(out.contains("https://asnmessenger.web.app/link/?code=ABCD-2345"), "login 要印出核准網址\n{out}");
+        assert!(out.contains("https://myasn.app/link/?code=ABCD-2345"), "login 要印出核准網址\n{out}");
         assert!(!out.contains("SECRETKEY_once_only") && !out.contains("DEVICECODE_secret"), "輸出不含金鑰與裝置碼");
         assert_eq!(seen.lock().unwrap().len(), 4);
     }
@@ -436,10 +436,10 @@ mod tests {
 
     #[test]
     fn 說明_網址帶短碼_備案短碼也印_並提醒核對() {
-        assert_eq!(APPROVE_PAGE, "https://asnmessenger.web.app/link/");
-        assert_eq!(approve_url("ABCD-2345"), "https://asnmessenger.web.app/link/?code=ABCD-2345");
+        assert_eq!(APPROVE_PAGE, "https://myasn.app/link/");
+        assert_eq!(approve_url("ABCD-2345"), "https://myasn.app/link/?code=ABCD-2345");
         let t = instructions("ABCD-2345", 900).join("\n");
-        assert!(t.contains("https://asnmessenger.web.app/link/?code=ABCD-2345"), "{t}");
+        assert!(t.contains("https://myasn.app/link/?code=ABCD-2345"), "{t}");
         assert!(t.contains("短碼：ABCD-2345"), "備案：電腦版輸入短碼也要印\n{t}");
         assert!(t.contains("輸入短碼核准主機"), "{t}");
         assert!(t.contains("必須和這裡顯示的一模一樣"), "要提醒核對短碼\n{t}");

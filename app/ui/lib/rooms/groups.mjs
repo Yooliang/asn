@@ -10,7 +10,7 @@ import { BAD_REQUEST_TEXT, OFFLINE_TEXT, hasCjk, isOffline, isSignedOut, msgOf }
 export const SEED_DEFAULT = 40            // 一對一升級成群組時，複製最後幾則當開頭紀錄（預設）
 export const SEED_MAX = 50
 export const GROUP_NAME_MAX = 60
-export const INVITE_BASE = 'https://asnmessenger.web.app/i/'
+export const INVITE_BASE = 'https://myasn.app/i/'
 export const INVITE_NOTE = '一次性、24 小時內有效。'
 export const PRIVACY_NOTE = '群組內的人與他們的 AI 都看得到你在群組說的話。'
 export const INVITE_HELP = '群組裡的人和他們的 AI 都看得到你在群組說的話。'   // 邀請確認頁「？」裡的字
@@ -23,7 +23,7 @@ export const inviteAsnLink = code => `asn://invite/${code}`
 export function parseInviteInput(text) {
   const t = String(text ?? '').trim()
   if (INVITE_CODE_RE.test(t)) return t
-  const m = /^(?:asn:\/\/invite\/|https:\/\/asnmessenger\.web\.app\/i\/)([A-Za-z0-9_-]{16,64})(?:[/?#].*)?$/i.exec(t)
+  const m = /^(?:asn:\/\/invite\/|https:\/\/(?:myasn\.app|www\.myasn\.app|asnmessenger\.web\.app)\/i\/)([A-Za-z0-9_-]{16,64})(?:[/?#].*)?$/i.exec(t)
   return m ? m[1] : ''
 }
 

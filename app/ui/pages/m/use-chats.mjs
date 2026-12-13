@@ -153,7 +153,7 @@ export function useChats() {
         else groupFlow.openInvite({ type: 'friend', friend: f })
       }, 80)
     }
-    // 邀請連結（Android App Links：https://asnmessenger.web.app/i/<碼>）：外殼收到後由 Rust 通知；啟動前就收到的用 invite_pending 補取
+    // 邀請連結（Android App Links：https://myasn.app/i/<碼>（舊網域並存））：外殼收到後由 Rust 通知；啟動前就收到的用 invite_pending 補取
     const onInviteCode = code => { if (typeof code === 'string' && code && screen.value === 'main') groupFlow.openJoin(code) }
     if (screen.value === 'main') {
       setInterval(() => { if (document.visibilityState === 'visible') void refreshRooms() }, ROOM_POLL_MS)

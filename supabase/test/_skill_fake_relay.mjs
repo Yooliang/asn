@@ -32,7 +32,7 @@ export async function startFakeRelay({ node = 'grok', rosterStatus = 200, onAck 
     if (action === 'device_code_start') {
       st.claimStarts.push(body)
       if (body?.kind !== 'cloud') return out(400, { error: 'bad_request' })
-      return out(200, { user_code: 'ABCD-2345', device_code: 'device-code-secret-123', expires_in: 600, interval: 1, verify_url: 'https://asnmessenger.web.app/link/?code=ABCD-2345' })
+      return out(200, { user_code: 'ABCD-2345', device_code: 'device-code-secret-123', expires_in: 600, interval: 1, verify_url: 'https://myasn.app/link/?code=ABCD-2345' })
     }
     if (action === 'device_code_poll') {
       st.claimPolls.push(body)

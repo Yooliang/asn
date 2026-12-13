@@ -52,7 +52,7 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
     elog!("啟動：主視窗建好");
     let handle = app.handle().clone();
     let _ = AUTH_APP.set(handle.clone());   // 清掉登入時發事件用
-    // 邀請連結一鍵開啟：asn://invite/<碼>（電腦）、https://asnmessenger.web.app/i/<碼>（安卓 App Links）。
+    // 邀請連結一鍵開啟：asn://invite/<碼>（電腦）、https://myasn.app/i/<碼>（舊網域並存）（安卓 App Links）。
     // 三個來源：這次啟動的連結（冷啟動）、執行中收到的連結（外掛事件）、第二個 ASN 轉交的信箱檔。碼一律先過格式檢查才交給畫面
     {
         use tauri_plugin_deep_link::DeepLinkExt;

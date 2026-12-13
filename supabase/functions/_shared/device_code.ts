@@ -11,13 +11,14 @@ import { cleanEmail } from "./account_switch.ts";
 export const DEVICE_CODE_ACTIONS = new Set(["device_code_start", "device_code_approve", "device_code_poll", "device_code_peek"]);
 const WEB_PAGE_ACTIONS = new Set(["device_code_approve", "device_code_peek"]);
 
-/** 官網核准頁（site/public/link）所在的來源。只有它、只有 approve 動作可以跨來源呼叫；start、poll（會回金鑰）都不開給網頁 */
-export const WEB_APPROVE_ORIGIN = "https://asnmessenger.web.app";
+/** 官網核准頁（site/public/link）所在的來源：新網域 myasn.app（含 www）與舊網域並存，舊的不能刪（舊版印出的核准網址還在用）。只有這些來源、只有 approve／peek 動作可以跨來源呼叫；start、poll（會回金鑰）都不開給網頁 */
+export const WEB_APPROVE_ORIGIN = "https://myasn.app";
+export const WEB_APPROVE_ORIGINS = new Set([WEB_APPROVE_ORIGIN, "https://www.myasn.app", "https://asnmessenger.web.app"]);
 
 export function approveCorsHeaders(origin: string | null, action: string | null): Record<string, string> | null {
-  if (origin !== WEB_APPROVE_ORIGIN || action === null || !WEB_PAGE_ACTIONS.has(action)) return null;
+  if (origin === null || !WEB_APPROVE_ORIGINS.has(origin) || action === null || !WEB_PAGE_ACTIONS.has(action)) return null;
   return {
-    "access-control-allow-origin": WEB_APPROVE_ORIGIN,
+    "access-control-allow-origin": origin,
     "access-control-allow-methods": "POST, OPTIONS",
     "access-control-allow-headers": "authorization, content-type",
     "access-control-max-age": "600",

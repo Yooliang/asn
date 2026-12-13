@@ -103,16 +103,17 @@ export function deviceItems(friends, key, match = () => true) {
 export const AD_CONTACT_URL = ''
 export const ADS = [
   { key: 'cloud-agent', badge: 'TIP', title: '邀請你的雲端代理', sub: '把雲端上的 AI 夥伴加成好友', cta: '', url: '', hue: 205 },
-  { key: 'privacy', badge: '', title: '隱私說明', sub: 'ASN 收什麼、不收什麼，一頁講清楚', cta: '去看看', url: 'https://asnmessenger.web.app/privacy', hue: 190 },
+  { key: 'privacy', badge: '', title: '隱私說明', sub: 'ASN 收什麼、不收什麼，一頁講清楚', cta: '去看看', url: 'https://myasn.app/privacy', hue: 190 },
   { key: 'policy', badge: '', title: '正見', sub: '追蹤政見做到多少，附來源', cta: '看看', url: 'https://policy-tw.web.app', hue: 170 },
   { key: 'rent', badge: '', title: '廣告位招租', sub: '這個位置可以放你的廣告', cta: '洽詢', url: AD_CONTACT_URL, hue: 48 },
 ]
 // 線上抓到的清單（Rust 端 ads_fetch 已驗證過）：是非空陣列才採用，否則用打包備用。內容一律當純文字顯示
 export const pickAds = (remote, fallback = ADS) => (Array.isArray(remote) && remote.length > 0 ? remote : fallback)
 // 大幅廣告可以用官網上的網頁（iframe）：只認官網 /ads/ 底下的 https 網址（Rust 端已驗證，這裡再擋一次）；5 秒內沒載入完就退回樣板
-export const AD_PAGE_PREFIX = 'https://asnmessenger.web.app/ads/'
+export const AD_PAGE_PREFIX = 'https://myasn.app/ads/'
+const AD_PAGE_PREFIXES = [AD_PAGE_PREFIX, 'https://www.myasn.app/ads/', 'https://asnmessenger.web.app/ads/']
 export const AD_PAGE_MS = 5000
-export const adPageUrl = a => (typeof a?.page === 'string' && a.page.startsWith(AD_PAGE_PREFIX) && a.page.length <= 200 && !/[\s"'<>\\]/.test(a.page) ? a.page : '')
+export const adPageUrl = a => (typeof a?.page === 'string' && AD_PAGE_PREFIXES.some(p => a.page.startsWith(p)) && a.page.length <= 200 && !/[\s"'<>\\]/.test(a.page) ? a.page : '')
 // 小輪播的圖：只認 Rust 端轉好的 png／webp data URI（CSP 的 img-src 不必放寬）；沒有或格式不對＝空字串，退回樣板
 export const adImageSrc = a => (typeof a?.smallImage === 'string' && /^data:image\/(png|webp);base64,[A-Za-z0-9+/=]+$/.test(a.smallImage) ? a.smallImage : '')
 export const AD_MS = 6000

@@ -12,7 +12,7 @@ import { patchLinuxLinks } from '../../../release/linux_latest_lib.mjs'
 
 const V = '0.2.48'
 const WIN = sig => ({ signature: sig, url: 'https://x/win.exe' })
-const LIN = (sig, url = 'https://asnmessenger.web.app/update/ASN_0.2.48_amd64.AppImage') => ({ signature: sig, url })
+const LIN = (sig, url = 'https://myasn.app/update/ASN_0.2.48_amd64.AppImage') => ({ signature: sig, url })
 const latest = (version, platforms) => `${JSON.stringify({ version, notes: 'n', platforms }, null, 2)}\n`
 const INDEX = '<section id="download">\n  <a href="w">下載 Windows 版</a>\n</section>\n'
 const sh = (cwd, ...a) => execFileSync('git', a, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })

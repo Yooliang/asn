@@ -6,7 +6,7 @@ import { RELAY_URL } from '../../vendor/relay-url.mjs'
 export const CODE_LEN = 8
 const CODE_CHAR = /[A-HJ-NP-Z2-9]/
 
-export const CLOUD_SKILL_URL = 'https://asnmessenger.web.app/skill/asn-cloud-agent.md'
+export const CLOUD_SKILL_URL = 'https://myasn.app/skill/asn-cloud-agent.md'
 
 export const CLAIM_TEXT = Object.freeze({
   button: '配對',

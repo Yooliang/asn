@@ -55,7 +55,7 @@ test('全綠：附加 deb（取自 unsigned 包）、AppImage、兩個 asn-bridg
   assert.equal(gh.uploads(), 11)
   // #2863：latest.json 逐位元組只多 AppImage 那一項，asn-bridge 不進官網檔
   const before = JSON.parse(fs.readFileSync(opts.latest, 'utf8'))
-  assert.equal(fs.readFileSync(path.join(opts.out, 'latest.json'), 'utf8'), mergeLinuxLatest({ latestText: JSON.stringify(before), version: V, signature: 'sig-text', url: `https://asnmessenger.web.app/update/${APP}` }).text)
+  assert.equal(fs.readFileSync(path.join(opts.out, 'latest.json'), 'utf8'), mergeLinuxLatest({ latestText: JSON.stringify(before), version: V, signature: 'sig-text', url: `https://myasn.app/update/${APP}` }).text)
   assert.ok(!fs.readFileSync(path.join(opts.out, 'index.html'), 'utf8').includes('asn-bridge'))
   const latest = JSON.parse(fs.readFileSync(path.join(opts.out, 'latest.json'), 'utf8'))
   assert.equal(latest.platforms['linux-x86_64'].signature, 'sig-text')
