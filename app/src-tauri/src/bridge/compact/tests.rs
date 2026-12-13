@@ -154,7 +154,7 @@ fn 守門_額度讀不到絕不自動交接_只提醒一次() {
     let w = [win("s1", "調查員", 4)];
     let a = run(&mut t, &w, true, 3, &Quota::Unknown, &[]);
     assert_eq!(handovers(&a), 0, "讀不到額度不能自動交接");
-    assert_eq!(a, vec![Act::Mail { sid: "s1".into(), name: "調查員".into(), count: 4, kind: MailKind::Remind(Why::Unknown), n: 3 }]);
+    assert_eq!(a, vec![Act::Mail { sid: "s1".into(), name: "調查員".into(), count: 4, kind: MailKind::Remind(Why::Unknown), n: 3 }, Act::Hold { sid: "s1".into(), name: "調查員".into(), count: 4, why: Why::Unknown }]);
     let a2 = run(&mut t, &w, true, 3, &Quota::Unknown, &[]);
     assert!(a2.is_empty(), "同一個視窗不重複寄信");
     assert_eq!(t.view()["s1"].state, "remind");
@@ -175,7 +175,7 @@ fn 守門_額度不夠和設定沒勾都不自動交接() {
 fn 額度恢復後才自動交接() {
     let mut t = Tracker::default();
     let w = [win("s1", "a", 3)];
-    assert_eq!(run(&mut t, &w, true, 3, &Quota::Unknown, &[]).len(), 1);
+    assert_eq!(run(&mut t, &w, true, 3, &Quota::Unknown, &[]).iter().filter(|a| matches!(a, Act::Mail { .. })).count(), 1);
     let a = run(&mut t, &w, true, 3, &ok_quota(), &[]);
     assert_eq!(handovers(&a), 1, "恢復後自動交接");
     assert_eq!(t.view()["s1"].state, "handing");
@@ -214,7 +214,7 @@ fn 守門_狀態用_session_當鍵_同名新視窗不繼承舊視窗的請交接
     run(&mut t, &[win("new", "小悠", 0)], true, 3, &Quota::Unknown, &[]);
     assert_eq!(t.view()["new"].state, "count", "新視窗從 0 次算起，不繼承舊視窗的請交接");
     let a = run(&mut t, &[win("new", "小悠", 3)], true, 3, &Quota::Unknown, &[]);
-    assert_eq!(a.len(), 1, "新視窗自己壓縮到 N 次，照樣會提醒一次");
+    assert_eq!(a.iter().filter(|x| matches!(x, Act::Mail { .. })).count(), 1, "新視窗自己壓縮到 N 次，照樣會提醒一次");
 }
 
 #[test]
@@ -281,7 +281,7 @@ fn 一輪最多自動交接一個視窗_其餘達標的留到下一輪() {
     // 只寄提醒的路不受上限影響：額度讀不到時兩個都各寄一封
     let mut t = Tracker::default();
     let a = run(&mut t, &wins, true, 3, &Quota::Unknown, &[]);
-    assert_eq!((handovers(&a), a.len()), (0, 2), "{a:?}");
+    assert_eq!((handovers(&a), a.iter().filter(|x| matches!(x, Act::Mail { .. })).count()), (0, 2), "{a:?}");
 }
 
 // ---------- #2409 第 2 步：額度資料沒有 5 小時窗，只看每週 ----------

@@ -473,6 +473,7 @@ impl PartnerOps {
                     tokio::spawn(async move { me.run_handover(sid, shown, count, auto, ctx_pct).await });
                 }
                 mail @ Act::Mail { .. } => self.send_compact_mail(&mail).await,
+                Act::Hold { sid, name, count, why } => self.tell_hold(sid, name, count, why).await,
             }
         }
     }
@@ -554,6 +555,21 @@ impl PartnerOps {
                 *kind = compact::MailKind::Unconfirmed;
             }
             self.send_compact_mail(&mail).await;
+        }
+    }
+
+    async fn tell_hold(self: &Arc<Self>, sid: String, name: String, count: u32, why: compact::Why) {
+        let me = self.clone();
+        let to = name.clone();
+        let sent = tokio::task::spawn_blocking(move || {
+            let path = me.partner_of_session(&sid).and_then(|p| handoff_path(&me.handoff_dir, &p.to_string(), me.env.now_ms()));
+            me.env.tell(&to, &super::handoff_ask::hold_notice_text(&why, count, path.as_deref()))
+        })
+        .await
+        .unwrap_or_else(|e| Err(format!("背景工作失敗：{e}")));
+        match sent {
+            Ok(()) => self.log.line(&format!("compact: 已告訴「{}」這次不會自動換班，請它先寫好交接", clean(&name, PARTNER_NAME_MAX))),
+            Err(e) => self.log.line(&format!("compact: 沒能告訴「{}」這次不會自動換班：{}", clean(&name, PARTNER_NAME_MAX), clean(&e, 120))),
         }
     }
 
