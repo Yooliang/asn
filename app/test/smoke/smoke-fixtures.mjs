@@ -6,7 +6,7 @@ import { LEGACY_SENDERS } from './probes/mnoticeLegacy.mjs'
 import { TASKMGR_RESUMING_SID } from './probes/taskmgr.mjs'
 import { OK_END_JS, SLEEP_JS } from './smoke-probe-js.mjs'
 import { deskMe, settingMe } from './smoke-me.mjs'
-import { cloudAcctList, officeMember, phoneAcctList, readMinute, toMinute } from './smoke-roster.mjs'
+import { cloudAcctList, officeMember, officeNode, phoneAcctList, readMinute, toMinute } from './smoke-roster.mjs'
 import { PID, fid } from './smoke-codes.mjs'
 // ---- 假狀態：沿用真機會回的欄位 ----
 const startup = over => ({ node: 'P', window_name: '測試機', old_names: [], error: null, needs_login: false, can_skip_login: true, last_login: null, shot: false, poll_ms: 600000, roster_ms: 600000, version: '0.0.0', ...over })
@@ -362,6 +362,9 @@ export const MCLOUD_MEMBERS = [
   { id: 'C', name: 'Claude 雲端', kind: 'other', machine: '雲端代理', agents: [{ name: '雲端Claude', status: 'idle', engine: 'claude', cwd_label: '' }] },
 ]
 export const mcloudAcctList = (now = SMOKE_NOW) => cloudAcctList(now, ['A', 'J', 'G', 'C'])
+export const MCLOUD_LONG_NAME = '名字很長很長的雲端夥伴裝置名稱測試用'
+export const MCLOUD_LONG_MEMBERS = MCLOUD_MEMBERS.map(m => m.id === 'C' ? { ...m, name: MCLOUD_LONG_NAME } : m)
+export const mcloudLongAcctList = (now = SMOKE_NOW) => { const r = mcloudAcctList(now); r.values.C = { ...officeNode(now), asn_online: false, accounts: [{ vendor: 'claude', email: 'me@example.com', plan: 'claude_max', current: true }] }; return r }
 export const MCLOUD_PROBE = { mcloud: true }
 // 手機「開新夥伴」第 2 步的廠牌卡（#2354）：夥伴 → ＋ → 開新夥伴 → 選辦公室 → 下一步；412、360 寬與大字型（1.3 倍）各一張。
 // 辦公室回報的啟動設定有 Claude、Gemini：卡片只寫名稱，右邊同一行放短標示（Gemini 無終端畫面；Grok、DeepSeek、MiniMax 尚未安裝，反灰不能選）；沒有「運行」。

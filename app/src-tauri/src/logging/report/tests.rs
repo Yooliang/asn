@@ -8,7 +8,6 @@ const SECRET_TEXT: &str = "聯絡 someone@example.com 與 0123456789abcdef012345
 struct Fake {
     sent: Mutex<Vec<(String, Value)>>,
     script: Mutex<VecDeque<Result<bool, SendErr>>>,
-    gets: Mutex<Vec<(String, Vec<String>)>>,
     /// 設了就讓 send 等它（測試在途情境）
     gate: Mutex<Option<Arc<tokio::sync::Notify>>>,
 }
@@ -21,12 +20,6 @@ impl Backend for Arc<Fake> {
                 g.notified().await;
             }
             self.script.lock().unwrap().pop_front().unwrap_or(Ok(true))
-        })
-    }
-    fn get<'a>(&'a self, kind: &'a str, nodes: &'a [String]) -> BoxFut<'a, Result<Value, String>> {
-        Box::pin(async move {
-            self.gets.lock().unwrap().push((kind.to_string(), nodes.to_vec()));
-            Ok(json!({"ok": true, "reports": []}))
         })
     }
 }
@@ -396,22 +389,6 @@ fn 雜湊與鍵順序無關() {
     assert_ne!(hash_of(&json!({"a": 1})), hash_of(&json!({"a": 2})));
 }
 
-#[tokio::test]
-async fn report_get_預檢() {
-    let g = rig();
-    let ok = g.r.get("echo", &["N-1".into(), "N-2".into(), "N-1".into()]).await.unwrap();
-    assert_eq!(ok["ok"], true);
-    assert_eq!(g.fake.gets.lock().unwrap()[0], ("echo".to_string(), vec!["N-1".to_string(), "N-2".to_string()]), "去重並保留順序");
-    let many: Vec<String> = (0..51).map(|i| format!("n{i}")).collect();
-    for (k, n) in [("Echo", vec!["a".to_string()]), ("echo", vec![]), ("echo", many.clone()), ("echo", vec!["a b".into()]), ("echo", vec!["".into()])] {
-        assert!(g.r.get(k, &n).await.is_err(), "{k} {n:?}");
-    }
-    assert_eq!(precheck_get("echo", &many[..50]).unwrap().len(), 50);
-    let dup: Vec<String> = (0..60).map(|i| format!("n{}", i % 3)).collect();
-    assert_eq!(precheck_get("echo", &dup).unwrap().len(), 3, "去重後才算數量");
-    assert_eq!(g.fake.gets.lock().unwrap().len(), 1, "預檢失敗的不打後台");
-}
-
 #[test]
 fn 回應對照() {
     assert_eq!(map_send_response(200, &json!({"ok": true, "changed": true})), Ok(true));
@@ -506,27 +483,6 @@ async fn 錯誤代號_每一種都觸發一次_前綴與固定白話_不含系�
     assert_coded(&g.r.report("nope", json!({"text": SECRET_TEXT})).await.unwrap_err(), CODE_UNKNOWN_KIND);
     assert_coded(&g.r.report("echo", json!(SECRET_TEXT)).await.unwrap_err(), CODE_BAD_REQUEST);
     assert_coded(&g.r.report("echo", json!({"text": "a ".repeat(40_000)})).await.unwrap_err(), CODE_BAD_REQUEST);
-    let many: Vec<String> = (0..51).map(|i| format!("n{i}")).collect();
-    for (k, n) in [("Echo", vec!["a".to_string()]), ("echo", vec![]), ("echo", many), ("echo", vec!["a b".to_string()])] {
-        assert_coded(&g.r.get(k, &n).await.unwrap_err(), CODE_BAD_REQUEST);
-    }
-    // 後台各種狀態碼（report_get）：404／429／400／413／422／500／502
-    let (url, _) = http_server(vec![(404, "{}"), (429, "{}"), (400, "{}"), (413, "{}"), (422, "{}"), (500, "{}"), (502, "{}")]);
-    let b = RelayBackend(Arc::new(Relay::new(url, "fake-key".into(), "N-1".into(), "N-1-ASN".into())));
-    let nodes = ["N-2".to_string()];
-    let want = [CODE_UNKNOWN_KIND, CODE_RATE, CODE_BAD_REQUEST, CODE_BAD_REQUEST, CODE_BAD_REQUEST, CODE_SERVER, CODE_SERVER];
-    for code in want {
-        assert_coded(&b.get("echo", &nodes).await.unwrap_err(), code);
-    }
-    // network：連不上
-    let dead = RelayBackend(Arc::new(Relay::new("http://127.0.0.1:9/relay".into(), "fake-key".into(), "N-1".into(), "N-1-ASN".into())));
-    assert_coded(&dead.get("echo", &nodes).await.unwrap_err(), CODE_NETWORK);
-    // not_ready
-    assert_coded(&not_ready(), CODE_NOT_READY);
-    // 代號集合固定
-    let all = [CODE_UNKNOWN_KIND, CODE_BAD_REQUEST, CODE_RATE, CODE_NETWORK, CODE_SERVER, CODE_NOT_READY];
-    let names: Vec<&str> = all.iter().map(|c| c.trim_start_matches("[report:").trim_end_matches(']')).collect();
-    assert_eq!(names, ["unknown_kind", "bad_request", "rate", "network", "server", "not_ready"]);
 }
 
 fn prod_src() -> String {
@@ -546,24 +502,11 @@ fn 守門_給前端的錯誤只能用代號常數建構_report_rs_且前端指�
         assert!(!bare.is_match(l), "report.rs 第 {} 行用裸字串建構錯誤，要走 coded／bad_request／unknown_kind／not_ready：{l}", i + 1);
     }
     // 每個代號常數在正式碼裡除了定義之外至少還被用過一次
-    for c in ["CODE_UNKNOWN_KIND", "CODE_BAD_REQUEST", "CODE_RATE", "CODE_NETWORK", "CODE_SERVER", "CODE_NOT_READY"] {
+    for c in ["CODE_UNKNOWN_KIND", "CODE_BAD_REQUEST"] {
         assert!(prod.matches(c).count() >= 2, "{c} 定義了卻沒人用");
     }
     let lib = crate::settings::src_scan::module_source("lib.rs").replace("\r\n", "\n");
     for name in ["report_send", "report_get"] {
         assert!(!lib.contains(&format!("async fn {name}(")), "{name} 已在 #2161 第 12 項刪掉，沒有前端會呼叫");
     }
-}
-
-#[tokio::test]
-async fn 端到端_report_get_對照後台狀態碼() {
-    let (url, seen) = http_server(vec![(200, r#"{"ok":true,"reports":[{"node":"N-2","kind":"echo","payload":{"text":"hi"}}]}"#), (404, r#"{"error":"unknown_kind"}"#)]);
-    let relay = Arc::new(Relay::new(url, "fake-key".into(), "N-1".into(), "N-1-ASN".into()));
-    let b = RelayBackend(relay);
-    let ok = b.get("echo", &["N-2".to_string()]).await.unwrap();
-    assert_eq!(ok["reports"][0]["payload"]["text"], "hi");
-    assert_eq!(b.get("zzz", &["N-2".to_string()]).await.unwrap_err(), "[report:unknown_kind] 不認得這種回報");
-    let q = seen.lock().unwrap()[0].clone();
-    assert!(q.starts_with("POST /relay?action=report_get "));
-    assert!(q.contains(r#""nodes":["N-2"]"#));
 }

@@ -17,9 +17,6 @@ impl Backend for Arc<Sink> {
             next
         })
     }
-    fn get<'a>(&'a self, _kind: &'a str, _nodes: &'a [String]) -> BoxFut<'a, Result<Value, String>> {
-        Box::pin(async move { Ok(json!({"ok": true, "reports": []})) })
-    }
 }
 
 fn rig() -> (Reporter, Arc<Sink>, Arc<AtomicU64>) {

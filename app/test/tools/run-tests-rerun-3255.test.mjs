@@ -100,7 +100,7 @@ test('#3255 守門：整套的入口 ci/run-tests.mjs 真的呼叫 runSuite（np
   assert.equal(pkg.scripts.test, 'node ../ci/run-tests.mjs')
 })
 
-const splitTap = ['TAP version 13', `# Error: ${SPLIT_ERROR}.`, 'not ok 1 - test/ui/a.test.mjs', '  ---', "  error: 'test failed'", '  ...'].join('\n')
+const splitTap = ['TAP version 13', `# Error: ${SPLIT_ERROR}.`, 'not ok 1 - a', '  ---', "  error: 'test failed'", '  ...'].join('\n')
 const tapPathOf = args => args.find(a => a.startsWith('--test-reporter-destination=') && a.endsWith('.tap')).split('=')[1]
 
 test('#3255 整套逾時或程序出錯被收掉：就算 tap 裡有切包錯誤也不重跑，回紅', () => {
@@ -114,7 +114,7 @@ test('#3255 整套逾時或程序出錯被收掉：就算 tap 裡有切包錯誤
 
 test('#3255 重跑單一檔的時限比整套短（五分鐘），整套照原本的時限', () => {
   const limits = []
-  const code = runSuite({ nodeArgs: ['--test'], files: ['a'], cwd: '/w', env: {}, xvfb: false, limitMs: 20 * 60 * 1000, say: () => {}, run: (cmd, args, opts) => { limits.push(opts.timeout); if (limits.length === 1) fs.writeFileSync(tapPathOf(args), splitTap); return { status: limits.length === 1 ? 1 : 0 } } })
+  const code = runSuite({ nodeArgs: ['--test'], files: ['a'], cwd: '/w', env: {}, xvfb: false, limitMs: 20 * 60 * 1000, now: () => 0, say: () => {}, run: (cmd, args, opts) => { limits.push(opts.timeout); if (limits.length === 1) fs.writeFileSync(tapPathOf(args), splitTap); return { status: limits.length === 1 ? 1 : 0 } } })
   assert.equal(code, 0)
   assert.deepEqual(limits, [20 * 60 * 1000, RERUN_LIMIT_MS])
   assert.equal(RERUN_LIMIT_MS, 5 * 60 * 1000)

@@ -256,7 +256,7 @@ test('#3521 帳號卡上方固定一格「雲端」：沒配對寫「尚未配�
     const slot = empty.container.querySelector('.asn-acct-devs > .asn-acct-cloud')
     assert.ok(slot, `${layout} 沒有設備也要畫雲端那一格`)
     assert.ok(slot.classList.contains('is-empty'))
-    assert.equal(slot.querySelector('.asn-acct-cloudtag').textContent.trim(), '雲端')
+    assert.equal(slot.querySelector('.asn-acct-cloudtitle').textContent.trim(), '雲端 Duet')
     assert.equal(slot.querySelector('.asn-acct-cloudstate').textContent.trim(), '尚未配對')
     assertNoEl(slot, '.asn-acct-cloudname', '沒配對不寫名字')
     empty.unmount()
