@@ -229,13 +229,6 @@ const readUncovered = () => {
 }
 watch(coveredByList, readUncovered)
 window.addEventListener('focus', () => { if (uncoveredUnwatched) readUncovered() })
-const refillViewing = createViewingRefill({
-  active: () => ui.active, covered: coveredByList, narrow: () => narrowNow().narrow,
-  markRead: id => core.markRead(id), syncHistory: id => core.syncHistory(id), syncReads: () => core.syncReads(),
-  readRoom: plan => hub.read(roomIdOf(plan.id)).then(() => { pushLog(plan.id); sync() }),
-  pushLog, noticeId: NOTICE_ID,
-})
-if (!info.shot) wakeOnForeground(pageScreen, [refillViewing])
 
 export const friends = ref([])
 // 永久移除的設備：之後又有在線視窗或未讀（活過來了）就自動解除，不論設定頁有沒有開著
@@ -284,6 +277,13 @@ export const pushLog = id => {
   logs[id] = l; emit('asn:log', { id, log: l })
   if (room) emit('asn:room', { id, cards: hub.st.cards[roomIdOf(id)] ?? [], note: hub.st.note })
 }
+const refillViewing = createViewingRefill({
+  active: () => ui.active, covered: coveredByList, narrow: () => narrowNow().narrow,
+  markRead: id => core.markRead(id), syncHistory: id => core.syncHistory(id), syncReads: () => core.syncReads(),
+  readRoom: plan => hub.read(roomIdOf(plan.id)).then(() => { pushLog(plan.id); sync() }),
+  pushLog, noticeId: NOTICE_ID,
+})
+if (!info.shot) wakeOnForeground(pageScreen, [refillViewing])
 // 群組訊息編號（#1530）點了、那一則還沒載入：opts.toSeq＝要往前補載到哪一則；補完推一次記錄（分開模式的對話視窗經 asn:log 先收到）
 const roomBack = async (id, seq) => { const r = await hub.loadBack(roomIdOf(id), seq); pushLog(id); return r }
 export const loadOlder = (id, opts) => (isRoomChat(id) ? (Number.isInteger(opts?.toSeq) ? roomBack(id, opts.toSeq) : Promise.resolve({ more: false, added: 0 })) : core.loadOlder(id))
