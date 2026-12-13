@@ -214,3 +214,14 @@ test('開設定內頁等返回結算：滑動中點列不會被遲到的 popstat
   assert.match(read('lib/roster/narrow-settings-view.mjs'), /const afterSettle = run => \{ const waiting = settle\(\); if \(waiting\) void waiting\.then\(run\); else run\(\) \}/)
   assert.match(read('pages/list/list.js'), /settle: \(\) => \(narrowBack\.busy\(\) \? narrowBack\.whenSettled\(\) : null\)/)
 })
+
+test('窄版設定探測裁切檢查：非目前頁整組略過，目前頁跑出視窗照樣紅', () => {
+  const src = fs.readFileSync(path.join(UI, '..', 'test', 'smoke', 'smoke-set-narrow.mjs'), 'utf8')
+  const seg = src.slice(src.indexOf('const describe'), src.indexOf("const where ="))
+  const el = (page, left, right) => ({ tagName: 'SECTION', className: 'nsw-pg', textContent: '', scrollWidth: right - left, clientWidth: right - left, classList: { contains: c => c === 'nsw-pg' }, closest: s => (s === '.nsw-pg' ? { getAttribute: () => page } : null), getBoundingClientRect: () => ({ left, right, width: right - left, height: 100 }) })
+  const run = (tab, els) => new Function('W', 'document', 'getComputedStyle', 'els', seg + 'return cut({ querySelectorAll: () => els }, false)')(360, { querySelector: () => ({ getAttribute: () => tab }) }, () => ({ display: 'block', visibility: 'visible', textOverflow: 'clip', overflowX: 'visible' }), els)
+  for (const [tab, cur, other] of [['list', 'partners', 'chats'], ['me', 'settings', 'partners'], ['page', 'notice', 'settings']]) {
+    assert.equal(run(tab, [el(cur, 0, 358), el(other, 359, 718)]), '', tab + ' 隔壁頁排在視窗外不是裁切')
+    assert.match(run(tab, [el(cur, 0, 718)]), /跑出視窗/, tab + ' 目前頁跑出視窗還是要紅')
+  }
+})

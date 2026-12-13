@@ -21,7 +21,10 @@ export const SET_NARROW_JS = `
   if (!list || !chat) return { ok: false, why: '找不到名單或對話窗格' };
   const describe = e => e.tagName.toLowerCase() + (typeof e.className === 'string' && e.className.trim() ? '.' + e.className.trim().split(/\\s+/).slice(0, 2).join('.') : '') + '「' + (e.textContent || '').trim().replace(/\\s+/g, ' ').slice(0, 14) + '」';
   const cut = (scope, strict) => {
+    const curPage = ({ list: 'partners', chats: 'chats', me: 'settings', notice: 'notice', page: 'notice' })[document.querySelector('.list-pane .m-tabs button.on')?.getAttribute('data-tab')] || '';
     for (const e of scope.querySelectorAll('*')) {
+      const pg = e.closest?.('.nsw-pg');
+      if (curPage && pg && pg.getAttribute('data-page') !== curPage) continue;
       const cs = getComputedStyle(e);
       if (cs.display === 'none' || cs.visibility === 'hidden') continue;
       const r = e.getBoundingClientRect();
