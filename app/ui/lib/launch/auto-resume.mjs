@@ -35,7 +35,8 @@ export function autoResumeNotice(s) {
       const native = Array.isArray(s.native) ? s.native.filter(n => typeof n === 'string' && n) : []
       const sys = native.length ? `其中 ${native.length} 位開在系統終端，不在共用的終端服務裡：${native.slice(0, MAX_LISTED).map(n => `「${n}」`).join('、')}。要放回終端服務，請關掉那個視窗再按「喚醒」。` : ''
       const reset = Array.isArray(s.reset) ? s.reset.filter(n => typeof n === 'string' && n) : []
-      const renamed = reset.length ? `其中 ${reset.length} 位的名字原本不合 ASN 的命名規則，接回時已改回「${reset.slice(0, MAX_LISTED).join('」、「')}」。` : ''
+      const resetMore = reset.length > MAX_LISTED ? `，還有 ${reset.length - MAX_LISTED} 位` : ''
+      const renamed = reset.length ? `其中 ${reset.length} 位的名字原本不合 ASN 的命名規則，接回時已改回「${reset.slice(0, MAX_LISTED).join('」、「')}」${resetMore}。要換名字，請到那個視窗改成只用中文字、英文字母、數字和連字號（-）的名字。` : ''
       return { key: `done:${s.cause ?? ''}:${resumed}:${failed.length}:${native.length}:${reset.length}`, title, body: [cause, lead, sys, renamed, rest].filter(Boolean).join('\n') }
     }
     default: return null
