@@ -24,7 +24,7 @@ import { barRecordEntry, clipRecord } from '../status/bar-status.mjs'
 import { takeChatNote } from '../chat/chat-note.mjs'
 import { noticeOf, expiresAt, fileMimeOf, friendlyPhotoError, normalizePhotos, stripPhotoLines } from '../photo/photo.mjs'
 import { applyStatusRow, chunkIds, collectPollIds } from '../chat/sent-status.mjs'
-import { OLDER_PAGE, historyUnsupported, judgeOlder, mergeHistory, olderBeforeIso, olderCursor } from '../chat/history.mjs'
+import { OLDER_PAGE, historyUnsupported, judgeOlder, mergeHistory, mergeMine, olderBeforeIso, olderCursor } from '../chat/history.mjs'
 import { READ_DEBOUNCE_MS, batchOf, cleanMarks, lastIncomingAt, readKey, readSyncSignedOut, readSyncUnsupported, unreadAfter } from '../chat/read-sync.mjs'
 
 export const MAX_BODY = 20000
@@ -554,21 +554,7 @@ export class AsnCore {
     return { ok: true }
   }
 
-
-  #pushMine(id, entry) {
-    const lg = this.#log(id)
-    const mid = entry.id ?? entry.rid
-    const at = mid ? lg.findIndex(x => x.id === mid || x.rid === mid) : -1
-    if (at < 0) { lg.push(entry); return }
-    const merged = { ...lg[at] }
-    if (entry.voice && !merged.voice) merged.voice = true
-    if (entry.photos?.length) {
-      merged.photos = merged.photos?.length
-        ? merged.photos.map(p => { const mine = entry.photos.find(q => q.id === p.id); return mine?.thumb && !p.thumb ? { ...p, thumb: mine.thumb } : p })
-        : entry.photos
-    }
-    lg[at] = merged
-  }
+  #pushMine(id, entry) { this.logs.set(id, mergeMine(this.#log(id), entry)) }
 
   // 對話底部那一條留下的記錄（失敗、被截掉的長訊息、換班接手的結果）：在那位夥伴對話尾端加一行小字（k:'sys'，同「沒有傳出去：…」）。
   // 不算未讀、不跳提示、不動已讀位置；不在名單（已移除、群組）或沒有字就不寫。回有沒有寫進去。rid（#3163）＝後台同一件事那則的編號：到了就換成這行，沒到的靠它不再加
