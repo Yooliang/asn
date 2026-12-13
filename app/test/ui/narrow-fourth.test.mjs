@@ -357,3 +357,15 @@ for (const sync of [true, false]) {
     assert.equal(t.st.viewing, false)
   })
 }
+
+test('#3183 進對話後直接點第 4 格接回內頁，記著的旗標清掉，不會之後又接回一次', () => {
+  const t = build({ sync: true })
+  t.ctl.open(SETTING_ME)
+  t.ctl.leave({ run: () => { t.env.column = 'chat' }, returning: true })
+  t.env.column = 'list'
+  assert.equal(t.ctl.resume(), true)
+  assert.equal(t.st.viewing, true)
+  t.ctl.leave({ run: () => {} })
+  assert.equal(t.ctl.comeBack(), false)
+  assert.equal(t.st.viewing, false)
+})
