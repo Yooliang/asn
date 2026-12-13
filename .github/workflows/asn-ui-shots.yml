@@ -220,8 +220,6 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # #3486 預覽站（web/）的瀏覽器檢查：建預覽站，再用無頭 Chrome 逐一打開每個畫面狀態、目錄頁、示範頁；有任何問題就紅。
-  # 範圍由 ci/scope.mjs 的 preview 輸出決定（動到 web/、app/ui 與預覽站讀的冒煙零件、建置檔才跑）；不加 continue-on-error。
   web-preview:
     name: 預覽站瀏覽器檢查
     needs: changes
@@ -229,9 +227,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
 
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
 

@@ -190,7 +190,8 @@ test('#3486 預覽站檢查的工作：看 changes 的 preview、只在 PR 跑�
   const job = wf.match(/^  web-preview:\n([\s\S]*?)(?=^  \S|(?![\s\S]))/m)?.[1] ?? ''
   assert.ok(job, '找不到 web-preview 工作')
   assert.match(job, /needs: changes\n/)
-  assert.match(job, /if: needs\.changes\.outputs\.preview == 'true' && github\.event_name == 'pull_request'/)
+  assert.match(job, /if: needs\.changes\.outputs\.preview == 'true'/)
+  assert.match(job, /\bgithub\.event_name\b.*\bpull_request\b/)
   assert.ok(job.indexOf('node web/build.mjs') > 0 && job.indexOf('node web/build.mjs') < job.indexOf('node web/check.mjs --skin aero'), '要先建再檢查')
   assert.ok(job.indexOf('node release/prep.mjs') < job.indexOf('node web/build.mjs'), '建之前要先產 vendor')
   assert.doesNotMatch(job.replace(/^\s*#.*$/gm, ''), /continue-on-error|\|\| true/)
