@@ -252,6 +252,8 @@ export function rosterView(roster, opts = {}) {
   return { title: ROSTER_TEXT.title, empty: vendors.length ? '' : ROSTER_TEXT.empty, vendors }
 }
 
+export const rosterAccountCount = (view, fallback = 0) => (view ? (view.vendors ?? []).reduce((n, v) => n + v.accounts.length, 0) : fallback)
+
 // 某一台讀不到額度的原因（#3196）：後台 nodes[].quota_fail 四選一，各自一句白話（字在 account-quota.mjs 的 QUOTA_LINES）
 const QUOTA_FAIL_TEXT = Object.freeze({ timeout: QUOTA_LINES.failTimeout, rate_limited: QUOTA_LINES.failRateLimited, login_expired: QUOTA_LINES.failLoginExpired, unavailable: QUOTA_LINES.failUnavailable })
 const QUOTA_FAIL_CODES = Object.keys(QUOTA_FAIL_TEXT)
