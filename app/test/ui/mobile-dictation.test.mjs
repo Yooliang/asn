@@ -13,11 +13,11 @@ const read = (...p) => fs.readFileSync(path.join(here, '../..', ...p), 'utf8')
 function fakeNative({ available = true, mic = 'granted', grant = true } = {}) {
   let handler = null
   const n = {
-    calls: [], names: [], ended: 0,
+    calls: [], names: [], continuous: [], ended: 0,
     available: () => available,
     micState: () => mic,
     requestMic() { n.calls.push('requestMic'); queueMicrotask(() => n.emit({ t: 'perm', granted: grant })) },
-    listen(names) { n.calls.push('listen'); n.names.push(names) },
+    listen(names, continuous) { n.calls.push('listen'); n.names.push(names); n.continuous.push(continuous === true) },
     stopListen() { n.calls.push('stopListen') },
     end() { n.ended++ },
     onEvent(fn) { handler = fn; return () => { handler = null } },
@@ -182,4 +182,79 @@ test('守門：不自動送出（模組沒有寄信、畫面只有「直接送�
   assert.match(jsSource('ui/pages/m/m.js'), /const dictApi = canDictate\(bridge\?\.call\) \?/, '沒有語音辨識服務不給 dictApi')
   assert.match(read('ui', 'pages/m/m.html'), /<chat-pane[^>]*:dict-api="dictApi"/)
   for (const f of ['pages/list/list.html', 'pages/chat/chat.html']) assert.doesNotMatch(read('ui', f), /dict-api/, `${f} 是電腦版，不用`)
+})
+
+const listens = native => native.calls.filter(c => c === 'listen').length
+const relistenNow = timers => { for (const [id, t] of [...timers]) if (t.ms !== DICT_STALL_MS) { timers.delete(id); t.f() } }
+
+test('#3826 開始聽時告訴外殼要連續聽；一段一段的結果接在一起、不重開聽', async () => {
+  const { native, d, texts, timers } = make()
+  await d.start()
+  assert.deepEqual(native.continuous, [true])
+  native.emit({ t: 'segment', text: '第一段' })
+  relistenNow(timers)
+  native.emit({ t: 'segment', text: '第二段' })
+  relistenNow(timers)
+  native.emit({ t: 'segment', text: '第三段' })
+  relistenNow(timers)
+  assert.equal(listens(native), 1)
+  assert.equal(d.state.phase, 'listening')
+  assert.equal(texts.at(-1), '第一段，第二段，第三段')
+})
+
+test('#3826 連續聽整段結束（外殼回 session-end）或這支手機只回一句一句的 result：照舊重新開始聽', async () => {
+  const { native, d, timers } = make()
+  await d.start()
+  native.emit({ t: 'segment', text: '一段' })
+  native.emit({ t: 'session-end' })
+  relistenNow(timers)
+  assert.equal(listens(native), 2)
+  native.emit({ t: 'result', text: '一句' })
+  relistenNow(timers)
+  assert.equal(listens(native), 3)
+  assert.equal(d.state.phase, 'listening')
+})
+
+test('#3826 沒在聽的時候收到 segment 或 session-end 不動作', async () => {
+  const { native, d, texts, timers } = make()
+  await d.start()
+  d.stop()
+  native.emit({ t: 'segment', text: '遲到的字' })
+  native.emit({ t: 'session-end' })
+  relistenNow(timers)
+  assert.equal(listens(native), 1)
+  assert.deepEqual(texts.filter(t => t.includes('遲到')), [])
+})
+
+test('#3826 守門：外殼有連續聽的入口，網頁在外殼支援時走它、不支援時退回一句一句', () => {
+  const kt = read('src-tauri/gen/android/app/src/main/java/tw/yooliang/asn/CallVoice.kt')
+  assert.match(kt, /EXTRA_SEGMENTED_SESSION/)
+  assert.match(kt, /onSegmentResults/)
+  assert.match(kt, /onEndOfSegmentedSession/)
+  const bridge = read('src-tauri/gen/android/app/src/main/java/tw/yooliang/asn/AsnBridge.kt')
+  assert.match(bridge, /fun callListenSegmented\(/)
+  const web = read('ui/lib/mobile/mobile.mjs')
+  assert.match(web, /typeof b\.callListenSegmented === 'function'/)
+})
+
+test('#3826 守門：連續聽旗標只在安卓 13 以上加；通話入口不連續；兩邊的事件名一致', () => {
+  const kt = read('src-tauri/gen/android/app/src/main/java/tw/yooliang/asn/CallVoice.kt')
+  const flag = kt.split('\n').filter(l => l.includes('EXTRA_SEGMENTED_SESSION'))
+  assert.equal(flag.length, 1)
+  assert.match(flag[0], /segmented\s*&&\s*Build\.VERSION\.SDK_INT\s*>=\s*Build\.VERSION_CODES\.TIRAMISU/)
+  assert.match(kt, /fun listen\(names: String\? = null\) = listenWith\(names, false\)/)
+  assert.match(kt, /fun listenSegmented\(names: String\? = null\) = listenWith\(names, true\)/)
+  const bridge = read('src-tauri/gen/android/app/src/main/java/tw/yooliang/asn/AsnBridge.kt')
+  assert.match(bridge, /fun callListen\(names: String\) = activity\.callVoice\.listen\(names\)/)
+  assert.match(bridge, /fun callListenSegmented\(names: String\) = activity\.callVoice\.listenSegmented\(names\)/)
+  const call = read('ui/lib/mobile/mobile-call.mjs')
+  assert.match(call, /native\.listen\(namesJsonOf\(hints\)\)/)
+  assert.doesNotMatch(call, /native\.listen\([^)]*,/)
+  const seg = kt.match(/override fun onSegmentResults[\s\S]*?ev\("([^"]+)"\)/)
+  const end = kt.match(/override fun onEndOfSegmentedSession\(\) \{ ev\("([^"]+)"\) \}/)
+  assert.equal(seg?.[1], 'segment')
+  assert.equal(end?.[1], 'session-end')
+  const web = read('ui/lib/mobile/mobile-dictation.mjs')
+  assert.match(web, new RegExp(`case '${seg[1]}': if \\(listening\\) onSegment\\(e\\.text\\)`))
+  assert.match(web, new RegExp(`case '${end[1]}': if \\(listening\\) onSessionEnd\\(\\)`))
 })

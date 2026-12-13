@@ -224,7 +224,10 @@ function callBridge(win, b, log) {
     available: () => run('callAvailable') === true,
     micState: () => (run('callMicState') === 'granted' ? 'granted' : 'ask'),
     requestMic: () => run('callRequestMic'),
-    listen: names => run('callListen', typeof names === 'string' ? names : '[]'),   // names：名字的 JSON 陣列字串（安卓 13 以上用來偏向辨識）
+    listen: (names, continuous) => {
+      const list = typeof names === 'string' ? names : '[]'
+      return continuous === true && typeof b.callListenSegmented === 'function' ? run('callListenSegmented', list) : run('callListen', list)
+    },
     stopListen: () => run('callStopListen'),
     speak: (id, text) => run('callSpeak', String(id), String(text)),
     stopSpeak: () => run('callStopSpeak'),
