@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { EXPECTED_STRUCTURE, KNOWN_DIFFS, STRUCTURE_JS, knownDiffProblems, structureDiffs } from '../smoke/structure-compare.mjs'
+import width390 from '../smoke/probes/width390.mjs'
 
 const clone = v => JSON.parse(JSON.stringify(v))
 
@@ -36,4 +37,17 @@ test('#3497 甲：390 情境兩邊都接上同一份結構擷取，手機對話�
   assert.ok(probe.includes("kind === 'chat' || kind === 'plus'"))
   assert.ok(probe.includes('STRUCTURE_JS'))
   for (const sel of ['.m-tabs', '.m-chathead', '.m-plus-wrap > button', '.m-plus-menu button']) assert.ok(STRUCTURE_JS.includes(sel), sel)
+})
+
+test('#3497 甲：分頁圖示照外觀實際（Aero 藏線條圖示、LINE 對話藏分頁列），窄版對話夾具保留選中的分頁', () => {
+  assert.equal(EXPECTED_STRUCTURE.chat.aero.phone.tabs.icons, 0)
+  assert.equal(EXPECTED_STRUCTURE.chat.modern.phone.tabs.icons, 4)
+  assert.equal(EXPECTED_STRUCTURE.chat.line.phone.tabs.icons, 0)
+  assert.ok(!EXPECTED_STRUCTURE.chat.line.phone.head.includes('喚醒'))
+  const base = { store_load: { values: { me: JSON.stringify({ tabs: ['P~demo'] }) } } }
+  const t = width390.table({ probe: { width390: 'chat' } }, base)
+  const me = JSON.parse(t.store_load.values.me)
+  assert.equal(me.winMode, 'merged')
+  assert.deepEqual(me.tabs, ['P~demo'])
+  assert.equal(t.relay_list.members[0].agents[0].online, false)
 })

@@ -127,7 +127,8 @@ const source = probe => `(async () => {
 
 const table = (scenario, base) => {
   if (!['roster', 'settings', 'inner', 'plus', 'chat'].includes(scenario.probe?.width390)) return undefined
-  const t = { store_load: { ...base.store_load, values: { ...base.store_load.values, me: JSON.stringify({ winMode: 'merged' }) } } }
+  const me = { ...JSON.parse(base.store_load.values.me ?? '{}'), winMode: 'merged' }
+  const t = { store_load: { ...base.store_load, values: { ...base.store_load.values, me: JSON.stringify(me) } } }
   if (scenario.probe.width390 === 'chat') t.relay_list = { members: [
     { id: 'P', name: '測試機', agents: [{ name: 'demo', status: 'idle', online: false, cwd_label: 'demo' }] },
   ] }

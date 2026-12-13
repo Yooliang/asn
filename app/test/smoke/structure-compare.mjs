@@ -1,22 +1,23 @@
 const TAB_LABELS = ['夥伴', '對話', '設定', '通知']
 const PLUS_ITEMS = ['建立群組', '加入群組／貼邀請碼', '開新夥伴']
 
-const tabsTop = { place: '上', labels: TAB_LABELS, icons: 4, cur: '對話' }
-const tabsHidden = { place: '藏起', labels: TAB_LABELS, icons: 4, cur: '對話' }
+const tabsAero = { place: '上', labels: TAB_LABELS, icons: 0, cur: '對話' }
+const tabsModern = { place: '上', labels: TAB_LABELS, icons: 4, cur: '對話' }
+const tabsHidden = { place: '藏起', labels: TAB_LABELS, icons: 0, cur: '對話' }
 const plus = { place: '頁頭右側', items: PLUS_ITEMS }
 
 export const EXPECTED_STRUCTURE = {
   chat: {
     aero: {
-      phone: { tabs: tabsTop, head: ['返回', '頭像', '標題', '副標', '更多'] },
-      narrow: { tabs: tabsTop, head: ['返回', '頭像', '標題', '副標', '更多'] },
+      phone: { tabs: tabsAero, head: ['返回', '頭像', '標題', '副標', '更多'] },
+      narrow: { tabs: tabsAero, head: ['返回', '頭像', '標題', '副標', '更多'] },
     },
     modern: {
-      phone: { tabs: tabsTop, head: ['返回', '名牌（頭像、名字、副標）'] },
-      narrow: { tabs: tabsTop, head: ['返回', '名牌（頭像、名字、副標）'] },
+      phone: { tabs: tabsModern, head: ['返回', '名牌（頭像、名字、副標）'] },
+      narrow: { tabs: tabsModern, head: ['返回', '名牌（頭像、名字、副標）'] },
     },
     line: {
-      phone: { tabs: tabsHidden, head: ['返回', '名牌（名字、副標）', '喚醒', '更多'] },
+      phone: { tabs: tabsHidden, head: ['返回', '名牌（名字、副標）', '更多'] },
       narrow: { tabs: tabsHidden, head: ['返回', '名牌（頭像、名字、副標）', '喚醒'] },
     },
   },
@@ -28,7 +29,7 @@ export const EXPECTED_STRUCTURE = {
 }
 
 export const KNOWN_DIFFS = [
-  { page: 'chat', skin: 'line', item: 'head', issue: 3498, why: 'LINE 窄版頁頭名牌還帶頭像、沒有「⋯」，手機名牌不帶頭像、有「⋯」' },
+  { page: 'chat', skin: 'line', item: 'head', issue: 3498, why: 'LINE 窄版頁頭名牌還帶頭像、有喚醒、沒有「⋯」，手機名牌不帶頭像、沒有喚醒、有「⋯」' },
 ]
 
 const flat = (v, path = '', out = {}) => {
@@ -79,7 +80,7 @@ export const STRUCTURE_JS = `
     const head = [...document.querySelectorAll('.m-chathead')].find(shownEl);
     const has = sel => !!head && shownEl(head.querySelector(sel));
     const plateParts = [['.m-plate-pic', '頭像'], ['.m-plate-name', '名字'], ['.m-plate-sub', '副標'], ['.m-plate-count', '人數']]
-      .filter(([sel]) => has(sel)).map(([, name]) => name);
+      .filter(([sel]) => has(sel)).map(([, part]) => part);
     const parts = [
       ['.m-back', '返回'],
       [null, plateParts.length ? '名牌（' + plateParts.join('、') + '）' : ''],
@@ -91,8 +92,8 @@ export const STRUCTURE_JS = `
       ['.m-title', '標題'],
       ['.m-conn', '副標'],
       ['.m-head-more', '更多'],
-    ].filter(([sel, name]) => name && (sel === null || has(sel))).map(([, name]) => name);
-    const dedup = parts.filter((name, i) => !(name === '頭像' && plateParts.includes('頭像') && i > 1));
+    ].filter(([sel, part]) => part && (sel === null || has(sel))).map(([, part]) => part);
+    const dedup = parts.filter((part, i) => !(part === '頭像' && plateParts.includes('頭像') && i > 1));
     return { tabs, head: dedup };
   };
   const structureWhy = (page, expected) => {
