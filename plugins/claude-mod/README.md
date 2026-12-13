@@ -67,7 +67,7 @@ mod 把這個視窗的細部狀態寫到本機檔，給 ASN 內建橋讀進 rost
 
 由來信觸發的那一輪，做完時外掛自動把最後的回答寄回寄件人（#134）。
 
-- **記下來信**：`turn.start`（主迴圈，子代理忽略）解析開頭文字。要 `[RELAY 來信]` 開頭、`trust=member|owner`，且 `reply=yes`，或有新版「【要回信】」行（帶回信位址與 id，優先於第一行的 `from`／`id`；舊版只有第一行也能用）。`reply=no`／`?`、寄件人含「收發室」、內文以「［收發室］」開頭、trust 不是 member／owner 的一律不記。使用者自己打字的輪次不記。本人信由 ASN 直接打進輸入框（#3287）時也走這條：整段輸入剛好是一包 `<pasted_content id="…">` 時先拆掉外層再解析，包裝前後另有字就不拆。
+- **記下來信**：`turn.start`（主迴圈，子代理忽略）解析開頭文字。要 `[RELAY 來信]` 開頭、`trust=member|owner`，且 `reply=yes`，或有新版「【要回信】」行（帶回信位址與 id，優先於第一行的 `from`／`id`；舊版只有第一行也能用）。`reply=no`／`?`、寄件人含「收發室」、內文以「［收發室］」開頭、trust 不是 member／owner 的一律不記。使用者自己打字的輪次不記。整段輸入剛好是一包 `<pasted_content id="…">` 時先拆掉外層再解析，包裝前後另有字就不拆。本人信送進視窗時只剩內文（#3908），不走這條：認信資訊由 submit 的 `mail` 欄位另外帶進來，見下面 submit 那段。
 - **代送的來信開一輪**：這一輪的文字若是跨工作階段的外層包裝，且包裝在最前面（前面最多一行引言）、裡面緊接 `[RELAY 來信]`，就照一般來信記下寄件人；不帶包裝的照舊。帶包裝的只認收發室送的（`from-name` 等於收發室視窗名：`ASN_MAILBOX_NAME`，沒設就用 `asn-cli send --whoami` 判定的節點組成 `<節點>-收發室`；併進當輪的代送列同一規則），其他工作階段的訊息不追蹤、不自動回寄。
 - **忙碌時插進當輪的訊息**（`hooks/turns.ts`）：`prompt.submit` 帶 `turnId` 的本人輸入先記著；`session.append` 的 `queued_command` 列（或送出後同一輪又有工具跑完）才算真的併入。沒併入的照舊，等它自己那一輪；還在排隊的會一直記到真的出現為止（跨輪也認）。只有背景工作會讓提醒延後，排程不會。併入後（一般打字、`reply=no`、代送的來信也算；代送列只認外層包裝後第一個抬頭，要回的列入逐封回）整段回答不自動寄給任何人，併入那一列附上指示，要 AI 用 `asn_send` 帶 `reply_to` 逐封回；做完還有沒回的，用 `$.prompt.submit` 提醒一次，再沒回就寄一則固定文字給各自的寄件人。中斷或出錯時直接各自寄那一行。
 - **本輪已回就不寄**：`asn_send` 的 `to` 等於寄件人或 `reply_to` 等於信件 id；或 Bash 的 send.mjs／asn send／asn-cli send 帶 `--reply-to <id>`／`--to <寄件人>`（成功才算）。
@@ -82,7 +82,7 @@ ASN 橋（`bridge/partner_ops.rs`，格式見 `docs/design/PARTNER-OPS.md` 第�
 - **偵測**：`session.start` 起每 1.5 秒讀一次（`$.clock.every`）；檔案不存在、JSON 壞掉、sessionId 不是英數／`-`／`_`（≤128）一律安靜忽略。
 - **執行**：`rename` → `$.command.run({ command: 'rename', args: arg })`；`model` → `command: 'model'`。完成後在狀態檔加 `control: {id, ok, detail}`（id 原樣回傳、detail 中文 ≤200 字），其餘欄位照舊，之後的狀態更新也會保留這個欄位。
 - **command**（從手機傳 / 指令）：`{"id","op":"command","command","args","at"}`，`command` 只收 `[A-Za-z0-9:_-]{1,64}`（不含開頭斜線），`args` 可空、≤2000 字、不含控制字元；用 `$.command.run({ command, args })` 執行（一樣排到閒置才跑），成功時 `detail` 放指令輸出文字（保留換行，截 1500 字；沒有輸出寫「已執行 /指令」），引擎拒絕（例如未知指令）回 `ok:false` 帶原因。只有本人簽章、以 / 開頭的信會被電腦端轉成這種控制檔。
-- **submit**（本人的信，#3329）：`{"id","op":"submit","text","at"}`；文字照代送貼上的規則清理（CRLF／CR 換成 LF、只留 Tab 與換行、去結尾換行、清理後空白拒絕、上限 8192 位元組）；固定用 `$.prompt.submit({ text, wait:false, asUser:true })`，控制檔裡的 `wait`、`asUser` 一律忽略（`asUser:false` 不會被當成來信、不會自動回信）。送出後 poll 立刻處理下一筆（不等 submit 回來，忙碌時它可能要等整輪），結果之後才寫進 `control`：`detail` 是 `submit ms=<毫秒> wait=false asUser=true next=resolved`，被引擎丟掉是 `next=drop reason=…`、丟錯是 `next=error …`，這兩種 `ok:false`。同時可以有多筆在飛。送出前控制檔已不在或換了 `id` 就不送；外掛重新載入前就寫好的 submit 不重送，直接回 `ok:false`。這種信不經過 `prompt.submit` 掛鉤，自動回信靠 `turn.start` 的來信標頭。
+- **submit**（本人的信，#3329、#3908）：`{"id","op":"submit","text","at","mail"?}`；`text` 只有信的內文（不帶 `[RELAY 來信]` 抬頭、寄件人行、回信說明與往來記錄位置），要回覆的信另帶 `mail: {"from","id"}`（回信位址與信件編號，格式不合法就拒絕不送）；送出前先用 `turns.expect` 把認信資訊記下，之後那一輪（或忙碌時併進當輪）靠內文對回這封信，自動回信與逐封提醒照舊；不用回覆的信不帶 `mail`、不記。送出被引擎丟掉或出錯就忘掉這份紀錄。文字照代送貼上的規則清理（CRLF／CR 換成 LF、只留 Tab 與換行、去結尾換行、清理後空白拒絕、上限 8192 位元組）；固定用 `$.prompt.submit({ text, wait:false, asUser:true })`，控制檔裡的 `wait`、`asUser` 一律忽略（`asUser:false` 不會被當成來信、不會自動回信）。送出後 poll 立刻處理下一筆（不等 submit 回來，忙碌時它可能要等整輪），結果之後才寫進 `control`：`detail` 是 `submit ms=<毫秒> wait=false asUser=true next=resolved`，被引擎丟掉是 `next=drop reason=…`、丟錯是 `next=error …`，這兩種 `ok:false`。同時可以有多筆在飛。送出前控制檔已不在或換了 `id` 就不送；外掛重新載入前就寫好的 submit 不重送，直接回 `ok:false`。這種信不經過 `prompt.submit` 掛鉤，自動回信靠送出前記下的 `mail` 認信資訊，不靠文字抬頭。
 - **規則**：`at` 超過 2 分鐘的忽略；同一個 `id` 只執行一次；op 不認得、arg 空白／含控制字元／rename 超過 100 字／model 格式不合法 → `ok:false` 帶中文說明，不執行。外掛不刪控制檔（橋會刪）。
 - **橋放棄等待**：`$.command.run` 排到閒置才跑，橋可能已逾時刪掉控制檔。外掛的 `command.run` hook 在真正執行前再讀一次控制檔，不在或 `id` 不同就不執行、不寫結果（只擋自己排進去的那一筆：來源是外掛、指令與參數相同）；已經開始執行無法取消的，跑完發現控制檔不在照樣寫 `control`，`detail` 開頭加「（橋已放棄等待）」。
 - **心跳**：狀態檔沒有變化時，計時器定時重寫一次：`at` 換成現在、上下文用量重讀一次（其餘欄位照上次寫出去的內容）。忙碌（`busy`）時每 30 秒一次——一輪可以跑很久、用量一路長到壓縮，橋靠這個數字在快滿時叫夥伴交接；其餘狀態每 5 分鐘一次，讓收發室不會把閒置超過 30 分鐘的視窗當成沒外掛。用量重讀不到就不寫那一欄，不拿上次的數字冒充現在的。還沒寫過狀態、或寫入失敗沒留下內容就不重寫。
@@ -109,4 +109,4 @@ claude plugin validate plugins/claude-mod
 claude plugin test plugins/claude-mod
 ```
 
-寄信與來信解析的純邏輯在 `hooks/lib.ts`，視窗狀態檔邏輯在 `hooks/status.ts`；測試在 `hooks/asn.test.ts`、`hooks/status.test.ts`、`hooks/reply.test.ts`。
+寄信與來信解析的純邏輯在 `hooks/lib.ts`，視窗狀態檔邏輯在 `hooks/status.ts`；測試在 `hooks/asn.test.ts`、`hooks/status.test.ts`、`hooks/reply.test.ts`、`hooks/control.test.ts`、`hooks/turns.test.ts`、`hooks/queued.test.ts`。

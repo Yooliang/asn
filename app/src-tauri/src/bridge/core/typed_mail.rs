@@ -1,7 +1,13 @@
-use super::super::mail::is_person_mail;
-use super::*;
-use crate::launch::term::Typed;
+use super::super::mail::{from_address, is_person_mail};
 use super::super::partner_ops::{SUBMIT_NO_RESEND, SUBMIT_REMOVED, TORN_READ_GRACE_MS};
+use super::*;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum Typed {
+    Skipped(String),
+    Sent,
+    Unsure(String),
+}
 
 const BOOK_FILE: &str = "typed-mails.json";
 const KEEP_MS: u64 = 30 * 86_400_000;
@@ -29,9 +35,7 @@ impl Stage {
     }
 }
 
-pub(in crate::bridge) type OwnerTyper = Arc<dyn Fn(&PartnerId, u32, &str, &dyn Fn() -> Result<(), String>) -> Typed + Send + Sync>;
-
-pub(in crate::bridge) type OwnerSubmitter = Arc<dyn Fn(&PartnerId, &str, &str, &str, &dyn Fn() -> Result<(), String>) -> SubmitOutcome + Send + Sync>;
+pub(in crate::bridge) type OwnerSubmitter = Arc<dyn Fn(&PartnerId, &str, &str, Option<&str>, &str, &dyn Fn() -> Result<(), String>) -> SubmitOutcome + Send + Sync>;
 
 const SUBMIT_IDLE_PATIENCE_MS: u64 = 5 * 60_000;
 
@@ -71,7 +75,7 @@ pub(in crate::bridge) struct SubmitState {
 
 impl SubmitState {
     pub(super) fn use_ops(&mut self, ops: Arc<PartnerOps>) {
-        self.submitter = Some(Arc::new(move |partner: &PartnerId, sid: &str, id: &str, text: &str, mark: &dyn Fn() -> Result<(), String>| ops.submit_owner_mail(partner, sid, id, text, mark)));
+        self.submitter = Some(Arc::new(move |partner: &PartnerId, sid: &str, id: &str, reply_from: Option<&str>, text: &str, mark: &dyn Fn() -> Result<(), String>| ops.submit_owner_mail(partner, sid, id, reply_from, text, mark)));
     }
 }
 
@@ -148,62 +152,31 @@ impl TypedBook {
     }
 }
 
-pub(super) fn real() -> OwnerTyper {
-    Arc::new(|partner: &PartnerId, pid: u32, text: &str, mark: &dyn Fn() -> Result<(), String>| {
-        #[cfg(all(term_host, not(test)))]
-        {
-            let Some(service) = crate::launch::term::global() else { return Typed::Skipped("終端服務還沒起來".into()) };
-            #[cfg(windows)]
-            let os = crate::launch::switch::RealOs;
-            #[cfg(not(windows))]
-            let os = crate::launch::term::term_ident::ProcOs::new();
-            service.type_owner_mail(&os, partner, pid, text, mark)
-        }
-        #[cfg(not(all(term_host, not(test))))]
-        {
-            let _ = (partner, pid, text, mark);
-            Typed::Skipped(String::new())
-        }
-    })
-}
-
 impl Core {
-    pub(super) async fn type_owner_mail(&mut self, m: &Mail, to: &PartnerId, text: &str) -> Typed {
+    /// 本人的信只把內文送進視窗（#3908）：認信資訊（回信位址＋信件編號）另外交給外掛記，
+    /// 不靠抬頭文字。外掛不夠新、沒載入或視窗在等本人回應時不貼整封信，退回照舊寄信（代送）。
+    pub(super) async fn owner_mail_into_window(&mut self, m: &Mail, to: &PartnerId, body: &str) -> Typed {
         if !is_person_mail(m) || m.is_system_notice() || self.engine_of(Some(to)) != "claude" || self.is_respond(Some(to)) {
             return Typed::Skipped(String::new());
         }
-        let Some((pid, sid)) = self.window(Some(to)).filter(|w| w.pid != 0).map(|w| (w.pid, w.session_id.clone().unwrap_or_default())) else { return Typed::Skipped("找不到這個視窗的程序".into()) };
-        if let Some(send) = self.owner_submit.submitter.clone().filter(|_| roster::mod_takes_submit(&self.cfg.status_dir, &sid, self.now)) {
-            return self.submit_owner_mail(send, m, to, &sid, text).await;
+        // 內文開頭是 / 或 !：直接送進視窗可能被當成指令執行（單行 /指令前面已另外處理），
+        // 這種照舊代送，夥伴看到的是完整來信、字不會被執行
+        if body.trim_start().starts_with(['/', '!']) {
+            return Typed::Skipped("內文開頭是 / 或 !，不直接送進視窗".into());
         }
-        if !roster::mod_takes_typed_mail(&self.cfg.status_dir, &sid, self.now) {
+        let Some(sid) = self.window(Some(to)).filter(|w| w.pid != 0).map(|w| w.session_id.clone().unwrap_or_default()) else { return Typed::Skipped("找不到這個視窗的程序".into()) };
+        let Some(send) = self.owner_submit.submitter.clone().filter(|_| roster::mod_takes_submit(&self.cfg.status_dir, &sid, self.now)) else {
             return Typed::Skipped("視窗在等本人回應，或 ASN 外掛沒載入、版本太舊".into());
-        }
-        let (typer, book, partner, id, text, now) = (self.owner_typer.clone(), self.typed_book.clone(), to.clone(), m.id.clone(), text.to_string(), self.now);
-        let joined = tokio::task::spawn_blocking(move || {
-            let mark = || book.set(&id, Stage::Typing, now);
-            typer(&partner, pid, &text, &mark)
-        })
-        .await;
-        match joined {
-            Ok(done) => {
-                if matches!(done, Typed::Skipped(_)) {
-                    if let Err(e) = self.typed_book.forget(&m.id) {
-                        self.log.line(&format!("id={} cannot clear typed mark: {e}", m.id));
-                    }
-                }
-                done
-            }
-            Err(e) if self.typed_book.stage(&m.id).is_some() => Typed::Unsure(e.to_string()),
-            Err(e) => Typed::Skipped(e.to_string()),
-        }
+        };
+        self.submit_owner_mail(send, m, to, &sid, body).await
     }
 
     async fn submit_owner_mail(&mut self, send: OwnerSubmitter, m: &Mail, to: &PartnerId, sid: &str, text: &str) -> Typed {
+        let reply_from = (m.expects_reply == Some(true)).then(|| from_address(m));
         let (book, partner, id, body, sid_owned, now) = (self.typed_book.clone(), to.clone(), m.id.to_string(), text.to_string(), sid.to_string(), self.now);
         let joined = tokio::task::spawn_blocking(move || {
             let mark = || book.set(&id, Stage::Typing, now);
-            send(&partner, &sid_owned, &id, &body, &mark)
+            send(&partner, &sid_owned, &id, reply_from.as_deref(), &body, &mark)
         })
         .await;
         let outcome = match joined {
@@ -360,11 +333,7 @@ impl Core {
     }
 
     pub(super) async fn tell_typing_unsure(&mut self, origin: &Origin, to: &str) -> bool {
-        let text = if self.owner_submit.by_submit.contains(&origin.id) {
-            format!("你寄給「{to}」的信{SUBMIT_UNSURE_TEXT}")
-        } else {
-            format!("你寄給「{to}」的信打進它的輸入框時，沒辦法確認有沒有送出。不會自動重打，也不會改由收發室代送。請到它的視窗看一下：字還停在輸入框就按 Enter；它沒收到就再寄一次。")
-        };
+        let text = format!("你寄給「{to}」的信{SUBMIT_UNSURE_TEXT}");
         if !self.send_back(origin, &text, None, Some(false)).await {
             return false;
         }
@@ -379,10 +348,6 @@ impl Core {
         self.owner_submit.submitter = Some(f);
     }
 
-    #[cfg(test)]
-    pub(in crate::bridge) fn set_owner_typer(&mut self, f: OwnerTyper) {
-        self.owner_typer = f;
-    }
 }
 
 impl Core {

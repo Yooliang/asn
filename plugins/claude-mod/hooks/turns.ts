@@ -28,7 +28,12 @@ export function createTurns() {
   let waiting: Entry[] = []
   let owed: Item[] = []
 
-  const whole = (e: Entry, flat: string) => (e.mail || e.probe.length >= SHORT_TYPED ? flat.includes(e.probe) : flat === e.probe)
+  const whole = (e: Entry, flat: string) => (e.probe.length >= SHORT_TYPED ? flat.includes(e.probe) : flat === e.probe)
+
+  const pick = (matched: Entry[], flat: string): Entry[] => {
+    const exact = matched.filter(e => flat === e.probe)
+    return exact.length > 1 ? [...matched.filter(e => flat !== e.probe), exact[0] as Entry] : matched
+  }
 
   const add = (mail: Mail, replied: boolean) => {
     if (!items.some(i => i.id === mail.id)) items.push({ from: mail.from, id: mail.id, replied, reminded: false })
@@ -50,9 +55,19 @@ export function createTurns() {
   return {
     submit(text: string, running: string | undefined, mail: Mail | undefined): Entry | undefined {
       if (running === undefined) return undefined
-      const probe = mail ? mail.id.toLowerCase() : squash(text)
+      const probe = squash(text)
       if (!probe) return undefined
       const entry: Entry = { probe, replied: false, toolAfter: false, arrived: false, ...(mail ? { mail: { from: mail.from, id: mail.id } } : {}) }
+      waiting = [...waiting, entry].slice(-KEPT)
+      return entry
+    },
+
+    expect(text: string, mail: Mail): Entry | undefined {
+      const probe = squash(text)
+      if (!probe) return undefined
+      const already = waiting.find(e => e.mail?.id === mail.id)
+      if (already) return already
+      const entry: Entry = { probe, mail: { from: mail.from, id: mail.id }, replied: false, toolAfter: false, arrived: false }
       waiting = [...waiting, entry].slice(-KEPT)
       return entry
     },
@@ -68,13 +83,14 @@ export function createTurns() {
       const reminding = text.includes(REMIND_MARK)
       if (reminding) takeReminded()
       const flat = squash(text)
-      const hits = waiting.filter(e => e.arrived || whole(e, flat))
+      const hits = pick(waiting.filter(e => e.arrived || whole(e, flat)), flat)
       waiting = waiting.filter(e => !hits.includes(e))
       for (const e of waiting) e.toolAfter = false
       if (mail) add(mail, false)
       for (const e of hits) if (e.mail) add(e.mail, e.replied)
       for (const i of items) disown(i.id)
-      if (items.length > 1 || (items.length > 0 && (!mail || hits.some(e => !e.mail)))) mixed = true
+      const own = hits.some(e => e.mail && flat === e.probe)
+      if (items.length > 1 || (items.length > 0 && ((!mail && !own) || hits.some(e => !e.mail)))) mixed = true
     },
 
     toolDone() {
@@ -92,7 +108,7 @@ export function createTurns() {
         return undefined
       }
       const lines = text.split('\n').map(squash)
-      const hits = waiting.filter(e => (!queued ? whole(e, flat) : e.mail || e.probe.length >= SHORT_TYPED ? flat.includes(e.probe) : lines.includes(e.probe)))
+      const hits = pick(waiting.filter(e => (!queued ? whole(e, flat) : e.probe.length >= SHORT_TYPED ? flat.includes(e.probe) : lines.includes(e.probe))), flat)
       const relayed = queued && text.includes(RELAY_MARK)
       if (hits.length === 0 && (!relayed || items.some(i => i.id === delivered?.id))) return undefined
       hits.forEach(merge)
