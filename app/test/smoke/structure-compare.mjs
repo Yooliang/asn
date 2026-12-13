@@ -17,7 +17,7 @@ export const EXPECTED_STRUCTURE = {
       narrow: { tabs: tabsModern, head: ['返回', '名牌（頭像、名字、副標）'] },
     },
     line: {
-      phone: { tabs: tabsHidden, head: ['返回', '名牌（名字、副標）', '更多'] },
+      phone: { tabs: tabsHidden, head: ['返回', '名牌（名字、副標）', '喚醒', '更多'] },
       narrow: { tabs: tabsHidden, head: ['返回', '名牌（頭像、名字、副標）', '喚醒'] },
     },
   },
@@ -29,7 +29,7 @@ export const EXPECTED_STRUCTURE = {
 }
 
 export const KNOWN_DIFFS = [
-  { page: 'chat', skin: 'line', item: 'head', issue: 3498, why: 'LINE 窄版頁頭名牌還帶頭像、有喚醒、沒有「⋯」，手機名牌不帶頭像、沒有喚醒、有「⋯」' },
+  { page: 'chat', skin: 'line', item: 'head', issue: 3498, why: 'LINE 窄版頁頭名牌還帶頭像、沒有「⋯」，手機名牌不帶頭像、有「⋯」' },
 ]
 
 const flat = (v, path = '', out = {}) => {

@@ -1,6 +1,10 @@
 import { SKIN_PAIRS } from '../smoke-skins.mjs'
 import { SLEEP_JS } from '../smoke-probe-js.mjs'
 import { EXPECTED_STRUCTURE, STRUCTURE_JS } from '../structure-compare.mjs'
+import { fid } from '../smoke-codes.mjs'
+
+export const CHAT_MEMBERS = [{ id: 'Q', name: '辦公室', agents: [{ name: 'demo', status: 'idle', online: false, cwd_label: 'demo' }] }]
+export const CHAT_LAUNCHERS = { machines: [{ node: 'Q', online: true, launcher: { profiles: [] } }] }
 
 const WIDTH = 390
 const phone = { page: 'pages/m/m.html', width: WIDTH }
@@ -37,6 +41,7 @@ const source = probe => `(async () => {
   const expected = ${JSON.stringify(EXPECTED_STRUCTURE)};
   const skinKey = skin || 'aero';
   if (kind === 'phone-chat') {
+    await until(() => !structureWhy('chat', expected.chat[skinKey].phone), 30);
     const why = structureWhy('chat', expected.chat[skinKey].phone);
     return why ? { ok: false, why: '手機對話頁' + why } : { ok: true, why: '' };
   }
@@ -119,6 +124,7 @@ const source = probe => `(async () => {
   if (kind === 'settings' && head.querySelector('.m-title')?.textContent.trim() !== '設定') return { ok: false, why: '設定首頁頁頭標題不對' };
   if (kind === 'inner' && !shown(head.querySelector('button[aria-label="返回"]'))) return { ok: false, why: '內頁頁頭沒有返回鈕' };
   if (kind === 'chat' || kind === 'plus') {
+    await until(() => !structureWhy(kind, expected[kind][skinKey].narrow), 30);
     const why = structureWhy(kind, expected[kind][skinKey].narrow);
     if (why) return { ok: false, why: '窄版' + (kind === 'chat' ? '對話頁' : '「＋」選單') + why };
   }
@@ -126,12 +132,14 @@ const source = probe => `(async () => {
 })()`
 
 const table = (scenario, base) => {
+  if (scenario.probe?.width390 === 'phone-chat') return { relay_list: { members: CHAT_MEMBERS }, android_launchers: CHAT_LAUNCHERS, relay_launchers: CHAT_LAUNCHERS }
   if (!['roster', 'settings', 'inner', 'plus', 'chat'].includes(scenario.probe?.width390)) return undefined
   const me = { ...JSON.parse(base.store_load.values.me ?? '{}'), winMode: 'merged' }
+  if (scenario.probe.width390 === 'chat' && me.session) {
+    me.session = { ...me.session, tabs: [{ id: fid('Q', 'demo') }], active: { id: fid('Q', 'demo') } }
+  }
   const t = { store_load: { ...base.store_load, values: { ...base.store_load.values, me: JSON.stringify(me) } } }
-  if (scenario.probe.width390 === 'chat') t.relay_list = { members: [
-    { id: 'P', name: '測試機', agents: [{ name: 'demo', status: 'idle', online: false, cwd_label: 'demo' }] },
-  ] }
+  if (scenario.probe.width390 === 'chat') { t.relay_list = { members: CHAT_MEMBERS }; t.relay_launchers = CHAT_LAUNCHERS; t.android_launchers = CHAT_LAUNCHERS }
   if (scenario.probe.width390 === 'roster') t.relay_list = { members: [
     { id: 'Q', name: '辦公室', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo' }, { name: '小工', status: 'idle', cwd_label: 'work' }] },
     { id: 'R', name: '書房電腦', agents: [{ name: '阿明', status: 'idle', cwd_label: 'home' }] },

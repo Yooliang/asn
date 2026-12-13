@@ -43,11 +43,25 @@ test('#3497 甲：分頁圖示照外觀實際（Aero 藏線條圖示、LINE 對�
   assert.equal(EXPECTED_STRUCTURE.chat.aero.phone.tabs.icons, 0)
   assert.equal(EXPECTED_STRUCTURE.chat.modern.phone.tabs.icons, 4)
   assert.equal(EXPECTED_STRUCTURE.chat.line.phone.tabs.icons, 0)
-  assert.ok(!EXPECTED_STRUCTURE.chat.line.phone.head.includes('喚醒'))
+  assert.ok(EXPECTED_STRUCTURE.chat.line.phone.head.includes('喚醒'))
+  assert.ok(EXPECTED_STRUCTURE.chat.line.narrow.head.includes('喚醒'))
   const base = { store_load: { values: { me: JSON.stringify({ tabs: ['P~demo'] }) } } }
   const t = width390.table({ probe: { width390: 'chat' } }, base)
   const me = JSON.parse(t.store_load.values.me)
   assert.equal(me.winMode, 'merged')
   assert.deepEqual(me.tabs, ['P~demo'])
   assert.equal(t.relay_list.members[0].agents[0].online, false)
+})
+
+test('#3497 甲：手機與窄版對話餵同一份離線可喚醒夥伴資料，已知差異只留頭像與「⋯」', () => {
+  const base = { store_load: { values: { me: JSON.stringify({ session: { tabs: [{ id: 'x' }], active: { id: 'x' } } }) } } }
+  const phone = width390.table({ probe: { width390: 'phone-chat' } }, base)
+  const narrow = width390.table({ probe: { width390: 'chat' } }, base)
+  assert.deepEqual(phone.relay_list, narrow.relay_list)
+  assert.deepEqual(phone.android_launchers, narrow.relay_launchers)
+  assert.equal(phone.relay_list.members[0].agents[0].online, false)
+  assert.equal(phone.android_launchers.machines[0].node, phone.relay_list.members[0].id)
+  assert.equal(phone.android_launchers.machines[0].online, true)
+  assert.ok(phone.android_launchers.machines[0].launcher)
+  assert.ok(!KNOWN_DIFFS[0].why.includes('喚醒'))
 })
