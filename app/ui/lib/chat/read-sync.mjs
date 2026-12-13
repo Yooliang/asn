@@ -20,7 +20,7 @@ export function readKey(x) {
 }
 
 // 對方傳來的、算「未讀」的記錄：收到的信，以及對方的震動（不含我自己發的震動）
-const isIncoming = m => m && (m.k === 'them' || (m.k === 'sys' && m.nudge === true && m.mine !== true)) && Number.isFinite(m.t)
+export const isIncoming = m => m && (m.k === 'them'|| (m.k === 'sys' && m.nudge === true && m.mine !== true)) && Number.isFinite(m.t)
 
 // 該對話最後一則收到的信的時間（毫秒）；沒有回 0
 export function lastIncomingAt(log) {

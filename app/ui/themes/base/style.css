@@ -240,6 +240,9 @@ textarea,input{user-select:text;-webkit-user-select:text}
 .warn{display:flex;gap:7px;align-items:center;padding:4px 10px;background:var(--warn-bg);border-bottom:1px solid var(--warn-line);font-size:12px}
 .warn i{flex:none;width:15px;height:15px;border-radius:50%;background:var(--title-fg);color:#fff;font:italic 700 11px/15px Georgia,serif;text-align:center}
 .msgs{flex:1;min-height:0;overflow-y:auto;padding:10px 14px;display:flex;flex-direction:column;gap:8px;user-select:text;-webkit-user-select:text}
+.to-latest{position:relative;height:0;z-index:4}
+.to-latest-btn{position:absolute;right:22px;bottom:10px;width:42px;height:42px;padding:0;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--panel);color:var(--accent);border:1px solid var(--line);box-shadow:0 2px 8px rgba(0,0,0,.25);cursor:pointer}
+.to-latest-btn i{position:absolute;top:3px;right:3px;width:10px;height:10px;border-radius:50%;background:var(--busy);border:2px solid var(--panel)}
 .msg .who{color:var(--muted);font-size:12px}
 .msg .who time{margin-left:6px;opacity:.75;font-variant-numeric:tabular-nums}
 .msg .who .from-dev{margin-left:6px;font-size:11px;opacity:.75}

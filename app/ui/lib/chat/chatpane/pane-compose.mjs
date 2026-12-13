@@ -17,6 +17,7 @@ import { composeFieldHeight, lineRows } from '../line-chat.mjs'
 import { linkRefs, parseRepo, refRange } from '../msg-ref.mjs'
 import { withCodeCopy } from '../copy-actions.mjs'
 import { focusComposeNow } from './focus.mjs'
+import { useFollowLatest } from '../follow-latest.mjs'
 
 const { computed, ref, watch, nextTick, reactive, onBeforeUnmount, onMounted } = Vue
 
@@ -73,7 +74,8 @@ export function usePaneCompose({
     onMounted(() => { offDay = props.screen?.onVisibility(() => { if (props.screen.visible()) dayNow.value = Date.now() }) })
     onBeforeUnmount(() => { clearTimeout(dayTimer); if (typeof offDay === 'function') offDay() })
     const lrows = computed(() => lineRows(props.log, { now: dayNow.value, friendNick: props.friend?.nick }))
-    const scrollDown = () => nextTick(() => { const el = msgsEl.value; if (el) el.scrollTop = el.scrollHeight })
+    const follow = useFollowLatest(msgsEl)
+    const scrollDown = follow.goLatest
     // ---- 往上捲自動載入更舊的信：捲到距頂端 120px 內就向樞紐要；載入後停在原本看的那一則 ----
     const older = reactive({})   // 好友 id → 'loading'｜'done'（沒有更早的了）
     let armed = true, keep = null, holdUntil = 0   // holdUntil：跳到某一則的捲動期間不自動載入更舊的（#1530）；armed：上次失敗後要先離開頂端才再試；keep：載入前的 scrollTop／scrollHeight（載入完成後補償）
@@ -103,11 +105,12 @@ export function usePaneCompose({
     function onScroll() {
       const el = msgsEl.value
       if (!el) return
+      follow.noteScroll()
       if (rearmed(el.scrollTop)) armed = true
       void checkTop()
     }
-    watch(() => props.log, () => { if (!keep) scrollDown(); nextTick(checkTop) })   // 載入中的更新由載入完成後補償位置，不跳到底
-    watch(() => props.friend?.id, () => { armed = true; nextTick(checkTop) })
+    watch(() => props.log, (next, prev) => { follow.onLog(next, prev, Boolean(keep)); nextTick(checkTop) })
+    watch(() => props.friend?.id, () => { armed = true; scrollDown(); nextTick(checkTop) }, { flush: 'sync' })
     // 切回這個分頁（asn#3005）：離開前正在用終端（打過字、貼過或點過它）才交回終端；在下方輸入框打字、或只是看著，照舊回輸入框。
     // 不然切過去直接打一句話，字會一個一個送給夥伴，停在權限框時按到數字就等於選了
     let usingTerm = false
@@ -257,7 +260,7 @@ export function usePaneCompose({
     return {
       composeLocked, tvEl, onTermUsed, abEl, canReopen, reopenPartner, termCompose, composeHint, composeTitle, sendLabel,
       collapsed, classes, side, displayOnly, loginText, isNotice, warn, barArrow, foldLocked, foldTip, lay,
-      isLine, lineRow, lrows, scrollDown, getKeep, setKeep, setHoldUntil, noteText, onScroll, onRemoteScreen,
+      isLine, lineRow, lrows, scrollDown, missed: follow.missed, getKeep, setKeep, setHoldUntil, noteText, onScroll, onRemoteScreen,
       keyRowShown, keysUsable, pressKey, confirmNote, waitSnap, numberKeyList, urlRow, onUrlRow, copyNote, copyScreen, openLogin,
       restoreDraft, send, mention, menuEl, mentionMore, syncMore, bodyHtml, composeFocus, lcToolsOpen,
       lcTyping, openLcTools, onComposeFocus, onComposeBlur, onDraftInput, pickMention, onComposeKey, onEnter,
