@@ -30,7 +30,7 @@ import { invoke, mobileStateApi } from '../../lib/core/tauri.mjs'
 import { deviceNameOf } from '../../lib/device/device-known.mjs'
 import { playUpdateVersion } from '../../lib/update/play-update.mjs'
 import {
-  ROOM_POLL_MS, ROOM_EMPTY_HINT, ROOM_EMPTY_TEXT, ROOM_LOAD_FAIL_TEXT, isRoomChat, roomChatId,
+  ROOM_POLL_MS, ROOM_EMPTY_HINT, ROOM_EMPTY_TEXT, ROOM_GONE_TEXT, ROOM_LOAD_FAIL_TEXT, isRoomChat, reconcileRoomChat, roomChatId,
   roomIdOf, roomPseudoFriend
 } from '../../lib/mobile/mobile-rooms.mjs'
 import { createGroupFlow } from '../../lib/rooms/group-flow.mjs'
@@ -113,6 +113,10 @@ export function useChats() {
       if (isRoomChat(lastChat.value) && nav.tab === 'chats') await showRoom()
     }
     roomsHook.refresh = refreshRooms
+    watch([rooms, roomsLoaded, roomsErr, () => hub.st.signed], () => {
+      const next = reconcileRoomChat(lastChat.value, rooms.value, { loaded: roomsLoaded.value, err: roomsErr.value, signed: hub.st.signed })
+      if (next !== lastChat.value) lastChat.value = next
+    })
     // 讀這個群組新的訊息（接在已有的後面）與待主持人確認的卡片；在看的時候順便標已讀
     async function showRoom() { const id = roomIdOf(lastChat.value); await hub.read(id); await hub.loadCards(id) }
     const postRoom = (chatId, text, opts) => hub.post(roomIdOf(chatId), text, { replySeq: opts?.replySeq })
@@ -175,7 +179,7 @@ export function useChats() {
       if (!isRoomChat(lastChat.value)) return chatPageState(friends.value, lastChat.value)
       const row = roomRowOf(roomIdOf(lastChat.value))
       if (row) return { kind: 'friend', friend: roomPseudoFriend(row), text: '' }
-      return roomsLoaded.value ? { kind: 'empty', friend: null, text: ROOM_EMPTY_TEXT } : { kind: 'loading', friend: null, text: roomsErr.value ? ROOM_LOAD_FAIL_TEXT : '載入中…' }
+      return roomsLoaded.value ? { kind: 'empty', friend: null, text: rooms.value.length ? ROOM_GONE_TEXT : ROOM_EMPTY_TEXT } : { kind: 'loading', friend: null, text: roomsErr.value ? ROOM_LOAD_FAIL_TEXT : '載入中…' }
     })
     const chatFriend = computed(() => chatState.value.friend)
     const chatEmptyText = computed(() => chatState.value.text)
