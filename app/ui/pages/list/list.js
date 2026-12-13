@@ -147,7 +147,7 @@ import {
   activateTab, addBarRecord, buddyMenuOpenChat, closeOneChatTab, closePanel, decideCard, goNotice, groupFlow, narrowGoto,
   markAllNotices, noticeAll, noticeSelRow, noticeShown, noticeUnreadN, noticeView, nudgeTo, openChat,
   openGroupMenu, openMember, openNoticeRow, openPanel, roomMenuPick, saveMe, sendAttachTo, sendMsg, setMode,
-  setPaneCall, taskMgr, voice, voiceCfg, phoneShell, readAloud
+  setPaneCall, taskMgr, voice, voiceCfg, phoneShell, readAloud, bellTaps
 } from './chat-open.mjs'
 import {
   adI, adopt, adoptClose, adoptDo, adoptLoad, adoptRelease, adoptUnlockAsk, adoptUnlockCancel,
@@ -241,9 +241,10 @@ const app = createApp({
     const narrowAsks = reactive(useNarrowAsks({
       history: window.history, addPopListener: fn => window.addEventListener('popstate', fn), reactive, enabled: () => isPhone, askApi: mobileAskApi, accountAuth: accountAuthApi, verifyApi: knownPeers,
       openLink: linkApi.openLink, notify: (text, kind = 'ok') => showResult(kind, text), readClipboard: () => navigator.clipboard.readText(), signedIn: () => reloginBar.signedIn, visible: () => listScreen.visible(),
-      deviceName: node => deviceNameOf(node, { nodeNames: nodeNames.value, friends: friends.value }), hub: core.hub, onAuthorized: () => { void accounts.refreshRoster() },
+      deviceName: node => deviceNameOf(node, { nodeNames: nodeNames.value, friends: friends.value }), bellTaps, onAuthorized: () => { void accounts.refreshRoster() },
       gates: [narrowBack, narrowFourth], onVisible: fn => listScreen.onVisibility(fn),
     }))
+    const narrowAccountAuth = Object.freeze({ ...accountAuthApi, authorize: pick => narrowAsks.openRelogin(pick) })
     const narrow = reactive(useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox: deskAsk.askBox, paneOf: deskAsk.paneOf, opsCtx: buddyOpsCtx, refreshOpsCtx, runOp: openPartnerOpFor, openGroup: openGroupMenu, voice: readAloud, isPhone, extraPhoneCss: () => paneOnly.value !== '', deviceCss: () => wideDeviceShown.value, selfNode: () => info.node }))
     chatOpenFor.check = id => chatOpenOf({ view: view.value, paneOnly: paneOnly.value, active: ui.active }, id)
     if (phoneVibrate) core.on('notify', n => phoneVibrate.onNotice(n, view.value === 'chat' && paneOnly.value !== 'list' ? ui.active : ''))
@@ -468,7 +469,7 @@ const app = createApp({
       eventHub: core.hub,   // 終端畫面的事件走這座（#2038 PR-6）；不能叫 hub（上面已有群組的 hub）
       ...deskAsk,   // askBox／askBody／openAskTerm／handOf／setPane
       narrow,
-      narrowAsks,
+      narrowAsks, narrowAccountAuth,
       narrowNotice,
       termOpSlotEl,
       version: info.version, skin, lookNow, paneOnly, sideFolded, sideLocked, backToList, pickTop, NOTICE_TAB, chatHint, swipe, swipeStart, swipeMove, swipeEnd, swipeStyle, NOTICE_CATS, NOTICE_CAT_ICON, NOTICE_CAT_LABEL, NOTICE_CHAT_LEAD, NOTICE_SCREEN_LABEL, noticeView, noticeShown, noticeAll, noticeUnreadN, noticeSelRow, goNotice,noticeTime, markAllNotices, openNoticeRow, accounts, accountLine, deviceMenu, deviceMenuPos, openDeviceMenu, closeDeviceMenu, deviceMenuSwitch, deviceAcct, deviceAcctView, deviceAcctTitleText, closeDeviceAcct, deviceAcctSubmit, DEVICE_CONFIRM_NOTE, DEVICE_CLOSE_NOTE, voice, voiceCfg, ttsVoices, sttSt, sttText, voiceMsg, saveVoice, installFromSettings, AUTO_CHOICES, AUTO_LABEL, STT_LANGS, STT_LANG_LABEL, STT_MODELS, STT_MODEL_LABEL,

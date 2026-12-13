@@ -67,7 +67,7 @@ function rig({ secrets = [], terms = [], signed = true } = {}) {
   const asks = V.reactive(useNarrowAsks({
     history, addPopListener: fn => history.onPop(fn), reactive: V.reactive, enabled: () => true, askApi, accountAuth, verifyApi: {},
     openLink: async () => {}, notify: () => {}, readClipboard: async () => '', signedIn: () => signed, visible: () => true,
-    deviceName: node => (node === 'N1' ? '工作機' : ''), hub: { on() {} }, onAuthorized() {}, gates: [narrowBack, narrowFourth], setIntervalFn: () => 0,
+    deviceName: node => (node === 'N1' ? '工作機' : ''), bellTaps: [], onAuthorized() {}, gates: [narrowBack, narrowFourth], setIntervalFn: () => 0,
   }))
   const m = mountComponent(AsnNarrowAsks, { asks })
   const byText = (text, sel = 'button') => m.findByText(text, sel)
@@ -105,7 +105,7 @@ test('#3186 i-1 密碼抽屜：沒填不送、填了送出並退掉那一筆記�
     await settle()
     await r.press(SECRET_TEXT.ok)
     assert.deepEqual(r.calls.replies, [])
-    assert.ok(r.m.find('[role="alert"]'), '沒填要講白話')
+    assert.ok(r.m.find('[role="status"]'), '沒填要講白話')
     const input = r.m.find('input[type="password"]')
     input.value = 'pw-123'
     await r.m.trigger(input, 'input')
@@ -204,17 +204,16 @@ test('#3186 i-1 重新登入抽屜：從帳號頁按「授權」開、佔一筆�
   } finally { r.m.unmount() }
 })
 
-test('#3186 i-1 接線：list.html 掛元件與樣式表、窄版設定頁的授權交給抽屜，list.js 建立並註冊，設定頁元件把授權轉出來', () => {
+test('#3186 i-1 接線：list.html 掛元件與樣式表、窄版設定頁的授權交給抽屜，list.js 建立並註冊，授權入口鈕把事件交給傳輸物件', () => {
   const html = read('../../ui/pages/list/list.html')
   const js = read('../../ui/pages/list/list.js')
-  const panel = read('../../ui/lib/settings/settings-panel.mjs')
   assert.equal(html.match(/<asn-narrow-asks :asks="narrowAsks"><\/asn-narrow-asks>/g)?.length, 1)
   assert.match(html, /<link rel="stylesheet" href="\.\.\/\.\.\/parts\/relogin-drawer\.css">/)
-  assert.match(html, /<settings-panel v-if="narrowSet\.panel"[^>]*@authorize="narrowAsks\.openRelogin"/)
+  assert.match(html, /<settings-panel v-if="narrowSet\.panel"[^>]*:account-auth="narrowAccountAuth"/)
   assert.match(js, /const narrowAsks = reactive\(useNarrowAsks\(\{/)
   assert.match(js, /gates: \[narrowBack, narrowFourth\]/)
-  assert.match(js, /^\s+narrowAsks,$/m)
+  assert.match(js, /^\s+narrowAsks, narrowAccountAuth,$/m)
   assert.match(js, /app\.component\('AsnNarrowAsks', AsnNarrowAsks\)/)
-  assert.equal(panel.match(/<asn-auth-entry [^>]*@authorize="\$emit\('authorize', \$event\)"/g)?.length, 2)
-  assert.match(panel, /emits: \[[^\]]*'authorize'\]/)
+  assert.match(js, /authorize: pick => narrowAsks\.openRelogin\(pick\)/)
+  assert.match(read('../../ui/parts/auth-entry.mjs'), /props\.api\?\.authorize\?\.\(pick\)/)
 })

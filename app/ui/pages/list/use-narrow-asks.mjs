@@ -3,7 +3,7 @@ import { SECRET_TEXT, createAskSheets } from '../../lib/notice/ask-sheets.mjs'
 import { createNarrowSheetNav } from '../../lib/roster/narrow-sheet-nav.mjs'
 import { bindSheetBack } from '../../lib/mobile/sheet-back.mjs'
 
-export function useNarrowAsks({ history, addPopListener, reactive, enabled, askApi, accountAuth, verifyApi, openLink, notify, readClipboard, signedIn, visible, deviceName, hub, onAuthorized, gates, setIntervalFn = setInterval, onVisible = () => {} }) {
+export function useNarrowAsks({ history, addPopListener, reactive, enabled, askApi, accountAuth, verifyApi, openLink, notify, readClipboard, signedIn, visible, deviceName, bellTaps, onAuthorized, gates, setIntervalFn = setInterval, onVisible = () => {} }) {
   const sheet = createNarrowSheetNav({ history, reactive, gates })
   addPopListener(e => sheet.onPop(e.state))
 
@@ -44,7 +44,7 @@ export function useNarrowAsks({ history, addPopListener, reactive, enabled, askA
     onVisible(() => { void reloginDrawer.tick(); void reloginDrawer.poll(); checkAll() })
     setIntervalFn(() => { void asks.checkSecrets() }, asks.pollMs.secret)
     setIntervalFn(() => { void asks.checkTermReqs() }, asks.pollMs.term)
-    hub.on('relay-bell', () => { void reloginDrawer.poll(); checkAll() })
+    bellTaps.push(() => { void reloginDrawer.poll(); checkAll() })
   }
 
   return { nav: sheet.nav, reloginDrawer, openRelogin, ...asks, SECRET_TEXT }

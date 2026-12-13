@@ -1,10 +1,10 @@
-import { AsnButton } from '../lib/core/ui-kit.mjs'
+import { AsnButton, AsnNote, AsnStatus } from '../lib/core/ui-kit.mjs'
 import { AsnDialog } from '../lib/core/dialog.mjs'
 import { TEXT as SECRET_TEXT } from '../lib/notice/secret-ask.mjs'
 
 export const AsnSecretSheet = {
   name: 'AsnSecretSheet',
-  components: { AsnButton, AsnDialog },
+  components: { AsnButton, AsnNote, AsnStatus, AsnDialog },
   props: { flow: { type: Object, required: true } },
   setup: () => ({ T: SECRET_TEXT }),
   template: `<asn-dialog v-if="flow.sec.cur" layout="stack" :title="T.title" @close="flow.laterSecret()">
@@ -17,11 +17,11 @@ export const AsnSecretSheet = {
         <dt>{{ T.purposeLabel }}</dt><dd>{{ flow.sec.cur.purpose }}</dd>
         <dt>{{ T.fpLabel }}</dt><dd>{{ flow.sec.cur.fingerprint }}</dd>
       </dl>
-      <p class="m-note">{{ T.fpNote }}　{{ flow.secCountdown }}</p>
+      <asn-note>{{ T.fpNote }}　{{ flow.secCountdown }}</asn-note>
       <asn-button v-if="flow.sec.cur.link" level="primary" class="m-secret-open" @click="flow.secOpenPage()">{{ T.openLink }}</asn-button>
-      <p class="m-err" v-if="flow.sec.openErr" role="alert">{{ flow.sec.openErr }}</p>
+      <asn-status kind="fail" v-if="flow.sec.openErr" :text="flow.sec.openErr"></asn-status>
       <label class="m-field">{{ flow.sec.cur.link ? T.codeLabel : T.inputLabel }}<input class="set-input m-ops-input" type="password" v-model="flow.sec.secret" autocomplete="off" autocapitalize="off" spellcheck="false" :disabled="flow.sec.busy" @keydown.enter.prevent="flow.answerSecret(false)"></label>
-      <p class="m-err" v-if="flow.sec.error" role="alert">{{ flow.sec.error }}</p>
+      <asn-status kind="fail" v-if="flow.sec.error" :text="flow.sec.error"></asn-status>
       <asn-button level="primary" class="m-secret-ok" :disabled="flow.sec.busy" @click="flow.answerSecret(false)">{{ T.ok }}</asn-button>
       <asn-button state="danger" class="m-secret-deny" :disabled="flow.sec.busy" @click="flow.answerSecret(true)">{{ T.deny }}</asn-button>
       <asn-button class="m-secret-later" :disabled="flow.sec.busy" @click="flow.laterSecret()">{{ T.later }}</asn-button>
