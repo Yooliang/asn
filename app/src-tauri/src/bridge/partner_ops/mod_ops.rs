@@ -241,12 +241,12 @@ impl PartnerOps {
         }
     }
 
-    pub(crate) fn submit_owner_mail(&self, partner: &PartnerId, sid: &str, mail_id: &str, text: &str, mark: &dyn Fn() -> Result<(), String>) -> SubmitOutcome {
+    pub(crate) fn submit_owner_mail(&self, partner: &PartnerId, sid: &str, mail_id: &str, reply_from: Option<&str>, text: &str, mark: &dyn Fn() -> Result<(), String>) -> SubmitOutcome {
         let keys = [partner.to_string()];
         if !self.claim(&keys) {
             return SubmitOutcome::Skipped("同一個視窗還有別的外掛操作在做，這封信不等它".to_string());
         }
-        let out = self.submit_turn(partner, sid, mail_id, text, mark);
+        let out = self.submit_turn(partner, sid, mail_id, reply_from, text, mark);
         self.release(&keys);
         out
     }
@@ -255,14 +255,17 @@ impl PartnerOps {
         cap_ms.min(if idle { SUBMIT_WAIT_IDLE_MS } else { SUBMIT_WAIT_BUSY_MS })
     }
 
-    pub(super) fn submit_turn(&self, partner: &PartnerId, sid: &str, mail_id: &str, text: &str, mark: &dyn Fn() -> Result<(), String>) -> SubmitOutcome {
+    pub(super) fn submit_turn(&self, partner: &PartnerId, sid: &str, mail_id: &str, reply_from: Option<&str>, text: &str, mark: &dyn Fn() -> Result<(), String>) -> SubmitOutcome {
         if self.command_target(partner).as_deref() != Some(sid) {
             return SubmitOutcome::Skipped("視窗已經關了、換了，或外掛沒有回報".to_string());
         }
         if let Err(e) = mark() {
             return SubmitOutcome::Skipped(format!("記不下「已交給外掛」：{e}"));
         }
-        let body = json!({ "id": mail_id, "op": "submit", "text": text, "at": self.env.now_ms() });
+        let mut body = json!({ "id": mail_id, "op": "submit", "text": text, "at": self.env.now_ms() });
+        if let Some(from) = reply_from {
+            body["mail"] = json!({ "from": from, "id": mail_id });
+        }
         if !self.write_control(sid, &body) {
             return SubmitOutcome::Skipped("寫不出控制檔".to_string());
         }

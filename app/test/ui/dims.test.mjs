@@ -25,6 +25,15 @@ test('選項連動：分組選項排除分頁維度；撞到時自動改剩下�
   assert.deepEqual(normalizeDims({ tabDim: 'xx', groupDim: 'yy' }), DEFAULT_DIMS)
 })
 
+test('#2077 LINE 外觀下分組選項不排除分頁依，存檔重讀也保留同值；其他外觀照舊', () => {
+  for (const tabDim of ['status', 'engine', 'device']) {
+    assert.deepEqual(groupOptions(tabDim, 'line').map(d => d.key), ['status', 'engine', 'device'])
+    assert.deepEqual(loadDims({ skin: 'line', tabDim, groupDim: tabDim }), { tabDim, groupDim: tabDim })
+    assert.notEqual(loadDims({ skin: 'aero', tabDim, groupDim: tabDim }).groupDim, tabDim)
+    assert.notEqual(loadDims({ tabDim, groupDim: tabDim }).groupDim, tabDim)
+  }
+})
+
 test('舊存檔 groupMode 轉成新設定', () => {
   assert.deepEqual(loadDims({ groupMode: 'status' }), { tabDim: 'device', groupDim: 'status' })
   assert.deepEqual(loadDims({ groupMode: 'engine' }), { tabDim: 'device', groupDim: 'engine' })

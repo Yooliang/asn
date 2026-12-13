@@ -282,8 +282,8 @@ fn 兩個開關的關係_mux_要_wezterm_也開才算() {
 
 #[test]
 fn 守門_開關預設關_開窗與關閉的分岔點都看同一個開關() {
-    assert!(!wezterm_windows(), "沒人設定時預設關");
     let wt = &crate::settings::src_scan::prod_source(include_str!("../win_term.rs"));
+    assert!(wt.contains("static WEZTERM_WINDOWS: AtomicBool = AtomicBool::new(false);"), "沒人設定時預設關");
     assert!(wt.contains("open_window_gated(wezterm_windows(),"), "open_window_real 用開關決定");
     let term = crate::settings::src_scan::module_source("launch/term.rs");
     let live = term.split("fn live_with(").nth(1).unwrap().split("#[cfg(feature = \"gui\")]").next().unwrap();

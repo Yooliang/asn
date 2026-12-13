@@ -79,11 +79,11 @@ fn _2863_x86_64_發行版對照與改前逐一相同_寫死的對照不讀新表
 fn _2863_x86_64_的_linux_表位元組不變_逐鍵比對現值() {
     // 這份快照就是 build/wezterm-pins.json 的 linux 表。換 WezTerm 版本（新的自建 release）時，同一張 PR 要一起更新這裡
     const SNAPSHOT: [(&str, &str, &str, u64); 5] = [
-        ("ubuntu-22.04", "wezterm-20240203-110809-5046fc22-asn.4.Ubuntu22.04.tar.xz", "c057cdeed782e2f0cb18e94d0a8a28293441f74ad0dab8e2cd976da3e4926aa1", 15821164),
-        ("ubuntu-20.04", "wezterm-20240203-110809-5046fc22-asn.4.Ubuntu20.04.tar.xz", "b45486476110c4c4754dcb3548a12485d4fa28cffc7d60c7bad9fcd05f323206", 15777640),
-        ("debian-12", "wezterm-20240203-110809-5046fc22-asn.4.Debian12.tar.xz", "46949a6bf1ef0d748bd41cf64e9e482958610232e72dd83a6c3013a33653a99e", 15829624),
-        ("debian-11", "wezterm-20240203-110809-5046fc22-asn.4.Debian11.tar.xz", "45c55778f8363e7dc4c88d4389c18362beea9acb1d808e0df8f13e7cfab5b602", 15747708),
-        ("debian-10", "wezterm-20240203-110809-5046fc22-asn.4.Debian10.tar.xz", "3568854077374ac5ebe9228b40e19599d5c1a47ef0692bf1dbc751298df29ea8", 15715460),
+        ("ubuntu-22.04", "wezterm-20240203-110809-5046fc22-asn.5.Ubuntu22.04.tar.xz", "0fa3ea26a877e16ccd3cf3baf1eedf8746a8445f99c1330d4b39265167a3d421", 15820804),
+        ("ubuntu-20.04", "wezterm-20240203-110809-5046fc22-asn.5.Ubuntu20.04.tar.xz", "48d4a2de58d514ed10fec48976f501fbdcb1c8e25711daebc0e9588ca9a7c9b9", 15789428),
+        ("debian-12", "wezterm-20240203-110809-5046fc22-asn.5.Debian12.tar.xz", "58ea02f62e061259b59af3a70c1bff5c8d13830c65c79a84dfe4c0dc2b249be7", 15834552),
+        ("debian-11", "wezterm-20240203-110809-5046fc22-asn.5.Debian11.tar.xz", "3db8f9adabfadfa4dc85e96260d20fd90543683f5b065f29c56d0b1f75a8d14f", 15743312),
+        ("debian-10", "wezterm-20240203-110809-5046fc22-asn.5.Debian10.tar.xz", "91ec13e4e9de219280bb675c5fda7e012c6bd774ee888ec4580f76d96e983773", 15725232),
     ];
     let p = pins().unwrap();
     assert_eq!(p.linux.len(), SNAPSHOT.len(), "linux 表的鍵不能多也不能少");
@@ -115,8 +115,8 @@ async fn _2863_x86_64_實際安裝的資料夾名稱與改前相同() {
 fn _2863_arm_表逐鍵比對現值() {
     // 這份快照就是 build/wezterm-pins.json 的 linux_aarch64 表。換 WezTerm 版本時，同一張 PR 要一起更新這裡
     const SNAPSHOT: [(&str, &str, &str, u64); 2] = [
-        ("ubuntu-22.04", "wezterm-20240203-110809-5046fc22-asn.4.Ubuntu22.04.aarch64.tar.xz", "d8cdb9de751689cd2c71587e61f7574c631fbc47d35d4a7eaa98a41deb5077c3", 15190772),
-        ("debian-12", "wezterm-20240203-110809-5046fc22-asn.4.Debian12.aarch64.tar.xz", "05b3fefdbf586432baa423e25595d11cccfa5207ed0295a3d73ee2a22a0313a5", 15172780),
+        ("ubuntu-22.04", "wezterm-20240203-110809-5046fc22-asn.5.Ubuntu22.04.aarch64.tar.xz", "7e03be5afee292b57b28e3b30fc5b910dc3a3942ae5b82639b873e44af735d40", 15192448),
+        ("debian-12", "wezterm-20240203-110809-5046fc22-asn.5.Debian12.aarch64.tar.xz", "b132ac12781eb16c71020e2a91a1ff051da9affb20ff5cdcd0bf871b4969c03d", 15173872),
     ];
     let p = pins().unwrap();
     assert_eq!(p.linux_aarch64.len(), SNAPSHOT.len(), "linux_aarch64 表的鍵不能多也不能少");

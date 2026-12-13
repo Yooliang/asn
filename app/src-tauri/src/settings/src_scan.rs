@@ -291,6 +291,13 @@ pub(crate) fn prod_source_of(rel: &str, text: impl AsRef<str>) -> String {
 
 /// 同 `prod_source`，但結構不完整時回傳 Err(第幾行)，讓呼叫端補上檔名再 panic
 pub(crate) fn try_prod_source(text: &str) -> Result<String, usize> {
+    let normalized;
+    let text = if text.contains("\r\n") {
+        normalized = text.replace("\r\n", "\n");
+        &normalized
+    } else {
+        text
+    };
     let mut out = String::with_capacity(text.len());
     let mut keep = 0;
     for (start, end, _) in test_ranges(text).map_err(|p| line_of(text, p))? {
@@ -305,6 +312,13 @@ pub(crate) fn try_prod_source(text: &str) -> Result<String, usize> {
 /// 把 `//`、`/* */` 註解拿掉（換行保留，行號不變）；字串與字元字面值原樣保留。
 /// 給「數字樣出現幾次」的守門用，免得註解裡寫到禁用字也被算進去。
 pub(crate) fn strip_comments(text: &str) -> String {
+    let normalized;
+    let text = if text.contains("\r\n") {
+        normalized = text.replace("\r\n", "\n");
+        &normalized
+    } else {
+        text
+    };
     let b = text.as_bytes();
     let (mut out, mut keep, mut i) = (String::with_capacity(text.len()), 0, 0);
     while i < b.len() {
@@ -673,6 +687,11 @@ mod tests {
         assert_eq!(p.lines().count(), s.lines().count(), "{p:?}");
         assert_eq!(p.lines().position(|l| l.contains("fn after()")), s.lines().position(|l| l.contains("fn after()")), "行號要一樣");
         assert!(p.contains("fn a()") && !p.contains("fn b()"));
+        let s2 = "fn run() {\r\n        connect();\r\n}\r\n#[cfg(test)]\r\nmod tests {\r\n    fn t() {}\r\n}\r\n";
+        let p2 = prod_source(s2);
+        assert!(p2.contains("fn run() {\n        connect();"), "{p2:?}");
+        assert!(!p2.contains('\r') && !p2.contains("fn t()"), "{p2:?}");
+        assert!(!strip_comments(s2).contains('\r'));
     }
 
     #[test]

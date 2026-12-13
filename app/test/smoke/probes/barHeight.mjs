@@ -186,7 +186,7 @@ export const barHeightProbeSource = ({ mode }) => `(async () => {
   const hadUsage = friend.usage, hadPct = friend.contextPct;
   friend.contextPct = 100;   // 最寬的百分比：比固定欄寬還寬，凸出右緣就會被下面的量測抓到
   for (const [name, usage] of [['無用量資料', null], ['有累積數字', { has: true, compact: 2, tokens: { total: 4680000 }, ageSec: 60, calc: 'idle' }]]) {
-    friend.usage = usage; await settle();
+    friend.usage = usage; friend.contextPct = usage ? 100 : null; await settle();   // #2760：無用量＝什麼都沒供（含 contextPct），有供就畫
     const s = bar(), last = s.querySelector(usage ? '.usage-ctx > b' : '.usage-none');
     if (!last) { bad.push('額度列（' + name + '）：找不到最後一欄'); continue }
     const g = document.createRange(); g.selectNodeContents(last);

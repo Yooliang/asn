@@ -18,7 +18,7 @@ pub enum Cmd {
     Login(LoginOpts),
     /// 自我檢查：讀得到節點設定就結束碼 0（換上新版之前試跑用，#2863）
     SelfCheck,
-    /// 遠端管理開關：on／off／status，以及遠端打字、手機可看（#2863）
+    /// 遠端管理開關：on／off／status，以及手機可看（#2863）
     Remote(crate::headless_remote::RemoteCmd),
 }
 
@@ -40,7 +40,7 @@ pub struct RunOpts {
     pub respond: bool,
 }
 
-const USAGE: &str = "用法：asn-bridge run [--engine-only | --inbox | --respond]\n       asn-bridge login [--url <後端網址>] [--home <資料夾>]\n       asn-bridge remote status | on | off | input on|off | mobile on|off | pair | fingerprint | forget-phone <手機>\n\
+const USAGE: &str = "用法：asn-bridge run [--engine-only | --inbox | --respond]\n       asn-bridge login [--url <後端網址>] [--home <資料夾>]\n       asn-bridge remote status | on | off | mobile on|off | pair | fingerprint | forget-phone <手機>\n\
   login          還沒有金鑰時用：印出短碼，請人在已登入的 ASN 輸入核准，金鑰自動存進資料夾的 <代號>.key（權限 600，不會顯示）\n\
   run            讀資料夾（ASN_HOME，預設 ~/.asn，舊的 ~/.irori-relay 也認）裡的節點金鑰，啟動內建的收發信核心（收信、門鈴、名單回報）\n\
   --engine-only  只有引擎：不啟動 claude -p 的自動回信 worker（也可設環境變數 ASN_BRIDGE_ENGINE_ONLY=1）\n\
@@ -49,9 +49,8 @@ const USAGE: &str = "用法：asn-bridge run [--engine-only | --inbox | --respon
   --respond      自動回信模式：沒有互動視窗的 Linux 主機，讓內建 claude -p 自己當一個可收信的視窗（名單回報、收信、群組叫醒都由它回答並寄回；需已登入 claude）\n\
                  （視窗名取 ASN_INBOX_NAME，預設節點代號；也可設環境變數 ASN_RESPOND=1；與 --inbox、--engine-only 互斥）\n\
   remote         遠端管理開關（這台沒有設定頁，用它看與改；不用重新啟動就生效）：\n\
-\x20\x20\x20\x20remote status         列出遠端管理、遠端打字、手機可看三項現在是開還是關、怎麼改，以及這台已配對的手機\n\
+\x20\x20\x20\x20remote status         列出遠端管理、手機可看兩項現在是開還是關、怎麼改，以及這台已配對的手機\n\
 \x20\x20\x20\x20remote on|off         開或關遠端管理（同一個帳號的其他設備能不能看這台的終端畫面、替這台開關視窗）\n\
-\x20\x20\x20\x20remote input on|off   開或關遠端打字（要先開遠端管理才有作用；預設開）\n\
 \x20\x20\x20\x20remote mobile on|off  開或關手機可看（要先開遠端管理才有作用；預設開）\n\
 \x20\x20\x20\x20remote pair           印出這台的指紋與配對碼，讓手機第一次授權這台（請在 SSH 或本機終端執行，不要在夥伴視窗裡執行）\n\
 \x20\x20\x20\x20remote fingerprint    只印這台的指紋（唯讀）\n\
@@ -544,8 +543,7 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         assert!(!view_gate_for(&respond)(d.path()));
         // 接線：run() 起輪詢只靠這個叫醒鈴；收件匣那條路不碰輪詢
-        let src = include_str!("headless.rs");
-        let prod = &src[..src.find("#[cfg(test)]\nmod tests").unwrap_or(src.len())];
+        let prod = &crate::settings::src_scan::prod_source(include_str!("headless.rs"));
         assert!(prod.contains("cfg.view_wake = view_wake_for(&o);") && prod.contains("view_wake.and_then(|wake| start_view("));
         assert_eq!(prod.matches("start_view(").count(), 2, "定義一次、呼叫一次");
         #[cfg(all(unix, headless_term))]
@@ -562,8 +560,7 @@ mod tests {
 
     #[test]
     fn _2862_輪詢啟動那一行傳的是無視窗專用的判斷_不是電腦版的() {
-        let src = include_str!("headless.rs");
-        let prod = &src[..src.find("#[cfg(test)]\nmod tests").unwrap_or(src.len())];
+        let prod = &crate::settings::src_scan::prod_source(include_str!("headless.rs"));
         let start = prod.split("fn start_view(").nth(1).unwrap().split("\n}\n").next().unwrap();
         assert!(start.contains("serve(") && start.contains("headless_view_gate::verdict"), "{start}");
         assert!(!start.contains("can_be_viewed_here"), "輪詢啟動不能改回電腦版的判斷");

@@ -2844,7 +2844,7 @@ mod gate_it;
 mod rotate_it; mod forward_full_it; mod forward_short_it; mod forward_norm_it; mod forward_fail_it; mod forward_exact_default_it; mod forward_reselftest_it; mod forward_notapplied_it;
 mod mux_it; mod claude_dirs_it;
 mod wait_it;
-mod stuck_prompt_it; mod auto_continue_it; mod owner_type_it; mod owner_submit_it;// 卡住通知、換帳號自動選（#2725）
+mod stuck_prompt_it; mod auto_continue_it; mod owner_submit_it;// 卡住通知、換帳號自動選（#2725）
 mod respond_it;
 mod rooms_launch; mod headless_handoff_it;
 mod self_pull_it;
@@ -3473,12 +3473,15 @@ fn 允許移動設備查看終端_預設開_關掉只擋移動設備_舊設定�
 
 // ---- 回報「允許別台看畫面／在這台打字」的開關（#1751）----
 #[test]
-fn 開關回報值_看畫面要開著遠端開窗_打字再看打字開關_預設都是關() {
+fn _3888_開關回報值_看畫面與打字相同_只看遠端開窗() {
     use super::BridgeSettings as S;
     assert_eq!(super::roster::remote_flags(&S::default()), (false, false), "沒開「允許其他設備替這台開新視窗」：兩個都不行");
     assert_eq!(super::roster::remote_flags(&S { allow_remote_launch: true, ..Default::default() }), (true, true));
-    assert_eq!(super::roster::remote_flags(&S { allow_remote_launch: true, remote_input_off: true, ..Default::default() }), (true, false), "只關打字：看畫面照舊");
-    assert_eq!(super::roster::remote_flags(&S { remote_input_off: true, ..Default::default() }), (false, false));
+    let data = tempfile::tempdir().unwrap();
+    std::fs::write(super::settings_path(data.path()), r#"{"allow_remote_launch":true,"remote_input_off":true}"#).unwrap();
+    assert_eq!(super::roster::remote_flags(&super::read_settings(data.path())), (true, true), "舊存檔的打字關閉值忽略");
+    super::update_settings(data.path(), |_| {}).unwrap();
+    assert!(!std::fs::read_to_string(super::settings_path(data.path())).unwrap().contains("remote_input_off"), "下次寫入移除舊欄位");
 }
 
 #[test]
@@ -3513,16 +3516,7 @@ async fn 名單回報_帶開關的布林_沒有設定資料夾就不帶_開關�
     let n = fr.st.lock().unwrap().rosters.len();
     assert!(!core.watch_local(T0 + 2_000).await);
     assert_eq!(fr.st.lock().unwrap().rosters.len(), n);
-    // 關掉「允許遠端在這台打字」：下一次監看就補報，不等間隔
-    super::write_settings(data.path(), super::BridgeSettings { allow_remote_launch: true, remote_input_off: true, ..Default::default() }).unwrap();
-    assert!(core.watch_local(T0 + 2_100).await);
-    let last = fr.st.lock().unwrap().rosters.last().unwrap().clone();
-    assert_eq!((last["remote_view"].clone(), last["remote_input"].clone()), (json!(true), json!(false)));
-    assert_eq!(fr.st.lock().unwrap().rosters.len(), n + 1);
-    // 報過之後不重複報
-    assert!(!core.watch_local(T0 + 2_200).await);
-    assert_eq!(fr.st.lock().unwrap().rosters.len(), n + 1);
-    // 連「允許其他設備替這台開新視窗」也關掉：兩個都變 false
+    // 關掉「允許其他設備替這台開新視窗」：下一次監看就補報，不等間隔，兩個都變 false
     super::write_settings(data.path(), super::BridgeSettings::default()).unwrap();
     assert!(core.watch_local(T0 + 2_300).await);
     let last = fr.st.lock().unwrap().rosters.last().unwrap().clone();
@@ -3566,7 +3560,7 @@ async fn 開關補報失敗_退避期間不再打後台_過了退避時間再試
     core.refresh_roster(T0).await;
     let posts = || fr.st.lock().unwrap().rosters.len();
     // 開關改了，但後台不通：頭一次補報會送出去、失敗
-    super::write_settings(data.path(), super::BridgeSettings { allow_remote_launch: true, remote_input_off: true, ..Default::default() }).unwrap();
+    super::write_settings(data.path(), super::BridgeSettings::default()).unwrap();
     fr.st.lock().unwrap().roster_fail_n = 1000;
     let t = T0 + 5_000;
     assert!(!core.watch_local(t).await, "沒報成功回 false");
@@ -3595,7 +3589,7 @@ async fn 開關補報失敗_退避期間不再打後台_過了退避時間再試
     assert!(core.watch_local(t + 10_000 + 20_000).await);
     assert_eq!(core.remote_flags_fails, 0);
     let last = fr.st.lock().unwrap().rosters.last().unwrap().clone();
-    assert_eq!((last["remote_view"].clone(), last["remote_input"].clone()), (json!(true), json!(false)));
+    assert_eq!((last["remote_view"].clone(), last["remote_input"].clone()), (json!(false), json!(false)));
 }
 
 #[tokio::test]
@@ -3613,7 +3607,7 @@ async fn 開關補報_讀名單失敗而提早返回也算一次失敗_套同樣
     let bad = data.path().join("not-a-dir");
     std::fs::write(&bad, "x").unwrap();
     core.cfg.sessions_dir = bad.into();
-    super::write_settings(data.path(), super::BridgeSettings { allow_remote_launch: true, remote_input_off: true, ..Default::default() }).unwrap();
+    super::write_settings(data.path(), super::BridgeSettings::default()).unwrap();
     let before = posts();
     let t = T0 + 5_000;
     assert!(!core.watch_local(t).await);
@@ -3635,5 +3629,5 @@ async fn 開關補報_讀名單失敗而提早返回也算一次失敗_套同樣
     assert!(core.watch_local(t + 10_000 + 20_000).await);
     assert_eq!(core.remote_flags_fails, 0);
     let last = fr.st.lock().unwrap().rosters.last().unwrap().clone();
-    assert_eq!((last["remote_view"].clone(), last["remote_input"].clone()), (json!(true), json!(false)));
+    assert_eq!((last["remote_view"].clone(), last["remote_input"].clone()), (json!(false), json!(false)));
 }
