@@ -211,6 +211,31 @@ pub(crate) fn long_token_ranges(msg: &str) -> Vec<(usize, usize)> {
     ranges
 }
 
+pub(crate) fn mask_group_keep_lines(lines: &[String]) -> Vec<String> {
+    let ranges = long_token_ranges(&lines.concat());
+    let mut off = 0;
+    lines
+        .iter()
+        .map(|l| {
+            let chars: Vec<char> = l.chars().collect();
+            let (s, e) = (off, off + chars.len());
+            off = e;
+            let (mut out, mut pos) = (String::new(), s);
+            for &(a, b) in &ranges {
+                let (a2, b2) = (a.max(s), b.min(e));
+                if a2 >= b2 {
+                    continue;
+                }
+                out.extend(&chars[pos - s..a2 - s]);
+                out.push_str("…略…");
+                pos = b2;
+            }
+            out.extend(&chars[pos - s..]);
+            out
+        })
+        .collect()
+}
+
 /// 5xx 那一行 log：動作名、狀態碼、第幾次嘗試、回應內容前 200 字。不含網址、標頭、金鑰
 pub(crate) fn server_error_line(name: &str, status: u16, attempt: usize, body: &str) -> String {
     format!("[ASN] relay {name} HTTP {status}（第 {attempt} 次）回應內容：{}", body_excerpt(body))

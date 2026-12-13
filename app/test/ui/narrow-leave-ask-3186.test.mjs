@@ -200,6 +200,9 @@ test('#3186 i-3 接線：核心把確認交給內頁、清單頁掛了抽屜、�
   assert.equal(narrowLeaveState().text, CLOUD_LEAVE_TEXT)
   assert.match(read('../../ui/lib/account/cloud-invite.mjs'), /watch\(created, c => \{ reportKey\?\.\(!!c\) \}\)/)
   assert.match(read('../../ui/pages/list/list.html'), /<settings-panel v-if="narrowSet\.panel" v-bind="narrowSet\.panel" :cloud-key="narrowLeave\.setKey"/)
+  const panelSrc = read('../../ui/lib/settings/settings-panel.mjs')
+  assert.match(panelSrc, /provide\(CLOUD_KEY_REPORT, \(\.\.\.a\) => props\.cloudKey\?\.\(\.\.\.a\)\)/)
+  assert.equal(panelSrc.split('provide(CLOUD_KEY_REPORT').length, 2)
   assert.ok(!/cloudKeyScreen/.test(read('../../ui/lib/account/cloud-invite.mjs') + read('../../ui/lib/roster/narrow-leave-ask.mjs')), '沒有模組全域旗標')
 })
 

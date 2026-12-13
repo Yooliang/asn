@@ -133,9 +133,6 @@
       "setupStateOf",
       "setupStep"
     ],
-    "app/ui/lib/notice/secret-ask.mjs": [
-      "TEXT"
-    ],
     "app/ui/lib/onboard/onboard.mjs": [
       "ONBOARD_STORE",
       "TEXT",
