@@ -38,6 +38,7 @@ import { activeFriends } from '../../lib/partner/archive.mjs'
 import { isMergedAway, isNoticeFriend } from '../../lib/notice/notice.mjs'
 import { cloudApi, mobileSetupApi, openLink } from '../../lib/core/tauri.mjs'
 import { createCloudClaim } from '../../lib/account/cloud-claim.mjs'
+import { readClipboard } from '../../lib/rooms/groups.mjs'
 import { knownPeers } from '../../lib/mobile/mobile-known-peers.mjs'
 import { authRouteOf } from '../../lib/account/auth-entry.mjs'
 import { transportsFor } from '../../shells/transports.mjs'
@@ -228,7 +229,7 @@ export function useAccountSwitch({
     const reloginDrawer = createReloginDrawer({
       authApi: accountAuth, verifyApi: knownPeers, reactive, notify: notifyResult,
       openPage: url => openLoginPage(url, SECRET_TEXT.openFail),
-      readClipboard: () => navigator.clipboard.readText(),
+      readClipboard,
       onAuthorized: ({ node }) => { void loadRoster(); void loadAcct(node, true) },   // 帳號頁的「登入已失效」提示跟著消失（#1960）
     })
     // 抽屜佔一筆瀏覽記錄：系統返回鍵退掉那一筆＝按左下那一顆；抽屜自己關掉時把那一筆退掉
