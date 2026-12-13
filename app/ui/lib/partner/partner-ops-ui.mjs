@@ -15,6 +15,7 @@ import { MODEL_NOTE, clearRun, moveRun, opLineNote, runBanner, runFor, setRun } 
 import { switchModelsFor } from '../launch/model-catalog.mjs'
 import { createModelSwitcher } from '../launch/model-switch.mjs'
 import { createModelLoader } from '../launch/local-models.mjs'
+import { dropDraft } from '../chat/draft-store.mjs'
 
 const errText = e => String(e?.message ?? e ?? '').replace(/\s+/g, ' ').trim().slice(0, 80) || '原因不明'
 // 寫進 ui.log 的原文要完整，不截斷（開發紀律三之 2）
@@ -92,7 +93,7 @@ const TOAST_ONLY_OPS = ['archive', 'unarchive']
 // 失敗有兩種去處：
 //   - 名單頁、終端分頁條（不給 failInBar）：走位置 D 的結果提示（showResult，可按 ×、依字數自己消失、滑鼠停上去暫停），白話說發生什麼、怎麼辦（再按也沒用的原因不接重試句）。
 //   - 對話視窗與手機對話頁（failInBar(friend, op) 回 true，也就是那位夥伴的對話正開著、底部那一條看得到）：失敗那一行留在狀態列，
-//     直到下一個結果蓋掉它，不再另外跳提示（對話尾端的記錄由 ChatPane 經固定函式留）。封存與取消封存、或那一條看不到時，仍走結果提示，不會無聲失敗。
+//     依字數 6～12 秒後自己退回額度列（滑鼠停著／手指按住暫停，#3827），不再另外跳提示（對話尾端的記錄由執行器留）。封存與取消封存、或那一條看不到時，仍走結果提示，不會無聲失敗。
 // 狀態列只有一格。手機與電腦用同一份狀態形狀、同一份文字。failAt＝結果提示掛哪個位置（電腦 list／chat，手機不給）。
 // 滑鼠停在狀態列上、手指按著時：hold(id) 暫停倒數，release(id) 從剩下的時間繼續。
 // state＝{ runs }（電腦版傳 reactive 物件）；runs 的形狀與手機相同：{ [夥伴位址]: { op, name, view, seq } }（seq＝這是第幾次送出，留記錄時用來避免重複寫）
@@ -128,8 +129,13 @@ export function createOpRunner({ api, state, onDone = () => {}, onRecord = () =>
     const rec = opLineNote({ op, name, seq: mine, view: v })
     if (rec?.record === true) onRecord({ friendId: id, text: rec.recText ?? rec.text, tone: v.phase === 'failed' ? 'fail' : 'ok', key: 'op', look: 'event', ...(rec.rid ? { rid: rec.rid } : {}) })
     if (v.phase === 'failed') {
-      // 對話開著、底部那一條看得到：失敗那一行留在狀態列（不排消失倒數，直到下一個結果蓋掉），不跳提示
-      if (live && current === id && barOk(friend, op)) { state.runs = setRun(state.runs, id, { op, name, view: v, seq: mine }); return v }
+      // 對話開著、底部那一條看得到：失敗那一行留在狀態列並依字數排 6～12 秒退回額度列（#3827），不跳提示
+      if (live && current === id && barOk(friend, op)) {
+        state.runs = setRun(state.runs, id, { op, name, view: v, seq: mine })
+        const ms = runBanner({ view: v }).hideMs
+        if (ms > 0) arm(id, ms)
+        return v
+      }
       // 其他地方：清掉狀態列、改用結果提示（位置 D）；蓋掉這一位的狀態列只是不再顯示，提示照出
       if (live && current === id) state.runs = clearRun(state.runs, id)
       const b = runBanner({ view: v })
@@ -139,12 +145,15 @@ export function createOpRunner({ api, state, onDone = () => {}, onRecord = () =>
     if (rec && rec.record !== true && v.noted !== true && spoken(friend, op)) showResult('ok', rec.text, { at: failAt })
     const ms = runBanner({ view: v }).hideMs
     if (live && ms > 0 && current === id) arm(id, ms)
-    if (v.phase === 'done') onDone({ op, view: v, friend, input })
+    if (v.phase === 'done') {
+      if (op === 'remove') dropDraft(friend)
+      onDone({ op, view: v, friend, input })
+    }
     return v
   }
   function dismiss(id) { holding.delete(id); dropTimer(id); token.set(id, (token.get(id) ?? 0) + 1); state.runs = clearRun(state.runs, id) }
   const retry = id => { const r = reqs.get(id); return r ? start(r.friend, r.op, r.input) : Promise.resolve(null) }
-  // 暫停倒數：滑鼠停在狀態列上、手指按著時。沒有在倒數的（進行中、失敗）什麼都不做
+  // 暫停倒數：滑鼠停在狀態列上、手指按著時。沒有在倒數的（進行中）什麼都不做
   function hold(id) {
     holding.add(id)
     const d = due.get(id)

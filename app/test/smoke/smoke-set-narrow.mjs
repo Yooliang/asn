@@ -21,12 +21,20 @@ export const SET_NARROW_JS = `
   if (!list || !chat) return { ok: false, why: '找不到名單或對話窗格' };
   const describe = e => e.tagName.toLowerCase() + (typeof e.className === 'string' && e.className.trim() ? '.' + e.className.trim().split(/\\s+/).slice(0, 2).join('.') : '') + '「' + (e.textContent || '').trim().replace(/\\s+/g, ' ').slice(0, 14) + '」';
   const cut = (scope, strict) => {
+    const curPage = ({ list: 'partners', chats: 'chats', me: 'settings', notice: 'notice', page: 'notice' })[document.querySelector('.list-pane .m-tabs button.on')?.getAttribute('data-tab')] || '';
     for (const e of scope.querySelectorAll('*')) {
+      const pg = e.closest?.('.nsw-pg');
+      if (curPage && pg && pg.getAttribute('data-page') !== curPage) continue;
       const cs = getComputedStyle(e);
       if (cs.display === 'none' || cs.visibility === 'hidden') continue;
       const r = e.getBoundingClientRect();
       if (!r.width || !r.height) continue;
+      // 四頁並排（#3498 第 3 步）：非目前頁整頁在視窗外、軌道容器（.body／.nsw-pager）本來就 400% 寬，
+      // 都不是使用者看得到的裁切；目前頁裡的元素照舊全查（部分露出視窗的也查）。
+      if (r.right <= 0 || r.left >= W) continue;
+      if (e.classList.contains('nsw-pager')) continue;
       if (r.right > W + 1 || r.left < -1) return '跑出視窗 ' + describe(e) + '（左 ' + Math.round(r.left) + '、右 ' + Math.round(r.right) + '）';
+      if (e.classList.contains('body')) continue;
       if (e.scrollWidth <= e.clientWidth + 1) continue;
       if (cs.textOverflow === 'ellipsis') { if (strict) return '字被省略號截掉 ' + describe(e) + '（內容寬 ' + e.scrollWidth + '、框寬 ' + e.clientWidth + '）'; continue }
       if (cs.overflowX === 'hidden' || cs.overflowX === 'clip') return '字被裁掉 ' + describe(e) + '（內容寬 ' + e.scrollWidth + '、框寬 ' + e.clientWidth + '）';

@@ -347,6 +347,22 @@ Deno.test("launch_result：model_used 合格才轉送（5 參數版），不合�
   for (const c of calls.slice(1)) assertEquals(c.args, { p_node: "H", p_id: id, p_status: "ok", p_detail: "d" });
 });
 
+Deno.test("launch_result：stuck_code 合格才轉送（連同 p_model_used），格式不合丟掉欄位但整筆仍成功，沒帶照舊", async () => {
+  const { deps, calls } = fakeDeps(() => ({ ok: true }));
+  const id = "22222222-2222-2222-2222-222222222222";
+  const base = { id, status: "unconfirmed", detail: "d" };
+  const replies = [
+    await handleNodeLaunchAction(deps, { id: "H" }, "launch_result", { ...base, stuck_code: "trust" }),
+    await handleNodeLaunchAction(deps, { id: "H" }, "launch_result", { ...base, stuck_code: "Trust" }),
+    await handleNodeLaunchAction(deps, { id: "H" }, "launch_result", { ...base, stuck_code: "a;b" }),
+    await handleNodeLaunchAction(deps, { id: "H" }, "launch_result", { ...base, stuck_code: "x".repeat(33) }),
+    await handleNodeLaunchAction(deps, { id: "H" }, "launch_result", base),
+  ];
+  for (const r of replies) assertEquals(r, { status: 200, body: { ok: true } });
+  assertEquals(calls[0].args, { p_node: "H", p_id: id, p_status: "unconfirmed", p_detail: "d", p_model_used: null, p_stuck_code: "trust" });
+  for (const c of calls.slice(1)) assertEquals(c.args, { p_node: "H", p_id: id, p_status: "unconfirmed", p_detail: "d" });
+});
+
 Deno.test("requestLaunch：一律呼叫 10 參數版；沒帶型號與 pi 時三個參數都明確帶 null", async () => {
   const calls: Array<[string, Record<string, unknown>]> = [];
   const deps = { rpc: (fn: string, a: Record<string, unknown>) => { calls.push([fn, a]); return Promise.resolve({ data: { id: "i", bell_topic: "t" }, error: null }); }, ring: () => Promise.resolve() } as unknown as LaunchDeps;
