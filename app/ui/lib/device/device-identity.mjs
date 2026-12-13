@@ -10,7 +10,7 @@ export const IDENTITY_TEXT = Object.freeze({
   platform: '平台',
   seen: '最後在線',
   version: 'ASN 版本',
-  minSupported: '近 5 天最低版本',
+  minSupported: '近 14 天最低版本',
   online: '現在在線',
   noRecord: '沒有紀錄',
   firstSeen: date => `第一次見到 ${date}`,

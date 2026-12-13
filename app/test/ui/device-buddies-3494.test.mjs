@@ -51,7 +51,7 @@ test('#3494 電腦的設備頁與手機的設備頁都經過 withDeviceBuddies�
   assert.match(voice, /\bchatPins\b[^}]*\} from '\.\/startup-prefs\.mjs'/, 'chatPins 要取自電腦存聊天釘選的那一份（startup-prefs.mjs）')
 })
 
-test('#3882 離線設備顯示最後版本與近 5 天最低版本：在線列優先、沒回報的台不編版本', () => {
+test('#3882 離線設備顯示最後版本與近 14 天最低版本：在線列優先、沒回報的台不編版本', () => {
   const rows = tree({ asn: { Q: [] }, asnLast: { Q: { version: '0.3.20', updatedAt: '2026-12-10T00:00:00Z' } }, minSupported: '0.3.18', version: '0.3.25' })
   assert.equal(rowOf(rows, 'Q').asnVersion, '0.3.20')
   assert.equal(rowOf(rows, 'Q').minSupported, '0.3.18')
