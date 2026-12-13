@@ -153,20 +153,13 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         if due && live.is_some() {
             self.inner.lock().unwrap().last_sweep = Some(now);
         }
-        // 兩份名單在同一把鎖裡取：列在背景重試時從 parked 搬進 sessions，不會剛好兩邊都漏掉
-        let (partners, parked) = {
+        let partners = {
             let g = self.inner.lock().unwrap();
             // 現行的 mux 還活著時只算屬於它的夥伴（換掉的舊 mux 留下的列不算）；認人看列上的代號，同一位只留一筆，還沒認到代號的列不算
-            let in_table = super::mux_watch::first_of_each(g.sessions.iter().filter_map(|s| {
+            super::mux_watch::first_of_each(g.sessions.iter().filter_map(|s| {
                 live_partner_label(live, s.window.mux, &s.kind, (s.window.gui_pid, s.window.started_ms), &s.id, &s.title)?;
                 row_member(s.partner_id.as_ref(), &s.id, &s.title)
-            }));
-            // 暫時接不回的列（#2578 P1a-1）：條件同上，另外帶給監看，不併進上面那份
-            let waiting = super::mux_watch::first_of_each(g.parked.iter().filter_map(|t| {
-                live_partner_label(live, t.mux, &t.kind, (t.pid, t.started_ms), &t.id, &t.title)?;
-                row_member(t.partner_id.as_ref(), &t.id, &t.title)
-            }));
-            (in_table, waiting)
+            }))
         };
         // 名單收完再問一次服務：開頭讀完到這裡之間要下 cli（可能卡很久），服務可能在中間沒了、別的操作核對時
         // 已經把列拿掉。這時當成這一輪看不到服務，監看才不會用空名單蓋掉記住的那份（#2578）
@@ -177,7 +170,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             }
             same
         });
-        Some(super::mux_watch::Observed { live, partners, parked, keyless, stopped: super::mux::stopped_mark(&m.paths.dir), record: m.recorded(), hb, hb_at })
+        Some(super::mux_watch::Observed { live, partners, keyless, stopped: super::mux::stopped_mark(&m.paths.dir), record: m.recorded(), hb, hb_at })
     }
 
     /// 對照表裡開在 mux 的夥伴列（含暫時接不回的）中，認不出是哪位（`row_member` 回 None：還沒有代號或標題沒名字）的有幾列。
