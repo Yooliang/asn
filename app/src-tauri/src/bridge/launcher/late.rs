@@ -35,7 +35,7 @@ impl Launcher {
             tokio::time::sleep(std::time::Duration::from_millis(self.poll_ms)).await;
             if (self.names)().map(|n| n.iter().any(|x| *x == name)).unwrap_or(false) {
                 self.report_used(&l, "ok", &format!("{name} 已開啟"), used.as_deref()).await;
-                let _ = self.tx.send(Launched { id: s("id"), requested_by: s("requested_by"), name, first_message: first_message(&l) });
+                self.hand_over(&l, Launched { id: s("id"), requested_by: s("requested_by"), name, first_message: first_message(&l) });
                 return None;
             }
             if t0.elapsed().as_millis() >= self.confirm_ms as u128 {
@@ -45,6 +45,12 @@ impl Launcher {
         self.record(&l, "gave-up", &format!("{} 分鐘內都沒出現在名單上", self.late_ms / 60_000));
         self.report_gave_up(&l, &name, used.as_deref(), &watch, session.is_some()).await;
         session.map(|session| LateTicket { l, name, used, session })
+    }
+
+    fn hand_over(&self, l: &Value, launched: Launched) {
+        if let Err(e) = self.tx.send(launched) {
+            self.record(l, "hand-over-failed", &format!("開好了但收發橋已在關閉，第一句話沒交出去：{e}"));
+        }
     }
 
     pub(super) async fn watch_late(&self, t: LateTicket) {
@@ -70,6 +76,6 @@ impl Launcher {
         };
         self.record(&t.l, "late-joined", if spoke { "spoke" } else { "fresh" });
         self.report_used(&t.l, "ok", &detail, t.used.as_deref()).await;
-        let _ = self.tx.send(Launched { id: s("id"), requested_by: s("requested_by"), name: t.name, first_message: first });
+        self.hand_over(&t.l, Launched { id: s("id"), requested_by: s("requested_by"), name: t.name, first_message: first });
     }
 }
