@@ -73,7 +73,7 @@ export const ChatPane = {
     } = usePaneCompose({
       props, emit, draft, draftKey, drafts, pickerOpen, nudgeCooling, plusOpen, replying, msgsEl, composeEl, isRoom,
       termViewName, termShown, remoteShown, remoteTyping, remoteBar, rinEl, canRemoteInput, typingShown,
-      typingEndedNote, inputPhase
+      typingEndedNote, inputPhase, say
     })
     const {
       fileEl, photoBusy, pickPhoto, camEl, openCamera, pickCamera, cameraMissed, cameraCancelled, onPaste, shotOk,

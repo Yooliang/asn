@@ -3,8 +3,10 @@
 import { openLink } from '../../core/tauri.mjs'
 import { renderMarkdown } from '../markdown.mjs'
 import {
-  SEND_LABEL, SEND_LABEL_TERM, composeHintTitle, composePlaceholder, composeRemoteHint, composeTermHint
+  SEND_LABEL, SEND_LABEL_TERM, TERM_SEND_BLOCKED, composeHintTitle, composePlaceholder, composeRemoteHint,
+  composeTermHint, isTermComposeHint
 } from '../compose.mjs'
+import { BAR_PRIORITY } from '../../status/bar-status.mjs'
 import { foldBarArrow, SIDE_FOLD_LOCK_TIP, isCollapsed, msgLayout, paneClasses, sideOf } from '../../roster/merge.mjs'
 import { composeReply } from '../reply-quote.mjs'
 import { applyMention, markMentions, mentionOptions, mentionQuery } from '../mention.mjs'
@@ -24,10 +26,10 @@ const { computed, ref, watch, nextTick, reactive, onBeforeUnmount, onMounted, on
 export function usePaneCompose({
   props, emit, draft, draftKey, drafts, pickerOpen, nudgeCooling, plusOpen, replying, msgsEl, composeEl, isRoom, termViewName,
   termShown, remoteShown, remoteTyping, remoteBar, rinEl, canRemoteInput, typingShown, typingEndedNote,
-  inputPhase
+  inputPhase, say
 }) {
     // 看別台的終端時（電腦版）：輸入框直接打進那個終端（#1288），提示字與按鈕字跟著換
-    // 打字或觀看已經因為離開分頁而結束（可重新開始）時退回「傳送」：要不要重新開始由本人用「終端」切換決定，不由輸入框代按
+    // 打字或觀看已經因為離開分頁而結束（可重新開始）時輸入框不代按重新開始、也不寄信（#3905）：字留在框裡，要重新開始或切回對話由本人用「終端」切換決定
     const viewRestartable = computed(() => Boolean(typingEndedNote.value) || (remoteBar.value?.src === 'view' && remoteBar.value.restartable === true))
     // 等你按確認的夥伴（#1638）不能收信，但別台／手機的終端打字與按鍵列照常能用
     const remoteCompose = computed(() => remoteComposeOn({ canInput: canRemoteInput.value, isRoom: isRoom.value, friend: props.friend, restartable: viewRestartable.value }))
@@ -40,6 +42,11 @@ export function usePaneCompose({
     const reopenPartner = () => { abEl.value?.restartPartner?.() }
     const localCompose = computed(() => termShown.value && Boolean(props.termViewApi?.input) && !displayOnly.value)
     const termCompose = computed(() => remoteCompose.value || localCompose.value)
+    const termScreenShown = computed(() => termShown.value || remoteShown.value)
+    const refuseTermSend = () => {
+      console.info('[ASN] 終端畫面送出被擋下，沒有寄成信', JSON.stringify({ termShown: termShown.value, remoteShown: remoteShown.value, termCompose: termCompose.value, hint: composeEl.value?.placeholder || '' }))
+      say?.({ key: 'term-send', text: TERM_SEND_BLOCKED, tone: 'fail', priority: BAR_PRIORITY.failure, record: false })
+    }
     // 提示字上寫的「那台電腦」名：別台的終端才有（本機夥伴的 device 也會有值，是自己這台的名字，所以本機那一支不傳，見 composeHint）
     const termMachine = computed(() => props.friend?.device || props.friend?.machine || props.friend?.nodeName || '')
     const composeHint = computed(() => (composeLocked.value ? displayOnlyHint(props.friend) : termCompose.value ? (remoteCompose.value ? (inputPhase.value !== 'typing' ? composeRemoteHint(termViewName.value, termMachine.value) : composeTermHint(termViewName.value, termMachine.value)) : composeTermHint(termViewName.value)) : composePlaceholder(props.winMode)))
@@ -124,9 +131,9 @@ export function usePaneCompose({
     function sendToTerm(text) {
       unsentKey = draftKey.value
       draft.value = ''; pickerOpen.value = false
-      if (localCompose.value) { nextTick(() => { if (tvEl.value?.sendLine) tvEl.value.sendLine(text); else restoreDraft(text) }); return }
+      if (localCompose.value) { nextTick(() => { if (tvEl.value?.sendLine) tvEl.value.sendLine(text); else { refuseTermSend(); restoreDraft(text) } }); return }
       if (!typingShown.value) remoteTyping.value = true
-      nextTick(() => { if (rinEl.value?.sendLine) rinEl.value.sendLine(text); else restoreDraft(text) })
+      nextTick(() => { if (rinEl.value?.sendLine) rinEl.value.sendLine(text); else { refuseTermSend(); restoreDraft(text) } })
     }
     // 手機看別台終端時的按鍵列、複製畫面文字、登入網址（#1512 B）。按鍵跟輸入框同一條路：還沒在打字就先開始，開始了才送；
     // 那台交給窗格前照樣重讀畫面，停在需要人確認的畫面時數字、Enter、方向鍵會被拿掉（會告訴本人），這裡不另開繞過檢查的入口
@@ -174,6 +181,7 @@ export function usePaneCompose({
     }
     function send() {
       if (termCompose.value) { const t = draft.value.trim(); if (t) sendToTerm(t); return }
+      if (draft.value.trim() && (termScreenShown.value || isTermComposeHint(composeEl.value?.placeholder))) { refuseTermSend(); return }
       let text = draft.value.trim(); if (!text || displayOnly.value) return
       const rep = replying.value
       if (rep) text = composeReply(rep, text)   // 引用行＋自動 @ 原作者＋使用者打的字

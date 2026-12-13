@@ -24,3 +24,5 @@ export const composeRemoteHint = (name, machine = '') => `看${machine || ''}「
  *  別台的終端寫機器名：「直接輸入至終端 demo（辦公室）」；本機的終端沒有機器名，只寫名字：「直接輸入至終端 demo」。
  *  句子是擁有者 2026-12-06 選定的：手機 360 寬復古外觀的輸入框剛好放得下（字寬 237、可用寬 240），再加字會被截 */
 export const composeTermHint = (name, machine = '') => `直接輸入至終端 ${name || '這位夥伴'}${machine ? `（${machine}）` : ''}`
+export const isTermComposeHint = hint => typeof hint === 'string' && (hint.startsWith('直接輸入至終端') || hint.endsWith('送出即打字'))
+export const TERM_SEND_BLOCKED = '這句沒有送出，字留在輸入框裡。終端接上後再送一次，或切回對話再傳送。'
