@@ -54,7 +54,7 @@ export function agoText(iso, now = Date.now()) {
   return `${Math.floor(s / 86400)} 天前`
 }
 
-// 清單的一列：從來沒上線過＝等代理上線；3 分鐘內有呼叫＝在線；其餘＝離線（最後上線時間）
+// 清單的一列：從來沒上線過＝等代理上線；5 分鐘內有呼叫＝在線；其餘＝離線（最後上線時間）
 export function rowView(n, now = Date.now()) {
   const name = typeof n?.name === 'string' && n.name ? n.name : DEFAULT_NAME
   if (!n?.last_seen_at) return { id: n?.id ?? '', name, state: 'waiting', status: '等代理上線', title: '代理還沒有用金鑰連上來' }
