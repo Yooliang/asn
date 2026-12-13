@@ -55,7 +55,7 @@ export const ChatPane = {
     // 對話底部那一條：訊息管理員先建好，各區塊只用 say／bar.withdraw 說話（lib/status/bar-status.mjs）
     const { bar, say, barMsg, fid } = usePaneBar({ props, emit })
     const {
-      draft, pickerOpen, nudgeCooling, plusOpen, onToolbarClick, replying, msgsEl, composeEl, onOpNote, onOpRecord, opLine,
+      draft, draftKey, drafts, pickerOpen, nudgeCooling, plusOpen, onToolbarClick, replying, msgsEl, composeEl, onOpNote, onOpRecord, opLine,
       opHold, opRelease, opPressHold, opPressRelease, isRoom, opsItems, groupItems, pickMenu, isAsn,
       termViewName, termPartnerId, termEntryView, canTermView, stuckNoteText, termViewOn, termShown, canRemote,
       remoteOn, remoteShown, remoteTyping, remoteBar, rinEl, setRemoteBar, canRemoteInput,
@@ -65,13 +65,13 @@ export const ChatPane = {
     const {
       composeLocked, tvEl, onTermUsed, abEl, canReopen, reopenPartner, termCompose, composeHint, composeTitle, sendLabel,
       collapsed, classes, side, displayOnly, loginText, isNotice, warn, barArrow, foldLocked, foldTip, lay,
-      isLine, lineRow, lrows, scrollDown, getKeep, setKeep, setHoldUntil, noteText, onScroll, onRemoteScreen,
+      isLine, lineRow, lrows, scrollDown, followTail, showLatest, getKeep, setKeep, setHoldUntil, noteText, onScroll, onRemoteScreen,
       keyRowShown, keysUsable, pressKey, confirmNote, waitSnap, numberKeyList, urlRow, onUrlRow, copyNote, copyScreen, openLogin,
       restoreDraft, send, mention, menuEl, mentionMore, syncMore, bodyHtml, composeFocus, lcToolsOpen,
       lcTyping, openLcTools, onComposeFocus, onComposeBlur, onDraftInput, pickMention, onComposeKey, onEnter,
       nudge
     } = usePaneCompose({
-      props, emit, draft, pickerOpen, nudgeCooling, plusOpen, replying, msgsEl, composeEl, isRoom,
+      props, emit, draft, draftKey, drafts, pickerOpen, nudgeCooling, plusOpen, replying, msgsEl, composeEl, isRoom,
       termViewName, termShown, remoteShown, remoteTyping, remoteBar, rinEl, canRemoteInput, typingShown,
       typingEndedNote, inputPhase
     })
@@ -80,7 +80,7 @@ export const ChatPane = {
       annot, startShot, annotDone, annotCancel, viewer, viewerHere, viewerOpen, zoom, zoomer, pvStyle, pvTall, onPvLoad, expired, revealSaved, openSaved,
       wantInline, imgsOf, filesOf, picState, picSrc, picBox, picActs, picNote, picBig, gridCellPx, attItems, fileItems, fileHint,
       actPhoto, openPhoto, stepViewer, swipeDown, swipeUp, swipeCancel, saveViewer, closeViewer
-    } = usePanePhoto({ props, emit, draft, pickerOpen, msgsEl, composeEl, bar, say, fid })
+    } = usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen, msgsEl, composeEl, bar, say, fid })
     const {
       insertEmo, micClick, canReply, startReply, actAt, tapMsg, cancelReply, msgQuote, jumpTo,
       onRefDown, onRefMove, onRefUp, onRefMenu, onRefKey, spkOff, spkVendorKey, speakerAv, msgKey, msgTier,
@@ -88,8 +88,8 @@ export const ChatPane = {
       showDictBtn, dictPhase, dictTip, dictClick, voiceView, voiceEdit, voiceRetry, voiceSend, shownBody, voiceNote, voiceFail, closeDup, dupPressed, docEl,
       onBodyClick, copyMsg
     } = usePaneTalk({
-      props, emit, draft, pickerOpen, replying, msgsEl, composeEl, isRoom, displayOnly, isNotice, scrollDown,
-      getKeep, setKeep, setHoldUntil, shotOk, viewer, stepViewer, closeViewer, bar, say, fid, send
+      props, emit, draft, draftKey, drafts, pickerOpen, replying, msgsEl, composeEl, isRoom, displayOnly, isNotice, scrollDown,
+      getKeep,setKeep, setHoldUntil, shotOk, viewer, stepViewer, closeViewer, bar, say, fid, send
     })
     // header 的個人訊息：背景工作件數已經在「工作項目」大按鈕上，拿掉那段（#539 之三）；群組照舊
     // 手機（noBar）沒有那顆按鈕，件數照樣留在個人訊息裡
@@ -113,7 +113,7 @@ export const ChatPane = {
     // 僅顯示列在這裡打開終端時（#3113），下面的訊息區收起來；換夥伴就放開
     const waitTermOn = ref(false)
     watch(() => props.friend?.id, () => { waitTermOn.value = false })
-    return { waitTermOn, usageV, usageShown, usageRecalc, usageSince, usageSinceReset, barMsg, barLook, bar, say, abEl, canReopen, reopenPartner, opHold, opRelease, opPressHold, opPressRelease, onOpNote, onOpRecord, confirmNote, stuckNoteText, TERM_KEYS, KEYS_TEXT, keyRowShown, keysUsable, pressKey, copyScreen, copyNote, numberKeyList, urlRow, onUrlRow, openLogin, onRemoteScreen, lineRow, composeFocus, lcToolsOpen, lcTyping, openLcTools, onComposeFocus, onComposeBlur, camEl, openCamera, pickCamera, cameraMissed, cameraCancelled, canJump, jumpLabel, jumpMember, onSpk, isLine, lrows, clockLabel, sysLine, sentStateText, plusOpen, onToolbarClick, sendLabel, termCompose, inputPhase, waitSnap, onInputRefused, restoreDraft, tvEl, onTermUsed, rvEl, typingEndedNote, rinEl, setRemoteBar, remoteLive, mSwitch, mToggle, showMsgs, showTerm, TERM_BTN_MSG, TERM_BTN_TERM, paneTermShown, remoteTyping, canRemoteInput, typingShown, INPUT_LABEL, INPUT_TIP, canRemote, remoteOn, remoteShown, termBar, canTermView, termViewOn, termShown, termEntryView, toggleTerm, termViewName, termPartnerId, dupCloseLabel, closeDup, dupPressed, toPsm, displayOnly, composeLocked, DISPLAY_ONLY_TAG, actAt, tapMsg, replying, canReply, startReply, copyMsg, cancelReply, msgQuote, jumpTo, mention, menuEl, mentionMore, syncMore, MENTION_MORE_HINT, bodyHtml, onDraftInput, pickMention, onComposeKey, speakerAv, spkOff, spkVendorKey, isRoom, opsItems, groupItems, pickMenu, isVoiceMsg, showDictBtn, dictPhase, dictTip, dictClick, voiceView, voiceEdit, voiceRetry, voiceSend, shownBody,CALL_END_NOTE, showCallBtn, isAsn, isNotice, noticeDevOf, warn, loginText, renderMarkdown, onBodyClick, onRefDown, onRefMove, onRefUp, onRefMenu, onRefKey, onEnter, call, callActive, startCall, hangUp, micClick, msgKey, msgTier, msgStatusTip, readLabel, readTitle, spk, speaking, speakTip, speak, micTip, docEl, FILE_ACCEPT, formatBytes, STATUS, EMO, sideCol, side, composeHint, composeTitle, collapsed, classes, lay, barArrow, foldTip, draft, pickerOpen, nudgeCooling, msgsEl, composeEl, noteText, onScroll, emo, plain, initial, fmt, fmtDate, send, nudge, insertEmo, fileEl, shotOk, annot, startShot, annotDone, annotCancel, photoBusy, revealSaved, openSaved, pickPhoto, onPaste, viewer, viewerHere, viewerOpen, expired, openPhoto, saveViewer, closeViewer, stepViewer, swipeDown, swipeUp, swipeCancel, photoTitle,foldLocked, zoom, zoomer, pvStyle, pvTall, onPvLoad, imgsOf, filesOf, picState, picSrc, picBox, picActs, picNote, picBig, gridCellPx, attItems, fileItems, fileHint, actPhoto, useGrid, wantInline, NOTICE_SCREEN_LABEL }
+    return { waitTermOn, usageV, usageShown, usageRecalc, usageSince, usageSinceReset, barMsg, barLook, bar, say, abEl, canReopen, reopenPartner, opHold, opRelease, opPressHold, opPressRelease, onOpNote, onOpRecord, confirmNote, stuckNoteText, TERM_KEYS, KEYS_TEXT, keyRowShown, keysUsable, pressKey, copyScreen, copyNote, numberKeyList, urlRow, onUrlRow, openLogin, onRemoteScreen, lineRow, composeFocus, lcToolsOpen, lcTyping, openLcTools, onComposeFocus, onComposeBlur, camEl, openCamera, pickCamera, cameraMissed, cameraCancelled, canJump, jumpLabel, jumpMember, onSpk, isLine, lrows, clockLabel, sysLine, sentStateText, plusOpen, onToolbarClick, sendLabel, termCompose, inputPhase, waitSnap, onInputRefused, restoreDraft, tvEl, onTermUsed, rvEl, typingEndedNote, rinEl, setRemoteBar, remoteLive, mSwitch, mToggle, showMsgs, showTerm, TERM_BTN_MSG, TERM_BTN_TERM, paneTermShown, remoteTyping, canRemoteInput, typingShown, INPUT_LABEL, INPUT_TIP, canRemote, remoteOn, remoteShown, termBar, canTermView, termViewOn, termShown, termEntryView, toggleTerm, termViewName, termPartnerId, dupCloseLabel, closeDup, dupPressed, toPsm, displayOnly, composeLocked, DISPLAY_ONLY_TAG, actAt, tapMsg, replying, canReply, startReply, copyMsg, cancelReply, msgQuote, jumpTo, mention, menuEl, mentionMore, syncMore, MENTION_MORE_HINT, bodyHtml, onDraftInput, pickMention, onComposeKey, speakerAv, spkOff, spkVendorKey, isRoom, opsItems, groupItems, pickMenu, isVoiceMsg, showDictBtn, dictPhase, dictTip, dictClick, voiceView, voiceEdit, voiceRetry, voiceSend, shownBody,CALL_END_NOTE, showCallBtn, isAsn, isNotice, noticeDevOf, warn, loginText, renderMarkdown, onBodyClick, onRefDown, onRefMove, onRefUp, onRefMenu, onRefKey, onEnter, call, callActive, startCall, hangUp, micClick, msgKey, msgTier, msgStatusTip, readLabel, readTitle, spk, speaking, speakTip, speak, micTip, docEl, FILE_ACCEPT, formatBytes, STATUS, EMO, sideCol, side, composeHint, composeTitle, collapsed, classes, lay, barArrow, foldTip, draft, pickerOpen, nudgeCooling, msgsEl, composeEl, noteText, onScroll, showLatest, toLatest: scrollDown, scrollDown: followTail, emo, plain, initial, fmt, fmtDate, send, nudge, insertEmo, fileEl, shotOk, annot, startShot, annotDone, annotCancel, photoBusy, revealSaved, openSaved, pickPhoto, onPaste, viewer, viewerHere, viewerOpen, expired, openPhoto, saveViewer, closeViewer, stepViewer, swipeDown, swipeUp, swipeCancel, photoTitle,foldLocked, zoom, zoomer, pvStyle, pvTall, onPvLoad, imgsOf, filesOf, picState, picSrc, picBox, picActs, picNote, picBig, gridCellPx, attItems, fileItems, fileHint, actPhoto, useGrid, wantInline, NOTICE_SCREEN_LABEL }
   },
   template: CHATPANE_TEMPLATE,
 }

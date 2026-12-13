@@ -13,7 +13,8 @@ import { createGroupApi } from '../../lib/rooms/groups.mjs'
 import { createCardGate, createRoomHub } from '../../lib/rooms/room-hub.mjs'
 import { createRoomPollCounter } from '../../lib/rooms/room-poll-counter.mjs'
 import { createRoomBellGate } from '../../lib/rooms/bell-rooms.mjs'
-import { createPacedQuery } from '../../lib/core/paced-query.mjs'
+import { createPacedQuery, wakeOnForeground } from '../../lib/core/paced-query.mjs'
+import { createViewingRefill } from '../../lib/core/foreground-refill.mjs'
 import { pageNetwork, pageScreen, windowScreen } from '../../shells/page-screen.mjs'
 import { isRoomChat, roomChatId, roomIdOf, roomPseudoFriend } from '../../lib/mobile/mobile-rooms.mjs'
 import { avatarSrc, isAvatarDataUrl, selfAvatarSrc } from '../../lib/avatar/avatar.mjs'
@@ -149,6 +150,7 @@ export const narrowBack = createNarrowBack({
   hasChat: () => ui.tabs.length > 0,
   showList: () => { pane.showList = true },
   showChat: () => { pane.showList = false },
+  setSheet: record => { narrowSheetNav.sheet = record },
 })
 export const narrowFourthSt = reactive(narrowFourthState())
 export const narrowSetSt = reactive({ acctTab: 'devices' })
@@ -164,6 +166,12 @@ export const enterChatPane = () => {
   if (!narrowFourthSt.viewing) { narrowBack.enter(); return }
   if (!narrowFourth.leave({ run: narrowBack.enter })) void narrowFourth.whenSettled().then(enterChatPane)
 }
+export const narrowSheetNav = reactive({ sheet: '' })
+export const narrowSheetGate = {
+  busy: () => narrowBack.busy() || narrowFourth.busy(),
+  whenSettled: () => Promise.all([narrowBack.whenSettled(), narrowFourth.whenSettled()]).then(() => {}),
+}
+export const pushNarrowSheet = record => { narrowBack.pushSheet(record) }
 window.addEventListener('popstate', e => { narrowBack.onPop(e.state); narrowFourth.onPop(e.state) })
 // 實際生效的頭像模式與文字底色（LINE 風格固定、其他外觀照使用者的值）。只用來「讀」；存檔與設定頁仍是 ui.dpMode／ui.bubble 自己的值，不會被洗掉
 export const lookNow = computed(() => effectiveLook(skin.value, { dpMode: ui.dpMode, bubble: ui.bubble }))
@@ -276,6 +284,13 @@ export const pushLog = id => {
   logs[id] = l; emit('asn:log', { id, log: l })
   if (room) emit('asn:room', { id, cards: hub.st.cards[roomIdOf(id)] ?? [], note: hub.st.note })
 }
+const refillViewing = createViewingRefill({
+  active: () => ui.active, covered: coveredByList, narrow: () => narrowNow().narrow,
+  markRead: id => core.markRead(id), syncHistory: id => core.syncHistory(id), syncReads: () => core.syncReads(),
+  readRoom: plan => hub.read(roomIdOf(plan.id)).then(() => { pushLog(plan.id); sync() }),
+  pushLog, noticeId: NOTICE_ID,
+})
+if (!info.shot) wakeOnForeground(pageScreen, [refillViewing])
 // 群組訊息編號（#1530）點了、那一則還沒載入：opts.toSeq＝要往前補載到哪一則；補完推一次記錄（分開模式的對話視窗經 asn:log 先收到）
 const roomBack = async (id, seq) => { const r = await hub.loadBack(roomIdOf(id), seq); pushLog(id); return r }
 export const loadOlder = (id, opts) => (isRoomChat(id) ? (Number.isInteger(opts?.toSeq) ? roomBack(id, opts.toSeq) : Promise.resolve({ more: false, added: 0 })) : core.loadOlder(id))

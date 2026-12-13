@@ -20,7 +20,7 @@ import { NOTICE_CHAT_LEAD, noticeChatBody, noticeScreen } from '../../notice/not
 const { nextTick, ref, watch, computed, onBeforeUnmount, onMounted } = Vue
 
 export function usePaneTalk({
-  props, emit, draft, pickerOpen, replying, msgsEl, composeEl, isRoom, displayOnly, isNotice, scrollDown,
+  props, emit, draft, draftKey, drafts, pickerOpen, replying, msgsEl, composeEl, isRoom, displayOnly, isNotice, scrollDown,
   getKeep, setKeep, setHoldUntil, shotOk, viewer, stepViewer, closeViewer, bar, say, fid, send
 }) {
     function insertEmo(code) {
@@ -147,12 +147,13 @@ export function usePaneTalk({
       onBeforeUnmount(() => { void call.end() })
     }
     // ---- 語音輸入（手機）：邊講邊放進輸入框，不自動送出；通話中不給按（外殼的事件接收者只有一個） ----
-    let dictShown = null, releaseBack = null
+    let dictShown = null, releaseBack = null, dictKey = ''
     const dictBase = ref(''), voiceOpen = ref(false)
-    const dictEdited = () => dictShown !== null && draft.value !== dictShown
+    const dictEdited = () => dictShown !== null && drafts.read(dictKey) !== dictShown
     const dictShow = text => {
       if (dictShown === null || dictEdited()) return false
-      draft.value = dictShown = appendDictation(dictBase.value, text)
+      dictShown = appendDictation(dictBase.value, text)
+      drafts.write(dictKey, dictShown)
       return true
     }
     const dict = props.dictApi?.newDictation ? props.dictApi.newDictation({
@@ -162,7 +163,7 @@ export function usePaneTalk({
     const showDictBtn = computed(() => !!dict)
     const dictPhase = computed(() => dict?.state.phase || 'idle')
     const dictTip = computed(() => DICT_TIP[dictPhase.value] || DICT_TIP.idle)
-    const startDictation = () => { dictBase.value = dictShown = draft.value; void dict.start() }
+    const startDictation = () => { dictKey = draftKey.value; dictBase.value = dictShown = draft.value; void dict.start() }
     const closeVoice = ({ focus = false } = {}) => {
       if (!voiceOpen.value) return
       voiceOpen.value = false

@@ -244,8 +244,9 @@ test('Grok：帳號庫清單進狀態；切換呼叫本機指令並重抓；遠�
 
 test('手機要求切換後的彈窗：Claude 不說要重開、不提已併掉的舊選項，指到現在的「允許切換帳號」（Grok 照舊要重開）', async () => {
   const fs = await import('node:fs')
-  const html = fs.readFileSync(new URL('../../ui/pages/list/list.html', import.meta.url), 'utf8')
-  const block = html.slice(html.indexOf('accounts.state.incoming.length'), html.indexOf('av-menu launch-picker'))
+  const src = fs.readFileSync(new URL('../../ui/parts/account-dialogs.mjs', import.meta.url), 'utf8')
+  const block = src.slice(src.indexOf('export const AsnAcctIncoming'))
+  assert.ok(block.length > 0 && block.includes('export const AsnAcctDone'), '找不到兩個彈窗元件')
   assert.ok(block.includes('不用再到這台確認') === false, '舊選項已整合進「允許切換帳號」')
   assert.ok(block.includes('「允許切換帳號」'))
   assert.ok(!/Claude 視窗要關掉重開/.test(block), 'Claude 切換不用重開')

@@ -1,0 +1,85 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import { EXPECTED_STRUCTURE, KNOWN_DIFFS, STRUCTURE_JS, knownDiffProblems, structureDiffs } from '../smoke/structure-compare.mjs'
+import width390 from '../smoke/probes/width390.mjs'
+
+const clone = v => JSON.parse(JSON.stringify(v))
+
+test('#3497 甲：對話頁與「＋」選單三套外觀都有手機與窄版的期望結構，已知差異清單與實際差異一致', () => {
+  assert.deepEqual(Object.keys(EXPECTED_STRUCTURE.chat), ['aero', 'modern', 'line'])
+  assert.deepEqual(Object.keys(EXPECTED_STRUCTURE.plus), ['aero', 'modern', 'line'])
+  for (const page of Object.values(EXPECTED_STRUCTURE)) for (const sides of Object.values(page)) {
+    assert.ok(sides.phone && sides.narrow)
+  }
+  assert.deepEqual(knownDiffProblems(), [])
+  assert.ok(KNOWN_DIFFS.every(d => d.issue && d.why))
+})
+
+test('#3497 甲還原驗證一：窄版多一處沒登記的結構差異會紅', () => {
+  const changed = clone(EXPECTED_STRUCTURE)
+  changed.chat.aero.narrow.tabs.place = '下'
+  const problems = knownDiffProblems(changed)
+  assert.ok(problems.some(p => p.includes('chat/aero/tabs')), problems.join('\n'))
+  assert.ok(structureDiffs(changed.chat.aero.phone, changed.chat.aero.narrow).length > 0)
+})
+
+test('#3497 甲還原驗證二：已知差異修好卻還留在清單會紅，清單只准減少', () => {
+  const fixed = clone(EXPECTED_STRUCTURE)
+  fixed.chat.line.narrow.head = clone(fixed.chat.line.phone.head)
+  const problems = knownDiffProblems(fixed)
+  assert.ok(problems.some(p => p.includes('chat/line/head') && p.includes('只准減少')), problems.join('\n'))
+})
+
+test('#3497 甲：390 情境兩邊都接上同一份結構擷取，手機對話、手機「＋」、窄版對話、窄版「＋」都在', () => {
+  const probe = fs.readFileSync(new URL('../smoke/probes/width390.mjs', import.meta.url), 'utf8')
+  for (const kind of ['phone-chat', 'phone-plus']) assert.ok(probe.includes(`width390: '${kind}'`), kind)
+  assert.ok(probe.includes("kind === 'chat' || kind === 'plus'"))
+  assert.ok(probe.includes('STRUCTURE_JS'))
+  for (const sel of ['.m-tabs', '.m-chathead', '.m-plus-wrap > button', '.m-plus-menu button']) assert.ok(STRUCTURE_JS.includes(sel), sel)
+})
+
+test('#3497 甲：分頁圖示照外觀實際（Aero 藏線條圖示、LINE 對話藏分頁列），窄版對話夾具保留選中的分頁', () => {
+  assert.equal(EXPECTED_STRUCTURE.chat.aero.phone.tabs.icons, 0)
+  assert.equal(EXPECTED_STRUCTURE.chat.modern.phone.tabs.icons, 4)
+  assert.equal(EXPECTED_STRUCTURE.chat.line.phone.tabs.icons, 0)
+  assert.ok(!EXPECTED_STRUCTURE.chat.line.phone.head.includes('喚醒'))
+  assert.ok(EXPECTED_STRUCTURE.chat.line.narrow.head.includes('喚醒'))
+  const base = { store_load: { values: { me: JSON.stringify({ tabs: ['P~demo'] }) } } }
+  const t = width390.table({ probe: { width390: 'chat' } }, base)
+  const me = JSON.parse(t.store_load.values.me)
+  assert.equal(me.winMode, 'merged')
+  assert.deepEqual(me.tabs, ['P~demo'])
+  assert.equal(t.relay_list.members[0].agents[0].online, false)
+})
+
+test('#3497 甲：手機與窄版對話餵同一份離線可喚醒夥伴資料，已知差異只剩喚醒一條掛 #3186', () => {
+  const base = { store_load: { values: { me: JSON.stringify({ session: { tabs: [{ id: 'x' }], active: { id: 'x' } } }) } } }
+  const phone = width390.table({ probe: { width390: 'phone-chat' } }, base)
+  const narrow = width390.table({ probe: { width390: 'chat' } }, base)
+  assert.deepEqual(phone.relay_list, narrow.relay_list)
+  assert.deepEqual(phone.android_launchers, narrow.relay_launchers)
+  assert.equal(phone.relay_list.members[0].agents[0].online, false)
+  assert.equal(phone.android_launchers.machines[0].node, phone.relay_list.members[0].id)
+  assert.equal(phone.android_launchers.machines[0].online, true)
+  assert.ok(phone.android_launchers.machines[0].launcher)
+  assert.deepEqual(KNOWN_DIFFS.map(d => d.issue), [3186])
+  assert.deepEqual(EXPECTED_STRUCTURE.chat.line.narrow.head, ['返回', '名牌（名字、副標）', '喚醒', '更多'])
+  assert.ok(KNOWN_DIFFS[0].why.includes('不主動查電腦狀態'))
+  assert.ok(KNOWN_DIFFS[0].why.includes('開過「⋯」選單載入後才出現喚醒'))
+  assert.ok(KNOWN_DIFFS[0].why.includes('換根後消失'))
+})
+
+test('#3497 甲還原驗證四：已登記差異的同一處多一項沒登記會紅並點名那一項', () => {
+  const changed = clone(EXPECTED_STRUCTURE)
+  changed.chat.line.narrow.head = [...changed.chat.line.narrow.head, '終端']
+  const problems = knownDiffProblems(changed)
+  assert.ok(problems.some(p => p.includes('chat/line/head') && p.includes('「終端」') && p.includes('沒登記')), problems.join('\n'))
+})
+
+test('#3497 甲還原驗證三：喚醒差異修好卻還留在清單會紅並點名 #3186', () => {
+  const fixed = clone(EXPECTED_STRUCTURE)
+  fixed.chat.line.phone.head = ['返回', '名牌（名字、副標）', '喚醒', '更多']
+  const problems = knownDiffProblems(fixed)
+  assert.ok(problems.some(p => p.includes('#3186') && p.includes('只准減少')), problems.join('\n'))
+})
