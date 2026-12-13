@@ -251,6 +251,22 @@ pub enum Why {
     Failed,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Hold {
+    Quota,
+    Unknown,
+}
+
+impl Hold {
+    pub fn of(why: &Why) -> Option<Hold> {
+        match why {
+            Why::Quota { .. } => Some(Hold::Quota),
+            Why::Unknown => Some(Hold::Unknown),
+            Why::Off | Why::Failed => None,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Phase {
     Counting,
@@ -305,6 +321,7 @@ pub enum Act {
     Handover { sid: String, name: String, count: u32, auto: bool, pct5: Option<u32>, ctx_pct: Option<u8> },
     /// `n` 是設定的次數（「壓縮 N 次自動交接」），通知文字要用它，不是 `count`（實際壓了幾次）
     Mail { sid: String, name: String, count: u32, kind: MailKind, n: u32 },
+    Hold { sid: String, name: String, count: u32, why: Why },
 }
 
 #[derive(Clone, Debug)]
@@ -333,6 +350,7 @@ pub struct Tracker {
     /// 上次叫了卻沒動手的視窗：排在沒延後的後面、彼此間最久沒被叫的在前，別讓誰一直佔著「一輪一個」的名額；連續忙的要隔一陣子才再叫
     deferred: SessionIdTable<Deferred>,
     defer_seq: u64,
+    held: SessionIdTable<Hold>,
 }
 
 /// 這一輪的判斷輸入
@@ -419,6 +437,7 @@ impl Tracker {
         // 視窗不在了就忘掉（交接中的留著；做完的記在 `ledger`，免得名單閃一下又出現時重複觸發）
         self.sess.retain(|sid, s| live.contains(sid.as_str()) || s.phase == Phase::Handing);
         self.seen.retain(|sid, _| live.contains(sid.as_str()));
+        self.held.retain(|sid, _| live.contains(sid.as_str()));
         let live_keys: HashSet<AlertKey> = i.wins.iter().filter_map(|w| AlertKey::of(None, Some(&w.sid))).collect();
         self.ledger.prune(i.now, &live_keys);
         let mut order: Vec<&Win> = i.wins.iter().collect();
@@ -461,7 +480,11 @@ impl Tracker {
             }
             // 這個視窗可能用自訂設定資料夾：額度不能代表它，當讀不到
             let q = if w.custom_config { &Quota::Unknown } else { i.quota };
-            match judge(i.enabled, q) {
+            let verdict = judge(i.enabled, q);
+            if verdict.is_ok() {
+                self.held.remove(&w.sid);
+            }
+            match verdict {
                 Ok(_) if auto_taken || self.deferred.get(&w.sid).is_some_and(|d| d.backing_off(i.now)) => {}
                 Ok(pct5) => {
                     auto_taken = true;
@@ -477,10 +500,15 @@ impl Tracker {
                 }
                 Err(why) => {
                     s.phase = Phase::Remind(why.clone());
+                    let hold = Hold::of(&why).filter(|h| self.held.get(&w.sid) != Some(h));
                     // 每一輪最多寄一封：寄過的輪數記在存檔裡，ASN 重開、視窗暫時不在名單上都不會再寄第二封
                     if !self.ledger.mailed(&key, round) {
                         self.ledger.mark_mailed(key, round, i.now);
-                        acts.push(Act::Mail { sid: w.sid.clone(), name: w.name.clone(), count: w.count, kind: MailKind::Remind(why), n: i.n });
+                        acts.push(Act::Mail { sid: w.sid.clone(), name: w.name.clone(), count: w.count, kind: MailKind::Remind(why.clone()), n: i.n });
+                    }
+                    if let Some(h) = hold {
+                        self.held.insert(w.sid.clone(), h);
+                        acts.push(Act::Hold { sid: w.sid.clone(), name: w.name.clone(), count: w.count, why });
                     }
                 }
             }
@@ -684,7 +712,7 @@ pub fn mail_fields(k: &MailKind) -> (&'static str, Option<&'static str>, Option<
 /// 這一刻的額度：設備頁那份「目前登入帳號」的讀數（讀不到、過期、自訂設定資料夾都是 Unknown）
 pub fn quota_now(now_ms: i64) -> (Quota, Option<String>) {
     let home = crate::claude_accounts::claude_home();
-    let (view, why) = crate::claude_quota::state_view_why(&home);
+    let (view, why) = crate::claude_quota::state_view_why(&home, crate::claude_dirs::env_value());
     quota_with_reason(&view, custom_config_dir().then_some("custom_config_dir:asn_env"), why, now_ms)
 }
 
@@ -702,6 +730,8 @@ mod tests_abandon;
 mod tests_busy;
 #[cfg(test)]
 mod tests_calibrate;
+#[cfg(test)]
+mod tests_hold;
 #[cfg(test)]
 mod tests_ledger;
 #[cfg(test)]

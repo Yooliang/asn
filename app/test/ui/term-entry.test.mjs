@@ -264,7 +264,7 @@ test('#2277 到終端怎麼選只有一份來源：前端小字由 screen_catalo
   assert.ok(backgroundRestoreNoticeText('小乙').body.includes(`「${yes}」`))
 })
 // ---- 暫時接不回：定期重問，接回後按鈕自己亮起來 ----
-import { TERM_WAIT_POLL_MS, createWaitPoll } from '../../ui/lib/term/term-entry.mjs'
+import { TERM_REPROBE_DELAYS_MS, TERM_WAIT_POLL_MS, createReprobe, createWaitPoll } from '../../ui/lib/term/term-entry.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'
 
 /** 假計時器：tick() 觸發所有還活著的計時器一次 */
@@ -380,4 +380,24 @@ test('第 2 格：離線卡在第一次問的畫面時是「終端」不是「�
   assert.equal(w.label, '喚醒', '沒有卡住的標記：照舊')
   assert.ok(!w.term)
   assert.ok(off({ term: true, termStuck: true, phone: true }).label !== TERM_LABEL, '手機不給這個例外')
+})
+
+test('#2036 切換模型後有界重查終端狀態：照時刻查、查完就停、再 start 取消上一輪、stop 不再查', () => {
+  const scheduled = []
+  let calls = 0
+  const rp = createReprobe({
+    probe: () => { calls++ },
+    setTimer: (fn, ms) => { scheduled.push({ fn, ms, live: true }); return scheduled.length - 1 },
+    clearTimer: id => { scheduled[id].live = false },
+  })
+  assert.deepEqual(TERM_REPROBE_DELAYS_MS, [0, 5_000, 15_000, 30_000], '重查時刻固定四次')
+  rp.start()
+  assert.deepEqual(scheduled.filter(t => t.live).map(t => t.ms), [0, 5_000, 15_000, 30_000])
+  for (const t of scheduled.filter(t => t.live)) t.fn()
+  assert.equal(calls, 4)
+  rp.start()
+  const second = scheduled.filter(t => t.live)
+  rp.stop()
+  assert.equal(scheduled.filter(t => t.live).length, 0, 'stop 後沒有還活著的計時器')
+  assert.ok(second.length > 0)
 })

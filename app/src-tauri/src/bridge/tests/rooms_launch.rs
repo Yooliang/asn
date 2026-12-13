@@ -1,6 +1,6 @@
 //! 第二段（群組、附件、孤兒、舊橋退出後接手）與第三段（遠端開視窗）的整合測試。
 //! 只連 127.0.0.1 的假後端、假 worker、假視窗程式；工作資料夾都是暫存資料夾，不碰真的 bridge.pid。
-use super::*; mod headless_2863; mod stuck_3786;
+use super::*; mod headless_2863; mod stuck_3786; mod late_3815;
 use crate::nowin::NoWindow;
 use crate::bridge::launcher::{self, LaunchEnv, Launched, Launcher};
 use crate::bridge::rooms::{room_uuid, ROOM_HINT};
@@ -974,7 +974,7 @@ fn 守門_遠端終端路徑不碰本機授權與本機開窗入口_start_term_�
     assert!(!body.contains("grant_local_cwd"), "{body}");
     assert!(body.contains("terms.start(tool, cwd, config)"), "只把 tool、cwd、設定交給 TermService::start");
     // begin_term 開終端只呼叫 env.start_term，不碰 env.start／enqueue_background
-    let bt = launcher_src.split("async fn begin_term(").nth(1).unwrap().split("async fn wait_for_window(").next().unwrap();
+    let bt = launcher_src.split("async fn begin_term(").nth(1).unwrap().split("async fn wait_for_background(").next().unwrap();
     assert!(bt.contains("env.start_term(&cfg, tool, &n2, &cwd)") && !bt.contains("env.start(") && !bt.contains("enqueue_background"));
 }
 

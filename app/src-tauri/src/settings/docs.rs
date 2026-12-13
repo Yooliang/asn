@@ -336,7 +336,7 @@ mod launch_bridge {
         Ok(v.as_str().unwrap_or("").trim().to_string())
     }
 
-    /// bridge.json：收發室設定，14 個布林／字串／數字欄位（逐欄容錯：型別不對就是該欄預設，其餘照讀）。
+    /// bridge.json：收發室設定，13 個布林／字串／數字欄位（逐欄容錯：型別不對就是該欄預設，其餘照讀）。
     /// `enabled` 在檔案裡照存，但讀回給呼叫端一律當 true（內建收發室固定開啟，見 `bridge::read_settings`）。
     #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
     #[serde(default)]
@@ -361,8 +361,6 @@ mod launch_bridge {
         pub perm_phone_off: bool,
         #[serde(deserialize_with = "lenient")]
         pub mobile_view_off: bool,
-        #[serde(deserialize_with = "lenient")]
-        pub remote_input_off: bool,
         #[serde(deserialize_with = "lenient")]
         pub compact_handoff_off: bool,
         #[serde(deserialize_with = "lenient_n")]
@@ -390,7 +388,6 @@ mod launch_bridge {
                 screen_watch_off: false,
                 perm_phone_off: false,
                 mobile_view_off: false,
-                remote_input_off: false,
                 compact_handoff_off: false,
                 compact_handoff_n: default_n(),
                 sys_alert_room: String::new(),
@@ -411,6 +408,7 @@ mod launch_bridge {
 
         }
         fn normalize(&mut self) {
+            self.extra.remove("remote_input_off");
             self.unaddressed_to = self.unaddressed_to.trim().to_string();
             self.sys_alert_room = self.sys_alert_room.trim().to_string();
             self.sys_alert_file = self.sys_alert_file.trim().to_string();

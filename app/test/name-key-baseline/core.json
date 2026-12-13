@@ -12,7 +12,7 @@
    "app/src-tauri/src/bridge/core/reply_notices.rs": 1,
    "app/src-tauri/src/bridge/core/roster_upload.rs": 2,
    "app/src-tauri/src/bridge/core/windows_known.rs": 2,
-   "app/src-tauri/src/bridge/launcher.rs": 1,
+   "app/src-tauri/src/bridge/launcher/late.rs": 1,
    "app/src-tauri/src/bridge/roster.rs": 4,
    "app/src-tauri/src/headless.rs": 1,
    "app/src-tauri/src/mailroom/names.rs": 3,

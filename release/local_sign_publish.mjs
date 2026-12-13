@@ -22,7 +22,7 @@ import { SiteFilesError, SITE_BASE as SHARED_SITE_BASE, buildSiteFiles, compareV
 import { verifyOnline } from './verify_online.mjs'
 import { checkRecord } from './site_record_check.mjs'
 import { listZip } from './zip_lite.mjs'
-import { REPO, publishRelease as realPublishRelease, attachToRelease as realAttachToRelease, realGh, realGhDownload, releaseState, reuseReleaseSig, sha256 } from './github_release.mjs'
+import { REPO, publishRelease as realPublishRelease, attachToRelease as realAttachToRelease, realGh, realGhDownload, realGhDownloadArtifact, realGhUpload, releaseState, reuseReleaseSig, sha256 } from './github_release.mjs'
 import { pushSiteToMain, checkoutSiteSha, redeployIfSiteMoved } from './site_to_main.mjs'
 import { linuxSignPublish } from './linux_publish.mjs'
 import { makeAsnCli, asnCliFail, formatPostFailedMarker } from './asn_cli.mjs'
@@ -191,10 +191,10 @@ export async function localSignPublish(opts, deps) {
     await step(2, '下載與來源證明', async () => {
       S.dir = deps.mkTmp()
       if (fsx.readdirSync(S.dir).length) bad('下載資料夾不是空的')
-      const fetchZip = (name, wanted) => {
+      const fetchZip = async (name, wanted) => {
         const art = S.artifacts.get(name)
         const zip = path.join(S.dir, `${name}.zip`)
-        ghDownloadArtifact(art.id, zip)
+        await ghDownloadArtifact(art.id, zip)
         const want = String(art.digest ?? '').replace(/^sha256:/, '')
         if (!/^[0-9a-f]{64}$/.test(want)) bad(`artifact ${name} 的 API 沒有 sha256 digest`)
         const buf = fsx.readFileSync(zip)
@@ -208,7 +208,7 @@ export async function localSignPublish(opts, deps) {
         return out
       }
       const exeName = installerName(version)
-      const inst = fetchZip('asn-installer-unsigned', [exeName, 'SHA256SUMS.txt'])
+      const inst = await fetchZip('asn-installer-unsigned', [exeName, 'SHA256SUMS.txt'])
       if (!inst[exeName]?.length) bad(`artifact 裡沒有 ${exeName}`)
       if (!inst['SHA256SUMS.txt']) bad('artifact 裡沒有 SHA256SUMS.txt')
       const sums = new Map(inst['SHA256SUMS.txt'].toString('utf8').split(/\r?\n/).map(l => /^([0-9a-f]{64}) [ *]?(\S.*)$/.exec(l)).filter(Boolean).map(m => [m[2], m[1]]))
@@ -226,7 +226,7 @@ export async function localSignPublish(opts, deps) {
       if (opts.itemsFile) {
         try { given = JSON.parse(fsx.readFileSync(opts.itemsFile, 'utf8')) } catch { bad('--items-file 讀不到或不是合法的 JSON') }
       } else if (S.artifacts.has('asn-site-draft')) {
-        const d = fetchZip('asn-site-draft', ['site-record-draft.json'])
+        const d = await fetchZip('asn-site-draft', ['site-record-draft.json'])
         if (!d['site-record-draft.json']) bad('asn-site-draft 裡沒有 site-record-draft.json')
         try { given = JSON.parse(d['site-record-draft.json'].toString('utf8')) } catch { bad('site-record-draft.json 不是合法的 JSON') }
       } else bad('沒有官網紀錄草稿（asn-site-draft），也沒給 --items-file')
@@ -307,7 +307,7 @@ export async function localSignPublish(opts, deps) {
     // ---- 7 發 Release
     await step(7, '發 Release', async () => {
       await publishRelease({
-        version, target: S.tagSha, notes: S.notes, gh, ghDownload, fetchFn, log,
+        version, target: S.tagSha, notes: S.notes, gh, ghDownload, ghUpload: deps.ghUpload, fetchFn, log,
         files: [{ name: installerName(version), file: S.exe }, { name: `${installerName(version)}.sig`, file: S.sigPath }],
       })
     })
@@ -411,7 +411,8 @@ function realDeps(repoRoot, env) {
   const tauriJs = path.join(repoRoot, 'app', 'node_modules', '@tauri-apps', 'cli', 'tauri.js')
   return {
     repoRoot, git, gh,
-    ghDownloadArtifact: (id, dest) => { const buf = execFileSync('gh', ['api', `repos/${REPO}/actions/artifacts/${id}/zip`], { cwd: repoRoot, maxBuffer: 1024 * 1024 * 1024 }); fs.writeFileSync(dest, buf) },
+    ghDownloadArtifact: (id, dest) => realGhDownloadArtifact(id, dest, { cwd: repoRoot, log: m => console.log(m) }),
+    ghUpload: (tag, w) => realGhUpload(tag, w.file, { size: w.size, cwd: repoRoot, log: m => console.log(m) }),
     ghDownload: (version, name, dir, opt) => realGhDownload(version, name, dir, { ...opt, cwd: repoRoot }),
     asnCli: makeAsnCli({ env }),
     // firebase-tools 固定版本；版本字串已驗證過是 x.y.z，shell 只用來找 npx.cmd

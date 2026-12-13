@@ -9,7 +9,7 @@ import { headCallView } from '../call/head-call.mjs'
 import { isDisplayOnly } from '../partner/display-only.mjs'
 import { AsnDialog, closeUnlessBusy } from '../core/dialog.mjs'
 import { itemIcon, isDangerItem } from './line-icons.mjs'
-import { confirmText, copyManualCommand, createModelSwitcher, MODEL_SWITCHING_TEXT, modelSwitchBlock, submitSwitch } from '../launch/model-switch.mjs'
+import { confirmText, copyManualCommand, createModelSwitcher, MODEL_SWITCHING_TEXT, modelRecord, modelSwitchBlock, submitSwitch } from '../launch/model-switch.mjs'
 import { SUBAGENT_POLL_MS, subagentView } from '../tasks/subagents.mjs'
 import { idleCountOf, taskCountOf, taskView } from '../tasks/tasks.mjs'
 import { CONSOLE_QUERY_TIMEOUT_MS, consoleReq, engineForProfile, withTimeout } from '../partner/partner-launch-ui.mjs'
@@ -561,7 +561,8 @@ export const ActionBar = {
     }
     const closeDlg = () => closeUnlessBusy(dlg)
     async function submit() {
-      await submitSwitch(dlg, () => switcher.value.run(model.st, dlg.target.id))
+      const friendId = props.friend?.id, friendName = name.value, st = model.st, targetId = dlg.target.id
+      await submitSwitch(dlg, () => switcher.value.run(st, targetId), r => emit('op-record', { friendId, ...modelRecord(friendName, r) }))
     }
     const copyManual = () => copyManualCommand(dlg)
     function startCall() { if (slot.value.call.ok) emit('call') }

@@ -3,6 +3,7 @@
 // 所有座標都是「圖片像素」；畫面縮放只在 fitView／toImagePoint 處理。
 
 import { clamp } from '../core/clamp.mjs'
+import { fitPhoto, photoPlan } from '../photo/photo.mjs'
 
 export const TOOLS = ['pen', 'marker', 'rect', 'arrow', 'text', 'mosaic']
 export const TOOL_LABEL = { pen: '畫筆', marker: '螢光筆', rect: '矩形', arrow: '箭頭', text: '文字', mosaic: '馬賽克' }
@@ -11,7 +12,6 @@ export const COLOR_LABEL = { '#e53935': '紅', '#fb8c00': '橙', '#fdd835': '黃
 export const SIZES = [1, 2, 3]   // 細／中／粗
 export const SIZE_LABEL = { 1: '細', 2: '中', 3: '粗' }
 export const TEXT_MAX = 200
-export const EXPORT_MAX_EDGE = 4096   // 輸出前長邊上限（超過先縮小，避免畫布過大；之後送出還會再依寄圖規則縮小：長邊 2048、短邊不足 1280 的長圖不縮）
 export const MARKER_ALPHA = 0.38
 
 const fin = v => (Number.isFinite(v) ? v : 0)
@@ -36,13 +36,12 @@ export const mosaicCell = imgW => Math.max(8, Math.round(fin(imgW) / 110))
 
 const safeColor = c => (typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c) ? c.toLowerCase() : COLORS[0])
 
-// 長邊超過上限就等比縮小，不放大；回整數
-export function exportSize(w, h, max = EXPORT_MAX_EDGE) {
-  w = Math.max(1, Math.round(fin(w))); h = Math.max(1, Math.round(fin(h)))
-  const long = Math.max(w, h)
-  if (long <= max) return { w, h }
-  const k = max / long
-  return { w: Math.max(1, Math.round(w * k)), h: Math.max(1, Math.round(h * k)) }
+const exportDims = (w, h) => [Math.max(1, Math.round(fin(w))), Math.max(1, Math.round(fin(h)))]
+export function exportSize(w, h) {
+  return fitPhoto(...exportDims(w, h))
+}
+export function exportPlan(w, h) {
+  return photoPlan(...exportDims(w, h))
 }
 
 // 圖片放進可用區域（只縮小不放大）的顯示大小與比例

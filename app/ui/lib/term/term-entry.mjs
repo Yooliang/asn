@@ -128,6 +128,15 @@ export const TERM_WAIT_POLL_MS = 10_000
  * 暫時接不回時的重查計時器。`sync(on)` 在「現在是 waiting 且畫面在前面」時為 true：還沒開就開，已開就維持；
  * 為 false 就關掉。`stop()` 離開畫面時用。同一時間最多一個計時器；`setTimer`／`clearTimer` 可注入（測試用）
  */
+export const TERM_REPROBE_DELAYS_MS = [0, 5_000, 15_000, 30_000]
+
+export function createReprobe({ probe, delays = TERM_REPROBE_DELAYS_MS, setTimer = setTimeout, clearTimer = clearTimeout }) {
+  let timers = []
+  const stop = () => { timers.forEach(clearTimer); timers = [] }
+  const start = () => { stop(); timers = delays.map(d => setTimer(() => void probe(), d)) }
+  return { start, stop, pending: () => timers.length }
+}
+
 export function createWaitPoll({ probe, intervalMs = TERM_WAIT_POLL_MS, setTimer = setInterval, clearTimer = clearInterval }) {
   let timer = null
   const stop = () => {
