@@ -322,6 +322,9 @@ impl Worker {
     pub fn session_id(&self) -> String {
         self.i.store.get(&self.i.cfg)
     }
+    pub fn pid(&self) -> u32 {
+        self.st.lock().unwrap().driver.as_ref().filter(|d| d.alive()).map_or(0, |d| d.pid())
+    }
     pub fn status(&self) -> &'static str {
         let s = self.st.lock().unwrap();
         roster_status(s.admin_stopped, s.health, s.running || !s.queue.is_empty())
@@ -504,6 +507,7 @@ impl Worker {
                 s.driver = Some(d.clone());
             }
         }
+        let _ = self.i.events.send(EngineEvent::RosterChanged);
         self.record_started_model();
         if d.resume_lost() {
             self.st.lock().unwrap().need_preamble = true;
