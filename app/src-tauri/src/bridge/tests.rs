@@ -937,7 +937,7 @@ async fn 名單上傳_名字全部合規就不通知() {
 }
 
 #[tokio::test]
-async fn 名單上傳_連續失敗滿三分鐘通知一次_成功後重置() {
+async fn 名單上傳_連續失敗滿五分鐘通知一次_成功後重置() {
     let fr = FakeRelay::start();
     fr.st.lock().unwrap().roster_fail_n = 100;
     let work = tempfile::tempdir().unwrap();
@@ -946,23 +946,23 @@ async fn 名單上傳_連續失敗滿三分鐘通知一次_成功後重置() {
     let (mut core, log) = core_with_log(&fr, work.path(), sessions.path());
     core.refresh_roster(T0).await;
     core.refresh_roster(T0 + 60_000).await;
-    core.refresh_roster(T0 + 179_999).await;
-    assert_eq!(log.count(POST_FAIL_NOTICE), 0, "未滿三分鐘不講");
-    core.refresh_roster(T0 + 180_000).await;
-    assert_eq!(log.count(POST_FAIL_NOTICE), 1);
+    core.refresh_roster(T0 + 299_999).await;
+    assert_eq!(log.count(POST_FAIL_NOTICE), 0, "未滿五分鐘不講");
     core.refresh_roster(T0 + 300_000).await;
+    assert_eq!(log.count(POST_FAIL_NOTICE), 1);
+    core.refresh_roster(T0 + 420_000).await;
     assert_eq!(log.count(POST_FAIL_NOTICE), 1, "持續失敗不重複講");
     assert_eq!(log.count("roster post failed"), 1, "原文照舊進 log 一次");
     fr.st.lock().unwrap().roster_fail_n = 0;
-    core.refresh_roster(T0 + 400_000).await;
+    core.refresh_roster(T0 + 460_000).await;
     fr.st.lock().unwrap().roster_fail_n = 100;
     core.refresh_roster(T0 + 500_000).await;
-    core.refresh_roster(T0 + 680_000).await;
-    assert_eq!(log.count(POST_FAIL_NOTICE), 2, "成功過一次之後重新計時，再失敗滿三分鐘可再講");
+    core.refresh_roster(T0 + 800_000).await;
+    assert_eq!(log.count(POST_FAIL_NOTICE), 2, "成功過一次之後重新計時，再失敗滿五分鐘可再講");
 }
 
 #[tokio::test]
-async fn 名單上傳_畫面的失敗旗標_滿三分鐘才成立_成功就收掉_持續失敗仍成立() {
+async fn 名單上傳_畫面的失敗旗標_滿五分鐘才成立_成功就收掉_持續失敗仍成立() {
     let fr = FakeRelay::start();
     fr.st.lock().unwrap().roster_fail_n = 100;
     let work = tempfile::tempdir().unwrap();
@@ -971,20 +971,20 @@ async fn 名單上傳_畫面的失敗旗標_滿三分鐘才成立_成功就收�
     let (mut core, _log) = core_with_log(&fr, work.path(), sessions.path());
     let health = core.roster_health();
     core.refresh_roster(T0).await;
-    core.refresh_roster(T0 + 179_999).await;
-    assert!(!health.failing(), "未滿三分鐘畫面不出現");
-    core.refresh_roster(T0 + 180_000).await;
-    assert!(health.failing(), "滿三分鐘畫面出現");
+    core.refresh_roster(T0 + 299_999).await;
+    assert!(!health.failing(), "未滿五分鐘畫面不出現");
     core.refresh_roster(T0 + 300_000).await;
+    assert!(health.failing(), "滿五分鐘畫面出現");
+    core.refresh_roster(T0 + 420_000).await;
     assert!(health.failing(), "持續失敗期間橫幅一直在（log 只講一次，畫面不是）");
     fr.st.lock().unwrap().roster_fail_n = 0;
-    core.refresh_roster(T0 + 400_000).await;
+    core.refresh_roster(T0 + 460_000).await;
     assert!(!health.failing(), "恢復成功就收掉");
     fr.st.lock().unwrap().roster_fail_n = 100;
     core.refresh_roster(T0 + 500_000).await;
-    assert!(!health.failing(), "恢復後重新計時，未滿三分鐘不出現");
-    core.refresh_roster(T0 + 680_000).await;
-    assert!(health.failing(), "再失敗滿三分鐘可再出現");
+    assert!(!health.failing(), "恢復後重新計時，未滿五分鐘不出現");
+    core.refresh_roster(T0 + 800_000).await;
+    assert!(health.failing(), "再失敗滿五分鐘可再出現");
 }
 
 #[tokio::test]
@@ -1023,16 +1023,16 @@ async fn 名單上傳_名單沒變_一般輪詢不重傳_但按重試一定重�
     let (mut core, _log) = core_with_log(&fr, work.path(), sessions.path());
     let health = core.roster_health();
     core.refresh_roster(T0).await;
-    core.refresh_roster(T0 + 180_000).await;
-    assert!(health.failing(), "連續失敗滿三分鐘，橫幅出現");
+    core.refresh_roster(T0 + 300_000).await;
+    assert!(health.failing(), "連續失敗滿五分鐘，橫幅出現");
     let before = fr.rosters().len();
     // 名單內容沒變、剛傳過：一般輪詢的節流會擋掉（對照組，證明下面的重傳不是靠輪詢）
-    let pushed = core.watch_local(T0 + 180_000 + 60_000).await;
+    let pushed = core.watch_local(T0 + 300_000 + 60_000).await;
     assert!(!pushed, "名單沒變：一般輪詢不重傳");
     assert_eq!(fr.rosters().len(), before, "一般輪詢沒有送出名單");
     // 按重試：不看節流，後台假 relay 真的又收到一次名單
     assert!(health.request_retry());
-    core.roster_retry_tick(T0 + 180_000 + 61_000).await;
+    core.roster_retry_tick(T0 + 300_000 + 61_000).await;
     assert_eq!(fr.rosters().len(), before + 1, "名單沒變也照傳");
 }
 
@@ -1046,10 +1046,10 @@ async fn 名單上傳_重試失敗也算做完_橫幅留著() {
     let (mut core, _log) = core_with_log(&fr, work.path(), sessions.path());
     let health = core.roster_health();
     core.refresh_roster(T0).await;
-    core.refresh_roster(T0 + 180_000).await;
+    core.refresh_roster(T0 + 300_000).await;
     assert!(health.failing());
     assert!(health.request_retry());
-    core.roster_retry_tick(T0 + 200_000).await;
+    core.roster_retry_tick(T0 + 320_000).await;
     assert!(health.failing(), "重試仍失敗：橫幅還在");
     assert!(!health.retrying(), "但按鈕恢復可按");
 }
