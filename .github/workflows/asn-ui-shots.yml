@@ -55,6 +55,7 @@ jobs:
     outputs:
       run: ${{ steps.diff.outputs.run }}
       effects: ${{ steps.diff.outputs.effects }}
+      preview: ${{ steps.diff.outputs.preview }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -72,7 +73,7 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           set -uo pipefail
-          emit() { echo "run=$1" >> "$GITHUB_OUTPUT"; echo "effects=${3:-$1}" >> "$GITHUB_OUTPUT"; echo "是否跑畫面比對：$1、設定項目效果紀錄：${3:-$1}（$2）"; }
+          emit() { echo "run=$1" >> "$GITHUB_OUTPUT"; echo "effects=${3:-$1}" >> "$GITHUB_OUTPUT"; echo "preview=${4:-$1}" >> "$GITHUB_OUTPUT"; echo "是否跑畫面比對：$1、設定項目效果紀錄：${3:-$1}、預覽站檢查：${4:-$1}（$2）"; }
           if [ "$EVENT" != "pull_request" ]; then
             emit true "不是 pull_request 事件，一律跑"
             exit 0
@@ -94,8 +95,9 @@ jobs:
           fi
           shots=$(printf '%s\n' "$decided" | sed -n 's/^shots=//p')
           effects=$(printf '%s\n' "$decided" | sed -n 's/^effects=//p')
-          case "$shots:$effects" in
-            true:true|true:false|false:true|false:false) emit "$shots" "比對基準 $base" "$effects" ;;
+          preview=$(printf '%s\n' "$decided" | sed -n 's/^preview=//p')
+          case "$shots:$effects:$preview" in
+            true:true:true|true:true:false|true:false:true|true:false:false|false:true:true|false:true:false|false:false:true|false:false:false) emit "$shots" "比對基準 $base" "$effects" "$preview" ;;
             *) emit true "範圍判斷輸出看不懂，寧可多跑" ;;
           esac
 
@@ -217,6 +219,47 @@ jobs:
             ${{ runner.temp }}/ui-hit-targets/hit-targets.json
           if-no-files-found: ignore
           retention-days: 7
+
+  web-preview:
+    name: 預覽站瀏覽器檢查
+    needs: changes
+    if: needs.changes.outputs.preview == 'true' && github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+
+      - name: 安裝依賴
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd app && npm ci --ignore-scripts)
+
+      - name: 產生 ui/vendor
+        shell: bash
+        run: node release/prep.mjs
+
+      - name: 檢查中文字型
+        shell: bash
+        run: |
+          if fc-list :lang=zh | grep -q .; then
+            echo "已有中文字型：$(fc-list :lang=zh | head -3)"
+          else
+            echo "::warning::runner 沒有中文字型，嘗試安裝 fonts-noto-cjk"
+            bash "$GITHUB_WORKSPACE/ci/apt-install.sh" --no-install-recommends fonts-noto-cjk || echo "::warning::中文字型安裝失敗"
+          fi
+
+      - name: 建預覽站
+        shell: bash
+        run: node web/build.mjs
+
+      - name: 預覽站瀏覽器檢查（aero）
+        shell: bash
+        run: node web/check.mjs --skin aero
 
   ui-shots-effects:
     name: 設定項目效果紀錄 ${{ matrix.shard }}/3
