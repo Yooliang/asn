@@ -119,7 +119,7 @@ test('金鑰還在畫面上時離開（含系統返回鍵）：先問一次；�
   assert.match(CLOUD_LEAVE_TEXT.lead, /不能重發/)
   const js = jsSource('ui/pages/m/m.js'), html = read('ui/pages/m/m.html')
   assert.match(js, /needs: next => !!cloudSt\.created \|\|/, '離開詢問對金鑰也成立')
-  assert.match(js, /setKeyBackGuard\(\(\) => \{[\s\S]*?!cloudSt\.created[\s\S]*?leave\.ask\(null, \(\) => \{ cloud\.confirmLeave\(\); void cloud\.leave\(\); history\.back\(\) \}\)/, '返回鍵先取消、問、選離開才丟金鑰再返回')
+  assert.match(js, /setKeyBackGuard\(\(\) => \{[\s\S]*?!cloudSt\.created[\s\S]*?leave\.ask\(null, \(\) => \{ cloud\.confirmLeave\(\); void cloud\.leave\(\); fourthNav\.backOnce\(\) \}\)/, '返回鍵先取消、問、選離開才丟金鑰再返回')
   assert.ok(js.includes("window.addEventListener('popstate', e => {\n  if (keyBackGuard()) return"), '返回鍵一進來就先問')
 })
 

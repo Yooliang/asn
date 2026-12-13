@@ -93,7 +93,8 @@ test('重新起算鈕的畫面資料：閒著／確認中（兩種說明，電�
   const off = V(U(), { since: { offline: true } }).since.btn; assert.deepEqual([off.state, off.disabled, off.offline, off.offlineText, off.hint], ['offline', true, true, '現在連不上，連線後才能重新起算', { kind: 'ok', text: '現在連不上，連線後才能重新起算' }])
   assert.equal(V(U(), { since: { phase: 'confirming', offline: true } }).since.btn.state, 'confirming', '確認中優先；連不上是按下去之後才會有的')
   assert.equal(V(U(), { since: { failText: '重新起算沒有成功，請稍後再試' } }).since.failText, '重新起算沒有成功，請稍後再試')
-  for (const f of [F(U(), { engine: 'codex' }), F(null), F(U(), { engine: 'gemini' })]) assert.equal(usageView(f, { now: NOW }).since, null, 'Codex、Gemini 沒有用量資料，沒有這些')
+  assert.equal(usageView(F(null, { contextPct: null }), { now: NOW }).since, null, '沒供任何用量資料就沒有這些')
+  assert.ok(usageView(F(U(), { engine: 'codex' }), { now: NOW }).since, '其他廠牌供了累積 token 就有重新起算（#2760）')
 })
 
 test('就地確認的字：「3 秒」跟狀態機的等待時間同一個數字；「校準數字」改名後畫面上不再有「重新計算」', () => {
