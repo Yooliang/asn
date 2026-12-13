@@ -1,6 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { usageView } from '../../ui/lib/usage/usage-model.mjs'
+import { UsageSheet } from '../../ui/lib/usage/usage-bar.mjs'
+import { mountComponent } from '../helpers/render.mjs'
 
 test('其他廠牌只供內容用量：只畫那一區，壓縮與累積整區不出現、不放 0（#2760）', () => {
   const v = usageView({ engine: 'gemini', contextPct: 42, contextUsed: 437000, contextLimit: 1040000, usage: null }, { account: { vendor: 'gemini', email: 'g@example.test' } })
@@ -32,4 +34,19 @@ test('任何廠牌都沒供資料：維持「無用量資料」，不因廠牌�
     assert.equal(v.mode, 'none', engine)
     assert.equal(v.account.vendor, engine)
   }
+})
+
+test('抽屜無累積資料但計算中或失敗：整區畫得出來，狀態字不消失', () => {
+  const base = { engine: 'gemini', contextPct: 42, contextUsed: 437000, contextLimit: 1040000, usage: null }
+  const running = mountComponent(UsageSheet, { view: usageView(base, { local: { running: true } }) })
+  try {
+    assert.match(running.find('.usage-sheet').textContent, /內容用量/)
+    assert.match(running.find('.usage-sheet').textContent, /計算中/)
+    assert.equal(running.findAll('.usage-sheet-since-btn').length, 0)
+  } finally { running.unmount() }
+  const failed = mountComponent(UsageSheet, { view: usageView(base, { local: { error: '校準沒算完，請再試一次' } }) })
+  try {
+    assert.match(failed.find('.usage-sheet').textContent, /內容用量/)
+    assert.match(failed.find('.usage-sheet').textContent, /校準沒算完，請再試一次/)
+  } finally { failed.unmount() }
 })
