@@ -5,6 +5,11 @@ const tabsAero = { place: '上', labels: TAB_LABELS, icons: 0, cur: '對話' }
 const tabsModern = { place: '上', labels: TAB_LABELS, icons: 4, cur: '對話' }
 const tabsHidden = { place: '藏起', labels: TAB_LABELS, icons: 0, cur: '對話' }
 const plus = { place: '頁頭右側', items: PLUS_ITEMS }
+const tabsFor = (skin, cur, labels = TAB_LABELS) => ({ place: skin === 'line' ? '下' : '上', labels, icons: 4, cur })
+const page = (cur, head, blocks, labels) => Object.fromEntries(['aero', 'modern', 'line'].map(skin => {
+  const side = { tabs: tabsFor(skin, cur, labels), head, blocks }
+  return [skin, { phone: side, narrow: side }]
+}))
 
 export const EXPECTED_STRUCTURE = {
   chat: {
@@ -26,6 +31,9 @@ export const EXPECTED_STRUCTURE = {
     modern: { phone: { plus }, narrow: { plus } },
     line: { phone: { plus }, narrow: { plus } },
   },
+  roster: page('夥伴', ['頭像', '標題', '副標', '＋'], ['搜尋框', '分組標題', '夥伴列']),
+  settings: page('設定', ['頭像', '標題'], ['設定列', '使用指引列']),
+  inner: page('個人', ['返回', '標題'], ['內頁內容'], ['夥伴', '對話', '設定', '個人']),
 }
 
 export const KNOWN_DIFFS = [
@@ -91,12 +99,13 @@ export const STRUCTURE_JS = `
       const items = [...document.querySelectorAll('.m-plus-menu button')].filter(shownEl).map(b => b.textContent.trim());
       return { plus: { place, items } };
     }
-    const head = [...document.querySelectorAll('.m-chathead')].find(shownEl);
+    const inViewX = el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.right > 0 && r.left < window.innerWidth };
+    const head = [...document.querySelectorAll(page === 'chat' ? '.m-chathead' : '.m-head')].find(el => shownEl(el) && inViewX(el));
     const has = sel => !!head && shownEl(head.querySelector(sel));
     const plateParts = [['.m-plate-pic', '頭像'], ['.m-plate-name', '名字'], ['.m-plate-sub', '副標'], ['.m-plate-count', '人數']]
       .filter(([sel]) => has(sel)).map(([, part]) => part);
     const parts = [
-      ['.m-back', '返回'],
+      ['.m-back, button[aria-label="返回"]', '返回'],
       [null, plateParts.length ? '名牌（' + plateParts.join('、') + '）' : ''],
       ['.m-head-term', '終端'],
       ['.m-head-offline', '離線名單'],
@@ -106,9 +115,16 @@ export const STRUCTURE_JS = `
       ['.m-title', '標題'],
       ['.m-conn', '副標'],
       ['.m-head-more', '更多'],
+      ['.m-plus-wrap > button', '＋'],
     ].filter(([sel, part]) => part && (sel === null || has(sel))).map(([, part]) => part);
     const dedup = parts.filter((part, i) => !(part === '頭像' && plateParts.includes('頭像') && i > 1));
-    return { tabs, head: dedup };
+    const blockSels = {
+      roster: [['搜尋框', '.m-search input, .search input'], ['分組標題', '.m-ghead, .g-head'], ['夥伴列', '.m-buddy, .buddy']],
+      settings: [['設定列', '.m-set-list .m-row-btn'], ['使用指引列', '.m-guide-entry .m-row-btn']],
+      inner: [['內頁內容', '.m-fourth .m-sheet-body, .nf-host .nf-body']],
+    }[page] || [];
+    const blocks = blockSels.filter(([part, sel]) => [...document.querySelectorAll(sel)].some(el => shownEl(el) && inViewX(el) && (part !== '內頁內容' || el.textContent.trim()))).map(([part]) => part);
+    return blockSels.length ? { tabs, head: dedup, blocks } : { tabs, head: dedup };
   };
   const structureWhy = (page, expected) => {
     const actual = structureOf(page);

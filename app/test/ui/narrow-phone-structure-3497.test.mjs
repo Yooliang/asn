@@ -34,7 +34,7 @@ test('#3497 甲還原驗證二：已知差異修好卻還留在清單會紅，�
 test('#3497 甲：390 情境兩邊都接上同一份結構擷取，手機對話、手機「＋」、窄版對話、窄版「＋」都在', () => {
   const probe = fs.readFileSync(new URL('../smoke/probes/width390.mjs', import.meta.url), 'utf8')
   for (const kind of ['phone-chat', 'phone-plus']) assert.ok(probe.includes(`width390: '${kind}'`), kind)
-  assert.ok(probe.includes("kind === 'chat' || kind === 'plus'"))
+  assert.ok(probe.includes("['chat', 'plus', 'roster', 'settings', 'inner'].includes(kind)"))
   assert.ok(probe.includes('STRUCTURE_JS'))
   for (const sel of ['.m-tabs', '.m-chathead', '.m-plus-wrap > button', '.m-plus-menu button']) assert.ok(STRUCTURE_JS.includes(sel), sel)
 })
@@ -82,4 +82,32 @@ test('#3497 甲還原驗證三：喚醒差異修好卻還留在清單會紅並�
   fixed.chat.line.phone.head = ['返回', '名牌（名字、副標）', '喚醒', '更多']
   const problems = knownDiffProblems(fixed)
   assert.ok(problems.some(p => p.includes('#3186') && p.includes('只准減少')), problems.join('\n'))
+})
+
+test('#3497 乙：名單、設定首頁、設定內頁三頁三套外觀都有手機與窄版期望結構，差異清單仍一致', () => {
+  for (const page of ['roster', 'settings', 'inner']) {
+    assert.deepEqual(Object.keys(EXPECTED_STRUCTURE[page]), ['aero', 'modern', 'line'], page)
+    for (const sides of Object.values(EXPECTED_STRUCTURE[page])) {
+      assert.deepEqual(Object.keys(sides.phone), ['tabs', 'head', 'blocks'], page)
+      assert.deepEqual(sides.phone, sides.narrow, page)
+    }
+  }
+  assert.equal(EXPECTED_STRUCTURE.roster.line.phone.tabs.place, '下')
+  assert.equal(EXPECTED_STRUCTURE.inner.aero.phone.tabs.cur, '個人')
+  assert.deepEqual(knownDiffProblems(), [])
+})
+
+test('#3497 乙還原驗證：三頁任一邊多一處沒登記差異會紅，修好留清單也會紅', () => {
+  const changed = clone(EXPECTED_STRUCTURE)
+  changed.settings.modern.narrow.blocks = ['設定列']
+  assert.ok(knownDiffProblems(changed).some(p => p.includes('settings/modern/blocks')))
+  const listed = [...KNOWN_DIFFS, { page: 'roster', skin: 'aero', item: 'head', issue: 3498, why: '假登記' }]
+  assert.ok(knownDiffProblems(EXPECTED_STRUCTURE, listed).some(p => p.includes('roster/aero/head') && p.includes('只准減少')))
+})
+
+test('#3497 乙：390 情境手機名單／設定／內頁與窄版三頁都接上同一份結構擷取', () => {
+  const probe = fs.readFileSync(new URL('../smoke/probes/width390.mjs', import.meta.url), 'utf8')
+  for (const kind of ['phone-settings', "'roster', 'settings', 'inner'"]) assert.ok(probe.includes(kind), kind)
+  for (const page of ['roster', 'settings', 'inner']) assert.ok(probe.includes(`expected.${page}[skinKey].phone`), page)
+  for (const sel of ['.m-set-list .m-row-btn', '.m-guide-entry .m-row-btn', '.nf-host .nf-body']) assert.ok(STRUCTURE_JS.includes(sel), sel)
 })
