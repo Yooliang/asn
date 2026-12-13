@@ -1,5 +1,5 @@
 // 夥伴操作的結果進對話底部那一條（開發紀律四之二）：
-//   - 對話開著、那一條看得到時，失敗那一行留在條上（不跳結果提示、不排消失倒數），直到下一個結果蓋掉；
+//   - 對話開著、那一條看得到時，失敗那一行留在條上（不跳結果提示、依字數 6～12 秒自動退回額度列，滑鼠停著／手指按住暫停，#3827）；
 //   - 名單頁、封存／取消封存、對話沒開著時，失敗仍走結果提示，不會無聲失敗；
 //   - 失敗與「換班接手」成功要在對話尾端留一行記錄（同一次只留一次、對話記錄才帶交接檔位置），其他成功也留（#2036），進行中不留。
 import { test } from 'node:test'
@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import { createOpRunner, runPartnerOp } from '../../ui/lib/partner/partner-ops-ui.mjs'
 import { opLineNote, opWantsRecord, runFor } from '../../ui/lib/mobile/mobile-ops.mjs'
 import { opFailInChatBar } from '../../ui/lib/mobile/mobile.mjs'
-import { currentResult, dismissResult } from '../../ui/lib/core/ui-kit.mjs'
+import { currentResult, dismissResult, toastDuration } from '../../ui/lib/core/ui-kit.mjs'
 import { mountComponent } from '../helpers/render.mjs'
 import { PID, fid } from '../fake-relay.mjs'
 
@@ -24,16 +24,31 @@ const settle = async m => { for (let i = 0; i < 6; i++) { await new Promise(r =>
 const failing = text => async () => ({ phase: 'failed', done: true, text })
 const runner = (state, run, extra = {}) => createOpRunner({ api: {}, state, run, setTimer: () => 0, clearTimer: () => {}, ...extra })
 
-test('失敗（對話開著）：留在底部那一條，帶第幾次送出；不跳結果提示；下一次送出會蓋掉它', async () => {
+test('失敗（對話開著）：留在底部那一條，帶第幾次送出；不跳結果提示；依字數排 6～12 秒自動清掉（按住暫停）；下一次送出也會蓋掉它', async () => {
   await quiet(async () => {
     const state = { runs: {} }, f = F('H', '小文')
-    const r = runner(state, failing('沒有成功：那台電腦沒回應'), { failInBar: () => true })
+    let nowMs = 10_000, seq = 0
+    const timers = new Map()
+    const msg = '沒有成功：那台電腦沒回應'
+    const wantMs = toastDuration('fail', `${msg}，再按一次就會重試`)
+    const r = createOpRunner({ api: {}, state, run: failing(msg), failInBar: () => true, now: () => nowMs, setTimer: (fn, ms) => { timers.set(++seq, { fn, ms }); return seq }, clearTimer: id => timers.delete(id) })
     await r.start(f, 'close', {})
     const run = runFor(state.runs, f.id)
     assert.equal(run.view.phase, 'failed'); assert.equal(run.seq, 1); assert.equal(run.name, '小文')
     assert.equal(currentResult().text, '', '不再另外跳提示')
     assert.equal(opLineNote(run).record, true)
     assert.match(opLineNote(run).text, /^小文：沒有成功：那台電腦沒回應，再按一次就會重試$/)
+    assert.deepEqual([...timers.values()].map(x => x.ms), [wantMs], '依字數排 6～12 秒自動退回')
+    nowMs += 2000
+    r.hold(f.id)
+    assert.equal(timers.size, 0, '按住暫停倒數')
+    nowMs += 30_000
+    assert.ok(runFor(state.runs, f.id), '按住期間不消失')
+    r.release(f.id)
+    assert.deepEqual([...timers.values()].map(x => x.ms), [wantMs - 2000], '放開用剩餘時間繼續倒數')
+    const fire = [...timers.values()][0].fn; timers.clear(); fire()
+    assert.equal(runFor(state.runs, f.id), null, '時間到自動清掉失敗條')
+    await r.start(f, 'close', {})
     const ok = async (a, fr, op, input, o) => { o.onUpdate({ phase: 'working', done: false, text: '處理中…' }); const v = { phase: 'done', done: true, text: '已關閉。' }; o.onUpdate(v); return v }
     await runner(state, ok, { failInBar: () => true }).start(f, 'close', {})
     assert.equal(runFor(state.runs, f.id).view.phase, 'done', '下一個結果蓋掉失敗那一行')
