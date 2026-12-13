@@ -112,7 +112,7 @@ export function createMobileDictation({
 
   function hear() {
     listening = true
-    try { native.listen(namesJsonOf(hints)); return true } catch (e) { log(`語音輸入開始聽失敗：${e?.message}`); end(DICT_NOTES.other); return false }
+    try { native.listen(namesJsonOf(hints), true); return true } catch (e) { log(`語音輸入開始聽失敗：${e?.message}`); end(DICT_NOTES.other); return false }
   }
 
   function again(ms) {
@@ -125,6 +125,20 @@ export function createMobileDictation({
     const piece = settle(raw)
     if (!show()) return end('')
     if (piece) busy = 0
+    arm()
+    again(RELISTEN_MS)
+  }
+
+  function onSegment(raw) {
+    const piece = settle(raw)
+    if (!show()) return end('')
+    if (piece) busy = 0
+    arm()
+  }
+
+  function onSessionEnd() {
+    settle('')
+    show()
     arm()
     again(RELISTEN_MS)
   }
@@ -151,6 +165,8 @@ export function createMobileDictation({
         if (!show()) end('')
         return
       case 'result': if (listening) onResult(e.text); return
+      case 'segment': if (listening) onSegment(e.text); return
+      case 'session-end': if (listening) onSessionEnd(); return
       case 'error': if (listening) onError(e.kind); return
       case 'background': if (state.phase !== 'idle') { wrapUp(); state.interrupted = true; end(DICT_BACKGROUND) } return
       default:

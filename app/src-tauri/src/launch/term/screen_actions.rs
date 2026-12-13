@@ -58,8 +58,6 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         self.partner_screen_view(id).map(|v| v.and_then(|(code, _)| code))
     }
 
-    /// 同上，另外回這一次讀到的畫面文字，只給保底通知（stuck_prompt）在背景工作裡比對用，不往外送整個畫面。
-    /// `Ok(None)`＝看到結束標記（視窗已經結束）
     pub(super) fn partner_screen_view(&self, id: &str) -> Result<Option<(Option<&'static str>, String)>, String> {
         let snap = self.snapshot_p(id, true)?;
         self.verify_window(&snap)?;

@@ -13,6 +13,7 @@
 <link rel="stylesheet" href="../../parts/account-card.css">
 <link rel="stylesheet" href="../../parts/ask-box.css">
 <link rel="stylesheet" href="../../parts/launch-stage.css">
+<link rel="stylesheet" href="../../parts/relogin-drawer.css">
 <link rel="stylesheet" href="../../parts/voice-screen.css">
 <link rel="stylesheet" href="../../themes/base/kit.css">
 <link id="narrow-phone-css" rel="stylesheet" href="../../themes/base/mobile.css" media="not all">
@@ -244,7 +245,7 @@
           <div class="nf-body m-sheet-body" :class="fourthPage && fourthPage.kind === 'acct' ? 'm-dv' : fourthPage && fourthPage.kind === 'guide' ? 'm-guide' : 'm-set-detail'">
             <asn-guide-page v-if="fourthPage && fourthPage.kind === 'guide'" :guides="narrowSet.guides" :open="narrowSet.guideOpen" @pick="narrowSet.pickGuide"></asn-guide-page>
             <asn-acct-tabs v-if="narrowSet.seg" :tab="narrowSet.acctTab" @pick="narrowSet.setAcctTab"></asn-acct-tabs>
-            <settings-panel v-if="narrowSet.panel" v-bind="narrowSet.panel" :st="settingsState" :me-av="meAv" :profile-api="authApi" :account-auth="accountAuthApi" :cloud-claim="cloudClaim" :screen="listScreen" :usage-bar="narrow.usageBar" @usage-bar="narrow.setUsageBar" @act="narrowSet.act" @avatar-file="pickAvatarFile" @dev="narrowSet.dev" :device-update="narrowDevice.devUpdate" :avatar-of="avOf" @device-update="narrowDevice.pressDevUpdate" @buddy="narrowDevice.openBuddy"></settings-panel>
+            <settings-panel v-if="narrowSet.panel" v-bind="narrowSet.panel" :st="settingsState" :me-av="meAv" :profile-api="authApi" :account-auth="narrowAccountAuth" :cloud-claim="cloudClaim" :screen="listScreen" :usage-bar="narrow.usageBar" @usage-bar="narrow.setUsageBar" @act="narrowSet.act" @avatar-file="pickAvatarFile" @dev="narrowSet.dev" :device-update="narrowDevice.devUpdate" :avatar-of="avOf" @device-update="narrowDevice.pressDevUpdate" @buddy="narrowDevice.openBuddy"></settings-panel>
           </div>
         </section>
         <section class="m-pgin m-chat" aria-label="通知" v-if="pageMount('notice') && paneOnly !== '' && !fourthViewing">
@@ -565,6 +566,7 @@
 
 <group-sheet :flow="groupFlow"></group-sheet>
 <asn-cloud-claim v-if="cloudClaim" :flow="cloudClaim" layout="split"></asn-cloud-claim>
+<asn-narrow-asks :asks="narrowAsks"></asn-narrow-asks>
 <asn-toast></asn-toast>
 </div>
 <script src="../../vendor/vue.global.prod.js"></script>
