@@ -15,6 +15,8 @@ import { planFromPins, verifyLinuxPins, parseTar, downloadUrl, attestationArgs }
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const DEFAULT_PINS = path.join(HERE, '..', 'build', 'wezterm-pins.json')
 const MAX_DECOMPRESSED = 256 * 1024 * 1024
+// #3918 gh attestation verify 要連網，卡住不能默默掛住發版：整體時限，超過就中止並明確失敗。
+export const GH_ATTEST_TIMEOUT_MS = 120000
 
 export function parseArgs(argv) {
   const o = { pins: DEFAULT_PINS, dlDir: null, expectSelfBuilt: false }
@@ -41,7 +43,7 @@ async function download(url, size, dest) {
   return buf
 }
 
-export function realIo(plan, dlDir, runGh = spawnSync, runXz = spawnSync) {
+export function realIo(plan, dlDir, runGh = spawnSync, runXz = spawnSync, ghTimeoutMs = GH_ATTEST_TIMEOUT_MS) {
   const pathOf = e => path.join(dlDir, e.tarball)
   return {
     async getFile(e) {
@@ -53,7 +55,8 @@ export function realIo(plan, dlDir, runGh = spawnSync, runXz = spawnSync) {
     },
     fileOnDisk: e => pathOf(e),
     attest(file) {
-      const r = runGh('gh', attestationArgs(file, plan), { encoding: 'utf8' })
+      const r = runGh('gh', attestationArgs(file, plan), { encoding: 'utf8', timeout: ghTimeoutMs, killSignal: 'SIGKILL' })
+      if (r.error?.code === 'ETIMEDOUT') return { ok: false, detail: `gh attestation verify 逾時（超過 ${Math.round(ghTimeoutMs / 1000)} 秒，已中止）` }
       if (r.error) return { ok: false, detail: `找不到 gh CLI（${r.error.message}）` }
       return r.status === 0 ? { ok: true } : { ok: false, detail: (r.stderr || r.stdout || '').trim().split('\n').slice(-3).join(' ') || `gh 結束碼 ${r.status}` }
     },
