@@ -646,8 +646,6 @@
     "app/src-tauri/src/lib/window_name.rs": 6,
     "app/src-tauri/src/logging/capped_log.rs": 4,
     "app/src-tauri/src/logging/log_report.rs": 53,
-    "app/src-tauri/src/logging/report.rs": 73,
-    "app/src-tauri/src/logging/report/tests.rs": 15,
     "app/src-tauri/src/logging/ui_log.rs": 84,
     "app/src-tauri/src/logging/ui_log/missed_tests.rs": 8,
     "app/src-tauri/src/mailroom/bell.rs": 46,

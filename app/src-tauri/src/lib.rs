@@ -53,7 +53,6 @@ mod self_windows;
 #[path = "util/key_tables.rs"] mod key_tables; // 信件編號／告警類別為鍵的表與集合的型別名：只給型別名字，行為不變
 #[path = "media/nowplaying.rs"] mod nowplaying;
 mod relay;
-#[path = "logging/report.rs"] mod report;   // 回報匯流排的統一送出口（#2161）：電腦與無視窗橋共用，記錄由呼叫端注入
 mod site_releases;
 mod partner;   // 夥伴代號型別與目錄接口（#2479）：各平台都編，還沒接線
 #[path = "mailroom/partner_repo.rs"] #[cfg(desktop)]
