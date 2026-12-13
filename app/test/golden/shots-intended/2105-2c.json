@@ -1,0 +1,15 @@
+{
+  "reason": "#2105 第 2c 項：復古 Aero 外觀的共用按鈕留住玻璃漸層。設備頁的「詳情」與沒選中的「授權」兩種按鈕多了漸層與框線色，大小與位置不變；現代與 LINE 外觀沒有差異。",
+  "scenarios": [
+    "m-cloud-tag-android",
+    "m-cloud-tag-noplat",
+    "m-dev-fpmark",
+    "m-dev-select",
+    "m-devsheet",
+    "m-devsheet-360",
+    "m-gjump-device",
+    "m-layout-devices",
+    "m-layout-devices-360",
+    "m-layout-devices-big"
+  ]
+}
