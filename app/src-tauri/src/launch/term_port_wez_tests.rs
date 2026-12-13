@@ -203,6 +203,24 @@ fn _2863_4_打字每批重讀開關_紀錄只有次數不含打的字() {
 }
 
 #[test]
+fn _3857_資料夾沒有授權_結束原因是沒授權_不是網路不穩_一個字都不交() {
+    use crate::view_stream::{End, TPort};
+    let (rig, _) = mux_rig();
+    let id = open_partner(&rig);
+    rig.svc.inner.lock().unwrap().sessions.iter_mut().find(|s| s.id == id).unwrap().send_granted = false;
+    let data = tempfile::tempdir().unwrap();
+    set(data.path(), true, false, false);
+    let from = rig.runner.args().len();
+    let (mut port, shell, runner, input, _keep) = live_port_of(rig, data.path(), "小乙", true, false);
+    typed(&input.unwrap(), 1, "HUNTER2", false);
+    assert_eq!(port.input(1), Err(End::InputUntrusted));
+    assert!(!runner.args()[from..].iter().any(|a| a.iter().any(|x| x == "send-text")), "一個字都不交");
+    let log = shell.0.borrow().join("\n");
+    assert!(log.contains("input refused untrusted=true typed=0") && !log.contains("HUNTER2"), "{log}");
+    assert_eq!(End::InputUntrusted.reason(), Some("failed"), "後台只認舊原因");
+}
+
+#[test]
 fn _2863_4_不是ASN內建終端裡的夥伴_看不到也打不進() {
     use crate::view_stream::{End, TPort};
     let (rig, _) = mux_rig();

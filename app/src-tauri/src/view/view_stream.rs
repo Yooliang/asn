@@ -45,6 +45,7 @@ pub enum End {
     InputIdle,
     /// 打字：缺字太久（網路不穩）、太快太多、一直解不開。不跳過缺的字
     InputStopped,
+    InputUntrusted,
     /// 打字：窗格停在需要本人確認的外來訊息框（#1254），遠端輸入一律停止
     HeldPrompt,
 }
@@ -74,7 +75,7 @@ impl End {
         match self {
             End::TargetEnded | End::NotAllowed | End::InputIdle => Some("target_ended"),
             End::ViewerGone => Some("viewer_gone"),
-            End::Failed | End::InputStopped => Some("failed"),
+            End::Failed | End::InputStopped | End::InputUntrusted => Some("failed"),
             End::HeldPrompt => Some(HELD_PROMPT),
             End::Expired | End::Gone => None,
         }
@@ -127,6 +128,7 @@ impl End {
         match self {
             End::InputIdle => Some("input_idle"),
             End::InputStopped => Some("input_stopped"),
+            End::InputUntrusted => Some("input_untrusted"),
             End::HeldPrompt => Some(HELD_PROMPT),
             _ => None,
         }

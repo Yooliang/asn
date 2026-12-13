@@ -24,6 +24,7 @@ pub fn next_delay_ms(now_ms: u64, last_input_ms: u64) -> u64 {
 /// 單次送進窗格的字數上限（位元組）。`wezterm cli send-text` 的字是放在命令列參數裡，Windows 命令列有約 32 KB 的上限，
 /// 留一半以上的餘裕；超過的分段送，順序不變
 pub const INPUT_CHUNK_BYTES: usize = 8 * 1024;
+pub const VIEW_INPUT_UNTRUSTED: &str = "這個工作資料夾還沒有使用者的授權，不能打字";
 /// 等著送的字積壓到這麼多就先擋住（回錯給畫面），不丟字
 pub const INPUT_QUEUE_MAX_BYTES: usize = 512 * 1024;
 
