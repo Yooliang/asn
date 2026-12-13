@@ -101,7 +101,7 @@ test('#3800 語音講到一半換夥伴：字留在上一位，不出現在下�
   await p.emit({ t: 'result', text: '晚到的字' })
   assert.equal(p.box(), '')
   await p.go(friend(1))
-  assert.equal(p.box(), '這句是給一號的')
+  assert.equal(p.box(), '這句是給一號的。')
 }))
 
 test('#3800 手機退回清單再進來：對話窗格整個卸掉重掛，字還在', async () => {
