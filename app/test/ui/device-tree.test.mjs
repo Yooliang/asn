@@ -66,7 +66,7 @@ test('沒回報的顯示「未回報」；手機沒有廠商就寫沒有回報',
 test('在線狀態：本機與有 ASN 或有在線視窗的算在線', () => {
   const t = buildDeviceTree(base())
   assert.deepEqual(t.map(d => d.onlineText), ['在線', '在線', '離線中'])
-  assert.equal(deviceSummary(t), '3 台設備，2 台在線')
+  assert.equal(deviceSummary(t, NOW), '3 台設備，2 台在線，活躍最低版本 1.0.0（另有 1 台版本不明）')
   assert.equal(deviceSummary([]), '還沒有設備')
 })
 
@@ -136,4 +136,17 @@ test('asn終端的兩個虛擬 profile（gemini-term／grok-term，mode: term）
   const plain = byLabel(buildDeviceTree({ ...base(), launchers: { [W]: { profiles: [{ id: 'claude' }] } } }), '工作機')
   assert.equal(only.stateLine, plain.stateLine)
   assert.deepEqual(only.vendors.map(v => v.key), plain.vendors.map(v => v.key))
+})
+
+test('設備摘要的活躍最低版本：設備列帶最後上線時間，離線超過 5 天的不拉低基準', () => {
+  const day = 24 * 60 * 60 * 1000
+  const b = base()
+  b.friends = friends.map(f => f.node === W ? { ...f, status: 'offline' } : f)
+  b.version = '0.3.25'
+  b.asn = {}
+  b.nodeFacts = { [W]: { createdMs: NOW - 90 * day, seenMs: NOW - 6 * day }, [P]: { createdMs: NOW - 90 * day, seenMs: NOW - day } }
+  const t = buildDeviceTree(b)
+  assert.equal(byLabel(t, '工作機').seenMs, NOW - 6 * day)
+  assert.equal(byLabel(t, '家用機').seenMs, NOW)
+  assert.equal(deviceSummary(t, NOW), '3 台設備，1 台在線，活躍最低版本 0.3.25（另有 1 台版本不明）')
 })

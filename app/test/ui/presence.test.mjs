@@ -1,7 +1,7 @@
 // 設備 ASN 在線狀態：名單的 asn 列整理、版本比較、設備分組標題旁的標記。
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { asnByNode, compareVersion, deviceAsn } from '../../ui/lib/device/presence.mjs'
+import { activeVersionFloor, asnByNode, compareVersion, deviceAsn } from '../../ui/lib/device/presence.mjs'
 import { groupItems } from '../../ui/lib/roster/dims.mjs'
 import { AsnCore } from '../../ui/lib/core/core.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
@@ -59,4 +59,22 @@ test('AsnCore：名單的 asn 進快照，換一輪名單就更新', async () =>
 test('介面接線：設備分組標題旁有小綠點與有新版小字；狀態下拉與個人訊息交給 set_presence；工具列窄寬度會換行', () => {
   const js = jsSource('ui/pages/list/list.js')
   assert.match(js, /trayApi\.setPresence\(me\.status, me\.psm/)
+})
+
+test('activeVersionFloor：5 天內上線的取最低版，超過 5 天、已移除、雲端代理不列入，版本不明另外算', () => {
+  const now = Date.parse('2026-12-13T12:00:00Z')
+  const day = 24 * 60 * 60 * 1000
+  const floor = activeVersionFloor([
+    { asnVersion: '0.3.25', online: true, seenMs: now },
+    { asnVersion: '0.3.9', online: false, seenMs: now - 5 * day },
+    { asnVersion: '0.2.0', online: false, seenMs: now - 5 * day - 1 },
+    { asnVersion: '0.1.0', online: false, seenMs: now - day, removed: true },
+    { asnVersion: '', online: false, seenMs: now - day, cloud: true },
+    { asnVersion: '', online: false, seenMs: now - 2 * day },
+    { asnVersion: 'bad', online: true, seenMs: 0 },
+    null,
+  ], now)
+  assert.deepEqual(floor, { version: '0.3.9', known: 2, unknown: 2, active: 4 })
+  assert.deepEqual(activeVersionFloor([], now), { version: '', known: 0, unknown: 0, active: 0 })
+  assert.deepEqual(activeVersionFloor([{ asnVersion: '0.3.0', online: false, seenMs: 0 }], now), { version: '', known: 0, unknown: 0, active: 0 })
 })

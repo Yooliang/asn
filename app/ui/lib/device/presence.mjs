@@ -36,6 +36,22 @@ export function compareVersion(a, b) {
   return 0
 }
 
+export const ACTIVE_DEVICE_MS = 5 * 24 * 60 * 60 * 1000
+
+export function activeVersionFloor(devices, now = Date.now()) {
+  let version = '', known = 0, unknown = 0
+  for (const d of Array.isArray(devices) ? devices : []) {
+    if (!d || d.removed || d.cloud === true) continue
+    const seenMs = Number(d.seenMs) || 0
+    if (!d.online && !(seenMs > 0 && now - seenMs <= ACTIVE_DEVICE_MS)) continue
+    if (typeof d.asnVersion === 'string' && VERSION.test(d.asnVersion)) {
+      known++
+      if (!version || compareVersion(d.asnVersion, version) < 0) version = d.asnVersion
+    } else unknown++
+  }
+  return { version, known, unknown, active: known + unknown }
+}
+
 // 設備分組標題旁的標記：{ status, version, tip }；那台沒有在線的 ASN 回傳 null。
 // 一台設備有多個 ASN 視窗時，狀態取最「在線」的（線上 > 忙碌 > 暫離）、版本取最新的。要不要標「有新版」看 lib/update/remote-update.mjs。
 export function deviceAsn(rows) {
