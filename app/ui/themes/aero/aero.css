@@ -63,10 +63,6 @@ button,input,select,textarea{color:inherit}
 .op-strip-bar{background:linear-gradient(90deg,var(--muted) 0 40%,transparent 40%);background-size:200% 100%}
 .op-slot .op-strip-row{border-top-color:var(--line)}
 .c-foot{border-top-color:var(--line);background:var(--panel-soft);color:var(--muted)}
-.aero-btn{border-color:#7a9ec4;background:linear-gradient(#fdfeff 0 45%,#dfeaf6 50%,#eaf2fb);color:var(--title-fg)}
-.aero-btn:hover{border-color:var(--accent);background:linear-gradient(#f2f9ff 0 45%,#bfe0fb 50%,#d8ecfc)}
-.aero-btn.danger{border-color:#b3261e;background:linear-gradient(#fff4f3 0 45%,#f5cbc7 50%,#fbe1de);color:#b3261e}
-.aero-btn.danger:hover{border-color:#8c1d16;background:linear-gradient(#ffeceb 0 45%,#f0b2ac 50%,#f8d3cf)}
 .settings{border-top-color:var(--line);background:var(--panel-head)}
 .settings input{border-color:var(--line);background:var(--panel)}
 .settings small{color:var(--muted)}

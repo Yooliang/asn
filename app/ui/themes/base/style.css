@@ -162,9 +162,11 @@ textarea,input{user-select:text;-webkit-user-select:text}
 .c-foot{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 8px;border-top:1px solid;font-size:12px}
 .conn{display:flex;align-items:center;gap:5px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .conn .dot{margin-top:0}
-.aero-btn{border:1px solid;border-radius:3px;padding:3px 10px;cursor:pointer;flex:none}
+.aero-btn{border:1px solid #7a9ec4;border-radius:3px;padding:3px 10px;background:linear-gradient(#fdfeff 0 45%,#dfeaf6 50%,#eaf2fb);cursor:pointer;color:var(--title-fg);flex:none}
+.aero-btn:hover{border-color:var(--accent);background:linear-gradient(#f2f9ff 0 45%,#bfe0fb 50%,#d8ecfc)}
 .aero-btn:disabled{opacity:.55;cursor:default}
-.aero-btn.danger{font-weight:600}
+.aero-btn.danger{border-color:#b3261e;background:linear-gradient(#fff4f3 0 45%,#f5cbc7 50%,#fbe1de);color:#b3261e;font-weight:600}
+.aero-btn.danger:hover{border-color:#8c1d16;background:linear-gradient(#ffeceb 0 45%,#f0b2ac 50%,#f8d3cf)}
 .settings{padding:8px;border-top:1px solid;display:flex;flex-direction:column;gap:6px;font-size:12px}
 .settings label{display:flex;align-items:center;gap:6px}
 .settings input{flex:1;min-width:0;border:1px solid;border-radius:3px;padding:3px 6px}
