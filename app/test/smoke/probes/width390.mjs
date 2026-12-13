@@ -37,19 +37,25 @@ const source = probe => `(async () => {
   const tabOf = k => tabs().find(b => b.getAttribute('data-tab') === k);
   const labels = () => tabs().map(b => b.querySelector('span')?.textContent.trim());
   const px = () => { const a = q('#app'); const v = a && a.__vue_app__; const c = v && v._container && v._container._vnode && v._container._vnode.component; return c && c.proxy };
+  const trackSettled = () => { const p = q('.nsw-pager'); return !p || (!p.classList.contains('dragging') && !p.classList.contains('moving')) };
+  const headInView = sel => { const h = q(sel); if (!shown(h)) return false; const r = h.getBoundingClientRect(); return r.left >= -1 && r.right <= window.innerWidth + 1 };
+  const waitSettled = sel => until(() => trackSettled() && headInView(sel));
   if (kind === 'settings' || kind === 'inner') {
     tabOf('me')?.click();
     if (!await until(() => shown(q('.nf-home')))) return { ok: false, why: '窄版點「設定」後沒有看到設定首頁' };
+    await waitSettled('.nsw-pg[data-page="settings"] .m-head');
   }
   if (kind === 'inner') {
     const api = px();
     if (!api?.narrowFourth?.open({ kind: 'setting', cat: 'me' })) return { ok: false, why: '窄版內頁開不起來' };
     if (!await until(() => shown(q('.nf-host .m-head')))) return { ok: false, why: '窄版內頁沒有手機頁頭' };
+    await waitSettled('.nf-host .m-head');
   }
   if (kind === 'notice') {
     tabOf('notice')?.click();
     const bubbles = () => document.querySelectorAll('.shell > .list-pane .content .m-chat .msg .m-body').length;
     if (!await until(() => bubbles() >= 4, 40)) return { ok: false, why: '窄視窗按「通知」後沒有看到通知頁的氣泡，實際 ' + bubbles() + ' 則' };
+    await waitSettled('.nsw-pg[data-page="notice"] .m-head');
   }
   if (kind === 'plus') {
     q('.nsw-pg[data-page="partners"] .m-head .m-plus-wrap > button')?.click();
@@ -108,7 +114,10 @@ const source = probe => `(async () => {
   const head = kind === 'chat' ? q('.chat-area .m-head') : kind === 'inner' ? q('.nf-host .m-head') : kind === 'notice' ? q('.nsw-pg[data-page="notice"] .m-head') : q('.nsw-pg[data-page="' + headPage + '"] .m-head');
   if (!shown(head)) return { ok: false, why: '窄版這一頁沒有手機頁頭' };
   const headRect = head.getBoundingClientRect();
-  if (headRect.left < -1 || headRect.right > window.innerWidth + 1) return { ok: false, why: '窄版頁頭不在視窗內：左 ' + Math.round(headRect.left) + '、右 ' + Math.round(headRect.right) };
+  if (kind === 'swipe') {
+    if (!q('.nsw-pager')?.classList.contains('dragging')) return { ok: false, why: '390 左右滑量頁頭時軌道不在拖動中' };
+    if (headRect.left < -150 || headRect.left > -90) return { ok: false, why: '390 拖 120px 時夥伴頁頭左緣應跟手約 -120，實際 ' + Math.round(headRect.left) };
+  } else if (headRect.left < -1 || headRect.right > window.innerWidth + 1) return { ok: false, why: '窄版頁頭不在視窗內：左 ' + Math.round(headRect.left) + '、右 ' + Math.round(headRect.right) };
   const hr = head.getBoundingClientRect(), br = bar.getBoundingClientRect();
   if (br.bottom > hr.top + 2) return { ok: false, why: '視窗鈕疊進頁頭：鈕底 ' + Math.round(br.bottom) + '，頁頭頂 ' + Math.round(hr.top) };
   if (kind === 'roster' || kind === 'plus') {

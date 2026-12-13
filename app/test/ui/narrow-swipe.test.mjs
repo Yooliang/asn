@@ -211,6 +211,6 @@ test('非目前頁 inert＋aria-hidden：Tab／讀螢幕／點擊都進不去隔
 })
 
 test('開設定內頁等返回結算：滑動中點列不會被遲到的 popstate 關掉', () => {
-  assert.match(read('lib/roster/narrow-settings-view.mjs'), /const openCat = key => \{ void settle\(\)\.then\(\(\) => openNarrowCat/)
-  assert.match(read('pages/list/list.js'), /settle: \(\) => narrowBack\.whenSettled\(\)/)
+  assert.match(read('lib/roster/narrow-settings-view.mjs'), /const afterSettle = run => \{ const waiting = settle\(\); if \(waiting\) void waiting\.then\(run\); else run\(\) \}/)
+  assert.match(read('pages/list/list.js'), /settle: \(\) => \(narrowBack\.busy\(\) \? narrowBack\.whenSettled\(\) : null\)/)
 })
