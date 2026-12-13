@@ -294,3 +294,16 @@ fn 本機接回_對話可能開在讀不開的那邊_不開第二個視窗() {
     assert_eq!(refused.unwrap_err(), UNSEEN_REFUSAL);
     assert_eq!(passed.unwrap_err(), opening::BUSY);
 }
+
+#[cfg(unix)]
+#[test]
+fn 記錄_資料夾是指向資料夾的連結_檔被刪不沿用舊記錄() {
+    let f = Fake::new();
+    let real = f.custom.join("real_sessions");
+    window(&f.custom, 11, "甲", 1);
+    std::fs::rename(f.custom.join("sessions"), &real).unwrap();
+    std::os::unix::fs::symlink(&real, f.custom.join("sessions")).unwrap();
+    assert_eq!(names(&f.sessions()), Some(vec!["甲".to_string()]));
+    std::fs::remove_file(real.join("11.json")).unwrap();
+    assert!(record_of(&f.sessions(), 11, |_| true).is_none());
+}
