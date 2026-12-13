@@ -114,7 +114,13 @@ pub(super) async fn eh(agents: Option<Value>, env: &[(&str, &str)], spec: &str, 
 impl EH {
     /// 橋重啟：同一個工作資料夾，引擎與核心重建
     async fn restart(&mut self) {
+        let old_pids: Vec<u32> = std::fs::read_to_string(self.work.path().join("engine.pids")).unwrap_or_default().lines().filter_map(|l| l.trim().parse().ok()).collect();
         self.set.stop();
+        let t0 = std::time::Instant::now();
+        while old_pids.iter().any(|p| crate::heartbeat::pid_alive(*p)) {
+            assert!(t0.elapsed() < std::time::Duration::from_secs(15), "重開前舊引擎子程序還沒結束：{:?}", old_pids.iter().filter(|p| crate::heartbeat::pid_alive(**p)).collect::<Vec<_>>());
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
         tokio::time::sleep(std::time::Duration::from_millis(300)).await;
         let (core, set, rx, notices, logs) = boot(&self.fr, self.work.path(), self.home.path(), self.sessions.path(), self.sink.clone(), &self.spec, &self.env).await;
         self.core = core;
