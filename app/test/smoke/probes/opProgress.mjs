@@ -1,6 +1,6 @@
 // 冒煙探測「夥伴操作進度就地顯示」（probe.opProgress，#1800）。test/smoke/probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
 // 對一位在線的夥伴按「關閉視窗」→ 確認：對話框要立刻收起、進度顯示在畫面上（電腦＝功能列下方的提示列、手機＝對話頁頂端），
-// 進行中沒有任何擋畫面的框、也沒有只有一顆「先關掉」的按鈕；成功顯示結果；失敗用白話說明，不放按鈕，留在最下面那一條直到下一個操作蓋掉（#1907、開發紀律四之二）。
+// 進行中沒有任何擋畫面的框、也沒有只有一顆「先關掉」的按鈕；成功顯示結果；失敗用白話說明，不放按鈕，留在最下面那一條並在 6～12 秒後自己退回額度列（#1907、#3827）。
 // 後台假資料：partner_op 回一個 id；partner_ops 依情境一直 pending（進行中）、回 ok（成功）、回 failed（失敗）。
 import { opPartnerTables } from '../smoke-op-tables.mjs'
 import { SKIN_PAIRS } from '../smoke-skins.mjs'
@@ -29,7 +29,7 @@ export const opProgressProbeSource = ({ mode, want }) => `(async () => {
   for (let i = 0; i < 30 && blocker(); i++) await sleep(100);
   if (blocker()) return { ok: false, why: '送出後還有擋住畫面的框（進度應該就地顯示）' };
   if (want === 'failed') {
-    // 對話開著時，失敗留在對話最下面那一條（紅邊、一行、沒有按鈕，留到下一個結果蓋掉；對話尾端同時留一行記錄）；不再另跳結果提示（開發紀律四之二）。
+    // 對話開著時，失敗留在對話最下面那一條（紅邊、一行、沒有按鈕，依字數 6～12 秒後退回額度列；對話尾端同時留一行記錄）；不再另跳結果提示（#3827）。
     // 要有白話說明、沒有英文原文、沒有擋畫面的框
     let box = null;
     for (let i = 0; i < 80 && !box; i++) { box = [...document.querySelectorAll(boxSel + '.is-failed')].find(e => /沒有成功/.test(e.textContent)); if (!box) await sleep(100) }
@@ -39,8 +39,8 @@ export const opProgressProbeSource = ({ mode, want }) => `(async () => {
     if (box.querySelector('button')) return { ok: false, why: '失敗訊息旁不放按鈕：' + tt };
     if (document.querySelector('.asn-toast.k-fail')) return { ok: false, why: '失敗已經留在狀態列，不該再跳一則結果提示：' + document.querySelector('.asn-toast.k-fail').textContent };
     if (blocker()) return { ok: false, why: '失敗時不該有擋畫面的框' };
-    await sleep(5500);   // 等過一般訊息自己消失的 5 秒（BAR_SECONDS_DEFAULT）還多一點：失敗不自己消失，要留到下一個結果蓋掉
-    if (!document.querySelector(boxSel + '.is-failed')) return { ok: false, why: '失敗不該自己消失（要留到下一個結果蓋掉）' };
+    await sleep(500);   // #3827：失敗依字數 6～12 秒後會自動退回額度列；這裡先確認剛出現時不會立刻閃掉（截圖拍得到失敗條）
+    if (!document.querySelector(boxSel + '.is-failed')) return { ok: false, why: '失敗訊息不該剛出現就立刻消失' };
     return { ok: true, why: '' };
   }
   const box = await find(boxSel, '');
