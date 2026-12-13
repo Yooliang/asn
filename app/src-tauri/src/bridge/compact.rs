@@ -712,7 +712,7 @@ pub fn mail_fields(k: &MailKind) -> (&'static str, Option<&'static str>, Option<
 /// 這一刻的額度：設備頁那份「目前登入帳號」的讀數（讀不到、過期、自訂設定資料夾都是 Unknown）
 pub fn quota_now(now_ms: i64) -> (Quota, Option<String>) {
     let home = crate::claude_accounts::claude_home();
-    let (view, why) = crate::claude_quota::state_view_why(&home);
+    let (view, why) = crate::claude_quota::state_view_why(&home, crate::claude_dirs::env_value());
     quota_with_reason(&view, custom_config_dir().then_some("custom_config_dir:asn_env"), why, now_ms)
 }
 
