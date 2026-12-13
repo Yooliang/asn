@@ -33,10 +33,12 @@ function fakeHistory() {
     onPop: f => pops.push(f),
     flush() { while (queue.length) { idx = Math.max(0, idx + queue.shift()); for (const f of pops) f({ state: entries[idx].state }) } },
     depth: () => idx,
+    states: () => entries.map(e => e.state),
   }
 }
 
-function rig({ secrets = [], terms = [], signed = true } = {}) {
+function rig({ secrets = [], terms = [], signed = true, replyError = null } = {}) {
+  const timers = []
   const history = fakeHistory()
   Object.defineProperty(globalThis, 'history', { value: history, configurable: true, writable: true })
   const fourthSt = narrowFourthState()
@@ -47,7 +49,7 @@ function rig({ secrets = [], terms = [], signed = true } = {}) {
   const queues = { secrets: [...secrets], terms: [...terms] }
   const askApi = {
     secretPending: async () => ({ requests: queues.secrets }),
-    secretReply: async (id, value) => { calls.replies.push([id, value]); queues.secrets = queues.secrets.filter(r => r.id !== id) },
+    secretReply: async (id, value) => { calls.replies.push([id, value]); if (replyError) throw replyError; queues.secrets = queues.secrets.filter(r => r.id !== id) },
     termReqList: async () => ({ requests: queues.terms }),
     termReqDecide: async args => { calls.decides.push(args); queues.terms = queues.terms.filter(r => r.id !== args.id) },
   }
@@ -67,12 +69,14 @@ function rig({ secrets = [], terms = [], signed = true } = {}) {
   const asks = V.reactive(useNarrowAsks({
     history, addPopListener: fn => history.onPop(fn), reactive: V.reactive, enabled: () => true, askApi, accountAuth, verifyApi: {},
     openLink: async () => {}, notify: () => {}, readClipboard: async () => '', signedIn: () => signed, visible: () => true,
-    deviceName: node => (node === 'N1' ? '工作機' : ''), bellTaps: [], onAuthorized() {}, gates: [narrowBack, narrowFourth], setIntervalFn: () => 0,
+    deviceName: node => (node === 'N1' ? '工作機' : ''), bellTaps: [], onAuthorized() {}, gates: [narrowBack, narrowFourth], setIntervalFn: fn => timers.push(fn),
   }))
   const m = mountComponent(AsnNarrowAsks, { asks })
   const byText = (text, sel = 'button') => m.findByText(text, sel)
   const press = async text => { await m.trigger(byText(text), 'click'); await settle() }
-  return { history, asks, m, calls, queues, byText, press }
+  const type = async text => { const input = m.find('input[type="password"]'); input.value = text; await m.trigger(input, 'input') }
+  const tick = async () => { for (const fn of [...timers]) fn(); await settle() }
+  return { history, asks, m, calls, queues, byText, press, type, tick }
 }
 
 const secretRow = (o = {}) => ({ id: 'req-1', node_name: '工作機', program: 'git', purpose: 'push', fingerprint: 'ab12-cd34', seconds_left: 90, ...o })
@@ -216,4 +220,80 @@ test('#3186 i-1 接線：list.html 掛元件與樣式表、窄版設定頁的授
   assert.match(js, /app\.component\('AsnNarrowAsks', AsnNarrowAsks\)/)
   assert.match(js, /authorize: pick => narrowAsks\.openRelogin\(pick\)/)
   assert.match(read('../../ui/parts/auth-entry.mjs'), /props\.api\?\.authorize\?\.\(pick\)/)
+})
+
+const SECRET = 'S3cret-Pass-9981'
+
+const typedValue = r => r.m.find('input[type="password"]')?.value ?? ''
+
+const reopen = async r => {
+  r.queues.secrets = [secretRow()]
+  await r.asks.checkSecrets()
+  await settle()
+}
+
+test('#3186 i-1 密碼輸入到一半就關掉：返回鍵、先不處理、逾時三種關法，欄位與狀態都是空的，再升起也是空的', async () => {
+  const closers = {
+    返回鍵: async r => { r.history.back(); r.history.flush() },
+    先不處理: async r => { await r.press(SECRET_TEXT.later); r.history.flush() },
+    逾時: async r => { for (let i = 0; i < 100 && r.asks.sec.cur; i++) await r.tick(); r.history.flush() },
+  }
+  for (const [how, close] of Object.entries(closers)) {
+    const r = rig({ secrets: [secretRow({ seconds_left: 3 })] })
+    try {
+      await r.asks.checkSecrets()
+      await settle()
+      await r.type(SECRET)
+      assert.equal(r.asks.sec.secret, SECRET, how + '：先確認真的打進去了')
+      await close(r)
+      await settle()
+      assert.equal(r.asks.sec.cur, null, how + '：抽屜收了')
+      assert.equal(r.asks.sec.secret, '', how + '：關掉時狀態裡的密碼清掉')
+      assert.ok(!r.m.container.innerHTML.includes(SECRET), how + '：畫面上沒有密碼')
+      r.asks.sec.secret = ''
+      r.queues.secrets = [secretRow({ id: 'req-9', seconds_left: 90 })]
+      await r.asks.checkSecrets()
+      await settle()
+      assert.equal(typedValue(r), '', how + '：再升起欄位是空的')
+    } finally { r.m.unmount() }
+  }
+})
+
+test('#3186 i-1 按送出就立刻清掉輸入：後台回錯時，畫面與狀態都不剩剛打的字，錯誤句也不含它', async () => {
+  const r = rig({ secrets: [secretRow()], replyError: new Error('secret_reply HTTP 500 boom') })
+  try {
+    await r.asks.checkSecrets()
+    await settle()
+    await r.type(SECRET)
+    await r.press(SECRET_TEXT.ok)
+    assert.deepEqual(r.calls.replies, [['req-1', SECRET]], '送出的是剛打的字')
+    assert.equal(r.asks.sec.secret, '')
+    assert.equal(typedValue(r), '')
+    assert.ok(r.asks.sec.error, '失敗要講白話')
+    assert.ok(!r.asks.sec.error.includes(SECRET))
+    assert.ok(!r.m.container.innerHTML.includes(SECRET), '畫面上沒有密碼')
+    assert.ok(r.m.find('.m-ops'), '失敗時抽屜留著讓人重打')
+  } finally { r.m.unmount() }
+})
+
+test('#3186 i-1 密碼不進記錄：失敗與成功路徑的主控台輸出、瀏覽記錄的 state 都不含剛打的字', async () => {
+  const seen = []
+  const keep = {}
+  for (const k of ['log', 'info', 'warn', 'error', 'debug']) { keep[k] = console[k]; console[k] = (...a) => { seen.push(a.map(x => (x instanceof Error ? x.message : typeof x === 'string' ? x : JSON.stringify(x))).join(' ')) } }
+  try {
+    for (const replyError of [new Error('secret_reply HTTP 500 boom ' + SECRET), null]) {
+      const r = rig({ secrets: [secretRow()], replyError })
+      try {
+        await r.asks.checkSecrets()
+        await settle()
+        await r.type(SECRET)
+        await r.press(SECRET_TEXT.ok)
+        r.history.flush()
+        await settle()
+        assert.equal(r.calls.replies.length, 1)
+        assert.ok(!JSON.stringify(r.history.states()).includes(SECRET), '瀏覽記錄的 state 沒有密碼')
+      } finally { r.m.unmount() }
+    }
+  } finally { Object.assign(console, keep) }
+  assert.equal(seen.filter(l => l.includes(SECRET)).length, 0, '主控台沒有密碼')
 })

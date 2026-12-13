@@ -20,7 +20,7 @@ export function useNarrowAsks({ history, addPopListener, reactive, enabled, askA
   })
 
   const asks = createAskSheets({
-    reactive, askApi, signedIn, visible, deviceName, openPage,
+    reactive, askApi, signedIn, visible, deviceName, openPage, setIntervalFn,
     claims: r => reloginDrawer.claims(r),
     sheetOpen: () => sheet.nav.sheet !== '',
     openSheet: record => {
