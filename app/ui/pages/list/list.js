@@ -169,12 +169,10 @@ import { useNarrowAsks } from './use-narrow-asks.mjs'
 import { useDevicePane } from '../../lib/device/use-device-pane.mjs'
 import { useWideDevice } from './use-wide-device.mjs'
 import { AsnNoticePage, useNarrowNotice } from '../../parts/notice-page.mjs'
-import { NarrowChatHead } from '../../lib/roster/narrow-chat-head.mjs'
-import { NarrowOpsSheet } from '../../lib/roster/narrow-ops-sheet.mjs'
 import { UsageSheet } from '../../lib/usage/usage-bar.mjs'
 import { AsnUrlsDrawer } from '../../parts/urls-drawer.mjs'
 import { AsnAskBox, AsnWaitHand } from '../../parts/ask-box.mjs'
-import { AsnPhoneHead, AsnPhonePlus, AsnPhoneTabs } from '../../parts/phone-frame.mjs'
+import { AsnPhoneChatHead, AsnPhoneHead, AsnPhoneOpsSheet, AsnPhonePlus, AsnPhoneTabs } from '../../parts/phone-frame.mjs'
 import { deskTabOf, narrowHeadKind, narrowPhoneCur, narrowPhoneDot, narrowPhoneIcon, narrowPhoneIndicator, narrowPhoneLabel, narrowPhoneTabs, narrowPlusPick } from '../../lib/roster/narrow-phone-frame.mjs'
 import { AsnLaunchStage } from '../../parts/launch-stage.mjs'
 import { AsnTermAdopt, AsnTermClose, AsnTermList, AsnTermPaneAsk, AsnTermPrompt, AsnTermSendBody, AsnTermSendConfirm, AsnTermSendForm, AsnTermUnlock } from '../../parts/term-dialogs.mjs'
@@ -521,8 +519,8 @@ app.component('asn-phone-tabs', AsnPhoneTabs)
 app.component('asn-phone-head', AsnPhoneHead)
 app.component('asn-phone-plus', AsnPhonePlus)
 app.component('asn-launch-stage', AsnLaunchStage)
-app.component('narrow-chat-head', NarrowChatHead)
-app.component('narrow-ops-sheet', NarrowOpsSheet)
+app.component('asn-phone-chat-head', AsnPhoneChatHead)
+app.component('asn-phone-ops-sheet', AsnPhoneOpsSheet)
 app.component('asn-notice-page', AsnNoticePage)
 app.component('usage-sheet', UsageSheet)
 app.component('asn-urls-drawer', AsnUrlsDrawer)

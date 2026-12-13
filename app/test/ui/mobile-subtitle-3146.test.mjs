@@ -5,8 +5,8 @@ import { readFileSync } from 'node:fs'
 
 const read = p => readFileSync(new URL(`../../ui/${p}`, import.meta.url), 'utf8')
 
-test('#3146：m.html 與手機框元件每一行副標的字都包在 .m-conn-tx 裡', () => {
-  const lines = (read('pages/m/m.html') + read('parts/phone-frame.mjs')).split('\n').filter(l => l.includes('<div class="m-conn"'))
+test('#3146：m.html、窄版清單與手機框元件每一行副標的字都包在 .m-conn-tx 裡', () => {
+  const lines = (read('pages/m/m.html') + read('pages/list/list.html') + read('parts/phone-frame.mjs')).split('\n').filter(l => l.includes('<div class="m-conn"'))
   assert.ok(lines.length >= 5, `只找到 ${lines.length} 行`)
   for (const l of lines) assert.match(l, /<div class="m-conn"[^\n]*?>(<span class="dot"[^\n]*?<\/span>)?<span class="m-conn-tx">/, l.trim())
 })

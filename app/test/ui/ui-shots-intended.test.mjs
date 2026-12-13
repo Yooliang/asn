@@ -3,8 +3,11 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
+import { spawnSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+import { SCENARIOS } from '../smoke/smoke-lib.mjs'
 import { loadIntended, parseIntended } from '../smoke/shots/ui-shots-intended.mjs'
-import { formatReport, rowStatus, strictFailed } from '../smoke/shots/ui-shots-lib.mjs'
+import { formatReport, rowStatus, sampleScenarios, shotScenarios, strictFailed } from '../smoke/shots/ui-shots-lib.mjs'
 
 const KNOWN = new Set(['m-a', 'm-b'])
 const doc = (scenarios, reason = '切換列顯示回來') => JSON.stringify({ reason, scenarios })
@@ -67,8 +70,23 @@ test('#3299 報告列出故意的差異與原因；有沒指名的差異時寫�
 
 test('#3299 比對工具把清單接進每一列、報告與嚴格判定', () => {
   const tool = fs.readFileSync(new URL('../smoke/shots/ui-shots.mjs', import.meta.url), 'utf8')
-  assert.match(tool, /const intended = loadIntended\(baseUi, newUi, /)
+  assert.match(tool, /const intended = opts\.base && opts\.new \? loadIntended\(baseUi, newUi, /)
+  assert.match(tool, /sampleScenarios\(scenarios, opts\.limit, intended\.names\.keys\(\)\)/)
   assert.match(tool, /intended: intended\.names\.get\(sc\.name\)\?\.file/)
   assert.match(tool, /formatReport\(\{ rows, meta, cjk, coverageMissing: cov\.missing, opts, intended \}\)/)
   assert.match(tool, /strictFailed\(\{ rows, cjk, opts, intended, /)
+})
+
+test('#3797 --limit 60 抽樣沒抽到的登記情境，工具一律納入比對（窄版 390 三外觀選單）', t => {
+  const must = ['list-390-chat-ops-aero', 'list-390-chat-ops-modern', 'list-390-chat-ops-line']
+  const base = tree(t)
+  const added = tree(t, { '3797.json': doc(must, '選單取消鈕改共用鈕') })
+  const script = fileURLToPath(new URL('../smoke/shots/ui-shots.mjs', import.meta.url))
+  const r = spawnSync(process.execPath, [script, '--list', '--limit', '60', '--base', base, '--new', added], { encoding: 'utf8' })
+  assert.equal(r.status, 0, `${r.stdout}${r.stderr}`)
+  const listed = r.stdout.split('\n').map(l => l.split('\t')[0]).filter(n => n && !n.startsWith('共 '))
+  for (const n of must) assert.ok(listed.includes(n), `登記的 ${n} 要被比對到`)
+  const all = shotScenarios(SCENARIOS)
+  const keep = new Set([...sampleScenarios(all, 60).map(s => s.name), ...must])
+  assert.deepEqual(listed, all.filter(s => keep.has(s.name)).map(s => s.name), '抽到的那批不變，只補上登記的')
 })
