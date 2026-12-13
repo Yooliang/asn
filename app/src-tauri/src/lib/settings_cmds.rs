@@ -275,13 +275,6 @@ pub(super) fn bridge_set_mobile_view(m: State<'_, bridge::Manager>, on: bool) ->
     m.set_mobile_view(on)
 }
 
-/// 打開／關閉「允許遠端在這台打字」（預設開，#1745）。關掉後別台不能在這台打字；看畫面不受影響
-#[cfg(feature = "gui")]
-#[cfg(desktop)]
-#[tauri::command]
-pub(super) fn bridge_set_remote_input(m: State<'_, bridge::Manager>, on: bool) -> Result<bridge::Status, String> {
-    m.set_remote_input(on)
-}
 
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
