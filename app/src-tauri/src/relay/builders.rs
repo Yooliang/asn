@@ -477,6 +477,10 @@ pub(super) fn group_seed(o: &serde_json::Map<String, Value>, b: &mut Value) -> R
     Ok(())
 }
 
+fn group_name(v: &Value) -> Option<&str> {
+    v.as_str().map(str::trim).filter(|n| !n.is_empty() && n.chars().count() <= 60 && !n.chars().any(|c| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}')))
+}
+
 /// 前端交來的群組動作內容 → 送給後台的 body。只放行每個動作需要的欄位，格式先在這裡擋（金鑰與憑證都不在這裡）
 pub fn build_group_body(action: &str, raw: &Value) -> Result<Value, String> {
     if !GROUP_ACTIONS.contains(&action) {
@@ -487,11 +491,7 @@ pub fn build_group_body(action: &str, raw: &Value) -> Result<Value, String> {
     let mut b = json!({});
     match action {
         "group_create" => {
-            let name = o.get("name").and_then(Value::as_str).map(str::trim).unwrap_or("");
-            if name.is_empty() || name.chars().count() > 60 {
-                return Err("群組名稱要 1 到 60 字".into());
-            }
-            b["name"] = json!(name);
+            b["name"] = json!(o.get("name").and_then(group_name).ok_or("群組名稱要 1 到 60 字")?);
             b["ai"] = json!(window_keys(o.get("ai"), 0, 20)?);
         }
         "group_invite_create" => {
@@ -518,15 +518,13 @@ pub fn build_group_body(action: &str, raw: &Value) -> Result<Value, String> {
             group_seed(o, &mut b)?;
             b["extra"] = json!(window_keys(o.get("extra"), 1, 10)?);
             if let Some(n) = o.get("name").filter(|n| !n.is_null()) {
-                let n = n.as_str().map(str::trim).filter(|n| !n.is_empty() && n.chars().count() <= 60).ok_or("群組名稱要 1 到 60 字")?;
-                b["name"] = json!(n);
+                b["name"] = json!(group_name(n).ok_or("群組名稱要 1 到 60 字")?);
             }
         }
         "group_leave" | "group_confirm_list" => b["room"] = json!(group_room(o)?),
         "group_rename" => {
             b["room"] = json!(group_room(o)?);
-            let n = o.get("name").and_then(Value::as_str).map(str::trim).filter(|n| !n.is_empty() && n.chars().count() <= 60 && !n.chars().any(char::is_control)).ok_or("群組名稱要 1 到 60 字")?;
-            b["name"] = json!(n);
+            b["name"] = json!(o.get("name").and_then(group_name).ok_or("群組名稱要 1 到 60 字")?);
         }
         "group_ai_add" => {
             b["room"] = json!(group_room(o)?);

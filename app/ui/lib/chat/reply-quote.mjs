@@ -3,7 +3,7 @@
 // AI 收到的信也有明確的引用；新版用戶端把這一行拆出來畫成引用列。群組另外由後台記下被回覆的序號（用來點回原訊息、自動 @ 原作者）。
 // 給人看的文字純繁體中文；不顯示任何成員鍵或代號。
 
-import { PARTNER_NAME_MAX } from '../partner/partner-name.mjs'
+import { LABEL_HIDDEN_MARKS, PARTNER_NAME_MAX } from '../partner/partner-name.mjs'
 
 export const QUOTE_PREFIX = '↩ 回覆 '
 export const EXCERPT_MAX = 40
@@ -26,7 +26,7 @@ export function excerptOf(text, n = EXCERPT_MAX) {
   return `${chars.slice(0, n).join('')}…`
 }
 
-const cleanAuthor = a => [...String(a ?? '').replace(/[\u0000-\u001f\u007f：「」『』[\]【】]/g, '')].slice(0, PARTNER_NAME_MAX).join('').trim()
+const cleanAuthor = a => [...String(a ?? '').replace(/[\p{Cc}\p{Zl}\p{Zp}：「」『』[\]【】]/gu, '').replace(LABEL_HIDDEN_MARKS, '')].slice(0, PARTNER_NAME_MAX).join('').trim()
 export const quoteLine = (author, text) => `${QUOTE_PREFIX}${cleanAuthor(author) || '對方'}：${excerptOf(text)}`
 
 // 點了某一則的「回覆」：回 { author, excerpt, seq, index, mention }；系統訊息、沒有文字的不能回覆。
@@ -60,11 +60,12 @@ export function findQuoted(log, index, quote, { meName } = {}) {
   }
   const ex = String(quote.excerpt ?? '').replace(/…$/, '').trim()
   if (!ex) return -1
-  const byMe = meName != null && quote.author === meName
+  const author = cleanAuthor(quote.author)
+  const byMe = meName != null && author === cleanAuthor(meName)
   for (let i = Math.min(index, log.length) - 1; i >= 0; i--) {
     const m = log[i]
     if (!m || m.k === 'sys') continue
-    if (byMe ? m.k !== 'me' : m.k !== 'them' || (m.who && m.who !== quote.author)) continue
+    if (byMe ? m.k !== 'me' : m.k !== 'them' || (m.who && cleanAuthor(m.who) !== author)) continue
     if (excerptOf(m.text, 1e9).startsWith(ex)) return i
   }
   return -1

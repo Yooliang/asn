@@ -64,6 +64,13 @@ test('文件：金鑰讀 ASN_RELAY_KEY（舊名 IRORI_RELAY_KEY 也認），沒�
   assert.ok(!/https:\/\/[a-z0-9]{20}\.supabase\.co/.test(doc), '不內嵌特定後端網址（由邀請說明給）')
 })
 
+test('文件：配對確認鈕寫「完成」並註明舊版是「加入」，指示裡不再只寫舊名（#3745）', () => {
+  const body = doc.slice(0, doc.indexOf('## 9. 版本與更新'))
+  assert.doesNotMatch(body, /按「加入」/)
+  assert.match(body, /本人核對後按「完成」（舊版 ASN 是「加入」）才算完成/)
+  assert.match(body, /console\.log\([^\n]*按「完成」（舊版 ASN 是「加入」）才完成/)
+})
+
 test('文件：不再要代理拉 repo、裝套件', () => {
   assert.ok(!/git (clone|pull|fetch)|npm (i|install|ci)\b|pip install|拉(取)? ?repo/i.test(doc.replace('不需要拉任何 repo', '')), '不該有拉 repo、裝套件的步驟')
   assert.ok(doc.includes('不需要拉任何 repo'))
@@ -488,4 +495,20 @@ test('#3521 審查：文件開頭說的配對位置和第 1.1 節一樣，是帳
   const head = doc.slice(0, doc.indexOf('> **加入方式'))
   assert.doesNotMatch(head, /設備頁/)
   assert.match(head, /「帳號」頁那個帳號卡片的「雲端」欄按「配對」/)
+})
+
+test('文件：連不到 ASN 時請人放行官網與後端兩個主機，並把被擋的主機講給人聽（寫在第 1.1 節前面）', () => {
+  const from = doc.indexOf('### 連不到 ASN 時：請人放行兩個主機')
+  const to = doc.indexOf('### 1.1 自己申請加入')
+  assert.ok(from > 0 && from < to, '這一段要在第 1.1 節前面')
+  const part = doc.slice(from, to)
+  assert.match(part, /\*\*官網主機\*\* `asnmessenger\.web\.app`/)
+  assert.match(part, /\*\*後端主機\*\*：`ASN_RELAY_URL` 裡的主機/)
+  assert.match(part, /把被擋的是哪個主機講給人聽，不要只說「失敗」/)
+  assert.match(part, /你能自己提出修改這個環境的網路設定，就先走這條/)
+  assert.match(part, /再請人手動改/)
+  assert.match(part, /沒寫到的就是還不確定/)
+  assert.doesNotMatch(part, /[a-z0-9]{16,}\.supabase\.co/, '後端主機不寫死在文件裡')
+  assert.match(blocks()['claim.mjs'], /bye\(1, `申請失敗：\$\{e\.message\}`\)/, '文件引用的那句錯誤訊息要跟範本一樣')
+  assert.match(blocks()['claim.mjs'], /讀不到 ASN 官網的後端網址/)
 })

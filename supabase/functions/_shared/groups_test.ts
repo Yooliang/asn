@@ -116,6 +116,23 @@ Deno.test("輸入檢查：壞資料在打資料庫之前就 400", async () => {
   assertEquals(validWindowKey("a~b~c"), false);
 });
 
+Deno.test("#2988 名稱長度照字數算：60 個表情收、61 個退（建立、升級、改名一致）", async () => {
+  const bodies = (name: string): [string, unknown][] => [
+    ["group_create", { name }], ["group_upgrade", { agent: "財務", extra: ["H~a"], name }], ["group_rename", { room: "g1", name }],
+  ];
+  for (const [action, body] of bodies("🎉".repeat(60))) {
+    const t = mk();
+    const r = await handleGroupAction(t.deps, me, action, body);
+    assertEquals(r.status, 200, action + JSON.stringify(r.body));
+    assertEquals(t.calls.length, 1, action);
+  }
+  for (const [action, body] of bodies("🎉".repeat(61))) {
+    const t = mk();
+    assertEquals((await handleGroupAction(t.deps, me, action, body)).status, 400, action);
+    assertEquals(t.calls.length, 0, action);
+  }
+});
+
 Deno.test("錯誤碼對應狀態與中文；門鈴敲完且不外露在回應裡", async () => {
   const cases: [string, number][] = [
     ["forbidden", 403], ["not_member", 403], ["invalid_invite", 404], ["invite_used", 410], ["invite_expired", 410], ["invite_revoked", 410],
