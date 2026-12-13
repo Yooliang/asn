@@ -5,7 +5,8 @@
 .voice-state.is-live::before{background:var(--busy)}
 .voice-screen .voice-text{flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; margin:calc(12.5vh - 68px) 0 4px; font-size:19px; line-height:1.9; white-space:pre-wrap; word-break:break-word}
 .voice-text.is-scrolled{-webkit-mask-image:linear-gradient(transparent,#000 56px); mask-image:linear-gradient(transparent,#000 56px)}
-.voice-partial,.voice-empty{color:var(--muted)}
+.voice-screen .voice-text p{font-size:inherit; line-height:inherit}
+.voice-partial{color:var(--muted)}
 .voice-caret{display:inline-block; width:2px; height:1.1em; margin-left:2px; background:var(--accent); vertical-align:text-bottom}
 .voice-foot{display:flex; align-items:center; gap:10px; min-height:56px; margin-top:12px}
 .voice-screen .voice-foot .asn-btn{flex:none; min-width:52px; height:44px; padding:0 12px; font-size:14px}

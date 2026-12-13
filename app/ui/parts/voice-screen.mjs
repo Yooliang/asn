@@ -60,7 +60,7 @@ export const VoiceScreen = {
   <p class="voice-state" :class="'is-' + status" aria-live="polite">{{ text[status] }}</p>
   <div class="voice-text" :class="{ 'is-scrolled': scrolled }" ref="box" @scroll="onScroll">
     <p v-if="hasText">{{ view.confirmed }}<span class="voice-partial">{{ view.partial }}</span><span class="voice-caret" v-if="status !== 'stopped'"></span></p>
-    <p v-else class="voice-empty">{{ text.blank }}</p>
+    <asn-status v-else kind="empty" :text="text.blank"></asn-status>
   </div>
   <asn-status kind="fail" v-if="status === 'stopped' && view.note" :text="view.note"></asn-status>
   <div class="voice-foot">
