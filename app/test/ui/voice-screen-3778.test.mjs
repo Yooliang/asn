@@ -47,7 +47,12 @@ async function phonePane() {
   const press = () => click(m.find('[aria-label="語音輸入"]'))
   const emit = async e => { native.emit(e); await settle(m) }
   const typing = () => m.document.activeElement === box()
-  return { m, P: () => P, d: () => d, native, hold, box, screen, click, type, press, emit, typing }
+  const assertStopped = why => {
+    assert.equal(d.state.phase, 'idle', `${why}：辨識要停`)
+    assert.ok(native.calls.includes('stopListen'), `${why}：麥克風要真的停`)
+    assert.equal(native.calls.at(-1), 'end', `${why}：外殼的辨識器要放掉`)
+  }
+  return { m, P: () => P, d: () => d, native, hold, box, screen, click, type, press, emit, typing, assertStopped }
 }
 
 const withPane = fn => async () => {
@@ -117,6 +122,28 @@ test('#3778 打到一半按語音：「編輯」整段帶回輸入框', withPane
   assert.equal(p.box().value, '先打的，後面講的')
   assert.equal(p.m.emitted('send').length, 0)
 }))
+
+for (const [name, close, kept] of [
+  ['編輯', p => p.click(p.screen('.voice-edit')), '整段話'],
+  ['送出', p => p.click(p.screen('.voice-send')), ''],
+  ['返回鍵', async p => { p.hold.onBack(); await settle(p.m) }, '整段話'],
+  ['換夥伴', async p => { p.P().friend = friend('M1/p2'); await settle(p.m) }, null],
+  ['切走分頁', async p => { p.P().active = false; await settle(p.m) }, '整段話'],
+]) {
+  test(`#3778 ${name}之後麥克風真的停了，晚到的字不寫進輸入框`, withPane(async p => {
+    await p.press()
+    await p.emit({ t: 'partial', text: '整段話' })
+    assert.equal(p.d().state.phase, 'listening')
+    await close(p)
+    assert.equal(p.screen(), null)
+    p.assertStopped(name)
+    if (kept !== null) assert.equal(p.box().value, kept)
+    const left = p.box().value
+    await p.emit({ t: 'partial', text: '晚到的字' })
+    await p.emit({ t: 'result', text: '晚到的字' })
+    assert.equal(p.box().value, left)
+  }))
+}
 
 test('#3778 兩顆鈕只寫兩個字', withPane(async p => {
   await p.press()

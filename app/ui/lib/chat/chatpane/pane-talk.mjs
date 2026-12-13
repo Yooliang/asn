@@ -163,11 +163,10 @@ export function usePaneTalk({
     const dictPhase = computed(() => dict?.state.phase || 'idle')
     const dictTip = computed(() => DICT_TIP[dictPhase.value] || DICT_TIP.idle)
     const startDictation = () => { dictBase.value = dictShown = draft.value; void dict.start() }
-    const closeVoice = ({ keep = true, focus = false } = {}) => {
+    const closeVoice = ({ focus = false } = {}) => {
       if (!voiceOpen.value) return
       voiceOpen.value = false
-      if (keep) dict.stop()
-      else { dictShown = null; dict.cancel() }
+      dict.stop()
       releaseBack?.()
       releaseBack = null
       props.dictApi.keepAwake?.(false)
@@ -196,11 +195,11 @@ export function usePaneTalk({
       return { phase, levels, note, confirmed: text.slice(0, at), partial: text.slice(at) }
     })
     if (dict) {
-      watch(draft, () => { if (dictEdited()) { closeVoice({ keep: false }); dict.cancel() } })
+      watch(draft, () => { if (dictEdited()) closeVoice() })
       watch(() => dict.state.interrupted, gone => { if (gone) closeVoice() })
-      watch(() => props.friend?.id, () => { closeVoice({ keep: false }); dictShown = null; dict.cancel() })
-      watch(() => props.active, a => { if (!a) { closeVoice(); dict.cancel() } })
-      onBeforeUnmount(() => { closeVoice({ keep: false }); dict.cancel() })
+      watch(() => props.friend?.id, () => closeVoice())
+      watch(() => props.active, a => { if (!a) closeVoice() })
+      onBeforeUnmount(() => closeVoice())
     }
     // 對方（通話對象）回信最後一行的結束記號不顯示在對話裡，改顯示一行小提示
     // 同名兩個視窗的說明（#584）：記號行改成「關掉」按鈕；自己寄出的關閉指令改顯示白話
