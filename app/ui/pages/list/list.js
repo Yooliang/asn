@@ -54,6 +54,7 @@ import {
 } from '../../lib/core/tauri.mjs'
 import { useNarrowSettings } from '../../lib/roster/narrow-settings-view.mjs'
 import { AsnCloudClaim } from '../../parts/cloud-claim.mjs'
+import { AsnLeaveAsk } from '../../parts/leave-ask.mjs'
 import { AsnNarrowAsks } from '../../parts/narrow-asks.mjs'
 import { knownPeers } from '../../lib/mobile/mobile-known-peers.mjs'
 import { createCloudClaim } from '../../lib/account/cloud-claim.mjs'
@@ -116,7 +117,7 @@ import {
   askLocalNotice, cancelLocalNotice, confirmLocalNotice, dismissLocalNotice, friends, goLogin, hub, loadOlder, localConfirm, localNotices, logs, lookNow, meAv, mineViewApi, nodeNames, openedRooms,
   partnerSync, pollOpenWindows, pushLog, refreshRooms, reloginBar, remoteBtn, deskRemoteInput,
   requestRemoteUpdate, retryPartnerSync, retryRoster, retrySysAlert, roomFriends, roomRows, roomsNote,
-  narrowBack, narrowFourth, narrowFourthSt, narrowSetSt, narrowSheetNav, narrowSheetGate, pushNarrowSheet, rosterFail, sess, setOnSignedIn, sizes, sync, sysAlert, ui, usageShare
+  narrowBack, narrowFourth, narrowFourthSt, narrowLeave, narrowLeaveSt, narrowSetSt, narrowSheetNav, narrowSheetGate, pushNarrowSheet, rosterFail, sess, setOnSignedIn, sizes, sync, sysAlert, ui, usageShare
 } from './core-roster.mjs'
 import { listScreen } from './list-screen.mjs'
 import {
@@ -506,12 +507,13 @@ const app = createApp({
       buddyMenu, buddyMenuPos, openBuddyMenu, closeBuddyMenu, buddySlots, buddyModelItem, buddyMenuOpenChat, toggleBuddyConsole,
       buddyModel, buddyModelOp, buddyModelLabel, buddyModelWhy, buddyMenuView, buddyWhyOf, pickBuddyModel, openModelConfirm, modelDlg, modelDlgText, closeModelDlg, submitModelDlg, copyModelManual,
       launchToolRows, launchPrefs, launchCwdMsg, saveLaunchPrefs,
-      fourthViewing, fourthLabel, topShown, fourthPage, fourthBack, narrowFourth, fourthHead, fourthTitle, narrowSet, authApi, accountAuthApi, listScreen, cloudClaim: createCloudClaim({ api: cloudApi, reactive }),
+      narrowLeave, narrowLeaveSt, fourthViewing, fourthLabel, topShown, fourthPage, fourthBack, narrowFourth, fourthHead, fourthTitle, narrowSet, authApi, accountAuthApi, listScreen, cloudClaim: createCloudClaim({ api: cloudApi, reactive }),
       phoneTabs, phoneCur, phoneIndicator, phoneTabLabel, phoneTabIcon, phoneTabDot, pickPhoneTab, plusOpen, pickPlus, narrowHead, narrowHeadSub,
     }
   },
 })
 app.component('AsnCloudClaim', AsnCloudClaim)
+app.component('AsnLeaveAsk', AsnLeaveAsk)
 app.component('AsnNarrowAsks', AsnNarrowAsks)
 app.component('chat-pane', ChatPane)
 app.component('asn-ask-box', AsnAskBox)
