@@ -153,14 +153,10 @@ impl TypedBook {
 }
 
 impl Core {
-    /// 本人的信只把內文送進視窗（#3908）：認信資訊（回信位址＋信件編號）另外交給外掛記，
-    /// 不靠抬頭文字。外掛不夠新、沒載入或視窗在等本人回應時不貼整封信，退回照舊寄信（代送）。
     pub(super) async fn owner_mail_into_window(&mut self, m: &Mail, to: &PartnerId, body: &str) -> Typed {
         if !is_person_mail(m) || m.is_system_notice() || self.engine_of(Some(to)) != "claude" || self.is_respond(Some(to)) {
             return Typed::Skipped(String::new());
         }
-        // 內文開頭是 / 或 !：直接送進視窗可能被當成指令執行（單行 /指令前面已另外處理），
-        // 這種照舊代送，夥伴看到的是完整來信、字不會被執行
         if body.trim_start().starts_with(['/', '!']) {
             return Typed::Skipped("內文開頭是 / 或 !，不直接送進視窗".into());
         }

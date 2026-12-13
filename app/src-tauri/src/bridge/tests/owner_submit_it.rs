@@ -191,12 +191,12 @@ async fn 短等沒回報_先當成已送出收下_不通知_不代送_不重送(
     let mut h = ready_with("busy", NEW).await;
     let calls = submitter(&mut h, vec![pending()]);
     pull(&mut h, own(1, A, true)).await;
-    assert_eq!((count(&calls), h.said().len(), notices(&h).len()), (1, 0, 0, 0));
+    assert_eq!((count(&calls), h.said().len(), notices(&h).len()), (1, 0, 0));
     assert_eq!(h.fr.acked(), vec![uid(1)]);
     assert!(book(&h).contains("\"sent\""), "{}", book(&h));
     h.core.handle_mail(Mail::from_json(&own(1, A, true)).unwrap()).await;
     h.core.pull("test", T0 + 1_000).await;
-    assert_eq!((count(&calls), h.said().len(), notices(&h).len()), (1, 0));
+    assert_eq!((count(&calls), h.said().len(), notices(&h).len()), (1, 0, 0));
 }
 
 #[tokio::test]
